@@ -139,6 +139,7 @@
     "**/dist/**",
     "apps/server/src/core/db/schema.ts",
     "scripts/boundary-fixtures/**",
+    "scripts/spec-fixtures/**",
     "apps/web/src/routeTree.gen.ts",
     "apps/mobile/android/**",
     "apps/mobile/ios/**",

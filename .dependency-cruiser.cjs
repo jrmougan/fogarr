@@ -478,7 +478,7 @@ module.exports = {
     doNotFollow: { path: ["node_modules"] },
     // OJO: solo los `dist` PROPIOS. Un patrón genérico `dist/` excluiría también los paquetes
     // externos que publican en `dist/` (hono, @orpc/*…) y dejaría sin efecto sus reglas.
-    exclude: { path: ["\\.expo/", "^apps/[^/]+/dist/", "^scripts/boundary-fixtures/"] },
+    exclude: { path: ["\\.expo/", "^apps/[^/]+/dist/", "^scripts/boundary-fixtures/", "^scripts/spec-fixtures/"] },
     tsPreCompilationDeps: true,
     combinedDependencies: true,
     enhancedResolveOptions: {
