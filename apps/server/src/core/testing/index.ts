@@ -35,9 +35,9 @@ export function makeHouseholdSource(overrides: Partial<HouseholdContextSource> =
 }
 
 /**
- * Contexto de hogar sin base de datos: `db` es un objeto vacío (o el doble que se pase).
- * TODO(core/testing): `createTestHousehold()` contra PostgreSQL real para las pruebas de
- * integración y `assertTenantIsolation()` (03-tenancy-y-seguridad.md, apartado 4, capa 4).
+ * Contexto de hogar sin base de datos: `db` es un objeto vacío, o el que se pase (lo normal,
+ * `tenantDb(createRecordingDb().db, "house_1")` para ver qué SQL sale). Contra PostgreSQL
+ * real, `createTestHousehold()` de `@/core/testing/integration`.
  */
 export function makeLoadedContext(
   descriptors: readonly ModuleDescriptor[],
@@ -58,3 +58,5 @@ export function makeLoadedContext(
   });
   return { ctx, source };
 }
+
+export { createRecordingDb, type RecordedQuery, type RecordingDb } from "./recording-db";

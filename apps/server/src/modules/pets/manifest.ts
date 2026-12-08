@@ -6,8 +6,8 @@ import type { ServerModuleManifest } from "@/core/kernel";
 
 const manifest: ServerModuleManifest = {
   descriptor: petsDescriptor,
-  // Esquema inicial mínimo: el resto de modelos está marcado como TODO en prisma/schema/pets.prisma.
-  models: ["Pet"],
+  // Esquema inicial mínimo: el resto de tablas está pendiente (TODO) en la especificación del módulo.
+  tables: ["pets_pet"],
   router: () => import("./api/router").then((m) => m.petsRouter),
   resolvers: {
     pet: () => import("./server/resolvers").then((m) => m.resolvePets),

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { createRecordingDb } from "@/core/testing";
 import es from "@fogarr/module-expenses/i18n/es.json";
 import { SYSTEM_CATEGORIES, seedExpenses, systemCategoryId } from "./seed";
 
@@ -19,18 +20,14 @@ describe("categorías de sistema", () => {
     for (const category of SYSTEM_CATEGORIES) expect(names[category.key]).toBeTruthy();
   });
 
-  it("la semilla hace un upsert por categoría y es idempotente", async () => {
-    const rows = new Map<string, unknown>();
-    const db = {
-      expenseCategory: {
-        upsert: async (args: { where: { id: string }; create: unknown; update: unknown }) => {
-          rows.set(args.where.id, rows.has(args.where.id) ? args.update : args.create);
-        },
-      },
-    };
-    await seedExpenses({ db } as never);
-    await seedExpenses({ db } as never);
-    expect(rows.size).toBe(SYSTEM_CATEGORIES.length);
-    expect(rows.get(systemCategoryId("other"))).toMatchObject({ key: "other", isSystem: true, householdId: null });
+  it("la semilla hace un upsert por categoría, por su identificador estable", async () => {
+    const { db, queries } = createRecordingDb();
+    await seedExpenses({ db });
+    expect(queries).toHaveLength(SYSTEM_CATEGORIES.length);
+    for (const query of queries) {
+      expect(query.sql).toMatch(/^insert into "expenses_category" \(.+\) values \(.+\) on conflict \("id"\) do update set /);
+    }
+    const other = queries.find((query) => query.parameters[0] === systemCategoryId("other"));
+    expect(other?.parameters).toEqual(expect.arrayContaining(["other", true, null]));
   });
 });

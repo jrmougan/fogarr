@@ -16,7 +16,7 @@ import type { AppDeps } from "./app";
 export interface Bootstrapped extends AppDeps {
   registry: ModuleRegistry;
   jobs: JobRunner;
-  db: { $disconnect(): Promise<void> };
+  db: { close(): Promise<void> };
 }
 
 /**
@@ -62,6 +62,6 @@ export async function bootstrap(registry: ModuleRegistry, env: Env): Promise<Boo
     health: createHealthHandler({ version: SERVER_VERSION, pingDb }),
     http: createHttpPieces({ env: runtime, logger, translator, defaultLocale: config.defaultLocale }),
     jobs: createJobRunner(jobs, logger),
-    db: { $disconnect: disconnectRootDb },
+    db: { close: disconnectRootDb },
   };
 }

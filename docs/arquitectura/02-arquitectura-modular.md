@@ -48,7 +48,7 @@ catalog:
 
 | Workspace | Nombre de paquete | Qué es |
 |---|---|---|
-| `apps/server` | `@fogarr/server` | Hono sobre Node: API, autenticación, trabajador, MCP, CLI, Prisma. **Sin React ni JSX** |
+| `apps/server` | `@fogarr/server` | Hono sobre Node: API, autenticación, trabajador, MCP, CLI, acceso a datos (Kysely) y migraciones SQL. **Sin React ni JSX** |
 | `apps/web` | `@fogarr/web` | SPA React + Vite + Tailwind: la interfaz de navegador |
 | `apps/mobile` | `@fogarr/mobile` | Expo / React Native: aplicación de Android e iOS |
 | `packages/core` | `@fogarr/core` | Núcleo compartido: tipos, utilidades puras, contrato del núcleo, *hooks* del núcleo, textos, *tokens* de diseño |
@@ -65,7 +65,7 @@ fogarr/
 ├── .env.example
 ├── docker/
 │   ├── Dockerfile                  # contexto = raíz; compila @fogarr/server y @fogarr/web (01-stack.md, apartado 6)
-│   ├── entrypoint.sh               # espera a la BD → copia previa → migrate deploy → seed → servidor
+│   ├── entrypoint.sh               # espera a la BD → copia previa → fogarr migrate → seed → servidor
 │   └── healthcheck.js
 ├── docker-compose.yml              # app + db, para quien instala
 ├── docker-compose.dev.yml          # solo db (+ mailpit) para desarrollo
@@ -112,13 +112,14 @@ fogarr/
     ├── server/
     │   ├── package.json
     │   ├── build.mjs               # esbuild: src/main.ts y scripts/cli.ts → dist/main.js y dist/cli.js
-    │   ├── prisma.config.ts
-    │   ├── prisma/
-    │   │   ├── schema/             # esquema multi-fichero: _base.prisma, core.prisma, expenses.prisma, lists.prisma, ...
-    │   │   ├── migrations/         # historial único y lineal
-    │   │   └── seed.ts             # llama al `seed` de cada manifiesto de servidor (orden `fogarr seed`)
+    │   ├── migrations/             # SQL plano, una carpeta por propietario: core/, expenses/, lists/, ...
+    │   │   └── <ownerId>/          # NNNN_<descripcion_snake>.sql (04-convenciones.md, apartado 5)
     │   ├── scripts/
     │   │   ├── cli.ts              # CLI `fogarr` (segunda entrada del empaquetado)
+    │   │   ├── migrate/            # migrador propio (`fogarr migrate`): lectura de ficheros y ejecutor sobre `pg`
+    │   │   ├── seed.ts             # llama al `seed` de cada manifiesto de servidor (orden `fogarr seed`)
+    │   │   ├── db-types.ts         # `pnpm db:types`: regenera src/core/db/schema.ts con kysely-codegen
+    │   │   ├── startup/            # db-wait, pre-migrate y post-migrate del arranque
     │   │   └── import-killbill/
     │   └── src/
     │       ├── main.ts             # entrada del proceso: entorno → bootstrap → HTTP → trabajador → señales
@@ -127,7 +128,8 @@ fogarr/
     │       ├── core/
     │       │   ├── kernel/         # contexto, contrato de módulo de servidor, registro, logger
     │       │   ├── config/         # env.ts (zod), flags
-    │       │   ├── db/             # cliente Prisma, tenantDb(), transacciones
+    │       │   ├── db/             # Kysely: schema.ts (tipos generados), root.ts (sin acotar), tenantDb() y su plugin,
+    │       │   │                   # tables.ts (clasificación de tablas), paginación por cursor, agregados
     │       │   ├── auth/           # Better Auth, sesiones, invitados, claves de API, resolveActor()
     │       │   ├── devices/        # emparejamiento y credenciales de dispositivo
     │       │   ├── households/     # hogar, miembros, invitaciones, activación de módulos
@@ -147,16 +149,15 @@ fogarr/
     │       │   ├── search/         # búsqueda global (agregación por proveedores)
     │       │   ├── mcp/            # servidor MCP y registro de herramientas
     │       │   ├── i18n/           # traductor del servidor (use-intl/core) sobre los mensajes de los paquetes
-    │       │   └── testing/        # factorías con BD, expectTenantIsolation(), cliente de pruebas en memoria
-    │       ├── modules/
-    │       │   ├── registry.ts     # ÚNICO sitio que importa los manifiestos de servidor
-    │       │   └── <moduleId>/
-    │       │       ├── manifest.ts # ServerModuleManifest
-    │       │       ├── server/     # servicios, repositorios, manejadores de eventos, trabajos, proveedores
-    │       │       ├── api/        # router.ts: implementación del contrato del módulo
-    │       │       ├── mcp/        # herramientas MCP del módulo
-    │       │       └── seed.ts     # datos iniciales (opcional)
-    │       └── generated/prisma/   # cliente generado (no editar, no versionar)
+    │       │   └── testing/        # factorías con BD, expectTenantIsolation(), cliente de pruebas en memoria, createRecordingDb()
+    │       └── modules/
+    │           ├── registry.ts     # ÚNICO sitio que importa los manifiestos de servidor
+    │           └── <moduleId>/
+    │               ├── manifest.ts # ServerModuleManifest
+    │               ├── server/     # servicios, repositorios, manejadores de eventos, trabajos, proveedores
+    │               ├── api/        # router.ts: implementación del contrato del módulo
+    │               ├── mcp/        # herramientas MCP del módulo
+    │               └── seed.ts     # datos iniciales (opcional)
     │
     ├── web/
     │   ├── package.json
@@ -268,7 +269,7 @@ fogarr/
 | `next.config.ts` (cabeceras de seguridad, `transpilePackages`, `standalone`) | Cabeceras en `apps/server/src/core/http/` (`hono/secure-headers`); el resto desaparece |
 | `e2e/`, `playwright.config.ts`, `public/`, `src/app/globals.css`, `postcss.config.mjs` | `apps/web/e2e/`, `apps/web/playwright.config.ts`, `apps/web/public/`, `apps/web/src/styles.css`; PostCSS desaparece (`@tailwindcss/vite`) |
 | `scripts/start-standalone.mjs`, `next-env.d.ts`, `import "server-only"` | Desaparecen |
-| `prisma/`, `scripts/cli.ts`, `scripts/import-killbill/`, `src/core/*` (servicios), `src/modules/<id>/{manifest.ts,server,api,mcp,seed.ts}`, `src/modules/registry.ts` | **No se mueven** |
+| `scripts/cli.ts`, `scripts/import-killbill/`, `src/core/*` (servicios), `src/modules/<id>/{manifest.ts,server,api,mcp,seed.ts}`, `src/modules/registry.ts` | **No se mueven** |
 
 `packages/*` y `apps/mobile` no cambian de sitio.
 
@@ -421,7 +422,7 @@ Un módulo se define en **cuatro sitios**: el **paquete compartido** (`packages/
 | **1. Paquete compartido** · descriptor | `packages/modules/<id>/src/descriptor.ts` | Identidad, navegación, permisos, entidades, eventos emitidos, widgets declarados, ajustes, nivel sin conexión | Servidor, web y aplicación |
 | **1. Paquete compartido** · contrato de API | `packages/modules/<id>/src/contract/index.ts` | Rutas REST con esquemas de entrada y salida | Servidor (lo implementa), web y aplicación (lo consumen) |
 | **1. Paquete compartido** · dominio, *hooks* y textos | `packages/modules/<id>/src/{domain,client,i18n}` | Reglas puras y esquemas zod; consultas, mutaciones y lógica de formularios sin interfaz; mensajes | `domain`: los tres. `client` e `i18n`: web y aplicación (el servidor usa `i18n` para los textos que compone) |
-| **2. Servidor** · manifiesto | `apps/server/src/modules/<id>/manifest.ts` | Modelos Prisma, implementación de la API, resolutores, suscripciones a eventos, trabajos, proveedores, datos iniciales | Solo el servidor |
+| **2. Servidor** · manifiesto | `apps/server/src/modules/<id>/manifest.ts` | Tablas propias, implementación de la API, resolutores, suscripciones a eventos, trabajos, proveedores, datos iniciales | Solo el servidor |
 | **3. Web** · manifiesto | `apps/web/src/modules/<id>/manifest.ts` (+ `pages/`, `components/`, `widgets/` y los ficheros de ruta) | Widgets del panel y cargadores de mensajes; las páginas se montan por ficheros de ruta | Solo la web |
 | **4. Aplicación** · manifiesto | `apps/mobile/src/modules/<id>/manifest.ts` (+ `screens/`, `components/`, `widgets/`) | Widgets nativos y, si procede, la réplica local | Solo la aplicación |
 
@@ -538,7 +539,7 @@ export const vehiclesDescriptor: ModuleDescriptor = {
 // apps/server/src/core/kernel/module.ts
 export interface ServerModuleManifest {
   descriptor: ModuleDescriptor;
-  models: string[];                     // nombres de modelos Prisma propiedad del módulo
+  tables: WritableTable[];              // tablas propiedad del módulo (`<id>_*`), todas de hogar o catálogos
   router: () => Promise<ModuleRouter>;  // implementación del contrato del módulo (api/router.ts)
   resolvers: Record<string, () => Promise<EntityResolver>>;   // uno por cada entities[].type:
                                         // (ctx, ids[]) → { id, title, subtitle?, icon, href? }[]
@@ -569,7 +570,7 @@ import type { ServerModuleManifest } from "@/core/kernel";
 
 const manifest: ServerModuleManifest = {
   descriptor: vehiclesDescriptor,
-  models: ["Vehicle", "VehicleOdometerReading", "VehicleServiceRecord"],
+  tables: ["vehicles_vehicle", "vehicles_odometer_reading", "vehicles_service_record"],
   router: () => import("./api/router").then((m) => m.vehiclesRouter),
   resolvers: { vehicle: () => import("./server/resolvers").then((m) => m.resolveVehicles) },
   consumes: [{ event: "core.cost.updated", handler: () => import("./server/on-cost-updated").then((m) => m.onCostUpdated) }],
@@ -659,8 +660,8 @@ Listas auxiliares (también se tocan al añadir un módulo; `AGENTS.md` las nomb
 | `MODULE_ROUTES` en `apps/web/src/core/household/module.ts` | La ruta de la web de cada módulo (`/h/$householdId/<id>`) | Las rutas de TanStack Router son literales tipados contra el árbol generado: no se pueden construir a partir del identificador | El compilador (`satisfies Record<ModuleId, string>` y el tipo del árbol de rutas: sin la carpeta de rutas no compila) y `apps/web/src/modules/registry.test.ts` |
 
 - Los registros son **estáticos en compilación**. No hay carga dinámica de plugins de terceros en v1; añadir un módulo es crear su paquete, sus carpetas en cada aplicación y una línea en cada lista (las cinco y las dos auxiliares).
-- `defineRegistry` valida al arrancar (y en un test): identificadores únicos; claves de permiso y nombres de evento con el prefijo del módulo; que cada modelo listado existe en Prisma y su tabla empieza por `<id>_`; que todo evento consumido lo emite alguien; que no hay órdenes de navegación repetidos; que hay un resolutor por cada tipo de entidad; que el `router` implementa todas las rutas del contrato del módulo; que los módulos con `offline.level = "replica"` aportan `providers.sync`.
-- Tests de coherencia (bloquean el CI): los descriptores, el contrato, el registro de servidor y el **registro de la web** listan **los mismos módulos**; toda ruta del contrato declara `module`, `permission` (o `public`) y `since`, y su permiso existe en el descriptor; cada widget declarado tiene componente en la web y, si el módulo está en el registro de la aplicación, también allí; cada módulo tiene en la web su `route.tsx` con la guarda de módulo.
+- `defineRegistry` valida al arrancar (y en un test): identificadores únicos; claves de permiso y nombres de evento con el prefijo del módulo; que todo evento consumido lo emite alguien; que no hay órdenes de navegación repetidos; que hay un resolutor por cada tipo de entidad; que el `router` implementa todas las rutas del contrato del módulo; que los módulos con `offline.level = "replica"` aportan `providers.sync`.
+- Tests de coherencia (bloquean el CI): cada manifiesto de servidor declara en `tables` **exactamente** las tablas con su prefijo `<id>_` que existen en los tipos generados de la base de datos, todas de hogar o catálogos (el propio tipo `WritableTable` impide listar una tabla que no exista); los descriptores, el contrato, el registro de servidor y el **registro de la web** listan **los mismos módulos**; toda ruta del contrato declara `module`, `permission` (o `public`) y `since`, y su permiso existe en el descriptor; cada widget declarado tiene componente en la web y, si el módulo está en el registro de la aplicación, también allí; cada módulo tiene en la web su `route.tsx` con la guarda de módulo.
 - `apps/server/src/main.ts` llama a `bootstrap(registry, env)`: monta los routers en la API, suscribe manejadores de eventos y registra trabajos, proveedores y herramientas MCP.
 - La variable `FOGARR_DISABLED_MODULES` (lista separada por comas) permite al administrador de la instancia retirar módulos para todos los hogares.
 
@@ -679,7 +680,7 @@ Tabla `core_household_module (householdId, moduleId, enabled, settings jsonb, en
 Reglas de oro:
 
 1. **Un módulo no importa nunca de otro módulo**, en ninguna de sus partes. Se comunican solo a través del núcleo (eventos, `EntityRef`, puertos de proveedores).
-2. **Los paquetes compartidos no dependen de ninguna plataforma**: ni Hono, ni Vite, ni React DOM, ni React Native, ni Expo, ni Prisma, ni módulos `node:`.
+2. **Los paquetes compartidos no dependen de ninguna plataforma**: ni Hono, ni Vite, ni React DOM, ni React Native, ni Expo, ni Kysely, ni `pg`, ni módulos `node:`.
 3. **Las aplicaciones no se importan entre sí**: `apps/server`, `apps/web` y `apps/mobile` solo comparten código a través de `packages/`. En particular, **la web no importa nada del servidor**: lo único que las une es el contrato.
 4. **Las reglas de negocio viven en `domain/`**; la lógica de interacción (qué consulta lanzar, cómo se valida un formulario, cómo se recalcula un reparto al editar) vive en `client/`. Las pantallas solo pintan.
 5. **El servidor no contiene interfaz**: ni React, ni JSX, ni ficheros `.tsx`.
@@ -700,18 +701,20 @@ Reglas de oro:
 
 Estas tablas son la **única** regla sobre quién importa `@orpc/*` (`01-stack.md`, apartado 7, remite aquí). En la práctica los contratos de módulo se escriben con `base` de `@fogarr/core/contract` (como el ejemplo de `05-clientes-y-api.md`, apartado 2.2) y solo importan `@orpc/contract` para lo que `base` no cubre (tipos y `eventIterator`). Los scripts de la raíz que generan y comparan `openapi.json` (`scripts/openapi.ts`) usan `@orpc/openapi` y `@orpc/zod`.
 
-Prohibido en **todo** `packages/**`: `hono`, `@hono/*`, `@orpc/server`, `@orpc/openapi`, `vite`, `@tanstack/react-router`, `react-dom`, `react-native`, `expo*`, `@prisma/*`, `better-auth`, módulos `node:`, `fetch` directo (las llamadas van por el cliente del contrato), acceso a `window`, `document` o `process.env`.
+Prohibido en **todo** `packages/**`: `hono`, `@hono/*`, `@orpc/server`, `@orpc/openapi`, `vite`, `@tanstack/react-router`, `react-dom`, `react-native`, `expo*`, `kysely`, `pg`, `better-auth`, módulos `node:`, `fetch` directo (las llamadas van por el cliente del contrato), acceso a `window`, `document` o `process.env`.
 
 ### 4.2 Servidor (`apps/server/src`)
 
-| Desde ↓ / puede importar → | `@fogarr/core` | `@fogarr/api` | `@fogarr/module-X` | `@fogarr/module-Y` | `@/core/*` (solo `index.ts` de cada servicio) | `@/modules/X` | `@/modules/Y` | `@/modules/registry` | `@/generated/prisma` | `hono`, `@hono/*` |
+| Desde ↓ / puede importar → | `@fogarr/core` | `@fogarr/api` | `@fogarr/module-X` | `@fogarr/module-Y` | `@/core/*` (solo `index.ts` de cada servicio) | `@/modules/X` | `@/modules/Y` | `@/modules/registry` | `@/core/db/root` (Kysely sin acotar) | `hono`, `@hono/*` |
 |---|---|---|---|---|---|---|---|---|---|---|
-| `main.ts`, `app.ts` | sí | sí | no | no | sí | no | no | sí | no | sí |
-| `bootstrap.ts` | sí | sí | no | no | sí | no | no | sí | no | **no** |
+| `main.ts`, `app.ts` | sí | sí | no | no | sí | no | no | sí | **no** | sí |
+| `bootstrap.ts` | sí | sí | no | no | sí | no | no | sí | sí | **no** |
 | `core/http/**` | sí | sí | **no** | **no** | sí | **no** | **no** | **no** | sí | sí |
 | resto de `core/**` | sí | sí | **no** | **no** | sí | **no** | **no** | **no** (recibe el registro por `bootstrap`) | sí | **no** |
-| `modules/X/server`, `api`, `mcp`, `manifest.ts`, `seed.ts` | sí | no | sí (`domain`, `contract`, `descriptor`, `i18n`) | **no** | sí | sí | **no** | no | sí | **no** |
-| `scripts/**`, `prisma/seed.ts` | sí | sí | sí | sí | sí | sí | sí | sí | sí | no |
+| `modules/X/server`, `api`, `mcp`, `manifest.ts`, `seed.ts` | sí | no | sí (`domain`, `contract`, `descriptor`, `i18n`) | **no** | sí | sí | **no** | no | **no** (solo `ctx.db`; `seed.ts` recibe el Kysely sin acotar por parámetro) | **no** |
+| `scripts/**` | sí | sí | sí | sí | sí | sí | sí | sí | sí | no |
+
+El controlador `pg` solo se importa desde `core/db` y `scripts/**` (regla `server-pg-only-in-db`): nadie más abre conexiones propias. En `modules/**`, oxlint prohíbe además importar `Kysely`, `PostgresDialect`, `CompiledQuery` y `Transaction` de `kysely`, y `pnpm lint` (`scripts/check-raw-sql.ts`) prohíbe fuera de `core/**` y `scripts/**` los fragmentos `sql` que nombren tablas o contengan subconsultas, y `sql.raw`, `sql.table` y `sql.id` (`03-tenancy-y-seguridad.md`, apartado 4).
 
 Prohibido en `apps/server/**`: `react`, `react-dom`, `@tanstack/*`, `vite`, `react-native`, `expo*` (salvo `expo-server-sdk`), las subrutas `/client` y `/tokens` de los paquetes compartidos, ficheros `.tsx`, y cualquier ruta de `apps/web` o `apps/mobile`. Esta regla sustituye a `import "server-only"`, que desaparece.
 
@@ -725,7 +728,7 @@ Prohibido en `apps/server/**`: `react`, `react-dom`, `@tanstack/*`, `vite`, `rea
 | `modules/X/**` | sí | no | sí (todo) | **no** | sí | sí | sí | **no** | no | sí |
 | `routes/**` | sí | no | solo esquemas de `domain` para `validateSearch` | — | sí | sí | solo `pages` | — | no | sí |
 
-Prohibido en `apps/web/**`: `hono`, `@hono/*`, `@orpc/server`, `@orpc/openapi`, `@prisma/*`, `pg`, `pg-boss`, módulos `node:` (salvo en `vite.config.ts` y `playwright.config.ts`), `react-native`, `expo*`, `better-auth` salvo `better-auth/react` y `better-auth/client/plugins` desde `core/auth`, y cualquier ruta de `apps/server` o `apps/mobile`. `fetch` directo solo en `core/api.ts` y `core/attachments`.
+Prohibido en `apps/web/**`: `hono`, `@hono/*`, `@orpc/server`, `@orpc/openapi`, `kysely`, `pg`, `pg-boss`, módulos `node:` (salvo en `vite.config.ts` y `playwright.config.ts`), `react-native`, `expo*`, `better-auth` salvo `better-auth/react` y `better-auth/client/plugins` desde `core/auth`, y cualquier ruta de `apps/server` o `apps/mobile`. `fetch` directo solo en `core/api.ts` y `core/attachments`.
 
 ### 4.4 Aplicación (`apps/mobile/src`)
 
@@ -736,13 +739,13 @@ Prohibido en `apps/web/**`: `hono`, `@hono/*`, `@orpc/server`, `@orpc/openapi`, 
 | `modules/X/**` | sí | no | sí (todo) | **no** | sí | sí | sí | **no** | no |
 | `app/**` | sí | sí | no | no | sí | sí | solo `screens` | — | sí |
 
-Prohibido en `apps/mobile/**`: `hono`, `react-dom`, `vite`, `@tanstack/react-router`, `@prisma/*`, `better-auth`, cualquier ruta de `apps/server` o `apps/web`.
+Prohibido en `apps/mobile/**`: `hono`, `react-dom`, `vite`, `@tanstack/react-router`, `kysely`, `pg`, `better-auth`, cualquier ruta de `apps/server` o `apps/web`.
 
 ### 4.5 Reglas adicionales
 
 1. Cada servicio del núcleo de servidor expone su API pública en `apps/server/src/core/<servicio>/index.ts`. Importar rutas internas (`@/core/reminders/internal/...`) está prohibido fuera de ese servicio. Lo mismo en `apps/web/src/core/<servicio>/index.ts` y `apps/mobile/src/core/<servicio>/index.ts`.
-2. **Base de datos**: un módulo solo consulta sus propios modelos y, en lectura, `Household` y `Member` (para pintar nombres y avatares). Nunca hace `prisma.<modeloDeOtroMódulo>`. Las claves ajenas entre módulos están prohibidas; hacia el núcleo solo se permiten a `core_household` y `core_member`.
-3. `domain/` es puro: sin Prisma, sin `fetch`, sin React, sin `Date.now()` implícito (la fecha actual entra por parámetro). Tampoco importa tipos generados por Prisma: define los suyos. Es lo que se prueba exhaustivamente y lo que ejecutan igual el servidor, la web y la aplicación.
+2. **Base de datos**: un módulo solo consulta sus propias tablas (las de su `tables`) y, en lectura, `core_household` y `core_member` (para pintar nombres y avatares). Nunca consulta la tabla de otro módulo. Las claves ajenas entre módulos están prohibidas; hacia el núcleo solo se permiten a `core_household` y `core_member`.
+3. `domain/` es puro: sin acceso a datos (ni Kysely ni `pg`), sin `fetch`, sin React, sin `Date.now()` implícito (la fecha actual entra por parámetro). Tampoco importa los tipos generados de la base de datos (`schema.ts`): define los suyos. Es lo que se prueba exhaustivamente y lo que ejecutan igual el servidor, la web y la aplicación.
 4. `client/` no contiene JSX ni estilos: exporta *hooks* y funciones. No crea clientes HTTP: obtiene el del contexto (`useApiSlice`). No conoce el enrutador de ningún cliente.
 5. Un paquete solo puede importar dependencias declaradas en su propio `package.json` (con `nodeLinker: hoisted` Node las resolvería igualmente; la regla lo impide). En `apps/server`, los paquetes `@fogarr/*` se declaran en `devDependencies` porque esbuild los incluye en el paquete compilado (`01-stack.md`, apartado 6); la regla admite ambas secciones.
 6. `hono` solo se importa desde `apps/server/src/{main.ts,app.ts}` y `apps/server/src/core/http/`; `@orpc/*` de servidor, solo desde `core/http` y los `api/router.ts` (a través del objeto `api`).
@@ -760,16 +763,17 @@ Prohibido en `apps/mobile/**`: `hono`, `react-dom`, `vite`, `@tanstack/react-rou
 
 ## 5. Convención de base de datos por módulo
 
-- **Un único esquema PostgreSQL (`public`) y un único historial de migraciones.** La separación es por **prefijo de tabla** y por fichero Prisma (`apps/server/prisma/schema/<id>.prisma`).
-- Nombre de tabla: `<ownerId>_<entidad_en_snake_case_singular>` mediante `@@map`. Ejemplos: `core_household`, `expenses_expense`, `expenses_split`, `pets_pet`, `vehicles_service_record`.
-- Nombre de modelo Prisma: PascalCase. Los del núcleo sin prefijo (`Household`, `Member`, `Attachment`); los de módulo con el nombre natural y, si chocan, con el prefijo del módulo (`ExpenseCategory`, `ListItem`, `Pet`, `Vehicle`, `MaintenanceTask`).
-- Enumerados: PascalCase con prefijo de módulo y `@@map("<ownerId>_<nombre>")`, p. ej. `enum ExpenseSplitStrategy { ... } @@map("expenses_split_strategy")`.
-- Columnas: camelCase tal cual las genera Prisma (sin `@map` por columna), igual que killbill.
-- **Toda tabla de módulo, incluidas las tablas hijas, lleva `householdId String` NOT NULL** con relación a `Household` (`onDelete: Cascade`) y al menos un índice que empiece por `householdId`. Sin excepciones: es lo que hace posible el aislamiento, la exportación y el borrado por hogar.
-- Columnas estándar: `id String @id @default(cuid())` (las creaciones marcadas `offline: true` en el contrato aceptan además un `id` generado por el cliente; véase `05-clientes-y-api.md`, apartado 6.4), `createdAt DateTime @default(now()) @db.Timestamptz(3)`, `updatedAt DateTime @updatedAt @db.Timestamptz(3)`. En entidades principales además `createdByMemberId String?` (relación a `Member`, `onDelete: SetNull`) y, donde la especificación pida archivado, `archivedAt DateTime? @db.Timestamptz(3)`.
-- Referencias a personas: columnas `...MemberId` con relación a `Member`. Si la fila es contable (pagador, parte de un reparto, liquidación) → `onDelete: Restrict`; si es autoría o asignación → `onDelete: SetNull`.
+- **Un único esquema PostgreSQL (`public`).** La separación es por **prefijo de tabla** y por carpeta de migraciones: cada propietario (el núcleo o un módulo) tiene su propio historial numerado en `apps/server/migrations/<ownerId>/`. Las migraciones son SQL plano; no hay un fichero de esquema aparte: el esquema vigente es la suma de las migraciones, y sus tipos de TypeScript se generan en `apps/server/src/core/db/schema.ts` (`pnpm db:types`).
+- Nombre de tabla: `<ownerId>_<entidad_en_snake_case_singular>`. Ejemplos: `core_household`, `expenses_expense`, `expenses_split`, `pets_pet`, `vehicles_service_record`. El código nombra las tablas así, tal cual (`ctx.db.selectFrom("vehicles_vehicle")`).
+- Nombre de entidad en la documentación y en los tipos de `domain/`: PascalCase. Las del núcleo sin prefijo (`Household`, `Member`, `Attachment`); las de módulo con el nombre natural y, si chocan, con el prefijo del módulo (`ExpenseCategory`, `ListItem`, `Pet`, `Vehicle`, `MaintenanceTask`).
+- Enumerados: tipo `ENUM` de PostgreSQL llamado `<ownerId>_<nombre_en_snake_case>` con valores en SCREAMING_SNAKE_CASE, p. ej. `CREATE TYPE "expenses_split_strategy" AS ENUM ('EQUAL', ...)`. En la documentación se nombran en PascalCase (`ExpenseSplitStrategy`).
+- Columnas: camelCase entre comillas dobles (`"householdId"`, `"createdAt"`), igual que killbill.
+- **Toda tabla de módulo, incluidas las tablas hijas, lleva `"householdId" TEXT NOT NULL`** con clave foránea a `core_household` (`ON DELETE CASCADE`) y al menos un índice que empiece por `householdId`. Sin excepciones salvo los catálogos: es lo que hace posible el aislamiento, la exportación y el borrado por hogar. Lo comprueba una prueba que lee las migraciones (`apps/server/src/core/db/tenant.test.ts`).
+- **Claves foráneas compuestas entre tablas de hogar.** Una tabla de hogar que referencia a otra lo hace con `("householdId", "<x>Id")` → `("householdId", "id")`, y la tabla referenciada declara `UNIQUE ("householdId", "id")`. Así la propia base de datos rechaza una fila que apunte a un miembro, una lista o un gasto de otro hogar. Única excepción: la referencia a un catálogo (`expenses_expense.categoryId`) es simple, porque sus filas de sistema no tienen hogar.
+- Columnas estándar: `"id" TEXT` como clave primaria, generado por el servidor con `createId()` de `@fogarr/core/lib/ids` (cuid2; no hay valor por defecto en la base de datos; las creaciones marcadas `offline: true` en el contrato aceptan además un `id` generado por el cliente; véase `05-clientes-y-api.md`, apartado 6.4), `"createdAt" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP` y `"updatedAt" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP`. **`updatedAt` no se actualiza solo**: toda actualización lo fija de forma explícita. En entidades principales además `"createdByMemberId" TEXT` anulable (referencia a `core_member`, `ON DELETE SET NULL`) y, donde la especificación pida archivado, `"archivedAt" TIMESTAMPTZ(3)`.
+- Referencias a personas: columnas `...MemberId` con clave foránea a `core_member`. Si la fila es contable (pagador, parte de un reparto, liquidación) → `ON DELETE RESTRICT`; si es autoría o asignación → `ON DELETE SET NULL`.
 - Tablas de catálogo global (p. ej. categorías de sistema) son la única excepción a `householdId NOT NULL`: llevan `householdId` anulable y `isSystem = true`, con índices únicos parciales separados para filas de sistema y de hogar.
-- Migraciones: `pnpm db:migrate --name <ownerId>_<descripcion_snake>`; una migración toca tablas de **un solo propietario** (detalles en `04-convenciones.md`).
+- Migraciones: un fichero nuevo `apps/server/migrations/<ownerId>/NNNN_<descripcion_snake>.sql`, escrito a mano; una migración toca tablas de **un solo propietario** y lleva junto a cada tabla sus `CHECK`, índices y claves foráneas (detalles en `04-convenciones.md`, apartado 5).
 
 ## 6. Servicios transversales del núcleo
 
@@ -785,7 +789,7 @@ export interface HouseholdContext {
   member: { id: string; role: MemberRole; userId: string | null };
   actor: { kind: "user" | "guest" | "api" | "system"; userId: string | null; deviceId: string | null };  // deviceId: llamada desde la aplicación
   can(permission: string): boolean;
-  db: TenantDb;            // cliente Prisma acotado al hogar (véase 03-tenancy-y-seguridad.md)
+  db: TenantDb;            // cliente Kysely acotado al hogar (véase 03-tenancy-y-seguridad.md, apartado 4)
   now: Date;
 }
 ```
@@ -1090,7 +1094,7 @@ apps/server/src/modules/vehicles/          # SERVIDOR (sin interfaz)
 ├── manifest.ts
 ├── server/
 │   ├── vehicles.service.ts                # funciones públicas: (ctx, input) → resultado. Permisos, transacción, eventos
-│   ├── vehicles.repo.ts                   # consultas Prisma (siempre con ctx.db)
+│   ├── vehicles.repo.ts                   # consultas Kysely (siempre con ctx.db)
 │   ├── resolvers.ts                       # EntityResolver
 │   ├── calendar.ts                        # CalendarProvider
 │   ├── jobs.ts
@@ -1123,14 +1127,14 @@ Flujo de una lectura (**el mismo en web y aplicación**): pantalla → *hook* co
 - En la web, el `loader` de la ruta puede **precargar** la consulta (`ensureQueryData`) para que la página pinte sin parpadeo; el *hook* lee después de la misma caché.
 - En la aplicación, los módulos de nivel `replica` leen de la réplica local a través del mismo *hook*.
 
-Regla para los servicios: **las funciones públicas de un servicio devuelven los tipos de salida definidos en `domain/types.ts`**, nunca filas de Prisma. Así la API, MCP y la sincronización ven el mismo modelo.
+Regla para los servicios: **las funciones públicas de un servicio devuelven los tipos de salida definidos en `domain/types.ts`**, nunca filas de la base de datos. Así la API, MCP y la sincronización ven el mismo modelo.
 
 ## 8. Lista de comprobación para especificar un módulo
 
 Cada especificación de módulo (`docs/spec/`) debe incluir, en este orden:
 
 1. Objetivo y alcance.
-2. Entidades y modelo Prisma completo siguiendo el apartado 5.
+2. Entidades y modelo de datos completo (tablas, columnas, restricciones e índices) siguiendo el apartado 5.
 3. **Descriptor** (permisos, navegación, entidades, eventos emitidos, widgets, ajustes, nivel sin conexión) y **manifiesto de servidor** (eventos consumidos, trabajos, proveedores). Los manifiestos de la web y de la aplicación no se especifican: se deducen de los widgets declarados.
 4. Reglas de negocio de `domain/`, indicando cuáles se ejecutan también en los clientes (previsualizaciones, validaciones de formulario).
 5. **Contrato de API**: por cada ruta, nombre de procedimiento, método y ruta, permiso, entrada, salida, errores propios, `since` y si es `offline: true`.

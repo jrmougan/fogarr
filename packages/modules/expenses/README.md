@@ -13,7 +13,7 @@ Divide gastos, fotografía tickets y salda cuentas.
 | Manifiesto de servidor, servicios, API, MCP y datos iniciales | `apps/server/src/modules/expenses/` | Solo el servidor |
 | Interfaz web (páginas, componentes, widgets) | `apps/web/src/modules/expenses/` | Solo la web |
 | Aplicación (manifiesto, pantallas, componentes, widgets) | `apps/mobile/src/modules/expenses/` | Solo la aplicación |
-| Modelos Prisma | `apps/server/prisma/schema/expenses.prisma` | Solo el servidor |
+| Tablas (migraciones SQL) | `apps/server/migrations/expenses/` | Solo el servidor |
 
 ## Estado actual (esqueleto)
 
@@ -21,7 +21,7 @@ Divide gastos, fotografía tickets y salda cuentas.
 - Una ruta de ejemplo en el contrato (`contract.expenses.expenses.list`), implementada en el servidor y consumida por el *hook* `useExpenses`.
 - Una regla pura con sus tests en `src/domain/splits.ts`.
 - Una pantalla provisional en la web y otra en la aplicación.
-- Esquema Prisma inicial mínimo; el resto de tablas está marcado como `TODO` en el fichero `.prisma`.
+- Esquema inicial mínimo (`apps/server/migrations/expenses/0001_init.sql`), con su repositorio Kysely en `apps/server/src/modules/expenses/server/*.repo.ts`; el resto de tablas está marcado como `TODO` en esa migración.
 
 ## Siguientes pasos
 
@@ -29,7 +29,7 @@ El orden de trabajo es siempre: dominio con tests → esquemas y contrato → se
 
 1. Portar de killbill la lógica pura (`finance`, `splits`, `ledger`, `recurring`, `receipt`, `ocr_parser`, `bank-csv`, `currency`) con sus tests a `src/domain/`.
 2. Completar los esquemas zod (`createExpenseSchema`, liquidaciones, ticket) y el contrato (apartado 5 de la especificación).
-3. Completar el esquema Prisma (`apps/server/prisma/schema/expenses.prisma`): líneas de ticket, escaneos, liquidaciones, ledger, presupuestos, recurrentes y etiquetas.
+3. Completar el esquema: líneas de ticket, escaneos, liquidaciones, ledger, presupuestos, recurrentes y etiquetas. Cada bloque de tablas es una migración nueva: crear `apps/server/migrations/expenses/NNNN_<descripcion>.sql` (SQL plano, con sus `CHECK`, índices y claves ajenas compuestas `(householdId, <id>)`), aplicarla con `pnpm db:migrate`, regenerar los tipos con `pnpm db:types`, clasificar cada tabla en `apps/server/src/core/db/tables.ts` y declararla en `tables` del manifiesto de servidor.
 4. Servicios, OCR (`ReceiptOcrProvider`), proveedor de costes y herramientas MCP en `apps/server/src/modules/expenses/`.
 5. *Hooks* `useSplitEditor` y `useReceiptReview` en `src/client/`, y después las pantallas web y de la aplicación (captura de ticket con cámara nativa).
 

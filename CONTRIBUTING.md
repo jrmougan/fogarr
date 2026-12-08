@@ -21,7 +21,7 @@ docker compose -f docker-compose.dev.yml up -d   # PostgreSQL y un buzón de cor
 export DATABASE_URL=postgresql://fogarr:fogarr@localhost:5432/fogarr
 export FOGARR_URL=http://localhost:5173          # en desarrollo la web la sirve Vite
 export FOGARR_SECRET=$(openssl rand -base64 48)
-pnpm db:deploy && pnpm db:seed
+pnpm db:migrate && pnpm db:seed
 pnpm dev                                          # web: http://localhost:5173 · API: http://localhost:3000
 ```
 
@@ -42,9 +42,11 @@ Si tocas `docker/`, las dependencias del servidor o el empaquetado, ejecuta tamb
 `pnpm image:check`: compila la imagen, comprueba que no supera los 450 MB y la arranca con
 Docker Compose.
 
-Todo cambio de comportamiento lleva su prueba. Un cambio de esquema lleva su migración
-(`pnpm db:migrate`), y un cambio del contrato de la API debe ser compatible hacia atrás
-(`pnpm api:check`). Si añades o mueves rutas de la web, incluye en el cambio
+Todo cambio de comportamiento lleva su prueba. Un cambio de esquema lleva su migración: un
+fichero SQL nuevo en `apps/server/migrations/<propietario>/NNNN_<descripcion>.sql` (nunca
+se edita una ya aplicada), seguido de `pnpm db:migrate` y de `pnpm db:types`, que regenera
+`apps/server/src/core/db/schema.ts`; ese fichero va en el mismo cambio. Un cambio
+del contrato de la API debe ser compatible hacia atrás (`pnpm api:check`). Si añades o mueves rutas de la web, incluye en el cambio
 `apps/web/src/routeTree.gen.ts` (lo regenera `pnpm build`).
 
 ## Licencia de las contribuciones

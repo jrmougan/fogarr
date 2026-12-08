@@ -1,6 +1,20 @@
 // API pública de `@/core/db`.
-// El cliente SIN acotar no se exporta aquí: está en `@/core/db/root`, que solo pueden
-// importar `core/**`, `scripts/**` y `prisma/seed.ts` (regla de dependency-cruiser).
-export { scopeArgs, tenantDb, type TenantDb } from "./tenant";
-export { CATALOG_MODELS, TENANT_MODELS } from "./tenant-models";
-export { cursorArgs, instantFromDb, plainDateFromDb, plainDateToDb, toPage } from "./mapping";
+// El Kysely SIN acotar no se exporta aquí: está en `@/core/db/root`, que solo pueden
+// importar `core/**` y `scripts/**` (regla de dependency-cruiser).
+export type { DB } from "./schema";
+export { tenantDb, type TenantDatabase, type TenantDb } from "./tenant";
+export { TenantScopeError } from "./tenant-plugin";
+export {
+  ALL_TABLES,
+  TABLE_SCOPES,
+  tableScope,
+  tablesWithScope,
+  type CatalogTable,
+  type ReadableTable,
+  type TableName,
+  type TableScope,
+  type TenantTable,
+  type WritableTable,
+} from "./tables";
+export { instantFromDb, jsonb, keysetPage, toPage, type KeysetOrder } from "./mapping";
+export { sumInt } from "./aggregates";

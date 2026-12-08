@@ -27,7 +27,7 @@ describe.skipIf(!integrationDatabaseAvailable())("servidor completo en memoria (
 
   afterAll(async () => {
     await deps?.jobs.stop();
-    await deps?.db.$disconnect();
+    await deps?.db.close();
   });
 
   it("la salud consulta la base de datos de verdad", async () => {

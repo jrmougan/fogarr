@@ -212,13 +212,13 @@ Nota de contexto (no normativa del producto): en España la identificación de p
 
 ## 4. Modelo de datos
 
-Fichero `apps/server/prisma/schema/pets.prisma`. Convenciones de `02-arquitectura-modular.md` (apartado 5): todas las tablas llevan `id` (cuid), `householdId` NOT NULL con relación a `Household` (`onDelete: Cascade`), `createdAt`, `updatedAt` y al menos un índice que empieza por `householdId`. No se repiten en las tablas siguientes. Salvo indicación, las relaciones internas a `Pet` son `onDelete: Cascade` y las columnas `...MemberId` son relación a `Member` con `onDelete: SetNull` (autoría o asignación; el módulo no tiene filas contables). No hay claves ajenas a otros módulos. Los importes de coste **no** se guardan en el módulo: viven en `core_cost`. Ninguna creación del módulo es `offline: true` (apartado 6.2), así que los `id` los genera siempre el servidor. Los modelos Prisma no salen del servidor: los servicios devuelven los tipos de salida del contrato (`domain/types.ts`), y los enumerados siguientes viajan en la API como enumerados abiertos (`openEnum`).
+Migraciones SQL en `apps/server/migrations/pets/`. Convenciones de `02-arquitectura-modular.md` (apartado 5): todas las tablas llevan `id` (cuid), `householdId` NOT NULL con relación a `Household` (`onDelete: Cascade`), `createdAt`, `updatedAt` y al menos un índice que empieza por `householdId`. No se repiten en las tablas siguientes. Salvo indicación, las relaciones internas a `Pet` son `onDelete: Cascade` y las columnas `...MemberId` son relación a `Member` con `onDelete: SetNull` (autoría o asignación; el módulo no tiene filas contables). No hay claves ajenas a otros módulos. Los importes de coste **no** se guardan en el módulo: viven en `core_cost`. Ninguna creación del módulo es `offline: true` (apartado 6.2), así que los `id` los genera siempre el servidor. Las filas de la base de datos no salen del servidor: los servicios devuelven los tipos de salida del contrato (`domain/types.ts`), y los enumerados siguientes viajan en la API como enumerados abiertos (`openEnum`). Las migraciones siguen `04-convenciones.md` (apartado 5) y `docs/decisiones/0005-capa-de-datos-kysely.md`. Los tipos de columna y los listados de este apartado conservan la notación de Prisma con la que se redactó la especificación (`String?`, `@db.Date`, `model … { }`, `onDelete`): se leen como descripción de las tablas, no como ficheros que existan. Donde dice «SQL manual» es SQL que va en la migración, junto a su tabla. Las claves ajenas entre tablas de hogar son compuestas, `(householdId, <id>)` → `(householdId, id)`.
 
 Fechas civiles: `@db.Date` (`PlainDate` en la aplicación). Instantes: `@db.Timestamptz(3)`. Horas del día: cadenas `"HH:mm"` interpretadas en `Household.timezone`.
 
 ### 4.1 Enumerados
 
-Todos con `@@map("pets_<nombre>")`.
+Todos son tipos enumerados de PostgreSQL con nombre `pets_<nombre>`.
 
 | Enumerado | Valores |
 |---|---|
@@ -548,7 +548,7 @@ Los ajustes del módulo se leen y escriben por la ruta del núcleo de módulos (
 
 ### 5.2 Servicios (`apps/server/src/modules/pets/server/`)
 
-Firma `async function verboObjeto(ctx, input)`, `requirePermission` en la primera línea de cada escritura, transacción con `ctx.db.$transaction`, eventos y `publish` tras confirmar. `input` y el resultado son tipos de `domain/types.ts` (los mismos del contrato), nunca filas de Prisma: la API y MCP ven el mismo modelo, y la web y la aplicación lo reciben por la API. Los servicios no saben si la llamada llegó por cookie, por credencial de dispositivo o por clave de API.
+Firma `async function verboObjeto(ctx, input)`, `requirePermission` en la primera línea de cada escritura, transacción con `ctx.db.transaction()`, eventos y `publish` tras confirmar. `input` y el resultado son tipos de `domain/types.ts` (los mismos del contrato), nunca filas de la base de datos: la API y MCP ven el mismo modelo, y la web y la aplicación lo reciben por la API. Los servicios no saben si la llamada llegó por cookie, por credencial de dispositivo o por clave de API.
 
 | Fichero | Funciones públicas principales |
 |---|---|
@@ -611,7 +611,7 @@ El módulo se define en cuatro sitios (`02-arquitectura-modular.md`, apartado 3)
 
 Como `href` solo recibe el identificador de la entidad, las entidades sin pantalla propia tienen una **ruta de entrada** (apartado 6) que lee la entidad y redirige a la pantalla que la muestra.
 
-**Manifiesto de servidor** — `apps/server/src/modules/pets/manifest.ts`: `models` (todos los del apartado 4), `router`, un resolutor por cada tipo de entidad, `consumes` (apartado 9.2), `jobs` (apartado 9.3), `providers` (`calendar`, `search`, `mcp`, `export`; **sin** `sync`, que es solo para el nivel `replica`) y `lifecycle` (apartado 8.7). No hay `seed`.
+**Manifiesto de servidor** — `apps/server/src/modules/pets/manifest.ts`: `tables` (todas las del apartado 4), `router`, un resolutor por cada tipo de entidad, `consumes` (apartado 9.2), `jobs` (apartado 9.3), `providers` (`calendar`, `search`, `mcp`, `export`; **sin** `sync`, que es solo para el nivel `replica`) y `lifecycle` (apartado 8.7). No hay `seed`.
 
 **Manifiesto de la web** — `apps/web/src/modules/pets/manifest.ts` (junto a `pages/`, `components/` y `widgets/`): los dos widgets del panel y los cargadores de mensajes de `es`, `gl` y `en`. **Manifiesto de la aplicación** — `apps/mobile/src/modules/pets/manifest.ts` con los dos widgets nativos; sin `replica`. Ambos se deducen de los widgets declarados en el descriptor.
 
@@ -642,7 +642,7 @@ Consultas, mutaciones y lógica de formularios viven aquí, sin interfaz, y las 
 | Herramientas MCP | `apps/server/src/modules/pets/mcp/tools.ts` |
 | Páginas (`*-page.tsx`), componentes, widgets y manifiesto de la web | `apps/web/src/modules/pets/{pages,components,widgets}/` y `manifest.ts` (ficheros finos de ruta y guarda de módulo `route.tsx` en `apps/web/src/routes/_app/h/$householdId/pets/`) |
 | Pantallas (`*-screen.tsx`), componentes, widgets y manifiesto de la aplicación | `apps/mobile/src/modules/pets/{screens,components,widgets}/` y `manifest.ts` (ficheros finos en `apps/mobile/src/app/(app)/h/[householdId]/pets/`) |
-| Esquema Prisma | `apps/server/prisma/schema/pets.prisma` |
+| Esquema (migraciones SQL) | `apps/server/migrations/pets/` |
 
 El componente equivalente lleva el mismo nombre en los dos clientes (`PetCard`, `TodayList`, `DoseCheckbox`). En el resto del documento, `domain/…` se refiere al paquete compartido, `server/…` al servidor y `@/core/<servicio>` a `apps/server/src/core/<servicio>`; en la web y en la aplicación, `@/ui` y `@/core` son los de cada cliente (`apps/web/src` y `apps/mobile/src`).
 

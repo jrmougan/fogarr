@@ -5,17 +5,15 @@
 #   docker build -f docker/Dockerfile -t fogarr .
 #   docker build -f docker/Dockerfile --target importer -t fogarr:importer .   # con `import-killbill`
 #
-# Debian slim y no Alpine: evita problemas de sharp y de los motores de Prisma con musl.
+# Debian slim y no Alpine: evita problemas de sharp con musl.
 
 # ---- build: compila el servidor (esbuild) y la web (Vite) -----------------------------
 FROM node:24-bookworm-slim AS build
 ENV PNPM_HOME=/pnpm \
     PATH=/pnpm:$PATH \
     CI=true
-# openssl: Prisma elige el motor de migraciones según la versión de OpenSSL que detecta al
-# instalar; debe ser la misma que en la etapa `runner` (misma imagen base).
 RUN apt-get update \
- && apt-get install -y --no-install-recommends ca-certificates openssl \
+ && apt-get install -y --no-install-recommends ca-certificates \
  && rm -rf /var/lib/apt/lists/* \
  && npm install -g pnpm@12.26.0
 WORKDIR /repo
@@ -24,17 +22,14 @@ COPY . .
 RUN pnpm install --frozen-lockfile --filter "@fogarr/server..." --filter "@fogarr/web..." --filter "fogarr"
 # Ninguno de los dos builds necesita base de datos ni secretos.
 #   web:      vite build + precompresión (.br y .gz)          → apps/web/dist
-#   servidor: prisma generate + esbuild (main.ts y cli.ts)    → apps/server/dist
+#   servidor: esbuild (main.ts y cli.ts)                      → apps/server/dist
 RUN pnpm --filter @fogarr/web build && pnpm --filter @fogarr/server build
 
 # ---- deps: UN único árbol con las dependencias de producción de terceros --------------
 # Los paquetes `@fogarr/*` ya van dentro de `dist` (son `devDependencies` del servidor) y el
 # `mysql2` del catálogo es opcional (`--no-optional`): fogarr no instala ninguno de los dos.
-# OJO: «fogarr no lo instala» no es «no está». La CLI de Prisma (dependencia de producción,
-# para `migrate deploy`) arrastra sus propias copias de `mysql2`, `react`, `@radix-ui/*` y
-# `d3-*` para `prisma studio` y `prisma dev`: unos 165 de los 200 MB de este árbol. El
-# servidor no importa ninguna (`build.mjs` lo comprueba) y `prune-node-modules.sh` quita las
-# que la CLI no carga al arrancar. Detalle y decisión pendiente: 01-stack.md, apartado 6.
+# En el árbol solo queda lo que el servidor importa (`build.mjs` lo comprueba): las
+# migraciones las aplica la propia CLI `fogarr` con `pg`, sin herramientas aparte.
 FROM build AS deps
 COPY docker/prune-node-modules.sh /usr/local/bin/prune-node-modules.sh
 RUN pnpm --filter @fogarr/server deploy --prod --no-optional --legacy /out \
@@ -61,9 +56,8 @@ COPY --from=node /usr/local/bin/node /usr/local/bin/node
 # `postgresql-client-18` se extraen solo los tres binarios: instalado entero arrastra Perl
 # (unos 60 MB) para unos envoltorios que aquí no se usan. `libpq5` y el resto de
 # bibliotecas SÍ se instalan con apt. La última línea rompe el build si faltase alguna.
-# openssl: motor de migraciones de Prisma.
 RUN apt-get update \
- && apt-get install -y --no-install-recommends ca-certificates curl openssl \
+ && apt-get install -y --no-install-recommends ca-certificates curl \
  && install -d /usr/share/postgresql-common/pgdg \
  && curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc \
  && echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt bookworm-pgdg main" > /etc/apt/sources.list.d/pgdg.list \
@@ -78,16 +72,11 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/* \
  && node --version && pg_dump --version && pg_restore --version && psql --version
 
-# CHECKPOINT_DISABLE y PRISMA_HIDE_UPDATE_MESSAGE: la CLI de Prisma no consulta su servicio
-# de versiones (checkpoint.prisma.io) ni recomienda `prisma@latest` al migrar. El servidor
-# no llama a ningún servicio que el administrador no haya configurado.
 ENV NODE_ENV=production \
     PORT=3000 \
     FOGARR_DATA_DIR=/data \
     FOGARR_WEB_DIR=/app/public \
-    NODE_OPTIONS=--max-old-space-size=256 \
-    CHECKPOINT_DISABLE=1 \
-    PRISMA_HIDE_UPDATE_MESSAGE=1
+    NODE_OPTIONS=--max-old-space-size=256
 
 # Usuario no root (uid 1001) y volumen /data con el propietario correcto.
 RUN groupadd --system --gid 1001 fogarr \
@@ -97,9 +86,9 @@ RUN groupadd --system --gid 1001 fogarr \
 WORKDIR /app
 # 1) El servidor y la CLI compilados (`dist/main.js`, `dist/cli.js`), sin mapa de metadatos.
 COPY --from=build /repo/apps/server/dist ./dist
-# 2) Esquema y migraciones de Prisma, y su configuración.
-COPY --from=build /repo/apps/server/prisma ./prisma
-COPY --from=build /repo/apps/server/package.json /repo/apps/server/prisma.config.ts ./
+# 2) Las migraciones (SQL plano, una carpeta por propietario) que aplica `fogarr migrate`.
+COPY --from=build /repo/apps/server/migrations ./migrations
+COPY --from=build /repo/apps/server/package.json ./
 # 3) La web: ficheros estáticos que sirve el propio servidor.
 COPY --from=build /repo/apps/web/dist ./public
 COPY docker/healthcheck.js ./healthcheck.js

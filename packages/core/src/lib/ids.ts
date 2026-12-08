@@ -1,5 +1,5 @@
 /**
- * Identificadores. El servidor genera `cuid` (Prisma, `@default(cuid())`); las creaciones
+ * Identificadores. El servidor los genera con `createId()` (cuid2); las creaciones
  * que la aplicación puede hacer sin conexión llevan un identificador generado en el
  * cliente con `createId()` (cuid2), cuyo formato valida el servidor.
  */
@@ -19,7 +19,7 @@ const LEGACY_CUID_PATTERN = /^c[a-z0-9]{20,31}$/;
 
 /**
  * `true` si es un identificador de entidad aceptable: cuid2 o el cuid clásico que
- * genera Prisma y que conservan los datos migrados de killbill.
+ * generaba Prisma en killbill y que conservan los datos migrados.
  */
 export function isEntityId(value: string): boolean {
   return isCuid(value) || LEGACY_CUID_PATTERN.test(value);

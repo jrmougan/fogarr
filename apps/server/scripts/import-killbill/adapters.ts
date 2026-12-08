@@ -1,4 +1,5 @@
 // Adaptadores reales del importador: origen MySQL (killbill) y destino PostgreSQL (fogarr).
+import { jsonb } from "@/core/db";
 import { getRootDb } from "@/core/db/root";
 import type { ImportSource, ImportTarget, SourceSnapshot } from "./types";
 
@@ -73,28 +74,40 @@ export async function createMysqlSource(url: string): Promise<ImportSource> {
 const STATE_KEY = "import.killbill";
 class Rollback extends Error {}
 
+type Db = ReturnType<typeof getRootDb>;
+
+async function readState(db: Db): Promise<Record<string, unknown>> {
+  const row = await db.selectFrom("core_instance_setting").select("value").where("key", "=", STATE_KEY).executeTakeFirst();
+  return (row?.value ?? {}) as Record<string, unknown>;
+}
+
+async function writeState(db: Db, state: Record<string, unknown>): Promise<void> {
+  const value = jsonb(state);
+  await db
+    .insertInto("core_instance_setting")
+    .values({ key: STATE_KEY, value })
+    .onConflict((conflict) => conflict.column("key").doUpdateSet({ value, updatedAt: new Date() }))
+    .execute();
+}
+
 /**
- * Destino PostgreSQL con el cliente sin acotar (permitido en `apps/server/scripts/**`).
+ * Destino PostgreSQL con el Kysely sin acotar (permitido en `apps/server/scripts/**`).
  * No pasa por `emit` ni por `recordChange`: la importación no tiene efectos secundarios.
  *
  * TODO(import): `load` (upsert por id, en el orden de la fase 3) y `verify` (apartado 8.6).
  * Mientras tanto `verify` FALLA a propósito si hay algo que cargar, para que nadie dé por
  * buena una importación que no ha escrito nada.
  */
-export function createPrismaTarget(): ImportTarget {
+export function createPostgresTarget(): ImportTarget {
   const db = getRootDb();
-  const readState = async () => {
-    const row = await db.instanceSetting.findUnique({ where: { key: STATE_KEY } });
-    return (row?.value ?? {}) as Record<string, unknown>;
-  };
   return {
     async isSealed() {
-      return (await readState())["sealed"] === true;
+      return (await readState(db))["sealed"] === true;
     },
     async withTransaction(work) {
       let value: unknown;
       try {
-        await db.$transaction(async (tx) => {
+        await db.transaction().execute(async (trx) => {
           const result = await work({
             async load() {
               return { created: {}, updated: {} };
@@ -113,15 +126,11 @@ export function createPrismaTarget(): ImportTarget {
               };
             },
             async recordState(state) {
-              const json = JSON.parse(JSON.stringify(state)) as object;
-              await tx.instanceSetting.upsert({
-                where: { key: STATE_KEY },
-                create: { key: STATE_KEY, value: json },
-                update: { value: json },
-              });
+              await writeState(trx, state);
             },
           });
           value = result.value;
+          // Lanzar dentro de `execute` deshace la transacción.
           if (!result.commit) throw new Rollback();
         });
       } catch (error) {
@@ -130,12 +139,7 @@ export function createPrismaTarget(): ImportTarget {
       return value as never;
     },
     async seal() {
-      const state = { ...(await readState()), sealed: true, sealedAt: new Date().toISOString() };
-      await db.instanceSetting.upsert({
-        where: { key: STATE_KEY },
-        create: { key: STATE_KEY, value: state },
-        update: { value: state },
-      });
+      await writeState(db, { ...(await readState(db)), sealed: true, sealedAt: new Date().toISOString() });
     },
   };
 }

@@ -324,7 +324,7 @@ Las listas y artículos de killbill se importan según el apartado 4.8.
 
 ## 4. Modelo de datos
 
-Fichero `apps/server/prisma/schema/lists.prisma`. Todas las tablas llevan `householdId` NOT NULL con `onDelete: Cascade` y un índice que empieza por esa columna. Las relaciones a `Household` y `Member` se omiten en los listados por brevedad, pero deben declararse con el borrado indicado.
+Migraciones SQL en `apps/server/migrations/lists/`. Todas las tablas llevan `householdId` NOT NULL con `onDelete: Cascade` y un índice que empieza por esa columna. Las relaciones a `Household` y `Member` se omiten en los listados por brevedad, pero deben declararse con el borrado indicado. Las migraciones siguen `04-convenciones.md` (apartado 5) y `docs/decisiones/0005-capa-de-datos-kysely.md`. Los tipos de columna y los listados de este apartado conservan la notación de Prisma con la que se redactó la especificación (`String?`, `@db.Date`, `model … { }`, `onDelete`): se leen como descripción de las tablas, no como ficheros que existan. Donde dice «SQL manual» es SQL que va en la migración, junto a su tabla. Las claves ajenas entre tablas de hogar son compuestas, `(householdId, <id>)` → `(householdId, id)`.
 
 ### 4.1 Enumerados
 
@@ -479,7 +479,7 @@ Dónde vive cada pieza del módulo (`02-arquitectura-modular.md`, apartados 3 y 
 | `access.ts` | `loadListForRead(ctx, listId)`, `loadListForWrite(ctx, listId)`: punto **único** que aplica visibilidad, archivado y pertenencia; todos los servicios pasan por él |
 | `sync.ts` | `listsSyncProvider` (`providers.sync`): ámbito `lists`, tipos de entidad y carga por identificador **aplicando `canAccessList`** (apartado 6.6) |
 
-Las funciones públicas devuelven los tipos de salida de `domain/types.ts` (los del contrato), nunca filas de Prisma: así la API, las páginas web, MCP y la sincronización ven el mismo modelo.
+Las funciones públicas devuelven los tipos de salida de `domain/types.ts` (los del contrato), nunca filas de la base de datos: así la API, las páginas web, MCP y la sincronización ven el mismo modelo.
 
 Lógica pura en `packages/modules/lists/src/domain/`: `list-types.ts` (capacidades), `visibility.ts` (`canAccessList`), `aisles.ts` (`autoAssignAisle`, `normalizeAisle`), `quick-add.ts` (`parseQuickAdd`), `normalize.ts` (`normalizeItemName`), `recurrence.ts` (`nextRunDate`), `ordering.ts` (`mergeOrder`), `types.ts` (esquemas zod de entrada y salida). Se ejecutan **también en los clientes** (web y aplicación): `parseQuickAdd`, `autoAssignAisle` y `normalizeItemName` (alta optimista y alta sin conexión con su pasillo ya asignado, aviso «Ya está en la lista»), `LIST_TYPE_CAPABILITIES` (qué campos pinta cada tipo), `mergeOrder` (reordenación optimista) y la agrupación y ordenación por pasillo o sección.
 
@@ -720,7 +720,7 @@ Reglas adicionales:
 El módulo se define en tres partes (`02-arquitectura-modular.md`, apartado 3):
 
 - **Descriptor** (`packages/modules/lists/src/descriptor.ts`, compartido): `id: "lists"`; `icon: "ListChecks"`; `defaultEnabled: { PERSONAL: true, HOME: true, GROUP: true, EPHEMERAL: false }`; `allowedHouseholdTypes`: los cuatro; `routes: { basePath: "/lists", apiBasePath: "/lists" }`; navegación (apartado 6); permisos (apartado 7); entidades (tabla siguiente, con su `href`); eventos emitidos (apartado 9.1); `dashboard: [{ id: "lists.overview", order: 20, size: "small", permission: "lists.list.read" }]` (v1); `offline: { level: "replica", scope: "lists" }`.
-- **Manifiesto de servidor** (`apps/server/src/modules/lists/manifest.ts`): `models: ["List", "ListItem", "ListMember", "ListSection", "ListAisle", "ListTemplate", "ListTemplateItem", "ListRecurrence", "ListItemHistory"]`; `router`; `resolvers` (`list`, `listItem`); `consumes` (9.2); `jobs` (9.3); `providers`: `search`, `mcp`, `export` y `sync` (obligatorio por ser de nivel `replica`); `lifecycle.onEnable` (RF-LIS-06).
+- **Manifiesto de servidor** (`apps/server/src/modules/lists/manifest.ts`): `tables: ["lists_list", "lists_item", "lists_list_member", "lists_section", "lists_aisle", "lists_template", "lists_template_item", "lists_recurrence", "lists_item_history"]`; `router`; `resolvers` (`list`, `listItem`); `consumes` (9.2); `jobs` (9.3); `providers`: `search`, `mcp`, `export` y `sync` (obligatorio por ser de nivel `replica`); `lifecycle.onEnable` (RF-LIS-06).
 - **Clientes**: `apps/web/src/modules/lists/manifest.ts` (web: widget `lists.overview` y cargadores de los mensajes `lists.*`) y `apps/mobile/src/modules/lists/manifest.ts` (aplicación: widget `lists.overview` y `replica`).
 
 Entidades declaradas en el descriptor:

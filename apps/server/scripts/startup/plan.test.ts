@@ -11,7 +11,7 @@ describe("compareVersions", () => {
 });
 
 describe("planStartup", () => {
-  const disk = ["20261207000000_core_init", "20261207000001_expenses_init"];
+  const disk = ["core/0001_init", "expenses/0001_init"];
 
   it("una base de datos vacía se migra sin volcado", () => {
     expect(
@@ -33,7 +33,7 @@ describe("planStartup", () => {
         appliedMigrations: [disk[0] as string],
         migrationsOnDisk: disk,
       }),
-    ).toEqual({ action: "migrate", backup: true, pending: ["20261207000001_expenses_init"] });
+    ).toEqual({ action: "migrate", backup: true, pending: ["expenses/0001_init"] });
   });
 
   it("aborta si la base de datos es de una versión más nueva que la imagen", () => {
@@ -45,7 +45,10 @@ describe("planStartup", () => {
 
 describe("auxiliares", () => {
   it("calcula las migraciones pendientes y el nombre del volcado", () => {
-    expect(pendingMigrations(["b", "a", "c"], ["a"])).toEqual(["b", "c"]);
+    expect(pendingMigrations(["core/0001_init", "core/0002_x", "lists/0001_init"], ["core/0001_init"])).toEqual([
+      "core/0002_x",
+      "lists/0001_init",
+    ]);
     expect(backupFileName("0.2.0", new Date("2026-12-08T04:05:06Z"))).toBe("pre-migrate-0.2.0-20261208-040506.sql.gz");
   });
 });

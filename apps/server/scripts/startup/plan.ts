@@ -27,7 +27,8 @@ export function compareVersions(a: string, b: string): number {
 /** Migraciones presentes en la imagen que la base de datos aún no ha aplicado. */
 export function pendingMigrations(onDisk: readonly string[], applied: readonly string[]): string[] {
   const done = new Set(applied);
-  return onDisk.filter((name) => !done.has(name)).sort();
+  // Conserva el orden de aplicación del disco (primero el núcleo).
+  return onDisk.filter((name) => !done.has(name));
 }
 
 export type StartupPlan =
@@ -42,7 +43,7 @@ export function planStartup(input: {
   imageVersion: string;
   /** `null` si la base de datos nunca ha guardado versión (instalación nueva o anterior a este control). */
   storedVersion: string | null;
-  /** `null` si la tabla `_prisma_migrations` no existe (base de datos vacía). */
+  /** `null` si la tabla de registro `core_schema_migration` no existe (base de datos vacía). Identificadores `<propietario>/<nombre>`. */
   appliedMigrations: readonly string[] | null;
   migrationsOnDisk: readonly string[];
 }): StartupPlan {

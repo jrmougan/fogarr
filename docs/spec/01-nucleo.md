@@ -298,7 +298,7 @@ Requisitos que añade la revisión 2 de la arquitectura (`05-clientes-y-api.md` 
 
 ## 4. Modelo de datos
 
-Convenciones de `02-arquitectura-modular.md` §5 y `04-convenciones.md`: identificadores `cuid`, instantes `timestamptz(3)`, fechas civiles `date`, tablas `core_*`, todas las tablas de hogar con `householdId NOT NULL` (`onDelete: Cascade`) y un índice que empieza por él. Solo se detallan los campos; `createdAt`/`updatedAt` se dan por incluidos donde aplica.
+Convenciones de `02-arquitectura-modular.md` §5 y `04-convenciones.md`: identificadores `cuid`, instantes `timestamptz(3)`, fechas civiles `date`, tablas `core_*`, todas las tablas de hogar con `householdId NOT NULL` (`ON DELETE CASCADE`) y un índice que empieza por él. Solo se detallan los campos; `createdAt`/`updatedAt` se dan por incluidos donde aplica. Las tablas se crean con las migraciones SQL de `apps/server/migrations/core/`; las claves ajenas entre tablas de hogar son compuestas, `(householdId, <id>)` → `(householdId, id)`.
 
 ### 4.1 Identidad (gestionadas en parte por Better Auth)
 
@@ -320,7 +320,7 @@ Convenciones de `02-arquitectura-modular.md` §5 y `04-convenciones.md`: identif
 
 **`core_session`**, **`core_account`** (hash de contraseña scrypt o bcrypt heredado), **`core_verification`** (enlaces de restablecimiento y de fijar contraseña), **`core_api_key`**: esquema de Better Auth. `core_api_key` usa además: `name`, `prefix`, `expiresAt`, `lastUsedAt`, y en `metadata` `{ householdId?: string, readOnly?: boolean }`. **`core_two_factor`** [AMPLÍA]: tabla del plugin `twoFactor` (secreto cifrado y códigos de recuperación), no listada en arquitectura.
 
-**`core_device`** (`Device`) y **`core_device_pairing`** (`DevicePairing`): tal como están definidas en `03-tenancy-y-seguridad.md` §5.2 (normativo, no se repiten). Son del usuario, no del hogar (`userId`, `onDelete: Cascade`): un dispositivo ve todos los hogares de su usuario. `core_device` guarda solo los sha256 de los *tokens* de acceso y de refresco, el *token* push (secreto), la revisión de API con la que se compiló la aplicación y la revocación (`revokedAt`, `revokedReason`). Sustituyen a la tabla `core_push_subscription` de la revisión 1.
+**`core_device`** (`Device`) y **`core_device_pairing`** (`DevicePairing`): tal como están definidas en `03-tenancy-y-seguridad.md` §5.2 (normativo, no se repiten). Son del usuario, no del hogar (`userId`, `ON DELETE CASCADE`): un dispositivo ve todos los hogares de su usuario. `core_device` guarda solo los sha256 de los *tokens* de acceso y de refresco, el *token* push (secreto), la revisión de API con la que se compiló la aplicación y la revocación (`revokedAt`, `revokedReason`). Sustituyen a la tabla `core_push_subscription` de la revisión 1.
 
 **`core_security_event`** [AMPLÍA]: `id`, `userId` (`Cascade`), `kind text` (`device.paired`, `device.revoked`, `device.reuseDetected`), `deviceId` anulable, `ip`, `detail jsonb`, `createdAt`; índice `(userId, createdAt DESC)`. Respalda el «historial de seguridad del usuario» que exige `03-tenancy-y-seguridad.md` §5.2 y para el que arquitectura no define tabla (RF-NUC-156).
 
@@ -328,7 +328,7 @@ Convenciones de `02-arquitectura-modular.md` §5 y `04-convenciones.md`: identif
 
 **`core_household`** y **`core_member`**: tal como están definidos en `03-tenancy-y-seguridad.md` §1 (normativo), incluida `Household.syncRevision` (entero; revisión de sincronización, RF-NUC-161). Ampliaciones propuestas [AMPLÍA]: `Household.icon text?` (emoji o nombre lucide) y `Member.preferences jsonb?` (orden y visibilidad de widgets, módulos de la barra inferior, primeros pasos descartados; RF-NUC-04 y RF-NUC-65).
 
-Restricciones adicionales (SQL manual en la migración):
+Restricciones adicionales (en la migración, junto a su tabla):
 
 - `CHECK (type = 'EPHEMERAL' OR "expiresAt" IS NULL)`.
 - `CHECK (type <> 'PERSONAL' OR status = 'ACTIVE')`.
@@ -360,7 +360,7 @@ Restricciones adicionales (SQL manual en la migración):
 
 ### 4.3 Adjuntos, recordatorios, notificaciones, calendario, actividad
 
-**`core_attachment`** y **`core_attachment_link`**: campos de `02-arquitectura-modular.md` §6.3. Restricciones: `core_attachment_link` único `(attachmentId, refModule, refType, refId, role)`; índice `(householdId, refModule, refType, refId)`; `role` texto con `CHECK` sobre la lista cerrada; `attachmentId` `onDelete: Cascade`; `uploadedByMemberId` `SetNull`. Índice `core_attachment (householdId, sha256)` para detectar resubidas del mismo fichero.
+**`core_attachment`** y **`core_attachment_link`**: campos de `02-arquitectura-modular.md` §6.3. Restricciones: `core_attachment_link` único `(attachmentId, refModule, refType, refId, role)`; índice `(householdId, refModule, refType, refId)`; `role` texto con `CHECK` sobre la lista cerrada; `attachmentId` `ON DELETE CASCADE`; `uploadedByMemberId` `SET NULL`. Índice `core_attachment (householdId, sha256)` para detectar resubidas del mismo fichero.
 
 **`core_reminder`** (`Reminder`)
 
@@ -562,7 +562,7 @@ Los procedimientos `me/push-subscriptions` y `me/push-public-key` de la revisió
 
 ### 5.6 API interna para módulos (servidor)
 
-Las firmas de `@/core/households`, `permissions`, `attachments`, `reminders`, `notifications`, `calendar`, `activity`, `costs`, `sync`, `events`, `jobs`, `realtime`, `search` y `mcp` son las de `02-arquitectura-modular.md` §6. Puertos que implementan los módulos en su manifiesto de servidor y el núcleo consume: `CalendarProvider`, `SearchProvider`, `CostProvider`, `McpToolRegistrar`, `HouseholdExporter`, `SyncProvider`, `EntityResolver`. Las funciones públicas de los servicios del núcleo devuelven los tipos de salida del contrato, nunca filas de Prisma.
+Las firmas de `@/core/households`, `permissions`, `attachments`, `reminders`, `notifications`, `calendar`, `activity`, `costs`, `sync`, `events`, `jobs`, `realtime`, `search` y `mcp` son las de `02-arquitectura-modular.md` §6. Puertos que implementan los módulos en su manifiesto de servidor y el núcleo consume: `CalendarProvider`, `SearchProvider`, `CostProvider`, `McpToolRegistrar`, `HouseholdExporter`, `SyncProvider`, `EntityResolver`. Las funciones públicas de los servicios del núcleo devuelven los tipos de salida del contrato, nunca filas de la base de datos.
 
 Precisiones sobre esas firmas:
 
@@ -816,7 +816,7 @@ El núcleo **no** se suscribe por nombre a ningún evento de módulo (no puede c
 
 | ID | Requisito |
 |---|---|
-| RNF-NUC-01 **Aislamiento** | Las cuatro capas de `03-tenancy-y-seguridad.md` §4, incluida la regla de los datos en el dispositivo: la aplicación particiona lo local por servidor y lo borra al desvincular, al revocar y cuando el servidor responde 404 a un hogar. El núcleo tiene su propio test `expectTenantIsolation()` para todas las rutas de los apartados 5.2 y 5.3 (incluidas `sync` y `entities/resolve`), y un test que recorre el esquema Prisma |
+| RNF-NUC-01 **Aislamiento** | Las cuatro capas de `03-tenancy-y-seguridad.md` §4, incluida la regla de los datos en el dispositivo: la aplicación particiona lo local por servidor y lo borra al desvincular, al revocar y cuando el servidor responde 404 a un hogar. El núcleo tiene su propio test `expectTenantIsolation()` para todas las rutas de los apartados 5.2 y 5.3 (incluidas `sync` y `entities/resolve`), y un test que recorre el esquema de la base de datos (las migraciones SQL) |
 | RNF-NUC-02 **Seguridad** | Sesiones web en BD revocables; credenciales de dispositivo opacas, con revocación inmediata, rotación del *token* de refresco y detección de reutilización; un único `resolveActor`; tokens al portador (invitaciones, claves, feeds, códigos de emparejamiento, *tokens* de dispositivo) guardados solo como sha256 y comparados en tiempo constante; verificación de `Origin` en las mutaciones con cookie; CORS sin habilitar en `/api/v1`; límite de peticiones persistente en inicio de sesión, registro, canje de invitaciones, restablecimiento, `/setup`, claves, canje de códigos de emparejamiento y renovación de *tokens*; cabeceras de seguridad en la web; en la aplicación, credenciales solo en `expo-secure-store` y HTTPS obligatorio salvo hacia redes locales; ningún secreto, *token* ni contenido de tickets en los registros; respuesta 404 (no 403) a no miembros |
 | RNF-NUC-03 **Instalación** | Dos ficheros y un comando; en una Raspberry Pi 4 (4 GB) el primer arranque hasta `/setup` tarda menos de 2 minutos; consumo en reposo del contenedor `app` < 400 MB de memoria |
 | RNF-NUC-04 **Rendimiento** | Panel del hogar: respuesta inicial (carcasa) p95 < 500 ms y cada widget p95 < 800 ms con 20 miembros y 10 000 gastos, en un mini-PC doméstico. `getHouseholdContext` hace como máximo 2 consultas por petición (con caché por petición). Agenda de 3 meses p95 < 1 s |

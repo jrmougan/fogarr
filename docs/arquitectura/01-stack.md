@@ -2,7 +2,9 @@
 
 > Estado: **decidido** (revisión 3: servidor Hono + web Vite + aplicación Expo). Este documento es prescriptivo: las especificaciones de módulo y el esqueleto deben usar exactamente las piezas y versiones que aquí se fijan. Versiones comprobadas con `npm view` el 2026-12-08.
 >
-> **Qué cambia respecto a la revisión 2**: el servidor deja de ser Next.js. Ahora es **un proceso Node con Hono** (API, trabajos, MCP, CLI) que además sirve como ficheros estáticos **una web React + Vite** (SPA) construida aparte. Ya no hay Server Components ni Server Actions. Se mantienen TypeScript de extremo a extremo, el contrato oRPC + zod, Prisma 7 + PostgreSQL, Better Auth, pg-boss y la aplicación Expo. El registro de la decisión está en `docs/decisiones/0003-servidor-hono-y-web-vite.md` y el debate que la motivó, en `docs/decisiones/0002-debate-de-stack.md`.
+> **Qué cambia respecto a la revisión 2**: el servidor deja de ser Next.js. Ahora es **un proceso Node con Hono** (API, trabajos, MCP, CLI) que además sirve como ficheros estáticos **una web React + Vite** (SPA) construida aparte. Ya no hay Server Components ni Server Actions. Se mantienen TypeScript de extremo a extremo, el contrato oRPC + zod, PostgreSQL, Better Auth, pg-boss y la aplicación Expo. El registro de la decisión está en `docs/decisiones/0003-servidor-hono-y-web-vite.md` y el debate que la motivó, en `docs/decisiones/0002-debate-de-stack.md`.
+>
+> **Cambio posterior en la capa de datos**: el acceso a PostgreSQL ya no usa Prisma. Las consultas se escriben con **Kysely** sobre `pg` y las migraciones son **SQL plano** aplicado por la orden propia `fogarr migrate` (apartados 2.1 y 6). Decisión: `docs/decisiones/0005-capa-de-datos-kysely.md`; estudio previo: `docs/decisiones/0004-estudio-capa-de-datos.md`.
 
 ## 1. Contexto y restricciones
 
@@ -24,7 +26,7 @@ Punto de partida (killbill hoy): Next.js 16.2 App Router, React 19, Prisma 7.8 c
 
 Son cuatro decisiones. La base de datos y el contrato de API se conservan; el servidor y la web cambian en esta revisión.
 
-### 2.1 Base de datos: PostgreSQL 18 con Prisma 7 (se mantiene)
+### 2.1 Base de datos: PostgreSQL 18 con Kysely (se mantiene el motor; la capa de acceso cambia)
 
 | Criterio | MariaDB/MySQL (igual que killbill) | **PostgreSQL** |
 |---|---|---|
@@ -41,7 +43,12 @@ Razones:
 5. **Sincronización con el móvil**: un número de revisión monótono por hogar, base de la sincronización incremental (`05-clientes-y-api.md`, apartado 6).
 6. `pg_dump` da copias coherentes en caliente con un solo comando.
 
-**Prisma se queda en la rama 7 con versión exacta (7.10.1).** La etiqueta `latest` de npm apunta hoy a `8.0.0-rc.41`: **nunca se instala con `@latest`** (apartado 7). El ORM se revisará cuando Prisma 8 o Drizzle 1.0 sean estables; hasta entonces no se cambia.
+**Capa de acceso: Kysely 0.29.9 sobre `pg`, sin ORM** (sustituye a Prisma 7; decisión en `docs/decisiones/0005-capa-de-datos-kysely.md`, estudio en `0004-estudio-capa-de-datos.md`). Lo que fija esta decisión:
+
+- **Consultas** con el constructor tipado de Kysely. Los tipos de las tablas están en `apps/server/src/core/db/schema.ts`, que **genera** `kysely-codegen` leyendo una base de datos migrada (`pnpm db:types`) y se versiona; `pnpm build` y `pnpm typecheck` no necesitan base de datos.
+- **Migraciones** en SQL plano, una carpeta por propietario (`apps/server/migrations/<ownerId>/NNNN_<descripcion>.sql`), aplicadas por la orden propia `fogarr migrate` con `pg` (`04-convenciones.md`, apartado 5). No hay CLI de terceros en la imagen.
+- **Aislamiento por hogar** con un plugin propio de Kysely y claves foráneas compuestas (`03-tenancy-y-seguridad.md`, apartado 4).
+- **Kysely se fija en la línea 0.29 con versión exacta** y no se sube a la 0.30: Better Auth 1.7.x declara `kysely ^0.28.17 || ^0.29.0`, y su adaptador de Kysely usará el mismo `Pool` de `pg`. En una biblioteca 0.x una versión menor puede romper la API (apartado 7).
 
 ### 2.2 Servidor: un proceso Node con Hono (nueva)
 
@@ -95,7 +102,7 @@ La API REST versionada (`/api/v1`) es la **única** vía por la que la web y la 
 - **MariaDB/MySQL**: no ahorra el ETL, arrastra las fricciones del adaptador y obliga a añadir Redis o cron externo.
 - **SQLite en el servidor** (un solo contenedor): obligaría a rediseñar piezas ya especificadas sobre PostgreSQL (cola, `LISTEN/NOTIFY`, revisión de sincronización). Queda como posible evolución, no como requisito. (La aplicación móvil sí usa SQLite **en el dispositivo**.)
 - **Turborepo o Nx**: no se añaden. Con tres aplicaciones y unos pocos paquetes consumidos como código fuente, `pnpm --filter` y `pnpm -r` bastan.
-- **Drizzle o Kysely en lugar de Prisma**: no ahora (apartado 2.1).
+- **Prisma (y Drizzle, un ORM clásico o SQL puro sin constructor)**: Prisma 7 fue la capa de datos del primer esqueleto y se sustituyó por Kysely (apartado 2.1). Las alternativas y las mediciones están en `docs/decisiones/0004-estudio-capa-de-datos.md`; la decisión, en `0005-capa-de-datos-kysely.md`.
 - **tRPC**: su protocolo no es REST ni produce OpenAPI de forma nativa; fogarr necesita un contrato legible por terceros y estable entre versiones distintas de aplicación y servidor.
 - **Autenticación propia (JWT sin estado, como killbill)**: descartada en favor de sesiones en BD con Better Auth para la web y **credenciales de dispositivo revocables** para el móvil (`03-tenancy-y-seguridad.md`, apartado 5).
 - **`@better-auth/expo`**: no se usa. El móvil se empareja a través del navegador del sistema o de un código QR y recibe credenciales de dispositivo gestionadas por el núcleo.
@@ -103,7 +110,7 @@ La API REST versionada (`/api/v1`) es la **única** vía por la que la web y la 
 - **NativeWind**: la versión estable trabaja con Tailwind 3 y la que soporta Tailwind 4 sigue en `rc`. La aplicación móvil usa `StyleSheet` de React Native con los *tokens* de diseño compartidos.
 - **Expo Go**: no se usa ni para desarrollar; se trabaja siempre con *development builds* (`expo-dev-client`).
 - **Actualizaciones OTA (`expo-updates`)** en v1: no (decisión abierta en `05-clientes-y-api.md`, apartado 9).
-- **TypeScript 7, Prisma 8 (`rc`) y oRPC 2 (beta)**: se fijan TypeScript 6.0.3 (la que usa la plantilla de Expo SDK 58), Prisma 7.10.1 y oRPC 1.17.3.
+- **TypeScript 7, oRPC 2 (beta) y la línea 0.30 de Kysely**: se fijan TypeScript 6.0.3 (la que usa la plantilla de Expo SDK 58), oRPC 1.17.3 y Kysely 0.29.9 (la línea que admite Better Auth, apartado 2.1).
 
 ## 3. Versiones fijadas
 
@@ -120,7 +127,7 @@ Reglas del monorepo que afectan a versiones:
 
 | Pieza | Versión | Notas |
 |---|---|---|
-| Node.js | 24 LTS (`node:24-bookworm-slim` para compilar; la imagen final es `debian:bookworm-slim` con solo el binario `node` copiado de aquella, apartado 6) | Debian slim y no Alpine: evita problemas de `sharp` y de Prisma con musl. Hono 5 exige Node ≥ 22.12 |
+| Node.js | 24 LTS (`node:24-bookworm-slim` para compilar; la imagen final es `debian:bookworm-slim` con solo el binario `node` copiado de aquella, apartado 6) | Debian slim y no Alpine: evita problemas de `sharp` con musl. Hono 5 exige Node ≥ 22.12 |
 | pnpm | 12.26.0 | Workspaces + catálogo. **No forma parte de la imagen final** |
 | PostgreSQL | 18 (imagen `postgres:18-alpine`) | Versión mínima soportada: 16 |
 | Docker Compose | v2 | Servicios `app` y `db` |
@@ -151,11 +158,10 @@ Reglas del monorepo que afectan a versiones:
 |---|---|---|---|
 | `hono` | 5.0.0 | MIT | Enrutado HTTP y *middlewares* (`hono/secure-headers`, `hono/body-limit`, `hono/request-id`). El tiempo real (SSE) **no** usa `hono/streaming`: es una ruta del contrato servida por oRPC (`02-arquitectura-modular.md`, apartado 6.11) |
 | `@hono/node-server` | 2.1.11 | MIT | Adaptador de Node (`serve`), estáticos (`@hono/node-server/serve-static`) e IP del cliente (`@hono/node-server/conninfo`) |
-| `prisma`, `@prisma/client` | 7.10.1 | Apache-2.0 | ORM y migraciones (generador `prisma-client`, esquema multi-fichero). **Versión exacta; nunca `@latest`** |
-| `@prisma/adapter-pg` | 7.10.1 | Apache-2.0 | Adaptador de controlador |
-| `pg` | 8.23.1 | MIT | Controlador PostgreSQL (también `LISTEN/NOTIFY`) |
+| `kysely` | 0.29.9 | MIT | Constructor de consultas tipado (sin ORM). **Versión exacta, línea 0.29**: no se sube a 0.30 mientras Better Auth no la admita (apartado 7) |
+| `pg` | 8.23.1 | MIT | Controlador PostgreSQL: el `Pool` de Kysely, el migrador `fogarr migrate` (también `LISTEN/NOTIFY`) |
 | `@orpc/server`, `@orpc/openapi`, `@orpc/zod` | 1.17.3 | MIT | Implementación del contrato, manejador REST (`OpenAPIHandler` de `@orpc/openapi/fetch`) y generación de OpenAPI |
-| `better-auth` | 1.7.30 | MIT | Autenticación web: sesiones en BD, correo+contraseña, OIDC genérico, 2FA. Adaptador `better-auth/adapters/prisma`. La web usa su cliente (`better-auth/react`) |
+| `better-auth` | 1.7.30 | MIT | Autenticación web: sesiones en BD, correo+contraseña, OIDC genérico, 2FA. Usará su adaptador de Kysely sobre el mismo `Pool` de `pg` (comprobado aparte; todavía sin integrar). La web usa su cliente (`better-auth/react`) |
 | `@better-auth/api-key` | 1.7.30 | MIT | Claves de API personales (`03-tenancy-y-seguridad.md`, apartado 5.1). Es un **paquete aparte**: `better-auth` 1.7.30 no trae ningún plugin de claves de API. Misma versión exacta que `better-auth` y se suben juntos |
 | `bcryptjs` | 3.0.3 | BSD-3-Clause | Solo para **verificar** contraseñas migradas de killbill (se re-hashean al iniciar sesión) |
 | `pg-boss` | 12.41.0 | MIT | Cola de trabajos y planificador sobre PostgreSQL |
@@ -229,6 +235,7 @@ Todos con licencia MIT o ISC. Las gráficas en móvil se dibujan con `react-nati
 | `@types/node` | 24.19.4 | servidor, raíz | |
 | `@types/react-dom` | 19.3.0 | web | |
 | `@types/pg` | 8.23.1 | servidor | |
+| `kysely-codegen` | 0.20.0 | servidor | Genera `apps/server/src/core/db/schema.ts` a partir de una base de datos migrada (`pnpm db:types`; `pnpm db:types:check` en CI). Licencia MIT. **No va en la imagen** |
 | `esbuild` | 0.28.2 | servidor | Empaqueta el servidor y la CLI en `apps/server/dist` (apartado 6) |
 | `tsx` | 4.23.15 | servidor, raíz | Solo en desarrollo: `tsx watch` del servidor y scripts del repositorio. **No va en la imagen** |
 | `vitest` | 5.1.2 | servidor, web y paquetes | Pruebas unitarias y de integración |
@@ -290,34 +297,31 @@ La imagen anterior pesaba 1,16 GB porque llevaba dos árboles de `node_modules` 
 
 | Etapa | Qué hace |
 |---|---|
-| `build` | `pnpm install --frozen-lockfile` de `@fogarr/server` y `@fogarr/web`; `prisma generate`; **esbuild** empaqueta `apps/server/src/main.ts` y `apps/server/scripts/cli.ts` en `apps/server/dist/{main,cli}.js` (ESM, con mapas de fuente); `vite build` deja la web en `apps/web/dist` y un paso propio la precomprime (`.br` y `.gz` con `node:zlib`) |
-| `deps` | `pnpm deploy --prod --no-optional` de `@fogarr/server`: **un único árbol** con solo las dependencias de producción de terceros, recortado después por `docker/prune-node-modules.sh` (quita lo que el contenedor no ejecuta: compiladores de consultas de Prisma para otras bases de datos, mapas de fuente y dependencias de `prisma studio` y `prisma dev` que la CLI no carga al arrancar) |
+| `build` | `pnpm install --frozen-lockfile` de `@fogarr/server` y `@fogarr/web`; **esbuild** empaqueta `apps/server/src/main.ts` y `apps/server/scripts/cli.ts` en `apps/server/dist/{main,cli}.js` (ESM, con mapas de fuente); `vite build` deja la web en `apps/web/dist` y un paso propio la precomprime (`.br` y `.gz` con `node:zlib`) |
+| `deps` | `pnpm deploy --prod --no-optional` de `@fogarr/server`: **un único árbol** con solo las dependencias de producción de terceros, recortado después por `docker/prune-node-modules.sh` (quita lo que el contenedor no ejecuta: declaraciones de tipos, mapas de fuente y cachés) |
 | `deps-importer` | Igual que `deps`, pero con las dependencias opcionales (`mysql2`) |
 | `node` | `node:24-bookworm-slim`: de ella solo se copia el binario `node` |
-| `runner-base` | `debian:bookworm-slim` (la misma base de la imagen oficial de Node) + el binario `node`, sin npm, corepack ni yarn (unos 30 MB menos). Del paquete `postgresql-client-18` del repositorio de PGDG se extraen **solo** `pg_dump`, `pg_restore` y `psql` (instalado entero arrastra Perl, unos 60 MB); `libpq5` y el resto de bibliotecas sí se instalan con apt. Copia `dist/`, `prisma/` (esquema y migraciones) y la web en `/app/public`. Usuario no root. Define `CHECKPOINT_DISABLE=1` y `PRISMA_HIDE_UPDATE_MESSAGE=1` para que la CLI de Prisma no consulte su servicio de versiones ni recomiende `prisma@latest` |
+| `runner-base` | `debian:bookworm-slim` (la misma base de la imagen oficial de Node) + el binario `node`, sin npm, corepack ni yarn (unos 30 MB menos). Del paquete `postgresql-client-18` del repositorio de PGDG se extraen **solo** `pg_dump`, `pg_restore` y `psql` (instalado entero arrastra Perl, unos 60 MB); `libpq5` y el resto de bibliotecas sí se instalan con apt. Copia `dist/`, `migrations/` (SQL plano, una carpeta por propietario) y la web en `/app/public`. Usuario no root |
 | `runner` (por defecto) | `runner-base` + el árbol de `deps`. Sin pnpm, sin `tsx`, sin código fuente, sin dependencias de desarrollo |
 | `importer` (`--target importer`) | `runner-base` + el árbol de `deps-importer`. Se usa una vez, para migrar desde killbill |
 
 Reglas del empaquetado:
 
-1. **El paquete incluye el código propio y deja fuera las dependencias de terceros.** esbuild resuelve y compila `apps/server` y los paquetes `@fogarr/*` (que son TypeScript fuente y por eso se declaran en `devDependencies` del servidor); todo lo demás (`hono`, `@prisma/client`, `sharp`, `pg-boss`…) queda como importación externa y se carga del único `node_modules`. Así los módulos nativos y los ficheros que algunas bibliotecas leen de su propio paquete funcionan sin trucos.
-2. **CLI, migraciones y semillas usan el mismo árbol.** `fogarr <orden>` es `node /app/dist/cli.js <orden>`; las semillas son la orden `fogarr seed`; las migraciones se aplican con el binario de `prisma` (dependencia de producción) contra `/app/prisma`. Nada se ejecuta desde TypeScript en el contenedor.
+1. **El paquete incluye el código propio y deja fuera las dependencias de terceros.** esbuild resuelve y compila `apps/server` y los paquetes `@fogarr/*` (que son TypeScript fuente y por eso se declaran en `devDependencies` del servidor); todo lo demás (`hono`, `kysely`, `pg`, `sharp`, `pg-boss`…) queda como importación externa y se carga del único `node_modules`. Así los módulos nativos y los ficheros que algunas bibliotecas leen de su propio paquete funcionan sin trucos.
+2. **CLI, migraciones y semillas usan el mismo árbol.** `fogarr <orden>` es `node /app/dist/cli.js <orden>`; las semillas son la orden `fogarr seed`; las migraciones las aplica la orden `fogarr migrate` con `pg`, leyendo el SQL de `/app/migrations`. Nada se ejecuta desde TypeScript en el contenedor.
 3. **El `mysql2` del catálogo no va en la imagen normal.** Es una dependencia opcional del servidor; `fogarr import-killbill` lo importa de forma dinámica y solo la imagen `importer` lo instala.
-4. **Excepción conocida: lo que arrastra la CLI de Prisma.** «fogarr no lo instala» no significa «no está en la imagen». La CLI de `prisma` (dependencia de producción, usada solo para `migrate deploy`) trae como dependencias propias `@prisma/studio-core` (43 MB), `@prisma/dev` (20 MB), `react`, `scheduler`, `@radix-ui/*`, `d3-*` y **una copia propia de `mysql2`**, y las carga al arrancar, así que no se pueden recortar. El servidor no importa ninguna (`apps/server/build.mjs` falla si lo hiciera, y la regla «sin React en el servidor» se refiere al código de `apps/server`), pero están en `/app/node_modules`. Por eso la imagen `importer` solo añade un paquete y pesa lo mismo que la normal. `pnpm image:check` las lista como «AVISO» para que no pasen inadvertidas.
+4. **En el árbol solo está lo que el servidor importa.** La imagen ya no lleva ninguna herramienta de migraciones de terceros: hasta la sustitución de Prisma por Kysely, la CLI de `prisma` (usada solo para `migrate deploy`) arrastraba unos 165 MB de dependencias propias, entre ellas `react`, `@radix-ui/*` y una copia de `mysql2`. `apps/server/build.mjs` falla si el servidor importa algo que no esté en sus `dependencies`, y `pnpm image:check` sigue listando como «AVISO» cualquier paquete de ese tipo (`react`, `scheduler`, `mysql2`, `@radix-ui`, `prisma`, `@prisma`) que reapareciese en `/app/node_modules` por una dependencia transitiva. La imagen `importer` solo añade `mysql2`.
 5. **La web se sirve sin mapas de fuente.** `vite build` no los genera salvo `FOGARR_WEB_SOURCEMAPS=true` (pesaban 2,9 MB, más que el resto de la web); `pnpm image:check` falla si la imagen los contiene.
 
 Objetivos, comprobados en CI con `pnpm image:check` (`scripts/check-image.mjs`): superar un **límite** rompe el flujo; superar un **objetivo** sin llegar al límite emite un «AVISO» visible en el resumen del CI.
 
 | Magnitud | Objetivo | Límite que rompe el CI | Medido en el esqueleto (diciembre de 2026) |
 |---|---|---|---|
-| Tamaño de la imagen sin comprimir, en **cada** arquitectura publicada (`linux/amd64` y `linux/arm64`) | ≤ 350 MB | 450 MB | **410 MB** (amd64) y **429 MB** (arm64): por encima del objetivo |
-| Memoria del proceso en reposo (RSS, trabajador incluido) | ≤ 150 MiB | — (se mide, se publica y avisa si se supera) | **134 MiB** en arm64 nativo (un portátil, sin Better Auth ni pg-boss); 186 MiB en amd64 **emulado**, que no es representativo. Falta la medición en una Raspberry Pi o un NAS |
+| Tamaño de la imagen sin comprimir, en **cada** arquitectura publicada (`linux/amd64` y `linux/arm64`) | ≤ 350 MB | 450 MB | **229 MB** (amd64) y **248 MB** (arm64), por debajo del objetivo. Con la CLI de Prisma en la imagen eran 414 y 433 MB, por encima del objetivo |
+| Memoria del proceso en reposo (RSS, trabajador incluido) | ≤ 150 MiB | — (se mide, se publica y avisa si se supera) | **84 MiB** en arm64 nativo (un portátil, sin Better Auth ni pg-boss); antes del cambio de capa de datos eran 134 MiB. La medición en amd64 **emulado** no es representativa. Falta la medición en una Raspberry Pi o un NAS |
 | Memoria del proceso bajo carga de uso doméstico | ≤ 300 MiB | — | Sin medir |
 
-**Estado del presupuesto de tamaño (pendiente de decisión del usuario, `99-preguntas-abiertas.md`, AR-4).** La medición es del esqueleto, todavía **sin** Better Auth, pg-boss, `sharp` ni el SDK de MCP, y a arm64 le quedan 21 MB hasta el límite: con las dependencias que faltan se superará. De los 202 MB de `node_modules`, unos 165 MB son la CLI de Prisma y lo que arrastra (regla 4). Hay dos salidas y no se ha elegido ninguna:
-
-- **(a) Aplicar las migraciones sin la CLI de Prisma** (propuesta de arquitectura, valor por defecto si nadie contesta): una orden `fogarr migrate` que lee `prisma/migrations/*/migration.sql` y la tabla `_prisma_migrations` con `pg`, con el mismo bloqueo consultivo, y deja `prisma` como dependencia de desarrollo. Recuperaría unos 165 MB y dejaría la imagen cerca de los 250 MB, a cambio de mantener unas 150 líneas propias que deben seguir el formato de Prisma. Hasta que se haga, el objetivo de 350 MB **no se cumple** y se dice así.
-- **(b) Subir el presupuesto** (objetivo 450 MB, límite 550 MB) y conservar la CLI oficial.
+**Estado del presupuesto de tamaño (resuelto; era la pregunta AR-4 de `99-preguntas-abiertas.md`).** Con Prisma, unos 165 de los 202 MB de `node_modules` eran su CLI y lo que arrastraba, y había dos salidas: (a) aplicar las migraciones sin esa CLI o (b) subir el presupuesto a 450/550 MB. Se eligió una variante más amplia de (a): se retira Prisma entero (`docs/decisiones/0005-capa-de-datos-kysely.md`). Las migraciones son SQL plano propio, las aplica `fogarr migrate` con `pg` y no hay que seguir el formato de ninguna herramienta ajena. El objetivo (350 MB) y el límite (450 MB) no cambian. La medición sigue siendo la del esqueleto, todavía **sin** Better Auth, pg-boss, `sharp` ni el SDK de MCP: el margen que queda es para esas dependencias.
 
 El criterio de salida de la fase 0 (`05-clientes-y-api.md`, apartado 8.1) pedía anotar la cifra: es la de esta tabla.
 
@@ -329,7 +333,7 @@ El criterio de salida de la fase 0 (`05-clientes-y-api.md`, apartado 8.1) pedía
 
 | Pieza | Regla |
 |---|---|
-| **Prisma** | Rama 7, versión exacta. Renovate lleva una regla que **bloquea las versiones mayores y las preliminares** de `prisma`, `@prisma/client` y `@prisma/adapter-pg`; `AGENTS.md` avisa de que `prisma@latest` instala hoy una `rc` de la 8. Se revisa el ORM cuando Prisma 8 o Drizzle 1.0 sean estables |
+| **Kysely** | Línea 0.29, versión exacta. Renovate lleva una regla que limita `kysely` a `<0.30.0` y descarta las preliminares. Antes de subir de versión menor hay que comprobar (1) que Better Auth la admite en su rango declarado (hoy `^0.28.17 \|\| ^0.29.0`; si no, se instalarían dos copias) y (2) que pasan las pruebas del cliente acotado por hogar (`apps/server/src/core/db/tenant.test.ts` y `tenant.int.test.ts`), porque el plugin de aislamiento trabaja sobre el árbol interno de consultas de una biblioteca 0.x (`0005-capa-de-datos-kysely.md`) |
 | **oRPC** | Rama 1, versión exacta e idéntica en todos los paquetes `@orpc/*`. Qué carpeta puede importar qué paquete `@orpc/*` lo fijan **únicamente** las tablas de `02-arquitectura-modular.md`, apartado 4 (y lo verifica `pnpm lint:boundaries`); aquí no se repite la lista. En resumen: `@orpc/server` y `@orpc/openapi` solo en `apps/server/src/core/http` y en los scripts de la raíz que generan `openapi.json`; el resto de paquetes `@orpc/*`, solo en `packages/`. El contrato real con las aplicaciones de tienda es `packages/api/openapi.json`; oRPC podría sustituirse sin cambiar ese documento |
 | **Hono** | Rama 5, versión exacta. Parches de seguridad en cuanto se publiquen. Solo `apps/server/src/app.ts`, `main.ts` y `core/http/` importan `hono` |
 | **Expo SDK** | **Una subida al año**, la que obligue Apple para seguir publicando. React y React Native solo se suben con el SDK |

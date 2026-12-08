@@ -6,7 +6,7 @@ import type { HouseholdContext } from "@/core/kernel";
 import { findLists } from "./lists.repo";
 
 // Servicios del módulo: funciones públicas `(ctx, input) → resultado` que devuelven los
-// tipos de salida del contrato (`domain/types.ts`), nunca filas de Prisma. No conocen
+// tipos de salida del contrato (`domain/types.ts`), nunca filas de la base de datos. No conocen
 // `Request`, cookies ni cabeceras. Toda escritura empieza por `requirePermission(ctx, …)`.
 //
 // TODO(lists): resto de servicios de docs/spec/03-listas.md.

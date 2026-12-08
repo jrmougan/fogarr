@@ -32,7 +32,6 @@
       "files": [
         "scripts/**",
         "apps/server/scripts/**",
-        "apps/server/prisma/seed.ts",
         "apps/server/build.mjs",
         "apps/web/scripts/**",
         "docker/**"
@@ -103,14 +102,43 @@
       "rules": {
         "no-restricted-globals": "off"
       }
+    },
+    {
+      "files": [
+        "apps/server/src/modules/**",
+        "apps/server/src/*.ts"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "kysely",
+                "importNames": [
+                  "Kysely",
+                  "PostgresDialect",
+                  "CompiledQuery",
+                  "Transaction"
+                ],
+                "message": "Los módulos consultan SOLO con ctx.db (TenantDb, acotado al hogar): no construyen ni reciben un Kysely propio (regla 3 de AGENTS.md)."
+              },
+              {
+                "name": "pg",
+                "message": "Solo core/db y scripts/** abren conexiones con pg (regla 3 de AGENTS.md)."
+              }
+            ]
+          }
+        ]
+      }
     }
   ],
   "ignorePatterns": [
     "**/node_modules/**",
     "**/.expo/**",
     "**/dist/**",
+    "apps/server/src/core/db/schema.ts",
     "scripts/boundary-fixtures/**",
-    "apps/server/src/generated/**",
     "apps/web/src/routeTree.gen.ts",
     "apps/mobile/android/**",
     "apps/mobile/ios/**",

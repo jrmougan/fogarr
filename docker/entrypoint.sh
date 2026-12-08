@@ -20,9 +20,10 @@ fogarr db-wait
 #     pendientes. Sin volcado no se migra.
 fogarr pre-migrate
 
-# (5) Migraciones pendientes, UNA sola vez. `migrate deploy` toma un bloqueo consultivo:
-#     es seguro con varias réplicas.
-if ! node /app/node_modules/prisma/build/index.js migrate deploy; then
+# (5) Migraciones pendientes, UNA sola vez, cada una en su transacción. `fogarr migrate` toma
+#     un bloqueo consultivo (es seguro con varias réplicas) y aborta si una migración ya
+#     aplicada ha cambiado.
+if ! fogarr migrate; then
   log "La migración ha fallado. El servidor no arranca."
   log "Si había datos, el volcado previo está en ${FOGARR_DATA_DIR:-/data}/backups (pre-migrate-*.sql.gz)."
   exit 1

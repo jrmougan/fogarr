@@ -29,15 +29,15 @@ export async function importKillbillCommand(argv: string[]): Promise<ExitCode> {
     return EXIT.CONFIG;
   }
 
-  // Los adaptadores se cargan aquí para que las pruebas unitarias no necesiten mysql2 ni Prisma.
-  const { createMysqlSource, createPrismaTarget } = await import("./adapters");
+  // Los adaptadores se cargan aquí para que las pruebas unitarias no necesiten mysql2 ni base de datos.
+  const { createMysqlSource, createPostgresTarget } = await import("./adapters");
   let source = noSource;
   try {
     if (!options.finalize) {
       const url = options.source ?? readFileSync(options.sourceFile ?? "", "utf8").trim();
       source = await createMysqlSource(url);
     }
-    const report = await runImport(options, { source, target: createPrismaTarget() });
+    const report = await runImport(options, { source, target: createPostgresTarget() });
     const dir = writeReport(report, options.reportDir);
     // Por consola solo agregados y códigos; el detalle va al informe.
     const blockers = report.anomalies.filter((item) => item.severity === "blocker").length;

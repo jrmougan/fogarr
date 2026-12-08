@@ -8,6 +8,6 @@
       "@/*": ["./src/*"]
     }
   },
-  "include": ["src", "scripts", "prisma", "*.ts"],
+  "include": ["src", "scripts", "*.ts"],
   "exclude": ["node_modules", "dist"]
 }

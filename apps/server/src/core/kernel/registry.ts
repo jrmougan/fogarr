@@ -16,7 +16,7 @@ export interface ModuleRegistry {
  * descriptores válidos, un resolutor por tipo de entidad, eventos consumidos que alguien
  * emite, nombres de trabajo con prefijo y `providers.sync` en los módulos `replica`.
  *
- * Lo que necesita más contexto (modelos Prisma, rutas del contrato, widgets) se valida en
+ * Lo que necesita más contexto (tablas, rutas del contrato, widgets) se valida en
  * `apps/server/src/modules/registry.test.ts`.
  */
 export function validateManifests(

@@ -1,78 +1,73 @@
-import { PrismaClient } from "@/generated/prisma/client";
-import { CATALOG_MODELS, TENANT_MODELS } from "./tenant-models";
+import type {
+  ColumnType,
+  DeleteQueryBuilder,
+  DeleteResult,
+  InsertQueryBuilder,
+  InsertResult,
+  Kysely,
+  QueryCreator,
+  SelectType,
+  UpdateQueryBuilder,
+  UpdateResult,
+} from "kysely";
+import type { DB } from "./schema";
+import type { ReadableTable, WritableTable } from "./tables";
+import { TenantPlugin } from "./tenant-plugin";
 
-type Args = Record<string, unknown>;
+/** Columna que se lee pero que el llamante no puede escribir (ni al insertar ni al actualizar). */
+type ReadOnlyColumn<C> = ColumnType<SelectType<C>, never, never>;
 
-const WHERE_MANY = new Set([
-  "findMany",
-  "findFirst",
-  "findFirstOrThrow",
-  "count",
-  "aggregate",
-  "groupBy",
-  "updateMany",
-  "updateManyAndReturn",
-  "deleteMany",
-]);
-const WHERE_UNIQUE = new Set(["findUnique", "findUniqueOrThrow", "update", "delete"]);
-const READS = new Set(["findMany", "findFirst", "findFirstOrThrow", "findUnique", "findUniqueOrThrow", "count", "aggregate", "groupBy"]);
+/**
+ * La base de datos tal como la ve un módulo: solo las tablas de hogar (y `core_household` en
+ * lectura), con `householdId` no escribible. Poner `householdId` en `values()` o en `set()`
+ * no compila; leer `core_user` tampoco.
+ */
+export type TenantDatabase = {
+  [T in ReadableTable]: T extends WritableTable
+    ? { [C in keyof DB[T]]: C extends "householdId" ? ReadOnlyColumn<DB[T][C]> : DB[T][C] }
+    : { [C in keyof DB[T]]: ReadOnlyColumn<DB[T][C]> };
+};
 
-function withHousehold(data: unknown, householdId: string): unknown {
-  if (Array.isArray(data)) return data.map((item) => withHousehold(item, householdId));
-  return { ...(data as Args), householdId };
+/**
+ * Cliente acotado a un hogar (`ctx.db`). Es deliberadamente ESTRECHO: solo expone las
+ * entradas del constructor de consultas. No tiene `withoutPlugins()`, `withPlugin()`,
+ * `executeQuery()`, `schema`, ni acceso a la conexión; `sql\`…\`.execute(ctx.db)` no compila.
+ * Los servicios y repositorios de módulo usan SOLO este cliente (regla 3 de AGENTS.md).
+ */
+export interface TenantDb {
+  readonly householdId: string;
+  selectFrom: QueryCreator<TenantDatabase>["selectFrom"];
+  insertInto<T extends WritableTable>(table: T): InsertQueryBuilder<TenantDatabase, T, InsertResult>;
+  updateTable<T extends WritableTable>(table: T): UpdateQueryBuilder<TenantDatabase, T, T, UpdateResult>;
+  deleteFrom<T extends WritableTable>(table: T): DeleteQueryBuilder<TenantDatabase, T, DeleteResult>;
+  with: QueryCreator<TenantDatabase>["with"];
+  withRecursive: QueryCreator<TenantDatabase>["withRecursive"];
+  /**
+   * Ejecuta `run` dentro de UNA transacción, con un cliente igual de acotado. Si ya se está
+   * dentro de una transacción, se une a ella (no hay transacciones anidadas).
+   */
+  transaction<T>(run: (trx: TenantDb) => Promise<T>): Promise<T>;
 }
 
 /**
- * Inyecta el hogar en los argumentos de una operación Prisma: filtro en `where` de
- * lecturas, actualizaciones y borrados, y valor en `create` / `createMany` / `upsert`.
- * Función pura (probada en `tenant.test.ts`); `tenantDb()` la aplica a toda consulta.
+ * Crea el cliente acotado a `householdId` sobre el Kysely sin acotar (o sobre una
+ * transacción suya). Solo lo llama el núcleo al resolver el contexto de hogar.
  *
- * Con `ctx.db` las creaciones se escriben con los identificadores escalares
- * (`householdId`, `listId`…), no con `connect`.
+ * Si algún día se activa RLS, este es el sitio: `transaction()` es donde se fijaría la
+ * variable de sesión del hogar (`set_config(…, true)`) antes de ejecutar `run`.
  */
-export function scopeArgs(model: string, operation: string, args: Args | undefined, householdId: string): Args {
-  const input: Args = { ...args };
-  const isCatalog = CATALOG_MODELS.has(model);
-  if (!TENANT_MODELS.has(model) && !isCatalog) return input;
-
-  // Catálogos: las lecturas ven sistema + hogar; las escrituras, solo el hogar.
-  const scope: Args =
-    isCatalog && READS.has(operation) ? { OR: [{ householdId }, { householdId: null }] } : { householdId };
-
-  if (WHERE_MANY.has(operation)) {
-    input["where"] = input["where"] ? { AND: [input["where"], scope] } : scope;
-  } else if (WHERE_UNIQUE.has(operation)) {
-    input["where"] = { ...(input["where"] as Args | undefined), ...scope };
-  } else if (operation === "create") {
-    input["data"] = withHousehold(input["data"], householdId);
-  } else if (operation === "createMany" || operation === "createManyAndReturn") {
-    input["data"] = withHousehold(input["data"], householdId);
-  } else if (operation === "upsert") {
-    input["where"] = { ...(input["where"] as Args | undefined), householdId };
-    input["create"] = withHousehold(input["create"], householdId);
-  } else {
-    // Operación desconocida sobre un modelo de hogar: mejor fallar que filtrar de menos.
-    throw new Error(`tenantDb: operación no soportada sobre ${model}: ${operation}`);
-  }
-  return input;
+export function tenantDb(root: Kysely<DB>, householdId: string): TenantDb {
+  const scoped = root.withPlugin(new TenantPlugin(householdId)) as unknown as Kysely<TenantDatabase>;
+  const self: TenantDb = {
+    householdId,
+    selectFrom: scoped.selectFrom.bind(scoped) as TenantDb["selectFrom"],
+    insertInto: (table) => scoped.insertInto(table),
+    updateTable: (table) => scoped.updateTable(table) as never,
+    deleteFrom: (table) => scoped.deleteFrom(table) as never,
+    with: scoped.with.bind(scoped) as TenantDb["with"],
+    withRecursive: scoped.withRecursive.bind(scoped) as TenantDb["withRecursive"],
+    transaction: (run) =>
+      root.isTransaction ? run(self) : root.transaction().execute((trx) => run(tenantDb(trx, householdId))),
+  };
+  return Object.freeze(self);
 }
-
-/**
- * Cliente Prisma acotado a un hogar (`ctx.db`). Los servicios y repositorios de módulo
- * usan SOLO este cliente. `$queryRaw` no pasa por aquí: exige filtrar por `householdId`
- * a mano y se revisa en cada PR.
- */
-export function tenantDb(root: PrismaClient, householdId: string) {
-  return root.$extends({
-    name: "tenant",
-    query: {
-      $allModels: {
-        $allOperations({ model, operation, args, query }) {
-          return query(scopeArgs(model, operation, args as Args, householdId) as typeof args);
-        },
-      },
-    },
-  });
-}
-
-export type TenantDb = ReturnType<typeof tenantDb>;

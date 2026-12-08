@@ -3,8 +3,9 @@
 // la imagen del servidor (docs/arquitectura/01-stack.md, apartado 6).
 // Uso: `docker compose exec app fogarr <orden>` · en desarrollo: `pnpm --filter @fogarr/server cli <orden>`.
 import { EnvError, getEnv, SERVER_VERSION } from "@/core/config";
-import { runSeed } from "../prisma/seed";
 import { importKillbillCommand } from "./import-killbill";
+import { migrateCommand } from "./migrate";
+import { runSeed } from "./seed";
 import { dbWaitCommand, postMigrateCommand, preMigrateCommand } from "./startup";
 
 const USAGE = `fogarr ${SERVER_VERSION}
@@ -15,6 +16,7 @@ const USAGE = `fogarr ${SERVER_VERSION}
   import-killbill    Migración única desde killbill (--help para sus opciones)
   db-wait            Espera a que PostgreSQL acepte conexiones (arranque del contenedor)
   pre-migrate        Comprueba la versión guardada y hace el volcado previo a migrar
+  migrate            Aplica las migraciones SQL pendientes (migrate status: las lista)
   post-migrate       Guarda la versión del servidor tras migrar
   seed               Datos de sistema de cada módulo (idempotente; se ejecuta en cada arranque)
 
@@ -42,6 +44,8 @@ async function main(): Promise<number> {
       return dbWaitCommand();
     case "pre-migrate":
       return preMigrateCommand();
+    case "migrate":
+      return migrateCommand(rest);
     case "post-migrate":
       return postMigrateCommand();
     case "seed":

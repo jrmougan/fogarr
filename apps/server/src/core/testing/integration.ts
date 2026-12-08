@@ -1,8 +1,10 @@
 // Utilidades de las pruebas de INTEGRACIÓN (`*.int.test.ts`): PostgreSQL real.
 // Se ejecutan con `pnpm test:int` y necesitan DATABASE_URL apuntando a una base de datos
-// con las migraciones aplicadas (`pnpm db:deploy`). No se reexportan desde
-// `@/core/testing` para que las pruebas unitarias no carguen Prisma.
+// con las migraciones aplicadas (las aplica sola la preparación global de las pruebas,
+// `integration.setup.ts`; a mano, `pnpm db:migrate`). No se reexportan desde
+// `@/core/testing` para que las pruebas unitarias no abran conexiones.
 import { randomUUID } from "node:crypto";
+import { createId } from "@fogarr/core/lib/ids";
 import type { HouseholdType, MemberRole } from "@fogarr/core/kernel";
 import { getRootDb } from "@/core/db/root";
 import { getDatabaseUrl } from "@/core/config";
@@ -32,29 +34,56 @@ export async function createTestHousehold(
     modules?: readonly string[];
   } = {},
 ): Promise<TestHousehold> {
-  const root = getRootDb();
   const suffix = randomUUID();
-  const user = await root.user.create({ data: { name: `Prueba ${suffix}`, email: `prueba-${suffix}@fogarr.test` } });
-  const household = await root.household.create({
-    data: {
-      name: options.name ?? `Hogar ${suffix}`,
-      type: options.type ?? "HOME",
-      timezone: "Europe/Madrid",
-      createdByUserId: user.id,
-      modules: {
-        create: (options.modules ?? ["expenses", "lists"]).map((moduleId) => ({ moduleId, enabled: true })),
-      },
-    },
-  });
-  const member = await root.member.create({
-    data: { householdId: household.id, userId: user.id, displayName: "Prueba", role: options.role ?? "OWNER" },
-  });
-  return { householdId: household.id, userId: user.id, memberId: member.id };
+  const ids = { householdId: createId(), userId: createId(), memberId: createId() };
+  const modules = options.modules ?? ["expenses", "lists"];
+  await getRootDb()
+    .transaction()
+    .execute(async (trx) => {
+      await trx
+        .insertInto("core_user")
+        .values({ id: ids.userId, name: `Prueba ${suffix}`, email: `prueba-${suffix}@fogarr.test` })
+        .execute();
+      await trx
+        .insertInto("core_household")
+        .values({
+          id: ids.householdId,
+          name: options.name ?? `Hogar ${suffix}`,
+          type: options.type ?? "HOME",
+          timezone: "Europe/Madrid",
+          createdByUserId: ids.userId,
+        })
+        .execute();
+      if (modules.length > 0) {
+        await trx
+          .insertInto("core_household_module")
+          .values(modules.map((moduleId) => ({ householdId: ids.householdId, moduleId, enabled: true })))
+          .execute();
+      }
+      await trx
+        .insertInto("core_member")
+        .values({
+          id: ids.memberId,
+          householdId: ids.householdId,
+          userId: ids.userId,
+          displayName: "Prueba",
+          role: options.role ?? "OWNER",
+        })
+        .execute();
+    });
+  return ids;
 }
 
 /** Borra lo creado por `createTestHousehold` (los datos del hogar caen en cascada). */
 export async function removeTestHouseholds(households: readonly TestHousehold[]): Promise<void> {
+  if (households.length === 0) return;
   const root = getRootDb();
-  await root.household.deleteMany({ where: { id: { in: households.map((item) => item.householdId) } } });
-  await root.user.deleteMany({ where: { id: { in: households.map((item) => item.userId) } } });
+  await root
+    .deleteFrom("core_household")
+    .where("id", "in", households.map((item) => item.householdId))
+    .execute();
+  await root
+    .deleteFrom("core_user")
+    .where("id", "in", households.map((item) => item.userId))
+    .execute();
 }

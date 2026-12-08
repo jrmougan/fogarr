@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { descriptors } from "@fogarr/api/descriptors";
@@ -6,11 +6,15 @@ import { contract } from "@fogarr/api/contract";
 import { MODULE_IDS } from "@fogarr/core/kernel";
 import { makeDescriptor } from "@fogarr/core/testing";
 import { defineRegistry, validateManifests, type ServerModuleManifest } from "@/core/kernel";
-import { TENANT_MODELS, CATALOG_MODELS } from "@/core/db";
+import { ALL_TABLES, tableScope } from "@/core/db";
 import { moduleMessages } from "./messages";
 import { registry } from "./registry";
 
-const schemaDir = join(import.meta.dirname, "../../prisma/schema");
+const migrationsDir = join(import.meta.dirname, "../../migrations");
+const migrationSql = (owner: string) =>
+  readdirSync(join(migrationsDir, owner))
+    .map((file) => readFileSync(join(migrationsDir, owner, file), "utf8"))
+    .join("\n");
 
 describe("registro de módulos del servidor", () => {
   it("contiene los mismos módulos que los descriptores y el contrato compartidos", () => {
@@ -27,13 +31,15 @@ describe("registro de módulos del servidor", () => {
     expect(validateManifests(registry.manifests)).toEqual([]);
   });
 
-  it("cada módulo declara modelos Prisma que existen en SU fichero de esquema", () => {
+  it("cada módulo declara exactamente las tablas de SU prefijo, todas de hogar o catálogos", () => {
     for (const manifest of registry.manifests) {
-      const source = readFileSync(join(schemaDir, `${manifest.descriptor.id}.prisma`), "utf8");
-      const inFile = [...source.matchAll(/^model (\w+) \{/gm)].map((match) => match[1]);
-      expect([...manifest.models].sort(), manifest.descriptor.id).toEqual(inFile.sort());
-      for (const model of manifest.models) {
-        expect(TENANT_MODELS.has(model) || CATALOG_MODELS.has(model), model).toBe(true);
+      const id = manifest.descriptor.id;
+      const owned = ALL_TABLES.filter((table) => table.startsWith(`${id}_`));
+      expect([...manifest.tables].sort(), id).toEqual([...owned].sort());
+      for (const table of manifest.tables) {
+        expect(["tenant", "catalog"], table).toContain(tableScope(table));
+        // La tabla sale de una migración del propio módulo.
+        expect(migrationSql(id), table).toContain(`CREATE TABLE "${table}"`);
       }
     }
   });
@@ -50,7 +56,7 @@ describe("registro de módulos del servidor", () => {
 describe("validateManifests", () => {
   const manifest = (overrides: Partial<ServerModuleManifest> = {}): ServerModuleManifest => ({
     descriptor: makeDescriptor("pets"),
-    models: [],
+    tables: [],
     router: async () => ({}),
     resolvers: {},
     ...overrides,

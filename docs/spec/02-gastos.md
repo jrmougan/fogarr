@@ -513,11 +513,11 @@ Figuraba como futuro; la arquitectura de clientes lo convierte en requisito (`05
 
 ## 4. Modelo de datos
 
-Fichero `apps/server/prisma/schema/expenses.prisma`. Convenciones de `02-arquitectura-modular.md` §5: toda tabla lleva `id` (cuid; `expenses_expense` y `expenses_receipt_scan` aceptan además un `id` generado por el cliente, porque sus altas son `offline: true`, §5), `householdId` NOT NULL con `onDelete: Cascade` e índice que empieza por `householdId`, `createdAt`, `updatedAt` (no se repiten abajo). Importes `Int` en céntimos. Fechas civiles `@db.Date`; instantes `@db.Timestamptz(3)`. Única excepción a `householdId NOT NULL`: las categorías de sistema.
+Migraciones SQL en `apps/server/migrations/expenses/`. Convenciones de `02-arquitectura-modular.md` §5: toda tabla lleva `id` (cuid; `expenses_expense` y `expenses_receipt_scan` aceptan además un `id` generado por el cliente, porque sus altas son `offline: true`, §5), `householdId` NOT NULL con `onDelete: Cascade` e índice que empieza por `householdId`, `createdAt`, `updatedAt` (no se repiten abajo). Importes `Int` en céntimos. Fechas civiles `@db.Date`; instantes `@db.Timestamptz(3)`. Única excepción a `householdId NOT NULL`: las categorías de sistema. Las migraciones siguen `04-convenciones.md` (apartado 5) y `docs/decisiones/0005-capa-de-datos-kysely.md`. Los tipos de columna y los listados de este apartado conservan la notación de Prisma con la que se redactó la especificación (`String?`, `@db.Date`, `model … { }`, `onDelete`): se leen como descripción de las tablas, no como ficheros que existan. Donde dice «SQL manual» es SQL que va en la migración, junto a su tabla. Las claves ajenas entre tablas de hogar son compuestas, `(householdId, <id>)` → `(householdId, id)`. Excepción: `expenses_expense.categoryId` es una clave simple, porque las categorías de sistema no tienen hogar.
 
 ### 4.1 Enumerados
 
-| Enumerado (`@@map`) | Valores |
+| Enumerado (tipo de PostgreSQL) | Valores |
 |---|---|
 | `ExpenseSplitStrategy` (`expenses_split_strategy`) | `EQUAL`, `CUSTOM`, `EXCLUSIVE`, `ITEMIZED`, `PERCENT`, `SHARES` |
 | `ExpenseSettlementStatus` (`expenses_settlement_status`) | `PENDING`, `CONFIRMED`, `REJECTED`, `CANCELLED`, `VOIDED` |
@@ -704,7 +704,7 @@ Normas comunes a todas las rutas del módulo:
 - **Importes y fechas**: **céntimos enteros** y fechas civiles `YYYY-MM-DD` en toda la API (se elimina la mezcla euros/céntimos de killbill, kb01 R-14).
 - **Texto compuesto por el servidor**: `splitSummary`, el título de la procedencia de un gasto y el `name` de las categorías de sistema viajan ya traducidos (junto a la `key` estable), para que una aplicación antigua no dependa de claves que no tiene.
 - **Compatibilidad**: dentro de `/api/v1` solo cambios aditivos; todo cambio de este contrato sube `API_REVISION` y pasa `pnpm api:check`.
-- Los servicios devuelven los tipos de salida del contrato, nunca filas de Prisma; los usan igual la API y MCP (la web no llama a los servicios: pasa siempre por la API).
+- Los servicios devuelven los tipos de salida del contrato, nunca filas de la base de datos; los usan igual la API y MCP (la web no llama a los servicios: pasa siempre por la API).
 
 ### 5.1 Descriptor y manifiestos (resumen)
 
@@ -720,7 +720,7 @@ El módulo se reparte en cuatro sitios (`02-arquitectura-modular.md` §3): paque
 
 **Manifiesto de servidor** (`apps/server/src/modules/expenses/manifest.ts`):
 
-- `models`: todos los modelos de §4.2. `router`: la implementación del contrato. `resolvers`: uno por entidad.
+- `tables`: todas las tablas de §4.2. `router`: la implementación del contrato. `resolvers`: uno por entidad.
 - Eventos consumidos: §9.
 - Trabajos: `expenses.recurring.materialize` (cada hora; cada hogar compara con «hoy» en su zona horaria), `expenses.receiptScans.purge` (diario).
 - Proveedores: `costs`, `calendar` (próximas ocurrencias de series, `kind: "expenses.recurring"`), `search`, `mcp`, `export`.
@@ -942,7 +942,7 @@ Reglas de `domain/` que se ejecutan **también en los clientes** (mismo código,
 | Páginas, componentes y widgets web | `apps/web/src/modules/expenses/` (`pages/`, `components/`, `widgets/`, `manifest.ts`) |
 | Ficheros de ruta de la web (finos: guardas, validación de los parámetros de búsqueda y precarga) | `apps/web/src/routes/` (bajo `/h/$householdId/expenses`) |
 | Pantallas, componentes y widgets de la aplicación | `apps/mobile/src/modules/expenses/` (`screens/`, `components/`, `widgets/`, `manifest.ts`) |
-| Modelo Prisma y datos de sistema | `apps/server/prisma/schema/expenses.prisma`, `apps/server/src/modules/expenses/seed.ts` |
+| Migraciones SQL y datos de sistema | `apps/server/migrations/expenses/`, `apps/server/src/modules/expenses/seed.ts` |
 | Migración desde killbill | `apps/server/scripts/import-killbill/` |
 
 Ninguna pantalla contiene reglas: si al escribir la versión de la aplicación de una pantalla hay que copiar un cálculo o una validación de la versión web, ese código se mueve a `domain/` o a `client/`.
@@ -1218,7 +1218,7 @@ Los manejadores son idempotentes y construyen su contexto con `systemContext(hou
 ### 10.1 Calidad
 
 - **Exactitud**: importes siempre `Int` en céntimos; prohibido `Float`/`Decimal` para dinero. Toda división con `allocate`. Las cuatro invariantes de §4.4 se comprueban en la misma transacción.
-- **Una sola implementación** de cada algoritmo, en `packages/modules/expenses/src/domain/` (pura: sin Prisma, sin red, sin dependencia de plataforma, reloj por parámetro), usada por los servicios, por la vista previa de la web y de la aplicación y por MCP. La vista previa de cualquier cliente da exactamente el resultado que guardará el servidor.
+- **Una sola implementación** de cada algoritmo, en `packages/modules/expenses/src/domain/` (pura: sin acceso a la base de datos, sin red, sin dependencia de plataforma, reloj por parámetro), usada por los servicios, por la vista previa de la web y de la aplicación y por MCP. La vista previa de cualquier cliente da exactamente el resultado que guardará el servidor.
 - **Paridad entre clientes**: una pantalla `web + app` se comporta igual en los dos porque su lógica está en un *hook* compartido probado una sola vez (§5.7). Gastos no se da por terminado solo con la web (§10.3).
 - **Compatibilidad de la API**: la aplicación de la tienda puede ser más nueva o más antigua que el servidor. El contrato de Gastos solo cambia de forma aditiva; los clientes ignoran campos que no conocen y tratan los enumerados de salida como abiertos (§5).
 - **Concurrencia**: confirmaciones, reclamación de ocurrencias y deduplicación con actualizaciones condicionales y claves únicas; nunca leer-modificar-escribir.

@@ -50,10 +50,10 @@ module.exports = {
       name: "packages-no-platform",
       severity: "error",
       comment:
-        "packages/** es común a servidor, web y aplicación: sin Hono, oRPC de servidor, Vite, enrutador web, React DOM, React Native, Expo, Prisma ni Better Auth.",
+        "packages/** es común a servidor, web y aplicación: sin Hono, oRPC de servidor, Vite, enrutador web, React DOM, React Native, Expo, Kysely, pg ni Better Auth.",
       from: { path: "^packages/" },
       to: {
-        path: "node_modules/(hono|@hono|@orpc/server|@orpc/openapi|vite|@tanstack/react-router|react-dom|react-native|expo|expo-[^/]+|@prisma|better-auth)/",
+        path: "node_modules/(hono|@hono|@orpc/server|@orpc/openapi|vite|@tanstack/react-router|react-dom|react-native|expo|expo-[^/]+|kysely|pg|better-auth)/",
       },
     },
     {
@@ -220,10 +220,10 @@ module.exports = {
     {
       name: "web-no-server-libs",
       severity: "error",
-      comment: "Prohibido en apps/web: Hono, oRPC de servidor, Prisma, pg, pg-boss, React Native, Expo y Better Auth de servidor.",
+      comment: "Prohibido en apps/web: Hono, oRPC de servidor, Kysely, pg, pg-boss, React Native, Expo y Better Auth de servidor.",
       from: { path: "^apps/web/" },
       to: {
-        path: "node_modules/(hono|@hono|@orpc/server|@orpc/openapi|@prisma|pg|pg-boss|react-native|expo|expo-[^/]+|better-auth)/",
+        path: "node_modules/(hono|@hono|@orpc/server|@orpc/openapi|kysely|pg|pg-boss|react-native|expo|expo-[^/]+|better-auth)/",
         pathNot: "node_modules/better-auth/(dist/)?(react|client)",
       },
     },
@@ -237,9 +237,9 @@ module.exports = {
     {
       name: "mobile-no-server-libs",
       severity: "error",
-      comment: "Prohibido en apps/mobile: hono, react-dom, vite, @tanstack/react-router, @prisma/*, pg y better-auth.",
+      comment: "Prohibido en apps/mobile: hono, react-dom, vite, @tanstack/react-router, kysely, pg y better-auth.",
       from: { path: "^apps/mobile/" },
-      to: { path: "node_modules/(hono|@hono|react-dom|vite|@tanstack/react-router|@prisma|pg|better-auth)/" },
+      to: { path: "node_modules/(hono|@hono|react-dom|vite|@tanstack/react-router|kysely|pg|better-auth)/" },
     },
 
     // ---------------------------------------------------------------- Servidor
@@ -313,9 +313,17 @@ module.exports = {
     {
       name: "root-db-only-in-core",
       severity: "error",
-      comment: "El cliente Prisma sin acotar solo se importa desde core/**, src/bootstrap.ts, scripts/** y prisma/seed.ts.",
-      from: { pathNot: "^apps/server/(src/core|src/bootstrap\\.ts$|scripts|prisma)/?" },
-      to: { path: ["^apps/server/src/core/db/root\\.ts$", "^apps/server/src/generated/prisma/client"] },
+      comment: "El Kysely sin acotar solo se importa desde core/**, src/bootstrap.ts y scripts/**.",
+      from: { pathNot: "^apps/server/(src/core|src/bootstrap\\.ts$|scripts)/?" },
+      to: { path: "^apps/server/src/core/db/root\\.ts$" },
+    },
+    {
+      name: "server-pg-only-in-db",
+      severity: "error",
+      comment:
+        "El controlador `pg` solo se importa desde core/db y scripts/** (migraciones, arranque): nadie más abre conexiones propias, que se saltarían el cliente acotado por hogar.",
+      from: { path: "^apps/server/", pathNot: ["^apps/server/src/core/db/", "^apps/server/scripts/"] },
+      to: { path: "node_modules/(pg|pg-pool)/" },
     },
 
     // ---------------------------------------------------------------- Web
@@ -467,9 +475,7 @@ module.exports = {
     },
   ],
   options: {
-    // El cliente generado de Prisma no se recorre, pero SÍ cuenta como destino: excluirlo
-    // dejaría sin efecto las reglas que prohíben importarlo.
-    doNotFollow: { path: ["node_modules", "apps/server/src/generated/"] },
+    doNotFollow: { path: ["node_modules"] },
     // OJO: solo los `dist` PROPIOS. Un patrón genérico `dist/` excluiría también los paquetes
     // externos que publican en `dist/` (hono, @orpc/*…) y dejaría sin efecto sus reglas.
     exclude: { path: ["\\.expo/", "^apps/[^/]+/dist/", "^scripts/boundary-fixtures/"] },

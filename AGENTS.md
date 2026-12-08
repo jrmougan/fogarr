@@ -27,16 +27,19 @@ Si el código y la documentación se contradicen, se corrige uno de los dos en e
 ## Mapa del repositorio
 
 ```
-apps/server/            @fogarr/server  Hono + oRPC + Prisma: API /api/v1, CLI. SIN React ni .tsx
-  prisma/schema/        un fichero .prisma por propietario (core + un módulo cada uno)
+apps/server/            @fogarr/server  Hono + oRPC + Kysely (pg): API /api/v1, CLI. SIN React ni .tsx
+  migrations/<owner>/   SQL plano: NNNN_<descripcion>.sql por propietario (core + un módulo cada uno)
   src/main.ts           entrada del proceso: entorno → bootstrap → HTTP → señales
   src/app.ts            createApp(): ÚNICO montaje de rutas y middlewares de Hono
   src/bootstrap.ts      entrega el registro de módulos al núcleo
   src/core/<servicio>/  servicios del núcleo; API pública en su index.ts
   src/core/http/        cadena de guardas (`api`), manejador oRPC, CSRF, cabeceras de seguridad
+  src/core/db/          Kysely: schema.ts (tipos GENERADOS, no se edita), root.ts (sin acotar),
+                        tenant.ts + tenant-plugin.ts (cliente acotado `ctx.db`), tables.ts
   src/modules/<id>/     manifest.ts, server/, api/, mcp/, seed.ts
   src/modules/registry.ts   único sitio que importa los manifiestos del servidor
-  scripts/              CLI `fogarr` (cli.ts) e importador de killbill
+  scripts/              CLI `fogarr` (cli.ts), migrador (migrate/), semillas (seed.ts),
+                        tipos de la BD (db-types.ts) e importador de killbill
   build.mjs             esbuild: src/main.ts y scripts/cli.ts → dist/{main,cli}.js
 apps/web/               @fogarr/web  React + Vite + TanStack Router + Tailwind
   src/routes/           SOLO enrutado (rutas por fichero): ficheros finos
@@ -54,7 +57,7 @@ packages/core/          @fogarr/core    kernel, lib (dinero, fechas), contrato d
 packages/api/           @fogarr/api     contrato completo, descriptores, cliente tipado, openapi.json
 packages/modules/<id>/  @fogarr/module-<id>  descriptor, domain/, contract/, client/, i18n/
 docker/                 Dockerfile, arranque del contenedor y recorte de dependencias
-scripts/                api:generate, api:check, i18n:check, image:check, prueba de las fronteras
+scripts/                api:generate, api:check, i18n:check, image:check, check-raw-sql, prueba de las fronteras
 ```
 
 ## Órdenes
@@ -64,17 +67,26 @@ Requisitos: Node 24 y pnpm 12 (`corepack enable`). Docker para la base de datos 
 ```bash
 pnpm install
 pnpm check            # lint + lint:boundaries + typecheck + test + i18n:check + api:check + deps:check
-pnpm build            # web (vite build) + servidor (prisma generate + esbuild); sin base de datos
+pnpm build            # web (vite build) + servidor (esbuild); sin base de datos
 pnpm dev              # servidor (API, :3000) y Vite (web, :5173, con proxy de /api) en paralelo
 pnpm dev:server       # solo el servidor   ·   pnpm dev:web   solo la web
 pnpm start            # servidor compilado sirviendo apps/web/dist (lo mismo que la imagen)
 pnpm dev:mobile       # Metro para la aplicación (requiere un build de desarrollo instalado)
-pnpm db:migrate --name <ownerId>_<descripcion>   # nueva migración (desde apps/server)
+pnpm db:migrate       # aplica las migraciones SQL pendientes (`fogarr migrate`; necesita DATABASE_URL)
+pnpm db:status        # lista migraciones aplicadas y pendientes, sin cambiar nada
+pnpm db:seed          # datos de sistema idempotentes de cada módulo (`fogarr seed`)
+pnpm db:types         # regenera apps/server/src/core/db/schema.ts desde la BD ya migrada
+pnpm db:types:check   # falla si schema.ts no coincide con la BD migrada (lo ejecuta el CI)
 pnpm api:generate     # regenera packages/api/openapi.json tras tocar el contrato
 pnpm test:int         # integración (PostgreSQL real; necesita DATABASE_URL)
 pnpm test:e2e         # compila y ejecuta Playwright (requiere `playwright install chromium`)
 pnpm image:check      # compila la imagen, mide el tamaño y la arranca con Docker Compose
 ```
+
+Una migración nueva NO se genera con ninguna orden: se escribe a mano el fichero
+`apps/server/migrations/<ownerId>/NNNN_<descripcion_snake>.sql` y después se ejecutan
+`pnpm db:migrate` y `pnpm db:types` (reglas en `docs/arquitectura/04-convenciones.md`,
+apartado 5).
 
 `pnpm build` y `pnpm test` no necesitan base de datos, red ni secretos. El servidor en
 desarrollo SÍ valida el entorno al arrancar: necesita `DATABASE_URL`, `FOGARR_URL`
@@ -85,8 +97,13 @@ desarrollo SÍ valida el entorno al arrancar: necesita `DATABASE_URL`, `FOGARR_U
 
 - Versiones EXACTAS y solo las del catálogo de `pnpm-workspace.yaml` (sale de
   `docs/arquitectura/01-stack.md`). No instales nada con `@latest`.
-- **Prisma: rama 7.** `prisma@latest` instala hoy una versión preliminar de la 8: no la
-  uses. `renovate.json` bloquea las versiones mayores y las preliminares.
+- **Kysely: línea 0.29, versión exacta** (sustituye a Prisma; decisión en
+  `docs/decisiones/0005-capa-de-datos-kysely.md`). No subas a 0.30: Better Auth 1.7.x
+  declara `kysely ^0.28.17 || ^0.29.0` y usará su adaptador de Kysely sobre el mismo `Pool`
+  (con otra línea se instalarían dos copias). `renovate.json` limita `kysely` a `<0.30.0`
+  y descarta las versiones preliminares. Cualquier subida de Kysely exige pasar
+  `apps/server/src/core/db/tenant.test.ts` y `tenant.int.test.ts`: el cliente acotado por
+  hogar es un plugin propio sobre el árbol interno de consultas de una biblioteca 0.x.
 - En `apps/server`, los paquetes `@fogarr/*` van en `devDependencies` (esbuild los mete en
   `dist`) y todo lo que el servidor importa de terceros va en `dependencies` (`build.mjs`
   falla si no). `mysql2` es `optionalDependencies`: solo lo usa `fogarr import-killbill`.
@@ -102,22 +119,34 @@ desarrollo SÍ valida el entorno al arrancar: necesita `DATABASE_URL`, `FOGARR_U
    `/api/v1` solo hay cambios aditivos (`pnpm api:check`).
 3. **Hogar en todo.** Toda tabla de módulo lleva `householdId NOT NULL` (salvo catálogos)
    y un índice que empieza por él. Los servicios reciben `HouseholdContext` y consultan
-   SOLO con `ctx.db` (cliente acotado). El cliente sin acotar (`@/core/db/root`) solo se
-   usa en `core/**` y `scripts/**`. Un hogar ajeno responde 404, nunca 403.
+   SOLO con `ctx.db` (`TenantDb`: Kysely con un plugin que acota cada consulta al hogar y
+   falla en cerrado). Con `ctx.db`, las tablas y las subconsultas se escriben con el
+   constructor: un fragmento `sql` que nombre una tabla o contenga un `select` se rechaza
+   (en `pnpm lint` y en ejecución), igual que `merge`, `insert … select` y el SQL crudo. El
+   Kysely sin acotar (`getRootDb()` de `@/core/db/root`) solo se usa en `core/**`,
+   `src/bootstrap.ts` y `scripts/**`; `pg`, solo en `core/db` y `scripts/**`. Las claves
+   foráneas entre tablas de hogar son compuestas `("householdId", <id>)`. Un hogar ajeno
+   responde 404, nunca 403.
 4. **Permisos en el servidor.** Toda escritura de un servicio empieza por
    `requirePermission(ctx, "<modulo>.<recurso>.<accion>")`. En los clientes, `useCan` solo
    oculta controles.
 5. **Dinero en céntimos enteros** (`@fogarr/core/lib/money`), nunca `float`. Fechas
-   civiles como `"YYYY-MM-DD"` (`@fogarr/core/lib/dates`); instantes en UTC.
-6. **`domain/` es puro**: sin Prisma, sin `fetch`, sin React, sin `Date.now()` implícito
+   civiles como `"YYYY-MM-DD"` (`@fogarr/core/lib/dates`), también al leer y escribir
+   columnas `DATE`; instantes en UTC (`Date`). Las sumas en SQL, con `sumInt` de `@/core/db`.
+6. **`domain/` es puro**: sin acceso a datos, sin `fetch`, sin React, sin `Date.now()` implícito
    (`pnpm lint` rechaza `Date.now` y `fetch` en `packages/**/domain/**`).
 7. **Idioma.** Documentación, comentarios y textos de interfaz en español (con tildes);
    identificadores, tablas, rutas y claves i18n en inglés. Todo texto visible sale de los
    ficheros `i18n` (`es` es la fuente de verdad; `gl` y `en` recurren a ella).
 8. **Paquetes compartidos**: solo importaciones relativas dentro del paquete (prohibido
-   `@/`); sin Hono, Vite, React DOM, React Native, Expo, Prisma ni módulos `node:`.
-9. **Tablas** `<propietario>_<snake_case>` con `@@map`; una migración por propietario; el
-   SQL manual (CHECK, índices parciales) va al final de `migration.sql`.
+   `@/`); sin Hono, Vite, React DOM, React Native, Expo, Kysely, `pg` ni módulos `node:`.
+9. **Tablas** `<propietario>_<snake_case>`. Migraciones en SQL plano, una carpeta por
+   propietario (`apps/server/migrations/<ownerId>/NNNN_<descripcion_snake>.sql`); cada
+   migración toca tablas de un solo propietario y cada tabla lleva junto a ella sus CHECK,
+   índices (también parciales) y claves foráneas. Una migración ya aplicada no se edita ni
+   se borra (el migrador compara su sha256 y aborta). Sin `BEGIN`/`COMMIT`; lo que no cabe
+   en una transacción lleva `-- fogarr:no-transaction` en la primera línea. Los `id` los
+   genera el servidor con `createId()` y `updatedAt` se fija a mano en cada actualización.
 10. **Nada de `console.log`** fuera de `scripts/` (registro con `logger` de `@/core/kernel`).
     Nunca se registran importes con nombres, tokens ni secretos.
 11. **El servidor no contiene interfaz**: ni React, ni JSX, ni ficheros `.tsx`. `hono` solo
@@ -153,7 +182,10 @@ de TanStack Router (`pnpm dev:web` o `pnpm build`) y se versiona.
   notificaciones, calendario, actividad, costes, búsqueda, MCP (`/api/mcp` responde 404),
   límite de peticiones e idempotencia.
 - Órdenes de la CLI pendientes: `worker`, `backup`, `restore`, `user`, `household`.
-- Los esquemas Prisma de los módulos son mínimos (una o dos tablas por módulo).
+- Las migraciones de los módulos son mínimas (de una a tres tablas por módulo); el resto
+  de tablas de cada especificación está pendiente.
+- Row Level Security de PostgreSQL: no activado; decisión abierta
+  (`docs/decisiones/0005-capa-de-datos-kysely.md`).
 - Web: sin selector de idioma (con el navegador en `en` o `gl` se muestra entera en
   español hasta que esos idiomas estén traducidos), sin entradas de navegación secundarias,
   sin recarga automática cuando falla la carga de un fragmento tras una actualización; un único bloque de JavaScript inicial de unos 575 kB sin trocear por
@@ -161,10 +193,10 @@ de TanStack Router (`pnpm dev:web` o `pnpm build`) y se versiona.
 - Aplicación: la base SQLite local (`core/db`) no la abre nadie todavía.
 - El importador de killbill solo tiene opciones, fases, simulación, parte del control
   previo e informe; no transforma ni carga datos.
-- Imagen Docker: 410 MB (amd64) / 429 MB (arm64), por encima del objetivo de 350 MB; unos
-  165 de los 202 MB de `node_modules` son la CLI de Prisma, que solo se usa para
-  `migrate deploy` y arrastra copias propias de `react` y `mysql2` (el servidor no las
-  importa). Decisión pendiente del usuario: `docs/arquitectura/01-stack.md`, apartado 6.
+- Imagen Docker: 229 MB (amd64) / 248 MB (arm64); objetivo 350 MB,
+  límite 450 MB. Memoria en reposo: 84 MiB (arm64). La medida es del esqueleto, sin
+  Better Auth, pg-boss, `sharp` ni el SDK de MCP (`docs/arquitectura/01-stack.md`,
+  apartado 6). Ya no lleva la CLI de Prisma (antes: 414 / 433 MB).
 - La web NO lleva *service worker* ni funciona sin conexión, **por diseño** (`01-stack.md`,
   apartado 2): no es un pendiente.
 
@@ -172,5 +204,6 @@ de TanStack Router (`pnpm dev:web` o `pnpm build`) y se versiona.
 
 Commits convencionales con el módulo como ámbito y descripción en español:
 `feat(vehicles): añade lecturas de cuentakilómetros`. No se versionan `node_modules`,
-`dist`, el cliente Prisma generado, `android/`, `ios/` ni ficheros `.env`. Las etiquetas
+`dist`, `android/`, `ios/` ni ficheros `.env`. `apps/server/src/core/db/schema.ts` es
+generado pero SÍ se versiona. Las etiquetas
 del servidor son `vX.Y.Z`; las de la aplicación, `mobile-vX.Y.Z`.

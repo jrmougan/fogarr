@@ -8,9 +8,6 @@ build/
 *.tsbuildinfo
 .tanstack/
 
-# cliente Prisma generado (no se versiona)
-apps/server/src/generated/
-
 # aplicación móvil (Expo)
 .expo/
 apps/mobile/android/

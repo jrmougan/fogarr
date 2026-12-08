@@ -6,8 +6,8 @@ import type { ServerModuleManifest } from "@/core/kernel";
 
 const manifest: ServerModuleManifest = {
   descriptor: listsDescriptor,
-  // Esquema inicial mínimo: el resto de modelos está marcado como TODO en prisma/schema/lists.prisma.
-  models: ["List", "ListItem"],
+  // Esquema inicial mínimo: el resto de tablas está pendiente (TODO) en la especificación del módulo.
+  tables: ["lists_list", "lists_item"],
   router: () => import("./api/router").then((m) => m.listsRouter),
   resolvers: {
     list: () => import("./server/resolvers").then((m) => m.resolveLists),

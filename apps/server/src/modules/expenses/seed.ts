@@ -21,7 +21,7 @@ export const SYSTEM_CATEGORIES = [
   { key: "other", emoji: "📦", icon: "Receipt", hex: "#9ca3af", sortOrder: 1100 },
 ] as const;
 
-/** Identificador estable de una categoría de sistema: permite el upsert sin índice parcial. */
+/** Identificador estable de una categoría de sistema: el upsert se hace por clave primaria. */
 export function systemCategoryId(key: string): string {
   return `sys_${key}`;
 }
@@ -29,14 +29,15 @@ export function systemCategoryId(key: string): string {
 /**
  * Datos de sistema del módulo, idempotentes y ejecutados en cada arranque: upsert de cada
  * categoría por su identificador estable (una por `key`). No toca las personalizadas.
+ * Usa el Kysely sin acotar porque las filas de sistema no pertenecen a ningún hogar.
  */
 export const seedExpenses: SeedFn = async ({ db }) => {
   for (const category of SYSTEM_CATEGORIES) {
     const data = { ...category, isSystem: true, householdId: null, name: null };
-    await db.expenseCategory.upsert({
-      where: { id: systemCategoryId(category.key) },
-      create: { id: systemCategoryId(category.key), ...data },
-      update: data,
-    });
+    await db
+      .insertInto("expenses_category")
+      .values({ id: systemCategoryId(category.key), ...data })
+      .onConflict((conflict) => conflict.column("id").doUpdateSet({ ...data, updatedAt: new Date() }))
+      .execute();
   }
 };

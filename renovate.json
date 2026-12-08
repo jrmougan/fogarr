@@ -6,11 +6,11 @@
   "ignorePresets": [":prHourlyLimit2"],
   "packageRules": [
     {
-      "description": "Prisma: solo la línea 7.x estable. La 8 y las versiones preliminares se bloquean hasta decidirlo en un registro de decisiones (docs/arquitectura/01-stack.md, apartado 7).",
-      "matchPackageNames": ["prisma", "@prisma/client", "@prisma/adapter-pg"],
-      "allowedVersions": "<8.0.0",
+      "description": "Kysely: solo la línea 0.29.x. En 0.x una versión menor rompe la API, y Better Auth declara el rango de kysely que admite (hoy ^0.28.17 || ^0.29.0): antes de subir de menor hay que comprobar que Better Auth la admite (si no, se instalarían dos copias) y pasar las pruebas del cliente acotado por hogar (docs/decisiones/0005-capa-de-datos-kysely.md).",
+      "matchPackageNames": ["kysely"],
+      "allowedVersions": "<0.30.0",
       "ignoreUnstable": true,
-      "groupName": "prisma"
+      "groupName": "kysely"
     },
     {
       "description": "Ninguna dependencia se actualiza a una versión preliminar.",

@@ -1,16 +1,26 @@
 import type { PageQuery } from "@fogarr/core/contract";
-import { cursorArgs, type TenantDb } from "@/core/db";
+import { keysetPage, type TenantDb } from "@/core/db";
 
-// Consultas Prisma del módulo. Siempre con `ctx.db` (acotado al hogar), nunca con el
+// Consultas del módulo (Kysely). Siempre con `ctx.db` (acotado al hogar), nunca con el
 // cliente sin acotar.
 export function findVehicles(db: TenantDb, query: PageQuery) {
-  return db.vehicle.findMany({
-    where: { archivedAt: null },
-    orderBy: [{ name: "asc" }, { id: "asc" }],
-    ...cursorArgs(query),
-  });
+  return keysetPage(
+    db
+      .selectFrom("vehicles_vehicle")
+      .select(["id", "type", "name", "make", "model", "plate", "fuelType", "currentOdometerKm", "nextInspectionDate", "archivedAt"])
+      .where("archivedAt", "is", null),
+    {
+      table: "vehicles_vehicle",
+      orderBy: [
+        { column: "name", direction: "asc" },
+        { column: "id", direction: "asc" },
+      ],
+      query,
+    },
+  ).execute();
 }
 
-export function findVehiclesByIds(db: TenantDb, ids: string[]) {
-  return db.vehicle.findMany({ where: { id: { in: ids } }, select: { id: true, name: true, plate: true } });
+export async function findVehiclesByIds(db: TenantDb, ids: string[]) {
+  if (ids.length === 0) return [];
+  return db.selectFrom("vehicles_vehicle").select(["id", "name", "plate"]).where("id", "in", ids).execute();
 }
