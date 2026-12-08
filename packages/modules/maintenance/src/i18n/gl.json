@@ -1,0 +1,8 @@
+{
+  "maintenance": {
+    "module": {
+      "name": "Mantemento",
+      "description": "Inventario da casa, tarefas periódicas, incidencias, garantías e contratos"
+    }
+  }
+}

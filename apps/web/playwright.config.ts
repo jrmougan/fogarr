@@ -1,0 +1,39 @@
+import { defineConfig, devices } from "@playwright/test";
+
+// Pruebas de extremo a extremo de la web contra el SERVIDOR REAL compilado, que sirve la
+// web compilada (lo mismo que hace la imagen). Requiere `pnpm build` antes: lo hace
+// `pnpm test:e2e` desde la raíz.
+const PORT = Number(process.env["E2E_PORT"] ?? 3210);
+const baseURL = `http://127.0.0.1:${PORT}`;
+
+export default defineConfig({
+  testDir: "e2e",
+  outputDir: "test-results",
+  fullyParallel: true,
+  forbidOnly: Boolean(process.env["CI"]),
+  retries: process.env["CI"] ? 1 : 0,
+  reporter: process.env["CI"] ? [["github"], ["list"]] : "list",
+  use: { baseURL, trace: "retain-on-failure", locale: "es-ES" },
+  projects: [
+    { name: "chromium", use: { ...devices["Desktop Chrome"] } },
+    { name: "mobile", use: { ...devices["Pixel 7"] } },
+  ],
+  webServer: {
+    command: "node ../server/dist/main.js",
+    url: `${baseURL}/api/v1/meta`,
+    reuseExistingServer: !process.env["CI"],
+    timeout: 30_000,
+    env: {
+      NODE_ENV: "production",
+      PORT: String(PORT),
+      FOGARR_URL: baseURL,
+      FOGARR_WEB_DIR: "dist",
+      FOGARR_INSTANCE_NAME: "Casa de pruebas",
+      FOGARR_LOG_LEVEL: "warn",
+      // Valores solo para estas pruebas. Las pantallas del esqueleto no leen la base de
+      // datos; si hay un PostgreSQL de pruebas (CI), se usa.
+      FOGARR_SECRET: "e2e-0123456789abcdef0123456789abcdef0123456789",
+      DATABASE_URL: process.env["DATABASE_URL"] ?? "postgresql://fogarr:e2e-only-0123456789@127.0.0.1:5432/fogarr_e2e",
+    },
+  },
+});

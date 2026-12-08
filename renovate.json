@@ -1,0 +1,31 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended"],
+  "rangeStrategy": "pin",
+  "minimumReleaseAge": "3 days",
+  "ignorePresets": [":prHourlyLimit2"],
+  "packageRules": [
+    {
+      "description": "Prisma: solo la línea 7.x estable. La 8 y las versiones preliminares se bloquean hasta decidirlo en un registro de decisiones (docs/arquitectura/01-stack.md, apartado 7).",
+      "matchPackageNames": ["prisma", "@prisma/client", "@prisma/adapter-pg"],
+      "allowedVersions": "<8.0.0",
+      "ignoreUnstable": true,
+      "groupName": "prisma"
+    },
+    {
+      "description": "Ninguna dependencia se actualiza a una versión preliminar.",
+      "matchPackageNames": ["*"],
+      "ignoreUnstable": true
+    },
+    {
+      "description": "Expo y React Native se actualizan a mano, con `expo install --check`.",
+      "matchPackageNames": ["expo", "expo-*", "@expo/*", "react-native", "react-native-*", "jest-expo"],
+      "enabled": false
+    },
+    {
+      "description": "oRPC: servidor, contrato y clientes van siempre a la misma versión.",
+      "matchPackageNames": ["@orpc/*"],
+      "groupName": "orpc"
+    }
+  ]
+}

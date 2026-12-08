@@ -1,0 +1,23 @@
+// API pública de `@/core/kernel`.
+export type { Actor, HouseholdContext } from "./context";
+export type {
+  CalendarItem,
+  CalendarProvider,
+  CostProvider,
+  CostRecord,
+  EntityResolver,
+  EventSubscription,
+  HouseholdExporter,
+  JobDef,
+  McpToolRegistrar,
+  ModuleRouter,
+  SearchProvider,
+  SeedFn,
+  ServerModuleManifest,
+  SyncChange,
+  SyncProvider,
+} from "./module";
+export { CORE_EVENTS, defineRegistry, validateManifests, type ModuleRegistry } from "./registry";
+export type { ModuleMessageLoaders } from "./bootstrap";
+export { logger } from "./logger";
+export { createShutdown, type ClosableServer, type ShutdownDeps } from "./shutdown";

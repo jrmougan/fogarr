@@ -1,0 +1,35 @@
+{
+  "lists": {
+    "module": {
+      "name": "Listas",
+      "description": "Listas de la compra y de tareas compartidas, también sin cobertura"
+    },
+    "nav": {
+      "index": "Listas"
+    },
+    "perm": {
+      "listRead": "Ver listas",
+      "listCreate": "Crear listas",
+      "listUpdate": "Editar listas",
+      "listDelete": "Borrar listas",
+      "itemCreate": "Añadir elementos",
+      "itemCheck": "Marcar elementos",
+      "itemUpdate": "Editar elementos",
+      "itemDelete": "Borrar elementos",
+      "templateManage": "Gestionar plantillas",
+      "recurrenceManage": "Gestionar listas recurrentes",
+      "aisleManage": "Gestionar pasillos"
+    },
+    "entity": {
+      "list": "Lista",
+      "listItem": "Elemento"
+    },
+    "widget": {
+      "overview": "Listas"
+    },
+    "placeholder": {
+      "title": "Listas",
+      "empty": "Todavía no hay nada que mostrar aquí"
+    }
+  }
+}

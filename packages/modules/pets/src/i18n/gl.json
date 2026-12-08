@@ -1,0 +1,8 @@
+{
+  "pets": {
+    "module": {
+      "name": "Mascotas",
+      "description": "Fichas, cartilla sanitaria, medicación e coidados das túas mascotas"
+    }
+  }
+}

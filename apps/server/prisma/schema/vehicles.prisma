@@ -1,0 +1,142 @@
+// Módulo Vehículos: tablas `vehicles_*`. Especificación: docs/spec/05-vehiculos.md, apartado 4.
+// Esquema inicial MÍNIMO del esqueleto: la ficha del vehículo.
+//
+// TODO(vehicles): resto del apartado 4.2, cada bloque en su propia migración:
+// `vehicles_driver`, `vehicles_odometer_reading`, `vehicles_refuel`, `vehicles_service_plan`,
+// `vehicles_service_record`, `vehicles_issue`, `vehicles_inspection`,
+// `vehicles_insurance_policy`, `vehicles_tax_payment`, `vehicles_fine`,
+// `vehicles_other_cost`, `vehicles_document` y sus enumerados.
+
+enum VehicleType {
+  CAR
+  VAN
+  MOTORHOME
+  MOTORCYCLE
+  MOPED
+  BICYCLE
+  EBIKE
+  KICK_SCOOTER
+  TRAILER
+  OTHER
+
+  @@map("vehicles_vehicle_type")
+}
+
+enum VehicleFuelType {
+  GASOLINE
+  DIESEL
+  ELECTRIC
+  HYBRID_GASOLINE
+  HYBRID_DIESEL
+  PLUGIN_HYBRID_GASOLINE
+  PLUGIN_HYBRID_DIESEL
+  LPG_BIFUEL
+  CNG_BIFUEL
+  HYDROGEN
+  NONE
+  OTHER
+
+  @@map("vehicles_fuel_type")
+}
+
+enum VehicleOwnershipKind {
+  OWNED
+  FINANCED
+  LEASED
+  COMPANY
+
+  @@map("vehicles_ownership_kind")
+}
+
+enum VehicleArchiveReason {
+  SOLD
+  SCRAPPED
+  OTHER
+
+  @@map("vehicles_archive_reason")
+}
+
+enum VehicleInspectionDateSource {
+  SUGGESTED
+  FROM_INSPECTION
+  MANUAL
+
+  @@map("vehicles_inspection_date_source")
+}
+
+/// Ficha del vehículo. Índice único parcial (SQL manual):
+///   UNIQUE (householdId, plate) WHERE plate IS NOT NULL AND archivedAt IS NULL
+/// CHECK (SQL manual): importes y kilómetros >= 0.
+model Vehicle {
+  id                         String                       @id @default(cuid())
+  householdId                String
+  type                       VehicleType
+  /// Alias visible: «León», «Bici de Ana».
+  name                       String                       @db.VarChar(60)
+  make                       String?                      @db.VarChar(60)
+  model                      String?                      @db.VarChar(60)
+  /// Versión o acabado.
+  trim                       String?                      @db.VarChar(80)
+  modelYear                  Int?
+  /// Normalizada: mayúsculas, sin separadores.
+  plate                      String?                      @db.VarChar(16)
+  /// Bastidor o número de serie del cuadro.
+  vin                        String?                      @db.VarChar(32)
+  fuelType                   VehicleFuelType              @default(NONE)
+  firstRegistrationDate      DateTime?                    @db.Date
+  /// ISO 3166-1 alfa-2.
+  registrationCountry        String?                      @db.Char(2)
+  /// Clave del perfil de país: "0" | "ECO" | "C" | "B" | "NONE".
+  environmentalLabel         String?                      @db.VarChar(16)
+  color                      String?                      @db.VarChar(30)
+  displacementCc             Int?
+  powerKw                    Int?
+  /// Potencia fiscal (CVF), base del IVTM.
+  fiscalHorsepower           Decimal?                     @db.Decimal(5, 2)
+  tankCapacityMl             Int?
+  batteryCapacityWh          Int?
+  /// Milésimas de moneda por kWh (0,152 €/kWh → 152).
+  homeElectricityPriceMillis Int?
+  /// Validado con zod: neumáticos, presiones, aceite, notas.
+  quickFacts                 Json?
+
+  tracksOdometer Boolean @default(true)
+  tracksEnergy   Boolean @default(true)
+  hasInspection  Boolean @default(true)
+  hasInsurance   Boolean @default(true)
+  hasTax         Boolean @default(true)
+
+  /// Desnormalizado: lectura de fecha más reciente.
+  currentOdometerKm   Int?
+  currentOdometerDate DateTime? @db.Date
+  estimatedAnnualKm   Int?
+
+  nextInspectionDate   DateTime?                    @db.Date
+  nextInspectionSource VehicleInspectionDateSource?
+  isInspectionExempt   Boolean                      @default(false)
+  isTaxExempt          Boolean                      @default(false)
+
+  ownershipKind       VehicleOwnershipKind @default(OWNED)
+  purchaseDate        DateTime?            @db.Date
+  purchasePriceCents  Int?
+  purchaseOdometerKm  Int?
+  estimatedValueCents Int?
+  estimatedValueDate  DateTime?            @db.Date
+
+  archivedAt     DateTime?             @db.Timestamptz(3)
+  archiveReason  VehicleArchiveReason?
+  disposalDate   DateTime?             @db.Date
+  salePriceCents Int?
+
+  notes             String?  @db.Text
+  createdByMemberId String?
+  createdAt         DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime @updatedAt @db.Timestamptz(3)
+
+  household       Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  createdByMember Member?   @relation("VehicleCreatedBy", fields: [createdByMemberId], references: [id], onDelete: SetNull)
+
+  @@index([householdId, archivedAt])
+  @@index([createdByMemberId])
+  @@map("vehicles_vehicle")
+}

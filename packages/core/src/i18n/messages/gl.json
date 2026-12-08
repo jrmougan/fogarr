@@ -1,0 +1,41 @@
+{
+  "core": {
+    "brand": {
+      "name": "fogarr",
+      "tagline": "Todo o da casa, nun só sitio"
+    },
+    "nav": {
+      "home": "Inicio",
+      "more": "Máis",
+      "modules": "Módulos"
+    },
+    "server": {
+      "title": "Servidor",
+      "instance": "Instancia",
+      "version": "Versión do servidor",
+      "apiRevision": "Revisión da API",
+      "connected": "Conectado a {name}",
+      "unreachable": "Non se puido conectar co servidor",
+      "notFogarr": "Neste enderezo non hai un servidor de fogarr"
+    },
+    "module": {
+      "enabled": "Activo",
+      "disabled": "Inactivo",
+      "placeholderTitle": "{name}: en construción"
+    }
+  },
+  "common": {
+    "loading": "Cargando…",
+    "retry": "Tentar de novo",
+    "back": "Volver",
+    "save": "Gardar",
+    "cancel": "Cancelar",
+    "yes": "Si",
+    "no": "Non"
+  },
+  "errors": {
+    "UNAUTHORIZED": "Tes que iniciar sesión",
+    "NOT_FOUND": "Non se atopou",
+    "unknown": "Ocorreu un erro inesperado"
+  }
+}

@@ -1,0 +1,74 @@
+{
+  "expenses": {
+    "module": {
+      "name": "Gastos",
+      "description": "Divide gastos, fotografía tickets y salda cuentas"
+    },
+    "nav": {
+      "home": "Gastos",
+      "balances": "Saldos",
+      "budgets": "Presupuestos",
+      "recurring": "Recurrentes",
+      "analytics": "Analítica",
+      "categories": "Categorías",
+      "import": "Importar",
+      "settings": "Ajustes"
+    },
+    "perm": {
+      "expenseRead": "Ver gastos",
+      "expenseCreate": "Crear gastos",
+      "expenseUpdateOwn": "Editar sus propios gastos",
+      "expenseDeleteOwn": "Borrar sus propios gastos",
+      "expenseUpdate": "Editar cualquier gasto",
+      "expenseDelete": "Borrar cualquier gasto",
+      "receiptScan": "Leer tickets con OCR",
+      "balanceRead": "Ver saldos",
+      "settlementRead": "Ver liquidaciones",
+      "settlementCreate": "Registrar liquidaciones",
+      "settlementConfirm": "Confirmar o rechazar liquidaciones",
+      "settlementManage": "Gestionar liquidaciones de otros miembros",
+      "categoryRead": "Ver categorías",
+      "tagRead": "Ver etiquetas",
+      "categoryManage": "Gestionar categorías",
+      "tagManage": "Gestionar etiquetas",
+      "budgetRead": "Ver presupuestos",
+      "recurringRead": "Ver gastos recurrentes",
+      "analyticsRead": "Ver la analítica",
+      "budgetManage": "Gestionar presupuestos",
+      "recurringManage": "Gestionar gastos recurrentes",
+      "importRun": "Importar movimientos",
+      "exportRun": "Exportar gastos",
+      "settingsManage": "Cambiar los ajustes de Gastos"
+    },
+    "entity": {
+      "expense": "Gasto",
+      "settlement": "Liquidación",
+      "recurringSeries": "Gasto recurrente",
+      "budget": "Presupuesto",
+      "category": "Categoría"
+    },
+    "widget": {
+      "balance": "Saldo",
+      "pendingSettlements": "Liquidaciones pendientes",
+      "monthSummary": "Resumen del mes",
+      "recent": "Últimos gastos"
+    },
+    "placeholder": {
+      "title": "Gastos",
+      "empty": "Todavía no hay nada que mostrar aquí"
+    },
+    "systemCategory": {
+      "shopping": "Compras",
+      "food": "Comida",
+      "rent": "Alquiler",
+      "utilities": "Recibos",
+      "transport": "Transporte",
+      "entertainment": "Ocio",
+      "health": "Salud",
+      "other": "Otro",
+      "pets": "Mascotas",
+      "vehicle": "Vehículo",
+      "home": "Hogar"
+    }
+  }
+}

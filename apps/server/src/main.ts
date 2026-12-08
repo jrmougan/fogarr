@@ -1,0 +1,46 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Entrada del proceso del servidor: entorno → bootstrap → HTTP → trabajador → señales
+// (02-arquitectura-modular.md, apartado 2.1). Es el único fichero que se ejecuta al cargarse.
+import { serve } from "@hono/node-server";
+import { EnvError, getEnv, SERVER_VERSION } from "@/core/config";
+import { createShutdown, logger } from "@/core/kernel";
+import { registry } from "@/modules/registry";
+import { createApp } from "./app";
+import { bootstrap } from "./bootstrap";
+
+async function main(): Promise<void> {
+  // Si falta algo obligatorio o un secreto es de ejemplo, el proceso no arranca.
+  const env = getEnv();
+  const deps = await bootstrap(registry, env);
+  const app = createApp(deps);
+
+  const server = serve({ fetch: app.fetch, port: deps.env.port, hostname: "0.0.0.0" }, (info) => {
+    logger.info(
+      { port: info.port, version: SERVER_VERSION, web: deps.env.webDir ?? "no se sirve (desarrollo: Vite)" },
+      "servidor de fogarr a la escucha",
+    );
+  });
+  if (deps.env.worker === "inline") await deps.jobs.start();
+
+  // Parada ordenada e idempotente: HTTP (con plazo para los flujos SSE), trabajos y base de datos.
+  const shutdown = createShutdown({
+    server,
+    jobs: deps.jobs,
+    db: deps.db,
+    logger,
+    exit: (code) => process.exit(code),
+  });
+  for (const signal of ["SIGTERM", "SIGINT"] as const) {
+    process.on(signal, () => void shutdown(signal));
+  }
+}
+
+main().catch((error: unknown) => {
+  if (error instanceof EnvError) {
+    // Mensaje legible para quien instala: qué variable falta o es insegura.
+    process.stderr.write(`[fogarr] ${error.message}\n`);
+    process.exit(3);
+  }
+  logger.fatal({ err: error }, "el servidor no ha podido arrancar");
+  process.exit(1);
+});

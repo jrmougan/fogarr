@@ -1,0 +1,52 @@
+@import "tailwindcss";
+
+/*
+ * Tokens de diseño: los mismos valores que `@fogarr/core/tokens` (la aplicación los usa en
+ * `StyleSheet`). `src/ui/tokens.test.ts` comprueba que no se desincronizan.
+ */
+:root {
+  color-scheme: light dark;
+  --fg-background: #fafaf9;
+  --fg-surface: #ffffff;
+  --fg-border: #e7e5e4;
+  --fg-text: #1c1917;
+  --fg-text-muted: #57534e;
+  --fg-primary: #b45309;
+  --fg-on-primary: #ffffff;
+  --fg-danger: #b91c1c;
+  --fg-success: #15803d;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --fg-background: #0c0a09;
+    --fg-surface: #1c1917;
+    --fg-border: #44403c;
+    --fg-text: #fafaf9;
+    --fg-text-muted: #a8a29e;
+    --fg-primary: #f59e0b;
+    --fg-on-primary: #1c1917;
+    --fg-danger: #f87171;
+    --fg-success: #4ade80;
+  }
+}
+
+@theme inline {
+  --color-background: var(--fg-background);
+  --color-surface: var(--fg-surface);
+  --color-border: var(--fg-border);
+  --color-text: var(--fg-text);
+  --color-muted: var(--fg-text-muted);
+  --color-primary: var(--fg-primary);
+  --color-on-primary: var(--fg-on-primary);
+  --color-danger: var(--fg-danger);
+  --color-success: var(--fg-success);
+  --radius-card: 10px;
+}
+
+body {
+  background: var(--fg-background);
+  color: var(--fg-text);
+  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  min-height: 100dvh;
+}

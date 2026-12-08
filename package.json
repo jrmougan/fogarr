@@ -1,0 +1,48 @@
+{
+  "name": "fogarr",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "ERP de hogar modular y auto-alojado: servidor (API), web y aplicación para Android e iOS",
+  "license": "AGPL-3.0-or-later",
+  "packageManager": "pnpm@12.26.0",
+  "engines": {
+    "node": ">=24.11.0 <25"
+  },
+  "scripts": {
+    "dev": "pnpm --parallel --filter @fogarr/server --filter @fogarr/web dev",
+    "dev:server": "pnpm --filter @fogarr/server dev",
+    "dev:web": "pnpm --filter @fogarr/web dev",
+    "dev:mobile": "pnpm --filter @fogarr/mobile dev",
+    "build": "pnpm --filter @fogarr/web build && pnpm --filter @fogarr/server build",
+    "start": "FOGARR_WEB_DIR=apps/web/dist node --env-file-if-exists=apps/server/.env apps/server/dist/main.js",
+    "lint": "oxlint",
+    "lint:boundaries": "depcruise -c .dependency-cruiser.cjs --ts-config apps/server/tsconfig.json apps/server/src apps/server/scripts apps/server/prisma/seed.ts && depcruise -c .dependency-cruiser.cjs --ts-config apps/web/tsconfig.json apps/web/src && depcruise -c .dependency-cruiser.cjs --ts-config apps/mobile/tsconfig.json apps/mobile/src && depcruise -c .dependency-cruiser.cjs --ts-config tsconfig.base.json packages scripts && tsx scripts/check-boundary-rules.ts",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm -r test",
+    "test:int": "pnpm --filter @fogarr/server test:int",
+    "test:e2e": "pnpm build && pnpm --filter @fogarr/web test:e2e",
+    "db:migrate": "pnpm --filter @fogarr/server db:migrate",
+    "db:deploy": "pnpm --filter @fogarr/server db:deploy",
+    "db:seed": "pnpm --filter @fogarr/server db:seed",
+    "db:studio": "pnpm --filter @fogarr/server db:studio",
+    "api:generate": "tsx scripts/generate-openapi.ts",
+    "api:check": "tsx scripts/check-api-compat.ts",
+    "i18n:check": "tsx scripts/check-i18n.ts",
+    "image:check": "node scripts/check-image.mjs",
+    "deps:check": "node scripts/check-release-age-exceptions.mjs",
+    "mobile:android": "pnpm --filter @fogarr/mobile android",
+    "mobile:ios": "pnpm --filter @fogarr/mobile ios",
+    "check": "pnpm lint && pnpm lint:boundaries && pnpm typecheck && pnpm test && pnpm i18n:check && pnpm api:check && pnpm deps:check"
+  },
+  "devDependencies": {
+    "@fogarr/api": "workspace:*",
+    "@orpc/openapi": "catalog:",
+    "@orpc/zod": "catalog:",
+    "@types/node": "catalog:",
+    "dependency-cruiser": "catalog:",
+    "oxlint": "catalog:",
+    "tsx": "catalog:",
+    "typescript": "catalog:"
+  }
+}

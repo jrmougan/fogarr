@@ -1,0 +1,5 @@
+#!/bin/sh
+# CLI de fogarr dentro del contenedor: `docker compose exec app fogarr <orden>`.
+# Es la segunda entrada del servidor compilado; usa el mismo `node_modules` que él.
+cd /app || exit 3
+exec node /app/dist/cli.js "$@"

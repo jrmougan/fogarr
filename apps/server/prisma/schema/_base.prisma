@@ -1,0 +1,13 @@
+// Esquema multi-fichero de fogarr: un fichero por propietario (núcleo y cada módulo).
+// Convenciones: docs/arquitectura/02-arquitectura-modular.md, apartado 5, y
+// docs/arquitectura/04-convenciones.md, apartado 5.
+// La URL de conexión está en prisma.config.ts (DATABASE_URL).
+
+generator client {
+  provider = "prisma-client"
+  output   = "../../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}

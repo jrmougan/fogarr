@@ -1,0 +1,8 @@
+{
+  "expenses": {
+    "module": {
+      "name": "Expenses",
+      "description": "Split expenses, scan receipts and settle up"
+    }
+  }
+}

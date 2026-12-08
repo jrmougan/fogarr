@@ -1,0 +1,21 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Manifiesto de servidor del módulo «Vehículos». Especificación: docs/spec/05-vehiculos.md.
+// No ejecuta nada al importarse: son datos y referencias perezosas.
+import { vehiclesDescriptor } from "@fogarr/module-vehicles/descriptor";
+import type { ServerModuleManifest } from "@/core/kernel";
+
+const manifest: ServerModuleManifest = {
+  descriptor: vehiclesDescriptor,
+  // Esquema inicial mínimo: el resto de modelos está marcado como TODO en prisma/schema/vehicles.prisma.
+  models: ["Vehicle"],
+  router: () => import("./api/router").then((m) => m.vehiclesRouter),
+  resolvers: {
+    vehicle: () => import("./server/resolvers").then((m) => m.resolveVehicles),
+    refuel: () => import("./server/resolvers").then((m) => m.resolveNothingYet),
+    serviceRecord: () => import("./server/resolvers").then((m) => m.resolveNothingYet),
+  },
+  // TODO(vehicles): `consumes`, `jobs` y `providers` (calendar, search, mcp, export) de
+  // docs/spec/05-vehiculos.md, apartado 4.4.
+};
+
+export default manifest;

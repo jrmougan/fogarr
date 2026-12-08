@@ -1,0 +1,34 @@
+{
+  "name": "@fogarr/api",
+  "version": "0.1.0",
+  "private": true,
+  "license": "AGPL-3.0-or-later",
+  "type": "module",
+  "exports": {
+    "./contract": "./src/contract.ts",
+    "./descriptors": "./src/descriptors.ts",
+    "./client": "./src/client.ts",
+    "./revision": "./src/revision.ts",
+    "./openapi.json": "./openapi.json"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@fogarr/core": "workspace:*",
+    "@fogarr/module-expenses": "workspace:*",
+    "@fogarr/module-lists": "workspace:*",
+    "@fogarr/module-maintenance": "workspace:*",
+    "@fogarr/module-pets": "workspace:*",
+    "@fogarr/module-vehicles": "workspace:*",
+    "@orpc/client": "catalog:",
+    "@orpc/contract": "catalog:",
+    "@orpc/openapi-client": "catalog:",
+    "@orpc/tanstack-query": "catalog:"
+  },
+  "devDependencies": {
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

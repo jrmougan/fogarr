@@ -1,0 +1,1144 @@
+# 02 · Arquitectura modular
+
+> Prescriptivo (revisión 3: servidor Hono + web Vite + aplicación Expo). fogarr es un **monolito modular en el servidor** (un proceso, una base de datos) con **dos interfaces** (una web SPA y una aplicación para Android e iOS), dividido en un **núcleo** (`core`) y **módulos** de negocio con límites verificados automáticamente. Un módulo no es una carpeta: es una **rebanada vertical repartida en cuatro sitios** (paquete compartido, servidor, web y aplicación móvil). Las decisiones sobre clientes, API, sincronización y push están en `05-clientes-y-api.md`; la pila y las versiones, en `01-stack.md`.
+
+## 1. Vocabulario
+
+| Término | Significado |
+|---|---|
+| **Núcleo** (`core`) | Código transversal: hogares, miembros, permisos, dispositivos, adjuntos, recordatorios, notificaciones, calendario, actividad, costes, eventos, trabajos, tiempo real, sincronización. Siempre activo |
+| **Módulo** | Unidad de negocio activable por hogar. Identificadores fijados: `expenses`, `lists`, `pets`, `vehicles`, `maintenance` |
+| **Hogar** (`household`) | Inquilino. Toda fila de datos de negocio pertenece a exactamente un hogar |
+| **Miembro** (`member`) | Pertenencia de una persona a un hogar. Los módulos referencian **siempre `memberId`**, nunca `userId` |
+| **Referencia de entidad** (`EntityRef`) | Trío `{ moduleId, entityType, entityId }` con el que el núcleo apunta a datos de un módulo sin clave ajena ni importación |
+| **Servidor** | `apps/server`: proceso Node con Hono (API + trabajador + MCP + CLI). No contiene interfaz; sirve los estáticos de la web |
+| **Web** | `apps/web`: SPA React + Vite. Se compila a ficheros estáticos que el servidor sirve desde la misma imagen |
+| **Aplicación** | `apps/mobile`: Android e iOS, un solo código (Expo / React Native) |
+| **Paquete compartido** | Código TypeScript sin dependencia de plataforma que importan el servidor, la web y la aplicación |
+| **Contrato** | Definición tipada de la API (`@fogarr/api`), compuesta por la parte del núcleo y la de cada módulo |
+| **Descriptor** | La parte **compartida** del contrato de un módulo: solo datos (identidad, navegación, permisos, entidades, eventos, nivel sin conexión) |
+
+```ts
+// packages/core/src/kernel/entity-ref.ts
+export type ModuleId = "expenses" | "lists" | "pets" | "vehicles" | "maintenance";
+export type OwnerId = "core" | ModuleId;
+export interface EntityRef {
+  moduleId: OwnerId;      // p. ej. "vehicles"
+  entityType: string;     // camelCase singular declarado en el descriptor, p. ej. "vehicle"
+  entityId: string;
+}
+```
+
+En base de datos una `EntityRef` son siempre tres columnas: `refModule`, `refType`, `refId` (o con prefijo: `sourceModule`, `sourceType`, `sourceId`), con índice compuesto `(householdId, refModule, refType, refId)`.
+
+## 2. Estructura del monorepo (exacta)
+
+Gestor: **pnpm 12** con workspaces y catálogo de versiones. Sin Turborepo ni Nx. Los paquetes compartidos se consumen como **código fuente TypeScript** (sin paso de compilación).
+
+```yaml
+# pnpm-workspace.yaml
+packages:
+  - "apps/*"
+  - "packages/*"
+  - "packages/modules/*"
+nodeLinker: hoisted
+catalog:
+  # versiones exactas de 01-stack.md; los package.json usan "catalog:"
+```
+
+| Workspace | Nombre de paquete | Qué es |
+|---|---|---|
+| `apps/server` | `@fogarr/server` | Hono sobre Node: API, autenticación, trabajador, MCP, CLI, Prisma. **Sin React ni JSX** |
+| `apps/web` | `@fogarr/web` | SPA React + Vite + Tailwind: la interfaz de navegador |
+| `apps/mobile` | `@fogarr/mobile` | Expo / React Native: aplicación de Android e iOS |
+| `packages/core` | `@fogarr/core` | Núcleo compartido: tipos, utilidades puras, contrato del núcleo, *hooks* del núcleo, textos, *tokens* de diseño |
+| `packages/api` | `@fogarr/api` | Composición: contrato completo, lista de descriptores, cliente tipado, revisión de la API, OpenAPI |
+| `packages/modules/<id>` | `@fogarr/module-<id>` | Parte compartida de cada módulo: descriptor, dominio, contrato, *hooks*, textos |
+
+```
+fogarr/
+├── package.json                    # scripts raíz, packageManager, engines
+├── pnpm-workspace.yaml
+├── tsconfig.base.json              # strict; lo extienden todos los workspaces
+├── .dependency-cruiser.cjs         # límites de este documento (apartado 4)
+├── .oxlintrc.json
+├── .env.example
+├── docker/
+│   ├── Dockerfile                  # contexto = raíz; compila @fogarr/server y @fogarr/web (01-stack.md, apartado 6)
+│   ├── entrypoint.sh               # espera a la BD → copia previa → migrate deploy → seed → servidor
+│   └── healthcheck.js
+├── docker-compose.yml              # app + db, para quien instala
+├── docker-compose.dev.yml          # solo db (+ mailpit) para desarrollo
+├── docs/
+│   ├── arquitectura/               # estos documentos
+│   ├── spec/                       # especificaciones: 00 visión, 01 núcleo, 02–06 módulos, 07 migración
+│   ├── decisiones/
+│   ├── killbill/                   # comportamiento de la aplicación de origen
+│   └── instalacion/
+├── scripts/                        # verificaciones del repositorio: check-api-compat.ts, check-i18n.ts, generate-openapi.ts
+│
+├── packages/
+│   ├── core/
+│   │   ├── package.json
+│   │   └── src/
+│   │       ├── kernel/             # EntityRef, ModuleDescriptor, roles, permisos, errores, política de hogares (puro)
+│   │       ├── lib/                # utilidades puras: money.ts, dates.ts, ids.ts, text.ts (+ tests)
+│   │       ├── contract/           # base.ts, errors.ts, pagination.ts y las rutas del núcleo (reexporta `openEnum` de lib/open-enum.ts)
+│   │       ├── client/             # ApiProvider, useApiSlice, useServerSupports y hooks del núcleo (sin interfaz)
+│   │       ├── i18n/               # locales.ts + messages/{es,gl,en}.json (espacios `core`, `common`, `errors`)
+│   │       ├── tokens/             # tokens de diseño: colores, espaciado, tipografía, radios
+│   │       └── testing/            # factorías puras para tests de dominio
+│   ├── api/
+│   │   ├── package.json
+│   │   ├── openapi.json            # generado y versionado
+│   │   ├── CHANGES.md              # cambios del contrato por revisión
+│   │   ├── snapshots/              # v1-r<N>.json, una instantánea por versión publicada
+│   │   └── src/
+│   │       ├── contract.ts         # ÚNICO sitio que compone los contratos de núcleo y módulos
+│   │       ├── descriptors.ts      # ÚNICO sitio que lista los descriptores
+│   │       ├── client.ts           # createApiClient(), createApiQueryUtils()
+│   │       └── revision.ts         # API_REVISION, MIN_SERVER_REVISION, MIN_CLIENT_REVISION
+│   └── modules/
+│       └── <moduleId>/             # expenses, lists, pets, vehicles, maintenance
+│           ├── package.json
+│           └── src/
+│               ├── descriptor.ts   # ModuleDescriptor (solo datos)
+│               ├── domain/         # lógica pura + esquemas zod (types.ts) + tests
+│               ├── contract/       # index.ts: rutas REST del módulo (oRPC contract)
+│               ├── client/         # consultas, mutaciones y lógica de formularios (hooks sin interfaz)
+│               └── i18n/           # es.json, gl.json, en.json
+│
+└── apps/
+    ├── server/
+    │   ├── package.json
+    │   ├── build.mjs               # esbuild: src/main.ts y scripts/cli.ts → dist/main.js y dist/cli.js
+    │   ├── prisma.config.ts
+    │   ├── prisma/
+    │   │   ├── schema/             # esquema multi-fichero: _base.prisma, core.prisma, expenses.prisma, lists.prisma, ...
+    │   │   ├── migrations/         # historial único y lineal
+    │   │   └── seed.ts             # llama al `seed` de cada manifiesto de servidor (orden `fogarr seed`)
+    │   ├── scripts/
+    │   │   ├── cli.ts              # CLI `fogarr` (segunda entrada del empaquetado)
+    │   │   └── import-killbill/
+    │   └── src/
+    │       ├── main.ts             # entrada del proceso: entorno → bootstrap → HTTP → trabajador → señales
+    │       ├── app.ts              # createApp(): ÚNICO sitio que monta rutas y middlewares de Hono (apartado 2.1)
+    │       ├── bootstrap.ts        # bootstrap(registry): routers, eventos, trabajos, proveedores, MCP. No importa `hono`
+    │       ├── core/
+    │       │   ├── kernel/         # contexto, contrato de módulo de servidor, registro, logger
+    │       │   ├── config/         # env.ts (zod), flags
+    │       │   ├── db/             # cliente Prisma, tenantDb(), transacciones
+    │       │   ├── auth/           # Better Auth, sesiones, invitados, claves de API, resolveActor()
+    │       │   ├── devices/        # emparejamiento y credenciales de dispositivo
+    │       │   ├── households/     # hogar, miembros, invitaciones, activación de módulos
+    │       │   ├── permissions/
+    │       │   ├── http/           # implementación del contrato (oRPC): guardas, CSRF, límite de peticiones, idempotencia,
+    │       │   │                   # errores; cabeceras de seguridad; estáticos de la web
+    │       │   ├── events/         # bus de eventos
+    │       │   ├── jobs/           # pg-boss
+    │       │   ├── realtime/       # SSE + LISTEN/NOTIFY
+    │       │   ├── sync/           # revisión por hogar y registro de cambios
+    │       │   ├── attachments/
+    │       │   ├── reminders/
+    │       │   ├── notifications/  # incluye push/ (PushProvider)
+    │       │   ├── calendar/
+    │       │   ├── activity/
+    │       │   ├── costs/          # enlace «gasto asociado»
+    │       │   ├── search/         # búsqueda global (agregación por proveedores)
+    │       │   ├── mcp/            # servidor MCP y registro de herramientas
+    │       │   ├── i18n/           # traductor del servidor (use-intl/core) sobre los mensajes de los paquetes
+    │       │   └── testing/        # factorías con BD, expectTenantIsolation(), cliente de pruebas en memoria
+    │       ├── modules/
+    │       │   ├── registry.ts     # ÚNICO sitio que importa los manifiestos de servidor
+    │       │   └── <moduleId>/
+    │       │       ├── manifest.ts # ServerModuleManifest
+    │       │       ├── server/     # servicios, repositorios, manejadores de eventos, trabajos, proveedores
+    │       │       ├── api/        # router.ts: implementación del contrato del módulo
+    │       │       ├── mcp/        # herramientas MCP del módulo
+    │       │       └── seed.ts     # datos iniciales (opcional)
+    │       └── generated/prisma/   # cliente generado (no editar, no versionar)
+    │
+    ├── web/
+    │   ├── package.json
+    │   ├── index.html              # única página HTML; sin scripts en línea
+    │   ├── vite.config.ts          # plugins (router, React, Tailwind) y proxy de desarrollo /api → servidor
+    │   ├── playwright.config.ts
+    │   ├── e2e/                    # Playwright, una carpeta por módulo
+    │   ├── public/                 # iconos y manifest.webmanifest. Nunca subidas
+    │   └── src/
+    │       ├── main.tsx            # crea QueryClient, cliente de API y enrutador; monta los proveedores
+    │       ├── router.ts           # createRouter() y tipo del contexto de rutas
+    │       ├── routeTree.gen.ts    # generado por @tanstack/router-plugin: no se edita, SÍ se versiona (04-convenciones.md, apartado 3)
+    │       ├── styles.css          # Tailwind + tokens compartidos como variables CSS
+    │       ├── routes/             # TanStack Router por ficheros. SOLO enrutado: ficheros finos
+    │       │   ├── __root.tsx      # carcasa mínima, errores y «no encontrado»
+    │       │   ├── _public/        # login, register, setup, i/$token
+    │       │   └── _app/
+    │       │       ├── route.tsx   # exige sesión (beforeLoad); si no la hay, redirige a /login
+    │       │       ├── pair.tsx    # consentimiento de emparejamiento de la aplicación
+    │       │       ├── households/ # selector y alta de hogares
+    │       │       ├── account/    # perfil, sesiones, dispositivos, notificaciones del usuario
+    │       │       ├── admin/      # administración de la instancia
+    │       │       └── h/$householdId/
+    │       │           ├── route.tsx       # carga el hogar (módulos y permisos) y pinta la navegación
+    │       │           ├── index.tsx       # panel del hogar (widgets de los módulos activos)
+    │       │           ├── calendar/  activity/  notifications/  settings/
+    │       │           ├── expenses/       # route.tsx = guarda de módulo; páginas en ficheros finos
+    │       │           └── lists/  pets/  vehicles/  maintenance/
+    │       ├── core/
+    │       │   ├── api.ts          # cliente tipado: baseUrl "/api/v1", cookie de sesión del mismo origen
+    │       │   ├── auth/           # cliente de Better Auth (better-auth/react) y guardas de ruta
+    │       │   ├── i18n/           # use-intl + carga bajo demanda de los mensajes de los paquetes
+    │       │   ├── household/      # contexto de hogar, navegación, panel, requireModule()
+    │       │   ├── realtime/       # transporte EventSource para useLiveTopic
+    │       │   ├── attachments/    # captura, reescalado en canvas y subida
+    │       │   └── components/     # componentes web del núcleo (CostField, AttachmentGallery, ActivityTimeline, ...)
+    │       ├── modules/
+    │       │   ├── registry.ts     # ÚNICO sitio que importa los manifiestos de la web
+    │       │   └── <moduleId>/
+    │       │       ├── manifest.ts # WebModuleManifest
+    │       │       ├── pages/      # una página por fichero (`*-page.tsx`)
+    │       │       ├── components/
+    │       │       └── widgets/    # widgets del panel
+    │       ├── ui/                 # sistema de diseño web (Button, Dialog, MoneyInput, DataTable, ...) sobre Radix y Tailwind
+    │       └── testing/
+    │
+    └── mobile/
+        ├── package.json
+        ├── app.config.ts           # identificador, esquema fogarr://, permisos, plugins
+        ├── eas.json                # perfiles development, preview, production
+        ├── metro.config.js         # resolución del monorepo
+        ├── babel.config.js
+        ├── assets/                 # icono, pantalla de arranque
+        ├── plugins/                # config plugins propios (seguridad de red)
+        └── src/
+            ├── app/                # expo-router. SOLO enrutado: ficheros finos que reexportan
+            │   ├── _layout.tsx     # proveedores: API, consultas, i18n, tema
+            │   ├── index.tsx       # redirige según el estado (sin servidor / emparejado)
+            │   ├── +not-found.tsx  # pantalla «Abrir en la web»
+            │   ├── (connect)/      # server, scan, pair (destino de fogarr://pair), incompatible
+            │   └── (app)/
+            │       ├── _layout.tsx # exige dispositivo emparejado
+            │       ├── households/ # selector de hogares
+            │       ├── account/    # dispositivo, idioma, desvincular
+            │       ├── pending/    # cola de escrituras («Pendientes»)
+            │       └── h/[householdId]/
+            │           ├── _layout.tsx     # pestañas generadas desde descriptores + registro
+            │           ├── index.tsx       # panel del hogar
+            │           ├── calendar/  activity/  notifications/
+            │           └── expenses/  lists/  pets/  vehicles/  maintenance/
+            ├── core/
+            │   ├── api.ts          # cliente tipado con credencial de dispositivo y renovación
+            │   ├── auth/           # conexión, emparejamiento, almacén seguro, tokens
+            │   ├── compat/         # negociación de versiones con /api/v1/meta
+            │   ├── db/             # expo-sqlite: apertura, capa SQL tipada, migraciones locales versionadas, kv
+            │   ├── outbox/         # cola de escrituras
+            │   ├── sync/           # sincronización incremental y réplicas
+            │   ├── push/           # permiso, token y recepción de notificaciones
+            │   ├── attachments/    # cámara, selección, preparación y subida de imágenes
+            │   ├── i18n/           # use-intl + mensajes de los paquetes
+            │   ├── household/      # contexto de hogar, navegación, panel
+            │   └── components/     # componentes nativos del núcleo (CostField, AttachmentGallery, ...)
+            ├── modules/
+            │   ├── registry.ts     # ÚNICO sitio que importa los manifiestos de la aplicación
+            │   └── <moduleId>/
+            │       ├── manifest.ts # MobileModuleManifest
+            │       ├── screens/    # una pantalla por fichero (export default)
+            │       ├── components/
+            │       ├── widgets/    # widgets del panel
+            │       └── replica/    # solo módulos de nivel `replica`: tablas locales y aplicación de cambios
+            ├── ui/                 # sistema de diseño nativo (Button, Sheet, MoneyInput, ...) sobre los tokens
+            └── testing/
+```
+
+**Qué se mueve respecto al esqueleto anterior (servidor Next.js)**:
+
+| Antes (`apps/server`, Next.js) | Ahora |
+|---|---|
+| `src/app/(public)`, `src/app/(app)` (páginas y *layouts*) | `apps/web/src/routes/_public`, `apps/web/src/routes/_app` (ficheros de ruta de TanStack Router) |
+| `src/app/api/v1/[[...rest]]/route.ts`, `api/auth/[...all]/route.ts`, `api/health/route.ts`, `api/mcp/route.ts` | Rutas montadas en `apps/server/src/app.ts` (apartado 2.1) |
+| `src/modules/<id>/ui/` (`pages/`, `components/`, `widgets.ts`) | `apps/web/src/modules/<id>/` (`pages/`, `components/`, `widgets/`, `manifest.ts`) |
+| `src/modules/ui-registry.ts` | `apps/web/src/modules/registry.ts` |
+| `src/core/ui/` (carcasa y componentes del núcleo) | `apps/web/src/core/` (`household/`, `components/`, …) |
+| `src/ui/` (sistema de diseño) | `apps/web/src/ui/` |
+| `src/core/api-client.ts` | `apps/web/src/core/api.ts` |
+| `src/core/i18n/` (configuración de next-intl) | Web: `apps/web/src/core/i18n/` (`use-intl`). Servidor: `apps/server/src/core/i18n/` pasa a ser el traductor del servidor (`use-intl/core`) |
+| `src/instrumentation.ts` | `apps/server/src/main.ts` |
+| `src/proxy.ts` (redirección a `/login`) | Guarda `beforeLoad` de `apps/web/src/routes/_app/route.tsx` |
+| `next.config.ts` (cabeceras de seguridad, `transpilePackages`, `standalone`) | Cabeceras en `apps/server/src/core/http/` (`hono/secure-headers`); el resto desaparece |
+| `e2e/`, `playwright.config.ts`, `public/`, `src/app/globals.css`, `postcss.config.mjs` | `apps/web/e2e/`, `apps/web/playwright.config.ts`, `apps/web/public/`, `apps/web/src/styles.css`; PostCSS desaparece (`@tailwindcss/vite`) |
+| `scripts/start-standalone.mjs`, `next-env.d.ts`, `import "server-only"` | Desaparecen |
+| `prisma/`, `scripts/cli.ts`, `scripts/import-killbill/`, `src/core/*` (servicios), `src/modules/<id>/{manifest.ts,server,api,mcp,seed.ts}`, `src/modules/registry.ts` | **No se mueven** |
+
+`packages/*` y `apps/mobile` no cambian de sitio.
+
+Alias e importaciones:
+
+- Dentro de cada **aplicación**: `@/*` → `./src/*` (cada una el suyo).
+- Dentro de los **paquetes**: solo importaciones relativas. **Prohibido `@/` en `packages/**`** (lo compilan tres herramientas distintas —Vite, esbuild y Metro— y cada una resolvería el alias a su manera).
+- Entre workspaces: siempre por nombre de paquete y subruta declarada en `exports`, nunca por ruta relativa que salga del workspace.
+
+Subrutas públicas (campo `exports` de cada `package.json`, apuntando a ficheros `.ts`):
+
+| Paquete | Subrutas |
+|---|---|
+| `@fogarr/core` | `/kernel`, `/lib/money`, `/lib/dates`, `/lib/ids`, `/lib/text`, `/contract`, `/client`, `/i18n`, `/i18n/messages/*.json`, `/tokens`, `/testing` |
+| `@fogarr/api` | `/contract`, `/descriptors`, `/client`, `/revision` |
+| `@fogarr/module-<id>` | `/descriptor`, `/domain/*`, `/contract`, `/client/*`, `/i18n/*.json` |
+
+Las carpetas de rutas (`apps/web/src/routes` y `apps/mobile/src/app`) no contienen lógica. Ejemplos de fichero fino:
+
+```tsx
+// apps/web/src/routes/_app/h/$householdId/vehicles/$vehicleId.tsx
+import { createFileRoute } from "@tanstack/react-router";
+import { VehicleDetailPage } from "@/modules/vehicles/pages/vehicle-detail-page";
+
+export const Route = createFileRoute("/_app/h/$householdId/vehicles/$vehicleId")({
+  component: VehicleDetailPage,
+});
+
+// apps/web/src/routes/_app/h/$householdId/vehicles/route.tsx — guarda de módulo
+import { createFileRoute } from "@tanstack/react-router";
+import { requireModule } from "@/core/household";
+
+export const Route = createFileRoute("/_app/h/$householdId/vehicles")({
+  beforeLoad: ({ context }) => requireModule(context.household, "vehicles"),   // lanza notFound() si está inactivo
+});
+
+// apps/mobile/src/app/(app)/h/[householdId]/vehicles/[vehicleId]/index.tsx
+export { default } from "@/modules/vehicles/screens/vehicle-detail-screen";
+```
+
+Reglas de los ficheros de ruta de la web:
+
+- Solo declaran `component`, `beforeLoad` (guardas), `validateSearch` (con un esquema zod del paquete del módulo) y, si procede, un `loader` que **solo precarga** con `context.queryClient.ensureQueryData(...)` las opciones de consulta que ya usa el *hook* compartido. Ninguna regla ni transformación de datos.
+- `@tanstack/router-plugin` se configura con `autoCodeSplitting: true`: el componente de cada ruta sale en su propio fragmento, de modo que el código de un módulo solo se descarga al entrar en él.
+- Los nombres de fichero siguen la convención del enrutador (`$householdId`, `route.tsx`, `index.tsx`, carpetas `_public` y `_app` sin segmento de URL); es la única excepción al kebab-case.
+
+**Misma jerarquía de rutas en web y aplicación**: `/h/{householdId}/<moduleId>/...`. Un `href` de navegación, de entidad o de notificación vale para los dos clientes. Si la aplicación no tiene la ruta, `+not-found.tsx` ofrece abrirla en la web del servidor.
+
+### 2.1 Composición del servidor HTTP
+
+`apps/server/src/app.ts` exporta `createApp(deps)`, que construye la aplicación Hono. Es el **único** fichero que registra rutas; las pruebas la usan en memoria con `app.request(...)` y `main.ts` la sirve con `serve()` de `@hono/node-server`. El orden de registro es el orden de evaluación:
+
+```ts
+// apps/server/src/app.ts
+import { serveStatic } from "@hono/node-server/serve-static";
+import { Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
+import { requestId } from "hono/request-id";
+import { secureHeaders } from "hono/secure-headers";
+
+export function createApp({ env, auth, apiHandler, mcp, health, http }: AppDeps) {
+  const app = new Hono();
+
+  // 1. Transversales: identificador de petición, registro y cabeceras de seguridad (03, apartado 5.1).
+  app.use(requestId());
+  app.use(http.logger);
+  app.use(secureHeaders(http.securityHeaders));
+
+  // 2. Salud: sin autenticación, sin tocar el contrato.
+  app.get("/api/health", health);
+
+  // 3. Better Auth: recibe la Request estándar tal cual.
+  app.all("/api/auth/*", (c) => auth.handler(c.req.raw));
+
+  // 4. API REST: el contrato oRPC completo, servido por OpenAPIHandler (adaptador fetch).
+  //    Incluye la subida de adjuntos (multipart) y GET /api/v1/openapi.json.
+  app.use("/api/v1/*", bodyLimit({ maxSize: env.maxRequestBytes, onError: http.payloadTooLarge }));
+  app.use("/api/v1/*", async (c, next) => {
+    const { matched, response } = await apiHandler.handle(c.req.raw, {
+      prefix: "/api/v1",
+      context: { request: c.req.raw, clientIp: http.clientIp(c) },
+    });
+    if (matched) return c.newResponse(response.body, response);
+    await next();
+  });
+
+  // 5. MCP: transporte web estándar del SDK.
+  app.all("/api/mcp", (c) => mcp.handle(c.req.raw));
+
+  // 6. Nada bajo /api cae nunca en la web: 404 con el formato de error de la API.
+  app.all("/api/*", http.apiNotFound);
+
+  // 7. Web: estáticos compilados por Vite y respaldo de SPA. La caché se fija con un
+  //    middleware DELANTE de `serveStatic`, no con su `onFound`: en @hono/node-server 2.x
+  //    `onFound` recibe la respuesta ya creada y sus cabeceras no llegan al cliente.
+  if (env.webDir) {
+    app.use("/assets/*", http.cacheImmutable, serveStatic({ root: env.webDir, precompressed: true }));
+    app.all("/assets/*", (c) => c.notFound());   // un fragmento que ya no existe es 404, nunca la carcasa
+    app.use("*", http.cacheNever, serveStatic({ root: env.webDir }));
+    app.get("*", serveStatic({ root: env.webDir, path: "index.html" }));
+  }
+  return app;
+}
+```
+
+```ts
+// apps/server/src/main.ts (esquema)
+import { serve } from "@hono/node-server";
+
+const env = loadEnv();                         // zod; si falta algo, el proceso no arranca
+const deps = await bootstrap(registry, env);   // routers, eventos, trabajos, proveedores, MCP
+const server = serve({ fetch: createApp(deps).fetch, port: env.port, hostname: "0.0.0.0" });
+if (env.worker === "inline") await deps.jobs.start();
+
+// Parada ordenada: `createShutdown` de `@/core/kernel` (idempotente: una sola ejecución
+// aunque lleguen varias señales).
+const shutdown = createShutdown({ server, jobs: deps.jobs, db: deps.db, logger, exit: process.exit });
+for (const signal of ["SIGTERM", "SIGINT"] as const) process.on(signal, () => void shutdown(signal));
+```
+
+**Parada ordenada** (`apps/server/src/core/kernel/shutdown.ts`, con prueba unitaria; `pnpm image:check` comprueba además que el contenedor registra la parada una sola vez y sale con código 0). `serve()` devuelve un `http.Server` de Node, y su `close()` **solo deja de aceptar conexiones nuevas**: no corta las peticiones en curso ni los flujos SSE, que son conexiones abiertas indefinidamente. Por eso el orden es:
+
+1. `server.close()` y `closeIdleConnections()`: no entran peticiones nuevas y se cierran las conexiones ociosas.
+2. `@/core/realtime` aborta sus flujos SSE al recibir la señal de parada (los clientes reconectan solos contra la instancia nueva). Como red de seguridad, pasado un plazo (`graceMs`, 10 s) se llama a `server.closeAllConnections()`.
+3. Se **espera** a que `close()` termine y solo entonces `jobs.stop()` (pg-boss termina los trabajos en curso) y `db.$disconnect()`.
+4. `exit(0)`, o `exit(1)` si algún paso falló. Señales repetidas reciben la misma promesa: los pasos no se ejecutan dos veces.
+
+| Pieza | Cómo se monta |
+|---|---|
+| **Contrato oRPC** | `implement(contract)` de `@orpc/server` en `@/core/http`; se sirve con `new OpenAPIHandler(router, …)` de `@orpc/openapi/fetch` y `handler.handle(request, { prefix: "/api/v1", context })`. Ningún *middleware* anterior puede leer el cuerpo de la petición (`bodyLimit` no lo consume) |
+| **OpenAPI** | `OpenAPIGenerator` de `@orpc/openapi` a partir del contrato: `GET /api/v1/openapi.json` (ruta del contrato) y `packages/api/openapi.json` (versionado, `pnpm api:generate`) |
+| **Salud** | `GET /api/health` → `{ status, version, db }`; la usa `docker/healthcheck.js` |
+| **Subida de ficheros** | Ruta del contrato (`POST /api/v1/households/{householdId}/attachments`, `multipart/form-data`). `bodyLimit` corta por tamaño antes de procesar (`FOGARR_MAX_UPLOAD_MB` más un margen para el resto de campos); el servicio de adjuntos valida y normaliza (`03-tenancy-y-seguridad.md`, apartado 7) |
+| **Autenticación** | `auth.handler(c.req.raw)` bajo `/api/auth/*`; el resto de rutas resuelven el actor en `@/core/http` (`resolveActor`) |
+| **Tiempo real** | Flujo SSE del núcleo bajo `/api/v1`: es una **ruta del contrato** (`realtime.stream`) cuyo manejador devuelve un iterador de eventos de oRPC (`eventIterator`), que `OpenAPIHandler` emite como `text/event-stream`. No hay ruta de Hono propia ni `hono/streaming` (apartado 6.11). Cada flujo termina con la señal de cancelación de su petición o al parar el proceso: `server.close()` por sí solo **no** los cierra (véase «Parada ordenada») |
+| **MCP** | `WebStandardStreamableHTTPServerTransport` del SDK, sin estado de sesión, en `@/core/mcp` |
+| **Estáticos de la web** | `serveStatic` de `@hono/node-server/serve-static` sobre `env.webDir` (`/app/public` en la imagen; vacío en desarrollo, donde la web la sirve Vite). `/assets/*` (nombres con *hash*) → `Cache-Control: public, max-age=31536000, immutable` y variantes precomprimidas `.br`/`.gz`; el resto de ficheros → `Cache-Control: no-cache`. La cabecera la pone un *middleware* colocado delante de `serveStatic` (su opción `onFound` no sirve para esto en `@hono/node-server` 2.x). Los mapas de fuente no se generan ni se sirven (`01-stack.md`, apartado 6) |
+| **Respaldo de SPA** | Cualquier `GET` que no sea `/api/*`, ni `/assets/*`, ni un fichero existente devuelve `index.html` con `Cache-Control: no-cache`. **`/assets/*` que no existe devuelve 404**, nunca la carcasa: tras actualizar la imagen, una pestaña abierta con la versión anterior pide un fragmento con *hash* antiguo y debe recibir un error claro (la web recarga la página al fallar la carga de un fragmento), no HTML con 200. El servidor **no** comprueba sesión para servirlo: la carcasa no contiene datos; la protección está en la API |
+| **Cabeceras de seguridad** | `secureHeaders` de `hono/secure-headers` con la política de `03-tenancy-y-seguridad.md`, apartado 5.1, aplicada a **todas** las respuestas (API y estáticos) |
+| **Compresión de la API** | No se hace en el proceso: es tarea del proxy inverso. Solo los estáticos van precomprimidos |
+
+`apps/server/src/core/http` es el único código, junto con `app.ts` y `main.ts`, que importa `hono`. Los servicios, los routers de módulo y MCP no conocen el marco HTTP.
+
+## 3. Contrato de un módulo
+
+Un módulo se define en **cuatro sitios**: el **paquete compartido** (`packages/modules/<id>`, con tres entradas: descriptor, contrato de API y dominio/*hooks*/textos), el **servidor**, la **web** y la **aplicación**. Las especificaciones usan siempre esta misma enumeración. Ninguno ejecuta nada al importarse: son datos y referencias perezosas.
+
+| Sitio y parte | Fichero | Contiene | Lo importan |
+|---|---|---|---|
+| **1. Paquete compartido** · descriptor | `packages/modules/<id>/src/descriptor.ts` | Identidad, navegación, permisos, entidades, eventos emitidos, widgets declarados, ajustes, nivel sin conexión | Servidor, web y aplicación |
+| **1. Paquete compartido** · contrato de API | `packages/modules/<id>/src/contract/index.ts` | Rutas REST con esquemas de entrada y salida | Servidor (lo implementa), web y aplicación (lo consumen) |
+| **1. Paquete compartido** · dominio, *hooks* y textos | `packages/modules/<id>/src/{domain,client,i18n}` | Reglas puras y esquemas zod; consultas, mutaciones y lógica de formularios sin interfaz; mensajes | `domain`: los tres. `client` e `i18n`: web y aplicación (el servidor usa `i18n` para los textos que compone) |
+| **2. Servidor** · manifiesto | `apps/server/src/modules/<id>/manifest.ts` | Modelos Prisma, implementación de la API, resolutores, suscripciones a eventos, trabajos, proveedores, datos iniciales | Solo el servidor |
+| **3. Web** · manifiesto | `apps/web/src/modules/<id>/manifest.ts` (+ `pages/`, `components/`, `widgets/` y los ficheros de ruta) | Widgets del panel y cargadores de mensajes; las páginas se montan por ficheros de ruta | Solo la web |
+| **4. Aplicación** · manifiesto | `apps/mobile/src/modules/<id>/manifest.ts` (+ `screens/`, `components/`, `widgets/`) | Widgets nativos y, si procede, la réplica local | Solo la aplicación |
+
+### 3.1 Descriptor (compartido)
+
+```ts
+// packages/core/src/kernel/module.ts
+export interface ModuleDescriptor {
+  id: ModuleId;                         // = nombre de carpeta = prefijo de tabla = segmento de URL
+  nameKey: string;                      // clave i18n, p. ej. "vehicles.module.name"
+  descriptionKey: string;
+  icon: string;                         // nombre de icono lucide, p. ej. "Car"
+  version: number;                      // entero; sube al cambiar el contrato público del módulo
+  defaultEnabled: Partial<Record<HouseholdType, boolean>>;  // activación por defecto al crear un hogar
+  allowedHouseholdTypes: HouseholdType[];                   // tipos de hogar en los que puede activarse
+
+  routes: {
+    basePath: `/${ModuleId}`;           // páginas y pantallas en /h/[householdId]<basePath>
+    apiBasePath: `/${ModuleId}`;        // API en /api/v1/households/{householdId}<apiBasePath>
+  };
+  navigation: NavEntry[];
+  permissions: PermissionDef[];
+  entities: EntityDef[];
+  events: EventDef[];                   // eventos que emite: nombre + esquema zod del payload + audit
+  dashboard?: DashboardWidgetDef[];     // widgets que aporta al panel (solo la declaración)
+  settings?: { schema: ZodType; defaults: unknown };        // ajustes del módulo por hogar
+  offline: {
+    level: "cache" | "queue" | "replica";                   // 05-clientes-y-api.md, apartado 6
+    scope?: string;                     // ámbito de sincronización si level = "replica" (= id del módulo)
+  };
+}
+
+export interface NavEntry {
+  id: string;                           // "vehicles.list"
+  labelKey: string;
+  icon: string;
+  href: string;                         // relativo a /h/[householdId], p. ej. "/vehicles"
+  placement: "primary" | "secondary";   // primary = barra inferior en móvil y pestaña en la aplicación (máx. 1 por módulo)
+  order: number;                        // expenses 10, lists 20, pets 30, vehicles 40, maintenance 50
+  permission?: string;                  // se oculta si el miembro no lo tiene
+  clients?: Array<"web" | "app">;       // por defecto, los dos
+}
+
+export interface PermissionDef {
+  key: string;                          // "<moduleId>.<recurso>.<acción>", p. ej. "vehicles.vehicle.update"
+  labelKey: string;
+  minRole: "OWNER" | "ADMIN" | "MEMBER" | "LIMITED" | "GUEST";  // rol mínimo por defecto
+  ownOnly?: boolean;                    // si true, por debajo de ADMIN solo aplica a recursos creados por el propio miembro
+}
+
+export interface EntityDef {
+  type: string;                         // "vehicle"
+  labelKey: string;
+  icon: string;
+  attachable: boolean;                  // admite adjuntos
+  remindable: boolean;                  // admite recordatorios
+  costable: boolean;                    // puede originar costes («gasto asociado»)
+  href: (entityId: string) => string;   // ruta relativa a /h/[householdId], p. ej. `/vehicles/${id}`.
+                                        // Entidad hija sin ruta componible solo con su id: `/<moduleId>/go/<type>/${id}`
+                                        // (convención única de redirección; véase «Entidades» en 6.11)
+}
+
+export interface DashboardWidgetDef {
+  id: string;                           // "vehicles.upcoming"
+  order: number;
+  size: "small" | "wide";
+  permission?: string;
+  clients?: Array<"web" | "app">;
+}
+```
+
+Ejemplo mínimo:
+
+```ts
+// packages/modules/vehicles/src/descriptor.ts
+import { z } from "zod";
+import type { ModuleDescriptor } from "@fogarr/core/kernel";
+
+export const vehiclesDescriptor: ModuleDescriptor = {
+  id: "vehicles",
+  nameKey: "vehicles.module.name",
+  descriptionKey: "vehicles.module.description",
+  icon: "Car",
+  version: 1,
+  defaultEnabled: { HOME: true },
+  allowedHouseholdTypes: ["HOME"],
+  routes: { basePath: "/vehicles", apiBasePath: "/vehicles" },
+  navigation: [
+    { id: "vehicles.list", labelKey: "vehicles.nav.list", icon: "Car", href: "/vehicles", placement: "primary", order: 40 },
+  ],
+  permissions: [
+    { key: "vehicles.vehicle.read", labelKey: "vehicles.perm.read", minRole: "LIMITED" },
+    { key: "vehicles.vehicle.create", labelKey: "vehicles.perm.create", minRole: "MEMBER" },
+    { key: "vehicles.vehicle.update", labelKey: "vehicles.perm.update", minRole: "MEMBER" },
+    { key: "vehicles.vehicle.delete", labelKey: "vehicles.perm.delete", minRole: "ADMIN" },
+  ],
+  entities: [
+    { type: "vehicle", labelKey: "vehicles.entity.vehicle", icon: "Car", attachable: true, remindable: true, costable: true,
+      href: (id) => `/vehicles/${id}` },
+  ],
+  events: [{ name: "vehicles.vehicle.created", schema: z.object({ vehicleId: z.string() }), audit: true }],
+  dashboard: [{ id: "vehicles.upcoming", order: 40, size: "small" }],
+  offline: { level: "cache" },
+};
+```
+
+### 3.2 Contrato de API (compartido)
+
+`packages/modules/<id>/src/contract/index.ts` exporta `<id>Contract`: un objeto de procedimientos oRPC con ruta REST, esquemas zod de entrada y salida y metadatos (`module`, `permission`, `since`, `offline`). Forma, reglas y ejemplo en `05-clientes-y-api.md`, apartado 2.2. Los esquemas zod viven en `domain/types.ts` del mismo paquete y el contrato los importa.
+
+### 3.3 Manifiesto de servidor
+
+```ts
+// apps/server/src/core/kernel/module.ts
+export interface ServerModuleManifest {
+  descriptor: ModuleDescriptor;
+  models: string[];                     // nombres de modelos Prisma propiedad del módulo
+  router: () => Promise<ModuleRouter>;  // implementación del contrato del módulo (api/router.ts)
+  resolvers: Record<string, () => Promise<EntityResolver>>;   // uno por cada entities[].type:
+                                        // (ctx, ids[]) → { id, title, subtitle?, icon, href? }[]
+                                        // href opcional: ruta canónica cuando depende del padre (p. ej. un repostaje
+                                        // dentro de su vehículo); si falta, se usa EntityDef.href del descriptor
+  consumes?: EventSubscription[];       // nombre de evento + manejador perezoso
+  jobs?: JobDef[];                      // trabajos pg-boss (con cron opcional)
+  providers?: {                         // extensiones que el núcleo agrega
+    calendar?: () => Promise<CalendarProvider>;
+    search?: () => Promise<SearchProvider>;
+    costs?: () => Promise<CostProvider>;          // solo `expenses`
+    mcp?: () => Promise<McpToolRegistrar>;
+    export?: () => Promise<HouseholdExporter>;    // exportación/borrado de datos del hogar
+    sync?: () => Promise<SyncProvider>;           // solo módulos con offline.level = "replica"
+  };
+  seed?: () => Promise<SeedFn>;                   // datos de sistema (categorías, catálogos)
+  lifecycle?: {
+    onEnable?: () => Promise<(ctx: HouseholdContext) => Promise<void>>;
+    onDisable?: () => Promise<(ctx: HouseholdContext) => Promise<void>>;
+  };
+}
+```
+
+```ts
+// apps/server/src/modules/vehicles/manifest.ts
+import { vehiclesDescriptor } from "@fogarr/module-vehicles/descriptor";
+import type { ServerModuleManifest } from "@/core/kernel";
+
+const manifest: ServerModuleManifest = {
+  descriptor: vehiclesDescriptor,
+  models: ["Vehicle", "VehicleOdometerReading", "VehicleServiceRecord"],
+  router: () => import("./api/router").then((m) => m.vehiclesRouter),
+  resolvers: { vehicle: () => import("./server/resolvers").then((m) => m.resolveVehicles) },
+  consumes: [{ event: "core.cost.updated", handler: () => import("./server/on-cost-updated").then((m) => m.onCostUpdated) }],
+  providers: { calendar: () => import("./server/calendar").then((m) => m.calendarProvider) },
+};
+export default manifest;
+```
+
+### 3.4 Manifiestos de la web y de la aplicación
+
+Las **páginas y pantallas** no se registran: las monta el enrutador por ficheros de cada cliente (`apps/web/src/routes/...` y `apps/mobile/src/app/...`) con ficheros finos (apartado 2). Lo que se registra son los **widgets del panel**, que deben corresponder a los declarados en `descriptor.dashboard`, y, en la web, los cargadores de mensajes:
+
+```ts
+// apps/web/src/core/household/module.ts
+export interface WebModuleManifest {
+  descriptor: ModuleDescriptor;
+  widgets: Record<string, () => Promise<ComponentType<WidgetProps>>>;   // clave = DashboardWidgetDef.id
+  messages: Record<Locale, () => Promise<{ default: Messages }>>;       // un fragmento por idioma, bajo demanda
+}
+
+// apps/web/src/modules/vehicles/manifest.ts
+import { vehiclesDescriptor } from "@fogarr/module-vehicles/descriptor";
+import type { WebModuleManifest } from "@/core/household";
+
+export const vehiclesWebManifest: WebModuleManifest = {
+  descriptor: vehiclesDescriptor,
+  widgets: { "vehicles.upcoming": () => import("./widgets/upcoming-widget").then((m) => m.UpcomingWidget) },
+  messages: {
+    es: () => import("@fogarr/module-vehicles/i18n/es.json"),
+    gl: () => import("@fogarr/module-vehicles/i18n/gl.json"),
+    en: () => import("@fogarr/module-vehicles/i18n/en.json"),
+  },
+};
+
+// apps/mobile/src/modules/vehicles/manifest.ts
+const manifest: MobileModuleManifest = {
+  descriptor: vehiclesDescriptor,
+  widgets: { "vehicles.upcoming": () => import("./widgets/upcoming-widget").then((m) => m.UpcomingWidget) },
+  // replica?: () => import("./replica").then((m) => m.vehiclesReplica)   // solo nivel `replica`
+};
+export default manifest;
+```
+
+Qué aporta un módulo en cada cliente:
+
+| | Web (`apps/web`) | Aplicación (`apps/mobile`) |
+|---|---|---|
+| Rutas | Ficheros finos en `src/routes/_app/h/$householdId/<id>/` y un `route.tsx` con la guarda de módulo | Ficheros finos en `src/app/(app)/h/[householdId]/<id>/` |
+| Pantallas | `src/modules/<id>/pages/*-page.tsx` (exportación con nombre) | `src/modules/<id>/screens/*-screen.tsx` (`export default`) |
+| Componentes | `src/modules/<id>/components/` sobre `@/ui` (Radix + Tailwind) | `src/modules/<id>/components/` sobre `@/ui` (`StyleSheet` + *tokens*) |
+| Widgets del panel | `src/modules/<id>/widgets/`, registrados en `manifest.ts` | `src/modules/<id>/widgets/`, registrados en `manifest.ts` |
+| Datos | *Hooks* de `@fogarr/module-<id>/client` contra la API | Los mismos *hooks*; en nivel `replica`, sobre la réplica local |
+| Navegación | Generada desde `descriptor.navigation` | Generada desde `descriptor.navigation` |
+
+- Un widget obtiene sus datos con un *hook* compartido del módulo (una ruta normal del contrato); no hay «datos de widget» fuera del contrato.
+- **Una página web no lee datos «por dentro»**: no existe ninguna vía de lectura distinta de la API. Lo que antes hacía un Server Component lo hace ahora el *hook* compartido, con precarga opcional en el `loader` de la ruta.
+- **CRUD sencillo sin escribirlo a mano**: el sistema de diseño web ofrece piezas genéricas (`DataTable` con filtros y paginación por cursor, `FormFields`, `DetailList`) que se configuran con los esquemas zod y las claves i18n del módulo. Los módulos de fichas (Mascotas, Vehículos, Mantenimiento) las usan salvo que su especificación pida otra cosa.
+- Un módulo puede existir en la aplicación **sin pantallas todavía**: si no está en `apps/mobile/src/modules/registry.ts`, la aplicación lo lista en «Más» con el nombre que devuelve el servidor y lo abre en la web. Esto permite entregar módulos por fases y que una aplicación antigua conviva con un servidor que tiene un módulo nuevo. La web, en cambio, **siempre** tiene todos los módulos del servidor con el que se distribuye.
+
+### 3.5 Registros
+
+Hay **cinco listas estáticas** (los registros), una por ámbito, y **dos listas auxiliares** que existen por una limitación técnica concreta. Son los únicos ficheros que enumeran módulos:
+
+```ts
+// packages/api/src/descriptors.ts — compartido
+export const descriptors = [expensesDescriptor, listsDescriptor, petsDescriptor, vehiclesDescriptor, maintenanceDescriptor];
+
+// packages/api/src/contract.ts — compartido
+export const contract = { core: coreContract, expenses: expensesContract, lists: listsContract,
+  pets: petsContract, vehicles: vehiclesContract, maintenance: maintenanceContract };
+
+// apps/server/src/modules/registry.ts — servidor
+export const registry = defineRegistry([expenses, lists, pets, vehicles, maintenance]);
+
+// apps/web/src/modules/registry.ts — web
+export const webRegistry = defineWebRegistry([expenses, lists, pets, vehicles, maintenance]);
+
+// apps/mobile/src/modules/registry.ts — aplicación
+export const mobileRegistry = defineMobileRegistry([expenses, lists /* , ... los que ya tengan pantallas */]);
+```
+
+Listas auxiliares (también se tocan al añadir un módulo; `AGENTS.md` las nombra):
+
+| Fichero | Qué enumera | Por qué no se deriva del registro | Qué lo vigila |
+|---|---|---|---|
+| `apps/server/src/modules/messages.ts` | Los textos `es`/`gl`/`en` de cada módulo, para los mensajes que compone el servidor | El núcleo no importa módulos y los JSON deben importarse de forma estática para que esbuild los empaquete; es el único sitio del servidor que importa `@fogarr/module-<id>/i18n` | `apps/server/src/modules/registry.test.ts`: sus claves son exactamente `MODULE_IDS` |
+| `MODULE_ROUTES` en `apps/web/src/core/household/module.ts` | La ruta de la web de cada módulo (`/h/$householdId/<id>`) | Las rutas de TanStack Router son literales tipados contra el árbol generado: no se pueden construir a partir del identificador | El compilador (`satisfies Record<ModuleId, string>` y el tipo del árbol de rutas: sin la carpeta de rutas no compila) y `apps/web/src/modules/registry.test.ts` |
+
+- Los registros son **estáticos en compilación**. No hay carga dinámica de plugins de terceros en v1; añadir un módulo es crear su paquete, sus carpetas en cada aplicación y una línea en cada lista (las cinco y las dos auxiliares).
+- `defineRegistry` valida al arrancar (y en un test): identificadores únicos; claves de permiso y nombres de evento con el prefijo del módulo; que cada modelo listado existe en Prisma y su tabla empieza por `<id>_`; que todo evento consumido lo emite alguien; que no hay órdenes de navegación repetidos; que hay un resolutor por cada tipo de entidad; que el `router` implementa todas las rutas del contrato del módulo; que los módulos con `offline.level = "replica"` aportan `providers.sync`.
+- Tests de coherencia (bloquean el CI): los descriptores, el contrato, el registro de servidor y el **registro de la web** listan **los mismos módulos**; toda ruta del contrato declara `module`, `permission` (o `public`) y `since`, y su permiso existe en el descriptor; cada widget declarado tiene componente en la web y, si el módulo está en el registro de la aplicación, también allí; cada módulo tiene en la web su `route.tsx` con la guarda de módulo.
+- `apps/server/src/main.ts` llama a `bootstrap(registry, env)`: monta los routers en la API, suscribe manejadores de eventos y registra trabajos, proveedores y herramientas MCP.
+- La variable `FOGARR_DISABLED_MODULES` (lista separada por comas) permite al administrador de la instancia retirar módulos para todos los hogares.
+
+### 3.6 Activación por hogar
+
+Tabla `core_household_module (householdId, moduleId, enabled, settings jsonb, enabledAt, disabledAt)`, clave primaria `(householdId, moduleId)`.
+
+- Al crear un hogar se insertan las filas según `defaultEnabled[household.type]`.
+- Activar/desactivar: `PUT /api/v1/households/{householdId}/modules/{moduleId}` (permiso `core.household.manageModules`, rol ADMIN).
+- **Desactivar nunca borra datos**: oculta navegación, la API devuelve 404 en todas sus rutas, la web y la aplicación muestran «no encontrado», se pausan sus recordatorios y sus trabajos saltan ese hogar. Reactivar lo restaura todo.
+- Comprobación única en el servidor: `isModuleEnabled(householdId, moduleId)` (con caché por petición). `@/core/http` la aplica; ningún módulo la reimplementa. La web no decide nada: su guarda de ruta (`requireModule`) solo evita pintar un módulo que el hogar no tiene activo, a partir de la lista que devuelve la API.
+- Los clientes saben qué módulos pintar por `contract.core.households.get`, que devuelve la lista de módulos del hogar (`id`, `enabled`, `name` e `icon` ya resueltos) y los permisos efectivos del miembro. La aplicación cruza esa lista con sus descriptores; los módulos que no conoce se abren en la web.
+
+## 4. Límites de importación
+
+Reglas de oro:
+
+1. **Un módulo no importa nunca de otro módulo**, en ninguna de sus partes. Se comunican solo a través del núcleo (eventos, `EntityRef`, puertos de proveedores).
+2. **Los paquetes compartidos no dependen de ninguna plataforma**: ni Hono, ni Vite, ni React DOM, ni React Native, ni Expo, ni Prisma, ni módulos `node:`.
+3. **Las aplicaciones no se importan entre sí**: `apps/server`, `apps/web` y `apps/mobile` solo comparten código a través de `packages/`. En particular, **la web no importa nada del servidor**: lo único que las une es el contrato.
+4. **Las reglas de negocio viven en `domain/`**; la lógica de interacción (qué consulta lanzar, cómo se valida un formulario, cómo se recalcula un reparto al editar) vive en `client/`. Las pantallas solo pintan.
+5. **El servidor no contiene interfaz**: ni React, ni JSX, ni ficheros `.tsx`.
+
+### 4.1 Paquetes compartidos
+
+| Desde ↓ / puede importar → | Bibliotecas externas permitidas | `@fogarr/core` | Su propio paquete | Otro `@fogarr/module-*` | `@fogarr/api` |
+|---|---|---|---|---|---|
+| `core/src/kernel`, `core/src/lib` | `zod`, `date-fns`, `@date-fns/tz`, `@paralleldrive/cuid2` | solo `kernel` y `lib` | — | no | no |
+| `core/src/contract` | + `@orpc/contract` | `kernel`, `lib`, `contract` | — | no | no |
+| `core/src/client` | + `react`, `@tanstack/react-query`, `@orpc/client`, `@orpc/tanstack-query`, `react-hook-form`, `@hookform/resolvers`, `use-intl` | todo | — | no | no |
+| `core/src/tokens`, `core/src/i18n` | ninguna | no | — | no | no |
+| `modules/X/src/domain` | `zod` | `kernel`, `lib` | solo `domain` | **no** | no |
+| `modules/X/src/descriptor.ts` | `zod` | `kernel` | `domain` | **no** | no |
+| `modules/X/src/contract` | `zod`, `@orpc/contract` | `kernel`, `lib`, `contract` | `domain` | **no** | no |
+| `modules/X/src/client` | las de `core/src/client` | todo | `domain`, `contract`, `client` | **no** | no |
+| `api/src` | `@orpc/contract`, `@orpc/client`, `@orpc/openapi-client`, `@orpc/tanstack-query` | `kernel`, `contract` | — | solo `descriptor` y `contract` de cada uno | — |
+
+Estas tablas son la **única** regla sobre quién importa `@orpc/*` (`01-stack.md`, apartado 7, remite aquí). En la práctica los contratos de módulo se escriben con `base` de `@fogarr/core/contract` (como el ejemplo de `05-clientes-y-api.md`, apartado 2.2) y solo importan `@orpc/contract` para lo que `base` no cubre (tipos y `eventIterator`). Los scripts de la raíz que generan y comparan `openapi.json` (`scripts/openapi.ts`) usan `@orpc/openapi` y `@orpc/zod`.
+
+Prohibido en **todo** `packages/**`: `hono`, `@hono/*`, `@orpc/server`, `@orpc/openapi`, `vite`, `@tanstack/react-router`, `react-dom`, `react-native`, `expo*`, `@prisma/*`, `better-auth`, módulos `node:`, `fetch` directo (las llamadas van por el cliente del contrato), acceso a `window`, `document` o `process.env`.
+
+### 4.2 Servidor (`apps/server/src`)
+
+| Desde ↓ / puede importar → | `@fogarr/core` | `@fogarr/api` | `@fogarr/module-X` | `@fogarr/module-Y` | `@/core/*` (solo `index.ts` de cada servicio) | `@/modules/X` | `@/modules/Y` | `@/modules/registry` | `@/generated/prisma` | `hono`, `@hono/*` |
+|---|---|---|---|---|---|---|---|---|---|---|
+| `main.ts`, `app.ts` | sí | sí | no | no | sí | no | no | sí | no | sí |
+| `bootstrap.ts` | sí | sí | no | no | sí | no | no | sí | no | **no** |
+| `core/http/**` | sí | sí | **no** | **no** | sí | **no** | **no** | **no** | sí | sí |
+| resto de `core/**` | sí | sí | **no** | **no** | sí | **no** | **no** | **no** (recibe el registro por `bootstrap`) | sí | **no** |
+| `modules/X/server`, `api`, `mcp`, `manifest.ts`, `seed.ts` | sí | no | sí (`domain`, `contract`, `descriptor`, `i18n`) | **no** | sí | sí | **no** | no | sí | **no** |
+| `scripts/**`, `prisma/seed.ts` | sí | sí | sí | sí | sí | sí | sí | sí | sí | no |
+
+Prohibido en `apps/server/**`: `react`, `react-dom`, `@tanstack/*`, `vite`, `react-native`, `expo*` (salvo `expo-server-sdk`), las subrutas `/client` y `/tokens` de los paquetes compartidos, ficheros `.tsx`, y cualquier ruta de `apps/web` o `apps/mobile`. Esta regla sustituye a `import "server-only"`, que desaparece.
+
+### 4.3 Web (`apps/web/src`)
+
+| Desde ↓ / puede importar → | `@fogarr/core` | `@fogarr/api` | `@fogarr/module-X` | `@fogarr/module-Y` | `@/core/*` (solo `index.ts`) | `@/ui` | `@/modules/X` | `@/modules/Y` | `@/modules/registry` | `@tanstack/react-router` |
+|---|---|---|---|---|---|---|---|---|---|---|
+| `main.tsx`, `router.ts` | sí | sí | no | no | sí | sí | no | no | sí | sí |
+| `core/**` | sí | sí | **no** | **no** | sí | sí | **no** | **no** | **no** (lo recibe de `main.tsx`) | sí |
+| `ui/**` (sistema de diseño) | `kernel`, `lib`, `tokens` | no | no | no | solo `core/i18n` | sí | no | no | no | solo `Link` |
+| `modules/X/**` | sí | no | sí (todo) | **no** | sí | sí | sí | **no** | no | sí |
+| `routes/**` | sí | no | solo esquemas de `domain` para `validateSearch` | — | sí | sí | solo `pages` | — | no | sí |
+
+Prohibido en `apps/web/**`: `hono`, `@hono/*`, `@orpc/server`, `@orpc/openapi`, `@prisma/*`, `pg`, `pg-boss`, módulos `node:` (salvo en `vite.config.ts` y `playwright.config.ts`), `react-native`, `expo*`, `better-auth` salvo `better-auth/react` y `better-auth/client/plugins` desde `core/auth`, y cualquier ruta de `apps/server` o `apps/mobile`. `fetch` directo solo en `core/api.ts` y `core/attachments`.
+
+### 4.4 Aplicación (`apps/mobile/src`)
+
+| Desde ↓ / puede importar → | `@fogarr/core` | `@fogarr/api` | `@fogarr/module-X` | `@fogarr/module-Y` | `@/core/*` | `@/ui` | `@/modules/X` | `@/modules/Y` | `@/modules/registry` |
+|---|---|---|---|---|---|---|---|---|---|
+| `core/**` | sí | sí | **no** | **no** | sí | sí | **no** | **no** | **no** (lo recibe del `_layout` raíz) |
+| `ui/**` | `kernel`, `lib`, `tokens` | no | no | no | solo `core/i18n` | sí | no | no | no |
+| `modules/X/**` | sí | no | sí (todo) | **no** | sí | sí | sí | **no** | no |
+| `app/**` | sí | sí | no | no | sí | sí | solo `screens` | — | sí |
+
+Prohibido en `apps/mobile/**`: `hono`, `react-dom`, `vite`, `@tanstack/react-router`, `@prisma/*`, `better-auth`, cualquier ruta de `apps/server` o `apps/web`.
+
+### 4.5 Reglas adicionales
+
+1. Cada servicio del núcleo de servidor expone su API pública en `apps/server/src/core/<servicio>/index.ts`. Importar rutas internas (`@/core/reminders/internal/...`) está prohibido fuera de ese servicio. Lo mismo en `apps/web/src/core/<servicio>/index.ts` y `apps/mobile/src/core/<servicio>/index.ts`.
+2. **Base de datos**: un módulo solo consulta sus propios modelos y, en lectura, `Household` y `Member` (para pintar nombres y avatares). Nunca hace `prisma.<modeloDeOtroMódulo>`. Las claves ajenas entre módulos están prohibidas; hacia el núcleo solo se permiten a `core_household` y `core_member`.
+3. `domain/` es puro: sin Prisma, sin `fetch`, sin React, sin `Date.now()` implícito (la fecha actual entra por parámetro). Tampoco importa tipos generados por Prisma: define los suyos. Es lo que se prueba exhaustivamente y lo que ejecutan igual el servidor, la web y la aplicación.
+4. `client/` no contiene JSX ni estilos: exporta *hooks* y funciones. No crea clientes HTTP: obtiene el del contexto (`useApiSlice`). No conoce el enrutador de ningún cliente.
+5. Un paquete solo puede importar dependencias declaradas en su propio `package.json` (con `nodeLinker: hoisted` Node las resolvería igualmente; la regla lo impide). En `apps/server`, los paquetes `@fogarr/*` se declaran en `devDependencies` porque esbuild los incluye en el paquete compilado (`01-stack.md`, apartado 6); la regla admite ambas secciones.
+6. `hono` solo se importa desde `apps/server/src/{main.ts,app.ts}` y `apps/server/src/core/http/`; `@orpc/*` de servidor, solo desde `core/http` y los `api/router.ts` (a través del objeto `api`).
+7. Todo esto se verifica con `pnpm lint:boundaries` (dependency-cruiser sobre `apps/*/src`, `apps/server/scripts` y `packages/**/src`, configuración en `.dependency-cruiser.cjs`) y bloquea el CI.
+
+### 4.6 Cómo se relacionan dos módulos sin importarse
+
+| Necesidad | Mecanismo |
+|---|---|
+| Reaccionar a algo que pasa en otro módulo | Evento del bus (`consumes` del manifiesto de servidor) |
+| Enlazar un registro con uno de otro módulo | `EntityRef` + `resolveEntities()` del núcleo (servidor) o `contract.core.entities.resolve` (clientes) para pintar título y enlace |
+| Registrar un coste desde Mascotas/Vehículos/Mantenimiento | Servicio `costs` del núcleo (apartado 6.8) |
+| Mostrar fechas en una vista común | Proveedor de calendario |
+| Añadir algo al panel del hogar | `dashboard` del descriptor + un widget por cliente |
+
+## 5. Convención de base de datos por módulo
+
+- **Un único esquema PostgreSQL (`public`) y un único historial de migraciones.** La separación es por **prefijo de tabla** y por fichero Prisma (`apps/server/prisma/schema/<id>.prisma`).
+- Nombre de tabla: `<ownerId>_<entidad_en_snake_case_singular>` mediante `@@map`. Ejemplos: `core_household`, `expenses_expense`, `expenses_split`, `pets_pet`, `vehicles_service_record`.
+- Nombre de modelo Prisma: PascalCase. Los del núcleo sin prefijo (`Household`, `Member`, `Attachment`); los de módulo con el nombre natural y, si chocan, con el prefijo del módulo (`ExpenseCategory`, `ListItem`, `Pet`, `Vehicle`, `MaintenanceTask`).
+- Enumerados: PascalCase con prefijo de módulo y `@@map("<ownerId>_<nombre>")`, p. ej. `enum ExpenseSplitStrategy { ... } @@map("expenses_split_strategy")`.
+- Columnas: camelCase tal cual las genera Prisma (sin `@map` por columna), igual que killbill.
+- **Toda tabla de módulo, incluidas las tablas hijas, lleva `householdId String` NOT NULL** con relación a `Household` (`onDelete: Cascade`) y al menos un índice que empiece por `householdId`. Sin excepciones: es lo que hace posible el aislamiento, la exportación y el borrado por hogar.
+- Columnas estándar: `id String @id @default(cuid())` (las creaciones marcadas `offline: true` en el contrato aceptan además un `id` generado por el cliente; véase `05-clientes-y-api.md`, apartado 6.4), `createdAt DateTime @default(now()) @db.Timestamptz(3)`, `updatedAt DateTime @updatedAt @db.Timestamptz(3)`. En entidades principales además `createdByMemberId String?` (relación a `Member`, `onDelete: SetNull`) y, donde la especificación pida archivado, `archivedAt DateTime? @db.Timestamptz(3)`.
+- Referencias a personas: columnas `...MemberId` con relación a `Member`. Si la fila es contable (pagador, parte de un reparto, liquidación) → `onDelete: Restrict`; si es autoría o asignación → `onDelete: SetNull`.
+- Tablas de catálogo global (p. ej. categorías de sistema) son la única excepción a `householdId NOT NULL`: llevan `householdId` anulable y `isSystem = true`, con índices únicos parciales separados para filas de sistema y de hogar.
+- Migraciones: `pnpm db:migrate --name <ownerId>_<descripcion_snake>`; una migración toca tablas de **un solo propietario** (detalles en `04-convenciones.md`).
+
+## 6. Servicios transversales del núcleo
+
+Estos servicios viven **en el servidor**: en este apartado, `@/core/<servicio>` es `apps/server/src/core/<servicio>`. Los clientes los usan solo a través de las rutas del núcleo en el contrato (`packages/core/src/contract`) y de los *hooks* de `@fogarr/core/client`; los componentes de interfaz del núcleo existen por duplicado, en `apps/web/src/core/components` (web) y en `apps/mobile/src/core/components` (aplicación), con el mismo nombre y las mismas propiedades.
+
+Todos reciben un **contexto** y nunca leen cookies ni cabeceras por su cuenta:
+
+```ts
+// apps/server/src/core/kernel/context.ts
+export interface HouseholdContext {
+  householdId: string;
+  household: { id: string; type: HouseholdType; status: HouseholdStatus; timezone: string; currency: string; locale: Locale };
+  member: { id: string; role: MemberRole; userId: string | null };
+  actor: { kind: "user" | "guest" | "api" | "system"; userId: string | null; deviceId: string | null };  // deviceId: llamada desde la aplicación
+  can(permission: string): boolean;
+  db: TenantDb;            // cliente Prisma acotado al hogar (véase 03-tenancy-y-seguridad.md)
+  now: Date;
+}
+```
+
+Tablas del núcleo (todas con prefijo `core_`):
+
+| Servicio | Tablas |
+|---|---|
+| Hogares y miembros | `core_user`, `core_household`, `core_member`, `core_household_invite`, `core_household_module` (+ tablas de Better Auth: `core_session`, `core_account`, `core_verification`, `core_api_key`) |
+| Permisos | `core_member_module_access` |
+| Adjuntos | `core_attachment`, `core_attachment_link` |
+| Recordatorios | `core_reminder`, `core_reminder_assignee` |
+| Notificaciones | `core_notification`, `core_notification_preference` |
+| Dispositivos | `core_device`, `core_device_pairing` |
+| Sincronización | `core_sync_change` (+ columna `core_household.syncRevision`) |
+| API | `core_idempotency_key`, `core_rate_limit` |
+| Calendario | `core_calendar_feed` |
+| Actividad | `core_activity` |
+| Costes | `core_cost` |
+| Ajustes de instancia | `core_instance_setting` |
+
+### 6.1 Hogar y miembros — `@/core/households`
+
+Modelo y reglas en `03-tenancy-y-seguridad.md`. API para módulos:
+
+```ts
+getMembers(ctx, opts?: { includeInactive?: boolean }): Promise<MemberSummary[]>   // id, displayName, avatar, role, status, hasAccount
+getMember(ctx, memberId): Promise<MemberSummary | null>
+assertMembersBelong(ctx, memberIds: string[]): Promise<void>   // lanza ValidationError si alguno no es del hogar
+isModuleEnabled(householdId, moduleId): Promise<boolean>
+getModuleSettings<T>(ctx, moduleId): Promise<T>
+```
+
+Eventos: `core.household.created`, `core.household.statusChanged`, `core.member.joined`, `core.member.left`, `core.member.roleChanged`, `core.module.enabled`, `core.module.disabled`.
+
+### 6.2 Permisos — `@/core/permissions`
+
+- Clave de permiso: `<ownerId>.<recurso>.<acción>` en camelCase; acciones estándar `read`, `create`, `update`, `delete`, más las específicas (`settle`, `manageCategories`).
+- Evaluación de `ctx.can(key)`, en este orden: (1) el módulo propietario está activo en el hogar; (2) el estado del hogar permite la acción (`ARCHIVED` = solo `read`; `SETTLING` lo decide el módulo de gastos); (3) `core_member_module_access` no lo deniega (`NONE` → nada, `READ` → solo `*.read`, `WRITE` → según rol); (4) `rol del miembro >= minRole`.
+- Orden de roles: `OWNER > ADMIN > MEMBER > LIMITED > GUEST`.
+- `ownOnly`: el servicio comprueba además con `canOnResource(ctx, key, { createdByMemberId })`.
+- La evaluación ocurre **siempre en el servidor**. Los clientes reciben los permisos efectivos del miembro con el hogar y los usan solo para ocultar o desactivar controles (`useCan("vehicles.vehicle.update")` de `@fogarr/core/client`).
+- En v1 **no hay matriz editable por hogar**: los roles mínimos salen del descriptor y el único ajuste es el acceso por miembro y módulo.
+- Uso obligatorio: en la API mediante el metadato `permission` del contrato (lo aplica `@/core/http`); en servicios mediante `requirePermission(ctx, key)` como primera línea de toda función pública de escritura.
+
+### 6.3 Adjuntos y documentos — `@/core/attachments`
+
+`core_attachment (id, householdId, uploadedByMemberId, storageKey, originalName, mimeType, sizeBytes, sha256, width, height, title, createdAt, deletedAt)` y `core_attachment_link (id, householdId, attachmentId, refModule, refType, refId, role, position)`.
+
+```ts
+upload(ctx, file: File, opts?: { title?: string }): Promise<Attachment>      // valida, normaliza y guarda
+link(ctx, attachmentId, ref: EntityRef, role?: string): Promise<void>         // role: "receipt" | "photo" | "document" | "invoice" | "avatar"
+unlink(ctx, attachmentId, ref: EntityRef): Promise<void>
+listFor(ctx, ref: EntityRef, role?: string): Promise<Attachment[]>
+listForMany(ctx, refs: EntityRef[]): Promise<Map<string, Attachment[]>>
+openStream(ctx, attachmentId, variant?: "original" | "thumb"): Promise<{ stream; mimeType; size }>
+remove(ctx, attachmentId): Promise<void>                                      // borrado lógico; un trabajo purga a los 30 días
+copyToHousehold(source: HouseholdContext, target: HouseholdContext, attachmentId): Promise<Attachment>
+                                                                              // única operación entre hogares; véase abajo
+```
+
+- **Copia entre hogares**: `copyToHousehold` crea en el hogar de destino un adjunto **nuevo** (identificador nuevo, copia del fichero y de la miniatura, sin enlaces) a partir de uno del hogar de origen. Exige que los dos contextos sean del **mismo actor**, con `core.attachment.upload` en el destino y acceso de lectura al adjunto en el origen; nunca mueve ni comparte el fichero, así que el aislamiento por `householdId` se mantiene. La usa Gastos al pasar un gasto personal a un hogar compartido. No tiene ruta HTTP propia.
+
+- Rutas del núcleo: `POST /api/v1/households/{householdId}/attachments` (multipart), `GET .../attachments/{attachmentId}/content?variant=thumb`, `DELETE .../attachments/{attachmentId}`.
+- Los módulos **no guardan rutas de fichero ni URL**: guardan enlaces. Un «documento» (póliza, cartilla, factura, manual) es un adjunto con `role = "document"` y `title`; si caduca, el módulo crea un recordatorio.
+- Un adjunto sin ningún enlace pasadas 24 h se purga (cubre subidas abandonadas, como un ticket escaneado y no guardado).
+- Componentes del núcleo, en web y en aplicación: `<AttachmentUploader ref role capture accept />` y `<AttachmentGallery ref />`. En la web la captura usa `<input capture>`; en la aplicación, la cámara nativa y la cola de subida sin conexión (`05-clientes-y-api.md`, apartados 1.5 y 2.5).
+- **PDF y ficheros que no son imágenes**: con `accept="document"` (o `"any"`), `<AttachmentUploader />` ofrece además «Elegir un fichero» (web: `<input type="file" accept="application/pdf">`; aplicación: `expo-document-picker`), limitado a los tipos de la lista blanca del servidor. `<AttachmentGallery />` muestra los PDF con icono y título y los abre: en la web, en una pestaña; en la aplicación, descargándolos a la caché y abriéndolos con el visor del sistema (`01-stack.md`, apartado 3). Los PDF no se suben desde la cola sin conexión en v1.
+- Almacenamiento, validación y límites: `03-tenancy-y-seguridad.md`.
+
+### 6.4 Recordatorios — `@/core/reminders`
+
+Un recordatorio es «algo con fecha que alguien tiene que hacer o saber». Lo crean los módulos (ITV, vacuna, cambio de filtro, renovación del seguro) y también el usuario a mano.
+
+`core_reminder`: `id, householdId, refModule, refType, refId (anulables para recordatorios manuales), kind (clave libre del módulo, p. ej. "vehicles.itv"), title | titleKey + titleParams (jsonb) — exactamente uno, notes, dueDate (date) | dueAt (timestamptz) — exactamente uno, recurrence (jsonb, anulable), leadTimes (int[] de minutos antes; por defecto [10080, 1440] = 7 días y 1 día), status (PENDING | DONE | SKIPPED | CANCELLED), snoozedUntil, completedAt, completedByMemberId, createdByMemberId, dedupeKey (único por hogar, anulable)`. Asignados en `core_reminder_assignee (reminderId, memberId)`; sin asignados = todos los miembros con acceso al módulo.
+
+```ts
+type Recurrence = { unit: "DAY" | "WEEK" | "MONTH" | "YEAR"; every: number; anchor: "DUE" | "COMPLETION"; until?: string };
+
+// Título: exactamente uno de `title` (texto del usuario, se muestra tal cual) o `titleKey` (+ `titleParams`), clave i18n
+// del módulo que el servidor traduce al idioma de cada destinatario, igual que las notificaciones (6.5).
+type ReminderInput = { ref?: EntityRef; kind: string; notes?: string; dueDate?: string; dueAt?: Date; recurrence?: Recurrence;
+  leadTimes?: number[]; assigneeMemberIds?: string[] }
+  & ({ title: string } | { titleKey: string; titleParams?: Record<string, string | number> });
+
+upsert(ctx, input: ReminderInput & { dedupeKey: string }): Promise<Reminder>   // idempotente: los módulos llaman siempre a upsert
+complete(ctx, reminderId, opts?: { completedOn?: string }): Promise<{ next?: Reminder }>
+skip(ctx, reminderId): Promise<{ next?: Reminder }>
+snooze(ctx, reminderId, until: Date): Promise<void>
+cancelFor(ctx, ref: EntityRef, kind?: string): Promise<void>                    // al borrar o archivar la entidad
+listFor(ctx, ref: EntityRef): Promise<Reminder[]>
+listUpcoming(ctx, range: { from: string; to: string }, filter?): Promise<Reminder[]>
+```
+
+- Al completar un recordatorio recurrente se crea el siguiente (`anchor: "DUE"` suma a la fecha prevista; `"COMPLETION"` suma a la fecha real: lo adecuado para «cada 6 meses desde la última vez»).
+- Los disparadores **no temporales** (por kilómetros, por horas de uso) los calcula el módulo, que traduce a una fecha estimada y llama a `upsert` con el mismo `dedupeKey`.
+- Eventos: `core.reminder.due` (al alcanzar cada antelación y en la fecha), `core.reminder.completed`, `core.reminder.skipped`. Un módulo que necesite reaccionar (p. ej. Mantenimiento registra la intervención al completar) los consume filtrando por `ref.moduleId`. Payload de `completed` y `skipped`: `{ reminderId, ref?, kind, dedupeKey?, completedOn?, completedByMemberId?, nextReminderId? }`; `completedByMemberId` es quien completó u omitió (nulo si lo hizo un trabajo) y `dedupeKey` es la clave con la que el módulo lo creó, para que no tenga que releer el recordatorio.
+- **Título traducible**: los recordatorios que crea un módulo pasan `titleKey` + `titleParams`; el núcleo guarda clave y parámetros y resuelve el texto al idioma de cada destinatario al servir la API, la agenda, el feed ICS (idioma del hogar) y los avisos. Los recordatorios manuales guardan `title` tal cual.
+- Trabajo `core.reminders.scan` cada 5 minutos: busca vencimientos según la zona horaria del hogar (los de tipo `dueDate` avisan a las 09:00 locales) y genera notificaciones.
+
+### 6.5 Notificaciones — `@/core/notifications`
+
+```ts
+notify(ctx, input: {
+  type: string;                       // "<ownerId>.<suceso>", p. ej. "expenses.settlement.requested"
+  recipients: string[] | "all";       // memberIds
+  titleKey: string; bodyKey: string; params?: Record<string, string | number>;  // se traduce al idioma de cada destinatario
+  ref?: EntityRef;                    // para el enlace de destino
+  dedupeKey?: string;
+}): Promise<void>
+```
+
+- Canales: `IN_APP` (siempre; tabla `core_notification`, con `readAt`; se ve en la web y en la aplicación), `PUSH` (notificación nativa de Android/iOS a cada dispositivo emparejado del destinatario con *token* push en `core_device`), `EMAIL` (si hay SMTP configurado). La web no tiene push de navegador.
+- El destino de una notificación es una **ruta** (`/h/{householdId}/...`, derivada de `ref` con el `href` del descriptor) válida en web y en aplicación.
+- El texto se traduce **en el servidor** al idioma de cada destinatario, tanto para la API como para push. El contenido que viaja en el aviso push depende de `FOGARR_PUSH_CONTENT` (`05-clientes-y-api.md`, apartado 5.4).
+- Preferencias por usuario, hogar, módulo y canal en `core_notification_preference`; por defecto `IN_APP` y `PUSH` activos, `EMAIL` solo para recordatorios vencidos e invitaciones.
+- Los miembros sin cuenta no reciben nada. El envío a canales externos se hace en un trabajo (`core.notifications.deliver`) con reintentos; nunca dentro de la petición.
+- Los módulos **nunca** llaman a `expo-server-sdk` ni a `nodemailer` directamente.
+
+### 6.6 Calendario — `@/core/calendar`
+
+El calendario es una **vista agregada, sin tabla de eventos propia**. Fuentes: los recordatorios (automático) y los proveedores declarados en `providers.calendar`.
+
+```ts
+export interface CalendarProvider {
+  list(ctx: HouseholdContext, range: { from: string; to: string }): Promise<CalendarItem[]>;
+}
+export interface CalendarItem {
+  id: string;                         // estable: "<moduleId>:<entityType>:<entityId>[:sufijo]"
+  title: string;
+  date: string;                       // "YYYY-MM-DD" (día completo) …
+  startsAt?: string; endsAt?: string; // … o instantes ISO
+  ref: EntityRef;
+  kind: string;                       // "vehicles.service", "expenses.recurring", ...
+  icon?: string; memberIds?: string[];
+}
+```
+
+- Un módulo aporta por proveedor solo lo que **no** sea ya un recordatorio (p. ej. próximos cargos recurrentes, citas veterinarias pasadas), para no duplicar.
+- Página y pantalla `/h/{householdId}/calendar` y `GET /api/v1/households/{householdId}/calendar?from&to`.
+- Suscripción ICS de solo lectura: `GET /api/v1/calendar/feed/{token}.ics`; el token se guarda como hash en `core_calendar_feed` y es revocable.
+
+### 6.7 Actividad y auditoría — `@/core/activity`
+
+`core_activity (id, householdId, actorMemberId, actorKind, event, refModule, refType, refId, summaryKey, summaryParams jsonb, changes jsonb, createdAt)`. Solo inserciones; nunca se edita.
+
+- **No se llama a mano**: todo evento declarado con `audit: true` en un descriptor se registra automáticamente al emitirse. El emisor aporta `summaryKey`/`summaryParams` y, opcionalmente, `changes` (`{ campo: { from, to } }`).
+- Lectura: `listActivity(ctx, { ref?, moduleId?, cursor })`, página `/h/{householdId}/activity` y componente `<ActivityTimeline ref />` (web y aplicación) para fichas de detalle. El resumen se devuelve ya traducido.
+- Retención configurable (`FOGARR_ACTIVITY_RETENTION_DAYS`, por defecto 730). La actividad de un módulo desactivado se conserva.
+- No sustituye al ledger contable de Gastos, que es propio de ese módulo.
+
+### 6.8 Costes: el enlace «gasto asociado» — `@/core/costs`
+
+Problema: Mascotas (veterinario, pienso), Vehículos (repostaje, taller, seguro) y Mantenimiento (fontanero, recambios) registran costes que deben poder acabar como gastos repartibles, **sin importar nada de `expenses`** y **funcionando aunque Gastos esté desactivado**.
+
+Solución: el núcleo es dueño del concepto «coste» y Gastos se enchufa como **proveedor**.
+
+```
+pets / vehicles / maintenance ──recordCost()──▶ core/costs ──CostProvider──▶ expenses (si está activo)
+            ▲                                      │  ▲                            │
+            └──────── core.cost.* (eventos) ───────┘  └──── syncFromProvider() ────┘
+```
+
+Tabla `core_cost`:
+
+| Columna | Descripción |
+|---|---|
+| `id`, `householdId` | |
+| `sourceModule`, `sourceType`, `sourceId` | Entidad concreta que origina el coste (p. ej. `vehicles` / `serviceRecord` / id). Único junto con `householdId` |
+| `subjectModule`, `subjectType`, `subjectId` | Entidad a la que se imputa para totalizar (p. ej. `vehicles` / `vehicle` / id) |
+| `amountCents`, `currency`, `date` (date), `description` | Copia de trabajo; si hay gasto enlazado, manda el gasto |
+| `categoryHint` | Clave de categoría sugerida (`pets`, `vehicle`, `home`…); el proveedor la mapea o la ignora |
+| `paidByMemberId` | Anulable |
+| `providerModule`, `providerRefId` | `"expenses"` + id del gasto cuando está enlazado; `NULL` si no |
+| `status` | `UNLINKED` (sin gasto), `LINKED`, `DETACHED` (el gasto enlazado se borró) |
+| `createdByMemberId`, `createdAt`, `updatedAt` | |
+
+API para módulos de origen:
+
+```ts
+recordCost(ctx, input: {
+  source: EntityRef; subject: EntityRef;
+  amountCents: number; date: string; description: string;
+  paidByMemberId?: string; categoryHint?: string; attachmentIds?: string[];
+  createExpense?: boolean;            // por defecto true si hay proveedor activo
+}): Promise<Cost>                      // idempotente por `source`: si existe, actualiza
+updateCost(ctx, source: EntityRef, patch): Promise<Cost>
+removeCost(ctx, source: EntityRef, opts?: { deleteExpense?: boolean }): Promise<void>
+getCostFor(ctx, source: EntityRef): Promise<Cost | null>
+listCostsBySubject(ctx, subject: EntityRef, range?): Promise<Cost[]>
+sumCostsBySubject(ctx, subject: EntityRef, range?): Promise<{ totalCents: number; count: number }>
+```
+
+Puerto que implementa **solo** `expenses` (`providers.costs`):
+
+```ts
+export interface CostProvider {
+  create(ctx, cost: Cost, attachmentIds: string[]): Promise<{ providerRefId: string }>;  // crea el gasto
+  update(ctx, cost: Cost): Promise<void>;
+  remove(ctx, providerRefId: string): Promise<void>;
+  describe(ctx, providerRefIds: string[]): Promise<Array<{ providerRefId: string; href: string; settled: boolean; splitSummary: string }>>;
+  editHref(providerRefId: string): string;   // ruta de la pantalla de reparto del gasto (válida en web y aplicación)
+}
+```
+
+Reglas:
+
+1. **Con Gastos activo**: `recordCost` llama a `CostProvider.create`, que crea un gasto normal (pagador = `paidByMemberId` o el miembro actual; reparto = el predeterminado del hogar; categoría según `categoryHint`; adjuntos enlazados también al gasto) y guarda `providerRefId`. El formulario del módulo de origen muestra el componente del núcleo `<CostField />` (existe en web y en aplicación; su lógica está en `useCostField` de `@fogarr/core/client`) (importe, fecha, pagador, casilla «Añadir a Gastos») y, tras guardar, `<CostBadge />` con el enlace «Ajustar reparto» (`editHref`). El reparto fino se hace siempre en la pantalla de Gastos, no se duplica.
+2. **Con Gastos inactivo** (o con `createExpense: false`): el coste queda `UNLINKED`. Los totales por mascota, vehículo o elemento del hogar siguen funcionando con `sumCostsBySubject`. Si más tarde se activa Gastos, no se generan gastos retroactivos automáticamente; el núcleo ofrece la acción «Pasar a Gastos» por coste o en bloque.
+3. **Sincronización inversa**: cuando un gasto enlazado se edita o se borra en Gastos, `expenses` llama a `costs.syncFromProvider(ctx, providerRefId, { amountCents, date, paidByMemberId } | { deleted: true })`. El núcleo actualiza `core_cost` (o lo pasa a `DETACHED`) y emite `core.cost.updated` / `core.cost.detached`, que el módulo de origen puede consumir. Así el importe **nunca diverge**: con gasto enlazado, la fuente de verdad es el gasto.
+4. El gasto guarda la procedencia como `EntityRef` genérica (`originModule`, `originType`, `originId` en `expenses_expense`), que pinta con `resolveEntities()` («Viene de: Revisión anual · Seat León»). Gastos no sabe qué es un vehículo.
+5. Borrar la entidad de origen llama a `removeCost`; por defecto **no** borra el gasto si ya está liquidado (queda con la procedencia vacía).
+6. Eventos del núcleo: `core.cost.recorded`, `core.cost.updated`, `core.cost.removed`, `core.cost.detached`.
+7. **El proveedor rechaza la creación**: si `CostProvider.create` (o `update`) lanza `PolicyError` (p. ej. `HOUSEHOLD_NOT_WRITABLE` en un hogar `SETTLING` o `ARCHIVED`) o `ForbiddenError` (el miembro no puede crear gastos), `recordCost` **no falla**: guarda el coste como `UNLINKED`, devuelve `Cost` con `warning: "COST_NOT_LINKED"` y el motivo (`reason: "POLICY" | "FORBIDDEN"`), y el módulo de origen sigue adelante (la intervención o el repostaje se guardan). La interfaz muestra el aviso junto al `<CostBadge />` y el coste puede enlazarse después con «Pasar a Gastos». Cualquier otro error del proveedor (validación, fallo inesperado) **sí** se propaga y revierte la operación del módulo de origen.
+
+### 6.9 Dispositivos — `@/core/devices`
+
+Cada instalación emparejada de la aplicación es una fila de `core_device` (usuario, nombre, plataforma, versión de la aplicación, revisión de API, hashes de los *tokens*, *token* push, último uso, revocación). `core_device_pairing` guarda los códigos de emparejamiento de un solo uso. Los dispositivos son **del usuario, no del hogar**: un dispositivo ve todos los hogares de su usuario. Flujos y reglas en `05-clientes-y-api.md` (apartado 4) y `03-tenancy-y-seguridad.md` (apartado 5.2). Los módulos no usan este servicio.
+
+### 6.10 Sincronización — `@/core/sync`
+
+Da a la aplicación lectura y escritura sin conexión para los módulos de nivel `replica` (`05-clientes-y-api.md`, apartado 6).
+
+```ts
+recordChange(tx, ctx, ref: EntityRef, op: "UPSERT" | "DELETE"): Promise<void>   // dentro de la transacción de la escritura
+
+export interface SyncProvider {
+  scope: string;                                   // = id del módulo
+  entityTypes: string[];
+  load(ctx: HouseholdContext, entityType: string, ids: string[]): Promise<unknown[]>;   // con el esquema de salida del contrato
+  snapshot(ctx: HouseholdContext, cursor?: string): Promise<{ changes: SyncChange[]; nextCursor?: string }>;
+}
+```
+
+- `recordChange` incrementa `core_household.syncRevision` y anota el cambio en `core_sync_change`. Un módulo de nivel `replica` lo llama en **toda** escritura de sus entidades sincronizables; un test del núcleo lo verifica comparando la réplica reconstruida con la lectura directa.
+- Ruta del núcleo: `GET /api/v1/households/{householdId}/sync?scope=&since=`.
+- El registro de cambios se conserva 90 días (trabajo `core.sync.prune`).
+
+### 6.11 Infraestructura compartida
+
+**Eventos — `@/core/events`**
+
+```ts
+emit(ctx, "vehicles.vehicle.created", payload, { summaryKey?, summaryParams?, changes?, ref? }): Promise<void>
+```
+
+- Nombre: `<ownerId>.<entidad>.<verboEnPasado>` (`expenses.expense.created`, `core.member.joined`).
+- Bus **en proceso**, solo en el servidor. `emit` se llama **después de confirmar la transacción**; valida el payload con el esquema zod del descriptor, registra actividad si `audit: true` y entrega a los suscriptores.
+- Entrega: por defecto cada suscriptor se ejecuta como **trabajo pg-boss** (`event.<nombre>.<móduloConsumidor>`), con reintentos e idempotencia a cargo del manejador. Un suscriptor puede declararse `mode: "inline"` solo si es rápido y su fallo no debe afectar a nadie (se captura y se registra).
+- Un manejador nunca asume orden ni entrega única: debe ser idempotente.
+
+**Trabajos — `@/core/jobs`**: `defineJob({ name: "<ownerId>.<nombre>", cron?, handler })` en el manifiesto de servidor. Los trabajos con `cron` iteran por hogares con el módulo activo mediante `forEachHousehold(moduleId, fn)`, que construye un `HouseholdContext` con `actor.kind = "system"`.
+
+**API HTTP — `@/core/http`**: la API se sirve desde un único manejador oRPC (`OpenAPIHandler`) que implementa el contrato completo (`@fogarr/api`) y que `app.ts` monta bajo `/api/v1` (apartado 2.1). Cada módulo implementa su parte en `apps/server/src/modules/<id>/api/router.ts` con el objeto `api` del núcleo:
+
+```ts
+// apps/server/src/modules/vehicles/api/router.ts
+import { api } from "@/core/http";
+import { createVehicle, listVehicles } from "../server/vehicles.service";
+
+export const vehiclesRouter = api.vehicles.router({
+  vehicles: {
+    list: api.vehicles.vehicles.list.handler(({ input, context }) => listVehicles(context.ctx, input)),
+    create: api.vehicles.vehicles.create.handler(({ input, context }) => createVehicle(context.ctx, input)),
+  },
+});
+```
+
+`api` aplica a toda ruta, a partir de los metadatos del contrato (`module`, `permission`, `public`, `since`): actor autenticado (sesión, dispositivo o clave de API), versión mínima de cliente, hogar y pertenencia, módulo activo, permiso, límite de peticiones, idempotencia (`Idempotency-Key`) y traducción de errores. La validación de entrada y salida la hacen los esquemas del contrato. **Un manejador no contiene lógica: llama a un servicio.** Formato de respuestas y errores: `05-clientes-y-api.md`, apartado 2.2.
+
+**Tiempo real — `@/core/realtime`**: `publish(ctx, topic, payload)` (usa `NOTIFY`) y `GET /api/v1/households/{householdId}/stream?topics=...` (SSE). **Es una ruta del contrato** (`realtime.stream`, con sus metadatos y sus guardas como cualquier otra, y presente en `openapi.json`): la salida se declara con `eventIterator(...)` de `@orpc/contract`, el manejador es un generador asíncrono y `OpenAPIHandler` lo emite como `text/event-stream`. No se usa `streamSSE` de `hono/streaming` ni ninguna ruta de Hono suelta, así que no hay excepción a «todo es contrato». El generador termina con la señal de cancelación de la petición y con la parada del proceso (apartado 2.1). Tema: `<moduleId>.<entityType>.<entityId>`. *Hook* compartido `useLiveTopic(topic, onMessage)` en `@fogarr/core/client`; cada cliente aporta el transporte (la web, `EventSource` con la cookie de sesión; la aplicación, `fetch` en modo *streaming*, solo en primer plano).
+
+**MCP — `@/core/mcp`**: un único punto `POST /api/mcp`, servido con el transporte web estándar del SDK (`WebStandardStreamableHTTPServerTransport`). Cada módulo registra sus herramientas (`providers.mcp`) con nombre `<moduleId>_<acción>` (`expenses_create_expense`). Las herramientas llaman a los **servicios** del módulo con un `HouseholdContext` (`actor.kind = "api"`), no a la API por HTTP, y reutilizan los esquemas zod del paquete del módulo.
+
+**Búsqueda**: `providers.search` (devuelve `{ ref, title, subtitle }[]`), expuesta en `GET /api/v1/households/{householdId}/search`.
+
+**Panel**: cada módulo declara sus widgets en `descriptor.dashboard` y aporta un componente por cliente (apartado 3.4). El panel de la web y el de la aplicación pintan los widgets de los módulos activos para los que el miembro tiene permiso.
+
+**Entidades**: `resolveEntities(ctx, refs)` en el servidor y `POST /api/v1/households/{householdId}/entities/resolve` para los clientes; devuelven `{ ref, title, subtitle?, icon, href }` con el título ya traducido. El `href` es el que devuelve el `EntityResolver` del módulo si lo aporta (ruta canónica de una entidad hija, que depende de su padre) y, si no, `EntityDef.href(id)` del descriptor. Todo lo que el servidor compone con una entidad (notificaciones, agenda, búsqueda, procedencia de un gasto) usa `resolveEntities`, así que lleva la ruta canónica. **Convención única de respaldo**: cuando un cliente solo tiene el `EntityRef` (un enlace guardado, un aviso antiguo) usa `EntityDef.href`, que para entidades hijas es siempre `/<moduleId>/go/{entityType}/{entityId}`: una ruta sin interfaz propia, presente en web y aplicación, que resuelve la entidad y sustituye la ruta por la canónica. Ningún módulo inventa otro esquema de redirección.
+
+## 7. Anatomía interna de un módulo
+
+```
+packages/modules/vehicles/                 # COMPARTIDO: servidor, web y aplicación
+├── package.json                           # name: @fogarr/module-vehicles
+└── src/
+    ├── descriptor.ts
+    ├── domain/
+    │   ├── types.ts                       # tipos de dominio y esquemas zod de entrada y salida (createVehicleSchema, vehicleSchema…)
+    │   ├── service-intervals.ts           # lógica pura
+    │   └── service-intervals.test.ts
+    ├── contract/
+    │   └── index.ts                       # vehiclesContract
+    ├── client/
+    │   ├── api.ts                         # useVehiclesApi(): utilidades de consulta tipadas con el contrato del módulo
+    │   ├── use-vehicles.ts                # consultas y mutaciones (TanStack Query)
+    │   ├── use-vehicle-form.ts            # lógica de formulario (react-hook-form + esquema zod), sin interfaz
+    │   └── use-vehicle-form.test.ts
+    └── i18n/{es,gl,en}.json
+
+apps/server/src/modules/vehicles/          # SERVIDOR (sin interfaz)
+├── manifest.ts
+├── server/
+│   ├── vehicles.service.ts                # funciones públicas: (ctx, input) → resultado. Permisos, transacción, eventos
+│   ├── vehicles.repo.ts                   # consultas Prisma (siempre con ctx.db)
+│   ├── resolvers.ts                       # EntityResolver
+│   ├── calendar.ts                        # CalendarProvider
+│   ├── jobs.ts
+│   └── vehicles.service.int.test.ts
+├── api/
+│   ├── router.ts                          # implementación del contrato
+│   └── router.int.test.ts
+├── mcp/tools.ts
+└── seed.ts
+
+apps/web/src/modules/vehicles/             # WEB
+├── manifest.ts                            # WebModuleManifest: widgets y mensajes
+├── pages/                                 # vehicle-list-page.tsx, vehicle-detail-page.tsx, …
+├── components/
+└── widgets/
+apps/web/src/routes/_app/h/$householdId/vehicles/   # ficheros finos de ruta + route.tsx (guarda de módulo)
+
+apps/mobile/src/modules/vehicles/          # APLICACIÓN
+├── manifest.ts
+├── screens/                               # vehicle-list-screen.tsx, vehicle-detail-screen.tsx, …
+├── components/
+└── widgets/
+apps/mobile/src/app/(app)/h/[householdId]/vehicles/  # ficheros finos de ruta
+```
+
+Flujo de una escritura (web y aplicación, idéntico hasta la red): pantalla → *hook* compartido de `@fogarr/module-<id>/client` → cliente tipado del contrato → `POST /api/v1/...` → `@/core/http` (actor, hogar, módulo, permiso, validación) → `api/router.ts` → `server/*.service.ts` (reglas, transacción, llamadas al núcleo, `recordChange` si procede) → `server/*.repo.ts` → tras confirmar: `emit(...)` y `publish(...)`. En la aplicación, si el procedimiento es `offline: true` y no hay conexión, el *hook* aplica el cambio de forma optimista y lo deja en la cola de escrituras.
+
+Flujo de una lectura (**el mismo en web y aplicación**): pantalla → *hook* compartido → cliente tipado → `GET /api/v1/...` → servicio.
+
+- En la web, el `loader` de la ruta puede **precargar** la consulta (`ensureQueryData`) para que la página pinte sin parpadeo; el *hook* lee después de la misma caché.
+- En la aplicación, los módulos de nivel `replica` leen de la réplica local a través del mismo *hook*.
+
+Regla para los servicios: **las funciones públicas de un servicio devuelven los tipos de salida definidos en `domain/types.ts`**, nunca filas de Prisma. Así la API, MCP y la sincronización ven el mismo modelo.
+
+## 8. Lista de comprobación para especificar un módulo
+
+Cada especificación de módulo (`docs/spec/`) debe incluir, en este orden:
+
+1. Objetivo y alcance.
+2. Entidades y modelo Prisma completo siguiendo el apartado 5.
+3. **Descriptor** (permisos, navegación, entidades, eventos emitidos, widgets, ajustes, nivel sin conexión) y **manifiesto de servidor** (eventos consumidos, trabajos, proveedores). Los manifiestos de la web y de la aplicación no se especifican: se deducen de los widgets declarados.
+4. Reglas de negocio de `domain/`, indicando cuáles se ejecutan también en los clientes (previsualizaciones, validaciones de formulario).
+5. **Contrato de API**: por cada ruta, nombre de procedimiento, método y ruta, permiso, entrada, salida, errores propios, `since` y si es `offline: true`.
+6. ***Hooks* compartidos** de `client/` con lógica no trivial (editores, asistentes).
+7. **Pantallas**, cada una marcada `web + app` o `solo web`, con su ruta (común a ambos clientes) y las diferencias de presentación entre web y aplicación si las hay. La especificación no nombra componentes de servidor: toda pantalla web es una página de la SPA que lee por la API.
+8. **Comportamiento sin conexión** en la aplicación: qué se ve, qué se puede encolar y cómo se resuelven los conflictos.
+9. Uso de cada servicio del núcleo (adjuntos, recordatorios, notificaciones —con el texto del aviso push—, calendario, costes, sincronización).
+10. Herramientas MCP.
+11. Casos de prueba obligatorios, incluido el de aislamiento entre hogares.
+12. Si procede, mapeo de migración desde killbill.
+

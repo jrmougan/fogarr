@@ -1,0 +1,8 @@
+{
+  "expenses": {
+    "module": {
+      "name": "Gastos",
+      "description": "Divide gastos, fotografa tickets e salda contas"
+    }
+  }
+}

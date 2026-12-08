@@ -1,0 +1,52 @@
+# dependencias
+node_modules/
+.pnpm-store/
+
+# compilación y cachés
+dist/
+build/
+*.tsbuildinfo
+.tanstack/
+
+# cliente Prisma generado (no se versiona)
+apps/server/src/generated/
+
+# aplicación móvil (Expo)
+.expo/
+apps/mobile/android/
+apps/mobile/ios/
+apps/mobile/dist/
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision
+*.keystore
+*.p7b
+google-services.json
+GoogleService-Info.plist
+# credenciales locales de EAS y claves de cuenta de servicio de Google Play
+credentials.json
+credentials/
+*service-account*.json
+*play-store*.json
+*.orig.*
+expo-env.d.ts
+
+# pruebas
+coverage/
+playwright-report/
+test-results/
+
+# entorno y secretos (solo se versiona .env.example)
+.env
+.env.*
+!.env.example
+
+# datos locales del servidor (adjuntos, copias)
+/data/
+
+# varios
+.DS_Store
+*.pem
+*.log

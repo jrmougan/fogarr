@@ -1,0 +1,55 @@
+{
+  "name": "@fogarr/server",
+  "version": "0.1.0",
+  "private": true,
+  "license": "AGPL-3.0-or-later",
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch --clear-screen=false --env-file-if-exists=.env src/main.ts",
+    "build": "prisma generate && node build.mjs",
+    "start": "node --env-file-if-exists=.env dist/main.js",
+    "postinstall": "node scripts/postinstall.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --project unit",
+    "test:int": "vitest run --project integration",
+    "db:generate": "prisma generate",
+    "db:migrate": "prisma migrate dev",
+    "db:deploy": "prisma migrate deploy",
+    "db:seed": "tsx --env-file-if-exists=.env scripts/cli.ts seed",
+    "db:studio": "prisma studio",
+    "cli": "tsx --env-file-if-exists=.env scripts/cli.ts"
+  },
+  "dependencies": {
+    "@hono/node-server": "catalog:",
+    "@orpc/contract": "catalog:",
+    "@orpc/openapi": "catalog:",
+    "@orpc/server": "catalog:",
+    "@prisma/adapter-pg": "catalog:",
+    "@prisma/client": "catalog:",
+    "hono": "catalog:",
+    "pg": "catalog:",
+    "pino": "catalog:",
+    "prisma": "catalog:",
+    "use-intl": "catalog:",
+    "zod": "catalog:"
+  },
+  "optionalDependencies": {
+    "mysql2": "catalog:"
+  },
+  "devDependencies": {
+    "@fogarr/api": "workspace:*",
+    "@fogarr/core": "workspace:*",
+    "@fogarr/module-expenses": "workspace:*",
+    "@fogarr/module-lists": "workspace:*",
+    "@fogarr/module-maintenance": "workspace:*",
+    "@fogarr/module-pets": "workspace:*",
+    "@fogarr/module-vehicles": "workspace:*",
+    "@orpc/client": "catalog:",
+    "@types/node": "catalog:",
+    "@types/pg": "catalog:",
+    "esbuild": "catalog:",
+    "tsx": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

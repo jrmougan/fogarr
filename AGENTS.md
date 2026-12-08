@@ -1,0 +1,176 @@
+# Guía para agentes y personas que tocan este repositorio
+
+fogarr es un ERP de hogar modular y auto-alojado: **un servidor** (API con Hono, sin
+interfaz), **una web** (SPA de React + Vite que el servidor sirve como ficheros estáticos) y
+**una aplicación móvil nativa** (Android e iOS, Expo), en un monorepo que comparte reglas
+de negocio, contrato de API y textos. Sustituye a killbill.
+
+**Estado actual: esqueleto.** La estructura, los registros de módulos, el contrato de la
+API y las comprobaciones existen y pasan; casi toda la funcionalidad es `TODO`. Antes de
+implementar algo, lee su especificación.
+
+## Documentos que mandan
+
+| Para | Lee |
+|---|---|
+| Versiones y bibliotecas (no se instala nada fuera de ahí) | `docs/arquitectura/01-stack.md` |
+| Estructura, contrato de módulo y límites de importación | `docs/arquitectura/02-arquitectura-modular.md` |
+| Hogares, permisos, aislamiento, despliegue | `docs/arquitectura/03-tenancy-y-seguridad.md` |
+| Nombres, pruebas, migraciones, dinero y fechas | `docs/arquitectura/04-convenciones.md` |
+| API REST, versionado, aplicación móvil, sin conexión | `docs/arquitectura/05-clientes-y-api.md` |
+| Qué hace cada módulo | `docs/spec/00-vision-y-alcance.md` … `07-migracion-desde-killbill.md` |
+| Cómo se cambian las especificaciones | `docs/decisiones/0001-flujo-de-especificaciones.md` |
+| Por qué Hono + Vite y no Next.js | `docs/decisiones/0003-servidor-hono-y-web-vite.md` |
+
+Si el código y la documentación se contradicen, se corrige uno de los dos en el mismo cambio.
+
+## Mapa del repositorio
+
+```
+apps/server/            @fogarr/server  Hono + oRPC + Prisma: API /api/v1, CLI. SIN React ni .tsx
+  prisma/schema/        un fichero .prisma por propietario (core + un módulo cada uno)
+  src/main.ts           entrada del proceso: entorno → bootstrap → HTTP → señales
+  src/app.ts            createApp(): ÚNICO montaje de rutas y middlewares de Hono
+  src/bootstrap.ts      entrega el registro de módulos al núcleo
+  src/core/<servicio>/  servicios del núcleo; API pública en su index.ts
+  src/core/http/        cadena de guardas (`api`), manejador oRPC, CSRF, cabeceras de seguridad
+  src/modules/<id>/     manifest.ts, server/, api/, mcp/, seed.ts
+  src/modules/registry.ts   único sitio que importa los manifiestos del servidor
+  scripts/              CLI `fogarr` (cli.ts) e importador de killbill
+  build.mjs             esbuild: src/main.ts y scripts/cli.ts → dist/{main,cli}.js
+apps/web/               @fogarr/web  React + Vite + TanStack Router + Tailwind
+  src/routes/           SOLO enrutado (rutas por fichero): ficheros finos
+  src/core/             api.ts (cliente), auth, i18n, household (registro, guardas), components
+  src/modules/<id>/     manifest.ts, pages/, widgets/ (y components/ cuando haga falta)
+  src/modules/registry.ts   único sitio que importa los manifiestos de la web
+  src/ui/               sistema de diseño (primitivas sin datos)
+  e2e/                  Playwright contra el servidor compilado
+apps/mobile/            @fogarr/mobile  Expo SDK 58 + expo-router
+  src/app/              SOLO enrutado
+  src/core/             conexión, API, i18n, registro, carcasa y base SQLite local (db/)
+  src/modules/<id>/     manifest.ts, screens/, components/, widgets/
+  src/modules/registry.ts   único sitio que importa los manifiestos de la aplicación
+packages/core/          @fogarr/core    kernel, lib (dinero, fechas), contrato del núcleo, hooks, i18n, tokens
+packages/api/           @fogarr/api     contrato completo, descriptores, cliente tipado, openapi.json
+packages/modules/<id>/  @fogarr/module-<id>  descriptor, domain/, contract/, client/, i18n/
+docker/                 Dockerfile, arranque del contenedor y recorte de dependencias
+scripts/                api:generate, api:check, i18n:check, image:check, prueba de las fronteras
+```
+
+## Órdenes
+
+Requisitos: Node 24 y pnpm 12 (`corepack enable`). Docker para la base de datos y la imagen.
+
+```bash
+pnpm install
+pnpm check            # lint + lint:boundaries + typecheck + test + i18n:check + api:check + deps:check
+pnpm build            # web (vite build) + servidor (prisma generate + esbuild); sin base de datos
+pnpm dev              # servidor (API, :3000) y Vite (web, :5173, con proxy de /api) en paralelo
+pnpm dev:server       # solo el servidor   ·   pnpm dev:web   solo la web
+pnpm start            # servidor compilado sirviendo apps/web/dist (lo mismo que la imagen)
+pnpm dev:mobile       # Metro para la aplicación (requiere un build de desarrollo instalado)
+pnpm db:migrate --name <ownerId>_<descripcion>   # nueva migración (desde apps/server)
+pnpm api:generate     # regenera packages/api/openapi.json tras tocar el contrato
+pnpm test:int         # integración (PostgreSQL real; necesita DATABASE_URL)
+pnpm test:e2e         # compila y ejecuta Playwright (requiere `playwright install chromium`)
+pnpm image:check      # compila la imagen, mide el tamaño y la arranca con Docker Compose
+```
+
+`pnpm build` y `pnpm test` no necesitan base de datos, red ni secretos. El servidor en
+desarrollo SÍ valida el entorno al arrancar: necesita `DATABASE_URL`, `FOGARR_URL`
+(`http://localhost:5173` en desarrollo) y `FOGARR_SECRET`, en el entorno o en
+`apps/server/.env`.
+
+## Dependencias
+
+- Versiones EXACTAS y solo las del catálogo de `pnpm-workspace.yaml` (sale de
+  `docs/arquitectura/01-stack.md`). No instales nada con `@latest`.
+- **Prisma: rama 7.** `prisma@latest` instala hoy una versión preliminar de la 8: no la
+  uses. `renovate.json` bloquea las versiones mayores y las preliminares.
+- En `apps/server`, los paquetes `@fogarr/*` van en `devDependencies` (esbuild los mete en
+  `dist`) y todo lo que el servidor importa de terceros va en `dependencies` (`build.mjs`
+  falla si no). `mysql2` es `optionalDependencies`: solo lo usa `fogarr import-killbill`.
+
+## Reglas que no se negocian
+
+1. **Módulos aislados.** Un módulo no importa otro módulo; el núcleo no importa módulos
+   (recibe los registros al arrancar). Las tres aplicaciones no se importan entre sí: la
+   web no importa nada del servidor. Lo verifica `pnpm lint:boundaries`.
+2. **Contrato primero.** Toda ruta se define en `packages/**/contract`, con
+   `meta({ module, permission, since })`; el servidor la implementa con `api` de
+   `@/core/http` y los clientes la consumen con los hooks de `client/`. Dentro de
+   `/api/v1` solo hay cambios aditivos (`pnpm api:check`).
+3. **Hogar en todo.** Toda tabla de módulo lleva `householdId NOT NULL` (salvo catálogos)
+   y un índice que empieza por él. Los servicios reciben `HouseholdContext` y consultan
+   SOLO con `ctx.db` (cliente acotado). El cliente sin acotar (`@/core/db/root`) solo se
+   usa en `core/**` y `scripts/**`. Un hogar ajeno responde 404, nunca 403.
+4. **Permisos en el servidor.** Toda escritura de un servicio empieza por
+   `requirePermission(ctx, "<modulo>.<recurso>.<accion>")`. En los clientes, `useCan` solo
+   oculta controles.
+5. **Dinero en céntimos enteros** (`@fogarr/core/lib/money`), nunca `float`. Fechas
+   civiles como `"YYYY-MM-DD"` (`@fogarr/core/lib/dates`); instantes en UTC.
+6. **`domain/` es puro**: sin Prisma, sin `fetch`, sin React, sin `Date.now()` implícito
+   (`pnpm lint` rechaza `Date.now` y `fetch` en `packages/**/domain/**`).
+7. **Idioma.** Documentación, comentarios y textos de interfaz en español (con tildes);
+   identificadores, tablas, rutas y claves i18n en inglés. Todo texto visible sale de los
+   ficheros `i18n` (`es` es la fuente de verdad; `gl` y `en` recurren a ella).
+8. **Paquetes compartidos**: solo importaciones relativas dentro del paquete (prohibido
+   `@/`); sin Hono, Vite, React DOM, React Native, Expo, Prisma ni módulos `node:`.
+9. **Tablas** `<propietario>_<snake_case>` con `@@map`; una migración por propietario; el
+   SQL manual (CHECK, índices parciales) va al final de `migration.sql`.
+10. **Nada de `console.log`** fuera de `scripts/` (registro con `logger` de `@/core/kernel`).
+    Nunca se registran importes con nombres, tokens ni secretos.
+11. **El servidor no contiene interfaz**: ni React, ni JSX, ni ficheros `.tsx`. `hono` solo
+    se importa desde `src/main.ts`, `src/app.ts` y `src/core/http/`; toda ruta de negocio
+    es un procedimiento del contrato, nunca una ruta de Hono suelta.
+12. **La web es estática**: sin scripts ni estilos en línea (la CSP es `script-src 'self'`),
+    sin `fetch` directo (todo va por el cliente del contrato de `@/core/api`; lo vigila
+    `pnpm lint`), sin `Select` ni `ScrollArea` de Radix (inyectan un `<style>`) y sin leer
+    nada «por dentro»: lo único que la une al servidor es la API. Las rutas de
+    `src/routes` son ficheros finos que importan `pages` de los módulos.
+
+## Añadir o ampliar un módulo
+
+Sigue el `README.md` del módulo (`packages/modules/<id>/README.md`). Orden de trabajo:
+dominio con tests → esquemas y contrato → servicios y API → hooks compartidos → pantallas
+web → pantallas de la aplicación → herramientas MCP. Un módulo nuevo se registra en las
+cinco listas: `packages/api/src/descriptors.ts`, `packages/api/src/contract.ts`,
+`apps/server/src/modules/registry.ts` (más sus textos en `modules/messages.ts`),
+`apps/web/src/modules/registry.ts` (más su carpeta de rutas en
+`apps/web/src/routes/_app/h/$householdId/<id>/` y su entrada en `MODULE_ROUTES`) y
+`apps/mobile/src/modules/registry.ts`. `apps/web/src/routeTree.gen.ts` lo genera el plugin
+de TanStack Router (`pnpm dev:web` o `pnpm build`) y se versiona.
+
+## Pendiente importante (no lo des por hecho)
+
+- **Autenticación**: no existe. `resolveActor` rechaza toda credencial; solo funcionan las
+  rutas públicas (`/api/health`, `/api/v1/meta`, `/api/v1/openapi.json`). Faltan Better
+  Auth (`/api/auth/*` responde 404), emparejamiento de dispositivos y claves de API. En la
+  web, `loadSession()` devuelve siempre una sesión de muestra y `/h/preview` es un hogar
+  construido en el navegador.
+- Servicios del núcleo sin implementar: eventos, trabajos (pg-boss; `@/core/jobs` es un
+  hueco con el ciclo de vida), tiempo real, sincronización, adjuntos, recordatorios,
+  notificaciones, calendario, actividad, costes, búsqueda, MCP (`/api/mcp` responde 404),
+  límite de peticiones e idempotencia.
+- Órdenes de la CLI pendientes: `worker`, `backup`, `restore`, `user`, `household`.
+- Los esquemas Prisma de los módulos son mínimos (una o dos tablas por módulo).
+- Web: sin selector de idioma (con el navegador en `en` o `gl` se muestra entera en
+  español hasta que esos idiomas estén traducidos), sin entradas de navegación secundarias,
+  sin recarga automática cuando falla la carga de un fragmento tras una actualización; un único bloque de JavaScript inicial de unos 575 kB sin trocear por
+  biblioteca.
+- Aplicación: la base SQLite local (`core/db`) no la abre nadie todavía.
+- El importador de killbill solo tiene opciones, fases, simulación, parte del control
+  previo e informe; no transforma ni carga datos.
+- Imagen Docker: 410 MB (amd64) / 429 MB (arm64), por encima del objetivo de 350 MB; unos
+  165 de los 202 MB de `node_modules` son la CLI de Prisma, que solo se usa para
+  `migrate deploy` y arrastra copias propias de `react` y `mysql2` (el servidor no las
+  importa). Decisión pendiente del usuario: `docs/arquitectura/01-stack.md`, apartado 6.
+- La web NO lleva *service worker* ni funciona sin conexión, **por diseño** (`01-stack.md`,
+  apartado 2): no es un pendiente.
+
+## Git
+
+Commits convencionales con el módulo como ámbito y descripción en español:
+`feat(vehicles): añade lecturas de cuentakilómetros`. No se versionan `node_modules`,
+`dist`, el cliente Prisma generado, `android/`, `ios/` ni ficheros `.env`. Las etiquetas
+del servidor son `vX.Y.Z`; las de la aplicación, `mobile-vX.Y.Z`.

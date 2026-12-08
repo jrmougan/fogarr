@@ -1,0 +1,33 @@
+{
+  "name": "@fogarr/module-pets",
+  "version": "0.1.0",
+  "private": true,
+  "license": "AGPL-3.0-or-later",
+  "type": "module",
+  "exports": {
+    "./descriptor": "./src/descriptor.ts",
+    "./domain/*": "./src/domain/*.ts",
+    "./contract": "./src/contract/index.ts",
+    "./client/*": "./src/client/*.ts",
+    "./i18n/*.json": "./src/i18n/*.json"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@fogarr/core": "workspace:*",
+    "@orpc/contract": "catalog:",
+    "@tanstack/react-query": "catalog:",
+    "zod": "catalog:"
+  },
+  "peerDependencies": {
+    "react": "catalog:"
+  },
+  "devDependencies": {
+    "@types/react": "catalog:",
+    "react": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

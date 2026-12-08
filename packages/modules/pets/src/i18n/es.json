@@ -1,0 +1,48 @@
+{
+  "pets": {
+    "module": {
+      "name": "Mascotas",
+      "description": "Fichas, cartilla sanitaria, medicación y cuidados de tus mascotas"
+    },
+    "nav": {
+      "home": "Mascotas"
+    },
+    "perm": {
+      "petRead": "Ver mascotas",
+      "petCreate": "Crear mascotas",
+      "petUpdate": "Editar mascotas",
+      "petDelete": "Borrar mascotas",
+      "weightCreate": "Registrar pesos",
+      "healthRead": "Ver el historial de salud",
+      "healthCreate": "Añadir registros de salud",
+      "healthUpdate": "Editar registros de salud",
+      "healthDelete": "Borrar registros de salud",
+      "medicationLogDose": "Registrar tomas de medicación",
+      "careRead": "Ver cuidados",
+      "careLog": "Registrar cuidados",
+      "careManage": "Gestionar rutinas de cuidado",
+      "contactRead": "Ver contactos",
+      "contactManage": "Gestionar contactos",
+      "documentRead": "Ver documentos",
+      "documentManage": "Gestionar documentos",
+      "insuranceRead": "Ver seguros",
+      "insuranceManage": "Gestionar seguros",
+      "supplyRead": "Ver suministros",
+      "supplyManage": "Gestionar suministros",
+      "supplyRecordPurchase": "Registrar compras de suministros",
+      "costRead": "Ver costes"
+    },
+    "entity": {
+      "pet": "Mascota",
+      "vetVisit": "Visita al veterinario"
+    },
+    "widget": {
+      "today": "Mascotas hoy",
+      "upcoming": "Próximos cuidados"
+    },
+    "placeholder": {
+      "title": "Mascotas",
+      "empty": "Todavía no hay nada que mostrar aquí"
+    }
+  }
+}
