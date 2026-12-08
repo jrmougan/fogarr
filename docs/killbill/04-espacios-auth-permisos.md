@@ -1,6 +1,6 @@
 # 04 · Espacios, autenticación y autorización en killbill
 
-Ingeniería inversa del comportamiento **actual** de killbill (`<repositorio-de-killbill>`) en el área de espacios, sesión, invitaciones, invitados, instalación inicial, administración y reglas de permisos. Todas las rutas de archivo son relativas a la raíz de killbill.
+Ingeniería inversa del comportamiento **actual** de killbill (su repositorio) en el área de espacios, sesión, invitaciones, invitados, instalación inicial, administración y reglas de permisos. Todas las rutas de archivo son relativas a la raíz de killbill.
 
 **Convención de fiabilidad**
 
