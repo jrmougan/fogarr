@@ -49,10 +49,10 @@ Glosario fijo (no usar sinónimos):
 | Tipos e interfaces | PascalCase, sin prefijo `I` | `HouseholdContext` |
 | Constantes de módulo | SCREAMING_SNAKE_CASE | `MAX_SPLIT_MEMBERS` |
 | Esquemas zod | camelCase + `Schema`; tipo inferido en PascalCase | `createVehicleSchema` → `CreateVehicleInput` |
-| Modelos Prisma | PascalCase singular | `MaintenanceTask` |
-| Tablas | `<ownerId>_<snake_case_singular>` con `@@map` | `maintenance_task` |
+| Entidades (documentación y tipos de `domain/`) | PascalCase singular | `MaintenanceTask` |
+| Tablas | `<ownerId>_<snake_case_singular>`; el código las nombra tal cual | `maintenance_task` |
 | Columnas | camelCase | `paidByMemberId` |
-| Enumerados Prisma | PascalCase con prefijo del módulo; valores SCREAMING_SNAKE_CASE | `ExpenseSplitStrategy.ITEMIZED` |
+| Enumerados | Tipo `ENUM` de PostgreSQL `<ownerId>_<snake_case>`; en la documentación y en `domain/`, PascalCase con prefijo del módulo; valores SCREAMING_SNAKE_CASE | `expenses_split_strategy` / `ExpenseSplitStrategy`, valor `ITEMIZED` |
 | Claves ajenas | `<rol>Id`; a miembros siempre `...MemberId` | `assignedToMemberId` |
 | Booleanos | `is`/`has`/`can` | `isSystem` |
 | Marcas de tiempo | sufijo `At` (instante) u `On`/`Date` (fecha civil) | `completedAt`, `dueDate` |
@@ -115,7 +115,7 @@ Servidor (`apps/server`):
 
 - **Sin interfaz**: ni React, ni JSX, ni ficheros `.tsx`. No existen `"use client"`, `"use server"` ni `import "server-only"`: la frontera entre servidor y clientes es el límite entre workspaces, verificado con dependency-cruiser.
 - **Hono solo en el borde**: `hono` se importa únicamente desde `src/main.ts`, `src/app.ts` y `src/core/http`. Toda ruta nueva de negocio es un procedimiento del contrato; `app.ts` solo cambia para montar piezas de infraestructura.
-- **Firma de servicios**: `async function verboObjeto(ctx: HouseholdContext, input: Input): Promise<Resultado>`, donde `Input` y `Resultado` son tipos de `domain/types.ts` (los mismos del contrato; nunca filas de Prisma). Primera línea de toda escritura: `requirePermission(ctx, "...")`. Los servicios no conocen `Request`, `Response`, cookies ni cabeceras.
+- **Firma de servicios**: `async function verboObjeto(ctx: HouseholdContext, input: Input): Promise<Resultado>`, donde `Input` y `Resultado` son tipos de `domain/types.ts` (los mismos del contrato; nunca filas de la base de datos). Primera línea de toda escritura: `requirePermission(ctx, "...")`. Los servicios no conocen `Request`, `Response`, cookies ni cabeceras.
 - **API**: toda ruta está en el contrato y se implementa en `api/router.ts` con un manejador de una línea que llama a un servicio. **No hay rutas de Hono sueltas para datos de negocio** ni ninguna vía de lectura o escritura exclusiva de la web: la web lee y escribe por la misma API que la aplicación.
 - **Compatibilidad**: dentro de `/api/v1` solo cambios aditivos (`05-clientes-y-api.md`, apartado 3.2). Cambiar el contrato exige subir `API_REVISION`, anotar el cambio en `packages/api/CHANGES.md` y regenerar `openapi.json`.
 - **Transacciones**: `ctx.db.$transaction(async (tx) => ...)` en el servicio; los repositorios aceptan `tx`. Los eventos y las publicaciones en tiempo real se emiten **después** de confirmar. Las operaciones de conmutación (marcar un elemento, confirmar una liquidación, canjear una invitación o un código de emparejamiento) usan `updateMany` condicional, nunca leer-modificar-escribir.
@@ -145,11 +145,11 @@ Aplicación (`apps/mobile`):
 - Listas largas con `@shopify/flash-list`. Objetivos táctiles ≥ 44 pt, modo oscuro, tamaño de letra del sistema respetado, etiquetas de accesibilidad en controles sin texto, zonas seguras con `react-native-safe-area-context`.
 - Sin Expo Go: se desarrolla con *development builds*.
 
-**Ficheros generados.** Hay dos, con reglas distintas:
+**Ficheros generados.** Hay tres, y los tres se versionan:
 
 | Fichero | Se edita | Se versiona | Por qué |
 |---|---|---|---|
-| `apps/server/src/generated/prisma/` (cliente Prisma) | no | **no** | Lo regenera `prisma generate` en `postinstall` y en `build` |
+| `apps/server/src/core/db/schema.ts` (tipos de las tablas para Kysely) | no | **sí** | Lo regenera `pnpm db:types` (kysely-codegen) leyendo una base de datos ya migrada. Se versiona para que `pnpm build` y `pnpm typecheck` no necesiten base de datos. Quien añade una migración incluye el fichero regenerado en el mismo cambio; el CI lo comprueba con `pnpm db:types:check`. Está excluido de `oxlint` |
 | `apps/web/src/routeTree.gen.ts` (árbol de rutas de TanStack Router) | no | **sí** | Lo regenera el plugin de Vite (`pnpm dev:web` o `pnpm build`). Se versiona para que `pnpm typecheck` y `pnpm lint:boundaries` funcionen en un clon limpio sin compilar antes, y para que el cambio de rutas se vea en la revisión. Quien añade, mueve o borra una ruta incluye el fichero regenerado en el mismo cambio. Está excluido de `oxlint` |
 | `packages/api/openapi.json` | no | **sí** | Lo regenera `pnpm api:generate`; es la instantánea contra la que compara `pnpm api:check` |
 
@@ -160,19 +160,21 @@ Scripts del `package.json` raíz (nombres exactos; se ejecutan con `pnpm <script
 | `dev` | Servidor y web en paralelo: `@fogarr/server dev` (`tsx watch src/main.ts`, puerto 3000) y `@fogarr/web dev` (`vite`, puerto 5173, con *proxy* de `/api` hacia el 3000). Se trabaja en `http://localhost:5173` |
 | `dev:server` / `dev:web` | Cada uno por separado |
 | `dev:mobile` | Empaquetador de la aplicación (`pnpm --filter @fogarr/mobile dev` → `expo start --dev-client`) |
-| `build` | `@fogarr/web build` (`vite build` → `apps/web/dist`) y `@fogarr/server build` (`prisma generate` + esbuild → `apps/server/dist`) |
+| `build` | `@fogarr/web build` (`vite build` → `apps/web/dist`) y `@fogarr/server build` (esbuild → `apps/server/dist`). Ninguno necesita base de datos |
 | `start` | `node apps/server/dist/main.js` con `FOGARR_WEB_DIR=apps/web/dist`: lo mismo que ejecuta la imagen |
-| `lint` / `lint:boundaries` / `typecheck` | `oxlint` / `depcruise` sobre todo el monorepo / `tsc --noEmit` en cada workspace (`pnpm -r typecheck`). `oxlint` vigila también dos reglas de pureza: `Date.now()` y `fetch` en `packages/**/domain/**`, y `fetch` en `apps/web/src` fuera de `core/api.ts` y `core/attachments` |
+| `lint` / `lint:boundaries` / `typecheck` | `oxlint` más `scripts/check-raw-sql.ts` (fuera de `core/**` y `scripts/**` del servidor, un fragmento `sql` de Kysely no nombra tablas ni contiene subconsultas, y no se usan `sql.raw`, `sql.table` ni `sql.id`) / `depcruise` sobre todo el monorepo / `tsc --noEmit` en cada workspace (`pnpm -r typecheck`). `oxlint` vigila también dos reglas de pureza: `Date.now()` y `fetch` en `packages/**/domain/**`, y `fetch` en `apps/web/src` fuera de `core/api.ts` y `core/attachments` |
 | `deps:check` | Falla si las excepciones a la antigüedad mínima de publicación siguen en `pnpm-workspace.yaml` pasada su fecha de retirada (`01-stack.md`, apartado 7.1). Forma parte de `check` |
 | `test` | Unitarias: Vitest en paquetes, servidor y web + Jest en la aplicación (`pnpm -r test`) |
 | `test:int` | `vitest run --project integration` (`@fogarr/server`) |
 | `test:e2e` | `playwright test` (`@fogarr/web`), contra `pnpm build && pnpm start` |
-| `db:migrate` / `db:deploy` / `db:seed` / `db:studio` | Prisma (`@fogarr/server`) |
+| `db:migrate` / `db:status` | Aplica las migraciones SQL pendientes (`fogarr migrate`) / lista las aplicadas y las pendientes sin cambiar nada (`fogarr migrate status`). Necesitan `DATABASE_URL` |
+| `db:seed` | Datos de sistema idempotentes de cada módulo (`fogarr seed`, `apps/server/scripts/seed.ts`) |
+| `db:types` / `db:types:check` | Regenera `apps/server/src/core/db/schema.ts` con kysely-codegen a partir de la base de datos migrada / falla si el fichero versionado no coincide con ella (lo ejecuta el CI tras migrar) |
 | `api:generate` / `api:check` | Regenera `packages/api/openapi.json` / verifica que el contrato solo cambió de forma aditiva |
 | `i18n:check` | Comprueba claves entre idiomas en todos los paquetes |
 | `image:check` | Construye la imagen y falla si supera el presupuesto de tamaño (`01-stack.md`, apartado 6) |
 | `mobile:android` / `mobile:ios` | Compila e instala un *development build* local (`expo run:android` / `expo run:ios`) |
-| `check` | `lint` + `lint:boundaries` + `typecheck` + `test` + `i18n:check` + `api:check` |
+| `check` | `lint` + `lint:boundaries` + `typecheck` + `test` + `i18n:check` + `api:check` + `deps:check` |
 
 Cada workspace declara sus propios `typecheck` y `test`; `@fogarr/server`, `@fogarr/web` y `@fogarr/mobile` declaran además los scripts que la raíz delega.
 
@@ -217,7 +219,7 @@ export default defineConfig({
 | Contrato | Vitest | `packages/api/src/*.test.ts` | Metadatos obligatorios, coherencia con descriptores, compatibilidad con la instantánea anterior |
 | *Hooks* compartidos | Vitest + Testing Library (jsdom) | `packages/**/src/client/*.test.ts` | Lógica de formularios y de caché (reparto, revisión de ticket) con un cliente de API simulado |
 | Componentes web | Vitest + Testing Library (jsdom) | `apps/web/src/**/*.test.tsx` | Componentes con interacción no trivial, con el cliente de API simulado |
-| Integración | Vitest, proyecto `integration` | `*.int.test.ts` junto al código en `apps/server/src/**`: en `core/<servicio>/` (hoy `core/db/tenant.int.test.ts`) y en `modules/<id>/server` y `api` | Servicios y rutas contra PostgreSQL real, la de `DATABASE_URL` (no hay una variable aparte para pruebas: en local se apunta a una base de desarrollo y el CI levanta un servicio `postgres:18-alpine`). Las rutas se prueban **a través del cliente tipado del contrato**, cuyo `fetch` es `app.request` de la aplicación Hono creada con `createApp()`: recorre los mismos *middlewares* que en producción sin abrir un puerto. Cada fichero usa un hogar nuevo creado con las factorías de `@/core/testing` |
+| Integración | Vitest, proyecto `integration` | `*.int.test.ts` junto al código en `apps/server/src/**`: en `core/<servicio>/` (hoy `core/db/tenant.int.test.ts`), en `modules/<id>/server` y `api`, y en `apps/server/scripts/migrate/runner.int.test.ts` (el migrador: base vacía, ya migrada, migración fallida sin rastro, suma de comprobación alterada, marcador sin transacción y concurrencia) | Servicios y rutas contra PostgreSQL real, la de `DATABASE_URL` (no hay una variable aparte para pruebas: en local se apunta a una base de desarrollo y el CI levanta un servicio `postgres:18-alpine`). La preparación global aplica antes las migraciones pendientes, y solo las migraciones (lo mismo que `fogarr migrate`). Las rutas se prueban **a través del cliente tipado del contrato**, cuyo `fetch` es `app.request` de la aplicación Hono creada con `createApp()`: recorre los mismos *middlewares* que en producción sin abrir un puerto. Cada fichero usa un hogar nuevo creado con las factorías de `@/core/testing` |
 | HTTP del servidor | Vitest, proyecto `integration` | `apps/server/src/app.int.test.ts` y `core/http/*.int.test.ts` | Lo que no es contrato: cabeceras de seguridad, CSRF (origen ajeno → 403), `bodyLimit` (413), 404 de `/api/*`, estáticos con caché correcta y respaldo de SPA (una ruta de la web devuelve `index.html`; una de `/api` nunca; **un `/assets/*` inexistente devuelve 404**, no la carcasa). Lo que no necesita base de datos se prueba además en `apps/server/src/app.test.ts` (unitaria) |
 | Extremo a extremo web | Playwright | `apps/web/e2e/<moduleId>/*.spec.ts` | Flujos críticos en viewport móvil y de escritorio, contra **el servidor compilado sirviendo la web compilada** (`pnpm build && pnpm start`) y una base PostgreSQL real: se prueba lo mismo que se distribuye |
 | Aplicación | Jest (`jest-expo`) + Testing Library para React Native | `apps/mobile/src/**/*.test.tsx` | Pantallas con el cliente de API simulado; núcleo de la aplicación: cola de escrituras, sincronización, renovación de *tokens*, negociación de versiones |
@@ -235,26 +237,35 @@ Obligatorio:
 7. **Dispositivos**: emparejamiento (código de un solo uso, caducidad, PKCE), rotación y reutilización del *token* de refresco, y revocación inmediata.
 8. **Lógica compartida probada una sola vez**: una regla con test en `domain/` o en `client/` no se vuelve a probar en cada cliente; las pruebas de pantalla comprueban solo que la pantalla usa el *hook* y pinta sus estados.
 
-Reglas: sin dependencia del orden; el reloj se inyecta (`ctx.now` o `vi.setSystemTime`), nunca `new Date()` en `domain/`; el OCR, el correo y el push se sustituyen por dobles de `@/core/testing` (en la aplicación, los módulos nativos se sustituyen por los dobles de `apps/mobile/src/testing`); no se hacen llamadas de red reales. Datos de prueba con factorías (`makeHousehold`, `makeMember`, `makeContext` en el servidor; factorías puras de `@fogarr/core/testing` para dominio y clientes), no con ficheros de datos compartidos. Las rutas solo para pruebas (`/api/test/*`) existen únicamente con `FOGARR_TEST_ROUTES=true` y fuera de producción.
+Reglas: sin dependencia del orden; el reloj se inyecta (`ctx.now` o `vi.setSystemTime`), nunca `new Date()` en `domain/`; el OCR, el correo y el push se sustituyen por dobles de `@/core/testing` (en la aplicación, los módulos nativos se sustituyen por los dobles de `apps/mobile/src/testing`); no se hacen llamadas de red reales. Para probar un repositorio sin base de datos, `createRecordingDb()` de `@/core/testing` registra el SQL que genera. Datos de prueba con factorías (`makeHousehold`, `makeMember`, `makeContext` en el servidor; factorías puras de `@fogarr/core/testing` para dominio y clientes), no con ficheros de datos compartidos. Las rutas solo para pruebas (`/api/test/*`) existen únicamente con `FOGARR_TEST_ROUTES=true` y fuera de producción.
 
 Puertas de CI (todas bloqueantes): `check`, `test:int`, `test:e2e`, `image:check` (compilación de la imagen, presupuesto de tamaño y prueba de humo del contenedor) y comprobación de que la aplicación empaqueta (`expo export`). La compilación nativa con EAS solo se lanza al publicar.
 
 ## 5. Migraciones de base de datos
 
-1. **Solo Prisma Migrate**, siempre desde `apps/server`. Crear: `pnpm db:migrate --name <ownerId>_<descripcion_snake>` (p. ej. `vehicles_add_odometer_reading`). Aplicar en producción: automático en el arranque con `prisma migrate deploy`. Prohibido `prisma db push` fuera de prototipos locales.
+1. **SQL plano y migrador propio.** Las migraciones son ficheros `.sql` en `apps/server/migrations/<ownerId>/NNNN_<descripcion_snake>.sql` (`<ownerId>` es `core` o el identificador de un módulo registrado; `NNNN` son cuatro dígitos, sin repetir dentro del propietario; la descripción, en minúsculas, dígitos y guiones bajos), p. ej. `vehicles/0002_add_odometer_reading.sql`. **Crear** una migración es escribir el fichero a mano con el número siguiente: no hay generador ni fichero de esquema del que derivarla. **Aplicar**: `pnpm db:migrate` en desarrollo (`pnpm db:status` lista aplicadas y pendientes) y, en producción, automático en el arranque con `fogarr migrate` (`03-tenancy-y-seguridad.md`, apartado 8.4). El migrador (`apps/server/scripts/migrate/`) usa `pg` directamente y:
+   - toma un **bloqueo consultivo de sesión**, de modo que dos réplicas que arrancan a la vez migran de una en una;
+   - aplica primero las del núcleo y después las de los módulos por identificador; dentro de cada propietario, por número;
+   - ejecuta **cada migración en su propia transacción**, junto con su fila en la tabla de registro `core_schema_migration` (propietario, nombre, suma sha256, `appliedAt`, `executionMs`, `serverVersion`; la crea el propio migrador): si la migración falla, no queda rastro de ella;
+   - **aborta sin tocar nada** si el fichero de una migración ya aplicada ha cambiado (su suma no coincide), si la base de datos tiene aplicada una migración que no está en disco, o si aparece una migración pendiente anterior a la última aplicada de su propietario.
+
+   Las migraciones **no llevan `BEGIN`, `COMMIT` ni `ROLLBACK`** (el migrador las rechaza). Las sentencias que no pueden ir dentro de una transacción (`CREATE INDEX CONCURRENTLY`, `ALTER TYPE … ADD VALUE` usado en la misma migración…) van en un fichero cuya **primera línea** es `-- fogarr:no-transaction`, con las sentencias separadas por líneas `-- fogarr:statement`; se ejecutan una a una y deben ser **idempotentes** (`IF NOT EXISTS`), porque un fallo a medias no se puede deshacer.
+   **Tras añadir una migración**: `pnpm db:migrate` y después `pnpm db:types`, que regenera `apps/server/src/core/db/schema.ts`; el fichero regenerado va en el mismo cambio (el CI lo comprueba con `pnpm db:types:check`). Si la migración crea una tabla, se clasifica en `apps/server/src/core/db/tables.ts` (deja de compilar hasta que se haga) y, si es de un módulo, se añade a `tables` en su manifiesto de servidor.
 2. **Una migración, un propietario**: toca tablas de un solo módulo (o del núcleo). Si un cambio afecta a dos, son dos migraciones.
-3. **Nunca se edita ni se borra** una migración publicada en una versión. Los errores se corrigen con una migración nueva.
+3. **Nunca se edita ni se borra** una migración ya aplicada, y en ningún caso una publicada en una versión: el migrador compara la suma sha256 de cada fichero con la registrada y se niega a continuar si ha cambiado o si falta. Los errores se corrigen con una migración nueva.
 4. **Solo hacia delante**. No se escriben migraciones de bajada; la marcha atrás es restaurar la copia previa.
 5. **Expandir/contraer** para cambios incompatibles, repartidos en dos versiones como mínimo: (a) añadir lo nuevo como anulable o con valor por defecto y escribir en ambos sitios; (b) rellenar; (c) leer de lo nuevo; (d) eliminar lo antiguo en una versión posterior. Renombrar una columna en una sola migración está prohibido.
 6. **Rellenos de datos**: si son pequeños y deterministas, SQL dentro de la migración; si pueden tardar más de unos segundos, un trabajo idempotente (`<ownerId>.backfill.<nombre>`) que se lanza tras el arranque.
-7. **SQL manual permitido y esperado** para lo que Prisma no expresa: restricciones `CHECK` (importes de reparto, exclusividad `dueDate`/`dueAt`), índices únicos parciales, índices `GIN`. Se añade al final del `migration.sql` generado, con un comentario en español, y se documenta en el modelo Prisma con `///`.
+7. **Cada tabla lleva junto a ella todo lo suyo**: tras su `CREATE TABLE` van sus restricciones `CHECK` (importes de reparto, exclusividad `dueDate`/`dueAt`), sus índices (también los únicos parciales y los `GIN`) y sus claves foráneas, con un comentario en español que explique la tabla y cada restricción no evidente. No hay un bloque de «SQL manual» al final: todo el fichero es SQL escrito a mano.
 8. **Enumerados**: los valores nuevos se añaden al final; no se renombran ni se reordenan.
-9. **Borrados referenciales explícitos** en cada relación (`Cascade` desde `Household`; `Restrict` para referencias contables a miembros; `SetNull` para autoría). Nada de dejar el valor por defecto.
+9. **Claves foráneas compuestas y borrados referenciales explícitos.** Una referencia entre dos tablas de hogar es `("householdId", "<x>Id")` → `("householdId", "id")`, y la tabla referenciada declara `UNIQUE ("householdId", "id")` (`03-tenancy-y-seguridad.md`, apartado 4); la única clave simple admitida es la que apunta a un catálogo con filas de sistema (`expenses_expense.categoryId`). Cada clave declara su `ON DELETE` (`CASCADE` desde `core_household`; `RESTRICT` para referencias contables a miembros; `SET NULL` para autoría, que en una clave compuesta se escribe `ON DELETE SET NULL ("<x>Id")` para no anular `householdId`). Nada de dejar el valor por defecto.
 10. **Índices**: toda clave ajena tiene índice; toda tabla tiene un índice que empieza por `householdId`.
-11. **Datos de sistema** (categorías predeterminadas, catálogos de especies o de tipos de mantenimiento): en `apps/server/src/modules/<id>/seed.ts`, idempotentes (`upsert` por clave estable), ejecutados en cada arranque.
+11. **Datos de sistema** (categorías predeterminadas, catálogos de especies o de tipos de mantenimiento): en `apps/server/src/modules/<id>/seed.ts`, idempotentes (`upsert` por clave estable), ejecutados en cada arranque (`fogarr seed`; `pnpm db:seed` en desarrollo).
 12. **Compatibilidad con aplicaciones antiguas**: una migración no puede obligar a cambiar de forma incompatible una ruta de `/api/v1`. Si el modelo cambia, el servicio sigue produciendo la salida anterior (expandir/contraer también en la API).
-13. **Base de datos local de la aplicación**: no usa Prisma ni `expo-sqlite` «a pelo». Todo acceso pasa por la capa tipada de `apps/mobile/src/core/db` (consultas con tipos de fila declarados, sin SQL suelto en módulos) y por **migraciones locales numeradas** (`core/db/migrations/NNN-<nombre>.ts`), aplicadas en orden y registradas con `PRAGMA user_version`. Las tablas de réplica son desechables: ante un cambio incompatible, su migración las borra y se vuelven a descargar. Las tablas `outbox` y `kv` solo admiten migraciones aditivas y nunca se borran con datos pendientes. No se añade un ORM local; se revisará cuando Drizzle 1.0 sea estable.
+13. **Base de datos local de la aplicación**: no usa `expo-sqlite` «a pelo». Todo acceso pasa por la capa tipada de `apps/mobile/src/core/db` (consultas con tipos de fila declarados, sin SQL suelto en módulos) y por **migraciones locales numeradas** (`core/db/migrations/NNN-<nombre>.ts`), aplicadas en orden y registradas con `PRAGMA user_version`. Las tablas de réplica son desechables: ante un cambio incompatible, su migración las borra y se vuelven a descargar. Las tablas `outbox` y `kv` solo admiten migraciones aditivas y nunca se borran con datos pendientes. No se añade un ORM local; se revisará cuando Drizzle 1.0 sea estable.
 14. Cada PR con migración describe el impacto en datos existentes y se prueba contra una copia con datos reales.
+15. **Identificadores y `updatedAt` los pone el servidor, no la base de datos.** El `id` se genera con `createId()` de `@fogarr/core/lib/ids` al insertar (no hay valor por defecto en la columna). `createdAt` y `updatedAt` tienen `DEFAULT CURRENT_TIMESTAMP`, pero **`updatedAt` no se actualiza solo**: todo `updateTable(...)` lo fija de forma explícita (p. ej. `.set({ …, updatedAt: ctx.now })`).
+16. **Tipos de las columnas en TypeScript** (`apps/server/src/core/db/schema.ts`, generado, y los analizadores del `Pool` en `core/db/pg-types.ts`, que son por *pool* y no globales): `DATE` es una cadena `"YYYY-MM-DD"` y `TIMESTAMPTZ` un `Date` (apartado 8); `INT8` (`count(*)`, sumas de columnas `INTEGER`) llega como `number` y lanza un error si no es un entero seguro; `NUMERIC` llega como cadena exacta, nunca como `float` (apartado 7). Las columnas `jsonb` se escriben con `jsonb(valor)` de `@/core/db`. La paginación por cursor se hace con `keysetPage(qb, { table, orderBy, query })` y `toPage(...)` de `@/core/db`.
 
 ## 6. Internacionalización
 
@@ -275,7 +286,7 @@ Puertas de CI (todas bloqueantes): `check`, `test:int`, `test:e2e`, `image:check
 
 ## 7. Importes
 
-- Todo importe se guarda y se calcula como **entero en la unidad menor** de la moneda (céntimos). Tipo de columna `Int`; nombre con sufijo `Cents`. **Prohibido** `Float`/`Decimal` para dinero y prohibido operar con euros en coma flotante.
+- Todo importe se guarda y se calcula como **entero en la unidad menor** de la moneda (céntimos). Tipo de columna `INTEGER`; nombre con sufijo `Cents`. **Prohibido** `REAL`/`DOUBLE PRECISION`/`NUMERIC` para dinero y prohibido operar con euros en coma flotante.
 - Moneda: `Household.currency` (ISO 4217). Un hogar opera en **una sola moneda** en v1. Las tablas contables de Gastos conservan además su columna `currency` (paridad con killbill y preparación multimoneda). v1 admite solo monedas de dos decimales.
 - Conversión únicamente en los bordes, con `@fogarr/core/lib/money` (el mismo código en servidor, web y aplicación; las previsualizaciones de reparto de los clientes dan exactamente el resultado que calculará el servidor):
 
@@ -287,9 +298,10 @@ allocate(1000, [1, 1, 1])   // [334, 333, 333] — reparto por pesos sin perder 
 ```
 
 - **Repartos**: siempre con `allocate` (método del mayor resto). El céntimo sobrante se asigna de forma **determinista**: por orden ascendente de `memberId` salvo que la especificación de Gastos fije otra regla para conservar la paridad con killbill. Invariante con `CHECK` y test: la suma de partes es igual al importe.
+- **Sumas en SQL**: siempre con `sumInt(eb, columna)` de `@/core/db`, que devuelve `coalesce(sum(col), 0)::int8` como `number` (0 si no hay filas; error si el resultado no es un entero seguro). No se usa `eb.fn.sum<number>()` directamente: en PostgreSQL `sum(integer)` es `bigint` y `sum(bigint)` es `numeric`, y el tipo que se le ponga en TypeScript es solo una afirmación.
 - **API REST**: los importes viajan como enteros en céntimos (`"amountCents": 1234`). **MCP**: las herramientas aceptan y devuelven euros con decimales (más natural para agentes, igual que killbill) y convierten con `toCents` en el borde.
 - Los importes negativos solo se permiten donde la especificación lo diga (líneas de descuento en tickets, entradas de ledger); el resto llevan `CHECK (… >= 0)`.
-- Cantidades que no son dinero (litros, kilómetros, peso) no usan estas reglas: se guardan como `Int` en una unidad menor explícita en el nombre (`odometerKm`, `volumeMl`, `weightGrams`) o como `Decimal` si la especificación del módulo lo justifica; nunca `Float`.
+- Cantidades que no son dinero (litros, kilómetros, peso) no usan estas reglas: se guardan como `INTEGER` en una unidad menor explícita en el nombre (`odometerKm`, `volumeMl`, `weightGrams`) o como `NUMERIC` si la especificación del módulo lo justifica (llega a TypeScript como cadena exacta); nunca `REAL` ni `DOUBLE PRECISION`.
 
 ## 8. Fechas y zonas horarias
 
@@ -297,8 +309,8 @@ Hay dos tipos de dato distintos y no se mezclan:
 
 | Tipo | Cuándo | Columna | En TypeScript y JSON |
 |---|---|---|---|
-| **Instante** | Algo ocurrió o debe ocurrir en un momento exacto: `createdAt`, `completedAt`, `expiresAt`, cita con hora | `DateTime @db.Timestamptz(3)`, sufijo `At` | `Date` en servidor; ISO 8601 UTC en JSON (`"2026-12-07T18:30:00.000Z"`) |
-| **Fecha civil** | Un día del calendario sin hora: fecha del gasto, vencimiento de la ITV, fecha de vacunación, nacimiento de la mascota | `DateTime @db.Date`, sufijo `Date` u `On` | Cadena `"YYYY-MM-DD"` (tipo `PlainDate` de `@fogarr/core/lib/dates`) en toda la aplicación |
+| **Instante** | Algo ocurrió o debe ocurrir en un momento exacto: `createdAt`, `completedAt`, `expiresAt`, cita con hora | `TIMESTAMPTZ(3)`, sufijo `At` | `Date` en servidor; ISO 8601 UTC en JSON (`"2026-12-07T18:30:00.000Z"`) |
+| **Fecha civil** | Un día del calendario sin hora: fecha del gasto, vencimiento de la ITV, fecha de vacunación, nacimiento de la mascota | `DATE`, sufijo `Date` u `On` | Cadena `"YYYY-MM-DD"` (tipo `PlainDate` de `@fogarr/core/lib/dates`) en toda la aplicación, **también al leer y escribir en la base de datos**: el `Pool` entrega las columnas `DATE` como cadena y se escriben igual, sin funciones de conversión |
 
 Reglas:
 
@@ -313,7 +325,7 @@ startOfDayUtc(plainDate, tz)     // fecha civil → instante de inicio del día 
 addToPlainDate("2026-01-31", { months: 1 })   // "2026-02-28" (se recorta al último día)
 ```
 
-3. Una fecha civil **nunca** se convierte a `Date` para compararla o mostrarla (es la causa clásica de «me sale el día anterior»). Se compara como cadena y se formatea con `formatPlainDate`.
+3. Una fecha civil **nunca** se convierte a `Date` para compararla, mostrarla ni guardarla (es la causa clásica de «me sale el día anterior»; por eso el analizador de `DATE` del `Pool` no crea un `Date`). Se compara como cadena y se formatea con `formatPlainDate`.
 4. Los rangos son siempre **semiabiertos** `[inicio, fin)`.
 5. La **fecha del gasto** es una fecha civil. Al migrar desde killbill (`Expense.date` es un instante), se convierte a la fecha civil en `Europe/Madrid`.
 6. Recurrencias mensuales en días 29–31: se recorta al último día del mes y se conserva el día de anclaje original para los meses siguientes.

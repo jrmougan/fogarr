@@ -14,7 +14,6 @@
 !.env.example
 data
 docs
-apps/server/src/generated
 # La aplicación móvil no forma parte de la imagen: solo su package.json, que el
 # lockfile del workspace necesita para instalar con --frozen-lockfile.
 apps/mobile/*

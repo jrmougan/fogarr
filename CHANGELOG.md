@@ -28,3 +28,16 @@ sección **Migración**.
   imagen ya la define) y `FOGARR_MEM_LIMIT` (memoria del contenedor en
   `docker-compose.yml`, 512 MB por defecto).
 - Las etiquetas de versión del servidor pasan a ser `vX.Y.Z`.
+- La capa de datos deja Prisma: las consultas se escriben con Kysely sobre `pg` y las
+  migraciones son SQL plano, una carpeta por propietario, aplicadas por la orden propia
+  `fogarr migrate` (`docs/decisiones/0005-capa-de-datos-kysely.md`). El esquema es el
+  mismo (mismas tablas y columnas); las referencias entre tablas de un hogar pasan a ser
+  claves foráneas compuestas con `householdId`, de modo que la base de datos rechaza una
+  fila que apunte a datos de otro hogar. Para quien instala no cambia nada: el contenedor
+  sigue aplicando las migraciones al arrancar, con volcado previo si hay datos.
+- La imagen Docker ya no lleva la CLI de Prisma ni sus dependencias: pasa de unos 420 MB
+  a 229 MB (`linux/amd64`) y 248 MB (`linux/arm64`) sin comprimir.
+- Órdenes de desarrollo: `pnpm db:migrate` aplica las migraciones pendientes (ya no crea
+  migraciones: se escriben a mano); nuevas `pnpm db:status`, `pnpm db:types` y
+  `pnpm db:types:check`; desaparecen `pnpm db:deploy`, `pnpm db:generate` y
+  `pnpm db:studio`.

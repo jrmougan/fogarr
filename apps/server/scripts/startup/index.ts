@@ -2,32 +2,17 @@
 //   fogarr db-wait        (2) espera a que PostgreSQL acepte conexiones
 //   fogarr pre-migrate    (3) aborta si la BD es de una versión más nueva · (4) volcado previo
 //   fogarr post-migrate   guarda la versión del servidor que ha migrado la BD
-// Usan `pg` directamente (no Prisma): tienen que funcionar ANTES de que exista el esquema.
+// Entre `pre-migrate` y `post-migrate` va `fogarr migrate` (`scripts/migrate`).
+// Usan `pg` directamente: tienen que funcionar ANTES de que exista el esquema.
 import { spawn } from "node:child_process";
-import { createWriteStream, existsSync, mkdirSync, readdirSync, rmSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { createWriteStream, mkdirSync, rmSync } from "node:fs";
+import { join } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { createGzip } from "node:zlib";
 import { Client } from "pg";
 import { getDatabaseUrl, SERVER_VERSION } from "@/core/config";
+import { loadInstalledMigrations, readAppliedMigrations } from "../migrate";
 import { backupFileName, planStartup, SERVER_VERSION_SETTING } from "./plan";
-
-/**
- * Carpeta de migraciones. Este código se ejecuta desde tres sitios distintos: el fuente
- * (`apps/server/scripts/startup`), el paquete compilado (`apps/server/dist/cli.js`) y la
- * imagen (`/app/dist/cli.js`, con `/app/prisma`): se busca hacia arriba desde el fichero.
- */
-export function findMigrationsDir(from: string = import.meta.dirname): string | null {
-  let current = from;
-  for (let depth = 0; depth < 5; depth += 1) {
-    const candidate = join(current, "prisma/migrations");
-    if (existsSync(candidate)) return candidate;
-    const parent = dirname(current);
-    if (parent === current) break;
-    current = parent;
-  }
-  return null;
-}
 
 function log(message: string) {
   console.log(`[fogarr] ${message}`);
@@ -89,13 +74,8 @@ async function readState(client: Client) {
   const exists = async (table: string) =>
     (await client.query("SELECT to_regclass($1) AS oid", [`public."${table}"`])).rows[0]?.oid !== null;
 
-  let appliedMigrations: string[] | null = null;
-  if (await exists("_prisma_migrations")) {
-    const result = await client.query<{ migration_name: string }>(
-      'SELECT migration_name FROM "_prisma_migrations" WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL',
-    );
-    appliedMigrations = result.rows.map((row) => row.migration_name);
-  }
+  const applied = await readAppliedMigrations(client);
+  const appliedMigrations = applied ? applied.map((row) => `${row.owner}/${row.name}`) : null;
   let storedVersion: string | null = null;
   if (await exists("core_instance_setting")) {
     const result = await client.query<{ value: unknown }>(
@@ -109,14 +89,9 @@ async function readState(client: Client) {
 }
 
 function migrationsOnDisk(): string[] {
-  const directory = findMigrationsDir();
-  // Sin migraciones a la vista no se puede saber si hay algo pendiente: mejor fallar que
-  // migrar sin volcado previo.
-  if (!directory) throw new Error("no se encuentra la carpeta prisma/migrations junto al servidor");
-  return readdirSync(directory, { withFileTypes: true })
-    .filter((entry) => entry.isDirectory())
-    .map((entry) => entry.name)
-    .sort();
+  // Sin migraciones a la vista no se puede saber si hay algo pendiente: mejor fallar
+  // (`loadInstalledMigrations` lanza) que migrar sin volcado previo.
+  return loadInstalledMigrations().map((migration) => migration.id);
 }
 
 /** Variables de libpq (`PGHOST`, `PGPASSWORD`…) equivalentes a una URL `postgresql://`. */

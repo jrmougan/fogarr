@@ -23,7 +23,9 @@ export default defineConfig({
         test: {
           name: "integration",
           environment: "node",
-          include: ["src/**/*.int.test.ts"],
+          include: ["src/**/*.int.test.ts", "scripts/**/*.int.test.ts"],
+          // Aplica las migraciones pendientes antes de la primera prueba (si hay DATABASE_URL).
+          globalSetup: ["src/core/testing/integration.setup.ts"],
           fileParallelism: false,
         },
       },

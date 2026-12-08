@@ -13,7 +13,7 @@ Inventario de la casa, tareas periódicas, incidencias, garantías y contratos.
 | Manifiesto de servidor, servicios, API, MCP y datos iniciales | `apps/server/src/modules/maintenance/` | Solo el servidor |
 | Interfaz web (páginas, componentes, widgets) | `apps/web/src/modules/maintenance/` | Solo la web |
 | Aplicación (manifiesto, pantallas, componentes, widgets) | `apps/mobile/src/modules/maintenance/` | Solo la aplicación |
-| Modelos Prisma | `apps/server/prisma/schema/maintenance.prisma` | Solo el servidor |
+| Tablas (migraciones SQL) | `apps/server/migrations/maintenance/` | Solo el servidor |
 
 ## Estado actual (esqueleto)
 
@@ -21,7 +21,7 @@ Inventario de la casa, tareas periódicas, incidencias, garantías y contratos.
 - Una ruta de ejemplo en el contrato (`contract.maintenance.properties.list`), implementada en el servidor y consumida por el *hook* `useProperties`.
 - Una regla pura con sus tests en `src/domain/recurrence.ts`.
 - Una pantalla provisional en la web y otra en la aplicación.
-- Esquema Prisma inicial mínimo; el resto de tablas está marcado como `TODO` en el fichero `.prisma`.
+- Esquema inicial mínimo (`apps/server/migrations/maintenance/0001_init.sql`), con su repositorio Kysely en `apps/server/src/modules/maintenance/server/*.repo.ts`; el resto de tablas está marcado como `TODO` en esa migración.
 
 ## Siguientes pasos
 
@@ -29,7 +29,7 @@ El orden de trabajo es siempre: dominio con tests → esquemas y contrato → se
 
 1. Reglas puras de tareas periódicas, rotación de asignados y garantías en `src/domain/` con sus tests.
 2. Completar el descriptor (entidades, eventos, ajustes) y el contrato del apartado 5.1.
-3. Completar el esquema Prisma (`maintenance.prisma`): estancias, elementos, garantías, tareas, plantillas, incidencias, intervenciones, proveedores, contratos y recibos, con el SQL manual del apartado 4.8.
+3. Completar el esquema: estancias, elementos, garantías, tareas, plantillas, incidencias, intervenciones, proveedores, contratos y recibos, con el SQL manual del apartado 4.8. Cada bloque de tablas es una migración nueva: crear `apps/server/migrations/maintenance/NNNN_<descripcion>.sql` (SQL plano, con sus `CHECK`, índices y claves ajenas compuestas `(householdId, <id>)`), aplicarla con `pnpm db:migrate`, regenerar los tipos con `pnpm db:types`, clasificar cada tabla en `apps/server/src/core/db/tables.ts` y declararla en `tables` del manifiesto de servidor.
 4. Servicios con recordatorios, adjuntos y costes del núcleo; catálogo de plantillas en `seed.ts`.
 5. Pantallas web y de la aplicación, y los widgets `maintenance.pending` y `maintenance.openIssues`.
 

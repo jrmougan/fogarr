@@ -20,6 +20,7 @@ const EXPECTED = [
   "server-module-isolation-expenses",
   "server-modules-core-public-api",
   "root-db-only-in-core",
+  "server-pg-only-in-db",
   "server-no-ui",
   "server-no-tsx",
   "server-hono-only-at-the-edge",
@@ -44,7 +45,7 @@ const EXPECTED = [
 
 // El servidor no contiene interfaz: ni un solo fichero .tsx (02-arquitectura-modular.md, 4.2).
 const serverRoot = fileURLToPath(new URL("../apps/server/", import.meta.url));
-const tsx = globSync("{src,scripts,prisma}/**/*.tsx", { cwd: serverRoot });
+const tsx = globSync("{src,scripts}/**/*.tsx", { cwd: serverRoot });
 if (tsx.length > 0) {
   console.error(`apps/server no puede contener ficheros .tsx: ${tsx.join(", ")}`);
   process.exit(1);

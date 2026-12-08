@@ -28,7 +28,7 @@ export interface HouseholdContext {
   member: { id: string; displayName: string; role: MemberRole; userId: string | null };
   actor: Actor;
   can(permission: string): boolean;
-  /** Cliente Prisma acotado al hogar (03-tenancy-y-seguridad.md, apartado 4). */
+  /** Cliente Kysely acotado al hogar (03-tenancy-y-seguridad.md, apartado 4). */
   db: TenantDb;
   now: Date;
 }

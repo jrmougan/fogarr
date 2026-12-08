@@ -22,7 +22,7 @@ export interface ClosableServer {
 export interface ShutdownDeps {
   server: ClosableServer;
   jobs: { stop(): Promise<void> };
-  db: { $disconnect(): Promise<void> };
+  db: { close(): Promise<void> };
   logger: { info(payload: object, message: string): void; error(payload: object, message: string): void };
   exit: (code: number) => void;
   /** Plazo para que terminen las peticiones en curso y los flujos SSE. Por defecto, 10 s. */
@@ -49,7 +49,7 @@ export function createShutdown({ server, jobs, db, logger, exit, graceMs = 10_00
     for (const [step, action] of [
       ["http", closeServer],
       ["jobs", () => jobs.stop()],
-      ["db", () => db.$disconnect()],
+      ["db", () => db.close()],
     ] as const) {
       try {
         await action();

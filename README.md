@@ -33,8 +33,8 @@ fogarr son dos piezas:
 >   migraciones, pero ninguna pantalla la usa todavía (no hay cola de escrituras ni
 >   sincronización).
 > - **Migración desde killbill**: la herramienta valida y planifica, pero no carga datos.
-> - **Imagen Docker**: pesa 410 MB sin comprimir en `linux/amd64` (429 MB en `linux/arm64`), por debajo
->   del límite de 450 MB pero por encima del objetivo de 350 MB, y eso **sin** las
+> - **Imagen Docker**: pesa 229 MB sin comprimir en `linux/amd64` (248 MB en
+>   `linux/arm64`); el objetivo es 350 MB y el límite 450 MB. La medida es **sin** las
 >   dependencias que aún no están (Better Auth, pg-boss, sharp…). Las cifras de memoria en
 >   una Raspberry Pi están sin medir.
 
@@ -89,7 +89,7 @@ Para usarlo fuera de casa hace falta HTTPS (un proxy inverso como Caddy o Traefi
 VPN. La aplicación móvil solo acepta `http://` hacia redes locales y hacia direcciones IP
 de VPN de malla como Tailscale (rango `100.64.0.0/10`); con un nombre `*.ts.net` exige
 HTTPS (`tailscale cert`). Todavía no hay imagen publicada; `--build` la compila desde el
-código (unos 420 MB sin comprimir).
+código (unos 229 MB sin comprimir).
 
 **Servicios de terceros.** El servidor no llama a ningún servicio externo que no
 configures, con una excepción prevista: las notificaciones push de la aplicación móvil
@@ -127,11 +127,13 @@ DATABASE_URL=postgresql://fogarr:fogarr@localhost:5432/fogarr
 FOGARR_URL=http://localhost:5173
 FOGARR_SECRET=un-valor-largo-solo-para-desarrollo-0123456789
 ENV
-pnpm db:deploy        # aplica las migraciones
+pnpm db:migrate       # aplica las migraciones SQL pendientes
+pnpm db:seed          # datos de sistema de cada módulo
 pnpm dev              # web en http://localhost:5173 · API en http://localhost:3000
 ```
 
-`pnpm dev`, `pnpm start`, `pnpm db:deploy`, `pnpm db:migrate`, `pnpm db:seed` y la CLI
+`pnpm dev`, `pnpm start`, `pnpm db:migrate`, `pnpm db:status`, `pnpm db:seed`,
+`pnpm db:types` y la CLI
 (`pnpm --filter @fogarr/server cli <orden>`) leen `apps/server/.env` si existe; las
 variables ya exportadas en el entorno tienen prioridad. `pnpm start` necesita además un
 `pnpm build` previo y, como sirve la web él mismo, `FOGARR_URL=http://localhost:3000`
@@ -155,11 +157,13 @@ no hay Vite: `pnpm build` deja la web como ficheros estáticos y el servidor los
 | `pnpm image:check` | Compila la imagen Docker, mide su tamaño y la arranca con Docker Compose |
 | `pnpm lint` / `pnpm typecheck` | Por separado |
 | `pnpm api:generate` | Regenera `packages/api/openapi.json` desde el contrato |
+| `pnpm db:migrate` / `pnpm db:status` | Aplica las migraciones SQL pendientes / las lista sin cambiar nada |
+| `pnpm db:types` | Regenera los tipos de la base de datos (`apps/server/src/core/db/schema.ts`) tras añadir una migración |
 
 ### Estructura
 
 ```
-apps/server     Servidor: API REST (/api/v1), CLI y base de datos (Hono + oRPC + Prisma + PostgreSQL). Sin interfaz
+apps/server     Servidor: API REST (/api/v1), CLI y base de datos (Hono + oRPC + Kysely + PostgreSQL). Sin interfaz
 apps/web        Web: SPA de React + Vite + TanStack Router. Son ficheros estáticos que sirve el servidor
 apps/mobile     Aplicación para Android e iOS (Expo + React Native)
 packages/core   Reglas comunes: dinero, fechas, permisos, contrato del núcleo, textos, tokens de diseño

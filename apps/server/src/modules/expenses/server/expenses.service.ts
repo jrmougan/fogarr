@@ -1,11 +1,11 @@
 import type { Page, PageQuery } from "@fogarr/core/contract";
 import type { Expense } from "@fogarr/module-expenses/domain/types";
-import { instantFromDb, plainDateFromDb, toPage } from "@/core/db";
+import { instantFromDb, toPage } from "@/core/db";
 import type { HouseholdContext } from "@/core/kernel";
 import { findExpenses } from "./expenses.repo";
 
 // Servicios del módulo: funciones públicas `(ctx, input) → resultado` que devuelven los
-// tipos de salida del contrato (`domain/types.ts`), nunca filas de Prisma. No conocen
+// tipos de salida del contrato (`domain/types.ts`), nunca filas de la base de datos. No conocen
 // `Request`, cookies ni cabeceras. Toda escritura empieza por `requirePermission(ctx, …)`.
 //
 // TODO(expenses): resto de servicios de docs/spec/02-gastos.md.
@@ -16,7 +16,7 @@ function toExpense(row: Awaited<ReturnType<typeof findExpenses>>[number]): Expen
     description: row.description,
     amountCents: row.amountCents,
     currency: row.currency,
-    date: plainDateFromDb(row.date),
+    date: row.date,
     categoryId: row.categoryId,
     paidByMemberId: row.paidByMemberId,
     splitStrategy: row.splitStrategy,

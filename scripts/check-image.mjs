@@ -85,20 +85,20 @@ const maps = must("docker", [
   "run", "--rm", ...platformArgs, "--entrypoint", "sh", image, "-c", "find /app/public -name '*.map*' | head -3",
 ]);
 if (maps) fail(`la imagen sirve mapas de fuente de la web: ${maps.split("\n").join(", ")}`);
-// Excepción conocida y documentada (01-stack.md, apartado 6): la CLI de Prisma, que solo se
-// usa para `migrate deploy`, arrastra copias propias de estos paquetes. El servidor no los
-// importa (`apps/server/build.mjs` lo comprueba). Se avisa para que no pase inadvertido.
-const dragged = must("docker", [
+// En el árbol de producción no hay herramientas de migración ajenas, interfaz ni otros
+// controladores de base de datos: solo lo que el servidor importa (`apps/server/build.mjs` lo
+// comprueba al compilar). `react` sí está: es dependencia «peer» de `use-intl`, del que el
+// servidor usa `use-intl/core` (sin React).
+const stray = must("docker", [
   "run", "--rm", ...platformArgs, "--entrypoint", "sh", image, "-c",
-  "cd /app/node_modules && ls -d react scheduler mysql2 @radix-ui @prisma/studio-core @prisma/dev 2>/dev/null || true",
+  "cd /app/node_modules && ls -d react-dom scheduler mysql2 @radix-ui prisma @prisma 2>/dev/null || true",
 ]).split("\n").filter(Boolean);
-if (dragged.length > 0) warn(`paquetes que solo arrastra la CLI de Prisma: ${dragged.join(", ")}`);
-// El servidor no llama a servicios que el administrador no ha configurado: la CLI de Prisma
-// no debe consultar su servicio de versiones.
-const imageEnv = must("docker", ["image", "inspect", image, "--format", "{{json .Config.Env}}"]);
-for (const variable of ["CHECKPOINT_DISABLE=1", "PRISMA_HIDE_UPDATE_MESSAGE=1"]) {
-  if (!imageEnv.includes(`"${variable}"`)) fail(`la imagen no define ${variable}`);
-}
+if (stray.length > 0) fail(`el árbol de dependencias de la imagen contiene paquetes que el servidor no usa: ${stray.join(", ")}`);
+// Las migraciones van en la imagen como SQL plano, una carpeta por propietario.
+const migrations = must("docker", [
+  "run", "--rm", ...platformArgs, "--entrypoint", "sh", image, "-c", "ls /app/migrations/core | head -1",
+]);
+if (!migrations.endsWith(".sql")) fail("la imagen no contiene /app/migrations/core/*.sql");
 
 // ---------------------------------------------------------------- 2. Arrancar de verdad
 if (!args.has("--no-smoke")) {
@@ -187,13 +187,14 @@ if (!args.has("--no-smoke")) {
     console.log(`image:check: memoria en reposo del servidor (RSS): ${rssMib} MiB (objetivo ≤ ${TARGET_RSS_MIB})`);
     if (rssMib > TARGET_RSS_MIB) warn(`la memoria en reposo (${rssMib} MiB) supera el objetivo de ${TARGET_RSS_MIB} MiB`);
 
-    // Los registros del arranque (migraciones incluidas) no traen el aviso de versión de la
-    // CLI de Prisma ni su recomendación de instalar `prisma@latest`.
+    // El arranque aplicó las migraciones con `fogarr migrate` y, repetido, no hace nada.
     const logs = run("docker", [...compose, "logs", "--no-color", "app"]);
     const startupLogs = `${logs.stdout}\n${logs.stderr}`;
-    const notice = /Update available|prisma@latest|checkpoint\.prisma\.io/i.exec(startupLogs);
-    if (notice) fail(`los registros del arranque contienen el aviso de la CLI de Prisma («${notice[0]}»)`);
-    else console.log("image:check: ok · arranque sin aviso de versión de Prisma");
+    if (!/Migraciones aplicadas: \d+ \(core\/0001_init/.test(startupLogs)) fail("los registros del arranque no muestran las migraciones aplicadas");
+    else console.log("image:check: ok · migraciones aplicadas en el arranque");
+    const again = must("docker", [...compose, "exec", "-T", "app", "fogarr", "migrate"]);
+    if (!/al día/.test(again)) fail(`\`fogarr migrate\` repetido no dice que está al día: ${again}`);
+    else console.log("image:check: ok · fogarr migrate (segunda vez: nada pendiente)");
 
     // Parada ordenada: UNA sola línea de «parada ordenada» y salida limpia.
     must("docker", [...compose, "stop", "-t", "20", "app"]);

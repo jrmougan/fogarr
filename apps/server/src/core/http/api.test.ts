@@ -7,7 +7,8 @@ import { InvalidCredentialError } from "@/core/auth";
 import { getPublicConfig } from "@/core/config";
 import { createTranslatorFactory } from "@/core/i18n";
 import type { Actor } from "@/core/kernel";
-import { makeActor, makeLoadedContext, TEST_NOW } from "@/core/testing";
+import { tenantDb } from "@/core/db";
+import { createRecordingDb, makeActor, makeLoadedContext, TEST_NOW } from "@/core/testing";
 import { moduleMessages } from "@/modules/messages";
 import { registry } from "@/modules/registry";
 import { createApp } from "@/app";
@@ -190,27 +191,21 @@ describe("rutas de módulo", () => {
   });
 
   it("con permiso llama al servicio, que consulta con el cliente acotado al hogar", async () => {
-    const calls: unknown[] = [];
-    const db = {
-      list: {
-        findMany: async (args: unknown) => {
-          calls.push(args);
-          return [
-            {
-              id: "list_1",
-              type: "SHOPPING",
-              name: "Compra",
-              icon: null,
-              color: null,
-              visibility: "HOUSEHOLD",
-              sortOrder: 0,
-              archivedAt: null,
-              items: [{ isChecked: true }, { isChecked: false }],
-            },
-          ];
-        },
+    const recording = createRecordingDb();
+    recording.respondWith([
+      {
+        id: "list_1",
+        type: "SHOPPING",
+        name: "Compra",
+        icon: null,
+        color: null,
+        visibility: "HOUSEHOLD",
+        sortOrder: 0,
+        archivedAt: null,
+        items: [{ isChecked: true }, { isChecked: false }],
       },
-    };
+    ]);
+    const db = tenantDb(recording.db, "house_1");
     const { client } = await setup({
       ...asUser,
       loadHouseholdContext: async () => makeLoadedContext(descriptors, { db }),
@@ -218,7 +213,11 @@ describe("rutas de módulo", () => {
     const page = await client.lists.lists.list({ householdId: "house_1", limit: 10 });
     expect(page.items).toHaveLength(1);
     expect(page.items[0]).toMatchObject({ id: "list_1", name: "Compra", itemCount: 2, checkedCount: 1 });
-    expect(calls).toHaveLength(1);
+    // Una sola consulta, y todas sus tablas van filtradas por el hogar del contexto.
+    expect(recording.queries).toHaveLength(1);
+    expect(recording.queries[0]?.sql).toContain(`(select * from "lists_list" where "householdId" = $`);
+    expect(recording.queries[0]?.sql).toContain(`(select * from "lists_item" where "householdId" = $`);
+    expect(recording.queries[0]?.parameters).toEqual(["house_1", "house_1", 11]);
   });
 });
 

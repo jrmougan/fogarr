@@ -242,7 +242,7 @@ Household (core)
  └── MaintenanceTaskTemplate (plantilla; de sistema o del hogar)
 ```
 
-Reglas comunes (de `02-arquitectura-modular.md`, apartado 5): toda tabla lleva `householdId` NOT NULL con `onDelete: Cascade` y un índice que empieza por esa columna, con la única excepción del catálogo de plantillas; identificadores `cuid`; marcas de tiempo `Timestamptz(3)`; fechas civiles `@db.Date`; importes en `Int` con sufijo `Cents`; referencias a miembros con `onDelete: SetNull` (ninguna es contable en este módulo). No hay claves ajenas a tablas de otros módulos ni del núcleo salvo a `core_household` y `core_member`.
+Reglas comunes (de `02-arquitectura-modular.md`, apartado 5): toda tabla lleva `householdId` NOT NULL con `onDelete: Cascade` y un índice que empieza por esa columna, con la única excepción del catálogo de plantillas; identificadores `cuid`; marcas de tiempo `Timestamptz(3)`; fechas civiles `@db.Date`; importes en `Int` con sufijo `Cents`; referencias a miembros con `onDelete: SetNull` (ninguna es contable en este módulo). No hay claves ajenas a tablas de otros módulos ni del núcleo salvo a `core_household` y `core_member`. Las tablas se crean con migraciones SQL en `apps/server/migrations/maintenance/` (`04-convenciones.md`, apartado 5; `docs/decisiones/0005-capa-de-datos-kysely.md`). Los tipos de columna y los listados de este apartado conservan la notación de Prisma con la que se redactó la especificación (`String?`, `@db.Date`, `model … { }`, `onDelete`): se leen como descripción de las tablas, no como ficheros que existan. Donde dice «SQL manual» es SQL que va en la migración, junto a su tabla. Las claves ajenas entre tablas de hogar son compuestas, `(householdId, <id>)` → `(householdId, id)`.
 
 Las relaciones entre tablas del propio módulo usan claves ajenas reales. El servicio valida con `ctx.db` que el padre pertenece al hogar antes de crear el hijo, de modo que `householdId` del hijo y del padre coinciden siempre.
 
@@ -802,7 +802,7 @@ Ajustes del módulo por hogar (`core_household_module.settings`, esquema zod `ma
 
 ### 4.8 SQL manual en las migraciones
 
-Añadido al final del `migration.sql` generado, con comentario en español y documentado en el modelo con `///`:
+Va en la migración (`apps/server/migrations/maintenance/`), junto a la tabla a la que afecta y con comentario en español:
 
 ```sql
 -- Una sola vivienda por defecto entre las no archivadas de cada hogar.
@@ -939,7 +939,7 @@ Errores propios, en el formato de error de oRPC (`{ "defined": true, "code": "..
 
 ### 5.2 Servicios (firma en `apps/server/src/modules/maintenance/server/*.service.ts`)
 
-Un servicio por agregado, con la firma `(ctx: HouseholdContext, input) => Promise<Resultado>` y `requirePermission` como primera línea de toda escritura. `Input` y `Resultado` son los tipos de `domain/types.ts` del paquete compartido (los mismos del contrato): un servicio **nunca devuelve filas de Prisma**, de modo que la API, las páginas web y MCP ven el mismo modelo. Los servicios no saben si la llamada llegó desde la web, la aplicación o MCP.
+Un servicio por agregado, con la firma `(ctx: HouseholdContext, input) => Promise<Resultado>` y `requirePermission` como primera línea de toda escritura. `Input` y `Resultado` son los tipos de `domain/types.ts` del paquete compartido (los mismos del contrato): un servicio **nunca devuelve filas de la base de datos**, de modo que la API, las páginas web y MCP ven el mismo modelo. Los servicios no saben si la llamada llegó desde la web, la aplicación o MCP.
 
 | Fichero | Funciones públicas principales |
 |---|---|
@@ -1005,11 +1005,11 @@ export const maintenanceDescriptor: ModuleDescriptor = {
 // apps/server/src/modules/maintenance/manifest.ts (extracto) — solo servidor
 const manifest: ServerModuleManifest = {
   descriptor: maintenanceDescriptor,
-  models: [
-    "MaintenanceProperty", "MaintenanceRoom", "MaintenanceAsset", "MaintenanceWarranty",
-    "MaintenanceTask", "MaintenanceTaskAssignee", "MaintenanceTaskTemplate",
-    "MaintenanceIssue", "MaintenanceIssueComment", "MaintenanceIntervention",
-    "MaintenanceProvider", "MaintenanceContract", "MaintenanceContractBill",
+  tables: [
+    "maintenance_property", "maintenance_room", "maintenance_asset", "maintenance_warranty",
+    "maintenance_task", "maintenance_task_assignee", "maintenance_task_template",
+    "maintenance_issue", "maintenance_issue_comment", "maintenance_intervention",
+    "maintenance_provider", "maintenance_contract", "maintenance_contract_bill",
   ],
   router: () => import("./api/router").then((m) => m.maintenanceRouter),
   resolvers: {/* uno por cada tipo de entidad del apartado 8.1, en server/resolvers.ts */},
@@ -1057,7 +1057,7 @@ Reparto de carpetas del módulo (`02-arquitectura-modular.md`, apartado 7):
 | Manifiesto de la web, `pages/`, `components/`, `widgets/` | `apps/web/src/modules/maintenance/` |
 | Ficheros finos de ruta web y `route.tsx` con la guarda de módulo | `apps/web/src/routes/_app/h/$householdId/maintenance/` |
 | Manifiesto de la aplicación, `screens/`, `components/`, `widgets/` | `apps/mobile/src/modules/maintenance/` |
-| Modelos Prisma | `apps/server/prisma/schema/maintenance.prisma` |
+| Tablas (migraciones SQL) | `apps/server/migrations/maintenance/` |
 
 Las rutas relativas que aparecen en el resto del documento se leen así: `domain/…` y `client/…` son del paquete compartido; `server/…` es de `apps/server/src/modules/maintenance/`; `pages/…`, `components/…` y `widgets/…` son de `apps/web/src/modules/maintenance/` en la web y de `apps/mobile/src/modules/maintenance/` en la aplicación.
 
@@ -1489,7 +1489,7 @@ Todos se ejecutan como trabajos pg-boss (modo por defecto del bus), construyen s
 | RNF-MAN-09 | **Internacionalización.** Ningún texto en el código; catálogos y plantillas de sistema traducidos por clave; `es.json` completo, `gl.json` y `en.json` con la misma estructura, en `packages/modules/maintenance/src/i18n` (una sola vez para web y aplicación). Notificaciones, actividad y títulos de entidad los traduce el servidor | `pnpm i18n:check` |
 | RNF-MAN-10 | **Sin dependencias externas.** El módulo no llama a ningún servicio de terceros y funciona sin SMTP, sin push (`FOGARR_PUSH=off`) y sin OCR. El único tercero posible, el servicio push, lo gestiona el núcleo | Revisión; las pruebas no hacen red |
 | RNF-MAN-11 | **Funciona sin Gastos.** Con `expenses` desactivado se registran costes y los totales son correctos | Test de integración con el módulo de Gastos desactivado en el hogar de prueba |
-| RNF-MAN-12 | **Límites del módulo.** No importa de otros módulos en ninguna de sus partes (paquete, servidor, web, aplicación); `domain/` es puro; el paquete `@fogarr/module-maintenance` no depende de ninguna plataforma (ni Hono, ni React DOM, ni React Native, ni Prisma) | `pnpm lint:boundaries` |
+| RNF-MAN-12 | **Límites del módulo.** No importa de otros módulos en ninguna de sus partes (paquete, servidor, web, aplicación); `domain/` es puro; el paquete `@fogarr/module-maintenance` no depende de ninguna plataforma (ni Hono, ni React DOM, ni React Native, ni Kysely, ni `pg`) | `pnpm lint:boundaries` |
 | RNF-MAN-13 | **Privacidad.** No se registran en el log números de serie, números de contrato, direcciones ni importes. Las fotos pierden sus metadatos de ubicación (lo hace el núcleo al normalizar) | Revisión de las llamadas a `logger` |
 | RNF-MAN-14 | **Validación.** Toda entrada pasa por zod; `details` de contrato y `specs` de elemento tienen esquema y tope de tamaño (8 KB); `manualUrl` y `website` solo admiten `http` y `https` | Tests unitarios de los esquemas |
 | RNF-MAN-15 | **Integridad al desactivar.** Desactivar el módulo no borra nada; reactivarlo recupera datos y recordatorios | Test de integración: desactivar, reactivar y ejecutar la reconciliación |

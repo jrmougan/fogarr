@@ -1,0 +1,94 @@
+// Clasificación de TODAS las tablas según cómo las trata el cliente acotado (`tenantDb`).
+// El compilador la contrasta con los tipos generados de la base de datos (`schema.ts`): si una
+// migración añade una tabla, o cambia la nulabilidad de `householdId`, este fichero deja de
+// compilar hasta que se actualice. `tenant.test.ts` la contrasta además con las migraciones y
+// `pnpm db:types:check` garantiza que `schema.ts` es el de la base de datos migrada.
+import type { DB } from "./schema";
+
+/**
+ * - `tenant`: tiene `householdId NOT NULL`. Lecturas y escrituras acotadas al hogar.
+ * - `catalog`: `householdId` anulable (filas de sistema con NULL). Las lecturas ven las de
+ *   sistema y las del hogar; las escrituras solo tocan las del hogar. Única excepción a
+ *   `householdId NOT NULL` (regla 3 de AGENTS.md).
+ * - `household`: `core_household`. Solo lectura, y solo la fila del propio hogar.
+ * - `global`: sin hogar (usuarios, sesiones, ajustes de instancia…). El cliente acotado las
+ *   rechaza; solo las toca el núcleo con el cliente sin acotar.
+ */
+export type TableScope = "tenant" | "catalog" | "household" | "global";
+
+type ExpectedScope<T extends keyof DB> = T extends "core_household"
+  ? "household"
+  : "householdId" extends keyof DB[T]
+    ? DB[T] extends { householdId: string }
+      ? "tenant"
+      : "catalog"
+    : "global";
+
+export const TABLE_SCOPES = {
+  // Núcleo: sin hogar
+  core_user: "global",
+  core_session: "global",
+  core_account: "global",
+  core_verification: "global",
+  core_device: "global",
+  core_device_pairing: "global",
+  core_security_event: "global",
+  core_rate_limit: "global",
+  core_instance_setting: "global",
+  core_schema_migration: "global",
+  // Núcleo: el hogar
+  core_household: "household",
+  // Núcleo: datos de hogar
+  core_member: "tenant",
+  core_household_invite: "tenant",
+  core_household_module: "tenant",
+  core_member_module_access: "tenant",
+  core_attachment: "tenant",
+  core_attachment_link: "tenant",
+  core_reminder: "tenant",
+  core_reminder_assignee: "tenant",
+  core_notification: "tenant",
+  core_notification_preference: "tenant",
+  core_calendar_feed: "tenant",
+  core_activity: "tenant",
+  core_cost: "tenant",
+  core_sync_change: "tenant",
+  core_idempotency_key: "tenant",
+  // Módulos
+  expenses_category: "catalog",
+  expenses_expense: "tenant",
+  expenses_split: "tenant",
+  lists_list: "tenant",
+  lists_item: "tenant",
+  pets_pet: "tenant",
+  vehicles_vehicle: "tenant",
+  maintenance_property: "tenant",
+} as const satisfies { [T in keyof DB]: ExpectedScope<T> };
+
+export type TableName = keyof DB;
+
+type TablesWithScope<S extends TableScope> = {
+  [T in TableName]: (typeof TABLE_SCOPES)[T] extends S ? T : never;
+}[TableName];
+
+/** Tablas con `householdId NOT NULL`. */
+export type TenantTable = TablesWithScope<"tenant">;
+/** Catálogos: `householdId` anulable. */
+export type CatalogTable = TablesWithScope<"catalog">;
+/** Tablas en las que el cliente acotado puede escribir. */
+export type WritableTable = TenantTable | CatalogTable;
+/** Tablas que el cliente acotado puede leer. */
+export type ReadableTable = WritableTable | "core_household";
+
+const SCOPES: Readonly<Record<string, TableScope | undefined>> = TABLE_SCOPES;
+
+/** Clasificación de una tabla, o `undefined` si no es una tabla conocida. */
+export function tableScope(name: string): TableScope | undefined {
+  return Object.hasOwn(SCOPES, name) ? SCOPES[name] : undefined;
+}
+
+export const ALL_TABLES: readonly TableName[] = Object.keys(TABLE_SCOPES) as TableName[];
+
+export function tablesWithScope(scope: TableScope): TableName[] {
+  return ALL_TABLES.filter((name) => TABLE_SCOPES[name] === scope);
+}

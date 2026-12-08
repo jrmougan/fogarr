@@ -100,7 +100,7 @@ export interface LoadedHouseholdContext {
 
 /**
  * Resolución ÚNICA del contexto de hogar (03-tenancy-y-seguridad.md, apartado 4): lee de
- * la BD, en cada petición, la fila `Member` con `status = ACTIVE` del actor en ESE hogar.
+ * la BD, en cada petición, la fila de `core_member` con `status = ACTIVE` del actor en ESE hogar.
  * Si el usuario no es miembro (o el hogar no existe) responde 404, no 403, para no
  * revelar que el hogar existe.
  */
@@ -110,18 +110,54 @@ export async function loadHouseholdContext(
   options: Pick<BuildContextOptions, "descriptors" | "disabledModules"> & { now?: Date },
 ): Promise<LoadedHouseholdContext> {
   if (!actor.userId) throw new NotFoundError("Hogar no encontrado");
+  // Único punto en el que se lee un hogar con el Kysely SIN acotar: todavía no hay contexto.
+  // Los tres filtros llevan `householdId` a mano y se revisan en cada cambio.
   const root = getRootDb();
-  const member = await root.member.findFirst({
-    where: { householdId, userId: actor.userId, status: "ACTIVE" },
-    include: { household: { include: { modules: true } }, moduleAccess: true },
-  });
-  if (!member) throw new NotFoundError("Hogar no encontrado");
+  const row = await root
+    .selectFrom("core_member as m")
+    .innerJoin("core_household as h", "h.id", "m.householdId")
+    .where("m.householdId", "=", householdId)
+    .where("m.userId", "=", actor.userId)
+    .where("m.status", "=", "ACTIVE")
+    .select([
+      "m.id as memberId",
+      "m.displayName",
+      "m.role",
+      "m.userId",
+      "h.id",
+      "h.name",
+      "h.type",
+      "h.status",
+      "h.timezone",
+      "h.currency",
+      "h.locale",
+    ])
+    .executeTakeFirst();
+  if (!row) throw new NotFoundError("Hogar no encontrado");
+
+  const [modules, moduleAccess] = await Promise.all([
+    root.selectFrom("core_household_module").where("householdId", "=", householdId).select(["moduleId", "enabled"]).execute(),
+    root
+      .selectFrom("core_member_module_access")
+      .where("householdId", "=", householdId)
+      .where("memberId", "=", row.memberId)
+      .select(["moduleId", "access"])
+      .execute(),
+  ]);
 
   const source: HouseholdContextSource = {
-    household: member.household,
-    member: { id: member.id, displayName: member.displayName, role: member.role, userId: member.userId },
-    modules: member.household.modules,
-    moduleAccess: member.moduleAccess,
+    household: {
+      id: row.id,
+      name: row.name,
+      type: row.type,
+      status: row.status,
+      timezone: row.timezone,
+      currency: row.currency,
+      locale: row.locale,
+    },
+    member: { id: row.memberId, displayName: row.displayName, role: row.role, userId: row.userId },
+    modules,
+    moduleAccess,
   };
   const ctx = buildHouseholdContext(source, {
     actor,

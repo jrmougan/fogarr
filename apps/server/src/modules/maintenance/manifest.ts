@@ -6,8 +6,8 @@ import type { ServerModuleManifest } from "@/core/kernel";
 
 const manifest: ServerModuleManifest = {
   descriptor: maintenanceDescriptor,
-  // Esquema inicial mínimo: el resto de modelos está marcado como TODO en prisma/schema/maintenance.prisma.
-  models: ["MaintenanceProperty"],
+  // Esquema inicial mínimo: el resto de tablas está pendiente (TODO) en la especificación del módulo.
+  tables: ["maintenance_property"],
   router: () => import("./api/router").then((m) => m.maintenanceRouter),
   resolvers: {
     property: () => import("./server/resolvers").then((m) => m.resolveProperties),

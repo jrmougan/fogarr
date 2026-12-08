@@ -14,7 +14,7 @@ function setup(overrides: Partial<ShutdownDeps> = {}) {
     closeAllConnections: vi.fn(),
   };
   const jobs = { stop: vi.fn(async () => void steps.push("jobs")) };
-  const db = { $disconnect: vi.fn(async () => void steps.push("db")) };
+  const db = { close: vi.fn(async () => void steps.push("db")) };
   const shutdown = createShutdown({ server, jobs, db, logger, exit, ...overrides });
   return { shutdown, steps, logger, exit, server, jobs, db };
 }
@@ -36,7 +36,7 @@ describe("createShutdown", () => {
     await shutdown("SIGTERM");
     expect(logger.info).toHaveBeenCalledTimes(1);
     expect(logger.info).toHaveBeenCalledWith({ signal: "SIGTERM" }, "parada ordenada");
-    for (const mock of [server.close, jobs.stop, db.$disconnect, exit]) expect(mock).toHaveBeenCalledTimes(1);
+    for (const mock of [server.close, jobs.stop, db.close, exit]) expect(mock).toHaveBeenCalledTimes(1);
   });
 
   it("corta las conexiones que siguen abiertas (flujos SSE) al acabar el plazo", async () => {

@@ -1,6 +1,7 @@
 import type { AnyRouter } from "@orpc/server";
 import type { EntityRef, ModuleDescriptor } from "@fogarr/core/kernel";
-import type { PrismaClient } from "@/generated/prisma/client";
+import type { Kysely } from "kysely";
+import type { DB, WritableTable } from "@/core/db";
 import type { HouseholdContext } from "./context";
 
 /** Implementación del contrato de un módulo (`api/router.ts`). */
@@ -108,10 +109,10 @@ export interface SyncProvider {
 
 /**
  * Datos de sistema idempotentes (categorías, catálogos), ejecutados en cada arranque.
- * Reciben el cliente SIN acotar porque escriben filas globales (`householdId` nulo); es el
+ * Reciben el Kysely SIN acotar porque escriben filas globales (`householdId` nulo); es el
  * único punto en el que un módulo lo toca, y solo para sus propios catálogos.
  */
-export type SeedFn = (deps: { db: PrismaClient }) => Promise<void>;
+export type SeedFn = (deps: { db: Kysely<DB> }) => Promise<void>;
 
 /**
  * Manifiesto de servidor de un módulo (02-arquitectura-modular.md, apartado 3.3).
@@ -119,8 +120,8 @@ export type SeedFn = (deps: { db: PrismaClient }) => Promise<void>;
  */
 export interface ServerModuleManifest {
   descriptor: ModuleDescriptor;
-  /** Nombres de modelos Prisma propiedad del módulo. */
-  models: string[];
+  /** Tablas propiedad del módulo (`<id>_*`), todas de hogar o catálogos. */
+  tables: WritableTable[];
   /** Implementación del contrato del módulo (`api/router.ts`). */
   router: () => Promise<ModuleRouter>;
   /** Uno por cada `entities[].type`. */

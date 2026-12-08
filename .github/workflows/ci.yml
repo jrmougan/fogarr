@@ -28,7 +28,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       # lint + lint:boundaries + typecheck + test + i18n:check + api:check (sin base de datos)
       - run: pnpm check
-      # Web (vite build + precompresión) y servidor (prisma generate + esbuild).
+      # Web (vite build + precompresión) y servidor (esbuild).
       - run: pnpm build
       - name: El árbol de rutas generado de la web está al día
         run: git diff --exit-code -- apps/web/src/routeTree.gen.ts
@@ -56,10 +56,11 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm db:deploy
-      - name: El esquema Prisma y las migraciones coinciden
-        working-directory: apps/server
-        run: pnpm exec prisma migrate diff --from-config-datasource --to-schema prisma/schema --exit-code
+      # Base de datos vacía → todas las migraciones; repetido, nada pendiente.
+      - run: pnpm db:migrate
+      - run: pnpm db:migrate
+      - name: Los tipos generados de la base de datos (schema.ts) están al día
+        run: pnpm db:types:check
       - name: Datos de sistema (dos veces: la semilla es idempotente)
         run: pnpm db:seed && pnpm db:seed
       # Pruebas de integración contra PostgreSQL real. Con CI=true fallan si falta DATABASE_URL
@@ -89,7 +90,7 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm db:deploy
+      - run: pnpm db:migrate
       - name: Navegador de Playwright
         run: pnpm --filter @fogarr/web exec playwright install --with-deps chromium
       # Compila web y servidor, arranca el servidor compilado sirviendo la web y la recorre.
