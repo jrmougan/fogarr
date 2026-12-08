@@ -6,7 +6,7 @@
 > - Clientes: la **web** es completa; la **aplicación** (Android e iOS, un solo código) cubre el uso diario. Cada pantalla se marca `web + app` o `solo web` en §6. «Web» significa siempre la SPA de `apps/web`, que el propio servidor sirve como ficheros estáticos; «aplicación», la aplicación nativa de `apps/mobile`; «servidor» o «instancia», la instalación de fogarr (`apps/server`).
 > - Identificadores de requisito: `RF-GAS-nn`. No se reutilizan ni se renumeran.
 > - **NUEVO** marca todo lo que killbill no hace hoy. Lo no marcado existe en killbill (se cita la regla de origen como `kb02 RN-11` = documento `docs/killbill/02-…`, regla RN-11).
-> - Prioridades: **MVP** = imprescindible para apagar killbill en el uso diario; **v1** = resto de la paridad y generalizaciones; **futuro** = fuera de esta pasada. La prioridad se refiere a la función (servidor, contrato y web); las pantallas de la aplicación llegan en la fase que indica §10.3.
+> - Prioridades: **MVP** = imprescindible para la paridad con killbill en el uso diario (killbill se apaga después, al final de la fase 4: `docs/decisiones/0008-decisiones-de-alcance.md`); **v1** = resto de la paridad y generalizaciones; **futuro** = fuera de esta pasada. La prioridad se refiere a la función (servidor, contrato y web); las pantallas de la aplicación llegan en la fase que indica §10.3.
 > - Lista de comprobación de `02-arquitectura-modular.md` §8 (se conserva la numeración de apartados de este documento): 1 objetivo → §1; 2 modelo → §4; 3 descriptor y manifiesto de servidor → §5.1; 4 reglas de dominio → §3 y anexo A (las que se ejecutan también en los clientes, §5.7); 5 contrato de API → §5.2 a §5.5; 6 *hooks* compartidos → §5.7; 7 pantallas → §6; 8 sin conexión → §6.6; 9 servicios del núcleo y texto del aviso push → §8.2 y §8.4; 10 MCP → §5.6; 11 pruebas → §10.2; 12 migración → anexo C.
 
 ---
@@ -25,7 +25,7 @@ Sustituye por completo a killbill: debe conservar su comportamiento numérico (c
 - Libro mayor de partida doble, saldos por miembro, plan de pagos simplificado para N miembros y liquidaciones con confirmación.
 - Categorías en tres niveles, etiquetas, presupuestos, gastos recurrentes.
 - Importación de CSV bancario, exportación CSV, analítica, widgets del panel.
-- Herramientas MCP, proveedor de costes («gasto asociado») para los demás módulos y migración desde killbill.
+- Herramientas MCP (v1), proveedor de costes («gasto asociado») para los demás módulos (v1) y migración desde killbill.
 - Pantallas en la web y en la aplicación de Android e iOS (§6), con captura de tickets por cámara nativa y captura sin conexión en la aplicación (§6.6).
 
 ### No entra
@@ -40,7 +40,7 @@ Sustituye por completo a killbill: debe conservar su comportamiento numérico (c
 
 | killbill | fogarr |
 |---|---|
-| Gasto `SHARED` de un espacio (`coupleId`) | Gasto de un hogar `HOME`, `GROUP` o `EPHEMERAL` |
+| Gasto `SHARED` de un espacio (`coupleId`) | Gasto de un hogar `HOME` o `GROUP` (los espacios `EPHEMERAL` de killbill se migran como `GROUP` archivados; el tipo `EPHEMERAL` está aplazado sin fecha) |
 | Gasto `PERSONAL` (`ownerId`, sin espacio, sin partes ni asiento) | Gasto del hogar `PERSONAL` del usuario: un único miembro, una única parte por el total, sin asientos (delta cero) |
 | `userId` en pagador, partes, líneas, liquidaciones | `memberId` del hogar de esa fila |
 | Ámbito XOR `coupleId`/`ownerId` en categorías, etiquetas, presupuestos | `householdId NOT NULL`; lo «personal» es lo del hogar `PERSONAL` |
@@ -56,9 +56,9 @@ Sustituye por completo a killbill: debe conservar su comportamiento numérico (c
 | **Pareja u otro adulto** | `MEMBER` | Ver su saldo, confirmar que ha recibido un pago, corregir un gasto mal repartido |
 | **Familia de 3 a 6** (adultos y menores) | `MEMBER`, `LIMITED`, miembros sin cuenta | Repartir «entre los adultos», «todos menos el peque», por pesos; que la parte de un menor recaiga en sus tutores |
 | **Compañeros de piso** | `MEMBER` de un hogar `GROUP` | Un plan claro de «quién paga a quién» con el mínimo de transferencias |
-| **Amigos de viaje** | `GUEST` en hogar `EPHEMERAL` | Apuntar gastos sin cuenta, ver el saldo, cerrar el viaje y liquidar |
+| **Amigos de viaje** (aplazado sin fecha, con los hogares efímeros) | `GUEST` en hogar `EPHEMERAL` | Apuntar gastos sin cuenta, ver el saldo, cerrar el viaje y liquidar |
 | **Administrador de la instancia** | — | Configurar el OCR por variables de entorno (o dejarlo apagado) y migrar killbill |
-| **Agente de IA** | Clave de API de un usuario | Crear gastos con desglose, consultar saldos y presupuestos por MCP |
+| **Agente de IA** (v1) | Clave de API de un usuario | Crear gastos con desglose, consultar saldos y presupuestos por MCP |
 | **Otro módulo** (Mascotas, Vehículos, Mantenimiento) | — | Registrar un coste y que aparezca como gasto repartible sin conocer Gastos |
 
 Casos de uso principales:
@@ -79,6 +79,8 @@ Casos de uso principales:
 ## 3. Requisitos funcionales
 
 Formato: identificador · título · prioridad. Debajo, descripción y criterios de aceptación (CA) comprobables.
+
+**Corte del MVP (decisión `docs/decisiones/0008-decisiones-de-alcance.md`, punto 3).** Bajan de MVP a **v1**: «pasar a compartido» (RF-GAS-08), «cerrar para liquidar» (RF-GAS-42) y las herramientas MCP (RF-GAS-58). Se quedan en el MVP la importación de CSV bancario (RF-GAS-53), la exportación (RF-GAS-54) y la analítica (RF-GAS-55). Consecuencias dentro del MVP: (a) un gasto personal no se puede mover a un hogar compartido hasta v1; `expenses_import_tombstone` existe igualmente desde el MVP, porque la migración la rellena (`07-migracion-desde-killbill.md` §4.5) y la importación la consulta (RF-GAS-53 CA2); (b) el núcleo sigue pudiendo pasar un hogar a `SETTLING` (`01-nucleo.md` RF-NUC-25) y RF-GAS-09 sigue bloqueando las escrituras, pero Gastos no crea solo las liquidaciones del plan hasta v1: se declaran a mano (RF-GAS-37); (c) los agentes no tienen herramientas de Gastos hasta v1. Todo lo que este documento dice de hogares `EPHEMERAL` y de miembros `GUEST` queda en suspenso mientras los hogares efímeros con invitados sigan aplazados (`0008`, punto 4; `01-nucleo.md` §3).
 
 ### 3.1 Gastos
 
@@ -129,7 +131,7 @@ Cronología de gastos y liquidaciones mezclados por fecha descendente (kb05 RN-5
 - CA2: al filtrar por categoría, etiqueta o texto las liquidaciones no aparecen.
 - CA3: el resumen (número de resultados e importe total) cuenta solo gastos y se calcula en servidor.
 
-**RF-GAS-08 · Pasar un gasto personal a un hogar compartido · MVP**
+**RF-GAS-08 · Pasar un gasto personal a un hogar compartido · v1 (antes MVP; `0008`, punto 3)**
 Equivale a «Compartir» de killbill (kb02 RN-53 a RN-55; `POST /api/expenses/[id]/share`). Mueve el gasto del hogar `PERSONAL` del usuario a otro hogar suyo en estado `ACTIVE`, donde no sea invitado. Es la única operación de Gastos que toca dos hogares: el servicio recibe los dos `HouseholdContext` del mismo actor (el de origen y el de destino, cada uno con su comprobación de pertenencia y permiso) y hace todo en una transacción.
 - CA1: el gasto conserva importe, fecha, descripción, notas, líneas y ticket; el pagador pasa a ser el miembro del usuario en el hogar destino.
 - CA6: **ticket**. El adjunto no se mueve ni se vuelve a subir: Gastos llama a `attachments.copyToHousehold(ctxOrigen, ctxDestino, attachmentId)` del núcleo (`01-nucleo.md` §5.6, RF-NUC-78), que crea en el hogar destino un adjunto nuevo con copia del fichero y de la miniatura; después lo enlaza al gasto con `role: "receipt"` y desenlaza el de origen, que la purga del núcleo elimina. Si la copia falla, la transacción entera se revierte y el gasto sigue siendo personal.
@@ -353,7 +355,7 @@ El receptor o un `ADMIN` anula una liquidación confirmada por error: pasa a `VO
 - Un `ADMIN` puede confirmar en nombre de un miembro sin cuenta o de un ex miembro.
 - CA1: toda liquidación guarda quién la registró y quién la resolvió, visibles en el detalle.
 
-**RF-GAS-42 · Cerrar para liquidar · MVP**
+**RF-GAS-42 · Cerrar para liquidar · v1 (antes MVP; `0008`, punto 3)**
 Cuando el núcleo pasa el hogar a `SETTLING`, Gastos crea en `PENDING` las liquidaciones del **plan completo** (killbill solo creaba las de quien pulsaba, kb02 R-30). Idempotente: no duplica una pendiente con el mismo deudor, receptor e importe.
 - CA1: en un hogar de 4 con tres deudores se crean las liquidaciones de los tres.
 - CA2: relanzarlo no crea duplicados.
@@ -465,7 +467,7 @@ Gastos implementa el puerto `CostProvider` del núcleo según el contrato de §8
 - CA2: editar importe, fecha o pagador del gasto actualiza el coste de origen; borrarlo lo deja `DETACHED`.
 - CA3: con Gastos desactivado, los demás módulos siguen totalizando costes.
 
-**RF-GAS-58 · Herramientas MCP · MVP (núcleo de paridad) / v1 (resto)**
+**RF-GAS-58 · Herramientas MCP · v1 (antes: MVP el núcleo de paridad y v1 el resto; `0008`, punto 3)**
 Catálogo de §5.6. Las herramientas llaman a los servicios del módulo, exigen `householdId` explícito y usan importes decimales en el borde.
 - CA1: un agente puede crear un gasto con líneas de ticket asignadas y la imagen adjunta (en killbill no podía, kb03 §5.6).
 - CA2: crear una liquidación devuelve su `id`, de modo que se puede encadenar la confirmación.
@@ -877,25 +879,27 @@ Códigos de error de categorías: los de killbill (`INVALID_LABEL`, `INVALID_KEY
 
 ### 5.6 Herramientas MCP
 
+Todo el catálogo es **v1** (`0008`, punto 3). En la tabla, «v1 (paridad)» marca las herramientas que ya existían en killbill.
+
 Nombre `expenses_<verbo>_<objeto>`. Todas reciben `householdId`. Importes de entrada y salida en unidades con decimales (como killbill); se convierten con `toCents` en el borde.
 
 MCP es un **segundo adaptador sobre los mismos servicios**, no un cliente de la API HTTP: las herramientas viven en `apps/server/src/modules/expenses/mcp/tools.ts`, llaman a los servicios con un `HouseholdContext` (`actor.kind = "api"`, clave de API personal) y reutilizan los esquemas zod de `@fogarr/module-expenses`. No participan en el versionado de `/api/v1` (sus cambios se anotan en el `CHANGELOG.md`) y la aplicación no las usa.
 
 | Herramienta | Equivalente en killbill | Prioridad | Notas |
 |---|---|---|---|
-| `expenses_list_expenses` | `list_expenses` | MVP | Mismos filtros que la API |
-| `expenses_get_expense` | — | MVP · NUEVO | Con partes, líneas y etiquetas |
-| `expenses_create_expense` | `create_expense` | MVP | Acepta `date`, `split` (seis estrategias), `receipt.lines` con asignados, `receiptAttachmentId`, `tagIds`, `recurrence` |
-| `expenses_update_expense` | `update_expense` | MVP | |
-| `expenses_delete_expense` | `delete_expense` | MVP | |
-| `expenses_get_balances` | `get_balance` | MVP | Saldos, pendientes y plan completo |
-| `expenses_create_settlement` | `create_settlement` | MVP | Devuelve el `id` |
-| `expenses_resolve_settlement` | `confirm_settlement` | MVP | `action`: `confirm` \| `reject` \| `cancel` |
+| `expenses_list_expenses` | `list_expenses` | v1 (paridad) | Mismos filtros que la API |
+| `expenses_get_expense` | — | v1 · NUEVO | Con partes, líneas y etiquetas |
+| `expenses_create_expense` | `create_expense` | v1 (paridad) | Acepta `date`, `split` (seis estrategias), `receipt.lines` con asignados, `receiptAttachmentId`, `tagIds`, `recurrence` |
+| `expenses_update_expense` | `update_expense` | v1 (paridad) | |
+| `expenses_delete_expense` | `delete_expense` | v1 (paridad) | |
+| `expenses_get_balances` | `get_balance` | v1 (paridad) | Saldos, pendientes y plan completo |
+| `expenses_create_settlement` | `create_settlement` | v1 (paridad) | Devuelve el `id` |
+| `expenses_resolve_settlement` | `confirm_settlement` | v1 (paridad) | `action`: `confirm` \| `reject` \| `cancel` |
 | `expenses_list_settlements` | — | v1 · NUEVO | |
-| `expenses_get_receipt_lines` | `get_expense_receipt_breakdown` | MVP | |
-| `expenses_scan_receipt` | `parse_receipt` | MVP | `imageBase64` + `mimeType`; sube el adjunto, lanza el OCR y devuelve `attachmentId`, `scanId` y el resultado |
-| `expenses_list_budgets` | `get_budgets` | MVP | `month` opcional |
-| `expenses_list_categories` | `get_categories` | MVP | Conjunto efectivo del hogar indicado |
+| `expenses_get_receipt_lines` | `get_expense_receipt_breakdown` | v1 (paridad) | |
+| `expenses_scan_receipt` | `parse_receipt` | v1 (paridad) | `imageBase64` + `mimeType`; sube el adjunto, lanza el OCR y devuelve `attachmentId`, `scanId` y el resultado |
+| `expenses_list_budgets` | `get_budgets` | v1 (paridad) | `month` opcional |
+| `expenses_list_categories` | `get_categories` | v1 (paridad) | Conjunto efectivo del hogar indicado |
 | `expenses_list_tags` | — | v1 · NUEVO | |
 | `expenses_list_recurring` | — | v1 · NUEVO | |
 
@@ -1062,7 +1066,7 @@ No se encolan: recurrencia, etiquetas nuevas, edición y borrado de gastos, «pa
 
 ## 7. Permisos por rol
 
-Orden de roles: `OWNER > ADMIN > MEMBER > LIMITED > GUEST`. Sin matriz editable en v1. `LIMITED` necesita además acceso concedido al módulo.
+Orden de roles: `OWNER > ADMIN > MEMBER > LIMITED > GUEST`. Sin matriz editable en v1. El rol `GUEST` está aplazado con los hogares efímeros (§3): las filas con mínimo `GUEST` no cambian, pero mientras tanto ningún miembro tiene ese rol. `LIMITED` necesita además acceso concedido al módulo.
 
 | Permiso | Rol mínimo | Notas |
 |---|---|---|
@@ -1095,7 +1099,7 @@ Vía de acceso (la resuelve el núcleo con `resolveActor`; Gastos no la distingu
 
 - Los permisos son **los mismos** se llegue con la sesión web (cookie), con la credencial de un dispositivo emparejado (aplicación) o con una clave de API (MCP y scripts). Los servicios del módulo no saben por dónde entró la llamada.
 - La aplicación no tiene inicio de sesión propio: se empareja con el servidor desde `/pair` o con el código QR de `/account/devices` (núcleo). Un dispositivo es del usuario, no del hogar: ve Gastos de todos sus hogares, incluido el personal. Al revocarlo se borran sus datos locales de Gastos.
-- Los **invitados** (`GUEST`, hogares `EPHEMERAL`) no pueden emparejar dispositivos: usan Gastos solo en la web, incluida la captura de tickets con la cámara del navegador.
+- Los **invitados** (`GUEST`, hogares `EPHEMERAL`; aplazados sin fecha) no pueden emparejar dispositivos: usan Gastos solo en la web, incluida la captura de tickets con la cámara del navegador.
 - Los permisos efectivos llegan a los clientes con el hogar y se usan solo para ocultar o desactivar controles (`useCan("expenses.settlement.manage")`); la comprobación real ocurre siempre en el servidor.
 
 ---
@@ -1251,10 +1255,10 @@ Sigue `05-clientes-y-api.md` §8. Dentro del módulo el orden de trabajo es: `do
 
 | Fase de la arquitectura | Qué se entrega de Gastos | Criterio de salida |
 |---|---|---|
-| 2 · Web + Gastos + Listas + migración | Paquete `@fogarr/module-expenses` completo (dominio, contrato, *hooks*, textos), servidor, web con todos los requisitos **MVP**, MCP y `fogarr import-killbill` | La web de fogarr sustituye a killbill. No depende de las tiendas |
+| 2 · Web + Gastos + Listas + migración | Paquete `@fogarr/module-expenses` completo (dominio, contrato, *hooks*, textos), servidor, web con todos los requisitos **MVP** y `fogarr import-killbill`, probado en migraciones de ensayo | La web de fogarr alcanza la paridad con killbill, que sigue en producción. No depende de las tiendas |
 | 3 · Carcasa de la aplicación | Nada propio. Gastos aparece en «Más» y se abre en la web | — |
-| 4 · Listas y Gastos en la aplicación | Pantallas `web + app` de §6, widgets nativos, cámara nativa, avisos push y captura sin conexión (RF-GAS-75) | Un ticket fotografiado sin cobertura se procesa al volver la conexión, en un dispositivo real |
-| Posteriores (fase 6 y siguientes) | Requisitos **v1** restantes, entre ellos el proveedor de costes (RF-GAS-57), que llega con el primer módulo que origina costes; cada pantalla `web + app` nueva se entrega en los dos clientes | — |
+| 4 · Listas y Gastos en la aplicación | Pantallas `web + app` de §6, widgets nativos, cámara nativa, avisos push y captura sin conexión (RF-GAS-75) | Un ticket fotografiado sin cobertura se procesa al volver la conexión, en un dispositivo real. Al cerrar esta fase se hace la migración definitiva y se apaga killbill (`0008`, punto 6) |
+| Posteriores (fase 6 y siguientes) | Requisitos **v1** restantes, entre ellos «pasar a compartido» (RF-GAS-08), «cerrar para liquidar» (RF-GAS-42), las herramientas MCP (RF-GAS-58) y el proveedor de costes (RF-GAS-57), que llega con el primer módulo que origina costes; cada pantalla `web + app` nueva se entrega en los dos clientes | — |
 
 Definición de «terminado» para Gastos: contrato + servidor + web + pantallas de la aplicación marcadas `web + app` + textos en `es`.
 
@@ -1262,10 +1266,10 @@ Definición de «terminado» para Gastos: contrato + servidor + web + pantallas 
 
 ## 11. Preguntas abiertas para el usuario
 
-1. **Alcance del corte MVP**: como la decisión firme es paridad funcional con killbill, están en el MVP la importación CSV, la exportación, la analítica (con el alcance de killbill), «pasar a compartido» y «cerrar para liquidar», igual que en `00-vision-y-alcance.md` §7.1. Si alguna **no** la usas, dilo y baja a v1: acorta la fase 2. El proveedor de costes (RF-GAS-57) queda en v1.
+1. **Alcance del corte MVP**. *Resuelta (`0008`, punto 3):* se quedan en el MVP la importación CSV, la exportación y la analítica (con el alcance de killbill); bajan a v1 «pasar a compartido» (RF-GAS-08), «cerrar para liquidar» (RF-GAS-42) y las herramientas MCP (RF-GAS-58). El proveedor de costes (RF-GAS-57) sigue en v1.
 2. **Menores y miembros sin cuenta**: por defecto quedan fuera del reparto y se añaden a mano o por pesos. ¿Te sirve, o prefieres directamente los tutores (RF-GAS-19) en el MVP?
 3. **Diferencia entre líneas e importe**: se prorratea en proporción (RF-GAS-27) en vez de cargarla a una persona. ¿De acuerdo, o prefieres repartirla a partes iguales?
-4. **Liquidaciones de 0 € y «Archivar historial»**: se descartan, junto con la lista de «actividad reciente sin pagar». ¿Las usas?
+4. **Liquidaciones de 0 € y «Archivar historial»**. *Resuelta (`0008`, punto 5):* se descartan, junto con la lista de «actividad reciente sin pagar»; no se migran y el importador las lista en su informe (`A-SETTLEMENT-ZERO`).
 5. **Quién puede tocar gastos ajenos**: se conserva que cualquier `MEMBER` edite y borre cualquier gasto del hogar. ¿Lo restringimos al autor y a los administradores?
 6. **Quién gestiona categorías y presupuestos**: categorías solo `ADMIN` (como hoy), presupuestos cualquier `MEMBER`. ¿Correcto?
 7. **Salida de un miembro con saldo pendiente**: se permite y queda visible como «ex miembro». ¿Prefieres impedir la salida hasta saldar?
@@ -1278,9 +1282,9 @@ Definición de «terminado» para Gastos: contrato + servidor + web + pantallas 
 14. *Resuelta (no era para el usuario).* El núcleo ofrece `attachments.copyToHousehold` para pasar el ticket de un hogar a otro del mismo usuario (RF-GAS-08 CA6; `01-nucleo.md` RF-NUC-78), `recordCost` deja el coste `UNLINKED` con aviso si el proveedor rechaza con `PolicyError` o `ForbiddenError` (§8.1; `01-nucleo.md` RF-NUC-129) y el registrador MCP admite recursos y *prompts* (§5.6; RF-NUC-146).
 15. **Qué pantallas quieres en el móvil**: en la aplicación están el inicio, el alta con ticket, el detalle y la edición, los saldos, las liquidaciones y los presupuestos. Analítica, series recurrentes, categorías, etiquetas, importación, exportación y ajustes quedan `solo web` (se abren en el navegador). ¿Echas en falta alguna en la aplicación, por ejemplo la analítica?
 16. **Qué se puede hacer sin cobertura**: solo apuntar un gasto rápido y fotografiar un ticket para leerlo después. Editar, borrar y saldar exigen conexión. ¿Suficiente?
-17. **Texto de los avisos push**: por defecto el aviso dice solo «Gastos · Tienes un aviso nuevo» y el detalle se ve al abrir, porque el texto pasa por Expo, Google y Apple. ¿Prefieres que tu instancia envíe el texto completo («Ana dice que te ha pagado 40,00 €») con `FOGARR_PUSH_CONTENT=full`?
+17. **Texto de los avisos push**. *Resuelta (`0008`, punto 7):* activos con contenido genérico por defecto: el aviso dice solo «Gastos · Tienes un aviso nuevo» y el detalle se ve al abrir.
 18. **Tickets en cola y purga de 24 h** (también para el núcleo): un ticket subido desde la cola que nadie revisa en 24 h pierde su adjunto por la purga de adjuntos sin enlace. Alternativa: que el escaneo mantenga vivo el adjunto (enlazándolo a la entidad `receiptScan`) hasta que se guarde o se descarte, con una purga propia más larga. ¿Compensa?
-19. **Invitados y aplicación**: los invitados de un viaje (`EPHEMERAL`) no pueden emparejar la aplicación; usan la web desde el navegador del móvil, incluida la foto del ticket. ¿Aceptable para los viajes con amigos?
+19. **Invitados y aplicación**. *Sin objeto por ahora (`0008`, punto 4):* los hogares efímeros con invitados están aplazados sin fecha; la pregunta vuelve si se retoman.
 
 ---
 
@@ -1362,7 +1366,7 @@ Estado: **C** se conserva · **G** se generaliza o mejora · **D** se descarta.
 | Editar y borrar gasto; cualquier miembro activo sobre cualquier gasto | RF-GAS-04, 05, §7 | C |
 | Editar desde la web degrada la estrategia a `CUSTOM` | RF-GAS-04 | D: defecto; el cliente envía la estrategia |
 | Listado mezclado con liquidaciones, filtros en cliente | RF-GAS-07 | G: en servidor, paginado, más filtros |
-| Promocionar personal a compartido, irreversible | RF-GAS-08 | G: se eligen reparto y pagador; se revisa la categoría |
+| Promocionar personal a compartido, irreversible | RF-GAS-08 | G (v1; fuera del MVP por `0008`): se eligen reparto y pagador; se revisa la categoría |
 | Bloqueo en `SETTLING`/`ARCHIVED` solo en la interfaz y al crear | RF-GAS-09 | G: aplicado en servidor |
 | Pagador cualquiera; inválido ignorado al crear | RF-GAS-10 | G: siempre validado |
 | `EQUAL` entre todos los miembros activos | RF-GAS-11 | G: participantes explícitos |
@@ -1415,9 +1419,9 @@ Estado: **C** se conserva · **G** se generaliza o mejora · **D** se descarta.
 | Sin cancelación ni anulación | RF-GAS-39, 40 | NUEVO |
 | — | RF-GAS-41 pagos por receptor o administrador | NUEVO |
 | Métodos `CASH`, `BIZUM`, `TRANSFER` | RF-GAS-37 | G: añade `OTHER`, activables por hogar |
-| Liquidación de 0 € «Archivar historial» | — | D: artificio; ver pregunta 4 |
+| Liquidación de 0 € «Archivar historial» | — | D: artificio; descarte confirmado por el usuario (`0008`, punto 5) |
 | «Actividad reciente sin pagar» y cortes por última liquidación | RF-GAS-56 CA1 | D: dos criterios incoherentes |
-| «Cerrar para liquidar»: solo las deudas de quien pulsa | RF-GAS-42 | G: plan completo |
+| «Cerrar para liquidar»: solo las deudas de quien pulsa | RF-GAS-42 | G (v1; fuera del MVP por `0008`): plan completo |
 | Liquidar y confirmar en espacios archivados | RF-GAS-09 | D: archivado es solo lectura en todo fogarr |
 | Historial y detalle; «Gastos cubiertos» | RF-GAS-43 | C sin «gastos cubiertos» (D, `settlementId` obsoleto) |
 | Pendientes no descontadas de la deuda mostrada | RF-GAS-35 CA4 | G |
@@ -1454,8 +1458,8 @@ Estado: **C** se conserva · **G** se generaliza o mejora · **D** se descarta.
 | Analítica: 6 meses, categorías, saldo, top 5, top 15 productos | RF-GAS-55 | G: servidor, rango, por miembro, personal |
 | Panel: saldo, confirmar pagos, resumen del mes, recientes | RF-GAS-56 | C (widgets, en web y en aplicación) |
 | Solo web adaptable; sin aplicación en tiendas, sin push y sin uso sin conexión | §6, §6.6, §8.4, RF-GAS-75 | NUEVO: aplicación de Android e iOS con cámara nativa, avisos push y captura sin conexión |
-| MCP: 7 herramientas de gastos y liquidaciones, 3 de consulta, `parse_receipt` | RF-GAS-58 | G: hogar explícito, líneas y adjunto en el alta |
-| MCP por HTTP interno a `localhost` | RF-GAS-58 | D: llamada directa a servicios |
+| MCP: 7 herramientas de gastos y liquidaciones, 3 de consulta, `parse_receipt` | RF-GAS-58 | G (v1; fuera del MVP por `0008`): hogar explícito, líneas y adjunto en el alta |
+| MCP por HTTP interno a `localhost` | RF-GAS-58 | D (v1): llamada directa a servicios |
 | Token MCP no revocable con acceso total | Núcleo | D: claves de API del núcleo |
 | `ping`, `list_spaces`; herramientas de listas | Núcleo / `lists` | Fuera de este módulo |
 | MCP: 2 recursos (`spaces`, `budget-summary`) y 3 *prompts* (`monthly_report`, `settle_up_guide`, `shopping_trip`) | §5.6, `01-nucleo.md` RF-NUC-146, `03-listas.md` §5.3 | G (v1): `spaces` → núcleo (`fogarr://households`); `budget-summary`, `monthly_report` y `settle_up_guide` → Gastos; `shopping_trip` → Listas |
@@ -1475,7 +1479,7 @@ Lo que Gastos aporta a `apps/server/scripts/import-killbill/` y lo que un lector
 - **`splitStrategy`**: se infiere siempre a partir de líneas y partes; el valor guardado en killbill no es fiable (kb03 §11.5). Solo afecta a recálculos futuros (RF-GAS-17). Regla e informe de cambios: `07` §4.5.
 - **Categoría nula** → `other`. Categorías y etiquetas de otro ámbito se clonan en el hogar del gasto (`07` §3.5); las etiquetas se fusionan por `nameNormalized` en todos los hogares (`07` §4.12).
 - **Líneas de ticket**: `lineTotal` → `totalCents`; `assignedToId` → una fila de `expenses_receipt_line_assignee` (`07` §4.7).
-- **Liquidaciones**: las tres de killbill por nombre; `createdByMemberId` = deudor; `resolvedAt = updatedAt` y `resolvedByMemberId` = receptor en las resueltas. **Las de importe 0 no se migran** (`CHECK (amountCents > 0)`, RF-GAS-37 CA5): se listan en el informe con `A-SETTLEMENT-ZERO` (`07` §4.8; pregunta 4).
+- **Liquidaciones**: las tres de killbill por nombre; `createdByMemberId` = deudor; `resolvedAt = updatedAt` y `resolvedByMemberId` = receptor en las resueltas. **Las de importe 0 no se migran** (`CHECK (amountCents > 0)`, RF-GAS-37 CA5): se listan en el informe con `A-SETTLEMENT-ZERO` (`07` §4.8; descarte confirmado en `0008`, punto 5).
 - **Presupuestos**: cada fila mensual pasa a ser una regla de un mes; la más reciente de cada categoría queda indefinida solo si es del mes de la migración o del anterior (`07` §4.10; pregunta 8).
 - **Series**: contenido y partes tomados del gasto plantilla; `interval` → `unit` + `every = 1`; `isActive` → `status`; sin plantilla → `ENDED` (`07` §4.11).
 - **Libro mayor**: no se copia; se regenera y se compara al céntimo con el de killbill, incluidos ex miembros (`07` §4.9 y §8.6, V-1 y V-2). Si falla, la importación entera se revierte.

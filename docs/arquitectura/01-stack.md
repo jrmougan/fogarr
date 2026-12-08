@@ -65,7 +65,7 @@ Razones:
 Se elige **Hono 5.0.0** con **`@hono/node-server` 2.1.11** por tres motivos:
 
 1. **El marco HTTP queda reducido a pegamento sustituible.** oRPC se monta por su adaptador `fetch` (`@orpc/openapi/fetch`), Better Auth por `auth.handler(request)` y MCP por el transporte web estándar del SDK. Lo único que es propio de Hono son el enrutado, cuatro *middlewares* y el servidor de estáticos; cambiar a Fastify sería reescribir un fichero (`apps/server/src/app.ts`).
-2. **Rama 5 y no rama 4.** La nota de publicación de Hono 5 fija el fin de la rama 4 (solo seguridad, hasta finales de abril de 2027), antes de que fogarr llegue a terceros; empezar en la 4 garantizaba una migración mayor en plena construcción. El uso que hace fogarr de Hono no toca ninguna de las API retiradas en la 5, y `@hono/node-server` 2.x declara compatibilidad con ambas (`hono: ^4 || ^5.0.0-0`). **Repliegue documentado**: si el esqueleto topase con un defecto de la 5.0.x, se fija `hono` 4.13.24 sin cambiar código.
+2. **Rama 5 y no rama 4.** La nota de publicación de Hono 5 fija el fin de la rama 4 (solo seguridad, hasta finales de abril de 2027), antes de que fogarr llegue a terceros; empezar en la 4 garantizaba una migración mayor en plena construcción. El uso que hace fogarr de Hono no toca ninguna de las API retiradas en la 5, y `@hono/node-server` 2.x declara compatibilidad con ambas (`hono: ^4 || ^5.0.0-0`). **Repliegue documentado**: si el esqueleto topase con un defecto de la 5.0.x, se fija `hono` 4.13.24 sin cambiar código. **Confirmado por el usuario** (`docs/decisiones/0008-decisiones-de-alcance.md`, punto 2): fogarr se queda en la 5.0.0; el repliegue sigue siendo solo una salida ante un defecto, no una alternativa abierta.
 3. **El servidor no contiene React ni JSX.** Desaparecen `instrumentation.ts`, `import "server-only"`, `--conditions=react-server`, `proxy.ts` y `next.config.ts`.
 
 ### 2.3 Clientes: web React + Vite y aplicación Expo, dos interfaces sobre paquetes compartidos (revisada)
@@ -349,7 +349,7 @@ La fuente es el bloque `minimumReleaseAgeExclude` de `pnpm-workspace.yaml` (con 
 | Paquetes | Motivo | Retirada |
 |---|---|---|
 | `oxlint` 1.97.0 y sus binarios `@oxlint/binding-*`; `use-intl` | Versiones exactas fijadas en el apartado 3 que eran más recientes que el umbral al crear el repositorio | Con el bloque entero |
-| `hono` 5.0.0 | Rama mayor publicada el mismo día en que se adoptó (apartado 2.2). Es la excepción de más riesgo: se revisó el paquete publicado y existe repliegue a 4.13.24, pero la elección de rama está **pendiente de confirmación del usuario** (`99-preguntas-abiertas.md`, AR-1) | Con el bloque entero, o antes si se elige la rama 4 |
+| `hono` 5.0.0 | Rama mayor publicada el mismo día en que se adoptó (apartado 2.2). Es la excepción de más riesgo: se revisó el paquete publicado y existe repliegue a 4.13.24. La rama está **confirmada por el usuario** (`docs/decisiones/0008-decisiones-de-alcance.md`, punto 2; cierra AR-1) | Con el bloque entero |
 | `vite` 8.4.2 | Versión fijada al crear `apps/web` | Con el bloque entero |
 | `radix-ui` 1.8.4 y sus paquetes `@radix-ui/*` (unos 55) | El metapaquete fija versiones exactas de todos ellos, publicadas a la vez | Con el bloque entero |
 

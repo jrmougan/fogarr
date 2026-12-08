@@ -10,6 +10,8 @@
 > **Revisión 2 (web + Android + iOS).** La migración es una operación **solo de servidor**: no añade procedimientos al contrato `/api/v1` ni pantallas a la web o a la aplicación móvil. Lo que la nueva arquitectura cambia para este documento (rutas de código del monorepo, ausencia de PWA y de Web Push, emparejamiento de dispositivos, sincronización de la aplicación) está recogido en cada apartado y resumido en el apartado 12.
 >
 > **Cambio de servidor (decisión 0003).** El servidor pasa a ser un proceso Node con Hono y la web, una SPA de React + Vite (`apps/web`) que ese mismo servidor sirve como ficheros estáticos. Para la migración no cambia ninguna regla de transformación, verificación ni paso del corte con efecto sobre los datos: cambia **cómo se empaqueta y se ejecuta la herramienta** (CLI compilada con esbuild, sin `tsx` en el contenedor, y `mysql2` solo en la imagen `importer`; apartados 8.1 y 9) y cómo se prueba la lectura por la API (8.6). La web sigue autenticándose con la cookie de sesión del mismo origen y la aplicación, con su credencial de dispositivo.
+>
+> **Decisiones de alcance (`docs/decisiones/0008-decisiones-de-alcance.md`, 2026-12-08).** Cambian tres cosas de este documento. (1) **El corte ya no se hace con la web sola**: killbill sigue en producción hasta el final de la fase 4 (aplicación con Listas y Gastos) y la migración definitiva se ejecuta entonces; antes solo hay migraciones de ensayo (apartados 9 y 12). (2) **Los hogares efímeros con invitados quedan aplazados sin fecha**: los espacios `EPHEMERAL` de killbill se migran como hogares `GROUP` archivados (4.1 y 4.3). (3) **Las liquidaciones de 0 € y «Archivar historial» se descartan**, confirmado por el usuario: no se migran y se listan en el informe (4.8). Además, el servidor MCP baja a v1: en el corte no hay punto MCP en fogarr (5 y 9.5).
 
 ## 1. Objetivo y principios
 
@@ -28,7 +30,7 @@ Principios de diseño:
 | Las partes (`Split`) persistidas son la verdad contable | Se copian tal cual. **Nunca** se recalculan a partir de `splitStrategy` ni de las líneas de ticket |
 | El libro mayor es derivable | No se copia: se regenera en destino y se usa como prueba de paridad |
 | Identificadores conservados | Toda fila migrada conserva su `id`; las filas nuevas llevan identificador determinista (apartado 3.1). Es lo que hace idempotente la importación |
-| Las credenciales efímeras no se migran | Invitaciones, sesiones, tokens MCP y enlaces de invitado se reemiten |
+| Las credenciales efímeras no se migran | Invitaciones y sesiones se reemiten. Los tokens MCP se sustituirán por claves de API cuando exista el servidor MCP (v1). Los enlaces de invitado no se reemiten: la entrada de invitados está aplazada |
 | Anomalía contable = parada | Un dato que impide garantizar la paridad detiene la importación antes de escribir nada |
 | Sin efectos secundarios | La importación no emite eventos, no envía notificaciones (ni dentro de la aplicación, ni push, ni correo) y no encola trabajos |
 | Solo servidor | La herramienta es un comando de la CLI del servidor. No pasa por `/api/v1`, no cambia el contrato ni `API_REVISION` y no existe como pantalla en ningún cliente. Los datos migrados se ven igual en la web y en la aplicación porque ambas leen la misma API |
@@ -114,10 +116,10 @@ En killbill un gasto compartido puede apuntar a una categoría o etiqueta person
 | killbill | fogarr | Transformación |
 |---|---|---|
 | `id` | `id` | Igual |
-| `name` | `name` | Si es `NULL`: «Mi hogar» (`HOME`), «Mi grupo» (`GROUP`), «Mi viaje» (`EPHEMERAL`) |
-| `type` | `type` | `COUPLE` → `HOME`; `GROUP` → `GROUP`; `EPHEMERAL` → `EPHEMERAL`; `INDIVIDUAL` no debería existir como fila (bloqueante `B-SPACE-INDIVIDUAL` si aparece) |
-| `status` | `status` | Igual (`ACTIVE`, `SETTLING`, `ARCHIVED`) |
-| `archivedAt`, `expiresAt`, `createdAt` | ídem | Instantes |
+| `name` | `name` | Si es `NULL`: «Mi hogar» (`HOME`), «Mi grupo» (`GROUP`), «Mi viaje» (espacio `EPHEMERAL` de origen) |
+| `type` | `type` | `COUPLE` → `HOME`; `GROUP` → `GROUP`; `EPHEMERAL` → `GROUP`, archivado (véase «Espacios efímeros» abajo); `INDIVIDUAL` no debería existir como fila (bloqueante `B-SPACE-INDIVIDUAL` si aparece) |
+| `status` | `status` | Igual (`ACTIVE`, `SETTLING`, `ARCHIVED`). Un espacio `EPHEMERAL` de origen queda siempre `ARCHIVED` |
+| `archivedAt`, `expiresAt`, `createdAt` | ídem | Instantes. En un espacio `EPHEMERAL` de origen: `archivedAt` es el de origen o, si era `NULL`, el instante de la importación; `expiresAt` queda a `NULL` |
 | `createdById` | `createdByUserId` | Igual |
 | `code` | — | No se migra |
 | — | `timezone` | `--timezone` (por defecto `Europe/Madrid`) |
@@ -125,11 +127,13 @@ En killbill un gasto compartido puede apuntar a una categoría o etiqueta person
 | — | `updatedAt` | `createdAt` |
 | — | `syncRevision` | Valor inicial del esquema en una instancia vacía. Si la instancia ya tenía dispositivos emparejados, véase 8.3 («Réplicas de la aplicación») |
 
-Además, por cada hogar se insertan las filas de `core_household_module` según `defaultEnabled[type]` de la política del núcleo (un `HOME` recibe todos los módulos; `GROUP` y `EPHEMERAL`, los suyos). Si en el origen hay más de un espacio `COUPLE`, todos pasan a `HOME` (decisión abierta 2 de `03-tenancy-y-seguridad.md`); el informe los lista para que el usuario desactive módulos o los archive.
+Además, por cada hogar se insertan las filas de `core_household_module` según `defaultEnabled[type]` de la política del núcleo (un `HOME` recibe todos los módulos; un `GROUP`, los suyos, también cuando procede de un espacio efímero).
+
+**Espacios efímeros** (decisión `0008`, punto 4). fogarr no crea hogares `EPHEMERAL` ni miembros `GUEST` mientras esa función siga aplazada, así que la migración tampoco los crea. Cada espacio `EPHEMERAL` de killbill, esté como esté en el origen, se migra como un hogar `GROUP` en estado `ARCHIVED`: conserva `id`, nombre, miembros, gastos, partes, liquidaciones y tickets, y sus saldos entran en la verificación como los de cualquier otro hogar. `expiresAt` no se conserva (la restricción `CHECK` solo lo admite en `EPHEMERAL`); su valor de origen se anota en el informe. Sus invitados pasan a `LIMITED` (4.3). Cada hogar convertido se lista con el aviso `A-EPHEMERAL-ARCHIVED` (hogar, estado y `expiresAt` de origen, saldos pendientes), para que el usuario sepa cuáles quedaron de solo lectura con deudas abiertas; un `OWNER` puede reabrirlo después como un `GROUP` normal (`01-nucleo.md` RF-NUC-25). Si en el origen hay más de un espacio `COUPLE`, todos pasan a `HOME` (decisión abierta 2 de `03-tenancy-y-seguridad.md`); el informe los lista para que el usuario desactive módulos o los archive.
 
 **Hogares personales (no existen en el origen).** Por cada `User` con `isGuest = false` se crea un hogar `PERSONAL` (`id = p_<userId>`, `name = "Personal"`, `status = ACTIVE`, `createdByUserId = userId`, `createdAt = User.createdAt`) con un único miembro `pm_<userId>` de rol `OWNER`, y sus módulos por defecto. Recibe los gastos, categorías, etiquetas, presupuestos, series y listas personales del usuario.
 
-**Invitados con datos personales.** Un usuario con `isGuest = true` no recibe hogar personal (`01-nucleo.md` RF-NUC-20). Si alguna fila con `ownerId` informado y sin columna de grupo pertenece a un invitado (lista, etiqueta, categoría, presupuesto, serie o gasto personal), no tiene destino: bloqueante `B-GUEST-PERSONAL`, con la lista de filas. Se espera cero casos, porque la interfaz de killbill no ofrece lo personal a los invitados; si aparece alguno se resuelve en killbill (convirtiendo al invitado en cuenta o borrando esos datos) y se repite la simulación. Un invitado que se convierte en cuenta **después**, ya en fogarr, recibe su hogar `PERSONAL` en ese momento (`01-nucleo.md` RF-NUC-52).
+**Invitados con datos personales.** Un usuario con `isGuest = true` no recibe hogar personal (`01-nucleo.md` RF-NUC-20). Si alguna fila con `ownerId` informado y sin columna de grupo pertenece a un invitado (lista, etiqueta, categoría, presupuesto, serie o gasto personal), no tiene destino: bloqueante `B-GUEST-PERSONAL`, con la lista de filas. Se espera cero casos, porque la interfaz de killbill no ofrece lo personal a los invitados; si aparece alguno se resuelve en killbill (convirtiendo al invitado en cuenta o borrando esos datos) y se repite la simulación. Un invitado que se convierte en cuenta **después**, ya en fogarr, recibe su hogar `PERSONAL` en ese momento (`01-nucleo.md` RF-NUC-52, hoy en prioridad «futuro»: mientras siga aplazado, un invitado migrado conserva su historial pero no puede entrar).
 
 ### 4.2 `User` → `core_user` + `core_account`
 
@@ -157,11 +161,11 @@ Si no queda ningún usuario con `isInstanceAdmin = true`, bloqueante `B-NO-ADMIN
 | `userId` | `userId` | Igual |
 | — | `displayName` | `User.name` |
 | — | `avatar` | `User.avatar` |
-| `role` | `role` | `OWNER`/`ADMIN`/`MEMBER` iguales. `GUEST` se conserva solo si el hogar es `EPHEMERAL`; en otro tipo pasa a `LIMITED` con aviso `A-GUEST-ROLE` |
+| `role` | `role` | `OWNER`/`ADMIN`/`MEMBER` iguales. `GUEST` pasa siempre a `LIMITED` con aviso `A-GUEST-ROLE`: ningún hogar de destino es `EPHEMERAL` (4.1), único tipo que admitiría ese rol |
 | `status` | `status` | Igual. **Se migran también `LEFT` y `REMOVED`**: la contabilidad histórica los referencia |
 | `leftAt`, `createdAt`, `updatedAt` | ídem | Exactos |
 | `joinedAt` | `joinedAt` | Exacto, salvo empates dentro de un mismo hogar (véase «Orden canónico» abajo) |
-| `guestTokenHash` | — | `NULL`: el enlace se regenera (apartado 5) |
+| `guestTokenHash` | — | `NULL`: no se migra ni se regenera (apartado 5) |
 
 **Orden canónico (desempate).** El céntimo sobrante de un reparto va a los primeros miembros en orden canónico. killbill ordena por `joinedAt` ascendente y, a igualdad, por `userId` (`src/lib/membership.ts`); fogarr, por `joinedAt` y, a igualdad, por `Member.id` (`01-nucleo.md` RF-NUC-30, `02-gastos.md` RF-GAS-16). `Member.id` es el `Membership.id`, que en las filas del *backfill* es un hash y **no** conserva el orden de `userId`; y el *backfill* fijó `joinedAt = User.createdAt`, de modo que los empates son posibles. Regla: en cada hogar, la herramienta ordena todas las pertenencias (activas o no) por `(joinedAt, userId)`, que es el orden de killbill, y recorre la lista; si un `joinedAt` no es estrictamente posterior al migrado para la fila anterior, lo sustituye por el de la fila anterior **más 1 ms**. El resultado es una secuencia estrictamente creciente cuyo orden por `(joinedAt, Member.id)` coincide con el de killbill, sin tocar la regla de desempate de fogarr. Cada fila ajustada se anota en el aviso `A-JOINEDAT-TIE` (hogar, miembro, milisegundos añadidos). Sin empates no se altera nada. Los miembros de los hogares personales no se ven afectados (un solo miembro).
 
@@ -313,7 +317,7 @@ Reglas:
 1. **Histórico**: cada fila mensual se convierte en una regla de un mes exacto. Así un mes pasado muestra en fogarr el mismo límite que mostraba en killbill, y los meses en que no se fijó presupuesto siguen sin él.
 2. **Regla vigente** (propuesta de la pregunta 8 de `02-gastos.md`, pendiente de confirmación del usuario): para cada par (hogar, categoría), si la fila más reciente corresponde al **mes civil de la migración o al anterior**, se migra con `validTo = NULL` y pasa a ser la regla indefinida. Si es más antigua, queda cerrada como el resto: ese presupuesto ya no se estaba usando.
 3. **Colisiones**: dos filas que acaben con el mismo `(householdId, categoryId, validFrom)` (posible tras un clon de categoría o una violación del XOR): se conserva la de `updatedAt` más reciente y la otra se omite con `A-BUDGET-SKIPPED`. Con la regla 1 no hay solapes entre reglas de una categoría.
-4. Un presupuesto en un hogar `EPHEMERAL` se migra y se anota (`A-POLICY`), aunque la política de fogarr no permita crear nuevos.
+4. Un presupuesto de un espacio `EPHEMERAL` de origen se migra como los demás: su hogar de destino es `GROUP` (4.1), que sí admite presupuestos. Queda de solo lectura, porque el hogar se migra archivado.
 
 El informe lista las reglas que quedan indefinidas, para que el usuario las revise tras el corte.
 
@@ -385,12 +389,12 @@ Listas es el único módulo de nivel `replica` sin conexión (`05-clientes-y-api
 | `InviteCode` (códigos de registro) | fogarr no tiene códigos de registro; el alta se rige por `FOGARR_REGISTRATION` e invitaciones a un hogar | Nada |
 | `Couple.code` (código eterno para unirse) | Credencial sin caducidad ni revocación; fogarr solo admite enlaces con hash y caducidad | Emitir invitaciones nuevas |
 | `GroupInvite` | Credencial efímera; el hash depende del formato de token de killbill | Emitir invitaciones nuevas |
-| `Membership.guestTokenHash` | Ídem. El invitado y su historial sí se migran | Regenerar el enlace personal del invitado |
+| `Membership.guestTokenHash` | Ídem. El invitado y su historial sí se migran | Nada: la entrada de invitados está aplazada sin fecha y el enlace no se regenera |
 | Sesiones (JWT) | fogarr usa sesiones en base de datos; `JWT_SECRET` no se traslada | Volver a iniciar sesión en la web, una vez |
-| Dispositivos móviles | killbill no tiene aplicación nativa ni credenciales de dispositivo: no hay nada que copiar a `core_device` | Cuando la aplicación esté disponible, instalarla y emparejarla desde `/account/devices` (código QR) o desde el propio móvil (apartado 12) |
-| Acceso directo de killbill en la pantalla de inicio (PWA mínima: manifiesto sin *service worker*) | Vive en cada móvil, no en el servidor. La web de fogarr no lleva *service worker* ni se ofrece como PWA (`01-stack.md` §2) | Borrar el acceso directo antiguo; usar la web desde el navegador y, cuando exista, la aplicación |
+| Dispositivos móviles | killbill no tiene aplicación nativa ni credenciales de dispositivo: no hay nada que copiar a `core_device` | En el corte, instalar la aplicación (TestFlight, prueba interna de Google Play o APK) y emparejarla desde `/account/devices` (código QR) o desde el propio móvil (apartado 12) |
+| Acceso directo de killbill en la pantalla de inicio (PWA mínima: manifiesto sin *service worker*) | Vive en cada móvil, no en el servidor. La web de fogarr no lleva *service worker* ni se ofrece como PWA (`01-stack.md` §2) | Borrar el acceso directo antiguo; usar la aplicación y, para lo demás, la web desde el navegador |
 | Suscripciones push | killbill no tiene notificaciones push | Nada. El *token* push se registra solo al emparejar la aplicación |
-| **Tokens MCP** | killbill no los almacena (JWT firmados sin registro): no hay nada que copiar | Crear una clave de API `fgr_…` en `/account` y actualizar el agente. Cambian también los nombres de las herramientas (`expenses_…`, `lists_…`), así que la configuración del agente se revisa igualmente |
+| **Tokens MCP** | killbill no los almacena (JWT firmados sin registro): no hay nada que copiar | En el corte, nada: fogarr no tiene servidor MCP hasta v1 (`0008`, punto 3) y los agentes dejan de funcionar al apagar killbill. Cuando llegue: crear una clave de API `fgr_…` en `/account` y actualizar el agente; cambian también los nombres de las herramientas (`expenses_…`, `lists_…`) |
 | Libro mayor | Derivable; se regenera y se compara (4.9) | Nada |
 | `User.pin` | Sin uso | Nada |
 | `Category.color`, `bgColor`, `labelEn`; `minorUnit` | Sin equivalente (clases Tailwind, patrón `label`/`labelEn` descartado, columna que nadie lee) | Nada |
@@ -497,7 +501,8 @@ Dos ficheros en `<report-dir>/<fecha>/`: `report.json` (para comparar ejecucione
 5. **Saldos por hogar y miembro**: referencia de killbill, saldo en fogarr, diferencia.
 6. Ficheros: referenciados, migrados, ausentes, huérfanos, bytes de origen y de destino.
 7. Usuarios: con contraseña migrada, sin contraseña, invitados.
-8. Acciones manuales pendientes (invitaciones que reemitir, claves de API, hogares que revisar, usuarios que deben emparejar su móvil).
+8. Acciones manuales pendientes (invitaciones que reemitir, hogares que revisar —entre ellos los efímeros migrados como archivados—, usuarios que deben emparejar su móvil).
+9. Lo que no se migra por decisión del usuario (`0008`): liquidaciones de 0 € (`A-SETTLEMENT-ZERO`) y la condición de efímero de los espacios (`A-EPHEMERAL-ARCHIVED`).
 
 Por la norma de registro de `04-convenciones.md`, la salida por consola solo muestra agregados y códigos; los importes por persona están únicamente en el fichero de informe, que se identifica por `memberId` y nombre visible, sin correos.
 
@@ -518,7 +523,7 @@ Bloqueantes: detienen la importación con código `1`.
 | `B-FK` | Toda clave ajena contable (`paidById`, `Split.userId`, `fromUserId`, `toUserId`, `expenseId`) apunta a una fila existente |
 | `B-LEDGER-DRIFT` (P-07) | En el origen, el saldo por fórmula y el saldo del libro mayor coinciden para cada miembro (definiciones en 8.6). Si no coinciden, killbill ya está descuadrado: se corrige allí con su `scripts/reconcile-ledger.ts` o se relanza con `--accept-source-drift`, que toma **la fórmula** como referencia y deja las diferencias en el informe |
 
-Avisos (no detienen): `A-MEMBER-SYNTH`, `A-XOR-BOTH`, `A-XOR-NONE`, `A-VISIBILITY`, `A-CROSS-REF`, `A-GUEST-ROLE`, `A-EMPTY-SPACE`, `A-OWNER-PROMOTED`, `A-JOINEDAT-TIE`, `A-PERSONAL-PAYER`, `A-SPLIT-MATERIALIZED`, `A-STRATEGY-CHANGED`, `A-OCCURRENCE-DUP`, `A-LINE-ASSIGNEE`, `A-SETTLEMENT-ZERO`, `A-BUDGET-SKIPPED`, `A-SERIES-NO-TEMPLATE`, `A-CATEGORY-MERGED`, `A-TAG-MERGED`, `A-POLICY`, `A-FINGERPRINT`, `A-TRUNCATED`, `A-ITEM-QUANTITY`, `A-AISLE-UNKNOWN`, `A-RECEIPT-URL`, `A-RECEIPT-MISSING`, `A-NO-PASSWORD`, `A-NUL`, `A-STALE`, `A-DEVICES-PAIRED`.
+Avisos (no detienen): `A-MEMBER-SYNTH`, `A-XOR-BOTH`, `A-XOR-NONE`, `A-VISIBILITY`, `A-CROSS-REF`, `A-GUEST-ROLE`, `A-EPHEMERAL-ARCHIVED`, `A-EMPTY-SPACE`, `A-OWNER-PROMOTED`, `A-JOINEDAT-TIE`, `A-PERSONAL-PAYER`, `A-SPLIT-MATERIALIZED`, `A-STRATEGY-CHANGED`, `A-OCCURRENCE-DUP`, `A-LINE-ASSIGNEE`, `A-SETTLEMENT-ZERO`, `A-BUDGET-SKIPPED`, `A-SERIES-NO-TEMPLATE`, `A-CATEGORY-MERGED`, `A-TAG-MERGED`, `A-POLICY`, `A-FINGERPRINT`, `A-TRUNCATED`, `A-ITEM-QUANTITY`, `A-AISLE-UNKNOWN`, `A-RECEIPT-URL`, `A-RECEIPT-MISSING`, `A-NO-PASSWORD`, `A-NUL`, `A-STALE`, `A-DEVICES-PAIRED`.
 
 El control previo calcula además, sin escribir, todo lo que la carga va a decidir por su cuenta, para que la simulación lo muestre: empates de `joinedAt` y su ajuste (4.3), estrategias inferidas que cambian (4.5), fusiones de etiquetas y de categorías por clave normalizada en **todos** los hogares (4.4, 4.12), liquidaciones de 0 € omitidas (4.8) y presupuestos que quedan como regla indefinida (4.10).
 
@@ -559,28 +564,30 @@ Condición: las cuatro son **idénticas** (enteros, diferencia exactamente 0), s
 
 **V-7 · Acceso**: usuarios con hash en origen = filas `core_account` de credenciales. La prueba real de inicio de sesión es manual (9.3, paso 7), porque la herramienta no conoce las contraseñas.
 
-**Prueba automatizada de la propia herramienta.** `apps/server/scripts/import-killbill/` incluye un test de integración (Vitest, contra PostgreSQL real, sobre el código fuente y no sobre el paquete compilado; `mysql2` es dependencia de desarrollo del servidor) con un volcado MySQL de ejemplo que contiene, como mínimo: un espacio de dos, uno de cuatro con un miembro `LEFT` que pagó gastos, un gasto antiguo sin partes, un importe impar a partes iguales, un ticket repartido por líneas con descuento negativo, liquidaciones en los tres estados y una de importe 0 (que debe quedar omitida con `A-SETTLEMENT-ZERO`), un gasto compartido con categoría personal, un gasto sin categoría, un gasto cuyo `splitStrategy` guardado contradice sus partes, etiquetas duplicadas que solo difieren en mayúsculas y tildes (en un hogar compartido y en uno personal), dos miembros de un mismo espacio con `joinedAt` idéntico cuyos `Membership.id` ordenan al revés que sus `userId`, una serie mensual con plantilla repartida de forma desigual, presupuestos de varios meses de una misma categoría, una lista con pasillos de las nueve claves y un `receiptUrl` cuyo fichero falta. El test comprueba V-1 a V-6 y la idempotencia (dos ejecuciones seguidas, la segunda sin cambios).
+**Prueba automatizada de la propia herramienta.** `apps/server/scripts/import-killbill/` incluye un test de integración (Vitest, contra PostgreSQL real, sobre el código fuente y no sobre el paquete compilado; `mysql2` es dependencia de desarrollo del servidor) con un volcado MySQL de ejemplo que contiene, como mínimo: un espacio de dos, uno de cuatro con un miembro `LEFT` que pagó gastos, un espacio efímero activo con un invitado (que debe quedar como `GROUP` archivado, con el invitado en `LIMITED` y `A-EPHEMERAL-ARCHIVED`), un gasto antiguo sin partes, un importe impar a partes iguales, un ticket repartido por líneas con descuento negativo, liquidaciones en los tres estados y una de importe 0 (que debe quedar omitida con `A-SETTLEMENT-ZERO`), un gasto compartido con categoría personal, un gasto sin categoría, un gasto cuyo `splitStrategy` guardado contradice sus partes, etiquetas duplicadas que solo difieren en mayúsculas y tildes (en un hogar compartido y en uno personal), dos miembros de un mismo espacio con `joinedAt` idéntico cuyos `Membership.id` ordenan al revés que sus `userId`, una serie mensual con plantilla repartida de forma desigual, presupuestos de varios meses de una misma categoría, una lista con pasillos de las nueve claves y un `receiptUrl` cuyo fichero falta. El test comprueba V-1 a V-6 y la idempotencia (dos ejecuciones seguidas, la segunda sin cambios).
 
 **Lectura por la API** NUEVO. El mismo test, tras importar, lee cada hogar migrado por los procedimientos del contrato que usan la web y la aplicación, con el cliente tipado del contrato sobre `app.request` de la aplicación Hono (`createApp()`), en memoria y sin abrir un puerto, como el resto de pruebas de integración (`04-convenciones.md` §4) (hogares y miembros, lista de gastos, detalle de un gasto con ticket y líneas, saldos, liquidaciones, listas y elementos, descarga del adjunto y `GET …/sync?scope=lists`) y valida cada respuesta contra su esquema de salida. Comprueba así que ningún dato migrado (identificadores no cuid, nombres sustituidos, miembros `REMOVED`, valores de enumerado heredados) produce un 422 o una respuesta que un cliente no sepa mostrar. No sustituye a V-1…V-7 ni forma parte de la transacción de carga.
 
 ## 9. Plan de corte
 
-### 9.1 Ensayos (días previos; killbill sigue en uso)
+**Cuándo** (decisión `0008`, punto 6). El corte se hace **al final de la fase 4** de `05-clientes-y-api.md` §8.1, cuando la aplicación móvil tiene Listas y Gastos, y no al terminar la web (fase 2). Hasta entonces killbill sigue en producción y es la única fuente de verdad. La fase 2 se cierra con una migración **de ensayo** en verde (9.1), que no sustituye a killbill; la migración definitiva es la del día del corte (9.3). El corte no espera a la publicación en las tiendas (fase 5): la aplicación se instala por TestFlight, por la prueba interna de Google Play o con el APK.
+
+### 9.1 Ensayos (desde la fase 2 y en los días previos al corte; killbill sigue en uso)
 
 1. Volcar la base de datos de killbill (`mysqldump --single-transaction`) y copiar el volumen de subidas. Restaurar el volcado en un MySQL temporal: **los ensayos nunca se lanzan contra producción**.
 2. Levantar fogarr en una dirección provisional con una base de datos vacía, con la imagen `importer` (8.1).
 3. `fogarr import-killbill --dry-run` hasta que no queden bloqueantes. Los que aparezcan (`B-SPLIT-SUM`, `B-SPLIT-NEGATIVE`, `B-LEDGER-DRIFT`) se corrigen **en killbill**, desde su interfaz, y se repite con un volcado nuevo.
-4. Una importación real de ensayo y una revisión manual con datos reales **en la web**, desde el ordenador y desde el navegador del móvil: saldos, historial, tickets, listas, y el flujo completo de fotografiar un ticket y repartirlo. Si la aplicación móvil ya existe (compilación de desarrollo o de prueba), se empareja un dispositivo con el servidor de ensayo y se repite la revisión en ella, incluida la lista de la compra sin conexión; al terminar se desvincula, porque la aplicación solo guarda un servidor.
+4. Una importación real de ensayo y una revisión manual con datos reales **en la web**, desde el ordenador y desde el navegador del móvil: saldos, historial, tickets, listas, y el flujo completo de fotografiar un ticket y repartirlo. En los ensayos de la fase 2 la aplicación aún no tiene Listas ni Gastos y la revisión es solo web. En los ensayos previos al corte (fase 4) es obligatorio además emparejar un dispositivo con el servidor de ensayo y repetir la revisión en la aplicación, incluida la lista de la compra sin conexión; al terminar se desvincula, porque la aplicación solo guarda un servidor.
 5. Anotar la duración, que fija la ventana de corte (previsión: menos de 30 minutos en total), y el pico de memoria del proceso de importación (8.1).
 6. Descartar la base de datos de ensayo.
 
 ### 9.2 Preparación
 
-- Desplegar fogarr con la imagen `importer` de la versión que se va a usar (8.1) y configurarlo con su `.env` definitivo. Correspondencia de variables: `GEMINI_API_KEY` → `FOGARR_GEMINI_API_KEY`; `OPENROUTER_API_KEY` → `FOGARR_OPENROUTER_API_KEY`; `OPENROUTER_OCR_MODEL` → `FOGARR_OPENROUTER_MODEL`; `FOGARR_OCR_PROVIDER=gemini,openrouter`; `EPHEMERAL_SPACES_ENABLED` → `FOGARR_EPHEMERAL_ENABLED` (ponerlo a `true` si se migran espacios efímeros activos). `JWT_SECRET` **no** se reutiliza: `FOGARR_SECRET` es nuevo.
+- Desplegar fogarr con la imagen `importer` de la versión que se va a usar (8.1) y configurarlo con su `.env` definitivo. Correspondencia de variables: `GEMINI_API_KEY` → `FOGARR_GEMINI_API_KEY`; `OPENROUTER_API_KEY` → `FOGARR_OPENROUTER_API_KEY`; `OPENROUTER_OCR_MODEL` → `FOGARR_OPENROUTER_MODEL`; `FOGARR_OCR_PROVIDER=gemini,openrouter`; `EPHEMERAL_SPACES_ENABLED` no se traslada: los hogares efímeros están aplazados y sus espacios se migran como `GROUP` archivados (4.1), así que `FOGARR_EPHEMERAL_ENABLED` se deja sin definir. `JWT_SECRET` **no** se reutiliza: `FOGARR_SECRET` es nuevo.
 - `FOGARR_URL` debe valer ya **el dominio definitivo**: de él dependen las cookies, la comprobación de `Origin` y el código QR de emparejamiento (`fogarr://pair?server=<FOGARR_URL>&code=…`). Además, cada aplicación emparejada guarda la dirección del servidor: cambiarla después obliga a volver a emparejar todos los dispositivos.
 - Decidir las variables de la aplicación móvil, sin equivalente en killbill: `FOGARR_DEVICE_PAIRING` (`on` por defecto), `FOGARR_PUSH` (`expo` por defecto; `off` si no se quiere ninguna llamada saliente) y `FOGARR_PUSH_CONTENT` (`generic` por defecto).
 - Revisar el proxy inverso heredado de killbill: debe dejar pasar la cabecera `Authorization`, las respuestas en *streaming* (SSE) y cuerpos de hasta `FOGARR_MAX_UPLOAD_MB` (`03-tenancy-y-seguridad.md` §8.2). En killbill solo el punto MCP usaba `Authorization`, y no había SSE (las listas se refrescaban por sondeo).
-- Avisar a los usuarios: fecha, parada breve, tendrán que iniciar sesión otra vez **en la web** con la misma contraseña y borrar el acceso directo de killbill de la pantalla de inicio. Si la aplicación de fogarr ya está publicada, se les indica cómo instalarla y emparejarla tras el corte; si no, usarán la web desde el navegador del móvil hasta que lo esté (apartado 12).
+- Avisar a los usuarios: fecha, parada breve, tendrán que iniciar sesión otra vez **en la web** con la misma contraseña y borrar el acceso directo de killbill de la pantalla de inicio. Se les indica cómo instalar la aplicación de fogarr (TestFlight, prueba interna de Google Play o APK; la de las tiendas si ya está publicada) y cómo emparejarla tras el corte (apartado 12). Quien hubiera emparejado su móvil con un servidor de ensayo debe desvincularlo antes.
 - Hacer capturas de la pantalla de saldos de killbill de cada espacio activo: es la comprobación humana del paso 7.
 
 ### 9.3 Día del corte
@@ -595,13 +602,14 @@ Condición: las cuatro son **idénticas** (enteros, diferencia exactamente 0), s
 | 6. Revisión del informe | Leer `report.md`: avisos, ficheros ausentes, acciones pendientes | Sin sorpresas respecto al ensayo |
 | 7. Validación manual | Por la dirección provisional y **solo en la web** (ordenador y navegador del móvil): cada usuario inicia sesión con su contraseña; los saldos coinciden con las capturas; se abren tres tickets antiguos; se crea un gasto de prueba fotografiando un ticket y **se borra**; se marca un elemento de una lista. **No se empareja ninguna aplicación contra la dirección provisional**: quedaría apuntando a una dirección que va a desaparecer | Lista completa |
 | 8. Redirigir el dominio | Apuntar el proxy inverso al contenedor de fogarr (apartado 9.5) | El dominio sirve fogarr con TLS válido y `GET /api/v1/meta` responde `app: "fogarr"` desde fuera de la red local |
-| 9. Sellar | `fogarr import-killbill --finalize`; volver a levantar el servicio `app` con la imagen normal de la misma versión (8.1); emitir claves de API para los agentes MCP e invitaciones si hacen falta. Si la aplicación ya está disponible, cada usuario la empareja ahora contra el dominio definitivo (`/account/devices` → «Añadir dispositivo») y se repite en ella la prueba del ticket y de la lista | **Punto de no retorno práctico**: desde aquí los usuarios escriben en fogarr |
+| 9. Sellar | `fogarr import-killbill --finalize`; volver a levantar el servicio `app` con la imagen normal de la misma versión (8.1); emitir invitaciones si hacen falta (no hay claves para agentes MCP que emitir: el servidor MCP llega en v1). Cada usuario empareja ahora la aplicación contra el dominio definitivo (`/account/devices` → «Añadir dispositivo») y se repite en ella la prueba del ticket y de la lista | **Punto de no retorno práctico**: desde aquí los usuarios escriben en fogarr |
 
 ### 9.4 Después
 
 - **Observación de 30 días**: killbill permanece parado pero intacto (contenedores, base de datos y volúmenes). No se borra nada.
 - Primera semana: revisar a diario que el trabajo de gastos recurrentes genera lo esperado (una vez, no dos) y que los saldos siguen siendo coherentes.
-- Cuando la aplicación móvil se publique después del corte (fases 3 a 5 de `05-clientes-y-api.md` §8.1), no hay ninguna migración adicional: cada usuario la instala, la empareja y encuentra los datos ya migrados. Conviene comprobar entonces, en un dispositivo real, un ticket antiguo y una lista migrada sin conexión.
+- La primera semana, comprobar en un dispositivo real de cada plataforma un ticket antiguo y una lista migrada sin conexión.
+- Cuando la aplicación se publique en las tiendas (fase 5 de `05-clientes-y-api.md` §8.1), no hay ninguna migración adicional de datos: los datos ya están en el servidor.
 - Cerrado el periodo: archivar el volcado final y el `tar` de subidas (contienen las imágenes originales sin recomprimir) y eliminar el despliegue de killbill. Archivar el repositorio de killbill con una nota que remita a fogarr.
 
 ### 9.5 Redirección del dominio
@@ -610,7 +618,7 @@ Condición: las cuatro son **idénticas** (enteros, diferencia exactamente 0), s
 - **Dominio nuevo**: el antiguo responde con una redirección 301 al nuevo durante el periodo de observación. La redirección sirve a los navegadores, no a la aplicación: los dispositivos se emparejan siempre contra el dominio nuevo.
 - **Cambio de dominio posterior al corte**: la web solo necesita `FOGARR_URL` nuevo; cada aplicación emparejada debe desvincularse y emparejarse otra vez (v1 admite un servidor por instalación y no sigue redirecciones de dominio). Es un motivo más para decidir el dominio antes del paso 8 (pregunta abierta 5).
 - Las URL antiguas `/uploads/<uuid>.<ext>` **dejan de funcionar a propósito**: en fogarr los tickets exigen un actor autenticado (cookie en la web, credencial de dispositivo en la aplicación) y pertenencia al hogar.
-- El punto MCP sigue siendo `/api/mcp`, pero con clave nueva y herramientas con otros nombres.
+- El punto MCP de killbill deja de responder y fogarr no tiene todavía uno (`/api/mcp` devuelve 404 hasta v1; `0008`, punto 3). Cuando llegue seguirá en `/api/mcp`, con clave nueva y herramientas con otros nombres.
 - La API interna de killbill (`/api/...` sin versión) desaparece; la de fogarr es `/api/v1` y es el contrato que consumen la web y la aplicación. No hay capa de compatibilidad con las rutas antiguas: killbill no tenía clientes externos salvo MCP.
 
 ### 9.6 Marcha atrás
@@ -645,11 +653,11 @@ Criterios para activar la marcha atrás en las primeras 48 h: saldos que no cuad
 | R-13 | El esquema de killbill cambia entre los ensayos y el corte | Baja | Medio | La herramienta comprueba la última migración; congelar el desarrollo de killbill desde el primer ensayo |
 | R-14 | Relanzar la importación sobrescribe datos ya editados en fogarr | Baja | Alto | `--finalize` sella la instancia; para el corte se parte de base de datos vacía |
 | R-15 | Acceso directo de killbill (PWA mínima) que sigue en la pantalla de inicio de los móviles | Media | Bajo | No hay *service worker* ni caché que invalidar: con el mismo dominio abre la web de fogarr. Instrucción de borrarlo y, cuando exista, instalar la aplicación |
-| R-16 | Agentes MCP dejan de funcionar | Segura | Bajo | Previsto: clave de API nueva y revisión de la configuración |
+| R-16 | Agentes MCP dejan de funcionar | Segura | Bajo | Previsto y aceptado (`0008`, punto 3): fogarr no tiene servidor MCP hasta v1. Cuando llegue, clave de API nueva y revisión de la configuración |
 | R-17 | Fuga de datos por el volcado o el informe | Baja | Alto | Usuario de MySQL de solo lectura; clave por fichero y no por argumento; informe con permisos `0600`; MySQL temporal y volcados de ensayo eliminados al terminar |
 | R-18 | Todos los espacios `COUPLE` pasan a `HOME` con todos los módulos activos | Baja | Bajo | Listados en el informe; los módulos se desactivan por hogar |
 | R-19 | Un dato migrado no pasa los esquemas del contrato (identificador que no es cuid, enumerado heredado, nombre nulo) y la web o la aplicación fallan al mostrarlo | Media | Alto | Identificadores como cadena opaca en el contrato (3.1); prueba de lectura por la API con validación de salida (8.6) |
-| R-20 | El corte se hace antes de que la aplicación esté publicada y el uso en el móvil empeora respecto a la PWA de killbill (sin icono en la pantalla de inicio) | Alta | Bajo | La web de fogarr es adaptable y conserva la captura con `<input capture>`, igual que killbill; killbill tampoco tenía uso sin conexión ni avisos push, así que no se pierde ninguna función. Decisión en la pregunta abierta 9 |
+| R-20 | El corte se hace con la aplicación instalada por canales de prueba (TestFlight, prueba interna de Google Play), antes de publicarla en las tiendas: las compilaciones de TestFlight caducan y hay que renovarlas | Media | Bajo | Decidido en `0008`, punto 6: el corte espera a que la aplicación tenga Listas y Gastos, no a las tiendas. La web de fogarr es completa y conserva la captura con `<input capture>`, igual que killbill, de modo que un problema con la compilación de prueba no deja a nadie sin servicio |
 | R-21 | Dispositivos emparejados contra la dirección provisional o contra un dominio que luego cambia | Media | Medio | No se empareja antes del paso 8; `FOGARR_URL` definitivo desde la preparación; reemparejar es la única salida y se documenta |
 | R-22 | Réplica local de Listas desfasada tras relanzar la importación con dispositivos ya emparejados | Baja | Medio | Reinicio forzado de la sincronización y aviso `A-DEVICES-PAIRED` (8.3); en el corte se parte de base de datos vacía |
 | R-23 | El proxy inverso heredado de killbill elimina la cabecera `Authorization` o corta las respuestas en *streaming*: la web funciona pero la aplicación no empareja o no sincroniza en vivo | Media | Medio | Revisión del proxy en la preparación (9.2); comprobación de `/api/v1/meta` desde fuera en el paso 8 y emparejamiento de prueba en el paso 9 |
@@ -664,21 +672,21 @@ Supuestos que siguen abiertos (**[S]** en el texto), ninguno sobre Gastos ni Lis
 1. killbill no tiene modo de mantenimiento ni de solo lectura (9.3).
 2. El contrato de la API acepta como identificador de un recurso existente cualquier cadena opaca de hasta 191 caracteres, no solo cuid (3.1). Debe confirmarlo `04-convenciones.md` §2.
 3. `emailVerified = true` para usuarios migrados y longitud mínima de contraseña solo al cambiarla (4.2, 7). Debe confirmarlo la especificación del núcleo.
-4. `guestTokenHash` no se migra y el enlace del invitado se regenera (apartado 5). `01-nucleo.md` §8.4 remite a esta regla.
+4. `guestTokenHash` no se migra (apartado 5). El enlace del invitado no se regenera mientras la entrada de invitados siga aplazada (`0008`, punto 4).
 5. El mecanismo para forzar `reset: true` en `/sync` tras una importación con dispositivos emparejados (8.3) lo define la especificación del núcleo.
 6. La imagen `importer` se publica junto a la normal con una etiqueta propia por versión (por ejemplo, `<versión>-importer`), de modo que la migración no obligue a construir la imagen en local (8.1). `01-stack.md` §6 define el objetivo `importer` pero no su publicación; debe confirmarlo la arquitectura (CI y `docs/instalacion/`).
 
 Preguntas para el usuario:
 
 1. **Volumen real**: ¿cuántos espacios, usuarios, gastos y megabytes de `uploads` hay hoy? Un primer `--dry-run` lo responde; hasta entonces las cifras de este documento son estimaciones.
-2. **Espacios a migrar**: ¿todos, incluidos archivados y efímeros, o solo el de la pareja y los gastos personales? Por defecto se migra todo.
-3. **Liquidaciones de importe 0** (puntos de control de «Archivar historial»): **no se migran**; se listan en el informe (`A-SETTLEMENT-ZERO`). No cambian ningún saldo. Es la misma pregunta 4 de `02-gastos.md`: ¿las usas y quieres conservarlas de algún modo?
+2. **Espacios a migrar**: ¿todos, incluidos los archivados, o solo el de la pareja y los gastos personales? Por defecto se migra todo. *Resuelta para los efímeros (`0008`, punto 4):* se migran como hogares `GROUP` archivados (4.1).
+3. **Liquidaciones de importe 0** (puntos de control de «Archivar historial»). *Resuelta (`0008`, punto 5):* se descartan; **no se migran** ni existen en fogarr, y se listan en el informe (`A-SETTLEMENT-ZERO`). No cambian ningún saldo.
 4. **Presupuestos**: cada mes de killbill se migra como histórico y el último de cada categoría pasa a ser regla indefinida solo si es del mes de la migración o del anterior (4.10; pregunta 8 de `02-gastos.md`). ¿Vale?
 5. **Dominio**: ¿fogarr hereda el dominio de killbill o estrena uno?
 6. **Fechas**: ¿todos los usuarios han usado killbill desde la zona horaria de Madrid? Si no, la fecha civil de algunos gastos podría desplazarse un día.
 7. **Imágenes originales**: ¿basta con conservarlas en la copia de killbill o deben guardarse sin recomprimir dentro de fogarr?
 8. **Periodo de observación**: se proponen 30 días con killbill parado e intacto y 48 h de ventana de marcha atrás. ¿Son adecuados?
-9. **Momento del corte respecto a la aplicación móvil**: la hoja de ruta (`05-clientes-y-api.md` §8.1) apaga killbill en la fase 2, con la web de fogarr y **antes** de que exista la aplicación (fases 3 a 5). ¿Se acepta usar la web desde el navegador del móvil durante ese intervalo, o se prefiere retrasar el corte hasta tener la aplicación al menos en TestFlight y en la prueba interna de Google Play?
+9. **Momento del corte respecto a la aplicación móvil**. *Resuelta (`0008`, punto 6):* killbill no se apaga con la web sola, sino cuando existe la aplicación móvil con Listas y Gastos (final de la fase 4); la migración definitiva se hace entonces (apartado 9).
 
 ## 12. Efecto en los clientes: web y aplicación móvil
 
@@ -686,7 +694,7 @@ La migración no tiene interfaz propia, pero sí consecuencias distintas en cada
 
 | Aspecto | Web | Aplicación (Android e iOS) |
 |---|---|---|
-| Disponible en el corte | Sí: el corte se hace con la web (fase 2 de `05-clientes-y-api.md` §8.1) | No necesariamente: carcasa en la fase 3, Gastos y Listas en la fase 4, tiendas en la fase 5 |
+| Disponible en el corte | Sí, completa desde la fase 2 de `05-clientes-y-api.md` §8.1 | Sí: el corte espera a que tenga Listas y Gastos (final de la fase 4). Se instala por TestFlight, por la prueba interna de Google Play o con el APK; las tiendas llegan en la fase 5 |
 | Ejecutar o vigilar la importación | No hay pantalla; solo la CLI del servidor (imagen `importer`). El informe se lee en el servidor | No |
 | Primer acceso tras el corte | Inicio de sesión con la contraseña de killbill (apartado 7) | Emparejamiento: QR desde `/account/devices` o flujo por navegador del sistema (`/pair`). La contraseña nunca se escribe en la aplicación |
 | Credenciales | Sesión nueva en `core_session` (cookie de Better Auth del mismo origen) | Credencial de dispositivo nueva en `core_device`; nada heredado de killbill |
@@ -698,6 +706,6 @@ La migración no tiene interfaz propia, pero sí consecuencias distintas en cada
 | Widgets del panel | Muestran los datos migrados sin paso adicional | Ídem |
 | Acceso directo antiguo | Borrar el de killbill de la pantalla de inicio | La aplicación instalada lo sustituye |
 
-Orden recomendado para cada usuario tras el corte: (1) iniciar sesión en la web con su contraseña de siempre; (2) comprobar sus saldos; (3) borrar el acceso directo de killbill; (4) cuando la aplicación esté disponible, instalarla desde App Store, Google Play o el APK de GitHub Releases y emparejarla con el QR de `/account/devices`.
+Orden recomendado para cada usuario tras el corte: (1) iniciar sesión en la web con su contraseña de siempre; (2) comprobar sus saldos; (3) borrar el acceso directo de killbill; (4) instalar la aplicación (TestFlight, prueba interna de Google Play o APK; desde la fase 5, App Store, Google Play o el APK de GitHub Releases) y emparejarla con el QR de `/account/devices`.
 
 La compatibilidad entre versiones de aplicación y servidor (`05-clientes-y-api.md` §3) no afecta a la migración: `import-killbill` se ejecuta una sola vez, contra la versión del servidor instalada, y sus datos quedan en el esquema normal, que la API expone igual a cualquier versión de la aplicación.

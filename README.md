@@ -21,7 +21,8 @@ fogarr son dos piezas:
 >   dispositivos, ni claves de API). Solo responden las rutas públicas; la web enseña un
 >   «hogar de muestra» construido en el navegador, sin datos.
 > - **Servicios del núcleo**: no existen adjuntos, recordatorios, notificaciones,
->   sincronización, tiempo real ni MCP. El trabajador en segundo plano es un hueco que
+>   sincronización, tiempo real ni MCP (el servidor MCP para agentes no entra en la primera
+>   versión utilizable: llegará después). El trabajador en segundo plano es un hueco que
 >   arranca y para con el servidor pero no ejecuta nada (falta pg-boss).
 > - **Base de datos**: el esquema es un subconjunto (el núcleo y una tabla o dos por
 >   módulo, no los modelos completos de las especificaciones).
@@ -191,7 +192,9 @@ Las preguntas de producto todavía sin decidir están reunidas en
 
 fogarr sustituye a killbill y traerá una herramienta de migración de datos
 (`fogarr import-killbill`, con modo de simulación `--dry-run`). Hoy solo existe su
-esqueleto: todavía **no migra datos**. El plan completo está en
+esqueleto: todavía **no migra datos**. killbill no se apagará al terminar la web, sino
+cuando la aplicación móvil tenga Listas y Gastos; hasta entonces solo habrá migraciones de
+ensayo. El plan completo está en
 [`docs/spec/07-migracion-desde-killbill.md`](docs/spec/07-migracion-desde-killbill.md).
 
 ## Licencia
@@ -199,5 +202,6 @@ esqueleto: todavía **no migra datos**. El plan completo está en
 Copyright (C) 2026 fogarr contributors.
 
 [GNU Affero General Public License v3.0 o posterior](LICENSE) (`AGPL-3.0-or-later`).
-[`LICENSE-APP-STORE.md`](LICENSE-APP-STORE.md) es el borrador de un permiso adicional
-para distribuir la aplicación en tiendas; está pendiente de revisión legal.
+[`LICENSE-APP-STORE.md`](LICENSE-APP-STORE.md) añade un permiso adicional para distribuir
+la aplicación en tiendas; su texto está pendiente de una revisión legal, que se hará antes
+de aceptar contribuciones externas.

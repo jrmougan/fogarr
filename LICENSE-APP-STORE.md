@@ -1,10 +1,13 @@
-# Permiso adicional para tiendas de aplicaciones (BORRADOR)
+# Permiso adicional para tiendas de aplicaciones
 
 Copyright (C) 2026 fogarr contributors
 
-> **Estado: borrador pendiente de revisión legal.** No aceptar contribuciones externas a
-> `apps/mobile` ni a `packages/` hasta cerrarlo (véase
-> `docs/arquitectura/03-tenancy-y-seguridad.md`, apartado 8.1, y la decisión abierta n.º 5).
+> **Estado: adoptado; texto pendiente de revisión legal.** El mantenedor ha confirmado que
+> fogarr se licencia bajo AGPL-3.0-or-later con este permiso adicional
+> (`docs/decisiones/0008-decisiones-de-alcance.md`, punto 8). La redacción no la ha revisado
+> todavía un profesional: no se aceptan contribuciones externas a `apps/mobile` ni a
+> `packages/` hasta que se haga (véase `docs/arquitectura/03-tenancy-y-seguridad.md`,
+> apartado 8.1).
 
 fogarr se distribuye bajo la licencia **GNU Affero General Public License, versión 3 o
 posterior** (fichero [`LICENSE`](LICENSE)).

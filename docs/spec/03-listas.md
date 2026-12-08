@@ -31,7 +31,7 @@ Dar al hogar un único sitio para todas sus listas compartidas: la compra, las t
 | Visibilidad | Todo el hogar, privada y (v1) restringida a algunos miembros |
 | Colaboración | Tiempo casi real por SSE en web y aplicación; uso sin conexión en la aplicación móvil (réplica local y cola de escrituras) |
 | Productividad | Artículos frecuentes, plantillas, listas recurrentes |
-| Integración | Recordatorios y adjuntos del núcleo, panel, búsqueda, herramientas MCP, exportación, migración desde killbill |
+| Integración | Recordatorios y adjuntos del núcleo, panel, búsqueda, herramientas MCP (v1), exportación, migración desde killbill |
 
 ### 1.4 Qué no entra
 
@@ -67,7 +67,7 @@ La lógica vive en `domain/list-types.ts` como tabla pura `LIST_TYPE_CAPABILITIE
 | **Hija adolescente** (LIMITED) | Añade lo que se ha acabado y marca sus tareas; no debe poder borrar listas |
 | **Abuelo sin cuenta** (miembro gestionado) | No inicia sesión, pero se le pueden asignar elementos («lo trae el abuelo») |
 | **Compañero de piso** (MEMBER en hogar `GROUP`) | Comparte la lista de la compra común y la de limpieza semanal |
-| **Agente de IA** (clave de API) | Añade artículos por voz o chat mediante MCP con los permisos de su usuario |
+| **Agente de IA** (clave de API; v1) | Añade artículos por voz o chat mediante MCP con los permisos de su usuario |
 
 Casos de uso principales:
 
@@ -89,7 +89,7 @@ Casos de uso principales:
 
 Prioridades: **MVP** (necesario para sustituir a killbill y abrir el módulo), **v1** (primera versión pública completa), **futuro** (identificado, sin compromiso). CA = criterios de aceptación.
 
-Relación con el orden de construcción (`05-clientes-y-api.md`, apartado 8.1): los requisitos **MVP** se entregan primero en la **web** (fase 2, la que sustituye a killbill) y sus pantallas `web + app` llegan a la aplicación en la fase 4, junto con la réplica sin conexión. Desde la fase 4 el módulo solo se da por terminado con contrato + servidor + web + pantallas de la aplicación.
+Relación con el orden de construcción (`05-clientes-y-api.md`, apartado 8.1): los requisitos **MVP** se entregan primero en la **web** (fase 2, la que alcanza la paridad con killbill) y sus pantallas `web + app` llegan a la aplicación en la fase 4, junto con la réplica sin conexión. **killbill se apaga al final de la fase 4**, no antes (`docs/decisiones/0008-decisiones-de-alcance.md`, punto 6): la compra se sigue haciendo con killbill hasta que la aplicación tiene Listas. Las herramientas MCP (RF-LIS-31) bajan de MVP a v1 por la misma decisión (punto 3). Desde la fase 4 el módulo solo se da por terminado con contrato + servidor + web + pantallas de la aplicación.
 
 ### 3.1 Listas
 
@@ -292,7 +292,7 @@ En `WISHLIST` un elemento admite `url` (≤ 2000, solo `http`/`https`) y `estima
 
 ### 3.5 Agentes, datos y contexto
 
-**RF-LIS-31 · Herramientas MCP** — MVP — [KB+]
+**RF-LIS-31 · Herramientas MCP** — v1 (antes MVP; `0008`, punto 3) — [KB+]
 Se exponen las herramientas del apartado 5.3, que corrigen los defectos de killbill: `quantity` numérica (en killbill era cadena y fallaba siempre), lectura de los elementos de una lista (no existía), y edición y borrado de elementos.
 - CA1: toda herramienta exige `householdId` explícito y llama a los servicios del módulo, no a la API por HTTP.
 - CA2: una prueba de integración ejecuta cada herramienta de extremo a extremo.
@@ -315,7 +315,7 @@ Las listas y artículos de killbill se importan según el apartado 4.8.
 |---|---|---|
 | RF-LIS-35 | Proponer marcar como comprados los artículos de una lista que coincidan con las líneas de un ticket confirmado | NUEVO. Solo por evento de Gastos consumido aquí; nunca en sentido contrario. Depende de que Gastos emita un evento con las líneas |
 | RF-LIS-36 | Que otros módulos propongan elementos («comprar filtro de la caldera», «pienso») | NUEVO. Requiere un puerto en el núcleo; hoy no existe (véase 8.6) |
-| RF-LIS-37 | Invitados (`GUEST`) en listas de hogares `EPHEMERAL` | En killbill los invitados no acceden a las listas [KB, RN-04] |
+| RF-LIS-37 | Invitados (`GUEST`) en listas de hogares `EPHEMERAL` | En killbill los invitados no acceden a las listas [KB, RN-04]. Depende de los hogares efímeros, aplazados sin fecha (`0008`, punto 4) |
 | RF-LIS-38 | Reserva discreta en listas de deseos (quien recibe el regalo no ve quién lo ha reservado) | NUEVO |
 | RF-LIS-39 | Orden de pasillos por tienda | NUEVO |
 | RF-LIS-40 | Elementos recurrentes dentro de una lista («leche cada semana») | NUEVO. RF-LIS-22 `APPEND_TEMPLATE` cubre el caso habitual |
@@ -830,7 +830,7 @@ Criterios: los eventos por elemento no se auditan para no inundar la actividad d
 ## 11. Preguntas abiertas para el usuario
 
 1. **Alcance de tipos en el MVP.** La propuesta abre los cinco tipos desde el MVP porque comparten modelo; lo específico de cada uno (fechas, secciones, campos de deseo) llega en v1. ¿Prefieres un MVP solo con la lista de la compra, idéntico a killbill?
-2. **Uso sin conexión: ¿cuándo?** Con la nueva arquitectura el uso sin conexión (lectura y escritura) solo existe en la aplicación móvil, que llega en la fase 4, después de que la web sustituya a killbill (fase 2). Hoy killbill no funciona sin conexión, así que la paridad no lo exige. Entre la fase 2 y la 4 harás la compra con la web en el móvil y **necesitarás cobertura**. Si en tu supermercado falla de forma habitual, conviene adelantar las pantallas de Listas de la aplicación todo lo posible dentro de la fase 4.
+2. **Uso sin conexión: ¿cuándo?** *Sin objeto (`0008`, punto 6):* killbill no se apaga hasta el final de la fase 4, cuando la aplicación ya tiene Listas con réplica sin conexión, así que no hay un periodo de compra con la web de fogarr en el móvil. El uso sin conexión sigue existiendo solo en la aplicación.
 3. **Listas personales de killbill.** Se migran a tu hogar «Personal», no como listas privadas dentro de la casa. ¿Usas hoy listas personales? Si prefieres verlas junto a las de casa, se pueden migrar como `PRIVATE` en el hogar `HOME`.
 4. **Menores (rol LIMITED).** Propuesta: pueden añadir y marcar, pero no editar ni borrar. ¿Deberían poder editar o borrar al menos lo que ellos mismos añadieron?
 5. **Listas privadas frente a administradores.** Propuesta: nadie más las ve, ni siquiera el OWNER. ¿De acuerdo, o el OWNER debe poder verlas?
@@ -838,7 +838,7 @@ Criterios: los eventos por elemento no se auditan para no inundar la actividad d
 7. **Listas de tareas frente a Mantenimiento y recordatorios.** Propuesta de frontera: Listas = tareas puntuales marcables; Mantenimiento = tareas periódicas sobre elementos de la casa con historial; recordatorios del núcleo = avisos sueltos. ¿Te encaja, o esperabas un único gestor de tareas del hogar?
 8. **Sugerir marcados a partir del ticket (RF-LIS-35).** Respeta el principio de que la lista no genera gastos (es el ticket el que marca la lista), pero acopla ligeramente los dos módulos por evento. ¿Interesa para v1 o se deja en futuro?
 9. **Que otros módulos añadan a la compra (RF-LIS-36).** «Se acaba el pienso» o «comprar filtro» como propuesta en la lista de la compra. ¿Lo quieres? Exige un puerto nuevo en el núcleo.
-10. **Invitados en hogares efímeros.** En killbill no ven las listas. Para un viaje con amigos, ¿deberían poder usar la lista de la compra del viaje?
+10. **Invitados en hogares efímeros.** *Sin objeto por ahora (`0008`, punto 4):* los hogares efímeros con invitados están aplazados sin fecha; la pregunta vuelve si se retoman (RF-LIS-37).
 11. **Pasillos.** ¿Te sirven los 9 actuales con orden configurable (v1), o necesitas orden distinto por supermercado (futuro)?
 12. **Hora de las listas recurrentes.** Fijada a las 06:00 locales. ¿Suficiente o debe ser configurable por lista?
 

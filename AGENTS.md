@@ -23,6 +23,7 @@ implementar algo, lee su especificación.
 | Formatos de requisito y cómo citan las pruebas su `RF` | `docs/arquitectura/04-convenciones.md`, apartado 10 |
 | Por qué se trabaja así (sustituye al piloto de OpenSpec de `0001`) | `docs/decisiones/0007-convencion-de-trabajo.md` |
 | Por qué Hono + Vite y no Next.js | `docs/decisiones/0003-servidor-hono-y-web-vite.md` |
+| Qué entra en el MVP, cuándo se apaga killbill, RLS, licencia | `docs/decisiones/0008-decisiones-de-alcance.md` |
 
 Si el código y la documentación se contradicen, se corrige uno de los dos en el mismo cambio.
 
@@ -201,8 +202,18 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
 - Órdenes de la CLI pendientes: `worker`, `backup`, `restore`, `user`, `household`.
 - Las migraciones de los módulos son mínimas (de una a tres tablas por módulo); el resto
   de tablas de cada especificación está pendiente.
-- Row Level Security de PostgreSQL: no activado; decisión abierta
-  (`docs/decisiones/0005-capa-de-datos-kysely.md`).
+- Row Level Security de PostgreSQL: **políticas escritas, sin exigirlas**
+  (`docs/decisiones/0008-decisiones-de-alcance.md`; criterio en
+  `docs/arquitectura/03-tenancy-y-seguridad.md`, apartado 4). Hoy ninguna migración lleva
+  política: llegan con el cambio de autenticación web y, desde entonces, toda migración que
+  cree una tabla de hogar incluye la suya. El servidor sigue con un único rol de base de
+  datos y no las activa.
+- Alcance decidido el 2026-12-08 (`docs/decisiones/0008-decisiones-de-alcance.md`): el
+  servidor MCP, «pasar a compartido» y «cerrar para liquidar» son **v1**, no MVP; los
+  hogares efímeros con invitados (`EPHEMERAL`, `GUEST`, `FOGARR_EPHEMERAL_ENABLED`) están
+  **aplazados sin fecha**: existen en el esquema y en el kernel como reservados y no se
+  implementan; killbill no se apaga hasta que la aplicación tenga Listas y Gastos (final de
+  la fase 4).
 - Web: sin selector de idioma (con el navegador en `en` o `gl` se muestra entera en
   español hasta que esos idiomas estén traducidos), sin entradas de navegación secundarias,
   sin recarga automática cuando falla la carga de un fragmento tras una actualización; un único bloque de JavaScript inicial de unos 575 kB sin trocear por

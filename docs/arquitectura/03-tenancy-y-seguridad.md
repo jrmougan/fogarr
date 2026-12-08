@@ -71,14 +71,16 @@ Invitaciones (`core_household_invite`): mismo diseño que `GroupInvite` de killb
 
 ## 2. Relación con los «espacios» de killbill
 
-En killbill un `Couple` hace de espacio con cuatro modos. En fogarr **cada espacio es un hogar** con un `type`, y la activación de módulos por hogar hace el resto: un viaje con amigos es un hogar `EPHEMERAL` con solo Gastos y Listas.
+En killbill un `Couple` hace de espacio con cuatro modos. En fogarr **cada espacio es un hogar** con un `type`, y la activación de módulos por hogar hace el resto: un viaje con amigos sería un hogar `EPHEMERAL` con solo Gastos y Listas.
+
+> **Hogares efímeros e invitados: aplazados sin fecha** (decisión del usuario en `docs/decisiones/0008-decisiones-de-alcance.md`, punto 4). Quedan fuera del MVP y de v1. El tipo `EPHEMERAL`, el rol `GUEST`, las columnas `expiresAt`, `isGuest` y `guestTokenHash`, la clase de invitación `GUEST` y la variable `FOGARR_EPHEMERAL_ENABLED` siguen en el modelo como **reservados**: nada los crea ni los usa, la variable no tiene efecto y `meta.features.ephemeral` vale `false`. Lo que este documento dice de ellos (tablas de este apartado y del 3, apartados 5.1, 5.2, 6 y 7) describe el diseño previsto para cuando se retomen. Los espacios efímeros que existan en killbill se migran como hogares `GROUP` archivados, y sus invitados, como miembros `LIMITED` (`docs/spec/07-migracion-desde-killbill.md`, apartado 4.1).
 
 | killbill (`SpaceType`) | fogarr (`HouseholdType`) | Cambios |
 |---|---|---|
 | `INDIVIDUAL` (virtual: sin fila; gastos `PERSONAL` con `ownerId` y `coupleId NULL`) | `PERSONAL` | **Deja de ser virtual.** Cada usuario tiene un hogar personal real, de un solo miembro, creado al registrarse. Desaparecen todas las parejas de columnas anulables «de grupo XOR personal» (`groupId`/`ownerId` en categorías, etiquetas, presupuestos, listas): todo lleva `householdId NOT NULL` |
 | `COUPLE` (tope 2) | `HOME` | El hogar familiar. Sin tope de 2: sirve para parejas y para familias. Todos los módulos disponibles |
 | `GROUP` (tope 20) | `GROUP` | Grupo de gastos compartidos sin vida doméstica común (compañeros de piso, amigos). Solo Gastos y Listas |
-| `EPHEMERAL` (tope 20, `expiresAt`, invitados) | `EPHEMERAL` | Igual: único tipo que admite invitados sin cuenta de acceso; detrás de `FOGARR_EPHEMERAL_ENABLED` |
+| `EPHEMERAL` (tope 20, `expiresAt`, invitados) | `GROUP`, archivado (el tipo `EPHEMERAL` está aplazado) | Diseño previsto para cuando se retome: igual que en killbill, único tipo que admite invitados sin cuenta de acceso, detrás de `FOGARR_EPHEMERAL_ENABLED` |
 
 Política por tipo (fuente única: `packages/core/src/kernel/household-policy.ts`, funciones puras portadas de `space-policy.ts`; las usan el servidor para decidir y los clientes para ocultar opciones):
 
@@ -116,7 +118,7 @@ Dos niveles independientes:
 | `ADMIN` | Gestionar miembros e invitaciones, activar módulos, ajustes del hogar y de cada módulo, borrar datos ajenos |
 | `MEMBER` | Uso normal: crear y editar datos en los módulos activos |
 | `LIMITED` | Pensado para menores o cuidadores: solo los módulos concedidos en `core_member_module_access` (`NONE` \| `READ` \| `WRITE`); por defecto lectura y marcar tareas, listas y recordatorios |
-| `GUEST` | Solo en `EPHEMERAL`: ver el grupo, crear gastos (incluida la foto del ticket) y editar o borrar **solo los suyos** |
+| `GUEST` (aplazado) | Solo en `EPHEMERAL`: ver el grupo, crear gastos (incluida la foto del ticket) y editar o borrar **solo los suyos** |
 
 Permisos del núcleo (los de módulo los define cada descriptor según `02-arquitectura-modular.md`):
 
@@ -156,7 +158,11 @@ Reglas complementarias:
 - Todo identificador recibido del cliente (un `memberId`, un `categoryId`, un `attachmentId`, una `EntityRef`) se valida como perteneciente al hogar antes de usarlo: `assertMembersBelong`, `resolveEntities`, o una lectura con `ctx.db`.
 - Adjuntos: la ruta en disco incluye el `householdId` y la descarga pasa siempre por `openStream(ctx, ...)`.
 - Trabajos y manejadores de eventos reciben `householdId` en el payload y construyen su contexto con `systemContext(householdId)`.
-- Row Level Security (RLS) de PostgreSQL **no está activado**: no hay políticas ni un segundo rol de base de datos. Es una **decisión abierta** (`docs/spec/99-preguntas-abiertas.md`, AR-5, y `docs/decisiones/0005-capa-de-datos-kysely.md`), no una capa con la que se cuente. El diseño no lo impide: toda tabla de hogar lleva `householdId NOT NULL`, las migraciones son SQL plano (pueden crear políticas), el migrador recibe la URL de conexión por parámetro (podría usar un rol propietario distinto del de la aplicación) y `TenantDb.transaction()` es el punto donde se fijaría la variable de sesión del hogar.
+- **Row Level Security (RLS) de PostgreSQL: políticas escritas, sin exigirlas** (decisión del usuario en `docs/decisiones/0008-decisiones-de-alcance.md`, punto 1; cierra AR-5 y la decisión abierta de `docs/decisiones/0005-capa-de-datos-kysely.md`, apartado 6).
+  - **Qué se escribe.** Toda migración que crea una tabla de hogar (clases `tenant` y `catalog` de `tables.ts`) incluye, en el mismo fichero y junto a la tabla, su política de seguridad a nivel de fila. La política expresa la misma regla que el cliente acotado: una fila solo es visible y escribible para el hogar de la sesión; en un catálogo, las filas de sistema (hogar nulo) son además legibles. Las tablas `global` no llevan política.
+  - **Qué no se hace.** El servidor sigue conectándose con **un único rol de base de datos**, el propietario de las tablas, y **no activa las políticas como barrera**: no hay segundo rol, ni variable de entorno nueva, ni cambio en `docker-compose.yml`. Quien instala o actualiza no nota nada. RLS **no es una capa con la que se cuente**: el aislamiento lo siguen dando las cuatro capas anteriores y las claves foráneas compuestas.
+  - **Para qué.** Que activarlas más adelante sea un cambio pequeño (separar el rol de la aplicación del rol propietario, exigir las políticas y fijar el hogar de la sesión) y no una reescritura de migraciones. El diseño ya lo permite: el migrador recibe la URL de conexión por parámetro (podrá usar un rol propietario distinto del de la aplicación) y `TenantDb.transaction()` es el punto donde se fijaría la variable de sesión del hogar. Activarlas será una decisión aparte, con su registro.
+  - **Estado.** Hoy las migraciones **no contienen ninguna política**. Las de las tablas de hogar que ya existen llegan con el cambio de autenticación web (`docs/cambios/2026-12-08-autenticacion-web.md`), en migraciones nuevas (una ya aplicada no se edita). Ese cambio fija también la forma exacta (nombre de la política y de la variable de sesión, y cómo queda inactiva mientras haya un solo rol) y la comprobación automática de que ninguna tabla de hogar se queda sin política; ambas se anotan entonces aquí y en `04-convenciones.md`, apartado 5.
 - **Datos en el dispositivo**: la aplicación guarda caché y réplicas locales de los hogares del usuario. Se particionan por servidor, se borran al desvincular o revocar el dispositivo, y cuando el servidor responde 404 a un hogar (el usuario ya no es miembro) la aplicación borra de inmediato todo lo local de ese hogar y descarta sus escrituras pendientes.
 - La sincronización (`/sync`) pasa por `getHouseholdContext` y por los permisos del módulo como cualquier otra lectura.
 - Borrar un hogar elimina en cascada todas sus filas (`onDelete: Cascade` desde `Household`) y un trabajo borra su carpeta de adjuntos.
@@ -169,7 +175,7 @@ Hay tres formas de identificarse ante el servidor, y las tres acaban en el mismo
 |---|---|---|
 | Web | Sesión de Better Auth en cookie | 5.1 |
 | Aplicación de Android/iOS | Credencial de dispositivo (*token* de acceso + *token* de refresco) obtenida por emparejamiento | 5.2 |
-| MCP y scripts | Clave de API personal | 5.1 |
+| Scripts y, desde v1, MCP | Clave de API personal | 5.1 |
 
 ### 5.1 Web y claves de API
 
@@ -217,7 +223,7 @@ Esta guarda es **comodidad, no seguridad**: evita pintar una carcasa vacía. La 
 | Restablecer contraseña | Por correo si hay SMTP; si no, el administrador de la instancia genera un enlace de un solo uso (o `fogarr user reset-password <correo>` por CLI) |
 | 2FA | TOTP opcional (plugin `twoFactor`) |
 | SSO | OIDC genérico opcional (`FOGARR_OIDC_*`) para Authelia, Authentik, Keycloak. `FOGARR_OIDC_AUTO_REGISTER` controla el alta automática |
-| Invitados | Usuario sombra (`isGuest = true`, sin correo ni contraseña) + `Member` con rol `GUEST`. Sesión de 72 h deslizante con tope en `Household.expiresAt`, revalidada contra la BD en cada petición. Convertirse en cuenta real es un `UPDATE` de la misma fila. Todo ello tras `FOGARR_EPHEMERAL_ENABLED` (por defecto `false`). Los invitados usan solo la web: no pueden emparejar dispositivos |
+| Invitados (aplazados sin fecha; diseño previsto) | Usuario sombra (`isGuest = true`, sin correo ni contraseña) + `Member` con rol `GUEST`. Sesión de 72 h deslizante con tope en `Household.expiresAt`, revalidada contra la BD en cada petición. Convertirse en cuenta real es un `UPDATE` de la misma fila. Todo ello tras `FOGARR_EPHEMERAL_ENABLED` (por defecto `false`). Los invitados usan solo la web: no pueden emparejar dispositivos |
 | Tokens de API / MCP | Claves de API personales, con el plugin `apiKey` del paquete **`@better-auth/api-key`** (paquete aparte de `better-auth`, que en la 1.7.30 no lo incluye; `01-stack.md`, apartado 3): prefijo `fgr_`, guardadas solo como hash, con caducidad (por defecto 90 días) y ámbito opcional a un hogar. Se usan como `Authorization: Bearer` en `/api/v1` y `/api/mcp`. Actúan con los permisos del usuario; los invitados no pueden crearlas |
 | Protección de rutas web | En el cliente, la guarda `beforeLoad` descrita arriba. En el servidor no hay nada que proteger fuera de `/api`: los estáticos son públicos y no contienen datos |
 | CSRF | Tres capas. (1) Cookie `SameSite=Lax` y ninguna mutación por `GET`. (2) En `@/core/http`, toda petición **autenticada por cookie** con método distinto de `GET`/`HEAD`/`OPTIONS` debe traer una cabecera `Origin` igual al origen de `FOGARR_URL`; si el navegador no la envía, se exige `Sec-Fetch-Site: same-origin`; en otro caso, 403. (3) El cuerpo solo puede ser `application/json` o `multipart/form-data` (nunca `text/plain` ni `application/x-www-form-urlencoded`). Better Auth aplica su propia comprobación de origen en `/api/auth/*` contra `trustedOrigins`. Las peticiones con `Authorization: Bearer` (aplicación, claves de API) quedan exentas porque no usan credenciales ambientales. No se usa `hono/csrf`: solo cubre los tipos de contenido de formulario |
@@ -352,7 +358,7 @@ Toda la configuración es por **variables de entorno**, validadas con zod en `ap
 | `FOGARR_MAX_MEMBERS` | no | `20` | Tope de miembros por hogar |
 | `FOGARR_MAX_UPLOAD_MB` | no | `15` | |
 | `FOGARR_DISABLED_MODULES` | no | vacío | Módulos retirados en toda la instancia |
-| `FOGARR_EPHEMERAL_ENABLED` | no | `false` | Hogares efímeros e invitados |
+| `FOGARR_EPHEMERAL_ENABLED` | no | `false` | Reservada: hogares efímeros e invitados, aplazados sin fecha. Sin efecto en el MVP ni en v1 |
 | `FOGARR_WORKER` | no | `inline` | `inline` \| `off` |
 | `FOGARR_TRUST_PROXY` | no | `false` | Fiarse de `X-Forwarded-*` |
 | `FOGARR_OCR_PROVIDER` | no | `none` | Lista ordenada con respaldo: `gemini,openrouter` \| `openai-compatible` \| `none` |
@@ -406,15 +412,15 @@ Reglas:
 
 ### 8.1 Licencia
 
-**AGPL-3.0-or-later** para todo el repositorio: servidor, aplicación móvil y paquetes compartidos (fichero `LICENSE`, campo `"license"` de cada `package.json` y cabecera SPDX solo en ficheros de entrada). Motivo: es una aplicación de servidor; la AGPL garantiza que quien la ofrezca modificada como servicio publique sus cambios, y es la elección habitual en este nicho. Todas las dependencias fijadas en `01-stack.md` son compatibles. Alternativa si el autor prefiere la mínima fricción para contribuciones y reutilización: MIT (decisión abierta, véase el final).
+**AGPL-3.0-or-later** para todo el repositorio: servidor, aplicación móvil y paquetes compartidos (fichero `LICENSE`, campo `"license"` de cada `package.json` y cabecera SPDX solo en ficheros de entrada). Motivo: es una aplicación de servidor; la AGPL garantiza que quien la ofrezca modificada como servicio publique sus cambios, y es la elección habitual en este nicho. Todas las dependencias fijadas en `01-stack.md` son compatibles. **Confirmada por el usuario** junto con el permiso adicional para tiendas (`docs/decisiones/0008-decisiones-de-alcance.md`, punto 8); la alternativa MIT queda descartada.
 
 **Publicación en tiendas.** Las condiciones de la App Store imponen restricciones de uso que chocan con las licencias GPL/AGPL cuando quien publica no es titular de todo el código. Para poder publicar la aplicación sin depender de cada contribuyente:
 
 - El repositorio incluye `LICENSE-APP-STORE.md` con un **permiso adicional (AGPL, sección 7)** que autoriza distribuir `apps/mobile` y `packages/` a través de tiendas de aplicaciones aunque sus condiciones añadan restricciones.
-- `CONTRIBUTING.md` exige que toda contribución se haga bajo AGPL-3.0-or-later **con ese permiso adicional** (firma DCO en cada commit).
+- `CONTRIBUTING.md` exige que toda contribución se haga bajo AGPL-3.0-or-later **con ese permiso adicional**. La firma DCO en cada commit (`Signed-off-by`) **no se exige por ahora**: el usuario la ha retirado hasta que haya colaboradores externos (`docs/decisiones/0008-decisiones-de-alcance.md`, punto 8).
 - Las dependencias de la aplicación son MIT, ISC, BSD o Apache-2.0; no se admite ninguna dependencia GPL/AGPL de terceros en `apps/mobile` ni en `packages/`.
 
-Este punto debe revisarlo el autor antes de aceptar la primera contribución externa (decisión abierta 5).
+La licencia y el permiso están decididos. Queda una tarea: la **revisión legal** del texto del permiso, y decidir cómo se acredita el origen de las contribuciones (DCO u otra fórmula), antes de aceptar la primera contribución externa.
 
 Ficheros de comunidad en la raíz: `README.md` (instalación en 5 minutos), `CONTRIBUTING.md`, `SECURITY.md` (cómo comunicar vulnerabilidades en privado), `CHANGELOG.md` (formato Keep a Changelog), `CODE_OF_CONDUCT.md`.
 
@@ -485,14 +491,16 @@ Comando `fogarr import-killbill --source mysql://... --uploads /ruta/a/uploads [
 - Orden: usuarios → hogares (`Couple`) y hogares personales → miembros → datos de Gastos y Listas → ficheros de `public/uploads` convertidos en adjuntos enlazados.
 - Verificación obligatoria al final: para cada espacio, los saldos por miembro calculados en fogarr deben coincidir al céntimo con los de killbill, y la suma por hogar debe ser cero; si no, la importación se revierte.
 - Las contraseñas (bcrypt) siguen siendo válidas; las sesiones y los tokens MCP de killbill no se migran. Tras migrar, cada persona empareja su móvil con el servidor de fogarr.
+- **Cuándo**: la migración definitiva se hace al final de la fase 4 de `05-clientes-y-api.md`, apartado 8.1 (aplicación con Listas y Gastos), no al terminar la web; antes solo hay migraciones de ensayo (`docs/decisiones/0008-decisiones-de-alcance.md`, punto 6).
+- Los espacios efímeros se migran como hogares `GROUP` archivados; las liquidaciones de 0 € no se migran y se listan en el informe.
 - El detalle campo a campo pertenece a la especificación del módulo de Gastos.
 
 ## 9. Decisiones abiertas para el usuario
 
-1. **Licencia**: AGPL-3.0-or-later (recomendada) frente a MIT.
+1. ~~Licencia: AGPL-3.0-or-later frente a MIT~~ **Decidido** (`0008`, punto 8): AGPL-3.0-or-later.
 2. **`COUPLE` → `HOME`**: se asume que el espacio de pareja actual es «la casa». Si algún espacio de pareja de la instancia no lo es, tras migrar se queda igualmente como `HOME` (se pueden desactivar módulos).
 3. **Hogar personal real** en lugar del modo individual virtual: simplifica el modelo, pero el usuario verá «Personal» como un hogar más en el selector.
 4. **Privacidad dentro del hogar** (p. ej. gastos que un miembro no quiere mostrar a la familia): v1 lo resuelve enviándolos al hogar personal; no hay registros privados dentro de un hogar `HOME` salvo que un módulo lo especifique.
-5. **Licencia y tiendas**: AGPL con permiso adicional para tiendas de aplicaciones (apartado 8.1) frente a licenciar `apps/mobile` y `packages/` con una licencia permisiva. Conviene una revisión legal breve antes de aceptar contribuciones externas.
-6. **Notificaciones push a través del servicio de Expo**, activas por defecto con contenido genérico: es la única llamada saliente no configurada por el administrador y depende de un tercero sin acuerdo de nivel de servicio (`05-clientes-y-api.md`, apartado 5.4). Alternativa: que `FOGARR_PUSH` sea `off` por defecto y haya que activarlo.
+5. ~~Licencia y tiendas~~ **Decidido** (`0008`, punto 8): AGPL con el permiso adicional para tiendas de aplicaciones (apartado 8.1). La revisión legal del permiso queda como tarea antes de aceptar contribuciones externas.
+6. ~~Notificaciones push a través del servicio de Expo~~ **Decidido** (`0008`, punto 7): activas por defecto con contenido genérico. Es la única llamada saliente no configurada por el administrador y depende de un tercero sin acuerdo de nivel de servicio (`05-clientes-y-api.md`, apartado 5.4); `FOGARR_PUSH=off` la evita.
 7. **Sin inicio de sesión dentro de la aplicación**: el emparejamiento pasa siempre por la web del servidor. Es más seguro y evita duplicar 2FA y SSO, a cambio de un paso por el navegador la primera vez.

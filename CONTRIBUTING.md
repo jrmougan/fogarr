@@ -72,12 +72,14 @@ del contrato de la API debe ser compatible hacia atrás (`pnpm api:check`). Si a
 fogarr se publica bajo [AGPL-3.0-or-later](LICENSE). Toda contribución se acepta bajo esa
 misma licencia **junto con el permiso adicional** descrito en
 [`LICENSE-APP-STORE.md`](LICENSE-APP-STORE.md), que permite distribuir la aplicación en
-las tiendas de Apple y Google. Ese permiso es todavía un borrador pendiente de revisión
-legal.
+las tiendas de Apple y Google. La licencia y el permiso están decididos; el texto del
+permiso está pendiente de una revisión legal, que se hará antes de aceptar contribuciones
+externas.
 
-Cada commit debe ir firmado con el *Developer Certificate of Origin*
-(`git commit -s`), que añade la línea `Signed-off-by:` con tu nombre y tu correo. Con ella
-declaras que tienes derecho a aportar ese código bajo las condiciones anteriores.
+Por ahora **no se exige firmar los commits** con el *Developer Certificate of Origin*
+(la línea `Signed-off-by:` de `git commit -s`): el proyecto todavía no tiene colaboradores
+externos. Cuando los haya se decidirá cómo se acredita el origen de cada contribución
+(`docs/decisiones/0008-decisiones-de-alcance.md`, punto 8).
 
 ## Seguridad
 
