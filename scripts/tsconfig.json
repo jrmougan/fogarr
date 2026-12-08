@@ -5,5 +5,5 @@
     "types": ["node"]
   },
   "include": ["."],
-  "exclude": ["boundary-fixtures"]
+  "exclude": ["boundary-fixtures", "spec-fixtures"]
 }

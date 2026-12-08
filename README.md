@@ -148,7 +148,8 @@ no hay Vite: `pnpm build` deja la web como ficheros estáticos y el servidor los
 
 | Orden | Qué hace |
 |---|---|
-| `pnpm check` | Lint, límites entre capas y módulos, tipos, pruebas unitarias, i18n y compatibilidad de la API |
+| `pnpm check` | Lint, límites entre capas y módulos, tipos, pruebas unitarias, i18n, compatibilidad de la API y especificación |
+| `pnpm spec:check` | Comprueba los requisitos de `docs/spec` y sus citas, y dice cuántos tienen ya una prueba |
 | `pnpm build` | Compila la web (Vite) y el servidor (esbuild). No necesita base de datos |
 | `pnpm start` | Arranca el servidor compilado sirviendo la web compilada (como en la imagen) |
 | `pnpm test` | Pruebas unitarias de todos los paquetes (sin base de datos ni red) |
@@ -169,12 +170,17 @@ apps/mobile     Aplicación para Android e iOS (Expo + React Native)
 packages/core   Reglas comunes: dinero, fechas, permisos, contrato del núcleo, textos, tokens de diseño
 packages/api    Contrato completo de la API, cliente tipado compartido y documento OpenAPI
 packages/modules/<id>   Parte compartida de cada módulo: descriptor, dominio, contrato, hooks, textos
-docs/           Arquitectura (docs/arquitectura), decisiones (docs/decisiones) y especificaciones (docs/spec)
+docs/           Arquitectura (docs/arquitectura), decisiones (docs/decisiones), especificaciones (docs/spec)
+                y propuestas de cambio (docs/cambios)
 ```
 
 La web y la aplicación consumen **la misma API** con **el mismo cliente tipado**; la API
 está documentada en `GET /api/v1/openapi.json`. La guía de trabajo para quien contribuye
 (personas o agentes) está en [`AGENTS.md`](AGENTS.md).
+
+`docs/spec` es la única especificación. Los cambios grandes se proponen antes en una página
+([`docs/cambios`](docs/cambios/README.md)) y las pruebas citan el requisito que cubren;
+`pnpm spec:check` lo comprueba e informa de cuántos requisitos tienen ya prueba.
 
 Cómo contribuir: [`CONTRIBUTING.md`](CONTRIBUTING.md). Cómo comunicar una vulnerabilidad en
 privado: [`SECURITY.md`](SECURITY.md). Cambios por versión: [`CHANGELOG.md`](CHANGELOG.md).

@@ -69,6 +69,10 @@ Glosario fijo (no usar sinónimos):
 | Códigos de error | SCREAMING_SNAKE_CASE | `HOUSEHOLD_NOT_WRITABLE` |
 | Tablas locales de la aplicación (SQLite) | `r_<moduleId>_<entidad>` para réplicas; `kv`, `outbox`, `sync_state` | `r_lists_item` |
 | Etiquetas de git | `v<semver>` (servidor), `mobile-v<semver>` (aplicación) | `v1.4.2`, `mobile-v1.6.0` |
+| Requisitos | `RF-<MOD>-nn` (funcional) y `RNF-<MOD>-nn` (no funcional): prefijo de tres mayúsculas propio de cada documento de `docs/spec`, dos o tres cifras y, si es un requisito intercalado, una letra minúscula. No se renumeran ni se reutilizan (apartado 10) | `RF-GAS-16`, `RF-VEH-07b`, `RNF-NUC-01` |
+| Propuestas de cambio | `docs/cambios/<AAAA-MM-DD>-<slug>.md`: fecha en que se propone y slug en kebab-case, sin tildes | `docs/cambios/2026-12-08-autenticacion-web.md` |
+| Registros de decisión | `docs/decisiones/<NNNN>-<slug>.md`, numeración correlativa | `docs/decisiones/0007-convencion-de-trabajo.md` |
+| Skills | Carpeta en inglés y kebab-case en `.agents/skills/<name>/SKILL.md`, con `name` igual a la carpeta; contenido en español. Cada una se enlaza desde `.claude/skills/<name>` con un enlace simbólico relativo | `.agents/skills/implement-requirement/` |
 
 Identificadores: cadenas `cuid` (`@default(cuid())`), igual que killbill, para conservar los identificadores al migrar. Las creaciones que la aplicación puede hacer sin conexión aceptan un identificador generado en el cliente con `createId()` de `@fogarr/core/lib/ids` (cuid2); el servidor valida su formato. Nunca se exponen identificadores secuenciales.
 
@@ -172,9 +176,10 @@ Scripts del `package.json` raíz (nombres exactos; se ejecutan con `pnpm <script
 | `db:types` / `db:types:check` | Regenera `apps/server/src/core/db/schema.ts` con kysely-codegen a partir de la base de datos migrada / falla si el fichero versionado no coincide con ella (lo ejecuta el CI tras migrar) |
 | `api:generate` / `api:check` | Regenera `packages/api/openapi.json` / verifica que el contrato solo cambió de forma aditiva |
 | `i18n:check` | Comprueba claves entre idiomas en todos los paquetes |
+| `spec:check` | `scripts/check-spec.ts`: identificadores de requisito de `docs/spec` únicos y bien formados, ninguna cita a un requisito inexistente (código, pruebas, propuestas y documentación), forma de las propuestas de `docs/cambios` e informe de avance por módulo y prioridad (apartado 10). Con `--detalle` lista las pruebas de cada requisito. Forma parte de `check` |
 | `image:check` | Construye la imagen y falla si supera el presupuesto de tamaño (`01-stack.md`, apartado 6) |
 | `mobile:android` / `mobile:ios` | Compila e instala un *development build* local (`expo run:android` / `expo run:ios`) |
-| `check` | `lint` + `lint:boundaries` + `typecheck` + `test` + `i18n:check` + `api:check` + `deps:check` |
+| `check` | `lint` + `lint:boundaries` + `typecheck` + `test` + `i18n:check` + `api:check` + `spec:check` + `deps:check` |
 
 Cada workspace declara sus propios `typecheck` y `test`; `@fogarr/server`, `@fogarr/web` y `@fogarr/mobile` declaran además los scripts que la raíz delega.
 
@@ -236,6 +241,7 @@ Obligatorio:
 6. **Sin conexión**: todo procedimiento `offline: true` tiene un test de integración que lo ejecuta dos veces con la misma `Idempotency-Key` y verifica un único efecto, y otro que lo aplica sobre un objetivo ya borrado (404). Los módulos de nivel `replica` prueban que la réplica reconstruida por `/sync` coincide con la lectura directa.
 7. **Dispositivos**: emparejamiento (código de un solo uso, caducidad, PKCE), rotación y reutilización del *token* de refresco, y revocación inmediata.
 8. **Lógica compartida probada una sola vez**: una regla con test en `domain/` o en `client/` no se vuelve a probar en cada cliente; las pruebas de pantalla comprueban solo que la pantalla usa el *hook* y pinta sus estados.
+9. **Trazabilidad con los requisitos**: la prueba que comprueba un criterio de aceptación cita su requisito en el título (`it("RF-GAS-16: …")`; formato exacto en el apartado 10.3). Es la única fuente del estado «implementado» de un requisito.
 
 Reglas: sin dependencia del orden; el reloj se inyecta (`ctx.now` o `vi.setSystemTime`), nunca `new Date()` en `domain/`; el OCR, el correo y el push se sustituyen por dobles de `@/core/testing` (en la aplicación, los módulos nativos se sustituyen por los dobles de `apps/mobile/src/testing`); no se hacen llamadas de red reales. Para probar un repositorio sin base de datos, `createRecordingDb()` de `@/core/testing` registra el SQL que genera. Datos de prueba con factorías (`makeHousehold`, `makeMember`, `makeContext` en el servidor; factorías puras de `@fogarr/core/testing` para dominio y clientes), no con ficheros de datos compartidos. Las rutas solo para pruebas (`/api/test/*`) existen únicamente con `FOGARR_TEST_ROUTES=true` y fuera de producción.
 
@@ -343,3 +349,57 @@ addToPlainDate("2026-01-31", { months: 1 })   // "2026-02-28" (se recorta al úl
 - SemVer de la aplicación (etiquetas `mobile-v*`), independiente del servidor. Cada entrada del `CHANGELOG.md` de la aplicación indica el servidor mínimo. Lo que relaciona ambas versiones es la revisión de la API (`05-clientes-y-api.md`, apartado 3).
 - Ámbitos de commit adicionales: `core`, `api` (contrato), `mobile` (carcasa de la aplicación), `web` (carcasa web), `repo`. Un cambio de módulo usa el identificador del módulo aunque toque servidor, web y aplicación.
 - Un PR que añade una pantalla `web + app` incluye las dos; si solo incluye una, lo dice y deja abierta la tarea de la otra.
+- Los cambios grandes llevan una propuesta en `docs/cambios/` revisada antes de implementar, y todo PR rellena la plantilla `.github/pull_request_template.md` (requisitos afectados, propuesta, `docs/spec` actualizada, verificación). Véase el apartado 10.4.
+
+## 10. Requisitos, trazabilidad y propuestas de cambio
+
+Convención adoptada en [`docs/decisiones/0007-convencion-de-trabajo.md`](../decisiones/0007-convencion-de-trabajo.md). Todo lo de este apartado lo comprueba `pnpm spec:check` (`scripts/check-spec.ts`), que forma parte de `pnpm check`; el script se prueba a sí mismo con `scripts/spec-fixtures`.
+
+### 10.1 Identificadores
+
+- `RF-<MOD>-nn` (funcional) o `RNF-<MOD>-nn` (no funcional): `<MOD>` son tres mayúsculas, las mismas en todo un documento de `docs/spec` y distintas de las de los demás (`NUC`, `GAS`, `LIS`, `MAS`, `VEH`, `MAN`); `nn` son dos o tres cifras.
+- Una letra minúscula pegada al número identifica **otro requisito**, intercalado después de numerar (`RF-VEH-07b`). No es un criterio de aceptación.
+- Un **criterio** se cita con el requisito y, aparte, su letra o su número: `RF-VEH-08 (d)`, `RF-GAS-21 CA2`. Nunca con la letra del criterio pegada al número.
+- Los identificadores no se renumeran ni se reutilizan. Un requisito que desaparece se **retira** tachando su identificador donde se define (`| ~~RF-<MOD>-nn~~ | Retirado: lo sustituye … |`): sigue pudiendo citarse en la documentación, deja de contar en el informe y una prueba que lo cite falla.
+- El patrón genérico (`RF-<MOD>-nn`, `RF-GAS-nn`) y el prefijo solo (`RF-LIS`) no son citas. Cualquier otra cosa que empiece por `RF` o `RNF` y un guion y no tenga la forma anterior se rechaza como identificador mal formado.
+
+### 10.2 Formatos de definición admitidos en `docs/spec`
+
+Un requisito se define **una sola vez**, en uno de estos tres formatos. No se añaden formatos nuevos sin ampliar antes `scripts/check-spec.ts` y sus casos de prueba.
+
+| Formato | Forma | Prioridad | Lo usan |
+|---|---|---|---|
+| **Tabla** | Fila de una tabla cuya cabecera empieza por `\| ID \| Requisito \|`. La primera celda empieza por el identificador (puede seguirle un título en negrita) | La celda de la columna `Prioridad` o `Prio.`. Si la tabla no tiene esa columna, el título del apartado debe decir «Futuro» o «más adelante». Los `RNF` no llevan prioridad | Núcleo, Mascotas, Vehículos, Mantenimiento; los apartados «Futuro» de Listas |
+| **Negrita** | Línea que empieza por `**RF-<MOD>-nn · Título`, seguida de `· prioridad**` o de `** — prioridad — …`; los criterios van debajo, en viñetas `- CA1: …` | El primer `MVP`, `v1` o `futuro` tras el título | Gastos, Listas |
+| **Viñeta** | `- RF-<MOD>-nn Texto`, solo bajo un epígrafe que diga «Futuro» | Siempre `futuro` | El apartado «Futuro» de Gastos |
+
+- Las tablas con otra cabecera (casos de uso, rutas de la API, trabajos) no definen requisitos, aunque los citen.
+- Una viñeta que **cita** un requisito no empieza por su identificador.
+- Prioridades: `MVP`, `v1` y `futuro`. Si la celda nombra varias («MVP en el servidor; v1 en la aplicación»), cuenta la primera.
+
+### 10.3 Citas y trazabilidad con las pruebas
+
+- **Toda cita debe existir**: en el código, en las pruebas, en `docs/` (incluidas las propuestas), en los `README.md`, en `.agents/skills` y en `.github`. En Markdown se entienden además las listas y los rangos abreviados (`RF-VEH-08, 09 y 39`; `RF-NUC-152 a RF-NUC-158`); en el código y en las pruebas, solo identificadores completos.
+- **Las pruebas citan en su título el requisito que cubren.** El título del `it`/`test`, o el de un `describe` que lo contiene, lleva el identificador completo seguido de dos puntos; varios, separados por comas:
+
+  ```ts
+  describe("RF-GAS-16: céntimo sobrante determinista", () => {
+    it("lo asigna por orden ascendente de memberId", () => {});
+  });
+  it("RF-GAS-11, RF-GAS-16: reparte 10,00 € entre tres", () => {});
+  it("RF-VEH-08 (a): tolera 2 céntimos entre cantidad × precio y total", () => {});
+  ```
+
+  Vale igual para Vitest, Jest y Playwright (`test`, `test.describe`).
+- Una prueba cita un requisito **solo si comprueba un criterio de aceptación suyo**. La prueba de una utilidad que el requisito usa de pasada no lo cita.
+- No cuentan: un comentario, `it.skip`, `it.todo`, `test.fixme`, ni lo que cuelga de un `describe.skip`.
+- **El estado «implementado» se deriva únicamente de estas pruebas.** No hay lista de estado, ni columna en las tablas, ni se anota en las propuestas. `pnpm spec:check` imprime, por módulo y por prioridad, cuántos requisitos tienen al menos una prueba que los cita.
+- Límites que hay que conocer: el informe dice «tiene al menos una prueba», no «están cubiertos todos sus criterios»; el script no mira el contenido de la prueba; y no detecta que el código cambie de comportamiento sin que se edite el requisito. Eso último lo cubren la regla «`docs/spec` en el mismo cambio» y la revisión del PR.
+
+### 10.4 Propuestas de cambio y pull requests
+
+- Un cambio lleva propuesta en `docs/cambios/<AAAA-MM-DD>-<slug>.md` si toca el contrato de la API o el esquema de la base de datos, afecta a más de un cliente (web y aplicación) o modifica requisitos. Forma, estados (`propuesto`, `aplicado`) y flujo: [`docs/cambios/README.md`](../cambios/README.md).
+- Lo normativo es siempre `docs/spec`: la propuesta cita requisitos, no los define, y una vez aplicada es historia.
+- No se lanzan a la vez dos worktrees que editen el mismo documento de `docs/spec`.
+- Todo PR rellena `.github/pull_request_template.md`.
+- Los procedimientos paso a paso (implementar un requisito, añadir o ampliar un módulo, cambiar el contrato) son skills en `.agents/skills/`.

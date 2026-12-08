@@ -24,7 +24,7 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      # lint + lint:boundaries + typecheck + test + i18n:check + api:check (sin base de datos)
+      # lint + lint:boundaries + typecheck + test + i18n:check + api:check + spec:check + deps:check (sin base de datos)
       - run: pnpm check
       # Web (vite build + precompresión) y servidor (esbuild).
       - run: pnpm build

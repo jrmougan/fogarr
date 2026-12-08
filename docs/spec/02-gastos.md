@@ -504,7 +504,7 @@ Figuraba como futuro; la arquitectura de clientes lo convierte en requisito (`05
 - RF-GAS-72 Asignación de una línea por unidades o por porcentaje (hoy: a partes iguales entre sus asignados).
 - RF-GAS-73 OCR de facturas en PDF y de varias fotos para un ticket largo.
 - RF-GAS-74 Reglas de autocategorización por concepto en la importación; importación de ingresos.
-- RF-GAS-75 ya no es futuro (véase arriba). Sigue siéndolo ampliar la cola a ediciones y borrados y vaciarla con la aplicación cerrada.
+- La captura sin conexión (RF-GAS-75) ya no es futuro (véase arriba). Sigue siéndolo ampliar la cola a ediciones y borrados y vaciarla con la aplicación cerrada.
 - RF-GAS-76 Presupuestos por miembro y periodos distintos del mes.
 - RF-GAS-77 OCR asíncrono (trabajo en segundo plano en el servidor con aviso push al terminar).
 - RF-GAS-78 Deshacer una importación completa.

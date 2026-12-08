@@ -11,14 +11,16 @@ Cómo leerlo:
   responderla antes de implementar; **B** = condiciona las fases 3 a 5 (aplicación móvil y
   tiendas); **C** = puede esperar a la fase del módulo (fase 6) o a una versión posterior.
 - Cada pregunta indica entre paréntesis su origen (documento y número) y, en cursiva, **lo
-  que se hará si nadie contesta**. Ninguna bloquea el trabajo: todas tienen un valor por
-  defecto ya especificado.
+  que se hará si nadie contesta**. Ninguna bloquea el trabajo, porque todas tienen un valor
+  por defecto ya especificado, con una excepción: **AR-5** (grupo 9) no lo tiene y bloquea
+  el primer cambio de la fase 1.
 - La fuente sigue siendo la especificación de cada módulo. Al responder una pregunta se
   actualiza allí y se borra de aquí.
 - No están aquí las cuestiones técnicas que resuelve arquitectura (siguen en el apartado 11
   de cada especificación) ni las ya resueltas. La excepción es el grupo 9, «Arquitectura y
   pila»: decisiones técnicas que arquitectura ha tomado con un valor por defecto pero que
-  corresponde confirmar al usuario (`05-clientes-y-api.md`, apartado 9).
+  corresponde confirmar al usuario (`05-clientes-y-api.md`, apartado 9). El grupo 11,
+  «Flujo de trabajo», reúne las de la forma de trabajar el repositorio.
 
 ## 0. Las diez que más urgen
 
@@ -184,7 +186,7 @@ Decisiones técnicas con valor por defecto ya aplicado en el esqueleto, que solo
 
 - **AR-1** (05-clientes §9.8; `0003` §2; 01-stack §2.2 y §7.1) Rama de Hono. Decidiste Hono, no la rama. Arquitectura eligió la **5.0.0, publicada el mismo día** (la 4 solo recibe parches de seguridad hasta abril de 2027), y para instalarla hubo que eximirla de la antigüedad mínima de publicación de pnpm. La alternativa es empezar en la 4.13.24 y migrar a la 5 cuando lleve unos meses publicada; el código no cambia. *Se sigue en la 5.0.0, con el repliegue a 4.13.24 documentado.*
 - **AR-4** (01-stack §6; 05-clientes §9.10) Presupuesto de tamaño de la imagen. **Resuelta** ([`0005`](../decisiones/0005-capa-de-datos-kysely.md)): al sustituir Prisma por Kysely, las migraciones las aplica una orden propia (`fogarr migrate`) y la CLI de Prisma ya no está en la imagen. Medida nueva: **229 MB (amd64) y 248 MB (arm64)**, antes 410 y 429 MB; por debajo del objetivo de 350 MB, todavía sin Better Auth, pg-boss ni `sharp`. El presupuesto no cambia (objetivo 350 MB, límite 450 MB).
-- **AR-5** (03-tenancy §4; [`0005`](../decisiones/0005-capa-de-datos-kysely.md) §6; `0004` §7, Camino B, paso 10) RLS de PostgreSQL como segunda barrera de aislamiento entre hogares. Hoy el aislamiento lo dan el cliente acotado (`ctx.db`) y las claves foráneas compuestas; RLS no está activado ni hay un segundo rol de base de datos. ¿Se escriben ya las políticas y se separa el rol de la aplicación del rol propietario antes de la primera versión publicada? *Sin decidir; se decide en un registro aparte antes de publicar la primera versión. El migrador y `TenantDb.transaction()` están pensados para no impedirlo.*
+- **AR-5** (03-tenancy §4; [`0005`](../decisiones/0005-capa-de-datos-kysely.md) §6; `0004` §7, Camino B, paso 10) RLS de PostgreSQL como segunda barrera de aislamiento entre hogares. Hoy el aislamiento lo dan el cliente acotado (`ctx.db`) y las claves foráneas compuestas; RLS no está activado ni hay un segundo rol de base de datos. ¿Se escriben ya las políticas y se separa el rol de la aplicación del rol propietario antes de la primera versión publicada? *Sin decidir; se decide en un registro aparte antes de publicar la primera versión. El migrador y `TenantDb.transaction()` están pensados para no impedirlo.* **Bloquea el primer cambio de la fase 1**: la propuesta [`docs/cambios/2026-12-08-autenticacion-web.md`](../cambios/2026-12-08-autenticacion-web.md) la lleva como pregunta bloqueante, porque ese cambio fija cómo abre el servidor su conexión y con qué rol escribe Better Auth.
 
 **B · Fases 3 a 5**
 
@@ -204,3 +206,23 @@ Para que no se pierdan, cosas que necesitan una acción del usuario y no una dec
 - **Primera ejecución del CI**: los tres flujos de `.github/workflows/` no se han ejecutado nunca. Tras el primer `push` a `main`, comprobar una ejecución de `ci`, `server-release` y `mobile-release`.
 - **Retirar las excepciones a la antigüedad mínima de publicación** de `pnpm-workspace.yaml` antes del 2027-01-08: pasada esa fecha `pnpm check` falla (`01-stack.md`, apartado 7.1).
 - **Medir la memoria** del servidor en una Raspberry Pi 4 o un NAS antes de la primera versión pública (`01-stack.md`, apartado 6): las lecturas que hay (134 MiB en arm64 nativo en un portátil; 186 MiB en amd64 emulado) no son del equipo de referencia.
+
+## 11. Flujo de trabajo (`docs/decisiones/0007-convencion-de-trabajo.md`)
+
+Preguntas del apartado 8 de [`0006`](../decisiones/0006-comparativa-de-flujos-de-trabajo.md) que siguen abiertas tras adoptar la convención de [`0007`](../decisiones/0007-convencion-de-trabajo.md).
+
+**A · Antes o durante la fase 1**
+
+- **FT-1** (0006 §8.8; 0007 §6) Medir el coste real de la convención. Nadie tiene la cifra: ¿se cronometra la revisión de la propuesta y del cierre en los **dos primeros cambios** de la fase del núcleo (el primero, la autenticación web), y se auditan unos 10 PR al acabarla para contar cuántos cambian comportamiento sin tocar `docs/spec`? *Sí: se anota el tiempo en la descripción de esos dos PR y la auditoría se hace al cerrar la fase 1. Con más de dos o tres casos, o con propuestas que crezcan hacia las mil palabras, se revisa `0007`.*
+- **FT-2** (0006 §8.10) DCO. `CONTRIBUTING.md` exige firmar cada commit (`git commit -s`) y ningún commit del repositorio lleva `Signed-off-by`. ¿Se comprueba en el CI y se firma a partir de ahora, o se relaja la exigencia? *Sin decidir; hay que resolverlo antes de abrir el proyecto a terceros, junto con la revisión legal del apartado 10. Mientras tanto la regla sigue escrita y sin cumplir.*
+
+**B · Antes de aceptar contribuciones externas**
+
+- **FT-3** (0006 §8.7) ¿Cuándo se esperan colaboradores externos, es público el repositorio y qué protección tiene `main`? De ello dependen la política de uso de IA en contribuciones, los formularios de incidencias y que la plantilla de PR sea bloqueante. *No se añade nada de eso todavía; la plantilla de PR existe y no bloquea.*
+
+**C · Puede esperar**
+
+- **FT-4** (0006 §8.6) Formato de los requisitos. `docs/spec` usa tres formatos de definición (tabla, negrita y viñeta), los tres admitidos y documentados (`04-convenciones.md`, apartado 10.2). Las filas de tabla ocupan una sola línea de cientos de caracteres: un cambio de media frase sustituye la línea entera y dos ramas sobre filas contiguas entran en conflicto. ¿Se unifica el formato o se parten las filas? *No: se mantienen los tres formatos y se evita el conflicto con la regla de no editar el mismo documento desde dos worktrees.*
+- **FT-5** (0006 §8.11) ¿Se reparte `AGENTS.md` en ficheros anidados por carpeta? Los procedimientos ya han salido a skills, pero el fichero sigue por encima de las 200 líneas. Con Claude Code, los `AGENTS.md` anidados exigen un `CLAUDE.md` con importación en cada carpeta mientras exista el de la raíz, y eso no se ha probado en una sesión real. *No se reparte por ahora.*
+
+Resueltas por `0007` (no hace falta responderlas): si el porqué de cada cambio grande queda en el repositorio (sí, en `docs/cambios`); si se mantiene un script y unas skills propias en lugar de una herramienta de terceros (sí); deltas formales y archivado (no: se revisa el `git diff` de `docs/spec`); dos worktrees sobre el mismo documento de `docs/spec` (no se lanzan a la vez); dónde vive el estado «implementado» (se deriva de las pruebas que citan el requisito); y el piloto de OpenSpec de `0001` (sustituido).

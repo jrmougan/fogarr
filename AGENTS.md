@@ -18,11 +18,33 @@ implementar algo, lee su especificación.
 | Hogares, permisos, aislamiento, despliegue | `docs/arquitectura/03-tenancy-y-seguridad.md` |
 | Nombres, pruebas, migraciones, dinero y fechas | `docs/arquitectura/04-convenciones.md` |
 | API REST, versionado, aplicación móvil, sin conexión | `docs/arquitectura/05-clientes-y-api.md` |
-| Qué hace cada módulo | `docs/spec/00-vision-y-alcance.md` … `07-migracion-desde-killbill.md` |
-| Cómo se cambian las especificaciones | `docs/decisiones/0001-flujo-de-especificaciones.md` |
+| Qué hace cada módulo (requisitos `RF-<MOD>-nn`; lo único normativo sobre el comportamiento) | `docs/spec/00-vision-y-alcance.md` … `07-migracion-desde-killbill.md` |
+| Cómo se propone un cambio grande | `docs/cambios/README.md` |
+| Formatos de requisito y cómo citan las pruebas su `RF` | `docs/arquitectura/04-convenciones.md`, apartado 10 |
+| Por qué se trabaja así (sustituye al piloto de OpenSpec de `0001`) | `docs/decisiones/0007-convencion-de-trabajo.md` |
 | Por qué Hono + Vite y no Next.js | `docs/decisiones/0003-servidor-hono-y-web-vite.md` |
 
 Si el código y la documentación se contradicen, se corrige uno de los dos en el mismo cambio.
+
+## Cómo se trabaja un cambio
+
+1. **Lee el requisito** en `docs/spec`. Es la única especificación: no hay otra copia.
+2. **¿Cambio grande?** Si toca el contrato de la API o el esquema de la base de datos,
+   afecta a más de un cliente (web y aplicación) o modifica requisitos, escribe antes una
+   propuesta de una página en `docs/cambios/<AAAA-MM-DD>-<slug>.md` y espera a que se
+   revise. Si no, planifica con tu modo de planificación y no crees ficheros.
+3. **Pruebas que citan su requisito** en el título: `it("RF-GAS-16: …")`. Que un requisito
+   está implementado se deduce **solo** de esas pruebas (`pnpm spec:check` da el avance por
+   módulo y prioridad); no se anota en ningún otro sitio.
+4. **`docs/spec` en el mismo cambio**: si el comportamiento cambia, cambia el requisito. No
+   se renumeran ni se reutilizan identificadores.
+5. **Cierra en el mismo PR**: `pnpm check` y `pnpm build` en verde, propuesta marcada
+   `aplicado`, plantilla del PR rellenada.
+6. **En paralelo**: no lances a la vez dos worktrees que editen el mismo documento de
+   `docs/spec`.
+
+Los procedimientos paso a paso son skills de `.agents/skills/` (enlazadas una a una desde
+`.claude/skills/`): `implement-requirement`, `add-module` y `change-api-contract`.
 
 ## Mapa del repositorio
 
@@ -57,7 +79,9 @@ packages/core/          @fogarr/core    kernel, lib (dinero, fechas), contrato d
 packages/api/           @fogarr/api     contrato completo, descriptores, cliente tipado, openapi.json
 packages/modules/<id>/  @fogarr/module-<id>  descriptor, domain/, contract/, client/, i18n/
 docker/                 Dockerfile, arranque del contenedor y recorte de dependencias
-scripts/                api:generate, api:check, i18n:check, image:check, check-raw-sql, prueba de las fronteras
+scripts/                api:generate, api:check, i18n:check, spec:check, image:check, check-raw-sql, prueba de las fronteras
+docs/spec/              especificación (normativa); docs/cambios/ propuestas de cambio (no normativas)
+.agents/skills/<name>/  procedimientos (Agent Skills); .claude/skills/<name> es un enlace a cada una
 ```
 
 ## Órdenes
@@ -66,7 +90,7 @@ Requisitos: Node 24 y pnpm 12 (`corepack enable`). Docker para la base de datos 
 
 ```bash
 pnpm install
-pnpm check            # lint + lint:boundaries + typecheck + test + i18n:check + api:check + deps:check
+pnpm check            # lint + lint:boundaries + typecheck + test + i18n:check + api:check + spec:check + deps:check
 pnpm build            # web (vite build) + servidor (esbuild); sin base de datos
 pnpm dev              # servidor (API, :3000) y Vite (web, :5173, con proxy de /api) en paralelo
 pnpm dev:server       # solo el servidor   ·   pnpm dev:web   solo la web
@@ -78,6 +102,7 @@ pnpm db:seed          # datos de sistema idempotentes de cada módulo (`fogarr s
 pnpm db:types         # regenera apps/server/src/core/db/schema.ts desde la BD ya migrada
 pnpm db:types:check   # falla si schema.ts no coincide con la BD migrada (lo ejecuta el CI)
 pnpm api:generate     # regenera packages/api/openapi.json tras tocar el contrato
+pnpm spec:check       # requisitos de docs/spec, citas de RF, propuestas de docs/cambios y avance (--detalle)
 pnpm test:int         # integración (PostgreSQL real; necesita DATABASE_URL)
 pnpm test:e2e         # compila y ejecuta Playwright (requiere `playwright install chromium`)
 pnpm image:check      # compila la imagen, mide el tamaño y la arranca con Docker Compose
@@ -160,15 +185,7 @@ desarrollo SÍ valida el entorno al arrancar: necesita `DATABASE_URL`, `FOGARR_U
 
 ## Añadir o ampliar un módulo
 
-Sigue el `README.md` del módulo (`packages/modules/<id>/README.md`). Orden de trabajo:
-dominio con tests → esquemas y contrato → servicios y API → hooks compartidos → pantallas
-web → pantallas de la aplicación → herramientas MCP. Un módulo nuevo se registra en las
-cinco listas: `packages/api/src/descriptors.ts`, `packages/api/src/contract.ts`,
-`apps/server/src/modules/registry.ts` (más sus textos en `modules/messages.ts`),
-`apps/web/src/modules/registry.ts` (más su carpeta de rutas en
-`apps/web/src/routes/_app/h/$householdId/<id>/` y su entrada en `MODULE_ROUTES`) y
-`apps/mobile/src/modules/registry.ts`. `apps/web/src/routeTree.gen.ts` lo genera el plugin
-de TanStack Router (`pnpm dev:web` o `pnpm build`) y se versiona.
+Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.md` del módulo; para tocar el contrato, `change-api-contract`.
 
 ## Pendiente importante (no lo des por hecho)
 
@@ -191,6 +208,9 @@ de TanStack Router (`pnpm dev:web` o `pnpm build`) y se versiona.
   sin recarga automática cuando falla la carga de un fragmento tras una actualización; un único bloque de JavaScript inicial de unos 575 kB sin trocear por
   biblioteca.
 - Aplicación: la base SQLite local (`core/db`) no la abre nadie todavía.
+- Trazabilidad: ninguna prueba cita todavía un requisito (`pnpm spec:check` da 0 de 439).
+  Política de IA para contribuciones y formularios de incidencias: no existen; se añadirán
+  cuando haya colaboradores externos.
 - El importador de killbill solo tiene opciones, fases, simulación, parte del control
   previo e informe; no transforma ni carga datos.
 - Imagen Docker: 229 MB (amd64) / 248 MB (arm64); objetivo 350 MB,
