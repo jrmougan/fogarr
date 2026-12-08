@@ -2,9 +2,7 @@ name: CI
 
 on:
   push:
-    # La rama principal es `main`. `master` está solo como red de seguridad: el repositorio
-    # local nació en `master` y debe renombrarse antes del primer push (99-preguntas-abiertas.md, 10).
-    branches: [main, master]
+    branches: [main]
   pull_request:
 
 concurrency:
