@@ -1,0 +1,41 @@
+{
+  "core": {
+    "brand": {
+      "name": "fogarr",
+      "tagline": "Everything about your home, in one place"
+    },
+    "nav": {
+      "home": "Home",
+      "more": "More",
+      "modules": "Modules"
+    },
+    "server": {
+      "title": "Server",
+      "instance": "Instance",
+      "version": "Server version",
+      "apiRevision": "API revision",
+      "connected": "Connected to {name}",
+      "unreachable": "Could not reach the server",
+      "notFogarr": "There is no fogarr server at this address"
+    },
+    "module": {
+      "enabled": "Enabled",
+      "disabled": "Disabled",
+      "placeholderTitle": "{name}: under construction"
+    }
+  },
+  "common": {
+    "loading": "Loading…",
+    "retry": "Retry",
+    "back": "Back",
+    "save": "Save",
+    "cancel": "Cancel",
+    "yes": "Yes",
+    "no": "No"
+  },
+  "errors": {
+    "UNAUTHORIZED": "You need to sign in",
+    "NOT_FOUND": "Not found",
+    "unknown": "Something went wrong"
+  }
+}

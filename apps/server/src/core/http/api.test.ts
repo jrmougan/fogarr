@@ -1,0 +1,239 @@
+import { describe, expect, it } from "vitest";
+import { createApiClient } from "@fogarr/api/client";
+import { descriptors } from "@fogarr/api/descriptors";
+import { API_REVISION } from "@fogarr/api/revision";
+import { NotFoundError } from "@fogarr/core/kernel";
+import { InvalidCredentialError } from "@/core/auth";
+import { getPublicConfig } from "@/core/config";
+import { createTranslatorFactory } from "@/core/i18n";
+import type { Actor } from "@/core/kernel";
+import { makeActor, makeLoadedContext, TEST_NOW } from "@/core/testing";
+import { moduleMessages } from "@/modules/messages";
+import { registry } from "@/modules/registry";
+import { createApp } from "@/app";
+import { clientApiRevision, type HttpDeps } from "./api";
+import { createApiHandler } from "./handler";
+import { createHealthHandler } from "./health";
+import { createHttpPieces } from "./hono";
+
+// Pruebas de extremo a extremo de la API SIN base de datos ni red: la aplicación Hono real
+// (`createApp`) en memoria, con el manejador real (contrato → guardas → servicio), dobles
+// de autenticación y de contexto de hogar, y el cliente tipado compartido
+// (`@fogarr/api/client`) hablando con ella por `fetch`.
+
+const translator = await createTranslatorFactory(moduleMessages);
+const silent = { info: () => {}, warn: () => {}, error: () => {} };
+const runtime = {
+  port: 3000,
+  webDir: null,
+  worker: "off" as const,
+  maxRequestBytes: 1024 * 1024,
+  isHttps: false,
+  publicOrigin: "http://fogarr.test",
+  trustProxy: false,
+};
+
+function makeDeps(overrides: Partial<HttpDeps> = {}): HttpDeps {
+  return {
+    resolveActor: async () => null,
+    loadHouseholdContext: async (_actor, householdId) => {
+      if (householdId !== "house_1") throw new NotFoundError("Hogar no encontrado");
+      return makeLoadedContext(descriptors);
+    },
+    translator,
+    descriptors,
+    config: getPublicConfig({ FOGARR_INSTANCE_NAME: "Casa de pruebas" }),
+    now: () => TEST_NOW,
+    ...overrides,
+  };
+}
+
+async function setup(overrides: Partial<HttpDeps> = {}, headers: Record<string, string> = {}) {
+  const routers = Object.fromEntries(
+    await Promise.all(registry.manifests.map(async (m) => [m.descriptor.id, await m.router()] as const)),
+  );
+  const app = createApp({
+    env: runtime,
+    apiHandler: createApiHandler(makeDeps(overrides), routers, silent),
+    health: createHealthHandler({ version: "0.0.0-test", pingDb: async () => true }),
+    http: createHttpPieces({ env: runtime, logger: silent, translator, defaultLocale: "es" }),
+  });
+  const handle = async (request: Request): Promise<Response> => app.request(request);
+  const client = createApiClient({
+    baseUrl: "http://fogarr.test/api/v1",
+    fetch: (request, init) => handle(request instanceof Request ? request : new Request(request, init)),
+    headers: () => headers,
+  });
+  return { handle, client };
+}
+
+const asUser = { resolveActor: async (): Promise<Actor> => makeActor() };
+
+describe("GET /api/v1/meta", () => {
+  it("es pública y devuelve identidad y versiones con el cliente tipado", async () => {
+    const { client } = await setup();
+    const meta = await client.core.meta.get({});
+    expect(meta.app).toBe("fogarr");
+    expect(meta.instanceName).toBe("Casa de pruebas");
+    expect(meta.api.revision).toBe(API_REVISION);
+    // El envío de push aún no existe: no se anuncia aunque FOGARR_PUSH valga `expo`.
+    expect(meta.features.push).toBe("off");
+  });
+
+  it("responde por HTTP en la ruta documentada, con la cabecera de revisión", async () => {
+    const { handle } = await setup();
+    const response = await handle(new Request("http://fogarr.test/api/v1/meta"));
+    expect(response.status).toBe(200);
+    expect(response.headers.get("x-fogarr-api-revision")).toBe(String(API_REVISION));
+    expect(((await response.json()) as { app: string }).app).toBe("fogarr");
+  });
+
+  it("sigue respondiendo aunque la petición traiga una credencial que ya no vale", async () => {
+    // La aplicación envía su token en todas las peticiones: con uno caducado o revocado
+    // tiene que poder leer `meta` igualmente (la ruta es pública).
+    for (const reason of ["invalid", "revoked"] as const) {
+      const { handle } = await setup({
+        resolveActor: async () => {
+          throw new InvalidCredentialError(reason);
+        },
+      });
+      const response = await handle(
+        new Request("http://fogarr.test/api/v1/meta", { headers: { authorization: "Bearer fgd_a_caducado" } }),
+      );
+      expect(response.status).toBe(200);
+      expect(((await response.json()) as { app: string }).app).toBe("fogarr");
+    }
+  });
+
+  it("rechaza a un cliente demasiado antiguo con 426", async () => {
+    const { handle } = await setup();
+    const response = await handle(
+      new Request("http://fogarr.test/api/v1/meta", { headers: { "x-fogarr-client": "mobile/0.0.1 (ios; build 1; api 0)" } }),
+    );
+    expect(response.status).toBe(426);
+  });
+});
+
+describe("GET /api/v1/households/{householdId}/modules", () => {
+  it("exige autenticación (401)", async () => {
+    const { handle, client } = await setup();
+    const response = await handle(new Request("http://fogarr.test/api/v1/households/house_1/modules"));
+    expect(response.status).toBe(401);
+    await expect(client.core.modules.list({ householdId: "house_1" })).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+  });
+
+  it("una credencial no válida es 401 aunque la ruta exista", async () => {
+    const { handle } = await setup({
+      resolveActor: async () => {
+        throw new InvalidCredentialError();
+      },
+    });
+    const response = await handle(
+      new Request("http://fogarr.test/api/v1/households/house_1/modules", { headers: { authorization: "Bearer x" } }),
+    );
+    expect(response.status).toBe(401);
+  });
+
+  it("lista los módulos del hogar con nombre traducido y estado", async () => {
+    const { client } = await setup(asUser, { "Accept-Language": "es" });
+    const page = await client.core.modules.list({ householdId: "house_1" });
+    expect(page.items.map((item) => item.id)).toEqual(["expenses", "lists", "pets", "vehicles", "maintenance"]);
+    expect(page.items.find((item) => item.id === "expenses")).toMatchObject({ enabled: true, name: "Gastos", icon: "Receipt" });
+    expect(page.items.find((item) => item.id === "pets")).toMatchObject({ enabled: false, name: "Mascotas" });
+    expect(page.nextCursor).toBeNull();
+  });
+
+  it("no lista los módulos retirados en la instancia", async () => {
+    const { client } = await setup({
+      ...asUser,
+      config: getPublicConfig({ FOGARR_DISABLED_MODULES: "vehicles" }),
+    });
+    const page = await client.core.modules.list({ householdId: "house_1" });
+    expect(page.items.map((item) => item.id)).not.toContain("vehicles");
+  });
+
+  it("un hogar ajeno o inexistente responde 404, no 403", async () => {
+    const { client } = await setup(asUser);
+    await expect(client.core.modules.list({ householdId: "house_ajeno" })).rejects.toMatchObject({
+      code: "NOT_FOUND",
+      status: 404,
+    });
+  });
+});
+
+describe("GET /api/v1/households/{householdId}", () => {
+  it("devuelve el hogar, el miembro y sus permisos efectivos", async () => {
+    const { client } = await setup(asUser);
+    const household = await client.core.households.get({ householdId: "house_1" });
+    expect(household.member).toEqual({ id: "member_1", displayName: "Ana", role: "MEMBER" });
+    expect(household.permissions).toContain("core.household.read");
+    expect(household.permissions).not.toContain("core.household.delete");
+    expect(household.permissions.some((key) => key.startsWith("expenses."))).toBe(true);
+    // `pets` está inactivo en el hogar: ninguno de sus permisos es efectivo.
+    expect(household.permissions.some((key) => key.startsWith("pets."))).toBe(false);
+  });
+});
+
+describe("rutas de módulo", () => {
+  it("un módulo inactivo en el hogar responde 404 antes de tocar el servicio", async () => {
+    const { client } = await setup(asUser);
+    await expect(client.pets.pets.list({ householdId: "house_1" })).rejects.toMatchObject({ status: 404 });
+  });
+
+  it("sin el permiso de la ruta responde 403", async () => {
+    const { client } = await setup({
+      ...asUser,
+      loadHouseholdContext: async () =>
+        makeLoadedContext(descriptors, { source: { moduleAccess: [{ moduleId: "expenses", access: "NONE" }] } }),
+    });
+    await expect(client.expenses.expenses.list({ householdId: "house_1" })).rejects.toMatchObject({ status: 403 });
+  });
+
+  it("con permiso llama al servicio, que consulta con el cliente acotado al hogar", async () => {
+    const calls: unknown[] = [];
+    const db = {
+      list: {
+        findMany: async (args: unknown) => {
+          calls.push(args);
+          return [
+            {
+              id: "list_1",
+              type: "SHOPPING",
+              name: "Compra",
+              icon: null,
+              color: null,
+              visibility: "HOUSEHOLD",
+              sortOrder: 0,
+              archivedAt: null,
+              items: [{ isChecked: true }, { isChecked: false }],
+            },
+          ];
+        },
+      },
+    };
+    const { client } = await setup({
+      ...asUser,
+      loadHouseholdContext: async () => makeLoadedContext(descriptors, { db }),
+    });
+    const page = await client.lists.lists.list({ householdId: "house_1", limit: 10 });
+    expect(page.items).toHaveLength(1);
+    expect(page.items[0]).toMatchObject({ id: "list_1", name: "Compra", itemCount: 2, checkedCount: 1 });
+    expect(calls).toHaveLength(1);
+  });
+});
+
+describe("otros", () => {
+  it("sirve el documento OpenAPI y responde 404 a rutas desconocidas", async () => {
+    const { handle } = await setup();
+    const openapi = await handle(new Request("http://fogarr.test/api/v1/openapi.json"));
+    expect(openapi.status).toBe(200);
+    expect(((await openapi.json()) as { paths: Record<string, unknown> }).paths["/meta"]).toBeDefined();
+    expect((await handle(new Request("http://fogarr.test/api/v1/no-existe"))).status).toBe(404);
+  });
+
+  it("lee la revisión de la cabecera del cliente", () => {
+    expect(clientApiRevision("mobile/1.6.0 (ios; build 57; api 14)")).toBe(14);
+    expect(clientApiRevision("web/0.1.0")).toBeNull();
+    expect(clientApiRevision(null)).toBeNull();
+  });
+});

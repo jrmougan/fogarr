@@ -1,0 +1,187 @@
+name: CI
+
+on:
+  push:
+    # La rama principal es `main`. `master` está solo como red de seguridad: el repositorio
+    # local nació en `master` y debe renombrarse antes del primer push (99-preguntas-abiertas.md, 10).
+    branches: [main, master]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Lint, fronteras, tipos, pruebas y build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # lint + lint:boundaries + typecheck + test + i18n:check + api:check (sin base de datos)
+      - run: pnpm check
+      # Web (vite build + precompresión) y servidor (prisma generate + esbuild).
+      - run: pnpm build
+      - name: El árbol de rutas generado de la web está al día
+        run: git diff --exit-code -- apps/web/src/routeTree.gen.ts
+
+  migrations:
+    name: Migraciones contra PostgreSQL
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: fogarr
+          POSTGRES_PASSWORD: fogarr
+          POSTGRES_DB: fogarr
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U fogarr" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://fogarr:fogarr@localhost:5432/fogarr
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm db:deploy
+      - name: El esquema Prisma y las migraciones coinciden
+        working-directory: apps/server
+        run: pnpm exec prisma migrate diff --from-config-datasource --to-schema prisma/schema --exit-code
+      - name: Datos de sistema (dos veces: la semilla es idempotente)
+        run: pnpm db:seed && pnpm db:seed
+      # Pruebas de integración contra PostgreSQL real. Con CI=true fallan si falta DATABASE_URL
+      # (no se saltan en silencio).
+      - run: pnpm test:int
+
+  e2e:
+    name: Web de extremo a extremo (Playwright)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: fogarr
+          POSTGRES_PASSWORD: fogarr-e2e-0123456789
+          POSTGRES_DB: fogarr
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U fogarr" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://fogarr:fogarr-e2e-0123456789@localhost:5432/fogarr
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm db:deploy
+      - name: Navegador de Playwright
+        run: pnpm --filter @fogarr/web exec playwright install --with-deps chromium
+      # Compila web y servidor, arranca el servidor compilado sirviendo la web y la recorre.
+      - run: pnpm test:e2e
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-traces
+          path: apps/web/test-results
+          retention-days: 7
+
+  mobile:
+    name: La aplicación empaqueta
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Versiones de dependencias de Expo
+        working-directory: apps/mobile
+        run: pnpm exec expo install --check
+      - name: Pruebas de la aplicación
+        working-directory: apps/mobile
+        run: pnpm test
+      - name: Empaquetado JavaScript (sin compilación nativa)
+        working-directory: apps/mobile
+        run: pnpm exec expo export --platform android --output-dir dist
+      # Valida `app.config.ts` y los config plugins generando los proyectos nativos (sin compilarlos).
+      - name: Proyectos nativos (expo prebuild)
+        working-directory: apps/mobile
+        run: pnpm exec expo prebuild --no-install --platform all
+
+  docker:
+    name: Imagen del servidor
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      # Las dos arquitecturas publicadas: la imagen debe construirse en ambas.
+      - name: Construcción multi-arquitectura (amd64 y arm64)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: docker/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: false
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Imagen local (amd64) para medirla y arrancarla
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: docker/Dockerfile
+          load: true
+          tags: fogarr:ci
+          cache-from: type=gha
+      # Tamaño (falla por encima de 450 MB; objetivo 350, docs/arquitectura/01-stack.md, 6) y
+      # arranque real con el docker-compose.yml que usará quien instale: migra, siembra,
+      # responde la API y sirve la web. También publica la memoria en reposo.
+      - name: Tamaño y arranque con Docker Compose
+        env:
+          FOGARR_IMAGE: fogarr:ci
+        # `shell: bash` activa `pipefail`: sin él, `tee` ocultaría el fallo de la comprobación.
+        shell: bash
+        run: node scripts/check-image.mjs --no-build | tee -a "$GITHUB_STEP_SUMMARY"
+      # arm64 (Raspberry Pi, NAS) pesa más que amd64: el límite se comprueba también ahí.
+      # Sin prueba de arranque: bajo emulación solo se mide el tamaño y el contenido.
+      - name: Imagen local (arm64) para medirla
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: docker/Dockerfile
+          platforms: linux/arm64
+          load: true
+          tags: fogarr:ci-arm64
+          cache-from: type=gha
+      - name: Tamaño en arm64
+        env:
+          FOGARR_IMAGE: fogarr:ci-arm64
+        # `shell: bash` activa `pipefail`: sin él, `tee` ocultaría el fallo de la comprobación.
+        shell: bash
+        run: node scripts/check-image.mjs --no-build --no-smoke --platform=linux/arm64 | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: La imagen de importación también se construye
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: docker/Dockerfile
+          target: importer
+          push: false
+          cache-from: type=gha

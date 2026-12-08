@@ -1,0 +1,144 @@
+import { implement, ORPCError } from "@orpc/server";
+import { contract } from "@fogarr/api/contract";
+import { MIN_CLIENT_REVISION } from "@fogarr/api/revision";
+import type { RouteMeta } from "@fogarr/core/contract";
+import { isDomainError, type ModuleDescriptor } from "@fogarr/core/kernel";
+import { InvalidCredentialError } from "@/core/auth";
+import type { PublicConfig } from "@/core/config";
+import type { LoadedHouseholdContext } from "@/core/households";
+import { pickLocale, type TranslatorFactory } from "@/core/i18n";
+import { logger, type Actor, type HouseholdContext } from "@/core/kernel";
+
+/** Dependencias de la API. El manejador real usa las de producción; los tests, dobles. */
+export interface HttpDeps {
+  resolveActor(request: Request): Promise<Actor | null>;
+  loadHouseholdContext(actor: Actor, householdId: string, now: Date): Promise<LoadedHouseholdContext>;
+  /** Traductor del servidor por idioma (`@/core/i18n`). */
+  translator: TranslatorFactory;
+  descriptors: readonly ModuleDescriptor[];
+  config: PublicConfig;
+  now(): Date;
+}
+
+/** Lo que `src/app.ts` entrega al manejador en cada petición. */
+export interface RequestContext {
+  request: Request;
+  /** IP del cliente (de la conexión, o de `X-Forwarded-For` con `FOGARR_TRUST_PROXY`). */
+  clientIp: string | null;
+}
+
+export interface InitialContext extends RequestContext {
+  deps: HttpDeps;
+}
+
+/** Revisión de la API declarada por el cliente en `X-Fogarr-Client: mobile/1.6.0 (ios; build 57; api 14)`. */
+export function clientApiRevision(header: string | null): number | null {
+  const match = header ? /\bapi (\d+)\b/.exec(header) : null;
+  return match?.[1] ? Number(match[1]) : null;
+}
+
+function householdIdOf(input: unknown): string | null {
+  if (typeof input !== "object" || input === null || !("householdId" in input)) return null;
+  return typeof input.householdId === "string" ? input.householdId : null;
+}
+
+// oRPC copia el contexto al encadenar guardas, así que no puede ser un getter que lance:
+// en las rutas sin hogar `ctx` es un objeto que lanza al leer cualquier propiedad.
+const NO_HOUSEHOLD_CONTEXT = new Proxy({} as HouseholdContext, {
+  get() {
+    throw new Error("Esta ruta no tiene contexto de hogar");
+  },
+});
+
+const base = implement(contract).$context<InitialContext>();
+
+/**
+ * `api`: el contrato completo con la cadena ÚNICA de guardas que aplica a toda ruta a
+ * partir de sus metadatos (05-clientes-y-api.md, apartado 2.3). Ningún módulo la reimplementa:
+ *
+ *   actor → versión del cliente → contexto de hogar → módulo activo → permiso
+ *   → [límite de peticiones] → [idempotencia] → manejador → traducción de errores
+ *
+ * La comprobación de `Origin` (CSRF) de las peticiones con credenciales ambientales va
+ * ANTES de esta cadena, en `csrfGuard` (`./csrf.ts`), montada en `src/app.ts`.
+ *
+ * TODO(core/http): límite de peticiones (`core_rate_limit`, con `context.clientIp`) e
+ * idempotencia (`Idempotency-Key`, `core_idempotency_key`).
+ */
+export const api = base.use(async ({ context, next, procedure }, input) => {
+  const { request, deps } = context;
+  const meta = procedure["~orpc"].meta as RouteMeta;
+  const locale = pickLocale({
+    acceptLanguage: request.headers.get("accept-language"),
+    fallback: deps.config.defaultLocale,
+  });
+  const t = deps.translator(locale);
+  const fail = (code: string, status: number, data?: Record<string, unknown>) =>
+    data
+      ? new ORPCError(code, { status, message: t(`errors.${code}`), data })
+      : new ORPCError(code, { status, message: t(`errors.${code}`) });
+
+  // 1. Versión mínima del cliente.
+  const revision = clientApiRevision(request.headers.get("x-fogarr-client"));
+  if (revision !== null && revision < MIN_CLIENT_REVISION) throw fail("CLIENT_TOO_OLD", 426);
+
+  // 2. Actor (sesión, credencial de dispositivo o clave de API).
+  //    En una ruta pública, una credencial caducada, revocada o mal formada NO impide
+  //    responder: la petición sigue como anónima. La aplicación envía su token en todas
+  //    las peticiones y necesita leer `meta` para reconocer el servidor y negociar
+  //    versiones precisamente cuando ese token ya no vale.
+  let actor: Actor | null;
+  try {
+    actor = await deps.resolveActor(request);
+  } catch (error) {
+    if (!(error instanceof InvalidCredentialError)) throw error;
+    if (!meta.public) {
+      throw error.reason === "revoked" ? fail("DEVICE_REVOKED", 401) : fail("UNAUTHORIZED", 401);
+    }
+    actor = null;
+  }
+  if (!actor && !meta.public) throw fail("UNAUTHORIZED", 401);
+
+  try {
+    // 3. Contexto de hogar: pertenencia leída de la BD en cada petición (404 si no es miembro).
+    let household: LoadedHouseholdContext | null = null;
+    const householdId = householdIdOf(input);
+    if (actor && householdId) {
+      household = await deps.loadHouseholdContext(actor, householdId, deps.now());
+    }
+    if (!meta.public && meta.module && !household) throw fail("NOT_FOUND", 404);
+
+    // 4. Módulo activo y 5. permiso. Un módulo inactivo responde 404, no 403.
+    if (household && meta.module && meta.module !== "core") {
+      const enabled = household.source.modules.some((row) => row.moduleId === meta.module && row.enabled);
+      if (!enabled || deps.config.disabledModules.includes(meta.module)) throw fail("NOT_FOUND", 404);
+    }
+    if (household && meta.permission && !household.ctx.can(meta.permission)) {
+      throw fail("FORBIDDEN", 403, { permission: meta.permission });
+    }
+
+    const loaded = household;
+    return await next({
+      context: {
+        actor,
+        locale,
+        t,
+        /** Datos con los que se construyó el contexto (solo para servicios del núcleo). */
+        household: loaded,
+        /** Contexto de hogar. Solo existe en rutas con `householdId`: en el resto, usarlo lanza. */
+        ctx: loaded ? loaded.ctx : NO_HOUSEHOLD_CONTEXT,
+      },
+    });
+  } catch (error) {
+    // 6. Traducción de errores de dominio. Nunca se devuelve un mensaje interno al cliente.
+    if (isDomainError(error)) {
+      const translated = t(`errors.${error.code}`);
+      const message = translated === `errors.${error.code}` ? t("errors.unknown") : translated;
+      throw error.data
+        ? new ORPCError(error.code, { status: error.status, message, data: error.data })
+        : new ORPCError(error.code, { status: error.status, message });
+    }
+    if (!(error instanceof ORPCError)) logger.error({ err: error }, "error no controlado en la API");
+    throw error;
+  }
+});

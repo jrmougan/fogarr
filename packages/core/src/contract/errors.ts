@@ -1,0 +1,17 @@
+/**
+ * Errores comunes a todas las rutas (05-clientes-y-api.md, apartado 2.2, regla 5).
+ * Formato nativo de oRPC: `{ defined, code, status, message, data }`. El cliente traduce
+ * `errors.<CODE>`; si no conoce el código, muestra `message`.
+ */
+export const commonErrors = {
+  UNAUTHORIZED: { status: 401, message: "No autenticado" },
+  DEVICE_REVOKED: { status: 401, message: "Dispositivo desvinculado" },
+  FORBIDDEN: { status: 403, message: "Sin permiso" },
+  NOT_FOUND: { status: 404, message: "No encontrado" },
+  CONFLICT: { status: 409, message: "Conflicto" },
+  VALIDATION_ERROR: { status: 422, message: "Datos no válidos" },
+  CLIENT_TOO_OLD: { status: 426, message: "Actualiza la aplicación" },
+  RATE_LIMITED: { status: 429, message: "Demasiadas peticiones" },
+} as const;
+
+export type CommonErrorCode = keyof typeof commonErrors;

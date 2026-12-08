@@ -1,0 +1,7 @@
+// API pública de `@fogarr/core/kernel`: tipos y funciones puras, sin dependencia de plataforma.
+export * from "./entity-ref";
+export * from "./roles";
+export * from "./module";
+export * from "./permissions";
+export * from "./errors";
+export * from "./household-policy";

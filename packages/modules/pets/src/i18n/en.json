@@ -1,0 +1,8 @@
+{
+  "pets": {
+    "module": {
+      "name": "Pets",
+      "description": "Records, vaccinations, medication and care for your pets"
+    }
+  }
+}

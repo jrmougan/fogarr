@@ -1,0 +1,59 @@
+import { OpenAPIHandler } from "@orpc/openapi/fetch";
+import { onError, ORPCError, type AnyRouter } from "@orpc/server";
+import openapi from "@fogarr/api/openapi.json";
+import type { ModuleId } from "@fogarr/core/kernel";
+import type { ModuleRouter } from "@/core/kernel";
+import type { HttpDeps, InitialContext, RequestContext } from "./api";
+import { coreRouter } from "./core-router";
+
+export type ModuleRouters = Partial<Record<ModuleId, ModuleRouter>>;
+
+/** Registro mínimo que necesita el manejador (el `logger` de `@/core/kernel` lo cumple). */
+export interface ErrorLogger {
+  error(payload: { err: unknown }, message: string): void;
+}
+
+export interface ApiHandleOptions {
+  /** Prefijo bajo el que `src/app.ts` monta la API: "/api/v1". */
+  prefix: `/${string}`;
+  context: RequestContext;
+}
+
+/** Lo que `src/app.ts` monta bajo `/api/v1`. Misma forma que `OpenAPIHandler.handle`. */
+export interface ApiHandler {
+  handle(
+    request: Request,
+    options: ApiHandleOptions,
+  ): Promise<{ matched: true; response: Response } | { matched: false; response: undefined }>;
+}
+
+/**
+ * ÚNICO manejador de la API: el contrato completo (núcleo + módulos) servido por
+ * `OpenAPIHandler` de oRPC sobre `Request`/`Response` estándar (05-clientes-y-api.md,
+ * apartado 2.3). No conoce Hono: `src/app.ts` lo monta y las pruebas lo usan en memoria.
+ *
+ * No se activa el plugin de CORS de oRPC: no hay CORS.
+ */
+export function createApiHandler(deps: HttpDeps, moduleRouters: ModuleRouters, logger: ErrorLogger): ApiHandler {
+  const router: AnyRouter = { core: coreRouter, ...moduleRouters };
+  const handler = new OpenAPIHandler<InitialContext>(router, {
+    interceptors: [
+      onError((error) => {
+        // Los errores del contrato (401, 403, 404, 422…) son respuestas normales, no fallos.
+        if (!(error instanceof ORPCError)) logger.error({ err: error }, "error no controlado en la API");
+      }),
+    ],
+  });
+
+  return {
+    async handle(request, { prefix, context }) {
+      // El documento OpenAPI versionado (`packages/api/openapi.json`) es el contrato real con
+      // las aplicaciones de tienda: se sirve tal cual, sin regenerarlo en cada petición.
+      if (request.method === "GET" && new URL(request.url).pathname === `${prefix}/openapi.json`) {
+        return { matched: true, response: Response.json(openapi, { headers: { "Cache-Control": "no-cache" } }) };
+      }
+      const result = await handler.handle(request, { prefix, context: { ...context, deps } });
+      return result.matched ? { matched: true, response: result.response } : { matched: false, response: undefined };
+    },
+  };
+}

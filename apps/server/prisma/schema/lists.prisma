@@ -1,0 +1,103 @@
+// Módulo Listas: tablas `lists_*`. Especificación: docs/spec/03-listas.md, apartado 4.
+// Esquema inicial MÍNIMO del esqueleto: listas y elementos (MVP).
+//
+// TODO(lists): resto del apartado 4 (v1), cada bloque en su propia migración:
+// `lists_list_member`, `lists_section` (con `ListItem.sectionId`), pasillos del hogar,
+// plantillas, recurrencia e historial.
+
+enum ListType {
+  SHOPPING
+  TODO
+  PACKING
+  WISHLIST
+  GENERIC
+
+  @@map("lists_list_type")
+}
+
+enum ListVisibility {
+  HOUSEHOLD
+  RESTRICTED
+  PRIVATE
+
+  @@map("lists_list_visibility")
+}
+
+/// Lista. CHECK (SQL manual): (visibility = 'PRIVATE') = (ownerMemberId IS NOT NULL).
+/// `ownerMemberId` usa Cascade como excepción justificada: SetNull violaría el CHECK.
+model List {
+  id                String         @id @default(cuid())
+  householdId       String
+  /// Inmutable.
+  type              ListType       @default(SHOPPING)
+  name              String         @db.VarChar(60)
+  description       String?        @db.VarChar(200)
+  icon              String?
+  color             String?
+  visibility        ListVisibility @default(HOUSEHOLD)
+  /// Solo en PRIVATE.
+  ownerMemberId     String?
+  dueDate           DateTime?      @db.Date
+  sortOrder         Int            @default(0)
+  /// Se incrementa en cada mutación de la lista o de sus elementos.
+  revision          Int            @default(0)
+  archivedAt        DateTime?      @db.Timestamptz(3)
+  createdByMemberId String?
+  createdAt         DateTime       @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime       @updatedAt @db.Timestamptz(3)
+
+  household       Household  @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  ownerMember     Member?    @relation("ListOwner", fields: [ownerMemberId], references: [id], onDelete: Cascade)
+  createdByMember Member?    @relation("ListCreatedBy", fields: [createdByMemberId], references: [id], onDelete: SetNull)
+  items           ListItem[]
+
+  @@index([householdId, archivedAt, sortOrder])
+  @@index([householdId, type])
+  @@index([ownerMemberId])
+  @@index([createdByMemberId])
+  @@map("lists_list")
+}
+
+/// Elemento de lista. El `id` puede venir generado por el cliente (cuid2).
+/// CHECK (SQL manual): cantidad en (0, 100000]; precio estimado >= 0; coherencia de marcado.
+/// No existe columna de precio real ni relación con gastos.
+model ListItem {
+  id                  String    @id @default(cuid())
+  householdId         String
+  listId              String
+  name                String    @db.VarChar(120)
+  /// Decimal justificado: «1,5 kg»; no es dinero.
+  quantity            Decimal?  @db.Decimal(10, 3)
+  unit                String?   @db.VarChar(20)
+  note                String?   @db.VarChar(500)
+  /// Solo SHOPPING.
+  aisleKey            String?   @db.VarChar(40)
+  isChecked           Boolean   @default(false)
+  checkedByMemberId   String?
+  checkedAt           DateTime? @db.Timestamptz(3)
+  assignedToMemberId  String?
+  /// Solo TODO (v1).
+  dueDate             DateTime? @db.Date
+  /// Solo WISHLIST (v1).
+  url                 String?   @db.VarChar(2000)
+  /// Solo WISHLIST (v1). Informativo.
+  estimatedPriceCents Int?
+  sortOrder           Int       @default(0)
+  createdByMemberId   String?
+  createdAt           DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt           DateTime  @updatedAt @db.Timestamptz(3)
+
+  household        Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  list             List      @relation(fields: [listId], references: [id], onDelete: Cascade)
+  checkedByMember  Member?   @relation("ListItemCheckedBy", fields: [checkedByMemberId], references: [id], onDelete: SetNull)
+  assignedToMember Member?   @relation("ListItemAssignedTo", fields: [assignedToMemberId], references: [id], onDelete: SetNull)
+  createdByMember  Member?   @relation("ListItemCreatedBy", fields: [createdByMemberId], references: [id], onDelete: SetNull)
+
+  @@index([householdId, listId, sortOrder])
+  @@index([listId, isChecked])
+  @@index([householdId, assignedToMemberId, isChecked])
+  @@index([checkedByMemberId])
+  @@index([assignedToMemberId])
+  @@index([createdByMemberId])
+  @@map("lists_item")
+}

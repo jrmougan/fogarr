@@ -1,0 +1,119 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": [
+    "react",
+    "jsx-a11y",
+    "typescript",
+    "import",
+    "oxc"
+  ],
+  "categories": {
+    "correctness": "error"
+  },
+  "env": {
+    "builtin": true
+  },
+  "rules": {
+    "no-unused-vars": [
+      "warn",
+      {
+        "argsIgnorePattern": "^_",
+        "varsIgnorePattern": "^_",
+        "caughtErrorsIgnorePattern": "^_",
+        "destructuredArrayIgnorePattern": "^_"
+      }
+    ],
+    "no-console": "error",
+    "typescript/no-explicit-any": "error",
+    "typescript/ban-ts-comment": "error"
+  },
+  "overrides": [
+    {
+      "files": [
+        "scripts/**",
+        "apps/server/scripts/**",
+        "apps/server/prisma/seed.ts",
+        "apps/server/build.mjs",
+        "apps/web/scripts/**",
+        "docker/**"
+      ],
+      "rules": {
+        "no-console": "off"
+      }
+    },
+    {
+      "files": [
+        "packages/**/domain/**"
+      ],
+      "rules": {
+        "no-restricted-properties": [
+          "error",
+          {
+            "object": "Date",
+            "property": "now",
+            "message": "domain/ es puro: la fecha actual entra por parámetro (regla 6 de AGENTS.md)."
+          }
+        ],
+        "no-restricted-globals": [
+          "error",
+          {
+            "name": "fetch",
+            "message": "domain/ es puro: sin red (regla 6 de AGENTS.md)."
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "apps/web/src/**"
+      ],
+      "rules": {
+        "no-restricted-globals": [
+          "error",
+          {
+            "name": "fetch",
+            "message": "La web no llama a fetch: usa el cliente del contrato de @/core/api (regla 12 de AGENTS.md)."
+          }
+        ],
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "radix-ui",
+                "importNames": [
+                  "Select",
+                  "ScrollArea"
+                ],
+                "message": "Select y ScrollArea de Radix inyectan un <style> que la CSP (style-src 'self') bloquea: usa <select> nativo y desplazamiento nativo (03-tenancy-y-seguridad.md, 5.1)."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "apps/web/src/core/api.ts",
+        "apps/web/src/core/attachments/**",
+        "apps/web/src/**/*.test.ts",
+        "apps/web/src/**/*.test.tsx",
+        "apps/web/src/testing/**"
+      ],
+      "rules": {
+        "no-restricted-globals": "off"
+      }
+    }
+  ],
+  "ignorePatterns": [
+    "**/node_modules/**",
+    "**/.expo/**",
+    "**/dist/**",
+    "scripts/boundary-fixtures/**",
+    "apps/server/src/generated/**",
+    "apps/web/src/routeTree.gen.ts",
+    "apps/mobile/android/**",
+    "apps/mobile/ios/**",
+    "docs/**"
+  ]
+}

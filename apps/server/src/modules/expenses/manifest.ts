@@ -1,0 +1,24 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Manifiesto de servidor del módulo «Gastos». Especificación: docs/spec/02-gastos.md.
+// No ejecuta nada al importarse: son datos y referencias perezosas.
+import { expensesDescriptor } from "@fogarr/module-expenses/descriptor";
+import type { ServerModuleManifest } from "@/core/kernel";
+
+const manifest: ServerModuleManifest = {
+  descriptor: expensesDescriptor,
+  // Esquema inicial mínimo: el resto de modelos está marcado como TODO en prisma/schema/expenses.prisma.
+  models: ["ExpenseCategory", "Expense", "ExpenseSplit"],
+  router: () => import("./api/router").then((m) => m.expensesRouter),
+  resolvers: {
+    expense: () => import("./server/resolvers").then((m) => m.resolveExpenses),
+    settlement: () => import("./server/resolvers").then((m) => m.resolveNothingYet),
+    recurringSeries: () => import("./server/resolvers").then((m) => m.resolveNothingYet),
+    budget: () => import("./server/resolvers").then((m) => m.resolveNothingYet),
+    category: () => import("./server/resolvers").then((m) => m.resolveNothingYet),
+  },
+  // TODO(expenses): `consumes`, `jobs` (expenses.recurring.materialize, expenses.receiptScans.purge)
+  // y `providers` (costs, calendar, search, mcp, export) de docs/spec/02-gastos.md, apartado 5.1.
+  seed: () => import("./seed").then((m) => m.seedExpenses),
+};
+
+export default manifest;

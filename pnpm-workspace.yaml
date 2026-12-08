@@ -1,0 +1,239 @@
+# Workspaces, enlazado y catálogo de versiones de fogarr.
+# Las versiones son EXACTAS y salen de docs/arquitectura/01-stack.md, apartado 3.
+# Los package.json las referencian con "catalog:". No instalar nada con @latest.
+packages:
+  - "apps/*"
+  - "packages/*"
+  - "packages/modules/*"
+
+# Lo que mejor toleran Metro y los módulos nativos (01-stack.md, apartado 3, regla 3).
+nodeLinker: hoisted
+
+# Dependencias con permiso para ejecutar sus scripts de instalación (el resto se bloquea).
+allowBuilds:
+  esbuild: true
+  sharp: true
+  prisma: true
+  "@prisma/engines": true
+  "@prisma/client": true
+  unrs-resolver: true
+  "@parcel/watcher": true
+
+catalog:
+  # --- Compartidas (web, aplicación y paquetes; el servidor, solo las que no son de React) ---
+  typescript: 6.0.3
+  react: 19.3.0
+  "@types/react": 19.3.3
+  zod: 4.6.7
+  "@orpc/contract": 1.17.3
+  "@orpc/client": 1.17.3
+  "@orpc/openapi-client": 1.17.3
+  "@orpc/tanstack-query": 1.17.3
+  "@tanstack/react-query": 5.108.6
+  react-hook-form: 7.93.0
+  "@hookform/resolvers": 7.0.12
+  date-fns: 4.4.0
+  "@date-fns/tz": 1.5.0
+  use-intl: 4.15.2
+  "@paralleldrive/cuid2": 3.3.0
+
+  # --- Servidor (apps/server): Hono sobre Node, sin React ---
+  hono: 5.0.0
+  "@hono/node-server": 2.1.11
+  prisma: 7.10.1
+  "@prisma/client": 7.10.1
+  "@prisma/adapter-pg": 7.10.1
+  pg: 8.23.1
+  "@orpc/server": 1.17.3
+  "@orpc/openapi": 1.17.3
+  "@orpc/zod": 1.17.3
+  better-auth: 1.7.30
+  "@better-auth/api-key": 1.7.30
+  bcryptjs: 3.0.3
+  pg-boss: 12.41.0
+  expo-server-sdk: 8.0.0
+  sharp: 0.35.6
+  file-type: 22.3.0
+  nodemailer: 10.6.4
+  "@google/genai": 3.7.0
+  "@modelcontextprotocol/sdk": 1.32.2
+  papaparse: 5.7.1
+  ical-generator: 11.1.4
+  pino: 10.4.0
+
+  # --- Web (apps/web): SPA React + Vite ---
+  react-dom: 19.3.0
+  vite: 8.4.2
+  "@vitejs/plugin-react": 6.3.1
+  "@tanstack/react-router": 1.171.0
+  "@tanstack/router-plugin": 1.170.1
+  tailwindcss: 4.3.5
+  "@tailwindcss/vite": 4.3.5
+  radix-ui: 1.8.4
+  lucide-react: 1.88.0
+  clsx: 2.1.1
+  tailwind-merge: 3.7.3
+  class-variance-authority: 0.7.1
+  recharts: 3.11.3
+
+  # --- Aplicación móvil (apps/mobile): versiones que resuelve Expo SDK 58 ---
+  expo: 58.1.1
+  react-native: 0.88.1
+  expo-router: 58.0.34
+  expo-dev-client: 58.0.22
+  expo-camera: 58.0.14
+  expo-image-picker: 58.0.10
+  expo-image-manipulator: 58.0.16
+  expo-image: 58.0.19
+  expo-file-system: 58.0.16
+  expo-secure-store: 58.0.3
+  expo-sqlite: 58.0.18
+  expo-notifications: 58.1.11
+  expo-web-browser: 58.1.0
+  expo-linking: 58.0.17
+  expo-network: 58.0.6
+  expo-crypto: 58.0.9
+  expo-localization: 58.0.5
+  expo-device: 58.0.5
+  expo-application: 58.1.2
+  expo-constants: 58.0.16
+  expo-build-properties: 58.0.12
+  expo-haptics: 58.0.8
+  expo-status-bar: 58.0.5
+  expo-splash-screen: 58.0.15
+  expo-system-ui: 58.0.7
+  react-native-screens: 4.30.1
+  react-native-safe-area-context: 5.11.1
+  react-native-gesture-handler: 3.3.0
+  react-native-reanimated: 4.7.1
+  react-native-worklets: 0.13.0
+  react-native-svg: 15.16.0
+  lucide-react-native: 1.88.0
+  "@shopify/flash-list": 2.3.2
+  "@tanstack/react-query-persist-client": 5.108.6
+  "@tanstack/query-async-storage-persister": 5.108.6
+
+  # --- Desarrollo ---
+  "@types/node": 24.19.4
+  "@types/react-dom": 19.3.0
+  "@types/pg": 8.23.1
+  esbuild: 0.28.2
+  tsx: 4.23.15
+  vitest: 5.1.2
+  "@testing-library/react": 16.3.3
+  "@testing-library/dom": 10.4.2
+  "@testing-library/user-event": 14.6.14
+  jsdom: 31.0.1
+  "@playwright/test": 1.65.2
+  jest: 30.5.2
+  "@jest/globals": 30.5.2
+  jest-expo: 58.0.16
+  "@testing-library/react-native": 14.1.1
+  oxlint: 1.97.0
+  dependency-cruiser: 18.9.0
+  mysql2: 3.26.1
+
+# Excepciones a la antigüedad mínima de publicación (protección de la cadena de suministro).
+# Las añadió pnpm porque estas versiones EXACTAS, fijadas en 01-stack.md, eran más recientes
+# que el umbral al crear el repositorio (oxlint, use-intl) o al pasar a Hono + Vite
+# (hono, vite, radix-ui y sus paquetes @radix-ui/*). Cada excepción vale solo para esa versión.
+# PENDIENTE: retirar el bloque entero cuando estas versiones superen la antigüedad mínima
+# (basta con borrarlo y ejecutar `pnpm install`; si alguna sigue siendo demasiado nueva,
+# pnpm lo dirá). No añadir excepciones nuevas sin revisar el paquete.
+# La fecha de abajo la vigila `pnpm deps:check` (parte de `pnpm check` y del CI): pasada esa
+# fecha con el bloque todavía aquí, la comprobación falla. Motivos de cada grupo:
+# docs/arquitectura/01-stack.md, apartado 7.
+# RETIRAR ANTES DE: 2027-01-08
+minimumReleaseAgeExclude:
+  - "@oxlint/binding-android-arm-eabi@1.97.0"
+  - "@oxlint/binding-android-arm64@1.97.0"
+  - "@oxlint/binding-darwin-arm64@1.97.0"
+  - "@oxlint/binding-darwin-x64@1.97.0"
+  - "@oxlint/binding-freebsd-x64@1.97.0"
+  - "@oxlint/binding-linux-arm-gnueabihf@1.97.0"
+  - "@oxlint/binding-linux-arm-musleabihf@1.97.0"
+  - "@oxlint/binding-linux-arm64-gnu@1.97.0"
+  - "@oxlint/binding-linux-arm64-musl@1.97.0"
+  - "@oxlint/binding-linux-ppc64-gnu@1.97.0"
+  - "@oxlint/binding-linux-riscv64-gnu@1.97.0"
+  - "@oxlint/binding-linux-riscv64-musl@1.97.0"
+  - "@oxlint/binding-linux-s390x-gnu@1.97.0"
+  - "@oxlint/binding-linux-x64-gnu@1.97.0"
+  - "@oxlint/binding-linux-x64-musl@1.97.0"
+  - "@oxlint/binding-openharmony-arm64@1.97.0"
+  - "@oxlint/binding-win32-arm64-msvc@1.97.0"
+  - "@oxlint/binding-win32-ia32-msvc@1.97.0"
+  - "@oxlint/binding-win32-x64-msvc@1.97.0"
+  - oxlint@1.97.0
+  - use-intl@4.15.2
+  - "@radix-ui/react-accessible-icon@1.2.3"
+  - "@radix-ui/react-accordion@1.3.4"
+  - "@radix-ui/react-alert-dialog@1.2.4"
+  - "@radix-ui/react-arrow@1.1.20"
+  - "@radix-ui/react-aspect-ratio@1.2.3"
+  - "@radix-ui/react-avatar@1.3.4"
+  - "@radix-ui/react-checkbox@1.4.4"
+  - "@radix-ui/react-collapsible@1.2.4"
+  - "@radix-ui/react-collection@1.2.3"
+  - "@radix-ui/react-compose-refs@1.1.7"
+  - "@radix-ui/react-context-menu@2.4.4"
+  - "@radix-ui/react-context@1.3.2"
+  - "@radix-ui/react-dialog@1.3.4"
+  - "@radix-ui/react-direction@1.2.2"
+  - "@radix-ui/react-dismissable-layer@1.2.4"
+  - "@radix-ui/react-dropdown-menu@2.2.4"
+  - "@radix-ui/react-focus-guards@1.2.2"
+  - "@radix-ui/react-focus-scope@1.3.4"
+  - "@radix-ui/react-form@0.3.3"
+  - "@radix-ui/react-hover-card@1.2.4"
+  - "@radix-ui/react-id@1.1.6"
+  - "@radix-ui/react-label@2.1.20"
+  - "@radix-ui/react-menu@2.2.4"
+  - "@radix-ui/react-menubar@1.2.4"
+  - "@radix-ui/react-navigation-menu@1.4.4"
+  - "@radix-ui/react-one-time-password-field@0.2.4"
+  - "@radix-ui/react-password-toggle-field@0.2.4"
+  - "@radix-ui/react-popover@1.3.4"
+  - "@radix-ui/react-popper@1.4.3"
+  - "@radix-ui/react-portal@1.2.3"
+  - "@radix-ui/react-presence@1.1.13"
+  - "@radix-ui/react-primitive@2.2.3"
+  - "@radix-ui/react-progress@1.2.4"
+  - "@radix-ui/react-radio-group@1.5.4"
+  - "@radix-ui/react-roving-focus@1.2.4"
+  - "@radix-ui/react-scroll-area@1.4.3"
+  - "@radix-ui/react-select@2.4.4"
+  - "@radix-ui/react-separator@1.2.3"
+  - "@radix-ui/react-slider@1.6.4"
+  - "@radix-ui/react-slot@1.5.3"
+  - "@radix-ui/react-switch@1.4.4"
+  - "@radix-ui/react-tabs@1.2.4"
+  - "@radix-ui/react-toast@1.3.4"
+  - "@radix-ui/react-toggle-group@1.2.4"
+  - "@radix-ui/react-toggle@1.2.4"
+  - "@radix-ui/react-toolbar@1.2.4"
+  - "@radix-ui/react-tooltip@1.4.4"
+  - "@radix-ui/react-use-callback-ref@1.1.7"
+  - "@radix-ui/react-use-controllable-state@1.3.3"
+  - "@radix-ui/react-use-effect-event@0.0.7"
+  - "@radix-ui/react-use-escape-keydown@1.1.8"
+  - "@radix-ui/react-use-is-hydrated@0.1.5"
+  - "@radix-ui/react-use-layout-effect@1.1.6"
+  - "@radix-ui/react-use-previous@1.1.6"
+  - "@radix-ui/react-use-size@1.1.7"
+  - "@radix-ui/react-visually-hidden@1.2.16"
+  - "@radix-ui/utils@0.0.5"
+  - hono@5.0.0
+  - radix-ui@1.8.4
+  - vite@8.4.2
+
+# Decisión explícita: `expo-sqlite` y TanStack Router publican «skills» para agentes de IA y pnpm pide aprobarlas.
+# No se instalan: el proyecto no las usa y así el aviso «Packages awaiting approval» no
+# aparece ni en local ni en el CI.
+permissions:
+  expo-sqlite:
+    skills: false
+  "@tanstack/react-router":
+    skills: false
+  "@tanstack/router-plugin":
+    skills: false

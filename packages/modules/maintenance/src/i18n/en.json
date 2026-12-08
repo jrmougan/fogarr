@@ -1,0 +1,8 @@
+{
+  "maintenance": {
+    "module": {
+      "name": "Maintenance",
+      "description": "Home inventory, recurring tasks, issues, warranties and contracts"
+    }
+  }
+}

@@ -1,0 +1,44 @@
+{
+  "name": "@fogarr/core",
+  "version": "0.1.0",
+  "private": true,
+  "license": "AGPL-3.0-or-later",
+  "type": "module",
+  "exports": {
+    "./kernel": "./src/kernel/index.ts",
+    "./lib/money": "./src/lib/money.ts",
+    "./lib/dates": "./src/lib/dates.ts",
+    "./lib/ids": "./src/lib/ids.ts",
+    "./lib/text": "./src/lib/text.ts",
+    "./lib/open-enum": "./src/lib/open-enum.ts",
+    "./contract": "./src/contract/index.ts",
+    "./client": "./src/client/index.ts",
+    "./i18n": "./src/i18n/index.ts",
+    "./i18n/messages/*.json": "./src/i18n/messages/*.json",
+    "./tokens": "./src/tokens/index.ts",
+    "./testing": "./src/testing/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@date-fns/tz": "catalog:",
+    "@orpc/client": "catalog:",
+    "@orpc/contract": "catalog:",
+    "@orpc/tanstack-query": "catalog:",
+    "@paralleldrive/cuid2": "catalog:",
+    "@tanstack/react-query": "catalog:",
+    "date-fns": "catalog:",
+    "zod": "catalog:"
+  },
+  "peerDependencies": {
+    "react": "catalog:"
+  },
+  "devDependencies": {
+    "@types/react": "catalog:",
+    "react": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

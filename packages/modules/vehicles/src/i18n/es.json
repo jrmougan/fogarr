@@ -1,0 +1,39 @@
+{
+  "vehicles": {
+    "module": {
+      "name": "Vehículos",
+      "description": "Garaje, repostajes, mantenimiento, ITV, seguro e impuestos"
+    },
+    "nav": {
+      "list": "Vehículos",
+      "settings": "Ajustes"
+    },
+    "perm": {
+      "vehicleRead": "Ver vehículos",
+      "vehicleCreate": "Crear vehículos",
+      "vehicleUpdate": "Editar vehículos",
+      "vehicleArchive": "Archivar vehículos",
+      "vehicleDelete": "Borrar vehículos",
+      "logCreate": "Registrar repostajes y kilometraje",
+      "logManageOwn": "Editar sus propios repostajes y kilometraje",
+      "logManage": "Editar cualquier repostaje o kilometraje",
+      "recordCreate": "Añadir registros",
+      "recordUpdate": "Editar registros",
+      "recordDelete": "Borrar registros",
+      "dataExport": "Exportar datos",
+      "settingsManage": "Cambiar los ajustes de Vehículos"
+    },
+    "entity": {
+      "vehicle": "Vehículo",
+      "refuel": "Repostaje",
+      "serviceRecord": "Intervención"
+    },
+    "widget": {
+      "upcoming": "Próximos vencimientos"
+    },
+    "placeholder": {
+      "title": "Vehículos",
+      "empty": "Todavía no hay nada que mostrar aquí"
+    }
+  }
+}

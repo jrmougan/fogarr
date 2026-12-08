@@ -1,0 +1,111 @@
+// Módulo Gastos: tablas `expenses_*`. Especificación: docs/spec/02-gastos.md, apartado 4.
+// Esquema inicial MÍNIMO del esqueleto: gasto, partes y categorías.
+//
+// TODO(expenses): resto del apartado 4.2, cada bloque en su propia migración
+// `expenses_<descripcion>`: `expenses_receipt_line_item`, `expenses_receipt_line_assignee`,
+// `expenses_receipt_scan`, `expenses_settlement`, libro mayor (`expenses_ledger_*`),
+// `expenses_budget`, `expenses_recurring_series` (con `Expense.seriesId` y
+// `Expense.occurrenceDate`), `expenses_tag` y `expenses_expense_tag`.
+
+enum ExpenseSplitStrategy {
+  EQUAL
+  CUSTOM
+  EXCLUSIVE
+  ITEMIZED
+  PERCENT
+  SHARES
+
+  @@map("expenses_split_strategy")
+}
+
+/// Categoría. ÚNICA excepción a `householdId NOT NULL`: las de sistema (catálogo global).
+/// CHECK (SQL manual): (householdId IS NULL) = isSystem.
+/// Únicos parciales (SQL manual): (key) WHERE isSystem; (householdId, key) WHERE NOT isSystem.
+model ExpenseCategory {
+  id          String    @id @default(cuid())
+  householdId String?
+  isSystem    Boolean   @default(false)
+  /// Inmutable. Las de sistema se traducen con `expenses.systemCategory.<key>`.
+  key         String
+  /// NULL en las de sistema.
+  name        String?
+  emoji       String
+  /// Nombre lucide.
+  icon        String
+  /// "#rrggbb".
+  hex         String
+  sortOrder   Int       @default(0)
+  archivedAt  DateTime? @db.Timestamptz(3)
+  createdAt   DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime  @updatedAt @db.Timestamptz(3)
+
+  household Household? @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  expenses  Expense[]
+
+  @@index([householdId, sortOrder])
+  @@map("expenses_category")
+}
+
+/// Gasto. Importes en céntimos; `date` es una fecha civil.
+/// CHECK (SQL manual): amountCents > 0; origin*: los tres o ninguno.
+model Expense {
+  id                String               @id @default(cuid())
+  householdId       String
+  description       String               @db.VarChar(200)
+  amountCents       Int
+  /// Copia de `Household.currency` al crear.
+  currency          String
+  date              DateTime             @db.Date
+  categoryId        String
+  paidByMemberId    String
+  createdByMemberId String?
+  splitStrategy     ExpenseSplitStrategy
+  notes             String?              @db.VarChar(2000)
+  /// sha256 de fila importada (CSV bancario).
+  importFingerprint String?
+  /// `EntityRef` de procedencia (costes de otros módulos).
+  originModule      String?
+  originType        String?
+  originId          String?
+  createdAt         DateTime             @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime             @updatedAt @db.Timestamptz(3)
+
+  household       Household       @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  category        ExpenseCategory @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  paidByMember    Member          @relation("ExpensePaidBy", fields: [paidByMemberId], references: [id], onDelete: Restrict)
+  createdByMember Member?         @relation("ExpenseCreatedBy", fields: [createdByMemberId], references: [id], onDelete: SetNull)
+  splits          ExpenseSplit[]
+
+  @@unique([householdId, importFingerprint])
+  @@index([householdId, date(sort: Desc), id(sort: Desc)])
+  @@index([householdId, categoryId, date])
+  @@index([householdId, paidByMemberId])
+  @@index([householdId, originModule, originType, originId])
+  @@index([categoryId])
+  @@index([paidByMemberId])
+  @@index([createdByMemberId])
+  @@map("expenses_expense")
+}
+
+/// Parte de un reparto: una fila por participante.
+/// CHECK (SQL manual): amountCents >= 0. Invariante (servicio + test): Σ partes = importe.
+model ExpenseSplit {
+  id          String   @id @default(cuid())
+  householdId String
+  expenseId   String
+  memberId    String
+  amountCents Int
+  /// Valor introducido: puntos básicos (PERCENT) o peso (SHARES); nulo en el resto.
+  inputValue  Int?
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @db.Timestamptz(3)
+
+  household Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  expense   Expense   @relation(fields: [expenseId], references: [id], onDelete: Cascade)
+  member    Member    @relation(fields: [memberId], references: [id], onDelete: Restrict)
+
+  @@unique([expenseId, memberId])
+  @@index([householdId, memberId])
+  @@index([memberId])
+  @@map("expenses_split")
+}

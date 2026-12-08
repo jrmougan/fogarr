@@ -1,0 +1,74 @@
+# fogarr: instalación con Docker. Dos ficheros (este y `.env`) y un comando:
+#   cp .env.example .env   # y edita los tres valores obligatorios
+#   docker compose up -d
+#
+# Un solo contenedor de aplicación (API + web + trabajador) y PostgreSQL.
+#
+# Imagen: por defecto se compila desde este repositorio (`docker compose up -d --build`).
+# Cuando exista una versión publicada (flujo `server-release`), basta con poner en `.env`
+#   FOGARR_IMAGE=ghcr.io/<propietario>/fogarr:1
+# y no hace falta clonar el repositorio: solo este fichero y `.env`.
+# La aplicación móvil NO se instala con el servidor: se descarga de las tiendas y se
+# conecta a FOGARR_URL.
+services:
+  app:
+    image: ${FOGARR_IMAGE:-fogarr:local}
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    restart: unless-stopped
+    # Memoria recomendada (docs/arquitectura/01-stack.md, apartado 6): el montón de V8 está
+    # limitado a 256 MiB por defecto (NODE_OPTIONS) y el resto queda para memoria nativa.
+    mem_limit: ${FOGARR_MEM_LIMIT:-512m}
+    ports:
+      - "${FOGARR_PORT:-3000}:3000"
+    # Variables FOGARR_* opcionales. `required: false` solo evita el error por FICHERO
+    # ausente: sin `.env` (o sin POSTGRES_PASSWORD en el entorno), Compose se detiene igual
+    # en la variable obligatoria de más abajo con «define POSTGRES_PASSWORD en .env».
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DATABASE_URL: postgresql://fogarr:${POSTGRES_PASSWORD:?define POSTGRES_PASSWORD en .env}@db:5432/fogarr
+      # La contraseña de PostgreSQL ya va dentro de DATABASE_URL: no se pasa suelta a la aplicación.
+      POSTGRES_PASSWORD: ""
+    volumes:
+      - fogarr_data:/data
+    depends_on:
+      db:
+        condition: service_healthy
+
+  db:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    # PostgreSQL fija la contraseña SOLO al crear el volumen. Si arrancase con el valor de
+    # ejemplo, corregir `.env` después no la cambiaría y la aplicación quedaría fuera
+    # («password authentication failed») hasta borrar el volumen. Por eso con el valor de
+    # ejemplo la base de datos no arranca ni se inicializa.
+    entrypoint:
+      - sh
+      - -c
+      - |
+        case "$$POSTGRES_PASSWORD" in
+          CAMBIA*|cambia*|CHANGE*|change*)
+            echo "[fogarr] POSTGRES_PASSWORD sigue con el valor de ejemplo. Edita .env (openssl rand -hex 24) y repite: docker compose up -d" >&2
+            exit 1 ;;
+        esac
+        exec docker-entrypoint.sh "$$@"
+      - fogarr-db
+    command: ["postgres"]
+    environment:
+      POSTGRES_USER: fogarr
+      POSTGRES_DB: fogarr
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?define POSTGRES_PASSWORD en .env}
+    volumes:
+      - fogarr_db:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U fogarr"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  fogarr_data: {}
+  fogarr_db: {}

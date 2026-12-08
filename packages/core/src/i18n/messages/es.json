@@ -1,0 +1,98 @@
+{
+  "core": {
+    "brand": {
+      "name": "fogarr",
+      "tagline": "Todo lo de casa, en un solo sitio"
+    },
+    "nav": {
+      "home": "Inicio",
+      "more": "Más",
+      "modules": "Módulos"
+    },
+    "server": {
+      "title": "Servidor",
+      "instance": "Instancia",
+      "version": "Versión del servidor",
+      "apiRevision": "Revisión de la API",
+      "connected": "Conectado a {name}",
+      "unreachable": "No se pudo conectar con el servidor",
+      "notFogarr": "En esta dirección no hay un servidor de fogarr"
+    },
+    "household": {
+      "preview": "Hogar de muestra",
+      "previewNotice": "La autenticación y los hogares reales aún no están disponibles en este esqueleto"
+    },
+    "module": {
+      "enabled": "Activo",
+      "disabled": "Inactivo",
+      "placeholderTitle": "{name}: en construcción",
+      "placeholderBody": "Esta pantalla es provisional. Consulta la especificación del módulo para ver lo que viene",
+      "offline": {
+        "cache": "Consulta sin conexión",
+        "queue": "Acciones en cola sin conexión",
+        "replica": "Uso completo sin conexión"
+      }
+    },
+    "perm": {
+      "householdRead": "Ver el hogar",
+      "householdUpdate": "Editar el hogar",
+      "householdManageModules": "Activar y desactivar módulos",
+      "householdArchive": "Archivar el hogar",
+      "householdDelete": "Borrar el hogar",
+      "householdTransferOwnership": "Transferir la propiedad",
+      "householdExport": "Exportar el hogar",
+      "memberInvite": "Invitar miembros",
+      "memberManage": "Gestionar miembros",
+      "memberCreateManaged": "Crear miembros sin cuenta",
+      "attachmentUpload": "Subir adjuntos",
+      "attachmentDelete": "Borrar adjuntos propios",
+      "reminderCreate": "Crear recordatorios",
+      "reminderComplete": "Completar recordatorios",
+      "reminderUpdate": "Editar recordatorios",
+      "activityRead": "Ver la actividad",
+      "calendarRead": "Ver el calendario"
+    },
+    "web": {
+      "homeTitle": "Servidor de fogarr",
+      "homeIntro": "Este es el esqueleto del servidor. La web y la aplicación leen el mismo dato con el mismo código compartido",
+      "openPreview": "Abrir el hogar de muestra",
+      "apiDocs": "Documento OpenAPI"
+    },
+    "app": {
+      "connectTitle": "Dirección de tu servidor",
+      "connectHint": "Escribe la dirección donde está instalado fogarr",
+      "connectPlaceholder": "https://casa.ejemplo.org",
+      "connectAction": "Conectar",
+      "connectChecking": "Comprobando…",
+      "connectInvalidUrl": "Escribe una dirección válida",
+      "connectInsecure": "Solo se admite http:// hacia redes locales",
+      "connectLocalWarning": "Vas a conectarte sin cifrado a un servidor de tu red local",
+      "changeServer": "Cambiar de servidor",
+      "openInWeb": "Abrir en la web",
+      "openInWebBody": "Esta pantalla todavía no está en la aplicación. Puedes abrirla en la web de tu servidor",
+      "enterPreview": "Entrar al hogar de muestra"
+    }
+  },
+  "common": {
+    "loading": "Cargando…",
+    "retry": "Reintentar",
+    "back": "Volver",
+    "save": "Guardar",
+    "cancel": "Cancelar",
+    "yes": "Sí",
+    "no": "No",
+    "nextSteps": "Siguientes pasos",
+    "specification": "Especificación"
+  },
+  "errors": {
+    "UNAUTHORIZED": "Tienes que iniciar sesión",
+    "DEVICE_REVOKED": "Este dispositivo se ha desvinculado",
+    "FORBIDDEN": "No tienes permiso para hacer esto",
+    "NOT_FOUND": "No se ha encontrado",
+    "CONFLICT": "No se pudo completar por un conflicto con otro cambio",
+    "VALIDATION_ERROR": "Revisa los datos introducidos",
+    "CLIENT_TOO_OLD": "Actualiza la aplicación para continuar",
+    "RATE_LIMITED": "Demasiadas peticiones. Espera un momento",
+    "unknown": "Ha ocurrido un error inesperado"
+  }
+}

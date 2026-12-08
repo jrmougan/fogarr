@@ -1,0 +1,36 @@
+# Módulo «Mascotas» (`pets`)
+
+Fichas, cartilla sanitaria, medicación y cuidados de tus mascotas.
+
+- **Especificación**: [`docs/spec/04-mascotas.md`](../../../docs/spec/04-mascotas.md)
+- **Contrato de módulo y límites de importación**: [`docs/arquitectura/02-arquitectura-modular.md`](../../../docs/arquitectura/02-arquitectura-modular.md)
+
+## Dónde vive cada parte
+
+| Parte | Ruta | La usan |
+|---|---|---|
+| Descriptor, dominio, contrato, *hooks* y textos (este paquete, `@fogarr/module-pets`) | `packages/modules/pets/src/` | Servidor, web y aplicación |
+| Manifiesto de servidor, servicios, API, MCP y datos iniciales | `apps/server/src/modules/pets/` | Solo el servidor |
+| Interfaz web (páginas, componentes, widgets) | `apps/web/src/modules/pets/` | Solo la web |
+| Aplicación (manifiesto, pantallas, componentes, widgets) | `apps/mobile/src/modules/pets/` | Solo la aplicación |
+| Modelos Prisma | `apps/server/prisma/schema/pets.prisma` | Solo el servidor |
+
+## Estado actual (esqueleto)
+
+- Descriptor real: identidad, navegación, permisos, entidades, eventos, widgets y nivel sin conexión.
+- Una ruta de ejemplo en el contrato (`contract.pets.pets.list`), implementada en el servidor y consumida por el *hook* `usePets`.
+- Una regla pura con sus tests en `src/domain/age.ts`.
+- Una pantalla provisional en la web y otra en la aplicación.
+- Esquema Prisma inicial mínimo; el resto de tablas está marcado como `TODO` en el fichero `.prisma`.
+
+## Siguientes pasos
+
+El orden de trabajo es siempre: dominio con tests → esquemas y contrato → servicios y API con pruebas de integración → *hooks* compartidos → pantallas web → pantallas de la aplicación → herramientas MCP.
+
+1. Completar el descriptor (entidades, eventos, navegación secundaria, ajustes) según los apartados 5.4, 6, 7 y 9 de la especificación.
+2. Reglas puras de pautas preventivas y medicación en `src/domain/` con sus tests.
+3. Completar el esquema Prisma (`pets.prisma`): peso, pautas, vacunas, desparasitaciones, medicación, visitas, contactos, documentos, seguros, suministros y rutinas.
+4. Servicios con recordatorios, adjuntos y costes del núcleo; proveedores de calendario, búsqueda y exportación.
+5. Pantallas web y de la aplicación, y los widgets `pets.today` y `pets.upcoming`.
+
+Un módulo no se da por terminado solo con la web: contrato + servidor + web + pantallas de la aplicación marcadas `web + app` + textos en `es`.

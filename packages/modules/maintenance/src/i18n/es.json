@@ -1,0 +1,61 @@
+{
+  "maintenance": {
+    "module": {
+      "name": "Mantenimiento",
+      "description": "Inventario de la casa, tareas periódicas, incidencias, garantías y contratos"
+    },
+    "nav": {
+      "home": "Mantenimiento",
+      "assets": "Inventario",
+      "issues": "Incidencias",
+      "contracts": "Contratos",
+      "providers": "Proveedores"
+    },
+    "perm": {
+      "propertyRead": "Ver viviendas",
+      "propertyCreate": "Crear viviendas",
+      "propertyUpdate": "Editar viviendas",
+      "propertyDelete": "Borrar viviendas",
+      "assetRead": "Ver elementos del hogar",
+      "assetCreate": "Crear elementos del hogar",
+      "assetUpdate": "Editar elementos del hogar",
+      "assetDelete": "Borrar elementos del hogar",
+      "taskRead": "Ver tareas",
+      "taskCreate": "Crear tareas",
+      "taskUpdate": "Editar tareas",
+      "taskComplete": "Completar tareas",
+      "taskDelete": "Borrar tareas",
+      "templateManage": "Gestionar plantillas de tareas",
+      "issueRead": "Ver incidencias",
+      "issueCreate": "Abrir incidencias",
+      "issueUpdateOwn": "Editar sus propias incidencias",
+      "issueUpdate": "Editar cualquier incidencia",
+      "issueDelete": "Borrar incidencias",
+      "interventionRead": "Ver intervenciones",
+      "interventionReadCosts": "Ver el coste de las intervenciones",
+      "interventionCreate": "Registrar intervenciones",
+      "interventionUpdate": "Editar intervenciones",
+      "interventionDelete": "Borrar intervenciones",
+      "providerRead": "Ver proveedores",
+      "providerCreate": "Crear proveedores",
+      "providerUpdate": "Editar proveedores",
+      "providerDelete": "Borrar proveedores",
+      "contractRead": "Ver contratos",
+      "contractCreate": "Crear contratos",
+      "contractUpdate": "Editar contratos",
+      "contractDelete": "Borrar contratos"
+    },
+    "entity": {
+      "property": "Vivienda",
+      "task": "Tarea"
+    },
+    "widget": {
+      "pending": "Tareas pendientes",
+      "openIssues": "Incidencias abiertas"
+    },
+    "placeholder": {
+      "title": "Mantenimiento",
+      "empty": "Todavía no hay nada que mostrar aquí"
+    }
+  }
+}

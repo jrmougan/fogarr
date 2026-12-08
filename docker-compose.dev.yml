@@ -1,0 +1,29 @@
+# Servicios de apoyo para desarrollar con `pnpm dev` en la máquina:
+#   docker compose -f docker-compose.dev.yml up -d
+#   DATABASE_URL=postgresql://fogarr:fogarr@localhost:5432/fogarr
+services:
+  db:
+    image: postgres:18-alpine
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_USER: fogarr
+      POSTGRES_DB: fogarr
+      POSTGRES_PASSWORD: fogarr
+    volumes:
+      - fogarr_dev_db:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U fogarr"]
+      interval: 5s
+
+  # Buzón de pruebas para el correo (invitaciones, restablecer contraseña). El envío de
+  # correo aún no está implementado; queda preparado:
+  #   FOGARR_SMTP_URL=smtp://localhost:1025   ·   buzón web en http://localhost:8025
+  mailpit:
+    image: axllent/mailpit:latest
+    ports:
+      - "1025:1025"
+      - "8025:8025"
+
+volumes:
+  fogarr_dev_db: {}

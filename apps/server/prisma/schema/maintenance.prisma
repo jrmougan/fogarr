@@ -1,0 +1,59 @@
+// Módulo Mantenimiento: tablas `maintenance_*`. Especificación: docs/spec/06-mantenimiento.md, apartado 4.
+// Esquema inicial MÍNIMO del esqueleto: las viviendas.
+//
+// TODO(maintenance): resto del apartado 4, cada bloque en su propia migración:
+// `maintenance_room`, `maintenance_asset`, `maintenance_warranty`, `maintenance_task`,
+// `maintenance_task_assignee`, `maintenance_task_template`, `maintenance_issue`,
+// `maintenance_issue_comment`, `maintenance_intervention`, `maintenance_provider`,
+// `maintenance_contract`, `maintenance_contract_bill`, sus enumerados y el SQL manual
+// del apartado 4.8.
+
+enum MaintenancePropertyKind {
+  MAIN_RESIDENCE
+  SECOND_RESIDENCE
+  RENTED_OUT
+  ANNEX
+  OTHER
+
+  @@map("maintenance_property_kind")
+}
+
+enum MaintenancePropertyTenure {
+  OWNED
+  RENTED
+  OTHER
+
+  @@map("maintenance_property_tenure")
+}
+
+/// Vivienda. `isDefault`: único parcial por hogar entre las no archivadas (SQL manual).
+model MaintenanceProperty {
+  id                String                    @id @default(cuid())
+  householdId       String
+  /// 1..80
+  name              String
+  kind              MaintenancePropertyKind   @default(MAIN_RESIDENCE)
+  tenure            MaintenancePropertyTenure @default(OWNED)
+  isDefault         Boolean                   @default(false)
+  addressLine       String?
+  postalCode        String?
+  city              String?
+  /// ISO 3166-1 alfa-2.
+  country           String?
+  cadastralRef      String?
+  builtYear         Int?
+  surfaceM2         Int?
+  notes             String?
+  sortOrder         Int                       @default(0)
+  archivedAt        DateTime?                 @db.Timestamptz(3)
+  createdByMemberId String?
+  createdAt         DateTime                  @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime                  @updatedAt @db.Timestamptz(3)
+
+  household Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  createdBy Member?   @relation("MaintenancePropertyCreatedBy", fields: [createdByMemberId], references: [id], onDelete: SetNull)
+
+  @@index([householdId, archivedAt, sortOrder])
+  @@index([createdByMemberId])
+  @@map("maintenance_property")
+}

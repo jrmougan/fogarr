@@ -1,0 +1,64 @@
+# Contribuir a fogarr
+
+Gracias por querer ayudar. Este documento resume lo necesario; la guía de trabajo
+detallada (estructura, reglas de importación, comandos) está en [`AGENTS.md`](AGENTS.md) y
+las convenciones completas en
+[`docs/arquitectura/04-convenciones.md`](docs/arquitectura/04-convenciones.md).
+
+## Antes de escribir código
+
+- Las funciones nuevas se especifican antes de implementarse: lee el documento del módulo
+  en `docs/spec/` y, si lo que propones no está, abre primero una incidencia para
+  discutirlo.
+- La documentación, los comentarios y los mensajes de commit van en español con tildes
+  correctas; los identificadores de código, en inglés.
+
+## Preparar el entorno
+
+```bash
+pnpm install
+docker compose -f docker-compose.dev.yml up -d   # PostgreSQL y un buzón de correo de pruebas
+export DATABASE_URL=postgresql://fogarr:fogarr@localhost:5432/fogarr
+export FOGARR_URL=http://localhost:5173          # en desarrollo la web la sirve Vite
+export FOGARR_SECRET=$(openssl rand -base64 48)
+pnpm db:deploy && pnpm db:seed
+pnpm dev                                          # web: http://localhost:5173 · API: http://localhost:3000
+```
+
+Las tres variables también se pueden guardar en `apps/server/.env` (no se versiona).
+`pnpm dev` arranca dos procesos: el servidor (solo API) y Vite, que sirve la web y reenvía
+`/api` al servidor.
+
+## Antes de enviar un cambio
+
+```bash
+pnpm check      # linter, fronteras entre capas y módulos, tipos, pruebas, textos y compatibilidad de la API
+pnpm build      # web (Vite) y servidor (esbuild)
+pnpm test:int   # pruebas de integración; necesitan DATABASE_URL
+pnpm test:e2e   # la web contra el servidor compilado (Playwright; `pnpm --filter @fogarr/web exec playwright install chromium`)
+```
+
+Si tocas `docker/`, las dependencias del servidor o el empaquetado, ejecuta también
+`pnpm image:check`: compila la imagen, comprueba que no supera los 450 MB y la arranca con
+Docker Compose.
+
+Todo cambio de comportamiento lleva su prueba. Un cambio de esquema lleva su migración
+(`pnpm db:migrate`), y un cambio del contrato de la API debe ser compatible hacia atrás
+(`pnpm api:check`). Si añades o mueves rutas de la web, incluye en el cambio
+`apps/web/src/routeTree.gen.ts` (lo regenera `pnpm build`).
+
+## Licencia de las contribuciones
+
+fogarr se publica bajo [AGPL-3.0-or-later](LICENSE). Toda contribución se acepta bajo esa
+misma licencia **junto con el permiso adicional** descrito en
+[`LICENSE-APP-STORE.md`](LICENSE-APP-STORE.md), que permite distribuir la aplicación en
+las tiendas de Apple y Google. Ese permiso es todavía un borrador pendiente de revisión
+legal.
+
+Cada commit debe ir firmado con el *Developer Certificate of Origin*
+(`git commit -s`), que añade la línea `Signed-off-by:` con tu nombre y tu correo. Con ella
+declaras que tienes derecho a aportar ese código bajo las condiciones anteriores.
+
+## Seguridad
+
+No abras incidencias públicas para vulnerabilidades: sigue [`SECURITY.md`](SECURITY.md).

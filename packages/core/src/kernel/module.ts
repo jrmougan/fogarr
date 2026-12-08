@@ -1,0 +1,209 @@
+import type { ZodType } from "zod";
+import type { ModuleId } from "./entity-ref";
+import type { HouseholdType, MemberRole } from "./roles";
+
+/**
+ * Descriptor: la parte COMPARTIDA del contrato de un módulo. Solo datos; lo importan
+ * el servidor, la web y la aplicación (02-arquitectura-modular.md, apartado 3.1).
+ */
+export interface ModuleDescriptor {
+  /** = nombre de carpeta = prefijo de tabla = segmento de URL. */
+  id: ModuleId;
+  /** Clave i18n, p. ej. "vehicles.module.name". */
+  nameKey: string;
+  descriptionKey: string;
+  /** Nombre de icono lucide, p. ej. "Car". */
+  icon: string;
+  /** Entero; sube al cambiar el contrato público del módulo. */
+  version: number;
+  /** Activación por defecto al crear un hogar. */
+  defaultEnabled: Partial<Record<HouseholdType, boolean>>;
+  /** Tipos de hogar en los que puede activarse. */
+  allowedHouseholdTypes: HouseholdType[];
+
+  routes: {
+    /** Páginas y pantallas en /h/[householdId]<basePath>. */
+    basePath: `/${ModuleId}`;
+    /** API en /api/v1/households/{householdId}<apiBasePath>. */
+    apiBasePath: `/${ModuleId}`;
+  };
+  navigation: NavEntry[];
+  permissions: PermissionDef[];
+  entities: EntityDef[];
+  /** Eventos que emite: nombre + esquema zod del payload + audit. */
+  events: EventDef[];
+  /** Widgets que aporta al panel (solo la declaración). */
+  dashboard?: DashboardWidgetDef[];
+  /** Ajustes del módulo por hogar. */
+  settings?: { schema: ZodType; defaults: unknown };
+  offline: {
+    /** 05-clientes-y-api.md, apartado 6. */
+    level: "cache" | "queue" | "replica";
+    /** Ámbito de sincronización si level = "replica" (= id del módulo). */
+    scope?: string;
+  };
+}
+
+export type ClientKind = "web" | "app";
+
+export interface NavEntry {
+  /** P. ej. "vehicles.list". */
+  id: string;
+  labelKey: string;
+  icon: string;
+  /** Relativo a /h/[householdId], p. ej. "/vehicles". */
+  href: string;
+  /** primary = barra inferior en móvil y pestaña en la aplicación (máx. 1 por módulo). */
+  placement: "primary" | "secondary";
+  /** expenses 10, lists 20, pets 30, vehicles 40, maintenance 50. */
+  order: number;
+  /** Se oculta si el miembro no lo tiene. */
+  permission?: string;
+  /** Por defecto, los dos. */
+  clients?: ClientKind[];
+}
+
+export interface PermissionDef {
+  /** "<moduleId>.<recurso>.<acción>", p. ej. "vehicles.vehicle.update". */
+  key: string;
+  labelKey: string;
+  /** Rol mínimo por defecto. */
+  minRole: MemberRole;
+  /** Si true, por debajo de ADMIN solo aplica a recursos creados por el propio miembro. */
+  ownOnly?: boolean;
+}
+
+export interface EntityDef {
+  /** P. ej. "vehicle". */
+  type: string;
+  labelKey: string;
+  icon: string;
+  /** Admite adjuntos. */
+  attachable: boolean;
+  /** Admite recordatorios. */
+  remindable: boolean;
+  /** Puede originar costes («gasto asociado»). */
+  costable: boolean;
+  /** Ruta relativa a /h/[householdId], p. ej. `/vehicles/${id}`. */
+  href: (entityId: string) => string;
+}
+
+export interface EventDef {
+  /** "<ownerId>.<entidad>.<verboEnPasado>". */
+  name: string;
+  schema: ZodType;
+  /** Si true, se registra en la actividad del hogar al emitirse. */
+  audit: boolean;
+}
+
+export interface DashboardWidgetDef {
+  /** P. ej. "vehicles.upcoming". */
+  id: string;
+  order: number;
+  size: "small" | "wide";
+  permission?: string;
+  clients?: ClientKind[];
+}
+
+/** Entradas de navegación visibles para un cliente, ordenadas. */
+export function navigationFor(
+  descriptors: readonly ModuleDescriptor[],
+  client: ClientKind,
+  placement?: NavEntry["placement"],
+): Array<NavEntry & { moduleId: ModuleId }> {
+  return descriptors
+    .flatMap((descriptor) =>
+      descriptor.navigation.map((entry) => ({ ...entry, moduleId: descriptor.id })),
+    )
+    .filter((entry) => !entry.clients || entry.clients.includes(client))
+    .filter((entry) => !placement || entry.placement === placement)
+    .sort((a, b) => a.order - b.order);
+}
+
+/**
+ * Valida las reglas de un descriptor que no dependen del servidor. Devuelve la lista de
+ * problemas (vacía si es válido). La usan los registros de servidor y de la aplicación.
+ */
+export function validateDescriptor(descriptor: ModuleDescriptor): string[] {
+  const problems: string[] = [];
+  const prefix = `${descriptor.id}.`;
+  const path = `/${descriptor.id}`;
+
+  if (descriptor.routes.basePath !== path || descriptor.routes.apiBasePath !== path) {
+    problems.push(`${descriptor.id}: routes debe ser "${path}"`);
+  }
+  if (!Number.isInteger(descriptor.version) || descriptor.version < 1) {
+    problems.push(`${descriptor.id}: version debe ser un entero >= 1`);
+  }
+  for (const key of [descriptor.nameKey, descriptor.descriptionKey]) {
+    if (!key.startsWith(prefix)) problems.push(`${descriptor.id}: clave i18n sin prefijo: ${key}`);
+  }
+  const permissionKeys = new Set<string>();
+  for (const permission of descriptor.permissions) {
+    if (!permission.key.startsWith(prefix)) {
+      problems.push(`${descriptor.id}: permiso sin prefijo del módulo: ${permission.key}`);
+    }
+    if (permissionKeys.has(permission.key)) {
+      problems.push(`${descriptor.id}: permiso repetido: ${permission.key}`);
+    }
+    permissionKeys.add(permission.key);
+  }
+  for (const event of descriptor.events) {
+    if (!event.name.startsWith(prefix)) {
+      problems.push(`${descriptor.id}: evento sin prefijo del módulo: ${event.name}`);
+    }
+  }
+  const primary = descriptor.navigation.filter((entry) => entry.placement === "primary");
+  if (primary.length > 1) problems.push(`${descriptor.id}: más de una entrada "primary"`);
+  for (const entry of descriptor.navigation) {
+    if (!entry.href.startsWith(path)) {
+      problems.push(`${descriptor.id}: href de navegación fuera del módulo: ${entry.href}`);
+    }
+    if (entry.permission && !permissionKeys.has(entry.permission)) {
+      problems.push(`${descriptor.id}: navegación con permiso no declarado: ${entry.permission}`);
+    }
+  }
+  for (const widget of descriptor.dashboard ?? []) {
+    if (!widget.id.startsWith(prefix)) {
+      problems.push(`${descriptor.id}: widget sin prefijo del módulo: ${widget.id}`);
+    }
+    if (widget.permission && !permissionKeys.has(widget.permission)) {
+      problems.push(`${descriptor.id}: widget con permiso no declarado: ${widget.permission}`);
+    }
+  }
+  const entityTypes = new Set<string>();
+  for (const entity of descriptor.entities) {
+    if (entityTypes.has(entity.type)) {
+      problems.push(`${descriptor.id}: tipo de entidad repetido: ${entity.type}`);
+    }
+    entityTypes.add(entity.type);
+  }
+  if (descriptor.offline.level === "replica" && descriptor.offline.scope !== descriptor.id) {
+    problems.push(`${descriptor.id}: el nivel "replica" exige scope = id del módulo`);
+  }
+  for (const [type, enabled] of Object.entries(descriptor.defaultEnabled)) {
+    if (enabled && !descriptor.allowedHouseholdTypes.includes(type as HouseholdType)) {
+      problems.push(`${descriptor.id}: activo por defecto en un tipo de hogar no permitido: ${type}`);
+    }
+  }
+  return problems;
+}
+
+/** Valida un conjunto de descriptores: reglas individuales + unicidad entre módulos. */
+export function validateDescriptors(descriptors: readonly ModuleDescriptor[]): string[] {
+  const problems = descriptors.flatMap(validateDescriptor);
+  const ids = new Set<string>();
+  const orders = new Map<number, string>();
+  for (const descriptor of descriptors) {
+    if (ids.has(descriptor.id)) problems.push(`módulo repetido: ${descriptor.id}`);
+    ids.add(descriptor.id);
+    for (const entry of descriptor.navigation) {
+      const previous = orders.get(entry.order);
+      if (previous) {
+        problems.push(`orden de navegación repetido (${entry.order}): ${previous} y ${entry.id}`);
+      }
+      orders.set(entry.order, entry.id);
+    }
+  }
+  return problems;
+}
