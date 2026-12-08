@@ -192,7 +192,7 @@ npm install -g @fission-ai/openspec@2.3.0
 openspec config set telemetry.enabled false
 
 # 2. Inicializar en el repositorio, con las skills versionadas en el proyecto
-cd /Users/jeromo/orca/projects/fogarr
+cd <raíz-del-repositorio-fogarr>
 openspec init --scope project --tools claude,codex,opencode --language "Español"
 
 # 3. Comprobar y versionar

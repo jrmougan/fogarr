@@ -1,7 +1,7 @@
 # killbill — 01. Modelo de datos (comportamiento actual)
 
 > Documento de ingeniería inversa. Describe el modelo de datos **tal y como está hoy** en killbill
-> (`/Users/jeromo/Dev/killbill`, solo lectura) para poder reimplementarlo en fogarr sin volver a mirar el código.
+> (repositorio de killbill, solo lectura) para poder reimplementarlo en fogarr sin volver a mirar el código.
 >
 > Fuentes contrastadas: `prisma/schema.prisma` (716 líneas), las 34 migraciones de `prisma/migrations/`,
 > `prisma/seed.ts`, `src/types/index.ts`, `docs/data-model-phase1.md` y el código que escribe cada tabla

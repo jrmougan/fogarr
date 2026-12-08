@@ -1,6 +1,6 @@
 # killbill — Listas de la compra, servidor MCP, experiencia de usuario y despliegue
 
-Especificación por ingeniería inversa del comportamiento **actual** de killbill en estas cuatro áreas. Las rutas de archivo son relativas a `/Users/jeromo/Dev/killbill`.
+Especificación por ingeniería inversa del comportamiento **actual** de killbill en estas cuatro áreas. Las rutas de archivo son relativas a la raíz del repositorio de killbill.
 
 Convención de fiabilidad usada en todo el documento:
 

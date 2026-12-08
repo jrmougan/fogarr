@@ -5,7 +5,7 @@
 > Convenciones de este documento:
 > - **[V]** = verificado leyendo el código o un test de killbill.
 > - **[S]** = suposición o inferencia razonable que no he podido confirmar ejecutando nada.
-> - Las rutas de archivo son relativas a `/Users/jeromo/Dev/killbill/`.
+> - Las rutas de archivo son relativas a la raíz del repositorio de killbill.
 > - Todos los importes son **céntimos enteros** salvo que se diga «euros».
 
 ## Índice

@@ -1,6 +1,6 @@
 # killbill — Categorías, presupuestos, recurrentes, etiquetas, importación/exportación y analítica
 
-> Ingeniería inversa del comportamiento **actual** de killbill (`/Users/jeromo/Dev/killbill`), contrastado con código y tests.
+> Ingeniería inversa del comportamiento **actual** de killbill (su repositorio), contrastado con código y tests.
 > Fecha del análisis: 2026-12-07. Todas las rutas de archivo son relativas a la raíz de killbill.
 >
 > **Leyenda de fiabilidad**

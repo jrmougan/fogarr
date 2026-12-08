@@ -443,7 +443,7 @@ Las respuestas a estas preguntas inclinarían la decisión; el debate no puede c
 **Mediciones propias de los defensores**
 - Imagen construida con `docker/Dockerfile` y `docker history`; `docker stats` del contenedor del esqueleto y de `postgres:18-alpine`; `henrygd/beszel:0.18.7`.
 - Ejecuciones en macOS con el `standalone` de Next y con un servidor Hono.
-- Recuentos con `grep` y `wc` sobre `/Users/jeromo/Dev/killbill` (solo lectura) y sobre este repositorio (`docs/spec`, `apps/`, `packages/`, `docker/`).
+- Recuentos con `grep` y `wc` sobre el repositorio de killbill (solo lectura) y sobre este repositorio (`docs/spec`, `apps/`, `packages/`, `docker/`).
 
 **Documentos del repositorio**
 - `docs/arquitectura/01-stack.md`
