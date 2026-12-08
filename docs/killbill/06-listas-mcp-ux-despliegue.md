@@ -440,11 +440,11 @@ Arranque: `cd /prisma-tools && prisma migrate deploy && cd /app && exec node ser
 
 ### 5.2 `docker-compose.yml`
 
-Define **solo** el servicio `app` (imagen `ghcr.io/OWNER/killbill:latest`), con:
+Define **solo** el servicio `app` (imagen publicada en GHCR), con:
 
 - Variables de base de datos apuntando a un host `mysql` que **no está definido en el archivo**.
 - Redes externas `mysql_network` y `traefik` (deben existir previamente).
-- Etiquetas de Traefik con el dominio `killbill.example.org` y el resolvedor de certificados escritos a mano.
+- Etiquetas de Traefik con el dominio de producción y el resolvedor de certificados escritos a mano.
 - Volumen con nombre `killbill_uploads`.
 - Sin `healthcheck`, sin servicio de base de datos, sin copias de seguridad.
 
