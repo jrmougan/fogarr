@@ -59,7 +59,7 @@ jobs:
       - run: pnpm db:migrate
       - name: Los tipos generados de la base de datos (schema.ts) están al día
         run: pnpm db:types:check
-      - name: Datos de sistema (dos veces: la semilla es idempotente)
+      - name: "Datos de sistema (dos veces: la semilla es idempotente)"
         run: pnpm db:seed && pnpm db:seed
       # Pruebas de integración contra PostgreSQL real. Con CI=true fallan si falta DATABASE_URL
       # (no se saltan en silencio).
