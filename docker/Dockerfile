@@ -8,7 +8,7 @@
 # Debian slim y no Alpine: evita problemas de sharp con musl.
 
 # ---- build: compila el servidor (esbuild) y la web (Vite) -----------------------------
-FROM node:24-bookworm-slim AS build
+FROM node:24.23.0-bookworm-slim AS build
 ENV PNPM_HOME=/pnpm \
     PATH=/pnpm:$PATH \
     CI=true
@@ -42,7 +42,7 @@ RUN pnpm --filter @fogarr/server deploy --prod --legacy /out \
  && sh /usr/local/bin/prune-node-modules.sh /out/node_modules
 
 # ---- node: de la imagen oficial solo se usa el binario --------------------------------
-FROM node:24-bookworm-slim AS node
+FROM node:24.23.0-bookworm-slim AS node
 
 # ---- runner-base: todo lo que se ejecuta, salvo node_modules ---------------------------
 # Debian bookworm-slim (la misma base de `node:24-bookworm-slim`) con el binario `node` de
