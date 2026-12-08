@@ -12,10 +12,12 @@ Cómo leerlo:
   tiendas); **C** = puede esperar a la fase del módulo (fase 6) o a una versión posterior.
 - Cada pregunta indica entre paréntesis su origen (documento y número) y, en cursiva, **lo
   que se hará si nadie contesta**. Ninguna bloquea el trabajo, porque todas tienen un valor
-  por defecto ya especificado, con una excepción: **AR-5** (grupo 9) no lo tiene y bloquea
-  el primer cambio de la fase 1.
+  por defecto ya especificado.
 - La fuente sigue siendo la especificación de cada módulo. Al responder una pregunta se
-  actualiza allí y se borra de aquí.
+  actualiza allí, se borra de la lista de abiertas y se anota en el grupo 12, «Resueltas».
+- **killbill ya no se apaga al final de la fase 2**, sino al final de la fase 4
+  ([`0008`](../decisiones/0008-decisiones-de-alcance.md), punto 6). La urgencia **A** sigue
+  significando «hay que responderla antes de implementar la fase 2», no «antes del corte».
 - No están aquí las cuestiones técnicas que resuelve arquitectura (siguen en el apartado 11
   de cada especificación) ni las ya resueltas. La excepción es el grupo 9, «Arquitectura y
   pila»: decisiones técnicas que arquitectura ha tomado con un valor por defecto pero que
@@ -24,35 +26,33 @@ Cómo leerlo:
 
 ## 0. Las diez que más urgen
 
+Rehecha el 2026-12-08, tras las decisiones de [`0008`](../decisiones/0008-decisiones-de-alcance.md), que cerraron seis de las diez anteriores (G-1, V-2, M-1, G-2, V-3 y V-4; grupo 12). Se mantienen las cuatro que seguían abiertas y entran seis de urgencia A o que el nuevo momento del corte adelanta.
+
 | N.º | Pregunta | Por defecto |
 |---|---|---|
-| 1 | **Corte del MVP de Gastos**: por paridad con killbill están en el MVP la importación CSV, la exportación, la analítica, «pasar a compartido» y «cerrar para liquidar». ¿Hay alguna que no uses y pueda bajar a v1? (G-1) | Todas en el MVP |
-| 2 | **Corte del MVP del núcleo**: recordatorios, calendario, costes y avisos push quedan en v1 (no existen en killbill). ¿De acuerdo? (N-1) | Quedan en v1 |
-| 3 | **¿La lista de la compra entra en el MVP?** (V-1) | Sí, con paridad estricta |
-| 4 | **¿El servidor MCP es imprescindible en el MVP?** ¿Qué cliente usas hoy? (V-2, N-9) | Sí, por paridad |
-| 5 | **Momento del corte**: killbill se apaga al final de la fase 2, antes de que exista la aplicación; durante las fases 3 a 5 el móvil usa la web. ¿Se acepta? (M-1) | Se acepta |
-| 6 | **Qué se migra**: ¿todos los espacios, incluidos archivados y efímeros? (M-2) | Todo |
-| 7 | **Liquidaciones de 0 € y «Archivar historial»**: no se migran ni existen en fogarr. ¿Las usas? (G-2) | Se descartan y se listan en el informe |
-| 8 | **Presupuestos migrados**: el último mes de cada categoría pasa a regla indefinida solo si es el mes de la migración o el anterior. ¿Vale? (G-3) | Sí |
-| 9 | **Hogares efímeros e invitados**: ¿los usas de verdad? (V-3) | Se mantienen tras una variable de entorno |
-| 10 | **Licencia**: AGPL-3.0-or-later con permiso adicional para las tiendas; falta una revisión legal breve. (V-4) | AGPL con el borrador de permiso |
+| 1 | **Corte del MVP del núcleo**: recordatorios, calendario, costes y avisos push quedan en v1 (no existen en killbill). ¿De acuerdo? (N-1) | Quedan en v1 |
+| 2 | **¿La lista de la compra entra en el MVP?** (V-1) | Sí, con paridad estricta |
+| 3 | **Qué se migra**: ¿todos los espacios, incluidos los archivados? Los efímeros ya están decididos: se migran como hogares `GROUP` archivados. (M-2) | Todo |
+| 4 | **Presupuestos migrados**: el último mes de cada categoría pasa a regla indefinida solo si es el mes de la migración o el anterior. ¿Vale? (G-3) | Sí |
+| 5 | **Cuentas de desarrollador de Apple y Google**: ¿personales o de una organización? Desde `0008` la aplicación está en el camino para apagar killbill, y Google exige a las cuentas personales nuevas 14 días de prueba cerrada. (V-8) | Personal; se abren como muy tarde en la fase 3 |
+| 6 | **Quién crea hogares y cuentas**: ¿registro por invitación, o das tú de alta todas las cuentas? Condiciona el primer bloque de la fase 1. (N-4) | Registro por invitación |
+| 7 | **Partes negativas en datos antiguos**: fogarr no las admite; habría que corregirlas en killbill antes de migrar. (G-4) | Aceptado |
+| 8 | **Quién toca gastos ajenos**: ¿cualquier `MEMBER`, como hoy, o solo el autor y los administradores? (G-5) | Como hoy |
+| 9 | **Tipos de lista en el MVP**: ¿los cinco, o solo la lista de la compra, idéntica a killbill? (L-1) | Los cinco |
+| 10 | **Dominio**: ¿fogarr hereda el de killbill o estrena uno? Cada aplicación emparejada guarda la dirección del servidor. (M-4) | Por decidir; no bloquea la implementación |
 
 ## 1. Visión, alcance y hoja de ruta (`00-vision-y-alcance.md` §10)
 
 **A · Fase 2**
 
 - **V-1** (00 n.º 1) ¿La lista de la compra entra en la fase 2? *Sí, con paridad estricta; la generalización queda para la fase 6a.*
-- **V-2** (00 n.º 3) ¿El servidor MCP es imprescindible en el MVP? *Sí, por paridad.*
-- **V-3** (00 n.º 5; 01 n.º 4) Hogares efímeros e invitados (viajes con amigos): ¿se usan o se aplazan sin fecha? *Se mantienen, apagados por defecto.*
-- **V-4** (00 n.º 7) Licencia: AGPL-3.0-or-later con permiso adicional para tiendas, o licencia permisiva para la aplicación y los paquetes compartidos. *AGPL con permiso adicional; revisión legal antes de aceptar contribuciones externas.*
 - **V-5** (00 n.º 6) Umbrales de los criterios de éxito, en especial CE-04 (8 toques y 60 s) y CE-07 (30 días). *Se mantienen los propuestos.*
-- **V-6** (00 n.º 9) Orden entre la aplicación y el resto de módulos: MVP web, luego aplicación (fases 3 a 5), luego Listas, Mantenimiento, Vehículos y Mascotas (fase 6). *Ese orden.*
+- **V-6** (00 n.º 9) Orden entre la aplicación y el resto de módulos: MVP web, luego aplicación (fases 3 a 5, con el corte de killbill al final de la 4), luego Listas, Mantenimiento, Vehículos y Mascotas (fase 6). *Ese orden.*
 
 **B · Fases 3 a 5**
 
 - **V-7** (00 n.º 10) Nombre e identificador en las tiendas: «fogarr» y `app.fogarr.mobile`; hay que comprobar que el nombre está libre. *Se asumen esos.*
-- **V-8** (00 n.º 11) Cuentas de desarrollador: a nombre personal (tu nombre legal aparece como vendedor) o de una organización (exige D-U-N-S). *Personal.*
-- **V-9** (00 n.º 12; 01 n.º 15; 02 n.º 17; 04 n.º 15; 06 P-13; 05-clientes §9.3) Avisos push por el servicio de Expo. Usar ese servicio (un tercero sin acuerdo de nivel de servicio) **ya está decidido** (`0003`, punto 5); queda abierto solo el contenido: activos con contenido genérico («Tienes un aviso nuevo»). ¿Prefieres texto completo en tu instancia (`FOGARR_PUSH_CONTENT=full`, el texto pasa por Expo, Google y Apple) o desactivados hasta que los actives? *Activos y genéricos.*
+- **V-8** (00 n.º 11) Cuentas de desarrollador: a nombre personal (tu nombre legal aparece como vendedor) o de una organización (exige D-U-N-S). *Personal.* **Sigue abierta** y gana urgencia: desde `0008` no se apaga killbill hasta tener la aplicación con Listas y Gastos, y sin cuentas no hay TestFlight ni prueba interna de Google Play.
 - **V-10** (00 n.º 13) Instancia pública de demostración para la revisión de Apple: implica mantener un VPS pequeño. *Se monta al llegar a la fase 5.*
 - **V-11** (00 n.º 4) Uso sin conexión solo en la aplicación (la web necesita conexión): ¿suficiente? *Sí.*
 - **V-12** (00 n.º 14) Qué queda solo en la web: administración de la instancia, importaciones, exportación e informes de escritorio. *Así queda.*
@@ -70,11 +70,10 @@ Cómo leerlo:
 - **N-2** (01 n.º 2) Privacidad dentro de «Casa»: lo personal vive en el hogar «Personal». ¿Necesitas gastos o listas privados dentro del hogar familiar? *No.*
 - **N-3** (01 n.º 3) Cerrar y archivar un hogar `HOME`: ¿tiene sentido, o el ciclo de liquidación debería ser un «periodo» dentro de Gastos? *Se permite cerrar el hogar entero.*
 - **N-4** (01 n.º 6) Quién crea hogares y cuentas: cualquier usuario crea hogares y cualquier `ADMIN` invita gente nueva a la instancia. ¿Prefieres dar tú de alta todas las cuentas? *Registro por invitación.*
-- **N-5** (01 n.º 14) Un invitado (`GUEST`) puede subir la foto de un ticket, con un tope de 50 subidas al día por hogar (aprobado por arquitectura en esta revisión). ¿Conforme? *Sí.*
 - **N-6** (01 n.º 12) Borrado de hogar: inmediato tras escribir el nombre. ¿Prefieres un periodo de gracia (7 días)? *Inmediato.*
 - **N-7** (01 n.º 13) Un expulsado solo vuelve con invitación nueva, y el nombre de quien sale se conserva en el historial salvo anonimización expresa. *Así queda.*
 - **N-8** (01 n.º 11) Copias fuera de la máquina: fogarr deja el volcado en `/data/backups`. ¿Quieres que el servidor las suba a un destino remoto (S3, WebDAV)? *No en v1; se documenta restic o rsync.*
-- **N-9** (01 n.º 10) Agentes: ¿qué cliente MCP usas hoy y necesitas conectarlo desde asistentes en la nube (OAuth para MCP) o bastan las claves de API? *Claves de API.*
+- **N-9** (01 n.º 10; ya no condiciona la fase 2: el servidor MCP ha bajado a v1) Agentes: ¿qué cliente MCP usas hoy y necesitas conectarlo desde asistentes en la nube (OAuth para MCP) o bastan las claves de API? *Claves de API.*
 
 **B · Fases 3 a 5**
 
@@ -94,8 +93,6 @@ Cómo leerlo:
 
 **A · Fase 2**
 
-- **G-1** (02 n.º 1) Corte del MVP: importación CSV, exportación, analítica, «pasar a compartido» y «cerrar para liquidar» están en el MVP por paridad. ¿Alguna puede bajar a v1? *Todas en el MVP.*
-- **G-2** (02 n.º 4; 07 n.º 3) Liquidaciones de 0 € y «Archivar historial», junto con la lista de «actividad reciente sin pagar»: se descartan. ¿Las usas? *Se descartan; la migración las lista con `A-SETTLEMENT-ZERO`.*
 - **G-3** (02 n.º 8; 07 n.º 4) Presupuestos migrados: cada mes pasa a histórico y el último de cada categoría es regla indefinida solo si es del mes de la migración o del anterior. *Así.*
 - **G-4** (02 n.º 9) Partes negativas en datos antiguos: fogarr no las admite; habría que corregir el gasto en killbill antes de migrar. *Aceptado.*
 - **G-5** (02 n.º 5) Quién toca gastos ajenos: cualquier `MEMBER` edita y borra cualquier gasto del hogar (como hoy). ¿Se restringe al autor y a los administradores? *Como hoy.*
@@ -113,7 +110,6 @@ Cómo leerlo:
 - **G-14** (02 n.º 15) Pantallas en el móvil: inicio, alta con ticket, detalle, edición, saldos, liquidaciones y presupuestos; analítica, series, categorías, etiquetas, importación, exportación y ajustes solo en la web. *Así.*
 - **G-15** (02 n.º 16) Sin cobertura solo se apunta un gasto rápido y se fotografía un ticket. *Suficiente.*
 - **G-16** (02 n.º 18) Un ticket en cola que nadie revisa en 24 h pierde su adjunto por la purga. ¿Compensa una purga propia más larga? *No.*
-- **G-17** (02 n.º 19) Los invitados de un viaje no emparejan la aplicación: usan la web desde el móvil. *Aceptado.*
 
 ## 4. Listas (`03-listas.md` §11)
 
@@ -121,7 +117,6 @@ Cómo leerlo:
 
 - **L-1** (03 n.º 1) El MVP abre los cinco tipos de lista (comparten modelo). ¿Prefieres solo la lista de la compra, idéntica a killbill? *Los cinco.*
 - **L-2** (03 n.º 3) Las listas personales de killbill se migran al hogar «Personal». ¿O como `PRIVATE` dentro de la casa? *Al hogar personal.*
-- **L-3** (03 n.º 2) Entre la fase 2 y la 4 harás la compra con la web y necesitarás cobertura. Si falla a menudo, se adelantan las pantallas de Listas en la fase 4. *Se acepta.*
 - **L-4** (03 n.º 5 y 6) Listas privadas: nadie más las ve, ni el `OWNER`. ¿La exportación completa del hogar las incluye? *No las ve nadie y la exportación las excluye.*
 
 **C · Puede esperar**
@@ -130,15 +125,13 @@ Cómo leerlo:
 - **L-6** (03 n.º 7) Frontera: Listas = tareas puntuales; Mantenimiento = tareas periódicas con historial; recordatorios = avisos sueltos. ¿O un único gestor de tareas? *Esa frontera.*
 - **L-7** (03 n.º 8) Sugerir marcados a partir del ticket (RF-LIS-35). *Futuro.*
 - **L-8** (03 n.º 9; 04 n.º 3; 06 P-07) Que otros módulos añadan a la compra («se acaba el pienso», «comprar filtro»): exige un puerto nuevo en el núcleo. *Futuro.*
-- **L-9** (03 n.º 10) ¿Los invitados de un viaje usan la lista de la compra del viaje? *No (como killbill).*
 - **L-10** (03 n.º 11 y 12) Los 9 pasillos con orden configurable y las listas recurrentes a las 06:00. *Así.*
 
 ## 5. Migración desde killbill (`07-migracion-desde-killbill.md` §11)
 
 **A · Fase 2**
 
-- **M-1** (07 n.º 9) Corte respecto a la aplicación: killbill se apaga en la fase 2, antes de que exista la aplicación. ¿O se retrasa hasta tenerla en TestFlight y en la prueba interna de Google Play? *Se apaga en la fase 2.*
-- **M-2** (07 n.º 2) ¿Se migran todos los espacios, incluidos archivados y efímeros? *Todos.*
+- **M-2** (07 n.º 2) ¿Se migran todos los espacios, incluidos los archivados? *Todos.* Los efímeros ya están decididos (grupo 12): se migran como hogares `GROUP` archivados.
 - **M-3** (07 n.º 1) Volumen real: espacios, usuarios, gastos y megabytes de `uploads`. *Lo dirá el primer `--dry-run`.*
 - **M-4** (07 n.º 5) ¿fogarr hereda el dominio de killbill o estrena uno? *Por decidir; no bloquea la implementación.*
 - **M-5** (07 n.º 6) ¿Todos habéis usado killbill desde la zona horaria de Madrid? *Se supone que sí.*
@@ -184,9 +177,7 @@ Decisiones técnicas con valor por defecto ya aplicado en el esqueleto, que solo
 
 **A · Antes de construir sobre el esqueleto**
 
-- **AR-1** (05-clientes §9.8; `0003` §2; 01-stack §2.2 y §7.1) Rama de Hono. Decidiste Hono, no la rama. Arquitectura eligió la **5.0.0, publicada el mismo día** (la 4 solo recibe parches de seguridad hasta abril de 2027), y para instalarla hubo que eximirla de la antigüedad mínima de publicación de pnpm. La alternativa es empezar en la 4.13.24 y migrar a la 5 cuando lleve unos meses publicada; el código no cambia. *Se sigue en la 5.0.0, con el repliegue a 4.13.24 documentado.*
 - **AR-4** (01-stack §6; 05-clientes §9.10) Presupuesto de tamaño de la imagen. **Resuelta** ([`0005`](../decisiones/0005-capa-de-datos-kysely.md)): al sustituir Prisma por Kysely, las migraciones las aplica una orden propia (`fogarr migrate`) y la CLI de Prisma ya no está en la imagen. Medida nueva: **229 MB (amd64) y 248 MB (arm64)**, antes 410 y 429 MB; por debajo del objetivo de 350 MB, todavía sin Better Auth, pg-boss ni `sharp`. El presupuesto no cambia (objetivo 350 MB, límite 450 MB).
-- **AR-5** (03-tenancy §4; [`0005`](../decisiones/0005-capa-de-datos-kysely.md) §6; `0004` §7, Camino B, paso 10) RLS de PostgreSQL como segunda barrera de aislamiento entre hogares. Hoy el aislamiento lo dan el cliente acotado (`ctx.db`) y las claves foráneas compuestas; RLS no está activado ni hay un segundo rol de base de datos. ¿Se escriben ya las políticas y se separa el rol de la aplicación del rol propietario antes de la primera versión publicada? *Sin decidir; se decide en un registro aparte antes de publicar la primera versión. El migrador y `TenantDb.transaction()` están pensados para no impedirlo.* **Bloquea el primer cambio de la fase 1**: la propuesta [`docs/cambios/2026-12-08-autenticacion-web.md`](../cambios/2026-12-08-autenticacion-web.md) la lleva como pregunta bloqueante, porque ese cambio fija cómo abre el servidor su conexión y con qué rol escribe Better Auth.
 
 **B · Fases 3 a 5**
 
@@ -200,7 +191,8 @@ Decisiones técnicas con valor por defecto ya aplicado en el esqueleto, que solo
 
 Para que no se pierdan, cosas que necesitan una acción del usuario y no una decisión:
 
-- **Revisión legal** del permiso adicional de [`LICENSE-APP-STORE.md`](../../LICENSE-APP-STORE.md) antes de aceptar contribuciones externas (V-4).
+- **Revisión legal** del permiso adicional de [`LICENSE-APP-STORE.md`](../../LICENSE-APP-STORE.md) antes de aceptar contribuciones externas. La licencia ya está confirmada (AGPL-3.0-or-later con ese permiso; grupo 12): queda solo esta tarea.
+- **DCO**: `CONTRIBUTING.md` ya no exige `Signed-off-by` (grupo 12). Antes de aceptar la primera contribución externa hay que decidir cómo se acredita el origen de las contribuciones (volver al DCO con comprobación en el CI u otra fórmula), junto con la revisión legal anterior y con FT-3.
 - **Cuenta de EAS y `eas.projectId`**, cuentas de desarrollador de Apple y de Google, y el secreto `EXPO_TOKEN` del repositorio: sin ellos no funciona el flujo `mobile-release` (V-8).
 - **Primer `--dry-run`** de la migración sobre una copia real de killbill: responde M-3 y descubre los casos G-4.
 - **Primera ejecución del CI**: los tres flujos de `.github/workflows/` no se han ejecutado nunca. Tras el primer `push` a `main`, comprobar una ejecución de `ci`, `server-release` y `mobile-release`.
@@ -214,11 +206,10 @@ Preguntas del apartado 8 de [`0006`](../decisiones/0006-comparativa-de-flujos-de
 **A · Antes o durante la fase 1**
 
 - **FT-1** (0006 §8.8; 0007 §6) Medir el coste real de la convención. Nadie tiene la cifra: ¿se cronometra la revisión de la propuesta y del cierre en los **dos primeros cambios** de la fase del núcleo (el primero, la autenticación web), y se auditan unos 10 PR al acabarla para contar cuántos cambian comportamiento sin tocar `docs/spec`? *Sí: se anota el tiempo en la descripción de esos dos PR y la auditoría se hace al cerrar la fase 1. Con más de dos o tres casos, o con propuestas que crezcan hacia las mil palabras, se revisa `0007`.*
-- **FT-2** (0006 §8.10) DCO. `CONTRIBUTING.md` exige firmar cada commit (`git commit -s`) y ningún commit del repositorio lleva `Signed-off-by`. ¿Se comprueba en el CI y se firma a partir de ahora, o se relaja la exigencia? *Sin decidir; hay que resolverlo antes de abrir el proyecto a terceros, junto con la revisión legal del apartado 10. Mientras tanto la regla sigue escrita y sin cumplir.*
 
 **B · Antes de aceptar contribuciones externas**
 
-- **FT-3** (0006 §8.7) ¿Cuándo se esperan colaboradores externos, es público el repositorio y qué protección tiene `main`? De ello dependen la política de uso de IA en contribuciones, los formularios de incidencias y que la plantilla de PR sea bloqueante. *No se añade nada de eso todavía; la plantilla de PR existe y no bloquea.*
+- **FT-3** (0006 §8.7) ¿Cuándo se esperan colaboradores externos, es público el repositorio y qué protección tiene `main`? De ello dependen la política de uso de IA en contribuciones, los formularios de incidencias, que la plantilla de PR sea bloqueante y, desde `0008`, la vuelta del DCO y la revisión legal del permiso para tiendas. *No se añade nada de eso todavía; la plantilla de PR existe y no bloquea.*
 
 **C · Puede esperar**
 
@@ -226,3 +217,29 @@ Preguntas del apartado 8 de [`0006`](../decisiones/0006-comparativa-de-flujos-de
 - **FT-5** (0006 §8.11) ¿Se reparte `AGENTS.md` en ficheros anidados por carpeta? Los procedimientos ya han salido a skills, pero el fichero sigue por encima de las 200 líneas. Con Claude Code, los `AGENTS.md` anidados exigen un `CLAUDE.md` con importación en cada carpeta mientras exista el de la raíz, y eso no se ha probado en una sesión real. *No se reparte por ahora.*
 
 Resueltas por `0007` (no hace falta responderlas): si el porqué de cada cambio grande queda en el repositorio (sí, en `docs/cambios`); si se mantiene un script y unas skills propias en lugar de una herramienta de terceros (sí); deltas formales y archivado (no: se revisa el `git diff` de `docs/spec`); dos worktrees sobre el mismo documento de `docs/spec` (no se lanzan a la vez); dónde vive el estado «implementado» (se deriva de las pruebas que citan el requisito); y el piloto de OpenSpec de `0001` (sustituido).
+
+## 12. Resueltas
+
+Respuestas del usuario, con su fecha. El detalle y las consecuencias de cada una están en el registro de decisiones que se cita; las especificaciones ya las recogen.
+
+### 2026-12-08 · [`0008-decisiones-de-alcance.md`](../decisiones/0008-decisiones-de-alcance.md)
+
+| Código | Pregunta | Respuesta |
+|---|---|---|
+| **AR-5** | ¿RLS de PostgreSQL como segunda barrera antes de la primera versión? | **Políticas escritas, sin exigirlas.** Las políticas se escriben en las migraciones desde ya; el servidor sigue con un único rol de base de datos y no las activa como barrera. Activarlas más adelante debe ser un cambio pequeño (`03-tenancy-y-seguridad.md`, apartado 4) |
+| **AR-1** | ¿Rama 5 de Hono (5.0.0, recién publicada) o empezar en la 4.13.24? | **Se queda la 5.0.0** |
+| **G-1** | Corte del MVP de Gastos: ¿alguna función de paridad puede bajar a v1? | Bajan a v1 **«pasar a compartido»** (RF-GAS-08) y **«cerrar para liquidar»** (RF-GAS-42). Se quedan en el MVP la importación CSV, la exportación y la analítica |
+| **V-2** | ¿El servidor MCP es imprescindible en el MVP? | **No: baja a v1** (RF-NUC-143, RF-NUC-144, RF-NUC-145, RF-NUC-147, RF-GAS-58 y RF-LIS-31). N-9 (qué cliente MCP y si hace falta OAuth) sigue abierta, ya sin urgencia |
+| **V-3** | Hogares efímeros e invitados: ¿se usan o se aplazan? | **Aplazados**, fuera del MVP y sin fecha (RF-NUC-27 y RF-NUC-50 a RF-NUC-53 pasan a «futuro»). Los espacios efímeros de killbill se migran como hogares normales (`GROUP`) archivados |
+| **M-2** (parte) | ¿Se migran los espacios efímeros? | Sí, como hogares `GROUP` archivados. El resto de la pregunta (los archivados no efímeros) sigue abierta |
+| **G-2** | Liquidaciones de 0 € y «Archivar historial»: ¿las usas? | **Se descartan**: no se migran ni existen en fogarr; el importador las lista en su informe (`A-SETTLEMENT-ZERO`) |
+| **M-1** | ¿Se apaga killbill en la fase 2, antes de que exista la aplicación? | **No.** killbill se apaga **cuando exista la aplicación móvil con Listas y Gastos** (final de la fase 4). La migración definitiva se hace entonces; antes puede haber migraciones de ensayo |
+| **V-9** | Avisos push: ¿genéricos, con texto completo o desactivados por defecto? | **Activos con contenido genérico** por defecto |
+| **V-4** | Licencia: ¿AGPL con permiso adicional para tiendas, o permisiva para la aplicación y los paquetes? | **AGPL-3.0-or-later con el permiso adicional para tiendas**, confirmada. La revisión legal del permiso queda como tarea antes de aceptar contribuciones externas (grupo 10) |
+| **FT-2** | DCO: ¿se comprueba en el CI o se relaja la exigencia? | **Se retira la exigencia** de `Signed-off-by` de `CONTRIBUTING.md` hasta que haya colaboradores externos |
+
+Sin objeto tras esas decisiones (no se han respondido; vuelven si cambia lo decidido):
+
+- **L-3** (03 n.º 2) Hacer la compra con la web, con cobertura, entre la fase 2 y la 4: ya no hay ese periodo, porque killbill sigue en uso hasta que la aplicación tiene Listas.
+- **N-5** (01 n.º 14), **G-17** (02 n.º 19) y **L-9** (03 n.º 10) Qué pueden hacer los invitados (`GUEST`) de un hogar efímero: quedan aplazadas con los hogares efímeros.
+

@@ -7,6 +7,8 @@
 > **Revisión 2 (web + Android + iOS).** fogarr deja de ser «solo PWA»: tiene una web y aplicaciones nativas para Android e iOS (`01-stack.md` y `05-clientes-y-api.md`). En este documento, **servidor** es la instalación de cada usuario (API, trabajos y MCP, más los ficheros de la web), **web** es la interfaz de navegador que entrega ese servidor y **aplicación móvil** (o «la app») es la aplicación nativa de Android e iOS. «Aplicación» a secas se refiere al producto en conjunto.
 >
 > **Revisión 3 (servidor Hono + web Vite).** Cambia cómo se construye, no qué hace: el servidor es un proceso Node con Hono (`apps/server`: API, trabajos, CLI y MCP, sin interfaz) y la web es una aplicación aparte (`apps/web`: SPA con React y Vite) que ese mismo servidor entrega como ficheros estáticos desde la misma imagen Docker. Hay dos interfaces, web y aplicación móvil, sobre paquetes compartidos (`docs/decisiones/0003-servidor-hono-y-web-vite.md`). Requisitos, fases y criterios de éxito no cambian.
+>
+> **Revisión 4 (decisiones de alcance, 2026-12-08).** El mantenedor ha cerrado ocho preguntas abiertas (`docs/decisiones/0008-decisiones-de-alcance.md`). Lo que cambia aquí: **killbill no se apaga al terminar la web (fase 2), sino al final de la fase 4**, cuando la aplicación móvil tiene Listas y Gastos; el servidor MCP, «pasar a compartido» y «cerrar para liquidar» bajan del MVP a v1; los hogares efímeros con invitados quedan aplazados sin fecha; y las liquidaciones de 0 € se descartan. La numeración de fases no cambia.
 
 ## 1. Visión
 
@@ -76,8 +78,8 @@ Son arquetipos de uso, no personas reales. Cada especificación de módulo los r
 | **Quien participa** | Pareja o adulto del hogar que usa la aplicación porque se lo han pedido | Instalar la app desde la tienda y vincularla con un QR; apuntar un gasto con una foto, marcar la compra aunque no haya cobertura, confirmar un pago, recibir el aviso justo. Nada de configuración | `MEMBER` |
 | **Menor o persona dependiente** | Hijo adolescente con móvil, o familiar que solo consulta | Ver la lista de la compra, marcar una tarea, no tocar el dinero. Con cuenta propia puede usar la app como cualquier miembro | `LIMITED` |
 | **Miembro sin cuenta** | Un niño pequeño, una persona mayor sin móvil | No usa la aplicación, pero figura en repartos, asignaciones y como dueño de cosas | Miembro sin `userId` |
-| **Compañero de piso o de viaje** | Alguien con quien se comparten gastos, pero no una casa | Solo Gastos y Listas, entrar por un enlace, saldar y olvidarse. El invitado (`GUEST`) usa solo la web: en v1 no puede vincular la app | `MEMBER` en hogar `GROUP`, o `GUEST` en `EPHEMERAL` |
-| **Agente de IA** | Un asistente conectado por MCP en nombre de un usuario | Herramientas claras para crear gastos, consultar saldos y gestionar listas con los permisos de ese usuario. Habla con el servidor, no con la app | Clave de API personal |
+| **Compañero de piso o de viaje** | Alguien con quien se comparten gastos, pero no una casa | Solo Gastos y Listas, entrar por un enlace, saldar y olvidarse. El viaje con invitados sin cuenta (hogar `EPHEMERAL`, rol `GUEST`) está **aplazado sin fecha** (apartado 7.2): hasta entonces, un viaje es un hogar `GROUP` con cuentas normales | `MEMBER` en hogar `GROUP` |
+| **Agente de IA** | Un asistente conectado por MCP en nombre de un usuario | Herramientas claras para crear gastos, consultar saldos y gestionar listas con los permisos de ese usuario. Habla con el servidor, no con la app. El servidor MCP llega en **v1**, no en el MVP | Clave de API personal |
 
 Composiciones de hogar que el diseño debe soportar sin casos especiales:
 
@@ -147,13 +149,13 @@ Dependencias funcionales (ninguna es de código):
 
 - Mascotas, Vehículos y Mantenimiento **funcionan sin Gastos**: los costes quedan sin enlazar y siguen sumando por mascota, vehículo o elemento.
 - Gastos y Listas **no dependen de ningún otro módulo**. En killbill las listas de la compra no generan gastos (el gasto lo crea el ticket) y eso se mantiene.
-- El tipo de hogar limita los módulos: `HOME` admite todos; `PERSONAL`, `GROUP` y `EPHEMERAL` solo Gastos y Listas.
+- El tipo de hogar limita los módulos: `HOME` admite todos; `PERSONAL`, `GROUP` y `EPHEMERAL` solo Gastos y Listas. (`EPHEMERAL` está aplazado sin fecha: apartado 7.2.)
 
 ### 5.4 De killbill a fogarr
 
 | En killbill | En fogarr |
 |---|---|
-| Espacio (`Couple`) con tipos `COUPLE`, `GROUP`, `EPHEMERAL` | Hogar (`Household`) con tipos `HOME`, `GROUP`, `EPHEMERAL` |
+| Espacio (`Couple`) con tipos `COUPLE`, `GROUP`, `EPHEMERAL` | Hogar (`Household`) con tipos `HOME` y `GROUP`. `EPHEMERAL` queda aplazado sin fecha: los espacios efímeros de killbill se migran como hogares `GROUP` archivados |
 | Modo individual virtual (gastos personales sin espacio) | Hogar `PERSONAL` real de un solo miembro, creado al registrarse |
 | Referencias a `userId` | Referencias a `memberId` (permite miembros sin cuenta) |
 | Asignación de líneas del ticket solo con 2 miembros | Asignación de cada línea a cualquier subconjunto de miembros |
@@ -185,7 +187,7 @@ Normativo en `05-clientes-y-api.md`; aquí solo lo que condiciona el producto.
 | Tiempo real | SSE | SSE con la app en primer plano; push en segundo plano |
 | Panel y widgets | Widgets del panel del hogar | Los mismos widgets, con componente nativo. Widgets de la pantalla de inicio del sistema operativo: fuera de alcance (apartado 7.2) |
 | Alcance funcional | Todo | Uso diario; el resto, «Abrir en la web» |
-| Invitados de hogares efímeros | Sí | No en v1 |
+| Invitados de hogares efímeros | Aplazados sin fecha (apartado 7.2) | Aplazados sin fecha |
 
 **La API es el contrato.** La API REST `/api/v1` es la única vía por la que la web y la app leen y escriben, con las mismas consultas compartidas: la web es una aplicación de navegador que no recibe datos por ningún otro camino, y no hay un segundo modelo de datos para ella. El contrato se define una vez y de él salen la validación del servidor, el cliente tipado de web y app y el documento OpenAPI (`GET /api/v1/openapi.json`), que también sirve a terceros. El servidor MCP no es un cliente de esa API, sino un segundo adaptador sobre los mismos servicios, con los mismos permisos.
 
@@ -211,11 +213,11 @@ Términos de producto. Los identificadores son los del glosario fijo de `04-conv
 | Contrato de API | — | Definición tipada y versionada de `/api/v1` que comparten servidor, web y app |
 | Sin conexión | `offline` | Capacidad de la app, por módulo: `cache` (ver lo último), `queue` (encolar acciones concretas) o `replica` (copia local completa) |
 | Usuario | `user` | Identidad con la que alguien inicia sesión. Global en la instancia |
-| Hogar | `household` | Unidad de aislamiento: todo dato de negocio pertenece a exactamente un hogar. Tipos: `PERSONAL`, `HOME`, `GROUP`, `EPHEMERAL` |
+| Hogar | `household` | Unidad de aislamiento: todo dato de negocio pertenece a exactamente un hogar. Tipos: `PERSONAL`, `HOME`, `GROUP` y, aplazado sin fecha, `EPHEMERAL` |
 | Miembro | `member` | Pertenencia de una persona a un hogar, con rol. Puede no tener cuenta |
 | Miembro sin cuenta | — | Miembro sin usuario asociado (un niño, una persona mayor). Participa en repartos y asignaciones, pero no inicia sesión |
-| Invitado | `guest` | Participante temporal de un hogar `EPHEMERAL`, sin correo ni contraseña |
-| Rol | `role` | `OWNER`, `ADMIN`, `MEMBER`, `LIMITED`, `GUEST`, de mayor a menor |
+| Invitado | `guest` | Participante temporal de un hogar `EPHEMERAL`, sin correo ni contraseña. Aplazado sin fecha (apartado 7.2) |
+| Rol | `role` | `OWNER`, `ADMIN`, `MEMBER`, `LIMITED`, `GUEST`, de mayor a menor (`GUEST`, aplazado con los hogares efímeros) |
 | Administrador de la instancia | `isInstanceAdmin` | Gestiona usuarios y ajustes de la instalación. No lee datos de hogares ajenos |
 | Módulo | `module` | Unidad de negocio activable por hogar: `expenses`, `lists`, `pets`, `vehicles`, `maintenance` |
 | Núcleo | `core` | Código y servicios transversales, siempre activos |
@@ -245,33 +247,35 @@ Términos de producto. Los identificadores son los del glosario fijo de `04-conv
 
 ### 7.1 Definición del MVP
 
-**El MVP es la versión con la que se puede apagar killbill.** Equivale a las fases 0 a 2 de la hoja de ruta (apartado 8): núcleo, módulo de Gastos con paridad funcional, la lista de la compra tal como existe hoy y la migración de datos verificada.
+**El MVP es la versión web que alcanza la paridad funcional con killbill.** Equivale a las fases 0 a 2 de la hoja de ruta (apartado 8): núcleo, módulo de Gastos con paridad funcional, la lista de la compra tal como existe hoy y la migración de datos verificada en ensayos.
 
-**El MVP se entrega en la web.** killbill es hoy una web, así que la paridad se alcanza con la web de fogarr, incluido el ticket fotografiado desde el navegador del móvil; este primer hito no depende de la revisión de las tiendas. La aplicación móvil llega en las fases siguientes (3 a 5), pero el MVP ya deja preparado lo que necesita: el servidor expone la API `/api/v1` completa y el emparejamiento de dispositivos, y el repositorio contiene desde la fase 0 el esqueleto de la app.
+**El MVP ya no es el momento de apagar killbill** (decisión `0008`, punto 6). killbill sigue en producción hasta el final de la fase 4, cuando la aplicación móvil tiene Listas y Gastos; la migración de datos definitiva y el corte se hacen entonces. Antes puede haber migraciones de ensayo, que no sustituyen a killbill.
+
+**El MVP se entrega en la web.** killbill es hoy una web, así que la paridad se alcanza con la web de fogarr, incluido el ticket fotografiado desde el navegador del móvil; este primer hito no depende de la revisión de las tiendas, y tampoco el corte: al final de la fase 4 la aplicación se instala por TestFlight y por la prueba interna de Google Play. La aplicación móvil llega en las fases siguientes (3 a 5), pero el MVP ya deja preparado lo que necesita: el servidor expone la API `/api/v1` completa y el emparejamiento de dispositivos, y el repositorio contiene desde la fase 0 el esqueleto de la app.
 
 Entra en el MVP:
 
 | Área | Contenido |
 |---|---|
 | Instalación | Imagen Docker multi-arquitectura (el servidor con la web dentro; la aplicación móvil no va en ella), `docker-compose.yml` con servidor y base de datos, `.env` de tres variables, asistente `/setup`, migraciones automáticas, copia programada, `GET /api/health` |
-| Núcleo | Usuarios y sesiones, hogares de los cuatro tipos, miembros con y sin cuenta, roles, invitaciones por enlace, activación de módulos por hogar, adjuntos, notificaciones en la aplicación, actividad, web adaptable al móvil (sin *service worker*), `es` completo |
+| Núcleo | Usuarios y sesiones, hogares `PERSONAL`, `HOME` y `GROUP` (los efímeros con invitados están aplazados, apartado 7.2), miembros con y sin cuenta, roles, invitaciones por enlace, activación de módulos por hogar, adjuntos, notificaciones en la aplicación, actividad, web adaptable al móvil (sin *service worker*), `es` completo |
 | API | `/api/v1` como contrato único de web y app, documento OpenAPI publicado, `GET /api/v1/meta` para reconocer el servidor y negociar versiones, verificación automática de compatibilidad en CI, dispositivos y emparejamiento (`/pair`, `/account/devices`) |
-| Gastos: paridad con killbill | Alta, edición y borrado de gastos; las seis estrategias de reparto de `02-gastos.md` (a partes iguales, importes, exclusivo y por líneas, que ya tiene killbill, más porcentajes y pesos); **OCR del ticket con asignación de líneas**; saldos y libro mayor; liquidaciones con confirmación; «cerrar para liquidar»; categorías; etiquetas; presupuestos mensuales; recurrentes; importación y exportación CSV; analítica (con el alcance de killbill); gastos personales y «pasar a compartido». El detalle y la prioridad de cada requisito están en `02-gastos.md`, que usa este mismo corte |
+| Gastos: paridad con killbill | Alta, edición y borrado de gastos; las seis estrategias de reparto de `02-gastos.md` (a partes iguales, importes, exclusivo y por líneas, que ya tiene killbill, más porcentajes y pesos); **OCR del ticket con asignación de líneas**; saldos y libro mayor; liquidaciones con confirmación; categorías; etiquetas; presupuestos mensuales; recurrentes; importación y exportación CSV; analítica (con el alcance de killbill); gastos personales. «Pasar a compartido» y «cerrar para liquidar» existen en killbill pero bajan a **v1** (decisión `0008`, punto 3). El detalle y la prioridad de cada requisito están en `02-gastos.md`, que usa este mismo corte |
 | Gastos: generalización a N | Participantes elegibles por gasto, líneas del ticket asignables a cualquier subconjunto de miembros, reparto determinista del céntimo sobrante, miembros sin cuenta en repartos |
 | Listas | Lista de la compra con paridad con killbill (pasillos, marcado, vaciar comprados, refresco en vivo) |
-| MCP | Servidor MCP con paridad sobre las herramientas actuales de killbill |
-| Migración | `fogarr import-killbill` con modo de prueba y verificación de saldos al céntimo |
+| Migración | `fogarr import-killbill` con modo de prueba y verificación de saldos al céntimo, ejercitado en migraciones de ensayo sobre una copia de producción. La migración definitiva se ejecuta en el corte, al final de la fase 4 |
 
-Queda fuera del MVP (y dentro de v1): **la aplicación móvil para Android e iOS y su publicación en las tiendas** (fases 3 a 5, inmediatamente después del MVP), el uso sin conexión, Mantenimiento, Vehículos, Mascotas, recordatorios, calendario y agenda, servicio de costes («gasto asociado», incluido el proveedor de costes de Gastos), notificaciones push y por correo, listas que no sean de la compra, traducciones completas a `gl` y `en`, 2FA y SSO por OIDC.
+Queda fuera del MVP (y dentro de v1): **la aplicación móvil para Android e iOS y su publicación en las tiendas** (fases 3 a 5, inmediatamente después del MVP), **el servidor MCP para agentes, «pasar a compartido» y «cerrar para liquidar»** (bajados del MVP por la decisión `0008`), el uso sin conexión, Mantenimiento, Vehículos, Mascotas, recordatorios, calendario y agenda, servicio de costes («gasto asociado», incluido el proveedor de costes de Gastos), notificaciones push y por correo, listas que no sean de la compra, traducciones completas a `gl` y `en`, 2FA y SSO por OIDC.
 
-Sobre la paridad: «paridad» significa que **ningún flujo que hoy se usa en killbill deja de poder hacerse**. No significa copiar sus rarezas. Lo que `docs/killbill/` recomienda descartar (liquidaciones de 0 € como archivado, doble motor de saldos, nombres heredados) se descarta; cada caso se decide en la especificación de Gastos.
+Sobre la paridad: «paridad» significa que **ningún flujo que hoy se usa en killbill deja de poder hacerse**. No significa copiar sus rarezas. Lo que `docs/killbill/` recomienda descartar (liquidaciones de 0 € como archivado, doble motor de saldos, nombres heredados) se descarta; cada caso se decide en la especificación de Gastos. Excepciones a la paridad decididas por el usuario (`0008`): el servidor MCP, «pasar a compartido» y «cerrar para liquidar» llegan en v1; los espacios efímeros con invitados quedan aplazados sin fecha; y las liquidaciones de 0 € con «Archivar historial» no existen en fogarr (confirmado).
 
 ### 7.2 Fuera de alcance (sin fecha)
 
 - Web instalable como PWA, *service worker*, Web Push y uso sin conexión en la web.
 - Publicación en F-Droid y push sin servicios de Google (UnifiedPush); cifrado de extremo a extremo del contenido de los avisos push; relé push propio del proyecto. Son la evolución prevista en `05-clientes-y-api.md`, apartado 5.5, sin fecha.
 - Actualizaciones de la app fuera de las tiendas (OTA), OCR en el propio dispositivo, detección de bordes y recorte automático del ticket.
-- Varios servidores vinculados a una misma instalación de la app; uso de la app por invitados de hogares efímeros.
+- **Hogares efímeros con invitados** (tipo `EPHEMERAL`, rol `GUEST`, entrada sin cuenta por enlace): aplazados sin fecha por la decisión `0008`, punto 4. Los requisitos correspondientes pasan a prioridad «futuro» en `01-nucleo.md`; el tipo, el rol y la variable `FOGARR_EPHEMERAL_ENABLED` quedan reservados y sin efecto. Los espacios efímeros que existan en killbill se migran como hogares `GROUP` archivados (`07-migracion-desde-killbill.md`).
+- Varios servidores vinculados a una misma instalación de la app.
 - Widgets de la pantalla de inicio del sistema operativo, aplicación para reloj y diseño específico para tableta. (Los widgets del panel del hogar sí existen, en web y en app.)
 - Varias monedas dentro de un mismo hogar y conversión de divisas.
 - Conexión directa con bancos (PSD2, agregadores).
@@ -289,9 +293,9 @@ Cada fase termina con una versión utilizable y con criterios de salida comproba
 |---|---|---|---|
 | **0 · Esqueleto del monorepo** | 0.1 | Monorepo con el servidor (`apps/server`: API, trabajos, CLI y MCP), la web (`apps/web`), la aplicación móvil (`apps/mobile`, casi vacía) y los paquetes compartidos; stack, contrato de módulo y registro, límites de importación, imagen Docker, CI | `pnpm check`, `test:int`, `test:e2e` e `image:check` en verde; la web (servida por el servidor desde la imagen) y la app muestran el mismo dato obtenido con la misma lógica compartida; pasan las pruebas de límites entre módulos y paquetes; tamaño de la imagen y memoria en reposo medidos y anotados |
 | **1 · Servidor: núcleo y API** | 0.2 | Autenticación web, hogares y miembros, invitaciones, permisos, activación de módulos, adjuntos, bus de eventos, trabajos, `meta`, dispositivos y emparejamiento, notificaciones dentro de la aplicación, contrato `/api/v1` con OpenAPI y verificación de compatibilidad | Una instalación limpia arranca con un comando; se crea un hogar, se invita a un miembro y un módulo se activa y desactiva; pasan las pruebas de integración del núcleo y de aislamiento; `openapi.json` publicado |
-| **2 · Web + Gastos + Listas + migración (MVP)** | 0.5 → 1.0 | Módulo de Gastos con paridad en la web, OCR de tickets para N miembros, lista de la compra, servidor MCP, `import-killbill`; medición de consumo en una Raspberry Pi 4 o un NAS | Se cumplen los criterios CE-01 a CE-08; killbill se apaga |
+| **2 · Web + Gastos + Listas + migración (MVP)** | 0.5 → 1.0 | Módulo de Gastos con paridad en la web, OCR de tickets para N miembros, lista de la compra, `import-killbill` con migraciones de ensayo; medición de consumo en una Raspberry Pi 4 o un NAS | Se cumplen CE-03 a CE-06 y CE-08; CE-01 y CE-02 se cumplen en una migración de ensayo sobre una copia de producción. **killbill sigue en producción** |
 | **3 · Aplicación: carcasa** | Servidor 1.1 · app en pruebas | Conexión con el servidor, emparejamiento, selector de hogar, navegación por módulos, notificaciones push, subida de adjuntos, cola de escrituras, «Abrir en la web». Aquí se abren las cuentas de desarrollador | App instalable por TestFlight y por la prueba interna de Google Play; CE-17 |
-| **4 · Aplicación: Listas y Gastos** | app en pruebas | Listas con copia local sin conexión; Gastos con cámara nativa, revisión, reparto, saldos y liquidaciones | CE-18 y CE-19 en un dispositivo real |
+| **4 · Aplicación: Listas y Gastos** | app en pruebas | Listas con copia local sin conexión; Gastos con cámara nativa, revisión, reparto, saldos y liquidaciones. **Migración definitiva desde killbill y corte** | CE-18 y CE-19 en un dispositivo real; migración definitiva con CE-01 y CE-02; **killbill se apaga** y empieza a contar CE-07 |
 | **5 · Publicación en tiendas** | app 1.0 | Instancia de demostración, fichas, política de privacidad, revisión; publicación en App Store y Google Play, más APK en GitHub Releases | CE-20 y CE-21 |
 | **6 · Resto de módulos** | 1.2 → 1.5 | Cada módulo se entrega completo (web y app), en este orden: **6a** generalización de Listas más allá de la compra, con recordatorios y calendario del núcleo; **6b** Mantenimiento (elementos, tareas periódicas, intervenciones, garantías), con el servicio de costes y el «gasto asociado»; **6c** Vehículos (fichas, kilometraje, repostajes, revisiones, ITV, seguro); **6d** Mascotas (fichas, vacunas, desparasitaciones, veterinario, medicación) | 6a: un hogar gestiona al menos dos tipos de lista en la web y en la app, y el aviso push de un recordatorio llega a un Android y a un iPhone. 6b: una tarea periódica genera su recordatorio, se completa y deja intervención y coste enlazado a un gasto. 6c: ITV y seguro avisan con antelación y el coste anual por vehículo cuadra con los gastos enlazados. 6d: el calendario de vacunas avisa y el historial clínico es exportable |
 | **7 · Consolidación** | 2.0 | Traducciones completas, 2FA y OIDC, exportación por hogar, documentación de instalación, primera versión anunciada públicamente | Criterios CE-09 a CE-16 |
@@ -301,7 +305,7 @@ Cada fase termina con una versión utilizable y con criterios de salida comproba
 
 Notas sobre el orden:
 
-- **Primero la web, después la app, después el resto de módulos.** La web sustituye a killbill sin esperar a las tiendas; la app se construye sobre una API ya probada con datos reales. Las cuentas de desarrollador se abren al empezar la fase 3, porque Google exige a las cuentas personales nuevas una prueba cerrada con 12 probadores durante 14 días antes de publicar.
+- **Primero la web, después la app, después el resto de módulos.** La web alcanza la paridad con killbill en la fase 2, pero **no lo sustituye**: killbill sigue en producción hasta que la app tiene Listas y Gastos (final de la fase 4), y entonces se hacen la migración definitiva y el corte (decisión `0008`, punto 6). El corte no espera a las tiendas (fase 5). Hasta entonces la API y la web se prueban con datos reales mediante migraciones de ensayo. Las cuentas de desarrollador se abren al empezar la fase 3, porque Google exige a las cuentas personales nuevas una prueba cerrada con 12 probadores durante 14 días antes de publicar.
 - **A partir de la fase 4, un módulo no se da por terminado solo con la web** (misma regla que `05-clientes-y-api.md`, apartado 8.1): terminado significa contrato de API, servidor, web, pantallas de la app marcadas `web + app` en su especificación y textos en `es`.
 - **Servidor y app se versionan por separado.** La columna «Versión» indica la del servidor salvo donde se dice otra cosa; lo que los relaciona es la revisión de la API, no el número de versión.
 - **Los servicios del núcleo se construyen cuando un módulo los estrena**, no antes: push con la fase 3, recordatorios y calendario con la fase 6a, costes con la fase 6b. Las fases 0 a 2 solo incluyen lo que Gastos, la lista de la compra y el emparejamiento de la app necesitan.
@@ -310,8 +314,9 @@ Notas sobre el orden:
 
 ### 8.1 Qué aporta cada fase al usuario
 
-- **Tras la fase 2**: lo mismo que hoy con killbill, en su servidor, para toda la familia y con tickets privados, desde el navegador.
-- **Tras la fase 5**: fogarr en el móvil como aplicación de la tienda: el ticket con la cámara, la compra sin cobertura y los avisos push.
+- **Tras la fase 2**: la web de fogarr hace lo mismo que killbill, para toda la familia y con tickets privados, y se ha probado con una copia de los datos reales. El hogar sigue usando killbill.
+- **Tras la fase 4**: killbill apagado. El hogar usa solo fogarr: la web y la aplicación (instalada por TestFlight o por la prueba interna de Google Play), con el ticket con la cámara y la compra sin cobertura.
+- **Tras la fase 5**: fogarr en el móvil como aplicación de la tienda, con los avisos push.
 - **Tras la fase 6a**: todas las listas del hogar y los recordatorios en el móvil.
 - **Tras las fases 6b a 6d**: nadie depende de la memoria de una sola persona para la caldera, la ITV o la vacuna, y cada factura queda en el historial de lo que la originó.
 - **Tras la fase 7**: cualquiera puede instalarlo siguiendo la documentación.
@@ -334,17 +339,19 @@ Otras ideas anotadas sin desarrollar: planificación de menús, suscripciones, p
 
 Los umbrales son una propuesta inicial; se ajustan al cerrar cada fase.
 
-### 9.1 MVP (fin de la fase 2)
+### 9.1 MVP (fin de la fase 2) y corte con killbill (fin de la fase 4)
+
+CE-03 a CE-06 y CE-08 se exigen al final de la fase 2. CE-01 y CE-02 se exigen dos veces: en la fase 2 sobre una migración de ensayo y en la fase 4 sobre la migración definitiva. CE-07 solo puede medirse tras el corte (decisión `0008`, punto 6).
 
 | Código | Criterio | Cómo se mide | Objetivo |
 |---|---|---|---|
 | CE-01 | Migración sin pérdida | `import-killbill` sobre una copia de producción: saldo por miembro y por hogar antes y después | Diferencia de 0 céntimos en todos los miembros; suma de saldos por hogar igual a 0 |
 | CE-02 | Migración completa | Recuento de gastos, partes, liquidaciones, líneas de ticket, categorías, presupuestos, listas e imágenes de ticket | 100 % de las filas migradas o listadas en el informe con su motivo |
-| CE-03 | Paridad funcional | Lista de comprobación de flujos de killbill derivada de `docs/killbill/`, ejecutada como pruebas e2e | 100 % de los flujos marcados «en uso» pasan |
+| CE-03 | Paridad funcional | Lista de comprobación de flujos de killbill derivada de `docs/killbill/`, ejecutada como pruebas e2e. No entran en la lista los flujos aplazados o descartados por `0008`: herramientas MCP, «pasar a compartido», «cerrar para liquidar», espacios efímeros con invitados y liquidaciones de 0 € | 100 % de los flujos marcados «en uso» pasan |
 | CE-04 | Ticket fotografiado | Prueba e2e de la web en viewport móvil: desde «nuevo gasto» hasta gasto guardado con líneas asignadas, con OCR simulado. El mismo límite se exige a la app en CE-18 | 8 toques como máximo y menos de 60 s en un ticket de 10 líneas |
 | CE-05 | Hogares de más de dos | Pruebas de dominio y e2e con 3, 4 y 5 miembros, incluido uno sin cuenta | Las partes suman el importe en el 100 % de los casos generados; asignación de líneas disponible con cualquier número de miembros |
 | CE-06 | Lógica financiera portada | Los tests de killbill que enumera `02-gastos.md` §10.2, punto 1, que es la **única lista** (hoy: `finance`, `splits`, `splits-lines`, `splits.check-constraints`, `ledger`, `recurring`, `receipt`, `receipt-ocr-ai`, `bank-csv`, `csv`, `category-crud`, `category-read`, y `currency` portado a `@fogarr/core`). `ocr_parser` queda fuera: es código muerto en killbill | 100 % de esa lista portados y en verde |
-| CE-07 | Sustitución efectiva | Uso real del hogar de partida | 30 días seguidos usando solo fogarr, con killbill apagado y sin volver a él |
+| CE-07 | Sustitución efectiva | Uso real del hogar de partida, a partir del corte (fin de la fase 4) | 30 días seguidos usando solo fogarr (web y aplicación), con killbill apagado y sin volver a él. No bloquea el inicio de la fase 5 |
 | CE-08 | Aislamiento entre hogares | Test de integración de aislamiento por módulo | 0 fugas; bloquea el CI |
 
 ### 9.2 Versión 2.0 (fin de la fase 7)
@@ -382,16 +389,16 @@ No hay pruebas de extremo a extremo automatizadas en dispositivo en v1: lo que n
 
 1. **¿La lista de la compra entra en la fase 2 (MVP)?** Se ha supuesto que sí, con paridad estricta, porque apagar killbill sin ella dejaría sin sitio las listas actuales. La generalización del módulo queda para la fase 6a. Si las listas de killbill no se usan de verdad, la fase 2 puede limitarse a Gastos.
 2. **Orden dentro de la fase 6 (6b a 6d).** Se propone Mantenimiento → Vehículos → Mascotas, como en el encargo. Si hay un vencimiento cercano que duela más (una ITV, una vacuna), el orden puede cambiarse sin coste.
-3. **¿El servidor MCP es imprescindible en el MVP?** Se ha incluido por paridad. Si no se usa a diario, puede pasar a una fase posterior y acortar la fase 2.
+3. **¿El servidor MCP es imprescindible en el MVP?** *Resuelta (`0008`, punto 3):* no; baja a v1.
 4. **Uso sin conexión en el supermercado.** *Resuelta por la arquitectura (revisión 2).* Entra en v1, solo en la aplicación móvil: Listas trabaja sobre una copia local y se sincroniza al recuperar la conexión (`05-clientes-y-api.md`, apartado 6). La web sigue necesitando conexión. Queda por confirmar que ese reparto (sin conexión solo en la app) es suficiente.
-5. **Hogares efímeros e invitados** (viajes con amigos). En killbill están apagados por defecto y aquí se mantienen tras una variable de entorno. ¿Se usan, o se pueden aplazar sin fecha?
+5. **Hogares efímeros e invitados** (viajes con amigos). *Resuelta (`0008`, punto 4):* aplazados sin fecha, fuera del MVP y de v1 (apartado 7.2); los que existan en killbill se migran como hogares `GROUP` archivados.
 6. **Umbrales de los criterios de éxito.** En particular CE-04 (8 toques y 60 s) y CE-07 (30 días): son propuestas y conviene que las confirme quien usa killbill a diario.
-7. **Licencia.** `03-tenancy-y-seguridad.md` recomienda AGPL-3.0-or-later frente a MIT; condiciona el tono del proyecto abierto y sigue pendiente. Publicar en la App Store añade una condición: AGPL con un permiso adicional para tiendas de aplicaciones (o licencia permisiva para la app y los paquetes compartidos); conviene una revisión legal breve antes de aceptar contribuciones externas.
+7. **Licencia.** *Resuelta (`0008`, punto 8):* AGPL-3.0-or-later con el permiso adicional para tiendas de aplicaciones. La revisión legal del permiso queda como tarea antes de aceptar contribuciones externas.
 8. **Ubicación de las especificaciones.** *Resuelta:* `02-arquitectura-modular.md` (apartado 8) fija `docs/spec/`, igual que este documento y la decisión `0001`.
-9. **Orden entre la app y el resto de módulos.** Se ha seguido el orden de la arquitectura: MVP en la web (fase 2), aplicación móvil (fases 3 a 5) y después Listas, Mantenimiento, Vehículos y Mascotas (fase 6). Consecuencia: entre el apagado de killbill y la publicación en las tiendas, el móvil se usa por el navegador, como hoy. Si se prefiere no apagar killbill hasta tener la app, CE-07 debería medirse al final de la fase 5.
+9. **Orden entre la app y el resto de módulos.** Se ha seguido el orden de la arquitectura: MVP en la web (fase 2), aplicación móvil (fases 3 a 5) y después Listas, Mantenimiento, Vehículos y Mascotas (fase 6). *Resuelta en parte (`0008`, punto 6):* killbill no se apaga hasta que la app tiene Listas y Gastos (final de la fase 4), así que no hay un periodo de «solo web en el móvil» y CE-07 se mide a partir de ese corte. Sigue abierto únicamente el orden entre la app y los módulos de la fase 6.
 10. **Nombre e identificador en las tiendas.** Se asume «fogarr» y `app.fogarr.mobile`; hay que comprobar que el nombre está libre en ambas tiendas antes de la fase 3.
 11. **Cuentas de desarrollador.** A nombre personal (más simple; el nombre legal aparece como vendedor en la App Store; 99 USD al año en Apple y 25 USD de pago único en Google) o de una organización (exige D-U-N-S).
-12. **Notificaciones push por el servicio de Expo.** Activas por defecto con contenido genérico: es la única llamada saliente que el administrador no configura (principio 1). Supone aceptar en v1 la dependencia de un tercero sin acuerdo de nivel de servicio (`05-clientes-y-api.md`, apartado 9, punto 5). Alternativas: que vengan desactivadas hasta que el administrador las active, que la instancia propia use contenido completo desde el principio, u operar un relé propio.
+12. **Notificaciones push por el servicio de Expo.** *Resuelta (`0008`, punto 7):* activas por defecto con contenido genérico. Es la única llamada saliente que el administrador no configura (principio 1) y supone aceptar en v1 la dependencia de un tercero sin acuerdo de nivel de servicio (`05-clientes-y-api.md`, apartado 5.4); `FOGARR_PUSH=off` y `FOGARR_PUSH_CONTENT=full` siguen disponibles para quien administra cada instancia.
 13. **Instancia pública de demostración.** La revisión de Apple necesita un servidor que funcione; implica mantener un VPS pequeño con datos de ejemplo.
 14. **Qué queda `solo web`.** Se asume que administración de la instancia, importaciones, exportación e informes de escritorio no están en la app. Si alguno debe estar, lo dirá la especificación del módulo.
 15. **Widgets de la pantalla de inicio del móvil** (lista de la compra, próximos vencimientos). La arquitectura no los contempla y aquí se han dejado fuera de alcance; si se quieren, hay que pedirlo al arquitecto.

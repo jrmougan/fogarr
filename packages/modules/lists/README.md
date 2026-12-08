@@ -30,7 +30,7 @@ El orden de trabajo es siempre: dominio con tests → esquemas y contrato → se
 1. Portar de killbill la lógica pura de listas y pasillos a `src/domain/` con sus tests.
 2. Completar el contrato (elementos, reordenar, marcar con operaciones de intención `offline: true`) y los esquemas con `id` generado en el cliente.
 3. Completar el esquema: miembros de lista, secciones, pasillos, plantillas, recurrencia e historial. Cada bloque de tablas es una migración nueva: crear `apps/server/migrations/lists/NNNN_<descripcion>.sql` (SQL plano, con sus `CHECK`, índices y claves ajenas compuestas `(householdId, <id>)`), aplicarla con `pnpm db:migrate`, regenerar los tipos con `pnpm db:types`, clasificar cada tabla en `apps/server/src/core/db/tables.ts` y declararla en `tables` del manifiesto de servidor.
-4. Servicios con `recordChange` y `SyncProvider` (nivel `replica`), tiempo real y herramientas MCP.
+4. Servicios con `recordChange` y `SyncProvider` (nivel `replica`), tiempo real y herramientas MCP (estas últimas son v1: `docs/spec/03-listas.md`, RF-LIS-31).
 5. Réplica local en la aplicación (`apps/mobile/src/modules/lists/replica/`) y pantallas web y de la aplicación (modo compra).
 
 Un módulo no se da por terminado solo con la web: contrato + servidor + web + pantallas de la aplicación marcadas `web + app` + textos en `es`.

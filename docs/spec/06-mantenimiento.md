@@ -111,7 +111,7 @@ Prioridades: **MVP** (primera versión utilizable; sin ello el módulo no sustit
 
 Todos los requisitos son NUEVOS respecto a killbill.
 
-Encaje en la hoja de ruta (`05-clientes-y-api.md`, apartado 8.1): Mantenimiento se construye en la **fase 6**, cuando la web ya ha sustituido a killbill y la aplicación está publicada con Listas y Gastos. Por la definición de «terminado» de esa fase, cada prioridad se entrega **completa**: contrato de API + servidor + web + las pantallas de la aplicación marcadas `web + app` en el apartado 6.1 + textos en `es`. El MVP no se da por terminado solo con la web. Hasta que el módulo tenga pantallas nativas, la aplicación lo lista en «Más» y lo abre en la web del servidor. Orden de trabajo dentro del módulo: `domain/` con sus tests, esquemas y contrato, servicios e implementación de la API, *hooks* compartidos, pantallas web, pantallas de la aplicación y herramientas MCP.
+Encaje en la hoja de ruta (`05-clientes-y-api.md`, apartado 8.1): Mantenimiento se construye en la **fase 6**, cuando fogarr ya ha sustituido a killbill (el corte es al final de la fase 4) y la aplicación está publicada con Listas y Gastos. Por la definición de «terminado» de esa fase, cada prioridad se entrega **completa**: contrato de API + servidor + web + las pantallas de la aplicación marcadas `web + app` en el apartado 6.1 + textos en `es`. El MVP no se da por terminado solo con la web. Hasta que el módulo tenga pantallas nativas, la aplicación lo lista en «Más» y lo abre en la web del servidor. Orden de trabajo dentro del módulo: `domain/` con sus tests, esquemas y contrato, servicios e implementación de la API, *hooks* compartidos, pantallas web, pantallas de la aplicación y herramientas MCP.
 
 ### 3.1 Viviendas y estancias
 
@@ -1532,7 +1532,7 @@ Casos de prueba obligatorios adicionales (resumen para el plan de implementació
 | P-10 | **Vivienda alquilada a terceros**: ¿quieres algo más que registrarla (inquilinos, rentas, fianza)? | No en esta pasada |
 | P-11 | ¿Qué **datos reales** quieres cargar primero? Si ya tienes una hoja de cálculo con electrodomésticos o contratos, se puede priorizar una importación CSV | Sin importación en v1; alta manual y MCP |
 | P-12 | **Qué pantallas lleva la aplicación**: ¿te vale que viviendas y estancias, plantillas, biblioteca de documentos e informes de costes sean `solo web`? | Sí: la aplicación cubre consultar, completar, avisar de averías, dar de alta elementos y contratos y llamar a proveedores (apartado 6.1). Si quieres la biblioteca de documentos en el móvil, se marca `web + app` |
-| P-13 | **Texto de los avisos push**: por defecto el aviso del sistema es genérico («Mantenimiento · Tienes un aviso nuevo») y no muestra «Limpiar filtros del aire» hasta abrirlo. ¿Prefieres el texto completo en tu instancia? | Es una decisión de instancia (`FOGARR_PUSH_CONTENT`), ya abierta en `05-clientes-y-api.md`; este módulo es de los que más ganan con `full` |
+| P-13 | **Texto de los avisos push**: por defecto el aviso del sistema es genérico («Mantenimiento · Tienes un aviso nuevo») y no muestra «Limpiar filtros del aire» hasta abrirlo. ¿Prefieres el texto completo en tu instancia? | **Resuelta** (`docs/decisiones/0008-decisiones-de-alcance.md`, punto 7): activos con contenido genérico por defecto. Sigue siendo un ajuste de instancia (`FOGARR_PUSH_CONTENT`); este módulo es de los que más ganan con `full` |
 
 ### 11.2 Puntos que deben confirmarse con el núcleo y con otros módulos
 

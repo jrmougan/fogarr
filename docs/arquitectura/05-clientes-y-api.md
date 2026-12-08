@@ -35,7 +35,7 @@ Razones, por orden de peso:
 
 1. **Las mismas reglas deben ejecutarse en el servidor y en el dispositivo sin conexión** (previsualización del reparto, Listas). Eso descarta (d) y cualquier pila con dos lenguajes: el cálculo de repartos tendría que existir dos veces, con dos baterías de pruebas.
 2. **(c) no cumple el requisito móvil.** Una carcasa solo puede incluir una web fija, y fogarr tiene tantas versiones de web como servidores; cargar la web remota deja la aplicación en blanco sin cobertura y sin cámara controlada. (Que Apple rechace este patrón se afirmaba en la revisión anterior; **no está verificado** y no se usa como argumento.)
-3. **(b) frente a (a) era la decisión real**, y se resuelve a favor de (a) **por ahora**: (b) ahorraría escribir dos veces las pantallas `web + app`, pero nadie tiene datos de que funcione para una web de gestión, no hay precedente auto-alojado, y pondría Metro y `react-native-web` en el camino del primer hito (sustituir killbill con la web). (a) duplica **solo la capa de vista**, con el comportamiento fijado y probado una vez en *hooks* compartidos. (b) queda como hipótesis para más adelante; no condiciona el diseño, porque los *hooks* compartidos ya son independientes de la plataforma.
+3. **(b) frente a (a) era la decisión real**, y se resuelve a favor de (a) **por ahora**: (b) ahorraría escribir dos veces las pantallas `web + app`, pero nadie tiene datos de que funcione para una web de gestión, no hay precedente auto-alojado, y pondría Metro y `react-native-web` en el camino del primer hito (la web con paridad con killbill). (a) duplica **solo la capa de vista**, con el comportamiento fijado y probado una vez en *hooks* compartidos. (b) queda como hipótesis para más adelante; no condiciona el diseño, porque los *hooks* compartidos ya son independientes de la plataforma.
 4. La web y la aplicación tienen prioridades distintas: la web cubre todo (también informes, importación de CSV y administración, que piden pantalla grande); la aplicación es de bolsillo (capturar, marcar, consultar, avisar). Dos capas de vista permiten que cada una sea buena en lo suyo.
 
 **Lo que esta decisión cuesta y cómo se contiene.** Escribir dos veces cada pantalla `web + app` es el mayor coste recurrente (unas 70 pantallas en las especificaciones actuales). Se contiene con tres reglas: una pantalla no contiene reglas (apartado 1.3); los módulos de fichas usan en la web componentes genéricos de tabla, formulario y detalle (`02-arquitectura-modular.md`, apartado 3.4); y la web es la referencia completa mientras la aplicación cubre el uso diario (apartado 1.4).
@@ -236,6 +236,8 @@ export function useVehicles(householdId: string) {
 
 ### 2.6 Cómo encaja el servidor MCP
 
+El servidor MCP es **v1**: el usuario lo ha sacado del MVP (`docs/decisiones/0008-decisiones-de-alcance.md`, punto 3). No se construye en las fases 1 y 2 ni condiciona el corte con killbill; hasta entonces `/api/mcp` responde 404. El diseño no cambia:
+
 - El servidor MCP **no es un cliente de la API HTTP**: es un segundo adaptador sobre los mismos servicios. Vive en el servidor (`POST /api/mcp`, `apps/server/src/core/mcp/` y `apps/server/src/modules/<id>/mcp/`).
 - Cada herramienta llama al **servicio** del módulo con un `HouseholdContext`, igual que el manejador de la API. Por tanto comparte permisos, reglas y eventos.
 - Los esquemas de entrada de las herramientas **reutilizan los esquemas zod del paquete del módulo**, adaptados al borde MCP (importes en euros con decimales, nombres en lugar de identificadores cuando ayuda al agente).
@@ -380,13 +382,13 @@ Un único punto del servidor, `resolveActor(request)` en `apps/server/src/core/a
 
 | Credencial | Quién la usa | Actor resultante |
 |---|---|---|
-| Cookie de sesión de Better Auth | Web | Usuario (o invitado). Se exige comprobación de `Origin` (CSRF) |
+| Cookie de sesión de Better Auth | Web | Usuario (o invitado, cuando se retomen los hogares efímeros). Se exige comprobación de `Origin` (CSRF) |
 | `Authorization: Bearer fgd_a_…` | Aplicación | Usuario, con `deviceId`. Sin comprobación de `Origin` |
-| `Authorization: Bearer fgr_…` | MCP y scripts | Usuario, `actor.kind = "api"` |
+| `Authorization: Bearer fgr_…` | Scripts y, desde v1, MCP | Usuario, `actor.kind = "api"` |
 
 - A partir de ahí todo es idéntico: `getHouseholdContext` lee la pertenencia de la BD en cada petición y los servicios no saben por dónde entró la llamada.
 - Si una petición trae cabecera `Authorization`, **la cookie se ignora**.
-- Los invitados de hogares efímeros no pueden emparejar dispositivos en v1 (usan la web).
+- Los hogares efímeros con invitados están aplazados sin fecha (`03-tenancy-y-seguridad.md`, apartado 2). Cuando se retomen, los invitados no podrán emparejar dispositivos (usarán la web).
 - La aplicación no necesita CORS (no es un navegador); el servidor **no** habilita CORS para `/api/v1`.
 
 ## 5. Distribución y notificaciones push
@@ -446,7 +448,7 @@ FCM y APNs solo aceptan envíos firmados con las credenciales **de la aplicació
 
 ### 5.4 Decisión para v1: opción A, con el contenido protegido por defecto
 
-**El servidor envía a través del servicio push de Expo** (`expo-server-sdk`), con estas reglas:
+**El servidor envía a través del servicio push de Expo** (`expo-server-sdk`), con estas reglas. El valor por defecto del punto 2 (avisos **activos y con contenido genérico**) está **confirmado por el usuario** (`docs/decisiones/0008-decisiones-de-alcance.md`, punto 7):
 
 1. **Qué pasa por el relé**. Por cada envío: el *token* push del dispositivo, un título, un cuerpo y un bloque de datos `{ notificationId, path }`. Nunca credenciales, nunca identificadores de usuario ni la dirección del servidor.
 2. **Contenido genérico por defecto** (`FOGARR_PUSH_CONTENT=generic`): el título es el nombre del módulo o servicio («Vehículos», «Gastos», «Recordatorio») y el cuerpo es fijo («Tienes un aviso nuevo»). Sin nombres, sin importes, sin textos escritos por el usuario. Al abrir la aplicación (o al tocar el aviso) se obtiene la notificación real del servidor con `notificationId`.
@@ -563,15 +565,17 @@ No cambian: `packages/*` (dominio, contrato, *hooks*, textos, *tokens*), `apps/m
 |---|---|---|
 | **0. Esqueleto del monorepo (rehacer sobre Hono + Vite)** | Las tres aplicaciones y todos los paquetes creados y enlazados, CI completo, límites de importación activos, imagen Docker nueva. **La aplicación móvil se conserva** del esqueleto anterior (casi vacía), para validar desde el primer día que Metro, Vite y esbuild resuelven los mismos paquetes compartidos con la única versión de React | `pnpm check`, `test:int`, `test:e2e` e `image:check` en verde; la web (servida por Hono desde la imagen) y la aplicación muestran el mismo dato obtenido con el mismo *hook* compartido; tamaño de imagen y memoria en reposo medidos y anotados |
 | **1. Servidor: núcleo y API** | Autenticación web, hogares, miembros, invitaciones, permisos, activación de módulos, adjuntos, `meta`, dispositivos y emparejamiento, notificaciones dentro de la aplicación, OpenAPI y verificación de compatibilidad | Pruebas de integración del núcleo; `openapi.json` publicado |
-| **2. Web + Gastos + Listas + migración** | Carcasa de la SPA, sistema de diseño, Gastos y Listas en la web con paridad de comportamiento con killbill; `fogarr import-killbill` verificado con los vectores de referencia; medición en una Raspberry Pi 4 o NAS | **La web de fogarr sustituye a killbill** para el usuario. Es el primer hito con valor real y no depende de las tiendas |
+| **2. Web + Gastos + Listas + migración** | Carcasa de la SPA, sistema de diseño, Gastos y Listas en la web con paridad de comportamiento con killbill; `fogarr import-killbill` verificado con los vectores de referencia y con una **migración de ensayo** sobre una copia de producción; medición en una Raspberry Pi 4 o NAS | La web de fogarr alcanza la paridad con killbill y la migración de ensayo sale en verde. **killbill sigue en producción**: la web ya no es el hito en que se le sustituye |
 | **3. Aplicación: carcasa** | Conexión, emparejamiento, selector de hogar, navegación por módulos, notificaciones y push, subida de adjuntos, cola de escrituras, «Abrir en la web» | Aplicación instalable por TestFlight y prueba interna de Google Play. **Como muy tarde aquí se abren las cuentas de desarrollador y se inicia la prueba cerrada de Google (14 días)** |
-| **4. Aplicación: Listas y Gastos** | Listas con réplica sin conexión; Gastos con captura de ticket, revisión, reparto, saldos y liquidaciones | Los dos ejemplos del apartado 6.5 funcionan en un dispositivo real |
+| **4. Aplicación: Listas y Gastos** | Listas con réplica sin conexión; Gastos con captura de ticket, revisión, reparto, saldos y liquidaciones. **Migración definitiva desde killbill y corte** | Los dos ejemplos del apartado 6.5 funcionan en un dispositivo real; migración definitiva verificada; **fogarr sustituye a killbill**, que se apaga. Es el primer hito con valor real para el usuario y no depende de las tiendas |
 | **5. Publicación en tiendas** | Instancia de demostración, fichas, política de privacidad, revisión | Aplicación pública en App Store y Google Play |
 | **6. Mascotas, Vehículos, Mantenimiento** | Cada módulo se entrega completo; en la web, sobre los componentes genéricos de tabla, formulario y detalle | Véase la definición de «terminado» |
 
+**Momento del corte con killbill** (decisión del usuario, `docs/decisiones/0008-decisiones-de-alcance.md`, punto 6): killbill se apaga **cuando existe la aplicación móvil con Listas y Gastos**, es decir, al cerrar la fase 4, y no al terminar la web. Entre la fase 2 y el final de la 4 killbill sigue en producción; fogarr se prueba con migraciones de ensayo, que se pueden repetir, y la migración definitiva se hace una sola vez, en el corte (`docs/spec/07-migracion-desde-killbill.md`, apartado 9). El corte no espera a la fase 5: la aplicación se instala por TestFlight y por la prueba interna de Google Play, lo que pone las cuentas de desarrollador en el camino del corte.
+
 Regla a partir de la fase 4, **definición de «terminado» de un módulo**: contrato + servidor + web + pantallas de la aplicación marcadas `web + app` en su especificación + textos en `es`. Un módulo no se da por terminado solo con la web.
 
-Dentro de cada módulo, el orden de trabajo es siempre: (1) `domain/` con sus tests; (2) esquemas y contrato; (3) servicios, repositorios e implementación de la API con pruebas de integración; (4) *hooks* compartidos en `client/`; (5) páginas web; (6) pantallas de la aplicación; (7) herramientas MCP.
+Dentro de cada módulo, el orden de trabajo es siempre: (1) `domain/` con sus tests; (2) esquemas y contrato; (3) servicios, repositorios e implementación de la API con pruebas de integración; (4) *hooks* compartidos en `client/`; (5) páginas web; (6) pantallas de la aplicación; (7) herramientas MCP (v1: no se construyen para el MVP).
 
 ### 8.2 Qué debe contener el esqueleto
 
@@ -595,15 +599,15 @@ El esqueleto existente se **rehace en su sitio**: se conservan `packages/*`, `ap
 
 ## 9. Decisiones abiertas para el usuario
 
-Todas están recogidas, con su valor por defecto, en `docs/spec/99-preguntas-abiertas.md` (se indica el código entre paréntesis).
+Todas están recogidas, con su valor por defecto, en `docs/spec/99-preguntas-abiertas.md` (se indica el código entre paréntesis). Las tachadas ya están decididas; además, `docs/decisiones/0008-decisiones-de-alcance.md` fijó el momento del corte con killbill (apartado 8.1), sacó el servidor MCP del MVP (apartado 2.6) y aplazó los hogares efímeros con invitados.
 
 1. **Identificador y nombre en tiendas** (V-7): se asume `app.fogarr.mobile` y el nombre «fogarr». Hay que comprobar que el nombre está libre en ambas tiendas antes de la fase 3.
 2. **Cuentas de desarrollador** (V-8): a nombre personal (más simple; el nombre legal aparece como vendedor en la App Store) o de una organización (exige D-U-N-S).
-3. **Contenido de las notificaciones push** (V-9): por defecto genérico (privado). El usuario puede preferir que su propia instancia use `full` desde el principio.
+3. ~~Contenido de las notificaciones push (V-9)~~ **Decidido** (`0008`, punto 7): activas con contenido genérico por defecto.
 4. **Instancia de demostración pública** (V-10): la exige la revisión de Apple; implica mantener un VPS pequeño.
-5. ~~Aceptar la dependencia del servicio push de Expo en v1~~ **Decidido** (`0003`, punto 5): se asume y se declara como dependencia de un tercero sin acuerdo de nivel de servicio; `FOGARR_PUSH=off` la evita y el relé propio queda como evolución (apartado 5). Solo sigue abierto el contenido de los avisos (punto 3).
+5. ~~Aceptar la dependencia del servicio push de Expo en v1~~ **Decidido** (`0003`, punto 5): se asume y se declara como dependencia de un tercero sin acuerdo de nivel de servicio; `FOGARR_PUSH=off` la evita y el relé propio queda como evolución (apartado 5). El contenido de los avisos también está decidido (punto 3).
 6. **Paridad en la aplicación** (V-12): se asume que administración, importaciones e informes de escritorio son `solo web`. Si alguno debe estar en la aplicación, debe decirlo la especificación del módulo.
 7. **Propuestas del debate (`0002`, apartado 6.1) que no se han adoptado y siguen abiertas** (AR-3): recordatorios locales ya en v1; vaciado de la cola de escrituras en segundo plano; actualizaciones OTA; pruebas automatizadas en dispositivo o simulador (por ejemplo, con Maestro); adelantar la apertura de cuentas de desarrollador y la aplicación en el calendario.
-8. **Hono 5.0.0 recién publicada** (AR-1; el usuario decidió Hono, no la rama): arquitectura propone la rama 5 porque la 4 solo tiene parches de seguridad hasta abril de 2027; el repliegue a `hono` 4.13.24 está documentado en `01-stack.md`, apartado 2.2.
+8. ~~Hono 5.0.0 recién publicada (AR-1)~~ **Decidido** (`0008`, punto 2): se queda la 5.0.0. El repliegue a `hono` 4.13.24 sigue documentado en `01-stack.md`, apartado 2.2, solo como salida ante un defecto.
 9. **Interfaz única con Expo universal** (AR-2): descartada por ahora. Si el coste de la doble vista resultase excesivo tras las fases 2 a 4, se puede prototipar entonces sin tocar servidor ni paquetes.
 10. ~~Presupuesto de tamaño de la imagen (AR-4)~~ **Decidido** (`docs/decisiones/0005-capa-de-datos-kysely.md`): la imagen medía 414 MB (amd64) y 433 MB (arm64) frente a un objetivo de 350 MB porque llevaba la CLI de Prisma solo para aplicar migraciones. Se retiró Prisma (consultas con Kysely, migraciones SQL aplicadas por `fogarr migrate`) y el presupuesto no cambia; la imagen mide ahora 229 MB (amd64) y 248 MB (arm64) (`01-stack.md`, apartado 6).
