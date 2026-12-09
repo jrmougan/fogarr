@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { pageQuerySchema } from "./pagination";
 import { MODULE_IDS } from "../kernel/entity-ref";
+import { API_KEY_EXPIRY_DAYS, API_KEY_NAME_MAX_LENGTH } from "../kernel/api-key-policy";
 import {
   DEVICE_NAME_MAX_LENGTH,
   DEVICE_PLATFORMS,
@@ -405,6 +406,8 @@ export const changePasswordOutputSchema = z.object({
   revokedSessions: z.number().int(),
   /** @since 7 Dispositivos desvinculados (0 si se pidió conservarlos). */
   revokedDevices: z.number().int().optional(),
+  /** @since 11 Claves de API revocadas: todas las vivas de la cuenta. */
+  revokedApiKeys: z.number().int().optional(),
 });
 export type ChangePasswordOutput = z.infer<typeof changePasswordOutputSchema>;
 
@@ -724,3 +727,67 @@ export const notificationMarkReadOutputSchema = z.object({
   unreadCount: z.number().int(),
 });
 export type NotificationMarkReadOutput = z.infer<typeof notificationMarkReadOutputSchema>;
+
+// Claves de API personales (RF-NUC-140).
+
+/**
+ * Una clave de API, tal como se lista. Nunca lleva la clave ni su hash: `prefix` (`fgr_` y
+ * cuatro caracteres) solo sirve para reconocerla.
+ */
+export const apiKeySchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  prefix: z.string(),
+  /** Hogar al que está limitada, o `null` si vale para todos los del usuario. */
+  household: z.object({ id: z.string(), name: z.string() }).nullable(),
+  createdAt: z.string(),
+  lastUsedAt: z.string().nullable(),
+  expiresAt: z.string(),
+  /** Ya ha caducado: sigue en la lista hasta que se borra, pero no autentica. */
+  expired: z.boolean(),
+});
+export type ApiKey = z.infer<typeof apiKeySchema>;
+
+/** `apiKeys.create`. Sin `expiresInDays`, 90 días; sin `householdId`, todos los hogares del usuario. */
+export const apiKeyCreateInputSchema = z.object({
+  name: z.string().trim().min(1).max(API_KEY_NAME_MAX_LENGTH),
+  expiresInDays: z.union([z.literal(API_KEY_EXPIRY_DAYS[0]), z.literal(API_KEY_EXPIRY_DAYS[1]), z.literal(API_KEY_EXPIRY_DAYS[2])]).optional(),
+  householdId: z.string().min(1).max(64).optional(),
+});
+export type ApiKeyCreateInput = z.infer<typeof apiKeyCreateInputSchema>;
+
+/** La ÚNICA respuesta que lleva la clave en claro (`key`): no se puede volver a pedir. */
+export const apiKeyCreatedSchema = apiKeySchema.extend({ key: z.string() });
+export type ApiKeyCreated = z.infer<typeof apiKeyCreatedSchema>;
+
+export const apiKeyRemoveOutputSchema = z.object({ id: z.string(), revoked: z.literal(true) });
+export type ApiKeyRemoveOutput = z.infer<typeof apiKeyRemoveOutputSchema>;
+
+// Resolución de entidades (RF-NUC-164).
+
+export const ENTITY_RESOLVE_MAX_REFS = 100;
+
+export const entityRefSchema = z.object({
+  moduleId: z.enum(["core", ...MODULE_IDS]),
+  entityType: z.string().min(1).max(64),
+  entityId: z.string().min(1).max(64),
+});
+
+/** `entities.resolve`: de 1 a 100 referencias; las repetidas cuentan una vez. */
+export const entityResolveInputSchema = z.object({
+  refs: z.array(entityRefSchema).min(1).max(ENTITY_RESOLVE_MAX_REFS),
+});
+export type EntityResolveInput = z.infer<typeof entityResolveInputSchema>;
+
+/**
+ * Una entidad resuelta. `title` llega listo para pintar; `href` es la ruta dentro de la web
+ * y de la aplicación (`/h/{householdId}/…`); `icon` es un nombre de icono.
+ */
+export const resolvedEntitySchema = z.object({
+  ref: z.object({ moduleId: z.string(), entityType: z.string(), entityId: z.string() }),
+  title: z.string(),
+  subtitle: z.string().optional(),
+  icon: z.string(),
+  href: z.string(),
+});
+export type ResolvedEntity = z.infer<typeof resolvedEntitySchema>;

@@ -332,6 +332,10 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
       "core.attachments.upload": { title: "Intruso" },
       "core.attachments.remove": {},
       "core.notifications.markRead": { ids: [notificationA] },
+      // Perezoso: los identificadores de los miembros no existen hasta `beforeAll`.
+      get "core.entities.resolve"() {
+        return { refs: [{ moduleId: "core", entityType: "member", entityId: members.carlos }] };
+      },
     };
 
     it("el contrato tiene rutas de hogar del núcleo y de todos los módulos", () => {
@@ -421,6 +425,55 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
       // …y un Bearer que no vale se queda en 401 en todas, antes de mirar el hogar.
       for (const procedure of householdRoutes) {
         const reply = await call(procedure.method, urlFor(procedure, casaA), procedure.method === "GET" ? undefined : {}, { bearer: "fgd_a_inventado" });
+        expect(reply.status, procedure.name).toBe(401);
+      }
+    });
+
+    /** Crea una clave de API de ese usuario (con su sesión web) y devuelve la clave en claro. */
+    async function createApiKey(user: User, householdId?: string): Promise<string> {
+      const created = await call("POST", "/api/v1/me/api-keys", { name: `Clave de ${user.name}`, ...(householdId ? { householdId } : {}) }, { cookie: user.cookie });
+      expect(created.status, created.text).toBe(201);
+      return created.json?.["key"] as string;
+    }
+
+    it("RNF-NUC-01 (rutas de hogar), RF-NUC-142 (clave de un usuario ajeno): con la CLAVE DE API de un usuario ajeno —valga para todos sus hogares o esté limitada a uno suyo—, todas las rutas de hogar responden el mismo 404 que con su sesión y no cambian nada; la de un miembro sí entra", async () => {
+      const before = await snapshot(casaA);
+      const missing = createId();
+      const outsiders = [
+        { name: `${berta.name} (todos sus hogares)`, cookie: berta.cookie, bearer: await createApiKey(berta) },
+        { name: `${berta.name} (solo Casa B)`, cookie: berta.cookie, bearer: await createApiKey(berta, casaB) },
+        { name: fede.name, cookie: fede.cookie, bearer: await createApiKey(fede) },
+      ];
+      for (const procedure of householdRoutes) {
+        const bodies = procedure.method === "GET" ? [undefined] : [{}, validBodies[procedure.name]].filter((body) => body !== undefined);
+        for (const body of bodies) {
+          for (const outsider of outsiders) {
+            const label = `${procedure.name} (${procedure.method} ${procedure.path}) con la clave de ${outsider.name} y ${JSON.stringify(body)}`;
+            const foreign = await call(procedure.method, urlFor(procedure, casaA), body, { bearer: outsider.bearer });
+            const inexistent = await call(procedure.method, urlFor(procedure, missing), body, { bearer: outsider.bearer });
+            const withSession = await call(procedure.method, urlFor(procedure, casaA), body, { cookie: outsider.cookie });
+            expect(foreign.status, label).toBe(404);
+            expect(foreign.json, label).toMatchObject({ code: "NOT_FOUND", status: 404 });
+            expect(foreign.text, label).toBe(inexistent.text);
+            // Ni un byte distingue la clave de la sesión del mismo usuario.
+            expect(foreign.text, label).toBe(withSession.text);
+            expect(foreign.text, label).not.toContain("Casa A");
+            expect(foreign.text, label).not.toContain(casaA);
+          }
+        }
+      }
+      expect(await snapshot(casaA)).toBe(before);
+
+      // La prueba no pasa por claves rotas: la de una MIEMBRO entra en las lecturas…
+      const member = await createApiKey(ana);
+      const scoped = await createApiKey(ana, casaA);
+      for (const procedure of householdRoutes.filter((candidate) => candidate.method === "GET" && candidate.name.startsWith("core."))) {
+        expect((await call("GET", urlFor(procedure, casaA), undefined, { bearer: member })).status, procedure.name).toBe(200);
+        expect((await call("GET", urlFor(procedure, casaA), undefined, { bearer: scoped })).status, procedure.name).toBe(200);
+      }
+      // …y una clave que no existe se queda en 401 en todas, antes de mirar el hogar.
+      for (const procedure of householdRoutes) {
+        const reply = await call(procedure.method, urlFor(procedure, casaA), procedure.method === "GET" ? undefined : {}, { bearer: `fgr_${"x".repeat(43)}` });
         expect(reply.status, procedure.name).toBe(401);
       }
     });

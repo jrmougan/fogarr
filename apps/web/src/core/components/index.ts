@@ -1,4 +1,5 @@
 // Componentes transversales de la carcasa web (usan datos; las primitivas viven en `@/ui`).
+export { AccountApiKeysPage } from "./account-api-keys-page";
 export { AccountDevicesPage } from "./account-devices-page";
 export { AccountLayout } from "./account-layout";
 export { AccountProfilePage } from "./account-profile-page";

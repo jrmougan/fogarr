@@ -106,6 +106,22 @@ export interface CoreActivity {
   summaryParams: Generated<Json>;
 }
 
+export interface CoreApiKey {
+  createdAt: Generated<Timestamp>;
+  expiresAt: Timestamp;
+  id: string;
+  keyHash: string;
+  lastIp: string | null;
+  lastUsedAt: Timestamp | null;
+  name: string;
+  prefix: string;
+  revokedAt: Timestamp | null;
+  revokedReason: string | null;
+  scopeHouseholdId: string | null;
+  updatedAt: Generated<Timestamp>;
+  userId: string;
+}
+
 export interface CoreAttachment {
   createdAt: Generated<Timestamp>;
   deletedAt: Timestamp | null;
@@ -634,6 +650,7 @@ export interface VehiclesVehicle {
 export interface DB {
   core_account: CoreAccount;
   core_activity: CoreActivity;
+  core_api_key: CoreApiKey;
   core_attachment: CoreAttachment;
   core_attachment_link: CoreAttachmentLink;
   core_calendar_feed: CoreCalendarFeed;

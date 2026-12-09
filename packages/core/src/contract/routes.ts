@@ -3,6 +3,10 @@ import { base, householdParams, householdRoute } from "./base";
 import { pageOf } from "./pagination";
 import {
   activityEntrySchema,
+  apiKeyCreatedSchema,
+  apiKeyCreateInputSchema,
+  apiKeyRemoveOutputSchema,
+  apiKeySchema,
   activityListInputSchema,
   attachmentContentInputSchema,
   attachmentContentOutputSchema,
@@ -16,6 +20,8 @@ import {
   deviceRemoveOutputSchema,
   deviceSchema,
   deviceTokenInputSchema,
+  entityResolveInputSchema,
+  resolvedEntitySchema,
   householdCreateInputSchema,
   householdDetailSchema,
   householdModuleSchema,
@@ -63,7 +69,7 @@ import {
  * docs/spec/01-nucleo.md, apartado 5: `me.remove`, `devices.…pushToken`, `households.setType/remove/
  * transferOwnership`, `members.leaveCheck/…ModuleAccess/setPreferences`,
  * `modules.…Settings`, `attachments.link/unlink`, `reminders`, `calendar`,
- * `notificationPreferences`, `search`, `entities`, `costs`, `exports`, `sync`, `realtime`.
+ * `notificationPreferences`, `search`, `costs`, `exports`, `sync`, `realtime`.
  */
 
 /** El tipo de hogar no admite la operación (RF-NUC-20). */
@@ -191,6 +197,32 @@ export const coreContract = {
       .route({ method: "DELETE", path: "/me/devices/{deviceId}", summary: "Desvincula uno de mis dispositivos" })
       .input(z.object({ deviceId: z.string().min(1).max(64) }))
       .output(deviceRemoveOutputSchema),
+  },
+  // Claves de API personales (RF-NUC-140). Las tres exigen SESIÓN WEB: ni una clave ni una
+  // credencial de dispositivo las gestionan. La clave de otra persona responde 404, igual
+  // que una que no existe.
+  apiKeys: {
+    list: base
+      .meta({ since: 11 })
+      .route({ method: "GET", path: "/me/api-keys", summary: "Mis claves de API sin revocar; nunca la clave ni su hash" })
+      .input(z.object({}))
+      .output(pageOf(apiKeySchema)),
+    create: base
+      .meta({ since: 11 })
+      .errors({ API_KEY_LIMIT: { status: 409, message: "Has alcanzado el máximo de claves de API" } })
+      .route({
+        method: "POST",
+        path: "/me/api-keys",
+        successStatus: 201,
+        summary: "Crea una clave de API; la clave en claro se devuelve UNA sola vez",
+      })
+      .input(apiKeyCreateInputSchema)
+      .output(apiKeyCreatedSchema),
+    remove: base
+      .meta({ since: 11 })
+      .route({ method: "DELETE", path: "/me/api-keys/{keyId}", summary: "Revoca una de mis claves de API" })
+      .input(z.object({ keyId: z.string().min(1).max(64) }))
+      .output(apiKeyRemoveOutputSchema),
   },
   households: {
     // Rutas de cuenta: los hogares del actor. No hay hogar del que pedir permiso.
@@ -374,6 +406,15 @@ export const coreContract = {
       .route({ method: "DELETE", path: householdRoute("/attachments/{attachmentId}"), summary: "Borra un adjunto" })
       .input(attachmentParams)
       .output(attachmentRemoveOutputSchema),
+  },
+  // Resolver entidades (RF-NUC-164): título, icono y ruta de cada `EntityRef` que el miembro
+  // puede ver. Lo que no existe, es de un módulo inactivo o no puede ver, se omite sin error.
+  entities: {
+    resolve: base
+      .meta({ module: "core", permission: "core.household.read", since: 11 })
+      .route({ method: "POST", path: householdRoute("/entities/resolve"), summary: "Título, icono y ruta de una lista de entidades" })
+      .input(householdParams.extend(entityResolveInputSchema.shape))
+      .output(pageOf(resolvedEntitySchema)),
   },
   // Registro de actividad (RF-NUC-110): SOLO lectura. Las entradas las escribe el bus de
   // eventos; no hay, ni habrá en `/api/v1`, rutas para crearlas, editarlas o borrarlas.

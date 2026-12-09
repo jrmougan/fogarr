@@ -130,7 +130,7 @@ fogarr/
     │       │   ├── config/         # env.ts (zod), flags
     │       │   ├── db/             # Kysely: schema.ts (tipos generados), root.ts (sin acotar), tenantDb() y su plugin,
     │       │   │                   # tables.ts (clasificación de tablas), paginación por cursor, agregados
-    │       │   ├── auth/           # Better Auth, sesiones, invitados, claves de API, resolveActor()
+    │       │   ├── auth/           # Better Auth, sesiones, invitados, resolveActor() (claves de API: api-keys/)
     │       │   ├── devices/        # emparejamiento y credenciales de dispositivo
     │       │   ├── households/     # hogar, miembros, invitaciones, activación de módulos
     │       │   ├── permissions/
@@ -799,7 +799,7 @@ Tablas del núcleo (todas con prefijo `core_`):
 
 | Servicio | Tablas |
 |---|---|
-| Hogares y miembros | `core_user`, `core_household`, `core_member`, `core_household_invite`, `core_household_module` (+ tablas de Better Auth: `core_session`, `core_account`, `core_verification`, `core_api_key`) |
+| Hogares y miembros | `core_user`, `core_household`, `core_member`, `core_household_invite`, `core_household_module` (+ tablas de Better Auth: `core_session`, `core_account`, `core_verification`; y `core_api_key`, propia) |
 | Permisos | `core_member_module_access` |
 | Adjuntos | `core_attachment`, `core_attachment_link` |
 | Recordatorios | `core_reminder`, `core_reminder_assignee` |
@@ -1081,7 +1081,7 @@ export const vehiclesRouter = api.vehicles.router({
 
 **Panel**: cada módulo declara sus widgets en `descriptor.dashboard` y aporta un componente por cliente (apartado 3.4). El panel de la web y el de la aplicación pintan los widgets de los módulos activos para los que el miembro tiene permiso.
 
-**Entidades**: `resolveEntities(ctx, refs)` en el servidor y `POST /api/v1/households/{householdId}/entities/resolve` para los clientes; devuelven `{ ref, title, subtitle?, icon, href }` con el título ya traducido. El `href` es el que devuelve el `EntityResolver` del módulo si lo aporta (ruta canónica de una entidad hija, que depende de su padre) y, si no, `EntityDef.href(id)` del descriptor. Todo lo que el servidor compone con una entidad (notificaciones, agenda, búsqueda, procedencia de un gasto) usa `resolveEntities`, así que lleva la ruta canónica. **Convención única de respaldo**: cuando un cliente solo tiene el `EntityRef` (un enlace guardado, un aviso antiguo) usa `EntityDef.href`, que para entidades hijas es siempre `/<moduleId>/go/{entityType}/{entityId}`: una ruta sin interfaz propia, presente en web y aplicación, que resuelve la entidad y sustituye la ruta por la canónica. Ningún módulo inventa otro esquema de redirección.
+**Entidades**: `resolveEntities(ctx, input)` (`apps/server/src/core/entities/`) en el servidor y `POST /api/v1/households/{householdId}/entities/resolve` para los clientes; devuelven `{ items: [{ ref, title, subtitle?, icon, href }], nextCursor: null }` con el título listo para pintar y el `href` completo (`/h/{householdId}/…`); lo que no existe, es de un módulo inactivo o el miembro no puede ver se omite sin error (RF-NUC-164). Del núcleo solo se resuelve `member`. El `href` es el que devuelve el `EntityResolver` del módulo si lo aporta (ruta canónica de una entidad hija, que depende de su padre) y, si no, `EntityDef.href(id)` del descriptor. Todo lo que el servidor compone con una entidad (notificaciones, agenda, búsqueda, procedencia de un gasto) usa `resolveEntities`, así que lleva la ruta canónica. **Convención única de respaldo**: cuando un cliente solo tiene el `EntityRef` (un enlace guardado, un aviso antiguo) usa `EntityDef.href`, que para entidades hijas es siempre `/<moduleId>/go/{entityType}/{entityId}`: una ruta sin interfaz propia, presente en web y aplicación, que resuelve la entidad y sustituye la ruta por la canónica. Ningún módulo inventa otro esquema de redirección.
 
 ## 7. Anatomía interna de un módulo
 

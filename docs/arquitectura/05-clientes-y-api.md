@@ -384,7 +384,7 @@ Un único punto del servidor, `resolveActor(request)` en `apps/server/src/core/a
 |---|---|---|
 | Cookie de sesión de Better Auth | Web | Usuario (o invitado, cuando se retomen los hogares efímeros). Se exige comprobación de `Origin` (CSRF) |
 | `Authorization: Bearer fgd_a_…` | Aplicación | Usuario, con `deviceId`. Sin comprobación de `Origin` |
-| `Authorization: Bearer fgr_…` | Scripts y, desde v1, MCP | Usuario, `actor.kind = "api"` |
+| `Authorization: Bearer fgr_…` | Scripts y, desde v1, MCP | Usuario, `actor.kind = "api"`, con el hogar al que está limitada la clave, si lo está. Sin comprobación de `Origin`. No gestiona la seguridad de la cuenta (`03-tenancy-y-seguridad.md`, apartados 5.1 y 5.3) |
 
 - A partir de ahí todo es idéntico: `getHouseholdContext` lee la pertenencia de la BD en cada petición y los servicios no saben por dónde entró la llamada.
 - Si una petición trae cabecera `Authorization`, **la cookie se ignora**.

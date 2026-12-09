@@ -63,6 +63,14 @@ const NO_HOUSEHOLD_CONTEXT = new Proxy({} as HouseholdContext, {
   },
 });
 
+/**
+ * Rutas de CUENTA (sin hogar en la URL) que admite una clave de API LIMITADA a un hogar: quién
+ * soy y mis hogares, las dos recortadas a ese hogar. Cualquier otra ruta sin hogar responde
+ * 403: una clave de un hogar no toca la cuenta ni crea hogares. Lista cerrada: una ruta de
+ * cuenta nueva queda fuera hasta que alguien la añada aquí.
+ */
+export const SCOPED_API_KEY_ACCOUNT_ROUTES: readonly string[] = ["core.me.get", "core.households.list"];
+
 const base = implement(contract).$context<InitialContext>();
 
 /**
@@ -82,7 +90,7 @@ const base = implement(contract).$context<InitialContext>();
  * fija uno general (RF-NUC-148, por clave de API, es v1): hoy cada servicio aplica el suyo
  * con `@/core/rate-limit`.
  */
-const guarded = base.use(async ({ context, next, procedure }, input) => {
+const guarded = base.use(async ({ context, next, procedure, path }, input) => {
   const { request, deps } = context;
   const meta = procedure["~orpc"].meta as RouteMeta;
   const locale = pickLocale({
@@ -116,6 +124,10 @@ const guarded = base.use(async ({ context, next, procedure }, input) => {
     actor = null;
   }
   if (!actor && !meta.public) throw fail("UNAUTHORIZED", 401);
+  //    Clave de API limitada a un hogar: fuera de él solo lee quién es y sus hogares.
+  if (actor?.apiKey && actor.apiKey.householdId !== null && !meta.public && householdIdOf(input) === null && !SCOPED_API_KEY_ACCOUNT_ROUTES.includes(path.join("."))) {
+    throw fail("FORBIDDEN", 403);
+  }
 
   try {
     // 3. Contexto de hogar: pertenencia leída de la BD en cada petición (404 si no es miembro).

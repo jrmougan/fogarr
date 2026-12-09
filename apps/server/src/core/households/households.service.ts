@@ -91,11 +91,14 @@ export function getHouseholdDetail(
  */
 export async function listMyHouseholds(actor: Actor): Promise<Page<HouseholdSummary>> {
   if (!actor.userId) return { items: [], nextCursor: null };
+  // Una clave de API limitada a un hogar solo lista ese.
+  const scope = actor.apiKey?.householdId ?? null;
   const items = await getRootDb()
     .selectFrom("core_member as m")
     .innerJoin("core_household as h", "h.id", "m.householdId")
     .where("m.userId", "=", actor.userId)
     .where("m.status", "=", "ACTIVE")
+    .$if(scope !== null, (query) => query.where("m.householdId", "=", scope as string))
     .select(["h.id", "h.name", "h.type", "h.status", "h.icon", "m.role"])
     .select((eb) =>
       eb

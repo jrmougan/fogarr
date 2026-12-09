@@ -105,7 +105,8 @@ export interface LoadedHouseholdContext {
  * Resolución ÚNICA del contexto de hogar (03-tenancy-y-seguridad.md, apartado 4): lee de
  * la BD, en cada petición, la fila de `core_member` con `status = ACTIVE` del actor en ESE hogar.
  * Si el usuario no es miembro (o el hogar no existe) responde 404, no 403, para no
- * revelar que el hogar existe.
+ * revelar que el hogar existe. Con una clave de API el miembro es el del USUARIO de la clave:
+ * nunca tiene más permisos que él, y deja de entrar en cuanto él sale o cambia de rol.
  */
 export async function loadHouseholdContext(
   actor: Actor,
@@ -113,6 +114,9 @@ export async function loadHouseholdContext(
   options: Pick<BuildContextOptions, "descriptors" | "disabledModules"> & { now?: Date },
 ): Promise<LoadedHouseholdContext> {
   if (!actor.userId) throw new NotFoundError("Hogar no encontrado");
+  // Una clave de API limitada a un hogar no ve ningún otro: el mismo 404 que un hogar ajeno
+  // o inexistente, antes de consultar nada (docs/spec/01-nucleo.md, RF-NUC-142).
+  if (actor.apiKey && actor.apiKey.householdId !== null && actor.apiKey.householdId !== householdId) throw new NotFoundError("Hogar no encontrado");
   // Único punto en el que se lee un hogar con el Kysely SIN acotar: todavía no hay contexto.
   // Los tres filtros llevan `householdId` a mano y se revisan en cada cambio.
   const root = getRootDb();

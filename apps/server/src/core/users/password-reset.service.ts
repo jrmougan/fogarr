@@ -2,6 +2,7 @@ import type { PasswordResetCompleteInput, PasswordResetCompleteOutput } from "@f
 import { DeniedError, RateLimitedError } from "@fogarr/core/kernel";
 import { createId } from "@fogarr/core/lib/ids";
 import { getRootDb } from "@/core/db/root";
+import { revokeUserApiKeys } from "@/core/api-keys";
 import { revokeUserDevices } from "@/core/devices";
 import { clientKey, consumeRateLimit, PASSWORD_RESET_RULE } from "@/core/rate-limit";
 import { generateResetToken, lookupResetIdentifier, RESET_IDENTIFIER_LIKE, resetIdentifierOf } from "./reset-token";
@@ -68,8 +69,8 @@ const invalidLink = () => new DeniedError("RESET_LINK_INVALID", "El enlace no es
  *    no la encuentra.
  *  - Un enlace desconocido, mal formado, ya usado o caducado responde lo mismo
  *    (403 `RESET_LINK_INVALID`), tras calcular igualmente el hash de la contraseña.
- *  - Cierra TODAS las sesiones del usuario, desvincula TODOS sus dispositivos
- *    (`PASSWORD_RESET`) y anula sus demás enlaces. No abre sesión.
+ *  - Cierra TODAS las sesiones del usuario, desvincula TODOS sus dispositivos y revoca
+ *    TODAS sus claves de API (`PASSWORD_RESET`) y anula sus demás enlaces. No abre sesión.
  *  - No reactiva una cuenta desactivada (`disabledAt` no se toca).
  */
 export async function completePasswordReset(input: PasswordResetCompleteInput, options: CompletePasswordResetOptions): Promise<PasswordResetCompleteOutput> {
@@ -106,6 +107,7 @@ export async function completePasswordReset(input: PasswordResetCompleteInput, o
       }
       await trx.deleteFrom("core_session").where("userId", "=", userId).execute();
       await revokeUserDevices(trx, userId, { reason: "PASSWORD_RESET", now, ip: options.clientIp });
+      await revokeUserApiKeys(trx, userId, { reason: "PASSWORD_RESET", now, ip: options.clientIp });
       await trx.deleteFrom("core_verification").where("value", "=", userId).where("identifier", "like", RESET_IDENTIFIER_LIKE).execute();
     });
   return { reset: true };

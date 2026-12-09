@@ -32,9 +32,16 @@ describe("readCredential", () => {
 
 describe("resolveActor", () => {
   type DeviceResult = { ok: true; userId: string; deviceId: string } | { ok: false; reason: "invalid" | "revoked" };
-  const sessions = (session: WebSession | null, device: DeviceResult = { ok: false, reason: "invalid" }, failuresAllowed = Number.POSITIVE_INFINITY) => {
+  type ApiKeyResult = { ok: true; userId: string; apiKeyId: string; householdId: string | null } | { ok: false };
+  const sessions = (
+    session: WebSession | null,
+    device: DeviceResult = { ok: false, reason: "invalid" },
+    failuresAllowed = Number.POSITIVE_INFINITY,
+    apiKey: ApiKeyResult = { ok: false },
+  ) => {
     const calls: Headers[] = [];
     const deviceCalls: { token: string; clientIp: string | null }[] = [];
+    const apiKeyCalls: { token: string; clientIp: string | null }[] = [];
     const failures: (string | null)[] = [];
     const resolve = createResolveActor({
       getSession: async (headers) => {
@@ -45,12 +52,16 @@ describe("resolveActor", () => {
         deviceCalls.push({ token, clientIp });
         return device;
       },
+      resolveApiKey: async (token, clientIp) => {
+        apiKeyCalls.push({ token, clientIp });
+        return apiKey;
+      },
       countBearerFailure: async (clientIp) => {
         failures.push(clientIp);
         return failures.length <= failuresAllowed ? { allowed: true, retryAfterSeconds: 0 } : { allowed: false, retryAfterSeconds: 42 };
       },
     });
-    return { resolve, calls, deviceCalls, failures };
+    return { resolve, calls, deviceCalls, apiKeyCalls, failures };
   };
   const valid: WebSession = { sessionId: "session_1", userId: "user_1", disabled: false, setCookies: [] };
 
@@ -86,8 +97,8 @@ describe("resolveActor", () => {
     expect(headers.getSetCookie()).toEqual(["fogarr_session=nuevo; Path=/; HttpOnly"]);
   });
 
-  it("RF-NUC-155 (resolveActor): con cabecera Authorization la cookie se ignora; un Bearer que no vale nunca cae a la sesión, y las claves de API siguen sin aceptarse", async () => {
-    const { resolve, calls, deviceCalls, failures } = sessions(valid);
+  it("RF-NUC-155 (resolveActor): con cabecera Authorization la cookie se ignora; un Bearer que no vale nunca cae a la sesión", async () => {
+    const { resolve, calls, deviceCalls, apiKeyCalls, failures } = sessions(valid);
     for (const authorization of ["Bearer fgd_a_abc", "Bearer fgr_abc", "Bearer otro", "Basic abc", "Bearer fgd_r_abc", "Bearer"]) {
       await expect(resolve(request({ authorization, cookie: "fogarr_session=tok.firma" }), undefined, "10.0.0.1")).rejects.toMatchObject({
         name: "InvalidCredentialError",
@@ -95,8 +106,10 @@ describe("resolveActor", () => {
       });
     }
     expect(calls).toHaveLength(0);
-    // Solo el token con prefijo de acceso de dispositivo llega a consultarse.
+    // Solo el token con prefijo de acceso de dispositivo llega a consultarse como dispositivo,
+    // y solo el que empieza por `fgr_`, como clave de API.
     expect(deviceCalls).toEqual([{ token: "fgd_a_abc", clientIp: "10.0.0.1" }]);
+    expect(apiKeyCalls).toEqual([{ token: "fgr_abc", clientIp: "10.0.0.1" }]);
     // Todos los fallos cuentan para el límite por IP.
     expect(failures).toHaveLength(6);
   });
@@ -110,6 +123,28 @@ describe("resolveActor", () => {
     });
     expect(calls).toHaveLength(0);
     expect(failures).toHaveLength(0);
+  });
+
+  it("RF-NUC-140 (resolveActor): una clave de API válida resuelve a un actor `api` con el usuario de la clave, su identificador y su hogar, sin `deviceId` y sin mirar la cookie de otra persona", async () => {
+    const key = { ok: true, userId: "user_1", apiKeyId: "key_1", householdId: "house_1" } as const;
+    const { resolve, calls, deviceCalls, failures } = sessions({ ...valid, userId: "otra_persona" }, undefined, undefined, key);
+    await expect(resolve(request({ authorization: "Bearer fgr_abc", cookie: "fogarr_session=tok.firma" }), undefined, "10.0.0.2")).resolves.toEqual({
+      kind: "api",
+      userId: "user_1",
+      deviceId: null,
+      apiKey: { id: "key_1", householdId: "house_1" },
+    });
+    expect(calls).toHaveLength(0);
+    expect(deviceCalls).toHaveLength(0);
+    expect(failures).toHaveLength(0);
+  });
+
+  it("RF-NUC-140 (resolveActor): una clave que no vale es un 401 corriente (nunca `revoked`), no cae a la cookie y cuenta para el límite por IP", async () => {
+    const { resolve, calls, failures } = sessions(valid, undefined, 1);
+    await expect(resolve(request({ authorization: "Bearer fgr_abc", cookie: "fogarr_session=tok.firma" }), undefined, "10.0.0.3")).rejects.toMatchObject({ reason: "invalid" });
+    await expect(resolve(request({ authorization: "Bearer fgr_abc" }), undefined, "10.0.0.3")).rejects.toMatchObject({ reason: "rate-limited", retryAfterSeconds: 42 });
+    expect(calls).toHaveLength(0);
+    expect(failures).toEqual(["10.0.0.3", "10.0.0.3"]);
   });
 
   it("RF-NUC-157 (servidor): un dispositivo revocado se distingue de una credencial que no vale", async () => {

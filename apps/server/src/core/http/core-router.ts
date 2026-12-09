@@ -1,6 +1,8 @@
 import { listActivity } from "@/core/activity";
+import { createApiKey, listApiKeys, removeApiKey } from "@/core/api-keys";
 import { contentHeaders, listFor, openStream, remove as removeAttachment, upload } from "@/core/attachments";
 import { getServerMeta } from "@/core/config";
+import { resolveEntities } from "@/core/entities";
 import { clientInfoOf, createPairing, exchangeToken, listDevices, removeCurrentDevice, removeDevice } from "@/core/devices";
 import {
   createHousehold,
@@ -135,6 +137,15 @@ export const coreRouter = api.core.router({
       removeDevice(requiredActor(context.actor), input.deviceId, { now: context.deps.now(), clientIp: context.clientIp }),
     ),
   },
+  apiKeys: {
+    list: api.core.apiKeys.list.handler(({ context }) => listApiKeys(requiredActor(context.actor), { now: context.deps.now() })),
+    create: api.core.apiKeys.create.handler(({ input, context }) =>
+      createApiKey(requiredActor(context.actor), input, { now: context.deps.now(), clientIp: context.clientIp }),
+    ),
+    remove: api.core.apiKeys.remove.handler(({ input, context }) =>
+      removeApiKey(requiredActor(context.actor), input.keyId, { now: context.deps.now(), clientIp: context.clientIp }),
+    ),
+  },
   households: {
     list: api.core.households.list.handler(async ({ context }) => {
       const actor = requiredActor(context.actor);
@@ -227,6 +238,9 @@ export const coreRouter = api.core.router({
       await removeAttachment(context.ctx, input.attachmentId);
       return { id: input.attachmentId, removed: true as const };
     }),
+  },
+  entities: {
+    resolve: api.core.entities.resolve.handler(({ input, context }) => resolveEntities(context.ctx, input)),
   },
   activity: {
     list: api.core.activity.list.handler(({ input, context }) => {
