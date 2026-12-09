@@ -23,6 +23,15 @@
       "disabled": "Inactivo",
       "placeholderTitle": "{name}: en construción"
     },
+    "notifications": {
+      "title": "Notificacións",
+      "markAllRead": "Marcar todo como lido",
+      "fallbackTitle": "Aviso novo",
+      "memberJoined": {
+        "title": "Novo membro",
+        "body": "{name} uniuse ao fogar"
+      }
+    },
     "account": {
       "title": "A miña conta",
       "open": "A miña conta",

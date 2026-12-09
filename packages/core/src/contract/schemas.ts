@@ -172,6 +172,8 @@ export const householdSummarySchema = z.object({
   role: openEnum(MEMBER_ROLES),
   /** Miembros activos, con y sin cuenta. */
   memberCount: z.number().int(),
+  /** @since 9 ¿Tengo notificaciones sin leer en este hogar? Solo lo trae `households.list`. */
+  hasUnreadNotifications: z.boolean().optional(),
 });
 export type HouseholdSummary = z.infer<typeof householdSummarySchema>;
 
@@ -668,3 +670,57 @@ export const activityEntrySchema = z.object({
   createdAt: z.string(),
 });
 export type ActivityEntry = z.infer<typeof activityEntrySchema>;
+
+/** Máximo de identificadores en una llamada a `notifications.markRead`. */
+export const NOTIFICATION_MARK_MAX_IDS = 100;
+
+/** `notifications.list`: bandeja propia, paginada por cursor; `unread=true` deja solo las no leídas. */
+export const notificationListInputSchema = pageQuerySchema.extend({
+  // En la URL llega como texto: `z.coerce.boolean()` daría `true` para "false".
+  unread: z
+    .union([z.boolean(), z.enum(["true", "false"])])
+    .transform((value) => value === true || value === "true")
+    .optional(),
+});
+export type NotificationListInput = z.infer<typeof notificationListInputSchema>;
+
+/**
+ * Una notificación de MI bandeja en un hogar (RF-NUC-90). `title` y `body` llegan ya
+ * traducidos al idioma de la petición; `path` es la ruta de destino (`/h/{householdId}/…`),
+ * válida en la web y en la aplicación. Nunca lleva tokens, correos ni secretos.
+ */
+export const notificationSchema = z.object({
+  id: z.string(),
+  /** `<propietario>.<suceso>`, p. ej. `core.member.joined`. */
+  type: z.string(),
+  /** Propietario del aviso: `core` o el identificador de un módulo. */
+  module: z.string(),
+  title: z.string(),
+  body: z.string(),
+  /** Ruta de destino; `null` si el aviso no lleva a ningún sitio. */
+  path: z.string().nullable(),
+  /** Entidad a la que se refiere, si la hay. */
+  ref: z.object({ moduleId: z.string(), entityType: z.string(), entityId: z.string() }).nullable(),
+  /** Instante en que se marcó como leída; `null` si no se ha leído. */
+  readAt: z.string().nullable(),
+  createdAt: z.string(),
+});
+export type Notification = z.infer<typeof notificationSchema>;
+
+/** `notifications.unreadCount`: mis notificaciones sin leer en el hogar. */
+export const notificationUnreadCountSchema = z.object({ count: z.number().int() });
+export type NotificationUnreadCount = z.infer<typeof notificationUnreadCountSchema>;
+
+/** `notifications.markRead`: sin `ids`, todas las mías de ese hogar. */
+export const notificationMarkReadInputSchema = z.object({
+  ids: z.array(z.string().min(1).max(64)).min(1).max(NOTIFICATION_MARK_MAX_IDS).optional(),
+});
+export type NotificationMarkReadInput = z.infer<typeof notificationMarkReadInputSchema>;
+
+export const notificationMarkReadOutputSchema = z.object({
+  /** Cuántas han pasado de no leídas a leídas en esta llamada. */
+  marked: z.number().int(),
+  /** Las que siguen sin leer en el hogar tras la llamada. */
+  unreadCount: z.number().int(),
+});
+export type NotificationMarkReadOutput = z.infer<typeof notificationMarkReadOutputSchema>;

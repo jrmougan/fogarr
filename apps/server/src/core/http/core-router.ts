@@ -20,6 +20,7 @@ import {
 import { claimInvite, createInvite, listInvites, previewInvite, revokeInvite } from "@/core/invites";
 import type { Actor } from "@/core/kernel";
 import { isModuleId } from "@fogarr/core/kernel";
+import { countUnreadNotifications, getNotification, householdsWithUnread, listNotifications, markNotificationsRead } from "@/core/notifications";
 import { completeSetup, getSetupStatus } from "@/core/setup";
 import { changePassword, completePasswordReset, getMe, register, updateMe } from "@/core/users";
 import { api, type HttpDeps } from "./api";
@@ -135,7 +136,13 @@ export const coreRouter = api.core.router({
     ),
   },
   households: {
-    list: api.core.households.list.handler(({ context }) => listMyHouseholds(requiredActor(context.actor))),
+    list: api.core.households.list.handler(async ({ context }) => {
+      const actor = requiredActor(context.actor);
+      const page = await listMyHouseholds(actor);
+      // El punto del selector (RF-NUC-90): hogares con notificaciones mías sin leer.
+      const unread = actor.userId ? await householdsWithUnread(actor.userId) : new Set<string>();
+      return { ...page, items: page.items.map((item) => ({ ...item, hasUnreadNotifications: unread.has(item.id) })) };
+    }),
     create: api.core.households.create.handler(({ input, context }) => {
       const { config } = context.deps;
       return createHousehold(requiredActor(context.actor), input, {
@@ -229,6 +236,12 @@ export const coreRouter = api.core.router({
         hiddenModules: source.moduleAccess.flatMap((row) => (row.access === "NONE" && isModuleId(row.moduleId) ? [row.moduleId] : [])),
       });
     }),
+  },
+  notifications: {
+    list: api.core.notifications.list.handler(({ input, context }) => listNotifications(context.ctx, input, { translate: context.t })),
+    unreadCount: api.core.notifications.unreadCount.handler(({ context }) => countUnreadNotifications(context.ctx)),
+    get: api.core.notifications.get.handler(({ input, context }) => getNotification(context.ctx, input.notificationId, { translate: context.t })),
+    markRead: api.core.notifications.markRead.handler(({ input, context }) => markNotificationsRead(context.ctx, input)),
   },
   modules: {
     list: api.core.modules.list.handler(({ context }) => {

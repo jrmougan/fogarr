@@ -236,6 +236,8 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
   let inviteA = "";
   /** Un adjunto REAL de Casa A (subido por Ana y enlazado a ella): las rutas de adjuntos se recorren con él. */
   let attachmentA = "";
+  /** Se inserta en `beforeAll`; el identificador se fija ya para poder nombrarlo en los cuerpos de prueba. */
+  const notificationA = createId();
 
   beforeAll(async () => {
     database = await useFreshDatabase("fogarr_households");
@@ -276,6 +278,19 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
       .insertInto("core_attachment_link")
       .values({ id: createId(), householdId: casaA, attachmentId: attachmentA, refModule: "core", refType: "member", refId: members.ana, role: "photo" })
       .execute();
+    // Una notificación de Ana en Casa A, para que las rutas de la bandeja apunten a algo real.
+    await integrationDb()
+      .insertInto("core_notification")
+      .values({
+        id: notificationA,
+        householdId: casaA,
+        recipientMemberId: members.ana,
+        type: "core.member.joined",
+        titleKey: "core.notifications.memberJoined.title",
+        bodyKey: "core.notifications.memberJoined.body",
+        params: JSON.stringify({ name: { member: members.carlos } }),
+      })
+      .execute();
   });
 
   afterAll(async () => {
@@ -295,6 +310,7 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
         .replace("{moduleId}", "lists")
         .replace("{inviteId}", inviteA)
         .replace("{attachmentId}", attachmentA)
+        .replace("{notificationId}", notificationA)
         .replace(/\{[A-Za-z]+\}/g, "x") + (queries[procedure.name]?.() ?? "");
 
     /** Parámetros de consulta VÁLIDOS de las lecturas que los exigen (apuntan a datos reales de Casa A). */
@@ -315,6 +331,7 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
       // La subida de verdad es `multipart`: la prueba de abajo la repite con un fichero real.
       "core.attachments.upload": { title: "Intruso" },
       "core.attachments.remove": {},
+      "core.notifications.markRead": { ids: [notificationA] },
     };
 
     it("el contrato tiene rutas de hogar del núcleo y de todos los módulos", () => {
@@ -432,7 +449,7 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
       expect((await mine(ana)).map((item) => item["id"]).sort()).toEqual([casaA, personalA].sort());
       expect((await mine(ana)).find((item) => item["id"] === casaA)).toMatchObject({ name: "Casa A", type: "HOME", status: "ACTIVE", role: "OWNER", memberCount: 4 });
       expect((await mine(ana)).find((item) => item["id"] === personalA)).toMatchObject({ type: "PERSONAL", memberCount: 1 });
-      expect(await mine(berta)).toEqual([{ id: casaB, name: "Casa B", type: "HOME", status: "ACTIVE", icon: null, role: "OWNER", memberCount: 1 }]);
+      expect(await mine(berta)).toEqual([{ id: casaB, name: "Casa B", type: "HOME", status: "ACTIVE", icon: null, role: "OWNER", memberCount: 1, hasUnreadNotifications: false }]);
       expect((await mine(carlos)).map((item) => [item["id"], item["role"]])).toEqual([[casaA, "MEMBER"]]);
       expect(await mine(fede)).toEqual([]);
       expect((await call("GET", "/api/v1/households")).status).toBe(401);

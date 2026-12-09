@@ -15,6 +15,8 @@ export { InvitePage } from "./invite-page";
 export { LoginPage } from "./login-page";
 export { ModulePlaceholderPage } from "./module-placeholder-page";
 export { NotFoundPage } from "./not-found-page";
+export { NotificationBell } from "./notification-bell";
+export { NotificationsPage } from "./notifications-page";
 export { OfflineBanner } from "./offline-banner";
 export { PairPage } from "./pair-page";
 export { PlaceholderWidget } from "./placeholder-widget";

@@ -1,6 +1,7 @@
 import {
   Archive,
   ArrowLeftRight,
+  Bell,
   Car,
   ChartPie,
   Check,
@@ -37,6 +38,7 @@ import {
 const ICONS: Record<string, LucideIcon> = {
   Archive,
   ArrowLeftRight,
+  Bell,
   Car,
   ChartPie,
   Check,

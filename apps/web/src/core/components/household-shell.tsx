@@ -4,13 +4,15 @@ import { useTranslations } from "use-intl";
 import { moduleNavigation, visibleNavigation, type HouseholdView, type WebRegistry } from "@/core/household";
 import { Icon } from "@/ui";
 import { AppHeader } from "./app-header";
+import { NotificationBell } from "./notification-bell";
 import { OfflineBanner } from "./offline-banner";
 
 const linkClass =
   "flex min-h-11 items-center gap-2 rounded-card px-3 text-sm whitespace-nowrap text-muted hover:bg-surface hover:text-text data-[status=active]:bg-surface data-[status=active]:font-medium data-[status=active]:text-primary";
 
 /**
- * Carcasa de un hogar: cabecera con el hogar abierto (que lleva al selector, RF-NUC-23),
+ * Carcasa de un hogar: cabecera con el hogar abierto (que lleva al selector, RF-NUC-23) y la campana
+ * de notificaciones con su contador (RF-NUC-63),
  * navegación GENERADA desde el registro de módulos (un módulo nuevo aparece aquí sin tocar
  * este fichero) y el contenido de la ruta.
  */
@@ -41,6 +43,7 @@ export function HouseholdShell({
           <span data-testid="household-name">{household.name}</span>
           <Icon name="ArrowLeftRight" />
         </Link>
+        <NotificationBell householdId={household.id} />
       </AppHeader>
       {household.status === "ARCHIVED" ? (
         <p className="border-b border-border bg-surface px-4 py-2 text-sm text-muted" data-testid="archived-notice">

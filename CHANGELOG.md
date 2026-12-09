@@ -12,6 +12,12 @@ sección **Migración**.
 
 ### Añadido
 
+- Notificaciones dentro de la web: la cabecera de cada hogar lleva una campana con el
+  número de avisos sin leer y la bandeja está en `/h/{id}/notifications` (marcar una o
+  todas como leídas); el selector de hogares señala los que tienen avisos pendientes. Por
+  ahora solo hay un aviso: quien administra un hogar se entera cuando alguien se une con
+  una invitación. Los avisos se conservan 90 días. No hay todavía push ni correo, y el
+  contador se actualiza cada minuto (no en tiempo real). No requiere migración.
 - Registro de actividad: el servidor apunta ya quién hizo qué en cada hogar (alta del hogar
   y cambios de sus ajustes y de su estado; altas, bajas, expulsiones y cambios de rol;
   invitaciones creadas y revocadas; módulos activados y desactivados). Todavía no hay
