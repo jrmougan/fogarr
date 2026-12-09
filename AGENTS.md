@@ -203,9 +203,25 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   invitación, une la cuenta nueva al hogar en la misma transacción y consume el uso, con los
   mismos pasos que el canje (`core/invites/claim.service.ts`). Faltan:
   verificar el correo, sesiones activas, 2FA,
-  SSO, claves de API (`resolveActor` rechaza todo `Authorization: Bearer` que no sea un
-  *token* de acceso de dispositivo `fgd_a_…`), y desactivar usuarios (la columna existe y
-  `resolveActor` la respeta, pero nadie la escribe).
+  SSO y desactivar usuarios (la columna existe y `resolveActor` la respeta, pero nadie la
+  escribe). `resolveActor` acepta `Authorization: Bearer` con un *token* de acceso de
+  dispositivo (`fgd_a_…`) o con una clave de API (`fgr_…`); cualquier otro, 401.
+- **Claves de API** (`@/core/api-keys`, API revisión 11; web: `/account/api-keys`;
+  `docs/decisiones/0011-claves-de-api-propias.md`): implementación PROPIA (tabla
+  `core_api_key`), sin el plugin `@better-auth/api-key`, que sigue en el catálogo sin
+  instalar. `fgr_` + 256 bits, guardada solo como sha256, vista una vez; caduca siempre
+  (30, 90 o 365 días); opcionalmente limitada a un hogar (404 en los demás; 403 en las
+  rutas sin hogar salvo `me` y la lista de hogares). Actor `kind = "api"` con los permisos
+  de su usuario; la actividad lo anota como `api`. Crear, listar y revocar exigen sesión
+  web. Cambiar o restablecer la contraseña revoca todas; salir de un hogar, las limitadas a
+  él. Faltan: claves de solo lectura y límite de peticiones por clave (v1), el fragmento de
+  configuración MCP (con el servidor MCP), la marca «mediante API» en una página de
+  actividad y la revocación al desactivar o borrar la cuenta (no existen). Diez decisiones
+  conservadoras PENDIENTES DE CONFIRMAR (`0011`, apartado 3).
+- **Resolver entidades** (`@/core/entities`, `entities.resolve`, RF-NUC-164): existe en el
+  servidor con su *hook* (`useResolvedEntities`); ninguna pantalla lo usa todavía. Del
+  núcleo solo resuelve `member`; de los módulos, lo que devuelvan sus `EntityResolver`
+  (hoy la entidad principal de cada uno; el resto son `resolveNothingYet`).
 - **Dispositivos**: existe el lado del SERVIDOR y de la WEB (API revisión 7;
   `core/devices/`; web: `/pair`, `/account/devices`): código de autorización con PKCE S256
   y código QR, ambos de un solo uso y 5 minutos; *token* de acceso opaco de 1 hora y de
@@ -234,7 +250,8 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   `/h/{id}/settings`). Faltan: transferir la propiedad, cambiar la moneda o el tipo, borrar un hogar, el estado
   `SETTLING` (`households.setStatus` solo admite `ACTIVE` y `ARCHIVED`), acceso por módulo,
   avatar y color de miembro, el correo de los miembros para `ADMIN`, los avisos al salir y
-  los efectos de una baja sobre recordatorios, feeds y claves. Las escrituras
+  los efectos de una baja sobre recordatorios y feeds (las claves de API limitadas al hogar
+  sí se revocan). Las escrituras
   emiten ya sus eventos, pero nada reacciona a ellos. `meta.features.ephemeral` es siempre `false` y crear `EPHEMERAL`
   responde 403 aunque `FOGARR_EPHEMERAL_ENABLED` valga `true`. En la web el selector es una
   página (no una hoja) y la cabecera no tiene búsqueda (la campana sí existe). El hogar de muestra
@@ -250,8 +267,8 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   módulo `replica`), recordatorios, calendario, costes, búsqueda, MCP (`/api/mcp` responde
   404) y el límite de peticiones GENERAL (ningún requisito del MVP lo define;
   `@/core/rate-limit` solo lo aplican hoy el inicio de sesión, el asistente, el registro, la
-  vista previa y el canje de invitaciones, la cuenta, los dispositivos y la subida de
-  adjuntos).
+  vista previa y el canje de invitaciones, la cuenta, los dispositivos, la creación de
+  claves de API y la subida de adjuntos).
 - **Idempotencia** (`apps/server/src/core/http/idempotency.ts`, API revisión 10;
   `docs/cambios/2026-12-09-idempotencia-y-sincronizacion.md`): la cadena de guardas atiende
   `Idempotency-Key` en TODO procedimiento `offline: true` del contrato, sin código en el
@@ -362,7 +379,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   sin recarga automática cuando falla la carga de un fragmento tras una actualización; un único bloque de JavaScript inicial de unos 680 kB sin trocear por
   biblioteca.
 - Aplicación: la base SQLite local (`core/db`) no la abre nadie todavía.
-- Trazabilidad: `pnpm spec:check` da 54 de 439 (todos del núcleo). El informe cuenta
+- Trazabilidad: `pnpm spec:check` da 58 de 439 (todos del núcleo). El informe cuenta
   «tiene al menos una prueba»: la mayoría de esos requisitos están cubiertos solo en parte
   y sus pruebas lo dicen entre paréntesis en el título (`RF-NUC-24 (sin moneda): …`).
   Política de IA para contribuciones y formularios de incidencias: no existen; se añadirán

@@ -364,7 +364,7 @@ describe.skipIf(!integrationDatabaseAvailable())("cuenta: perfil y contraseña (
 
       // En la SIGUIENTE petición, sin esperar a nada.
       for (const cookie of others) expect((await me(cookie)).status).toBe(401);
-      expect(reply.json).toEqual({ revokedSessions: 3, revokedDevices: 0 });
+      expect(reply.json).toEqual({ revokedSessions: 3, revokedDevices: 0, revokedApiKeys: 0 });
       for (const cookie of others) expect((await call("PATCH", "/api/v1/me", { name: "Intrusa" }, { cookie })).status).toBe(401);
       expect((await me(ana.cookie)).status).toBe(200);
       expect((await me(ana.cookie)).json).toMatchObject({ id: ana.id, name: "Ana" });

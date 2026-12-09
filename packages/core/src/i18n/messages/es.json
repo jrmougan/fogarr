@@ -295,7 +295,7 @@
       "saved": "Cambios guardados",
       "saving": "Guardando…",
       "passwordTitle": "Cambiar la contraseña",
-      "passwordIntro": "Al cambiarla se cierra la sesión en el resto de navegadores. En este sigues dentro",
+      "passwordIntro": "Al cambiarla se cierra la sesión en el resto de navegadores y se revocan todas tus claves de API. En este navegador sigues dentro",
       "currentPassword": "Contraseña actual",
       "newPassword": "Contraseña nueva",
       "repeatPassword": "Repite la contraseña nueva",
@@ -304,7 +304,7 @@
       "changingPassword": "Cambiando…",
       "passwordChanged": "Contraseña cambiada. {count, plural, =0 {No había más sesiones abiertas} one {Se ha cerrado # sesión en otro navegador} other {Se han cerrado # sesiones en otros navegadores}}",
       "resetTitle": "Fijar una contraseña nueva",
-      "resetIntro": "Este enlace sirve una sola vez. Al usarlo se cierran todas las sesiones de tu cuenta y se desvinculan todos tus dispositivos",
+      "resetIntro": "Este enlace sirve una sola vez. Al usarlo se cierran todas las sesiones de tu cuenta, se desvinculan todos tus dispositivos y se revocan todas tus claves de API",
       "resetSubmit": "Guardar la contraseña",
       "resetSaving": "Guardando…",
       "resetDone": "Contraseña guardada. Ya puedes iniciar sesión con ella",
@@ -315,7 +315,9 @@
       "devices": "Dispositivos",
       "revokeDevices": "Desvincular también todos los dispositivos",
       "revokeDevicesHint": "La aplicación del móvil tendrá que volver a vincularse. Desmárcalo solo si estás seguro de que nadie más conoce tu contraseña",
-      "devicesRevoked": "{count, plural, =0 {No había dispositivos vinculados} one {Se ha desvinculado # dispositivo} other {Se han desvinculado # dispositivos}}"
+      "devicesRevoked": "{count, plural, =0 {No había dispositivos vinculados} one {Se ha desvinculado # dispositivo} other {Se han desvinculado # dispositivos}}",
+      "apiKeys": "Claves de API",
+      "apiKeysRevoked": "{count, plural, one {Se ha revocado # clave de API} other {Se han revocado # claves de API}}"
     },
     "devices": {
       "intro": "Los móviles y tabletas en los que has vinculado la aplicación de fogarr con tu cuenta. Desvincula los que ya no uses o no reconozcas",
@@ -417,6 +419,38 @@
       "export": {
         "requested": "Se solicitó una exportación del hogar"
       }
+    },
+    "apiKeys": {
+      "intro": "Una clave de API permite que un script o un programa use fogarr en tu nombre, con tus mismos permisos. Trátala como una contraseña y revoca las que ya no uses",
+      "createTitle": "Nueva clave",
+      "name": "Nombre",
+      "nameHint": "Para reconocerla después: «Script de copias», «Hoja de cálculo»…",
+      "expiry": "Caducidad",
+      "expiryDays": "{days, plural, other {# días}}",
+      "scope": "Hogar",
+      "scopeAll": "Todos mis hogares",
+      "scopeHint": "Limitada a un hogar, la clave no ve ni toca los demás",
+      "create": "Crear clave",
+      "creating": "Creando…",
+      "createdTitle": "Clave creada: «{name}»",
+      "createdOnce": "Cópiala ahora: es la única vez que se muestra. Si la pierdes, revócala y crea otra",
+      "key": "Clave",
+      "copy": "Copiar clave",
+      "copied": "Clave copiada",
+      "usage": "Envíala en cada petición a la API, en la cabecera",
+      "done": "Ya la he guardado",
+      "listTitle": "Claves activas",
+      "empty": "Todavía no has creado ninguna clave",
+      "scopeOf": "Solo «{household}»",
+      "summary": "Creada el {created} · caduca el {expires}",
+      "summaryExpired": "Creada el {created} · caducó el {expires}",
+      "expired": "Caducada",
+      "lastUsed": "Último uso: {date}",
+      "neverUsed": "Sin uso todavía",
+      "revoke": "Revocar",
+      "revokeOf": "Revocar {name}",
+      "revokeTitle": "¿Revocar «{name}»?",
+      "revokeBody": "Lo que use esta clave dejará de funcionar al momento. No se puede deshacer"
     }
   },
   "common": {
@@ -459,6 +493,7 @@
     "PASSWORD_INCORRECT": "La contraseña actual no es correcta",
     "RESET_LINK_INVALID": "El enlace no es válido o ha caducado. Pide uno nuevo a quien administra el servidor",
     "PAIRING_CODE_INVALID": "El código no es válido o ha caducado. Genera otro",
+    "API_KEY_LIMIT": "Has alcanzado el máximo de claves de API. Revoca alguna para crear otra",
     "unknown": "Ha ocurrido un error inesperado"
   }
 }

@@ -3,11 +3,13 @@
 // (02-arquitectura-modular.md, apartado 3.5). No abre conexiones ni puertos.
 import type { JobDef } from "@/core/kernel";
 import { insecureUrlWarning, publicConfigOf, SERVER_VERSION, toAuthEnv, toRuntimeEnv, type Env } from "@/core/config";
+import { resolveApiKeyAccess } from "@/core/api-keys";
 import { attachmentsPurgeJob, configureAttachments, LocalStorage } from "@/core/attachments";
 import { createAuthHttpHandler, createAuthService, createResolveActor } from "@/core/auth";
 import { backupJob } from "@/core/backup";
 import { disconnectRootDb, getPool, pingDb } from "@/core/db/root";
 import { resolveDeviceAccess } from "@/core/devices";
+import { configureEntities } from "@/core/entities";
 import { configureEvents, eventJobs, eventsDispatchJob, moduleEvents, stopEventDispatch, subscribersOf } from "@/core/events";
 import { loadHouseholdContext } from "@/core/households";
 import { createApiHandler, createHealthHandler, createHttpPieces, type ModuleRouters } from "@/core/http";
@@ -73,6 +75,10 @@ export async function bootstrap(registry: ModuleRegistry, env: Env): Promise<Boo
   // Notificaciones: rutas de destino de las entidades y comprobación de que las claves que
   // se pasan a `notify()` tienen texto en `es` (la fuente de verdad).
   const spanish = await loadMessages("es", moduleMessages);
+  configureEntities({
+    descriptors: registry.descriptors,
+    resolver: (moduleId, entityType) => registry.get(moduleId)?.resolvers[entityType],
+  });
   configureNotifications({
     descriptors: registry.descriptors,
     disabledModules: config.disabledModules,
@@ -89,6 +95,7 @@ export async function bootstrap(registry: ModuleRegistry, env: Env): Promise<Boo
       resolveActor: createResolveActor({
         getSession: auth.getSession,
         resolveDevice: (token, clientIp) => resolveDeviceAccess(token, { now: new Date(), clientIp }),
+        resolveApiKey: (token, clientIp) => resolveApiKeyAccess(token, { now: new Date(), clientIp }),
         countBearerFailure: (clientIp) => consumeRateLimit(`bearer-failure:${clientKey(clientIp)}`, BEARER_FAILURE_RULE, new Date()),
       }),
       auth,

@@ -8,6 +8,12 @@ export interface Actor {
   userId: string | null;
   /** Presente si la llamada llega desde la aplicación móvil. */
   deviceId: string | null;
+  /**
+   * Presente si la llamada llega con una clave de API (`kind = "api"`). `householdId` es el
+   * hogar al que está limitada, o `null` si vale para todos los del usuario: cualquier otro
+   * hogar responde 404 (`loadHouseholdContext`) y las rutas de cuenta, 403 (`@/core/http`).
+   */
+  apiKey?: { id: string; householdId: string | null };
 }
 
 /**

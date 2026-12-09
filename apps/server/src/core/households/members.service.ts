@@ -1,3 +1,4 @@
+import { revokeHouseholdApiKeys } from "@/core/api-keys";
 import type { Member, MemberCreateInput, MemberRemoveOutput, MemberUpdateInput, Page } from "@fogarr/core/contract";
 import {
   canRemoveMember,
@@ -217,9 +218,11 @@ export async function removeMember(
       { memberId: target.id, reason: status },
       { tx: tx.db, ref: memberRef(target.id), summaryParams: { name: { member: target.id }, reason: status } },
     );
-    // TODO(core/households): los efectos de la baja que dependen de piezas sin construir
-    // (RF-NUC-39): quitarle de los recordatorios pendientes, borrar sus preferencias y feeds
-    // ICS y revocar sus claves de API del hogar.
+    // Efectos de la baja (RF-NUC-39): sus claves de API limitadas a este hogar quedan
+    // revocadas en la misma transacción.
+    if (target.userId !== null) await revokeHouseholdApiKeys(tx.global, { userId: target.userId, householdId: ctx.householdId }, { now: ctx.now, ip: null });
+    // TODO(core/households): los efectos que dependen de piezas sin construir (RF-NUC-39):
+    // quitarle de los recordatorios pendientes y borrar sus preferencias y feeds ICS.
     return { id: target.id, status, anonymized };
   });
 }

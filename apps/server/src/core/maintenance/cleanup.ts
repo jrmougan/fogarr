@@ -1,3 +1,4 @@
+import { cleanupApiKeys } from "@/core/api-keys";
 import { getRootDb } from "@/core/db/root";
 import { cleanupDevices } from "@/core/devices";
 import { defineJob } from "@/core/jobs";
@@ -25,6 +26,8 @@ export interface CleanupResult {
   refreshHistory: number;
   /** Notificaciones de más de 90 días (RF-NUC-90). */
   notifications: number;
+  /** Claves de API revocadas o caducadas hace más de 30 días. */
+  apiKeys: number;
 }
 
 /**
@@ -37,7 +40,8 @@ export interface CleanupResult {
  *
  * Además borra los códigos de emparejamiento vencidos y REVOCA los dispositivos con 90 días
  * sin uso (`cleanupDevices`; RF-NUC-156), y borra las notificaciones de más de 90 días
- * (`pruneNotifications`; RF-NUC-90).
+ * (`pruneNotifications`; RF-NUC-90) y las claves de API revocadas o caducadas hace más de 30
+ * días (`cleanupApiKeys`).
  *
  * TODO(core): exportaciones caducadas, cuando exista ese servicio.
  */
@@ -61,7 +65,8 @@ export async function runCleanup(now: Date): Promise<CleanupResult> {
       .execute(),
   );
   const notifications = await pruneNotifications(now);
-  return { rateLimitWindows, sessions, verifications, idempotencyKeys, notifications, ...(await cleanupDevices(now)) };
+  const apiKeys = await cleanupApiKeys(now);
+  return { rateLimitWindows, sessions, verifications, idempotencyKeys, notifications, apiKeys, ...(await cleanupDevices(now)) };
 }
 
 /** Trabajo `core.maintenance.cleanup`: cada hora, en el minuto 17. */

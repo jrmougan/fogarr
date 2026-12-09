@@ -1,9 +1,10 @@
+import { API_KEY_PREFIX } from "@fogarr/core/kernel";
 import type { Actor } from "@/core/kernel";
 
 /** Prefijos de los tokens al portador (05-clientes-y-api.md, apartado 4.6). */
 export const DEVICE_ACCESS_TOKEN_PREFIX = "fgd_a_";
 export const DEVICE_REFRESH_TOKEN_PREFIX = "fgd_r_";
-export const API_KEY_PREFIX = "fgr_";
+export { API_KEY_PREFIX };
 /** Nombre de la cookie de sesión. Con `Secure`, Better Auth le antepone `__Secure-`. */
 export const SESSION_COOKIE = "fogarr_session";
 export const SECURE_COOKIE_PREFIX = "__Secure-";
@@ -74,6 +75,12 @@ export interface ResolveActorDeps {
    */
   resolveDevice(token: string, clientIp: string | null): Promise<{ ok: true; userId: string; deviceId: string } | { ok: false; reason: "invalid" | "revoked" }>;
   /**
+   * Valida una clave de API contra `core_api_key` EN CADA PETICIÓN (`resolveApiKeyAccess` de
+   * `@/core/api-keys`). No dice por qué falla: mal formada, desconocida, revocada, caducada
+   * o de una cuenta desactivada son el mismo 401.
+   */
+  resolveApiKey(token: string, clientIp: string | null): Promise<{ ok: true; userId: string; apiKeyId: string; householdId: string | null } | { ok: false }>;
+  /**
    * Anota un `Authorization: Bearer` fallido de esa IP y dice si aún se le responde 401
    * (`allowed`) o ya 429. Los contadores viven en `core_rate_limit`.
    */
@@ -88,9 +95,10 @@ export type ResolveActor = (request: Request, responseHeaders?: Headers, clientI
  * credencial que no vale. Si la sesión se renueva, la cookie nueva se añade a `responseHeaders`.
  *
  * Con cabecera `Authorization` la cookie se IGNORA y nunca se prueba otra vía: `fgd_a_…` es
- * una credencial de dispositivo (usuario con `deviceId`) y cualquier otra cosa no vale. Todo
- * `Bearer` fallido cuenta para el límite por IP. TODO(core/api-keys): `fgr_…` (clave de API)
- * sigue rechazándose. Los invitados están aplazados sin fecha
+ * una credencial de dispositivo (usuario con `deviceId`), `fgr_…` es una clave de API
+ * (`kind = "api"`, con su identificador y el hogar al que está limitada) y cualquier otra
+ * cosa no vale. Todo `Bearer` fallido cuenta para el límite por IP. Los invitados están
+ * aplazados sin fecha
  * (docs/decisiones/0008-decisiones-de-alcance.md, punto 4).
  */
 export function createResolveActor(deps: ResolveActorDeps): ResolveActor {
@@ -104,8 +112,12 @@ export function createResolveActor(deps: ResolveActorDeps): ResolveActor {
       case "none":
         return null;
       case "invalid":
-      case "apiKey":
         return bearerFailure("invalid", clientIp);
+      case "apiKey": {
+        const key = await deps.resolveApiKey(credential.token, clientIp);
+        if (!key.ok) return bearerFailure("invalid", clientIp);
+        return { kind: "api", userId: key.userId, deviceId: null, apiKey: { id: key.apiKeyId, householdId: key.householdId } };
+      }
       case "device": {
         const device = await deps.resolveDevice(credential.token, clientIp);
         if (!device.ok) return bearerFailure(device.reason, clientIp);

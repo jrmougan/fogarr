@@ -1,5 +1,6 @@
 import type { ChangePasswordInput, ChangePasswordOutput } from "@fogarr/core/contract";
 import { DeniedError, ForbiddenError, RateLimitedError } from "@fogarr/core/kernel";
+import { revokeUserApiKeys } from "@/core/api-keys";
 import { getRootDb } from "@/core/db/root";
 import { revokeUserDevices } from "@/core/devices";
 import { isWebSession, type Actor } from "@/core/kernel";
@@ -38,6 +39,9 @@ let fillerHash: Promise<string> | null = null;
  *    no viene, vale `true`): en la misma transacción, todos quedan revocados
  *    (`PASSWORD_CHANGED`) y su siguiente petición recibe 401 `DEVICE_REVOKED`.
  *
+ *  - TODAS las claves de API de la cuenta quedan revocadas (`PASSWORD_CHANGED`) en la misma
+ *    transacción, sin casilla: quien conocía la contraseña pudo crear una.
+ *
  * La cuenta es siempre la del actor: la entrada no lleva identificador de usuario.
  */
 export async function changePassword(actor: Actor, input: ChangePasswordInput, options: ChangePasswordOptions): Promise<ChangePasswordOutput> {
@@ -71,6 +75,7 @@ export async function changePassword(actor: Actor, input: ChangePasswordInput, o
       .execute();
     await trx.deleteFrom("core_verification").where("value", "=", userId).where("identifier", "like", RESET_IDENTIFIER_LIKE).execute();
     const revokedDevices = input.revokeDevices === false ? 0 : await revokeUserDevices(trx, userId, { reason: "PASSWORD_CHANGED", now, ip: options.clientIp });
-    return { revokedSessions: closed.length, revokedDevices };
+    const revokedApiKeys = await revokeUserApiKeys(trx, userId, { reason: "PASSWORD_CHANGED", now, ip: options.clientIp });
+    return { revokedSessions: closed.length, revokedDevices, revokedApiKeys };
   });
 }

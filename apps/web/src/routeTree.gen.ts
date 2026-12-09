@@ -18,6 +18,7 @@ import { Route as PublicRegisterRouteImport } from './routes/_public/register'
 import { Route as PublicResetPasswordRouteImport } from './routes/_public/reset-password'
 import { Route as PublicSetupRouteImport } from './routes/_public/setup'
 import { Route as AppAccountIndexRouteImport } from './routes/_app/account/index'
+import { Route as AppAccountApiKeysRouteImport } from './routes/_app/account/api-keys'
 import { Route as AppAccountDevicesRouteImport } from './routes/_app/account/devices'
 import { Route as AppAccountSecurityRouteImport } from './routes/_app/account/security'
 import { Route as AppHHouseholdIdRouteRouteImport } from './routes/_app/h/$householdId/route'
@@ -85,6 +86,11 @@ const PublicSetupRoute = PublicSetupRouteImport.update({
 const AppAccountIndexRoute = AppAccountIndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => AppAccountRouteRoute,
+} as any)
+const AppAccountApiKeysRoute = AppAccountApiKeysRouteImport.update({
+  id: '/api-keys',
+  path: '/api-keys',
   getParentRoute: () => AppAccountRouteRoute,
 } as any)
 const AppAccountDevicesRoute = AppAccountDevicesRouteImport.update({
@@ -234,6 +240,7 @@ export interface FileRoutesByFullPath {
   '/reset-password': typeof PublicResetPasswordRoute
   '/setup': typeof PublicSetupRoute
   '/h/$householdId': typeof AppHHouseholdIdRouteRouteWithChildren
+  '/account/api-keys': typeof AppAccountApiKeysRoute
   '/account/devices': typeof AppAccountDevicesRoute
   '/account/security': typeof AppAccountSecurityRoute
   '/households/new': typeof AppHouseholdsNewRoute
@@ -266,6 +273,7 @@ export interface FileRoutesByTo {
   '/register': typeof PublicRegisterRoute
   '/reset-password': typeof PublicResetPasswordRoute
   '/setup': typeof PublicSetupRoute
+  '/account/api-keys': typeof AppAccountApiKeysRoute
   '/account/devices': typeof AppAccountDevicesRoute
   '/account/security': typeof AppAccountSecurityRoute
   '/households/new': typeof AppHouseholdsNewRoute
@@ -296,6 +304,7 @@ export interface FileRoutesById {
   '/_public/reset-password': typeof PublicResetPasswordRoute
   '/_public/setup': typeof PublicSetupRoute
   '/_app/h/$householdId': typeof AppHHouseholdIdRouteRouteWithChildren
+  '/_app/account/api-keys': typeof AppAccountApiKeysRoute
   '/_app/account/devices': typeof AppAccountDevicesRoute
   '/_app/account/security': typeof AppAccountSecurityRoute
   '/_app/households/new': typeof AppHouseholdsNewRoute
@@ -332,6 +341,7 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/setup'
     | '/h/$householdId'
+    | '/account/api-keys'
     | '/account/devices'
     | '/account/security'
     | '/households/new'
@@ -364,6 +374,7 @@ export interface FileRouteTypes {
     | '/register'
     | '/reset-password'
     | '/setup'
+    | '/account/api-keys'
     | '/account/devices'
     | '/account/security'
     | '/households/new'
@@ -393,6 +404,7 @@ export interface FileRouteTypes {
     | '/_public/reset-password'
     | '/_public/setup'
     | '/_app/h/$householdId'
+    | '/_app/account/api-keys'
     | '/_app/account/devices'
     | '/_app/account/security'
     | '/_app/households/new'
@@ -492,6 +504,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/account/'
       preLoaderRoute: typeof AppAccountIndexRouteImport
+      parentRoute: typeof AppAccountRouteRoute
+    }
+    '/_app/account/api-keys': {
+      id: '/_app/account/api-keys'
+      path: '/api-keys'
+      fullPath: '/account/api-keys'
+      preLoaderRoute: typeof AppAccountApiKeysRouteImport
       parentRoute: typeof AppAccountRouteRoute
     }
     '/_app/account/devices': {
@@ -666,12 +685,14 @@ declare module '@tanstack/react-router' {
 }
 
 interface AppAccountRouteRouteChildren {
+  AppAccountApiKeysRoute: typeof AppAccountApiKeysRoute
   AppAccountDevicesRoute: typeof AppAccountDevicesRoute
   AppAccountSecurityRoute: typeof AppAccountSecurityRoute
   AppAccountIndexRoute: typeof AppAccountIndexRoute
 }
 
 const AppAccountRouteRouteChildren: AppAccountRouteRouteChildren = {
+  AppAccountApiKeysRoute: AppAccountApiKeysRoute,
   AppAccountDevicesRoute: AppAccountDevicesRoute,
   AppAccountSecurityRoute: AppAccountSecurityRoute,
   AppAccountIndexRoute: AppAccountIndexRoute,

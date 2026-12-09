@@ -32,6 +32,8 @@ export const WEB_ONLY_API_ROUTES: readonly string[] = [
   // sesión: nunca desde otra web. El canje (`/api/v1/devices/token`) NO va aquí: lo hace la
   // aplicación, que no es un navegador y no envía `Origin`.
   "/api/v1/devices/pairings",
+  // Crear una clave de API devuelve un secreto: solo desde la propia web, con la sesión.
+  "/api/v1/me/api-keys",
 ];
 
 /** Un inicio de sesión son unos cientos de bytes: nada bajo `/api/auth` necesita más. */
@@ -85,6 +87,14 @@ export function createApp({ env, auth, apiHandler, mcp, health, http }: AppDeps)
   app.use("/api/v1/*", bodyLimit({ maxSize: env.maxRequestBytes, onError: http.payloadTooLarge }));
   app.use("/api/v1/*", http.csrfGuard);
   for (const path of WEB_ONLY_API_ROUTES) app.use(path, http.authCsrfGuard);
+  // Las respuestas de las claves de API (la de creación lleva la clave en claro) no se guardan
+  // en ninguna caché, tampoco las de error (docs/spec/01-nucleo.md, RF-NUC-140).
+  for (const path of ["/api/v1/me/api-keys", "/api/v1/me/api-keys/*"]) {
+    app.use(path, async (c, next) => {
+      await next();
+      c.res.headers.set("Cache-Control", "private, no-store");
+    });
+  }
   app.use("/api/v1/*", async (c, next) => {
     // Cabeceras que la API pide añadir a la respuesta: las `Set-Cookie` de la sesión y la
     // marca de un reenvío idempotente (`Idempotent-Replayed`).

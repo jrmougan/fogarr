@@ -18,11 +18,14 @@ export async function getMe(actor: Actor): Promise<Me> {
     .where("id", "=", actor.userId)
     .executeTakeFirst();
   if (!user) throw new NotFoundError("Usuario no encontrado");
+  // Una clave de API limitada a un hogar solo ve ese.
+  const scope = actor.apiKey?.householdId ?? null;
   const households = await root
     .selectFrom("core_member as m")
     .innerJoin("core_household as h", "h.id", "m.householdId")
     .where("m.userId", "=", actor.userId)
     .where("m.status", "=", "ACTIVE")
+    .$if(scope !== null, (query) => query.where("m.householdId", "=", scope as string))
     .select(["h.id", "h.name", "h.type", "h.status", "m.role"])
     .orderBy("h.createdAt", "asc")
     .orderBy("h.id", "asc")

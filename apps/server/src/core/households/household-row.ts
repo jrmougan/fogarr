@@ -1,4 +1,4 @@
-import type { Updateable } from "kysely";
+import type { Transaction, Updateable } from "kysely";
 import type { HouseholdStatus, HouseholdType } from "@fogarr/core/kernel";
 import { tenantDb, type DB, type TenantDb } from "@/core/db";
 import { getRootDb } from "@/core/db/root";
@@ -19,6 +19,11 @@ export interface HouseholdTx {
   lock(): Promise<{ status: HouseholdStatus; type: HouseholdType }>;
   /** Actualiza la fila del hogar (y su `updatedAt`). */
   update(patch: HouseholdPatch): Promise<void>;
+  /**
+   * La MISMA transacción, sin acotar: solo para tablas globales del núcleo que cambian con el
+   * hogar (las claves de API de quien causa baja, RF-NUC-39). Nunca para tablas de hogar.
+   */
+  global: Transaction<DB>;
 }
 
 /**
@@ -34,6 +39,7 @@ export async function inHouseholdTransaction<T>(ctx: HouseholdContext, run: (tx:
     .execute((trx) =>
       run({
         db: tenantDb(trx, id),
+        global: trx,
         lock: () => trx.selectFrom("core_household").select(["status", "type"]).where("id", "=", id).forUpdate().executeTakeFirstOrThrow(),
         update: async (patch) => {
           await trx.updateTable("core_household").set({ ...patch, updatedAt: ctx.now }).where("id", "=", id).execute();

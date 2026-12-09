@@ -21,12 +21,14 @@ export function AccountSecurityPage() {
   const [closed, setClosed] = useState<number | null>(null);
   const [revokeDevices, setRevokeDevices] = useState(true);
   const [devices, setDevices] = useState<number | null>(null);
+  const [apiKeys, setApiKeys] = useState<number | null>(null);
 
   async function submit(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
     if (change.isPending) return;
     setClosed(null);
     setDevices(null);
+    setApiKeys(null);
     setMismatch(next !== repeat);
     if (next !== repeat) return;
     try {
@@ -34,6 +36,7 @@ export function AccountSecurityPage() {
       setClosed(result.revokedSessions);
       // Solo se menciona si de verdad se ha desvinculado alguno.
       setDevices(result.revokedDevices ? result.revokedDevices : null);
+      setApiKeys(result.revokedApiKeys ? result.revokedApiKeys : null);
       setNext("");
       setRepeat("");
     } catch {
@@ -107,6 +110,7 @@ export function AccountSecurityPage() {
           <output className="text-sm text-muted" data-testid="account-password-changed">
             {t("core.account.passwordChanged", { count: closed })}
             {devices !== null ? ` · ${t("core.account.devicesRevoked", { count: devices })}` : ""}
+            {apiKeys !== null ? ` · ${t("core.account.apiKeysRevoked", { count: apiKeys })}` : ""}
           </output>
         ) : null}
         <Button type="submit" className="self-start" disabled={change.isPending}>

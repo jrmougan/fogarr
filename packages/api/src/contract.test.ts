@@ -140,6 +140,7 @@ describe("procedimientos offline e idempotencia", () => {
     "core.invites.preview",
     "core.devices.createPairing",
     "core.devices.token",
+    "core.apiKeys.create",
   ];
 
   it("RF-NUC-160 (qué puede ser offline): todo procedimiento `offline: true` es una escritura de hogar con permiso, nunca pública ni de lectura", () => {

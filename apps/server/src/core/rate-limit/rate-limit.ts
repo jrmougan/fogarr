@@ -52,6 +52,8 @@ export const PAIRING_REDEEM_RULE: RateLimitRule = { limit: 10, windowMs: 10 * 60
  * aplicación renueva una vez por hora; el margen es para varias en la misma red.
  */
 export const DEVICE_REFRESH_RULE: RateLimitRule = { limit: 30, windowMs: 10 * 60_000 };
+/** Crear claves de API: 10 por USUARIO en 10 minutos (docs/spec/01-nucleo.md, RF-NUC-140). */
+export const API_KEY_CREATE_RULE: RateLimitRule = { limit: 10, windowMs: 10 * 60_000 };
 /**
  * Peticiones con un `Authorization: Bearer` que NO vale (mal formado, desconocido, caducado
  * o revocado): 20 por IP en 5 minutos; a partir de ahí, 429 en vez de 401. Solo cuentan los

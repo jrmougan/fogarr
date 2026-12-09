@@ -12,6 +12,18 @@ sección **Migración**.
 
 ### Añadido
 
+- Claves de API personales: en «Mi cuenta → Claves de API» se crea una clave (`fgr_…`)
+  para que un script use la API con `Authorization: Bearer`, con los mismos permisos que
+  su usuario. Se elige el nombre, la caducidad (30, 90 o 365 días) y, si se quiere, un
+  único hogar al que queda limitada. La clave se enseña una sola vez y el servidor guarda
+  solo su huella; la lista muestra su prefijo, su último uso y su caducidad, y revocarla
+  tiene efecto inmediato. Una clave no puede gestionar claves ni dispositivos ni cambiar
+  la contraseña. **Cambiar o restablecer la contraseña revoca todas las claves de la
+  cuenta.** Migración automática `core/0007` (tabla nueva `core_api_key`); no requiere
+  atención.
+- La API puede resolver una lista de referencias a entidades (título, icono y ruta) en
+  una sola llamada; todavía ninguna pantalla lo usa.
+
 - Reintentos seguros para la aplicación móvil (que aún no existe): las operaciones que la
   aplicación podrá enviar sin conexión aceptan la cabecera `Idempotency-Key`. Reenviar la
   misma operación con la misma clave devuelve la misma respuesta sin repetir el efecto

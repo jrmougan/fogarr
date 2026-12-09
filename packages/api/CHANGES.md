@@ -2,6 +2,18 @@
 
 Dentro de `/api/v1` solo se admiten cambios aditivos (`docs/arquitectura/05-clientes-y-api.md`, apartado 3.2). Cada cambio del contrato sube `API_REVISION` (`src/revision.ts`), se anota aquí y regenera `openapi.json` (`pnpm api:generate`). Al publicar una versión se guarda la instantánea `snapshots/v1-r<N>.json`.
 
+## Revisión 11 (sin publicar)
+
+Claves de API personales y resolución de entidades (`docs/cambios/2026-12-09-claves-de-api.md`). `H` = `/api/v1/households/{householdId}`:
+
+- **`Authorization: Bearer fgr_…`** autentica ya en todo `/api/v1` (antes, 401): la petición actúa como el usuario de la clave, con sus permisos, sin cookie ni `Origin`. Una clave mal formada, desconocida, revocada, caducada o de una cuenta desactivada responde siempre el mismo 401 `UNAUTHORIZED` y cuenta para el límite de `Bearer` fallidos por IP (429 `RATE_LIMITED`). Una clave limitada a un hogar recibe 404 `NOT_FOUND` en cualquier otro hogar, solo ve el suyo en `core.me.get` y en `core.households.list`, y recibe 403 `FORBIDDEN` en el resto de rutas sin hogar. Con cualquier clave responden 403: `core.apiKeys.*`, `core.me.changePassword`, `core.devices.createPairing`, `core.devices.list`, `core.devices.remove`, `core.devices.removeCurrent` y `core.invites.claim`.
+- `core.apiKeys.list` — `GET /api/v1/me/api-keys` (sesión web): `{ items, nextCursor: null }` con mis claves sin revocar, la más reciente primero. Cada clave: `{ id, name, prefix, household: { id, name } | null, createdAt, lastUsedAt: string | null, expiresAt, expired }`. Nunca la clave ni su hash.
+- `core.apiKeys.create` — `POST /api/v1/me/api-keys` (sesión web; exige el origen propio; 201): `{ name, expiresInDays?: 30 | 90 | 365, householdId? }` (90 días por defecto; sin `householdId`, todos mis hogares) → lo mismo que en la lista más `key`, la clave en claro, **solo en esta respuesta**. Errores propios: `API_KEY_LIMIT` (409; 25 claves vivas). Un `householdId` del que no soy miembro activo: 404. Más de 10 creaciones por usuario en 10 minutos: 429.
+- `core.apiKeys.remove` — `DELETE /api/v1/me/api-keys/{keyId}` (sesión web): `{ id, revoked: true }`. La clave de otra persona responde 404, igual que una que no existe. Repetirlo es inocuo.
+- Las respuestas de `/api/v1/me/api-keys` llevan `Cache-Control: private, no-store`.
+- `core.entities.resolve` — `POST H/entities/resolve` (`core.household.read`) con `{ refs: [{ moduleId, entityType, entityId }] }` (de 1 a 100): `{ items: [{ ref, title, subtitle?, icon, href }], nextCursor: null }`, una entrada por cada entidad que existe y que el miembro puede ver, en el orden pedido y sin repetidas. `href` es la ruta completa (`/h/{householdId}/…`). Lo que no existe, es de otro hogar, de un módulo inactivo o sin acceso, o de un tipo desconocido se omite sin error.
+- `core.me.changePassword` devuelve además `revokedApiKeys` (opcional): cambiar la contraseña revoca todas las claves de API de la cuenta. `core.passwordReset.complete` también las revoca (su respuesta no cambia).
+
 ## Revisión 10 (sin publicar)
 
 Idempotencia de los procedimientos `offline: true` (`docs/cambios/2026-12-09-idempotencia-y-sincronizacion.md`). No hay rutas nuevas:
