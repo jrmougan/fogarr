@@ -1,4 +1,4 @@
-import type { HouseholdStatus, HouseholdType, MemberRole, PermissionDenial } from "@fogarr/core/kernel";
+import type { HouseholdStatus, HouseholdType, MemberRole, ModuleId, PermissionDenial } from "@fogarr/core/kernel";
 import type { Locale } from "@fogarr/core/i18n";
 import type { TenantDb } from "@/core/db";
 
@@ -36,6 +36,13 @@ export interface HouseholdContext {
    * que lo impide es que el hogar está archivado.
    */
   denial(permission: string): PermissionDenial | null;
+  /**
+   * ¿Ve este miembro lo que viene de ese módulo? Exige el módulo activo en el hogar (y no
+   * retirado de la instancia) y que su acceso por miembro y módulo no sea `NONE`
+   * (docs/spec/01-nucleo.md, RF-NUC-36). Lo usan los servicios del núcleo que enseñan cosas
+   * enlazadas a entidades de un módulo (adjuntos, recordatorios, actividad).
+   */
+  canAccessModule(moduleId: ModuleId): boolean;
   /** Cliente Kysely acotado al hogar (03-tenancy-y-seguridad.md, apartado 4). */
   db: TenantDb;
   now: Date;

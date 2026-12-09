@@ -1,5 +1,6 @@
 import type { Me } from "@fogarr/core/contract";
 import { NotFoundError } from "@fogarr/core/kernel";
+import { isSingleEmoji } from "@fogarr/core/lib/text";
 import { getRootDb } from "@/core/db/root";
 import type { Actor } from "@/core/kernel";
 
@@ -26,5 +27,29 @@ export async function getMe(actor: Actor): Promise<Me> {
     .orderBy("h.createdAt", "asc")
     .orderBy("h.id", "asc")
     .execute();
-  return { ...user, households };
+  const { image, ...rest } = user;
+  return { ...rest, ...(await avatarOf(actor.userId, image)), households };
+}
+
+/**
+ * `core_user.image` guarda un emoji o el `id` de un adjunto del hogar PERSONAL del usuario
+ * (docs/spec/01-nucleo.md, apartado 4.1). Hacia fuera son dos campos: `image` (solo el
+ * emoji) e `imageAttachment`. Un identificador que ya no corresponde a un adjunto vivo del
+ * hogar personal del propio usuario se devuelve como «sin avatar».
+ */
+async function avatarOf(userId: string, image: string | null): Promise<Pick<Me, "image" | "imageAttachment">> {
+  if (image === null) return { image: null, imageAttachment: null };
+  if (isSingleEmoji(image)) return { image, imageAttachment: null };
+  const attachment = await getRootDb()
+    .selectFrom("core_attachment as a")
+    .innerJoin("core_household as h", "h.id", "a.householdId")
+    .innerJoin("core_member as m", "m.householdId", "h.id")
+    .where("a.id", "=", image)
+    .where("a.deletedAt", "is", null)
+    .where("h.type", "=", "PERSONAL")
+    .where("m.userId", "=", userId)
+    .where("m.status", "=", "ACTIVE")
+    .select(["a.id", "a.householdId"])
+    .executeTakeFirst();
+  return { image: null, imageAttachment: attachment ? { householdId: attachment.householdId, attachmentId: attachment.id } : null };
 }

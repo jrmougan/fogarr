@@ -1,5 +1,7 @@
 // API pública de `@/core/rate-limit`: límite de peticiones persistente (`core_rate_limit`).
 export {
+  ATTACHMENT_GUEST_UPLOAD_RULE,
+  ATTACHMENT_UPLOAD_RULE,
   clientKey,
   consumeRateLimit,
   INVITE_CLAIM_RULE,

@@ -2,6 +2,12 @@ import { z } from "zod";
 import { base, householdParams, householdRoute } from "./base";
 import { pageOf } from "./pagination";
 import {
+  attachmentContentInputSchema,
+  attachmentContentOutputSchema,
+  attachmentListInputSchema,
+  attachmentRemoveOutputSchema,
+  attachmentSchema,
+  attachmentUploadInputSchema,
   changePasswordInputSchema,
   changePasswordOutputSchema,
   householdCreateInputSchema,
@@ -43,7 +49,7 @@ import {
  * TODO(core): añadir, al implementar cada servicio, el resto de procedimientos de
  * docs/spec/01-nucleo.md, apartado 5: `me.remove`, `devices`, `households.setType/remove/
  * transferOwnership`, `members.leaveCheck/…ModuleAccess/setPreferences`,
- * `modules.…Settings`, `attachments`, `reminders`, `calendar`, `notifications`, `activity`,
+ * `modules.…Settings`, `attachments.link/unlink`, `reminders`, `calendar`, `notifications`, `activity`,
  * `search`, `entities`, `costs`, `exports`, `sync`, `realtime`.
  */
 
@@ -58,6 +64,7 @@ const HOUSEHOLD_FULL = { status: 409, message: "El hogar ha alcanzado el máximo
 const memberParams = householdParams.extend({ memberId: z.string().min(1).max(64) });
 const inviteParams = householdParams.extend({ inviteId: z.string().min(1).max(64) });
 const moduleParams = householdParams.extend({ moduleId: z.string().min(1).max(64) });
+const attachmentParams = householdParams.extend({ attachmentId: z.string().min(1).max(64) });
 
 export const coreContract = {
   meta: {
@@ -95,7 +102,7 @@ export const coreContract = {
     // Solo la cuenta del actor: la ruta no lleva identificador de usuario.
     update: base
       .meta({ since: 5 })
-      .route({ method: "PATCH", path: "/me", summary: "Cambia el nombre, el avatar (un emoji) o el idioma de mi cuenta" })
+      .route({ method: "PATCH", path: "/me", summary: "Cambia el nombre, el avatar (un emoji o una imagen) o el idioma de mi cuenta" })
       .input(meUpdateInputSchema)
       .output(meSchema),
     // Exige SESIÓN WEB (ni dispositivo ni clave de API) y la contraseña actual (RF-NUC-13).
@@ -260,6 +267,49 @@ export const coreContract = {
       .route({ method: "PUT", path: householdRoute("/modules/{moduleId}"), summary: "Activa o desactiva un módulo en el hogar" })
       .input(moduleParams.extend(moduleSetInputSchema.shape))
       .output(householdModuleSchema),
+  },
+  attachments: {
+    // ÚNICA entrada de ficheros (RF-NUC-70), igual para la web y la aplicación: los
+    // procedimientos de los módulos reciben `attachmentIds`, nunca ficheros. Acepta la
+    // cabecera `Idempotency-Key`: repetir la subida devuelve el mismo adjunto.
+    upload: base
+      .meta({ module: "core", permission: "core.attachment.upload", since: 6, offline: true })
+      .errors({
+        PAYLOAD_TOO_LARGE: { status: 413, message: "El fichero es demasiado grande" },
+        UNSUPPORTED_FILE_TYPE: { status: 422, message: "Tipo de fichero no admitido" },
+      })
+      .route({
+        method: "POST",
+        path: householdRoute("/attachments"),
+        successStatus: 201,
+        summary: "Sube un fichero (JPEG, PNG, WebP o PDF, según su contenido); multipart/form-data",
+      })
+      .input(householdParams.extend(attachmentUploadInputSchema.shape))
+      .output(attachmentSchema),
+    // «Acceso a la entidad»: la guarda solo exige ser miembro; el servicio exige además el
+    // módulo de la entidad activo y accesible para el miembro (RF-NUC-36).
+    list: base
+      .meta({ module: "core", permission: "core.household.read", since: 6 })
+      .route({ method: "GET", path: householdRoute("/attachments"), summary: "Adjuntos enlazados a una entidad" })
+      .input(householdParams.extend(attachmentListInputSchema.shape))
+      .output(pageOf(attachmentSchema)),
+    // Contenido binario (RF-NUC-71). No hay URL públicas ni firmadas: siempre con actor y hogar.
+    content: base
+      .meta({ module: "core", permission: "core.household.read", since: 6 })
+      .route({
+        method: "GET",
+        path: householdRoute("/attachments/{attachmentId}/content"),
+        outputStructure: "detailed",
+        summary: "Contenido de un adjunto: el original o su miniatura (?variant=thumb)",
+      })
+      .input(attachmentParams.extend(attachmentContentInputSchema.shape))
+      .output(attachmentContentOutputSchema),
+    // Borrado lógico (RF-NUC-74): propio, o de cualquiera con rol `ADMIN` o superior.
+    remove: base
+      .meta({ module: "core", permission: "core.attachment.delete", since: 6 })
+      .route({ method: "DELETE", path: householdRoute("/attachments/{attachmentId}"), summary: "Borra un adjunto" })
+      .input(attachmentParams)
+      .output(attachmentRemoveOutputSchema),
   },
 };
 

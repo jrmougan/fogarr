@@ -35,6 +35,13 @@ export const REGISTER_RULE: RateLimitRule = { limit: 10, windowMs: 10 * 60_000 }
 export const PASSWORD_CHANGE_RULE: RateLimitRule = { limit: 5, windowMs: 15 * 60_000 };
 /** Canje de un enlace de restablecimiento: 10 por IP en 10 minutos (RNF-NUC-02). */
 export const PASSWORD_RESET_RULE: RateLimitRule = { limit: 10, windowMs: 10 * 60_000 };
+/**
+ * Subida de adjuntos: 30 por minuto y USUARIO (docs/spec/01-nucleo.md, RF-NUC-70). Es lo que
+ * acota cuánto disco puede llenar una cuenta mientras no exista la cuota por hogar (RF-NUC-77, v1).
+ */
+export const ATTACHMENT_UPLOAD_RULE: RateLimitRule = { limit: 30, windowMs: 60_000 };
+/** Subidas de los invitados (`GUEST`): 50 al día por HOGAR, entre todos (03-tenancy-y-seguridad.md, apartado 7.7). */
+export const ATTACHMENT_GUEST_UPLOAD_RULE: RateLimitRule = { limit: 50, windowMs: 24 * 60 * 60_000 };
 
 /**
  * Clave de cliente a partir de su IP. IPv6 se agrupa por /64 (un mismo cliente dispone de

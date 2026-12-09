@@ -263,6 +263,12 @@
       },
       "registerJoins": "Al crear la cuenta te unes al hogar que te invita. Tendrás además un hogar personal, solo para ti"
     },
+    "attachments": {
+      "choose": "Subir un fichero",
+      "chooseImage": "Subir una imagen",
+      "uploading": "Subiendo…",
+      "failed": "No se ha podido subir el fichero"
+    },
     "account": {
       "title": "Mi cuenta",
       "open": "Mi cuenta",
@@ -275,6 +281,12 @@
       "avatar": "Avatar (un emoji)",
       "avatarHint": "Déjalo vacío para no usar ninguno",
       "avatarInvalid": "El avatar tiene que ser un único emoji",
+      "avatarImage": "Imagen de perfil",
+      "avatarImageHint": "Una imagen JPEG, PNG o WebP. Se guarda en tu hogar personal y sustituye al emoji",
+      "avatarImageAlt": "Tu imagen de perfil",
+      "avatarImageRemove": "Quitar la imagen",
+      "avatarImageRemoveTitle": "¿Quitar la imagen de perfil?",
+      "avatarImageRemoveBody": "La imagen se borra. Podrás subir otra cuando quieras",
       "locale": "Idioma",
       "localeHint": "El gallego y el inglés están a medias: lo que falta se muestra en español",
       "applyName": "Aplicar el nombre a mis hogares",
@@ -321,6 +333,8 @@
     "VALIDATION_ERROR": "Revisa los datos introducidos",
     "CLIENT_TOO_OLD": "Actualiza la aplicación para continuar",
     "RATE_LIMITED": "Demasiadas peticiones. Espera un momento",
+    "PAYLOAD_TOO_LARGE": "El fichero es demasiado grande",
+    "UNSUPPORTED_FILE_TYPE": "Ese tipo de fichero no se admite. Sube una imagen (JPEG, PNG o WebP) o un PDF",
     "SETUP_ALREADY_DONE": "La instalación ya se ha completado",
     "HOUSEHOLD_NOT_WRITABLE": "El hogar está archivado: no admite cambios",
     "INVALID_TRANSITION": "Ese cambio de estado no es posible",

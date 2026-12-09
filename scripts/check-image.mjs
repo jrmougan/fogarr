@@ -187,6 +187,52 @@ if (!args.has("--no-smoke")) {
     console.log(`image:check: memoria en reposo del servidor (RSS): ${rssMib} MiB (objetivo ≤ ${TARGET_RSS_MIB})`);
     if (rssMib > TARGET_RSS_MIB) warn(`la memoria en reposo (${rssMib} MiB) supera el objetivo de ${TARGET_RSS_MIB} MiB`);
 
+    // Adjuntos DENTRO del contenedor: instala, entra, sube una imagen (que `sharp` recodifica con
+    // sus bibliotecas nativas), la descarga y la borra, con el usuario sin privilegios y el
+    // volumen /data.
+    {
+      const origin = `http://localhost:${port}`;
+      const password = randomBytes(12).toString("hex");
+      const json = (body) => ({ method: "POST", headers: { "content-type": "application/json", origin }, body: JSON.stringify(body) });
+      const setup = await fetch(`${base}/api/v1/setup`, json({ name: "Comprobación", email: "check@fogarr.test", password, household: { name: "Casa", timezone: "Europe/Madrid", currency: "EUR", locale: "es" } }));
+      const { householdId } = await setup.json();
+      const signIn = await fetch(`${base}/api/auth/sign-in/email`, json({ email: "check@fogarr.test", password }));
+      const cookie = (signIn.headers.getSetCookie().find((value) => value.includes("fogarr_session=")) ?? "").split(";")[0];
+      if (setup.status !== 201 || signIn.status !== 200 || !cookie) throw new Error(`no se ha podido instalar o entrar (${setup.status}, ${signIn.status})`);
+      const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
+      const form = new FormData();
+      form.set("file", new File([png], "../../etc/foto.png", { type: "text/html" }));
+      const attachments = `/api/v1/households/${householdId}/attachments`;
+      let id = "";
+      await check("POST …/attachments (subida y recodificación con sharp)", attachments, (r, body) => {
+        const created = r.status === 201 ? JSON.parse(body) : {};
+        id = created.id ?? "";
+        return created.mimeType === "image/webp" && created.hasThumb === true ? null : `${r.status} ${body}`;
+      }, { method: "POST", headers: { origin, cookie }, body: form });
+      for (const variant of ["original", "thumb"]) {
+        const response = await fetch(`${base}${attachments}/${id}/content?variant=${variant}`, { headers: { cookie } });
+        const bytes = Buffer.from(await response.arrayBuffer());
+        const ok =
+          response.status === 200 &&
+          response.headers.get("content-type") === "image/webp" &&
+          response.headers.get("x-content-type-options") === "nosniff" &&
+          (response.headers.get("content-disposition") ?? "").startsWith("inline; filename=") &&
+          bytes.subarray(8, 12).toString("latin1") === "WEBP";
+        if (ok) console.log(`image:check: ok · GET …/content?variant=${variant} (WebP, nosniff)`);
+        else fail(`descarga del adjunto (${variant}): ${response.status} ${response.headers.get("content-type")}`);
+      }
+      await check("GET …/content sin sesión (401)", `${attachments}/${id}/content`, (r) => (r.status === 401 ? null : `${r.status}`));
+      // En el volumen: solo `attachments/<hogar>/<año>/<mes>/<id>[.thumb].webp`, del usuario del contenedor y sin permisos para otros.
+      const files = must("docker", [...compose, "exec", "-T", "app", "sh", "-c", "cd /data && find . -type f -exec stat -c '%u %a %n' {} + | sort -k3"]).split("\n");
+      const expected = new RegExp(`^${user} 600 \\./attachments/${householdId}/\\d{4}/\\d{2}/${id}(\\.thumb)?\\.webp$`);
+      if (files.length === 2 && files.every((line) => expected.test(line))) console.log("image:check: ok · ficheros en /data/attachments (2, del usuario sin privilegios, modo 600)");
+      else fail(`ficheros inesperados en /data: ${files.join(" | ")}`);
+      await check("DELETE …/attachments/{id}", `${attachments}/${id}`, (r) => (r.status === 200 ? null : `${r.status}`), { method: "DELETE", headers: { origin, cookie, "content-type": "application/json" }, body: "{}" });
+      await check("GET …/content tras borrar (404)", `${attachments}/${id}/content`, (r) => (r.status === 404 ? null : `${r.status}`), { headers: { cookie } });
+      const afterKb = Number(must("docker", [...compose, "exec", "-T", "app", "sh", "-c", "awk '/VmRSS/ { print $2 }' /proc/1/status"]));
+      console.log(`image:check: memoria del servidor tras procesar una imagen (RSS): ${Math.round(afterKb / 1024)} MiB`);
+    }
+
     // El arranque aplicó las migraciones con `fogarr migrate` y, repetido, no hace nada.
     const logs = run("docker", [...compose, "logs", "--no-color", "app"]);
     const startupLogs = `${logs.stdout}\n${logs.stderr}`;

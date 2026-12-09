@@ -68,6 +68,21 @@ export class RateLimitedError extends DomainError {
   readonly code = "RATE_LIMITED";
 }
 
+/** El fichero subido supera `FOGARR_MAX_UPLOAD_MB` (docs/spec/01-nucleo.md, RF-NUC-70). */
+export class PayloadTooLargeError extends DomainError {
+  readonly status = 413;
+  readonly code = "PAYLOAD_TOO_LARGE";
+}
+
+/**
+ * El contenido del fichero no es de un tipo admitido, digan lo que digan su extensión y su
+ * `Content-Type` (docs/spec/01-nucleo.md, RF-NUC-70).
+ */
+export class UnsupportedFileTypeError extends DomainError {
+  readonly status = 422;
+  readonly code = "UNSUPPORTED_FILE_TYPE";
+}
+
 export function isDomainError(error: unknown): error is DomainError {
   return error instanceof DomainError;
 }

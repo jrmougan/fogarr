@@ -23,7 +23,8 @@ fogarr son dos piezas:
 >   enlace que se genera en el servidor (más abajo). Faltan el emparejamiento de
 >   dispositivos y las claves de API.
 >   Dentro, la web sigue enseñando pantallas provisionales, sin datos.
-> - **Servicios del núcleo**: no existen adjuntos, recordatorios, notificaciones,
+> - **Servicios del núcleo**: existen los adjuntos (subida segura y descarga con control
+>   de acceso; solo los usa la imagen de perfil). No existen recordatorios, notificaciones,
 >   sincronización, tiempo real ni MCP (el servidor MCP para agentes no entra en la primera
 >   versión utilizable: llegará después). El trabajador en segundo plano es un hueco que
 >   arranca y para con el servidor pero no ejecuta nada (falta pg-boss).
@@ -37,9 +38,8 @@ fogarr son dos piezas:
 >   migraciones, pero ninguna pantalla la usa todavía (no hay cola de escrituras ni
 >   sincronización).
 > - **Migración desde killbill**: la herramienta valida y planifica, pero no carga datos.
-> - **Imagen Docker**: pesa 253 MB sin comprimir en `linux/arm64`; el objetivo es 350 MB
->   y el límite 450 MB. La medida es **sin** las dependencias que aún no están (pg-boss,
->   sharp…). Las cifras de memoria en una Raspberry Pi están sin medir.
+> - **Imagen Docker**: pesa 275 MB sin comprimir en `linux/arm64`; el objetivo es 350 MB
+>   y el límite 450 MB. La medida es **sin** las dependencias que aún no están (pg-boss…). Las cifras de memoria en una Raspberry Pi están sin medir.
 
 ## Módulos
 

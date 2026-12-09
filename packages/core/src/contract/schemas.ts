@@ -4,6 +4,11 @@ import { CREATABLE_HOUSEHOLD_TYPES } from "../kernel/household-policy";
 import { INVITE_MAX_USES, INVITE_ROLES, INVITE_STATUSES, REGISTRATION_POLICIES } from "../kernel/invite-policy";
 import { ASSIGNABLE_ROLES, MANAGED_MEMBER_ROLES } from "../kernel/member-policy";
 import { HOUSEHOLD_STATUSES, HOUSEHOLD_TYPES, MEMBER_ROLES, MEMBER_STATUSES } from "../kernel/roles";
+import {
+  ATTACHMENT_ROLES,
+  ATTACHMENT_STORED_TYPES,
+  ATTACHMENT_TITLE_MAX_LENGTH,
+} from "../lib/attachments";
 import { openEnum } from "../lib/open-enum";
 import { isSingleEmoji } from "../lib/text";
 
@@ -114,7 +119,13 @@ export const meSchema = z.object({
   id: z.string(),
   name: z.string(),
   email: z.string().nullable(),
+  /** Un emoji, o `null` (sin avatar, o con un avatar de imagen: `imageAttachment`). */
   image: z.string().nullable(),
+  /**
+   * @since 6 Avatar con imagen (RF-NUC-12): un adjunto del hogar PERSONAL del usuario, que se
+   * pide con `attachments.content`. `null` si no hay imagen.
+   */
+  imageAttachment: z.object({ householdId: z.string(), attachmentId: z.string() }).nullable().optional(),
   locale: z.string().nullable(),
   isInstanceAdmin: z.boolean(),
   /** Por antigüedad del hogar, el más antiguo primero. */
@@ -332,22 +343,33 @@ const passwordSchema = z.string().min(PASSWORD_MIN_LENGTH).max(PASSWORD_MAX_LENG
  * administración de la instancia y la desactivación NO se cambian por aquí: cualquier otro
  * campo del cuerpo se descarta sin leerlo.
  */
-export const meUpdateInputSchema = z.object({
-  name: z.string().trim().min(1).max(60).optional(),
-  /** Avatar: UN emoji; `null` lo quita. La imagen llegará con los adjuntos. */
-  image: z
-    .string()
-    .trim()
-    .refine(isSingleEmoji, { message: "Debe ser un único emoji" })
-    .nullable()
-    .optional(),
-  locale: z.enum(SETUP_LOCALES).optional(),
-  /**
-   * Con `name`: renombra también al usuario en sus hogares (sus miembros activos de hogares
-   * no archivados). Sin ello, los miembros que ya existen conservan su nombre.
-   */
-  applyNameToHouseholds: z.boolean().optional(),
-});
+export const meUpdateInputSchema = z
+  .object({
+    name: z.string().trim().min(1).max(60).optional(),
+    /** Avatar: UN emoji; `null` lo quita. Fijar un emoji retira el avatar de imagen. */
+    image: z
+      .string()
+      .trim()
+      .refine(isSingleEmoji, { message: "Debe ser un único emoji" })
+      .nullable()
+      .optional(),
+    /**
+     * @since 6 Avatar con imagen: el `id` de un adjunto que el propio usuario ha subido a su
+     * hogar PERSONAL; `null` lo quita. El adjunto anterior se borra. No se puede enviar a la
+     * vez que un emoji en `image`.
+     */
+    imageAttachmentId: z.string().min(1).max(64).nullable().optional(),
+    locale: z.enum(SETUP_LOCALES).optional(),
+    /**
+     * Con `name`: renombra también al usuario en sus hogares (sus miembros activos de hogares
+     * no archivados). Sin ello, los miembros que ya existen conservan su nombre.
+     */
+    applyNameToHouseholds: z.boolean().optional(),
+  })
+  .refine((input) => !(typeof input.image === "string" && typeof input.imageAttachmentId === "string"), {
+    message: "El avatar es un emoji o una imagen, no las dos cosas",
+    path: ["imageAttachmentId"],
+  });
 export type MeUpdateInput = z.infer<typeof meUpdateInputSchema>;
 
 /** `me.changePassword` (RF-NUC-13): la nueva sigue las reglas del asistente (10 a 128 caracteres). */
@@ -374,3 +396,73 @@ export type PasswordResetCompleteInput = z.infer<typeof passwordResetCompleteInp
 /** No abre sesión: quien restablece entra después con la contraseña nueva. */
 export const passwordResetCompleteOutputSchema = z.object({ reset: z.literal(true) });
 export type PasswordResetCompleteOutput = z.infer<typeof passwordResetCompleteOutputSchema>;
+
+// ---------------------------------------------------------------------------------------
+// Adjuntos (revisión 6; docs/spec/01-nucleo.md, apartados 3.8 y 5.3)
+
+/**
+ * Un adjunto. No lleva ruta ni URL: su contenido se pide con `attachments.content`. El
+ * nombre es el que dijo quien lo subió, ya saneado: es un texto para enseñar, nunca una ruta.
+ */
+export const attachmentSchema = z.object({
+  id: z.string(),
+  /** Tipo REAL almacenado: toda imagen se guarda como `image/webp`. */
+  mimeType: openEnum(ATTACHMENT_STORED_TYPES),
+  /** Tamaño del fichero almacenado (el que se descarga). */
+  sizeBytes: z.number().int(),
+  /** Medidas en píxeles; `null` si no es una imagen. */
+  width: z.number().int().nullable(),
+  height: z.number().int().nullable(),
+  /** Hay miniatura (`variant=thumb`): solo las imágenes. */
+  hasThumb: z.boolean(),
+  originalName: z.string(),
+  title: z.string().nullable(),
+  uploadedByMemberId: z.string().nullable(),
+  createdAt: z.string(),
+});
+export type Attachment = z.infer<typeof attachmentSchema>;
+
+/**
+ * `attachments.upload`: `multipart/form-data` con el fichero y, si acaso, un título. El
+ * tamaño y el tipo NO se validan aquí: los decide el servicio leyendo el contenido (413
+ * `PAYLOAD_TOO_LARGE`, 422 `UNSUPPORTED_FILE_TYPE`); la extensión y el `Content-Type` que
+ * diga el cliente se ignoran.
+ */
+export const attachmentUploadInputSchema = z.object({
+  file: z.file(),
+  title: z.string().trim().min(1).max(ATTACHMENT_TITLE_MAX_LENGTH).optional(),
+});
+export type AttachmentUploadInput = z.infer<typeof attachmentUploadInputSchema>;
+
+/** `attachments.list`: los adjuntos enlazados a UNA entidad (`EntityRef`), opcionalmente de un papel. */
+export const attachmentListInputSchema = z.object({
+  refModule: z.enum(["core", ...MODULE_IDS]),
+  refType: z.string().min(1).max(64),
+  refId: z.string().min(1).max(64),
+  role: z.enum(ATTACHMENT_ROLES).optional(),
+});
+export type AttachmentListInput = z.infer<typeof attachmentListInputSchema>;
+
+export const ATTACHMENT_VARIANTS = ["original", "thumb"] as const;
+export type AttachmentVariant = (typeof ATTACHMENT_VARIANTS)[number];
+
+export const attachmentContentInputSchema = z.object({
+  /** Por defecto, `original`. */
+  variant: z.enum(ATTACHMENT_VARIANTS).optional(),
+});
+
+/**
+ * `attachments.content`: el fichero, con las cabeceras que impiden que el navegador lo
+ * interprete como otra cosa. El `Content-Type` solo puede ser uno de la lista cerrada.
+ */
+export const attachmentContentOutputSchema = z.object({
+  headers: z.object({
+    "content-disposition": z.string(),
+    "cache-control": z.string(),
+    "x-content-type-options": z.literal("nosniff"),
+  }),
+  body: z.file().mime([...ATTACHMENT_STORED_TYPES]),
+});
+
+export const attachmentRemoveOutputSchema = z.object({ id: z.string(), removed: z.literal(true) });
+export type AttachmentRemoveOutput = z.infer<typeof attachmentRemoveOutputSchema>;

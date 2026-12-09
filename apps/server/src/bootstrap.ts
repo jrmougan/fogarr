@@ -3,6 +3,7 @@
 // (02-arquitectura-modular.md, apartado 3.5). No abre conexiones ni puertos.
 import type { JobDef } from "@/core/kernel";
 import { insecureUrlWarning, publicConfigOf, SERVER_VERSION, toAuthEnv, toRuntimeEnv, type Env } from "@/core/config";
+import { configureAttachments, LocalStorage } from "@/core/attachments";
 import { createAuthHttpHandler, createAuthService, createResolveActor } from "@/core/auth";
 import { disconnectRootDb, pingDb } from "@/core/db/root";
 import { loadHouseholdContext } from "@/core/households";
@@ -35,6 +36,15 @@ export async function bootstrap(registry: ModuleRegistry, env: Env): Promise<Boo
   const auth = createAuthService(toAuthEnv(env));
   const cookieWarning = insecureUrlWarning(env);
   if (cookieWarning) logger.warn(cookieWarning);
+
+  // Adjuntos: almacén en disco bajo `FOGARR_DATA_DIR` y entidades de los módulos. Crear el
+  // almacén no toca el disco: las carpetas se crean con la primera subida.
+  configureAttachments({
+    storage: new LocalStorage(env.FOGARR_DATA_DIR),
+    maxUploadBytes: env.FOGARR_MAX_UPLOAD_MB * 1024 * 1024,
+    descriptors: registry.descriptors,
+    resolver: (moduleId, entityType) => registry.get(moduleId)?.resolvers[entityType],
+  });
 
   const routers: ModuleRouters = Object.fromEntries(
     await Promise.all(

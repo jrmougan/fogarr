@@ -8,18 +8,25 @@ import { isSingleEmoji } from "@fogarr/core/lib/text";
 import { errorStatus, errorText } from "@/core/api";
 import type { Session } from "@/core/auth";
 import { chooseLocale, getLocale } from "@/core/i18n";
-import { Button, Card, CheckboxField, SelectField, TextField } from "@/ui";
+import { Button, Card, CheckboxField, ConfirmDialog, SelectField, TextField } from "@/ui";
+import { AttachmentImage } from "./attachment-image";
+import { AttachmentUploader } from "./attachment-uploader";
 import { localeName } from "./intl-options";
 
 /**
- * Perfil de la cuenta (RF-NUC-12): nombre, avatar (un emoji) e idioma. Al cambiar el idioma
- * la interfaz cambia sin recargar la página. El correo se muestra, pero no se edita aquí.
+ * Perfil de la cuenta (RF-NUC-12): nombre, avatar (un emoji o una imagen) e idioma. Al
+ * cambiar el idioma la interfaz cambia sin recargar la página. El correo se muestra, pero no
+ * se edita aquí. La imagen es un adjunto del hogar personal y se guarda en cuanto se sube.
  */
 export function AccountProfilePage({ session }: { session: Session }) {
   const t = useTranslations();
   const router = useRouter();
   const queryClient = useQueryClient();
   const update = useUpdateMe();
+  const avatarImage = useUpdateMe();
+  const [confirmRemove, setConfirmRemove] = useState(false);
+  const personalHouseholdId = session.households.find((household) => household.type === "PERSONAL" && household.status === "ACTIVE")?.id ?? null;
+  const image = session.imageAttachment ?? null;
   const [name, setName] = useState(session.name);
   const [avatar, setAvatar] = useState(session.image ?? "");
   const [locale, setLocale] = useState<Locale>(session.locale && isLocale(session.locale) ? session.locale : getLocale());
@@ -28,12 +35,25 @@ export function AccountProfilePage({ session }: { session: Session }) {
   const emoji = avatar.trim();
   const avatarInvalid = emoji.length > 0 && !isSingleEmoji(emoji);
 
+  /** Fija (o quita, con `null`) la imagen de perfil: se guarda al momento, sin esperar al botón del formulario. */
+  async function setImage(attachmentId: string | null): Promise<void> {
+    try {
+      await avatarImage.mutateAsync({ imageAttachmentId: attachmentId });
+    } catch {
+      return; // el error queda en `avatarImage.error`
+    }
+    if (attachmentId !== null) setAvatar("");
+    await router.invalidate();
+  }
+
   async function submit(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
     if (update.isPending || avatarInvalid) return;
     setSaved(false);
     try {
-      await update.mutateAsync({ name: name.trim(), image: emoji || null, locale, ...(applyName ? { applyNameToHouseholds: true } : {}) });
+      // Con una imagen puesta y sin emoji escrito, el avatar no se toca: mandar `image: null` la borraría.
+      const avatarChange = emoji || !image ? { image: emoji || null } : {};
+      await update.mutateAsync({ name: name.trim(), ...avatarChange, locale, ...(applyName ? { applyNameToHouseholds: true } : {}) });
     } catch {
       return; // el error queda en `update.error`
     }
@@ -66,6 +86,26 @@ export function AccountProfilePage({ session }: { session: Session }) {
             {t("core.account.avatarInvalid")}
           </p>
         ) : null}
+        {personalHouseholdId ? (
+          <div className="flex flex-col gap-2" data-testid="account-avatar-image">
+            <span className="text-sm font-medium">{t("core.account.avatarImage")}</span>
+            <span className="text-sm text-muted">{t("core.account.avatarImageHint")}</span>
+            {image ? <AttachmentImage householdId={image.householdId} attachmentId={image.attachmentId} alt={t("core.account.avatarImageAlt")} className="size-24" /> : null}
+            <div className="flex flex-wrap items-start gap-2">
+              <AttachmentUploader householdId={personalHouseholdId} accept="image" disabled={avatarImage.isPending} onUploaded={(attachment) => setImage(attachment.id)} />
+              {image ? (
+                <Button variant="ghost" disabled={avatarImage.isPending} onClick={() => setConfirmRemove(true)} data-testid="account-avatar-image-remove">
+                  {t("core.account.avatarImageRemove")}
+                </Button>
+              ) : null}
+            </div>
+            {avatarImage.isError ? (
+              <p role="alert" className="text-sm text-danger" data-testid="account-avatar-image-error">
+                {errorText(avatarImage.error) ?? t("core.server.unreachable")}
+              </p>
+            ) : null}
+          </div>
+        ) : null}
         <SelectField
           label={t("core.account.locale")}
           hint={t("core.account.localeHint")}
@@ -96,6 +136,21 @@ export function AccountProfilePage({ session }: { session: Session }) {
           {update.isPending ? t("core.account.saving") : t("common.save")}
         </Button>
       </form>
+      <ConfirmDialog
+        open={confirmRemove}
+        title={t("core.account.avatarImageRemoveTitle")}
+        confirmLabel={t("core.account.avatarImageRemove")}
+        cancelLabel={t("common.cancel")}
+        danger
+        pending={avatarImage.isPending}
+        onCancel={() => setConfirmRemove(false)}
+        onConfirm={() => {
+          setConfirmRemove(false);
+          void setImage(null);
+        }}
+      >
+        {t("core.account.avatarImageRemoveBody")}
+      </ConfirmDialog>
     </Card>
   );
 }
