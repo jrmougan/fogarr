@@ -1,14 +1,79 @@
-/**
- * Sesión de la web.
- *
- * TODO(core/auth): PENDIENTE. Con Better Auth, `loadSession` consultará la sesión de la
- * cookie (`/api/auth/get-session`) y devolverá `null` si no la hay; la guarda de
- * `routes/_app/route.tsx` redirige entonces a `/login`. Hoy el esqueleto no tiene
- * autenticación: siempre devuelve la sesión de muestra, que solo da acceso al hogar de
- * muestra (`/h/preview`), construido en el navegador sin datos del servidor.
- */
-export type Session = { kind: "preview" } | { kind: "user"; userId: string };
+import type { QueryClient } from "@tanstack/react-query";
+import type { Me } from "@fogarr/core/contract";
+import { errorStatus, SESSION_PROBE, type ApiQueryUtils } from "@/core/api";
 
-export async function loadSession(): Promise<Session | null> {
-  return { kind: "preview" };
+/** Lo que estas funciones necesitan del contexto del enrutador. */
+export interface SessionContext {
+  queryClient: QueryClient;
+  api: ApiQueryUtils;
+}
+
+/** Sesión de la web: el usuario de la cookie y sus hogares (`GET /api/v1/me`). */
+export type Session = Me;
+
+/**
+ * Sesión actual, o `null` si no hay (la API responde 401). La cookie es `HttpOnly`: la web
+ * no puede leerla, así que la única forma de saber si hay sesión es preguntar a la API.
+ * Cualquier otro fallo (sin red, 5xx) se propaga: no es «sin sesión».
+ */
+export async function loadSession(context: SessionContext): Promise<Session | null> {
+  try {
+    return await context.queryClient.fetchQuery({
+      ...context.api.core.me.get.queryOptions({ input: {}, staleTime: 60_000 }),
+      meta: { [SESSION_PROBE]: true },
+    });
+  } catch (error) {
+    if (errorStatus(error) === 401) return null;
+    throw error;
+  }
+}
+
+/**
+ * ¿Falta completar el asistente de instalación? (RF-NUC-02). Una instalación completada no
+ * vuelve atrás: la respuesta `false` se recuerda mientras dure la página.
+ */
+export async function loadSetupRequired(context: SessionContext): Promise<boolean> {
+  const options = context.api.core.setup.status.queryOptions({ input: {} });
+  const cached = context.queryClient.getQueryData(options.queryKey);
+  if (cached && !cached.required) return false;
+  const status = await context.queryClient.fetchQuery({ ...options, staleTime: 0 });
+  return status.required;
+}
+
+/** Tras completar el asistente: ya no hace falta, y hay una sesión nueva que leer. */
+export function markSetupDone(context: SessionContext): void {
+  context.queryClient.setQueryData(context.api.core.setup.status.queryOptions({ input: {} }).queryKey, { required: false });
+  resetSession(context);
+}
+
+/** Olvida todo lo leído con la sesión anterior (al entrar, al salir y ante un 401). */
+export function resetSession(context: SessionContext): void {
+  const setupKey = context.api.core.setup.status.queryOptions({ input: {} }).queryKey;
+  const setup = context.queryClient.getQueryData(setupKey);
+  context.queryClient.clear();
+  if (setup) context.queryClient.setQueryData(setupKey, setup);
+}
+
+/** Hogar al que lleva `/`: el `HOME` más antiguo; si no hay, el primero (el personal). */
+export function defaultHouseholdId(session: Session): string | null {
+  const active = session.households.filter((household) => household.status === "ACTIVE");
+  return (active.find((household) => household.type === "HOME") ?? active[0] ?? session.households[0])?.id ?? null;
+}
+
+/**
+ * Destino tras iniciar sesión, tomado de `?redirect=`. Solo rutas internas: un valor que
+ * pueda salir de este origen (`//otra.web`, `https://…`, `/\otra.web`) se descarta.
+ */
+export function safeRedirect(value: unknown): string | null {
+  if (typeof value !== "string" || !value.startsWith("/") || value.startsWith("//") || value.includes("\\")) return null;
+  // Caracteres de control (tabuladores, saltos de línea): los navegadores los quitan al resolver la URL.
+  if ([...value].some((char) => char.charCodeAt(0) < 0x20 || char.charCodeAt(0) === 0x7f)) return null;
+  try {
+    const url = new URL(value, "https://fogarr.invalid");
+    if (url.origin !== "https://fogarr.invalid") return null;
+    if (url.pathname === "/login" || url.pathname === "/setup") return null;
+    return `${url.pathname}${url.search}${url.hash}`;
+  } catch {
+    return null;
+  }
 }

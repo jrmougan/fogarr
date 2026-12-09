@@ -6,8 +6,10 @@
 import { randomUUID } from "node:crypto";
 import { createId } from "@fogarr/core/lib/ids";
 import type { HouseholdType, MemberRole } from "@fogarr/core/kernel";
-import { getRootDb } from "@/core/db/root";
+import { createDatabase, disconnectRootDb, getRootDb } from "@/core/db/root";
 import { getDatabaseUrl } from "@/core/config";
+import { loadInstalledMigrations } from "../../../scripts/migrate/files";
+import { runMigrations } from "../../../scripts/migrate/runner";
 
 /**
  * ¿Hay base de datos para las pruebas de integración? En local, sin DATABASE_URL, las
@@ -86,4 +88,53 @@ export async function removeTestHouseholds(households: readonly TestHousehold[])
     .deleteFrom("core_user")
     .where("id", "in", households.map((item) => item.userId))
     .execute();
+}
+
+/**
+ * Kysely sin acotar, para que una prueba de integración de fuera de `core/**` prepare o
+ * compruebe filas directamente (usuarios, sesiones). Solo para pruebas.
+ */
+export function integrationDb(): ReturnType<typeof getRootDb> {
+  return getRootDb();
+}
+
+export interface FreshDatabase {
+  url: string;
+  /** Cierra el pool del proceso, borra la base de datos y restaura `DATABASE_URL`. */
+  drop(): Promise<void>;
+}
+
+/**
+ * Base de datos RECIÉN CREADA y migrada, y `DATABASE_URL` del proceso apuntando a ella: para
+ * las pruebas que necesitan una instalación vacía (el asistente solo funciona sin usuarios)
+ * sin borrar nada de la base de datos compartida. El usuario de `DATABASE_URL` necesita
+ * permiso CREATEDB.
+ */
+export async function useFreshDatabase(prefix = "fogarr_test"): Promise<FreshDatabase> {
+  const adminUrl = getDatabaseUrl();
+  if (!adminUrl) throw new Error("useFreshDatabase necesita DATABASE_URL");
+  const name = `${prefix}_${randomUUID().replaceAll("-", "").slice(0, 12)}`;
+  const admin = async (statement: string) => {
+    const handle = createDatabase(adminUrl);
+    try {
+      await handle.pool.query(statement);
+    } finally {
+      await handle.db.destroy();
+    }
+  };
+  await admin(`CREATE DATABASE "${name}"`);
+  const target = new URL(adminUrl);
+  target.pathname = `/${name}`;
+  const url = target.toString();
+  await runMigrations({ connectionString: url, migrations: loadInstalledMigrations(), serverVersion: "test", log: () => {} });
+  await disconnectRootDb();
+  process.env["DATABASE_URL"] = url;
+  return {
+    url,
+    async drop() {
+      await disconnectRootDb();
+      process.env["DATABASE_URL"] = adminUrl;
+      await admin(`DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`);
+    },
+  };
 }

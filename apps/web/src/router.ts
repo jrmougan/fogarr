@@ -1,5 +1,6 @@
 import { createRouter } from "@tanstack/react-router";
-import { api, queryClient } from "@/core/api";
+import { api, onUnauthorized, queryClient } from "@/core/api";
+import { resetSession } from "@/core/auth";
 import type { RouterContext } from "@/core/household";
 import { webRegistry } from "@/modules/registry";
 import { routeTree } from "./routeTree.gen";
@@ -11,6 +12,15 @@ export const router = createRouter({
   context,
   defaultPreload: "intent",
   scrollRestoration: true,
+});
+
+// Un 401 de la API con la web ya abierta (sesión caducada, cerrada o revocada): se olvida
+// lo leído y se vuelve a `/login`, recordando dónde estaba el usuario.
+onUnauthorized(() => {
+  const { pathname, href } = router.state.location;
+  if (pathname === "/login" || pathname === "/setup") return;
+  resetSession(context);
+  void router.navigate({ to: "/login", search: { redirect: href }, replace: true });
 });
 
 declare module "@tanstack/react-router" {

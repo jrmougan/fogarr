@@ -1,8 +1,14 @@
 import { defineConfig, devices } from "@playwright/test";
+import { ADMIN_STATE } from "./e2e/support/account";
 
 // Pruebas de extremo a extremo de la web contra el SERVIDOR REAL compilado, que sirve la
 // web compilada (lo mismo que hace la imagen). Requiere `pnpm build` antes: lo hace
 // `pnpm test:e2e` desde la raíz.
+//
+// Necesita un PostgreSQL con una base de datos MIGRADA y VACÍA (`DATABASE_URL` +
+// `pnpm db:migrate`): el proyecto `setup` recorre primero el asistente de instalación y
+// deja la sesión del administrador para los demás. Si la base de datos ya tiene usuarios
+// de una ejecución anterior, el asistente se omite (con aviso) y solo se inicia sesión.
 const PORT = Number(process.env["E2E_PORT"] ?? 3210);
 const baseURL = `http://127.0.0.1:${PORT}`;
 
@@ -15,8 +21,9 @@ export default defineConfig({
   reporter: process.env["CI"] ? [["github"], ["list"]] : "list",
   use: { baseURL, trace: "retain-on-failure", locale: "es-ES" },
   projects: [
-    { name: "chromium", use: { ...devices["Desktop Chrome"] } },
-    { name: "mobile", use: { ...devices["Pixel 7"] } },
+    { name: "setup", testMatch: /auth\.setup\.ts$/, use: { ...devices["Desktop Chrome"] } },
+    { name: "chromium", dependencies: ["setup"], use: { ...devices["Desktop Chrome"], storageState: ADMIN_STATE } },
+    { name: "mobile", dependencies: ["setup"], use: { ...devices["Pixel 7"], storageState: ADMIN_STATE } },
   ],
   webServer: {
     command: "node ../server/dist/main.js",
@@ -30,8 +37,10 @@ export default defineConfig({
       FOGARR_WEB_DIR: "dist",
       FOGARR_INSTANCE_NAME: "Casa de pruebas",
       FOGARR_LOG_LEVEL: "warn",
-      // Valores solo para estas pruebas. Las pantallas del esqueleto no leen la base de
-      // datos; si hay un PostgreSQL de pruebas (CI), se usa.
+      // La dirección de las pruebas es http://127.0.0.1: sin esto la cookie de sesión
+      // llevaría `Secure` y el navegador no la guardaría.
+      FOGARR_INSECURE_COOKIES: "true",
+      // Valores solo para estas pruebas.
       FOGARR_SECRET: "e2e-0123456789abcdef0123456789abcdef0123456789",
       DATABASE_URL: process.env["DATABASE_URL"] ?? "postgresql://fogarr:e2e-only-0123456789@127.0.0.1:5432/fogarr_e2e",
     },

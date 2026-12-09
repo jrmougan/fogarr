@@ -13,11 +13,22 @@ const ALLOWED_CONTENT_TYPES = ["application/json", "multipart/form-data"];
 
 export type CsrfVerdict = { ok: true } | { ok: false; reason: "origin" | "content-type" };
 
-export function checkCsrf(request: Request, publicOrigin: string): CsrfVerdict {
+export interface CsrfOptions {
+  /**
+   * Exige el origen propio en TODA mutación, lleve o no cookie o `Authorization`. Es el modo
+   * de `/api/auth/*`: esas rutas solo las usa la web y son las que FIJAN la cookie, así que
+   * otra web tampoco debe poder iniciar una sesión en el navegador de la víctima («login CSRF»).
+   */
+  always?: boolean;
+}
+
+export function checkCsrf(request: Request, publicOrigin: string, options: CsrfOptions = {}): CsrfVerdict {
   if (SAFE_METHODS.has(request.method.toUpperCase())) return { ok: true };
-  // Si hay cabecera `Authorization`, la cookie se ignora (05-clientes-y-api.md, apartado 4.6).
-  if (request.headers.has("authorization")) return { ok: true };
-  if (!request.headers.has("cookie")) return { ok: true };
+  if (!options.always) {
+    // Si hay cabecera `Authorization`, la cookie se ignora (05-clientes-y-api.md, apartado 4.6).
+    if (request.headers.has("authorization")) return { ok: true };
+    if (!request.headers.has("cookie")) return { ok: true };
+  }
 
   // (2) `Origin` igual al origen de FOGARR_URL; si el navegador no la envía, se exige
   //     `Sec-Fetch-Site: same-origin`.

@@ -190,24 +190,32 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
 
 ## Pendiente importante (no lo des por hecho)
 
-- **Autenticación**: no existe. `resolveActor` rechaza toda credencial; solo funcionan las
-  rutas públicas (`/api/health`, `/api/v1/meta`, `/api/v1/openapi.json`). Faltan Better
-  Auth (`/api/auth/*` responde 404), emparejamiento de dispositivos y claves de API. En la
-  web, `loadSession()` devuelve siempre una sesión de muestra y `/h/preview` es un hogar
-  construido en el navegador.
+- **Autenticación**: existe SOLO la de la web con correo y contraseña: asistente `/setup`
+  (`core.setup.status` / `core.setup.run`), inicio y cierre de sesión con Better Auth
+  (`core/auth/auth.ts`, sobre el `Pool` del proceso) y `core.me.get`. De `/api/auth/*` solo
+  se exponen `POST /sign-in/email` y `POST /sign-out` (lista blanca en `core/auth/http.ts`);
+  cualquier otra ruta de Better Auth responde 404 hasta que su cambio la abra. Faltan:
+  registro e invitaciones, cambio y restablecimiento de contraseña, sesiones activas, 2FA,
+  SSO, emparejamiento de dispositivos y claves de API (`resolveActor` rechaza todo
+  `Authorization: Bearer`), y desactivar usuarios (la columna existe y `resolveActor` la
+  respeta, pero nadie la escribe). `/h/preview` sigue siendo un hogar construido en el
+  navegador, ahora solo visible con sesión. La aplicación móvil no tiene sesión.
 - Servicios del núcleo sin implementar: eventos, trabajos (pg-boss; `@/core/jobs` es un
   hueco con el ciclo de vida), tiempo real, sincronización, adjuntos, recordatorios,
   notificaciones, calendario, actividad, costes, búsqueda, MCP (`/api/mcp` responde 404),
-  límite de peticiones e idempotencia.
+  idempotencia y el límite de peticiones GENERAL (`@/core/rate-limit` solo lo aplican hoy
+  el inicio de sesión y el asistente). El asistente crea los hogares sin emitir
+  `core.household.created` (no hay bus de eventos).
 - Órdenes de la CLI pendientes: `worker`, `backup`, `restore`, `user`, `household`.
 - Las migraciones de los módulos son mínimas (de una a tres tablas por módulo); el resto
   de tablas de cada especificación está pendiente.
 - Row Level Security de PostgreSQL: **políticas escritas, sin exigirlas**
-  (`docs/decisiones/0008-decisiones-de-alcance.md`; criterio en
-  `docs/arquitectura/03-tenancy-y-seguridad.md`, apartado 4). Hoy ninguna migración lleva
-  política: llegan con el cambio de autenticación web y, desde entonces, toda migración que
-  cree una tabla de hogar incluye la suya. El servidor sigue con un único rol de base de
-  datos y no las activa.
+  (`docs/decisiones/0008-decisiones-de-alcance.md`; forma exacta en
+  `docs/arquitectura/03-tenancy-y-seguridad.md`, apartado 4). Todas las tablas de hogar
+  tienen su política (`<tabla>_household_isolation`; migraciones `0002_household_rls` de cada
+  propietario) y `core/db/tenant.test.ts` falla si a una tabla `tenant` o `catalog` le falta.
+  Ninguna tabla tiene `ENABLE ROW LEVEL SECURITY`: PostgreSQL las ignora. El servidor sigue
+  con un único rol de base de datos y nadie fija `fogarr.household_id`.
 - Alcance decidido el 2026-12-08 (`docs/decisiones/0008-decisiones-de-alcance.md`): el
   servidor MCP, «pasar a compartido» y «cerrar para liquidar» son **v1**, no MVP; los
   hogares efímeros con invitados (`EPHEMERAL`, `GUEST`, `FOGARR_EPHEMERAL_ENABLED`) están
@@ -216,18 +224,19 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   la fase 4).
 - Web: sin selector de idioma (con el navegador en `en` o `gl` se muestra entera en
   español hasta que esos idiomas estén traducidos), sin entradas de navegación secundarias,
-  sin recarga automática cuando falla la carga de un fragmento tras una actualización; un único bloque de JavaScript inicial de unos 575 kB sin trocear por
+  sin recarga automática cuando falla la carga de un fragmento tras una actualización; un único bloque de JavaScript inicial de unos 620 kB sin trocear por
   biblioteca.
 - Aplicación: la base SQLite local (`core/db`) no la abre nadie todavía.
-- Trazabilidad: ninguna prueba cita todavía un requisito (`pnpm spec:check` da 0 de 439).
+- Trazabilidad: solo RF-NUC-02 y RF-NUC-11 tienen pruebas que los citan (`pnpm spec:check`
+  da 2 de 439).
   Política de IA para contribuciones y formularios de incidencias: no existen; se añadirán
   cuando haya colaboradores externos.
 - El importador de killbill solo tiene opciones, fases, simulación, parte del control
   previo e informe; no transforma ni carga datos.
-- Imagen Docker: 229 MB (amd64) / 248 MB (arm64); objetivo 350 MB,
-  límite 450 MB. Memoria en reposo: 84 MiB (arm64). La medida es del esqueleto, sin
-  Better Auth, pg-boss, `sharp` ni el SDK de MCP (`docs/arquitectura/01-stack.md`,
-  apartado 6). Ya no lleva la CLI de Prisma (antes: 414 / 433 MB).
+- Imagen Docker: 253 MB (arm64), ya con Better Auth; objetivo 350 MB, límite 450 MB.
+  Memoria en reposo: 92 MiB (arm64). En amd64 falta volver a medir (antes de Better Auth:
+  229 MB). Aún sin pg-boss, `sharp` ni el SDK de MCP (`docs/arquitectura/01-stack.md`,
+  apartado 6).
 - La web NO lleva *service worker* ni funciona sin conexión, **por diseño** (`01-stack.md`,
   apartado 2): no es un pendiente.
 

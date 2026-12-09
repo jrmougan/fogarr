@@ -45,6 +45,12 @@ export class PolicyError extends DomainError {
   }
 }
 
+/** Demasiados intentos (límite de peticiones). `data.retryAfterSeconds` dice cuánto esperar. */
+export class RateLimitedError extends DomainError {
+  readonly status = 429;
+  readonly code = "RATE_LIMITED";
+}
+
 export function isDomainError(error: unknown): error is DomainError {
   return error instanceof DomainError;
 }

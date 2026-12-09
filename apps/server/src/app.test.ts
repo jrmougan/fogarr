@@ -33,6 +33,7 @@ async function makeApp(overrides: Partial<RuntimeEnv> = {}, dbUp = true) {
     apiHandler: createApiHandler(
       {
         resolveActor: async () => null,
+        auth: { hashPassword: async () => "hash", signIn: async () => [] },
         loadHouseholdContext: async () => {
           throw new Error("no se usa");
         },

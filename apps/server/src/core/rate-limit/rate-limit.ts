@@ -1,0 +1,83 @@
+import { sql } from "kysely";
+import { getRootDb } from "@/core/db/root";
+
+/** Regla de un límite: como mucho `limit` intentos por ventana deslizante de `windowMs`. */
+export interface RateLimitRule {
+  limit: number;
+  windowMs: number;
+}
+
+export interface RateLimitVerdict {
+  allowed: boolean;
+  /** Segundos hasta que tiene sentido reintentar (cabecera `Retry-After`); 0 si se permite. */
+  retryAfterSeconds: number;
+}
+
+/** Inicio de sesión: 10 intentos por IP en 5 minutos (docs/spec/01-nucleo.md, RF-NUC-11). */
+export const SIGN_IN_RULE: RateLimitRule = { limit: 10, windowMs: 5 * 60_000 };
+/** Asistente de instalación: mismo tope por IP (RNF-NUC-02). */
+export const SETUP_RULE: RateLimitRule = { limit: 10, windowMs: 5 * 60_000 };
+
+/**
+ * Clave de cliente a partir de su IP. IPv6 se agrupa por /64 (un mismo cliente dispone de
+ * todo el prefijo) y una IPv4 incrustada en IPv6 cuenta como esa IPv4. Sin IP conocida
+ * (pruebas en memoria) todos comparten la clave `unknown`: falla hacia el lado estricto.
+ */
+export function clientKey(ip: string | null): string {
+  if (!ip) return "unknown";
+  const value = ip.trim().toLowerCase();
+  const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(value);
+  if (mapped?.[1]) return mapped[1];
+  if (!value.includes(":")) return value;
+  const [head = "", tail = ""] = value.split("%")[0]?.split("::") ?? [];
+  const left = head ? head.split(":") : [];
+  const right = tail ? tail.split(":") : [];
+  const groups = value.includes("::") ? [...left, ...Array<string>(Math.max(0, 8 - left.length - right.length)).fill("0"), ...right] : left;
+  return `${groups.slice(0, 4).map((group) => group.replace(/^0+(?=.)/, "")).join(":")}::/64`;
+}
+
+/**
+ * Veredicto de ventana deslizante a partir de los contadores de la ventana actual y de la
+ * anterior: la anterior pesa lo que aún solapa. Función pura.
+ */
+export function slidingVerdict(
+  rule: RateLimitRule,
+  counts: { current: number; previous: number },
+  now: Date,
+): RateLimitVerdict {
+  const elapsed = now.getTime() % rule.windowMs;
+  const weighted = counts.current + counts.previous * (1 - elapsed / rule.windowMs);
+  if (weighted <= rule.limit) return { allowed: true, retryAfterSeconds: 0 };
+  return { allowed: false, retryAfterSeconds: Math.max(1, Math.ceil((rule.windowMs - elapsed) / 1000)) };
+}
+
+/**
+ * Anota un intento y dice si se permite. Los contadores viven en `core_rate_limit`
+ * (PostgreSQL), no en memoria: valen con varias réplicas y sobreviven a un reinicio. El
+ * incremento es atómico (`INSERT … ON CONFLICT … DO UPDATE`), así que N peticiones
+ * simultáneas no pueden pasar todas con una lectura antigua. Los intentos rechazados
+ * también cuentan.
+ *
+ * `key` nunca lleva datos personales en claro más allá de la IP: `<ámbito>:<clientKey(ip)>`.
+ */
+export async function consumeRateLimit(key: string, rule: RateLimitRule, now: Date): Promise<RateLimitVerdict> {
+  const windowStart = new Date(now.getTime() - (now.getTime() % rule.windowMs));
+  const previousStart = new Date(windowStart.getTime() - rule.windowMs);
+  const root = getRootDb();
+  const current = await root
+    .insertInto("core_rate_limit")
+    .values({ key, windowStart, count: 1 })
+    .onConflict((conflict) => conflict.columns(["key", "windowStart"]).doUpdateSet({ count: sql<number>`"core_rate_limit"."count" + 1` }))
+    .returning("count")
+    .executeTakeFirstOrThrow();
+  const previous = await root
+    .selectFrom("core_rate_limit")
+    .select("count")
+    .where("key", "=", key)
+    .where("windowStart", "=", previousStart)
+    .executeTakeFirst();
+  return slidingVerdict(rule, { current: current.count, previous: previous?.count ?? 0 }, now);
+}
+
+// TODO(core/jobs): el trabajo `core.maintenance.cleanup` borrará las ventanas antiguas
+// (docs/spec/01-nucleo.md, apartado 9) cuando exista el ejecutor de trabajos.

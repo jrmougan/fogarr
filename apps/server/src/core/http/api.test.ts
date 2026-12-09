@@ -37,6 +37,7 @@ const runtime = {
 function makeDeps(overrides: Partial<HttpDeps> = {}): HttpDeps {
   return {
     resolveActor: async () => null,
+    auth: { hashPassword: async () => "hash", signIn: async () => [] },
     loadHouseholdContext: async (_actor, householdId) => {
       if (householdId !== "house_1") throw new NotFoundError("Hogar no encontrado");
       return makeLoadedContext(descriptors);

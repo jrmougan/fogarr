@@ -29,7 +29,7 @@ describe("loadMessages", () => {
     expect(lookupMessage(messages, "expenses.a")).toBe("Expense");
     expect(lookupMessage(messages, "expenses.b")).toBe("Reparto");
     expect(lookupMessage(messages, "common.retry")).toBe("Retry");
-    expect(lookupMessage(messages, "core.web.homeTitle")).toBe("Servidor de fogarr");
+    expect(lookupMessage(messages, "core.setup.title")).toBe("Instalación de fogarr");
     expect(lookupMessage(messages, "no.existe")).toBe("no.existe");
   });
 

@@ -2,7 +2,7 @@
 // MISMO origen que sirve la página, con la cookie de sesión que el navegador adjunta solo.
 // Es el único sitio de la web que crea clientes; los hooks compartidos lo reciben por
 // `<ApiProvider>` (05-clientes-y-api.md, apartado 2.4).
-import { QueryClient } from "@tanstack/react-query";
+import { MutationCache, QueryCache, QueryClient } from "@tanstack/react-query";
 import { clientHeader, createApiClient, createApiQueryUtils, type ApiQueryUtils } from "@fogarr/api/client";
 import { getLocale } from "./i18n/locale";
 
@@ -21,9 +21,53 @@ export const apiClient = createApiClient({
 /** Claves y opciones de TanStack Query derivadas del contrato. */
 export const api: ApiQueryUtils = createApiQueryUtils(apiClient);
 
+/** Estado HTTP de un error de la API (`ORPCError.status`), o `null` si no es uno (p. ej. sin red). */
+export function errorStatus(error: unknown): number | null {
+  const status = (error as { status?: unknown } | null)?.status;
+  return typeof status === "number" ? status : null;
+}
+
+/** Código de error de la API (`UNAUTHORIZED`, `SETUP_ALREADY_DONE`…), o `null`. */
+export function errorCode(error: unknown): string | null {
+  const code = (error as { code?: unknown } | null)?.code;
+  return typeof code === "string" ? code : null;
+}
+
+/** Marca (`meta`) de la consulta que comprueba si hay sesión: su 401 no es una sesión perdida. */
+export const SESSION_PROBE = "sessionProbe";
+
+let unauthorizedHandler: (() => void) | null = null;
+
+/**
+ * Qué hacer cuando la API responde 401 (sesión caducada, cerrada o revocada): lo registra
+ * `src/router.ts`, que es quien puede navegar a `/login`.
+ */
+export function onUnauthorized(handler: () => void): void {
+  unauthorizedHandler = handler;
+}
+
+function notifyUnauthorized(error: unknown): void {
+  if (errorStatus(error) === 401) unauthorizedHandler?.();
+}
+
 export const queryClient = new QueryClient({
+  queryCache: new QueryCache({
+    // La consulta de la sesión (`loadSession`) espera el 401: es su forma de decir «sin sesión».
+    onError: (error, query) => {
+      if (query.meta?.[SESSION_PROBE] !== true) notifyUnauthorized(error);
+    },
+  }),
+  mutationCache: new MutationCache({ onError: notifyUnauthorized }),
   defaultOptions: {
-    queries: { staleTime: 30_000, retry: 1, refetchOnWindowFocus: true },
+    queries: {
+      staleTime: 30_000,
+      // Un 4xx no mejora por repetirlo: solo se reintentan los fallos de red y los 5xx.
+      retry: (failures, error) => {
+        const status = errorStatus(error);
+        return failures < 1 && (status === null || status >= 500);
+      },
+      refetchOnWindowFocus: true,
+    },
   },
 });
 

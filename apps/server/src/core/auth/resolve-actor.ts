@@ -4,7 +4,9 @@ import type { Actor } from "@/core/kernel";
 export const DEVICE_ACCESS_TOKEN_PREFIX = "fgd_a_";
 export const DEVICE_REFRESH_TOKEN_PREFIX = "fgd_r_";
 export const API_KEY_PREFIX = "fgr_";
+/** Nombre de la cookie de sesión. Con `Secure`, Better Auth le antepone `__Secure-`. */
 export const SESSION_COOKIE = "fogarr_session";
+export const SECURE_COOKIE_PREFIX = "__Secure-";
 
 export type Credential =
   | { kind: "device"; token: string }
@@ -31,7 +33,9 @@ export function readCredential(request: Request): Credential {
   const cookie = request.headers.get("cookie") ?? "";
   for (const part of cookie.split(";")) {
     const [name, ...rest] = part.trim().split("=");
-    if (name === SESSION_COOKIE && rest.length > 0) return { kind: "session", token: rest.join("=") };
+    if ((name === SESSION_COOKIE || name === `${SECURE_COOKIE_PREFIX}${SESSION_COOKIE}`) && rest.length > 0) {
+      return { kind: "session", token: rest.join("=") };
+    }
   }
   return { kind: "none" };
 }
@@ -43,29 +47,51 @@ export class InvalidCredentialError extends Error {
   }
 }
 
+/** Sesión web válida, tal como la devuelve el almacén de sesiones (Better Auth). */
+export interface WebSession {
+  userId: string;
+  /** La cuenta está desactivada: su sesión no autentica. */
+  disabled: boolean;
+  /** Cabeceras `Set-Cookie` que renuevan la cookie cuando la sesión se alarga. */
+  setCookies: readonly string[];
+}
+
+export interface ResolveActorDeps {
+  /**
+   * Valida la cookie de sesión contra `core_session` EN CADA PETICIÓN (firma, existencia y
+   * caducidad). `null` si no vale: cerrada, borrada, caducada o manipulada.
+   */
+  getSession(headers: Headers): Promise<WebSession | null>;
+}
+
+export type ResolveActor = (request: Request, responseHeaders?: Headers) => Promise<Actor | null>;
+
 /**
  * Único código que lee credenciales de una petición (03-tenancy-y-seguridad.md, 5.3).
  * Devuelve `null` si la petición es anónima y lanza `InvalidCredentialError` si trae una
- * credencial que no vale.
+ * credencial que no vale. Si la sesión se renueva, la cookie nueva se añade a `responseHeaders`.
  *
- * TODO(core/auth): LA AUTENTICACIÓN COMPLETA ESTÁ PENDIENTE. Falta:
- *  1. `fgd_a_…` → buscar `accessTokenHash` (sha256) en `core_device`, comparar en tiempo
- *     constante, comprobar `revokedAt` y caducidad → actor `user` con `deviceId`.
- *  2. `fgr_…` → clave de API de Better Auth → actor `api`.
- *  3. Cookie de sesión de Better Auth (`core_session`) → actor `user` o `guest`, con
- *     comprobación de `Origin` en las mutaciones (CSRF).
- * Hasta entonces toda credencial se rechaza y solo funcionan las rutas `public`.
+ * Solo resuelve usuarios con cuenta y sesión web. TODO(core/devices): `fgd_a_…` (credencial
+ * de dispositivo) y `fgr_…` (clave de API) siguen rechazándose: con cabecera `Authorization`
+ * la cookie se ignora y la respuesta es 401, sin probar otras vías. Los invitados están
+ * aplazados sin fecha (docs/decisiones/0008-decisiones-de-alcance.md, punto 4).
  */
-export async function resolveActor(request: Request): Promise<Actor | null> {
-  const credential = readCredential(request);
-  switch (credential.kind) {
-    case "none":
-      return null;
-    case "invalid":
-      throw new InvalidCredentialError();
-    case "device":
-    case "apiKey":
-    case "session":
-      throw new InvalidCredentialError();
-  }
+export function createResolveActor(deps: ResolveActorDeps): ResolveActor {
+  return async (request, responseHeaders) => {
+    const credential = readCredential(request);
+    switch (credential.kind) {
+      case "none":
+        return null;
+      case "invalid":
+      case "device":
+      case "apiKey":
+        throw new InvalidCredentialError();
+      case "session": {
+        const session = await deps.getSession(request.headers);
+        if (!session || session.disabled) throw new InvalidCredentialError();
+        for (const cookie of session.setCookies) responseHeaders?.append("set-cookie", cookie);
+        return { kind: "user", userId: session.userId, deviceId: null };
+      }
+    }
+  };
 }

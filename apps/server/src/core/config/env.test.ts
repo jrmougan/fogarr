@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { EnvError, expandFileVariables, getPublicConfig, loadEnv } from "./env";
+import { deriveSecret, EnvError, expandFileVariables, getPublicConfig, insecureUrlWarning, loadEnv, toAuthEnv } from "./env";
 
 const valid = {
   FOGARR_URL: "https://fogarr.midominio.test",
@@ -108,5 +108,35 @@ describe("getPublicConfig", () => {
       instanceName: "Casa",
       ocrEnabled: true,
     });
+  });
+});
+
+describe("autenticación: secreto derivado y cookies", () => {
+  const base = { DATABASE_URL: valid.DATABASE_URL, FOGARR_SECRET: valid.FOGARR_SECRET };
+
+  it("deriva una clave distinta por propósito y nunca usa el secreto tal cual", () => {
+    const auth = deriveSecret(base.FOGARR_SECRET, "auth");
+    expect(auth).toBe(deriveSecret(base.FOGARR_SECRET, "auth"));
+    expect(auth).not.toBe(deriveSecret(base.FOGARR_SECRET, "feed"));
+    expect(auth).not.toBe(deriveSecret("t".repeat(48), "auth"));
+    expect(auth).not.toContain(base.FOGARR_SECRET);
+    expect(auth.length).toBeGreaterThanOrEqual(43);
+  });
+
+  it("la cookie lleva Secure salvo con FOGARR_INSECURE_COOKIES=true", () => {
+    const https = toAuthEnv(loadEnv({ ...base, FOGARR_URL: "https://fogarr.midominio.test/" }));
+    expect(https).toMatchObject({ publicUrl: "https://fogarr.midominio.test", publicOrigin: "https://fogarr.midominio.test", secureCookies: true });
+    expect(https.secret).not.toBe(base.FOGARR_SECRET);
+    expect(toAuthEnv(loadEnv({ ...base, FOGARR_URL: "http://192.168.1.20:3000" })).secureCookies).toBe(true);
+    expect(toAuthEnv(loadEnv({ ...base, FOGARR_URL: "http://192.168.1.20:3000", FOGARR_INSECURE_COOKIES: "true" })).secureCookies).toBe(false);
+  });
+
+  it("avisa de una URL http sin FOGARR_INSECURE_COOKIES, salvo en la propia máquina", () => {
+    const warning = (FOGARR_URL: string, FOGARR_INSECURE_COOKIES = false) => insecureUrlWarning({ FOGARR_URL, FOGARR_INSECURE_COOKIES });
+    expect(warning("http://192.168.1.20:3000")).toContain("FOGARR_INSECURE_COOKIES");
+    expect(warning("http://192.168.1.20:3000", true)).toBeNull();
+    expect(warning("https://casa.ejemplo.org")).toBeNull();
+    expect(warning("http://localhost:5173")).toBeNull();
+    expect(warning("http://127.0.0.1:3000")).toBeNull();
   });
 });

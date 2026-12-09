@@ -16,13 +16,19 @@ export interface FetchHandler {
   handle(request: Request): Response | Promise<Response>;
 }
 
+/** Un inicio de sesión son unos cientos de bytes: nada bajo `/api/auth` necesita más. */
+const AUTH_MAX_BODY_BYTES = 16 * 1024;
+
 export interface AppDeps {
   env: RuntimeEnv;
   apiHandler: ApiHandler;
   health: HealthHandler;
   http: HttpPieces;
-  /** Better Auth (`auth.handler`). TODO(core/auth): hasta que exista, `/api/auth/*` responde 404. */
-  auth?: { handler(request: Request): Response | Promise<Response> } | undefined;
+  /**
+   * Puerta de Better Auth (`createAuthHttpHandler` de `@/core/auth`): lista blanca de rutas y
+   * límite de intentos. Sin ella (pruebas sin base de datos), `/api/auth/*` responde 404.
+   */
+  auth?: { handle(request: Request, context: { clientIp: string | null }): Response | Promise<Response> } | undefined;
   /** Servidor MCP. TODO(core/mcp): hasta que exista, `/api/mcp` responde 404. */
   mcp?: FetchHandler | undefined;
 }
@@ -45,10 +51,13 @@ export function createApp({ env, auth, apiHandler, mcp, health, http }: AppDeps)
     return c.newResponse(response.body, response);
   });
 
-  // 3. Better Auth: recibe la Request estándar tal cual.
+  // 3. Better Auth: recibe la Request estándar tal cual, detrás de un límite de cuerpo
+  //    pequeño y de la comprobación de origen (CSRF) de toda mutación.
   if (auth) {
+    app.use("/api/auth/*", bodyLimit({ maxSize: AUTH_MAX_BODY_BYTES, onError: http.payloadTooLarge }));
+    app.use("/api/auth/*", http.authCsrfGuard);
     app.all("/api/auth/*", async (c) => {
-      const response = await auth.handler(c.req.raw);
+      const response = await auth.handle(c.req.raw, { clientIp: http.clientIp(c) });
       return c.newResponse(response.body, response);
     });
   }
@@ -58,11 +67,17 @@ export function createApp({ env, auth, apiHandler, mcp, health, http }: AppDeps)
   app.use("/api/v1/*", bodyLimit({ maxSize: env.maxRequestBytes, onError: http.payloadTooLarge }));
   app.use("/api/v1/*", http.csrfGuard);
   app.use("/api/v1/*", async (c, next) => {
+    // Cabeceras que la API pide añadir a la respuesta: las `Set-Cookie` de la sesión.
+    const responseHeaders = new Headers();
     const { matched, response } = await apiHandler.handle(c.req.raw, {
       prefix: "/api/v1",
-      context: { request: c.req.raw, clientIp: http.clientIp(c) }, // el actor se resuelve dentro, en la cadena de guardas
+      context: { request: c.req.raw, clientIp: http.clientIp(c), responseHeaders }, // el actor se resuelve dentro, en la cadena de guardas
     });
-    if (matched) return c.newResponse(response.body, response);
+    if (matched) {
+      const result = c.newResponse(response.body, response);
+      for (const cookie of responseHeaders.getSetCookie()) result.headers.append("set-cookie", cookie);
+      return result;
+    }
     await next();
   });
 

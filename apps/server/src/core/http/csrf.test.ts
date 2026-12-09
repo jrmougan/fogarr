@@ -41,4 +41,20 @@ describe("checkCsrf", () => {
     // Una acción sin cuerpo (p. ej. DELETE) no lleva Content-Type.
     expect(checkCsrf(request("DELETE", base), ORIGIN)).toEqual({ ok: true });
   });
+
+  it("en modo `always` (rutas de /api/auth) exige el origen propio aunque no haya cookie ni Authorization", () => {
+    const post = (headers: Record<string, string>) =>
+      new Request("https://casa.test/api/auth/sign-in/email", { method: "POST", headers: { "content-type": "application/json", ...headers } });
+    const origin = "https://casa.test";
+    expect(checkCsrf(post({}), origin).ok).toBe(true); // modo normal: sin cookie no hay nada que proteger
+    expect(checkCsrf(post({}), origin, { always: true }).ok).toBe(false);
+    expect(checkCsrf(post({ origin: "https://otra.web" }), origin, { always: true }).ok).toBe(false);
+    expect(checkCsrf(post({ origin: "https://otra.web", authorization: "Bearer x" }), origin, { always: true }).ok).toBe(false);
+    expect(checkCsrf(post({ origin: "null" }), origin, { always: true }).ok).toBe(false);
+    expect(checkCsrf(post({ origin }), origin, { always: true }).ok).toBe(true);
+    expect(checkCsrf(post({ "sec-fetch-site": "same-origin" }), origin, { always: true }).ok).toBe(true);
+    expect(checkCsrf(post({ "sec-fetch-site": "same-site" }), origin, { always: true }).ok).toBe(false);
+    expect(checkCsrf(post({ origin, "content-type": "application/x-www-form-urlencoded" }), origin, { always: true }).ok).toBe(false);
+    expect(checkCsrf(new Request("https://casa.test/api/auth/ok"), origin, { always: true }).ok).toBe(true);
+  });
 });
