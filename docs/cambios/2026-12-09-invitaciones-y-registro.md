@@ -28,17 +28,16 @@ registro) y la regla de `ARCHIVED` del apartado 7.
 
 ## Preguntas bloqueantes
 
-El mantenedor pidió continuar sin revisión previa. Se aplica la opción conservadora; las
-casillas indican «aplicado así», NO «confirmado»:
+Resueltas por el mantenedor el 2026-12-09:
 
-- [x] **Datos del hogar sin sesión** (pendiente de confirmar). RF-NUC-47 solo los enseña
-  «con sesión»: la vista previa sin sesión devuelve únicamente el estado del enlace.
-- [x] **Quien invita pierde el rol** (pendiente de confirmar). Si al canjear ya no podría
-  crear esa invitación (baja, o degradado), el enlace cuenta como revocado.
-- [x] **Correo ya registrado** (pendiente de confirmar). El registro responde lo mismo
-  exista o no el correo y no abre sesión; la web inicia sesión después.
-- [x] **Registro sin consumir el enlace** (pendiente de confirmar). RF-NUC-47 pide crear la
-  cuenta y unirse después: un enlace válido permite crear varias cuentas hasta que se agote.
+- [x] **Datos del hogar sin sesión** (confirmado). La vista previa sin sesión devuelve
+  únicamente el estado del enlace.
+- [x] **Quien invita pierde el rol** (confirmado). Si al canjear ya no podría crear esa
+  invitación (baja, o degradado), el enlace cuenta como revocado.
+- [x] **Correo ya registrado** (confirmado). El registro responde lo mismo exista o no el
+  correo y no abre sesión; la web inicia sesión después.
+- [x] **Registro con invitación** (cambiado). El registro crea la cuenta y la une al hogar en
+  una transacción, consumiendo el enlace: un enlace de un uso crea como mucho una cuenta.
 
 ## Alcance
 

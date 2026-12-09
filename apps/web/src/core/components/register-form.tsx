@@ -11,7 +11,8 @@ import { Button, TextField } from "@/ui";
 /**
  * Alta de una cuenta (RF-NUC-10). El servidor responde lo mismo exista o no el correo y no
  * abre sesión: aquí se inicia después con los mismos datos. Si no entra, el mensaje es
- * genérico. `onSignedIn` se llama con la sesión ya abierta.
+ * genérico. Con `inviteToken`, la cuenta nueva nace ya unida al hogar que invita.
+ * `onSignedIn` se llama con la sesión ya abierta.
  */
 export function RegisterForm({ inviteToken, onSignedIn }: { inviteToken?: string; onSignedIn(): void | Promise<void> }) {
   const t = useTranslations();
@@ -53,7 +54,7 @@ export function RegisterForm({ inviteToken, onSignedIn }: { inviteToken?: string
         ? t("core.auth.tooManyAttempts")
         : errorStatus(register.error) === 400 || errorStatus(register.error) === 422
           ? t("errors.VALIDATION_ERROR")
-          : errorCode(register.error) === "REGISTRATION_CLOSED" || errorCode(register.error) === "INVITE_REQUIRED"
+          : ["REGISTRATION_CLOSED", "INVITE_REQUIRED", "HOUSEHOLD_FULL"].includes(errorCode(register.error) ?? "")
             ? errorText(register.error)
             : t("core.server.unreachable");
 
