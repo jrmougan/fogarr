@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createApiClient } from "@fogarr/api/client";
 import { descriptors } from "@fogarr/api/descriptors";
+import versionedOpenApi from "@fogarr/api/openapi.json";
 import { API_REVISION } from "@fogarr/api/revision";
 import { NotFoundError } from "@fogarr/core/kernel";
 import { InvalidCredentialError } from "@/core/auth";
@@ -224,11 +225,16 @@ describe("rutas de módulo", () => {
 });
 
 describe("otros", () => {
-  it("sirve el documento OpenAPI y responde 404 a rutas desconocidas", async () => {
+  it("RF-NUC-149 (GET /api/v1/openapi.json): sirve, sin autenticación, el documento OpenAPI versionado tal cual, y responde 404 a rutas desconocidas", async () => {
     const { handle } = await setup();
     const openapi = await handle(new Request("http://fogarr.test/api/v1/openapi.json"));
     expect(openapi.status).toBe(200);
-    expect(((await openapi.json()) as { paths: Record<string, unknown> }).paths["/meta"]).toBeDefined();
+    expect(openapi.headers.get("content-type")).toContain("application/json");
+    const served = (await openapi.json()) as { openapi: string; paths: Record<string, unknown>; "x-api-revision": number };
+    expect(served).toEqual(versionedOpenApi);
+    expect(served.openapi).toMatch(/^3\.1\./);
+    expect(served["x-api-revision"]).toBe(API_REVISION);
+    expect(served.paths["/meta"]).toBeDefined();
     expect((await handle(new Request("http://fogarr.test/api/v1/no-existe"))).status).toBe(404);
   });
 

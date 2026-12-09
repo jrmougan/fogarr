@@ -9,7 +9,7 @@ import { bodyLimit } from "hono/body-limit";
 import { requestId } from "hono/request-id";
 import { secureHeaders } from "hono/secure-headers";
 import type { RuntimeEnv } from "@/core/config";
-import type { ApiHandler, HealthHandler, HttpPieces } from "@/core/http";
+import { IDEMPOTENT_REPLAYED_HEADER, type ApiHandler, type HealthHandler, type HttpPieces } from "@/core/http";
 
 /** Manejador sobre `Request`/`Response` estándar (Better Auth, transporte web de MCP). */
 export interface FetchHandler {
@@ -86,7 +86,8 @@ export function createApp({ env, auth, apiHandler, mcp, health, http }: AppDeps)
   app.use("/api/v1/*", http.csrfGuard);
   for (const path of WEB_ONLY_API_ROUTES) app.use(path, http.authCsrfGuard);
   app.use("/api/v1/*", async (c, next) => {
-    // Cabeceras que la API pide añadir a la respuesta: las `Set-Cookie` de la sesión.
+    // Cabeceras que la API pide añadir a la respuesta: las `Set-Cookie` de la sesión y la
+    // marca de un reenvío idempotente (`Idempotent-Replayed`).
     const responseHeaders = new Headers();
     const { matched, response } = await apiHandler.handle(c.req.raw, {
       prefix: "/api/v1",
@@ -95,6 +96,8 @@ export function createApp({ env, auth, apiHandler, mcp, health, http }: AppDeps)
     if (matched) {
       const result = c.newResponse(response.body, response);
       for (const cookie of responseHeaders.getSetCookie()) result.headers.append("set-cookie", cookie);
+      const replayed = responseHeaders.get(IDEMPOTENT_REPLAYED_HEADER);
+      if (replayed !== null) result.headers.set(IDEMPOTENT_REPLAYED_HEADER, replayed);
       return result;
     }
     await next();

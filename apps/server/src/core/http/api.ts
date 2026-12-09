@@ -8,6 +8,7 @@ import type { PublicConfig } from "@/core/config";
 import type { LoadedHouseholdContext } from "@/core/households";
 import { pickLocale, type TranslatorFactory } from "@/core/i18n";
 import { logger, type Actor, type HouseholdContext, type ModuleLifecycle } from "@/core/kernel";
+import { IDEMPOTENT_REPLAYED_HEADER, readIdempotencyKey, requestFingerprint, runIdempotent } from "./idempotency";
 
 /** Dependencias de la API. El manejador real usa las de producción; los tests, dobles. */
 export interface HttpDeps {
@@ -69,16 +70,19 @@ const base = implement(contract).$context<InitialContext>();
  * partir de sus metadatos (05-clientes-y-api.md, apartado 2.3). Ningún módulo la reimplementa:
  *
  *   actor → versión del cliente → contexto de hogar → módulo activo → permiso
- *   → [límite de peticiones] → [idempotencia] → manejador → traducción de errores
+ *   → [límite de peticiones] → idempotencia → manejador → traducción de errores
  *
  * La comprobación de `Origin` (CSRF) de las peticiones con credenciales ambientales va
  * ANTES de esta cadena, en `csrfGuard` (`./csrf.ts`), montada en `src/app.ts`.
  *
- * TODO(core/http): límite de peticiones genérico por metadatos (hoy lo aplican el asistente
- * y el inicio de sesión con `@/core/rate-limit`) e idempotencia (`Idempotency-Key`,
- * `core_idempotency_key`).
+ * La idempotencia (`Idempotency-Key`, `./idempotency.ts`) vale para los procedimientos
+ * `offline: true` (RF-NUC-160); en los demás la cabecera se ignora y no se guarda nada.
+ *
+ * TODO(core/http): límite de peticiones genérico por metadatos. Ningún requisito del MVP
+ * fija uno general (RF-NUC-148, por clave de API, es v1): hoy cada servicio aplica el suyo
+ * con `@/core/rate-limit`.
  */
-export const api = base.use(async ({ context, next, procedure }, input) => {
+const guarded = base.use(async ({ context, next, procedure }, input) => {
   const { request, deps } = context;
   const meta = procedure["~orpc"].meta as RouteMeta;
   const locale = pickLocale({
@@ -158,4 +162,30 @@ export const api = base.use(async ({ context, next, procedure }, input) => {
     if (!(error instanceof ORPCError)) logger.error({ err: error }, "error no controlado en la API");
     throw error;
   }
+});
+
+export const api = guarded.use(async ({ context, next, procedure, path }, input, output) => {
+  const meta = procedure["~orpc"].meta as RouteMeta;
+  const { actor, household } = context;
+  // Solo los procedimientos `offline: true`, que son siempre de hogar, y solo con un actor
+  // con cuenta: la respuesta guardada es de ESE usuario en ESE hogar.
+  if (!meta.offline || !household || !actor?.userId) return next();
+  const key = readIdempotencyKey(context.request.headers);
+  if (key === null) return next();
+
+  const route = path.join(".");
+  const result = await runIdempotent(
+    {
+      db: household.ctx.db,
+      actorUserId: actor.userId,
+      route,
+      key,
+      fingerprint: await requestFingerprint(route, input),
+      successStatus: procedure["~orpc"].route.successStatus ?? 200,
+      now: context.deps.now,
+    },
+    async () => (await next()).output,
+  );
+  if (result.replayed) context.responseHeaders.set(IDEMPOTENT_REPLAYED_HEADER, "true");
+  return output(result.output as never);
 });

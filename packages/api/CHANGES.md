@@ -2,6 +2,17 @@
 
 Dentro de `/api/v1` solo se admiten cambios aditivos (`docs/arquitectura/05-clientes-y-api.md`, apartado 3.2). Cada cambio del contrato sube `API_REVISION` (`src/revision.ts`), se anota aquí y regenera `openapi.json` (`pnpm api:generate`). Al publicar una versión se guarda la instantánea `snapshots/v1-r<N>.json`.
 
+## Revisión 10 (sin publicar)
+
+Idempotencia de los procedimientos `offline: true` (`docs/cambios/2026-12-09-idempotencia-y-sincronizacion.md`). No hay rutas nuevas:
+
+- Todo procedimiento `offline: true` acepta la cabecera `Idempotency-Key` (texto imprimible sin espacios, de 1 a 128 caracteres; mal formada, 422 `VALIDATION_ERROR`). `openapi.json` la declara en esas operaciones, que llevan además la marca `x-fogarr-offline: true`. Hoy solo lo es `core.attachments.upload`; en cualquier otro procedimiento la cabecera se ignora.
+- Reenviar la misma petición con la misma clave devuelve la respuesta guardada (mismo estado y mismo cuerpo, durante 30 días) con la cabecera de respuesta nueva `Idempotent-Replayed: true`, sin repetir el efecto. Las peticiones simultáneas con la misma clave ejecutan una sola vez y reciben todas esa respuesta.
+- Un error (4xx o 5xx) no se guarda: el reintento con la misma clave vuelve a ejecutar.
+- La misma clave usada por otro usuario del hogar, o con otra entrada (otro fichero, otros campos), responde 409 `CONFLICT` con `data.reason = "idempotency-key-reused"`. **Cambia** respecto a la revisión 6 (sin publicar), donde `core.attachments.upload` devolvía el primer adjunto aunque el reintento trajera otro fichero.
+- Si la petición anterior con esa clave sigue en curso pasados 10 segundos: 409 `CONFLICT` con `data.reason = "idempotency-in-progress"` y `data.retryAfterSeconds`. Es transitorio: se reintenta.
+- La clave vale dentro de un hogar y de un procedimiento: la misma en otro hogar o en otra ruta es otra operación.
+
 ## Revisión 9 (sin publicar)
 
 Notificaciones, canal `IN_APP` (`docs/cambios/2026-12-09-notificaciones-en-la-web.md`). `H` = `/api/v1/households/{householdId}`. Las cuatro rutas exigen `core.notification.read` (todos los roles; vale con el hogar archivado) y tratan SOLO las notificaciones del miembro que llama:

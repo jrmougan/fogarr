@@ -1,7 +1,7 @@
 {
   "info": {
     "title": "fogarr API",
-    "version": "1.9",
+    "version": "1.10",
     "description": "API REST de fogarr. Dentro de /api/v1 solo hay cambios aditivos; `x-api-revision` es la revisión del contrato.",
     "license": {
       "name": "AGPL-3.0-or-later"
@@ -17213,6 +17213,18 @@
               "minLength": 1,
               "maxLength": 64
             }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "Clave de idempotencia de la operación (texto imprimible sin espacios, de 1 a 128 caracteres). Reenviar la misma petición con la misma clave devuelve la respuesta guardada (cabecera `Idempotent-Replayed: true`) sin repetir el efecto, durante 30 días. Con otra petición o de otro usuario responde 409.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[\\x21-\\x7E]+$"
+            }
           }
         ],
         "requestBody": {
@@ -17902,7 +17914,8 @@
               }
             }
           }
-        }
+        },
+        "x-fogarr-offline": true
       },
       "get": {
         "operationId": "core.attachments.list",
@@ -25663,5 +25676,5 @@
       }
     }
   },
-  "x-api-revision": 9
+  "x-api-revision": 10
 }

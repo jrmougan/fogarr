@@ -7,6 +7,7 @@ import {
   buildPermissionIndex,
   validateDescriptors,
 } from "@fogarr/core/kernel";
+import openapi from "../openapi.json";
 import { contract } from "./contract";
 import { descriptors } from "./descriptors";
 import { API_REVISION, MIN_CLIENT_REVISION, MIN_SERVER_REVISION, checkCompatibility } from "./revision";
@@ -99,6 +100,95 @@ describe("contrato", () => {
   it("no hay dos procedimientos con el mismo método y ruta", () => {
     const keys = procedures.map((procedure) => `${procedure.method} ${procedure.path}`);
     expect(new Set(keys).size).toBe(keys.length);
+  });
+});
+
+/** Nombres de todas las propiedades de un esquema JSON, a cualquier profundidad. */
+function propertyNames(schema: unknown, found = new Set<string>()): Set<string> {
+  if (Array.isArray(schema)) for (const item of schema) propertyNames(item, found);
+  else if (typeof schema === "object" && schema !== null) {
+    for (const [key, value] of Object.entries(schema)) {
+      if (key === "properties" && typeof value === "object" && value !== null) for (const name of Object.keys(value)) found.add(name);
+      propertyNames(value, found);
+    }
+  }
+  return found;
+}
+
+interface OpenApiOperation {
+  operationId?: string;
+  parameters?: Array<{ name: string; in: string; required?: boolean }>;
+  responses?: Record<string, unknown>;
+  "x-fogarr-offline"?: boolean;
+}
+const operations = Object.entries(openapi.paths as Record<string, Record<string, OpenApiOperation>>).flatMap(([path, methods]) =>
+  Object.entries(methods).map(([method, operation]) => ({ key: `${method.toUpperCase()} ${path}`, operation })),
+);
+
+describe("procedimientos offline e idempotencia", () => {
+  const offline = procedures.filter((procedure) => procedure.meta.offline);
+  /** Lo que delata un secreto en una respuesta: tokens, códigos, contraseñas, hashes. */
+  const SECRET_FIELD = /token|secret|password|hash|code$/i;
+  /** Procedimientos cuya respuesta lleva un secreto de un solo uso, o que solo tienen sentido una vez. */
+  const NEVER_OFFLINE = [
+    "core.setup.run",
+    "core.registration.register",
+    "core.passwordReset.complete",
+    "core.me.changePassword",
+    "core.invites.create",
+    "core.invites.claim",
+    "core.invites.preview",
+    "core.devices.createPairing",
+    "core.devices.token",
+  ];
+
+  it("RF-NUC-160 (qué puede ser offline): todo procedimiento `offline: true` es una escritura de hogar con permiso, nunca pública ni de lectura", () => {
+    expect(offline.map((procedure) => procedure.name)).toContain("core.attachments.upload");
+    for (const procedure of offline) {
+      expect(procedure.method, procedure.name).not.toBe("GET");
+      expect(procedure.meta.public, procedure.name).toBeFalsy();
+      expect(procedure.path, procedure.name).toContain("{householdId}");
+      expect(procedure.meta.permission, procedure.name).toBeDefined();
+    }
+  });
+
+  it("RNF-NUC-02 (respuestas guardadas sin secretos): la respuesta de un procedimiento `offline: true` se guarda 30 días, así que ninguno devuelve tokens, códigos ni contraseñas, y los que los emiten no son offline", () => {
+    for (const name of NEVER_OFFLINE) {
+      const procedure = procedures.find((candidate) => candidate.name === name);
+      expect(procedure, `${name} existe en el contrato`).toBeDefined();
+      expect(procedure?.meta.offline, name).toBeFalsy();
+    }
+    // La salida, tal como la publica openapi.json (que `pnpm api:check` mantiene igual al contrato).
+    for (const procedure of offline) {
+      const operation = operations.find(({ key }) => key === `${procedure.method} ${procedure.path}`)?.operation;
+      expect(operation?.responses, `${procedure.name} está en openapi.json`).toBeDefined();
+      const success = Object.entries(operation?.responses ?? {}).filter(([status]) => status.startsWith("2"));
+      expect(success.length, procedure.name).toBeGreaterThan(0);
+      const names = [...propertyNames(success.map(([, response]) => response))];
+      expect(names.filter((name) => SECRET_FIELD.test(name)), procedure.name).toEqual([]);
+      // La comprobación mira de verdad los campos de la salida.
+      if (procedure.name === "core.attachments.upload") expect(names).toEqual(expect.arrayContaining(["id", "mimeType", "createdAt"]));
+    }
+  });
+
+  it("RF-NUC-160, RF-NUC-149 (cabecera en el documento): openapi.json declara `Idempotency-Key` y `x-fogarr-offline` en los procedimientos offline, y solo en ellos", () => {
+    const expected = offline.map((procedure) => `${procedure.method} ${procedure.path}`).sort();
+    const marked = operations.filter(({ operation }) => operation["x-fogarr-offline"] === true).map(({ key }) => key);
+    const withHeader = operations
+      .filter(({ operation }) => operation.parameters?.some((parameter) => parameter.name === "Idempotency-Key" && parameter.in === "header" && parameter.required === false))
+      .map(({ key }) => key);
+    expect(marked.sort()).toEqual(expected);
+    expect(withHeader.sort()).toEqual(expected);
+  });
+});
+
+describe("documento OpenAPI", () => {
+  it("RF-NUC-149 (documento versionado): packages/api/openapi.json es OpenAPI 3.1, lleva la revisión actual y una operación por cada procedimiento del contrato, con su nombre como operationId", () => {
+    expect(openapi.openapi).toMatch(/^3\.1\./);
+    expect(openapi["x-api-revision"]).toBe(API_REVISION);
+    const byKey = new Map(operations.map(({ key, operation }) => [key, operation.operationId]));
+    expect(byKey.size).toBe(procedures.length);
+    for (const procedure of procedures) expect(byKey.get(`${procedure.method} ${procedure.path}`), procedure.name).toBe(procedure.name);
   });
 });
 

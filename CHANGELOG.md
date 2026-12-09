@@ -12,6 +12,13 @@ sección **Migración**.
 
 ### Añadido
 
+- Reintentos seguros para la aplicación móvil (que aún no existe): las operaciones que la
+  aplicación podrá enviar sin conexión aceptan la cabecera `Idempotency-Key`. Reenviar la
+  misma operación con la misma clave devuelve la misma respuesta sin repetir el efecto
+  (durante 30 días), también si llegan varias a la vez. Hoy solo la subida de ficheros es
+  una de esas operaciones. Migración automática `core/0006` (dos columnas nuevas en
+  `core_idempotency_key`); no requiere atención.
+
 - Notificaciones dentro de la web: la cabecera de cada hogar lleva una campana con el
   número de avisos sin leer y la bandeja está en `/h/{id}/notifications` (marcar una o
   todas como leídas); el selector de hogares señala los que tienen avisos pendientes. Por
@@ -119,6 +126,9 @@ sección **Migración**.
 
 ### Cambiado
 
+- Subida de ficheros: reutilizar una `Idempotency-Key` con OTRO fichero responde ahora
+  409 en vez de devolver el primer adjunto. Las respuestas repetidas llevan la cabecera
+  `Idempotent-Replayed: true`.
 - Desaparece el hogar de muestra de la web (`/h/preview`): con sesión se trabaja siempre
   en hogares reales.
 - `FOGARR_EPHEMERAL_ENABLED` no tiene efecto: los hogares efímeros están aplazados y crear
