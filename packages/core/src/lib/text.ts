@@ -22,3 +22,14 @@ export function truncate(value: string, max: number): string {
   if (chars.length <= max) return value;
   return `${chars.slice(0, max - 1).join("")}…`;
 }
+
+const EMOJI_SEQUENCE =
+  /^(?:[\u{1F1E6}-\u{1F1FF}]{2}|\p{Extended_Pictographic}(?:\uFE0F|\p{Emoji_Modifier}|[\u{E0020}-\u{E007F}]|\u200D\p{Extended_Pictographic})*)$/u;
+
+/**
+ * ¿Es UN emoji? Un pictograma (con sus modificadores de tono, variantes y uniones: 👩🏽‍🚀,
+ * 🏳️‍🌈) o una bandera. Texto, direcciones, identificadores o varios emojis seguidos no lo son.
+ */
+export function isSingleEmoji(value: string): boolean {
+  return value.length <= 32 && EMOJI_SEQUENCE.test(value);
+}

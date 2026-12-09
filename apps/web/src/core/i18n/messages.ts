@@ -1,5 +1,5 @@
-import { DEFAULT_LOCALE, mergeMessages, type Locale, type MessageTree } from "@fogarr/core/i18n";
-import { setLocale } from "./locale";
+import { DEFAULT_LOCALE, isLocale, mergeMessages, type Locale, type MessageTree } from "@fogarr/core/i18n";
+import { setLocale, storeLocale } from "./locale";
 
 /** Cargador de un fichero de mensajes: `() => import("…/es.json")`. */
 export type MessagesLoader = () => Promise<{ default: MessageTree }>;
@@ -66,6 +66,24 @@ export async function initMessages(locale: Locale): Promise<void> {
   setLocale(locale);
   loaded = new Set(owners);
   publish({ locale, messages });
+}
+
+/**
+ * El usuario elige un idioma (selector de `/login` o de su perfil): se recuerda en este
+ * navegador y la interfaz cambia sin recargar la página (RF-NUC-12).
+ */
+export async function chooseLocale(locale: Locale): Promise<void> {
+  storeLocale(locale);
+  if (snapshot.locale !== locale) await initMessages(locale);
+}
+
+/**
+ * Con sesión manda el idioma de la cuenta (`User.locale`), por delante de lo guardado en el
+ * navegador. Un valor vacío o que no es un idioma de fogarr no cambia nada.
+ */
+export async function adoptUserLocale(value: string | null | undefined): Promise<void> {
+  if (!value || !isLocale(value) || snapshot.locale === value) return;
+  await initMessages(value);
 }
 
 /** Carga los textos de los módulos que aún no estén cargados en el idioma activo. */

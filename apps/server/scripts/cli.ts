@@ -7,6 +7,7 @@ import { importKillbillCommand } from "./import-killbill";
 import { migrateCommand } from "./migrate";
 import { runSeed } from "./seed";
 import { dbWaitCommand, postMigrateCommand, preMigrateCommand } from "./startup";
+import { userCommand } from "./user";
 
 const USAGE = `fogarr ${SERVER_VERSION}
 
@@ -19,8 +20,10 @@ const USAGE = `fogarr ${SERVER_VERSION}
   migrate            Aplica las migraciones SQL pendientes (migrate status: las lista)
   post-migrate       Guarda la versión del servidor tras migrar
   seed               Datos de sistema de cada módulo (idempotente; se ejecuta en cada arranque)
+  user reset-password <correo>
+                     Genera un enlace de un solo uso para fijar una contraseña nueva
 
-Pendientes (TODO): worker, backup, restore, user, household`;
+Pendientes (TODO): worker, backup, restore, user create, user set-admin, household`;
 
 async function main(): Promise<number> {
   const [command, ...rest] = process.argv.slice(2);
@@ -51,6 +54,8 @@ async function main(): Promise<number> {
     case "seed":
       await runSeed((message) => console.log(`[fogarr] ${message}`));
       return 0;
+    case "user":
+      return userCommand(rest);
     case undefined:
     case "help":
     case "--help":

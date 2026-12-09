@@ -1,0 +1,109 @@
+import type { PasswordResetCompleteInput, PasswordResetCompleteOutput } from "@fogarr/core/contract";
+import { DeniedError, RateLimitedError } from "@fogarr/core/kernel";
+import { createId } from "@fogarr/core/lib/ids";
+import { getRootDb } from "@/core/db/root";
+import { clientKey, consumeRateLimit, PASSWORD_RESET_RULE } from "@/core/rate-limit";
+import { generateResetToken, lookupResetIdentifier, RESET_IDENTIFIER_LIKE, resetIdentifierOf } from "./reset-token";
+
+/** Un enlace de restablecimiento caduca en 1 hora (RF-NUC-13). */
+export const PASSWORD_RESET_TTL_MS = 60 * 60_000;
+/** Ruta de la web que canjea el enlace. El token va en el FRAGMENTO: no llega al servidor al abrirla. */
+export const PASSWORD_RESET_PATH = "/reset-password";
+
+export interface CreatedPasswordReset {
+  /** El token en claro: se entrega UNA vez y no se guarda ni se registra. */
+  token: string;
+  expiresAt: Date;
+}
+
+/** Enlace completo para un token: `<FOGARR_URL>/reset-password#token=<token>`. */
+export function passwordResetLink(publicUrl: string, token: string): string {
+  return `${publicUrl.replace(/\/+$/, "")}${PASSWORD_RESET_PATH}#token=${token}`;
+}
+
+/**
+ * Crea un enlace de restablecimiento de un solo uso para la cuenta de ese correo, o `null`
+ * si no existe. Lo llama SOLO quien ya tiene acceso al servidor (`fogarr user
+ * reset-password`): no hay ruta HTTP que lo exponga. TODO(core/mail): envío por correo y
+ * «he olvidado la contraseña» cuando haya SMTP; TODO(core/admin): `/admin/users`.
+ *
+ * Se guarda el sha256 del token, nunca el token. Un enlace nuevo anula los anteriores del
+ * mismo usuario: solo vale el último.
+ */
+export async function createPasswordReset(email: string, options: { now: Date }): Promise<CreatedPasswordReset | null> {
+  const normalized = email.trim().toLowerCase();
+  const { now } = options;
+  const token = generateResetToken();
+  const expiresAt = new Date(now.getTime() + PASSWORD_RESET_TTL_MS);
+  const created = await getRootDb()
+    .transaction()
+    .execute(async (trx) => {
+      const user = await trx.selectFrom("core_user").select("id").where("email", "=", normalized).where("isGuest", "=", false).executeTakeFirst();
+      if (!user) return false;
+      await trx.deleteFrom("core_verification").where("value", "=", user.id).where("identifier", "like", RESET_IDENTIFIER_LIKE).execute();
+      await trx
+        .insertInto("core_verification")
+        .values({ id: createId(), identifier: resetIdentifierOf(token), value: user.id, expiresAt, createdAt: now, updatedAt: now })
+        .execute();
+      return true;
+    });
+  return created ? { token, expiresAt } : null;
+}
+
+export interface CompletePasswordResetOptions {
+  hashPassword(password: string): Promise<string>;
+  clientIp: string | null;
+  now: Date;
+}
+
+const invalidLink = () => new DeniedError("RESET_LINK_INVALID", "El enlace no es válido o ha caducado");
+
+/**
+ * Fija una contraseña nueva con un enlace de restablecimiento
+ * (`contract.core.passwordReset.complete`, RF-NUC-13).
+ *
+ *  - Un solo uso: la fila del enlace se BORRA en la misma transacción que fija la
+ *    contraseña (`DELETE … RETURNING`); de dos canjes simultáneos, el segundo espera y ya
+ *    no la encuentra.
+ *  - Un enlace desconocido, mal formado, ya usado o caducado responde lo mismo
+ *    (403 `RESET_LINK_INVALID`), tras calcular igualmente el hash de la contraseña.
+ *  - Cierra TODAS las sesiones del usuario y anula sus demás enlaces. No abre sesión.
+ *  - No reactiva una cuenta desactivada (`disabledAt` no se toca).
+ */
+export async function completePasswordReset(input: PasswordResetCompleteInput, options: CompletePasswordResetOptions): Promise<PasswordResetCompleteOutput> {
+  const { now } = options;
+  const verdict = await consumeRateLimit(`password-reset:${clientKey(options.clientIp)}`, PASSWORD_RESET_RULE, now);
+  if (!verdict.allowed) throw new RateLimitedError("Demasiados intentos", { retryAfterSeconds: verdict.retryAfterSeconds });
+
+  const identifier = lookupResetIdentifier(input.token);
+  const passwordHash = await options.hashPassword(input.password);
+  if (!identifier) throw invalidLink();
+
+  await getRootDb()
+    .transaction()
+    .execute(async (trx) => {
+      const link = await trx.deleteFrom("core_verification").where("identifier", "=", identifier).returning(["value", "expiresAt"]).executeTakeFirst();
+      // Caducado: el error deshace la transacción y la fila queda como estaba (igual de inútil).
+      if (!link || link.expiresAt.getTime() <= now.getTime()) throw invalidLink();
+      const userId = link.value;
+      const user = await trx.selectFrom("core_user").select("id").where("id", "=", userId).where("isGuest", "=", false).executeTakeFirst();
+      if (!user) throw invalidLink();
+      const updated = await trx
+        .updateTable("core_account")
+        .set({ password: passwordHash, updatedAt: now })
+        .where("userId", "=", userId)
+        .where("providerId", "=", "credential")
+        .returning("id")
+        .execute();
+      if (updated.length === 0) {
+        // Cuenta sin contraseña todavía: nace la credencial con la forma de Better Auth.
+        await trx
+          .insertInto("core_account")
+          .values({ id: createId(), userId, accountId: userId, providerId: "credential", password: passwordHash, createdAt: now, updatedAt: now })
+          .execute();
+      }
+      await trx.deleteFrom("core_session").where("userId", "=", userId).execute();
+      await trx.deleteFrom("core_verification").where("value", "=", userId).where("identifier", "like", RESET_IDENTIFIER_LIKE).execute();
+    });
+  return { reset: true };
+}

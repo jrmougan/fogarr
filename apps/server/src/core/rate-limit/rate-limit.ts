@@ -28,6 +28,13 @@ export const INVITE_CLAIM_RULE: RateLimitRule = { limit: 10, windowMs: 10 * 60_0
 export const INVITE_PREVIEW_RULE: RateLimitRule = { limit: 30, windowMs: 10 * 60_000 };
 /** Registro: 10 intentos por IP en 10 minutos (RNF-NUC-02). */
 export const REGISTER_RULE: RateLimitRule = { limit: 10, windowMs: 10 * 60_000 };
+/**
+ * Cambio de contraseña: 5 intentos por USUARIO en 15 minutos (RF-NUC-13). La clave es el
+ * usuario y no la IP: quien tiene una sesión robada no gana intentos cambiando de red.
+ */
+export const PASSWORD_CHANGE_RULE: RateLimitRule = { limit: 5, windowMs: 15 * 60_000 };
+/** Canje de un enlace de restablecimiento: 10 por IP en 10 minutos (RNF-NUC-02). */
+export const PASSWORD_RESET_RULE: RateLimitRule = { limit: 10, windowMs: 10 * 60_000 };
 
 /**
  * Clave de cliente a partir de su IP. IPv6 se agrupa por /64 (un mismo cliente dispone de

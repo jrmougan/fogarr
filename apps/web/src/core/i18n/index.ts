@@ -1,6 +1,8 @@
 // API pública de `@/core/i18n`.
-export { detectLocale, getLocale, LOCALE_STORAGE_KEY } from "./locale";
+export { detectLocale, getLocale, LOCALE_STORAGE_KEY, storeLocale } from "./locale";
 export {
+  adoptUserLocale,
+  chooseLocale,
   ensureMessages,
   initMessages,
   loadAppMessages,

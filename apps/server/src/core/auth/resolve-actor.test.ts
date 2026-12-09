@@ -41,7 +41,7 @@ describe("resolveActor", () => {
     });
     return { resolve, calls };
   };
-  const valid: WebSession = { userId: "user_1", disabled: false, setCookies: [] };
+  const valid: WebSession = { sessionId: "session_1", userId: "user_1", disabled: false, setCookies: [] };
 
   it("una petición sin credenciales es anónima y no consulta ninguna sesión", async () => {
     const { resolve, calls } = sessions(valid);

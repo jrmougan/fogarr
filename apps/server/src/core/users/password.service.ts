@@ -1,0 +1,70 @@
+import type { ChangePasswordInput, ChangePasswordOutput } from "@fogarr/core/contract";
+import { DeniedError, ForbiddenError, RateLimitedError } from "@fogarr/core/kernel";
+import { getRootDb } from "@/core/db/root";
+import type { Actor } from "@/core/kernel";
+import { consumeRateLimit, PASSWORD_CHANGE_RULE } from "@/core/rate-limit";
+import { RESET_IDENTIFIER_LIKE } from "./reset-token";
+
+export interface ChangePasswordOptions {
+  /** `core_session.id` de la sesión web que hace la petición; `null` si no llega por una. */
+  sessionId: string | null;
+  hashPassword(password: string): Promise<string>;
+  /** El verificador del inicio de sesión: scrypt, o bcrypt heredado de killbill. */
+  verifyPassword(hash: string, password: string): Promise<boolean>;
+  now: Date;
+}
+
+/**
+ * Hash con el que se «verifica» cuando la cuenta no tiene contraseña: el intento cuesta lo
+ * mismo que uno normal y falla siempre.
+ */
+let fillerHash: Promise<string> | null = null;
+
+/**
+ * Cambia la contraseña del actor (`contract.core.me.changePassword`, RF-NUC-13).
+ *
+ *  - Solo con SESIÓN WEB: ni una credencial de dispositivo ni una clave de API pueden
+ *    (03-tenancy-y-seguridad.md, apartado 5.3).
+ *  - Exige la contraseña actual. Cada intento, acierte o no, cuenta para el límite por
+ *    USUARIO: con una sesión robada no se puede probar contraseñas sin tope.
+ *  - La nueva contraseña y el cierre de las DEMÁS sesiones del usuario van en una
+ *    transacción: o las dos cosas o ninguna. La sesión que hace el cambio sigue viva.
+ *  - Anula los enlaces de restablecimiento pendientes de la cuenta: tras un cambio hecho con
+ *    la contraseña actual, un enlace anterior ya no debe poder pisarla.
+ *
+ * La cuenta es siempre la del actor: la entrada no lleva identificador de usuario.
+ * TODO(core/devices): «Desvincular también todos los dispositivos» cuando existan.
+ */
+export async function changePassword(actor: Actor, input: ChangePasswordInput, options: ChangePasswordOptions): Promise<ChangePasswordOutput> {
+  const { userId } = actor;
+  const { sessionId, now } = options;
+  if (actor.kind !== "user" || !userId || actor.deviceId !== null || !sessionId) {
+    throw new ForbiddenError("Cambiar la contraseña exige una sesión web");
+  }
+  const verdict = await consumeRateLimit(`password-change:${userId}`, PASSWORD_CHANGE_RULE, now);
+  if (!verdict.allowed) throw new RateLimitedError("Demasiados intentos", { retryAfterSeconds: verdict.retryAfterSeconds });
+
+  const root = getRootDb();
+  const account = await root
+    .selectFrom("core_account")
+    .select(["id", "password"])
+    .where("userId", "=", userId)
+    .where("providerId", "=", "credential")
+    .executeTakeFirst();
+  fillerHash ??= options.hashPassword("fogarr-sin-contraseña");
+  const valid = await options.verifyPassword(account?.password ?? (await fillerHash), input.currentPassword);
+  if (!account?.password || !valid) throw new DeniedError("PASSWORD_INCORRECT", "La contraseña actual no es correcta");
+
+  const passwordHash = await options.hashPassword(input.newPassword);
+  return root.transaction().execute(async (trx) => {
+    await trx.updateTable("core_account").set({ password: passwordHash, updatedAt: now }).where("id", "=", account.id).execute();
+    const closed = await trx
+      .deleteFrom("core_session")
+      .where("userId", "=", userId)
+      .where("id", "!=", sessionId)
+      .returning("id")
+      .execute();
+    await trx.deleteFrom("core_verification").where("value", "=", userId).where("identifier", "like", RESET_IDENTIFIER_LIKE).execute();
+    return { revokedSessions: closed.length };
+  });
+}

@@ -144,7 +144,9 @@
       "haveAccount": "Ya tengo cuenta",
       "registerFollowUp": "No hemos podido abrir la sesión con esos datos. Si ya tenías una cuenta con ese correo, inicia sesión con tu contraseña",
       "registrationClosed": "Esta instalación no admite cuentas nuevas. Si ya tienes una, inicia sesión",
-      "registrationInviteOnly": "Para crear una cuenta en esta instalación hace falta un enlace de invitación"
+      "registrationInviteOnly": "Para crear una cuenta en esta instalación hace falta un enlace de invitación",
+      "forgotPassword": "¿Has olvidado la contraseña?",
+      "language": "Idioma"
     },
     "setup": {
       "title": "Instalación de fogarr",
@@ -260,6 +262,43 @@
         "closed": "Este hogar ya no admite miembros nuevos"
       },
       "registerJoins": "Al crear la cuenta te unes al hogar que te invita. Tendrás además un hogar personal, solo para ti"
+    },
+    "account": {
+      "title": "Mi cuenta",
+      "open": "Mi cuenta",
+      "sections": "Secciones de la cuenta",
+      "profile": "Perfil",
+      "security": "Seguridad",
+      "name": "Nombre",
+      "email": "Correo electrónico",
+      "emailHint": "El correo no se puede cambiar todavía",
+      "avatar": "Avatar (un emoji)",
+      "avatarHint": "Déjalo vacío para no usar ninguno",
+      "avatarInvalid": "El avatar tiene que ser un único emoji",
+      "locale": "Idioma",
+      "localeHint": "El gallego y el inglés están a medias: lo que falta se muestra en español",
+      "applyName": "Aplicar el nombre a mis hogares",
+      "applyNameHint": "Cambia también cómo te ven en tus hogares. Los archivados no se tocan",
+      "saved": "Cambios guardados",
+      "saving": "Guardando…",
+      "passwordTitle": "Cambiar la contraseña",
+      "passwordIntro": "Al cambiarla se cierra la sesión en el resto de navegadores. En este sigues dentro",
+      "currentPassword": "Contraseña actual",
+      "newPassword": "Contraseña nueva",
+      "repeatPassword": "Repite la contraseña nueva",
+      "passwordMismatch": "Las dos contraseñas nuevas no coinciden",
+      "changePassword": "Cambiar la contraseña",
+      "changingPassword": "Cambiando…",
+      "passwordChanged": "Contraseña cambiada. {count, plural, =0 {No había más sesiones abiertas} one {Se ha cerrado # sesión en otro navegador} other {Se han cerrado # sesiones en otros navegadores}}",
+      "resetTitle": "Fijar una contraseña nueva",
+      "resetIntro": "Este enlace sirve una sola vez. Al usarlo se cierran todas las sesiones de tu cuenta",
+      "resetSubmit": "Guardar la contraseña",
+      "resetSaving": "Guardando…",
+      "resetDone": "Contraseña guardada. Ya puedes iniciar sesión con ella",
+      "resetHelpTitle": "¿Has olvidado la contraseña?",
+      "resetHelp": "Este servidor no envía correos. Pide a quien lo administra un enlace para fijar una contraseña nueva: se genera en el servidor con la orden",
+      "resetHelpAfter": "El enlace sirve una sola vez y caduca en una hora",
+      "backToSignIn": "Volver a iniciar sesión"
     }
   },
   "common": {
@@ -297,6 +336,8 @@
     "MEMBER_REMOVED": "Necesitas una invitación nueva para volver a este hogar",
     "REGISTRATION_CLOSED": "En esta instalación solo el administrador crea cuentas",
     "INVITE_REQUIRED": "Para crear una cuenta hace falta una invitación válida",
+    "PASSWORD_INCORRECT": "La contraseña actual no es correcta",
+    "RESET_LINK_INVALID": "El enlace no es válido o ha caducado. Pide uno nuevo a quien administra el servidor",
     "unknown": "Ha ocurrido un error inesperado"
   }
 }

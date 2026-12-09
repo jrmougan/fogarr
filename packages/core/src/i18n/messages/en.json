@@ -22,6 +22,15 @@
       "enabled": "Enabled",
       "disabled": "Disabled",
       "placeholderTitle": "{name}: under construction"
+    },
+    "account": {
+      "title": "My account",
+      "open": "My account",
+      "profile": "Profile",
+      "security": "Security",
+      "name": "Name",
+      "locale": "Language",
+      "saved": "Changes saved"
     }
   },
   "common": {

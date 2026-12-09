@@ -49,6 +49,8 @@ export class InvalidCredentialError extends Error {
 
 /** Sesión web válida, tal como la devuelve el almacén de sesiones (Better Auth). */
 export interface WebSession {
+  /** `core_session.id`: permite cerrar «todas las demás» sin tocar la que hace la petición. */
+  sessionId: string;
   userId: string;
   /** La cuenta está desactivada: su sesión no autentica. */
   disabled: boolean;

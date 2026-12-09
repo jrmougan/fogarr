@@ -12,6 +12,29 @@ import { ADMIN_STATE } from "./e2e/support/account";
 const PORT = Number(process.env["E2E_PORT"] ?? 3210);
 const baseURL = `http://127.0.0.1:${PORT}`;
 
+/**
+ * Entorno del servidor de estas pruebas. Lo comparte `e2e/core/account.spec.ts`, que lanza
+ * la CLI compilada (`fogarr user reset-password`) contra la misma base de datos.
+ */
+export const SERVER_ENV = {
+  NODE_ENV: "production",
+  PORT: String(PORT),
+  FOGARR_URL: baseURL,
+  FOGARR_WEB_DIR: "dist",
+  FOGARR_INSTANCE_NAME: "Casa de pruebas",
+  FOGARR_LOG_LEVEL: "warn",
+  // La dirección de las pruebas es http://127.0.0.1: sin esto la cookie de sesión
+  // llevaría `Secure` y el navegador no la guardaría.
+  FOGARR_INSECURE_COOKIES: "true",
+  // Todas las pruebas salen de 127.0.0.1 y el inicio de sesión admite 10 intentos por IP:
+  // una prueba que inicia sesión varias veces se presenta con su propia IP
+  // (`X-Forwarded-For`), que el servidor solo acepta con esto.
+  FOGARR_TRUST_PROXY: "true",
+  // Valores solo para estas pruebas.
+  FOGARR_SECRET: "e2e-0123456789abcdef0123456789abcdef0123456789",
+  DATABASE_URL: process.env["DATABASE_URL"] ?? "postgresql://fogarr:e2e-only-0123456789@127.0.0.1:5432/fogarr_e2e",
+};
+
 export default defineConfig({
   testDir: "e2e",
   outputDir: "test-results",
@@ -30,19 +53,6 @@ export default defineConfig({
     url: `${baseURL}/api/v1/meta`,
     reuseExistingServer: !process.env["CI"],
     timeout: 30_000,
-    env: {
-      NODE_ENV: "production",
-      PORT: String(PORT),
-      FOGARR_URL: baseURL,
-      FOGARR_WEB_DIR: "dist",
-      FOGARR_INSTANCE_NAME: "Casa de pruebas",
-      FOGARR_LOG_LEVEL: "warn",
-      // La dirección de las pruebas es http://127.0.0.1: sin esto la cookie de sesión
-      // llevaría `Secure` y el navegador no la guardaría.
-      FOGARR_INSECURE_COOKIES: "true",
-      // Valores solo para estas pruebas.
-      FOGARR_SECRET: "e2e-0123456789abcdef0123456789abcdef0123456789",
-      DATABASE_URL: process.env["DATABASE_URL"] ?? "postgresql://fogarr:e2e-only-0123456789@127.0.0.1:5432/fogarr_e2e",
-    },
+    env: SERVER_ENV,
   },
 });

@@ -200,10 +200,21 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   (`core/users/accounts.ts`), responde igual exista o no el correo y no abre sesión; con una
   invitación, une la cuenta nueva al hogar en la misma transacción y consume el uso, con los
   mismos pasos que el canje (`core/invites/claim.service.ts`). Faltan:
-  verificar el correo, cambio y restablecimiento de contraseña, sesiones activas, 2FA,
+  verificar el correo, sesiones activas, 2FA,
   SSO, emparejamiento de dispositivos y claves de API (`resolveActor` rechaza todo
   `Authorization: Bearer`), y desactivar usuarios (la columna existe y `resolveActor` la
   respeta, pero nadie la escribe). La aplicación móvil no tiene sesión.
+- **Cuenta**: existen el perfil (`core.me.update`: nombre, avatar de UN emoji e idioma), el
+  cambio de contraseña (`core.me.changePassword`: sesión web, contraseña actual, límite por
+  usuario; cierra las demás sesiones) y el restablecimiento con un enlace de un solo uso
+  (`core.passwordReset.complete`), todo en `core/users/` y sin abrir rutas de Better Auth
+  (API revisión 5; web: `/account`, `/account/security`, `/reset-password`). El enlace SOLO
+  lo genera `fogarr user reset-password <correo>`: NO se envía por correo, no hay «he
+  olvidado la contraseña» ni `/admin/users`. Su token va en el fragmento de la URL y la
+  base de datos guarda el sha256 en `core_verification`. Faltan también: cambiar el correo,
+  avatar con imagen (adjuntos), «Desvincular también todos los dispositivos», sesiones
+  activas (RF-NUC-14), el idioma de las notificaciones, borrar la cuenta y el resto de
+  secciones de `/account`.
 - **Hogares, miembros y módulos por hogar**: existen (API revisión 3 y web: `/households`,
   `/h/{id}/settings`). Faltan: transferir la propiedad, cambiar la moneda o el tipo, borrar un hogar, el estado
   `SETTLING` (`households.setStatus` solo admite `ACTIVE` y `ARCHIVED`), acceso por módulo,
@@ -226,7 +237,8 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   idempotencia y el límite de peticiones GENERAL (`@/core/rate-limit` solo lo aplican hoy
   el inicio de sesión, el asistente, el registro y la vista previa y el canje de invitaciones). El asistente crea los hogares sin emitir
   `core.household.created` (no hay bus de eventos).
-- Órdenes de la CLI pendientes: `worker`, `backup`, `restore`, `user`, `household`.
+- Órdenes de la CLI pendientes: `worker`, `backup`, `restore`, `user create`,
+  `user set-admin`, `household` (de `user` solo existe `reset-password`).
 - Las migraciones de los módulos son mínimas (de una a tres tablas por módulo); el resto
   de tablas de cada especificación está pendiente.
 - Row Level Security de PostgreSQL: **políticas escritas, sin exigirlas**
@@ -242,12 +254,14 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   **aplazados sin fecha**: existen en el esquema y en el kernel como reservados y no se
   implementan; killbill no se apaga hasta que la aplicación tenga Listas y Gastos (final de
   la fase 4).
-- Web: sin selector de idioma (con el navegador en `en` o `gl` se muestra entera en
-  español hasta que esos idiomas estén traducidos), sin entradas de navegación secundarias,
-  sin recarga automática cuando falla la carga de un fragmento tras una actualización; un único bloque de JavaScript inicial de unos 650 kB sin trocear por
+- Web: el idioma se elige en `/login` y en `/account` (`User.locale` → `fogarr_locale` →
+  navegador); `gl` y `en` están a medias y recurren a `es`, así que del navegador solo se
+  adopta un idioma traducido por completo, y el idioma por defecto de la instancia no
+  entra en la resolución (`meta` no lo expone). Sin entradas de navegación secundarias,
+  sin recarga automática cuando falla la carga de un fragmento tras una actualización; un único bloque de JavaScript inicial de unos 680 kB sin trocear por
   biblioteca.
 - Aplicación: la base SQLite local (`core/db`) no la abre nadie todavía.
-- Trazabilidad: `pnpm spec:check` da 28 de 439 (todos del núcleo). El informe cuenta
+- Trazabilidad: `pnpm spec:check` da 31 de 439 (todos del núcleo). El informe cuenta
   «tiene al menos una prueba»: la mayoría de esos requisitos están cubiertos solo en parte
   y sus pruebas lo dicen entre paréntesis en el título (`RF-NUC-24 (sin moneda): …`).
   Política de IA para contribuciones y formularios de incidencias: no existen; se añadirán

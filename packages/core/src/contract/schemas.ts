@@ -5,6 +5,7 @@ import { INVITE_MAX_USES, INVITE_ROLES, INVITE_STATUSES, REGISTRATION_POLICIES }
 import { ASSIGNABLE_ROLES, MANAGED_MEMBER_ROLES } from "../kernel/member-policy";
 import { HOUSEHOLD_STATUSES, HOUSEHOLD_TYPES, MEMBER_ROLES, MEMBER_STATUSES } from "../kernel/roles";
 import { openEnum } from "../lib/open-enum";
+import { isSingleEmoji } from "../lib/text";
 
 /** `GET /api/v1/meta`: identidad del servidor y negociación de versiones. */
 export const serverMetaSchema = z.object({
@@ -320,3 +321,56 @@ export type RegisterInput = z.infer<typeof registerInputSchema>;
  */
 export const registerOutputSchema = z.object({ accepted: z.literal(true) });
 export type RegisterOutput = z.infer<typeof registerOutputSchema>;
+
+// ---------------------------------------------------------------------------------------
+// Cuenta: perfil y contraseña (revisión 5; docs/spec/01-nucleo.md, RF-NUC-12 y RF-NUC-13)
+
+const passwordSchema = z.string().min(PASSWORD_MIN_LENGTH).max(PASSWORD_MAX_LENGTH);
+
+/**
+ * `me.update` (RF-NUC-12): solo cambia lo que se envía, y solo estos campos. El correo, la
+ * administración de la instancia y la desactivación NO se cambian por aquí: cualquier otro
+ * campo del cuerpo se descarta sin leerlo.
+ */
+export const meUpdateInputSchema = z.object({
+  name: z.string().trim().min(1).max(60).optional(),
+  /** Avatar: UN emoji; `null` lo quita. La imagen llegará con los adjuntos. */
+  image: z
+    .string()
+    .trim()
+    .refine(isSingleEmoji, { message: "Debe ser un único emoji" })
+    .nullable()
+    .optional(),
+  locale: z.enum(SETUP_LOCALES).optional(),
+  /**
+   * Con `name`: renombra también al usuario en sus hogares (sus miembros activos de hogares
+   * no archivados). Sin ello, los miembros que ya existen conservan su nombre.
+   */
+  applyNameToHouseholds: z.boolean().optional(),
+});
+export type MeUpdateInput = z.infer<typeof meUpdateInputSchema>;
+
+/** `me.changePassword` (RF-NUC-13): la nueva sigue las reglas del asistente (10 a 128 caracteres). */
+export const changePasswordInputSchema = z.object({
+  /** Sin longitud mínima: una contraseña heredada puede ser más corta que las de ahora. */
+  currentPassword: z.string().min(1).max(PASSWORD_MAX_LENGTH),
+  newPassword: passwordSchema,
+});
+export type ChangePasswordInput = z.infer<typeof changePasswordInputSchema>;
+
+export const changePasswordOutputSchema = z.object({
+  /** Sesiones cerradas: todas las del usuario menos la que hace el cambio. */
+  revokedSessions: z.number().int(),
+});
+export type ChangePasswordOutput = z.infer<typeof changePasswordOutputSchema>;
+
+/** `passwordReset.complete`: el token llega en el cuerpo, nunca en la URL de la API. */
+export const passwordResetCompleteInputSchema = z.object({
+  token: z.string().min(1).max(200),
+  password: passwordSchema,
+});
+export type PasswordResetCompleteInput = z.infer<typeof passwordResetCompleteInputSchema>;
+
+/** No abre sesión: quien restablece entra después con la contraseña nueva. */
+export const passwordResetCompleteOutputSchema = z.object({ reset: z.literal(true) });
+export type PasswordResetCompleteOutput = z.infer<typeof passwordResetCompleteOutputSchema>;

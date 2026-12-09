@@ -22,6 +22,15 @@
       "enabled": "Activo",
       "disabled": "Inactivo",
       "placeholderTitle": "{name}: en construción"
+    },
+    "account": {
+      "title": "A miña conta",
+      "open": "A miña conta",
+      "profile": "Perfil",
+      "security": "Seguridade",
+      "name": "Nome",
+      "locale": "Idioma",
+      "saved": "Cambios gardados"
     }
   },
   "common": {

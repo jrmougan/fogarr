@@ -6,7 +6,7 @@ import { api } from "@/core/api";
 import { resetSession, signOut } from "@/core/auth";
 import { Button, Icon } from "@/ui";
 
-/** Cabecera de la zona autenticada: marca, lo que aporte cada pantalla y «Cerrar sesión». */
+/** Cabecera de la zona autenticada: marca, lo que aporte cada pantalla, «Mi cuenta» y «Cerrar sesión». */
 export function AppHeader({ children }: { children?: ReactNode }) {
   const t = useTranslations();
   const navigate = useNavigate();
@@ -31,6 +31,15 @@ export function AppHeader({ children }: { children?: ReactNode }) {
       </Link>
       <div className="flex items-center gap-1">
         {children}
+        <Link
+          to="/account"
+          aria-label={t("core.account.open")}
+          title={t("core.account.open")}
+          className="flex min-h-11 items-center gap-2 rounded-card px-3 text-sm text-muted hover:bg-surface hover:text-text"
+          data-testid="nav-account"
+        >
+          <Icon name="CircleUser" />
+        </Link>
         <Button variant="ghost" onClick={() => void leave()} disabled={leaving}>
           <Icon name="LogOut" />
           {t("core.auth.signOut")}

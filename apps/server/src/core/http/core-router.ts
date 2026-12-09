@@ -17,7 +17,7 @@ import {
 import { claimInvite, createInvite, listInvites, previewInvite, revokeInvite } from "@/core/invites";
 import type { Actor } from "@/core/kernel";
 import { completeSetup, getSetupStatus } from "@/core/setup";
-import { getMe, register } from "@/core/users";
+import { changePassword, completePasswordReset, getMe, register, updateMe } from "@/core/users";
 import { api, type HttpDeps } from "./api";
 
 function required(household: LoadedHouseholdContext | null): LoadedHouseholdContext {
@@ -79,6 +79,23 @@ export const coreRouter = api.core.router({
   },
   me: {
     get: api.core.me.get.handler(({ context }) => getMe(requiredActor(context.actor))),
+    update: api.core.me.update.handler(({ input, context }) => updateMe(requiredActor(context.actor), input, { now: context.deps.now() })),
+    changePassword: api.core.me.changePassword.handler(async ({ input, context }) => {
+      const { auth } = context.deps;
+      // La sesión que hace el cambio es la única que sobrevive: hace falta saber cuál es.
+      const session = await auth.getSession(context.request.headers);
+      return changePassword(requiredActor(context.actor), input, {
+        sessionId: session?.sessionId ?? null,
+        hashPassword: auth.hashPassword,
+        verifyPassword: auth.verifyPassword,
+        now: context.deps.now(),
+      });
+    }),
+  },
+  passwordReset: {
+    complete: api.core.passwordReset.complete.handler(({ input, context }) =>
+      completePasswordReset(input, { hashPassword: context.deps.auth.hashPassword, clientIp: context.clientIp, now: context.deps.now() }),
+    ),
   },
   households: {
     list: api.core.households.list.handler(({ context }) => listMyHouseholds(requiredActor(context.actor))),
