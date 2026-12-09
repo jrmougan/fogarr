@@ -33,6 +33,16 @@ export function errorCode(error: unknown): string | null {
   return typeof code === "string" ? code : null;
 }
 
+/**
+ * Texto de un error de la API para enseñarlo tal cual: el servidor lo manda ya en el idioma
+ * del usuario (`Accept-Language`). `null` si no es un error de la API (sin red, respuesta rota).
+ */
+export function errorText(error: unknown): string | null {
+  if (errorStatus(error) === null) return null;
+  const message = (error as { message?: unknown } | null)?.message;
+  return typeof message === "string" && message.length > 0 ? message : null;
+}
+
 /** Marca (`meta`) de la consulta que comprueba si hay sesión: su 401 no es una sesión perdida. */
 export const SESSION_PROBE = "sessionProbe";
 

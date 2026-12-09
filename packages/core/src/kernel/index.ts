@@ -5,3 +5,4 @@ export * from "./module";
 export * from "./permissions";
 export * from "./errors";
 export * from "./household-policy";
+export * from "./member-policy";

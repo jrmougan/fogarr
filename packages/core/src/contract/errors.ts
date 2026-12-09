@@ -9,6 +9,8 @@ export const commonErrors = {
   FORBIDDEN: { status: 403, message: "Sin permiso" },
   NOT_FOUND: { status: 404, message: "No encontrado" },
   CONFLICT: { status: 409, message: "Conflicto" },
+  /** Escritura en un hogar archivado (docs/spec/01-nucleo.md, RF-NUC-25): vale para toda ruta de hogar. */
+  HOUSEHOLD_NOT_WRITABLE: { status: 409, message: "El hogar está archivado" },
   VALIDATION_ERROR: { status: 422, message: "Datos no válidos" },
   CLIENT_TOO_OLD: { status: 426, message: "Actualiza la aplicación" },
   RATE_LIMITED: { status: 429, message: "Demasiadas peticiones" },

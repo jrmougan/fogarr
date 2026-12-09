@@ -9,37 +9,9 @@ import { api, errorCode, errorStatus } from "@/core/api";
 import { markSetupDone } from "@/core/auth";
 import { getLocale } from "@/core/i18n";
 import { Button, Card, CheckboxField, SelectField, TextField } from "@/ui";
+import { browserTimeZone, FALLBACK_CURRENCIES, localeName, supportedValues } from "./intl-options";
 
 const TOTAL_STEPS = 4;
-/** Monedas habituales, por si el navegador no sabe enumerarlas (`Intl.supportedValuesOf`). */
-const FALLBACK_CURRENCIES = ["EUR", "USD", "GBP", "CHF", "MXN", "ARS", "COP", "CLP", "BRL"];
-
-function supportedValues(kind: "timeZone" | "currency", fallback: readonly string[]): string[] {
-  try {
-    const values = Intl.supportedValuesOf(kind);
-    return values.length > 0 ? values : [...fallback];
-  } catch {
-    return [...fallback];
-  }
-}
-
-function browserTimeZone(): string {
-  try {
-    return new Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
-  } catch {
-    return "UTC";
-  }
-}
-
-/** Nombre de un idioma en ese mismo idioma («galego», «English»). */
-function localeName(locale: Locale): string {
-  try {
-    return new Intl.DisplayNames([locale], { type: "language" }).of(locale) ?? locale;
-  } catch {
-    return locale;
-  }
-}
-
 interface SetupForm {
   name: string;
   email: string;

@@ -1,0 +1,859 @@
+import type { AnyContractProcedure } from "@orpc/contract";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { contract } from "@fogarr/api/contract";
+import type { RouteMeta } from "@fogarr/core/contract";
+import type { MemberRole } from "@fogarr/core/kernel";
+import { createId } from "@fogarr/core/lib/ids";
+import { loadEnv } from "@/core/config";
+import type { ServerModuleManifest } from "@/core/kernel";
+import { defineRegistry } from "@/core/kernel";
+import { integrationDatabaseAvailable, integrationDb, useFreshDatabase, type FreshDatabase } from "@/core/testing/integration";
+import { registry } from "@/modules/registry";
+import { createApp } from "./app";
+import { bootstrap, type Bootstrapped } from "./bootstrap";
+
+// Hogares, miembros, permisos y módulos de extremo a extremo contra PostgreSQL REAL: el
+// arranque de verdad (`bootstrap` + `createApp`, con Better Auth) en memoria, sobre una base
+// de datos recién creada, con varios usuarios con sesión y dos hogares compartidos.
+//
+// Es la batería que demuestra el aislamiento entre hogares (docs/arquitectura/
+// 03-tenancy-y-seguridad.md, apartado 4): la primera sección recorre TODAS las rutas de
+// hogar del contrato, de modo que una ruta nueva queda cubierta sin acordarse de añadirla.
+
+const ORIGIN = "https://fogarr.test";
+const PASSWORD = "contraseña-larga-de-prueba";
+const SESSION = "__Secure-fogarr_session";
+
+interface Reply {
+  status: number;
+  json: Record<string, unknown> | null;
+  text: string;
+}
+
+interface Procedure {
+  name: string;
+  method: string;
+  path: string;
+  meta: RouteMeta;
+}
+
+function isProcedure(value: unknown): value is AnyContractProcedure {
+  return typeof value === "object" && value !== null && "~orpc" in value;
+}
+
+/** Todos los procedimientos del contrato (núcleo y módulos) con su método y su ruta. */
+function procedures(node: unknown, path: string[] = []): Procedure[] {
+  if (isProcedure(node)) {
+    const def = node["~orpc"];
+    return [{ name: path.join("."), method: def.route.method ?? "POST", path: def.route.path ?? "", meta: def.meta as RouteMeta }];
+  }
+  if (typeof node !== "object" || node === null) return [];
+  return Object.entries(node).flatMap(([key, child]) => procedures(child, [...path, key]));
+}
+
+const householdRoutes = procedures(contract).filter((procedure) => procedure.path.includes("{householdId}"));
+
+describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y módulos (PostgreSQL)", () => {
+  let database: FreshDatabase;
+  let deps: Bootstrapped;
+  let app: ReturnType<typeof createApp>;
+  let ipCounter = 0;
+  const lifecycleCalls: string[] = [];
+
+  const env = (extra: Record<string, string> = {}) =>
+    loadEnv({
+      DATABASE_URL: database.url,
+      FOGARR_URL: ORIGIN,
+      FOGARR_SECRET: "int-0123456789abcdef0123456789abcdef0123456789",
+      FOGARR_WORKER: "off",
+      FOGARR_TRUST_PROXY: "true",
+      ...extra,
+    });
+
+  // El registro real, con un `lifecycle` de prueba en «Mascotas» para ver que se ejecuta.
+  const spiedRegistry = defineRegistry(
+    registry.manifests.map((manifest): ServerModuleManifest =>
+      manifest.descriptor.id === "pets"
+        ? {
+            ...manifest,
+            lifecycle: {
+              onEnable: async () => async (ctx) => void lifecycleCalls.push(`enable:${ctx.householdId}:${String(ctx.can("pets.pet.read"))}`),
+              onDisable: async () => async (ctx) => void lifecycleCalls.push(`disable:${ctx.householdId}:${String(ctx.can("pets.pet.read"))}`),
+            },
+          }
+        : manifest,
+    ),
+  );
+
+  async function call(
+    method: string,
+    path: string,
+    body?: unknown,
+    options: { cookie?: string; server?: ReturnType<typeof createApp> } = {},
+  ): Promise<Reply> {
+    const headers: Record<string, string> = { "x-forwarded-for": `198.51.100.${(ipCounter += 1) % 250}`, origin: ORIGIN };
+    if (body !== undefined) headers["content-type"] = "application/json";
+    if (options.cookie) headers["cookie"] = options.cookie;
+    const response = await (options.server ?? app).request(path, {
+      method,
+      headers,
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+    const text = await response.text();
+    let json: Record<string, unknown> | null = null;
+    try {
+      json = text ? (JSON.parse(text) as Record<string, unknown>) : null;
+    } catch {
+      json = null;
+    }
+    return { status: response.status, json, text };
+  }
+
+  /** Cliente de un usuario con sesión: las mismas llamadas, con su cookie. */
+  interface User {
+    id: string;
+    name: string;
+    cookie: string;
+    get(path: string): Promise<Reply>;
+    send(method: string, path: string, body?: unknown): Promise<Reply>;
+  }
+
+  async function openSession(email: string, server = app): Promise<string> {
+    const response = await server.request("/api/auth/sign-in/email", {
+      method: "POST",
+      headers: { "content-type": "application/json", origin: ORIGIN, "x-forwarded-for": `203.0.113.${(ipCounter += 1) % 250}` },
+      body: JSON.stringify({ email, password: PASSWORD }),
+    });
+    expect(response.status).toBe(200);
+    const cookie = response.headers.getSetCookie().find((value) => value.startsWith(`${SESSION}=`));
+    if (!cookie) throw new Error("el inicio de sesión no ha fijado la cookie");
+    return cookie.split(";")[0] as string;
+  }
+
+  const userOf = (id: string, name: string, cookie: string): User => ({
+    id,
+    name,
+    cookie,
+    get: (path) => call("GET", path, undefined, { cookie }),
+    send: (method, path, body = {}) => call(method, path, body, { cookie }),
+  });
+
+  let passwordHash = "";
+  /** Usuario con cuenta de acceso y sesión abierta, creado a mano: todavía no hay registro ni invitaciones. */
+  async function createUser(name: string): Promise<User> {
+    const id = createId();
+    const email = `${name.toLowerCase()}@fogarr.test`;
+    await integrationDb().insertInto("core_user").values({ id, name, email }).execute();
+    await integrationDb()
+      .insertInto("core_account")
+      .values({ id: createId(), userId: id, accountId: id, providerId: "credential", password: passwordHash })
+      .execute();
+    return userOf(id, name, await openSession(email));
+  }
+
+  /** Mete a un usuario en un hogar directamente en la base de datos (lo que hará una invitación). */
+  async function join(householdId: string, user: User, role: MemberRole): Promise<string> {
+    const id = createId();
+    await integrationDb().insertInto("core_member").values({ id, householdId, userId: user.id, displayName: user.name, role }).execute();
+    return id;
+  }
+
+  const H = (householdId: string, rest = "") => `/api/v1/households/${householdId}${rest}`;
+  const memberRow = (id: string) =>
+    integrationDb().selectFrom("core_member").select(["id", "householdId", "displayName", "role", "status", "leftAt", "userId"]).where("id", "=", id).executeTakeFirstOrThrow();
+  const householdRow = (id: string) =>
+    integrationDb().selectFrom("core_household").select(["id", "name", "type", "status", "timezone", "locale", "icon", "currency", "archivedAt"]).where("id", "=", id).executeTakeFirstOrThrow();
+  const moduleRows = async (householdId: string) =>
+    (await integrationDb().selectFrom("core_household_module").select(["moduleId", "enabled"]).where("householdId", "=", householdId).orderBy("moduleId").execute()).map(
+      (row) => `${row.moduleId}:${String(row.enabled)}`,
+    );
+  /** Todo lo que este cambio puede tocar de un hogar, para comprobar que NO ha cambiado. */
+  async function snapshot(householdId: string): Promise<string> {
+    const members = await integrationDb()
+      .selectFrom("core_member")
+      .select(["id", "displayName", "role", "status", "leftAt", "updatedAt"])
+      .where("householdId", "=", householdId)
+      .orderBy("id")
+      .execute();
+    return JSON.stringify({ household: await householdRow(householdId), members, modules: await moduleRows(householdId) });
+  }
+
+  // Ana: administradora de la instancia y OWNER de «Casa A». Berta: OWNER de «Casa B».
+  // En Casa A, además: Dani (ADMIN), Carlos (MEMBER) y Eva (LIMITED). Fede no está en ningún hogar compartido.
+  let ana: User;
+  let berta: User;
+  let carlos: User;
+  let dani: User;
+  let eva: User;
+  let fede: User;
+  let casaA = "";
+  let casaB = "";
+  let personalA = "";
+  const members: Record<"ana" | "dani" | "carlos" | "eva" | "berta", string> = { ana: "", dani: "", carlos: "", eva: "", berta: "" };
+
+  beforeAll(async () => {
+    database = await useFreshDatabase("fogarr_households");
+    deps = await bootstrap(spiedRegistry, env());
+    app = createApp(deps);
+
+    const setup = await call("POST", "/api/v1/setup", {
+      name: "Ana",
+      email: "ana@fogarr.test",
+      password: PASSWORD,
+      household: { name: "Casa A", timezone: "Europe/Madrid", currency: "EUR", locale: "es" },
+    });
+    expect(setup.status).toBe(201);
+    casaA = String(setup.json?.["householdId"]);
+    personalA = String(setup.json?.["personalHouseholdId"]);
+    ana = userOf(String(setup.json?.["userId"]), "Ana", await openSession("ana@fogarr.test"));
+    passwordHash = (await integrationDb().selectFrom("core_account").select("password").executeTakeFirstOrThrow()).password ?? "";
+
+    [berta, carlos, dani, eva, fede] = await Promise.all(["Berta", "Carlos", "Dani", "Eva", "Fede"].map(createUser)) as [User, User, User, User, User];
+    members.ana = (await integrationDb().selectFrom("core_member").select("id").where("householdId", "=", casaA).executeTakeFirstOrThrow()).id;
+    members.dani = await join(casaA, dani, "ADMIN");
+    members.carlos = await join(casaA, carlos, "MEMBER");
+    members.eva = await join(casaA, eva, "LIMITED");
+
+    const created = await berta.send("POST", "/api/v1/households", { name: "Casa B", type: "HOME" });
+    expect(created.status).toBe(201);
+    casaB = String(created.json?.["id"]);
+    members.berta = (await integrationDb().selectFrom("core_member").select("id").where("householdId", "=", casaB).executeTakeFirstOrThrow()).id;
+  });
+
+  afterAll(async () => {
+    await deps?.jobs.stop();
+    await database?.drop();
+  });
+
+  // ------------------------------------------------------------------ Aislamiento
+
+  describe("aislamiento entre hogares", () => {
+    /** URL de una ruta de hogar con identificadores REALES de Casa A en cada parámetro. */
+    const urlFor = (procedure: Procedure, householdId: string) =>
+      `/api/v1${procedure.path}`
+        .replace("{householdId}", householdId)
+        .replace("{memberId}", members.carlos)
+        .replace("{moduleId}", "lists")
+        .replace(/\{[A-Za-z]+\}/g, "x");
+
+    /** Cuerpos VÁLIDOS de las escrituras del núcleo: que la validación no tape la comprobación. */
+    const validBodies: Record<string, unknown> = {
+      "core.households.update": { name: "Tomada" },
+      "core.households.setStatus": { status: "ARCHIVED" },
+      "core.members.create": { displayName: "Intruso" },
+      "core.members.update": { displayName: "Intruso", role: "LIMITED" },
+      "core.members.remove": { anonymize: true },
+      "core.modules.set": { enabled: false },
+    };
+
+    it("el contrato tiene rutas de hogar del núcleo y de todos los módulos", () => {
+      expect(householdRoutes.length).toBeGreaterThanOrEqual(13);
+      expect(new Set(householdRoutes.map((procedure) => procedure.name.split(".")[0]))).toEqual(
+        new Set(["core", ...registry.descriptors.map((descriptor) => descriptor.id)]),
+      );
+      // Toda escritura de hogar del núcleo tiene su cuerpo válido en esta prueba.
+      for (const procedure of householdRoutes) {
+        if (procedure.name.startsWith("core.") && procedure.method !== "GET") expect(validBodies, procedure.name).toHaveProperty(procedure.name);
+      }
+    });
+
+    it("RNF-NUC-01 (rutas de hogar): TODAS las rutas de hogar del contrato responden 404 a un usuario ajeno, con el mismo cuerpo que un hogar inexistente, y no cambian nada", async () => {
+      const before = await snapshot(casaA);
+      const missing = createId();
+      for (const procedure of householdRoutes) {
+        const bodies = procedure.method === "GET" ? [undefined] : [{}, validBodies[procedure.name]].filter((body) => body !== undefined);
+        for (const body of bodies) {
+          for (const outsider of [berta, fede]) {
+            const label = `${procedure.name} (${procedure.method} ${procedure.path}) como ${outsider.name} con ${JSON.stringify(body)}`;
+            const foreign = await call(procedure.method, urlFor(procedure, casaA), body, { cookie: outsider.cookie });
+            const inexistent = await call(procedure.method, urlFor(procedure, missing), body, { cookie: outsider.cookie });
+            expect(foreign.status, label).toBe(404);
+            expect(foreign.json, label).toMatchObject({ code: "NOT_FOUND", status: 404 });
+            // Ni el estado, ni el cuerpo, ni un solo campo distinguen «ajeno» de «no existe».
+            expect(foreign.text, label).toBe(inexistent.text);
+            expect(inexistent.status, label).toBe(404);
+            // Nada del hogar asoma en la respuesta.
+            expect(foreign.text, label).not.toContain("Casa A");
+            expect(foreign.text, label).not.toContain(casaA);
+          }
+        }
+      }
+      expect(await snapshot(casaA)).toBe(before);
+    });
+
+    it("RNF-NUC-01 (rutas de hogar): sin sesión, todas las rutas de hogar responden 401 antes de mirar el hogar", async () => {
+      for (const procedure of householdRoutes) {
+        for (const householdId of [casaA, createId()]) {
+          const reply = await call(procedure.method, urlFor(procedure, householdId), procedure.method === "GET" ? undefined : {});
+          expect(reply.status, procedure.name).toBe(401);
+          expect(reply.json, procedure.name).toMatchObject({ code: "UNAUTHORIZED" });
+        }
+      }
+    });
+
+    it("RNF-NUC-01 (rutas de hogar): quien es miembro sí entra: la prueba anterior no pasa por rutas rotas", async () => {
+      for (const procedure of householdRoutes.filter((candidate) => candidate.method === "GET")) {
+        const reply = await ana.get(urlFor(procedure, casaA));
+        // Los módulos que el asistente dejó activos responden 200; los inactivos, 404 (guarda de módulo).
+        expect([200, 404], procedure.name).toContain(reply.status);
+        if (procedure.name.startsWith("core.")) expect(reply.status, procedure.name).toBe(200);
+      }
+    });
+
+    it("RF-NUC-23 (hogares del usuario y último hogar): cada usuario lista solo sus hogares, con su rol y su número de miembros", async () => {
+      const mine = async (user: User) => ((await user.get("/api/v1/households")).json?.["items"] ?? []) as Array<Record<string, unknown>>;
+      expect((await mine(ana)).map((item) => item["id"]).sort()).toEqual([casaA, personalA].sort());
+      expect((await mine(ana)).find((item) => item["id"] === casaA)).toMatchObject({ name: "Casa A", type: "HOME", status: "ACTIVE", role: "OWNER", memberCount: 4 });
+      expect((await mine(ana)).find((item) => item["id"] === personalA)).toMatchObject({ type: "PERSONAL", memberCount: 1 });
+      expect(await mine(berta)).toEqual([{ id: casaB, name: "Casa B", type: "HOME", status: "ACTIVE", icon: null, role: "OWNER", memberCount: 1 }]);
+      expect((await mine(carlos)).map((item) => [item["id"], item["role"]])).toEqual([[casaA, "MEMBER"]]);
+      expect(await mine(fede)).toEqual([]);
+      expect((await call("GET", "/api/v1/households")).status).toBe(401);
+    });
+
+    it("los identificadores de otro hogar en la ruta no cruzan la frontera: un miembro ajeno es 404 y no cambia", async () => {
+      const before = await snapshot(casaB);
+      // Ana es OWNER de Casa A; el miembro es de Casa B.
+      const update = await ana.send("PATCH", H(casaA, `/members/${members.berta}`), { displayName: "Tomada", role: "LIMITED" });
+      const remove = await ana.send("DELETE", H(casaA, `/members/${members.berta}`), { anonymize: true });
+      const inexistent = await ana.send("PATCH", H(casaA, `/members/${createId()}`), { displayName: "Tomada", role: "LIMITED" });
+      for (const reply of [update, remove]) {
+        expect(reply.status).toBe(404);
+        expect(reply.json).toMatchObject({ code: "NOT_FOUND" });
+      }
+      expect(update.text).toBe(inexistent.text);
+      expect(await snapshot(casaB)).toBe(before);
+    });
+
+    it("los identificadores de otro hogar en el CUERPO no cruzan la frontera: mandan los de la ruta y el hogar ajeno no cambia", async () => {
+      const beforeA = await snapshot(casaA);
+      const beforeB = await snapshot(casaB);
+      // Berta, OWNER de Casa B, llama a SU hogar metiendo en el cuerpo los identificadores de Casa A.
+      const attempts = [
+        await berta.send("PATCH", H(casaB), { householdId: casaA, id: casaA, name: "Casa tomada" }),
+        await berta.send("POST", H(casaB, "/status"), { householdId: casaA, status: "ARCHIVED" }),
+        await berta.send("POST", H(casaB, "/members"), { householdId: casaA, displayName: "Infiltrado" }),
+        await berta.send("PATCH", H(casaB, `/members/${members.berta}`), { householdId: casaA, memberId: members.carlos, displayName: "Tomado" }),
+        await berta.send("PUT", H(casaB, "/modules/pets"), { householdId: casaA, moduleId: "expenses", enabled: false }),
+        await berta.send("DELETE", H(casaB, `/members/${members.berta}`), { householdId: casaA, memberId: members.carlos }),
+      ];
+      // Cada intento, o se rechaza, o se aplica al hogar de la RUTA (el de Berta); nunca a Casa A.
+      for (const reply of attempts) expect([200, 201, 400, 404, 409, 422]).toContain(reply.status);
+      expect(await snapshot(casaA)).toBe(beforeA);
+      // Deshace lo que sí se aplicó en su propio hogar, para el resto de la batería.
+      const after = await householdRow(casaB);
+      if (after.status === "ARCHIVED") expect((await berta.send("POST", H(casaB, "/status"), { status: "ACTIVE" })).status).toBe(200);
+      await integrationDb().deleteFrom("core_member").where("householdId", "=", casaB).where("userId", "is", null).execute();
+      await integrationDb().updateTable("core_household").set({ name: "Casa B" }).where("id", "=", casaB).execute();
+      await integrationDb().updateTable("core_member").set({ displayName: "Berta" }).where("id", "=", members.berta).execute();
+      await berta.send("PUT", H(casaB, "/modules/pets"), { enabled: true });
+      expect(beforeB).toContain("Casa B");
+      expect((await memberRow(members.berta)).status).toBe("ACTIVE");
+    });
+
+    it("RF-NUC-30 (lista y orden; sin correo): la lista de miembros solo trae los del hogar, en orden estable, y nunca correo ni datos de la cuenta", async () => {
+      const list = await carlos.get(H(casaA, "/members"));
+      expect(list.status).toBe(200);
+      const items = list.json?.["items"] as Array<Record<string, unknown>>;
+      expect(items.map((item) => item["displayName"])).toEqual(["Ana", "Dani", "Carlos", "Eva"]);
+      expect(items.map((item) => item["isSelf"])).toEqual([false, false, true, false]);
+      for (const item of items) {
+        expect(Object.keys(item).sort()).toEqual(["avatar", "color", "displayName", "hasAccount", "id", "isSelf", "joinedAt", "leftAt", "role", "status"]);
+      }
+      expect(list.text).not.toMatch(/@fogarr\.test|password|userId/);
+      expect(list.text).not.toContain("Berta");
+      // Orden: `joinedAt` y, a igualdad, `id`.
+      const rows = await integrationDb().selectFrom("core_member").select("id").where("householdId", "=", casaA).orderBy("joinedAt").orderBy("id").execute();
+      expect(items.map((item) => item["id"])).toEqual(rows.map((row) => row.id));
+    });
+  });
+
+  // ------------------------------------------------------------------ Permisos por rol
+
+  describe("permisos por rol", () => {
+    it("RF-NUC-24 (sin moneda), RF-NUC-25 (ACTIVE y ARCHIVED; sin SETTLING ni evento), RF-NUC-32 (nombre y rol), RF-NUC-34 (reglas de rol; sin evento), RF-NUC-38, RF-NUC-56: un MEMBER y un LIMITED reciben 403 en cada escritura y nada cambia", async () => {
+      const before = await snapshot(casaA);
+      for (const user of [carlos, eva]) {
+        const writes: Array<[string, Reply]> = [
+          ["households.update", await user.send("PATCH", H(casaA), { name: "Mía" })],
+          ["households.setStatus", await user.send("POST", H(casaA, "/status"), { status: "ARCHIVED" })],
+          ["members.create", await user.send("POST", H(casaA, "/members"), { displayName: "Niño" })],
+          ["members.update (otro)", await user.send("PATCH", H(casaA, `/members/${members.dani}`), { displayName: "Otro" })],
+          ["members.update (rol de otro)", await user.send("PATCH", H(casaA, `/members/${members.dani}`), { role: "LIMITED" })],
+          ["members.update (rol propio)", await user.send("PATCH", H(casaA, `/members/${user === carlos ? members.carlos : members.eva}`), { role: "OWNER" })],
+          ["members.remove (otro)", await user.send("DELETE", H(casaA, `/members/${members.dani}`), {})],
+          ["modules.set", await user.send("PUT", H(casaA, "/modules/pets"), { enabled: true })],
+        ];
+        for (const [name, reply] of writes) {
+          expect(reply.status, `${user.name}: ${name}`).toBe(403);
+          expect(reply.json, `${user.name}: ${name}`).toMatchObject({ code: "FORBIDDEN", status: 403 });
+        }
+      }
+      expect(await snapshot(casaA)).toBe(before);
+    });
+
+    it("RF-NUC-25 (ACTIVE y ARCHIVED; sin SETTLING ni evento): archivar exige OWNER: un ADMIN recibe 403", async () => {
+      const reply = await dani.send("POST", H(casaA, "/status"), { status: "ARCHIVED" });
+      expect(reply.status).toBe(403);
+      expect((await householdRow(casaA)).status).toBe("ACTIVE");
+    });
+
+    it("los permisos efectivos de `households.get` son los de cada rol", async () => {
+      const permissions = async (user: User) => ((await user.get(H(casaA))).json?.["permissions"] ?? []) as string[];
+      const owner = await permissions(ana);
+      const admin = await permissions(dani);
+      const member = await permissions(carlos);
+      expect(owner).toEqual(expect.arrayContaining(["core.household.archive", "core.household.update", "core.member.manage", "core.household.manageModules"]));
+      expect(admin).toEqual(expect.arrayContaining(["core.household.update", "core.member.manage", "core.member.createManaged", "core.household.manageModules"]));
+      expect(admin).not.toContain("core.household.archive");
+      expect(member).toContain("core.household.read");
+      for (const key of ["core.household.update", "core.member.manage", "core.household.manageModules", "core.household.archive"]) expect(member).not.toContain(key);
+    });
+
+    it("RF-NUC-24 (sin moneda): un ADMIN cambia nombre, zona horaria, idioma e icono; la moneda no se toca y una zona inventada se rechaza", async () => {
+      const updated = await dani.send("PATCH", H(casaA), { name: "  Casa de Ana  ", timezone: "Atlantic/Canary", locale: "gl", icon: "🏡", currency: "USD" });
+      expect(updated.status).toBe(200);
+      expect(updated.json).toMatchObject({ id: casaA, name: "Casa de Ana", timezone: "Atlantic/Canary", locale: "gl", icon: "🏡", currency: "EUR" });
+      expect(await householdRow(casaA)).toMatchObject({ name: "Casa de Ana", timezone: "Atlantic/Canary", locale: "gl", icon: "🏡", currency: "EUR" });
+      expect((await dani.send("PATCH", H(casaA), { timezone: "Marte/Olimpo" })).status).toBe(422);
+      expect((await dani.send("PATCH", H(casaA), { name: "" })).status).toBe(400);
+      expect((await dani.send("PATCH", H(casaA), { name: "x".repeat(61) })).status).toBe(400);
+      expect((await householdRow(casaA)).timezone).toBe("Atlantic/Canary");
+      const restored = await ana.send("PATCH", H(casaA), { name: "Casa A", timezone: "Europe/Madrid", locale: "es", icon: null });
+      expect(restored.json).toMatchObject({ name: "Casa A", icon: null });
+    });
+  });
+
+  // ------------------------------------------------------------------ Crear hogares
+
+  describe("crear hogares", () => {
+    it("RF-NUC-21 (alta; sin evento ni efímeros), RF-NUC-60: el creador queda como OWNER activo y el hogar nace con los módulos por defecto de su tipo", async () => {
+      const group = await fede.send("POST", "/api/v1/households", { name: "  Piso  ", type: "GROUP" });
+      expect(group.status).toBe(201);
+      expect(group.json).toMatchObject({ name: "Piso", type: "GROUP", status: "ACTIVE", role: "OWNER", memberCount: 1 });
+      const id = String(group.json?.["id"]);
+      expect(await householdRow(id)).toMatchObject({ name: "Piso", type: "GROUP", status: "ACTIVE", timezone: "Europe/Madrid", currency: "EUR", locale: "es" });
+      const owners = await integrationDb().selectFrom("core_member").select(["userId", "role", "status", "displayName"]).where("householdId", "=", id).execute();
+      expect(owners).toEqual([{ userId: fede.id, role: "OWNER", status: "ACTIVE", displayName: "Fede" }]);
+      expect(await moduleRows(id)).toEqual(["expenses:true", "lists:true"]);
+      // Un hogar HOME nace con todos los módulos que su descriptor activa por defecto.
+      expect(await moduleRows(casaB)).toEqual(
+        registry.descriptors.filter((descriptor) => descriptor.defaultEnabled.HOME).map((descriptor) => `${descriptor.id}:true`).sort(),
+      );
+      // Quien lo crea entra; los demás, 404.
+      expect((await fede.get(H(id))).json).toMatchObject({ id, type: "GROUP", member: { role: "OWNER", displayName: "Fede" } });
+      expect((await ana.get(H(id))).status).toBe(404);
+    });
+
+    it("RF-NUC-21 (alta; sin evento ni efímeros): zona horaria, moneda e idioma se pueden indicar; sin ellos valen los de la instancia", async () => {
+      const custom = await fede.send("POST", "/api/v1/households", { name: "Illa", type: "HOME", timezone: "Atlantic/Canary", currency: "GBP", locale: "gl" });
+      expect(custom.status).toBe(201);
+      expect(await householdRow(String(custom.json?.["id"]))).toMatchObject({ timezone: "Atlantic/Canary", currency: "GBP", locale: "gl" });
+      const other = createApp(await bootstrap(registry, env({ FOGARR_DEFAULT_TIMEZONE: "America/Bogota", FOGARR_DEFAULT_CURRENCY: "COP", FOGARR_DEFAULT_LOCALE: "en" })));
+      const defaults = await call("POST", "/api/v1/households", { name: "Lejos", type: "GROUP" }, { cookie: fede.cookie, server: other });
+      expect(await householdRow(String(defaults.json?.["id"]))).toMatchObject({ timezone: "America/Bogota", currency: "COP", locale: "en" });
+    });
+
+    it("RF-NUC-21 (alta; sin evento ni efímeros): nombre obligatorio de 1 a 60 caracteres, tipo creable y zona horaria existente", async () => {
+      const count = async () => (await integrationDb().selectFrom("core_household").select("id").execute()).length;
+      const before = await count();
+      for (const body of [{ type: "HOME" }, { name: "   ", type: "HOME" }, { name: "x".repeat(61), type: "HOME" }, { name: "Mío", type: "PERSONAL" }, { name: "Sin tipo" }, { name: "X", type: "HOME", currency: "euros" }]) {
+        expect((await fede.send("POST", "/api/v1/households", body)).status, JSON.stringify(body)).toBe(400);
+      }
+      expect((await fede.send("POST", "/api/v1/households", { name: "X", type: "HOME", timezone: "Marte/Olimpo" })).status).toBe(422);
+      expect(await count()).toBe(before);
+    });
+
+    it("RF-NUC-21 (alta; sin evento ni efímeros): EPHEMERAL responde 403 FEATURE_DISABLED, también con FOGARR_EPHEMERAL_ENABLED=true, y `meta` anuncia que no hay efímeros", async () => {
+      const enabled = createApp(await bootstrap(registry, env({ FOGARR_EPHEMERAL_ENABLED: "true" })));
+      for (const server of [app, enabled]) {
+        const reply = await call("POST", "/api/v1/households", { name: "Viaje", type: "EPHEMERAL" }, { cookie: fede.cookie, server });
+        expect(reply.status).toBe(403);
+        expect(reply.json).toMatchObject({ code: "FEATURE_DISABLED" });
+        const meta = await call("GET", "/api/v1/meta", undefined, { server });
+        expect(meta.json).toMatchObject({ features: { ephemeral: false } });
+      }
+      expect(await integrationDb().selectFrom("core_household").select("id").where("type", "=", "EPHEMERAL").execute()).toEqual([]);
+    });
+
+    it("RF-NUC-21 (alta; sin evento ni efímeros): un usuario puede crear y pertenecer a varios hogares; sin sesión, 401", async () => {
+      expect((((await fede.get("/api/v1/households")).json?.["items"] ?? []) as unknown[]).length).toBeGreaterThanOrEqual(3);
+      expect((await call("POST", "/api/v1/households", { name: "Anónimo", type: "HOME" })).status).toBe(401);
+    });
+  });
+
+  // ------------------------------------------------------------------ Miembros y roles
+
+  describe("miembros y roles", () => {
+    const role = async (memberId: string) => (await memberRow(memberId)).role;
+    const setRole = (user: User, memberId: string, newRole: string) => user.send("PATCH", H(casaA, `/members/${memberId}`), { role: newRole });
+
+    it("RF-NUC-34 (reglas de rol; sin evento): un ADMIN cambia roles entre MEMBER y LIMITED y nada más", async () => {
+      expect((await setRole(dani, members.carlos, "LIMITED")).json).toMatchObject({ id: members.carlos, role: "LIMITED" });
+      expect((await setRole(dani, members.carlos, "MEMBER")).status).toBe(200);
+      for (const [target, newRole] of [[members.carlos, "ADMIN"], [members.carlos, "OWNER"], [members.ana, "ADMIN"], [members.ana, "MEMBER"]] as const) {
+        const reply = await setRole(dani, target, newRole);
+        expect(reply.status, `${target} → ${newRole}`).toBe(403);
+        expect(reply.json).toMatchObject({ code: "FORBIDDEN" });
+      }
+      expect(await role(members.carlos)).toBe("MEMBER");
+      expect(await role(members.ana)).toBe("OWNER");
+    });
+
+    it("RF-NUC-34 (reglas de rol; sin evento): nadie se sube el rol a sí mismo, ni un ADMIN a OWNER ni un MEMBER a ADMIN", async () => {
+      expect((await setRole(dani, members.dani, "OWNER")).status).toBe(403);
+      expect((await setRole(carlos, members.carlos, "ADMIN")).status).toBe(403);
+      expect((await setRole(eva, members.eva, "MEMBER")).status).toBe(403);
+      // Tampoco se lo baja un ADMIN: retirar ADMIN es cosa de un OWNER.
+      expect((await setRole(dani, members.dani, "MEMBER")).status).toBe(403);
+      expect(await role(members.dani)).toBe("ADMIN");
+      expect(await role(members.carlos)).toBe("MEMBER");
+      expect(await role(members.eva)).toBe("LIMITED");
+    });
+
+    it("RF-NUC-34 (reglas de rol; sin evento): GUEST no se asigna a mano y un rol inventado no pasa la validación", async () => {
+      expect((await setRole(ana, members.carlos, "GUEST")).status).toBe(400);
+      expect((await setRole(ana, members.carlos, "SUPERADMIN")).status).toBe(400);
+      expect(await role(members.carlos)).toBe("MEMBER");
+    });
+
+    it("RF-NUC-34 (reglas de rol; sin evento): solo un OWNER concede y retira ADMIN, y el cambio vale en la siguiente petición del afectado", async () => {
+      // Carlos, MEMBER, no puede activar módulos…
+      expect((await carlos.send("PUT", H(casaA, "/modules/lists"), { enabled: true })).status).toBe(403);
+      expect((await setRole(ana, members.carlos, "ADMIN")).json).toMatchObject({ role: "ADMIN" });
+      // …y con la MISMA sesión, recién ascendido, sí.
+      expect((await carlos.send("PUT", H(casaA, "/modules/lists"), { enabled: true })).status).toBe(200);
+      expect((await carlos.get(H(casaA))).json).toMatchObject({ member: { role: "ADMIN" } });
+      expect((await setRole(ana, members.carlos, "MEMBER")).status).toBe(200);
+      expect((await carlos.send("PUT", H(casaA, "/modules/lists"), { enabled: true })).status).toBe(403);
+    });
+
+    it("RF-NUC-35 (último OWNER; sin transferencia): degradar al último OWNER activo devuelve 409 LAST_OWNER", async () => {
+      for (const newRole of ["ADMIN", "MEMBER", "LIMITED"]) {
+        const reply = await setRole(ana, members.ana, newRole);
+        expect(reply.status).toBe(409);
+        expect(reply.json).toMatchObject({ code: "LAST_OWNER", status: 409 });
+      }
+      expect(await role(members.ana)).toBe("OWNER");
+    });
+
+    it("RF-NUC-35 (último OWNER; sin transferencia): el último OWNER no puede salir del hogar ni ser expulsado", async () => {
+      const leave = await ana.send("DELETE", H(casaA, `/members/${members.ana}`), {});
+      expect(leave.status).toBe(409);
+      expect(leave.json).toMatchObject({ code: "LAST_OWNER" });
+      // Un ADMIN no puede expulsar a un OWNER (403), y aunque pudiera, es el último.
+      expect((await dani.send("DELETE", H(casaA, `/members/${members.ana}`), {})).status).toBe(403);
+      expect(await memberRow(members.ana)).toMatchObject({ status: "ACTIVE", role: "OWNER", leftAt: null });
+    });
+
+    it("RF-NUC-35 (último OWNER; sin transferencia): puede haber varios OWNER; con dos, uno puede degradarse, y dos degradaciones simultáneas no dejan el hogar sin propietario", async () => {
+      expect((await setRole(ana, members.dani, "OWNER")).json).toMatchObject({ role: "OWNER" });
+      // Los dos propietarios se degradan a la vez (cada uno a sí mismo y al otro, en carrera).
+      for (let round = 0; round < 5; round += 1) {
+        const replies = await Promise.all([setRole(ana, members.ana, "ADMIN"), setRole(dani, members.dani, "ADMIN")]);
+        const owners = await integrationDb().selectFrom("core_member").select("id").where("householdId", "=", casaA).where("role", "=", "OWNER").where("status", "=", "ACTIVE").execute();
+        expect(owners.length, `ronda ${round}: ${replies.map((reply) => reply.status).join(",")}`).toBe(1);
+        expect(replies.map((reply) => reply.status).sort()).toEqual([200, 409]);
+        expect(replies.find((reply) => reply.status === 409)?.json).toMatchObject({ code: "LAST_OWNER" });
+        // Se deja como estaba: los dos OWNER (lo hace quien haya quedado como propietario).
+        const owner = owners[0]?.id === members.ana ? ana : dani;
+        expect((await setRole(owner, owners[0]?.id === members.ana ? members.dani : members.ana, "OWNER")).status).toBe(200);
+      }
+      // Con dos propietarios, uno deja de serlo sin problema.
+      expect((await setRole(dani, members.dani, "ADMIN")).status).toBe(200);
+      expect(await role(members.ana)).toBe("OWNER");
+      expect(await role(members.dani)).toBe("ADMIN");
+    });
+
+    it("RF-NUC-41 (nombre): cada miembro cambia su propio nombre; el de otro, solo con core.member.manage", async () => {
+      expect((await eva.send("PATCH", H(casaA, `/members/${members.eva}`), { displayName: "  Eva M.  " })).json).toMatchObject({ displayName: "Eva M.", role: "LIMITED", isSelf: true });
+      expect((await eva.send("PATCH", H(casaA, `/members/${members.carlos}`), { displayName: "Otro" })).status).toBe(403);
+      expect((await dani.send("PATCH", H(casaA, `/members/${members.ana}`), { displayName: "Ana G." })).json).toMatchObject({ displayName: "Ana G.", role: "OWNER", isSelf: false });
+      expect((await memberRow(members.carlos)).displayName).toBe("Carlos");
+      // Cambiar el nombre en un hogar no toca el usuario ni sus otros hogares.
+      expect((await integrationDb().selectFrom("core_user").select("name").where("id", "=", ana.id).executeTakeFirstOrThrow()).name).toBe("Ana");
+      await dani.send("PATCH", H(casaA, `/members/${members.ana}`), { displayName: "Ana" });
+      await eva.send("PATCH", H(casaA, `/members/${members.eva}`), { displayName: "Eva" });
+    });
+
+    let managed = "";
+
+    it("RF-NUC-32 (nombre y rol): un ADMIN crea miembros sin cuenta, solo MEMBER o LIMITED, que aparecen con hasAccount: false", async () => {
+      const created = await dani.send("POST", H(casaA, "/members"), { displayName: " Nico ", role: "LIMITED" });
+      expect(created.status).toBe(201);
+      expect(created.json).toMatchObject({ displayName: "Nico", role: "LIMITED", status: "ACTIVE", hasAccount: false, isSelf: false });
+      managed = String(created.json?.["id"]);
+      expect(await memberRow(managed)).toMatchObject({ householdId: casaA, userId: null, role: "LIMITED" });
+      expect((await dani.send("POST", H(casaA, "/members"), { displayName: "Abuela" })).json).toMatchObject({ role: "MEMBER", hasAccount: false });
+      for (const forbiddenRole of ["ADMIN", "OWNER", "GUEST"]) {
+        expect((await ana.send("POST", H(casaA, "/members"), { displayName: "Jefe", role: forbiddenRole })).status).toBe(400);
+      }
+      const list = (await carlos.get(H(casaA, "/members"))).json?.["items"] as Array<Record<string, unknown>>;
+      expect(list.filter((item) => item["hasAccount"] === false).map((item) => item["displayName"])).toEqual(["Nico", "Abuela"]);
+    });
+
+    it("RF-NUC-32 (nombre y rol): un miembro sin cuenta no puede ascender a ADMIN ni a OWNER (409 POLICY_NOT_ALLOWED)", async () => {
+      for (const newRole of ["ADMIN", "OWNER"]) {
+        const reply = await setRole(ana, managed, newRole);
+        expect(reply.status).toBe(409);
+        expect(reply.json).toMatchObject({ code: "POLICY_NOT_ALLOWED" });
+      }
+      expect((await setRole(dani, managed, "MEMBER")).json).toMatchObject({ role: "MEMBER", hasAccount: false });
+    });
+
+    it("RF-NUC-20 (reglas del hogar personal), RF-NUC-32 (nombre y rol): el hogar personal no admite miembros sin cuenta (409 POLICY_NOT_ALLOWED)", async () => {
+      const reply = await ana.send("POST", H(personalA, "/members"), { displayName: "Niño" });
+      expect(reply.status).toBe(409);
+      expect(reply.json).toMatchObject({ code: "POLICY_NOT_ALLOWED" });
+      expect(await integrationDb().selectFrom("core_member").select("id").where("householdId", "=", personalA).execute()).toHaveLength(1);
+    });
+
+    it("RF-NUC-31: el tope de miembros activos se comprueba con el hogar bloqueado: dos altas simultáneas en el último hueco dejan entrar a una (409 HOUSEHOLD_FULL)", async () => {
+      const active = async () => (await integrationDb().selectFrom("core_member").select("id").where("householdId", "=", casaA).where("status", "=", "ACTIVE").execute()).length;
+      const current = await active();
+      const tight = createApp(await bootstrap(registry, env({ FOGARR_MAX_MEMBERS: String(current + 1) })));
+      const add = (name: string) => call("POST", H(casaA, "/members"), { displayName: name }, { cookie: ana.cookie, server: tight });
+      const replies = await Promise.all([add("Uno"), add("Dos"), add("Tres")]);
+      expect(replies.map((reply) => reply.status).sort()).toEqual([201, 409, 409]);
+      expect(replies.find((reply) => reply.status === 409)?.json).toMatchObject({ code: "HOUSEHOLD_FULL", status: 409 });
+      expect(await active()).toBe(current + 1);
+      // Lleno: ni una más. Al salir alguien, vuelve a haber hueco.
+      expect((await add("Cuatro")).status).toBe(409);
+    });
+
+    it("RF-NUC-38: un ADMIN expulsa a MEMBER y LIMITED pero no a otro ADMIN ni a un OWNER; la respuesta dice si se anonimizó de verdad", async () => {
+      await setRole(ana, members.carlos, "ADMIN");
+      expect((await dani.send("DELETE", H(casaA, `/members/${members.carlos}`), {})).status).toBe(403);
+      expect((await dani.send("DELETE", H(casaA, `/members/${members.ana}`), {})).status).toBe(403);
+      expect((await memberRow(members.carlos)).status).toBe("ACTIVE");
+      await setRole(ana, members.carlos, "MEMBER");
+
+      // Sin cuenta y con `anonymize`: se anonimiza.
+      const anonymous = await dani.send("DELETE", H(casaA, `/members/${managed}`), { anonymize: true });
+      expect(anonymous.status).toBe(200);
+      expect(anonymous.json).toEqual({ id: managed, status: "REMOVED", anonymized: true });
+      const removed = await memberRow(managed);
+      expect(removed).toMatchObject({ status: "REMOVED", displayName: "Antiguo miembro" });
+      expect(removed.leftAt).toBeInstanceOf(Date);
+
+      // Con cuenta, `anonymize` no se aplica y la respuesta lo dice.
+      const withAccount = await dani.send("DELETE", H(casaA, `/members/${members.eva}`), { anonymize: true });
+      expect(withAccount.json).toEqual({ id: members.eva, status: "REMOVED", anonymized: false });
+      expect(await memberRow(members.eva)).toMatchObject({ status: "REMOVED", displayName: "Eva" });
+      // La fila nunca se borra; expulsar dos veces es 404.
+      expect((await dani.send("DELETE", H(casaA, `/members/${members.eva}`), {})).status).toBe(404);
+    });
+
+    it("RF-NUC-39 (404 tras la baja): tras la baja, el hogar responde 404 a ese usuario en todas sus rutas y desaparece de su lista", async () => {
+      expect((await eva.get(H(casaA))).status).toBe(404);
+      expect((await eva.get(H(casaA, "/members"))).status).toBe(404);
+      expect((await eva.send("PATCH", H(casaA, `/members/${members.eva}`), { displayName: "Sigo aquí" })).status).toBe(404);
+      expect((await eva.get("/api/v1/households")).json).toMatchObject({ items: [] });
+      expect((await eva.get("/api/v1/me")).json).toMatchObject({ households: [] });
+      // Los inactivos solo salen si se piden, con su estado.
+      const all = (await ana.get(H(casaA, "/members?includeInactive=true"))).json?.["items"] as Array<Record<string, unknown>>;
+      expect(all.find((item) => item["id"] === members.eva)).toMatchObject({ status: "REMOVED", displayName: "Eva" });
+      const active = (await ana.get(H(casaA, "/members?includeInactive=false"))).json?.["items"] as Array<Record<string, unknown>>;
+      expect(active.some((item) => item["id"] === members.eva)).toBe(false);
+    });
+
+    it("RF-NUC-37 (salida; sin avisos ni evento): cualquier miembro con cuenta sale del hogar por la misma ruta: queda LEFT, con leftAt y sin borrar la fila", async () => {
+      const gone = await carlos.send("DELETE", H(casaA, `/members/${members.carlos}`), { anonymize: true });
+      expect(gone.status).toBe(200);
+      expect(gone.json).toEqual({ id: members.carlos, status: "LEFT", anonymized: false });
+      const row = await memberRow(members.carlos);
+      expect(row).toMatchObject({ status: "LEFT", displayName: "Carlos", userId: carlos.id });
+      expect(row.leftAt).toBeInstanceOf(Date);
+      expect((await carlos.get(H(casaA))).status).toBe(404);
+    });
+
+    it("RF-NUC-20 (reglas del hogar personal), RF-NUC-37 (salida; sin avisos ni evento): del hogar personal no se puede salir (409 POLICY_NOT_ALLOWED)", async () => {
+      const own = (await integrationDb().selectFrom("core_member").select("id").where("householdId", "=", personalA).executeTakeFirstOrThrow()).id;
+      const reply = await ana.send("DELETE", H(personalA, `/members/${own}`), {});
+      expect(reply.status).toBe(409);
+      expect(reply.json).toMatchObject({ code: "POLICY_NOT_ALLOWED" });
+      expect((await memberRow(own)).status).toBe("ACTIVE");
+    });
+  });
+
+  // ------------------------------------------------------------------ Módulos
+
+  describe("módulos por hogar", () => {
+    const setModule = (user: User, householdId: string, moduleId: string, enabled: boolean) => user.send("PUT", H(householdId, `/modules/${moduleId}`), { enabled });
+
+    it("RF-NUC-58 (API, navegación y datos): al desactivar un módulo su API responde 404, desaparece de los permisos y sus datos se conservan; al reactivarlo vuelve todo", async () => {
+      const listId = createId();
+      await integrationDb().insertInto("lists_list").values({ id: listId, householdId: casaB, name: "Compra" }).execute();
+      const lists = () => berta.get(H(casaB, "/lists/lists"));
+      expect((await lists()).status).toBe(200);
+      expect((await lists()).text).toContain("Compra");
+
+      const off = await setModule(berta, casaB, "lists", false);
+      expect(off.status).toBe(200);
+      expect(off.json).toMatchObject({ id: "lists", enabled: false, allowed: true });
+      const gone = await lists();
+      expect(gone.status).toBe(404);
+      expect(gone.json).toMatchObject({ code: "NOT_FOUND" });
+      // El mismo 404 que un hogar que no existe: no se distingue «módulo inactivo».
+      expect(gone.text).toBe((await berta.get(H(createId(), "/lists/lists"))).text);
+      const detail = (await berta.get(H(casaB))).json as { modules: Array<{ id: string; enabled: boolean }>; permissions: string[] };
+      expect(detail.modules.find((module) => module.id === "lists")).toMatchObject({ enabled: false });
+      expect(detail.permissions.some((key) => key.startsWith("lists."))).toBe(false);
+      // Los datos siguen en la base de datos.
+      expect(await integrationDb().selectFrom("lists_list").select("name").where("id", "=", listId).executeTakeFirst()).toEqual({ name: "Compra" });
+      const row = await integrationDb().selectFrom("core_household_module").select(["enabled", "disabledAt"]).where("householdId", "=", casaB).where("moduleId", "=", "lists").executeTakeFirstOrThrow();
+      expect(row.enabled).toBe(false);
+      expect(row.disabledAt).toBeInstanceOf(Date);
+
+      expect((await setModule(berta, casaB, "lists", true)).json).toMatchObject({ id: "lists", enabled: true });
+      expect((await lists()).text).toContain("Compra");
+    });
+
+    it("RF-NUC-57 (estado, lifecycle y API; sin evento): activar deja enabled y enabledAt, ejecuta lifecycle.onEnable con el módulo ya activo y la API del módulo responde sin reiniciar nada", async () => {
+      await setModule(berta, casaB, "pets", false);
+      lifecycleCalls.length = 0;
+      expect((await berta.get(H(casaB, "/pets/pets"))).status).toBe(404);
+      const on = await setModule(berta, casaB, "pets", true);
+      expect(on.json).toMatchObject({ id: "pets", enabled: true });
+      expect((await berta.get(H(casaB, "/pets/pets"))).status).toBe(200);
+      const row = await integrationDb().selectFrom("core_household_module").select(["enabled", "enabledAt"]).where("householdId", "=", casaB).where("moduleId", "=", "pets").executeTakeFirstOrThrow();
+      expect(row.enabled).toBe(true);
+      expect(row.enabledAt).toBeInstanceOf(Date);
+      expect(lifecycleCalls).toEqual([`enable:${casaB}:true`]);
+      // Repetirlo no cambia nada ni vuelve a ejecutar el ciclo de vida.
+      expect((await setModule(berta, casaB, "pets", true)).status).toBe(200);
+      expect(lifecycleCalls).toHaveLength(1);
+      await setModule(berta, casaB, "pets", false);
+      expect(lifecycleCalls).toEqual([`enable:${casaB}:true`, `disable:${casaB}:false`]);
+      await setModule(berta, casaB, "pets", true);
+    });
+
+    it("RF-NUC-56: activar un módulo que el tipo de hogar no admite devuelve 409 MODULE_NOT_ALLOWED; uno desconocido, 404", async () => {
+      const before = await moduleRows(personalA);
+      for (const moduleId of ["pets", "vehicles", "maintenance"]) {
+        const reply = await setModule(ana, personalA, moduleId, true);
+        expect(reply.status, moduleId).toBe(409);
+        expect(reply.json).toMatchObject({ code: "MODULE_NOT_ALLOWED", status: 409 });
+      }
+      expect(await moduleRows(personalA)).toEqual(before);
+      expect((await setModule(ana, casaA, "inventado", true)).status).toBe(404);
+      expect((await setModule(ana, casaA, "core", true)).status).toBe(404);
+      expect((await ana.send("PUT", H(casaA, "/modules/lists"), { enabled: "sí" })).status).toBe(400);
+    });
+
+    it("RF-NUC-20 (reglas del hogar personal), RF-NUC-56: la lista de módulos marca cuáles admite el tipo de hogar: el personal, solo Gastos y Listas", async () => {
+      const items = (await ana.get(H(personalA, "/modules"))).json?.["items"] as Array<{ id: string; allowed: boolean; enabled: boolean }>;
+      expect(items.filter((item) => item.allowed).map((item) => item.id).sort()).toEqual(["expenses", "lists"]);
+      expect(items.filter((item) => item.enabled).map((item) => item.id).sort()).toEqual(["expenses", "lists"]);
+    });
+
+    it("RF-NUC-55 (FOGARR_DISABLED_MODULES): un módulo en FOGARR_DISABLED_MODULES no aparece en ningún hogar, no se puede activar y sus rutas devuelven 404", async () => {
+      const without = createApp(await bootstrap(registry, env({ FOGARR_DISABLED_MODULES: "lists" })));
+      const as = (user: User) => ({
+        get: (path: string) => call("GET", path, undefined, { cookie: user.cookie, server: without }),
+        send: (method: string, path: string, body: unknown) => call(method, path, body, { cookie: user.cookie, server: without }),
+      });
+      // En Casa B «Listas» está activado en la base de datos, y aun así no existe.
+      expect(await moduleRows(casaB)).toContain("lists:true");
+      expect((await as(berta).get(H(casaB, "/lists/lists"))).status).toBe(404);
+      const detail = (await as(berta).get(H(casaB))).json as { modules: Array<{ id: string }>; permissions: string[] };
+      expect(detail.modules.map((module) => module.id)).not.toContain("lists");
+      expect(detail.permissions.some((key) => key.startsWith("lists."))).toBe(false);
+      const listed = (await as(berta).get(H(casaB, "/modules"))).json?.["items"] as Array<{ id: string }>;
+      expect(listed.map((module) => module.id)).not.toContain("lists");
+      expect((await as(berta).send("PUT", H(casaB, "/modules/lists"), { enabled: true })).status).toBe(404);
+      // Un hogar nuevo tampoco nace con él.
+      const created = await as(fede).send("POST", "/api/v1/households", { name: "Sin listas", type: "GROUP" });
+      expect(await moduleRows(String(created.json?.["id"]))).toEqual(["expenses:true"]);
+      // Los demás módulos siguen funcionando.
+      expect((await as(berta).get(H(casaB, "/expenses/expenses"))).status).toBe(200);
+    });
+  });
+
+  // ------------------------------------------------------------------ Hogar archivado
+
+  describe("hogar archivado", () => {
+    let nico = "";
+
+    it("RF-NUC-25 (ACTIVE y ARCHIVED; sin SETTLING ni evento): archivar sella archivedAt y deja el hogar visible, en solo lectura", async () => {
+      nico = String((await ana.send("POST", H(casaA, "/members"), { displayName: "Nico" })).json?.["id"]);
+      const archived = await ana.send("POST", H(casaA, "/status"), { status: "ARCHIVED" });
+      expect(archived.status).toBe(200);
+      expect(archived.json).toMatchObject({ id: casaA, status: "ARCHIVED" });
+      const row = await householdRow(casaA);
+      expect(row.status).toBe("ARCHIVED");
+      expect(row.archivedAt).toBeInstanceOf(Date);
+      // Las lecturas siguen funcionando, también las de los módulos.
+      for (const path of ["", "/members", "/modules", "/expenses/expenses"]) expect((await dani.get(H(casaA, path))).status, path).toBe(200);
+      expect((((await ana.get("/api/v1/households")).json?.["items"] ?? []) as Array<Record<string, unknown>>).find((item) => item["id"] === casaA)).toMatchObject({ status: "ARCHIVED" });
+    });
+
+    it("RF-NUC-25 (ACTIVE y ARCHIVED; sin SETTLING ni evento): en ARCHIVED toda escritura del núcleo devuelve 409 HOUSEHOLD_NOT_WRITABLE a quien tendría permiso, y 403 a quien no", async () => {
+      const before = await snapshot(casaA);
+      const writes: Array<[string, Reply]> = [
+        ["households.update", await ana.send("PATCH", H(casaA), { name: "Otra" })],
+        ["members.create", await ana.send("POST", H(casaA, "/members"), { displayName: "Niño" })],
+        ["members.update (rol)", await ana.send("PATCH", H(casaA, `/members/${nico}`), { role: "LIMITED" })],
+        ["members.update (nombre propio)", await ana.send("PATCH", H(casaA, `/members/${members.ana}`), { displayName: "Ana G." })],
+        ["members.update (nombre propio, ADMIN)", await dani.send("PATCH", H(casaA, `/members/${members.dani}`), { displayName: "Dani G." })],
+        ["members.remove (expulsar)", await ana.send("DELETE", H(casaA, `/members/${nico}`), {})],
+        ["modules.set", await ana.send("PUT", H(casaA, "/modules/pets"), { enabled: false })],
+        ["modules.set (ADMIN)", await dani.send("PUT", H(casaA, "/modules/pets"), { enabled: false })],
+      ];
+      for (const [name, reply] of writes) {
+        expect(reply.status, name).toBe(409);
+        expect(reply.json, name).toMatchObject({ code: "HOUSEHOLD_NOT_WRITABLE", status: 409 });
+      }
+      // Un ADMIN sigue sin poder cambiar el estado: eso es 403, no 409.
+      expect((await dani.send("POST", H(casaA, "/status"), { status: "ACTIVE" })).status).toBe(403);
+      expect(await snapshot(casaA)).toBe(before);
+      const permissions = (await ana.get(H(casaA))).json?.["permissions"] as string[];
+      expect(permissions).toContain("core.household.archive");
+      expect(permissions).not.toContain("core.household.update");
+      expect(permissions).not.toContain("core.member.manage");
+    });
+
+    it("RF-NUC-25 (ACTIVE y ARCHIVED; sin SETTLING ni evento): la identidad y los destinos que no existen se rechazan (409 INVALID_TRANSITION, o validación para SETTLING)", async () => {
+      const again = await ana.send("POST", H(casaA, "/status"), { status: "ARCHIVED" });
+      expect(again.status).toBe(409);
+      expect(again.json).toMatchObject({ code: "INVALID_TRANSITION", status: 409 });
+      expect((await ana.send("POST", H(casaA, "/status"), { status: "SETTLING" })).status).toBe(400);
+      expect((await ana.send("POST", H(casaA, "/status"), { status: "DELETED" })).status).toBe(400);
+      const active = await berta.send("POST", H(casaB, "/status"), { status: "ACTIVE" });
+      expect(active.status).toBe(409);
+      expect(active.json).toMatchObject({ code: "INVALID_TRANSITION" });
+    });
+
+    it("RF-NUC-37 (salida; sin avisos ni evento): de un hogar archivado se puede salir", async () => {
+      const gone = await dani.send("DELETE", H(casaA, `/members/${members.dani}`), {});
+      expect(gone.status).toBe(200);
+      expect(gone.json).toMatchObject({ status: "LEFT" });
+      expect((await dani.get(H(casaA))).status).toBe(404);
+      // El último OWNER, tampoco archivado.
+      expect((await ana.send("DELETE", H(casaA, `/members/${members.ana}`), {})).status).toBe(409);
+    });
+
+    it("RF-NUC-25 (ACTIVE y ARCHIVED; sin SETTLING ni evento): reabrir (ARCHIVED → ACTIVE) anula archivedAt y devuelve las escrituras", async () => {
+      const reopened = await ana.send("POST", H(casaA, "/status"), { status: "ACTIVE" });
+      expect(reopened.status).toBe(200);
+      expect(reopened.json).toMatchObject({ status: "ACTIVE" });
+      expect(await householdRow(casaA)).toMatchObject({ status: "ACTIVE", archivedAt: null });
+      expect((await ana.send("PATCH", H(casaA, `/members/${nico}`), { role: "LIMITED" })).status).toBe(200);
+    });
+
+    it("RF-NUC-20 (reglas del hogar personal): el hogar personal no se puede archivar (409 POLICY_NOT_ALLOWED) y sigue ACTIVE", async () => {
+      const reply = await ana.send("POST", H(personalA, "/status"), { status: "ARCHIVED" });
+      expect(reply.status).toBe(409);
+      expect(reply.json).toMatchObject({ code: "POLICY_NOT_ALLOWED" });
+      expect((await householdRow(personalA)).status).toBe("ACTIVE");
+    });
+
+    it("RF-NUC-25 (ACTIVE y ARCHIVED; sin SETTLING ni evento): en ARCHIVED los permisos efectivos del propietario se quedan en las lecturas más cambiar el estado, borrar y exportar, también los de los módulos", async () => {
+      await berta.send("POST", H(casaB, "/status"), { status: "ARCHIVED" });
+      const permissions = (await berta.get(H(casaB))).json?.["permissions"] as string[];
+      expect(permissions.length).toBeGreaterThan(0);
+      expect(permissions.filter((key) => !key.endsWith(".read")).sort()).toEqual(["core.household.archive", "core.household.delete", "core.household.export"]);
+      await berta.send("POST", H(casaB, "/status"), { status: "ACTIVE" });
+    });
+  });
+});

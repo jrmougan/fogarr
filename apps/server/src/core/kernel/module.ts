@@ -139,8 +139,11 @@ export interface ServerModuleManifest {
     sync?: () => Promise<SyncProvider>;
   };
   seed?: () => Promise<SeedFn>;
-  lifecycle?: {
-    onEnable?: () => Promise<(ctx: HouseholdContext) => Promise<void>>;
-    onDisable?: () => Promise<(ctx: HouseholdContext) => Promise<void>>;
-  };
+  lifecycle?: ModuleLifecycle;
+}
+
+/** Lo que un módulo ejecuta al activarse o desactivarse en un hogar. Debe ser idempotente. */
+export interface ModuleLifecycle {
+  onEnable?: () => Promise<(ctx: HouseholdContext) => Promise<void>>;
+  onDisable?: () => Promise<(ctx: HouseholdContext) => Promise<void>>;
 }

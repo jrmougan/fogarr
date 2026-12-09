@@ -61,31 +61,62 @@ export function buildPermissionIndex(
 }
 
 /**
- * Evaluación pura de `ctx.can(key)`, en el orden de 02-arquitectura-modular.md, apartado 6.2:
- * (1) módulo propietario activo; (2) estado del hogar; (3) acceso por miembro y módulo;
- * (4) rol del miembro >= rol mínimo. Una clave desconocida se deniega siempre.
+ * Permisos de escritura que siguen valiendo en un hogar `ARCHIVED` (docs/spec/01-nucleo.md,
+ * RF-NUC-25 y apartado 7): cambiar el estado (reabrir), borrar y exportar. Salir del hogar
+ * no lleva permiso (es «propio») y lo resuelve su servicio.
+ */
+export const ARCHIVED_WRITE_PERMISSIONS: readonly string[] = [
+  "core.household.archive",
+  "core.household.delete",
+  "core.household.export",
+];
+
+/**
+ * Por qué se deniega un permiso. `archived` significa que el miembro SÍ tiene rol suficiente
+ * y lo único que lo impide es que el hogar está archivado: la API responde entonces 409
+ * `HOUSEHOLD_NOT_WRITABLE` en lugar de 403.
+ */
+export type PermissionDenial = "unknown" | "module" | "access" | "role" | "archived";
+
+/**
+ * Evaluación pura de un permiso, en el orden de 02-arquitectura-modular.md, apartado 6.2:
+ * (1) módulo propietario activo; (2) acceso por miembro y módulo; (3) rol del miembro >= rol
+ * mínimo; (4) estado del hogar. Devuelve `null` si se concede. Una clave desconocida se
+ * deniega siempre. El estado va el último para no decirle «hogar archivado» a quien de todos
+ * modos no tendría permiso.
  *
  * `ownOnly` NO se resuelve aquí: lo comprueba `canOnResource` con el recurso concreto.
  * El estado `SETTLING` lo decide el módulo de gastos en sus servicios.
  */
+export function permissionDenial(
+  index: ReadonlyMap<string, PermissionDef>,
+  subject: PermissionSubject,
+  key: string,
+): PermissionDenial | null {
+  const definition = index.get(key);
+  const owner = permissionOwner(key);
+  if (!definition || !owner) return "unknown";
+
+  if (owner !== "core") {
+    if (!subject.enabledModules.has(owner)) return "module";
+    const access = subject.moduleAccess?.[owner];
+    if (access === "NONE") return "access";
+    if (access === "READ" && !isReadPermission(key)) return "access";
+  }
+  if (!roleAtLeast(subject.role, definition.minRole)) return "role";
+  if (subject.householdStatus === "ARCHIVED" && !isReadPermission(key) && !ARCHIVED_WRITE_PERMISSIONS.includes(key)) {
+    return "archived";
+  }
+  return null;
+}
+
+/** Evaluación pura de `ctx.can(key)`: `true` si `permissionDenial` no encuentra motivo. */
 export function evaluatePermission(
   index: ReadonlyMap<string, PermissionDef>,
   subject: PermissionSubject,
   key: string,
 ): boolean {
-  const definition = index.get(key);
-  const owner = permissionOwner(key);
-  if (!definition || !owner) return false;
-
-  if (owner !== "core") {
-    if (!subject.enabledModules.has(owner)) return false;
-    const access = subject.moduleAccess?.[owner];
-    if (access === "NONE") return false;
-    if (access === "READ" && !isReadPermission(key)) return false;
-  }
-  if (subject.householdStatus === "ARCHIVED" && !isReadPermission(key)) return false;
-
-  return roleAtLeast(subject.role, definition.minRole);
+  return permissionDenial(index, subject, key) === null;
 }
 
 /**

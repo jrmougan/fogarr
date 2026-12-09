@@ -45,6 +45,12 @@ export class PolicyError extends DomainError {
   }
 }
 
+/** Función apagada en esta instancia o todavía no disponible (p. ej. los hogares efímeros). */
+export class FeatureDisabledError extends DomainError {
+  readonly status = 403;
+  readonly code = "FEATURE_DISABLED";
+}
+
 /** Demasiados intentos (límite de peticiones). `data.retryAfterSeconds` dice cuánto esperar. */
 export class RateLimitedError extends DomainError {
   readonly status = 429;

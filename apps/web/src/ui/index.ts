@@ -2,12 +2,15 @@
 export { Button, type ButtonProps } from "./button";
 export { Card } from "./card";
 export { cn } from "./cn";
+export { ConfirmDialog, type ConfirmDialogProps } from "./confirm-dialog";
 export {
   CheckboxField,
   SelectField,
+  SwitchField,
   TextField,
   type CheckboxFieldProps,
   type SelectFieldProps,
+  type SwitchFieldProps,
   type TextFieldProps,
 } from "./field";
 export { Icon, ICON_NAMES } from "./icon";

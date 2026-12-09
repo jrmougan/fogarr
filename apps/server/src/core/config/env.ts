@@ -287,6 +287,9 @@ type PublicEnv = Pick<
   | "FOGARR_PUSH"
   | "FOGARR_OIDC_ISSUER"
   | "FOGARR_DEFAULT_LOCALE"
+  | "FOGARR_DEFAULT_TIMEZONE"
+  | "FOGARR_DEFAULT_CURRENCY"
+  | "FOGARR_MAX_MEMBERS"
 >;
 
 /** Subconjunto de la configuración que no es secreto (lo que puede salir en `/api/v1/meta`). */
@@ -294,13 +297,20 @@ export function publicConfigOf(env: PublicEnv) {
   return {
     instanceName: env.FOGARR_INSTANCE_NAME,
     disabledModules: env.FOGARR_DISABLED_MODULES,
-    ephemeralEnabled: env.FOGARR_EPHEMERAL_ENABLED,
+    // Reservada: los hogares efímeros están aplazados sin fecha y la variable no tiene efecto
+    // (docs/decisiones/0008-decisiones-de-alcance.md, punto 4). Se anuncia siempre `false`.
+    ephemeralEnabled: false as boolean,
     ocrEnabled: env.FOGARR_OCR_PROVIDER !== "none",
     // Lo que se ANUNCIA en `/api/v1/meta`, no lo configurado: mientras el servidor no envíe
     // notificaciones push, anuncia `off` aunque `FOGARR_PUSH` valga `expo`.
     push: PUSH_IMPLEMENTED ? env.FOGARR_PUSH : ("off" as const),
     oidcEnabled: Boolean(env.FOGARR_OIDC_ISSUER),
     defaultLocale: env.FOGARR_DEFAULT_LOCALE,
+    /** Valores por defecto de un hogar nuevo. */
+    defaultTimezone: env.FOGARR_DEFAULT_TIMEZONE,
+    defaultCurrency: env.FOGARR_DEFAULT_CURRENCY,
+    /** Tope de miembros activos por hogar (el personal tiene siempre uno). */
+    maxMembers: env.FOGARR_MAX_MEMBERS,
   };
 }
 
@@ -321,6 +331,9 @@ export function getPublicConfig(source: Record<string, string | undefined> = pro
         FOGARR_PUSH: true,
         FOGARR_OIDC_ISSUER: true,
         FOGARR_DEFAULT_LOCALE: true,
+        FOGARR_DEFAULT_TIMEZONE: true,
+        FOGARR_DEFAULT_CURRENCY: true,
+        FOGARR_MAX_MEMBERS: true,
       })
       .parse(source),
   );

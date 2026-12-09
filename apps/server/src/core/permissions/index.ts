@@ -3,13 +3,16 @@
 // exactamente el mismo criterio.
 import {
   ForbiddenError,
+  PolicyError,
   buildPermissionIndex,
   evaluateOnResource,
   evaluatePermission,
+  permissionDenial,
   type ModuleAccess,
   type ModuleDescriptor,
   type ModuleId,
   type PermissionDef,
+  type PermissionDenial,
   type PermissionSubject,
 } from "@fogarr/core/kernel";
 import type { HouseholdContext } from "@/core/kernel";
@@ -25,14 +28,37 @@ export function createCan(index: PermissionIndex, subject: PermissionSubject): (
   return (permission) => evaluatePermission(index, subject, permission);
 }
 
+/** Construye `ctx.denial` para un miembro: el motivo de la denegación, o `null`. */
+export function createDenial(
+  index: PermissionIndex,
+  subject: PermissionSubject,
+): (permission: string) => PermissionDenial | null {
+  return (permission) => permissionDenial(index, subject, permission);
+}
+
+/** Escritura en un hogar archivado: 409 `HOUSEHOLD_NOT_WRITABLE` (docs/spec/01-nucleo.md, RF-NUC-25). */
+export function householdNotWritable(): PolicyError {
+  return new PolicyError("HOUSEHOLD_NOT_WRITABLE", "El hogar está archivado");
+}
+
 /**
- * Primera línea de toda función pública de escritura de un servicio:
- * lanza `ForbiddenError` (403) si el miembro no tiene el permiso.
+ * Primera línea de toda función pública de escritura de un servicio. Lanza `ForbiddenError`
+ * (403) si el miembro no tiene el permiso, o 409 `HOUSEHOLD_NOT_WRITABLE` si lo tendría pero
+ * el hogar está archivado.
  */
 export function requirePermission(ctx: HouseholdContext, permission: string): void {
-  if (!ctx.can(permission)) {
-    throw new ForbiddenError("Sin permiso", { permission });
-  }
+  const denial = ctx.denial(permission);
+  if (denial === null) return;
+  if (denial === "archived") throw householdNotWritable();
+  throw new ForbiddenError("Sin permiso", { permission });
+}
+
+/**
+ * Para las escrituras «propias», que no llevan permiso (editar mi ficha de miembro): en un
+ * hogar archivado tampoco se admiten. Salir del hogar es la excepción y no la llama.
+ */
+export function requireWritable(ctx: HouseholdContext): void {
+  if (ctx.household.status === "ARCHIVED") throw householdNotWritable();
 }
 
 /**

@@ -13,6 +13,7 @@ import {
 } from "@fogarr/core/kernel";
 import { createId } from "@fogarr/core/lib/ids";
 import { getRootDb } from "@/core/db/root";
+import { isTimeZone } from "@/core/households";
 import { clientKey, consumeRateLimit, SETUP_RULE } from "@/core/rate-limit";
 
 /** Bloqueo consultivo del asistente: «setup» en ASCII (0x7365747570). Distinto del migrador. */
@@ -36,15 +37,6 @@ async function hasUsers(): Promise<boolean> {
 /** ¿Falta completar el asistente? Solo un booleano: nunca cuántos usuarios hay (RF-NUC-02). */
 export async function getSetupStatus(): Promise<SetupStatus> {
   return { required: !(await hasUsers()) };
-}
-
-function isTimeZone(value: string): boolean {
-  try {
-    new Intl.DateTimeFormat("en", { timeZone: value });
-    return true;
-  } catch {
-    return false;
-  }
 }
 
 function modulesFor(type: HouseholdType, options: SetupOptions, requested?: readonly ModuleId[]): ModuleId[] {

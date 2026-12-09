@@ -12,6 +12,14 @@ sección **Migración**.
 
 ### Añadido
 
+- Hogares reales: selector de hogares (`/households`), crear hogar (casa o grupo), ajustes
+  del hogar (nombre, zona horaria, idioma e icono), archivar y reabrir, y salir del hogar.
+  `/` abre el último hogar usado en ese navegador.
+- Miembros: lista, cambio de rol (propietario, administrador, miembro, limitado), miembros
+  sin cuenta, expulsión. Un hogar nunca se queda sin propietario.
+- Módulos por hogar: se activan y desactivan desde los ajustes sin perder datos; un módulo
+  inactivo no tiene navegación ni API en ese hogar.
+- API (revisión 3): rutas de hogares, miembros y módulos (`packages/api/CHANGES.md`).
 - Autenticación de la web: asistente de instalación en `/setup` (crea la cuenta
   administradora, su hogar personal y el primer hogar), inicio de sesión con correo y
   contraseña en `/login` y cierre de sesión. Las sesiones se guardan en la base de datos
@@ -33,6 +41,10 @@ sección **Migración**.
 
 ### Cambiado
 
+- Desaparece el hogar de muestra de la web (`/h/preview`): con sesión se trabaja siempre
+  en hogares reales.
+- `FOGARR_EPHEMERAL_ENABLED` no tiene efecto: los hogares efímeros están aplazados y crear
+  uno responde 403.
 - El servidor deja Next.js: ahora es una API con Hono (un proceso de Node, sin interfaz) y
   la web es una aplicación de React + Vite que el propio servidor sirve como ficheros
   estáticos (`docs/decisiones/0003-servidor-hono-y-web-vite.md`). Para quien instala no

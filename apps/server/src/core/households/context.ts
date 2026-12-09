@@ -13,7 +13,7 @@ import {
 import { tenantDb, type TenantDb } from "@/core/db";
 import { getRootDb } from "@/core/db/root";
 import type { Actor, HouseholdContext } from "@/core/kernel";
-import { createCan, createPermissionIndex } from "@/core/permissions";
+import { createCan, createDenial, createPermissionIndex } from "@/core/permissions";
 
 /** Filas ya leídas de la base de datos con las que se construye el contexto. */
 export interface HouseholdContextSource {
@@ -25,6 +25,7 @@ export interface HouseholdContextSource {
     timezone: string;
     currency: string;
     locale: string;
+    icon: string | null;
   };
   member: { id: string; displayName: string; role: MemberRole; userId: string | null };
   /** Filas de `core_household_module`. */
@@ -87,6 +88,7 @@ export function buildHouseholdContext(source: HouseholdContextSource, options: B
     member: source.member,
     actor: options.actor,
     can: createCan(index, subject),
+    denial: createDenial(index, subject),
     db: options.db,
     now: options.now,
   };
@@ -131,6 +133,7 @@ export async function loadHouseholdContext(
       "h.timezone",
       "h.currency",
       "h.locale",
+      "h.icon",
     ])
     .executeTakeFirst();
   if (!row) throw new NotFoundError("Hogar no encontrado");
@@ -154,6 +157,7 @@ export async function loadHouseholdContext(
       timezone: row.timezone,
       currency: row.currency,
       locale: row.locale,
+      icon: row.icon,
     },
     member: { id: row.memberId, displayName: row.displayName, role: row.role, userId: row.userId },
     modules,

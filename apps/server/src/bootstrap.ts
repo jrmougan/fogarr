@@ -53,6 +53,7 @@ export async function bootstrap(registry: ModuleRegistry, env: Env): Promise<Boo
         }),
       translator,
       descriptors: registry.descriptors,
+      moduleLifecycle: (moduleId) => registry.get(moduleId)?.lifecycle,
       config,
       now: () => new Date(),
     },

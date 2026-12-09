@@ -40,7 +40,7 @@ test("RF-NUC-02 y RF-NUC-11: instalación vacía → asistente → dentro del ho
 
   if (status.required) {
     await test.step("RF-NUC-02: sin usuarios, cualquier ruta lleva al asistente", async () => {
-      for (const path of ["/", "/login", "/h/preview/expenses"]) {
+      for (const path of ["/", "/login", "/h/hogar/expenses", "/households"]) {
         await page.goto(path);
         await expect(page).toHaveURL(/\/setup$/);
         await expect(page.getByTestId("setup")).toBeVisible();

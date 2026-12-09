@@ -1,4 +1,6 @@
 import {
+  Archive,
+  ArrowLeftRight,
   Car,
   ChartPie,
   Check,
@@ -13,6 +15,7 @@ import {
   Package,
   PawPrint,
   PiggyBank,
+  Plus,
   Receipt,
   Repeat,
   Scale,
@@ -21,6 +24,7 @@ import {
   Tags,
   TriangleAlert,
   Upload,
+  Users,
   Wrench,
   type LucideIcon,
 } from "lucide-react";
@@ -30,6 +34,8 @@ import {
  * explícito y no `import *`: así el empaquetado solo incluye los que se usan.
  */
 const ICONS: Record<string, LucideIcon> = {
+  Archive,
+  ArrowLeftRight,
   Car,
   ChartPie,
   Check,
@@ -43,6 +49,7 @@ const ICONS: Record<string, LucideIcon> = {
   Package,
   PawPrint,
   PiggyBank,
+  Plus,
   Receipt,
   Repeat,
   Scale,
@@ -51,6 +58,7 @@ const ICONS: Record<string, LucideIcon> = {
   Tags,
   TriangleAlert,
   Upload,
+  Users,
   Wrench,
 };
 
