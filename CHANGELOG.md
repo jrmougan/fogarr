@@ -12,6 +12,14 @@ sección **Migración**.
 
 ### Añadido
 
+- Dispositivos: el servidor ya puede emparejar la aplicación móvil (que aún no existe). En
+  «Mi cuenta → Dispositivos» se genera un código QR de un solo uso (caduca a los 5
+  minutos), se ven los dispositivos vinculados y se desvincula cada uno; un dispositivo
+  desvinculado deja de funcionar en su siguiente petición. La página `/pair` aprueba un
+  emparejamiento iniciado desde el móvil. `FOGARR_DEVICE_PAIRING=off` lo desactiva.
+- Contraseña y dispositivos: al cambiar la contraseña se desvinculan todos los dispositivos
+  salvo que se desmarque la casilla; al restablecerla con un enlace se desvinculan siempre.
+  Un dispositivo sin uso durante 90 días se desvincula solo.
 - Copias de seguridad: cada noche a las 03:00 el servidor vuelca la base de datos en
   `/data/backups/fogarr-<versión>-<fecha>.sql.gz` y conserva las 7 últimas
   (`FOGARR_BACKUP_CRON`, `FOGARR_BACKUP_KEEP`; `FOGARR_BACKUP_CRON=off` la desactiva). La

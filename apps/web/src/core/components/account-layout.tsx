@@ -8,8 +8,8 @@ const tabClass =
   "flex min-h-11 items-center rounded-card px-3 text-sm whitespace-nowrap text-muted hover:bg-surface hover:text-text data-[status=active]:bg-surface data-[status=active]:font-medium data-[status=active]:text-primary";
 
 /**
- * Ajustes de la cuenta (RF-NUC-67, `/account`): hoy, «Perfil» y «Seguridad». Dispositivos,
- * notificaciones, claves de API y borrar la cuenta llegarán con sus cambios.
+ * Ajustes de la cuenta (RF-NUC-67, `/account`): hoy, «Perfil», «Seguridad» y «Dispositivos».
+ * Notificaciones, claves de API y borrar la cuenta llegarán con sus cambios.
  */
 export function AccountLayout({ children }: { children: ReactNode }) {
   const t = useTranslations();
@@ -29,6 +29,11 @@ export function AccountLayout({ children }: { children: ReactNode }) {
             <li>
               <Link to="/account/security" className={tabClass}>
                 {t("core.account.security")}
+              </Link>
+            </li>
+            <li>
+              <Link to="/account/devices" className={tabClass}>
+                {t("core.account.devices")}
               </Link>
             </li>
           </ul>

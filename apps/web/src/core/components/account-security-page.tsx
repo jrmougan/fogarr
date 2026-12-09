@@ -3,13 +3,13 @@ import { useTranslations } from "use-intl";
 import { useChangePassword } from "@fogarr/core/client";
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "@fogarr/core/contract";
 import { errorCode, errorStatus, errorText } from "@/core/api";
-import { Button, Card, TextField } from "@/ui";
+import { Button, Card, CheckboxField, TextField } from "@/ui";
 
 /**
  * Seguridad de la cuenta (RF-NUC-13): cambiar la contraseña con la actual. El servidor
  * cierra el resto de sesiones; esta sigue abierta. Las contraseñas no se guardan en ningún
- * sitio de la web: los campos se vacían al terminar, salga bien o mal.
- * TODO(core/devices): «Desvincular también todos los dispositivos» cuando existan.
+ * sitio de la web: los campos se vacían al terminar, salga bien o mal. «Desvincular también
+ * todos los dispositivos» va marcada por defecto.
  */
 export function AccountSecurityPage() {
   const t = useTranslations();
@@ -19,16 +19,21 @@ export function AccountSecurityPage() {
   const [repeat, setRepeat] = useState("");
   const [mismatch, setMismatch] = useState(false);
   const [closed, setClosed] = useState<number | null>(null);
+  const [revokeDevices, setRevokeDevices] = useState(true);
+  const [devices, setDevices] = useState<number | null>(null);
 
   async function submit(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
     if (change.isPending) return;
     setClosed(null);
+    setDevices(null);
     setMismatch(next !== repeat);
     if (next !== repeat) return;
     try {
-      const result = await change.mutateAsync({ currentPassword: current, newPassword: next });
+      const result = await change.mutateAsync({ currentPassword: current, newPassword: next, revokeDevices });
       setClosed(result.revokedSessions);
+      // Solo se menciona si de verdad se ha desvinculado alguno.
+      setDevices(result.revokedDevices ? result.revokedDevices : null);
       setNext("");
       setRepeat("");
     } catch {
@@ -86,6 +91,13 @@ export function AccountSecurityPage() {
           value={repeat}
           onChange={(event) => setRepeat(event.target.value)}
         />
+        <CheckboxField
+          label={t("core.account.revokeDevices")}
+          description={t("core.account.revokeDevicesHint")}
+          name="revoke-devices"
+          checked={revokeDevices}
+          onChange={(event) => setRevokeDevices(event.target.checked)}
+        />
         {failure ? (
           <p role="alert" className="text-sm text-danger" data-testid="account-password-error">
             {failure}
@@ -94,6 +106,7 @@ export function AccountSecurityPage() {
         {closed !== null ? (
           <output className="text-sm text-muted" data-testid="account-password-changed">
             {t("core.account.passwordChanged", { count: closed })}
+            {devices !== null ? ` · ${t("core.account.devicesRevoked", { count: devices })}` : ""}
           </output>
         ) : null}
         <Button type="submit" className="self-start" disabled={change.isPending}>

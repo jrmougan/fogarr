@@ -43,6 +43,22 @@ export const ATTACHMENT_UPLOAD_RULE: RateLimitRule = { limit: 30, windowMs: 60_0
 /** Subidas de los invitados (`GUEST`): 50 al día por HOGAR, entre todos (03-tenancy-y-seguridad.md, apartado 7.7). */
 export const ATTACHMENT_GUEST_UPLOAD_RULE: RateLimitRule = { limit: 50, windowMs: 24 * 60 * 60_000 };
 
+/** Crear códigos de emparejamiento: 30 por USUARIO en 10 minutos. */
+export const PAIRING_CREATE_RULE: RateLimitRule = { limit: 30, windowMs: 10 * 60_000 };
+/** Canje de un código de emparejamiento: 10 por IP en 10 minutos (docs/spec/01-nucleo.md, RF-NUC-153). */
+export const PAIRING_REDEEM_RULE: RateLimitRule = { limit: 10, windowMs: 10 * 60_000 };
+/**
+ * Renovación de credenciales de dispositivo: 30 por IP en 10 minutos (RNF-NUC-02). Una
+ * aplicación renueva una vez por hora; el margen es para varias en la misma red.
+ */
+export const DEVICE_REFRESH_RULE: RateLimitRule = { limit: 30, windowMs: 10 * 60_000 };
+/**
+ * Peticiones con un `Authorization: Bearer` que NO vale (mal formado, desconocido, caducado
+ * o revocado): 20 por IP en 5 minutos; a partir de ahí, 429 en vez de 401. Solo cuentan los
+ * fallos: un *token* válido nunca se bloquea por lo que haga otro cliente de la misma red.
+ */
+export const BEARER_FAILURE_RULE: RateLimitRule = { limit: 20, windowMs: 5 * 60_000 };
+
 /**
  * Clave de cliente a partir de su IP. IPv6 se agrupa por /64 (un mismo cliente dispone de
  * todo el prefijo) y una IPv4 incrustada en IPv6 cuenta como esa IPv4. Sin IP conocida

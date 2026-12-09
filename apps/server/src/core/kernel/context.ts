@@ -11,6 +11,15 @@ export interface Actor {
 }
 
 /**
+ * ¿Llega la petición por una SESIÓN WEB (cookie)? Ni credencial de dispositivo ni clave de
+ * API. Lo exige la seguridad de la cuenta: contraseña, emparejar dispositivos…
+ * (03-tenancy-y-seguridad.md, apartado 5.3).
+ */
+export function isWebSession(actor: Actor): actor is Actor & { kind: "user"; userId: string; deviceId: null } {
+  return actor.kind === "user" && actor.userId !== null && actor.deviceId === null;
+}
+
+/**
  * Contexto de hogar. Todos los servicios lo reciben y nunca leen cookies ni cabeceras
  * por su cuenta (02-arquitectura-modular.md, apartado 6).
  */

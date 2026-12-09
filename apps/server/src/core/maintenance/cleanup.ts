@@ -1,4 +1,5 @@
 import { getRootDb } from "@/core/db/root";
+import { cleanupDevices } from "@/core/devices";
 import { defineJob } from "@/core/jobs";
 import { logger } from "@/core/kernel";
 
@@ -16,6 +17,11 @@ export interface CleanupResult {
   sessions: number;
   verifications: number;
   idempotencyKeys: number;
+  /** Códigos de emparejamiento vencidos. */
+  pairings: number;
+  /** Dispositivos revocados por 90 días sin uso. */
+  idleDevices: number;
+  refreshHistory: number;
 }
 
 /**
@@ -26,8 +32,10 @@ export interface CleanupResult {
  * filas que ya no tienen ningún efecto (una sesión vencida no autentica; un enlace vencido
  * se rechaza igual que uno inexistente), así que repetirla o interrumpirla es inocuo.
  *
- * TODO(core): exportaciones caducadas, códigos de emparejamiento y dispositivos sin uso,
- * cuando existan esos servicios.
+ * Además borra los códigos de emparejamiento vencidos y REVOCA los dispositivos con 90 días
+ * sin uso (`cleanupDevices`; RF-NUC-156).
+ *
+ * TODO(core): exportaciones caducadas, cuando exista ese servicio.
  */
 export async function runCleanup(now: Date): Promise<CleanupResult> {
   const root = getRootDb();
@@ -48,7 +56,7 @@ export async function runCleanup(now: Date): Promise<CleanupResult> {
       .returning("key")
       .execute(),
   );
-  return { rateLimitWindows, sessions, verifications, idempotencyKeys };
+  return { rateLimitWindows, sessions, verifications, idempotencyKeys, ...(await cleanupDevices(now)) };
 }
 
 /** Trabajo `core.maintenance.cleanup`: cada hora, en el minuto 17. */

@@ -28,6 +28,10 @@ export const WEB_ONLY_API_ROUTES: readonly string[] = [
   "/api/v1/invites/claim",
   "/api/v1/me/password",
   "/api/v1/password-reset",
+  // Crear un código de emparejamiento es lo que `/pair` y `/account/devices` hacen con la
+  // sesión: nunca desde otra web. El canje (`/api/v1/devices/token`) NO va aquí: lo hace la
+  // aplicación, que no es un navegador y no envía `Origin`.
+  "/api/v1/devices/pairings",
 ];
 
 /** Un inicio de sesión son unos cientos de bytes: nada bajo `/api/auth` necesita más. */

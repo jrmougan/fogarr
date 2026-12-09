@@ -96,9 +96,12 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
     method: string,
     path: string,
     body?: unknown,
-    options: { cookie?: string; server?: ReturnType<typeof createApp> } = {},
+    options: { cookie?: string; bearer?: string; server?: ReturnType<typeof createApp> } = {},
   ): Promise<Reply> {
-    const headers: Record<string, string> = { "x-forwarded-for": `198.51.100.${(ipCounter += 1) % 250}`, origin: ORIGIN };
+    const headers: Record<string, string> = { "x-forwarded-for": `198.51.100.${(ipCounter += 1) % 250}` };
+    // La aplicación (Bearer) no es un navegador: no envía `Origin`.
+    if (options.bearer) headers["authorization"] = `Bearer ${options.bearer}`;
+    else headers["origin"] = ORIGIN;
     if (body !== undefined) headers["content-type"] = "application/json";
     if (options.cookie) headers["cookie"] = options.cookie;
     const response = await (options.server ?? app).request(path, {
@@ -355,6 +358,54 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
         expect(foreign.text, outsider.name).toBe((await uploadFile(missing, outsider.cookie)).text);
       }
       expect(await snapshot(casaA)).toBe(before);
+    });
+
+    /** Empareja un dispositivo de ese usuario (código QR) y devuelve su token de acceso: la prueba hace de aplicación. */
+    async function pairDevice(user: User): Promise<string> {
+      const pairing = await call("POST", "/api/v1/devices/pairings", {}, { cookie: user.cookie });
+      expect(pairing.status, pairing.text).toBe(201);
+      const credentials = await call("POST", "/api/v1/devices/token", { grant: "pairing_code", code: pairing.json?.["code"], device: { name: `Móvil de ${user.name}`, platform: "ANDROID" } });
+      expect(credentials.status, credentials.text).toBe(200);
+      return credentials.json?.["accessToken"] as string;
+    }
+
+    it("RNF-NUC-01 (rutas de hogar), RF-NUC-155 (actor de dispositivo): con la credencial de DISPOSITIVO de un usuario ajeno, todas las rutas de hogar responden el mismo 404 que con su sesión y no cambian nada; la de un miembro sí entra", async () => {
+      const before = await snapshot(casaA);
+      const missing = createId();
+      const outsiders = [
+        { name: berta.name, cookie: berta.cookie, bearer: await pairDevice(berta) },
+        { name: fede.name, cookie: fede.cookie, bearer: await pairDevice(fede) },
+      ];
+      for (const procedure of householdRoutes) {
+        const bodies = procedure.method === "GET" ? [undefined] : [{}, validBodies[procedure.name]].filter((body) => body !== undefined);
+        for (const body of bodies) {
+          for (const outsider of outsiders) {
+            const label = `${procedure.name} (${procedure.method} ${procedure.path}) con el dispositivo de ${outsider.name} y ${JSON.stringify(body)}`;
+            const foreign = await call(procedure.method, urlFor(procedure, casaA), body, { bearer: outsider.bearer });
+            const inexistent = await call(procedure.method, urlFor(procedure, missing), body, { bearer: outsider.bearer });
+            const withSession = await call(procedure.method, urlFor(procedure, casaA), body, { cookie: outsider.cookie });
+            expect(foreign.status, label).toBe(404);
+            expect(foreign.json, label).toMatchObject({ code: "NOT_FOUND", status: 404 });
+            expect(foreign.text, label).toBe(inexistent.text);
+            // Ni un byte distingue el dispositivo de la sesión del mismo usuario.
+            expect(foreign.text, label).toBe(withSession.text);
+            expect(foreign.text, label).not.toContain("Casa A");
+            expect(foreign.text, label).not.toContain(casaA);
+          }
+        }
+      }
+      expect(await snapshot(casaA)).toBe(before);
+
+      // La prueba no pasa por credenciales rotas: el dispositivo de una MIEMBRO entra en las lecturas…
+      const member = await pairDevice(ana);
+      for (const procedure of householdRoutes.filter((candidate) => candidate.method === "GET" && candidate.name.startsWith("core."))) {
+        expect((await call("GET", urlFor(procedure, casaA), undefined, { bearer: member })).status, procedure.name).toBe(200);
+      }
+      // …y un Bearer que no vale se queda en 401 en todas, antes de mirar el hogar.
+      for (const procedure of householdRoutes) {
+        const reply = await call(procedure.method, urlFor(procedure, casaA), procedure.method === "GET" ? undefined : {}, { bearer: "fgd_a_inventado" });
+        expect(reply.status, procedure.name).toBe(401);
+      }
     });
 
     it("RNF-NUC-01 (rutas de hogar): sin sesión, todas las rutas de hogar responden 401 antes de mirar el hogar", async () => {

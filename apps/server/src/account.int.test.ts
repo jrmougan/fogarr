@@ -364,7 +364,7 @@ describe.skipIf(!integrationDatabaseAvailable())("cuenta: perfil y contraseña (
 
       // En la SIGUIENTE petición, sin esperar a nada.
       for (const cookie of others) expect((await me(cookie)).status).toBe(401);
-      expect(reply.json).toEqual({ revokedSessions: 3 });
+      expect(reply.json).toEqual({ revokedSessions: 3, revokedDevices: 0 });
       for (const cookie of others) expect((await call("PATCH", "/api/v1/me", { name: "Intrusa" }, { cookie })).status).toBe(401);
       expect((await me(ana.cookie)).status).toBe(200);
       expect((await me(ana.cookie)).json).toMatchObject({ id: ana.id, name: "Ana" });
@@ -427,7 +427,7 @@ describe.skipIf(!integrationDatabaseAvailable())("cuenta: perfil y contraseña (
       expect(await hashOf(victima.id)).toBe(passwordHash);
 
       // El servicio lo rechaza también si el actor no llega por una sesión web (dispositivo, clave de API).
-      const options = { hashPassword, verifyPassword: async () => true, now: new Date() };
+      const options = { hashPassword, verifyPassword: async () => true, clientIp: null, now: new Date() };
       await expect(changePassword({ kind: "user", userId: victima.id, deviceId: "dispositivo" }, body, { ...options, sessionId: "sesion" })).rejects.toBeInstanceOf(ForbiddenError);
       await expect(changePassword({ kind: "api", userId: victima.id, deviceId: null }, body, { ...options, sessionId: "sesion" })).rejects.toBeInstanceOf(ForbiddenError);
       await expect(changePassword({ kind: "user", userId: victima.id, deviceId: null }, body, { ...options, sessionId: null })).rejects.toBeInstanceOf(ForbiddenError);

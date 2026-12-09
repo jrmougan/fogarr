@@ -12,11 +12,13 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AppRouteRouteImport } from './routes/_app/route'
 import { Route as AppAccountRouteRouteImport } from './routes/_app/account/route'
+import { Route as AppPairRouteImport } from './routes/_app/pair'
 import { Route as PublicLoginRouteImport } from './routes/_public/login'
 import { Route as PublicRegisterRouteImport } from './routes/_public/register'
 import { Route as PublicResetPasswordRouteImport } from './routes/_public/reset-password'
 import { Route as PublicSetupRouteImport } from './routes/_public/setup'
 import { Route as AppAccountIndexRouteImport } from './routes/_app/account/index'
+import { Route as AppAccountDevicesRouteImport } from './routes/_app/account/devices'
 import { Route as AppAccountSecurityRouteImport } from './routes/_app/account/security'
 import { Route as AppHHouseholdIdRouteRouteImport } from './routes/_app/h/$householdId/route'
 import { Route as AppHouseholdsIndexRouteImport } from './routes/_app/households/index'
@@ -54,6 +56,11 @@ const AppAccountRouteRoute = AppAccountRouteRouteImport.update({
   path: '/account',
   getParentRoute: () => AppRouteRoute,
 } as any)
+const AppPairRoute = AppPairRouteImport.update({
+  id: '/pair',
+  path: '/pair',
+  getParentRoute: () => AppRouteRoute,
+} as any)
 const PublicLoginRoute = PublicLoginRouteImport.update({
   id: '/_public/login',
   path: '/login',
@@ -77,6 +84,11 @@ const PublicSetupRoute = PublicSetupRouteImport.update({
 const AppAccountIndexRoute = AppAccountIndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => AppAccountRouteRoute,
+} as any)
+const AppAccountDevicesRoute = AppAccountDevicesRouteImport.update({
+  id: '/devices',
+  path: '/devices',
   getParentRoute: () => AppAccountRouteRoute,
 } as any)
 const AppAccountSecurityRoute = AppAccountSecurityRouteImport.update({
@@ -209,11 +221,13 @@ const AppHHouseholdIdVehiclesIndexRoute =
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/account': typeof AppAccountRouteRouteWithChildren
+  '/pair': typeof AppPairRoute
   '/login': typeof PublicLoginRoute
   '/register': typeof PublicRegisterRoute
   '/reset-password': typeof PublicResetPasswordRoute
   '/setup': typeof PublicSetupRoute
   '/h/$householdId': typeof AppHHouseholdIdRouteRouteWithChildren
+  '/account/devices': typeof AppAccountDevicesRoute
   '/account/security': typeof AppAccountSecurityRoute
   '/households/new': typeof AppHouseholdsNewRoute
   '/i/$token': typeof PublicITokenRoute
@@ -239,10 +253,12 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/pair': typeof AppPairRoute
   '/login': typeof PublicLoginRoute
   '/register': typeof PublicRegisterRoute
   '/reset-password': typeof PublicResetPasswordRoute
   '/setup': typeof PublicSetupRoute
+  '/account/devices': typeof AppAccountDevicesRoute
   '/account/security': typeof AppAccountSecurityRoute
   '/households/new': typeof AppHouseholdsNewRoute
   '/i/$token': typeof PublicITokenRoute
@@ -265,11 +281,13 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/_app': typeof AppRouteRouteWithChildren
   '/_app/account': typeof AppAccountRouteRouteWithChildren
+  '/_app/pair': typeof AppPairRoute
   '/_public/login': typeof PublicLoginRoute
   '/_public/register': typeof PublicRegisterRoute
   '/_public/reset-password': typeof PublicResetPasswordRoute
   '/_public/setup': typeof PublicSetupRoute
   '/_app/h/$householdId': typeof AppHHouseholdIdRouteRouteWithChildren
+  '/_app/account/devices': typeof AppAccountDevicesRoute
   '/_app/account/security': typeof AppAccountSecurityRoute
   '/_app/households/new': typeof AppHouseholdsNewRoute
   '/_public/i/$token': typeof PublicITokenRoute
@@ -298,11 +316,13 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/account'
+    | '/pair'
     | '/login'
     | '/register'
     | '/reset-password'
     | '/setup'
     | '/h/$householdId'
+    | '/account/devices'
     | '/account/security'
     | '/households/new'
     | '/i/$token'
@@ -328,10 +348,12 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/pair'
     | '/login'
     | '/register'
     | '/reset-password'
     | '/setup'
+    | '/account/devices'
     | '/account/security'
     | '/households/new'
     | '/i/$token'
@@ -353,11 +375,13 @@ export interface FileRouteTypes {
     | '/'
     | '/_app'
     | '/_app/account'
+    | '/_app/pair'
     | '/_public/login'
     | '/_public/register'
     | '/_public/reset-password'
     | '/_public/setup'
     | '/_app/h/$householdId'
+    | '/_app/account/devices'
     | '/_app/account/security'
     | '/_app/households/new'
     | '/_public/i/$token'
@@ -415,6 +439,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppAccountRouteRouteImport
       parentRoute: typeof AppRouteRoute
     }
+    '/_app/pair': {
+      id: '/_app/pair'
+      path: '/pair'
+      fullPath: '/pair'
+      preLoaderRoute: typeof AppPairRouteImport
+      parentRoute: typeof AppRouteRoute
+    }
     '/_public/login': {
       id: '/_public/login'
       path: '/login'
@@ -448,6 +479,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/account/'
       preLoaderRoute: typeof AppAccountIndexRouteImport
+      parentRoute: typeof AppAccountRouteRoute
+    }
+    '/_app/account/devices': {
+      id: '/_app/account/devices'
+      path: '/devices'
+      fullPath: '/account/devices'
+      preLoaderRoute: typeof AppAccountDevicesRouteImport
       parentRoute: typeof AppAccountRouteRoute
     }
     '/_app/account/security': {
@@ -608,11 +646,13 @@ declare module '@tanstack/react-router' {
 }
 
 interface AppAccountRouteRouteChildren {
+  AppAccountDevicesRoute: typeof AppAccountDevicesRoute
   AppAccountSecurityRoute: typeof AppAccountSecurityRoute
   AppAccountIndexRoute: typeof AppAccountIndexRoute
 }
 
 const AppAccountRouteRouteChildren: AppAccountRouteRouteChildren = {
+  AppAccountDevicesRoute: AppAccountDevicesRoute,
   AppAccountSecurityRoute: AppAccountSecurityRoute,
   AppAccountIndexRoute: AppAccountIndexRoute,
 }
@@ -742,6 +782,7 @@ const AppHHouseholdIdRouteRouteWithChildren =
 
 interface AppRouteRouteChildren {
   AppAccountRouteRoute: typeof AppAccountRouteRouteWithChildren
+  AppPairRoute: typeof AppPairRoute
   AppHHouseholdIdRouteRoute: typeof AppHHouseholdIdRouteRouteWithChildren
   AppHouseholdsNewRoute: typeof AppHouseholdsNewRoute
   AppHouseholdsIndexRoute: typeof AppHouseholdsIndexRoute
@@ -749,6 +790,7 @@ interface AppRouteRouteChildren {
 
 const AppRouteRouteChildren: AppRouteRouteChildren = {
   AppAccountRouteRoute: AppAccountRouteRouteWithChildren,
+  AppPairRoute: AppPairRoute,
   AppHHouseholdIdRouteRoute: AppHHouseholdIdRouteRouteWithChildren,
   AppHouseholdsNewRoute: AppHouseholdsNewRoute,
   AppHouseholdsIndexRoute: AppHouseholdsIndexRoute,

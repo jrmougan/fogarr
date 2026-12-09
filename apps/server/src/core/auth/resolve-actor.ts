@@ -41,7 +41,11 @@ export function readCredential(request: Request): Credential {
 }
 
 export class InvalidCredentialError extends Error {
-  constructor(readonly reason: "invalid" | "revoked" = "invalid") {
+  constructor(
+    /** `rate-limited`: demasiados `Bearer` fallidos desde esa IP (429 en vez de 401). */
+    readonly reason: "invalid" | "revoked" | "rate-limited" = "invalid",
+    readonly retryAfterSeconds = 0,
+  ) {
     super("Credencial no válida");
     this.name = "InvalidCredentialError";
   }
@@ -64,30 +68,49 @@ export interface ResolveActorDeps {
    * caducidad). `null` si no vale: cerrada, borrada, caducada o manipulada.
    */
   getSession(headers: Headers): Promise<WebSession | null>;
+  /**
+   * Valida un *token* de acceso de dispositivo contra `core_device` EN CADA PETICIÓN
+   * (`resolveDeviceAccess` de `@/core/devices`). Solo distingue «revocado» de «no vale».
+   */
+  resolveDevice(token: string, clientIp: string | null): Promise<{ ok: true; userId: string; deviceId: string } | { ok: false; reason: "invalid" | "revoked" }>;
+  /**
+   * Anota un `Authorization: Bearer` fallido de esa IP y dice si aún se le responde 401
+   * (`allowed`) o ya 429. Los contadores viven en `core_rate_limit`.
+   */
+  countBearerFailure(clientIp: string | null): Promise<{ allowed: boolean; retryAfterSeconds: number }>;
 }
 
-export type ResolveActor = (request: Request, responseHeaders?: Headers) => Promise<Actor | null>;
+export type ResolveActor = (request: Request, responseHeaders?: Headers, clientIp?: string | null) => Promise<Actor | null>;
 
 /**
  * Único código que lee credenciales de una petición (03-tenancy-y-seguridad.md, 5.3).
  * Devuelve `null` si la petición es anónima y lanza `InvalidCredentialError` si trae una
  * credencial que no vale. Si la sesión se renueva, la cookie nueva se añade a `responseHeaders`.
  *
- * Solo resuelve usuarios con cuenta y sesión web. TODO(core/devices): `fgd_a_…` (credencial
- * de dispositivo) y `fgr_…` (clave de API) siguen rechazándose: con cabecera `Authorization`
- * la cookie se ignora y la respuesta es 401, sin probar otras vías. Los invitados están
- * aplazados sin fecha (docs/decisiones/0008-decisiones-de-alcance.md, punto 4).
+ * Con cabecera `Authorization` la cookie se IGNORA y nunca se prueba otra vía: `fgd_a_…` es
+ * una credencial de dispositivo (usuario con `deviceId`) y cualquier otra cosa no vale. Todo
+ * `Bearer` fallido cuenta para el límite por IP. TODO(core/api-keys): `fgr_…` (clave de API)
+ * sigue rechazándose. Los invitados están aplazados sin fecha
+ * (docs/decisiones/0008-decisiones-de-alcance.md, punto 4).
  */
 export function createResolveActor(deps: ResolveActorDeps): ResolveActor {
-  return async (request, responseHeaders) => {
+  const bearerFailure = async (reason: "invalid" | "revoked", clientIp: string | null): Promise<never> => {
+    const verdict = await deps.countBearerFailure(clientIp);
+    throw verdict.allowed ? new InvalidCredentialError(reason) : new InvalidCredentialError("rate-limited", verdict.retryAfterSeconds);
+  };
+  return async (request, responseHeaders, clientIp = null) => {
     const credential = readCredential(request);
     switch (credential.kind) {
       case "none":
         return null;
       case "invalid":
-      case "device":
       case "apiKey":
-        throw new InvalidCredentialError();
+        return bearerFailure("invalid", clientIp);
+      case "device": {
+        const device = await deps.resolveDevice(credential.token, clientIp);
+        if (!device.ok) return bearerFailure(device.reason, clientIp);
+        return { kind: "user", userId: device.userId, deviceId: device.deviceId };
+      }
       case "session": {
         const session = await deps.getSession(request.headers);
         if (!session || session.disabled) throw new InvalidCredentialError();

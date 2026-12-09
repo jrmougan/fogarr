@@ -45,6 +45,7 @@ function makeDeps(overrides: Partial<HttpDeps> = {}): HttpDeps {
     translator,
     descriptors,
     config: getPublicConfig({ FOGARR_INSTANCE_NAME: "Casa de pruebas" }),
+    publicUrl: "http://fogarr.test",
     now: () => TEST_NOW,
     ...overrides,
   };

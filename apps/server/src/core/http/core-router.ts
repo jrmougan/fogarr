@@ -1,5 +1,6 @@
 import { contentHeaders, listFor, openStream, remove as removeAttachment, upload } from "@/core/attachments";
 import { getServerMeta } from "@/core/config";
+import { clientInfoOf, createPairing, exchangeToken, listDevices, removeCurrentDevice, removeDevice } from "@/core/devices";
 import {
   createHousehold,
   createManagedMember,
@@ -95,6 +96,7 @@ export const coreRouter = api.core.router({
       const session = await auth.getSession(context.request.headers);
       return changePassword(requiredActor(context.actor), input, {
         sessionId: session?.sessionId ?? null,
+        clientIp: context.clientIp,
         hashPassword: auth.hashPassword,
         verifyPassword: auth.verifyPassword,
         now: context.deps.now(),
@@ -104,6 +106,30 @@ export const coreRouter = api.core.router({
   passwordReset: {
     complete: api.core.passwordReset.complete.handler(({ input, context }) =>
       completePasswordReset(input, { hashPassword: context.deps.auth.hashPassword, clientIp: context.clientIp, now: context.deps.now() }),
+    ),
+  },
+  devices: {
+    createPairing: api.core.devices.createPairing.handler(({ input, context }) =>
+      createPairing(requiredActor(context.actor), input, {
+        pairingEnabled: context.deps.config.devicePairing,
+        publicUrl: context.deps.publicUrl,
+        now: context.deps.now(),
+      }),
+    ),
+    token: api.core.devices.token.handler(({ input, context }) =>
+      exchangeToken(input, {
+        pairingEnabled: context.deps.config.devicePairing,
+        clientIp: context.clientIp,
+        client: clientInfoOf(context.request.headers.get("x-fogarr-client")),
+        now: context.deps.now(),
+      }),
+    ),
+    list: api.core.devices.list.handler(({ context }) => listDevices(requiredActor(context.actor))),
+    removeCurrent: api.core.devices.removeCurrent.handler(({ context }) =>
+      removeCurrentDevice(requiredActor(context.actor), { now: context.deps.now(), clientIp: context.clientIp }),
+    ),
+    remove: api.core.devices.remove.handler(({ input, context }) =>
+      removeDevice(requiredActor(context.actor), input.deviceId, { now: context.deps.now(), clientIp: context.clientIp }),
     ),
   },
   households: {

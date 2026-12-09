@@ -291,7 +291,7 @@ model Device {
   lastSeenAt            DateTime? @db.Timestamptz(3)
   lastIp                String?
   revokedAt             DateTime? @db.Timestamptz(3)
-  revokedReason         String?                      // USER | ADMIN | REUSE_DETECTED | EXPIRED | USER_DELETED
+  revokedReason         String?                      // USER | ADMIN | REUSE_DETECTED | EXPIRED | USER_DELETED | USER_DISABLED | PASSWORD_CHANGED | PASSWORD_RESET
   createdAt             DateTime  @default(now()) @db.Timestamptz(3)
   updatedAt             DateTime  @updatedAt @db.Timestamptz(3)
   @@index([userId, revokedAt])
@@ -311,6 +311,17 @@ model DevicePairing {
   @@index([expiresAt])
   @@map("core_device_pairing")
 }
+
+// sha256 de los tokens de refresco ya retirados de un dispositivo (más antiguos que
+// `prevRefreshTokenHash`): sirven para reconocer la reutilización de CUALQUIERA de ellos.
+// Se borran con el dispositivo y, por limpieza, a los 90 días.
+model DeviceRefreshHistory {
+  tokenHash String   @id
+  deviceId  String                                   // FK a core_device, ON DELETE CASCADE
+  retiredAt DateTime @db.Timestamptz(3)
+  @@index([deviceId])
+  @@map("core_device_refresh_history")
+}
 ```
 
 Reglas:
@@ -319,12 +330,12 @@ Reglas:
 |---|---|
 | Emparejamiento A (desde el móvil) | Código de autorización con **PKCE (S256)** y parámetro `state`. La página `/pair` de la SPA exige sesión web, muestra el nombre y la plataforma del dispositivo y pide confirmación explícita. Al confirmar, llama a `POST /api/v1/devices/pairings` con el `codeChallenge` y navega a `fogarr://pair?code=…&state=…`. El destino está **fijo en el código de la web** (`fogarr://pair`): no se lee de la URL ni lo devuelve el servidor, así que no hay redirecciones configurables |
 | Emparejamiento B (QR) | Lo genera un usuario con sesión web en `/account/devices`. El QR contiene la URL del servidor y un código de un solo uso; el mismo código se muestra en texto (8 caracteres sin ambigüedades) |
-| Códigos | Aleatorios, guardados solo como sha256, de un solo uso (`updateMany` condicional sobre `consumedAt`), caducan a los 5 minutos. Canje limitado a 10 intentos por IP cada 10 minutos |
+| Códigos | Aleatorios, guardados solo como sha256, de un solo uso (`updateMany` condicional sobre `consumedAt`), caducan a los 5 minutos. Canje limitado a 10 intentos por IP cada 10 minutos; creación, a 30 por usuario cada 10 minutos. El del flujo A tiene 256 bits y un canje con el verificador incorrecto o ausente lo quema; un QR nuevo anula los anteriores sin canjear del mismo usuario. Todo código que no sirve responde el mismo 403 `PAIRING_CODE_INVALID` |
 | *Token* de acceso | Opaco, 32 bytes aleatorios, prefijo `fgd_a_`, válido 1 hora. Solo se guarda su sha256 |
-| *Token* de refresco | Opaco, 32 bytes aleatorios, prefijo `fgd_r_`, **rota en cada uso**, caduca a los 90 días sin uso. El anterior sigue valiendo 60 segundos (tolerancia a respuestas perdidas). Presentar uno más antiguo revoca el dispositivo (`REUSE_DETECTED`) y notifica al usuario |
-| Validación por petición | Búsqueda de `accessTokenHash` en `core_device`, comparación en tiempo constante, comprobación de `revokedAt` y caducidad. No hay JWT ni validación sin estado: **revocar es inmediato** |
+| *Token* de refresco | Opaco, 32 bytes aleatorios, prefijo `fgd_r_`, **rota en cada uso**, caduca a los 90 días sin uso. El anterior sigue valiendo 60 segundos (tolerancia a respuestas perdidas). Dentro de ese margen se emite un par nuevo y vale la última respuesta. Presentar el anterior pasado el margen, o uno más antiguo (`core_device_refresh_history`), revoca el dispositivo (`REUSE_DETECTED`) y notifica al usuario (hoy solo queda en el historial de seguridad). Renovar: 30 por IP cada 10 minutos |
+| Validación por petición | Búsqueda de `accessTokenHash` en `core_device`, comparación en tiempo constante, comprobación de `revokedAt` y caducidad. No hay JWT ni validación sin estado: **revocar es inmediato**. Un `Bearer` que no vale responde 401 sin distinguir el motivo (salvo `DEVICE_REVOKED`); tras 20 fallos por IP en 5 minutos, 429 (los aciertos no cuentan) |
 | Almacenamiento en el dispositivo | Keychain (iOS) / Keystore (Android) mediante `expo-secure-store`, sin copia de seguridad ni migración a otro dispositivo. Nunca en registros |
-| Revocación | Por el usuario (web `/account/devices` o «Desvincular» en la aplicación), por el administrador de la instancia, automática por reutilización, por 90 días sin uso, al eliminar o desactivar al usuario y —opcional, marcado por defecto— al cambiar la contraseña |
+| Revocación | Por el usuario (web `/account/devices` o «Desvincular» en la aplicación), por el administrador de la instancia, automática por reutilización, por 90 días sin uso, al eliminar o desactivar al usuario, al restablecer la contraseña y —opcional, marcado por defecto— al cambiarla |
 | Efecto de revocar | Siguiente petición → 401 `DEVICE_REVOKED`; la aplicación borra credenciales, base de datos local, cola de escrituras e imágenes pendientes. El *token* push se borra en el servidor |
 | Transporte | HTTPS obligatorio; `http://` solo hacia redes locales y con aviso (lo impone la aplicación). No existe la opción de ignorar errores de certificado |
 | Quién puede emparejar | Usuarios con cuenta. Los invitados no. `FOGARR_DEVICE_PAIRING=off` desactiva el emparejamiento en toda la instancia |

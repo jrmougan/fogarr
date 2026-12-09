@@ -14,3 +14,4 @@ export {
   type TextFieldProps,
 } from "./field";
 export { Icon, ICON_NAMES } from "./icon";
+export { QrCode, qrPath, type QrCodeProps } from "./qr-code";

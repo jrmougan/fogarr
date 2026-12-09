@@ -22,6 +22,8 @@ export interface HttpDeps {
   /** `lifecycle` del manifiesto de servidor de un módulo, si lo declara (RF-NUC-57). */
   moduleLifecycle?: (moduleId: ModuleId) => ModuleLifecycle | undefined;
   config: PublicConfig;
+  /** `FOGARR_URL` sin barra final: la dirección que el código QR dice a la aplicación. */
+  publicUrl: string;
   now(): Date;
 }
 
@@ -100,10 +102,11 @@ export const api = base.use(async ({ context, next, procedure }, input) => {
   //    versiones precisamente cuando ese token ya no vale.
   let actor: Actor | null;
   try {
-    actor = await deps.resolveActor(request, context.responseHeaders);
+    actor = await deps.resolveActor(request, context.responseHeaders, context.clientIp);
   } catch (error) {
     if (!(error instanceof InvalidCredentialError)) throw error;
     if (!meta.public) {
+      if (error.reason === "rate-limited") throw fail("RATE_LIMITED", 429, { retryAfterSeconds: error.retryAfterSeconds });
       throw error.reason === "revoked" ? fail("DEVICE_REVOKED", 401) : fail("UNAUTHORIZED", 401);
     }
     actor = null;

@@ -1,13 +1,15 @@
 import type { ChangePasswordInput, ChangePasswordOutput } from "@fogarr/core/contract";
 import { DeniedError, ForbiddenError, RateLimitedError } from "@fogarr/core/kernel";
 import { getRootDb } from "@/core/db/root";
-import type { Actor } from "@/core/kernel";
+import { revokeUserDevices } from "@/core/devices";
+import { isWebSession, type Actor } from "@/core/kernel";
 import { consumeRateLimit, PASSWORD_CHANGE_RULE } from "@/core/rate-limit";
 import { RESET_IDENTIFIER_LIKE } from "./reset-token";
 
 export interface ChangePasswordOptions {
   /** `core_session.id` de la sesión web que hace la petición; `null` si no llega por una. */
   sessionId: string | null;
+  clientIp: string | null;
   hashPassword(password: string): Promise<string>;
   /** El verificador del inicio de sesión: scrypt, o bcrypt heredado de killbill. */
   verifyPassword(hash: string, password: string): Promise<boolean>;
@@ -32,13 +34,16 @@ let fillerHash: Promise<string> | null = null;
  *  - Anula los enlaces de restablecimiento pendientes de la cuenta: tras un cambio hecho con
  *    la contraseña actual, un enlace anterior ya no debe poder pisarla.
  *
+ *  - «Desvincular también todos los dispositivos» (`revokeDevices`, marcado por defecto: si
+ *    no viene, vale `true`): en la misma transacción, todos quedan revocados
+ *    (`PASSWORD_CHANGED`) y su siguiente petición recibe 401 `DEVICE_REVOKED`.
+ *
  * La cuenta es siempre la del actor: la entrada no lleva identificador de usuario.
- * TODO(core/devices): «Desvincular también todos los dispositivos» cuando existan.
  */
 export async function changePassword(actor: Actor, input: ChangePasswordInput, options: ChangePasswordOptions): Promise<ChangePasswordOutput> {
   const { userId } = actor;
   const { sessionId, now } = options;
-  if (actor.kind !== "user" || !userId || actor.deviceId !== null || !sessionId) {
+  if (!isWebSession(actor) || !userId || !sessionId) {
     throw new ForbiddenError("Cambiar la contraseña exige una sesión web");
   }
   const verdict = await consumeRateLimit(`password-change:${userId}`, PASSWORD_CHANGE_RULE, now);
@@ -65,6 +70,7 @@ export async function changePassword(actor: Actor, input: ChangePasswordInput, o
       .returning("id")
       .execute();
     await trx.deleteFrom("core_verification").where("value", "=", userId).where("identifier", "like", RESET_IDENTIFIER_LIKE).execute();
-    return { revokedSessions: closed.length };
+    const revokedDevices = input.revokeDevices === false ? 0 : await revokeUserDevices(trx, userId, { reason: "PASSWORD_CHANGED", now, ip: options.clientIp });
+    return { revokedSessions: closed.length, revokedDevices };
   });
 }

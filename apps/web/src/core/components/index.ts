@@ -1,4 +1,5 @@
 // Componentes transversales de la carcasa web (usan datos; las primitivas viven en `@/ui`).
+export { AccountDevicesPage } from "./account-devices-page";
 export { AccountLayout } from "./account-layout";
 export { AccountProfilePage } from "./account-profile-page";
 export { AccountSecurityPage } from "./account-security-page";
@@ -15,6 +16,7 @@ export { LoginPage } from "./login-page";
 export { ModulePlaceholderPage } from "./module-placeholder-page";
 export { NotFoundPage } from "./not-found-page";
 export { OfflineBanner } from "./offline-banner";
+export { PairPage } from "./pair-page";
 export { PlaceholderWidget } from "./placeholder-widget";
 export { RegisterPage } from "./register-page";
 export { ResetPasswordPage } from "./reset-password-page";
