@@ -7,7 +7,9 @@
     "nav": {
       "home": "Inicio",
       "more": "Máis",
-      "modules": "Módulos"
+      "modules": "Módulos",
+      "moreTitle": "Máis seccións",
+      "close": "Pechar"
     },
     "server": {
       "title": "Servidor",
@@ -40,6 +42,24 @@
       "name": "Nome",
       "locale": "Idioma",
       "saved": "Cambios gardados"
+    },
+    "theme": {
+      "title": "Aparencia",
+      "label": "Tema",
+      "hint": "Lémbrase neste navegador",
+      "system": "Segundo o sistema",
+      "light": "Claro",
+      "dark": "Escuro"
+    },
+    "widget": {
+      "activity": "Actividade recente"
+    },
+    "dashboard": {
+      "widgetError": "Non se puido cargar",
+      "noModules": "Este fogar non ten ningún módulo activo",
+      "noModulesHint": "Activa os que precises en «Módulos»",
+      "noModulesAsk": "Pídelle a quen administra o fogar que active os que precisedes",
+      "activityEmpty": "Aínda non hai actividade"
     }
   },
   "common": {

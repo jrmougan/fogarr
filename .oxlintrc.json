@@ -24,6 +24,7 @@
       }
     ],
     "no-console": "error",
+    "no-alert": "error",
     "typescript/no-explicit-any": "error",
     "typescript/ban-ts-comment": "error"
   },

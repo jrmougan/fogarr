@@ -7,8 +7,10 @@
     <meta name="description" content="fogarr: todo lo de casa, en un solo sitio" />
     <link rel="icon" type="image/png" href="/icon-192.png" />
     <link rel="apple-touch-icon" href="/icon-192.png" />
-    <link rel="manifest" href="/manifest.webmanifest" />
     <title>fogarr</title>
+    <!-- Aplica el tema elegido a mano antes del primer pintado. Fichero aparte y bloqueante a
+         propósito: la CSP es `script-src 'self'` (sin scripts en línea). Ver public/theme.js. -->
+    <script src="/theme.js"></script>
   </head>
   <body>
     <div id="root"></div>

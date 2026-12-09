@@ -8,6 +8,7 @@ import { api } from "@/core/api";
 import { resetSession, signIn, type SignInResult } from "@/core/auth";
 import { Button, Card, TextField } from "@/ui";
 import { LocaleSelect } from "./locale-select";
+import { ThemeSelect } from "./theme-select";
 
 type Failure = Exclude<SignInResult, { ok: true }>["reason"];
 
@@ -102,6 +103,7 @@ export function LoginPage({ redirectTo }: { redirectTo: string | null }) {
         ) : null}
       </Card>
       <LocaleSelect />
+      <ThemeSelect />
     </main>
   );
 }

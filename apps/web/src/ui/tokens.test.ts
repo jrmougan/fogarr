@@ -15,10 +15,14 @@ function variablesOf(block: string): Record<string, string> {
 describe("tokens de diseño", () => {
   it("las variables CSS coinciden con @fogarr/core/tokens en claro y en oscuro", () => {
     const darkStart = css.indexOf("@media (prefers-color-scheme: dark)");
+    const manualDarkStart = css.lastIndexOf(':root[data-theme="dark"]');
     const themeStart = css.indexOf("@theme");
+    expect(darkStart).toBeLessThan(manualDarkStart);
     const light = variablesOf(css.slice(0, darkStart));
-    const dark = variablesOf(css.slice(darkStart, themeStart));
-    for (const [scheme, actual] of [["light", light], ["dark", dark]] as const) {
+    // El oscuro está dos veces con los mismos valores: según el sistema y elegido a mano.
+    const systemDark = variablesOf(css.slice(darkStart, manualDarkStart));
+    const manualDark = variablesOf(css.slice(manualDarkStart, themeStart));
+    for (const [scheme, actual] of [["light", light], ["dark", systemDark], ["dark", manualDark]] as const) {
       const expected = Object.fromEntries(Object.entries(colors[scheme]).map(([name, value]) => [kebab(name), value]));
       expect(actual, scheme).toEqual(expected);
     }

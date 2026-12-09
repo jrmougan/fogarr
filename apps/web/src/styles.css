@@ -17,8 +17,14 @@
   --fg-success: #15803d;
 }
 
+/* Elegido a mano (`<html data-theme>`, RF-NUC-69): manda sobre el sistema. */
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
+/* Sin elección manual, el sistema decide. */
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     --fg-background: #0c0a09;
     --fg-surface: #1c1917;
     --fg-border: #44403c;
@@ -29,6 +35,20 @@
     --fg-danger: #f87171;
     --fg-success: #4ade80;
   }
+}
+
+/* Los mismos valores, para quien elige «Oscuro» con el sistema en claro. */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --fg-background: #0c0a09;
+  --fg-surface: #1c1917;
+  --fg-border: #44403c;
+  --fg-text: #fafaf9;
+  --fg-text-muted: #a8a29e;
+  --fg-primary: #f59e0b;
+  --fg-on-primary: #1c1917;
+  --fg-danger: #f87171;
+  --fg-success: #4ade80;
 }
 
 @theme inline {

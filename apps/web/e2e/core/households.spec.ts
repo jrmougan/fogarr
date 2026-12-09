@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { ADMIN } from "../support/account";
+import { closeMore, expectNoNavLink, moduleNav, navLink, openSettings } from "../support/nav";
 
 // Recorrido de hogares con la sesión del administrador: cambiar de hogar → crear un hogar
 // → desactivar y activar un módulo → ajustes (datos, miembros, archivar y reabrir). Todo
@@ -13,7 +14,7 @@ test("RF-NUC-23 (hogares del usuario y último hogar), RF-NUC-56: cambiar de hog
   });
   page.on("pageerror", (error) => problems.push(error.message));
   const name = `Piso ${testInfo.project.name} ${testInfo.retry}`;
-  const nav = page.getByRole("navigation", { name: "Módulos" });
+  const nav = moduleNav(page);
 
   await test.step("RF-NUC-23 (hogares del usuario y último hogar): el selector lista mis hogares y cambia de uno a otro; `/` recuerda el último", async () => {
     await page.goto("/");
@@ -44,12 +45,13 @@ test("RF-NUC-23 (hogares del usuario y último hogar), RF-NUC-56: cambiar de hog
     await expect(page.getByTestId("dashboard")).toBeVisible();
     home = new URL(page.url()).pathname;
     for (const module of ["expenses", "lists", "pets", "vehicles", "maintenance"]) {
-      await expect(nav.locator(`a[href="${home}/${module}"]`)).toBeVisible();
+      await expect(await navLink(page, `${home}/${module}`)).toBeVisible();
     }
+    await closeMore(page);
   });
 
   await test.step("RF-NUC-58 (API, navegación y datos): desactivar un módulo pide confirmación y lo quita de la navegación y de las rutas", async () => {
-    await page.getByTestId("nav-settings").click();
+    await openSettings(page);
     await expect(page).toHaveURL(new RegExp(`${home}/settings$`));
     await page.getByRole("link", { name: "Módulos", exact: true }).click();
     const pets = page.getByRole("switch", { name: /Mascotas/ });
@@ -64,7 +66,7 @@ test("RF-NUC-23 (hogares del usuario y último hogar), RF-NUC-56: cambiar de hog
     await pets.click();
     await dialog.getByRole("button", { name: "Desactivar" }).click();
     await expect(pets).not.toBeChecked();
-    await expect(nav.locator(`a[href="${home}/pets"]`)).toHaveCount(0);
+    await expectNoNavLink(page, `${home}/pets`);
     await page.goto(`${home}/pets`);
     await expect(page.getByTestId("not-found")).toBeVisible();
   });
@@ -81,7 +83,7 @@ test("RF-NUC-23 (hogares del usuario y último hogar), RF-NUC-56: cambiar de hog
   });
 
   await test.step("RF-NUC-24 (sin moneda): cambiar el nombre del hogar se ve en la cabecera", async () => {
-    await page.getByTestId("nav-settings").click();
+    await openSettings(page);
     await page.getByLabel("Nombre del hogar").fill(`${name} bis`);
     await page.getByRole("button", { name: "Guardar" }).click();
     await expect(page.getByTestId("settings-saved")).toBeVisible();

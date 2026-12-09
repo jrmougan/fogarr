@@ -3,7 +3,6 @@ import { descriptors } from "@fogarr/api/descriptors";
 import { LOCALES } from "@fogarr/core/i18n";
 import { MODULE_IDS } from "@fogarr/core/kernel";
 import { makeDescriptor } from "@fogarr/core/testing";
-import { widgetTitleKey } from "@/core/components";
 import {
   defineWebRegistry,
   MODULE_ROUTES,
@@ -12,6 +11,7 @@ import {
   validateWebManifests,
   visibleNavigation,
   webWidgetIds,
+  widgetTitleKey,
   type HouseholdView,
   type WebModuleManifest,
 } from "@/core/household";
@@ -49,7 +49,7 @@ describe("registro de módulos de la web", () => {
 
   it("la navegación sale de los descriptores, cada módulo tiene ruta y todos los iconos existen", () => {
     const navigation = moduleNavigation(webRegistry.descriptors);
-    expect(navigation.map((item) => item.moduleId)).toEqual([...MODULE_IDS]);
+    expect(navigation.filter((item) => item.placement === "primary").map((item) => item.moduleId)).toEqual([...MODULE_IDS]);
     const paths = JSON.stringify(Object.keys((routeTree as unknown as { children: Record<string, unknown> }).children ?? {}));
     expect(paths).not.toBe("[]");
     for (const item of navigation) {

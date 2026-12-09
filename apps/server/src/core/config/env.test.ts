@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { deriveSecret, EnvError, expandFileVariables, getPublicConfig, insecureUrlWarning, loadEnv, toAuthEnv } from "./env";
 
@@ -98,6 +100,79 @@ describe("loadEnv", () => {
       "vehicles",
     ]);
     expect(() => loadEnv({ ...valid, FOGARR_DISABLED_MODULES: "pets,nope" })).toThrow(EnvError);
+  });
+});
+
+describe("RF-NUC-01 (validación): el entorno se valida al arrancar", () => {
+  /** El valor de `FOGARR_SECRET` (o de la variable pedida) en `.env.example`, tal como lo copia quien instala. */
+  function exampleValue(name: string): string {
+    const example = readFileSync(join(import.meta.dirname, "../../../../../.env.example"), "utf8");
+    const value = new RegExp(`^${name}=(.*)$`, "m").exec(example)?.[1];
+    if (value === undefined) throw new Error(`.env.example no define ${name}`);
+    return value;
+  }
+
+  /** Problemas con los que el proceso se niega a arrancar (lista vacía si arranca). */
+  function problemsOf(source: Record<string, string | undefined>): string[] {
+    try {
+      loadEnv(source);
+      return [];
+    } catch (error) {
+      expect(error).toBeInstanceOf(EnvError);
+      return (error as EnvError).problems;
+    }
+  }
+
+  it("con FOGARR_SECRET ausente, de menos de 32 bytes o igual al de .env.example no arranca, y el mensaje en español nombra la variable", () => {
+    const cases: Array<[string | undefined, RegExp]> = [
+      [undefined, /falta/],
+      ["", /mínimo 32 caracteres/],
+      ["x".repeat(31), /mínimo 32 caracteres/],
+      [exampleValue("FOGARR_SECRET"), /mínimo 32 caracteres|valor de ejemplo/],
+      // El valor de ejemplo alargado hasta pasar de 32 sigue siendo de ejemplo.
+      [`${exampleValue("FOGARR_SECRET")}-${"x".repeat(40)}`, /valor de ejemplo/],
+    ];
+    for (const [secret, reason] of cases) {
+      const problems = problemsOf({ ...valid, FOGARR_SECRET: secret });
+      // Puede haber más de un motivo (corto Y de ejemplo), pero todos son de esa variable.
+      expect(problems.length, String(secret)).toBeGreaterThan(0);
+      for (const problem of problems) expect(problem, String(secret)).toMatch(/^FOGARR_SECRET: /);
+      expect(problems.join("\n"), String(secret)).toMatch(reason);
+      expect(problems.join("\n"), String(secret)).not.toMatch(/Invalid|expected|Too small/);
+      // El mensaje con el que termina el proceso (`main.ts` lo escribe y sale con código 3).
+      const message = (() => {
+        try {
+          loadEnv({ ...valid, FOGARR_SECRET: secret });
+          return "";
+        } catch (error) {
+          return (error as Error).message;
+        }
+      })();
+      expect(message).toContain("FOGARR_SECRET");
+      // Nunca repite el secreto.
+      if (secret) expect(message).not.toContain(secret);
+    }
+  });
+
+  it("el .env.example sin editar no arranca: nombra cada variable que hay que cambiar", () => {
+    const password = exampleValue("POSTGRES_PASSWORD");
+    const problems = problemsOf({
+      FOGARR_URL: exampleValue("FOGARR_URL"),
+      FOGARR_SECRET: exampleValue("FOGARR_SECRET"),
+      DATABASE_URL: `postgresql://fogarr:${password}@db:5432/fogarr`,
+    });
+    expect([...new Set(problems.map((problem) => problem.split(":")[0]))]).toEqual(["FOGARR_URL", "FOGARR_SECRET", "DATABASE_URL"]);
+    expect(problems.join("\n")).toContain("POSTGRES_PASSWORD");
+  });
+
+  it("con el .env mínimo (URL, secreto y contraseña de PostgreSQL) arranca con los valores por defecto", () => {
+    const env = loadEnv({
+      FOGARR_URL: "https://fogarr.midominio.test",
+      FOGARR_SECRET: "k7Qw2ZrT9bVx4LmN8pHs1JdF6gYc3AeU5oRi0WtB",
+      DATABASE_URL: "postgresql://fogarr:9f2c7a1e5b8d4c6f0a3e7b1d@db:5432/fogarr",
+    });
+    expect(env.PORT).toBe(3000);
+    expect(env.FOGARR_REGISTRATION).toBe("invite");
   });
 });
 
