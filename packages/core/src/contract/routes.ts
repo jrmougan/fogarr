@@ -10,6 +10,10 @@ import {
   attachmentUploadInputSchema,
   changePasswordInputSchema,
   changePasswordOutputSchema,
+  deviceCredentialsSchema,
+  deviceRemoveOutputSchema,
+  deviceSchema,
+  deviceTokenInputSchema,
   householdCreateInputSchema,
   householdDetailSchema,
   householdModuleSchema,
@@ -32,6 +36,8 @@ import {
   meSchema,
   meUpdateInputSchema,
   moduleSetInputSchema,
+  pairingCreatedSchema,
+  pairingCreateInputSchema,
   passwordResetCompleteInputSchema,
   passwordResetCompleteOutputSchema,
   registerInputSchema,
@@ -47,7 +53,7 @@ import {
  * a extremo (un procedimiento del contrato sin implementar no compila en el servidor).
  *
  * TODO(core): añadir, al implementar cada servicio, el resto de procedimientos de
- * docs/spec/01-nucleo.md, apartado 5: `me.remove`, `devices`, `households.setType/remove/
+ * docs/spec/01-nucleo.md, apartado 5: `me.remove`, `devices.…pushToken`, `households.setType/remove/
  * transferOwnership`, `members.leaveCheck/…ModuleAccess/setPreferences`,
  * `modules.…Settings`, `attachments.link/unlink`, `reminders`, `calendar`, `notifications`, `activity`,
  * `search`, `entities`, `costs`, `exports`, `sync`, `realtime`.
@@ -60,6 +66,9 @@ const LAST_OWNER = { status: 409, message: "El hogar no puede quedarse sin propi
 
 /** El hogar ha alcanzado el tope de miembros activos (RF-NUC-31). */
 const HOUSEHOLD_FULL = { status: 409, message: "El hogar ha alcanzado el máximo de miembros" } as const;
+
+/** `FOGARR_DEVICE_PAIRING=off` (RF-NUC-153). */
+const FEATURE_DISABLED = { status: 403, message: "Función no disponible" } as const;
 
 const memberParams = householdParams.extend({ memberId: z.string().min(1).max(64) });
 const inviteParams = householdParams.extend({ inviteId: z.string().min(1).max(64) });
@@ -128,6 +137,53 @@ export const coreContract = {
       .input(passwordResetCompleteInputSchema)
       .output(passwordResetCompleteOutputSchema),
   },
+  devices: {
+    // Exige SESIÓN WEB (ni dispositivo ni clave de API): un dispositivo no empareja otros.
+    // Sin entrada, el código es el del QR (RF-NUC-154); con reto PKCE, el de `/pair` (RF-NUC-153).
+    createPairing: base
+      .meta({ since: 7 })
+      .errors({ FEATURE_DISABLED })
+      .route({
+        method: "POST",
+        path: "/devices/pairings",
+        successStatus: 201,
+        summary: "Crea un código de emparejamiento de un solo uso (5 minutos); se devuelve una sola vez",
+      })
+      .input(pairingCreateInputSchema)
+      .output(pairingCreatedSchema),
+    // Pública: quien la llama todavía no tiene credencial (o la suya ha caducado). No usa
+    // cookies. Un código que no sirve, por el motivo que sea, responde siempre lo mismo.
+    token: base
+      .meta({ public: true, since: 7 })
+      .errors({
+        FEATURE_DISABLED,
+        PAIRING_CODE_INVALID: { status: 403, message: "El código no es válido o ha caducado" },
+      })
+      .route({
+        method: "POST",
+        path: "/devices/token",
+        summary: "Canjea un código de emparejamiento o renueva las credenciales de un dispositivo",
+      })
+      .input(deviceTokenInputSchema)
+      .output(deviceCredentialsSchema),
+    list: base
+      .meta({ since: 7 })
+      .route({ method: "GET", path: "/me/devices", summary: "Mis dispositivos emparejados; nunca los tokens" })
+      .input(z.object({}))
+      .output(pageOf(deviceSchema)),
+    // Solo con credencial de DISPOSITIVO: «Desvincular este dispositivo».
+    removeCurrent: base
+      .meta({ since: 7 })
+      .route({ method: "DELETE", path: "/me/devices/current", summary: "Desvincula el dispositivo que hace la petición" })
+      // Un DELETE sin cuerpo ni parámetros llega sin entrada.
+      .input(z.object({}).optional())
+      .output(deviceRemoveOutputSchema),
+    remove: base
+      .meta({ since: 7 })
+      .route({ method: "DELETE", path: "/me/devices/{deviceId}", summary: "Desvincula uno de mis dispositivos" })
+      .input(z.object({ deviceId: z.string().min(1).max(64) }))
+      .output(deviceRemoveOutputSchema),
+  },
   households: {
     // Rutas de cuenta: los hogares del actor. No hay hogar del que pedir permiso.
     list: base
@@ -137,7 +193,7 @@ export const coreContract = {
       .output(pageOf(householdSummarySchema)),
     create: base
       .meta({ since: 3 })
-      .errors({ FEATURE_DISABLED: { status: 403, message: "Función no disponible" } })
+      .errors({ FEATURE_DISABLED })
       .route({ method: "POST", path: "/households", successStatus: 201, summary: "Crea un hogar; quien lo crea queda como propietario" })
       .input(householdCreateInputSchema)
       .output(householdSummarySchema),

@@ -207,6 +207,12 @@ export interface CoreDevicePairing {
   userId: string;
 }
 
+export interface CoreDeviceRefreshHistory {
+  deviceId: string;
+  retiredAt: Generated<Timestamp>;
+  tokenHash: string;
+}
+
 export interface CoreHousehold {
   archivedAt: Timestamp | null;
   createdAt: Generated<Timestamp>;
@@ -620,6 +626,7 @@ export interface DB {
   core_cost: CoreCost;
   core_device: CoreDevice;
   core_device_pairing: CoreDevicePairing;
+  core_device_refresh_history: CoreDeviceRefreshHistory;
   core_household: CoreHousehold;
   core_household_invite: CoreHouseholdInvite;
   core_household_module: CoreHouseholdModule;

@@ -19,6 +19,7 @@ export function getServerMeta(config: PublicConfig): ServerMeta {
       ephemeral: config.ephemeralEnabled,
       oidc: config.oidcEnabled,
       registration: config.registration,
+      devicePairing: config.devicePairing,
     },
   };
 }

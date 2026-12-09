@@ -1,4 +1,5 @@
 // API pública de `@/core/kernel`.
+export { isWebSession } from "./context";
 export type { Actor, HouseholdContext } from "./context";
 export type {
   CalendarItem,

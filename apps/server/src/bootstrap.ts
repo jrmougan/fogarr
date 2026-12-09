@@ -7,12 +7,14 @@ import { attachmentsPurgeJob, configureAttachments, LocalStorage } from "@/core/
 import { createAuthHttpHandler, createAuthService, createResolveActor } from "@/core/auth";
 import { backupJob } from "@/core/backup";
 import { disconnectRootDb, getPool, pingDb } from "@/core/db/root";
+import { resolveDeviceAccess } from "@/core/devices";
 import { loadHouseholdContext } from "@/core/households";
 import { createApiHandler, createHealthHandler, createHttpPieces, type ModuleRouters } from "@/core/http";
 import { createTranslatorFactory } from "@/core/i18n";
 import { createJobRunner, type JobRunner } from "@/core/jobs";
 import { logger, type ModuleRegistry } from "@/core/kernel";
 import { maintenanceCleanupJob } from "@/core/maintenance";
+import { BEARER_FAILURE_RULE, clientKey, consumeRateLimit } from "@/core/rate-limit";
 import { moduleMessages } from "@/modules/messages";
 import type { AppDeps } from "./app";
 
@@ -72,7 +74,11 @@ export async function bootstrap(registry: ModuleRegistry, env: Env): Promise<Boo
   );
   const apiHandler = createApiHandler(
     {
-      resolveActor: createResolveActor({ getSession: auth.getSession }),
+      resolveActor: createResolveActor({
+        getSession: auth.getSession,
+        resolveDevice: (token, clientIp) => resolveDeviceAccess(token, { now: new Date(), clientIp }),
+        countBearerFailure: (clientIp) => consumeRateLimit(`bearer-failure:${clientKey(clientIp)}`, BEARER_FAILURE_RULE, new Date()),
+      }),
       auth,
       loadHouseholdContext: (actor, householdId, now) =>
         loadHouseholdContext(actor, householdId, {
@@ -84,6 +90,7 @@ export async function bootstrap(registry: ModuleRegistry, env: Env): Promise<Boo
       descriptors: registry.descriptors,
       moduleLifecycle: (moduleId) => registry.get(moduleId)?.lifecycle,
       config,
+      publicUrl: toAuthEnv(env).publicUrl,
       now: () => new Date(),
     },
     routers,

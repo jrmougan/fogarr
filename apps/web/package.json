@@ -30,6 +30,7 @@
     "react": "catalog:",
     "react-dom": "catalog:",
     "tailwind-merge": "catalog:",
+    "uqr": "catalog:",
     "use-intl": "catalog:"
   },
   "devDependencies": {

@@ -1,5 +1,15 @@
 import { z } from "zod";
 import { MODULE_IDS } from "../kernel/entity-ref";
+import {
+  DEVICE_NAME_MAX_LENGTH,
+  DEVICE_PLATFORMS,
+  PAIR_STATE_PATTERN,
+  PKCE_CHALLENGE_PATTERN,
+  PKCE_METHOD,
+  PKCE_VERIFIER_PATTERN,
+  normalizePairingCode,
+  parseDevicePlatform,
+} from "../kernel/device-policy";
 import { CREATABLE_HOUSEHOLD_TYPES } from "../kernel/household-policy";
 import { INVITE_MAX_USES, INVITE_ROLES, INVITE_STATUSES, REGISTRATION_POLICIES } from "../kernel/invite-policy";
 import { ASSIGNABLE_ROLES, MANAGED_MEMBER_ROLES } from "../kernel/member-policy";
@@ -29,6 +39,8 @@ export const serverMetaSchema = z.object({
     oidc: z.boolean(),
     /** @since 4 Política de registro de la instancia (`FOGARR_REGISTRATION`, RF-NUC-10). */
     registration: openEnum(REGISTRATION_POLICIES).optional(),
+    /** @since 7 ¿Se puede emparejar la aplicación? (`FOGARR_DEVICE_PAIRING`, RF-NUC-153). */
+    devicePairing: z.boolean().optional(),
   }),
 });
 export type ServerMeta = z.infer<typeof serverMetaSchema>;
@@ -377,12 +389,19 @@ export const changePasswordInputSchema = z.object({
   /** Sin longitud mínima: una contraseña heredada puede ser más corta que las de ahora. */
   currentPassword: z.string().min(1).max(PASSWORD_MAX_LENGTH),
   newPassword: passwordSchema,
+  /**
+   * @since 7 «Desvincular también todos los dispositivos» (RF-NUC-13). Si se omite vale
+   * `true`: la casilla está marcada por defecto.
+   */
+  revokeDevices: z.boolean().optional(),
 });
 export type ChangePasswordInput = z.infer<typeof changePasswordInputSchema>;
 
 export const changePasswordOutputSchema = z.object({
   /** Sesiones cerradas: todas las del usuario menos la que hace el cambio. */
   revokedSessions: z.number().int(),
+  /** @since 7 Dispositivos desvinculados (0 si se pidió conservarlos). */
+  revokedDevices: z.number().int().optional(),
 });
 export type ChangePasswordOutput = z.infer<typeof changePasswordOutputSchema>;
 
@@ -466,3 +485,146 @@ export const attachmentContentOutputSchema = z.object({
 
 export const attachmentRemoveOutputSchema = z.object({ id: z.string(), removed: z.literal(true) });
 export type AttachmentRemoveOutput = z.infer<typeof attachmentRemoveOutputSchema>;
+
+// ---------------------------------------------------------------------------------------
+// Dispositivos: emparejamiento y credenciales (RF-NUC-153 a RF-NUC-156).
+
+const deviceNameSchema = z.string().trim().min(1).max(DEVICE_NAME_MAX_LENGTH);
+
+/**
+ * `devices.createPairing`. Flujo B (QR): sin campos. Flujo A (`/pair`): el reto PKCE, el
+ * nombre y la plataforma del dispositivo, los TRES juntos. El método es siempre S256:
+ * `plain` no se admite.
+ */
+export const pairingCreateInputSchema = z
+  .object({
+    codeChallenge: z.string().regex(PKCE_CHALLENGE_PATTERN).optional(),
+    codeChallengeMethod: z.literal(PKCE_METHOD).optional(),
+    deviceName: deviceNameSchema.optional(),
+    platform: z.enum(DEVICE_PLATFORMS).optional(),
+  })
+  .refine(
+    (input) => {
+      const given = [input.codeChallenge, input.deviceName, input.platform].filter((value) => value !== undefined).length;
+      return given === 0 || given === 3;
+    },
+    { message: "El reto, el nombre y la plataforma van juntos", path: ["codeChallenge"] },
+  )
+  .refine((input) => input.codeChallengeMethod === undefined || input.codeChallenge !== undefined, {
+    message: "El método solo acompaña a un reto",
+    path: ["codeChallengeMethod"],
+  });
+export type PairingCreateInput = z.infer<typeof pairingCreateInputSchema>;
+
+/** El código en claro se devuelve UNA vez; el servidor solo guarda su sha256. */
+export const pairingCreatedSchema = z.object({
+  code: z.string(),
+  expiresAt: z.string(),
+  /** `FOGARR_URL` sin barra final: la dirección que el QR dice a la aplicación. */
+  serverUrl: z.string(),
+});
+export type PairingCreated = z.infer<typeof pairingCreatedSchema>;
+
+/** Lo que la aplicación dice de sí misma al canjear. En el flujo A, nombre y plataforma son los que el usuario aprobó en `/pair`. */
+export const deviceInfoSchema = z.object({
+  name: deviceNameSchema.optional(),
+  platform: z.enum(DEVICE_PLATFORMS).optional(),
+  appVersion: z.string().trim().min(1).max(40).optional(),
+  appBuild: z.string().trim().min(1).max(40).optional(),
+  osVersion: z.string().trim().min(1).max(40).optional(),
+  /** Revisión del contrato con la que se compiló la aplicación. */
+  apiRevision: z.number().int().min(0).max(1_000_000).optional(),
+  locale: z.string().trim().min(2).max(35).optional(),
+});
+export type DeviceInfo = z.infer<typeof deviceInfoSchema>;
+
+/** `devices.token`: canjea un código de emparejamiento o renueva con el *token* de refresco. */
+export const deviceTokenInputSchema = z.discriminatedUnion("grant", [
+  z.object({
+    grant: z.literal("pairing_code"),
+    code: z.string().min(1).max(64),
+    codeVerifier: z.string().min(1).max(128).optional(),
+    device: deviceInfoSchema.optional(),
+  }),
+  z.object({
+    grant: z.literal("refresh_token"),
+    refreshToken: z.string().min(1).max(128),
+  }),
+]);
+export type DeviceTokenInput = z.infer<typeof deviceTokenInputSchema>;
+
+/** Credenciales de dispositivo (RF-NUC-155). Los dos *tokens* solo existen en esta respuesta. */
+export const deviceCredentialsSchema = z.object({
+  deviceId: z.string(),
+  accessToken: z.string(),
+  accessTokenExpiresAt: z.string(),
+  refreshToken: z.string(),
+  user: z.object({
+    id: z.string(),
+    name: z.string(),
+    email: z.string().nullable(),
+    locale: z.string().nullable(),
+  }),
+});
+export type DeviceCredentials = z.infer<typeof deviceCredentialsSchema>;
+
+/** Un dispositivo emparejado, tal como se lista. Nunca lleva *tokens*, ni sus hashes, ni la IP. */
+export const deviceSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  platform: openEnum(DEVICE_PLATFORMS),
+  appVersion: z.string(),
+  lastSeenAt: z.string().nullable(),
+  createdAt: z.string(),
+  /** Avisos push activados en ese dispositivo. */
+  pushEnabled: z.boolean(),
+  /** Es el dispositivo que hace la petición (siempre `false` desde la web). */
+  current: z.boolean(),
+});
+export type Device = z.infer<typeof deviceSchema>;
+
+export const deviceRemoveOutputSchema = z.object({ id: z.string(), revoked: z.literal(true) });
+export type DeviceRemoveOutput = z.infer<typeof deviceRemoveOutputSchema>;
+
+/**
+ * Parámetros de `/pair?challenge=…&state=…&device=…&platform=…` (RF-NUC-153), validados
+ * antes de enseñar nada. `method`, si viene, solo puede ser S256.
+ */
+export const pairRequestSchema = z.object({
+  challenge: z.string().regex(PKCE_CHALLENGE_PATTERN),
+  state: z.string().regex(PAIR_STATE_PATTERN),
+  device: deviceNameSchema,
+  platform: z.string().transform((value, context) => {
+    const platform = parseDevicePlatform(value);
+    if (platform === null) {
+      context.addIssue({ code: "custom", message: "Plataforma desconocida" });
+      return z.NEVER;
+    }
+    return platform;
+  }),
+  method: z.literal(PKCE_METHOD).optional(),
+});
+export type PairRequest = z.infer<typeof pairRequestSchema>;
+
+/** Contenido del QR y de un enlace `fogarr://pair?server=…&code=…` (RF-NUC-154), ya troceado. */
+export const pairLinkSchema = z.object({
+  server: z.url({ protocol: /^https?$/ }),
+  code: z.string().transform((value, context) => {
+    const code = normalizePairingCode(value);
+    if (code === null) {
+      context.addIssue({ code: "custom", message: "Código no válido" });
+      return z.NEVER;
+    }
+    return code;
+  }),
+});
+export type PairLink = z.infer<typeof pairLinkSchema>;
+
+/** Retorno del flujo A, `fogarr://pair?code=…&state=…`. */
+export const pairReturnSchema = z.object({
+  code: z.string().min(1).max(64),
+  state: z.string().regex(PAIR_STATE_PATTERN),
+});
+export type PairReturn = z.infer<typeof pairReturnSchema>;
+
+export { PKCE_VERIFIER_PATTERN };

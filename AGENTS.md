@@ -190,7 +190,8 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
 
 ## Pendiente importante (no lo des por hecho)
 
-- **Autenticación**: existe SOLO la de la web con correo y contraseña: asistente `/setup`
+- **Autenticación**: existen la de la web con correo y contraseña y la credencial de
+  dispositivo (apartado siguiente). En la web: asistente `/setup`
   (`core.setup.status` / `core.setup.run`), inicio y cierre de sesión con Better Auth
   (`core/auth/auth.ts`, sobre el `Pool` del proceso) y `core.me.get`. De `/api/auth/*` solo
   se exponen `POST /sign-in/email` y `POST /sign-out` (lista blanca en `core/auth/http.ts`);
@@ -201,9 +202,22 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   invitación, une la cuenta nueva al hogar en la misma transacción y consume el uso, con los
   mismos pasos que el canje (`core/invites/claim.service.ts`). Faltan:
   verificar el correo, sesiones activas, 2FA,
-  SSO, emparejamiento de dispositivos y claves de API (`resolveActor` rechaza todo
-  `Authorization: Bearer`), y desactivar usuarios (la columna existe y `resolveActor` la
-  respeta, pero nadie la escribe). La aplicación móvil no tiene sesión.
+  SSO, claves de API (`resolveActor` rechaza todo `Authorization: Bearer` que no sea un
+  *token* de acceso de dispositivo `fgd_a_…`), y desactivar usuarios (la columna existe y
+  `resolveActor` la respeta, pero nadie la escribe).
+- **Dispositivos**: existe el lado del SERVIDOR y de la WEB (API revisión 7;
+  `core/devices/`; web: `/pair`, `/account/devices`): código de autorización con PKCE S256
+  y código QR, ambos de un solo uso y 5 minutos; *token* de acceso opaco de 1 hora y de
+  refresco rotatorio (60 segundos de gracia; la reutilización revoca; 90 días sin uso),
+  guardados solo como sha256; lista y revocación propias; al cambiar la contraseña (casilla)
+  y al restablecerla se desvinculan. Con cabecera `Authorization` la cookie se ignora; crear
+  códigos y cambiar la contraseña exigen sesión web (`isWebSession`). Faltan: **la
+  aplicación** (`apps/mobile` no empareja ni tiene sesión; nadie ha probado los flujos con
+  un móvil real), el *token* push y el aviso de prueba, la pantalla del historial de
+  seguridad (`core_security_event` se escribe y no se lee), los correos, el aviso al
+  usuario cuando se detecta reutilización y la revocación por el administrador. Varias
+  decisiones están pendientes de confirmar (lista en
+  `docs/cambios/2026-12-09-dispositivos-y-emparejamiento.md`).
 - **Cuenta**: existen el perfil (`core.me.update`: nombre, avatar de UN emoji o de una imagen e idioma), el
   cambio de contraseña (`core.me.changePassword`: sesión web, contraseña actual, límite por
   usuario; cierra las demás sesiones) y el restablecimiento con un enlace de un solo uso
@@ -212,7 +226,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   lo genera `fogarr user reset-password <correo>`: NO se envía por correo, no hay «he
   olvidado la contraseña» ni `/admin/users`. Su token va en el fragmento de la URL y la
   base de datos guarda el sha256 en `core_verification`. Faltan también: cambiar el correo,
-  «Desvincular también todos los dispositivos», sesiones
+  sesiones
   activas (RF-NUC-14), el idioma de las notificaciones, borrar la cuenta y el resto de
   secciones de `/account`.
 - **Hogares, miembros y módulos por hogar**: existen (API revisión 3 y web: `/households`,
@@ -293,7 +307,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   sin recarga automática cuando falla la carga de un fragmento tras una actualización; un único bloque de JavaScript inicial de unos 680 kB sin trocear por
   biblioteca.
 - Aplicación: la base SQLite local (`core/db`) no la abre nadie todavía.
-- Trazabilidad: `pnpm spec:check` da 41 de 439 (todos del núcleo). El informe cuenta
+- Trazabilidad: `pnpm spec:check` da 48 de 439 (todos del núcleo). El informe cuenta
   «tiene al menos una prueba»: la mayoría de esos requisitos están cubiertos solo en parte
   y sus pruebas lo dicen entre paréntesis en el título (`RF-NUC-24 (sin moneda): …`).
   Política de IA para contribuciones y formularios de incidencias: no existen; se añadirán

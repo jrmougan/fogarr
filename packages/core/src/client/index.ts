@@ -3,6 +3,7 @@ export { ApiProvider, useApiContext, type ApiContextValue, type ApiProviderProps
 export { useApiSlice, useCoreApi, type ApiSlice } from "./use-api-slice";
 export { useChangePassword, useCompletePasswordReset, useUpdateMe } from "./use-account";
 export { attachmentContentPath, useAttachments, useRemoveAttachment, useUploadAttachment, type AttachmentEntityRef } from "./use-attachments";
+export { useCreatePairing, useDevices, useRemoveDevice } from "./use-devices";
 export { useServerMeta } from "./use-server-meta";
 export { procedureSince, serverSupports, useServerSupports } from "./use-server-supports";
 export {

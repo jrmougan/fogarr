@@ -2,6 +2,20 @@
 
 Dentro de `/api/v1` solo se admiten cambios aditivos (`docs/arquitectura/05-clientes-y-api.md`, apartado 3.2). Cada cambio del contrato sube `API_REVISION` (`src/revision.ts`), se anota aquí y regenera `openapi.json` (`pnpm api:generate`). Al publicar una versión se guarda la instantánea `snapshots/v1-r<N>.json`.
 
+## Revisión 7 (sin publicar)
+
+Dispositivos y emparejamiento (`docs/cambios/2026-12-09-dispositivos-y-emparejamiento.md`):
+
+- `core.devices.createPairing` — `POST /api/v1/devices/pairings` (sesión web; exige el origen propio; 201): sin entrada crea el código del QR (8 caracteres); con `{ codeChallenge, codeChallengeMethod?: "S256", deviceName, platform }` (los tres juntos o ninguno), el del flujo PKCE de `/pair`. Devuelve `{ code, expiresAt, serverUrl }`. Errores propios: `FEATURE_DISABLED` (403). Una credencial de dispositivo recibe 403.
+- `core.devices.token` — `POST /api/v1/devices/token` (pública, con límite por IP): `{ grant: "pairing_code", code, codeVerifier?, device?: { name?, platform?, appVersion?, appBuild?, osVersion?, apiRevision?, locale? } }` o `{ grant: "refresh_token", refreshToken }` → `{ deviceId, accessToken, accessTokenExpiresAt, refreshToken, user: { id, name, email, locale } }`. Errores propios: `PAIRING_CODE_INVALID` (403; el mismo para cualquier código que no sirva) y `FEATURE_DISABLED` (403; solo el canje). La renovación responde 401 `UNAUTHORIZED` (token desconocido) o 401 `DEVICE_REVOKED`.
+- `core.devices.list` — `GET /api/v1/me/devices` (actor autenticado): `{ items: [{ id, name, platform, appVersion, lastSeenAt, createdAt, pushEnabled, current }], nextCursor: null }`. `platform` es un enumerado abierto.
+- `core.devices.remove` — `DELETE /api/v1/me/devices/{deviceId}` (actor autenticado): `{ id, revoked: true }`; 404 si no es del usuario.
+- `core.devices.removeCurrent` — `DELETE /api/v1/me/devices/current` (credencial de dispositivo; con sesión web, 403): `{ id, revoked: true }`.
+- `core.me.changePassword` admite `revokeDevices` (`boolean`, opcional; omitido equivale a `true`) y devuelve además `revokedDevices` (opcional).
+- `core.meta.get` devuelve `features.devicePairing` (`boolean`, opcional).
+- `Authorization: Bearer fgd_a_…` autentica ya como el usuario del dispositivo. Un Bearer que no vale responde 401 `UNAUTHORIZED`; el de un dispositivo revocado, 401 `DEVICE_REVOKED`; tras 20 fallos por IP en 5 minutos, 429 `RATE_LIMITED`.
+- No se publican todavía `devices.setPushToken`, `devices.clearPushToken` ni `devices.testPush`.
+
 ## Revisión 6 (sin publicar)
 
 Adjuntos (`docs/cambios/2026-12-09-adjuntos.md`). `H` = `/api/v1/households/{householdId}`:

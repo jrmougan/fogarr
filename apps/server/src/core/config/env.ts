@@ -314,6 +314,7 @@ type PublicEnv = Pick<
   | "FOGARR_DEFAULT_CURRENCY"
   | "FOGARR_MAX_MEMBERS"
   | "FOGARR_REGISTRATION"
+  | "FOGARR_DEVICE_PAIRING"
 >;
 
 /** Subconjunto de la configuración que no es secreto (lo que puede salir en `/api/v1/meta`). */
@@ -337,6 +338,8 @@ export function publicConfigOf(env: PublicEnv) {
     maxMembers: env.FOGARR_MAX_MEMBERS,
     /** Quién puede crear una cuenta (docs/spec/01-nucleo.md, RF-NUC-10). Por defecto, `invite`. */
     registration: env.FOGARR_REGISTRATION,
+    /** ¿Se puede emparejar la aplicación móvil? (`FOGARR_DEVICE_PAIRING`, RF-NUC-153). */
+    devicePairing: env.FOGARR_DEVICE_PAIRING === "on",
   };
 }
 
@@ -361,6 +364,7 @@ export function getPublicConfig(source: Record<string, string | undefined> = pro
         FOGARR_DEFAULT_CURRENCY: true,
         FOGARR_MAX_MEMBERS: true,
         FOGARR_REGISTRATION: true,
+        FOGARR_DEVICE_PAIRING: true,
       })
       .parse(source),
   );

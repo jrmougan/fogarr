@@ -31,15 +31,26 @@ describe("readCredential", () => {
 });
 
 describe("resolveActor", () => {
-  const sessions = (session: WebSession | null) => {
+  type DeviceResult = { ok: true; userId: string; deviceId: string } | { ok: false; reason: "invalid" | "revoked" };
+  const sessions = (session: WebSession | null, device: DeviceResult = { ok: false, reason: "invalid" }, failuresAllowed = Number.POSITIVE_INFINITY) => {
     const calls: Headers[] = [];
+    const deviceCalls: { token: string; clientIp: string | null }[] = [];
+    const failures: (string | null)[] = [];
     const resolve = createResolveActor({
       getSession: async (headers) => {
         calls.push(headers);
         return session;
       },
+      resolveDevice: async (token, clientIp) => {
+        deviceCalls.push({ token, clientIp });
+        return device;
+      },
+      countBearerFailure: async (clientIp) => {
+        failures.push(clientIp);
+        return failures.length <= failuresAllowed ? { allowed: true, retryAfterSeconds: 0 } : { allowed: false, retryAfterSeconds: 42 };
+      },
     });
-    return { resolve, calls };
+    return { resolve, calls, deviceCalls, failures };
   };
   const valid: WebSession = { sessionId: "session_1", userId: "user_1", disabled: false, setCookies: [] };
 
@@ -75,13 +86,43 @@ describe("resolveActor", () => {
     expect(headers.getSetCookie()).toEqual(["fogarr_session=nuevo; Path=/; HttpOnly"]);
   });
 
-  it("con cabecera Authorization la cookie se ignora: dispositivos y claves de API siguen sin aceptarse", async () => {
-    const { resolve, calls } = sessions(valid);
-    for (const authorization of ["Bearer fgd_a_abc", "Bearer fgr_abc", "Bearer otro", "Basic abc"]) {
-      await expect(resolve(request({ authorization, cookie: "fogarr_session=tok.firma" }))).rejects.toBeInstanceOf(
-        InvalidCredentialError,
-      );
+  it("RF-NUC-155 (resolveActor): con cabecera Authorization la cookie se ignora; un Bearer que no vale nunca cae a la sesión, y las claves de API siguen sin aceptarse", async () => {
+    const { resolve, calls, deviceCalls, failures } = sessions(valid);
+    for (const authorization of ["Bearer fgd_a_abc", "Bearer fgr_abc", "Bearer otro", "Basic abc", "Bearer fgd_r_abc", "Bearer"]) {
+      await expect(resolve(request({ authorization, cookie: "fogarr_session=tok.firma" }), undefined, "10.0.0.1")).rejects.toMatchObject({
+        name: "InvalidCredentialError",
+        reason: "invalid",
+      });
     }
     expect(calls).toHaveLength(0);
+    // Solo el token con prefijo de acceso de dispositivo llega a consultarse.
+    expect(deviceCalls).toEqual([{ token: "fgd_a_abc", clientIp: "10.0.0.1" }]);
+    // Todos los fallos cuentan para el límite por IP.
+    expect(failures).toHaveLength(6);
+  });
+
+  it("RF-NUC-155 (resolveActor): un token de acceso válido resuelve al usuario con su deviceId, sin mirar la cookie de otra persona", async () => {
+    const { resolve, calls, failures } = sessions({ ...valid, userId: "otra_persona" }, { ok: true, userId: "user_1", deviceId: "device_1" });
+    await expect(resolve(request({ authorization: "Bearer fgd_a_abc", cookie: "fogarr_session=tok.firma" }))).resolves.toEqual({
+      kind: "user",
+      userId: "user_1",
+      deviceId: "device_1",
+    });
+    expect(calls).toHaveLength(0);
+    expect(failures).toHaveLength(0);
+  });
+
+  it("RF-NUC-157 (servidor): un dispositivo revocado se distingue de una credencial que no vale", async () => {
+    const { resolve } = sessions(valid, { ok: false, reason: "revoked" });
+    await expect(resolve(request({ authorization: "Bearer fgd_a_abc" }))).rejects.toMatchObject({ reason: "revoked" });
+  });
+
+  it("RNF-NUC-02 (límite de Bearer fallidos): agotado el cupo de la IP, el fallo pasa a ser `rate-limited` con su espera", async () => {
+    const { resolve } = sessions(valid, { ok: false, reason: "invalid" }, 2);
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      await expect(resolve(request({ authorization: "Bearer fgd_a_abc" }))).rejects.toMatchObject({ reason: "invalid" });
+    }
+    await expect(resolve(request({ authorization: "Bearer fgd_a_abc" }))).rejects.toMatchObject({ reason: "rate-limited", retryAfterSeconds: 42 });
+    await expect(resolve(request({ authorization: "Bearer cualquiera" }))).rejects.toMatchObject({ reason: "rate-limited" });
   });
 });

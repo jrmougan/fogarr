@@ -7,3 +7,4 @@ export * from "./errors";
 export * from "./household-policy";
 export * from "./member-policy";
 export * from "./invite-policy";
+export * from "./device-policy";

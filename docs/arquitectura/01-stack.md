@@ -189,6 +189,7 @@ Reglas del monorepo que afectan a versiones:
 | `lucide-react` | 1.88.0 | ISC | Iconos web (se almacenan por nombre) |
 | `clsx` / `tailwind-merge` / `class-variance-authority` | 2.1.1 / 3.7.3 / 0.7.1 | MIT / MIT / Apache-2.0 | Utilidades de clases |
 | `recharts` | 3.11.3 | MIT | Gráficas web |
+| `uqr` | 0.1.3 | MIT | Matriz del código QR de emparejamiento (RF-NUC-154). Sin dependencias; la web dibuja el SVG ella misma (`src/ui/qr-code.tsx`), sin `<style>` ni estilos en línea |
 | `better-auth` | 1.7.30 | MIT | Solo el cliente (`better-auth/react`) para las pantallas de acceso |
 
 Se **retiran** respecto a la revisión 2: `next`, `next-intl`, `@tailwindcss/postcss` y `server-only` (y las excepciones `@next/*` de `minimumReleaseAgeExclude`; las excepciones vigentes, con su motivo y su fecha de retirada, están en el apartado 7). De la revisión 1 siguen retiradas `serwist`, `@serwist/next` y `web-push`.

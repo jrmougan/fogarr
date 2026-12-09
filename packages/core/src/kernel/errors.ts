@@ -19,6 +19,18 @@ export class ValidationError extends DomainError {
   readonly code = "VALIDATION_ERROR";
 }
 
+/** La credencial presentada no vale (p. ej. un *token* de refresco desconocido o caducado). */
+export class UnauthorizedError extends DomainError {
+  readonly status = 401;
+  readonly code = "UNAUTHORIZED";
+}
+
+/** El dispositivo está desvinculado: la aplicación borra sus datos locales (RF-NUC-157). */
+export class DeviceRevokedError extends DomainError {
+  readonly status = 401;
+  readonly code = "DEVICE_REVOKED";
+}
+
 export class NotFoundError extends DomainError {
   readonly status = 404;
   readonly code = "NOT_FOUND";
