@@ -87,6 +87,18 @@ describe.skipIf(!available)("copias de seguridad (PostgreSQL, pg_dump, psql y di
   const saved = { ...process.env };
   const output: string[] = [];
   const password = () => decodeURIComponent(new URL(source.url).password);
+  /**
+   * ¿Aparece la contraseña de la base en un texto? Se busca en las formas en que se filtraría
+   * (cadena de conexión, variable de entorno, parámetro) y, si es lo bastante larga para no
+   * coincidir con una palabra corriente, también suelta: en el CI la contraseña es «fogarr»,
+   * que es además el prefijo de cada mensaje de la CLI.
+   */
+  const leaksPassword = (text: string): boolean => {
+    const value = password();
+    if (value === "") return false;
+    const forms = [`:${value}@`, `:${encodeURIComponent(value)}@`, `PGPASSWORD=${value}`, `password=${value}`];
+    return forms.some((form) => text.includes(form)) || (value.length >= 12 && text.includes(value));
+  };
 
   /** Apunta el proceso (como haría el contenedor) a una base de datos y a una carpeta de datos. */
   async function pointTo(url: string, directory: string): Promise<void> {
@@ -201,7 +213,7 @@ describe.skipIf(!available)("copias de seguridad (PostgreSQL, pg_dump, psql y di
     // Ni la contraseña de la base de datos ni la cadena de conexión salen por pantalla.
     const printed = output.join("\n");
     expect(printed).toContain(archive);
-    expect(printed).not.toContain(password());
+    expect(leaksPassword(printed)).toBe(false);
     expect(printed).not.toContain("postgresql://");
     // Queda constancia de la última copia.
     expect(await readLastBackup()).toMatchObject({ status: "ok", kind: "manual", file: files[1] });
@@ -236,7 +248,7 @@ describe.skipIf(!available)("copias de seguridad (PostgreSQL, pg_dump, psql y di
     expect(await query(target.url, `SELECT "value" FROM "core_instance_setting" WHERE "key" = 'server.version'`)).toEqual([{ value: SERVER_VERSION }]);
     expect(await query(target.url, "SELECT nspname FROM pg_namespace WHERE nspname = 'pgboss'")).toEqual([]);
     expect(output.join("\n")).toMatch(/Restauración terminada/);
-    expect(output.join("\n")).not.toContain(password());
+    expect(leaksPassword(output.join("\n"))).toBe(false);
   }, 60_000);
 
   it("RF-NUC-131 (confirmación): restore no pisa una base con datos sin confirmación explícita, dice lo que va a hacer y con --overwrite la sustituye entera", async () => {
@@ -264,7 +276,7 @@ describe.skipIf(!available)("copias de seguridad (PostgreSQL, pg_dump, psql y di
     expect(refused).toMatch(/No se ha restaurado nada: .*--overwrite/);
     // El destino se describe sin la contraseña.
     expect(refused).toContain(`${new URL(target.url).pathname.slice(1)} en ${new URL(target.url).hostname}`);
-    expect(refused).not.toContain(password());
+    expect(leaksPassword(refused)).toBe(false);
 
     // Con --yes --overwrite, sí: queda idéntica a la copia y los adjuntos anteriores se apartan, no se borran.
     expect(await restoreCommand([archive, "--yes", "--overwrite"])).toBe(0);
@@ -395,7 +407,7 @@ describe.skipIf(!available)("copias de seguridad (PostgreSQL, pg_dump, psql y di
       const last = await readLastBackup();
       expect(last).toMatchObject({ status: "failed", kind: "auto", at: at(8).toISOString() });
       expect(last?.error).toMatch(/se ha perdido la conexión/);
-      expect(JSON.stringify(last)).not.toContain(password());
+      expect(leaksPassword(JSON.stringify(last))).toBe(false);
       // Y una retención más estricta tampoco se aplica si la copia falla.
       await expect(runBackup({ kind: "auto", dataDir, now: at(9), keep: 1, pgDump: broken })).rejects.toThrow();
       expect(readdirSync(directory).sort()).toEqual(before);
@@ -448,7 +460,7 @@ describe.skipIf(!available)("copias de seguridad (PostgreSQL, pg_dump, psql y di
       expect(header.migrations).not.toContain(last.id);
       expect(header.migrations.length).toBe(loadInstalledMigrations().length - 1);
       expect(output.join("\n")).toMatch(new RegExp(`Migraciones pendientes: ${last.id}\\. Volcado previo`));
-      expect(output.join("\n")).not.toContain(password());
+      expect(leaksPassword(output.join("\n"))).toBe(false);
     }, 60_000);
   });
 });
