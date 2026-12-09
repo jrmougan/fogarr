@@ -31,6 +31,8 @@ export type CoreReminderStatus = "CANCELLED" | "DONE" | "PENDING" | "SKIPPED";
 
 export type CoreSyncOp = "DELETE" | "UPSERT";
 
+export type ExpensesLedgerKind = "EXPENSE" | "SETTLEMENT" | "SETTLEMENT_VOID";
+
 export type ExpensesSplitStrategy = "CUSTOM" | "EQUAL" | "EXCLUSIVE" | "ITEMIZED" | "PERCENT" | "SHARES";
 
 export type Generated<T> = T extends ColumnType<infer S, infer I, infer U>
@@ -478,6 +480,7 @@ export interface ExpensesExpense {
   currency: string;
   date: string;
   description: string;
+  descriptionSearch: string;
   householdId: string;
   id: string;
   importFingerprint: string | null;
@@ -490,6 +493,54 @@ export interface ExpensesExpense {
   updatedAt: Generated<Timestamp>;
 }
 
+export interface ExpensesExpenseTag {
+  createdAt: Generated<Timestamp>;
+  expenseId: string;
+  householdId: string;
+  id: string;
+  tagId: string;
+}
+
+export interface ExpensesLedgerAccount {
+  createdAt: Generated<Timestamp>;
+  householdId: string;
+  id: string;
+  memberId: string;
+  updatedAt: Generated<Timestamp>;
+}
+
+export interface ExpensesLedgerEntry {
+  accountId: string;
+  amountCents: number;
+  createdAt: Generated<Timestamp>;
+  householdId: string;
+  id: string;
+  transactionId: string;
+}
+
+export interface ExpensesLedgerTransaction {
+  amountCents: number;
+  attribution: Json | null;
+  createdAt: Generated<Timestamp>;
+  dedupeKey: string;
+  expenseId: string | null;
+  householdId: string;
+  id: string;
+  kind: ExpensesLedgerKind;
+  postedDate: string;
+  updatedAt: Generated<Timestamp>;
+}
+
+export interface ExpensesMemberProfile {
+  createdAt: Generated<Timestamp>;
+  defaultShares: Generated<number>;
+  householdId: string;
+  id: string;
+  includeInDefaultSplit: boolean;
+  memberId: string;
+  updatedAt: Generated<Timestamp>;
+}
+
 export interface ExpensesSplit {
   amountCents: number;
   createdAt: Generated<Timestamp>;
@@ -498,6 +549,16 @@ export interface ExpensesSplit {
   id: string;
   inputValue: number | null;
   memberId: string;
+  updatedAt: Generated<Timestamp>;
+}
+
+export interface ExpensesTag {
+  color: Generated<string>;
+  createdAt: Generated<Timestamp>;
+  householdId: string;
+  id: string;
+  name: string;
+  nameNormalized: string;
   updatedAt: Generated<Timestamp>;
 }
 
@@ -679,7 +740,13 @@ export interface DB {
   core_verification: CoreVerification;
   expenses_category: ExpensesCategory;
   expenses_expense: ExpensesExpense;
+  expenses_expense_tag: ExpensesExpenseTag;
+  expenses_ledger_account: ExpensesLedgerAccount;
+  expenses_ledger_entry: ExpensesLedgerEntry;
+  expenses_ledger_transaction: ExpensesLedgerTransaction;
+  expenses_member_profile: ExpensesMemberProfile;
   expenses_split: ExpensesSplit;
+  expenses_tag: ExpensesTag;
   lists_item: ListsItem;
   lists_list: ListsList;
   maintenance_property: MaintenanceProperty;

@@ -53,7 +53,9 @@ describe("registro de módulos de la web", () => {
     const paths = JSON.stringify(Object.keys((routeTree as unknown as { children: Record<string, unknown> }).children ?? {}));
     expect(paths).not.toBe("[]");
     for (const item of navigation) {
-      expect(item.to).toBe(MODULE_ROUTES[item.moduleId]);
+      // La entrada principal lleva a la ruta del módulo; una secundaria, a una ruta que cuelga de ella.
+      if (item.placement === "primary") expect(item.to).toBe(MODULE_ROUTES[item.moduleId]);
+      else expect(item.to.startsWith(`${MODULE_ROUTES[item.moduleId]}/`), item.id).toBe(true);
       expect(ICON_NAMES, item.icon).toContain(item.icon);
     }
   });

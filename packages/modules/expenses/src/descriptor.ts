@@ -1,9 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Descriptor del módulo «Gastos»: la parte compartida de su contrato. Solo datos;
 // lo importan el servidor, la web y la aplicación. Especificación: docs/spec/02-gastos.md.
-import { z } from "zod";
 import type { ModuleDescriptor } from "@fogarr/core/kernel";
-import { EXPENSES_DEFAULT_SETTINGS, expensesSettingsSchema } from "./domain/types";
+import {
+  categoryDeletedEventSchema,
+  EXPENSES_DEFAULT_SETTINGS,
+  expenseCreatedEventSchema,
+  expenseDeletedEventSchema,
+  expensesSettingsSchema,
+  expenseUpdatedEventSchema,
+} from "./domain/types";
 
 export const expensesDescriptor: ModuleDescriptor = {
   id: "expenses",
@@ -57,11 +63,13 @@ export const expensesDescriptor: ModuleDescriptor = {
     { type: "budget", labelKey: "expenses.entity.budget", icon: "PiggyBank", attachable: false, remindable: false, costable: false, href: () => "/expenses/budgets" },
     { type: "category", labelKey: "expenses.entity.category", icon: "Tags", attachable: false, remindable: false, costable: false, href: () => "/expenses/categories" },
   ],
-  // TODO(expenses): resto de eventos de docs/spec/02-gastos.md, apartado 9.
+  // TODO(expenses): resto de eventos de docs/spec/02-gastos.md, apartado 9 (liquidaciones,
+  // presupuestos, series, ticket e importación).
   events: [
-    { name: "expenses.expense.created", schema: z.object({ expenseId: z.string() }), audit: true },
-    { name: "expenses.expense.updated", schema: z.object({ expenseId: z.string() }), audit: true },
-    { name: "expenses.expense.deleted", schema: z.object({ expenseId: z.string() }), audit: true },
+    { name: "expenses.expense.created", schema: expenseCreatedEventSchema, audit: true },
+    { name: "expenses.expense.updated", schema: expenseUpdatedEventSchema, audit: true },
+    { name: "expenses.expense.deleted", schema: expenseDeletedEventSchema, audit: true },
+    { name: "expenses.category.deleted", schema: categoryDeletedEventSchema, audit: true },
   ],
   dashboard: [
     { id: "expenses.balance", order: 10, size: "small", permission: "expenses.balance.read" },

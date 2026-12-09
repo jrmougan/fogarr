@@ -91,7 +91,7 @@ Un miembro registra un gasto con descripción (1–200 caracteres), importe (> 0
 - CA3: descripción vacía, importe ≤ 0 o categoría ajena al hogar devuelven 422 con `code` (`INVALID_DESCRIPTION`, `INVALID_AMOUNT`, `INVALID_CATEGORY`); una categoría desconocida **nunca** se convierte en `other` (kb05 RN-03).
 - CA4: repetir la petición con la misma cabecera `Idempotency-Key` no crea un segundo gasto. (NUEVO)
 - CA5: las etiquetas viajan en la propia alta (en killbill eran N llamadas posteriores, kb05 RN-37).
-- CA6: el alta acepta un `id` generado en el cliente (cuid2); si ya existe en el hogar un gasto con ese `id` y el mismo contenido, se devuelve el existente. Es lo que permite encolarla sin conexión en la aplicación (RF-GAS-75). (NUEVO)
+- CA6: el alta acepta un `id` generado en el cliente (cuid2); si ya existe en el hogar un gasto con ese `id` y el mismo contenido, se devuelve el existente; con otro contenido (o si el `id` ya lo usa otro hogar), 409 `CONFLICT` con `data.reason = "expense-id-reused"`. «Mismo contenido» compara lo que la petición dice de forma explícita: lo que dejó al valor por defecto no cuenta. Es lo que permite encolarla sin conexión en la aplicación (RF-GAS-75). (NUEVO)
 
 **RF-GAS-02 · Fecha del gasto informable y editable · MVP · NUEVO**
 La fecha es una fecha civil (`YYYY-MM-DD`) separada del instante de registro. killbill no permite fijarla (kb01 R-09).
@@ -189,7 +189,7 @@ Toda división usa `allocate` (mayor resto). Los empates se resuelven por el **o
 
 **RF-GAS-17 · Recalcular al cambiar el importe · MVP**
 Si se edita el importe sin enviar reparto, se reaplica la estrategia persistida (kb02 RN-18, RN-19):
-`EQUAL` entre los mismos participantes; `PERCENT` y `SHARES` con sus valores guardados; `EXCLUSIVE` al mismo beneficiario; `ITEMIZED` desde las líneas guardadas; `CUSTOM` reescalado proporcional.
+`EQUAL` entre los mismos participantes; `PERCENT` y `SHARES` con sus valores guardados; `EXCLUSIVE` al mismo beneficiario; `ITEMIZED` desde las líneas guardadas; `CUSTOM` reescalado proporcional. En `CUSTOM` no se guarda el valor tecleado (es el propio importe de la parte); en `PERCENT` y `SHARES`, sí (`inputValue`).
 - CA1: `CUSTOM` 1000/1000/1000 a un total de 1000 → 334/333/333.
 - CA2: si el beneficiario de un `EXCLUSIVE` ya no es miembro activo, la edición exige elegir reparto (422 `SPLIT_REQUIRED`); killbill caía en silencio a `EQUAL`.
 - CA3: los gastos existentes no se recalculan cuando entra o sale un miembro (kb01 CL-08).
@@ -368,7 +368,7 @@ Lista por fecha descendente y detalle con importe, estado, de/para, fecha, méto
 ### 3.6 Categorías y etiquetas
 
 **RF-GAS-44 · Categorías en tres niveles · MVP**
-Niveles: **sistema** (globales, sembradas en cada arranque), **hogar** (personalizadas del hogar) y **personal** (las personalizadas del hogar `PERSONAL` de cada usuario). El conjunto efectivo de un hogar es sistema ∪ personalizadas del hogar; una personalizada con la misma `key` sustituye a la de sistema; orden `(sortOrder, key)` (kb05 RN-01, RN-02).
+Niveles: **sistema** (globales, sembradas en cada arranque), **hogar** (personalizadas del hogar) y **personal** (las personalizadas del hogar `PERSONAL` de cada usuario). El conjunto efectivo de un hogar es sistema ∪ personalizadas del hogar; una personalizada con la misma `key` sustituye a la de sistema (solo puede darse en datos migrados: la API no deja crear una `key` de sistema, RF-GAS-45 CA2); orden `(sortOrder, key)` (kb05 RN-01, RN-02).
 - CA1: categorías de sistema: las 8 de killbill (`shopping`, `food`, `rent`, `utilities`, `transport`, `entertainment`, `health`, `other`) con su icono y color, más `pets`, `vehicle` y `home` (NUEVO, para los costes de otros módulos).
 - CA2: las de sistema usan `sortOrder` en múltiplos de 100 para que las personalizadas no se intercalen (corrige kb05 §8.1.10).
 - CA3: el nombre de las de sistema se traduce con `expenses.systemCategory.<key>`; no hay columnas `label`/`labelEn` para ellas.
@@ -384,7 +384,7 @@ Crear, editar (solo aspecto: nombre, emoji, icono, color), reordenar y duplicar 
 
 **RF-GAS-46 · Borrar categoría con reasignación · MVP**
 Exige una categoría destino distinta y visible en el hogar; en una transacción se reapuntan gastos, series y presupuestos (kb05 RN-08, RN-09).
-- CA1: sin destino → 422 `REASSIGN_REQUIRED`.
+- CA1: sin destino → 422 `REASSIGN_REQUIRED`; el destino es la propia categoría → 422 `REASSIGN_SELF`; el destino no existe o no es visible en el hogar → 422 `TARGET_NOT_FOUND`; borrar una de sistema → 403 `SYSTEM_CATEGORY`.
 - CA2: si el destino ya tiene un presupuesto que solapa con uno de la categoría borrada → 409 `BUDGET_CONFLICT` sin cambios; nunca se suman ni se pisan importes.
 
 **RF-GAS-47 · Etiquetas · MVP**
@@ -700,7 +700,7 @@ Normas comunes a todas las rutas del módulo:
 - **Metadatos**: todas las rutas llevan `module: "expenses"`, el permiso de la tabla y `since: 1` (nacen con la primera revisión publicada del contrato). Lo que se añada después llevará su `since` y la aplicación lo comprobará con `useServerSupports` antes de usarlo. Cuando la tabla indica dos permisos, el metadato `permission` lleva el menos exigente y el servicio comprueba el otro según el recurso concreto.
 - **`offline: true`** (la aplicación puede encolarlas sin conexión, §6.6): solo `contract.expenses.expenses.create` y `contract.expenses.receipts.scan`. Ambas aceptan un `id` generado por el cliente y la cabecera `Idempotency-Key`. Ninguna otra ruta del módulo se puede encolar.
 - **Entrada**: un único objeto zod que reúne parámetros de ruta (siempre `householdId`), de consulta y cuerpo.
-- **Salida**: el recurso se devuelve **directamente**, sin envoltorio; las colecciones como `{ items, nextCursor }`; las acciones sin resultado, 204.
+- **Salida**: el recurso se devuelve **directamente**, sin envoltorio; las colecciones como `{ items, nextCursor }`; las acciones sin resultado, 204. Los borrados de gastos, categorías y etiquetas devuelven `{ id }` con 200, como los del núcleo (`core.attachments.remove`), para que el cliente sepa qué quitar de su caché.
 - **Errores**: formato de oRPC (`{ defined, code, status, message, data }`). Los códigos propios citados en §3 y en las tablas se declaran con `.errors()` en cada procedimiento; el cliente traduce `errors.<CODE>` y, si no conoce el código, muestra `message`, que el servidor devuelve en el idioma del usuario.
 - **Enumerados de salida abiertos** (`openEnum`): estrategia de reparto, estado y método de liquidación, estado y código de fallo de escaneo, estado y unidad de serie. Un cliente antiguo que reciba un valor que no conoce lo muestra como «no disponible en esta versión» y ofrece abrir el gasto en la web; no falla.
 - **Importes y fechas**: **céntimos enteros** y fechas civiles `YYYY-MM-DD` en toda la API (se elimina la mezcla euros/céntimos de killbill, kb01 R-14).
@@ -738,7 +738,7 @@ El módulo se reparte en cuatro sitios (`02-arquitectura-modular.md` §3): paque
 | `expenses.create` (**`offline: true`**) | `POST /expenses` | `expenses.expense.create` | Cuerpo de abajo, con `id` opcional de cliente; cabecera `Idempotency-Key` | 201 gasto completo. 422 de validación; 409 `HOUSEHOLD_NOT_WRITABLE` |
 | `expenses.get` | `GET /expenses/{expenseId}` | `expenses.expense.read` | — | Gasto con partes, líneas, asignados, etiquetas, adjuntos, procedencia resuelta |
 | `expenses.update` | `PATCH /expenses/{expenseId}` | `expenses.expense.updateOwn` (el servicio exige `.update` si el gasto es de otro miembro) | Campos opcionales del alta + `expectedUpdatedAt` | Gasto. 409 `EXPENSE_CONFLICT` |
-| `expenses.remove` | `DELETE /expenses/{expenseId}` | `expenses.expense.deleteOwn` (el servicio exige `.delete` si el gasto es de otro miembro) | — | 204 |
+| `expenses.remove` | `DELETE /expenses/{expenseId}` | `expenses.expense.deleteOwn` (el servicio exige `.delete` si el gasto es de otro miembro) | — | `{ id }` |
 | `expenses.receiptLines` | `GET /expenses/{expenseId}/receipt-lines` | `expenses.expense.read` | — | `{ items }`: líneas en céntimos con asignados |
 | `expenses.share` | `POST /expenses/{expenseId}/share` | `expenses.expense.update` en origen (metadato) y `expenses.expense.create` en destino (servicio) | `{ targetHouseholdId, split?, paidByMemberId?, categoryId? }` | Gasto en el hogar destino. 409 `EXPENSE_ALREADY_SHARED`; 422 `CATEGORY_REQUIRED` |
 | `expenses.previewSplit` (v1) | `POST /expenses/split-preview` | `expenses.expense.read` | `{ amountCents, split, receipt? }` | Partes calculadas, sin guardar. La web y la aplicación no la necesitan (calculan la vista previa con la función de dominio compartida); existe para terceros |
@@ -779,7 +779,7 @@ Cuerpo de alta:
 
 | Procedimiento (`contract.expenses.…`) | Método y ruta | Permiso | Entrada | Notas |
 |---|---|---|---|---|
-| `balances.get` | `GET /balances` | `expenses.balance.read` | — | `{ members: [{ memberId, status, balanceCents, pendingOutCents, pendingInCents, projectedCents }], plan: [{ fromMemberId, toMemberId, amountCents }], myDebts }` |
+| `balances.get` | `GET /balances` | `expenses.balance.read` | — | `{ currency, members: [{ memberId, displayName, status, hasAccount, balanceCents, pendingOutCents, pendingInCents, projectedCents }], plan: [{ fromMemberId, toMemberId, amountCents }], myDebts }` |
 | `settlements.list` | `GET /settlements` | `expenses.settlement.read` | `cursor`, `status` | `{ items, nextCursor }` |
 | `settlements.create` | `POST /settlements` | `expenses.settlement.create` | `{ fromMemberId?, toMemberId, amountCents, date?, method?, note? }` | `fromMemberId` por defecto = yo. Distinto de mí y de «yo como receptor» exige `expenses.settlement.manage` |
 | `settlements.get` | `GET /settlements/{id}` | `expenses.settlement.read` | — | |
@@ -864,14 +864,14 @@ export interface ReceiptOcrProvider {
 
 | Recurso | Procedimientos (`contract.expenses.…`) | Rutas | Permiso de escritura |
 |---|---|---|---|
-| Categorías | `categories.list`, `.create`, `.update`, `.reorder`, `.duplicate`, `.remove` | `GET /categories` (conjunto efectivo con `editable`; las de sistema traen `key` y `name` ya traducido), `POST`, `PATCH /{id}`, `PUT /categories/order`, `POST /{id}/duplicate`, `DELETE /{id}?reassignTo=` | `expenses.category.manage` |
+| Categorías | `categories.list`, `.create`, `.update`, `.reorder`, `.duplicate`, `.remove` | `GET /categories` (conjunto efectivo con `editable`; las de sistema traen `key` y `name` ya traducido), `POST`, `PATCH /{id}`, `PUT /categories/order`, `POST /{id}/duplicate`, `DELETE /{id}` con `{ reassignTo }` en el cuerpo (como los demás `DELETE` con parámetros del contrato; el manejador no lee la consulta en un `DELETE`) | `expenses.category.manage` |
 | Etiquetas | `tags.list`, `.create`, `.update`, `.remove` | `GET /tags`, `POST`, `PATCH /{id}`, `DELETE /{id}` | `expenses.tag.manage` |
 | Presupuestos | `budgets.list`, `.set`, `.remove` | `GET /budgets?month=YYYY-MM` → `{ items: [{ budget, spentCents, percentage, byMember? }] }`, `PUT /budgets/{categoryId}` `{ amountCents, fromMonth? }`, `DELETE /budgets/{categoryId}` | `expenses.budget.manage` |
 | Recurrentes | `recurring.list`, `.get`, `.update`, `.pause`, `.resume`, `.end` | `GET /recurring`, `GET /{id}`, `PATCH /{id}`, `POST /{id}/pause`, `/resume`, `/end` | `expenses.recurring.manage` |
 | Importación | `imports.create` | `POST /imports` `{ rows: [{ date, amountCents, description, categoryId? }], defaultCategoryId }` → `{ created, skipped }` | `expenses.import.run` |
 | Exportación | `exports.csv` | `GET /export.csv?from&to&includeSettlements&bom` (salida `text/csv`, declarada como fichero en el contrato) | `expenses.export.run` |
 | Analítica | `analytics.summary`, `analytics.topProducts` | `GET /analytics/summary?from&to&memberId`, `GET /analytics/top-products?months=3` | `expenses.analytics.read` |
-| Perfiles y ajustes | `memberProfiles.get`, `.set`; `settings.get`, `.set` | `GET/PUT /member-profiles/{memberId}`, `GET/PUT /settings` | `expenses.settings.manage` |
+| Perfiles y ajustes | `memberProfiles.list`, `.get`, `.set`; `settings.get`, `.set` | `GET /member-profiles` (miembros activos en orden canónico), `GET/PUT /member-profiles/{memberId}`, `GET/PUT /settings` (leer vale con `expenses.expense.read`; el formulario de alta los necesita) | `expenses.settings.manage` |
 
 Las listas de esta tabla se devuelven como `{ items, nextCursor }` (con `nextCursor: null` cuando no se paginan). Ninguna de estas rutas es `offline: true`. Todas están en el contrato y cualquier cliente puede llamarlas, aunque en v1 varias solo tengan pantalla en la web (§6).
 
@@ -993,6 +993,8 @@ Diferencias entre la web y la aplicación:
 2. **Paso «Detalles»**: descripción, categoría (cuadrícula de iconos), fecha (hoy por defecto), «¿Quién pagó?», reparto, y «Más opciones» (notas, etiquetas, recurrencia, desglose).
 3. **Editor de reparto**: fila de avatares para elegir participantes y selector de modo: «A partes iguales», «Importes», «Porcentajes», «Pesos», «Favor para alguien», «Por líneas» (si hay desglose). Siempre visible debajo: «Parte de cada uno» en vivo, calculada con la misma función de dominio que usa el servidor. Mensajes «Faltan X» / «Te pasas X».
 4. **Guardar**: una petición. Vuelve al inicio del módulo con el gasto arriba.
+
+En la web, mientras no exista el flujo del ticket (§6.2), el alta es una sola página con los mismos campos (sin teclado numérico propio) y la categoría se elige en una cuadrícula de emoji y nombre.
 
 ### 6.2 Flujo del ticket (CU-1)
 
@@ -1267,12 +1269,12 @@ Definición de «terminado» para Gastos: contrato + servidor + web + pantallas 
 ## 11. Preguntas abiertas para el usuario
 
 1. **Alcance del corte MVP**. *Resuelta (`0008`, punto 3):* se quedan en el MVP la importación CSV, la exportación y la analítica (con el alcance de killbill); bajan a v1 «pasar a compartido» (RF-GAS-08), «cerrar para liquidar» (RF-GAS-42) y las herramientas MCP (RF-GAS-58). El proveedor de costes (RF-GAS-57) sigue en v1.
-2. **Menores y miembros sin cuenta**: por defecto quedan fuera del reparto y se añaden a mano o por pesos. ¿Te sirve, o prefieres directamente los tutores (RF-GAS-19) en el MVP?
-3. **Diferencia entre líneas e importe**: se prorratea en proporción (RF-GAS-27) en vez de cargarla a una persona. ¿De acuerdo, o prefieres repartirla a partes iguales?
+2. **Menores y miembros sin cuenta**. *Resuelta (2026-12-09):* fuera del reparto por defecto; se añaden a mano o por pesos. Los tutores (RF-GAS-19) no entran en el MVP. Texto original: por defecto quedan fuera del reparto y se añaden a mano o por pesos. ¿Te sirve, o prefieres directamente los tutores (RF-GAS-19) en el MVP?
+3. **Diferencia entre líneas e importe**. *Resuelta (2026-12-09):* se prorratea en proporción. Texto original: se prorratea en proporción (RF-GAS-27) en vez de cargarla a una persona. ¿De acuerdo, o prefieres repartirla a partes iguales?
 4. **Liquidaciones de 0 € y «Archivar historial»**. *Resuelta (`0008`, punto 5):* se descartan, junto con la lista de «actividad reciente sin pagar»; no se migran y el importador las lista en su informe (`A-SETTLEMENT-ZERO`).
-5. **Quién puede tocar gastos ajenos**: se conserva que cualquier `MEMBER` edite y borre cualquier gasto del hogar. ¿Lo restringimos al autor y a los administradores?
+5. **Quién puede tocar gastos ajenos**. *Resuelta (2026-12-09):* cualquier `MEMBER`, siempre que quede trazabilidad (registro de actividad: quién y qué cambió). Texto original: se conserva que cualquier `MEMBER` edite y borre cualquier gasto del hogar. ¿Lo restringimos al autor y a los administradores?
 6. **Quién gestiona categorías y presupuestos**: categorías solo `ADMIN` (como hoy), presupuestos cualquier `MEMBER`. ¿Correcto?
-7. **Salida de un miembro con saldo pendiente**: se permite y queda visible como «ex miembro». ¿Prefieres impedir la salida hasta saldar?
+7. **Salida de un miembro con saldo pendiente**. *Resuelta (2026-12-09):* se permite y queda visible como «ex miembro». Texto original: se permite y queda visible como «ex miembro». ¿Prefieres impedir la salida hasta saldar?
 8. **Presupuestos migrados**: propuesta: el último mes de cada categoría pasa a ser regla indefinida solo si es el mes de la migración o el anterior; el resto queda como histórico. ¿Vale?
 9. **Partes negativas en datos antiguos**: fogarr no las admite. Si la importación en seco encuentra alguna, habría que corregir ese gasto en killbill antes de migrar. ¿Aceptable?
 10. **OCR síncrono**: la lectura ocurre dentro de la petición (hasta 60 s). ¿Te basta, o quieres poder salir de fogarr y recibir un aviso push cuando termine (RF-GAS-77)?

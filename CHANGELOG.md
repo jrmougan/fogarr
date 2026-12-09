@@ -12,6 +12,19 @@ sección **Migración**.
 
 ### Añadido
 
+- Gastos (primer corte): cada hogar puede apuntar gastos y repartirlos a partes iguales,
+  por importes, por porcentajes, por pesos o cargarlos a una sola persona; el reparto
+  cuadra siempre al céntimo. Hay listado con búsqueda y filtros (categoría, etiqueta,
+  pagador, fechas), detalle, edición y borrado; saldos de cada miembro con el plan de
+  pagos mínimo («Ana paga 15,00 € a Nico», solo informativo: aún no se pueden registrar
+  pagos); categorías propias del hogar además de las once de fogarr; etiquetas de color;
+  y, en «Ajustes de Gastos», el reparto predeterminado y quién entra en él. El panel de
+  inicio gana los widgets «Saldo» y «Últimos gastos». Todavía sin ticket, liquidaciones,
+  presupuestos, gastos recurrentes, importación, exportación ni analítica.
+
+  **Migración**: `expenses/0003` es automática. Las categorías de fogarr las crea
+  `fogarr seed` (la imagen lo ejecuta al arrancar); en una instalación a mano hay que
+  ejecutarlo tras `fogarr migrate`, o no se podrá apuntar ningún gasto.
 - Navegación y panel de la web: en el móvil, cada hogar tiene una barra inferior con
   «Inicio», hasta tres módulos y «Más» (el resto y «Ajustes»); en pantallas de 1024 px o
   más, una barra lateral con todo. Las dos salen de los módulos activos y de los permisos

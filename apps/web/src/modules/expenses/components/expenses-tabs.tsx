@@ -1,0 +1,39 @@
+import { Link } from "@tanstack/react-router";
+import { useTranslations } from "use-intl";
+import { can, type HouseholdView } from "@/core/household";
+
+const tabClass =
+  "flex min-h-11 items-center rounded-card px-3 text-sm whitespace-nowrap text-muted hover:bg-surface hover:text-text data-[status=active]:bg-surface data-[status=active]:font-medium data-[status=active]:text-primary";
+
+/** Navegación entre las pantallas de Gastos, según los permisos del miembro (solo oculta enlaces). */
+export function ExpensesTabs({ household }: { household: HouseholdView }) {
+  const t = useTranslations();
+  const params = { householdId: household.id };
+  return (
+    <nav aria-label={t("expenses.module.name")} className="flex gap-1 overflow-x-auto" data-testid="expenses-tabs">
+      <Link to="/h/$householdId/expenses" params={params} activeOptions={{ exact: true, includeSearch: false }} className={tabClass}>
+        {t("expenses.nav.home")}
+      </Link>
+      {can(household, "expenses.balance.read") ? (
+        <Link to="/h/$householdId/expenses/balances" params={params} className={tabClass}>
+          {t("expenses.nav.balances")}
+        </Link>
+      ) : null}
+      {can(household, "expenses.category.read") ? (
+        <Link to="/h/$householdId/expenses/categories" params={params} className={tabClass}>
+          {t("expenses.nav.categories")}
+        </Link>
+      ) : null}
+      {can(household, "expenses.tag.read") ? (
+        <Link to="/h/$householdId/expenses/tags" params={params} className={tabClass}>
+          {t("expenses.nav.tags")}
+        </Link>
+      ) : null}
+      {can(household, "expenses.settings.manage") ? (
+        <Link to="/h/$householdId/expenses/settings" params={params} className={tabClass}>
+          {t("expenses.settings.tab")}
+        </Link>
+      ) : null}
+    </nav>
+  );
+}

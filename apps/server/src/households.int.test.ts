@@ -217,7 +217,19 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
       .orderBy("id")
       .execute();
     const links = await integrationDb().selectFrom("core_attachment_link").select(["id", "attachmentId"]).where("householdId", "=", householdId).orderBy("id").execute();
-    return JSON.stringify({ household: await householdRow(householdId), members, modules: await moduleRows(householdId), invites, attachments, links });
+    // Gastos: gasto, partes, etiquetas, categorías propias, perfiles, libro mayor y ajustes del módulo.
+    const db = integrationDb();
+    const expenses = {
+      expenses: await db.selectFrom("expenses_expense").select(["id", "description", "amountCents", "date", "categoryId", "paidByMemberId", "updatedAt"]).where("householdId", "=", householdId).orderBy("id").execute(),
+      splits: await db.selectFrom("expenses_split").select(["id", "memberId", "amountCents"]).where("householdId", "=", householdId).orderBy("id").execute(),
+      tags: await db.selectFrom("expenses_tag").select(["id", "name", "color"]).where("householdId", "=", householdId).orderBy("id").execute(),
+      expenseTags: await db.selectFrom("expenses_expense_tag").select(["id", "tagId"]).where("householdId", "=", householdId).orderBy("id").execute(),
+      categories: await db.selectFrom("expenses_category").select(["id", "key", "name", "sortOrder"]).where("householdId", "=", householdId).orderBy("id").execute(),
+      profiles: await db.selectFrom("expenses_member_profile").select(["id", "memberId", "includeInDefaultSplit", "defaultShares"]).where("householdId", "=", householdId).orderBy("id").execute(),
+      ledger: await db.selectFrom("expenses_ledger_entry").select(["id", "accountId", "amountCents"]).where("householdId", "=", householdId).orderBy("id").execute(),
+      settings: await db.selectFrom("core_household_module").select(["moduleId", "settings"]).where("householdId", "=", householdId).orderBy("moduleId").execute(),
+    };
+    return JSON.stringify({ household: await householdRow(householdId), members, modules: await moduleRows(householdId), invites, attachments, links, expenses });
   }
 
   // Ana: administradora de la instancia y OWNER de «Casa A». Berta: OWNER de «Casa B».
@@ -238,6 +250,8 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
   let attachmentA = "";
   /** Se inserta en `beforeAll`; el identificador se fija ya para poder nombrarlo en los cuerpos de prueba. */
   const notificationA = createId();
+  /** Un gasto, una categoría personalizada (con otra de destino) y una etiqueta REALES de Casa A: las rutas de Gastos se recorren con ellos. */
+  const expensesA = { expense: "", category: "", otherCategory: "", tag: "" };
 
   beforeAll(async () => {
     database = await useFreshDatabase("fogarr_households");
@@ -278,6 +292,19 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
       .insertInto("core_attachment_link")
       .values({ id: createId(), householdId: casaA, attachmentId: attachmentA, refModule: "core", refType: "member", refId: members.ana, role: "photo" })
       .execute();
+    // Datos reales de Gastos en Casa A, creados por la API.
+    const tag = await ana.send("POST", H(casaA, "/expenses/tags"), { name: "Vacaciones" });
+    expect(tag.status, tag.text).toBe(201);
+    expensesA.tag = String(tag.json?.["id"]);
+    for (const [slot, name] of [["category", "Regalos"], ["otherCategory", "Caprichos"]] as const) {
+      const category = await ana.send("POST", H(casaA, "/expenses/categories"), { name, emoji: "🎁", icon: "Gift", hex: "#f87171" });
+      expect(category.status, category.text).toBe(201);
+      expensesA[slot] = String(category.json?.["id"]);
+    }
+    const expense = await ana.send("POST", H(casaA, "/expenses/expenses"), { description: "Cena de Casa A", amountCents: 4000, categoryId: expensesA.category, tagIds: [expensesA.tag] });
+    expect(expense.status, expense.text).toBe(201);
+    expensesA.expense = String(expense.json?.["id"]);
+
     // Una notificación de Ana en Casa A, para que las rutas de la bandeja apunten a algo real.
     await integrationDb()
       .insertInto("core_notification")
@@ -311,6 +338,9 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
         .replace("{inviteId}", inviteA)
         .replace("{attachmentId}", attachmentA)
         .replace("{notificationId}", notificationA)
+        .replace("{expenseId}", expensesA.expense)
+        .replace("{categoryId}", expensesA.category)
+        .replace("{tagId}", expensesA.tag)
         .replace(/\{[A-Za-z]+\}/g, "x") + (queries[procedure.name]?.() ?? "");
 
     /** Parámetros de consulta VÁLIDOS de las lecturas que los exigen (apuntan a datos reales de Casa A). */
@@ -336,6 +366,25 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
       get "core.entities.resolve"() {
         return { refs: [{ moduleId: "core", entityType: "member", entityId: members.carlos }] };
       },
+      // Gastos: cuerpos que un miembro de Casa A vería aceptados.
+      "expenses.expenses.create": { description: "Intruso", amountCents: 999 },
+      "expenses.expenses.update": { description: "Intruso", amountCents: 1 },
+      "expenses.expenses.remove": {},
+      "expenses.categories.create": { name: "Intrusa", emoji: "👻", icon: "Tag", hex: "#f87171" },
+      "expenses.categories.update": { name: "Intrusa" },
+      get "expenses.categories.reorder"() {
+        return { ids: [expensesA.otherCategory, expensesA.category] };
+      },
+      "expenses.categories.duplicate": {},
+      // Borrar una categoría exige el destino: con él, la petición sería válida para un miembro.
+      get "expenses.categories.remove"() {
+        return { reassignTo: expensesA.otherCategory };
+      },
+      "expenses.tags.create": { name: "Intrusa" },
+      "expenses.tags.update": { name: "Intrusa" },
+      "expenses.tags.remove": {},
+      "expenses.memberProfiles.set": { includeInDefaultSplit: false, defaultShares: 9 },
+      "expenses.settings.set": { defaultSplitStrategy: "SHARES" },
     };
 
     it("el contrato tiene rutas de hogar del núcleo y de todos los módulos", () => {
@@ -343,9 +392,9 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
       expect(new Set(householdRoutes.map((procedure) => procedure.name.split(".")[0]))).toEqual(
         new Set(["core", ...registry.descriptors.map((descriptor) => descriptor.id)]),
       );
-      // Toda escritura de hogar del núcleo tiene su cuerpo válido en esta prueba.
+      // Toda escritura de hogar del núcleo y de Gastos tiene su cuerpo válido en esta prueba.
       for (const procedure of householdRoutes) {
-        if (procedure.name.startsWith("core.") && procedure.method !== "GET") expect(validBodies, procedure.name).toHaveProperty(procedure.name);
+        if (/^(core|expenses)\./.test(procedure.name) && procedure.method !== "GET") expect(validBodies, procedure.name).toHaveProperty(procedure.name);
       }
     });
 
@@ -369,6 +418,7 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
             expect(foreign.text, label).not.toContain(casaA);
             expect(foreign.text, label).not.toContain(inviteA);
             expect(foreign.text, label).not.toContain(attachmentA);
+            expect(foreign.text, label).not.toContain("Cena de Casa A");
           }
         }
       }

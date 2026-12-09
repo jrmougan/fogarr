@@ -2,6 +2,23 @@
 
 Dentro de `/api/v1` solo se admiten cambios aditivos (`docs/arquitectura/05-clientes-y-api.md`, apartado 3.2). Cada cambio del contrato sube `API_REVISION` (`src/revision.ts`), se anota aquí y regenera `openapi.json` (`pnpm api:generate`). Al publicar una versión se guarda la instantánea `snapshots/v1-r<N>.json`.
 
+## Revisión 12 (sin publicar)
+
+Gastos: alta, reparto, saldos, categorías, etiquetas y ajustes (`docs/cambios/2026-12-09-gastos-base.md`). `E` = `/api/v1/households/{householdId}/expenses`. Los errores propios del módulo llevan su `code` y su texto traducido (`expenses.errors.<CODE>`); un cuerpo con forma inválida sigue respondiendo 400, como en el resto del contrato. Toda escritura responde 409 `HOUSEHOLD_NOT_WRITABLE` si el hogar no está `ACTIVE`.
+
+- `expenses.expenses.list` — `GET E/expenses` (`expenses.expense.read`; existía desde la revisión 1 como ejemplo): admite ahora `cursor`, `limit`, `q`, `categoryIds`, `tagIds`, `paidByMemberId`, `from` y `to`, y devuelve además `summary: { count, totalCents }` de todo lo que cumple el filtro. Cada gasto trae ya sus partes (`splits`), su `splitStrategy` y sus etiquetas.
+- `expenses.expenses.create` — `POST E/expenses` (`expenses.expense.create`; 201; `offline: true`, acepta `Idempotency-Key`): `{ id?, description, amountCents, date?, categoryId?, paidByMemberId?, notes?, tagIds?, split? }`. `split` es `{ strategy: "EQUAL" | "CUSTOM" | "PERCENT" | "SHARES" | "EXCLUSIVE", participants: [{ memberId, value? }] }`; sin él se aplica el reparto predeterminado del hogar. Un `id` de cliente repetido devuelve el gasto existente si el contenido coincide y 409 `CONFLICT` (`data.reason = "expense-id-reused"`) si no. Errores 422: `INVALID_DESCRIPTION`, `INVALID_AMOUNT`, `INVALID_CATEGORY`, `INVALID_DATE`, `INVALID_PAYER`, `INVALID_TAG` y los del reparto (`SPLIT_*`).
+- `expenses.expenses.get` — `GET E/expenses/{expenseId}` (`expenses.expense.read`).
+- `expenses.expenses.update` — `PATCH E/expenses/{expenseId}` (`expenses.expense.updateOwn`; el gasto de otro miembro exige `expenses.expense.update`): los campos del alta, todos opcionales. Si cambia el importe y no se envía `split`, las partes se recalculan con la estrategia guardada.
+- `expenses.expenses.remove` — `DELETE E/expenses/{expenseId}` (`expenses.expense.deleteOwn`; el de otro miembro exige `expenses.expense.delete`): `{ id }`.
+- `expenses.balances.get` — `GET E/balances` (`expenses.balance.read`): `{ currency, members: [{ memberId, displayName, status, hasAccount, balanceCents, pendingOutCents, pendingInCents, projectedCents }], plan: [{ fromMemberId, toMemberId, amountCents }], myDebts }`. Sin liquidaciones todavía, los pendientes valen 0 y `projectedCents` es igual a `balanceCents`.
+- `expenses.categories.list` — `GET E/categories` (`expenses.category.read`): `{ items, nextCursor: null }` con el conjunto efectivo; cada categoría lleva `system`, `editable`, `key`, `name` (el de las de sistema, ya traducido), `emoji`, `icon`, `color` y `sortOrder`.
+- `expenses.categories.create` (`POST E/categories`, 201), `.update` (`PATCH E/categories/{categoryId}`), `.reorder` (`PUT E/categories/order`), `.duplicate` (`POST E/categories/{categoryId}/duplicate`, 201) y `.remove` (`DELETE E/categories/{categoryId}` con `{ reassignTo }` en el cuerpo → `{ id }`), todas con `expenses.category.manage`. Errores: `RESERVED_KEY` (422), `DUPLICATE_KEY` (409), `SYSTEM_CATEGORY` (403), `REASSIGN_REQUIRED`, `REASSIGN_SELF` y `TARGET_NOT_FOUND` (422), `INVALID_ORDER` (422).
+- `expenses.tags.list` — `GET E/tags` (`expenses.tag.read`); `.create` (`POST E/tags`, 201), `.update` (`PATCH E/tags/{tagId}`) y `.remove` (`DELETE E/tags/{tagId}` → `{ id }`), con `expenses.tag.manage`. Nombre repetido sin distinguir mayúsculas: 409 `DUPLICATE_TAG`.
+- `expenses.memberProfiles.list` — `GET E/member-profiles` y `.get` — `GET E/member-profiles/{memberId}` (`expenses.expense.read`); `.set` — `PUT E/member-profiles/{memberId}` (`expenses.settings.manage`): `{ includeInSplit?, defaultShares? }`.
+- `expenses.settings.get` — `GET E/settings` (`expenses.expense.read`) y `.set` — `PUT E/settings` (`expenses.settings.manage`): `{ defaultSplitStrategy: "EQUAL" | "SHARES" }`.
+- `core.entities.resolve` resuelve ya las entidades `expense` y `category` (solo las personalizadas) de `expenses`.
+
 ## Revisión 11 (sin publicar)
 
 Claves de API personales y resolución de entidades (`docs/cambios/2026-12-09-claves-de-api.md`). `H` = `/api/v1/households/{householdId}`:

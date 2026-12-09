@@ -36,7 +36,14 @@ export async function closeMore(page: Page): Promise<void> {
 export async function navLink(page: Page, href: string): Promise<Locator> {
   const link = moduleNav(page).locator(`a[href="${href}"]`);
   if (!(await hasBottomBar(page)) || (await link.count()) > 0) return link;
-  return (await openMore(page)).locator(`a[href="${href}"]`);
+  // La barra se repinta tras activar un módulo (y cargar sus textos): se le da un momento
+  // antes de darlo por ausente y buscarlo en «Más».
+  try {
+    await link.first().waitFor({ state: "attached", timeout: 1500 });
+    return link;
+  } catch {
+    return (await openMore(page)).locator(`a[href="${href}"]`);
+  }
 }
 
 /** Comprueba que NO hay enlace a una ruta del hogar, tampoco dentro de «Más». */

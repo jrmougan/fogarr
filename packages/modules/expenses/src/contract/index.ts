@@ -1,17 +1,212 @@
 // Contrato de API del módulo «Gastos» (oRPC, contract-first con rutas REST reales).
-// Rutas bajo /api/v1/households/{householdId}/expenses. Especificación: docs/spec/02-gastos.md.
-import { base, householdParams, householdRoute, pageOf, pageQuerySchema } from "@fogarr/core/contract";
-import { expenseSchema } from "../domain/types";
+// Rutas bajo /api/v1/households/{householdId}/expenses. Especificación: docs/spec/02-gastos.md,
+// apartado 5.
+//
+// TODO(expenses): liquidaciones, ticket y OCR, presupuestos, recurrentes, importación,
+// exportación y analítica (apartados 5.3 a 5.5). Cada procedimiento declara `module`,
+// `permission` y `since`; los encolables sin conexión, `offline: true`.
+import { z } from "zod";
+import { base, householdParams, householdRoute } from "@fogarr/core/contract";
+import {
+  balancesSchema,
+  categoryCreateInputSchema,
+  categoryListSchema,
+  categoryRemoveInputSchema,
+  categoryReorderInputSchema,
+  categorySchema,
+  categoryUpdateInputSchema,
+  expenseCreateInputSchema,
+  expenseListInputSchema,
+  expenseListOutputSchema,
+  expenseSchema,
+  expensesSettingsOutputSchema,
+  expensesSettingsSetInputSchema,
+  expenseUpdateInputSchema,
+  memberProfileListSchema,
+  memberProfileSchema,
+  memberProfileSetInputSchema,
+  removedSchema,
+  tagCreateInputSchema,
+  tagListSchema,
+  tagSchema,
+  tagUpdateInputSchema,
+} from "../domain/types";
 
-// TODO(expenses): resto de procedimientos del contrato de la especificación. Cada uno declara
-// `module`, `permission` (o `public`) y `since`; los encolables sin conexión, `offline: true`.
+const expenseParams = householdParams.extend({ expenseId: z.string().min(1).max(64) });
+const categoryParams = householdParams.extend({ categoryId: z.string().min(1).max(64) });
+const tagParams = householdParams.extend({ tagId: z.string().min(1).max(64) });
+const memberParams = householdParams.extend({ memberId: z.string().min(1).max(64) });
+
+const unprocessable = (message: string) => ({ status: 422, message }) as const;
+
+/** Errores de contenido de un gasto: 422 con un código por causa (RF-GAS-01 CA3, RF-GAS-12 a RF-GAS-17). */
+const EXPENSE_INPUT_ERRORS = {
+  INVALID_DESCRIPTION: unprocessable("La descripción debe tener entre 1 y 200 caracteres"),
+  INVALID_AMOUNT: unprocessable("El importe debe ser mayor que cero"),
+  INVALID_DATE: unprocessable("La fecha no es válida"),
+  INVALID_CATEGORY: unprocessable("La categoría no existe en este hogar"),
+  INVALID_PAYER: unprocessable("Quien paga debe ser un miembro activo del hogar"),
+  INVALID_NOTES: unprocessable("Las notas no pueden pasar de 2000 caracteres"),
+  INVALID_TAG: unprocessable("Una etiqueta no existe en este hogar"),
+  INVALID_ID: unprocessable("El identificador no es válido"),
+  SPLIT_SUM_MISMATCH: unprocessable("Los importes no suman el total"),
+  SPLIT_PERCENT_MISMATCH: unprocessable("Los porcentajes deben sumar 100"),
+  SPLIT_MEMBER_INVALID: unprocessable("Un participante no es miembro activo del hogar"),
+  SPLIT_INVALID: unprocessable("El reparto no es válido"),
+  SPLIT_REQUIRED: unprocessable("Hay que elegir un reparto"),
+} as const;
+
+const CATEGORY_INPUT_ERRORS = {
+  INVALID_LABEL: unprocessable("El nombre debe tener entre 1 y 40 caracteres"),
+  INVALID_KEY: unprocessable("No se puede generar una clave a partir de ese nombre"),
+  RESERVED_KEY: unprocessable("Ese nombre corresponde a una categoría de sistema"),
+  INVALID_EMOJI: unprocessable("El emoji debe ser exactamente uno"),
+  INVALID_ICON: unprocessable("Icono no admitido"),
+  INVALID_COLOR: unprocessable("Color fuera de la paleta"),
+  DUPLICATE_KEY: { status: 409, message: "Ya existe una categoría con ese nombre" },
+} as const;
+
+const SYSTEM_CATEGORY = { status: 403, message: "Las categorías de sistema no se pueden cambiar" } as const;
+
+const TAG_INPUT_ERRORS = {
+  INVALID_TAG_NAME: unprocessable("El nombre debe tener entre 1 y 40 caracteres"),
+  INVALID_TAG_COLOR: unprocessable("El color no es válido"),
+  DUPLICATE_TAG: { status: 409, message: "Ya existe una etiqueta con ese nombre" },
+} as const;
+
 export const expensesContract = {
   expenses: {
     list: base
       .meta({ module: "expenses", permission: "expenses.expense.read", since: 1 })
-      .route({ method: "GET", path: householdRoute("/expenses/expenses"), summary: "Gastos del hogar" })
-      .input(householdParams.extend(pageQuerySchema.shape))
-      .output(pageOf(expenseSchema)),
+      .errors({ INVALID_DATE: EXPENSE_INPUT_ERRORS.INVALID_DATE })
+      .route({ method: "GET", path: householdRoute("/expenses/expenses"), summary: "Gastos del hogar, por fecha descendente, con filtros y resumen" })
+      .input(householdParams.extend(expenseListInputSchema.shape))
+      .output(expenseListOutputSchema),
+    create: base
+      .meta({ module: "expenses", permission: "expenses.expense.create", since: 12, offline: true })
+      .errors(EXPENSE_INPUT_ERRORS)
+      .route({ method: "POST", path: householdRoute("/expenses/expenses"), successStatus: 201, summary: "Registra un gasto con su reparto" })
+      .input(householdParams.extend(expenseCreateInputSchema.shape))
+      .output(expenseSchema),
+    get: base
+      .meta({ module: "expenses", permission: "expenses.expense.read", since: 12 })
+      .route({ method: "GET", path: householdRoute("/expenses/expenses/{expenseId}"), summary: "Un gasto con sus partes y etiquetas" })
+      .input(expenseParams)
+      .output(expenseSchema),
+    // «Propio, o `expenses.expense.update`»: el metadato lleva el permiso menos exigente y
+    // el servicio exige el otro si el gasto lo registró otro miembro.
+    update: base
+      .meta({ module: "expenses", permission: "expenses.expense.updateOwn", since: 12 })
+      .errors(EXPENSE_INPUT_ERRORS)
+      .route({ method: "PATCH", path: householdRoute("/expenses/expenses/{expenseId}"), summary: "Edita un gasto" })
+      .input(expenseParams.extend(expenseUpdateInputSchema.shape))
+      .output(expenseSchema),
+    remove: base
+      .meta({ module: "expenses", permission: "expenses.expense.deleteOwn", since: 12 })
+      .route({ method: "DELETE", path: householdRoute("/expenses/expenses/{expenseId}"), summary: "Borra un gasto con sus partes y su asiento" })
+      .input(expenseParams)
+      .output(removedSchema),
+  },
+  balances: {
+    get: base
+      .meta({ module: "expenses", permission: "expenses.balance.read", since: 12 })
+      .route({ method: "GET", path: householdRoute("/expenses/balances"), summary: "Saldo de cada miembro y plan de pagos del hogar" })
+      .input(householdParams)
+      .output(balancesSchema),
+  },
+  categories: {
+    list: base
+      .meta({ module: "expenses", permission: "expenses.category.read", since: 12 })
+      .route({ method: "GET", path: householdRoute("/expenses/categories"), summary: "Conjunto efectivo de categorías del hogar" })
+      .input(householdParams)
+      .output(categoryListSchema),
+    create: base
+      .meta({ module: "expenses", permission: "expenses.category.manage", since: 12 })
+      .errors(CATEGORY_INPUT_ERRORS)
+      .route({ method: "POST", path: householdRoute("/expenses/categories"), successStatus: 201, summary: "Crea una categoría personalizada" })
+      .input(householdParams.extend(categoryCreateInputSchema.shape))
+      .output(categorySchema),
+    update: base
+      .meta({ module: "expenses", permission: "expenses.category.manage", since: 12 })
+      .errors({ ...CATEGORY_INPUT_ERRORS, SYSTEM_CATEGORY, NOTHING_TO_UPDATE: unprocessable("No hay nada que cambiar") })
+      .route({ method: "PATCH", path: householdRoute("/expenses/categories/{categoryId}"), summary: "Cambia el aspecto de una categoría personalizada" })
+      .input(categoryParams.extend(categoryUpdateInputSchema.shape))
+      .output(categorySchema),
+    reorder: base
+      .meta({ module: "expenses", permission: "expenses.category.manage", since: 12 })
+      .errors({ INVALID_ORDER: unprocessable("El orden debe incluir exactamente las categorías personalizadas del hogar") })
+      .route({ method: "PUT", path: householdRoute("/expenses/categories/order"), summary: "Reordena las categorías personalizadas" })
+      .input(householdParams.extend(categoryReorderInputSchema.shape))
+      .output(categoryListSchema),
+    duplicate: base
+      .meta({ module: "expenses", permission: "expenses.category.manage", since: 12 })
+      .route({ method: "POST", path: householdRoute("/expenses/categories/{categoryId}/duplicate"), successStatus: 201, summary: "Duplica una categoría, también una de sistema" })
+      .input(categoryParams)
+      .output(categorySchema),
+    remove: base
+      .meta({ module: "expenses", permission: "expenses.category.manage", since: 12 })
+      .errors({
+        SYSTEM_CATEGORY,
+        REASSIGN_REQUIRED: unprocessable("Elige la categoría a la que pasan sus gastos"),
+        REASSIGN_SELF: unprocessable("La categoría de destino debe ser otra"),
+        TARGET_NOT_FOUND: unprocessable("La categoría de destino no existe en este hogar"),
+      })
+      .route({ method: "DELETE", path: householdRoute("/expenses/categories/{categoryId}"), summary: "Borra una categoría reasignando sus gastos" })
+      .input(categoryParams.extend(categoryRemoveInputSchema.shape))
+      .output(removedSchema),
+  },
+  tags: {
+    list: base
+      .meta({ module: "expenses", permission: "expenses.tag.read", since: 12 })
+      .route({ method: "GET", path: householdRoute("/expenses/tags"), summary: "Etiquetas del hogar" })
+      .input(householdParams)
+      .output(tagListSchema),
+    create: base
+      .meta({ module: "expenses", permission: "expenses.tag.manage", since: 12 })
+      .errors(TAG_INPUT_ERRORS)
+      .route({ method: "POST", path: householdRoute("/expenses/tags"), successStatus: 201, summary: "Crea una etiqueta" })
+      .input(householdParams.extend(tagCreateInputSchema.shape))
+      .output(tagSchema),
+    update: base
+      .meta({ module: "expenses", permission: "expenses.tag.manage", since: 12 })
+      .errors(TAG_INPUT_ERRORS)
+      .route({ method: "PATCH", path: householdRoute("/expenses/tags/{tagId}"), summary: "Cambia el nombre o el color de una etiqueta" })
+      .input(tagParams.extend(tagUpdateInputSchema.shape))
+      .output(tagSchema),
+    remove: base
+      .meta({ module: "expenses", permission: "expenses.tag.manage", since: 12 })
+      .route({ method: "DELETE", path: householdRoute("/expenses/tags/{tagId}"), summary: "Borra una etiqueta y la quita de todos los gastos" })
+      .input(tagParams)
+      .output(removedSchema),
+  },
+  memberProfiles: {
+    list: base
+      .meta({ module: "expenses", permission: "expenses.expense.read", since: 12 })
+      .route({ method: "GET", path: householdRoute("/expenses/member-profiles"), summary: "Perfil de reparto de cada miembro activo" })
+      .input(householdParams)
+      .output(memberProfileListSchema),
+    get: base
+      .meta({ module: "expenses", permission: "expenses.expense.read", since: 12 })
+      .route({ method: "GET", path: householdRoute("/expenses/member-profiles/{memberId}"), summary: "Perfil de reparto de un miembro" })
+      .input(memberParams)
+      .output(memberProfileSchema),
+    set: base
+      .meta({ module: "expenses", permission: "expenses.settings.manage", since: 12 })
+      .route({ method: "PUT", path: householdRoute("/expenses/member-profiles/{memberId}"), summary: "Cambia el perfil de reparto de un miembro" })
+      .input(memberParams.extend(memberProfileSetInputSchema.shape))
+      .output(memberProfileSchema),
+  },
+  settings: {
+    get: base
+      .meta({ module: "expenses", permission: "expenses.expense.read", since: 12 })
+      .route({ method: "GET", path: householdRoute("/expenses/settings"), summary: "Ajustes de Gastos en este hogar" })
+      .input(householdParams)
+      .output(expensesSettingsOutputSchema),
+    set: base
+      .meta({ module: "expenses", permission: "expenses.settings.manage", since: 12 })
+      .route({ method: "PUT", path: householdRoute("/expenses/settings"), summary: "Cambia el reparto predeterminado del hogar" })
+      .input(householdParams.extend(expensesSettingsSetInputSchema.shape))
+      .output(expensesSettingsOutputSchema),
   },
 };
 

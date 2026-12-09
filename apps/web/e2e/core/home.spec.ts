@@ -44,7 +44,7 @@ test("RF-NUC-63 (navegación): el hogar real muestra la navegación de sus módu
   await expectNoNavLink(page, `${home}/pets`);
   await (await navLink(page, `${home}/expenses`)).click();
   await expect(page).toHaveURL(new RegExp(`${home}/expenses$`));
-  await expect(page.getByTestId("module-expenses")).toBeVisible();
+  await expect(page.getByTestId("expenses-home")).toBeVisible();
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Gastos");
   await page.goto(`${home}/pets`);
   await expect(page.getByTestId("not-found")).toBeVisible();

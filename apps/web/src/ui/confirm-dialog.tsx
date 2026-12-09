@@ -11,6 +11,8 @@ export interface ConfirmDialogProps {
   /** La acción destruye o retira algo: el botón de confirmar va en color de peligro. */
   danger?: boolean;
   pending?: boolean;
+  /** Falta algo para poder confirmar (p. ej. elegir un destino): solo se desactiva «confirmar». */
+  confirmDisabled?: boolean;
   onConfirm(): void;
   onCancel(): void;
 }
@@ -20,7 +22,7 @@ export interface ConfirmDialogProps {
  * navegador: atrapa el foco, se cierra con Escape y no inyecta estilos, así que no choca
  * con la política de seguridad de contenido (`style-src 'self'`).
  */
-export function ConfirmDialog({ open, title, children, confirmLabel, cancelLabel, danger = false, pending = false, onConfirm, onCancel }: ConfirmDialogProps) {
+export function ConfirmDialog({ open, title, children, confirmLabel, cancelLabel, danger = false, pending = false, confirmDisabled = false, onConfirm, onCancel }: ConfirmDialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
 
@@ -52,7 +54,7 @@ export function ConfirmDialog({ open, title, children, confirmLabel, cancelLabel
             <Button variant="secondary" onClick={onCancel} disabled={pending}>
               {cancelLabel}
             </Button>
-            <Button variant={danger ? "danger" : "primary"} onClick={onConfirm} disabled={pending}>
+            <Button variant={danger ? "danger" : "primary"} onClick={onConfirm} disabled={pending || confirmDisabled}>
               {confirmLabel}
             </Button>
           </div>

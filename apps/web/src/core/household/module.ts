@@ -88,10 +88,13 @@ export type HouseholdRoute = Extract<FileRouteTypes["to"], `/h/$householdId/${st
 /**
  * Ruta de la web de cada entrada `secondary`, por su `id` del descriptor. Una entrada sin
  * ruta aquí NO se pinta: su pantalla todavía no existe en la web y un enlace a «no
- * encontrado» sería peor que no tenerlo. Hoy está vacío (ningún módulo tiene pantallas
- * secundarias); cada módulo añade su línea cuando crea la ruta.
+ * encontrado» sería peor que no tenerlo. Cada módulo añade su línea cuando crea la ruta.
  */
-export const SECONDARY_ROUTES: Readonly<Record<string, HouseholdRoute>> = {};
+export const SECONDARY_ROUTES: Readonly<Record<string, HouseholdRoute>> = {
+  "expenses.balances": "/h/$householdId/expenses/balances",
+  "expenses.categories": "/h/$householdId/expenses/categories",
+  "expenses.settings": "/h/$householdId/expenses/settings",
+};
 
 /** Máximo de módulos en la barra inferior, entre «Inicio» y «Más» (RF-NUC-62). */
 export const BOTTOM_BAR_MODULES = 3;

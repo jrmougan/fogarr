@@ -217,7 +217,7 @@ describe.skipIf(!integrationDatabaseAvailable())("aislamiento entre hogares (Pos
     const [categoryA, categoryB] = [createId(), createId()];
     await dbA.insertInto("expenses_category").values({ id: categoryA, ...category }).execute();
     await dbB.insertInto("expenses_category").values({ id: categoryB, ...category }).execute();
-    const common = { currency: "EUR", splitStrategy: "EQUAL" as const };
+    const common = { currency: "EUR", splitStrategy: "EQUAL" as const, descriptionSearch: "gasto" };
     await dbA
       .insertInto("expenses_expense")
       .values(

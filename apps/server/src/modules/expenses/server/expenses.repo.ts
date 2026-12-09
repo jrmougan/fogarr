@@ -1,42 +1,118 @@
+import type { ExpressionBuilder } from "kysely";
 import { jsonArrayFrom } from "kysely/helpers/postgres";
-import type { PageQuery } from "@fogarr/core/contract";
-import { keysetPage, type TenantDb } from "@/core/db";
+import { searchText } from "@fogarr/module-expenses/domain/categories";
+import { keysetPage, sumInt, type TenantDatabase, type TenantDb } from "@/core/db";
 
-// Consultas del módulo (Kysely). Siempre con `ctx.db` (acotado al hogar), nunca con el
-// cliente sin acotar.
-export function findExpenses(db: TenantDb, query: PageQuery) {
-  return keysetPage(
-    db
-      .selectFrom("expenses_expense")
-      .select([
-        "expenses_expense.id",
-        "expenses_expense.description",
-        "expenses_expense.amountCents",
-        "expenses_expense.currency",
-        "expenses_expense.date",
-        "expenses_expense.categoryId",
-        "expenses_expense.paidByMemberId",
-        "expenses_expense.splitStrategy",
-        "expenses_expense.createdAt",
-      ])
-      .select((eb) =>
-        jsonArrayFrom(
+// Consultas de gastos (Kysely). Siempre con `ctx.db` (acotado al hogar) o con la transacción
+// que sale de él, nunca con el cliente sin acotar.
+
+export interface ExpenseFilters {
+  q?: string | undefined;
+  categoryIds?: string[] | undefined;
+  tagIds?: string[] | undefined;
+  paidByMemberId?: string | undefined;
+  from?: string | undefined;
+  to?: string | undefined;
+}
+
+const EXPENSE_COLUMNS = [
+  "expenses_expense.id",
+  "expenses_expense.description",
+  "expenses_expense.amountCents",
+  "expenses_expense.currency",
+  "expenses_expense.date",
+  "expenses_expense.categoryId",
+  "expenses_expense.paidByMemberId",
+  "expenses_expense.createdByMemberId",
+  "expenses_expense.splitStrategy",
+  "expenses_expense.notes",
+  "expenses_expense.createdAt",
+  "expenses_expense.updatedAt",
+] as const;
+
+/** Escapa los comodines de `LIKE` (`%`, `_`) y la propia barra: el texto se busca literal. */
+export function likePattern(text: string): string {
+  return `%${text.replace(/[\\%_]/g, (char) => `\\${char}`)}%`;
+}
+
+function selectExpenses(db: TenantDb) {
+  return db
+    .selectFrom("expenses_expense")
+    .select(EXPENSE_COLUMNS)
+    .select((eb) => [
+      jsonArrayFrom(
+        eb
+          .selectFrom("expenses_split")
+          .select(["expenses_split.memberId", "expenses_split.amountCents", "expenses_split.inputValue"])
+          .whereRef("expenses_split.expenseId", "=", "expenses_expense.id"),
+      ).as("splits"),
+      jsonArrayFrom(
+        eb
+          .selectFrom("expenses_expense_tag")
+          .innerJoin("expenses_tag", "expenses_tag.id", "expenses_expense_tag.tagId")
+          .select(["expenses_tag.id", "expenses_tag.name", "expenses_tag.color"])
+          .whereRef("expenses_expense_tag.expenseId", "=", "expenses_expense.id")
+          .orderBy("expenses_tag.nameNormalized", "asc"),
+      ).as("tags"),
+    ]);
+}
+
+export type ExpenseRow = Awaited<ReturnType<typeof findExpense>> & {};
+
+/** Filtros del listado (RF-GAS-07), todos en el servidor. Las fechas llegan ya validadas. */
+function matches(filters: ExpenseFilters) {
+  return (eb: ExpressionBuilder<TenantDatabase, "expenses_expense">) => {
+    const conditions = [];
+    const text = filters.q ? searchText(filters.q) : "";
+    if (text.length > 0) conditions.push(eb("expenses_expense.descriptionSearch", "like", likePattern(text)));
+    if (filters.categoryIds?.length) conditions.push(eb("expenses_expense.categoryId", "in", filters.categoryIds));
+    if (filters.paidByMemberId) conditions.push(eb("expenses_expense.paidByMemberId", "=", filters.paidByMemberId));
+    if (filters.from) conditions.push(eb("expenses_expense.date", ">=", filters.from));
+    if (filters.to) conditions.push(eb("expenses_expense.date", "<=", filters.to));
+    if (filters.tagIds?.length) {
+      const tagIds = filters.tagIds;
+      conditions.push(
+        eb.exists(
           eb
-            .selectFrom("expenses_split")
-            .select(["expenses_split.memberId", "expenses_split.amountCents"])
-            .whereRef("expenses_split.expenseId", "=", "expenses_expense.id")
-            .orderBy("expenses_split.memberId", "asc"),
-        ).as("splits"),
-      ),
-    {
-      table: "expenses_expense",
-      orderBy: [
-        { column: "date", direction: "desc" },
-        { column: "id", direction: "desc" },
-      ],
-      query,
-    },
-  ).execute();
+            .selectFrom("expenses_expense_tag")
+            .select("expenses_expense_tag.id")
+            .whereRef("expenses_expense_tag.expenseId", "=", "expenses_expense.id")
+            .where("expenses_expense_tag.tagId", "in", tagIds),
+        ),
+      );
+    }
+    return eb.and(conditions);
+  };
+}
+
+/** Una página de gastos por fecha descendente (y, a igualdad, por `id`), con sus partes y etiquetas. */
+export function findExpenses(db: TenantDb, filters: ExpenseFilters, query: { cursor?: string | undefined; limit?: number | undefined }) {
+  return keysetPage(selectExpenses(db).where(matches(filters)), {
+    table: "expenses_expense",
+    orderBy: [
+      { column: "date", direction: "desc" },
+      { column: "id", direction: "desc" },
+    ],
+    query,
+  }).execute();
+}
+
+/** Número de gastos que cumplen el filtro y su importe total, sin cargarlos (RF-GAS-07 CA3). */
+export function summarizeExpenses(db: TenantDb, filters: ExpenseFilters) {
+  return db
+    .selectFrom("expenses_expense")
+    .select((eb) => [eb.fn.countAll<number>().as("count"), sumInt(eb, "expenses_expense.amountCents").as("totalCents")])
+    .where(matches(filters))
+    .executeTakeFirstOrThrow();
+}
+
+export function findExpense(db: TenantDb, id: string) {
+  return selectExpenses(db).where("expenses_expense.id", "=", id).executeTakeFirst();
+}
+
+/** Bloquea la fila del gasto hasta el final de la transacción: dos ediciones simultáneas van de una en una. */
+export function lockExpense(tx: TenantDb, id: string) {
+  return tx.selectFrom("expenses_expense").select("id").where("id", "=", id).forUpdate().executeTakeFirst();
 }
 
 export async function findExpensesByIds(db: TenantDb, ids: string[]) {

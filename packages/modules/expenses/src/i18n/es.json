@@ -12,7 +12,8 @@
       "analytics": "Analítica",
       "categories": "Categorías",
       "import": "Importar",
-      "settings": "Ajustes"
+      "settings": "Ajustes de Gastos",
+      "tags": "Etiquetas"
     },
     "perm": {
       "expenseRead": "Ver gastos",
@@ -69,6 +70,193 @@
       "pets": "Mascotas",
       "vehicle": "Vehículo",
       "home": "Hogar"
+    },
+    "errors": {
+      "INVALID_DESCRIPTION": "La descripción debe tener entre 1 y 200 caracteres",
+      "INVALID_AMOUNT": "El importe debe ser mayor que cero",
+      "INVALID_DATE": "La fecha no es válida o está a más de un día en el futuro",
+      "INVALID_CATEGORY": "La categoría no existe en este hogar",
+      "INVALID_PAYER": "Quien paga debe ser un miembro activo del hogar",
+      "INVALID_NOTES": "Las notas no pueden pasar de 2000 caracteres",
+      "INVALID_TAG": "Una de las etiquetas no existe en este hogar",
+      "INVALID_ID": "El identificador no es válido",
+      "SPLIT_SUM_MISMATCH": "Los importes del reparto no suman el total",
+      "SPLIT_PERCENT_MISMATCH": "Los porcentajes deben sumar 100",
+      "SPLIT_MEMBER_INVALID": "Un participante no es miembro activo del hogar",
+      "SPLIT_INVALID": "El reparto no es válido",
+      "SPLIT_REQUIRED": "Hay que elegir cómo se reparte el gasto",
+      "INVALID_LABEL": "El nombre debe tener entre 1 y 40 caracteres",
+      "INVALID_KEY": "Con ese nombre no se puede crear una categoría",
+      "RESERVED_KEY": "Ese nombre está reservado para una categoría de sistema",
+      "INVALID_EMOJI": "El emoji debe ser exactamente uno",
+      "INVALID_ICON": "Ese icono no está entre los admitidos",
+      "INVALID_COLOR": "Ese color no está en la paleta",
+      "DUPLICATE_KEY": "Ya existe una categoría con ese nombre",
+      "SYSTEM_CATEGORY": "Las categorías de sistema no se pueden cambiar ni borrar",
+      "NOTHING_TO_UPDATE": "No hay nada que cambiar",
+      "INVALID_ORDER": "El orden debe incluir exactamente las categorías personalizadas del hogar",
+      "REASSIGN_REQUIRED": "Elige la categoría a la que pasan sus gastos",
+      "REASSIGN_SELF": "La categoría de destino debe ser otra",
+      "TARGET_NOT_FOUND": "La categoría de destino no existe en este hogar",
+      "INVALID_TAG_NAME": "El nombre debe tener entre 1 y 40 caracteres",
+      "INVALID_TAG_COLOR": "El color no es válido",
+      "DUPLICATE_TAG": "Ya existe una etiqueta con ese nombre"
+    },
+    "activity": {
+      "expense": {
+        "created": "Se registró el gasto «{description}»",
+        "updated": "Se editó el gasto «{description}»",
+        "deleted": "Se eliminó el gasto «{description}»"
+      },
+      "category": {
+        "deleted": "Se borró la categoría «{name}» y sus gastos pasaron a «{target}»"
+      }
+    },
+    "category": {
+      "copySuffix": "(copia)"
+    },
+    "split": {
+      "summary": {
+        "EQUAL": "{count, plural, =1 {Solo para {name}} other {A partes iguales entre #}}",
+        "PERCENT": "{count, plural, =1 {Solo para {name}} other {Por porcentajes entre #}}",
+        "SHARES": "{count, plural, =1 {Solo para {name}} other {Por partes entre #}}",
+        "EXCLUSIVE": "Solo para {name}",
+        "ITEMIZED": "{count, plural, =1 {Solo para {name}} other {Por líneas del ticket entre #}}",
+        "unknown": "{count, plural, =1 {Solo para {name}} other {Repartido entre #}}",
+        "CUSTOM": "{count, plural, =1 {Solo para {name}} other {Importes exactos entre #}}"
+      }
+    },
+    "strategy": {
+      "EQUAL": "A partes iguales",
+      "CUSTOM": "Importes",
+      "PERCENT": "Porcentajes",
+      "SHARES": "Pesos",
+      "EXCLUSIVE": "Favor para alguien",
+      "ITEMIZED": "Por líneas"
+    },
+    "home": {
+      "new": "Nuevo gasto",
+      "search": "Buscar por descripción",
+      "searchAction": "Buscar",
+      "category": "Categoría",
+      "payer": "Pagado por",
+      "tag": "Etiqueta",
+      "from": "Desde",
+      "to": "Hasta",
+      "all": "Todas",
+      "clear": "Quitar filtros",
+      "summary": "{count, plural, =0 {Ningún gasto} =1 {1 gasto} other {# gastos}} · {total}",
+      "empty": "Todavía no hay gastos",
+      "emptyFiltered": "Ningún gasto cumple esos filtros",
+      "loadError": "No se han podido cargar los gastos",
+      "more": "Cargar más"
+    },
+    "form": {
+      "newTitle": "Nuevo gasto",
+      "editTitle": "Editar gasto",
+      "description": "Descripción",
+      "amount": "Importe ({currency})",
+      "amountInvalid": "Escribe un importe mayor que cero, con dos decimales como mucho",
+      "date": "Fecha",
+      "paidBy": "¿Quién pagó?",
+      "category": "Categoría",
+      "split": "Reparto",
+      "strategy": "Cómo se reparte",
+      "formerMember": "{name} (ya no está en el hogar)",
+      "valueOf": {
+        "CUSTOM": "Importe de {name}",
+        "PERCENT": "Porcentaje de {name}",
+        "SHARES": "Peso de {name}"
+      },
+      "missing": "Faltan {amount}",
+      "over": "Te pasas {amount}",
+      "missingPercent": "Falta un {percent} %",
+      "overPercent": "Sobra un {percent} %",
+      "more": "Más opciones",
+      "tags": "Etiquetas",
+      "newTag": "Etiqueta nueva",
+      "addTag": "Añadir etiqueta",
+      "notes": "Notas",
+      "create": "Guardar gasto",
+      "loadError": "No se han podido cargar los datos del formulario"
+    },
+    "detail": {
+      "back": "Gastos",
+      "notFound": "Este gasto no existe o se ha eliminado",
+      "unknownMember": "Miembro desconocido",
+      "createdBy": "Registrado por",
+      "split": "Parte de cada uno",
+      "edit": "Editar",
+      "delete": "Eliminar",
+      "deleteTitle": "¿Eliminar este gasto?",
+      "deleteBody": "Se eliminará «{description}» con su reparto y los saldos se corregirán. No se puede deshacer."
+    },
+    "balances": {
+      "members": "Saldo de cada miembro",
+      "isOwed": "Le deben",
+      "owes": "Debe",
+      "settled": "En paz",
+      "former": "ya no está en el hogar",
+      "plan": "Quién paga a quién",
+      "planEmpty": "Nadie debe nada",
+      "planHint": "Es la forma de quedar en paz con menos pagos. Registrar los pagos todavía no está disponible.",
+      "pays": "{from} paga a {to}",
+      "loadError": "No se han podido cargar los saldos"
+    },
+    "categories": {
+      "custom": "Categorías del hogar",
+      "customEmpty": "El hogar no tiene categorías propias",
+      "system": "Categorías de fogarr",
+      "createTitle": "Nueva categoría",
+      "create": "Crear categoría",
+      "name": "Nombre",
+      "emoji": "Emoji",
+      "icon": "Icono",
+      "color": "Color",
+      "edit": "Editar",
+      "editOf": "Editar {name}",
+      "duplicate": "Duplicar",
+      "duplicateOf": "Duplicar {name}",
+      "delete": "Borrar",
+      "deleteOf": "Borrar {name}",
+      "moveUp": "Subir {name}",
+      "moveDown": "Bajar {name}",
+      "deleteTitle": "¿Borrar la categoría «{name}»?",
+      "deleteBody": "Sus gastos pasarán a la categoría que elijas. No se puede deshacer.",
+      "reassignTo": "Pasar sus gastos a",
+      "choose": "Elige una categoría",
+      "loadError": "No se han podido cargar las categorías"
+    },
+    "tags": {
+      "name": "Nombre",
+      "color": "Color",
+      "createTitle": "Nueva etiqueta",
+      "create": "Crear etiqueta",
+      "editOf": "Editar {name}",
+      "deleteOf": "Borrar {name}",
+      "deleteTitle": "¿Borrar la etiqueta «{name}»?",
+      "deleteBody": "Se quitará de todos los gastos que la llevan. Los gastos no se borran.",
+      "empty": "El hogar no tiene etiquetas",
+      "loadError": "No se han podido cargar las etiquetas"
+    },
+    "settings": {
+      "title": "Ajustes de Gastos",
+      "defaultSplit": "Reparto predeterminado",
+      "defaultSplitHint": "Se aplica a los gastos nuevos que no indican reparto. Los gastos ya registrados no cambian.",
+      "profiles": "Perfil de reparto de cada miembro",
+      "profilesHint": "Quién entra por defecto en un gasto nuevo y con qué peso cuando el reparto es por pesos.",
+      "include": "Incluir en el reparto por defecto",
+      "shares": "Peso de {name}",
+      "loadError": "No se han podido cargar los ajustes",
+      "tab": "Ajustes"
+    },
+    "widgets": {
+      "owedToYou": "Te deben",
+      "youOwe": "Debes",
+      "allSettled": "Estás en paz",
+      "youPay": "Pagas {amount} a {to}",
+      "seeBalances": "Ver saldos",
+      "seeAll": "Ver todos los gastos"
     }
   }
 }

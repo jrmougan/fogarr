@@ -1,0 +1,24 @@
+{
+  "descripcion": "Vectores de referencia del reparto (docs/spec/02-gastos.md, RF-GAS-11 a RF-GAS-17). `order` es el orden canónico de miembros; `expected` va en ese orden. Los ejecutan las pruebas de dominio y sirven de oráculo a la migración desde killbill.",
+  "compute": [
+    { "rf": "RF-GAS-11 CA1", "name": "100 entre 3", "amountCents": 100, "order": ["m1", "m2", "m3"], "split": { "strategy": "EQUAL", "participants": [{ "memberId": "m1" }, { "memberId": "m2" }, { "memberId": "m3" }] }, "expected": [34, 33, 33] },
+    { "rf": "RF-GAS-11 CA1", "name": "2067 entre 2", "amountCents": 2067, "order": ["m1", "m2"], "split": { "strategy": "EQUAL", "participants": [{ "memberId": "m1" }, { "memberId": "m2" }] }, "expected": [1034, 1033] },
+    { "rf": "RF-GAS-11 CA1", "name": "1 entre 2", "amountCents": 1, "order": ["m1", "m2"], "split": { "strategy": "EQUAL", "participants": [{ "memberId": "m1" }, { "memberId": "m2" }] }, "expected": [1, 0] },
+    { "rf": "RF-GAS-11 CA3", "name": "un solo participante", "amountCents": 1999, "order": ["m1", "m2"], "split": { "strategy": "EQUAL", "participants": [{ "memberId": "m2" }] }, "expected": [1999] },
+    { "rf": "RF-GAS-11 CA2", "name": "3 de un hogar de 5", "amountCents": 1000, "order": ["m1", "m2", "m3", "m4", "m5"], "split": { "strategy": "EQUAL", "participants": [{ "memberId": "m5" }, { "memberId": "m1" }, { "memberId": "m3" }] }, "expected": [334, 333, 333], "expectedMembers": ["m1", "m3", "m5"] },
+    { "rf": "RF-GAS-13 CA2", "name": "33,33 / 33,33 / 33,34 %", "amountCents": 1000, "order": ["m1", "m2", "m3"], "split": { "strategy": "PERCENT", "participants": [{ "memberId": "m1", "value": 3333 }, { "memberId": "m2", "value": 3333 }, { "memberId": "m3", "value": 3334 }] }, "expected": [333, 333, 334] },
+    { "rf": "RF-GAS-14 CA1", "name": "pesos 2/2/1", "amountCents": 1000, "order": ["m1", "m2", "m3"], "split": { "strategy": "SHARES", "participants": [{ "memberId": "m1", "value": 2 }, { "memberId": "m2", "value": 2 }, { "memberId": "m3", "value": 1 }] }, "expected": [400, 400, 200] },
+    { "rf": "RF-GAS-12", "name": "importes exactos con un cero", "amountCents": 1000, "order": ["m1", "m2", "m3"], "split": { "strategy": "CUSTOM", "participants": [{ "memberId": "m1", "value": 1000 }, { "memberId": "m3", "value": 0 }] }, "expected": [1000, 0], "expectedMembers": ["m1", "m3"] },
+    { "rf": "RF-GAS-15 CA1", "name": "favor para m2", "amountCents": 1000, "order": ["m1", "m2"], "split": { "strategy": "EXCLUSIVE", "participants": [{ "memberId": "m2" }] }, "expected": [1000], "expectedMembers": ["m2"] },
+    { "rf": "RF-GAS-01", "name": "importe máximo entre 7", "amountCents": 99999999, "order": ["a", "b", "c", "d", "e", "f", "g"], "split": { "strategy": "EQUAL", "participants": [{ "memberId": "a" }, { "memberId": "b" }, { "memberId": "c" }, { "memberId": "d" }, { "memberId": "e" }, { "memberId": "f" }, { "memberId": "g" }] }, "expected": [14285715, 14285714, 14285714, 14285714, 14285714, 14285714, 14285714] }
+  ],
+  "recalculate": [
+    { "rf": "RF-GAS-17 CA1", "name": "CUSTOM 1000/1000/1000 a 1000", "amountCents": 1000, "strategy": "CUSTOM", "stored": [1000, 1000, 1000], "inputValues": [null, null, null], "expected": [334, 333, 333] },
+    { "rf": "RF-GAS-17", "name": "CUSTOM 300/700 a 2000", "amountCents": 2000, "strategy": "CUSTOM", "stored": [300, 700], "inputValues": [null, null], "expected": [600, 1400] },
+    { "rf": "RF-GAS-17", "name": "CUSTOM todo a cero pasa a iguales", "amountCents": 101, "strategy": "CUSTOM", "stored": [0, 0], "inputValues": [null, null], "expected": [51, 50] },
+    { "rf": "RF-GAS-17", "name": "EQUAL entre los mismos", "amountCents": 1001, "strategy": "EQUAL", "stored": [500, 500], "inputValues": [null, null], "expected": [501, 500] },
+    { "rf": "RF-GAS-17", "name": "SHARES con sus pesos", "amountCents": 2000, "strategy": "SHARES", "stored": [400, 400, 200], "inputValues": [2, 2, 1], "expected": [800, 800, 400] },
+    { "rf": "RF-GAS-17", "name": "PERCENT con sus puntos", "amountCents": 2000, "strategy": "PERCENT", "stored": [333, 333, 334], "inputValues": [3333, 3333, 3334], "expected": [667, 666, 667] },
+    { "rf": "RF-GAS-17", "name": "EXCLUSIVE al mismo beneficiario", "amountCents": 2500, "strategy": "EXCLUSIVE", "stored": [1000], "inputValues": [null], "expected": [2500] }
+  ]
+}
