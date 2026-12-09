@@ -115,7 +115,7 @@ describe("validateManifests", () => {
     expect(problems).toContain("pets: consume dos veces el mismo evento: core.member.left");
   });
 
-  it("exige providers.sync a los módulos replica y reserva providers.costs a expenses", () => {
+  it("RF-NUC-55 (replica sin providers.sync): exige providers.sync a los módulos replica y reserva providers.costs a expenses", () => {
     const problems = validateManifests([
       manifest({
         descriptor: makeDescriptor("pets", { offline: { level: "replica" } }),

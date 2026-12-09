@@ -3,6 +3,7 @@
 export { api, clientApiRevision, type HttpDeps, type InitialContext, type RequestContext } from "./api";
 export { checkCsrf, type CsrfVerdict } from "./csrf";
 export { createApiHandler, type ApiHandler, type ModuleRouters } from "./handler";
+export { IDEMPOTENT_REPLAYED_HEADER } from "./idempotency";
 export { createHealthHandler, type HealthHandler } from "./health";
 export { createHttpPieces, type HttpPieces } from "./hono";
 export { securityHeaders } from "./security-headers";

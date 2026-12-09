@@ -3,9 +3,8 @@ import { createWriteStream } from "node:fs";
 import { Readable, Transform } from "node:stream";
 import type { ReadableStream as NodeReadableStream } from "node:stream/web";
 import { pipeline } from "node:stream/promises";
-import { attachmentSchema, type Attachment } from "@fogarr/core/contract";
+import type { Attachment } from "@fogarr/core/contract";
 import {
-  ConflictError,
   entityRefKey,
   ForbiddenError,
   NotFoundError,
@@ -27,7 +26,7 @@ import {
 } from "@fogarr/core/lib/attachments";
 import { createId } from "@fogarr/core/lib/ids";
 import { cleanText, truncate } from "@fogarr/core/lib/text";
-import { instantFromDb, jsonb } from "@/core/db";
+import { instantFromDb } from "@/core/db";
 import { emit } from "@/core/events";
 import { logger, type HouseholdContext } from "@/core/kernel";
 import { requirePermission } from "@/core/permissions";
@@ -101,13 +100,8 @@ function toAttachment(row: AttachmentRow): Attachment {
   };
 }
 
-const UPLOAD_ROUTE = "core.attachments.upload";
-const IDEMPOTENCY_KEY_PATTERN = /^[\x21-\x7e]{1,128}$/;
-
 export interface UploadOptions {
   title?: string | undefined;
-  /** Cabecera `Idempotency-Key`: repetir la subida con la misma clave devuelve el mismo adjunto. */
-  idempotencyKey?: string | null | undefined;
 }
 
 /**
@@ -123,20 +117,14 @@ export interface UploadOptions {
  *     cuando está completo; si algo falla, no queda nada en disco.
  *
  * El adjunto nace sin enlaces: lo enlaza después el servicio que lo usa (`link`).
+ *
+ * La cabecera `Idempotency-Key` la atiende la cadena de guardas de `@/core/http`
+ * (RF-NUC-160): un reenvío con la misma clave no llega aquí.
  */
 export async function upload(ctx: HouseholdContext, file: File, options: UploadOptions = {}): Promise<Attachment> {
   requirePermission(ctx, "core.attachment.upload");
   const { storage, maxUploadBytes } = attachmentsConfig();
-  const idempotencyKey = options.idempotencyKey ?? null;
-  if (idempotencyKey !== null && !IDEMPOTENCY_KEY_PATTERN.test(idempotencyKey)) {
-    throw new ValidationError("Idempotency-Key no válida", { field: "Idempotency-Key" });
-  }
-
   await consumeUploadLimits(ctx);
-  if (idempotencyKey !== null) {
-    const previous = await findIdempotentUpload(ctx, idempotencyKey);
-    if (previous) return previous;
-  }
 
   if (file.size > maxUploadBytes) throw new PayloadTooLargeError("El fichero es demasiado grande", { maxBytes: maxUploadBytes });
   if (file.size === 0) throw new UnsupportedFileTypeError("El fichero está vacío", { reason: "empty" });
@@ -187,24 +175,7 @@ export async function upload(ctx: HouseholdContext, file: File, options: UploadO
     }
 
     const attachment = toAttachment(row);
-    const winner = await ctx.db.transaction(async (trx) => {
-      await trx.insertInto("core_attachment").values(row).execute();
-      if (idempotencyKey === null) return null;
-      // Dos envíos simultáneos con la misma clave: gana el primero que la guarda.
-      const saved = await trx
-        .insertInto("core_idempotency_key")
-        .values({ key: idempotencyKey, route: UPLOAD_ROUTE, actorUserId: ctx.actor.userId, responseStatus: 201, responseBody: jsonb(attachment), createdAt: ctx.now })
-        .onConflict((conflict) => conflict.columns(["householdId", "key", "route"]).doNothing())
-        .returning("key")
-        .executeTakeFirst();
-      if (saved) return null;
-      await trx.deleteFrom("core_attachment").where("id", "=", id).execute();
-      return findIdempotentUpload({ ...ctx, db: trx }, idempotencyKey);
-    });
-    if (winner) {
-      await removeFromStorage(storage, stored);
-      return winner;
-    }
+    await ctx.db.insertInto("core_attachment").values(row).execute();
     stored.length = 0; // guardado: ya no hay nada que deshacer
     return attachment;
   } catch (error) {
@@ -222,20 +193,6 @@ async function consumeUploadLimits(ctx: HouseholdContext): Promise<void> {
   if (ctx.member.role !== "GUEST") return;
   const guests = await consumeRateLimit(`attachment-upload-guests:${ctx.householdId}`, ATTACHMENT_GUEST_UPLOAD_RULE, ctx.now);
   if (!guests.allowed) throw new RateLimitedError("Demasiadas subidas", { retryAfterSeconds: guests.retryAfterSeconds });
-}
-
-/** Respuesta guardada de una subida anterior con esa clave (RF-NUC-160), si la hay y es del mismo actor. */
-async function findIdempotentUpload(ctx: Pick<HouseholdContext, "db" | "actor">, key: string): Promise<Attachment | null> {
-  const previous = await ctx.db
-    .selectFrom("core_idempotency_key")
-    .select(["actorUserId", "responseBody"])
-    .where("key", "=", key)
-    .where("route", "=", UPLOAD_ROUTE)
-    .executeTakeFirst();
-  if (!previous) return null;
-  // La clave de otra persona no devuelve su adjunto.
-  if (previous.actorUserId !== ctx.actor.userId) throw new ConflictError("Idempotency-Key ya usada");
-  return attachmentSchema.parse(previous.responseBody);
 }
 
 function cleanTitle(title: string | undefined): string | null {

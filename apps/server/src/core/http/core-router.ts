@@ -209,7 +209,7 @@ export const coreRouter = api.core.router({
   },
   attachments: {
     upload: api.core.attachments.upload.handler(({ input, context }) =>
-      upload(context.ctx, input.file, { title: input.title, idempotencyKey: context.request.headers.get("idempotency-key") }),
+      upload(context.ctx, input.file, { title: input.title }),
     ),
     list: api.core.attachments.list.handler(async ({ input, context }) => ({
       items: await listFor(context.ctx, { moduleId: input.refModule, entityType: input.refType, entityId: input.refId }, input.role),

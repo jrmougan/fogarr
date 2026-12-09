@@ -245,10 +245,27 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   una cuenta a un miembro sin cuenta (`claimMemberId`, RF-NUC-33), la clase `GUEST`, la bienvenida tras unirse y
   aceptar invitaciones desde la aplicación. `/i/{token}` lleva el token en la URL de la web:
   un proxy inverso que registre rutas lo verá (el servidor solo registra `/api/*`).
-- Servicios del núcleo sin implementar: tiempo real, sincronización, recordatorios,
-  calendario, costes, búsqueda, MCP (`/api/mcp` responde 404),
-  idempotencia GENERAL (solo la subida de adjuntos) y el límite de peticiones GENERAL (`@/core/rate-limit` solo lo aplican hoy
-  el inicio de sesión, el asistente, el registro, la vista previa y el canje de invitaciones y la subida de adjuntos).
+- Servicios del núcleo sin implementar: tiempo real, sincronización (`@/core/sync` y
+  `GET …/sync` no existen: RF-NUC-161 es v1; el registro ya exige `providers.sync` a un
+  módulo `replica`), recordatorios, calendario, costes, búsqueda, MCP (`/api/mcp` responde
+  404) y el límite de peticiones GENERAL (ningún requisito del MVP lo define;
+  `@/core/rate-limit` solo lo aplican hoy el inicio de sesión, el asistente, el registro, la
+  vista previa y el canje de invitaciones, la cuenta, los dispositivos y la subida de
+  adjuntos).
+- **Idempotencia** (`apps/server/src/core/http/idempotency.ts`, API revisión 10;
+  `docs/cambios/2026-12-09-idempotencia-y-sincronizacion.md`): la cadena de guardas atiende
+  `Idempotency-Key` en TODO procedimiento `offline: true` del contrato, sin código en el
+  servicio (hoy solo lo es `attachments.upload`; en los demás la cabecera se ignora y no
+  se guarda nada). Reserva la clave antes de ejecutar (N peticiones simultáneas → una
+  ejecución), guarda 30 días la respuesta correcta y la repite con `Idempotent-Replayed:
+  true`; un error no se guarda; otro usuario u otra entrada con la misma clave, 409
+  `CONFLICT`. Un procedimiento cuya respuesta lleve tokens, códigos o contraseñas NO puede
+  ser `offline: true` (lo vigila `packages/api/src/contract.test.ts`). La respuesta se
+  guarda después de la transacción del servicio, no dentro: si el proceso muere entre las
+  dos, a los 60 s el reintento ejecuta otra vez. Faltan: el `id` generado en el cliente
+  (ninguna creación `offline` con cuerpo JSON existe), `reminders.complete`, enviar la
+  cabecera desde el cliente tipado (`createApiClient` no tiene cabeceras por llamada) y
+  la cola de la aplicación. Tres decisiones están pendientes de confirmar (en la propuesta).
 - **Notificaciones** (`@/core/notifications`, API revisión 9;
   `docs/cambios/2026-12-09-notificaciones-en-la-web.md`): SOLO el canal `IN_APP`.
   `notify(ctx, input, { tx })` se llama DENTRO de la transacción de la escritura
@@ -300,7 +317,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   rutas HTTP `link`/`unlink`, `<AttachmentGallery>`, HEIC, el progreso de la subida y la
   aplicación (de los eventos solo existe `core.attachment.deleted`). La subida NO va en flujo al disco: el cuerpo
   entero (acotado por `bodyLimit`, `FOGARR_MAX_UPLOAD_MB` + 1 MiB) pasa por memoria.
-  `Idempotency-Key` solo lo atiende la subida de adjuntos; sus claves caducan a los 30 días.
+  Su `Idempotency-Key` la atiende la cadena de guardas (apartado «Idempotencia»).
 - **Trabajos** (`@/core/jobs`, pg-boss; `docs/decisiones/0009-trabajos-y-copias.md`):
   existen `defineJob`, cron (zona horaria del proceso, `TZ`), reintentos, colas exclusivas
   y parada con plazo. pg-boss usa el `Pool` del proceso y su esquema `pgboss`, que instala
@@ -345,7 +362,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   sin recarga automática cuando falla la carga de un fragmento tras una actualización; un único bloque de JavaScript inicial de unos 680 kB sin trocear por
   biblioteca.
 - Aplicación: la base SQLite local (`core/db`) no la abre nadie todavía.
-- Trazabilidad: `pnpm spec:check` da 53 de 439 (todos del núcleo). El informe cuenta
+- Trazabilidad: `pnpm spec:check` da 54 de 439 (todos del núcleo). El informe cuenta
   «tiene al menos una prueba»: la mayoría de esos requisitos están cubiertos solo en parte
   y sus pruebas lo dicen entre paréntesis en el título (`RF-NUC-24 (sin moneda): …`).
   Política de IA para contribuciones y formularios de incidencias: no existen; se añadirán

@@ -165,7 +165,7 @@ export const vehiclesRouter = api.vehicles.router({
 });
 ```
 
-`@/core/http` aplica a **todas** las rutas, leyendo los metadatos del contrato, esta cadena única (ningún módulo la reimplementa): resolución del actor (cookie, credencial de dispositivo o clave de API) → comprobación de versión del cliente → `getHouseholdContext(householdId)` → módulo activo → permiso → límite de peticiones → idempotencia → manejador → traducción de errores de `@fogarr/core/kernel/errors`. La validación de entrada y de salida la hace oRPC con los esquemas del contrato. Los manejadores son de una línea: llaman al servicio del módulo.
+`@/core/http` aplica a **todas** las rutas, leyendo los metadatos del contrato, esta cadena única (ningún módulo la reimplementa): resolución del actor (cookie, credencial de dispositivo o clave de API) → comprobación de versión del cliente → `getHouseholdContext(householdId)` → módulo activo → permiso → límite de peticiones → idempotencia → manejador → traducción de errores de `@fogarr/core/kernel/errors`. La validación de entrada y de salida la hace oRPC con los esquemas del contrato. Los manejadores son de una línea: llaman al servicio del módulo. El paso de idempotencia solo actúa en los procedimientos `offline: true` (apartado 6.4, regla 2). El límite de peticiones no tiene todavía una regla general por metadatos: cada servicio que lo necesita aplica la suya con `@/core/rate-limit` (`03-tenancy-y-seguridad.md`, apartado 5).
 
 El contrato completo se sirve con un único manejador, montado en Hono según el adaptador documentado por oRPC:
 
@@ -228,7 +228,7 @@ export function useVehicles(householdId: string) {
 
 - **Un único punto de entrada**: `POST /api/v1/households/{householdId}/attachments`, `multipart/form-data` con el campo `file` y, opcionalmente, `title`. Devuelve el adjunto (`id`, `mimeType`, `sizeBytes`, `width`, `height`, `hasThumb`). Está en el contrato y en OpenAPI como cualquier otra ruta.
 - Flujo en dos pasos para todo lo que lleva ficheros: (1) subir → `attachmentId`; (2) llamar al procedimiento de negocio con ese identificador (`contract.expenses.receipts.scan`, crear gasto con `attachmentIds`, etc.). Los procedimientos de módulo **nunca** reciben ficheros.
-- Acepta la cabecera `Idempotency-Key`: reintentar la misma subida devuelve el mismo adjunto.
+- Acepta la cabecera `Idempotency-Key` (apartado 6.4): reintentar la misma subida devuelve el mismo adjunto; la misma clave con otro fichero responde 409.
 - **Web**: `FormData` con el `File` a través del cliente tipado.
 - **Aplicación**: la función `uploadAttachment()` de `apps/mobile/src/core/attachments/upload.ts` envía el fichero local por su URI (sin cargarlo en memoria) al mismo punto de entrada. Es la única llamada de la aplicación que no pasa por el cliente tipado; valida la respuesta con el esquema de salida del contrato.
 - **Descarga**: `GET .../attachments/{id}/content?variant=thumb|original`. La web usa la cookie; la aplicación usa `expo-image` con la cabecera `Authorization` y caché en disco. No hay URL firmadas ni públicas.
@@ -518,7 +518,13 @@ Base: un **número de revisión monótono por hogar**.
 Solo se pueden encolar los procedimientos con `offline: true` en el contrato. Para llevar esa marca, un procedimiento debe cumplir **todo** esto:
 
 1. **Identificadores generados en el cliente**: las creaciones aceptan un `id` opcional (cuid2, generado con `@fogarr/core/lib/ids`). El servidor lo valida y lo usa; si ya existe en ese hogar con el mismo contenido, devuelve el existente.
-2. **Idempotencia**: acepta `Idempotency-Key` (el servidor guarda clave y respuesta 30 días en `core_idempotency_key`). Reenviar no duplica.
+2. **Idempotencia**: acepta `Idempotency-Key` (el servidor guarda clave y respuesta 30 días en `core_idempotency_key`). Reenviar no duplica. Lo hace la cadena de guardas (`apps/server/src/core/http/idempotency.ts`) para todo procedimiento `offline: true`, sin código en el servicio:
+   - La clave (texto imprimible sin espacios, de 1 a 128 caracteres; la aplicación usa un identificador aleatorio por operación de la cola) se **reserva antes de ejecutar**: de varias peticiones simultáneas ejecuta una; las demás esperan hasta 10 segundos su respuesta y, si sigue en curso, reciben 409 `CONFLICT` con `data.reason = "idempotency-in-progress"` y `retryAfterSeconds`.
+   - Una respuesta correcta se guarda (estado y cuerpo JSON) y se sirve a cada reenvío con la cabecera `Idempotent-Replayed: true`. **Un error no se guarda**: tras un 4xx o un 5xx el reintento vuelve a ejecutar.
+   - La clave pertenece al hogar, al procedimiento, al usuario y a la petición (se guarda un sha256 de la entrada; un fichero cuenta por su contenido). Con otro usuario o con otra entrada: 409 `CONFLICT` con `data.reason = "idempotency-key-reused"`, nunca la respuesta guardada.
+   - Como la respuesta se guarda 30 días, un procedimiento cuya respuesta lleve un secreto (tokens, códigos, contraseñas) **no puede ser `offline: true`** (prueba del contrato en `packages/api`).
+   - La respuesta se guarda después de la transacción del servicio. Si el proceso muere entre las dos, la reserva caduca a los 60 segundos y el reintento ejecuta otra vez: por eso valen también las reglas 1 y 3.
+   - En un procedimiento que no es `offline: true` la cabecera se ignora.
 3. **Operaciones de intención, no de alternancia**: «marcar como comprado» (`checked: true`), nunca «alternar». Aplicarla dos veces da el mismo resultado.
 4. **Sin dependencia de una lectura previa**: el servidor no rechaza por «datos obsoletos». Resolución de conflictos: **gana la última escritura que llega al servidor, campo a campo**; un borrado gana a cualquier edición. Si el objetivo ya no existe, el servidor responde 404 y la aplicación descarta la operación sin molestar.
 5. **Sin efectos que el usuario deba ver al momento** (nada de liquidar deudas ni confirmar pagos sin conexión).
@@ -527,7 +533,7 @@ Funcionamiento de la cola:
 
 - La escritura se aplica **de forma optimista** (a la réplica o a la caché de consultas) y se inserta en `outbox`. La interfaz marca el elemento como «pendiente de enviar».
 - Con conexión, la cola se vacía **en orden**, una operación cada vez por hogar. Si hay foto, primero se sube el adjunto y su `attachmentId` se inyecta en la operación.
-- Errores transitorios (sin red, 5xx, 429, 408): reintento con espera creciente. 401: renovar *token* y reintentar. Otros 4xx: la operación pasa a `FAILED`, se deshace el cambio optimista volviendo a sincronizar y aparece en la pantalla **«Pendientes»** (reintentar, editar o descartar).
+- Errores transitorios (sin red, 5xx, 429, 408 y el 409 con `data.reason = "idempotency-in-progress"`, que significa que el envío anterior sigue en curso): reintento con espera creciente. 401: renovar *token* y reintentar. Otros 4xx: la operación pasa a `FAILED`, se deshace el cambio optimista volviendo a sincronizar y aparece en la pantalla **«Pendientes»** (reintentar, editar o descartar).
 - La cola se vacía al recuperar la conexión, al volver a primer plano y al abrir la aplicación. El vaciado en segundo plano con la aplicación cerrada no forma parte de v1.
 - Un contador global «N cambios pendientes» es visible en la carcasa de la aplicación.
 

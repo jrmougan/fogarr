@@ -274,8 +274,10 @@ export interface CoreIdempotencyKey {
   createdAt: Generated<Timestamp>;
   householdId: string;
   key: string;
+  lockedUntil: Timestamp | null;
+  requestHash: string | null;
   responseBody: Json | null;
-  responseStatus: number;
+  responseStatus: number | null;
   route: string;
 }
 

@@ -687,7 +687,7 @@ describe.skipIf(!integrationDatabaseAvailable())("adjuntos (PostgreSQL y disco)"
       expect((await upload(eva, casaA, fixtures.png)).status).toBe(201);
     }, 60_000);
 
-    it("RF-NUC-70 (Idempotency-Key), RF-NUC-160 (solo la subida de adjuntos; sin caducidad): repetir la subida con la misma clave devuelve el mismo adjunto sin guardar otro", async () => {
+    it("RF-NUC-70 (Idempotency-Key), RF-NUC-160 (subida de adjuntos): repetir la subida con la misma clave devuelve el mismo adjunto sin guardar otro", async () => {
       const key = `cola-${createId()}`;
       const first = await upload(ana, casaA, fixtures.jpeg, { headers: { "idempotency-key": key } });
       expect(first.status).toBe(201);
@@ -695,8 +695,10 @@ describe.skipIf(!integrationDatabaseAvailable())("adjuntos (PostgreSQL y disco)"
       const again = await upload(ana, casaA, fixtures.jpeg, { headers: { "idempotency-key": key } });
       expect(again.status).toBe(201);
       expect(again.json).toEqual(first.json);
-      // Aunque el reintento traiga otro contenido, manda la primera respuesta.
-      expect((await upload(ana, casaA, fixtures.pdf, { headers: { "idempotency-key": key } })).json).toEqual(first.json);
+      // La clave es de ESA subida: con otro contenido responde 409 y no devuelve el primer adjunto.
+      const otherContent = await upload(ana, casaA, fixtures.pdf, { headers: { "idempotency-key": key } });
+      expect(otherContent.status).toBe(409);
+      expect(otherContent.text).not.toContain(String(first.json?.["id"]));
       expect(await footprint()).toBe(before);
       // Dos envíos simultáneos con la misma clave: un solo adjunto y un solo fichero.
       const parallelKey = `cola-${createId()}`;
