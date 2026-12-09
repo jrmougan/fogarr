@@ -8,6 +8,9 @@
 // Opciones fijas, coherentes con los analizadores de `src/core/db/pg-types.ts`:
 //   --date-parser string      DATE es una fecha civil "YYYY-MM-DD" (regla 5 de AGENTS.md)
 //   --numeric-parser string   NUMERIC llega como cadena exacta, nunca como float
+//   --exclude-pattern pgboss.*   el esquema `pgboss` es de pg-boss (la cola de trabajos), que
+//                             lo instala al arrancar el servidor: no es esquema de fogarr y
+//                             no entra en los tipos, exista o no en la base de datos
 //
 // Si kysely-codegen dejara de mantenerse o de funcionar, la salida es escribir a mano estas
 // mismas interfaces: el fichero es TypeScript corriente y nada más depende del generador.
@@ -30,6 +33,7 @@ const result = spawnSync(
     "--out-file=src/core/db/schema.ts",
     "--date-parser=string",
     "--numeric-parser=string",
+    "--exclude-pattern=pgboss.*",
     "--log-level=error",
     ...(verify ? ["--verify"] : []),
   ],

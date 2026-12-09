@@ -17,7 +17,7 @@ import { MODULE_IDS, type ModuleId } from "@fogarr/core/kernel";
  * Los secretos admiten la variante `<NOMBRE>_FILE` (secretos de Docker): la variable apunta
  * a un fichero cuyo contenido es el valor.
  *
- * TODO(core): el resto de variables (OCR, SMTP, OIDC, copias) cuando existan sus servicios;
+ * TODO(core): el resto de variables (OCR, SMTP, OIDC) cuando existan sus servicios;
  * están documentadas, comentadas, en `.env.example`.
  */
 const EXAMPLE_SECRETS = new Set(["", "change-me", "changeme", "cambia-esto", "secret", "password", "example"]);
@@ -90,6 +90,14 @@ export function getDatabaseUrl(source: Record<string, string | undefined> = proc
   return expandFileVariables(source)["DATABASE_URL"];
 }
 
+/** Cinco campos de cron (minuto, hora, día, mes, día de la semana), solo con números, `*`, `,`, `-` y `/`. */
+const CRON_PATTERN = /^([0-9*,/-]+)( [0-9*,/-]+){4}$/;
+
+/** ¿Es una expresión cron de cinco campos? Comprobación de FORMA; los rangos los valida la cola al programarla. */
+export function isCronExpression(value: string): boolean {
+  return CRON_PATTERN.test(value.trim());
+}
+
 const flag = (defaultValue: boolean) =>
   z
     .enum(["true", "false"])
@@ -151,6 +159,21 @@ export const envSchema = z.object({
   FOGARR_PUSH: z.enum(["expo", "off"]).default("expo"),
   FOGARR_PUSH_CONTENT: z.enum(["generic", "full"]).default("generic"),
   FOGARR_OIDC_ISSUER: z.string().optional(),
+  // Copia programada de la base de datos: expresión cron de cinco campos, en la zona horaria
+  // del proceso (`TZ`), u `off` para desactivarla. Y cuántas copias automáticas se conservan.
+  FOGARR_BACKUP_CRON: z
+    .string()
+    .default("0 3 * * *")
+    .transform((value) => value.trim())
+    .refine((value) => value === "off" || isCronExpression(value), {
+      message: "debe ser una expresión cron de cinco campos (p. ej. `0 3 * * *`) u `off`",
+    }),
+  FOGARR_BACKUP_KEEP: z.coerce
+    .number({ error: "debe ser un número entero entre 1 y 365" })
+    .int({ message: "debe ser un número entero entre 1 y 365" })
+    .min(1, { message: "debe ser un número entero entre 1 y 365" })
+    .max(365, { message: "debe ser un número entero entre 1 y 365" })
+    .default(7),
   FOGARR_ACTIVITY_RETENTION_DAYS: z.coerce.number().int().min(1).default(730),
   FOGARR_LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"]).default("info"),
 });

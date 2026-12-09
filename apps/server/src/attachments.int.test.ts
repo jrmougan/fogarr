@@ -1246,7 +1246,7 @@ describe.skipIf(!integrationDatabaseAvailable())("adjuntos (PostgreSQL y disco)"
       await expect(link(ctx, own, memberRef(String(members["ana"])), "photo")).rejects.toMatchObject({ status: 404 });
     });
 
-    it("RF-NUC-74 (purga; la función existe y NADIE la planifica todavía): elimina del disco y de la base de datos los borrados hace más de 30 días y los que llevan más de 24 h sin enlaces, y nada más", async () => {
+    it("RF-NUC-74 (purga): elimina del disco y de la base de datos los borrados hace más de 30 días y los que llevan más de 24 h sin enlaces, y nada más", async () => {
       // Parte de cero: lo que dejaron las pruebas anteriores no cuenta aquí.
       await integrationDb().deleteFrom("core_attachment").execute();
       rmSync(attachmentsRoot(), { recursive: true, force: true });

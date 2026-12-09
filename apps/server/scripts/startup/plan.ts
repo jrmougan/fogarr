@@ -1,28 +1,12 @@
 // Decisiones PURAS del arranque del contenedor (03-tenancy-y-seguridad.md, apartado 8.4):
 // qué hacer antes de migrar según la versión guardada y las migraciones pendientes.
 
+import { compareVersions } from "@/core/config";
+
+export { compareVersions };
+
 /** Clave de `core_instance_setting` con la versión del servidor que migró la base de datos. */
 export const SERVER_VERSION_SETTING = "server.version";
-
-/** Compara dos versiones SemVer `x.y.z[-pre]`: negativo si a < b, 0 si iguales, positivo si a > b. */
-export function compareVersions(a: string, b: string): number {
-  const parse = (value: string) => {
-    const [core = "", pre] = value.trim().replace(/^v/, "").split("-", 2);
-    const parts = core.split(".").map((part) => Number.parseInt(part, 10) || 0);
-    return { parts: [parts[0] ?? 0, parts[1] ?? 0, parts[2] ?? 0], pre };
-  };
-  const left = parse(a);
-  const right = parse(b);
-  for (let index = 0; index < 3; index += 1) {
-    const difference = (left.parts[index] ?? 0) - (right.parts[index] ?? 0);
-    if (difference !== 0) return difference;
-  }
-  // Con el mismo núcleo, una versión preliminar es anterior a la definitiva.
-  if (left.pre === right.pre) return 0;
-  if (left.pre === undefined) return 1;
-  if (right.pre === undefined) return -1;
-  return left.pre < right.pre ? -1 : 1;
-}
 
 /** Migraciones presentes en la imagen que la base de datos aún no ha aplicado. */
 export function pendingMigrations(onDisk: readonly string[], applied: readonly string[]): string[] {
@@ -58,10 +42,4 @@ export function planStartup(input: {
   return hasData && pending.length > 0
     ? { action: "migrate", backup: true, pending }
     : { action: "migrate", backup: false, pending };
-}
-
-/** Nombre del volcado previo: `pre-migrate-<versión>-<AAAAMMDD-HHMMSS>.sql.gz`. */
-export function backupFileName(imageVersion: string, now: Date): string {
-  const stamp = now.toISOString().replace(/[-:]/g, "").replace("T", "-").slice(0, 15);
-  return `pre-migrate-${imageVersion}-${stamp}.sql.gz`;
 }

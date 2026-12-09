@@ -3,11 +3,13 @@
 // la imagen del servidor (docs/arquitectura/01-stack.md, apartado 6).
 // Uso: `docker compose exec app fogarr <orden>` · en desarrollo: `pnpm --filter @fogarr/server cli <orden>`.
 import { EnvError, getEnv, SERVER_VERSION } from "@/core/config";
+import { backupCommand, restoreCommand } from "./backup";
 import { importKillbillCommand } from "./import-killbill";
 import { migrateCommand } from "./migrate";
 import { runSeed } from "./seed";
 import { dbWaitCommand, postMigrateCommand, preMigrateCommand } from "./startup";
 import { userCommand } from "./user";
+import { workerCommand } from "./worker";
 
 const USAGE = `fogarr ${SERVER_VERSION}
 
@@ -22,8 +24,12 @@ const USAGE = `fogarr ${SERVER_VERSION}
   seed               Datos de sistema de cada módulo (idempotente; se ejecuta en cada arranque)
   user reset-password <correo>
                      Genera un enlace de un solo uso para fijar una contraseña nueva
+  backup [--with-attachments]
+                     Copia de seguridad de la base de datos en /data/backups (--help)
+  restore <fichero>  Restaura una copia hecha con \`fogarr backup\`; pide confirmación (--help)
+  worker             Ejecuta los trabajos en segundo plano en un proceso aparte (FOGARR_WORKER=off)
 
-Pendientes (TODO): worker, backup, restore, user create, user set-admin, household`;
+Pendientes (TODO): user create, user set-admin, household`;
 
 async function main(): Promise<number> {
   const [command, ...rest] = process.argv.slice(2);
@@ -56,6 +62,12 @@ async function main(): Promise<number> {
       return 0;
     case "user":
       return userCommand(rest);
+    case "backup":
+      return backupCommand(rest);
+    case "restore":
+      return restoreCommand(rest);
+    case "worker":
+      return workerCommand();
     case undefined:
     case "help":
     case "--help":

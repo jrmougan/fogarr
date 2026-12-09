@@ -9,6 +9,8 @@ export type {
   EventSubscription,
   HouseholdExporter,
   JobDef,
+  JobHandler,
+  JobRun,
   McpToolRegistrar,
   ModuleLifecycle,
   ModuleRouter,

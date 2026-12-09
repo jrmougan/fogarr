@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { backupFileName, compareVersions, pendingMigrations, planStartup } from "./plan";
+import { compareVersions, pendingMigrations, planStartup } from "./plan";
 
 describe("compareVersions", () => {
   it("ordena versiones SemVer", () => {
@@ -44,11 +44,10 @@ describe("planStartup", () => {
 });
 
 describe("auxiliares", () => {
-  it("calcula las migraciones pendientes y el nombre del volcado", () => {
+  it("calcula las migraciones pendientes", () => {
     expect(pendingMigrations(["core/0001_init", "core/0002_x", "lists/0001_init"], ["core/0001_init"])).toEqual([
       "core/0002_x",
       "lists/0001_init",
     ]);
-    expect(backupFileName("0.2.0", new Date("2026-12-08T04:05:06Z"))).toBe("pre-migrate-0.2.0-20261208-040506.sql.gz");
   });
 });

@@ -3,14 +3,16 @@
 // (02-arquitectura-modular.md, apartado 3.5). No abre conexiones ni puertos.
 import type { JobDef } from "@/core/kernel";
 import { insecureUrlWarning, publicConfigOf, SERVER_VERSION, toAuthEnv, toRuntimeEnv, type Env } from "@/core/config";
-import { configureAttachments, LocalStorage } from "@/core/attachments";
+import { attachmentsPurgeJob, configureAttachments, LocalStorage } from "@/core/attachments";
 import { createAuthHttpHandler, createAuthService, createResolveActor } from "@/core/auth";
-import { disconnectRootDb, pingDb } from "@/core/db/root";
+import { backupJob } from "@/core/backup";
+import { disconnectRootDb, getPool, pingDb } from "@/core/db/root";
 import { loadHouseholdContext } from "@/core/households";
 import { createApiHandler, createHealthHandler, createHttpPieces, type ModuleRouters } from "@/core/http";
 import { createTranslatorFactory } from "@/core/i18n";
 import { createJobRunner, type JobRunner } from "@/core/jobs";
 import { logger, type ModuleRegistry } from "@/core/kernel";
+import { maintenanceCleanupJob } from "@/core/maintenance";
 import { moduleMessages } from "@/modules/messages";
 import type { AppDeps } from "./app";
 
@@ -27,6 +29,23 @@ export interface Bootstrapped extends AppDeps {
  * (`consumes`), registrar los proveedores y las herramientas MCP de cada manifiesto, y
  * crear el servidor MCP (`mcp`).
  */
+
+/**
+ * Trabajos del núcleo (docs/spec/01-nucleo.md, apartado 9.3). Con `FOGARR_BACKUP_CRON=off` la
+ * copia automática se declara sin programación: no se ejecuta sola.
+ */
+export function coreJobs(env: Pick<Env, "FOGARR_BACKUP_CRON" | "FOGARR_BACKUP_KEEP" | "FOGARR_DATA_DIR">): JobDef[] {
+  return [
+    attachmentsPurgeJob,
+    maintenanceCleanupJob,
+    backupJob({
+      cron: env.FOGARR_BACKUP_CRON === "off" ? null : env.FOGARR_BACKUP_CRON,
+      keep: env.FOGARR_BACKUP_KEEP,
+      dataDir: env.FOGARR_DATA_DIR,
+    }),
+  ];
+}
+
 export async function bootstrap(registry: ModuleRegistry, env: Env): Promise<Bootstrapped> {
   const runtime = toRuntimeEnv(env);
   const config = publicConfigOf(env);
@@ -71,7 +90,12 @@ export async function bootstrap(registry: ModuleRegistry, env: Env): Promise<Boo
     logger,
   );
 
-  const jobs: JobDef[] = registry.manifests.flatMap((manifest) => manifest.jobs ?? []);
+  // Trabajos: los del núcleo y los que declaran los manifiestos de servidor. La cola usa el
+  // `Pool` del proceso (no abre conexiones propias) y no arranca hasta `jobs.start()`.
+  const jobs: JobDef[] = [...coreJobs(env), ...registry.manifests.flatMap((manifest) => manifest.jobs ?? [])];
+  if (env.FOGARR_BACKUP_CRON === "off") {
+    logger.warn({}, "FOGARR_BACKUP_CRON=off: no hay copia de seguridad automática de la base de datos");
+  }
   return {
     registry,
     env: runtime,
@@ -84,7 +108,14 @@ export async function bootstrap(registry: ModuleRegistry, env: Env): Promise<Boo
     }),
     health: createHealthHandler({ version: SERVER_VERSION, pingDb }),
     http: createHttpPieces({ env: runtime, logger, translator, defaultLocale: config.defaultLocale }),
-    jobs: createJobRunner(jobs, logger),
+    jobs: createJobRunner({
+      jobs,
+      pool: () => {
+        const pool = getPool();
+        return { query: (text, values) => pool.query(text, values) };
+      },
+      logger,
+    }),
     db: { close: disconnectRootDb },
   };
 }

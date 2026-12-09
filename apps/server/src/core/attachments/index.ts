@@ -19,5 +19,12 @@ export { attachmentsConfig, configureAttachments, type AttachmentsConfig } from 
 export { contentDisposition, contentHeaders } from "./disposition";
 export { CORE_ATTACHABLE_ENTITIES } from "./entities";
 export { MAX_INPUT_PIXELS } from "./normalize";
-export { DELETED_RETENTION_MS, ORPHAN_RETENTION_MS, purgeAttachments, type PurgeResult } from "./purge";
+export {
+  attachmentsPurgeJob,
+  DELETED_RETENTION_MS,
+  ORPHAN_RETENTION_MS,
+  purgeAttachments,
+  TEMPORARY_RETENTION_MS,
+  type PurgeResult,
+} from "./purge";
 export { LocalStorage, StorageKeyError, type StorageDriver } from "./storage";

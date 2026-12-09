@@ -104,5 +104,5 @@ export async function consumeRateLimit(key: string, rule: RateLimitRule, now: Da
   return slidingVerdict(rule, { current: current.count, previous: previous?.count ?? 0 }, now);
 }
 
-// TODO(core/jobs): el trabajo `core.maintenance.cleanup` borrará las ventanas antiguas
-// (docs/spec/01-nucleo.md, apartado 9) cuando exista el ejecutor de trabajos.
+// Las ventanas antiguas las borra cada hora el trabajo `core.maintenance.cleanup`
+// (`@/core/maintenance`; docs/spec/01-nucleo.md, apartado 9.3).

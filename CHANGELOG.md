@@ -12,14 +12,30 @@ sección **Migración**.
 
 ### Añadido
 
+- Copias de seguridad: cada noche a las 03:00 el servidor vuelca la base de datos en
+  `/data/backups/fogarr-<versión>-<fecha>.sql.gz` y conserva las 7 últimas
+  (`FOGARR_BACKUP_CRON`, `FOGARR_BACKUP_KEEP`; `FOGARR_BACKUP_CRON=off` la desactiva). La
+  hora es la de la zona horaria del contenedor (`TZ`; UTC si no se define). La copia
+  automática no incluye los adjuntos y queda en la misma máquina: hay que sacarla de ahí.
+  Si falla, no borra las anteriores y hoy solo se ve en los registros del contenedor.
+- `fogarr backup [--with-attachments]` hace una copia a mano (con adjuntos, un `.tar`); las
+  manuales no se borran solas. `fogarr restore <fichero>` restaura una copia con el
+  servidor parado: dice qué va a hacer, pide confirmación, no admite copias de una versión
+  posterior y, si falla, deja la base de datos como estaba (instrucciones en `README.md`).
+- Del volcado previo a una actualización (`pre-migrate-…`) se conservan los 3 últimos.
+- Limpieza automática: los adjuntos borrados hace más de 30 días y los que llevan más de
+  24 horas sin usarse se eliminan del disco cada noche; cada hora se borran las sesiones
+  caducadas, los enlaces de restablecimiento vencidos y otros registros temporales.
+- Trabajos en segundo plano dentro del servidor (pg-boss, en la misma base de datos, en un
+  esquema propio `pgboss`). Con `FOGARR_WORKER=off` se ejecutan en otro contenedor de la
+  misma imagen con la orden `fogarr worker`.
 - Adjuntos: el servidor ya guarda ficheros. Admite JPEG, PNG, WebP y PDF, y decide el tipo
   por el contenido, no por el nombre ni por lo que diga el navegador. Las imágenes se
   recodifican a WebP (giradas según su orientación, sin metadatos ni ubicación, a 2560 px
   como mucho) con una miniatura de 400 px. Se guardan en el volumen de datos
   (`/data/attachments/<hogar>/…`), nunca en una carpeta pública, y solo se descargan con
   sesión y siendo miembro del hogar. Límites: `FOGARR_MAX_UPLOAD_MB` (15 MB), 30 subidas
-  por minuto y persona, y 50 megapíxeles por imagen. Todavía NO hay cuota por hogar ni
-  limpieza automática: los ficheros borrados y los que nadie usa se quedan en disco.
+  por minuto y persona, y 50 megapíxeles por imagen. Todavía NO hay cuota por hogar.
 - Imagen de perfil: en «Mi cuenta» se puede subir una imagen en vez del emoji. Es el
   primer uso de los adjuntos; los módulos aún no adjuntan nada.
 - API (revisión 6): adjuntos e imagen de perfil (`packages/api/CHANGES.md`).
@@ -64,6 +80,15 @@ sección **Migración**.
 - Si se accede por `http://` (red local sin HTTPS) hay que definir
   `FOGARR_INSECURE_COOKIES=true`: sin ello el navegador descarta la cookie de sesión y no
   se puede entrar. El servidor lo avisa en el registro al arrancar.
+- El servidor crea en la base de datos un esquema propio para sus colas (`pgboss`) la
+  primera vez que arranca. Con el `docker-compose.yml` de ejemplo no hay que hacer nada; si
+  usas un usuario de PostgreSQL con permisos recortados, necesita poder crear esquemas en
+  su base de datos (si no, el servidor funciona pero no hace copias ni limpiezas, y lo
+  dice en el registro).
+- Si usas un `docker-compose.yml` propio, añade `stop_grace_period: 40s` al servicio de la
+  aplicación: al parar espera a los trabajos en curso.
+- Las copias automáticas ocupan disco en el volumen de datos (`/data/backups`): siete
+  volcados comprimidos de la base de datos.
 
 - Esqueleto del proyecto: monorepo, esquema inicial de la base de datos, contrato de la
   API, registro de módulos, imagen Docker y pantallas provisionales de la web y de la

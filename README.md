@@ -26,8 +26,9 @@ fogarr son dos piezas:
 > - **Servicios del núcleo**: existen los adjuntos (subida segura y descarga con control
 >   de acceso; solo los usa la imagen de perfil). No existen recordatorios, notificaciones,
 >   sincronización, tiempo real ni MCP (el servidor MCP para agentes no entra en la primera
->   versión utilizable: llegará después). El trabajador en segundo plano es un hueco que
->   arranca y para con el servidor pero no ejecuta nada (falta pg-boss).
+>   versión utilizable: llegará después). El trabajador en segundo plano existe: purga los
+>   adjuntos borrados, limpia sesiones y registros caducados y hace la copia de seguridad
+>   diaria.
 > - **Base de datos**: el esquema es un subconjunto (el núcleo y una tabla o dos por
 >   módulo, no los modelos completos de las especificaciones).
 > - **Web**: solo la carcasa: portada, navegación generada desde los módulos, panel con
@@ -38,8 +39,8 @@ fogarr son dos piezas:
 >   migraciones, pero ninguna pantalla la usa todavía (no hay cola de escrituras ni
 >   sincronización).
 > - **Migración desde killbill**: la herramienta valida y planifica, pero no carga datos.
-> - **Imagen Docker**: pesa 275 MB sin comprimir en `linux/arm64`; el objetivo es 350 MB
->   y el límite 450 MB. La medida es **sin** las dependencias que aún no están (pg-boss…). Las cifras de memoria en una Raspberry Pi están sin medir.
+> - **Imagen Docker**: pesa 279 MB sin comprimir en `linux/arm64`; el objetivo es 350 MB
+>   y el límite 450 MB. La medida es **sin** las dependencias que aún no están (el SDK de MCP…). Las cifras de memoria en una Raspberry Pi están sin medir.
 
 ## Módulos
 
@@ -114,6 +115,33 @@ todas las sesiones de esa cuenta; un enlace nuevo anula los anteriores.
 
 **Copias de seguridad**: todo el estado está en la base de datos (volumen `fogarr_db`) y
 en los adjuntos (volumen `fogarr_data`).
+
+- **Automática.** Cada noche a las 03:00 (`FOGARR_BACKUP_CRON`, en la zona horaria de
+  `TZ`; UTC si no se define) el servidor vuelca la base de datos en
+  `/data/backups/fogarr-<versión>-<fecha>.sql.gz` y conserva las 7 últimas
+  (`FOGARR_BACKUP_KEEP`). No incluye los adjuntos, y está en la misma máquina: copia el
+  volumen `fogarr_data` a otro sitio. Si la copia falla, hoy solo se ve en los registros
+  del contenedor (`docker compose logs app`).
+- **A mano**, con o sin adjuntos (estas no se borran solas):
+
+  ```bash
+  docker compose exec app fogarr backup --with-attachments
+  ```
+
+- **Antes de cada actualización** con cambios en la base de datos, el arranque hace un
+  volcado `pre-migrate-<versión anterior>-<fecha>.sql.gz` (se conservan 3).
+- **Restaurar**, con el servidor parado. La orden dice qué copia es, sobre qué base de
+  datos y qué va a borrar, y pide confirmación; si algo falla, la base de datos queda como
+  estaba. No admite copias de una versión posterior a la de la imagen:
+
+  ```bash
+  docker compose stop app
+  docker compose run --rm --no-deps --entrypoint fogarr app restore /data/backups/<fichero>
+  docker compose up -d app
+  ```
+
+Una copia contiene los datos de **todos** los hogares, sin cifrar: guárdala en un sitio
+privado.
 
 ## Aplicación móvil
 

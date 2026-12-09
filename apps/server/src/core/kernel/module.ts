@@ -25,11 +25,43 @@ export interface EventSubscription {
   mode?: "job" | "inline";
 }
 
+/** Lo que un trabajo sabe de la ejecución en curso (02-arquitectura-modular.md, apartado 6.11). */
+export interface JobRun {
+  /** Identificador del trabajo en la cola. */
+  id: string;
+  /** Número de intento, desde 1. */
+  attempt: number;
+  /** Se aborta cuando el proceso se apaga y el trabajo no ha terminado dentro del plazo. */
+  signal: AbortSignal;
+  /** El instante de esta ejecución. Un trabajo no llama a `new Date()` por su cuenta. */
+  now: Date;
+}
+
+/**
+ * Manejador de un trabajo. Debe ser IDEMPOTENTE: puede repetirse tras un fallo o un apagado.
+ * `payload` son solo identificadores y parámetros: nunca secretos, tokens ni contenido.
+ */
+export type JobHandler = (payload: unknown, run: JobRun) => Promise<void>;
+
 export interface JobDef {
   /** "<ownerId>.<nombre>". */
   name: string;
+  /** Expresión cron de cinco campos, en la zona horaria del proceso (`TZ`). Sin ella, el trabajo solo se encola. */
   cron?: string;
-  handler: () => Promise<(payload: unknown) => Promise<void>>;
+  handler: () => Promise<JobHandler>;
+  /** Reintentos tras el primer fallo, con espera creciente. Por defecto, 3. */
+  retryLimit?: number;
+  /** Espera antes del primer reintento, en segundos (se duplica en cada uno). Por defecto, 30. */
+  retryDelaySeconds?: number;
+  /** Tiempo máximo de una ejecución antes de darla por perdida y reintentarla. Por defecto, 900 s. */
+  expireInSeconds?: number;
+  /**
+   * Como mucho UNA ejecución en cola o en curso en toda la instancia, también con varios
+   * procesos. Por defecto, `true` si lleva `cron`.
+   */
+  exclusive?: boolean;
+  /** Si el servidor estaba parado a su hora, se ejecuta una vez al volver. Por defecto, `false`. */
+  catchUp?: boolean;
 }
 
 export interface CalendarItem {

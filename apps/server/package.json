@@ -30,6 +30,7 @@
     "hono": "catalog:",
     "kysely": "catalog:",
     "pg": "catalog:",
+    "pg-boss": "catalog:",
     "pino": "catalog:",
     "sharp": "catalog:",
     "use-intl": "catalog:",
