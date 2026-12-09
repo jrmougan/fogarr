@@ -1,0 +1,99 @@
+import type { Transaction } from "kysely";
+import type { HouseholdType, ModuleId } from "@fogarr/core/kernel";
+import { createId } from "@fogarr/core/lib/ids";
+import type { DB } from "@/core/db";
+
+// ÚNICO camino por el que nace una cuenta con contraseña: lo usan el asistente de instalación
+// (RF-NUC-02) y el registro (RF-NUC-10). Better Auth no crea usuarios (`disableSignUp`).
+
+export interface NewUserAccount {
+  userId: string;
+  name: string;
+  /** Ya normalizado: sin espacios y en minúsculas. */
+  email: string;
+  locale: string;
+  /** Hash scrypt de la contraseña (`hashPassword` de `@/core/auth`). */
+  passwordHash: string;
+  isInstanceAdmin: boolean;
+  now: Date;
+}
+
+/** Inserta el usuario y su cuenta de acceso con la forma de Better Auth (proveedor `credential`). */
+export async function insertUserAccount(trx: Transaction<DB>, account: NewUserAccount): Promise<void> {
+  const { userId, now } = account;
+  await trx
+    .insertInto("core_user")
+    .values({
+      id: userId,
+      name: account.name,
+      email: account.email,
+      locale: account.locale,
+      isInstanceAdmin: account.isInstanceAdmin,
+      createdAt: now,
+      updatedAt: now,
+    })
+    .execute();
+  await trx
+    .insertInto("core_account")
+    .values({
+      id: createId(),
+      userId,
+      // `accountId` = usuario: lo que Better Auth espera de una cuenta `credential`.
+      accountId: userId,
+      providerId: "credential",
+      password: account.passwordHash,
+      createdAt: now,
+      updatedAt: now,
+    })
+    .execute();
+}
+
+export interface NewOwnedHousehold {
+  id: string;
+  name: string;
+  type: HouseholdType;
+  timezone: string;
+  currency: string;
+  locale: string;
+  modules: readonly ModuleId[];
+  owner: { userId: string; displayName: string };
+  now: Date;
+}
+
+/** Inserta un hogar con su creador como `OWNER` activo y sus módulos iniciales. */
+export async function insertOwnedHousehold(trx: Transaction<DB>, household: NewOwnedHousehold): Promise<void> {
+  const { id, now, owner } = household;
+  await trx
+    .insertInto("core_household")
+    .values({
+      id,
+      name: household.name,
+      type: household.type,
+      timezone: household.timezone,
+      currency: household.currency,
+      locale: household.locale,
+      createdByUserId: owner.userId,
+      createdAt: now,
+      updatedAt: now,
+    })
+    .execute();
+  await trx
+    .insertInto("core_member")
+    .values({
+      id: createId(),
+      householdId: id,
+      userId: owner.userId,
+      displayName: owner.displayName,
+      role: "OWNER",
+      joinedAt: now,
+      createdAt: now,
+      updatedAt: now,
+    })
+    .execute();
+  if (household.modules.length > 0) {
+    await trx
+      .insertInto("core_household_module")
+      .values(household.modules.map((moduleId) => ({ householdId: id, moduleId, enabled: true, enabledAt: now })))
+      .execute();
+  }
+}

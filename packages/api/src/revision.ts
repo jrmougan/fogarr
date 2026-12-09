@@ -5,7 +5,7 @@
  * se anota en `packages/api/CHANGES.md` y se regenera `openapi.json`.
  */
 export const API_VERSION = 1;
-export const API_REVISION = 3;
+export const API_REVISION = 4;
 
 /** El servidor más antiguo con el que esta aplicación sabe trabajar. */
 export const MIN_SERVER_REVISION = 1;

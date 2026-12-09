@@ -93,3 +93,45 @@ export function useSetModule() {
   const invalidate = useInvalidateCore();
   return useMutation(api.modules.set.mutationOptions({ onSuccess: invalidate }));
 }
+
+/** Invitaciones del hogar (`contract.core.invites.list`); nunca traen el token. */
+export function useInvites(householdId: string) {
+  const api = useCoreApi();
+  return useQuery(api.invites.list.queryOptions({ input: { householdId } }));
+}
+
+/** Crea un enlace de invitación (`contract.core.invites.create`): la respuesta trae el token, una vez. */
+export function useCreateInvite() {
+  const api = useCoreApi();
+  const invalidate = useInvalidateCore();
+  return useMutation(api.invites.create.mutationOptions({ onSuccess: invalidate }));
+}
+
+/** Revoca una invitación (`contract.core.invites.revoke`). */
+export function useRevokeInvite() {
+  const api = useCoreApi();
+  const invalidate = useInvalidateCore();
+  return useMutation(api.invites.revoke.mutationOptions({ onSuccess: invalidate }));
+}
+
+/**
+ * Vista previa de una invitación (`contract.core.invites.preview`): no consume usos. No se
+ * guarda entre visitas (`gcTime: 0`): la respuesta depende de si hay sesión.
+ */
+export function useInvitePreview(token: string) {
+  const api = useCoreApi();
+  return useQuery(api.invites.preview.queryOptions({ input: { token }, staleTime: 0, gcTime: 0, retry: false }));
+}
+
+/** Canjea una invitación con la sesión abierta (`contract.core.invites.claim`). */
+export function useClaimInvite() {
+  const api = useCoreApi();
+  const invalidate = useInvalidateCore();
+  return useMutation(api.invites.claim.mutationOptions({ onSuccess: invalidate }));
+}
+
+/** Crea una cuenta (`contract.core.registration.register`). No abre sesión. */
+export function useRegister() {
+  const api = useCoreApi();
+  return useMutation(api.registration.register.mutationOptions());
+}

@@ -175,7 +175,13 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
       .where("householdId", "=", householdId)
       .orderBy("id")
       .execute();
-    return JSON.stringify({ household: await householdRow(householdId), members, modules: await moduleRows(householdId) });
+    const invites = await integrationDb()
+      .selectFrom("core_household_invite")
+      .select(["id", "role", "usedCount", "revokedAt", "updatedAt"])
+      .where("householdId", "=", householdId)
+      .orderBy("id")
+      .execute();
+    return JSON.stringify({ household: await householdRow(householdId), members, modules: await moduleRows(householdId), invites });
   }
 
   // Ana: administradora de la instancia y OWNER de «Casa A». Berta: OWNER de «Casa B».
@@ -190,6 +196,8 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
   let casaB = "";
   let personalA = "";
   const members: Record<"ana" | "dani" | "carlos" | "eva" | "berta", string> = { ana: "", dani: "", carlos: "", eva: "", berta: "" };
+  /** Una invitación REAL y válida de Casa A: las rutas de invitación se recorren con su identificador. */
+  let inviteA = "";
 
   beforeAll(async () => {
     database = await useFreshDatabase("fogarr_households");
@@ -218,6 +226,10 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
     expect(created.status).toBe(201);
     casaB = String(created.json?.["id"]);
     members.berta = (await integrationDb().selectFrom("core_member").select("id").where("householdId", "=", casaB).executeTakeFirstOrThrow()).id;
+
+    const invited = await ana.send("POST", H(casaA, "/invites"), { expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString() });
+    expect(invited.status).toBe(201);
+    inviteA = String(invited.json?.["id"]);
   });
 
   afterAll(async () => {
@@ -234,6 +246,7 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
         .replace("{householdId}", householdId)
         .replace("{memberId}", members.carlos)
         .replace("{moduleId}", "lists")
+        .replace("{inviteId}", inviteA)
         .replace(/\{[A-Za-z]+\}/g, "x");
 
     /** Cuerpos VÁLIDOS de las escrituras del núcleo: que la validación no tape la comprobación. */
@@ -244,6 +257,8 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
       "core.members.update": { displayName: "Intruso", role: "LIMITED" },
       "core.members.remove": { anonymize: true },
       "core.modules.set": { enabled: false },
+      "core.invites.create": { expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(), role: "ADMIN", maxUses: 50 },
+      "core.invites.revoke": {},
     };
 
     it("el contrato tiene rutas de hogar del núcleo y de todos los módulos", () => {
@@ -275,6 +290,7 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
             // Nada del hogar asoma en la respuesta.
             expect(foreign.text, label).not.toContain("Casa A");
             expect(foreign.text, label).not.toContain(casaA);
+            expect(foreign.text, label).not.toContain(inviteA);
           }
         }
       }

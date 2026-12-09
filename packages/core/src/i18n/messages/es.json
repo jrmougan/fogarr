@@ -44,7 +44,11 @@
       "typeHint": {
         "HOME": "Para quienes viven juntos: todos los módulos disponibles",
         "GROUP": "Para compartir gastos y listas sin vida doméstica común: compañeros de piso, amigos"
-      }
+      },
+      "haveInvite": "Tengo una invitación",
+      "inviteField": "Enlace o código de la invitación",
+      "inviteOpen": "Abrir invitación",
+      "inviteMalformed": "Eso no parece un enlace de invitación. Pega el enlace completo que te han enviado"
     },
     "member": {
       "former": "Antiguo miembro",
@@ -130,7 +134,17 @@
       "signingIn": "Entrando…",
       "signOut": "Cerrar sesión",
       "invalidCredentials": "Correo o contraseña incorrectos",
-      "tooManyAttempts": "Demasiados intentos. Espera unos minutos y vuelve a probar"
+      "tooManyAttempts": "Demasiados intentos. Espera unos minutos y vuelve a probar",
+      "createAccount": "Crear cuenta",
+      "creatingAccount": "Creando la cuenta…",
+      "registerTitle": "Crear una cuenta",
+      "registerIntro": "Tendrás un hogar personal, solo para ti, además de los hogares a los que te inviten",
+      "name": "Tu nombre",
+      "passwordHint": "Entre 10 y 128 caracteres",
+      "haveAccount": "Ya tengo cuenta",
+      "registerFollowUp": "No hemos podido abrir la sesión con esos datos. Si ya tenías una cuenta con ese correo, inicia sesión con tu contraseña",
+      "registrationClosed": "Esta instalación no admite cuentas nuevas. Si ya tienes una, inicia sesión",
+      "registrationInviteOnly": "Para crear una cuenta en esta instalación hace falta un enlace de invitación"
     },
     "setup": {
       "title": "Instalación de fogarr",
@@ -192,7 +206,59 @@
       "leaveBody": "Dejarás de ver este hogar. Lo que hayas registrado se conserva con tu nombre",
       "leave": "Salir del hogar",
       "leaveConfirm": "¿Salir de {name}?",
-      "personalNotice": "El hogar personal no se puede archivar ni abandonar"
+      "personalNotice": "El hogar personal no se puede archivar ni abandonar",
+      "invites": "Invitaciones"
+    },
+    "invite": {
+      "intro": "Crea un enlace y envíaselo a la persona que quieres invitar. Quien lo abra podrá crear su cuenta o entrar con la que ya tiene",
+      "personalNotice": "El hogar personal no admite invitaciones",
+      "archivedNotice": "Con el hogar archivado no se crean invitaciones. Puedes revocar las que siguen abiertas",
+      "createTitle": "Nueva invitación",
+      "role": "Rol que tendrá",
+      "expiresIn": "Caduca en",
+      "days": "{count, plural, one {# día} other {# días}}",
+      "maxUses": "Número de usos",
+      "create": "Crear enlace",
+      "creating": "Creando…",
+      "linkTitle": "Enlace de invitación",
+      "linkOnce": "Copia el enlace ahora: no se volverá a mostrar. Quien lo tenga puede unirse al hogar hasta que caduque o lo revoques",
+      "link": "Enlace",
+      "copy": "Copiar enlace",
+      "copied": "Enlace copiado",
+      "listTitle": "Invitaciones creadas",
+      "empty": "Todavía no hay invitaciones",
+      "summary": "{role} · {used} de {max} usos · caduca el {date}",
+      "createdBy": "Creada por {name}",
+      "revoke": "Revocar",
+      "revokeOf": "Revocar la invitación {prefix}",
+      "revokeTitle": "¿Revocar la invitación {prefix}?",
+      "revokeBody": "El enlace dejará de servir de inmediato. Quien ya se unió con él sigue en el hogar",
+      "status": {
+        "VALID": "Activa",
+        "REVOKED": "Revocada",
+        "EXPIRED": "Caducada",
+        "EXHAUSTED": "Agotada"
+      },
+      "pageTitle": "Invitación a un hogar",
+      "checking": "Comprobando la invitación…",
+      "anonymousIntro": "Te han invitado a un hogar de fogarr. Inicia sesión o crea tu cuenta para ver los detalles y unirte",
+      "anonymousClosedIntro": "Te han invitado a un hogar de fogarr. Inicia sesión para ver los detalles y unirte",
+      "signInToJoin": "Iniciar sesión",
+      "invitedTo": "{name} te invita a {household}",
+      "invitedToUnknown": "Te han invitado a {household}",
+      "details": "{type} · entrarás como {role}",
+      "join": "Unirme al hogar",
+      "joining": "Uniéndote…",
+      "alreadyMember": "Ya eres miembro de este hogar",
+      "goToHousehold": "Ir al hogar",
+      "goToHouseholds": "Ir a mis hogares",
+      "invalid": {
+        "notFound": "Este enlace de invitación no existe. Comprueba que lo has copiado completo",
+        "revoked": "Esta invitación se ha revocado. Pide un enlace nuevo a quien te invitó",
+        "expired": "Esta invitación ha caducado. Pide un enlace nuevo a quien te invitó",
+        "exhausted": "Esta invitación ya se ha usado. Pide un enlace nuevo a quien te invitó",
+        "closed": "Este hogar ya no admite miembros nuevos"
+      }
     }
   },
   "common": {
@@ -223,6 +289,13 @@
     "HOUSEHOLD_FULL": "El hogar ha alcanzado el máximo de miembros",
     "MODULE_NOT_ALLOWED": "Este tipo de hogar no admite ese módulo",
     "FEATURE_DISABLED": "Esta función no está disponible",
+    "INVITE_REVOKED": "Esta invitación se ha revocado",
+    "INVITE_EXPIRED": "Esta invitación ha caducado",
+    "INVITE_EXHAUSTED": "Esta invitación ya se ha usado",
+    "INVITE_CLOSED": "El hogar ya no admite nuevos miembros",
+    "MEMBER_REMOVED": "Necesitas una invitación nueva para volver a este hogar",
+    "REGISTRATION_CLOSED": "En esta instalación solo el administrador crea cuentas",
+    "INVITE_REQUIRED": "Para crear una cuenta hace falta una invitación válida",
     "unknown": "Ha ocurrido un error inesperado"
   }
 }

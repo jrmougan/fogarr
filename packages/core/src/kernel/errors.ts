@@ -45,6 +45,17 @@ export class PolicyError extends DomainError {
   }
 }
 
+/** Denegación por una regla de la instancia, con código propio (p. ej. REGISTRATION_CLOSED). */
+export class DeniedError extends DomainError {
+  readonly status = 403;
+  readonly code: string;
+
+  constructor(code: string, message: string, data?: Record<string, unknown>) {
+    super(message, data);
+    this.code = code;
+  }
+}
+
 /** Función apagada en esta instancia o todavía no disponible (p. ej. los hogares efímeros). */
 export class FeatureDisabledError extends DomainError {
   readonly status = 403;

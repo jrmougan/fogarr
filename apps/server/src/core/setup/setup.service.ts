@@ -15,6 +15,7 @@ import { createId } from "@fogarr/core/lib/ids";
 import { getRootDb } from "@/core/db/root";
 import { isTimeZone } from "@/core/households";
 import { clientKey, consumeRateLimit, SETUP_RULE } from "@/core/rate-limit";
+import { insertOwnedHousehold, insertUserAccount } from "@/core/users";
 
 /** Bloqueo consultivo del asistente: «setup» en ASCII (0x7365747570). Distinto del migrador. */
 const SETUP_LOCK_KEY = "495891182960";
@@ -95,63 +96,38 @@ export async function runSetup(input: SetupRunInput, options: SetupOptions): Pro
       const existing = await trx.selectFrom("core_user").select("id").limit(1).executeTakeFirst();
       if (existing) throw new PolicyError("SETUP_ALREADY_DONE", "La instalación ya se ha completado");
 
-      await trx
-        .insertInto("core_user")
-        .values({ id: ids.userId, name: input.name, email: input.email, locale, isInstanceAdmin: true, createdAt: now, updatedAt: now })
-        .execute();
-      // Cuenta de acceso con la forma de Better Auth: proveedor `credential`, `accountId` = usuario.
-      await trx
-        .insertInto("core_account")
-        .values({
-          id: createId(),
-          userId: ids.userId,
-          accountId: ids.userId,
-          providerId: "credential",
-          password: passwordHash,
-          createdAt: now,
-          updatedAt: now,
-        })
-        .execute();
-
-      const households: Array<{ id: string; name: string; type: HouseholdType; modules: ModuleId[] }> = [
-        { id: ids.personalHouseholdId, name: options.personalHouseholdName, type: "PERSONAL", modules: personalModules },
-        { id: ids.householdId, name: input.household.name, type: "HOME", modules: homeModules },
-      ];
-      for (const household of households) {
-        await trx
-          .insertInto("core_household")
-          .values({
-            id: household.id,
-            name: household.name,
-            type: household.type,
-            timezone,
-            currency,
-            locale,
-            createdByUserId: ids.userId,
-            createdAt: now,
-            updatedAt: now,
-          })
-          .execute();
-        await trx
-          .insertInto("core_member")
-          .values({
-            id: createId(),
-            householdId: household.id,
-            userId: ids.userId,
-            displayName: input.name,
-            role: "OWNER",
-            joinedAt: now,
-            createdAt: now,
-            updatedAt: now,
-          })
-          .execute();
-        if (household.modules.length > 0) {
-          await trx
-            .insertInto("core_household_module")
-            .values(household.modules.map((moduleId) => ({ householdId: household.id, moduleId, enabled: true, enabledAt: now })))
-            .execute();
-        }
-      }
+      await insertUserAccount(trx, {
+        userId: ids.userId,
+        name: input.name,
+        email: input.email,
+        locale,
+        passwordHash,
+        isInstanceAdmin: true,
+        now,
+      });
+      const owner = { userId: ids.userId, displayName: input.name };
+      await insertOwnedHousehold(trx, {
+        id: ids.personalHouseholdId,
+        name: options.personalHouseholdName,
+        type: "PERSONAL",
+        timezone,
+        currency,
+        locale,
+        modules: personalModules,
+        owner,
+        now,
+      });
+      await insertOwnedHousehold(trx, {
+        id: ids.householdId,
+        name: input.household.name,
+        type: "HOME",
+        timezone,
+        currency,
+        locale,
+        modules: homeModules,
+        owner,
+        now,
+      });
     });
   // TODO(core/events): emitir `core.household.created` cuando exista el bus de eventos (RF-NUC-21).
   return ids;

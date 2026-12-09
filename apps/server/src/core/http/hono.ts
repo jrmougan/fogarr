@@ -38,6 +38,8 @@ export function createHttpPieces({ env, logger, translator, defaultLocale }: Htt
     await next();
     // Solo la API: los estáticos no aportan nada al registro. Nunca la cadena de consulta
     // (puede llevar códigos de un solo uso).
+    // El token de una invitación no llega aquí: `/i/{token}` es una ruta de la web (no se
+    // registra) y la API lo recibe en el cuerpo.
     // TODO(core/http): redactar los segmentos con token (feed ICS) cuando existan esas rutas.
     if (!c.req.path.startsWith("/api/") || c.req.path === "/api/health") return;
     logger.info(
@@ -69,8 +71,9 @@ export function createHttpPieces({ env, logger, translator, defaultLocale }: Htt
   };
 
   /**
-   * CSRF de `/api/auth/*` (Better Auth): origen propio en TODA mutación, con o sin cookie, y
-   * cuerpo JSON. Se suma a la comprobación de origen del propio Better Auth.
+   * CSRF de `/api/auth/*` (Better Auth) y de las rutas solo web del contrato que crean una
+   * cuenta o unen a un hogar: origen propio en TODA mutación, con o sin cookie, y cuerpo
+   * JSON. En `/api/auth/*` se suma a la comprobación de origen del propio Better Auth.
    */
   const authCsrfGuard: MiddlewareHandler = async (c, next) => {
     const verdict = checkCsrf(c.req.raw, env.publicOrigin, { always: true });

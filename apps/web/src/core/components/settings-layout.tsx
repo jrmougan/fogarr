@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { useTranslations } from "use-intl";
 import { can, type HouseholdView } from "@/core/household";
+import { canSeeInvites } from "./settings-invites-page";
 
 const tabClass =
   "flex min-h-11 items-center rounded-card px-3 text-sm whitespace-nowrap text-muted hover:bg-surface hover:text-text data-[status=active]:bg-surface data-[status=active]:font-medium data-[status=active]:text-primary";
@@ -28,6 +29,13 @@ export function SettingsLayout({ household, children }: { household: HouseholdVi
               {t("core.settings.members")}
             </Link>
           </li>
+          {canSeeInvites(household) ? (
+            <li>
+              <Link to="/h/$householdId/settings/invites" params={params} className={tabClass}>
+                {t("core.settings.invites")}
+              </Link>
+            </li>
+          ) : null}
           {can(household, "core.household.manageModules") ? (
             <li>
               <Link to="/h/$householdId/settings/modules" params={params} className={tabClass}>

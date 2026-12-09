@@ -41,15 +41,27 @@ export function householdNotWritable(): PolicyError {
   return new PolicyError("HOUSEHOLD_NOT_WRITABLE", "El hogar está archivado");
 }
 
+export interface RequirePermissionOptions {
+  /**
+   * El permiso vale también con el hogar archivado. Solo para las excepciones que nombra la
+   * especificación y que no caben en `ARCHIVED_WRITE_PERMISSIONS` porque comparten clave con
+   * una escritura que sí se bloquea: listar y revocar invitaciones (RF-NUC-46).
+   */
+  evenArchived?: boolean;
+}
+
 /**
  * Primera línea de toda función pública de escritura de un servicio. Lanza `ForbiddenError`
  * (403) si el miembro no tiene el permiso, o 409 `HOUSEHOLD_NOT_WRITABLE` si lo tendría pero
  * el hogar está archivado.
  */
-export function requirePermission(ctx: HouseholdContext, permission: string): void {
+export function requirePermission(ctx: HouseholdContext, permission: string, options: RequirePermissionOptions = {}): void {
   const denial = ctx.denial(permission);
   if (denial === null) return;
-  if (denial === "archived") throw householdNotWritable();
+  if (denial === "archived") {
+    if (options.evenArchived) return;
+    throw householdNotWritable();
+  }
   throw new ForbiddenError("Sin permiso", { permission });
 }
 

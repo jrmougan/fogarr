@@ -16,6 +16,13 @@ export interface FetchHandler {
   handle(request: Request): Response | Promise<Response>;
 }
 
+/**
+ * Rutas del contrato que solo usa la web y que crean una cuenta o unen a un hogar: exigen el
+ * origen propio en TODA petición, lleve o no cookie, igual que `/api/auth/*`. El resto de
+ * `/api/v1` solo lo exige cuando hay cookie (la aplicación y las claves de API no la llevan).
+ */
+export const WEB_ONLY_API_ROUTES: readonly string[] = ["/api/v1/register", "/api/v1/invites/preview", "/api/v1/invites/claim"];
+
 /** Un inicio de sesión son unos cientos de bytes: nada bajo `/api/auth` necesita más. */
 const AUTH_MAX_BODY_BYTES = 16 * 1024;
 
@@ -66,6 +73,7 @@ export function createApp({ env, auth, apiHandler, mcp, health, http }: AppDeps)
   //    Ningún middleware anterior lee el cuerpo de la petición: oRPC lo lee una sola vez.
   app.use("/api/v1/*", bodyLimit({ maxSize: env.maxRequestBytes, onError: http.payloadTooLarge }));
   app.use("/api/v1/*", http.csrfGuard);
+  for (const path of WEB_ONLY_API_ROUTES) app.use(path, http.authCsrfGuard);
   app.use("/api/v1/*", async (c, next) => {
     // Cabeceras que la API pide añadir a la respuesta: las `Set-Cookie` de la sesión.
     const responseHeaders = new Headers();

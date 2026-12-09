@@ -18,6 +18,17 @@ export const SIGN_IN_RULE: RateLimitRule = { limit: 10, windowMs: 5 * 60_000 };
 /** Asistente de instalación: mismo tope por IP (RNF-NUC-02). */
 export const SETUP_RULE: RateLimitRule = { limit: 10, windowMs: 5 * 60_000 };
 
+/** Canje de invitaciones: 10 por IP en 10 minutos (docs/spec/01-nucleo.md, RF-NUC-48). */
+export const INVITE_CLAIM_RULE: RateLimitRule = { limit: 10, windowMs: 10 * 60_000 };
+/**
+ * Vista previa de una invitación (pública): 30 por IP en 10 minutos. Más holgado que el canje
+ * porque la página `/i/{token}` la pide en cada visita; con 256 bits de token, el límite
+ * frena el abuso, no una búsqueda por fuerza bruta.
+ */
+export const INVITE_PREVIEW_RULE: RateLimitRule = { limit: 30, windowMs: 10 * 60_000 };
+/** Registro: 10 intentos por IP en 10 minutos (RNF-NUC-02). */
+export const REGISTER_RULE: RateLimitRule = { limit: 10, windowMs: 10 * 60_000 };
+
 /**
  * Clave de cliente a partir de su IP. IPv6 se agrupa por /64 (un mismo cliente dispone de
  * todo el prefijo) y una IPv4 incrustada en IPv6 cuenta como esa IPv4. Sin IP conocida

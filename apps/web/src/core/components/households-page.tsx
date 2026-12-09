@@ -1,8 +1,10 @@
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
+import { useState, type FormEvent } from "react";
 import { useTranslations } from "use-intl";
 import { useHouseholds } from "@fogarr/core/client";
 import type { HouseholdSummary } from "@fogarr/core/contract";
-import { Button, Icon } from "@/ui";
+import { parseInviteToken } from "@fogarr/core/kernel";
+import { Button, Card, Icon, TextField } from "@/ui";
 import { AppHeader } from "./app-header";
 import { OfflineBanner } from "./offline-banner";
 
@@ -38,9 +40,38 @@ function HouseholdList({ title, items, testId }: { title: string; items: readonl
   );
 }
 
+/** «Tengo una invitación» (RF-NUC-23): se pega el enlace o el código y se abre su página. */
+function InviteEntry() {
+  const t = useTranslations();
+  const navigate = useNavigate();
+  const [text, setText] = useState("");
+  const [malformed, setMalformed] = useState(false);
+  function submit(event: FormEvent<HTMLFormElement>): void {
+    event.preventDefault();
+    const token = parseInviteToken(text);
+    setMalformed(token === null);
+    if (token) void navigate({ to: "/i/$token", params: { token } });
+  }
+  return (
+    <Card title={t("core.household.haveInvite")}>
+      <form className="flex flex-col gap-3" onSubmit={submit} data-testid="invite-entry">
+        <TextField label={t("core.household.inviteField")} value={text} onChange={(event) => setText(event.target.value)} required autoComplete="off" spellCheck={false} />
+        {malformed ? (
+          <p role="alert" className="text-sm text-danger">
+            {t("core.household.inviteMalformed")}
+          </p>
+        ) : null}
+        <Button type="submit" variant="secondary" className="self-start">
+          {t("core.household.inviteOpen")}
+        </Button>
+      </form>
+    </Card>
+  );
+}
+
 /**
  * Selector de hogares (RF-NUC-23): los hogares en los que el usuario es miembro activo,
- * con los archivados aparte, y la entrada para crear uno.
+ * con los archivados aparte, la entrada para crear uno y «Tengo una invitación».
  */
 export function HouseholdsPage() {
   const t = useTranslations();
@@ -74,6 +105,7 @@ export function HouseholdsPage() {
             {t("core.household.create")}
           </Link>
         </Button>
+        <InviteEntry />
       </main>
     </div>
   );
