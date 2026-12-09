@@ -26,10 +26,12 @@
     "@paralleldrive/cuid2": "catalog:",
     "bcryptjs": "catalog:",
     "better-auth": "catalog:",
+    "file-type": "catalog:",
     "hono": "catalog:",
     "kysely": "catalog:",
     "pg": "catalog:",
     "pino": "catalog:",
+    "sharp": "catalog:",
     "use-intl": "catalog:",
     "zod": "catalog:"
   },

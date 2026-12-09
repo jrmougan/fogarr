@@ -1,3 +1,4 @@
+import { contentHeaders, listFor, openStream, remove as removeAttachment, upload } from "@/core/attachments";
 import { getServerMeta } from "@/core/config";
 import {
   createHousehold,
@@ -79,7 +80,15 @@ export const coreRouter = api.core.router({
   },
   me: {
     get: api.core.me.get.handler(({ context }) => getMe(requiredActor(context.actor))),
-    update: api.core.me.update.handler(({ input, context }) => updateMe(requiredActor(context.actor), input, { now: context.deps.now() })),
+    update: api.core.me.update.handler(({ input, context }) => {
+      const actor = requiredActor(context.actor);
+      const now = context.deps.now();
+      return updateMe(actor, input, {
+        now,
+        // El avatar con imagen es un adjunto del hogar PERSONAL: se enlaza con su contexto.
+        householdContext: async (householdId) => (await context.deps.loadHouseholdContext(actor, householdId, now)).ctx,
+      });
+    }),
     changePassword: api.core.me.changePassword.handler(async ({ input, context }) => {
       const { auth } = context.deps;
       // La sesión que hace el cambio es la única que sobrevive: hace falta saber cuál es.
@@ -161,6 +170,27 @@ export const coreRouter = api.core.router({
         clientIp: context.clientIp,
         now: deps.now(),
       });
+    }),
+  },
+  attachments: {
+    upload: api.core.attachments.upload.handler(({ input, context }) =>
+      upload(context.ctx, input.file, { title: input.title, idempotencyKey: context.request.headers.get("idempotency-key") }),
+    ),
+    list: api.core.attachments.list.handler(async ({ input, context }) => ({
+      items: await listFor(context.ctx, { moduleId: input.refModule, entityType: input.refType, entityId: input.refId }, input.role),
+      nextCursor: null,
+    })),
+    content: api.core.attachments.content.handler(async ({ input, context }) => {
+      const opened = await openStream(context.ctx, input.attachmentId, input.variant ?? "original");
+      // El `Content-Type` sale del tipo almacenado (lista cerrada), nunca de lo que dijo quien lo subió.
+      return {
+        headers: contentHeaders(opened.originalName, opened.mimeType),
+        body: new File([opened.blob], opened.fileName, { type: opened.mimeType }),
+      };
+    }),
+    remove: api.core.attachments.remove.handler(async ({ input, context }) => {
+      await removeAttachment(context.ctx, input.attachmentId);
+      return { id: input.attachmentId, removed: true as const };
     }),
   },
   modules: {

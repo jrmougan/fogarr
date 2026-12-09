@@ -204,7 +204,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   SSO, emparejamiento de dispositivos y claves de API (`resolveActor` rechaza todo
   `Authorization: Bearer`), y desactivar usuarios (la columna existe y `resolveActor` la
   respeta, pero nadie la escribe). La aplicación móvil no tiene sesión.
-- **Cuenta**: existen el perfil (`core.me.update`: nombre, avatar de UN emoji e idioma), el
+- **Cuenta**: existen el perfil (`core.me.update`: nombre, avatar de UN emoji o de una imagen e idioma), el
   cambio de contraseña (`core.me.changePassword`: sesión web, contraseña actual, límite por
   usuario; cierra las demás sesiones) y el restablecimiento con un enlace de un solo uso
   (`core.passwordReset.complete`), todo en `core/users/` y sin abrir rutas de Better Auth
@@ -212,7 +212,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   lo genera `fogarr user reset-password <correo>`: NO se envía por correo, no hay «he
   olvidado la contraseña» ni `/admin/users`. Su token va en el fragmento de la URL y la
   base de datos guarda el sha256 en `core_verification`. Faltan también: cambiar el correo,
-  avatar con imagen (adjuntos), «Desvincular también todos los dispositivos», sesiones
+  «Desvincular también todos los dispositivos», sesiones
   activas (RF-NUC-14), el idioma de las notificaciones, borrar la cuenta y el resto de
   secciones de `/account`.
 - **Hogares, miembros y módulos por hogar**: existen (API revisión 3 y web: `/households`,
@@ -232,11 +232,24 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   aceptar invitaciones desde la aplicación. `/i/{token}` lleva el token en la URL de la web:
   un proxy inverso que registre rutas lo verá (el servidor solo registra `/api/*`).
 - Servicios del núcleo sin implementar: eventos, trabajos (pg-boss; `@/core/jobs` es un
-  hueco con el ciclo de vida), tiempo real, sincronización, adjuntos, recordatorios,
+  hueco con el ciclo de vida), tiempo real, sincronización, recordatorios,
   notificaciones, calendario, actividad, costes, búsqueda, MCP (`/api/mcp` responde 404),
-  idempotencia y el límite de peticiones GENERAL (`@/core/rate-limit` solo lo aplican hoy
-  el inicio de sesión, el asistente, el registro y la vista previa y el canje de invitaciones). El asistente crea los hogares sin emitir
+  idempotencia GENERAL (solo la subida de adjuntos) y el límite de peticiones GENERAL (`@/core/rate-limit` solo lo aplican hoy
+  el inicio de sesión, el asistente, el registro, la vista previa y el canje de invitaciones y la subida de adjuntos). El asistente crea los hogares sin emitir
   `core.household.created` (no hay bus de eventos).
+- **Adjuntos** (`@/core/attachments`, API revisión 6): existen la subida (`multipart`, tipo
+  por contenido con `file-type`, imágenes recodificadas a WebP con `sharp` y miniatura), la
+  descarga con control de acceso, la lista por entidad, el borrado lógico y, solo como
+  servicio, `link`, `unlink`, `listFor`, `listForMany`, `openStream` y `copyToHousehold`.
+  Ficheros en `${FOGARR_DATA_DIR}/attachments/<householdId>/<aaaa>/<mm>/<id>.<ext>` (en
+  desarrollo hay que fijar `FOGARR_DATA_DIR` a una carpeta escribible). Único consumidor:
+  la imagen de perfil (`me.update` con `imageAttachmentId`, en el hogar personal); ningún
+  módulo adjunta nada todavía. Faltan: la PURGA planificada (`purgeAttachments` existe y
+  NADIE la llama: lo borrado y lo huérfano se queda en disco), la cuota por hogar (v1), las
+  rutas HTTP `link`/`unlink`, `<AttachmentGallery>`, HEIC, el progreso de la subida, los
+  eventos `core.attachment.*` y la aplicación. La subida NO va en flujo al disco: el cuerpo
+  entero (acotado por `bodyLimit`, `FOGARR_MAX_UPLOAD_MB` + 1 MiB) pasa por memoria.
+  `Idempotency-Key` solo lo atiende la subida de adjuntos y sus claves no caducan.
 - Órdenes de la CLI pendientes: `worker`, `backup`, `restore`, `user create`,
   `user set-admin`, `household` (de `user` solo existe `reset-password`).
 - Las migraciones de los módulos son mínimas (de una a tres tablas por módulo); el resto
@@ -261,17 +274,18 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   sin recarga automática cuando falla la carga de un fragmento tras una actualización; un único bloque de JavaScript inicial de unos 680 kB sin trocear por
   biblioteca.
 - Aplicación: la base SQLite local (`core/db`) no la abre nadie todavía.
-- Trazabilidad: `pnpm spec:check` da 31 de 439 (todos del núcleo). El informe cuenta
+- Trazabilidad: `pnpm spec:check` da 38 de 439 (todos del núcleo). El informe cuenta
   «tiene al menos una prueba»: la mayoría de esos requisitos están cubiertos solo en parte
   y sus pruebas lo dicen entre paréntesis en el título (`RF-NUC-24 (sin moneda): …`).
   Política de IA para contribuciones y formularios de incidencias: no existen; se añadirán
   cuando haya colaboradores externos.
 - El importador de killbill solo tiene opciones, fases, simulación, parte del control
   previo e informe; no transforma ni carga datos.
-- Imagen Docker: 254 MB (arm64), ya con Better Auth; objetivo 350 MB, límite 450 MB.
-  Memoria en reposo: 94 MiB (arm64). En amd64 falta volver a medir (antes de Better Auth:
-  229 MB). Aún sin pg-boss, `sharp` ni el SDK de MCP (`docs/arquitectura/01-stack.md`,
-  apartado 6).
+- Imagen Docker: 275 MB (arm64), ya con Better Auth y `sharp` (sus binarios nativos y
+  libvips son 19 MB); objetivo 350 MB, límite 450 MB. Memoria en reposo: 96 MiB (arm64;
+  116 MiB tras procesar una imagen). En amd64 falta volver a medir (antes de Better Auth:
+  229 MB) y `sharp` no se ha ejecutado ahí. Aún sin pg-boss ni el SDK de MCP
+  (`docs/arquitectura/01-stack.md`, apartado 6).
 - La web NO lleva *service worker* ni funciona sin conexión, **por diseño** (`01-stack.md`,
   apartado 2): no es un pendiente.
 

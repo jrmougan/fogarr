@@ -30,16 +30,28 @@ RUN pnpm --filter @fogarr/web build && pnpm --filter @fogarr/server build
 # `mysql2` del catálogo es opcional (`--no-optional`): fogarr no instala ninguno de los dos.
 # En el árbol solo queda lo que el servidor importa (`build.mjs` lo comprueba): las
 # migraciones las aplica la propia CLI `fogarr` con `pg`, sin herramientas aparte.
+#
+# `sharp` (adjuntos) trae su binario y libvips como dependencias OPCIONALES por plataforma
+# (`@img/sharp-linux-<arch>` y `@img/sharp-libvips-linux-<arch>`), que `--no-optional` deja
+# fuera: se copian del árbol de `build` (pnpm instaló ahí solo los de ESTA arquitectura y
+# glibc) a `node_modules/@img`, donde `sharp` los resuelve. La última línea rompe el build si
+# `sharp` no carga o no sabe escribir WebP.
 FROM build AS deps
 COPY docker/prune-node-modules.sh /usr/local/bin/prune-node-modules.sh
 RUN pnpm --filter @fogarr/server deploy --prod --no-optional --legacy /out \
- && sh /usr/local/bin/prune-node-modules.sh /out/node_modules
+ && sh /usr/local/bin/prune-node-modules.sh /out/node_modules \
+ && mkdir -p /out/node_modules/@img \
+ && cp -RL /repo/node_modules/@img/sharp-* /out/node_modules/@img/ \
+ && cd /out \
+ && node -e "require('sharp')({create:{width:8,height:8,channels:3,background:'#fff'}}).webp().toBuffer().then((b)=>{if(b.subarray(8,12).toString()!=='WEBP')process.exit(1)})"
 
 # Igual, con las opcionales (`mysql2`), para la imagen `importer`.
 FROM build AS deps-importer
 COPY docker/prune-node-modules.sh /usr/local/bin/prune-node-modules.sh
 RUN pnpm --filter @fogarr/server deploy --prod --legacy /out \
- && sh /usr/local/bin/prune-node-modules.sh /out/node_modules
+ && sh /usr/local/bin/prune-node-modules.sh /out/node_modules \
+ && cd /out \
+ && node -e "require('sharp')({create:{width:8,height:8,channels:3,background:'#fff'}}).webp().toBuffer().then((b)=>{if(b.subarray(8,12).toString()!=='WEBP')process.exit(1)})"
 
 # ---- node: de la imagen oficial solo se usa el binario --------------------------------
 FROM node:24-bookworm-slim AS node

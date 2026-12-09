@@ -1,3 +1,4 @@
+import path from "node:path";
 import { defineConfig, devices } from "@playwright/test";
 import { ADMIN_STATE } from "./e2e/support/account";
 
@@ -30,6 +31,8 @@ export const SERVER_ENV = {
   // una prueba que inicia sesión varias veces se presenta con su propia IP
   // (`X-Forwarded-For`), que el servidor solo acepta con esto.
   FOGARR_TRUST_PROXY: "true",
+  // Los adjuntos de estas pruebas se guardan en una carpeta desechable (por defecto es `/data`).
+  FOGARR_DATA_DIR: path.resolve(import.meta.dirname, "test-results/data"),
   // Valores solo para estas pruebas.
   FOGARR_SECRET: "e2e-0123456789abcdef0123456789abcdef0123456789",
   DATABASE_URL: process.env["DATABASE_URL"] ?? "postgresql://fogarr:e2e-only-0123456789@127.0.0.1:5432/fogarr_e2e",

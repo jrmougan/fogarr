@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import type { AnyContractProcedure } from "@orpc/contract";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { contract } from "@fogarr/api/contract";
@@ -23,6 +26,8 @@ import { bootstrap, type Bootstrapped } from "./bootstrap";
 const ORIGIN = "https://fogarr.test";
 const PASSWORD = "contraseña-larga-de-prueba";
 const SESSION = "__Secure-fogarr_session";
+/** Un PNG válido de 1 × 1: el adjunto REAL con el que se recorren las rutas de adjuntos. */
+const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
 
 interface Reply {
   status: number;
@@ -59,6 +64,7 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
   let app: ReturnType<typeof createApp>;
   let ipCounter = 0;
   const lifecycleCalls: string[] = [];
+  const dataDir = mkdtempSync(path.join(tmpdir(), "fogarr-households-"));
 
   const env = (extra: Record<string, string> = {}) =>
     loadEnv({
@@ -67,6 +73,7 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
       FOGARR_SECRET: "int-0123456789abcdef0123456789abcdef0123456789",
       FOGARR_WORKER: "off",
       FOGARR_TRUST_PROXY: "true",
+      FOGARR_DATA_DIR: dataDir,
       ...extra,
     });
 
@@ -159,6 +166,25 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
   }
 
   const H = (householdId: string, rest = "") => `/api/v1/households/${householdId}${rest}`;
+
+  /** Sube un fichero como `multipart/form-data`, con la cookie que se le dé. */
+  async function uploadFile(householdId: string, cookie: string): Promise<Reply> {
+    const form = new FormData();
+    form.set("file", new File([new Uint8Array(PNG)], "foto.png", { type: "image/png" }));
+    const response = await app.request(H(householdId, "/attachments"), {
+      method: "POST",
+      headers: { "x-forwarded-for": `198.51.100.${(ipCounter += 1) % 250}`, origin: ORIGIN, cookie },
+      body: form,
+    });
+    const text = await response.text();
+    let json: Record<string, unknown> | null = null;
+    try {
+      json = text ? (JSON.parse(text) as Record<string, unknown>) : null;
+    } catch {
+      json = null;
+    }
+    return { status: response.status, json, text };
+  }
   const memberRow = (id: string) =>
     integrationDb().selectFrom("core_member").select(["id", "householdId", "displayName", "role", "status", "leftAt", "userId"]).where("id", "=", id).executeTakeFirstOrThrow();
   const householdRow = (id: string) =>
@@ -181,7 +207,14 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
       .where("householdId", "=", householdId)
       .orderBy("id")
       .execute();
-    return JSON.stringify({ household: await householdRow(householdId), members, modules: await moduleRows(householdId), invites });
+    const attachments = await integrationDb()
+      .selectFrom("core_attachment")
+      .select(["id", "deletedAt", "storageKey"])
+      .where("householdId", "=", householdId)
+      .orderBy("id")
+      .execute();
+    const links = await integrationDb().selectFrom("core_attachment_link").select(["id", "attachmentId"]).where("householdId", "=", householdId).orderBy("id").execute();
+    return JSON.stringify({ household: await householdRow(householdId), members, modules: await moduleRows(householdId), invites, attachments, links });
   }
 
   // Ana: administradora de la instancia y OWNER de «Casa A». Berta: OWNER de «Casa B».
@@ -198,6 +231,8 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
   const members: Record<"ana" | "dani" | "carlos" | "eva" | "berta", string> = { ana: "", dani: "", carlos: "", eva: "", berta: "" };
   /** Una invitación REAL y válida de Casa A: las rutas de invitación se recorren con su identificador. */
   let inviteA = "";
+  /** Un adjunto REAL de Casa A (subido por Ana y enlazado a ella): las rutas de adjuntos se recorren con él. */
+  let attachmentA = "";
 
   beforeAll(async () => {
     database = await useFreshDatabase("fogarr_households");
@@ -230,11 +265,20 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
     const invited = await ana.send("POST", H(casaA, "/invites"), { expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString() });
     expect(invited.status).toBe(201);
     inviteA = String(invited.json?.["id"]);
+
+    const uploaded = await uploadFile(casaA, ana.cookie);
+    expect(uploaded.status, uploaded.text).toBe(201);
+    attachmentA = String(uploaded.json?.["id"]);
+    await integrationDb()
+      .insertInto("core_attachment_link")
+      .values({ id: createId(), householdId: casaA, attachmentId: attachmentA, refModule: "core", refType: "member", refId: members.ana, role: "photo" })
+      .execute();
   });
 
   afterAll(async () => {
     await deps?.jobs.stop();
     await database?.drop();
+    rmSync(dataDir, { recursive: true, force: true });
   });
 
   // ------------------------------------------------------------------ Aislamiento
@@ -247,7 +291,13 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
         .replace("{memberId}", members.carlos)
         .replace("{moduleId}", "lists")
         .replace("{inviteId}", inviteA)
-        .replace(/\{[A-Za-z]+\}/g, "x");
+        .replace("{attachmentId}", attachmentA)
+        .replace(/\{[A-Za-z]+\}/g, "x") + (queries[procedure.name]?.() ?? "");
+
+    /** Parámetros de consulta VÁLIDOS de las lecturas que los exigen (apuntan a datos reales de Casa A). */
+    const queries: Record<string, () => string> = {
+      "core.attachments.list": () => `?refModule=core&refType=member&refId=${members.ana}`,
+    };
 
     /** Cuerpos VÁLIDOS de las escrituras del núcleo: que la validación no tape la comprobación. */
     const validBodies: Record<string, unknown> = {
@@ -259,6 +309,9 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
       "core.modules.set": { enabled: false },
       "core.invites.create": { expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(), role: "ADMIN", maxUses: 50 },
       "core.invites.revoke": {},
+      // La subida de verdad es `multipart`: la prueba de abajo la repite con un fichero real.
+      "core.attachments.upload": { title: "Intruso" },
+      "core.attachments.remove": {},
     };
 
     it("el contrato tiene rutas de hogar del núcleo y de todos los módulos", () => {
@@ -291,8 +344,15 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
             expect(foreign.text, label).not.toContain("Casa A");
             expect(foreign.text, label).not.toContain(casaA);
             expect(foreign.text, label).not.toContain(inviteA);
+            expect(foreign.text, label).not.toContain(attachmentA);
           }
         }
+      }
+      // La subida, además, con un fichero real y válido: tampoco entra ni deja nada.
+      for (const outsider of [berta, fede]) {
+        const foreign = await uploadFile(casaA, outsider.cookie);
+        expect(foreign.status, outsider.name).toBe(404);
+        expect(foreign.text, outsider.name).toBe((await uploadFile(missing, outsider.cookie)).text);
       }
       expect(await snapshot(casaA)).toBe(before);
     });

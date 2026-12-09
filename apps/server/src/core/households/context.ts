@@ -89,6 +89,7 @@ export function buildHouseholdContext(source: HouseholdContextSource, options: B
     actor: options.actor,
     can: createCan(index, subject),
     denial: createDenial(index, subject),
+    canAccessModule: (moduleId) => subject.enabledModules.has(moduleId) && subject.moduleAccess?.[moduleId] !== "NONE",
     db: options.db,
     now: options.now,
   };

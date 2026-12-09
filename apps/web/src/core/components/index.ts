@@ -3,6 +3,8 @@ export { AccountLayout } from "./account-layout";
 export { AccountProfilePage } from "./account-profile-page";
 export { AccountSecurityPage } from "./account-security-page";
 export { AppProviders } from "./app-providers";
+export { AttachmentImage, type AttachmentImageProps } from "./attachment-image";
+export { AttachmentUploader, type AttachmentUploaderProps } from "./attachment-uploader";
 export { DashboardPage, widgetTitleKey } from "./dashboard-page";
 export { ErrorPage } from "./error-page";
 export { HouseholdCreatePage } from "./household-create-page";

@@ -12,6 +12,17 @@ sección **Migración**.
 
 ### Añadido
 
+- Adjuntos: el servidor ya guarda ficheros. Admite JPEG, PNG, WebP y PDF, y decide el tipo
+  por el contenido, no por el nombre ni por lo que diga el navegador. Las imágenes se
+  recodifican a WebP (giradas según su orientación, sin metadatos ni ubicación, a 2560 px
+  como mucho) con una miniatura de 400 px. Se guardan en el volumen de datos
+  (`/data/attachments/<hogar>/…`), nunca en una carpeta pública, y solo se descargan con
+  sesión y siendo miembro del hogar. Límites: `FOGARR_MAX_UPLOAD_MB` (15 MB), 30 subidas
+  por minuto y persona, y 50 megapíxeles por imagen. Todavía NO hay cuota por hogar ni
+  limpieza automática: los ficheros borrados y los que nadie usa se quedan en disco.
+- Imagen de perfil: en «Mi cuenta» se puede subir una imagen en vez del emoji. Es el
+  primer uso de los adjuntos; los módulos aún no adjuntan nada.
+- API (revisión 6): adjuntos e imagen de perfil (`packages/api/CHANGES.md`).
 - Cuenta (`/account`): cada persona cambia su nombre, su avatar (un emoji) y su idioma; el
   idioma cambia la interfaz al momento y también se puede elegir en la pantalla de inicio
   de sesión. El gallego y el inglés siguen a medias: lo que falta se muestra en español.

@@ -2,6 +2,18 @@
 
 Dentro de `/api/v1` solo se admiten cambios aditivos (`docs/arquitectura/05-clientes-y-api.md`, apartado 3.2). Cada cambio del contrato sube `API_REVISION` (`src/revision.ts`), se anota aquí y regenera `openapi.json` (`pnpm api:generate`). Al publicar una versión se guarda la instantánea `snapshots/v1-r<N>.json`.
 
+## Revisión 6 (sin publicar)
+
+Adjuntos (`docs/cambios/2026-12-09-adjuntos.md`). `H` = `/api/v1/households/{householdId}`:
+
+- `core.attachments.upload` — `POST H/attachments` (`core.attachment.upload`; 201): `multipart/form-data` con `file` y `title?`. Acepta JPEG, PNG, WebP y PDF según su CONTENIDO; las imágenes se devuelven ya como `image/webp`. Admite la cabecera `Idempotency-Key` (repetir la subida devuelve el mismo adjunto). Devuelve `{ id, mimeType, sizeBytes, width, height, hasThumb, originalName, title, uploadedByMemberId, createdAt }`. Errores propios: `PAYLOAD_TOO_LARGE` (413), `UNSUPPORTED_FILE_TYPE` (422); además `RATE_LIMITED` (429: 30 por minuto y usuario; 50 al día por hogar para los `GUEST`).
+- `core.attachments.list` — `GET H/attachments?refModule&refType&refId&role` (`core.household.read` en la guarda; el servicio exige acceso al módulo de la entidad, 404 si no): `{ items, nextCursor: null }`.
+- `core.attachments.content` — `GET H/attachments/{attachmentId}/content?variant=original|thumb` (`core.household.read` en la guarda; el servicio exige poder ver el adjunto, 404 si no): el binario, con `Content-Type` `image/webp` o `application/pdf`, `Content-Disposition` (`inline` las imágenes, `attachment` los PDF), `X-Content-Type-Options: nosniff` y `Cache-Control: private, max-age=31536000, immutable`. Solo con sesión: no hay direcciones públicas ni firmadas.
+- `core.attachments.remove` — `DELETE H/attachments/{attachmentId}` (`core.attachment.delete`: quien lo subió, o `ADMIN` o superior): `{ id, removed: true }`. Borrado lógico; deja de servirse al momento.
+- `core.me.update` admite `imageAttachmentId` (`string | null`): un adjunto de imagen subido por el propio usuario a su hogar PERSONAL pasa a ser su avatar; `null` lo quita. No se puede mandar junto con un emoji en `image`.
+- `core.me.get` y `core.me.update` devuelven `imageAttachment` (`{ householdId, attachmentId } | null`, opcional).
+- No se publican `attachments.link` ni `attachments.unlink`: enlazan los servicios de los módulos.
+
 ## Revisión 5 (sin publicar)
 
 Cuenta: perfil y contraseña (`docs/cambios/2026-12-09-cuenta-y-contrasena.md`):

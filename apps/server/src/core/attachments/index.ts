@@ -1,0 +1,23 @@
+// API pública de `@/core/attachments` (docs/arquitectura/02-arquitectura-modular.md, 6.3).
+// Los módulos NO guardan rutas de fichero ni URL: reciben `attachmentIds` y los enlazan a
+// sus entidades con `link`.
+export {
+  copyToHousehold,
+  getAttachment,
+  link,
+  listFor,
+  listForMany,
+  openStream,
+  remove,
+  unlink,
+  upload,
+  type AttachmentVariant,
+  type OpenedAttachment,
+  type UploadOptions,
+} from "./attachments.service";
+export { attachmentsConfig, configureAttachments, type AttachmentsConfig } from "./config";
+export { contentDisposition, contentHeaders } from "./disposition";
+export { CORE_ATTACHABLE_ENTITIES } from "./entities";
+export { MAX_INPUT_PIXELS } from "./normalize";
+export { DELETED_RETENTION_MS, ORPHAN_RETENTION_MS, purgeAttachments, type PurgeResult } from "./purge";
+export { LocalStorage, StorageKeyError, type StorageDriver } from "./storage";
