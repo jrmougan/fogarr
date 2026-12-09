@@ -1,0 +1,149 @@
+// Borrador del desglose de un ticket: lo que hay en el formulario mientras se revisan las
+// líneas (docs/spec/02-gastos.md, RF-GAS-24 a RF-GAS-27 y apartado 6.2). Puro: la web y la
+// aplicación lo envuelven en `useReceiptReview`. El servidor NUNCA se fía de lo que sale de
+// aquí: valida y recalcula con las mismas reglas (`./receipt`).
+import { toCents } from "@fogarr/core/lib/money";
+import { formatQuantity, LINE_DESCRIPTION_MAX, lineTotalCents, MAX_RECEIPT_LINES, parseQuantity, type ItemizedLine, type ReceiptLineInput } from "./receipt";
+import { MAX_AMOUNT_CENTS } from "./splits";
+
+/** Una línea mientras se edita: todo es texto, tal como se teclea. */
+export interface LineDraft {
+  /** Clave estable de la fila en la interfaz (no viaja al servidor). */
+  key: string;
+  description: string;
+  /** Cantidad, con coma o punto. Vacío = 1. */
+  quantity: string;
+  /** Precio unitario, con signo. Vacío = el total (con cantidad 1). */
+  unitPrice: string;
+  /** Total de la línea, con signo: un descuento es negativo. */
+  total: string;
+  /** Miembros asignados; vacío = «Común». */
+  assignees: string[];
+}
+
+/** Céntimos con signo → texto de formulario: −120 → «-1,20». */
+export function formatSignedAmount(cents: number, decimalSeparator = ","): string {
+  const absolute = Math.abs(cents);
+  return `${cents < 0 ? "-" : ""}${Math.trunc(absolute / 100)}${decimalSeparator}${String(absolute % 100).padStart(2, "0")}`;
+}
+
+/** Texto de un importe con signo → céntimos; `null` si no es un importe admisible. */
+export function parseSignedAmount(text: string): number | null {
+  try {
+    const cents = toCents(text.trim().replace(/^[−–]/, "-"));
+    return Math.abs(cents) <= MAX_AMOUNT_CENTS ? cents : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Cantidad tecleada (coma o punto; vacío = 1) → texto canónico, o `null` si no vale. */
+export function parseQuantityInput(text: string): string | null {
+  const raw = text.trim().replace(",", ".");
+  if (raw === "") return "1";
+  const milli = parseQuantity(raw);
+  return milli === null ? null : formatQuantity(milli);
+}
+
+/** Cantidad canónica («0.345») → texto de formulario con el separador del idioma. */
+export function formatQuantityInput(quantity: string, decimalSeparator = ","): string {
+  return quantity.replace(".", decimalSeparator);
+}
+
+/** Línea guardada o leída → fila del borrador. */
+export function lineDraftOf(
+  line: { description: string; quantity: string; unitPriceCents: number; totalCents: number; assigneeMemberIds?: readonly string[] | undefined },
+  key: string,
+  decimalSeparator = ",",
+): LineDraft {
+  return {
+    key,
+    description: line.description,
+    quantity: formatQuantityInput(line.quantity, decimalSeparator),
+    unitPrice: formatSignedAmount(line.unitPriceCents, decimalSeparator),
+    total: formatSignedAmount(line.totalCents, decimalSeparator),
+    assignees: [...(line.assigneeMemberIds ?? [])],
+  };
+}
+
+/** Fila nueva y vacía. `discount`: nace con el signo menos puesto (RF-GAS-25: descuentos a mano). */
+export function blankLine(key: string, options: { discount?: boolean; description?: string } = {}): LineDraft {
+  return { key, description: options.description ?? "", quantity: "1", unitPrice: "", total: options.discount ? "-" : "", assignees: [] };
+}
+
+/**
+ * Cambia un campo de una fila. Al cambiar la cantidad o el precio, `total = cantidad ×
+ * precio` redondeado al céntimo; un total leído que no cuadra se respeta mientras no se
+ * toquen (RF-GAS-25 CA1). El total se puede corregir a mano.
+ */
+export function withLineField(line: LineDraft, field: "description" | "quantity" | "unitPrice" | "total", text: string, decimalSeparator = ","): LineDraft {
+  const next = { ...line, [field]: text };
+  if (field !== "quantity" && field !== "unitPrice") return next;
+  const quantity = parseQuantityInput(next.quantity);
+  const unitPrice = next.unitPrice.trim() === "" ? null : parseSignedAmount(next.unitPrice);
+  if (quantity === null || unitPrice === null) return next;
+  const total = lineTotalCents(quantity, unitPrice);
+  return Math.abs(total) > MAX_AMOUNT_CENTS ? next : { ...next, total: formatSignedAmount(total, decimalSeparator) };
+}
+
+/** La fila como entrada de la API, o `null` si algo de lo tecleado no se entiende. */
+export function lineToInput(line: LineDraft): ReceiptLineInput | null {
+  const description = line.description.trim();
+  if (Array.from(description).length > LINE_DESCRIPTION_MAX) return null;
+  const quantity = parseQuantityInput(line.quantity);
+  const totalCents = parseSignedAmount(line.total);
+  if (quantity === null || totalCents === null) return null;
+  const unitPriceCents = line.unitPrice.trim() === "" ? (quantity === "1" ? totalCents : 0) : parseSignedAmount(line.unitPrice);
+  if (unitPriceCents === null) return null;
+  return { description, quantity, unitPriceCents, totalCents, assigneeMemberIds: [...line.assignees] };
+}
+
+export interface ReceiptDraftSummary {
+  /** Las líneas como entrada de la API, o `null` si alguna no es válida o hay demasiadas. */
+  inputs: ReceiptLineInput[] | null;
+  /** Lo que el reparto por líneas necesita de cada fila válida. */
+  itemized: ItemizedLine[];
+  /** Suma de los totales que se entienden. */
+  linesTotalCents: number;
+  /** Claves de las filas con algo que no se entiende. */
+  invalidKeys: string[];
+}
+
+/** Resumen del borrador: entradas para la API, suma de líneas y filas con errores. */
+export function summarizeDraft(lines: readonly LineDraft[]): ReceiptDraftSummary {
+  const inputs: ReceiptLineInput[] = [];
+  const invalidKeys: string[] = [];
+  for (const line of lines) {
+    const input = lineToInput(line);
+    if (input) inputs.push(input);
+    else invalidKeys.push(line.key);
+  }
+  const valid = invalidKeys.length === 0 && lines.length <= MAX_RECEIPT_LINES;
+  return {
+    inputs: valid ? inputs : null,
+    itemized: inputs.map((input) => ({ totalCents: input.totalCents, assigneeMemberIds: input.assigneeMemberIds })),
+    linesTotalCents: inputs.reduce((sum, input) => sum + input.totalCents, 0),
+    invalidKeys,
+  };
+}
+
+/** Asigna o quita a un miembro de una fila. */
+export function toggleAssignee(lines: readonly LineDraft[], key: string, memberId: string): LineDraft[] {
+  return lines.map((line) => {
+    if (line.key !== key) return line;
+    const assignees = line.assignees.includes(memberId) ? line.assignees.filter((id) => id !== memberId) : [...line.assignees, memberId];
+    return { ...line, assignees };
+  });
+}
+
+/** Asigna de una vez varias filas a los mismos miembros (`[]` = «Común», «Todos»). */
+export function assignLines(lines: readonly LineDraft[], keys: readonly string[], memberIds: readonly string[]): LineDraft[] {
+  const selected = new Set(keys);
+  return lines.map((line) => (selected.has(line.key) ? { ...line, assignees: [...memberIds] } : line));
+}
+
+/** Quita de todas las filas a quien ya no participa en el gasto (RF-GAS-26 CA4). */
+export function keepAssignees(lines: readonly LineDraft[], participants: readonly string[]): LineDraft[] {
+  const allowed = new Set(participants);
+  return lines.map((line) => (line.assignees.every((id) => allowed.has(id)) ? line : { ...line, assignees: line.assignees.filter((id) => allowed.has(id)) }));
+}

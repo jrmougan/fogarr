@@ -21,7 +21,13 @@ export type SplitErrorCode =
   /** Forma no válida: sin participantes, repetidos, valores negativos o no enteros, beneficiario ausente… */
   | "SPLIT_INVALID"
   /** No se puede reaplicar el reparto guardado: hay que enviar uno (RF-GAS-17 CA2). */
-  | "SPLIT_REQUIRED";
+  | "SPLIT_REQUIRED"
+  /** `ITEMIZED`: con ese desglose alguna parte saldría negativa (RF-GAS-27 CA3). */
+  | "SPLIT_NEGATIVE"
+  /** Desglose con forma no válida: demasiadas líneas, cantidades o importes imposibles… (RF-GAS-25). */
+  | "RECEIPT_LINES_INVALID"
+  /** Una línea está asignada a quien no participa en el gasto (RF-GAS-26 CA4). */
+  | "RECEIPT_ASSIGNEE_INVALID";
 
 /** Error de reparto. `data` nunca lleva nombres: solo identificadores e importes del propio cálculo. */
 export class SplitError extends Error {
@@ -162,7 +168,8 @@ export interface StoredSplitPart {
  *  - `PERCENT` y `SHARES`: con los valores guardados.
  *  - `EXCLUSIVE`: al mismo beneficiario; si ya no es miembro activo, `SPLIT_REQUIRED` (CA2).
  *  - `CUSTOM`: reescalado proporcional (anexo A.4); si las partes antiguas suman 0, iguales.
- *  - Cualquier otra (`ITEMIZED`, una desconocida): `SPLIT_REQUIRED`.
+ *  - Cualquier otra (una desconocida): `SPLIT_REQUIRED`. `ITEMIZED` se reaplica desde las
+ *    líneas guardadas con `recalculateExpenseSplit` (`./receipt`), que es quien conoce el desglose.
  */
 export function recalculateSplit(amountCents: number, strategy: ExpenseSplitStrategy | string, stored: readonly StoredSplitPart[]): SplitPart[] {
   assertAmount(amountCents);

@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { deriveSecret, EnvError, expandFileVariables, getPublicConfig, insecureUrlWarning, loadEnv, toAuthEnv } from "./env";
+import { inspect } from "node:util";
+import { deriveSecret, EnvError, expandFileVariables, getPublicConfig, insecureUrlWarning, loadEnv, Secret, toAuthEnv, toOcrEnv } from "./env";
 
 const valid = {
   FOGARR_URL: "https://fogarr.midominio.test",
@@ -213,5 +214,96 @@ describe("autenticación: secreto derivado y cookies", () => {
     expect(warning("https://casa.ejemplo.org")).toBeNull();
     expect(warning("http://localhost:5173")).toBeNull();
     expect(warning("http://127.0.0.1:3000")).toBeNull();
+  });
+});
+
+describe("lectura de tickets (OCR): docs/spec/02-gastos.md, RF-GAS-22 y RF-GAS-31", () => {
+  const GEMINI_KEY = "clave-gemini-0123456789-secreta";
+  const ROUTER_KEY = "clave-openrouter-9876543210-secreta";
+  const problemsOf = (extra: Record<string, string>): string[] => {
+    try {
+      loadEnv({ ...valid, ...extra });
+    } catch (error) {
+      return (error as EnvError).problems;
+    }
+    return [];
+  };
+
+  it("RF-GAS-31: por defecto está desactivado (`none`) y el servidor arranca sin ninguna clave", () => {
+    expect(toOcrEnv(loadEnv(valid))).toMatchObject({ providers: [], imageFormat: null, timeoutMs: 30_000, userLimit: { limit: 10, windowMs: 300_000 }, householdLimit: { limit: 100, windowMs: 86_400_000 } });
+    expect(toOcrEnv(loadEnv({ ...valid, FOGARR_OCR_PROVIDER: " None " })).providers).toEqual([]);
+    expect(getPublicConfig({ FOGARR_OCR_PROVIDER: "none" }).ocrEnabled).toBe(false);
+    expect(getPublicConfig({ FOGARR_OCR_PROVIDER: "" }).ocrEnabled).toBe(false);
+  });
+
+  it("RF-GAS-22: la lista es ordenada y cada proveedor lleva su modelo por defecto", () => {
+    const ocr = toOcrEnv(loadEnv({ ...valid, FOGARR_OCR_PROVIDER: "openrouter, gemini", FOGARR_GEMINI_API_KEY: GEMINI_KEY, FOGARR_OPENROUTER_API_KEY: ROUTER_KEY }));
+    expect(ocr.providers.map((provider) => [provider.id, provider.model])).toEqual([
+      ["openrouter", "xiaomi/mimo-v2.6-flash"],
+      ["gemini", "gemini-flash-latest"],
+    ]);
+    const local = toOcrEnv(loadEnv({ ...valid, FOGARR_OCR_PROVIDER: "openai-compatible", FOGARR_OCR_BASE_URL: "http://ollama:11434/v1/", FOGARR_OCR_MODEL: "llava:13b", FOGARR_OCR_IMAGE_FORMAT: "webp" }));
+    expect(local.providers).toEqual([{ id: "openai-compatible", baseUrl: "http://ollama:11434/v1", apiKey: null, model: "llava:13b" }]);
+    expect(local.imageFormat).toBe("webp");
+  });
+
+  it("RF-GAS-22: un proveedor listado sin su configuración no arranca, y el mensaje nombra la variable", () => {
+    expect(problemsOf({ FOGARR_OCR_PROVIDER: "gemini" }).join()).toContain("FOGARR_GEMINI_API_KEY");
+    expect(problemsOf({ FOGARR_OCR_PROVIDER: "gemini,openrouter", FOGARR_GEMINI_API_KEY: GEMINI_KEY }).join()).toContain("FOGARR_OPENROUTER_API_KEY");
+    const local = problemsOf({ FOGARR_OCR_PROVIDER: "openai-compatible" }).join();
+    expect(local).toContain("FOGARR_OCR_BASE_URL");
+    expect(local).toContain("FOGARR_OCR_MODEL");
+    // Una clave en blanco es una clave que falta.
+    expect(problemsOf({ FOGARR_OCR_PROVIDER: "gemini", FOGARR_GEMINI_API_KEY: "   " }).join()).toContain("FOGARR_GEMINI_API_KEY");
+  });
+
+  it("RF-GAS-22: rechaza proveedores desconocidos, repetidos o `none` mezclado", () => {
+    for (const value of ["chatgpt", "gemini,gemini", "none,gemini", "gemini;openrouter"]) {
+      expect(problemsOf({ FOGARR_OCR_PROVIDER: value, FOGARR_GEMINI_API_KEY: GEMINI_KEY }).join(), value).toContain("FOGARR_OCR_PROVIDER");
+    }
+  });
+
+  it("RF-GAS-22: la URL base del proveedor compatible es http(s), sin credenciales, consulta ni fragmento", () => {
+    const base = { FOGARR_OCR_PROVIDER: "openai-compatible", FOGARR_OCR_MODEL: "m" };
+    for (const url of ["ftp://ollama/v1", "file:///etc/passwd", "ollama:11434", "http://usuario:secreto@ollama/v1", "http://ollama/v1?key=abc", "http://ollama/v1#x", "javascript:alert(1)"]) {
+      const problems = problemsOf({ ...base, FOGARR_OCR_BASE_URL: url }).join("\n");
+      expect(problems, url).toContain("FOGARR_OCR_BASE_URL");
+      // El mensaje no repite el valor (podría llevar una credencial).
+      expect(problems, url).not.toContain("secreto");
+      expect(problems, url).not.toContain("abc");
+    }
+    expect(problemsOf({ ...base, FOGARR_OCR_BASE_URL: "https://ia.midominio.test/v1" })).toEqual([]);
+  });
+
+  it("RF-GAS-22: el nombre de modelo no puede cambiar la ruta de la petición", () => {
+    for (const model of ["../../v1/otra", "gemini?key=x", "gemini flash", "a#b", "a\\b"]) {
+      expect(problemsOf({ FOGARR_OCR_PROVIDER: "gemini", FOGARR_GEMINI_API_KEY: GEMINI_KEY, FOGARR_GEMINI_MODEL: model }).join(), model).toContain("FOGARR_GEMINI_MODEL");
+    }
+  });
+
+  it("RF-GAS-22 (CA3) y RF-GAS-29: tiempo máximo y límites configurables y validados", () => {
+    const ocr = toOcrEnv(loadEnv({ ...valid, FOGARR_OCR_TIMEOUT_MS: "5000", FOGARR_OCR_USER_LIMIT: "3/30s", FOGARR_OCR_HOUSEHOLD_LIMIT: "50/2d" }));
+    expect(ocr).toMatchObject({ timeoutMs: 5000, userLimit: { limit: 3, windowMs: 30_000 }, householdLimit: { limit: 50, windowMs: 172_800_000 } });
+    expect(problemsOf({ FOGARR_OCR_TIMEOUT_MS: "999" }).join()).toContain("FOGARR_OCR_TIMEOUT_MS");
+    expect(problemsOf({ FOGARR_OCR_TIMEOUT_MS: "60000" }).join()).toContain("FOGARR_OCR_TIMEOUT_MS");
+    for (const value of ["10", "0/5m", "10/0m", "10/5w", "diez/5m", "-1/5m"]) expect(problemsOf({ FOGARR_OCR_USER_LIMIT: value }).join(), value).toContain("FOGARR_OCR_USER_LIMIT");
+    expect(problemsOf({ FOGARR_OCR_HOUSEHOLD_LIMIT: "muchas" }).join()).toContain("FOGARR_OCR_HOUSEHOLD_LIMIT");
+    expect(problemsOf({ FOGARR_OCR_IMAGE_FORMAT: "png" }).join()).toContain("FOGARR_OCR_IMAGE_FORMAT");
+  });
+
+  it("RF-GAS-22: las claves no salen al convertir la configuración a texto, a JSON ni al inspeccionarla, ni en la configuración pública", () => {
+    const env = loadEnv({ ...valid, FOGARR_OCR_PROVIDER: "gemini,openrouter,openai-compatible", FOGARR_GEMINI_API_KEY: GEMINI_KEY, FOGARR_OPENROUTER_API_KEY: ROUTER_KEY, FOGARR_OCR_BASE_URL: "http://ollama:11434/v1", FOGARR_OCR_MODEL: "m", FOGARR_OCR_API_KEY: "clave-local-555" });
+    const ocr = toOcrEnv(env);
+    const rendered = [JSON.stringify(ocr), inspect(ocr, { depth: 10 }), String(ocr.providers[0] && "apiKey" in ocr.providers[0] ? ocr.providers[0].apiKey : ""), `${new Secret(GEMINI_KEY)}`, JSON.stringify(getPublicConfig({ ...valid, FOGARR_OCR_PROVIDER: "gemini", FOGARR_GEMINI_API_KEY: GEMINI_KEY }))].join("\n");
+    for (const secret of [GEMINI_KEY, ROUTER_KEY, "clave-local-555"]) expect(rendered).not.toContain(secret);
+    expect(rendered).toContain("[secreto]");
+    // Solo `reveal()` da el valor.
+    const first = ocr.providers[0];
+    expect(first?.id === "gemini" && first.apiKey.reveal()).toBe(GEMINI_KEY);
+  });
+
+  it("las claves admiten la variante _FILE de los secretos de Docker", () => {
+    const expanded = expandFileVariables({ FOGARR_GEMINI_API_KEY_FILE: join(import.meta.dirname, "env.ts") });
+    expect(typeof expanded["FOGARR_GEMINI_API_KEY"]).toBe("string");
   });
 });

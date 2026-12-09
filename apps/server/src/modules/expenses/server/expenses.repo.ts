@@ -13,6 +13,8 @@ export interface ExpenseFilters {
   paidByMemberId?: string | undefined;
   from?: string | undefined;
   to?: string | undefined;
+  /** «Con ticket» (RF-GAS-07): con imagen de ticket o con desglose. `false`: sin ninguno. */
+  hasReceipt?: boolean | undefined;
 }
 
 const EXPENSE_COLUMNS = [
@@ -26,6 +28,7 @@ const EXPENSE_COLUMNS = [
   "expenses_expense.createdByMemberId",
   "expenses_expense.splitStrategy",
   "expenses_expense.notes",
+  "expenses_expense.receiptAttachmentId",
   "expenses_expense.createdAt",
   "expenses_expense.updatedAt",
 ] as const;
@@ -54,6 +57,11 @@ function selectExpenses(db: TenantDb) {
           .whereRef("expenses_expense_tag.expenseId", "=", "expenses_expense.id")
           .orderBy("expenses_tag.nameNormalized", "asc"),
       ).as("tags"),
+      eb
+        .selectFrom("expenses_receipt_line_item")
+        .select((count) => count.fn.countAll<number>().as("count"))
+        .whereRef("expenses_receipt_line_item.expenseId", "=", "expenses_expense.id")
+        .as("receiptLineCount"),
     ]);
 }
 
@@ -80,6 +88,13 @@ function matches(filters: ExpenseFilters) {
             .where("expenses_expense_tag.tagId", "in", tagIds),
         ),
       );
+    }
+    if (filters.hasReceipt !== undefined) {
+      const withReceipt = eb.or([
+        eb("expenses_expense.receiptAttachmentId", "is not", null),
+        eb.exists(eb.selectFrom("expenses_receipt_line_item").select("expenses_receipt_line_item.id").whereRef("expenses_receipt_line_item.expenseId", "=", "expenses_expense.id")),
+      ]);
+      conditions.push(filters.hasReceipt ? withReceipt : eb.not(withReceipt));
     }
     return eb.and(conditions);
   };
@@ -119,3 +134,23 @@ export async function findExpensesByIds(db: TenantDb, ids: string[]) {
   if (ids.length === 0) return [];
   return db.selectFrom("expenses_expense").select(["id", "description", "date"]).where("id", "in", ids).execute();
 }
+
+/** Desglose del ticket de un gasto, por posición, con los asignados de cada línea (RF-GAS-33). */
+export function findReceiptLines(db: TenantDb, expenseId: string) {
+  return db
+    .selectFrom("expenses_receipt_line_item")
+    .select(["expenses_receipt_line_item.id", "expenses_receipt_line_item.position", "expenses_receipt_line_item.description", "expenses_receipt_line_item.quantity", "expenses_receipt_line_item.unitPriceCents", "expenses_receipt_line_item.totalCents"])
+    .select((eb) =>
+      jsonArrayFrom(
+        eb
+          .selectFrom("expenses_receipt_line_assignee")
+          .select("expenses_receipt_line_assignee.memberId")
+          .whereRef("expenses_receipt_line_assignee.lineItemId", "=", "expenses_receipt_line_item.id"),
+      ).as("assignees"),
+    )
+    .where("expenses_receipt_line_item.expenseId", "=", expenseId)
+    .orderBy("expenses_receipt_line_item.position", "asc")
+    .execute();
+}
+
+export type ReceiptLineRow = Awaited<ReturnType<typeof findReceiptLines>>[number];

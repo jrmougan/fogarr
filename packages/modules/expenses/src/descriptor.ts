@@ -9,6 +9,7 @@ import {
   expenseDeletedEventSchema,
   expensesSettingsSchema,
   expenseUpdatedEventSchema,
+  receiptScanCompletedEventSchema,
   settlementEventSchema,
   settlementRequestedEventSchema,
 } from "./domain/types";
@@ -66,7 +67,7 @@ export const expensesDescriptor: ModuleDescriptor = {
     { type: "category", labelKey: "expenses.entity.category", icon: "Tags", attachable: false, remindable: false, costable: false, href: () => "/expenses/categories" },
   ],
   // TODO(expenses): resto de eventos de docs/spec/02-gastos.md, apartado 9 (presupuestos,
-  // series, ticket e importación).
+  // series e importación).
   events: [
     { name: "expenses.expense.created", schema: expenseCreatedEventSchema, audit: true },
     { name: "expenses.expense.updated", schema: expenseUpdatedEventSchema, audit: true },
@@ -78,6 +79,8 @@ export const expensesDescriptor: ModuleDescriptor = {
     { name: "expenses.settlement.rejected", schema: settlementEventSchema, audit: true },
     { name: "expenses.settlement.cancelled", schema: settlementEventSchema, audit: true },
     { name: "expenses.settlement.voided", schema: settlementEventSchema, audit: true },
+    // Sin auditoría: una lectura de ticket no es un cambio del hogar.
+    { name: "expenses.receiptScan.completed", schema: receiptScanCompletedEventSchema, audit: false },
   ],
   dashboard: [
     { id: "expenses.balance", order: 10, size: "small", permission: "expenses.balance.read" },

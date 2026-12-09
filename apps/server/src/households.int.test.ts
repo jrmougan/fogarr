@@ -74,6 +74,12 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
       FOGARR_WORKER: "off",
       FOGARR_TRUST_PROXY: "true",
       FOGARR_DATA_DIR: dataDir,
+      // OCR «configurado» contra un puerto local en el que no escucha nadie: así la lectura de
+      // tickets sería una petición válida para un miembro y la batería de aislamiento prueba
+      // la guarda, no un 409 por falta de proveedor. Nunca sale de la máquina.
+      FOGARR_OCR_PROVIDER: "openai-compatible",
+      FOGARR_OCR_BASE_URL: "http://127.0.0.1:9/v1",
+      FOGARR_OCR_MODEL: "ninguno",
       ...extra,
     });
 
@@ -227,6 +233,11 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
       categories: await db.selectFrom("expenses_category").select(["id", "key", "name", "sortOrder"]).where("householdId", "=", householdId).orderBy("id").execute(),
       profiles: await db.selectFrom("expenses_member_profile").select(["id", "memberId", "includeInDefaultSplit", "defaultShares"]).where("householdId", "=", householdId).orderBy("id").execute(),
       ledger: await db.selectFrom("expenses_ledger_entry").select(["id", "accountId", "amountCents"]).where("householdId", "=", householdId).orderBy("id").execute(),
+      receiptLines: await db.selectFrom("expenses_receipt_line_item").select(["id", "expenseId", "position", "description", "totalCents", "updatedAt"]).where("householdId", "=", householdId).orderBy("id").execute(),
+      receiptAssignees: await db.selectFrom("expenses_receipt_line_assignee").select(["id", "lineItemId", "memberId"]).where("householdId", "=", householdId).orderBy("id").execute(),
+      receiptScans: await db.selectFrom("expenses_receipt_scan").select(["id", "attachmentId", "expenseId", "status", "updatedAt"]).where("householdId", "=", householdId).orderBy("id").execute(),
+      receiptImages: await db.selectFrom("expenses_expense").select(["id", "receiptAttachmentId"]).where("householdId", "=", householdId).orderBy("id").execute(),
+      rateLimits: await db.selectFrom("core_rate_limit").select(["key", "count"]).where("key", "like", "expenses-ocr:%").orderBy("key").execute(),
       settlements: await db.selectFrom("expenses_settlement").select(["id", "fromMemberId", "toMemberId", "amountCents", "date", "method", "status", "note", "updatedAt"]).where("householdId", "=", householdId).orderBy("id").execute(),
       settings: await db.selectFrom("core_household_module").select(["moduleId", "settings"]).where("householdId", "=", householdId).orderBy("moduleId").execute(),
     };
@@ -252,7 +263,7 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
   /** Se inserta en `beforeAll`; el identificador se fija ya para poder nombrarlo en los cuerpos de prueba. */
   const notificationA = createId();
   /** Un gasto, una categoría personalizada (con otra de destino), una etiqueta y un pago pendiente REALES de Casa A: las rutas de Gastos se recorren con ellos. */
-  const expensesA = { expense: "", category: "", otherCategory: "", tag: "", settlement: "" };
+  const expensesA = { expense: "", category: "", otherCategory: "", tag: "", settlement: "", scan: createId() };
 
   beforeAll(async () => {
     database = await useFreshDatabase("fogarr_households");
@@ -302,9 +313,41 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
       expect(category.status, category.text).toBe(201);
       expensesA[slot] = String(category.json?.["id"]);
     }
-    const expense = await ana.send("POST", H(casaA, "/expenses/expenses"), { description: "Cena de Casa A", amountCents: 4000, categoryId: expensesA.category, tagIds: [expensesA.tag] });
+    // Con ticket: imagen, desglose con una línea asignada y reparto por líneas.
+    const expense = await ana.send("POST", H(casaA, "/expenses/expenses"), {
+      description: "Cena de Casa A",
+      amountCents: 4000,
+      categoryId: expensesA.category,
+      tagIds: [expensesA.tag],
+      split: { strategy: "ITEMIZED", participants: [{ memberId: members.ana }, { memberId: members.carlos }] },
+      receipt: {
+        attachmentId: attachmentA,
+        lines: [
+          { description: "Menú secreto de Casa A", unitPriceCents: 3000, totalCents: 3000 },
+          { description: "Vino de Casa A", unitPriceCents: 1000, totalCents: 1000, assigneeMemberIds: [members.carlos] },
+        ],
+      },
+    });
     expect(expense.status, expense.text).toBe(201);
     expensesA.expense = String(expense.json?.["id"]);
+    // Una lectura de ticket REAL de Casa A (insertada: aquí no hay proveedor que la produzca).
+    await integrationDb()
+      .insertInto("expenses_receipt_scan")
+      .values({
+        id: expensesA.scan,
+        householdId: casaA,
+        attachmentId: attachmentA,
+        expenseId: expensesA.expense,
+        status: "SUCCEEDED",
+        provider: "gemini",
+        model: "modelo-de-casa-a",
+        attempts: "[]",
+        durationMs: 10,
+        result: JSON.stringify({ store: "Tienda de Casa A", date: null, categoryKey: null, lines: [], totalCents: 0, linesTotalCents: 0, mismatchCents: 0 }),
+        rawResponse: "respuesta original de Casa A",
+        createdByMemberId: members.ana,
+      })
+      .execute();
     // Un pago pendiente de Carlos a Ana: las rutas de liquidaciones se recorren con él.
     const settlement = await carlos.send("POST", H(casaA, "/expenses/settlements"), { toMemberId: members.ana, amountCents: 1500 });
     expect(settlement.status, settlement.text).toBe(201);
@@ -347,6 +390,7 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
         .replace("{categoryId}", expensesA.category)
         .replace("{tagId}", expensesA.tag)
         .replace("{settlementId}", expensesA.settlement)
+        .replace("{scanId}", expensesA.scan)
         .replace(/\{[A-Za-z]+\}/g, "x") + (queries[procedure.name]?.() ?? "");
 
     /** Parámetros de consulta VÁLIDOS de las lecturas que los exigen (apuntan a datos reales de Casa A). */
@@ -376,6 +420,10 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
       "expenses.expenses.create": { description: "Intruso", amountCents: 999 },
       "expenses.expenses.update": { description: "Intruso", amountCents: 1 },
       "expenses.expenses.remove": {},
+      // Leer un ticket con un adjunto REAL de Casa A: para un miembro sería una lectura válida.
+      get "expenses.receipts.scan"() {
+        return { attachmentId: attachmentA };
+      },
       "expenses.categories.create": { name: "Intrusa", emoji: "👻", icon: "Tag", hex: "#f87171" },
       "expenses.categories.update": { name: "Intrusa" },
       get "expenses.categories.reorder"() {
@@ -434,6 +482,8 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
             expect(foreign.text, label).not.toContain(inviteA);
             expect(foreign.text, label).not.toContain(attachmentA);
             expect(foreign.text, label).not.toContain("Cena de Casa A");
+            expect(foreign.text, label).not.toContain("de Casa A");
+            expect(foreign.text, label).not.toContain(expensesA.scan);
           }
         }
       }

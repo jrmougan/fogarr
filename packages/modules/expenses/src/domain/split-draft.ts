@@ -1,6 +1,7 @@
 import { toCents } from "@fogarr/core/lib/money";
-import { computeSplit, PERCENT_TOTAL, SplitError, type SplitErrorCode, type SplitInput, type SplitPart, type SplitProfile } from "./splits";
-import type { SupportedSplitStrategy } from "./types";
+import { computeExpenseSplit, type ExpenseSplitInput, type ItemizedLine } from "./receipt";
+import { PERCENT_TOTAL, SplitError, type SplitErrorCode, type SplitPart, type SplitProfile } from "./splits";
+import type { InputSplitStrategy } from "./types";
 
 // Borrador del reparto de un gasto: lo que hay en el formulario mientras se edita
 // (docs/spec/02-gastos.md, apartado 6, «editor de reparto»). Puro: la web y la aplicación
@@ -8,7 +9,7 @@ import type { SupportedSplitStrategy } from "./types";
 // mismas reglas (`computeSplit`).
 
 export interface SplitDraft {
-  strategy: SupportedSplitStrategy;
+  strategy: InputSplitStrategy;
   /** Miembros marcados como participantes. En `EXCLUSIVE`, como mucho uno. */
   participants: string[];
   /**
@@ -20,7 +21,7 @@ export interface SplitDraft {
 
 export interface SplitPreview {
   /** Reparto listo para enviar, o `null` si algo de lo tecleado no se entiende. */
-  input: SplitInput | null;
+  input: ExpenseSplitInput | null;
   /** Partes que calcularía el servidor, en orden canónico; `null` si el reparto no es válido. */
   parts: SplitPart[] | null;
   error: SplitErrorCode | null;
@@ -63,7 +64,7 @@ export function parseAmount(text: string): number | null {
   }
 }
 
-function valueOf(strategy: SupportedSplitStrategy, text: string | undefined): number | null {
+function valueOf(strategy: InputSplitStrategy, text: string | undefined): number | null {
   const raw = (text ?? "").trim();
   if (strategy === "CUSTOM") return raw === "" ? 0 : parseAmount(raw);
   if (strategy === "PERCENT") return raw === "" ? 0 : parsePercent(raw);
@@ -72,8 +73,8 @@ function valueOf(strategy: SupportedSplitStrategy, text: string | undefined): nu
 }
 
 /** El borrador como entrada de la API, o `null` si algún valor tecleado no se entiende. */
-export function draftToInput(draft: SplitDraft): SplitInput | null {
-  if (draft.strategy === "EQUAL" || draft.strategy === "EXCLUSIVE") {
+export function draftToInput(draft: SplitDraft): ExpenseSplitInput | null {
+  if (draft.strategy === "EQUAL" || draft.strategy === "EXCLUSIVE" || draft.strategy === "ITEMIZED") {
     return { strategy: draft.strategy, participants: draft.participants.map((memberId) => ({ memberId })) };
   }
   const participants = [];
@@ -88,9 +89,10 @@ export function draftToInput(draft: SplitDraft): SplitInput | null {
 /**
  * Vista previa del reparto con las reglas del servidor. `allowed` son los miembros que
  * pueden participar, en orden canónico. Con un importe todavía no válido no hay partes ni
- * error: el formulario ya avisa del importe.
+ * error: el formulario ya avisa del importe. `lines` es el desglose del ticket: solo lo usa
+ * el reparto por líneas (`ITEMIZED`).
  */
-export function previewSplit(amountCents: number | null, draft: SplitDraft, allowed: readonly string[]): SplitPreview {
+export function previewSplit(amountCents: number | null, draft: SplitDraft, allowed: readonly string[], lines: readonly ItemizedLine[] = []): SplitPreview {
   const input = draftToInput(draft);
   if (!input) return { input: null, parts: null, error: "SPLIT_INVALID", remaining: null };
   let remaining: number | null = null;
@@ -99,7 +101,7 @@ export function previewSplit(amountCents: number | null, draft: SplitDraft, allo
   if (draft.strategy === "PERCENT") remaining = PERCENT_TOTAL - total;
   if (amountCents === null) return { input, parts: null, error: null, remaining };
   try {
-    return { input, parts: computeSplit(amountCents, input, allowed), error: null, remaining };
+    return { input, parts: computeExpenseSplit(amountCents, input, allowed, lines), error: null, remaining };
   } catch (error) {
     if (error instanceof SplitError) return { input, parts: null, error: error.code, remaining };
     return { input, parts: null, error: "SPLIT_INVALID", remaining };
@@ -117,15 +119,18 @@ export function defaultDraft(strategy: "EQUAL" | "SHARES", profiles: readonly Sp
 
 /**
  * Borrador para reeditar un gasto guardado, con su estrategia y sus valores (RF-GAS-13: los
- * porcentajes y los pesos se guardan para esto). Una estrategia que este editor no admite
- * (`ITEMIZED`) se abre como importes exactos con las partes guardadas.
+ * porcentajes y los pesos se guardan para esto). `ITEMIZED` se reabre como tal solo si el
+ * gasto conserva su desglose (`hasLines`); sin líneas, o con una estrategia que este editor
+ * no conoce, se abre como importes exactos con las partes guardadas.
  */
 export function draftFromSplits(
   strategy: string,
   splits: ReadonlyArray<{ memberId: string; amountCents: number; inputValue: number | null }>,
   decimalSeparator = ",",
+  hasLines = false,
 ): SplitDraft {
   const participants = splits.map((split) => split.memberId);
+  if (strategy === "ITEMIZED" && hasLines) return { strategy, participants, values: {} };
   if (strategy === "EQUAL" || strategy === "EXCLUSIVE") return { strategy, participants, values: {} };
   if (strategy === "PERCENT" && splits.every((split) => split.inputValue !== null)) {
     return { strategy, participants, values: Object.fromEntries(splits.map((split) => [split.memberId, formatPercent(split.inputValue ?? 0, decimalSeparator)])) };
@@ -141,7 +146,7 @@ export function draftFromSplits(
  * primero; al pasar a `SHARES`, quien no tenga peso tecleado recibe el de su perfil (o 1).
  * Los valores de otra estrategia no se arrastran: un importe no es un porcentaje.
  */
-export function withStrategy(draft: SplitDraft, strategy: SupportedSplitStrategy, profiles: readonly SplitProfile[] = []): SplitDraft {
+export function withStrategy(draft: SplitDraft, strategy: InputSplitStrategy, profiles: readonly SplitProfile[] = []): SplitDraft {
   if (strategy === draft.strategy) return draft;
   const participants = strategy === "EXCLUSIVE" ? draft.participants.slice(0, 1) : draft.participants;
   const values = strategy === "SHARES" ? Object.fromEntries(profiles.map((profile) => [profile.memberId, String(profile.defaultShares)])) : {};

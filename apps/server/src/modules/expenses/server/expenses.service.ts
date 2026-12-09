@@ -1,11 +1,20 @@
-import { ConflictError, NotFoundError, PolicyError, type EntityRef } from "@fogarr/core/kernel";
+import { ConflictError, isDomainError, NotFoundError, PolicyError, roleAtLeast, type EntityRef } from "@fogarr/core/kernel";
 import { isPlainDate, todayIn } from "@fogarr/core/lib/dates";
 import { createId, isClientId } from "@fogarr/core/lib/ids";
 import { DEFAULT_CATEGORY_KEY, searchText } from "@fogarr/module-expenses/domain/categories";
 import { latestExpenseDate } from "@fogarr/module-expenses/domain/policy";
-import { computeSplit, defaultSplit, MAX_AMOUNT_CENTS, recalculateSplit, type SplitInput, type SplitPart } from "@fogarr/module-expenses/domain/splits";
-import type { Expense, ExpenseCreateInput, ExpenseListInput, ExpenseListOutput, ExpenseUpdateInput } from "@fogarr/module-expenses/domain/types";
-import { link, listFor, unlink } from "@/core/attachments";
+import {
+  computeExpenseSplit,
+  formatQuantity,
+  parseQuantity,
+  recalculateExpenseSplit,
+  validateReceiptLines,
+  type ExpenseSplitInput,
+  type ReceiptLine,
+} from "@fogarr/module-expenses/domain/receipt";
+import { defaultSplit, MAX_AMOUNT_CENTS, SplitError, type SplitPart } from "@fogarr/module-expenses/domain/splits";
+import type { Expense, ExpenseCreateInput, ExpenseListInput, ExpenseListOutput, ExpenseUpdateInput, ReceiptInput, ReceiptLineOutput } from "@fogarr/module-expenses/domain/types";
+import { getAttachment, link, listFor, unlink } from "@/core/attachments";
 import { instantFromDb, toPage, type TenantDb } from "@/core/db";
 import { emit, type ActivityChanges } from "@/core/events";
 import type { Translate } from "@/core/i18n";
@@ -13,7 +22,7 @@ import type { HouseholdContext } from "@/core/kernel";
 import { requirePermission } from "@/core/permissions";
 import { loadEffectiveCategories } from "./categories.service";
 import { ExpenseInputError, fromDomain, isUniqueViolation, requireActiveHousehold } from "./errors";
-import { findExpense, findExpenses, lockExpense, summarizeExpenses, type ExpenseFilters, type ExpenseRow } from "./expenses.repo";
+import { findExpense, findExpenses, findReceiptLines, lockExpense, summarizeExpenses, type ExpenseFilters, type ExpenseRow, type ReceiptLineRow } from "./expenses.repo";
 import { publishExpenseLedger } from "./ledger";
 import { loadMembers, loadProfiles, type HouseholdMember } from "./members";
 import { readSettings } from "./settings.service";
@@ -22,8 +31,8 @@ import { settlementsForTimeline } from "./settlements.service";
 // Servicios de gastos (docs/spec/02-gastos.md, apartados 3.1 y 3.2): funciones públicas
 // `(ctx, input) → resultado` que devuelven los tipos de salida del contrato, nunca filas de
 // la base de datos. No conocen `Request`, cookies ni cabeceras. Toda escritura empieza por
-// `requirePermission(ctx, …)` y ocurre en UNA transacción: gasto, partes, etiquetas, asiento
-// del libro mayor y evento.
+// `requirePermission(ctx, …)` y ocurre en UNA transacción: gasto, partes, etiquetas, ticket
+// (enlace de la imagen y desglose), asiento del libro mayor y evento.
 
 const DESCRIPTION_MAX = 200;
 const NOTES_MAX = 2000;
@@ -59,9 +68,43 @@ function toExpense(row: ExpenseRow, members: readonly HouseholdMember[], t: Tran
     splitSummary: splitSummary(row, byId, t),
     notes: row.notes,
     tags: row.tags.map((tag) => ({ id: tag.id, name: tag.name, color: tag.color })),
+    receiptAttachmentId: row.receiptAttachmentId,
+    receiptLineCount: Number(row.receiptLineCount ?? 0),
     createdAt: instantFromDb(row.createdAt),
     updatedAt: instantFromDb(row.updatedAt),
   };
+}
+
+/** `NUMERIC(10,3)` llega como texto («1.000»): se devuelve en su forma canónica («1»). */
+function toReceiptLine(row: ReceiptLineRow, position: ReadonlyMap<string, number>): ReceiptLineOutput {
+  return {
+    id: row.id,
+    position: row.position,
+    description: row.description,
+    quantity: formatQuantity(parseQuantity(String(row.quantity)) ?? 1000),
+    unitPriceCents: row.unitPriceCents,
+    totalCents: row.totalCents,
+    assigneeMemberIds: row.assignees.map((assignee) => assignee.memberId).sort((a, b) => (position.get(a) ?? 0) - (position.get(b) ?? 0)),
+  };
+}
+
+async function loadReceiptLines(db: TenantDb, expenseId: string, members: readonly HouseholdMember[]): Promise<ReceiptLineOutput[]> {
+  const position = new Map(members.map((member, index) => [member.id, index]));
+  return (await findReceiptLines(db, expenseId)).map((row) => toReceiptLine(row, position));
+}
+
+/**
+ * El detalle añade al gasto su desglose y, SOLO para administradores, con qué proveedor y
+ * modelo se leyó el ticket (RF-GAS-30 CA1). Nunca la respuesta original del modelo.
+ */
+async function toExpenseDetail(ctx: HouseholdContext, db: TenantDb, row: ExpenseRow, members: readonly HouseholdMember[], t: Translate): Promise<Expense> {
+  const expense = toExpense(row, members, t);
+  expense.receiptLines = await loadReceiptLines(db, row.id, members);
+  if (roleAtLeast(ctx.member.role, "ADMIN")) {
+    const scan = await db.selectFrom("expenses_receipt_scan").select(["id", "status", "provider", "model"]).where("expenseId", "=", row.id).orderBy("createdAt", "desc").limit(1).executeTakeFirst();
+    expense.receiptScan = scan ?? null;
+  }
+  return expense;
 }
 
 function plainDate(value: string): string {
@@ -78,6 +121,7 @@ export async function listExpenses(ctx: HouseholdContext, input: ExpenseListInpu
     paidByMemberId: input.paidByMemberId,
     from: input.from === undefined ? undefined : plainDate(input.from),
     to: input.to === undefined ? undefined : plainDate(input.to),
+    hasReceipt: input.hasReceipt === undefined ? undefined : input.hasReceipt === "true",
   };
   const [rows, summary, members] = await Promise.all([findExpenses(ctx.db, filters, input), summarizeExpenses(ctx.db, filters), loadMembers(ctx.db)]);
   const page = toPage(rows, input, (row) => toExpense(row, members, t));
@@ -111,7 +155,18 @@ async function timelineSettlements(ctx: HouseholdContext, filters: ExpenseFilter
 export async function getExpense(ctx: HouseholdContext, input: { expenseId: string }, t: Translate): Promise<Expense> {
   const [row, members] = await Promise.all([findExpense(ctx.db, input.expenseId), loadMembers(ctx.db)]);
   if (!row) throw new NotFoundError("Gasto no encontrado");
-  return toExpense(row, members, t);
+  return toExpenseDetail(ctx, ctx.db, row, members, t);
+}
+
+/**
+ * Desglose del ticket de un gasto (RF-GAS-33): líneas en céntimos, por posición, con sus
+ * asignados. Vale con lectura, también en hogares archivados. Sin desglose, lista vacía.
+ */
+export async function getReceiptLines(ctx: HouseholdContext, input: { expenseId: string }): Promise<{ items: ReceiptLineOutput[] }> {
+  requirePermission(ctx, "expenses.expense.read");
+  const exists = await ctx.db.selectFrom("expenses_expense").select("id").where("id", "=", input.expenseId).executeTakeFirst();
+  if (!exists) throw new NotFoundError("Gasto no encontrado");
+  return { items: await loadReceiptLines(ctx.db, input.expenseId, await loadMembers(ctx.db)) };
 }
 
 // ---------------------------------------------------------------------------------------
@@ -184,10 +239,80 @@ async function writeTags(tx: TenantDb, expenseId: string, tagIds: readonly strin
     .execute();
 }
 
-async function reload(tx: TenantDb, expenseId: string, members: readonly HouseholdMember[], t: Translate): Promise<Expense> {
+// ---------------------------------------------------------------------------------------
+// Ticket: desglose, imagen y lectura de origen (apartado 3.3)
+
+/** Sustituye el desglose entero (RF-GAS-25): las líneas no se editan una a una. `[]` lo elimina (CA3). */
+async function writeReceiptLines(tx: TenantDb, expenseId: string, lines: readonly ReceiptLine[], now: Date): Promise<void> {
+  // Los asignados caen en cascada con su línea.
+  await tx.deleteFrom("expenses_receipt_line_item").where("expenseId", "=", expenseId).execute();
+  if (lines.length === 0) return;
+  const items = lines.map((line, position) => ({ id: createId(), line, position }));
+  await tx
+    .insertInto("expenses_receipt_line_item")
+    .values(items.map(({ id, line, position }) => ({ id, expenseId, position, description: line.description, quantity: line.quantity, unitPriceCents: line.unitPriceCents, totalCents: line.totalCents, createdAt: now, updatedAt: now })))
+    .execute();
+  const assignees = items.flatMap(({ id, line }) => line.assigneeMemberIds.map((memberId) => ({ id: createId(), lineItemId: id, memberId, createdAt: now })));
+  if (assignees.length > 0) await tx.insertInto("expenses_receipt_line_assignee").values(assignees).execute();
+}
+
+/**
+ * Una línea solo se asigna a quien PARTICIPA en el gasto (RF-GAS-26 CA4), sea cual sea la
+ * estrategia: nunca se anula la asignación en silencio ni se carga a otra persona.
+ */
+function assertAssigneesParticipate(lines: readonly ReceiptLine[], parts: readonly { memberId: string }[]): void {
+  const participants = new Set(parts.map((part) => part.memberId));
+  if (lines.some((line) => line.assigneeMemberIds.some((memberId) => !participants.has(memberId)))) {
+    throw new SplitError("RECEIPT_ASSIGNEE_INVALID", "Una línea está asignada a quien no participa en el gasto");
+  }
+}
+
+const storedLines = (rows: readonly ReceiptLineOutput[]): ReceiptLine[] =>
+  rows.map((row) => ({ description: row.description, quantity: row.quantity, unitPriceCents: row.unitPriceCents, totalCents: row.totalCents, assigneeMemberIds: row.assigneeMemberIds }));
+
+const linesKey = (lines: readonly ReceiptLine[]): string =>
+  JSON.stringify(lines.map((line) => [line.description, line.quantity, line.unitPriceCents, line.totalCents, [...line.assigneeMemberIds].sort()]));
+
+/**
+ * La imagen del ticket: un adjunto de imagen de ESTE hogar que el miembro puede ver. Uno
+ * ajeno, borrado o que no es una imagen da el mismo 422, sin distinguir (no se filtra si
+ * existe en otro hogar).
+ */
+async function validReceiptAttachment(ctx: HouseholdContext, attachmentId: string): Promise<string> {
+  try {
+    const attachment = await getAttachment(ctx, attachmentId);
+    if (attachment.mimeType === "image/webp") return attachment.id;
+  } catch (error) {
+    if (!isDomainError(error)) throw error;
+  }
+  throw new ExpenseInputError("RECEIPT_ATTACHMENT_INVALID", "La imagen del ticket no existe en este hogar");
+}
+
+/**
+ * Anota en la lectura de origen qué gasto salió de ella (RF-GAS-30). Debe ser una lectura de
+ * este hogar, propia (o de cualquiera, para un administrador), aún sin gasto o ya de este.
+ */
+async function attachScan(ctx: HouseholdContext, tx: TenantDb, scanId: string, expenseId: string): Promise<void> {
+  const scan = await tx.selectFrom("expenses_receipt_scan").select(["id", "expenseId", "createdByMemberId"]).where("id", "=", scanId).executeTakeFirst();
+  const mine = scan && (scan.createdByMemberId === ctx.member.id || roleAtLeast(ctx.member.role, "ADMIN"));
+  if (!scan || !mine || (scan.expenseId !== null && scan.expenseId !== expenseId)) {
+    throw new ExpenseInputError("RECEIPT_SCAN_INVALID", "La lectura del ticket no existe en este hogar");
+  }
+  if (scan.expenseId === expenseId) return;
+  await tx.updateTable("expenses_receipt_scan").set({ expenseId, updatedAt: ctx.now }).where("id", "=", scanId).execute();
+}
+
+/** Líneas del cliente, validadas y normalizadas por el dominio (422 `RECEIPT_LINES_INVALID`). */
+function validLines(receipt: ReceiptInput | undefined): ReceiptLine[] | null {
+  if (receipt?.lines === undefined) return null;
+  const lines = receipt.lines;
+  return fromDomain(() => validateReceiptLines(lines));
+}
+
+async function reload(ctx: HouseholdContext, tx: TenantDb, expenseId: string, members: readonly HouseholdMember[], t: Translate): Promise<Expense> {
   const row = await findExpense(tx, expenseId);
   if (!row) throw new Error("El gasto recién escrito no aparece");
-  return toExpense(row, members, t);
+  return toExpenseDetail(ctx, tx, row, members, t);
 }
 
 /**
@@ -211,6 +336,11 @@ function sameCreation(existing: Expense, input: ExpenseCreateInput): boolean {
     const participants = new Set(existing.splits.map((split) => split.memberId));
     if (participants.size !== input.split.participants.length || input.split.participants.some((participant) => !participants.has(participant.memberId))) return false;
   }
+  if (input.receipt?.attachmentId !== undefined && (existing.receiptAttachmentId ?? null) !== input.receipt.attachmentId) return false;
+  if (input.receipt?.lines !== undefined) {
+    const stored = existing.receiptLines ?? [];
+    if (stored.length !== input.receipt.lines.length || stored.some((line, index) => line.totalCents !== input.receipt?.lines?.[index]?.totalCents)) return false;
+  }
   return true;
 }
 
@@ -228,6 +358,7 @@ export async function createExpense(ctx: HouseholdContext, input: ExpenseCreateI
   const amountCents = validAmount(input.amountCents);
   const date = input.date === undefined ? todayIn(ctx.household.timezone, ctx.now) : validDate(ctx, input.date);
   const notes = validNotes(input.notes);
+  const lines = validLines(input.receipt) ?? [];
   const id = input.id ?? createId();
 
   /** El gasto que ya existe con ese `id` de cliente, si es la misma alta; si es otra cosa, 409. */
@@ -235,7 +366,7 @@ export async function createExpense(ctx: HouseholdContext, input: ExpenseCreateI
     if (input.id === undefined) return null;
     const row = await findExpense(db, input.id);
     if (!row) return null;
-    const existing = toExpense(row, await loadMembers(db), t);
+    const existing = await toExpenseDetail(ctx, db, row, await loadMembers(db), t);
     if (!sameCreation(existing, input)) throw new ConflictError("Ya existe un gasto con ese identificador y otro contenido", { reason: "expense-id-reused" });
     return existing;
   };
@@ -251,9 +382,16 @@ export async function createExpense(ctx: HouseholdContext, input: ExpenseCreateI
       const categoryId = await validCategory(tx, input.categoryId);
       const tagIds = await validTags(tx, input.tagIds ?? []);
       const parts = await fromDomainAsync(async () => {
-        const split: SplitInput = input.split ?? defaultSplit((await readSettings(ctx, tx)).defaultSplitStrategy, await loadProfiles(tx, members));
-        return { strategy: split.strategy, parts: computeSplit(amountCents, split, active) };
+        const split: ExpenseSplitInput = input.split ?? defaultSplit((await readSettings(ctx, tx)).defaultSplitStrategy, await loadProfiles(tx, members));
+        // `ITEMIZED` reparte por las líneas (RF-GAS-26); las demás estrategias no las miran.
+        const computed = computeExpenseSplit(amountCents, split, active, lines);
+        assertAssigneesParticipate(lines, computed);
+        return { strategy: split.strategy, parts: computed };
       });
+      // Los servicios de adjuntos usan `ctx.db`: con la transacción dentro, el enlace es
+      // atómico con el alta.
+      const inTx: HouseholdContext = { ...ctx, db: tx };
+      const receiptAttachmentId = input.receipt?.attachmentId ? await validReceiptAttachment(inTx, input.receipt.attachmentId) : null;
 
       await tx
         .insertInto("expenses_expense")
@@ -269,15 +407,19 @@ export async function createExpense(ctx: HouseholdContext, input: ExpenseCreateI
           createdByMemberId: ctx.member.id,
           splitStrategy: parts.strategy,
           notes,
+          receiptAttachmentId,
           createdAt: ctx.now,
           updatedAt: ctx.now,
         })
         .execute();
       await writeSplits(tx, id, parts.parts, ctx.now);
       await writeTags(tx, id, tagIds, ctx.now);
+      await writeReceiptLines(tx, id, lines, ctx.now);
+      if (receiptAttachmentId) await link(inTx, receiptAttachmentId, expenseRef(id), "receipt");
+      if (input.receipt?.scanId) await attachScan(ctx, tx, input.receipt.scanId, id);
       await publishExpenseLedger(tx, { id, amountCents, date, paidByMemberId, splits: parts.parts }, ctx.now);
       await emit(ctx, "expenses.expense.created", { expenseId: id, amountCents, paidByMemberId }, { tx, ref: expenseRef(id), summaryParams: { description } });
-      return reload(tx, id, members, t);
+      return reload(ctx, tx, id, members, t);
     });
   } catch (error) {
     // Dos envíos simultáneos de la misma alta: el segundo choca con la clave primaria. Si es
@@ -304,6 +446,9 @@ async function fromDomainAsync<T>(run: () => Promise<T>): Promise<T> {
  *  - Cambiar solo quien paga no toca las partes, pero vuelve a publicar el asiento (CA1).
  *  - Cambiar el importe sin enviar reparto reaplica la estrategia guardada (CA2, RF-GAS-17).
  *  - Cambiar la fecha actualiza `postedDate` del asiento sin alterar importes (RF-GAS-02 CA2).
+ *  - `receipt.lines` sustituye el desglose entero; un gasto `ITEMIZED` se recalcula desde sus
+ *    líneas cuando cambian ellas o el importe (RF-GAS-17). `receipt.attachmentId` enlaza la
+ *    imagen nueva y desenlaza la anterior (RF-GAS-32 CA1); quitarla no toca las líneas (CA2).
  * La fila se bloquea: dos ediciones simultáneas se aplican una detrás de otra y el asiento
  * corresponde siempre al estado final. Con `expectedUpdatedAt`, la segunda no pisa a la
  * primera: si el gasto cambió desde que el cliente lo cargó, 409 `EXPENSE_CONFLICT` (CA5).
@@ -333,6 +478,11 @@ export async function updateExpense(ctx: HouseholdContext, input: ExpenseUpdateI
     const paidByMemberId = input.paidByMemberId === undefined || input.paidByMemberId === row.paidByMemberId ? row.paidByMemberId : validPayer(members, input.paidByMemberId);
     const tagIds = input.tagIds === undefined ? null : await validTags(tx, input.tagIds);
 
+    const previousLines = storedLines(await loadReceiptLines(tx, row.id, members));
+    const newLines = validLines(input.receipt);
+    const lines = newLines ?? previousLines;
+    const linesChanged = newLines !== null && linesKey(newLines) !== linesKey(previousLines);
+
     let splitStrategy: string = row.splitStrategy;
     let parts: SplitPart[] | null = null;
     if (input.split !== undefined) {
@@ -340,12 +490,21 @@ export async function updateExpense(ctx: HouseholdContext, input: ExpenseUpdateI
       // Pueden participar los miembros activos y quienes ya tenían parte en este gasto
       // (aunque hayan salido): editar un gasto antiguo no obliga a rehacer su reparto.
       const allowed = members.filter((member) => member.active || stored.some((part) => part.memberId === member.id)).map((member) => member.id);
-      parts = fromDomain(() => computeSplit(amountCents, split, allowed));
+      parts = fromDomain(() => computeExpenseSplit(amountCents, split, allowed, lines));
       splitStrategy = split.strategy;
-    } else if (amountCents !== row.amountCents) {
+    } else if (amountCents !== row.amountCents || (linesChanged && row.splitStrategy === "ITEMIZED")) {
       const active = new Set(members.filter((member) => member.active).map((member) => member.id));
-      parts = fromDomain(() => recalculateSplit(amountCents, row.splitStrategy, stored.map((part) => ({ ...part, active: active.has(part.memberId) }))));
+      parts = fromDomain(() => recalculateExpenseSplit(amountCents, row.splitStrategy, stored.map((part) => ({ ...part, active: active.has(part.memberId) })), lines));
     }
+    if (newLines !== null || parts !== null) fromDomain(() => assertAssigneesParticipate(lines, parts ?? stored));
+
+    // Imagen del ticket: `undefined` no la toca, `null` la quita, otro identificador la sustituye.
+    const inTx: HouseholdContext = { ...ctx, db: tx };
+    const requestedAttachment = input.receipt?.attachmentId;
+    const receiptAttachmentId =
+      requestedAttachment === undefined || requestedAttachment === row.receiptAttachmentId ? row.receiptAttachmentId : requestedAttachment === null ? null : await validReceiptAttachment(inTx, requestedAttachment);
+    const attachmentChanged = receiptAttachmentId !== row.receiptAttachmentId;
+    const scanId = input.receipt?.scanId ?? null;
 
     const changes: ActivityChanges = {};
     const track = (field: string, from: unknown, to: unknown) => {
@@ -357,25 +516,34 @@ export async function updateExpense(ctx: HouseholdContext, input: ExpenseUpdateI
     track("categoryId", row.categoryId, categoryId);
     track("paidByMemberId", row.paidByMemberId, paidByMemberId);
     track("splitStrategy", row.splitStrategy, splitStrategy);
+    // Del ticket solo se anota QUE cambió: ni líneas ni importes de producto van a la actividad.
+    track("hasReceiptImage", row.receiptAttachmentId !== null, receiptAttachmentId !== null);
+    if (linesChanged) changes["receiptLineCount"] = { from: previousLines.length, to: lines.length };
     const splitsChanged = parts !== null && JSON.stringify(parts.map((part) => [part.memberId, part.amountCents, part.inputValue])) !== JSON.stringify(stored.map((part) => [part.memberId, part.amountCents, part.inputValue]));
     const tagsChanged = tagIds !== null && JSON.stringify([...tagIds].sort()) !== JSON.stringify(row.tags.map((tag) => tag.id).sort());
-    if (Object.keys(changes).length === 0 && !splitsChanged && !tagsChanged && notes === row.notes) return toExpense(row, members, t);
+    if (Object.keys(changes).length === 0 && !splitsChanged && !tagsChanged && !attachmentChanged && scanId === null && notes === row.notes) return toExpenseDetail(ctx, tx, row, members, t);
 
     await tx
       .updateTable("expenses_expense")
-      .set({ description, descriptionSearch: searchText(description), amountCents, date, categoryId, paidByMemberId, splitStrategy: splitStrategy as typeof row.splitStrategy, notes, updatedAt: ctx.now })
+      .set({ description, descriptionSearch: searchText(description), amountCents, date, categoryId, paidByMemberId, splitStrategy: splitStrategy as typeof row.splitStrategy, notes, receiptAttachmentId, updatedAt: ctx.now })
       .where("id", "=", row.id)
       .execute();
     if (parts !== null && splitsChanged) await writeSplits(tx, row.id, parts, ctx.now);
     if (tagIds !== null && tagsChanged) await writeTags(tx, row.id, tagIds, ctx.now);
+    if (linesChanged) await writeReceiptLines(tx, row.id, lines, ctx.now);
+    if (attachmentChanged) {
+      if (row.receiptAttachmentId) await unlink(inTx, row.receiptAttachmentId, expenseRef(row.id));
+      if (receiptAttachmentId) await link(inTx, receiptAttachmentId, expenseRef(row.id), "receipt");
+    }
+    if (scanId) await attachScan(ctx, tx, scanId, row.id);
     await publishExpenseLedger(tx, { id: row.id, amountCents, date, paidByMemberId, splits: parts ?? stored }, ctx.now);
     await emit(ctx, "expenses.expense.updated", { expenseId: row.id }, { tx, ref: expenseRef(row.id), summaryParams: { description }, changes });
-    return reload(tx, row.id, members, t);
+    return reload(ctx, tx, row.id, members, t);
   });
 }
 
 /**
- * Elimina un gasto con sus partes, sus vínculos de etiquetas y su asiento (RF-GAS-05): el
+ * Elimina un gasto con sus partes, sus vínculos de etiquetas, su desglose y su asiento (RF-GAS-05): el
  * saldo se corrige solo. Sus adjuntos quedan sin enlace y los recoge la purga del núcleo.
  */
 export async function removeExpense(ctx: HouseholdContext, input: { expenseId: string }): Promise<{ id: string }> {
@@ -391,13 +559,10 @@ export async function removeExpense(ctx: HouseholdContext, input: { expenseId: s
     // atómico con el borrado.
     const inTx: HouseholdContext = { ...ctx, db: tx };
     for (const attachment of await listFor(inTx, expenseRef(row.id))) await unlink(inTx, attachment.id, expenseRef(row.id));
-    // Partes, vínculos de etiquetas, asiento y entradas caen en cascada con el gasto.
+    // Partes, vínculos de etiquetas, desglose, asiento y entradas caen en cascada con el
+    // gasto; la lectura de OCR de la que salió se conserva, ya sin gasto.
     await tx.deleteFrom("expenses_expense").where("id", "=", row.id).execute();
     await emit(ctx, "expenses.expense.deleted", { expenseId: row.id, amountCents: row.amountCents }, { tx, ref: expenseRef(row.id), summaryParams: { description: row.description } });
     return { id: row.id };
   });
 }
-
-// `link` se usará al guardar el ticket de un gasto (apartado 3.3); se reexporta para que el
-// resto del módulo enlace adjuntos por el mismo sitio que los desenlaza.
-export { link as linkExpenseAttachment };

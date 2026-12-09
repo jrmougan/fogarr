@@ -6,8 +6,9 @@ import type { ServerModuleManifest } from "@/core/kernel";
 
 const manifest: ServerModuleManifest = {
   descriptor: expensesDescriptor,
-  // Gastos, reparto, libro mayor, liquidaciones, categorías, etiquetas y perfiles de reparto.
-  // El resto de tablas de la especificación (presupuestos, series, tickets) está pendiente.
+  // Gastos, reparto, libro mayor, liquidaciones, categorías, etiquetas, perfiles de reparto,
+  // desglose del ticket y lecturas de OCR. El resto de tablas de la especificación
+  // (presupuestos, series) está pendiente.
   tables: [
     "expenses_category",
     "expenses_expense",
@@ -19,6 +20,9 @@ const manifest: ServerModuleManifest = {
     "expenses_ledger_transaction",
     "expenses_ledger_entry",
     "expenses_settlement",
+    "expenses_receipt_line_item",
+    "expenses_receipt_line_assignee",
+    "expenses_receipt_scan",
   ],
   router: () => import("./api/router").then((m) => m.expensesRouter),
   resolvers: {
@@ -28,7 +32,9 @@ const manifest: ServerModuleManifest = {
     budget: () => import("./server/resolvers").then((m) => m.resolveNothingYet),
     category: () => import("./server/resolvers").then((m) => m.resolveCategories),
   },
-  // TODO(expenses): `consumes`, `jobs` (expenses.recurring.materialize, expenses.receiptScans.purge)
+  // TODO(expenses): `consumes`, `jobs` (expenses.recurring.materialize y expenses.receiptScans.purge,
+  // que necesita `forEachHousehold` del núcleo: hoy la respuesta original de un escaneo se anula
+  // al leer otro ticket en el mismo hogar, `purgeRawResponses` de `server/receipt-scans.service.ts`)
   // y `providers` (costs, calendar, search, mcp, export) de docs/spec/02-gastos.md, apartado 5.1.
   seed: () => import("./seed").then((m) => m.seedExpenses),
 };

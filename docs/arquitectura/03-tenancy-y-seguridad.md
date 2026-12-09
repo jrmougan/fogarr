@@ -380,9 +380,11 @@ Toda la configuración es por **variables de entorno**, validadas con zod en `ap
 | `FOGARR_WORKER` | no | `inline` | `inline` \| `off` (el servidor solo encola; ejecuta `fogarr worker` en otro contenedor) |
 | `FOGARR_TRUST_PROXY` | no | `false` | Fiarse de `X-Forwarded-*` |
 | `FOGARR_OCR_PROVIDER` | no | `none` | Lista ordenada con respaldo: `gemini,openrouter` \| `openai-compatible` \| `none` |
-| `FOGARR_GEMINI_API_KEY`, `FOGARR_GEMINI_MODEL` | no | — | |
-| `FOGARR_OPENROUTER_API_KEY`, `FOGARR_OPENROUTER_MODEL` | no | — | |
-| `FOGARR_OCR_BASE_URL`, `FOGARR_OCR_API_KEY`, `FOGARR_OCR_MODEL` | no | — | Proveedor compatible con la API de OpenAI (p. ej. Ollama local) |
+| `FOGARR_GEMINI_API_KEY`, `FOGARR_GEMINI_MODEL` | no | —, `gemini-flash-latest` | La clave es obligatoria si `gemini` está en la lista (si falta, el servidor no arranca). Admite `_FILE` |
+| `FOGARR_OPENROUTER_API_KEY`, `FOGARR_OPENROUTER_MODEL` | no | —, `xiaomi/mimo-v2.6-flash` | Igual que la anterior, para `openrouter` |
+| `FOGARR_OCR_BASE_URL`, `FOGARR_OCR_API_KEY`, `FOGARR_OCR_MODEL` | no | — | Proveedor compatible con la API de OpenAI (p. ej. Ollama local). Con `openai-compatible` en la lista, la URL base (http o https, sin credenciales, consulta ni fragmento) y el modelo son obligatorios; la clave, opcional. La URL solo sale del entorno: ninguna petición la puede cambiar, y no se siguen redirecciones |
+| `FOGARR_OCR_TIMEOUT_MS` | no | `30000` | Tiempo máximo por proveedor (1000 a 55000). La cadena entera no pasa de 55 s |
+| `FOGARR_OCR_USER_LIMIT`, `FOGARR_OCR_HOUSEHOLD_LIMIT` | no | `10/5m`, `100/24h` | Lecturas de tickets por usuario y por hogar: `<número>/<ventana>` con `s`, `m`, `h` o `d` |
 | `FOGARR_OCR_IMAGE_FORMAT` | no | según proveedor | `webp` \| `jpeg`. Formato de la imagen que se envía al OCR. Por defecto WebP (el adjunto almacenado) a `gemini` y `openrouter`, y JPEG convertido en memoria a `openai-compatible` (`02-gastos.md` RF-GAS-22 CA6) |
 | `FOGARR_SMTP_URL`, `FOGARR_MAIL_FROM` | no | — | Correo opcional |
 | `FOGARR_DEVICE_PAIRING` | no | `on` | `on` \| `off`. Permite emparejar la aplicación móvil |

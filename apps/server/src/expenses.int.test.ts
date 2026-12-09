@@ -573,8 +573,8 @@ describe.skipIf(!integrationDatabaseAvailable())("gastos: alta, reparto, libro m
       expect(await code(custom([[m.ana, 500], [m.otraAna, 500]]))).toBe("SPLIT_MEMBER_INVALID");
       expect(await code(custom([[m.ana, 500], ["no-existe", 500]]))).toBe("SPLIT_MEMBER_INVALID");
       expect(await code({ strategy: "CUSTOM", participants: [] })).toBe("SPLIT_INVALID");
-      // `ITEMIZED` (por líneas de ticket) no se admite todavía como entrada.
-      expect((await create(ana, { description: "Líneas", amountCents: 1000, split: { strategy: "ITEMIZED", participants: [{ memberId: m.ana }] } })).status).toBe(400);
+      // `ITEMIZED` reparte por las líneas del ticket (RF-GAS-26): sin desglose no hay de dónde.
+      expect(await code({ strategy: "ITEMIZED", participants: [{ memberId: m.ana }] })).toBe("SPLIT_INVALID");
     });
 
     it("RF-GAS-13: porcentajes en puntos básicos, guardados para poder reeditarlos; si no suman 10000 → 422 SPLIT_PERCENT_MISMATCH", async () => {

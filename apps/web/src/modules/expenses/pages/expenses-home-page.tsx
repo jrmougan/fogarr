@@ -9,7 +9,7 @@ import { useTags } from "@fogarr/module-expenses/client/use-tags";
 import { EXPENSE_PERIODS, periodOf, periodRange, type ExpensePeriod } from "@fogarr/module-expenses/domain/periods";
 import type { Category, Expense, ExpenseSearch, Settlement } from "@fogarr/module-expenses/domain/types";
 import { can, type HouseholdView } from "@/core/household";
-import { Button, Card, SelectField, TextField } from "@/ui";
+import { Button, Card, CheckboxField, SelectField, TextField } from "@/ui";
 import { ColorDot } from "../components/color-dot";
 import { ExpensesTabs } from "../components/expenses-tabs";
 import { SettlementRow, useSettlementSentence } from "../components/settlement-row";
@@ -17,6 +17,8 @@ import { useMoney } from "../components/use-money";
 
 function ExpenseRow({ householdId, expense, category, payer }: { householdId: string; expense: Expense; category: Category | undefined; payer: string | undefined }) {
   const { money, date } = useMoney();
+  const t = useTranslations();
+  const hasReceipt = Boolean(expense.receiptAttachmentId) || (expense.receiptLineCount ?? 0) > 0;
   return (
     <li data-expense={expense.description}>
       <Link
@@ -32,6 +34,7 @@ function ExpenseRow({ householdId, expense, category, payer }: { householdId: st
           <span className="truncate text-sm text-muted">
             {date(expense.date)}
             {payer ? ` · ${payer}` : ""} · {expense.splitSummary}
+            {hasReceipt ? ` · ${t("expenses.home.withReceipt")}` : ""}
           </span>
           {expense.tags.length > 0 ? (
             <span className="mt-1 flex flex-wrap gap-2 text-xs text-muted">
@@ -107,6 +110,7 @@ export function ExpensesHomePage({ household, search, onSearch }: { household: H
       paidByMemberId: search.payer,
       from: search.from,
       to: search.to,
+      hasReceipt: search.receipt === "yes",
     },
     // En el hogar personal no hay pagos (RF-GAS-03).
     { includeSettlements: household.type !== "PERSONAL" && can(household, "expenses.settlement.read") },
@@ -187,6 +191,7 @@ export function ExpensesHomePage({ household, search, onSearch }: { household: H
           <TextField label={t("expenses.home.from")} type="date" value={search.from ?? ""} onChange={(event) => set({ from: event.target.value || undefined })} />
           <TextField label={t("expenses.home.to")} type="date" value={search.to ?? ""} onChange={(event) => set({ to: event.target.value || undefined })} />
         </div>
+        <CheckboxField label={t("expenses.home.withReceipt")} checked={search.receipt === "yes"} onChange={(event) => set({ receipt: event.target.checked ? "yes" : undefined })} data-testid="filter-receipt" />
         {filtered ? (
           <Button variant="ghost" className="self-start" onClick={() => onSearch({})}>
             {t("expenses.home.clear")}

@@ -6,18 +6,21 @@ import { addToPlainDate, todayIn } from "@fogarr/core/lib/dates";
 import { createId } from "@fogarr/core/lib/ids";
 import { useCategories } from "@fogarr/module-expenses/client/use-categories";
 import { useCreateExpense, useUpdateExpense } from "@fogarr/module-expenses/client/use-expenses";
+import { useOcrStatus, useReceiptReview, useReceiptScan } from "@fogarr/module-expenses/client/use-receipt";
 import { useExpensesSettings, useMemberProfiles } from "@fogarr/module-expenses/client/use-settings";
 import { useSplitEditor } from "@fogarr/module-expenses/client/use-split-editor";
 import { useCreateTag, useTags } from "@fogarr/module-expenses/client/use-tags";
 import { DEFAULT_CATEGORY_KEY } from "@fogarr/module-expenses/domain/categories";
 import { MAX_FUTURE_DAYS } from "@fogarr/module-expenses/domain/policy";
 import { defaultDraft, draftFromSplits, formatAmountInput, parseAmount, type SplitDraft } from "@fogarr/module-expenses/domain/split-draft";
-import { MAX_AMOUNT_CENTS, recalculateSplit, SplitError, type SplitInput, type SplitPart, type SplitProfile } from "@fogarr/module-expenses/domain/splits";
-import { SUPPORTED_SPLIT_STRATEGIES, type Category, type Expense, type SupportedSplitStrategy, type Tag } from "@fogarr/module-expenses/domain/types";
+import { recalculateExpenseSplit, type ExpenseSplitInput } from "@fogarr/module-expenses/domain/receipt";
+import { MAX_AMOUNT_CENTS, SplitError, type SplitPart, type SplitProfile } from "@fogarr/module-expenses/domain/splits";
+import { SUPPORTED_SPLIT_STRATEGIES, type Category, type Expense, type InputSplitStrategy, type ReceiptScan, type Tag } from "@fogarr/module-expenses/domain/types";
 import { errorText } from "@/core/api";
 import { can, type HouseholdView } from "@/core/household";
 import { Button, Card, cn, SelectField, TextField } from "@/ui";
 import { ColorDot } from "./color-dot";
+import { ReceiptSection } from "./receipt-section";
 import { useMoney } from "./use-money";
 
 interface FormData {
@@ -28,6 +31,8 @@ interface FormData {
   defaultStrategy: "EQUAL" | "SHARES";
   timezone: string;
   currency: string;
+  /** La instancia lee tickets (RF-GAS-31). Mientras no se sabe, no se ofrece. */
+  ocrEnabled: boolean;
 }
 
 interface ExpenseFormProps {
@@ -41,8 +46,8 @@ interface ExpenseFormProps {
 /**
  * Formulario de alta y de edición de un gasto (apartado 6.1 de la especificación, en una
  * sola página): descripción, importe, fecha, categoría, quién pagó, reparto con la parte de
- * cada uno en vivo, etiquetas y notas. La vista previa usa las reglas del dominio; quien
- * decide es el servidor.
+ * cada uno en vivo, ticket (foto, lectura y desglose por líneas, apartado 6.2), etiquetas y
+ * notas. La vista previa usa las reglas del dominio; quien decide es el servidor.
  */
 export function ExpenseForm(props: ExpenseFormProps) {
   const t = useTranslations();
@@ -53,6 +58,8 @@ export function ExpenseForm(props: ExpenseFormProps) {
   const tags = useTags(household.id);
   const profiles = useMemberProfiles(household.id);
   const settings = useExpensesSettings(household.id);
+  // Si el estado del OCR no llega, el formulario funciona igual, sin lectura de tickets.
+  const ocr = useOcrStatus(household.id);
   const queries = [detail, members, categories, tags, profiles, settings];
 
   if (queries.some((query) => query.isError)) {
@@ -82,13 +89,14 @@ export function ExpenseForm(props: ExpenseFormProps) {
         defaultStrategy: strategy,
         timezone: detail.data.timezone,
         currency: props.expense?.currency ?? detail.data.currency,
+        ocrEnabled: ocr.data?.enabled === true,
       }}
     />
   );
 }
 
 /** El reparto del borrador como entrada de la API (copia mutable). */
-function apiSplit(input: SplitInput) {
+function apiSplit(input: ExpenseSplitInput) {
   return { strategy: input.strategy, participants: input.participants.map((participant) => ({ ...participant })) };
 }
 
@@ -120,6 +128,23 @@ function LoadedForm({ household, expense, onSaved, onCancel, data }: ExpenseForm
   // el servidor reaplica la estrategia guardada (RF-GAS-17).
   const [splitTouched, setSplitTouched] = useState(!expense);
 
+  // Ticket (apartado 6.2): foto, lectura por OCR y desglose. Lo leído es una propuesta: no
+  // toca el formulario hasta «Usar estos datos».
+  const scanner = useReceiptScan(household.id);
+  const review = useReceiptReview(expense?.receiptLines ?? [], decimal);
+  const [receiptAttachmentId, setReceiptAttachmentId] = useState<string | null>(expense?.receiptAttachmentId ?? null);
+  const [scanId, setScanId] = useState<string | null>(null);
+  /** Categoría puesta por el OCR: lleva la insignia «Auto» hasta que el usuario la cambie (RF-GAS-24 CA2). */
+  const [autoCategory, setAutoCategory] = useState(false);
+  // Mientras haya líneas y el usuario no haya fijado otro importe, el importe es su suma (RF-GAS-25 CA2).
+  const storedLinesTotal = (expense?.receiptLines ?? []).reduce((sum, line) => sum + line.totalCents, 0);
+  const [followLines, setFollowLines] = useState(expense ? (expense.receiptLines?.length ?? 0) > 0 && storedLinesTotal === expense.amountCents : true);
+  const linesTotal = review.summary.linesTotalCents;
+  const hasLines = review.lines.length > 0;
+  // Estado ajustado durante el render (sin efecto): solo cambia cuando la suma deja de coincidir.
+  const followedText = followLines && review.dirty && hasLines && linesTotal > 0 && linesTotal <= MAX_AMOUNT_CENTS ? formatAmountInput(linesTotal, decimal) : null;
+  if (followedText !== null && followedText !== amountText) setAmountText(followedText);
+
   const active = data.members.filter((member) => member.status === "ACTIVE");
   // Pueden participar los miembros activos y quienes ya tenían parte (aunque hayan salido).
   // `members` llega en orden canónico: es el que decide el céntimo sobrante.
@@ -133,10 +158,10 @@ function LoadedForm({ household, expense, onSaved, onCancel, data }: ExpenseForm
   const parsed = amountText.trim() === "" ? null : parseAmount(amountText);
   const amountCents = parsed !== null && parsed > 0 && parsed <= MAX_AMOUNT_CENTS ? parsed : null;
   const initialDraft = useMemo<SplitDraft>(
-    () => (expense ? draftFromSplits(expense.splitStrategy, expense.splits, decimal) : defaultDraft(data.defaultStrategy, data.profiles)),
+    () => (expense ? draftFromSplits(expense.splitStrategy, expense.splits, decimal, (expense.receiptLines?.length ?? 0) > 0) : defaultDraft(data.defaultStrategy, data.profiles)),
     [expense, decimal, data.defaultStrategy, data.profiles],
   );
-  const editor = useSplitEditor(initialDraft, amountCents, allowed, data.profiles);
+  const editor = useSplitEditor(initialDraft, amountCents, allowed, data.profiles, review.summary.itemized);
   const { draft, preview } = editor;
 
   // Sin tocar el reparto de un gasto guardado, la vista previa es la que hará el servidor al
@@ -146,7 +171,9 @@ function LoadedForm({ household, expense, onSaved, onCancel, data }: ExpenseForm
   if (expense && !splitTouched && amountCents !== null) {
     try {
       const activeIds = new Set(active.map((member) => member.id));
-      parts = amountCents === expense.amountCents ? expense.splits : recalculateSplit(amountCents, expense.splitStrategy, expense.splits.map((split) => ({ ...split, active: activeIds.has(split.memberId) })));
+      // Un gasto «Por líneas» se recalcula también cuando cambian sus líneas (RF-GAS-17).
+      const recalculates = amountCents !== expense.amountCents || (review.dirty && expense.splitStrategy === "ITEMIZED");
+      parts = recalculates ? recalculateExpenseSplit(amountCents, expense.splitStrategy, expense.splits.map((split) => ({ ...split, active: activeIds.has(split.memberId) })), review.summary.itemized) : expense.splits;
       splitError = null;
     } catch (error) {
       parts = null;
@@ -156,12 +183,49 @@ function LoadedForm({ household, expense, onSaved, onCancel, data }: ExpenseForm
   const partOf = (memberId: string) => parts?.find((part) => part.memberId === memberId)?.amountCents;
   const touch = () => setSplitTouched(true);
   const valued = draft.strategy === "CUSTOM" || draft.strategy === "PERCENT" || draft.strategy === "SHARES";
-  const canSubmit = description.trim().length > 0 && amountCents !== null && categoryId !== "" && splitError === null && !mutation.isPending;
+  // Quienes participan en el gasto: a ellos, y solo a ellos, se les asignan líneas (RF-GAS-26 CA4).
+  const participantIds = expense && !splitTouched ? expense.splits.map((split) => split.memberId) : draft.participants;
+  const participants = allowedMembers.filter((member) => participantIds.includes(member.id));
+  const strategies: InputSplitStrategy[] = hasLines || draft.strategy === "ITEMIZED" ? [...SUPPORTED_SPLIT_STRATEGIES, "ITEMIZED"] : [...SUPPORTED_SPLIT_STRATEGIES];
+  const linesValid = review.summary.inputs !== null;
+  const canSubmit = description.trim().length > 0 && amountCents !== null && categoryId !== "" && splitError === null && linesValid && !scanner.busy && !mutation.isPending;
+
+  /** «Usar estos datos» (RF-GAS-24 CA2): importe, líneas, categoría sugerida, fecha y, si estaba vacía, la descripción. */
+  function applyScan(scan: ReceiptScan): void {
+    review.replace(scan.lines);
+    setReceiptAttachmentId(scan.attachmentId);
+    setScanId(scan.id);
+    const total = scan.totalCents > 0 ? scan.totalCents : scan.linesTotalCents;
+    if (total > 0 && total <= MAX_AMOUNT_CENTS) setAmountText(formatAmountInput(total, decimal));
+    setFollowLines(scan.mismatchCents === 0);
+    if (scan.date) setDate(scan.date);
+    if (scan.suggestedCategoryId && data.categories.some((category) => category.id === scan.suggestedCategoryId)) {
+      setCategoryId(scan.suggestedCategoryId);
+      setAutoCategory(true);
+    }
+    if (description.trim() === "" && scan.store) setDescription(scan.store.slice(0, 200));
+    // El desglose se abre en modo «Por líneas» (apartado 6.2); en el hogar personal no hay reparto.
+    if (household.type !== "PERSONAL" && scan.lines.length > 0) {
+      setSplitTouched(true);
+      editor.setStrategy("ITEMIZED");
+    }
+  }
+
+  /** Lo que se envía del ticket: solo lo que ha cambiado; en un alta, lo que haya. */
+  function receiptInput() {
+    const lines = review.summary.inputs ?? [];
+    const receipt = {
+      ...(receiptAttachmentId !== (expense?.receiptAttachmentId ?? null) ? { attachmentId: receiptAttachmentId } : {}),
+      ...(scanId ? { scanId } : {}),
+      ...(review.dirty && (expense || lines.length > 0) ? { lines: lines.map((line) => ({ ...line, assigneeMemberIds: [...(line.assigneeMemberIds ?? [])] })) } : {}),
+    };
+    return Object.keys(receipt).length > 0 ? { receipt } : {};
+  }
 
   function submit(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
     if (!canSubmit || amountCents === null) return;
-    const common = { description: description.trim(), amountCents, date, categoryId, paidByMemberId: paidBy, notes: notes.trim() || null, tagIds };
+    const common = { description: description.trim(), amountCents, date, categoryId, paidByMemberId: paidBy, notes: notes.trim() || null, tagIds, ...receiptInput() };
     if (expense) {
       update.mutate({ householdId: household.id, expenseId: expense.id, ...common, ...(loadedAt ? { expectedUpdatedAt: loadedAt } : {}), ...(splitTouched && preview.input ? { split: apiSplit(preview.input) } : {}) }, { onSuccess: onSaved });
     } else if (preview.input) {
@@ -202,7 +266,11 @@ function LoadedForm({ household, expense, onSaved, onCancel, data }: ExpenseForm
         <TextField
           label={t("expenses.form.amount", { currency: data.currency })}
           value={amountText}
-          onChange={(event) => setAmountText(event.target.value)}
+          onChange={(event) => {
+            // El usuario fija el importe: deja de seguir a la suma de líneas (RF-GAS-27).
+            setFollowLines(false);
+            setAmountText(event.target.value);
+          }}
           inputMode="decimal"
           required
           autoComplete="off"
@@ -218,14 +286,42 @@ function LoadedForm({ household, expense, onSaved, onCancel, data }: ExpenseForm
         />
       </Card>
 
+      <ReceiptSection
+        householdId={household.id}
+        currency={data.currency}
+        ocrEnabled={data.ocrEnabled}
+        editing={expense !== undefined}
+        scanner={scanner}
+        review={review}
+        participants={household.type === "PERSONAL" ? [] : participants}
+        selfMemberId={household.member.id}
+        attachmentId={receiptAttachmentId}
+        onAttachment={setReceiptAttachmentId}
+        onUse={applyScan}
+        amountCents={amountCents}
+        itemized={expense && !splitTouched ? expense.splitStrategy === "ITEMIZED" : draft.strategy === "ITEMIZED"}
+        onUseLinesTotal={() => {
+          setFollowLines(true);
+          setAmountText(formatAmountInput(linesTotal, decimal));
+        }}
+      />
+
       <Card title={t("expenses.form.category")}>
+        {autoCategory ? (
+          <p className="self-start rounded-full border border-primary px-2 text-xs font-medium text-primary" data-testid="category-auto">
+            {t("expenses.receipt.auto")}
+          </p>
+        ) : null}
         <fieldset aria-label={t("expenses.form.category")} className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4" data-testid="category-picker">
           {data.categories.map((category) => (
             <button
               key={category.id}
               type="button"
               aria-pressed={category.id === categoryId}
-              onClick={() => setCategoryId(category.id)}
+              onClick={() => {
+                setAutoCategory(false);
+                setCategoryId(category.id);
+              }}
               className={cn(
                 "flex min-h-11 items-center gap-2 rounded-card border border-border px-3 text-left text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
                 category.id === categoryId ? "border-primary bg-background font-medium" : "hover:bg-background",
@@ -247,9 +343,9 @@ function LoadedForm({ household, expense, onSaved, onCancel, data }: ExpenseForm
           value={draft.strategy}
           onChange={(event) => {
             touch();
-            editor.setStrategy(event.target.value as SupportedSplitStrategy);
+            editor.setStrategy(event.target.value as InputSplitStrategy);
           }}
-          options={SUPPORTED_SPLIT_STRATEGIES.map((value) => ({ value, label: t(`expenses.strategy.${value}`) }))}
+          options={strategies.map((value) => ({ value, label: t(`expenses.strategy.${value}`) }))}
         />
         <ul className="flex flex-col gap-2" data-testid="split-editor">
           {allowedMembers.map((member) => {
@@ -266,7 +362,11 @@ function LoadedForm({ household, expense, onSaved, onCancel, data }: ExpenseForm
                     checked={included}
                     onChange={(event) => {
                       touch();
-                      editor.toggle(member.id, draft.strategy === "EXCLUSIVE" ? true : event.target.checked);
+                      const included = draft.strategy === "EXCLUSIVE" ? true : event.target.checked;
+                      editor.toggle(member.id, included);
+                      // Quien deja de participar sale de las líneas del ticket.
+                      const next = draft.strategy === "EXCLUSIVE" ? [member.id] : included ? [...draft.participants, member.id] : draft.participants.filter((id) => id !== member.id);
+                      review.keepParticipants(next);
                     }}
                   />
                   <span className="truncate text-sm font-medium">{label}</span>

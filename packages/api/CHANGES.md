@@ -2,6 +2,19 @@
 
 Dentro de `/api/v1` solo se admiten cambios aditivos (`docs/arquitectura/05-clientes-y-api.md`, apartado 3.2). Cada cambio del contrato sube `API_REVISION` (`src/revision.ts`), se anota aquí y regenera `openapi.json` (`pnpm api:generate`). Al publicar una versión se guarda la instantánea `snapshots/v1-r<N>.json`.
 
+## Revisión 14 (sin publicar)
+
+Gastos: ticket, OCR y reparto por líneas (`docs/cambios/2026-12-10-gastos-ticket-ocr.md`). `E` = `/api/v1/households/{householdId}/expenses`.
+
+- `expenses.expenses.receiptLines` — `GET E/expenses/{expenseId}/receipt-lines` (`expenses.expense.read`): `{ items }`, las líneas del ticket por posición, en céntimos, con `quantity` (texto decimal) y `assigneeMemberIds`. Sin desglose: lista vacía.
+- `expenses.receipts.scan` — `POST E/receipt-scans` (`expenses.receipt.scan`; 201; `offline: true`, acepta `Idempotency-Key`): `{ id?, attachmentId }` → la lectura, **también si falla** (`status`: `OK`, `PARTIAL`, `EMPTY` o `FAILED`, con `failureCode`: `TIMEOUT`, `INVALID_RESPONSE` o `PROVIDER_ERROR`). Trae `store`, `date`, `totalCents`, `linesTotalCents`, `mismatchCents`, `suggestedCategoryId` y `lines`. Un `id` repetido devuelve la lectura existente sin llamar otra vez al proveedor. Errores: 404 (adjunto ajeno), 422 `ATTACHMENT_NOT_IMAGE`, 409 `OCR_NOT_CONFIGURED`, 409 `SCAN_CANCELLED`, 429 con `Retry-After`, `data.retryAfterSeconds` y `data.scope` (`user` o `household`).
+- `expenses.receipts.getScan` — `GET E/receipt-scans/{scanId}` (`expenses.receipt.scan`): quien la hizo o un administrador; si no, 404.
+- `expenses.receipts.ocrStatus` — `GET E/ocr-status` (`expenses.expense.read`): `{ enabled, providers }`, sin secretos.
+- `expenses.expenses.create` y `.update` admiten `receipt: { attachmentId?, scanId?, lines? }` y `split.strategy: "ITEMIZED"`. En `update`, `lines: []` vacía el desglose y `attachmentId: null` quita la imagen. Errores 422 nuevos: `RECEIPT_LINES_INVALID`, `RECEIPT_ASSIGNEE_INVALID`, `RECEIPT_ATTACHMENT_INVALID`, `RECEIPT_SCAN_INVALID`, `SPLIT_NEGATIVE`. `ITEMIZED` sin líneas responde 422 `SPLIT_INVALID`.
+- Cada gasto trae `receiptAttachmentId` y `receiptLineCount`; el detalle, además, `receiptLines` y, solo para administradores, `receiptScan: { provider, model }`.
+- `expenses.expenses.list` admite `hasReceipt=true`.
+- Todo 429 de la API cuyo error lleva `data.retryAfterSeconds` responde ahora con la cabecera `Retry-After`.
+
 ## Revisión 13 (sin publicar)
 
 Gastos: liquidaciones (`docs/cambios/2026-12-10-gastos-liquidaciones.md`). `E` = `/api/v1/households/{householdId}/expenses`. Ninguna de las rutas nuevas es `offline: true`. Las escrituras responden 409 `HOUSEHOLD_NOT_WRITABLE` solo con el hogar `ARCHIVED`: con el hogar «cerrado para liquidar» se puede seguir saldando.
