@@ -61,8 +61,18 @@ jobs:
         run: pnpm db:types:check
       - name: "Datos de sistema (dos veces: la semilla es idempotente)"
         run: pnpm db:seed && pnpm db:seed
+      # Las pruebas de copias de seguridad usan pg_dump y psql de verdad, de la misma versión
+      # mayor que el servidor (18), como la imagen. El ejecutor trae un cliente más antiguo.
+      - name: Cliente de PostgreSQL 18 (pg_dump, psql)
+        run: |
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends postgresql-client-18
+          echo "/usr/lib/postgresql/18/bin" >> "$GITHUB_PATH"
       # Pruebas de integración contra PostgreSQL real. Con CI=true fallan si falta DATABASE_URL
-      # (no se saltan en silencio).
+      # o el cliente de PostgreSQL 18 (no se saltan en silencio).
       - run: pnpm test:int
 
   e2e:

@@ -363,7 +363,7 @@ Toda la configuración es por **variables de entorno**, validadas con zod en `ap
 | `FOGARR_MAX_UPLOAD_MB` | no | `15` | |
 | `FOGARR_DISABLED_MODULES` | no | vacío | Módulos retirados en toda la instancia |
 | `FOGARR_EPHEMERAL_ENABLED` | no | `false` | Reservada: hogares efímeros e invitados, aplazados sin fecha. Sin efecto en el MVP ni en v1 |
-| `FOGARR_WORKER` | no | `inline` | `inline` \| `off` |
+| `FOGARR_WORKER` | no | `inline` | `inline` \| `off` (el servidor solo encola; ejecuta `fogarr worker` en otro contenedor) |
 | `FOGARR_TRUST_PROXY` | no | `false` | Fiarse de `X-Forwarded-*` |
 | `FOGARR_OCR_PROVIDER` | no | `none` | Lista ordenada con respaldo: `gemini,openrouter` \| `openai-compatible` \| `none` |
 | `FOGARR_GEMINI_API_KEY`, `FOGARR_GEMINI_MODEL` | no | — | |
@@ -376,7 +376,7 @@ Toda la configuración es por **variables de entorno**, validadas con zod en `ap
 | `FOGARR_PUSH_CONTENT` | no | `generic` | `generic` (el aviso no lleva nombres, importes ni textos del usuario) \| `full` (lleva el texto real, que transita por Expo, Google y Apple) |
 | `FOGARR_PUSH_EXPO_ACCESS_TOKEN` | no | — | Solo para quien compila su propia aplicación con su propio proyecto de Expo |
 | `FOGARR_OIDC_ISSUER`, `FOGARR_OIDC_CLIENT_ID`, `FOGARR_OIDC_CLIENT_SECRET`, `FOGARR_OIDC_AUTO_REGISTER` | no | — | SSO |
-| `FOGARR_BACKUP_CRON`, `FOGARR_BACKUP_KEEP` | no | `0 3 * * *`, `7` | Copia programada; `FOGARR_BACKUP_CRON=off` la desactiva |
+| `FOGARR_BACKUP_CRON`, `FOGARR_BACKUP_KEEP` | no | `0 3 * * *`, `7` | Copia programada (cron de cinco campos en la zona horaria del proceso, `TZ`) y cuántas automáticas se conservan (1 a 365); `FOGARR_BACKUP_CRON=off` la desactiva y el servidor lo avisa al arrancar |
 | `FOGARR_ACTIVITY_RETENTION_DAYS` | no | `730` | |
 | `FOGARR_LOG_LEVEL` | no | `info` | |
 
@@ -470,11 +470,11 @@ volumes: { fogarr_data: {}, fogarr_db: {} }
 
 Qué hay que guardar: **la base de datos y el volumen `/data`**. Nada más tiene estado.
 
-- **Automática**: trabajo `core.backup.run` según `FOGARR_BACKUP_CRON` (por defecto a las 03:00). Genera `${FOGARR_DATA_DIR}/backups/fogarr-<versión>-<fecha>.sql.gz` con `pg_dump` (la imagen incluye `postgresql-client` de la misma versión mayor) y conserva las últimas `FOGARR_BACKUP_KEEP`. Los adjuntos ya están en `/data`: copiar ese volumen fuera de la máquina es tarea del usuario (se documenta con restic y rsync).
-- **Manual**: `docker compose exec app fogarr backup [--with-attachments]` (con adjuntos produce un `.tar` con volcado + ficheros) y `fogarr restore <fichero>`.
+- **Automática**: trabajo `core.backup.run` según `FOGARR_BACKUP_CRON` (por defecto a las 03:00). Genera `${FOGARR_DATA_DIR}/backups/fogarr-<versión>-<fecha>.sql.gz` con `pg_dump` (la imagen incluye `postgresql-client` de la misma versión mayor) y conserva las últimas `FOGARR_BACKUP_KEEP` (la rotación solo cuenta y borra las automáticas). El fichero se escribe como `.partial`, se comprueba entero y se renombra: una copia fallida no deja ningún fichero con nombre de copia ni borra las anteriores, y el resultado de la última queda en `core_instance_setting` (`lastBackup`). Carpeta 700, ficheros 600; la contraseña de la base de datos viaja a `pg_dump` y `psql` por el entorno (`PGPASSWORD`), nunca en los argumentos ni en los registros. El esquema `pgboss` (colas) no entra en la copia. Los adjuntos ya están en `/data`: copiar ese volumen fuera de la máquina es tarea del usuario (se documenta con restic y rsync).
+- **Manual**: `docker compose exec app fogarr backup [--with-attachments]` (con adjuntos produce un `.tar` con volcado + ficheros; se llaman `fogarr-manual-<versión>-<fecha>` y la rotación no las borra) y `fogarr restore <fichero>`, con el servidor parado: `docker compose stop app && docker compose run --rm --no-deps --entrypoint fogarr app restore /data/backups/<fichero>`. Dice qué va a hacer y pide confirmación (sin terminal, `--yes`; sobre una base con usuarios u hogares, además `--overwrite`), restaura en una transacción (si falla, la base queda como estaba), aparta los adjuntos anteriores en vez de borrarlos y rechaza copias corruptas, ajenas, de una versión posterior o con migraciones desconocidas ([`0009`](../decisiones/0009-trabajos-y-copias.md)).
 - **Previa a cada actualización**: véase 8.4.
 - **Exportación por hogar** (portabilidad, permiso `core.household.export`): ZIP con un JSON por módulo (cada módulo implementa `providers.export`) y los adjuntos. Sirve también como vía de salida de la plataforma.
-- La documentación incluye el procedimiento de restauración probado paso a paso; una prueba e2e del CI hace copia → borrado → restauración.
+- El procedimiento de restauración está probado: una prueba de integración del CI (`apps/server/scripts/backup/backup.int.test.ts`, con `pg_dump` y `psql` 18) hace copia → base vacía → restauración y compara todas las tablas fila a fila y los adjuntos byte a byte; `pnpm image:check` repite el ciclo dentro del contenedor y comprueba que un usuario anterior inicia sesión.
 
 ### 8.4 Actualizaciones y migraciones automáticas
 

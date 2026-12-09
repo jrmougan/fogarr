@@ -1,0 +1,62 @@
+import { getRootDb } from "@/core/db/root";
+import { defineJob } from "@/core/jobs";
+import { logger } from "@/core/kernel";
+
+/**
+ * Las ventanas de `core_rate_limit` dejan de contar cuando ya no solapan con la ventana
+ * deslizante de su regla. La regla más larga es de 24 h (subidas de invitados) y cuenta la
+ * ventana anterior entera: pasadas 48 h ninguna ventana puede influir en un veredicto.
+ */
+export const RATE_LIMIT_RETENTION_MS = 48 * 60 * 60_000;
+/** Una clave de idempotencia se conserva 30 días (docs/spec/01-nucleo.md, RF-NUC-160). */
+export const IDEMPOTENCY_RETENTION_MS = 30 * 24 * 60 * 60_000;
+
+export interface CleanupResult {
+  rateLimitWindows: number;
+  sessions: number;
+  verifications: number;
+  idempotencyKeys: number;
+}
+
+/**
+ * Limpieza horaria de filas caducadas de TODA la instancia (docs/spec/01-nucleo.md, apartado
+ * 9.3, trabajo `core.maintenance.cleanup`): ventanas viejas del límite de peticiones,
+ * sesiones y verificaciones vencidas y claves de idempotencia de más de 30 días. Es
+ * mantenimiento de la instancia, sin contexto de hogar: usa el Kysely sin acotar. Solo borra
+ * filas que ya no tienen ningún efecto (una sesión vencida no autentica; un enlace vencido
+ * se rechaza igual que uno inexistente), así que repetirla o interrumpirla es inocuo.
+ *
+ * TODO(core): exportaciones caducadas, códigos de emparejamiento y dispositivos sin uso,
+ * cuando existan esos servicios.
+ */
+export async function runCleanup(now: Date): Promise<CleanupResult> {
+  const root = getRootDb();
+  const count = (rows: unknown[]) => rows.length;
+  const rateLimitWindows = count(
+    await root
+      .deleteFrom("core_rate_limit")
+      .where("windowStart", "<", new Date(now.getTime() - RATE_LIMIT_RETENTION_MS))
+      .returning("key")
+      .execute(),
+  );
+  const sessions = count(await root.deleteFrom("core_session").where("expiresAt", "<", now).returning("id").execute());
+  const verifications = count(await root.deleteFrom("core_verification").where("expiresAt", "<", now).returning("id").execute());
+  const idempotencyKeys = count(
+    await root
+      .deleteFrom("core_idempotency_key")
+      .where("createdAt", "<", new Date(now.getTime() - IDEMPOTENCY_RETENTION_MS))
+      .returning("key")
+      .execute(),
+  );
+  return { rateLimitWindows, sessions, verifications, idempotencyKeys };
+}
+
+/** Trabajo `core.maintenance.cleanup`: cada hora, en el minuto 17. */
+export const maintenanceCleanupJob = defineJob({
+  name: "core.maintenance.cleanup",
+  cron: "17 * * * *",
+  handler: async () => async (_payload, run) => {
+    const result = await runCleanup(run.now);
+    logger.info({ job: "core.maintenance.cleanup", ...result }, "limpieza de filas caducadas");
+  },
+});

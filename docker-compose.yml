@@ -20,6 +20,9 @@ services:
     # Memoria recomendada (docs/arquitectura/01-stack.md, apartado 6): el montón de V8 está
     # limitado a 256 MiB por defecto (NODE_OPTIONS) y el resto queda para memoria nativa.
     mem_limit: ${FOGARR_MEM_LIMIT:-512m}
+    # Parada ordenada: el servidor espera hasta 15 s a los trabajos en curso (una copia de
+    # seguridad a medias se descarta sin dejar fichero) antes de cerrar la base de datos.
+    stop_grace_period: 40s
     ports:
       - "${FOGARR_PORT:-3000}:3000"
     # Variables FOGARR_* opcionales. `required: false` solo evita el error por FICHERO

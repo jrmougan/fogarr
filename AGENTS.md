@@ -104,9 +104,9 @@ pnpm db:types         # regenera apps/server/src/core/db/schema.ts desde la BD y
 pnpm db:types:check   # falla si schema.ts no coincide con la BD migrada (lo ejecuta el CI)
 pnpm api:generate     # regenera packages/api/openapi.json tras tocar el contrato
 pnpm spec:check       # requisitos de docs/spec, citas de RF, propuestas de docs/cambios y avance (--detalle)
-pnpm test:int         # integración (PostgreSQL real; necesita DATABASE_URL)
+pnpm test:int         # integración (PostgreSQL real; necesita DATABASE_URL; las de copias, pg_dump y psql 18)
 pnpm test:e2e         # compila y ejecuta Playwright (requiere `playwright install chromium`)
-pnpm image:check      # compila la imagen, mide el tamaño y la arranca con Docker Compose
+pnpm image:check      # compila la imagen, mide el tamaño y la arranca con Docker Compose (cola, copia y restauración incluidas)
 ```
 
 Una migración nueva NO se genera con ninguna orden: se escribe a mano el fichero
@@ -231,8 +231,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   evento `core.member.joined` y el aviso a los administradores, la bienvenida tras unirse y
   aceptar invitaciones desde la aplicación. `/i/{token}` lleva el token en la URL de la web:
   un proxy inverso que registre rutas lo verá (el servidor solo registra `/api/*`).
-- Servicios del núcleo sin implementar: eventos, trabajos (pg-boss; `@/core/jobs` es un
-  hueco con el ciclo de vida), tiempo real, sincronización, recordatorios,
+- Servicios del núcleo sin implementar: eventos, tiempo real, sincronización, recordatorios,
   notificaciones, calendario, actividad, costes, búsqueda, MCP (`/api/mcp` responde 404),
   idempotencia GENERAL (solo la subida de adjuntos) y el límite de peticiones GENERAL (`@/core/rate-limit` solo lo aplican hoy
   el inicio de sesión, el asistente, el registro, la vista previa y el canje de invitaciones y la subida de adjuntos). El asistente crea los hogares sin emitir
@@ -244,14 +243,34 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   Ficheros en `${FOGARR_DATA_DIR}/attachments/<householdId>/<aaaa>/<mm>/<id>.<ext>` (en
   desarrollo hay que fijar `FOGARR_DATA_DIR` a una carpeta escribible). Único consumidor:
   la imagen de perfil (`me.update` con `imageAttachmentId`, en el hogar personal); ningún
-  módulo adjunta nada todavía. Faltan: la PURGA planificada (`purgeAttachments` existe y
-  NADIE la llama: lo borrado y lo huérfano se queda en disco), la cuota por hogar (v1), las
+  módulo adjunta nada todavía. La purga la hace el trabajo `core.attachments.purge`.
+  Faltan: la cuota por hogar (v1), las
   rutas HTTP `link`/`unlink`, `<AttachmentGallery>`, HEIC, el progreso de la subida, los
   eventos `core.attachment.*` y la aplicación. La subida NO va en flujo al disco: el cuerpo
   entero (acotado por `bodyLimit`, `FOGARR_MAX_UPLOAD_MB` + 1 MiB) pasa por memoria.
-  `Idempotency-Key` solo lo atiende la subida de adjuntos y sus claves no caducan.
-- Órdenes de la CLI pendientes: `worker`, `backup`, `restore`, `user create`,
-  `user set-admin`, `household` (de `user` solo existe `reset-password`).
+  `Idempotency-Key` solo lo atiende la subida de adjuntos; sus claves caducan a los 30 días.
+- **Trabajos** (`@/core/jobs`, pg-boss; `docs/decisiones/0009-trabajos-y-copias.md`):
+  existen `defineJob`, cron (zona horaria del proceso, `TZ`), reintentos, colas exclusivas
+  y parada con plazo. pg-boss usa el `Pool` del proceso y su esquema `pgboss`, que instala
+  él al arrancar: `fogarr migrate` no lo conoce, `db:types` lo excluye y no entra en las
+  copias. `FOGARR_WORKER=inline` ejecuta en el servidor; con `off`, `fogarr worker`. Si la
+  cola no arranca, el servidor sigue atendiendo HTTP y lo reintenta cada 30 s. Trabajos:
+  `core.attachments.purge` (04:30), `core.maintenance.cleanup` (cada hora, minuto 17) y
+  `core.backup.run` (`FOGARR_BACKUP_CRON`). Los de los módulos se declaran en
+  `manifest.jobs` (ninguno todavía). Los datos de un trabajo no llevan secretos ni se
+  registran. Faltan: `forEachHousehold` (el actor de sistema está sin decidir), los eventos
+  como trabajos y ver el estado de la cola fuera del registro.
+- **Copias** (`@/core/backup`): copia automática con retención, `fogarr backup
+  [--with-attachments]`, `fogarr restore <fichero> [--yes] [--overwrite]` y volcado previo
+  a migrar (se conservan 3). Faltan: `/admin/backups`, el aviso por correo o en
+  `/admin/status` cuando falla o está desactivada (hoy solo el registro y
+  `core_instance_setting.lastBackup`) y la exportación por hogar. Las pruebas de
+  integración de copias necesitan `pg_dump` y `psql` 18 en el `PATH`: sin ellos se saltan
+  en local y fallan en CI.
+- Las seis decisiones conservadoras de `0009` (apartado 3) están PENDIENTES DE CONFIRMAR
+  por el mantenedor.
+- Órdenes de la CLI pendientes: `user create`, `user set-admin`, `household` (de `user`
+  solo existe `reset-password`).
 - Las migraciones de los módulos son mínimas (de una a tres tablas por módulo); el resto
   de tablas de cada especificación está pendiente.
 - Row Level Security de PostgreSQL: **políticas escritas, sin exigirlas**
@@ -274,17 +293,18 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   sin recarga automática cuando falla la carga de un fragmento tras una actualización; un único bloque de JavaScript inicial de unos 680 kB sin trocear por
   biblioteca.
 - Aplicación: la base SQLite local (`core/db`) no la abre nadie todavía.
-- Trazabilidad: `pnpm spec:check` da 38 de 439 (todos del núcleo). El informe cuenta
+- Trazabilidad: `pnpm spec:check` da 41 de 439 (todos del núcleo). El informe cuenta
   «tiene al menos una prueba»: la mayoría de esos requisitos están cubiertos solo en parte
   y sus pruebas lo dicen entre paréntesis en el título (`RF-NUC-24 (sin moneda): …`).
   Política de IA para contribuciones y formularios de incidencias: no existen; se añadirán
   cuando haya colaboradores externos.
 - El importador de killbill solo tiene opciones, fases, simulación, parte del control
   previo e informe; no transforma ni carga datos.
-- Imagen Docker: 275 MB (arm64), ya con Better Auth y `sharp` (sus binarios nativos y
-  libvips son 19 MB); objetivo 350 MB, límite 450 MB. Memoria en reposo: 96 MiB (arm64;
-  116 MiB tras procesar una imagen). En amd64 falta volver a medir (antes de Better Auth:
-  229 MB) y `sharp` no se ha ejecutado ahí. Aún sin pg-boss ni el SDK de MCP
+- Imagen Docker: 279 MB (arm64), ya con Better Auth, `sharp` (sus binarios nativos y
+  libvips son 19 MB) y pg-boss (4 MB); objetivo 350 MB, límite 450 MB. Memoria en reposo:
+  108 MiB (arm64, con la cola en marcha; 123 MiB tras procesar una imagen). En amd64 falta
+  volver a medir (antes de Better Auth: 229 MB) y `sharp` no se ha ejecutado ahí. Aún sin
+  el SDK de MCP
   (`docs/arquitectura/01-stack.md`, apartado 6).
 - La web NO lleva *service worker* ni funciona sin conexión, **por diseño** (`01-stack.md`,
   apartado 2): no es un pendiente.

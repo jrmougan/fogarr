@@ -394,7 +394,7 @@ for (const signal of ["SIGTERM", "SIGINT"] as const) process.on(signal, () => vo
 
 1. `server.close()` y `closeIdleConnections()`: no entran peticiones nuevas y se cierran las conexiones ociosas.
 2. `@/core/realtime` aborta sus flujos SSE al recibir la señal de parada (los clientes reconectan solos contra la instancia nueva). Como red de seguridad, pasado un plazo (`graceMs`, 10 s) se llama a `server.closeAllConnections()`.
-3. Se **espera** a que `close()` termine y solo entonces `jobs.stop()` (pg-boss termina los trabajos en curso) y `db.$disconnect()`.
+3. Se **espera** a que `close()` termine y solo entonces `jobs.stop()` (pg-boss espera hasta 15 s a los trabajos en curso; pasado el plazo aborta su `signal` y vuelven a la cola) y `db.$disconnect()`.
 4. `exit(0)`, o `exit(1)` si algún paso falló. Señales repetidas reciben la misma promesa: los pasos no se ejecutan dos veces.
 
 | Pieza | Cómo se monta |
@@ -1042,7 +1042,7 @@ emit(ctx, "vehicles.vehicle.created", payload, { summaryKey?, summaryParams?, ch
 - Entrega: por defecto cada suscriptor se ejecuta como **trabajo pg-boss** (`event.<nombre>.<móduloConsumidor>`), con reintentos e idempotencia a cargo del manejador. Un suscriptor puede declararse `mode: "inline"` solo si es rápido y su fallo no debe afectar a nadie (se captura y se registra).
 - Un manejador nunca asume orden ni entrega única: debe ser idempotente.
 
-**Trabajos — `@/core/jobs`**: `defineJob({ name: "<ownerId>.<nombre>", cron?, handler })` en el manifiesto de servidor. Los trabajos con `cron` iteran por hogares con el módulo activo mediante `forEachHousehold(moduleId, fn)`, que construye un `HouseholdContext` con `actor.kind = "system"`.
+**Trabajos — `@/core/jobs`** (pg-boss; [`0009`](../decisiones/0009-trabajos-y-copias.md)): `defineJob({ name: "<ownerId>.<nombre>", cron?, handler, retryLimit?, retryDelaySeconds?, expireInSeconds?, exclusive?, catchUp? })` en el manifiesto de servidor (`jobs`); los del núcleo, en `coreJobs()` de `src/bootstrap.ts`. `handler` es perezoso (`() => Promise<(payload, run) => Promise<void>>`) y `run` trae `id`, `attempt`, `signal` (se aborta en la parada) y `now` (reloj inyectado). Por defecto: 3 reintentos con espera creciente desde 30 s y 15 minutos de plazo; un trabajo con `cron` es exclusivo (no se solapa consigo mismo, tampoco entre procesos) y su programación se interpreta en la zona horaria del proceso (`TZ`). Los manejadores deben ser idempotentes. Los datos de un trabajo no llevan secretos y **no se registran**. `jobs.enqueue(name, payload)` devuelve `null` si la cola no está en marcha o el trabajo exclusivo ya está en cola. **Pendiente**: `forEachHousehold(moduleId, fn)`, con el que los trabajos con `cron` iterarán por hogares con el módulo activo construyendo un `HouseholdContext` con `actor.kind = "system"`.
 
 **API HTTP — `@/core/http`**: la API se sirve desde un único manejador oRPC (`OpenAPIHandler`) que implementa el contrato completo (`@fogarr/api`) y que `app.ts` monta bajo `/api/v1` (apartado 2.1). Cada módulo implementa su parte en `apps/server/src/modules/<id>/api/router.ts` con el objeto `api` del núcleo:
 

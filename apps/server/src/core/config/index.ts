@@ -9,6 +9,7 @@ export {
   getEnv,
   getPublicConfig,
   insecureUrlWarning,
+  isCronExpression,
   loadEnv,
   publicConfigOf,
   toAuthEnv,
@@ -19,4 +20,4 @@ export {
   type RuntimeEnv,
 } from "./env";
 export { getServerMeta } from "./meta";
-export { SERVER_VERSION } from "./version";
+export { compareVersions, SERVER_VERSION } from "./version";

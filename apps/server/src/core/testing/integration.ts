@@ -3,10 +3,11 @@
 // con las migraciones aplicadas (las aplica sola la preparación global de las pruebas,
 // `integration.setup.ts`; a mano, `pnpm db:migrate`). No se reexportan desde
 // `@/core/testing` para que las pruebas unitarias no abran conexiones.
+import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { createId } from "@fogarr/core/lib/ids";
 import type { HouseholdType, MemberRole } from "@fogarr/core/kernel";
-import { createDatabase, disconnectRootDb, getRootDb } from "@/core/db/root";
+import { createDatabase, disconnectRootDb, getPool, getRootDb } from "@/core/db/root";
 import { getDatabaseUrl } from "@/core/config";
 import { loadInstalledMigrations } from "../../../scripts/migrate/files";
 import { runMigrations } from "../../../scripts/migrate/runner";
@@ -137,4 +138,59 @@ export async function useFreshDatabase(prefix = "fogarr_test"): Promise<FreshDat
       await admin(`DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`);
     },
   };
+}
+
+/**
+ * Deja el esquema de pg-boss en un estado con el que la cola NO puede arrancar (un esquema
+ * `pgboss` que no es el suyo), o lo borra para que lo instale de cero. Para probar qué hace
+ * el servidor cuando la cola falla.
+ */
+export async function sabotageJobsSchema(broken: boolean): Promise<void> {
+  const pool = getPool();
+  await pool.query('DROP SCHEMA IF EXISTS "pgboss" CASCADE');
+  if (broken) {
+    await pool.query('CREATE SCHEMA "pgboss"');
+    await pool.query('CREATE TABLE "pgboss"."version" ("version" int PRIMARY KEY)');
+    await pool.query('INSERT INTO "pgboss"."version" VALUES (999999)');
+  }
+}
+
+/** Estados de los trabajos de una cola de pg-boss, por orden de creación. */
+export async function jobStates(name: string): Promise<string[]> {
+  const result = await getPool().query<{ state: string }>('SELECT state::text AS state FROM "pgboss"."job" WHERE name = $1 ORDER BY created_on, id', [name]);
+  return result.rows.map((row) => row.state);
+}
+
+/** Crea una base de datos VACÍA (sin migrar) junto a la de `DATABASE_URL` y devuelve su URL y cómo borrarla. */
+export async function createEmptyDatabase(prefix = "fogarr_empty"): Promise<{ url: string; drop(): Promise<void> }> {
+  const adminUrl = getDatabaseUrl();
+  if (!adminUrl) throw new Error("createEmptyDatabase necesita DATABASE_URL");
+  const name = `${prefix}_${randomUUID().replaceAll("-", "").slice(0, 12)}`;
+  const admin = async (statement: string) => {
+    const handle = createDatabase(adminUrl);
+    try {
+      await handle.pool.query(statement);
+    } finally {
+      await handle.db.destroy();
+    }
+  };
+  await admin(`CREATE DATABASE "${name}"`);
+  const target = new URL(adminUrl);
+  target.pathname = `/${name}`;
+  return { url: target.toString(), drop: () => admin(`DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`) };
+}
+
+/**
+ * ¿Están `pg_dump` y `psql` y son al menos de la versión mayor del servidor de pruebas (18)?
+ * Las pruebas de copias los necesitan de verdad. En local, sin ellos, se saltan; en CI su
+ * ausencia es un error (el trabajo de integración instala `postgresql-client-18`).
+ */
+export function postgresClientAvailable(env: Record<string, string | undefined> = process.env): boolean {
+  const major = (tool: string) => {
+    const result = spawnSync(tool, ["--version"], { encoding: "utf8" });
+    return result.status === 0 ? Number(/(\d+)\./.exec(result.stdout)?.[1] ?? 0) : 0;
+  };
+  if (major("pg_dump") >= 18 && major("psql") >= 18) return true;
+  if (env["CI"]) throw new Error("Las pruebas de copias de seguridad necesitan pg_dump y psql 18 en CI (postgresql-client-18)");
+  return false;
 }

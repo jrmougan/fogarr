@@ -26,6 +26,11 @@ export interface StorageDriver {
   temporaryPath(): Promise<string>;
   /** Borra un fichero del área temporal (el resto de una subida que no llegó a guardarse). */
   discard(temporaryPath: string): Promise<void>;
+  /**
+   * Borra los ficheros del área temporal más antiguos que `olderThanMs` y devuelve cuántos.
+   * Opcional: un almacén sin área temporal propia no lo implementa.
+   */
+  sweepTemporary?(now: Date, olderThanMs: number): Promise<number>;
 }
 
 /** Forma exacta de una clave. Todo lo que no encaje se rechaza antes de tocar el disco. */

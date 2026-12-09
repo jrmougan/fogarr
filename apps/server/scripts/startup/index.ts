@@ -4,15 +4,11 @@
 //   fogarr post-migrate   guarda la versión del servidor que ha migrado la BD
 // Entre `pre-migrate` y `post-migrate` va `fogarr migrate` (`scripts/migrate`).
 // Usan `pg` directamente: tienen que funcionar ANTES de que exista el esquema.
-import { spawn } from "node:child_process";
-import { createWriteStream, mkdirSync, rmSync } from "node:fs";
-import { join } from "node:path";
-import { pipeline } from "node:stream/promises";
-import { createGzip } from "node:zlib";
 import { Client } from "pg";
+import { BACKUP_FORMAT, backupDirectoryOf, backupFileName, dumpDatabase, PRE_MIGRATE_KEEP, rotateBackups } from "@/core/backup";
 import { getDatabaseUrl, SERVER_VERSION } from "@/core/config";
 import { loadInstalledMigrations, readAppliedMigrations } from "../migrate";
-import { backupFileName, planStartup, SERVER_VERSION_SETTING } from "./plan";
+import { planStartup, SERVER_VERSION_SETTING } from "./plan";
 
 function log(message: string) {
   console.log(`[fogarr] ${message}`);
@@ -94,51 +90,6 @@ function migrationsOnDisk(): string[] {
   return loadInstalledMigrations().map((migration) => migration.id);
 }
 
-/** Variables de libpq (`PGHOST`, `PGPASSWORD`…) equivalentes a una URL `postgresql://`. */
-export function libpqEnv(url: string): Record<string, string> {
-  const parsed = new URL(url);
-  const env: Record<string, string> = {
-    PGHOST: parsed.hostname,
-    PGDATABASE: decodeURIComponent(parsed.pathname.replace(/^\//, "")),
-  };
-  if (parsed.port) env["PGPORT"] = parsed.port;
-  if (parsed.username) env["PGUSER"] = decodeURIComponent(parsed.username);
-  if (parsed.password) env["PGPASSWORD"] = decodeURIComponent(parsed.password);
-  const sslmode = parsed.searchParams.get("sslmode");
-  if (sslmode) env["PGSSLMODE"] = sslmode;
-  return env;
-}
-
-/** Volcado SQL comprimido con `pg_dump` (incluido en la imagen). Devuelve la ruta. */
-async function dumpDatabase(directory: string, fileName: string): Promise<string> {
-  mkdirSync(directory, { recursive: true, mode: 0o700 });
-  const target = join(directory, fileName);
-  // La conexión va por variables de entorno de libpq, nunca en los argumentos: la
-  // contraseña no debe verse en `ps` ni en un mensaje de error.
-  const child = spawn("pg_dump", ["--no-owner", "--no-privileges"], {
-    stdio: ["ignore", "pipe", "inherit"],
-    env: { ...process.env, ...libpqEnv(databaseUrl()) },
-  });
-  const finished = new Promise<void>((resolve, reject) => {
-    child.once("error", (error: NodeJS.ErrnoException) =>
-      reject(new Error(error.code === "ENOENT" ? "no se encuentra pg_dump en esta imagen" : error.message)),
-    );
-    child.once("close", (code) => (code === 0 ? resolve() : reject(new Error(`pg_dump terminó con código ${code}`))));
-  });
-  const output = createWriteStream(target, { mode: 0o600 });
-  const closed = new Promise<void>((resolve) => output.once("close", () => resolve()));
-  try {
-    await Promise.all([pipeline(child.stdout, createGzip(), output), finished]);
-  } catch (error) {
-    // Un volcado a medias no debe confundirse con una copia válida.
-    output.destroy();
-    await closed;
-    rmSync(target, { force: true });
-    throw error;
-  }
-  return target;
-}
-
 export async function preMigrateCommand(env: Record<string, string | undefined> = process.env): Promise<number> {
   const state = await withClient(readState);
   const plan = planStartup({ imageVersion: SERVER_VERSION, migrationsOnDisk: migrationsOnDisk(), ...state });
@@ -154,11 +105,23 @@ export async function preMigrateCommand(env: Record<string, string | undefined> 
     log(plan.pending.length > 0 ? `Migraciones pendientes: ${plan.pending.length} (base de datos nueva, sin volcado previo)` : "Esquema al día");
     return 0;
   }
-  const directory = join(env["FOGARR_DATA_DIR"] ?? "/data", "backups");
+  const directory = backupDirectoryOf(env["FOGARR_DATA_DIR"] ?? "/data");
   log(`Migraciones pendientes: ${plan.pending.join(", ")}. Volcado previo…`);
   try {
-    const path = await dumpDatabase(directory, backupFileName(SERVER_VERSION, new Date()));
-    log(`Volcado previo guardado en ${path}`);
+    const now = new Date();
+    // El nombre lleva la versión que deja de estar (la que migró la base de datos), que es la
+    // que hay que volver a instalar para usar esta copia.
+    const previousVersion = state.storedVersion ?? SERVER_VERSION;
+    const dump = await dumpDatabase({
+      directory,
+      fileName: backupFileName("pre-migrate", previousVersion, now),
+      header: { format: BACKUP_FORMAT, kind: "pre-migrate", version: previousVersion, createdAt: now.toISOString(), migrations: state.appliedMigrations ?? [] },
+      databaseUrl: databaseUrl(),
+    });
+    log(`Volcado previo guardado en ${dump.path}`);
+    // Solo después de un volcado correcto se borran los antiguos: quedan los 3 últimos.
+    const rotated = await rotateBackups(directory, "pre-migrate", PRE_MIGRATE_KEEP);
+    if (rotated.length > 0) log(`Volcados previos antiguos borrados: ${rotated.join(", ")}`);
     return 0;
   } catch (error) {
     console.error(

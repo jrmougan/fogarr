@@ -20,7 +20,9 @@ async function main(): Promise<void> {
       "servidor de fogarr a la escucha",
     );
   });
-  if (deps.env.worker === "inline") await deps.jobs.start();
+  // La cola arranca DESPUÉS del HTTP y nunca lo tumba: si no puede arrancar, lo registra y lo
+  // reintenta. Con `FOGARR_WORKER=off` este proceso solo encola; ejecuta `fogarr worker`.
+  await deps.jobs.start({ work: deps.env.worker === "inline" });
 
   // Parada ordenada e idempotente: HTTP (con plazo para los flujos SSE), trabajos y base de datos.
   const shutdown = createShutdown({
