@@ -1,0 +1,119 @@
+import { useState } from "react";
+import { useTranslations } from "use-intl";
+import { useHousehold } from "@fogarr/core/client";
+import { todayIn } from "@fogarr/core/lib/dates";
+import { useExpensesSettings } from "@fogarr/module-expenses/client/use-settings";
+import { useSettlementActions } from "@fogarr/module-expenses/client/use-settlements";
+import { formatAmountInput, parseAmount } from "@fogarr/module-expenses/domain/split-draft";
+import { MAX_AMOUNT_CENTS } from "@fogarr/module-expenses/domain/splits";
+import type { Settlement } from "@fogarr/module-expenses/domain/types";
+import { errorText } from "@/core/api";
+import { can, type HouseholdView } from "@/core/household";
+import { ConfirmDialog, SelectField, TextField } from "@/ui";
+import { useMoney } from "./use-money";
+
+export interface SettlementPerson {
+  memberId: string;
+  displayName: string;
+  /** `FORMER`: ya no está en el hogar, pero conserva saldo. */
+  status: string;
+}
+
+export interface SettlementDraft {
+  /** `pay`: pago yo. `received`: me han pagado. `edit`: cambiar una pendiente. */
+  mode: "pay" | "received" | "edit";
+  fromMemberId?: string;
+  toMemberId?: string;
+  amountCents?: number;
+  /** En `edit`, la liquidación que se cambia. */
+  settlement?: Settlement;
+}
+
+/**
+ * Diálogo para declarar un pago (RF-GAS-37, RF-GAS-41) o cambiar uno pendiente (RF-GAS-39).
+ * Propone el importe del plan, pero se puede pagar de más o de menos. Quien no gestiona
+ * liquidaciones solo declara pagos en los que es una de las dos partes; el servidor decide
+ * si el pago nace pendiente o confirmado. Si la API falla, el error se queda a la vista y
+ * el diálogo no se cierra (RF-GAS-37 CA4).
+ */
+export function SettlementDialog({ household, people, currency, draft, onClose }: { household: HouseholdView; people: readonly SettlementPerson[]; currency: string; draft: SettlementDraft; onClose(): void }) {
+  const t = useTranslations();
+  const { decimal } = useMoney();
+  const info = useHousehold(household.id);
+  const settings = useExpensesSettings(household.id);
+  const actions = useSettlementActions();
+  const editing = draft.mode === "edit" ? draft.settlement : undefined;
+  const mutation = editing ? actions.update : actions.create;
+  const me = household.member.id;
+  const manages = can(household, "expenses.settlement.manage");
+
+  const [from, setFrom] = useState(editing?.fromMemberId ?? draft.fromMemberId ?? (draft.mode === "pay" ? me : ""));
+  const [to, setTo] = useState(editing?.toMemberId ?? draft.toMemberId ?? (draft.mode === "received" ? me : ""));
+  const initialAmount = editing?.amountCents ?? draft.amountCents;
+  const [amountText, setAmountText] = useState(initialAmount ? formatAmountInput(initialAmount, decimal) : "");
+  const [date, setDate] = useState(editing?.date ?? "");
+  const [method, setMethod] = useState<string>(editing?.method ?? "");
+  const [note, setNote] = useState(editing?.note ?? "");
+
+  // «Hoy» en la zona del hogar, fijado al abrir el diálogo.
+  const [openedAt] = useState(() => new Date());
+  const today = info.data ? todayIn(info.data.timezone, openedAt) : "";
+  const enabled = settings.data?.settlementMethods ?? [];
+  // Al editar, el método que ya tenía sigue en la lista aunque el hogar lo haya desactivado.
+  const methods = editing && !enabled.includes(editing.method) ? [editing.method, ...enabled] : enabled;
+  const chosenMethod = method || (methods.includes("CASH") ? "CASH" : (methods[0] ?? ""));
+  const chosenDate = date || today;
+
+  const parsed = amountText.trim() === "" ? null : parseAmount(amountText);
+  const amountCents = parsed !== null && parsed > 0 && parsed <= MAX_AMOUNT_CENTS ? parsed : null;
+  const samePerson = from !== "" && from === to;
+  const ready = from !== "" && to !== "" && !samePerson && amountCents !== null && chosenMethod !== "" && chosenDate !== "";
+
+  const option = (person: SettlementPerson) => ({
+    value: person.memberId,
+    label: person.status === "FORMER" ? t("expenses.form.formerMember", { name: person.displayName }) : person.displayName,
+  });
+  const choose = { value: "", label: t("expenses.settlements.choose") };
+  // Sin gestionar liquidaciones, mi lado del pago es fijo: pago yo, o me pagan a mí.
+  const fromLocked = Boolean(editing) || (!manages && draft.mode === "pay");
+  const toLocked = Boolean(editing) || (!manages && draft.mode === "received");
+
+  function submit(): void {
+    if (!ready || amountCents === null) return;
+    const common = { householdId: household.id, amountCents, date: chosenDate, method: chosenMethod, note: note.trim() || null };
+    if (editing) actions.update.mutate({ ...common, settlementId: editing.id }, { onSuccess: onClose });
+    else actions.create.mutate({ ...common, fromMemberId: from, toMemberId: to }, { onSuccess: onClose });
+  }
+
+  return (
+    <ConfirmDialog
+      open
+      title={t(`expenses.settlements.dialog.${draft.mode}`)}
+      confirmLabel={t(editing ? "expenses.settlements.saveEdit" : "expenses.settlements.save")}
+      cancelLabel={t("common.cancel")}
+      pending={mutation.isPending}
+      confirmDisabled={!ready}
+      onConfirm={submit}
+      onCancel={onClose}
+    >
+      <div className="flex flex-col gap-3" data-testid="settlement-form">
+        <SelectField label={t("expenses.settlements.from")} value={from} disabled={fromLocked} onChange={(event) => setFrom(event.target.value)} options={[choose, ...people.map(option)]} />
+        <SelectField label={t("expenses.settlements.to")} value={to} disabled={toLocked} onChange={(event) => setTo(event.target.value)} options={[choose, ...people.map(option)]} />
+        {samePerson ? (
+          <p role="alert" className="text-sm text-danger">
+            {t("expenses.settlements.samePerson")}
+          </p>
+        ) : null}
+        <TextField label={t("expenses.form.amount", { currency })} inputMode="decimal" value={amountText} onChange={(event) => setAmountText(event.target.value)} />
+        <TextField label={t("expenses.form.date")} type="date" value={chosenDate} onChange={(event) => setDate(event.target.value)} />
+        <SelectField label={t("expenses.settlements.method")} value={chosenMethod} onChange={(event) => setMethod(event.target.value)} options={methods.map((value) => ({ value, label: t(`expenses.method.${value}`) }))} />
+        <TextField label={t("expenses.settlements.note")} value={note} maxLength={500} onChange={(event) => setNote(event.target.value)} />
+        {mutation.isError ? (
+          <p role="alert" className="text-sm text-danger" data-testid="settlement-error">
+            {errorText(mutation.error) ?? t("core.server.unreachable")}
+          </p>
+        ) : null}
+      </div>
+    </ConfirmDialog>
+  );
+}

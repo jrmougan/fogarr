@@ -1,6 +1,7 @@
 import { NotFoundError } from "@fogarr/core/kernel";
 import { createId } from "@fogarr/core/lib/ids";
 import {
+  EXPENSE_SETTLEMENT_METHODS,
   EXPENSES_DEFAULT_SETTINGS,
   expensesSettingsSchema,
   type ExpensesSettings,
@@ -35,13 +36,21 @@ export function getSettings(ctx: HouseholdContext): Promise<ExpensesSettings> {
   return readSettings(ctx);
 }
 
-/** Cambia el reparto predeterminado del hogar (RF-GAS-20). Solo afecta a los gastos nuevos. */
+/**
+ * Cambia el reparto predeterminado del hogar (RF-GAS-20; solo afecta a los gastos nuevos) y
+ * los métodos de pago que ofrece al saldar (RF-GAS-37; los pagos ya registrados no cambian).
+ */
 export async function setSettings(ctx: HouseholdContext, input: ExpensesSettingsSetInput): Promise<ExpensesSettings> {
   requirePermission(ctx, "expenses.settings.manage");
   requireActiveHousehold(ctx);
   return ctx.db.transaction(async (tx) => {
     const current = await readSettings(ctx, tx);
-    const next: ExpensesSettings = { ...current, ...(input.defaultSplitStrategy ? { defaultSplitStrategy: input.defaultSplitStrategy } : {}) };
+    const next: ExpensesSettings = {
+      ...current,
+      ...(input.defaultSplitStrategy ? { defaultSplitStrategy: input.defaultSplitStrategy } : {}),
+      // Sin repetidos y en el orden del enumerado.
+      ...(input.settlementMethods ? { settlementMethods: EXPENSE_SETTLEMENT_METHODS.filter((method) => input.settlementMethods?.includes(method)) } : {}),
+    };
     await setModuleSettings(ctx, "expenses", next, tx);
     return next;
   });

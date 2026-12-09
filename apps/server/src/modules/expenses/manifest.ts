@@ -6,8 +6,8 @@ import type { ServerModuleManifest } from "@/core/kernel";
 
 const manifest: ServerModuleManifest = {
   descriptor: expensesDescriptor,
-  // Gastos, reparto, libro mayor, categorías, etiquetas y perfiles de reparto. El resto de
-  // tablas de la especificación (liquidaciones, presupuestos, series, tickets) está pendiente.
+  // Gastos, reparto, libro mayor, liquidaciones, categorías, etiquetas y perfiles de reparto.
+  // El resto de tablas de la especificación (presupuestos, series, tickets) está pendiente.
   tables: [
     "expenses_category",
     "expenses_expense",
@@ -18,11 +18,12 @@ const manifest: ServerModuleManifest = {
     "expenses_ledger_account",
     "expenses_ledger_transaction",
     "expenses_ledger_entry",
+    "expenses_settlement",
   ],
   router: () => import("./api/router").then((m) => m.expensesRouter),
   resolvers: {
     expense: () => import("./server/resolvers").then((m) => m.resolveExpenses),
-    settlement: () => import("./server/resolvers").then((m) => m.resolveNothingYet),
+    settlement: () => import("./server/resolvers").then((m) => m.resolveSettlements),
     recurringSeries: () => import("./server/resolvers").then((m) => m.resolveNothingYet),
     budget: () => import("./server/resolvers").then((m) => m.resolveNothingYet),
     category: () => import("./server/resolvers").then((m) => m.resolveCategories),

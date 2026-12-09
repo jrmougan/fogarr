@@ -8,6 +8,7 @@ import { errorText } from "@/core/api";
 import { can, type HouseholdView } from "@/core/household";
 import { Button, Card, ConfirmDialog } from "@/ui";
 import { ColorDot } from "../components/color-dot";
+import { EntityActivity } from "../components/entity-activity";
 import { useMoney } from "../components/use-money";
 
 /**
@@ -120,6 +121,8 @@ export function ExpenseDetailPage({ household, expenseId, onRemoved }: { househo
           ))}
         </ul>
       </Card>
+
+      <EntityActivity householdId={household.id} entityType="expense" entityId={data.id} />
 
       {canEdit || canRemove ? (
         <div className="flex flex-wrap justify-end gap-3">

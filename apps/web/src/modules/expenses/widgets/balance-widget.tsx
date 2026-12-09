@@ -9,7 +9,8 @@ import { useMoney } from "../components/use-money";
 
 /**
  * Widget «Saldo» (RF-GAS-56): el saldo de quien mira y, si debe, a quién le toca pagar
- * según el plan. Enlaza a la pantalla de saldos.
+ * según el plan. Enlaza a la pantalla de saldos. En el hogar personal no hay saldos: no se
+ * pinta (CA2).
  */
 export function BalanceWidget({ householdId, title }: WidgetProps) {
   const t = useTranslations();
@@ -29,6 +30,7 @@ export function BalanceWidget({ householdId, title }: WidgetProps) {
     );
   }
 
+  if (household.data.type === "PERSONAL") return null;
   const { members, myDebts, currency } = balances.data;
   const mine = members.find((member) => member.memberId === household.data.member.id);
   const balance = mine?.balanceCents ?? 0;

@@ -12,14 +12,27 @@ sección **Migración**.
 
 ### Añadido
 
+- Gastos, liquidaciones: desde «Saldos» se registra un pago («Pagar» o «Me han pagado»,
+  con el importe que propone el plan, fecha, método y nota). Un pago declarado por quien
+  debe queda pendiente hasta que quien cobra lo confirma o lo rechaza (con motivo); uno
+  registrado por quien cobra queda confirmado. Los pendientes se ven junto a cada saldo y
+  el plan ya los descuenta. Un pago pendiente se puede cambiar o cancelar y uno confirmado,
+  anular (la deuda vuelve). Hay historial de pagos con su detalle, avisos dentro de fogarr
+  al declarar, confirmar y rechazar, el widget «Pagos por confirmar» y los pagos aparecen
+  en la cronología de gastos. Un administrador puede registrar y confirmar pagos en nombre
+  de quien no tiene cuenta o ya salió del hogar. En «Ajustes de Gastos» se eligen los
+  métodos de pago. Además: el listado gana el filtro de periodo, el alta deja elegir el
+  hogar, el detalle enseña la actividad y editar un gasto que otra persona acaba de
+  cambiar avisa en vez de pisar su cambio.
+
+  **Migración**: `expenses/0004` es automática.
 - Gastos (primer corte): cada hogar puede apuntar gastos y repartirlos a partes iguales,
   por importes, por porcentajes, por pesos o cargarlos a una sola persona; el reparto
   cuadra siempre al céntimo. Hay listado con búsqueda y filtros (categoría, etiqueta,
   pagador, fechas), detalle, edición y borrado; saldos de cada miembro con el plan de
-  pagos mínimo («Ana paga 15,00 € a Nico», solo informativo: aún no se pueden registrar
-  pagos); categorías propias del hogar además de las once de fogarr; etiquetas de color;
+  pagos mínimo («Ana paga 15,00 € a Nico»); categorías propias del hogar además de las once de fogarr; etiquetas de color;
   y, en «Ajustes de Gastos», el reparto predeterminado y quién entra en él. El panel de
-  inicio gana los widgets «Saldo» y «Últimos gastos». Todavía sin ticket, liquidaciones,
+  inicio gana los widgets «Saldo» y «Últimos gastos». Todavía sin ticket,
   presupuestos, gastos recurrentes, importación, exportación ni analítica.
 
   **Migración**: `expenses/0003` es automática. Las categorías de fogarr las crea

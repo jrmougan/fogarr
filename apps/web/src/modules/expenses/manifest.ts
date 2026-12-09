@@ -3,15 +3,15 @@
 import { expensesDescriptor } from "@fogarr/module-expenses/descriptor";
 import type { WebModuleManifest } from "@/core/household";
 
-// «Liquidaciones pendientes» y «Resumen del mes» siguen provisionales: dependen de las
-// liquidaciones y de los presupuestos (apartados 3.5 y 3.7 de la especificación).
+// «Resumen del mes» sigue provisional: depende de la analítica (apartado 3.8 de la
+// especificación).
 const placeholder = () => import("./widgets/placeholder-widget").then((m) => m.ExpensesPlaceholderWidget);
 
 const manifest: WebModuleManifest = {
   descriptor: expensesDescriptor,
   widgets: {
     "expenses.balance": () => import("./widgets/balance-widget").then((m) => m.BalanceWidget),
-    "expenses.pendingSettlements": placeholder,
+    "expenses.pendingSettlements": () => import("./widgets/pending-settlements-widget").then((m) => m.PendingSettlementsWidget),
     "expenses.monthSummary": placeholder,
     "expenses.recent": () => import("./widgets/recent-widget").then((m) => m.RecentExpensesWidget),
   },

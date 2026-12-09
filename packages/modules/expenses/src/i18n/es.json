@@ -13,7 +13,8 @@
       "categories": "Categorías",
       "import": "Importar",
       "settings": "Ajustes de Gastos",
-      "tags": "Etiquetas"
+      "tags": "Etiquetas",
+      "settlements": "Pagos"
     },
     "perm": {
       "expenseRead": "Ver gastos",
@@ -50,7 +51,7 @@
     },
     "widget": {
       "balance": "Saldo",
-      "pendingSettlements": "Liquidaciones pendientes",
+      "pendingSettlements": "Pagos por confirmar",
       "monthSummary": "Resumen del mes",
       "recent": "Últimos gastos"
     },
@@ -100,7 +101,15 @@
       "TARGET_NOT_FOUND": "La categoría de destino no existe en este hogar",
       "INVALID_TAG_NAME": "El nombre debe tener entre 1 y 40 caracteres",
       "INVALID_TAG_COLOR": "El color no es válido",
-      "DUPLICATE_TAG": "Ya existe una etiqueta con ese nombre"
+      "DUPLICATE_TAG": "Ya existe una etiqueta con ese nombre",
+      "EXPENSE_CONFLICT": "Otra persona ha cambiado este gasto mientras lo editabas. Vuelve a cargarlo y repite el cambio",
+      "INVALID_METHOD": "Ese método de pago no está activo en este hogar",
+      "INVALID_NOTE": "La nota no puede pasar de 500 caracteres",
+      "INVALID_REASON": "El motivo no puede pasar de 500 caracteres",
+      "SETTLEMENT_SELF": "No se puede saldar con uno mismo",
+      "SETTLEMENT_MEMBER_INVALID": "Quien paga y quien cobra deben ser miembros del hogar",
+      "SETTLEMENT_NOT_PENDING": "Este pago ya está resuelto",
+      "SETTLEMENT_NOT_CONFIRMED": "Solo se puede anular un pago confirmado"
     },
     "activity": {
       "expense": {
@@ -110,6 +119,14 @@
       },
       "category": {
         "deleted": "Se borró la categoría «{name}» y sus gastos pasaron a «{target}»"
+      },
+      "settlement": {
+        "requested": "Se registró un pago de {from} a {to}",
+        "updated": "Se cambió el pago pendiente de {from} a {to}",
+        "confirmed": "Se confirmó el pago de {from} a {to}",
+        "rejected": "Se rechazó el pago de {from} a {to}",
+        "cancelled": "Se canceló el pago de {from} a {to}",
+        "voided": "Se anuló el pago de {from} a {to}"
       }
     },
     "category": {
@@ -149,7 +166,14 @@
       "empty": "Todavía no hay gastos",
       "emptyFiltered": "Ningún gasto cumple esos filtros",
       "loadError": "No se han podido cargar los gastos",
-      "more": "Cargar más"
+      "more": "Cargar más",
+      "period": "Periodo",
+      "periods": {
+        "week": "Últimos 7 días",
+        "month": "Este mes",
+        "year": "Este año",
+        "range": "Fechas elegidas"
+      }
     },
     "form": {
       "newTitle": "Nuevo gasto",
@@ -178,7 +202,9 @@
       "addTag": "Añadir etiqueta",
       "notes": "Notas",
       "create": "Guardar gasto",
-      "loadError": "No se han podido cargar los datos del formulario"
+      "loadError": "No se han podido cargar los datos del formulario",
+      "household": "Hogar",
+      "householdPersonal": "{name} (personal)"
     },
     "detail": {
       "back": "Gastos",
@@ -189,19 +215,22 @@
       "edit": "Editar",
       "delete": "Eliminar",
       "deleteTitle": "¿Eliminar este gasto?",
-      "deleteBody": "Se eliminará «{description}» con su reparto y los saldos se corregirán. No se puede deshacer."
+      "deleteBody": "Se eliminará «{description}» con su reparto y los saldos se corregirán. No se puede deshacer.",
+      "activity": "Actividad"
     },
     "balances": {
       "members": "Saldo de cada miembro",
-      "isOwed": "Le deben",
-      "owes": "Debe",
       "settled": "En paz",
       "former": "ya no está en el hogar",
       "plan": "Quién paga a quién",
-      "planEmpty": "Nadie debe nada",
-      "planHint": "Es la forma de quedar en paz con menos pagos. Registrar los pagos todavía no está disponible.",
+      "planEmpty": "Todo en orden",
+      "planHint": "Es la forma de quedar en paz con menos pagos. Ya descuenta los pagos pendientes de confirmación.",
       "pays": "{from} paga a {to}",
-      "loadError": "No se han podido cargar los saldos"
+      "loadError": "No se han podido cargar los saldos",
+      "isOwedAmount": "Le deben {amount}",
+      "owesAmount": "Debe {amount}",
+      "pendingOut": "{amount} pendientes de confirmación",
+      "pendingIn": "{amount} por confirmar"
     },
     "categories": {
       "custom": "Categorías del hogar",
@@ -248,7 +277,9 @@
       "include": "Incluir en el reparto por defecto",
       "shares": "Peso de {name}",
       "loadError": "No se han podido cargar los ajustes",
-      "tab": "Ajustes"
+      "tab": "Ajustes",
+      "methods": "Métodos de pago",
+      "methodsHint": "Los que el hogar ofrece al registrar un pago. Tiene que quedar al menos uno; los pagos ya registrados no cambian."
     },
     "widgets": {
       "owedToYou": "Te deben",
@@ -257,6 +288,90 @@
       "youPay": "Pagas {amount} a {to}",
       "seeBalances": "Ver saldos",
       "seeAll": "Ver todos los gastos"
+    },
+    "notifications": {
+      "settlementRequested": {
+        "title": "Pago por confirmar",
+        "body": "{name} dice que te ha pagado {amount}"
+      },
+      "settlementConfirmed": {
+        "title": "Pago confirmado",
+        "body": "{name} ha confirmado tu pago de {amount}"
+      },
+      "settlementRejected": {
+        "title": "Pago rechazado",
+        "body": "{name} ha rechazado tu pago de {amount}"
+      }
+    },
+    "method": {
+      "CASH": "En efectivo",
+      "BIZUM": "Bizum",
+      "TRANSFER": "Transferencia",
+      "OTHER": "Otro"
+    },
+    "status": {
+      "PENDING": "Pendiente de confirmación",
+      "CONFIRMED": "Confirmado",
+      "REJECTED": "Rechazado",
+      "CANCELLED": "Cancelado",
+      "VOIDED": "Anulado",
+      "unknown": "No disponible en esta versión"
+    },
+    "settlements": {
+      "history": "Historial de pagos",
+      "empty": "Todavía no hay pagos",
+      "loadError": "No se han podido cargar los pagos",
+      "notFound": "Este pago no existe",
+      "pendingTitle": "Pagos por confirmar",
+      "pendingEmpty": "No hay pagos por confirmar",
+      "pay": "Pagar",
+      "received": "Me han pagado",
+      "register": "Registrar pago",
+      "dialog": {
+        "pay": "Registrar un pago",
+        "received": "Me han pagado",
+        "edit": "Cambiar el pago"
+      },
+      "choose": "Elige a alguien",
+      "from": "Quién paga",
+      "to": "Quién cobra",
+      "method": "Método",
+      "note": "Nota (opcional)",
+      "status": "Estado",
+      "registeredBy": "Registrado por",
+      "resolvedBy": "Resuelto por",
+      "rejectionReason": "Motivo del rechazo",
+      "samePerson": "Quien paga y quien cobra deben ser personas distintas",
+      "save": "Registrar pago",
+      "saveEdit": "Guardar cambios",
+      "edit": "Cambiar",
+      "confirm": "Confirmar",
+      "reject": "Rechazar",
+      "cancel": "Cancelar pago",
+      "void": "Anular",
+      "reason": "Motivo (opcional)",
+      "ask": {
+        "reject": {
+          "title": "¿Rechazar este pago?",
+          "body": "El saldo no cambia y se avisa a quien lo declaró."
+        },
+        "cancel": {
+          "title": "¿Cancelar este pago?",
+          "body": "El pago deja de estar pendiente. El saldo no cambia."
+        },
+        "void": {
+          "title": "¿Anular este pago?",
+          "body": "Los saldos vuelven a ser los de antes de confirmarlo. El pago queda en el historial como anulado."
+        }
+      },
+      "sentence": {
+        "pendingToMe": "{from} dice que te ha pagado",
+        "toMe": "{from} te pagó",
+        "pendingFromMe": "Has dicho que pagaste a {to}",
+        "fromMe": "Pagaste a {to}",
+        "pending": "{from} dice que ha pagado a {to}",
+        "other": "{from} pagó a {to}"
+      }
     }
   }
 }

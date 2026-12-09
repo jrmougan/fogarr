@@ -67,6 +67,7 @@ export const TABLE_SCOPES = {
   expenses_ledger_account: "tenant",
   expenses_ledger_transaction: "tenant",
   expenses_ledger_entry: "tenant",
+  expenses_settlement: "tenant",
   lists_list: "tenant",
   lists_item: "tenant",
   pets_pet: "tenant",

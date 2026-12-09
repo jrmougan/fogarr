@@ -3,10 +3,11 @@ import { useTranslations } from "use-intl";
 import { useMembers } from "@fogarr/core/client";
 import { useExpensesSettings, useMemberProfiles, useSetExpensesSettings, useSetMemberProfile } from "@fogarr/module-expenses/client/use-settings";
 import { MAX_SHARES } from "@fogarr/module-expenses/domain/splits";
+import { EXPENSE_SETTLEMENT_METHODS } from "@fogarr/module-expenses/domain/types";
 import type { MemberProfile } from "@fogarr/module-expenses/domain/types";
 import { errorText } from "@/core/api";
 import type { HouseholdView } from "@/core/household";
-import { Card, SelectField, SwitchField, TextField } from "@/ui";
+import { Card, CheckboxField, SelectField, SwitchField, TextField } from "@/ui";
 import { ExpensesTabs } from "../components/expenses-tabs";
 
 function ProfileRow({ householdId, profile, name, disabled }: { householdId: string; profile: MemberProfile; name: string; disabled: boolean }) {
@@ -39,7 +40,8 @@ function ProfileRow({ householdId, profile, name, disabled }: { householdId: str
 
 /**
  * Ajustes de Gastos (RF-GAS-18 y RF-GAS-20): el reparto predeterminado del hogar y, por
- * miembro, si entra en él y con qué peso. Solo afectan a los gastos nuevos.
+ * miembro, si entra en él y con qué peso; solo afectan a los gastos nuevos. Y los métodos de
+ * pago que el hogar ofrece al saldar (RF-GAS-37): al menos uno.
  */
 export function ExpensesSettingsPage({ household }: { household: HouseholdView }) {
   const t = useTranslations();
@@ -75,6 +77,29 @@ export function ExpensesSettingsPage({ household }: { household: HouseholdView }
               {errorText(set.error) ?? t("core.server.unreachable")}
             </p>
           ) : null}
+        </Card>
+      ) : null}
+      {settings.data ? (
+        <Card title={t("expenses.settings.methods")}>
+          <p className="text-sm text-muted">{t("expenses.settings.methodsHint")}</p>
+          <div className="flex flex-col gap-2" data-testid="settlement-methods">
+            {EXPENSE_SETTLEMENT_METHODS.map((method) => {
+              const enabled = settings.data.settlementMethods;
+              const checked = enabled.includes(method);
+              return (
+                <CheckboxField
+                  key={method}
+                  label={t(`expenses.method.${method}`)}
+                  checked={checked}
+                  // El último método activo no se puede quitar.
+                  disabled={readOnly || set.isPending || (checked && enabled.length === 1)}
+                  onChange={(event) =>
+                    set.mutate({ householdId: household.id, settlementMethods: EXPENSE_SETTLEMENT_METHODS.filter((candidate) => (candidate === method ? event.target.checked : enabled.includes(candidate))) })
+                  }
+                />
+              );
+            })}
+          </div>
         </Card>
       ) : null}
       {profiles.data && members.data ? (

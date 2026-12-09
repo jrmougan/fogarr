@@ -1,4 +1,5 @@
 import { paymentPlan } from "@fogarr/module-expenses/domain/ledger";
+import { pendingTotals, projectedBalance } from "@fogarr/module-expenses/domain/settlements";
 import { showsInBalances } from "@fogarr/module-expenses/domain/policy";
 import type { Balances } from "@fogarr/module-expenses/domain/types";
 import type { HouseholdContext } from "@/core/kernel";
@@ -10,25 +11,33 @@ import { loadMembers } from "./members";
  * miembro es la suma de sus entradas del libro mayor, agregada en la base de datos; el
  * permiso de lectura (`expenses.balance.read`) lo aplica la cadena de guardas.
  *
- * Aún no hay liquidaciones: los pagos pendientes valen cero y el saldo proyectado coincide
- * con el real. Cuando existan (apartado 3.5), `pendingOutCents` y `pendingInCents` saldrán
- * de ellas y el plan se seguirá calculando sobre `projectedCents`.
+ * Junto a cada saldo va lo pendiente de confirmar (RF-GAS-35 CA4) y el plan se calcula
+ * sobre el saldo PROYECTADO, el que quedaría si se confirmaran los pagos pendientes: quien
+ * ya ha declarado un pago no vuelve a ver esa deuda en el plan (evita pagos dobles).
  */
 export async function getBalances(ctx: HouseholdContext): Promise<Balances> {
-  const [members, balances] = await Promise.all([loadMembers(ctx.db), ledgerBalances(ctx.db)]);
+  const [members, balances, pending] = await Promise.all([
+    loadMembers(ctx.db),
+    ledgerBalances(ctx.db),
+    ctx.db.selectFrom("expenses_settlement").select(["fromMemberId", "toMemberId", "amountCents"]).where("status", "=", "PENDING").execute(),
+  ]);
+  const totals = pendingTotals(pending);
   const rows = members
-    .map((member) => ({ member, balanceCents: balances.get(member.id) ?? 0 }))
-    // Quién aparece (activos siempre; ex miembros solo con saldo) lo decide la política del dominio.
-    .filter(({ member, balanceCents }) => showsInBalances({ active: member.active, balanceCents }))
-    .map(({ member, balanceCents }) => ({
+    .map((member) => {
+      const balanceCents = balances.get(member.id) ?? 0;
+      const own = totals.get(member.id);
+      return { member, balanceCents, pendingOutCents: own?.pendingOutCents ?? 0, pendingInCents: own?.pendingInCents ?? 0, projectedCents: projectedBalance(balanceCents, own) };
+    })
+    // Quién aparece (activos siempre; ex miembros solo con saldo) lo decide la política del
+    // dominio. Un ex miembro con el saldo a cero pero con pagos pendientes sigue apareciendo:
+    // si no, los proyectados no sumarían cero.
+    .filter((row) => showsInBalances({ active: row.member.active, balanceCents: row.balanceCents }) || row.projectedCents !== 0 || row.pendingOutCents !== 0 || row.pendingInCents !== 0)
+    .map(({ member, ...amounts }) => ({
       memberId: member.id,
       displayName: member.displayName,
       status: member.active ? ("ACTIVE" as const) : ("FORMER" as const),
       hasAccount: member.hasAccount,
-      balanceCents,
-      pendingOutCents: 0,
-      pendingInCents: 0,
-      projectedCents: balanceCents,
+      ...amounts,
     }));
   // El orden canónico de `rows` hace que el plan sea el mismo para todos los miembros.
   const plan = paymentPlan(rows.map((row) => ({ memberId: row.memberId, balanceCents: row.projectedCents })));

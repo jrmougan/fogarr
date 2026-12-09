@@ -1,0 +1,488 @@
+import { ForbiddenError, NotFoundError, PolicyError, type EntityRef } from "@fogarr/core/kernel";
+import type { Page } from "@fogarr/core/contract";
+import { isPlainDate, todayIn } from "@fogarr/core/lib/dates";
+import { createId } from "@fogarr/core/lib/ids";
+import { formatMoney } from "@fogarr/core/lib/money";
+import { latestExpenseDate } from "@fogarr/module-expenses/domain/policy";
+import {
+  canCreateSettlement,
+  DEFAULT_SETTLEMENT_METHOD,
+  initialSettlementStatus,
+  SETTLEMENT_METHODS,
+  SETTLEMENT_NOTE_MAX,
+  settlementCapabilities,
+  type SettlementActor,
+  type SettlementCapabilities,
+  type SettlementMethod,
+  type SettlementStatus,
+} from "@fogarr/module-expenses/domain/settlements";
+import { MAX_AMOUNT_CENTS } from "@fogarr/module-expenses/domain/splits";
+import type { Settlement, SettlementCreateInput, SettlementListInput, SettlementRejectInput, SettlementUpdateInput } from "@fogarr/module-expenses/domain/types";
+import { instantFromDb, keysetPage, toPage, type TenantDb } from "@/core/db";
+import { emit, type ActivityChanges } from "@/core/events";
+import type { HouseholdContext } from "@/core/kernel";
+import { notify } from "@/core/notifications";
+import { requirePermission } from "@/core/permissions";
+import { ExpenseInputError } from "./errors";
+import { publishSettlementLedger } from "./ledger";
+import { loadMembers, type HouseholdMember } from "./members";
+import { readSettings } from "./settings.service";
+
+// Liquidaciones (docs/spec/02-gastos.md, apartado 3.5): pagos a cuenta entre dos miembros.
+// Modelo de saldo corrido: un pago reduce la deuda neta, no salda gastos concretos, y solo
+// mueve el saldo cuando está CONFIRMADO. Toda escritura empieza por `requirePermission`,
+// ocurre en UNA transacción (fila, asiento del libro mayor, evento con actividad y aviso) y
+// cambia de estado con una actualización condicional: de dos resoluciones simultáneas, una
+// gana y la otra recibe 409.
+//
+// Estado del hogar (RF-GAS-09): las liquidaciones se admiten en `ACTIVE` y en `SETTLING`
+// («cerrado para liquidar»); en `ARCHIVED` las corta `requirePermission` con 409
+// `HOUSEHOLD_NOT_WRITABLE`.
+
+export const settlementRef = (settlementId: string): EntityRef => ({ moduleId: "expenses", entityType: "settlement", entityId: settlementId });
+
+const COLUMNS = [
+  "id",
+  "fromMemberId",
+  "toMemberId",
+  "amountCents",
+  "currency",
+  "date",
+  "method",
+  "status",
+  "note",
+  "rejectionReason",
+  "createdByMemberId",
+  "resolvedByMemberId",
+  "resolvedAt",
+  "createdAt",
+  "updatedAt",
+] as const;
+
+type SettlementRow = Awaited<ReturnType<typeof findSettlement>> & {};
+
+function findSettlement(db: TenantDb, id: string) {
+  return db.selectFrom("expenses_settlement").select(COLUMNS).where("id", "=", id).executeTakeFirst();
+}
+
+/** Bloquea la fila hasta el final de la transacción: las escrituras de una misma liquidación van de una en una. */
+function lockSettlement(tx: TenantDb, id: string) {
+  return tx.selectFrom("expenses_settlement").select(COLUMNS).where("id", "=", id).forUpdate().executeTakeFirst();
+}
+
+const NO_CAPABILITIES: SettlementCapabilities = { update: false, cancel: false, confirm: false, reject: false, void: false };
+
+function actorOf(ctx: HouseholdContext): SettlementActor {
+  return { memberId: ctx.member.id, canManage: ctx.can("expenses.settlement.manage") };
+}
+
+function partyOf(members: ReadonlyMap<string, HouseholdMember>, memberId: string) {
+  const member = members.get(memberId);
+  return { hasAccount: member?.hasAccount ?? false, active: member?.active ?? false };
+}
+
+/** Lo que quien llama puede hacer: la regla del dominio, recortada por el permiso de cada acción. */
+function capabilitiesOf(ctx: HouseholdContext, row: Pick<SettlementRow, "status" | "fromMemberId" | "toMemberId" | "createdByMemberId">, members: ReadonlyMap<string, HouseholdMember>): SettlementCapabilities {
+  // Con el hogar archivado no hay escrituras (`ctx.can` ya las niega).
+  if (ctx.household.status === "ARCHIVED") return NO_CAPABILITIES;
+  const rule = settlementCapabilities(actorOf(ctx), { ...row, receiver: partyOf(members, row.toMemberId) });
+  const edits = ctx.can("expenses.settlement.create");
+  const resolves = ctx.can("expenses.settlement.confirm");
+  return { update: rule.update && edits, cancel: rule.cancel && edits, confirm: rule.confirm && resolves, reject: rule.reject && resolves, void: rule.void && resolves };
+}
+
+function toSettlement(ctx: HouseholdContext, row: SettlementRow, members: ReadonlyMap<string, HouseholdMember>): Settlement {
+  return {
+    id: row.id,
+    fromMemberId: row.fromMemberId,
+    toMemberId: row.toMemberId,
+    amountCents: row.amountCents,
+    currency: row.currency,
+    date: row.date,
+    method: row.method,
+    status: row.status,
+    note: row.note,
+    rejectionReason: row.rejectionReason,
+    createdByMemberId: row.createdByMemberId,
+    resolvedByMemberId: row.resolvedByMemberId,
+    resolvedAt: instantFromDb(row.resolvedAt),
+    createdAt: instantFromDb(row.createdAt),
+    updatedAt: instantFromDb(row.updatedAt),
+    can: capabilitiesOf(ctx, row, members),
+  };
+}
+
+async function membersById(db: TenantDb): Promise<Map<string, HouseholdMember>> {
+  return new Map((await loadMembers(db)).map((member) => [member.id, member]));
+}
+
+// ---------------------------------------------------------------------------------------
+// Lecturas (RF-GAS-43). El permiso `expenses.settlement.read` lo aplica la cadena de guardas.
+
+/** Historial por fecha descendente (y, a igualdad, por `id`), paginado por cursor; filtra por estado. */
+export async function listSettlements(ctx: HouseholdContext, input: SettlementListInput): Promise<Page<Settlement>> {
+  let query = ctx.db.selectFrom("expenses_settlement").select(COLUMNS);
+  if (input.status?.length) query = query.where("status", "in", input.status);
+  const [rows, members] = await Promise.all([
+    keysetPage(query, {
+      table: "expenses_settlement",
+      orderBy: [
+        { column: "date", direction: "desc" },
+        { column: "id", direction: "desc" },
+      ],
+      query: input,
+    }).execute(),
+    membersById(ctx.db),
+  ]);
+  return toPage(rows, input, (row) => toSettlement(ctx, row, members));
+}
+
+export async function getSettlement(ctx: HouseholdContext, input: { settlementId: string }): Promise<Settlement> {
+  const [row, members] = await Promise.all([findSettlement(ctx.db, input.settlementId), membersById(ctx.db)]);
+  if (!row) throw new NotFoundError("Liquidación no encontrada");
+  return toSettlement(ctx, row, members);
+}
+
+/**
+ * Pagos que entran en la cronología de gastos (RF-GAS-07): los pendientes y los confirmados
+ * cuya fecha cae en el tramo `(after, upTo]`, por fecha descendente. Los rechazados,
+ * cancelados y anulados solo están en el historial.
+ */
+export async function settlementsForTimeline(
+  ctx: HouseholdContext,
+  range: { after?: string | undefined; upTo?: string | undefined; from?: string | undefined; to?: string | undefined; fromMemberId?: string | undefined },
+): Promise<Settlement[]> {
+  let query = ctx.db.selectFrom("expenses_settlement").select(COLUMNS).where("status", "in", ["PENDING", "CONFIRMED"]);
+  if (range.after) query = query.where("date", ">", range.after);
+  if (range.upTo) query = query.where("date", "<=", range.upTo);
+  if (range.from) query = query.where("date", ">=", range.from);
+  if (range.to) query = query.where("date", "<=", range.to);
+  if (range.fromMemberId) query = query.where("fromMemberId", "=", range.fromMemberId);
+  const [rows, members] = await Promise.all([query.orderBy("date", "desc").orderBy("id", "desc").execute(), membersById(ctx.db)]);
+  return rows.map((row) => toSettlement(ctx, row, members));
+}
+
+// ---------------------------------------------------------------------------------------
+// Validación del contenido: cada causa, su código
+
+function validAmount(value: number): number {
+  // Importe 0 → 422: las liquidaciones de 0 € no existen (RF-GAS-37 CA5).
+  if (!Number.isSafeInteger(value) || value <= 0 || value > MAX_AMOUNT_CENTS) throw new ExpenseInputError("INVALID_AMOUNT", "El importe debe ser un entero de céntimos mayor que cero");
+  return value;
+}
+
+/** Fecha civil del pago: como la de un gasto, a lo sumo un día por delante de «hoy» en la zona del hogar. */
+function validDate(ctx: HouseholdContext, value: string): string {
+  if (!isPlainDate(value) || value > latestExpenseDate(todayIn(ctx.household.timezone, ctx.now))) throw new ExpenseInputError("INVALID_DATE", "La fecha no es válida o está a más de un día en el futuro");
+  return value;
+}
+
+function validText(value: string | null | undefined, code: "INVALID_NOTE" | "INVALID_REASON"): string | null {
+  const text = value?.trim() ?? "";
+  if (Array.from(text).length > SETTLEMENT_NOTE_MAX) throw new ExpenseInputError(code, "El texto no puede pasar de 500 caracteres");
+  return text.length > 0 ? text : null;
+}
+
+/** El método debe estar entre los activos del hogar (ajuste `settlementMethods`). */
+function validMethod(value: string, enabled: readonly string[]): SettlementMethod {
+  const method = SETTLEMENT_METHODS.find((candidate) => candidate === value);
+  if (!method || !enabled.includes(method)) throw new ExpenseInputError("INVALID_METHOD", "Ese método de pago no está activo en este hogar");
+  return method;
+}
+
+/** Sin método en la petición: `CASH` si el hogar lo tiene activo; si no, el primero que tenga. */
+function defaultMethod(enabled: readonly SettlementMethod[]): SettlementMethod {
+  return enabled.includes(DEFAULT_SETTLEMENT_METHOD) ? DEFAULT_SETTLEMENT_METHOD : (enabled[0] ?? DEFAULT_SETTLEMENT_METHOD);
+}
+
+// ---------------------------------------------------------------------------------------
+// Avisos (apartado 8.4) y eventos (apartado 9)
+
+/** Parámetros de un aviso: el nombre se guarda por identificador de miembro y el importe ya formateado. */
+function noticeParams(ctx: HouseholdContext, memberId: string, row: { amountCents: number; currency: string }) {
+  return { name: { member: memberId }, amount: formatMoney(row.amountCents, row.currency, ctx.household.locale) };
+}
+
+/** «{nombre} dice que te ha pagado {importe}», al receptor. Quien actúa nunca se avisa a sí mismo. */
+async function notifyRequested(ctx: HouseholdContext, tx: TenantDb, row: SettlementRow): Promise<void> {
+  if (row.toMemberId === ctx.member.id) return;
+  await notify(
+    ctx,
+    {
+      type: "expenses.settlement.requested",
+      recipients: [row.toMemberId],
+      titleKey: "expenses.notifications.settlementRequested.title",
+      bodyKey: "expenses.notifications.settlementRequested.body",
+      params: noticeParams(ctx, row.fromMemberId, row),
+      ref: settlementRef(row.id),
+      dedupeKey: `expenses.settlement:${row.id}:requested`,
+    },
+    { tx },
+  );
+}
+
+/** «{nombre} ha confirmado / ha rechazado tu pago de {importe}», al deudor; {nombre} es quien resuelve. */
+async function notifyResolved(ctx: HouseholdContext, tx: TenantDb, row: SettlementRow, outcome: "confirmed" | "rejected"): Promise<void> {
+  if (row.fromMemberId === ctx.member.id) return;
+  const key = outcome === "confirmed" ? "settlementConfirmed" : "settlementRejected";
+  await notify(
+    ctx,
+    {
+      type: `expenses.settlement.${outcome}`,
+      recipients: [row.fromMemberId],
+      titleKey: `expenses.notifications.${key}.title`,
+      bodyKey: `expenses.notifications.${key}.body`,
+      // El motivo del rechazo no viaja en el aviso.
+      params: noticeParams(ctx, ctx.member.id, row),
+      ref: settlementRef(row.id),
+      dedupeKey: `expenses.settlement:${row.id}:${outcome}`,
+    },
+    { tx },
+  );
+}
+
+const summaryParams = (row: { fromMemberId: string; toMemberId: string }) => ({ from: { member: row.fromMemberId }, to: { member: row.toMemberId } });
+
+async function reload(ctx: HouseholdContext, tx: TenantDb, id: string, members: ReadonlyMap<string, HouseholdMember>): Promise<Settlement> {
+  const row = await findSettlement(tx, id);
+  if (!row) throw new Error("La liquidación recién escrita no aparece");
+  return toSettlement(ctx, row, members);
+}
+
+// ---------------------------------------------------------------------------------------
+// Escrituras
+
+/**
+ * Declara un pago (RF-GAS-37, RF-GAS-41). `fromMemberId` por defecto es quien llama; un pago
+ * entre otros dos miembros exige `expenses.settlement.manage`. Nace `PENDING` y no mueve el
+ * saldo, salvo que lo registre el receptor («Me han pagado») o un administrador en nombre de
+ * un receptor que no puede actuar: entonces nace `CONFIRMED` y publica su asiento.
+ */
+export async function createSettlement(ctx: HouseholdContext, input: SettlementCreateInput): Promise<Settlement> {
+  requirePermission(ctx, "expenses.settlement.create");
+  const fromMemberId = input.fromMemberId ?? ctx.member.id;
+  const toMemberId = input.toMemberId;
+  if (fromMemberId === toMemberId) throw new ExpenseInputError("SETTLEMENT_SELF", "No se puede saldar con uno mismo");
+  const amountCents = validAmount(input.amountCents);
+  const date = input.date === undefined ? todayIn(ctx.household.timezone, ctx.now) : validDate(ctx, input.date);
+  const note = validText(input.note, "INVALID_NOTE");
+
+  return ctx.db.transaction(async (tx) => {
+    const members = await membersById(tx);
+    // Deudor y receptor son miembros de ESTE hogar, sigan en él o no (un ex miembro con saldo
+    // pendiente se puede saldar). Un miembro de otro hogar no existe aquí.
+    if (!members.has(fromMemberId) || !members.has(toMemberId)) throw new ExpenseInputError("SETTLEMENT_MEMBER_INVALID", "Quien paga y quien cobra deben ser miembros del hogar");
+    const actor = actorOf(ctx);
+    if (!canCreateSettlement(actor, { fromMemberId, toMemberId })) requirePermission(ctx, "expenses.settlement.manage");
+
+    const enabled = (await readSettings(ctx, tx)).settlementMethods;
+    const method = input.method === undefined ? defaultMethod(enabled) : validMethod(input.method, enabled);
+    const status = initialSettlementStatus(actor, { fromMemberId, toMemberId, receiver: partyOf(members, toMemberId) });
+    const confirmed = status === "CONFIRMED";
+    const id = createId();
+    await tx
+      .insertInto("expenses_settlement")
+      .values({
+        id,
+        fromMemberId,
+        toMemberId,
+        amountCents,
+        currency: ctx.household.currency,
+        date,
+        method,
+        status,
+        note,
+        createdByMemberId: ctx.member.id,
+        resolvedByMemberId: confirmed ? ctx.member.id : null,
+        resolvedAt: confirmed ? ctx.now : null,
+        createdAt: ctx.now,
+        updatedAt: ctx.now,
+      })
+      .execute();
+    const row = await findSettlement(tx, id);
+    if (!row) throw new Error("La liquidación recién escrita no aparece");
+
+    await emit(ctx, "expenses.settlement.requested", { settlementId: id, fromMemberId, toMemberId, amountCents }, { tx, ref: settlementRef(id), summaryParams: summaryParams(row) });
+    if (confirmed) {
+      await publishSettlementLedger(tx, row, "confirm", ctx.now);
+      await emit(ctx, "expenses.settlement.confirmed", { settlementId: id }, { tx, ref: settlementRef(id), summaryParams: summaryParams(row), changes: { status: { from: null, to: "CONFIRMED" } } });
+      await notifyResolved(ctx, tx, row, "confirmed");
+    } else {
+      await notifyRequested(ctx, tx, row);
+    }
+    return toSettlement(ctx, row, members);
+  });
+}
+
+/**
+ * Edita una pendiente (RF-GAS-39): importe, fecha, método y nota. Pueden el deudor, quien la
+ * registró y quien tenga `expenses.settlement.manage`; el receptor no la edita. Resuelta ya,
+ * 409 `SETTLEMENT_NOT_PENDING`.
+ */
+export async function updateSettlement(ctx: HouseholdContext, input: SettlementUpdateInput & { settlementId: string }): Promise<Settlement> {
+  requirePermission(ctx, "expenses.settlement.create");
+  return ctx.db.transaction(async (tx) => {
+    const row = await lockSettlement(tx, input.settlementId);
+    if (!row) throw new NotFoundError("Liquidación no encontrada");
+    const members = await membersById(tx);
+    assertAllowed(ctx, row, members, "PENDING", "update");
+    if (row.status !== "PENDING") throw notPending();
+
+    const amountCents = input.amountCents === undefined ? row.amountCents : validAmount(input.amountCents);
+    const date = input.date === undefined || input.date === row.date ? row.date : validDate(ctx, input.date);
+    const method = input.method === undefined || input.method === row.method ? row.method : validMethod(input.method, (await readSettings(ctx, tx)).settlementMethods);
+    const note = input.note === undefined ? row.note : validText(input.note, "INVALID_NOTE");
+
+    const changes: ActivityChanges = {};
+    const track = (field: string, from: unknown, to: unknown) => {
+      if (from !== to) changes[field] = { from, to };
+    };
+    track("amountCents", row.amountCents, amountCents);
+    track("date", row.date, date);
+    track("method", row.method, method);
+    track("note", row.note, note);
+    if (Object.keys(changes).length === 0) return toSettlement(ctx, row, members);
+
+    const updated = await tx
+      .updateTable("expenses_settlement")
+      .set({ amountCents, date, method, note, updatedAt: ctx.now })
+      .where("id", "=", row.id)
+      .where("status", "=", "PENDING")
+      .executeTakeFirst();
+    if (updated.numUpdatedRows === 0n) throw notPending();
+    await emit(ctx, "expenses.settlement.updated", { settlementId: row.id }, { tx, ref: settlementRef(row.id), summaryParams: summaryParams(row), changes });
+    return reload(ctx, tx, row.id, members);
+  });
+}
+
+const notPending = () => new PolicyError("SETTLEMENT_NOT_PENDING", "La liquidación ya está resuelta");
+
+type Action = keyof SettlementCapabilities;
+
+/**
+ * ¿Puede quien llama hacer `action` sobre esta liquidación? Se evalúa como si estuviera en
+ * el estado del que parte la acción: así «no eres quien puede» responde 403 y «ya está
+ * resuelta» responde 409, sin mezclarse.
+ */
+function assertAllowed(ctx: HouseholdContext, row: SettlementRow, members: ReadonlyMap<string, HouseholdMember>, from: SettlementStatus, action: Action): void {
+  const rule = settlementCapabilities(actorOf(ctx), { ...row, status: from, receiver: partyOf(members, row.toMemberId) });
+  if (!rule[action]) throw new ForbiddenError("Sin permiso sobre esta liquidación", { action });
+}
+
+/**
+ * Cambia de estado con una actualización CONDICIONAL (`WHERE status = <origen>`): de dos
+ * transiciones simultáneas, una gana y la otra no actualiza ninguna fila (RF-GAS-38 CA2).
+ */
+async function transition(
+  ctx: HouseholdContext,
+  settlementId: string,
+  options: {
+    permission: string;
+    action: Action;
+    from: "PENDING" | "CONFIRMED";
+    to: SettlementStatus;
+    event: "expenses.settlement.confirmed" | "expenses.settlement.rejected" | "expenses.settlement.cancelled" | "expenses.settlement.voided";
+    rejectionReason?: string | null;
+    conflict: () => PolicyError;
+    effect?: (tx: TenantDb, row: SettlementRow) => Promise<void>;
+  },
+): Promise<Settlement> {
+  requirePermission(ctx, options.permission);
+  return ctx.db.transaction(async (tx) => {
+    const row = await lockSettlement(tx, settlementId);
+    if (!row) throw new NotFoundError("Liquidación no encontrada");
+    const members = await membersById(tx);
+    assertAllowed(ctx, row, members, options.from, options.action);
+
+    const updated = await tx
+      .updateTable("expenses_settlement")
+      .set({
+        status: options.to,
+        resolvedByMemberId: ctx.member.id,
+        resolvedAt: ctx.now,
+        updatedAt: ctx.now,
+        ...(options.rejectionReason === undefined ? {} : { rejectionReason: options.rejectionReason }),
+      })
+      .where("id", "=", row.id)
+      .where("status", "=", options.from)
+      .executeTakeFirst();
+    if (updated.numUpdatedRows === 0n) throw options.conflict();
+
+    const changes: ActivityChanges = { status: { from: options.from, to: options.to } };
+    if (options.rejectionReason) changes["rejectionReason"] = { from: null, to: options.rejectionReason };
+    await options.effect?.(tx, row);
+    await emit(ctx, options.event, { settlementId: row.id }, { tx, ref: settlementRef(row.id), summaryParams: summaryParams(row), changes });
+    return reload(ctx, tx, row.id, members);
+  });
+}
+
+/**
+ * Confirma una pendiente (RF-GAS-38): solo el receptor, o un administrador si el receptor no
+ * tiene cuenta o ya no está en el hogar (RF-GAS-41). Publica el asiento: deudor `+importe`,
+ * receptor `−importe`.
+ */
+export function confirmSettlement(ctx: HouseholdContext, input: { settlementId: string }): Promise<Settlement> {
+  return transition(ctx, input.settlementId, {
+    permission: "expenses.settlement.confirm",
+    action: "confirm",
+    from: "PENDING",
+    to: "CONFIRMED",
+    event: "expenses.settlement.confirmed",
+    conflict: notPending,
+    effect: async (tx, row) => {
+      await publishSettlementLedger(tx, row, "confirm", ctx.now);
+      await notifyResolved(ctx, tx, row, "confirmed");
+    },
+  });
+}
+
+/** Rechaza una pendiente, con un motivo opcional, y avisa al deudor (RF-GAS-38 CA3). No mueve el saldo. */
+export function rejectSettlement(ctx: HouseholdContext, input: SettlementRejectInput & { settlementId: string }): Promise<Settlement> {
+  const rejectionReason = validText(input.reason, "INVALID_REASON");
+  return transition(ctx, input.settlementId, {
+    permission: "expenses.settlement.confirm",
+    action: "reject",
+    from: "PENDING",
+    to: "REJECTED",
+    event: "expenses.settlement.rejected",
+    rejectionReason,
+    conflict: notPending,
+    effect: (tx, row) => notifyResolved(ctx, tx, row, "rejected"),
+  });
+}
+
+/** Cancela una pendiente (RF-GAS-39): el deudor, quien la registró o un administrador. */
+export function cancelSettlement(ctx: HouseholdContext, input: { settlementId: string }): Promise<Settlement> {
+  return transition(ctx, input.settlementId, {
+    permission: "expenses.settlement.create",
+    action: "cancel",
+    from: "PENDING",
+    to: "CANCELLED",
+    event: "expenses.settlement.cancelled",
+    conflict: notPending,
+  });
+}
+
+/**
+ * Anula una confirmada (RF-GAS-40): el receptor o un administrador. No borra nada: publica
+ * el asiento inverso `settlement:<id>:void` y los saldos vuelven a ser los de antes de
+ * confirmar; los dos asientos quedan en el libro.
+ */
+export function voidSettlement(ctx: HouseholdContext, input: { settlementId: string }): Promise<Settlement> {
+  return transition(ctx, input.settlementId, {
+    permission: "expenses.settlement.confirm",
+    action: "void",
+    from: "CONFIRMED",
+    to: "VOIDED",
+    event: "expenses.settlement.voided",
+    conflict: () => new PolicyError("SETTLEMENT_NOT_CONFIRMED", "Solo se puede anular una liquidación confirmada"),
+    effect: (tx, row) => publishSettlementLedger(tx, row, "void", ctx.now),
+  });
+}
+
+/** Resolutor de la entidad `settlement`: «deudor → receptor» y la fecha del pago. */
+export async function findSettlementsByIds(db: TenantDb, ids: string[]) {
+  if (ids.length === 0) return [];
+  const [rows, members] = await Promise.all([db.selectFrom("expenses_settlement").select(["id", "fromMemberId", "toMemberId", "date"]).where("id", "in", ids).execute(), membersById(db)]);
+  return rows.map((row) => ({ id: row.id, title: `${members.get(row.fromMemberId)?.displayName ?? "—"} → ${members.get(row.toMemberId)?.displayName ?? "—"}`, subtitle: row.date }));
+}

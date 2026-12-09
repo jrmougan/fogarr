@@ -2,6 +2,23 @@
 
 Dentro de `/api/v1` solo se admiten cambios aditivos (`docs/arquitectura/05-clientes-y-api.md`, apartado 3.2). Cada cambio del contrato sube `API_REVISION` (`src/revision.ts`), se anota aquí y regenera `openapi.json` (`pnpm api:generate`). Al publicar una versión se guarda la instantánea `snapshots/v1-r<N>.json`.
 
+## Revisión 13 (sin publicar)
+
+Gastos: liquidaciones (`docs/cambios/2026-12-10-gastos-liquidaciones.md`). `E` = `/api/v1/households/{householdId}/expenses`. Ninguna de las rutas nuevas es `offline: true`. Las escrituras responden 409 `HOUSEHOLD_NOT_WRITABLE` solo con el hogar `ARCHIVED`: con el hogar «cerrado para liquidar» se puede seguir saldando.
+
+- `expenses.settlements.list` — `GET E/settlements` (`expenses.settlement.read`): `cursor`, `limit` y `status` (lista, OR) → `{ items, nextCursor }`, por fecha descendente. Cada liquidación: `{ id, fromMemberId, toMemberId, amountCents, currency, date, method, status, note, rejectionReason, createdByMemberId, resolvedByMemberId, resolvedAt, createdAt, updatedAt, can: { update, cancel, confirm, reject, void } }`. `status` es `PENDING`, `CONFIRMED`, `REJECTED`, `CANCELLED` o `VOIDED`; `method`, `CASH`, `BIZUM`, `TRANSFER` u `OTHER` (enumerados abiertos).
+- `expenses.settlements.create` — `POST E/settlements` (`expenses.settlement.create`; 201): `{ fromMemberId?, toMemberId, amountCents, date?, method?, note? }`. `fromMemberId` es por defecto quien llama; un pago entre terceros exige `expenses.settlement.manage` (403). Nace `CONFIRMED` si lo registra el receptor, o un gestor que no es el deudor cuando el receptor no tiene cuenta o ya no es miembro; si no, `PENDING`. Errores 422: `INVALID_AMOUNT`, `INVALID_DATE`, `INVALID_METHOD`, `INVALID_NOTE`, `SETTLEMENT_SELF`, `SETTLEMENT_MEMBER_INVALID`.
+- `expenses.settlements.get` — `GET E/settlements/{settlementId}` (`expenses.settlement.read`).
+- `expenses.settlements.update` — `PATCH E/settlements/{settlementId}` (`expenses.settlement.create`; el deudor, quien la registró o `manage`; si no, 403): `{ amountCents?, date?, method?, note? }`. Resuelta: 409 `SETTLEMENT_NOT_PENDING`.
+- `expenses.settlements.confirm` y `.reject` — `POST E/settlements/{settlementId}/confirm` y `/reject` (`expenses.settlement.confirm`; el receptor, o `manage` si el receptor no puede actuar; si no, 403). `reject` admite `{ reason? }` (422 `INVALID_REASON`). Resuelta: 409 `SETTLEMENT_NOT_PENDING`.
+- `expenses.settlements.cancel` — `POST E/settlements/{settlementId}/cancel` (`expenses.settlement.create`; los mismos que `update`). Resuelta: 409 `SETTLEMENT_NOT_PENDING`.
+- `expenses.settlements.void` — `POST E/settlements/{settlementId}/void` (`expenses.settlement.confirm`; el receptor o `manage`). Si no está confirmada: 409 `SETTLEMENT_NOT_CONFIRMED`.
+- `expenses.expenses.update` admite `expectedUpdatedAt` (opcional): si el gasto cambió desde entonces, 409 `EXPENSE_CONFLICT`.
+- `expenses.expenses.list` admite `include=settlements` y devuelve entonces `settlements`: los pagos `PENDING` y `CONFIRMED` del tramo de fechas de la página (vacío con filtro de texto, categoría o etiqueta; `paidByMemberId` filtra por deudor).
+- `expenses.balances.get`: `pendingOutCents`, `pendingInCents` y `projectedCents` reflejan ya los pagos pendientes, y `plan` y `myDebts` se calculan sobre el saldo proyectado.
+- `expenses.settings.get` y `.set`: campo nuevo `settlementMethods` (los métodos activos en el hogar; al menos uno).
+- `core.entities.resolve` resuelve la entidad `settlement` de `expenses`.
+
 ## Revisión 12 (sin publicar)
 
 Gastos: alta, reparto, saldos, categorías, etiquetas y ajustes (`docs/cambios/2026-12-09-gastos-base.md`). `E` = `/api/v1/households/{householdId}/expenses`. Los errores propios del módulo llevan su `code` y su texto traducido (`expenses.errors.<CODE>`); un cuerpo con forma inválida sigue respondiendo 400, como en el resto del contrato. Toda escritura responde 409 `HOUSEHOLD_NOT_WRITABLE` si el hogar no está `ACTIVE`.

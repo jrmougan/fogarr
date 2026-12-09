@@ -103,6 +103,9 @@ function LoadedForm({ household, expense, onSaved, onCancel, data }: ExpenseForm
   // Identificador de cliente del alta: un reenvío (doble pulsación, reintento tras un corte)
   // devuelve el mismo gasto en vez de duplicarlo (RF-GAS-01 CA6).
   const [clientId] = useState(() => createId());
+  // Versión del gasto con la que se abrió el formulario: si otra persona lo cambia mientras
+  // tanto, el servidor rechaza la edición en vez de pisar su cambio (RF-GAS-04 CA5).
+  const [loadedAt] = useState(() => expense?.updatedAt);
   // «Hoy» en la zona del hogar, fijado al abrir el formulario.
   const [today] = useState(() => todayIn(data.timezone, new Date()));
   const [description, setDescription] = useState(expense?.description ?? "");
@@ -160,7 +163,7 @@ function LoadedForm({ household, expense, onSaved, onCancel, data }: ExpenseForm
     if (!canSubmit || amountCents === null) return;
     const common = { description: description.trim(), amountCents, date, categoryId, paidByMemberId: paidBy, notes: notes.trim() || null, tagIds };
     if (expense) {
-      update.mutate({ householdId: household.id, expenseId: expense.id, ...common, ...(splitTouched && preview.input ? { split: apiSplit(preview.input) } : {}) }, { onSuccess: onSaved });
+      update.mutate({ householdId: household.id, expenseId: expense.id, ...common, ...(loadedAt ? { expectedUpdatedAt: loadedAt } : {}), ...(splitTouched && preview.input ? { split: apiSplit(preview.input) } : {}) }, { onSuccess: onSaved });
     } else if (preview.input) {
       create.mutate({ householdId: household.id, id: clientId, ...common, split: apiSplit(preview.input) }, { onSuccess: onSaved });
     }
@@ -236,6 +239,8 @@ function LoadedForm({ household, expense, onSaved, onCancel, data }: ExpenseForm
         </fieldset>
       </Card>
 
+      {/* En el hogar personal el gasto es entero de su dueño: no hay nada que repartir (RF-GAS-03). */}
+      {household.type !== "PERSONAL" ? (
       <Card title={t("expenses.form.split")}>
         <SelectField
           label={t("expenses.form.strategy")}
@@ -295,6 +300,7 @@ function LoadedForm({ household, expense, onSaved, onCancel, data }: ExpenseForm
           </p>
         ) : null}
       </Card>
+      ) : null}
 
       <Card title={t("expenses.form.more")}>
         {tagChoices.length > 0 ? (

@@ -67,18 +67,24 @@ export function balancesFromEntries(entries: readonly LedgerEntry[]): Map<string
 }
 
 /**
- * Fórmula directa de los saldos, sin pasar por el libro: Σ pagado − Σ partes. Es el oráculo
- * de la prueba de equivalencia (RF-GAS-34 CA5). Cuando existan las liquidaciones, sus
- * importes confirmados se sumarán aquí.
+ * Fórmula directa de los saldos, sin pasar por el libro: Σ pagado − Σ partes, más los pagos
+ * CONFIRMADOS (quien pagó suma el importe; quien cobró lo resta). Es el oráculo de la prueba
+ * de equivalencia (RF-GAS-34 CA5). Las liquidaciones pendientes, rechazadas, canceladas o
+ * anuladas no se pasan: no mueven el saldo.
  */
 export function directBalances(
   expenses: ReadonlyArray<{ amountCents: number; paidByMemberId: string; splits: ReadonlyArray<{ memberId: string; amountCents: number }> }>,
+  confirmedSettlements: ReadonlyArray<{ fromMemberId: string; toMemberId: string; amountCents: number }> = [],
 ): Map<string, number> {
   const balances = new Map<string, number>();
   const add = (memberId: string, cents: number) => balances.set(memberId, (balances.get(memberId) ?? 0) + cents);
   for (const expense of expenses) {
     add(expense.paidByMemberId, expense.amountCents);
     for (const split of expense.splits) add(split.memberId, -split.amountCents);
+  }
+  for (const settlement of confirmedSettlements) {
+    add(settlement.fromMemberId, settlement.amountCents);
+    add(settlement.toMemberId, -settlement.amountCents);
   }
   return balances;
 }

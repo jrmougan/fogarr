@@ -227,6 +227,7 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
       categories: await db.selectFrom("expenses_category").select(["id", "key", "name", "sortOrder"]).where("householdId", "=", householdId).orderBy("id").execute(),
       profiles: await db.selectFrom("expenses_member_profile").select(["id", "memberId", "includeInDefaultSplit", "defaultShares"]).where("householdId", "=", householdId).orderBy("id").execute(),
       ledger: await db.selectFrom("expenses_ledger_entry").select(["id", "accountId", "amountCents"]).where("householdId", "=", householdId).orderBy("id").execute(),
+      settlements: await db.selectFrom("expenses_settlement").select(["id", "fromMemberId", "toMemberId", "amountCents", "date", "method", "status", "note", "updatedAt"]).where("householdId", "=", householdId).orderBy("id").execute(),
       settings: await db.selectFrom("core_household_module").select(["moduleId", "settings"]).where("householdId", "=", householdId).orderBy("moduleId").execute(),
     };
     return JSON.stringify({ household: await householdRow(householdId), members, modules: await moduleRows(householdId), invites, attachments, links, expenses });
@@ -250,8 +251,8 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
   let attachmentA = "";
   /** Se inserta en `beforeAll`; el identificador se fija ya para poder nombrarlo en los cuerpos de prueba. */
   const notificationA = createId();
-  /** Un gasto, una categoría personalizada (con otra de destino) y una etiqueta REALES de Casa A: las rutas de Gastos se recorren con ellos. */
-  const expensesA = { expense: "", category: "", otherCategory: "", tag: "" };
+  /** Un gasto, una categoría personalizada (con otra de destino), una etiqueta y un pago pendiente REALES de Casa A: las rutas de Gastos se recorren con ellos. */
+  const expensesA = { expense: "", category: "", otherCategory: "", tag: "", settlement: "" };
 
   beforeAll(async () => {
     database = await useFreshDatabase("fogarr_households");
@@ -304,6 +305,10 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
     const expense = await ana.send("POST", H(casaA, "/expenses/expenses"), { description: "Cena de Casa A", amountCents: 4000, categoryId: expensesA.category, tagIds: [expensesA.tag] });
     expect(expense.status, expense.text).toBe(201);
     expensesA.expense = String(expense.json?.["id"]);
+    // Un pago pendiente de Carlos a Ana: las rutas de liquidaciones se recorren con él.
+    const settlement = await carlos.send("POST", H(casaA, "/expenses/settlements"), { toMemberId: members.ana, amountCents: 1500 });
+    expect(settlement.status, settlement.text).toBe(201);
+    expensesA.settlement = String(settlement.json?.["id"]);
 
     // Una notificación de Ana en Casa A, para que las rutas de la bandeja apunten a algo real.
     await integrationDb()
@@ -341,6 +346,7 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
         .replace("{expenseId}", expensesA.expense)
         .replace("{categoryId}", expensesA.category)
         .replace("{tagId}", expensesA.tag)
+        .replace("{settlementId}", expensesA.settlement)
         .replace(/\{[A-Za-z]+\}/g, "x") + (queries[procedure.name]?.() ?? "");
 
     /** Parámetros de consulta VÁLIDOS de las lecturas que los exigen (apuntan a datos reales de Casa A). */
@@ -384,7 +390,16 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
       "expenses.tags.update": { name: "Intrusa" },
       "expenses.tags.remove": {},
       "expenses.memberProfiles.set": { includeInDefaultSplit: false, defaultShares: 9 },
-      "expenses.settings.set": { defaultSplitStrategy: "SHARES" },
+      "expenses.settings.set": { defaultSplitStrategy: "SHARES", settlementMethods: ["CASH"] },
+      // Liquidaciones: cuerpos que el receptor (Ana) o el deudor (Carlos) verían aceptados.
+      get "expenses.settlements.create"() {
+        return { fromMemberId: members.carlos, toMemberId: members.ana, amountCents: 777 };
+      },
+      "expenses.settlements.update": { amountCents: 1 },
+      "expenses.settlements.confirm": {},
+      "expenses.settlements.reject": { reason: "Intruso" },
+      "expenses.settlements.cancel": {},
+      "expenses.settlements.void": {},
     };
 
     it("el contrato tiene rutas de hogar del núcleo y de todos los módulos", () => {

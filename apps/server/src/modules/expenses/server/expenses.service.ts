@@ -1,4 +1,4 @@
-import { ConflictError, NotFoundError, type EntityRef } from "@fogarr/core/kernel";
+import { ConflictError, NotFoundError, PolicyError, type EntityRef } from "@fogarr/core/kernel";
 import { isPlainDate, todayIn } from "@fogarr/core/lib/dates";
 import { createId, isClientId } from "@fogarr/core/lib/ids";
 import { DEFAULT_CATEGORY_KEY, searchText } from "@fogarr/module-expenses/domain/categories";
@@ -13,10 +13,11 @@ import type { HouseholdContext } from "@/core/kernel";
 import { requirePermission } from "@/core/permissions";
 import { loadEffectiveCategories } from "./categories.service";
 import { ExpenseInputError, fromDomain, isUniqueViolation, requireActiveHousehold } from "./errors";
-import { findExpense, findExpenses, lockExpense, summarizeExpenses, type ExpenseRow } from "./expenses.repo";
+import { findExpense, findExpenses, lockExpense, summarizeExpenses, type ExpenseFilters, type ExpenseRow } from "./expenses.repo";
 import { publishExpenseLedger } from "./ledger";
 import { loadMembers, loadProfiles, type HouseholdMember } from "./members";
 import { readSettings } from "./settings.service";
+import { settlementsForTimeline } from "./settlements.service";
 
 // Servicios de gastos (docs/spec/02-gastos.md, apartados 3.1 y 3.2): funciones públicas
 // `(ctx, input) → resultado` que devuelven los tipos de salida del contrato, nunca filas de
@@ -79,7 +80,32 @@ export async function listExpenses(ctx: HouseholdContext, input: ExpenseListInpu
     to: input.to === undefined ? undefined : plainDate(input.to),
   };
   const [rows, summary, members] = await Promise.all([findExpenses(ctx.db, filters, input), summarizeExpenses(ctx.db, filters), loadMembers(ctx.db)]);
-  return { ...toPage(rows, input, (row) => toExpense(row, members, t)), summary: { count: summary.count, totalCents: summary.totalCents } };
+  const page = toPage(rows, input, (row) => toExpense(row, members, t));
+  const output: ExpenseListOutput = { ...page, summary: { count: summary.count, totalCents: summary.totalCents } };
+  if (input.include === "settlements") output.settlements = await timelineSettlements(ctx, filters, input.cursor, page);
+  return output;
+}
+
+/**
+ * Pagos de la cronología que corresponden a ESTA página (RF-GAS-07): los de fecha posterior
+ * a la del último gasto de la página (si hay más páginas) y no posterior a la del último
+ * gasto de la página anterior (el cursor). Así cada pago sale en una sola página y el
+ * cliente lo intercala por fecha. Al filtrar por texto, categoría o etiqueta no aparecen
+ * (CA2); el filtro de pagador los limita a los que pagó ese miembro. El resumen cuenta solo
+ * gastos (CA3). Quien no puede ver liquidaciones recibe la lista vacía.
+ */
+async function timelineSettlements(ctx: HouseholdContext, filters: ExpenseFilters, cursor: string | undefined, page: { items: Expense[]; nextCursor: string | null }) {
+  if (!ctx.can("expenses.settlement.read")) return [];
+  if (filters.q?.trim() || filters.categoryIds?.length || filters.tagIds?.length) return [];
+  let upTo: string | undefined;
+  if (cursor) {
+    const previous = await ctx.db.selectFrom("expenses_expense").select("date").where("id", "=", cursor).executeTakeFirst();
+    // Un cursor que no es de este hogar da una página vacía, también de pagos.
+    if (!previous) return [];
+    upTo = previous.date;
+  }
+  const after = page.nextCursor === null ? undefined : page.items.at(-1)?.date;
+  return settlementsForTimeline(ctx, { after, upTo, from: filters.from, to: filters.to, fromMemberId: filters.paidByMemberId });
 }
 
 export async function getExpense(ctx: HouseholdContext, input: { expenseId: string }, t: Translate): Promise<Expense> {
@@ -279,7 +305,8 @@ async function fromDomainAsync<T>(run: () => Promise<T>): Promise<T> {
  *  - Cambiar el importe sin enviar reparto reaplica la estrategia guardada (CA2, RF-GAS-17).
  *  - Cambiar la fecha actualiza `postedDate` del asiento sin alterar importes (RF-GAS-02 CA2).
  * La fila se bloquea: dos ediciones simultáneas se aplican una detrás de otra y el asiento
- * corresponde siempre al estado final.
+ * corresponde siempre al estado final. Con `expectedUpdatedAt`, la segunda no pisa a la
+ * primera: si el gasto cambió desde que el cliente lo cargó, 409 `EXPENSE_CONFLICT` (CA5).
  */
 export async function updateExpense(ctx: HouseholdContext, input: ExpenseUpdateInput & { expenseId: string }, t: Translate): Promise<Expense> {
   requirePermission(ctx, "expenses.expense.updateOwn");
@@ -290,6 +317,9 @@ export async function updateExpense(ctx: HouseholdContext, input: ExpenseUpdateI
     if (!row) throw new NotFoundError("Gasto no encontrado");
     // Un gasto registrado por otro miembro exige el permiso general (MEMBER o más).
     if (row.createdByMemberId !== ctx.member.id) requirePermission(ctx, "expenses.expense.update");
+    if (input.expectedUpdatedAt !== undefined && new Date(input.expectedUpdatedAt).getTime() !== row.updatedAt.getTime()) {
+      throw new PolicyError("EXPENSE_CONFLICT", "El gasto ha cambiado desde que se cargó", { updatedAt: instantFromDb(row.updatedAt) });
+    }
 
     const members = await loadMembers(tx);
     const order = new Map(members.map((member, index) => [member.id, index]));
