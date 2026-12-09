@@ -14,16 +14,23 @@ import { Route as AppRouteRouteImport } from './routes/_app/route'
 import { Route as PublicLoginRouteImport } from './routes/_public/login'
 import { Route as PublicSetupRouteImport } from './routes/_public/setup'
 import { Route as AppHHouseholdIdRouteRouteImport } from './routes/_app/h/$householdId/route'
+import { Route as AppHouseholdsIndexRouteImport } from './routes/_app/households/index'
+import { Route as AppHouseholdsNewRouteImport } from './routes/_app/households/new'
 import { Route as AppHHouseholdIdIndexRouteImport } from './routes/_app/h/$householdId/index'
 import { Route as AppHHouseholdIdExpensesRouteRouteImport } from './routes/_app/h/$householdId/expenses/route'
 import { Route as AppHHouseholdIdListsRouteRouteImport } from './routes/_app/h/$householdId/lists/route'
 import { Route as AppHHouseholdIdMaintenanceRouteRouteImport } from './routes/_app/h/$householdId/maintenance/route'
 import { Route as AppHHouseholdIdPetsRouteRouteImport } from './routes/_app/h/$householdId/pets/route'
+import { Route as AppHHouseholdIdSettingsRouteRouteImport } from './routes/_app/h/$householdId/settings/route'
 import { Route as AppHHouseholdIdVehiclesRouteRouteImport } from './routes/_app/h/$householdId/vehicles/route'
 import { Route as AppHHouseholdIdExpensesIndexRouteImport } from './routes/_app/h/$householdId/expenses/index'
 import { Route as AppHHouseholdIdListsIndexRouteImport } from './routes/_app/h/$householdId/lists/index'
 import { Route as AppHHouseholdIdMaintenanceIndexRouteImport } from './routes/_app/h/$householdId/maintenance/index'
 import { Route as AppHHouseholdIdPetsIndexRouteImport } from './routes/_app/h/$householdId/pets/index'
+import { Route as AppHHouseholdIdSettingsIndexRouteImport } from './routes/_app/h/$householdId/settings/index'
+import { Route as AppHHouseholdIdSettingsDangerRouteImport } from './routes/_app/h/$householdId/settings/danger'
+import { Route as AppHHouseholdIdSettingsMembersRouteImport } from './routes/_app/h/$householdId/settings/members'
+import { Route as AppHHouseholdIdSettingsModulesRouteImport } from './routes/_app/h/$householdId/settings/modules'
 import { Route as AppHHouseholdIdVehiclesIndexRouteImport } from './routes/_app/h/$householdId/vehicles/index'
 
 const IndexRoute = IndexRouteImport.update({
@@ -48,6 +55,16 @@ const PublicSetupRoute = PublicSetupRouteImport.update({
 const AppHHouseholdIdRouteRoute = AppHHouseholdIdRouteRouteImport.update({
   id: '/h/$householdId',
   path: '/h/$householdId',
+  getParentRoute: () => AppRouteRoute,
+} as any)
+const AppHouseholdsIndexRoute = AppHouseholdsIndexRouteImport.update({
+  id: '/households/',
+  path: '/households/',
+  getParentRoute: () => AppRouteRoute,
+} as any)
+const AppHouseholdsNewRoute = AppHouseholdsNewRouteImport.update({
+  id: '/households/new',
+  path: '/households/new',
   getParentRoute: () => AppRouteRoute,
 } as any)
 const AppHHouseholdIdIndexRoute = AppHHouseholdIdIndexRouteImport.update({
@@ -77,6 +94,12 @@ const AppHHouseholdIdPetsRouteRoute =
   AppHHouseholdIdPetsRouteRouteImport.update({
     id: '/pets',
     path: '/pets',
+    getParentRoute: () => AppHHouseholdIdRouteRoute,
+  } as any)
+const AppHHouseholdIdSettingsRouteRoute =
+  AppHHouseholdIdSettingsRouteRouteImport.update({
+    id: '/settings',
+    path: '/settings',
     getParentRoute: () => AppHHouseholdIdRouteRoute,
   } as any)
 const AppHHouseholdIdVehiclesRouteRoute =
@@ -109,6 +132,30 @@ const AppHHouseholdIdPetsIndexRoute =
     path: '/',
     getParentRoute: () => AppHHouseholdIdPetsRouteRoute,
   } as any)
+const AppHHouseholdIdSettingsIndexRoute =
+  AppHHouseholdIdSettingsIndexRouteImport.update({
+    id: '/',
+    path: '/',
+    getParentRoute: () => AppHHouseholdIdSettingsRouteRoute,
+  } as any)
+const AppHHouseholdIdSettingsDangerRoute =
+  AppHHouseholdIdSettingsDangerRouteImport.update({
+    id: '/danger',
+    path: '/danger',
+    getParentRoute: () => AppHHouseholdIdSettingsRouteRoute,
+  } as any)
+const AppHHouseholdIdSettingsMembersRoute =
+  AppHHouseholdIdSettingsMembersRouteImport.update({
+    id: '/members',
+    path: '/members',
+    getParentRoute: () => AppHHouseholdIdSettingsRouteRoute,
+  } as any)
+const AppHHouseholdIdSettingsModulesRoute =
+  AppHHouseholdIdSettingsModulesRouteImport.update({
+    id: '/modules',
+    path: '/modules',
+    getParentRoute: () => AppHHouseholdIdSettingsRouteRoute,
+  } as any)
 const AppHHouseholdIdVehiclesIndexRoute =
   AppHHouseholdIdVehiclesIndexRouteImport.update({
     id: '/',
@@ -121,27 +168,40 @@ export interface FileRoutesByFullPath {
   '/login': typeof PublicLoginRoute
   '/setup': typeof PublicSetupRoute
   '/h/$householdId': typeof AppHHouseholdIdRouteRouteWithChildren
+  '/households/new': typeof AppHouseholdsNewRoute
+  '/households/': typeof AppHouseholdsIndexRoute
   '/h/$householdId/expenses': typeof AppHHouseholdIdExpensesRouteRouteWithChildren
   '/h/$householdId/lists': typeof AppHHouseholdIdListsRouteRouteWithChildren
   '/h/$householdId/maintenance': typeof AppHHouseholdIdMaintenanceRouteRouteWithChildren
   '/h/$householdId/pets': typeof AppHHouseholdIdPetsRouteRouteWithChildren
+  '/h/$householdId/settings': typeof AppHHouseholdIdSettingsRouteRouteWithChildren
   '/h/$householdId/vehicles': typeof AppHHouseholdIdVehiclesRouteRouteWithChildren
   '/h/$householdId/': typeof AppHHouseholdIdIndexRoute
+  '/h/$householdId/settings/danger': typeof AppHHouseholdIdSettingsDangerRoute
+  '/h/$householdId/settings/members': typeof AppHHouseholdIdSettingsMembersRoute
+  '/h/$householdId/settings/modules': typeof AppHHouseholdIdSettingsModulesRoute
   '/h/$householdId/expenses/': typeof AppHHouseholdIdExpensesIndexRoute
   '/h/$householdId/lists/': typeof AppHHouseholdIdListsIndexRoute
   '/h/$householdId/maintenance/': typeof AppHHouseholdIdMaintenanceIndexRoute
   '/h/$householdId/pets/': typeof AppHHouseholdIdPetsIndexRoute
+  '/h/$householdId/settings/': typeof AppHHouseholdIdSettingsIndexRoute
   '/h/$householdId/vehicles/': typeof AppHHouseholdIdVehiclesIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/login': typeof PublicLoginRoute
   '/setup': typeof PublicSetupRoute
+  '/households/new': typeof AppHouseholdsNewRoute
+  '/households': typeof AppHouseholdsIndexRoute
   '/h/$householdId': typeof AppHHouseholdIdIndexRoute
+  '/h/$householdId/settings/danger': typeof AppHHouseholdIdSettingsDangerRoute
+  '/h/$householdId/settings/members': typeof AppHHouseholdIdSettingsMembersRoute
+  '/h/$householdId/settings/modules': typeof AppHHouseholdIdSettingsModulesRoute
   '/h/$householdId/expenses': typeof AppHHouseholdIdExpensesIndexRoute
   '/h/$householdId/lists': typeof AppHHouseholdIdListsIndexRoute
   '/h/$householdId/maintenance': typeof AppHHouseholdIdMaintenanceIndexRoute
   '/h/$householdId/pets': typeof AppHHouseholdIdPetsIndexRoute
+  '/h/$householdId/settings': typeof AppHHouseholdIdSettingsIndexRoute
   '/h/$householdId/vehicles': typeof AppHHouseholdIdVehiclesIndexRoute
 }
 export interface FileRoutesById {
@@ -151,16 +211,23 @@ export interface FileRoutesById {
   '/_public/login': typeof PublicLoginRoute
   '/_public/setup': typeof PublicSetupRoute
   '/_app/h/$householdId': typeof AppHHouseholdIdRouteRouteWithChildren
+  '/_app/households/new': typeof AppHouseholdsNewRoute
+  '/_app/households/': typeof AppHouseholdsIndexRoute
   '/_app/h/$householdId/expenses': typeof AppHHouseholdIdExpensesRouteRouteWithChildren
   '/_app/h/$householdId/lists': typeof AppHHouseholdIdListsRouteRouteWithChildren
   '/_app/h/$householdId/maintenance': typeof AppHHouseholdIdMaintenanceRouteRouteWithChildren
   '/_app/h/$householdId/pets': typeof AppHHouseholdIdPetsRouteRouteWithChildren
+  '/_app/h/$householdId/settings': typeof AppHHouseholdIdSettingsRouteRouteWithChildren
   '/_app/h/$householdId/vehicles': typeof AppHHouseholdIdVehiclesRouteRouteWithChildren
   '/_app/h/$householdId/': typeof AppHHouseholdIdIndexRoute
+  '/_app/h/$householdId/settings/danger': typeof AppHHouseholdIdSettingsDangerRoute
+  '/_app/h/$householdId/settings/members': typeof AppHHouseholdIdSettingsMembersRoute
+  '/_app/h/$householdId/settings/modules': typeof AppHHouseholdIdSettingsModulesRoute
   '/_app/h/$householdId/expenses/': typeof AppHHouseholdIdExpensesIndexRoute
   '/_app/h/$householdId/lists/': typeof AppHHouseholdIdListsIndexRoute
   '/_app/h/$householdId/maintenance/': typeof AppHHouseholdIdMaintenanceIndexRoute
   '/_app/h/$householdId/pets/': typeof AppHHouseholdIdPetsIndexRoute
+  '/_app/h/$householdId/settings/': typeof AppHHouseholdIdSettingsIndexRoute
   '/_app/h/$householdId/vehicles/': typeof AppHHouseholdIdVehiclesIndexRoute
 }
 export interface FileRouteTypes {
@@ -170,27 +237,40 @@ export interface FileRouteTypes {
     | '/login'
     | '/setup'
     | '/h/$householdId'
+    | '/households/new'
+    | '/households/'
     | '/h/$householdId/expenses'
     | '/h/$householdId/lists'
     | '/h/$householdId/maintenance'
     | '/h/$householdId/pets'
+    | '/h/$householdId/settings'
     | '/h/$householdId/vehicles'
     | '/h/$householdId/'
+    | '/h/$householdId/settings/danger'
+    | '/h/$householdId/settings/members'
+    | '/h/$householdId/settings/modules'
     | '/h/$householdId/expenses/'
     | '/h/$householdId/lists/'
     | '/h/$householdId/maintenance/'
     | '/h/$householdId/pets/'
+    | '/h/$householdId/settings/'
     | '/h/$householdId/vehicles/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/login'
     | '/setup'
+    | '/households/new'
+    | '/households'
     | '/h/$householdId'
+    | '/h/$householdId/settings/danger'
+    | '/h/$householdId/settings/members'
+    | '/h/$householdId/settings/modules'
     | '/h/$householdId/expenses'
     | '/h/$householdId/lists'
     | '/h/$householdId/maintenance'
     | '/h/$householdId/pets'
+    | '/h/$householdId/settings'
     | '/h/$householdId/vehicles'
   id:
     | '__root__'
@@ -199,16 +279,23 @@ export interface FileRouteTypes {
     | '/_public/login'
     | '/_public/setup'
     | '/_app/h/$householdId'
+    | '/_app/households/new'
+    | '/_app/households/'
     | '/_app/h/$householdId/expenses'
     | '/_app/h/$householdId/lists'
     | '/_app/h/$householdId/maintenance'
     | '/_app/h/$householdId/pets'
+    | '/_app/h/$householdId/settings'
     | '/_app/h/$householdId/vehicles'
     | '/_app/h/$householdId/'
+    | '/_app/h/$householdId/settings/danger'
+    | '/_app/h/$householdId/settings/members'
+    | '/_app/h/$householdId/settings/modules'
     | '/_app/h/$householdId/expenses/'
     | '/_app/h/$householdId/lists/'
     | '/_app/h/$householdId/maintenance/'
     | '/_app/h/$householdId/pets/'
+    | '/_app/h/$householdId/settings/'
     | '/_app/h/$householdId/vehicles/'
   fileRoutesById: FileRoutesById
 }
@@ -256,6 +343,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppHHouseholdIdRouteRouteImport
       parentRoute: typeof AppRouteRoute
     }
+    '/_app/households/': {
+      id: '/_app/households/'
+      path: '/households'
+      fullPath: '/households/'
+      preLoaderRoute: typeof AppHouseholdsIndexRouteImport
+      parentRoute: typeof AppRouteRoute
+    }
+    '/_app/households/new': {
+      id: '/_app/households/new'
+      path: '/households/new'
+      fullPath: '/households/new'
+      preLoaderRoute: typeof AppHouseholdsNewRouteImport
+      parentRoute: typeof AppRouteRoute
+    }
     '/_app/h/$householdId/': {
       id: '/_app/h/$householdId/'
       path: '/'
@@ -289,6 +390,13 @@ declare module '@tanstack/react-router' {
       path: '/pets'
       fullPath: '/h/$householdId/pets'
       preLoaderRoute: typeof AppHHouseholdIdPetsRouteRouteImport
+      parentRoute: typeof AppHHouseholdIdRouteRoute
+    }
+    '/_app/h/$householdId/settings': {
+      id: '/_app/h/$householdId/settings'
+      path: '/settings'
+      fullPath: '/h/$householdId/settings'
+      preLoaderRoute: typeof AppHHouseholdIdSettingsRouteRouteImport
       parentRoute: typeof AppHHouseholdIdRouteRoute
     }
     '/_app/h/$householdId/vehicles': {
@@ -325,6 +433,34 @@ declare module '@tanstack/react-router' {
       fullPath: '/h/$householdId/pets/'
       preLoaderRoute: typeof AppHHouseholdIdPetsIndexRouteImport
       parentRoute: typeof AppHHouseholdIdPetsRouteRoute
+    }
+    '/_app/h/$householdId/settings/': {
+      id: '/_app/h/$householdId/settings/'
+      path: '/'
+      fullPath: '/h/$householdId/settings/'
+      preLoaderRoute: typeof AppHHouseholdIdSettingsIndexRouteImport
+      parentRoute: typeof AppHHouseholdIdSettingsRouteRoute
+    }
+    '/_app/h/$householdId/settings/danger': {
+      id: '/_app/h/$householdId/settings/danger'
+      path: '/danger'
+      fullPath: '/h/$householdId/settings/danger'
+      preLoaderRoute: typeof AppHHouseholdIdSettingsDangerRouteImport
+      parentRoute: typeof AppHHouseholdIdSettingsRouteRoute
+    }
+    '/_app/h/$householdId/settings/members': {
+      id: '/_app/h/$householdId/settings/members'
+      path: '/members'
+      fullPath: '/h/$householdId/settings/members'
+      preLoaderRoute: typeof AppHHouseholdIdSettingsMembersRouteImport
+      parentRoute: typeof AppHHouseholdIdSettingsRouteRoute
+    }
+    '/_app/h/$householdId/settings/modules': {
+      id: '/_app/h/$householdId/settings/modules'
+      path: '/modules'
+      fullPath: '/h/$householdId/settings/modules'
+      preLoaderRoute: typeof AppHHouseholdIdSettingsModulesRouteImport
+      parentRoute: typeof AppHHouseholdIdSettingsRouteRoute
     }
     '/_app/h/$householdId/vehicles/': {
       id: '/_app/h/$householdId/vehicles/'
@@ -392,6 +528,26 @@ const AppHHouseholdIdPetsRouteRouteWithChildren =
     AppHHouseholdIdPetsRouteRouteChildren,
   )
 
+interface AppHHouseholdIdSettingsRouteRouteChildren {
+  AppHHouseholdIdSettingsDangerRoute: typeof AppHHouseholdIdSettingsDangerRoute
+  AppHHouseholdIdSettingsMembersRoute: typeof AppHHouseholdIdSettingsMembersRoute
+  AppHHouseholdIdSettingsModulesRoute: typeof AppHHouseholdIdSettingsModulesRoute
+  AppHHouseholdIdSettingsIndexRoute: typeof AppHHouseholdIdSettingsIndexRoute
+}
+
+const AppHHouseholdIdSettingsRouteRouteChildren: AppHHouseholdIdSettingsRouteRouteChildren =
+  {
+    AppHHouseholdIdSettingsDangerRoute: AppHHouseholdIdSettingsDangerRoute,
+    AppHHouseholdIdSettingsMembersRoute: AppHHouseholdIdSettingsMembersRoute,
+    AppHHouseholdIdSettingsModulesRoute: AppHHouseholdIdSettingsModulesRoute,
+    AppHHouseholdIdSettingsIndexRoute: AppHHouseholdIdSettingsIndexRoute,
+  }
+
+const AppHHouseholdIdSettingsRouteRouteWithChildren =
+  AppHHouseholdIdSettingsRouteRoute._addFileChildren(
+    AppHHouseholdIdSettingsRouteRouteChildren,
+  )
+
 interface AppHHouseholdIdVehiclesRouteRouteChildren {
   AppHHouseholdIdVehiclesIndexRoute: typeof AppHHouseholdIdVehiclesIndexRoute
 }
@@ -411,6 +567,7 @@ interface AppHHouseholdIdRouteRouteChildren {
   AppHHouseholdIdListsRouteRoute: typeof AppHHouseholdIdListsRouteRouteWithChildren
   AppHHouseholdIdMaintenanceRouteRoute: typeof AppHHouseholdIdMaintenanceRouteRouteWithChildren
   AppHHouseholdIdPetsRouteRoute: typeof AppHHouseholdIdPetsRouteRouteWithChildren
+  AppHHouseholdIdSettingsRouteRoute: typeof AppHHouseholdIdSettingsRouteRouteWithChildren
   AppHHouseholdIdVehiclesRouteRoute: typeof AppHHouseholdIdVehiclesRouteRouteWithChildren
   AppHHouseholdIdIndexRoute: typeof AppHHouseholdIdIndexRoute
 }
@@ -422,6 +579,8 @@ const AppHHouseholdIdRouteRouteChildren: AppHHouseholdIdRouteRouteChildren = {
   AppHHouseholdIdMaintenanceRouteRoute:
     AppHHouseholdIdMaintenanceRouteRouteWithChildren,
   AppHHouseholdIdPetsRouteRoute: AppHHouseholdIdPetsRouteRouteWithChildren,
+  AppHHouseholdIdSettingsRouteRoute:
+    AppHHouseholdIdSettingsRouteRouteWithChildren,
   AppHHouseholdIdVehiclesRouteRoute:
     AppHHouseholdIdVehiclesRouteRouteWithChildren,
   AppHHouseholdIdIndexRoute: AppHHouseholdIdIndexRoute,
@@ -432,10 +591,14 @@ const AppHHouseholdIdRouteRouteWithChildren =
 
 interface AppRouteRouteChildren {
   AppHHouseholdIdRouteRoute: typeof AppHHouseholdIdRouteRouteWithChildren
+  AppHouseholdsNewRoute: typeof AppHouseholdsNewRoute
+  AppHouseholdsIndexRoute: typeof AppHouseholdsIndexRoute
 }
 
 const AppRouteRouteChildren: AppRouteRouteChildren = {
   AppHHouseholdIdRouteRoute: AppHHouseholdIdRouteRouteWithChildren,
+  AppHouseholdsNewRoute: AppHouseholdsNewRoute,
+  AppHouseholdsIndexRoute: AppHouseholdsIndexRoute,
 }
 
 const AppRouteRouteWithChildren = AppRouteRoute._addFileChildren(

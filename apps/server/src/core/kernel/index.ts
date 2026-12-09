@@ -10,6 +10,7 @@ export type {
   HouseholdExporter,
   JobDef,
   McpToolRegistrar,
+  ModuleLifecycle,
   ModuleRouter,
   SearchProvider,
   SeedFn,

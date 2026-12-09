@@ -1,4 +1,4 @@
-import type { HouseholdStatus, HouseholdType, MemberRole } from "@fogarr/core/kernel";
+import type { HouseholdStatus, HouseholdType, MemberRole, PermissionDenial } from "@fogarr/core/kernel";
 import type { Locale } from "@fogarr/core/i18n";
 import type { TenantDb } from "@/core/db";
 
@@ -24,10 +24,18 @@ export interface HouseholdContext {
     timezone: string;
     currency: string;
     locale: Locale;
+    /** Emoji o nombre de icono; `null` si no se ha elegido. */
+    icon: string | null;
   };
   member: { id: string; displayName: string; role: MemberRole; userId: string | null };
   actor: Actor;
   can(permission: string): boolean;
+  /**
+   * Por qué se deniega un permiso, o `null` si se concede. Lo usan `requirePermission` y la
+   * cadena de guardas para responder 409 `HOUSEHOLD_NOT_WRITABLE` (y no 403) cuando lo único
+   * que lo impide es que el hogar está archivado.
+   */
+  denial(permission: string): PermissionDenial | null;
   /** Cliente Kysely acotado al hogar (03-tenancy-y-seguridad.md, apartado 4). */
   db: TenantDb;
   now: Date;

@@ -75,3 +75,28 @@ export function CheckboxField({ label, description, className, ...props }: Check
     </label>
   );
 }
+
+export interface SwitchFieldProps extends Omit<ComponentProps<"input">, "id" | "type" | "role"> {
+  label: string;
+  description?: string;
+  /** Lo que precede al texto (p. ej. el icono de un módulo). */
+  leading?: ReactNode;
+}
+
+/**
+ * Interruptor con etiqueta y descripción (una casilla nativa con `role="switch"`: teclado y
+ * lectores de pantalla sin más). Toda la fila es pulsable (objetivo táctil de 44 px).
+ */
+export function SwitchField({ label, description, leading, className, checked, ...props }: SwitchFieldProps) {
+  const id = useId();
+  return (
+    <label htmlFor={id} className={cn("flex min-h-11 cursor-pointer items-center gap-3 rounded-card border border-border p-3", className)}>
+      {leading}
+      <span className="flex flex-1 flex-col">
+        <span className="text-sm font-medium">{label}</span>
+        {description ? <span className="text-sm text-muted">{description}</span> : null}
+      </span>
+      <input id={id} type="checkbox" role="switch" aria-checked={Boolean(checked)} checked={Boolean(checked)} className="size-5 accent-primary" {...props} />
+    </label>
+  );
+}

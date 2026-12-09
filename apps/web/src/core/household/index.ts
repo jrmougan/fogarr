@@ -1,10 +1,11 @@
 // API pública de `@/core/household`: hogar abierto, registro de módulos y navegación.
 export {
   can,
+  LAST_HOUSEHOLD_STORAGE_KEY,
+  lastHouseholdId,
   loadHousehold,
-  PREVIEW_HOUSEHOLD_ID,
-  previewHousehold,
   requireModule,
+  requirePermission,
   visibleNavigation,
   type HouseholdView,
   type RouterContext,

@@ -3,4 +3,17 @@ export { ApiProvider, useApiContext, type ApiContextValue, type ApiProviderProps
 export { useApiSlice, useCoreApi, type ApiSlice } from "./use-api-slice";
 export { useServerMeta } from "./use-server-meta";
 export { procedureSince, serverSupports, useServerSupports } from "./use-server-supports";
-export { useCan, useHousehold, useHouseholdModules } from "./use-households";
+export {
+  useCan,
+  useCreateHousehold,
+  useCreateMember,
+  useHousehold,
+  useHouseholdModules,
+  useHouseholds,
+  useMembers,
+  useRemoveMember,
+  useSetHouseholdStatus,
+  useSetModule,
+  useUpdateHousehold,
+  useUpdateMember,
+} from "./use-households";

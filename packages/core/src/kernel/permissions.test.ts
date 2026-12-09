@@ -2,10 +2,12 @@ import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import type { ModuleDescriptor } from "./module";
 import {
+  ARCHIVED_WRITE_PERMISSIONS,
   buildPermissionIndex,
   effectivePermissions,
   evaluateOnResource,
   evaluatePermission,
+  permissionDenial,
   type PermissionSubject,
 } from "./permissions";
 
@@ -101,5 +103,30 @@ describe("effectivePermissions", () => {
     expect(keys).toContain("vehicles.vehicle.read");
     expect(keys).toContain("core.household.read");
     expect(keys).not.toContain("vehicles.vehicle.update");
+  });
+});
+
+describe("permissionDenial", () => {
+  it("RF-NUC-25 (ACTIVE y ARCHIVED; sin SETTLING ni evento): en un hogar archivado siguen valiendo cambiar el estado, borrar y exportar", () => {
+    const owner = subject({ role: "OWNER", householdStatus: "ARCHIVED" });
+    for (const key of ARCHIVED_WRITE_PERMISSIONS) expect(evaluatePermission(index, owner, key), key).toBe(true);
+    expect(evaluatePermission(index, owner, "core.household.manageModules")).toBe(false);
+    expect(evaluatePermission(index, owner, "core.member.manage")).toBe(false);
+  });
+
+  it("distingue «sin rol» de «hogar archivado»: el estado solo se alega a quien tendría permiso", () => {
+    const archived = (role: PermissionSubject["role"]) => subject({ role, householdStatus: "ARCHIVED" });
+    expect(permissionDenial(index, archived("OWNER"), "core.household.update")).toBe("archived");
+    expect(permissionDenial(index, archived("MEMBER"), "core.household.update")).toBe("role");
+    expect(permissionDenial(index, archived("MEMBER"), "core.household.archive")).toBe("role");
+    expect(permissionDenial(index, archived("MEMBER"), "vehicles.vehicle.update")).toBe("archived");
+    expect(permissionDenial(index, archived("MEMBER"), "vehicles.vehicle.read")).toBeNull();
+  });
+
+  it("da el motivo de cada denegación", () => {
+    expect(permissionDenial(index, subject(), "vehicles.vehicle.fly")).toBe("unknown");
+    expect(permissionDenial(index, subject({ enabledModules: new Set() }), "vehicles.vehicle.read")).toBe("module");
+    expect(permissionDenial(index, subject({ moduleAccess: { vehicles: "READ" } }), "vehicles.vehicle.update")).toBe("access");
+    expect(permissionDenial(index, subject({ role: "LIMITED" }), "vehicles.vehicle.update")).toBe("role");
   });
 });

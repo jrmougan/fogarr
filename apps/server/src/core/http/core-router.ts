@@ -1,12 +1,57 @@
 import { getServerMeta } from "@/core/config";
-import { getHouseholdDetail, listHouseholdModules, type LoadedHouseholdContext } from "@/core/households";
+import {
+  createHousehold,
+  createManagedMember,
+  getHouseholdDetail,
+  listHouseholdModules,
+  listMembers,
+  listMyHouseholds,
+  removeMember,
+  setHouseholdStatus,
+  setModuleEnabled,
+  updateHousehold,
+  updateMember,
+  type LoadedHouseholdContext,
+  type ModuleListingOptions,
+} from "@/core/households";
+import type { Actor } from "@/core/kernel";
 import { completeSetup, getSetupStatus } from "@/core/setup";
 import { getMe } from "@/core/users";
-import { api } from "./api";
+import { api, type HttpDeps } from "./api";
 
 function required(household: LoadedHouseholdContext | null): LoadedHouseholdContext {
   if (!household) throw new Error("Esta ruta no tiene contexto de hogar");
   return household;
+}
+
+/** La cadena de guardas ya ha respondido 401 si no hay actor. */
+function requiredActor(actor: Actor | null): Actor {
+  if (!actor) throw new Error("Esta ruta exige un actor autenticado");
+  return actor;
+}
+
+interface HandlerContext {
+  deps: HttpDeps;
+  t: ModuleListingOptions["translate"];
+  actor: Actor | null;
+  household: LoadedHouseholdContext | null;
+}
+
+const listing = (context: HandlerContext): ModuleListingOptions => ({
+  descriptors: context.deps.descriptors,
+  disabledModules: context.deps.config.disabledModules,
+  translate: context.t,
+});
+
+/** Vuelve a leer el contexto del hogar: tras una escritura, la respuesta lleva el estado NUEVO. */
+function reload(context: HandlerContext): Promise<LoadedHouseholdContext> {
+  const { ctx } = required(context.household);
+  return context.deps.loadHouseholdContext(requiredActor(context.actor), ctx.householdId, context.deps.now());
+}
+
+async function freshDetail(context: HandlerContext) {
+  const { ctx, source } = await reload(context);
+  return getHouseholdDetail(ctx, source, listing(context));
 }
 
 /** Implementación de las rutas del núcleo. Un manejador no contiene lógica: llama a un servicio. */
@@ -32,30 +77,53 @@ export const coreRouter = api.core.router({
     }),
   },
   me: {
-    get: api.core.me.get.handler(({ context }) => {
-      // La cadena de guardas ya ha respondido 401 si no hay actor.
-      if (!context.actor) throw new Error("Esta ruta exige un actor autenticado");
-      return getMe(context.actor);
-    }),
+    get: api.core.me.get.handler(({ context }) => getMe(requiredActor(context.actor))),
   },
   households: {
-    get: api.core.households.get.handler(({ context }) => {
-      const { ctx, source } = required(context.household);
-      return getHouseholdDetail(ctx, source, {
+    list: api.core.households.list.handler(({ context }) => listMyHouseholds(requiredActor(context.actor))),
+    create: api.core.households.create.handler(({ input, context }) => {
+      const { config } = context.deps;
+      return createHousehold(requiredActor(context.actor), input, {
         descriptors: context.deps.descriptors,
-        disabledModules: context.deps.config.disabledModules,
-        translate: context.t,
+        disabledModules: config.disabledModules,
+        defaults: { timezone: config.defaultTimezone, currency: config.defaultCurrency, locale: config.defaultLocale },
+        now: context.deps.now(),
       });
     }),
+    get: api.core.households.get.handler(({ context }) => {
+      const { ctx, source } = required(context.household);
+      return getHouseholdDetail(ctx, source, listing(context));
+    }),
+    update: api.core.households.update.handler(async ({ input, context }) => {
+      await updateHousehold(context.ctx, input);
+      return freshDetail(context);
+    }),
+    setStatus: api.core.households.setStatus.handler(async ({ input, context }) => {
+      await setHouseholdStatus(context.ctx, input);
+      return freshDetail(context);
+    }),
+  },
+  members: {
+    list: api.core.members.list.handler(({ input, context }) => listMembers(context.ctx, input)),
+    create: api.core.members.create.handler(({ input, context }) =>
+      createManagedMember(context.ctx, input, { maxMembers: context.deps.config.maxMembers }),
+    ),
+    update: api.core.members.update.handler(({ input, context }) => updateMember(context.ctx, input)),
+    remove: api.core.members.remove.handler(({ input, context }) =>
+      removeMember(context.ctx, input, { anonymousName: context.t("core.member.former") }),
+    ),
   },
   modules: {
     list: api.core.modules.list.handler(({ context }) => {
       const { ctx, source } = required(context.household);
-      return listHouseholdModules(ctx, source, {
-        descriptors: context.deps.descriptors,
-        disabledModules: context.deps.config.disabledModules,
-        translate: context.t,
-      });
+      return listHouseholdModules(ctx, source, listing(context));
     }),
+    set: api.core.modules.set.handler(({ input, context }) =>
+      setModuleEnabled(context.ctx, input, {
+        ...listing(context),
+        lifecycle: context.deps.moduleLifecycle,
+        reload: () => reload(context),
+      }),
+    ),
   },
 });

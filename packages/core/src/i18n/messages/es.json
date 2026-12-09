@@ -7,7 +7,8 @@
     "nav": {
       "home": "Inicio",
       "more": "Más",
-      "modules": "Módulos"
+      "modules": "Módulos",
+      "settings": "Ajustes"
     },
     "server": {
       "title": "Servidor",
@@ -21,7 +22,57 @@
     "household": {
       "preview": "Hogar de muestra",
       "previewNotice": "Este hogar es una muestra: no tiene datos reales",
-      "personal": "Personal"
+      "personal": "Personal",
+      "switch": "Cambiar de hogar",
+      "selectorTitle": "Tus hogares",
+      "selectorIntro": "Elige el hogar con el que quieres trabajar",
+      "activeSection": "Hogares",
+      "archivedSection": "Archivados",
+      "create": "Crear hogar",
+      "createTitle": "Nuevo hogar",
+      "createIntro": "Quien crea el hogar queda como propietario. Podrás añadir personas después",
+      "creating": "Creando…",
+      "typeLabel": "Tipo de hogar",
+      "memberCount": "{count, plural, one {# miembro} other {# miembros}}",
+      "archivedNotice": "Este hogar está archivado: es de solo lectura",
+      "type": {
+        "PERSONAL": "Personal",
+        "HOME": "Casa",
+        "GROUP": "Grupo",
+        "EPHEMERAL": "Viaje"
+      },
+      "typeHint": {
+        "HOME": "Para quienes viven juntos: todos los módulos disponibles",
+        "GROUP": "Para compartir gastos y listas sin vida doméstica común: compañeros de piso, amigos"
+      }
+    },
+    "member": {
+      "former": "Antiguo miembro",
+      "you": "Tú",
+      "noAccount": "Sin cuenta",
+      "role": "Rol",
+      "roleOf": "Rol de {name}",
+      "roles": {
+        "OWNER": "Propietario",
+        "ADMIN": "Administrador",
+        "MEMBER": "Miembro",
+        "LIMITED": "Limitado",
+        "GUEST": "Invitado"
+      },
+      "status": {
+        "LEFT": "Salió del hogar",
+        "REMOVED": "Expulsado"
+      },
+      "formerSection": "Antiguos miembros",
+      "addTitle": "Añadir persona sin cuenta",
+      "addIntro": "Para niños, mayores o quien no vaya a iniciar sesión: aparece en repartos y asignaciones",
+      "add": "Añadir",
+      "myName": "Mi nombre en este hogar",
+      "remove": "Expulsar",
+      "removeOf": "Expulsar a {name}",
+      "removeTitle": "¿Expulsar a {name}?",
+      "removeBody": "Dejará de tener acceso al hogar. Lo que haya registrado se conserva con su nombre",
+      "anonymize": "Sustituir su nombre por «Antiguo miembro»"
     },
     "module": {
       "enabled": "Activo",
@@ -112,6 +163,36 @@
       "finishing": "Creando…",
       "alreadyDone": "La instalación ya se ha completado desde otro navegador",
       "goToSignIn": "Ir a iniciar sesión"
+    },
+    "settings": {
+      "title": "Ajustes del hogar",
+      "sections": "Secciones de ajustes",
+      "general": "General",
+      "members": "Miembros",
+      "modules": "Módulos",
+      "danger": "Zona de peligro",
+      "householdName": "Nombre del hogar",
+      "timezone": "Zona horaria",
+      "locale": "Idioma",
+      "icon": "Icono (un emoji)",
+      "saved": "Cambios guardados",
+      "saving": "Guardando…",
+      "modulesIntro": "Activa los módulos que use este hogar. Al desactivar uno, sus datos se conservan",
+      "disableTitle": "¿Desactivar {name}?",
+      "disableBody": "El módulo desaparecerá de la navegación y del panel. Sus datos se conservan: al volver a activarlo estará todo como lo dejaste",
+      "disable": "Desactivar",
+      "archiveTitle": "Archivar el hogar",
+      "archiveBody": "Un hogar archivado queda en solo lectura para todos sus miembros. Se puede reabrir cuando quieras",
+      "archive": "Archivar",
+      "archiveConfirm": "¿Archivar {name}?",
+      "reopenTitle": "Reabrir el hogar",
+      "reopenBody": "El hogar vuelve a admitir cambios",
+      "reopen": "Reabrir",
+      "leaveTitle": "Salir del hogar",
+      "leaveBody": "Dejarás de ver este hogar. Lo que hayas registrado se conserva con tu nombre",
+      "leave": "Salir del hogar",
+      "leaveConfirm": "¿Salir de {name}?",
+      "personalNotice": "El hogar personal no se puede archivar ni abandonar"
     }
   },
   "common": {
@@ -135,6 +216,13 @@
     "CLIENT_TOO_OLD": "Actualiza la aplicación para continuar",
     "RATE_LIMITED": "Demasiadas peticiones. Espera un momento",
     "SETUP_ALREADY_DONE": "La instalación ya se ha completado",
+    "HOUSEHOLD_NOT_WRITABLE": "El hogar está archivado: no admite cambios",
+    "INVALID_TRANSITION": "Ese cambio de estado no es posible",
+    "POLICY_NOT_ALLOWED": "Este tipo de hogar no lo permite",
+    "LAST_OWNER": "El hogar no puede quedarse sin propietario",
+    "HOUSEHOLD_FULL": "El hogar ha alcanzado el máximo de miembros",
+    "MODULE_NOT_ALLOWED": "Este tipo de hogar no admite ese módulo",
+    "FEATURE_DISABLED": "Esta función no está disponible",
     "unknown": "Ha ocurrido un error inesperado"
   }
 }

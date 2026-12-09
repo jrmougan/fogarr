@@ -8,11 +8,11 @@ import {
   defineWebRegistry,
   MODULE_ROUTES,
   moduleNavigation,
-  previewHousehold,
   requireModule,
   validateWebManifests,
   visibleNavigation,
   webWidgetIds,
+  type HouseholdView,
   type WebModuleManifest,
 } from "@/core/household";
 import { loadAppMessages } from "@/core/i18n";
@@ -58,8 +58,17 @@ describe("registro de módulos de la web", () => {
     }
   });
 
-  it("el hogar de muestra tiene todos los módulos; uno inactivo no tiene rutas ni navegación", () => {
-    const household = previewHousehold(webRegistry.descriptors);
+  it("un módulo activo tiene rutas; uno inactivo no tiene rutas ni navegación", () => {
+    const household: HouseholdView = {
+      id: "h1",
+      name: "Casa",
+      type: "HOME",
+      status: "ACTIVE",
+      icon: null,
+      member: { id: "m1", displayName: "Ana", role: "OWNER" },
+      modules: webRegistry.descriptors.map((descriptor) => descriptor.id),
+      permissions: [],
+    };
     expect(() => requireModule(household, "pets")).not.toThrow();
     const withoutPets = { ...household, modules: household.modules.filter((id) => id !== "pets"), permissions: ["lists.list.read"] };
     expect(() => requireModule(withoutPets, "pets")).toThrow();

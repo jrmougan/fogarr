@@ -2,6 +2,23 @@
 
 Dentro de `/api/v1` solo se admiten cambios aditivos (`docs/arquitectura/05-clientes-y-api.md`, apartado 3.2). Cada cambio del contrato sube `API_REVISION` (`src/revision.ts`), se anota aquí y regenera `openapi.json` (`pnpm api:generate`). Al publicar una versión se guarda la instantánea `snapshots/v1-r<N>.json`.
 
+## Revisión 3 (sin publicar)
+
+Hogares, miembros, permisos y módulos por hogar (`docs/cambios/2026-12-09-hogares-y-permisos.md`). `H` = `/api/v1/households/{householdId}`:
+
+- `core.households.list` — `GET /api/v1/households` (actor autenticado): mis hogares, con rol y número de miembros.
+- `core.households.create` — `POST /api/v1/households` (actor autenticado): `HOME` o `GROUP`. Errores propios: `FEATURE_DISABLED` (403, tipo `EPHEMERAL`).
+- `core.households.update` — `PATCH H` (`core.household.update`): nombre, zona horaria, idioma e icono.
+- `core.households.setStatus` — `POST H/status` (`core.household.archive`): `{ status: "ACTIVE" | "ARCHIVED" }`. Errores propios: `INVALID_TRANSITION`, `POLICY_NOT_ALLOWED` (409).
+- `core.members.list` — `GET H/members` (`core.household.read`): `?includeInactive=true`.
+- `core.members.create` — `POST H/members` (`core.member.createManaged`): miembro sin cuenta. Errores propios: `POLICY_NOT_ALLOWED`, `HOUSEHOLD_FULL` (409).
+- `core.members.update` — `PATCH H/members/{memberId}`: nombre (propio, o de cualquiera con `core.member.manage`) y rol (`core.member.manage`). Errores propios: `POLICY_NOT_ALLOWED`, `LAST_OWNER` (409).
+- `core.members.remove` — `DELETE H/members/{memberId}`: salir (propio) o expulsar (`core.member.manage`); cuerpo `{ anonymize? }`. Errores propios: `POLICY_NOT_ALLOWED`, `LAST_OWNER` (409).
+- `core.modules.set` — `PUT H/modules/{moduleId}` (`core.household.manageModules`): `{ enabled }`. Errores propios: `MODULE_NOT_ALLOWED` (409).
+- `core.households.get` añade `icon` (opcional).
+- Error común nuevo: `HOUSEHOLD_NOT_WRITABLE` (409), en cualquier escritura de un hogar archivado.
+- `core.meta.get`: `features.ephemeral` es siempre `false` (hogares efímeros aplazados).
+
 ## Revisión 2 (sin publicar)
 
 Autenticación web (`docs/cambios/2026-12-08-autenticacion-web.md`):

@@ -198,8 +198,20 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   registro e invitaciones, cambio y restablecimiento de contraseña, sesiones activas, 2FA,
   SSO, emparejamiento de dispositivos y claves de API (`resolveActor` rechaza todo
   `Authorization: Bearer`), y desactivar usuarios (la columna existe y `resolveActor` la
-  respeta, pero nadie la escribe). `/h/preview` sigue siendo un hogar construido en el
-  navegador, ahora solo visible con sesión. La aplicación móvil no tiene sesión.
+  respeta, pero nadie la escribe). La aplicación móvil no tiene sesión.
+- **Hogares, miembros y módulos por hogar**: existen (API revisión 3 y web: `/households`,
+  `/h/{id}/settings`). Un hogar solo gana miembros SIN cuenta: no hay invitaciones ni
+  registro, así que en las pruebas los miembros con cuenta se insertan a mano. Faltan
+  también: transferir la propiedad, cambiar la moneda o el tipo, borrar un hogar, el estado
+  `SETTLING` (`households.setStatus` solo admite `ACTIVE` y `ARCHIVED`), acceso por módulo,
+  avatar y color de miembro, el correo de los miembros para `ADMIN`, los avisos al salir y
+  los efectos de una baja sobre recordatorios, feeds y claves. Ninguna escritura emite
+  eventos (no hay bus). `meta.features.ephemeral` es siempre `false` y crear `EPHEMERAL`
+  responde 403 aunque `FOGARR_EPHEMERAL_ENABLED` valga `true`. En la web el selector es una
+  página (no una hoja) y la cabecera no tiene búsqueda ni campana. El hogar de muestra
+  (`/h/preview`) ya no existe en la web; la aplicación conserva el suyo.
+- Tres decisiones de `docs/cambios/2026-12-09-hogares-y-permisos.md` están aplicadas pero
+  **pendientes de confirmar por el mantenedor** (apartado «Preguntas bloqueantes»).
 - Servicios del núcleo sin implementar: eventos, trabajos (pg-boss; `@/core/jobs` es un
   hueco con el ciclo de vida), tiempo real, sincronización, adjuntos, recordatorios,
   notificaciones, calendario, actividad, costes, búsqueda, MCP (`/api/mcp` responde 404),
@@ -224,11 +236,12 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   la fase 4).
 - Web: sin selector de idioma (con el navegador en `en` o `gl` se muestra entera en
   español hasta que esos idiomas estén traducidos), sin entradas de navegación secundarias,
-  sin recarga automática cuando falla la carga de un fragmento tras una actualización; un único bloque de JavaScript inicial de unos 620 kB sin trocear por
+  sin recarga automática cuando falla la carga de un fragmento tras una actualización; un único bloque de JavaScript inicial de unos 650 kB sin trocear por
   biblioteca.
 - Aplicación: la base SQLite local (`core/db`) no la abre nadie todavía.
-- Trazabilidad: solo RF-NUC-02 y RF-NUC-11 tienen pruebas que los citan (`pnpm spec:check`
-  da 2 de 439).
+- Trazabilidad: `pnpm spec:check` da 22 de 439 (todos del núcleo). El informe cuenta
+  «tiene al menos una prueba»: la mayoría de esos requisitos están cubiertos solo en parte
+  y sus pruebas lo dicen entre paréntesis en el título (`RF-NUC-24 (sin moneda): …`).
   Política de IA para contribuciones y formularios de incidencias: no existen; se añadirán
   cuando haya colaboradores externos.
 - El importador de killbill solo tiene opciones, fases, simulación, parte del control

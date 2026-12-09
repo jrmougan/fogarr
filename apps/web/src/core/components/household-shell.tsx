@@ -1,19 +1,18 @@
-import { useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate } from "@tanstack/react-router";
-import { useState, type ReactNode } from "react";
+import { Link } from "@tanstack/react-router";
+import type { ReactNode } from "react";
 import { useTranslations } from "use-intl";
 import { moduleNavigation, visibleNavigation, type HouseholdView, type WebRegistry } from "@/core/household";
-import { api } from "@/core/api";
-import { resetSession, signOut } from "@/core/auth";
-import { Button, Icon } from "@/ui";
+import { Icon } from "@/ui";
+import { AppHeader } from "./app-header";
 import { OfflineBanner } from "./offline-banner";
 
 const linkClass =
-  "flex min-h-11 items-center gap-2 rounded-card px-3 text-sm text-muted hover:bg-surface hover:text-text data-[status=active]:bg-surface data-[status=active]:font-medium data-[status=active]:text-primary";
+  "flex min-h-11 items-center gap-2 rounded-card px-3 text-sm whitespace-nowrap text-muted hover:bg-surface hover:text-text data-[status=active]:bg-surface data-[status=active]:font-medium data-[status=active]:text-primary";
 
 /**
- * Carcasa de un hogar: cabecera, navegación GENERADA desde el registro de módulos (un
- * módulo nuevo aparece aquí sin tocar este fichero) y el contenido de la ruta.
+ * Carcasa de un hogar: cabecera con el hogar abierto (que lleva al selector, RF-NUC-23),
+ * navegación GENERADA desde el registro de módulos (un módulo nuevo aparece aquí sin tocar
+ * este fichero) y el contenido de la ruta.
  */
 export function HouseholdShell({
   household,
@@ -27,41 +26,25 @@ export function HouseholdShell({
   const t = useTranslations();
   const items = visibleNavigation(household, moduleNavigation(registry.descriptors));
   const params = { householdId: household.id };
-  const navigate = useNavigate();
-  const queryClient = useQueryClient();
-  const [leaving, setLeaving] = useState(false);
-
-  async function leave(): Promise<void> {
-    setLeaving(true);
-    // La sesión se cierra en el servidor; si no se ha podido, seguimos dentro.
-    if (!(await signOut())) {
-      setLeaving(false);
-      return;
-    }
-    resetSession({ queryClient, api });
-    await navigate({ to: "/login", replace: true });
-  }
 
   return (
     <div className="mx-auto flex min-h-dvh max-w-5xl flex-col">
       <OfflineBanner />
-      <header className="flex items-center justify-between gap-3 border-b border-border px-4 py-3">
-        <Link to="/" className="text-lg font-bold text-primary">
-          {t("core.brand.name")}
+      <AppHeader>
+        <Link
+          to="/households"
+          aria-label={t("core.household.switch")}
+          title={t("core.household.switch")}
+          className="flex min-h-11 items-center gap-2 rounded-card px-3 text-sm text-muted hover:bg-surface hover:text-text"
+        >
+          {household.icon ? <span aria-hidden="true">{household.icon}</span> : null}
+          <span data-testid="household-name">{household.name}</span>
+          <Icon name="ArrowLeftRight" />
         </Link>
-        <div className="flex items-center gap-3">
-          <span className="text-sm text-muted" data-testid="household-name">
-            {household.name ?? t("core.household.preview")}
-          </span>
-          <Button variant="ghost" onClick={() => void leave()} disabled={leaving}>
-            <Icon name="LogOut" />
-            {t("core.auth.signOut")}
-          </Button>
-        </div>
-      </header>
-      {household.preview ? (
-        <p className="border-b border-border bg-surface px-4 py-2 text-sm text-muted">
-          {t("core.household.previewNotice")}
+      </AppHeader>
+      {household.status === "ARCHIVED" ? (
+        <p className="border-b border-border bg-surface px-4 py-2 text-sm text-muted" data-testid="archived-notice">
+          {t("core.household.archivedNotice")}
         </p>
       ) : null}
       <div className="flex flex-1 flex-col md:flex-row">
@@ -81,6 +64,12 @@ export function HouseholdShell({
                 </Link>
               </li>
             ))}
+            <li>
+              <Link to="/h/$householdId/settings" params={params} className={linkClass} data-testid="nav-settings">
+                <Icon name="Settings" />
+                {t("core.nav.settings")}
+              </Link>
+            </li>
           </ul>
         </nav>
         <main className="flex-1 p-4">{children}</main>

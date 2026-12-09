@@ -1,13 +1,33 @@
-import type { HouseholdDetail, HouseholdModule, Page } from "@fogarr/core/contract";
+import { sql } from "kysely";
+import type {
+  HouseholdCreateInput,
+  HouseholdDetail,
+  HouseholdModule,
+  HouseholdSetStatusInput,
+  HouseholdSummary,
+  HouseholdUpdateInput,
+  Page,
+} from "@fogarr/core/contract";
 import {
   buildPermissionIndex,
+  canTransitionStatus,
   effectivePermissions,
+  FeatureDisabledError,
+  initialModules,
   isModuleAllowed,
+  NotFoundError,
+  PolicyError,
+  ValidationError,
   type ModuleDescriptor,
   type ModuleId,
 } from "@fogarr/core/kernel";
-import type { HouseholdContext } from "@/core/kernel";
+import type { Locale } from "@fogarr/core/i18n";
+import { createId } from "@fogarr/core/lib/ids";
+import { getRootDb } from "@/core/db/root";
+import type { Actor, HouseholdContext } from "@/core/kernel";
+import { requirePermission } from "@/core/permissions";
 import { enabledModulesOf, permissionSubjectOf, type HouseholdContextSource } from "./context";
+import { inHouseholdTransaction, isTimeZone, type HouseholdPatch } from "./household-row";
 
 export interface ModuleListingOptions {
   descriptors: readonly ModuleDescriptor[];
@@ -55,12 +75,142 @@ export function getHouseholdDetail(
     timezone: ctx.household.timezone,
     currency: ctx.household.currency,
     locale: ctx.household.locale,
+    icon: ctx.household.icon,
     member: { id: ctx.member.id, displayName: ctx.member.displayName, role: ctx.member.role },
     modules: listHouseholdModules(ctx, source, options).items,
     permissions: effectivePermissions(buildPermissionIndex(options.descriptors), subject),
   };
 }
 
-// TODO(core/households): alta de hogares (filas de `core_household_module` según
-// `defaultEnabledModules`), miembros, invitaciones, `getMembers`, `assertMembersBelong`,
-// `isModuleEnabled` con caché por petición y `PUT …/modules/{moduleId}`.
+/**
+ * Hogares en los que el actor es miembro ACTIVO (`contract.core.households.list`), del más
+ * antiguo al más nuevo. No hay contexto de hogar: se lee con el Kysely sin acotar y el
+ * filtro lleva el `userId` del actor a mano.
+ */
+export async function listMyHouseholds(actor: Actor): Promise<Page<HouseholdSummary>> {
+  if (!actor.userId) return { items: [], nextCursor: null };
+  const items = await getRootDb()
+    .selectFrom("core_member as m")
+    .innerJoin("core_household as h", "h.id", "m.householdId")
+    .where("m.userId", "=", actor.userId)
+    .where("m.status", "=", "ACTIVE")
+    .select(["h.id", "h.name", "h.type", "h.status", "h.icon", "m.role"])
+    .select((eb) =>
+      eb
+        .selectFrom("core_member as c")
+        .whereRef("c.householdId", "=", "h.id")
+        .where("c.status", "=", "ACTIVE")
+        .select(sql<number>`count(*)::int`.as("count"))
+        .as("memberCount"),
+    )
+    .orderBy("h.createdAt", "asc")
+    .orderBy("h.id", "asc")
+    .execute();
+  return { items: items.map((item) => ({ ...item, memberCount: item.memberCount ?? 0 })), nextCursor: null };
+}
+
+export interface CreateHouseholdOptions {
+  descriptors: readonly ModuleDescriptor[];
+  disabledModules: readonly ModuleId[];
+  /** Valores por defecto de la instancia para lo que la petición no traiga. */
+  defaults: { timezone: string; currency: string; locale: Locale };
+  now: Date;
+}
+
+/**
+ * Crea un hogar `HOME` o `GROUP` (RF-NUC-21). En UNA transacción: el hogar, su creador como
+ * `OWNER` activo y los módulos por defecto de su tipo (RF-NUC-60). `EPHEMERAL` está
+ * reservado (hogares efímeros aplazados sin fecha): 403 `FEATURE_DISABLED`, valga lo que
+ * valga `FOGARR_EPHEMERAL_ENABLED`.
+ *
+ * TODO(core/households): `householdCreation = adminOnly` (RF-NUC-22, v1).
+ */
+export async function createHousehold(
+  actor: Actor,
+  input: HouseholdCreateInput,
+  options: CreateHouseholdOptions,
+): Promise<HouseholdSummary> {
+  const userId = actor.userId;
+  if (!userId) throw new NotFoundError("Usuario no encontrado");
+  if (input.type === "EPHEMERAL") throw new FeatureDisabledError("Los hogares efímeros no están disponibles");
+  const timezone = input.timezone ?? options.defaults.timezone;
+  if (!isTimeZone(timezone)) throw new ValidationError("Zona horaria no válida", { field: "timezone" });
+  const { type, name } = input;
+  const modules = initialModules(options.descriptors, type, options.disabledModules);
+  const id = createId();
+  const { now } = options;
+
+  await getRootDb()
+    .transaction()
+    .execute(async (trx) => {
+      const user = await trx.selectFrom("core_user").select("name").where("id", "=", userId).executeTakeFirst();
+      if (!user) throw new NotFoundError("Usuario no encontrado");
+      await trx
+        .insertInto("core_household")
+        .values({
+          id,
+          name,
+          type,
+          timezone,
+          currency: input.currency ?? options.defaults.currency,
+          locale: input.locale ?? options.defaults.locale,
+          createdByUserId: userId,
+          createdAt: now,
+          updatedAt: now,
+        })
+        .execute();
+      await trx
+        .insertInto("core_member")
+        .values({ id: createId(), householdId: id, userId, displayName: user.name, role: "OWNER", joinedAt: now, createdAt: now, updatedAt: now })
+        .execute();
+      if (modules.length > 0) {
+        await trx
+          .insertInto("core_household_module")
+          .values(modules.map((moduleId) => ({ householdId: id, moduleId, enabled: true, enabledAt: now })))
+          .execute();
+      }
+    });
+  // TODO(core/events): emitir `core.household.created` cuando exista el bus de eventos (RF-NUC-21).
+  return { id, name, type, status: "ACTIVE", icon: null, role: "OWNER", memberCount: 1 };
+}
+
+/**
+ * Cambia el nombre, la zona horaria, el idioma o el icono (RF-NUC-24). En un hogar archivado
+ * `requirePermission` responde 409 `HOUSEHOLD_NOT_WRITABLE`.
+ *
+ * TODO(core/households): cambio de moneda con `CURRENCY_LOCKED` (RF-NUC-24): depende de que
+ * cada módulo diga si tiene importes (`HouseholdExporter.summary`), que aún no existe.
+ */
+export async function updateHousehold(ctx: HouseholdContext, input: HouseholdUpdateInput): Promise<void> {
+  requirePermission(ctx, "core.household.update");
+  if (input.timezone !== undefined && !isTimeZone(input.timezone)) {
+    throw new ValidationError("Zona horaria no válida", { field: "timezone" });
+  }
+  const patch: HouseholdPatch = {};
+  if (input.name !== undefined) patch.name = input.name;
+  if (input.timezone !== undefined) patch.timezone = input.timezone;
+  if (input.locale !== undefined) patch.locale = input.locale;
+  if (input.icon !== undefined) patch.icon = input.icon;
+  if (Object.keys(patch).length === 0) return;
+  await inHouseholdTransaction(ctx, (tx) => tx.update(patch));
+}
+
+/**
+ * Archiva o reabre el hogar (RF-NUC-25). El permiso `core.household.archive` es de los pocos
+ * que valen en un hogar archivado: si no, no se podría reabrir. El hogar personal siempre
+ * está `ACTIVE` (RF-NUC-20). La transición se valida con la fila bloqueada.
+ *
+ * TODO(core/households): aceptar `SETTLING` como destino cuando Gastos lo use; emitir
+ * `core.household.statusChanged` y pausar los recordatorios cuando existan esas piezas.
+ */
+export async function setHouseholdStatus(ctx: HouseholdContext, input: HouseholdSetStatusInput): Promise<void> {
+  requirePermission(ctx, "core.household.archive");
+  if (ctx.household.type === "PERSONAL") throw new PolicyError("POLICY_NOT_ALLOWED", "El hogar personal no se puede archivar");
+  await inHouseholdTransaction(ctx, async (tx) => {
+    const current = await tx.lock();
+    if (!canTransitionStatus(current.status, input.status)) {
+      throw new PolicyError("INVALID_TRANSITION", "Cambio de estado no válido", { from: current.status, to: input.status });
+    }
+    await tx.update({ status: input.status, archivedAt: input.status === "ARCHIVED" ? ctx.now : null });
+  });
+}

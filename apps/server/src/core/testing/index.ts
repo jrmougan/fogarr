@@ -22,6 +22,7 @@ export function makeHouseholdSource(overrides: Partial<HouseholdContextSource> =
       timezone: "Europe/Madrid",
       currency: "EUR",
       locale: "es",
+      icon: null,
     },
     member: { id: "member_1", displayName: "Ana", role: "MEMBER", userId: "user_1" },
     modules: [

@@ -54,8 +54,13 @@ export function resetSession(context: SessionContext): void {
   if (setup) context.queryClient.setQueryData(setupKey, setup);
 }
 
-/** Hogar al que lleva `/`: el `HOME` más antiguo; si no hay, el primero (el personal). */
-export function defaultHouseholdId(session: Session): string | null {
+/**
+ * Hogar al que lleva `/` (RF-NUC-23): el último abierto en este navegador si el usuario
+ * sigue siendo miembro activo; si no, el `HOME` más antiguo; si no tiene, el personal.
+ * `lastId` es una preferencia local: manipularla no da acceso a nada.
+ */
+export function defaultHouseholdId(session: Session, lastId: string | null = null): string | null {
+  if (lastId && session.households.some((household) => household.id === lastId)) return lastId;
   const active = session.households.filter((household) => household.status === "ACTIVE");
   return (active.find((household) => household.type === "HOME") ?? active[0] ?? session.households[0])?.id ?? null;
 }

@@ -789,6 +789,7 @@ export interface HouseholdContext {
   member: { id: string; role: MemberRole; userId: string | null };
   actor: { kind: "user" | "guest" | "api" | "system"; userId: string | null; deviceId: string | null };  // deviceId: llamada desde la aplicación
   can(permission: string): boolean;
+  denial(permission: string): PermissionDenial | null;   // motivo de la denegación; null si se concede
   db: TenantDb;            // cliente Kysely acotado al hogar (véase 03-tenancy-y-seguridad.md, apartado 4)
   now: Date;
 }
@@ -828,7 +829,7 @@ Eventos: `core.household.created`, `core.household.statusChanged`, `core.member.
 ### 6.2 Permisos — `@/core/permissions`
 
 - Clave de permiso: `<ownerId>.<recurso>.<acción>` en camelCase; acciones estándar `read`, `create`, `update`, `delete`, más las específicas (`settle`, `manageCategories`).
-- Evaluación de `ctx.can(key)`, en este orden: (1) el módulo propietario está activo en el hogar; (2) el estado del hogar permite la acción (`ARCHIVED` = solo `read`; `SETTLING` lo decide el módulo de gastos); (3) `core_member_module_access` no lo deniega (`NONE` → nada, `READ` → solo `*.read`, `WRITE` → según rol); (4) `rol del miembro >= minRole`.
+- Evaluación de `ctx.can(key)`, en este orden: (1) el módulo propietario está activo en el hogar; (2) el estado del hogar permite la acción (`ARCHIVED` = solo `read`; `SETTLING` lo decide el módulo de gastos); (3) `core_member_module_access` no lo deniega (`NONE` → nada, `READ` → solo `*.read`, `WRITE` → según rol); (4) `rol del miembro >= minRole`. `ctx.denial(key)` devuelve además el motivo (`null` si se concede): la cadena de guardas y `requirePermission` responden 409 `HOUSEHOLD_NOT_WRITABLE` solo cuando lo único que lo impide es el estado del hogar (el miembro tendría el permiso con el hogar activo) y 403 en los demás casos. En `ARCHIVED` siguen valiendo, además de las lecturas, `core.household.archive` (cambiar el estado), `.delete` y `.export`; salir del hogar solo exige ser miembro.
 - Orden de roles: `OWNER > ADMIN > MEMBER > LIMITED > GUEST`.
 - `ownOnly`: el servicio comprueba además con `canOnResource(ctx, key, { createdByMemberId })`.
 - La evaluación ocurre **siempre en el servidor**. Los clientes reciben los permisos efectivos del miembro con el hogar y los usan solo para ocultar o desactivar controles (`useCan("vehicles.vehicle.update")` de `@fogarr/core/client`).

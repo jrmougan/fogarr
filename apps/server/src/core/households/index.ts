@@ -8,4 +8,23 @@ export {
   type HouseholdContextSource,
   type LoadedHouseholdContext,
 } from "./context";
-export { getHouseholdDetail, listHouseholdModules, type ModuleListingOptions } from "./households.service";
+export {
+  createHousehold,
+  getHouseholdDetail,
+  listHouseholdModules,
+  listMyHouseholds,
+  setHouseholdStatus,
+  updateHousehold,
+  type CreateHouseholdOptions,
+  type ModuleListingOptions,
+} from "./households.service";
+export { isTimeZone } from "./household-row";
+export {
+  createManagedMember,
+  listMembers,
+  removeMember,
+  updateMember,
+  type MemberLimits,
+  type RemoveMemberOptions,
+} from "./members.service";
+export { setModuleEnabled, type SetModuleOptions } from "./modules.service";

@@ -2,12 +2,12 @@ import { implement, ORPCError } from "@orpc/server";
 import { contract } from "@fogarr/api/contract";
 import { MIN_CLIENT_REVISION } from "@fogarr/api/revision";
 import type { RouteMeta } from "@fogarr/core/contract";
-import { isDomainError, type ModuleDescriptor } from "@fogarr/core/kernel";
+import { isDomainError, type ModuleDescriptor, type ModuleId } from "@fogarr/core/kernel";
 import { InvalidCredentialError, type AuthService, type ResolveActor } from "@/core/auth";
 import type { PublicConfig } from "@/core/config";
 import type { LoadedHouseholdContext } from "@/core/households";
 import { pickLocale, type TranslatorFactory } from "@/core/i18n";
-import { logger, type Actor, type HouseholdContext } from "@/core/kernel";
+import { logger, type Actor, type HouseholdContext, type ModuleLifecycle } from "@/core/kernel";
 
 /** Dependencias de la API. El manejador real usa las de producción; los tests, dobles. */
 export interface HttpDeps {
@@ -19,6 +19,8 @@ export interface HttpDeps {
   /** Traductor del servidor por idioma (`@/core/i18n`). */
   translator: TranslatorFactory;
   descriptors: readonly ModuleDescriptor[];
+  /** `lifecycle` del manifiesto de servidor de un módulo, si lo declara (RF-NUC-57). */
+  moduleLifecycle?: (moduleId: ModuleId) => ModuleLifecycle | undefined;
   config: PublicConfig;
   now(): Date;
 }
@@ -122,8 +124,11 @@ export const api = base.use(async ({ context, next, procedure }, input) => {
       const enabled = household.source.modules.some((row) => row.moduleId === meta.module && row.enabled);
       if (!enabled || deps.config.disabledModules.includes(meta.module)) throw fail("NOT_FOUND", 404);
     }
-    if (household && meta.permission && !household.ctx.can(meta.permission)) {
-      throw fail("FORBIDDEN", 403, { permission: meta.permission });
+    //    Con rol suficiente en un hogar archivado, la escritura responde 409, no 403 (RF-NUC-25).
+    if (household && meta.permission) {
+      const denial = household.ctx.denial(meta.permission);
+      if (denial === "archived") throw fail("HOUSEHOLD_NOT_WRITABLE", 409);
+      if (denial !== null) throw fail("FORBIDDEN", 403, { permission: meta.permission });
     }
 
     const loaded = household;

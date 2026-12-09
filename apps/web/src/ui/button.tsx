@@ -12,6 +12,7 @@ const buttonVariants = cva(
         primary: "bg-primary text-on-primary hover:opacity-90",
         secondary: "border border-border bg-surface text-text hover:bg-background",
         ghost: "text-text hover:bg-surface",
+        danger: "bg-danger text-on-primary hover:opacity-90",
       },
     },
     defaultVariants: { variant: "primary" },

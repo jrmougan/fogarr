@@ -91,3 +91,33 @@ export function canChangeType(from: HouseholdType, to: HouseholdType): boolean {
 export function isHouseholdWritable(status: HouseholdStatus): boolean {
   return status !== "ARCHIVED";
 }
+
+/**
+ * Ciclo de vida de un hogar (docs/spec/01-nucleo.md, RF-NUC-25): `ACTIVE → SETTLING →
+ * ARCHIVED`, reabrible. Cualquier otra transición, y la identidad, no es válida.
+ */
+const STATUS_TRANSITIONS: Record<HouseholdStatus, readonly HouseholdStatus[]> = {
+  ACTIVE: ["SETTLING", "ARCHIVED"],
+  SETTLING: ["ACTIVE", "ARCHIVED"],
+  ARCHIVED: ["ACTIVE"],
+};
+
+export function canTransitionStatus(from: HouseholdStatus, to: HouseholdStatus): boolean {
+  return STATUS_TRANSITIONS[from].includes(to);
+}
+
+/** Tipos que un usuario puede elegir al crear un hogar. `PERSONAL` solo nace con la cuenta. */
+export const CREATABLE_HOUSEHOLD_TYPES = ["HOME", "GROUP", "EPHEMERAL"] as const;
+export type CreatableHouseholdType = (typeof CREATABLE_HOUSEHOLD_TYPES)[number];
+
+/**
+ * Módulos con los que nace un hogar (RF-NUC-60): los de `defaultEnabled[type]` que además
+ * admite el tipo y no están retirados en la instancia (`FOGARR_DISABLED_MODULES`).
+ */
+export function initialModules(
+  descriptors: readonly ModuleDescriptor[],
+  type: HouseholdType,
+  disabledModules: readonly ModuleId[],
+): ModuleId[] {
+  return defaultEnabledModules(descriptors, type).filter((id) => !disabledModules.includes(id));
+}

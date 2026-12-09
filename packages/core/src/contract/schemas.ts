@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { MODULE_IDS } from "../kernel/entity-ref";
-import { HOUSEHOLD_STATUSES, HOUSEHOLD_TYPES, MEMBER_ROLES } from "../kernel/roles";
+import { CREATABLE_HOUSEHOLD_TYPES } from "../kernel/household-policy";
+import { ASSIGNABLE_ROLES, MANAGED_MEMBER_ROLES } from "../kernel/member-policy";
+import { HOUSEHOLD_STATUSES, HOUSEHOLD_TYPES, MEMBER_ROLES, MEMBER_STATUSES } from "../kernel/roles";
 import { openEnum } from "../lib/open-enum";
 
 /** `GET /api/v1/meta`: identidad del servidor y negociación de versiones. */
@@ -43,6 +45,8 @@ export const householdDetailSchema = z.object({
   timezone: z.string(),
   currency: z.string(),
   locale: z.string(),
+  /** @since 3 Emoji o nombre de icono; `null` si no se ha elegido. */
+  icon: z.string().nullable().optional(),
   member: z.object({
     id: z.string(),
     displayName: z.string(),
@@ -121,3 +125,108 @@ export const meSchema = z.object({
   ),
 });
 export type Me = z.infer<typeof meSchema>;
+
+// ---------------------------------------------------------------------------------------
+// Hogares, miembros y módulos (revisión 3; docs/spec/01-nucleo.md, apartado 5.2)
+
+const householdNameSchema = z.string().trim().min(1).max(60);
+/** Zona horaria IANA; el servidor comprueba que existe. */
+const timezoneSchema = z.string().min(1).max(64);
+const currencySchema = z.string().regex(/^[A-Z]{3}$/);
+
+/** Un hogar del usuario, con su rol en él (`households.list`, `households.create`). */
+export const householdSummarySchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  type: openEnum(HOUSEHOLD_TYPES),
+  status: openEnum(HOUSEHOLD_STATUSES),
+  icon: z.string().nullable(),
+  role: openEnum(MEMBER_ROLES),
+  /** Miembros activos, con y sin cuenta. */
+  memberCount: z.number().int(),
+});
+export type HouseholdSummary = z.infer<typeof householdSummarySchema>;
+
+/** `households.create`. Lo que se omite toma el valor por defecto de la instancia. */
+export const householdCreateInputSchema = z.object({
+  name: householdNameSchema,
+  /** `EPHEMERAL` está reservado: responde 403 `FEATURE_DISABLED`. `PERSONAL` no se crea a mano. */
+  type: z.enum(CREATABLE_HOUSEHOLD_TYPES),
+  timezone: timezoneSchema.optional(),
+  currency: currencySchema.optional(),
+  locale: z.enum(SETUP_LOCALES).optional(),
+});
+export type HouseholdCreateInput = z.infer<typeof householdCreateInputSchema>;
+
+/** `households.update`: solo cambia lo que se envía. La moneda no se cambia por aquí todavía. */
+export const householdUpdateInputSchema = z.object({
+  name: householdNameSchema.optional(),
+  timezone: timezoneSchema.optional(),
+  locale: z.enum(SETUP_LOCALES).optional(),
+  /** Emoji o nombre de icono; `null` lo quita. */
+  icon: z.string().trim().min(1).max(32).nullable().optional(),
+});
+export type HouseholdUpdateInput = z.infer<typeof householdUpdateInputSchema>;
+
+/** Estados que se pueden pedir con `households.setStatus`. `SETTLING` llegará con Gastos. */
+export const REQUESTABLE_HOUSEHOLD_STATUSES = ["ACTIVE", "ARCHIVED"] as const;
+export const householdSetStatusInputSchema = z.object({ status: z.enum(REQUESTABLE_HOUSEHOLD_STATUSES) });
+export type HouseholdSetStatusInput = z.infer<typeof householdSetStatusInputSchema>;
+
+/** Miembro de un hogar. Nunca lleva correo ni datos de la cuenta. */
+export const memberSchema = z.object({
+  id: z.string(),
+  displayName: z.string(),
+  avatar: z.string().nullable(),
+  color: z.string().nullable(),
+  role: openEnum(MEMBER_ROLES),
+  status: openEnum(MEMBER_STATUSES),
+  /** `false` en los miembros sin cuenta (niños, mayores): no inician sesión. */
+  hasAccount: z.boolean(),
+  /** Es el miembro de quien hace la petición. */
+  isSelf: z.boolean(),
+  joinedAt: z.string(),
+  leftAt: z.string().nullable(),
+});
+export type Member = z.infer<typeof memberSchema>;
+
+export const memberListInputSchema = z.object({
+  /** Incluye también a quienes salieron o fueron expulsados. */
+  includeInactive: z
+    // En la URL llega como texto: `?includeInactive=true`.
+    .union([z.boolean(), z.enum(["true", "false"])])
+    .transform((value) => value === true || value === "true")
+    .optional(),
+});
+
+const displayNameSchema = z.string().trim().min(1).max(60);
+
+/** `members.create`: miembro sin cuenta (RF-NUC-32). */
+export const memberCreateInputSchema = z.object({
+  displayName: displayNameSchema,
+  role: z.enum(MANAGED_MEMBER_ROLES).optional(),
+});
+export type MemberCreateInput = z.infer<typeof memberCreateInputSchema>;
+
+/** `members.update`: nombre (el propio o, con `core.member.manage`, el de cualquiera) y rol. */
+export const memberUpdateInputSchema = z.object({
+  displayName: displayNameSchema.optional(),
+  role: z.enum(ASSIGNABLE_ROLES).optional(),
+});
+export type MemberUpdateInput = z.infer<typeof memberUpdateInputSchema>;
+
+export const memberRemoveInputSchema = z.object({
+  /** Sustituye el nombre por «Antiguo miembro». Solo se aplica a miembros sin cuenta. */
+  anonymize: z.boolean().optional(),
+});
+
+/** `members.remove`: cómo ha quedado el miembro y si el nombre se anonimizó DE VERDAD. */
+export const memberRemoveOutputSchema = z.object({
+  id: z.string(),
+  status: openEnum(MEMBER_STATUSES),
+  anonymized: z.boolean(),
+});
+export type MemberRemoveOutput = z.infer<typeof memberRemoveOutputSchema>;
+
+export const moduleSetInputSchema = z.object({ enabled: z.boolean() });
+export type ModuleSetInput = z.infer<typeof moduleSetInputSchema>;

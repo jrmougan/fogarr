@@ -47,4 +47,19 @@ describe("defaultHouseholdId", () => {
     expect(defaultHouseholdId(session([{ id: "p", name: "Personal", type: "PERSONAL", status: "ACTIVE", role: "OWNER" }]))).toBe("p");
     expect(defaultHouseholdId(session([]))).toBeNull();
   });
+
+  it("RF-NUC-23 (hogares del usuario y último hogar): `/` lleva al último hogar si el usuario sigue siendo miembro; si no, al HOME más antiguo; si no hay, al personal", () => {
+    const households: Session["households"] = [
+      { id: "p", name: "Personal", type: "PERSONAL", status: "ACTIVE", role: "OWNER" },
+      { id: "casa", name: "Casa", type: "HOME", status: "ACTIVE", role: "OWNER" },
+      { id: "piso", name: "Piso", type: "GROUP", status: "ACTIVE", role: "MEMBER" },
+      { id: "nueva", name: "Casa nueva", type: "HOME", status: "ACTIVE", role: "OWNER" },
+    ];
+    expect(defaultHouseholdId(session(households), "piso")).toBe("piso");
+    expect(defaultHouseholdId(session(households), "p")).toBe("p");
+    // Un hogar del que ya no es miembro (o un valor manipulado) se ignora.
+    expect(defaultHouseholdId(session(households), "ajeno")).toBe("casa");
+    expect(defaultHouseholdId(session(households), null)).toBe("casa");
+    expect(defaultHouseholdId(session(households.slice(0, 1)), "ajeno")).toBe("p");
+  });
 });

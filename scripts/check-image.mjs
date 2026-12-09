@@ -160,7 +160,7 @@ if (!args.has("--no-smoke")) {
       if (r.headers.get("cache-control") !== "no-cache") return "index.html debe ir con Cache-Control: no-cache";
       return script ? null : "index.html no referencia ningún script de /assets";
     });
-    await check("GET /h/preview/expenses (respaldo de SPA)", "/h/preview/expenses", (r, body) =>
+    await check("GET /h/hogar/expenses (respaldo de SPA)", "/h/hogar/expenses", (r, body) =>
       r.status === 200 && body.includes('<div id="root">') ? null : `${r.status}`,
     );
     await check(

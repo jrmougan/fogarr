@@ -1,5 +1,11 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCoreApi } from "./use-api-slice";
+
+/** Hogares en los que el usuario es miembro activo (`contract.core.households.list`). */
+export function useHouseholds() {
+  const api = useCoreApi();
+  return useQuery(api.households.list.queryOptions({ input: {} }));
+}
 
 /** Hogar, miembro actual, módulos y permisos efectivos (`contract.core.households.get`). */
 export function useHousehold(householdId: string) {
@@ -13,6 +19,12 @@ export function useHouseholdModules(householdId: string) {
   return useQuery(api.modules.list.queryOptions({ input: { householdId } }));
 }
 
+/** Miembros del hogar por antigüedad (`contract.core.members.list`). */
+export function useMembers(householdId: string, options: { includeInactive?: boolean } = {}) {
+  const api = useCoreApi();
+  return useQuery(api.members.list.queryOptions({ input: { householdId, includeInactive: options.includeInactive ?? false } }));
+}
+
 /**
  * Permiso efectivo del miembro actual. Solo sirve para ocultar o desactivar controles:
  * la evaluación real ocurre siempre en el servidor.
@@ -22,5 +34,62 @@ export function useCan(householdId: string, permission: string): boolean {
   return data?.permissions.includes(permission) ?? false;
 }
 
-// TODO(core): `useHouseholds()` (lista de hogares del usuario) cuando exista
-// `contract.core.households.list`, que requiere autenticación.
+/**
+ * Tras una escritura del núcleo cambia lo que devuelven varias lecturas a la vez (el hogar,
+ * su lista de miembros, sus módulos, los permisos, `me`): se dan todas por caducadas. La
+ * promesa se resuelve cuando las consultas en pantalla ya se han vuelto a leer.
+ */
+function useInvalidateCore(): () => Promise<void> {
+  const api = useCoreApi();
+  const queryClient = useQueryClient();
+  return () => queryClient.invalidateQueries({ queryKey: api.key() });
+}
+
+/** Crea un hogar (`contract.core.households.create`). */
+export function useCreateHousehold() {
+  const api = useCoreApi();
+  const invalidate = useInvalidateCore();
+  return useMutation(api.households.create.mutationOptions({ onSuccess: invalidate }));
+}
+
+/** Cambia nombre, zona horaria, idioma o icono (`contract.core.households.update`). */
+export function useUpdateHousehold() {
+  const api = useCoreApi();
+  const invalidate = useInvalidateCore();
+  return useMutation(api.households.update.mutationOptions({ onSuccess: invalidate }));
+}
+
+/** Archiva o reabre el hogar (`contract.core.households.setStatus`). */
+export function useSetHouseholdStatus() {
+  const api = useCoreApi();
+  const invalidate = useInvalidateCore();
+  return useMutation(api.households.setStatus.mutationOptions({ onSuccess: invalidate }));
+}
+
+/** Añade un miembro sin cuenta (`contract.core.members.create`). */
+export function useCreateMember() {
+  const api = useCoreApi();
+  const invalidate = useInvalidateCore();
+  return useMutation(api.members.create.mutationOptions({ onSuccess: invalidate }));
+}
+
+/** Cambia el nombre o el rol de un miembro (`contract.core.members.update`). */
+export function useUpdateMember() {
+  const api = useCoreApi();
+  const invalidate = useInvalidateCore();
+  return useMutation(api.members.update.mutationOptions({ onSuccess: invalidate }));
+}
+
+/** Salir del hogar (sobre uno mismo) o expulsar a un miembro (`contract.core.members.remove`). */
+export function useRemoveMember() {
+  const api = useCoreApi();
+  const invalidate = useInvalidateCore();
+  return useMutation(api.members.remove.mutationOptions({ onSuccess: invalidate }));
+}
+
+/** Activa o desactiva un módulo en el hogar (`contract.core.modules.set`). */
+export function useSetModule() {
+  const api = useCoreApi();
+  const invalidate = useInvalidateCore();
+  return useMutation(api.modules.set.mutationOptions({ onSuccess: invalidate }));
+}
