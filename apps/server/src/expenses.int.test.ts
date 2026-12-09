@@ -409,7 +409,7 @@ describe.skipIf(!integrationDatabaseAvailable())("gastos: alta, reparto, libro m
       await assertInvariants();
     });
 
-    it("RF-GAS-04 (sin CA5): dos ediciones simultáneas del mismo gasto se aplican de una en una; partes, asiento y saldos cuadran con el estado final", async () => {
+    it("RF-GAS-04 (concurrencia): dos ediciones simultáneas del mismo gasto se aplican de una en una; partes, asiento y saldos cuadran con el estado final", async () => {
       const expense = await created(ana, { description: "Concurrente", amountCents: 1000 });
       const url = E(`/expenses/${String(expense["id"])}`);
       for (let round = 0; round < 5; round += 1) {
@@ -433,7 +433,7 @@ describe.skipIf(!integrationDatabaseAvailable())("gastos: alta, reparto, libro m
       await assertInvariants();
     });
 
-    it("RF-GAS-05 (sin ticket ni liquidaciones): borrar un gasto elimina sus partes, etiquetas y asiento, y el saldo vuelve a ser el de antes", async () => {
+    it("RF-GAS-05 (sin ticket): borrar un gasto elimina sus partes, etiquetas y asiento, y el saldo vuelve a ser el de antes", async () => {
       const before = await balances();
       const tag = await ana.send("POST", E("/tags"), { name: "Borrable" });
       const expense = await created(ana, { description: "Para borrar", amountCents: 3333, tagIds: [tag.json?.["id"]] });
@@ -478,7 +478,7 @@ describe.skipIf(!integrationDatabaseAvailable())("gastos: alta, reparto, libro m
   // ------------------------------------------------------------------ 3.1 Listado
 
   describe("listado", () => {
-    it("RF-GAS-07 (sin origen, ticket ni liquidaciones): pagina por cursor por fecha descendente y filtra en el servidor por texto, categoría, etiqueta, pagador y fechas, con el resumen del filtro completo", async () => {
+    it("RF-GAS-07 (sin origen ni ticket): pagina por cursor por fecha descendente y filtra en el servidor por texto, categoría, etiqueta, pagador y fechas, con el resumen del filtro completo", async () => {
       const tag = String((await ana.send("POST", E("/tags"), { name: "Listado" })).json?.["id"]);
       const food = "sys_food";
       const seeded = [
@@ -739,7 +739,7 @@ describe.skipIf(!integrationDatabaseAvailable())("gastos: alta, reparto, libro m
       await assertInvariants();
     });
 
-    it("RF-GAS-35 (sin pagos pendientes), RF-GAS-36 (sobre el saldo real): los saldos suman cero y el plan «quién paga a quién» los deja a cero con N−1 pagos como mucho, igual para todos", async () => {
+    it("RF-GAS-35, RF-GAS-36: los saldos suman cero y el plan «quién paga a quién» los deja a cero con N−1 pagos como mucho, igual para todos", async () => {
       // Un hogar nuevo, con cifras conocidas: A paga 9000 entre A, B y C; B paga 3000 entre los tres.
       const household = String((await ana.send("POST", "/api/v1/households", { name: "Plan", type: "HOME" })).json?.["id"]);
       const a = (await integrationDb().selectFrom("core_member").select("id").where("householdId", "=", household).executeTakeFirstOrThrow()).id;
@@ -1073,7 +1073,7 @@ describe.skipIf(!integrationDatabaseAvailable())("gastos: alta, reparto, libro m
       expect((await ana.get(X(`/expenses/${String(expense.json?.["id"])}`))).json).toMatchObject({ description: "Antes de apagar", amountCents: 100 });
     });
 
-    it("RF-GAS-09 (sin liquidaciones): con el hogar «cerrado para liquidar» o archivado solo valen las lecturas; toda escritura responde 409 HOUSEHOLD_NOT_WRITABLE y no cambia nada", async () => {
+    it("RF-GAS-09 CA1: con el hogar «cerrado para liquidar» o archivado solo valen las lecturas; toda escritura responde 409 HOUSEHOLD_NOT_WRITABLE y no cambia nada", async () => {
       const household = String((await ana.send("POST", "/api/v1/households", { name: "Estados", type: "HOME" })).json?.["id"]);
       const X = (rest: string) => H(household, `/expenses${rest}`);
       const me = (await integrationDb().selectFrom("core_member").select("id").where("householdId", "=", household).executeTakeFirstOrThrow()).id;

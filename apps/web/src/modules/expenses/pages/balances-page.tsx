@@ -1,19 +1,51 @@
+import { Link } from "@tanstack/react-router";
+import { useState } from "react";
 import { useTranslations } from "use-intl";
 import { useBalances } from "@fogarr/module-expenses/client/use-balances";
-import type { HouseholdView } from "@/core/household";
+import { usePendingSettlements } from "@fogarr/module-expenses/client/use-settlements";
+import type { MemberBalance } from "@fogarr/module-expenses/domain/types";
+import { can, type HouseholdView } from "@/core/household";
 import { Button, Card, cn } from "@/ui";
 import { ExpensesTabs } from "../components/expenses-tabs";
+import { SettlementActions } from "../components/settlement-actions";
+import { SettlementDialog, type SettlementDraft } from "../components/settlement-dialog";
+import { SettlementRow, useSettlementSentence } from "../components/settlement-row";
 import { useMoney } from "../components/use-money";
 
 /**
- * Saldos (RF-GAS-35) y plan «quién paga a quién» (RF-GAS-36). Todavía sin liquidaciones:
- * el plan es informativo; «Pagar» y «Me han pagado» llegarán con ellas (apartado 3.5).
+ * Saldos (RF-GAS-35), plan «quién paga a quién» (RF-GAS-36) y saldar (apartado 6.4): en mis
+ * filas del plan, «Pagar»; «Me han pagado» registra un pago recibido ya confirmado; los
+ * pagos pendientes se confirman o se rechazan aquí mismo. Los permisos solo ocultan botones.
  */
 export function BalancesPage({ household }: { household: HouseholdView }) {
   const t = useTranslations();
   const { money } = useMoney();
   const balances = useBalances(household.id);
+  const seesSettlements = can(household, "expenses.settlement.read");
+  const pending = usePendingSettlements(household.id, { enabled: seesSettlements });
+  const [draft, setDraft] = useState<SettlementDraft | null>(null);
+  const me = household.member.id;
   const name = (memberId: string) => balances.data?.members.find((member) => member.memberId === memberId)?.displayName ?? "—";
+  const sentence = useSettlementSentence(me, name);
+  const declares = household.status !== "ARCHIVED" && can(household, "expenses.settlement.create");
+  const manages = can(household, "expenses.settlement.manage");
+
+  const stateOf = (member: MemberBalance) => {
+    const currency = balances.data?.currency ?? "EUR";
+    const parts = [
+      member.balanceCents > 0
+        ? t("expenses.balances.isOwedAmount", { amount: money(member.balanceCents, currency) })
+        : member.balanceCents < 0
+          ? t("expenses.balances.owesAmount", { amount: money(-member.balanceCents, currency) })
+          : t("expenses.balances.settled"),
+    ];
+    // Lo pendiente de confirmar va junto al saldo: evita pagar dos veces (RF-GAS-35 CA4).
+    if (member.pendingOutCents > 0) parts.push(t("expenses.balances.pendingOut", { amount: money(member.pendingOutCents, currency) }));
+    if (member.pendingInCents > 0) parts.push(t("expenses.balances.pendingIn", { amount: money(member.pendingInCents, currency) }));
+    if (member.status === "FORMER") parts.push(t("expenses.balances.former"));
+    if (!member.hasAccount) parts.push(t("core.member.noAccount"));
+    return parts.join(" · ");
+  };
 
   return (
     <div className="flex flex-col gap-4" data-testid="expenses-balances">
@@ -39,12 +71,10 @@ export function BalancesPage({ household }: { household: HouseholdView }) {
                   <span className="flex min-w-0 flex-col">
                     <span className="truncate font-medium">
                       {member.displayName}
-                      {member.memberId === household.member.id ? <span className="text-muted"> · {t("core.member.you")}</span> : null}
+                      {member.memberId === me ? <span className="text-muted"> · {t("core.member.you")}</span> : null}
                     </span>
-                    <span className="text-sm text-muted">
-                      {member.balanceCents > 0 ? t("expenses.balances.isOwed") : member.balanceCents < 0 ? t("expenses.balances.owes") : t("expenses.balances.settled")}
-                      {member.status === "FORMER" ? ` · ${t("expenses.balances.former")}` : ""}
-                      {member.hasAccount ? "" : ` · ${t("core.member.noAccount")}`}
+                    <span className="text-sm text-muted" data-testid="balance-state">
+                      {stateOf(member)}
                     </span>
                   </span>
                   <span className={cn("font-semibold tabular-nums", member.balanceCents < 0 ? "text-danger" : "")} data-testid="balance-amount">
@@ -54,6 +84,7 @@ export function BalancesPage({ household }: { household: HouseholdView }) {
               ))}
             </ul>
           </Card>
+
           <Card title={t("expenses.balances.plan")}>
             {balances.data.plan.length === 0 ? (
               <p className="text-sm text-muted" data-testid="plan-empty">
@@ -61,19 +92,70 @@ export function BalancesPage({ household }: { household: HouseholdView }) {
               </p>
             ) : (
               <ul className="flex flex-col gap-2" data-testid="payment-plan">
-                {balances.data.plan.map((payment) => (
-                  <li
-                    key={`${payment.fromMemberId}:${payment.toMemberId}`}
-                    className={cn("flex items-center justify-between gap-3 rounded-card border border-border p-3 text-sm", payment.fromMemberId === household.member.id ? "border-primary" : "")}
-                  >
-                    <span>{t("expenses.balances.pays", { from: name(payment.fromMemberId), to: name(payment.toMemberId) })}</span>
-                    <span className="font-semibold tabular-nums">{money(payment.amountCents, balances.data.currency)}</span>
-                  </li>
-                ))}
+                {balances.data.plan.map((payment) => {
+                  // «Pagar» en mis filas; «Me han pagado» en las que cobro yo; un administrador registra las de otros.
+                  const mode = payment.fromMemberId === me ? "pay" : payment.toMemberId === me ? "received" : manages ? "pay" : null;
+                  return (
+                    <li
+                      key={`${payment.fromMemberId}:${payment.toMemberId}`}
+                      className={cn("flex flex-wrap items-center justify-between gap-3 rounded-card border border-border p-3 text-sm", payment.fromMemberId === me ? "border-primary" : "")}
+                    >
+                      <span className="min-w-0 flex-1">{t("expenses.balances.pays", { from: name(payment.fromMemberId), to: name(payment.toMemberId) })}</span>
+                      <span className="font-semibold tabular-nums">{money(payment.amountCents, balances.data.currency)}</span>
+                      {declares && mode ? (
+                        <Button
+                          variant={payment.fromMemberId === me ? "primary" : "secondary"}
+                          onClick={() => setDraft({ mode, fromMemberId: payment.fromMemberId, toMemberId: payment.toMemberId, amountCents: payment.amountCents })}
+                        >
+                          {t(payment.fromMemberId === me ? "expenses.settlements.pay" : payment.toMemberId === me ? "expenses.settlements.received" : "expenses.settlements.register")}
+                        </Button>
+                      ) : null}
+                    </li>
+                  );
+                })}
               </ul>
             )}
             <p className="text-sm text-muted">{t("expenses.balances.planHint")}</p>
+            {declares && balances.data.members.length > 1 ? (
+              <div className="flex flex-wrap gap-2" data-testid="settle-actions">
+                <Button variant="secondary" onClick={() => setDraft({ mode: "pay" })}>
+                  {t("expenses.settlements.pay")}
+                </Button>
+                <Button variant="secondary" onClick={() => setDraft({ mode: "received" })}>
+                  {t("expenses.settlements.received")}
+                </Button>
+              </div>
+            ) : null}
           </Card>
+
+          {seesSettlements ? (
+            <Card title={t("expenses.settlements.pendingTitle")}>
+              {pending.isError ? (
+                <p role="alert" className="text-sm text-danger">
+                  {t("expenses.settlements.loadError")}
+                </p>
+              ) : null}
+              {pending.data && pending.data.items.length === 0 ? (
+                <p className="text-sm text-muted" data-testid="pending-empty">
+                  {t("expenses.settlements.pendingEmpty")}
+                </p>
+              ) : null}
+              {pending.data && pending.data.items.length > 0 ? (
+                <ul className="flex flex-col gap-2" data-testid="pending-settlements">
+                  {pending.data.items.map((settlement) => (
+                    <SettlementRow key={settlement.id} householdId={household.id} settlement={settlement} sentence={sentence(settlement)}>
+                      <SettlementActions householdId={household.id} settlement={settlement} only={["confirm", "reject", "cancel"]} />
+                    </SettlementRow>
+                  ))}
+                </ul>
+              ) : null}
+              <Link to="/h/$householdId/expenses/settlements" params={{ householdId: household.id }} className="self-start text-sm text-primary hover:underline">
+                {t("expenses.settlements.history")}
+              </Link>
+            </Card>
+          ) : null}
+
+          {draft ? <SettlementDialog household={household} people={balances.data.members} currency={balances.data.currency} draft={draft} onClose={() => setDraft(null)} /> : null}
         </>
       ) : null}
     </div>

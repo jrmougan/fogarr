@@ -9,6 +9,8 @@ import {
   expenseDeletedEventSchema,
   expensesSettingsSchema,
   expenseUpdatedEventSchema,
+  settlementEventSchema,
+  settlementRequestedEventSchema,
 } from "./domain/types";
 
 export const expensesDescriptor: ModuleDescriptor = {
@@ -63,13 +65,19 @@ export const expensesDescriptor: ModuleDescriptor = {
     { type: "budget", labelKey: "expenses.entity.budget", icon: "PiggyBank", attachable: false, remindable: false, costable: false, href: () => "/expenses/budgets" },
     { type: "category", labelKey: "expenses.entity.category", icon: "Tags", attachable: false, remindable: false, costable: false, href: () => "/expenses/categories" },
   ],
-  // TODO(expenses): resto de eventos de docs/spec/02-gastos.md, apartado 9 (liquidaciones,
-  // presupuestos, series, ticket e importación).
+  // TODO(expenses): resto de eventos de docs/spec/02-gastos.md, apartado 9 (presupuestos,
+  // series, ticket e importación).
   events: [
     { name: "expenses.expense.created", schema: expenseCreatedEventSchema, audit: true },
     { name: "expenses.expense.updated", schema: expenseUpdatedEventSchema, audit: true },
     { name: "expenses.expense.deleted", schema: expenseDeletedEventSchema, audit: true },
     { name: "expenses.category.deleted", schema: categoryDeletedEventSchema, audit: true },
+    { name: "expenses.settlement.requested", schema: settlementRequestedEventSchema, audit: true },
+    { name: "expenses.settlement.updated", schema: settlementEventSchema, audit: true },
+    { name: "expenses.settlement.confirmed", schema: settlementEventSchema, audit: true },
+    { name: "expenses.settlement.rejected", schema: settlementEventSchema, audit: true },
+    { name: "expenses.settlement.cancelled", schema: settlementEventSchema, audit: true },
+    { name: "expenses.settlement.voided", schema: settlementEventSchema, audit: true },
   ],
   dashboard: [
     { id: "expenses.balance", order: 10, size: "small", permission: "expenses.balance.read" },

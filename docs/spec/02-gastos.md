@@ -111,7 +111,7 @@ Se pueden cambiar descripción, importe, fecha, categoría, pagador, notas, etiq
 - CA2: cambiar el importe sin enviar reparto recalcula según la estrategia persistida (RF-GAS-17).
 - CA3: un pagador que no es miembro del hogar devuelve 422 tanto al crear como al editar (killbill lo ignoraba al crear, kb02 R-10).
 - CA4: `amountCents: 0` devuelve 422 (killbill lo ignoraba en silencio, kb02 R-11).
-- CA5: si el gasto cambió desde que se cargó el formulario (`expectedUpdatedAt` distinto), 409 `EXPENSE_CONFLICT`. (NUEVO, v1)
+- CA5: si el gasto cambió desde que se cargó el formulario (`expectedUpdatedAt` distinto), 409 `EXPENSE_CONFLICT`. `expectedUpdatedAt` es opcional: sin él no se comprueba. (NUEVO; previsto para v1 y adelantado al MVP con las liquidaciones, 2026-12-10)
 
 **RF-GAS-05 · Eliminar un gasto · MVP**
 Borra el gasto con sus partes, líneas, vínculos de etiquetas y su asiento; el saldo se corrige solo (kb02 RN-56).
@@ -130,6 +130,7 @@ Cronología de gastos y liquidaciones mezclados por fecha descendente (kb05 RN-5
 - CA1: con 5000 gastos, la primera página responde sin cargar el resto (killbill cargaba todo en memoria).
 - CA2: al filtrar por categoría, etiqueta o texto las liquidaciones no aparecen.
 - CA3: el resumen (número de resultados e importe total) cuenta solo gastos y se calcula en servidor.
+- CA4: las liquidaciones llegan con `include=settlements`: cada página trae, en `settlements`, las `PENDING` y `CONFIRMED` cuya fecha cae en el tramo de fechas de esa página (las rechazadas, canceladas y anuladas solo están en el historial, RF-GAS-43), y el cliente las intercala por fecha. El filtro de pagador se aplica a las liquidaciones como deudor (`fromMemberId`). El periodo (semana móvil, mes, año) es un atajo del cliente que rellena el rango `from`/`to` con «hoy» en la zona del hogar.
 
 **RF-GAS-08 · Pasar un gasto personal a un hogar compartido · v1 (antes MVP; `0008`, punto 3)**
 Equivale a «Compartir» de killbill (kb02 RN-53 a RN-55; `POST /api/expenses/[id]/share`). Mueve el gasto del hogar `PERSONAL` del usuario a otro hogar suyo en estado `ACTIVE`, donde no sea invitado. Es la única operación de Gastos que toca dos hogares: el servicio recibe los dos `HouseholdContext` del mismo actor (el de origen y el de destino, cada uno con su comprobación de pertenencia y permiso) y hace todo en una transacción.
@@ -323,9 +324,9 @@ El hogar ve un único plan «quién paga a quién», igual para todos, calculado
 ### 3.5 Liquidaciones
 
 **RF-GAS-37 · Declarar un pago · MVP**
-Modelo de saldo corrido: una liquidación es un pago a cuenta que reduce la deuda neta, no salda gastos concretos (kb02 §1). El deudor declara un pago a otro miembro con importe (> 0), fecha y método (`CASH`, `BIZUM`, `TRANSFER`, `OTHER`). Nace `PENDING` y no mueve el saldo.
+Modelo de saldo corrido: una liquidación es un pago a cuenta que reduce la deuda neta, no salda gastos concretos (kb02 §1). El deudor declara un pago a otro miembro con importe (> 0), fecha y método (`CASH`, `BIZUM`, `TRANSFER`, `OTHER`). Nace `PENDING` y no mueve el saldo. La fecha, por defecto hoy en la zona del hogar, sigue la regla de los gastos (no más de un día en el futuro, 422 `INVALID_DATE`). El método debe estar activo en el hogar (ajuste `settlementMethods`, al menos uno; 422 `INVALID_METHOD`); por defecto, `CASH` si está activo y, si no, el primero activo. Nota opcional (≤ 500). Las dos partes pueden ser ex miembros con saldo; un miembro de otro hogar, 422 `SETTLEMENT_MEMBER_INVALID`.
 - CA1: el importe propuesto es el del plan, pero se puede pagar de más o de menos (kb02 RN-41).
-- CA2: no se puede liquidar con uno mismo (422).
+- CA2: no se puede liquidar con uno mismo (422 `SETTLEMENT_SELF`).
 - CA3: la respuesta devuelve la liquidación creada con su `id` (killbill no lo devolvía, kb02 R-22).
 - CA4: si la API falla, la interfaz lo muestra y no navega (corrige kb02 R-28).
 - CA5: importe 0 → 422. Se descartan los «puntos de control» de 0 € (kb02 R-26).
@@ -333,8 +334,8 @@ Modelo de saldo corrido: una liquidación es un pago a cuenta que reduce la deud
 **RF-GAS-38 · Confirmar o rechazar · MVP**
 Solo el receptor confirma o rechaza. `PENDING → CONFIRMED | REJECTED`. Al confirmar se publica el asiento (deudor +importe, receptor −importe).
 - CA1: confirma quien no es el receptor → 403.
-- CA2: dos confirmaciones simultáneas: una gana y la otra recibe 409; la transición usa `updateMany` condicional (corrige kb02 R-19).
-- CA3: el rechazo admite un motivo (NUEVO) y avisa al deudor.
+- CA2: dos confirmaciones simultáneas: una gana y la otra recibe 409 `SETTLEMENT_NOT_PENDING`; la transición bloquea la fila y actualiza con la condición del estado de partida (corrige kb02 R-19).
+- CA3: el rechazo admite un motivo (≤ 500, NUEVO) y avisa al deudor.
 - CA4: solo las `CONFIRMED` afectan al saldo.
 
 **RF-GAS-39 · Editar o cancelar una pendiente · MVP**
@@ -345,14 +346,16 @@ Quién puede (G): en killbill lo autoriza ser el **deudor** (`fromUserId`), que 
 - CA2: un `ADMIN` registra un pago de Ana a Luis; Ana (deudora) puede corregir el importe o cancelarlo, el `ADMIN` también, Luis no (403).
 - CA3: en una liquidación migrada de killbill, `createdByMemberId` = deudor (`07-migracion-desde-killbill.md` §4.8), así que el comportamiento es el de killbill.
 
-**RF-GAS-40 · Anular una confirmada · v1 · NUEVO**
-El receptor o un `ADMIN` anula una liquidación confirmada por error: pasa a `VOIDED` y se publica un asiento inverso `settlement:<id>:void`.
+**RF-GAS-40 · Anular una confirmada · MVP (antes v1; adelantado con las liquidaciones, 2026-12-10) · NUEVO**
+El receptor o un `ADMIN` anula una liquidación confirmada por error: pasa a `VOIDED` y se publica un asiento inverso `settlement:<id>:void`. `resolvedByMemberId` y `resolvedAt` pasan a ser los de la anulación; quién la confirmó queda en la actividad.
 - CA1: tras anular, los saldos son los de antes de confirmar y ambos asientos quedan en el historial.
+- CA2: anular una que no está `CONFIRMED` → 409 `SETTLEMENT_NOT_CONFIRMED`.
 
 **RF-GAS-41 · Pagos registrados por el receptor o por un administrador · MVP · NUEVO**
 - Si quien registra es el **receptor** («Me han pagado»), nace `CONFIRMED`.
 - Un `ADMIN` puede registrar un pago entre otros dos miembros. Queda `PENDING` hasta que el receptor confirme, salvo que el receptor no tenga cuenta: entonces nace `CONFIRMED`.
 - Un `ADMIN` puede confirmar en nombre de un miembro sin cuenta o de un ex miembro.
+- Si el `ADMIN` es el propio deudor y el receptor no puede actuar, el pago nace `PENDING` (nadie confirma de oficio un pago propio); después puede confirmarlo él mismo en nombre del receptor, y queda registrado quién lo hizo.
 - CA1: toda liquidación guarda quién la registró y quién la resolvió, visibles en el detalle.
 
 **RF-GAS-42 · Cerrar para liquidar · v1 (antes MVP; `0008`, punto 3)**
@@ -780,14 +783,14 @@ Cuerpo de alta:
 | Procedimiento (`contract.expenses.…`) | Método y ruta | Permiso | Entrada | Notas |
 |---|---|---|---|---|
 | `balances.get` | `GET /balances` | `expenses.balance.read` | — | `{ currency, members: [{ memberId, displayName, status, hasAccount, balanceCents, pendingOutCents, pendingInCents, projectedCents }], plan: [{ fromMemberId, toMemberId, amountCents }], myDebts }` |
-| `settlements.list` | `GET /settlements` | `expenses.settlement.read` | `cursor`, `status` | `{ items, nextCursor }` |
+| `settlements.list` | `GET /settlements` | `expenses.settlement.read` | `cursor`, `limit`, `status` (lista, OR) | `{ items, nextCursor }`; cada liquidación trae `can: { update, cancel, confirm, reject, void }` para quien consulta |
 | `settlements.create` | `POST /settlements` | `expenses.settlement.create` | `{ fromMemberId?, toMemberId, amountCents, date?, method?, note? }` | `fromMemberId` por defecto = yo. Distinto de mí y de «yo como receptor» exige `expenses.settlement.manage` |
 | `settlements.get` | `GET /settlements/{id}` | `expenses.settlement.read` | — | |
-| `settlements.update` | `PATCH /settlements/{id}` | `expenses.settlement.create` (solo quien la creó) | `{ amountCents?, date?, method?, note? }` | 409 `SETTLEMENT_NOT_PENDING` |
+| `settlements.update` | `PATCH /settlements/{id}` | `expenses.settlement.create` (el deudor, quien la registró o `manage`: RF-GAS-39) | `{ amountCents?, date?, method?, note? }` | 409 `SETTLEMENT_NOT_PENDING` |
 | `settlements.confirm` | `POST /settlements/{id}/confirm` | `expenses.settlement.confirm` | — | Solo el receptor, o `manage` si el receptor no puede actuar |
 | `settlements.reject` | `POST /settlements/{id}/reject` | `expenses.settlement.confirm` | `{ reason? }` | |
-| `settlements.cancel` | `POST /settlements/{id}/cancel` | `expenses.settlement.create` | — | Solo quien la creó |
-| `settlements.void` (v1) | `POST /settlements/{id}/void` | `expenses.settlement.confirm` (el servicio admite además `.manage`) | — | |
+| `settlements.cancel` | `POST /settlements/{id}/cancel` | `expenses.settlement.create` | — | El deudor, quien la registró o `manage` (RF-GAS-39) |
+| `settlements.void` | `POST /settlements/{id}/void` | `expenses.settlement.confirm` (el servicio admite además `.manage`) | — | |
 
 Ninguna de estas rutas es `offline: true`: declarar, confirmar o anular un pago tiene efectos que las dos partes deben ver al momento (`05-clientes-y-api.md` §6.4, regla 5). Las acciones son de intención (`confirm`, `reject`, `cancel`), no de alternancia.
 
@@ -1179,6 +1182,8 @@ Con el valor por defecto `FOGARR_PUSH_CONTENT=generic`, **todos** los avisos pus
 | `expenses.recurring.failed` | `ADMIN` del hogar | «Gasto recurrente sin crear» | «No se pudo crear «{descripción}». Revisa quién lo paga» | `/expenses/recurring` (`solo web`: la aplicación la abre en la web) |
 | `expenses.ocr.degraded` | `ADMIN` del hogar | «El OCR está fallando» | «El proveedor principal de lectura de tickets lleva 5 fallos seguidos» | Sin entidad: abre las notificaciones del hogar |
 
+De esta tabla existen hoy los tres primeros tipos, solo por el canal dentro de fogarr (RF-GAS-60 sigue siendo v1 para el resto). Quien hace la acción no se avisa a sí mismo; un miembro sin cuenta no recibe nada. Editar, cancelar y anular no avisan a nadie: quedan en la actividad. El importe viaja ya formateado en la moneda de la liquidación y el idioma del hogar.
+
 Ningún aviso, ni en modo `full`, contiene líneas de ticket ni notas de un gasto. El aviso «Ticket listo para revisar» de §6.6 lo genera la propia aplicación al vaciar la cola; no es una notificación del servidor.
 
 ---
@@ -1196,7 +1201,8 @@ Todos dentro de la transacción de la escritura (`emit(ctx, …, { tx })`; se en
 | `expenses.expense.deleted` | `{ expenseId, amountCents, origin? }` | sí |
 | `expenses.expense.shared` | `{ expenseId, targetHouseholdId }` | sí |
 | `expenses.settlement.requested` | `{ settlementId, fromMemberId, toMemberId, amountCents }` | sí |
-| `expenses.settlement.confirmed` / `.rejected` / `.cancelled` / `.voided` | `{ settlementId }` | sí |
+| `expenses.settlement.updated` | `{ settlementId }` + `changes` | sí |
+| `expenses.settlement.confirmed` / `.rejected` / `.cancelled` / `.voided` | `{ settlementId }` + `changes` (el estado) | sí |
 | `expenses.budget.changed` | `{ categoryId }` | sí |
 | `expenses.budget.thresholdReached` | `{ categoryId, month, threshold }` | no |
 | `expenses.category.deleted` | `{ categoryId, reassignedToId }` | sí |
@@ -1273,14 +1279,14 @@ Definición de «terminado» para Gastos: contrato + servidor + web + pantallas 
 3. **Diferencia entre líneas e importe**. *Resuelta (2026-12-09):* se prorratea en proporción. Texto original: se prorratea en proporción (RF-GAS-27) en vez de cargarla a una persona. ¿De acuerdo, o prefieres repartirla a partes iguales?
 4. **Liquidaciones de 0 € y «Archivar historial»**. *Resuelta (`0008`, punto 5):* se descartan, junto con la lista de «actividad reciente sin pagar»; no se migran y el importador las lista en su informe (`A-SETTLEMENT-ZERO`).
 5. **Quién puede tocar gastos ajenos**. *Resuelta (2026-12-09):* cualquier `MEMBER`, siempre que quede trazabilidad (registro de actividad: quién y qué cambió). Texto original: se conserva que cualquier `MEMBER` edite y borre cualquier gasto del hogar. ¿Lo restringimos al autor y a los administradores?
-6. **Quién gestiona categorías y presupuestos**: categorías solo `ADMIN` (como hoy), presupuestos cualquier `MEMBER`. ¿Correcto?
+6. **Quién gestiona categorías y presupuestos**. *Resuelta (2026-12-10):* categorías solo `ADMIN`; presupuestos y etiquetas, cualquier `MEMBER`. Texto original: categorías solo `ADMIN` (como hoy), presupuestos cualquier `MEMBER`. ¿Correcto?
 7. **Salida de un miembro con saldo pendiente**. *Resuelta (2026-12-09):* se permite y queda visible como «ex miembro». Texto original: se permite y queda visible como «ex miembro». ¿Prefieres impedir la salida hasta saldar?
 8. **Presupuestos migrados**: propuesta: el último mes de cada categoría pasa a ser regla indefinida solo si es el mes de la migración o el anterior; el resto queda como histórico. ¿Vale?
 9. **Partes negativas en datos antiguos**: fogarr no las admite. Si la importación en seco encuentra alguna, habría que corregir ese gasto en killbill antes de migrar. ¿Aceptable?
-10. **OCR síncrono**: la lectura ocurre dentro de la petición (hasta 60 s). ¿Te basta, o quieres poder salir de fogarr y recibir un aviso push cuando termine (RF-GAS-77)?
+10. **OCR síncrono**. *Resuelta (2026-12-10):* síncrono, esperando en pantalla; RF-GAS-77 no entra en el MVP. Texto original: la lectura ocurre dentro de la petición (hasta 60 s). ¿Te basta, o quieres poder salir de fogarr y recibir un aviso push cuando termine (RF-GAS-77)?
 11. **Categorías nuevas de sistema** `pets`, `vehicle` y `home`: aparecerán en todos los hogares, también en los que no usen esos módulos. ¿Bien, o solo al activar cada módulo?
-12. **Límite de OCR por hogar** (100 al día) y por usuario (10 cada 5 minutos): ¿valores razonables para una instalación con claves de pago propias?
-13. **Métodos de pago**: `CASH`, `BIZUM`, `TRANSFER`, `OTHER`, activables por hogar. ¿Falta alguno?
+12. **Límite de OCR por hogar**. *Resuelta (2026-12-10):* 100 al día por hogar y 10 cada 5 minutos por usuario. Texto original: límite por hogar (100 al día) y por usuario (10 cada 5 minutos): ¿valores razonables para una instalación con claves de pago propias?
+13. **Métodos de pago**. *Resuelta (2026-12-10):* `CASH`, `BIZUM`, `TRANSFER`, `OTHER`; no falta ninguno. Texto original: `CASH`, `BIZUM`, `TRANSFER`, `OTHER`, activables por hogar. ¿Falta alguno?
 14. *Resuelta (no era para el usuario).* El núcleo ofrece `attachments.copyToHousehold` para pasar el ticket de un hogar a otro del mismo usuario (RF-GAS-08 CA6; `01-nucleo.md` RF-NUC-78), `recordCost` deja el coste `UNLINKED` con aviso si el proveedor rechaza con `PolicyError` o `ForbiddenError` (§8.1; `01-nucleo.md` RF-NUC-129) y el registrador MCP admite recursos y *prompts* (§5.6; RF-NUC-146).
 15. **Qué pantallas quieres en el móvil**: en la aplicación están el inicio, el alta con ticket, el detalle y la edición, los saldos, las liquidaciones y los presupuestos. Analítica, series recurrentes, categorías, etiquetas, importación, exportación y ajustes quedan `solo web` (se abren en el navegador). ¿Echas en falta alguna en la aplicación, por ejemplo la analítica?
 16. **Qué se puede hacer sin cobertura**: solo apuntar un gasto rápido y fotografiar un ticket para leerlo después. Editar, borrar y saldar exigen conexión. ¿Suficiente?

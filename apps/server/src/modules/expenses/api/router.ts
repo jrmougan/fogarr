@@ -3,6 +3,7 @@ import { getBalances } from "../server/balances.service";
 import { createCategory, duplicateCategory, listCategories, removeCategory, reorderCategories, updateCategory } from "../server/categories.service";
 import { createExpense, getExpense, listExpenses, removeExpense, updateExpense } from "../server/expenses.service";
 import { getMemberProfile, getSettings, listMemberProfiles, setMemberProfile, setSettings } from "../server/settings.service";
+import { cancelSettlement, confirmSettlement, createSettlement, getSettlement, listSettlements, rejectSettlement, updateSettlement, voidSettlement } from "../server/settlements.service";
 import { createTag, listTags, removeTag, updateTag } from "../server/tags.service";
 
 // Implementación del contrato del módulo. Un manejador no contiene lógica: llama a un
@@ -17,6 +18,16 @@ export const expensesRouter = api.expenses.router({
   },
   balances: {
     get: api.expenses.balances.get.handler(({ context }) => getBalances(context.ctx)),
+  },
+  settlements: {
+    list: api.expenses.settlements.list.handler(({ input, context }) => listSettlements(context.ctx, input)),
+    create: api.expenses.settlements.create.handler(({ input, context }) => createSettlement(context.ctx, input)),
+    get: api.expenses.settlements.get.handler(({ input, context }) => getSettlement(context.ctx, input)),
+    update: api.expenses.settlements.update.handler(({ input, context }) => updateSettlement(context.ctx, input)),
+    confirm: api.expenses.settlements.confirm.handler(({ input, context }) => confirmSettlement(context.ctx, input)),
+    reject: api.expenses.settlements.reject.handler(({ input, context }) => rejectSettlement(context.ctx, input)),
+    cancel: api.expenses.settlements.cancel.handler(({ input, context }) => cancelSettlement(context.ctx, input)),
+    void: api.expenses.settlements.void.handler(({ input, context }) => voidSettlement(context.ctx, input)),
   },
   categories: {
     list: api.expenses.categories.list.handler(({ context }) => listCategories(context.ctx, context.t)),

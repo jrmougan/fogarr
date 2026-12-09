@@ -45,12 +45,19 @@ export function useExpenses(householdId: string, options: { limit?: number } = {
  * Listado con filtros, paginado por cursor (RF-GAS-07). Cada página trae el resumen del
  * filtro COMPLETO (número de gastos e importe total), calculado en el servidor.
  */
-export function useExpenseList(householdId: string, filters: ExpenseFilters = {}, options: { limit?: number } = {}) {
+export function useExpenseList(householdId: string, filters: ExpenseFilters = {}, options: { limit?: number; includeSettlements?: boolean } = {}) {
   const api = useExpensesApi();
   const clean = cleanFilters(filters);
   return useInfiniteQuery(
     api.expenses.list.infiniteOptions({
-      input: (cursor: string | undefined) => ({ householdId, ...clean, ...(options.limit ? { limit: options.limit } : {}), ...(cursor ? { cursor } : {}) }),
+      input: (cursor: string | undefined) => ({
+        householdId,
+        ...clean,
+        ...(options.limit ? { limit: options.limit } : {}),
+        // Cronología mezclada: cada página trae también los pagos de su tramo de fechas.
+        ...(options.includeSettlements ? { include: "settlements" as const } : {}),
+        ...(cursor ? { cursor } : {}),
+      }),
       initialPageParam: undefined,
       getNextPageParam: (page) => page.nextCursor ?? undefined,
     }),

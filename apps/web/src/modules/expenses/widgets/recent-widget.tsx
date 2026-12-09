@@ -7,9 +7,12 @@ import { Card } from "@/ui";
 import { useMoney } from "../components/use-money";
 
 /** Gastos que enseña el widget. */
-export const RECENT_WIDGET_EXPENSES = 5;
+export const RECENT_WIDGET_EXPENSES = 10;
 
-/** Widget «Últimos gastos» (RF-GAS-56): los cinco más recientes, con enlace a cada uno. */
+/**
+ * Widget «Recientes» (RF-GAS-56): los diez últimos gastos, con enlace a cada uno. Es una
+ * cronología simple (CA1); los pagos pendientes están al lado, en «Pagos por confirmar».
+ */
 export function RecentExpensesWidget({ householdId, title }: WidgetProps) {
   const t = useTranslations();
   const { money, date } = useMoney();

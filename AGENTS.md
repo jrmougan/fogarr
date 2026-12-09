@@ -359,24 +359,27 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
 - Órdenes de la CLI pendientes: `user create`, `user set-admin`, `household` (de `user`
   solo existe `reset-password`).
 - Las migraciones de los módulos son mínimas (de una a tres tablas por módulo; Gastos
-  tiene nueve); el resto de tablas de cada especificación está pendiente.
-- **Gastos** (`expenses`, API revisión 12; `docs/cambios/2026-12-09-gastos-base.md`):
+  tiene diez); el resto de tablas de cada especificación está pendiente.
+- **Gastos** (`expenses`, API revisión 13; `docs/cambios/2026-12-09-gastos-base.md` y
+  `2026-12-10-gastos-liquidaciones.md`):
   existen en el servidor y en la web el alta, la edición y el borrado de gastos, el reparto
   (`EQUAL`, `CUSTOM`, `PERCENT`, `SHARES`, `EXCLUSIVE`), el libro mayor de partida doble,
-  los saldos con el plan de pagos, las categorías, las etiquetas, los perfiles de reparto y
-  el reparto predeterminado (web: `/h/{id}/expenses`, `/new`, `/{expenseId}`, `/edit`,
-  `/balances`, `/categories`, `/tags`, `/settings`; widgets «Saldo» y «Últimos gastos»).
+  los saldos con el plan de pagos, las liquidaciones (declarar, editar, confirmar, rechazar,
+  cancelar y anular, con sus asientos, su actividad y sus tres avisos dentro de fogarr), las
+  categorías, las etiquetas, los perfiles de reparto, el reparto predeterminado y los métodos
+  de pago (web: `/h/{id}/expenses`, `/new`, `/{expenseId}`, `/edit`, `/balances`,
+  `/settlements`, `/settlements/{id}`, `/categories`, `/tags`, `/settings`; widgets «Saldo»,
+  «Pagos por confirmar» y «Últimos gastos»).
   Las categorías de sistema las pone `fogarr seed` (`pnpm db:seed` en desarrollo y antes de
   `pnpm test:e2e`): sin ellas, un alta sin categoría responde `INVALID_CATEGORY`. Faltan:
-  ticket y OCR (`ITEMIZED` no se admite como entrada), liquidaciones (los pagos pendientes
-  valen 0 y el plan es solo informativo), presupuestos, recurrentes, importación,
-  exportación, analítica, `expectedUpdatedAt` (dos ediciones simultáneas se aplican en
-  serie y gana la última), los filtros `originModule`, `hasReceipt` e
-  `include=settlements`, los widgets «Liquidaciones pendientes» y «Resumen del mes», las
-  herramientas MCP, la aplicación y la migración desde killbill. `SETTLING` lo cortan los
-  servicios de Gastos, pero nadie puede fijarlo todavía. Cinco decisiones siguen
-  PENDIENTES DE CONFIRMAR (lista en la propuesta); cada una vive en un solo sitio
-  (`domain/policy.ts` o la tabla de permisos del descriptor).
+  ticket y OCR (`ITEMIZED` no se admite como entrada), presupuestos, recurrentes,
+  importación, exportación, analítica, los filtros `originModule` y `hasReceipt`, el widget
+  «Resumen del mes», «cerrar para liquidar» (RF-GAS-42, v1), el push y el correo de los
+  avisos y el resto de tipos de RF-GAS-60, las herramientas MCP, la aplicación y la
+  migración desde killbill. `SETTLING` lo respetan los servicios de Gastos (corta los gastos
+  y deja saldar), pero nadie puede fijarlo todavía. Las decisiones PENDIENTES DE CONFIRMAR
+  están en las dos propuestas; cada una vive en un solo sitio (`domain/policy.ts`,
+  `domain/settlements.ts` o la tabla de permisos del descriptor).
 - Row Level Security de PostgreSQL: **políticas escritas, sin exigirlas**
   (`docs/decisiones/0008-decisiones-de-alcance.md`; forma exacta en
   `docs/arquitectura/03-tenancy-y-seguridad.md`, apartado 4). Todas las tablas de hogar
@@ -402,15 +405,15 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   widget y el widget del núcleo «Actividad reciente», y el tema (sistema, claro u oscuro;
   `fogarr_theme` en el navegador, aplicado por `public/theme.js`). Faltan: las entradas
   `secondary` de las pantallas que aún no existen (se pintan solas cuando su ruta se añade a
-  `SECONDARY_ROUTES`; hoy solo las de Gastos: saldos, categorías y ajustes), «Calendario» y «Actividad» en «Más» (no hay pantallas; la
+  `SECONDARY_ROUTES`; hoy solo las de Gastos: saldos, categorías y ajustes; el historial de pagos se abre desde las pestañas de Gastos), «Calendario» y «Actividad» en «Más» (no hay pantallas; la
   actividad solo se ve en el widget), los widgets «Próximamente» y «Primeros pasos», la
   búsqueda de la cabecera, personalizar el panel (v1) y guardar el tema en la cuenta. Los
-  widgets de los módulos siguen siendo marcadores, salvo «Saldo» y «Últimos gastos». El acceso por módulo (RF-NUC-36) es v1:
+  widgets de los módulos siguen siendo marcadores, salvo «Saldo», «Pagos por confirmar» y «Últimos gastos». El acceso por módulo (RF-NUC-36) es v1:
   hoy un módulo solo se oculta a un miembro por los permisos de su rol. La web **no** es
   instalable: se retiró `manifest.webmanifest` (RF-NUC-06).
 - Aplicación: la base SQLite local (`core/db`) no la abre nadie todavía.
-- Trazabilidad: `pnpm spec:check` da 88 de 439 (63 del núcleo, cuyos 59 requisitos MVP
-  tienen ya alguna prueba, y 25 de Gastos). El informe cuenta
+- Trazabilidad: `pnpm spec:check` da 95 de 439 (63 del núcleo, cuyos 59 requisitos MVP
+  tienen ya alguna prueba, y 32 de Gastos, todos MVP, de 52). El informe cuenta
   «tiene al menos una prueba»: la mayoría de esos requisitos están cubiertos solo en parte
   y sus pruebas lo dicen entre paréntesis en el título (`RF-NUC-24 (sin moneda): …`).
   Política de IA para contribuciones y formularios de incidencias: no existen; se añadirán

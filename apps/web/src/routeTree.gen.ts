@@ -50,6 +50,8 @@ import { Route as AppHHouseholdIdSettingsModulesRouteImport } from './routes/_ap
 import { Route as AppHHouseholdIdVehiclesIndexRouteImport } from './routes/_app/h/$householdId/vehicles/index'
 import { Route as AppHHouseholdIdExpensesExpenseIdIndexRouteImport } from './routes/_app/h/$householdId/expenses/$expenseId/index'
 import { Route as AppHHouseholdIdExpensesExpenseIdEditRouteImport } from './routes/_app/h/$householdId/expenses/$expenseId/edit'
+import { Route as AppHHouseholdIdExpensesSettlementsIndexRouteImport } from './routes/_app/h/$householdId/expenses/settlements/index'
+import { Route as AppHHouseholdIdExpensesSettlementsSettlementIdRouteImport } from './routes/_app/h/$householdId/expenses/settlements/$settlementId'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -279,6 +281,18 @@ const AppHHouseholdIdExpensesExpenseIdEditRoute =
     path: '/$expenseId/edit',
     getParentRoute: () => AppHHouseholdIdExpensesRouteRoute,
   } as any)
+const AppHHouseholdIdExpensesSettlementsIndexRoute =
+  AppHHouseholdIdExpensesSettlementsIndexRouteImport.update({
+    id: '/settlements/',
+    path: '/settlements/',
+    getParentRoute: () => AppHHouseholdIdExpensesRouteRoute,
+  } as any)
+const AppHHouseholdIdExpensesSettlementsSettlementIdRoute =
+  AppHHouseholdIdExpensesSettlementsSettlementIdRouteImport.update({
+    id: '/settlements/$settlementId',
+    path: '/settlements/$settlementId',
+    getParentRoute: () => AppHHouseholdIdExpensesRouteRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -320,7 +334,9 @@ export interface FileRoutesByFullPath {
   '/h/$householdId/settings/': typeof AppHHouseholdIdSettingsIndexRoute
   '/h/$householdId/vehicles/': typeof AppHHouseholdIdVehiclesIndexRoute
   '/h/$householdId/expenses/$expenseId/edit': typeof AppHHouseholdIdExpensesExpenseIdEditRoute
+  '/h/$householdId/expenses/settlements/$settlementId': typeof AppHHouseholdIdExpensesSettlementsSettlementIdRoute
   '/h/$householdId/expenses/$expenseId/': typeof AppHHouseholdIdExpensesExpenseIdIndexRoute
+  '/h/$householdId/expenses/settlements/': typeof AppHHouseholdIdExpensesSettlementsIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -354,7 +370,9 @@ export interface FileRoutesByTo {
   '/h/$householdId/settings': typeof AppHHouseholdIdSettingsIndexRoute
   '/h/$householdId/vehicles': typeof AppHHouseholdIdVehiclesIndexRoute
   '/h/$householdId/expenses/$expenseId/edit': typeof AppHHouseholdIdExpensesExpenseIdEditRoute
+  '/h/$householdId/expenses/settlements/$settlementId': typeof AppHHouseholdIdExpensesSettlementsSettlementIdRoute
   '/h/$householdId/expenses/$expenseId': typeof AppHHouseholdIdExpensesExpenseIdIndexRoute
+  '/h/$householdId/expenses/settlements': typeof AppHHouseholdIdExpensesSettlementsIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -398,7 +416,9 @@ export interface FileRoutesById {
   '/_app/h/$householdId/settings/': typeof AppHHouseholdIdSettingsIndexRoute
   '/_app/h/$householdId/vehicles/': typeof AppHHouseholdIdVehiclesIndexRoute
   '/_app/h/$householdId/expenses/$expenseId/edit': typeof AppHHouseholdIdExpensesExpenseIdEditRoute
+  '/_app/h/$householdId/expenses/settlements/$settlementId': typeof AppHHouseholdIdExpensesSettlementsSettlementIdRoute
   '/_app/h/$householdId/expenses/$expenseId/': typeof AppHHouseholdIdExpensesExpenseIdIndexRoute
+  '/_app/h/$householdId/expenses/settlements/': typeof AppHHouseholdIdExpensesSettlementsIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -442,7 +462,9 @@ export interface FileRouteTypes {
     | '/h/$householdId/settings/'
     | '/h/$householdId/vehicles/'
     | '/h/$householdId/expenses/$expenseId/edit'
+    | '/h/$householdId/expenses/settlements/$settlementId'
     | '/h/$householdId/expenses/$expenseId/'
+    | '/h/$householdId/expenses/settlements/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -476,7 +498,9 @@ export interface FileRouteTypes {
     | '/h/$householdId/settings'
     | '/h/$householdId/vehicles'
     | '/h/$householdId/expenses/$expenseId/edit'
+    | '/h/$householdId/expenses/settlements/$settlementId'
     | '/h/$householdId/expenses/$expenseId'
+    | '/h/$householdId/expenses/settlements'
   id:
     | '__root__'
     | '/'
@@ -519,7 +543,9 @@ export interface FileRouteTypes {
     | '/_app/h/$householdId/settings/'
     | '/_app/h/$householdId/vehicles/'
     | '/_app/h/$householdId/expenses/$expenseId/edit'
+    | '/_app/h/$householdId/expenses/settlements/$settlementId'
     | '/_app/h/$householdId/expenses/$expenseId/'
+    | '/_app/h/$householdId/expenses/settlements/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -821,6 +847,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppHHouseholdIdExpensesExpenseIdEditRouteImport
       parentRoute: typeof AppHHouseholdIdExpensesRouteRoute
     }
+    '/_app/h/$householdId/expenses/settlements/': {
+      id: '/_app/h/$householdId/expenses/settlements/'
+      path: '/settlements'
+      fullPath: '/h/$householdId/expenses/settlements/'
+      preLoaderRoute: typeof AppHHouseholdIdExpensesSettlementsIndexRouteImport
+      parentRoute: typeof AppHHouseholdIdExpensesRouteRoute
+    }
+    '/_app/h/$householdId/expenses/settlements/$settlementId': {
+      id: '/_app/h/$householdId/expenses/settlements/$settlementId'
+      path: '/settlements/$settlementId'
+      fullPath: '/h/$householdId/expenses/settlements/$settlementId'
+      preLoaderRoute: typeof AppHHouseholdIdExpensesSettlementsSettlementIdRouteImport
+      parentRoute: typeof AppHHouseholdIdExpensesRouteRoute
+    }
   }
 }
 
@@ -850,7 +890,9 @@ interface AppHHouseholdIdExpensesRouteRouteChildren {
   AppHHouseholdIdExpensesTagsRoute: typeof AppHHouseholdIdExpensesTagsRoute
   AppHHouseholdIdExpensesIndexRoute: typeof AppHHouseholdIdExpensesIndexRoute
   AppHHouseholdIdExpensesExpenseIdEditRoute: typeof AppHHouseholdIdExpensesExpenseIdEditRoute
+  AppHHouseholdIdExpensesSettlementsSettlementIdRoute: typeof AppHHouseholdIdExpensesSettlementsSettlementIdRoute
   AppHHouseholdIdExpensesExpenseIdIndexRoute: typeof AppHHouseholdIdExpensesExpenseIdIndexRoute
+  AppHHouseholdIdExpensesSettlementsIndexRoute: typeof AppHHouseholdIdExpensesSettlementsIndexRoute
 }
 
 const AppHHouseholdIdExpensesRouteRouteChildren: AppHHouseholdIdExpensesRouteRouteChildren =
@@ -864,8 +906,12 @@ const AppHHouseholdIdExpensesRouteRouteChildren: AppHHouseholdIdExpensesRouteRou
     AppHHouseholdIdExpensesIndexRoute: AppHHouseholdIdExpensesIndexRoute,
     AppHHouseholdIdExpensesExpenseIdEditRoute:
       AppHHouseholdIdExpensesExpenseIdEditRoute,
+    AppHHouseholdIdExpensesSettlementsSettlementIdRoute:
+      AppHHouseholdIdExpensesSettlementsSettlementIdRoute,
     AppHHouseholdIdExpensesExpenseIdIndexRoute:
       AppHHouseholdIdExpensesExpenseIdIndexRoute,
+    AppHHouseholdIdExpensesSettlementsIndexRoute:
+      AppHHouseholdIdExpensesSettlementsIndexRoute,
   }
 
 const AppHHouseholdIdExpensesRouteRouteWithChildren =

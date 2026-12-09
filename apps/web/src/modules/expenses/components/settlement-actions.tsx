@@ -1,0 +1,94 @@
+import { useState } from "react";
+import { useTranslations } from "use-intl";
+import { useSettlementActions } from "@fogarr/module-expenses/client/use-settlements";
+import type { Settlement } from "@fogarr/module-expenses/domain/types";
+import { errorText } from "@/core/api";
+import { Button, ConfirmDialog, TextField } from "@/ui";
+
+type Asking = "reject" | "cancel" | "void" | null;
+
+/**
+ * Acciones sobre una liquidación, según lo que la API dice que puedo hacer (`can`):
+ * confirmar o rechazar (con motivo opcional) una pendiente, cancelarla o anular una
+ * confirmada. Rechazar, cancelar y anular piden confirmación. `only` limita los botones
+ * (el widget y la lista de pendientes enseñan solo confirmar y rechazar).
+ */
+export function SettlementActions({ householdId, settlement, only, onEdit }: { householdId: string; settlement: Settlement; only?: ReadonlyArray<"confirm" | "reject" | "cancel" | "void" | "update">; onEdit?(): void }) {
+  const t = useTranslations();
+  const actions = useSettlementActions();
+  const [asking, setAsking] = useState<Asking>(null);
+  const [reason, setReason] = useState("");
+  const shows = (action: "confirm" | "reject" | "cancel" | "void" | "update") => settlement.can[action] && (only === undefined || only.includes(action));
+  const input = { householdId, settlementId: settlement.id };
+  const asked = asking ? actions[asking] : null;
+  const busy = actions.confirm.isPending || actions.reject.isPending || actions.cancel.isPending || actions.void.isPending;
+
+  function close(): void {
+    asked?.reset();
+    setAsking(null);
+    setReason("");
+  }
+  function confirmAsked(): void {
+    if (asking === "reject") actions.reject.mutate({ ...input, reason: reason.trim() || null }, { onSuccess: close });
+    else if (asking === "cancel") actions.cancel.mutate(input, { onSuccess: close });
+    else if (asking === "void") actions.void.mutate(input, { onSuccess: close });
+  }
+
+  if (!(["confirm", "reject", "cancel", "void", "update"] as const).some(shows)) return null;
+  return (
+    <div className="flex flex-col gap-2" data-testid="settlement-actions">
+      <div className="flex flex-wrap justify-end gap-2">
+        {shows("update") && onEdit ? (
+          <Button variant="secondary" onClick={onEdit}>
+            {t("expenses.settlements.edit")}
+          </Button>
+        ) : null}
+        {shows("cancel") ? (
+          <Button variant="secondary" disabled={busy} onClick={() => setAsking("cancel")}>
+            {t("expenses.settlements.cancel")}
+          </Button>
+        ) : null}
+        {shows("void") ? (
+          <Button variant="secondary" disabled={busy} onClick={() => setAsking("void")}>
+            {t("expenses.settlements.void")}
+          </Button>
+        ) : null}
+        {shows("reject") ? (
+          <Button variant="secondary" disabled={busy} onClick={() => setAsking("reject")}>
+            {t("expenses.settlements.reject")}
+          </Button>
+        ) : null}
+        {shows("confirm") ? (
+          <Button disabled={busy} onClick={() => actions.confirm.mutate(input)}>
+            {t("expenses.settlements.confirm")}
+          </Button>
+        ) : null}
+      </div>
+      {actions.confirm.isError ? (
+        <p role="alert" className="text-sm text-danger">
+          {errorText(actions.confirm.error) ?? t("core.server.unreachable")}
+        </p>
+      ) : null}
+      {asking ? (
+        <ConfirmDialog
+          open
+          title={t(`expenses.settlements.ask.${asking}.title`)}
+          confirmLabel={t(`expenses.settlements.${asking}`)}
+          cancelLabel={t("common.cancel")}
+          danger
+          pending={asked?.isPending ?? false}
+          onCancel={close}
+          onConfirm={confirmAsked}
+        >
+          <p>{t(`expenses.settlements.ask.${asking}.body`)}</p>
+          {asking === "reject" ? <TextField label={t("expenses.settlements.reason")} value={reason} maxLength={500} onChange={(event) => setReason(event.target.value)} /> : null}
+          {asked?.isError ? (
+            <p role="alert" className="text-danger">
+              {errorText(asked.error) ?? t("core.server.unreachable")}
+            </p>
+          ) : null}
+        </ConfirmDialog>
+      ) : null}
+    </div>
+  );
+}

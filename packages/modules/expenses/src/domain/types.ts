@@ -15,6 +15,7 @@ export const SUPPORTED_SPLIT_STRATEGIES = ["EQUAL", "CUSTOM", "PERCENT", "SHARES
 export type SupportedSplitStrategy = (typeof SUPPORTED_SPLIT_STRATEGIES)[number];
 
 export const EXPENSE_SETTLEMENT_METHODS = ["CASH", "BIZUM", "TRANSFER", "OTHER"] as const;
+export const EXPENSE_SETTLEMENT_STATUSES = ["PENDING", "CONFIRMED", "REJECTED", "CANCELLED", "VOIDED"] as const;
 
 /** Ajustes del módulo por hogar (`core_household_module.settings`). */
 export const expensesSettingsSchema = z.object({
@@ -37,6 +38,82 @@ const idListQuerySchema = z
   .union([z.string(), z.array(z.string())])
   .transform((value) => (Array.isArray(value) ? value : value.split(",")).map((item) => item.trim()).filter((item) => item.length > 0))
   .pipe(z.array(idSchema).max(50));
+
+// ---------------------------------------------------------------------------------------
+// Liquidaciones (RF-GAS-37 a RF-GAS-43)
+
+/** Lo que quien consulta puede hacer con la liquidación; el servidor lo vuelve a comprobar. */
+export const settlementCapabilitiesSchema = z.object({
+  update: z.boolean(),
+  cancel: z.boolean(),
+  confirm: z.boolean(),
+  reject: z.boolean(),
+  void: z.boolean(),
+});
+
+/** Pago entre dos miembros tal como lo devuelve la API. */
+export const settlementSchema = z.object({
+  id: z.string(),
+  /** Deudor: quien paga. */
+  fromMemberId: z.string(),
+  /** Receptor: quien cobra. */
+  toMemberId: z.string(),
+  amountCents: z.number().int(),
+  currency: z.string(),
+  /** Fecha civil del pago. */
+  date: z.string(),
+  method: openEnum(EXPENSE_SETTLEMENT_METHODS),
+  status: openEnum(EXPENSE_SETTLEMENT_STATUSES),
+  note: z.string().nullable(),
+  rejectionReason: z.string().nullable(),
+  /** Quien la registró; nulo si ese miembro ya no existe. */
+  createdByMemberId: z.string().nullable(),
+  /** Quien la confirmó, rechazó, canceló o anuló. */
+  resolvedByMemberId: z.string().nullable(),
+  resolvedAt: z.string().nullable(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+  can: settlementCapabilitiesSchema,
+});
+export type Settlement = z.infer<typeof settlementSchema>;
+
+/**
+ * Declarar un pago (RF-GAS-37, RF-GAS-41). `fromMemberId` por defecto es quien llama. La
+ * forma se valida aquí; el contenido, en el servicio, con un código por causa.
+ */
+export const settlementCreateInputSchema = z.object({
+  fromMemberId: idSchema.optional(),
+  toMemberId: idSchema,
+  amountCents: z.number(),
+  date: z.string().max(32).optional(),
+  method: z.string().max(32).optional(),
+  note: z.string().max(5000).nullable().optional(),
+});
+export type SettlementCreateInput = z.infer<typeof settlementCreateInputSchema>;
+
+/** Editar una pendiente (RF-GAS-39): importe, fecha, método y nota. */
+export const settlementUpdateInputSchema = settlementCreateInputSchema.omit({ fromMemberId: true, toMemberId: true }).partial();
+export type SettlementUpdateInput = z.infer<typeof settlementUpdateInputSchema>;
+
+export const settlementRejectInputSchema = z.object({ reason: z.string().max(5000).nullable().optional() });
+export type SettlementRejectInput = z.infer<typeof settlementRejectInputSchema>;
+
+/** En la URL, uno o varios estados separados por comas. */
+const statusListQuerySchema = z
+  .union([z.string(), z.array(z.string())])
+  .transform((value) => (Array.isArray(value) ? value : value.split(",")).map((item) => item.trim()).filter((item) => item.length > 0))
+  .pipe(z.array(z.enum(EXPENSE_SETTLEMENT_STATUSES)).max(EXPENSE_SETTLEMENT_STATUSES.length));
+
+export const settlementListInputSchema = z.object({
+  cursor: z.string().min(1).optional(),
+  limit: z.coerce.number().int().min(1).max(100).optional(),
+  /** Estados (OR). Sin él, todos. */
+  status: statusListQuerySchema.optional(),
+});
+export type SettlementListInput = z.infer<typeof settlementListInputSchema>;
+
+export const settlementListSchema = z.object({ items: z.array(settlementSchema), nextCursor: z.string().nullable() });
+export type SettlementList = z.infer<typeof settlementListSchema>;
 
 // ---------------------------------------------------------------------------------------
 // Gastos
@@ -109,8 +186,18 @@ export const expenseCreateInputSchema = z.object({
 });
 export type ExpenseCreateInput = z.infer<typeof expenseCreateInputSchema>;
 
-/** Edición: los campos del alta, todos opcionales. `tagIds` sustituye la lista; `notes: null` las borra. */
-export const expenseUpdateInputSchema = expenseCreateInputSchema.omit({ id: true }).partial();
+/**
+ * Edición: los campos del alta, todos opcionales. `tagIds` sustituye la lista; `notes: null`
+ * las borra. Con `expectedUpdatedAt` (el `updatedAt` que el cliente cargó), si el gasto ha
+ * cambiado desde entonces la edición se rechaza con 409 `EXPENSE_CONFLICT` (RF-GAS-04 CA5).
+ */
+export const expenseUpdateInputSchema = expenseCreateInputSchema
+  .omit({ id: true })
+  .partial()
+  .extend({
+    /** @since 13 */
+    expectedUpdatedAt: z.string().max(64).optional(),
+  });
 export type ExpenseUpdateInput = z.infer<typeof expenseUpdateInputSchema>;
 
 /** Filtros del listado (RF-GAS-07). Todos se aplican en el servidor. */
@@ -129,6 +216,11 @@ export const expenseListInputSchema = z.object({
   from: z.string().max(32).optional(),
   /** @since 12 Fecha civil final, incluida. */
   to: z.string().max(32).optional(),
+  /**
+   * @since 13 `settlements`: la respuesta trae además, en `settlements`, los pagos
+   * pendientes y confirmados del tramo de fechas de la página (RF-GAS-07).
+   */
+  include: z.enum(["settlements"]).optional(),
 });
 export type ExpenseListInput = z.infer<typeof expenseListInputSchema>;
 
@@ -137,6 +229,12 @@ export const expenseListOutputSchema = z.object({
   nextCursor: z.string().nullable(),
   /** @since 12 Número de gastos que cumplen el filtro y su importe total, calculados en el servidor. */
   summary: z.object({ count: z.number().int(), totalCents: z.number().int() }),
+  /**
+   * @since 13 Solo con `include=settlements`: pagos pendientes y confirmados cuya fecha cae
+   * en el tramo de esta página, por fecha descendente. Vacío si hay filtro de texto,
+   * categoría o etiqueta. El cliente los intercala con `items` por fecha.
+   */
+  settlements: z.array(settlementSchema).optional(),
 });
 export type ExpenseListOutput = z.infer<typeof expenseListOutputSchema>;
 
@@ -251,7 +349,11 @@ export const expensesSettingsOutputSchema = z.object({
 });
 export type ExpensesSettingsOutput = z.infer<typeof expensesSettingsOutputSchema>;
 
-export const expensesSettingsSetInputSchema = z.object({ defaultSplitStrategy: z.enum(["EQUAL", "SHARES"]).optional() });
+export const expensesSettingsSetInputSchema = z.object({
+  defaultSplitStrategy: z.enum(["EQUAL", "SHARES"]).optional(),
+  /** @since 13 Métodos de pago que el hogar ofrece al saldar; al menos uno. */
+  settlementMethods: z.array(z.enum(EXPENSE_SETTLEMENT_METHODS)).min(1).max(EXPENSE_SETTLEMENT_METHODS.length).optional(),
+});
 export type ExpensesSettingsSetInput = z.infer<typeof expensesSettingsSetInputSchema>;
 
 // ---------------------------------------------------------------------------------------
@@ -261,6 +363,9 @@ export const expenseCreatedEventSchema = z.object({ expenseId: z.string(), amoun
 export const expenseUpdatedEventSchema = z.object({ expenseId: z.string() });
 export const expenseDeletedEventSchema = z.object({ expenseId: z.string(), amountCents: z.number().int() });
 export const categoryDeletedEventSchema = z.object({ categoryId: z.string(), reassignedToId: z.string() });
+export const settlementRequestedEventSchema = z.object({ settlementId: z.string(), fromMemberId: z.string(), toMemberId: z.string(), amountCents: z.number().int() });
+/** Editada, confirmada, rechazada, cancelada o anulada: lo que cambió va en `changes` de la actividad. */
+export const settlementEventSchema = z.object({ settlementId: z.string() });
 
 // ---------------------------------------------------------------------------------------
 // Parámetros de búsqueda de la URL del listado (apartado 6: los filtros viven en la URL)

@@ -5,18 +5,27 @@ import { can, type HouseholdView } from "@/core/household";
 const tabClass =
   "flex min-h-11 items-center rounded-card px-3 text-sm whitespace-nowrap text-muted hover:bg-surface hover:text-text data-[status=active]:bg-surface data-[status=active]:font-medium data-[status=active]:text-primary";
 
-/** Navegación entre las pantallas de Gastos, según los permisos del miembro (solo oculta enlaces). */
+/**
+ * Navegación entre las pantallas de Gastos, según los permisos del miembro (solo oculta
+ * enlaces). En el hogar personal no hay saldos ni pagos (RF-GAS-03).
+ */
 export function ExpensesTabs({ household }: { household: HouseholdView }) {
   const t = useTranslations();
   const params = { householdId: household.id };
+  const shared = household.type !== "PERSONAL";
   return (
     <nav aria-label={t("expenses.module.name")} className="flex gap-1 overflow-x-auto" data-testid="expenses-tabs">
       <Link to="/h/$householdId/expenses" params={params} activeOptions={{ exact: true, includeSearch: false }} className={tabClass}>
         {t("expenses.nav.home")}
       </Link>
-      {can(household, "expenses.balance.read") ? (
+      {shared && can(household, "expenses.balance.read") ? (
         <Link to="/h/$householdId/expenses/balances" params={params} className={tabClass}>
           {t("expenses.nav.balances")}
+        </Link>
+      ) : null}
+      {shared && can(household, "expenses.settlement.read") ? (
+        <Link to="/h/$householdId/expenses/settlements" params={params} className={tabClass}>
+          {t("expenses.nav.settlements")}
         </Link>
       ) : null}
       {can(household, "expenses.category.read") ? (

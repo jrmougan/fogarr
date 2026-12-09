@@ -2,7 +2,7 @@
 // Rutas bajo /api/v1/households/{householdId}/expenses. Especificación: docs/spec/02-gastos.md,
 // apartado 5.
 //
-// TODO(expenses): liquidaciones, ticket y OCR, presupuestos, recurrentes, importación,
+// TODO(expenses): ticket y OCR, presupuestos, recurrentes, importación,
 // exportación y analítica (apartados 5.3 a 5.5). Cada procedimiento declara `module`,
 // `permission` y `since`; los encolables sin conexión, `offline: true`.
 import { z } from "zod";
@@ -26,6 +26,12 @@ import {
   memberProfileSchema,
   memberProfileSetInputSchema,
   removedSchema,
+  settlementCreateInputSchema,
+  settlementListInputSchema,
+  settlementListSchema,
+  settlementRejectInputSchema,
+  settlementSchema,
+  settlementUpdateInputSchema,
   tagCreateInputSchema,
   tagListSchema,
   tagSchema,
@@ -36,6 +42,8 @@ const expenseParams = householdParams.extend({ expenseId: z.string().min(1).max(
 const categoryParams = householdParams.extend({ categoryId: z.string().min(1).max(64) });
 const tagParams = householdParams.extend({ tagId: z.string().min(1).max(64) });
 const memberParams = householdParams.extend({ memberId: z.string().min(1).max(64) });
+
+const settlementParams = householdParams.extend({ settlementId: z.string().min(1).max(64) });
 
 const unprocessable = (message: string) => ({ status: 422, message }) as const;
 
@@ -74,6 +82,20 @@ const TAG_INPUT_ERRORS = {
   DUPLICATE_TAG: { status: 409, message: "Ya existe una etiqueta con ese nombre" },
 } as const;
 
+/** Errores de contenido de un pago: 422 con un código por causa (RF-GAS-37). */
+const SETTLEMENT_INPUT_ERRORS = {
+  INVALID_AMOUNT: unprocessable("El importe debe ser mayor que cero"),
+  INVALID_DATE: unprocessable("La fecha no es válida"),
+  INVALID_METHOD: unprocessable("Ese método de pago no está activo en este hogar"),
+  INVALID_NOTE: unprocessable("La nota no puede pasar de 500 caracteres"),
+  SETTLEMENT_SELF: unprocessable("No se puede saldar con uno mismo"),
+  SETTLEMENT_MEMBER_INVALID: unprocessable("Quien paga y quien cobra deben ser miembros del hogar"),
+} as const;
+
+const SETTLEMENT_NOT_PENDING = { status: 409, message: "La liquidación ya está resuelta" } as const;
+const SETTLEMENT_NOT_CONFIRMED = { status: 409, message: "Solo se puede anular una liquidación confirmada" } as const;
+const EXPENSE_CONFLICT = { status: 409, message: "El gasto ha cambiado desde que se cargó" } as const;
+
 export const expensesContract = {
   expenses: {
     list: base
@@ -97,7 +119,7 @@ export const expensesContract = {
     // el servicio exige el otro si el gasto lo registró otro miembro.
     update: base
       .meta({ module: "expenses", permission: "expenses.expense.updateOwn", since: 12 })
-      .errors(EXPENSE_INPUT_ERRORS)
+      .errors({ ...EXPENSE_INPUT_ERRORS, EXPENSE_CONFLICT })
       .route({ method: "PATCH", path: householdRoute("/expenses/expenses/{expenseId}"), summary: "Edita un gasto" })
       .input(expenseParams.extend(expenseUpdateInputSchema.shape))
       .output(expenseSchema),
@@ -113,6 +135,60 @@ export const expensesContract = {
       .route({ method: "GET", path: householdRoute("/expenses/balances"), summary: "Saldo de cada miembro y plan de pagos del hogar" })
       .input(householdParams)
       .output(balancesSchema),
+  },
+  // Ninguna es `offline`: declarar, confirmar o anular un pago tiene efectos que las dos
+  // partes deben ver al momento. Las acciones son de intención, no de alternancia.
+  settlements: {
+    list: base
+      .meta({ module: "expenses", permission: "expenses.settlement.read", since: 13 })
+      .route({ method: "GET", path: householdRoute("/expenses/settlements"), summary: "Historial de pagos entre miembros, por fecha descendente" })
+      .input(householdParams.extend(settlementListInputSchema.shape))
+      .output(settlementListSchema),
+    // Como deudor o receptor propios; entre terceros el servicio exige `expenses.settlement.manage`.
+    create: base
+      .meta({ module: "expenses", permission: "expenses.settlement.create", since: 13 })
+      .errors(SETTLEMENT_INPUT_ERRORS)
+      .route({ method: "POST", path: householdRoute("/expenses/settlements"), successStatus: 201, summary: "Declara un pago entre dos miembros" })
+      .input(householdParams.extend(settlementCreateInputSchema.shape))
+      .output(settlementSchema),
+    get: base
+      .meta({ module: "expenses", permission: "expenses.settlement.read", since: 13 })
+      .route({ method: "GET", path: householdRoute("/expenses/settlements/{settlementId}"), summary: "Un pago con su estado, quién lo registró y quién lo resolvió" })
+      .input(settlementParams)
+      .output(settlementSchema),
+    // El deudor, quien la registró o `expenses.settlement.manage` (lo comprueba el servicio).
+    update: base
+      .meta({ module: "expenses", permission: "expenses.settlement.create", since: 13 })
+      .errors({ ...SETTLEMENT_INPUT_ERRORS, SETTLEMENT_NOT_PENDING })
+      .route({ method: "PATCH", path: householdRoute("/expenses/settlements/{settlementId}"), summary: "Cambia importe, fecha, método o nota de un pago pendiente" })
+      .input(settlementParams.extend(settlementUpdateInputSchema.shape))
+      .output(settlementSchema),
+    // El receptor, o `expenses.settlement.manage` si el receptor no puede actuar.
+    confirm: base
+      .meta({ module: "expenses", permission: "expenses.settlement.confirm", since: 13 })
+      .errors({ SETTLEMENT_NOT_PENDING })
+      .route({ method: "POST", path: householdRoute("/expenses/settlements/{settlementId}/confirm"), summary: "Confirma un pago pendiente y lo lleva al saldo" })
+      .input(settlementParams)
+      .output(settlementSchema),
+    reject: base
+      .meta({ module: "expenses", permission: "expenses.settlement.confirm", since: 13 })
+      .errors({ SETTLEMENT_NOT_PENDING, INVALID_REASON: unprocessable("El motivo no puede pasar de 500 caracteres") })
+      .route({ method: "POST", path: householdRoute("/expenses/settlements/{settlementId}/reject"), summary: "Rechaza un pago pendiente, con un motivo opcional" })
+      .input(settlementParams.extend(settlementRejectInputSchema.shape))
+      .output(settlementSchema),
+    cancel: base
+      .meta({ module: "expenses", permission: "expenses.settlement.create", since: 13 })
+      .errors({ SETTLEMENT_NOT_PENDING })
+      .route({ method: "POST", path: householdRoute("/expenses/settlements/{settlementId}/cancel"), summary: "Cancela un pago pendiente" })
+      .input(settlementParams)
+      .output(settlementSchema),
+    // El receptor o `expenses.settlement.manage` (lo comprueba el servicio).
+    void: base
+      .meta({ module: "expenses", permission: "expenses.settlement.confirm", since: 13 })
+      .errors({ SETTLEMENT_NOT_CONFIRMED })
+      .route({ method: "POST", path: householdRoute("/expenses/settlements/{settlementId}/void"), summary: "Anula un pago confirmado con un asiento inverso" })
+      .input(settlementParams)
+      .output(settlementSchema),
   },
   categories: {
     list: base
@@ -204,7 +280,7 @@ export const expensesContract = {
       .output(expensesSettingsOutputSchema),
     set: base
       .meta({ module: "expenses", permission: "expenses.settings.manage", since: 12 })
-      .route({ method: "PUT", path: householdRoute("/expenses/settings"), summary: "Cambia el reparto predeterminado del hogar" })
+      .route({ method: "PUT", path: householdRoute("/expenses/settings"), summary: "Cambia el reparto predeterminado y los métodos de pago del hogar" })
       .input(householdParams.extend(expensesSettingsSetInputSchema.shape))
       .output(expensesSettingsOutputSchema),
   },

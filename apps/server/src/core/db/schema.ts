@@ -33,6 +33,10 @@ export type CoreSyncOp = "DELETE" | "UPSERT";
 
 export type ExpensesLedgerKind = "EXPENSE" | "SETTLEMENT" | "SETTLEMENT_VOID";
 
+export type ExpensesSettlementMethod = "BIZUM" | "CASH" | "OTHER" | "TRANSFER";
+
+export type ExpensesSettlementStatus = "CANCELLED" | "CONFIRMED" | "PENDING" | "REJECTED" | "VOIDED";
+
 export type ExpensesSplitStrategy = "CUSTOM" | "EQUAL" | "EXCLUSIVE" | "ITEMIZED" | "PERCENT" | "SHARES";
 
 export type Generated<T> = T extends ColumnType<infer S, infer I, infer U>
@@ -528,6 +532,7 @@ export interface ExpensesLedgerTransaction {
   id: string;
   kind: ExpensesLedgerKind;
   postedDate: string;
+  settlementId: string | null;
   updatedAt: Generated<Timestamp>;
 }
 
@@ -538,6 +543,25 @@ export interface ExpensesMemberProfile {
   id: string;
   includeInDefaultSplit: boolean;
   memberId: string;
+  updatedAt: Generated<Timestamp>;
+}
+
+export interface ExpensesSettlement {
+  amountCents: number;
+  createdAt: Generated<Timestamp>;
+  createdByMemberId: string | null;
+  currency: string;
+  date: string;
+  fromMemberId: string;
+  householdId: string;
+  id: string;
+  method: Generated<ExpensesSettlementMethod>;
+  note: string | null;
+  rejectionReason: string | null;
+  resolvedAt: Timestamp | null;
+  resolvedByMemberId: string | null;
+  status: Generated<ExpensesSettlementStatus>;
+  toMemberId: string;
   updatedAt: Generated<Timestamp>;
 }
 
@@ -745,6 +769,7 @@ export interface DB {
   expenses_ledger_entry: ExpensesLedgerEntry;
   expenses_ledger_transaction: ExpensesLedgerTransaction;
   expenses_member_profile: ExpensesMemberProfile;
+  expenses_settlement: ExpensesSettlement;
   expenses_split: ExpensesSplit;
   expenses_tag: ExpensesTag;
   lists_item: ListsItem;
