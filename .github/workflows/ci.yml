@@ -136,7 +136,7 @@ jobs:
       - uses: docker/setup-buildx-action@v3
       # Las dos arquitecturas publicadas: la imagen debe construirse en ambas.
       - name: Construcción multi-arquitectura (amd64 y arm64)
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           file: docker/Dockerfile
@@ -145,7 +145,7 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
       - name: Imagen local (amd64) para medirla y arrancarla
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           file: docker/Dockerfile
@@ -164,7 +164,7 @@ jobs:
       # arm64 (Raspberry Pi, NAS) pesa más que amd64: el límite se comprueba también ahí.
       # Sin prueba de arranque: bajo emulación solo se mide el tamaño y el contenido.
       - name: Imagen local (arm64) para medirla
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           file: docker/Dockerfile
@@ -179,7 +179,7 @@ jobs:
         shell: bash
         run: node scripts/check-image.mjs --no-build --no-smoke --platform=linux/arm64 | tee -a "$GITHUB_STEP_SUMMARY"
       - name: La imagen de importación también se construye
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           file: docker/Dockerfile
