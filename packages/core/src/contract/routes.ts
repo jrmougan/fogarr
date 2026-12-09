@@ -38,6 +38,11 @@ import {
   meSchema,
   meUpdateInputSchema,
   moduleSetInputSchema,
+  notificationListInputSchema,
+  notificationMarkReadInputSchema,
+  notificationMarkReadOutputSchema,
+  notificationSchema,
+  notificationUnreadCountSchema,
   pairingCreatedSchema,
   pairingCreateInputSchema,
   passwordResetCompleteInputSchema,
@@ -57,8 +62,8 @@ import {
  * TODO(core): añadir, al implementar cada servicio, el resto de procedimientos de
  * docs/spec/01-nucleo.md, apartado 5: `me.remove`, `devices.…pushToken`, `households.setType/remove/
  * transferOwnership`, `members.leaveCheck/…ModuleAccess/setPreferences`,
- * `modules.…Settings`, `attachments.link/unlink`, `reminders`, `calendar`, `notifications`,
- * `search`, `entities`, `costs`, `exports`, `sync`, `realtime`.
+ * `modules.…Settings`, `attachments.link/unlink`, `reminders`, `calendar`,
+ * `notificationPreferences`, `search`, `entities`, `costs`, `exports`, `sync`, `realtime`.
  */
 
 /** El tipo de hogar no admite la operación (RF-NUC-20). */
@@ -76,6 +81,7 @@ const memberParams = householdParams.extend({ memberId: z.string().min(1).max(64
 const inviteParams = householdParams.extend({ inviteId: z.string().min(1).max(64) });
 const moduleParams = householdParams.extend({ moduleId: z.string().min(1).max(64) });
 const attachmentParams = householdParams.extend({ attachmentId: z.string().min(1).max(64) });
+const notificationParams = householdParams.extend({ notificationId: z.string().min(1).max(64) });
 
 export const coreContract = {
   meta: {
@@ -377,6 +383,32 @@ export const coreContract = {
       .route({ method: "GET", path: householdRoute("/activity"), summary: "Actividad del hogar, de la más reciente a la más antigua" })
       .input(householdParams.extend(activityListInputSchema.shape))
       .output(pageOf(activityEntrySchema)),
+  },
+  // Bandeja de notificaciones (RF-NUC-90): SIEMPRE la del miembro que llama. La notificación
+  // de otra persona responde 404, igual que una que no existe. No hay ruta para crearlas:
+  // las crea `notify()` en el servidor.
+  notifications: {
+    list: base
+      .meta({ module: "core", permission: "core.notification.read", since: 9 })
+      .route({ method: "GET", path: householdRoute("/notifications"), summary: "Mis notificaciones en el hogar, de la más reciente a la más antigua" })
+      .input(householdParams.extend(notificationListInputSchema.shape))
+      .output(pageOf(notificationSchema)),
+    // Ampliación del apartado 5.3 de la especificación: el contador de la campana.
+    unreadCount: base
+      .meta({ module: "core", permission: "core.notification.read", since: 9 })
+      .route({ method: "GET", path: householdRoute("/notifications/unread-count"), summary: "Cuántas notificaciones mías están sin leer en el hogar" })
+      .input(householdParams)
+      .output(notificationUnreadCountSchema),
+    get: base
+      .meta({ module: "core", permission: "core.notification.read", since: 9 })
+      .route({ method: "GET", path: householdRoute("/notifications/{notificationId}"), summary: "Una notificación mía" })
+      .input(notificationParams)
+      .output(notificationSchema),
+    markRead: base
+      .meta({ module: "core", permission: "core.notification.read", since: 9 })
+      .route({ method: "POST", path: householdRoute("/notifications/read"), summary: "Marca como leídas las notificaciones indicadas, o todas las mías" })
+      .input(householdParams.extend(notificationMarkReadInputSchema.shape))
+      .output(notificationMarkReadOutputSchema),
   },
 };
 

@@ -11,10 +11,11 @@ import { resolveDeviceAccess } from "@/core/devices";
 import { configureEvents, eventJobs, eventsDispatchJob, moduleEvents, stopEventDispatch, subscribersOf } from "@/core/events";
 import { loadHouseholdContext } from "@/core/households";
 import { createApiHandler, createHealthHandler, createHttpPieces, type ModuleRouters } from "@/core/http";
-import { createTranslatorFactory } from "@/core/i18n";
+import { createTranslatorFactory, loadMessages, lookupMessage } from "@/core/i18n";
 import { createJobRunner, type JobRunner } from "@/core/jobs";
 import { logger, type ModuleRegistry } from "@/core/kernel";
 import { maintenanceCleanupJob } from "@/core/maintenance";
+import { configureNotifications } from "@/core/notifications";
 import { BEARER_FAILURE_RULE, clientKey, consumeRateLimit } from "@/core/rate-limit";
 import { moduleMessages } from "@/modules/messages";
 import type { AppDeps } from "./app";
@@ -67,6 +68,15 @@ export async function bootstrap(registry: ModuleRegistry, env: Env): Promise<Boo
     maxUploadBytes: env.FOGARR_MAX_UPLOAD_MB * 1024 * 1024,
     descriptors: registry.descriptors,
     resolver: (moduleId, entityType) => registry.get(moduleId)?.resolvers[entityType],
+  });
+
+  // Notificaciones: rutas de destino de las entidades y comprobación de que las claves que
+  // se pasan a `notify()` tienen texto en `es` (la fuente de verdad).
+  const spanish = await loadMessages("es", moduleMessages);
+  configureNotifications({
+    descriptors: registry.descriptors,
+    disabledModules: config.disabledModules,
+    hasMessage: (key) => lookupMessage(spanish, key) !== key,
   });
 
   const routers: ModuleRouters = Object.fromEntries(

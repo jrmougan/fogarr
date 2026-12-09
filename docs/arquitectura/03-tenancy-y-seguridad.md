@@ -132,6 +132,7 @@ Permisos del núcleo (los de módulo los define cada descriptor según `02-arqui
 | `core.attachment.delete` (propios) | GUEST |
 | `core.reminder.update` | MEMBER |
 | `core.activity.read`, `core.calendar.read` | LIMITED |
+| `core.notification.read` (ver y marcar MIS notificaciones) | GUEST |
 
 Bajas: un miembro con historial contable **nunca se borra**; pasa a `LEFT` o `REMOVED` y conserva su nombre en el historial. Al borrar una cuenta de usuario, sus `Member` quedan con `userId = NULL` y `displayName` anonimizable.
 

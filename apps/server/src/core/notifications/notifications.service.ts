@@ -1,0 +1,439 @@
+import type { Notification, NotificationListInput, NotificationMarkReadInput, NotificationMarkReadOutput, Page } from "@fogarr/core/contract";
+import { MODULE_IDS, NotFoundError, isModuleId, type EntityRef, type ModuleDescriptor, type ModuleId } from "@fogarr/core/kernel";
+import { createId } from "@fogarr/core/lib/ids";
+import { instantFromDb, jsonb, keysetPage, toPage, type TenantDb } from "@/core/db";
+import { getRootDb } from "@/core/db/root";
+import type { HouseholdContext } from "@/core/kernel";
+import { requirePermission } from "@/core/permissions";
+
+// Notificaciones, canal `IN_APP` (docs/spec/01-nucleo.md, apartado 3.10; 02-arquitectura-modular.md,
+// apartado 6.5). Una notificación es una fila de `core_notification` por destinatario:
+//
+//  - SE ESCRIBE EN LA TRANSACCIÓN DE QUIEN AVISA (`notify(ctx, …, { tx })`): si la escritura se
+//    deshace, el aviso no existe.
+//  - SE GUARDAN CLAVES Y PARÁMETROS, no texto: el título y el cuerpo se traducen al servir la
+//    bandeja, al idioma de la petición. Los nombres de persona no se guardan (`{ member }`).
+//  - LA BANDEJA ES PROPIA: toda lectura y todo marcado filtran por el miembro que llama; la
+//    notificación de otra persona responde 404, igual que una que no existe.
+//  - NO SE AVISA DE LO QUE NO SE PUEDE VER: quien no tiene acceso al módulo del aviso no lo
+//    recibe, y si lo pierde después deja de verlo.
+//
+// Los canales `PUSH` y `EMAIL` no existen todavía: `pushStatus` y `emailStatus` quedan en
+// `SKIPPED` (su valor por defecto).
+
+export class NotificationError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "NotificationError";
+  }
+}
+
+/** Retención de la bandeja (RF-NUC-90): 90 días. */
+export const NOTIFICATION_RETENTION_MS = 90 * 24 * 60 * 60_000;
+
+/**
+ * Valor de un parámetro del texto. Un miembro se guarda por su identificador (`{ member }`) y
+ * se resuelve al leer con el nombre que tenga entonces (un miembro anonimizado deja de
+ * aparecer con su nombre); un texto traducible, por su clave (`{ i18n }`). NUNCA tokens,
+ * contraseñas, correos ni otros secretos: los parámetros se guardan y se sirven tal cual.
+ */
+export type NotificationParam = string | number | { i18n: string } | { member: string };
+
+export interface NotifyInput {
+  /** `<ownerId>.<suceso>`, p. ej. `expenses.settlement.requested`. */
+  type: string;
+  /** Identificadores de miembro, o `"all"`: todos los miembros activos con cuenta salvo el autor. */
+  recipients: readonly string[] | "all";
+  titleKey: string;
+  bodyKey: string;
+  params?: Record<string, NotificationParam>;
+  /** Entidad a la que lleva el aviso. */
+  ref?: EntityRef;
+  /** Con la misma clave y el mismo destinatario solo existe UNA notificación (RF-NUC-96). */
+  dedupeKey?: string;
+}
+
+/** Quién avisa, cuando no hay `HouseholdContext` (el canje de una invitación). */
+export interface NotifySource {
+  householdId: string;
+  /** Cliente acotado al hogar, DENTRO de la transacción de la escritura. */
+  db: TenantDb;
+  /** Miembro autor de la acción: no recibe su propio aviso con `recipients: "all"`. */
+  actorMemberId: string | null;
+  now: Date;
+}
+
+export interface NotificationsConfig {
+  descriptors?: readonly ModuleDescriptor[];
+  /** Módulos retirados de la instancia (`FOGARR_DISABLED_MODULES`): no avisan. */
+  disabledModules?: readonly ModuleId[];
+  /** ¿Existe la clave en los mensajes de `es`? Sin ella no se comprueban las claves. */
+  hasMessage?: (key: string) => boolean;
+}
+
+let config: Required<Pick<NotificationsConfig, "descriptors" | "disabledModules">> & Pick<NotificationsConfig, "hasMessage"> = {
+  descriptors: [],
+  disabledModules: [],
+};
+
+/** La llama `src/bootstrap.ts` una vez, con los descriptores del registro y los textos. */
+export function configureNotifications(next: NotificationsConfig): void {
+  config = {
+    descriptors: next.descriptors ?? [],
+    disabledModules: next.disabledModules ?? [],
+    ...(next.hasMessage ? { hasMessage: next.hasMessage } : {}),
+  };
+}
+
+const TYPE_PATTERN = /^[a-z]+(\.[A-Za-z][A-Za-z0-9]*)+$/;
+const KEY_PATTERN = /^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z0-9_]+)+$/;
+const MAX_TEXT_PARAM = 200;
+const MAX_DEDUPE_KEY = 200;
+
+/** Propietario de un tipo de aviso: su primer segmento (`expenses.settlement.requested` → `expenses`). */
+const ownerOf = (type: string) => type.slice(0, type.indexOf("."));
+
+/** Módulos de los que depende ver un aviso: el propietario del tipo y el de la entidad. */
+function modulesOf(type: string, refModule: string | null | undefined): ModuleId[] {
+  const modules = new Set<ModuleId>();
+  const owner = ownerOf(type);
+  if (isModuleId(owner)) modules.add(owner);
+  if (refModule && isModuleId(refModule)) modules.add(refModule);
+  return [...modules];
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function assertValid(input: NotifyInput): void {
+  const owner = ownerOf(input.type);
+  if (!TYPE_PATTERN.test(input.type) || (owner !== "core" && !isModuleId(owner))) {
+    throw new NotificationError(`Tipo de notificación no válido: ${input.type}`);
+  }
+  for (const key of [input.titleKey, input.bodyKey]) {
+    if (!KEY_PATTERN.test(key)) throw new NotificationError("El título y el cuerpo de una notificación son claves i18n, no texto");
+    if (config.hasMessage && !config.hasMessage(key)) throw new NotificationError(`Clave i18n de notificación sin texto en «es»: ${key}`);
+  }
+  // Solo el nombre del parámetro llega al mensaje: su valor, nunca.
+  for (const [name, value] of Object.entries<unknown>(input.params ?? {})) {
+    const valid =
+      typeof value === "number"
+        ? Number.isFinite(value)
+        : typeof value === "string"
+          ? value.length <= MAX_TEXT_PARAM
+          : isRecord(value) && Object.keys(value).length === 1 && (typeof value["member"] === "string" || typeof value["i18n"] === "string");
+    if (!valid) throw new NotificationError(`Parámetro de notificación no válido: ${name}`);
+  }
+  if (input.dedupeKey !== undefined && (input.dedupeKey.length === 0 || input.dedupeKey.length > MAX_DEDUPE_KEY)) {
+    throw new NotificationError("dedupeKey no válida");
+  }
+}
+
+/**
+ * Crea una notificación por destinatario desde un origen explícito. Solo para servicios del
+ * núcleo que escriben sin contexto de hogar; el resto usa `notify(ctx, …)`.
+ */
+export async function notifyFrom(source: NotifySource, input: NotifyInput): Promise<void> {
+  assertValid(input);
+  const { db, now } = source;
+
+  // Solo miembros ACTIVOS CON CUENTA de este hogar (RF-NUC-32): un identificador de otro
+  // hogar, de un miembro sin cuenta o de alguien que ya salió no recibe nada.
+  const members = await db.selectFrom("core_member").select("id").where("status", "=", "ACTIVE").where("userId", "is not", null).execute();
+  let recipients = members.map((member) => member.id);
+  if (input.recipients === "all") {
+    // El autor no recibe la notificación de su propia acción (RF-NUC-96).
+    recipients = recipients.filter((id) => id !== source.actorMemberId);
+  } else {
+    const wanted = new Set(input.recipients);
+    recipients = recipients.filter((id) => wanted.has(id));
+  }
+
+  const modules = modulesOf(input.type, input.ref?.moduleId);
+  if (modules.length > 0 && recipients.length > 0) {
+    // Un módulo desactivado en el hogar o retirado de la instancia no avisa a nadie (RF-NUC-58).
+    if (modules.some((moduleId) => config.disabledModules.includes(moduleId))) return;
+    const enabled = await db.selectFrom("core_household_module").select("moduleId").where("moduleId", "in", modules).where("enabled", "=", true).execute();
+    if (enabled.length < modules.length) return;
+    // Quien no tiene acceso al módulo (`NONE`) no recibe sus avisos (RF-NUC-36).
+    const denied = await db
+      .selectFrom("core_member_module_access")
+      .select("memberId")
+      .where("moduleId", "in", modules)
+      .where("access", "=", "NONE")
+      .execute();
+    const excluded = new Set(denied.map((row) => row.memberId));
+    recipients = recipients.filter((id) => !excluded.has(id));
+  }
+  if (recipients.length === 0) return;
+
+  // Sin duplicados (RF-NUC-96): el índice único parcial (hogar, destinatario, dedupeKey)
+  // decide; dos llamadas simultáneas dejan una sola fila.
+  await db
+    .insertInto("core_notification")
+    .values(
+      recipients.map((recipientMemberId) => ({
+        id: createId(),
+        recipientMemberId,
+        type: input.type,
+        titleKey: input.titleKey,
+        bodyKey: input.bodyKey,
+        params: jsonb(input.params ?? {}),
+        refModule: input.ref?.moduleId ?? null,
+        refType: input.ref?.entityType ?? null,
+        refId: input.ref?.entityId ?? null,
+        dedupeKey: input.dedupeKey ?? null,
+        createdAt: now,
+      })),
+    )
+    .onConflict((conflict) => conflict.doNothing())
+    .execute();
+}
+
+/**
+ * Avisa a miembros del hogar (02-arquitectura-modular.md, apartado 6.5). Se llama DENTRO de la
+ * transacción de la escritura, pasando su cliente en `tx`:
+ *
+ *   await ctx.db.transaction(async (tx) => {
+ *     await tx.insertInto("expenses_settlement").values(…).execute();
+ *     await notify(ctx, { type: "expenses.settlement.requested", recipients: [memberId], … }, { tx });
+ *   });
+ *
+ * Sin `tx` usa `ctx.db`: el aviso no es atómico con la escritura. `titleKey` y `bodyKey` son
+ * claves i18n con texto en `es`; los parámetros nunca llevan secretos.
+ */
+export async function notify(ctx: HouseholdContext, input: NotifyInput, options: { tx?: TenantDb } = {}): Promise<void> {
+  await notifyFrom({ householdId: ctx.householdId, db: options.tx ?? ctx.db, actorMemberId: ctx.member.id, now: ctx.now }, input);
+}
+
+// ---------------------------------------------------------------------------------------
+// Bandeja
+
+export interface ReadNotificationsOptions {
+  /** Traduce una clave i18n al idioma de la petición (el servidor compone el texto). */
+  translate: (key: string, params?: Record<string, string | number>) => string;
+}
+
+const COLUMNS = ["id", "type", "titleKey", "bodyKey", "params", "refModule", "refType", "refId", "readAt", "createdAt"] as const;
+
+/** Destino de los avisos del núcleo, relativo a `/h/{householdId}`. */
+const CORE_PATHS: Record<string, string> = { member: "/settings/members", household: "/settings" };
+
+function pathOf(householdId: string, ref: EntityRef | null): string | null {
+  if (!ref) return null;
+  const relative =
+    ref.moduleId === "core"
+      ? CORE_PATHS[ref.entityType]
+      : config.descriptors
+          .find((descriptor) => descriptor.id === ref.moduleId)
+          ?.entities.find((entity) => entity.type === ref.entityType)
+          ?.href(ref.entityId);
+  return relative === undefined ? null : `/h/${householdId}${relative}`;
+}
+
+/** Módulos cuyos avisos no ve este miembro: inactivos en el hogar o con acceso `NONE`. */
+const hiddenModulesOf = (ctx: HouseholdContext) => MODULE_IDS.filter((moduleId) => !ctx.canAccessModule(moduleId));
+
+/** Mis notificaciones visibles en el hogar: ÚNICO filtro de todas las lecturas y del marcado. */
+function mine(ctx: HouseholdContext, db: TenantDb = ctx.db) {
+  let query = db.selectFrom("core_notification").where("recipientMemberId", "=", ctx.member.id);
+  for (const hidden of hiddenModulesOf(ctx)) {
+    query = query.where("type", "not like", `${hidden}.%`).where((eb) => eb.or([eb("refModule", "is", null), eb("refModule", "<>", hidden)]));
+  }
+  return query;
+}
+
+interface NotificationRow {
+  id: string;
+  type: string;
+  titleKey: string;
+  bodyKey: string;
+  params: unknown;
+  refModule: string | null;
+  refType: string | null;
+  refId: string | null;
+  readAt: Date | null;
+  createdAt: Date;
+}
+
+async function render(ctx: HouseholdContext, rows: readonly NotificationRow[], { translate }: ReadNotificationsOptions): Promise<(row: NotificationRow) => Notification> {
+  // Nombres ACTUALES de los miembros que aparecen en los textos, de una vez.
+  const memberIds = new Set<string>();
+  for (const row of rows) {
+    for (const value of Object.values(isRecord(row.params) ? row.params : {})) {
+      if (isRecord(value) && typeof value["member"] === "string") memberIds.add(value["member"]);
+    }
+  }
+  const members = memberIds.size === 0 ? [] : await ctx.db.selectFrom("core_member").select(["id", "displayName"]).where("id", "in", [...memberIds]).execute();
+  const names = new Map(members.map((member) => [member.id, member.displayName]));
+
+  const resolve = (param: unknown): string | number => {
+    if (typeof param === "string" || typeof param === "number") return param;
+    if (!isRecord(param)) return "";
+    if (typeof param["i18n"] === "string") return translate(param["i18n"]);
+    if (typeof param["member"] === "string") return names.get(param["member"]) ?? translate("core.member.former");
+    return "";
+  };
+
+  return (row) => {
+    const params = Object.fromEntries(Object.entries(isRecord(row.params) ? row.params : {}).map(([key, value]) => [key, resolve(value)]));
+    const title = translate(row.titleKey, params);
+    const body = translate(row.bodyKey, params);
+    const owner = ownerOf(row.type);
+    const ref: EntityRef | null =
+      row.refModule && row.refType && row.refId && (row.refModule === "core" || isModuleId(row.refModule))
+        ? { moduleId: row.refModule, entityType: row.refType, entityId: row.refId }
+        : null;
+    return {
+      id: row.id,
+      type: row.type,
+      module: owner === "core" || isModuleId(owner) ? owner : "core",
+      // Un aviso cuyo texto ya no existe (una versión antigua) no enseña la clave cruda.
+      title: title === row.titleKey ? translate("core.notifications.fallbackTitle") : title,
+      body: body === row.bodyKey ? "" : body,
+      path: pathOf(ctx.householdId, ref),
+      ref,
+      readAt: instantFromDb(row.readAt),
+      createdAt: instantFromDb(row.createdAt),
+    };
+  };
+}
+
+/**
+ * Mi bandeja en el hogar, de la notificación más reciente a la más antigua, paginada por
+ * cursor (`contract.core.notifications.list`). Título y cuerpo salen ya traducidos.
+ */
+export async function listNotifications(ctx: HouseholdContext, input: NotificationListInput, options: ReadNotificationsOptions): Promise<Page<Notification>> {
+  requirePermission(ctx, "core.notification.read");
+  let query = mine(ctx).select(COLUMNS);
+  if (input.unread) query = query.where("readAt", "is", null);
+  const rows = await keysetPage(query, {
+    table: "core_notification",
+    orderBy: [
+      { column: "createdAt", direction: "desc" },
+      { column: "id", direction: "desc" },
+    ],
+    query: input,
+  }).execute();
+  return toPage(rows, input, await render(ctx, rows, options));
+}
+
+/** Una notificación MÍA (`contract.core.notifications.get`); la de otra persona, 404. */
+export async function getNotification(ctx: HouseholdContext, notificationId: string, options: ReadNotificationsOptions): Promise<Notification> {
+  requirePermission(ctx, "core.notification.read");
+  const row = await mine(ctx).select(COLUMNS).where("id", "=", notificationId).executeTakeFirst();
+  if (!row) throw new NotFoundError("Notificación no encontrada");
+  return (await render(ctx, [row], options))(row);
+}
+
+async function unreadOf(ctx: HouseholdContext, db: TenantDb = ctx.db): Promise<number> {
+  const row = await mine(ctx, db)
+    .select((eb) => eb.fn.countAll().as("count"))
+    .where("readAt", "is", null)
+    .executeTakeFirst();
+  return Number(row?.count ?? 0);
+}
+
+/** Mis notificaciones sin leer en el hogar: el contador de la campana (RF-NUC-63). */
+export async function countUnreadNotifications(ctx: HouseholdContext): Promise<{ count: number }> {
+  requirePermission(ctx, "core.notification.read");
+  return { count: await unreadOf(ctx) };
+}
+
+/**
+ * Marca como leídas las notificaciones indicadas o, sin `ids`, todas las mías del hogar
+ * («Marcar todo como leído»). Con `ids`, si alguna no es mía (o no existe) responde 404 y no
+ * marca ninguna. Repetirlo es inocuo: una ya leída conserva su `readAt`.
+ */
+export async function markNotificationsRead(ctx: HouseholdContext, input: NotificationMarkReadInput): Promise<NotificationMarkReadOutput> {
+  requirePermission(ctx, "core.notification.read");
+  return ctx.db.transaction(async (tx) => {
+    let ids: string[];
+    if (input.ids) {
+      const wanted = [...new Set(input.ids)];
+      const found = await mine(ctx, tx).select(["id", "readAt"]).where("id", "in", wanted).execute();
+      if (found.length !== wanted.length) throw new NotFoundError("Notificación no encontrada");
+      ids = found.filter((row) => row.readAt === null).map((row) => row.id);
+    } else {
+      ids = (await mine(ctx, tx).select("id").where("readAt", "is", null).execute()).map((row) => row.id);
+    }
+    let marked = 0;
+    if (ids.length > 0) {
+      const result = await tx
+        .updateTable("core_notification")
+        .set({ readAt: ctx.now })
+        .where("recipientMemberId", "=", ctx.member.id)
+        .where("id", "in", ids)
+        .where("readAt", "is", null)
+        .executeTakeFirst();
+      marked = Number(result.numUpdatedRows);
+    }
+    return { marked, unreadCount: await unreadOf(ctx, tx) };
+  });
+}
+
+/**
+ * Hogares en los que el usuario tiene notificaciones sin leer: el punto del selector de
+ * hogares (RF-NUC-90). No hay contexto de hogar: lee con el Kysely sin acotar, con el
+ * `userId` a mano, y aplica la misma regla de visibilidad por módulo que la bandeja.
+ */
+export async function householdsWithUnread(userId: string): Promise<Set<string>> {
+  const root = getRootDb();
+  const rows = await root
+    .selectFrom("core_notification as n")
+    .innerJoin("core_member as m", (join) => join.onRef("m.householdId", "=", "n.householdId").onRef("m.id", "=", "n.recipientMemberId"))
+    .where("m.userId", "=", userId)
+    .where("m.status", "=", "ACTIVE")
+    .where("n.readAt", "is", null)
+    .select(["n.householdId", "n.recipientMemberId", "n.type", "n.refModule"])
+    .distinct()
+    .execute();
+  const result = new Set<string>();
+  const pending = rows.filter((row) => {
+    if (modulesOf(row.type, row.refModule).length > 0) return true;
+    result.add(row.householdId);
+    return false;
+  });
+  if (pending.length === 0) return result;
+
+  const householdIds = [...new Set(pending.map((row) => row.householdId))];
+  const memberIds = [...new Set(pending.map((row) => row.recipientMemberId))];
+  const [enabledRows, deniedRows] = await Promise.all([
+    root.selectFrom("core_household_module").select(["householdId", "moduleId"]).where("householdId", "in", householdIds).where("enabled", "=", true).execute(),
+    root
+      .selectFrom("core_member_module_access")
+      .select(["householdId", "memberId", "moduleId"])
+      .where("householdId", "in", householdIds)
+      .where("memberId", "in", memberIds)
+      .where("access", "=", "NONE")
+      .execute(),
+  ]);
+  const known = new Set(config.descriptors.map((descriptor) => descriptor.id));
+  const enabled = new Set(enabledRows.map((row) => `${row.householdId}:${row.moduleId}`));
+  const denied = new Set(deniedRows.map((row) => `${row.householdId}:${row.memberId}:${row.moduleId}`));
+  for (const row of pending) {
+    const visible = modulesOf(row.type, row.refModule).every(
+      (moduleId) =>
+        known.has(moduleId) &&
+        !config.disabledModules.includes(moduleId) &&
+        enabled.has(`${row.householdId}:${moduleId}`) &&
+        !denied.has(`${row.householdId}:${row.recipientMemberId}:${moduleId}`),
+    );
+    if (visible) result.add(row.householdId);
+  }
+  return result;
+}
+
+/**
+ * Retención de la bandeja (RF-NUC-90): borra las notificaciones de más de 90 días, leídas o
+ * no, de TODA la instancia. Lo ejecuta el trabajo `core.maintenance.cleanup`.
+ */
+export async function pruneNotifications(now: Date): Promise<number> {
+  const rows = await getRootDb()
+    .deleteFrom("core_notification")
+    .where("createdAt", "<", new Date(now.getTime() - NOTIFICATION_RETENTION_MS))
+    .returning("id")
+    .execute();
+  return rows.length;
+}

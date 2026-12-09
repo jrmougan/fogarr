@@ -2,6 +2,18 @@
 
 Dentro de `/api/v1` solo se admiten cambios aditivos (`docs/arquitectura/05-clientes-y-api.md`, apartado 3.2). Cada cambio del contrato sube `API_REVISION` (`src/revision.ts`), se anota aquí y regenera `openapi.json` (`pnpm api:generate`). Al publicar una versión se guarda la instantánea `snapshots/v1-r<N>.json`.
 
+## Revisión 9 (sin publicar)
+
+Notificaciones, canal `IN_APP` (`docs/cambios/2026-12-09-notificaciones-en-la-web.md`). `H` = `/api/v1/households/{householdId}`. Las cuatro rutas exigen `core.notification.read` (todos los roles; vale con el hogar archivado) y tratan SOLO las notificaciones del miembro que llama:
+
+- `core.notifications.list` — `GET H/notifications?cursor&limit&unread`: `{ items, nextCursor }`, de la más reciente a la más antigua. Cada notificación: `{ id, type, module, title, body, path: string | null, ref: { moduleId, entityType, entityId } | null, readAt: string | null, createdAt }`. `title` y `body` llegan traducidos al idioma de la petición; `path` es la ruta de destino (`/h/{householdId}/…`). `unread=true` deja solo las no leídas. No se enseñan las de un módulo inactivo o al que el miembro no tiene acceso.
+- `core.notifications.unreadCount` — `GET H/notifications/unread-count`: `{ count }`.
+- `core.notifications.get` — `GET H/notifications/{notificationId}`: una notificación; 404 si no existe o es de otra persona (la misma respuesta).
+- `core.notifications.markRead` — `POST H/notifications/read` con `{ ids? }` (de 1 a 100; sin `ids`, todas): `{ marked, unreadCount }`. Si algún identificador no es del miembro, 404 y no se marca ninguna. Repetirlo es inocuo.
+- `core.households.list` devuelve además `hasUnreadNotifications` (`boolean`, opcional) en cada hogar. `core.households.create` no lo trae.
+- Permiso nuevo en `households.get.permissions`: `core.notification.read`.
+- No hay rutas para crear, editar o borrar notificaciones. No se publican `notificationPreferences.*` ni nada de push.
+
 ## Revisión 8 (sin publicar)
 
 Eventos y actividad (`docs/cambios/2026-12-09-eventos-y-actividad.md`). `H` = `/api/v1/households/{householdId}`:

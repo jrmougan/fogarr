@@ -237,19 +237,39 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   los efectos de una baja sobre recordatorios, feeds y claves. Las escrituras
   emiten ya sus eventos, pero nada reacciona a ellos. `meta.features.ephemeral` es siempre `false` y crear `EPHEMERAL`
   responde 403 aunque `FOGARR_EPHEMERAL_ENABLED` valga `true`. En la web el selector es una
-  página (no una hoja) y la cabecera no tiene búsqueda ni campana. El hogar de muestra
+  página (no una hoja) y la cabecera no tiene búsqueda (la campana sí existe). El hogar de muestra
   (`/h/preview`) ya no existe en la web; la aplicación conserva el suyo.
 - **Invitaciones y registro**: existen (API revisión 4; web: `/h/{id}/settings/invites`,
   `/i/{token}`, `/register` y «Tengo una invitación»). El token solo se guarda como sha256
   y el enlace se copia a mano: NO se envía por correo (RF-NUC-49). Faltan también: vincular
-  una cuenta a un miembro sin cuenta (`claimMemberId`, RF-NUC-33), la clase `GUEST`, el
-  aviso a los administradores, la bienvenida tras unirse y
+  una cuenta a un miembro sin cuenta (`claimMemberId`, RF-NUC-33), la clase `GUEST`, la bienvenida tras unirse y
   aceptar invitaciones desde la aplicación. `/i/{token}` lleva el token en la URL de la web:
   un proxy inverso que registre rutas lo verá (el servidor solo registra `/api/*`).
 - Servicios del núcleo sin implementar: tiempo real, sincronización, recordatorios,
-  notificaciones, calendario, costes, búsqueda, MCP (`/api/mcp` responde 404),
+  calendario, costes, búsqueda, MCP (`/api/mcp` responde 404),
   idempotencia GENERAL (solo la subida de adjuntos) y el límite de peticiones GENERAL (`@/core/rate-limit` solo lo aplican hoy
   el inicio de sesión, el asistente, el registro, la vista previa y el canje de invitaciones y la subida de adjuntos).
+- **Notificaciones** (`@/core/notifications`, API revisión 9;
+  `docs/cambios/2026-12-09-notificaciones-en-la-web.md`): SOLO el canal `IN_APP`.
+  `notify(ctx, input, { tx })` se llama DENTRO de la transacción de la escritura
+  (`notifyFrom` en los servicios del núcleo sin contexto de hogar) y crea una fila de
+  `core_notification` por destinatario activo con cuenta; con `recipients: "all"` el autor
+  no recibe la suya; `dedupeKey` no duplica (índice único parcial). Se guardan claves i18n
+  y parámetros (`notify` rechaza una clave sin texto en `es`; un miembro va como
+  `{ member: id }`, nunca su nombre) y el texto se traduce al servir, al idioma de la
+  petición. Quien no tiene acceso al módulo del aviso ni lo recibe ni lo ve. La bandeja es
+  propia: `notifications.list`, `.get`, `.unreadCount` y `.markRead`
+  (`core.notification.read`); la de otra persona responde 404. `households.list` trae
+  `hasUnreadNotifications`. Web: campana con contador en la cabecera del hogar (sondeo cada
+  60 s y al volver a la ventana, sin tiempo real), bandeja en `/h/{id}/notifications` y
+  punto en el selector de hogares. Retención de 90 días en `core.maintenance.cleanup`.
+  ÚNICO aviso que se emite: «nuevo miembro» a `OWNER` y `ADMIN` al unirse alguien por
+  invitación (RF-NUC-48); ningún módulo llama a `notify`. Faltan: push (RF-NUC-91), correo
+  (RF-NUC-92), preferencias (RF-NUC-94; `core_notification_preference` no se lee),
+  `core.notifications.deliver`, la hoja desplegable de la campana (hoy es un enlace a la
+  página), la aplicación y los demás avisos del núcleo (dependen de recordatorios,
+  exportaciones y hogares efímeros). Cuatro decisiones PENDIENTES DE CONFIRMAR en la
+  propuesta.
 - **Eventos y actividad** (`@/core/events`, `@/core/activity`, API revisión 8;
   `docs/decisiones/0010-bus-de-eventos.md`): `emit(ctx, nombre, payload, { tx })` se llama
   DENTRO de la transacción de la escritura (`emitFrom` en los servicios del núcleo sin
@@ -325,7 +345,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   sin recarga automática cuando falla la carga de un fragmento tras una actualización; un único bloque de JavaScript inicial de unos 680 kB sin trocear por
   biblioteca.
 - Aplicación: la base SQLite local (`core/db`) no la abre nadie todavía.
-- Trazabilidad: `pnpm spec:check` da 51 de 439 (todos del núcleo). El informe cuenta
+- Trazabilidad: `pnpm spec:check` da 53 de 439 (todos del núcleo). El informe cuenta
   «tiene al menos una prueba»: la mayoría de esos requisitos están cubiertos solo en parte
   y sus pruebas lo dicen entre paréntesis en el título (`RF-NUC-24 (sin moneda): …`).
   Política de IA para contribuciones y formularios de incidencias: no existen; se añadirán

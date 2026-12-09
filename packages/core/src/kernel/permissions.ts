@@ -25,6 +25,9 @@ export const CORE_PERMISSIONS: PermissionDef[] = [
   { key: "core.reminder.update", labelKey: "core.perm.reminderUpdate", minRole: "MEMBER" },
   { key: "core.activity.read", labelKey: "core.perm.activityRead", minRole: "LIMITED" },
   { key: "core.calendar.read", labelKey: "core.perm.calendarRead", minRole: "LIMITED" },
+  // «Ver y marcar mis notificaciones»: la bandeja es propia; marcar como leída va con la
+  // misma clave (acaba en `read`, así que vale también con el hogar archivado).
+  { key: "core.notification.read", labelKey: "core.perm.notificationRead", minRole: "GUEST" },
 ];
 
 /** Propietario de una clave de permiso: su primer segmento. */

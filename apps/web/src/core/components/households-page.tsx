@@ -26,7 +26,14 @@ function HouseholdList({ title, items, testId }: { title: string; items: readonl
                 {household.icon ?? <Icon name="House" />}
               </span>
               <span className="flex flex-1 flex-col">
-                <span className="font-medium">{household.name}</span>
+                <span className="flex items-center gap-2 font-medium">
+                  {household.name}
+                  {household.hasUnreadNotifications ? (
+                    <span className="size-2 rounded-full bg-danger" title={t("core.notifications.householdUnread")} data-testid="household-unread">
+                      <span className="sr-only">{t("core.notifications.householdUnread")}</span>
+                    </span>
+                  ) : null}
+                </span>
                 <span className="text-sm text-muted">
                   {t(`core.household.type.${household.type}`)} · {t("core.household.memberCount", { count: household.memberCount })} ·{" "}
                   {t(`core.member.roles.${household.role}`)}

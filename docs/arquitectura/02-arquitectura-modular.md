@@ -898,11 +898,18 @@ listUpcoming(ctx, range: { from: string; to: string }, filter?): Promise<Reminde
 notify(ctx, input: {
   type: string;                       // "<ownerId>.<suceso>", p. ej. "expenses.settlement.requested"
   recipients: string[] | "all";       // memberIds
-  titleKey: string; bodyKey: string; params?: Record<string, string | number>;  // se traduce al idioma de cada destinatario
+  titleKey: string; bodyKey: string;  // claves i18n con texto en `es`; se traducen al servir
+  params?: Record<string, string | number | { member: string } | { i18n: string }>;
   ref?: EntityRef;                    // para el enlace de destino
   dedupeKey?: string;
-}): Promise<void>
+}, options?: { tx?: TenantDb }): Promise<void>
 ```
+
+- **Dentro de la transacción de la escritura**, como `emit` (6.11): se pasa su cliente en `tx` y, si la escritura se deshace, el aviso no existe. Los servicios del núcleo sin contexto de hogar usan `notifyFrom(origen, input)`.
+- Destinatarios: solo miembros **activos con cuenta** del hogar; un identificador de otro hogar o de un miembro sin cuenta se ignora. Con `"all"`, todos menos el autor. Quien no tiene acceso al módulo del aviso (el propietario de `type` o el de `ref`) no lo recibe, y un módulo desactivado no avisa a nadie; la bandeja aplica la misma regla al leer.
+- Se guardan **claves y parámetros**, nunca texto: `notify` rechaza una clave que no exista en `es`. Un nombre de persona no se guarda: el parámetro `{ member: memberId }` se resuelve al leer con el nombre que tenga entonces (igual que la actividad, `0010`, punto 5), y `{ i18n: clave }`, con el idioma del lector. Los parámetros nunca llevan tokens, correos ni secretos.
+- `dedupeKey`: índice único parcial `(householdId, recipientMemberId, dedupeKey)` e inserción con `ON CONFLICT DO NOTHING`; dos llamadas simultáneas dejan una fila.
+- Estado: existe el canal `IN_APP` (bandeja, contador, marcar como leída; retención de 90 días en `core.maintenance.cleanup`). `PUSH`, `EMAIL`, las preferencias y `core.notifications.deliver` no existen todavía; lo que sigue sobre ellos es diseño.
 
 - Canales: `IN_APP` (siempre; tabla `core_notification`, con `readAt`; se ve en la web y en la aplicación), `PUSH` (notificación nativa de Android/iOS a cada dispositivo emparejado del destinatario con *token* push en `core_device`), `EMAIL` (si hay SMTP configurado). La web no tiene push de navegador.
 - El destino de una notificación es una **ruta** (`/h/{householdId}/...`, derivada de `ref` con el `href` del descriptor) válida en web y en aplicación.

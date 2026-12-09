@@ -2,6 +2,7 @@ import { getRootDb } from "@/core/db/root";
 import { cleanupDevices } from "@/core/devices";
 import { defineJob } from "@/core/jobs";
 import { logger } from "@/core/kernel";
+import { pruneNotifications } from "@/core/notifications";
 
 /**
  * Las ventanas de `core_rate_limit` dejan de contar cuando ya no solapan con la ventana
@@ -22,6 +23,8 @@ export interface CleanupResult {
   /** Dispositivos revocados por 90 días sin uso. */
   idleDevices: number;
   refreshHistory: number;
+  /** Notificaciones de más de 90 días (RF-NUC-90). */
+  notifications: number;
 }
 
 /**
@@ -33,7 +36,8 @@ export interface CleanupResult {
  * se rechaza igual que uno inexistente), así que repetirla o interrumpirla es inocuo.
  *
  * Además borra los códigos de emparejamiento vencidos y REVOCA los dispositivos con 90 días
- * sin uso (`cleanupDevices`; RF-NUC-156).
+ * sin uso (`cleanupDevices`; RF-NUC-156), y borra las notificaciones de más de 90 días
+ * (`pruneNotifications`; RF-NUC-90).
  *
  * TODO(core): exportaciones caducadas, cuando exista ese servicio.
  */
@@ -56,7 +60,8 @@ export async function runCleanup(now: Date): Promise<CleanupResult> {
       .returning("key")
       .execute(),
   );
-  return { rateLimitWindows, sessions, verifications, idempotencyKeys, ...(await cleanupDevices(now)) };
+  const notifications = await pruneNotifications(now);
+  return { rateLimitWindows, sessions, verifications, idempotencyKeys, notifications, ...(await cleanupDevices(now)) };
 }
 
 /** Trabajo `core.maintenance.cleanup`: cada hora, en el minuto 17. */

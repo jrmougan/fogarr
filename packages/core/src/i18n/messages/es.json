@@ -106,7 +106,8 @@
       "reminderComplete": "Completar recordatorios",
       "reminderUpdate": "Editar recordatorios",
       "activityRead": "Ver la actividad",
-      "calendarRead": "Ver el calendario"
+      "calendarRead": "Ver el calendario",
+      "notificationRead": "Ver mis notificaciones"
     },
     "web": {
       "apiDocs": "Documento OpenAPI",
@@ -363,6 +364,24 @@
       "invalidTitle": "Este enlace no sirve",
       "invalid": "A la dirección le faltan datos o no son válidos. Vuelve a la aplicación de fogarr y empieza otra vez",
       "canceled": "No se ha vinculado nada. Ya puedes cerrar esta página"
+    },
+    "notifications": {
+      "title": "Notificaciones",
+      "open": "Notificaciones",
+      "openUnread": "Notificaciones: {count, plural, one {# sin leer} other {# sin leer}}",
+      "empty": "No tienes notificaciones",
+      "emptyHint": "Aquí verás los avisos de este hogar",
+      "retention": "Las notificaciones se conservan 90 días",
+      "markAllRead": "Marcar todo como leído",
+      "markRead": "Marcar como leída",
+      "unread": "Sin leer",
+      "loadMore": "Ver más",
+      "householdUnread": "Tiene notificaciones sin leer",
+      "fallbackTitle": "Aviso nuevo",
+      "memberJoined": {
+        "title": "Nuevo miembro",
+        "body": "{name} se ha unido al hogar"
+      }
     },
     "activity": {
       "fallback": "Actividad registrada",

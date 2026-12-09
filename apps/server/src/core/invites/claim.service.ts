@@ -17,6 +17,7 @@ import { tenantDb, type DB } from "@/core/db";
 import { getRootDb } from "@/core/db/root";
 import { emitFrom } from "@/core/events";
 import type { Actor } from "@/core/kernel";
+import { notifyFrom } from "@/core/notifications";
 import { clientKey, consumeRateLimit, INVITE_CLAIM_RULE, INVITE_PREVIEW_RULE } from "@/core/rate-limit";
 import { inviteStatusOf, type InviteCreator } from "./invites.service";
 import { lookupHashOf, sameHash } from "./token";
@@ -215,6 +216,21 @@ export async function admitMember(admission: InviteAdmission, member: { userId: 
     { memberId, role, via: "invite" },
     { ref: { moduleId: "core", entityType: "member", entityId: memberId }, summaryParams: { name: { member: memberId } } },
   );
+  // Aviso a quienes administran el hogar (RF-NUC-48), en la misma transacción: si la unión
+  // se deshace, no hay aviso. Quien se une no recibe el suyo aunque entre como `ADMIN`. El
+  // nombre no se guarda: se resuelve al leer la bandeja.
+  const admins = await db.selectFrom("core_member").select("id").where("status", "=", "ACTIVE").where("role", "in", ["OWNER", "ADMIN"]).execute();
+  await notifyFrom(
+    { householdId: admission.householdId, db, actorMemberId: memberId, now },
+    {
+      type: "core.member.joined",
+      recipients: admins.map((admin) => admin.id).filter((id) => id !== memberId),
+      titleKey: "core.notifications.memberJoined.title",
+      bodyKey: "core.notifications.memberJoined.body",
+      params: { name: { member: memberId } },
+      ref: { moduleId: "core", entityType: "member", entityId: memberId },
+    },
+  );
 }
 
 /**
@@ -229,10 +245,7 @@ export async function admitMember(admission: InviteAdmission, member: { userId: 
  *  - quien salió del hogar recupera su misma fila; quien fue expulsado, solo con una
  *    invitación creada después de su expulsión (RF-NUC-40).
  *
- * `admitMember` emite `core.member.joined` en la misma transacción.
- *
- * TODO(core/notifications): notificar a `OWNER` y `ADMIN` cuando existan las notificaciones
- * (RF-NUC-48).
+ * `admitMember` emite `core.member.joined` y avisa a `OWNER` y `ADMIN` en la misma transacción.
  */
 export async function claimInvite(token: string, actor: Actor, options: ClaimInviteOptions): Promise<InviteClaim> {
   const userId = actor.userId;
