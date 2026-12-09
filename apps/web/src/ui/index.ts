@@ -2,4 +2,12 @@
 export { Button, type ButtonProps } from "./button";
 export { Card } from "./card";
 export { cn } from "./cn";
+export {
+  CheckboxField,
+  SelectField,
+  TextField,
+  type CheckboxFieldProps,
+  type SelectFieldProps,
+  type TextFieldProps,
+} from "./field";
 export { Icon, ICON_NAMES } from "./icon";

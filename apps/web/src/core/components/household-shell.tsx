@@ -1,8 +1,11 @@
-import { Link } from "@tanstack/react-router";
-import type { ReactNode } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { Link, useNavigate } from "@tanstack/react-router";
+import { useState, type ReactNode } from "react";
 import { useTranslations } from "use-intl";
 import { moduleNavigation, visibleNavigation, type HouseholdView, type WebRegistry } from "@/core/household";
-import { Icon } from "@/ui";
+import { api } from "@/core/api";
+import { resetSession, signOut } from "@/core/auth";
+import { Button, Icon } from "@/ui";
 import { OfflineBanner } from "./offline-banner";
 
 const linkClass =
@@ -24,6 +27,21 @@ export function HouseholdShell({
   const t = useTranslations();
   const items = visibleNavigation(household, moduleNavigation(registry.descriptors));
   const params = { householdId: household.id };
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const [leaving, setLeaving] = useState(false);
+
+  async function leave(): Promise<void> {
+    setLeaving(true);
+    // La sesión se cierra en el servidor; si no se ha podido, seguimos dentro.
+    if (!(await signOut())) {
+      setLeaving(false);
+      return;
+    }
+    resetSession({ queryClient, api });
+    await navigate({ to: "/login", replace: true });
+  }
+
   return (
     <div className="mx-auto flex min-h-dvh max-w-5xl flex-col">
       <OfflineBanner />
@@ -31,9 +49,15 @@ export function HouseholdShell({
         <Link to="/" className="text-lg font-bold text-primary">
           {t("core.brand.name")}
         </Link>
-        <span className="text-sm text-muted" data-testid="household-name">
-          {household.name ?? t("core.household.preview")}
-        </span>
+        <div className="flex items-center gap-3">
+          <span className="text-sm text-muted" data-testid="household-name">
+            {household.name ?? t("core.household.preview")}
+          </span>
+          <Button variant="ghost" onClick={() => void leave()} disabled={leaving}>
+            <Icon name="LogOut" />
+            {t("core.auth.signOut")}
+          </Button>
+        </div>
       </header>
       {household.preview ? (
         <p className="border-b border-border bg-surface px-4 py-2 text-sm text-muted">

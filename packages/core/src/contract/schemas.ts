@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { MODULE_IDS } from "../kernel/entity-ref";
 import { HOUSEHOLD_STATUSES, HOUSEHOLD_TYPES, MEMBER_ROLES } from "../kernel/roles";
 import { openEnum } from "../lib/open-enum";
 
@@ -51,3 +52,72 @@ export const householdDetailSchema = z.object({
   permissions: z.array(z.string()),
 });
 export type HouseholdDetail = z.infer<typeof householdDetailSchema>;
+
+/** Longitud de la contraseña (03-tenancy-y-seguridad.md, 5.1): mínimo 10, sin reglas de composición. */
+export const PASSWORD_MIN_LENGTH = 10;
+export const PASSWORD_MAX_LENGTH = 128;
+
+/** Correo normalizado: sin espacios alrededor y en minúsculas (RF-NUC-10). */
+export const emailSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .max(254)
+  .pipe(z.email());
+
+/** `GET /api/v1/setup`: solo dice si falta completar el asistente; nunca cuántos usuarios hay. */
+export const setupStatusSchema = z.object({ required: z.boolean() });
+export type SetupStatus = z.infer<typeof setupStatusSchema>;
+
+/** `POST /api/v1/setup`: cuenta del administrador, su primer hogar y los módulos a activar. */
+/**
+ * Idiomas que admite el asistente: los de `@fogarr/core/i18n` (`LOCALES`). El contrato no
+ * importa `i18n`, así que la lista se repite aquí y `schemas.test.ts` comprueba que coincide.
+ */
+export const SETUP_LOCALES = ["es", "gl", "en"] as const;
+
+export const setupRunInputSchema = z.object({
+  name: z.string().trim().min(1).max(60),
+  email: emailSchema,
+  password: z.string().min(PASSWORD_MIN_LENGTH).max(PASSWORD_MAX_LENGTH),
+  household: z.object({
+    name: z.string().trim().min(1).max(60),
+    /** Zona horaria IANA, p. ej. "Europe/Madrid". */
+    timezone: z.string().min(1).max(64),
+    /** ISO 4217. */
+    currency: z.string().regex(/^[A-Z]{3}$/),
+    locale: z.enum(SETUP_LOCALES),
+  }),
+  /** Módulos del hogar `HOME`; si se omite, los que cada descriptor activa por defecto. */
+  modules: z.array(z.enum(MODULE_IDS)).max(MODULE_IDS.length).optional(),
+});
+export type SetupRunInput = z.infer<typeof setupRunInputSchema>;
+
+export const setupRunOutputSchema = z.object({
+  userId: z.string(),
+  /** El hogar `HOME` recién creado: la web entra en `/h/{householdId}`. */
+  householdId: z.string(),
+  personalHouseholdId: z.string(),
+});
+export type SetupRunOutput = z.infer<typeof setupRunOutputSchema>;
+
+/** `GET /api/v1/me`: el usuario de la sesión y los hogares en los que es miembro activo. */
+export const meSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  email: z.string().nullable(),
+  image: z.string().nullable(),
+  locale: z.string().nullable(),
+  isInstanceAdmin: z.boolean(),
+  /** Por antigüedad del hogar, el más antiguo primero. */
+  households: z.array(
+    z.object({
+      id: z.string(),
+      name: z.string(),
+      type: openEnum(HOUSEHOLD_TYPES),
+      status: openEnum(HOUSEHOLD_STATUSES),
+      role: openEnum(MEMBER_ROLES),
+    }),
+  ),
+});
+export type Me = z.infer<typeof meSchema>;

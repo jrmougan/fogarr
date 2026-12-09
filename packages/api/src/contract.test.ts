@@ -71,11 +71,19 @@ describe("contrato", () => {
     expect(procedure.path).toMatch(/^\//);
     expect(procedure.meta.since).toBeGreaterThanOrEqual(1);
     expect(procedure.meta.since).toBeLessThanOrEqual(API_REVISION);
+    const isHouseholdRoute = procedure.path?.includes("{householdId}") ?? false;
     if (procedure.meta.public) {
       expect(procedure.meta.permission).toBeUndefined();
-    } else {
-      expect(procedure.meta.permission, "toda ruta no pública declara permiso").toBeDefined();
+      expect(isHouseholdRoute, "una ruta pública no es de hogar").toBe(false);
+    } else if (isHouseholdRoute) {
+      expect(procedure.meta.module, "toda ruta de hogar declara su módulo").toBeDefined();
+      expect(procedure.meta.permission, "toda ruta de hogar declara permiso").toBeDefined();
       expect(permissionIndex.has(procedure.meta.permission ?? "")).toBe(true);
+    } else {
+      // Ruta de cuenta (`/me`…): basta un actor autenticado; no hay hogar del que pedir permiso.
+      expect(procedure.owner).toBe("core");
+      expect(procedure.meta.module).toBeUndefined();
+      expect(procedure.meta.permission).toBeUndefined();
     }
   });
 

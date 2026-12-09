@@ -3,7 +3,7 @@ import { contract } from "@fogarr/api/contract";
 import { MIN_CLIENT_REVISION } from "@fogarr/api/revision";
 import type { RouteMeta } from "@fogarr/core/contract";
 import { isDomainError, type ModuleDescriptor } from "@fogarr/core/kernel";
-import { InvalidCredentialError } from "@/core/auth";
+import { InvalidCredentialError, type AuthService, type ResolveActor } from "@/core/auth";
 import type { PublicConfig } from "@/core/config";
 import type { LoadedHouseholdContext } from "@/core/households";
 import { pickLocale, type TranslatorFactory } from "@/core/i18n";
@@ -11,7 +11,10 @@ import { logger, type Actor, type HouseholdContext } from "@/core/kernel";
 
 /** Dependencias de la API. El manejador real usa las de producción; los tests, dobles. */
 export interface HttpDeps {
-  resolveActor(request: Request): Promise<Actor | null>;
+  /** Único código que lee credenciales. Si renueva la sesión, añade la cookie a `responseHeaders`. */
+  resolveActor: ResolveActor;
+  /** Lo que el asistente de instalación necesita de la autenticación. */
+  auth: Pick<AuthService, "hashPassword" | "signIn">;
   loadHouseholdContext(actor: Actor, householdId: string, now: Date): Promise<LoadedHouseholdContext>;
   /** Traductor del servidor por idioma (`@/core/i18n`). */
   translator: TranslatorFactory;
@@ -25,6 +28,11 @@ export interface RequestContext {
   request: Request;
   /** IP del cliente (de la conexión, o de `X-Forwarded-For` con `FOGARR_TRUST_PROXY`). */
   clientIp: string | null;
+  /**
+   * Cabeceras que `src/app.ts` añade a la respuesta: las `Set-Cookie` de la sesión (al
+   * renovarla o al abrirla en el asistente). Un manejador de oRPC no ve la respuesta HTTP.
+   */
+  responseHeaders: Headers;
 }
 
 export interface InitialContext extends RequestContext {
@@ -62,8 +70,9 @@ const base = implement(contract).$context<InitialContext>();
  * La comprobación de `Origin` (CSRF) de las peticiones con credenciales ambientales va
  * ANTES de esta cadena, en `csrfGuard` (`./csrf.ts`), montada en `src/app.ts`.
  *
- * TODO(core/http): límite de peticiones (`core_rate_limit`, con `context.clientIp`) e
- * idempotencia (`Idempotency-Key`, `core_idempotency_key`).
+ * TODO(core/http): límite de peticiones genérico por metadatos (hoy lo aplican el asistente
+ * y el inicio de sesión con `@/core/rate-limit`) e idempotencia (`Idempotency-Key`,
+ * `core_idempotency_key`).
  */
 export const api = base.use(async ({ context, next, procedure }, input) => {
   const { request, deps } = context;
@@ -89,7 +98,7 @@ export const api = base.use(async ({ context, next, procedure }, input) => {
   //    versiones precisamente cuando ese token ya no vale.
   let actor: Actor | null;
   try {
-    actor = await deps.resolveActor(request);
+    actor = await deps.resolveActor(request, context.responseHeaders);
   } catch (error) {
     if (!(error instanceof InvalidCredentialError)) throw error;
     if (!meta.public) {

@@ -1,6 +1,6 @@
 # Autenticación web: asistente de instalación, inicio y cierre de sesión
 
-- **Estado:** propuesto
+- **Estado:** aplicado (PR #7)
 
 ## Por qué
 
@@ -62,18 +62,18 @@ Ningún requisito cambia de texto: si al implementar aparece una contradicción,
 
 ## Tareas
 
-- [ ] Comprobar las tablas `core_user`, `core_session`, `core_account` y `core_verification`
+- [x] Comprobar las tablas `core_user`, `core_session`, `core_account` y `core_verification`
       contra Better Auth; migración si difieren, `pnpm db:types`.
-- [ ] Migraciones con las políticas RLS de las tablas de hogar y prueba que las exige;
+- [x] Migraciones con las políticas RLS de las tablas de hogar y prueba que las exige;
       documentar su forma.
-- [ ] `core/auth/auth.ts`, montaje en `app.ts`, bcrypt heredado y límite de intentos.
-- [ ] `resolveActor` con cookie; pruebas unitarias y de integración (sesión válida,
+- [x] `core/auth/auth.ts`, montaje en `app.ts`, bcrypt heredado y límite de intentos.
+- [x] `resolveActor` con cookie; pruebas unitarias y de integración (sesión válida,
       caducada y borrada).
-- [ ] Contrato de `setup` y `me.get`; `pnpm api:generate`, `packages/api/CHANGES.md`.
-- [ ] Servicio del asistente: una transacción, bloqueo consultivo, 404 tras el primer usuario.
-- [ ] Web: `/setup`, `/login`, guarda, cierre de sesión, textos.
-- [ ] Prueba e2e: instalación vacía → asistente → dentro del hogar → salir → entrar.
-- [ ] Actualizar `AGENTS.md` y `CHANGELOG.md`; marcar esta propuesta como aplicada.
+- [x] Contrato de `setup` y `me.get`; `pnpm api:generate`, `packages/api/CHANGES.md`.
+- [x] Servicio del asistente: una transacción, bloqueo consultivo, 404 tras el primer usuario.
+- [x] Web: `/setup`, `/login`, guarda, cierre de sesión, textos.
+- [x] Prueba e2e: instalación vacía → asistente → dentro del hogar → salir → entrar.
+- [x] Actualizar `AGENTS.md` y `CHANGELOG.md`; marcar esta propuesta como aplicada.
 
 ## Verificación
 

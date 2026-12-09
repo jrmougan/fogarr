@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AppRouteRouteImport } from './routes/_app/route'
 import { Route as PublicLoginRouteImport } from './routes/_public/login'
+import { Route as PublicSetupRouteImport } from './routes/_public/setup'
 import { Route as AppHHouseholdIdRouteRouteImport } from './routes/_app/h/$householdId/route'
 import { Route as AppHHouseholdIdIndexRouteImport } from './routes/_app/h/$householdId/index'
 import { Route as AppHHouseholdIdExpensesRouteRouteImport } from './routes/_app/h/$householdId/expenses/route'
@@ -37,6 +38,11 @@ const AppRouteRoute = AppRouteRouteImport.update({
 const PublicLoginRoute = PublicLoginRouteImport.update({
   id: '/_public/login',
   path: '/login',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PublicSetupRoute = PublicSetupRouteImport.update({
+  id: '/_public/setup',
+  path: '/setup',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AppHHouseholdIdRouteRoute = AppHHouseholdIdRouteRouteImport.update({
@@ -113,6 +119,7 @@ const AppHHouseholdIdVehiclesIndexRoute =
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/login': typeof PublicLoginRoute
+  '/setup': typeof PublicSetupRoute
   '/h/$householdId': typeof AppHHouseholdIdRouteRouteWithChildren
   '/h/$householdId/expenses': typeof AppHHouseholdIdExpensesRouteRouteWithChildren
   '/h/$householdId/lists': typeof AppHHouseholdIdListsRouteRouteWithChildren
@@ -129,6 +136,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/login': typeof PublicLoginRoute
+  '/setup': typeof PublicSetupRoute
   '/h/$householdId': typeof AppHHouseholdIdIndexRoute
   '/h/$householdId/expenses': typeof AppHHouseholdIdExpensesIndexRoute
   '/h/$householdId/lists': typeof AppHHouseholdIdListsIndexRoute
@@ -141,6 +149,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/_app': typeof AppRouteRouteWithChildren
   '/_public/login': typeof PublicLoginRoute
+  '/_public/setup': typeof PublicSetupRoute
   '/_app/h/$householdId': typeof AppHHouseholdIdRouteRouteWithChildren
   '/_app/h/$householdId/expenses': typeof AppHHouseholdIdExpensesRouteRouteWithChildren
   '/_app/h/$householdId/lists': typeof AppHHouseholdIdListsRouteRouteWithChildren
@@ -159,6 +168,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/login'
+    | '/setup'
     | '/h/$householdId'
     | '/h/$householdId/expenses'
     | '/h/$householdId/lists'
@@ -175,6 +185,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/login'
+    | '/setup'
     | '/h/$householdId'
     | '/h/$householdId/expenses'
     | '/h/$householdId/lists'
@@ -186,6 +197,7 @@ export interface FileRouteTypes {
     | '/'
     | '/_app'
     | '/_public/login'
+    | '/_public/setup'
     | '/_app/h/$householdId'
     | '/_app/h/$householdId/expenses'
     | '/_app/h/$householdId/lists'
@@ -204,6 +216,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AppRouteRoute: typeof AppRouteRouteWithChildren
   PublicLoginRoute: typeof PublicLoginRoute
+  PublicSetupRoute: typeof PublicSetupRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -227,6 +240,13 @@ declare module '@tanstack/react-router' {
       path: '/login'
       fullPath: '/login'
       preLoaderRoute: typeof PublicLoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/_public/setup': {
+      id: '/_public/setup'
+      path: '/setup'
+      fullPath: '/setup'
+      preLoaderRoute: typeof PublicSetupRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_app/h/$householdId': {
@@ -426,6 +446,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AppRouteRoute: AppRouteRouteWithChildren,
   PublicLoginRoute: PublicLoginRoute,
+  PublicSetupRoute: PublicSetupRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

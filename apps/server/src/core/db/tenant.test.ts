@@ -8,6 +8,7 @@ import { createRecordingDb } from "@/core/testing";
 import { sumInt } from "./aggregates";
 import { instantFromDb, jsonb, keysetPage, toPage } from "./mapping";
 import { parseInt8, pgTypes, PG_OID } from "./pg-types";
+import { allExpectedPolicies, expectedPolicies, policySql } from "./rls";
 import { ALL_TABLES, TABLE_SCOPES, tableScope, tablesWithScope } from "./tables";
 import { tenantDb, type TenantDb } from "./tenant";
 import { rawSqlProblem, TenantPlugin, TenantScopeError } from "./tenant-plugin";
@@ -444,6 +445,45 @@ describe("migraciones: convenciones de hogar", () => {
         expect(key.table.startsWith("core_") || key.table.startsWith(`${table.owner}_`), `${table.name} → ${key.table}`).toBe(true);
       }
     }
+  });
+});
+
+// ---- Políticas RLS: escritas en las migraciones, sin exigirlas (03-tenancy-y-seguridad.md, 4).
+
+describe("migraciones: políticas RLS de las tablas de hogar", () => {
+  const dir = join(import.meta.dirname, "../../../migrations");
+  const squash = (text: string) => text.replace(/^\s*--.*$/gm, "").replace(/\s+/g, " ");
+  const byOwner = new Map(
+    readdirSync(dir).map((owner) => [
+      owner,
+      squash(readdirSync(join(dir, owner)).sort().map((file) => readFileSync(join(dir, owner, file), "utf8")).join("\n")),
+    ]),
+  );
+  const everything = [...byOwner.values()].join(" ");
+  const ownerOf = (table: string) => (table.startsWith("core_") ? "core" : (table.split("_")[0] as string));
+
+  it("toda tabla `tenant` o `catalog` tiene su política, con la forma exacta, en una migración de su propietario", () => {
+    const tables = [...tablesWithScope("tenant"), ...tablesWithScope("catalog")];
+    expect(tables.length).toBeGreaterThan(20);
+    for (const table of tables) {
+      const policies = expectedPolicies(table);
+      expect(policies.length, table).toBeGreaterThan(0);
+      for (const policy of policies) {
+        expect(byOwner.get(ownerOf(table)) ?? "", `${table}: falta la política «${policy.name}» o no tiene la forma documentada`).toContain(
+          policySql(policy),
+        );
+      }
+    }
+  });
+
+  it("no hay políticas de más: ni en tablas sin hogar ni con otros nombres", () => {
+    const written = [...everything.matchAll(/CREATE POLICY "(\w+)" ON "(\w+)"/g)].map((match) => `${match[2]}.${match[1]}`);
+    expect(written.sort()).toEqual(allExpectedPolicies().map((policy) => `${policy.table}.${policy.name}`).sort());
+    for (const table of [...tablesWithScope("global"), ...tablesWithScope("household")]) expect(expectedPolicies(table)).toEqual([]);
+  });
+
+  it("ninguna migración las activa: no hay ENABLE ni FORCE ROW LEVEL SECURITY", () => {
+    expect(everything).not.toMatch(/ROW LEVEL SECURITY/i);
   });
 });
 

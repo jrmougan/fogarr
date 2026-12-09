@@ -2,8 +2,8 @@
 // las piezas que `main.ts` sirve. El núcleo no importa `@/modules/*`; lo recibe aquí
 // (02-arquitectura-modular.md, apartado 3.5). No abre conexiones ni puertos.
 import type { JobDef } from "@/core/kernel";
-import { publicConfigOf, SERVER_VERSION, toRuntimeEnv, type Env } from "@/core/config";
-import { resolveActor } from "@/core/auth";
+import { insecureUrlWarning, publicConfigOf, SERVER_VERSION, toAuthEnv, toRuntimeEnv, type Env } from "@/core/config";
+import { createAuthHttpHandler, createAuthService, createResolveActor } from "@/core/auth";
 import { disconnectRootDb, pingDb } from "@/core/db/root";
 import { loadHouseholdContext } from "@/core/households";
 import { createApiHandler, createHealthHandler, createHttpPieces, type ModuleRouters } from "@/core/http";
@@ -24,12 +24,17 @@ export interface Bootstrapped extends AppDeps {
  *
  * TODO(core): al implementar cada servicio, suscribir aquí los manejadores de eventos
  * (`consumes`), registrar los proveedores y las herramientas MCP de cada manifiesto, y
- * crear Better Auth (`auth`) y el servidor MCP (`mcp`).
+ * crear el servidor MCP (`mcp`).
  */
 export async function bootstrap(registry: ModuleRegistry, env: Env): Promise<Bootstrapped> {
   const runtime = toRuntimeEnv(env);
   const config = publicConfigOf(env);
   const translator = await createTranslatorFactory(moduleMessages);
+
+  // Better Auth sobre el `Pool` del proceso. Crearlo no abre conexiones.
+  const auth = createAuthService(toAuthEnv(env));
+  const cookieWarning = insecureUrlWarning(env);
+  if (cookieWarning) logger.warn(cookieWarning);
 
   const routers: ModuleRouters = Object.fromEntries(
     await Promise.all(
@@ -38,7 +43,8 @@ export async function bootstrap(registry: ModuleRegistry, env: Env): Promise<Boo
   );
   const apiHandler = createApiHandler(
     {
-      resolveActor,
+      resolveActor: createResolveActor({ getSession: auth.getSession }),
+      auth,
       loadHouseholdContext: (actor, householdId, now) =>
         loadHouseholdContext(actor, householdId, {
           now,
@@ -59,6 +65,12 @@ export async function bootstrap(registry: ModuleRegistry, env: Env): Promise<Boo
     registry,
     env: runtime,
     apiHandler,
+    auth: createAuthHttpHandler({
+      handler: auth.handler,
+      translator,
+      defaultLocale: config.defaultLocale,
+      now: () => new Date(),
+    }),
     health: createHealthHandler({ version: SERVER_VERSION, pingDb }),
     http: createHttpPieces({ env: runtime, logger, translator, defaultLocale: config.defaultLocale }),
     jobs: createJobRunner(jobs, logger),

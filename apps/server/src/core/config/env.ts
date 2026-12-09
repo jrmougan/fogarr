@@ -1,3 +1,4 @@
+import { hkdfSync } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { resolve as resolvePath } from "node:path";
 import { z } from "zod";
@@ -195,11 +196,59 @@ export interface RuntimeEnv {
   worker: "inline" | "off";
   /** Tamaño máximo del cuerpo de una petición a `/api/v1` (lo corta `bodyLimit`). */
   maxRequestBytes: number;
-  /** `FOGARR_URL` es https: se envía HSTS y la cookie de sesión lleva `Secure`. */
+  /** `FOGARR_URL` es https: se envía HSTS. (El `Secure` de la cookie de sesión lo decide `AuthEnv.secureCookies`.) */
   isHttps: boolean;
   /** Origen de `FOGARR_URL` (esquema + anfitrión + puerto): el único admitido en la comprobación de `Origin`. */
   publicOrigin: string;
   trustProxy: boolean;
+}
+
+/** Lo que necesita la autenticación (`@/core/auth`) del entorno. */
+export interface AuthEnv {
+  /** `FOGARR_URL` sin barra final: `baseURL` de Better Auth. */
+  publicUrl: string;
+  publicOrigin: string;
+  /** Clave derivada de `FOGARR_SECRET` para el propósito `auth` (nunca el secreto tal cual). */
+  secret: string;
+  /**
+   * La cookie de sesión lleva `Secure` salvo con `FOGARR_INSECURE_COOKIES=true`
+   * (03-tenancy-y-seguridad.md, apartado 5.1).
+   */
+  secureCookies: boolean;
+}
+
+/**
+ * Clave separada por propósito, derivada de `FOGARR_SECRET` con HKDF-SHA256
+ * (03-tenancy-y-seguridad.md, apartado 6): el secreto maestro nunca se usa directamente.
+ */
+export function deriveSecret(secret: string, purpose: "auth" | "guest" | "feed" | "settings" | "pairing"): string {
+  return Buffer.from(hkdfSync("sha256", secret, "fogarr", `fogarr:${purpose}`, 32)).toString("base64url");
+}
+
+export function toAuthEnv(env: Env): AuthEnv {
+  const url = new URL(env.FOGARR_URL);
+  return {
+    publicUrl: env.FOGARR_URL.replace(/\/+$/, ""),
+    publicOrigin: url.origin,
+    secret: deriveSecret(env.FOGARR_SECRET, "auth"),
+    secureCookies: !env.FOGARR_INSECURE_COOKIES,
+  };
+}
+
+const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
+/**
+ * Aviso de arranque: con una `FOGARR_URL` http que no es la propia máquina y sin
+ * `FOGARR_INSECURE_COOKIES=true`, el navegador descarta la cookie de sesión (lleva
+ * `Secure`) y nadie puede iniciar sesión. Devuelve el texto del aviso, o `null`.
+ */
+export function insecureUrlWarning(env: Pick<Env, "FOGARR_URL" | "FOGARR_INSECURE_COOKIES">): string | null {
+  const url = new URL(env.FOGARR_URL);
+  if (url.protocol === "https:" || env.FOGARR_INSECURE_COOKIES || LOOPBACK_HOSTS.has(url.hostname)) return null;
+  return (
+    "FOGARR_URL es http:// y la cookie de sesión lleva Secure: los navegadores la descartarán y no se podrá " +
+    "iniciar sesión. Usa HTTPS o, solo en una red local, define FOGARR_INSECURE_COOKIES=true"
+  );
 }
 
 export function toRuntimeEnv(env: Env): RuntimeEnv {

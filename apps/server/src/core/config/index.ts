@@ -1,5 +1,6 @@
 // API pública de `@/core/config`.
 export {
+  deriveSecret,
   EnvError,
   envSchema,
   expandFileVariables,
@@ -7,9 +8,12 @@ export {
   getDatabaseUrl,
   getEnv,
   getPublicConfig,
+  insecureUrlWarning,
   loadEnv,
   publicConfigOf,
+  toAuthEnv,
   toRuntimeEnv,
+  type AuthEnv,
   type Env,
   type PublicConfig,
   type RuntimeEnv,

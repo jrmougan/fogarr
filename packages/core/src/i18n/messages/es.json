@@ -20,7 +20,8 @@
     },
     "household": {
       "preview": "Hogar de muestra",
-      "previewNotice": "La autenticación y los hogares reales aún no están disponibles en este esqueleto"
+      "previewNotice": "Este hogar es una muestra: no tiene datos reales",
+      "personal": "Personal"
     },
     "module": {
       "enabled": "Activo",
@@ -53,10 +54,8 @@
       "calendarRead": "Ver el calendario"
     },
     "web": {
-      "homeTitle": "Servidor de fogarr",
-      "homeIntro": "Este es el esqueleto del servidor. La web y la aplicación leen el mismo dato con el mismo código compartido",
-      "openPreview": "Abrir el hogar de muestra",
-      "apiDocs": "Documento OpenAPI"
+      "apiDocs": "Documento OpenAPI",
+      "loadError": "No se ha podido cargar la página"
     },
     "app": {
       "connectTitle": "Dirección de tu servidor",
@@ -71,6 +70,48 @@
       "openInWeb": "Abrir en la web",
       "openInWebBody": "Esta pantalla todavía no está en la aplicación. Puedes abrirla en la web de tu servidor",
       "enterPreview": "Entrar al hogar de muestra"
+    },
+    "auth": {
+      "signInTitle": "Iniciar sesión",
+      "email": "Correo electrónico",
+      "password": "Contraseña",
+      "signIn": "Entrar",
+      "signingIn": "Entrando…",
+      "signOut": "Cerrar sesión",
+      "invalidCredentials": "Correo o contraseña incorrectos",
+      "tooManyAttempts": "Demasiados intentos. Espera unos minutos y vuelve a probar"
+    },
+    "setup": {
+      "title": "Instalación de fogarr",
+      "progress": "Paso {step} de {total}",
+      "next": "Siguiente",
+      "previous": "Anterior",
+      "accountTitle": "Tu cuenta",
+      "accountIntro": "Esta cuenta será la administradora de la instalación",
+      "name": "Nombre",
+      "passwordHint": "Al menos {min} caracteres",
+      "householdTitle": "Tu hogar",
+      "householdIntro": "El primer hogar compartido. Además tendrás un hogar personal solo para ti",
+      "householdName": "Nombre del hogar",
+      "householdNameDefault": "Casa",
+      "timezone": "Zona horaria",
+      "currency": "Moneda",
+      "locale": "Idioma",
+      "modulesTitle": "Módulos",
+      "modulesIntro": "Elige qué módulos se activan en el hogar. Podrás cambiarlo después",
+      "summaryTitle": "Resumen",
+      "summaryAccount": "Cuenta administradora",
+      "summaryHousehold": "Hogar",
+      "summaryModules": "Módulos activos",
+      "summaryNoModules": "Ninguno",
+      "appTitle": "La aplicación para el móvil",
+      "appBody": "Instala la aplicación de fogarr desde App Store, Google Play o el APK de GitHub Releases y emparéjala con esta instalación desde «Cuenta → Dispositivos» (/account/devices)",
+      "pushTitle": "Notificaciones push",
+      "pushBody": "La única llamada saliente activa por defecto es el servicio push de Expo, que recibe avisos con contenido genérico. Se desactiva con FOGARR_PUSH=off",
+      "finish": "Crear la instalación",
+      "finishing": "Creando…",
+      "alreadyDone": "La instalación ya se ha completado desde otro navegador",
+      "goToSignIn": "Ir a iniciar sesión"
     }
   },
   "common": {
@@ -93,6 +134,7 @@
     "VALIDATION_ERROR": "Revisa los datos introducidos",
     "CLIENT_TOO_OLD": "Actualiza la aplicación para continuar",
     "RATE_LIMITED": "Demasiadas peticiones. Espera un momento",
+    "SETUP_ALREADY_DONE": "La instalación ya se ha completado",
     "unknown": "Ha ocurrido un error inesperado"
   }
 }

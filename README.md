@@ -12,14 +12,15 @@ fogarr son dos piezas:
 
 > **Estado: esqueleto en construcción.** Este repositorio contiene la estructura
 > ejecutable (monorepo, esquema inicial, contrato de la API, registro de módulos, web y
-> aplicación con pantallas provisionales), pero todavía **no hay autenticación ni
-> funcionalidad de usuario**. No es utilizable aún para llevar una casa.
+> aplicación con pantallas provisionales), pero todavía **no hay funcionalidad de
+> usuario** más allá de instalar y entrar. No es utilizable aún para llevar una casa.
 >
 > Lo que **falta** respecto a la arquitectura, para que nadie lo dé por hecho:
 >
-> - **Autenticación**: no existe (ni Better Auth, ni sesiones, ni emparejamiento de
->   dispositivos, ni claves de API). Solo responden las rutas públicas; la web enseña un
->   «hogar de muestra» construido en el navegador, sin datos.
+> - **Autenticación**: solo la de la web con correo y contraseña (asistente de
+>   instalación, inicio y cierre de sesión). Faltan el registro por invitación, el
+>   restablecimiento de contraseña, el emparejamiento de dispositivos y las claves de API.
+>   Dentro, la web sigue enseñando pantallas provisionales, sin datos.
 > - **Servicios del núcleo**: no existen adjuntos, recordatorios, notificaciones,
 >   sincronización, tiempo real ni MCP (el servidor MCP para agentes no entra en la primera
 >   versión utilizable: llegará después). El trabajador en segundo plano es un hueco que
@@ -34,10 +35,9 @@ fogarr son dos piezas:
 >   migraciones, pero ninguna pantalla la usa todavía (no hay cola de escrituras ni
 >   sincronización).
 > - **Migración desde killbill**: la herramienta valida y planifica, pero no carga datos.
-> - **Imagen Docker**: pesa 229 MB sin comprimir en `linux/amd64` (248 MB en
->   `linux/arm64`); el objetivo es 350 MB y el límite 450 MB. La medida es **sin** las
->   dependencias que aún no están (Better Auth, pg-boss, sharp…). Las cifras de memoria en
->   una Raspberry Pi están sin medir.
+> - **Imagen Docker**: pesa 253 MB sin comprimir en `linux/arm64`; el objetivo es 350 MB
+>   y el límite 450 MB. La medida es **sin** las dependencias que aún no están (pg-boss,
+>   sharp…). Las cifras de memoria en una Raspberry Pi están sin medir.
 
 ## Módulos
 

@@ -12,9 +12,24 @@ sección **Migración**.
 
 ### Añadido
 
+- Autenticación de la web: asistente de instalación en `/setup` (crea la cuenta
+  administradora, su hogar personal y el primer hogar), inicio de sesión con correo y
+  contraseña en `/login` y cierre de sesión. Las sesiones se guardan en la base de datos
+  (30 días deslizantes) y la cookie es `HttpOnly`, `SameSite=Lax` y `Secure`. El inicio de
+  sesión y el asistente tienen un límite de 10 intentos por IP cada 5 minutos.
+- API (revisión 2): `GET /api/v1/setup`, `POST /api/v1/setup` y `GET /api/v1/me`.
+- Políticas de seguridad a nivel de fila (RLS) de PostgreSQL para todas las tablas de
+  hogar, escritas pero sin activar: no cambian ningún comportamiento.
+
+### Migración
+
+- Si se accede por `http://` (red local sin HTTPS) hay que definir
+  `FOGARR_INSECURE_COOKIES=true`: sin ello el navegador descarta la cookie de sesión y no
+  se puede entrar. El servidor lo avisa en el registro al arrancar.
+
 - Esqueleto del proyecto: monorepo, esquema inicial de la base de datos, contrato de la
   API, registro de módulos, imagen Docker y pantallas provisionales de la web y de la
-  aplicación. Todavía sin autenticación ni funcionalidad de usuario.
+  aplicación.
 
 ### Cambiado
 

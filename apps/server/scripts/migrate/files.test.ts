@@ -56,7 +56,7 @@ describe("ficheros de migración", () => {
   it("las migraciones del repositorio son válidas y empiezan por el núcleo", () => {
     const migrations = loadInstalledMigrations();
     expect(migrations[0]?.id).toBe("core/0001_init");
-    expect(migrations.map((migration) => migration.owner)).toEqual(["core", "expenses", "lists", "maintenance", "pets", "vehicles"]);
+    expect([...new Set(migrations.map((migration) => migration.owner))]).toEqual(["core", "expenses", "lists", "maintenance", "pets", "vehicles"]);
     expect(migrations.every((migration) => migration.transactional)).toBe(true);
   });
 });

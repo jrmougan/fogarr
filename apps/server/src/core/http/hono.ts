@@ -69,6 +69,19 @@ export function createHttpPieces({ env, logger, translator, defaultLocale }: Htt
   };
 
   /**
+   * CSRF de `/api/auth/*` (Better Auth): origen propio en TODA mutación, con o sin cookie, y
+   * cuerpo JSON. Se suma a la comprobación de origen del propio Better Auth.
+   */
+  const authCsrfGuard: MiddlewareHandler = async (c, next) => {
+    const verdict = checkCsrf(c.req.raw, env.publicOrigin, { always: true });
+    if (!verdict.ok) {
+      logger.warn({ reason: verdict.reason, path: c.req.path }, "petición rechazada por la protección CSRF");
+      return apiError(c, "FORBIDDEN", 403);
+    }
+    return next();
+  };
+
+  /**
    * IP del cliente para el límite de peticiones: la de la conexión, o la primera de
    * `X-Forwarded-For` solo con `FOGARR_TRUST_PROXY=true`.
    */
@@ -90,6 +103,7 @@ export function createHttpPieces({ env, logger, translator, defaultLocale }: Htt
     securityHeaders: securityHeaders(env),
     apiRevision,
     csrfGuard,
+    authCsrfGuard,
     clientIp,
     /** Respuesta de `bodyLimit` cuando el cuerpo supera `env.maxRequestBytes`. */
     payloadTooLarge: (c: Context) => apiError(c, "PAYLOAD_TOO_LARGE", 413),
