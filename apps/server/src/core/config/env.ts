@@ -290,6 +290,7 @@ type PublicEnv = Pick<
   | "FOGARR_DEFAULT_TIMEZONE"
   | "FOGARR_DEFAULT_CURRENCY"
   | "FOGARR_MAX_MEMBERS"
+  | "FOGARR_REGISTRATION"
 >;
 
 /** Subconjunto de la configuración que no es secreto (lo que puede salir en `/api/v1/meta`). */
@@ -311,6 +312,8 @@ export function publicConfigOf(env: PublicEnv) {
     defaultCurrency: env.FOGARR_DEFAULT_CURRENCY,
     /** Tope de miembros activos por hogar (el personal tiene siempre uno). */
     maxMembers: env.FOGARR_MAX_MEMBERS,
+    /** Quién puede crear una cuenta (docs/spec/01-nucleo.md, RF-NUC-10). Por defecto, `invite`. */
+    registration: env.FOGARR_REGISTRATION,
   };
 }
 
@@ -334,6 +337,7 @@ export function getPublicConfig(source: Record<string, string | undefined> = pro
         FOGARR_DEFAULT_TIMEZONE: true,
         FOGARR_DEFAULT_CURRENCY: true,
         FOGARR_MAX_MEMBERS: true,
+        FOGARR_REGISTRATION: true,
       })
       .parse(source),
   );

@@ -14,9 +14,10 @@ import {
   type LoadedHouseholdContext,
   type ModuleListingOptions,
 } from "@/core/households";
+import { claimInvite, createInvite, listInvites, previewInvite, revokeInvite } from "@/core/invites";
 import type { Actor } from "@/core/kernel";
 import { completeSetup, getSetupStatus } from "@/core/setup";
-import { getMe } from "@/core/users";
+import { getMe, register } from "@/core/users";
 import { api, type HttpDeps } from "./api";
 
 function required(household: LoadedHouseholdContext | null): LoadedHouseholdContext {
@@ -112,6 +113,37 @@ export const coreRouter = api.core.router({
     remove: api.core.members.remove.handler(({ input, context }) =>
       removeMember(context.ctx, input, { anonymousName: context.t("core.member.former") }),
     ),
+  },
+  invites: {
+    list: api.core.invites.list.handler(({ context }) => listInvites(context.ctx)),
+    create: api.core.invites.create.handler(({ input, context }) => createInvite(context.ctx, input)),
+    revoke: api.core.invites.revoke.handler(({ input, context }) => revokeInvite(context.ctx, input)),
+    preview: api.core.invites.preview.handler(({ input, context }) =>
+      previewInvite(input.token, context.actor, { clientIp: context.clientIp, now: context.deps.now() }),
+    ),
+    claim: api.core.invites.claim.handler(({ input, context }) =>
+      claimInvite(input.token, requiredActor(context.actor), {
+        clientIp: context.clientIp,
+        now: context.deps.now(),
+        maxMembers: context.deps.config.maxMembers,
+      }),
+    ),
+  },
+  registration: {
+    register: api.core.registration.register.handler(({ input, context }) => {
+      const { deps } = context;
+      const { config } = deps;
+      return register(input, {
+        policy: config.registration,
+        descriptors: deps.descriptors,
+        disabledModules: config.disabledModules,
+        hashPassword: deps.auth.hashPassword,
+        personalHouseholdName: context.t("core.household.personal"),
+        defaults: { timezone: config.defaultTimezone, currency: config.defaultCurrency, locale: config.defaultLocale },
+        clientIp: context.clientIp,
+        now: deps.now(),
+      });
+    }),
   },
   modules: {
     list: api.core.modules.list.handler(({ context }) => {

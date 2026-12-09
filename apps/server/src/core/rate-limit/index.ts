@@ -2,6 +2,9 @@
 export {
   clientKey,
   consumeRateLimit,
+  INVITE_CLAIM_RULE,
+  INVITE_PREVIEW_RULE,
+  REGISTER_RULE,
   SETUP_RULE,
   SIGN_IN_RULE,
   slidingVerdict,

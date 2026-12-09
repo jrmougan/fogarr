@@ -1,0 +1,149 @@
+import { Link, useNavigate, useRouter } from "@tanstack/react-router";
+import { useTranslations } from "use-intl";
+import { useClaimInvite, useInvitePreview, useServerMeta } from "@fogarr/core/client";
+import { errorStatus, errorText } from "@/core/api";
+import { Button, Card } from "@/ui";
+import { RegisterForm } from "./register-form";
+
+const INVALID = ["revoked", "expired", "exhausted", "closed"] as const;
+type Invalid = (typeof INVALID)[number];
+const isInvalid = (status: string): status is Invalid => (INVALID as readonly string[]).includes(status);
+
+const CLAIM_REASONS: Record<string, Invalid> = {
+  INVITE_REVOKED: "revoked",
+  INVITE_EXPIRED: "expired",
+  INVITE_EXHAUSTED: "exhausted",
+  INVITE_CLOSED: "closed",
+};
+
+/**
+ * Página pública de una invitación, `/i/{token}` (RF-NUC-47). Sin sesión solo se sabe si
+ * el enlace sirve: se ofrece iniciar sesión o crear la cuenta. Con sesión se ven el hogar,
+ * quién invita y el rol, y la unión se confirma con un botón (RF-NUC-48): abrir el enlace
+ * nunca une a nadie por sí solo.
+ */
+export function InvitePage({ token, signedIn }: { token: string; signedIn: boolean }) {
+  const t = useTranslations();
+  const router = useRouter();
+  const navigate = useNavigate();
+  const preview = useInvitePreview(token);
+  const meta = useServerMeta();
+  const claim = useClaimInvite();
+  const data = preview.data;
+  const closedPolicy = meta.data?.features.registration === "closed";
+
+  function join(): void {
+    if (claim.isPending) return;
+    claim.mutate({ token }, { onSuccess: (output) => void navigate({ to: "/h/$householdId", params: { householdId: output.householdId }, replace: true }) });
+  }
+
+  const failure = (reason: "notFound" | Invalid) => (
+    <>
+      <p role="alert" className="text-sm text-danger" data-testid="invite-invalid" data-reason={reason}>
+        {t(`core.invite.invalid.${reason}`)}
+      </p>
+      <Button asChild variant="secondary" className="self-start">
+        <Link to="/">{t(signedIn ? "core.invite.goToHouseholds" : "core.invite.signInToJoin")}</Link>
+      </Button>
+    </>
+  );
+
+  let body;
+  if (preview.isPending) {
+    body = <p className="text-sm text-muted">{t("core.invite.checking")}</p>;
+  } else if (preview.isError) {
+    const status = errorStatus(preview.error);
+    body =
+      status === 404 || status === 400 ? (
+        failure("notFound")
+      ) : (
+        <>
+          <p role="alert" className="text-sm text-danger">
+            {t(status === 429 ? "core.auth.tooManyAttempts" : "core.server.unreachable")}
+          </p>
+          <Button variant="secondary" className="self-start" onClick={() => void preview.refetch()}>
+            {t("common.retry")}
+          </Button>
+        </>
+      );
+  } else if (data?.alreadyMember && data.householdId) {
+    body = (
+      <>
+        <p className="text-sm" data-testid="invite-already-member">
+          {t("core.invite.alreadyMember")}
+        </p>
+        <Button asChild className="self-start">
+          <Link to="/h/$householdId" params={{ householdId: data.householdId }}>
+            {t("core.invite.goToHousehold")}
+          </Link>
+        </Button>
+      </>
+    );
+  } else if (data && isInvalid(data.status)) {
+    body = failure(data.status);
+  } else if (!signedIn) {
+    body = (
+      <>
+        <p className="text-sm text-muted">{t(closedPolicy ? "core.invite.anonymousClosedIntro" : "core.invite.anonymousIntro")}</p>
+        <Button asChild variant="secondary" className="self-start">
+          <Link to="/login" search={{ redirect: `/i/${token}` }}>
+            {t("core.invite.signInToJoin")}
+          </Link>
+        </Button>
+        {closedPolicy ? (
+          <p className="text-sm text-muted">{t("core.auth.registrationClosed")}</p>
+        ) : (
+          <>
+            <h2 className="text-base font-semibold">{t("core.auth.registerTitle")}</h2>
+            <p className="text-sm text-muted">{t("core.auth.registerIntro")}</p>
+            {/* Con la sesión abierta, la ruta se recarga y esta página enseña el hogar. */}
+            <RegisterForm inviteToken={token} onSignedIn={() => router.invalidate()} />
+          </>
+        )}
+      </>
+    );
+  } else {
+    const claimReason = claim.isError ? CLAIM_REASONS[(claim.error as { code?: string }).code ?? ""] : undefined;
+    body = (
+      <>
+        <p className="font-medium" data-testid="invite-household">
+          {data?.invitedBy
+            ? t("core.invite.invitedTo", { name: data.invitedBy, household: data.household?.name ?? "" })
+            : t("core.invite.invitedToUnknown", { household: data?.household?.name ?? "" })}
+        </p>
+        {data?.household && data.role ? (
+          <p className="text-sm text-muted" data-testid="invite-details">
+            {t("core.invite.details", { type: t(`core.household.type.${data.household.type}`), role: t(`core.member.roles.${data.role}`) })}
+          </p>
+        ) : null}
+        {claim.isError ? (
+          <p role="alert" className="text-sm text-danger" data-testid="invite-claim-error">
+            {claimReason
+              ? t(`core.invite.invalid.${claimReason}`)
+              : errorStatus(claim.error) === 429
+                ? t("core.auth.tooManyAttempts")
+                : (errorText(claim.error) ?? t("core.server.unreachable"))}
+          </p>
+        ) : null}
+        <div className="flex flex-wrap gap-3">
+          <Button onClick={join} disabled={claim.isPending}>
+            {claim.isPending ? t("core.invite.joining") : t("core.invite.join")}
+          </Button>
+          <Button asChild variant="secondary">
+            <Link to="/households">{t("common.cancel")}</Link>
+          </Button>
+        </div>
+      </>
+    );
+  }
+
+  return (
+    <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center gap-4 p-6" data-testid="invite">
+      <p className="text-lg font-bold text-primary">{t("core.brand.name")}</p>
+      <Card>
+        <h1 className="text-xl font-bold">{t("core.invite.pageTitle")}</h1>
+        {body}
+      </Card>
+    </main>
+  );
+}

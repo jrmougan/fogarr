@@ -8,6 +8,13 @@ import {
   householdSetStatusInputSchema,
   householdSummarySchema,
   householdUpdateInputSchema,
+  inviteClaimInputSchema,
+  inviteClaimSchema,
+  inviteCreatedSchema,
+  inviteCreateInputSchema,
+  invitePreviewInputSchema,
+  invitePreviewSchema,
+  inviteSchema,
   memberCreateInputSchema,
   memberListInputSchema,
   memberRemoveInputSchema,
@@ -16,6 +23,8 @@ import {
   memberUpdateInputSchema,
   meSchema,
   moduleSetInputSchema,
+  registerInputSchema,
+  registerOutputSchema,
   serverMetaSchema,
   setupRunInputSchema,
   setupRunOutputSchema,
@@ -28,7 +37,7 @@ import {
  *
  * TODO(core): añadir, al implementar cada servicio, el resto de procedimientos de
  * docs/spec/01-nucleo.md, apartado 5: `me.update`, `devices`, `households.setType/remove/
- * transferOwnership`, `members.leaveCheck/…ModuleAccess/setPreferences`, `invites`,
+ * transferOwnership`, `members.leaveCheck/…ModuleAccess/setPreferences`,
  * `modules.…Settings`, `attachments`, `reminders`, `calendar`, `notifications`, `activity`,
  * `search`, `entities`, `costs`, `exports`, `sync`, `realtime`.
  */
@@ -38,7 +47,11 @@ const POLICY_NOT_ALLOWED = { status: 409, message: "Este tipo de hogar no lo per
 /** Siempre queda al menos un propietario activo (RF-NUC-35). */
 const LAST_OWNER = { status: 409, message: "El hogar no puede quedarse sin propietario" } as const;
 
+/** El hogar ha alcanzado el tope de miembros activos (RF-NUC-31). */
+const HOUSEHOLD_FULL = { status: 409, message: "El hogar ha alcanzado el máximo de miembros" } as const;
+
 const memberParams = householdParams.extend({ memberId: z.string().min(1).max(64) });
+const inviteParams = householdParams.extend({ inviteId: z.string().min(1).max(64) });
 const moduleParams = householdParams.extend({ moduleId: z.string().min(1).max(64) });
 
 export const coreContract = {
@@ -118,7 +131,7 @@ export const coreContract = {
       .meta({ module: "core", permission: "core.member.createManaged", since: 3 })
       .errors({
         POLICY_NOT_ALLOWED,
-        HOUSEHOLD_FULL: { status: 409, message: "El hogar ha alcanzado el máximo de miembros" },
+        HOUSEHOLD_FULL,
       })
       .route({ method: "POST", path: householdRoute("/members"), successStatus: 201, summary: "Añade un miembro sin cuenta" })
       .input(householdParams.extend(memberCreateInputSchema.shape))
@@ -138,6 +151,68 @@ export const coreContract = {
       .route({ method: "DELETE", path: householdRoute("/members/{memberId}"), summary: "Salir del hogar o expulsar a un miembro" })
       .input(memberParams.extend(memberRemoveInputSchema.shape))
       .output(memberRemoveOutputSchema),
+  },
+  invites: {
+    // Listar y revocar valen también con el hogar archivado (RF-NUC-46), y `core.member.invite`
+    // es un permiso de escritura: la guarda solo exige ser miembro y el servicio comprueba el
+    // permiso sin la condición del estado del hogar.
+    list: base
+      .meta({ module: "core", permission: "core.household.read", since: 4 })
+      .route({ method: "GET", path: householdRoute("/invites"), summary: "Invitaciones del hogar; nunca el token" })
+      .input(householdParams)
+      .output(pageOf(inviteSchema)),
+    create: base
+      .meta({ module: "core", permission: "core.member.invite", since: 4 })
+      .errors({ POLICY_NOT_ALLOWED })
+      .route({
+        method: "POST",
+        path: householdRoute("/invites"),
+        successStatus: 201,
+        summary: "Crea un enlace de invitación; el token se devuelve una sola vez",
+      })
+      .input(householdParams.extend(inviteCreateInputSchema.shape))
+      .output(inviteCreatedSchema),
+    revoke: base
+      .meta({ module: "core", permission: "core.household.read", since: 4 })
+      .route({ method: "DELETE", path: householdRoute("/invites/{inviteId}"), summary: "Revoca una invitación" })
+      .input(inviteParams)
+      .output(inviteSchema),
+    // Pública (ampliación A22): la página `/i/{token}` no tiene otra forma de saber qué enseñar.
+    preview: base
+      .meta({ public: true, since: 4 })
+      .route({ method: "POST", path: "/invites/preview", summary: "Vista previa de una invitación; no consume usos" })
+      .input(invitePreviewInputSchema)
+      .output(invitePreviewSchema),
+    // Ruta de cuenta: exige un actor autenticado, que todavía no es miembro del hogar.
+    claim: base
+      .meta({ since: 4 })
+      .errors({
+        INVITE_REVOKED: { status: 409, message: "La invitación se ha revocado" },
+        INVITE_EXPIRED: { status: 409, message: "La invitación ha caducado" },
+        INVITE_EXHAUSTED: { status: 409, message: "La invitación ya se ha usado" },
+        INVITE_CLOSED: { status: 409, message: "El hogar ya no admite nuevos miembros" },
+        MEMBER_REMOVED: { status: 409, message: "Hace falta una invitación nueva" },
+        HOUSEHOLD_FULL,
+      })
+      .route({ method: "POST", path: "/invites/claim", summary: "Canjea una invitación: une al usuario de la sesión al hogar" })
+      .input(inviteClaimInputSchema)
+      .output(inviteClaimSchema),
+  },
+  registration: {
+    register: base
+      .meta({ public: true, since: 4 })
+      .errors({
+        REGISTRATION_CLOSED: { status: 403, message: "El registro está cerrado" },
+        INVITE_REQUIRED: { status: 403, message: "Hace falta una invitación válida" },
+      })
+      .route({
+        method: "POST",
+        path: "/register",
+        successStatus: 202,
+        summary: "Crea una cuenta según la política de registro; no abre sesión ni dice si el correo existía",
+      })
+      .input(registerInputSchema)
+      .output(registerOutputSchema),
   },
   modules: {
     list: base

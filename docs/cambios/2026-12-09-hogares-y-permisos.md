@@ -30,16 +30,16 @@ En `docs/spec` solo cambian notas de RF-NUC-25 y de la tabla de rutas (5.2).
 
 ## Preguntas bloqueantes
 
-El mantenedor pidió continuar sin revisión previa: se aplicó la opción conservadora. Las
-casillas indican «aplicado así», NO «confirmado»: las tres siguen pendientes de confirmar.
+Se aplicó la opción conservadora sin revisión previa y el mantenedor las **confirmó el
+2026-12-09** tal como están, igual que `anonymize` en el cuerpo del `DELETE` de `members.remove`.
 
-- [x] **`SETTLING`** (pendiente de confirmar). RF-NUC-25 es MVP con `SETTLING` y `0008`
-  (3.3) deja que el núcleo pase a ese estado, pero el encargo lo excluye. Aplicado: la
-  entrada solo admite `ACTIVE` y `ARCHIVED`; ampliarla es aditivo.
-- [x] **Denegación en un hogar archivado** (pendiente de confirmar). Aplicado: sin rol
-  suficiente, 403; con rol y escritura bloqueada, 409 `HOUSEHOLD_NOT_WRITABLE`.
-- [x] **Un `ADMIN` no se quita a sí mismo el rol** (pendiente de confirmar): solo un
-  `OWNER` retira `ADMIN`.
+- [x] **`SETTLING`** (confirmado). RF-NUC-25 es MVP con `SETTLING` y `0008` (3.3) deja que
+  el núcleo pase a ese estado, pero el encargo lo excluye: la entrada de `setStatus` solo
+  admite `ACTIVE` y `ARCHIVED`; ampliarla es aditivo.
+- [x] **Denegación en un hogar archivado** (confirmado): sin rol suficiente, 403; con rol y
+  escritura bloqueada, 409 `HOUSEHOLD_NOT_WRITABLE`.
+- [x] **Un `ADMIN` no se quita a sí mismo el rol** (confirmado): solo un `OWNER` retira
+  `ADMIN`.
 
 ## Alcance
 

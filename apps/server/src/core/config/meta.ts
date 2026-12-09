@@ -18,6 +18,7 @@ export function getServerMeta(config: PublicConfig): ServerMeta {
       ocr: config.ocrEnabled,
       ephemeral: config.ephemeralEnabled,
       oidc: config.oidcEnabled,
+      registration: config.registration,
     },
   };
 }

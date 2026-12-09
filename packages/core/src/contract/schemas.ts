@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { MODULE_IDS } from "../kernel/entity-ref";
 import { CREATABLE_HOUSEHOLD_TYPES } from "../kernel/household-policy";
+import { INVITE_MAX_USES, INVITE_ROLES, INVITE_STATUSES, REGISTRATION_POLICIES } from "../kernel/invite-policy";
 import { ASSIGNABLE_ROLES, MANAGED_MEMBER_ROLES } from "../kernel/member-policy";
 import { HOUSEHOLD_STATUSES, HOUSEHOLD_TYPES, MEMBER_ROLES, MEMBER_STATUSES } from "../kernel/roles";
 import { openEnum } from "../lib/open-enum";
@@ -20,6 +21,8 @@ export const serverMetaSchema = z.object({
     ocr: z.boolean(),
     ephemeral: z.boolean(),
     oidc: z.boolean(),
+    /** @since 4 Política de registro de la instancia (`FOGARR_REGISTRATION`, RF-NUC-10). */
+    registration: openEnum(REGISTRATION_POLICIES).optional(),
   }),
 });
 export type ServerMeta = z.infer<typeof serverMetaSchema>;
@@ -230,3 +233,90 @@ export type MemberRemoveOutput = z.infer<typeof memberRemoveOutputSchema>;
 
 export const moduleSetInputSchema = z.object({ enabled: z.boolean() });
 export type ModuleSetInput = z.infer<typeof moduleSetInputSchema>;
+
+// ---------------------------------------------------------------------------------------
+// Invitaciones y registro (revisión 4; docs/spec/01-nucleo.md, apartados 3.2, 3.5 y 5)
+
+export const INVITE_KINDS = ["MEMBER", "GUEST"] as const;
+
+/** Invitación de un hogar, tal como la ve quien la gestiona. NUNCA lleva el token ni su hash. */
+export const inviteSchema = z.object({
+  id: z.string(),
+  /** Los 8 primeros caracteres del token: sirven para reconocer el enlace, no para usarlo. */
+  tokenPrefix: z.string(),
+  kind: openEnum(INVITE_KINDS),
+  /** Rol que concede al canjearla. */
+  role: openEnum(MEMBER_ROLES),
+  maxUses: z.number().int(),
+  usedCount: z.number().int(),
+  expiresAt: z.string(),
+  status: openEnum(INVITE_STATUSES),
+  /** Miembro que la creó; `null` si ya no existe. */
+  createdBy: z.object({ memberId: z.string(), displayName: z.string() }).nullable(),
+  createdAt: z.string(),
+  revokedAt: z.string().nullable(),
+});
+export type Invite = z.infer<typeof inviteSchema>;
+
+/** `invites.create` (RF-NUC-45). El servidor comprueba que `expiresAt` es futura y a 30 días como mucho. */
+export const inviteCreateInputSchema = z.object({
+  /** Por defecto `MEMBER`. `ADMIN` solo lo concede un `OWNER`. */
+  role: z.enum(INVITE_ROLES).optional(),
+  expiresAt: z.iso.datetime(),
+  /** Por defecto 1. */
+  maxUses: z.number().int().min(1).max(INVITE_MAX_USES).optional(),
+});
+export type InviteCreateInput = z.infer<typeof inviteCreateInputSchema>;
+
+/** Respuesta de `invites.create`: la ÚNICA vez que el token viaja en claro. */
+export const inviteCreatedSchema = inviteSchema.extend({ token: z.string() });
+export type InviteCreated = z.infer<typeof inviteCreatedSchema>;
+
+/** El token llega siempre en el cuerpo, nunca en la URL de la API (RF-NUC-47). */
+const inviteTokenSchema = z.string().min(1).max(200);
+
+export const invitePreviewInputSchema = z.object({ token: inviteTokenSchema });
+
+export const INVITE_PREVIEW_STATUSES = ["valid", "revoked", "expired", "exhausted", "closed"] as const;
+
+/**
+ * `invites.preview`: no consume usos ni une a nadie. Sin sesión solo dice el estado del
+ * enlace; el hogar, quién invita y el rol solo viajan con sesión y con el enlace válido.
+ */
+export const invitePreviewSchema = z.object({
+  status: openEnum(INVITE_PREVIEW_STATUSES),
+  kind: openEnum(INVITE_KINDS).optional(),
+  household: z.object({ name: z.string(), type: openEnum(HOUSEHOLD_TYPES) }).optional(),
+  /** Nombre en el hogar de quien creó la invitación. */
+  invitedBy: z.string().optional(),
+  role: openEnum(MEMBER_ROLES).optional(),
+  /** Solo con sesión: quien pregunta ya es miembro activo del hogar. */
+  alreadyMember: z.boolean().optional(),
+  /** Solo si `alreadyMember`: el hogar al que ya pertenece. */
+  householdId: z.string().optional(),
+});
+export type InvitePreview = z.infer<typeof invitePreviewSchema>;
+
+export const inviteClaimInputSchema = z.object({ token: inviteTokenSchema });
+
+/** `invites.claim`: `alreadyMember` indica que no se ha consumido ningún uso (RF-NUC-48). */
+export const inviteClaimSchema = z.object({ householdId: z.string(), alreadyMember: z.boolean() });
+export type InviteClaim = z.infer<typeof inviteClaimSchema>;
+
+/** `registration.register` (RF-NUC-10): mismas reglas de nombre, correo y contraseña que el asistente. */
+export const registerInputSchema = z.object({
+  name: z.string().trim().min(1).max(60),
+  email: emailSchema,
+  password: z.string().min(PASSWORD_MIN_LENGTH).max(PASSWORD_MAX_LENGTH),
+  locale: z.enum(SETUP_LOCALES).optional(),
+  /** Obligatorio con `FOGARR_REGISTRATION=invite`: una invitación `MEMBER` válida. No se consume. */
+  inviteToken: inviteTokenSchema.optional(),
+});
+export type RegisterInput = z.infer<typeof registerInputSchema>;
+
+/**
+ * La respuesta es SIEMPRE la misma, exista o no una cuenta con ese correo: no dice si se ha
+ * creado nada y no abre sesión. Quien se registra inicia sesión después.
+ */
+export const registerOutputSchema = z.object({ accepted: z.literal(true) });
+export type RegisterOutput = z.infer<typeof registerOutputSchema>;

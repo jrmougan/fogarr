@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { useState, type FormEvent } from "react";
 import { useTranslations } from "use-intl";
 import { PASSWORD_MAX_LENGTH } from "@fogarr/core/contract";
@@ -91,6 +91,11 @@ export function LoginPage({ redirectTo }: { redirectTo: string | null }) {
             {pending ? t("core.auth.signingIn") : t("core.auth.signIn")}
           </Button>
         </form>
+        {meta.data?.features.registration === "open" ? (
+          <Button asChild variant="ghost" className="self-start">
+            <Link to="/register">{t("core.auth.createAccount")}</Link>
+          </Button>
+        ) : null}
       </Card>
     </main>
   );

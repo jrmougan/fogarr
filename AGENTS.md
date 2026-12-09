@@ -194,15 +194,16 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   (`core.setup.status` / `core.setup.run`), inicio y cierre de sesión con Better Auth
   (`core/auth/auth.ts`, sobre el `Pool` del proceso) y `core.me.get`. De `/api/auth/*` solo
   se exponen `POST /sign-in/email` y `POST /sign-out` (lista blanca en `core/auth/http.ts`);
-  cualquier otra ruta de Better Auth responde 404 hasta que su cambio la abra. Faltan:
-  registro e invitaciones, cambio y restablecimiento de contraseña, sesiones activas, 2FA,
+  cualquier otra ruta de Better Auth responde 404 hasta que su cambio la abra. El registro
+  (`core.registration.register`, `POST /api/v1/register`, según `FOGARR_REGISTRATION`) NO
+  usa el de Better Auth: crea el usuario por el mismo camino que el asistente
+  (`core/users/accounts.ts`), responde igual exista o no el correo y no abre sesión. Faltan:
+  verificar el correo, cambio y restablecimiento de contraseña, sesiones activas, 2FA,
   SSO, emparejamiento de dispositivos y claves de API (`resolveActor` rechaza todo
   `Authorization: Bearer`), y desactivar usuarios (la columna existe y `resolveActor` la
   respeta, pero nadie la escribe). La aplicación móvil no tiene sesión.
 - **Hogares, miembros y módulos por hogar**: existen (API revisión 3 y web: `/households`,
-  `/h/{id}/settings`). Un hogar solo gana miembros SIN cuenta: no hay invitaciones ni
-  registro, así que en las pruebas los miembros con cuenta se insertan a mano. Faltan
-  también: transferir la propiedad, cambiar la moneda o el tipo, borrar un hogar, el estado
+  `/h/{id}/settings`). Faltan: transferir la propiedad, cambiar la moneda o el tipo, borrar un hogar, el estado
   `SETTLING` (`households.setStatus` solo admite `ACTIVE` y `ARCHIVED`), acceso por módulo,
   avatar y color de miembro, el correo de los miembros para `ADMIN`, los avisos al salir y
   los efectos de una baja sobre recordatorios, feeds y claves. Ninguna escritura emite
@@ -210,13 +211,21 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   responde 403 aunque `FOGARR_EPHEMERAL_ENABLED` valga `true`. En la web el selector es una
   página (no una hoja) y la cabecera no tiene búsqueda ni campana. El hogar de muestra
   (`/h/preview`) ya no existe en la web; la aplicación conserva el suyo.
-- Tres decisiones de `docs/cambios/2026-12-09-hogares-y-permisos.md` están aplicadas pero
-  **pendientes de confirmar por el mantenedor** (apartado «Preguntas bloqueantes»).
+- **Invitaciones y registro**: existen (API revisión 4; web: `/h/{id}/settings/invites`,
+  `/i/{token}`, `/register` y «Tengo una invitación»). El token solo se guarda como sha256
+  y el enlace se copia a mano: NO se envía por correo (RF-NUC-49). Faltan también: vincular
+  una cuenta a un miembro sin cuenta (`claimMemberId`, RF-NUC-33), la clase `GUEST`, el
+  evento `core.member.joined` y el aviso a los administradores, la bienvenida tras unirse y
+  aceptar invitaciones desde la aplicación. `/i/{token}` lleva el token en la URL de la web:
+  un proxy inverso que registre rutas lo verá (el servidor solo registra `/api/*`).
+- Cuatro decisiones de `docs/cambios/2026-12-09-invitaciones-y-registro.md` están aplicadas
+  pero **pendientes de confirmar por el mantenedor** (apartado «Preguntas bloqueantes»; las
+  de `2026-12-09-hogares-y-permisos.md` ya están confirmadas).
 - Servicios del núcleo sin implementar: eventos, trabajos (pg-boss; `@/core/jobs` es un
   hueco con el ciclo de vida), tiempo real, sincronización, adjuntos, recordatorios,
   notificaciones, calendario, actividad, costes, búsqueda, MCP (`/api/mcp` responde 404),
   idempotencia y el límite de peticiones GENERAL (`@/core/rate-limit` solo lo aplican hoy
-  el inicio de sesión y el asistente). El asistente crea los hogares sin emitir
+  el inicio de sesión, el asistente, el registro y la vista previa y el canje de invitaciones). El asistente crea los hogares sin emitir
   `core.household.created` (no hay bus de eventos).
 - Órdenes de la CLI pendientes: `worker`, `backup`, `restore`, `user`, `household`.
 - Las migraciones de los módulos son mínimas (de una a tres tablas por módulo); el resto
@@ -239,15 +248,15 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   sin recarga automática cuando falla la carga de un fragmento tras una actualización; un único bloque de JavaScript inicial de unos 650 kB sin trocear por
   biblioteca.
 - Aplicación: la base SQLite local (`core/db`) no la abre nadie todavía.
-- Trazabilidad: `pnpm spec:check` da 22 de 439 (todos del núcleo). El informe cuenta
+- Trazabilidad: `pnpm spec:check` da 28 de 439 (todos del núcleo). El informe cuenta
   «tiene al menos una prueba»: la mayoría de esos requisitos están cubiertos solo en parte
   y sus pruebas lo dicen entre paréntesis en el título (`RF-NUC-24 (sin moneda): …`).
   Política de IA para contribuciones y formularios de incidencias: no existen; se añadirán
   cuando haya colaboradores externos.
 - El importador de killbill solo tiene opciones, fases, simulación, parte del control
   previo e informe; no transforma ni carga datos.
-- Imagen Docker: 253 MB (arm64), ya con Better Auth; objetivo 350 MB, límite 450 MB.
-  Memoria en reposo: 92 MiB (arm64). En amd64 falta volver a medir (antes de Better Auth:
+- Imagen Docker: 254 MB (arm64), ya con Better Auth; objetivo 350 MB, límite 450 MB.
+  Memoria en reposo: 94 MiB (arm64). En amd64 falta volver a medir (antes de Better Auth:
   229 MB). Aún sin pg-boss, `sharp` ni el SDK de MCP (`docs/arquitectura/01-stack.md`,
   apartado 6).
 - La web NO lleva *service worker* ni funciona sin conexión, **por diseño** (`01-stack.md`,

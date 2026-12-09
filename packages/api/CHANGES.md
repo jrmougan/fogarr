@@ -2,6 +2,19 @@
 
 Dentro de `/api/v1` solo se admiten cambios aditivos (`docs/arquitectura/05-clientes-y-api.md`, apartado 3.2). Cada cambio del contrato sube `API_REVISION` (`src/revision.ts`), se anota aquí y regenera `openapi.json` (`pnpm api:generate`). Al publicar una versión se guarda la instantánea `snapshots/v1-r<N>.json`.
 
+## Revisión 4 (sin publicar)
+
+Invitaciones y registro (`docs/cambios/2026-12-09-invitaciones-y-registro.md`). `H` = `/api/v1/households/{householdId}`:
+
+- `core.invites.list` — `GET H/invites` (`core.household.read` en la guarda; el servicio exige el rol que da `core.member.invite`, también con el hogar archivado): nunca devuelve el token.
+- `core.invites.create` — `POST H/invites` (`core.member.invite`): `{ role?, expiresAt, maxUses? }`; devuelve el token una sola vez. Errores propios: `POLICY_NOT_ALLOWED` (409, hogar personal).
+- `core.invites.revoke` — `DELETE H/invites/{inviteId}` (como `list`).
+- `core.invites.preview` — `POST /api/v1/invites/preview` (pública, con límite por IP): `{ token }` → `{ status, … }`; los datos del hogar, solo con sesión. Token desconocido: 404.
+- `core.invites.claim` — `POST /api/v1/invites/claim` (actor autenticado, con límite por IP): `{ token }` → `{ householdId, alreadyMember }`. Errores propios (409): `INVITE_REVOKED`, `INVITE_EXPIRED`, `INVITE_EXHAUSTED`, `INVITE_CLOSED`, `MEMBER_REMOVED`, `HOUSEHOLD_FULL`.
+- `core.registration.register` — `POST /api/v1/register` (pública, con límite por IP): `{ name, email, password, locale?, inviteToken? }` → 202 `{ accepted: true }`, exista o no el correo; no abre sesión. Errores propios (403): `REGISTRATION_CLOSED`, `INVITE_REQUIRED`.
+- `core.meta.get`: `features.registration` (`invite` | `open` | `closed`), opcional.
+- Las tres rutas sin hogar (`preview`, `claim`, `register`) solo las usa la web y exigen el origen propio (`Origin` o `Sec-Fetch-Site: same-origin`).
+
 ## Revisión 3 (sin publicar)
 
 Hogares, miembros, permisos y módulos por hogar (`docs/cambios/2026-12-09-hogares-y-permisos.md`). `H` = `/api/v1/households/{householdId}`:
