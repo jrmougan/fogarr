@@ -111,9 +111,11 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # Avisa sin bloquear: el resultado depende de lo que Expo publique cada día, y sus
+      # parches no se suben hasta cumplir la antigüedad mínima de publicación (Renovate).
       - name: Versiones de dependencias de Expo
         working-directory: apps/mobile
-        run: pnpm exec expo install --check
+        run: pnpm exec expo install --check || echo "::warning title=Dependencias de Expo::Hay versiones recomendadas más nuevas que las fijadas (expo install --check)."
       - name: Pruebas de la aplicación
         working-directory: apps/mobile
         run: pnpm test
