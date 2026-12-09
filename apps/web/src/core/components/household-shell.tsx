@@ -81,7 +81,7 @@ export function HouseholdShell({
             </li>
             {sidebar.map((item) => (
               <li key={item.id}>
-                <Link to={item.to} params={params} className={sideLinkClass} data-module={item.moduleId} data-nav={item.id}>
+                <Link to={item.to} params={params} className={sideLinkClass} data-module={item.moduleId} data-nav={item.id} data-placement={item.placement}>
                   <Icon name={item.icon} />
                   {t(item.labelKey)}
                 </Link>
@@ -112,7 +112,7 @@ export function HouseholdShell({
           </li>
           {bar.map((item) => (
             <li key={item.id} className="min-w-0 flex-1">
-              <Link to={item.to} params={params} className={barLinkClass} data-module={item.moduleId} data-nav={item.id}>
+              <Link to={item.to} params={params} className={barLinkClass} data-module={item.moduleId} data-nav={item.id} data-placement={item.placement}>
                 <Icon name={item.icon} />
                 <span className="max-w-full truncate">{t(item.labelKey)}</span>
               </Link>
@@ -130,7 +130,7 @@ export function HouseholdShell({
         <ul className="flex flex-col gap-1">
           {more.map((item) => (
             <li key={item.id}>
-              <Link to={item.to} params={params} className={sheetLinkClass} onClick={closeMore} data-module={item.moduleId} data-nav={item.id}>
+              <Link to={item.to} params={params} className={sheetLinkClass} onClick={closeMore} data-module={item.moduleId} data-nav={item.id} data-placement={item.placement}>
                 <Icon name={item.icon} />
                 {t(item.labelKey)}
               </Link>

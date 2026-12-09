@@ -822,7 +822,8 @@ getMembers(ctx, opts?: { includeInactive?: boolean }): Promise<MemberSummary[]> 
 getMember(ctx, memberId): Promise<MemberSummary | null>
 assertMembersBelong(ctx, memberIds: string[]): Promise<void>   // lanza ValidationError si alguno no es del hogar
 isModuleEnabled(householdId, moduleId): Promise<boolean>
-getModuleSettings<T>(ctx, moduleId): Promise<T>
+getModuleSettings(ctx, moduleId, db?): Promise<Record<string, unknown>>   // lo guardado, tal cual ({} si no hay nada); el módulo lo completa con sus valores por defecto
+setModuleSettings(ctx, moduleId, settings, db?): Promise<void>            // sin permisos ni validación: lo llama el servicio del propio módulo tras su requirePermission
 ```
 
 Eventos: `core.household.created`, `core.household.statusChanged`, `core.member.joined`, `core.member.left`, `core.member.roleChanged`, `core.module.enabled`, `core.module.disabled` (lista completa y payloads: `docs/spec/01-nucleo.md`, apartado 9.1).

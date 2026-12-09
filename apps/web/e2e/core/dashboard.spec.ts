@@ -7,10 +7,18 @@ import { closeMore, createHome, expectNoNavLink, hasBottomBar, moduleNav, navLin
 
 const MODULES = ["expenses", "lists", "pets", "vehicles", "maintenance"] as const;
 
-/** Módulos enlazados, en orden, dentro de un contenedor de navegación. */
+/** Módulos enlazados (su entrada principal), en orden, dentro de un contenedor de navegación. */
 async function modulesIn(page: Page, testId: string): Promise<string[]> {
-  return page.getByTestId(testId).locator("a[data-module]").evaluateAll((links) => links.map((link) => link.getAttribute("data-module") ?? ""));
+  return page.getByTestId(testId).locator('a[data-module][data-placement="primary"]').evaluateAll((links) => links.map((link) => link.getAttribute("data-module") ?? ""));
 }
+
+/** Entradas secundarias (`data-nav`), en orden, dentro de un contenedor de navegación. */
+async function secondaryIn(page: Page, testId: string): Promise<string[]> {
+  return page.getByTestId(testId).locator('a[data-placement="secondary"]').evaluateAll((links) => links.map((link) => link.getAttribute("data-nav") ?? ""));
+}
+
+/** Las pantallas secundarias que existen en la web: las de Gastos (saldos, categorías y ajustes). */
+const EXPENSES_SECONDARY = ["expenses.balances", "expenses.categories", "expenses.settings"];
 
 /** Identificadores de los widgets del panel, en el orden en que se pintan. */
 async function widgetIds(page: Page): Promise<string[]> {
@@ -38,7 +46,10 @@ test("RF-NUC-62 (web), RF-NUC-64 (sin «Próximamente» ni «Primeros pasos»): 
       await expect(page.getByTestId("nav-bottom").getByRole("link", { name: "Inicio" })).toBeVisible();
       const sheet = await openMore(page);
       expect(await modulesIn(page, "nav-more-sheet")).toEqual(["vehicles", "maintenance"]);
-      await expect(sheet.getByRole("link", { name: "Ajustes" })).toBeVisible();
+      // Las entradas secundarias van siempre a «Más», nunca a la barra.
+      expect(await secondaryIn(page, "nav-bottom")).toEqual([]);
+      expect(await secondaryIn(page, "nav-more-sheet")).toEqual(EXPENSES_SECONDARY);
+      await expect(sheet.getByRole("link", { name: "Ajustes", exact: true })).toBeVisible();
       // Un módulo de «Más» se abre desde la hoja, que se cierra al navegar.
       await sheet.locator(`a[href="${home}/vehicles"]`).click();
       await expect(page.getByTestId("module-vehicles")).toBeVisible();
@@ -48,8 +59,9 @@ test("RF-NUC-62 (web), RF-NUC-64 (sin «Próximamente» ni «Primeros pasos»): 
       await expect(page.getByTestId("nav-bottom")).toBeHidden();
       await expect(page.getByTestId("nav-more")).toBeHidden();
       expect(await modulesIn(page, "nav-sidebar")).toEqual([...MODULES]);
+      expect(await secondaryIn(page, "nav-sidebar")).toEqual(EXPENSES_SECONDARY);
       await expect(page.getByTestId("nav-sidebar").getByRole("link", { name: "Inicio" })).toBeVisible();
-      await expect(page.getByTestId("nav-sidebar").getByRole("link", { name: "Ajustes" })).toBeVisible();
+      await expect(page.getByTestId("nav-sidebar").getByRole("link", { name: "Ajustes", exact: true })).toBeVisible();
     }
   });
 
@@ -85,6 +97,8 @@ test("RF-NUC-62 (web), RF-NUC-64 (sin «Próximamente» ni «Primeros pasos»): 
       await closeMore(page);
     } else {
       expect(await modulesIn(page, "nav-sidebar")).toEqual(["lists", "pets", "vehicles", "maintenance"]);
+      // Con el módulo desactivado desaparecen también sus entradas secundarias.
+      expect(await secondaryIn(page, "nav-sidebar")).toEqual([]);
     }
     await moduleNav(page).getByRole("link", { name: "Inicio" }).click();
     const ids = await widgetIds(page);
@@ -116,7 +130,7 @@ test("RF-NUC-62 (web), RF-NUC-64 (sin «Próximamente» ni «Primeros pasos»): 
     expect(await modulesIn(page, mobile ? "nav-bottom" : "nav-sidebar")).toEqual([]);
     // «Más» sigue existiendo aunque no quede ningún módulo.
     if (mobile) {
-      await expect((await openMore(page)).getByRole("link", { name: "Ajustes" })).toBeVisible();
+      await expect((await openMore(page)).getByRole("link", { name: "Ajustes", exact: true })).toBeVisible();
       await closeMore(page);
     }
     await page.getByRole("main").getByRole("link", { name: "Módulos" }).click();

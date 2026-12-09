@@ -19,6 +19,7 @@
     "cli": "tsx --env-file-if-exists=.env scripts/cli.ts"
   },
   "dependencies": {
+    "@date-fns/tz": "catalog:",
     "@hono/node-server": "catalog:",
     "@orpc/contract": "catalog:",
     "@orpc/openapi": "catalog:",

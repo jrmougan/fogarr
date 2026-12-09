@@ -19,7 +19,8 @@ function household(overrides: Partial<HouseholdView> = {}): HouseholdView {
   };
 }
 
-const navigation = moduleNavigation(webRegistry.descriptors);
+/** Solo las entradas principales (sin rutas secundarias): las secundarias se prueban aparte. */
+const navigation = moduleNavigation(webRegistry.descriptors, {});
 const modulesOf = (items: readonly ModuleNavItem[]) => items.map((item) => item.moduleId);
 
 describe("RF-NUC-62 (web): navegación construida desde los módulos activos", () => {
@@ -69,8 +70,12 @@ describe("RF-NUC-62 (web): navegación construida desde los módulos activos", (
   });
 
   it("en escritorio la barra lateral lleva todas las entradas, primarias y secundarias; en móvil las secundarias van a «Más»", () => {
-    // Ninguna pantalla secundaria existe todavía en la web: sin ruta, la entrada no se pinta.
+    // Sin ruta en la web, una entrada secundaria no se pinta.
     expect(navigation.every((item) => item.placement === "primary")).toBe(true);
+    // Las que tienen pantalla hoy: saldos, categorías y ajustes de Gastos.
+    const real = moduleNavigation(webRegistry.descriptors);
+    expect(real.filter((item) => item.placement === "secondary").map((item) => item.id)).toEqual(["expenses.balances", "expenses.categories", "expenses.settings"]);
+    expect(navigationLayout(visibleNavigation(household(), real)).more.map((item) => item.id)).toEqual(["expenses.balances", "expenses.categories", "expenses.settings", "vehicles.list", "maintenance.home"]);
     // Con su ruta, sale en su sitio por `order` (aquí se le presta una ruta existente).
     const withSecondary = moduleNavigation(webRegistry.descriptors, { "expenses.balances": "/h/$householdId/settings" });
     const layout = navigationLayout(visibleNavigation(household(), withSecondary));

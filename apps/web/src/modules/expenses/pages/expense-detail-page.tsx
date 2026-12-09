@@ -1,0 +1,163 @@
+import { Link } from "@tanstack/react-router";
+import { useState } from "react";
+import { useTranslations } from "use-intl";
+import { useMembers } from "@fogarr/core/client";
+import { useCategories } from "@fogarr/module-expenses/client/use-categories";
+import { useExpense, useRemoveExpense } from "@fogarr/module-expenses/client/use-expenses";
+import { errorText } from "@/core/api";
+import { can, type HouseholdView } from "@/core/household";
+import { Button, Card, ConfirmDialog } from "@/ui";
+import { ColorDot } from "../components/color-dot";
+import { useMoney } from "../components/use-money";
+
+/**
+ * Detalle de un gasto (RF-GAS-06): importe, fecha, categoría, quién pagó, la parte de cada
+ * uno, etiquetas y notas, con «Editar» y «Eliminar» según los permisos (que solo ocultan
+ * los botones: decide el servidor).
+ */
+export function ExpenseDetailPage({ household, expenseId, onRemoved }: { household: HouseholdView; expenseId: string; onRemoved(): void }) {
+  const t = useTranslations();
+  const { money, date } = useMoney();
+  const expense = useExpense(household.id, expenseId);
+  const members = useMembers(household.id, { includeInactive: true });
+  const categories = useCategories(household.id);
+  const remove = useRemoveExpense();
+  const [confirming, setConfirming] = useState(false);
+  const params = { householdId: household.id };
+
+  const back = (
+    <Link to="/h/$householdId/expenses" params={params} className="self-start text-sm text-muted hover:underline">
+      ← {t("expenses.detail.back")}
+    </Link>
+  );
+  if (expense.isPending) return <p className="text-sm text-muted">{t("common.loading")}</p>;
+  if (expense.isError || !expense.data) {
+    return (
+      <div className="flex flex-col gap-4" data-testid="expense-missing">
+        {back}
+        <Card>
+          <p role="alert" className="text-sm text-muted">
+            {t("expenses.detail.notFound")}
+          </p>
+        </Card>
+      </div>
+    );
+  }
+
+  const data = expense.data;
+  const name = (memberId: string) => members.data?.items.find((member) => member.id === memberId)?.displayName ?? t("expenses.detail.unknownMember");
+  const category = categories.data?.items.find((item) => item.id === data.categoryId);
+  const own = data.createdByMemberId === household.member.id;
+  const active = household.status === "ACTIVE";
+  const canEdit = active && can(household, own ? "expenses.expense.updateOwn" : "expenses.expense.update");
+  const canRemove = active && can(household, own ? "expenses.expense.deleteOwn" : "expenses.expense.delete");
+
+  return (
+    <div className="flex flex-col gap-4" data-testid="expense-detail">
+      {back}
+      <header className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="text-xl font-bold break-words">{data.description}</h1>
+          <p className="text-sm text-muted">{date(data.date)}</p>
+        </div>
+        <p className="text-2xl font-bold tabular-nums" data-testid="expense-amount">
+          {money(data.amountCents, data.currency)}
+        </p>
+      </header>
+
+      <Card>
+        <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
+          <dt className="text-muted">{t("expenses.form.category")}</dt>
+          <dd className="flex items-center gap-2">
+            {category ? (
+              <>
+                <span aria-hidden="true">{category.emoji}</span>
+                {category.name}
+                <ColorDot color={category.hex} />
+              </>
+            ) : (
+              "—"
+            )}
+          </dd>
+          <dt className="text-muted">{t("expenses.form.paidBy")}</dt>
+          <dd data-testid="expense-payer">{name(data.paidByMemberId)}</dd>
+          {data.createdByMemberId && data.createdByMemberId !== data.paidByMemberId ? (
+            <>
+              <dt className="text-muted">{t("expenses.detail.createdBy")}</dt>
+              <dd>{name(data.createdByMemberId)}</dd>
+            </>
+          ) : null}
+          {data.tags.length > 0 ? (
+            <>
+              <dt className="text-muted">{t("expenses.form.tags")}</dt>
+              <dd className="flex flex-wrap gap-3">
+                {data.tags.map((tag) => (
+                  <span key={tag.id} className="inline-flex items-center gap-1">
+                    <ColorDot color={tag.color} size={10} />
+                    {tag.name}
+                  </span>
+                ))}
+              </dd>
+            </>
+          ) : null}
+          {data.notes ? (
+            <>
+              <dt className="text-muted">{t("expenses.form.notes")}</dt>
+              <dd className="break-words whitespace-pre-wrap">{data.notes}</dd>
+            </>
+          ) : null}
+        </dl>
+      </Card>
+
+      <Card title={t("expenses.detail.split")}>
+        <p className="text-sm text-muted">{data.splitSummary}</p>
+        <ul className="flex flex-col gap-1" data-testid="expense-splits">
+          {data.splits.map((split) => (
+            <li key={split.memberId} className="flex items-center justify-between gap-3 text-sm" data-member={name(split.memberId)}>
+              <span>{name(split.memberId)}</span>
+              <span className="tabular-nums">{money(split.amountCents, data.currency)}</span>
+            </li>
+          ))}
+        </ul>
+      </Card>
+
+      {canEdit || canRemove ? (
+        <div className="flex flex-wrap justify-end gap-3">
+          {canRemove ? (
+            <Button variant="secondary" onClick={() => setConfirming(true)} data-testid="expense-delete">
+              {t("expenses.detail.delete")}
+            </Button>
+          ) : null}
+          {canEdit ? (
+            <Button asChild>
+              <Link to="/h/$householdId/expenses/$expenseId/edit" params={{ ...params, expenseId: data.id }} data-testid="expense-edit">
+                {t("expenses.detail.edit")}
+              </Link>
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
+
+      <ConfirmDialog
+        open={confirming}
+        title={t("expenses.detail.deleteTitle")}
+        confirmLabel={t("expenses.detail.delete")}
+        cancelLabel={t("common.cancel")}
+        danger
+        pending={remove.isPending}
+        onCancel={() => {
+          setConfirming(false);
+          remove.reset();
+        }}
+        onConfirm={() => remove.mutate({ householdId: household.id, expenseId: data.id }, { onSuccess: onRemoved })}
+      >
+        <p>{t("expenses.detail.deleteBody", { description: data.description })}</p>
+        {remove.isError ? (
+          <p role="alert" className="text-danger">
+            {errorText(remove.error) ?? t("core.server.unreachable")}
+          </p>
+        ) : null}
+      </ConfirmDialog>
+    </div>
+  );
+}

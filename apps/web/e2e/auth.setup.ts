@@ -147,7 +147,7 @@ test("RF-NUC-02 y RF-NUC-11: instalación vacía → asistente → dentro del ho
   await test.step("RF-NUC-11: entrar de nuevo devuelve a donde se iba", async () => {
     await signInWith(page, ADMIN.password);
     await expect(page).toHaveURL(new RegExp(`${householdUrl}/expenses$`));
-    await expect(page.getByTestId("module-expenses")).toBeVisible();
+    await expect(page.getByTestId("expenses-home")).toBeVisible();
     await expect(page.getByTestId("household-name")).toHaveText(ADMIN.household);
   });
 

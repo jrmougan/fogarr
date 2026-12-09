@@ -27,7 +27,7 @@ test("RF-NUC-23 (hogares del usuario y último hogar), RF-NUC-56: cambiar de hog
     await expect(page).toHaveURL(/\/h\/[0-9a-z]+$/);
     await expect(page.getByTestId("household-name")).toHaveText("Personal");
     // El hogar personal solo tiene Gastos y Listas.
-    await expect(nav.locator("a[data-module]")).toHaveCount(2);
+    await expect(nav.locator('a[data-module][data-placement="primary"]')).toHaveCount(2);
     await page.goto("/");
     await expect(page.getByTestId("household-name")).toHaveText("Personal");
   });

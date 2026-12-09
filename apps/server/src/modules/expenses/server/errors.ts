@@ -1,0 +1,46 @@
+import { DomainError, PolicyError } from "@fogarr/core/kernel";
+import { CategoryError } from "@fogarr/module-expenses/domain/categories";
+import { SplitError } from "@fogarr/module-expenses/domain/splits";
+import type { HouseholdContext } from "@/core/kernel";
+
+/**
+ * Dato de entrada no válido, con un código por causa (docs/spec/02-gastos.md, RF-GAS-01
+ * CA3): 422 `INVALID_AMOUNT`, `SPLIT_SUM_MISMATCH`… El texto para el usuario sale de
+ * `expenses.errors.<CODE>`; `data` solo lleva cifras del propio cálculo, nunca nombres.
+ */
+export class ExpenseInputError extends DomainError {
+  readonly status = 422;
+  readonly code: string;
+
+  constructor(code: string, message: string, data?: Record<string, unknown>) {
+    super(message, data);
+    this.code = code;
+  }
+}
+
+/** Ejecuta una regla del dominio y traduce sus errores (`SplitError`, `CategoryError`) a 422 con su código. */
+export function fromDomain<T>(run: () => T): T {
+  try {
+    return run();
+  } catch (error) {
+    if (error instanceof SplitError) throw new ExpenseInputError(error.code, error.message, error.data);
+    if (error instanceof CategoryError) throw new ExpenseInputError(error.code, error.message);
+    throw error;
+  }
+}
+
+/**
+ * Estado del hogar aplicado en el servidor (RF-GAS-09): crear, editar y borrar gastos y
+ * gestionar categorías, etiquetas y ajustes exigen hogar `ACTIVE`. `ARCHIVED` ya lo corta
+ * `requirePermission`; aquí se corta `SETTLING` («cerrado para liquidar»), que solo admite
+ * lecturas y liquidaciones. Mismo código en los dos casos: 409 `HOUSEHOLD_NOT_WRITABLE`.
+ */
+export function requireActiveHousehold(ctx: HouseholdContext): void {
+  if (ctx.household.status !== "ACTIVE") throw new PolicyError("HOUSEHOLD_NOT_WRITABLE", "El hogar no admite cambios en este estado");
+}
+
+/** ¿Es una violación de unicidad de PostgreSQL (23505)? Opcionalmente, de una restricción concreta. */
+export function isUniqueViolation(error: unknown, constraint?: string): boolean {
+  const failure = error as { code?: unknown; constraint?: unknown } | null;
+  return failure?.code === "23505" && (constraint === undefined || failure.constraint === constraint);
+}

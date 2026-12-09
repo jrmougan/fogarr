@@ -1,11 +1,85 @@
-import { useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useExpensesApi } from "./api";
 
-/**
- * Gastos del hogar (`contract.expenses.expenses.list`). Hook sin interfaz: lo usan igual
- * la página web y la pantalla de la aplicación.
- */
-export function useExpenses(householdId: string) {
+// Hooks sin interfaz de los gastos: los usan igual la página web y la pantalla de la
+// aplicación. Toda escritura del módulo cambia a la vez el listado, el resumen y los
+// saldos: se da por caducado todo lo leído de Gastos.
+
+/** Filtros del listado (`contract.expenses.expenses.list`); los vacíos no se envían. */
+export interface ExpenseFilters {
+  q?: string | undefined;
+  categoryIds?: string[] | undefined;
+  tagIds?: string[] | undefined;
+  paidByMemberId?: string | undefined;
+  from?: string | undefined;
+  to?: string | undefined;
+}
+
+/** Quita los filtros vacíos: la clave de la consulta no cambia por un campo en blanco. */
+export function cleanFilters(filters: ExpenseFilters): ExpenseFilters {
+  const q = filters.q?.trim();
+  return {
+    ...(q ? { q } : {}),
+    ...(filters.categoryIds?.length ? { categoryIds: filters.categoryIds } : {}),
+    ...(filters.tagIds?.length ? { tagIds: filters.tagIds } : {}),
+    ...(filters.paidByMemberId ? { paidByMemberId: filters.paidByMemberId } : {}),
+    ...(filters.from ? { from: filters.from } : {}),
+    ...(filters.to ? { to: filters.to } : {}),
+  };
+}
+
+/** Caduca todo lo leído de Gastos (listado, detalle, saldos, categorías, etiquetas…). */
+export function useInvalidateExpenses(): () => Promise<void> {
   const api = useExpensesApi();
-  return useQuery(api.expenses.list.queryOptions({ input: { householdId } }));
+  const queryClient = useQueryClient();
+  return () => queryClient.invalidateQueries({ queryKey: api.key() });
+}
+
+/** Primera página de gastos del hogar, sin filtros (`contract.expenses.expenses.list`). */
+export function useExpenses(householdId: string, options: { limit?: number } = {}) {
+  const api = useExpensesApi();
+  return useQuery(api.expenses.list.queryOptions({ input: { householdId, ...(options.limit ? { limit: options.limit } : {}) } }));
+}
+
+/**
+ * Listado con filtros, paginado por cursor (RF-GAS-07). Cada página trae el resumen del
+ * filtro COMPLETO (número de gastos e importe total), calculado en el servidor.
+ */
+export function useExpenseList(householdId: string, filters: ExpenseFilters = {}, options: { limit?: number } = {}) {
+  const api = useExpensesApi();
+  const clean = cleanFilters(filters);
+  return useInfiniteQuery(
+    api.expenses.list.infiniteOptions({
+      input: (cursor: string | undefined) => ({ householdId, ...clean, ...(options.limit ? { limit: options.limit } : {}), ...(cursor ? { cursor } : {}) }),
+      initialPageParam: undefined,
+      getNextPageParam: (page) => page.nextCursor ?? undefined,
+    }),
+  );
+}
+
+/** Un gasto con sus partes, etiquetas y resumen del reparto (`contract.expenses.expenses.get`). */
+export function useExpense(householdId: string, expenseId: string) {
+  const api = useExpensesApi();
+  return useQuery(api.expenses.get.queryOptions({ input: { householdId, expenseId } }));
+}
+
+/** Registra un gasto (`contract.expenses.expenses.create`). */
+export function useCreateExpense() {
+  const api = useExpensesApi();
+  const invalidate = useInvalidateExpenses();
+  return useMutation(api.expenses.create.mutationOptions({ onSuccess: invalidate }));
+}
+
+/** Edita un gasto (`contract.expenses.expenses.update`). */
+export function useUpdateExpense() {
+  const api = useExpensesApi();
+  const invalidate = useInvalidateExpenses();
+  return useMutation(api.expenses.update.mutationOptions({ onSuccess: invalidate }));
+}
+
+/** Elimina un gasto (`contract.expenses.expenses.remove`). */
+export function useRemoveExpense() {
+  const api = useExpensesApi();
+  const invalidate = useInvalidateExpenses();
+  return useMutation(api.expenses.remove.mutationOptions({ onSuccess: invalidate }));
 }

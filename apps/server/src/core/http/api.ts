@@ -165,8 +165,10 @@ const guarded = base.use(async ({ context, next, procedure, path }, input) => {
   } catch (error) {
     // 6. Traducción de errores de dominio. Nunca se devuelve un mensaje interno al cliente.
     if (isDomainError(error)) {
-      const translated = t(`errors.${error.code}`);
-      const message = translated === `errors.${error.code}` ? t("errors.unknown") : translated;
+      // El texto sale de `errors.<CODE>` del núcleo y, si no está ahí, de
+      // `<módulo>.errors.<CODE>`: los códigos propios de un módulo viven en sus mensajes.
+      const keys = [`errors.${error.code}`, ...(meta.module && meta.module !== "core" ? [`${meta.module}.errors.${error.code}`] : [])];
+      const message = keys.map((key) => [key, t(key)] as const).find(([key, text]) => text !== key)?.[1] ?? t("errors.unknown");
       throw error.data
         ? new ORPCError(error.code, { status: error.status, message, data: error.data })
         : new ORPCError(error.code, { status: error.status, message });

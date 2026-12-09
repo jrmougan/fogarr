@@ -99,6 +99,8 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm db:migrate
+      # Datos de sistema (categorías de Gastos): los pone `fogarr seed`, como el contenedor al arrancar.
+      - run: pnpm db:seed
       - name: Navegador de Playwright
         run: pnpm --filter @fogarr/web exec playwright install --with-deps chromium
       # Compila web y servidor, arranca el servidor compilado sirviendo la web y la recorre.

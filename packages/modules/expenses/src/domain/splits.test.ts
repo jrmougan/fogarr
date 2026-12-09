@@ -1,30 +1,300 @@
 import { describe, expect, it } from "vitest";
-import { splitEqually } from "./splits";
+import vectors from "./__vectors__/splits.json";
+import {
+  canonicalMemberOrder,
+  computeSplit,
+  defaultSplit,
+  MAX_AMOUNT_CENTS,
+  recalculateSplit,
+  SplitError,
+  splitEqually,
+  type SplitInput,
+  type StoredSplitPart,
+} from "./splits";
+import { SUPPORTED_SPLIT_STRATEGIES } from "./types";
 
-describe("splitEqually", () => {
-  it("reparte a partes iguales entre dos", () => {
-    expect(splitEqually(1000, ["a", "b"])).toEqual([
-      { memberId: "a", amountCents: 500 },
-      { memberId: "b", amountCents: 500 },
+const sum = (values: readonly number[]) => values.reduce((total, value) => total + value, 0);
+const members = (count: number) => Array.from({ length: count }, (_, index) => `m${String(index + 1).padStart(2, "0")}`);
+
+/** Generador determinista (LCG): las pruebas de propiedades dan siempre los mismos casos. */
+function generator(seed: number) {
+  let state = seed >>> 0;
+  return (max: number) => {
+    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+    return state % max;
+  };
+}
+
+function codeOf(run: () => unknown): string {
+  try {
+    run();
+  } catch (error) {
+    if (error instanceof SplitError) return error.code;
+    throw error;
+  }
+  return "(sin error)";
+}
+
+describe("vectores de referencia del reparto", () => {
+  for (const vector of vectors.compute) {
+    it(`${vector.rf}: ${vector.name}`, () => {
+      const parts = computeSplit(vector.amountCents, vector.split as SplitInput, vector.order);
+      expect(parts.map((part) => part.amountCents)).toEqual(vector.expected);
+      if ("expectedMembers" in vector) expect(parts.map((part) => part.memberId)).toEqual(vector.expectedMembers);
+      expect(sum(parts.map((part) => part.amountCents))).toBe(vector.amountCents);
+    });
+  }
+
+  for (const vector of vectors.recalculate) {
+    it(`${vector.rf}: al cambiar el importe, ${vector.name}`, () => {
+      const stored: StoredSplitPart[] = vector.stored.map((amountCents, index) => ({
+        memberId: `m${index + 1}`,
+        amountCents,
+        inputValue: vector.inputValues[index] ?? null,
+        active: true,
+      }));
+      const parts = recalculateSplit(vector.amountCents, vector.strategy, stored);
+      expect(parts.map((part) => part.amountCents)).toEqual(vector.expected);
+      expect(parts.map((part) => part.inputValue)).toEqual(vector.inputValues);
+    });
+  }
+});
+
+describe("RF-GAS-11: participantes y reparto a partes iguales", () => {
+  it("solo los participantes tienen parte: en un hogar de 5 se reparte entre 3 y los otros 2 no aparecen", () => {
+    const parts = computeSplit(900, { strategy: "EQUAL", participants: [{ memberId: "m02" }, { memberId: "m04" }, { memberId: "m05" }] }, members(5));
+    expect(parts).toEqual([
+      { memberId: "m02", amountCents: 300, inputValue: null },
+      { memberId: "m04", amountCents: 300, inputValue: null },
+      { memberId: "m05", amountCents: 300, inputValue: null },
     ]);
   });
 
-  it("da el céntimo sobrante a los primeros en orden canónico", () => {
-    expect(splitEqually(1000, ["a", "b", "c"]).map((part) => part.amountCents)).toEqual([334, 333, 333]);
-    expect(splitEqually(1001, ["a", "b"]).map((part) => part.amountCents)).toEqual([501, 500]);
+  it("con menos céntimos que participantes, los últimos se quedan a cero pero conservan su fila", () => {
+    expect(computeSplit(2, { strategy: "EQUAL", participants: members(4).map((memberId) => ({ memberId })) }, members(4)).map((part) => part.amountCents)).toEqual([1, 1, 0, 0]);
   });
+});
 
-  it("invariante: la suma de partes es exactamente el importe con 3, 4 y 5 miembros", () => {
-    for (const members of [3, 4, 5]) {
-      const ids = Array.from({ length: members }, (_, index) => `m${index}`);
-      for (let amount = 1; amount <= 400; amount += 1) {
-        const total = splitEqually(amount, ids).reduce((sum, part) => sum + part.amountCents, 0);
-        expect(total).toBe(amount);
-      }
+describe("RF-GAS-12: importes exactos", () => {
+  const order = members(3);
+  const custom = (values: Array<[string, number | undefined]>): SplitInput => ({ strategy: "CUSTOM", participants: values.map(([memberId, value]) => ({ memberId, value })) });
+
+  it("si la suma no es el total, SPLIT_SUM_MISMATCH con la diferencia: positiva si faltan y negativa si sobra", () => {
+    try {
+      computeSplit(1000, custom([["m01", 400], ["m02", 500]]), order);
+      expect.unreachable();
+    } catch (error) {
+      expect(error).toBeInstanceOf(SplitError);
+      expect((error as SplitError).code).toBe("SPLIT_SUM_MISMATCH");
+      expect((error as SplitError).data).toEqual({ differenceCents: 100 });
+    }
+    try {
+      computeSplit(1000, custom([["m01", 800], ["m02", 500]]), order);
+      expect.unreachable();
+    } catch (error) {
+      expect((error as SplitError).data).toEqual({ differenceCents: -300 });
     }
   });
 
-  it("rechaza entradas no válidas", () => {
+  it("rechaza importes negativos, no enteros, ausentes y miembros repetidos", () => {
+    expect(codeOf(() => computeSplit(1000, custom([["m01", -100], ["m02", 1100]]), order))).toBe("SPLIT_INVALID");
+    expect(codeOf(() => computeSplit(1000, custom([["m01", 500.5], ["m02", 499.5]]), order))).toBe("SPLIT_INVALID");
+    expect(codeOf(() => computeSplit(1000, custom([["m01", undefined], ["m02", 1000]]), order))).toBe("SPLIT_INVALID");
+    expect(codeOf(() => computeSplit(1000, custom([["m01", Number.NaN], ["m02", 1000]]), order))).toBe("SPLIT_INVALID");
+    expect(codeOf(() => computeSplit(1000, custom([["m01", 500], ["m01", 500]]), order))).toBe("SPLIT_INVALID");
+  });
+
+  it("un participante que no es miembro activo es SPLIT_MEMBER_INVALID", () => {
+    expect(codeOf(() => computeSplit(1000, custom([["m01", 500], ["ajeno", 500]]), order))).toBe("SPLIT_MEMBER_INVALID");
+  });
+
+  it("admite ceros y no obliga a incluir a todos", () => {
+    expect(computeSplit(1000, custom([["m03", 0], ["m01", 1000]]), order)).toEqual([
+      { memberId: "m01", amountCents: 1000, inputValue: null },
+      { memberId: "m03", amountCents: 0, inputValue: null },
+    ]);
+  });
+});
+
+describe("RF-GAS-13: porcentajes en puntos básicos", () => {
+  const order = members(3);
+  const percent = (...points: number[]): SplitInput => ({ strategy: "PERCENT", participants: points.map((value, index) => ({ memberId: order[index] as string, value })) });
+
+  it("deben sumar exactamente 10000: si no, SPLIT_PERCENT_MISMATCH", () => {
+    expect(codeOf(() => computeSplit(1000, percent(5000, 4999), order))).toBe("SPLIT_PERCENT_MISMATCH");
+    expect(codeOf(() => computeSplit(1000, percent(5000, 5001), order))).toBe("SPLIT_PERCENT_MISMATCH");
+  });
+
+  it("guarda los puntos introducidos para poder reeditarlos", () => {
+    expect(computeSplit(1000, percent(2500, 7500), order)).toEqual([
+      { memberId: "m01", amountCents: 250, inputValue: 2500 },
+      { memberId: "m02", amountCents: 750, inputValue: 7500 },
+    ]);
+  });
+
+  it("admite un 0 % y rechaza valores negativos, decimales o por encima de 10000", () => {
+    expect(computeSplit(999, percent(0, 10_000), order).map((part) => part.amountCents)).toEqual([0, 999]);
+    expect(codeOf(() => computeSplit(1000, percent(-1, 10_001), order))).toBe("SPLIT_INVALID");
+    expect(codeOf(() => computeSplit(1000, percent(33.5, 9966.5), order))).toBe("SPLIT_INVALID");
+  });
+});
+
+describe("RF-GAS-14: pesos", () => {
+  const order = members(3);
+  const shares = (...weights: number[]): SplitInput => ({ strategy: "SHARES", participants: weights.map((value, index) => ({ memberId: order[index] as string, value })) });
+
+  it("cada parte es proporcional a su peso y conserva el peso introducido", () => {
+    expect(computeSplit(900, shares(2, 1), order)).toEqual([
+      { memberId: "m01", amountCents: 600, inputValue: 2 },
+      { memberId: "m02", amountCents: 300, inputValue: 1 },
+    ]);
+  });
+
+  it("el peso es un entero >= 1", () => {
+    expect(codeOf(() => computeSplit(900, shares(0, 1), order))).toBe("SPLIT_INVALID");
+    expect(codeOf(() => computeSplit(900, shares(1.5, 1), order))).toBe("SPLIT_INVALID");
+    expect(codeOf(() => computeSplit(900, shares(1001, 1), order))).toBe("SPLIT_INVALID");
+  });
+});
+
+describe("RF-GAS-15: favor para alguien", () => {
+  it("todo el gasto es del beneficiario; sin beneficiario o con más de uno, SPLIT_INVALID", () => {
+    expect(computeSplit(1000, { strategy: "EXCLUSIVE", participants: [{ memberId: "m02" }] }, members(2))).toEqual([{ memberId: "m02", amountCents: 1000, inputValue: null }]);
+    expect(codeOf(() => computeSplit(1000, { strategy: "EXCLUSIVE", participants: [] }, members(2)))).toBe("SPLIT_INVALID");
+    expect(codeOf(() => computeSplit(1000, { strategy: "EXCLUSIVE", participants: [{ memberId: "m01" }, { memberId: "m02" }] }, members(2)))).toBe("SPLIT_INVALID");
+  });
+});
+
+describe("RF-GAS-16: céntimo sobrante determinista", () => {
+  it("los céntimos sobrantes van a los primeros miembros en orden canónico, lleguen en el orden que lleguen", () => {
+    const order = members(3);
+    const forwards = computeSplit(1000, { strategy: "EQUAL", participants: order.map((memberId) => ({ memberId })) }, order);
+    const backwards = computeSplit(1000, { strategy: "EQUAL", participants: [...order].reverse().map((memberId) => ({ memberId })) }, order);
+    expect(forwards.map((part) => part.amountCents)).toEqual([334, 333, 333]);
+    expect(backwards).toEqual(forwards);
+  });
+
+  it("el orden canónico es joinedAt ascendente y, a igualdad, memberId ascendente", () => {
+    const ordered = canonicalMemberOrder([
+      { id: "c", joinedAt: "2026-01-02T00:00:00.000Z" },
+      { id: "b", joinedAt: "2026-01-01T00:00:00.000Z" },
+      { id: "a", joinedAt: "2026-01-01T00:00:00.000Z" },
+      { id: "d", joinedAt: new Date("2025-12-31T23:59:59.999Z") },
+    ]);
+    expect(ordered.map((member) => member.id)).toEqual(["d", "a", "b", "c"]);
+  });
+
+  it("en pesos y porcentajes, a igualdad de resto gana quien va antes en el orden canónico", () => {
+    const order = members(3);
+    const input: SplitInput = { strategy: "SHARES", participants: [{ memberId: "m03", value: 1 }, { memberId: "m02", value: 1 }, { memberId: "m01", value: 1 }] };
+    expect(computeSplit(100, input, order).map((part) => [part.memberId, part.amountCents])).toEqual([["m01", 34], ["m02", 33], ["m03", 33]]);
+  });
+
+  it("propiedad: Σ partes = importe y ninguna parte es negativa, de 1 a 20 participantes y con todas las estrategias", () => {
+    const next = generator(20261209);
+    for (let size = 1; size <= 20; size += 1) {
+      const order = members(size);
+      for (let round = 0; round < 60; round += 1) {
+        const amountCents = round === 0 ? 1 : round === 1 ? MAX_AMOUNT_CENTS : 1 + next(round % 2 === 0 ? 500 : 5_000_000);
+        const weights = order.map(() => 1 + next(9));
+        // Porcentajes que suman 10000 y cantidades que suman el importe: a partir de pesos al azar.
+        const points = computeSplit(10_000, { strategy: "SHARES", participants: order.map((memberId, index) => ({ memberId, value: weights[index] })) }, order).map((part) => part.amountCents);
+        const amounts = computeSplit(amountCents, { strategy: "SHARES", participants: order.map((memberId, index) => ({ memberId, value: weights[index] })) }, order).map((part) => part.amountCents);
+        const inputs: Record<(typeof SUPPORTED_SPLIT_STRATEGIES)[number], SplitInput> = {
+          EQUAL: { strategy: "EQUAL", participants: order.map((memberId) => ({ memberId })) },
+          SHARES: { strategy: "SHARES", participants: order.map((memberId, index) => ({ memberId, value: weights[index] })) },
+          PERCENT: { strategy: "PERCENT", participants: order.map((memberId, index) => ({ memberId, value: points[index] })) },
+          CUSTOM: { strategy: "CUSTOM", participants: order.map((memberId, index) => ({ memberId, value: amounts[index] })) },
+          EXCLUSIVE: { strategy: "EXCLUSIVE", participants: [{ memberId: order[next(size)] as string }] },
+        };
+        for (const strategy of SUPPORTED_SPLIT_STRATEGIES) {
+          const parts = computeSplit(amountCents, inputs[strategy], order);
+          expect(sum(parts.map((part) => part.amountCents)), `${strategy} ${amountCents} entre ${size}`).toBe(amountCents);
+          expect(parts.every((part) => Number.isSafeInteger(part.amountCents) && part.amountCents >= 0)).toBe(true);
+          // Determinista: la misma entrada, barajada, da la misma salida.
+          const shuffled = { ...inputs[strategy], participants: [...inputs[strategy].participants].reverse() };
+          expect(computeSplit(amountCents, shuffled, order)).toEqual(parts);
+          // Y reaplicar la estrategia a otro importe también cuadra.
+          const other = 1 + next(900_000);
+          const again = recalculateSplit(other, strategy, parts.map((part) => ({ ...part, active: true })));
+          expect(sum(again.map((part) => part.amountCents)), `recalcular ${strategy}`).toBe(other);
+          expect(again.every((part) => part.amountCents >= 0)).toBe(true);
+        }
+      }
+    }
+  });
+});
+
+describe("RF-GAS-17: recalcular al cambiar el importe", () => {
+  const stored = (amounts: number[], extra: Partial<StoredSplitPart> = {}): StoredSplitPart[] =>
+    amounts.map((amountCents, index) => ({ memberId: `m${index + 1}`, amountCents, inputValue: null, active: true, ...extra }));
+
+  it("EXCLUSIVE: si el beneficiario ya no es miembro activo, SPLIT_REQUIRED en vez de caer a partes iguales", () => {
+    expect(codeOf(() => recalculateSplit(500, "EXCLUSIVE", stored([1000], { active: false })))).toBe("SPLIT_REQUIRED");
+  });
+
+  it("los demás repartos conservan a sus participantes aunque ya no estén en el hogar", () => {
+    const parts = recalculateSplit(301, "EQUAL", [
+      { memberId: "m1", amountCents: 100, inputValue: null, active: true },
+      { memberId: "m2", amountCents: 100, inputValue: null, active: false },
+      { memberId: "m3", amountCents: 100, inputValue: null, active: true },
+    ]);
+    expect(parts.map((part) => [part.memberId, part.amountCents])).toEqual([["m1", 101], ["m2", 100], ["m3", 100]]);
+  });
+
+  it("una estrategia que no se sabe reaplicar (ITEMIZED sin líneas, una desconocida) o sin valores guardados exige enviar el reparto", () => {
+    expect(codeOf(() => recalculateSplit(500, "ITEMIZED", stored([100, 200])))).toBe("SPLIT_REQUIRED");
+    expect(codeOf(() => recalculateSplit(500, "ALGO_NUEVO", stored([100, 200])))).toBe("SPLIT_REQUIRED");
+    expect(codeOf(() => recalculateSplit(500, "SHARES", stored([100, 200])))).toBe("SPLIT_REQUIRED");
+    expect(codeOf(() => recalculateSplit(500, "EQUAL", []))).toBe("SPLIT_REQUIRED");
+  });
+});
+
+describe("RF-GAS-18, RF-GAS-20: reparto predeterminado del hogar", () => {
+  const profiles = [
+    { memberId: "ana", includeInDefaultSplit: true, defaultShares: 2 },
+    { memberId: "luis", includeInDefaultSplit: true, defaultShares: 2 },
+    { memberId: "peque", includeInDefaultSplit: false, defaultShares: 1 },
+  ];
+
+  it("EQUAL entre los miembros marcados «incluir por defecto»: el niño sin cuenta queda fuera", () => {
+    const split = defaultSplit("EQUAL", profiles);
+    expect(split).toEqual({ strategy: "EQUAL", participants: [{ memberId: "ana" }, { memberId: "luis" }] });
+    expect(computeSplit(1001, split, ["ana", "luis", "peque"]).map((part) => part.amountCents)).toEqual([501, 500]);
+  });
+
+  it("SHARES con el peso por defecto de cada perfil", () => {
+    const everyone = profiles.map((profile) => ({ ...profile, includeInDefaultSplit: true }));
+    const split = defaultSplit("SHARES", everyone);
+    expect(computeSplit(1000, split, ["ana", "luis", "peque"])).toEqual([
+      { memberId: "ana", amountCents: 400, inputValue: 2 },
+      { memberId: "luis", amountCents: 400, inputValue: 2 },
+      { memberId: "peque", amountCents: 200, inputValue: 1 },
+    ]);
+  });
+
+  it("si nadie entra por defecto no se inventa un reparto: SPLIT_REQUIRED", () => {
+    expect(codeOf(() => defaultSplit("EQUAL", profiles.map((profile) => ({ ...profile, includeInDefaultSplit: false }))))).toBe("SPLIT_REQUIRED");
+  });
+});
+
+describe("entradas no válidas", () => {
+  it("el importe es un entero de céntimos entre 1 y 99 999 999", () => {
+    const split: SplitInput = { strategy: "EQUAL", participants: [{ memberId: "m01" }] };
+    for (const amount of [0, -1, 1.5, MAX_AMOUNT_CENTS + 1, Number.NaN]) {
+      expect(() => computeSplit(amount, split, members(1))).toThrow(RangeError);
+      expect(() => recalculateSplit(amount, "EQUAL", [{ memberId: "m01", amountCents: 1, inputValue: null, active: true }])).toThrow(RangeError);
+    }
+  });
+
+  it("sin participantes, SPLIT_INVALID", () => {
+    expect(codeOf(() => computeSplit(100, { strategy: "EQUAL", participants: [] }, members(2)))).toBe("SPLIT_INVALID");
+  });
+});
+
+describe("splitEqually", () => {
+  it("reparte entre participantes ya ordenados y rechaza entradas no válidas", () => {
+    expect(splitEqually(1001, ["a", "b"]).map((part) => part.amountCents)).toEqual([501, 500]);
     expect(() => splitEqually(0, ["a"])).toThrow(RangeError);
     expect(() => splitEqually(100, [])).toThrow(RangeError);
     expect(() => splitEqually(100, ["a", "a"])).toThrow(RangeError);
