@@ -14,7 +14,8 @@ sección **Migración**.
 
 - Invitaciones: desde los ajustes del hogar se crea un enlace (rol, caducidad de hasta 30
   días y número de usos) que se copia y se envía a mano; se listan y se revocan. Quien abre
-  el enlace (`/i/…`) inicia sesión o crea su cuenta y confirma la unión con un botón. El
+  el enlace (`/i/…`) crea su cuenta, que nace ya dentro del hogar y gasta un uso del
+  enlace, o inicia sesión con la que tiene y confirma la unión con un botón. El
   servidor solo guarda el sha256 del enlace: no se puede volver a ver.
 - Registro según `FOGARR_REGISTRATION`: `invite` (por defecto, solo con un enlace de
   invitación válido), `open` (además `/register`) o `closed` (nadie crea cuentas). Cada

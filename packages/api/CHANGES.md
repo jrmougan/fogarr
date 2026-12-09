@@ -11,7 +11,7 @@ Invitaciones y registro (`docs/cambios/2026-12-09-invitaciones-y-registro.md`). 
 - `core.invites.revoke` — `DELETE H/invites/{inviteId}` (como `list`).
 - `core.invites.preview` — `POST /api/v1/invites/preview` (pública, con límite por IP): `{ token }` → `{ status, … }`; los datos del hogar, solo con sesión. Token desconocido: 404.
 - `core.invites.claim` — `POST /api/v1/invites/claim` (actor autenticado, con límite por IP): `{ token }` → `{ householdId, alreadyMember }`. Errores propios (409): `INVITE_REVOKED`, `INVITE_EXPIRED`, `INVITE_EXHAUSTED`, `INVITE_CLOSED`, `MEMBER_REMOVED`, `HOUSEHOLD_FULL`.
-- `core.registration.register` — `POST /api/v1/register` (pública, con límite por IP): `{ name, email, password, locale?, inviteToken? }` → 202 `{ accepted: true }`, exista o no el correo; no abre sesión. Errores propios (403): `REGISTRATION_CLOSED`, `INVITE_REQUIRED`.
+- `core.registration.register` — `POST /api/v1/register` (pública, con límite por IP): `{ name, email, password, locale?, inviteToken? }` → 202 `{ accepted: true }`, exista o no el correo; no abre sesión. Con `inviteToken`, la cuenta nueva queda unida al hogar que invita en el mismo paso y se consume un uso del enlace (con un correo que ya existe no se crea ni se consume nada). Errores propios: `REGISTRATION_CLOSED`, `INVITE_REQUIRED` (403), `HOUSEHOLD_FULL` (409).
 - `core.meta.get`: `features.registration` (`invite` | `open` | `closed`), opcional.
 - Las tres rutas sin hogar (`preview`, `claim`, `register`) solo las usa la web y exigen el origen propio (`Origin` o `Sec-Fetch-Site: same-origin`).
 

@@ -197,7 +197,9 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   cualquier otra ruta de Better Auth responde 404 hasta que su cambio la abra. El registro
   (`core.registration.register`, `POST /api/v1/register`, según `FOGARR_REGISTRATION`) NO
   usa el de Better Auth: crea el usuario por el mismo camino que el asistente
-  (`core/users/accounts.ts`), responde igual exista o no el correo y no abre sesión. Faltan:
+  (`core/users/accounts.ts`), responde igual exista o no el correo y no abre sesión; con una
+  invitación, une la cuenta nueva al hogar en la misma transacción y consume el uso, con los
+  mismos pasos que el canje (`core/invites/claim.service.ts`). Faltan:
   verificar el correo, cambio y restablecimiento de contraseña, sesiones activas, 2FA,
   SSO, emparejamiento de dispositivos y claves de API (`resolveActor` rechaza todo
   `Authorization: Bearer`), y desactivar usuarios (la columna existe y `resolveActor` la
@@ -218,9 +220,6 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   evento `core.member.joined` y el aviso a los administradores, la bienvenida tras unirse y
   aceptar invitaciones desde la aplicación. `/i/{token}` lleva el token en la URL de la web:
   un proxy inverso que registre rutas lo verá (el servidor solo registra `/api/*`).
-- Cuatro decisiones de `docs/cambios/2026-12-09-invitaciones-y-registro.md` están aplicadas
-  pero **pendientes de confirmar por el mantenedor** (apartado «Preguntas bloqueantes»; las
-  de `2026-12-09-hogares-y-permisos.md` ya están confirmadas).
 - Servicios del núcleo sin implementar: eventos, trabajos (pg-boss; `@/core/jobs` es un
   hueco con el ciclo de vida), tiempo real, sincronización, adjuntos, recordatorios,
   notificaciones, calendario, actividad, costes, búsqueda, MCP (`/api/mcp` responde 404),

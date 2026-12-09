@@ -140,6 +140,7 @@ export const coreRouter = api.core.router({
         hashPassword: deps.auth.hashPassword,
         personalHouseholdName: context.t("core.household.personal"),
         defaults: { timezone: config.defaultTimezone, currency: config.defaultCurrency, locale: config.defaultLocale },
+        maxMembers: config.maxMembers,
         clientIp: context.clientIp,
         now: deps.now(),
       });

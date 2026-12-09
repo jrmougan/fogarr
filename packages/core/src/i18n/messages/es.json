@@ -241,7 +241,7 @@
       },
       "pageTitle": "Invitación a un hogar",
       "checking": "Comprobando la invitación…",
-      "anonymousIntro": "Te han invitado a un hogar de fogarr. Inicia sesión o crea tu cuenta para ver los detalles y unirte",
+      "anonymousIntro": "Te han invitado a un hogar de fogarr. Si ya tienes cuenta, inicia sesión para ver los detalles y unirte. Si no, crea tu cuenta: entrarás directamente en el hogar",
       "anonymousClosedIntro": "Te han invitado a un hogar de fogarr. Inicia sesión para ver los detalles y unirte",
       "signInToJoin": "Iniciar sesión",
       "invitedTo": "{name} te invita a {household}",
@@ -258,7 +258,8 @@
         "expired": "Esta invitación ha caducado. Pide un enlace nuevo a quien te invitó",
         "exhausted": "Esta invitación ya se ha usado. Pide un enlace nuevo a quien te invitó",
         "closed": "Este hogar ya no admite miembros nuevos"
-      }
+      },
+      "registerJoins": "Al crear la cuenta te unes al hogar que te invita. Tendrás además un hogar personal, solo para ti"
     }
   },
   "common": {

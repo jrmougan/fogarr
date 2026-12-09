@@ -2,8 +2,9 @@ import { expect, test, type Page } from "@playwright/test";
 import { ADMIN, SIGNED_OUT } from "../support/account";
 
 // Recorrido de invitaciones: la propietaria crea una invitación en un hogar NUEVO → una
-// segunda persona, en un navegador limpio, se registra con el enlace → entra en el hogar
-// con el rol de la invitación → el enlace deja de servir. Cada proyecto usa su propio
+// segunda persona, en un navegador limpio, se registra con el enlace y queda dentro del
+// hogar con el rol de la invitación → el enlace deja de servir → con su cuenta ya creada,
+// acepta una segunda invitación confirmándola con un botón. Cada proyecto usa su propio
 // hogar y su propio correo: no toca lo que usan en paralelo las demás pruebas.
 
 /** Infracciones de la CSP y errores de página; un 401 o un 409 de la API son esperados aquí. */
@@ -77,15 +78,12 @@ test("RF-NUC-45 (clase MEMBER), RF-NUC-46, RF-NUC-47 (vista previa), RF-NUC-48 (
     await form.getByRole("button", { name: "Crear cuenta" }).click();
   });
 
-  await test.step("RF-NUC-47 (vista previa) y RF-NUC-48 (canje; sin evento ni aviso): con la sesión abierta ve el hogar, quién invita y el rol, y la unión se confirma con un botón", async () => {
-    await expect(visitor.getByTestId("invite-household")).toHaveText(`${ADMIN.name} te invita a ${household}`);
-    await expect(visitor.getByTestId("invite-details")).toHaveText("Casa · entrarás como Limitado");
-    await visitor.getByRole("button", { name: "Unirme al hogar" }).click();
+  await test.step("RF-NUC-10 (política invite): al crear la cuenta queda unida al hogar y entra en él directamente, sin confirmar nada más", async () => {
     await expect(visitor).toHaveURL(new RegExp(`${home}$`));
     await expect(visitor.getByTestId("household-name")).toHaveText(household);
   });
 
-  await test.step("RF-NUC-48 (canje; sin evento ni aviso): entra con el rol de la invitación y nada más", async () => {
+  await test.step("RF-NUC-10 (política invite): entra con el rol de la invitación y nada más", async () => {
     await visitor.goto(`${home}/settings/members`);
     const me = visitor.getByTestId("members-active").locator(`[data-member="${guest.name}"]`);
     await expect(me).toContainText("Limitado");
@@ -111,7 +109,6 @@ test("RF-NUC-45 (clase MEMBER), RF-NUC-46, RF-NUC-47 (vista previa), RF-NUC-48 (
     await entry.getByRole("button", { name: "Abrir invitación" }).click();
     await expect(visitor.getByTestId("invite-already-member")).toBeVisible();
   });
-  await context.close();
 
   await test.step("RF-NUC-48 (canje; sin evento ni aviso): el enlace, de un solo uso, ya no sirve en un navegador limpio", async () => {
     const other = await browser.newContext({ storageState: SIGNED_OUT });
@@ -147,6 +144,30 @@ test("RF-NUC-45 (clase MEMBER), RF-NUC-46, RF-NUC-47 (vista previa), RF-NUC-48 (
     await expect(late.getByTestId("invite-invalid")).toHaveAttribute("data-reason", "notFound");
     await other.close();
   });
+
+  await test.step("RF-NUC-47 (vista previa) y RF-NUC-48 (canje; sin evento ni aviso): quien ya tiene cuenta ve el hogar, quién invita y el rol, y la unión se confirma con un botón", async () => {
+    const second = `${household} bis`;
+    await page.goto("/households/new");
+    await page.getByLabel("Nombre del hogar").fill(second);
+    await page.getByRole("button", { name: "Crear hogar" }).click();
+    await expect(page.getByTestId("household-name")).toHaveText(second);
+    const secondHome = new URL(page.url()).pathname;
+    await page.goto(`${secondHome}/settings/invites`);
+    await page.getByTestId("invite-create").getByRole("button", { name: "Crear enlace" }).click();
+    const secondLink = await page.getByTestId("invite-link").inputValue();
+
+    // Abrir el enlace con la sesión abierta no une a nadie: hay que pulsar «Unirme».
+    await visitor.goto(secondLink);
+    await expect(visitor.getByTestId("invite-household")).toHaveText(`${ADMIN.name} te invita a ${second}`);
+    await expect(visitor.getByTestId("invite-details")).toHaveText("Casa · entrarás como Miembro");
+    await visitor.goto("/households");
+    await expect(visitor.getByTestId("households-active").locator("li")).toHaveCount(2);
+    await visitor.goto(secondLink);
+    await visitor.getByRole("button", { name: "Unirme al hogar" }).click();
+    await expect(visitor).toHaveURL(new RegExp(`${secondHome}$`));
+    await expect(visitor.getByTestId("household-name")).toHaveText(second);
+  });
+  await context.close();
 
   expect(problems).toEqual([]);
 });

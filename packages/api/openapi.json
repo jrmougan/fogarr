@@ -10855,7 +10855,7 @@
     "/register": {
       "post": {
         "operationId": "core.registration.register",
-        "summary": "Crea una cuenta según la política de registro; no abre sesión ni dice si el correo existía",
+        "summary": "Crea una cuenta y, con invitación, la une al hogar consumiendo un uso; no abre sesión ni dice si el correo existía",
         "requestBody": {
           "required": true,
           "content": {
@@ -11220,6 +11220,31 @@
                         "message": {
                           "type": "string",
                           "default": "El hogar está archivado"
+                        },
+                        "data": {}
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "defined": {
+                          "const": true
+                        },
+                        "code": {
+                          "const": "HOUSEHOLD_FULL"
+                        },
+                        "status": {
+                          "const": 409
+                        },
+                        "message": {
+                          "type": "string",
+                          "default": "El hogar ha alcanzado el máximo de miembros"
                         },
                         "data": {}
                       },

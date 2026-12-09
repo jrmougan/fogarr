@@ -764,7 +764,7 @@ describe.skipIf(!integrationDatabaseAvailable())("invitaciones y registro (Postg
       expect((await call("GET", "/api/v1/meta")).json).toMatchObject({ features: { registration: "invite" } });
     });
 
-    it("RF-NUC-10 (política invite), RF-NUC-20 (alta del hogar personal): con una invitación válida se crea la cuenta con su hogar PERSONAL y su miembro OWNER, sin sesión, sin privilegios y sin unirla todavía al hogar que invita", async () => {
+    it("RF-NUC-10 (política invite), RF-NUC-20 (alta del hogar personal): con una invitación válida se crea la cuenta con su hogar PERSONAL y, en el mismo paso, queda unida al hogar que invita con el rol exacto y el uso consumido; sin sesión y sin privilegios", async () => {
       const home = await newHousehold(ana, "Con registro");
       const target = await invite(ana, home, { role: "LIMITED" });
       const reply = await register({ name: "  Gema  ", email: "  Gema@Registro.TEST ", password: PASSWORD, locale: "gl", inviteToken: target.token });
@@ -780,31 +780,107 @@ describe.skipIf(!integrationDatabaseAvailable())("invitaciones y registro (Postg
       expect(accounts[0]?.password).not.toContain(PASSWORD);
       expect(accounts[0]?.password).not.toBe(passwordHash);
 
-      // Su único hogar es el personal, del que es OWNER, con los módulos que admite ese tipo.
+      // Dos hogares: el personal, del que es OWNER, y el que invita, con el rol de la invitación.
       const households = await integrationDb()
         .selectFrom("core_member as m")
         .innerJoin("core_household as h", "h.id", "m.householdId")
         .select(["h.id", "h.name", "h.type", "h.status", "h.locale", "h.createdByUserId", "m.role", "m.status as memberStatus", "m.displayName"])
         .where("m.userId", "=", user?.id ?? "")
         .execute();
-      expect(households).toMatchObject([{ name: "Personal", type: "PERSONAL", status: "ACTIVE", locale: "gl", createdByUserId: user?.id, role: "OWNER", memberStatus: "ACTIVE", displayName: "Gema" }]);
+      households.sort((a, b) => Number(b.type === "PERSONAL") - Number(a.type === "PERSONAL"));
+      expect(households).toMatchObject([
+        { name: "Personal", type: "PERSONAL", status: "ACTIVE", locale: "gl", createdByUserId: user?.id, role: "OWNER", memberStatus: "ACTIVE", displayName: "Gema" },
+        { id: home, type: "HOME", role: "LIMITED", memberStatus: "ACTIVE", displayName: "Gema" },
+      ]);
       const modules = await integrationDb().selectFrom("core_household_module").select("moduleId").where("householdId", "=", households[0]?.id ?? "").where("enabled", "=", true).execute();
       expect(modules.map((row) => row.moduleId).sort()).toEqual(["expenses", "lists"]);
-      // La invitación no se ha consumido ni ha unido a nadie: falta confirmar (RF-NUC-47).
-      expect((await inviteRow(target.id)).usedCount).toBe(0);
-      expect(await membershipsOf(home, user?.id ?? "")).toEqual([]);
+      // El uso se ha consumido en el mismo paso.
+      expect((await inviteRow(target.id)).usedCount).toBe(1);
+      expect((await preview(target.token)).json).toEqual({ status: "exhausted" });
 
-      // Inicia sesión con su contraseña, confirma la unión y entra con el rol de la invitación.
+      // Inicia sesión con su contraseña y ya está dentro; canjear después es inocuo.
       const gema = userOf(user?.id ?? "", "Gema", "gema@registro.test", await openSession("gema@registro.test"));
-      expect((await gema.get(H(home))).status).toBe(404);
-      expect((await claim(gema, target.token)).json).toEqual({ householdId: home, alreadyMember: false });
       expect((await gema.get(H(home))).json).toMatchObject({ name: "Con registro", member: { displayName: "Gema", role: "LIMITED" } });
+      expect((await claim(gema, target.token)).json).toEqual({ householdId: home, alreadyMember: true });
+      expect((await inviteRow(target.id)).usedCount).toBe(1);
+      expect(await membershipsOf(home, gema.id)).toHaveLength(1);
       expect((await gema.get("/api/v1/me")).json?.["households"]).toHaveLength(2);
-      // El enlace, de un solo uso, ya no sirve para registrar a nadie más.
-      expect((await register(account("Otra", { inviteToken: target.token }))).status).toBe(403);
+      // El enlace, de un solo uso, no crea una segunda cuenta.
+      const before = await userCount();
+      const second = await register(account("Otra", { inviteToken: target.token }));
+      expect(second.status).toBe(403);
+      expect(second.json).toMatchObject({ code: "INVITE_REQUIRED" });
+      expect(await userCount()).toBe(before);
+      expect(await userByEmail("otra@registro.test")).toBeUndefined();
     });
 
-    it("RF-NUC-10 (sin enumeración): registrarse con un correo que ya existe responde EXACTAMENTE lo mismo que un alta, no cambia la cuenta existente y no abre sesión", async () => {
+    it("RF-NUC-10 (política invite), RF-NUC-48 (canje; sin evento ni aviso): dos registros simultáneos con el último uso crean una sola cuenta y un solo miembro; el otro recibe 403 y no deja nada", async () => {
+      const home = await newHousehold(ana, "Carrera de registro");
+      const personalCount = async () => (await integrationDb().selectFrom("core_household").select("id").where("type", "=", "PERSONAL").execute()).length;
+      const personalBefore = await personalCount();
+      for (let round = 0; round < 5; round += 1) {
+        const target = await invite(ana, home);
+        const before = await userCount();
+        const membersBefore = (await membersOf(home)).length;
+        const emails = ["a", "b", "c"].map((suffix) => `carrera-${round}-${suffix}@registro.test`);
+        const replies = await Promise.all(emails.map((email) => register({ name: `Carrera ${round}`, email, password: PASSWORD, inviteToken: target.token })));
+        expect(replies.map((reply) => reply.status).sort(), `ronda ${round}`).toEqual([202, 403, 403]);
+        for (const reply of replies.filter((item) => item.status === 403)) expect(reply.json).toMatchObject({ code: "INVITE_REQUIRED" });
+        expect(await userCount()).toBe(before + 1);
+        expect((await membersOf(home)).length).toBe(membersBefore + 1);
+        expect((await inviteRow(target.id)).usedCount).toBe(1);
+        // Quien perdió no dejó ni usuario, ni cuenta, ni hogar personal.
+        const created = (await Promise.all(emails.map(userByEmail))).filter((user) => user !== undefined);
+        expect(created).toHaveLength(1);
+        expect(await membershipsOf(home, created[0]?.id ?? "")).toMatchObject([{ role: "MEMBER", status: "ACTIVE" }]);
+      }
+      expect((await personalCount()) - personalBefore).toBe(5);
+    });
+
+    it("RF-NUC-10 (política invite), RF-NUC-48 (canje; sin evento ni aviso): un registro y un canje simultáneos del último uso dejan entrar a uno solo", async () => {
+      const home = await newHousehold(ana, "Registro contra canje");
+      for (let round = 0; round < 4; round += 1) {
+        const target = await invite(ana, home);
+        const rival = await createUser(`Canjea${round}`);
+        const before = await userCount();
+        const email = `mixta-${round}@registro.test`;
+        const [registered, claimed] = await Promise.all([register({ name: "Mixta", email, password: PASSWORD, inviteToken: target.token }), claim(rival, target.token)]);
+        expect([registered.status, claimed.status].sort(), `ronda ${round}`).toEqual(registered.status === 202 ? [202, 409] : [200, 403]);
+        expect((await inviteRow(target.id)).usedCount).toBe(1);
+        expect(await userCount()).toBe(before + (registered.status === 202 ? 1 : 0));
+        expect((await userByEmail(email)) !== undefined).toBe(registered.status === 202);
+        expect(await membershipsOf(home, rival.id)).toHaveLength(claimed.status === 200 ? 1 : 0);
+      }
+    });
+
+    it("RF-NUC-10 (política invite), RF-NUC-31: con el hogar lleno no se crea ninguna cuenta (409 HOUSEHOLD_FULL) ni se gasta el uso, y varios registros simultáneos en el último hueco dejan una sola", async () => {
+      const home = await newHousehold(ana, "Lleno al registro");
+      const inside = await createUser("Ocupa");
+      await join(home, inside, "MEMBER");
+      // Dos miembros y el tope en 3: queda un hueco. Cada registro, con SU invitación.
+      const targets = await Promise.all([invite(ana, home, { maxUses: 10 }), invite(ana, home, { maxUses: 10 }), invite(ana, home, { maxUses: 10 })]);
+      const before = await userCount();
+      const replies = await Promise.all(
+        targets.map((target, index) => register({ name: "Hueco", email: `hueco-registro-${index}@registro.test`, password: PASSWORD, inviteToken: target.token }, { server: small })),
+      );
+      expect(replies.map((reply) => reply.status).sort()).toEqual([202, 409, 409]);
+      for (const reply of replies.filter((item) => item.status === 409)) expect(reply.json).toMatchObject({ code: "HOUSEHOLD_FULL" });
+      expect(await userCount()).toBe(before + 1);
+      expect((await membersOf(home)).filter((member) => member.status === "ACTIVE")).toHaveLength(3);
+      const used = await Promise.all(targets.map(async (target) => (await inviteRow(target.id)).usedCount));
+      expect(used.reduce((sum, count) => sum + count, 0)).toBe(1);
+
+      // Lleno: ni cuenta ni uso, con un correo nuevo… y la MISMA respuesta con uno que ya existe.
+      const fresh = await register({ name: "Tarde", email: "tarde-lleno@registro.test", password: PASSWORD, inviteToken: targets[0]?.token }, { server: small });
+      const taken = await register({ name: "Tarde", email: "ana@fogarr.test", password: PASSWORD, inviteToken: targets[0]?.token }, { server: small });
+      expect(fresh.status).toBe(409);
+      expect(taken.status).toBe(409);
+      expect(taken.text).toBe(fresh.text);
+      expect(await userCount()).toBe(before + 1);
+      expect(await userByEmail("tarde-lleno@registro.test")).toBeUndefined();
+    });
+
+    it("RF-NUC-10 (sin enumeración): registrarse con un correo que ya existe responde EXACTAMENTE lo mismo que un alta, no crea nada, no consume el uso, no cambia la cuenta existente y no abre sesión", async () => {
       const home = await newHousehold(ana, "Enumeración");
       const target = await invite(ana, home, { maxUses: 50 });
       const fresh = await register(account("Hugo", { inviteToken: target.token }));
@@ -822,6 +898,19 @@ describe.skipIf(!integrationDatabaseAvailable())("invitaciones y registro (Postg
         expect(names(reply)).toEqual(names(fresh));
       }
       expect(await userCount()).toBe(before);
+      // Con un correo existente no se consume ningún uso ni se une a nadie: solo cuenta el alta de Hugo.
+      const outsider = await register({ name: "Intruso", email: berta.email, password: "otra-contraseña-distinta", inviteToken: target.token });
+      expect(outsider.text).toBe(fresh.text);
+      expect((await inviteRow(target.id)).usedCount).toBe(1);
+      expect(await membershipsOf(home, berta.id)).toEqual([]);
+      expect(await membersOf(home)).toHaveLength(2);
+      // Un enlace que ya no sirve responde el mismo 403 con un correo nuevo y con uno existente.
+      await setInvite(target.id, { usedCount: 50 });
+      const spentNew = await register({ name: "Intruso", email: "nuevo-agotado@registro.test", password: PASSWORD, inviteToken: target.token });
+      const spentTaken = await register({ name: "Intruso", email: "ana@fogarr.test", password: PASSWORD, inviteToken: target.token });
+      expect(spentNew.status).toBe(403);
+      expect(spentTaken.status).toBe(403);
+      expect(spentTaken.text).toBe(spentNew.text);
       // La cuenta existente no ha cambiado: mismo nombre, mismo hash, mismas sesiones; la contraseña del intruso no entra.
       expect(await userByEmail("ana@fogarr.test")).toEqual(victim);
       expect((await integrationDb().selectFrom("core_account").select("password").where("userId", "=", ana.id).executeTakeFirstOrThrow()).password).toBe(passwordHash);
@@ -886,7 +975,10 @@ describe.skipIf(!integrationDatabaseAvailable())("invitaciones y registro (Postg
       expect(replies.map((reply) => reply.status)).toEqual([202, 202, 202, 202]);
       expect(await userCount()).toBe(before + 1);
       const user = await userByEmail("gemelo@registro.test");
-      expect(await integrationDb().selectFrom("core_member").select("id").where("userId", "=", user?.id ?? "").execute()).toHaveLength(1);
+      // Una cuenta, con su hogar personal y una sola fila en el hogar que invita; un solo uso gastado.
+      expect(await integrationDb().selectFrom("core_member").select("id").where("userId", "=", user?.id ?? "").execute()).toHaveLength(2);
+      expect(await membershipsOf(home, user?.id ?? "")).toHaveLength(1);
+      expect((await inviteRow(target.id)).usedCount).toBe(1);
     });
 
     it("RNF-NUC-02 (límite por IP en el registro): el undécimo intento desde una IP en 10 minutos recibe 429 y no crea nada, con invitación válida o sin ella", async () => {
@@ -916,7 +1008,7 @@ describe.skipIf(!integrationDatabaseAvailable())("invitaciones y registro (Postg
       expect((await claim(existing, target.token, { server: closed })).json).toEqual({ householdId: home, alreadyMember: false });
     });
 
-    it("RF-NUC-10 (política open): se crea la cuenta sin invitación, con su hogar PERSONAL, y sigue sin enumerar correos", async () => {
+    it("RF-NUC-10 (política open): sin token se crea solo la cuenta, con su hogar PERSONAL, y sigue sin enumerar correos; con token se comporta como invite", async () => {
       const before = await userCount();
       const reply = await register(account("Libre"), { server: open });
       expect(reply.status).toBe(202);
@@ -930,6 +1022,20 @@ describe.skipIf(!integrationDatabaseAvailable())("invitaciones y registro (Postg
       expect(taken.text).toBe(reply.text);
       expect(await userCount()).toBe(before + 1);
       expect((await call("GET", "/api/v1/meta", undefined, { server: open })).json).toMatchObject({ features: { registration: "open" } });
+
+      // Con un token se comporta como con `invite`: une y consume; si el enlace no sirve, no hay cuenta.
+      const home = await newHousehold(ana, "Abierto con enlace");
+      const target = await invite(ana, home, { role: "ADMIN" });
+      expect((await register(account("Enlazada", { inviteToken: target.token }), { server: open })).status).toBe(202);
+      const joined = await userByEmail("enlazada@registro.test");
+      expect(await membershipsOf(home, joined?.id ?? "")).toMatchObject([{ role: "ADMIN", status: "ACTIVE" }]);
+      expect((await inviteRow(target.id)).usedCount).toBe(1);
+      for (const inviteToken of [target.token, "Z".repeat(43)]) {
+        const spent = await register(account("Rechazada", { inviteToken }), { server: open });
+        expect(spent.status).toBe(403);
+        expect(spent.json).toMatchObject({ code: "INVITE_REQUIRED" });
+      }
+      expect(await userByEmail("rechazada@registro.test")).toBeUndefined();
     });
   });
 

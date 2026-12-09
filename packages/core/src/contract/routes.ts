@@ -204,12 +204,13 @@ export const coreContract = {
       .errors({
         REGISTRATION_CLOSED: { status: 403, message: "El registro está cerrado" },
         INVITE_REQUIRED: { status: 403, message: "Hace falta una invitación válida" },
+        HOUSEHOLD_FULL,
       })
       .route({
         method: "POST",
         path: "/register",
         successStatus: 202,
-        summary: "Crea una cuenta según la política de registro; no abre sesión ni dice si el correo existía",
+        summary: "Crea una cuenta y, con invitación, la une al hogar consumiendo un uso; no abre sesión ni dice si el correo existía",
       })
       .input(registerInputSchema)
       .output(registerOutputSchema),
