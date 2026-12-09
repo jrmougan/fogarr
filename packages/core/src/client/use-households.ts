@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { ActivityListInput } from "../contract/schemas";
 import { useCoreApi } from "./use-api-slice";
 
 /** Hogares en los que el usuario es miembro activo (`contract.core.households.list`). */
@@ -134,4 +135,26 @@ export function useClaimInvite() {
 export function useRegister() {
   const api = useCoreApi();
   return useMutation(api.registration.register.mutationOptions());
+}
+
+/**
+ * Actividad del hogar, de la más reciente a la más antigua (`contract.core.activity.list`,
+ * revisión 8). El resumen de cada entrada llega ya traducido.
+ */
+export function useActivity(
+  householdId: string,
+  filters: { module?: ActivityListInput["module"]; member?: string; ref?: { moduleId: NonNullable<ActivityListInput["refModule"]>; entityType: string; entityId: string }; limit?: number } = {},
+) {
+  const api = useCoreApi();
+  return useQuery(
+    api.activity.list.queryOptions({
+      input: {
+        householdId,
+        ...(filters.module ? { module: filters.module } : {}),
+        ...(filters.member ? { member: filters.member } : {}),
+        ...(filters.ref ? { refModule: filters.ref.moduleId, refType: filters.ref.entityType, refId: filters.ref.entityId } : {}),
+        ...(filters.limit ? { limit: filters.limit } : {}),
+      },
+    }),
+  );
 }

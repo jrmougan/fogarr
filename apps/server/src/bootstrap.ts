@@ -8,6 +8,7 @@ import { createAuthHttpHandler, createAuthService, createResolveActor } from "@/
 import { backupJob } from "@/core/backup";
 import { disconnectRootDb, getPool, pingDb } from "@/core/db/root";
 import { resolveDeviceAccess } from "@/core/devices";
+import { configureEvents, eventJobs, eventsDispatchJob, moduleEvents, stopEventDispatch, subscribersOf } from "@/core/events";
 import { loadHouseholdContext } from "@/core/households";
 import { createApiHandler, createHealthHandler, createHttpPieces, type ModuleRouters } from "@/core/http";
 import { createTranslatorFactory } from "@/core/i18n";
@@ -25,11 +26,11 @@ export interface Bootstrapped extends AppDeps {
 }
 
 /**
- * Monta los routers de los módulos en la API y prepara el resto de piezas.
+ * Monta los routers de los módulos en la API, entrega al bus de eventos los eventos y las
+ * suscripciones (`consumes`) del registro y prepara el resto de piezas.
  *
- * TODO(core): al implementar cada servicio, suscribir aquí los manejadores de eventos
- * (`consumes`), registrar los proveedores y las herramientas MCP de cada manifiesto, y
- * crear el servidor MCP (`mcp`).
+ * TODO(core): al implementar cada servicio, registrar aquí los proveedores y las
+ * herramientas MCP de cada manifiesto, y crear el servidor MCP (`mcp`).
  */
 
 /**
@@ -40,6 +41,7 @@ export function coreJobs(env: Pick<Env, "FOGARR_BACKUP_CRON" | "FOGARR_BACKUP_KE
   return [
     attachmentsPurgeJob,
     maintenanceCleanupJob,
+    eventsDispatchJob,
     backupJob({
       cron: env.FOGARR_BACKUP_CRON === "off" ? null : env.FOGARR_BACKUP_CRON,
       keep: env.FOGARR_BACKUP_KEEP,
@@ -99,7 +101,24 @@ export async function bootstrap(registry: ModuleRegistry, env: Env): Promise<Boo
 
   // Trabajos: los del núcleo y los que declaran los manifiestos de servidor. La cola usa el
   // `Pool` del proceso (no abre conexiones propias) y no arranca hasta `jobs.start()`.
-  const jobs: JobDef[] = [...coreJobs(env), ...registry.manifests.flatMap((manifest) => manifest.jobs ?? [])];
+  // Además, un trabajo por suscripción a un evento (`event.<evento>.<módulo>`).
+  const subscribers = subscribersOf(registry.manifests);
+  const jobs: JobDef[] = [...coreJobs(env), ...eventJobs(subscribers), ...registry.manifests.flatMap((manifest) => manifest.jobs ?? [])];
+  const runner = createJobRunner({
+    jobs,
+    pool: () => {
+      const pool = getPool();
+      return { query: (text, values) => pool.query(text, values) };
+    },
+    logger,
+  });
+  // Bus de eventos: valida y audita en la transacción de quien emite y entrega por la cola.
+  configureEvents({
+    events: moduleEvents(registry.manifests),
+    subscribers,
+    enqueue: (job, payload) => runner.enqueue(job, payload),
+    disabledModules: config.disabledModules,
+  });
   if (env.FOGARR_BACKUP_CRON === "off") {
     logger.warn({}, "FOGARR_BACKUP_CRON=off: no hay copia de seguridad automática de la base de datos");
   }
@@ -115,14 +134,17 @@ export async function bootstrap(registry: ModuleRegistry, env: Env): Promise<Boo
     }),
     health: createHealthHandler({ version: SERVER_VERSION, pingDb }),
     http: createHttpPieces({ env: runtime, logger, translator, defaultLocale: config.defaultLocale }),
-    jobs: createJobRunner({
-      jobs,
-      pool: () => {
-        const pool = getPool();
-        return { query: (text, values) => pool.query(text, values) };
+    // Al parar, primero se cancelan los pases de entrega de eventos programados.
+    jobs: {
+      jobs: runner.jobs,
+      start: (options) => runner.start(options),
+      enqueue: (name, payload) => runner.enqueue(name, payload),
+      status: () => runner.status(),
+      stop: async () => {
+        stopEventDispatch();
+        await runner.stop();
       },
-      logger,
-    }),
+    },
     db: { close: disconnectRootDb },
   };
 }

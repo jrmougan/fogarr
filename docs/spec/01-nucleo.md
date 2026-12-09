@@ -150,7 +150,7 @@ Salvo indicación contraria, un requisito vale para la web y para la aplicación
 
 | ID | Requisito | Prio. | Criterios de aceptación |
 |---|---|---|---|
-| RF-NUC-55 | **Registro estático de módulos** NUEVO. Contrato de módulo en cuatro sitios de `02-arquitectura-modular.md` §3: `ModuleDescriptor` y contrato de API compartidos, `ServerModuleManifest`, `WebModuleManifest` y `MobileModuleManifest` | MVP | `defineRegistry` falla en el arranque y en `apps/server/src/modules/registry.test.ts` ante cualquiera de las violaciones listadas en arquitectura (identificador duplicado, prefijo de permiso/evento/tabla incorrecto, evento consumido que nadie emite, órdenes de navegación repetidos, tipo de entidad sin resolutor, ruta del contrato sin implementar, módulo de nivel `replica` sin `providers.sync`). Los tests de coherencia comprueban que los descriptores (`packages/api/src/descriptors.ts`), el contrato y el registro de servidor listan los mismos módulos; `apps/web/src/modules/registry.test.ts` valida que la web tiene los mismos módulos, un componente por widget declarado y la guarda de módulo en cada carpeta de rutas; `apps/mobile/src/modules/registry.test.ts` valida el registro de la aplicación. Un módulo en `FOGARR_DISABLED_MODULES` no aparece en ningún hogar ni en la pantalla de módulos y sus rutas devuelven 404 |
+| RF-NUC-55 | **Registro estático de módulos** NUEVO. Contrato de módulo en cuatro sitios de `02-arquitectura-modular.md` §3: `ModuleDescriptor` y contrato de API compartidos, `ServerModuleManifest`, `WebModuleManifest` y `MobileModuleManifest` | MVP | `defineRegistry` falla en el arranque y en `apps/server/src/modules/registry.test.ts` ante cualquiera de las violaciones listadas en arquitectura (identificador duplicado, prefijo de permiso/evento/tabla incorrecto, nombre de evento mal formado o repetido, evento consumido que nadie emite o consumido dos veces por el mismo módulo, órdenes de navegación repetidos, tipo de entidad sin resolutor, ruta del contrato sin implementar, módulo de nivel `replica` sin `providers.sync`). Los tests de coherencia comprueban que los descriptores (`packages/api/src/descriptors.ts`), el contrato y el registro de servidor listan los mismos módulos; `apps/web/src/modules/registry.test.ts` valida que la web tiene los mismos módulos, un componente por widget declarado y la guarda de módulo en cada carpeta de rutas; `apps/mobile/src/modules/registry.test.ts` valida el registro de la aplicación. Un módulo en `FOGARR_DISABLED_MODULES` no aparece en ningún hogar ni en la pantalla de módulos y sus rutas devuelven 404 |
 | RF-NUC-56 | **Pantalla de módulos del hogar** NUEVO | MVP | `/h/{id}/settings/modules` lista los módulos permitidos para el tipo de hogar con icono, nombre, descripción y un interruptor. Activar/desactivar exige `core.household.manageModules`. Activar un módulo no permitido para el tipo devuelve 409 `MODULE_NOT_ALLOWED` |
 | RF-NUC-57 | **Activar** NUEVO | MVP | Al activar: `enabled = true`, `enabledAt`; se ejecuta `lifecycle.onEnable` (idempotente); se emite `core.module.enabled`; la navegación, los widgets y las herramientas MCP del módulo aparecen sin reiniciar nada (en la aplicación, al refrescar `contract.core.households.get`; un módulo que la aplicación instalada no conoce o para el que aún no tiene pantallas nativas aparece en «Más» con el nombre y el icono que devuelve el servidor y se abre en la web); se reanudan sus recordatorios |
 | RF-NUC-58 | **Desactivar sin perder datos** NUEVO | MVP | Al desactivar se pide confirmación explicando que los datos se conservan. Efectos: la API del módulo devuelve 404 y sus páginas web muestran «no encontrado» (guarda de módulo de la ruta) (las escrituras que la aplicación tuviera en cola para ese módulo reciben 404 y se descartan); desaparece de navegación, panel, calendario, búsqueda y MCP; sus recordatorios dejan de notificar; sus trabajos saltan ese hogar; la actividad pasada se conserva y sigue visible. Reactivar lo restaura todo tal cual. Los costes (`core_cost`) de entidades de un módulo desactivado se conservan |
@@ -224,7 +224,7 @@ Salvo indicación contraria, un requisito vale para la web y para la aplicación
 
 | ID | Requisito | Prio. | Criterios de aceptación |
 |---|---|---|---|
-| RF-NUC-110 | **Registro automático** NUEVO | MVP | Todo evento declarado con `audit: true` genera una fila en `core_activity` al emitirse, con actor (`actorMemberId`, `actorKind`), entidad y resumen traducible. Ningún módulo inserta a mano. La tabla solo admite inserciones |
+| RF-NUC-110 | **Registro automático** NUEVO | MVP | Todo evento declarado con `audit: true` genera una fila en `core_activity` al emitirse, en la misma transacción que la escritura que lo origina (si esta se deshace, no hay fila), con actor (`actorMemberId`, `actorKind`), entidad y resumen traducible. Ningún módulo inserta a mano. La tabla solo admite inserciones: el cliente acotado rechaza `update` y `delete` sobre ella y la API solo tiene la lectura (`activity.list`). Reintentar la entrega de un evento no duplica la fila. Ni la fila ni el payload del evento llevan tokens, contraseñas ni correos; los nombres de los miembros no se guardan: se resuelven al leer |
 | RF-NUC-111 | **Página de actividad** NUEVO | v1 | `/h/{id}/activity`: cronología paginada por cursor, con filtros por módulo y miembro. Cada entrada: quién, qué (resumen que el servidor entrega traducido al idioma del lector), cuándo, enlace a la entidad si sigue existiendo. Las acciones hechas con clave de API se marcan «mediante API». Solo se ven entradas de módulos a los que el miembro tiene acceso; la actividad de un módulo desactivado sigue visible |
 | RF-NUC-112 | **Cronología por entidad** NUEVO | v1 | `<ActivityTimeline ref />` (web y aplicación) muestra en la ficha de cualquier entidad su historial, con el detalle de cambios (`changes`: campo, antes, después) cuando el emisor lo aporta |
 | RF-NUC-113 | **Actividad del núcleo** NUEVO | MVP | Quedan registrados: alta y cambios de ajustes del hogar, cambios de estado, altas, bajas, expulsiones y cambios de rol de miembros, creación y revocación de invitaciones, activación y desactivación de módulos, exportaciones solicitadas |
@@ -417,6 +417,8 @@ Restricciones adicionales (en la migración, junto a su tabla):
 
 **`core_activity`**: campos de `02-arquitectura-modular.md` §6.7. `actorMemberId` `SetNull`. Índices `(householdId, createdAt DESC, id DESC)` y `(householdId, refModule, refType, refId, createdAt DESC)`.
 
+**`core_event_outbox`** [AMPLÍA] (ampliación A23; `02-arquitectura-modular.md` §6.11): entregas de eventos pendientes, una fila por evento y suscriptor. `id`, `householdId` (`Cascade`), `event`, `consumer` (módulo suscriptor), `payload jsonb`, `actorMemberId` (`SetNull`), `actorKind`, `occurredAt`, `createdAt`. Índices `(householdId, createdAt)` y `(createdAt, id)`. La escribe `emit` en la transacción de la escritura y la vacía la entrega; sin suscriptores está vacía.
+
 **`core_cost`**: definida en `02-arquitectura-modular.md` §6.8 (normativa, no se repite).
 
 ### 4.4 Instancia, API y sincronización
@@ -458,6 +460,7 @@ Restricciones adicionales (en la migración, junto a su tabla):
 | A20 | `href` opcional en la salida de `EntityResolver` y convención única `/<moduleId>/go/{entityType}/{entityId}` — **aprobada** (`02-arquitectura-modular.md` §3.1, §3.3 y §6.11) | Enlace canónico de entidades hijas (un repostaje, una garantía) | apartado 5.6 |
 | A21 | Regla de `recordCost` cuando el proveedor rechaza — **aprobada** (`02-arquitectura-modular.md` §6.8, regla 7) | El módulo de origen no falla | RF-NUC-129 |
 | A22 | Ruta `public` `invites.preview` (`POST /api/v1/invites/preview`), con límite de peticiones | Sin renderizado en servidor, la página `/i/{token}` necesita una ruta de API para la vista previa (`docs/decisiones/0003-servidor-hono-y-web-vite.md` §4); se suma a las rutas `public` de A14 | RF-NUC-47, apartado 5.1 |
+| A23 | Tabla `core_event_outbox` y emisión dentro de la transacción (arquitectura decía «tras confirmar») — pendiente de confirmar (`docs/decisiones/0010-bus-de-eventos.md`) | Que un proceso que cae tras confirmar no pierda la auditoría ni la entrega | RF-NUC-110, apartado 9 |
 | A15 | Rutas del núcleo no listadas en `03-tenancy-y-seguridad.md` §5.2: `devices.testPush` y las de administración `adminDevices.*` | Aviso de prueba y revocación por el administrador | RF-NUC-91, RF-NUC-18 |
 
 ## 5. API
@@ -551,7 +554,7 @@ Los procedimientos `me/push-subscriptions` y `me/push-public-key` de la revisió
 | `notifications.list` | `GET H/notifications?cursor&unread` | `core.notification.read` | Bandeja propia, con título y cuerpo ya traducidos y la ruta de destino |
 | `notifications.get` | `GET H/notifications/{id}` | `core.notification.read` | Una notificación propia; la usa la aplicación al tocar un aviso push genérico |
 | `notifications.markRead` | `POST H/notifications/read` | `core.notification.read` | `{ ids? }`; sin `ids` = todas |
-| `activity.list` | `GET H/activity?cursor&module&member&refModule&refType&refId` | `core.activity.read` | Cronología, con el resumen ya traducido |
+| `activity.list` | `GET H/activity?cursor&limit&module&member&refModule&refType&refId` | `core.activity.read` | Cronología de la más reciente a la más antigua, con el resumen ya traducido. Cada entrada: `id`, `event`, `module`, `actorKind`, `actor` (`{ memberId, displayName }` o `null`), `summary`, `ref`, `changes`, `createdAt`. Solo lectura: no hay rutas para crear, editar ni borrar entradas |
 | `search.query` | `GET H/search?q&limit` | `core.search.use` | Resultados agrupados |
 | `entities.resolve` | `POST H/entities/resolve` | `core.household.read` | `{ refs[] }` → `{ ref, title, subtitle?, icon, href }[]` (RF-NUC-164) |
 | `costs.list` | `GET H/costs?subjectModule&subjectType&subjectId&from&to` | lectura del módulo de origen | Costes de una entidad |
@@ -768,7 +771,7 @@ Fuente única: `packages/core/src/kernel/household-policy.ts` (funciones puras, 
 
 ## 9. Eventos
 
-Nombres `<ownerId>.<entidad>.<verboEnPasado>`; se emiten tras confirmar la transacción; payload validado con zod. «Arq.» = ya listado en `02-arquitectura-modular.md`; «+» = añadido aquí (ampliación A10).
+Nombres `<ownerId>.<entidad>.<verboEnPasado>`; se emiten **dentro de la transacción** de la escritura (si se deshace, no hay evento) y se entregan a los suscriptores después de confirmarla, al menos una vez y sin orden garantizado (`02-arquitectura-modular.md` §6.11); payload validado con zod, estricto en los eventos del núcleo: nunca lleva tokens, contraseñas ni correos. «Arq.» = ya listado en `02-arquitectura-modular.md`; «+» = añadido aquí (ampliación A10).
 
 ### 9.1 Emitidos por el núcleo
 
@@ -791,6 +794,8 @@ Nombres `<ownerId>.<entidad>.<verboEnPasado>`; se emiten tras confirmar la trans
 | `core.cost.recorded` · `.updated` · `.removed` · `.detached` | Arq. | `{ costId, source, subject, amountCents }` | no (lo audita el módulo de origen) |
 | `core.export.requested` · `core.export.completed` | + | `{ exportId }` | sí (solo `requested`) |
 
+Estado: se emiten ya `core.household.created`, `.updated` y `.statusChanged`; `core.member.joined` (`setup`, `managed` e `invite`; crear un hogar por la API no lo emite para su creador: `via` no tiene un valor para ello), `.updated` (solo el nombre), `.left` (`LEFT` y `REMOVED`) y `.roleChanged`; `core.invite.created` y `.revoked`; `core.module.enabled` y `.disabled`; y `core.attachment.deleted`. El resto están declarados y no tienen todavía la escritura que los emita.
+
 No existe `core.household.deleted`: al borrar un hogar ya no hay inquilino al que entregar eventos; la limpieza de ficheros la hace el núcleo. Emparejar o revocar un dispositivo tampoco emite eventos del bus: los dispositivos son del usuario, no de un hogar, y quedan en el historial de seguridad (RF-NUC-156).
 
 ### 9.2 Consumidos por el núcleo
@@ -804,6 +809,8 @@ No existe `core.household.deleted`: al borrar un hogar ya no hay inquilino al qu
 | `core.reminder.due` | Genera las notificaciones (RF-NUC-81) |
 | `core.export.completed` | Notifica al solicitante |
 
+De esta tabla solo existe hoy la primera fila (la auditoría); las demás reacciones dependen de servicios sin construir.
+
 El núcleo **no** se suscribe por nombre a ningún evento de módulo (no puede conocerlos). Lo que los módulos deben consumir del núcleo: `core.member.left` (reasignar o cerrar lo pendiente de ese miembro), `core.reminder.completed`/`skipped` filtrando por `refModule`, `core.cost.updated`/`detached`, `core.module.enabled`/`disabled` si necesitan preparar o pausar algo, y `core.household.statusChanged` (Gastos).
 
 ### 9.3 Trabajos del núcleo
@@ -811,6 +818,8 @@ El núcleo **no** se suscribe por nombre a ningún evento de módulo (no puede c
 | Trabajo | Frecuencia | Qué hace |
 |---|---|---|
 | `core.reminders.scan` | cada 5 min | Emite `core.reminder.due` |
+| `core.events.dispatch` | cada minuto | Entrega a los suscriptores los eventos que hayan quedado pendientes en `core_event_outbox` (cola parada, proceso caído tras confirmar) |
+| `event.<evento>.<módulo>` | por evento | Ejecuta la suscripción de un módulo a un evento, con reintentos |
 | `core.notifications.deliver` | por evento | Push (servicio de Expo, por lotes) y correo, con reintentos |
 | `core.notifications.receipts` | cada 15 min | Consulta los recibos de entrega de Expo y borra los *tokens* que devuelven `DeviceNotRegistered` |
 | `core.attachments.purge` | diario (04:30) | Huérfanos > 24 h, borrados > 30 días y restos del área temporal de subidas > 1 h |

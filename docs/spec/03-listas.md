@@ -536,7 +536,7 @@ Un cuerpo JSON mal formado devuelve 400 (en killbill devolvía 500).
 Reglas de implementación:
 
 1. Toda mutación de elementos ejecuta en la misma transacción `UPDATE lists_list SET revision = revision + 1` y devuelve la nueva `revision`.
-2. Tras confirmar: `publish(ctx, "lists.list.<listId>", { revision, kind, actorMemberId })` y, si procede, `emit(...)`.
+2. Si procede, `emit(..., { tx })` en esa misma transacción (`02-arquitectura-modular.md` §6.11). Tras confirmar: `publish(ctx, "lists.list.<listId>", { revision, kind, actorMemberId })`.
 3. `id` de cliente: se valida su formato (cuid2). Si ya existe en **la misma lista** con el mismo contenido (reenvío de una alta), se devuelve el elemento existente; si existe en cualquier otro sitio, incluido **otro hogar**, se responde 409 `ID_CONFLICT` sin más información.
 4. `recordUsage` (historial) se ejecuta fuera de la transacción principal y su fallo no hace fallar el alta.
 5. Toda escritura sobre una entidad sincronizable llama a `recordChange(tx, ctx, ref, op)` de `@/core/sync` dentro de la misma transacción (apartado 6.6); incluye las escrituras hechas por trabajos (recurrencia), manejadores de eventos y herramientas MCP, porque todas pasan por los servicios.

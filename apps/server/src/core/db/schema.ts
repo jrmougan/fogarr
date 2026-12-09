@@ -213,6 +213,18 @@ export interface CoreDeviceRefreshHistory {
   tokenHash: string;
 }
 
+export interface CoreEventOutbox {
+  actorKind: string;
+  actorMemberId: string | null;
+  consumer: string;
+  createdAt: Generated<Timestamp>;
+  event: string;
+  householdId: string;
+  id: string;
+  occurredAt: Timestamp;
+  payload: Json;
+}
+
 export interface CoreHousehold {
   archivedAt: Timestamp | null;
   createdAt: Generated<Timestamp>;
@@ -627,6 +639,7 @@ export interface DB {
   core_device: CoreDevice;
   core_device_pairing: CoreDevicePairing;
   core_device_refresh_history: CoreDeviceRefreshHistory;
+  core_event_outbox: CoreEventOutbox;
   core_household: CoreHousehold;
   core_household_invite: CoreHouseholdInvite;
   core_household_module: CoreHouseholdModule;

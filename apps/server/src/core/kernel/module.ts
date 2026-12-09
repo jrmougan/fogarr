@@ -1,8 +1,8 @@
 import type { AnyRouter } from "@orpc/server";
 import type { EntityRef, ModuleDescriptor } from "@fogarr/core/kernel";
 import type { Kysely } from "kysely";
-import type { DB, WritableTable } from "@/core/db";
-import type { HouseholdContext } from "./context";
+import type { DB, TenantDb, WritableTable } from "@/core/db";
+import type { Actor, HouseholdContext } from "./context";
 
 /** Implementación del contrato de un módulo (`api/router.ts`). */
 export type ModuleRouter = AnyRouter;
@@ -17,11 +17,37 @@ export type EntityResolver = (
   ids: string[],
 ) => Promise<Array<{ id: string; title: string; subtitle?: string; icon?: string; href?: string }>>;
 
+/**
+ * Lo que recibe un suscriptor de un evento (02-arquitectura-modular.md, apartado 6.11). No es
+ * un `HouseholdContext`: la entrega ocurre después de la petición, sin miembro ni permisos
+ * (el actor de sistema está sin decidir). `db` es el cliente acotado al hogar del evento.
+ */
+export interface EventDelivery<TPayload = unknown> {
+  /** Identificador de ESTA entrega (evento + suscriptor); el mismo en cada reintento. */
+  id: string;
+  event: string;
+  householdId: string;
+  /** Ya validado con el esquema del evento al emitirse. */
+  payload: TPayload;
+  /** Quién originó el evento. */
+  actor: { kind: Actor["kind"]; memberId: string | null };
+  occurredAt: Date;
+  /** Cliente acotado al hogar del evento. */
+  db: TenantDb;
+  now: Date;
+}
+
+/** Debe ser IDEMPOTENTE: la entrega es «al menos una vez» y sin orden garantizado. */
+export type EventHandler = (delivery: EventDelivery) => Promise<void>;
+
 export interface EventSubscription {
   /** Nombre del evento consumido, p. ej. "core.cost.updated". */
   event: string;
-  handler: () => Promise<(ctx: HouseholdContext, payload: unknown) => Promise<void>>;
-  /** Por defecto cada suscriptor se ejecuta como trabajo pg-boss. */
+  handler: () => Promise<EventHandler>;
+  /**
+   * `job` (por defecto): un trabajo de la cola `event.<evento>.<módulo>`, con reintentos.
+   * `inline`: en el proceso, una sola vez; si falla se registra y no se reintenta.
+   */
   mode?: "job" | "inline";
 }
 

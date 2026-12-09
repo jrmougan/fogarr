@@ -7,6 +7,8 @@ export type {
   CostProvider,
   CostRecord,
   EntityResolver,
+  EventDelivery,
+  EventHandler,
   EventSubscription,
   HouseholdExporter,
   JobDef,

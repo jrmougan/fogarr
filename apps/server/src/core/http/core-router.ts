@@ -1,3 +1,4 @@
+import { listActivity } from "@/core/activity";
 import { contentHeaders, listFor, openStream, remove as removeAttachment, upload } from "@/core/attachments";
 import { getServerMeta } from "@/core/config";
 import { clientInfoOf, createPairing, exchangeToken, listDevices, removeCurrentDevice, removeDevice } from "@/core/devices";
@@ -18,6 +19,7 @@ import {
 } from "@/core/households";
 import { claimInvite, createInvite, listInvites, previewInvite, revokeInvite } from "@/core/invites";
 import type { Actor } from "@/core/kernel";
+import { isModuleId } from "@fogarr/core/kernel";
 import { completeSetup, getSetupStatus } from "@/core/setup";
 import { changePassword, completePasswordReset, getMe, register, updateMe } from "@/core/users";
 import { api, type HttpDeps } from "./api";
@@ -217,6 +219,15 @@ export const coreRouter = api.core.router({
     remove: api.core.attachments.remove.handler(async ({ input, context }) => {
       await removeAttachment(context.ctx, input.attachmentId);
       return { id: input.attachmentId, removed: true as const };
+    }),
+  },
+  activity: {
+    list: api.core.activity.list.handler(({ input, context }) => {
+      const { ctx, source } = required(context.household);
+      return listActivity(ctx, input, {
+        translate: context.t,
+        hiddenModules: source.moduleAccess.flatMap((row) => (row.access === "NONE" && isModuleId(row.moduleId) ? [row.moduleId] : [])),
+      });
     }),
   },
   modules: {

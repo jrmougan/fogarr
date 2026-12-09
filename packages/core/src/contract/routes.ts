@@ -2,6 +2,8 @@ import { z } from "zod";
 import { base, householdParams, householdRoute } from "./base";
 import { pageOf } from "./pagination";
 import {
+  activityEntrySchema,
+  activityListInputSchema,
   attachmentContentInputSchema,
   attachmentContentOutputSchema,
   attachmentListInputSchema,
@@ -55,7 +57,7 @@ import {
  * TODO(core): añadir, al implementar cada servicio, el resto de procedimientos de
  * docs/spec/01-nucleo.md, apartado 5: `me.remove`, `devices.…pushToken`, `households.setType/remove/
  * transferOwnership`, `members.leaveCheck/…ModuleAccess/setPreferences`,
- * `modules.…Settings`, `attachments.link/unlink`, `reminders`, `calendar`, `notifications`, `activity`,
+ * `modules.…Settings`, `attachments.link/unlink`, `reminders`, `calendar`, `notifications`,
  * `search`, `entities`, `costs`, `exports`, `sync`, `realtime`.
  */
 
@@ -366,6 +368,15 @@ export const coreContract = {
       .route({ method: "DELETE", path: householdRoute("/attachments/{attachmentId}"), summary: "Borra un adjunto" })
       .input(attachmentParams)
       .output(attachmentRemoveOutputSchema),
+  },
+  // Registro de actividad (RF-NUC-110): SOLO lectura. Las entradas las escribe el bus de
+  // eventos; no hay, ni habrá en `/api/v1`, rutas para crearlas, editarlas o borrarlas.
+  activity: {
+    list: base
+      .meta({ module: "core", permission: "core.activity.read", since: 8 })
+      .route({ method: "GET", path: householdRoute("/activity"), summary: "Actividad del hogar, de la más reciente a la más antigua" })
+      .input(householdParams.extend(activityListInputSchema.shape))
+      .output(pageOf(activityEntrySchema)),
   },
 };
 

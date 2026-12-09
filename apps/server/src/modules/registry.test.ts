@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { z } from "zod";
 import { descriptors } from "@fogarr/api/descriptors";
 import { contract } from "@fogarr/api/contract";
 import { MODULE_IDS } from "@fogarr/core/kernel";
@@ -79,6 +80,39 @@ describe("validateManifests", () => {
     expect(problems.join("\n")).toContain('falta el resolutor de "pet"');
     expect(problems.join("\n")).toContain("nadie.lo.emite");
     expect(problems.join("\n")).toContain("otro.trabajo");
+  });
+
+  it("RF-NUC-55 (eventos consumidos): consumir un evento que nadie emite, o dos veces el mismo, es un problema; los del núcleo y los de otro módulo valen", () => {
+    const handler = async () => async () => {};
+    const emitter = manifest({
+      descriptor: makeDescriptor("lists", { events: [{ name: "lists.list.created", schema: z.object({ listId: z.string() }), audit: true }] }),
+    });
+    expect(
+      validateManifests([
+        emitter,
+        manifest({
+          descriptor: makeDescriptor("pets"),
+          consumes: [
+            { event: "core.member.left", handler },
+            { event: "core.attachment.deleted", handler, mode: "inline" },
+            { event: "lists.list.created", handler },
+          ],
+        }),
+      ]),
+    ).toEqual([]);
+    const problems = validateManifests([
+      emitter,
+      manifest({
+        descriptor: makeDescriptor("pets"),
+        consumes: [
+          { event: "lists.list.borrada", handler },
+          { event: "core.member.left", handler },
+          { event: "core.member.left", handler },
+        ],
+      }),
+    ]).join("\n");
+    expect(problems).toContain("pets: consume un evento que nadie emite: lists.list.borrada");
+    expect(problems).toContain("pets: consume dos veces el mismo evento: core.member.left");
   });
 
   it("exige providers.sync a los módulos replica y reserva providers.costs a expenses", () => {

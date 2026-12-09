@@ -2,6 +2,13 @@
 
 Dentro de `/api/v1` solo se admiten cambios aditivos (`docs/arquitectura/05-clientes-y-api.md`, apartado 3.2). Cada cambio del contrato sube `API_REVISION` (`src/revision.ts`), se anota aquí y regenera `openapi.json` (`pnpm api:generate`). Al publicar una versión se guarda la instantánea `snapshots/v1-r<N>.json`.
 
+## Revisión 8 (sin publicar)
+
+Eventos y actividad (`docs/cambios/2026-12-09-eventos-y-actividad.md`). `H` = `/api/v1/households/{householdId}`:
+
+- `core.activity.list` — `GET H/activity?cursor&limit&module&member&refModule&refType&refId` (`core.activity.read`): `{ items, nextCursor }`, de la entrada más reciente a la más antigua. Cada entrada: `{ id, event, module, actorKind, actor: { memberId, displayName } | null, summary, ref: { moduleId, entityType, entityId } | null, changes: { campo: { from, to } } | null, createdAt }`. `summary` llega traducido al idioma de la petición; `actorKind` es un enumerado abierto (`user`, `guest`, `api`, `system`); `module` y `refModule` filtran por `core` o un identificador de módulo (otro valor, 400). No se enseñan las entradas de un módulo al que el miembro no tiene acceso.
+- No hay, ni habrá en `/api/v1`, rutas para crear, editar o borrar entradas de actividad.
+
 ## Revisión 7 (sin publicar)
 
 Dispositivos y emparejamiento (`docs/cambios/2026-12-09-dispositivos-y-emparejamiento.md`):

@@ -15,6 +15,7 @@ import {
 import { createId } from "@fogarr/core/lib/ids";
 import { tenantDb, type DB } from "@/core/db";
 import { getRootDb } from "@/core/db/root";
+import { emitFrom } from "@/core/events";
 import type { Actor } from "@/core/kernel";
 import { clientKey, consumeRateLimit, INVITE_CLAIM_RULE, INVITE_PREVIEW_RULE } from "@/core/rate-limit";
 import { inviteStatusOf, type InviteCreator } from "./invites.service";
@@ -198,14 +199,22 @@ export async function admitMember(admission: InviteAdmission, member: { userId: 
     .where("expiresAt", ">", now)
     .executeTakeFirst();
   if (consumed.numUpdatedRows !== 1n) throw new PolicyError(...REJECTIONS.exhausted);
+  const memberId = member.formerMemberId ?? createId();
   if (member.formerMemberId) {
-    await db.updateTable("core_member").set({ status: "ACTIVE", role, leftAt: null, updatedAt: now }).where("id", "=", member.formerMemberId).execute();
-    return;
+    await db.updateTable("core_member").set({ status: "ACTIVE", role, leftAt: null, updatedAt: now }).where("id", "=", memberId).execute();
+  } else {
+    await db
+      .insertInto("core_member")
+      .values({ id: memberId, userId: member.userId, displayName: member.displayName, role, joinedAt: now, createdAt: now, updatedAt: now })
+      .execute();
   }
-  await db
-    .insertInto("core_member")
-    .values({ id: createId(), userId: member.userId, displayName: member.displayName, role, joinedAt: now, createdAt: now, updatedAt: now })
-    .execute();
+  // En la transacción de la unión (canje y registro): quien se une es su propio actor.
+  await emitFrom(
+    { householdId: admission.householdId, db, actor: { kind: "user", memberId }, now },
+    "core.member.joined",
+    { memberId, role, via: "invite" },
+    { ref: { moduleId: "core", entityType: "member", entityId: memberId }, summaryParams: { name: { member: memberId } } },
+  );
 }
 
 /**
@@ -220,8 +229,10 @@ export async function admitMember(admission: InviteAdmission, member: { userId: 
  *  - quien salió del hogar recupera su misma fila; quien fue expulsado, solo con una
  *    invitación creada después de su expulsión (RF-NUC-40).
  *
- * TODO(core/events): emitir `core.member.joined` y notificar a `OWNER` y `ADMIN` cuando
- * existan el bus de eventos y las notificaciones (RF-NUC-48).
+ * `admitMember` emite `core.member.joined` en la misma transacción.
+ *
+ * TODO(core/notifications): notificar a `OWNER` y `ADMIN` cuando existan las notificaciones
+ * (RF-NUC-48).
  */
 export async function claimInvite(token: string, actor: Actor, options: ClaimInviteOptions): Promise<InviteClaim> {
   const userId = actor.userId;

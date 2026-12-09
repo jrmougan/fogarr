@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { pageQuerySchema } from "./pagination";
 import { MODULE_IDS } from "../kernel/entity-ref";
 import {
   DEVICE_NAME_MAX_LENGTH,
@@ -628,3 +629,42 @@ export const pairReturnSchema = z.object({
 export type PairReturn = z.infer<typeof pairReturnSchema>;
 
 export { PKCE_VERIFIER_PATTERN };
+
+/** Quién originó una entrada de actividad: una persona, un invitado, una clave de API o el sistema. */
+export const ACTIVITY_ACTOR_KINDS = ["user", "guest", "api", "system"] as const;
+
+const ownerEnum = z.enum(["core", ...MODULE_IDS]);
+
+/** `activity.list`: filtros opcionales y paginación por cursor. */
+export const activityListInputSchema = pageQuerySchema.extend({
+  /** Propietario del evento: `core` o un módulo. */
+  module: ownerEnum.optional(),
+  /** Miembro que originó la entrada. */
+  member: z.string().min(1).max(64).optional(),
+  refModule: ownerEnum.optional(),
+  refType: z.string().min(1).max(64).optional(),
+  refId: z.string().min(1).max(64).optional(),
+});
+export type ActivityListInput = z.infer<typeof activityListInputSchema>;
+
+/**
+ * Entrada del registro de actividad del hogar (RF-NUC-110). `summary` llega ya traducido al
+ * idioma del lector. Nunca lleva tokens, correos ni secretos.
+ */
+export const activityEntrySchema = z.object({
+  id: z.string(),
+  /** Nombre del evento, p. ej. `core.member.joined`. */
+  event: z.string(),
+  /** Propietario del evento: `core` o el identificador de un módulo. */
+  module: z.string(),
+  actorKind: openEnum(ACTIVITY_ACTOR_KINDS),
+  /** Miembro que lo originó, con su nombre ACTUAL; `null` si fue el sistema o el miembro ya no existe. */
+  actor: z.object({ memberId: z.string(), displayName: z.string() }).nullable(),
+  summary: z.string(),
+  /** Entidad a la que se refiere, si la hay. */
+  ref: z.object({ moduleId: z.string(), entityType: z.string(), entityId: z.string() }).nullable(),
+  /** `{ campo: { from, to } }` cuando el emisor lo aporta. */
+  changes: z.record(z.string(), z.object({ from: z.unknown(), to: z.unknown() })).nullable(),
+  createdAt: z.string(),
+});
+export type ActivityEntry = z.infer<typeof activityEntrySchema>;

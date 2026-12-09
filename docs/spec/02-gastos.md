@@ -1185,7 +1185,7 @@ Ningún aviso, ni en modo `full`, contiene líneas de ticket ni notas de un gast
 
 ### Emitidos
 
-Todos después de confirmar la transacción, con esquema zod en el descriptor (`events`). El bus de eventos existe solo en el servidor; los clientes se enteran por la API, el tiempo real y las notificaciones.
+Todos dentro de la transacción de la escritura (`emit(ctx, …, { tx })`; se entregan tras confirmarla: `02-arquitectura-modular.md` §6.11), con esquema zod en el descriptor (`events`). El bus de eventos existe solo en el servidor; los clientes se enteran por la API, el tiempo real y las notificaciones.
 
 | Evento | Payload | Auditoría |
 |---|---|---|

@@ -7,6 +7,7 @@ export { useCreatePairing, useDevices, useRemoveDevice } from "./use-devices";
 export { useServerMeta } from "./use-server-meta";
 export { procedureSince, serverSupports, useServerSupports } from "./use-server-supports";
 export {
+  useActivity,
   useCan,
   useClaimInvite,
   useCreateHousehold,

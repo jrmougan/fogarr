@@ -1,4 +1,5 @@
 import {
+  CORE_EVENT_DEFS,
   validateDescriptors,
   type ModuleDescriptor,
   type ModuleId,
@@ -39,10 +40,14 @@ export function validateManifests(
         problems.push(`${id}: resolutor de una entidad no declarada: "${type}"`);
       }
     }
+    const consumed = new Set<string>();
     for (const subscription of manifest.consumes ?? []) {
       if (!emitted.has(subscription.event)) {
         problems.push(`${id}: consume un evento que nadie emite: ${subscription.event}`);
       }
+      // Una suscripción por evento y módulo: es el nombre de su cola (`event.<evento>.<módulo>`).
+      if (consumed.has(subscription.event)) problems.push(`${id}: consume dos veces el mismo evento: ${subscription.event}`);
+      consumed.add(subscription.event);
     }
     for (const job of manifest.jobs ?? []) {
       if (!job.name.startsWith(`${id}.`)) problems.push(`${id}: trabajo sin prefijo del módulo: ${job.name}`);
@@ -57,23 +62,8 @@ export function validateManifests(
   return problems;
 }
 
-/** Eventos que emite el núcleo (02-arquitectura-modular.md, apartado 6). */
-export const CORE_EVENTS = [
-  "core.household.created",
-  "core.household.statusChanged",
-  "core.member.joined",
-  "core.member.left",
-  "core.member.roleChanged",
-  "core.module.enabled",
-  "core.module.disabled",
-  "core.reminder.due",
-  "core.reminder.completed",
-  "core.reminder.skipped",
-  "core.cost.recorded",
-  "core.cost.updated",
-  "core.cost.removed",
-  "core.cost.detached",
-] as const;
+/** Nombres de los eventos que emite el núcleo (docs/spec/01-nucleo.md, apartado 9.1). */
+export const CORE_EVENTS: readonly string[] = CORE_EVENT_DEFS.map((event) => event.name);
 
 /** Crea el registro de módulos del servidor. Lanza si algún manifiesto no es válido. */
 export function defineRegistry(manifests: readonly ServerModuleManifest[]): ModuleRegistry {

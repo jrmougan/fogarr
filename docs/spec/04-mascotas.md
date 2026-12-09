@@ -548,7 +548,7 @@ Los ajustes del módulo se leen y escriben por la ruta del núcleo de módulos (
 
 ### 5.2 Servicios (`apps/server/src/modules/pets/server/`)
 
-Firma `async function verboObjeto(ctx, input)`, `requirePermission` en la primera línea de cada escritura, transacción con `ctx.db.transaction()`, eventos y `publish` tras confirmar. `input` y el resultado son tipos de `domain/types.ts` (los mismos del contrato), nunca filas de la base de datos: la API y MCP ven el mismo modelo, y la web y la aplicación lo reciben por la API. Los servicios no saben si la llamada llegó por cookie, por credencial de dispositivo o por clave de API.
+Firma `async function verboObjeto(ctx, input)`, `requirePermission` en la primera línea de cada escritura, transacción con `ctx.db.transaction()`, eventos dentro de ella (`emit(ctx, …, { tx })`) y `publish` tras confirmar. `input` y el resultado son tipos de `domain/types.ts` (los mismos del contrato), nunca filas de la base de datos: la API y MCP ven el mismo modelo, y la web y la aplicación lo reciben por la API. Los servicios no saben si la llamada llegó por cookie, por credencial de dispositivo o por clave de API.
 
 | Fichero | Funciones públicas principales |
 |---|---|

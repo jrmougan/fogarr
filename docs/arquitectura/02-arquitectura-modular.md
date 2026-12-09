@@ -545,7 +545,7 @@ export interface ServerModuleManifest {
                                         // (ctx, ids[]) → { id, title, subtitle?, icon, href? }[]
                                         // href opcional: ruta canónica cuando depende del padre (p. ej. un repostaje
                                         // dentro de su vehículo); si falta, se usa EntityDef.href del descriptor
-  consumes?: EventSubscription[];       // nombre de evento + manejador perezoso
+  consumes?: EventSubscription[];       // nombre de evento + manejador perezoso `(delivery: EventDelivery) => Promise<void>` + mode?
   jobs?: JobDef[];                      // trabajos pg-boss (con cron opcional)
   providers?: {                         // extensiones que el núcleo agrega
     calendar?: () => Promise<CalendarProvider>;
@@ -660,9 +660,9 @@ Listas auxiliares (también se tocan al añadir un módulo; `AGENTS.md` las nomb
 | `MODULE_ROUTES` en `apps/web/src/core/household/module.ts` | La ruta de la web de cada módulo (`/h/$householdId/<id>`) | Las rutas de TanStack Router son literales tipados contra el árbol generado: no se pueden construir a partir del identificador | El compilador (`satisfies Record<ModuleId, string>` y el tipo del árbol de rutas: sin la carpeta de rutas no compila) y `apps/web/src/modules/registry.test.ts` |
 
 - Los registros son **estáticos en compilación**. No hay carga dinámica de plugins de terceros en v1; añadir un módulo es crear su paquete, sus carpetas en cada aplicación y una línea en cada lista (las cinco y las dos auxiliares).
-- `defineRegistry` valida al arrancar (y en un test): identificadores únicos; claves de permiso y nombres de evento con el prefijo del módulo; que todo evento consumido lo emite alguien; que no hay órdenes de navegación repetidos; que hay un resolutor por cada tipo de entidad; que el `router` implementa todas las rutas del contrato del módulo; que los módulos con `offline.level = "replica"` aportan `providers.sync`.
+- `defineRegistry` valida al arrancar (y en un test): identificadores únicos; claves de permiso y nombres de evento con el prefijo del módulo (y con la forma `<módulo>.<entidad>.<verbo>`, sin repetidos); que todo evento consumido lo emite alguien y que un módulo no consume dos veces el mismo; que no hay órdenes de navegación repetidos; que hay un resolutor por cada tipo de entidad; que el `router` implementa todas las rutas del contrato del módulo; que los módulos con `offline.level = "replica"` aportan `providers.sync`.
 - Tests de coherencia (bloquean el CI): cada manifiesto de servidor declara en `tables` **exactamente** las tablas con su prefijo `<id>_` que existen en los tipos generados de la base de datos, todas de hogar o catálogos (el propio tipo `WritableTable` impide listar una tabla que no exista); los descriptores, el contrato, el registro de servidor y el **registro de la web** listan **los mismos módulos**; toda ruta del contrato declara `module`, `permission` (o `public`) y `since`, y su permiso existe en el descriptor; cada widget declarado tiene componente en la web y, si el módulo está en el registro de la aplicación, también allí; cada módulo tiene en la web su `route.tsx` con la guarda de módulo.
-- `apps/server/src/main.ts` llama a `bootstrap(registry, env)`: monta los routers en la API, suscribe manejadores de eventos y registra trabajos, proveedores y herramientas MCP.
+- `apps/server/src/main.ts` llama a `bootstrap(registry, env)`: monta los routers en la API, entrega al bus los eventos y las suscripciones (`configureEvents`; cada suscripción es además un trabajo `event.<evento>.<módulo>`) y registra trabajos, proveedores y herramientas MCP.
 - La variable `FOGARR_DISABLED_MODULES` (lista separada por comas) permite al administrador de la instancia retirar módulos para todos los hogares.
 
 ### 3.6 Activación por hogar
@@ -809,6 +809,7 @@ Tablas del núcleo (todas con prefijo `core_`):
 | API | `core_idempotency_key`, `core_rate_limit` |
 | Calendario | `core_calendar_feed` |
 | Actividad | `core_activity` |
+| Eventos | `core_event_outbox` (entregas pendientes a los suscriptores) |
 | Costes | `core_cost` |
 | Ajustes de instancia | `core_instance_setting` |
 
@@ -824,7 +825,7 @@ isModuleEnabled(householdId, moduleId): Promise<boolean>
 getModuleSettings<T>(ctx, moduleId): Promise<T>
 ```
 
-Eventos: `core.household.created`, `core.household.statusChanged`, `core.member.joined`, `core.member.left`, `core.member.roleChanged`, `core.module.enabled`, `core.module.disabled`.
+Eventos: `core.household.created`, `core.household.statusChanged`, `core.member.joined`, `core.member.left`, `core.member.roleChanged`, `core.module.enabled`, `core.module.disabled` (lista completa y payloads: `docs/spec/01-nucleo.md`, apartado 9.1).
 
 ### 6.2 Permisos — `@/core/permissions`
 
@@ -937,9 +938,11 @@ export interface CalendarItem {
 
 `core_activity (id, householdId, actorMemberId, actorKind, event, refModule, refType, refId, summaryKey, summaryParams jsonb, changes jsonb, createdAt)`. Solo inserciones; nunca se edita.
 
-- **No se llama a mano**: todo evento declarado con `audit: true` en un descriptor se registra automáticamente al emitirse. El emisor aporta `summaryKey`/`summaryParams` y, opcionalmente, `changes` (`{ campo: { from, to } }`).
-- Lectura: `listActivity(ctx, { ref?, moduleId?, cursor })`, página `/h/{householdId}/activity` y componente `<ActivityTimeline ref />` (web y aplicación) para fichas de detalle. El resumen se devuelve ya traducido.
-- Retención configurable (`FOGARR_ACTIVITY_RETENTION_DAYS`, por defecto 730). La actividad de un módulo desactivado se conserva.
+- **No se llama a mano**: todo evento declarado con `audit: true` se registra automáticamente al emitirse, en la misma transacción que la escritura. El emisor aporta `summaryParams` (y `summaryKey` si no le vale la de por defecto, `<propietario>.activity.<entidad>.<verbo>`) y, opcionalmente, `changes` (`{ campo: { from, to } }`) y `ref`.
+- `summaryParams` no guarda nombres de personas: un miembro va como `{ member: <id> }` y un texto traducible como `{ i18n: <clave> }`; los dos se resuelven al leer.
+- El cliente acotado rechaza `update`, `delete` y `on conflict do update` sobre `core_activity`; `@/core/activity` solo exporta la lectura.
+- Lectura: `listActivity(ctx, { module?, member?, refModule?, refType?, refId?, cursor?, limit? })` (ruta `activity.list`), de la más reciente a la más antigua; el resumen se devuelve ya traducido. **Pendiente**: página `/h/{householdId}/activity` y componente `<ActivityTimeline ref />` (web y aplicación) para fichas de detalle.
+- Retención configurable (`FOGARR_ACTIVITY_RETENTION_DAYS`, por defecto 730; **pendiente**: nada la aplica todavía). La actividad de un módulo desactivado se conserva y se sigue viendo.
 - No sustituye al ledger contable de Gastos, que es propio de ese módulo.
 
 ### 6.8 Costes: el enlace «gasto asociado» — `@/core/costs`
@@ -1031,16 +1034,18 @@ export interface SyncProvider {
 
 ### 6.11 Infraestructura compartida
 
-**Eventos — `@/core/events`**
+**Eventos — `@/core/events`** ([`0010`](../decisiones/0010-bus-de-eventos.md))
 
 ```ts
-emit(ctx, "vehicles.vehicle.created", payload, { summaryKey?, summaryParams?, changes?, ref? }): Promise<void>
+emit(ctx, "vehicles.vehicle.created", payload, { tx, summaryKey?, summaryParams?, changes?, ref? }): Promise<void>
 ```
 
-- Nombre: `<ownerId>.<entidad>.<verboEnPasado>` (`expenses.expense.created`, `core.member.joined`).
-- Bus **en proceso**, solo en el servidor. `emit` se llama **después de confirmar la transacción**; valida el payload con el esquema zod del descriptor, registra actividad si `audit: true` y entrega a los suscriptores.
-- Entrega: por defecto cada suscriptor se ejecuta como **trabajo pg-boss** (`event.<nombre>.<móduloConsumidor>`), con reintentos e idempotencia a cargo del manejador. Un suscriptor puede declararse `mode: "inline"` solo si es rápido y su fallo no debe afectar a nadie (se captura y se registra).
-- Un manejador nunca asume orden ni entrega única: debe ser idempotente.
+- Nombre: `<ownerId>.<entidad>.<verboEnPasado>` (`expenses.expense.created`, `core.member.joined`). Los de un módulo se declaran en su descriptor; los del núcleo, en `@fogarr/core/kernel` (`CORE_EVENT_DEFS`).
+- Solo en el servidor. `emit` se llama **dentro de la transacción de la escritura**, pasando su cliente en `tx`: valida el payload con el esquema zod del evento, inserta la entrada de actividad si `audit: true` y **una fila de `core_event_outbox` por suscriptor**. Si la transacción se deshace no queda nada; si se confirma, queda todo. Un evento sin declarar o un payload no válido lanzan y deshacen la escritura.
+- Entrega: tras confirmar, cada fila pendiente se convierte en un **trabajo pg-boss** (`event.<nombre>.<móduloConsumidor>`) y se borra; el trabajo ejecuta al suscriptor con los reintentos de la cola. Lo hacen el proceso que emitió, enseguida, y el trabajo `core.events.dispatch` cada minuto. Con la cola parada las filas esperan en la tabla. Un suscriptor puede declararse `mode: "inline"` solo si es rápido y su fallo no debe afectar a nadie (se captura, se registra y no se reintenta).
+- El suscriptor recibe un `EventDelivery` (`id`, `event`, `householdId`, `payload`, `actor`, `occurredAt`, `db` acotado al hogar, `now`), **no un `HouseholdContext`** (el actor de sistema está sin decidir). No se ejecuta en un hogar donde su módulo no está activo.
+- Garantía: **al menos una vez y sin orden**. Un manejador debe ser idempotente; `EventDelivery.id` es el mismo en cada repetición. El fallo de un suscriptor no afecta a quien emitió ni a los demás, y nunca duplica la auditoría (se escribe al emitir).
+- Los payloads llevan identificadores, enumerados y cambios de ajustes: nunca secretos, tokens ni importes con nombres. Los esquemas del núcleo son estrictos.
 
 **Trabajos — `@/core/jobs`** (pg-boss; [`0009`](../decisiones/0009-trabajos-y-copias.md)): `defineJob({ name: "<ownerId>.<nombre>", cron?, handler, retryLimit?, retryDelaySeconds?, expireInSeconds?, exclusive?, catchUp? })` en el manifiesto de servidor (`jobs`); los del núcleo, en `coreJobs()` de `src/bootstrap.ts`. `handler` es perezoso (`() => Promise<(payload, run) => Promise<void>>`) y `run` trae `id`, `attempt`, `signal` (se aborta en la parada) y `now` (reloj inyectado). Por defecto: 3 reintentos con espera creciente desde 30 s y 15 minutos de plazo; un trabajo con `cron` es exclusivo (no se solapa consigo mismo, tampoco entre procesos) y su programación se interpreta en la zona horaria del proceso (`TZ`). Los manejadores deben ser idempotentes. Los datos de un trabajo no llevan secretos y **no se registran**. `jobs.enqueue(name, payload)` devuelve `null` si la cola no está en marcha o el trabajo exclusivo ya está en cola. **Pendiente**: `forEachHousehold(moduleId, fn)`, con el que los trabajos con `cron` iterarán por hogares con el módulo activo construyendo un `HouseholdContext` con `actor.kind = "system"`.
 
@@ -1121,7 +1126,7 @@ apps/mobile/src/modules/vehicles/          # APLICACIÓN
 apps/mobile/src/app/(app)/h/[householdId]/vehicles/  # ficheros finos de ruta
 ```
 
-Flujo de una escritura (web y aplicación, idéntico hasta la red): pantalla → *hook* compartido de `@fogarr/module-<id>/client` → cliente tipado del contrato → `POST /api/v1/...` → `@/core/http` (actor, hogar, módulo, permiso, validación) → `api/router.ts` → `server/*.service.ts` (reglas, transacción, llamadas al núcleo, `recordChange` si procede) → `server/*.repo.ts` → tras confirmar: `emit(...)` y `publish(...)`. En la aplicación, si el procedimiento es `offline: true` y no hay conexión, el *hook* aplica el cambio de forma optimista y lo deja en la cola de escrituras.
+Flujo de una escritura (web y aplicación, idéntico hasta la red): pantalla → *hook* compartido de `@fogarr/module-<id>/client` → cliente tipado del contrato → `POST /api/v1/...` → `@/core/http` (actor, hogar, módulo, permiso, validación) → `api/router.ts` → `server/*.service.ts` (reglas, transacción, llamadas al núcleo, `recordChange` si procede) → `server/*.repo.ts` y, en esa misma transacción, `emit(..., { tx })` → tras confirmar: `publish(...)`. En la aplicación, si el procedimiento es `offline: true` y no hay conexión, el *hook* aplica el cambio de forma optimista y lo deja en la cola de escrituras.
 
 Flujo de una lectura (**el mismo en web y aplicación**): pantalla → *hook* compartido → cliente tipado → `GET /api/v1/...` → servicio.
 

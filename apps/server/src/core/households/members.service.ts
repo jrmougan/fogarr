@@ -11,6 +11,7 @@ import {
 } from "@fogarr/core/kernel";
 import { createId } from "@fogarr/core/lib/ids";
 import { instantFromDb, type TenantDb } from "@/core/db";
+import { emit } from "@/core/events";
 import type { HouseholdContext } from "@/core/kernel";
 import { requirePermission, requireWritable } from "@/core/permissions";
 import { inHouseholdTransaction } from "./household-row";
@@ -31,6 +32,8 @@ interface MemberRow {
   joinedAt: Date;
   leftAt: Date | null;
 }
+
+const memberRef = (memberId: string) => ({ moduleId: "core", entityType: "member", entityId: memberId }) as const;
 
 /** Nunca sale el `userId`, el correo ni nada de la cuenta: solo si tiene cuenta. */
 function toMember(ctx: HouseholdContext, row: MemberRow): Member {
@@ -115,6 +118,7 @@ export async function createManagedMember(
       .insertInto("core_member")
       .values({ id: row.id, displayName: row.displayName, role: row.role, joinedAt: ctx.now, createdAt: ctx.now, updatedAt: ctx.now })
       .execute();
+    await emit(ctx, "core.member.joined", { memberId: row.id, role: row.role, via: "managed" }, { tx: tx.db, ref: memberRef(row.id), summaryParams: { name: { member: row.id } } });
   });
   return toMember(ctx, row);
 }
@@ -150,7 +154,21 @@ export async function updateMember(
     }
     const displayName = input.displayName ?? target.displayName;
     await tx.db.updateTable("core_member").set({ displayName, role, updatedAt: ctx.now }).where("id", "=", target.id).execute();
-    // TODO(core/events): emitir `core.member.roleChanged` cuando exista el bus de eventos (RF-NUC-34).
+    if (role !== target.role) {
+      await emit(
+        ctx,
+        "core.member.roleChanged",
+        { memberId: target.id, from: target.role, to: role },
+        {
+          tx: tx.db,
+          ref: memberRef(target.id),
+          summaryParams: { name: { member: target.id }, from: { i18n: `core.member.roles.${target.role}` }, to: { i18n: `core.member.roles.${role}` } },
+        },
+      );
+    }
+    if (displayName !== target.displayName) {
+      await emit(ctx, "core.member.updated", { memberId: target.id, changes: { displayName: { from: target.displayName, to: displayName } } }, { tx: tx.db });
+    }
     return toMember(ctx, { ...target, displayName, role });
   });
 }
@@ -193,9 +211,15 @@ export async function removeMember(
       .set({ status, leftAt: ctx.now, updatedAt: ctx.now, ...(anonymized ? { displayName: options.anonymousName } : {}) })
       .where("id", "=", target.id)
       .execute();
-    // TODO(core/events): emitir `core.member.left` (RF-NUC-37) y aplicar los efectos de la baja
-    // que dependen de piezas sin construir (RF-NUC-39): quitarle de los recordatorios
-    // pendientes, borrar sus preferencias y feeds ICS y revocar sus claves de API del hogar.
+    await emit(
+      ctx,
+      "core.member.left",
+      { memberId: target.id, reason: status },
+      { tx: tx.db, ref: memberRef(target.id), summaryParams: { name: { member: target.id }, reason: status } },
+    );
+    // TODO(core/households): los efectos de la baja que dependen de piezas sin construir
+    // (RF-NUC-39): quitarle de los recordatorios pendientes, borrar sus preferencias y feeds
+    // ICS y revocar sus claves de API del hogar.
     return { id: target.id, status, anonymized };
   });
 }
