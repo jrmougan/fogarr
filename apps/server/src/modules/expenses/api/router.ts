@@ -1,7 +1,8 @@
 import { api } from "@/core/http";
 import { getBalances } from "../server/balances.service";
 import { createCategory, duplicateCategory, listCategories, removeCategory, reorderCategories, updateCategory } from "../server/categories.service";
-import { createExpense, getExpense, listExpenses, removeExpense, updateExpense } from "../server/expenses.service";
+import { createExpense, getExpense, getReceiptLines, listExpenses, removeExpense, updateExpense } from "../server/expenses.service";
+import { getOcrStatus, getScan, scanReceipt } from "../server/receipt-scans.service";
 import { getMemberProfile, getSettings, listMemberProfiles, setMemberProfile, setSettings } from "../server/settings.service";
 import { cancelSettlement, confirmSettlement, createSettlement, getSettlement, listSettlements, rejectSettlement, updateSettlement, voidSettlement } from "../server/settlements.service";
 import { createTag, listTags, removeTag, updateTag } from "../server/tags.service";
@@ -15,6 +16,13 @@ export const expensesRouter = api.expenses.router({
     get: api.expenses.expenses.get.handler(({ input, context }) => getExpense(context.ctx, input, context.t)),
     update: api.expenses.expenses.update.handler(({ input, context }) => updateExpense(context.ctx, input, context.t)),
     remove: api.expenses.expenses.remove.handler(({ input, context }) => removeExpense(context.ctx, input)),
+    receiptLines: api.expenses.expenses.receiptLines.handler(({ input, context }) => getReceiptLines(context.ctx, input)),
+  },
+  receipts: {
+    // `signal`: si el cliente cierra la pantalla de escaneo, la llamada al proveedor se cancela.
+    scan: api.expenses.receipts.scan.handler(({ input, context, signal }) => scanReceipt(context.ctx, input, { signal })),
+    getScan: api.expenses.receipts.getScan.handler(({ input, context }) => getScan(context.ctx, input)),
+    ocrStatus: api.expenses.receipts.ocrStatus.handler(({ context }) => getOcrStatus(context.ctx)),
   },
   balances: {
     get: api.expenses.balances.get.handler(({ context }) => getBalances(context.ctx)),

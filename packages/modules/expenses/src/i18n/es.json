@@ -109,7 +109,15 @@
       "SETTLEMENT_SELF": "No se puede saldar con uno mismo",
       "SETTLEMENT_MEMBER_INVALID": "Quien paga y quien cobra deben ser miembros del hogar",
       "SETTLEMENT_NOT_PENDING": "Este pago ya está resuelto",
-      "SETTLEMENT_NOT_CONFIRMED": "Solo se puede anular un pago confirmado"
+      "SETTLEMENT_NOT_CONFIRMED": "Solo se puede anular un pago confirmado",
+      "SPLIT_NEGATIVE": "Con ese importe y esas líneas a alguien le saldría una parte negativa. Revisa el importe o los descuentos",
+      "RECEIPT_LINES_INVALID": "El desglose del ticket no es válido",
+      "RECEIPT_ASSIGNEE_INVALID": "Una línea está asignada a alguien que no participa en el gasto",
+      "RECEIPT_ATTACHMENT_INVALID": "La foto del ticket no existe en este hogar",
+      "RECEIPT_SCAN_INVALID": "La lectura del ticket no existe en este hogar",
+      "ATTACHMENT_NOT_IMAGE": "El fichero no es una imagen",
+      "OCR_NOT_CONFIGURED": "La lectura de tickets no está configurada en este servidor",
+      "SCAN_CANCELLED": "Lectura cancelada"
     },
     "activity": {
       "expense": {
@@ -173,7 +181,8 @@
         "month": "Este mes",
         "year": "Este año",
         "range": "Fechas elegidas"
-      }
+      },
+      "withReceipt": "Con ticket"
     },
     "form": {
       "newTitle": "Nuevo gasto",
@@ -372,6 +381,71 @@
         "pending": "{from} dice que ha pagado a {to}",
         "other": "{from} pagó a {to}"
       }
+    },
+    "receipt": {
+      "title": "Ticket",
+      "scan": "Escanear ticket",
+      "gallery": "Elegir de la galería",
+      "attach": "Adjuntar foto del ticket",
+      "uploading": "Subiendo la foto…",
+      "reading": "Leyendo el ticket… Puede tardar hasta un minuto",
+      "imageAlt": "Foto del ticket",
+      "removeImage": "Quitar la foto",
+      "detected": "Ticket detectado",
+      "partial": "Pueden faltar productos: la lectura se cortó antes del final del ticket",
+      "empty": "No parece un ticket",
+      "store": "Comercio",
+      "productsLabel": "Productos",
+      "products": "{count, plural, =0 {Ninguno} =1 {1 producto} other {# productos}}",
+      "more": "…y {count} más",
+      "ticketTotal": "Total del ticket",
+      "linesTotal": "Suma de líneas",
+      "use": "Usar estos datos",
+      "discard": "Descartar",
+      "usePhoto": "Usar solo la foto",
+      "auto": "Auto",
+      "failure": {
+        "image": "La imagen no es válida o es demasiado grande",
+        "rateLimit": "Se ha alcanzado el límite de lecturas de tickets. Prueba más tarde",
+        "rateLimitWait": "Se ha alcanzado el límite de lecturas de tickets. Podrás volver a intentarlo en {minutes, plural, =1 {1 minuto} other {# minutos}}",
+        "provider": "El servicio de lectura no está disponible ahora mismo",
+        "notConfigured": "La lectura de tickets no está configurada en este servidor",
+        "offline": "No hay conexión con el servidor",
+        "unknown": "No se ha podido leer el ticket",
+        "manual": "Puedes seguir a mano: lo que has escrito no se ha perdido."
+      },
+      "lines": "Desglose",
+      "noLines": "Sin líneas. Añádelas a mano o escanea el ticket para repartirlo por productos.",
+      "field": {
+        "description": "Descripción de la línea {n}",
+        "quantity": "Cantidad de la línea {n}",
+        "unitPrice": "Precio unitario de la línea {n}",
+        "total": "Total de la línea {n}"
+      },
+      "removeLine": "Quitar la línea {n}",
+      "selectLine": "Seleccionar la línea {n}",
+      "assignees": "A quién va la línea {n}",
+      "assignTo": "Asignar la línea {n} a {name}",
+      "common": "Común",
+      "onlyFor": "Solo {names}",
+      "selectedCount": "{count, plural, =1 {1 línea seleccionada} other {# líneas seleccionadas}}",
+      "onlyMe": "Solo yo",
+      "everyone": "Todos",
+      "assignChoose": "Asignar a…",
+      "assignApply": "Asignar",
+      "selectAll": "Seleccionar todas",
+      "selectNone": "Quitar la selección",
+      "addLine": "+ Línea",
+      "addDiscount": "+ Descuento",
+      "discountName": "Descuento",
+      "clear": "Quitar todas",
+      "invalid": "Revisa las líneas marcadas: falta un importe o no se entiende",
+      "footer": "Suma de líneas {lines} · Importe {amount} · Diferencia {difference}",
+      "footerLines": "Suma de líneas {lines}",
+      "prorated": "La diferencia se reparte en proporción a lo que lleva cada uno",
+      "useSum": "Usar la suma de líneas como importe",
+      "strayAssignee": "Hay líneas asignadas a alguien que ya no participa en el gasto",
+      "readWith": "Leído con {provider} ({model})"
     }
   }
 }

@@ -17,7 +17,7 @@ import { MODULE_IDS, type ModuleId } from "@fogarr/core/kernel";
  * Los secretos admiten la variante `<NOMBRE>_FILE` (secretos de Docker): la variable apunta
  * a un fichero cuyo contenido es el valor.
  *
- * TODO(core): el resto de variables (OCR, SMTP, OIDC) cuando existan sus servicios;
+ * TODO(core): el resto de variables (SMTP, OIDC) cuando existan sus servicios;
  * están documentadas, comentadas, en `.env.example`.
  */
 const EXAMPLE_SECRETS = new Set(["", "change-me", "changeme", "cambia-esto", "secret", "password", "example"]);
@@ -55,7 +55,7 @@ const required = (hint: string) =>
   z.string({ error: (issue) => (issue.input === undefined ? `falta: ${hint}` : `debe ser un texto: ${hint}`) });
 
 /** Variables que admiten `<NOMBRE>_FILE`. */
-export const FILE_VARIABLES = ["FOGARR_SECRET", "DATABASE_URL"] as const;
+export const FILE_VARIABLES = ["FOGARR_SECRET", "DATABASE_URL", "FOGARR_GEMINI_API_KEY", "FOGARR_OPENROUTER_API_KEY", "FOGARR_OCR_API_KEY"] as const;
 
 /**
  * Resuelve las variantes `<NOMBRE>_FILE`: devuelve una copia del entorno con el contenido
@@ -98,6 +98,16 @@ export function isCronExpression(value: string): boolean {
   return CRON_PATTERN.test(value.trim());
 }
 
+/** ¿Vale como URL base de `openai-compatible`? http(s), sin credenciales, consulta ni fragmento. */
+export function isOcrBaseUrl(value: string): boolean {
+  try {
+    const url = new URL(value);
+    return (url.protocol === "http:" || url.protocol === "https:") && url.username === "" && url.password === "" && url.search === "" && url.hash === "";
+  } catch {
+    return false;
+  }
+}
+
 const flag = (defaultValue: boolean) =>
   z
     .enum(["true", "false"])
@@ -117,6 +127,67 @@ const moduleList = z
     message: `debe ser una lista separada por comas de: ${MODULE_IDS.join(", ")}`,
   })
   .transform((items) => items as ModuleId[]);
+
+/** Proveedores de OCR admitidos en `FOGARR_OCR_PROVIDER` (docs/spec/02-gastos.md, RF-GAS-22). */
+export const OCR_PROVIDERS = ["gemini", "openrouter", "openai-compatible"] as const;
+export type OcrProviderName = (typeof OCR_PROVIDERS)[number];
+
+/** Lista ordenada de proveedores de OCR. `none` (o vacío) = desactivado; no se combina con otros. */
+const ocrProviderList = z
+  .string()
+  .default("none")
+  .transform((value) =>
+    value
+      .split(",")
+      .map((item) => item.trim().toLowerCase())
+      .filter((item) => item.length > 0),
+  )
+  .refine((items) => items.every((item) => item === "none" || (OCR_PROVIDERS as readonly string[]).includes(item)), {
+    message: `debe ser \`none\` o una lista separada por comas de: ${OCR_PROVIDERS.join(", ")}`,
+  })
+  .refine((items) => !items.includes("none") || items.length === 1, { message: "`none` no se combina con otros proveedores" })
+  .refine((items) => new Set(items).size === items.length, { message: "no repitas un proveedor" })
+  .transform((items) => items.filter((item) => item !== "none") as OcrProviderName[]);
+
+/** Texto opcional: vacío o solo espacios cuenta como no definido. */
+const optionalText = z
+  .string()
+  .optional()
+  .transform((value) => (value === undefined || value.trim() === "" ? undefined : value.trim()));
+
+/**
+ * Nombre de modelo: letras, cifras y `. _ - / :`. Va en el cuerpo de la petición y, con
+ * Gemini, en la ruta de la URL: no admite nada que pueda cambiar esa ruta.
+ */
+const MODEL_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$/;
+const modelName = (fallback?: string) =>
+  optionalText
+    .transform((value) => value ?? fallback)
+    .refine((value) => value === undefined || (MODEL_PATTERN.test(value) && !value.includes("..")), {
+      message: "nombre de modelo no válido (letras, cifras y . _ - / :)",
+    });
+
+/** Límite de uso `<n>/<ventana>`, con la ventana en s, m, h o d: `10/5m`, `100/24h`. */
+const RATE_PATTERN = /^(\d{1,6})\/(\d{1,4})([smhd])$/;
+const RATE_UNIT_MS = { s: 1000, m: 60_000, h: 3_600_000, d: 86_400_000 } as const;
+
+export interface RateSetting {
+  limit: number;
+  windowMs: number;
+}
+
+const rateSetting = (fallback: string) =>
+  z
+    .string()
+    .default(fallback)
+    .transform((value) => value.trim())
+    .refine((value) => RATE_PATTERN.test(value) && Number(RATE_PATTERN.exec(value)?.[1]) > 0 && Number(RATE_PATTERN.exec(value)?.[2]) > 0, {
+      message: "debe tener la forma <número>/<ventana>, con la ventana en s, m, h o d (p. ej. `10/5m`)",
+    })
+    .transform((value): RateSetting => {
+      const [, limit = "1", amount = "1", unit = "m"] = RATE_PATTERN.exec(value) ?? [];
+      return { limit: Number(limit), windowMs: Number(amount) * RATE_UNIT_MS[unit as keyof typeof RATE_UNIT_MS] };
+    });
 
 export const envSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
@@ -154,7 +225,30 @@ export const envSchema = z.object({
   FOGARR_WORKER: z.enum(["inline", "off"]).default("inline"),
   FOGARR_TRUST_PROXY: flag(false),
   FOGARR_INSECURE_COOKIES: flag(false),
-  FOGARR_OCR_PROVIDER: z.string().default("none"),
+  // Lectura de tickets (docs/spec/02-gastos.md, RF-GAS-22). Los proveedores listados deben
+  // tener su configuración completa: lo comprueba `loadEnv`. Las claves son SECRETOS: nunca
+  // se registran ni salen en errores ni en `/api/v1/meta`.
+  FOGARR_OCR_PROVIDER: ocrProviderList,
+  FOGARR_GEMINI_API_KEY: optionalText,
+  FOGARR_GEMINI_MODEL: modelName("gemini-flash-latest"),
+  FOGARR_OPENROUTER_API_KEY: optionalText,
+  FOGARR_OPENROUTER_MODEL: modelName("xiaomi/mimo-v2.6-flash"),
+  // URL base del proveedor compatible con OpenAI. La pone el ADMINISTRADOR: ninguna petición
+  // de usuario aporta una URL. Sin credenciales, consulta ni fragmento.
+  FOGARR_OCR_BASE_URL: optionalText.refine((value) => value === undefined || isOcrBaseUrl(value), {
+    message: "debe ser una URL http(s) sin usuario, contraseña, consulta ni fragmento (p. ej. http://ollama:11434/v1)",
+  }),
+  FOGARR_OCR_API_KEY: optionalText,
+  FOGARR_OCR_MODEL: modelName(),
+  FOGARR_OCR_IMAGE_FORMAT: optionalText.pipe(z.enum(["webp", "jpeg"], { error: "debe ser `webp` o `jpeg`" }).optional()),
+  FOGARR_OCR_TIMEOUT_MS: z.coerce
+    .number({ error: "debe ser un número de milisegundos entre 1000 y 55000" })
+    .int({ message: "debe ser un número de milisegundos entre 1000 y 55000" })
+    .min(1000, { message: "debe ser un número de milisegundos entre 1000 y 55000" })
+    .max(55_000, { message: "debe ser un número de milisegundos entre 1000 y 55000" })
+    .default(30_000),
+  FOGARR_OCR_USER_LIMIT: rateSetting("10/5m"),
+  FOGARR_OCR_HOUSEHOLD_LIMIT: rateSetting("100/24h"),
   FOGARR_DEVICE_PAIRING: z.enum(["on", "off"]).default("on"),
   FOGARR_PUSH: z.enum(["expo", "off"]).default("expo"),
   FOGARR_PUSH_CONTENT: z.enum(["generic", "full"]).default("generic"),
@@ -202,7 +296,126 @@ export function loadEnv(
   if (env.NODE_ENV === "production" && env.FOGARR_INSECURE_COOKIES && env.FOGARR_URL.startsWith("https://")) {
     throw new EnvError(["FOGARR_INSECURE_COOKIES: no tiene sentido con una FOGARR_URL https"]);
   }
+  const ocrProblems = ocrConfigProblems(env);
+  if (ocrProblems.length > 0) throw new EnvError(ocrProblems);
   return env;
+}
+
+type OcrVariables = Pick<
+  Env,
+  | "FOGARR_OCR_PROVIDER"
+  | "FOGARR_GEMINI_API_KEY"
+  | "FOGARR_GEMINI_MODEL"
+  | "FOGARR_OPENROUTER_API_KEY"
+  | "FOGARR_OPENROUTER_MODEL"
+  | "FOGARR_OCR_BASE_URL"
+  | "FOGARR_OCR_API_KEY"
+  | "FOGARR_OCR_MODEL"
+  | "FOGARR_OCR_IMAGE_FORMAT"
+  | "FOGARR_OCR_TIMEOUT_MS"
+  | "FOGARR_OCR_USER_LIMIT"
+  | "FOGARR_OCR_HOUSEHOLD_LIMIT"
+>;
+
+/**
+ * Un proveedor listado en `FOGARR_OCR_PROVIDER` sin su configuración es un error de arranque
+ * (no un fallo en la primera lectura). Los mensajes nombran la variable, nunca su valor.
+ */
+function ocrConfigProblems(env: OcrVariables): string[] {
+  const problems: string[] = [];
+  for (const provider of env.FOGARR_OCR_PROVIDER) {
+    if (provider === "gemini" && !env.FOGARR_GEMINI_API_KEY) problems.push("FOGARR_GEMINI_API_KEY: falta la clave del proveedor `gemini` de FOGARR_OCR_PROVIDER");
+    if (provider === "openrouter" && !env.FOGARR_OPENROUTER_API_KEY) problems.push("FOGARR_OPENROUTER_API_KEY: falta la clave del proveedor `openrouter` de FOGARR_OCR_PROVIDER");
+    if (provider === "openai-compatible") {
+      if (!env.FOGARR_OCR_BASE_URL) problems.push("FOGARR_OCR_BASE_URL: falta la URL base del proveedor `openai-compatible` de FOGARR_OCR_PROVIDER");
+      if (!env.FOGARR_OCR_MODEL) problems.push("FOGARR_OCR_MODEL: falta el modelo del proveedor `openai-compatible` de FOGARR_OCR_PROVIDER");
+    }
+  }
+  return problems;
+}
+
+/**
+ * Un secreto de configuración. Su valor solo sale con `reveal()`: convertirlo a texto o a
+ * JSON (un registro, un mensaje de error, una respuesta) da `[secreto]`.
+ */
+export class Secret {
+  readonly #value: string;
+
+  constructor(value: string) {
+    this.#value = value;
+  }
+
+  reveal(): string {
+    return this.#value;
+  }
+
+  toString(): string {
+    return "[secreto]";
+  }
+
+  toJSON(): string {
+    return "[secreto]";
+  }
+
+  [Symbol.for("nodejs.util.inspect.custom")](): string {
+    return "[secreto]";
+  }
+}
+
+export type OcrProviderSettings =
+  | { id: "gemini"; apiKey: Secret; model: string }
+  | { id: "openrouter"; apiKey: Secret; model: string }
+  | { id: "openai-compatible"; baseUrl: string; apiKey: Secret | null; model: string };
+
+/** Lo que la lectura de tickets necesita del entorno (docs/spec/02-gastos.md, apartado 5.4). */
+export interface OcrEnv {
+  /** Proveedores configurados, en el orden en que se prueban. Vacío = OCR desactivado. */
+  providers: OcrProviderSettings[];
+  /** Formato forzado para todos los proveedores, o `null` (según el proveedor). */
+  imageFormat: "webp" | "jpeg" | null;
+  /** Tiempo máximo de cada proveedor. */
+  timeoutMs: number;
+  userLimit: RateSetting;
+  householdLimit: RateSetting;
+}
+
+export function toOcrEnv(env: OcrVariables): OcrEnv {
+  const providers: OcrProviderSettings[] = [];
+  for (const provider of env.FOGARR_OCR_PROVIDER) {
+    if (provider === "gemini" && env.FOGARR_GEMINI_API_KEY && env.FOGARR_GEMINI_MODEL) {
+      providers.push({ id: "gemini", apiKey: new Secret(env.FOGARR_GEMINI_API_KEY), model: env.FOGARR_GEMINI_MODEL });
+    } else if (provider === "openrouter" && env.FOGARR_OPENROUTER_API_KEY && env.FOGARR_OPENROUTER_MODEL) {
+      providers.push({ id: "openrouter", apiKey: new Secret(env.FOGARR_OPENROUTER_API_KEY), model: env.FOGARR_OPENROUTER_MODEL });
+    } else if (provider === "openai-compatible" && env.FOGARR_OCR_BASE_URL && env.FOGARR_OCR_MODEL) {
+      providers.push({
+        id: "openai-compatible",
+        baseUrl: env.FOGARR_OCR_BASE_URL.replace(/\/+$/, ""),
+        apiKey: env.FOGARR_OCR_API_KEY ? new Secret(env.FOGARR_OCR_API_KEY) : null,
+        model: env.FOGARR_OCR_MODEL,
+      });
+    }
+  }
+  return {
+    providers,
+    imageFormat: env.FOGARR_OCR_IMAGE_FORMAT ?? null,
+    timeoutMs: env.FOGARR_OCR_TIMEOUT_MS,
+    userLimit: env.FOGARR_OCR_USER_LIMIT,
+    householdLimit: env.FOGARR_OCR_HOUSEHOLD_LIMIT,
+  };
+}
+
+/** OCR desactivado: lo que vale mientras el arranque no entregue otra cosa. */
+const OCR_DISABLED: OcrEnv = { providers: [], imageFormat: null, timeoutMs: 30_000, userLimit: { limit: 10, windowMs: 5 * 60_000 }, householdLimit: { limit: 100, windowMs: 24 * 3_600_000 } };
+let ocrEnv: OcrEnv = OCR_DISABLED;
+
+/** La llama `src/bootstrap.ts` una vez con el entorno validado. */
+export function configureOcr(config: OcrEnv): void {
+  ocrEnv = config;
+}
+
+/** Configuración de la lectura de tickets. Sin arranque (pruebas unitarias), desactivada. */
+export function ocrConfig(): OcrEnv {
+  return ocrEnv;
 }
 
 /** Margen sobre `FOGARR_MAX_UPLOAD_MB` para el resto de campos de una subida `multipart`. */
@@ -325,7 +538,8 @@ export function publicConfigOf(env: PublicEnv) {
     // Reservada: los hogares efímeros están aplazados sin fecha y la variable no tiene efecto
     // (docs/decisiones/0008-decisiones-de-alcance.md, punto 4). Se anuncia siempre `false`.
     ephemeralEnabled: false as boolean,
-    ocrEnabled: env.FOGARR_OCR_PROVIDER !== "none",
+    // Hay al menos un proveedor en la lista (su configuración la exige `loadEnv` al arrancar).
+    ocrEnabled: env.FOGARR_OCR_PROVIDER.length > 0,
     // Lo que se ANUNCIA en `/api/v1/meta`, no lo configurado: mientras el servidor no envíe
     // notificaciones push, anuncia `off` aunque `FOGARR_PUSH` valga `expo`.
     push: PUSH_IMPLEMENTED ? env.FOGARR_PUSH : ("off" as const),

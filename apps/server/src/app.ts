@@ -96,8 +96,8 @@ export function createApp({ env, auth, apiHandler, mcp, health, http }: AppDeps)
     });
   }
   app.use("/api/v1/*", async (c, next) => {
-    // Cabeceras que la API pide añadir a la respuesta: las `Set-Cookie` de la sesión y la
-    // marca de un reenvío idempotente (`Idempotent-Replayed`).
+    // Cabeceras que la API pide añadir a la respuesta: las `Set-Cookie` de la sesión, la
+    // marca de un reenvío idempotente (`Idempotent-Replayed`) y `Retry-After` de un 429.
     const responseHeaders = new Headers();
     const { matched, response } = await apiHandler.handle(c.req.raw, {
       prefix: "/api/v1",
@@ -108,6 +108,8 @@ export function createApp({ env, auth, apiHandler, mcp, health, http }: AppDeps)
       for (const cookie of responseHeaders.getSetCookie()) result.headers.append("set-cookie", cookie);
       const replayed = responseHeaders.get(IDEMPOTENT_REPLAYED_HEADER);
       if (replayed !== null) result.headers.set(IDEMPOTENT_REPLAYED_HEADER, replayed);
+      const retryAfter = responseHeaders.get("Retry-After");
+      if (retryAfter !== null) result.headers.set("Retry-After", retryAfter);
       return result;
     }
     await next();

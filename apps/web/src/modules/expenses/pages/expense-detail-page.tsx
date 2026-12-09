@@ -4,7 +4,10 @@ import { useTranslations } from "use-intl";
 import { useMembers } from "@fogarr/core/client";
 import { useCategories } from "@fogarr/module-expenses/client/use-categories";
 import { useExpense, useRemoveExpense } from "@fogarr/module-expenses/client/use-expenses";
+import { groupLinesByAssignees } from "@fogarr/module-expenses/domain/receipt";
+import { formatQuantityInput } from "@fogarr/module-expenses/domain/receipt-draft";
 import { errorText } from "@/core/api";
+import { attachmentUrl } from "@/core/attachments";
 import { can, type HouseholdView } from "@/core/household";
 import { Button, Card, ConfirmDialog } from "@/ui";
 import { ColorDot } from "../components/color-dot";
@@ -13,12 +16,13 @@ import { useMoney } from "../components/use-money";
 
 /**
  * Detalle de un gasto (RF-GAS-06): importe, fecha, categoría, quién pagó, la parte de cada
- * uno, etiquetas y notas, con «Editar» y «Eliminar» según los permisos (que solo ocultan
- * los botones: decide el servidor).
+ * uno, etiquetas, notas y el ticket (imagen y desglose con a quién está asignada cada línea
+ * y el resumen «Común / Solo X»), con «Editar» y «Eliminar» según los permisos (que solo
+ * ocultan los botones: decide el servidor).
  */
 export function ExpenseDetailPage({ household, expenseId, onRemoved }: { household: HouseholdView; expenseId: string; onRemoved(): void }) {
   const t = useTranslations();
-  const { money, date } = useMoney();
+  const { money, date, decimal } = useMoney();
   const expense = useExpense(household.id, expenseId);
   const members = useMembers(household.id, { includeInactive: true });
   const categories = useCategories(household.id);
@@ -52,6 +56,12 @@ export function ExpenseDetailPage({ household, expenseId, onRemoved }: { househo
   const active = household.status === "ACTIVE";
   const canEdit = active && can(household, own ? "expenses.expense.updateOwn" : "expenses.expense.update");
   const canRemove = active && can(household, own ? "expenses.expense.deleteOwn" : "expenses.expense.delete");
+  // Ticket: desglose en el orden del ticket y su resumen por a quién va cada línea.
+  const lines = data.receiptLines ?? [];
+  const order = members.data?.items.map((member) => member.id) ?? [];
+  const groups = groupLinesByAssignees(lines, order);
+  const linesTotal = lines.reduce((sum, line) => sum + line.totalCents, 0);
+  const names = (memberIds: readonly string[]) => memberIds.map(name).join(", ");
 
   return (
     <div className="flex flex-col gap-4" data-testid="expense-detail">
@@ -121,6 +131,57 @@ export function ExpenseDetailPage({ household, expenseId, onRemoved }: { househo
           ))}
         </ul>
       </Card>
+
+      {data.receiptAttachmentId || lines.length > 0 ? (
+        <Card title={t("expenses.receipt.title")}>
+          <div className="flex flex-col gap-3" data-testid="expense-receipt">
+            {data.receiptAttachmentId ? (
+              // La imagen sale de la ruta autenticada del núcleo, del mismo origen (RF-GAS-06 CA2).
+              <a href={attachmentUrl(household.id, data.receiptAttachmentId)} target="_blank" rel="noreferrer" className="self-start" data-testid="expense-receipt-image">
+                <img src={attachmentUrl(household.id, data.receiptAttachmentId, "thumb")} alt={t("expenses.receipt.imageAlt")} className="max-h-48 rounded-card border border-border object-contain" />
+              </a>
+            ) : null}
+            {lines.length > 0 ? (
+              <>
+                <ul className="flex flex-col gap-2" data-testid="expense-receipt-lines">
+                  {lines.map((line) => (
+                    <li key={line.id} className="flex flex-col text-sm" data-line={line.description}>
+                      <span className="flex items-baseline justify-between gap-3">
+                        <span className="min-w-0 break-words">
+                          {line.description || "—"}
+                          {line.quantity !== "1" ? <span className="text-muted"> · {formatQuantityInput(line.quantity, decimal)} × {money(line.unitPriceCents, data.currency)}</span> : null}
+                        </span>
+                        <span className="tabular-nums">{money(line.totalCents, data.currency)}</span>
+                      </span>
+                      <span className="text-xs text-muted" data-testid="expense-receipt-assignees">
+                        {line.assigneeMemberIds.length === 0 ? t("expenses.receipt.common") : t("expenses.receipt.onlyFor", { names: names(line.assigneeMemberIds) })}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+                <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 border-t border-border pt-2 text-sm" data-testid="expense-receipt-summary">
+                  {groups.map((group) => (
+                    <div key={group.memberIds.join("+") || "common"} className="contents">
+                      <dt>{group.memberIds.length === 0 ? t("expenses.receipt.common") : t("expenses.receipt.onlyFor", { names: names(group.memberIds) })}</dt>
+                      <dd className="text-right tabular-nums">{money(group.totalCents, data.currency)}</dd>
+                    </div>
+                  ))}
+                </dl>
+                <p className="text-sm text-muted tabular-nums" data-testid="expense-receipt-totals">
+                  {t("expenses.receipt.footer", { lines: money(linesTotal, data.currency), amount: money(data.amountCents, data.currency), difference: money(data.amountCents - linesTotal, data.currency) })}
+                </p>
+                {data.splitStrategy === "ITEMIZED" && data.amountCents !== linesTotal ? <p className="text-sm text-muted">{t("expenses.receipt.prorated")}</p> : null}
+              </>
+            ) : null}
+            {/* Solo llega a los administradores (RF-GAS-30 CA1). */}
+            {data.receiptScan?.provider ? (
+              <p className="text-xs text-muted" data-testid="expense-receipt-scan">
+                {t("expenses.receipt.readWith", { provider: data.receiptScan.provider, model: data.receiptScan.model ?? "—" })}
+              </p>
+            ) : null}
+          </div>
+        </Card>
+      ) : null}
 
       <EntityActivity householdId={household.id} entityType="expense" entityId={data.id} />
 

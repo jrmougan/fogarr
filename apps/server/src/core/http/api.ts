@@ -169,6 +169,9 @@ const guarded = base.use(async ({ context, next, procedure, path }, input) => {
       // `<módulo>.errors.<CODE>`: los códigos propios de un módulo viven en sus mensajes.
       const keys = [`errors.${error.code}`, ...(meta.module && meta.module !== "core" ? [`${meta.module}.errors.${error.code}`] : [])];
       const message = keys.map((key) => [key, t(key)] as const).find(([key, text]) => text !== key)?.[1] ?? t("errors.unknown");
+      // Límite de peticiones: además de `data.retryAfterSeconds`, la cabecera estándar.
+      const retryAfter = error.status === 429 ? Number(error.data?.["retryAfterSeconds"]) : Number.NaN;
+      if (Number.isFinite(retryAfter) && retryAfter > 0) context.responseHeaders.set("Retry-After", String(Math.ceil(retryAfter)));
       throw error.data
         ? new ORPCError(error.code, { status: error.status, message, data: error.data })
         : new ORPCError(error.code, { status: error.status, message });

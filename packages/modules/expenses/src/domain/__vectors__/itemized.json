@@ -1,0 +1,34 @@
+{
+  "descripcion": "Vectores de referencia del reparto por líneas (docs/spec/02-gastos.md, RF-GAS-26, RF-GAS-27 y anexo A.3). `order` es el orden canónico de miembros y `participants` quienes participan; cada línea es `[totalCents, asignados]` (sin asignados = común). `expected` va en orden canónico de participantes; `error`, el código esperado. Los ejecutan las pruebas de dominio y sirven de oráculo a la migración desde killbill (paso a céntimos de las líneas de ticket).",
+  "itemized": [
+    { "rf": "RF-GAS-26 CA1", "name": "común 1774 + línea de m2 718", "amountCents": 2492, "order": ["m1", "m2"], "participants": ["m1", "m2"], "lines": [[1774, []], [718, ["m2"]]], "expected": [887, 1605] },
+    { "rf": "RF-GAS-26 CA1", "name": "común 1000 + 300 de m1 + 500 de m2", "amountCents": 1800, "order": ["m1", "m2"], "participants": ["m1", "m2"], "lines": [[1000, []], [300, ["m1"]], [500, ["m2"]]], "expected": [800, 1000] },
+    { "rf": "RF-GAS-26 CA1", "name": "todo de m2", "amountCents": 1500, "order": ["m1", "m2"], "participants": ["m1", "m2"], "lines": [[1500, ["m2"]]], "expected": [0, 1500] },
+    { "rf": "RF-GAS-26 CA2", "name": "900 asignados a 3 de 4", "amountCents": 900, "order": ["m1", "m2", "m3", "m4"], "participants": ["m1", "m2", "m3", "m4"], "lines": [[900, ["m1", "m2", "m3"]]], "expected": [300, 300, 300, 0] },
+    { "rf": "RF-GAS-26", "name": "sin ninguna línea asignada equivale a partes iguales", "amountCents": 1000, "order": ["m1", "m2", "m3"], "participants": ["m1", "m2", "m3"], "lines": [[400, []], [600, []]], "expected": [334, 333, 333] },
+    { "rf": "RF-GAS-26", "name": "el céntimo sobrante de una línea va al primero de SUS asignados en orden canónico", "amountCents": 101, "order": ["m1", "m2", "m3"], "participants": ["m3", "m1", "m2"], "lines": [[101, ["m3", "m2"]]], "expected": [0, 51, 50] },
+    { "rf": "RF-GAS-26", "name": "los participantes son un subconjunto del hogar", "amountCents": 1000, "order": ["m1", "m2", "m3", "m4", "m5"], "participants": ["m2", "m4"], "lines": [[700, []], [300, ["m4"]]], "expected": [350, 650] },
+    { "rf": "RF-GAS-25", "name": "un descuento es una línea negativa", "amountCents": 880, "order": ["m1", "m2"], "participants": ["m1", "m2"], "lines": [[1000, []], [-120, ["m1"]]], "expected": [380, 500] },
+    { "rf": "RF-GAS-27 CA2", "name": "la diferencia se prorratea en proporción a los subtotales", "amountCents": 3600, "order": ["m1", "m2"], "participants": ["m1", "m2"], "lines": [[1000, ["m1"]], [3000, ["m2"]]], "expected": [900, 2700] },
+    { "rf": "RF-GAS-27", "name": "propina: 4000 de líneas con importe 4400", "amountCents": 4400, "order": ["m1", "m2", "m3"], "participants": ["m1", "m2", "m3"], "lines": [[1000, ["m1"]], [1000, ["m2"]], [2000, ["m3"]]], "expected": [1100, 1100, 2200] },
+    { "rf": "RF-GAS-27", "name": "quien no tiene nada por líneas no carga con la diferencia", "amountCents": 1100, "order": ["m1", "m2"], "participants": ["m1", "m2"], "lines": [[1000, ["m2"]]], "expected": [0, 1100] },
+    { "rf": "RF-GAS-27", "name": "el céntimo de la diferencia va al mayor resto", "amountCents": 1001, "order": ["m1", "m2", "m3"], "participants": ["m1", "m2", "m3"], "lines": [[300, ["m1"]], [300, ["m2"]], [400, ["m3"]]], "expected": [300, 300, 401] },
+    { "rf": "RF-GAS-27 CA4", "name": "subtotales que suman cero: la diferencia va a partes iguales", "amountCents": 900, "order": ["m1", "m2", "m3"], "participants": ["m1", "m2", "m3"], "lines": [[500, ["m1"]], [-500, ["m1"]]], "expected": [300, 300, 300] },
+    { "rf": "RF-GAS-27 CA4", "name": "con un subtotal negativo la diferencia va a partes iguales", "amountCents": 1000, "order": ["m1", "m2"], "participants": ["m1", "m2"], "lines": [[900, ["m1"]], [-100, ["m2"]]], "expected": [1000, 0] },
+    { "rf": "RF-GAS-27 CA3", "name": "una parte negativa es un error", "amountCents": 100, "order": ["m1", "m2"], "participants": ["m1", "m2"], "lines": [[900, ["m1"]], [-800, ["m2"]]], "error": "SPLIT_NEGATIVE" },
+    { "rf": "RF-GAS-26 CA4", "name": "asignar una línea a quien no participa es un error", "amountCents": 1000, "order": ["m1", "m2", "m3"], "participants": ["m1", "m2"], "lines": [[1000, ["m3"]]], "error": "RECEIPT_ASSIGNEE_INVALID" },
+    { "rf": "RF-GAS-26", "name": "un participante que no es miembro activo es un error", "amountCents": 1000, "order": ["m1", "m2"], "participants": ["m1", "m9"], "lines": [[1000, []]], "error": "SPLIT_MEMBER_INVALID" },
+    { "rf": "RF-GAS-26", "name": "sin líneas no hay reparto por líneas", "amountCents": 1000, "order": ["m1", "m2"], "participants": ["m1", "m2"], "lines": [], "error": "SPLIT_INVALID" }
+  ],
+  "lineTotals": [
+    { "rf": "RF-GAS-25 CA1", "quantity": "1", "unitPriceCents": 120, "expected": 120 },
+    { "rf": "RF-GAS-25 CA1", "quantity": "6", "unitPriceCents": 99, "expected": 594 },
+    { "rf": "RF-GAS-25 CA1", "quantity": "0.345", "unitPriceCents": 1299, "expected": 448 },
+    { "rf": "RF-GAS-25 CA1", "quantity": "0.5", "unitPriceCents": 1, "expected": 1 },
+    { "rf": "RF-GAS-25 CA1", "quantity": "0.499", "unitPriceCents": 1, "expected": 0 },
+    { "rf": "RF-GAS-25 CA1", "quantity": "2", "unitPriceCents": -150, "expected": -300 },
+    { "rf": "RF-GAS-25 CA1", "quantity": "0.5", "unitPriceCents": -1, "expected": -1 },
+    { "rf": "RF-GAS-25 CA1", "quantity": "1.005", "unitPriceCents": 100, "expected": 101 },
+    { "rf": "RF-GAS-25 CA1", "quantity": "9999999.999", "unitPriceCents": 99999999, "expected": 999999989900000 }
+  ]
+}

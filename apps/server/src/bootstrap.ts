@@ -2,7 +2,7 @@
 // las piezas que `main.ts` sirve. El núcleo no importa `@/modules/*`; lo recibe aquí
 // (02-arquitectura-modular.md, apartado 3.5). No abre conexiones ni puertos.
 import type { JobDef } from "@/core/kernel";
-import { insecureUrlWarning, publicConfigOf, SERVER_VERSION, toAuthEnv, toRuntimeEnv, type Env } from "@/core/config";
+import { configureOcr, insecureUrlWarning, publicConfigOf, SERVER_VERSION, toAuthEnv, toOcrEnv, toRuntimeEnv, type Env } from "@/core/config";
 import { resolveApiKeyAccess } from "@/core/api-keys";
 import { attachmentsPurgeJob, configureAttachments, LocalStorage } from "@/core/attachments";
 import { createAuthHttpHandler, createAuthService, createResolveActor } from "@/core/auth";
@@ -71,6 +71,10 @@ export async function bootstrap(registry: ModuleRegistry, env: Env): Promise<Boo
     descriptors: registry.descriptors,
     resolver: (moduleId, entityType) => registry.get(moduleId)?.resolvers[entityType],
   });
+
+  // Lectura de tickets (Gastos): proveedores, tiempos y límites del entorno ya validado. El
+  // núcleo solo guarda la configuración; los proveedores viven en el módulo.
+  configureOcr(toOcrEnv(env));
 
   // Notificaciones: rutas de destino de las entidades y comprobación de que las claves que
   // se pasan a `notify()` tienen texto en `es` (la fuente de verdad).

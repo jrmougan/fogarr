@@ -33,6 +33,8 @@ export type CoreSyncOp = "DELETE" | "UPSERT";
 
 export type ExpensesLedgerKind = "EXPENSE" | "SETTLEMENT" | "SETTLEMENT_VOID";
 
+export type ExpensesReceiptScanStatus = "EMPTY" | "FAILED" | "PARTIAL" | "SUCCEEDED";
+
 export type ExpensesSettlementMethod = "BIZUM" | "CASH" | "OTHER" | "TRANSFER";
 
 export type ExpensesSettlementStatus = "CANCELLED" | "CONFIRMED" | "PENDING" | "REJECTED" | "VOIDED";
@@ -493,6 +495,7 @@ export interface ExpensesExpense {
   originModule: string | null;
   originType: string | null;
   paidByMemberId: string;
+  receiptAttachmentId: string | null;
   splitStrategy: ExpensesSplitStrategy;
   updatedAt: Generated<Timestamp>;
 }
@@ -543,6 +546,45 @@ export interface ExpensesMemberProfile {
   id: string;
   includeInDefaultSplit: boolean;
   memberId: string;
+  updatedAt: Generated<Timestamp>;
+}
+
+export interface ExpensesReceiptLineAssignee {
+  createdAt: Generated<Timestamp>;
+  householdId: string;
+  id: string;
+  lineItemId: string;
+  memberId: string;
+}
+
+export interface ExpensesReceiptLineItem {
+  createdAt: Generated<Timestamp>;
+  description: string;
+  expenseId: string;
+  householdId: string;
+  id: string;
+  position: number;
+  quantity: Generated<Numeric>;
+  totalCents: number;
+  unitPriceCents: number;
+  updatedAt: Generated<Timestamp>;
+}
+
+export interface ExpensesReceiptScan {
+  attachmentId: string;
+  attempts: Generated<Json>;
+  createdAt: Generated<Timestamp>;
+  createdByMemberId: string | null;
+  durationMs: number;
+  expenseId: string | null;
+  failureCode: string | null;
+  householdId: string;
+  id: string;
+  model: string | null;
+  provider: string | null;
+  rawResponse: string | null;
+  result: Json | null;
+  status: ExpensesReceiptScanStatus;
   updatedAt: Generated<Timestamp>;
 }
 
@@ -769,6 +811,9 @@ export interface DB {
   expenses_ledger_entry: ExpensesLedgerEntry;
   expenses_ledger_transaction: ExpensesLedgerTransaction;
   expenses_member_profile: ExpensesMemberProfile;
+  expenses_receipt_line_assignee: ExpensesReceiptLineAssignee;
+  expenses_receipt_line_item: ExpensesReceiptLineItem;
+  expenses_receipt_scan: ExpensesReceiptScan;
   expenses_settlement: ExpensesSettlement;
   expenses_split: ExpensesSplit;
   expenses_tag: ExpensesTag;

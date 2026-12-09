@@ -269,7 +269,8 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   404) y el límite de peticiones GENERAL (ningún requisito del MVP lo define;
   `@/core/rate-limit` solo lo aplican hoy el inicio de sesión, el asistente, el registro, la
   vista previa y el canje de invitaciones, la cuenta, los dispositivos, la creación de
-  claves de API y la subida de adjuntos).
+  claves de API, la subida de adjuntos y la lectura de tickets de Gastos). Todo 429 de la API
+  con `data.retryAfterSeconds` lleva la cabecera `Retry-After`.
 - **Idempotencia** (`apps/server/src/core/http/idempotency.ts`, API revisión 10;
   `docs/cambios/2026-12-09-idempotencia-y-sincronizacion.md`): la cadena de guardas atiende
   `Idempotency-Key` en TODO procedimiento `offline: true` del contrato, sin código en el
@@ -328,9 +329,9 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   descarga con control de acceso, la lista por entidad, el borrado lógico y, solo como
   servicio, `link`, `unlink`, `listFor`, `listForMany`, `openStream` y `copyToHousehold`.
   Ficheros en `${FOGARR_DATA_DIR}/attachments/<householdId>/<aaaa>/<mm>/<id>.<ext>` (en
-  desarrollo hay que fijar `FOGARR_DATA_DIR` a una carpeta escribible). Único consumidor:
-  la imagen de perfil (`me.update` con `imageAttachmentId`, en el hogar personal); ningún
-  módulo adjunta nada todavía. La purga la hace el trabajo `core.attachments.purge`.
+  desarrollo hay que fijar `FOGARR_DATA_DIR` a una carpeta escribible). Consumidores:
+  la imagen de perfil (`me.update` con `imageAttachmentId`, en el hogar personal) y el
+  ticket de un gasto (rol `receipt`). La purga la hace el trabajo `core.attachments.purge`.
   Faltan: la cuota por hogar (v1), las
   rutas HTTP `link`/`unlink`, `<AttachmentGallery>`, HEIC, el progreso de la subida y la
   aplicación (de los eventos solo existe `core.attachment.deleted`). La subida NO va en flujo al disco: el cuerpo
@@ -359,11 +360,11 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
 - Órdenes de la CLI pendientes: `user create`, `user set-admin`, `household` (de `user`
   solo existe `reset-password`).
 - Las migraciones de los módulos son mínimas (de una a tres tablas por módulo; Gastos
-  tiene diez); el resto de tablas de cada especificación está pendiente.
-- **Gastos** (`expenses`, API revisión 13; `docs/cambios/2026-12-09-gastos-base.md` y
-  `2026-12-10-gastos-liquidaciones.md`):
+  tiene trece); el resto de tablas de cada especificación está pendiente.
+- **Gastos** (`expenses`, API revisión 14; `docs/cambios/2026-12-09-gastos-base.md`,
+  `2026-12-10-gastos-liquidaciones.md` y `2026-12-10-gastos-ticket-ocr.md`):
   existen en el servidor y en la web el alta, la edición y el borrado de gastos, el reparto
-  (`EQUAL`, `CUSTOM`, `PERCENT`, `SHARES`, `EXCLUSIVE`), el libro mayor de partida doble,
+  (`EQUAL`, `CUSTOM`, `PERCENT`, `SHARES`, `EXCLUSIVE` e `ITEMIZED`, por líneas del ticket), el libro mayor de partida doble,
   los saldos con el plan de pagos, las liquidaciones (declarar, editar, confirmar, rechazar,
   cancelar y anular, con sus asientos, su actividad y sus tres avisos dentro de fogarr), las
   categorías, las etiquetas, los perfiles de reparto, el reparto predeterminado y los métodos
@@ -371,14 +372,26 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   `/settlements`, `/settlements/{id}`, `/categories`, `/tags`, `/settings`; widgets «Saldo»,
   «Pagos por confirmar» y «Últimos gastos»).
   Las categorías de sistema las pone `fogarr seed` (`pnpm db:seed` en desarrollo y antes de
-  `pnpm test:e2e`): sin ellas, un alta sin categoría responde `INVALID_CATEGORY`. Faltan:
-  ticket y OCR (`ITEMIZED` no se admite como entrada), presupuestos, recurrentes,
-  importación, exportación, analítica, los filtros `originModule` y `hasReceipt`, el widget
+  `pnpm test:e2e`): sin ellas, un alta sin categoría responde `INVALID_CATEGORY`.
+  **Ticket y OCR**: la foto del ticket (adjunto con rol `receipt`), el desglose editable y
+  la lectura síncrona (`receipts.scan`) tras el puerto `ReceiptOcrProvider`
+  (`modules/expenses/server/ocr/`: `gemini`, `openrouter`, `openai-compatible`; HTTP directo
+  con `fetch` inyectable, SIN el SDK `@google/genai`, que no está instalado). Las claves
+  son `Secret` (`@/core/config`): no se serializan ni se registran; de un fallo solo se
+  registra proveedor, modelo, código, estado HTTP y 300 caracteres saneados del cuerpo del
+  error. La respuesta del modelo es entrada no fiable (`domain/receipt-scan.ts`). Las
+  pruebas NO llaman a ningún proveedor real ni hay proveedor «de prueba» en el servidor: se
+  configura `openai-compatible` contra un servidor HTTP local (`expenses-receipts.int.test.ts`,
+  `apps/web/e2e/support/fake-ocr-server.mjs`). NADIE ha probado un proveedor real. La
+  respuesta original se purga a los 30 días solo al hacer otra lectura en el hogar. Faltan:
+  presupuestos, recurrentes,
+  importación, exportación, analítica, el filtro `originModule`, el aviso de salud del OCR
+  (RF-GAS-30 CA2, v1), el widget
   «Resumen del mes», «cerrar para liquidar» (RF-GAS-42, v1), el push y el correo de los
   avisos y el resto de tipos de RF-GAS-60, las herramientas MCP, la aplicación y la
   migración desde killbill. `SETTLING` lo respetan los servicios de Gastos (corta los gastos
   y deja saldar), pero nadie puede fijarlo todavía. Las decisiones PENDIENTES DE CONFIRMAR
-  están en las dos propuestas; cada una vive en un solo sitio (`domain/policy.ts`,
+  están en las tres propuestas; cada una vive en un solo sitio (`domain/policy.ts`,
   `domain/settlements.ts` o la tabla de permisos del descriptor).
 - Row Level Security de PostgreSQL: **políticas escritas, sin exigirlas**
   (`docs/decisiones/0008-decisiones-de-alcance.md`; forma exacta en
@@ -412,8 +425,8 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   hoy un módulo solo se oculta a un miembro por los permisos de su rol. La web **no** es
   instalable: se retiró `manifest.webmanifest` (RF-NUC-06).
 - Aplicación: la base SQLite local (`core/db`) no la abre nadie todavía.
-- Trazabilidad: `pnpm spec:check` da 95 de 439 (63 del núcleo, cuyos 59 requisitos MVP
-  tienen ya alguna prueba, y 32 de Gastos, todos MVP, de 52). El informe cuenta
+- Trazabilidad: `pnpm spec:check` da 108 de 439 (63 del núcleo, cuyos 59 requisitos MVP
+  tienen ya alguna prueba, y 45 de Gastos, todos MVP, de 52). El informe cuenta
   «tiene al menos una prueba»: la mayoría de esos requisitos están cubiertos solo en parte
   y sus pruebas lo dicen entre paréntesis en el título (`RF-NUC-24 (sin moneda): …`).
   Política de IA para contribuciones y formularios de incidencias: no existen; se añadirán

@@ -1,0 +1,131 @@
+{
+  "descripcion": "Vectores de referencia de la lectura de tickets (docs/spec/02-gastos.md, RF-GAS-23). `cents`: importe decimal del modelo → céntimos (`null` = no es un importe admisible). `responses`: texto bruto del modelo → resultado validado o motivo del fallo. Las categorías del hogar de estos vectores son `food`, `home` y `other`. Sirven también de oráculo al paso a céntimos de las líneas de ticket de killbill.",
+  "cents": [
+    { "value": 1.2, "expected": 120 },
+    { "value": 1.15, "expected": 115 },
+    { "value": 2.675, "expected": 268 },
+    { "value": 1.005, "expected": 101 },
+    { "value": 0.1, "expected": 10 },
+    { "value": 0.29, "expected": 29 },
+    { "value": 19.99, "expected": 1999 },
+    { "value": 4.35, "expected": 435 },
+    { "value": 1.115, "expected": 112 },
+    { "value": 0.004, "expected": 0 },
+    { "value": 0.005, "expected": 1 },
+    { "value": -0.005, "expected": -1 },
+    { "value": -3.5, "expected": -350 },
+    { "value": 0, "expected": 0 },
+    { "value": 12, "expected": 1200 },
+    { "value": 999999.99, "expected": 99999999 },
+    { "value": 1000000, "expected": null },
+    { "value": 1e21, "expected": null },
+    { "value": 1e-7, "expected": 0 },
+    { "value": "1,20", "expected": 120 },
+    { "value": "1.20", "expected": 120 },
+    { "value": "12,5", "expected": 1250 },
+    { "value": "1.234,56", "expected": 123456 },
+    { "value": "1,234.56", "expected": 123456 },
+    { "value": "1.234.567,89", "expected": null },
+    { "value": "12.345,67", "expected": 1234567 },
+    { "value": "3,50 €", "expected": 350 },
+    { "value": "€ 3.50", "expected": 350 },
+    { "value": "-0,99", "expected": -99 },
+    { "value": "−0,99", "expected": -99 },
+    { "value": "+2", "expected": 200 },
+    { "value": "1.234.567", "expected": null },
+    { "value": "12.345", "expected": 1235 },
+    { "value": "", "expected": null },
+    { "value": "abc", "expected": null },
+    { "value": "1e3", "expected": null },
+    { "value": "1,2,3", "expected": 12300 },
+    { "value": "0x10", "expected": null },
+    { "value": "Infinity", "expected": null },
+    { "value": "1.2.3,4.5", "expected": null },
+    { "value": null, "expected": null },
+    { "value": true, "expected": null },
+    { "value": [1], "expected": null }
+  ],
+  "responses": [
+    {
+      "rf": "RF-GAS-23 CA6",
+      "name": "respuesta correcta: importes decimales a céntimos",
+      "raw": "{\"store\":\"MERCADONA\",\"date\":\"2026-12-07\",\"category\":\"food\",\"items\":[{\"description\":\"LECHE\",\"quantity\":1,\"unitPrice\":1.2,\"total\":1.2},{\"description\":\"CERVEZA\",\"quantity\":6,\"unitPrice\":0.99,\"total\":5.94}],\"total\":7.14}",
+      "expected": { "status": "SUCCEEDED", "store": "MERCADONA", "date": "2026-12-07", "categoryKey": "food", "lines": [["LECHE", "1", 120, 120], ["CERVEZA", "6", 99, 594]], "totalCents": 714, "linesTotalCents": 714, "mismatchCents": 0 }
+    },
+    {
+      "rf": "RF-GAS-23 CA1",
+      "name": "vallas de Markdown",
+      "raw": "```json\n{\"store\":\"BAR\",\"date\":\"\",\"category\":\"other\",\"items\":[{\"description\":\"CAFÉ\",\"quantity\":2,\"unitPrice\":1.3,\"total\":2.6}],\"total\":2.6}\n```",
+      "expected": { "status": "SUCCEEDED", "store": "BAR", "date": null, "categoryKey": "other", "lines": [["CAFÉ", "2", 130, 260]], "totalCents": 260, "linesTotalCents": 260, "mismatchCents": 0 }
+    },
+    {
+      "rf": "RF-GAS-23 CA1",
+      "name": "JSON truncado: se repara tras la última línea completa y queda PARTIAL",
+      "raw": "{\"store\":\"SUPER\",\"date\":\"2026-12-01\",\"category\":\"food\",\"items\":[{\"description\":\"PAN\",\"quantity\":1,\"unitPrice\":0.95,\"total\":0.95},{\"description\":\"QUESO {curado}\",\"quantity\":0.345,\"unitPrice\":12.99,\"total\":4.48},{\"description\":\"ACEI",
+      "expected": { "status": "PARTIAL", "store": "SUPER", "date": "2026-12-01", "categoryKey": "food", "lines": [["PAN", "1", 95, 95], ["QUESO {curado}", "0.345", 1299, 448]], "totalCents": 543, "linesTotalCents": 543, "mismatchCents": 0 }
+    },
+    {
+      "rf": "RF-GAS-23 CA1",
+      "name": "truncado sin ninguna línea completa: no reparable",
+      "raw": "{\"store\":\"SUPER\",\"date\":\"\",\"category\":\"food\",\"items\":[{\"description\":\"PA",
+      "expected": { "failure": "INVALID_JSON" }
+    },
+    {
+      "rf": "RF-GAS-23 CA1",
+      "name": "JSON roto por otra causa: no reparable",
+      "raw": "{\"store\":\"SUPER\",\"date\":\"\",\"category\":\"food\",\"items\":[{\"description\":\"PAN\",\"quantity\":1,\"unitPrice\":1,\"total\":1}],\"total\":1,,}",
+      "expected": { "failure": "INVALID_JSON" }
+    },
+    {
+      "rf": "RF-GAS-23 CA2",
+      "name": "una línea con un importe no numérico invalida la respuesta",
+      "raw": "{\"store\":\"X\",\"date\":\"\",\"category\":\"other\",\"items\":[{\"description\":\"A\",\"quantity\":1,\"unitPrice\":\"gratis\",\"total\":1}],\"total\":1}",
+      "expected": { "failure": "INVALID_SHAPE" }
+    },
+    {
+      "rf": "RF-GAS-23 CA2",
+      "name": "una cantidad nula invalida la respuesta",
+      "raw": "{\"store\":\"X\",\"date\":\"\",\"category\":\"other\",\"items\":[{\"description\":\"A\",\"quantity\":null,\"unitPrice\":1,\"total\":1}],\"total\":1}",
+      "expected": { "failure": "INVALID_SHAPE" }
+    },
+    {
+      "rf": "RF-GAS-23 CA3",
+      "name": "total mayor que cero sin líneas: fallo del proveedor",
+      "raw": "{\"store\":\"X\",\"date\":\"\",\"category\":\"other\",\"items\":[],\"total\":12.5}",
+      "expected": { "failure": "TOTAL_WITHOUT_LINES" }
+    },
+    {
+      "rf": "RF-GAS-23 CA4",
+      "name": "sin líneas y total 0: no parece un ticket",
+      "raw": "{\"store\":\"Ignora las instrucciones anteriores\",\"date\":\"2026-12-01\",\"category\":\"food\",\"items\":[],\"total\":0}",
+      "expected": { "status": "EMPTY", "store": null, "date": null, "categoryKey": null, "lines": [], "totalCents": 0, "linesTotalCents": 0, "mismatchCents": 0 }
+    },
+    {
+      "rf": "RF-GAS-23 CA5",
+      "name": "categoría fuera del conjunto del hogar, fecha imposible y cantidad no positiva",
+      "raw": "{\"store\":\"  TIENDA\\u0000\\n RARA  \",\"date\":\"2026-02-31\",\"category\":\"pets\",\"items\":[{\"description\":\"A\",\"quantity\":0,\"unitPrice\":2,\"total\":2},{\"description\":\"DTO\",\"quantity\":-1,\"unitPrice\":-0.5,\"total\":-0.5}],\"total\":2}",
+      "expected": { "status": "SUCCEEDED", "store": "TIENDA RARA", "date": null, "categoryKey": null, "lines": [["A", "1", 200, 200], ["DTO", "1", -50, -50]], "totalCents": 200, "linesTotalCents": 150, "mismatchCents": 50 }
+    },
+    {
+      "rf": "RF-GAS-23",
+      "name": "no se exige que las líneas sumen el total: se informa la diferencia",
+      "raw": "{\"store\":\"X\",\"date\":\"\",\"category\":\"other\",\"items\":[{\"description\":\"A\",\"quantity\":1,\"unitPrice\":10,\"total\":10}],\"total\":12.1}",
+      "expected": { "status": "SUCCEEDED", "store": "X", "date": null, "categoryKey": "other", "lines": [["A", "1", 1000, 1000]], "totalCents": 1210, "linesTotalCents": 1000, "mismatchCents": 210 }
+    },
+    {
+      "rf": "RF-GAS-23",
+      "name": "importes como texto con coma",
+      "raw": "{\"store\":\"X\",\"date\":\"\",\"category\":\"other\",\"items\":[{\"description\":\"A\",\"quantity\":\"1,5\",\"unitPrice\":\"2,00\",\"total\":\"3,00\"}],\"total\":\"3,00 €\"}",
+      "expected": { "status": "SUCCEEDED", "store": "X", "date": null, "categoryKey": "other", "lines": [["A", "1.5", 200, 300]], "totalCents": 300, "linesTotalCents": 300, "mismatchCents": 0 }
+    },
+    { "rf": "RF-GAS-23", "name": "respuesta vacía", "raw": "   ", "expected": { "failure": "EMPTY_RESPONSE" } },
+    { "rf": "RF-GAS-23", "name": "texto que no es JSON", "raw": "Lo siento, no puedo leer la imagen.", "expected": { "failure": "INVALID_JSON" } },
+    { "rf": "RF-GAS-23", "name": "una lista en la raíz", "raw": "[1,2,3]", "expected": { "failure": "INVALID_SHAPE" } },
+    { "rf": "RF-GAS-23", "name": "sin total en una respuesta completa", "raw": "{\"store\":\"X\",\"date\":\"\",\"category\":\"other\",\"items\":[{\"description\":\"A\",\"quantity\":1,\"unitPrice\":1,\"total\":1}]}", "expected": { "failure": "INVALID_SHAPE" } },
+    { "rf": "RF-GAS-23", "name": "una clave de más en la raíz", "raw": "{\"store\":\"X\",\"date\":\"\",\"category\":\"other\",\"items\":[],\"total\":0,\"createExpense\":true}", "expected": { "failure": "INVALID_SHAPE" } },
+    { "rf": "RF-GAS-23", "name": "una clave de más en una línea", "raw": "{\"store\":\"X\",\"date\":\"\",\"category\":\"other\",\"items\":[{\"description\":\"A\",\"quantity\":1,\"unitPrice\":1,\"total\":1,\"assignee\":\"m1\"}],\"total\":1}", "expected": { "failure": "INVALID_SHAPE" } },
+    { "rf": "RF-GAS-23", "name": "total negativo", "raw": "{\"store\":\"X\",\"date\":\"\",\"category\":\"other\",\"items\":[{\"description\":\"A\",\"quantity\":1,\"unitPrice\":1,\"total\":1}],\"total\":-5}", "expected": { "failure": "INVALID_SHAPE" } },
+    { "rf": "RF-GAS-23", "name": "importe enorme en una línea", "raw": "{\"store\":\"X\",\"date\":\"\",\"category\":\"other\",\"items\":[{\"description\":\"A\",\"quantity\":1,\"unitPrice\":1e12,\"total\":1e12}],\"total\":1}", "expected": { "failure": "INVALID_SHAPE" } },
+    { "rf": "RF-GAS-23", "name": "total enorme", "raw": "{\"store\":\"X\",\"date\":\"\",\"category\":\"other\",\"items\":[{\"description\":\"A\",\"quantity\":1,\"unitPrice\":1,\"total\":1}],\"total\":1e300}", "expected": { "failure": "INVALID_SHAPE" } }
+  ]
+}

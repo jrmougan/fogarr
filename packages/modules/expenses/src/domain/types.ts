@@ -7,12 +7,23 @@ import { openEnum } from "@fogarr/core/lib/open-enum";
 export const EXPENSE_SPLIT_STRATEGIES = ["EQUAL", "CUSTOM", "EXCLUSIVE", "ITEMIZED", "PERCENT", "SHARES"] as const;
 export type ExpenseSplitStrategy = (typeof EXPENSE_SPLIT_STRATEGIES)[number];
 
-/**
- * Estrategias que la API admite HOY como entrada. `ITEMIZED` (reparto por líneas de ticket,
- * apartado 3.3) se añadirá con el ticket: ampliar un enumerado de entrada es un cambio aditivo.
- */
+/** Estrategias que se calculan solo con los participantes y sus valores (`computeSplit`). */
 export const SUPPORTED_SPLIT_STRATEGIES = ["EQUAL", "CUSTOM", "PERCENT", "SHARES", "EXCLUSIVE"] as const;
 export type SupportedSplitStrategy = (typeof SUPPORTED_SPLIT_STRATEGIES)[number];
+
+/**
+ * Estrategias que la API admite como entrada: las anteriores y, desde la revisión 14,
+ * `ITEMIZED` (reparto por líneas de ticket, RF-GAS-26), que además necesita el desglose.
+ */
+export const INPUT_SPLIT_STRATEGIES = [...SUPPORTED_SPLIT_STRATEGIES, "ITEMIZED"] as const;
+export type InputSplitStrategy = (typeof INPUT_SPLIT_STRATEGIES)[number];
+
+export const EXPENSE_RECEIPT_SCAN_STATUSES = ["SUCCEEDED", "PARTIAL", "EMPTY", "FAILED"] as const;
+export type ExpenseReceiptScanStatus = (typeof EXPENSE_RECEIPT_SCAN_STATUSES)[number];
+export const EXPENSE_RECEIPT_SCAN_FAILURES = ["PROVIDER_ERROR", "TIMEOUT", "INVALID_RESPONSE"] as const;
+export type ExpenseReceiptScanFailure = (typeof EXPENSE_RECEIPT_SCAN_FAILURES)[number];
+export const OCR_PROVIDER_IDS = ["gemini", "openrouter", "openai-compatible"] as const;
+export type OcrProviderId = (typeof OCR_PROVIDER_IDS)[number];
 
 export const EXPENSE_SETTLEMENT_METHODS = ["CASH", "BIZUM", "TRANSFER", "OTHER"] as const;
 export const EXPENSE_SETTLEMENT_STATUSES = ["PENDING", "CONFIRMED", "REJECTED", "CANCELLED", "VOIDED"] as const;
@@ -118,6 +129,111 @@ export type SettlementList = z.infer<typeof settlementListSchema>;
 // ---------------------------------------------------------------------------------------
 // Gastos
 
+// ---------------------------------------------------------------------------------------
+// Ticket y OCR (RF-GAS-21 a RF-GAS-33)
+
+/** Una línea del desglose tal como la devuelve la API: céntimos con signo y sus asignados. */
+export const receiptLineSchema = z.object({
+  id: z.string(),
+  /** Orden en el ticket, desde 0. */
+  position: z.number().int(),
+  description: z.string(),
+  /** Texto decimal con punto («1», «0.345»): no interviene en los cálculos de dinero. */
+  quantity: z.string(),
+  unitPriceCents: z.number().int(),
+  /** Con signo: los descuentos son líneas negativas. */
+  totalCents: z.number().int(),
+  /** Miembros a los que está asignada; vacío = común a todos los participantes. */
+  assigneeMemberIds: z.array(z.string()),
+});
+export type ReceiptLineOutput = z.infer<typeof receiptLineSchema>;
+
+export const receiptLineListSchema = z.object({ items: z.array(receiptLineSchema) });
+
+/**
+ * Una línea enviada por el cliente. La forma se valida aquí; el contenido (cantidad,
+ * importes, asignados), en el dominio, que responde 422 `RECEIPT_LINES_INVALID` o
+ * `RECEIPT_ASSIGNEE_INVALID`. Las líneas no llevan identificador de cliente.
+ */
+export const receiptLineInputSchema = z.object({
+  description: z.string().max(1000),
+  quantity: z.string().max(32).optional(),
+  unitPriceCents: z.number(),
+  totalCents: z.number(),
+  assigneeMemberIds: z.array(idSchema).max(100).optional(),
+});
+
+/**
+ * Ticket de un gasto (apartado 5.2). `attachmentId`: la imagen ya subida con la ruta de
+ * adjuntos del núcleo (`null` la quita). `scanId`: el escaneo del que salen las líneas.
+ * `lines` sustituye el desglose entero (`[]` lo elimina). Lo que no se envía no se toca.
+ */
+export const receiptInputSchema = z.object({
+  attachmentId: idSchema.nullable().optional(),
+  scanId: idSchema.nullable().optional(),
+  lines: z.array(receiptLineInputSchema).max(1000).optional(),
+});
+export type ReceiptInput = z.infer<typeof receiptInputSchema>;
+
+/** Con qué se leyó el ticket de un gasto (RF-GAS-30 CA1): solo lo ven los administradores. */
+export const receiptScanInfoSchema = z.object({
+  id: z.string(),
+  status: openEnum(EXPENSE_RECEIPT_SCAN_STATUSES),
+  provider: z.string().nullable(),
+  model: z.string().nullable(),
+});
+
+/** Una línea leída por el OCR, ya en céntimos. */
+export const scannedLineSchema = z.object({
+  description: z.string(),
+  quantity: z.string(),
+  unitPriceCents: z.number().int(),
+  totalCents: z.number().int(),
+});
+
+/**
+ * Resultado de leer un ticket (apartado 5.4). Se devuelve también si la lectura falla
+ * (`status: "FAILED"` y `failureCode`). Lo leído es una PROPUESTA: no crea ni cambia ningún
+ * gasto hasta que el usuario la revisa y guarda.
+ */
+export const receiptScanSchema = z.object({
+  id: z.string(),
+  attachmentId: z.string(),
+  status: openEnum(EXPENSE_RECEIPT_SCAN_STATUSES),
+  failureCode: openEnum(EXPENSE_RECEIPT_SCAN_FAILURES).nullable(),
+  /** Proveedor y modelo que produjeron el resultado; nulos si todos fallaron. */
+  provider: z.string().nullable(),
+  model: z.string().nullable(),
+  store: z.string().nullable(),
+  /** Fecha civil leída del ticket. */
+  date: z.string().nullable(),
+  /** Categoría sugerida, solo si pertenece al conjunto efectivo del hogar. */
+  suggestedCategoryId: z.string().nullable(),
+  lines: z.array(scannedLineSchema),
+  /** Total que dice el ticket. */
+  totalCents: z.number().int(),
+  linesTotalCents: z.number().int(),
+  /** `totalCents − linesTotalCents`. */
+  mismatchCents: z.number().int(),
+  createdAt: z.string(),
+});
+export type ReceiptScan = z.infer<typeof receiptScanSchema>;
+
+/** Leer un ticket ya subido como adjunto. `id`: cuid2 generado por el cliente (ruta `offline`). */
+export const receiptScanInputSchema = z.object({
+  id: idSchema.optional(),
+  attachmentId: idSchema,
+});
+export type ReceiptScanInput = z.infer<typeof receiptScanInputSchema>;
+
+/** Estado del OCR de la instancia, sin secretos (RF-GAS-31). */
+export const ocrStatusSchema = z.object({
+  enabled: z.boolean(),
+  /** Proveedores configurados, en el orden en que se prueban. */
+  providers: z.array(openEnum(OCR_PROVIDER_IDS)),
+});
+export type OcrStatus = z.infer<typeof ocrStatusSchema>;
+
 /** Parte de un reparto: una fila por participante. */
 export const expenseSplitSchema = z.object({
   memberId: z.string(),
@@ -152,17 +268,26 @@ export const expenseSchema = z.object({
   splitSummary: z.string(),
   /** @since 12 */
   updatedAt: z.string(),
+  /** @since 14 Adjunto con la imagen del ticket (ruta de contenido de adjuntos del núcleo), o nulo. */
+  receiptAttachmentId: z.string().nullable().optional(),
+  /** @since 14 Número de líneas del desglose. */
+  receiptLineCount: z.number().int().optional(),
+  /** @since 14 Desglose, por posición. Solo al leer UN gasto (detalle, alta y edición); no en el listado. */
+  receiptLines: z.array(receiptLineSchema).optional(),
+  /** @since 14 Con qué se leyó el ticket; solo en el detalle y solo para `ADMIN` o superior. */
+  receiptScan: receiptScanInfoSchema.nullable().optional(),
 });
 export type Expense = z.infer<typeof expenseSchema>;
 
 /**
  * Reparto enviado por el cliente: SIEMPRE la estrategia, no solo importes (RF-GAS-04).
  * `value`: céntimos (`CUSTOM`), puntos básicos (`PERCENT`) o peso (`SHARES`); sin valor en
- * `EQUAL` y `EXCLUSIVE` (un único participante = beneficiario). Los límites de cada valor
- * los comprueba el dominio, que responde con el código propio de cada fallo.
+ * `EQUAL`, `ITEMIZED` y `EXCLUSIVE` (un único participante = beneficiario). Los límites de
+ * cada valor los comprueba el dominio, que responde con el código propio de cada fallo.
+ * `ITEMIZED` (desde la revisión 14) reparte por las líneas del ticket (`receipt.lines`).
  */
 export const splitInputSchema = z.object({
-  strategy: z.enum(SUPPORTED_SPLIT_STRATEGIES),
+  strategy: z.enum(INPUT_SPLIT_STRATEGIES),
   participants: z.array(z.object({ memberId: idSchema, value: z.number().optional() })).max(100),
 });
 export type SplitInputBody = z.infer<typeof splitInputSchema>;
@@ -183,6 +308,8 @@ export const expenseCreateInputSchema = z.object({
   notes: z.string().max(10_000).nullable().optional(),
   tagIds: z.array(idSchema).max(50).optional(),
   split: splitInputSchema.optional(),
+  /** @since 14 Imagen del ticket, escaneo de origen y desglose. */
+  receipt: receiptInputSchema.optional(),
 });
 export type ExpenseCreateInput = z.infer<typeof expenseCreateInputSchema>;
 
@@ -221,6 +348,8 @@ export const expenseListInputSchema = z.object({
    * pendientes y confirmados del tramo de fechas de la página (RF-GAS-07).
    */
   include: z.enum(["settlements"]).optional(),
+  /** @since 14 `true`: solo gastos con ticket (imagen o desglose); `false`: solo los que no tienen. */
+  hasReceipt: z.enum(["true", "false"]).optional(),
 });
 export type ExpenseListInput = z.infer<typeof expenseListInputSchema>;
 
@@ -366,6 +495,8 @@ export const categoryDeletedEventSchema = z.object({ categoryId: z.string(), rea
 export const settlementRequestedEventSchema = z.object({ settlementId: z.string(), fromMemberId: z.string(), toMemberId: z.string(), amountCents: z.number().int() });
 /** Editada, confirmada, rechazada, cancelada o anulada: lo que cambió va en `changes` de la actividad. */
 export const settlementEventSchema = z.object({ settlementId: z.string() });
+/** Lectura terminada. Sin auditoría y sin nada del contenido del ticket. */
+export const receiptScanCompletedEventSchema = z.object({ scanId: z.string(), status: z.string(), provider: z.string().nullable() });
 
 // ---------------------------------------------------------------------------------------
 // Parámetros de búsqueda de la URL del listado (apartado 6: los filtros viven en la URL)
@@ -381,5 +512,7 @@ export const expenseSearchSchema = z.object({
   payer: searchText,
   from: searchDate,
   to: searchDate,
+  /** «Con ticket»: solo vale `yes` (un `1` iría entre comillas en la URL del enrutador). */
+  receipt: z.literal("yes").optional().catch(undefined),
 });
 export type ExpenseSearch = z.infer<typeof expenseSearchSchema>;

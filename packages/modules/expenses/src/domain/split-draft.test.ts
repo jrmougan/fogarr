@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { computeExpenseSplit } from "./receipt";
 import {
   defaultDraft,
   draftFromSplits,
@@ -66,7 +67,7 @@ describe("borrador del reparto", () => {
     const ok = previewSplit(1000, withValue(draft, "c", "33,34"), ORDER);
     expect(ok.error).toBeNull();
     expect(ok.parts?.map((part) => part.amountCents)).toEqual([333, 333, 334]);
-    expect(ok.parts).toEqual(computeSplit(1000, ok.input ?? { strategy: "EQUAL", participants: [] }, ORDER));
+    expect(ok.parts).toEqual(computeExpenseSplit(1000, ok.input ?? { strategy: "EQUAL", participants: [] }, ORDER));
   });
 
   it("sin importe válido todavía no hay partes ni error de reparto", () => {
@@ -115,5 +116,29 @@ describe("borrador del reparto", () => {
     // Por líneas de ticket (todavía sin editor): se abre como importes exactos.
     const itemized = draftFromSplits("ITEMIZED", [{ memberId: "a", amountCents: 120, inputValue: null }, { memberId: "b", amountCents: 5, inputValue: null }]);
     expect(itemized).toEqual({ strategy: "CUSTOM", participants: ["a", "b"], values: { a: "1,20", b: "0,05" } });
+  });
+});
+
+describe("RF-GAS-26: «Por líneas» en el editor de reparto", () => {
+  const lines = [{ totalCents: 1774 }, { totalCents: 718, assigneeMemberIds: ["b"] }];
+
+  it("la vista previa usa la misma función que el servidor y no lleva valores por participante (CA1)", () => {
+    const draft: SplitDraft = { strategy: "ITEMIZED", participants: ["b", "a"], values: {} };
+    const preview = previewSplit(2492, draft, ORDER, lines);
+    expect(preview.input).toEqual({ strategy: "ITEMIZED", participants: [{ memberId: "b" }, { memberId: "a" }] });
+    expect(preview.parts?.map((part) => [part.memberId, part.amountCents])).toEqual([["a", 887], ["b", 1605]]);
+    expect(preview.error).toBeNull();
+  });
+
+  it("sin desglose, o con una línea de quien no participa, la vista previa da el error del servidor (CA4)", () => {
+    expect(previewSplit(1000, { strategy: "ITEMIZED", participants: ["a"], values: {} }, ORDER).error).toBe("SPLIT_INVALID");
+    expect(previewSplit(2492, { strategy: "ITEMIZED", participants: ["a"], values: {} }, ORDER, lines).error).toBe("RECEIPT_ASSIGNEE_INVALID");
+  });
+
+  it("RF-GAS-04: un gasto por líneas se reabre «Por líneas» si conserva su desglose; si no, como importes", () => {
+    const splits = [{ memberId: "a", amountCents: 887, inputValue: null }, { memberId: "b", amountCents: 1605, inputValue: null }];
+    expect(draftFromSplits("ITEMIZED", splits, ",", true)).toEqual({ strategy: "ITEMIZED", participants: ["a", "b"], values: {} });
+    expect(draftFromSplits("ITEMIZED", splits).strategy).toBe("CUSTOM");
+    expect(withStrategy({ strategy: "EQUAL", participants: ["a", "b"], values: {} }, "ITEMIZED")).toEqual({ strategy: "ITEMIZED", participants: ["a", "b"], values: {} });
   });
 });

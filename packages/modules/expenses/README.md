@@ -17,20 +17,20 @@ Divide gastos, fotografía tickets y salda cuentas.
 
 ## Estado actual (`docs/cambios/2026-12-09-gastos-base.md` y `2026-12-10-gastos-liquidaciones.md`)
 
-- **Dominio** (`src/domain/`, puro y con pruebas): `splits.ts` (reparto al céntimo por estrategia), `ledger.ts` (asientos de partida doble, saldos y plan de pagos), `categories.ts` (claves, paleta, iconos, conjunto efectivo), `split-draft.ts` (borrador del reparto que edita el formulario), `settlements.ts` (estados de una liquidación, quién puede hacer qué, sus asientos y el saldo proyectado), `periods.ts` (periodos rápidos del listado) y `policy.ts` (las decisiones pendientes de confirmar, cada una en una función o constante con nombre).
-- **Contrato** (`src/contract/`): gastos, saldos, liquidaciones, categorías, etiquetas, perfiles de reparto y ajustes (API revisión 13).
-- **Hooks** (`src/client/`): `useExpenses`, `useExpenseList`, `useExpense` y sus mutaciones; `useBalances`; `useSettlements`, `usePendingSettlements`, `useSettlement` y `useSettlementActions`; `useCategories`; `useTags`; `useSettings`; `useSplitEditor`.
-- **Servidor**: un servicio por recurso en `apps/server/src/modules/expenses/server/`; el asiento del libro mayor, los eventos y los avisos se escriben en la misma transacción que el gasto o la liquidación. Una liquidación cambia de estado con la fila bloqueada y una actualización condicionada al estado de partida. Las categorías de sistema salen de `seed.ts` (`fogarr seed`).
-- **Web**: inicio con filtros y pagos intercalados, alta, detalle, edición, saldos con «Pagar» y «Me han pagado», historial y detalle de pagos, categorías, etiquetas, ajustes y los widgets «Saldo», «Pagos por confirmar» y «Últimos gastos».
-- **Tablas**: diez (`0001_init`, `0003_ledger_tags_profiles`, `0004_settlements`), todas con su política RLS.
+- **Dominio** (`src/domain/`, puro y con pruebas): `splits.ts` (reparto al céntimo por estrategia), `ledger.ts` (asientos de partida doble, saldos y plan de pagos), `categories.ts` (claves, paleta, iconos, conjunto efectivo), `split-draft.ts` (borrador del reparto que edita el formulario), `settlements.ts` (estados de una liquidación, quién puede hacer qué, sus asientos y el saldo proyectado), `periods.ts` (periodos rápidos del listado) y `receipt.ts` (reparto por líneas con prorrateo de la diferencia), `receipt-scan.ts` (validación de la respuesta del modelo: vallas, reparación de truncado, límites y conversión a céntimos), `receipt-draft.ts` (borrador del desglose que edita el formulario) y `policy.ts` (las decisiones pendientes de confirmar, cada una en una función o constante con nombre).
+- **Contrato** (`src/contract/`): gastos, saldos, liquidaciones, categorías, etiquetas, perfiles de reparto ajustes, líneas del ticket y lecturas por OCR (API revisión 14).
+- **Hooks** (`src/client/`): `useExpenses`, `useExpenseList`, `useExpense` y sus mutaciones; `useBalances`; `useSettlements`, `usePendingSettlements`, `useSettlement` y `useSettlementActions`; `useCategories`; `useTags`; `useSettings`; `useSplitEditor`; `useOcrStatus`, `useReceiptScan`, `useReceiptReview` y `useReceiptLines`.
+- **Servidor**: un servicio por recurso en `apps/server/src/modules/expenses/server/`; el asiento del libro mayor, los eventos y los avisos se escriben en la misma transacción que el gasto o la liquidación. Una liquidación cambia de estado con la fila bloqueada y una actualización condicionada al estado de partida. Las categorías de sistema salen de `seed.ts` (`fogarr seed`). El OCR vive en `server/ocr/`: el puerto `ReceiptOcrProvider`, los proveedores `gemini`, `openrouter` y `openai-compatible` (HTTP directo con un `fetch` inyectable, sin SDK), la cadena con respaldo y el saneado de lo que se registra; `receipt-scans.service.ts` aplica permisos, límites y trazabilidad. Las pruebas usan un servidor HTTP local: no existe un proveedor «de prueba» dentro del servidor.
+- **Web**: inicio con filtros y pagos intercalados, alta, detalle, edición, saldos con «Pagar» y «Me han pagado», historial y detalle de pagos, categorías, etiquetas, ajustes, el ticket (`components/receipt-section.tsx`, el mismo en el alta y en la edición) y los widgets «Saldo», «Pagos por confirmar» y «Últimos gastos».
+- **Tablas**: trece (`0001_init`, `0003_ledger_tags_profiles`, `0004_settlements`, `0005_receipts`), todas con su política RLS.
 
 ## Siguientes pasos
 
 El orden de trabajo es siempre: dominio con tests → esquemas y contrato → servicios y API con pruebas de integración → *hooks* compartidos → pantallas web → pantallas de la aplicación → herramientas MCP.
 
-1. Ticket y OCR (apartado 3.3): líneas, escaneos, `ReceiptOcrProvider`, estrategia `ITEMIZED` y `useReceiptReview`.
+1. Del ticket queda: el aviso de salud del proveedor (RF-GAS-30 CA2, v1), un trabajo que purgue la respuesta original a los 30 días (hoy es oportunista) y la aplicación (cámara nativa, HEIC, «Ticket pendiente»).
 2. Presupuestos y gastos recurrentes (3.7); importación, exportación y analítica (3.8), con el widget «Resumen del mes».
-3. Los filtros `originModule` y `hasReceipt`, «cerrar para liquidar» (RF-GAS-42, v1) y el resto de avisos (RF-GAS-60, v1).
+3. El filtro `originModule`, «cerrar para liquidar» (RF-GAS-42, v1) y el resto de avisos (RF-GAS-60, v1).
 4. Pantallas de la aplicación, proveedor de costes y herramientas MCP (v1: RF-GAS-57 y RF-GAS-58).
 
 Un módulo no se da por terminado solo con la web: contrato + servidor + web + pantallas de la aplicación marcadas `web + app` + textos en `es`.

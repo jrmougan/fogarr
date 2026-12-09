@@ -12,6 +12,22 @@ sección **Migración**.
 
 ### Añadido
 
+- Gastos, ticket y reparto por líneas: al apuntar o editar un gasto se puede fotografiar el
+  ticket («Escanear ticket»). Si el servidor tiene configurada la lectura por IA, propone
+  comercio, fecha, importe, categoría y productos, y nada se rellena hasta pulsar «Usar
+  estos datos». Las líneas se corrigen, se añaden (también descuentos, en negativo) y se
+  asignan a una o varias personas; el reparto «Por líneas» calcula la parte de cada uno y
+  prorratea la diferencia con el importe (impuestos, propina). El detalle enseña la foto y
+  el desglose «Común / Solo X», y el listado gana el filtro «Con ticket». Sin lectura por
+  IA (`FOGARR_OCR_PROVIDER=none`, el valor por defecto) el botón es «Adjuntar foto del
+  ticket» y el desglose se teclea a mano.
+
+  **Migración**: `expenses/0005` es automática. La lectura por IA es opcional y envía la
+  foto del ticket al proveedor que elijas (`gemini`, `openrouter` o un servidor compatible
+  con OpenAI, por ejemplo uno local): mira `.env.example`. Variables nuevas:
+  `FOGARR_OCR_TIMEOUT_MS`, `FOGARR_OCR_USER_LIMIT` y `FOGARR_OCR_HOUSEHOLD_LIMIT`. Si
+  nombras un proveedor en `FOGARR_OCR_PROVIDER` sin su clave (o sin URL base y modelo), el
+  servidor no arranca y dice qué variable falta.
 - Gastos, liquidaciones: desde «Saldos» se registra un pago («Pagar» o «Me han pagado»,
   con el importe que propone el plan, fecha, método y nota). Un pago declarado por quien
   debe queda pendiente hasta que quien cobra lo confirma o lo rechaza (con motivo); uno

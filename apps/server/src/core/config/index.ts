@@ -1,5 +1,6 @@
 // API pública de `@/core/config`.
 export {
+  configureOcr,
   deriveSecret,
   EnvError,
   envSchema,
@@ -10,12 +11,21 @@ export {
   getPublicConfig,
   insecureUrlWarning,
   isCronExpression,
+  isOcrBaseUrl,
   loadEnv,
+  ocrConfig,
+  OCR_PROVIDERS,
   publicConfigOf,
+  Secret,
   toAuthEnv,
+  toOcrEnv,
   toRuntimeEnv,
   type AuthEnv,
   type Env,
+  type OcrEnv,
+  type OcrProviderName,
+  type OcrProviderSettings,
+  type RateSetting,
   type PublicConfig,
   type RuntimeEnv,
 } from "./env";

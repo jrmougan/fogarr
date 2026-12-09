@@ -2,8 +2,8 @@
 // Rutas bajo /api/v1/households/{householdId}/expenses. Especificación: docs/spec/02-gastos.md,
 // apartado 5.
 //
-// TODO(expenses): ticket y OCR, presupuestos, recurrentes, importación,
-// exportación y analítica (apartados 5.3 a 5.5). Cada procedimiento declara `module`,
+// TODO(expenses): presupuestos, recurrentes, importación, exportación y analítica
+// (apartado 5.5). Cada procedimiento declara `module`,
 // `permission` y `since`; los encolables sin conexión, `offline: true`.
 import { z } from "zod";
 import { base, householdParams, householdRoute } from "@fogarr/core/contract";
@@ -25,6 +25,10 @@ import {
   memberProfileListSchema,
   memberProfileSchema,
   memberProfileSetInputSchema,
+  ocrStatusSchema,
+  receiptLineListSchema,
+  receiptScanInputSchema,
+  receiptScanSchema,
   removedSchema,
   settlementCreateInputSchema,
   settlementListInputSchema,
@@ -43,6 +47,7 @@ const categoryParams = householdParams.extend({ categoryId: z.string().min(1).ma
 const tagParams = householdParams.extend({ tagId: z.string().min(1).max(64) });
 const memberParams = householdParams.extend({ memberId: z.string().min(1).max(64) });
 
+const scanParams = householdParams.extend({ scanId: z.string().min(1).max(64) });
 const settlementParams = householdParams.extend({ settlementId: z.string().min(1).max(64) });
 
 const unprocessable = (message: string) => ({ status: 422, message }) as const;
@@ -62,6 +67,18 @@ const EXPENSE_INPUT_ERRORS = {
   SPLIT_MEMBER_INVALID: unprocessable("Un participante no es miembro activo del hogar"),
   SPLIT_INVALID: unprocessable("El reparto no es válido"),
   SPLIT_REQUIRED: unprocessable("Hay que elegir un reparto"),
+  SPLIT_NEGATIVE: unprocessable("Con ese desglose alguna parte saldría negativa"),
+  RECEIPT_LINES_INVALID: unprocessable("El desglose del ticket no es válido"),
+  RECEIPT_ASSIGNEE_INVALID: unprocessable("Una línea está asignada a quien no participa en el gasto"),
+  RECEIPT_ATTACHMENT_INVALID: unprocessable("La imagen del ticket no existe en este hogar"),
+  RECEIPT_SCAN_INVALID: unprocessable("La lectura del ticket no existe en este hogar"),
+} as const;
+
+/** Errores de la lectura de un ticket (apartado 5.4). El 429 es `RATE_LIMITED`, del núcleo, con `Retry-After`. */
+const SCAN_ERRORS = {
+  INVALID_ID: EXPENSE_INPUT_ERRORS.INVALID_ID,
+  ATTACHMENT_NOT_IMAGE: unprocessable("El adjunto no es una imagen"),
+  OCR_NOT_CONFIGURED: { status: 409, message: "La lectura de tickets no está configurada en este servidor" },
 } as const;
 
 const CATEGORY_INPUT_ERRORS = {
@@ -128,6 +145,31 @@ export const expensesContract = {
       .route({ method: "DELETE", path: householdRoute("/expenses/expenses/{expenseId}"), summary: "Borra un gasto con sus partes y su asiento" })
       .input(expenseParams)
       .output(removedSchema),
+    receiptLines: base
+      .meta({ module: "expenses", permission: "expenses.expense.read", since: 14 })
+      .route({ method: "GET", path: householdRoute("/expenses/expenses/{expenseId}/receipt-lines"), summary: "Desglose del ticket de un gasto, por posición, con sus asignados" })
+      .input(expenseParams)
+      .output(receiptLineListSchema),
+  },
+  // La imagen se sube antes con la ruta de adjuntos del núcleo: estos procedimientos nunca
+  // reciben ficheros. `scan` es síncrono (hasta 60 s) y devuelve el escaneo también si falla.
+  receipts: {
+    scan: base
+      .meta({ module: "expenses", permission: "expenses.receipt.scan", since: 14, offline: true })
+      .errors(SCAN_ERRORS)
+      .route({ method: "POST", path: householdRoute("/expenses/receipt-scans"), successStatus: 201, summary: "Lee un ticket ya subido como adjunto" })
+      .input(householdParams.extend(receiptScanInputSchema.shape))
+      .output(receiptScanSchema),
+    getScan: base
+      .meta({ module: "expenses", permission: "expenses.receipt.scan", since: 14 })
+      .route({ method: "GET", path: householdRoute("/expenses/receipt-scans/{scanId}"), summary: "Una lectura de ticket" })
+      .input(scanParams)
+      .output(receiptScanSchema),
+    ocrStatus: base
+      .meta({ module: "expenses", permission: "expenses.expense.read", since: 14 })
+      .route({ method: "GET", path: householdRoute("/expenses/ocr-status"), summary: "Si la lectura de tickets está configurada y con qué proveedores, sin secretos" })
+      .input(householdParams)
+      .output(ocrStatusSchema),
   },
   balances: {
     get: base

@@ -129,6 +129,11 @@ describe("procedimientos offline e idempotencia", () => {
   const offline = procedures.filter((procedure) => procedure.meta.offline);
   /** Lo que delata un secreto en una respuesta: tokens, códigos, contraseñas, hashes. */
   const SECRET_FIELD = /token|secret|password|hash|code$/i;
+  /**
+   * Campos que el patrón señala y NO son secretos, uno a uno y con su motivo. `failureCode`
+   * (lectura de un ticket): enumerado cerrado con la causa del fallo (`TIMEOUT`…), no un código de un solo uso.
+   */
+  const NOT_SECRET = new Set(["failureCode"]);
   /** Procedimientos cuya respuesta lleva un secreto de un solo uso, o que solo tienen sentido una vez. */
   const NEVER_OFFLINE = [
     "core.setup.run",
@@ -166,7 +171,7 @@ describe("procedimientos offline e idempotencia", () => {
       const success = Object.entries(operation?.responses ?? {}).filter(([status]) => status.startsWith("2"));
       expect(success.length, procedure.name).toBeGreaterThan(0);
       const names = [...propertyNames(success.map(([, response]) => response))];
-      expect(names.filter((name) => SECRET_FIELD.test(name)), procedure.name).toEqual([]);
+      expect(names.filter((name) => SECRET_FIELD.test(name) && !NOT_SECRET.has(name)), procedure.name).toEqual([]);
       // La comprobación mira de verdad los campos de la salida.
       if (procedure.name === "core.attachments.upload") expect(names).toEqual(expect.arrayContaining(["id", "mimeType", "createdAt"]));
     }

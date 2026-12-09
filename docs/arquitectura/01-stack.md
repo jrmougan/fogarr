@@ -169,7 +169,7 @@ Reglas del monorepo que afectan a versiones:
 | `sharp` | 0.35.6 | Apache-2.0 | Normalizado de imágenes y miniaturas |
 | `file-type` | 22.3.0 | MIT | Detección de tipo por bytes mágicos |
 | `nodemailer` | 10.6.4 | MIT-0 | Correo (opcional, SMTP) |
-| `@google/genai` | 3.7.0 | Apache-2.0 | Proveedor OCR Gemini |
+| `@google/genai` | 3.7.0 | Apache-2.0 | Proveedor OCR Gemini. **Sin instalar todavía**: el proveedor `gemini` llama a la API por HTTP directo (`fetch`) |
 | `@modelcontextprotocol/sdk` | 1.32.2 | MIT | Servidor MCP (`WebStandardStreamableHTTPServerTransport`) |
 | `papaparse` | 5.7.1 | MIT | Importación de CSV bancario |
 | `ical-generator` | 11.1.4 | MIT | Exportación del calendario como ICS |

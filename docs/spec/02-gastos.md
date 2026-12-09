@@ -224,8 +224,8 @@ Ajuste del módulo por hogar: `EQUAL` (por defecto) o `SHARES`, sobre los miembr
 El servidor envía la imagen normalizada (el adjunto almacenado, **WebP**; killbill enviaba el JPEG o PNG original) a los proveedores de `FOGARR_OCR_PROVIDER`, en orden, pasando al siguiente ante **cualquier** fallo (kb03 RN-14 a RN-17). Proveedores: `gemini`, `openrouter`, `openai-compatible` (NUEVO: URL base configurable, sirve para modelos locales) y `none`.
 - CA1: si el primero responde bien, no se llama al segundo.
 - CA2: error HTTP, tiempo agotado, respuesta vacía, JSON no reparable, forma inválida o «total sin líneas» en el primero hacen que se pruebe el segundo.
-- CA3: cada proveedor tiene tiempo máximo (por defecto 30 s) y la petición es cancelable (NUEVO; killbill no tenía límite, kb03 RN-15).
-- CA4: se registra el fallo con proveedor, código y los primeros 300 caracteres del cuerpo, sin contenido del ticket (lección del incidente `34c8f8a`).
+- CA3: cada proveedor tiene tiempo máximo (por defecto 30 s, `FOGARR_OCR_TIMEOUT_MS`) y la petición es cancelable (NUEVO; killbill no tenía límite, kb03 RN-15). La cadena entera tiene un presupuesto de 55 s (la lectura es síncrona y el cliente espera hasta 60 s): un proveedor que empieza tarde recibe solo el tiempo que queda. La respuesta de un proveedor se corta a 1 MiB y no se siguen redirecciones.
+- CA4: se registra el fallo con proveedor, código y los primeros 300 caracteres del cuerpo, sin contenido del ticket (lección del incidente `34c8f8a`). El cuerpo solo se registra cuando es el de un ERROR HTTP del proveedor, y antes del recorte se le quitan las claves configuradas, las cabeceras `Bearer`, las URL `data:` y las cadenas largas en base64; de una respuesta correcta que no se entiende no se registra nada de su contenido.
 - CA5: la clave de Gemini viaja en cabecera, no en la URL (corrige kb03 §11.14). A OpenRouter se le exige `data_collection: "deny"`.
 - CA6: **formato enviado** (NUEVO). `gemini` y `openrouter` reciben el WebP almacenado (`image/webp`). `openai-compatible` recibe por defecto una **conversión a JPEG** (calidad 90, hecha en memoria con `sharp`, sin tocar el adjunto), porque no todos los servidores locales aceptan WebP; `FOGARR_OCR_IMAGE_FORMAT=webp|jpeg` fuerza el formato para todos los proveedores. El `mimeType` de la petición corresponde siempre a los bytes enviados.
 
@@ -270,17 +270,18 @@ Si el importe del gasto no coincide con la suma de líneas (impuestos, propina, 
 Un fallo nunca bloquea el alta manual. Los mensajes distinguen la causa (killbill daba uno genérico, kb03 §6.2): imagen no válida o demasiado grande, límite de uso alcanzado (con el tiempo de espera), servicio de IA no disponible, OCR no configurado, sin conexión.
 - CA1: «Reintentar» lanza un escaneo nuevo sobre el mismo adjunto, sin volver a subir la imagen.
 - CA2: el indicador de progreso es indeterminado (killbill mostraba un porcentaje falso).
-- CA3: cerrar la pantalla de escaneo cancela la petición.
+- CA3: cerrar la pantalla de escaneo cancela la petición. Una lectura cancelada no guarda nada (el servidor responde 409 `SCAN_CANCELLED`, que el cliente ya no espera), pero sí ha consumido cuota si llegó a un proveedor.
 
 **RF-GAS-29 · Límites de uso del OCR · MVP**
 Por usuario: 10 escaneos cada 5 minutos (kb03 RN-09). Por hogar: 100 al día (NUEVO para todos los hogares; killbill solo limitaba a invitados, 50 al día). Contadores persistentes del núcleo; configurables por variables de entorno.
-- CA1: superar el límite devuelve 429 con `Retry-After`.
+- CA1: superar el límite devuelve 429 con `Retry-After` (y `data.retryAfterSeconds` y `data.scope`, `user` o `household`).
 - CA2: solo consume cuota un escaneo que llega a llamar a un proveedor (killbill contaba antes de validar, kb03 RN-11).
 - CA3: los límites sobreviven a un reinicio.
 
 **RF-GAS-30 · Trazabilidad de escaneos · MVP (registro) / v1 (salud) · NUEVO**
 Cada escaneo guarda proveedor y modelo que respondieron, intentos fallidos, duración, estado y resultado validado; la respuesta original se conserva 30 días.
-- CA1: en el detalle del gasto, un administrador ve con qué proveedor se leyó el ticket.
+- CA1: en el detalle del gasto, un administrador ve con qué proveedor se leyó el ticket. Una lectura (`receipts.getScan`) solo la ve quien la hizo o un administrador; para los demás responde 404.
+- CA1b: la respuesta original se borra a los 30 días al hacer otra lectura en el mismo hogar (no hay todavía un trabajo programado por hogar).
 - CA2 (v1): si el primer proveedor de la cadena falla en 5 escaneos seguidos, los `ADMIN` del hogar reciben un aviso «El proveedor principal de OCR está fallando».
 
 **RF-GAS-31 · OCR desactivable · MVP**
@@ -861,7 +862,7 @@ export interface ReceiptOcrProvider {
 
 **Validación** (zod, tras quitar vallas y reparar truncado): `store` y `date` tolerantes (no válidos → vacío/nulo); `items[].description` cadena recortada a 200; `quantity` finito, ≤ 0 → 1; `unitPrice` y `total` finitos, convertidos con `toCents`; `total` raíz finito; máximo 300 líneas; `category` fuera del conjunto → nula. No se exige que las líneas sumen el total: se informa `mismatchCents`.
 
-**Variables de entorno** (las de `03-tenancy-y-seguridad.md` §6: `FOGARR_OCR_PROVIDER`, `FOGARR_GEMINI_API_KEY`, `FOGARR_GEMINI_MODEL`, `FOGARR_OPENROUTER_API_KEY`, `FOGARR_OPENROUTER_MODEL`, `FOGARR_OCR_BASE_URL`, `FOGARR_OCR_API_KEY`, `FOGARR_OCR_MODEL`). Valores por defecto de modelo: `gemini-flash-latest` y `xiaomi/mimo-v2.6-flash` (los de killbill). Se **proponen** tres variables nuevas para añadir a esa tabla: `FOGARR_OCR_TIMEOUT_MS` (30000), `FOGARR_OCR_USER_LIMIT` (`10/5m`), `FOGARR_OCR_HOUSEHOLD_LIMIT` (`100/24h`).
+**Variables de entorno** (las de `03-tenancy-y-seguridad.md` §6: `FOGARR_OCR_PROVIDER`, `FOGARR_GEMINI_API_KEY`, `FOGARR_GEMINI_MODEL`, `FOGARR_OPENROUTER_API_KEY`, `FOGARR_OPENROUTER_MODEL`, `FOGARR_OCR_BASE_URL`, `FOGARR_OCR_API_KEY`, `FOGARR_OCR_MODEL`). Valores por defecto de modelo: `gemini-flash-latest` y `xiaomi/mimo-v2.6-flash` (los de killbill). Tres variables más, ya en esa tabla: `FOGARR_OCR_TIMEOUT_MS` (30000), `FOGARR_OCR_USER_LIMIT` (`10/5m`), `FOGARR_OCR_HOUSEHOLD_LIMIT` (`100/24h`). Un proveedor de la lista sin su configuración impide arrancar.
 
 ### 5.5 Resto de recursos
 

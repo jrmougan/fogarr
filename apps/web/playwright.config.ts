@@ -12,6 +12,8 @@ import { ADMIN_STATE } from "./e2e/support/account";
 // de una ejecución anterior, el asistente se omite (con aviso) y solo se inicia sesión.
 const PORT = Number(process.env["E2E_PORT"] ?? 3210);
 const baseURL = `http://127.0.0.1:${PORT}`;
+// Proveedor de OCR falso (`e2e/support/fake-ocr-server.mjs`): ninguna prueba llama a uno real.
+const OCR_PORT = Number(process.env["E2E_OCR_PORT"] ?? 3211);
 
 /**
  * Entorno del servidor de estas pruebas. Lo comparte `e2e/core/account.spec.ts`, que lanza
@@ -33,6 +35,10 @@ export const SERVER_ENV = {
   FOGARR_TRUST_PROXY: "true",
   // Los adjuntos de estas pruebas se guardan en una carpeta desechable (por defecto es `/data`).
   FOGARR_DATA_DIR: path.resolve(import.meta.dirname, "test-results/data"),
+  // Lectura de tickets: el proveedor genérico, apuntando al servidor local de estas pruebas.
+  FOGARR_OCR_PROVIDER: "openai-compatible",
+  FOGARR_OCR_BASE_URL: `http://127.0.0.1:${OCR_PORT}/v1`,
+  FOGARR_OCR_MODEL: "ticket-e2e",
   // Valores solo para estas pruebas.
   FOGARR_SECRET: "e2e-0123456789abcdef0123456789abcdef0123456789",
   DATABASE_URL: process.env["DATABASE_URL"] ?? "postgresql://fogarr:e2e-only-0123456789@127.0.0.1:5432/fogarr_e2e",
@@ -51,11 +57,20 @@ export default defineConfig({
     { name: "chromium", dependencies: ["setup"], use: { ...devices["Desktop Chrome"], storageState: ADMIN_STATE } },
     { name: "mobile", dependencies: ["setup"], use: { ...devices["Pixel 7"], storageState: ADMIN_STATE } },
   ],
-  webServer: {
-    command: "node ../server/dist/main.js",
-    url: `${baseURL}/api/v1/meta`,
-    reuseExistingServer: !process.env["CI"],
-    timeout: 30_000,
-    env: SERVER_ENV,
-  },
+  webServer: [
+    {
+      command: "node e2e/support/fake-ocr-server.mjs",
+      url: `http://127.0.0.1:${OCR_PORT}/health`,
+      reuseExistingServer: !process.env["CI"],
+      timeout: 10_000,
+      env: { E2E_OCR_PORT: String(OCR_PORT) },
+    },
+    {
+      command: "node ../server/dist/main.js",
+      url: `${baseURL}/api/v1/meta`,
+      reuseExistingServer: !process.env["CI"],
+      timeout: 30_000,
+      env: SERVER_ENV,
+    },
+  ],
 });

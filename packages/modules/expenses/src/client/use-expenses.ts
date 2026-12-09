@@ -13,6 +13,8 @@ export interface ExpenseFilters {
   paidByMemberId?: string | undefined;
   from?: string | undefined;
   to?: string | undefined;
+  /** «Con ticket» (RF-GAS-07): con imagen de ticket o con desglose. */
+  hasReceipt?: boolean | undefined;
 }
 
 /** Quita los filtros vacíos: la clave de la consulta no cambia por un campo en blanco. */
@@ -25,6 +27,7 @@ export function cleanFilters(filters: ExpenseFilters): ExpenseFilters {
     ...(filters.paidByMemberId ? { paidByMemberId: filters.paidByMemberId } : {}),
     ...(filters.from ? { from: filters.from } : {}),
     ...(filters.to ? { to: filters.to } : {}),
+    ...(filters.hasReceipt ? { hasReceipt: true } : {}),
   };
 }
 
@@ -47,12 +50,13 @@ export function useExpenses(householdId: string, options: { limit?: number } = {
  */
 export function useExpenseList(householdId: string, filters: ExpenseFilters = {}, options: { limit?: number; includeSettlements?: boolean } = {}) {
   const api = useExpensesApi();
-  const clean = cleanFilters(filters);
+  const { hasReceipt, ...rest } = cleanFilters(filters);
   return useInfiniteQuery(
     api.expenses.list.infiniteOptions({
       input: (cursor: string | undefined) => ({
         householdId,
-        ...clean,
+        ...rest,
+        ...(hasReceipt ? { hasReceipt: "true" as const } : {}),
         ...(options.limit ? { limit: options.limit } : {}),
         // Cronología mezclada: cada página trae también los pagos de su tramo de fechas.
         ...(options.includeSettlements ? { include: "settlements" as const } : {}),
