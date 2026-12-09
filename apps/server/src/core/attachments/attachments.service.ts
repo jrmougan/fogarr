@@ -15,6 +15,7 @@ import {
   UnsupportedFileTypeError,
   ValidationError,
   type EntityRef,
+  isModuleId,
 } from "@fogarr/core/kernel";
 import {
   ATTACHMENT_ROLES,
@@ -27,6 +28,7 @@ import {
 import { createId } from "@fogarr/core/lib/ids";
 import { cleanText, truncate } from "@fogarr/core/lib/text";
 import { instantFromDb, jsonb } from "@/core/db";
+import { emit } from "@/core/events";
 import { logger, type HouseholdContext } from "@/core/kernel";
 import { requirePermission } from "@/core/permissions";
 import { ATTACHMENT_GUEST_UPLOAD_RULE, ATTACHMENT_UPLOAD_RULE, consumeRateLimit } from "@/core/rate-limit";
@@ -44,8 +46,7 @@ import { storageKeyFor, thumbKeyOf, type StorageDriver } from "./storage";
 // responde 404. La ruta en disco la compone el servidor con el `householdId` del contexto y
 // un identificador propio; el nombre que dijo el cliente solo se guarda, saneado, para enseñarlo.
 //
-// TODO(core/events): emitir `core.attachment.uploaded` y `core.attachment.deleted` cuando
-// exista el bus de eventos.
+// El borrado emite `core.attachment.deleted` (docs/spec/01-nucleo.md, apartado 9.1).
 
 const COLUMNS = [
   "id",
@@ -440,7 +441,16 @@ export async function remove(ctx: HouseholdContext, attachmentId: string): Promi
     if (!(await canSee(ctx, row))) throw new NotFoundError("Adjunto no encontrado");
     throw new ForbiddenError("Solo quien lo subió o un administrador puede borrarlo", { permission: "core.attachment.delete" });
   }
-  await ctx.db.updateTable("core_attachment").set({ deletedAt: ctx.now }).where("id", "=", row.id).where("deletedAt", "is", null).execute();
+  await ctx.db.transaction(async (tx) => {
+    const updated = await tx.updateTable("core_attachment").set({ deletedAt: ctx.now }).where("id", "=", row.id).where("deletedAt", "is", null).executeTakeFirst();
+    if (updated.numUpdatedRows !== 1n) return;
+    // Para que el módulo dueño de cada entidad limpie lo suyo. No se audita (apartado 9.1).
+    const links = await tx.selectFrom("core_attachment_link").select(["refModule", "refType", "refId"]).where("attachmentId", "=", row.id).execute();
+    const refs = links.flatMap((link) =>
+      link.refModule === "core" || isModuleId(link.refModule) ? [{ moduleId: link.refModule, entityType: link.refType, entityId: link.refId }] : [],
+    );
+    await emit(ctx, "core.attachment.deleted", { attachmentId: row.id, refs }, { tx });
+  });
 }
 
 /**

@@ -6,6 +6,7 @@ export { tenantDb, type TenantDatabase, type TenantDb } from "./tenant";
 export { TenantScopeError } from "./tenant-plugin";
 export {
   ALL_TABLES,
+  APPEND_ONLY_TABLES,
   TABLE_SCOPES,
   tableScope,
   tablesWithScope,

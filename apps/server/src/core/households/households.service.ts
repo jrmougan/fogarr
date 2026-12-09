@@ -23,7 +23,9 @@ import {
 } from "@fogarr/core/kernel";
 import type { Locale } from "@fogarr/core/i18n";
 import { createId } from "@fogarr/core/lib/ids";
+import { tenantDb } from "@/core/db";
 import { getRootDb } from "@/core/db/root";
+import { emit, emitFrom } from "@/core/events";
 import type { Actor, HouseholdContext } from "@/core/kernel";
 import { requirePermission } from "@/core/permissions";
 import { enabledModulesOf, permissionSubjectOf, type HouseholdContextSource } from "./context";
@@ -138,6 +140,7 @@ export async function createHousehold(
   const { type, name } = input;
   const modules = initialModules(options.descriptors, type, options.disabledModules);
   const id = createId();
+  const memberId = createId();
   const { now } = options;
 
   await getRootDb()
@@ -161,7 +164,7 @@ export async function createHousehold(
         .execute();
       await trx
         .insertInto("core_member")
-        .values({ id: createId(), householdId: id, userId, displayName: user.name, role: "OWNER", joinedAt: now, createdAt: now, updatedAt: now })
+        .values({ id: memberId, householdId: id, userId, displayName: user.name, role: "OWNER", joinedAt: now, createdAt: now, updatedAt: now })
         .execute();
       if (modules.length > 0) {
         await trx
@@ -169,8 +172,13 @@ export async function createHousehold(
           .values(modules.map((moduleId) => ({ householdId: id, moduleId, enabled: true, enabledAt: now })))
           .execute();
       }
+      await emitFrom(
+        { householdId: id, db: tenantDb(trx, id), actor: { kind: actor.kind, memberId }, now },
+        "core.household.created",
+        { householdId: id, type },
+        { ref: { moduleId: "core", entityType: "household", entityId: id } },
+      );
     });
-  // TODO(core/events): emitir `core.household.created` cuando exista el bus de eventos (RF-NUC-21).
   return { id, name, type, status: "ACTIVE", icon: null, role: "OWNER", memberCount: 1 };
 }
 
@@ -192,7 +200,17 @@ export async function updateHousehold(ctx: HouseholdContext, input: HouseholdUpd
   if (input.locale !== undefined) patch.locale = input.locale;
   if (input.icon !== undefined) patch.icon = input.icon;
   if (Object.keys(patch).length === 0) return;
-  await inHouseholdTransaction(ctx, (tx) => tx.update(patch));
+  // Solo lo que cambia DE VERDAD respecto al hogar que cargó la petición.
+  const changes: Record<string, { from: unknown; to: unknown }> = {};
+  for (const field of ["name", "timezone", "locale", "icon"] as const) {
+    const to = patch[field];
+    if (to !== undefined && to !== ctx.household[field]) changes[field] = { from: ctx.household[field], to };
+  }
+  await inHouseholdTransaction(ctx, async (tx) => {
+    await tx.update(patch);
+    if (Object.keys(changes).length === 0) return;
+    await emit(ctx, "core.household.updated", { changes }, { tx: tx.db, changes, ref: { moduleId: "core", entityType: "household", entityId: ctx.householdId } });
+  });
 }
 
 /**
@@ -200,8 +218,10 @@ export async function updateHousehold(ctx: HouseholdContext, input: HouseholdUpd
  * que valen en un hogar archivado: si no, no se podría reabrir. El hogar personal siempre
  * está `ACTIVE` (RF-NUC-20). La transición se valida con la fila bloqueada.
  *
- * TODO(core/households): aceptar `SETTLING` como destino cuando Gastos lo use; emitir
- * `core.household.statusChanged` y pausar los recordatorios cuando existan esas piezas.
+ * Emite `core.household.statusChanged` en la misma transacción.
+ *
+ * TODO(core/households): aceptar `SETTLING` como destino cuando Gastos lo use y pausar los
+ * recordatorios cuando existan.
  */
 export async function setHouseholdStatus(ctx: HouseholdContext, input: HouseholdSetStatusInput): Promise<void> {
   requirePermission(ctx, "core.household.archive");
@@ -212,5 +232,15 @@ export async function setHouseholdStatus(ctx: HouseholdContext, input: Household
       throw new PolicyError("INVALID_TRANSITION", "Cambio de estado no válido", { from: current.status, to: input.status });
     }
     await tx.update({ status: input.status, archivedAt: input.status === "ARCHIVED" ? ctx.now : null });
+    await emit(
+      ctx,
+      "core.household.statusChanged",
+      { from: current.status, to: input.status },
+      {
+        tx: tx.db,
+        ref: { moduleId: "core", entityType: "household", entityId: ctx.householdId },
+        summaryParams: { from: { i18n: `core.activity.status.${current.status}` }, to: { i18n: `core.activity.status.${input.status}` } },
+      },
+    );
   });
 }

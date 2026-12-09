@@ -1,5 +1,6 @@
 import type { HouseholdModule, ModuleSetInput } from "@fogarr/core/contract";
 import { isModuleAllowed, NotFoundError, PolicyError, type ModuleId } from "@fogarr/core/kernel";
+import { emit } from "@/core/events";
 import type { HouseholdContext, ModuleLifecycle } from "@/core/kernel";
 import { requirePermission } from "@/core/permissions";
 import type { LoadedHouseholdContext } from "./context";
@@ -33,14 +34,15 @@ export async function setModuleEnabled(
   const stamp = input.enabled ? { enabledAt: ctx.now } : { disabledAt: ctx.now };
   const changed = await ctx.db.transaction(async (trx) => {
     const existing = await trx.selectFrom("core_household_module").select("enabled").where("moduleId", "=", descriptor.id).executeTakeFirst();
+    // Sin fila es «inactivo»: desactivarlo no tiene nada que escribir.
+    if (existing ? existing.enabled === input.enabled : !input.enabled) return false;
     if (!existing) {
-      // Sin fila es «inactivo»: desactivarlo no tiene nada que escribir.
-      if (!input.enabled) return false;
       await trx.insertInto("core_household_module").values({ moduleId: descriptor.id, enabled: true, ...stamp }).execute();
-      return true;
+    } else {
+      await trx.updateTable("core_household_module").set({ enabled: input.enabled, ...stamp }).where("moduleId", "=", descriptor.id).execute();
     }
-    if (existing.enabled === input.enabled) return false;
-    await trx.updateTable("core_household_module").set({ enabled: input.enabled, ...stamp }).where("moduleId", "=", descriptor.id).execute();
+    // En la misma transacción que el cambio (RF-NUC-57): si se deshace, no hay evento.
+    await emit(ctx, input.enabled ? "core.module.enabled" : "core.module.disabled", { moduleId: descriptor.id }, { tx: trx, summaryParams: { module: { i18n: descriptor.nameKey } } });
     return true;
   });
 
@@ -49,8 +51,7 @@ export async function setModuleEnabled(
     const lifecycle = options.lifecycle?.(descriptor.id);
     const hook = await (input.enabled ? lifecycle?.onEnable : lifecycle?.onDisable)?.();
     await hook?.(fresh.ctx);
-    // TODO(core/events): emitir `core.module.enabled` / `core.module.disabled` cuando exista el
-    // bus de eventos (RF-NUC-57); con él, reanudar o pausar los recordatorios del módulo.
+    // TODO(core/reminders): reanudar o pausar los recordatorios del módulo (RF-NUC-57).
   }
   const module = listHouseholdModules(fresh.ctx, fresh.source, options).items.find((item) => item.id === descriptor.id);
   if (!module) throw new NotFoundError("Módulo no encontrado");

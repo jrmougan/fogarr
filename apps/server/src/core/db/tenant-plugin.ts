@@ -57,7 +57,7 @@ import {
   type UsingNode,
   type WithNode,
 } from "kysely";
-import { ALL_TABLES, tableScope } from "./tables";
+import { ALL_TABLES, APPEND_ONLY_TABLES, tableScope } from "./tables";
 
 const HOUSEHOLD_COLUMN = "householdId";
 
@@ -173,6 +173,9 @@ class TenantTransformer extends OperationNodeTransformer {
     if (scope !== "tenant" && scope !== "catalog") {
       throw new TenantScopeError(`${operation}: «${name}» no es una tabla de hogar en la que se pueda escribir`);
     }
+    if (operation !== "insert" && (APPEND_ONLY_TABLES as readonly string[]).includes(name)) {
+      throw new TenantScopeError(`${operation}: «${name}» es de solo inserción`);
+    }
     let qualifier = name;
     if (AliasNode.is(node)) {
       if (!IdentifierNode.is(node.alias)) throw new TenantScopeError(`${operation}: alias de tabla no admitido`);
@@ -224,6 +227,9 @@ class TenantTransformer extends OperationNodeTransformer {
       }
       if (node.onDuplicateKey || node.orAction || node.replace) throw new TenantScopeError("insert: variante no admitida");
       this.#rejectHouseholdUpdates(node.onConflict?.updates, "on conflict do update");
+      if (node.onConflict?.updates && (APPEND_ONLY_TABLES as readonly string[]).includes(name)) {
+        throw new TenantScopeError(`on conflict do update: «${name}» es de solo inserción`);
+      }
 
       const transformed = super.transformInsertQuery(rest as InsertQueryNode, queryId);
       const columns = transformed.columns ?? [];

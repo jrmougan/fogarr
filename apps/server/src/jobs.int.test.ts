@@ -125,6 +125,7 @@ describe.skipIf(!integrationDatabaseAvailable())("trabajos del núcleo (bootstra
     expect(deps.jobs.jobs.map((job) => [job.name, job.cron])).toEqual([
       ["core.attachments.purge", "30 4 * * *"],
       ["core.maintenance.cleanup", "17 * * * *"],
+      ["core.events.dispatch", "* * * * *"],
       ["core.backup.run", "0 3 * * *"],
     ]);
     // FOGARR_BACKUP_CRON y `off`.
@@ -136,7 +137,14 @@ describe.skipIf(!integrationDatabaseAvailable())("trabajos del núcleo (bootstra
     if (!first) throw new Error("no hay módulos");
     const moduleJob = { name: `${first.descriptor.id}.demo.tick`, cron: "*/10 * * * *", handler: async () => async () => {} };
     const withModuleJob = await bootstrap({ ...registry, manifests: [{ ...first, jobs: [moduleJob] }, ...rest] }, env());
-    expect(withModuleJob.jobs.jobs.map((job) => job.name)).toEqual(["core.attachments.purge", "core.maintenance.cleanup", "core.backup.run", moduleJob.name]);
+    expect(withModuleJob.jobs.jobs.map((job) => job.name)).toEqual(["core.attachments.purge", "core.maintenance.cleanup", "core.events.dispatch", "core.backup.run", moduleJob.name]);
+
+    // Y una suscripción a un evento es un trabajo más: `event.<evento>.<módulo>`.
+    const subscription = { event: "core.member.left", handler: async () => async () => {} };
+    const withSubscription = await bootstrap({ ...registry, manifests: [{ ...first, consumes: [subscription] }, ...rest] }, env());
+    expect(withSubscription.jobs.jobs.map((job) => job.name)).toContain(`event.core.member.left.${first.descriptor.id}`);
+    // El arranque anterior dejó el bus configurado con esa suscripción: se restaura el real.
+    await bootstrap(registry, env());
   });
 
   it("si la cola no puede arrancar, el servidor sigue atendiendo HTTP y la cola arranca cuando puede", async () => {

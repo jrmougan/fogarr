@@ -115,6 +115,7 @@ export async function runSetup(input: SetupRunInput, options: SetupOptions): Pro
         locale,
         modules: personalModules,
         owner,
+        via: "setup",
         now,
       });
       await insertOwnedHousehold(trx, {
@@ -126,10 +127,10 @@ export async function runSetup(input: SetupRunInput, options: SetupOptions): Pro
         locale,
         modules: homeModules,
         owner,
+        via: "setup",
         now,
       });
     });
-  // TODO(core/events): emitir `core.household.created` cuando exista el bus de eventos (RF-NUC-21).
   return ids;
 }
 

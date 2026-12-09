@@ -1185,7 +1185,7 @@ Estado tras la revisión conjunta con el núcleo: los puntos 2, 6, 7 y 8 están 
 
 ### 9.1 Emitidos
 
-Todos llevan `vehicleId`. Se emiten tras confirmar la transacción.
+Todos llevan `vehicleId`. Se emiten dentro de la transacción de la escritura (`emit(ctx, …, { tx })`) y se entregan tras confirmarla (`02-arquitectura-modular.md` §6.11).
 
 | Evento | Payload (además de `vehicleId`) | Auditoría |
 |---|---|---|

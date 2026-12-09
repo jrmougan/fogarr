@@ -14,6 +14,7 @@ import {
 } from "@fogarr/core/kernel";
 import { createId } from "@fogarr/core/lib/ids";
 import { instantFromDb } from "@/core/db";
+import { emit } from "@/core/events";
 import type { HouseholdContext } from "@/core/kernel";
 import { householdNotWritable, requirePermission } from "@/core/permissions";
 import { generateInviteToken } from "./token";
@@ -49,6 +50,9 @@ interface InviteRow {
   createdByMemberId: string | null;
   createdAt: Date;
 }
+
+const inviteRef = (inviteId: string) => ({ moduleId: "core", entityType: "invite", entityId: inviteId }) as const;
+const roleParam = (role: MemberRole) => ({ role: { i18n: `core.member.roles.${role}` } });
 
 export interface InviteCreator {
   displayName: string;
@@ -118,7 +122,7 @@ export async function listInvites(ctx: HouseholdContext): Promise<Page<Invite>> 
  *
  * TODO(core/invites): clase `GUEST` (hogares efímeros, aplazados), `claimMemberId`
  * (RF-NUC-33, v1) y envío por correo con `sentToEmail` (RF-NUC-49, v1).
- * TODO(core/events): emitir `core.invite.created` cuando exista el bus de eventos.
+ * Emite `core.invite.created` (sin el token ni su prefijo) en la misma transacción.
  */
 export async function createInvite(ctx: HouseholdContext, input: InviteCreateInput): Promise<InviteCreated> {
   requirePermission(ctx, "core.member.invite");
@@ -147,21 +151,24 @@ export async function createInvite(ctx: HouseholdContext, input: InviteCreateInp
     createdByMemberId: ctx.member.id,
     createdAt: ctx.now,
   };
-  await ctx.db
-    .insertInto("core_household_invite")
-    .values({
-      id: row.id,
-      tokenHash: hash,
-      tokenPrefix: row.tokenPrefix,
-      kind: row.kind,
-      role: row.role,
-      maxUses: row.maxUses,
-      expiresAt: row.expiresAt,
-      createdByMemberId: row.createdByMemberId,
-      createdAt: ctx.now,
-      updatedAt: ctx.now,
-    })
-    .execute();
+  await ctx.db.transaction(async (tx) => {
+    await tx
+      .insertInto("core_household_invite")
+      .values({
+        id: row.id,
+        tokenHash: hash,
+        tokenPrefix: row.tokenPrefix,
+        kind: row.kind,
+        role: row.role,
+        maxUses: row.maxUses,
+        expiresAt: row.expiresAt,
+        createdByMemberId: row.createdByMemberId,
+        createdAt: ctx.now,
+        updatedAt: ctx.now,
+      })
+      .execute();
+    await emit(ctx, "core.invite.created", { inviteId: row.id, kind: row.kind, role: row.role }, { tx, ref: inviteRef(row.id), summaryParams: roleParam(row.role) });
+  });
   const creator: InviteCreator = { displayName: ctx.member.displayName, role: ctx.member.role, status: "ACTIVE" };
   return { ...toInvite(row, creator, ctx.now), token };
 }
@@ -170,8 +177,7 @@ export async function createInvite(ctx: HouseholdContext, input: InviteCreateInp
  * Revoca una invitación (RF-NUC-46): es inmediato y vale también con el hogar archivado.
  * Quien no podría crear una invitación con ese rol tampoco la revoca (un `ADMIN` no toca
  * las que conceden `ADMIN`). Revocar dos veces devuelve la misma invitación revocada.
- *
- * TODO(core/events): emitir `core.invite.revoked` cuando exista el bus de eventos.
+ Emite `core.invite.revoked` solo si la revoca de verdad.
  */
 export async function revokeInvite(ctx: HouseholdContext, input: { inviteId: string }): Promise<Invite> {
   requirePermission(ctx, "core.member.invite", { evenArchived: true });
@@ -183,11 +189,16 @@ export async function revokeInvite(ctx: HouseholdContext, input: { inviteId: str
   const creators = await creatorsOf(ctx, [row]);
   const creator = (row.createdByMemberId && creators.get(row.createdByMemberId)) || null;
   if (row.revokedAt !== null) return toInvite(row, creator, ctx.now);
-  await ctx.db
-    .updateTable("core_household_invite")
-    .set({ revokedAt: ctx.now, updatedAt: ctx.now })
-    .where("id", "=", row.id)
-    .where("revokedAt", "is", null)
-    .execute();
+  await ctx.db.transaction(async (tx) => {
+    const updated = await tx
+      .updateTable("core_household_invite")
+      .set({ revokedAt: ctx.now, updatedAt: ctx.now })
+      .where("id", "=", row.id)
+      .where("revokedAt", "is", null)
+      .executeTakeFirst();
+    // Dos revocaciones simultáneas: solo la que cambia la fila emite.
+    if (updated.numUpdatedRows !== 1n) return;
+    await emit(ctx, "core.invite.revoked", { inviteId: row.id, kind: row.kind, role: row.role }, { tx, ref: inviteRef(row.id), summaryParams: roleParam(row.role) });
+  });
   return toInvite({ ...row, revokedAt: ctx.now }, creator, ctx.now);
 }

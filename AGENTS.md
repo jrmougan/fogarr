@@ -24,6 +24,7 @@ implementar algo, lee su especificación.
 | Por qué se trabaja así (sustituye al piloto de OpenSpec de `0001`) | `docs/decisiones/0007-convencion-de-trabajo.md` |
 | Por qué Hono + Vite y no Next.js | `docs/decisiones/0003-servidor-hono-y-web-vite.md` |
 | Qué entra en el MVP, cuándo se apaga killbill, RLS, licencia | `docs/decisiones/0008-decisiones-de-alcance.md` |
+| Cómo se emite y se entrega un evento, y qué garantiza el bus | `docs/decisiones/0010-bus-de-eventos.md` |
 
 Si el código y la documentación se contradicen, se corrige uno de los dos en el mismo cambio.
 
@@ -233,8 +234,8 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   `/h/{id}/settings`). Faltan: transferir la propiedad, cambiar la moneda o el tipo, borrar un hogar, el estado
   `SETTLING` (`households.setStatus` solo admite `ACTIVE` y `ARCHIVED`), acceso por módulo,
   avatar y color de miembro, el correo de los miembros para `ADMIN`, los avisos al salir y
-  los efectos de una baja sobre recordatorios, feeds y claves. Ninguna escritura emite
-  eventos (no hay bus). `meta.features.ephemeral` es siempre `false` y crear `EPHEMERAL`
+  los efectos de una baja sobre recordatorios, feeds y claves. Las escrituras
+  emiten ya sus eventos, pero nada reacciona a ellos. `meta.features.ephemeral` es siempre `false` y crear `EPHEMERAL`
   responde 403 aunque `FOGARR_EPHEMERAL_ENABLED` valga `true`. En la web el selector es una
   página (no una hoja) y la cabecera no tiene búsqueda ni campana. El hogar de muestra
   (`/h/preview`) ya no existe en la web; la aplicación conserva el suyo.
@@ -242,14 +243,31 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   `/i/{token}`, `/register` y «Tengo una invitación»). El token solo se guarda como sha256
   y el enlace se copia a mano: NO se envía por correo (RF-NUC-49). Faltan también: vincular
   una cuenta a un miembro sin cuenta (`claimMemberId`, RF-NUC-33), la clase `GUEST`, el
-  evento `core.member.joined` y el aviso a los administradores, la bienvenida tras unirse y
+  aviso a los administradores, la bienvenida tras unirse y
   aceptar invitaciones desde la aplicación. `/i/{token}` lleva el token en la URL de la web:
   un proxy inverso que registre rutas lo verá (el servidor solo registra `/api/*`).
-- Servicios del núcleo sin implementar: eventos, tiempo real, sincronización, recordatorios,
-  notificaciones, calendario, actividad, costes, búsqueda, MCP (`/api/mcp` responde 404),
+- Servicios del núcleo sin implementar: tiempo real, sincronización, recordatorios,
+  notificaciones, calendario, costes, búsqueda, MCP (`/api/mcp` responde 404),
   idempotencia GENERAL (solo la subida de adjuntos) y el límite de peticiones GENERAL (`@/core/rate-limit` solo lo aplican hoy
-  el inicio de sesión, el asistente, el registro, la vista previa y el canje de invitaciones y la subida de adjuntos). El asistente crea los hogares sin emitir
-  `core.household.created` (no hay bus de eventos).
+  el inicio de sesión, el asistente, el registro, la vista previa y el canje de invitaciones y la subida de adjuntos).
+- **Eventos y actividad** (`@/core/events`, `@/core/activity`, API revisión 8;
+  `docs/decisiones/0010-bus-de-eventos.md`): `emit(ctx, nombre, payload, { tx })` se llama
+  DENTRO de la transacción de la escritura (`emitFrom` en los servicios del núcleo sin
+  contexto de hogar): valida el payload, escribe `core_activity` si el evento lleva
+  `audit: true` y una fila de `core_event_outbox` por suscriptor. Después, cada fila pasa a
+  un trabajo `event.<evento>.<módulo>` (al menos una vez, sin orden; `core.events.dispatch`
+  recoge cada minuto lo pendiente; con la cola parada, espera en la tabla). Los suscriptores
+  (`manifest.consumes`) reciben un `EventDelivery`, no un `HouseholdContext`, y no se
+  ejecutan donde su módulo no está activo; NINGÚN módulo consume ni emite todavía. Emiten
+  las escrituras del núcleo de hogares, miembros, invitaciones, módulos y el borrado de
+  adjuntos. `core_activity` es de solo inserción para `ctx.db` y solo se lee con
+  `core.activity.list` (`GET …/activity`). Faltan: TODA la web de la actividad (página,
+  widget «Actividad reciente», `<ActivityTimeline>`: hoy solo se ve por la API), la
+  retención (`FOGARR_ACTIVITY_RETENTION_DAYS` no la aplica nadie), las reacciones del
+  núcleo a sus eventos (efectos de una baja, avisos), los eventos de piezas sin construir
+  (recordatorios, costes, exportaciones, tipo y acceso por módulo), una vista de las
+  entregas fallidas y un disparador que impida editar la tabla desde fuera del cliente
+  acotado. Ocho decisiones de `0010` (apartado 3) están PENDIENTES DE CONFIRMAR.
 - **Adjuntos** (`@/core/attachments`, API revisión 6): existen la subida (`multipart`, tipo
   por contenido con `file-type`, imágenes recodificadas a WebP con `sharp` y miniatura), la
   descarga con control de acceso, la lista por entidad, el borrado lógico y, solo como
@@ -259,8 +277,8 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   la imagen de perfil (`me.update` con `imageAttachmentId`, en el hogar personal); ningún
   módulo adjunta nada todavía. La purga la hace el trabajo `core.attachments.purge`.
   Faltan: la cuota por hogar (v1), las
-  rutas HTTP `link`/`unlink`, `<AttachmentGallery>`, HEIC, el progreso de la subida, los
-  eventos `core.attachment.*` y la aplicación. La subida NO va en flujo al disco: el cuerpo
+  rutas HTTP `link`/`unlink`, `<AttachmentGallery>`, HEIC, el progreso de la subida y la
+  aplicación (de los eventos solo existe `core.attachment.deleted`). La subida NO va en flujo al disco: el cuerpo
   entero (acotado por `bodyLimit`, `FOGARR_MAX_UPLOAD_MB` + 1 MiB) pasa por memoria.
   `Idempotency-Key` solo lo atiende la subida de adjuntos; sus claves caducan a los 30 días.
 - **Trabajos** (`@/core/jobs`, pg-boss; `docs/decisiones/0009-trabajos-y-copias.md`):
@@ -269,11 +287,11 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   él al arrancar: `fogarr migrate` no lo conoce, `db:types` lo excluye y no entra en las
   copias. `FOGARR_WORKER=inline` ejecuta en el servidor; con `off`, `fogarr worker`. Si la
   cola no arranca, el servidor sigue atendiendo HTTP y lo reintenta cada 30 s. Trabajos:
-  `core.attachments.purge` (04:30), `core.maintenance.cleanup` (cada hora, minuto 17) y
-  `core.backup.run` (`FOGARR_BACKUP_CRON`). Los de los módulos se declaran en
+  `core.attachments.purge` (04:30), `core.maintenance.cleanup` (cada hora, minuto 17),
+  `core.events.dispatch` (cada minuto) y `core.backup.run` (`FOGARR_BACKUP_CRON`). Los de los módulos se declaran en
   `manifest.jobs` (ninguno todavía). Los datos de un trabajo no llevan secretos ni se
-  registran. Faltan: `forEachHousehold` (el actor de sistema está sin decidir), los eventos
-  como trabajos y ver el estado de la cola fuera del registro.
+  registran. Faltan: `forEachHousehold` (el actor de sistema está sin decidir) y ver el
+  estado de la cola fuera del registro.
 - **Copias** (`@/core/backup`): copia automática con retención, `fogarr backup
   [--with-attachments]`, `fogarr restore <fichero> [--yes] [--overwrite]` y volcado previo
   a migrar (se conservan 3). Faltan: `/admin/backups`, el aviso por correo o en
@@ -307,7 +325,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   sin recarga automática cuando falla la carga de un fragmento tras una actualización; un único bloque de JavaScript inicial de unos 680 kB sin trocear por
   biblioteca.
 - Aplicación: la base SQLite local (`core/db`) no la abre nadie todavía.
-- Trazabilidad: `pnpm spec:check` da 48 de 439 (todos del núcleo). El informe cuenta
+- Trazabilidad: `pnpm spec:check` da 51 de 439 (todos del núcleo). El informe cuenta
   «tiene al menos una prueba»: la mayoría de esos requisitos están cubiertos solo en parte
   y sus pruebas lo dicen entre paréntesis en el título (`RF-NUC-24 (sin moneda): …`).
   Política de IA para contribuciones y formularios de incidencias: no existen; se añadirán

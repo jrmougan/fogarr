@@ -363,6 +363,41 @@
       "invalidTitle": "Este enlace no sirve",
       "invalid": "A la dirección le faltan datos o no son válidos. Vuelve a la aplicación de fogarr y empieza otra vez",
       "canceled": "No se ha vinculado nada. Ya puedes cerrar esta página"
+    },
+    "activity": {
+      "fallback": "Actividad registrada",
+      "status": {
+        "ACTIVE": "activo",
+        "SETTLING": "en liquidación",
+        "ARCHIVED": "archivado"
+      },
+      "household": {
+        "created": "Se creó el hogar",
+        "updated": "Se cambiaron los ajustes del hogar",
+        "statusChanged": "El hogar pasó de {from} a {to}",
+        "typeChanged": "El hogar cambió de tipo"
+      },
+      "member": {
+        "joined": "{name} se unió al hogar",
+        "left": "{reason, select, REMOVED {{name} fue expulsado del hogar} ACCOUNT_DELETED {{name} dejó el hogar al borrar su cuenta} other {{name} salió del hogar}}",
+        "roleChanged": "El rol de {name} pasó de {from} a {to}",
+        "accessChanged": "Cambió el acceso de un miembro a un módulo"
+      },
+      "invite": {
+        "created": "Se creó una invitación con el rol {role}",
+        "revoked": "Se revocó una invitación con el rol {role}"
+      },
+      "module": {
+        "enabled": "Se activó el módulo {module}",
+        "disabled": "Se desactivó el módulo {module}"
+      },
+      "reminder": {
+        "completed": "Se completó un recordatorio",
+        "skipped": "Se omitió un recordatorio"
+      },
+      "export": {
+        "requested": "Se solicitó una exportación del hogar"
+      }
     }
   },
   "common": {

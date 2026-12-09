@@ -105,6 +105,9 @@ export interface DashboardWidgetDef {
   clients?: ClientKind[];
 }
 
+/** `<ownerId>.<entidad>.<verboEnPasado>`: tres segmentos, el primero el propietario. */
+export const EVENT_NAME = /^[a-z][a-z0-9]*\.[a-z][a-zA-Z0-9]*\.[a-z][a-zA-Z0-9]*$/;
+
 /** Entradas de navegación visibles para un cliente, ordenadas. */
 export function navigationFor(
   descriptors: readonly ModuleDescriptor[],
@@ -148,10 +151,15 @@ export function validateDescriptor(descriptor: ModuleDescriptor): string[] {
     }
     permissionKeys.add(permission.key);
   }
+  const eventNames = new Set<string>();
   for (const event of descriptor.events) {
     if (!event.name.startsWith(prefix)) {
       problems.push(`${descriptor.id}: evento sin prefijo del módulo: ${event.name}`);
+    } else if (!EVENT_NAME.test(event.name)) {
+      problems.push(`${descriptor.id}: nombre de evento no válido (<módulo>.<entidad>.<verboEnPasado>): ${event.name}`);
     }
+    if (eventNames.has(event.name)) problems.push(`${descriptor.id}: evento repetido: ${event.name}`);
+    eventNames.add(event.name);
   }
   const primary = descriptor.navigation.filter((entry) => entry.placement === "primary");
   if (primary.length > 1) problems.push(`${descriptor.id}: más de una entrada "primary"`);

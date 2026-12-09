@@ -12,6 +12,15 @@ sección **Migración**.
 
 ### Añadido
 
+- Registro de actividad: el servidor apunta ya quién hizo qué en cada hogar (alta del hogar
+  y cambios de sus ajustes y de su estado; altas, bajas, expulsiones y cambios de rol;
+  invitaciones creadas y revocadas; módulos activados y desactivados). Todavía no hay
+  pantalla: se consulta por la API (`GET /api/v1/households/{id}/activity`). Las entradas
+  no se pueden editar ni borrar, y no guardan tokens, contraseñas ni correos.
+- Eventos internos: cada una de esas escrituras emite un evento al que los módulos podrán
+  reaccionar. La entrega usa la cola de trabajos y, si la cola está parada, espera sin
+  perderse. Hay un trabajo nuevo cada minuto (`core.events.dispatch`) y una tabla nueva
+  (`core_event_outbox`), normalmente vacía.
 - Dispositivos: el servidor ya puede emparejar la aplicación móvil (que aún no existe). En
   «Mi cuenta → Dispositivos» se genera un código QR de un solo uso (caduca a los 5
   minutos), se ven los dispositivos vinculados y se desvincula cada uno; un dispositivo

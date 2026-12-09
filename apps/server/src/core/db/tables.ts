@@ -52,6 +52,7 @@ export const TABLE_SCOPES = {
   core_notification_preference: "tenant",
   core_calendar_feed: "tenant",
   core_activity: "tenant",
+  core_event_outbox: "tenant",
   core_cost: "tenant",
   core_sync_change: "tenant",
   core_idempotency_key: "tenant",
@@ -80,6 +81,12 @@ export type CatalogTable = TablesWithScope<"catalog">;
 export type WritableTable = TenantTable | CatalogTable;
 /** Tablas que el cliente acotado puede leer. */
 export type ReadableTable = WritableTable | "core_household";
+
+/**
+ * Tablas de SOLO INSERCIÓN: el cliente acotado rechaza `update` y `delete` sobre ellas
+ * (docs/spec/01-nucleo.md, RF-NUC-110: el registro de actividad nunca se edita ni se borra).
+ */
+export const APPEND_ONLY_TABLES: readonly TenantTable[] = ["core_activity"];
 
 const SCOPES: Readonly<Record<string, TableScope | undefined>> = TABLE_SCOPES;
 
