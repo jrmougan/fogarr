@@ -2,6 +2,15 @@
 
 Dentro de `/api/v1` solo se admiten cambios aditivos (`docs/arquitectura/05-clientes-y-api.md`, apartado 3.2). Cada cambio del contrato sube `API_REVISION` (`src/revision.ts`), se anota aquí y regenera `openapi.json` (`pnpm api:generate`). Al publicar una versión se guarda la instantánea `snapshots/v1-r<N>.json`.
 
+## Revisión 5 (sin publicar)
+
+Cuenta: perfil y contraseña (`docs/cambios/2026-12-09-cuenta-y-contrasena.md`):
+
+- `core.me.update` — `PATCH /api/v1/me` (actor autenticado): `{ name?, image?, locale?, applyNameToHouseholds? }` → el perfil, como `me.get`. `image` es un único emoji o `null`; `locale`, `es` | `gl` | `en`. Cualquier otro campo se descarta: el correo, la administración de la instancia y la desactivación no se cambian por aquí.
+- `core.me.changePassword` — `POST /api/v1/me/password` (sesión web, con límite por usuario): `{ currentPassword, newPassword }` → `{ revokedSessions }`; cierra las demás sesiones del usuario. Errores propios: `PASSWORD_INCORRECT` (403).
+- `core.passwordReset.complete` — `POST /api/v1/password-reset` (pública, con límite por IP): `{ token, password }` → `{ reset: true }`; cierra todas las sesiones de la cuenta y no abre ninguna. Errores propios: `RESET_LINK_INVALID` (403), el mismo para cualquier enlace que no sirva. El enlace no se pide por la API: lo genera `fogarr user reset-password <correo>`.
+- `changePassword` y `passwordReset.complete` solo las usa la web y exigen el origen propio (`Origin` o `Sec-Fetch-Site: same-origin`).
+
 ## Revisión 4 (sin publicar)
 
 Invitaciones y registro (`docs/cambios/2026-12-09-invitaciones-y-registro.md`). `H` = `/api/v1/households/{householdId}`:

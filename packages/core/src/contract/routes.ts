@@ -2,6 +2,8 @@ import { z } from "zod";
 import { base, householdParams, householdRoute } from "./base";
 import { pageOf } from "./pagination";
 import {
+  changePasswordInputSchema,
+  changePasswordOutputSchema,
   householdCreateInputSchema,
   householdDetailSchema,
   householdModuleSchema,
@@ -22,7 +24,10 @@ import {
   memberSchema,
   memberUpdateInputSchema,
   meSchema,
+  meUpdateInputSchema,
   moduleSetInputSchema,
+  passwordResetCompleteInputSchema,
+  passwordResetCompleteOutputSchema,
   registerInputSchema,
   registerOutputSchema,
   serverMetaSchema,
@@ -36,7 +41,7 @@ import {
  * a extremo (un procedimiento del contrato sin implementar no compila en el servidor).
  *
  * TODO(core): añadir, al implementar cada servicio, el resto de procedimientos de
- * docs/spec/01-nucleo.md, apartado 5: `me.update`, `devices`, `households.setType/remove/
+ * docs/spec/01-nucleo.md, apartado 5: `me.remove`, `devices`, `households.setType/remove/
  * transferOwnership`, `members.leaveCheck/…ModuleAccess/setPreferences`,
  * `modules.…Settings`, `attachments`, `reminders`, `calendar`, `notifications`, `activity`,
  * `search`, `entities`, `costs`, `exports`, `sync`, `realtime`.
@@ -87,6 +92,34 @@ export const coreContract = {
       .route({ method: "GET", path: "/me", summary: "Usuario de la sesión y sus hogares" })
       .input(z.object({}))
       .output(meSchema),
+    // Solo la cuenta del actor: la ruta no lleva identificador de usuario.
+    update: base
+      .meta({ since: 5 })
+      .route({ method: "PATCH", path: "/me", summary: "Cambia el nombre, el avatar (un emoji) o el idioma de mi cuenta" })
+      .input(meUpdateInputSchema)
+      .output(meSchema),
+    // Exige SESIÓN WEB (ni dispositivo ni clave de API) y la contraseña actual (RF-NUC-13).
+    changePassword: base
+      .meta({ since: 5 })
+      .errors({ PASSWORD_INCORRECT: { status: 403, message: "La contraseña actual no es correcta" } })
+      .route({ method: "POST", path: "/me/password", summary: "Cambia mi contraseña y cierra el resto de mis sesiones" })
+      .input(changePasswordInputSchema)
+      .output(changePasswordOutputSchema),
+  },
+  passwordReset: {
+    // Pública y solo web: quien la usa ha perdido el acceso. El enlace lo genera quien
+    // administra el servidor (`fogarr user reset-password`); la respuesta a un enlace que no
+    // sirve es siempre la misma.
+    complete: base
+      .meta({ public: true, since: 5 })
+      .errors({ RESET_LINK_INVALID: { status: 403, message: "El enlace no es válido o ha caducado" } })
+      .route({
+        method: "POST",
+        path: "/password-reset",
+        summary: "Fija una contraseña nueva con un enlace de un solo uso y cierra todas las sesiones; no abre sesión",
+      })
+      .input(passwordResetCompleteInputSchema)
+      .output(passwordResetCompleteOutputSchema),
   },
   households: {
     // Rutas de cuenta: los hogares del actor. No hay hogar del que pedir permiso.

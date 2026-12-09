@@ -1,6 +1,7 @@
 // API pública de `@fogarr/core/client`: hooks y funciones sin interfaz, comunes a web y aplicación.
 export { ApiProvider, useApiContext, type ApiContextValue, type ApiProviderProps } from "./api-provider";
 export { useApiSlice, useCoreApi, type ApiSlice } from "./use-api-slice";
+export { useChangePassword, useCompletePasswordReset, useUpdateMe } from "./use-account";
 export { useServerMeta } from "./use-server-meta";
 export { procedureSince, serverSupports, useServerSupports } from "./use-server-supports";
 export {

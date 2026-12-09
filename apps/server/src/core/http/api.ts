@@ -13,8 +13,8 @@ import { logger, type Actor, type HouseholdContext, type ModuleLifecycle } from 
 export interface HttpDeps {
   /** Único código que lee credenciales. Si renueva la sesión, añade la cookie a `responseHeaders`. */
   resolveActor: ResolveActor;
-  /** Lo que el asistente de instalación necesita de la autenticación. */
-  auth: Pick<AuthService, "hashPassword" | "signIn">;
+  /** Lo que el asistente de instalación y la cuenta (contraseña) necesitan de la autenticación. */
+  auth: Pick<AuthService, "hashPassword" | "signIn" | "getSession" | "verifyPassword">;
   loadHouseholdContext(actor: Actor, householdId: string, now: Date): Promise<LoadedHouseholdContext>;
   /** Traductor del servidor por idioma (`@/core/i18n`). */
   translator: TranslatorFactory;

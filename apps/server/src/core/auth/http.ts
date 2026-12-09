@@ -4,8 +4,9 @@ import { clientKey, consumeRateLimit, SIGN_IN_RULE, type RateLimitRule, type Rat
 
 /**
  * Rutas de Better Auth que la web usa HOY. Todo lo demás bajo `/api/auth/*` responde 404
- * aunque Better Auth lo tenga: registro abierto, restablecimiento y cambio de contraseña,
- * verificación de correo, OAuth, gestión de sesiones y de cuenta entran con sus cambios.
+ * aunque Better Auth lo tenga. El registro, el perfil y el cambio y el restablecimiento de
+ * contraseña NO se abren aquí: van por el contrato propio (`@/core/users`). Verificación de
+ * correo, OAuth y gestión de sesiones entrarán con sus cambios.
  */
 export const EXPOSED_AUTH_ROUTES: readonly string[] = ["POST /sign-in/email", "POST /sign-out"];
 

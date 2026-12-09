@@ -13,6 +13,24 @@ const SESSION_SECONDS = 30 * 24 * 60 * 60;
 const SESSION_REFRESH_SECONDS = 24 * 60 * 60;
 
 /**
+ * Verificador ÚNICO de contraseñas: el que usa Better Auth al iniciar sesión y el que usa el
+ * cambio de contraseña. scrypt para las nuevas y bcrypt para las heredadas de killbill, que
+ * se re-hashean a scrypt al acertar.
+ */
+const verifyPassword = createPasswordVerifier({
+  // Un hash bcrypt incluye su sal: identifica una sola cuenta.
+  upgradeLegacyHash: async (oldHash, newHash) => {
+    await getRootDb()
+      .updateTable("core_account")
+      .set({ password: newHash, updatedAt: new Date() })
+      .where("providerId", "=", "credential")
+      .where("password", "=", oldHash)
+      .execute();
+  },
+  onUpgradeError: (error) => logger.warn({ err: error }, "no se pudo re-hashear una contraseña heredada"),
+});
+
+/**
  * Better Auth 1.7 sobre el MISMO `Pool` de `pg` que usa el servidor (su adaptador de Kysely
  * crea una instancia propia, sin el plugin de hogar) y sobre las tablas `core_*` de las
  * migraciones propias (03-tenancy-y-seguridad.md, apartado 5.1).
@@ -40,25 +58,14 @@ export function createAuth(env: AuthEnv) {
     },
     emailAndPassword: {
       enabled: true,
-      // El registro no entra en este cambio: el único usuario lo crea el asistente `/setup`.
+      // Better Auth no crea cuentas: nacen por el camino propio de `@/core/users`.
       disableSignUp: true,
       autoSignIn: false,
       minPasswordLength: PASSWORD_MIN_LENGTH,
       maxPasswordLength: PASSWORD_MAX_LENGTH,
       password: {
         hash: hashPassword,
-        verify: createPasswordVerifier({
-          // Un hash bcrypt incluye su sal: identifica una sola cuenta.
-          upgradeLegacyHash: async (oldHash, newHash) => {
-            await getRootDb()
-              .updateTable("core_account")
-              .set({ password: newHash, updatedAt: new Date() })
-              .where("providerId", "=", "credential")
-              .where("password", "=", oldHash)
-              .execute();
-          },
-          onUpgradeError: (error) => logger.warn({ err: error }, "no se pudo re-hashear una contraseña heredada"),
-        }),
+        verify: verifyPassword,
       },
     },
     user: {
@@ -105,6 +112,11 @@ export interface AuthService {
   getSession(headers: Headers): Promise<WebSession | null>;
   hashPassword(password: string): Promise<string>;
   /**
+   * ¿Es esta la contraseña de ese hash? Con el mismo verificador que el inicio de sesión
+   * (scrypt, o bcrypt heredado). Nunca lanza: un hash mal formado es `false`.
+   */
+  verifyPassword(hash: string, password: string): Promise<boolean>;
+  /**
    * Abre una sesión con correo y contraseña por el mismo camino que `/api/auth/sign-in/email`
    * y devuelve las cabeceras `Set-Cookie`. Lo usa el asistente de instalación.
    */
@@ -119,12 +131,14 @@ export function createAuthService(env: AuthEnv): AuthService {
       const result = await auth.api.getSession({ headers, returnHeaders: true });
       if (!result.response) return null;
       return {
+        sessionId: result.response.session.id,
         userId: result.response.user.id,
         disabled: result.response.user.disabledAt != null,
         setCookies: result.headers.getSetCookie(),
       };
     },
     hashPassword,
+    verifyPassword: (hash, password) => verifyPassword({ hash, password }),
     async signIn(email, password) {
       const result = await auth.api.signInEmail({ body: { email, password }, returnHeaders: true });
       return result.headers.getSetCookie();

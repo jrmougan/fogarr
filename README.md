@@ -18,8 +18,10 @@ fogarr son dos piezas:
 > Lo que **falta** respecto a la arquitectura, para que nadie lo dé por hecho:
 >
 > - **Autenticación**: solo la de la web con correo y contraseña (asistente de
->   instalación, inicio y cierre de sesión). Faltan el registro por invitación, el
->   restablecimiento de contraseña, el emparejamiento de dispositivos y las claves de API.
+>   instalación, inicio y cierre de sesión, registro por invitación, perfil y cambio de
+>   contraseña). El servidor no envía correo: una contraseña olvidada se restablece con un
+>   enlace que se genera en el servidor (más abajo). Faltan el emparejamiento de
+>   dispositivos y las claves de API.
 >   Dentro, la web sigue enseñando pantallas provisionales, sin datos.
 > - **Servicios del núcleo**: no existen adjuntos, recordatorios, notificaciones,
 >   sincronización, tiempo real ni MCP (el servidor MCP para agentes no entra en la primera
@@ -28,8 +30,8 @@ fogarr son dos piezas:
 > - **Base de datos**: el esquema es un subconjunto (el núcleo y una tabla o dos por
 >   módulo, no los modelos completos de las especificaciones).
 > - **Web**: solo la carcasa: portada, navegación generada desde los módulos, panel con
->   widgets provisionales y una pantalla provisional por módulo. Sin formularios y sin
->   selector de idioma. (La web no funcionará sin conexión, por diseño: eso lo hace la
+>   widgets provisionales y una pantalla provisional por módulo. El gallego y el inglés
+>   están a medias: lo que falta se muestra en español. (La web no funcionará sin conexión, por diseño: eso lo hace la
 >   aplicación móvil.)
 > - **Aplicación móvil**: solo la carcasa. La base SQLite local tiene la capa tipada y las
 >   migraciones, pero ninguna pantalla la usa todavía (no hay cola de escrituras ni
@@ -97,6 +99,18 @@ configures, con una excepción prevista: las notificaciones push de la aplicaci�
 (`FOGARR_PUSH=expo`, valor por defecto) se envían a través del servicio push de Expo, un
 tercero sin garantía ni acuerdo de nivel de servicio que las entrega a Google y Apple.
 `FOGARR_PUSH=off` lo evita. Hoy el servidor todavía no envía avisos push.
+
+**Contraseña olvidada.** El servidor no envía correo. Quien administra la instalación
+genera en el servidor un enlace de un solo uso, válido una hora, y se lo entrega a esa
+persona (también vale para recuperar la cuenta del propio administrador):
+
+```bash
+docker compose exec app fogarr user reset-password ana@ejemplo.org
+```
+
+La orden no pide ni muestra ninguna contraseña: imprime el enlace
+(`…/reset-password#token=…`), con el que se fija una nueva en la web. Al usarlo se cierran
+todas las sesiones de esa cuenta; un enlace nuevo anula los anteriores.
 
 **Copias de seguridad**: todo el estado está en la base de datos (volumen `fogarr_db`) y
 en los adjuntos (volumen `fogarr_data`).

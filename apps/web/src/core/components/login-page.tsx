@@ -7,6 +7,7 @@ import { useServerMeta } from "@fogarr/core/client";
 import { api } from "@/core/api";
 import { resetSession, signIn, type SignInResult } from "@/core/auth";
 import { Button, Card, TextField } from "@/ui";
+import { LocaleSelect } from "./locale-select";
 
 type Failure = Exclude<SignInResult, { ok: true }>["reason"];
 
@@ -91,12 +92,16 @@ export function LoginPage({ redirectTo }: { redirectTo: string | null }) {
             {pending ? t("core.auth.signingIn") : t("core.auth.signIn")}
           </Button>
         </form>
+        <Button asChild variant="ghost" className="self-start">
+          <Link to="/reset-password">{t("core.auth.forgotPassword")}</Link>
+        </Button>
         {meta.data?.features.registration === "open" ? (
           <Button asChild variant="ghost" className="self-start">
             <Link to="/register">{t("core.auth.createAccount")}</Link>
           </Button>
         ) : null}
       </Card>
+      <LocaleSelect />
     </main>
   );
 }

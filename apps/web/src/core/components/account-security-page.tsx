@@ -1,0 +1,105 @@
+import { useState, type FormEvent } from "react";
+import { useTranslations } from "use-intl";
+import { useChangePassword } from "@fogarr/core/client";
+import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "@fogarr/core/contract";
+import { errorCode, errorStatus, errorText } from "@/core/api";
+import { Button, Card, TextField } from "@/ui";
+
+/**
+ * Seguridad de la cuenta (RF-NUC-13): cambiar la contraseña con la actual. El servidor
+ * cierra el resto de sesiones; esta sigue abierta. Las contraseñas no se guardan en ningún
+ * sitio de la web: los campos se vacían al terminar, salga bien o mal.
+ * TODO(core/devices): «Desvincular también todos los dispositivos» cuando existan.
+ */
+export function AccountSecurityPage() {
+  const t = useTranslations();
+  const change = useChangePassword();
+  const [current, setCurrent] = useState("");
+  const [next, setNext] = useState("");
+  const [repeat, setRepeat] = useState("");
+  const [mismatch, setMismatch] = useState(false);
+  const [closed, setClosed] = useState<number | null>(null);
+
+  async function submit(event: FormEvent<HTMLFormElement>): Promise<void> {
+    event.preventDefault();
+    if (change.isPending) return;
+    setClosed(null);
+    setMismatch(next !== repeat);
+    if (next !== repeat) return;
+    try {
+      const result = await change.mutateAsync({ currentPassword: current, newPassword: next });
+      setClosed(result.revokedSessions);
+      setNext("");
+      setRepeat("");
+    } catch {
+      // el error queda en `change.error`
+    }
+    setCurrent("");
+  }
+
+  const failure = mismatch
+    ? t("core.account.passwordMismatch")
+    : !change.isError
+      ? null
+      : errorStatus(change.error) === 429
+        ? t("core.auth.tooManyAttempts")
+        : errorStatus(change.error) === 400 || errorStatus(change.error) === 422
+          ? t("errors.VALIDATION_ERROR")
+          : errorCode(change.error) === "PASSWORD_INCORRECT"
+            ? errorText(change.error)
+            : t("core.server.unreachable");
+
+  return (
+    <Card title={t("core.account.passwordTitle")}>
+      <p className="text-sm text-muted">{t("core.account.passwordIntro")}</p>
+      <form className="flex flex-col gap-4" onSubmit={(event) => void submit(event)} data-testid="account-password">
+        <TextField
+          label={t("core.account.currentPassword")}
+          type="password"
+          name="current-password"
+          autoComplete="current-password"
+          required
+          maxLength={PASSWORD_MAX_LENGTH}
+          value={current}
+          onChange={(event) => setCurrent(event.target.value)}
+        />
+        <TextField
+          label={t("core.account.newPassword")}
+          hint={t("core.auth.passwordHint")}
+          type="password"
+          name="new-password"
+          autoComplete="new-password"
+          required
+          minLength={PASSWORD_MIN_LENGTH}
+          maxLength={PASSWORD_MAX_LENGTH}
+          value={next}
+          onChange={(event) => setNext(event.target.value)}
+        />
+        <TextField
+          label={t("core.account.repeatPassword")}
+          type="password"
+          name="repeat-password"
+          autoComplete="new-password"
+          required
+          minLength={PASSWORD_MIN_LENGTH}
+          maxLength={PASSWORD_MAX_LENGTH}
+          value={repeat}
+          onChange={(event) => setRepeat(event.target.value)}
+        />
+        {failure ? (
+          <p role="alert" className="text-sm text-danger" data-testid="account-password-error">
+            {failure}
+          </p>
+        ) : null}
+        {closed !== null ? (
+          <output className="text-sm text-muted" data-testid="account-password-changed">
+            {t("core.account.passwordChanged", { count: closed })}
+          </output>
+        ) : null}
+        <Button type="submit" className="self-start" disabled={change.isPending}>
+          {change.isPending ? t("core.account.changingPassword") : t("core.account.changePassword")}
+        </Button>
+      </form>
+    </Card>
+  );
+}

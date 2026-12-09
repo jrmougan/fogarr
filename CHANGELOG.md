@@ -12,6 +12,16 @@ sección **Migración**.
 
 ### Añadido
 
+- Cuenta (`/account`): cada persona cambia su nombre, su avatar (un emoji) y su idioma; el
+  idioma cambia la interfaz al momento y también se puede elegir en la pantalla de inicio
+  de sesión. El gallego y el inglés siguen a medias: lo que falta se muestra en español.
+- Cambio de contraseña (`/account/security`): pide la contraseña actual y cierra la sesión
+  en el resto de navegadores.
+- Contraseña olvidada: `docker compose exec app fogarr user reset-password <correo>` genera
+  un enlace de un solo uso, válido una hora, con el que esa persona fija una contraseña
+  nueva; al usarlo se cierran todas sus sesiones. El servidor no envía correo: el enlace se
+  entrega a mano. Es también la forma de recuperar la cuenta del administrador.
+- API (revisión 5): perfil, cambio de contraseña y restablecimiento (`packages/api/CHANGES.md`).
 - Invitaciones: desde los ajustes del hogar se crea un enlace (rol, caducidad de hasta 30
   días y número de usos) que se copia y se envía a mano; se listan y se revocan. Quien abre
   el enlace (`/i/…`) crea su cuenta, que nace ya dentro del hogar y gasta un uso del

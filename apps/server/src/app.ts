@@ -17,11 +17,18 @@ export interface FetchHandler {
 }
 
 /**
- * Rutas del contrato que solo usa la web y que crean una cuenta o unen a un hogar: exigen el
- * origen propio en TODA petición, lleve o no cookie, igual que `/api/auth/*`. El resto de
- * `/api/v1` solo lo exige cuando hay cookie (la aplicación y las claves de API no la llevan).
+ * Rutas del contrato que solo usa la web y que crean una cuenta, unen a un hogar o tocan la
+ * contraseña: exigen el origen propio en TODA petición, lleve o no cookie, igual que
+ * `/api/auth/*`. El resto de `/api/v1` solo lo exige cuando hay cookie (la aplicación y las
+ * claves de API no la llevan).
  */
-export const WEB_ONLY_API_ROUTES: readonly string[] = ["/api/v1/register", "/api/v1/invites/preview", "/api/v1/invites/claim"];
+export const WEB_ONLY_API_ROUTES: readonly string[] = [
+  "/api/v1/register",
+  "/api/v1/invites/preview",
+  "/api/v1/invites/claim",
+  "/api/v1/me/password",
+  "/api/v1/password-reset",
+];
 
 /** Un inicio de sesión son unos cientos de bytes: nada bajo `/api/auth` necesita más. */
 const AUTH_MAX_BODY_BYTES = 16 * 1024;
