@@ -98,7 +98,7 @@ La API REST versionada (`/api/v1`) es la **única** vía por la que la web y la 
 
 - **Next.js como servidor**: descartado en esta revisión (apartado 2.2 y `0003`). Solo se menciona en la documentación para explicar el descarte.
 - **Renderizado en servidor (SSR, Server Components) y Server Actions**: no existen. Toda lectura y toda mutación pasan por la API.
-- **«Solo PWA»**: descartado por requisito. La web **no** lleva *service worker* ni Web Push; quien quiera avisos en el móvil o uso sin conexión usa la aplicación. La web sí es adaptable, usable desde el navegador del móvil e instalable (manifiesto web), y avisa con claridad cuando no hay conexión.
+- **«Solo PWA»**: descartado por requisito. La web **no** lleva *service worker* ni Web Push; quien quiera avisos en el móvil o uso sin conexión usa la aplicación. La web sí es adaptable y usable desde el navegador del móvil, pero **no** es instalable (sin manifiesto web, RF-NUC-06), y avisa con claridad cuando no hay conexión.
 - **MariaDB/MySQL**: no ahorra el ETL, arrastra las fricciones del adaptador y obliga a añadir Redis o cron externo.
 - **SQLite en el servidor** (un solo contenedor): obligaría a rediseñar piezas ya especificadas sobre PostgreSQL (cola, `LISTEN/NOTIFY`, revisión de sincronización). Queda como posible evolución, no como requisito. (La aplicación móvil sí usa SQLite **en el dispositivo**.)
 - **Turborepo o Nx**: no se añaden. Con tres aplicaciones y unos pocos paquetes consumidos como código fuente, `pnpm --filter` y `pnpm -r` bastan.

@@ -8,7 +8,9 @@
       "home": "Inicio",
       "more": "Más",
       "modules": "Módulos",
-      "settings": "Ajustes"
+      "settings": "Ajustes",
+      "moreTitle": "Más secciones",
+      "close": "Cerrar"
     },
     "server": {
       "title": "Servidor",
@@ -451,6 +453,24 @@
       "revokeOf": "Revocar {name}",
       "revokeTitle": "¿Revocar «{name}»?",
       "revokeBody": "Lo que use esta clave dejará de funcionar al momento. No se puede deshacer"
+    },
+    "theme": {
+      "title": "Apariencia",
+      "label": "Tema",
+      "hint": "Se recuerda en este navegador",
+      "system": "Según el sistema",
+      "light": "Claro",
+      "dark": "Oscuro"
+    },
+    "widget": {
+      "activity": "Actividad reciente"
+    },
+    "dashboard": {
+      "widgetError": "No se ha podido cargar",
+      "noModules": "Este hogar no tiene ningún módulo activo",
+      "noModulesHint": "Activa los que necesites en «Módulos»",
+      "noModulesAsk": "Pide a quien administra el hogar que active los que necesitéis",
+      "activityEmpty": "Todavía no hay actividad"
     }
   },
   "common": {

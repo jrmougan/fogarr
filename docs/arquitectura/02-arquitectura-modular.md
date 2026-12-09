@@ -165,7 +165,7 @@ fogarr/
     │   ├── vite.config.ts          # plugins (router, React, Tailwind) y proxy de desarrollo /api → servidor
     │   ├── playwright.config.ts
     │   ├── e2e/                    # Playwright, una carpeta por módulo
-    │   ├── public/                 # iconos y manifest.webmanifest. Nunca subidas
+    │   ├── public/                 # iconos y theme.js (tema antes del primer pintado). Nunca subidas
     │   └── src/
     │       ├── main.tsx            # crea QueryClient, cliente de API y enrutador; monta los proveedores
     │       ├── router.ts           # createRouter() y tipo del contexto de rutas

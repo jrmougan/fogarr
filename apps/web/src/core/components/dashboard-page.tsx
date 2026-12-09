@@ -1,9 +1,19 @@
-import { lazy, Suspense, type ComponentType, type LazyExoticComponent } from "react";
+import { Link } from "@tanstack/react-router";
+import { createElement, lazy, Suspense, useState, type ComponentType, type LazyExoticComponent } from "react";
 import { useTranslations } from "use-intl";
-import { can, webWidgetIds, type HouseholdView, type WebRegistry, type WidgetProps } from "@/core/household";
-import { Card } from "@/ui";
-
-type WidgetLoader = () => Promise<ComponentType<WidgetProps>>;
+import {
+  can,
+  dashboardWidgets,
+  type CoreWidget,
+  type DashboardWidget,
+  type HouseholdView,
+  type WebRegistry,
+  type WidgetLoader,
+  type WidgetProps,
+} from "@/core/household";
+import { Button, Card } from "@/ui";
+import { CORE_WIDGETS } from "./core-widgets";
+import { WidgetBoundary, WidgetError, WidgetLoading } from "./widget-frame";
 
 // Un componente perezoso por cargador: `lazy()` no puede crearse en cada render.
 const lazyWidgets = new WeakMap<WidgetLoader, LazyExoticComponent<ComponentType<WidgetProps>>>();
@@ -17,43 +27,71 @@ function lazyWidget(load: WidgetLoader) {
   return component;
 }
 
-/** Clave i18n del título de un widget: "vehicles.upcoming" → "vehicles.widget.upcoming". */
-export function widgetTitleKey(moduleId: string, widgetId: string): string {
-  return `${moduleId}.widget.${widgetId.slice(moduleId.length + 1)}`;
+/**
+ * Hueco de UN widget: su propio límite de error y su propio estado de carga (RF-NUC-64 b).
+ * Si falla o tarda, el resto del panel se ve. «Reintentar» lo monta de nuevo y, si lo que
+ * falló fue la descarga de su fragmento, la vuelve a pedir (`lazy` recuerda el fallo).
+ */
+function WidgetSlot({ widget, householdId }: { widget: DashboardWidget; householdId: string }) {
+  const t = useTranslations();
+  const [attempt, setAttempt] = useState(0);
+  const title = t(widget.titleKey);
+  const retry = () => {
+    lazyWidgets.delete(widget.load);
+    setAttempt((value) => value + 1);
+  };
+  return (
+    <div className={widget.size === "wide" ? "col-span-2" : "col-span-1"} data-widget={widget.id} data-size={widget.size}>
+      <WidgetBoundary key={attempt} fallback={<WidgetError title={title} onRetry={retry} />}>
+        <Suspense fallback={<WidgetLoading title={title} />}>
+          {/* `createElement` y no JSX: el componente sale de la caché de arriba, no se crea aquí. */}
+          {createElement(lazyWidget(widget.load), { householdId, widgetId: widget.id, title })}
+        </Suspense>
+      </WidgetBoundary>
+    </div>
+  );
 }
 
 /**
- * Panel del hogar: los widgets que declaran los descriptores de los módulos activos, en
- * su orden, con los componentes que aporta el registro web.
+ * Panel del hogar (RF-NUC-64): los widgets que declaran los descriptores de los módulos
+ * activos más los del núcleo, en su orden, con los componentes que aporta el registro web.
+ * `small` ocupa media anchura y `wide` la anchura completa. Sin ningún módulo activo se
+ * explica y se enlaza a «Módulos» (a quien puede activarlos).
  */
-export function DashboardPage({ household, registry }: { household: HouseholdView; registry: WebRegistry }) {
+export function DashboardPage({
+  household,
+  registry,
+  coreWidgets = CORE_WIDGETS,
+}: {
+  household: HouseholdView;
+  registry: WebRegistry;
+  /** Solo para pruebas: por defecto, los widgets del núcleo. */
+  coreWidgets?: readonly CoreWidget[];
+}) {
   const t = useTranslations();
-  const widgets = registry.manifests
-    .filter((manifest) => household.modules.includes(manifest.descriptor.id))
-    .flatMap((manifest) => {
-      const declared = new Set(webWidgetIds(manifest.descriptor));
-      return (manifest.descriptor.dashboard ?? [])
-        .filter((widget) => declared.has(widget.id) && can(household, widget.permission))
-        .map((widget) => ({ ...widget, moduleId: manifest.descriptor.id, load: manifest.widgets[widget.id] }));
-    })
-    .sort((a, b) => a.order - b.order);
+  const widgets = dashboardWidgets(household, registry, coreWidgets);
 
   return (
     <div className="flex flex-col gap-4">
       <h1 className="text-xl font-bold">{t("core.nav.home")}</h1>
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3" data-testid="dashboard">
-        {widgets.map((widget) => {
-          if (!widget.load) return null;
-          const Widget = lazyWidget(widget.load);
-          const title = t(widgetTitleKey(widget.moduleId, widget.id));
-          return (
-            <div key={widget.id} className={widget.size === "wide" ? "sm:col-span-2" : undefined} data-widget={widget.id}>
-              <Suspense fallback={<Card title={title}>{t("common.loading")}</Card>}>
-                <Widget householdId={household.id} widgetId={widget.id} title={title} />
-              </Suspense>
-            </div>
-          );
-        })}
+      {household.modules.length === 0 ? (
+        <Card title={t("core.dashboard.noModules")}>
+          <p className="text-sm text-muted" data-testid="dashboard-empty">
+            {can(household, "core.household.manageModules") ? t("core.dashboard.noModulesHint") : t("core.dashboard.noModulesAsk")}
+          </p>
+          {can(household, "core.household.manageModules") ? (
+            <Button asChild variant="secondary" className="self-start">
+              <Link to="/h/$householdId/settings/modules" params={{ householdId: household.id }}>
+                {t("core.settings.modules")}
+              </Link>
+            </Button>
+          ) : null}
+        </Card>
+      ) : null}
+      <div className="grid grid-cols-2 gap-3" data-testid="dashboard">
+        {widgets.map((widget) => (
+          <WidgetSlot key={widget.id} widget={widget} householdId={household.id} />
+        ))}
       </div>
     </div>
   );

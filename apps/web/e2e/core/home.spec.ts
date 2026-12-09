@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { ADMIN, SIGNED_OUT } from "../support/account";
+import { expectNoNavLink, moduleNav, navLink } from "../support/nav";
 
 // La web compilada servida por el servidor real, con la sesión del administrador que deja
 // `auth.setup.ts`: portada, navegación generada desde el registro, respaldo de SPA al
@@ -35,13 +36,13 @@ test("RF-NUC-63 (navegación): el hogar real muestra la navegación de sus módu
   await expect(page.getByTestId("dashboard")).toBeVisible();
   await expect(page.locator("[data-widget]").first()).toBeVisible();
 
-  const nav = page.getByRole("navigation", { name: "Módulos" });
-  // El asistente dejó «Mascotas» sin activar: ni navegación ni rutas.
+  // El asistente dejó «Mascotas» sin activar: ni navegación ni rutas. (En móvil, lo que no
+  // cabe en la barra inferior está en «Más».)
   for (const module of ["expenses", "lists", "vehicles", "maintenance"]) {
-    await expect(nav.locator(`a[href="${home}/${module}"]`)).toBeVisible();
+    await expect(await navLink(page, `${home}/${module}`)).toBeVisible();
   }
-  await expect(nav.locator(`a[href="${home}/pets"]`)).toHaveCount(0);
-  await nav.locator(`a[href="${home}/expenses"]`).click();
+  await expectNoNavLink(page, `${home}/pets`);
+  await (await navLink(page, `${home}/expenses`)).click();
   await expect(page).toHaveURL(new RegExp(`${home}/expenses$`));
   await expect(page.getByTestId("module-expenses")).toBeVisible();
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Gastos");
@@ -56,7 +57,7 @@ test.describe("con el navegador en un idioma que aún no está traducido por com
     const home = await openHome(page);
     await expect(page.locator("html")).toHaveAttribute("lang", "es");
     await expect(page.getByRole("button", { name: "Cerrar sesión" })).toBeVisible();
-    await page.getByRole("navigation", { name: "Módulos" }).locator(`a[href="${home}/expenses"]`).click();
+    await moduleNav(page).locator(`a[href="${home}/expenses"]`).click();
     await expect(page.getByRole("heading", { level: 1 })).toContainText("Gastos");
     await expect(page.getByRole("heading", { level: 1 })).not.toContainText(/Expenses|under construction/);
   });

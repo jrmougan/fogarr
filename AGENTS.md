@@ -67,7 +67,8 @@ apps/server/            @fogarr/server  Hono + oRPC + Kysely (pg): API /api/v1, 
   build.mjs             esbuild: src/main.ts y scripts/cli.ts → dist/{main,cli}.js
 apps/web/               @fogarr/web  React + Vite + TanStack Router + Tailwind
   src/routes/           SOLO enrutado (rutas por fichero): ficheros finos
-  src/core/             api.ts (cliente), auth, i18n, household (registro, guardas), components
+  src/core/             api.ts (cliente), auth, i18n, theme, household (registro, guardas,
+                        navegación, panel), components
   src/modules/<id>/     manifest.ts, pages/, widgets/ (y components/ cuando haga falta)
   src/modules/registry.ts   único sitio que importa los manifiestos de la web
   src/ui/               sistema de diseño (primitivas sin datos)
@@ -219,7 +220,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   actividad y la revocación al desactivar o borrar la cuenta (no existen). Diez decisiones
   conservadoras PENDIENTES DE CONFIRMAR (`0011`, apartado 3).
 - **Resolver entidades** (`@/core/entities`, `entities.resolve`, RF-NUC-164): existe en el
-  servidor con su *hook* (`useResolvedEntities`); ninguna pantalla lo usa todavía. Del
+  servidor con su *hook* (`useResolvedEntities`); lo usa el widget «Actividad reciente» de la web. Del
   núcleo solo resuelve `member`; de los módulos, lo que devuelvan sus `EntityResolver`
   (hoy la entidad principal de cada uno; el resto son `resolveNothingYet`).
 - **Dispositivos**: existe el lado del SERVIDOR y de la WEB (API revisión 7;
@@ -375,11 +376,24 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
 - Web: el idioma se elige en `/login` y en `/account` (`User.locale` → `fogarr_locale` →
   navegador); `gl` y `en` están a medias y recurren a `es`, así que del navegador solo se
   adopta un idioma traducido por completo, y el idioma por defecto de la instancia no
-  entra en la resolución (`meta` no lo expone). Sin entradas de navegación secundarias,
-  sin recarga automática cuando falla la carga de un fragmento tras una actualización; un único bloque de JavaScript inicial de unos 680 kB sin trocear por
-  biblioteca.
+  entra en la resolución (`meta` no lo expone). Sin recarga automática cuando falla la
+  carga de un fragmento tras una actualización; un único bloque de JavaScript inicial de
+  unos 740 kB (221 kB con gzip) sin trocear por biblioteca.
+- **Navegación, panel y tema de la web** (`docs/cambios/2026-12-09-panel-y-navegacion-web.md`):
+  existen la navegación generada (barra lateral desde 1024 px; por debajo, barra inferior
+  con «Inicio», hasta 3 módulos y la hoja «Más»), el panel con un límite de error por
+  widget y el widget del núcleo «Actividad reciente», y el tema (sistema, claro u oscuro;
+  `fogarr_theme` en el navegador, aplicado por `public/theme.js`). Faltan: las entradas
+  `secondary` (se pintan solas cuando su ruta se añada a `SECONDARY_ROUTES`; hoy ninguna
+  pantalla secundaria existe), «Calendario» y «Actividad» en «Más» (no hay pantallas; la
+  actividad solo se ve en el widget), los widgets «Próximamente» y «Primeros pasos», la
+  búsqueda de la cabecera, personalizar el panel (v1) y guardar el tema en la cuenta. Los
+  widgets de los módulos siguen siendo marcadores. El acceso por módulo (RF-NUC-36) es v1:
+  hoy un módulo solo se oculta a un miembro por los permisos de su rol. La web **no** es
+  instalable: se retiró `manifest.webmanifest` (RF-NUC-06).
 - Aplicación: la base SQLite local (`core/db`) no la abre nadie todavía.
-- Trazabilidad: `pnpm spec:check` da 58 de 439 (todos del núcleo). El informe cuenta
+- Trazabilidad: `pnpm spec:check` da 63 de 439 (todos del núcleo; sus 59 requisitos MVP
+  tienen ya alguna prueba). El informe cuenta
   «tiene al menos una prueba»: la mayoría de esos requisitos están cubiertos solo en parte
   y sus pruebas lo dicen entre paréntesis en el título (`RF-NUC-24 (sin moneda): …`).
   Política de IA para contribuciones y formularios de incidencias: no existen; se añadirán

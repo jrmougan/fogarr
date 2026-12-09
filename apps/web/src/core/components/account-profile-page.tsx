@@ -12,6 +12,7 @@ import { Button, Card, CheckboxField, ConfirmDialog, SelectField, TextField } fr
 import { AttachmentImage } from "./attachment-image";
 import { AttachmentUploader } from "./attachment-uploader";
 import { localeName } from "./intl-options";
+import { ThemeSelect } from "./theme-select";
 
 /**
  * Perfil de la cuenta (RF-NUC-12): nombre, avatar (un emoji o una imagen) e idioma. Al
@@ -68,6 +69,7 @@ export function AccountProfilePage({ session }: { session: Session }) {
   }
 
   return (
+    <>
     <Card>
       <form className="flex flex-col gap-4" onSubmit={(event) => void submit(event)} data-testid="account-profile">
         <TextField label={t("core.account.name")} name="name" autoComplete="name" required maxLength={60} value={name} onChange={(event) => setName(event.target.value)} />
@@ -152,5 +154,9 @@ export function AccountProfilePage({ session }: { session: Session }) {
         {t("core.account.avatarImageRemoveBody")}
       </ConfirmDialog>
     </Card>
+    <Card title={t("core.theme.title")}>
+      <ThemeSelect />
+    </Card>
+    </>
   );
 }

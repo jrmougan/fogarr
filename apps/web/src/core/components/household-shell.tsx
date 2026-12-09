@@ -1,20 +1,34 @@
-import { Link } from "@tanstack/react-router";
-import type { ReactNode } from "react";
+import { Link, useLocation } from "@tanstack/react-router";
+import { useState, type ReactNode } from "react";
 import { useTranslations } from "use-intl";
-import { moduleNavigation, visibleNavigation, type HouseholdView, type WebRegistry } from "@/core/household";
+import { moduleNavigation, navigationLayout, visibleNavigation, type HouseholdView, type WebRegistry } from "@/core/household";
 import { Icon } from "@/ui";
 import { AppHeader } from "./app-header";
+import { MoreSheet } from "./more-sheet";
 import { NotificationBell } from "./notification-bell";
 import { OfflineBanner } from "./offline-banner";
 
-const linkClass =
+const sideLinkClass =
   "flex min-h-11 items-center gap-2 rounded-card px-3 text-sm whitespace-nowrap text-muted hover:bg-surface hover:text-text data-[status=active]:bg-surface data-[status=active]:font-medium data-[status=active]:text-primary";
 
+const barLinkClass =
+  "flex min-h-14 w-full min-w-0 flex-col items-center justify-center gap-0.5 px-1 text-xs text-muted hover:text-text data-[status=active]:font-medium data-[status=active]:text-primary";
+
+const sheetLinkClass =
+  "flex min-h-11 items-center gap-3 rounded-card px-3 text-sm text-text hover:bg-background data-[status=active]:font-medium data-[status=active]:text-primary";
+
 /**
- * Carcasa de un hogar: cabecera con el hogar abierto (que lleva al selector, RF-NUC-23) y la campana
- * de notificaciones con su contador (RF-NUC-63),
- * navegación GENERADA desde el registro de módulos (un módulo nuevo aparece aquí sin tocar
- * este fichero) y el contenido de la ruta.
+ * Carcasa de un hogar: cabecera con el hogar abierto (que lleva al selector, RF-NUC-23) y la
+ * campana de notificaciones (RF-NUC-63), el contenido de la ruta y la navegación GENERADA
+ * desde el registro de módulos (RF-NUC-62; un módulo nuevo aparece aquí sin tocar este
+ * fichero), en dos formas que elige la hoja de estilos, sin JavaScript:
+ *
+ * - escritorio (≥ 1024 px): barra lateral con «Inicio», todas las entradas y «Ajustes»;
+ * - por debajo: barra inferior con «Inicio», hasta tres módulos y «Más», que abre una hoja
+ *   con el resto de módulos, las entradas secundarias y «Ajustes».
+ *
+ * Las dos se calculan con el hogar que la guarda de la ruta vuelve a pedir en cada
+ * navegación: activar o desactivar un módulo las cambia en la siguiente.
  */
 export function HouseholdShell({
   household,
@@ -26,8 +40,14 @@ export function HouseholdShell({
   children: ReactNode;
 }) {
   const t = useTranslations();
-  const items = visibleNavigation(household, moduleNavigation(registry.descriptors));
+  const { sidebar, bar, more } = navigationLayout(visibleNavigation(household, moduleNavigation(registry.descriptors)));
   const params = { householdId: household.id };
+  const pathname = useLocation({ select: (location) => location.pathname });
+  // La hoja «Más» recuerda en qué ruta se abrió: al navegar (también con «atrás») deja de
+  // estar abierta sin necesidad de un efecto.
+  const [moreOpenAt, setMoreOpenAt] = useState<string | null>(null);
+  const moreOpen = moreOpenAt === pathname;
+  const closeMore = () => setMoreOpenAt(null);
 
   return (
     <div className="mx-auto flex min-h-dvh max-w-5xl flex-col">
@@ -50,33 +70,80 @@ export function HouseholdShell({
           {t("core.household.archivedNotice")}
         </p>
       ) : null}
-      <div className="flex flex-1 flex-col md:flex-row">
-        <nav aria-label={t("core.nav.modules")} className="border-b border-border p-2 md:w-56 md:border-r md:border-b-0">
-          <ul className="flex gap-1 overflow-x-auto md:flex-col">
+      <div className="flex flex-1 flex-col lg:flex-row">
+        <nav aria-label={t("core.nav.modules")} className="hidden w-56 shrink-0 border-r border-border p-2 lg:block" data-testid="nav-sidebar">
+          <ul className="flex flex-col gap-1">
             <li>
-              <Link to="/h/$householdId" params={params} activeOptions={{ exact: true }} className={linkClass}>
+              <Link to="/h/$householdId" params={params} activeOptions={{ exact: true }} className={sideLinkClass}>
                 <Icon name="House" />
                 {t("core.nav.home")}
               </Link>
             </li>
-            {items.map((item) => (
-              <li key={item.moduleId}>
-                <Link to={item.to} params={params} className={linkClass} data-module={item.moduleId}>
+            {sidebar.map((item) => (
+              <li key={item.id}>
+                <Link to={item.to} params={params} className={sideLinkClass} data-module={item.moduleId} data-nav={item.id}>
                   <Icon name={item.icon} />
                   {t(item.labelKey)}
                 </Link>
               </li>
             ))}
             <li>
-              <Link to="/h/$householdId/settings" params={params} className={linkClass} data-testid="nav-settings">
+              <Link to="/h/$householdId/settings" params={params} className={sideLinkClass} data-testid="nav-settings">
                 <Icon name="Settings" />
                 {t("core.nav.settings")}
               </Link>
             </li>
           </ul>
         </nav>
-        <main className="flex-1 p-4">{children}</main>
+        {/* El margen inferior deja sitio a la barra fija en móvil. */}
+        <main className="min-w-0 flex-1 p-4 pb-24 lg:pb-4">{children}</main>
       </div>
+      <nav
+        aria-label={t("core.nav.modules")}
+        className="fixed inset-x-0 bottom-0 z-10 border-t border-border bg-surface pb-[env(safe-area-inset-bottom)] lg:hidden"
+        data-testid="nav-bottom"
+      >
+        <ul className="mx-auto flex max-w-lg">
+          <li className="min-w-0 flex-1">
+            <Link to="/h/$householdId" params={params} activeOptions={{ exact: true }} className={barLinkClass}>
+              <Icon name="House" />
+              <span className="max-w-full truncate">{t("core.nav.home")}</span>
+            </Link>
+          </li>
+          {bar.map((item) => (
+            <li key={item.id} className="min-w-0 flex-1">
+              <Link to={item.to} params={params} className={barLinkClass} data-module={item.moduleId} data-nav={item.id}>
+                <Icon name={item.icon} />
+                <span className="max-w-full truncate">{t(item.labelKey)}</span>
+              </Link>
+            </li>
+          ))}
+          <li className="min-w-0 flex-1">
+            <button type="button" className={barLinkClass} aria-haspopup="dialog" aria-expanded={moreOpen} onClick={() => setMoreOpenAt(pathname)} data-testid="nav-more">
+              <Icon name="Ellipsis" />
+              <span className="max-w-full truncate">{t("core.nav.more")}</span>
+            </button>
+          </li>
+        </ul>
+      </nav>
+      <MoreSheet open={moreOpen} onClose={closeMore}>
+        <ul className="flex flex-col gap-1">
+          {more.map((item) => (
+            <li key={item.id}>
+              <Link to={item.to} params={params} className={sheetLinkClass} onClick={closeMore} data-module={item.moduleId} data-nav={item.id}>
+                <Icon name={item.icon} />
+                {t(item.labelKey)}
+              </Link>
+            </li>
+          ))}
+          <li>
+            <Link to="/h/$householdId/settings" params={params} className={sheetLinkClass} onClick={closeMore} data-testid="more-settings">
+              <Icon name="Settings" />
+              {t("core.nav.settings")}
+            </Link>
+          </li>
+        </ul>
+      </MoreSheet>
     </div>
   );
 }

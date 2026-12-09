@@ -7,7 +7,9 @@
     "nav": {
       "home": "Home",
       "more": "More",
-      "modules": "Modules"
+      "modules": "Modules",
+      "moreTitle": "More sections",
+      "close": "Close"
     },
     "server": {
       "title": "Server",
@@ -31,6 +33,24 @@
       "name": "Name",
       "locale": "Language",
       "saved": "Changes saved"
+    },
+    "theme": {
+      "title": "Appearance",
+      "label": "Theme",
+      "hint": "Remembered in this browser",
+      "system": "Match the system",
+      "light": "Light",
+      "dark": "Dark"
+    },
+    "widget": {
+      "activity": "Recent activity"
+    },
+    "dashboard": {
+      "widgetError": "Could not load",
+      "noModules": "This household has no active modules",
+      "noModulesHint": "Turn on the ones you need in “Modules”",
+      "noModulesAsk": "Ask whoever manages the household to turn on the ones you need",
+      "activityEmpty": "No activity yet"
     }
   },
   "common": {

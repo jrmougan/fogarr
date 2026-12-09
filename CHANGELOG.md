@@ -12,6 +12,17 @@ sección **Migración**.
 
 ### Añadido
 
+- Navegación y panel de la web: en el móvil, cada hogar tiene una barra inferior con
+  «Inicio», hasta tres módulos y «Más» (el resto y «Ajustes»); en pantallas de 1024 px o
+  más, una barra lateral con todo. Las dos salen de los módulos activos y de los permisos
+  de cada miembro. El panel de inicio añade «Actividad reciente» (las cinco últimas
+  entradas, con enlace a lo que se refieren) y aguanta los fallos: si un widget no carga,
+  lo dice y ofrece reintentar sin tumbar el resto. Sin módulos activos, lo explica y
+  enlaza a «Módulos».
+- Tema claro y oscuro: la web sigue al sistema y se puede fijar a mano («Según el
+  sistema», «Claro», «Oscuro») en `/login` y en «Mi cuenta». La elección se guarda en el
+  navegador, no en la cuenta.
+
 - Claves de API personales: en «Mi cuenta → Claves de API» se crea una clave (`fgr_…`)
   para que un script use la API con `Authorization: Bearer`, con los mismos permisos que
   su usuario. Se elige el nombre, la caducidad (30, 90 o 365 días) y, si se quiere, un
@@ -22,7 +33,7 @@ sección **Migración**.
   cuenta.** Migración automática `core/0007` (tabla nueva `core_api_key`); no requiere
   atención.
 - La API puede resolver una lista de referencias a entidades (título, icono y ruta) en
-  una sola llamada; todavía ninguna pantalla lo usa.
+  una sola llamada; la usa «Actividad reciente» del panel.
 
 - Reintentos seguros para la aplicación móvil (que aún no existe): las operaciones que la
   aplicación podrá enviar sin conexión aceptan la cabecera `Idempotency-Key`. Reenviar la
@@ -138,6 +149,10 @@ sección **Migración**.
 
 ### Cambiado
 
+- La web ya no ofrece «instalar» desde el navegador del móvil: se retira
+  `manifest.webmanifest`, como pide la especificación (la aplicación nativa es la vía para
+  el móvil). Quien la tuviera instalada como acceso directo puede seguir abriéndola; deja
+  de ofrecerse la instalación.
 - Subida de ficheros: reutilizar una `Idempotency-Key` con OTRO fichero responde ahora
   409 en vez de devolver el primer adjunto. Las respuestas repetidas llevan la cabecera
   `Idempotent-Replayed: true`.

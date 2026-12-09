@@ -57,7 +57,7 @@ beforeAll(() => {
   writeFileSync(join(webDir, "index.html"), "<!doctype html><title>fogarr</title><div id=root></div>");
   writeFileSync(join(webDir, "assets/index-abc123.js"), "console.log('fogarr')");
   writeFileSync(join(webDir, "assets/index-abc123.js.br"), "comprimido");
-  writeFileSync(join(webDir, "manifest.webmanifest"), "{}");
+  writeFileSync(join(webDir, "theme.js"), "// tema");
 });
 afterAll(() => rmSync(webDir, { recursive: true, force: true }));
 
@@ -162,9 +162,11 @@ describe("web: estáticos y respaldo de SPA", () => {
     expect(br.headers.get("content-encoding")).toBe("br");
     expect(await br.text()).toBe("comprimido");
     expect((await app.request("/assets/index-viejo.js")).status).toBe(404);
-    const manifest = await app.request("/manifest.webmanifest");
-    expect(manifest.status).toBe(200);
-    expect(manifest.headers.get("cache-control")).toBe("no-cache");
+    // Un fichero de la raíz de la web (el script del tema) se sirve sin caché inmutable.
+    const theme = await app.request("/theme.js");
+    expect(theme.status).toBe(200);
+    expect(theme.headers.get("content-type")).toContain("javascript");
+    expect(theme.headers.get("cache-control")).toBe("no-cache");
   });
 
   it("no escapa de la carpeta de la web", async () => {

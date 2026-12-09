@@ -2,6 +2,7 @@ import type { ComponentType } from "react";
 import { navigationFor, validateDescriptors, type ModuleDescriptor, type ModuleId } from "@fogarr/core/kernel";
 import { LOCALES } from "@fogarr/core/i18n";
 import type { LocaleLoaders } from "@/core/i18n";
+import type { FileRouteTypes } from "@/routeTree.gen";
 
 export interface WidgetProps {
   householdId: string;
@@ -69,8 +70,9 @@ export function defineWebRegistry(manifests: readonly WebModuleManifest[]): WebR
 }
 
 /**
- * Ruta de la web de cada módulo. Está tipada contra el árbol de rutas generado: si un
- * módulo no tiene su carpeta en `src/routes/_app/h/$householdId/`, esto no compila.
+ * Ruta de la web de cada módulo: el destino de su entrada `primary`. Está tipada contra el
+ * árbol de rutas generado: si un módulo no tiene su carpeta en
+ * `src/routes/_app/h/$householdId/`, esto no compila.
  */
 export const MODULE_ROUTES = {
   expenses: "/h/$householdId/expenses",
@@ -78,27 +80,65 @@ export const MODULE_ROUTES = {
   pets: "/h/$householdId/pets",
   vehicles: "/h/$householdId/vehicles",
   maintenance: "/h/$householdId/maintenance",
-} as const satisfies Record<ModuleId, string>;
+} as const satisfies Record<ModuleId, HouseholdRoute>;
+
+/** Rutas de la web que cuelgan de un hogar (las únicas a las que puede llevar la navegación). */
+export type HouseholdRoute = Extract<FileRouteTypes["to"], `/h/$householdId/${string}`>;
+
+/**
+ * Ruta de la web de cada entrada `secondary`, por su `id` del descriptor. Una entrada sin
+ * ruta aquí NO se pinta: su pantalla todavía no existe en la web y un enlace a «no
+ * encontrado» sería peor que no tenerlo. Hoy está vacío (ningún módulo tiene pantallas
+ * secundarias); cada módulo añade su línea cuando crea la ruta.
+ */
+export const SECONDARY_ROUTES: Readonly<Record<string, HouseholdRoute>> = {};
+
+/** Máximo de módulos en la barra inferior, entre «Inicio» y «Más» (RF-NUC-62). */
+export const BOTTOM_BAR_MODULES = 3;
 
 export interface ModuleNavItem {
+  /** `id` de la entrada en el descriptor, p. ej. "vehicles.list". */
+  id: string;
   moduleId: ModuleId;
-  to: (typeof MODULE_ROUTES)[ModuleId];
+  to: HouseholdRoute;
   labelKey: string;
   icon: string;
+  placement: "primary" | "secondary";
   permission: string | undefined;
 }
 
 /**
- * Navegación del hogar, generada desde los descriptores: la entrada `primary` de cada
- * módulo para el cliente "web", por orden.
- * TODO(core/household): entradas `secondary` cuando existan sus pantallas.
+ * Navegación del hogar, generada desde los descriptores (RF-NUC-62): las entradas para el
+ * cliente "web", por `order`. Las `primary` llevan a la ruta de su módulo; las `secondary`
+ * solo salen si su pantalla existe (`routes`, por defecto `SECONDARY_ROUTES`).
  */
-export function moduleNavigation(descriptors: readonly ModuleDescriptor[]): ModuleNavItem[] {
-  return navigationFor(descriptors, "web", "primary").map((entry) => ({
-    moduleId: entry.moduleId,
-    to: MODULE_ROUTES[entry.moduleId],
-    labelKey: entry.labelKey,
-    icon: entry.icon,
-    permission: entry.permission,
-  }));
+export function moduleNavigation(
+  descriptors: readonly ModuleDescriptor[],
+  routes: Readonly<Record<string, HouseholdRoute>> = SECONDARY_ROUTES,
+): ModuleNavItem[] {
+  return navigationFor(descriptors, "web").flatMap((entry) => {
+    const to = entry.placement === "primary" ? MODULE_ROUTES[entry.moduleId] : routes[entry.id];
+    if (!to) return [];
+    return [{ id: entry.id, moduleId: entry.moduleId, to, labelKey: entry.labelKey, icon: entry.icon, placement: entry.placement, permission: entry.permission }];
+  });
+}
+
+export interface NavigationLayout {
+  /** Escritorio (≥ 1024 px): barra lateral con todas las entradas. */
+  sidebar: ModuleNavItem[];
+  /** Móvil: módulos de la barra inferior, entre «Inicio» y «Más». */
+  bar: ModuleNavItem[];
+  /** Móvil: lo que va en la hoja «Más» (el resto de módulos y las entradas secundarias). */
+  more: ModuleNavItem[];
+}
+
+/**
+ * Reparte las entradas YA filtradas (`visibleNavigation`) entre la barra lateral, la barra
+ * inferior y «Más» (RF-NUC-62): en la barra caben los `BOTTOM_BAR_MODULES` primeros
+ * módulos; el resto, y toda entrada secundaria, va a «Más».
+ */
+export function navigationLayout(items: readonly ModuleNavItem[]): NavigationLayout {
+  const primary = items.filter((item) => item.placement === "primary");
+  const bar = primary.slice(0, BOTTOM_BAR_MODULES);
+  return { sidebar: [...items], bar, more: items.filter((item) => !bar.includes(item)) };
 }
