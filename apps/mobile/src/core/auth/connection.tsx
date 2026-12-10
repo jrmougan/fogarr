@@ -3,7 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useLocale } from "use-intl";
 import type { ApiClient, ApiQueryUtils } from "@fogarr/api/client";
 import type { ServerMeta } from "@fogarr/core/contract";
-import { clientIdentity, createDeviceApi, createDeviceApiClient, createPublicApiClient, mobileClientHeader } from "@/core/api";
+import { clientIdentity, createDeviceApi, createDeviceApiClient, createPublicApiClient, mobileClientHeader, networkFetch } from "@/core/api";
 import { restoreQueryCache } from "@/core/cache";
 import { probeServer, type ProbeResult } from "@/core/compat";
 import {
@@ -207,7 +207,8 @@ export function ConnectionProvider({ children, store = kv }: { children: ReactNo
       createDeviceAuth({
         store: secureCredentialStore(server.serverId),
         refresh: (refreshToken) => publicClient(server.url).core.devices.token({ grant: "refresh_token", refreshToken }),
-        fetch: (request, init) => fetch(request, init),
+        // Los fallos de transporte llegan como `NetworkError` (pasajeros para la cola).
+        fetch: networkFetch((request, init) => fetch(request, init)),
         onRevoked: () => {
           setNotice("revoked");
           wipeLocal(server);

@@ -8,6 +8,8 @@ export {
   createDeviceApiClient,
   createPublicApiClient,
   mobileClientHeader,
+  NetworkError,
+  networkFetch,
   type AuthenticatedFetch,
   type ClientIdentity,
   type MobileClientOptions,

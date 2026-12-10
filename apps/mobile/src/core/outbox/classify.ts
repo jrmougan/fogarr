@@ -45,7 +45,16 @@ export function classifyFailure(error: unknown): FailureVerdict {
     // Sin respuesta: la red (el `TypeError` de `fetch`, la tarea nativa) o una renovación
     // que no se pudo hacer. Cualquier otro error sin estado es un fallo local que no se
     // arregla reintentando (fichero desaparecido, respuesta que no se entiende).
-    if (code === "NETWORK" || code === "REFRESH_UNAVAILABLE" || error instanceof TypeError || name === "AbortError") {
+    // `fetch failed`: el `FetchError` de `expo/fetch` o el `TypeError` de Node, si alguno llega
+    // sin pasar por `networkFetch` (`@/core/api`).
+    const message = error instanceof Error ? error.message : "";
+    if (
+      code === "NETWORK" ||
+      code === "REFRESH_UNAVAILABLE" ||
+      error instanceof TypeError ||
+      name === "AbortError" ||
+      message.startsWith("fetch failed")
+    ) {
       return { kind: "transient", code: code ?? "NETWORK", status: 0, retryAfterMs: null };
     }
     return { kind: "failed", code: code ?? "UNKNOWN", status: 0 };
