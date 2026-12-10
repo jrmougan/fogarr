@@ -51,6 +51,14 @@
       "noModulesHint": "Turn on the ones you need in “Modules”",
       "noModulesAsk": "Ask whoever manages the household to turn on the ones you need",
       "activityEmpty": "No activity yet"
+    },
+    "notifications": {
+      "push": {
+        "coreTitle": "Household",
+        "genericBody": "You have a new notification",
+        "testTitle": "fogarr",
+        "testBody": "Test notification: notifications on this device work"
+      }
     }
   },
   "common": {

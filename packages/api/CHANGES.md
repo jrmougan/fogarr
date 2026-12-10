@@ -2,6 +2,15 @@
 
 Dentro de `/api/v1` solo se admiten cambios aditivos (`docs/arquitectura/05-clientes-y-api.md`, apartado 3.2). Cada cambio del contrato sube `API_REVISION` (`src/revision.ts`), se anota aquí y regenera `openapi.json` (`pnpm api:generate`). Al publicar una versión se guarda la instantánea `snapshots/v1-r<N>.json`.
 
+## Revisión 18 (sin publicar)
+
+Avisos push nativos (RF-NUC-91; `docs/cambios/2026-12-10-app-notificaciones-y-push.md`). Ninguna ruta devuelve nunca el *token* push.
+
+- `devices.setPushToken` — `PUT /api/v1/me/devices/current/push-token` (solo credencial de dispositivo; con sesión web, 403): `{ token }` con forma `ExponentPushToken[…]` o `ExpoPushToken[…]` (256 caracteres como mucho) → `{ pushEnabled: true }`. Idempotente; el mismo *token* se borra de cualquier otro dispositivo. Error: 403 `FEATURE_DISABLED` con `FOGARR_PUSH=off`; un *token* mal formado responde 400 sin repetirlo.
+- `devices.clearPushToken` — `DELETE /api/v1/me/devices/current/push-token` (solo credencial de dispositivo) → `{ pushEnabled: false }`. Idempotente; funciona también con `FOGARR_PUSH=off`.
+- `devices.testPush` — `POST /api/v1/me/devices/{deviceId}/test-push` (actor autenticado; solo dispositivos propios: el de otra persona, 404) → 202 `{ queued }`. Se envía en el trabajo `core.notifications.testPush`. Errores: 403 `FEATURE_DISABLED`, 409 `PUSH_NOT_ENABLED` (el dispositivo no tiene *token*), 429 (5 cada 10 minutos por usuario).
+- `GET /api/v1/meta` anuncia en `features.push` el valor real de `FOGARR_PUSH` (antes, siempre `off`).
+
 ## Revisión 17 (sin publicar)
 
 Listas: listas, elementos y colaboración del MVP (`docs/cambios/2026-12-10-listas.md`). `L` = `/api/v1/households/{householdId}/lists`. Una lista PRIVADA de otro miembro responde exactamente igual que una inexistente (404 `LIST_NOT_FOUND`) en todas las rutas, sea cual sea el rol. Las escrituras responden 409 `HOUSEHOLD_NOT_WRITABLE` si el hogar no está `ACTIVE`; las de una lista archivada, 409 `LIST_ARCHIVED`. Los campos de error van en `data.field`.

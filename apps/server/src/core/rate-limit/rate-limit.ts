@@ -52,6 +52,8 @@ export const PAIRING_REDEEM_RULE: RateLimitRule = { limit: 10, windowMs: 10 * 60
  * aplicación renueva una vez por hora; el margen es para varias en la misma red.
  */
 export const DEVICE_REFRESH_RULE: RateLimitRule = { limit: 30, windowMs: 10 * 60_000 };
+/** Avisos push de prueba (`devices.testPush`, RF-NUC-91 e): 5 por USUARIO en 10 minutos. */
+export const TEST_PUSH_RULE: RateLimitRule = { limit: 5, windowMs: 10 * 60_000 };
 /** Crear claves de API: 10 por USUARIO en 10 minutos (docs/spec/01-nucleo.md, RF-NUC-140). */
 export const API_KEY_CREATE_RULE: RateLimitRule = { limit: 10, windowMs: 10 * 60_000 };
 /**

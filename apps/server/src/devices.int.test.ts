@@ -1047,7 +1047,7 @@ describe.skipIf(!integrationDatabaseAvailable())("dispositivos: emparejamiento y
         serverVersion: expect.stringMatching(/^\d+\.\d+\.\d+/) as unknown,
         api: { version: 1, revision: API_REVISION, minClientRevision: 1 },
         instanceName: "fogarr",
-        features: { push: "off", ocr: false, ephemeral: false, oidc: false, devicePairing: true },
+        features: { push: "expo", ocr: false, ephemeral: false, oidc: false, devicePairing: true },
       });
       expect(Object.keys(reply.json ?? {}).sort()).toEqual(["api", "app", "features", "instanceName", "serverVersion"]);
       // Ni recuentos, ni usuarios, ni la dirección de la base de datos, ni el secreto.

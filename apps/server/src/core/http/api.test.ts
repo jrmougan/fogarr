@@ -80,8 +80,8 @@ describe("GET /api/v1/meta", () => {
     expect(meta.app).toBe("fogarr");
     expect(meta.instanceName).toBe("Casa de pruebas");
     expect(meta.api.revision).toBe(API_REVISION);
-    // El envío de push aún no existe: no se anuncia aunque FOGARR_PUSH valga `expo`.
-    expect(meta.features.push).toBe("off");
+    // RF-NUC-91: el canal push existe y `FOGARR_PUSH` vale `expo` por defecto.
+    expect(meta.features.push).toBe("expo");
   });
 
   it("responde por HTTP en la ruta documentada, con la cabecera de revisión", async () => {

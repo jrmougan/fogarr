@@ -230,7 +230,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   guardados solo como sha256; lista y revocación propias; al cambiar la contraseña (casilla)
   y al restablecerla se desvinculan. Con cabecera `Authorization` la cookie se ignora; crear
   códigos y cambiar la contraseña exigen sesión web (`isWebSession`). La APLICACIÓN ya
-  empareja (apartado «Aplicación» más abajo). Faltan: el *token* push y el aviso de prueba, la pantalla del historial de
+  empareja (apartado «Aplicación» más abajo). Faltan: la pantalla del historial de
   seguridad (`core_security_event` se escribe y no se lee), los correos, el aviso al
   usuario cuando se detecta reutilización y la revocación por el administrador. Varias
   decisiones están pendientes de confirmar (lista en
@@ -285,7 +285,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   cabecera desde el cliente tipado (`createApiClient` no tiene cabeceras por llamada) y
   la cola de la aplicación. Tres decisiones están pendientes de confirmar (en la propuesta).
 - **Notificaciones** (`@/core/notifications`, API revisión 9;
-  `docs/cambios/2026-12-09-notificaciones-en-la-web.md`): SOLO el canal `IN_APP`.
+  `docs/cambios/2026-12-09-notificaciones-en-la-web.md`): canales `IN_APP` y `PUSH`.
   `notify(ctx, input, { tx })` se llama DENTRO de la transacción de la escritura
   (`notifyFrom` en los servicios del núcleo sin contexto de hogar) y crea una fila de
   `core_notification` por destinatario activo con cuenta; con `recipients: "all"` el autor
@@ -299,12 +299,27 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   60 s y al volver a la ventana, sin tiempo real), bandeja en `/h/{id}/notifications` y
   punto en el selector de hogares. Retención de 90 días en `core.maintenance.cleanup`.
   ÚNICO aviso que se emite: «nuevo miembro» a `OWNER` y `ADMIN` al unirse alguien por
-  invitación (RF-NUC-48); ningún módulo llama a `notify`. Faltan: push (RF-NUC-91), correo
-  (RF-NUC-92), preferencias (RF-NUC-94; `core_notification_preference` no se lee),
-  `core.notifications.deliver`, la hoja desplegable de la campana (hoy es un enlace a la
-  página), la aplicación y los demás avisos del núcleo (dependen de recordatorios,
-  exportaciones y hogares efímeros). Cuatro decisiones PENDIENTES DE CONFIRMAR en la
-  propuesta.
+  invitación (RF-NUC-48); ningún módulo llama a `notify`. Faltan: correo
+  (RF-NUC-92), preferencias (RF-NUC-94; `core_notification_preference` no se lee), horas de
+  silencio, la hoja desplegable de la campana (hoy es un enlace a la página) y los demás
+  avisos del núcleo (dependen de recordatorios, exportaciones y hogares efímeros). Cuatro
+  decisiones PENDIENTES DE CONFIRMAR en la propuesta.
+- **Push** (RF-NUC-91; `@/core/notifications/push`, API revisión 18;
+  `docs/cambios/2026-12-10-app-notificaciones-y-push.md`): `devices.setPushToken` y
+  `.clearPushToken` (solo credencial de dispositivo) y `devices.testPush`; `notify()` deja
+  `pushStatus = PENDING` a quien tiene un dispositivo con *token* y avisa a la cola; el
+  trabajo `core.notifications.deliver` (por aviso y cada minuto) envía por lotes de 100 con
+  un adaptador PROPIO sobre `fetch` (`push/http.ts`, `push/expo.ts`: plazo de 15 s, sin
+  redirecciones, respuesta acotada, URL fija sin variable; `expo-server-sdk` no se usa),
+  reintenta por notificación (5 intentos, 30 s × 4ⁿ⁻¹ o `Retry-After`) y vuelve a comprobar
+  el acceso al módulo; `core.notifications.receipts` (cada 15 min) borra los *tokens* con
+  `DeviceNotRegistered`. Solo viajan el *token*, título y cuerpo (genéricos salvo
+  `FOGARR_PUSH_CONTENT=full`) y `{ notificationId, path }`. El *token* nunca se registra ni
+  se devuelve. `FOGARR_PUSH=off`: sin trabajos push ni llamadas externas. Las pruebas usan un
+  `fetch` falso inyectado (`configurePush`); NINGÚN aviso ha llegado a un móvil real (no hay
+  proyecto de EAS, FCM ni APNs). Faltan: `FOGARR_PUSH_EXPO_ACCESS_TOKEN`, el botón de aviso
+  de prueba en `/account/devices` de la web, las explicaciones de `/admin/settings` y las
+  decisiones PENDIENTES DE CONFIRMAR de su propuesta.
 - **Eventos y actividad** (`@/core/events`, `@/core/activity`, API revisión 8;
   `docs/decisiones/0010-bus-de-eventos.md`): `emit(ctx, nombre, payload, { tx })` se llama
   DENTRO de la transacción de la escritura (`emitFrom` en los servicios del núcleo sin
@@ -463,12 +478,17 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   una respuesta perdida, la revocación (`DEVICE_REVOKED` borra lo local), «Desvincular este
   dispositivo», el selector de hogar, las pestañas de los módulos activos, un panel mínimo y
   «Abrir en la web». `pnpm --filter @fogarr/mobile test:int` prueba ese código contra el
-  servidor compilado. Faltan: NADIE la ha probado en un simulador, un emulador ni un móvil
-  real; push, adjuntos, cola de escrituras y lectura sin conexión (la base SQLite local,
+  servidor compilado. Avisos push y bandeja (`core/push`, `core/notifications`): permiso una
+  vez tras emparejar, registro y renovación del *token* (sin guardarlo), «Avisos en este
+  dispositivo» en la cuenta (activar, desactivar, aviso de prueba), abrir un aviso tocado
+  (pide la notificación real, la marca leída y abre su ruta) y bandeja con campana y
+  contador; sin `EAS_PROJECT_ID` al compilar no hay *token* y los avisos no están
+  disponibles. Faltan: NADIE la ha probado en un simulador, un emulador ni un móvil
+  real; adjuntos, cola de escrituras y lectura sin conexión (la base SQLite local,
   `core/db`, no la abre nadie), las pantallas de los módulos (todas son «Abrir en la web»),
   el idioma elegido por el usuario, los enlaces a la tienda y a la guía de actualización, y
   las decisiones pendientes de confirmar de su propuesta.
-- Trazabilidad: `pnpm spec:check` da 135 de 439 (65 del núcleo, cuyos 59 requisitos MVP
+- Trazabilidad: `pnpm spec:check` da 136 de 439 (66 del núcleo, cuyos 59 requisitos MVP
   tienen ya alguna prueba; los 52 MVP de Gastos y los 18 MVP de Listas, migración desde
   killbill incluida). El informe cuenta
   «tiene al menos una prueba»: la mayoría de esos requisitos están cubiertos solo en parte

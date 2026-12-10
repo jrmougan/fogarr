@@ -170,7 +170,21 @@
       "openHouseholdWeb": "Abrir este hogar en la web",
       "webOnlyModules": "En la web",
       "webOnlyModulesHint": "Estos módulos todavía no tienen pantallas en la aplicación: se abren en el navegador",
-      "moduleWebOnly": "Este módulo todavía no tiene pantallas en la aplicación. Puedes usarlo en la web de tu servidor"
+      "moduleWebOnly": "Este módulo todavía no tiene pantallas en la aplicación. Puedes usarlo en la web de tu servidor",
+      "pushTitle": "Avisos en este dispositivo",
+      "pushOn": "Activados",
+      "pushOff": "Desactivados",
+      "pushDenied": "El sistema no permite avisos a fogarr. Puedes activarlos en los ajustes del sistema",
+      "pushUndetermined": "Sin permiso del sistema todavía",
+      "pushUnavailable": "Tu servidor tiene los avisos desactivados o esta compilación de la aplicación no puede recibirlos",
+      "pushError": "No se ha podido registrar este dispositivo para los avisos. Se volverá a intentar",
+      "pushEnable": "Activar avisos",
+      "pushDisable": "Desactivar avisos",
+      "pushTest": "Enviar aviso de prueba",
+      "pushTestQueued": "Aviso de prueba enviado. Llegará en unos segundos",
+      "pushTestFailed": "No se ha podido enviar el aviso de prueba",
+      "pushChannel": "Avisos del hogar",
+      "notificationsOpen": "Abrir"
     },
     "auth": {
       "signInTitle": "Iniciar sesión",
@@ -428,6 +442,12 @@
       "memberJoined": {
         "title": "Nuevo miembro",
         "body": "{name} se ha unido al hogar"
+      },
+      "push": {
+        "coreTitle": "Hogar",
+        "genericBody": "Tienes un aviso nuevo",
+        "testTitle": "fogarr",
+        "testBody": "Aviso de prueba: las notificaciones de este dispositivo funcionan"
       }
     },
     "activity": {

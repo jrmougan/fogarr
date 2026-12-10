@@ -25,3 +25,12 @@ export function useRemoveDevice() {
   const queryClient = useQueryClient();
   return useMutation(api.devices.remove.mutationOptions({ onSuccess: () => queryClient.invalidateQueries({ queryKey: api.devices.key() }) }));
 }
+
+/**
+ * Pide un aviso push de prueba a uno de mis dispositivos con avisos activados
+ * (`contract.core.devices.testPush`, revisión 18). Se envía en segundo plano: `queued`.
+ */
+export function useTestPush() {
+  const api = useCoreApi();
+  return useMutation(api.devices.testPush.mutationOptions());
+}

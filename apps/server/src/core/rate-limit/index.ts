@@ -16,6 +16,7 @@ export {
   REGISTER_RULE,
   SETUP_RULE,
   SIGN_IN_RULE,
+  TEST_PUSH_RULE,
   slidingVerdict,
   type RateLimitRule,
   type RateLimitVerdict,

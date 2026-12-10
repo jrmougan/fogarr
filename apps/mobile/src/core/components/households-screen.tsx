@@ -37,6 +37,13 @@ function HouseholdRow({ household, onPress }: { household: HouseholdSummary; onP
           {[typeKey ? t(typeKey) : null, t("core.household.memberCount", { count: household.memberCount })].filter(Boolean).join(" · ")}
         </Text>
       </View>
+      {household.hasUnreadNotifications ? (
+        <View
+          accessibilityLabel={t("core.notifications.householdUnread")}
+          testID={`household-unread-${household.id}`}
+          style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: colors.primary }}
+        />
+      ) : null}
       <Icon name="ChevronRight" color={colors.textMuted} />
     </Pressable>
   );

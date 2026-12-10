@@ -4,6 +4,7 @@ import { ApiProvider } from "@fogarr/core/client";
 import { ConnectionProvider, useConnection } from "@/core/auth";
 import { ModulesProvider, type MobileRegistry } from "@/core/household";
 import { I18nProvider, type ModuleMessages } from "@/core/i18n";
+import { PushProvider } from "@/core/push";
 
 const NO_API = {};
 
@@ -12,14 +13,14 @@ function ApiLayer({ children }: { children: ReactNode }) {
   // Sin emparejar no hay cliente con credencial: las pantallas de `(app)` lo exigen antes.
   return (
     <ApiProvider utils={api ?? NO_API} client="app">
-      {children}
+      <PushProvider>{children}</PushProvider>
     </ApiProvider>
   );
 }
 
 /**
  * Proveedores de la aplicación: consultas, i18n, conexión (credencial de dispositivo), API y
- * registro de módulos. La conexión va DENTRO de las consultas: al desvincular o al recibir
+ * registro de módulos; dentro de la API, los avisos push (`@/core/push`). La conexión va DENTRO de las consultas: al desvincular o al recibir
  * `DEVICE_REVOKED` vacía la caché.
  * TODO(mobile): persistencia de la caché de consultas (lectura sin conexión, nivel `cache`).
  */

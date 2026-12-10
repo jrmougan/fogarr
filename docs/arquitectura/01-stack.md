@@ -165,7 +165,7 @@ Reglas del monorepo que afectan a versiones:
 | `@better-auth/api-key` | 1.7.30 | MIT | **No se usa ni se instala**: las claves de API personales tienen implementación propia (`docs/decisiones/0011-claves-de-api-propias.md`). Sigue en el catálogo hasta que el mantenedor confirme esa decisión y lo retire. Es un **paquete aparte**: `better-auth` 1.7.30 no trae ningún plugin de claves de API |
 | `bcryptjs` | 3.0.3 | BSD-3-Clause | Solo para **verificar** contraseñas migradas de killbill (se re-hashean al iniciar sesión) |
 | `pg-boss` | 12.41.0 | MIT | Cola de trabajos y planificador sobre PostgreSQL. Arrastra como «peer» obligatorio `@opentelemetry/api` (1.10.0, Apache-2.0), que importa aunque no haya telemetría |
-| `expo-server-sdk` | 8.0.0 | MIT | Envío de notificaciones push a las aplicaciones móviles |
+| `expo-server-sdk` | 8.0.0 | MIT | **No se usa ni se instala**: el envío a Expo es un adaptador propio sobre `fetch` (plazo, sin redirecciones, respuesta acotada; `docs/cambios/2026-12-10-app-notificaciones-y-push.md`). Sigue en el catálogo hasta que el mantenedor confirme esa decisión y lo retire |
 | `sharp` | 0.35.6 | Apache-2.0 | Normalizado de imágenes y miniaturas |
 | `file-type` | 22.3.0 | MIT | Detección de tipo por bytes mágicos |
 | `nodemailer` | 10.6.4 | MIT-0 | Correo (opcional, SMTP) |

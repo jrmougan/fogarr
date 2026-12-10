@@ -3,7 +3,7 @@ import { createApiKey, listApiKeys, removeApiKey } from "@/core/api-keys";
 import { contentHeaders, listFor, openStream, remove as removeAttachment, upload } from "@/core/attachments";
 import { getServerMeta } from "@/core/config";
 import { resolveEntities } from "@/core/entities";
-import { clientInfoOf, createPairing, exchangeToken, listDevices, removeCurrentDevice, removeDevice } from "@/core/devices";
+import { clearPushToken, clientInfoOf, createPairing, exchangeToken, listDevices, removeCurrentDevice, removeDevice, setPushToken } from "@/core/devices";
 import {
   createHousehold,
   createManagedMember,
@@ -22,7 +22,7 @@ import {
 import { claimInvite, createInvite, listInvites, previewInvite, revokeInvite } from "@/core/invites";
 import type { Actor } from "@/core/kernel";
 import { isModuleId } from "@fogarr/core/kernel";
-import { countUnreadNotifications, getNotification, householdsWithUnread, listNotifications, markNotificationsRead } from "@/core/notifications";
+import { countUnreadNotifications, getNotification, householdsWithUnread, listNotifications, markNotificationsRead, requestTestPush } from "@/core/notifications";
 import { completeSetup, getSetupStatus } from "@/core/setup";
 import { changePassword, completePasswordReset, getMe, register, updateMe } from "@/core/users";
 import { api, type HttpDeps } from "./api";
@@ -136,6 +136,11 @@ export const coreRouter = api.core.router({
     remove: api.core.devices.remove.handler(({ input, context }) =>
       removeDevice(requiredActor(context.actor), input.deviceId, { now: context.deps.now(), clientIp: context.clientIp }),
     ),
+    setPushToken: api.core.devices.setPushToken.handler(({ input, context }) =>
+      setPushToken(requiredActor(context.actor), input.token, { pushEnabled: context.deps.config.push === "expo", now: context.deps.now() }),
+    ),
+    clearPushToken: api.core.devices.clearPushToken.handler(({ context }) => clearPushToken(requiredActor(context.actor), { now: context.deps.now() })),
+    testPush: api.core.devices.testPush.handler(({ input, context }) => requestTestPush(requiredActor(context.actor), input.deviceId, { now: context.deps.now() })),
   },
   apiKeys: {
     list: api.core.apiKeys.list.handler(({ context }) => listApiKeys(requiredActor(context.actor), { now: context.deps.now() })),
