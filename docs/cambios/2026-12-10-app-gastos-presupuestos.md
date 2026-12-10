@@ -1,6 +1,6 @@
 # Presupuestos de solo lectura en la aplicación
 
-- **Estado:** aplicado
+- **Estado:** aplicado (PR #43)
 
 ## Por qué
 
