@@ -57,6 +57,12 @@ const manifest: ServerModuleManifest = {
       event: "expenses.receiptScan.requested",
       handler: () => import("./server/receipt-scan-requests.service").then((m) => m.onReceiptScanRequested),
     },
+    // El núcleo borró un adjunto: si era el ticket de un gasto, se suelta el puntero para que
+    // «con ticket» deje de contarlo (docs/spec/02-gastos.md, apartado 9). Idempotente.
+    {
+      event: "core.attachment.deleted",
+      handler: () => import("./server/receipt-attachments.service").then((m) => m.onAttachmentDeleted),
+    },
   ],
   // TODO(expenses): el resto de `consumes`, el trabajo `expenses.receiptScans.purge` (hoy la respuesta
   // original de un escaneo se anula al leer otro ticket en el mismo hogar, `purgeRawResponses`

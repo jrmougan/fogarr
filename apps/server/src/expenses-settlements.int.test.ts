@@ -481,6 +481,61 @@ describe.skipIf(!integrationDatabaseAvailable())("gastos: liquidaciones, saldos 
       expect((await balancesView(home)).members.find((row) => row.memberId === home.m.ana)).toMatchObject({ balanceCents: -3000, pendingOutCents: 6000, projectedCents: 3000 });
       await assertInvariants(home);
     });
+
+    it("RF-GAS-35 CA4, RF-GAS-36 (una sola instantánea): mientras se confirman pagos pendientes, cada lectura de saldos ve el libro y lo pendiente del mismo instante; lo proyectado y el plan no cambian", async () => {
+      const home = await newHome("Saldos en una instantánea");
+      await owe(home, home.m.carlos, home.m.ana, 6000);
+      const ids: string[] = [];
+      for (let index = 0; index < 20; index += 1) ids.push(String((await settle(home, carlos, { toMemberId: home.m.ana, amountCents: 100 }))["id"]));
+      const projectedOf = (view: BalancesView) => Object.fromEntries(view.members.filter((row) => row.projectedCents !== 0).map((row) => [row.memberId, row.projectedCents]));
+      const before = await balancesView(home);
+      expect(projectedOf(before)).toEqual({ [home.m.ana]: 4000, [home.m.carlos]: -4000 });
+      expect(planOf(before)).toEqual([[home.m.carlos, home.m.ana, 4000]]);
+
+      // Confirmar un pendiente mueve el saldo y quita lo pendiente en la MISMA transacción: lo
+      // proyectado no cambia. Una lectura que mezclara dos instantes (libro antes, pendientes
+      // después, o al revés) contaría ese pago dos veces o ninguna.
+      let confirming = true;
+      const confirmAll = (async () => {
+        try {
+          for (const id of ids) expect((await act(home, ana, id, "confirm")).status).toBe(200);
+        } finally {
+          confirming = false;
+        }
+      })();
+      const views: BalancesView[] = [];
+      while (confirming) views.push(...(await Promise.all([balancesView(home), balancesView(home, carlos), balancesView(home, dani)])));
+      await confirmAll;
+      expect(views.length).toBeGreaterThan(0);
+      for (const view of views) {
+        expect(projectedOf(view)).toEqual({ [home.m.ana]: 4000, [home.m.carlos]: -4000 });
+        expect(planOf(view)).toEqual([[home.m.carlos, home.m.ana, 4000]]);
+        const carlosRow = view.members.find((row) => row.memberId === home.m.carlos);
+        // Lo confirmado y lo pendiente suman siempre los 20 pagos: ni dos veces ni ninguna.
+        expect((carlosRow?.balanceCents ?? 0) + 6000 + (carlosRow?.pendingOutCents ?? 0)).toBe(2000);
+        expect(view.members.reduce((total, row) => total + row.balanceCents, 0)).toBe(0);
+      }
+      expect(await balances(home)).toEqual({ [home.m.ana]: 4000, [home.m.carlos]: -4000 });
+      await assertInvariants(home);
+    });
+
+    it("RF-GAS-35 CA1 (libro que no cuadra): si los saldos no suman cero, la lectura de saldos responde 500 LEDGER_INCONSISTENT con su texto, no un error genérico ni un plan", async () => {
+      const home = await newHome("Libro corrupto");
+      await owe(home, home.m.carlos, home.m.ana, 1000);
+      // Solo una edición a mano de la base de datos puede romper el invariante 2 (§4.4).
+      const entry = await integrationDb()
+        .selectFrom("expenses_ledger_entry")
+        .innerJoin("expenses_ledger_account", "expenses_ledger_account.id", "expenses_ledger_entry.accountId")
+        .select("expenses_ledger_entry.id")
+        .where("expenses_ledger_entry.householdId", "=", home.id)
+        .where("expenses_ledger_account.memberId", "=", home.m.ana)
+        .executeTakeFirstOrThrow();
+      await integrationDb().updateTable("expenses_ledger_entry").set({ amountCents: 1001 }).where("id", "=", entry.id).execute();
+      const reply = await ana.get(home.E("/balances"));
+      expect(reply.status, reply.text).toBe(500);
+      expect(reply.json).toMatchObject({ code: "LEDGER_INCONSISTENT", message: expect.stringContaining("no cuadran") });
+      expect(reply.text).not.toContain("1001");
+    });
   });
 
   describe("editar, cancelar y anular", () => {

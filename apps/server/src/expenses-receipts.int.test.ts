@@ -1327,4 +1327,122 @@ describe.skipIf(!integrationDatabaseAvailable())("gastos: ticket y OCR (PostgreS
       expect((await carlos.get(home.E(`/expenses/${expenseId}`))).json?.["pendingReceiptReview"]).toMatchObject({ scanId });
     });
   });
+
+  // ------------------------------------------------------------------ Ticket borrado en el núcleo
+
+  describe("ticket cuyo adjunto se borra (`core.attachment.deleted`)", () => {
+    const deliveriesOf = (home: Home, event: string) =>
+      integrationDb().selectFrom("core_event_outbox").selectAll().where("householdId", "=", home.id).where("event", "=", event).orderBy("createdAt").execute();
+    /** Ejecuta aquí mismo (como el trabajador) las entregas pendientes de `event` para Gastos y las retira. */
+    async function runEvent(home: Home, event: string): Promise<number> {
+      const job = deps.jobs.jobs.find((candidate) => candidate.name === `event.${event}.expenses`);
+      if (!job) throw new Error(`Gastos no consume ${event}`);
+      const rows = await deliveriesOf(home, event);
+      for (const row of rows) {
+        const data = { deliveryId: row.id, householdId: home.id, event: row.event, payload: row.payload, actorKind: row.actorKind, actorMemberId: row.actorMemberId, occurredAt: row.occurredAt.toISOString() };
+        await (await job.handler())(data, { id: createId(), attempt: 1, signal: new AbortController().signal, now: new Date() });
+        await integrationDb().deleteFrom("core_event_outbox").where("id", "=", row.id).execute();
+      }
+      return rows.length;
+    }
+    /** Una entrega de `core.attachment.deleted` hecha a mano (repetida, o de un borrado que no ocurrió). */
+    async function deliverDeleted(householdId: string, attachmentId: string): Promise<void> {
+      const job = deps.jobs.jobs.find((candidate) => candidate.name === "event.core.attachment.deleted.expenses");
+      if (!job) throw new Error("Gastos no consume core.attachment.deleted");
+      const data = { deliveryId: createId(), householdId, event: "core.attachment.deleted", payload: { attachmentId, refs: [] }, actorKind: "user", actorMemberId: null, occurredAt: new Date().toISOString() };
+      await (await job.handler())(data, { id: createId(), attempt: 1, signal: new AbortController().signal, now: new Date() });
+    }
+    const removeAttachment = (user: User, home: Home, attachmentId: string) => user.send("DELETE", H(home.id, `/attachments/${attachmentId}`));
+    const rowOf = (expenseId: string) => integrationDb().selectFrom("expenses_expense").select(["receiptAttachmentId", "updatedAt"]).where("id", "=", expenseId).executeTakeFirstOrThrow();
+    const ids = async (home: Home, query: string) => (((await ana.get(home.E(`/expenses${query}`))).json?.["items"] ?? []) as Array<{ id: string }>).map((item) => item.id).sort();
+
+    it("RF-GAS-07 («con ticket»), RF-GAS-32 (CA2): al borrar el adjunto del ticket, el gasto lo suelta (también repetido) y deja de contar como «con ticket» salvo por su desglose, que se conserva", async () => {
+      const home = await newHome("Ticket borrado");
+      const imageOnly = await upload(ana, home);
+      const withLines = await upload(ana, home);
+      const make = async (description: string, receipt: Record<string, unknown>) => {
+        const reply = await ana.send("POST", home.E("/expenses"), { description, amountCents: 500, receipt });
+        expect(reply.status, reply.text).toBe(201);
+        return String(reply.json?.["id"]);
+      };
+      const onlyImage = await make("Solo foto", { attachmentId: imageOnly });
+      const imageAndLines = await make("Foto y líneas", { attachmentId: withLines, lines: [line("Algo", 500)] });
+      expect(await ids(home, "?hasReceipt=true")).toEqual([onlyImage, imageAndLines].sort());
+
+      for (const attachmentId of [imageOnly, withLines]) expect((await removeAttachment(ana, home, attachmentId)).status).toBeLessThan(300);
+      // El borrado no espera a Gastos: lo hace el trabajo del evento, después.
+      expect((await rowOf(onlyImage)).receiptAttachmentId).toBe(imageOnly);
+      const before = await rowOf(onlyImage);
+
+      expect(await runEvent(home, "core.attachment.deleted")).toBe(2);
+      const after = await rowOf(onlyImage);
+      expect(after.receiptAttachmentId).toBeNull();
+      expect(after.updatedAt.getTime()).toBeGreaterThan(before.updatedAt.getTime());
+      expect(await ids(home, "?hasReceipt=true")).toEqual([imageAndLines]);
+      expect(await ids(home, "?hasReceipt=false")).toEqual([onlyImage]);
+      const detail = await ana.get(home.E(`/expenses/${imageAndLines}`));
+      expect(detail.json).toMatchObject({ receiptAttachmentId: null, receiptLineCount: 1 });
+      expect(linesOf(detail.json).map((item) => item.description)).toEqual(["Algo"]);
+
+      // Entrega repetida («al menos una vez»): no cambia nada, tampoco `updatedAt`.
+      await deliverDeleted(home.id, imageOnly);
+      expect(await rowOf(onlyImage)).toEqual(after);
+    });
+
+    it("RF-GAS-75 (CA2): si la foto se borra antes de leerla en segundo plano, la petición se cierra sin llamar al proveedor ni avisar; si ya se leyó, la revisión deja de ofrecerse", async () => {
+      const home = await newHome("Ticket borrado antes de leer");
+      const putReceipt = (expenseId: string, attachmentId: string) =>
+        carlos.send("PUT", home.E(`/expenses/${expenseId}/receipt`), { attachmentId, replacesAttachmentId: null, scanInBackground: true });
+      const offline = async (description: string) => {
+        const created = await carlos.send("POST", home.E("/expenses"), { id: createId(), description, amountCents: 1425 });
+        expect(created.status, created.text).toBe(201);
+        const expenseId = String(created.json?.["id"]);
+        const attachmentId = await upload(carlos, home);
+        expect((await putReceipt(expenseId, attachmentId)).status).toBe(200);
+        return { expenseId, attachmentId };
+      };
+      const requests = () => integrationDb().selectFrom("expenses_receipt_scan_request").select(["expenseId", "status", "skipReason"]).where("householdId", "=", home.id).execute();
+
+      // Leída y pendiente de revisar; después se borra la foto.
+      const read = await offline("Leída");
+      expect(await runEvent(home, "expenses.receiptScan.requested")).toBe(1);
+      expect((await carlos.get(home.E(`/expenses/${read.expenseId}`))).json?.["pendingReceiptReview"]).not.toBeNull();
+      hits.length = 0;
+      const noticesBefore = (await integrationDb().selectFrom("core_notification").select("id").where("householdId", "=", home.id).execute()).length;
+
+      // Sin leer todavía; se borra la foto antes de que llegue el trabajo de lectura.
+      const unread = await offline("Sin leer");
+      for (const attachmentId of [read.attachmentId, unread.attachmentId]) expect((await removeAttachment(carlos, home, attachmentId)).status).toBeLessThan(300);
+      expect(await runEvent(home, "core.attachment.deleted")).toBe(2);
+      expect(await requests()).toEqual(
+        expect.arrayContaining([
+          { expenseId: read.expenseId, status: "DONE", skipReason: null },
+          { expenseId: unread.expenseId, status: "SKIPPED", skipReason: "ATTACHMENT_MISSING" },
+        ]),
+      );
+      expect(await runEvent(home, "expenses.receiptScan.requested")).toBe(1);
+      expect(hits).toHaveLength(0);
+      expect((await integrationDb().selectFrom("core_notification").select("id").where("householdId", "=", home.id).execute()).length).toBe(noticesBefore);
+      expect((await carlos.get(home.E(`/expenses/${read.expenseId}`))).json).toMatchObject({ receiptAttachmentId: null, pendingReceiptReview: null });
+    });
+
+    it("RNF-NUC-01 (ticket borrado): la entrega en otro hogar no toca nada, y un adjunto que sigue vivo no se suelta", async () => {
+      const home = await newHome("Ticket borrado aislado");
+      const other = await newHome("Otro hogar del borrado");
+      const attachmentId = await upload(ana, home);
+      const created = await ana.send("POST", home.E("/expenses"), { description: "Con foto", amountCents: 500, receipt: { attachmentId } });
+      const expenseId = String(created.json?.["id"]);
+
+      // Un evento con el adjunto aún vivo (no debería existir): no se suelta.
+      await deliverDeleted(home.id, attachmentId);
+      expect((await rowOf(expenseId)).receiptAttachmentId).toBe(attachmentId);
+
+      expect((await removeAttachment(ana, home, attachmentId)).status).toBeLessThan(300);
+      // La misma entrega con el hogar cambiado: el cliente acotado no ve el gasto.
+      await deliverDeleted(other.id, attachmentId);
+      expect((await rowOf(expenseId)).receiptAttachmentId).toBe(attachmentId);
+      expect(await runEvent(home, "core.attachment.deleted")).toBe(1);
+      expect((await rowOf(expenseId)).receiptAttachmentId).toBeNull();
+    });
+  });
 });

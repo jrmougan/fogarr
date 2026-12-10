@@ -235,6 +235,23 @@ describe("tenantDb: escrituras", () => {
     ]);
     expect(queries[1]?.parameters).toEqual(["l1", "x", "h9"]);
   });
+
+  it("`transaction()` admite aislamiento y solo lectura; anidada, se une a la exterior", async () => {
+    const { db, queries } = scoped("h9");
+    await db.transaction(
+      async (trx) => {
+        await trx.selectFrom("lists_list").select("id").execute();
+        await trx.transaction((inner) => inner.selectFrom("lists_item").select("id").execute(), { isolationLevel: "serializable" });
+      },
+      { isolationLevel: "repeatable read", accessMode: "read only" },
+    );
+    expect(queries.map((query) => query.sql)).toEqual([
+      "begin isolation level repeatable read, read only",
+      `select "id" from (select * from "lists_list" where "householdId" = $1) as "lists_list"`,
+      `select "id" from (select * from "lists_item" where "householdId" = $1) as "lists_item"`,
+      "commit",
+    ]);
+  });
 });
 
 describe("tenantDb: falla en cerrado", () => {

@@ -364,6 +364,16 @@ export async function openStream(ctx: HouseholdContext, attachmentId: string, va
 }
 
 /**
+ * ¿El adjunto ya no está vivo en ESTE hogar (borrado, purgado o de otro hogar)? Para los
+ * suscriptores de `core.attachment.deleted`, que no tienen `HouseholdContext`: un módulo no
+ * lee `core_attachment` (02-arquitectura-modular.md, apartado 4.5, regla 2) y lo pregunta aquí.
+ */
+export async function isAttachmentGone(source: { db: TenantDb }, attachmentId: string): Promise<boolean> {
+  const row = await source.db.selectFrom("core_attachment").select("id").where("id", "=", attachmentId).where("deletedAt", "is", null).executeTakeFirst();
+  return row === undefined;
+}
+
+/**
  * Abre un adjunto SIN miembro, para un trabajo de la cola o un suscriptor de eventos (que no
  * tienen `HouseholdContext`, docs/decisiones/0012-trabajos-de-hogar.md). Solo abre un adjunto
  * de ESE hogar (cliente acotado) que siga ENLAZADO a la entidad que se nombra, con ese papel:

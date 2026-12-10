@@ -20,7 +20,7 @@ export interface RecordedQuery {
 
 export interface RecordingDb {
   db: Kysely<DB>;
-  /** Consultas ejecutadas, en orden (incluye `begin`, `commit` y `rollback`). */
+  /** Consultas ejecutadas, en orden (incluye `begin` con sus opciones, `commit` y `rollback`). */
   queries: RecordedQuery[];
   /** Filas que devolverá la siguiente consulta (una entrada por consulta). */
   respondWith(rows: unknown[]): void;
@@ -46,8 +46,10 @@ export function createRecordingDb(): RecordingDb {
     async acquireConnection() {
       return connection;
     },
-    async beginTransaction() {
-      mark("begin");
+    async beginTransaction(_connection, settings) {
+      // Con opciones, se anotan como las escribiría PostgreSQL: `begin isolation level …, read only`.
+      const modes = [settings.isolationLevel && `isolation level ${settings.isolationLevel}`, settings.accessMode].filter(Boolean);
+      mark(modes.length > 0 ? `begin ${modes.join(", ")}` : "begin");
     },
     async commitTransaction() {
       mark("commit");

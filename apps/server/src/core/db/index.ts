@@ -2,7 +2,7 @@
 // El Kysely SIN acotar no se exporta aquí: está en `@/core/db/root`, que solo pueden
 // importar `core/**` y `scripts/**` (regla de dependency-cruiser).
 export type { DB } from "./schema";
-export { tenantDb, type TenantDatabase, type TenantDb } from "./tenant";
+export { tenantDb, type TenantDatabase, type TenantDb, type TenantTransactionOptions } from "./tenant";
 export { TenantScopeError } from "./tenant-plugin";
 export {
   ALL_TABLES,

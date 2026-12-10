@@ -131,7 +131,8 @@
       "EXPORT_TOO_LARGE": "Hay demasiados gastos para una sola exportación: acota las fechas",
       "RECEIPT_CONFLICT": "El gasto ya tiene otra foto del ticket: alguien la cambió mientras tanto. Descarta esta o cámbiala desde el detalle.",
       "RECEIPT_EXPENSE_MISSING": "El gasto de esta foto no está en el servidor (¿se envió el gasto?). Envía antes el gasto y reintenta.",
-      "RECEIPT_TARGET_INVALID": "No se sabe a qué gasto va esta foto. Descártala y hazla desde el detalle del gasto."
+      "RECEIPT_TARGET_INVALID": "No se sabe a qué gasto va esta foto. Descártala y hazla desde el detalle del gasto.",
+      "LEDGER_INCONSISTENT": "Los saldos del hogar no cuadran y no se puede calcular quién paga a quién. Avisa al administrador del servidor."
     },
     "activity": {
       "expense": {
