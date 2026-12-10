@@ -302,7 +302,8 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   60 s y al volver a la ventana, sin tiempo real), bandeja en `/h/{id}/notifications` y
   punto en el selector de hogares. Retención de 90 días en `core.maintenance.cleanup`.
   ÚNICO aviso que se emite: «nuevo miembro» a `OWNER` y `ADMIN` al unirse alguien por
-  invitación (RF-NUC-48); ningún módulo llama a `notify`. Faltan: correo
+  invitación (RF-NUC-48). De los módulos, Gastos (liquidaciones y «Ticket listo para
+  revisar» / «No se ha podido leer el ticket», éstos también por push). Faltan: correo
   (RF-NUC-92), preferencias (RF-NUC-94; `core_notification_preference` no se lee), horas de
   silencio, la hoja desplegable de la campana (hoy es un enlace a la página) y los demás
   avisos del núcleo (dependen de recordatorios, exportaciones y hogares efímeros). Cuatro
@@ -391,7 +392,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   solo existe `reset-password`).
 - Las migraciones de los módulos son mínimas (de una a tres tablas por módulo; Gastos
   tiene diecisiete); el resto de tablas de cada especificación está pendiente.
-- **Gastos** (`expenses`, API revisión 16 y, `setReceipt`, 19; `docs/cambios/2026-12-09-gastos-base.md`,
+- **Gastos** (`expenses`, API revisión 16, `setReceipt` 19 y lectura en segundo plano 20; `docs/cambios/2026-12-09-gastos-base.md`,
   `2026-12-10-gastos-liquidaciones.md`, `2026-12-10-gastos-ticket-ocr.md`,
   `2026-12-10-gastos-presupuestos-y-recurrentes.md` y `2026-12-10-gastos-csv-y-analitica.md`):
   existen en el servidor y en la web el alta, la edición y el borrado de gastos, el reparto
@@ -424,12 +425,23 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   pruebas NO llaman a ningún proveedor real ni hay proveedor «de prueba» en el servidor: se
   configura `openai-compatible` contra un servidor HTTP local (`expenses-receipts.int.test.ts`,
   `apps/web/e2e/support/fake-ocr-server.mjs`). NADIE ha probado un proveedor real. La
-  respuesta original se purga a los 30 días solo al hacer otra lectura en el hogar. Faltan:
+  respuesta original se purga a los 30 días solo al hacer otra lectura en el hogar.
+  **Lectura en segundo plano** (`docs/cambios/2026-12-10-gastos-ocr-al-volver.md`, API
+  revisión 20): `setReceipt` con `scanInBackground: true` (solo lo envía la cola de la
+  aplicación con una foto hecha SIN conexión) anota una fila en
+  `expenses_receipt_scan_request` (única por gasto y foto) y emite
+  `expenses.receiptScan.requested`, que consume el propio módulo
+  (`receipt-scan-requests.service.ts`, trabajo `event.expenses.receiptScan.requested.expenses`):
+  lee con `openStreamForJob` del núcleo, la misma cuota que `receipts.scan`, guarda la lectura
+  y avisa con `notifyFrom` SOLO a quien hizo la foto. `expense.pendingReceiptReview` (solo
+  para esa persona) lleva a la revisión (`/expenses/{id}/review` en web y aplicación);
+  guardar con el `scanId` o `receipts.dismissReview` la cierran. Sin OCR, nada. Seis
+  decisiones PENDIENTES DE CONFIRMAR en la propuesta. Faltan:
   el consumo por miembro y los avisos de presupuesto (RF-GAS-50, v1),
   el aviso de salud del OCR (RF-GAS-30 CA2, v1),
   «cerrar para liquidar» (RF-GAS-42, v1), el push y el correo de los
-  avisos y el resto de tipos de RF-GAS-60, las herramientas MCP, en la aplicación el ticket en cola SIN gasto, el OCR automático al
-  recuperar la conexión y la cámara propia (apartado «Aplicación») y la migración desde killbill. `SETTLING` lo respetan los servicios de Gastos (corta los gastos
+  avisos y el resto de tipos de RF-GAS-60, las herramientas MCP, en la aplicación el ticket en cola SIN gasto
+  y la cámara propia (apartado «Aplicación») y la migración desde killbill. `SETTLING` lo respetan los servicios de Gastos (corta los gastos
   y deja saldar), pero nadie puede fijarlo todavía. Las decisiones PENDIENTES DE CONFIRMAR
   están en las cinco propuestas; cada una vive en un solo sitio (`domain/policy.ts`,
   `domain/settlements.ts` o la tabla de permisos del descriptor).
@@ -524,9 +536,11 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   encola DETRÁS del alta con el destino `expenses.receipt` (`manifest.outbox.purposes`,
   datos en `input.target`), que al subirla llama a `expenses.expenses.setReceipt`
   (`offline: true`, compara con `replacesAttachmentId`: 409 `RECEIPT_CONFLICT` si otro lo
-  cambió; 404 → `FAILED` `RECEIPT_EXPENSE_MISSING`). El OCR NO se lanza solo al recuperar la
-  conexión ni hay «Ticket listo para revisar» (RF-GAS-75 CA2 cambiado, PENDIENTE DE
-  CONFIRMAR): se lee después desde el detalle. Miniatura y pantalla completa con
+  cambió; 404 → `FAILED` `RECEIPT_EXPENSE_MISSING`). La foto hecha SIN conexión y sin leer
+  va con `scanInBackground` (si el servidor tiene la revisión 20): el servidor la lee al
+  llegar y avisa «Ticket listo para revisar»; el aviso y «Ticket leído: revisar» del detalle
+  abren `/h/{id}/expenses/{expenseId}/review` (la edición con la lectura guardada, sin volver
+  a leer; «Descartar» llama a `receipts.dismissReview`). Miniatura y pantalla completa con
   `<AuthorizedImage>` (credencial en la cabecera, caché por servidor en `attachment-images/`,
   borrada al desvincular). Sin pantalla de cámara propia, PDF ni ticket en cola sin gasto. Las pantallas de Gastos (ticket incluido) tampoco se han abierto en ningún simulador. Solo se ha probado en un
   simulador de iOS (conexión, emparejamiento por el navegador y con código, revocación,
@@ -535,10 +549,11 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   `<AttachmentGallery>`, las pantallas de los módulos que no son Listas ni Gastos (son «Abrir en la web»),
   el idioma elegido por el usuario, los enlaces a la tienda y a la guía de actualización, y
   las decisiones pendientes de confirmar de su propuesta.
-- Trazabilidad: `pnpm spec:check` da 140 de 439 (67 del núcleo, cuyos 59 requisitos MVP
+- Trazabilidad: `pnpm spec:check` da 141 de 439 (67 del núcleo, cuyos 59 requisitos MVP
   tienen ya alguna prueba; los 52 MVP de Gastos y los 18 MVP de Listas, migración desde
-  killbill incluida, 2 v1 de Listas en la aplicación, RF-LIS-17 y 18, en parte, y 1 v1 de Gastos en la
-  aplicación, RF-GAS-75, en parte: sin «Editar» en «Pendientes» ni OCR automático). El informe cuenta
+  killbill incluida, 2 v1 de Listas en la aplicación, RF-LIS-17 y 18, en parte, y 2 v1 de
+  Gastos, en parte: RF-GAS-75 en la aplicación, sin «Editar» en «Pendientes», y RF-GAS-60,
+  solo los avisos de la lectura en segundo plano). El informe cuenta
   «tiene al menos una prueba»: la mayoría de esos requisitos están cubiertos solo en parte
   y sus pruebas lo dicen entre paréntesis en el título (`RF-NUC-24 (sin moneda): …`).
   Política de IA para contribuciones y formularios de incidencias: no existen; se añadirán

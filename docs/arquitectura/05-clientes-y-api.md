@@ -551,7 +551,7 @@ Funcionamiento de la cola:
 ### 6.5 Ejemplos que deben funcionar en v1
 
 - **Lista de la compra en el súper sin cobertura**: abrir la lista, marcar y desmarcar productos, añadir y renombrar elementos. Al salir, se sincroniza sola y la pareja ve los cambios.
-- **Ticket fotografiado sin cobertura**: la foto queda en cola como «Ticket pendiente»; al recuperar la conexión se sube, se lanza el OCR y el usuario recibe el aviso para revisarlo y repartirlo. **Hoy** (`docs/cambios/2026-12-10-app-gastos-ticket.md`, PENDIENTE DE CONFIRMAR): la foto queda en cola unida a su gasto, llega después de él una sola vez y se vincula; el OCR NO se lanza solo ni hay aviso: se lee después, con conexión, desde el detalle (`02-gastos.md`, RF-GAS-75 CA2).
+- **Ticket fotografiado sin cobertura**: la foto queda en la cola unida a su gasto («Ticket pendiente», con la foto local a la vista); al recuperar la conexión llega después del gasto, una sola vez, se vincula (`expenses.setReceipt` con `scanInBackground`, API revisión 20) y el servidor lanza el OCR en segundo plano (un trabajo de la cola de trabajos, nunca dentro de la petición); quien hizo la foto recibe el aviso «Ticket listo para revisar» (dentro de fogarr y push) y, al tocarlo, revisa la lectura guardada y reparte el gasto (`docs/spec/02-gastos.md` §6.6; `docs/cambios/2026-12-10-gastos-ocr-al-volver.md`). Falta el ticket en cola SIN gasto.
 - **Consulta**: ver sin conexión el último saldo, los últimos gastos, la ficha de un vehículo o una mascota ya visitados.
 
 ## 7. Monorepo y contrato de módulo

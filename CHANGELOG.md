@@ -12,6 +12,14 @@ sección **Migración**.
 
 ### Añadido
 
+- El ticket fotografiado sin cobertura se lee solo al volver la conexión: si el servidor
+  tiene la lectura de tickets configurada, la lee en segundo plano y te avisa con «Ticket
+  listo para revisar» (también en el móvil). Al tocar el aviso, o «Ticket leído: revisar» en
+  el detalle del gasto (en la aplicación y en la web), ves lo leído y eliges «Usar estos
+  datos» o «Descartar», sin volver a leerlo. Si no se puede leer, te avisa una vez y puedes
+  leerlo a mano o seguir sin lectura. Cuenta en el mismo límite de lecturas que «Leer
+  ticket». Requiere un servidor con la API revisión 20.
+
 - El ticket de un gasto en la aplicación móvil: haz la foto con la cámara o elígela de la
   galería al apuntar el gasto o después, desde su detalle. Sin cobertura también: la foto
   espera con su gasto, llega detrás de él una sola vez y queda unida a él; mientras tanto la
