@@ -461,6 +461,10 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
       "expenses.expenses.create": { description: "Intruso", amountCents: 999 },
       "expenses.expenses.update": { description: "Intruso", amountCents: 1 },
       "expenses.expenses.remove": {},
+      // Poner el ticket con un adjunto REAL de Casa A (RF-GAS-75 CA2, `setReceipt`).
+      get "expenses.expenses.setReceipt"() {
+        return { attachmentId: attachmentA, replacesAttachmentId: null };
+      },
       // Leer un ticket con un adjunto REAL de Casa A: para un miembro sería una lectura válida.
       get "expenses.receipts.scan"() {
         return { attachmentId: attachmentA };
