@@ -40,6 +40,7 @@ import {
   receiptLineListSchema,
   receiptScanInputSchema,
   receiptScanSchema,
+  receiptSetInputSchema,
   recurringSeriesListSchema,
   recurringSeriesSchema,
   removedSchema,
@@ -132,6 +133,7 @@ const SETTLEMENT_INPUT_ERRORS = {
 const SETTLEMENT_NOT_PENDING = { status: 409, message: "La liquidación ya está resuelta" } as const;
 const SETTLEMENT_NOT_CONFIRMED = { status: 409, message: "Solo se puede anular una liquidación confirmada" } as const;
 const EXPENSE_CONFLICT = { status: 409, message: "El gasto ha cambiado desde que se cargó" } as const;
+const RECEIPT_CONFLICT = { status: 409, message: "El gasto ya tiene otra imagen de ticket" } as const;
 
 export const expensesContract = {
   expenses: {
@@ -165,6 +167,16 @@ export const expensesContract = {
       .route({ method: "DELETE", path: householdRoute("/expenses/expenses/{expenseId}"), summary: "Borra un gasto con sus partes y su asiento" })
       .input(expenseParams)
       .output(removedSchema),
+    // Vincula la imagen del ticket a un gasto ya creado, comparando con la que el cliente
+    // creía que había (RF-GAS-75 CA2). Es la que usa la cola de la aplicación tras subir la
+    // foto de un gasto encolado: repetirla con el mismo adjunto no cambia nada. Mismos
+    // permisos que editar el gasto.
+    setReceipt: base
+      .meta({ module: "expenses", permission: "expenses.expense.updateOwn", since: 19, offline: true })
+      .errors({ RECEIPT_ATTACHMENT_INVALID: EXPENSE_INPUT_ERRORS.RECEIPT_ATTACHMENT_INVALID, RECEIPT_CONFLICT })
+      .route({ method: "PUT", path: householdRoute("/expenses/expenses/{expenseId}/receipt"), summary: "Pone o sustituye la imagen del ticket de un gasto" })
+      .input(expenseParams.extend(receiptSetInputSchema.shape))
+      .output(expenseSchema),
     receiptLines: base
       .meta({ module: "expenses", permission: "expenses.expense.read", since: 14 })
       .route({ method: "GET", path: householdRoute("/expenses/expenses/{expenseId}/receipt-lines"), summary: "Desglose del ticket de un gasto, por posición, con sus asignados" })

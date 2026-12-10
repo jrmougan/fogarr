@@ -6,6 +6,12 @@ Dentro de `/api/v1` solo se admiten cambios aditivos (`docs/arquitectura/05-clie
 
 Cola de escrituras de la aplicación (`docs/cambios/2026-12-10-app-adjuntos-y-cola.md`). El contrato no cambia: `createApiClient` acepta un contexto por llamada (`ApiCallContext { idempotencyKey? }`) que envía `Idempotency-Key` solo en esa petición; exporta `IDEMPOTENCY_KEY_HEADER`, `IDEMPOTENT_REPLAYED_HEADER` e `isOfflineProcedure(path)`. Sin contexto, el cliente se comporta igual que antes.
 
+## Revisión 19 (sin publicar)
+
+Ticket de Gastos en la aplicación (RF-GAS-75 CA2; `docs/cambios/2026-12-10-app-gastos-ticket.md`).
+
+- `expenses.expenses.setReceipt` — `PUT /api/v1/households/{householdId}/expenses/expenses/{expenseId}/receipt` (`expenses.expense.updateOwn`; el gasto de otro miembro exige `expenses.expense.update`; `offline: true`): `{ attachmentId, replacesAttachmentId: id | null }` → el gasto (detalle). Compara y sustituye: si el ticket ya es `attachmentId`, devuelve el gasto sin cambiar nada (se puede repetir, también sin `Idempotency-Key`); si el ticket actual no es `replacesAttachmentId`, 409 `RECEIPT_CONFLICT` con `data.receiptAttachmentId`. El adjunto se enlaza con rol `receipt` y el anterior se desenlaza; emite `expenses.expense.updated`. Errores: 404 (gasto inexistente o de otro hogar), 422 `RECEIPT_ATTACHMENT_INVALID` (adjunto ajeno, borrado o que no es imagen), 409 `HOUSEHOLD_NOT_WRITABLE`, 403. No devuelve secretos.
+
 ## Revisión 18 (sin publicar)
 
 Avisos push nativos (RF-NUC-91; `docs/cambios/2026-12-10-app-notificaciones-y-push.md`). Ninguna ruta devuelve nunca el *token* push.

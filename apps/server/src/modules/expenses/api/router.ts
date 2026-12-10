@@ -4,7 +4,7 @@ import { getBalances } from "../server/balances.service";
 import { listBudgets, removeBudget, setBudget } from "../server/budgets.service";
 import { createCategory, duplicateCategory, listCategories, removeCategory, reorderCategories, updateCategory } from "../server/categories.service";
 import { exportCsv } from "../server/exports.service";
-import { createExpense, getExpense, getReceiptLines, listExpenses, removeExpense, updateExpense } from "../server/expenses.service";
+import { createExpense, getExpense, getReceiptLines, listExpenses, removeExpense, setExpenseReceipt, updateExpense } from "../server/expenses.service";
 import { importExpenses } from "../server/imports.service";
 import { getOcrStatus, getScan, scanReceipt } from "../server/receipt-scans.service";
 import { endSeries, getSeries, listSeries } from "../server/recurring.service";
@@ -21,6 +21,7 @@ export const expensesRouter = api.expenses.router({
     get: api.expenses.expenses.get.handler(({ input, context }) => getExpense(context.ctx, input, context.t)),
     update: api.expenses.expenses.update.handler(({ input, context }) => updateExpense(context.ctx, input, context.t)),
     remove: api.expenses.expenses.remove.handler(({ input, context }) => removeExpense(context.ctx, input)),
+    setReceipt: api.expenses.expenses.setReceipt.handler(({ input, context }) => setExpenseReceipt(context.ctx, input, context.t)),
     receiptLines: api.expenses.expenses.receiptLines.handler(({ input, context }) => getReceiptLines(context.ctx, input)),
   },
   receipts: {
