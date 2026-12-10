@@ -12,7 +12,8 @@
     "typecheck": "tsc --noEmit",
     "test": "jest",
     "doctor": "expo-doctor",
-    "config:check": "expo config --type public > /dev/null"
+    "config:check": "expo config --type public > /dev/null",
+    "test:int": "jest -c jest.int.config.js"
   },
   "dependencies": {
     "@fogarr/api": "workspace:*",
@@ -26,8 +27,11 @@
     "expo": "catalog:",
     "expo-application": "catalog:",
     "expo-build-properties": "catalog:",
+    "expo-camera": "catalog:",
     "expo-constants": "catalog:",
+    "expo-crypto": "catalog:",
     "expo-dev-client": "catalog:",
+    "expo-device": "catalog:",
     "expo-linking": "catalog:",
     "expo-localization": "catalog:",
     "expo-router": "catalog:",
@@ -36,6 +40,7 @@
     "expo-sqlite": "catalog:",
     "expo-status-bar": "catalog:",
     "expo-system-ui": "catalog:",
+    "expo-web-browser": "catalog:",
     "lucide-react-native": "catalog:",
     "react": "catalog:",
     "react-native": "catalog:",

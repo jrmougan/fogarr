@@ -1,9 +1,10 @@
 import { Redirect } from "expo-router";
 import { useConnection } from "@/core/auth";
 
-// Redirige según el estado: sin servidor → conexión; con servidor → hogares.
-// TODO(mobile/auth): tercer estado «conectado pero sin emparejar» → (connect)/pair.
+// Redirige según el estado: leyendo el almacén seguro → nada; sin emparejar → conexión;
+// emparejado → hogares (las pantallas de `(app)` se ocupan del bloqueo por versión).
 export default function Index() {
-  const { serverUrl } = useConnection();
-  return <Redirect href={serverUrl ? "/households" : "/server"} />;
+  const { status } = useConnection();
+  if (status === "loading") return null;
+  return <Redirect href={status === "paired" ? "/households" : "/server"} />;
 }

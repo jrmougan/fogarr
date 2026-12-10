@@ -1,7 +1,7 @@
 import { describe, expect, it } from "@jest/globals";
-import { isLocalHost, normalizeServerUrl } from "./server-url";
+import { isLocalHost, normalizeServerUrl, webUrl } from "./server-url";
 
-describe("normalizeServerUrl", () => {
+describe("RF-NUC-152: normalizeServerUrl", () => {
   it("añade https, quita la barra final y admite subruta", () => {
     expect(normalizeServerUrl(" casa.ejemplo.org/ ")).toEqual({
       ok: true,
@@ -50,5 +50,18 @@ describe("isLocalHost", () => {
     expect(isLocalHost("[fd12:3456::1]")).toBe(true);
     expect(isLocalHost("fe80::1")).toBe(true);
     expect(isLocalHost("ejemplo.org")).toBe(false);
+  });
+});
+
+describe("RF-NUC-159: «Abrir en la web»", () => {
+  it("abre la misma ruta en la web del servidor emparejado", () => {
+    expect(webUrl("https://casa.ejemplo.org", "/h/abc123/lists")).toBe("https://casa.ejemplo.org/h/abc123/lists");
+    expect(webUrl("https://ejemplo.org/fogarr/", "/account")).toBe("https://ejemplo.org/fogarr/account");
+  });
+
+  it("una ruta extraña se sustituye por la raíz: nunca lleva a otro sitio ni lleva parámetros", () => {
+    for (const path of ["//malo.example/x", "/h/x?token=1", "/h/x#f", "/../admin", "javascript:alert(1)", "", "h/x", "/h/ x"]) {
+      expect(webUrl("https://casa.ejemplo.org", path)).toBe("https://casa.ejemplo.org/");
+    }
   });
 });

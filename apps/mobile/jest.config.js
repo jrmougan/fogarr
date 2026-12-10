@@ -1,7 +1,9 @@
 // Pruebas de la aplicación con jest-expo. No necesitan servidor ni emulador.
+// Las de integración (`*.int.test.ts`, contra un servidor real) van aparte: `jest.int.config.js`.
 module.exports = {
   preset: "jest-expo",
   testMatch: ["<rootDir>/src/**/*.test.ts", "<rootDir>/src/**/*.test.tsx"],
+  testPathIgnorePatterns: ["/node_modules/", "\\.int\\.test\\.tsx?$"],
   moduleNameMapper: { "^@/(.*)$": "<rootDir>/src/$1" },
   // oRPC se publica como ESM (`.mjs`): se transforma con Babel igual que el resto.
   transform: { "\\.mjs$": "babel-jest" },

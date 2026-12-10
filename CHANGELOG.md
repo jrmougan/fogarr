@@ -12,6 +12,15 @@ sección **Migración**.
 
 ### Añadido
 
+- Aplicación móvil (primer corte): se conecta a tu servidor (HTTPS; `http://` solo en la
+  red local y con aviso), comprueba que las versiones son compatibles y, si no, lo dice en
+  una pantalla bloqueante; se vincula iniciando sesión en el navegador, escaneando el QR de
+  «Dispositivos» o tecleando su código; guarda la credencial en el almacén seguro del
+  sistema y la renueva sola; si revocas el dispositivo desde la web, borra lo que tenía y
+  vuelve a la pantalla de conexión. Enseña tus hogares, las pestañas de los módulos
+  activos y un panel mínimo; lo que aún no tiene pantalla se abre en la web. El hogar de
+  muestra desaparece.
+
 - Listas: listas de la compra, de tareas, de equipaje, de deseos y genéricas, compartidas
   con el hogar o privadas (una lista privada no la ve nadie más, tampoco quien administra el
   hogar, y no deja rastro en la actividad). Se añade escribiendo y pulsando Intro, con la
@@ -33,6 +42,8 @@ sección **Migración**.
 
 ### Cambiado
 
+- La aplicación exige un servidor con la revisión 7 de la API o posterior (la del
+  emparejamiento de dispositivos).
 - Gastos: la paleta de colores de categoría es ahora la de killbill y el registro de iconos
   incluye todos los suyos; `pets`, `vehicle` y `home` cambian de color.
 - Gastos: la huella de la importación de CSV se calcula con el concepto sin colapsar sus

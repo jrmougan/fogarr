@@ -207,7 +207,7 @@ export function createApiQueryUtils(client: ApiClient): ApiQueryUtils;   // @orp
 ```
 
 - **Web**: `apps/web/src/core/api.ts` crea el cliente con `baseUrl: "/api/v1"` (mismo origen: la cookie de sesión viaja sola), la cabecera `Accept-Language` con el idioma resuelto y `X-Fogarr-Client: web/<versión>`. Ante un 401 vacía la caché y navega a `/login`. `src/main.tsx` crea el `QueryClient`, las utilidades de consulta (`createApiQueryUtils`, sobre `createTanstackQueryUtils` de `@orpc/tanstack-query`) y las pasa al `ApiProvider` y al contexto del enrutador, para que los `loader` de las rutas precarguen las mismas consultas que usan los *hooks*.
-- **Aplicación**: `apps/mobile/src/core/api.ts` lo crea con la URL del servidor emparejado, la cabecera `Authorization` con el *token* de acceso y un `fetch` que renueva el *token* al recibir 401 (apartado 4).
+- **Aplicación**: `apps/mobile/src/core/api/` lo crea con la URL del servidor emparejado, `X-Fogarr-Client`, `Accept-Language` y un `fetch` (`createDeviceAuth`, en `apps/mobile/src/core/auth/device-auth.ts`) que pone la cabecera `Authorization` con el *token* de acceso, lo renueva al recibir 401 y trata la revocación (apartado 4). Las piezas sin React Native (cliente, credencial, emparejamiento) se prueban también contra el servidor real compilado (`pnpm --filter @fogarr/mobile test:int`).
 - Los *hooks* compartidos no crean clientes: los obtienen de un contexto (`ApiProvider` de `@fogarr/core/client`) que cada aplicación provee. Así el mismo *hook* funciona en web y en aplicación.
 - Un paquete de módulo no puede importar `@fogarr/api` (sería una dependencia circular: `@fogarr/api` compone los módulos). Por eso cada módulo obtiene **su rebanada** del cliente, tipada con su propio contrato, mediante `useApiSlice` de `@fogarr/core/client`:
 
@@ -299,7 +299,7 @@ La aplicación envía en todas las peticiones `X-Fogarr-Client: mobile/1.6.0 (io
 
 ### 3.4 Política de soporte
 
-- **La aplicación soporta servidores publicados en los últimos 12 meses** (`MIN_SERVER_REVISION` no sube antes). El `CHANGELOG.md` de cada versión de la aplicación indica el servidor mínimo.
+- **La aplicación soporta servidores publicados en los últimos 12 meses** (`MIN_SERVER_REVISION` no sube antes). Hoy vale 7, la revisión del emparejamiento: ningún servidor anterior se publicó y con ellos la aplicación no podría ni vincularse (pendiente de confirmar, `docs/cambios/2026-12-10-app-conexion-y-emparejamiento.md`). El `CHANGELOG.md` de cada versión de la aplicación indica el servidor mínimo.
 - **El servidor acepta cualquier aplicación de la misma versión mayor de API**; `MIN_CLIENT_REVISION` solo sube por un fallo de seguridad.
 - La web no entra en esta política: va en la misma imagen que el servidor y siempre es de su misma versión.
 - **Versiones independientes**: el servidor y la aplicación tienen cada uno su SemVer y su etiqueta de git (`v1.4.2` y `mobile-v1.6.0`). Lo que los relaciona es la revisión de la API, no el número de versión.
@@ -346,7 +346,7 @@ aplicación                          navegador del sistema                 servi
 **B. Con código QR desde una sesión web ya abierta** (el flujo más cómodo: no hay que teclear ni la dirección)
 
 1. En la web, `/account/devices` → «Añadir dispositivo» muestra un QR con `fogarr://pair?server=<FOGARR_URL>&code=<código>` y el mismo código en texto (8 caracteres) para teclearlo a mano.
-2. La aplicación lo escanea (`expo-camera`), llama a `/api/v1/meta` de ese servidor, muestra «Vas a conectarte a *Casa* (casa.ejemplo.org) como *Ana*» y, al confirmar, envía `POST /api/v1/devices/token { grant: "pairing_code", code, device: { name, platform, ... } }`.
+2. La aplicación lo escanea (`expo-camera`), llama a `/api/v1/meta` de ese servidor, muestra «Vas a conectarte a *Casa*» con su dirección (casa.ejemplo.org) y, al confirmar, envía `POST /api/v1/devices/token { grant: "pairing_code", code, device: { name, platform, ... } }`. El nombre del usuario llega en la respuesta del canje: se enseña después («Conectado como *Ana*»). El QR no entra en la navegación: lo recoge `+native-intent` (enlace abierto por otra aplicación) o la pantalla de escaneo, y la pantalla `pair` pide la confirmación.
 3. El código es de un solo uso, caduca a los 5 minutos y lo genera un usuario autenticado; el punto de canje tiene límite de peticiones estricto.
 
 ### 4.3 Credenciales
@@ -361,6 +361,8 @@ aplicación                          navegador del sistema                 servi
 - No son JWT: cada petición consulta `core_device`, de modo que **la revocación es inmediata**.
 - **Rotación tolerante a fallos de red**: al renovar, el servidor conserva el *token* de refresco anterior como válido durante 60 segundos (por si la respuesta se perdió en un túnel). Presentar un *token* de refresco más antiguo que ese se considera robo: el dispositivo queda revocado.
 - La aplicación renueva de forma **serializada** (una sola renovación en curso; las demás peticiones esperan) cuando faltan menos de 5 minutos para caducar o al recibir 401.
+- **Respuesta perdida al renovar** (sin red o 5xx): la aplicación reintenta con el **mismo** *token* de refresco a 1, 3 y 8 segundos, sin pasar de 40 segundos desde el primer intento, para caber en la gracia de 60. Si se rinde, conserva las credenciales y sigue usando el *token* de acceso mientras no caduque. Un 401 al renovar (revocado o *token* desconocido) se trata como revocación (apartado 4.5).
+- **Flujo A en la aplicación**: el verificador y el `state` (32 bytes de `expo-crypto` cada uno) viven solo en memoria y caducan a los 10 minutos; la vuelta `fogarr://pair` se acepta una sola vez, con el `state` comparado en tiempo constante, y si llega por dos caminos (la sesión del navegador y el enlace del sistema en Android) los dos reciben el mismo canje. Una vuelta sin flujo en curso, con otro `state`, caducada o con parámetros de más (`server`) se ignora.
 
 ### 4.4 Almacenamiento en el dispositivo
 

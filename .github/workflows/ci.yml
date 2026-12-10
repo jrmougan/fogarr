@@ -115,6 +115,10 @@ jobs:
         run: pnpm --filter @fogarr/web exec playwright install --with-deps chromium
       # Compila web y servidor, arranca el servidor compilado sirviendo la web y la recorre.
       - run: pnpm test:e2e
+      # El código de conexión y credenciales de la aplicación (sin React Native) contra el
+      # servidor ya compilado: emparejamiento, renovación y revocación de verdad.
+      - name: La aplicación contra el servidor real
+        run: pnpm --filter @fogarr/mobile test:int
       - uses: actions/upload-artifact@v4
         if: failure()
         with:

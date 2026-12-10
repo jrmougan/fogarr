@@ -56,3 +56,16 @@ export function normalizeServerUrl(input: string): ServerUrlResult {
   const url = `${parsed.protocol}//${parsed.host}${path}`;
   return { ok: true, url, apiUrl: `${url}/api/v1`, insecureLocal: insecure };
 }
+
+/** Rutas de la web que la aplicación puede abrir: solo caracteres de ruta, sin `//` inicial. */
+const WEB_PATH = /^\/(?!\/)[A-Za-z0-9/_\-.~%]*$/;
+
+/**
+ * «Abrir en la web» (RF-NUC-159): la MISMA ruta en la web del servidor emparejado. Nunca
+ * lleva la credencial del dispositivo ni parámetros: una ruta que no tenga forma de ruta se
+ * sustituye por la raíz, así un enlace extraño no puede llevar a otro sitio.
+ */
+export function webUrl(serverUrl: string, path: string): string {
+  const safePath = WEB_PATH.test(path) && !path.split("/").includes("..") ? path : "/";
+  return `${serverUrl.replace(/\/+$/, "")}${safePath === "/" ? "/" : safePath}`;
+}

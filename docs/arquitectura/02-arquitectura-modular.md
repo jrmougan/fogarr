@@ -217,6 +217,7 @@ fogarr/
             │   ├── _layout.tsx     # proveedores: API, consultas, i18n, tema
             │   ├── index.tsx       # redirige según el estado (sin servidor / emparejado)
             │   ├── +not-found.tsx  # pantalla «Abrir en la web»
+            │   ├── +native-intent.tsx # enlaces fogarr://pair: al emparejamiento, sin pasar por la navegación
             │   ├── (connect)/      # server, scan, pair (destino de fogarr://pair), incompatible
             │   └── (app)/
             │       ├── _layout.tsx # exige dispositivo emparejado
@@ -229,8 +230,8 @@ fogarr/
             │           ├── calendar/  activity/  notifications/
             │           └── expenses/  lists/  pets/  vehicles/  maintenance/
             ├── core/
-            │   ├── api.ts          # cliente tipado con credencial de dispositivo y renovación
-            │   ├── auth/           # conexión, emparejamiento, almacén seguro, tokens
+            │   ├── api/            # cliente tipado con credencial de dispositivo y X-Fogarr-Client
+            │   ├── auth/           # conexión, emparejamiento (PKCE, QR), almacén seguro, credencial y renovación
             │   ├── compat/         # negociación de versiones con /api/v1/meta
             │   ├── db/             # expo-sqlite: apertura, capa SQL tipada, migraciones locales versionadas, kv
             │   ├── outbox/         # cola de escrituras

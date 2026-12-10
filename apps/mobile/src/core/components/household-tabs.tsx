@@ -1,19 +1,23 @@
-import { Tabs } from "expo-router";
+import { Tabs, useLocalSearchParams } from "expo-router";
 import { useTranslations } from "use-intl";
-import { moduleTabs, useMobileRegistry } from "@/core/household";
+import { useHousehold } from "@fogarr/core/client";
+import { moduleTabs, useMobileRegistry, visibleModuleTabs } from "@/core/household";
 import { Icon, useTheme } from "@/ui";
 
 /**
- * Carcasa del hogar: pestañas GENERADAS desde los descriptores del registro de módulos
- * de la aplicación. Añadir un módulo al registro añade su pestaña; quitarlo la oculta.
- *
- * TODO(mobile): ocultar los módulos inactivos en el hogar o sin permiso (`useHousehold`),
- * pasar a «Más» los que no caben y listar ahí los módulos sin pantallas nativas.
+ * Carcasa del hogar: pestañas GENERADAS desde los descriptores del registro de módulos de la
+ * aplicación, y solo las de los módulos ACTIVOS en el hogar para los que el miembro tiene
+ * permiso (`households.get`). Mientras no se sabe, solo se ve «Inicio». Los módulos activos
+ * que la aplicación no tiene se listan en el panel y se abren en la web.
+ * PENDIENTE: «Más» cuando no quepan las pestañas.
  */
 export default function HouseholdTabs() {
   const t = useTranslations();
   const { colors } = useTheme();
+  const { householdId } = useLocalSearchParams<{ householdId: string }>();
+  const { data } = useHousehold(householdId);
   const tabs = moduleTabs(useMobileRegistry());
+  const visible = new Set(visibleModuleTabs(tabs, data ?? null).map((tab) => tab.routeName));
   return (
     <Tabs
       screenOptions={{
@@ -27,7 +31,8 @@ export default function HouseholdTabs() {
       <Tabs.Screen
         name="index"
         options={{
-          title: t("core.nav.home"),
+          title: data?.name ?? t("core.nav.home"),
+          tabBarLabel: t("core.nav.home"),
           tabBarIcon: ({ color, size }) => <Icon name="House" color={color} size={size} />,
         }}
       />
@@ -37,6 +42,8 @@ export default function HouseholdTabs() {
           name={tab.routeName}
           options={{
             title: t(tab.labelKey),
+            // `href: null` oculta la pestaña: módulo inactivo, sin permiso o aún sin saberlo.
+            ...(visible.has(tab.routeName) ? {} : { href: null }),
             tabBarIcon: ({ color, size }) => <Icon name={tab.icon} color={color} size={size} />,
           }}
         />

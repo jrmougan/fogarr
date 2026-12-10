@@ -13,7 +13,9 @@ export type ProbeResult =
 /**
  * Comprueba que en la dirección hay un servidor de fogarr compatible, con el MISMO
  * cliente tipado que usa el resto de la aplicación.
- * TODO(mobile/compat): pantalla de bloqueo `(connect)/incompatible` y revisión periódica.
+ * El bloqueo lo decide `@/core/auth` (`blocked`) y lo enseña `(connect)/incompatible`; se
+ * comprueba al conectar, al emparejar y en cada arranque, y un 426 lo activa en cualquier
+ * momento. TODO(mobile/compat): revisión periódica con la aplicación abierta.
  */
 export async function probeServer(apiUrl: string, fetchImpl?: typeof fetch): Promise<ProbeResult> {
   const client = createApiClient({ baseUrl: apiUrl, headers: clientHeaders, ...(fetchImpl ? { fetch: fetchImpl } : {}) });
