@@ -309,6 +309,24 @@ describe("RF-GAS-75 (CA2, ticket tras el gasto): orden y espera de una escritura
     expect(sent[0]?.key).toBe(sent[1]?.key);
   });
 
+  it("marca `waited` en lo que tuvo que esperar (fallo pasajero o detrás de otra de su hogar) y no en lo que salió a la primera", async () => {
+    const { outbox, sent, script, upload, advance, local } = setup();
+    const expense = await create(outbox);
+    const receipt = await upload("h1", "expenses.receipt");
+    const other = await upload("h2", "expenses.receipt");
+    expect(local.outbox.get(receipt.id)?.waited).toBe(false);
+    // El sistema dice «conectado», pero el servidor no responde: el gasto falla y su ticket espera.
+    script.push(new TypeError("Network request failed"));
+    await outbox.flush();
+    expect(local.outbox.get(expense.id)).toMatchObject({ waited: true, attempts: 1 });
+    expect(local.outbox.get(receipt.id)).toMatchObject({ waited: true, attempts: 0 });
+    // El de otro hogar salió a la primera.
+    expect(sent.map((item) => item.id)).toEqual([expense.id, other.id]);
+    advance(BASE_RETRY_DELAY_MS * 2);
+    await outbox.flush();
+    expect(local.outbox.list()).toEqual([]);
+  });
+
   it("`waitFor` entrega la respuesta del servidor; una escritura detrás de otra bloqueada se avisa como pasajera", async () => {
     const local = createLocalDatabase(memoryDriver());
     const outbox = createOutbox({

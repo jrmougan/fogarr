@@ -9,7 +9,7 @@ import type { Expense } from "@fogarr/module-expenses/domain/types";
 import { pickPhoto, type PhotoSource } from "@/core/attachments";
 import { AuthorizedImage } from "@/core/components";
 import { Button, Card, Chip, Text, useTheme } from "@/ui";
-import { useBackgroundScanSupported, usePendingReceipts, useReceiptAttach } from "../data/hooks";
+import { backgroundScanFor, useBackgroundScanSupported, usePendingReceipts, useReceiptAttach } from "../data/hooks";
 import { useMoney } from "./format";
 
 /**
@@ -58,8 +58,9 @@ export function ReceiptCard({
     try {
       const picked = await pickPhoto(source);
       if (picked.status === "denied") setProblem("denied");
-      // Sin conexión, el servidor la lee al llegar y avisa para revisarla (RF-GAS-75 CA2).
-      if (picked.status === "picked") await attach.attach(expense, picked.file, { scanInBackground: !online && backgroundScan });
+      // Sin conexión, o si su envío no sale a la primera, el servidor la lee al llegar y avisa
+      // para revisarla (RF-GAS-75 CA2).
+      if (picked.status === "picked") await attach.attach(expense, picked.file, { backgroundScan: backgroundScanFor(backgroundScan, online) });
     } catch {
       setProblem("failed");
     } finally {

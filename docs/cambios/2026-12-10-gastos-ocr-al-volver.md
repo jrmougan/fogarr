@@ -19,8 +19,9 @@ cobertura se lea solo y se avise para revisarlo. Es el criterio de salida de la 
 ## Alcance
 
 - **Contrato** (revisión 20, aditivo):
-  - `setReceipt` admite `scanInBackground?: boolean`. La aplicación lo pone solo si la foto se
-    hizo sin conexión y no se leyó.
+  - `setReceipt` admite `scanInBackground?: boolean`. La aplicación lo pone solo para una foto sin
+    leer hecha sin conexión, o con conexión según el sistema pero cuyo envío tuvo que esperar
+    en la cola; lo decide AL ENVIAR `setReceipt` (marca `waited` de la cola local).
   - El gasto trae `pendingReceiptReview: { scanId, status, createdAt } | null` (solo al leer UN
     gasto y solo para quien hizo la foto).
   - `expenses.receipts.dismissReview` (`POST …/receipt-scans/{scanId}/dismiss`): «Descartar»;
@@ -54,7 +55,10 @@ cobertura se lea solo y se avise para revisarlo. Es el criterio de salida de la 
 
 ## Decisiones pendientes de confirmar
 
-1. Solo se lee sola la foto hecha SIN conexión; con conexión y sin leerla, no.
+1. Solo se lee sola la foto sin leer hecha SIN conexión o cuyo envío no salió a la primera
+   (la cola marca `waited` si una escritura falla de forma pasajera o espera detrás de otra:
+   `expo-network` puede decir «conectado» con el servidor inalcanzable). Con envío a la
+   primera, no. (Ajustado tras probarlo en el simulador.)
 2. Si la lectura falla (`FAILED`, `EMPTY` o cuota agotada) se avisa una vez «No se ha podido
    leer el ticket» y el aviso abre el detalle, donde sigue «Leer ticket». Sin reintento
    posterior por cuota.

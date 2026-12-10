@@ -239,7 +239,7 @@ export const receiptSetInputSchema = z.object({
   attachmentId: idSchema,
   replacesAttachmentId: idSchema.nullable(),
   /**
-   * @since 20 La foto se hizo SIN conexión y nadie la ha leído: si la instancia lee tickets, el
+   * @since 20 La foto no se ha leído y llegó por la cola sin conexión (o tras esperar en ella): si la instancia lee tickets, el
    * servidor la lee en segundo plano y avisa a quien la hizo para revisarla (RF-GAS-75 CA2). Se
    * ignora si el ticket ya era este adjunto o si ese adjunto ya tiene una lectura.
    */

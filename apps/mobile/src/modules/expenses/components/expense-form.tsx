@@ -20,7 +20,7 @@ import type { UploadFile } from "@/core/attachments";
 import { Field } from "@/core/components";
 import { useOutbox } from "@/core/outbox";
 import { Button, Card, Chip, Text, useTheme } from "@/ui";
-import { useBackgroundScanSupported, useExpenseCreate, useReceiptAttach, type ExpenseFormData } from "../data/hooks";
+import { backgroundScanFor, useBackgroundScanSupported, useExpenseCreate, useReceiptAttach, type ExpenseFormData } from "../data/hooks";
 import { canCreateExpense, isPersonal } from "../data/view";
 import { errorInfo, errorMessage } from "./errors";
 import { useMoney } from "./format";
@@ -269,8 +269,11 @@ export function ExpenseForm({ householdId, data, expense, online, onDone, onRelo
       setSaving(true);
       try {
         const input = { ...expenseCreateInput(fields, { id: clientId, amountCents, split }), id: clientId, ...(receipt ? { receipt } : {}) };
-        // La foto hecha sin conexión se lee sola al llegar y se avisa para revisarla (RF-GAS-75 CA2).
-        await create.create(input, { description: fields.description.trim(), amount: money(amountCents, currency) }, pendingPhoto, { scanInBackground: pendingPhoto !== null && !online && backgroundScan });
+        // La foto sin leer se lee sola al llegar si se hizo sin conexión o si su envío no sale a
+        // la primera, y se avisa para revisarla (RF-GAS-75 CA2).
+        await create.create(input, { description: fields.description.trim(), amount: money(amountCents, currency) }, pendingPhoto, {
+          backgroundScan: pendingPhoto ? backgroundScanFor(backgroundScan, online) : null,
+        });
         onDone();
       } catch (error) {
         setFailure({ message: errorMessage(t, error), conflict: false });

@@ -34,6 +34,7 @@ function entry(overrides: Partial<OutboxEntry> = {}): OutboxEntry {
     lastErrorCode: null,
     lastErrorStatus: null,
     nextAttemptAt: null,
+    waited: false,
     createdAt: "2026-12-10T10:00:00.000Z",
     updatedAt: null,
     ...overrides,

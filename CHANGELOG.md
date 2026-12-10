@@ -12,7 +12,8 @@ sección **Migración**.
 
 ### Añadido
 
-- El ticket fotografiado sin cobertura se lee solo al volver la conexión: si el servidor
+- El ticket fotografiado sin cobertura (o cuando el servidor no responde aunque el móvil diga
+  que hay red) se lee solo al volver la conexión: si el servidor
   tiene la lectura de tickets configurada, la lee en segundo plano y te avisa con «Ticket
   listo para revisar» (también en el móvil). Al tocar el aviso, o «Ticket leído: revisar» en
   el detalle del gasto (en la aplicación y en la web), ves lo leído y eliges «Usar estos

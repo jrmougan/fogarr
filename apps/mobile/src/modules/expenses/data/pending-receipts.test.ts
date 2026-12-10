@@ -39,6 +39,7 @@ function receiptEntry(overrides: Partial<OutboxEntry> = {}): OutboxEntry {
     lastErrorCode: null,
     lastErrorStatus: null,
     nextAttemptAt: null,
+    waited: false,
     createdAt: "2026-12-10T10:00:00.000Z",
     updatedAt: null,
     ...overrides,
@@ -70,6 +71,17 @@ describe("RF-GAS-75 (CA2): el ticket en la cola", () => {
     const odd = receiptEntry({ input: { householdId: "h1", target: { expenseId: "e1", replacesAttachmentId: null, scanInBackground: "sí" } } });
     expect(setReceiptInput(odd, "att_3")).not.toHaveProperty("scanInBackground");
     expect(setReceiptInput(receiptEntry(), "att_3")).not.toHaveProperty("scanInBackground");
+  });
+
+  it("con conexión según el sistema (`scanIfDelayed`), se pide la lectura solo si el envío tuvo que esperar", () => {
+    const online = (waited: boolean) => receiptEntry({ waited, input: { householdId: "h1", target: { expenseId: "e1", replacesAttachmentId: null, scanIfDelayed: true } } });
+    expect(receiptTargetOf(online(false))).toEqual({ expenseId: "e1", replacesAttachmentId: null, scanIfDelayed: true });
+    // Salió a la primera: el flujo de siempre, sin lectura automática.
+    expect(setReceiptInput(online(false), "att_3")).not.toHaveProperty("scanInBackground");
+    // Servidor inalcanzable con la red «conectada»: esperó en la cola, así que se lee al llegar.
+    expect(setReceiptInput(online(true), "att_3")).toMatchObject({ scanInBackground: true });
+    // Sin ninguna marca (servidor anterior a la revisión 20 o foto ya leída), nunca.
+    expect(setReceiptInput(receiptEntry({ waited: true }), "att_3")).not.toHaveProperty("scanInBackground");
   });
 
   it("pinta por gasto el último ticket encolado de su hogar, con su foto local y si falló o espera", () => {

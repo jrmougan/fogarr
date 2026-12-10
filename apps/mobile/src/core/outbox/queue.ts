@@ -204,6 +204,7 @@ export function createOutbox(options: OutboxOptions): Outbox {
       if (listed.status !== "PENDING" || blocked.has(listed.householdId)) {
         if (listed.status === "PENDING") {
           result.waiting += 1;
+          if (!listed.waited) safely(() => table.markWaited(listed.id), undefined);
           // Detrás de otra que no ha salido: quien la espera no se queda colgado.
           settle(listed.id, { error: new OutboxWaitError("transient", "QUEUED_BEHIND", 0) });
         }
@@ -212,6 +213,7 @@ export function createOutbox(options: OutboxOptions): Outbox {
       if (!force && listed.nextAttemptAt && Date.parse(listed.nextAttemptAt) > now()) {
         blocked.add(listed.householdId);
         result.waiting += 1;
+        if (!listed.waited) safely(() => table.markWaited(listed.id), undefined);
         settle(listed.id, { error: new OutboxWaitError("transient", "QUEUED_BEHIND", 0) });
         continue;
       }

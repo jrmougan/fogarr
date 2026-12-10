@@ -51,6 +51,8 @@ export interface OutboxEntry {
   lastErrorStatus: number | null;
   /** ISO 8601: no se reintenta antes (espera creciente o `Retry-After`). */
   nextAttemptAt: string | null;
+  /** Tuvo que esperar: falló de forma pasajera o quedó detrás de otra de su hogar que no salía. */
+  waited: boolean;
   createdAt: string;
   updatedAt: string | null;
 }
@@ -71,6 +73,7 @@ interface OutboxRow {
   last_error_code: string | null;
   last_error_status: number | null;
   next_attempt_at: string | null;
+  waited: number;
   created_at: string;
   updated_at: string | null;
 }
@@ -91,6 +94,7 @@ const toEntry = (row: OutboxRow): OutboxEntry => ({
   lastErrorCode: row.last_error_code,
   lastErrorStatus: row.last_error_status,
   nextAttemptAt: row.next_attempt_at,
+  waited: row.waited === 1,
   createdAt: row.created_at,
   updatedAt: row.updated_at,
 });
@@ -167,9 +171,13 @@ export function outboxTable(db: SqlDriver) {
     markRetry(id: string, failure: { code: string; status: number; nextAttemptAt: string; at: string }): void {
       db.runSync(
         `UPDATE outbox SET status = 'PENDING', attempts = attempts + 1, last_error_code = ?, last_error_status = ?,
-           next_attempt_at = ?, updated_at = ? WHERE id = ?`,
+           next_attempt_at = ?, waited = 1, updated_at = ? WHERE id = ?`,
         [failure.code, failure.status, failure.nextAttemptAt, failure.at, id],
       );
+    },
+    /** Quedó esperando detrás de otra escritura de su hogar que no salía. */
+    markWaited(id: string): void {
+      db.runSync("UPDATE outbox SET waited = 1 WHERE id = ? AND waited = 0", [id]);
     },
     /** Fallo definitivo: no se reintenta sola; aparece en «Pendientes». */
     markFailed(id: string, errorCode: string, status: number | null = null, at: string | null = null): void {

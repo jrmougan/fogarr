@@ -13,6 +13,8 @@ const created: Array<{ input: Record<string, unknown>; label: unknown; photo: un
 const updated: Array<Record<string, unknown>> = [];
 const mockAttached: unknown[] = [];
 jest.mock("../data/hooks", () => ({
+  // La regla real: sin conexión «offline», con conexión «ifDelayed».
+  backgroundScanFor: (supported: boolean, online: boolean) => (supported ? (online ? "ifDelayed" : "offline") : null),
   useExpenseCreate: () => ({
     available: true,
     create: async (input: Record<string, unknown>, label: unknown, photo: unknown, options: unknown) => {
@@ -203,10 +205,10 @@ describe("formulario de gasto (aplicación)", () => {
     // El gasto no lleva el adjunto (aún no existe): lo vincula la subida al llegar.
     expect(created[0]?.input).not.toHaveProperty("receipt");
     // Hecha sin conexión y sin leer: el servidor la leerá al llegar y avisará para revisarla.
-    expect(created[0]?.options).toEqual({ scanInBackground: true });
+    expect(created[0]?.options).toEqual({ backgroundScan: "offline" });
   });
 
-  it("RF-GAS-75 CA2: con conexión, una foto que no se leyó NO pide lectura en segundo plano", async () => {
+  it("RF-GAS-75 CA2: con conexión, una foto que no se leyó pide la lectura solo si su envío no sale a la primera", async () => {
     created.length = 0;
     await render(<ExpenseForm householdId="h1" data={{ ...data, ocrEnabled: false }} online onDone={() => undefined} />, { wrapper });
     await fireEvent.press(screen.getByTestId("receipt-camera"));
@@ -214,7 +216,7 @@ describe("formulario de gasto (aplicación)", () => {
     await fireEvent.press(screen.getByTestId("expense-save"));
     expect(created).toHaveLength(1);
     expect(created[0]?.photo).toEqual(MOCK_PHOTO);
-    expect(created[0]?.options).toEqual({ scanInBackground: false });
+    expect(created[0]?.options).toEqual({ backgroundScan: "ifDelayed" });
   });
 
   it("RF-GAS-75 CA2: la revisión de un ticket leído en segundo plano abre «Ticket detectado» con la lectura guardada (sin volver a leer); «Usar estos datos» y guardar la envía con su `scanId` y `expectedUpdatedAt`", async () => {
