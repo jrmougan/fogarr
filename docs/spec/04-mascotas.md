@@ -641,7 +641,7 @@ Consultas, mutaciones y lógica de formularios viven aquí, sin interfaz, y las 
 | Implementación del contrato | `apps/server/src/modules/pets/api/router.ts` |
 | Herramientas MCP | `apps/server/src/modules/pets/mcp/tools.ts` |
 | Páginas (`*-page.tsx`), componentes, widgets y manifiesto de la web | `apps/web/src/modules/pets/{pages,components,widgets}/` y `manifest.ts` (ficheros finos de ruta y guarda de módulo `route.tsx` en `apps/web/src/routes/_app/h/$householdId/pets/`) |
-| Pantallas (`*-screen.tsx`), componentes, widgets y manifiesto de la aplicación | `apps/mobile/src/modules/pets/{screens,components,widgets}/` y `manifest.ts` (ficheros finos en `apps/mobile/src/app/(app)/h/[householdId]/pets/`) |
+| Pantallas (`*-screen.tsx`), componentes, widgets y manifiesto de la aplicación | `apps/mobile/src/modules/pets/{screens,components,widgets}/` y `manifest.ts` (ficheros finos en `apps/mobile/src/app/(app)/h/[householdId]/(tabs)/pets/`) |
 | Esquema (migraciones SQL) | `apps/server/migrations/pets/` |
 
 El componente equivalente lleva el mismo nombre en los dos clientes (`PetCard`, `TodayList`, `DoseCheckbox`). En el resto del documento, `domain/…` se refiere al paquete compartido, `server/…` al servidor y `@/core/<servicio>` a `apps/server/src/core/<servicio>`; en la web y en la aplicación, `@/ui` y `@/core` son los de cada cliente (`apps/web/src` y `apps/mobile/src`).

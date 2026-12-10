@@ -23,6 +23,7 @@
     "@fogarr/module-maintenance": "workspace:*",
     "@fogarr/module-pets": "workspace:*",
     "@fogarr/module-vehicles": "workspace:*",
+    "@formatjs/intl-pluralrules": "catalog:",
     "@tanstack/react-query": "catalog:",
     "expo": "catalog:",
     "expo-application": "catalog:",

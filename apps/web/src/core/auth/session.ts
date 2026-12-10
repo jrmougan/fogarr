@@ -46,6 +46,25 @@ export function markSetupDone(context: SessionContext): void {
   resetSession(context);
 }
 
+/**
+ * Tras un inicio de sesión correcto: olvida lo leído antes y comprueba que la cookie ha
+ * quedado guardada preguntando por la sesión (`GET /api/v1/me`).
+ *  - `ok`: hay sesión;
+ *  - `sessionNotKept`: el servidor aceptó los datos, pero la siguiente petición llega sin
+ *    sesión (401). Pasa cuando el navegador descarta la cookie `Secure` por `http://`, p. ej.
+ *    Safari o el simulador de iOS con `http://localhost` sin `FOGARR_INSECURE_COOKIES=true`;
+ *    sin esta comprobación, la web volvía a `/login` y se quedaba en «Entrando…»;
+ *  - `unavailable`: no se ha podido preguntar (sin red, 5xx).
+ */
+export async function confirmSession(context: SessionContext): Promise<"ok" | "sessionNotKept" | "unavailable"> {
+  resetSession(context);
+  try {
+    return (await loadSession(context)) ? "ok" : "sessionNotKept";
+  } catch {
+    return "unavailable";
+  }
+}
+
 /** Olvida todo lo leído con la sesión anterior (al entrar, al salir y ante un 401). */
 export function resetSession(context: SessionContext): void {
   const setupKey = context.api.core.setup.status.queryOptions({ input: {} }).queryKey;

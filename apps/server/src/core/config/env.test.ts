@@ -209,13 +209,17 @@ describe("autenticación: secreto derivado y cookies", () => {
     expect(toAuthEnv(loadEnv({ ...base, FOGARR_URL: "http://192.168.1.20:3000", FOGARR_INSECURE_COOKIES: "true" })).secureCookies).toBe(false);
   });
 
-  it("avisa de una URL http sin FOGARR_INSECURE_COOKIES, salvo en la propia máquina", () => {
+  it("avisa de una URL http sin FOGARR_INSECURE_COOKIES; en la propia máquina, solo por Safari", () => {
     const warning = (FOGARR_URL: string, FOGARR_INSECURE_COOKIES = false) => insecureUrlWarning({ FOGARR_URL, FOGARR_INSECURE_COOKIES });
-    expect(warning("http://192.168.1.20:3000")).toContain("FOGARR_INSECURE_COOKIES");
+    expect(warning("http://192.168.1.20:3000")).toContain("FOGARR_INSECURE_COOKIES=true");
+    expect(warning("http://192.168.1.20:3000")).not.toContain("Safari");
     expect(warning("http://192.168.1.20:3000", true)).toBeNull();
     expect(warning("https://casa.ejemplo.org")).toBeNull();
-    expect(warning("http://localhost:5173")).toBeNull();
-    expect(warning("http://127.0.0.1:3000")).toBeNull();
+    // Safari y el simulador de iOS descartan la cookie Secure también en localhost.
+    for (const url of ["http://localhost:5173", "http://127.0.0.1:3000", "http://[::1]:3000"]) {
+      expect(warning(url)).toMatch(/Safari.*simulador de iOS.*FOGARR_INSECURE_COOKIES=true/);
+      expect(warning(url, true)).toBeNull();
+    }
   });
 });
 

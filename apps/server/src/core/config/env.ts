@@ -474,13 +474,23 @@ export function toAuthEnv(env: Env): AuthEnv {
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
 /**
- * Aviso de arranque: con una `FOGARR_URL` http que no es la propia máquina y sin
- * `FOGARR_INSECURE_COOKIES=true`, el navegador descarta la cookie de sesión (lleva
- * `Secure`) y nadie puede iniciar sesión. Devuelve el texto del aviso, o `null`.
+ * Aviso de arranque: con una `FOGARR_URL` http y sin `FOGARR_INSECURE_COOKIES=true`, la
+ * cookie de sesión lleva `Secure`. Si la URL no es la propia máquina, todos los navegadores
+ * la descartan y nadie puede iniciar sesión. En `localhost`, Chrome y Firefox la aceptan
+ * (lo tratan como contexto seguro), pero Safari y WebKit —también el navegador del simulador
+ * de iOS, el que abre el emparejamiento de la aplicación— la descartan: el inicio de sesión
+ * responde bien y la siguiente petición llega sin sesión. Devuelve el texto del aviso, o `null`.
  */
 export function insecureUrlWarning(env: Pick<Env, "FOGARR_URL" | "FOGARR_INSECURE_COOKIES">): string | null {
   const url = new URL(env.FOGARR_URL);
-  if (url.protocol === "https:" || env.FOGARR_INSECURE_COOKIES || LOOPBACK_HOSTS.has(url.hostname)) return null;
+  if (url.protocol === "https:" || env.FOGARR_INSECURE_COOKIES) return null;
+  if (LOOPBACK_HOSTS.has(url.hostname)) {
+    return (
+      "FOGARR_URL es http:// en esta máquina y la cookie de sesión lleva Secure: Chrome y Firefox la aceptan, " +
+      "pero Safari (también el del simulador de iOS, que usa el emparejamiento de la aplicación) la descarta y " +
+      "no se puede iniciar sesión. Para usar Safari o el simulador de iOS, define FOGARR_INSECURE_COOKIES=true"
+    );
+  }
   return (
     "FOGARR_URL es http:// y la cookie de sesión lleva Secure: los navegadores la descartarán y no se podrá " +
     "iniciar sesión. Usa HTTPS o, solo en una red local, define FOGARR_INSECURE_COOKIES=true"

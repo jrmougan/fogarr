@@ -5,17 +5,18 @@ import { useTranslations } from "use-intl";
 import { PASSWORD_MAX_LENGTH } from "@fogarr/core/contract";
 import { useServerMeta } from "@fogarr/core/client";
 import { api } from "@/core/api";
-import { resetSession, signIn, type SignInResult } from "@/core/auth";
+import { confirmSession, signIn, type SignInResult } from "@/core/auth";
 import { Button, Card, TextField } from "@/ui";
 import { LocaleSelect } from "./locale-select";
 import { ThemeSelect } from "./theme-select";
 
-type Failure = Exclude<SignInResult, { ok: true }>["reason"];
+type Failure = Exclude<SignInResult, { ok: true }>["reason"] | "sessionNotKept";
 
 const FAILURE_KEYS = {
   invalid: "core.auth.invalidCredentials",
   rateLimited: "core.auth.tooManyAttempts",
   unavailable: "core.server.unreachable",
+  sessionNotKept: "core.auth.sessionNotKept",
 } as const satisfies Record<Failure, string>;
 
 /**
@@ -44,7 +45,14 @@ export function LoginPage({ redirectTo }: { redirectTo: string | null }) {
       setPassword("");
       return;
     }
-    resetSession({ queryClient, api });
+    // Sin comprobarlo, una cookie descartada por el navegador devolvía a esta pantalla con
+    // el botón en «Entrando…» para siempre.
+    const session = await confirmSession({ queryClient, api });
+    if (session !== "ok") {
+      setPending(false);
+      setFailure(session);
+      return;
+    }
     // `redirectTo` ya está validado como ruta interna (`safeRedirect`).
     await navigate({ href: redirectTo ?? "/", replace: true });
   }

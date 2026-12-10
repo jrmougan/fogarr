@@ -225,10 +225,12 @@ fogarr/
             │       ├── account/    # dispositivo, idioma, desvincular
             │       ├── pending/    # cola de escrituras («Pendientes»)
             │       └── h/[householdId]/
-            │           ├── _layout.tsx     # pestañas generadas desde descriptores + registro
-            │           ├── index.tsx       # panel del hogar
-            │           ├── calendar/  activity/  notifications/
-            │           └── expenses/  lists/  pets/  vehicles/  maintenance/
+            │           ├── _layout.tsx     # pila: las pestañas y, encima, lo que no es pestaña
+            │           ├── notifications.tsx  calendar/  activity/   # pantallas de pila (sin pestaña)
+            │           └── (tabs)/
+            │               ├── _layout.tsx # pestañas generadas desde descriptores + registro
+            │               ├── index.tsx   # panel del hogar
+            │               └── expenses/  lists/  pets/  vehicles/  maintenance/
             ├── core/
             │   ├── api/            # cliente tipado con credencial de dispositivo y X-Fogarr-Client
             │   ├── auth/           # conexión, emparejamiento (PKCE, QR), almacén seguro, credencial y renovación
@@ -307,7 +309,7 @@ export const Route = createFileRoute("/_app/h/$householdId/vehicles")({
   beforeLoad: ({ context }) => requireModule(context.household, "vehicles"),   // lanza notFound() si está inactivo
 });
 
-// apps/mobile/src/app/(app)/h/[householdId]/vehicles/[vehicleId]/index.tsx
+// apps/mobile/src/app/(app)/h/[householdId]/(tabs)/vehicles/[vehicleId]/index.tsx
 export { default } from "@/modules/vehicles/screens/vehicle-detail-screen";
 ```
 
@@ -619,7 +621,7 @@ Qué aporta un módulo en cada cliente:
 
 | | Web (`apps/web`) | Aplicación (`apps/mobile`) |
 |---|---|---|
-| Rutas | Ficheros finos en `src/routes/_app/h/$householdId/<id>/` y un `route.tsx` con la guarda de módulo | Ficheros finos en `src/app/(app)/h/[householdId]/<id>/` |
+| Rutas | Ficheros finos en `src/routes/_app/h/$householdId/<id>/` y un `route.tsx` con la guarda de módulo | Ficheros finos en `src/app/(app)/h/[householdId]/(tabs)/<id>/` |
 | Pantallas | `src/modules/<id>/pages/*-page.tsx` (exportación con nombre) | `src/modules/<id>/screens/*-screen.tsx` (`export default`) |
 | Componentes | `src/modules/<id>/components/` sobre `@/ui` (Radix + Tailwind) | `src/modules/<id>/components/` sobre `@/ui` (`StyleSheet` + *tokens*) |
 | Widgets del panel | `src/modules/<id>/widgets/`, registrados en `manifest.ts` | `src/modules/<id>/widgets/`, registrados en `manifest.ts` |
@@ -1132,7 +1134,7 @@ apps/mobile/src/modules/vehicles/          # APLICACIÓN
 ├── screens/                               # vehicle-list-screen.tsx, vehicle-detail-screen.tsx, …
 ├── components/
 └── widgets/
-apps/mobile/src/app/(app)/h/[householdId]/vehicles/  # ficheros finos de ruta
+apps/mobile/src/app/(app)/h/[householdId]/(tabs)/vehicles/  # ficheros finos de ruta
 ```
 
 Flujo de una escritura (web y aplicación, idéntico hasta la red): pantalla → *hook* compartido de `@fogarr/module-<id>/client` → cliente tipado del contrato → `POST /api/v1/...` → `@/core/http` (actor, hogar, módulo, permiso, validación) → `api/router.ts` → `server/*.service.ts` (reglas, transacción, llamadas al núcleo, `recordChange` si procede) → `server/*.repo.ts` y, en esa misma transacción, `emit(..., { tx })` → tras confirmar: `publish(...)`. En la aplicación, si el procedimiento es `offline: true` y no hay conexión, el *hook* aplica el cambio de forma optimista y lo deja en la cola de escrituras.

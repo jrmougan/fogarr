@@ -5,7 +5,7 @@ import { MIN_TOUCH_TARGET } from "@fogarr/core/tokens";
 import { useHousehold, useUnreadNotificationCount } from "@fogarr/core/client";
 import { moduleTabs, useMobileRegistry, visibleModuleTabs } from "@/core/household";
 import { badgeText } from "@/core/notifications";
-import { Icon, Text, useTheme } from "@/ui";
+import { Icon, Screen, Text, useTheme } from "@/ui";
 
 /** Campana de la cabecera: abre la bandeja del hogar y enseña cuántas hay sin leer (RF-NUC-90). */
 function NotificationsBell({ householdId }: { householdId: string }) {
@@ -35,18 +35,30 @@ function NotificationsBell({ householdId }: { householdId: string }) {
 /**
  * Carcasa del hogar: pestañas GENERADAS desde los descriptores del registro de módulos de la
  * aplicación, y solo las de los módulos ACTIVOS en el hogar para los que el miembro tiene
- * permiso (`households.get`). Mientras no se sabe, solo se ve «Inicio». Los módulos activos
- * que la aplicación no tiene se listan en el panel y se abren en la web.
- * La campana de la cabecera abre la bandeja (RF-NUC-90).
+ * permiso (`households.get`). Los módulos activos que la aplicación no tiene se listan en el
+ * panel y se abren en la web. La campana de la cabecera abre la bandeja (RF-NUC-90), que es
+ * una pantalla de la pila de encima (`household-stack.tsx`), no una pestaña.
+ *
+ * Las pestañas no se montan hasta conocer el hogar: expo-router 58 sustituye por «Inicio» una
+ * pestaña oculta que recibe el foco, así que, si se montaran con todo oculto, abrir
+ * `/h/{id}/expenses` (un enlace o un aviso tocado) acabaría en el panel. Si `households.get`
+ * falla, solo se ve «Inicio» (que explica el error).
  * PENDIENTE: «Más» cuando no quepan las pestañas.
  */
 export default function HouseholdTabs() {
   const t = useTranslations();
   const { colors } = useTheme();
   const { householdId } = useLocalSearchParams<{ householdId: string }>();
-  const { data } = useHousehold(householdId);
+  const { data, isPending } = useHousehold(householdId);
   const tabs = moduleTabs(useMobileRegistry());
   const visible = new Set(visibleModuleTabs(tabs, data ?? null).map((tab) => tab.routeName));
+  if (isPending) {
+    return (
+      <Screen>
+        <Text variant="muted">{t("common.loading")}</Text>
+      </Screen>
+    );
+  }
   return (
     <Tabs
       screenOptions={{
@@ -66,15 +78,13 @@ export default function HouseholdTabs() {
           tabBarIcon: ({ color, size }) => <Icon name="House" color={color} size={size} />,
         }}
       />
-      {/* La bandeja no es una pestaña: se abre desde la campana (y al tocar un aviso). */}
-      <Tabs.Screen name="notifications" options={{ title: t("core.notifications.title"), href: null }} />
       {tabs.map((tab) => (
         <Tabs.Screen
           key={tab.routeName}
           name={tab.routeName}
           options={{
             title: t(tab.labelKey),
-            // `href: null` oculta la pestaña: módulo inactivo, sin permiso o aún sin saberlo.
+            // `href: null` oculta la pestaña: módulo inactivo, sin permiso o sin datos del hogar.
             ...(visible.has(tab.routeName) ? {} : { href: null }),
             tabBarIcon: ({ color, size }) => <Icon name={tab.icon} color={color} size={size} />,
           }}

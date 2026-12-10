@@ -116,6 +116,11 @@ export function webOnlyModules(registry: MobileRegistry, household: HouseholdAcc
   return household.modules.filter((module) => module.enabled && module.id !== "core" && !registry.has(module.id));
 }
 
+/** Clave i18n del título de un widget: `expenses.balance` → `expenses.widget.balance`. */
+export function widgetTitleKey(moduleId: string, widgetId: string): string {
+  return `${moduleId}.widget.${widgetId.slice(moduleId.length + 1)}`;
+}
+
 /** Widgets del panel de los módulos activos en el hogar, por orden. */
 export function dashboardWidgets(registry: MobileRegistry, household: HouseholdAccess | null) {
   if (!household) return [];

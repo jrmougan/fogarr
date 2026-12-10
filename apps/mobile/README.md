@@ -18,13 +18,16 @@ código. Se conecta al servidor de cada usuario; no hay servidor central.
 - Credencial (`src/core/auth`): en `expo-secure-store`, renovación serializada, reintento con
   el mismo *token* si se pierde la respuesta, `DEVICE_REVOKED` borra todo lo local.
 - Hogares (`(app)/households`), panel y pestañas de los módulos activos del hogar
-  (`(app)/h/[householdId]`), cuenta (`(app)/account`, con «Desvincular este dispositivo») y
+  (`(app)/h/[householdId]/(tabs)`; la bandeja, `(app)/h/[householdId]/notifications`, es una
+  pantalla de la pila de encima, no una pestaña: expo-router 58 devuelve a «Inicio» una
+  pestaña oculta que recibe el foco), cuenta (`(app)/account`, con «Desvincular este dispositivo») y
   «Abrir en la web» para lo que no tiene pantalla nativa (navegador del sistema, sin
   credencial).
 
 ## Qué falta (TODO)
 
-Probarla en un simulador, un emulador o un móvil real; cola de escrituras, sincronización y
+Probarla en un emulador de Android y en un móvil real (en el simulador de iOS se han
+probado la conexión, el emparejamiento, la revocación y «Abrir en la web»); cola de escrituras, sincronización y
 réplicas (la base SQLite local no la abre nadie), notificaciones push, adjuntos, las
 pantallas de los módulos, el idioma elegido por el usuario, iconos definitivos (`assets/`) y
 la publicación en tiendas.
@@ -43,3 +46,15 @@ pnpm dev:mobile                          # Metro
 
 No se versionan `android/` ni `ios/`: se generan con `expo prebuild`. Los cambios nativos
 van en `app.config.ts` y en `plugins/`.
+
+## Probar con el simulador de iOS
+
+- El servidor de desarrollo con `FOGARR_URL=http://localhost:3000` (o `:5173`) necesita
+  `FOGARR_INSECURE_COOKIES=true`: el emparejamiento por el navegador abre Safari, y Safari
+  descarta en `localhost` la cookie de sesión con `Secure` (Chrome y Firefox la aceptan). Sin
+  ello, la web responde bien al iniciar sesión pero no queda dentro (el servidor lo avisa al
+  arrancar y la web lo explica).
+- Hermes, el motor JavaScript, no trae `Intl.PluralRules`: lo pone
+  `@formatjs/intl-pluralrules` (`src/core/i18n/intl-polyfills.ts`, con los datos de `es`,
+  `gl` y `en`). Tampoco trae `Intl.Locale`, `Intl.RelativeTimeFormat`, `Intl.ListFormat` ni
+  `Intl.DisplayNames`: no se usan; quien los use añade ahí su polyfill.

@@ -1,3 +1,5 @@
+// Primero: `Intl.PluralRules` para Hermes, antes de que nada formatee un mensaje.
+import "./intl-polyfills";
 import { useMemo, type ReactNode } from "react";
 import { getLocales } from "expo-localization";
 import { IntlProvider } from "use-intl";

@@ -3,7 +3,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { useTranslations } from "use-intl";
 import { useHousehold } from "@fogarr/core/client";
 import { openInBrowser, useConnection, webUrl } from "@/core/auth";
-import { dashboardWidgets, useMobileRegistry, webOnlyModules, type WidgetProps } from "@/core/household";
+import { dashboardWidgets, useMobileRegistry, webOnlyModules, widgetTitleKey, type WidgetProps } from "@/core/household";
 import { Button, Card, Screen, Text } from "@/ui";
 
 interface LoadedWidget {
@@ -32,8 +32,7 @@ export default function DashboardScreen() {
       declared.map(async ({ widget, manifest }) => {
         const load = manifest.widgets[widget.id];
         if (!load) return null;
-        const moduleId = manifest.descriptor.id;
-        return { id: widget.id, title: `${moduleId}.widget.${widget.id.slice(moduleId.length + 1)}`, Component: await load() };
+        return { id: widget.id, title: widgetTitleKey(manifest.descriptor.id, widget.id), Component: await load() };
       }),
     ).then((loaded) => {
       if (!cancelled) setWidgets(loaded.filter((item): item is LoadedWidget => item !== null));
