@@ -4,6 +4,7 @@ import { createId, isClientId } from "@fogarr/core/lib/ids";
 import { DEFAULT_CATEGORY_KEY, searchText } from "@fogarr/module-expenses/domain/categories";
 import { latestExpenseDate } from "@fogarr/module-expenses/domain/policy";
 import {
+  assertAssigneesParticipate,
   computeExpenseSplit,
   formatQuantity,
   parseQuantity,
@@ -12,7 +13,7 @@ import {
   type ExpenseSplitInput,
   type ReceiptLine,
 } from "@fogarr/module-expenses/domain/receipt";
-import { defaultSplit, MAX_AMOUNT_CENTS, SplitError, type SplitPart } from "@fogarr/module-expenses/domain/splits";
+import { defaultSplit, MAX_AMOUNT_CENTS, type SplitPart } from "@fogarr/module-expenses/domain/splits";
 import type { Expense, ExpenseCreateInput, ExpenseListInput, ExpenseListOutput, ExpenseUpdateInput, ReceiptInput, ReceiptLineOutput, ReceiptSetInput } from "@fogarr/module-expenses/domain/types";
 import { getAttachment, link, listFor, unlink } from "@/core/attachments";
 import { instantFromDb, toPage, type TenantDb } from "@/core/db";
@@ -248,17 +249,6 @@ async function writeReceiptLines(tx: TenantDb, expenseId: string, lines: readonl
   if (assignees.length > 0) await tx.insertInto("expenses_receipt_line_assignee").values(assignees).execute();
 }
 
-/**
- * Una línea solo se asigna a quien PARTICIPA en el gasto (RF-GAS-26 CA4), sea cual sea la
- * estrategia: nunca se anula la asignación en silencio ni se carga a otra persona.
- */
-function assertAssigneesParticipate(lines: readonly ReceiptLine[], parts: readonly { memberId: string }[]): void {
-  const participants = new Set(parts.map((part) => part.memberId));
-  if (lines.some((line) => line.assigneeMemberIds.some((memberId) => !participants.has(memberId)))) {
-    throw new SplitError("RECEIPT_ASSIGNEE_INVALID", "Una línea está asignada a quien no participa en el gasto");
-  }
-}
-
 const storedLines = (rows: readonly ReceiptLineOutput[]): ReceiptLine[] =>
   rows.map((row) => ({ description: row.description, quantity: row.quantity, unitPriceCents: row.unitPriceCents, totalCents: row.totalCents, assigneeMemberIds: row.assigneeMemberIds }));
 
@@ -381,9 +371,9 @@ export async function createExpense(ctx: HouseholdContext, input: ExpenseCreateI
       const tagIds = await validTags(tx, input.tagIds ?? []);
       const parts = await fromDomainAsync(async () => {
         const split: ExpenseSplitInput = input.split ?? defaultSplit((await readSettings(ctx, tx)).defaultSplitStrategy, await loadProfiles(tx, members));
-        // `ITEMIZED` reparte por las líneas (RF-GAS-26); las demás estrategias no las miran.
+        // `ITEMIZED` reparte por las líneas (RF-GAS-26); con las demás, sus asignados deben
+        // participar (RF-GAS-26 CA4): lo comprueba el mismo `computeExpenseSplit`.
         const computed = computeExpenseSplit(amountCents, split, active, lines);
-        assertAssigneesParticipate(lines, computed);
         return { strategy: split.strategy, parts: computed };
       });
       // Los servicios de adjuntos usan `ctx.db`: con la transacción dentro, el enlace es
@@ -504,7 +494,7 @@ export async function updateExpense(ctx: HouseholdContext, input: ExpenseUpdateI
       const active = new Set(members.filter((member) => member.active).map((member) => member.id));
       parts = fromDomain(() => recalculateExpenseSplit(amountCents, row.splitStrategy, stored.map((part) => ({ ...part, active: active.has(part.memberId) })), lines));
     }
-    if (newLines !== null || parts !== null) fromDomain(() => assertAssigneesParticipate(lines, parts ?? stored));
+    if (newLines !== null || parts !== null) fromDomain(() => assertAssigneesParticipate(lines, (parts ?? stored).map((part) => part.memberId)));
 
     // Imagen del ticket: `undefined` no la toca, `null` la quita, otro identificador la sustituye.
     const inTx: HouseholdContext = { ...ctx, db: tx };

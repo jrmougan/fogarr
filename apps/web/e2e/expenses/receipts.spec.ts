@@ -73,8 +73,10 @@ test("RF-GAS-21, RF-GAS-24, RF-GAS-25, RF-GAS-26, RF-GAS-27, RF-GAS-06, RF-GAS-0
   });
 
   await test.step("RF-GAS-26, RF-GAS-27: asignar una línea a una persona cambia la parte de cada uno; editar una línea deja la diferencia a la vista", async () => {
-    // Todo común: cada línea se reparte entre los tres y su céntimo sobrante va al primero (anexo A.3).
-    await expect(ana.getByTestId("split-part")).toHaveText(eur("4,76"));
+    // Todo común: un solo grupo, así que es lo mismo que a partes iguales (14,25 entre tres;
+    // RF-GAS-26 CA6, anexo A.3). Repartiendo línea a línea, Ana pagaba 4,76.
+    await expect(ana.getByTestId("split-part")).toHaveText(eur("4,75"));
+    await expect(nico.getByTestId("split-part")).toHaveText(eur("4,75"));
     await receipt.getByRole("button", { name: "Asignar la línea 2 a Nico" }).click();
     await expect(receipt.getByTestId("receipt-footer")).toContainText(/Diferencia 0,00\s€/);
 

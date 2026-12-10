@@ -132,8 +132,16 @@ export function ExpenseForm({ householdId, data, expense, online, onDone, onRelo
   );
   const sendsSplit = !personal && splitTouched;
   const preliminary = checkExpenseDraft(fields, { today, split: null });
-  const editor = useSplitEditor(initialDraft, preliminary.amountCents, allowed, data.profiles, review.summary.itemized);
-  const check = checkExpenseDraft(fields, { today, split: sendsSplit ? editor.preview : null });
+  // Quien deja de participar (al marcar, desmarcar o cambiar de estrategia) sale de las líneas
+  // del ticket: el alta encolada nunca lleva asignados que no participan (RF-GAS-26 CA4).
+  const editor = useSplitEditor(initialDraft, preliminary.amountCents, allowed, data.profiles, review.summary.itemized, { onParticipantsChange: review.keepParticipants });
+  // Quienes participan en el gasto: a ellos, y solo a ellos, se les asignan líneas (RF-GAS-26 CA4).
+  const participantIds = expense && !splitTouched ? expense.splits.map((split) => split.memberId) : editor.draft.participants;
+  const check = checkExpenseDraft(fields, {
+    today,
+    split: sendsSplit ? editor.preview : null,
+    ...(personal ? {} : { lines: review.summary.itemized, participantIds }),
+  });
   const amountCents = check.amountCents;
 
   // Sin tocar el reparto de un gasto guardado, la vista previa es lo que hará el servidor al
@@ -154,8 +162,6 @@ export function ExpenseForm({ householdId, data, expense, online, onDone, onRelo
     }
   }
   const touch = () => setSplitTouched(true);
-  // Quienes participan en el gasto: a ellos, y solo a ellos, se les asignan líneas (RF-GAS-26 CA4).
-  const participantIds = expense && !splitTouched ? expense.splits.map((split) => split.memberId) : editor.draft.participants;
   const participants = allowedMembers.filter((member) => participantIds.includes(member.id));
   const strategies: InputSplitStrategy[] = hasLines || editor.draft.strategy === "ITEMIZED" ? [...SUPPORTED_SPLIT_STRATEGIES, "ITEMIZED"] : [...SUPPORTED_SPLIT_STRATEGIES];
   const linesValid = review.summary.inputs !== null;
