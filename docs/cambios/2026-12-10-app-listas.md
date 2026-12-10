@@ -46,7 +46,7 @@ Gastos en la aplicación, tiempo real (SSE), réplica y `/sync`, reordenar, modo
 
 ## Decisiones pendientes de confirmar
 
-1. Caché + precarga en lugar de réplica en este corte.
+1. Caché + precarga en lugar de réplica en este corte. **Confirmada (2026-12-10)**: la réplica queda en v1.
 2. Límite de precarga: 30 listas, la instantánea completa de cada una.
 3. Escrituras de elementos siempre por la cola, también con conexión.
 4. Sin gestos, háptica ni `flash-list` hasta la siguiente compilación nativa.

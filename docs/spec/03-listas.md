@@ -89,7 +89,7 @@ Casos de uso principales:
 
 Prioridades: **MVP** (necesario para sustituir a killbill y abrir el módulo), **v1** (primera versión pública completa), **futuro** (identificado, sin compromiso). CA = criterios de aceptación.
 
-Relación con el orden de construcción (`05-clientes-y-api.md`, apartado 8.1): los requisitos **MVP** se entregan primero en la **web** (fase 2, la que alcanza la paridad con killbill) y sus pantallas `web + app` llegan a la aplicación en la fase 4, junto con la réplica sin conexión. **killbill se apaga al final de la fase 4**, no antes (`docs/decisiones/0008-decisiones-de-alcance.md`, punto 6): la compra se sigue haciendo con killbill hasta que la aplicación tiene Listas. Las herramientas MCP (RF-LIS-31) bajan de MVP a v1 por la misma decisión (punto 3). Desde la fase 4 el módulo solo se da por terminado con contrato + servidor + web + pantallas de la aplicación.
+Relación con el orden de construcción (`05-clientes-y-api.md`, apartado 8.1): los requisitos **MVP** se entregan primero en la **web** (fase 2, la que alcanza la paridad con killbill) y sus pantallas `web + app` llegan a la aplicación en la fase 4, con uso sin conexión por caché, precarga y cola de escrituras (la réplica completa, RF-LIS-17 CA1, es v1: decisión del mantenedor del 2026-12-10). **killbill se apaga al final de la fase 4**, no antes (`docs/decisiones/0008-decisiones-de-alcance.md`, punto 6): la compra se sigue haciendo con killbill hasta que la aplicación tiene Listas. Las herramientas MCP (RF-LIS-31) bajan de MVP a v1 por la misma decisión (punto 3). Desde la fase 4 el módulo solo se da por terminado con contrato + servidor + web + pantallas de la aplicación.
 
 ### 3.1 Listas
 
