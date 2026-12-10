@@ -999,7 +999,7 @@ Gastos tiene pantallas en los dos clientes, con **la misma jerarquía de rutas**
 | `/expenses/{expenseId}` y `/edit` | Detalle y edición | web + app |
 | `/expenses/balances` | Saldos de todos, plan de pagos, «Pagar» y «Me han pagado» | web + app |
 | `/expenses/settlements`, `/settlements/{id}` | Historial y detalle | web + app |
-| `/expenses/budgets` | Presupuestos con selector de mes | web + app |
+| `/expenses/budgets` | Presupuestos con selector de mes. En la aplicación, **solo lectura** en el MVP: consumo frente a presupuesto por categoría y «Sin presupuesto», sin fijar, cambiar ni quitar (RF-GAS-48 CA4 y RF-GAS-49 CA4 y CA5 solo en la web); quien puede gestionarlos tiene «Cambiar en la web» | web + app (app: solo lectura) |
 | `/expenses/recurring` | Series: lista con próxima fecha y «Terminar» (MVP, RF-GAS-51 CA8); el resto de la gestión, v1 | solo web |
 | `/expenses/analytics` | Analítica | solo web |
 | `/expenses/categories`, `/expenses/tags` | Gestión. Crear una etiqueta al vuelo desde el formulario de gasto sí está en los dos clientes | solo web |

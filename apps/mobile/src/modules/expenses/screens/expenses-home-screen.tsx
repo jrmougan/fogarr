@@ -18,7 +18,8 @@ import { canCreateExpense, isPersonal, myBalanceCents, pendingForMe } from "../d
 
 /**
  * Inicio de Gastos (`/h/{id}/expenses`, apartado 6): mi saldo, los pagos que me tocan,
- * «Nuevo gasto» y la cronología, con los gastos aún en la cola arriba («Pendiente de enviar»).
+ * «Nuevo gasto», la cronología (con los gastos aún en la cola arriba, «Pendiente de enviar») y
+ * los enlaces al historial de pagos y a los presupuestos (solo lectura).
  * Sin conexión enseña lo último guardado. Al abrirse con conexión deja en la caché lo que
  * necesita el alta sin conexión (miembros, perfiles, categorías, etiquetas y ajustes).
  */
@@ -38,6 +39,8 @@ export default function ExpensesHomeScreen() {
   const balances = useBalances(householdId);
   const seesSettlements = shared && (info?.permissions.includes("expenses.settlement.read") ?? false);
   const pending = usePendingSettlements(householdId, { enabled: seesSettlements });
+  // Presupuestos (solo lectura en la aplicación): también en el hogar personal, como en la web.
+  const seesBudgets = info?.permissions.includes("expenses.budget.read") ?? false;
   const me = info?.member.id ?? "";
   const currency = balances.data?.currency ?? info?.currency ?? "EUR";
 
@@ -127,6 +130,7 @@ export default function ExpensesHomeScreen() {
       {seesSettlements ? (
         <Button label={t("expenses.settlements.history")} variant="secondary" onPress={() => open("/settlements")} testID="expenses-open-settlements" />
       ) : null}
+      {seesBudgets ? <Button label={t("expenses.nav.budgets")} variant="secondary" onPress={() => open("/budgets")} testID="expenses-open-budgets" /> : null}
       {info && isPersonal(info) ? (
         <View style={{ flexDirection: "row", gap: spacing.sm, alignItems: "center" }}>
           <Icon name="Receipt" color={colors.textMuted} size={16} />
