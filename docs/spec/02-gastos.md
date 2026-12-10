@@ -331,6 +331,7 @@ Modelo de saldo corrido: una liquidación es un pago a cuenta que reduce la deud
 - CA3: la respuesta devuelve la liquidación creada con su `id` (killbill no lo devolvía, kb02 R-22).
 - CA4: si la API falla, la interfaz lo muestra y no navega (corrige kb02 R-28).
 - CA5: importe 0 → 422. Se descartan los «puntos de control» de 0 € (kb02 R-26).
+- CA6: el alta acepta un `id` generado en el cliente (cuid2), con la misma regla que los gastos (RF-GAS-01 CA6): si ya existe en el hogar una liquidación con ese `id` y el mismo contenido explícito (receptor, importe y, si se envían, deudor, fecha, método y nota), se devuelve la existente sin escribir nada (ni otra fila, ni otro asiento, ni otro aviso); con otro contenido, o si el `id` ya lo usa otro hogar, 409 `CONFLICT` con `data.reason = "settlement-id-reused"`; un `id` que no es cuid2, 422 `INVALID_ID`. Web y aplicación generan el `id` al abrir «Pagar» o «Me han pagado» y lo reutilizan en cada reintento: reenviar «Me han pagado» tras perder la respuesta no descuenta el pago dos veces; la ruta sigue sin ser `offline`. (NUEVO)
 
 **RF-GAS-38 · Confirmar o rechazar · MVP**
 Solo el receptor confirma o rechaza. `PENDING → CONFIRMED | REJECTED`. Al confirmar se publica el asiento (deudor +importe, receptor −importe).
@@ -338,6 +339,7 @@ Solo el receptor confirma o rechaza. `PENDING → CONFIRMED | REJECTED`. Al conf
 - CA2: dos confirmaciones simultáneas: una gana y la otra recibe 409 `SETTLEMENT_NOT_PENDING`; la transición bloquea la fila y actualiza con la condición del estado de partida (corrige kb02 R-19).
 - CA3: el rechazo admite un motivo (≤ 500, NUEVO) y avisa al deudor.
 - CA4: solo las `CONFIRMED` afectan al saldo.
+- CA5: confirmar y rechazar aceptan `expectedUpdatedAt`, la versión (`updatedAt`) que el receptor tenía delante; si la liquidación ha cambiado desde entonces, 409 `SETTLEMENT_CONFLICT` (con `data.updatedAt`) y no cambia nada: nadie confirma un importe que no ha visto. Si ya no está pendiente, manda 409 `SETTLEMENT_NOT_PENDING`. Web y aplicación envían siempre la versión que pintan y, ante el 409, vuelven a leer el pago y lo explican. Sin el campo, como antes. (NUEVO)
 
 **RF-GAS-39 · Editar o cancelar una pendiente · MVP**
 Mientras está `PENDING` se pueden cambiar importe y método (como en killbill, `PATCH /api/settle/[id]`) y **la fecha** (NUEVO: en killbill no era editable), o cancelarla (`CANCELLED`, NUEVO; killbill no permitía cancelar, kb02 R-24).
@@ -346,6 +348,7 @@ Quién puede (G): en killbill lo autoriza ser el **deudor** (`fromUserId`), que 
 - CA1: editar una liquidación resuelta → 409 `SETTLEMENT_NOT_PENDING`.
 - CA2: un `ADMIN` registra un pago de Ana a Luis; Ana (deudora) puede corregir el importe o cancelarlo, el `ADMIN` también, Luis no (403).
 - CA3: en una liquidación migrada de killbill, `createdByMemberId` = deudor (`07-migracion-desde-killbill.md` §4.8), así que el comportamiento es el de killbill.
+- CA4: editar acepta `expectedUpdatedAt` con la misma regla que RF-GAS-38 CA5 (409 `SETTLEMENT_CONFLICT` si otro la cambió entretanto; la web ofrece «Volver a cargar»). Una edición que cambia algo vuelve a avisar al receptor («Pago corregido», §8.4), con un aviso por versión; una edición sin cambios no crea versión ni aviso. (NUEVO)
 
 **RF-GAS-40 · Anular una confirmada · MVP (antes v1; adelantado con las liquidaciones, 2026-12-10) · NUEVO**
 El receptor o un `ADMIN` anula una liquidación confirmada por error: pasa a `VOIDED` y se publica un asiento inverso `settlement:<id>:void`. `resolvedByMemberId` y `resolvedAt` pasan a ser los de la anulación; quién la confirmó queda en la actividad.
@@ -811,15 +814,15 @@ Cuerpo de alta:
 |---|---|---|---|---|
 | `balances.get` | `GET /balances` | `expenses.balance.read` | — | `{ currency, members: [{ memberId, displayName, status, hasAccount, balanceCents, pendingOutCents, pendingInCents, projectedCents }], plan: [{ fromMemberId, toMemberId, amountCents }], myDebts }`. Miembros, libro y pagos pendientes se leen en UNA instantánea (transacción `REPEATABLE READ` de solo lectura). Si el libro no cuadra (Σ saldos ≠ 0, §4.4), 500 `LEDGER_INCONSISTENT` en vez de un plan |
 | `settlements.list` | `GET /settlements` | `expenses.settlement.read` | `cursor`, `limit`, `status` (lista, OR) | `{ items, nextCursor }`; cada liquidación trae `can: { update, cancel, confirm, reject, void }` para quien consulta |
-| `settlements.create` | `POST /settlements` | `expenses.settlement.create` | `{ fromMemberId?, toMemberId, amountCents, date?, method?, note? }` | `fromMemberId` por defecto = yo. Distinto de mí y de «yo como receptor» exige `expenses.settlement.manage` |
+| `settlements.create` | `POST /settlements` | `expenses.settlement.create` | `{ id?, fromMemberId?, toMemberId, amountCents, date?, method?, note? }` | `fromMemberId` por defecto = yo. Distinto de mí y de «yo como receptor» exige `expenses.settlement.manage`. `id` de cliente (revisión 21): reenviar la misma alta devuelve la existente; 409 `CONFLICT` si el `id` ya es de otra cosa (RF-GAS-37 CA6) |
 | `settlements.get` | `GET /settlements/{id}` | `expenses.settlement.read` | — | |
-| `settlements.update` | `PATCH /settlements/{id}` | `expenses.settlement.create` (el deudor, quien la registró o `manage`: RF-GAS-39) | `{ amountCents?, date?, method?, note? }` | 409 `SETTLEMENT_NOT_PENDING` |
-| `settlements.confirm` | `POST /settlements/{id}/confirm` | `expenses.settlement.confirm` | — | Solo el receptor, o `manage` si el receptor no puede actuar |
-| `settlements.reject` | `POST /settlements/{id}/reject` | `expenses.settlement.confirm` | `{ reason? }` | |
+| `settlements.update` | `PATCH /settlements/{id}` | `expenses.settlement.create` (el deudor, quien la registró o `manage`: RF-GAS-39) | `{ amountCents?, date?, method?, note?, expectedUpdatedAt? }` | 409 `SETTLEMENT_NOT_PENDING`; 409 `SETTLEMENT_CONFLICT` si cambió desde `expectedUpdatedAt` (RF-GAS-39 CA4) |
+| `settlements.confirm` | `POST /settlements/{id}/confirm` | `expenses.settlement.confirm` | `{ expectedUpdatedAt? }` | Solo el receptor, o `manage` si el receptor no puede actuar. 409 `SETTLEMENT_CONFLICT` si cambió desde `expectedUpdatedAt` (RF-GAS-38 CA5) |
+| `settlements.reject` | `POST /settlements/{id}/reject` | `expenses.settlement.confirm` | `{ reason?, expectedUpdatedAt? }` | Igual que `confirm` con la versión |
 | `settlements.cancel` | `POST /settlements/{id}/cancel` | `expenses.settlement.create` | — | El deudor, quien la registró o `manage` (RF-GAS-39) |
 | `settlements.void` | `POST /settlements/{id}/void` | `expenses.settlement.confirm` (el servicio admite además `.manage`) | — | |
 
-Ninguna de estas rutas es `offline: true`: declarar, confirmar o anular un pago tiene efectos que las dos partes deben ver al momento (`05-clientes-y-api.md` §6.4, regla 5). Las acciones son de intención (`confirm`, `reject`, `cancel`), no de alternancia.
+Ninguna de estas rutas es `offline: true`: declarar, confirmar o anular un pago tiene efectos que las dos partes deben ver al momento (`05-clientes-y-api.md` §6.4, regla 5). Las acciones son de intención (`confirm`, `reject`, `cancel`), no de alternancia. Los reintentos con conexión no duplican nada gracias al `id` de cliente del alta (RF-GAS-37 CA6) y a la versión (`expectedUpdatedAt`) de `update`, `confirm` y `reject` (RF-GAS-38 CA5, RF-GAS-39 CA4); la cabecera `Idempotency-Key` no se usa en estas rutas.
 
 ### 5.4 Ticket y OCR
 
@@ -1052,6 +1055,7 @@ Aviso en línea bajo el botón de escaneo con la causa concreta y «Reintentar»
 2. En mis filas del plan, «Pagar» → importe (el del plan), fecha, método → queda «Pendiente de confirmación».
 3. El receptor ve «A dice que te ha pagado 40,00 €» en el panel, en la campana y en esta pantalla: «Confirmar» o «Rechazar» (con motivo opcional). Si tiene la aplicación, recibe además un aviso push que abre el detalle de la liquidación.
 4. «Me han pagado» registra un pago recibido ya confirmado.
+5. Si el pago cambió mientras se miraba (otro lo editó), «Confirmar», «Rechazar» o «Guardar cambios» no se aplican: el pago se vuelve a leer y se avisa de que hay que revisarlo (RF-GAS-38 CA5, RF-GAS-39 CA4).
 Sin deudas: «Todo en orden».
 
 Saldar exige conexión en los dos clientes. Sin conexión, la aplicación muestra el último saldo y el último plan conocidos con la marca «Sin conexión · actualizado hace…» y desactiva «Pagar», «Me han pagado», «Confirmar» y «Rechazar».
@@ -1207,6 +1211,7 @@ Con el valor por defecto `FOGARR_PUSH_CONTENT=generic`, **todos** los avisos pus
 | Tipo | Destinatario | Título | Cuerpo | Ruta de destino |
 |---|---|---|---|---|
 | `expenses.settlement.requested` | Receptor | «Pago por confirmar» | «{nombre} dice que te ha pagado {importe}» | `/expenses/settlements/{id}` |
+| `expenses.settlement.requested` (al editar una pendiente, RF-GAS-39 CA4) | Receptor | «Pago corregido» | «{nombre} ha corregido el pago que dice haberte hecho: ahora son {importe}» ({nombre} es el deudor) | `/expenses/settlements/{id}` |
 | `expenses.settlement.confirmed` | Deudor | «Pago confirmado» | «{nombre} ha confirmado tu pago de {importe}» | `/expenses/settlements/{id}` |
 | `expenses.settlement.rejected` | Deudor | «Pago rechazado» | «{nombre} ha rechazado tu pago de {importe}» (el motivo no viaja en el aviso) | `/expenses/settlements/{id}` |
 | `expenses.settlement.proposed` | Cada deudor | «Toca saldar cuentas» | «Debes {importe} a {nombre} en {hogar}» | `/expenses/settlements/{id}` |
@@ -1216,7 +1221,7 @@ Con el valor por defecto `FOGARR_PUSH_CONTENT=generic`, **todos** los avisos pus
 | `expenses.receiptScan.ready` | Quien hizo la foto (§6.6) | «Ticket listo para revisar» | «Ya se ha leído el ticket de «{descripción}». Revísalo antes de usar sus datos.» | `/expenses/{expenseId}/review` |
 | `expenses.receiptScan.failed` | Quien hizo la foto (§6.6) | «No se ha podido leer el ticket» | «El ticket de «{descripción}» no se ha podido leer. Puedes volver a leerlo desde el gasto o seguir a mano.» | `/expenses/{expenseId}` |
 
-De esta tabla existen hoy los tres primeros tipos, solo por el canal dentro de fogarr, y los dos de la lectura en segundo plano (`receiptScan.*`), dentro de fogarr y push (RF-GAS-60 sigue siendo v1 para el resto). Quien hace la acción no se avisa a sí mismo; un miembro sin cuenta no recibe nada. Editar, cancelar y anular no avisan a nadie: quedan en la actividad. El importe viaja ya formateado en la moneda de la liquidación y el idioma del hogar.
+De esta tabla existen hoy los tres primeros tipos, solo por el canal dentro de fogarr, y los dos de la lectura en segundo plano (`receiptScan.*`), dentro de fogarr y push (RF-GAS-60 sigue siendo v1 para el resto). Quien hace la acción no se avisa a sí mismo; un miembro sin cuenta no recibe nada. Editar una pendiente avisa otra vez al receptor (un aviso por versión: `dedupeKey` `expenses.settlement:<id>:requested:<updatedAt>`); cancelar y anular no avisan a nadie: quedan en la actividad. El importe viaja ya formateado en la moneda de la liquidación y el idioma del hogar.
 
 Ningún aviso, ni en modo `full`, contiene líneas de ticket, comercio, importes leídos ni notas de un gasto: los de la lectura en segundo plano solo llevan la descripción que escribió el usuario.
 

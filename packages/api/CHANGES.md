@@ -6,6 +6,14 @@ Dentro de `/api/v1` solo se admiten cambios aditivos (`docs/arquitectura/05-clie
 
 Cola de escrituras de la aplicación (`docs/cambios/2026-12-10-app-adjuntos-y-cola.md`). El contrato no cambia: `createApiClient` acepta un contexto por llamada (`ApiCallContext { idempotencyKey? }`) que envía `Idempotency-Key` solo en esa petición; exporta `IDEMPOTENCY_KEY_HEADER`, `IDEMPOTENT_REPLAYED_HEADER` e `isOfflineProcedure(path)`. Sin contexto, el cliente se comporta igual que antes.
 
+## Revisión 21 (sin publicar)
+
+Liquidaciones idempotentes y con versión (RF-GAS-37 CA6, RF-GAS-38 CA5, RF-GAS-39 CA4; `docs/cambios/2026-12-10-liquidaciones-idempotentes.md`). Ninguna ruta de liquidaciones pasa a ser `offline`.
+
+- `expenses.settlements.create` admite `id?` (cuid2 generado por el cliente). Si ya existe en el hogar una liquidación con ese `id` y el mismo contenido explícito, se devuelve la existente (201) sin escribir nada; con otro contenido, o si el `id` ya lo usa otro hogar, 409 `CONFLICT` con `data.reason = "settlement-id-reused"`. Un `id` que no es cuid2, 422 `INVALID_ID`.
+- `expenses.settlements.update`, `.confirm` y `.reject` admiten `expectedUpdatedAt?` (el `updatedAt` que el cliente cargó). Si la liquidación ha cambiado desde entonces, 409 `SETTLEMENT_CONFLICT` con `data.updatedAt` y no se cambia nada. Sin el campo, igual que en la revisión 20. Si ya no está pendiente, sigue respondiendo 409 `SETTLEMENT_NOT_PENDING`.
+- Editar una pendiente vuelve a avisar al receptor (`expenses.settlement.requested`, texto «Pago corregido»), un aviso por versión.
+
 ## Revisión 20 (sin publicar)
 
 Ticket sin conexión leído en segundo plano (RF-GAS-75 CA2; `docs/cambios/2026-12-10-gastos-ocr-al-volver.md`). Ninguna ruta devuelve secretos ni la respuesta original del modelo.

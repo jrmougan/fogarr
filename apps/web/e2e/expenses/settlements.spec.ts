@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { SIGNED_OUT } from "../support/account";
 import { createHome } from "../support/nav";
 
 // Liquidaciones de extremo a extremo en la web: dos personas con saldo, una salda, el saldo
@@ -24,13 +25,13 @@ async function addManagedMember(page: Page, home: string, name: string): Promise
   await expect(page.getByTestId("members-active").locator(`[data-member="${name}"]`)).toBeVisible();
 }
 
-/** Un gasto de 30,00 € pagado por Ana y repartido a partes iguales con Nico: Nico debe 15,00 €. */
-async function addSharedExpense(page: Page, home: string): Promise<void> {
+/** Un gasto de 30,00 € pagado por Ana y repartido a partes iguales con otra persona (Nico): debe 15,00 €. */
+async function addSharedExpense(page: Page, home: string, name = "Nico"): Promise<void> {
   await page.goto(`${home}/expenses/new`);
   const form = page.getByTestId("expense-form");
   await form.getByLabel("Descripción").fill("Compra e2e");
   await form.getByLabel(/^Importe/).fill("30");
-  await form.getByTestId("split-editor").locator('[data-member="Nico"]').getByRole("checkbox").check();
+  await form.getByTestId("split-editor").locator(`[data-member="${name}"]`).getByRole("checkbox").check();
   await form.getByRole("button", { name: "Guardar gasto" }).click();
   await expect(page).toHaveURL(new RegExp(`${home}/expenses$`));
 }
@@ -181,6 +182,83 @@ test("RF-GAS-35, RF-GAS-37, RF-GAS-38, RF-GAS-39, RF-GAS-56 (web): un pago decla
     await expect(balanceOf(page, "Nico")).toHaveText(eur("-15,00"));
   });
 
+  expect(problems).toEqual([]);
+});
+
+test("RF-GAS-37, RF-GAS-38, RF-GAS-39 CA4 (web, §10.2 punto 5): liquidar y confirmar entre dos personas con cuenta; si el pago cambia mientras el receptor lo mira, «Confirmar» avisa, enseña el importe nuevo y confirma ese", async ({ page, browser }, testInfo) => {
+  const problems: string[] = [];
+  watchCsp(page, problems);
+  const unique = `${testInfo.project.name}${testInfo.retry}${Date.now().toString(36)}`;
+  const home = await createHome(page, `Saldar ${testInfo.project.name} ${testInfo.retry}`);
+  const leo = { name: `Leo ${testInfo.project.name}`, email: `leo-pagos-${unique}@fogarr.test`, password: "e2e-otra-contraseña-larga" };
+  // Quien se registra se presenta con su propia IP: el registro tiene un límite por IP que
+  // comparten todas las pruebas (127.0.0.1).
+  const ip = `198.51.100.${(testInfo.project.name === "mobile" ? 150 : 50) + testInfo.retry}`;
+  const context = await browser.newContext({ storageState: SIGNED_OUT, extraHTTPHeaders: { "x-forwarded-for": ip } });
+  const debtor = await context.newPage();
+  watchCsp(debtor, problems);
+
+  await test.step("Leo se une al hogar con una invitación y Ana paga un gasto de 30,00 € a medias con él", async () => {
+    await page.goto(`${home}/settings/invites`);
+    await page.getByTestId("invite-create").getByRole("button", { name: "Crear enlace" }).click();
+    const link = await page.getByTestId("invite-link").inputValue();
+    await debtor.goto(link);
+    const form = debtor.getByTestId("register-form");
+    await form.getByLabel("Tu nombre").fill(leo.name);
+    await form.getByLabel("Correo electrónico").fill(leo.email);
+    await form.getByLabel("Contraseña").fill(leo.password);
+    await form.getByRole("button", { name: "Crear cuenta" }).click();
+    await expect(debtor.getByTestId("household-name")).toBeVisible();
+    await addSharedExpense(page, home, leo.name);
+  });
+
+  await test.step("RF-GAS-37: Leo declara desde el plan el pago de 15,00 € a Ana; queda pendiente y el saldo no cambia", async () => {
+    await debtor.goto(`${home}/expenses/balances`);
+    await debtor.getByTestId("payment-plan").getByRole("button", { name: "Pagar" }).click();
+    const dialog = debtor.getByRole("dialog");
+    await expect(dialog.getByLabel(/^Importe/)).toHaveValue("15,00");
+    await dialog.getByRole("button", { name: "Registrar pago" }).click();
+    await expect(dialog).toBeHidden();
+    await expect(debtor.getByTestId("pending-settlements").locator("li")).toHaveCount(1);
+    await expect(debtor.getByTestId("pending-settlements")).toContainText("Has dicho que pagaste a Ana");
+    await expect(balanceOf(debtor, leo.name)).toHaveText(eur("-15,00"));
+  });
+
+  await test.step("RF-GAS-38 CA5, RF-GAS-39 CA4: Ana tiene el pago delante; Leo lo corrige a 12,00 €; «Confirmar» de Ana no se aplica, avisa y enseña el importe nuevo", async () => {
+    await page.goto(`${home}/expenses/balances`);
+    const pending = page.getByTestId("pending-settlements").locator("li");
+    await expect(pending).toHaveCount(1);
+    await expect(pending).toContainText(`${leo.name} dice que te ha pagado`);
+    await expect(pending).toContainText(eur("15,00"));
+
+    await debtor.getByTestId("pending-settlements").locator("li").getByRole("link").click();
+    await debtor.getByTestId("settlement-actions").getByRole("button", { name: "Cambiar" }).click();
+    const edit = debtor.getByRole("dialog");
+    await edit.getByLabel(/^Importe/).fill("12");
+    await edit.getByRole("button", { name: "Guardar cambios" }).click();
+    await expect(edit).toBeHidden();
+    await expect(debtor.getByTestId("settlement-amount")).toHaveText(eur("12,00"));
+
+    await pending.getByRole("button", { name: "Confirmar" }).click();
+    await expect(page.getByTestId("settlement-action-error")).toContainText("Este pago ha cambiado mientras lo mirabas");
+    await expect(pending).toContainText(eur("12,00"));
+    await expect(balanceOf(page, "Ana")).toHaveText(eur("15,00"));
+  });
+
+  await test.step("RF-GAS-38: Ana confirma el importe que ahora ve; el saldo baja 12,00 € y el pago queda confirmado para los dos", async () => {
+    await page.getByTestId("pending-settlements").locator("li").getByRole("button", { name: "Confirmar" }).click();
+    await expect(page.getByTestId("pending-empty")).toBeVisible();
+    await expect(balanceOf(page, "Ana")).toHaveText(eur("3,00"));
+    await expect(balanceOf(page, leo.name)).toHaveText(eur("-3,00"));
+    await expect(page.getByTestId("payment-plan")).toContainText(eur("3,00"));
+
+    await debtor.reload();
+    await expect(debtor.getByTestId("settlement-detail")).toHaveAttribute("data-status", "CONFIRMED");
+    await expect(debtor.getByTestId("settlement-resolved-by")).toContainText("Ana");
+    await expect(debtor.getByTestId("settlement-actions")).toHaveCount(0);
+  });
+
+  await context.close();
   expect(problems).toEqual([]);
 });
 

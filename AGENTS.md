@@ -394,13 +394,16 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   solo existe `reset-password`).
 - Las migraciones de los módulos son mínimas (de una a tres tablas por módulo; Gastos
   tiene diecisiete); el resto de tablas de cada especificación está pendiente.
-- **Gastos** (`expenses`, API revisión 16, `setReceipt` 19 y lectura en segundo plano 20; `docs/cambios/2026-12-09-gastos-base.md`,
-  `2026-12-10-gastos-liquidaciones.md`, `2026-12-10-gastos-ticket-ocr.md`,
+- **Gastos** (`expenses`, API revisión 16, `setReceipt` 19, lectura en segundo plano 20 y liquidaciones idempotentes 21; `docs/cambios/2026-12-09-gastos-base.md`,
+  `2026-12-10-gastos-liquidaciones.md`, `2026-12-10-liquidaciones-idempotentes.md`, `2026-12-10-gastos-ticket-ocr.md`,
   `2026-12-10-gastos-presupuestos-y-recurrentes.md` y `2026-12-10-gastos-csv-y-analitica.md`):
   existen en el servidor y en la web el alta, la edición y el borrado de gastos, el reparto
   (`EQUAL`, `CUSTOM`, `PERCENT`, `SHARES`, `EXCLUSIVE` e `ITEMIZED`, por líneas del ticket), el libro mayor de partida doble,
   los saldos con el plan de pagos, las liquidaciones (declarar, editar, confirmar, rechazar,
-  cancelar y anular, con sus asientos, su actividad y sus tres avisos dentro de fogarr), las
+  cancelar y anular, con sus asientos, su actividad y sus avisos dentro de fogarr; el alta
+  admite el `id` del cliente, que web y aplicación generan al abrir el formulario, y editar,
+  confirmar y rechazar, la versión vista: 409 `SETTLEMENT_CONFLICT`; editar una pendiente
+  vuelve a avisar al receptor, «Pago corregido»), las
   categorías, las etiquetas, los perfiles de reparto, el reparto predeterminado y los métodos
   de pago, los presupuestos por categoría y los gastos recurrentes (web: `/h/{id}/expenses`,
   `/new`, `/{expenseId}`, `/edit`, `/balances`, `/settlements`, `/settlements/{id}`,

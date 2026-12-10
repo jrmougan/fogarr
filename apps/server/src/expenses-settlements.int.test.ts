@@ -820,6 +820,147 @@ describe.skipIf(!integrationDatabaseAvailable())("gastos: liquidaciones, saldos 
     });
   });
 
+  describe("reintentos y versiones", () => {
+    it("RF-GAS-37 CA6, RF-GAS-41: «Me han pagado» enviado dos veces con el mismo id deja una sola liquidación, un solo asiento y un solo aviso; el saldo baja una vez", async () => {
+      const home = await newHome("Reintento de cobro");
+      await owe(home, home.m.carlos, home.m.ana, 4000);
+      const id = createId();
+      const body = { id, fromMemberId: home.m.carlos, toMemberId: home.m.ana, amountCents: 4000, method: "BIZUM" };
+
+      const first = await settle(home, ana, body);
+      expect(first).toMatchObject({ id, status: "CONFIRMED", amountCents: 4000 });
+      // La respuesta se perdió y el cliente reintenta: misma liquidación, nada nuevo escrito.
+      const again = await ana.send("POST", home.E("/settlements"), body);
+      expect(again.status, again.text).toBe(201);
+      expect(again.json).toMatchObject({ id, status: "CONFIRMED", updatedAt: first["updatedAt"] });
+      // Lo que la petición no dijo (fecha, método, nota) no cuenta para «mismo contenido».
+      expect((await ana.send("POST", home.E("/settlements"), { id, fromMemberId: home.m.carlos, toMemberId: home.m.ana, amountCents: 4000 })).status).toBe(201);
+
+      expect(await integrationDb().selectFrom("expenses_settlement").select("id").where("householdId", "=", home.id).execute()).toEqual([{ id }]);
+      expect(await integrationDb().selectFrom("expenses_ledger_transaction").select("dedupeKey").where("settlementId", "=", id).execute()).toEqual([{ dedupeKey: `settlement:${id}:confirm` }]);
+      expect(await balances(home)).toEqual({});
+      expect((await notificationsOf(home, carlos)).map((item) => item["type"])).toEqual(["expenses.settlement.confirmed"]);
+      expect((await activityOf(home, id)).map((item) => item["event"]).sort()).toEqual(["expenses.settlement.confirmed", "expenses.settlement.requested"]);
+      await assertInvariants(home);
+    });
+
+    it("RF-GAS-37 CA6: el mismo id con otro contenido, o el de otro hogar, responde 409 CONFLICT (settlement-id-reused); un id que no es cuid2, 422 INVALID_ID; dos envíos simultáneos dejan una sola liquidación", async () => {
+      const home = await newHome("Identificador de pago");
+      const other = await newHome("Otro hogar de pagos");
+      await owe(home, home.m.carlos, home.m.ana, 4000);
+      const id = createId();
+      await settle(home, carlos, { id, toMemberId: home.m.ana, amountCents: 1500 });
+
+      for (const body of [
+        { id, toMemberId: home.m.ana, amountCents: 1600 },
+        { id, toMemberId: home.m.dani, amountCents: 1500 },
+        { id, toMemberId: home.m.ana, amountCents: 1500, method: "BIZUM" },
+        { id, toMemberId: home.m.ana, amountCents: 1500, note: "Otra" },
+      ]) {
+        const reply = await carlos.send("POST", home.E("/settlements"), body);
+        expect([reply.status, reply.json?.["code"], (reply.json?.["data"] as { reason?: string } | undefined)?.reason], JSON.stringify(body)).toEqual([409, "CONFLICT", "settlement-id-reused"]);
+      }
+      const foreign = await carlos.send("POST", other.E("/settlements"), { id, toMemberId: other.m.ana, amountCents: 1500 });
+      expect([foreign.status, foreign.json?.["code"]]).toEqual([409, "CONFLICT"]);
+      const invalid = await carlos.send("POST", home.E("/settlements"), { id: "no-es-un-cuid2!", toMemberId: home.m.ana, amountCents: 1500 });
+      expect([invalid.status, invalid.json?.["code"]]).toEqual([422, "INVALID_ID"]);
+
+      // Tres envíos a la vez de la misma alta: los tres responden con la misma liquidación.
+      const raced = createId();
+      const body = { id: raced, fromMemberId: home.m.carlos, toMemberId: home.m.ana, amountCents: 1000 };
+      const replies = await Promise.all([ana.send("POST", home.E("/settlements"), body), ana.send("POST", home.E("/settlements"), body), ana.send("POST", home.E("/settlements"), body)]);
+      expect(
+        replies.map((reply) => reply.status),
+        replies.map((reply) => reply.text).join(" | "),
+      ).toEqual([201, 201, 201]);
+      expect(new Set(replies.map((reply) => reply.json?.["id"]))).toEqual(new Set([raced]));
+      expect(await integrationDb().selectFrom("expenses_ledger_transaction").select("id").where("settlementId", "=", raced).execute()).toHaveLength(1);
+      expect(await integrationDb().selectFrom("expenses_settlement").select("id").where("householdId", "=", home.id).execute()).toHaveLength(2);
+      expect(await integrationDb().selectFrom("expenses_settlement").select("id").where("householdId", "=", other.id).execute()).toEqual([]);
+      await assertInvariants(home);
+    });
+
+    it("RF-GAS-38 CA5: confirmar o rechazar sobre una versión antigua responde 409 SETTLEMENT_CONFLICT y no cambia nada; con la versión al día, o sin ella, se confirma; ya resuelta manda SETTLEMENT_NOT_PENDING", async () => {
+      const home = await newHome("Versión al confirmar");
+      await owe(home, home.m.carlos, home.m.ana, 40_000);
+      const settlement = await settle(home, carlos, { toMemberId: home.m.ana, amountCents: 4000 });
+      const id = String(settlement["id"]);
+      const seen = String(settlement["updatedAt"]);
+
+      // Ana tiene en pantalla 40,00 €; mientras tanto, Carlos lo cambia a 400,00 €.
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      const edited = await carlos.send("PATCH", home.E(`/settlements/${id}`), { amountCents: 40_000, expectedUpdatedAt: seen });
+      expect(edited.status, edited.text).toBe(200);
+      for (const [action, body] of [
+        ["confirm", { expectedUpdatedAt: seen }],
+        ["reject", { reason: "No", expectedUpdatedAt: seen }],
+      ] as const) {
+        const stale = await act(home, ana, id, action, body);
+        expect([stale.status, stale.json?.["code"]], stale.text).toEqual([409, "SETTLEMENT_CONFLICT"]);
+        expect(stale.json?.["message"]).toBe("Este pago ha cambiado mientras lo mirabas. Revisa el importe y los datos actualizados antes de volver a intentarlo");
+        expect((stale.json?.["data"] as { updatedAt?: string } | undefined)?.updatedAt).toBe(edited.json?.["updatedAt"]);
+      }
+      expect((await ana.get(home.E(`/settlements/${id}`))).json).toMatchObject({ status: "PENDING", amountCents: 40_000 });
+      expect(await integrationDb().selectFrom("expenses_ledger_transaction").select("id").where("settlementId", "=", id).execute()).toEqual([]);
+      expect((await act(home, ana, id, "confirm", { expectedUpdatedAt: "no es una fecha" })).json?.["code"]).toBe("SETTLEMENT_CONFLICT");
+
+      // Con la versión que ahora ve, sí.
+      const confirmed = await act(home, ana, id, "confirm", { expectedUpdatedAt: String(edited.json?.["updatedAt"]) });
+      expect(confirmed.status, confirmed.text).toBe(200);
+      expect(confirmed.json).toMatchObject({ status: "CONFIRMED", amountCents: 40_000 });
+      // Ya resuelta, el código es el de siempre aunque la versión sea vieja.
+      const late = await act(home, ana, id, "reject", { expectedUpdatedAt: seen });
+      expect([late.status, late.json?.["code"]]).toEqual([409, "SETTLEMENT_NOT_PENDING"]);
+
+      // Sin `expectedUpdatedAt`, como antes de la revisión 21.
+      const plain = await settle(home, carlos, { toMemberId: home.m.ana, amountCents: 100 });
+      expect((await act(home, ana, plain["id"], "confirm")).status).toBe(200);
+      expect(await balances(home)).toEqual({ [home.m.ana]: -100, [home.m.carlos]: 100 });
+      await assertInvariants(home);
+    });
+
+    it("RF-GAS-39 CA4: editar sobre una versión antigua responde 409 SETTLEMENT_CONFLICT; cada edición que cambia algo vuelve a avisar al receptor con el importe nuevo, un aviso por versión", async () => {
+      const home = await newHome("Aviso al editar");
+      await owe(home, home.m.carlos, home.m.ana, 9000);
+      const settlement = await settle(home, carlos, { toMemberId: home.m.ana, amountCents: 4000 });
+      const id = String(settlement["id"]);
+      const first = String(settlement["updatedAt"]);
+
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      const byDebtor = await carlos.send("PATCH", home.E(`/settlements/${id}`), { amountCents: 4500, expectedUpdatedAt: first });
+      expect(byDebtor.status, byDebtor.text).toBe(200);
+      // Dani (ADMIN) editaba la versión de antes: conflicto, y no pisa el cambio de Carlos.
+      const stale = await dani.send("PATCH", home.E(`/settlements/${id}`), { amountCents: 9000, expectedUpdatedAt: first });
+      expect([stale.status, stale.json?.["code"]]).toEqual([409, "SETTLEMENT_CONFLICT"]);
+      expect((await ana.get(home.E(`/settlements/${id}`))).json).toMatchObject({ amountCents: 4500 });
+
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      const byAdmin = await dani.send("PATCH", home.E(`/settlements/${id}`), { method: "TRANSFER", expectedUpdatedAt: String(byDebtor.json?.["updatedAt"]) });
+      expect(byAdmin.status, byAdmin.text).toBe(200);
+      // Sin cambios reales no hay versión nueva ni aviso.
+      expect((await dani.send("PATCH", home.E(`/settlements/${id}`), { method: "TRANSFER" })).json?.["updatedAt"]).toBe(byAdmin.json?.["updatedAt"]);
+
+      const inbox = await notificationsOf(home, ana);
+      expect(inbox.map((item) => [item["type"], item["title"]])).toEqual([
+        ["expenses.settlement.requested", "Pago corregido"],
+        ["expenses.settlement.requested", "Pago corregido"],
+        ["expenses.settlement.requested", "Pago por confirmar"],
+      ]);
+      expect(String(inbox[0]?.["body"]).replace(/\s/g, " ")).toBe("Carlos ha corregido el pago que dice haberte hecho: ahora son 45,00 €");
+      expect(inbox[0]).toMatchObject({ path: `/h/${home.id}/expenses/settlements/${id}`, ref: { moduleId: "expenses", entityType: "settlement", entityId: id } });
+      const keys = await integrationDb().selectFrom("core_notification").select("dedupeKey").where("householdId", "=", home.id).where("recipientMemberId", "=", home.m.ana).execute();
+      expect(new Set(keys.map((row) => row.dedupeKey)).size).toBe(3);
+      // Ni el deudor ni quien edita reciben el aviso de la corrección.
+      expect(await notificationsOf(home, carlos)).toEqual([]);
+      expect(await notificationsOf(home, dani)).toEqual([]);
+
+      // Al confirmar, el saldo es el del importe que Ana tuvo delante.
+      expect((await act(home, ana, id, "confirm", { expectedUpdatedAt: String(byAdmin.json?.["updatedAt"]) })).json).toMatchObject({ status: "CONFIRMED", amountCents: 4500 });
+      expect(await balances(home)).toEqual({ [home.m.ana]: 4500, [home.m.carlos]: -4500 });
+      await assertInvariants(home);
+    });
+  });
+
   describe("avisos y actividad", () => {
     it("RF-GAS-37, RF-GAS-38 (avisos del apartado 8.4): el pago declarado avisa al receptor y solo a él; confirmarlo o rechazarlo avisa al deudor y solo a él, con el texto y la ruta de la especificación", async () => {
       const home = await newHome("Avisos");
@@ -859,7 +1000,8 @@ describe.skipIf(!integrationDatabaseAvailable())("gastos: liquidaciones, saldos 
       expect((await notificationsOf(home, eva)).map((item) => item["type"])).toEqual(["expenses.settlement.confirmed", "expenses.settlement.requested"]);
       expect(await notificationsOf(home, dani)).toEqual([]);
 
-      // Cancelar, editar y anular no tienen aviso en el apartado 8.4; un miembro sin cuenta no recibe nada.
+      // Cancelar y anular no tienen aviso en el apartado 8.4; editar avisa al receptor (RF-GAS-39 CA4),
+      // pero un miembro sin cuenta no recibe nada.
       const third = await settle(home, carlos, { toMemberId: home.m.nico, amountCents: 100 });
       await carlos.send("PATCH", home.E(`/settlements/${String(third["id"])}`), { amountCents: 200 });
       await act(home, carlos, third["id"], "cancel");

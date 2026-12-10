@@ -2,6 +2,7 @@ import { useState } from "react";
 import { View } from "react-native";
 import { useTranslations } from "use-intl";
 import { addToPlainDate, isPlainDate, todayIn } from "@fogarr/core/lib/dates";
+import { createId } from "@fogarr/core/lib/ids";
 import { useExpensesSettings } from "@fogarr/module-expenses/client/use-settings";
 import { useSettlementActions } from "@fogarr/module-expenses/client/use-settlements";
 import { amountFromText } from "@fogarr/module-expenses/domain/expense-draft";
@@ -31,7 +32,9 @@ export interface SettlementDraft {
  * Hoja para declarar un pago (RF-GAS-37) o registrar uno recibido (RF-GAS-41, nace
  * confirmado): propone el importe del plan, pero se puede pagar de más o de menos (CA1). Sin
  * gestionar liquidaciones, mi lado del pago es fijo. Si la API falla, el error se queda a la
- * vista y la hoja no se cierra (CA4). Exige conexión.
+ * vista y la hoja no se cierra (CA4). Exige conexión. El `id` del pago se genera al abrir la
+ * hoja y es el mismo en cada reintento (CA6): si la respuesta se pierde y se pulsa otra vez,
+ * el servidor devuelve el pago ya registrado en lugar de registrar otro.
  */
 export function SettlementSheet({
   householdId,
@@ -60,6 +63,7 @@ export function SettlementSheet({
   const settings = useExpensesSettings(householdId);
   const { create } = useSettlementActions();
   const [today] = useState(() => todayIn(timezone, new Date()));
+  const [clientId] = useState(createId);
   const [from, setFrom] = useState(draft.fromMemberId ?? (draft.mode === "pay" ? me : ""));
   const [to, setTo] = useState(draft.toMemberId ?? (draft.mode === "received" ? me : ""));
   const [amountText, setAmountText] = useState(draft.amountCents ? formatAmountInput(draft.amountCents, decimal) : "");
@@ -118,7 +122,7 @@ export function SettlementSheet({
         testID="settlement-save"
         onPress={() => {
           if (!ready || amountCents === null) return;
-          create.mutate({ householdId, fromMemberId: from, toMemberId: to, amountCents, date, method: chosenMethod, note: note.trim() || null }, { onSuccess: onClose });
+          create.mutate({ householdId, id: clientId, fromMemberId: from, toMemberId: to, amountCents, date, method: chosenMethod, note: note.trim() || null }, { onSuccess: onClose });
         }}
       />
     </Sheet>
