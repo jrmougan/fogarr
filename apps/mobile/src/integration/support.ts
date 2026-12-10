@@ -153,7 +153,9 @@ export function realServer(label: string, extraEnv: Record<string, string> = {})
 
   /** Cuenta nueva con su sesión web. */
   async function newWebUser(name: string): Promise<{ email: string; cookie: string }> {
-    const email = `${name.toLowerCase()}-${Date.now()}-${ipCounter}@movil.test`;
+    // Con un trozo aleatorio: las suites corren en procesos paralelos con su propio contador, y
+    // dos con el mismo correo compartirían usuario (el registro responde igual si ya existe).
+    const email = `${name.toLowerCase()}-${Date.now()}-${ipCounter}-${Math.random().toString(36).slice(2, 10)}@movil.test`;
     await json(await web("POST", "/api/v1/register", { name, email, password: PASSWORD }), 202);
     const signIn = await web("POST", "/api/auth/sign-in/email", { email, password: PASSWORD });
     if (signIn.status !== 200) throw new Error(`no se pudo iniciar sesión: ${signIn.status}`);
@@ -304,7 +306,7 @@ export function realServer(label: string, extraEnv: Record<string, string> = {})
       ...options,
     });
     /** «Hace una foto» (bytes en la caché del disco simulado) y la encola con su destino. */
-    async function enqueuePhoto(householdId: string, bytes: Uint8Array, extra: { purpose?: string; target?: Record<string, string | null> } = {}) {
+    async function enqueuePhoto(householdId: string, bytes: Uint8Array, extra: { purpose?: string; target?: Record<string, string | boolean | null> } = {}) {
       const source = `mem://cache/${Math.random().toString(36).slice(2)}`;
       disk.set(source, bytes);
       try {
