@@ -20,35 +20,39 @@ export const SYSTEM_CATEGORY_KEYS = [
 export const DEFAULT_CATEGORY_KEY = "other";
 
 /**
- * Paleta cerrada de 20 colores de categoría, en minúsculas (RF-GAS-45 CA1). Incluye los 11
- * de las categorías de sistema.
+ * Paleta cerrada de 20 colores de categoría, en minúsculas (RF-GAS-45 CA1): la de killbill
+ * (`src/lib/category-colors.ts`), en su orden, para que las categorías personalizadas
+ * migradas conserven su color. Incluye los 11 de las categorías de sistema: las 8 de killbill
+ * y, para `pets`, `vehicle` y `home`, tres de los de la paleta (`#eab308`, `#0ea5e9`, `#84cc16`).
  */
 export const CATEGORY_COLORS = [
-  "#f87171",
-  "#fb923c",
-  "#fbbf24",
-  "#facc15",
-  "#a3e635",
-  "#4ade80",
-  "#34d399",
-  "#2dd4bf",
-  "#22d3ee",
-  "#38bdf8",
-  "#60a5fa",
-  "#818cf8",
-  "#a78bfa",
-  "#c084fc",
-  "#e879f9",
   "#f472b6",
-  "#fb7185",
+  "#fb923c",
+  "#60a5fa",
+  "#facc15",
+  "#4ade80",
+  "#c084fc",
+  "#f87171",
   "#9ca3af",
-  "#94a3b8",
-  "#a8a29e",
+  "#8b5cf6",
+  "#06b6d4",
+  "#10b981",
+  "#ef4444",
+  "#ec4899",
+  "#3b82f6",
+  "#84cc16",
+  "#14b8a6",
+  "#f43f5e",
+  "#eab308",
+  "#a855f7",
+  "#0ea5e9",
 ] as const;
 
 /**
  * Registro cerrado de iconos de categoría (nombres de lucide; RF-GAS-45 CA1). Incluye los
- * de las categorías de sistema. La web y la aplicación deben saber pintar todos.
+ * de las categorías de sistema y todos los del registro de killbill
+ * (`src/lib/category-icons.ts`), para que las categorías migradas conserven su icono. La web
+ * y la aplicación deben saber pintar todos.
  */
 export const CATEGORY_ICONS = [
   "Receipt",
@@ -91,6 +95,18 @@ export const CATEGORY_ICONS = [
   "Sparkles",
   "Tag",
   "Package",
+  "Pizza",
+  "Wine",
+  "Droplet",
+  "Film",
+  "Tv",
+  "Ticket",
+  "HeartPulse",
+  "Stethoscope",
+  "CreditCard",
+  "Coins",
+  "PiggyBank",
+  "MoreHorizontal",
 ] as const;
 
 export const CATEGORY_NAME_MAX = 40;

@@ -1,0 +1,390 @@
+// Importador de killbill de extremo a extremo (docs/spec/07-migracion-desde-killbill.md,
+// 8.6 «Prueba automatizada»): MySQL temporal con el esquema de killbill
+// (`fixtures/killbill-schema.sql`) y datos INVENTADOS (`fixtures/dataset.ts`), y PostgreSQL
+// real recién migrado. Comprueba la simulación sin escritura, la importación, la
+// idempotencia, los saldos al céntimo, el inicio de sesión con el hash bcrypt migrado, las
+// listas y los pasillos, los avisos del informe, la lectura por la API y que ninguna URL,
+// clave ni hash aparezca en la salida ni en el informe.
+//
+// Necesita, además de DATABASE_URL, `FOGARR_TEST_KILLBILL_MYSQL_URL`: URL de un MySQL 8.0
+// con un usuario que pueda crear bases de datos y usuarios (en CI, el servicio `mysql` del
+// trabajo `migrations`). Sin ella la prueba se salta en local (con un aviso) y falla en CI.
+import { randomBytes, randomUUID } from "node:crypto";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { createApiClient } from "@fogarr/api/client";
+import { contract } from "@fogarr/api/contract";
+import { defaultEnabledModules } from "@fogarr/core/kernel";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { loadEnv } from "@/core/config";
+import { getRootDb } from "@/core/db/root";
+import { integrationDatabaseAvailable, integrationDb, useFreshDatabase, type FreshDatabase } from "@/core/testing/integration";
+import { registry } from "@/modules/registry";
+import { createApp } from "../../src/app";
+import { bootstrap, type Bootstrapped } from "../../src/bootstrap";
+import { killbillEqualShares } from "./balances";
+import { TEST_NOW, TEST_PASSWORD, TEST_PASSWORD_HASH, testDataset, type RawDataset } from "./fixtures/dataset";
+import { importKillbillCommand } from "./index";
+import { parseImportOptions } from "./options";
+import { runImport, type ImportReport } from "./run";
+import { createMysqlSource } from "./source";
+import { createPostgresTarget } from "./target";
+import { EXIT } from "./types";
+
+const MYSQL_URL = process.env["FOGARR_TEST_KILLBILL_MYSQL_URL"];
+
+function mysqlAvailable(): boolean {
+  if (!integrationDatabaseAvailable()) return false;
+  if (MYSQL_URL) return true;
+  if (process.env["CI"]) throw new Error("La prueba del importador de killbill necesita FOGARR_TEST_KILLBILL_MYSQL_URL en CI");
+  console.warn("import-killbill.int.test: sin FOGARR_TEST_KILLBILL_MYSQL_URL, se salta la prueba contra MySQL");
+  return false;
+}
+
+const ORIGIN = "https://fogarr.test";
+const SESSION = "__Secure-fogarr_session";
+const SCHEMA = readFileSync(fileURLToPath(new URL("./fixtures/killbill-schema.sql", import.meta.url)), "utf8");
+
+type Mysql = typeof import("mysql2/promise");
+
+describe.skipIf(!mysqlAvailable())("import-killbill: MySQL de killbill → PostgreSQL de fogarr", () => {
+  let mysql: Mysql;
+  let database: FreshDatabase;
+  let deps: Bootstrapped;
+  let app: ReturnType<typeof createApp>;
+  const dataDir = mkdtempSync(path.join(tmpdir(), "fogarr-kbimport-data-"));
+  const reportDir = mkdtempSync(path.join(tmpdir(), "fogarr-kbimport-report-"));
+  const uploadsDir = mkdtempSync(path.join(tmpdir(), "fogarr-kbimport-uploads-"));
+  const secretDir = mkdtempSync(path.join(tmpdir(), "fogarr-kbimport-secret-"));
+  const dbName = `kbtest_${randomUUID().replaceAll("-", "").slice(0, 10)}`;
+  const reader = `lector_${randomUUID().replaceAll("-", "").slice(0, 8)}`;
+  const readerPassword = `clave-${randomBytes(12).toString("hex")}`;
+  let sourceUrl = "";
+  let sourceFile = "";
+  const data: RawDataset = testDataset();
+  const descriptors = registry.manifests.map((manifest) => manifest.descriptor);
+  const modulesFor = (type: string) => defaultEnabledModules(descriptors, type as never);
+
+  /** Ejecuta `runImport` con los adaptadores reales y «ahora» fijo. */
+  async function importWith(extra: string[] = []): Promise<ImportReport> {
+    const options = parseImportOptions(["--source", sourceUrl, "--skip-uploads", "--report-dir", reportDir, ...extra]);
+    const source = await createMysqlSource(sourceUrl);
+    try {
+      return await runImport(options, { source, target: createPostgresTarget(), modulesFor, fogarrVersion: "0.0.0-prueba", now: () => TEST_NOW });
+    } finally {
+      await source.close();
+    }
+  }
+
+  /** Ejecuta la orden de la CLI capturando TODO lo que escribe (consola y registro). */
+  async function cli(argv: string[]): Promise<{ code: number; output: string }> {
+    const chunks: string[] = [];
+    const capture = (...args: unknown[]) => void chunks.push(args.map(String).join(" "));
+    const spies = [vi.spyOn(console, "log").mockImplementation(capture), vi.spyOn(console, "error").mockImplementation(capture), vi.spyOn(console, "warn").mockImplementation(capture), vi.spyOn(console, "info").mockImplementation(capture)];
+    const stdout = vi.spyOn(process.stdout, "write").mockImplementation((chunk: string | Uint8Array) => {
+      chunks.push(String(chunk));
+      return true;
+    });
+    const stderr = vi.spyOn(process.stderr, "write").mockImplementation((chunk: string | Uint8Array) => {
+      chunks.push(String(chunk));
+      return true;
+    });
+    try {
+      const code = await importKillbillCommand(argv);
+      return { code, output: chunks.join("\n") };
+    } finally {
+      for (const spy of [...spies, stdout, stderr]) spy.mockRestore();
+    }
+  }
+
+  const count = async (table: "core_user" | "core_household" | "expenses_expense" | "expenses_split" | "lists_item" | "expenses_ledger_transaction") =>
+    Number((await integrationDb().selectFrom(table).select((eb) => eb.fn.countAll().as("n")).executeTakeFirstOrThrow()).n);
+
+  beforeAll(async () => {
+    mysql = await import("mysql2/promise");
+    // Base de datos de killbill: esquema + datos inventados + un usuario con solo SELECT.
+    const admin = await mysql.createConnection({ uri: MYSQL_URL as string, multipleStatements: true, allowPublicKeyRetrieval: true });
+    try {
+      await admin.query(`CREATE DATABASE \`${dbName}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`);
+      await admin.query(`USE \`${dbName}\``);
+      await admin.query(SCHEMA);
+      await admin.query("SET FOREIGN_KEY_CHECKS = 0");
+      for (const [table, rows] of Object.entries(data)) {
+        for (const row of rows) await admin.query("INSERT INTO ?? SET ?", [table, row]);
+      }
+      await admin.query("SET FOREIGN_KEY_CHECKS = 1");
+      await admin.query(`CREATE USER ?@'%' IDENTIFIED BY ?`, [reader, readerPassword]);
+      await admin.query(`GRANT SELECT ON \`${dbName}\`.* TO ?@'%'`, [reader]);
+    } finally {
+      await admin.end();
+    }
+    const base = new URL(MYSQL_URL as string);
+    // MySQL 8 autentica con `caching_sha2_password`: sin TLS, el conector solo pide la clave
+    // pública del servidor si la URL lo permite expresamente (red de confianza; guía de ensayo).
+    sourceUrl = `mysql://${reader}:${readerPassword}@${base.host}/${dbName}?allowPublicKeyRetrieval=true`;
+    sourceFile = path.join(secretDir, "source-url");
+    writeFileSync(sourceFile, `${sourceUrl}\n`, { mode: 0o600 });
+    // Un fichero huérfano en la copia de subidas (el ticket referenciado falta a propósito).
+    writeFileSync(path.join(uploadsDir, "huerfano.png"), Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0]));
+
+    // fogarr: base de datos vacía y migrada, semillas de sistema y aplicación en memoria.
+    database = await useFreshDatabase("fogarr_kbimport");
+    for (const manifest of registry.manifests) if (manifest.seed) await (await manifest.seed())({ db: getRootDb() });
+    deps = await bootstrap(
+      registry,
+      loadEnv({
+        DATABASE_URL: database.url,
+        FOGARR_URL: ORIGIN,
+        FOGARR_SECRET: "int-0123456789abcdef0123456789abcdef0123456789",
+        FOGARR_WORKER: "off",
+        FOGARR_TRUST_PROXY: "true",
+        FOGARR_DATA_DIR: dataDir,
+      }),
+    );
+    app = createApp(deps);
+  }, 120_000);
+
+  afterAll(async () => {
+    await deps?.jobs.stop();
+    await database?.drop();
+    if (mysql && MYSQL_URL) {
+      const admin = await mysql.createConnection({ uri: MYSQL_URL, allowPublicKeyRetrieval: true });
+      await admin.query(`DROP DATABASE IF EXISTS \`${dbName}\``);
+      await admin.query(`DROP USER IF EXISTS ?@'%'`, [reader]);
+      await admin.end();
+    }
+    for (const dir of [dataDir, reportDir, uploadsDir, secretDir]) rmSync(dir, { recursive: true, force: true });
+  });
+
+  let firstReport: ImportReport;
+
+  it("RF-GAS-59 CA3: la simulación por la CLI informa de los avisos esperados, no escribe nada y no revela secretos", async () => {
+    const { code, output } = await cli(["--source-file", sourceFile, "--uploads", uploadsDir, "--dry-run", "--report-dir", reportDir]);
+    expect(code, output).toBe(EXIT.OK);
+    expect(output).toContain("modo dry-run");
+    expect(await count("core_user")).toBe(0);
+    expect(await count("core_household")).toBe(0);
+    expect(await count("expenses_expense")).toBe(0);
+    expect(await count("expenses_ledger_transaction")).toBe(0);
+
+    const [dir] = readdirSync(reportDir);
+    const json = readFileSync(path.join(reportDir, dir as string, "report.json"), "utf8");
+    const markdown = readFileSync(path.join(reportDir, dir as string, "report.md"), "utf8");
+    const report = JSON.parse(json) as ImportReport;
+    expect(report.mode).toBe("dry-run");
+    expect(report.committed).toBe(false);
+    expect(report.verification?.ok, JSON.stringify(report.verification?.checks)).toBe(true);
+    const found = report.anomalies.map((item) => item.code);
+    expect(found).toEqual(
+      expect.arrayContaining([
+        "A-SETTLEMENT-ZERO",
+        "A-EPHEMERAL-ARCHIVED",
+        "A-GUEST-ROLE",
+        "A-JOINEDAT-TIE",
+        "A-SPLIT-MATERIALIZED",
+        "A-STRATEGY-CHANGED",
+        "A-CROSS-REF",
+        "A-TAG-MERGED",
+        "A-LINE-ASSIGNEE",
+        "A-PERSONAL-PAYER",
+        "A-BUDGET-SKIPPED",
+        "A-AISLE-UNKNOWN",
+        "A-ITEM-QUANTITY",
+        "A-NO-PASSWORD",
+        "A-RECEIPT-MISSING",
+        "A-CATEGORY-STYLE",
+        "A-AVATAR-IMAGE",
+      ]),
+    );
+    expect(found.some((code) => code.startsWith("B-"))).toBe(false);
+    expect(report.files).toMatchObject({ referenced: 1, missing: 1, orphans: 1 });
+
+    // Ni la URL, ni la clave del lector, ni hashes, ni correos.
+    for (const text of [output, json, markdown]) {
+      expect(text).not.toContain(readerPassword);
+      expect(text).not.toContain(sourceUrl);
+      expect(text).not.toContain("mysql://");
+      expect(text).not.toContain(TEST_PASSWORD_HASH);
+      expect(text).not.toContain("$2b$");
+      expect(text).not.toMatch(/@example\.test/i);
+    }
+  });
+
+  it("RF-GAS-59 CA1: importa con la verificación en verde y los saldos al céntimo", async () => {
+    firstReport = await importWith();
+    expect(firstReport.exitCode, JSON.stringify(firstReport.verification?.checks)).toBe(EXIT.OK);
+    expect(firstReport.committed).toBe(true);
+    expect(firstReport.verification?.checks.map((check) => [check.code, check.ok])).toEqual([
+      ["V-1", true],
+      ["V-2", true],
+      ["V-3", true],
+      ["V-4", true],
+      ["V-5", true],
+      ["V-7", true],
+    ]);
+    expect(firstReport.verification?.checksums.every((row) => row.ok)).toBe(true);
+    // Las cuatro cifras de V-1 son idénticas para todos, también para Fran (LEFT).
+    for (const row of firstReport.balances) {
+      expect(row.targetLedger, `${row.householdId}/${row.memberId}`).toBe(row.sourceFormula);
+      expect(row.sourceLedger).toBe(row.sourceFormula);
+      expect(row.targetFormula).toBe(row.sourceFormula);
+    }
+    const fran = firstReport.balances.find((row) => row.memberId === "mp_fran");
+    expect(fran?.targetLedger).toBe(2000);
+    expect(firstReport.load?.activityCreated).toBe(9);
+    const created = Object.values(firstReport.load?.tables ?? {}).reduce((total, load) => total + load.created, 0);
+    expect(created).toBeGreaterThan(50);
+  });
+
+  it("RF-GAS-59 CA1: el libro suma 0 por hogar y por asiento, y el gasto antiguo se repartió como en killbill", async () => {
+    const db = integrationDb();
+    const entries = await db.selectFrom("expenses_ledger_entry").select(["householdId", "transactionId", "amountCents"]).execute();
+    const sum = (key: "householdId" | "transactionId") => {
+      const totals = new Map<string, number>();
+      for (const entry of entries) totals.set(entry[key], (totals.get(entry[key]) ?? 0) + entry.amountCents);
+      return [...totals.values()];
+    };
+    expect(sum("householdId").every((total) => total === 0)).toBe(true);
+    expect(sum("transactionId").every((total) => total === 0)).toBe(true);
+    const old = await db.selectFrom("expenses_split").select(["memberId", "amountCents"]).where("expenseId", "=", "e_old").orderBy("amountCents", "desc").execute();
+    const expected = killbillEqualShares(1001, ["u_ana", "u_bea"]);
+    expect(old).toEqual([
+      { memberId: "mb_2", amountCents: expected.get("u_ana") },
+      { memberId: "mb_1", amountCents: expected.get("u_bea") },
+    ]);
+  });
+
+  it("RF-GAS-59 CA2 · RF-LIS-33 CA2: relanzar sobre el mismo origen no crea ni actualiza nada", async () => {
+    const before = { users: await count("core_user"), expenses: await count("expenses_expense"), splits: await count("expenses_split"), items: await count("lists_item"), ledger: await count("expenses_ledger_transaction") };
+    const again = await importWith();
+    expect(again.exitCode).toBe(EXIT.OK);
+    const changed = Object.entries(again.load?.tables ?? {}).filter(([, load]) => load.created + load.updated + load.replaced > 0);
+    expect(changed).toEqual([]);
+    expect(again.load?.modulesCreated).toBe(0);
+    expect(again.load?.activityCreated).toBe(0);
+    expect(again.load?.ledger).toMatchObject({ accountsCreated: 0, transactionsCreated: 0, transactionsReplaced: 0 });
+    expect({ users: await count("core_user"), expenses: await count("expenses_expense"), splits: await count("expenses_split"), items: await count("lists_item"), ledger: await count("expenses_ledger_transaction") }).toEqual(before);
+    expect(again.anomalies.map((item) => item.code)).not.toContain("A-STALE");
+  });
+
+  it("RF-LIS-33 CA1: listas y artículos con sus identificadores, orden, marcas y pasillos traducidos", async () => {
+    const db = integrationDb();
+    const items = await db.selectFrom("lists_item").select(["id", "listId", "aisleKey", "isChecked", "checkedByMemberId", "checkedAt", "sortOrder", "quantity"]).orderBy("id").execute();
+    expect(items.filter((row) => row.listId === "sl_compra")).toHaveLength(10);
+    expect(items.filter((row) => row.listId === "sl_ana")).toHaveLength(2);
+    const aisle = Object.fromEntries(items.map((row) => [row.id, row.aisleKey]));
+    expect(aisle).toMatchObject({
+      it_1: "produce",
+      it_2: "dairy_eggs",
+      it_3: "meat_fish",
+      it_4: "bakery",
+      it_5: "frozen",
+      it_6: "pantry",
+      it_7: "beverages",
+      it_8: "household_hygiene",
+      it_9: "other",
+      it_10: null,
+      it_11: null,
+    });
+    const checked = items.find((row) => row.id === "it_4");
+    expect(checked).toMatchObject({ isChecked: true, checkedByMemberId: "mp_carl" });
+    expect(checked?.checkedAt?.toISOString()).toBe("2026-03-02T10:00:00.000Z");
+    expect(items.find((row) => row.id === "it_2")?.quantity).toBe("2.000");
+    const list = await db.selectFrom("lists_list").selectAll().where("id", "=", "sl_ana").executeTakeFirstOrThrow();
+    expect(list).toMatchObject({ householdId: "p_u_ana", type: "SHOPPING", visibility: "HOUSEHOLD", createdByMemberId: "pm_u_ana" });
+  });
+
+  describe("lectura por la API (8.6)", () => {
+    let ipCounter = 0;
+
+    async function signIn(email: string): Promise<{ status: number; cookie: string }> {
+      const response = await app.request("/api/auth/sign-in/email", {
+        method: "POST",
+        headers: { "content-type": "application/json", origin: ORIGIN, "x-forwarded-for": `203.0.113.${(ipCounter += 1) % 250}` },
+        body: JSON.stringify({ email, password: TEST_PASSWORD }),
+      });
+      const cookie = response.headers.getSetCookie().find((value) => value.startsWith(`${SESSION}=`))?.split(";")[0] ?? "";
+      return { status: response.status, cookie };
+    }
+
+    function clientFor(cookie: string) {
+      return createApiClient({
+        baseUrl: "http://fogarr.test/api/v1",
+        headers: () => ({ cookie, origin: ORIGIN, "x-forwarded-for": `198.51.100.${(ipCounter += 1) % 250}` }),
+        fetch: async (request: Request | string | URL, init?: RequestInit) => app.request(request instanceof Request ? request : new Request(request, init)),
+      });
+    }
+
+    /** Valida una respuesta contra el esquema de salida del procedimiento del contrato. */
+    async function valid(procedure: unknown, value: unknown): Promise<void> {
+      const schema = (procedure as { "~orpc": { outputSchema?: { "~standard": { validate(value: unknown): unknown } } } })["~orpc"].outputSchema;
+      if (!schema) return;
+      const result = (await schema["~standard"].validate(value)) as { issues?: unknown[] };
+      expect(result.issues, JSON.stringify(result.issues)).toBeUndefined();
+    }
+
+    it("un usuario migrado inicia sesión con su contraseña original (hash bcrypt) y se re-hashea a scrypt", async () => {
+      const ana = await signIn("ana@example.test");
+      expect(ana.status).toBe(200);
+      expect(ana.cookie).not.toBe("");
+      const account = await integrationDb().selectFrom("core_account").select("password").where("id", "=", "cred_u_ana").executeTakeFirstOrThrow();
+      expect(account.password?.startsWith("$2")).toBe(false);
+      // Sin contraseña migrada no se entra.
+      expect((await signIn("hugo@example.test")).status).not.toBe(200);
+    });
+
+    it("hogares, miembros, gastos, ticket, saldos, liquidaciones y listas se leen y cumplen su esquema", async () => {
+      const ana = clientFor((await signIn("ana@example.test")).cookie);
+      const carl = clientFor((await signIn("carl@example.test")).cookie);
+
+      const households = await ana.core.households.list({});
+      await valid(contract.core.households.list, households);
+      expect(households.items.map((item) => item.id).sort()).toEqual(["c_pareja", "c_piso", "p_u_ana"]);
+
+      for (const householdId of ["c_pareja", "c_piso", "p_u_ana"]) {
+        await valid(contract.core.households.get, await ana.core.households.get({ householdId }));
+        await valid(contract.core.members.list, await ana.core.members.list({ householdId }));
+        const expenses = await ana.expenses.expenses.list({ householdId, limit: 100 });
+        await valid(contract.expenses.expenses.list, expenses);
+        expect(expenses.items.length).toBeGreaterThan(0);
+        await valid(contract.expenses.settlements.list, await ana.expenses.settlements.list({ householdId }));
+        await valid(contract.lists.lists.list, await ana.lists.lists.list({ householdId }));
+      }
+
+      const ticket = await ana.expenses.expenses.get({ householdId: "c_piso", expenseId: "e_ticket" });
+      await valid(contract.expenses.expenses.get, ticket);
+      const lines = await ana.expenses.expenses.receiptLines({ householdId: "c_piso", expenseId: "e_ticket" });
+      await valid(contract.expenses.expenses.receiptLines, lines);
+
+      const balances = await ana.expenses.balances.get({ householdId: "c_piso" });
+      await valid(contract.expenses.balances.get, balances);
+      const byMember = Object.fromEntries(balances.members.map((member) => [member.memberId, member.balanceCents]));
+      for (const row of firstReport.balances.filter((item) => item.householdId === "c_piso")) expect(byMember[row.memberId] ?? 0, row.memberId).toBe(row.sourceFormula);
+
+      const pareja = await ana.expenses.balances.get({ householdId: "c_pareja" });
+      expect(pareja.members.reduce((total, member) => total + member.balanceCents, 0)).toBe(0);
+
+      const activity = await ana.core.activity.list({ householdId: "c_piso" });
+      await valid(contract.core.activity.list, activity);
+      expect(activity.items.map((entry) => [entry.actorKind, entry.summary])).toEqual([["system", "Datos importados desde killbill"]]);
+
+      const list = await ana.lists.lists.get({ householdId: "c_piso", listId: "sl_compra" });
+      await valid(contract.lists.lists.get, list);
+      expect(list.items).toHaveLength(10);
+
+      // El espacio efímero migrado (GROUP archivado) se lee con su invitado como LIMITED.
+      const viaje = await carl.core.members.list({ householdId: "c_viaje" });
+      await valid(contract.core.members.list, viaje);
+      await valid(contract.expenses.balances.get, await carl.expenses.balances.get({ householdId: "c_viaje" }));
+    });
+  });
+
+  it("--finalize sella la migración y después la herramienta se niega a ejecutarse (código 3)", async () => {
+    expect((await cli(["--finalize", "--report-dir", reportDir])).code).toBe(EXIT.OK);
+    const after = await cli(["--source-file", sourceFile, "--skip-uploads", "--dry-run", "--report-dir", reportDir]);
+    expect(after.code).toBe(EXIT.CONFIG);
+    expect(after.output).not.toContain(readerPassword);
+  });
+});

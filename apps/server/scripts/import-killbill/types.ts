@@ -11,26 +11,96 @@ export type ExitCode = (typeof EXIT)[keyof typeof EXIT];
 
 export type Severity = "blocker" | "warning";
 
-/** Anomalía del control previo: `B-…` detiene la importación; `A-…` solo avisa. */
+/** Detalle de una anomalía para el informe: identificadores, fechas, recuentos. Nunca correos ni hashes. */
+export type AnomalyDetail = Record<string, string | number | boolean | null>;
+
+/** Anomalía: `B-…` detiene la importación; `A-…` solo avisa. */
 export interface Anomaly {
   code: string;
   severity: Severity;
   count: number;
-  /** Identificadores de origen afectados (nunca correos ni importes). */
+  /** Identificadores de origen afectados (nunca correos ni importes con nombres). */
   ids: string[];
+  details?: AnomalyDetail[];
 }
 
-// ---- Instantánea del origen. Solo los campos que usa lo ya implementado.
-// TODO(import): completar con el mapa campo a campo del apartado 4 de la especificación.
+// ---------------------------------------------------------------------------------------
+// Instantánea del origen (apartado 4). Instantes ya convertidos a `Date` (UTC); importes en
+// céntimos enteros (`NaN` si el origen trae algo que no es un entero: B-AMOUNT-FORMAT).
+
+export interface SourceUser {
+  id: string;
+  name: string;
+  email: string | null;
+  avatar: string | null;
+  /** Hash bcrypt. Nunca se registra ni entra en el informe. */
+  password: string | null;
+  isAdmin: boolean;
+  isGuest: boolean;
+  upgradedAt: Date | null;
+  createdAt: Date;
+}
+
+export interface SourceCouple {
+  id: string;
+  name: string | null;
+  type: string;
+  status: string;
+  archivedAt: Date | null;
+  expiresAt: Date | null;
+  createdById: string | null;
+  createdAt: Date;
+}
+
+export interface SourceMembership {
+  id: string;
+  groupId: string;
+  userId: string;
+  role: string;
+  status: string;
+  joinedAt: Date;
+  leftAt: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface SourceCategory {
+  id: string;
+  key: string;
+  label: string;
+  labelEn: string;
+  emoji: string;
+  icon: string;
+  hex: string;
+  sortOrder: number;
+  isSystem: boolean;
+  groupId: string | null;
+  ownerId: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
 
 export interface SourceExpense {
   id: string;
-  /** Importe en unidades menores (céntimos), como en killbill. */
+  description: string;
   amount: number;
+  date: Date;
+  categoryId: string | null;
+  receiptUrl: string | null;
+  visibility: string;
+  splitStrategy: string | null;
+  notes: string | null;
+  importFingerprint: string | null;
+  paidById: string;
+  createdById: string | null;
+  ownerId: string;
+  coupleId: string | null;
+  settlementId: string | null;
+  seriesId: string | null;
   currency: string;
   minorUnit: number;
-  coupleId: string | null;
-  paidById: string;
+  createdAt: Date;
+  updatedAt: Date;
 }
 
 export interface SourceSplit {
@@ -38,70 +108,181 @@ export interface SourceSplit {
   expenseId: string;
   userId: string;
   amount: number;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface SourceLineItem {
+  id: string;
+  expenseId: string;
+  description: string;
+  /** `DOUBLE` de MySQL leído como TEXTO (`CAST(… AS CHAR)`): nunca pasa por `float`. */
+  quantity: string;
+  unitPrice: number;
+  lineTotal: number;
+  position: number;
+  assignedToId: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface SourceSettlement {
+  id: string;
+  date: Date;
+  fromUserId: string;
+  toUserId: string;
+  coupleId: string;
+  amount: number;
+  status: string;
+  method: string;
+  currency: string;
+  minorUnit: number;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface SourceBudget {
+  id: string;
+  amount: number;
+  periodStart: Date;
+  periodEnd: Date | null;
+  periodType: string;
+  categoryId: string;
+  coupleId: string | null;
+  ownerId: string | null;
+  currency: string;
+  minorUnit: number;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface SourceSeries {
+  id: string;
+  description: string;
+  amount: number;
+  categoryId: string | null;
+  visibility: string;
+  splitStrategy: string | null;
+  notes: string | null;
+  interval: string;
+  nextRunDate: Date;
+  isActive: boolean;
+  coupleId: string | null;
+  ownerId: string;
+  paidById: string;
+  templateId: string | null;
+  currency: string;
+  minorUnit: number;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface SourceTag {
+  id: string;
+  name: string;
+  color: string;
+  coupleId: string | null;
+  ownerId: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface SourceExpenseTag {
+  expenseId: string;
+  tagId: string;
+}
+
+export interface SourceList {
+  id: string;
+  name: string;
+  description: string | null;
+  sortOrder: number;
+  groupId: string | null;
+  ownerId: string | null;
+  createdById: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface SourceListItem {
+  id: string;
+  listId: string;
+  name: string;
+  quantity: number | null;
+  unit: string | null;
+  note: string | null;
+  aisle: string | null;
+  checked: boolean;
+  checkedById: string | null;
+  checkedAt: Date | null;
+  sortOrder: number;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+/** Saldo del libro mayor de killbill por espacio y usuario (Σ `LedgerEntry.amount` de su `Account`). */
+export interface SourceLedgerBalance {
+  groupId: string;
+  userId: string;
+  amount: number;
+}
+
+export interface SourceFingerprint {
+  /** Última migración aplicada en killbill (`_prisma_migrations`). */
+  lastMigration: string;
+  /** Recuento por tabla. */
+  counts: Record<string, number>;
+  /** `MAX(updatedAt)` (o `createdAt`) por tabla, en ISO. */
+  maxUpdatedAt: Record<string, string | null>;
 }
 
 export interface SourceSnapshot {
-  /** Última migración aplicada en killbill (`_prisma_migrations`). */
-  lastMigration: string;
-  /** Recuento por tabla de origen, para la huella y el informe. */
-  counts: Record<string, number>;
-  userIds: string[];
+  fingerprint: SourceFingerprint;
+  users: SourceUser[];
+  couples: SourceCouple[];
+  memberships: SourceMembership[];
+  categories: SourceCategory[];
   expenses: SourceExpense[];
   splits: SourceSplit[];
+  lineItems: SourceLineItem[];
+  settlements: SourceSettlement[];
+  budgets: SourceBudget[];
+  series: SourceSeries[];
+  tags: SourceTag[];
+  expenseTags: SourceExpenseTag[];
+  lists: SourceList[];
+  listItems: SourceListItem[];
+  ledgerBalances: SourceLedgerBalance[];
 }
 
 /** Fase 0: lectura del origen en una transacción de solo lectura con instantánea coherente. */
 export interface ImportSource {
-  read(options: { onlyHouseholds: string[] | null }): Promise<SourceSnapshot>;
+  read(): Promise<SourceSnapshot>;
   close(): Promise<void>;
 }
 
-/** Filas de destino construidas en memoria (fase 2). TODO(import): una lista por tabla. */
-export interface ImportPlan {
-  /** Filas previstas por tabla de destino. */
-  rows: Record<string, number>;
+// ---------------------------------------------------------------------------------------
+// Datos del destino que el control previo y el plan necesitan conocer antes de escribir.
+
+export interface TargetFacts {
+  /** `key` → `id` de las categorías de sistema sembradas en fogarr. */
+  systemCategories: Map<string, string>;
+  /** Correo normalizado → `id` de los usuarios que ya existen en fogarr. */
+  existingEmails: Map<string, string>;
+  /** ¿Hay dispositivos emparejados en la instancia? (A-DEVICES-PAIRED) */
+  devicesPaired: boolean;
+  /** Estado de una importación anterior (`core_instance_setting` `import.killbill`). */
+  previousState: ImportState | null;
 }
 
-export interface LoadResult {
-  created: Record<string, number>;
-  updated: Record<string, number>;
-}
-
-export interface VerificationResult {
-  ok: boolean;
-  /** Comprobaciones V-1 a V-6 del apartado 8.6. */
-  checks: Array<{ code: string; ok: boolean; detail?: string }>;
-}
-
-/**
- * Destino de la importación. `withTransaction` abre UNA transacción PostgreSQL y la
- * revierte si `work` devuelve `commit: false` (modo simulación o verificación fallida).
- */
-export interface ImportTarget {
-  isSealed(): Promise<boolean>;
-  withTransaction<T>(work: (tx: ImportTransaction) => Promise<{ commit: boolean; value: T }>): Promise<T>;
-  seal(): Promise<void>;
-}
-
-export interface ImportTransaction {
-  load(plan: ImportPlan): Promise<LoadResult>;
-  verify(snapshot: SourceSnapshot, plan: ImportPlan): Promise<VerificationResult>;
-  recordState(state: Record<string, unknown>): Promise<void>;
-}
-
-export interface ImportReport {
-  tool: { name: "import-killbill"; version: number };
-  mode: "dry-run" | "import" | "finalize";
-  startedAt: string;
-  durationMs: number;
-  timezone: string;
-  source: { lastMigration: string; counts: Record<string, number> } | null;
-  anomalies: Anomaly[];
-  plan: ImportPlan | null;
-  load: LoadResult | null;
-  verification: VerificationResult | null;
-  committed: boolean;
-  /** Fases que este esqueleto todavía no implementa. */
-  pending: string[];
-  exitCode: ExitCode;
+/** Lo que se guarda en `core_instance_setting` (`import.killbill`) al confirmar. */
+export interface ImportState {
+  toolVersion: number;
+  importedAt: string;
+  source: SourceFingerprint;
+  counts: Record<string, number>;
+  /** Identificadores importados por tabla de destino (para detectar filas obsoletas, A-STALE). */
+  ids: Record<string, string[]>;
+  sealed?: boolean;
+  sealedAt?: string;
 }

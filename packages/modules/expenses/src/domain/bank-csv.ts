@@ -465,10 +465,14 @@ export interface BankRow {
   issue: BankRowIssue | null;
 }
 
-/** Concepto → descripción del gasto: sin caracteres de control, espacios colapsados, 200 caracteres como mucho. */
+/**
+ * Concepto → descripción del gasto: sin caracteres de control, recortado, 200 caracteres como
+ * mucho. Los espacios internos NO se colapsan aquí: la huella de importación se calcula con el
+ * concepto solo recortado, como en killbill (RF-GAS-53 CA4); el servidor los colapsa al guardar.
+ */
 export function cleanBankDescription(text: string): string {
   // eslint-disable-next-line no-control-regex
-  const clean = text.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\ufeff]/g, " ").replace(/\s+/g, " ").trim();
+  const clean = text.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\ufeff]/g, " ").trim();
   return Array.from(clean).slice(0, IMPORT_DESCRIPTION_MAX).join("").trim();
 }
 

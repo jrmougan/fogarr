@@ -42,6 +42,16 @@ describe("RF-GAS-44: conjunto efectivo de categorías", () => {
   });
 });
 
+describe("RF-GAS-45 CA1: paleta e iconos compatibles con killbill", () => {
+  it("RF-GAS-45 CA1: la paleta es exactamente la de killbill (20 colores) y todo icono de killbill se admite", () => {
+    // Datos de killbill (`src/lib/category-colors.ts` y `src/lib/category-icons.ts`), como oráculo.
+    const killbillPalette = ["#f472b6", "#fb923c", "#60a5fa", "#facc15", "#4ade80", "#c084fc", "#f87171", "#9ca3af", "#8b5cf6", "#06b6d4", "#10b981", "#ef4444", "#ec4899", "#3b82f6", "#84cc16", "#14b8a6", "#f43f5e", "#eab308", "#a855f7", "#0ea5e9"];
+    const killbillIcons = ["ShoppingBag", "ShoppingCart", "Package", "Gift", "Shirt", "Coffee", "Utensils", "Pizza", "Wine", "Home", "Lightbulb", "Zap", "Droplet", "Wifi", "Flame", "Wrench", "TramFront", "Car", "Bus", "Bike", "Plane", "Fuel", "Clapperboard", "Film", "Music", "Gamepad2", "Tv", "Ticket", "Heart", "HeartPulse", "Pill", "Stethoscope", "Dumbbell", "Receipt", "CreditCard", "Coins", "PiggyBank", "Briefcase", "GraduationCap", "MoreHorizontal"];
+    expect([...CATEGORY_COLORS]).toEqual(killbillPalette);
+    expect(killbillIcons.filter((icon) => !(CATEGORY_ICONS as readonly string[]).includes(icon))).toEqual([]);
+  });
+});
+
 describe("RF-GAS-45: categorías personalizadas", () => {
   const valid = { name: "Niños y cole", emoji: "🎒", icon: "GraduationCap", hex: "#F472B6" };
 

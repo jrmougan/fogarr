@@ -1,47 +1,123 @@
 // Fase 7: informe en `<report-dir>/<fecha>/report.{json,md}` con permisos 0600 (apartado 8.4).
+// Identifica a las personas por `memberId` y nombre visible; nunca correos, hashes ni la URL
+// del origen.
 import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { ImportReport } from "./types";
+import type { ImportReport } from "./run";
 
 const MODE_LABEL = { "dry-run": "SIMULACIÓN (nada escrito)", import: "Importación", finalize: "Sellado" } as const;
 
+/** El texto de una celda no puede romper la tabla de Markdown. */
+const cell = (value: unknown) => String(value).replaceAll("|", "\\|").replaceAll("\n", " ");
+
 export function renderReportMarkdown(report: ImportReport): string {
-  const lines = [
+  const lines: string[] = [
     "# Informe de importación desde killbill",
     "",
     `- Modo: ${MODE_LABEL[report.mode]}`,
+    `- fogarr ${report.fogarrVersion} · ${report.tool.name} v${report.tool.version}`,
     `- Inicio: ${report.startedAt} · duración: ${report.durationMs} ms · zona horaria: ${report.timezone}`,
-    `- Herramienta: ${report.tool.name} v${report.tool.version}`,
-    `- Confirmado (COMMIT): ${report.committed ? "sí" : "no"}`,
-    `- Código de salida: ${report.exitCode}`,
-    "",
-    "## Origen",
-    "",
+    `- Confirmado (COMMIT): ${report.committed ? "sí" : "no"} · código de salida: ${report.exitCode}`,
   ];
+  if (report.message) lines.push(`- Motivo: ${report.message}`);
+
+  // 1. Huella del origen.
+  lines.push("", "## 1. Origen", "");
   if (report.source) {
-    lines.push(`Última migración de killbill: \`${report.source.lastMigration}\``, "", "| Tabla | Filas |", "|---|---|");
-    for (const [table, count] of Object.entries(report.source.counts)) lines.push(`| ${table} | ${count} |`);
+    lines.push(`Última migración de killbill: \`${report.source.lastMigration}\``, "", "| Tabla | Filas | MAX(updatedAt) |", "|---|---|---|");
+    for (const [table, count] of Object.entries(report.source.counts)) lines.push(`| ${table} | ${count} | ${report.source.maxUpdatedAt[table] ?? "—"} |`);
   } else {
     lines.push("No se leyó el origen.");
   }
-  lines.push("", "## Anomalías", "");
+
+  // 2. Recuentos por tabla.
+  lines.push("", "## 2. Recuentos", "");
+  if (Object.keys(report.sourceCounts).length > 0) {
+    lines.push("| Tabla de origen | Origen | Migradas | Omitidas (motivo) |", "|---|---|---|---|");
+    for (const [table, count] of Object.entries(report.sourceCounts)) {
+      const omitted = Object.entries(count.omitted).map(([reason, n]) => `${n} · ${reason}`).join("; ") || "—";
+      lines.push(`| ${table} | ${count.source} | ${count.migrated} | ${cell(omitted)} |`);
+    }
+  }
+  if (report.load) {
+    lines.push("", "| Tabla de destino | Creadas | Actualizadas | Sin cambios | Hijas sustituidas |", "|---|---|---|---|---|");
+    for (const [table, load] of Object.entries(report.load.tables)) lines.push(`| ${table} | ${load.created} | ${load.updated} | ${load.unchanged} | ${load.replaced} |`);
+    const created = Object.values(report.load.tables).reduce((total, load) => total + load.created, 0);
+    const updated = Object.values(report.load.tables).reduce((total, load) => total + load.updated, 0);
+    lines.push("", `**${created} filas creadas, ${updated} actualizadas.** Módulos activados: ${report.load.modulesCreated}. Entradas de actividad: ${report.load.activityCreated}.`);
+    const ledger = report.load.ledger;
+    lines.push(`Libro mayor regenerado: ${ledger.accountsCreated} cuentas nuevas; asientos ${ledger.transactionsCreated} nuevos, ${ledger.transactionsReplaced} sustituidos, ${ledger.transactionsUnchanged} sin cambios.`);
+    if (report.load.syncReset > 0) lines.push(`Sincronización reiniciada en ${report.load.syncReset} hogares (A-DEVICES-PAIRED).`);
+  }
+  if (Object.keys(report.created).length > 0) {
+    lines.push("", "Filas creadas por la herramienta (no existen en killbill):", "");
+    for (const [kind, n] of Object.entries(report.created)) lines.push(`- ${kind}: ${n}`);
+  }
+
+  // 3. Anomalías.
+  lines.push("", "## 3. Anomalías", "");
   if (report.anomalies.length === 0) {
     lines.push("Ninguna.");
   } else {
     lines.push("| Código | Gravedad | Recuento | Identificadores |", "|---|---|---|---|");
     for (const item of report.anomalies) {
-      const severity = item.severity === "blocker" ? "bloqueante" : "aviso";
-      lines.push(`| ${item.code} | ${severity} | ${item.count} | ${item.ids.slice(0, 20).join(", ")} |`);
+      const more = item.ids.length > 30 ? ` … (+${item.ids.length - 30})` : "";
+      lines.push(`| ${item.code} | ${item.severity === "blocker" ? "bloqueante" : "aviso"} | ${item.count} | ${cell(item.ids.slice(0, 30).join(", "))}${more} |`);
     }
+    lines.push("", "El detalle de cada anomalía (hogar, motivo, valores) está en `report.json`.");
   }
-  lines.push("", "## Verificación", "");
+
+  // 4. Sumas de control.
+  lines.push("", "## 4. Verificación y sumas de control", "");
   if (report.verification) {
-    for (const check of report.verification.checks) {
-      lines.push(`- ${check.code}: ${check.ok ? "correcto" : "FALLA"}${check.detail ? ` (${check.detail})` : ""}`);
-    }
+    for (const check of report.verification.checks) lines.push(`- ${check.code}: ${check.ok ? "correcto" : "FALLA"}${check.detail ? ` (${cell(check.detail)})` : ""}`);
+    lines.push("", "| Suma | Origen | Destino | ¿Coincide? |", "|---|---|---|---|");
+    for (const row of report.verification.checksums) lines.push(`| ${row.name} | ${row.source} | ${row.target} | ${row.ok ? "sí" : "NO"} |`);
   } else {
     lines.push("No se llegó a la verificación.");
   }
+
+  // 5. Saldos.
+  lines.push("", "## 5. Saldos por hogar y miembro (céntimos)", "");
+  if (report.balances.length > 0) {
+    lines.push("| Hogar | Miembro | Nombre | killbill (fórmula) | killbill (libro) | fogarr (libro) | fogarr (fórmula) | Diferencia |", "|---|---|---|---|---|---|---|---|");
+    for (const row of report.balances) {
+      lines.push(`| ${row.householdId} | ${row.memberId} | ${cell(row.displayName)} | ${row.sourceFormula} | ${row.sourceLedger} | ${row.targetLedger} | ${row.targetFormula} | ${row.targetLedger - row.sourceFormula} |`);
+    }
+  } else {
+    lines.push("Sin saldos que comparar.");
+  }
+
+  // 6. Ficheros.
+  lines.push("", "## 6. Ficheros", "");
+  if (report.files) {
+    const f = report.files;
+    lines.push(
+      `- Gastos con ticket: ${f.referenced} · URL no válida: ${f.invalidUrl} · ausentes: ${f.missing} · tipo no admitido: ${f.unsupportedType}`,
+      `- Ficheros distintos encontrados: ${f.found} (${f.bytesReferenced} bytes) · huérfanos: ${f.orphans} (${f.bytesOrphans} bytes)`,
+      `- Migrados: ${f.migrated} (la copia al servicio de adjuntos está pendiente en esta versión)`,
+    );
+  }
+
+  // 7. Usuarios.
+  lines.push("", "## 7. Usuarios", "");
+  if (report.users) lines.push(`- Con contraseña migrada: ${report.users.withPassword}`, `- Sin contraseña: ${report.users.withoutPassword}`, `- Invitados: ${report.users.guests}`);
+
+  // 8. Acciones manuales.
+  lines.push("", "## 8. Acciones manuales pendientes", "");
+  lines.push(...(report.manualActions.length > 0 ? report.manualActions.map((item) => `- ${item}`) : ["Ninguna."]));
+
+  // 9. Lo que no se migra por decisión del usuario (0008).
+  const zero = report.anomalies.find((item) => item.code === "A-SETTLEMENT-ZERO");
+  const ephemeral = report.anomalies.find((item) => item.code === "A-EPHEMERAL-ARCHIVED");
+  lines.push(
+    "",
+    "## 9. Lo que no se migra por decisión del usuario",
+    "",
+    `- Liquidaciones de 0 € omitidas (A-SETTLEMENT-ZERO): ${zero ? zero.ids.join(", ") : "ninguna"}`,
+    `- Espacios efímeros migrados como GROUP archivados, sin su condición de efímero (A-EPHEMERAL-ARCHIVED): ${ephemeral ? ephemeral.ids.join(", ") : "ninguno"}`,
+  );
+
   lines.push("", "## Pendiente en esta versión de la herramienta", "", ...report.pending.map((item) => `- ${item}`), "");
   return lines.join("\n");
 }
@@ -50,6 +126,7 @@ export function renderReportMarkdown(report: ImportReport): string {
 export function writeReport(report: ImportReport, reportDir: string): string {
   const dir = join(reportDir, report.startedAt.replaceAll(":", "-"));
   mkdirSync(dir, { recursive: true, mode: 0o700 });
+  chmodSync(dir, 0o700);
   for (const [name, content] of [
     ["report.json", `${JSON.stringify(report, null, 2)}\n`],
     ["report.md", renderReportMarkdown(report)],
@@ -59,4 +136,28 @@ export function writeReport(report: ImportReport, reportDir: string): string {
     chmodSync(path, 0o600);
   }
   return dir;
+}
+
+/** Resumen para la consola: solo agregados y códigos (04-convenciones.md, registro). */
+export function consoleSummary(report: ImportReport): string[] {
+  const blockers = report.anomalies.filter((item) => item.severity === "blocker");
+  const warnings = report.anomalies.filter((item) => item.severity === "warning");
+  const lines = [`import-killbill: modo ${report.mode} · confirmado ${report.committed ? "sí" : "no"} · código ${report.exitCode}`];
+  if (report.message) lines.push(`import-killbill: ${report.message}`);
+  if (blockers.length > 0) lines.push(`Bloqueantes: ${blockers.map((item) => `${item.code} (${item.count})`).join(", ")}`);
+  if (warnings.length > 0) lines.push(`Avisos: ${warnings.map((item) => `${item.code} (${item.count})`).join(", ")}`);
+  if (report.load) {
+    const created = Object.values(report.load.tables).reduce((total, load) => total + load.created, 0);
+    const updated = Object.values(report.load.tables).reduce((total, load) => total + load.updated, 0);
+    lines.push(`${created} filas creadas, ${updated} actualizadas${report.mode === "dry-run" ? " (simulación: revertidas)" : ""}`);
+  }
+  if (report.verification) lines.push(`Verificación: ${report.verification.checks.map((check) => `${check.code} ${check.ok ? "ok" : "FALLA"}`).join(" · ")}`);
+  return lines;
+}
+
+/** Quita del mensaje de un error cualquier URL de conexión (y la del origen, literal). */
+export function redact(message: string, secrets: readonly string[]): string {
+  let result = message;
+  for (const secret of secrets) if (secret.length > 0) result = result.split(secret).join("***");
+  return result.replace(/\b(mysql|postgres(?:ql)?):\/\/\S+/gi, "$1://***");
 }

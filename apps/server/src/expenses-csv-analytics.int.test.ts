@@ -469,6 +469,22 @@ describe.skipIf(!integrationDatabaseAvailable())("gastos: importación, exportac
       expect((await importRows(personal, ana, [{ date, amountCents: 777, description: "Solo mío" }])).json).toEqual({ created: 0, skipped: 1 });
     });
 
+    it("RF-GAS-53 CA4: un movimiento importado en killbill (concepto con espacios dobles) no se duplica; el concepto se guarda colapsado", async () => {
+      const personal = await personalHome();
+      const date = daysAgo(2);
+      const cell = "COMPRA  TARJETA   PANADERÍA";
+      // Huella tal como la calcula killbill y la copia la migración: concepto recortado, en minúsculas y SIN colapsar.
+      await integrationDb()
+        .insertInto("expenses_import_tombstone")
+        .values({ id: createId(), householdId: personal.id, importFingerprint: sha256(`${ana.id}|${date}|1250|${cell.toLowerCase()}`), movedExpenseId: createId() })
+        .execute();
+      expect((await importRows(personal, ana, [{ date, amountCents: 1250, description: `  ${cell} ` }])).json).toEqual({ created: 0, skipped: 1 });
+      const fresh = await importRows(personal, ana, [{ date, amountCents: 1250, description: "OTRA  COMPRA" }]);
+      expect(fresh.json).toEqual({ created: 1, skipped: 0 });
+      const stored = (await expenseRows(personal.id)).find((row) => row.description === "OTRA COMPRA");
+      expect(stored?.importFingerprint).toBe(sha256(`${ana.id}|${date}|1250|otra  compra`));
+    });
+
     it("RF-GAS-53 CA1: validación todo o nada: una sola fila inválida rechaza el lote entero con 422 y no se escribe nada", async () => {
       const home = await newHome("Todo o nada");
       const good = { date: daysAgo(1), amountCents: 100, description: "Buena" };

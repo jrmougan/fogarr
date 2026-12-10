@@ -175,7 +175,7 @@ Pone `isChecked = false` en todos los elementos de la lista. Es la acción por d
 Solo en listas `SHOPPING`. Vocabulario de sistema de 9 pasillos con el orden de killbill (apartado 4.6).
 - CA1: al crear, si la petición **no** trae `aisleKey`, se autoasigna a partir del nombre; si trae `null` o `""` queda sin pasillo sin autoasignar; clave fuera del vocabulario → 422 `INVALID_AISLE` [KB, RN-12].
 - CA2: regla de autoasignación [KB, RN-13]: nombre normalizado (minúsculas, sin tildes); gana la palabra clave **más larga**; a igual longitud, la primera según el orden de la tabla; sin coincidencia queda `null` (nunca se fuerza `other`). «Tomate frito» → despensa.
-- CA3 (cambio, NUEVO): la coincidencia es por **palabra completa o prefijo de palabra**, no por subcadena. «Empanada» ya no cae en panadería por contener «pan»; «tomates» sí coincide con «tomate». Se portan los tests de `aisles.test.ts` y se añaden los falsos positivos conocidos (`te`, `sal`, `pan`, `ajo`, `gel`, `cola`, `pera`, `polo`). Precisión: una palabra del nombre casa con una palabra clave si es igual, si es su plural (`+s`, `+es`) o, solo para palabras clave de 5 letras o más, si empieza por ella («tomatera» → «tomate»); las palabras clave de varias palabras casan con palabras seguidas.
+- CA3 (cambio, NUEVO): la coincidencia es por **palabra completa o prefijo de palabra**, no por subcadena. «Pantalones» ya no cae en panadería por contener «pan» («Empanada» sí cae, pero por su propia palabra clave de killbill); «tomates» sí coincide con «tomate». Se portan los tests de `aisles.test.ts` y se añaden los falsos positivos conocidos (`te`, `sal`, `pan`, `ajo`, `gel`, `cola`, `pera`, `polo`). Precisión: una palabra del nombre casa con una palabra clave si es igual, si es su plural (`+s`, `+es`) o, solo para palabras clave de 5 letras o más, si empieza por ella («tomatera» → «tomate»); las palabras clave de varias palabras casan con palabras seguidas.
 - CA4: al editar el nombre **no** se recalcula el pasillo [KB, RN-14], salvo que el pasillo actual sea `null`, en cuyo caso se intenta autoasignar (NUEVO).
 - CA5: la vista agrupa por pasillo en el orden del vocabulario, con «Sin pasillo» al final; las cabeceras solo se muestran si hay más de un grupo o si el único grupo tiene pasillo [KB].
 - CA6: las palabras clave existen para `es`; para `gl` y `en` se entregan en v1. Se prueban las palabras clave de todos los idiomas a la vez, con independencia del idioma del usuario.
@@ -303,7 +303,7 @@ Se exponen las herramientas del apartado 5.3, que corrigen los defectos de killb
 - CA2 (cambio respecto a killbill, RN-05): en un hogar `SETTLING` las listas **siguen siendo editables**; ese estado solo afecta a Gastos (`02-arquitectura-modular.md`, 6.2).
 
 **RF-LIS-33 · Migración desde killbill** — MVP — NUEVO
-Las listas y artículos de killbill se importan según el apartado 4.8.
+Las listas y artículos de killbill se importan según el apartado 4.8 (sin el historial de artículos mientras la tabla no exista, §4.7).
 - CA1: tras importar, el número de listas y de artículos por lista coincide con el origen, y se conservan identificadores, orden, marcas, autor y fecha de marcado.
 - CA2: relanzar la importación no duplica nada.
 
@@ -399,7 +399,7 @@ enum ListRecurrenceUnit { DAY WEEK MONTH                         @@map("lists_re
 
 ### 4.6 Pasillos
 
-**Vocabulario de sistema** (en código, `domain/aisles.ts`; no es tabla). Las claves pasan a inglés por convención; la etiqueta se traduce con `lists.aisle.<key>`; las palabras clave viven en `domain/aisle-keywords.{es,gl,en}.ts` (las de `es` se copian tal cual de `src/lib/aisles.ts` de killbill). *Pendiente de confirmar:* la lista de killbill no estaba disponible al implementar el MVP; `aisle-keywords.es.ts` se escribió de nuevo y hay que contrastarla con la de killbill antes de migrar.
+**Vocabulario de sistema** (en código, `domain/aisles.ts`; no es tabla). Las claves pasan a inglés por convención; la etiqueta se traduce con `lists.aisle.<key>`; las palabras clave viven en `domain/aisle-keywords.{es,gl,en}.ts` (las de `es` se copian tal cual de `src/lib/aisles.ts` de killbill). Contrastada y copiada el 2026-12-10 (cambio `docs/cambios/2026-12-10-importador-killbill.md`): sustituye a la lista provisional del MVP, que tenía palabras que killbill no tiene («panceta», «perejil», «gelatina»…) y ponía «té» en bebidas y «atún» en despensa. Lo único que difiere de killbill es la regla de coincidencia (CA3), no la lista.
 
 | Clave en fogarr | Clave en killbill | Etiqueta (es) | Emoji | Orden |
 |---|---|---|---|---|
@@ -445,7 +445,7 @@ enum ListRecurrenceUnit { DAY WEEK MONTH                         @@map("lists_re
 | `checked` | `isChecked` | Si es `false`, `checkedAt` y `checkedByMemberId` quedan a `NULL` |
 | `checkedById` | `checkedByMemberId` | Miembro en el hogar de la lista; si no existe, `NULL` |
 | `checkedAt`, `unit`, `note`, `sortOrder` | iguales | |
-| — | `lists_item_history` | NUEVO: se siembra por hogar (compartido o personal) con los nombres de los artículos migrados (`useCount` = apariciones); detalle en `07` §4.13 |
+| — | `lists_item_history` | NUEVO: se sembrará por hogar (compartido o personal) con los nombres de los artículos migrados (`useCount` = apariciones); detalle en `07` §4.13. **Aplazado** hasta que exista la tabla (v1, §4.7): la herramienta de 2026-12-10 no lo siembra |
 
 Violaciones del XOR (killbill solo lo garantiza en la capa de aplicación): se aplica la regla única de `07-migracion-desde-killbill.md` §3.3, la misma que para categorías, etiquetas y gastos. Una lista con `groupId` y `ownerId` **ambos informados** va al hogar del grupo (aviso `A-XOR-BOTH`); una lista con **ambos nulos** no tiene hogar posible y se omite con sus elementos (aviso `A-XOR-NONE`). Verificación final: recuentos por lista iguales en origen y destino, descontadas las omitidas.
 

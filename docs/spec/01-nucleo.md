@@ -771,11 +771,11 @@ Fuente única: `packages/core/src/kernel/household-policy.ts` (funciones puras, 
 
 | killbill | fogarr | Notas |
 |---|---|---|
-| `User` | `core_user` + `core_account` | Se conservan `id` y hash bcrypt (se re-hashea al iniciar sesión). `isAdmin` → `isInstanceAdmin`. Correo a minúsculas; si dos correos colisionan al normalizar, la importación se detiene y lo indica. `pin` se descarta. Avatar con imagen en `/uploads` → adjunto del hogar personal |
+| `User` | `core_user` + `core_account` | Se conservan `id` y hash bcrypt (se re-hashea al iniciar sesión). `isAdmin` → `isInstanceAdmin`. Correo a minúsculas; si dos correos colisionan al normalizar, la importación se detiene y lo indica. `pin` se descarta. Avatar de emoji → `core_member.avatar` de cada miembro; avatar con imagen en `/uploads` → no se migra por ahora (aviso `A-AVATAR-IMAGE`; pasará a adjunto con la fase de ficheros, `07-migracion-desde-killbill.md` §4.2 y §8.7) |
 | (modo individual) | `core_household` `PERSONAL` + `core_member` `OWNER` por cada usuario no invitado | Zona, moneda e idioma por defecto de la instancia |
 | `Couple` | `core_household` | Se conservan `id`, `name` (si es nulo, nombre por defecto del tipo), `status`, `archivedAt`, `expiresAt`, `createdAt`. `COUPLE` → `HOME`; `GROUP` → `GROUP`; `EPHEMERAL` → `GROUP` en estado `ARCHIVED` y sin `expiresAt` (`0008`, punto 4; detalle en `07-migracion-desde-killbill.md` §4.1). `code` no se migra |
 | `Membership` | `core_member` | Todas las filas, incluidas `LEFT` y `REMOVED`, con `joinedAt` exacto. `displayName` = `User.name`; `guestTokenHash` no se migra (`07-migracion-desde-killbill.md` §4.3); un rol `GUEST` pasa a `LIMITED` |
-| Espacios sin `OWNER` activo o sin miembros activos | — | Posibles en killbill. Con miembros activos: se asciende a `OWNER` al más antiguo. Sin ninguno: el hogar se migra como `ARCHIVED` y se lista en el informe |
+| Espacios sin `OWNER` activo o sin miembros activos | — | Posibles en killbill. Con miembros activos: se asciende a `OWNER` al más antiguo (`A-OWNER-PROMOTED`). Sin ninguno: el hogar se migra con su estado de origen y se lista en el informe (`A-EMPTY-SPACE`, `07-migracion-desde-killbill.md` §4.3, que manda; antes aquí decía «como `ARCHIVED`») |
 | `GroupInvite`, `InviteCode` | — | No se migran: se emiten enlaces nuevos |
 | Sesiones y tokens MCP | — | No se migran: todos inician sesión de nuevo y generan claves nuevas; después, cada persona empareja su móvil con el servidor de fogarr |
 | Módulos activos | `core_household_module` | Según `defaultEnabled` del tipo; tras migrar, la «Casa» tiene todos los módulos activos |

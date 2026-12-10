@@ -596,7 +596,8 @@ describe.skipIf(!integrationDatabaseAvailable())("listas: listas, elementos, pri
     });
 
     it("RF-LIS-14 CA1, CA4: sin aisleKey se autoasigna; null lo deja sin pasillo; una clave desconocida es 422; renombrar no recalcula salvo que no tuviera", async () => {
-      expect((await addItem(ana, list.id, { name: "Empanada" })).aisleKey).not.toBe("bakery");
+      expect((await addItem(ana, list.id, { name: "Pantalones" })).aisleKey).toBeNull();
+      expect((await addItem(ana, list.id, { name: "Empanada" })).aisleKey).toBe("bakery");
       expect((await addItem(ana, list.id, { name: "Pan", aisleKey: null })).aisleKey).toBeNull();
       expect((await addItem(ana, list.id, { name: "Pan", aisleKey: "" })).aisleKey).toBeNull();
       expect((await ana.send("POST", L(`/lists/${list.id}/items`), { name: "Pan", aisleKey: "panaderia" })).json).toMatchObject({ code: "INVALID_AISLE" });

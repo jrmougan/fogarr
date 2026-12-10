@@ -33,7 +33,14 @@ type RowIssue = "INVALID_DATE" | "INVALID_AMOUNT" | "INVALID_DESCRIPTION";
 interface ValidRow {
   date: string;
   amountCents: number;
+  /** Concepto que se guarda: espacios internos colapsados. */
   description: string;
+  /**
+   * Concepto con el que se calcula la huella: el recibido, solo recortado, como en killbill
+   * (`description.trim().toLowerCase()` sin colapsar espacios), para que reimportar un extracto
+   * ya importado allí no duplique (RF-GAS-53 CA4).
+   */
+  fingerprintDescription: string;
   categoryId: string | undefined;
 }
 
@@ -50,7 +57,7 @@ function validRows(ctx: HouseholdContext, input: ImportCreateInput): ValidRow[] 
     if (!Number.isSafeInteger(row.amountCents) || row.amountCents <= 0 || row.amountCents > MAX_AMOUNT_CENTS) throw rowInvalid(index, "INVALID_AMOUNT");
     const description = row.description.replace(/\s+/g, " ").trim();
     if (description.length < 1 || Array.from(description).length > IMPORT_DESCRIPTION_MAX) throw rowInvalid(index, "INVALID_DESCRIPTION");
-    return { date: row.date, amountCents: row.amountCents, description, categoryId: row.categoryId };
+    return { date: row.date, amountCents: row.amountCents, description, fingerprintDescription: row.description.trim(), categoryId: row.categoryId };
   });
 }
 
@@ -108,7 +115,7 @@ export async function importExpenses(ctx: HouseholdContext, input: ImportCreateI
 
     // En el hogar personal la huella es del usuario (compatible con killbill); en el resto, del hogar.
     const scope = ctx.household.type === "PERSONAL" ? (ctx.member.userId ?? ctx.householdId) : ctx.householdId;
-    const fingerprints = importFingerprintSources(scope, rows).map(sha256);
+    const fingerprints = importFingerprintSources(scope, rows.map((row) => ({ ...row, description: row.fingerprintDescription }))).map(sha256);
     const known = await knownFingerprints(tx, fingerprints);
 
     const fresh = rows.flatMap((row, index) => {

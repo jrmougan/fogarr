@@ -1,10 +1,12 @@
 // `fogarr import-killbill`: migración única desde killbill.
-// Especificación: docs/spec/07-migracion-desde-killbill.md. ESQUELETO: implementa opciones,
-// fases, modo simulación, parte del control previo, informe y códigos de salida; la
-// transformación, la carga, la verificación de saldos y los ficheros son TODO(import).
+// Especificación: docs/spec/07-migracion-desde-killbill.md. Implementa las fases 0 a 5 y 7;
+// la fase 6 (ficheros) solo analiza en esta versión (véase `PENDING_PHASES` en `run.ts`).
 import { readFileSync } from "node:fs";
+import { defaultEnabledModules } from "@fogarr/core/kernel";
+import { SERVER_VERSION } from "@/core/config";
+import { registry } from "@/modules/registry";
 import { OptionsError, parseImportOptions, USAGE } from "./options";
-import { writeReport } from "./report";
+import { consoleSummary, redact, writeReport } from "./report";
 import { runImport } from "./run";
 import { EXIT, type ExitCode, type ImportSource } from "./types";
 
@@ -14,6 +16,15 @@ const noSource: ImportSource = {
   },
   async close() {},
 };
+
+/** Clave de la URL (decodificada), para quitarla también si un mensaje la cita suelta. */
+function passwordOf(url: string): string {
+  try {
+    return decodeURIComponent(new URL(url).password);
+  } catch {
+    return "";
+  }
+}
 
 export async function importKillbillCommand(argv: string[]): Promise<ExitCode> {
   if (argv.includes("--help") || argv.includes("-h")) {
@@ -30,27 +41,37 @@ export async function importKillbillCommand(argv: string[]): Promise<ExitCode> {
   }
 
   // Los adaptadores se cargan aquí para que las pruebas unitarias no necesiten mysql2 ni base de datos.
-  const { createMysqlSource, createPostgresTarget } = await import("./adapters");
+  const { createMysqlSource, MissingDriverError } = await import("./source");
+  const { createPostgresTarget } = await import("./target");
   let source = noSource;
+  let url = "";
   try {
     if (!options.finalize) {
-      const url = options.source ?? readFileSync(options.sourceFile ?? "", "utf8").trim();
+      url = options.source ?? readFileSync(options.sourceFile ?? "", "utf8").trim();
       source = await createMysqlSource(url);
     }
-    const report = await runImport(options, { source, target: createPostgresTarget() });
+    const descriptors = registry.manifests.map((manifest) => manifest.descriptor);
+    const report = await runImport(options, {
+      source,
+      target: createPostgresTarget(),
+      modulesFor: (type) => defaultEnabledModules(descriptors, type as never),
+      fogarrVersion: SERVER_VERSION,
+    });
     const dir = writeReport(report, options.reportDir);
-    // Por consola solo agregados y códigos; el detalle va al informe.
-    const blockers = report.anomalies.filter((item) => item.severity === "blocker").length;
-    console.log(
-      `import-killbill: modo ${report.mode} · bloqueantes ${blockers} · confirmado ${report.committed ? "sí" : "no"} · código ${report.exitCode}`,
-    );
+    for (const line of consoleSummary(report)) console.log(line);
     console.log(`Informe: ${dir}`);
     return report.exitCode;
-  } catch {
-    // Sin detalles: el mensaje de error del conector podría contener la URL con la clave.
-    console.error("import-killbill: error de configuración o de conexión con el origen o el destino");
+  } catch (error) {
+    if (error instanceof MissingDriverError) {
+      console.error(`import-killbill: ${error.message}`);
+      return EXIT.CONFIG;
+    }
+    // Solo el tipo y un mensaje sin URL: el del conector podría contener la clave.
+    const name = error instanceof Error ? error.name : "Error";
+    const message = error instanceof Error ? redact(error.message, [url, passwordOf(url)]) : "";
+    console.error(`import-killbill: error de configuración o de conexión (${name}${message ? `: ${message}` : ""})`);
     return EXIT.CONFIG;
   } finally {
-    await source.close();
+    await source.close().catch(() => undefined);
   }
 }
