@@ -428,7 +428,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   respuesta original se purga a los 30 días solo al hacer otra lectura en el hogar.
   **Lectura en segundo plano** (`docs/cambios/2026-12-10-gastos-ocr-al-volver.md`, API
   revisión 20): `setReceipt` con `scanInBackground: true` (solo lo envía la cola de la
-  aplicación con una foto hecha SIN conexión) anota una fila en
+  aplicación con una foto sin leer hecha SIN conexión o cuyo envío tuvo que esperar) anota una fila en
   `expenses_receipt_scan_request` (única por gasto y foto) y emite
   `expenses.receiptScan.requested`, que consume el propio módulo
   (`receipt-scan-requests.service.ts`, trabajo `event.expenses.receiptScan.requested.expenses`):
@@ -536,8 +536,11 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   encola DETRÁS del alta con el destino `expenses.receipt` (`manifest.outbox.purposes`,
   datos en `input.target`), que al subirla llama a `expenses.expenses.setReceipt`
   (`offline: true`, compara con `replacesAttachmentId`: 409 `RECEIPT_CONFLICT` si otro lo
-  cambió; 404 → `FAILED` `RECEIPT_EXPENSE_MISSING`). La foto hecha SIN conexión y sin leer
-  va con `scanInBackground` (si el servidor tiene la revisión 20): el servidor la lee al
+  cambió; 404 → `FAILED` `RECEIPT_EXPENSE_MISSING`). La foto sin leer va con
+  `scanInBackground` si se hizo SIN conexión o si su envío tuvo que esperar en la cola (marca
+  local `waited`: fallo pasajero o detrás de otra escritura de su hogar; se decide al enviar,
+  porque `expo-network` puede decir «conectado» con el servidor inalcanzable), y solo si el
+  servidor tiene la revisión 20: el servidor la lee al
   llegar y avisa «Ticket listo para revisar»; el aviso y «Ticket leído: revisar» del detalle
   abren `/h/{id}/expenses/{expenseId}/review` (la edición con la lectura guardada, sin volver
   a leer; «Descartar» llama a `receipts.dismissReview`). Miniatura y pantalla completa con

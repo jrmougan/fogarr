@@ -8,8 +8,9 @@
 // alta, la subida se encola DESPUÉS del gasto: misma cola, mismo hogar, así que llegan en orden
 // (primero el gasto, luego el ticket) y una sola vez cada uno (su `id` de cliente y su
 // `Idempotency-Key`; `setReceipt` repetido con el mismo adjunto no cambia nada). Si la foto se
-// hizo sin conexión, el destino lleva `scanInBackground`: el servidor la lee al llegar y avisa
-// «Ticket listo para revisar» (RF-GAS-75 CA2).
+// hizo sin conexión (o con conexión, pero su envío tuvo que esperar), `setReceipt` lleva
+// `scanInBackground`: el servidor la lee al llegar y avisa «Ticket listo para revisar»
+// (RF-GAS-75 CA2).
 //
 // Mientras está en la cola, el detalle del gasto enseña la foto LOCAL («Ticket pendiente de
 // enviar») y la cronología lo marca. Una `FAILED` se ve como fallida y está en «Pendientes».
@@ -56,6 +57,12 @@ export interface ReceiptTarget {
    * avisa para revisarla (revisión 20, RF-GAS-75 CA2). Ausente en lo encolado antes.
    */
   scanInBackground?: boolean;
+  /**
+   * La foto se hizo CON conexión según el sistema y no se leyó: se pide la lectura en segundo
+   * plano solo si su envío no salió a la primera (`OutboxEntry.waited`), porque «conectado» no
+   * quiere decir que el servidor responda (poca cobertura, servidor caído). Revisión 20.
+   */
+  scanIfDelayed?: boolean;
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;
@@ -69,22 +76,33 @@ export function receiptTargetOf(entry: Pick<QueuedUpload, "procedure" | "purpose
   const replaces = target["replacesAttachmentId"];
   if (typeof expenseId !== "string" || expenseId === "") return null;
   if (replaces !== null && typeof replaces !== "string") return null;
-  return { expenseId, replacesAttachmentId: replaces, ...(target["scanInBackground"] === true ? { scanInBackground: true } : {}) };
+  return {
+    expenseId,
+    replacesAttachmentId: replaces,
+    ...(target["scanInBackground"] === true ? { scanInBackground: true } : {}),
+    ...(target["scanIfDelayed"] === true ? { scanIfDelayed: true } : {}),
+  };
 }
 
-/** La entrada de `setReceipt` para una subida ya confirmada (`null` si la escritura no es un ticket). */
+/**
+ * La entrada de `setReceipt` para una subida ya confirmada (`null` si la escritura no es un
+ * ticket). Se decide AL ENVIAR si se pide la lectura en segundo plano: foto hecha sin conexión,
+ * o con conexión pero cuyo envío tuvo que esperar (RF-GAS-75 CA2). Repetirlo no lanza otra
+ * lectura: el servidor anota una sola por gasto y foto.
+ */
 export function setReceiptInput(
-  entry: Pick<QueuedUpload, "householdId" | "procedure" | "purpose" | "input">,
+  entry: Pick<QueuedUpload, "householdId" | "procedure" | "purpose" | "input"> & { waited?: boolean },
   attachmentId: string,
 ): (ReceiptSetInput & { householdId: string; expenseId: string }) | null {
   const target = receiptTargetOf(entry);
   if (!target) return null;
+  const scanInBackground = target.scanInBackground === true || (target.scanIfDelayed === true && entry.waited === true);
   return {
     householdId: entry.householdId,
     expenseId: target.expenseId,
     attachmentId,
     replacesAttachmentId: target.replacesAttachmentId,
-    ...(target.scanInBackground ? { scanInBackground: true } : {}),
+    ...(scanInBackground ? { scanInBackground: true } : {}),
   };
 }
 

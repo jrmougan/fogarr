@@ -162,6 +162,67 @@ async function eventually<T>(probe: () => Promise<T | null | undefined>, label: 
     expect(await notices(ana, "expenses.receiptScan.ready")).toHaveLength(1);
   });
 
+  it("RF-GAS-75 CA2: con la red «conectada» pero el SERVIDOR INALCANZABLE, la foto hecha desde el detalle espera en la cola y, al volver el servidor, se lee y se avisa", async () => {
+    const queue = server.phoneUploadOutbox(ana, { [RECEIPT_PURPOSE]: receiptPurpose });
+    const expense = await ana.api.expenses.expenses.create({ householdId, description: "Súper con poca cobertura", amountCents: 990, date: "2026-12-10", categoryId, paidByMemberId: ids.ana });
+    const before = hits.length;
+
+    // `expo-network` dice «conectado» (`online` sigue en true), pero el servidor no responde.
+    await server.stop({ keepData: true });
+    // La foto se hace «con conexión»: el destino solo lleva `scanIfDelayed` (decidir al enviar).
+    const photo = await queue.enqueuePhoto(householdId, PNG, { purpose: RECEIPT_PURPOSE, target: { expenseId: expense.id, replacesAttachmentId: null, scanIfDelayed: true } });
+    expect(await queue.outbox.flush({ force: true })).toMatchObject({ sent: 0 });
+    expect(queue.local.outbox.get(photo.id)).toMatchObject({ status: "PENDING", waited: true });
+    await server.start();
+
+    // El servidor vuelve: la foto llega una vez, se vincula y pide la lectura en segundo plano.
+    await queue.outbox.flush({ force: true });
+    expect(queue.outbox.snapshot().entries).toEqual([]);
+    const [ready] = await eventually(async () => {
+      const found = (await notices(ana, "expenses.receiptScan.ready")).filter((item) => item.path?.includes(expense.id));
+      return found.length > 0 ? found : null;
+    }, "el aviso «Ticket listo para revisar» tras el servidor inalcanzable");
+    expect(ready?.path).toBe(`/h/${householdId}/expenses/${expense.id}/review`);
+    expect(hits.length).toBe(before + 1);
+    expect((await ana.api.expenses.expenses.get({ householdId, expenseId: expense.id })).pendingReceiptReview).toMatchObject({ status: "SUCCEEDED" });
+  });
+
+  it("RF-GAS-75 CA2: alta con foto con la red «conectada» y el servidor inalcanzable → al volver, el gasto, su ticket, la lectura y el aviso", async () => {
+    const queue = server.phoneUploadOutbox(ana, { [RECEIPT_PURPOSE]: receiptPurpose });
+    const expenseId = createId();
+    await server.stop({ keepData: true });
+    await queue.outbox.enqueue({
+      householdId,
+      procedure: CREATE_EXPENSE_PROCEDURE,
+      input: { householdId, id: expenseId, description: "Alta sin servidor", amountCents: 700, date: "2026-12-10", categoryId, paidByMemberId: ids.ana },
+    });
+    await queue.outbox.flush({ force: true });
+    const photo = await queue.enqueuePhoto(householdId, PNG, { purpose: RECEIPT_PURPOSE, target: { expenseId, replacesAttachmentId: null, scanIfDelayed: true } });
+    await queue.outbox.flush();
+    // El ticket no falló él mismo: quedó DETRÁS del alta que no salía.
+    expect(queue.local.outbox.get(photo.id)).toMatchObject({ status: "PENDING", attempts: 0, waited: true });
+    await server.start();
+    await queue.outbox.flush({ force: true });
+    await queue.outbox.flush({ force: true });
+    expect(queue.outbox.snapshot().entries).toEqual([]);
+    const scanId = await eventually(async () => (await ana.api.expenses.expenses.get({ householdId, expenseId })).pendingReceiptReview?.scanId ?? null, "la lectura del alta");
+    expect(scanId).toBeTruthy();
+    expect((await notices(ana, "expenses.receiptScan.ready")).filter((item) => item.path?.includes(expenseId))).toHaveLength(1);
+  });
+
+  it("RF-GAS-75 CA2: con conexión y envío a la primera, la foto sin leer NO lanza la lectura (el flujo de siempre)", async () => {
+    const queue = server.phoneUploadOutbox(ana, { [RECEIPT_PURPOSE]: receiptPurpose });
+    const expense = await ana.api.expenses.expenses.create({ householdId, description: "Con buena conexión", amountCents: 300, date: "2026-12-10", categoryId, paidByMemberId: ids.ana });
+    const before = hits.length;
+    await queue.enqueuePhoto(householdId, PNG, { purpose: RECEIPT_PURPOSE, target: { expenseId: expense.id, replacesAttachmentId: null, scanIfDelayed: true } });
+    expect(await queue.outbox.flush({ force: true })).toMatchObject({ sent: 1 });
+    const linked = await ana.api.expenses.expenses.get({ householdId, expenseId: expense.id });
+    expect(linked.receiptAttachmentId).toBeTruthy();
+    await new Promise((resolve) => setTimeout(resolve, 3_000));
+    expect(hits.length).toBe(before);
+    expect((await ana.api.expenses.expenses.get({ householdId, expenseId: expense.id })).pendingReceiptReview).toBeNull();
+  });
+
   it("RF-GAS-75 CA2: «Descartar» la lectura desde la aplicación deja de pedir revisión", async () => {
     const queue = server.phoneUploadOutbox(ana, { [RECEIPT_PURPOSE]: receiptPurpose });
     const expenseId = createId();

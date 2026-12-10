@@ -98,7 +98,7 @@ export function useExpenseCreate(householdId: string) {
   return useMemo(
     () => ({
       available: outbox.active,
-      async create(input: ExpenseCreateInput & { id: string }, label: { description: string; amount: string }, photo?: UploadFile | null, options: { scanInBackground?: boolean } = {}) {
+      async create(input: ExpenseCreateInput & { id: string }, label: { description: string; amount: string }, photo?: UploadFile | null, options: { backgroundScan?: BackgroundScan } = {}) {
         const entry = await outbox.enqueue({
           householdId,
           procedure: CREATE_EXPENSE_PROCEDURE,
@@ -110,7 +110,7 @@ export function useExpenseCreate(householdId: string) {
             householdId,
             file: photo,
             purpose: RECEIPT_PURPOSE,
-            target: { expenseId: input.id, replacesAttachmentId: null, ...(options.scanInBackground ? { scanInBackground: true } : {}) },
+            target: { expenseId: input.id, replacesAttachmentId: null, ...backgroundScanTarget(options.backgroundScan) },
             display: { key: "expenses.outbox.receipt", values: { description: label.description } },
           });
         }
@@ -122,21 +122,41 @@ export function useExpenseCreate(householdId: string) {
 }
 
 /**
+ * Lectura en segundo plano de una foto que no se ha leído (RF-GAS-75 CA2), según cómo se hizo:
+ * `"offline"`, sin conexión: se pide siempre; `"ifDelayed"`, con conexión según el sistema: solo
+ * si su envío no sale a la primera (el sistema puede decir «conectado» con el servidor
+ * inalcanzable); `null`, nunca (servidor sin la revisión 20 o foto ya leída).
+ */
+export type BackgroundScan = "offline" | "ifDelayed" | null;
+
+/** Elige la lectura en segundo plano de una foto sin leer. */
+export function backgroundScanFor(supported: boolean, online: boolean): BackgroundScan {
+  if (!supported) return null;
+  return online ? "ifDelayed" : "offline";
+}
+
+function backgroundScanTarget(mode: BackgroundScan | undefined): { scanInBackground?: true; scanIfDelayed?: true } {
+  if (mode === "offline") return { scanInBackground: true };
+  if (mode === "ifDelayed") return { scanIfDelayed: true };
+  return {};
+}
+
+/**
  * La foto del ticket de un gasto que ya existe, por la cola (también sin conexión): se sube y
  * se vincula con `setReceipt`, que compara con el ticket que el gasto tenía al hacer la foto.
- * Con `scanInBackground` (foto hecha sin conexión), el servidor la lee al llegar.
+ * Con `backgroundScan`, el servidor la lee al llegar (RF-GAS-75 CA2).
  */
 export function useReceiptAttach(householdId: string) {
   const outbox = useOutbox();
   return useMemo(
     () => ({
       available: outbox.active,
-      attach(expense: { id: string; description: string; receiptAttachmentId?: string | null | undefined }, photo: UploadFile, options: { scanInBackground?: boolean } = {}) {
+      attach(expense: { id: string; description: string; receiptAttachmentId?: string | null | undefined }, photo: UploadFile, options: { backgroundScan?: BackgroundScan } = {}) {
         return outbox.enqueueUpload({
           householdId,
           file: photo,
           purpose: RECEIPT_PURPOSE,
-          target: { expenseId: expense.id, replacesAttachmentId: expense.receiptAttachmentId ?? null, ...(options.scanInBackground ? { scanInBackground: true } : {}) },
+          target: { expenseId: expense.id, replacesAttachmentId: expense.receiptAttachmentId ?? null, ...backgroundScanTarget(options.backgroundScan) },
           display: { key: "expenses.outbox.receipt", values: { description: expense.description } },
         });
       },
