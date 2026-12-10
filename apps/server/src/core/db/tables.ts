@@ -72,6 +72,7 @@ export const TABLE_SCOPES = {
   expenses_receipt_line_item: "tenant",
   expenses_receipt_line_assignee: "tenant",
   expenses_receipt_scan: "tenant",
+  expenses_receipt_scan_request: "tenant",
   expenses_budget: "tenant",
   expenses_recurring_series: "tenant",
   expenses_recurring_split: "tenant",

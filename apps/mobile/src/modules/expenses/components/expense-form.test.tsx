@@ -9,17 +9,19 @@ import { ExpenseForm } from "./expense-form";
 
 // El formulario de verdad con sus reglas (dominio compartido); solo se sustituyen la cola y la
 // mutación de edición, que aquí se espían.
-const created: Array<{ input: Record<string, unknown>; label: unknown; photo: unknown }> = [];
+const created: Array<{ input: Record<string, unknown>; label: unknown; photo: unknown; options: unknown }> = [];
 const updated: Array<Record<string, unknown>> = [];
 const mockAttached: unknown[] = [];
 jest.mock("../data/hooks", () => ({
   useExpenseCreate: () => ({
     available: true,
-    create: async (input: Record<string, unknown>, label: unknown, photo: unknown) => {
-      created.push({ input, label, photo: photo ?? null });
+    create: async (input: Record<string, unknown>, label: unknown, photo: unknown, options: unknown) => {
+      created.push({ input, label, photo: photo ?? null, options: options ?? null });
     },
   }),
   useReceiptAttach: () => ({ available: true, attach: async (...args: unknown[]) => mockAttached.push(args) }),
+  // Servidor con la revisión 20: lee en segundo plano la foto que llega por la cola.
+  useBackgroundScanSupported: () => true,
 }));
 jest.mock("@fogarr/module-expenses/client/use-expenses", () => ({
   useUpdateExpense: () => ({ isPending: false, mutate: (input: Record<string, unknown>) => updated.push(input) }),
@@ -34,8 +36,11 @@ jest.mock("@/core/attachments", () => ({ pickPhoto: async () => ({ status: "pick
 type MockScanState = { phase: string; scan: unknown; failure: unknown; attachmentId: string | null };
 let mockScan: MockScanState = { phase: "idle", scan: null, failure: null, attachmentId: null };
 const mockStarted: unknown[] = [];
+const mockShown: unknown[] = [];
+const mockDismissed: unknown[] = [];
 jest.mock("@fogarr/module-expenses/client/use-receipt", () => ({
   ...jest.requireActual<object>("@fogarr/module-expenses/client/use-receipt"),
+  useDismissReceiptReview: () => ({ mutate: (input: unknown) => mockDismissed.push(input) }),
   useReceiptScan: () => ({
     ...mockScan,
     busy: false,
@@ -44,6 +49,7 @@ jest.mock("@fogarr/module-expenses/client/use-receipt", () => ({
     retry: async () => undefined,
     cancel: () => undefined,
     reset: () => undefined,
+    show: (scan: unknown) => mockShown.push(scan),
   }),
 }));
 
@@ -196,6 +202,57 @@ describe("formulario de gasto (aplicación)", () => {
     expect(created[0]?.photo).toEqual(MOCK_PHOTO);
     // El gasto no lleva el adjunto (aún no existe): lo vincula la subida al llegar.
     expect(created[0]?.input).not.toHaveProperty("receipt");
+    // Hecha sin conexión y sin leer: el servidor la leerá al llegar y avisará para revisarla.
+    expect(created[0]?.options).toEqual({ scanInBackground: true });
+  });
+
+  it("RF-GAS-75 CA2: con conexión, una foto que no se leyó NO pide lectura en segundo plano", async () => {
+    created.length = 0;
+    await render(<ExpenseForm householdId="h1" data={{ ...data, ocrEnabled: false }} online onDone={() => undefined} />, { wrapper });
+    await fireEvent.press(screen.getByTestId("receipt-camera"));
+    await fill("3", "Pan");
+    await fireEvent.press(screen.getByTestId("expense-save"));
+    expect(created).toHaveLength(1);
+    expect(created[0]?.photo).toEqual(MOCK_PHOTO);
+    expect(created[0]?.options).toEqual({ scanInBackground: false });
+  });
+
+  it("RF-GAS-75 CA2: la revisión de un ticket leído en segundo plano abre «Ticket detectado» con la lectura guardada (sin volver a leer); «Usar estos datos» y guardar la envía con su `scanId` y `expectedUpdatedAt`", async () => {
+    updated.length = 0;
+    mockShown.length = 0;
+    mockStarted.length = 0;
+    const current = expense({ id: "e1", amountCents: 1425, description: "Súper", receiptAttachmentId: "att-scan", updatedAt: "2026-12-10T12:00:00.000Z" });
+    // El formulario pide enseñar la lectura guardada; el escáner (sustituido) la tiene «hecha».
+    mockScan = { phase: "done", scan: SCAN, failure: null, attachmentId: "att-scan" };
+    try {
+      await render(<ExpenseForm householdId="h1" data={data} expense={current} online onDone={() => undefined} storedScan={SCAN as never} />, { wrapper });
+      expect(mockShown).toEqual([SCAN]);
+      expect(mockStarted).toEqual([]);
+      expect(screen.getByTestId("receipt-stored-hint")).toBeTruthy();
+      await fireEvent.press(screen.getByTestId("receipt-use"));
+    } finally {
+      mockScan = { phase: "idle", scan: null, failure: null, attachmentId: null };
+    }
+    await fireEvent.press(screen.getByTestId("expense-save"));
+    expect(updated).toHaveLength(1);
+    expect(updated[0]).toMatchObject({ expenseId: "e1", expectedUpdatedAt: "2026-12-10T12:00:00.000Z", split: { strategy: "ITEMIZED" }, receipt: { scanId: "scan-1" } });
+  });
+
+  it("RF-GAS-75 CA2: «Descartar» la lectura hecha en segundo plano la descarta también en el servidor; una lectura hecha aquí no", async () => {
+    mockDismissed.length = 0;
+    const current = expense({ id: "e1", amountCents: 1425, receiptAttachmentId: "att-scan" });
+    mockScan = { phase: "done", scan: SCAN, failure: null, attachmentId: "att-scan" };
+    try {
+      const view = await render(<ExpenseForm householdId="h1" data={data} expense={current} online onDone={() => undefined} storedScan={SCAN as never} />, { wrapper });
+      await fireEvent.press(screen.getByTestId("receipt-discard"));
+      expect(mockDismissed).toEqual([{ householdId: "h1", scanId: "scan-1" }]);
+      await view.unmount();
+      await render(<ExpenseForm householdId="h1" data={data} expense={current} online onDone={() => undefined} />, { wrapper });
+      await fireEvent.press(screen.getByTestId("receipt-discard"));
+      expect(mockDismissed).toHaveLength(1);
+    } finally {
+      mockScan = { phase: "idle", scan: null, failure: null, attachmentId: null };
+    }
   });
 
   it("RF-GAS-32 y RF-GAS-25 CA3: un gasto por líneas se edita en la aplicación; cambiar una línea envía el desglose y el importe nuevo", async () => {

@@ -28,6 +28,7 @@ import { alreadyRecurring, createSeriesFromExpense, endSeriesIn, recurrenceOf, v
 import { loadMembers, loadProfiles, type HouseholdMember } from "./members";
 import { readSettings } from "./settings.service";
 import { settlementsForTimeline } from "./settlements.service";
+import { closeReview, pendingReviewFor, requestBackgroundScan } from "./receipt-scan-requests.service";
 
 // Servicios de gastos (docs/spec/02-gastos.md, apartados 3.1 y 3.2): funciones públicas
 // `(ctx, input) → resultado` que devuelven los tipos de salida del contrato, nunca filas de
@@ -109,6 +110,8 @@ async function toExpenseDetail(ctx: HouseholdContext, db: TenantDb, row: Expense
   }
   // La serie de la que es ocurrencia, resumida, para quien puede ver las series.
   if (ctx.can("expenses.recurring.read")) expense.recurrence = await recurrenceOf(db, row.seriesId);
+  // La lectura hecha en segundo plano que quien la pidió aún no ha revisado (RF-GAS-75 CA2).
+  expense.pendingReceiptReview = await pendingReviewFor(ctx, db, row);
   return expense;
 }
 
@@ -287,6 +290,8 @@ async function attachScan(ctx: HouseholdContext, tx: TenantDb, scanId: string, e
   if (!scan || !mine || (scan.expenseId !== null && scan.expenseId !== expenseId)) {
     throw new ExpenseInputError("RECEIPT_SCAN_INVALID", "La lectura del ticket no existe en este hogar");
   }
+  // Guardar el gasto con una lectura hecha en segundo plano la da por revisada (RF-GAS-75 CA2).
+  await closeReview(tx, scanId, ctx.now);
   if (scan.expenseId === expenseId) return;
   await tx.updateTable("expenses_receipt_scan").set({ expenseId, updatedAt: ctx.now }).where("id", "=", scanId).execute();
 }
@@ -596,6 +601,8 @@ export async function setExpenseReceipt(ctx: HouseholdContext, input: ReceiptSet
     await tx.updateTable("expenses_expense").set({ receiptAttachmentId: attachmentId, updatedAt: ctx.now }).where("id", "=", row.id).execute();
     if (row.receiptAttachmentId) await unlink(inTx, row.receiptAttachmentId, expenseRef(row.id));
     await link(inTx, attachmentId, expenseRef(row.id), "receipt");
+    // Foto hecha sin conexión y sin leer: se lee en segundo plano y se avisa (RF-GAS-75 CA2).
+    if (input.scanInBackground === true) await requestBackgroundScan(ctx, tx, row.id, attachmentId);
     const changes: ActivityChanges = row.receiptAttachmentId === null ? { hasReceiptImage: { from: false, to: true } } : {};
     await emit(ctx, "expenses.expense.updated", { expenseId: row.id }, { tx, ref: expenseRef(row.id), summaryParams: { description: row.description }, changes });
     return reload(ctx, tx, row.id, members, t);

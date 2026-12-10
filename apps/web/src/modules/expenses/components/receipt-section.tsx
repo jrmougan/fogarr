@@ -33,6 +33,10 @@ export interface ReceiptSectionProps {
   onAttachment(attachmentId: string | null): void;
   /** «Usar estos datos»: el formulario rellena importe, fecha, categoría y descripción. */
   onUse(scan: ReceiptScan): void;
+  /** «Descartar» una lectura (además de olvidarla aquí): la hecha en segundo plano se descarta también en el servidor. */
+  onDiscard?(scan: ReceiptScan): void;
+  /** La lectura que se enseña la hizo el servidor en segundo plano (RF-GAS-75 CA2). */
+  storedScanId?: string | null;
   amountCents: number | null;
   /** Reparto «Por líneas»: la diferencia con el importe se prorratea (RF-GAS-27). */
   itemized: boolean;
@@ -177,6 +181,11 @@ export function ReceiptSection(props: ReceiptSectionProps) {
         {scan && scan.status !== "EMPTY" ? (
           <section className="flex flex-col gap-3 rounded-card border border-primary p-3" aria-label={t("expenses.receipt.detected")} data-testid="receipt-detected">
             <h3 className="font-semibold">{t("expenses.receipt.detected")}</h3>
+            {props.storedScanId && scan.id === props.storedScanId ? (
+              <p className="text-sm text-muted" data-testid="receipt-stored-hint">
+                {t("expenses.receipt.reviewHint")}
+              </p>
+            ) : null}
             {scan.status === "PARTIAL" ? (
               <p className="text-sm text-danger" data-testid="receipt-partial">
                 {t("expenses.receipt.partial")}
@@ -221,7 +230,14 @@ export function ReceiptSection(props: ReceiptSectionProps) {
               >
                 {t("expenses.receipt.use")}
               </Button>
-              <Button variant="secondary" onClick={scanner.reset} data-testid="receipt-discard">
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  props.onDiscard?.(scan);
+                  scanner.reset();
+                }}
+                data-testid="receipt-discard"
+              >
                 {t("expenses.receipt.discard")}
               </Button>
             </div>

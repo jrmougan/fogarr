@@ -156,6 +156,12 @@ export function ExpenseDetailPage({ household, expenseId, onRemoved }: { househo
       {data.receiptAttachmentId || lines.length > 0 ? (
         <Card title={t("expenses.receipt.title")}>
           <div className="flex flex-col gap-3" data-testid="expense-receipt">
+            {/* Lectura hecha en segundo plano, pendiente de revisar (RF-GAS-75 CA2): solo la ve quien hizo la foto. */}
+            {data.pendingReceiptReview && canEdit ? (
+              <Link to="/h/$householdId/expenses/$expenseId/review" params={{ ...params, expenseId: data.id }} className="self-start font-medium text-primary hover:underline" data-testid="expense-receipt-review">
+                {t("expenses.receipt.reviewReady")}
+              </Link>
+            ) : null}
             {data.receiptAttachmentId ? (
               // La imagen sale de la ruta autenticada del núcleo, del mismo origen (RF-GAS-06 CA2).
               <a href={attachmentUrl(household.id, data.receiptAttachmentId)} target="_blank" rel="noreferrer" className="self-start" data-testid="expense-receipt-image">

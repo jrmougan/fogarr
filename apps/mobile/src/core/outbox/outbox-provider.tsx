@@ -16,7 +16,7 @@ export interface EnqueueUploadInput {
   /** Qué hacer con el adjunto cuando el servidor lo confirme (`core.profileImage`…). */
   purpose?: string;
   /** Datos del destino (a qué gasto va la foto…): se guardan con la escritura, no viajan en la subida. */
-  target?: Record<string, string | null>;
+  target?: Record<string, string | boolean | null>;
   /** Qué es, para «Pendientes». */
   display?: OutboxDisplay;
 }

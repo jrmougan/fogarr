@@ -23,6 +23,7 @@ const manifest: ServerModuleManifest = {
     "expenses_receipt_line_item",
     "expenses_receipt_line_assignee",
     "expenses_receipt_scan",
+    "expenses_receipt_scan_request",
     "expenses_budget",
     "expenses_recurring_series",
     "expenses_recurring_split",
@@ -35,6 +36,8 @@ const manifest: ServerModuleManifest = {
     recurringSeries: () => import("./server/resolvers").then((m) => m.resolveRecurringSeries),
     budget: () => import("./server/resolvers").then((m) => m.resolveBudgets),
     category: () => import("./server/resolvers").then((m) => m.resolveCategories),
+    // La revisión de un ticket se identifica por su gasto: se resuelve como el gasto.
+    receiptReview: () => import("./server/resolvers").then((m) => m.resolveExpenses),
   },
   // Cada hora (minuto 5): crea las ocurrencias vencidas de las series de cada hogar, con «hoy»
   // en la zona horaria de cada uno (RF-GAS-51). Al llevar `cron` es exclusivo: no se solapa
@@ -46,7 +49,16 @@ const manifest: ServerModuleManifest = {
       handler: () => import("./server/recurring.job").then((m) => m.materializeRecurring),
     }),
   ],
-  // TODO(expenses): `consumes`, el trabajo `expenses.receiptScans.purge` (hoy la respuesta
+  // Lectura en segundo plano del ticket que llega por la cola de la aplicación (RF-GAS-75 CA2):
+  // Gastos consume su propio evento, que el bus entrega como trabajo de la cola
+  // (`event.expenses.receiptScan.requested.expenses`, con reintentos), nunca en la petición.
+  consumes: [
+    {
+      event: "expenses.receiptScan.requested",
+      handler: () => import("./server/receipt-scan-requests.service").then((m) => m.onReceiptScanRequested),
+    },
+  ],
+  // TODO(expenses): el resto de `consumes`, el trabajo `expenses.receiptScans.purge` (hoy la respuesta
   // original de un escaneo se anula al leer otro ticket en el mismo hogar, `purgeRawResponses`
   // de `server/receipt-scans.service.ts`) y `providers` (costs, calendar, search, mcp, export)
   // de docs/spec/02-gastos.md, apartado 5.1.

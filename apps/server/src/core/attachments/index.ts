@@ -8,6 +8,7 @@ export {
   listFor,
   listForMany,
   openStream,
+  openStreamForJob,
   remove,
   unlink,
   upload,

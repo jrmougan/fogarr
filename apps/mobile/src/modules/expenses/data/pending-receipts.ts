@@ -7,7 +7,9 @@
 // que tuviera. Cuando el servidor confirma la subida, el destino llama a `setReceipt`. En un
 // alta, la subida se encola DESPUÉS del gasto: misma cola, mismo hogar, así que llegan en orden
 // (primero el gasto, luego el ticket) y una sola vez cada uno (su `id` de cliente y su
-// `Idempotency-Key`; `setReceipt` repetido con el mismo adjunto no cambia nada).
+// `Idempotency-Key`; `setReceipt` repetido con el mismo adjunto no cambia nada). Si la foto se
+// hizo sin conexión, el destino lleva `scanInBackground`: el servidor la lee al llegar y avisa
+// «Ticket listo para revisar» (RF-GAS-75 CA2).
 //
 // Mientras está en la cola, el detalle del gasto enseña la foto LOCAL («Ticket pendiente de
 // enviar») y la cronología lo marca. Una `FAILED` se ve como fallida y está en «Pendientes».
@@ -49,6 +51,11 @@ export interface ReceiptTarget {
   expenseId: string;
   /** El ticket que el gasto tenía al hacer la foto (`null`: ninguno). */
   replacesAttachmentId: string | null;
+  /**
+   * La foto se hizo SIN conexión y no se leyó: al llegar, el servidor la lee en segundo plano y
+   * avisa para revisarla (revisión 20, RF-GAS-75 CA2). Ausente en lo encolado antes.
+   */
+  scanInBackground?: boolean;
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;
@@ -62,7 +69,7 @@ export function receiptTargetOf(entry: Pick<QueuedUpload, "procedure" | "purpose
   const replaces = target["replacesAttachmentId"];
   if (typeof expenseId !== "string" || expenseId === "") return null;
   if (replaces !== null && typeof replaces !== "string") return null;
-  return { expenseId, replacesAttachmentId: replaces };
+  return { expenseId, replacesAttachmentId: replaces, ...(target["scanInBackground"] === true ? { scanInBackground: true } : {}) };
 }
 
 /** La entrada de `setReceipt` para una subida ya confirmada (`null` si la escritura no es un ticket). */
@@ -72,7 +79,13 @@ export function setReceiptInput(
 ): (ReceiptSetInput & { householdId: string; expenseId: string }) | null {
   const target = receiptTargetOf(entry);
   if (!target) return null;
-  return { householdId: entry.householdId, expenseId: target.expenseId, attachmentId, replacesAttachmentId: target.replacesAttachmentId };
+  return {
+    householdId: entry.householdId,
+    expenseId: target.expenseId,
+    attachmentId,
+    replacesAttachmentId: target.replacesAttachmentId,
+    ...(target.scanInBackground ? { scanInBackground: true } : {}),
+  };
 }
 
 /**

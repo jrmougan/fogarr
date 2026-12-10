@@ -42,6 +42,10 @@ export interface ReceiptSectionProps {
   onRead(): void;
   /** «Usar estos datos»: el formulario rellena importe, fecha, categoría y descripción. */
   onUse(scan: ReceiptScan): void;
+  /** «Descartar» una lectura (además de olvidarla aquí): la hecha en segundo plano se descarta también en el servidor. */
+  onDiscard?(scan: ReceiptScan): void;
+  /** La lectura que se enseña la hizo el servidor en segundo plano (RF-GAS-75 CA2). */
+  storedScanId?: string | null;
   amountCents: number | null;
   /** Reparto «Por líneas»: la diferencia con el importe se prorratea (RF-GAS-27). */
   itemized: boolean;
@@ -188,6 +192,11 @@ export function ReceiptSection(props: ReceiptSectionProps) {
       {scan && scan.status !== "EMPTY" ? (
         <View style={{ gap: spacing.sm, borderWidth: 1, borderColor: colors.primary, borderRadius: radii.md, padding: spacing.md }} testID="receipt-detected">
           <Text variant="heading">{t("expenses.receipt.detected")}</Text>
+          {props.storedScanId && scan.id === props.storedScanId ? (
+            <Text variant="muted" testID="receipt-stored-hint">
+              {t("expenses.receipt.reviewHint")}
+            </Text>
+          ) : null}
           {scan.status === "PARTIAL" ? <Text variant="danger">{t("expenses.receipt.partial")}</Text> : null}
           {scan.store ? <Text>{`${t("expenses.receipt.store")}: ${scan.store}`}</Text> : null}
           {scan.date ? <Text>{`${t("expenses.form.date")}: ${date(scan.date)}`}</Text> : null}
@@ -211,7 +220,15 @@ export function ReceiptSection(props: ReceiptSectionProps) {
             }}
             testID="receipt-use"
           />
-          <Button label={t("expenses.receipt.discard")} variant="secondary" onPress={scanner.reset} testID="receipt-discard" />
+          <Button
+            label={t("expenses.receipt.discard")}
+            variant="secondary"
+            onPress={() => {
+              props.onDiscard?.(scan);
+              scanner.reset();
+            }}
+            testID="receipt-discard"
+          />
         </View>
       ) : null}
 

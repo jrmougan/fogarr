@@ -7,7 +7,7 @@ import { createId } from "@fogarr/core/lib/ids";
 import { useServerSupports } from "@fogarr/core/client";
 import { expensesContract } from "@fogarr/module-expenses/contract";
 import { useUpdateExpense } from "@fogarr/module-expenses/client/use-expenses";
-import { useReceiptReview, useReceiptScan } from "@fogarr/module-expenses/client/use-receipt";
+import { useDismissReceiptReview, useReceiptReview, useReceiptScan } from "@fogarr/module-expenses/client/use-receipt";
 import { useSplitEditor } from "@fogarr/module-expenses/client/use-split-editor";
 import { DEFAULT_CATEGORY_KEY } from "@fogarr/module-expenses/domain/categories";
 import { checkExpenseDraft, expenseCreateInput, expenseUpdateInput, type ExpenseDraftFields } from "@fogarr/module-expenses/domain/expense-draft";
@@ -20,7 +20,7 @@ import type { UploadFile } from "@/core/attachments";
 import { Field } from "@/core/components";
 import { useOutbox } from "@/core/outbox";
 import { Button, Card, Chip, Text, useTheme } from "@/ui";
-import { useExpenseCreate, useReceiptAttach, type ExpenseFormData } from "../data/hooks";
+import { useBackgroundScanSupported, useExpenseCreate, useReceiptAttach, type ExpenseFormData } from "../data/hooks";
 import { canCreateExpense, isPersonal } from "../data/view";
 import { errorInfo, errorMessage } from "./errors";
 import { useMoney } from "./format";
@@ -39,6 +39,11 @@ interface ExpenseFormProps {
   onReload?(): void;
   /** Al abrir, leer el ticket ya guardado del gasto («Leer ticket» desde el detalle). */
   autoRead?: boolean;
+  /**
+   * Lectura hecha por el servidor en segundo plano (RF-GAS-75 CA2): se enseña al abrir como
+   * «Ticket detectado», sin volver a leer. «Descartar» la descarta también en el servidor.
+   */
+  storedScan?: ReceiptScan | null;
 }
 
 /**
@@ -52,14 +57,16 @@ interface ExpenseFormProps {
  * una foto del ticket que no se subió para leerla va detrás, por la cola, y se vincula al gasto
  * al llegar (CA2). La edición exige conexión y lleva `expectedUpdatedAt` (CA5, RF-GAS-04 CA5).
  */
-export function ExpenseForm({ householdId, data, expense, online, onDone, onReload, autoRead = false }: ExpenseFormProps) {
+export function ExpenseForm({ householdId, data, expense, online, onDone, onReload, autoRead = false, storedScan = null }: ExpenseFormProps) {
   const t = useTranslations();
   const { colors, radii, spacing, typography } = useTheme();
   const { money, decimal } = useMoney();
   const create = useExpenseCreate(householdId);
   const attach = useReceiptAttach(householdId);
   const update = useUpdateExpense();
+  const dismiss = useDismissReceiptReview();
   const outbox = useOutbox();
+  const backgroundScan = useBackgroundScanSupported();
   // Adjuntar la foto del ticket por la cola necesita `setReceipt` (revisión 19) en el servidor.
   const canPhoto = useServerSupports(expensesContract.expenses.setReceipt) && outbox.active;
   const { household } = data;
@@ -180,15 +187,27 @@ export function ExpenseForm({ householdId, data, expense, online, onDone, onRelo
     if (online && data.ocrEnabled) read(next);
   }
 
-  // «Leer ticket» desde el detalle: abre la edición y lee el ticket guardado.
+  // «Leer ticket» desde el detalle: abre la edición y lee el ticket guardado. Con una lectura
+  // hecha en segundo plano («Ticket leído: revisar»), la enseña sin volver a leer.
   const autoReadDone = useRef(false);
   useEffect(() => {
-    if (autoReadDone.current || !autoRead || !online || !data.ocrEnabled || !savedAttachmentId) return;
+    if (autoReadDone.current) return;
+    if (storedScan) {
+      autoReadDone.current = true;
+      scanner.show(storedScan);
+      return;
+    }
+    if (!autoRead || !online || !data.ocrEnabled || !savedAttachmentId) return;
     autoReadDone.current = true;
     read(null);
     // Solo al abrir.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  /** «Descartar» la lectura hecha en segundo plano: deja de pedir revisión (RF-GAS-75 CA2). */
+  function discard(scan: ReceiptScan): void {
+    if (storedScan && scan.id === storedScan.id) dismiss.mutate({ householdId, scanId: scan.id });
+  }
 
   /** «Usar estos datos» (RF-GAS-24 CA2): importe, líneas, categoría sugerida, fecha y, si estaba vacía, la descripción. */
   function applyScan(scan: ReceiptScan): void {
@@ -250,7 +269,8 @@ export function ExpenseForm({ householdId, data, expense, online, onDone, onRelo
       setSaving(true);
       try {
         const input = { ...expenseCreateInput(fields, { id: clientId, amountCents, split }), id: clientId, ...(receipt ? { receipt } : {}) };
-        await create.create(input, { description: fields.description.trim(), amount: money(amountCents, currency) }, pendingPhoto);
+        // La foto hecha sin conexión se lee sola al llegar y se avisa para revisarla (RF-GAS-75 CA2).
+        await create.create(input, { description: fields.description.trim(), amount: money(amountCents, currency) }, pendingPhoto, { scanInBackground: pendingPhoto !== null && !online && backgroundScan });
         onDone();
       } catch (error) {
         setFailure({ message: errorMessage(t, error), conflict: false });
@@ -356,6 +376,8 @@ export function ExpenseForm({ householdId, data, expense, online, onDone, onRelo
           }}
           onRead={() => read(photo)}
           onUse={applyScan}
+          onDiscard={discard}
+          storedScanId={storedScan?.id ?? null}
           amountCents={amountCents}
           itemized={itemized}
           onUseLinesTotal={() => {

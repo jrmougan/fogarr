@@ -2,8 +2,9 @@ import { useTranslations } from "use-intl";
 import { useEffect } from "react";
 import { useHouseholds } from "@fogarr/core/client";
 import { useExpense } from "@fogarr/module-expenses/client/use-expenses";
+import { useStoredReceiptScan } from "@fogarr/module-expenses/client/use-receipt";
 import type { HouseholdView } from "@/core/household";
-import { Card, SelectField } from "@/ui";
+import { Button, Card, SelectField } from "@/ui";
 import { ExpenseForm } from "../components/expense-form";
 
 /**
@@ -56,6 +57,48 @@ export function ExpenseEditPage({ household, expenseId, onDone }: { household: H
       ) : null}
       {/* Sin `key` por versión: al guardar, el gasto se vuelve a leer y el formulario no debe desmontarse antes de navegar. */}
       {expense.data ? <ExpenseForm household={household} expense={expense.data} onSaved={onDone} onCancel={onDone} /> : null}
+    </div>
+  );
+}
+
+/**
+ * Revisar el ticket que el servidor leyó en segundo plano (`/expenses/{expenseId}/review`,
+ * RF-GAS-75 CA2): adonde lleva el aviso «Ticket listo para revisar». Es la edición del gasto
+ * con esa lectura abierta en «Ticket detectado», sin volver a llamar al proveedor. Si ya no hay
+ * nada que revisar (se guardó, se descartó o cambió el ticket), lo dice y lleva al detalle.
+ */
+export function ExpenseReviewPage({ household, expenseId, onDone }: { household: HouseholdView; expenseId: string; onDone(): void }) {
+  const t = useTranslations();
+  const expense = useExpense(household.id, expenseId);
+  const scanId = expense.data?.pendingReceiptReview?.scanId ?? null;
+  const stored = useStoredReceiptScan(household.id, scanId);
+  return (
+    <div className="flex flex-col gap-4" data-testid="expense-review-page">
+      <h1 className="text-xl font-bold">{t("expenses.receipt.reviewReady")}</h1>
+      {expense.isPending || (scanId !== null && stored.isPending) ? <p className="text-sm text-muted">{t("common.loading")}</p> : null}
+      {expense.isError ? (
+        <Card>
+          <p role="alert" className="text-sm text-danger">
+            {t("expenses.detail.notFound")}
+          </p>
+        </Card>
+      ) : null}
+      {expense.data && scanId === null ? (
+        <Card>
+          <p className="text-sm" data-testid="receipt-review-gone">
+            {t("expenses.receipt.reviewGone")}
+          </p>
+          <Button variant="secondary" className="self-start" onClick={onDone}>
+            {t("expenses.detail.back")}
+          </Button>
+        </Card>
+      ) : null}
+      {stored.isError ? (
+        <p role="alert" className="text-sm text-danger">
+          {t("expenses.receipt.reviewLoadError")}
+        </p>
+      ) : null}
+      {expense.data && stored.data ? <ExpenseForm household={household} expense={expense.data} storedScan={stored.data} onSaved={onDone} onCancel={onDone} /> : null}
     </div>
   );
 }

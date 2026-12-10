@@ -1101,4 +1101,230 @@ describe.skipIf(!integrationDatabaseAvailable())("gastos: ticket y OCR (PostgreS
       expect(await linksOf(photoHere)).toEqual([]);
     });
   });
+  // ------------------------------------------------------------------ Lectura en segundo plano
+
+  describe("ticket que llega por la cola sin conexión: lectura en segundo plano y aviso (`setReceipt` con `scanInBackground`)", () => {
+    const JOB = "event.expenses.receiptScan.requested.expenses";
+    const putReceipt = (user: User, home: Home, expenseId: string, body: Record<string, unknown>, headers: Record<string, string> = {}) =>
+      user.send("PUT", home.E(`/expenses/${expenseId}/receipt`), body, headers);
+    const requestsOf = (home: Home) =>
+      integrationDb().selectFrom("expenses_receipt_scan_request").selectAll().where("householdId", "=", home.id).orderBy("createdAt").orderBy("id").execute();
+    const pendingDeliveries = (home: Home) =>
+      integrationDb().selectFrom("core_event_outbox").selectAll().where("householdId", "=", home.id).where("event", "=", "expenses.receiptScan.requested").orderBy("createdAt").execute();
+    const noticesOf = (home: Home) =>
+      integrationDb().selectFrom("core_notification").select(["type", "recipientMemberId", "refType", "refId", "dedupeKey", "params"]).where("householdId", "=", home.id).where("type", "like", "expenses.receiptScan.%").orderBy("createdAt").execute();
+
+    /** El trabajo de la cola, ejecutado aquí mismo (como lo haría el trabajador) con la entrega guardada. */
+    async function deliver(row: { id: string; householdId: string; event: string; payload: unknown; actorKind: string; actorMemberId: string | null; occurredAt: Date }, householdId = row.householdId): Promise<void> {
+      const job = deps.jobs.jobs.find((candidate) => candidate.name === JOB);
+      if (!job) throw new Error(`no existe el trabajo ${JOB}`);
+      const data = { deliveryId: row.id, householdId, event: row.event, payload: row.payload, actorKind: row.actorKind, actorMemberId: row.actorMemberId, occurredAt: row.occurredAt.toISOString() };
+      await (await job.handler())(data, { id: createId(), attempt: 1, signal: new AbortController().signal, now: new Date() });
+    }
+    /** Entrega lo pendiente del hogar (como el bus) y lo retira de la tabla. */
+    async function runJobs(home: Home): Promise<number> {
+      const rows = await pendingDeliveries(home);
+      for (const row of rows) {
+        await deliver(row);
+        await integrationDb().deleteFrom("core_event_outbox").where("id", "=", row.id).execute();
+      }
+      return rows.length;
+    }
+    async function offlineExpense(user: User, home: Home, description = "Súper sin cobertura"): Promise<{ expenseId: string; attachmentId: string }> {
+      const created = await user.send("POST", home.E("/expenses"), { id: createId(), description, amountCents: 1425 });
+      expect(created.status, created.text).toBe(201);
+      return { expenseId: String(created.json?.["id"]), attachmentId: await upload(user, home) };
+    }
+
+    it("RF-GAS-75 (CA2), RF-GAS-22, RF-GAS-30, RF-GAS-60: la foto que llega por la cola se lee en un trabajo (no en la petición), se guarda la lectura y se avisa UNA vez a quien la hizo con la ruta de la revisión; guardar el gasto con esa lectura la cierra", async () => {
+      const home = await newHome("Ticket al volver");
+      const { expenseId, attachmentId } = await offlineExpense(carlos, home);
+
+      const key = `clave-${createId()}-${createId()}`;
+      const linked = await putReceipt(carlos, home, expenseId, { attachmentId, replacesAttachmentId: null, scanInBackground: true }, { "idempotency-key": key });
+      expect(linked.status, linked.text).toBe(200);
+      expect(linked.json).toMatchObject({ receiptAttachmentId: attachmentId, pendingReceiptReview: null });
+      // Nada se lee dentro de la petición: solo queda pedida, con su entrega en el bus.
+      expect(hits).toHaveLength(0);
+      expect(await requestsOf(home)).toEqual([expect.objectContaining({ expenseId, attachmentId, requestedByMemberId: home.m.carlos, status: "PENDING", scanId: null })]);
+      expect(await pendingDeliveries(home)).toHaveLength(1);
+      expect(await quota("expenses-ocr:")).toBe(0);
+
+      // La cola repite `setReceipt` (con la misma clave y con otra): ni otra petición ni otra entrega.
+      expect((await putReceipt(carlos, home, expenseId, { attachmentId, replacesAttachmentId: null, scanInBackground: true }, { "idempotency-key": key })).status).toBe(200);
+      expect((await putReceipt(carlos, home, expenseId, { attachmentId, replacesAttachmentId: null, scanInBackground: true })).status).toBe(200);
+      expect(await requestsOf(home)).toHaveLength(1);
+      expect(await pendingDeliveries(home)).toHaveLength(1);
+
+      // El trabajo: una llamada al proveedor, la lectura guardada SIN gasto (es una propuesta) y un aviso.
+      const [delivery] = await pendingDeliveries(home);
+      expect(await runJobs(home)).toBe(1);
+      expect(hits).toHaveLength(1);
+      const [saved] = await scansOf(home);
+      expect(saved).toMatchObject({ attachmentId, status: "SUCCEEDED", createdByMemberId: home.m.carlos, expenseId: null });
+      expect(await requestsOf(home)).toEqual([expect.objectContaining({ status: "DONE", scanId: saved?.id, attempts: 1, reviewedAt: null })]);
+      expect(await quota("expenses-ocr:user:")).toBe(1);
+      expect(await quota("expenses-ocr:household:")).toBe(1);
+      // El gasto no cambia hasta que alguien revisa y guarda (RF-GAS-24).
+      const untouched = await carlos.get(home.E(`/expenses/${expenseId}`));
+      expect(untouched.json).toMatchObject({ amountCents: 1425, description: "Súper sin cobertura", receiptLineCount: 0 });
+
+      const notices = await noticesOf(home);
+      expect(notices).toEqual([{ type: "expenses.receiptScan.ready", recipientMemberId: home.m.carlos, refType: "receiptReview", refId: expenseId, dedupeKey: expect.any(String), params: { description: "Súper sin cobertura" } }]);
+      const inbox = await carlos.get(H(home.id, "/notifications"));
+      expect(inbox.status, inbox.text).toBe(200);
+      const item = ((inbox.json?.["items"] ?? []) as Array<Record<string, unknown>>).find((entry) => entry["type"] === "expenses.receiptScan.ready");
+      expect(item).toMatchObject({ title: "Ticket listo para revisar", path: `/h/${home.id}/expenses/${expenseId}/review` });
+      // Ni el comercio leído, ni líneas, ni importes en el aviso.
+      expect(JSON.stringify(item)).not.toContain("ULTRAMARINOS");
+      expect(JSON.stringify(item)).not.toContain("14,25");
+
+      // La entrega se repite (al menos una vez): ni otra lectura ni otro aviso.
+      if (!delivery) throw new Error("sin entrega");
+      await deliver(delivery);
+      expect(hits).toHaveLength(1);
+      expect(await scansOf(home)).toHaveLength(1);
+      expect(await noticesOf(home)).toHaveLength(1);
+
+      // El detalle se lo enseña SOLO a quien hizo la foto; la lectura se abre sin llamar al proveedor.
+      const detail = await carlos.get(home.E(`/expenses/${expenseId}`));
+      expect(detail.json?.["pendingReceiptReview"]).toEqual({ scanId: saved?.id, status: "SUCCEEDED", createdAt: expect.any(String) });
+      expect((await dani.get(home.E(`/expenses/${expenseId}`))).json?.["pendingReceiptReview"]).toBeNull();
+      expect((await ana.get(home.E(`/expenses/${expenseId}`))).json?.["pendingReceiptReview"]).toBeNull();
+      const stored = await carlos.get(home.E(`/receipt-scans/${saved?.id}`));
+      expect(stored.json).toMatchObject({ attachmentId, store: "ULTRAMARINOS PACA", totalCents: 1425 });
+      expect(hits).toHaveLength(1);
+      // En el listado no viene.
+      const listed = ((await carlos.get(home.E("/expenses"))).json?.["items"] ?? []) as Array<Record<string, unknown>>;
+      expect(listed.find((entry) => entry["id"] === expenseId)?.["pendingReceiptReview"]).toBeUndefined();
+
+      // «Usar estos datos» y guardar con `expectedUpdatedAt`: la revisión se cierra.
+      const reviewed = await carlos.send("PATCH", home.E(`/expenses/${expenseId}`), {
+        expectedUpdatedAt: detail.json?.["updatedAt"],
+        amountCents: 1425,
+        split: itemized(home.m.carlos, home.m.dani),
+        receipt: { scanId: saved?.id, lines: [line("ANCHOAS", 850, [home.m.dani]), line("VERMUT", 695), line("DTO", -120)] },
+      });
+      expect(reviewed.status, reviewed.text).toBe(200);
+      expect(reviewed.json).toMatchObject({ splitStrategy: "ITEMIZED", receiptLineCount: 3, pendingReceiptReview: null });
+      expect((await scansOf(home))[0]).toMatchObject({ expenseId });
+      expect((await requestsOf(home))[0]?.reviewedAt).toEqual(expect.any(Date));
+    });
+
+    it("RF-GAS-75 (CA2): «Descartar» cierra la revisión (repetible) y solo la puede descartar quien hizo la foto; para el resto, 404", async () => {
+      const home = await newHome("Descartar ticket");
+      const { expenseId, attachmentId } = await offlineExpense(carlos, home);
+      expect((await putReceipt(carlos, home, expenseId, { attachmentId, replacesAttachmentId: null, scanInBackground: true })).status).toBe(200);
+      await runJobs(home);
+      const scanId = String((await scansOf(home))[0]?.id);
+
+      expect((await dani.send("POST", home.E(`/receipt-scans/${scanId}/dismiss`))).status).toBe(404);
+      expect((await carlos.send("POST", home.E(`/receipt-scans/${createId()}/dismiss`))).status).toBe(404);
+      const dismissed = await carlos.send("POST", home.E(`/receipt-scans/${scanId}/dismiss`));
+      expect(dismissed.status, dismissed.text).toBe(200);
+      expect(dismissed.json).toEqual({ id: scanId });
+      expect((await carlos.send("POST", home.E(`/receipt-scans/${scanId}/dismiss`))).status).toBe(200);
+      expect((await carlos.get(home.E(`/expenses/${expenseId}`))).json?.["pendingReceiptReview"]).toBeNull();
+      // Descartar no toca el gasto ni su ticket.
+      expect((await carlos.get(home.E(`/expenses/${expenseId}`))).json).toMatchObject({ receiptAttachmentId: attachmentId, amountCents: 1425 });
+    });
+
+    it("RF-GAS-75 (CA2): si el ticket se sustituye o el gasto se borra antes de leerlo, no se llama al proveedor ni se avisa", async () => {
+      const home = await newHome("Ticket cambiado");
+      const first = await offlineExpense(carlos, home, "Cambiado");
+      expect((await putReceipt(carlos, home, first.expenseId, { attachmentId: first.attachmentId, replacesAttachmentId: null, scanInBackground: true })).status).toBe(200);
+      const other = await upload(dani, home);
+      expect((await putReceipt(dani, home, first.expenseId, { attachmentId: other, replacesAttachmentId: first.attachmentId })).status).toBe(200);
+
+      const gone = await offlineExpense(carlos, home, "Borrado");
+      expect((await putReceipt(carlos, home, gone.expenseId, { attachmentId: gone.attachmentId, replacesAttachmentId: null, scanInBackground: true })).status).toBe(200);
+      expect((await carlos.send("DELETE", home.E(`/expenses/${gone.expenseId}`))).status).toBe(200);
+
+      expect(await runJobs(home)).toBe(2);
+      expect(hits).toHaveLength(0);
+      expect(await scansOf(home)).toEqual([]);
+      expect(await noticesOf(home)).toEqual([]);
+      expect(await quota("expenses-ocr:")).toBe(0);
+      // La del gasto borrado cayó con él; la del ticket sustituido queda cerrada con su motivo.
+      expect(await requestsOf(home)).toEqual([expect.objectContaining({ expenseId: first.expenseId, status: "SKIPPED", skipReason: "RECEIPT_REPLACED" })]);
+    });
+
+    it("RF-GAS-28 (CA1), RF-GAS-29, RF-GAS-75 (CA2): si los proveedores fallan o la cuota está agotada se avisa una vez «No se ha podido leer el ticket», con la ruta del gasto, y no hay revisión", async () => {
+      const home = await newHome("Ticket ilegible");
+      // Una lectura por usuario: la del primer gasto la gasta.
+      configureOcr({ ...ocrConfig(), userLimit: { limit: 1, windowMs: 3_600_000 } });
+      const failing = await offlineExpense(carlos, home, "Ilegible");
+      fallback = { status: 500, content: "caído" };
+      expect((await putReceipt(carlos, home, failing.expenseId, { attachmentId: failing.attachmentId, replacesAttachmentId: null, scanInBackground: true })).status).toBe(200);
+      await runJobs(home);
+      expect(hits.length).toBeGreaterThan(0);
+      expect(await scansOf(home)).toEqual([expect.objectContaining({ attachmentId: failing.attachmentId, status: "FAILED", failureCode: "PROVIDER_ERROR" })]);
+      expect(await requestsOf(home)).toEqual([expect.objectContaining({ status: "DONE" })]);
+      expect((await noticesOf(home)).map((notice) => [notice.type, notice.refType, notice.refId])).toEqual([["expenses.receiptScan.failed", "expense", failing.expenseId]]);
+      const inbox = ((await carlos.get(H(home.id, "/notifications"))).json?.["items"] ?? []) as Array<Record<string, unknown>>;
+      expect(inbox.find((entry) => entry["type"] === "expenses.receiptScan.failed")).toMatchObject({ title: "No se ha podido leer el ticket", path: `/h/${home.id}/expenses/${failing.expenseId}` });
+      expect((await carlos.get(home.E(`/expenses/${failing.expenseId}`))).json?.["pendingReceiptReview"]).toBeNull();
+
+      // Cuota por usuario agotada: no se llama a nadie, se avisa igual y no se reintenta.
+      hits.length = 0;
+      fallback = { content: ticket() };
+      const limited = await offlineExpense(carlos, home, "Sin cuota");
+      expect((await putReceipt(carlos, home, limited.expenseId, { attachmentId: limited.attachmentId, replacesAttachmentId: null, scanInBackground: true })).status).toBe(200);
+      await runJobs(home);
+      expect(hits).toHaveLength(0);
+      expect((await requestsOf(home)).find((request) => request.expenseId === limited.expenseId)).toMatchObject({ status: "SKIPPED", skipReason: "RATE_LIMITED" });
+      expect((await noticesOf(home)).filter((notice) => notice.refId === limited.expenseId).map((notice) => notice.type)).toEqual(["expenses.receiptScan.failed"]);
+    });
+
+    it("RF-GAS-31, RF-GAS-75 (CA2): sin OCR configurado, sin la marca, o con el adjunto ya leído, `setReceipt` no pide nada y todo sigue como antes", async () => {
+      const home = await newHome("Sin lectura de fondo");
+      const plain = await offlineExpense(carlos, home, "Sin marca");
+      expect((await putReceipt(carlos, home, plain.expenseId, { attachmentId: plain.attachmentId, replacesAttachmentId: null })).status).toBe(200);
+
+      // Leído antes de vincularlo (con conexión): no se vuelve a leer.
+      const read = await offlineExpense(carlos, home, "Ya leído");
+      expect((await scan(carlos, home, read.attachmentId)).status).toBe(201);
+      expect((await putReceipt(carlos, home, read.expenseId, { attachmentId: read.attachmentId, replacesAttachmentId: null, scanInBackground: true })).status).toBe(200);
+
+      configureOcr({ ...ocrConfig(), providers: [] });
+      const off = await offlineExpense(carlos, home, "Sin OCR");
+      const linked = await putReceipt(carlos, home, off.expenseId, { attachmentId: off.attachmentId, replacesAttachmentId: null, scanInBackground: true });
+      expect(linked.status, linked.text).toBe(200);
+      expect(linked.json).toMatchObject({ receiptAttachmentId: off.attachmentId, pendingReceiptReview: null });
+
+      expect(await requestsOf(home)).toEqual([]);
+      expect(await pendingDeliveries(home)).toEqual([]);
+      expect(await noticesOf(home)).toEqual([]);
+      expect(hits).toHaveLength(1);
+    });
+
+    it("RF-GAS-75 (CA2): si el OCR deja de estar configurado antes del trabajo, la petición se cierra sin llamar a nadie ni avisar", async () => {
+      const home = await newHome("OCR retirado");
+      const { expenseId, attachmentId } = await offlineExpense(carlos, home);
+      expect((await putReceipt(carlos, home, expenseId, { attachmentId, replacesAttachmentId: null, scanInBackground: true })).status).toBe(200);
+      configureOcr({ ...ocrConfig(), providers: [] });
+      await runJobs(home);
+      expect(hits).toHaveLength(0);
+      expect(await requestsOf(home)).toEqual([expect.objectContaining({ status: "SKIPPED", skipReason: "OCR_NOT_CONFIGURED" })]);
+      expect(await noticesOf(home)).toEqual([]);
+    });
+
+    it("RNF-NUC-01 (lectura en segundo plano): la entrega de un hogar no encuentra la petición de otro, y la revisión de otro hogar no se puede descartar", async () => {
+      const home = await newHome("Ticket aislado");
+      const other = await newHome("Otro hogar del ticket");
+      const { expenseId, attachmentId } = await offlineExpense(carlos, home);
+      expect((await putReceipt(carlos, home, expenseId, { attachmentId, replacesAttachmentId: null, scanInBackground: true })).status).toBe(200);
+      const [delivery] = await pendingDeliveries(home);
+      if (!delivery) throw new Error("sin entrega");
+      // La misma entrega con el hogar cambiado: el cliente acotado no ve la petición.
+      await deliver(delivery, other.id);
+      expect(hits).toHaveLength(0);
+      expect(await requestsOf(home)).toEqual([expect.objectContaining({ status: "PENDING" })]);
+
+      await runJobs(home);
+      const scanId = String((await scansOf(home))[0]?.id);
+      expect((await carlos.send("POST", other.E(`/receipt-scans/${scanId}/dismiss`))).status).toBe(404);
+      expect((await carlos.get(home.E(`/expenses/${expenseId}`))).json?.["pendingReceiptReview"]).toMatchObject({ scanId });
+    });
+  });
 });

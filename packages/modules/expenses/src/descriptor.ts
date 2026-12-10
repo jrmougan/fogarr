@@ -12,6 +12,7 @@ import {
   expenseUpdatedEventSchema,
   importCompletedEventSchema,
   receiptScanCompletedEventSchema,
+  receiptScanRequestedEventSchema,
   recurringSeriesEventSchema,
   settlementEventSchema,
   settlementRequestedEventSchema,
@@ -68,6 +69,9 @@ export const expensesDescriptor: ModuleDescriptor = {
     { type: "recurringSeries", labelKey: "expenses.entity.recurringSeries", icon: "Repeat", attachable: false, remindable: false, costable: false, href: () => "/expenses/recurring" },
     { type: "budget", labelKey: "expenses.entity.budget", icon: "PiggyBank", attachable: false, remindable: false, costable: false, href: () => "/expenses/budgets" },
     { type: "category", labelKey: "expenses.entity.category", icon: "Tags", attachable: false, remindable: false, costable: false, href: () => "/expenses/categories" },
+    // La revisión de un ticket leído en segundo plano (RF-GAS-75 CA2): su identificador es el
+    // del GASTO; es el destino del aviso «Ticket listo para revisar».
+    { type: "receiptReview", labelKey: "expenses.entity.receiptReview", icon: "Receipt", attachable: false, remindable: false, costable: false, href: (id) => `/expenses/${id}/review` },
   ],
   // Pendiente del apartado 9 de docs/spec/02-gastos.md: umbrales de presupuesto y
   // `recurringSeries.updated` (v1).
@@ -88,6 +92,9 @@ export const expensesDescriptor: ModuleDescriptor = {
     { name: "expenses.import.completed", schema: importCompletedEventSchema, audit: true },
     // Sin auditoría: una lectura de ticket no es un cambio del hogar.
     { name: "expenses.receiptScan.completed", schema: receiptScanCompletedEventSchema, audit: false },
+    // Sin auditoría: pide leer en segundo plano el ticket que llegó por la cola; lo consume el
+    // propio módulo como trabajo de la cola (RF-GAS-75 CA2).
+    { name: "expenses.receiptScan.requested", schema: receiptScanRequestedEventSchema, audit: false },
   ],
   dashboard: [
     { id: "expenses.balance", order: 10, size: "small", permission: "expenses.balance.read" },

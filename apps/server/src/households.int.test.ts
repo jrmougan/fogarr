@@ -237,6 +237,7 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
       receiptAssignees: await db.selectFrom("expenses_receipt_line_assignee").select(["id", "lineItemId", "memberId"]).where("householdId", "=", householdId).orderBy("id").execute(),
       receiptScans: await db.selectFrom("expenses_receipt_scan").select(["id", "attachmentId", "expenseId", "status", "updatedAt"]).where("householdId", "=", householdId).orderBy("id").execute(),
       receiptImages: await db.selectFrom("expenses_expense").select(["id", "receiptAttachmentId"]).where("householdId", "=", householdId).orderBy("id").execute(),
+      receiptScanRequests: await db.selectFrom("expenses_receipt_scan_request").select(["id", "status", "scanId", "reviewedAt", "updatedAt"]).where("householdId", "=", householdId).orderBy("id").execute(),
       rateLimits: await db.selectFrom("core_rate_limit").select(["key", "count"]).where("key", "like", "expenses-ocr:%").orderBy("key").execute(),
       budgets: await db.selectFrom("expenses_budget").select(["id", "categoryId", "amountCents", "validFrom", "validTo", "updatedAt"]).where("householdId", "=", householdId).orderBy("id").execute(),
       series: await db.selectFrom("expenses_recurring_series").select(["id", "description", "amountCents", "categoryId", "status", "nextRunDate", "failureCode", "updatedAt"]).where("householdId", "=", householdId).orderBy("id").execute(),
@@ -363,6 +364,11 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
         createdByMemberId: members.ana,
       })
       .execute();
+    // Y su lectura en segundo plano, pendiente de que Ana la revise (RF-GAS-75 CA2).
+    await integrationDb()
+      .insertInto("expenses_receipt_scan_request")
+      .values({ id: createId(), householdId: casaA, expenseId: expensesA.expense, attachmentId: attachmentA, requestedByMemberId: members.ana, status: "DONE", scanId: expensesA.scan })
+      .execute();
     // Un presupuesto y un gasto recurrente (con su serie) en Casa A.
     const budget = await ana.send("PUT", H(casaA, `/expenses/budgets/${expensesA.category}`), { amountCents: 12_300 });
     expect(budget.status, budget.text).toBe(200);
@@ -469,6 +475,8 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
       get "expenses.receipts.scan"() {
         return { attachmentId: attachmentA };
       },
+      // Descartar la revisión pendiente de Casa A (RF-GAS-75 CA2).
+      "expenses.receipts.dismissReview": {},
       "expenses.categories.create": { name: "Intrusa", emoji: "👻", icon: "Tag", hex: "#f87171" },
       "expenses.categories.update": { name: "Intrusa" },
       get "expenses.categories.reorder"() {

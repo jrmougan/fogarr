@@ -6,6 +6,15 @@ Dentro de `/api/v1` solo se admiten cambios aditivos (`docs/arquitectura/05-clie
 
 Cola de escrituras de la aplicación (`docs/cambios/2026-12-10-app-adjuntos-y-cola.md`). El contrato no cambia: `createApiClient` acepta un contexto por llamada (`ApiCallContext { idempotencyKey? }`) que envía `Idempotency-Key` solo en esa petición; exporta `IDEMPOTENCY_KEY_HEADER`, `IDEMPOTENT_REPLAYED_HEADER` e `isOfflineProcedure(path)`. Sin contexto, el cliente se comporta igual que antes.
 
+## Revisión 20 (sin publicar)
+
+Ticket sin conexión leído en segundo plano (RF-GAS-75 CA2; `docs/cambios/2026-12-10-gastos-ocr-al-volver.md`). Ninguna ruta devuelve secretos ni la respuesta original del modelo.
+
+- `expenses.expenses.setReceipt` admite `scanInBackground?: boolean` (opcional). Con `true`, si la instancia lee tickets, el ticket pasa a ser ese adjunto y ese adjunto no tiene ya una lectura, el servidor lo lee en un trabajo de la cola (nunca dentro de la petición) y avisa a quien hizo la foto (`expenses.receiptScan.ready`, o `expenses.receiptScan.failed` si no se pudo leer). Repetir la llamada no lanza otra lectura. Sin la marca, igual que en la revisión 19.
+- El gasto (detalle: `get`, `create`, `update`, `setReceipt`) trae `pendingReceiptReview: { scanId, status, createdAt } | null`: la lectura hecha en segundo plano que aún no se ha revisado. Solo para quien hizo la foto y solo mientras ese adjunto siga siendo el ticket del gasto; en el listado no viene.
+- `expenses.receipts.dismissReview` — `POST /api/v1/households/{householdId}/expenses/receipt-scans/{scanId}/dismiss` (`expenses.receipt.scan`) → `{ id }`. Descarta la revisión; repetible. 404 si la lectura no existe, es de otro hogar o no es una revisión de quien llama. Guardar el gasto con esa lectura (`receipt.scanId` en `update`) también la cierra.
+- Entidad `receiptReview` en el descriptor de Gastos (`href`: `/expenses/{expenseId}/review`), destino del aviso.
+
 ## Revisión 19 (sin publicar)
 
 Ticket de Gastos en la aplicación (RF-GAS-75 CA2; `docs/cambios/2026-12-10-app-gastos-ticket.md`).
