@@ -11,12 +11,15 @@ import { useHousehold, useMembers } from "@fogarr/core/client";
 import { useCategories } from "@fogarr/module-expenses/client/use-categories";
 import { useExpenseList } from "@fogarr/module-expenses/client/use-expenses";
 import { useExpensesSettings, useMemberProfiles } from "@fogarr/module-expenses/client/use-settings";
+import { useOcrStatus } from "@fogarr/module-expenses/client/use-receipt";
 import { useTags } from "@fogarr/module-expenses/client/use-tags";
 import type { ExpenseCreateInput, ExpenseListOutput } from "@fogarr/module-expenses/domain/types";
 import type { InfiniteData } from "@tanstack/react-query";
+import type { UploadFile } from "@/core/attachments";
 import { useOnline } from "@/core/cache";
 import { useOutbox, type SentHandler } from "@/core/outbox";
 import { confirmedExpense, CREATE_EXPENSE_PROCEDURE, failedExpensesFor, insertConfirmedExpense, isUnfilteredListInput, pendingExpensesFor } from "./pending-expenses";
+import { pendingReceiptsFor, RECEIPT_PURPOSE } from "./pending-receipts";
 
 /** Gastos por página de la cronología (pendiente de confirmar). */
 export const TIMELINE_LIMIT = 30;
@@ -31,11 +34,14 @@ export function useExpenseTimeline(householdId: string) {
   const { entries } = useOutbox();
   const items = useMemo(() => query.data?.pages.flatMap((page) => page.items) ?? [], [query.data]);
   const pending = useMemo(() => pendingExpensesFor(entries, householdId, new Set(items.map((item) => item.id))), [entries, householdId, items]);
+  const receipts = useMemo(() => pendingReceiptsFor(entries, householdId), [entries, householdId]);
   const failedCount = useMemo(() => failedExpensesFor(entries, householdId), [entries, householdId]);
   return {
     query,
     items,
     pending,
+    /** Tickets aún en la cola, por gasto. */
+    receipts,
     failedCount,
     online,
     /** Cuándo llegó lo que se ve del servidor (para «actualizado hace N min»). */
@@ -55,6 +61,9 @@ export function useExpenseFormData(householdId: string) {
   const tags = useTags(householdId);
   const profiles = useMemberProfiles(householdId);
   const settings = useExpensesSettings(householdId);
+  // El estado del OCR se precarga con lo demás (apartado 6.6), pero no hace falta para apuntar:
+  // si no se conoce, el ticket se ofrece como foto sin leer (RF-GAS-31).
+  const ocr = useOcrStatus(householdId);
   const queries = [household, members, categories, tags, profiles, settings] as const;
   const data =
     household.data && members.data && categories.data && tags.data && profiles.data && settings.data
@@ -65,6 +74,7 @@ export function useExpenseFormData(householdId: string) {
           tags: tags.data.items,
           profiles: profiles.data.items,
           defaultStrategy: settings.data.defaultSplitStrategy === "SHARES" ? ("SHARES" as const) : ("EQUAL" as const),
+          ocrEnabled: ocr.data?.enabled ?? false,
         }
       : null;
   return {
@@ -78,24 +88,65 @@ export type ExpenseFormData = NonNullable<ReturnType<typeof useExpenseFormData>[
 
 /**
  * El alta por la cola. La entrada lleva el `id` de cliente (RF-GAS-01 CA6): aunque se reintente,
- * el servidor crea un único gasto. `label` es cómo se ve en «Pendientes».
+ * el servidor crea un único gasto. `label` es cómo se ve en «Pendientes». Con `photo` (la foto
+ * del ticket aún no subida), su subida se encola DESPUÉS del alta con el destino
+ * `expenses.receipt`: llega detrás del gasto y se vincula a él (RF-GAS-75 CA2).
  */
 export function useExpenseCreate(householdId: string) {
   const outbox = useOutbox();
   return useMemo(
     () => ({
       available: outbox.active,
-      create(input: ExpenseCreateInput, label: { description: string; amount: string }) {
-        return outbox.enqueue({
+      async create(input: ExpenseCreateInput & { id: string }, label: { description: string; amount: string }, photo?: UploadFile | null) {
+        const entry = await outbox.enqueue({
           householdId,
           procedure: CREATE_EXPENSE_PROCEDURE,
           input: { householdId, ...input },
           display: { key: "expenses.outbox.create", values: label },
         });
+        if (photo) {
+          await outbox.enqueueUpload({
+            householdId,
+            file: photo,
+            purpose: RECEIPT_PURPOSE,
+            target: { expenseId: input.id, replacesAttachmentId: null },
+            display: { key: "expenses.outbox.receipt", values: { description: label.description } },
+          });
+        }
+        return entry;
       },
     }),
     [householdId, outbox],
   );
+}
+
+/**
+ * La foto del ticket de un gasto que ya existe, por la cola (también sin conexión): se sube y
+ * se vincula con `setReceipt`, que compara con el ticket que el gasto tenía al hacer la foto.
+ */
+export function useReceiptAttach(householdId: string) {
+  const outbox = useOutbox();
+  return useMemo(
+    () => ({
+      available: outbox.active,
+      attach(expense: { id: string; description: string; receiptAttachmentId?: string | null | undefined }, photo: UploadFile) {
+        return outbox.enqueueUpload({
+          householdId,
+          file: photo,
+          purpose: RECEIPT_PURPOSE,
+          target: { expenseId: expense.id, replacesAttachmentId: expense.receiptAttachmentId ?? null },
+          display: { key: "expenses.outbox.receipt", values: { description: expense.description } },
+        });
+      },
+    }),
+    [householdId, outbox],
+  );
+}
+
+/** Tickets del hogar que siguen en la cola, por gasto. */
+export function usePendingReceipts(householdId: string) {
+  const { entries } = useOutbox();
+  return useMemo(() => pendingReceiptsFor(entries, householdId), [entries, householdId]);
 }
 
 /**

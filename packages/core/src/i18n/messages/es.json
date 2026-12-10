@@ -191,7 +191,9 @@
       "profileImageNone": "Sin imagen de perfil",
       "profileImageHint": "La foto se guarda en tu hogar personal: solo la ves tú. Si no hay conexión, se enviará más tarde",
       "profileImageRemove": "Quitar la imagen",
-      "profileImageNoPersonal": "No tienes hogar personal en el que guardar la imagen"
+      "profileImageNoPersonal": "No tienes hogar personal en el que guardar la imagen",
+      "imageNotFound": "La imagen no existe o no tienes acceso",
+      "imageUnavailable": "No se ha podido cargar la imagen"
     },
     "auth": {
       "signInTitle": "Iniciar sesión",

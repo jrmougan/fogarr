@@ -42,9 +42,9 @@ describe("qué enseña la aplicación según el hogar y los permisos (apartado 7
     expect(myBalanceCents({ members: [] }, "m-ana")).toBe(0);
   });
 
-  it("un gasto por líneas del ticket o con una estrategia desconocida se edita en la web", () => {
+  it("RF-GAS-32: un gasto por líneas del ticket se edita en la aplicación; uno con una estrategia desconocida, en la web", () => {
     expect(editableInApp(expense({ id: "e1", splitStrategy: "CUSTOM" }))).toBe(true);
-    expect(editableInApp(expense({ id: "e1", splitStrategy: "ITEMIZED" }))).toBe(false);
+    expect(editableInApp(expense({ id: "e1", splitStrategy: "ITEMIZED" }))).toBe(true);
     expect(editableInApp({ splitStrategy: "FUTURA" })).toBe(false);
   });
 });

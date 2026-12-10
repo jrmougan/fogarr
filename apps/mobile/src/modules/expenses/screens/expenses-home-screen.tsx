@@ -99,6 +99,8 @@ export default function ExpensesHomeScreen() {
               detail={t(expense.waiting ? "expenses.app.pendingWaiting" : "expenses.app.pendingSend")}
               emoji={emojiOf(expense.categoryId)}
               pending
+              receipt={timeline.receipts.has(expense.id) ? "pending" : null}
+              receiptLabel={t("expenses.app.receiptMarkerPending")}
               testID={`expense-pending-${expense.id}`}
             />
           ))}
@@ -109,6 +111,8 @@ export default function ExpensesHomeScreen() {
               amount={money(expense.amountCents, expense.currency)}
               detail={`${date(expense.date)} · ${t("expenses.app.paidBy", { name: name(expense.paidByMemberId) })}`}
               emoji={emojiOf(expense.categoryId)}
+              receipt={timeline.receipts.has(expense.id) ? "pending" : expense.receiptAttachmentId ? "saved" : null}
+              receiptLabel={t(timeline.receipts.has(expense.id) ? "expenses.app.receiptMarkerPending" : "expenses.app.receiptMarker")}
               onPress={() => open(`/${expense.id}`)}
               testID={`expense-${expense.id}`}
             />

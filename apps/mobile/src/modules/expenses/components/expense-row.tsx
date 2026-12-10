@@ -11,12 +11,16 @@ export interface ExpenseRowProps {
   emoji: string | null;
   /** Aún en la cola de escrituras: se marca y no se abre. */
   pending?: boolean;
+  /** Marca del ticket: guardado en el servidor o aún en la cola (RF-GAS-75 CA2). */
+  receipt?: "saved" | "pending" | null;
+  /** Texto de la marca para lectores de pantalla. */
+  receiptLabel?: string;
   onPress?: () => void;
   testID?: string;
 }
 
 /** Fila de la cronología: emoji de la categoría, descripción, detalle e importe. */
-export function ExpenseRow({ description, amount, detail, emoji, pending = false, onPress, testID }: ExpenseRowProps) {
+export function ExpenseRow({ description, amount, detail, emoji, pending = false, receipt = null, receiptLabel, onPress, testID }: ExpenseRowProps) {
   const { colors, spacing, radii } = useTheme();
   const content = (
     <>
@@ -27,6 +31,11 @@ export function ExpenseRow({ description, amount, detail, emoji, pending = false
         <Text numberOfLines={1}>{description}</Text>
         <View style={{ flexDirection: "row", alignItems: "center", gap: spacing.xs }}>
           {pending ? <Icon name="CloudUpload" color={colors.textMuted} size={14} /> : null}
+          {receipt ? (
+            <View testID={testID ? `${testID}-receipt-${receipt}` : undefined} style={{ flexDirection: "row", alignItems: "center" }}>
+              <Icon name={receipt === "pending" ? "CloudUpload" : "Receipt"} color={colors.textMuted} size={14} />
+            </View>
+          ) : null}
           <Text variant="muted" numberOfLines={1} style={{ flex: 1 }}>
             {detail}
           </Text>
@@ -35,10 +44,11 @@ export function ExpenseRow({ description, amount, detail, emoji, pending = false
       <Text style={{ fontWeight: "600", fontVariant: ["tabular-nums"], opacity: pending ? 0.7 : 1 }}>{amount}</Text>
     </>
   );
+  const label = [description, amount, detail, receipt ? receiptLabel : null].filter(Boolean).join(". ");
   const style = { flexDirection: "row" as const, alignItems: "center" as const, gap: spacing.md, minHeight: MIN_TOUCH_TARGET, paddingVertical: spacing.sm };
   if (!onPress) {
     return (
-      <View style={style} testID={testID} accessible accessibilityLabel={`${description}. ${amount}. ${detail}`}>
+      <View style={style} testID={testID} accessible accessibilityLabel={label}>
         {content}
       </View>
     );
@@ -46,7 +56,7 @@ export function ExpenseRow({ description, amount, detail, emoji, pending = false
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${description}. ${amount}. ${detail}`}
+      accessibilityLabel={label}
       onPress={onPress}
       testID={testID}
       style={({ pressed }) => ({ ...style, opacity: pressed ? 0.7 : 1 })}

@@ -14,4 +14,4 @@ export {
   type SentContext,
   type SentHandler,
 } from "./outbox-provider";
-export { createOutbox, UPLOAD_PROCEDURE, type Outbox, type OutboxDispatch, type OutboxSnapshot } from "./queue";
+export { createOutbox, OutboxWaitError, UPLOAD_PROCEDURE, type Outbox, type OutboxDispatch, type OutboxSnapshot } from "./queue";

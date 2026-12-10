@@ -4,6 +4,7 @@ import { useLocale } from "use-intl";
 import type { ApiClient, ApiQueryUtils } from "@fogarr/api/client";
 import type { ServerMeta } from "@fogarr/core/contract";
 import { clientIdentity, createDeviceApi, createDeviceApiClient, createPublicApiClient, mobileClientHeader, networkFetch } from "@/core/api";
+import { deleteAttachmentImages } from "@/core/attachments";
 import { restoreQueryCache } from "@/core/cache";
 import { probeServer, type ProbeResult } from "@/core/compat";
 import {
@@ -192,6 +193,11 @@ export function ConnectionProvider({ children, store = kv }: { children: ReactNo
           deletePendingFiles(server.serverId);
         } catch {
           // No hay carpeta de pendientes.
+        }
+        try {
+          deleteAttachmentImages(server.serverId);
+        } catch {
+          // No hay imágenes guardadas.
         }
       }
       queryClient.clear();

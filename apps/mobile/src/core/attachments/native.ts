@@ -1,10 +1,11 @@
 // Piezas nativas de los adjuntos: elegir una foto (`expo-image-picker`, cámara o galería),
 // prepararla (`expo-image-manipulator`) y subirla con una tarea nativa (`expo-file-system`),
 // que lee el fichero por su URI sin cargarlo en memoria y da el progreso.
-import { File, UploadType } from "expo-file-system";
+import { Directory, File, Paths, UploadType } from "expo-file-system";
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import * as ImagePicker from "expo-image-picker";
 import { fitWithin, JPEG_QUALITY } from "./image-size";
+import type { AttachmentImageFiles } from "./image-cache";
 import { LocalFileMissingError, UploadNetworkError, type UploadFile, type UploadTransport } from "./upload";
 
 export type PhotoSource = "camera" | "library";
@@ -89,3 +90,37 @@ export const nativeUploadTransport: UploadTransport = async (request) => {
     task.release();
   }
 };
+
+/**
+ * Imágenes de adjuntos ya abiertas, por servidor emparejado: `<caché>/attachment-images/<serverId>/`.
+ * En la caché (el sistema puede vaciarla: se vuelven a pedir) y fuera de la carpeta de
+ * pendientes. Se borran al desvincular o revocar (`deleteAttachmentImages`).
+ */
+export function attachmentImageStore(serverId: string): AttachmentImageFiles {
+  const dir = imageFolder(serverId);
+  return {
+    find(name) {
+      const file = new File(dir, name);
+      return file.exists && file.size > 0 ? file.uri : null;
+    },
+    save(name, bytes) {
+      dir.create({ intermediates: true, idempotent: true });
+      const file = new File(dir, name);
+      if (file.exists) file.delete();
+      file.create();
+      file.write(bytes);
+      return file.uri;
+    },
+  };
+}
+
+function imageFolder(serverId: string): Directory {
+  if (!/^[A-Za-z0-9_-]+$/.test(serverId)) throw new Error("Identificador de servidor no válido");
+  return new Directory(Paths.cache, "attachment-images", serverId);
+}
+
+/** Borra las imágenes guardadas de un servidor (desvincular o revocación, RF-NUC-157). */
+export function deleteAttachmentImages(serverId: string): void {
+  const dir = imageFolder(serverId);
+  if (dir.exists) dir.delete();
+}

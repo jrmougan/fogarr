@@ -51,13 +51,14 @@ export function NewExpenseScreen() {
 /**
  * Editar un gasto (`/h/{id}/expenses/{expenseId}/edit`). Exige conexión (RF-GAS-75 CA5). Si
  * otra persona lo cambió mientras tanto, el servidor responde `EXPENSE_CONFLICT` y «Volver a
- * cargar» reabre el formulario con lo que hay ahora (RF-GAS-04 CA5).
+ * cargar» reabre el formulario con lo que hay ahora (RF-GAS-04 CA5). Con `?read=1` («Leer
+ * ticket» desde el detalle) lee el ticket guardado nada más abrir.
  */
 export function EditExpenseScreen() {
   const t = useTranslations();
   const router = useRouter();
   const householdId = useHouseholdId();
-  const { expenseId } = useLocalSearchParams<{ expenseId: string }>();
+  const { expenseId, read } = useLocalSearchParams<{ expenseId: string; read?: string }>();
   const online = useOnline();
   const form = useExpenseFormData(householdId);
   const expense = useExpense(householdId, expenseId);
@@ -79,6 +80,7 @@ export function EditExpenseScreen() {
           online={online}
           onDone={back}
           onReload={() => void expense.refetch()}
+          autoRead={read === "1"}
         />
       ) : !form.data || (!expense.data && !expense.isError) ? (
         <Waiting online={online} failed={form.isError} onRetry={form.retry} />

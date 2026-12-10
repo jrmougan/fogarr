@@ -11,13 +11,14 @@ import { Button, Card, Screen, Text, useTheme } from "@/ui";
 import { errorInfo, errorMessage } from "../components/errors";
 import { useMoney } from "../components/format";
 import { OfflineNotice } from "../components/offline-notice";
+import { ReceiptCard } from "../components/receipt-card";
 import { editableInApp, expensePermissions, isPersonal } from "../data/view";
 
 /**
  * Detalle de un gasto (`/h/{id}/expenses/{expenseId}`, RF-GAS-06): importe, fecha, categoría,
  * quién pagó, quién lo registró si es otra persona, la parte de cada uno, etiquetas y notas.
- * Editar y borrar según permisos y con conexión. El desglose y la foto del ticket aún se ven
- * en la web.
+ * El ticket: miniatura, pantalla completa, desglose y la foto nueva por la cola (también sin
+ * conexión). Editar y borrar según permisos y con conexión.
  */
 export default function ExpenseDetailScreen() {
   const t = useTranslations();
@@ -61,7 +62,6 @@ export default function ExpenseDetailScreen() {
   const category = categories.data?.items.find((candidate) => candidate.id === item.categoryId);
   const perms = household.data ? expensePermissions(household.data, item) : { edit: false, remove: false };
   const personal = household.data ? isPersonal(household.data) : false;
-  const hasReceipt = Boolean(item.receiptAttachmentId) || (item.receiptLineCount ?? 0) > 0;
 
   function confirmRemove(): void {
     Alert.alert(t("expenses.detail.deleteTitle"), t("expenses.detail.deleteBody", { description: item.description }), [
@@ -105,11 +105,11 @@ export default function ExpenseDetailScreen() {
           </View>
         </Card>
       )}
-      {item.tags.length > 0 || item.notes || hasReceipt ? (
+      <ReceiptCard householdId={householdId} expense={item} canEdit={perms.edit} editableInApp={editableInApp(item)} online={online} memberName={name} />
+      {item.tags.length > 0 || item.notes ? (
         <Card>
           {item.tags.length > 0 ? <Text variant="muted">{`${t("expenses.form.tags")}: ${item.tags.map((tag) => tag.name).join(", ")}`}</Text> : null}
           {item.notes ? <Text>{item.notes}</Text> : null}
-          {hasReceipt ? <Text variant="muted">{t("expenses.app.receiptInWeb")}</Text> : null}
         </Card>
       ) : null}
       {failure ? (

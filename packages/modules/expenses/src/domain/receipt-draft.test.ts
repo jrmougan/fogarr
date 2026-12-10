@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { assignLines, blankLine, formatSignedAmount, keepAssignees, lineDraftOf, lineToInput, parseQuantityInput, parseSignedAmount, summarizeDraft, toggleAssignee, withLineField } from "./receipt-draft";
+import { assignLines, blankLine, receiptSubmission, formatSignedAmount, keepAssignees, lineDraftOf, lineToInput, parseQuantityInput, parseSignedAmount, summarizeDraft, toggleAssignee, withLineField } from "./receipt-draft";
 
 const draft = (overrides: Partial<ReturnType<typeof blankLine>> = {}) => ({ ...blankLine("k1"), description: "LECHE", quantity: "1", unitPrice: "1,20", total: "1,20", ...overrides });
 
@@ -76,5 +76,25 @@ describe("RF-GAS-26 (CA5): asignación de líneas a personas", () => {
 
   it("quien deja de participar en el gasto sale de las líneas (CA4: nunca se asigna a quien no participa)", () => {
     expect(keepAssignees(lines, ["m1"]).map((line) => line.assignees)).toEqual([[], [], ["m1"]]);
+  });
+});
+
+describe("RF-GAS-32: lo que se envía del ticket es igual en el alta y en la edición", () => {
+  const lines = [{ description: "LECHE", quantity: "1", unitPriceCents: 120, totalCents: 120, assigneeMemberIds: ["m2"] }];
+
+  it("en un alta va la imagen ya subida, la lectura usada y las líneas que haya; sin nada, `null`", () => {
+    expect(receiptSubmission({ editing: false, attachmentId: "a1", initialAttachmentId: null, scanId: "s1", lines, dirty: true })).toEqual({ attachmentId: "a1", scanId: "s1", lines });
+    expect(receiptSubmission({ editing: false, attachmentId: null, initialAttachmentId: null, scanId: null, lines: [], dirty: true })).toBeNull();
+    // Las líneas son copias: tocar el borrador después no cambia lo encolado.
+    const sent = receiptSubmission({ editing: false, attachmentId: null, initialAttachmentId: null, scanId: null, lines, dirty: true });
+    expect(sent?.lines?.[0]).not.toBe(lines[0]);
+    expect(sent?.lines?.[0]?.assigneeMemberIds).not.toBe(lines[0]?.assigneeMemberIds);
+  });
+
+  it("en una edición solo va lo que cambió: la imagen nueva o `null` para quitarla, y el desglose vacío lo elimina (RF-GAS-25 CA3, RF-GAS-32 CA1)", () => {
+    expect(receiptSubmission({ editing: true, attachmentId: "a1", initialAttachmentId: "a1", scanId: null, lines, dirty: false })).toBeNull();
+    expect(receiptSubmission({ editing: true, attachmentId: "a2", initialAttachmentId: "a1", scanId: null, lines, dirty: false })).toEqual({ attachmentId: "a2" });
+    expect(receiptSubmission({ editing: true, attachmentId: null, initialAttachmentId: "a1", scanId: null, lines, dirty: false })).toEqual({ attachmentId: null });
+    expect(receiptSubmission({ editing: true, attachmentId: "a1", initialAttachmentId: "a1", scanId: null, lines: [], dirty: true })).toEqual({ lines: [] });
   });
 });

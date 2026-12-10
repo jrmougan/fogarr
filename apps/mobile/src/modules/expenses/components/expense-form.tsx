@@ -1,23 +1,30 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { TextInput, View } from "react-native";
 import { useTranslations } from "use-intl";
 import { MIN_TOUCH_TARGET } from "@fogarr/core/tokens";
 import { addToPlainDate, todayIn } from "@fogarr/core/lib/dates";
 import { createId } from "@fogarr/core/lib/ids";
+import { useServerSupports } from "@fogarr/core/client";
+import { expensesContract } from "@fogarr/module-expenses/contract";
 import { useUpdateExpense } from "@fogarr/module-expenses/client/use-expenses";
+import { useReceiptReview, useReceiptScan } from "@fogarr/module-expenses/client/use-receipt";
 import { useSplitEditor } from "@fogarr/module-expenses/client/use-split-editor";
 import { DEFAULT_CATEGORY_KEY } from "@fogarr/module-expenses/domain/categories";
 import { checkExpenseDraft, expenseCreateInput, expenseUpdateInput, type ExpenseDraftFields } from "@fogarr/module-expenses/domain/expense-draft";
 import { recalculateExpenseSplit } from "@fogarr/module-expenses/domain/receipt";
+import { receiptSubmission } from "@fogarr/module-expenses/domain/receipt-draft";
 import { defaultDraft, draftFromSplits, formatAmountInput, type SplitDraft } from "@fogarr/module-expenses/domain/split-draft";
-import { SplitError, type SplitPart } from "@fogarr/module-expenses/domain/splits";
-import type { Expense } from "@fogarr/module-expenses/domain/types";
+import { MAX_AMOUNT_CENTS, SplitError, type SplitPart } from "@fogarr/module-expenses/domain/splits";
+import { SUPPORTED_SPLIT_STRATEGIES, type Expense, type InputSplitStrategy, type ReceiptScan } from "@fogarr/module-expenses/domain/types";
+import type { UploadFile } from "@/core/attachments";
 import { Field } from "@/core/components";
+import { useOutbox } from "@/core/outbox";
 import { Button, Card, Chip, Text, useTheme } from "@/ui";
-import { useExpenseCreate, type ExpenseFormData } from "../data/hooks";
+import { useExpenseCreate, useReceiptAttach, type ExpenseFormData } from "../data/hooks";
 import { canCreateExpense, isPersonal } from "../data/view";
 import { errorInfo, errorMessage } from "./errors";
 import { useMoney } from "./format";
+import { ReceiptSection, type ReceiptPhoto } from "./receipt-section";
 import { SplitEditor } from "./split-editor";
 
 interface ExpenseFormProps {
@@ -30,23 +37,31 @@ interface ExpenseFormProps {
   onDone(): void;
   /** Edición rechazada porque otra persona cambió el gasto: volver a cargarlo (RF-GAS-04 CA5). */
   onReload?(): void;
+  /** Al abrir, leer el ticket ya guardado del gasto («Leer ticket» desde el detalle). */
+  autoRead?: boolean;
 }
 
 /**
- * Alta y edición de un gasto en una pantalla (apartado 6.1, sin teclado numérico propio ni
- * ticket todavía): importe, descripción, fecha, categoría, quién pagó, reparto con la parte de
- * cada uno en vivo, etiquetas existentes y notas. Las reglas son las del dominio compartido
- * (`expense-draft`, `split-draft`); quien decide es el servidor.
+ * Alta y edición de un gasto en una pantalla (apartado 6.1, sin teclado numérico propio):
+ * importe, descripción, fecha, categoría, quién pagó, ticket (foto, lectura y desglose por
+ * líneas), reparto con la parte de cada uno en vivo, etiquetas existentes y notas. Las reglas
+ * son las del dominio compartido (`expense-draft`, `split-draft`, `receipt-draft`); quien
+ * decide es el servidor.
  *
  * El alta va SIEMPRE por la cola (también sin conexión, RF-GAS-75 CA1) con su `id` de cliente;
- * la edición exige conexión y lleva `expectedUpdatedAt` (RF-GAS-75 CA5, RF-GAS-04 CA5).
+ * una foto del ticket que no se subió para leerla va detrás, por la cola, y se vincula al gasto
+ * al llegar (CA2). La edición exige conexión y lleva `expectedUpdatedAt` (CA5, RF-GAS-04 CA5).
  */
-export function ExpenseForm({ householdId, data, expense, online, onDone, onReload }: ExpenseFormProps) {
+export function ExpenseForm({ householdId, data, expense, online, onDone, onReload, autoRead = false }: ExpenseFormProps) {
   const t = useTranslations();
   const { colors, radii, spacing, typography } = useTheme();
   const { money, decimal } = useMoney();
   const create = useExpenseCreate(householdId);
+  const attach = useReceiptAttach(householdId);
   const update = useUpdateExpense();
+  const outbox = useOutbox();
+  // Adjuntar la foto del ticket por la cola necesita `setReceipt` (revisión 19) en el servidor.
+  const canPhoto = useServerSupports(expensesContract.expenses.setReceipt) && outbox.active;
   const { household } = data;
   const personal = isPersonal(household);
   const currency = expense?.currency ?? household.currency;
@@ -67,6 +82,28 @@ export function ExpenseForm({ householdId, data, expense, online, onDone, onRelo
     tagIds: expense?.tags.map((tag) => tag.id) ?? [],
   }));
   const set = <K extends keyof ExpenseDraftFields>(key: K, value: ExpenseDraftFields[K]) => setFields((current) => ({ ...current, [key]: value }));
+
+  // Ticket (apartado 6.2): foto, lectura por OCR y desglose. Lo leído es una propuesta: no
+  // toca el formulario hasta «Usar estos datos».
+  const scanner = useReceiptScan(householdId);
+  const review = useReceiptReview(expense?.receiptLines ?? [], decimal);
+  const initialAttachmentId = expense?.receiptAttachmentId ?? null;
+  /** Ticket ya guardado que el gasto conserva (se quita con «Quitar la foto»). */
+  const [savedAttachmentId, setSavedAttachmentId] = useState<string | null>(initialAttachmentId);
+  /** Foto nueva de este formulario; `attachmentId` si ya se subió para leerla. */
+  const [photo, setPhoto] = useState<ReceiptPhoto | null>(null);
+  const [scanId, setScanId] = useState<string | null>(null);
+  /** Categoría puesta por el OCR: lleva la insignia «Auto» hasta que el usuario la cambie (RF-GAS-24 CA2). */
+  const [autoCategory, setAutoCategory] = useState(false);
+  // Mientras haya líneas y el usuario no haya fijado otro importe, el importe es su suma (RF-GAS-25 CA2).
+  const storedLines = expense?.receiptLines ?? [];
+  const storedLinesTotal = storedLines.reduce((sum, line) => sum + line.totalCents, 0);
+  const [followLines, setFollowLines] = useState(expense ? storedLines.length > 0 && storedLinesTotal === expense.amountCents : true);
+  const linesTotal = review.summary.linesTotalCents;
+  const hasLines = review.lines.length > 0;
+  // Estado ajustado durante el render (sin efecto): solo cambia cuando la suma deja de coincidir.
+  const followedText = followLines && review.dirty && hasLines && linesTotal > 0 && linesTotal <= MAX_AMOUNT_CENTS ? formatAmountInput(linesTotal, decimal) : null;
+  if (followedText !== null && followedText !== fields.amountText) setFields((current) => ({ ...current, amountText: followedText }));
   // En una edición, el reparto solo se envía si se toca: si no, el servidor reaplica la
   // estrategia guardada al cambiar el importe (RF-GAS-17).
   const [splitTouched, setSplitTouched] = useState(!expense);
@@ -83,12 +120,12 @@ export function ExpenseForm({ householdId, data, expense, online, onDone, onRelo
   const allowed = useMemo(() => allowedMembers.map((member) => member.id), [allowedMembers]);
   const payers = data.members.filter((member) => member.status === "ACTIVE" || member.id === expense?.paidByMemberId);
   const initialDraft = useMemo<SplitDraft>(
-    () => (expense ? draftFromSplits(expense.splitStrategy, expense.splits, decimal) : defaultDraft(data.defaultStrategy, data.profiles)),
+    () => (expense ? draftFromSplits(expense.splitStrategy, expense.splits, decimal, (expense.receiptLines?.length ?? 0) > 0) : defaultDraft(data.defaultStrategy, data.profiles)),
     [expense, decimal, data.defaultStrategy, data.profiles],
   );
   const sendsSplit = !personal && splitTouched;
   const preliminary = checkExpenseDraft(fields, { today, split: null });
-  const editor = useSplitEditor(initialDraft, preliminary.amountCents, allowed, data.profiles);
+  const editor = useSplitEditor(initialDraft, preliminary.amountCents, allowed, data.profiles, review.summary.itemized);
   const check = checkExpenseDraft(fields, { today, split: sendsSplit ? editor.preview : null });
   const amountCents = check.amountCents;
 
@@ -99,16 +136,82 @@ export function ExpenseForm({ householdId, data, expense, online, onDone, onRelo
   if (expense && !splitTouched && amountCents !== null) {
     try {
       const active = new Set(data.members.filter((member) => member.status === "ACTIVE").map((member) => member.id));
-      parts =
-        amountCents === expense.amountCents
-          ? expense.splits
-          : recalculateExpenseSplit(amountCents, expense.splitStrategy, expense.splits.map((split) => ({ ...split, active: active.has(split.memberId) })), []);
+      // Un gasto «Por líneas» se recalcula también cuando cambian sus líneas (RF-GAS-17).
+      const recalculates = amountCents !== expense.amountCents || (review.dirty && expense.splitStrategy === "ITEMIZED");
+      parts = recalculates
+        ? recalculateExpenseSplit(amountCents, expense.splitStrategy, expense.splits.map((split) => ({ ...split, active: active.has(split.memberId) })), review.summary.itemized)
+        : expense.splits;
     } catch (error) {
       parts = null;
       keptSplitError = error instanceof SplitError ? error.code : "SPLIT_INVALID";
     }
   }
   const touch = () => setSplitTouched(true);
+  // Quienes participan en el gasto: a ellos, y solo a ellos, se les asignan líneas (RF-GAS-26 CA4).
+  const participantIds = expense && !splitTouched ? expense.splits.map((split) => split.memberId) : editor.draft.participants;
+  const participants = allowedMembers.filter((member) => participantIds.includes(member.id));
+  const strategies: InputSplitStrategy[] = hasLines || editor.draft.strategy === "ITEMIZED" ? [...SUPPORTED_SPLIT_STRATEGIES, "ITEMIZED"] : [...SUPPORTED_SPLIT_STRATEGIES];
+  const linesValid = review.summary.inputs !== null;
+  const itemized = expense && !splitTouched ? expense.splitStrategy === "ITEMIZED" : editor.draft.strategy === "ITEMIZED";
+
+  /**
+   * «Leer ticket»: la foto nueva se sube por la cola y se espera (si no sale, se queda en el
+   * formulario); un ticket ya subido se lee sin volver a subirlo (RF-GAS-28 CA1).
+   */
+  function read(target: ReceiptPhoto | null): void {
+    void scanner.start(async () => {
+      if (target?.attachmentId) return { id: target.attachmentId };
+      if (target) {
+        const attachment = await outbox.uploadNow({ householdId, file: target.file });
+        setPhoto((current) => (current?.uri === target.uri ? { ...current, attachmentId: attachment.id } : current));
+        return attachment;
+      }
+      if (savedAttachmentId) return { id: savedAttachmentId };
+      throw new Error("No hay foto del ticket");
+    });
+  }
+
+  function pick(file: UploadFile): void {
+    const next: ReceiptPhoto = { uri: file.uri, file, attachmentId: null };
+    setPhoto(next);
+    setScanId(null);
+    // Con conexión y OCR, la foto se lee nada más hacerla (apartado 6.2, paso 2); sin conexión
+    // se queda en el formulario y se enviará con el gasto.
+    if (online && data.ocrEnabled) read(next);
+  }
+
+  // «Leer ticket» desde el detalle: abre la edición y lee el ticket guardado.
+  const autoReadDone = useRef(false);
+  useEffect(() => {
+    if (autoReadDone.current || !autoRead || !online || !data.ocrEnabled || !savedAttachmentId) return;
+    autoReadDone.current = true;
+    read(null);
+    // Solo al abrir.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  /** «Usar estos datos» (RF-GAS-24 CA2): importe, líneas, categoría sugerida, fecha y, si estaba vacía, la descripción. */
+  function applyScan(scan: ReceiptScan): void {
+    review.replace(scan.lines);
+    if (photo) setPhoto({ ...photo, attachmentId: scan.attachmentId });
+    else setSavedAttachmentId(scan.attachmentId);
+    setScanId(scan.id);
+    const total = scan.totalCents > 0 ? scan.totalCents : scan.linesTotalCents;
+    setFields((current) => ({
+      ...current,
+      ...(total > 0 && total <= MAX_AMOUNT_CENTS ? { amountText: formatAmountInput(total, decimal) } : {}),
+      ...(scan.date ? { date: scan.date } : {}),
+      ...(scan.suggestedCategoryId && data.categories.some((category) => category.id === scan.suggestedCategoryId) ? { categoryId: scan.suggestedCategoryId } : {}),
+      ...(current.description.trim() === "" && scan.store ? { description: scan.store.slice(0, 200) } : {}),
+    }));
+    setFollowLines(scan.mismatchCents === 0);
+    if (scan.suggestedCategoryId && data.categories.some((category) => category.id === scan.suggestedCategoryId)) setAutoCategory(true);
+    // El desglose se abre en modo «Por líneas» (apartado 6.2); en el hogar personal no hay reparto.
+    if (!personal && scan.lines.length > 0) {
+      touch();
+      editor.setStrategy("ITEMIZED");
+    }
+  }
 
   const remaining = editor.preview.remaining;
   const splitMessage = (() => {
@@ -125,21 +228,29 @@ export function ExpenseForm({ householdId, data, expense, online, onDone, onRelo
 
   const editing = expense !== undefined;
   // El botón solo se desactiva si no se puede guardar de ninguna manera; si falta algo, pulsarlo dice qué.
-  const blocked = saving || update.isPending || (editing ? !online : !create.available || !canCreateExpense(household));
+  const blocked = saving || update.isPending || scanner.busy || (editing ? !online : !create.available || !canCreateExpense(household));
   const show = (field: keyof typeof check.problems) => (submitted && check.problems[field] ? t(`expenses.errors.${check.problems[field]}`) : null);
 
   async function save(): Promise<void> {
     setSubmitted(true);
     setFailure(null);
-    if (!check.valid || keptSplitError !== null || amountCents === null) return;
+    if (!check.valid || keptSplitError !== null || amountCents === null || !linesValid) return;
     const split = sendsSplit ? editor.preview.input : null;
+    // La foto nueva que no se subió para leerla se encola aparte, DESPUÉS del gasto (RF-GAS-75 CA2).
+    const pendingPhoto = photo && !photo.attachmentId ? photo.file : null;
+    const receipt = receiptSubmission({
+      editing,
+      attachmentId: photo ? (photo.attachmentId ?? initialAttachmentId) : savedAttachmentId,
+      initialAttachmentId,
+      scanId,
+      lines: review.summary.inputs,
+      dirty: review.dirty,
+    });
     if (!editing) {
       setSaving(true);
       try {
-        await create.create(expenseCreateInput(fields, { id: clientId, amountCents, split }), {
-          description: fields.description.trim(),
-          amount: money(amountCents, currency),
-        });
+        const input = { ...expenseCreateInput(fields, { id: clientId, amountCents, split }), id: clientId, ...(receipt ? { receipt } : {}) };
+        await create.create(input, { description: fields.description.trim(), amount: money(amountCents, currency) }, pendingPhoto);
         onDone();
       } catch (error) {
         setFailure({ message: errorMessage(t, error), conflict: false });
@@ -149,9 +260,13 @@ export function ExpenseForm({ householdId, data, expense, online, onDone, onRelo
       return;
     }
     update.mutate(
-      { householdId, expenseId: expense.id, ...expenseUpdateInput(fields, { amountCents, split, expectedUpdatedAt: expense.updatedAt }) },
+      { householdId, expenseId: expense.id, ...expenseUpdateInput(fields, { amountCents, split, expectedUpdatedAt: expense.updatedAt }), ...(receipt ? { receipt } : {}) },
       {
-        onSuccess: onDone,
+        onSuccess: (saved) => {
+          // La foto nueva sin subir va por la cola, comparando con el ticket que quedó guardado.
+          if (pendingPhoto) void attach.attach(saved, pendingPhoto).catch(() => undefined);
+          onDone();
+        },
         onError: (error) => setFailure({ message: errorMessage(t, error), conflict: errorInfo(error).code === "EXPENSE_CONFLICT" }),
       },
     );
@@ -166,7 +281,11 @@ export function ExpenseForm({ householdId, data, expense, online, onDone, onRelo
         <Field
           label={t("expenses.form.amount", { currency })}
           value={fields.amountText}
-          onChangeText={(text) => set("amountText", text)}
+          onChangeText={(text) => {
+            // El usuario fija el importe: deja de seguir a la suma de líneas (RF-GAS-27).
+            setFollowLines(false);
+            set("amountText", text);
+          }}
           keyboardType="decimal-pad"
           placeholder={`0${decimal}00`}
           invalid={show("amount") !== null}
@@ -200,18 +319,50 @@ export function ExpenseForm({ householdId, data, expense, online, onDone, onRelo
         {show("date") ? <Text variant="danger">{show("date")}</Text> : null}
       </Card>
 
-      <Card title={t("expenses.form.category")}>
+      <Card title={autoCategory ? `${t("expenses.form.category")} · ${t("expenses.receipt.auto")}` : t("expenses.form.category")}>
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.sm }} testID="category-picker">
           {data.categories.map((category) => (
             <Chip
               key={category.id}
               label={`${category.emoji} ${category.name}`}
               selected={category.id === fields.categoryId}
-              onPress={() => set("categoryId", category.id)}
+              onPress={() => {
+                setAutoCategory(false);
+                set("categoryId", category.id);
+              }}
               testID={`category-${category.key ?? category.id}`}
             />
           ))}
         </View>
+      </Card>
+
+      <Card title={t("expenses.receipt.title")}>
+        <ReceiptSection
+          householdId={householdId}
+          currency={currency}
+          ocrEnabled={data.ocrEnabled}
+          online={online}
+          canPhoto={canPhoto}
+          scanner={scanner}
+          review={review}
+          participants={participants}
+          selfMemberId={me}
+          photo={photo}
+          savedAttachmentId={savedAttachmentId}
+          onPick={pick}
+          onRemovePhoto={() => {
+            setPhoto(null);
+            setSavedAttachmentId(null);
+          }}
+          onRead={() => read(photo)}
+          onUse={applyScan}
+          amountCents={amountCents}
+          itemized={itemized}
+          onUseLinesTotal={() => {
+            setFollowLines(true);
+            set("amountText", formatAmountInput(linesTotal, decimal));
+          }}
+        />
       </Card>
 
       {personal ? null : (
@@ -230,6 +381,7 @@ export function ExpenseForm({ householdId, data, expense, online, onDone, onRelo
           <SplitEditor
             members={allowedMembers.map((member) => ({ id: member.id, label: memberLabel(member), name: member.displayName }))}
             draft={editor.draft}
+            strategies={strategies}
             parts={parts}
             message={splitMessage}
             money={(cents) => money(cents, currency)}

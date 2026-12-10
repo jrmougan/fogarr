@@ -17,6 +17,8 @@ export interface SplitMember {
 interface SplitEditorProps {
   members: readonly SplitMember[];
   draft: SplitDraft;
+  /** Modos que se ofrecen («Por líneas» solo si hay desglose). */
+  strategies?: readonly InputSplitStrategy[];
   /** Parte de cada uno ya calculada con el dominio (`null`: aún no se puede calcular). */
   parts: readonly SplitPart[] | null;
   /** «Faltan 2,00 €», «Sobra un 5 %» o el error del reparto; `null` si cuadra. */
@@ -31,10 +33,10 @@ interface SplitEditorProps {
  * Editor de reparto (apartado 6.1, punto 3): modo, quién participa y, en «Importes»,
  * «Porcentajes» y «Pesos», el valor de cada uno; siempre a la vista, la parte de cada persona
  * calculada con la misma función de dominio que usa el servidor. Sin reglas propias: lo que
- * pinta lo calculan `previewSplit` y `useSplitEditor`. «Por líneas» necesita el desglose del
- * ticket, que en la aplicación aún no existe.
+ * pinta lo calculan `previewSplit` y `useSplitEditor`. «Por líneas» se ofrece cuando hay
+ * desglose del ticket: la parte de cada uno sale de sus líneas (RF-GAS-26).
  */
-export function SplitEditor({ members, draft, parts, message, money, onStrategy, onToggle, onValue }: SplitEditorProps) {
+export function SplitEditor({ members, draft, strategies = SUPPORTED_SPLIT_STRATEGIES, parts, message, money, onStrategy, onToggle, onValue }: SplitEditorProps) {
   const t = useTranslations();
   const { colors, radii, spacing, typography } = useTheme();
   const valued = draft.strategy === "CUSTOM" || draft.strategy === "PERCENT" || draft.strategy === "SHARES";
@@ -42,7 +44,7 @@ export function SplitEditor({ members, draft, parts, message, money, onStrategy,
   return (
     <View style={{ gap: spacing.md }} testID="split-editor">
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.sm }} accessibilityLabel={t("expenses.form.strategy")}>
-        {SUPPORTED_SPLIT_STRATEGIES.map((strategy) => (
+        {strategies.map((strategy) => (
           <Chip key={strategy} label={t(`expenses.strategy.${strategy}`)} selected={draft.strategy === strategy} onPress={() => onStrategy(strategy)} testID={`split-strategy-${strategy}`} />
         ))}
       </View>
