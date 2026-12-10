@@ -64,7 +64,9 @@ export default function ExpenseDetailScreen() {
   const personal = household.data ? isPersonal(household.data) : false;
 
   function confirmRemove(): void {
-    Alert.alert(t("expenses.detail.deleteTitle"), t("expenses.detail.deleteBody", { description: item.description }), [
+    // Si el gasto es anterior a un pago confirmado, se avisa de que cambiará un saldo ya liquidado (RF-GAS-05 CA5).
+    const body = t("expenses.detail.deleteBody", { description: item.description });
+    Alert.alert(t("expenses.detail.deleteTitle"), item.affectsSettledBalance ? `${body}\n\n${t("expenses.detail.settledDeleteWarning")}` : body, [
       { text: t("common.cancel"), style: "cancel" },
       {
         text: t("expenses.detail.delete"),

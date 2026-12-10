@@ -394,8 +394,8 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   solo existe `reset-password`).
 - Las migraciones de los módulos son mínimas (de una a tres tablas por módulo; Gastos
   tiene diecisiete); el resto de tablas de cada especificación está pendiente.
-- **Gastos** (`expenses`, API revisión 16, `setReceipt` 19, lectura en segundo plano 20 y liquidaciones idempotentes 21; `docs/cambios/2026-12-09-gastos-base.md`,
-  `2026-12-10-gastos-liquidaciones.md`, `2026-12-10-liquidaciones-idempotentes.md`, `2026-12-10-gastos-ticket-ocr.md`,
+- **Gastos** (`expenses`, API revisión 16, `setReceipt` 19, lectura en segundo plano 20, liquidaciones idempotentes 21 y aviso tras liquidar 22; `docs/cambios/2026-12-09-gastos-base.md`,
+  `2026-12-10-gastos-liquidaciones.md`, `2026-12-10-liquidaciones-idempotentes.md`, `2026-12-10-gastos-editar-tras-liquidar.md`, `2026-12-10-gastos-ticket-ocr.md`,
   `2026-12-10-gastos-presupuestos-y-recurrentes.md` y `2026-12-10-gastos-csv-y-analitica.md`):
   existen en el servidor y en la web el alta, la edición y el borrado de gastos, el reparto
   (`EQUAL`, `CUSTOM`, `PERCENT`, `SHARES`, `EXCLUSIVE` e `ITEMIZED`, por líneas del ticket), el libro mayor de partida doble,
@@ -441,7 +441,13 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   y avisa con `notifyFrom` SOLO a quien hizo la foto. `expense.pendingReceiptReview` (solo
   para esa persona) lleva a la revisión (`/expenses/{id}/review` en web y aplicación);
   guardar con el `scanId` o `receipts.dismissReview` la cierran. Sin OCR, nada. Seis
-  decisiones PENDIENTES DE CONFIRMAR en la propuesta. Faltan:
+  decisiones PENDIENTES DE CONFIRMAR en la propuesta.
+  **Editar tras liquidar** (`docs/cambios/2026-12-10-gastos-editar-tras-liquidar.md`): editar o
+  borrar un gasto anota en la actividad `changes.balanceByMember` (aportación al saldo de cada
+  miembro, antes y después, por id y en céntimos) y el detalle trae `affectsSettledBalance`,
+  con el que web y aplicación avisan de que cambiará un saldo ya liquidado. El asiento se sigue
+  REEMPLAZANDO: el libro de solo inserción con asientos de ajuste queda para otra propuesta.
+  Cuatro decisiones PENDIENTES DE CONFIRMAR en la propuesta. Faltan:
   el consumo por miembro y los avisos de presupuesto (RF-GAS-50, v1),
   el aviso de salud del OCR (RF-GAS-30 CA2, v1),
   «cerrar para liquidar» (RF-GAS-42, v1), el push y el correo de los

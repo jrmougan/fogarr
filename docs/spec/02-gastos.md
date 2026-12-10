@@ -112,6 +112,7 @@ Se pueden cambiar descripción, importe, fecha, categoría, pagador, notas, etiq
 - CA3: un pagador que no es miembro del hogar devuelve 422 tanto al crear como al editar (killbill lo ignoraba al crear, kb02 R-10).
 - CA4: `amountCents: 0` devuelve 422 (killbill lo ignoraba en silencio, kb02 R-11).
 - CA5: si el gasto cambió desde que se cargó el formulario (`expectedUpdatedAt` distinto), 409 `EXPENSE_CONFLICT`. `expectedUpdatedAt` es opcional: sin él no se comprueba. (NUEVO; previsto para v1 y adelantado al MVP con las liquidaciones, 2026-12-10)
+- CA6: si el gasto es anterior a una liquidación `CONFIRMED` en la que paga o cobra quien lo pagó o alguien con parte en él (confirmada después de registrar el gasto, o con fecha posterior a la suya), web y aplicación avisan al editarlo de que cambiará un saldo ya liquidado. Lo decide el servidor (`affectsSettledBalance` en el detalle); la edición sigue permitida y el saldo se corrige solo. (NUEVO, 2026-12-10)
 
 **RF-GAS-05 · Eliminar un gasto · MVP**
 Borra el gasto con sus partes, líneas, vínculos de etiquetas y su asiento; el saldo se corrige solo (kb02 RN-56).
@@ -119,6 +120,7 @@ Borra el gasto con sus partes, líneas, vínculos de etiquetas y su asiento; el 
 - CA2: el adjunto del ticket queda sin enlace y el núcleo lo purga (en killbill quedaba huérfano en disco, kb03 RN-70).
 - CA3: borrar una ocurrencia de una serie recurrente no afecta a la serie.
 - CA4: si el gasto procede de otro módulo se notifica al núcleo de costes (§8.1).
+- CA5: con la misma condición que RF-GAS-04 CA6, la confirmación del borrado avisa de que cambiará un saldo ya liquidado. (NUEVO, 2026-12-10)
 
 **RF-GAS-06 · Ver un gasto · MVP**
 Detalle con importe, fecha, pagador, «Añadido por» si difiere, parte de cada persona, estrategia, etiquetas, desglose del ticket con resumen «Común / Solo X», imagen del ticket, procedencia («Viene de: …») y actividad.
@@ -307,6 +309,7 @@ Cada gasto y cada liquidación confirmada publican una transacción de suma cero
 - CA3: publicar es idempotente por `dedupeKey` (`expense:<id>`, `settlement:<id>:confirm`, `settlement:<id>:void`); editar un gasto reemplaza sus entradas.
 - CA4: las personas del asiento son pagador ∪ titulares de partes, sigan o no en el hogar.
 - CA5: test de equivalencia automático: los saldos del libro coinciden con la fórmula directa Σ pagado − Σ partes ± liquidaciones confirmadas (en killbill era un script manual, kb02 R-15).
+- CA6: editar o borrar un gasto deja en su entrada de actividad, en `changes.balanceByMember`, la aportación del gasto al saldo de cada miembro cuya aportación cambia, antes (`from`) y después (`to`), por id de miembro y en céntimos (el delta es `to − from`; borrar lleva todo a 0). Se anota también cuando cambian las partes sin cambiar la estrategia. Sin nombres. El asiento se sigue reemplazando (CA3): un libro de solo inserción con asientos de ajuste queda para una propuesta posterior. (NUEVO, 2026-12-10)
 
 **RF-GAS-35 · Saldos por miembro · MVP**
 Saldo = suma de sus entradas. Positivo = le deben; negativo = debe. Fuente única: el libro mayor.
