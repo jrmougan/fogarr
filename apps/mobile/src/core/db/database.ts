@@ -33,9 +33,9 @@ export function createLocalDatabase(driver: SqlDriver, close: () => void = () =>
 }
 
 /**
- * Abre (y migra) la base local del servidor emparejado.
- * TODO(mobile/db): PENDIENTE de conectar: hoy ninguna pantalla la abre, porque aún no hay
- * emparejamiento (no existe `serverId`), cola de escrituras ni sincronización.
+ * Abre (y migra) la base local del servidor emparejado. La abre la conexión (`@/core/auth`)
+ * mientras el dispositivo está emparejado; hoy solo la usa la cola de escrituras
+ * (`@/core/outbox`). La caché de consultas persistida y las réplicas son v1.
  */
 export function openLocalDatabase(serverId: string): LocalDatabase {
   const db = openDatabaseSync(localDatabaseName(serverId));

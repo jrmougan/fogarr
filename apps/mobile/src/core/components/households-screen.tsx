@@ -6,6 +6,7 @@ import { MIN_TOUCH_TARGET } from "@fogarr/core/tokens";
 import { useHouseholds } from "@fogarr/core/client";
 import { useConnection } from "@/core/auth";
 import { Button, Card, Icon, Screen, Text, useTheme } from "@/ui";
+import { PendingBadge } from "./pending-badge";
 
 function HouseholdRow({ household, onPress }: { household: HouseholdSummary; onPress: () => void }) {
   const t = useTranslations();
@@ -63,6 +64,7 @@ export default function HouseholdsScreen() {
   return (
     <Screen edges={["top", "bottom"]}>
       <Text variant="title">{t("core.household.selectorTitle")}</Text>
+      <PendingBadge />
       <Text variant="muted">
         {server?.instanceName}
         {user ? ` · ${t("core.app.signedInAs", { name: user.name })}` : ""}

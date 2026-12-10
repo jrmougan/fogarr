@@ -223,7 +223,7 @@ fogarr/
             │       ├── _layout.tsx # exige dispositivo emparejado
             │       ├── households/ # selector de hogares
             │       ├── account/    # dispositivo, idioma, desvincular
-            │       ├── pending/    # cola de escrituras («Pendientes»)
+            │       ├── pending.tsx # cola de escrituras («Pendientes»)
             │       └── h/[householdId]/
             │           ├── _layout.tsx     # pila: las pestañas y, encima, lo que no es pestaña
             │           ├── notifications.tsx  calendar/  activity/   # pantallas de pila (sin pestaña)

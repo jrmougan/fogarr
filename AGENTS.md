@@ -281,9 +281,11 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   ser `offline: true` (lo vigila `packages/api/src/contract.test.ts`). La respuesta se
   guarda después de la transacción del servicio, no dentro: si el proceso muere entre las
   dos, a los 60 s el reintento ejecuta otra vez. Faltan: el `id` generado en el cliente
-  (ninguna creación `offline` con cuerpo JSON existe), `reminders.complete`, enviar la
-  cabecera desde el cliente tipado (`createApiClient` no tiene cabeceras por llamada) y
-  la cola de la aplicación. Tres decisiones están pendientes de confirmar (en la propuesta).
+  (ninguna creación `offline` con cuerpo JSON existe), `reminders.complete` y que la web
+  envíe la cabecera. El cliente tipado la envía por llamada
+  (`client.x.y(input, { context: { idempotencyKey } })`; `isOfflineProcedure(path)`) y la
+  cola de la aplicación la usa (apartado «Aplicación»). Tres decisiones están pendientes de
+  confirmar (en la propuesta).
 - **Notificaciones** (`@/core/notifications`, API revisión 9;
   `docs/cambios/2026-12-09-notificaciones-en-la-web.md`): canales `IN_APP` y `PUSH`.
   `notify(ctx, input, { tx })` se llama DENTRO de la transacción de la escritura
@@ -347,8 +349,8 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   la imagen de perfil (`me.update` con `imageAttachmentId`, en el hogar personal) y el
   ticket de un gasto (rol `receipt`). La purga la hace el trabajo `core.attachments.purge`.
   Faltan: la cuota por hogar (v1), las
-  rutas HTTP `link`/`unlink`, `<AttachmentGallery>`, HEIC, el progreso de la subida y la
-  aplicación (de los eventos solo existe `core.attachment.deleted`). La subida NO va en flujo al disco: el cuerpo
+  rutas HTTP `link`/`unlink`, `<AttachmentGallery>`, HEIC y el progreso de la subida en la
+  web; la aplicación sube por la cola (apartado «Aplicación») (de los eventos solo existe `core.attachment.deleted`). La subida NO va en flujo al disco: el cuerpo
   entero (acotado por `bodyLimit`, `FOGARR_MAX_UPLOAD_MB` + 1 MiB) pasa por memoria.
   Su `Idempotency-Key` la atiende la cadena de guardas (apartado «Idempotencia»).
 - **Trabajos** (`@/core/jobs`, pg-boss; `docs/decisiones/0009-trabajos-y-copias.md`):
@@ -483,13 +485,24 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   dispositivo» en la cuenta (activar, desactivar, aviso de prueba), abrir un aviso tocado
   (pide la notificación real, la marca leída y abre su ruta) y bandeja con campana y
   contador; sin `EAS_PROJECT_ID` al compilar no hay *token* y los avisos no están
-  disponibles. Solo se ha probado en un simulador de iOS (conexión, emparejamiento por el
-  navegador y con código, revocación desde la web y «Abrir en la web»); faltan: probarla en
-  un emulador de Android y en un móvil real, los avisos push reales; adjuntos, cola de escrituras y lectura sin conexión (la base SQLite local,
-  `core/db`, no la abre nadie), las pantallas de los módulos (todas son «Abrir en la web»),
+  disponibles. Cola de escrituras y adjuntos (`core/outbox`, `core/attachments`;
+  `docs/cambios/2026-12-10-app-adjuntos-y-cola.md`): la base SQLite local la abre la
+  conexión; cada escritura `offline` se guarda en `outbox` con su `Idempotency-Key` (256
+  bits), se envía en orden por hogar al abrir, al recuperar la red, al volver a primer plano
+  y al vencer la espera (5 s doblando hasta 15 min, sin límite); 409 de clave reutilizada y
+  otros 4xx → `FAILED` visible (no bloquea las siguientes), 404 descarta, `DEVICE_REVOKED`
+  vacía la cola y sus fotos. Contador «N cambios pendientes» y pantalla `/pending`
+  (reintentar, descartar, enviar ahora). Fotos con `expo-image-picker` (cámara del sistema
+  o galería), reducidas a 2560 px JPEG, copiadas a `pending-uploads/<serverId>/` y subidas
+  con la tarea multipart de `expo-file-system` (progreso); `<AttachmentUploader>` y la
+  imagen de perfil en la cuenta (`purpose: "core.profileImage"`). Solo se ha probado en un
+  simulador de iOS (conexión, emparejamiento por el navegador y con código, revocación,
+  «Abrir en la web», bandeja y cola con la imagen de perfil); faltan: un emulador de Android,
+  un móvil real, los avisos push reales, lectura sin conexión, cambio optimista, «editar» en «Pendientes», PDF,
+  `<AttachmentGallery>`, las pantallas de los módulos (todas son «Abrir en la web»),
   el idioma elegido por el usuario, los enlaces a la tienda y a la guía de actualización, y
   las decisiones pendientes de confirmar de su propuesta.
-- Trazabilidad: `pnpm spec:check` da 136 de 439 (66 del núcleo, cuyos 59 requisitos MVP
+- Trazabilidad: `pnpm spec:check` da 137 de 439 (67 del núcleo, cuyos 59 requisitos MVP
   tienen ya alguna prueba; los 52 MVP de Gastos y los 18 MVP de Listas, migración desde
   killbill incluida). El informe cuenta
   «tiene al menos una prueba»: la mayoría de esos requisitos están cubiertos solo en parte

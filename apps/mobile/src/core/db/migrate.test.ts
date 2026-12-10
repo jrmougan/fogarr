@@ -62,16 +62,9 @@ describe("migraciones locales", () => {
 });
 
 describe("tablas tipadas", () => {
-  it("la cola de escrituras conserva el orden y la entrada del procedimiento", () => {
+  it("la cola de escrituras conserva el orden de llegada (aunque coincida el instante) y la entrada del procedimiento", () => {
     const local = createLocalDatabase(memoryDriver());
-    local.outbox.insert({
-      id: "o2",
-      householdId: "h1",
-      procedure: "lists.items.create",
-      input: { name: "Leche", quantity: 2 },
-      idempotencyKey: "k2",
-      createdAt: "2026-12-08T10:00:01.000Z",
-    });
+    // Mismo milisegundo e identificadores en orden inverso: manda el orden en que se encolaron.
     local.outbox.insert({
       id: "o1",
       householdId: "h1",
@@ -80,6 +73,23 @@ describe("tablas tipadas", () => {
       idempotencyKey: "k1",
       createdAt: "2026-12-08T10:00:00.000Z",
     });
+    local.outbox.insert({
+      id: "o2",
+      householdId: "h1",
+      procedure: "lists.items.create",
+      input: { name: "Leche", quantity: 2 },
+      idempotencyKey: "k2",
+      createdAt: "2026-12-08T10:00:00.000Z",
+    });
+    local.outbox.insert({
+      id: "o0",
+      householdId: "h1",
+      procedure: "lists.items.uncheck",
+      input: { itemId: "i1" },
+      idempotencyKey: "k0",
+      createdAt: "2026-12-08T10:00:00.000Z",
+    });
+    local.outbox.remove("o0");
     expect(local.outbox.listPending().map((entry) => entry.id)).toEqual(["o1", "o2"]);
     expect(local.outbox.listPending()[1]).toMatchObject({ input: { name: "Leche", quantity: 2 }, status: "PENDING", attempts: 0 });
 

@@ -288,3 +288,33 @@ describe("RF-NUC-158: cliente demasiado antiguo", () => {
     expect(store.raw()).not.toBeNull();
   });
 });
+
+describe("RF-NUC-155, RF-NUC-157: envío con credencial que no es un fetch (subida nativa)", () => {
+  const send = (server: ReturnType<typeof fakeServer>, token: string) =>
+    server.fetch(new Request("https://casa.ejemplo.org/api/v1/x", { method: "POST", headers: { authorization: `Bearer ${token}` } }));
+
+  it("authorized da el token vigente; ante 401 UNAUTHORIZED renueva y repite el envío una vez con el nuevo", async () => {
+    const server = fakeServer();
+    const reject1 = rejectingAccess1(server);
+    const { auth } = setup({ server });
+    await auth.load();
+    const tokens: string[] = [];
+    const response = await auth.authorized(async (token) => {
+      tokens.push(token);
+      return reject1(new Request("https://casa.ejemplo.org/api/v1/x", { method: "POST", headers: { authorization: `Bearer ${token}` } }));
+    });
+    expect(response.status).toBe(200);
+    expect(tokens).toEqual(["fgd_a_access1", "fgd_a_access2"]);
+    expect(server.refreshCalls).toEqual(["fgd_r_refresh1"]);
+  });
+
+  it("authorized con DEVICE_REVOKED lo borra todo y devuelve la respuesta", async () => {
+    const { auth, server, store, onRevoked } = setup();
+    await auth.load();
+    server.revoke();
+    const response = await auth.authorized((token) => send(server, token));
+    expect(response.status).toBe(401);
+    expect(store.raw()).toBeNull();
+    expect(onRevoked).toHaveBeenCalledTimes(1);
+  });
+});

@@ -3,9 +3,18 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useLocale } from "use-intl";
 import type { ApiClient, ApiQueryUtils } from "@fogarr/api/client";
 import type { ServerMeta } from "@fogarr/core/contract";
-import { clientIdentity, createDeviceApi, createDeviceApiClient, createPublicApiClient } from "@/core/api";
+import { clientIdentity, createDeviceApi, createDeviceApiClient, createPublicApiClient, mobileClientHeader } from "@/core/api";
 import { probeServer, type ProbeResult } from "@/core/compat";
-import { deleteLocalDatabase, kv, type KeyValueStore } from "@/core/db";
+import {
+  deleteLocalDatabase,
+  deletePendingFiles,
+  kv,
+  openLocalDatabase,
+  pendingFileStore,
+  type KeyValueStore,
+  type LocalDatabase,
+  type PendingFileStore,
+} from "@/core/db";
 import { createDeviceAuth, type DeviceAuth, type StoredCredentials } from "./device-auth";
 import { pairLinkInbox } from "./link-inbox";
 import { randomLocalId, secureRandom, sha256 } from "./native";
@@ -21,6 +30,12 @@ export interface Blocked {
   serverVersion?: string;
 }
 
+/** Almacenamiento local del servidor emparejado: la base SQLite y los ficheros pendientes de subir. */
+export interface LocalStorage {
+  db: LocalDatabase;
+  files: PendingFileStore;
+}
+
 export interface Connection {
   /** `loading` mientras se lee el almacén seguro al arrancar. */
   status: "loading" | "disconnected" | "paired";
@@ -34,6 +49,12 @@ export interface Connection {
   api: ApiQueryUtils | null;
   /** Cliente con la credencial de dispositivo, para llamadas fuera de React Query (`null` sin emparejar). */
   client: ApiClient | null;
+  /** Envío con la credencial de dispositivo que no es un `fetch` (subida nativa); `null` sin emparejar. */
+  authorized: DeviceAuth["authorized"] | null;
+  /** Cabeceras comunes de la aplicación (`X-Fogarr-Client`, `Accept-Language`), para lo que no va por el cliente tipado. */
+  requestHeaders: Record<string, string>;
+  /** Base local y ficheros pendientes del servidor emparejado (`null` sin emparejar o si no se pudo abrir). */
+  storage: LocalStorage | null;
   /** Emparejamiento (flujos A y B). */
   pairing: PairingFlow;
   /** Comprueba un servidor con `meta` y recuerda su nombre para cuando se empareje. */
@@ -52,6 +73,7 @@ interface Session {
   server: ServerRecord;
   auth: DeviceAuth;
   user: StoredCredentials["user"];
+  storage: LocalStorage | null;
 }
 
 /**
@@ -95,6 +117,8 @@ export function ConnectionProvider({ children, store = kv }: { children: ReactNo
   /** Nombre de la instancia y si es `http://` local, por dirección comprobada. */
   const probed = useRef(new Map<string, { meta: ServerMeta; insecureLocal: boolean }>());
   const started = useRef(false);
+  /** La base local abierta, para cerrarla antes de borrarla. */
+  const storageRef = useRef<LocalStorage | null>(null);
 
   const identity = useMemo(() => clientIdentity(), []);
   const publicClient = useCallback(
@@ -119,6 +143,22 @@ export function ConnectionProvider({ children, store = kv }: { children: ReactNo
     [probe],
   );
 
+  /**
+   * Abre la base local y la carpeta de ficheros pendientes del servidor emparejado. Si la base
+   * no se puede abrir, la aplicación sigue sin cola de escrituras.
+   */
+  const openStorage = useCallback((server: ServerRecord): LocalStorage | null => {
+    storageRef.current?.db.close();
+    storageRef.current = null;
+    try {
+      const storage = { db: openLocalDatabase(server.serverId), files: pendingFileStore(server.serverId) };
+      storageRef.current = storage;
+      return storage;
+    } catch {
+      return null;
+    }
+  }, []);
+
   /** Borra TODO lo local de un servidor (salvo las credenciales, que borra `DeviceAuth`). */
   const wipeLocal = useCallback(
     (server: ServerRecord | null) => {
@@ -128,12 +168,24 @@ export function ConnectionProvider({ children, store = kv }: { children: ReactNo
       // Avisos push: el servidor ya ha borrado el *token* al desvincular o revocar (RF-NUC-91 a).
       store.remove(PUSH_CHOICE_KEY);
       store.remove(PUSH_ASKED_KEY);
+      // Base local (cola de escrituras; más adelante, caché y réplicas) y ficheros pendientes
+      // de subir (RF-NUC-157): se cierra y se borra.
+      try {
+        storageRef.current?.db.close();
+      } catch {
+        // Ya estaba cerrada.
+      }
+      storageRef.current = null;
       if (server) {
         try {
-          // Base local (caché, cola de escrituras y réplicas): hoy aún no la abre nadie.
           deleteLocalDatabase(server.serverId);
         } catch {
           // No existe todavía: no hay nada que borrar.
+        }
+        try {
+          deletePendingFiles(server.serverId);
+        } catch {
+          // No hay carpeta de pendientes.
         }
       }
       queryClient.clear();
@@ -180,12 +232,12 @@ export function ConnectionProvider({ children, store = kv }: { children: ReactNo
       queryClient.clear();
       setNotice(null);
       setBlocked(null);
-      setSession({ server, auth, user: stored.user });
+      setSession({ server, auth, user: stored.user, storage: openStorage(server) });
       setStatus("paired");
       void checkCompatibility(serverUrl);
       return { serverUrl, credentials };
     },
-    [checkCompatibility, makeAuth, publicClient, queryClient, store],
+    [checkCompatibility, makeAuth, openStorage, publicClient, queryClient, store],
   );
 
   useEffect(() => {
@@ -224,11 +276,11 @@ export function ConnectionProvider({ children, store = kv }: { children: ReactNo
         wipeLocal(server);
         return;
       }
-      setSession({ server, auth, user });
+      setSession({ server, auth, user, storage: openStorage(server) });
       setStatus("paired");
       await checkCompatibility(server.url);
     })();
-  }, [checkCompatibility, makeAuth, store, wipeLocal]);
+  }, [checkCompatibility, makeAuth, openStorage, store, wipeLocal]);
 
   const recheck = useCallback(async () => {
     if (session) await checkCompatibility(session.server.url);
@@ -259,6 +311,8 @@ export function ConnectionProvider({ children, store = kv }: { children: ReactNo
     [identity, locale, session],
   );
 
+  const requestHeaders = useMemo(() => ({ "X-Fogarr-Client": mobileClientHeader(identity), "Accept-Language": locale }), [identity, locale]);
+
   const value = useMemo<Connection>(
     () => ({
       status,
@@ -268,6 +322,9 @@ export function ConnectionProvider({ children, store = kv }: { children: ReactNo
       notice,
       api,
       client,
+      authorized: session?.auth.authorized ?? null,
+      requestHeaders,
+      storage: session?.storage ?? null,
       pairing,
       probe,
       block: setBlocked,
@@ -275,7 +332,7 @@ export function ConnectionProvider({ children, store = kv }: { children: ReactNo
       unpair,
       dismissNotice: () => setNotice(null),
     }),
-    [api, blocked, client, notice, probe, recheck, session, status, unpair],
+    [api, blocked, client, notice, probe, recheck, requestHeaders, session, status, unpair],
   );
   return <ConnectionContext.Provider value={value}>{children}</ConnectionContext.Provider>;
 }

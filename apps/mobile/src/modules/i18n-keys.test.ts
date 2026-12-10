@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "@jest/globals";
+import { isOfflineProcedure } from "@fogarr/api/client";
 import { moduleTabs, widgetTitleKey } from "@/core/household";
 import { buildMessages } from "@/core/i18n";
 import { moduleMessages } from "./messages";
@@ -35,7 +36,11 @@ function literalKeys(): Array<{ file: string; key: string }> {
     const code = readFileSync(file, "utf8");
     const calls = [...code.matchAll(/\bt\(\s*"([^"]+)"/g)].map((match) => match[1] as string);
     const tables = [...code.matchAll(/"((?:core|common|errors)\.[A-Za-z]+(?:\.[A-Za-z_]+)+)"/g)].map((match) => match[1] as string);
-    return [...new Set([...calls, ...tables])].map((key) => ({ file: file.slice(SRC.length + 1), key }));
+    // Los nombres de procedimiento de la cola («core.attachments.upload») tienen la misma forma
+    // que una clave, pero no se traducen.
+    return [...new Set([...calls, ...tables])]
+      .filter((key) => !isOfflineProcedure(key))
+      .map((key) => ({ file: file.slice(SRC.length + 1), key }));
   });
 }
 
