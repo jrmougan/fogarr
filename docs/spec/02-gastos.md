@@ -218,7 +218,7 @@ Ajuste del módulo por hogar: `EQUAL` (por defecto) o `SHARES`, sobre los miembr
 - CA1: una foto de 12 MB de un móvil actual se sube sin error tras la compresión en cliente.
 - CA2: si la subida falla, se informa y no se pierde lo tecleado.
 - CA3: un escaneo abandonado no deja ficheros: el núcleo purga el adjunto sin enlace a las 24 h.
-- CA4: en la aplicación, una foto HEIC se convierte a JPEG antes de subir; sin conexión, la foto queda en la cola como «Ticket pendiente» (RF-GAS-75). (NUEVO)
+- CA4: en la aplicación, una foto HEIC se convierte a JPEG antes de subir; sin conexión, la foto queda en la cola unida a su gasto como «Ticket pendiente» (RF-GAS-75 CA2). (NUEVO)
 
 **RF-GAS-22 · Extracción con cadena de proveedores configurable · MVP**
 El servidor envía la imagen normalizada (el adjunto almacenado, **WebP**; killbill enviaba el JPEG o PNG original) a los proveedores de `FOGARR_OCR_PROVIDER`, en orden, pasando al siguiente ante **cualquier** fallo (kb03 RN-14 a RN-17). Proveedores: `gemini`, `openrouter`, `openai-compatible` (NUEVO: URL base configurable, sirve para modelos locales) y `none`.
@@ -509,7 +509,7 @@ Implementa `providers.search` sobre descripción de gastos y nombres de líneas 
 **RF-GAS-75 · Captura sin conexión en la aplicación · v1 · NUEVO**
 Figuraba como futuro; la arquitectura de clientes lo convierte en requisito (`05-clientes-y-api.md` §6: Gastos es de nivel `queue`). Solo en la aplicación: se puede apuntar un gasto rápido y fotografiar un ticket sin cobertura. Detalle en §6.6.
 - CA1: sin conexión, un gasto rápido se guarda en la cola de escrituras, aparece en la cronología como «Pendiente de enviar» y se envía solo al recuperar la conexión. Aunque el envío se reintente, se crea un único gasto (`id` de cliente e `Idempotency-Key`).
-- CA2: sin conexión, la foto de un ticket queda como «Ticket pendiente»; al recuperar la conexión se sube, se lanza el OCR y el usuario recibe el aviso para revisarlo y repartirlo.
+- CA2: sin conexión, la foto de un ticket (en el alta o desde el detalle de un gasto) queda en la cola unida a su gasto como «Ticket pendiente», con su foto local a la vista. Al recuperar la conexión llega DESPUÉS del gasto, una sola vez, y se vincula a él (`expenses.setReceipt`, §5.2). La lectura (OCR) no se lanza sola: se hace después, con conexión, con «Leer ticket» desde el detalle. (PENDIENTE DE CONFIRMAR: decía que al recuperar la conexión se lanzaba el OCR y se avisaba para revisarlo; `docs/cambios/2026-12-10-app-gastos-ticket.md`, decisión 1.)
 - CA3: si el servidor rechaza una operación encolada (categoría borrada, hogar que ya no admite escrituras, miembro que ya no pertenece), pasa a la pantalla «Pendientes» con «Reintentar», «Editar» y «Descartar». Nada se pierde ni se descarta en silencio.
 - CA4: el gasto conserva la fecha civil elegida al crearlo, no la del envío.
 - CA5: editar y borrar gastos, declarar, confirmar, rechazar o cancelar liquidaciones y gestionar presupuestos, categorías y etiquetas exigen conexión.
@@ -714,7 +714,7 @@ Normas comunes a todas las rutas del módulo:
 - **Rutas**: bajo `/api/v1/households/{householdId}/expenses`; las tablas dan la ruta relativa a ese prefijo. Siguiendo la convención `<moduleId>/<recurso-plural>`, el recurso «gasto» es `/expenses` (ruta completa `/api/v1/households/{householdId}/expenses/expenses`).
 - **Procedimiento**: `contract.expenses.<recurso>.<acción>`; es también el `operationId` de OpenAPI y la clave de consulta de TanStack Query.
 - **Metadatos**: todas las rutas llevan `module: "expenses"`, el permiso de la tabla y `since: 1` (nacen con la primera revisión publicada del contrato). Lo que se añada después llevará su `since` y la aplicación lo comprobará con `useServerSupports` antes de usarlo. Cuando la tabla indica dos permisos, el metadato `permission` lleva el menos exigente y el servicio comprueba el otro según el recurso concreto.
-- **`offline: true`** (la aplicación puede encolarlas sin conexión, §6.6): solo `contract.expenses.expenses.create` y `contract.expenses.receipts.scan`. Ambas aceptan un `id` generado por el cliente y la cabecera `Idempotency-Key`. Ninguna otra ruta del módulo se puede encolar.
+- **`offline: true`** (la aplicación puede encolarlas sin conexión, §6.6): solo `contract.expenses.expenses.create`, `contract.expenses.receipts.scan` y `contract.expenses.expenses.setReceipt` (revisión 19). Las dos primeras aceptan un `id` generado por el cliente; las tres, la cabecera `Idempotency-Key`; `setReceipt` es además repetible por sí misma (compara con el ticket esperado). Ninguna otra ruta del módulo se puede encolar.
 - **Entrada**: un único objeto zod que reúne parámetros de ruta (siempre `householdId`), de consulta y cuerpo.
 - **Salida**: el recurso se devuelve **directamente**, sin envoltorio; las colecciones como `{ items, nextCursor }`; las acciones sin resultado, 204. Los borrados de gastos, categorías y etiquetas devuelven `{ id }` con 200, como los del núcleo (`core.attachments.remove`), para que el cliente sepa qué quitar de su caché.
 - **Errores**: formato de oRPC (`{ defined, code, status, message, data }`). Los códigos propios citados en §3 y en las tablas se declaran con `.errors()` en cada procedimiento; el cliente traduce `errors.<CODE>` y, si no conoce el código, muestra `message`, que el servidor devuelve en el idioma del usuario.
@@ -754,6 +754,7 @@ El módulo se reparte en cuatro sitios (`02-arquitectura-modular.md` §3): paque
 | `expenses.create` (**`offline: true`**) | `POST /expenses` | `expenses.expense.create` | Cuerpo de abajo, con `id` opcional de cliente; cabecera `Idempotency-Key` | 201 gasto completo. 422 de validación; 409 `HOUSEHOLD_NOT_WRITABLE` |
 | `expenses.get` | `GET /expenses/{expenseId}` | `expenses.expense.read` | — | Gasto con partes, líneas, asignados, etiquetas, adjuntos, procedencia resuelta |
 | `expenses.update` | `PATCH /expenses/{expenseId}` | `expenses.expense.updateOwn` (el servicio exige `.update` si el gasto es de otro miembro) | Campos opcionales del alta + `expectedUpdatedAt` | Gasto. 409 `EXPENSE_CONFLICT` |
+| `expenses.setReceipt` (**`offline: true`**, revisión 19) | `PUT /expenses/{expenseId}/receipt` | `expenses.expense.updateOwn` (`.update` si el gasto es de otro miembro) | `{ attachmentId, replacesAttachmentId }`: el adjunto nuevo y el que el cliente creía que tenía el gasto (`null`: ninguno); cabecera `Idempotency-Key` | Gasto. Si el ticket ya es `attachmentId`, lo devuelve sin cambiar nada (repetible). 409 `RECEIPT_CONFLICT` (`data.receiptAttachmentId`) si tiene otro distinto del esperado; 422 `RECEIPT_ATTACHMENT_INVALID`; 409 `HOUSEHOLD_NOT_WRITABLE`. Lo usa la cola de la aplicación para el ticket que llega después de su gasto (§6.6) |
 | `expenses.remove` | `DELETE /expenses/{expenseId}` | `expenses.expense.deleteOwn` (el servicio exige `.delete` si el gasto es de otro miembro) | — | `{ id }` |
 | `expenses.receiptLines` | `GET /expenses/{expenseId}/receipt-lines` | `expenses.expense.read` | — | `{ items }`: líneas en céntimos con asignados |
 | `expenses.share` | `POST /expenses/{expenseId}/share` | `expenses.expense.update` en origen (metadato) y `expenses.expense.create` en destino (servicio) | `{ targetHouseholdId, split?, paidByMemberId?, categoryId? }` | Gasto en el hogar destino. 409 `EXPENSE_ALREADY_SHARED`; 422 `CATEGORY_REQUIRED` |
@@ -1055,12 +1056,13 @@ Gastos es de nivel **`queue`** (`05-clientes-y-api.md` §6): se puede consultar 
 
 **Qué se ve sin conexión** (caché de consultas persistida en el dispositivo, máximo 7 días, con la marca «Sin conexión · actualizado hace 2 h»): el inicio del módulo con el último saldo y la cronología ya cargada, el detalle de los gastos visitados, saldos y plan, liquidaciones, presupuestos del mes consultado y las imágenes de ticket ya abiertas. Para poder apuntar sin conexión, al abrir Gastos con conexión la aplicación precarga miembros, perfiles de reparto, categorías, etiquetas, ajustes del módulo y estado del OCR del hogar; si nunca se cargaron, el alta sin conexión no se ofrece y se explica por qué.
 
-**Qué se puede encolar** (los dos procedimientos `offline: true`):
+**Qué se puede encolar** (los procedimientos `offline: true`):
 
 | Acción | Procedimiento | Qué lleva | Cómo se ve mientras espera |
 |---|---|---|---|
 | Gasto rápido | `contract.expenses.expenses.create` | `id` de cliente, importe, descripción, fecha civil elegida, categoría, pagador, reparto (cualquier estrategia; la vista previa usa la función de dominio), notas, etiquetas existentes y, opcionalmente, una foto (se sube primero y su `attachmentId` se inyecta en `receipt.attachmentId`) | En la cronología, arriba, marcado «Pendiente de enviar». **No** se suma al saldo mostrado: el saldo es siempre el último que devolvió el servidor |
 | Ticket fotografiado | `contract.expenses.receipts.scan` | `id` de cliente del escaneo y la foto local (`attachmentLocalUri`) | Tarjeta «Ticket pendiente» con la miniatura en el inicio de Gastos y en «Pendientes» |
+| Foto del ticket de un gasto | Subida del núcleo con destino `expenses.receipt` → `contract.expenses.expenses.setReceipt` | La foto local, el gasto y el ticket que tenía (`replacesAttachmentId`). En un alta se encola detrás de ella | La foto local en el detalle («Ticket pendiente de enviar») y una marca en la cronología; en «Pendientes» como «Ticket de «…»» |
 
 No se encolan: recurrencia, etiquetas nuevas, edición y borrado de gastos, «pasar a un hogar compartido», nada de liquidaciones, presupuestos, categorías ni ajustes. Esos controles aparecen desactivados con «Necesitas conexión».
 
@@ -1081,7 +1083,7 @@ No se encolan: recurrencia, etiquetas nuevas, edición y borrado de gastos, «pa
 - Tras vaciar la cola se invalidan la cronología, los saldos y los widgets.
 - Al desvincular o revocar el dispositivo se borran la caché, la cola y las fotos pendientes de Gastos junto con el resto de datos locales.
 
-**Estado en la aplicación (2026-12-10, `docs/cambios/2026-12-10-app-gastos.md`).** Existe el gasto rápido SIN foto: el alta va siempre por la cola, también con conexión, con su `id` de cliente; la cronología pinta arriba las altas `PENDING` y `SENDING` y deja de pintar las `FAILED`, que se avisan en el inicio de Gastos y se ven en «Pendientes» con el texto del error del módulo, con «Reintentar» y «Descartar» pero aún sin «Editar». La precarga no incluye el estado del OCR (no hay ticket en la aplicación). Faltan el ticket en cola, la foto en el gasto rápido y la pantalla de cámara: los cinco pasos de arriba siguen pendientes. Los pagos (declarar, confirmar, rechazar, cancelar) y la edición y el borrado de gastos exigen conexión, como dice esta sección.
+**Estado en la aplicación (2026-12-10, `docs/cambios/2026-12-10-app-gastos.md` y `2026-12-10-app-gastos-ticket.md`).** El alta va siempre por la cola, también con conexión, con su `id` de cliente; la cronología pinta arriba las altas `PENDING` y `SENDING` y deja de pintar las `FAILED`, que se avisan en el inicio de Gastos y se ven en «Pendientes» con el texto del error del módulo, con «Reintentar» y «Descartar» pero aún sin «Editar». La precarga incluye el estado del OCR. El ticket: la foto (cámara del sistema o galería; sin pantalla de cámara propia) se hace en el alta o en el detalle. Con conexión y OCR se sube por la cola, se espera y se lee (§6.2); sin conexión, o si no se lee, la foto NO entra sola: va como «Foto del ticket de un gasto» (tabla de arriba), detrás del alta, y `setReceipt` la vincula al llegar (una sola vez: la subida repite el mismo adjunto con su clave y `setReceipt` con el mismo adjunto no cambia nada). Si el gasto no llegó al servidor, la foto queda `FAILED` (`RECEIPT_EXPENSE_MISSING`); si otra persona cambió el ticket entretanto, `FAILED` con `RECEIPT_CONFLICT`. NO existe el ticket en cola SIN gasto (`receipts.scan` encolado) ni los pasos 2 a 5 de arriba: la lectura se hace después, con conexión, desde el detalle (RF-GAS-75 CA2). Las imágenes se piden con la credencial en la cabecera y se guardan en la caché del dispositivo (se ven sin conexión una vez abiertas). Los pagos (declarar, confirmar, rechazar, cancelar) y la edición y el borrado de gastos exigen conexión, como dice esta sección; un gasto `ITEMIZED` se edita en la aplicación.
 
 ---
 
@@ -1172,7 +1174,7 @@ Los módulos de origen **no llaman a Gastos**: llaman a `@/core/costs`. Este apa
 | **Trabajos** | `expenses.recurring.materialize`, `expenses.receiptScans.purge` |
 | **Tiempo real** | `publish` en el tema `expenses.balance.<householdId>` tras cada cambio de saldo, para refrescar el widget (v1). Los clientes se suscriben con `useLiveTopic`; la aplicación, solo en primer plano |
 | **Sincronización** | No se usa: Gastos es de nivel `queue`, no `replica`. No llama a `recordChange` ni aporta `SyncProvider` |
-| **Idempotencia** | `Idempotency-Key` (tabla del núcleo `core_idempotency_key`) en `expenses.create` y `receipts.scan` |
+| **Idempotencia** | `Idempotency-Key` (tabla del núcleo `core_idempotency_key`) en `expenses.create`, `receipts.scan` y `expenses.setReceipt` |
 | **Dispositivos** | No se usan desde el módulo |
 | **Límite de peticiones** | Contadores de OCR e importación |
 | **Búsqueda, exportación, MCP** | Proveedores de RF-GAS-58, 61 y 62 |

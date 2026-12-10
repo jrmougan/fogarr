@@ -12,6 +12,16 @@ sección **Migración**.
 
 ### Añadido
 
+- El ticket de un gasto en la aplicación móvil: haz la foto con la cámara o elígela de la
+  galería al apuntar el gasto o después, desde su detalle. Sin cobertura también: la foto
+  espera con su gasto, llega detrás de él una sola vez y queda unida a él; mientras tanto la
+  ves en el detalle como «Ticket pendiente de enviar». Con conexión, «Leer ticket» rellena
+  importe, fecha y comercio, y puedes revisar las líneas, asignar cada producto a quien lo
+  consumió y repartir «Por líneas»; los gastos por líneas ya se editan en la aplicación. El
+  detalle enseña la miniatura del ticket (tócala para verlo entero y ampliarlo) y su
+  desglose. Requiere un servidor con la API revisión 19 (nueva ruta para poner o cambiar el
+  ticket de un gasto ya apuntado, `PUT …/expenses/{id}/receipt`).
+
 - Gastos en la aplicación móvil, ya sin «Abrir en la web»: tu saldo, los pagos que te toca
   confirmar y la cronología de gastos, con el detalle de cada uno (quién pagó y la parte de
   cada persona). Puedes apuntar un gasto con su reparto (a partes iguales, por importes, por
@@ -21,8 +31,7 @@ sección **Migración**.
   gastos (si otra persona lo cambió mientras tanto, te lo dice y te deja volver a cargarlo),
   ver los saldos y el plan «quién paga a quién», declarar que has pagado, registrar lo que te
   han pagado y confirmar, rechazar o cancelar pagos. El panel estrena los widgets «Saldo»,
-  «Pagos por confirmar», «Resumen del mes» y «Últimos gastos». La foto del ticket y su
-  lectura llegarán en el siguiente cambio.
+  «Pagos por confirmar», «Resumen del mes» y «Últimos gastos».
 
 - Listas en la aplicación móvil, ya sin «Abrir en la web»: tus listas (las privadas de otros
   no aparecen), cada una agrupada por pasillos, con el campo para añadir siempre encima del

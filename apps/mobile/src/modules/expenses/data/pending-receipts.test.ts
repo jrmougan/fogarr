@@ -1,8 +1,7 @@
 import { describe, expect, it, jest } from "@jest/globals";
-import type { ApiClient } from "@fogarr/api/client";
 import type { Attachment } from "@fogarr/core/contract";
 import type { OutboxEntry } from "@/core/db";
-import { createOutboxDispatcher, type UploadEntry } from "@/core/outbox/dispatch";
+import { createOutboxDispatcher, type PurposeContext } from "@/core/outbox";
 import { pendingReceiptsFor, RECEIPT_PURPOSE, receiptTargetOf, setReceiptInput } from "./pending-receipts";
 import { receiptPurpose } from "./receipt-purpose";
 
@@ -81,18 +80,18 @@ describe("RF-GAS-75 (CA2): el ticket en la cola", () => {
 
   it("al confirmarse la subida, vincula el adjunto con `setReceipt` comparando con el ticket esperado", async () => {
     const setReceipt = jest.fn(async (_input: unknown) => ({}));
-    const client = { expenses: { expenses: { setReceipt } } } as unknown as ApiClient;
-    const upload = jest.fn<UploadEntry>(async () => ATTACHMENT);
+    const client = { expenses: { expenses: { setReceipt } } } as unknown as PurposeContext["client"];
+    const upload = jest.fn(async () => ATTACHMENT);
     const dispatch = createOutboxDispatcher({ client, upload, purposes: { [RECEIPT_PURPOSE]: receiptPurpose } });
     await expect(dispatch(receiptEntry(), () => {})).resolves.toBe(ATTACHMENT);
     expect(setReceipt).toHaveBeenCalledWith({ householdId: "h1", expenseId: "e1", attachmentId: "att_1", replacesAttachmentId: null });
   });
 
   it("un 404 (el gasto no llegó) se vuelve un fallo visible; los demás errores siguen su curso", async () => {
-    const upload = jest.fn<UploadEntry>(async () => ATTACHMENT);
-    const missing = { expenses: { expenses: { setReceipt: async () => Promise.reject(apiError(404, "NOT_FOUND")) } } } as unknown as ApiClient;
+    const upload = jest.fn(async () => ATTACHMENT);
+    const missing = { expenses: { expenses: { setReceipt: async () => Promise.reject(apiError(404, "NOT_FOUND")) } } } as unknown as PurposeContext["client"];
     await expect(receiptPurpose({ attachment: ATTACHMENT, entry: receiptEntry(), client: missing })).rejects.toMatchObject({ code: "RECEIPT_EXPENSE_MISSING" });
-    const conflict = { expenses: { expenses: { setReceipt: async () => Promise.reject(apiError(409, "RECEIPT_CONFLICT")) } } } as unknown as ApiClient;
+    const conflict = { expenses: { expenses: { setReceipt: async () => Promise.reject(apiError(409, "RECEIPT_CONFLICT")) } } } as unknown as PurposeContext["client"];
     await expect(receiptPurpose({ attachment: ATTACHMENT, entry: receiptEntry(), client: conflict })).rejects.toMatchObject({ status: 409, code: "RECEIPT_CONFLICT" });
     await expect(receiptPurpose({ attachment: ATTACHMENT, entry: receiptEntry({ input: { householdId: "h1" } }), client: conflict })).rejects.toMatchObject({
       code: "RECEIPT_TARGET_INVALID",
