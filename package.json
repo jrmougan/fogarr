@@ -5,7 +5,7 @@
   "type": "module",
   "description": "ERP de hogar modular y auto-alojado: servidor (API), web y aplicación para Android e iOS",
   "license": "AGPL-3.0-or-later",
-  "packageManager": "pnpm@12.26.0",
+  "packageManager": "pnpm@12.28.0",
   "engines": {
     "node": ">=24.11.0 <25"
   },
