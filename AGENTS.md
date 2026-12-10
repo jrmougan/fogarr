@@ -332,7 +332,9 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   un trabajo `event.<evento>.<módulo>` (al menos una vez, sin orden; `core.events.dispatch`
   recoge cada minuto lo pendiente; con la cola parada, espera en la tabla). Los suscriptores
   (`manifest.consumes`) reciben un `EventDelivery`, no un `HouseholdContext`, y no se
-  ejecutan donde su módulo no está activo; NINGÚN módulo consume ni emite todavía. Emiten
+  ejecutan donde su módulo no está activo. Solo consume Gastos: su propio
+  `expenses.receiptScan.requested` y `core.attachment.deleted` (suelta el ticket borrado de
+  su gasto; si Gastos está desactivado al borrarlo, el puntero se queda). Emiten
   las escrituras del núcleo de hogares, miembros, invitaciones, módulos y el borrado de
   adjuntos. `core_activity` es de solo inserción para `ctx.db` y solo se lee con
   `core.activity.list` (`GET …/activity`). Faltan: TODA la web de la actividad (página,

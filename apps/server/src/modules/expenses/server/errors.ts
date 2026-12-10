@@ -19,6 +19,17 @@ export class ExpenseInputError extends DomainError {
   }
 }
 
+/**
+ * El libro mayor del hogar no cuadra (Σ saldos ≠ 0; docs/spec/02-gastos.md, apartado 4.4,
+ * invariante 2): el plan de pagos no se puede calcular. Ningún camino actual lo provoca;
+ * si ocurre, es un dato corrupto. Error EXPLÍCITO (500 `LEDGER_INCONSISTENT`, con su texto)
+ * en lugar de un 500 genérico, y se registra (sin importes ni nombres) para investigarlo.
+ */
+export class LedgerInconsistentError extends DomainError {
+  readonly status = 500;
+  readonly code = "LEDGER_INCONSISTENT";
+}
+
 /** Ejecuta una regla del dominio y traduce sus errores (`SplitError`, `CategoryError`, `RecurrenceError`) a 422 con su código. */
 export function fromDomain<T>(run: () => T): T {
   try {

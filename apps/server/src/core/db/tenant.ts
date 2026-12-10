@@ -44,9 +44,20 @@ export interface TenantDb {
   withRecursive: QueryCreator<TenantDatabase>["withRecursive"];
   /**
    * Ejecuta `run` dentro de UNA transacción, con un cliente igual de acotado. Si ya se está
-   * dentro de una transacción, se une a ella (no hay transacciones anidadas).
+   * dentro de una transacción, se une a ella (no hay transacciones anidadas) y `options` no
+   * se aplica: el aislamiento lo fija quien abrió la transacción exterior.
    */
-  transaction<T>(run: (trx: TenantDb) => Promise<T>): Promise<T>;
+  transaction<T>(run: (trx: TenantDb) => Promise<T>, options?: TenantTransactionOptions): Promise<T>;
+}
+
+/**
+ * Opciones de una transacción nueva. Para leer varias tablas en UNA instantánea coherente
+ * (p. ej. saldos y pagos pendientes), `{ isolationLevel: "repeatable read", accessMode: "read only" }`:
+ * en PostgreSQL todas las consultas de la transacción ven los datos confirmados al empezar.
+ */
+export interface TenantTransactionOptions {
+  isolationLevel?: "read committed" | "repeatable read" | "serializable";
+  accessMode?: "read only" | "read write";
 }
 
 /**
@@ -66,8 +77,13 @@ export function tenantDb(root: Kysely<DB>, householdId: string): TenantDb {
     deleteFrom: (table) => scoped.deleteFrom(table) as never,
     with: scoped.with.bind(scoped) as TenantDb["with"],
     withRecursive: scoped.withRecursive.bind(scoped) as TenantDb["withRecursive"],
-    transaction: (run) =>
-      root.isTransaction ? run(self) : root.transaction().execute((trx) => run(tenantDb(trx, householdId))),
+    transaction: (run, options) => {
+      if (root.isTransaction) return run(self);
+      let builder = root.transaction();
+      if (options?.isolationLevel) builder = builder.setIsolationLevel(options.isolationLevel);
+      if (options?.accessMode) builder = builder.setAccessMode(options.accessMode);
+      return builder.execute((trx) => run(tenantDb(trx, householdId)));
+    },
   };
   return Object.freeze(self);
 }

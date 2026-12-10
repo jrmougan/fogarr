@@ -809,7 +809,7 @@ Cuerpo de alta:
 
 | Procedimiento (`contract.expenses.…`) | Método y ruta | Permiso | Entrada | Notas |
 |---|---|---|---|---|
-| `balances.get` | `GET /balances` | `expenses.balance.read` | — | `{ currency, members: [{ memberId, displayName, status, hasAccount, balanceCents, pendingOutCents, pendingInCents, projectedCents }], plan: [{ fromMemberId, toMemberId, amountCents }], myDebts }` |
+| `balances.get` | `GET /balances` | `expenses.balance.read` | — | `{ currency, members: [{ memberId, displayName, status, hasAccount, balanceCents, pendingOutCents, pendingInCents, projectedCents }], plan: [{ fromMemberId, toMemberId, amountCents }], myDebts }`. Miembros, libro y pagos pendientes se leen en UNA instantánea (transacción `REPEATABLE READ` de solo lectura). Si el libro no cuadra (Σ saldos ≠ 0, §4.4), 500 `LEDGER_INCONSISTENT` en vez de un plan |
 | `settlements.list` | `GET /settlements` | `expenses.settlement.read` | `cursor`, `limit`, `status` (lista, OR) | `{ items, nextCursor }`; cada liquidación trae `can: { update, cancel, confirm, reject, void }` para quien consulta |
 | `settlements.create` | `POST /settlements` | `expenses.settlement.create` | `{ fromMemberId?, toMemberId, amountCents, date?, method?, note? }` | `fromMemberId` por defecto = yo. Distinto de mí y de «yo como receptor» exige `expenses.settlement.manage` |
 | `settlements.get` | `GET /settlements/{id}` | `expenses.settlement.read` | — | |
@@ -1255,9 +1255,10 @@ Ningún payload ni resumen de actividad contiene el contenido de un ticket.
 | `core.member.joined` | Crear el perfil de reparto con los valores por defecto |
 | `core.member.left` | Notificar a los `ADMIN` si su saldo no es cero; marcar para revisión las series en las que es pagador o participante |
 | `core.module.enabled` (`expenses`) | Asegurar perfiles de reparto de los miembros existentes |
+| `core.attachment.deleted` | Si el adjunto borrado era el ticket de un gasto, poner su `receiptAttachmentId` a `null` (y su `updatedAt` al instante de la entrega), de modo que el filtro «con ticket» (RF-GAS-07) deje de contarlo salvo que tenga desglose; el desglose no se toca (como al quitar el ticket, RF-GAS-32 CA2). Una lectura en segundo plano pendiente de esa foto se cierra sin leer (`ATTACHMENT_MISSING`). Sin actividad ni aviso. Idempotente: repetirla no cambia nada, y no actúa si el adjunto sigue vivo |
 | `expenses.receiptScan.requested` (propio) | Leer en segundo plano la foto llegada por la cola, guardar la lectura y avisar (§6.6). Idempotente: la petición se reclama con una actualización condicional y una lectura hecha no se repite |
 
-Los manejadores son idempotentes y construyen su contexto con `systemContext(householdId)`. De esta tabla solo existe el propio `expenses.receiptScan.requested`, que no construye un contexto de miembro: trabaja con el `EventDelivery` del núcleo (sin permisos), como un trabajo de hogar (`docs/decisiones/0012-trabajos-de-hogar.md`). El trabajo de recurrentes no los necesita (recorre los hogares `ACTIVE` y, si un miembro salió, aplica RF-GAS-51 CA10 en vez de marcar la serie al salir).
+Los manejadores son idempotentes y construyen su contexto con `systemContext(householdId)`. De esta tabla solo existen `core.attachment.deleted` y el propio `expenses.receiptScan.requested`, que no construyen un contexto de miembro: trabajan con el `EventDelivery` del núcleo (sin permisos), como un trabajo de hogar (`docs/decisiones/0012-trabajos-de-hogar.md`). El trabajo de recurrentes no los necesita (recorre los hogares `ACTIVE` y, si un miembro salió, aplica RF-GAS-51 CA10 en vez de marcar la serie al salir).
 
 ---
 
