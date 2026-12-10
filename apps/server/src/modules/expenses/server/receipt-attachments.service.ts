@@ -1,3 +1,4 @@
+import { isAttachmentGone } from "@/core/attachments";
 import type { TenantDb } from "@/core/db";
 import { logger, type EventDelivery, type EventHandler } from "@/core/kernel";
 
@@ -31,9 +32,9 @@ export interface DeletedReceiptOutcome {
 export async function releaseDeletedReceipt(source: Source, attachmentId: string): Promise<DeletedReceiptOutcome> {
   const { db, now } = source;
   return db.transaction(async (tx) => {
-    const attachment = await tx.selectFrom("core_attachment").select("deletedAt").where("id", "=", attachmentId).executeTakeFirst();
     // Ya purgado (no queda la fila) o borrado: se suelta. Vivo: no es un borrado, no se toca.
-    if (attachment && attachment.deletedAt === null) return { expenses: 0, scanRequests: 0 };
+    // Se pregunta al núcleo: un módulo no lee `core_attachment`.
+    if (!(await isAttachmentGone({ db: tx }, attachmentId))) return { expenses: 0, scanRequests: 0 };
     const expenses = await tx
       .updateTable("expenses_expense")
       // `updatedAt` cambia: un formulario abierto con la versión anterior recibe 409 al guardar.
