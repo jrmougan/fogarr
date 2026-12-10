@@ -1,9 +1,10 @@
 import { Pressable, View } from "react-native";
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { useRouter } from "expo-router";
 import { useFormatter, useTranslations } from "use-intl";
 import type { Notification } from "@fogarr/core/contract";
 import { MIN_TOUCH_TARGET } from "@fogarr/core/tokens";
 import { useMarkNotificationsRead, useNotifications, useUnreadNotificationCount } from "@fogarr/core/client";
+import { useHouseholdId } from "@/core/household";
 import { inboxItems, inboxTarget } from "@/core/notifications";
 import { Button, Card, Screen, Text, useTheme } from "@/ui";
 
@@ -51,7 +52,7 @@ function NotificationRow({ item, onPress }: { item: Notification; onPress: () =>
 export default function NotificationsScreen() {
   const t = useTranslations();
   const router = useRouter();
-  const { householdId } = useLocalSearchParams<{ householdId: string }>();
+  const householdId = useHouseholdId();
   const inbox = useNotifications(householdId);
   const { data: unread } = useUnreadNotificationCount(householdId);
   const mark = useMarkNotificationsRead();

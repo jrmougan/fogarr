@@ -1,9 +1,9 @@
 import { useEffect, useState, type ComponentType } from "react";
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { useRouter } from "expo-router";
 import { useTranslations } from "use-intl";
 import { useHousehold } from "@fogarr/core/client";
 import { openInBrowser, useConnection, webUrl } from "@/core/auth";
-import { dashboardWidgets, useMobileRegistry, webOnlyModules, widgetTitleKey, type WidgetProps } from "@/core/household";
+import { dashboardWidgets, useMobileRegistry, webOnlyModules, widgetTitleKey, type WidgetProps, useHouseholdId } from "@/core/household";
 import { Button, Card, Screen, Text } from "@/ui";
 
 interface LoadedWidget {
@@ -19,7 +19,7 @@ interface LoadedWidget {
 export default function DashboardScreen() {
   const t = useTranslations();
   const router = useRouter();
-  const { householdId } = useLocalSearchParams<{ householdId: string }>();
+  const householdId = useHouseholdId();
   const { server } = useConnection();
   const registry = useMobileRegistry();
   const { data, isPending, isError, error, refetch } = useHousehold(householdId);

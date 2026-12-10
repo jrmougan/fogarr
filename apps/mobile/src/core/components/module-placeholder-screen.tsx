@@ -1,7 +1,7 @@
 import { View } from "react-native";
-import { useLocalSearchParams } from "expo-router";
 import { useTranslations } from "use-intl";
 import type { ModuleDescriptor } from "@fogarr/core/kernel";
+import { useHouseholdId } from "@/core/household";
 import { openInBrowser, useConnection, webUrl } from "@/core/auth";
 import { Button, Card, Icon, Screen, Text, useTheme } from "@/ui";
 
@@ -12,7 +12,7 @@ import { Button, Card, Icon, Screen, Text, useTheme } from "@/ui";
 export function ModulePlaceholderScreen({ descriptor }: { descriptor: ModuleDescriptor }) {
   const t = useTranslations();
   const { colors, spacing } = useTheme();
-  const { householdId } = useLocalSearchParams<{ householdId: string }>();
+  const householdId = useHouseholdId();
   const { server } = useConnection();
   const path = `/h/${householdId}${descriptor.routes.basePath}`;
   return (

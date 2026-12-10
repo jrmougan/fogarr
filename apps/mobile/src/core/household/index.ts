@@ -16,3 +16,4 @@ export {
   type WidgetProps,
 } from "./registry";
 export { ModulesProvider, useMobileRegistry } from "./modules-context";
+export { HouseholdIdProvider, useHouseholdId } from "./household-id";

@@ -1,9 +1,9 @@
 import { Pressable, View } from "react-native";
-import { Tabs, useLocalSearchParams, useRouter } from "expo-router";
+import { Tabs, useRouter } from "expo-router";
 import { useTranslations } from "use-intl";
 import { MIN_TOUCH_TARGET } from "@fogarr/core/tokens";
 import { useHousehold, useUnreadNotificationCount } from "@fogarr/core/client";
-import { moduleTabs, useMobileRegistry, visibleModuleTabs } from "@/core/household";
+import { moduleTabs, useMobileRegistry, visibleModuleTabs, useHouseholdId } from "@/core/household";
 import { badgeText } from "@/core/notifications";
 import { Icon, Screen, Text, useTheme } from "@/ui";
 import { PendingBadge } from "./pending-badge";
@@ -52,7 +52,7 @@ function NotificationsBell({ householdId }: { householdId: string }) {
 export default function HouseholdTabs() {
   const t = useTranslations();
   const { colors } = useTheme();
-  const { householdId } = useLocalSearchParams<{ householdId: string }>();
+  const householdId = useHouseholdId();
   const { data, isPending } = useHousehold(householdId);
   const tabs = moduleTabs(useMobileRegistry());
   const visible = new Set(visibleModuleTabs(tabs, data ?? null).map((tab) => tab.routeName));
