@@ -2,6 +2,7 @@ import type { Page } from "@fogarr/core/contract";
 import { ConflictError, DeniedError, NotFoundError, PolicyError } from "@fogarr/core/kernel";
 import { createId } from "@fogarr/core/lib/ids";
 import { truncate } from "@fogarr/core/lib/text";
+import { anyOverlap } from "@fogarr/module-expenses/domain/budgets";
 import {
   CATEGORY_NAME_MAX,
   duplicateCategoryKey,
@@ -159,9 +160,11 @@ export async function duplicateCategory(ctx: HouseholdContext, input: { category
 }
 
 /**
- * Borra una categoría personalizada reasignando sus gastos a otra (RF-GAS-46), todo en una
- * transacción. El destino es obligatorio, distinto y visible en el hogar una vez borrada
- * esta. Cuando existan, aquí se reapuntarán también series y presupuestos.
+ * Borra una categoría personalizada reasignando a otra sus gastos, sus series recurrentes y
+ * sus presupuestos (RF-GAS-46), todo en una transacción. El destino es obligatorio, distinto
+ * y visible en el hogar una vez borrada esta. Si el destino ya tiene un presupuesto en algún
+ * mes en el que también lo tiene la categoría borrada, 409 `BUDGET_CONFLICT` sin cambiar
+ * nada: los importes nunca se suman ni se pisan (CA2).
  */
 export async function removeCategory(ctx: HouseholdContext, input: { categoryId: string; reassignTo?: string | undefined }, t: Translate): Promise<{ id: string }> {
   requirePermission(ctx, "expenses.category.manage");
@@ -177,7 +180,16 @@ export async function removeCategory(ctx: HouseholdContext, input: { categoryId:
       const target = effectiveCategories(rows.filter((candidate) => candidate.id !== row.id)).find((candidate) => candidate.id === input.reassignTo);
       if (!target) throw new ExpenseInputError("TARGET_NOT_FOUND", "La categoría de destino no existe en este hogar");
 
+      // Las reglas de las dos categorías se bloquean antes de comparar: un presupuesto fijado
+      // a la vez en el destino espera y, después, la categoría borrada ya no existe.
+      const budgets = await tx.selectFrom("expenses_budget").select(["categoryId", "validFrom", "validTo"]).where("categoryId", "in", [row.id, target.id]).forUpdate().execute();
+      if (anyOverlap(budgets.filter((budget) => budget.categoryId === row.id), budgets.filter((budget) => budget.categoryId === target.id))) {
+        throw new PolicyError("BUDGET_CONFLICT", "La categoría de destino ya tiene un presupuesto en los mismos meses");
+      }
+
       await tx.updateTable("expenses_expense").set({ categoryId: target.id, updatedAt: ctx.now }).where("categoryId", "=", row.id).execute();
+      await tx.updateTable("expenses_recurring_series").set({ categoryId: target.id, updatedAt: ctx.now }).where("categoryId", "=", row.id).execute();
+      await tx.updateTable("expenses_budget").set({ categoryId: target.id, updatedAt: ctx.now }).where("categoryId", "=", row.id).execute();
       await tx.deleteFrom("expenses_category").where("id", "=", row.id).execute();
       await emit(
         ctx,
@@ -188,7 +200,7 @@ export async function removeCategory(ctx: HouseholdContext, input: { categoryId:
       return { id: row.id };
     });
   } catch (error) {
-    // Un gasto creado a la vez con esta categoría (clave ajena RESTRICT): se reintenta.
+    // Un gasto, una serie o un presupuesto creados a la vez con esta categoría (clave ajena RESTRICT): se reintenta.
     if ((error as { code?: unknown } | null)?.code === "23503") throw new ConflictError("La categoría ha recibido gastos mientras se borraba");
     throw error;
   }

@@ -389,7 +389,7 @@ Crear, editar (solo aspecto: nombre, emoji, icono, color), reordenar y duplicar 
 **RF-GAS-46 · Borrar categoría con reasignación · MVP**
 Exige una categoría destino distinta y visible en el hogar; en una transacción se reapuntan gastos, series y presupuestos (kb05 RN-08, RN-09).
 - CA1: sin destino → 422 `REASSIGN_REQUIRED`; el destino es la propia categoría → 422 `REASSIGN_SELF`; el destino no existe o no es visible en el hogar → 422 `TARGET_NOT_FOUND`; borrar una de sistema → 403 `SYSTEM_CATEGORY`.
-- CA2: si el destino ya tiene un presupuesto que solapa con uno de la categoría borrada → 409 `BUDGET_CONFLICT` sin cambios; nunca se suman ni se pisan importes.
+- CA2: si el destino ya tiene un presupuesto que solapa con uno de la categoría borrada → 409 `BUDGET_CONFLICT` sin cambios; nunca se suman ni se pisan importes. «Solapa» = las dos reglas comparten al menos un mes, pasado, presente o futuro.
 
 **RF-GAS-47 · Etiquetas · MVP**
 Etiquetas de color por hogar: crear, listar, renombrar y cambiar color (NUEVO), borrar (se quita de todos los gastos, con confirmación), asociar a gastos, crear al vuelo desde el formulario.
@@ -411,7 +411,8 @@ El presupuesto es una regla vigente desde un mes hasta que se cambie o se borre 
 - CA1: un presupuesto fijado en diciembre sigue visible en enero sin hacer nada.
 - CA2: cambiar el importe en marzo no altera lo mostrado para febrero.
 - CA3: se puede consultar cualquier mes pasado.
-- CA4: borrar cierra la regla a partir del mes en curso; los meses anteriores conservan su histórico.
+- CA4: borrar cierra la regla a partir del mes en curso; los meses anteriores conservan su histórico. Los cambios programados para meses futuros se van con ella. Sin presupuesto vigente ni futuro → 404.
+- CA5: un presupuesto se fija desde el mes en curso (por defecto) o desde uno posterior (`fromMonth`); un mes pasado, o un mes mal escrito → 422 `INVALID_MONTH`. Los meses pasados son histórico y no se reescriben. *Pendiente de confirmar por el mantenedor.*
 
 **RF-GAS-50 · Consumo por miembro y avisos · v1 · NUEVO**
 - CA1: cada presupuesto puede desplegar el consumo por miembro (suma de las partes de cada uno).
@@ -421,15 +422,18 @@ El presupuesto es una regla vigente desde un mes hasta que se cambie o se borre 
 Un gasto puede marcarse como recurrente (semanal, mensual, anual) desde su formulario. La serie guarda el contenido y la regla; un trabajo planificado crea cada ocurrencia con su fecha programada (killbill dependía de que alguien abriese el panel, kb05 RN-29). No disponible en `EPHEMERAL`.
 - CA1: una serie mensual creada el día 7 genera un gasto el día 7 de cada mes aunque nadie abra fogarr.
 - CA2: una serie anclada al día 31 genera 28/29 feb, 31 mar, 30 abr… sin deriva (corrige kb05 RN-28).
-- CA3: dos ejecuciones simultáneas no duplican: cada ocurrencia se reclama con actualización condicional y hay unicidad `(seriesId, occurrenceDate)`.
+- CA3: dos ejecuciones simultáneas no duplican: cada ocurrencia se reclama con actualización condicional y hay unicidad `(householdId, seriesId, occurrenceDate)`.
 - CA4: si el servidor estuvo parado, se crean las ocurrencias atrasadas con su fecha, máximo 60 por serie y ejecución.
 - CA5: cada ocurrencia copia de la serie descripción, importe, categoría, pagador, reparto, notas y etiquetas; no copia ticket ni líneas. Publica su asiento en la misma transacción; si el reparto no cuadra se revierte la ocurrencia.
-- CA6: con reparto «todos» (`EQUAL` o `SHARES` sin lista), cada ocurrencia se reparte entre los miembros vigentes (NUEVO; killbill copiaba siempre las partes originales).
+- CA6: con reparto «todos» (`EQUAL` o `SHARES` sin lista), cada ocurrencia se reparte entre los miembros vigentes (NUEVO; killbill copiaba siempre las partes originales). Es «todos» el gasto recurrente que se crea **sin** `split` (el reparto predeterminado del hogar); con `split`, la serie guarda esa lista y sus valores. Un gasto «Por líneas» da una serie `CUSTOM` con los importes de sus partes (la serie no copia líneas).
 - CA7: no se materializa en hogares que no estén `ACTIVE` (corrige kb05 §8.1.7); al volver a `ACTIVE` se recupera lo atrasado.
-- CA8: quitar la recurrencia o borrar la serie la deja `ENDED`; nunca se borra físicamente y las ocurrencias creadas se conservan.
+- CA8: quitar la recurrencia o borrar la serie la deja `ENDED`; nunca se borra físicamente y las ocurrencias creadas se conservan. Se hace con `recurring.end` o con `recurrence: null` al editar cualquiera de sus gastos; exige `expenses.recurring.manage`. Terminar una serie ya terminada no falla.
+- CA9: la serie nace con el gasto (`recurrence: { unit, every? }` al crearlo, o al editar un gasto sin serie viva; con una serie viva y otra regla → 409 `ALREADY_RECURRING`). El gasto es su primera ocurrencia y su fecha, el ancla. Si esa fecha es pasada, el trabajo crea las ocurrencias intermedias como atrasadas (CA4).
+- CA10: «hoy» es el día en la zona horaria del hogar. Si quien paga, o alguien de la lista del reparto, ya no es miembro activo (o «todos» no deja a nadie), la ocurrencia **no se crea**: la serie no avanza, queda marcada con el motivo (`failureCode`: `PAYER_LEFT`, `PARTICIPANT_LEFT`, `NO_PARTICIPANTS`, `SPLIT_INVALID`) y se reintenta en cada ejecución; cuando deja de fallar recupera lo atrasado. El aviso a los administradores es de RF-GAS-60 (v1). *Pendiente de confirmar por el mantenedor.*
+- CA11: el trabajo actúa como **sistema**: la actividad de cada ocurrencia lleva `actorKind: "system"`, sin miembro. El gasto figura como registrado por quien creó la serie (`createdByMemberId`), que puede editarlo y borrarlo como propio. *Pendiente de confirmar por el mantenedor.*
 
 **RF-GAS-52 · Gestión de series · v1 · NUEVO**
-Pantalla de series con próxima fecha, pausa y reanudación, fecha de fin, cada N periodos y edición del contenido para las ocurrencias futuras.
+Pantalla de series con próxima fecha, pausa y reanudación, fecha de fin, cada N periodos y edición del contenido para las ocurrencias futuras. De esto existe ya, porque RF-GAS-51 CA8 necesita desde dónde terminar una serie, la lista de la web (`/expenses/recurring`) con la próxima fecha y «Terminar», y la API admite `every` (1–99); el resto sigue siendo v1.
 - CA1: una serie pausada no genera ocurrencias ni las recupera al reanudar.
 - CA2: las próximas ocurrencias aparecen en el calendario del hogar.
 
@@ -555,7 +559,7 @@ Los cuatro primeros valores de `ExpenseSplitStrategy` y los tres primeros de est
 | `importFingerprint` | String? | sha256 de fila importada |
 | `originModule`, `originType`, `originId` | String? | `EntityRef` de procedencia (costes); los tres o ninguno |
 
-Índices: `(householdId, date DESC, id DESC)`, `(householdId, categoryId, date)`, `(householdId, paidByMemberId)`, `(householdId, seriesId)`, `(householdId, originModule, originType, originId)`. Únicos: `(householdId, importFingerprint)`, `(seriesId, occurrenceDate)`.
+Índices: `(householdId, date DESC, id DESC)`, `(householdId, categoryId, date)`, `(householdId, paidByMemberId)`, `(householdId, seriesId)`, `(householdId, originModule, originType, originId)`. Únicos: `(householdId, importFingerprint)`, `(householdId, seriesId, occurrenceDate)`.
 Huella de importación: `sha256("<ámbito>|<dateISO>|<amountCents>|<descripción recortada y en minúsculas>")`, añadiendo `|<n>` solo para la segunda y siguientes filas idénticas de un mismo lote (n ≥ 1). `<ámbito>` es el `userId` en hogares `PERSONAL` (compatible con killbill) y el `householdId` en el resto.
 
 **`expenses_import_tombstone`** (modelo `ExpenseImportTombstone`) — NUEVO: `importFingerprint`, `movedExpenseId` (sin FK: el gasto ya está en otro hogar). Único `(householdId, importFingerprint)`. Guarda en el hogar `PERSONAL` la huella de un gasto importado que se pasó a un hogar compartido (RF-GAS-08 CA7), para que reimportar el extracto no lo duplique. La migración la rellena para los gastos de killbill importados y después compartidos (`07-migracion-desde-killbill.md` §4.5).
@@ -629,7 +633,7 @@ Huella de importación: `sha256("<ámbito>|<dateISO>|<amountCents>|<descripción
 | `validTo` | Date? | Día 1 del primer mes sin vigencia (intervalo semiabierto); nulo = indefinido |
 | `createdByMemberId` | String? | `SetNull` |
 
-Único `(householdId, categoryId, validFrom)`. El servicio garantiza que las reglas de una misma categoría no se solapan. Cambiar el importe cierra la regla vigente (`validTo` = mes en curso) y crea otra.
+Único `(householdId, categoryId, validFrom)`. `validFrom` y `validTo` son siempre día 1 (`CHECK`). El servicio garantiza que las reglas de una misma categoría no se solapan. Cambiar el importe cierra la regla vigente (`validTo` = mes desde el que vale el nuevo) y crea otra; si la regla vigente empezó ese mismo mes, se cambia su importe.
 
 **`expenses_recurring_series`** (modelo `ExpenseRecurringSeries`)
 
@@ -645,9 +649,10 @@ Huella de importación: `sha256("<ámbito>|<dateISO>|<amountCents>|<descripción
 | `endDate` | Date? | |
 | `nextRunDate` | Date | |
 | `status` | `ExpenseRecurringStatus` | |
+| `failureCode`, `failedAt` | String?, DateTime? | Por qué no se pudo crear la ocurrencia pendiente y desde cuándo (RF-GAS-51 CA10); los dos o ninguno; se limpian al crearla o al terminar la serie |
 | `createdByMemberId` | String? | `SetNull` |
 
-Índice `(householdId, status, nextRunDate)`.
+Índice `(householdId, status, nextRunDate)`. `every` entre 1 y 99; `splitStrategy` nunca es `ITEMIZED`.
 **`expenses_recurring_split`**: `seriesId` (`Cascade`), `memberId` (`Restrict`), `amountCents?`, `inputValue?`. Único `(seriesId, memberId)`. Vacía si `allParticipants`.
 
 **`expenses_settlement`** (modelo `ExpenseSettlement`)
@@ -728,7 +733,7 @@ El módulo se reparte en cuatro sitios (`02-arquitectura-modular.md` §3): paque
 
 - `tables`: todas las tablas de §4.2. `router`: la implementación del contrato. `resolvers`: uno por entidad.
 - Eventos consumidos: §9.
-- Trabajos: `expenses.recurring.materialize` (cada hora; cada hogar compara con «hoy» en su zona horaria), `expenses.receiptScans.purge` (diario).
+- Trabajos: `expenses.recurring.materialize` (cada hora, en el minuto 5; recorre con `forEachHousehold` los hogares `ACTIVE` con el módulo activado y cada uno compara con «hoy» en su zona horaria; existe), `expenses.receiptScans.purge` (diario; pendiente).
 - Proveedores: `costs`, `calendar` (próximas ocurrencias de series, `kind: "expenses.recurring"`), `search`, `mcp`, `export`.
 - `seed`: categorías de sistema (*upsert* por `key`).
 
@@ -870,8 +875,8 @@ export interface ReceiptOcrProvider {
 |---|---|---|---|
 | Categorías | `categories.list`, `.create`, `.update`, `.reorder`, `.duplicate`, `.remove` | `GET /categories` (conjunto efectivo con `editable`; las de sistema traen `key` y `name` ya traducido), `POST`, `PATCH /{id}`, `PUT /categories/order`, `POST /{id}/duplicate`, `DELETE /{id}` con `{ reassignTo }` en el cuerpo (como los demás `DELETE` con parámetros del contrato; el manejador no lee la consulta en un `DELETE`) | `expenses.category.manage` |
 | Etiquetas | `tags.list`, `.create`, `.update`, `.remove` | `GET /tags`, `POST`, `PATCH /{id}`, `DELETE /{id}` | `expenses.tag.manage` |
-| Presupuestos | `budgets.list`, `.set`, `.remove` | `GET /budgets?month=YYYY-MM` → `{ items: [{ budget, spentCents, percentage, byMember? }] }`, `PUT /budgets/{categoryId}` `{ amountCents, fromMonth? }`, `DELETE /budgets/{categoryId}` | `expenses.budget.manage` |
-| Recurrentes | `recurring.list`, `.get`, `.update`, `.pause`, `.resume`, `.end` | `GET /recurring`, `GET /{id}`, `PATCH /{id}`, `POST /{id}/pause`, `/resume`, `/end` | `expenses.recurring.manage` |
+| Presupuestos | `budgets.list`, `.set`, `.remove` | `GET /budgets?month=YYYY-MM` (sin `month`, el mes en curso) → `{ items: [{ budget, spentCents, percentage, status, byMember? }], month, currentMonth, unbudgeted: [{ categoryId, spentCents }] }` (`status`: `OK`, `WARNING`, `OVER`, enumerado abierto; `byMember` es de RF-GAS-50 y aún no se envía), `PUT /budgets/{categoryId}` `{ amountCents, fromMonth? }` → el presupuesto, `DELETE /budgets/{categoryId}` → `{ id }` | `expenses.budget.manage` |
+| Recurrentes | `recurring.list`, `.get`, `.update`, `.pause`, `.resume`, `.end` | `GET /recurring`, `GET /{id}`, `PATCH /{id}`, `POST /{id}/pause`, `/resume`, `/end`. Existen `list`, `get` y `end`; `update`, `pause` y `resume` son de RF-GAS-52 (v1). Una serie se crea desde el gasto (§5.2: `recurrence`) | `expenses.recurring.manage` |
 | Importación | `imports.create` | `POST /imports` `{ rows: [{ date, amountCents, description, categoryId? }], defaultCategoryId }` → `{ created, skipped }` | `expenses.import.run` |
 | Exportación | `exports.csv` | `GET /export.csv?from&to&includeSettlements&bom` (salida `text/csv`, declarada como fichero en el contrato) | `expenses.export.run` |
 | Analítica | `analytics.summary`, `analytics.topProducts` | `GET /analytics/summary?from&to&memberId`, `GET /analytics/top-products?months=3` | `expenses.analytics.read` |
@@ -973,7 +978,7 @@ Gastos tiene pantallas en los dos clientes, con **la misma jerarquía de rutas**
 | `/expenses/balances` | Saldos de todos, plan de pagos, «Pagar» y «Me han pagado» | web + app |
 | `/expenses/settlements`, `/settlements/{id}` | Historial y detalle | web + app |
 | `/expenses/budgets` | Presupuestos con selector de mes | web + app |
-| `/expenses/recurring` | Series (v1) | solo web |
+| `/expenses/recurring` | Series: lista con próxima fecha y «Terminar» (MVP, RF-GAS-51 CA8); el resto de la gestión, v1 | solo web |
 | `/expenses/analytics` | Analítica | solo web |
 | `/expenses/categories`, `/expenses/tags` | Gestión. Crear una etiqueta al vuelo desde el formulario de gasto sí está en los dos clientes | solo web |
 | `/expenses/import` | Asistente de importación CSV. La exportación CSV (RF-GAS-54) es una acción de la web | solo web |
@@ -1204,10 +1209,10 @@ Todos dentro de la transacción de la escritura (`emit(ctx, …, { tx })`; se en
 | `expenses.settlement.requested` | `{ settlementId, fromMemberId, toMemberId, amountCents }` | sí |
 | `expenses.settlement.updated` | `{ settlementId }` + `changes` | sí |
 | `expenses.settlement.confirmed` / `.rejected` / `.cancelled` / `.voided` | `{ settlementId }` + `changes` (el estado) | sí |
-| `expenses.budget.changed` | `{ categoryId }` | sí |
+| `expenses.budget.changed` | `{ categoryId }` + `changes` (`amountCents`) | sí |
 | `expenses.budget.thresholdReached` | `{ categoryId, month, threshold }` | no |
 | `expenses.category.deleted` | `{ categoryId, reassignedToId }` | sí |
-| `expenses.recurringSeries.created` / `.updated` / `.ended` | `{ seriesId }` | sí |
+| `expenses.recurringSeries.created` / `.updated` / `.ended` | `{ seriesId }` (`.updated` es de RF-GAS-52 y no se emite todavía) | sí |
 | `expenses.receiptScan.completed` | `{ scanId, status, provider }` | no |
 | `expenses.import.completed` | `{ created, skipped }` | sí |
 
@@ -1222,7 +1227,7 @@ Ningún payload ni resumen de actividad contiene el contenido de un ticket.
 | `core.member.left` | Notificar a los `ADMIN` si su saldo no es cero; marcar para revisión las series en las que es pagador o participante |
 | `core.module.enabled` (`expenses`) | Asegurar perfiles de reparto de los miembros existentes |
 
-Los manejadores son idempotentes y construyen su contexto con `systemContext(householdId)`.
+Los manejadores son idempotentes y construyen su contexto con `systemContext(householdId)`. De esta tabla no existe todavía ninguno: el trabajo de recurrentes no los necesita (recorre los hogares `ACTIVE` y, si un miembro salió, aplica RF-GAS-51 CA10 en vez de marcar la serie al salir).
 
 ---
 

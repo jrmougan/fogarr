@@ -1,5 +1,6 @@
-import { DomainError, PolicyError } from "@fogarr/core/kernel";
+import { DeniedError, DomainError, PolicyError } from "@fogarr/core/kernel";
 import { CategoryError } from "@fogarr/module-expenses/domain/categories";
+import { RecurrenceError } from "@fogarr/module-expenses/domain/recurring";
 import { SplitError } from "@fogarr/module-expenses/domain/splits";
 import type { HouseholdContext } from "@/core/kernel";
 
@@ -18,13 +19,14 @@ export class ExpenseInputError extends DomainError {
   }
 }
 
-/** Ejecuta una regla del dominio y traduce sus errores (`SplitError`, `CategoryError`) a 422 con su código. */
+/** Ejecuta una regla del dominio y traduce sus errores (`SplitError`, `CategoryError`, `RecurrenceError`) a 422 con su código. */
 export function fromDomain<T>(run: () => T): T {
   try {
     return run();
   } catch (error) {
     if (error instanceof SplitError) throw new ExpenseInputError(error.code, error.message, error.data);
     if (error instanceof CategoryError) throw new ExpenseInputError(error.code, error.message);
+    if (error instanceof RecurrenceError) throw new ExpenseInputError(error.code, error.message);
     throw error;
   }
 }
@@ -37,6 +39,15 @@ export function fromDomain<T>(run: () => T): T {
  */
 export function requireActiveHousehold(ctx: HouseholdContext): void {
   if (ctx.household.status !== "ACTIVE") throw new PolicyError("HOUSEHOLD_NOT_WRITABLE", "El hogar no admite cambios en este estado");
+}
+
+/**
+ * Presupuestos y gastos recurrentes no existen en hogares `EPHEMERAL` (RF-GAS-48, RF-GAS-51;
+ * política del núcleo). Hoy no se puede crear ninguno (aplazados sin fecha): la regla queda
+ * escrita para cuando existan.
+ */
+export function requireNotEphemeral(household: { type: string }): void {
+  if (household.type === "EPHEMERAL") throw new DeniedError("NOT_AVAILABLE_IN_EPHEMERAL", "No disponible en este tipo de hogar");
 }
 
 /** ¿Es una violación de unicidad de PostgreSQL (23505)? Opcionalmente, de una restricción concreta. */

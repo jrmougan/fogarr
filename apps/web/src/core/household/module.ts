@@ -92,6 +92,8 @@ export type HouseholdRoute = Extract<FileRouteTypes["to"], `/h/$householdId/${st
  */
 export const SECONDARY_ROUTES: Readonly<Record<string, HouseholdRoute>> = {
   "expenses.balances": "/h/$householdId/expenses/balances",
+  "expenses.budgets": "/h/$householdId/expenses/budgets",
+  "expenses.recurring": "/h/$householdId/expenses/recurring",
   "expenses.categories": "/h/$householdId/expenses/categories",
   "expenses.settings": "/h/$householdId/expenses/settings",
 };

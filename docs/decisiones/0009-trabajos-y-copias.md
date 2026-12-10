@@ -36,7 +36,7 @@ Dependencias que arrastra (todas ya publicadas con la antigüedad mínima; ningu
 3. **Las copias manuales se llaman `fogarr-manual-<versión>-<fecha>` y la rotación no las borra.** RF-NUC-130 exige «exactamente 7 ficheros `fogarr-<versión>-<fecha>.sql.gz`»: si las manuales compartieran nombre, una copia hecha a mano antes de una operación delicada expulsaría una automática o sería borrada a los siete días. Las manuales las borra quien las hizo.
 4. **`fogarr restore` no pisa nada sin confirmación explícita.** Siempre dice qué copia es, sobre qué base de datos (sin contraseña) y qué va a borrar. Con terminal pregunta (sobre una base sin datos basta «s»; con datos hay que escribir el nombre de la base de datos); sin terminal exige `--yes`, y si el destino tiene usuarios u hogares, además `--overwrite` (`--yes` solo no basta: un guion contra la base equivocada no borra nada). Restaura con `psql --single-transaction`: si falla, la base queda como estaba. Los adjuntos anteriores se apartan en `attachments.antes-de-restaurar-<fecha>`, no se borran. Rechaza copias corruptas, sin cabecera de fogarr, de una versión posterior o con migraciones que la imagen no conoce.
 5. **Zona horaria de los cron: la del proceso** (`TZ`; UTC si no se define). No hay zona horaria «de la instancia» y la copia no es de ningún hogar.
-6. **`forEachHousehold` no entra.** Exige decidir qué miembro y qué permisos tiene el actor de sistema; ningún trabajo de este cambio es de hogar.
+6. **`forEachHousehold` no entra.** Exige decidir qué miembro y qué permisos tiene el actor de sistema; ningún trabajo de este cambio es de hogar. *Llegó después, con el primer trabajo de hogar: [`0012`](0012-trabajos-de-hogar.md).*
 
 ## 4. Lo que queda fuera
 

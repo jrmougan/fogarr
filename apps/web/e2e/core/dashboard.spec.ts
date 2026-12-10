@@ -17,8 +17,8 @@ async function secondaryIn(page: Page, testId: string): Promise<string[]> {
   return page.getByTestId(testId).locator('a[data-placement="secondary"]').evaluateAll((links) => links.map((link) => link.getAttribute("data-nav") ?? ""));
 }
 
-/** Las pantallas secundarias que existen en la web: las de Gastos (saldos, categorías y ajustes). */
-const EXPENSES_SECONDARY = ["expenses.balances", "expenses.categories", "expenses.settings"];
+/** Las pantallas secundarias que existen en la web: las de Gastos (saldos, presupuestos, recurrentes, categorías y ajustes). */
+const EXPENSES_SECONDARY = ["expenses.balances", "expenses.budgets", "expenses.recurring", "expenses.categories", "expenses.settings"];
 
 /** Identificadores de los widgets del panel, en el orden en que se pintan. */
 async function widgetIds(page: Page): Promise<string[]> {

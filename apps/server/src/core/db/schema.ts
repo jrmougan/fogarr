@@ -35,6 +35,10 @@ export type ExpensesLedgerKind = "EXPENSE" | "SETTLEMENT" | "SETTLEMENT_VOID";
 
 export type ExpensesReceiptScanStatus = "EMPTY" | "FAILED" | "PARTIAL" | "SUCCEEDED";
 
+export type ExpensesRecurringStatus = "ACTIVE" | "ENDED" | "PAUSED";
+
+export type ExpensesRecurringUnit = "MONTH" | "WEEK" | "YEAR";
+
 export type ExpensesSettlementMethod = "BIZUM" | "CASH" | "OTHER" | "TRANSFER";
 
 export type ExpensesSettlementStatus = "CANCELLED" | "CONFIRMED" | "PENDING" | "REJECTED" | "VOIDED";
@@ -463,6 +467,18 @@ export interface CoreVerification {
   value: string;
 }
 
+export interface ExpensesBudget {
+  amountCents: number;
+  categoryId: string;
+  createdAt: Generated<Timestamp>;
+  createdByMemberId: string | null;
+  householdId: string;
+  id: string;
+  updatedAt: Generated<Timestamp>;
+  validFrom: string;
+  validTo: string | null;
+}
+
 export interface ExpensesCategory {
   archivedAt: Timestamp | null;
   createdAt: Generated<Timestamp>;
@@ -491,11 +507,13 @@ export interface ExpensesExpense {
   id: string;
   importFingerprint: string | null;
   notes: string | null;
+  occurrenceDate: string | null;
   originId: string | null;
   originModule: string | null;
   originType: string | null;
   paidByMemberId: string;
   receiptAttachmentId: string | null;
+  seriesId: string | null;
   splitStrategy: ExpensesSplitStrategy;
   updatedAt: Generated<Timestamp>;
 }
@@ -586,6 +604,41 @@ export interface ExpensesReceiptScan {
   result: Json | null;
   status: ExpensesReceiptScanStatus;
   updatedAt: Generated<Timestamp>;
+}
+
+export interface ExpensesRecurringSeries {
+  allParticipants: Generated<boolean>;
+  amountCents: number;
+  anchorDay: number | null;
+  categoryId: string;
+  createdAt: Generated<Timestamp>;
+  createdByMemberId: string | null;
+  description: string;
+  endDate: string | null;
+  every: Generated<number>;
+  failedAt: Timestamp | null;
+  failureCode: string | null;
+  householdId: string;
+  id: string;
+  nextRunDate: string;
+  notes: string | null;
+  paidByMemberId: string;
+  splitStrategy: ExpensesSplitStrategy;
+  startDate: string;
+  status: Generated<ExpensesRecurringStatus>;
+  tagIds: Generated<string[]>;
+  unit: ExpensesRecurringUnit;
+  updatedAt: Generated<Timestamp>;
+}
+
+export interface ExpensesRecurringSplit {
+  amountCents: number | null;
+  createdAt: Generated<Timestamp>;
+  householdId: string;
+  id: string;
+  inputValue: number | null;
+  memberId: string;
+  seriesId: string;
 }
 
 export interface ExpensesSettlement {
@@ -804,6 +857,7 @@ export interface DB {
   core_sync_change: CoreSyncChange;
   core_user: CoreUser;
   core_verification: CoreVerification;
+  expenses_budget: ExpensesBudget;
   expenses_category: ExpensesCategory;
   expenses_expense: ExpensesExpense;
   expenses_expense_tag: ExpensesExpenseTag;
@@ -814,6 +868,8 @@ export interface DB {
   expenses_receipt_line_assignee: ExpensesReceiptLineAssignee;
   expenses_receipt_line_item: ExpensesReceiptLineItem;
   expenses_receipt_scan: ExpensesReceiptScan;
+  expenses_recurring_series: ExpensesRecurringSeries;
+  expenses_recurring_split: ExpensesRecurringSplit;
   expenses_settlement: ExpensesSettlement;
   expenses_split: ExpensesSplit;
   expenses_tag: ExpensesTag;

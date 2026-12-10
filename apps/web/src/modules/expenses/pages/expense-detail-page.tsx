@@ -13,6 +13,7 @@ import { Button, Card, ConfirmDialog } from "@/ui";
 import { ColorDot } from "../components/color-dot";
 import { EntityActivity } from "../components/entity-activity";
 import { useMoney } from "../components/use-money";
+import { useRecurrenceLabel } from "../components/use-recurrence-label";
 
 /**
  * Detalle de un gasto (RF-GAS-06): importe, fecha, categoría, quién pagó, la parte de cada
@@ -23,6 +24,7 @@ import { useMoney } from "../components/use-money";
 export function ExpenseDetailPage({ household, expenseId, onRemoved }: { household: HouseholdView; expenseId: string; onRemoved(): void }) {
   const t = useTranslations();
   const { money, date, decimal } = useMoney();
+  const ruleLabel = useRecurrenceLabel();
   const expense = useExpense(household.id, expenseId);
   const members = useMembers(household.id, { includeInactive: true });
   const categories = useCategories(household.id);
@@ -108,6 +110,25 @@ export function ExpenseDetailPage({ household, expenseId, onRemoved }: { househo
                     {tag.name}
                   </span>
                 ))}
+              </dd>
+            </>
+          ) : null}
+          {data.recurrence ? (
+            <>
+              <dt className="text-muted">{t("expenses.detail.recurrence")}</dt>
+              <dd className="flex flex-wrap items-center gap-x-3 gap-y-1" data-testid="expense-recurrence">
+                <span>
+                  {data.recurrence.status === "ACTIVE"
+                    ? t("expenses.detail.recurrenceNext", { rule: ruleLabel(data.recurrence.unit, data.recurrence.every), date: date(data.recurrence.nextRunDate) })
+                    : data.recurrence.status === "PAUSED"
+                      ? t("expenses.detail.recurrencePaused")
+                      : t("expenses.detail.recurrenceEnded")}
+                </span>
+                {can(household, "expenses.recurring.read") ? (
+                  <Link to="/h/$householdId/expenses/recurring" params={params} className="text-primary hover:underline">
+                    {t("expenses.detail.seeSeries")}
+                  </Link>
+                ) : null}
               </dd>
             </>
           ) : null}

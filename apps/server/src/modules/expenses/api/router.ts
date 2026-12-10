@@ -1,8 +1,10 @@
 import { api } from "@/core/http";
 import { getBalances } from "../server/balances.service";
+import { listBudgets, removeBudget, setBudget } from "../server/budgets.service";
 import { createCategory, duplicateCategory, listCategories, removeCategory, reorderCategories, updateCategory } from "../server/categories.service";
 import { createExpense, getExpense, getReceiptLines, listExpenses, removeExpense, updateExpense } from "../server/expenses.service";
 import { getOcrStatus, getScan, scanReceipt } from "../server/receipt-scans.service";
+import { endSeries, getSeries, listSeries } from "../server/recurring.service";
 import { getMemberProfile, getSettings, listMemberProfiles, setMemberProfile, setSettings } from "../server/settings.service";
 import { cancelSettlement, confirmSettlement, createSettlement, getSettlement, listSettlements, rejectSettlement, updateSettlement, voidSettlement } from "../server/settlements.service";
 import { createTag, listTags, removeTag, updateTag } from "../server/tags.service";
@@ -50,6 +52,16 @@ export const expensesRouter = api.expenses.router({
     create: api.expenses.tags.create.handler(({ input, context }) => createTag(context.ctx, input)),
     update: api.expenses.tags.update.handler(({ input, context }) => updateTag(context.ctx, input)),
     remove: api.expenses.tags.remove.handler(({ input, context }) => removeTag(context.ctx, input)),
+  },
+  budgets: {
+    list: api.expenses.budgets.list.handler(({ input, context }) => listBudgets(context.ctx, input)),
+    set: api.expenses.budgets.set.handler(({ input, context }) => setBudget(context.ctx, input, context.t)),
+    remove: api.expenses.budgets.remove.handler(({ input, context }) => removeBudget(context.ctx, input, context.t)),
+  },
+  recurring: {
+    list: api.expenses.recurring.list.handler(({ context }) => listSeries(context.ctx)),
+    get: api.expenses.recurring.get.handler(({ input, context }) => getSeries(context.ctx, input)),
+    end: api.expenses.recurring.end.handler(({ input, context }) => endSeries(context.ctx, input)),
   },
   memberProfiles: {
     list: api.expenses.memberProfiles.list.handler(({ context }) => listMemberProfiles(context.ctx)),

@@ -14,7 +14,7 @@ import { configureEvents, eventJobs, eventsDispatchJob, moduleEvents, stopEventD
 import { loadHouseholdContext } from "@/core/households";
 import { createApiHandler, createHealthHandler, createHttpPieces, type ModuleRouters } from "@/core/http";
 import { createTranslatorFactory, loadMessages, lookupMessage } from "@/core/i18n";
-import { createJobRunner, type JobRunner } from "@/core/jobs";
+import { configureHouseholdJobs, createJobRunner, type JobRunner } from "@/core/jobs";
 import { logger, type ModuleRegistry } from "@/core/kernel";
 import { maintenanceCleanupJob } from "@/core/maintenance";
 import { configureNotifications } from "@/core/notifications";
@@ -140,6 +140,8 @@ export async function bootstrap(registry: ModuleRegistry, env: Env): Promise<Boo
     enqueue: (job, payload) => runner.enqueue(job, payload),
     disabledModules: config.disabledModules,
   });
+  // Trabajos de hogar de los módulos: no visitan los hogares de un módulo retirado.
+  configureHouseholdJobs({ disabledModules: config.disabledModules });
   if (env.FOGARR_BACKUP_CRON === "off") {
     logger.warn({}, "FOGARR_BACKUP_CRON=off: no hay copia de seguridad automática de la base de datos");
   }
