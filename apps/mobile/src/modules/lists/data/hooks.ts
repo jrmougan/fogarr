@@ -18,6 +18,7 @@ import {
   applyWrites,
   confirmQueuedWrite,
   failedWritesFor,
+  waitingWritesFor,
   ITEM_PROCEDURES,
   listOfWrite,
   listsWithPendingWrites,
@@ -48,12 +49,15 @@ export function useListView(householdId: string, listId: string, memberId: strin
   const { entries } = useOutbox();
   const writes = useMemo(() => pendingWritesFor(entries, householdId, listId), [entries, householdId, listId]);
   const failed = useMemo(() => failedWritesFor(entries, householdId, listId), [entries, householdId, listId]);
+  const waiting = useMemo(() => waitingWritesFor(entries, householdId, listId, online), [entries, householdId, listId, online]);
   const view = useMemo(() => (query.data ? applyWrites(query.data, writes, { memberId, now: nowIso() }) : null), [query.data, writes, memberId]);
   return {
     query,
     snapshot: view?.snapshot ?? null,
     pendingItemIds: view?.pendingItemIds ?? new Set<string>(),
     failedCount: failed,
+    /** Cambios de la lista que esperan a poder enviarse (aviso neutro; los fallidos van aparte). */
+    waitingCount: waiting,
     online,
     /** Cuándo llegó lo que se ve del servidor (para «actualizado hace N min»). */
     updatedAt: query.dataUpdatedAt > 0 ? query.dataUpdatedAt : null,

@@ -213,7 +213,10 @@
       "assignedTo": "Para {name}",
       "aisleNone": "Sin pasillo",
       "saveError": "No se pudo guardar",
-      "loadError": "No se pudo cargar"
+      "loadError": "No se pudo cargar",
+      "waitingWrites": "{count, plural, one {# cambio pendiente de enviar} other {# cambios pendientes de enviar}}",
+      "empty": "La lista está vacía. Añade lo primero abajo.",
+      "emptyReadOnly": "La lista está vacía."
     }
   }
 }

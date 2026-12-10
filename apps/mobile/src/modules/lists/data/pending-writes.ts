@@ -38,6 +38,8 @@ export interface QueuedWrite {
   procedure: string;
   input: unknown;
   status: "PENDING" | "SENDING" | "FAILED";
+  /** Envíos ya intentados (0 si aún no ha salido nunca). */
+  attempts?: number;
 }
 
 /** Una escritura de elementos ya reconocida. */
@@ -65,6 +67,21 @@ export function pendingWritesFor(entries: readonly QueuedWrite[], householdId: s
 /** Cuántas escrituras de una lista han fallado (se avisan y se ven en «Pendientes»). */
 export function failedWritesFor(entries: readonly QueuedWrite[], householdId: string, listId: string): number {
   return entries.filter((entry) => entry.status === "FAILED" && entry.householdId === householdId && asItemWrite(entry)?.input.listId === listId).length;
+}
+
+/**
+ * Cuántas escrituras de una lista ESPERAN a poder enviarse (RF-LIS-18 CA4): sin conexión,
+ * todas las que no han fallado; con conexión, las que ya intentaron salir y no pudieron (p. ej.
+ * el servidor no responde). Lo que sale al momento con conexión no cuenta: no hay nada que avisar.
+ */
+export function waitingWritesFor(entries: readonly QueuedWrite[], householdId: string, listId: string, online: boolean): number {
+  return entries.filter(
+    (entry) =>
+      entry.status !== "FAILED" &&
+      entry.householdId === householdId &&
+      asItemWrite(entry)?.input.listId === listId &&
+      (!online || (entry.attempts ?? 0) > 0),
+  ).length;
 }
 
 /** Listas con escrituras de elementos aún en la cola (pendientes o enviándose). */
