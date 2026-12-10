@@ -1,8 +1,21 @@
 // Destino `expenses.receipt` de la cola (RF-GAS-75 CA2): qué hace la aplicación cuando el
 // servidor confirma la subida de la foto de un ticket. Sin React: lo usan la cola de la
 // aplicación y las pruebas de integración contra el servidor real.
-import { OutboxEntryError, type PurposeHandler } from "@/core/outbox/dispatch";
+import type { PurposeHandler } from "@/core/outbox";
 import { setReceiptInput } from "./pending-receipts";
+
+/**
+ * Fallo de la escritura que no se arregla reintentando: sin estado HTTP, la cola la deja
+ * `FAILED` con este código (como `OutboxEntryError` del núcleo).
+ */
+export class ReceiptEntryError extends Error {
+  readonly code: string;
+  constructor(code: "RECEIPT_TARGET_INVALID" | "RECEIPT_EXPENSE_MISSING") {
+    super(`El ticket de la cola no se puede vincular: ${code}`);
+    this.name = "ReceiptEntryError";
+    this.code = code;
+  }
+}
 
 const statusOf = (error: unknown) => (typeof error === "object" && error !== null && "status" in error ? Number((error as { status: unknown }).status) : 0);
 
@@ -17,11 +30,11 @@ const statusOf = (error: unknown) => (typeof error === "object" && error !== nul
  */
 export const receiptPurpose: PurposeHandler = async ({ attachment, entry, client }) => {
   const input = setReceiptInput(entry, attachment.id);
-  if (!input) throw new OutboxEntryError("RECEIPT_TARGET_INVALID");
+  if (!input) throw new ReceiptEntryError("RECEIPT_TARGET_INVALID");
   try {
     await client.expenses.expenses.setReceipt(input);
   } catch (error) {
-    if (statusOf(error) === 404) throw new OutboxEntryError("RECEIPT_EXPENSE_MISSING");
+    if (statusOf(error) === 404) throw new ReceiptEntryError("RECEIPT_EXPENSE_MISSING");
     throw error;
   }
 };

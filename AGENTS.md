@@ -273,8 +273,9 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
 - **Idempotencia** (`apps/server/src/core/http/idempotency.ts`, API revisión 10;
   `docs/cambios/2026-12-09-idempotencia-y-sincronizacion.md`): la cadena de guardas atiende
   `Idempotency-Key` en TODO procedimiento `offline: true` del contrato, sin código en el
-  servicio (hoy solo lo es `attachments.upload`; en los demás la cabecera se ignora y no
-  se guarda nada). Reserva la clave antes de ejecutar (N peticiones simultáneas → una
+  servicio (hoy: `attachments.upload`, las escrituras de Listas que se encolan,
+  `expenses.create`, `receipts.scan` y `expenses.setReceipt`; en los demás la cabecera se
+  ignora y no se guarda nada). Reserva la clave antes de ejecutar (N peticiones simultáneas → una
   ejecución), guarda 30 días la respuesta correcta y la repite con `Idempotent-Replayed:
   true`; un error no se guarda; otro usuario u otra entrada con la misma clave, 409
   `CONFLICT`. Un procedimiento cuya respuesta lleve tokens, códigos o contraseñas NO puede
@@ -390,7 +391,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   solo existe `reset-password`).
 - Las migraciones de los módulos son mínimas (de una a tres tablas por módulo; Gastos
   tiene diecisiete); el resto de tablas de cada especificación está pendiente.
-- **Gastos** (`expenses`, API revisión 16; `docs/cambios/2026-12-09-gastos-base.md`,
+- **Gastos** (`expenses`, API revisión 16 y, `setReceipt`, 19; `docs/cambios/2026-12-09-gastos-base.md`,
   `2026-12-10-gastos-liquidaciones.md`, `2026-12-10-gastos-ticket-ocr.md`,
   `2026-12-10-gastos-presupuestos-y-recurrentes.md` y `2026-12-10-gastos-csv-y-analitica.md`):
   existen en el servidor y en la web el alta, la edición y el borrado de gastos, el reparto
@@ -427,8 +428,8 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   el consumo por miembro y los avisos de presupuesto (RF-GAS-50, v1),
   el aviso de salud del OCR (RF-GAS-30 CA2, v1),
   «cerrar para liquidar» (RF-GAS-42, v1), el push y el correo de los
-  avisos y el resto de tipos de RF-GAS-60, las herramientas MCP, en la aplicación el ticket
-  (foto, OCR, `ITEMIZED` y ticket en cola; apartado «Aplicación») y la migración desde killbill. `SETTLING` lo respetan los servicios de Gastos (corta los gastos
+  avisos y el resto de tipos de RF-GAS-60, las herramientas MCP, en la aplicación el ticket en cola SIN gasto, el OCR automático al
+  recuperar la conexión y la cámara propia (apartado «Aplicación») y la migración desde killbill. `SETTLING` lo respetan los servicios de Gastos (corta los gastos
   y deja saldar), pero nadie puede fijarlo todavía. Las decisiones PENDIENTES DE CONFIRMAR
   están en las cinco propuestas; cada una vive en un solo sitio (`domain/policy.ts`,
   `domain/settlements.ts` o la tabla de permisos del descriptor).
@@ -515,9 +516,19 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   pago, y los cuatro widgets. El alta va SIEMPRE por la cola con su `id` de cliente
   (`data/pending-expenses.ts`; el saldo no suma lo pendiente); editar (`expectedUpdatedAt`),
   borrar y los pagos exigen conexión. El alta sin conexión necesita haber abierto Gastos con
-  conexión (precarga miembros, perfiles, categorías, etiquetas y ajustes). Un gasto `ITEMIZED`
-  y el ticket se ven y se editan en la web; foto, OCR y ticket en cola faltan (siguiente
-  cambio). Las pantallas de Gastos tampoco se han abierto en ningún simulador. Solo se ha probado en un
+  conexión (precarga miembros, perfiles, categorías, etiquetas y ajustes). TICKET
+  (`docs/cambios/2026-12-10-app-gastos-ticket.md`; servidor con API revisión 19): foto en el alta y
+  en el detalle (cámara del sistema o galería); con conexión y OCR se sube por la cola, se
+  espera (`outbox.uploadNow`/`waitFor`) y se lee, con revisión del desglose, asignación de
+  líneas y reparto `ITEMIZED` (también al editar); sin conexión, o sin leerla, la foto se
+  encola DETRÁS del alta con el destino `expenses.receipt` (`manifest.outbox.purposes`,
+  datos en `input.target`), que al subirla llama a `expenses.expenses.setReceipt`
+  (`offline: true`, compara con `replacesAttachmentId`: 409 `RECEIPT_CONFLICT` si otro lo
+  cambió; 404 → `FAILED` `RECEIPT_EXPENSE_MISSING`). El OCR NO se lanza solo al recuperar la
+  conexión ni hay «Ticket listo para revisar» (RF-GAS-75 CA2 cambiado, PENDIENTE DE
+  CONFIRMAR): se lee después desde el detalle. Miniatura y pantalla completa con
+  `<AuthorizedImage>` (credencial en la cabecera, caché por servidor en `attachment-images/`,
+  borrada al desvincular). Sin pantalla de cámara propia, PDF ni ticket en cola sin gasto. Las pantallas de Gastos (ticket incluido) tampoco se han abierto en ningún simulador. Solo se ha probado en un
   simulador de iOS (conexión, emparejamiento por el navegador y con código, revocación,
   «Abrir en la web», bandeja y cola con la imagen de perfil); faltan: un emulador de Android,
   un móvil real, los avisos push reales, «editar» en «Pendientes», PDF,
@@ -527,7 +538,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
 - Trazabilidad: `pnpm spec:check` da 140 de 439 (67 del núcleo, cuyos 59 requisitos MVP
   tienen ya alguna prueba; los 52 MVP de Gastos y los 18 MVP de Listas, migración desde
   killbill incluida, 2 v1 de Listas en la aplicación, RF-LIS-17 y 18, en parte, y 1 v1 de Gastos en la
-  aplicación, RF-GAS-75, en parte: sin el ticket en cola). El informe cuenta
+  aplicación, RF-GAS-75, en parte: sin «Editar» en «Pendientes» ni OCR automático). El informe cuenta
   «tiene al menos una prueba»: la mayoría de esos requisitos están cubiertos solo en parte
   y sus pruebas lo dicen entre paréntesis en el título (`RF-NUC-24 (sin moneda): …`).
   Política de IA para contribuciones y formularios de incidencias: no existen; se añadirán
