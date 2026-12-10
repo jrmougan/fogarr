@@ -527,7 +527,10 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   alta y edición con reparto (`EQUAL`, `CUSTOM`, `PERCENT`, `SHARES`, `EXCLUSIVE`; la lógica del
   formulario es `domain/expense-draft.ts`, la parte de cada uno sale de `previewSplit`), saldos
   y plan, declarar, «Me han pagado», confirmar, rechazar y cancelar, historial y detalle de un
-  pago, y los cuatro widgets. El alta va SIEMPRE por la cola con su `id` de cliente
+  pago, los presupuestos de SOLO LECTURA con selector de mes (`/expenses/budgets`, enlazados
+  desde el inicio; fijarlos, cambiarlos o quitarlos, en la web: «Cambiar en la web»;
+  `docs/cambios/2026-12-10-app-gastos-presupuestos.md`) y los cuatro widgets. Faltan en el
+  inicio los filtros de la cronología y el resumen del mes, que §6 marca `web + app`. El alta va SIEMPRE por la cola con su `id` de cliente
   (`data/pending-expenses.ts`; el saldo no suma lo pendiente); editar (`expectedUpdatedAt`),
   borrar y los pagos exigen conexión. El alta sin conexión necesita haber abierto Gastos con
   conexión (precarga miembros, perfiles, categorías, etiquetas y ajustes). TICKET

@@ -736,7 +736,9 @@
       "receiptCameraDenied": "Sin permiso para usar la cámara. Elige la foto de la galería o da permiso en los ajustes del sistema.",
       "openSettings": "Abrir ajustes",
       "receiptMarker": "Con ticket",
-      "receiptMarkerPending": "Ticket pendiente"
+      "receiptMarkerPending": "Ticket pendiente",
+      "budgetsInWeb": "En la aplicación los presupuestos solo se consultan: para fijarlos, cambiarlos o quitarlos, usa la web.",
+      "budgetsOpenWeb": "Cambiar en la web"
     },
     "outbox": {
       "create": "Gasto «{description}» ({amount})",
