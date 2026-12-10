@@ -265,7 +265,7 @@ Si el importe del gasto no coincide con la suma de líneas (impuestos, propina, 
 - CA1: la interfaz muestra ambos valores («Suma de líneas 25,40 € · Importe 24,20 € · Diferencia −1,20 €») y nunca infla el importe en silencio.
 - CA2: subtotales 1000 y 3000 con importe 3600 → partes 900 y 2700.
 - CA3: si alguna parte resultase negativa → 422 `SPLIT_NEGATIVE`. Ninguna parte guardada por fogarr es negativa.
-- CA4: si la suma de líneas es ≤ 0 o algún grupo de líneas con los mismos asignados suma menos de 0, la diferencia se reparte a partes iguales entre todos los participantes (se suma al grupo común).
+- CA4: la diferencia se prorratea entre los grupos de líneas con los mismos asignados, en proporción a su total; si algún grupo suma menos de 0 (un descuento asignado), entre los participantes, en proporción a su subtotal; si la suma de líneas es ≤ 0 o algún subtotal es negativo, se reparte a partes iguales entre todos los participantes (se suma al grupo común).
 
 **RF-GAS-28 · Fallos del OCR y reintento · MVP**
 Un fallo nunca bloquea el alta manual. Los mensajes distinguen la causa (killbill daba uno genérico, kb03 §6.2): imagen no válida o demasiado grande, límite de uso alcanzado (con el tiempo de espera), servicio de IA no disponible, OCR no configurado, sin conexión.
@@ -1365,9 +1365,12 @@ para cada línea L:
 diff = total − Σ T
 si diff ≠ 0:
   si Σ T > 0 y todo T[g] ≥ 0: T += allocate(diff, T)  # prorrateo entre grupos (RF-GAS-27)
+  si no, si Σ T > 0 y todo sub ≥ 0: extra = allocate(diff, sub)   # prorrateo entre participantes
   si no:                       T[P] += diff            # a partes iguales
 para cada grupo g (en orden canónico de sus miembros):
   parte[g] += allocate(T[g], [1…1] sobre g)           # g en orden canónico
+parte += extra                                        # solo en el segundo caso
+# sub = las partes de los grupos SIN la diferencia (subtotal de cada participante)
 si alguna parte < 0: error SPLIT_NEGATIVE
 ```
 

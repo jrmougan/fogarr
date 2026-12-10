@@ -140,8 +140,11 @@ export function firstForeignAssignment(lines: readonly ItemizedLine[], participa
  *   diff = total − Σ T
  *   si diff ≠ 0:
  *     si Σ T > 0 y todo T[g] ≥ 0: T += allocate(diff, T)              (prorrateo, RF-GAS-27)
+ *     si no, y Σ sub > 0 y todo sub ≥ 0: tras el reparto, parte += allocate(diff, sub)
  *     si no:                       T[P] += diff                         (a partes iguales)
  *   para cada grupo g: parte[g] += allocate(T[g], [1…1] sobre g)
+ *
+ * `sub` es el subtotal de cada participante: el reparto de los grupos SIN la diferencia.
  *
  * Los grupos van en orden canónico (comparando sus miembros en orden canónico); el céntimo
  * de cada grupo va al primero de sus miembros (RF-GAS-16). `canonicalOrder` son los
@@ -206,20 +209,29 @@ export function itemizedBreakdown(amountCents: number, lines: readonly ItemizedL
   let amounts = subtotals;
   if (differenceCents !== 0) {
     const list = ordered();
-    const proportional = linesTotalCents > 0 && list.every((group) => group.totalCents >= 0);
-    proration = proportional ? "proportional" : "equal";
-    if (proportional) {
+    if (linesTotalCents > 0 && list.every((group) => group.totalCents >= 0)) {
+      // Prorrateo entre grupos: en valores exactos es lo mismo que entre participantes.
+      proration = "proportional";
       const extra = allocate(differenceCents, list.map((group) => group.totalCents));
       list.forEach((group, index) => {
         group.totalCents += extra[index] ?? 0;
       });
+      amounts = memberIds.map(() => 0);
+      for (const group of ordered()) spread(amounts, group.targets, group.totalCents);
+    } else if (linesTotalCents > 0 && subtotals.every((subtotal) => subtotal >= 0)) {
+      // Un grupo negativo (un descuento asignado) no se puede usar de peso, pero los
+      // subtotales de cada participante sí: se prorratea entre ellos (RF-GAS-27).
+      proration = "proportional";
+      const extra = allocate(differenceCents, subtotals);
+      amounts = subtotals.map((subtotal, index) => subtotal + (extra[index] ?? 0));
     } else {
+      proration = "equal";
       const common = groups.get(commonKey) ?? { targets: everyone, totalCents: 0 };
       common.totalCents += differenceCents;
       groups.set(commonKey, common);
+      amounts = memberIds.map(() => 0);
+      for (const group of ordered()) spread(amounts, group.targets, group.totalCents);
     }
-    amounts = memberIds.map(() => 0);
-    for (const group of ordered()) spread(amounts, group.targets, group.totalCents);
   }
   return { memberIds, subtotals, linesTotalCents, differenceCents, proration, amounts };
 }

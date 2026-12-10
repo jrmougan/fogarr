@@ -18,7 +18,7 @@ Además, la regla «una línea solo se asigna a quien participa» (RF-GAS-26 CA4
 
 - **Dominio** (`packages/modules/expenses/src/domain/receipt.ts`):
   - `itemizedBreakdown` agrupa las líneas por conjunto de asignados. Sin asignados, o con todos los participantes como asignados, la línea va al grupo común.
-  - La diferencia se prorratea entre grupos en proporción a su total; si no se puede, se suma al grupo común. Después se hace un `allocate` por grupo.
+  - La diferencia se prorratea entre grupos en proporción a su total. Si algún grupo es negativo (un descuento asignado), se prorratea como antes entre los participantes en proporción a su subtotal; si tampoco se puede, se suma al grupo común. Después se hace un `allocate` por grupo.
   - Nuevas `assertAssigneesParticipate` y `firstForeignAssignment`, exportadas. `computeExpenseSplit` aplica la regla con todas las estrategias.
   - `checkExpenseDraft` admite `lines` y `participantIds`, que se usan cuando el reparto no se envía (edición sin tocarlo).
 - **Hook** `useSplitEditor`: nueva opción `onParticipantsChange`. Se llama en cada cambio de participantes o de estrategia (también con dos cambios seguidos en el mismo manejador). Web y aplicación la conectan a `ReceiptReview.keepParticipants`.
@@ -33,7 +33,7 @@ Además, la regla «una línea solo se asigna a quien participa» (RF-GAS-26 CA4
 
 ## Decisiones conservadoras PENDIENTES DE CONFIRMAR
 
-1. **Cuándo la diferencia va a partes iguales.** Antes era «algún subtotal por participante < 0»; ahora es «algún grupo suma < 0», que es más estricto, porque `allocate` no admite pesos negativos. Ejemplo: común 10,00 € y un descuento de −1,00 € asignado solo a m1. Con un importe distinto de 9,00 €, la diferencia se reparte a partes iguales, no en proporción a `[400, 500]`.
+1. **Diferencia con un grupo negativo.** `allocate` no admite pesos negativos, así que un grupo que suma < 0 (un descuento asignado) no puede ser peso. En ese caso se mantiene la regla anterior: prorrateo entre participantes en proporción a su subtotal, y a partes iguales solo si algún subtotal es negativo o la suma de líneas es ≤ 0. Ejemplo (vector «descuento asignado y diferencia»): común 10,00 €, −1,20 € de m1 e importe 9,00 € → `[389, 511]`, no `[390, 510]`.
 2. **Orden de los grupos** para los empates de `allocate(diff, T)`: se comparan sus miembros uno a uno en orden canónico, y si uno contiene al otro va primero el más corto. Con grupos de una sola persona coincide con el orden de antes.
 3. **`checkExpenseDraft`** da `RECEIPT_ASSIGNEE_INVALID` aunque el importe todavía no sea válido. Es un problema independiente del importe.
 
