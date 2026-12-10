@@ -1,14 +1,43 @@
-import { Tabs, useLocalSearchParams } from "expo-router";
+import { Pressable, View } from "react-native";
+import { Tabs, useLocalSearchParams, useRouter } from "expo-router";
 import { useTranslations } from "use-intl";
-import { useHousehold } from "@fogarr/core/client";
+import { MIN_TOUCH_TARGET } from "@fogarr/core/tokens";
+import { useHousehold, useUnreadNotificationCount } from "@fogarr/core/client";
 import { moduleTabs, useMobileRegistry, visibleModuleTabs } from "@/core/household";
-import { Icon, useTheme } from "@/ui";
+import { badgeText } from "@/core/notifications";
+import { Icon, Text, useTheme } from "@/ui";
+
+/** Campana de la cabecera: abre la bandeja del hogar y enseña cuántas hay sin leer (RF-NUC-90). */
+function NotificationsBell({ householdId }: { householdId: string }) {
+  const t = useTranslations();
+  const router = useRouter();
+  const { colors } = useTheme();
+  const { data } = useUnreadNotificationCount(householdId);
+  const badge = badgeText(data?.count);
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={data?.count ? t("core.notifications.openUnread", { count: data.count }) : t("core.notifications.open")}
+      onPress={() => router.push(`/h/${householdId}/notifications`)}
+      testID="notifications-bell"
+      style={{ minWidth: MIN_TOUCH_TARGET, minHeight: MIN_TOUCH_TARGET, alignItems: "center", justifyContent: "center" }}
+    >
+      <Icon name="Bell" color={colors.text} size={22} />
+      {badge ? (
+        <View style={{ position: "absolute", top: 6, right: 4, minWidth: 18, paddingHorizontal: 4, borderRadius: 9, backgroundColor: colors.primary }}>
+          <Text style={{ color: colors.onPrimary, fontSize: 11, textAlign: "center" }}>{badge}</Text>
+        </View>
+      ) : null}
+    </Pressable>
+  );
+}
 
 /**
  * Carcasa del hogar: pestañas GENERADAS desde los descriptores del registro de módulos de la
  * aplicación, y solo las de los módulos ACTIVOS en el hogar para los que el miembro tiene
  * permiso (`households.get`). Mientras no se sabe, solo se ve «Inicio». Los módulos activos
  * que la aplicación no tiene se listan en el panel y se abren en la web.
+ * La campana de la cabecera abre la bandeja (RF-NUC-90).
  * PENDIENTE: «Más» cuando no quepan las pestañas.
  */
 export default function HouseholdTabs() {
@@ -26,6 +55,7 @@ export default function HouseholdTabs() {
         tabBarStyle: { backgroundColor: colors.surface, borderTopColor: colors.border },
         headerStyle: { backgroundColor: colors.surface },
         headerTintColor: colors.text,
+        headerRight: () => <NotificationsBell householdId={householdId} />,
       }}
     >
       <Tabs.Screen
@@ -36,6 +66,8 @@ export default function HouseholdTabs() {
           tabBarIcon: ({ color, size }) => <Icon name="House" color={color} size={size} />,
         }}
       />
+      {/* La bandeja no es una pestaña: se abre desde la campana (y al tocar un aviso). */}
+      <Tabs.Screen name="notifications" options={{ title: t("core.notifications.title"), href: null }} />
       {tabs.map((tab) => (
         <Tabs.Screen
           key={tab.routeName}

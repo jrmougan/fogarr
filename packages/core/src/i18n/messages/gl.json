@@ -32,6 +32,12 @@
       "memberJoined": {
         "title": "Novo membro",
         "body": "{name} uniuse ao fogar"
+      },
+      "push": {
+        "coreTitle": "Fogar",
+        "genericBody": "Tes un aviso novo",
+        "testTitle": "fogarr",
+        "testBody": "Aviso de proba: as notificacións deste dispositivo funcionan"
       }
     },
     "account": {

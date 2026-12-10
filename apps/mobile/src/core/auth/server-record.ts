@@ -5,6 +5,9 @@ import { z } from "zod";
 
 export const SERVER_RECORD_KEY = "connection.server";
 export const LAST_HOUSEHOLD_KEY = "connection.lastHousehold";
+/** Avisos push (`@/core/push`): `on`/`off` según «Este dispositivo», y si ya se pidió el permiso tras emparejar. Se borran al desvincular. */
+export const PUSH_CHOICE_KEY = "push.choice";
+export const PUSH_ASKED_KEY = "push.asked";
 /** Clave antigua (esqueleto anterior): solo guardaba la dirección. Se borra al arrancar. */
 export const LEGACY_SERVER_URL_KEY = "connection.serverUrl";
 

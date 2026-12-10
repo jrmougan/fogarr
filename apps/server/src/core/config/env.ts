@@ -508,12 +508,6 @@ export function getEnv(): Env {
   return cached;
 }
 
-/**
- * TODO(core/notifications): pasar a `true` cuando exista el envío de notificaciones push
- * (`PushProvider` de Expo). Hasta entonces el servidor no llama al servicio de Expo.
- */
-const PUSH_IMPLEMENTED: boolean = false;
-
 type PublicEnv = Pick<
   Env,
   | "FOGARR_INSTANCE_NAME"
@@ -540,9 +534,8 @@ export function publicConfigOf(env: PublicEnv) {
     ephemeralEnabled: false as boolean,
     // Hay al menos un proveedor en la lista (su configuración la exige `loadEnv` al arrancar).
     ocrEnabled: env.FOGARR_OCR_PROVIDER.length > 0,
-    // Lo que se ANUNCIA en `/api/v1/meta`, no lo configurado: mientras el servidor no envíe
-    // notificaciones push, anuncia `off` aunque `FOGARR_PUSH` valga `expo`.
-    push: PUSH_IMPLEMENTED ? env.FOGARR_PUSH : ("off" as const),
+    // Canal push (RF-NUC-91): `expo` envía por el servicio push de Expo; `off`, nada.
+    push: env.FOGARR_PUSH,
     oidcEnabled: Boolean(env.FOGARR_OIDC_ISSUER),
     defaultLocale: env.FOGARR_DEFAULT_LOCALE,
     /** Valores por defecto de un hogar nuevo. */

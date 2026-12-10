@@ -34,6 +34,7 @@
     "expo-device": "catalog:",
     "expo-linking": "catalog:",
     "expo-localization": "catalog:",
+    "expo-notifications": "catalog:",
     "expo-router": "catalog:",
     "expo-secure-store": "catalog:",
     "expo-splash-screen": "catalog:",

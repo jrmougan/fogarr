@@ -17,6 +17,8 @@ import {
   type RedeemCode,
 } from "@/core/auth/pairing";
 import { memoryCredentialStore } from "@/core/auth/stored-credentials";
+import { openFromPush } from "@/core/push/open";
+import { createPushRegistration, type PushRegistration } from "@/core/push/registration";
 
 // LA APLICACIÓN contra el SERVIDOR REAL. El servidor compilado (`apps/server/dist`) se
 // arranca como un proceso aparte, igual que en la prueba de extremo a extremo de la web: la
@@ -24,6 +26,10 @@ import { memoryCredentialStore } from "@/core/auth/stored-credentials";
 // código de la aplicación (sin React Native): emparejamiento A y B, cliente con credencial,
 // renovación serializada, respuesta perdida, revocación y «Desvincular este dispositivo».
 // Las piezas de la web (registro, sesión, crear el código) se hacen con `fetch`, como el e2e.
+// Avisos push (RF-NUC-91) y bandeja (RF-NUC-90): el registro del *token* y la apertura de un
+// aviso son el código de la aplicación; el permiso y el *token* de Expo, falsos. El servidor
+// va con FOGARR_PUSH=expo y SIN trabajador (`FOGARR_WORKER=off`): no entrega nada ni llama a
+// Expo, y al acabar se desvinculan los dispositivos con *token* (borra los *tokens*).
 
 const DATABASE_URL = process.env["DATABASE_URL"];
 const SERVER_DIR = path.resolve(__dirname, "../../../server");
@@ -210,6 +216,7 @@ async function spoilAccessToken(app: ReturnType<typeof mobileApp>) {
     let server: ChildProcess | null = null;
     let dataDir = "";
     let serverLog = "";
+    const withPushToken: Array<{ api: ReturnType<typeof mobileApp>["api"] }> = [];
 
     beforeAll(async () => {
       const main = path.join(SERVER_DIR, "dist/main.js");
@@ -232,6 +239,7 @@ async function spoilAccessToken(app: ReturnType<typeof mobileApp>) {
         FOGARR_TRUST_PROXY: "true",
         FOGARR_REGISTRATION: "open",
         FOGARR_WORKER: "off",
+        FOGARR_PUSH: "expo",
         FOGARR_BACKUP_CRON: "off",
         FOGARR_DATA_DIR: dataDir,
       };
@@ -268,6 +276,9 @@ async function spoilAccessToken(app: ReturnType<typeof mobileApp>) {
     });
 
     afterAll(async () => {
+      // Ningún *token* push queda en la base: si algún trabajador la atendiera después, no
+      // enviaría nada.
+      for (const app of withPushToken) await app.api.core.devices.clearPushToken({}).catch(() => undefined);
       if (server && server.exitCode === null) {
         const exited = new Promise((resolve) => server?.once("exit", resolve));
         server.kill("SIGTERM");
@@ -463,6 +474,147 @@ async function spoilAccessToken(app: ReturnType<typeof mobileApp>) {
       expect(((await response.json()) as { code: string }).code).toBe(
         "DEVICE_REVOKED",
       );
+    });
+
+    // -------------------------------------------------------------- Avisos push y bandeja
+
+    let tokenCounter = 0;
+    const fakeExpoToken = () => `ExponentPushToken[movil${Date.now().toString(36)}${(tokenCounter += 1)}]`;
+    /** El registro de la aplicación con el permiso concedido y un *token* falso que se puede cambiar. */
+    function pushFor(app: { api: ReturnType<typeof mobileApp>["api"] }, initial = fakeExpoToken()) {
+      let token = initial;
+      const prefs = new Map<string, string>();
+      const registration: PushRegistration = createPushRegistration({
+        port: { getPermission: async () => "granted", requestPermission: async () => "granted", getToken: async () => token },
+        api: {
+          setPushToken: (value) => app.api.core.devices.setPushToken({ token: value }),
+          clearPushToken: () => app.api.core.devices.clearPushToken({}),
+        },
+        prefs: { get: (key) => prefs.get(key) ?? null, set: (key, value) => void prefs.set(key, value), remove: (key) => void prefs.delete(key) },
+        available: () => true,
+        choiceKey: "push.choice",
+        askedKey: "push.asked",
+      });
+      withPushToken.push(app);
+      return { registration, setToken: (value: string) => (token = value), token: () => token };
+    }
+    const currentDevice = async (app: { api: ReturnType<typeof mobileApp>["api"] }) =>
+      (await app.api.core.devices.list({})).items.find((device) => device.current);
+
+    it("RF-NUC-91 (a): la aplicación registra su token push con la credencial del dispositivo, lo renueva si cambia y lo borra al desactivar; la web no puede", async () => {
+      const meta = await mobileApp().publicClient.core.meta.get({});
+      expect(meta.features.push).toBe("expo");
+      const app = await pairedApp("Gala");
+      const other = mobileApp();
+      const { code } = await createPairing(app.user.cookie);
+      expect((await other.pairing.redeemCode(ORIGIN, code, DEVICE)).ok).toBe(true);
+
+      const push = pushFor(app);
+      expect(await push.registration.sync({ ask: true })).toBe("on");
+      expect(await currentDevice(app)).toMatchObject({ pushEnabled: true });
+      // El otro dispositivo de la misma cuenta no se toca.
+      expect(await currentDevice(other)).toMatchObject({ pushEnabled: false });
+      // Ninguna respuesta lleva el token.
+      const listed = await web("GET", "/api/v1/me/devices", undefined, app.user.cookie);
+      expect(await listed.text()).not.toContain(push.token());
+
+      // El sistema cambia el token: se registra el nuevo.
+      push.setToken(fakeExpoToken());
+      expect(await push.registration.sync()).toBe("on");
+      expect(await currentDevice(app)).toMatchObject({ pushEnabled: true });
+
+      // Con la sesión web, 403.
+      const fromWeb = await web("PUT", "/api/v1/me/devices/current/push-token", { token: fakeExpoToken() }, app.user.cookie);
+      expect(fromWeb.status).toBe(403);
+
+      expect(await push.registration.disable()).toBe("off");
+      expect(await currentDevice(app)).toMatchObject({ pushEnabled: false });
+      expect(await push.registration.sync()).toBe("off");
+      expect(await currentDevice(app)).toMatchObject({ pushEnabled: false });
+    });
+
+    it("RF-NUC-91 (e): aviso de prueba desde la aplicación — 202 con token; 409 PUSH_NOT_ENABLED sin él; no se entrega sin trabajador", async () => {
+      const app = await pairedApp("Hugo");
+      const device = await currentDevice(app);
+      await expect(app.api.core.devices.testPush({ deviceId: device?.id as string })).rejects.toMatchObject({ status: 409, code: "PUSH_NOT_ENABLED" });
+      await pushFor(app).registration.sync({ ask: true });
+      await expect(app.api.core.devices.testPush({ deviceId: device?.id as string })).resolves.toEqual({ queued: true });
+      await app.api.core.devices.clearPushToken({});
+    });
+
+    it("RF-NUC-91 (a), RF-NUC-156: al desvincular, el servidor borra el token; volver a vincular el mismo móvil lo mueve al emparejamiento nuevo", async () => {
+      const app = await pairedApp("Ines");
+      const push = pushFor(app);
+      await push.registration.sync({ ask: true });
+      const oldDevice = await currentDevice(app);
+      await app.api.core.devices.removeCurrent({});
+      await app.auth.forget();
+      push.registration.forget();
+
+      const again = mobileApp();
+      const { code } = await createPairing(app.user.cookie);
+      expect((await again.pairing.redeemCode(ORIGIN, code, DEVICE)).ok).toBe(true);
+      const repush = pushFor(again, push.token());
+      expect(await repush.registration.sync({ ask: true })).toBe("on");
+      const list = await web("GET", "/api/v1/me/devices", undefined, app.user.cookie);
+      const items = ((await list.json()) as { items: Array<{ id: string; pushEnabled: boolean }> }).items;
+      expect(items.find((item) => item.id === oldDevice?.id)).toBeUndefined();
+      expect(items.filter((item) => item.pushEnabled)).toHaveLength(1);
+    });
+
+    it("RF-NUC-90, RF-NUC-91 (d): bandeja en la aplicación — lista, contador, abrir un aviso (marca leída y lleva a su ruta) y marcar todo", async () => {
+      const app = await pairedApp("Julia");
+      await pushFor(app).registration.sync({ ask: true });
+      // Un hogar de Julia al que se une otra persona: Julia recibe «Nuevo miembro».
+      const created = await web("POST", "/api/v1/households", { name: "Casa de Julia", type: "HOME" }, app.user.cookie);
+      expect(created.status).toBe(201);
+      const householdId = ((await created.json()) as { id: string }).id;
+      const invited = async () => {
+        const invite = await web("POST", `/api/v1/households/${householdId}/invites`, { expiresAt: new Date(Date.now() + 86_400_000).toISOString() }, app.user.cookie);
+        expect(invite.status).toBe(201);
+        const guest = await newWebUser("Kai");
+        const claimed = await web("POST", "/api/v1/invites/claim", { token: ((await invite.json()) as { token: string }).token }, guest.cookie);
+        expect(claimed.status).toBe(200);
+      };
+      await invited();
+      await invited();
+
+      const { count } = await app.api.core.notifications.unreadCount({ householdId });
+      expect(count).toBe(2);
+      const page = await app.api.core.notifications.list({ householdId });
+      expect(page.items).toHaveLength(2);
+      const [first] = page.items;
+      expect(first).toMatchObject({ type: "core.member.joined", readAt: null });
+
+      // Un aviso tocado con los datos que llegarían del servicio push.
+      const navigated: string[] = [];
+      const outcome = await openFromPush(
+        { notificationId: first?.id, path: `/h/${householdId}/notifications` },
+        {
+          getNotification: (household, notificationId) => app.api.core.notifications.get({ householdId: household, notificationId }),
+          markRead: (household, notificationId) => app.api.core.notifications.markRead({ householdId: household, ids: [notificationId] }),
+          navigate: (target) => void navigated.push(target),
+        },
+      );
+      expect(outcome).toBe("opened");
+      expect(navigated).toHaveLength(1);
+      expect(navigated[0]).toMatch(new RegExp(`^/h/${householdId}/`));
+      expect((await app.api.core.notifications.unreadCount({ householdId })).count).toBe(1);
+
+      // Uno que no existe lleva a la bandeja.
+      const missing: string[] = [];
+      await openFromPush(
+        { notificationId: "no_existe_0000", path: `/h/${householdId}/members` },
+        {
+          getNotification: (household, notificationId) => app.api.core.notifications.get({ householdId: household, notificationId }),
+          markRead: async () => undefined,
+          navigate: (target) => void missing.push(target),
+        },
+      );
+      expect(missing).toEqual([`/h/${householdId}/notifications`]);
+
+      await expect(app.api.core.notifications.markRead({ householdId })).resolves.toMatchObject({ marked: 1, unreadCount: 0 });
+      await app.api.core.devices.clearPushToken({});
     });
   },
 );

@@ -39,6 +39,9 @@ export const SERVER_ENV = {
   FOGARR_OCR_PROVIDER: "openai-compatible",
   FOGARR_OCR_BASE_URL: `http://127.0.0.1:${OCR_PORT}/v1`,
   FOGARR_OCR_MODEL: "ticket-e2e",
+  // Avisos push apagados: estas pruebas corren con el trabajador en el servidor y no deben
+  // llamar nunca al servicio push de Expo (ningún dispositivo de aquí registra un token).
+  FOGARR_PUSH: "off",
   // Valores solo para estas pruebas.
   FOGARR_SECRET: "e2e-0123456789abcdef0123456789abcdef0123456789",
   DATABASE_URL: process.env["DATABASE_URL"] ?? "postgresql://fogarr:e2e-only-0123456789@127.0.0.1:5432/fogarr_e2e",

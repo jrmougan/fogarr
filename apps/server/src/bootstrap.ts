@@ -17,7 +17,7 @@ import { createTranslatorFactory, loadMessages, lookupMessage } from "@/core/i18
 import { configureHouseholdJobs, createJobRunner, type JobRunner } from "@/core/jobs";
 import { logger, type ModuleRegistry } from "@/core/kernel";
 import { maintenanceCleanupJob } from "@/core/maintenance";
-import { configureNotifications } from "@/core/notifications";
+import { configureNotifications, configurePush, createExpoPushProvider, pushJobs, stopPushKicks } from "@/core/notifications";
 import { BEARER_FAILURE_RULE, clientKey, consumeRateLimit } from "@/core/rate-limit";
 import { moduleMessages } from "@/modules/messages";
 import type { AppDeps } from "./app";
@@ -38,9 +38,10 @@ export interface Bootstrapped extends AppDeps {
 
 /**
  * Trabajos del núcleo (docs/spec/01-nucleo.md, apartado 9.3). Con `FOGARR_BACKUP_CRON=off` la
- * copia automática se declara sin programación: no se ejecuta sola.
+ * copia automática se declara sin programación: no se ejecuta sola. Los del canal push
+ * (`core.notifications.deliver`, `.receipts` y `.testPush`) solo existen con `FOGARR_PUSH=expo`.
  */
-export function coreJobs(env: Pick<Env, "FOGARR_BACKUP_CRON" | "FOGARR_BACKUP_KEEP" | "FOGARR_DATA_DIR">): JobDef[] {
+export function coreJobs(env: Pick<Env, "FOGARR_BACKUP_CRON" | "FOGARR_BACKUP_KEEP" | "FOGARR_DATA_DIR" | "FOGARR_PUSH">): JobDef[] {
   return [
     attachmentsPurgeJob,
     maintenanceCleanupJob,
@@ -50,6 +51,8 @@ export function coreJobs(env: Pick<Env, "FOGARR_BACKUP_CRON" | "FOGARR_BACKUP_KE
       keep: env.FOGARR_BACKUP_KEEP,
       dataDir: env.FOGARR_DATA_DIR,
     }),
+    // Avisos push (RF-NUC-91): solo con FOGARR_PUSH=expo.
+    ...pushJobs(env.FOGARR_PUSH),
   ];
 }
 
@@ -140,6 +143,17 @@ export async function bootstrap(registry: ModuleRegistry, env: Env): Promise<Boo
     enqueue: (job, payload) => runner.enqueue(job, payload),
     disabledModules: config.disabledModules,
   });
+  // Canal push (RF-NUC-91): con `FOGARR_PUSH=expo`, el servicio push de Expo (dirección fija en
+  // el código); con `off`, ningún proveedor y ninguna llamada externa. La entrega va SIEMPRE
+  // por la cola, nunca dentro de una petición.
+  configurePush({
+    mode: env.FOGARR_PUSH,
+    content: env.FOGARR_PUSH_CONTENT,
+    provider: env.FOGARR_PUSH === "expo" ? createExpoPushProvider() : null,
+    translator,
+    defaultLocale: config.defaultLocale,
+    enqueue: (job, payload) => runner.enqueue(job, payload),
+  });
   // Trabajos de hogar de los módulos: no visitan los hogares de un módulo retirado.
   configureHouseholdJobs({ disabledModules: config.disabledModules });
   if (env.FOGARR_BACKUP_CRON === "off") {
@@ -165,6 +179,7 @@ export async function bootstrap(registry: ModuleRegistry, env: Env): Promise<Boo
       status: () => runner.status(),
       stop: async () => {
         stopEventDispatch();
+        stopPushKicks();
         await runner.stop();
       },
     },

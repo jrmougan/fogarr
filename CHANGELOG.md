@@ -12,6 +12,17 @@ sección **Migración**.
 
 ### Añadido
 
+- Avisos push en la aplicación móvil: al vincularla pide permiso para avisarte y, cuando
+  alguien se une a tu hogar (y en adelante, con cada aviso de un módulo), te llega un aviso
+  genérico («Hogar · Tienes un aviso nuevo») que al tocarlo abre su destino en la aplicación.
+  «Avisos en este dispositivo», en la cuenta, los activa o desactiva y envía un aviso de
+  prueba. La aplicación estrena la bandeja de notificaciones (campana con contador en cada
+  hogar, «Marcar todo como leído») y el punto de «sin leer» en el selector de hogares. Los
+  avisos salen por el servicio push de Expo con contenido genérico (`FOGARR_PUSH_CONTENT=full`
+  envía el texto real) y nunca desde la petición; `FOGARR_PUSH=off` los apaga sin ninguna
+  llamada externa. Mientras la aplicación no esté publicada con su proyecto de Expo, ningún
+  móvil recibe avisos todavía.
+
 - Aplicación móvil (primer corte): se conecta a tu servidor (HTTPS; `http://` solo en la
   red local y con aviso), comprueba que las versiones son compatibles y, si no, lo dice en
   una pantalla bloqueante; se vincula iniciando sesión en el navegador, escaneando el QR de

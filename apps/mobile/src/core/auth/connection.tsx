@@ -11,7 +11,7 @@ import { pairLinkInbox } from "./link-inbox";
 import { randomLocalId, secureRandom, sha256 } from "./native";
 import { createPairingFlow, type PairingFlow, type RedeemCode } from "./pairing";
 import { secureCredentialStore } from "./secure-store";
-import { LAST_HOUSEHOLD_KEY, LEGACY_SERVER_URL_KEY, parseServerRecord, SERVER_RECORD_KEY, type ServerRecord } from "./server-record";
+import { LAST_HOUSEHOLD_KEY, LEGACY_SERVER_URL_KEY, parseServerRecord, PUSH_ASKED_KEY, PUSH_CHOICE_KEY, SERVER_RECORD_KEY, type ServerRecord } from "./server-record";
 
 export type BlockReason = "client-too-old" | "server-too-old";
 
@@ -32,6 +32,8 @@ export interface Connection {
   notice: "revoked" | null;
   /** Utilidades de consulta con la credencial de dispositivo (`null` sin emparejar). */
   api: ApiQueryUtils | null;
+  /** Cliente con la credencial de dispositivo, para llamadas fuera de React Query (`null` sin emparejar). */
+  client: ApiClient | null;
   /** Emparejamiento (flujos A y B). */
   pairing: PairingFlow;
   /** Comprueba un servidor con `meta` y recuerda su nombre para cuando se empareje. */
@@ -123,6 +125,9 @@ export function ConnectionProvider({ children, store = kv }: { children: ReactNo
       store.remove(SERVER_RECORD_KEY);
       store.remove(LAST_HOUSEHOLD_KEY);
       store.remove(LEGACY_SERVER_URL_KEY);
+      // Avisos push: el servidor ya ha borrado el *token* al desvincular o revocar (RF-NUC-91 a).
+      store.remove(PUSH_CHOICE_KEY);
+      store.remove(PUSH_ASKED_KEY);
       if (server) {
         try {
           // Base local (caché, cola de escrituras y réplicas): hoy aún no la abre nadie.
@@ -249,6 +254,10 @@ export function ConnectionProvider({ children, store = kv }: { children: ReactNo
     () => (session ? createDeviceApi({ serverUrl: session.server.url, identity, locale, auth: session.auth }) : null),
     [identity, locale, session],
   );
+  const client = useMemo(
+    () => (session ? createDeviceApiClient({ serverUrl: session.server.url, identity, locale, auth: session.auth }) : null),
+    [identity, locale, session],
+  );
 
   const value = useMemo<Connection>(
     () => ({
@@ -258,6 +267,7 @@ export function ConnectionProvider({ children, store = kv }: { children: ReactNo
       blocked,
       notice,
       api,
+      client,
       pairing,
       probe,
       block: setBlocked,
@@ -265,7 +275,7 @@ export function ConnectionProvider({ children, store = kv }: { children: ReactNo
       unpair,
       dismissNotice: () => setNotice(null),
     }),
-    [api, blocked, notice, probe, recheck, session, status, unpair],
+    [api, blocked, client, notice, probe, recheck, session, status, unpair],
   );
   return <ConnectionContext.Provider value={value}>{children}</ConnectionContext.Provider>;
 }

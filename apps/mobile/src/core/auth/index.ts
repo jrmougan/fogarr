@@ -14,4 +14,4 @@ export { deviceInfo, openInBrowser, openPairSession } from "./native";
 export { isPairLink, parsePairLink, type PairLink } from "./pair-link";
 export { createPairingFlow, PAIR_FLOW_TTL_MS, type PairFailure, type PairingFlow, type PairOutcome } from "./pairing";
 export { isLocalHost, normalizeServerUrl, webUrl, type ServerUrlResult } from "./server-url";
-export type { ServerRecord } from "./server-record";
+export { PUSH_ASKED_KEY, PUSH_CHOICE_KEY, type ServerRecord } from "./server-record";

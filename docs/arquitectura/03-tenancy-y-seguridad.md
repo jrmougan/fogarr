@@ -388,9 +388,9 @@ Toda la configuración es por **variables de entorno**, validadas con zod en `ap
 | `FOGARR_OCR_IMAGE_FORMAT` | no | según proveedor | `webp` \| `jpeg`. Formato de la imagen que se envía al OCR. Por defecto WebP (el adjunto almacenado) a `gemini` y `openrouter`, y JPEG convertido en memoria a `openai-compatible` (`02-gastos.md` RF-GAS-22 CA6) |
 | `FOGARR_SMTP_URL`, `FOGARR_MAIL_FROM` | no | — | Correo opcional |
 | `FOGARR_DEVICE_PAIRING` | no | `on` | `on` \| `off`. Permite emparejar la aplicación móvil |
-| `FOGARR_PUSH` | no | `expo` | `expo` \| `off`. `expo` usa el servicio push de Expo: **un tercero, sin acuerdo de nivel de servicio**. Con `off` el servidor no envía notificaciones push ni llama a ningún servicio externo por este motivo. `GET /api/v1/meta` anuncia `features.push = "off"` mientras el envío no esté implementado, valga lo que valga la variable |
+| `FOGARR_PUSH` | no | `expo` | `expo` \| `off`. `expo` usa el servicio push de Expo: **un tercero, sin acuerdo de nivel de servicio**. Con `off` el servidor no envía notificaciones push ni llama a ningún servicio externo por este motivo. `GET /api/v1/meta` anuncia el valor en `features.push`. La URL del servicio está fija en el código (sin variable que la cambie) |
 | `FOGARR_PUSH_CONTENT` | no | `generic` | `generic` (el aviso no lleva nombres, importes ni textos del usuario) \| `full` (lleva el texto real, que transita por Expo, Google y Apple) |
-| `FOGARR_PUSH_EXPO_ACCESS_TOKEN` | no | — | Solo para quien compila su propia aplicación con su propio proyecto de Expo |
+| `FOGARR_PUSH_EXPO_ACCESS_TOKEN` | no | — | Solo para quien compila su propia aplicación con su propio proyecto de Expo. **Pendiente**: hoy el servidor no la lee |
 | `FOGARR_OIDC_ISSUER`, `FOGARR_OIDC_CLIENT_ID`, `FOGARR_OIDC_CLIENT_SECRET`, `FOGARR_OIDC_AUTO_REGISTER` | no | — | SSO |
 | `FOGARR_BACKUP_CRON`, `FOGARR_BACKUP_KEEP` | no | `0 3 * * *`, `7` | Copia programada (cron de cinco campos en la zona horaria del proceso, `TZ`) y cuántas automáticas se conservan (1 a 365); `FOGARR_BACKUP_CRON=off` la desactiva y el servidor lo avisa al arrancar |
 | `FOGARR_ACTIVITY_RETENTION_DAYS` | no | `730` | |

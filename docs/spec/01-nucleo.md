@@ -209,7 +209,7 @@ Salvo indicación contraria, un requisito vale para la web y para la aplicación
 | RF-NUC-95 | **Horas de silencio** NUEVO | futuro | El usuario define un tramo horario en el que los push se retienen y se entregan al terminar |
 | RF-NUC-96 | **Sin duplicados** NUEVO | MVP | Dos llamadas a `notify()` con el mismo `dedupeKey` para el mismo destinatario producen una sola notificación (índice único). El autor de una acción no recibe la notificación de su propia acción cuando `recipients = "all"` |
 
-Estado (`docs/cambios/2026-12-09-notificaciones-en-la-web.md`): existe el canal `IN_APP` en el servidor y en la web (RF-NUC-90 y RF-NUC-96); la aplicación, push, correo y preferencias no. Precisiones de lo implementado:
+Estado (`docs/cambios/2026-12-09-notificaciones-en-la-web.md` y `docs/cambios/2026-12-10-app-notificaciones-y-push.md`): existen el canal `IN_APP` en el servidor, la web y la aplicación (RF-NUC-90 y RF-NUC-96) y el canal `PUSH` (RF-NUC-91, apartados a–d; de e, el aviso de prueba en la API y en la aplicación, no el botón de la web; f no). Correo y preferencias no. Ningún aviso push se ha entregado todavía a un móvil real: falta el proyecto de EAS con FCM y APNs. Precisiones de lo implementado:
 
 - `notify()` se llama dentro de la transacción de la escritura: si esta se deshace, la notificación no existe. Solo reciben los miembros activos con cuenta; quien no tiene acceso al módulo del aviso (RF-NUC-36) no lo recibe ni lo ve, y un módulo desactivado no avisa (RF-NUC-58).
 - Se guardan claves y parámetros; el nombre de un miembro no se guarda (se resuelve al leer). El texto se traduce al idioma de la **petición** (`Accept-Language`, que los clientes fijan con el idioma resuelto del usuario, RF-NUC-12).
@@ -217,6 +217,10 @@ Estado (`docs/cambios/2026-12-09-notificaciones-en-la-web.md`): existe el canal 
 - En la web la campana es un enlace a `/h/{id}/notifications` con el contador (no una hoja desplegable) y se refresca cada 60 segundos y al volver a la ventana (no hay tiempo real). El enlace de una notificación sale de `ref`: el `href` del descriptor para las entidades de módulo y, para las del núcleo, `member` → `/h/{id}/settings/members` y `household` → `/h/{id}/settings`; sin `ref`, la notificación no enlaza a nada.
 - La retención de 90 días la aplica el trabajo `core.maintenance.cleanup` (apartado 9.3), leídas o no.
 - Único aviso del núcleo que se emite hoy: el de RF-NUC-48. Los demás que nombra este documento (RF-NUC-27, RF-NUC-81, RF-NUC-134) dependen de servicios sin construir.
+- **Push.** `notify()` deja `pushStatus = PENDING` solo a los destinatarios con algún dispositivo vivo con *token* (el resto, `SKIPPED`) y avisa a la cola; una notificación repetida por `dedupeKey` no vuelve a enviarse. El trabajo vuelve a comprobar al enviar que el destinatario sigue activo y ve el módulo (si no, `SKIPPED`); un aviso de más de 24 h sin enviar pasa a `FAILED`. Los fallos del servicio (red, plazo, 429 y 5xx) se reintentan por notificación: 30 s × 4ⁿ⁻¹ (o `Retry-After`, si es mayor) y `FAILED` al quinto intento. Queda `SENT` si Expo acepta al menos un aviso.
+- Lo que sale hacia Expo: el *token*, el título y el cuerpo (genéricos salvo `full`; recortados a 100 y 300 caracteres), `sound`, `channelId: "default"` y `data: { notificationId, path }`. `path` es la ruta de la aplicación con identificadores opacos (`/h/{id}/…`, de `ref`), o la bandeja si no tiene; cualquier otra forma se sustituye por la bandeja. El aviso de prueba lleva `data: {}`.
+- El *token* registrado en un dispositivo se borra de cualquier otra fila (un móvil vinculado de nuevo sin desvincular antes no recibe por partida doble). Con `FOGARR_PUSH=off`, `setPushToken` y `testPush` responden 403 `FEATURE_DISABLED`; `clearPushToken` funciona siempre.
+- La aplicación pide el permiso del sistema una vez por emparejamiento, no guarda el *token* en el dispositivo y, al tocar un aviso, pide la notificación con `notificationId`, la marca leída y abre su ruta actual (si ya no existe, la bandeja; sin red, el `path` del aviso). La bandeja se abre desde la campana de la cabecera del hogar; el selector de hogares marca los que tienen notificaciones sin leer.
 
 ### 3.11 Calendario y agenda unificada
 
@@ -831,8 +835,9 @@ El núcleo **no** se suscribe por nombre a ningún evento de módulo (no puede c
 | `core.reminders.scan` | cada 5 min | Emite `core.reminder.due` |
 | `core.events.dispatch` | cada minuto | Entrega a los suscriptores los eventos que hayan quedado pendientes en `core_event_outbox` (cola parada, proceso caído tras confirmar) |
 | `event.<evento>.<módulo>` | por evento | Ejecuta la suscripción de un módulo a un evento, con reintentos |
-| `core.notifications.deliver` | por evento | Push (servicio de Expo, por lotes) y correo, con reintentos |
-| `core.notifications.receipts` | cada 15 min | Consulta los recibos de entrega de Expo y borra los *tokens* que devuelven `DeviceNotRegistered` |
+| `core.notifications.deliver` | por evento y, de respaldo, cada minuto | Push (servicio de Expo, por lotes de 100) y correo, con reintentos. Solo existe con `FOGARR_PUSH=expo`; el correo aún no |
+| `core.notifications.receipts` | cada 15 min | Consulta los recibos de entrega de Expo y borra los *tokens* que devuelven `DeviceNotRegistered`. Solo con `FOGARR_PUSH=expo` |
+| `core.notifications.testPush` | a petición | Envía el aviso de prueba de `devices.testPush` (RF-NUC-91 e). Solo con `FOGARR_PUSH=expo` |
 | `core.attachments.purge` | diario (04:30) | Huérfanos > 24 h, borrados > 30 días y restos del área temporal de subidas > 1 h |
 | `core.backup.run` | `FOGARR_BACKUP_CRON` | Volcado y rotación |
 | `core.households.expire` | diario | Aviso de efímeros vencidos |

@@ -491,6 +491,71 @@ export function removeCurrentDevice(actor: Actor, options: { now: Date; clientIp
   return removeDevice(actor, actor.deviceId, options);
 }
 
+// ------------------------------------------------------------------ *Token* push
+
+export interface PushTokenOptions {
+  /** `FOGARR_PUSH`: con `off` no se guarda ningún *token* (no se va a usar). */
+  pushEnabled: boolean;
+  now: Date;
+}
+
+/**
+ * Registra el *token* push de ESTE dispositivo (`contract.core.devices.setPushToken`,
+ * RF-NUC-91 a). Solo con credencial de dispositivo: ni la web ni una clave de API lo tocan.
+ *
+ *  - El *token* es SECRETO: se guarda para enviar y nunca se devuelve ni se registra.
+ *  - Un *token* identifica una instalación de la aplicación: si otra fila de `core_device`
+ *    (un emparejamiento anterior del mismo móvil, quizá de otra cuenta) lo tenía, se le
+ *    quita. Así ningún aviso llega dos veces ni a quien ya no usa ese móvil.
+ *  - Repetirlo con el mismo *token* es inocuo; con otro, lo sustituye (la aplicación lo
+ *    renueva cuando el sistema lo cambia).
+ */
+export async function setPushToken(actor: Actor, token: string, options: PushTokenOptions): Promise<{ pushEnabled: boolean }> {
+  if (actor.deviceId === null || actor.kind !== "user" || !actor.userId) throw new ForbiddenError("Esta petición no llega desde un dispositivo");
+  if (!options.pushEnabled) throw new FeatureDisabledError("Las notificaciones push están desactivadas en esta instancia");
+  const { deviceId, userId } = actor;
+  const { now } = options;
+  await getRootDb()
+    .transaction()
+    .execute(async (trx) => {
+      const own = await trx
+        .selectFrom("core_device")
+        .select(["id", "pushToken"])
+        .where("id", "=", deviceId)
+        .where("userId", "=", userId)
+        .where("revokedAt", "is", null)
+        .forUpdate()
+        .executeTakeFirst();
+      if (!own) throw new NotFoundError("Dispositivo no encontrado");
+      await trx
+        .updateTable("core_device")
+        .set({ pushToken: null, pushProvider: null, pushTokenUpdatedAt: null, updatedAt: now })
+        .where("pushToken", "=", token)
+        .where("id", "<>", deviceId)
+        .execute();
+      if (own.pushToken === token) return;
+      await trx.updateTable("core_device").set({ pushToken: token, pushProvider: "EXPO", pushTokenUpdatedAt: now, updatedAt: now }).where("id", "=", deviceId).execute();
+    });
+  return { pushEnabled: true };
+}
+
+/**
+ * Borra el *token* push de ESTE dispositivo (`contract.core.devices.clearPushToken`): el
+ * usuario desactiva los avisos en «Este dispositivo». Solo con credencial de dispositivo.
+ * Funciona también con `FOGARR_PUSH=off` y repetirlo es inocuo.
+ */
+export async function clearPushToken(actor: Actor, options: { now: Date }): Promise<{ pushEnabled: boolean }> {
+  if (actor.deviceId === null || actor.kind !== "user" || !actor.userId) throw new ForbiddenError("Esta petición no llega desde un dispositivo");
+  await getRootDb()
+    .updateTable("core_device")
+    .set({ pushToken: null, pushProvider: null, pushTokenUpdatedAt: null, updatedAt: options.now })
+    .where("id", "=", actor.deviceId)
+    .where("userId", "=", actor.userId)
+    .where("pushToken", "is not", null)
+    .execute();
+  return { pushEnabled: false };
+}
+
 // ------------------------------------------------------------------ Limpieza
 
 export interface DeviceCleanupResult {

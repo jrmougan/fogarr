@@ -593,6 +593,24 @@ export const deviceRemoveOutputSchema = z.object({ id: z.string(), revoked: z.li
 export type DeviceRemoveOutput = z.infer<typeof deviceRemoveOutputSchema>;
 
 /**
+ * *Token* push de Expo (`ExponentPushToken[…]` o `ExpoPushToken[…]`), RF-NUC-91 a. Es SECRETO:
+ * el servidor lo guarda para enviar y nunca lo devuelve ni lo registra.
+ */
+export const EXPO_PUSH_TOKEN_PATTERN = /^Expo(nent)?PushToken\[[A-Za-z0-9_-]{8,200}\]$/;
+
+/** `devices.setPushToken`: el *token* push de ESTE dispositivo. */
+export const pushTokenInputSchema = z.object({ token: z.string().max(256).regex(EXPO_PUSH_TOKEN_PATTERN) });
+export type PushTokenInput = z.infer<typeof pushTokenInputSchema>;
+
+/** `devices.setPushToken` y `devices.clearPushToken`: si el dispositivo queda con los avisos activados. */
+export const pushTokenOutputSchema = z.object({ pushEnabled: z.boolean() });
+export type PushTokenOutput = z.infer<typeof pushTokenOutputSchema>;
+
+/** `devices.testPush`: el aviso de prueba se ha encolado (se envía en segundo plano). */
+export const testPushOutputSchema = z.object({ queued: z.boolean() });
+export type TestPushOutput = z.infer<typeof testPushOutputSchema>;
+
+/**
  * Parámetros de `/pair?challenge=…&state=…&device=…&platform=…` (RF-NUC-153), validados
  * antes de enseñar nada. `method`, si viene, solo puede ser S256.
  */

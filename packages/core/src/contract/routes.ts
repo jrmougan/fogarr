@@ -53,12 +53,15 @@ import {
   pairingCreateInputSchema,
   passwordResetCompleteInputSchema,
   passwordResetCompleteOutputSchema,
+  pushTokenInputSchema,
+  pushTokenOutputSchema,
   registerInputSchema,
   registerOutputSchema,
   serverMetaSchema,
   setupRunInputSchema,
   setupRunOutputSchema,
   setupStatusSchema,
+  testPushOutputSchema,
 } from "./schemas";
 
 /**
@@ -66,7 +69,7 @@ import {
  * a extremo (un procedimiento del contrato sin implementar no compila en el servidor).
  *
  * TODO(core): añadir, al implementar cada servicio, el resto de procedimientos de
- * docs/spec/01-nucleo.md, apartado 5: `me.remove`, `devices.…pushToken`, `households.setType/remove/
+ * docs/spec/01-nucleo.md, apartado 5: `me.remove`, `households.setType/remove/
  * transferOwnership`, `members.leaveCheck/…ModuleAccess/setPreferences`,
  * `modules.…Settings`, `attachments.link/unlink`, `reminders`, `calendar`,
  * `notificationPreferences`, `search`, `costs`, `exports`, `sync`, `realtime`.
@@ -197,6 +200,30 @@ export const coreContract = {
       .route({ method: "DELETE", path: "/me/devices/{deviceId}", summary: "Desvincula uno de mis dispositivos" })
       .input(z.object({ deviceId: z.string().min(1).max(64) }))
       .output(deviceRemoveOutputSchema),
+    // Solo con credencial de DISPOSITIVO (RF-NUC-91 a). El *token* es secreto: no se devuelve.
+    setPushToken: base
+      .meta({ since: 18 })
+      .errors({ FEATURE_DISABLED })
+      .route({ method: "PUT", path: "/me/devices/current/push-token", summary: "Registra el token push del dispositivo que hace la petición" })
+      .input(pushTokenInputSchema)
+      .output(pushTokenOutputSchema),
+    clearPushToken: base
+      .meta({ since: 18 })
+      .route({ method: "DELETE", path: "/me/devices/current/push-token", summary: "Borra el token push del dispositivo que hace la petición" })
+      .input(z.object({}).optional())
+      .output(pushTokenOutputSchema),
+    // Sesión web o dispositivo; solo mis dispositivos (el de otra persona, 404).
+    testPush: base
+      .meta({ since: 18 })
+      .errors({ FEATURE_DISABLED, PUSH_NOT_ENABLED: { status: 409, message: "Ese dispositivo no tiene los avisos activados" } })
+      .route({
+        method: "POST",
+        path: "/me/devices/{deviceId}/test-push",
+        successStatus: 202,
+        summary: "Envía un aviso de prueba a uno de mis dispositivos (en segundo plano)",
+      })
+      .input(z.object({ deviceId: z.string().min(1).max(64) }))
+      .output(testPushOutputSchema),
   },
   // Claves de API personales (RF-NUC-140). Las tres exigen SESIÓN WEB: ni una clave ni una
   // credencial de dispositivo las gestionan. La clave de otra persona responde 404, igual

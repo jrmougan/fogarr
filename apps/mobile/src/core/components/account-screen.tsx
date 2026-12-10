@@ -5,6 +5,7 @@ import { API_REVISION } from "@fogarr/api/revision";
 import { clientIdentity } from "@/core/api";
 import { openInBrowser, useConnection, webUrl } from "@/core/auth";
 import { Button, Card, Screen, Text } from "@/ui";
+import { PushCard } from "./push-card";
 import { ServerStatusCard } from "./server-status-card";
 
 function Row({ label, value }: { label: string; value: string }) {
@@ -18,7 +19,7 @@ function Row({ label, value }: { label: string; value: string }) {
 
 /**
  * Cuenta en la aplicación (`/account`, primer corte): quién está conectado, «Este
- * dispositivo» (servidor, versión) y «Desvincular este dispositivo» (RF-NUC-156). El resto
+ * dispositivo» (servidor, versión), sus avisos push y «Desvincular este dispositivo» (RF-NUC-156). El resto
  * de la cuenta se abre en la web.
  */
 export default function AccountScreen() {
@@ -61,6 +62,7 @@ export default function AccountScreen() {
         <Row label={t("core.app.appVersion")} value={`${identity.version}${identity.build ? ` (${identity.build})` : ""}`} />
         <Row label={t("core.server.apiRevision")} value={`r${API_REVISION}`} />
       </Card>
+      <PushCard />
       <ServerStatusCard />
       <Button
         disabled={busy}

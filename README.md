@@ -99,7 +99,10 @@ código (unos 229 MB sin comprimir).
 configures, con una excepción prevista: las notificaciones push de la aplicación móvil
 (`FOGARR_PUSH=expo`, valor por defecto) se envían a través del servicio push de Expo, un
 tercero sin garantía ni acuerdo de nivel de servicio que las entrega a Google y Apple.
-`FOGARR_PUSH=off` lo evita. Hoy el servidor todavía no envía avisos push.
+`FOGARR_PUSH=off` lo evita. Solo viajan el token del dispositivo, un título y un cuerpo
+genéricos («Gastos · Tienes un aviso nuevo») y un identificador opaco; con
+`FOGARR_PUSH_CONTENT=full`, el texto real. Hasta que exista la aplicación publicada (con su
+proyecto de Expo, FCM y APNs) ningún móvil recibe avisos push.
 
 **Contraseña olvidada.** El servidor no envía correo. Quien administra la instalación
 genera en el servidor un enlace de un solo uso, válido una hora, y se lo entrega a esa

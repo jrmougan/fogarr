@@ -179,7 +179,9 @@ describe("RF-NUC-01 (validación): el entorno se valida al arrancar", () => {
 
 describe("getPublicConfig", () => {
   it("funciona sin las variables obligatorias", () => {
-    expect(getPublicConfig({})).toMatchObject({ instanceName: "fogarr", push: "off", ocrEnabled: false });
+    expect(getPublicConfig({})).toMatchObject({ instanceName: "fogarr", push: "expo", ocrEnabled: false });
+    // RF-NUC-91: `FOGARR_PUSH=off` se anuncia tal cual.
+    expect(getPublicConfig({ FOGARR_PUSH: "off" })).toMatchObject({ push: "off" });
     expect(getPublicConfig({ FOGARR_INSTANCE_NAME: "Casa", FOGARR_OCR_PROVIDER: "gemini" })).toMatchObject({
       instanceName: "Casa",
       ocrEnabled: true,

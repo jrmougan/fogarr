@@ -348,6 +348,8 @@ export interface CoreNotification {
   householdId: string;
   id: string;
   params: Generated<Json>;
+  pushAttempts: Generated<number>;
+  pushNextAttemptAt: Timestamp | null;
   pushStatus: Generated<CoreDeliveryStatus>;
   readAt: Timestamp | null;
   recipientMemberId: string;
@@ -365,6 +367,12 @@ export interface CoreNotificationPreference {
   id: string;
   scope: string;
   userId: string;
+}
+
+export interface CorePushTicket {
+  createdAt: Generated<Timestamp>;
+  deviceId: string;
+  id: string;
 }
 
 export interface CoreRateLimit {
@@ -857,6 +865,7 @@ export interface DB {
   core_member_module_access: CoreMemberModuleAccess;
   core_notification: CoreNotification;
   core_notification_preference: CoreNotificationPreference;
+  core_push_ticket: CorePushTicket;
   core_rate_limit: CoreRateLimit;
   core_reminder: CoreReminder;
   core_reminder_assignee: CoreReminderAssignee;
