@@ -44,6 +44,7 @@ import {
   recurringSeriesListSchema,
   recurringSeriesSchema,
   removedSchema,
+  settlementConfirmInputSchema,
   settlementCreateInputSchema,
   settlementListInputSchema,
   settlementListSchema,
@@ -132,6 +133,8 @@ const SETTLEMENT_INPUT_ERRORS = {
 
 const SETTLEMENT_NOT_PENDING = { status: 409, message: "La liquidación ya está resuelta" } as const;
 const SETTLEMENT_NOT_CONFIRMED = { status: 409, message: "Solo se puede anular una liquidación confirmada" } as const;
+/** La liquidación cambió desde la versión que el cliente vio (`expectedUpdatedAt`; revisión 21). */
+const SETTLEMENT_CONFLICT = { status: 409, message: "La liquidación ha cambiado desde que se cargó" } as const;
 const EXPENSE_CONFLICT = { status: 409, message: "El gasto ha cambiado desde que se cargó" } as const;
 const RECEIPT_CONFLICT = { status: 409, message: "El gasto ya tiene otra imagen de ticket" } as const;
 
@@ -219,7 +222,9 @@ export const expensesContract = {
       .output(balancesSchema),
   },
   // Ninguna es `offline`: declarar, confirmar o anular un pago tiene efectos que las dos
-  // partes deben ver al momento. Las acciones son de intención, no de alternancia.
+  // partes deben ver al momento. Las acciones son de intención, no de alternancia. Desde la
+  // revisión 21, `create` admite el `id` del cliente (reintentar no duplica el pago) y
+  // `update`, `confirm` y `reject`, la versión vista (`expectedUpdatedAt`).
   settlements: {
     list: base
       .meta({ module: "expenses", permission: "expenses.settlement.read", since: 13 })
@@ -229,7 +234,7 @@ export const expensesContract = {
     // Como deudor o receptor propios; entre terceros el servicio exige `expenses.settlement.manage`.
     create: base
       .meta({ module: "expenses", permission: "expenses.settlement.create", since: 13 })
-      .errors(SETTLEMENT_INPUT_ERRORS)
+      .errors({ ...SETTLEMENT_INPUT_ERRORS, INVALID_ID: EXPENSE_INPUT_ERRORS.INVALID_ID })
       .route({ method: "POST", path: householdRoute("/expenses/settlements"), successStatus: 201, summary: "Declara un pago entre dos miembros" })
       .input(householdParams.extend(settlementCreateInputSchema.shape))
       .output(settlementSchema),
@@ -241,20 +246,20 @@ export const expensesContract = {
     // El deudor, quien la registró o `expenses.settlement.manage` (lo comprueba el servicio).
     update: base
       .meta({ module: "expenses", permission: "expenses.settlement.create", since: 13 })
-      .errors({ ...SETTLEMENT_INPUT_ERRORS, SETTLEMENT_NOT_PENDING })
+      .errors({ ...SETTLEMENT_INPUT_ERRORS, SETTLEMENT_NOT_PENDING, SETTLEMENT_CONFLICT })
       .route({ method: "PATCH", path: householdRoute("/expenses/settlements/{settlementId}"), summary: "Cambia importe, fecha, método o nota de un pago pendiente" })
       .input(settlementParams.extend(settlementUpdateInputSchema.shape))
       .output(settlementSchema),
     // El receptor, o `expenses.settlement.manage` si el receptor no puede actuar.
     confirm: base
       .meta({ module: "expenses", permission: "expenses.settlement.confirm", since: 13 })
-      .errors({ SETTLEMENT_NOT_PENDING })
+      .errors({ SETTLEMENT_NOT_PENDING, SETTLEMENT_CONFLICT })
       .route({ method: "POST", path: householdRoute("/expenses/settlements/{settlementId}/confirm"), summary: "Confirma un pago pendiente y lo lleva al saldo" })
-      .input(settlementParams)
+      .input(settlementParams.extend(settlementConfirmInputSchema.shape))
       .output(settlementSchema),
     reject: base
       .meta({ module: "expenses", permission: "expenses.settlement.confirm", since: 13 })
-      .errors({ SETTLEMENT_NOT_PENDING, INVALID_REASON: unprocessable("El motivo no puede pasar de 500 caracteres") })
+      .errors({ SETTLEMENT_NOT_PENDING, SETTLEMENT_CONFLICT, INVALID_REASON: unprocessable("El motivo no puede pasar de 500 caracteres") })
       .route({ method: "POST", path: householdRoute("/expenses/settlements/{settlementId}/reject"), summary: "Rechaza un pago pendiente, con un motivo opcional" })
       .input(settlementParams.extend(settlementRejectInputSchema.shape))
       .output(settlementSchema),

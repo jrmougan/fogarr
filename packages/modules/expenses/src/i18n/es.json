@@ -112,6 +112,7 @@
       "SETTLEMENT_MEMBER_INVALID": "Quien paga y quien cobra deben ser miembros del hogar",
       "SETTLEMENT_NOT_PENDING": "Este pago ya está resuelto",
       "SETTLEMENT_NOT_CONFIRMED": "Solo se puede anular un pago confirmado",
+      "SETTLEMENT_CONFLICT": "Este pago ha cambiado mientras lo mirabas. Revisa el importe y los datos actualizados antes de volver a intentarlo",
       "SPLIT_NEGATIVE": "Con ese importe y esas líneas a alguien le saldría una parte negativa. Revisa el importe o los descuentos",
       "RECEIPT_LINES_INVALID": "El desglose del ticket no es válido",
       "RECEIPT_ASSIGNEE_INVALID": "Una línea está asignada a alguien que no participa en el gasto",
@@ -347,6 +348,10 @@
         "title": "Pago por confirmar",
         "body": "{name} dice que te ha pagado {amount}"
       },
+      "settlementUpdated": {
+        "title": "Pago corregido",
+        "body": "{name} ha corregido el pago que dice haberte hecho: ahora son {amount}"
+      },
       "settlementConfirmed": {
         "title": "Pago confirmado",
         "body": "{name} ha confirmado tu pago de {amount}"
@@ -405,6 +410,7 @@
       "samePerson": "Quien paga y quien cobra deben ser personas distintas",
       "save": "Registrar pago",
       "saveEdit": "Guardar cambios",
+      "reload": "Volver a cargar",
       "edit": "Cambiar",
       "confirm": "Confirmar",
       "reject": "Rechazar",

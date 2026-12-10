@@ -1,7 +1,7 @@
-import { ForbiddenError, NotFoundError, PolicyError, type EntityRef } from "@fogarr/core/kernel";
+import { ConflictError, ForbiddenError, NotFoundError, PolicyError, type EntityRef } from "@fogarr/core/kernel";
 import type { Page } from "@fogarr/core/contract";
 import { isPlainDate, todayIn } from "@fogarr/core/lib/dates";
-import { createId } from "@fogarr/core/lib/ids";
+import { createId, isClientId } from "@fogarr/core/lib/ids";
 import { formatMoney } from "@fogarr/core/lib/money";
 import { latestExpenseDate } from "@fogarr/module-expenses/domain/policy";
 import {
@@ -17,13 +17,13 @@ import {
   type SettlementStatus,
 } from "@fogarr/module-expenses/domain/settlements";
 import { MAX_AMOUNT_CENTS } from "@fogarr/module-expenses/domain/splits";
-import type { Settlement, SettlementCreateInput, SettlementListInput, SettlementRejectInput, SettlementUpdateInput } from "@fogarr/module-expenses/domain/types";
+import type { Settlement, SettlementConfirmInput, SettlementCreateInput, SettlementListInput, SettlementRejectInput, SettlementUpdateInput } from "@fogarr/module-expenses/domain/types";
 import { instantFromDb, keysetPage, toPage, type TenantDb } from "@/core/db";
 import { emit, type ActivityChanges } from "@/core/events";
 import type { HouseholdContext } from "@/core/kernel";
 import { notify } from "@/core/notifications";
 import { requirePermission } from "@/core/permissions";
-import { ExpenseInputError } from "./errors";
+import { ExpenseInputError, isUniqueViolation } from "./errors";
 import { publishSettlementLedger } from "./ledger";
 import { loadMembers, type HouseholdMember } from "./members";
 import { readSettings } from "./settings.service";
@@ -203,19 +203,26 @@ function noticeParams(ctx: HouseholdContext, memberId: string, row: { amountCent
   return { name: { member: memberId }, amount: formatMoney(row.amountCents, row.currency, ctx.household.locale) };
 }
 
-/** «{nombre} dice que te ha pagado {importe}», al receptor. Quien actúa nunca se avisa a sí mismo. */
-async function notifyRequested(ctx: HouseholdContext, tx: TenantDb, row: SettlementRow): Promise<void> {
+/**
+ * «{nombre} dice que te ha pagado {importe}», al receptor. Quien actúa nunca se avisa a sí
+ * mismo. Al editar una pendiente (`edited`), «Pago corregido» con el importe nuevo: el
+ * receptor no debe confirmar un importe que no ha visto (RF-GAS-39 CA4). Cada versión lleva
+ * su propia clave de deduplicación (`…:requested:<updatedAt>`); la del alta sigue siendo
+ * `…:requested`.
+ */
+async function notifyRequested(ctx: HouseholdContext, tx: TenantDb, row: SettlementRow, edited = false): Promise<void> {
   if (row.toMemberId === ctx.member.id) return;
+  const key = edited ? "settlementUpdated" : "settlementRequested";
   await notify(
     ctx,
     {
       type: "expenses.settlement.requested",
       recipients: [row.toMemberId],
-      titleKey: "expenses.notifications.settlementRequested.title",
-      bodyKey: "expenses.notifications.settlementRequested.body",
+      titleKey: `expenses.notifications.${key}.title`,
+      bodyKey: `expenses.notifications.${key}.body`,
       params: noticeParams(ctx, row.fromMemberId, row),
       ref: settlementRef(row.id),
-      dedupeKey: `expenses.settlement:${row.id}:requested`,
+      dedupeKey: edited ? `expenses.settlement:${row.id}:requested:${row.updatedAt.toISOString()}` : `expenses.settlement:${row.id}:requested`,
     },
     { tx },
   );
@@ -243,6 +250,39 @@ async function notifyResolved(ctx: HouseholdContext, tx: TenantDb, row: Settleme
 
 const summaryParams = (row: { fromMemberId: string; toMemberId: string }) => ({ from: { member: row.fromMemberId }, to: { member: row.toMemberId } });
 
+// ---------------------------------------------------------------------------------------
+// Idempotencia del alta y control de versión (RF-GAS-37 CA6, RF-GAS-38 CA5, RF-GAS-39 CA4)
+
+/**
+ * ¿Es la misma alta que ya se guardó? Se compara lo que la petición dice de forma explícita,
+ * como en los gastos (RF-GAS-01 CA6): lo que dejó al valor por defecto (deudor, fecha,
+ * método) no cuenta, porque el valor por defecto puede cambiar entre el primer envío y el
+ * reenvío. El estado no cuenta: un reintento devuelve la liquidación tal como esté ahora
+ * (confirmada, rechazada…), pero si se editó y su contenido ya no coincide, es un conflicto.
+ */
+function sameCreation(existing: SettlementRow, input: SettlementCreateInput): boolean {
+  if (existing.toMemberId !== input.toMemberId || existing.amountCents !== input.amountCents) return false;
+  if (input.fromMemberId !== undefined && existing.fromMemberId !== input.fromMemberId) return false;
+  if (input.date !== undefined && existing.date !== input.date) return false;
+  if (input.method !== undefined && existing.method !== input.method) return false;
+  if (input.note !== undefined && existing.note !== (input.note?.trim() || null)) return false;
+  return true;
+}
+
+const idReused = () => new ConflictError("Ya existe una liquidación con ese identificador y otro contenido", { reason: "settlement-id-reused" });
+
+/**
+ * Si el cliente dice qué versión vio (`expectedUpdatedAt`) y la liquidación ha cambiado desde
+ * entonces, 409 `SETTLEMENT_CONFLICT` con la versión actual. Un valor que no es una fecha
+ * nunca coincide.
+ */
+function assertVersion(row: SettlementRow, expectedUpdatedAt: string | undefined): void {
+  if (expectedUpdatedAt === undefined) return;
+  if (new Date(expectedUpdatedAt).getTime() !== row.updatedAt.getTime()) {
+    throw new PolicyError("SETTLEMENT_CONFLICT", "La liquidación ha cambiado desde que se cargó", { updatedAt: instantFromDb(row.updatedAt) });
+  }
+}
+
 async function reload(ctx: HouseholdContext, tx: TenantDb, id: string, members: ReadonlyMap<string, HouseholdMember>): Promise<Settlement> {
   const row = await findSettlement(tx, id);
   if (!row) throw new Error("La liquidación recién escrita no aparece");
@@ -257,9 +297,15 @@ async function reload(ctx: HouseholdContext, tx: TenantDb, id: string, members: 
  * entre otros dos miembros exige `expenses.settlement.manage`. Nace `PENDING` y no mueve el
  * saldo, salvo que lo registre el receptor («Me han pagado») o un administrador en nombre de
  * un receptor que no puede actuar: entonces nace `CONFIRMED` y publica su asiento.
+ *
+ * Con `id` de cliente (CA6), reenviar la misma alta devuelve la liquidación ya guardada sin
+ * escribir nada más (ni otra fila, ni otro asiento, ni otro aviso): un reintento de «Me han
+ * pagado» tras perder la respuesta no descuenta el pago dos veces. Un `id` ya usado para
+ * otra cosa, 409 `CONFLICT`.
  */
 export async function createSettlement(ctx: HouseholdContext, input: SettlementCreateInput): Promise<Settlement> {
   requirePermission(ctx, "expenses.settlement.create");
+  if (input.id !== undefined && !isClientId(input.id)) throw new ExpenseInputError("INVALID_ID", "El identificador de cliente no es un cuid2");
   const fromMemberId = input.fromMemberId ?? ctx.member.id;
   const toMemberId = input.toMemberId;
   if (fromMemberId === toMemberId) throw new ExpenseInputError("SETTLEMENT_SELF", "No se puede saldar con uno mismo");
@@ -267,57 +313,89 @@ export async function createSettlement(ctx: HouseholdContext, input: SettlementC
   const date = input.date === undefined ? todayIn(ctx.household.timezone, ctx.now) : validDate(ctx, input.date);
   const note = validText(input.note, "INVALID_NOTE");
 
-  return ctx.db.transaction(async (tx) => {
-    const members = await membersById(tx);
-    // Deudor y receptor son miembros de ESTE hogar, sigan en él o no (un ex miembro con saldo
-    // pendiente se puede saldar). Un miembro de otro hogar no existe aquí.
-    if (!members.has(fromMemberId) || !members.has(toMemberId)) throw new ExpenseInputError("SETTLEMENT_MEMBER_INVALID", "Quien paga y quien cobra deben ser miembros del hogar");
-    const actor = actorOf(ctx);
-    if (!canCreateSettlement(actor, { fromMemberId, toMemberId })) requirePermission(ctx, "expenses.settlement.manage");
+  /** La liquidación que ya existe con ese `id` de cliente, si es la misma alta; si es otra cosa, 409. */
+  const existingCreation = async (db: TenantDb): Promise<Settlement | null> => {
+    if (input.id === undefined) return null;
+    const row = await findSettlement(db, input.id);
+    if (!row) return null;
+    if (!sameCreation(row, input)) throw idReused();
+    return toSettlement(ctx, row, await membersById(db));
+  };
 
-    const enabled = (await readSettings(ctx, tx)).settlementMethods;
-    const method = input.method === undefined ? defaultMethod(enabled) : validMethod(input.method, enabled);
-    const status = initialSettlementStatus(actor, { fromMemberId, toMemberId, receiver: partyOf(members, toMemberId) });
-    const confirmed = status === "CONFIRMED";
-    const id = createId();
-    await tx
-      .insertInto("expenses_settlement")
-      .values({
-        id,
-        fromMemberId,
-        toMemberId,
-        amountCents,
-        currency: ctx.household.currency,
-        date,
-        method,
-        status,
-        note,
-        createdByMemberId: ctx.member.id,
-        resolvedByMemberId: confirmed ? ctx.member.id : null,
-        resolvedAt: confirmed ? ctx.now : null,
-        createdAt: ctx.now,
-        updatedAt: ctx.now,
-      })
-      .execute();
-    const row = await findSettlement(tx, id);
-    if (!row) throw new Error("La liquidación recién escrita no aparece");
+  try {
+    return await ctx.db.transaction(async (tx) => {
+      const repeated = await existingCreation(tx);
+      return repeated ?? (await insertSettlement(ctx, tx, input, { fromMemberId, toMemberId, amountCents, date, note }));
+    });
+  } catch (error) {
+    // Dos envíos simultáneos de la misma alta: el segundo choca con la clave primaria. Si es
+    // la misma alta, se devuelve la que ganó; un `id` que ya usa otra cosa (u otro hogar, que
+    // aquí no se ve) es un conflicto.
+    if (!isUniqueViolation(error, "expenses_settlement_pkey")) throw error;
+    const repeated = await existingCreation(ctx.db);
+    if (repeated) return repeated;
+    throw idReused();
+  }
+}
 
-    await emit(ctx, "expenses.settlement.requested", { settlementId: id, fromMemberId, toMemberId, amountCents }, { tx, ref: settlementRef(id), summaryParams: summaryParams(row) });
-    if (confirmed) {
-      await publishSettlementLedger(tx, row, "confirm", ctx.now);
-      await emit(ctx, "expenses.settlement.confirmed", { settlementId: id }, { tx, ref: settlementRef(id), summaryParams: summaryParams(row), changes: { status: { from: null, to: "CONFIRMED" } } });
-      await notifyResolved(ctx, tx, row, "confirmed");
-    } else {
-      await notifyRequested(ctx, tx, row);
-    }
-    return toSettlement(ctx, row, members);
-  });
+/** Escribe un alta ya validada: fila, evento, asiento si nace confirmada y aviso, en la transacción `tx`. */
+async function insertSettlement(
+  ctx: HouseholdContext,
+  tx: TenantDb,
+  input: SettlementCreateInput,
+  { fromMemberId, toMemberId, amountCents, date, note }: { fromMemberId: string; toMemberId: string; amountCents: number; date: string; note: string | null },
+): Promise<Settlement> {
+  const members = await membersById(tx);
+  // Deudor y receptor son miembros de ESTE hogar, sigan en él o no (un ex miembro con saldo
+  // pendiente se puede saldar). Un miembro de otro hogar no existe aquí.
+  if (!members.has(fromMemberId) || !members.has(toMemberId)) throw new ExpenseInputError("SETTLEMENT_MEMBER_INVALID", "Quien paga y quien cobra deben ser miembros del hogar");
+  const actor = actorOf(ctx);
+  if (!canCreateSettlement(actor, { fromMemberId, toMemberId })) requirePermission(ctx, "expenses.settlement.manage");
+
+  const enabled = (await readSettings(ctx, tx)).settlementMethods;
+  const method = input.method === undefined ? defaultMethod(enabled) : validMethod(input.method, enabled);
+  const status = initialSettlementStatus(actor, { fromMemberId, toMemberId, receiver: partyOf(members, toMemberId) });
+  const confirmed = status === "CONFIRMED";
+  const id = input.id ?? createId();
+  await tx
+    .insertInto("expenses_settlement")
+    .values({
+      id,
+      fromMemberId,
+      toMemberId,
+      amountCents,
+      currency: ctx.household.currency,
+      date,
+      method,
+      status,
+      note,
+      createdByMemberId: ctx.member.id,
+      resolvedByMemberId: confirmed ? ctx.member.id : null,
+      resolvedAt: confirmed ? ctx.now : null,
+      createdAt: ctx.now,
+      updatedAt: ctx.now,
+    })
+    .execute();
+  const row = await findSettlement(tx, id);
+  if (!row) throw new Error("La liquidación recién escrita no aparece");
+
+  await emit(ctx, "expenses.settlement.requested", { settlementId: id, fromMemberId, toMemberId, amountCents }, { tx, ref: settlementRef(id), summaryParams: summaryParams(row) });
+  if (confirmed) {
+    await publishSettlementLedger(tx, row, "confirm", ctx.now);
+    await emit(ctx, "expenses.settlement.confirmed", { settlementId: id }, { tx, ref: settlementRef(id), summaryParams: summaryParams(row), changes: { status: { from: null, to: "CONFIRMED" } } });
+    await notifyResolved(ctx, tx, row, "confirmed");
+  } else {
+    await notifyRequested(ctx, tx, row);
+  }
+  return toSettlement(ctx, row, members);
 }
 
 /**
  * Edita una pendiente (RF-GAS-39): importe, fecha, método y nota. Pueden el deudor, quien la
  * registró y quien tenga `expenses.settlement.manage`; el receptor no la edita. Resuelta ya,
- * 409 `SETTLEMENT_NOT_PENDING`.
+ * 409 `SETTLEMENT_NOT_PENDING`; cambiada desde la versión que el cliente vio, 409
+ * `SETTLEMENT_CONFLICT` (CA4). Si algo cambia, el receptor recibe otro aviso con el importe
+ * vigente (CA4): no debe confirmar un importe que no ha visto.
  */
 export async function updateSettlement(ctx: HouseholdContext, input: SettlementUpdateInput & { settlementId: string }): Promise<Settlement> {
   requirePermission(ctx, "expenses.settlement.create");
@@ -327,6 +405,7 @@ export async function updateSettlement(ctx: HouseholdContext, input: SettlementU
     const members = await membersById(tx);
     assertAllowed(ctx, row, members, "PENDING", "update");
     if (row.status !== "PENDING") throw notPending();
+    assertVersion(row, input.expectedUpdatedAt);
 
     const amountCents = input.amountCents === undefined ? row.amountCents : validAmount(input.amountCents);
     const date = input.date === undefined || input.date === row.date ? row.date : validDate(ctx, input.date);
@@ -351,7 +430,10 @@ export async function updateSettlement(ctx: HouseholdContext, input: SettlementU
       .executeTakeFirst();
     if (updated.numUpdatedRows === 0n) throw notPending();
     await emit(ctx, "expenses.settlement.updated", { settlementId: row.id }, { tx, ref: settlementRef(row.id), summaryParams: summaryParams(row), changes });
-    return reload(ctx, tx, row.id, members);
+    const fresh = await findSettlement(tx, row.id);
+    if (!fresh) throw new Error("La liquidación recién escrita no aparece");
+    await notifyRequested(ctx, tx, fresh, true);
+    return toSettlement(ctx, fresh, members);
   });
 }
 
@@ -383,6 +465,8 @@ async function transition(
     to: SettlementStatus;
     event: "expenses.settlement.confirmed" | "expenses.settlement.rejected" | "expenses.settlement.cancelled" | "expenses.settlement.voided";
     rejectionReason?: string | null;
+    /** Versión que el cliente vio; solo se compara si la liquidación sigue en el estado de partida. */
+    expectedUpdatedAt?: string | undefined;
     conflict: () => PolicyError;
     effect?: (tx: TenantDb, row: SettlementRow) => Promise<void>;
   },
@@ -393,6 +477,9 @@ async function transition(
     if (!row) throw new NotFoundError("Liquidación no encontrada");
     const members = await membersById(tx);
     assertAllowed(ctx, row, members, options.from, options.action);
+    // Ya resuelta, manda «ya no está pendiente» (lo responde la actualización condicional);
+    // si sigue pendiente pero ha cambiado desde lo que vio el cliente, conflicto de versión.
+    if (row.status === options.from) assertVersion(row, options.expectedUpdatedAt);
 
     const updated = await tx
       .updateTable("expenses_settlement")
@@ -419,15 +506,17 @@ async function transition(
 /**
  * Confirma una pendiente (RF-GAS-38): solo el receptor, o un administrador si el receptor no
  * tiene cuenta o ya no está en el hogar (RF-GAS-41). Publica el asiento: deudor `+importe`,
- * receptor `−importe`.
+ * receptor `−importe`. Con `expectedUpdatedAt`, solo si es la versión que el receptor vio
+ * (CA5): no se confirma un importe que ha cambiado mientras tanto.
  */
-export function confirmSettlement(ctx: HouseholdContext, input: { settlementId: string }): Promise<Settlement> {
+export function confirmSettlement(ctx: HouseholdContext, input: SettlementConfirmInput & { settlementId: string }): Promise<Settlement> {
   return transition(ctx, input.settlementId, {
     permission: "expenses.settlement.confirm",
     action: "confirm",
     from: "PENDING",
     to: "CONFIRMED",
     event: "expenses.settlement.confirmed",
+    expectedUpdatedAt: input.expectedUpdatedAt,
     conflict: notPending,
     effect: async (tx, row) => {
       await publishSettlementLedger(tx, row, "confirm", ctx.now);
@@ -446,6 +535,7 @@ export function rejectSettlement(ctx: HouseholdContext, input: SettlementRejectI
     to: "REJECTED",
     event: "expenses.settlement.rejected",
     rejectionReason,
+    expectedUpdatedAt: input.expectedUpdatedAt,
     conflict: notPending,
     effect: (tx, row) => notifyResolved(ctx, tx, row, "rejected"),
   });

@@ -2,14 +2,15 @@ import { useState } from "react";
 import { useTranslations } from "use-intl";
 import { useHousehold } from "@fogarr/core/client";
 import { todayIn } from "@fogarr/core/lib/dates";
+import { createId } from "@fogarr/core/lib/ids";
 import { useExpensesSettings } from "@fogarr/module-expenses/client/use-settings";
-import { useSettlementActions } from "@fogarr/module-expenses/client/use-settlements";
+import { isSettlementConflict, useSettlementActions } from "@fogarr/module-expenses/client/use-settlements";
 import { formatAmountInput, parseAmount } from "@fogarr/module-expenses/domain/split-draft";
 import { MAX_AMOUNT_CENTS } from "@fogarr/module-expenses/domain/splits";
 import type { Settlement } from "@fogarr/module-expenses/domain/types";
 import { errorText } from "@/core/api";
 import { can, type HouseholdView } from "@/core/household";
-import { ConfirmDialog, SelectField, TextField } from "@/ui";
+import { Button, ConfirmDialog, SelectField, TextField } from "@/ui";
 import { useMoney } from "./use-money";
 
 export interface SettlementPerson {
@@ -35,8 +36,28 @@ export interface SettlementDraft {
  * liquidaciones solo declara pagos en los que es una de las dos partes; el servidor decide
  * si el pago nace pendiente o confirmado. Si la API falla, el error se queda a la vista y
  * el diálogo no se cierra (RF-GAS-37 CA4).
+ *
+ * Reintentos sin duplicar (RF-GAS-37 CA6): el `id` del pago se genera al abrir el diálogo y
+ * es el mismo en cada «Registrar pago», así que un reintento tras perder la respuesta
+ * devuelve el pago ya registrado. Al cambiar uno pendiente se envía la versión que se abrió
+ * (RF-GAS-39 CA4): si otro lo cambió entretanto, el servidor responde 409
+ * `SETTLEMENT_CONFLICT` y «Volver a cargar» rehace el formulario con los datos al día.
  */
-export function SettlementDialog({ household, people, currency, draft, onClose }: { household: HouseholdView; people: readonly SettlementPerson[]; currency: string; draft: SettlementDraft; onClose(): void }) {
+export function SettlementDialog(props: SettlementDialogProps) {
+  // Cada «Volver a cargar» monta el formulario de nuevo con la liquidación recién leída.
+  const [generation, setGeneration] = useState(0);
+  return <SettlementDialogBody key={generation} {...props} onReload={() => setGeneration((value) => value + 1)} />;
+}
+
+interface SettlementDialogProps {
+  household: HouseholdView;
+  people: readonly SettlementPerson[];
+  currency: string;
+  draft: SettlementDraft;
+  onClose(): void;
+}
+
+function SettlementDialogBody({ household, people, currency, draft, onClose, onReload }: SettlementDialogProps & { onReload(): void }) {
   const t = useTranslations();
   const { decimal } = useMoney();
   const info = useHousehold(household.id);
@@ -46,6 +67,9 @@ export function SettlementDialog({ household, people, currency, draft, onClose }
   const mutation = editing ? actions.update : actions.create;
   const me = household.member.id;
   const manages = can(household, "expenses.settlement.manage");
+  // Fijados al abrir: el `id` del alta (igual en cada reintento) y la versión que se edita.
+  const [clientId] = useState(createId);
+  const [loadedVersion] = useState(editing?.updatedAt);
 
   const [from, setFrom] = useState(editing?.fromMemberId ?? draft.fromMemberId ?? (draft.mode === "pay" ? me : ""));
   const [to, setTo] = useState(editing?.toMemberId ?? draft.toMemberId ?? (draft.mode === "received" ? me : ""));
@@ -81,8 +105,8 @@ export function SettlementDialog({ household, people, currency, draft, onClose }
   function submit(): void {
     if (!ready || amountCents === null) return;
     const common = { householdId: household.id, amountCents, date: chosenDate, method: chosenMethod, note: note.trim() || null };
-    if (editing) actions.update.mutate({ ...common, settlementId: editing.id }, { onSuccess: onClose });
-    else actions.create.mutate({ ...common, fromMemberId: from, toMemberId: to }, { onSuccess: onClose });
+    if (editing) actions.update.mutate({ ...common, settlementId: editing.id, ...(loadedVersion ? { expectedUpdatedAt: loadedVersion } : {}) }, { onSuccess: onClose });
+    else actions.create.mutate({ ...common, id: clientId, fromMemberId: from, toMemberId: to }, { onSuccess: onClose });
   }
 
   return (
@@ -112,6 +136,11 @@ export function SettlementDialog({ household, people, currency, draft, onClose }
           <p role="alert" className="text-sm text-danger" data-testid="settlement-error">
             {errorText(mutation.error) ?? t("core.server.unreachable")}
           </p>
+        ) : null}
+        {editing && isSettlementConflict(mutation.error) ? (
+          <Button variant="secondary" className="self-start" onClick={onReload} data-testid="settlement-reload">
+            {t("expenses.settlements.reload")}
+          </Button>
         ) : null}
       </div>
     </ConfirmDialog>

@@ -96,6 +96,11 @@ export type Settlement = z.infer<typeof settlementSchema>;
  * forma se valida aquí; el contenido, en el servicio, con un código por causa.
  */
 export const settlementCreateInputSchema = z.object({
+  /**
+   * @since 21 cuid2 generado por el cliente al abrir el formulario (RF-GAS-37 CA6): reenviar
+   * la misma alta devuelve la liquidación que ya existe; con otro contenido, 409 `CONFLICT`.
+   */
+  id: idSchema.optional(),
   fromMemberId: idSchema.optional(),
   toMemberId: idSchema,
   amountCents: z.number(),
@@ -105,11 +110,31 @@ export const settlementCreateInputSchema = z.object({
 });
 export type SettlementCreateInput = z.infer<typeof settlementCreateInputSchema>;
 
+/**
+ * Versión que el cliente vio (el `updatedAt` cargado). Si la liquidación ha cambiado desde
+ * entonces, 409 `SETTLEMENT_CONFLICT` (RF-GAS-38 CA5, RF-GAS-39 CA4).
+ */
+const expectedUpdatedAtSchema = z.string().max(64).optional();
+
 /** Editar una pendiente (RF-GAS-39): importe, fecha, método y nota. */
-export const settlementUpdateInputSchema = settlementCreateInputSchema.omit({ fromMemberId: true, toMemberId: true }).partial();
+export const settlementUpdateInputSchema = settlementCreateInputSchema.omit({ id: true, fromMemberId: true, toMemberId: true }).partial().extend({
+  /** @since 21 */
+  expectedUpdatedAt: expectedUpdatedAtSchema,
+});
 export type SettlementUpdateInput = z.infer<typeof settlementUpdateInputSchema>;
 
-export const settlementRejectInputSchema = z.object({ reason: z.string().max(5000).nullable().optional() });
+/** Confirmar una pendiente (RF-GAS-38). */
+export const settlementConfirmInputSchema = z.object({
+  /** @since 21 */
+  expectedUpdatedAt: expectedUpdatedAtSchema,
+});
+export type SettlementConfirmInput = z.infer<typeof settlementConfirmInputSchema>;
+
+export const settlementRejectInputSchema = z.object({
+  reason: z.string().max(5000).nullable().optional(),
+  /** @since 21 */
+  expectedUpdatedAt: expectedUpdatedAtSchema,
+});
 export type SettlementRejectInput = z.infer<typeof settlementRejectInputSchema>;
 
 /** En la URL, uno o varios estados separados por comas. */

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useTranslations } from "use-intl";
-import { useSettlementActions } from "@fogarr/module-expenses/client/use-settlements";
+import { isSettlementConflict, useSettlementActions } from "@fogarr/module-expenses/client/use-settlements";
 import type { Settlement } from "@fogarr/module-expenses/domain/types";
 import { errorText } from "@/core/api";
 import { Button, ConfirmDialog, TextField } from "@/ui";
@@ -12,12 +12,20 @@ type Asking = "reject" | "cancel" | "void" | null;
  * confirmar o rechazar (con motivo opcional) una pendiente, cancelarla o anular una
  * confirmada. Rechazar, cancelar y anular piden confirmación. `only` limita los botones
  * (el widget y la lista de pendientes enseñan solo confirmar y rechazar).
+ *
+ * Confirmar y rechazar envían la versión que se está viendo (RF-GAS-38 CA5): «Confirmar», la
+ * de la liquidación pintada al pulsar; «Rechazar», la que había al abrir la pregunta. Si el
+ * pago cambió entretanto, el servidor responde 409 `SETTLEMENT_CONFLICT`, el hook vuelve a
+ * leerlo y el aviso pide revisarlo antes de repetir.
  */
 export function SettlementActions({ householdId, settlement, only, onEdit }: { householdId: string; settlement: Settlement; only?: ReadonlyArray<"confirm" | "reject" | "cancel" | "void" | "update">; onEdit?(): void }) {
   const t = useTranslations();
   const actions = useSettlementActions();
   const [asking, setAsking] = useState<Asking>(null);
   const [reason, setReason] = useState("");
+  const [askedVersion, setAskedVersion] = useState(settlement.updatedAt);
+  // Aviso de conflicto de un rechazo: la pregunta se cierra para que se vea el pago al día.
+  const [staleNotice, setStaleNotice] = useState<string | null>(null);
   const shows = (action: "confirm" | "reject" | "cancel" | "void" | "update") => settlement.can[action] && (only === undefined || only.includes(action));
   const input = { householdId, settlementId: settlement.id };
   const asked = asking ? actions[asking] : null;
@@ -29,7 +37,19 @@ export function SettlementActions({ householdId, settlement, only, onEdit }: { h
     setReason("");
   }
   function confirmAsked(): void {
-    if (asking === "reject") actions.reject.mutate({ ...input, reason: reason.trim() || null }, { onSuccess: close });
+    if (asking === "reject") {
+      actions.reject.mutate(
+        { ...input, reason: reason.trim() || null, expectedUpdatedAt: askedVersion },
+        {
+          onSuccess: close,
+          onError: (error) => {
+            if (!isSettlementConflict(error)) return;
+            close();
+            setStaleNotice(errorText(error) ?? t("core.server.unreachable"));
+          },
+        },
+      );
+    }
     else if (asking === "cancel") actions.cancel.mutate(input, { onSuccess: close });
     else if (asking === "void") actions.void.mutate(input, { onSuccess: close });
   }
@@ -54,19 +74,40 @@ export function SettlementActions({ householdId, settlement, only, onEdit }: { h
           </Button>
         ) : null}
         {shows("reject") ? (
-          <Button variant="secondary" disabled={busy} onClick={() => setAsking("reject")}>
+          <Button
+            variant="secondary"
+            disabled={busy}
+            onClick={() => {
+              // Un error anterior de «Confirmar» no debe quedar junto al aviso del rechazo.
+              actions.confirm.reset();
+              setStaleNotice(null);
+              setAskedVersion(settlement.updatedAt);
+              setAsking("reject");
+            }}
+          >
             {t("expenses.settlements.reject")}
           </Button>
         ) : null}
         {shows("confirm") ? (
-          <Button disabled={busy} onClick={() => actions.confirm.mutate(input)}>
+          <Button
+            disabled={busy}
+            onClick={() => {
+              setStaleNotice(null);
+              actions.confirm.mutate({ ...input, expectedUpdatedAt: settlement.updatedAt });
+            }}
+          >
             {t("expenses.settlements.confirm")}
           </Button>
         ) : null}
       </div>
       {actions.confirm.isError ? (
-        <p role="alert" className="text-sm text-danger">
+        <p role="alert" className="text-sm text-danger" data-testid="settlement-action-error">
           {errorText(actions.confirm.error) ?? t("core.server.unreachable")}
+        </p>
+      ) : null}
+      {staleNotice ? (
+        <p role="alert" className="text-sm text-danger" data-testid="settlement-action-error">
+          {staleNotice}
         </p>
       ) : null}
       {asking ? (

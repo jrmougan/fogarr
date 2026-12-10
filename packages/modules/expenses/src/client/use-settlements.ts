@@ -37,16 +37,38 @@ export function useSettlement(householdId: string, settlementId: string) {
   return useQuery(api.settlements.get.queryOptions({ input: { householdId, settlementId } }));
 }
 
-/** Declarar, editar, confirmar, rechazar, cancelar y anular. Exigen conexión: ninguna se encola. */
+/**
+ * Errores que significan «lo que tienes en pantalla ya no es lo que hay en el servidor»: otra
+ * versión (`SETTLEMENT_CONFLICT`), ya resuelta (`SETTLEMENT_NOT_PENDING`) o un `id` de alta
+ * que ya existe con otro contenido (`CONFLICT`). Tras ellos se vuelve a leer todo.
+ */
+const STALE_CODES = new Set(["SETTLEMENT_CONFLICT", "SETTLEMENT_NOT_PENDING", "SETTLEMENT_NOT_CONFIRMED", "CONFLICT"]);
+
+/** `true` si el error de la API es 409 `SETTLEMENT_CONFLICT` (la liquidación cambió desde que se cargó). */
+export function isSettlementConflict(error: unknown): boolean {
+  return (error as { code?: unknown } | null)?.code === "SETTLEMENT_CONFLICT";
+}
+
+/**
+ * Declarar, editar, confirmar, rechazar, cancelar y anular. Exigen conexión: ninguna se
+ * encola. Para que un reintento no duplique ni confirme lo que no se ha visto (RF-GAS-37 CA6,
+ * RF-GAS-38 CA5, RF-GAS-39 CA4), quien llama envía en `create` el `id` generado al abrir el
+ * formulario (`createId()`, el mismo en cada reintento) y en `update`, `confirm` y `reject`
+ * el `updatedAt` de la liquidación que enseña (`expectedUpdatedAt`). Si el servidor dice que
+ * la copia está desfasada, se vuelve a leer todo y el error queda en la mutación.
+ */
 export function useSettlementActions() {
   const api = useExpensesApi();
   const onSuccess = useInvalidateExpenses();
+  const onError = (error: unknown) => {
+    if (STALE_CODES.has(String((error as { code?: unknown } | null)?.code))) void onSuccess();
+  };
   return {
-    create: useMutation(api.settlements.create.mutationOptions({ onSuccess })),
-    update: useMutation(api.settlements.update.mutationOptions({ onSuccess })),
-    confirm: useMutation(api.settlements.confirm.mutationOptions({ onSuccess })),
-    reject: useMutation(api.settlements.reject.mutationOptions({ onSuccess })),
-    cancel: useMutation(api.settlements.cancel.mutationOptions({ onSuccess })),
-    void: useMutation(api.settlements.void.mutationOptions({ onSuccess })),
+    create: useMutation(api.settlements.create.mutationOptions({ onSuccess, onError })),
+    update: useMutation(api.settlements.update.mutationOptions({ onSuccess, onError })),
+    confirm: useMutation(api.settlements.confirm.mutationOptions({ onSuccess, onError })),
+    reject: useMutation(api.settlements.reject.mutationOptions({ onSuccess, onError })),
+    cancel: useMutation(api.settlements.cancel.mutationOptions({ onSuccess, onError })),
+    void: useMutation(api.settlements.void.mutationOptions({ onSuccess, onError })),
   };
 }

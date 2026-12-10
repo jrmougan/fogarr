@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Alert, TextInput, View } from "react-native";
 import { useTranslations } from "use-intl";
 import { MIN_TOUCH_TARGET } from "@fogarr/core/tokens";
-import { useSettlementActions } from "@fogarr/module-expenses/client/use-settlements";
+import { isSettlementConflict, useSettlementActions } from "@fogarr/module-expenses/client/use-settlements";
 import type { Settlement } from "@fogarr/module-expenses/domain/types";
 import { Button, Sheet, Text, useTheme } from "@/ui";
 import { errorMessage } from "./errors";
@@ -12,7 +12,10 @@ type Action = "confirm" | "reject" | "cancel";
 /**
  * Confirmar, rechazar (con motivo opcional) o cancelar un pago pendiente (RF-GAS-38,
  * RF-GAS-39), según lo que la API dice que puedo hacer (`can`). Exigen conexión: ninguna se
- * encola (apartado 6.4: sus efectos deben verse al momento en los dos lados).
+ * encola (apartado 6.4: sus efectos deben verse al momento en los dos lados). Confirmar y
+ * rechazar envían la versión que se está viendo (RF-GAS-38 CA5): si el pago cambió, el
+ * servidor responde 409 `SETTLEMENT_CONFLICT`, el hook lo vuelve a leer y el aviso pide
+ * revisarlo antes de repetir.
  */
 export function SettlementActions({ householdId, settlement, online, only }: { householdId: string; settlement: Settlement; online: boolean; only?: readonly Action[] }) {
   const t = useTranslations();
@@ -20,6 +23,7 @@ export function SettlementActions({ householdId, settlement, online, only }: { h
   const actions = useSettlementActions();
   const [rejecting, setRejecting] = useState(false);
   const [reason, setReason] = useState("");
+  const [rejectVersion, setRejectVersion] = useState(settlement.updatedAt);
   const [failure, setFailure] = useState<string | null>(null);
   const shows = (action: Action) => settlement.can[action] && (only === undefined || only.includes(action));
   const input = { householdId, settlementId: settlement.id };
@@ -40,7 +44,18 @@ export function SettlementActions({ householdId, settlement, online, only }: { h
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.sm, justifyContent: "flex-end" }}>
         {shows("cancel") ? <Button label={t("expenses.settlements.cancel")} variant="secondary" disabled={busy || !online} onPress={askCancel} /> : null}
         {shows("reject") ? (
-          <Button label={t("expenses.settlements.reject")} variant="secondary" disabled={busy || !online} onPress={() => setRejecting(true)} testID={`settlement-reject-${settlement.id}`} />
+          <Button
+            label={t("expenses.settlements.reject")}
+            variant="secondary"
+            disabled={busy || !online}
+            onPress={() => {
+              actions.reject.reset();
+              setFailure(null);
+              setRejectVersion(settlement.updatedAt);
+              setRejecting(true);
+            }}
+            testID={`settlement-reject-${settlement.id}`}
+          />
         ) : null}
         {shows("confirm") ? (
           <Button
@@ -48,7 +63,7 @@ export function SettlementActions({ householdId, settlement, online, only }: { h
             disabled={busy || !online}
             onPress={() => {
               setFailure(null);
-              actions.confirm.mutate(input, { onError: fail });
+              actions.confirm.mutate({ ...input, expectedUpdatedAt: settlement.updatedAt }, { onError: fail });
             }}
             testID={`settlement-confirm-${settlement.id}`}
           />
@@ -78,11 +93,17 @@ export function SettlementActions({ householdId, settlement, online, only }: { h
           disabled={actions.reject.isPending || !online}
           onPress={() =>
             actions.reject.mutate(
-              { ...input, reason: reason.trim() || null },
+              { ...input, reason: reason.trim() || null, expectedUpdatedAt: rejectVersion },
               {
                 onSuccess: () => {
                   setRejecting(false);
                   setReason("");
+                },
+                // El pago cambió: se cierra la hoja para que se vea al día, con el aviso.
+                onError: (error) => {
+                  if (!isSettlementConflict(error)) return;
+                  setRejecting(false);
+                  fail(error);
                 },
               },
             )
