@@ -145,4 +145,22 @@ type Phone = Awaited<ReturnType<typeof server.pairedPhone>>;
     expect(entries).toEqual([expect.objectContaining({ status: "FAILED", lastErrorStatus: 409, lastErrorCode: "LIST_ARCHIVED" })]);
     expect(pendingWritesFor(entries, householdId, list.id)).toEqual([]);
   });
+
+  it("RF-LIS-18 CA1, RF-NUC-162: con el SERVIDOR CAÍDO (el móvil tiene red) lo añadido espera en PENDING, se sigue viendo y llega una vez al volver", async () => {
+    const list = await newList(ana, "Caída");
+    const queue = server.phoneOutbox(bea.api);
+    const cached = await snapshotOf(bea, list.id);
+    await server.stop();
+
+    const huevos = createId();
+    const entry = await queue.outbox.enqueue(write(list.id, ITEM_PROCEDURES.create, { id: huevos, name: "Huevos" }));
+    expect(await queue.outbox.flush({ force: true })).toMatchObject({ sent: 0, failed: 0, waiting: 1 });
+    expect(queue.local.outbox.get(entry.id)).toMatchObject({ status: "PENDING", lastErrorCode: "NETWORK", lastErrorStatus: 0, attempts: 1 });
+    const entries = queue.outbox.snapshot().entries;
+    expect(applyWrites(cached, pendingWritesFor(entries, householdId, list.id), { memberId: null, now: new Date().toISOString() }).snapshot.items.map((item) => item.name)).toEqual(["Huevos"]);
+
+    await server.start();
+    expect(await queue.outbox.flush({ force: true })).toMatchObject({ sent: 1, failed: 0, waiting: 0 });
+    expect((await snapshotOf(ana, list.id)).items.filter((item) => item.id === huevos)).toHaveLength(1);
+  });
 });

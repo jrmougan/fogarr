@@ -10,7 +10,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import type { ApiClient } from "@fogarr/api/client";
-import { createDeviceApiClient, createPublicApiClient, type ClientIdentity } from "@/core/api/client";
+import { createDeviceApiClient, createPublicApiClient, networkFetch, type ClientIdentity } from "@/core/api/client";
 import { createDeviceAuth } from "@/core/auth/device-auth";
 import { createPairingFlow } from "@/core/auth/pairing";
 import { memoryCredentialStore } from "@/core/auth/stored-credentials";
@@ -159,11 +159,12 @@ export function realServer(label: string) {
    */
   async function pairedPhone(user: { cookie: string }) {
     const ip = freshIp();
-    const viaOwnIp = (request: Request, init?: RequestInit) => {
+    // Como en `connection.tsx`: el `fetch` real envuelto en `networkFetch`.
+    const viaOwnIp = networkFetch((request: Request, init?: RequestInit) => {
       const outgoing = new Request(request, init);
       outgoing.headers.set("x-forwarded-for", ip);
       return fetch(outgoing);
-    };
+    });
     const store = memoryCredentialStore();
     const publicClient = createPublicApiClient({ serverUrl: origin, identity: IDENTITY, locale: "es", fetch: viaOwnIp });
     const auth = createDeviceAuth({
