@@ -58,7 +58,7 @@ liquidaciones automáticas: «cerrar para liquidar» (RF-GAS-42) sigue siendo v1
 
 ## Tareas
 
-- [x] Contrato: `SETTLING` en `REQUESTABLE_HOUSEHOLD_STATUSES`, `API_REVISION` 21,
+- [x] Contrato: `SETTLING` en `REQUESTABLE_HOUSEHOLD_STATUSES`, `API_REVISION` 23,
   `CHANGES.md` y `openapi.json`.
 - [x] Servidor: comentario y mensaje de `setHouseholdStatus` al día.
 - [x] Web: control con confirmación, franja de la cabecera y aviso en Gastos.

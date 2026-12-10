@@ -201,7 +201,7 @@ export type HouseholdUpdateInput = z.infer<typeof householdUpdateInputSchema>;
 
 /**
  * Estados que se pueden pedir con `households.setStatus` (RF-NUC-25). `SETTLING` («saldando
- * cuentas») desde la revisión 21; las transiciones válidas las decide `canTransitionStatus`.
+ * cuentas») desde la revisión 23; las transiciones válidas las decide `canTransitionStatus`.
  */
 export const REQUESTABLE_HOUSEHOLD_STATUSES = ["ACTIVE", "SETTLING", "ARCHIVED"] as const;
 export const householdSetStatusInputSchema = z.object({ status: z.enum(REQUESTABLE_HOUSEHOLD_STATUSES) });
