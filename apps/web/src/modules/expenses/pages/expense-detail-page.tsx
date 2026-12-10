@@ -1,4 +1,3 @@
-import { SettlingNotice } from "../components/settling-notice";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { useTranslations } from "use-intl";
@@ -14,6 +13,7 @@ import { Button, Card, ConfirmDialog } from "@/ui";
 import { ColorDot } from "../components/color-dot";
 import { EntityActivity } from "../components/entity-activity";
 import { SettledBalanceNotice } from "../components/settled-balance-notice";
+import { SettlingNotice } from "../components/settling-notice";
 import { useMoney } from "../components/use-money";
 import { useRecurrenceLabel } from "../components/use-recurrence-label";
 
