@@ -35,6 +35,7 @@
       "typeLabel": "Tipo de hogar",
       "memberCount": "{count, plural, one {# miembro} other {# miembros}}",
       "archivedNotice": "Este hogar está archivado: es de solo lectura",
+      "settlingNotice": "Este hogar está saldando cuentas: en Gastos solo se registran pagos",
       "type": {
         "PERSONAL": "Personal",
         "HOME": "Casa",
@@ -267,6 +268,14 @@
       "disableTitle": "¿Desactivar {name}?",
       "disableBody": "El módulo desaparecerá de la navegación y del panel. Sus datos se conservan: al volver a activarlo estará todo como lo dejaste",
       "disable": "Desactivar",
+      "settleTitle": "Saldar cuentas",
+      "settleBody": "Mientras el hogar está saldando cuentas, en Gastos no se apuntan, editan ni borran gastos y los recurrentes no se generan; se siguen declarando y confirmando pagos. El resto del hogar funciona igual. Puedes volver a activo cuando quieras",
+      "settle": "Pasar a «Saldando cuentas»",
+      "settleConfirm": "¿Pasar {name} a «Saldando cuentas»?",
+      "resumeTitle": "Volver a activo",
+      "resumeBody": "El hogar está saldando cuentas. Al volver a activo, en Gastos se pueden apuntar, editar y borrar gastos otra vez",
+      "resume": "Volver a activo",
+      "resumeConfirm": "¿Volver a activar {name}?",
       "archiveTitle": "Archivar el hogar",
       "archiveBody": "Un hogar archivado queda en solo lectura para todos sus miembros. Se puede reabrir cuando quieras",
       "archive": "Archivar",
@@ -464,7 +473,7 @@
       "fallback": "Actividad registrada",
       "status": {
         "ACTIVE": "activo",
-        "SETTLING": "en liquidación",
+        "SETTLING": "saldando cuentas",
         "ARCHIVED": "archivado"
       },
       "household": {
@@ -605,7 +614,7 @@
     "PAYLOAD_TOO_LARGE": "El fichero es demasiado grande",
     "UNSUPPORTED_FILE_TYPE": "Ese tipo de fichero no se admite. Sube una imagen (JPEG, PNG o WebP) o un PDF",
     "SETUP_ALREADY_DONE": "La instalación ya se ha completado",
-    "HOUSEHOLD_NOT_WRITABLE": "El hogar está archivado: no admite cambios",
+    "HOUSEHOLD_NOT_WRITABLE": "El hogar no admite este cambio en su estado actual (archivado o saldando cuentas)",
     "INVALID_TRANSITION": "Ese cambio de estado no es posible",
     "POLICY_NOT_ALLOWED": "Este tipo de hogar no lo permite",
     "LAST_OWNER": "El hogar no puede quedarse sin propietario",

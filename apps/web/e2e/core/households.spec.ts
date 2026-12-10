@@ -107,7 +107,23 @@ test("RF-NUC-23 (hogares del usuario y último hogar), RF-NUC-56: cambiar de hog
     await expect(page.getByTestId("members-former")).toContainText("Nico");
   });
 
-  await test.step("RF-NUC-25 (ACTIVE y ARCHIVED; sin SETTLING ni evento): archivar deja el hogar en solo lectura y sin la sección de módulos; reabrir lo devuelve", async () => {
+  await test.step("RF-NUC-25 (SETTLING), RF-NUC-63 (franja de estado), RF-GAS-09: pasar a «Saldando cuentas» pide confirmación y enseña la franja y el aviso de Gastos, sin «Nuevo gasto»; «Volver a activo» lo devuelve", async () => {
+    await page.getByRole("link", { name: "Zona de peligro" }).click();
+    await page.getByTestId("household-settle").click();
+    await page.getByRole("dialog").getByRole("button", { name: "Pasar a «Saldando cuentas»" }).click();
+    await expect(page.getByTestId("settling-notice")).toBeVisible();
+    await expect(page.getByTestId("household-resume")).toBeVisible();
+    await page.goto(`${home}/expenses`);
+    await expect(page.getByTestId("expenses-settling-notice")).toBeVisible();
+    await expect(page.getByTestId("expense-new")).toHaveCount(0);
+    await page.goto(`${home}/settings/danger`);
+    await page.getByTestId("household-resume").click();
+    await page.getByRole("dialog").getByRole("button", { name: "Volver a activo" }).click();
+    await expect(page.getByTestId("settling-notice")).toHaveCount(0);
+    await expect(page.getByTestId("household-settle")).toBeVisible();
+  });
+
+  await test.step("RF-NUC-25 (ACTIVE y ARCHIVED): archivar deja el hogar en solo lectura y sin la sección de módulos; reabrir lo devuelve", async () => {
     await page.getByRole("link", { name: "Zona de peligro" }).click();
     await page.getByRole("button", { name: "Archivar" }).click();
     await page.getByRole("dialog").getByRole("button", { name: "Archivar" }).click();

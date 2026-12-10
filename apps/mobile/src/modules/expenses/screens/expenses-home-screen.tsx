@@ -56,6 +56,11 @@ export default function ExpensesHomeScreen() {
   return (
     <Screen>
       <OfflineNotice online={timeline.online} updatedAt={timeline.updatedAt} />
+      {info?.status === "SETTLING" ? (
+        <Text variant="muted" testID="expenses-settling-notice">
+          {t("expenses.settling.notice")}
+        </Text>
+      ) : null}
       {timeline.failedCount > 0 ? (
         <View style={{ gap: spacing.sm, padding: spacing.md, borderRadius: radii.md, borderWidth: 1, borderColor: colors.danger }} testID="expenses-failed-writes">
           <Text variant="danger">{t("expenses.app.failedWrites", { count: timeline.failedCount })}</Text>

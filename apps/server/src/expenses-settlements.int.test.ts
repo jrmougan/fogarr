@@ -1214,7 +1214,7 @@ describe.skipIf(!integrationDatabaseAvailable())("gastos: liquidaciones, saldos 
       const done = await settle(home, ana, { fromMemberId: home.m.carlos, toMemberId: home.m.ana, amountCents: 1000 });
       const setStatus = (status: "ACTIVE" | "SETTLING" | "ARCHIVED") => integrationDb().updateTable("core_household").set({ status }).where("id", "=", home.id).execute();
 
-      // `SETTLING` todavía no se puede fijar por la API (es v1): se fuerza en la base de datos.
+      // `SETTLING` se fuerza en la base de datos para abreviar; el flujo por la API (`households.setStatus`) lo recorre la prueba siguiente.
       await setStatus("SETTLING");
       expect((await ana.send("POST", home.E("/expenses"), { description: "Cerrado", amountCents: 100 })).json?.["code"]).toBe("HOUSEHOLD_NOT_WRITABLE");
       const declared = await settle(home, carlos, { toMemberId: home.m.ana, amountCents: 2000 });
@@ -1249,6 +1249,60 @@ describe.skipIf(!integrationDatabaseAvailable())("gastos: liquidaciones, saldos 
       // Reabierto, se puede confirmar.
       await setStatus("ACTIVE");
       expect((await act(home, ana, waiting["id"], "confirm")).status).toBe(200);
+      await assertInvariants(home);
+    });
+
+    it("RF-NUC-25 (SETTLING), RF-GAS-09 CA1 y CA2: el propietario pasa el hogar a «Saldando cuentas» por la API → gastos 409 → se declara y se confirma el pago que deja los saldos a cero → vuelve a ACTIVE y se apunta otra vez", async () => {
+      const home = await newHome("Saldando");
+      const spent = await owe(home, home.m.carlos, home.m.ana, 3000);
+      const spentId = String(spent["id"]);
+      const before = await balances(home);
+      expect(before).toEqual({ [home.m.ana]: 3000, [home.m.carlos]: -3000 });
+
+      // Solo el OWNER cambia el estado: un ADMIN recibe 403 y nada cambia.
+      expect((await dani.send("POST", H(home.id, "/status"), { status: "SETTLING" })).status).toBe(403);
+      const settling = await ana.send("POST", H(home.id, "/status"), { status: "SETTLING" });
+      expect(settling.status, settling.text).toBe(200);
+      expect(settling.json).toMatchObject({ id: home.id, status: "SETTLING" });
+      expect(await integrationDb().selectFrom("core_household").select(["status", "archivedAt"]).where("id", "=", home.id).executeTakeFirstOrThrow()).toEqual({ status: "SETTLING", archivedAt: null });
+      // Pasar a SETTLING no crea liquidaciones ni toca saldos («cerrar para liquidar» es v1).
+      expect((await ana.get(home.E("/settlements"))).json?.["items"]).toEqual([]);
+      expect(await balances(home)).toEqual(before);
+
+      // Gastos: alta, edición y borrado, 409 HOUSEHOLD_NOT_WRITABLE (también para quien los apuntó).
+      for (const [user, method, rest, body] of [
+        [carlos, "POST", "/expenses", { description: "Cena", amountCents: 1200 }],
+        [ana, "POST", "/expenses", { description: "Cena", amountCents: 1200 }],
+        [ana, "PATCH", `/expenses/${spentId}`, { amountCents: 999 }],
+        [ana, "DELETE", `/expenses/${spentId}`, {}],
+      ] as const) {
+        const reply = await user.send(method, home.E(rest), body);
+        expect(reply.status, `${method} ${rest} → ${reply.text}`).toBe(409);
+        expect(reply.json?.["code"], `${method} ${rest}`).toBe("HOUSEHOLD_NOT_WRITABLE");
+      }
+      expect(await balances(home)).toEqual(before);
+
+      // Se salda: Carlos declara lo que propone el plan y Ana lo confirma.
+      expect(planOf(await balancesView(home))).toEqual([[home.m.carlos, home.m.ana, 3000]]);
+      const paid = await settle(home, carlos, { toMemberId: home.m.ana, amountCents: 3000 });
+      expect((await act(home, ana, paid["id"], "confirm")).status).toBe(200);
+      expect(await balances(home)).toEqual({});
+      // El núcleo sigue escribible en SETTLING (RF-NUC-25).
+      expect((await dani.send("PATCH", H(home.id), { icon: "🧾" })).status).toBe(200);
+      // La identidad no es una transición: 409 INVALID_TRANSITION.
+      expect((await ana.send("POST", H(home.id, "/status"), { status: "SETTLING" })).json).toMatchObject({ code: "INVALID_TRANSITION", status: 409 });
+
+      const resumed = await ana.send("POST", H(home.id, "/status"), { status: "ACTIVE" });
+      expect(resumed.status, resumed.text).toBe(200);
+      expect(resumed.json).toMatchObject({ status: "ACTIVE" });
+      await expense(home, carlos, { description: "De vuelta", amountCents: 500 });
+
+      // Actividad: los dos cambios de estado, con su resumen.
+      const items = ((await ana.get(H(home.id, "/activity?limit=100"))).json?.["items"] ?? []) as Array<Record<string, unknown>>;
+      expect(items.filter((item) => item["event"] === "core.household.statusChanged").map((item) => item["summary"])).toEqual([
+        "El hogar pasó de saldando cuentas a activo",
+        "El hogar pasó de activo a saldando cuentas",
+      ]);
       await assertInvariants(home);
     });
 

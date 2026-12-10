@@ -13,6 +13,7 @@ import { Button, Card, ConfirmDialog } from "@/ui";
 import { ColorDot } from "../components/color-dot";
 import { EntityActivity } from "../components/entity-activity";
 import { SettledBalanceNotice } from "../components/settled-balance-notice";
+import { SettlingNotice } from "../components/settling-notice";
 import { useMoney } from "../components/use-money";
 import { useRecurrenceLabel } from "../components/use-recurrence-label";
 
@@ -69,6 +70,7 @@ export function ExpenseDetailPage({ household, expenseId, onRemoved }: { househo
   return (
     <div className="flex flex-col gap-4" data-testid="expense-detail">
       {back}
+      <SettlingNotice household={household} />
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <h1 className="text-xl font-bold break-words">{data.description}</h1>

@@ -6,6 +6,12 @@ Dentro de `/api/v1` solo se admiten cambios aditivos (`docs/arquitectura/05-clie
 
 Cola de escrituras de la aplicación (`docs/cambios/2026-12-10-app-adjuntos-y-cola.md`). El contrato no cambia: `createApiClient` acepta un contexto por llamada (`ApiCallContext { idempotencyKey? }`) que envía `Idempotency-Key` solo en esa petición; exporta `IDEMPOTENCY_KEY_HEADER`, `IDEMPOTENT_REPLAYED_HEADER` e `isOfflineProcedure(path)`. Sin contexto, el cliente se comporta igual que antes.
 
+## Revisión 23 (sin publicar)
+
+Estado «saldando cuentas» del hogar (RF-NUC-25, RF-GAS-09; `docs/cambios/2026-12-10-hogar-saldando-cuentas.md`).
+
+- `households.setStatus` admite `status: "SETTLING"` en la entrada (valor nuevo del enumerado). Transiciones válidas: `ACTIVE→SETTLING`, `SETTLING→ACTIVE`, `SETTLING→ARCHIVED`, además de las que ya había (`ACTIVE→ARCHIVED`, `ARCHIVED→ACTIVE`); `ARCHIVED→SETTLING` y la identidad, 409 `INVALID_TRANSITION`. Mismo permiso (`core.household.archive`, `OWNER`) y mismo evento (`core.household.statusChanged`). La salida ya admitía `SETTLING`. Con el hogar en `SETTLING`, las escrituras de gastos responden 409 `HOUSEHOLD_NOT_WRITABLE` como hasta ahora; las liquidaciones siguen admitidas.
+
 ## Revisión 22 (sin publicar)
 
 Aviso al editar o borrar un gasto anterior a una liquidación (RF-GAS-04 CA6, RF-GAS-05 CA5; `docs/cambios/2026-12-10-gastos-editar-tras-liquidar.md`).

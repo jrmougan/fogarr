@@ -1113,7 +1113,7 @@ describe.skipIf(!integrationDatabaseAvailable())("gastos: alta, reparto, libro m
         ]);
       const before = await state();
 
-      // `SETTLING` todavía no se puede fijar por la API (es v1): se fuerza en la base de datos.
+      // `SETTLING` se fuerza en la base de datos para abreviar; por la API lo recorre `expenses-settlements.int.test.ts`.
       for (const status of ["SETTLING", "ARCHIVED"] as const) {
         await integrationDb().updateTable("core_household").set({ status }).where("id", "=", household).execute();
         for (const [method, rest, body] of writes) {

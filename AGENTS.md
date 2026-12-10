@@ -247,8 +247,11 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   activas (RF-NUC-14), el idioma de las notificaciones, borrar la cuenta y el resto de
   secciones de `/account`.
 - **Hogares, miembros y módulos por hogar**: existen (API revisión 3 y web: `/households`,
-  `/h/{id}/settings`). Faltan: transferir la propiedad, cambiar la moneda o el tipo, borrar un hogar, el estado
-  `SETTLING` (`households.setStatus` solo admite `ACTIVE` y `ARCHIVED`), acceso por módulo,
+  `/h/{id}/settings`). El estado «Saldando cuentas» (`SETTLING`, API revisión 23;
+  `docs/cambios/2026-12-10-hogar-saldando-cuentas.md`) lo fija y lo quita el `OWNER` en la zona
+  de peligro de los ajustes de la WEB (la aplicación solo lo muestra); no crea liquidaciones
+  («cerrar para liquidar», RF-GAS-42, es v1) y tres decisiones están PENDIENTES DE CONFIRMAR en
+  la propuesta. Faltan: transferir la propiedad, cambiar la moneda o el tipo, borrar un hogar, acceso por módulo,
   avatar y color de miembro, el correo de los miembros para `ADMIN`, los avisos al salir y
   los efectos de una baja sobre recordatorios y feeds (las claves de API limitadas al hogar
   sí se revocan). Las escrituras
@@ -453,7 +456,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   «cerrar para liquidar» (RF-GAS-42, v1), el push y el correo de los
   avisos y el resto de tipos de RF-GAS-60, las herramientas MCP, en la aplicación el ticket en cola SIN gasto
   y la cámara propia (apartado «Aplicación») y la migración desde killbill. `SETTLING` lo respetan los servicios de Gastos (corta los gastos
-  y deja saldar), pero nadie puede fijarlo todavía. Las decisiones PENDIENTES DE CONFIRMAR
+  y deja saldar) y lo fija el `OWNER` desde los ajustes del hogar en la web. Las decisiones PENDIENTES DE CONFIRMAR
   están en las cinco propuestas; cada una vive en un solo sitio (`domain/policy.ts`,
   `domain/settlements.ts` o la tabla de permisos del descriptor).
   Importación, exportación y analítica (apartado 3.8) existen en el servidor y en la web

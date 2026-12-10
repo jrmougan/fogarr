@@ -1,15 +1,29 @@
 import { Link } from "@tanstack/react-router";
 import { useTranslations } from "use-intl";
 import { can, type HouseholdView } from "@/core/household";
+import { SettlingNotice } from "./settling-notice";
 
 const tabClass =
   "flex min-h-11 items-center rounded-card px-3 text-sm whitespace-nowrap text-muted hover:bg-surface hover:text-text data-[status=active]:bg-surface data-[status=active]:font-medium data-[status=active]:text-primary";
 
 /**
+ * Cabecera común de las pantallas de Gastos: las pestañas y, debajo, el aviso de hogar
+ * «saldando cuentas» (RF-GAS-09), que así sale en todas ellas.
+ */
+export function ExpensesTabs({ household }: { household: HouseholdView }) {
+  return (
+    <>
+      <TabsNav household={household} />
+      <SettlingNotice household={household} />
+    </>
+  );
+}
+
+/**
  * Navegación entre las pantallas de Gastos, según los permisos del miembro (solo oculta
  * enlaces). En el hogar personal no hay saldos ni pagos (RF-GAS-03).
  */
-export function ExpensesTabs({ household }: { household: HouseholdView }) {
+function TabsNav({ household }: { household: HouseholdView }) {
   const t = useTranslations();
   const params = { householdId: household.id };
   const shared = household.type !== "PERSONAL";

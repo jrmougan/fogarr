@@ -6,11 +6,20 @@ import { errorText } from "@/core/api";
 import { can, type HouseholdView } from "@/core/household";
 import { Button, Card, ConfirmDialog } from "@/ui";
 
-type Action = "archive" | "leave";
+type Action = "archive" | "settle" | "resume" | "leave";
+
+/** Textos del diálogo de confirmación de cada acción. */
+const CONFIRM = {
+  archive: { title: "core.settings.archiveConfirm", label: "core.settings.archive", body: "core.settings.archiveBody", danger: true },
+  settle: { title: "core.settings.settleConfirm", label: "core.settings.settle", body: "core.settings.settleBody", danger: false },
+  resume: { title: "core.settings.resumeConfirm", label: "core.settings.resume", body: "core.settings.resumeBody", danger: false },
+  leave: { title: "core.settings.leaveConfirm", label: "core.settings.leave", body: "core.settings.leaveBody", danger: true },
+} as const;
 
 /**
- * Zona de peligro: archivar o reabrir el hogar (RF-NUC-25, solo quien tiene
- * `core.household.archive`) y salir de él (RF-NUC-37). El hogar personal no admite ninguna.
+ * Zona de peligro: el estado del hogar (RF-NUC-25, solo quien tiene `core.household.archive`):
+ * pasar a «saldando cuentas» (`SETTLING`) y volver a activo, archivar y reabrir; y salir de
+ * él (RF-NUC-37). El hogar personal no admite ninguna. Todo, salvo reabrir, pide confirmación.
  */
 export function SettingsDangerPage({ household }: { household: HouseholdView }) {
   const t = useTranslations();
@@ -20,7 +29,9 @@ export function SettingsDangerPage({ household }: { household: HouseholdView }) 
   const leave = useRemoveMember();
   const [action, setAction] = useState<Action | null>(null);
   const archived = household.status === "ARCHIVED";
+  const settling = household.status === "SETTLING";
   const failure = setStatus.error ?? leave.error;
+  const dialog = CONFIRM[action ?? "archive"];
 
   if (household.type === "PERSONAL") {
     return (
@@ -30,12 +41,14 @@ export function SettingsDangerPage({ household }: { household: HouseholdView }) 
     );
   }
 
-  function changeStatus(status: "ACTIVE" | "ARCHIVED"): void {
+  function changeStatus(status: "ACTIVE" | "SETTLING" | "ARCHIVED"): void {
     setStatus.mutate({ householdId: household.id, status }, { onSuccess: () => router.invalidate(), onSettled: () => setAction(null) });
   }
 
   function confirm(): void {
     if (action === "archive") changeStatus("ARCHIVED");
+    if (action === "settle") changeStatus("SETTLING");
+    if (action === "resume") changeStatus("ACTIVE");
     if (action === "leave") {
       leave.mutate(
         { householdId: household.id, memberId: household.member.id },
@@ -60,12 +73,29 @@ export function SettingsDangerPage({ household }: { household: HouseholdView }) 
             </Button>
           </Card>
         ) : (
-          <Card title={t("core.settings.archiveTitle")}>
-            <p className="text-sm text-muted">{t("core.settings.archiveBody")}</p>
-            <Button variant="danger" className="self-start" disabled={setStatus.isPending} onClick={() => setAction("archive")}>
-              {t("core.settings.archive")}
-            </Button>
-          </Card>
+          <>
+            {settling ? (
+              <Card title={t("core.settings.resumeTitle")}>
+                <p className="text-sm text-muted">{t("core.settings.resumeBody")}</p>
+                <Button className="self-start" disabled={setStatus.isPending} onClick={() => setAction("resume")} data-testid="household-resume">
+                  {t("core.settings.resume")}
+                </Button>
+              </Card>
+            ) : (
+              <Card title={t("core.settings.settleTitle")}>
+                <p className="text-sm text-muted">{t("core.settings.settleBody")}</p>
+                <Button variant="secondary" className="self-start" disabled={setStatus.isPending} onClick={() => setAction("settle")} data-testid="household-settle">
+                  {t("core.settings.settle")}
+                </Button>
+              </Card>
+            )}
+            <Card title={t("core.settings.archiveTitle")}>
+              <p className="text-sm text-muted">{t("core.settings.archiveBody")}</p>
+              <Button variant="danger" className="self-start" disabled={setStatus.isPending} onClick={() => setAction("archive")}>
+                {t("core.settings.archive")}
+              </Button>
+            </Card>
+          </>
         )
       ) : null}
       <Card title={t("core.settings.leaveTitle")}>
@@ -76,15 +106,15 @@ export function SettingsDangerPage({ household }: { household: HouseholdView }) 
       </Card>
       <ConfirmDialog
         open={action !== null}
-        title={t(action === "leave" ? "core.settings.leaveConfirm" : "core.settings.archiveConfirm", { name: household.name })}
-        confirmLabel={t(action === "leave" ? "core.settings.leave" : "core.settings.archive")}
+        title={t(dialog.title, { name: household.name })}
+        confirmLabel={t(dialog.label)}
         cancelLabel={t("common.cancel")}
-        danger
+        danger={dialog.danger}
         pending={setStatus.isPending || leave.isPending}
         onCancel={() => setAction(null)}
         onConfirm={confirm}
       >
-        <p>{t(action === "leave" ? "core.settings.leaveBody" : "core.settings.archiveBody")}</p>
+        <p>{t(dialog.body)}</p>
       </ConfirmDialog>
     </div>
   );

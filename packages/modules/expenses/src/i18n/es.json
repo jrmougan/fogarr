@@ -187,6 +187,9 @@
       "EXCLUSIVE": "Favor para alguien",
       "ITEMIZED": "Por líneas"
     },
+    "settling": {
+      "notice": "El hogar está saldando cuentas: no se apuntan, editan ni borran gastos. Se pueden declarar y confirmar pagos hasta dejar los saldos a cero"
+    },
     "home": {
       "new": "Nuevo gasto",
       "search": "Buscar por descripción",
