@@ -171,7 +171,7 @@ Reglas del monorepo que afectan a versiones:
 | `nodemailer` | 10.6.4 | MIT-0 | Correo (opcional, SMTP) |
 | `@google/genai` | 3.7.0 | Apache-2.0 | Proveedor OCR Gemini. **Sin instalar todavía**: el proveedor `gemini` llama a la API por HTTP directo (`fetch`) |
 | `@modelcontextprotocol/sdk` | 1.32.2 | MIT | Servidor MCP (`WebStandardStreamableHTTPServerTransport`) |
-| `papaparse` | 5.7.1 | MIT | Importación de CSV bancario |
+| `papaparse` | 5.7.1 | MIT | Importación de CSV bancario. **Sin instalar**: Gastos analiza el CSV con un analizador propio y puro (`packages/modules/expenses/src/domain/bank-csv.ts`), con sus límites y pruebas |
 | `ical-generator` | 11.1.4 | MIT | Exportación del calendario como ICS |
 | `pino` | 10.4.0 | MIT | Registro estructurado |
 
@@ -188,7 +188,7 @@ Reglas del monorepo que afectan a versiones:
 | `radix-ui` | 1.8.4 | MIT | Primitivas accesibles (diálogos, menús, pestañas). **Biblioteca de componentes**: sistema de diseño propio en `apps/web/src/ui` sobre Radix y Tailwind, con el código en el repositorio (patrón shadcn, sin depender de su CLI) |
 | `lucide-react` | 1.88.0 | ISC | Iconos web (se almacenan por nombre) |
 | `clsx` / `tailwind-merge` / `class-variance-authority` | 2.1.1 / 3.7.3 / 0.7.1 | MIT / MIT / Apache-2.0 | Utilidades de clases |
-| `recharts` | 3.11.3 | MIT | Gráficas web |
+| `recharts` | 3.11.3 | MIT | Gráficas web. **Sin instalar todavía**: la analítica de Gastos dibuja sus gráficos en SVG a mano (`apps/web/src/modules/expenses/components/charts.tsx`), sin estilos en línea. Antes de usarla hay que comprobar que no los inyecta |
 | `uqr` | 0.1.3 | MIT | Matriz del código QR de emparejamiento (RF-NUC-154). Sin dependencias; la web dibuja el SVG ella misma (`src/ui/qr-code.tsx`), sin `<style>` ni estilos en línea |
 | `better-auth` | 1.7.30 | MIT | Solo el cliente (`better-auth/react`) para las pantallas de acceso |
 

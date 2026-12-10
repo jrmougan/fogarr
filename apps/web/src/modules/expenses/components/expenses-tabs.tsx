@@ -38,6 +38,11 @@ export function ExpensesTabs({ household }: { household: HouseholdView }) {
           {t("expenses.nav.recurring")}
         </Link>
       ) : null}
+      {can(household, "expenses.analytics.read") ? (
+        <Link to="/h/$householdId/expenses/analytics" params={params} className={tabClass}>
+          {t("expenses.nav.analytics")}
+        </Link>
+      ) : null}
       {can(household, "expenses.category.read") ? (
         <Link to="/h/$householdId/expenses/categories" params={params} className={tabClass}>
           {t("expenses.nav.categories")}
@@ -46,6 +51,16 @@ export function ExpensesTabs({ household }: { household: HouseholdView }) {
       {can(household, "expenses.tag.read") ? (
         <Link to="/h/$householdId/expenses/tags" params={params} className={tabClass}>
           {t("expenses.nav.tags")}
+        </Link>
+      ) : null}
+      {household.status === "ACTIVE" && can(household, "expenses.import.run") ? (
+        <Link to="/h/$householdId/expenses/import" params={params} className={tabClass}>
+          {t("expenses.nav.import")}
+        </Link>
+      ) : null}
+      {can(household, "expenses.export.run") ? (
+        <Link to="/h/$householdId/expenses/export" params={params} className={tabClass}>
+          {t("expenses.nav.export")}
         </Link>
       ) : null}
       {can(household, "expenses.settings.manage") ? (

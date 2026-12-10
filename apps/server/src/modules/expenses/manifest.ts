@@ -8,7 +8,7 @@ import type { ServerModuleManifest } from "@/core/kernel";
 const manifest: ServerModuleManifest = {
   descriptor: expensesDescriptor,
   // Gastos, reparto, libro mayor, liquidaciones, categorías, etiquetas, perfiles de reparto,
-  // desglose del ticket, lecturas de OCR, presupuestos y series recurrentes.
+  // desglose del ticket, lecturas de OCR, presupuestos, series recurrentes y huellas de importación.
   tables: [
     "expenses_category",
     "expenses_expense",
@@ -26,6 +26,7 @@ const manifest: ServerModuleManifest = {
     "expenses_budget",
     "expenses_recurring_series",
     "expenses_recurring_split",
+    "expenses_import_tombstone",
   ],
   router: () => import("./api/router").then((m) => m.expensesRouter),
   resolvers: {

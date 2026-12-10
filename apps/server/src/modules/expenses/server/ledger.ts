@@ -36,6 +36,54 @@ export async function publishExpenseLedger(
   await insertTransaction(tx, { kind: "EXPENSE", dedupeKey, amountCents: expense.amountCents, postedDate: expense.date, expenseId: expense.id }, entries, now);
 }
 
+/** Filas por sentencia en las escrituras en bloque: muy por debajo del tope de parámetros de PostgreSQL. */
+const BULK_CHUNK = 500;
+
+/**
+ * Publica de una vez los asientos de muchos gastos RECIÉN CREADOS (la importación de CSV):
+ * mismas reglas que `publishExpenseLedger`, pero con las cuentas resueltas una sola vez y las
+ * transacciones y entradas insertadas en bloque. No sustituye asientos anteriores.
+ */
+export async function publishNewExpenseLedgers(
+  tx: TenantDb,
+  expenses: ReadonlyArray<{ id: string; amountCents: number; date: string; paidByMemberId: string; splits: ReadonlyArray<{ memberId: string; amountCents: number }> }>,
+  now: Date,
+): Promise<void> {
+  const prepared = expenses.map((expense) => ({ expense, entries: expenseLedgerEntries(expense), transactionId: createId() })).filter((item) => item.entries.length > 0);
+  if (prepared.length === 0) return;
+  const accounts = await accountIds(tx, [...new Set(prepared.flatMap((item) => item.entries.map((entry) => entry.memberId)))], now);
+  for (let start = 0; start < prepared.length; start += BULK_CHUNK) {
+    const chunk = prepared.slice(start, start + BULK_CHUNK);
+    await tx
+      .insertInto("expenses_ledger_transaction")
+      .values(
+        chunk.map(({ expense, transactionId }) => ({
+          id: transactionId,
+          kind: "EXPENSE" as const,
+          dedupeKey: expenseDedupeKey(expense.id),
+          amountCents: expense.amountCents,
+          postedDate: expense.date,
+          expenseId: expense.id,
+          createdAt: now,
+          updatedAt: now,
+        })),
+      )
+      .execute();
+    await tx
+      .insertInto("expenses_ledger_entry")
+      .values(
+        chunk.flatMap(({ entries, transactionId }) =>
+          entries.map((entry) => {
+            const accountId = accounts.get(entry.memberId);
+            if (!accountId) throw new Error("Falta la cuenta del libro de un miembro del asiento");
+            return { id: createId(), transactionId, accountId, amountCents: entry.amountCents, createdAt: now };
+          }),
+        ),
+      )
+      .execute();
+  }
+}
+
 async function insertTransaction(
   tx: TenantDb,
   transaction: { kind: "EXPENSE" | "SETTLEMENT" | "SETTLEMENT_VOID"; dedupeKey: string; amountCents: number; postedDate: string; expenseId?: string; settlementId?: string },

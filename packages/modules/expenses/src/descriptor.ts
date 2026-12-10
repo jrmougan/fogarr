@@ -10,6 +10,7 @@ import {
   expenseDeletedEventSchema,
   expensesSettingsSchema,
   expenseUpdatedEventSchema,
+  importCompletedEventSchema,
   receiptScanCompletedEventSchema,
   recurringSeriesEventSchema,
   settlementEventSchema,
@@ -68,8 +69,8 @@ export const expensesDescriptor: ModuleDescriptor = {
     { type: "budget", labelKey: "expenses.entity.budget", icon: "PiggyBank", attachable: false, remindable: false, costable: false, href: () => "/expenses/budgets" },
     { type: "category", labelKey: "expenses.entity.category", icon: "Tags", attachable: false, remindable: false, costable: false, href: () => "/expenses/categories" },
   ],
-  // TODO(expenses): resto de eventos de docs/spec/02-gastos.md, apartado 9 (umbrales de
-  // presupuesto, `recurringSeries.updated` e importación).
+  // Pendiente del apartado 9 de docs/spec/02-gastos.md: umbrales de presupuesto y
+  // `recurringSeries.updated` (v1).
   events: [
     { name: "expenses.expense.created", schema: expenseCreatedEventSchema, audit: true },
     { name: "expenses.expense.updated", schema: expenseUpdatedEventSchema, audit: true },
@@ -84,13 +85,14 @@ export const expensesDescriptor: ModuleDescriptor = {
     { name: "expenses.settlement.rejected", schema: settlementEventSchema, audit: true },
     { name: "expenses.settlement.cancelled", schema: settlementEventSchema, audit: true },
     { name: "expenses.settlement.voided", schema: settlementEventSchema, audit: true },
+    { name: "expenses.import.completed", schema: importCompletedEventSchema, audit: true },
     // Sin auditoría: una lectura de ticket no es un cambio del hogar.
     { name: "expenses.receiptScan.completed", schema: receiptScanCompletedEventSchema, audit: false },
   ],
   dashboard: [
     { id: "expenses.balance", order: 10, size: "small", permission: "expenses.balance.read" },
     { id: "expenses.pendingSettlements", order: 11, size: "small", permission: "expenses.settlement.read" },
-    { id: "expenses.monthSummary", order: 12, size: "small", permission: "expenses.expense.read" },
+    { id: "expenses.monthSummary", order: 12, size: "small", permission: "expenses.analytics.read" },
     { id: "expenses.recent", order: 13, size: "wide", permission: "expenses.expense.read" },
   ],
   settings: { schema: expensesSettingsSchema, defaults: EXPENSES_DEFAULT_SETTINGS },

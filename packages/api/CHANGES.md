@@ -2,6 +2,18 @@
 
 Dentro de `/api/v1` solo se admiten cambios aditivos (`docs/arquitectura/05-clientes-y-api.md`, apartado 3.2). Cada cambio del contrato sube `API_REVISION` (`src/revision.ts`), se anota aquí y regenera `openapi.json` (`pnpm api:generate`). Al publicar una versión se guarda la instantánea `snapshots/v1-r<N>.json`.
 
+## Revisión 16 (sin publicar)
+
+Gastos: importación y exportación CSV y analítica (`docs/cambios/2026-12-10-gastos-csv-y-analitica.md`). `E` = `/api/v1/households/{householdId}/expenses`. Ninguna de las rutas nuevas es `offline: true`.
+
+- `expenses.imports.create` — `POST E/imports` (`expenses.import.run`): `{ rows: [{ date, amountCents, description, categoryId? }], defaultCategoryId? }` → `{ created, skipped }`. Todo o nada; 2000 filas como mucho. Errores: 422 `IMPORT_EMPTY`, `IMPORT_TOO_MANY_ROWS`, `IMPORT_ROW_INVALID` (`data: { row, reason }`, con `reason` `INVALID_DATE`, `INVALID_AMOUNT` o `INVALID_DESCRIPTION`), `INVALID_CATEGORY`; 409 `HOUSEHOLD_NOT_WRITABLE`; 429 con `Retry-After`.
+- `expenses.exports.csv` — `GET E/export.csv?from&to&includeSettlements&bom` (declara `expenses.expense.read`; el servicio exige `expenses.export.run`, también en un hogar archivado): fichero `text/csv;charset=utf-8` con `Content-Disposition: attachment`. Errores: 422 `INVALID_DATE`, 422 `EXPORT_TOO_LARGE` (más de 50 000 gastos en el rango).
+- `expenses.analytics.summary` — `GET E/analytics/summary?from&to&memberId` (`expenses.analytics.read`; `from` y `to` son meses `YYYY-MM`, 24 como mucho; por defecto los 6 últimos y el miembro que consulta): `{ currency, from, to, currentMonth, memberId, months: [{ month, totalCents, shareCents, count }], categories: [{ categoryId, totalCents, shareCents, count }], totalCents, shareCents, count, monthlyAverageCents, month: { month, totalCents, shareCents, count, topCategoryId, previousTotalCents }, balance: [{ month, balanceCents }], topExpenses }`. `balance` va vacío en el hogar personal. Errores: 422 `INVALID_MONTH`, 404 (miembro de otro hogar).
+- `expenses.analytics.topProducts` — `GET E/analytics/top-products?months=3` (`expenses.analytics.read`; de 1 a 12): `{ items: [{ description, totalCents, quantity, averagePriceCents, count }], nextCursor: null, currency, from, to }`; `quantity` es texto decimal.
+- `expenses.expenses.list` admite `originModule` (con él no se devuelven liquidaciones).
+- Evento nuevo en la actividad: `expenses.import.completed`.
+- El widget `expenses.monthSummary` del descriptor pasa a exigir `expenses.analytics.read`.
+
 ## Revisión 15 (sin publicar)
 
 Gastos: presupuestos y gastos recurrentes (`docs/cambios/2026-12-10-gastos-presupuestos-y-recurrentes.md`). `E` = `/api/v1/households/{householdId}/expenses`. Ninguna de las rutas nuevas es `offline: true`. Las escrituras responden 409 `HOUSEHOLD_NOT_WRITABLE` si el hogar no está `ACTIVE` y 403 `NOT_AVAILABLE_IN_EPHEMERAL` en un hogar `EPHEMERAL`.

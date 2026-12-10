@@ -1,8 +1,11 @@
 import { api } from "@/core/http";
+import { getAnalyticsSummary, getTopProducts } from "../server/analytics.service";
 import { getBalances } from "../server/balances.service";
 import { listBudgets, removeBudget, setBudget } from "../server/budgets.service";
 import { createCategory, duplicateCategory, listCategories, removeCategory, reorderCategories, updateCategory } from "../server/categories.service";
+import { exportCsv } from "../server/exports.service";
 import { createExpense, getExpense, getReceiptLines, listExpenses, removeExpense, updateExpense } from "../server/expenses.service";
+import { importExpenses } from "../server/imports.service";
 import { getOcrStatus, getScan, scanReceipt } from "../server/receipt-scans.service";
 import { endSeries, getSeries, listSeries } from "../server/recurring.service";
 import { getMemberProfile, getSettings, listMemberProfiles, setMemberProfile, setSettings } from "../server/settings.service";
@@ -62,6 +65,16 @@ export const expensesRouter = api.expenses.router({
     list: api.expenses.recurring.list.handler(({ context }) => listSeries(context.ctx)),
     get: api.expenses.recurring.get.handler(({ input, context }) => getSeries(context.ctx, input)),
     end: api.expenses.recurring.end.handler(({ input, context }) => endSeries(context.ctx, input)),
+  },
+  imports: {
+    create: api.expenses.imports.create.handler(({ input, context }) => importExpenses(context.ctx, input)),
+  },
+  exports: {
+    csv: api.expenses.exports.csv.handler(({ input, context }) => exportCsv(context.ctx, input, context.t)),
+  },
+  analytics: {
+    summary: api.expenses.analytics.summary.handler(({ input, context }) => getAnalyticsSummary(context.ctx, input)),
+    topProducts: api.expenses.analytics.topProducts.handler(({ input, context }) => getTopProducts(context.ctx, input)),
   },
   memberProfiles: {
     list: api.expenses.memberProfiles.list.handler(({ context }) => listMemberProfiles(context.ctx)),

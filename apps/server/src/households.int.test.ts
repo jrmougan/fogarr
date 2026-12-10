@@ -468,6 +468,8 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
       "expenses.budgets.set": { amountCents: 1 },
       "expenses.budgets.remove": {},
       "expenses.recurring.end": {},
+      // Importación: un lote que un miembro de Casa A vería aceptado.
+      "expenses.imports.create": { rows: [{ date: "2024-01-05", amountCents: 999, description: "Intruso" }] },
     };
 
     it("el contrato tiene rutas de hogar del núcleo y de todos los módulos", () => {

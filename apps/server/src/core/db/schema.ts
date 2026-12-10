@@ -526,6 +526,15 @@ export interface ExpensesExpenseTag {
   tagId: string;
 }
 
+export interface ExpensesImportTombstone {
+  createdAt: Generated<Timestamp>;
+  householdId: string;
+  id: string;
+  importFingerprint: string;
+  movedExpenseId: string | null;
+  updatedAt: Generated<Timestamp>;
+}
+
 export interface ExpensesLedgerAccount {
   createdAt: Generated<Timestamp>;
   householdId: string;
@@ -861,6 +870,7 @@ export interface DB {
   expenses_category: ExpensesCategory;
   expenses_expense: ExpensesExpense;
   expenses_expense_tag: ExpensesExpenseTag;
+  expenses_import_tombstone: ExpensesImportTombstone;
   expenses_ledger_account: ExpensesLedgerAccount;
   expenses_ledger_entry: ExpensesLedgerEntry;
   expenses_ledger_transaction: ExpensesLedgerTransaction;
