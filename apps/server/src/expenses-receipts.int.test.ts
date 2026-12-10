@@ -1025,4 +1025,80 @@ describe.skipIf(!integrationDatabaseAvailable())("gastos: ticket y OCR (PostgreS
       expect(manual.json).toMatchObject({ splitStrategy: "ITEMIZED", receiptAttachmentId: attachmentId, receiptLineCount: 3 });
     });
   });
+
+  // ------------------------------------------------------------------ Ticket tardío (`setReceipt`)
+
+  describe("ticket de un gasto ya creado (`setReceipt`, la cola de la aplicación)", () => {
+    const putReceipt = (user: User, home: Home, expenseId: string, body: Record<string, unknown>, headers: Record<string, string> = {}) =>
+      user.send("PUT", home.E(`/expenses/${expenseId}/receipt`), body, headers);
+    const updatesOf = async (home: Home, expenseId: string) =>
+      (await integrationDb().selectFrom("core_activity").select("id").where("householdId", "=", home.id).where("event", "=", "expenses.expense.updated").where("refId", "=", expenseId).execute()).length;
+
+    it("RF-GAS-75 (CA2), RF-GAS-32 (CA1): la foto que llega después del gasto se enlaza con rol `receipt`; repetirla no cambia nada y otra foto distinta de la esperada es 409 RECEIPT_CONFLICT", async () => {
+      const home = await newHome("Ticket tardío");
+      const created = await carlos.send("POST", home.E("/expenses"), { id: createId(), description: "Compra", amountCents: 1425 });
+      expect(created.status, created.text).toBe(201);
+      const expenseId = String(created.json?.["id"]);
+      const first = await upload(carlos, home);
+
+      const linked = await putReceipt(carlos, home, expenseId, { attachmentId: first, replacesAttachmentId: null }, { "idempotency-key": `clave-${createId()}-${createId()}` });
+      expect(linked.status, linked.text).toBe(200);
+      expect(linked.json).toMatchObject({ id: expenseId, receiptAttachmentId: first, amountCents: 1425, receiptLineCount: 0 });
+      expect(await linksOf(first)).toEqual([{ refModule: "expenses", refType: "expense", refId: expenseId, role: "receipt" }]);
+      expect(await updatesOf(home, expenseId)).toBe(1);
+
+      // La cola lo repite (respuesta perdida, otra clave tras «Reintentar»): mismo gasto, nada nuevo.
+      const again = await putReceipt(carlos, home, expenseId, { attachmentId: first, replacesAttachmentId: null });
+      expect(again.status, again.text).toBe(200);
+      expect(again.json?.["updatedAt"]).toBe(linked.json?.["updatedAt"]);
+      expect(await linksOf(first)).toHaveLength(1);
+      expect(await updatesOf(home, expenseId)).toBe(1);
+
+      // Otra persona puso ya un ticket: no se pisa.
+      const second = await upload(dani, home);
+      const conflict = await putReceipt(dani, home, expenseId, { attachmentId: second, replacesAttachmentId: null });
+      expect(conflict.status, conflict.text).toBe(409);
+      expect(conflict.json).toMatchObject({ code: "RECEIPT_CONFLICT", data: { receiptAttachmentId: first } });
+      expect(await linksOf(second)).toEqual([]);
+
+      // Sustituir sabiendo cuál había: enlaza el nuevo y desenlaza el anterior.
+      const replaced = await putReceipt(dani, home, expenseId, { attachmentId: second, replacesAttachmentId: first });
+      expect(replaced.status, replaced.text).toBe(200);
+      expect(replaced.json).toMatchObject({ receiptAttachmentId: second });
+      expect(await linksOf(first)).toEqual([]);
+      expect(await linksOf(second)).toEqual([{ refModule: "expenses", refType: "expense", refId: expenseId, role: "receipt" }]);
+      // El importe y el reparto no se tocan.
+      expect(splitsOf(replaced.json)).toEqual(splitsOf(created.json));
+    });
+
+    it("RNF-NUC-01 (ticket tardío), apartado 7: adjunto de otro hogar o que no es imagen 422; gasto de otro hogar 404; un miembro limitado solo pone el ticket de sus gastos; hogar no `ACTIVE` 409", async () => {
+      const home = await newHome("Ticket tardío, límites");
+      const other = await newHome("Ticket tardío, otro hogar");
+      const mine = await ana.send("POST", home.E("/expenses"), { description: "De Ana", amountCents: 500 });
+      const expenseId = String(mine.json?.["id"]);
+      const elsewhere = await ana.send("POST", other.E("/expenses"), { description: "Ajeno", amountCents: 500 });
+      const foreignAttachment = await upload(ana, other);
+      const paper = await upload(ana, home, pdf, "ticket.pdf", "application/pdf");
+      const photoHere = await upload(ana, home);
+
+      const foreign = await putReceipt(ana, home, expenseId, { attachmentId: foreignAttachment, replacesAttachmentId: null });
+      expect(foreign.status).toBe(422);
+      expect(foreign.json?.["code"]).toBe("RECEIPT_ATTACHMENT_INVALID");
+      expect((await putReceipt(ana, home, expenseId, { attachmentId: paper, replacesAttachmentId: null })).json?.["code"]).toBe("RECEIPT_ATTACHMENT_INVALID");
+      expect((await putReceipt(ana, home, String(elsewhere.json?.["id"]), { attachmentId: photoHere, replacesAttachmentId: null })).status).toBe(404);
+      expect(await linksOf(foreignAttachment)).toEqual([]);
+
+      const evaPhoto = await upload(eva, home);
+      expect((await putReceipt(eva, home, expenseId, { attachmentId: evaPhoto, replacesAttachmentId: null })).status).toBe(403);
+      const evaOwn = await eva.send("POST", home.E("/expenses"), { description: "De Eva", amountCents: 300 });
+      expect((await putReceipt(eva, home, String(evaOwn.json?.["id"]), { attachmentId: evaPhoto, replacesAttachmentId: null })).status).toBe(200);
+      expect((await call("PUT", home.E(`/expenses/${expenseId}/receipt`), { attachmentId: photoHere, replacesAttachmentId: null })).status).toBe(401);
+
+      await integrationDb().updateTable("core_household").set({ status: "SETTLING" }).where("id", "=", home.id).execute();
+      const settling = await putReceipt(ana, home, expenseId, { attachmentId: photoHere, replacesAttachmentId: null });
+      expect(settling.status).toBe(409);
+      expect(settling.json?.["code"]).toBe("HOUSEHOLD_NOT_WRITABLE");
+      expect(await linksOf(photoHere)).toEqual([]);
+    });
+  });
 });

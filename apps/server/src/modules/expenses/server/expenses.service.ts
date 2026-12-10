@@ -13,7 +13,7 @@ import {
   type ReceiptLine,
 } from "@fogarr/module-expenses/domain/receipt";
 import { defaultSplit, MAX_AMOUNT_CENTS, SplitError, type SplitPart } from "@fogarr/module-expenses/domain/splits";
-import type { Expense, ExpenseCreateInput, ExpenseListInput, ExpenseListOutput, ExpenseUpdateInput, ReceiptInput, ReceiptLineOutput } from "@fogarr/module-expenses/domain/types";
+import type { Expense, ExpenseCreateInput, ExpenseListInput, ExpenseListOutput, ExpenseUpdateInput, ReceiptInput, ReceiptLineOutput, ReceiptSetInput } from "@fogarr/module-expenses/domain/types";
 import { getAttachment, link, listFor, unlink } from "@/core/attachments";
 import { instantFromDb, toPage, type TenantDb } from "@/core/db";
 import { emit, type ActivityChanges } from "@/core/events";
@@ -566,6 +566,38 @@ export async function updateExpense(ctx: HouseholdContext, input: ExpenseUpdateI
         recurrenceAction.create,
       );
     }
+    return reload(ctx, tx, row.id, members, t);
+  });
+}
+
+/**
+ * Pone o sustituye la imagen del ticket de un gasto ya creado (`setReceipt`, RF-GAS-75 CA2): lo
+ * que hace la cola de la aplicación tras subir la foto de un gasto que se apuntó sin conexión.
+ * Compara y sustituye: si el ticket ya es ese adjunto, devuelve el gasto sin tocar nada (la
+ * cola puede repetirla); si no es el que el cliente esperaba (`replacesAttachmentId`), 409
+ * `RECEIPT_CONFLICT` en lugar de pisar el que puso otra persona. Mismos permisos y estados que
+ * editar; el importe, el reparto y el desglose no cambian.
+ */
+export async function setExpenseReceipt(ctx: HouseholdContext, input: ReceiptSetInput & { expenseId: string }, t: Translate): Promise<Expense> {
+  requirePermission(ctx, "expenses.expense.updateOwn");
+  requireActiveHousehold(ctx);
+  return ctx.db.transaction(async (tx) => {
+    if (!(await lockExpense(tx, input.expenseId))) throw new NotFoundError("Gasto no encontrado");
+    const row = await findExpense(tx, input.expenseId);
+    if (!row) throw new NotFoundError("Gasto no encontrado");
+    if (row.createdByMemberId !== ctx.member.id) requirePermission(ctx, "expenses.expense.update");
+    const members = await loadMembers(tx);
+    if (row.receiptAttachmentId === input.attachmentId) return toExpenseDetail(ctx, tx, row, members, t);
+    if ((row.receiptAttachmentId ?? null) !== input.replacesAttachmentId) {
+      throw new PolicyError("RECEIPT_CONFLICT", "El gasto ya tiene otra imagen de ticket", { receiptAttachmentId: row.receiptAttachmentId });
+    }
+    const inTx: HouseholdContext = { ...ctx, db: tx };
+    const attachmentId = await validReceiptAttachment(inTx, input.attachmentId);
+    await tx.updateTable("expenses_expense").set({ receiptAttachmentId: attachmentId, updatedAt: ctx.now }).where("id", "=", row.id).execute();
+    if (row.receiptAttachmentId) await unlink(inTx, row.receiptAttachmentId, expenseRef(row.id));
+    await link(inTx, attachmentId, expenseRef(row.id), "receipt");
+    const changes: ActivityChanges = row.receiptAttachmentId === null ? { hasReceiptImage: { from: false, to: true } } : {};
+    await emit(ctx, "expenses.expense.updated", { expenseId: row.id }, { tx, ref: expenseRef(row.id), summaryParams: { description: row.description }, changes });
     return reload(ctx, tx, row.id, members, t);
   });
 }

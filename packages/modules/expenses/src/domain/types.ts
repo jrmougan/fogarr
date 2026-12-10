@@ -229,6 +229,18 @@ export const receiptScanInputSchema = z.object({
 });
 export type ReceiptScanInput = z.infer<typeof receiptScanInputSchema>;
 
+/**
+ * Vincular la imagen del ticket a un gasto ya creado (`expenses.expenses.setReceipt`, revisión
+ * 19; RF-GAS-75 CA2). Compara y sustituye: `replacesAttachmentId` es el ticket que el cliente
+ * creía que tenía el gasto (`null`: ninguno). Si ya es `attachmentId`, no cambia nada (se puede
+ * repetir); si es otro distinto del esperado, 409 `RECEIPT_CONFLICT`.
+ */
+export const receiptSetInputSchema = z.object({
+  attachmentId: idSchema,
+  replacesAttachmentId: idSchema.nullable(),
+});
+export type ReceiptSetInput = z.infer<typeof receiptSetInputSchema>;
+
 /** Estado del OCR de la instancia, sin secretos (RF-GAS-31). */
 export const ocrStatusSchema = z.object({
   enabled: z.boolean(),
