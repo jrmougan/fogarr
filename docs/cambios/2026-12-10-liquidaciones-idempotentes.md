@@ -1,6 +1,6 @@
 # Liquidaciones idempotentes y con versión
 
-- **Estado:** aplicado
+- **Estado:** aplicado (PR #44)
 
 ## Por qué
 
