@@ -61,7 +61,10 @@ export const freshIp = () => {
   return `${ipPrefix}.${Math.floor(ipCounter / 250) % 250}.${ipCounter % 250}`;
 };
 
-/** El servidor compilado (`pnpm build`) en un puerto propio, migrado y con el registro abierto. */
+/**
+ * El servidor compilado (`pnpm build`) en un puerto propio, migrado, con los datos de sistema y
+ * con el registro abierto. `stop()` y otra vez `start()` lo reinician en el mismo puerto.
+ */
 export function realServer(label: string) {
   const port = 3300 + Math.floor(Math.random() * 600);
   const origin = `http://127.0.0.1:${port}`;
@@ -93,6 +96,9 @@ export function realServer(label: string) {
     };
     const migrated = spawnSync(process.execPath, [cli, "migrate"], { env, encoding: "utf8" });
     if (migrated.status !== 0) throw new Error(`fogarr migrate ha fallado:\n${migrated.stdout}\n${migrated.stderr}`);
+    // Datos de sistema (categorías de Gastos…): sin ellos, un alta sin categoría no es válida.
+    const seeded = spawnSync(process.execPath, [cli, "seed"], { env, encoding: "utf8" });
+    if (seeded.status !== 0) throw new Error(`fogarr seed ha fallado:\n${seeded.stdout}\n${seeded.stderr}`);
     child = spawn(process.execPath, [main], { env, stdio: ["ignore", "pipe", "pipe"] });
     child.stdout?.on("data", (chunk: Buffer) => (log += chunk.toString()));
     child.stderr?.on("data", (chunk: Buffer) => (log += chunk.toString()));

@@ -32,14 +32,17 @@ export function entryLabel(entry: Pick<OutboxEntry, "procedure" | "purpose" | "d
 }
 
 /**
- * Motivo del último fallo, o `null` si no lo hubo. Los códigos de la API que el núcleo
- * traduce (`errors.<CODE>`) se enseñan con ese texto; los demás, con el código.
+ * Motivo del último fallo, o `null` si no lo hubo. Los códigos de la API con texto propio del
+ * módulo del procedimiento (`expenses.errors.<CODE>` para `expenses.expenses.create`) o del
+ * núcleo (`errors.<CODE>`) se enseñan con ese texto; los demás, con el código.
  */
-export function failureReason(entry: Pick<OutboxEntry, "lastErrorCode">, knownErrorKey: (key: string) => boolean): MessageRef | null {
+export function failureReason(entry: Pick<OutboxEntry, "lastErrorCode"> & Partial<Pick<OutboxEntry, "procedure">>, knownErrorKey: (key: string) => boolean): MessageRef | null {
   const code = entry.lastErrorCode;
   if (!code) return null;
   const local = LOCAL_ERROR_KEYS[code];
   if (local) return { key: local };
+  const moduleId = entry.procedure?.split(".")[0];
+  if (moduleId && moduleId !== "core" && knownErrorKey(`${moduleId}.errors.${code}`)) return { key: `${moduleId}.errors.${code}` };
   if (knownErrorKey(`errors.${code}`)) return { key: `errors.${code}` };
   return { key: "core.outbox.errorCode", values: { code } };
 }

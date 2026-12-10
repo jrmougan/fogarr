@@ -676,6 +676,36 @@
       "units": "Unidades",
       "averagePrice": "Precio medio",
       "productTotal": "Total"
+    },
+    "app": {
+      "offline": "Sin conexión · actualizado {when}",
+      "offlineNever": "Sin conexión",
+      "offlineNoData": "Sin conexión. Esto aún no se ha descargado en este dispositivo: ábrelo con conexión una vez.",
+      "needsConnection": "Necesita conexión",
+      "formNeedsData": "Sin conexión. Para apuntar gastos sin conexión, abre Gastos una vez con conexión: así se guardan en este dispositivo los miembros y las categorías.",
+      "savedOffline": "Sin conexión: el gasto se guarda en este dispositivo y se envía al recuperar la red.",
+      "pendingSend": "Pendiente de enviar",
+      "pendingWaiting": "Pendiente de enviar · reintentando",
+      "failedWrites": "{count, plural, one {# gasto no se ha podido enviar} other {# gastos no se han podido enviar}}",
+      "openPending": "Ver pendientes",
+      "timeline": "Últimos movimientos",
+      "paidBy": "Pagó {name}",
+      "today": "Hoy",
+      "yesterday": "Ayer",
+      "datePlaceholder": "AAAA-MM-DD",
+      "moreInWeb": "Etiquetas nuevas, repetición y ticket: desde la web.",
+      "editInWeb": "Este gasto se reparte por líneas del ticket: edítalo en la web.",
+      "receiptInWeb": "El ticket de este gasto se ve en la web.",
+      "reload": "Volver a cargar",
+      "saveError": "No se pudo guardar",
+      "back": "Volver",
+      "close": "Cerrar",
+      "note": "Nota",
+      "personalHint": "Gastos personales: solo los ves tú.",
+      "widgetError": "No se pudo cargar"
+    },
+    "outbox": {
+      "create": "Gasto «{description}» ({amount})"
     }
   }
 }

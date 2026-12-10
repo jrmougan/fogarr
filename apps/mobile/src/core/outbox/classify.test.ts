@@ -105,4 +105,11 @@ describe("RF-NUC-162: textos de «Pendientes»", () => {
     expect(failureReason({ lastErrorCode: "UNSUPPORTED_FILE_TYPE" }, known)).toEqual({ key: "errors.UNSUPPORTED_FILE_TYPE" });
     expect(failureReason({ lastErrorCode: "INVALID_THING" }, known)).toEqual({ key: "core.outbox.errorCode", values: { code: "INVALID_THING" } });
   });
+
+  it("RF-GAS-75 CA3: el error de un módulo se dice con el texto del módulo del procedimiento («La categoría no existe…»)", () => {
+    const known = (key: string) => key === "expenses.errors.INVALID_CATEGORY" || key === "errors.FORBIDDEN";
+    expect(failureReason({ lastErrorCode: "INVALID_CATEGORY", procedure: "expenses.expenses.create" }, known)).toEqual({ key: "expenses.errors.INVALID_CATEGORY" });
+    expect(failureReason({ lastErrorCode: "FORBIDDEN", procedure: "expenses.expenses.create" }, known)).toEqual({ key: "errors.FORBIDDEN" });
+    expect(failureReason({ lastErrorCode: "INVALID_CATEGORY", procedure: "core.attachments.upload" }, known)).toEqual({ key: "core.outbox.errorCode", values: { code: "INVALID_CATEGORY" } });
+  });
 });

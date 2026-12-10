@@ -12,6 +12,18 @@ sección **Migración**.
 
 ### Añadido
 
+- Gastos en la aplicación móvil, ya sin «Abrir en la web»: tu saldo, los pagos que te toca
+  confirmar y la cronología de gastos, con el detalle de cada uno (quién pagó y la parte de
+  cada persona). Puedes apuntar un gasto con su reparto (a partes iguales, por importes, por
+  porcentajes, por pesos o entero para una persona) viendo en vivo cuánto le toca a cada uno
+  y cuánto falta para cuadrar; sin cobertura también: se ve al momento como «Pendiente de
+  enviar» y llega una sola vez cuando vuelve la red. Con conexión puedes editar y borrar
+  gastos (si otra persona lo cambió mientras tanto, te lo dice y te deja volver a cargarlo),
+  ver los saldos y el plan «quién paga a quién», declarar que has pagado, registrar lo que te
+  han pagado y confirmar, rechazar o cancelar pagos. El panel estrena los widgets «Saldo»,
+  «Pagos por confirmar», «Resumen del mes» y «Últimos gastos». La foto del ticket y su
+  lectura llegarán en el siguiente cambio.
+
 - Listas en la aplicación móvil, ya sin «Abrir en la web»: tus listas (las privadas de otros
   no aparecen), cada una agrupada por pasillos, con el campo para añadir siempre encima del
   teclado, marcar y desmarcar de un toque, editar en una hoja, borrar con «Deshacer», y
