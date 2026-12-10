@@ -1,6 +1,6 @@
 # Hogar «Saldando cuentas»: `SETTLING` a mano desde los ajustes
 
-- **Estado:** aplicado
+- **Estado:** aplicado (PR #50)
 
 ## Por qué
 
