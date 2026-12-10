@@ -26,6 +26,20 @@ export interface FileAnalysis {
 
 const SAFE_NAME = /^[A-Za-z0-9._-]+$/;
 
+/** Caracteres hexadecimales del sha256 que lleva el identificador de un adjunto migrado (160 bits). */
+const ATTACHMENT_HASH_CHARS = 40;
+
+/**
+ * Identificador determinista del adjunto de un ticket migrado (3.1): `kb_` + los 40 primeros
+ * caracteres hexadecimales de `sha256("<householdId>/<nombre de fichero>")`, 43 caracteres sea
+ * cual sea la longitud del nombre o del hogar. Cabe en los 64 que admite el contrato
+ * (`attachmentId`, `replacesAttachmentId`) y relanzar la importación da la misma clave. Va por
+ * hogar porque un mismo fichero compartido por gastos de hogares distintos son adjuntos distintos (6).
+ */
+export function receiptAttachmentId(fileName: string, householdId: string): string {
+  return `kb_${createHash("sha256").update(`${householdId}/${fileName}`).digest("hex").slice(0, ATTACHMENT_HASH_CHARS)}`;
+}
+
 /** Tipo por bytes mágicos: solo JPEG, PNG y WebP (apartado 6, paso 3). */
 export function sniffImage(bytes: Uint8Array): string | null {
   if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return "image/jpeg";

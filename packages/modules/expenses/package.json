@@ -6,6 +6,7 @@
   "type": "module",
   "exports": {
     "./descriptor": "./src/descriptor.ts",
+    "./domain/__vectors__/*.json": "./src/domain/__vectors__/*.json",
     "./domain/*": "./src/domain/*.ts",
     "./contract": "./src/contract/index.ts",
     "./client/*": "./src/client/*.ts",
