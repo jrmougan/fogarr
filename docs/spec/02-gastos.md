@@ -509,7 +509,7 @@ Implementa `providers.search` sobre descripción de gastos y nombres de líneas 
 **RF-GAS-75 · Captura sin conexión en la aplicación · v1 · NUEVO**
 Figuraba como futuro; la arquitectura de clientes lo convierte en requisito (`05-clientes-y-api.md` §6: Gastos es de nivel `queue`). Solo en la aplicación: se puede apuntar un gasto rápido y fotografiar un ticket sin cobertura. Detalle en §6.6.
 - CA1: sin conexión, un gasto rápido se guarda en la cola de escrituras, aparece en la cronología como «Pendiente de enviar» y se envía solo al recuperar la conexión. Aunque el envío se reintente, se crea un único gasto (`id` de cliente e `Idempotency-Key`).
-- CA2: sin conexión, la foto de un ticket (en el alta o desde el detalle de un gasto) queda en la cola unida a su gasto como «Ticket pendiente», con su foto local a la vista. Al recuperar la conexión llega DESPUÉS del gasto, una sola vez, y se vincula a él (`expenses.setReceipt`, §5.2). La lectura (OCR) no se lanza sola: se hace después, con conexión, con «Leer ticket» desde el detalle. (PENDIENTE DE CONFIRMAR: decía que al recuperar la conexión se lanzaba el OCR y se avisaba para revisarlo; `docs/cambios/2026-12-10-app-gastos-ticket.md`, decisión 1.)
+- CA2: sin conexión, la foto de un ticket (en el alta o desde el detalle de un gasto) queda en la cola unida a su gasto como «Ticket pendiente», con su foto local a la vista. Al recuperar la conexión llega DESPUÉS del gasto, una sola vez, y se vincula a él (`expenses.setReceipt`, §5.2). Al recuperar la conexión, si la instancia tiene OCR, el servidor lee la foto en segundo plano y avisa a quien la hizo con «Ticket listo para revisar»; tocar el aviso abre la revisión del gasto con esa lectura (§6.6, pasos 2 a 5). Sin OCR, la foto queda como ticket del gasto, sin lectura.
 - CA3: si el servidor rechaza una operación encolada (categoría borrada, hogar que ya no admite escrituras, miembro que ya no pertenece), pasa a la pantalla «Pendientes» con «Reintentar», «Editar» y «Descartar». Nada se pierde ni se descarta en silencio.
 - CA4: el gasto conserva la fecha civil elegida al crearlo, no la del envío.
 - CA5: editar y borrar gastos, declarar, confirmar, rechazar o cancelar liquidaciones y gestionar presupuestos, categorías y etiquetas exigen conexión.
@@ -611,6 +611,19 @@ Huella de importación: `sha256("<ámbito>|<dateISO>|<amountCents>|<descripción
 | `result` | Json? | Resultado validado, en céntimos |
 | `rawResponse` | String? | Texto original; se anula a los 30 días |
 | `createdByMemberId` | String? | `SetNull` |
+
+**`expenses_receipt_scan_request`** — petición de lectura en segundo plano (§6.6; migración `0008`)
+
+| Campo | Tipo | Notas |
+|---|---|---|
+| `expenseId` | String | FK compuesta, `Cascade` |
+| `attachmentId` | String | La foto que se pidió leer; único con `(householdId, expenseId, attachmentId)` |
+| `requestedByMemberId` | String? | Quien hizo la foto (recibe el aviso y la revisión); `SetNull` |
+| `status` | String | `PENDING`, `READING`, `DONE`, `SKIPPED` |
+| `skipReason` | String? | Obligatorio con `SKIPPED` (`TICKET_CHANGED`, `RATE_LIMITED`, `OCR_NOT_CONFIGURED`, …) |
+| `scanId` | String? | La lectura guardada; FK compuesta, `SetNull` |
+| `attempts` | Int | Reclamaciones del trabajo |
+| `claimedAt`, `reviewedAt` | Timestamptz? | Reclamación del trabajo (se recupera a los 2 min) y cierre de la revisión (guardar o «Descartar») |
 
 **`expenses_category`** (modelo `ExpenseCategory`)
 
@@ -754,7 +767,7 @@ El módulo se reparte en cuatro sitios (`02-arquitectura-modular.md` §3): paque
 | `expenses.create` (**`offline: true`**) | `POST /expenses` | `expenses.expense.create` | Cuerpo de abajo, con `id` opcional de cliente; cabecera `Idempotency-Key` | 201 gasto completo. 422 de validación; 409 `HOUSEHOLD_NOT_WRITABLE` |
 | `expenses.get` | `GET /expenses/{expenseId}` | `expenses.expense.read` | — | Gasto con partes, líneas, asignados, etiquetas, adjuntos, procedencia resuelta |
 | `expenses.update` | `PATCH /expenses/{expenseId}` | `expenses.expense.updateOwn` (el servicio exige `.update` si el gasto es de otro miembro) | Campos opcionales del alta + `expectedUpdatedAt` | Gasto. 409 `EXPENSE_CONFLICT` |
-| `expenses.setReceipt` (**`offline: true`**, revisión 19) | `PUT /expenses/{expenseId}/receipt` | `expenses.expense.updateOwn` (`.update` si el gasto es de otro miembro) | `{ attachmentId, replacesAttachmentId }`: el adjunto nuevo y el que el cliente creía que tenía el gasto (`null`: ninguno); cabecera `Idempotency-Key` | Gasto. Si el ticket ya es `attachmentId`, lo devuelve sin cambiar nada (repetible). 409 `RECEIPT_CONFLICT` (`data.receiptAttachmentId`) si tiene otro distinto del esperado; 422 `RECEIPT_ATTACHMENT_INVALID`; 409 `HOUSEHOLD_NOT_WRITABLE`. Lo usa la cola de la aplicación para el ticket que llega después de su gasto (§6.6) |
+| `expenses.setReceipt` (**`offline: true`**, revisión 19) | `PUT /expenses/{expenseId}/receipt` | `expenses.expense.updateOwn` (`.update` si el gasto es de otro miembro) | `{ attachmentId, replacesAttachmentId, scanInBackground? }` (`scanInBackground`, revisión 20: leer la foto en segundo plano y avisar, §6.6; solo la envía la cola con una foto hecha sin conexión): el adjunto nuevo y el que el cliente creía que tenía el gasto (`null`: ninguno); cabecera `Idempotency-Key` | Gasto. Si el ticket ya es `attachmentId`, lo devuelve sin cambiar nada (repetible). 409 `RECEIPT_CONFLICT` (`data.receiptAttachmentId`) si tiene otro distinto del esperado; 422 `RECEIPT_ATTACHMENT_INVALID`; 409 `HOUSEHOLD_NOT_WRITABLE`. Lo usa la cola de la aplicación para el ticket que llega después de su gasto (§6.6) |
 | `expenses.remove` | `DELETE /expenses/{expenseId}` | `expenses.expense.deleteOwn` (el servicio exige `.delete` si el gasto es de otro miembro) | — | `{ id }` |
 | `expenses.receiptLines` | `GET /expenses/{expenseId}/receipt-lines` | `expenses.expense.read` | — | `{ items }`: líneas en céntimos con asignados |
 | `expenses.share` | `POST /expenses/{expenseId}/share` | `expenses.expense.update` en origen (metadato) y `expenses.expense.create` en destino (servicio) | `{ targetHouseholdId, split?, paidByMemberId?, categoryId? }` | Gasto en el hogar destino. 409 `EXPENSE_ALREADY_SHARED`; 422 `CATEGORY_REQUIRED` |
@@ -814,6 +827,7 @@ Ninguna de estas rutas es `offline: true`: declarar, confirmar o anular un pago 
 |---|---|---|---|---|
 | `receipts.scan` (**`offline: true`**) | `POST /receipt-scans` | `expenses.receipt.scan` | `{ id?, attachmentId }`; cabecera `Idempotency-Key` | 201 con el escaneo, **también si falla** (`status: "FAILED"` + `failureCode`). 404 adjunto ajeno; 422 `ATTACHMENT_NOT_IMAGE`; 409 `OCR_NOT_CONFIGURED`; 429. Repetirla con la misma clave devuelve el mismo escaneo sin volver a llamar al proveedor ni consumir cuota |
 | `receipts.getScan` | `GET /receipt-scans/{scanId}` | `expenses.receipt.scan` | — | |
+| `receipts.dismissReview` (revisión 20) | `POST /receipt-scans/{scanId}/dismiss` | `expenses.receipt.scan` | — | «Descartar» la lectura hecha en segundo plano (§6.6): deja de pedir revisión. Solo para quien hizo la foto (404 para los demás); repetible |
 | `receipts.ocrStatus` | `GET /ocr-status` | `expenses.expense.read` | — | `{ enabled, providers: ["gemini", "openrouter"] }` sin secretos |
 
 La imagen se sube antes con la ruta del núcleo `POST /api/v1/households/{id}/attachments` (flujo en dos pasos de `05-clientes-y-api.md` §2.5: los procedimientos del módulo nunca reciben ficheros). La web la envía como `FormData` con el cliente tipado; la aplicación, con `uploadAttachment()` del núcleo de la aplicación, por URI y sin cargarla en memoria. El OCR ocurre siempre en el servidor: la aplicación no hace OCR en el dispositivo en v1. La llamada al proveedor es síncrona dentro de la petición, con tiempo máximo por proveedor y global de 60 s; los dos clientes deben esperar ese tiempo sin cortar la petición.
@@ -1069,10 +1083,10 @@ No se encolan: recurrencia, etiquetas nuevas, edición y borrado de gastos, «pa
 **Ticket en cola, paso a paso** (ejemplo obligatorio de `05-clientes-y-api.md` §6.5):
 
 1. Sin cobertura, «Escanear ticket» → foto → «Guardar para más tarde». La foto preparada se guarda en el almacenamiento de la aplicación y la operación entra en la cola.
-2. Al recuperar la conexión (o al volver a primer plano o abrir la aplicación), la cola sube el adjunto con su `Idempotency-Key`, inyecta el `attachmentId` y llama a `receipts.scan`. Un 429 por límite de OCR se reintenta más tarde respetando `Retry-After`.
-3. Con el resultado, la aplicación avisa dentro de la propia aplicación («Ticket listo para revisar») y la tarjeta pasa a «Listo para revisar». Tocarla abre el alta en el paso «Ticket detectado» (§6.2, paso 3) con ese `scanId`. En v1 la cola solo se vacía con la aplicación abierta, así que el aviso no depende del push; el aviso push al terminar un OCR en segundo plano es RF-GAS-77 (futuro).
-4. Si el escaneo vuelve `FAILED` o `EMPTY`, la tarjeta ofrece «Reintentar» y «Seguir a mano» (la foto queda como ticket adjunto). Si la instancia no tiene OCR, no se ofrece la cola de tickets: la foto se adjunta a un gasto rápido.
-5. El gasto solo existe cuando el usuario revisa y guarda. Un ticket subido que nadie revisa en 24 h pierde su adjunto (purga del núcleo, RF-GAS-21 CA3); la tarjeta lo indica y pide repetir la foto (véase la pregunta 18 de §11).
+2. Al recuperar la conexión (o al volver a primer plano o abrir la aplicación), la cola envía el gasto y después sube la foto con su `Idempotency-Key` y la vincula con `expenses.setReceipt` y `scanInBackground: true` (revisión 20). El servidor responde sin esperar al OCR: si tiene OCR configurado y esa foto no se ha leído, anota una petición de lectura (una por gasto y foto; repetir la llamada no anota otra) y la lee en un trabajo de la cola de trabajos del servidor, nunca dentro de la petición, con la misma cuota por miembro y por hogar que `receipts.scan` y reintentos acotados.
+3. Con el resultado guardado, el servidor avisa SOLO a quien hizo la foto con «Ticket listo para revisar» (dentro de fogarr y push, §8.4). Tocar el aviso, o «Ticket leído: revisar» en el detalle del gasto, abre la revisión: la edición del gasto en el paso «Ticket detectado» (§6.2, paso 3) con la lectura guardada, sin volver a llamar al proveedor; «Usar estos datos» y guardar (con `expectedUpdatedAt`) o «Descartar» la cierran.
+4. Si la lectura vuelve `FAILED` o `EMPTY`, o la cuota está agotada, se avisa una vez con «No se ha podido leer el ticket», que abre el detalle del gasto: desde allí se puede «Leer ticket» con conexión o seguir a mano (la foto queda como ticket). Si la instancia no tiene OCR, no se lanza nada y la foto queda como ticket del gasto. Si antes de leerla el ticket del gasto cambió, el gasto se borró o quien hizo la foto ya no es miembro, no se lee ni se avisa.
+5. El gasto existe desde que llega (paso 2); la lectura solo cambia el gasto cuando el usuario la revisa y guarda. El ticket en cola SIN gasto (`receipts.scan` encolado, con la tarjeta «Ticket pendiente») no existe todavía: la foto se hace siempre dentro de un alta o desde el detalle de un gasto.
 
 **Conflictos y rechazos**
 
@@ -1083,7 +1097,7 @@ No se encolan: recurrencia, etiquetas nuevas, edición y borrado de gastos, «pa
 - Tras vaciar la cola se invalidan la cronología, los saldos y los widgets.
 - Al desvincular o revocar el dispositivo se borran la caché, la cola y las fotos pendientes de Gastos junto con el resto de datos locales.
 
-**Estado en la aplicación (2026-12-10, `docs/cambios/2026-12-10-app-gastos.md` y `2026-12-10-app-gastos-ticket.md`).** El alta va siempre por la cola, también con conexión, con su `id` de cliente; la cronología pinta arriba las altas `PENDING` y `SENDING` y deja de pintar las `FAILED`, que se avisan en el inicio de Gastos y se ven en «Pendientes» con el texto del error del módulo, con «Reintentar» y «Descartar» pero aún sin «Editar». La precarga incluye el estado del OCR. El ticket: la foto (cámara del sistema o galería; sin pantalla de cámara propia) se hace en el alta o en el detalle. Con conexión y OCR se sube por la cola, se espera y se lee (§6.2); sin conexión, o si no se lee, la foto NO entra sola: va como «Foto del ticket de un gasto» (tabla de arriba), detrás del alta, y `setReceipt` la vincula al llegar (una sola vez: la subida repite el mismo adjunto con su clave y `setReceipt` con el mismo adjunto no cambia nada). Si el gasto no llegó al servidor, la foto queda `FAILED` (`RECEIPT_EXPENSE_MISSING`); si otra persona cambió el ticket entretanto, `FAILED` con `RECEIPT_CONFLICT`. NO existe el ticket en cola SIN gasto (`receipts.scan` encolado) ni los pasos 2 a 5 de arriba: la lectura se hace después, con conexión, desde el detalle (RF-GAS-75 CA2). Las imágenes se piden con la credencial en la cabecera y se guardan en la caché del dispositivo (se ven sin conexión una vez abiertas). Los pagos (declarar, confirmar, rechazar, cancelar) y la edición y el borrado de gastos exigen conexión, como dice esta sección; un gasto `ITEMIZED` se edita en la aplicación.
+**Estado en la aplicación (2026-12-10, `docs/cambios/2026-12-10-app-gastos.md` y `2026-12-10-app-gastos-ticket.md`).** El alta va siempre por la cola, también con conexión, con su `id` de cliente; la cronología pinta arriba las altas `PENDING` y `SENDING` y deja de pintar las `FAILED`, que se avisan en el inicio de Gastos y se ven en «Pendientes» con el texto del error del módulo, con «Reintentar» y «Descartar» pero aún sin «Editar». La precarga incluye el estado del OCR. El ticket: la foto (cámara del sistema o galería; sin pantalla de cámara propia) se hace en el alta o en el detalle. Con conexión y OCR se sube por la cola, se espera y se lee (§6.2); sin conexión, o si no se lee, la foto NO entra sola: va como «Foto del ticket de un gasto» (tabla de arriba), detrás del alta, y `setReceipt` la vincula al llegar (una sola vez: la subida repite el mismo adjunto con su clave y `setReceipt` con el mismo adjunto no cambia nada). Si el gasto no llegó al servidor, la foto queda `FAILED` (`RECEIPT_EXPENSE_MISSING`); si otra persona cambió el ticket entretanto, `FAILED` con `RECEIPT_CONFLICT`. NO existe el ticket en cola SIN gasto (`receipts.scan` encolado). La lectura al volver la conexión es la de los pasos 2 a 5 de arriba (`docs/cambios/2026-12-10-gastos-ocr-al-volver.md`): solo la piden las fotos hechas SIN conexión y sin leer; con conexión, la foto se lee y se espera como antes. Las imágenes se piden con la credencial en la cabecera y se guardan en la caché del dispositivo (se ven sin conexión una vez abiertas). Los pagos (declarar, confirmar, rechazar, cancelar) y la edición y el borrado de gastos exigen conexión, como dice esta sección; un gasto `ITEMIZED` se edita en la aplicación.
 
 ---
 
@@ -1167,11 +1181,11 @@ Los módulos de origen **no llaman a Gastos**: llaman a `@/core/costs`. Este apa
 | **Hogares y miembros** | `getMembers` (con inactivos, para pintar ex miembros), `assertMembersBelong` en toda entrada con `memberId`, `getModuleSettings` |
 | **Adjuntos** | Ticket: `upload` (ruta del núcleo) → `link(…, role "receipt")` al guardar → `unlink` al sustituir o borrar. El OCR lee con `openStream`. Componentes `<AttachmentUploader capture />` y `<AttachmentGallery />`, en web y en aplicación (en esta, cámara nativa y cola de subida). La aplicación descarga la imagen con la cabecera `Authorization` y caché en disco |
 | **Recordatorios** | No se usan en esta pasada: las series se materializan con un trabajo propio y un pago pendiente se comunica por notificación |
-| **Notificaciones** | Tipos `expenses.settlement.requested`, `.confirmed`, `.rejected`, `expenses.settlement.proposed`, `expenses.budget.thresholdReached`, `expenses.recurring.failed`, `expenses.ocr.degraded` (RF-GAS-60). Canales, destino y texto del aviso push: §8.4. Gastos nunca llama al servicio push directamente |
+| **Notificaciones** | Tipos `expenses.settlement.requested`, `.confirmed`, `.rejected`, `expenses.settlement.proposed`, `expenses.budget.thresholdReached`, `expenses.recurring.failed`, `expenses.ocr.degraded` (RF-GAS-60) y `expenses.receiptScan.ready` / `.failed` (§6.6). Canales, destino y texto del aviso push: §8.4. Gastos nunca llama al servicio push directamente |
 | **Calendario** | `providers.calendar`: próximas ocurrencias de series activas dentro del rango (`kind: "expenses.recurring"`). Los gastos pasados no se aportan |
 | **Actividad** | Automática para los eventos con `audit: true` (§9); `<ActivityTimeline />` en el detalle del gasto y de la liquidación. No sustituye al libro mayor |
 | **Costes** | §8.1 |
-| **Trabajos** | `expenses.recurring.materialize`, `expenses.receiptScans.purge` |
+| **Trabajos** | `expenses.recurring.materialize`, `expenses.receiptScans.purge`; la lectura en segundo plano (§6.6) es la entrega de `expenses.receiptScan.requested` al propio módulo (`event.expenses.receiptScan.requested.expenses`) |
 | **Tiempo real** | `publish` en el tema `expenses.balance.<householdId>` tras cada cambio de saldo, para refrescar el widget (v1). Los clientes se suscriben con `useLiveTopic`; la aplicación, solo en primer plano |
 | **Sincronización** | No se usa: Gastos es de nivel `queue`, no `replica`. No llama a `recordChange` ni aporta `SyncProvider` |
 | **Idempotencia** | `Idempotency-Key` (tabla del núcleo `core_idempotency_key`) en `expenses.create`, `receipts.scan` y `expenses.setReceipt` |
@@ -1199,10 +1213,12 @@ Con el valor por defecto `FOGARR_PUSH_CONTENT=generic`, **todos** los avisos pus
 | `expenses.budget.thresholdReached` | Miembros con acceso al módulo | «Presupuesto al {umbral} %» | «{categoría}: {gastado} de {límite} este mes» | `/expenses/budgets` |
 | `expenses.recurring.failed` | `ADMIN` del hogar | «Gasto recurrente sin crear» | «No se pudo crear «{descripción}». Revisa quién lo paga» | `/expenses/recurring` (`solo web`: la aplicación la abre en la web) |
 | `expenses.ocr.degraded` | `ADMIN` del hogar | «El OCR está fallando» | «El proveedor principal de lectura de tickets lleva 5 fallos seguidos» | Sin entidad: abre las notificaciones del hogar |
+| `expenses.receiptScan.ready` | Quien hizo la foto (§6.6) | «Ticket listo para revisar» | «Ya se ha leído el ticket de «{descripción}». Revísalo antes de usar sus datos.» | `/expenses/{expenseId}/review` |
+| `expenses.receiptScan.failed` | Quien hizo la foto (§6.6) | «No se ha podido leer el ticket» | «El ticket de «{descripción}» no se ha podido leer. Puedes volver a leerlo desde el gasto o seguir a mano.» | `/expenses/{expenseId}` |
 
-De esta tabla existen hoy los tres primeros tipos, solo por el canal dentro de fogarr (RF-GAS-60 sigue siendo v1 para el resto). Quien hace la acción no se avisa a sí mismo; un miembro sin cuenta no recibe nada. Editar, cancelar y anular no avisan a nadie: quedan en la actividad. El importe viaja ya formateado en la moneda de la liquidación y el idioma del hogar.
+De esta tabla existen hoy los tres primeros tipos, solo por el canal dentro de fogarr, y los dos de la lectura en segundo plano (`receiptScan.*`), dentro de fogarr y push (RF-GAS-60 sigue siendo v1 para el resto). Quien hace la acción no se avisa a sí mismo; un miembro sin cuenta no recibe nada. Editar, cancelar y anular no avisan a nadie: quedan en la actividad. El importe viaja ya formateado en la moneda de la liquidación y el idioma del hogar.
 
-Ningún aviso, ni en modo `full`, contiene líneas de ticket ni notas de un gasto. El aviso «Ticket listo para revisar» de §6.6 lo genera la propia aplicación al vaciar la cola; no es una notificación del servidor.
+Ningún aviso, ni en modo `full`, contiene líneas de ticket, comercio, importes leídos ni notas de un gasto: los de la lectura en segundo plano solo llevan la descripción que escribió el usuario.
 
 ---
 
@@ -1226,6 +1242,7 @@ Todos dentro de la transacción de la escritura (`emit(ctx, …, { tx })`; se en
 | `expenses.category.deleted` | `{ categoryId, reassignedToId }` | sí |
 | `expenses.recurringSeries.created` / `.updated` / `.ended` | `{ seriesId }` (`.updated` es de RF-GAS-52 y no se emite todavía) | sí |
 | `expenses.receiptScan.completed` | `{ scanId, status, provider }` | no |
+| `expenses.receiptScan.requested` | `{ requestId }` (lo consume el propio módulo: es el trabajo que lee la foto en segundo plano, §6.6) | no |
 | `expenses.import.completed` | `{ created, skipped }` | sí |
 
 Ningún payload ni resumen de actividad contiene el contenido de un ticket.
@@ -1238,8 +1255,9 @@ Ningún payload ni resumen de actividad contiene el contenido de un ticket.
 | `core.member.joined` | Crear el perfil de reparto con los valores por defecto |
 | `core.member.left` | Notificar a los `ADMIN` si su saldo no es cero; marcar para revisión las series en las que es pagador o participante |
 | `core.module.enabled` (`expenses`) | Asegurar perfiles de reparto de los miembros existentes |
+| `expenses.receiptScan.requested` (propio) | Leer en segundo plano la foto llegada por la cola, guardar la lectura y avisar (§6.6). Idempotente: la petición se reclama con una actualización condicional y una lectura hecha no se repite |
 
-Los manejadores son idempotentes y construyen su contexto con `systemContext(householdId)`. De esta tabla no existe todavía ninguno: el trabajo de recurrentes no los necesita (recorre los hogares `ACTIVE` y, si un miembro salió, aplica RF-GAS-51 CA10 en vez de marcar la serie al salir).
+Los manejadores son idempotentes y construyen su contexto con `systemContext(householdId)`. De esta tabla solo existe el propio `expenses.receiptScan.requested`, que no construye un contexto de miembro: trabaja con el `EventDelivery` del núcleo (sin permisos), como un trabajo de hogar (`docs/decisiones/0012-trabajos-de-hogar.md`). El trabajo de recurrentes no los necesita (recorre los hogares `ACTIVE` y, si un miembro salió, aplica RF-GAS-51 CA10 en vez de marcar la serie al salir).
 
 ---
 
