@@ -1,9 +1,10 @@
 import { useState } from "react";
 import { ScrollView, View } from "react-native";
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { useRouter } from "expo-router";
 import { useTranslations } from "use-intl";
 import { useHousehold } from "@fogarr/core/client";
 import { useCreateList } from "@fogarr/module-lists/client/use-lists";
+import { useHouseholdId } from "@/core/household";
 import { Button, Card, Chip, Screen, Text, useTheme } from "@/ui";
 import { errorMessage } from "../components/errors";
 import { ListCard } from "../components/list-card";
@@ -21,7 +22,7 @@ export default function ListsHomeScreen() {
   const t = useTranslations();
   const router = useRouter();
   const { spacing } = useTheme();
-  const { householdId } = useLocalSearchParams<{ householdId: string }>();
+  const householdId = useHouseholdId();
   const household = useHousehold(householdId);
   const index = useListsIndex(householdId, household.data?.member.id ?? "");
   const create = useCreateList();

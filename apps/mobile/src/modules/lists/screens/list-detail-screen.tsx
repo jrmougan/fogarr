@@ -8,6 +8,7 @@ import { useArchiveList, useClearChecked, useDeleteList, useResetList, useRestor
 import { capabilitiesOf } from "@fogarr/module-lists/domain/list-types";
 import type { MineFilter } from "@fogarr/module-lists/domain/ordering";
 import type { ListItem, ListSnapshot } from "@fogarr/module-lists/domain/types";
+import { useHouseholdId } from "@/core/household";
 import { Button, Chip, Icon, Screen, Text, useTheme } from "@/ui";
 import { ActionsSheet, type SheetAction } from "../components/actions-sheet";
 import { errorMessage } from "../components/errors";
@@ -31,7 +32,8 @@ const UNDO_MS = 5000;
 export default function ListDetailScreen() {
   const t = useTranslations();
   const router = useRouter();
-  const { householdId, listId } = useLocalSearchParams<{ householdId: string; listId: string }>();
+  const householdId = useHouseholdId();
+  const { listId } = useLocalSearchParams<{ listId: string }>();
   const household = useHousehold(householdId);
   const view = useListView(householdId, listId, household.data?.member.id ?? "");
   const back = () => (router.canGoBack() ? router.back() : router.replace(`/h/${householdId}/lists`));
