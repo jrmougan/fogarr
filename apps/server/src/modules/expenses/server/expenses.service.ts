@@ -13,7 +13,7 @@ import {
   type ExpenseSplitInput,
   type ReceiptLine,
 } from "@fogarr/module-expenses/domain/receipt";
-import { defaultSplit, MAX_AMOUNT_CENTS, SplitError, type SplitPart } from "@fogarr/module-expenses/domain/splits";
+import { defaultSplit, MAX_AMOUNT_CENTS, type SplitPart } from "@fogarr/module-expenses/domain/splits";
 import type { Expense, ExpenseCreateInput, ExpenseListInput, ExpenseListOutput, ExpenseUpdateInput, ReceiptInput, ReceiptLineOutput, ReceiptSetInput } from "@fogarr/module-expenses/domain/types";
 import { getAttachment, link, listFor, unlink } from "@/core/attachments";
 import { instantFromDb, toPage, type TenantDb } from "@/core/db";
