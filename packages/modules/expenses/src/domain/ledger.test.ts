@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import vectors from "./__vectors__/payment-plan.json";
 import { balancesFromEntries, directBalances, expenseDedupeKey, expenseLedgerEntries, LedgerError, paymentPlan } from "./ledger";
+import { pendingTotals, projectedBalance } from "./settlements";
 import { computeSplit, type SplitInput } from "./splits";
 
 const sum = (values: readonly number[]) => values.reduce((total, value) => total + value, 0);
@@ -132,5 +133,99 @@ describe("RF-GAS-36: plan de pagos simplificado", () => {
         expect(paymentPlan(balances)).toEqual(plan);
       }
     }
+  });
+});
+
+describe("RF-GAS-36, RF-GAS-35 CA4 (propiedades): el plan sobre saldos proyectados no repite lo pendiente", () => {
+  type Payment = { fromMemberId: string; toMemberId: string; amountCents: number };
+  const projected = (balances: ReadonlyArray<{ memberId: string; balanceCents: number }>, pending: readonly Payment[]) => {
+    const totals = pendingTotals(pending);
+    return balances.map((balance) => ({ memberId: balance.memberId, balanceCents: projectedBalance(balance.balanceCents, totals.get(balance.memberId)) }));
+  };
+  /** Aplica pagos a los saldos: quien paga sube hacia cero y quien cobra baja hacia cero. */
+  const settle = (balances: ReadonlyArray<{ memberId: string; balanceCents: number }>, payments: readonly Payment[]) => {
+    const after = new Map(balances.map((balance) => [balance.memberId, balance.balanceCents]));
+    for (const payment of payments) {
+      after.set(payment.fromMemberId, (after.get(payment.fromMemberId) ?? 0) + payment.amountCents);
+      after.set(payment.toMemberId, (after.get(payment.toMemberId) ?? 0) - payment.amountCents);
+    }
+    return after;
+  };
+  const randomBalances = (next: (max: number) => number, size: number) => {
+    const balances = Array.from({ length: size - 1 }, (_, index) => ({ memberId: `m${index}`, balanceCents: next(4) === 0 ? 0 : next(20_001) - 10_000 }));
+    balances.push({ memberId: `m${size - 1}`, balanceCents: -sum(balances.map((balance) => balance.balanceCents)) });
+    return balances;
+  };
+
+  it("entre dos: con el pago pendiente por toda la deuda el plan queda vacío; con uno parcial, solo sugiere lo que falta", () => {
+    const balances = [{ memberId: "ana", balanceCents: 1500 }, { memberId: "nico", balanceCents: -1500 }];
+    expect(paymentPlan(projected(balances, [{ fromMemberId: "nico", toMemberId: "ana", amountCents: 1500 }]))).toEqual([]);
+    expect(paymentPlan(projected(balances, [{ fromMemberId: "nico", toMemberId: "ana", amountCents: 500 }]))).toEqual([{ fromMemberId: "nico", toMemberId: "ana", amountCents: 1000 }]);
+  });
+
+  it("si todo el plan está pendiente de confirmar, el plan nuevo está vacío", () => {
+    const next = generator(3601);
+    for (let size = 2; size <= 10; size += 1) {
+      for (let round = 0; round < 100; round += 1) {
+        const balances = randomBalances(next, size);
+        expect(paymentPlan(projected(balances, paymentPlan(balances)))).toEqual([]);
+      }
+    }
+  });
+
+  it("con pagos pendientes cualesquiera: lo pendiente más el plan nuevo deja todos los saldos a cero, y quien ya tiene su deuda cubierta por lo pendiente no aparece en el plan", () => {
+    const next = generator(3602);
+    for (let size = 2; size <= 10; size += 1) {
+      for (let round = 0; round < 150; round += 1) {
+        const balances = randomBalances(next, size);
+        // Pagos pendientes: parte del plan original y algún pago de más o entre otro par.
+        const pending: Payment[] = paymentPlan(balances).filter(() => next(2) === 0);
+        if (size > 2 && next(3) === 0) {
+          const from = next(size);
+          const to = (from + 1 + next(size - 1)) % size;
+          pending.push({ fromMemberId: `m${from}`, toMemberId: `m${to}`, amountCents: 1 + next(5_000) });
+        }
+        const view = projected(balances, pending);
+        const plan = paymentPlan(view);
+        expect([...settle(balances, [...pending, ...plan]).values()].every((value) => value === 0)).toBe(true);
+        const covered = new Set(view.filter((balance) => balance.balanceCents === 0).map((balance) => balance.memberId));
+        for (const payment of plan) {
+          expect(covered.has(payment.fromMemberId)).toBe(false);
+          expect(covered.has(payment.toMemberId)).toBe(false);
+        }
+      }
+    }
+  });
+
+  it("con solo parte del plan pendiente, el plan nuevo NO es necesariamente «el resto del anterior»: se recalcula entero y puede sugerir otro pago, por lo que aún se debe, entre un par que ya tiene uno pendiente", () => {
+    // Caso hallado con datos generados: m0 tiene pendiente 22,42 € a m7 y aún debe 29,24 €; el
+    // voraz, sobre los saldos proyectados, le hace pagar 19,50 € a m2 y 9,74 € a m7.
+    const balances = [
+      { memberId: "m0", balanceCents: -5166 },
+      { memberId: "m1", balanceCents: -6701 },
+      { memberId: "m2", balanceCents: 9625 },
+      { memberId: "m3", balanceCents: -379 },
+      { memberId: "m4", balanceCents: -7393 },
+      { memberId: "m5", balanceCents: -7675 },
+      { memberId: "m6", balanceCents: -6344 },
+      { memberId: "m7", balanceCents: 24033 },
+    ];
+    const pending = [
+      { fromMemberId: "m4", toMemberId: "m7", amountCents: 7393 },
+      { fromMemberId: "m6", toMemberId: "m7", amountCents: 6344 },
+      { fromMemberId: "m0", toMemberId: "m7", amountCents: 2242 },
+    ];
+    expect(paymentPlan(balances)).toContainEqual({ fromMemberId: "m0", toMemberId: "m2", amountCents: 2924 });
+    const plan = paymentPlan(projected(balances, pending));
+    expect(plan).toEqual([
+      { fromMemberId: "m5", toMemberId: "m2", amountCents: 7675 },
+      { fromMemberId: "m1", toMemberId: "m7", amountCents: 6701 },
+      { fromMemberId: "m0", toMemberId: "m2", amountCents: 1950 },
+      { fromMemberId: "m0", toMemberId: "m7", amountCents: 974 },
+      { fromMemberId: "m3", toMemberId: "m7", amountCents: 379 },
+    ]);
+    // Ningún pago pendiente se repite tal cual, y el total sigue cuadrando.
+    for (const payment of pending) expect(plan).not.toContainEqual(payment);
+    expect([...settle(balances, [...pending, ...plan]).values()].every((value) => value === 0)).toBe(true);
   });
 });

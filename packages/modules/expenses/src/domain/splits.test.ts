@@ -250,6 +250,66 @@ describe("RF-GAS-17: recalcular al cambiar el importe", () => {
   });
 });
 
+describe("RF-GAS-17 (propiedades): recalcular A → B → A", () => {
+  /** Las partes de vuelta como entrada del siguiente recálculo, todos activos. */
+  const asStored = (parts: ReadonlyArray<{ memberId: string; amountCents: number; inputValue: number | null }>): StoredSplitPart[] => parts.map((part) => ({ ...part, active: true }));
+
+  it("EQUAL, PERCENT, SHARES y EXCLUSIVE vuelven exactamente al reparto de origen: solo dependen de los participantes y de los valores guardados", () => {
+    const next = generator(1717);
+    for (let size = 1; size <= 8; size += 1) {
+      const order = members(size);
+      for (let round = 0; round < 80; round += 1) {
+        const a = 1 + next(500_000);
+        const b = 1 + next(round % 2 === 0 ? 300 : 900_000);
+        const weights = order.map(() => 1 + next(9));
+        const points = computeSplit(10_000, { strategy: "SHARES", participants: order.map((memberId, index) => ({ memberId, value: weights[index] })) }, order).map((part) => part.amountCents);
+        const inputs: SplitInput[] = [
+          { strategy: "EQUAL", participants: order.map((memberId) => ({ memberId })) },
+          { strategy: "SHARES", participants: order.map((memberId, index) => ({ memberId, value: weights[index] })) },
+          { strategy: "PERCENT", participants: order.map((memberId, index) => ({ memberId, value: points[index] })) },
+          { strategy: "EXCLUSIVE", participants: [{ memberId: order[next(size)] as string }] },
+        ];
+        for (const input of inputs) {
+          const origin = computeSplit(a, input, order);
+          const there = recalculateSplit(b, input.strategy, asStored(origin));
+          const back = recalculateSplit(a, input.strategy, asStored(there));
+          expect(back, `${input.strategy} ${a} → ${b} → ${a} entre ${size}`).toEqual(origin);
+        }
+      }
+    }
+  });
+
+  it("CUSTOM vuelve exactamente si B es múltiplo entero de A (el reescalado no tiene resto)", () => {
+    const next = generator(1718);
+    for (let size = 1; size <= 8; size += 1) {
+      const order = members(size);
+      for (let round = 0; round < 80; round += 1) {
+        const a = 1 + next(100_000);
+        const b = a * (1 + next(50));
+        const amounts = computeSplit(a, { strategy: "SHARES", participants: order.map((memberId) => ({ memberId, value: 1 + next(9) })) }, order).map((part) => part.amountCents);
+        const origin = computeSplit(a, { strategy: "CUSTOM", participants: order.map((memberId, index) => ({ memberId, value: amounts[index] })) }, order);
+        const back = recalculateSplit(a, "CUSTOM", asStored(recalculateSplit(b, "CUSTOM", asStored(origin))));
+        expect(back.map((part) => part.amountCents), `${a} → ${b} → ${a}`).toEqual(origin.map((part) => part.amountCents));
+      }
+    }
+  });
+
+  it("CUSTOM NO vuelve en general: el reescalado (anexo A.4) parte de las partes guardadas y no del valor tecleado, así que lo redondeado se pierde (calc-8, D7)", () => {
+    const origin = computeSplit(1000, { strategy: "CUSTOM", participants: [{ memberId: "m01", value: 333 }, { memberId: "m02", value: 333 }, { memberId: "m03", value: 334 }] }, members(3));
+    // 10,00 → 0,01: solo queda un céntimo, que se lleva el mayor resto.
+    const there = recalculateSplit(1, "CUSTOM", asStored(origin));
+    expect(there.map((part) => part.amountCents)).toEqual([0, 0, 1]);
+    // 0,01 → 10,00: el reparto ya no es el de origen; todo es de m03.
+    const back = recalculateSplit(1000, "CUSTOM", asStored(there));
+    expect(back.map((part) => part.amountCents)).toEqual([0, 0, 1000]);
+    // Aun así, cada paso suma su importe y nadie queda en negativo.
+    for (const [parts, total] of [[there, 1], [back, 1000]] as const) {
+      expect(sum(parts.map((part) => part.amountCents))).toBe(total);
+      expect(parts.every((part) => part.amountCents >= 0)).toBe(true);
+    }
+  });
+});
+
 describe("RF-GAS-18, RF-GAS-20: reparto predeterminado del hogar", () => {
   const profiles = [
     { memberId: "ana", includeInDefaultSplit: true, defaultShares: 2 },
