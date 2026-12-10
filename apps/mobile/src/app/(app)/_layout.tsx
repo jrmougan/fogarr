@@ -1,9 +1,11 @@
 import { Redirect, Stack } from "expo-router";
 import { useConnection } from "@/core/auth";
 
-// Exige un servidor conectado. TODO(mobile/auth): exigir dispositivo emparejado.
+// Exige un dispositivo emparejado y un servidor compatible (RF-NUC-157 y RF-NUC-158).
 export default function AppLayout() {
-  const { serverUrl } = useConnection();
-  if (!serverUrl) return <Redirect href="/server" />;
+  const { status, blocked } = useConnection();
+  if (status === "loading") return null;
+  if (status !== "paired") return <Redirect href="/server" />;
+  if (blocked) return <Redirect href="/incompatible" />;
   return <Stack screenOptions={{ headerShown: false }} />;
 }

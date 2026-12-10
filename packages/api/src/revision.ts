@@ -7,8 +7,13 @@
 export const API_VERSION = 1;
 export const API_REVISION = 17;
 
-/** El servidor más antiguo con el que esta aplicación sabe trabajar. */
-export const MIN_SERVER_REVISION = 1;
+/**
+ * El servidor más antiguo con el que esta aplicación sabe trabajar: la revisión 7, la del
+ * emparejamiento de dispositivos (`devices.*`); sin ella la aplicación no puede ni vincularse.
+ * Ningún servidor anterior se llegó a publicar. PENDIENTE DE CONFIRMAR por el mantenedor
+ * (docs/cambios/2026-12-10-app-conexion-y-emparejamiento.md).
+ */
+export const MIN_SERVER_REVISION = 7;
 
 /** El cliente más antiguo que este servidor acepta. Solo sube por un fallo de seguridad. */
 export const MIN_CLIENT_REVISION = 1;

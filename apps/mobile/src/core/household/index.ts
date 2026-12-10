@@ -1,8 +1,12 @@
 // API pública de `@/core/household`: registro de módulos de la aplicación y navegación.
 export {
+  dashboardWidgets,
   defineMobileRegistry,
   moduleTabs,
+  visibleModuleTabs,
+  webOnlyModules,
   validateMobileManifests,
+  type HouseholdAccess,
   type MobileModuleManifest,
   type MobileRegistry,
   type ModuleReplica,

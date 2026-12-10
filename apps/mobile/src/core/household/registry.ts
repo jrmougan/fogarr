@@ -87,3 +87,45 @@ export function moduleTabs(registry: MobileRegistry): ModuleTab[] {
     permission: entry.permission,
   }));
 }
+
+/** Lo que la carcasa necesita de `households.get` para decidir qué enseña. */
+export interface HouseholdAccess {
+  modules: ReadonlyArray<{ id: string; enabled: boolean; name: string; icon: string }>;
+  permissions: readonly string[];
+}
+
+/**
+ * Pestañas que se ven en un hogar: módulo ACTIVO en ese hogar y permiso de la entrada (si
+ * la declara). Sin datos del hogar todavía, ninguna. Solo oculta: la autorización real la
+ * hace el servidor en cada petición.
+ */
+export function visibleModuleTabs(tabs: readonly ModuleTab[], household: HouseholdAccess | null): ModuleTab[] {
+  if (!household) return [];
+  const enabled = new Set(household.modules.filter((module) => module.enabled).map((module) => module.id));
+  const permissions = new Set(household.permissions);
+  return tabs.filter((tab) => enabled.has(tab.moduleId) && (!tab.permission || permissions.has(tab.permission)));
+}
+
+/**
+ * Módulos activos en el hogar que ESTA versión de la aplicación no tiene (un módulo nuevo
+ * del servidor, o uno sin pantallas nativas): se abren en la web (RF-NUC-159). El nombre y
+ * el icono vienen del servidor, ya traducidos.
+ */
+export function webOnlyModules(registry: MobileRegistry, household: HouseholdAccess | null): HouseholdAccess["modules"][number][] {
+  if (!household) return [];
+  return household.modules.filter((module) => module.enabled && module.id !== "core" && !registry.has(module.id));
+}
+
+/** Widgets del panel de los módulos activos en el hogar, por orden. */
+export function dashboardWidgets(registry: MobileRegistry, household: HouseholdAccess | null) {
+  if (!household) return [];
+  const enabled = new Set(household.modules.filter((module) => module.enabled).map((module) => module.id));
+  return registry.manifests
+    .filter((manifest) => enabled.has(manifest.descriptor.id))
+    .flatMap((manifest) =>
+      (manifest.descriptor.dashboard ?? [])
+        .filter((widget) => !widget.clients || widget.clients.includes("app"))
+        .map((widget) => ({ widget, manifest })),
+    )
+    .sort((a, b) => a.widget.order - b.widget.order);
+}

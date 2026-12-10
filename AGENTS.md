@@ -229,9 +229,8 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   refresco rotatorio (60 segundos de gracia; la reutilización revoca; 90 días sin uso),
   guardados solo como sha256; lista y revocación propias; al cambiar la contraseña (casilla)
   y al restablecerla se desvinculan. Con cabecera `Authorization` la cookie se ignora; crear
-  códigos y cambiar la contraseña exigen sesión web (`isWebSession`). Faltan: **la
-  aplicación** (`apps/mobile` no empareja ni tiene sesión; nadie ha probado los flujos con
-  un móvil real), el *token* push y el aviso de prueba, la pantalla del historial de
+  códigos y cambiar la contraseña exigen sesión web (`isWebSession`). La APLICACIÓN ya
+  empareja (apartado «Aplicación» más abajo). Faltan: el *token* push y el aviso de prueba, la pantalla del historial de
   seguridad (`core_security_event` se escribe y no se lee), los correos, el aviso al
   usuario cuando se detecta reutilización y la revocación por el administrador. Varias
   decisiones están pendientes de confirmar (lista en
@@ -256,7 +255,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   emiten ya sus eventos, pero nada reacciona a ellos. `meta.features.ephemeral` es siempre `false` y crear `EPHEMERAL`
   responde 403 aunque `FOGARR_EPHEMERAL_ENABLED` valga `true`. En la web el selector es una
   página (no una hoja) y la cabecera no tiene búsqueda (la campana sí existe). El hogar de muestra
-  (`/h/preview`) ya no existe en la web; la aplicación conserva el suyo.
+  (`/h/preview`) ya no existe ni en la web ni en la aplicación.
 - **Invitaciones y registro**: existen (API revisión 4; web: `/h/{id}/settings/invites`,
   `/i/{token}`, `/register` y «Tengo una invitación»). El token solo se guarda como sha256
   y el enlace se copia a mano: NO se envía por correo (RF-NUC-49). Faltan también: vincular
@@ -455,8 +454,21 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   widgets de los módulos siguen siendo marcadores, salvo «Saldo», «Pagos por confirmar», «Últimos gastos» y «Listas». El acceso por módulo (RF-NUC-36) es v1:
   hoy un módulo solo se oculta a un miembro por los permisos de su rol. La web **no** es
   instalable: se retiró `manifest.webmanifest` (RF-NUC-06).
-- Aplicación: la base SQLite local (`core/db`) no la abre nadie todavía.
-- Trazabilidad: `pnpm spec:check` da 133 de 439 (63 del núcleo, cuyos 59 requisitos MVP
+- **Aplicación** (`apps/mobile`; `docs/cambios/2026-12-10-app-conexion-y-emparejamiento.md`):
+  existen la dirección del servidor (HTTPS; `http://` solo local y con aviso), la
+  comprobación de versiones con `meta` (`MIN_SERVER_REVISION` = 7) y la pantalla bloqueante,
+  el emparejamiento por el navegador (PKCE S256 y `state`, vuelta `fogarr://pair` por
+  `+native-intent`), por QR (`expo-camera`, con confirmación del servidor) y tecleando el
+  código, la credencial en `expo-secure-store` con renovación serializada y reintento tras
+  una respuesta perdida, la revocación (`DEVICE_REVOKED` borra lo local), «Desvincular este
+  dispositivo», el selector de hogar, las pestañas de los módulos activos, un panel mínimo y
+  «Abrir en la web». `pnpm --filter @fogarr/mobile test:int` prueba ese código contra el
+  servidor compilado. Faltan: NADIE la ha probado en un simulador, un emulador ni un móvil
+  real; push, adjuntos, cola de escrituras y lectura sin conexión (la base SQLite local,
+  `core/db`, no la abre nadie), las pantallas de los módulos (todas son «Abrir en la web»),
+  el idioma elegido por el usuario, los enlaces a la tienda y a la guía de actualización, y
+  las decisiones pendientes de confirmar de su propuesta.
+- Trazabilidad: `pnpm spec:check` da 135 de 439 (65 del núcleo, cuyos 59 requisitos MVP
   tienen ya alguna prueba; los 52 MVP de Gastos y los 18 MVP de Listas, migración desde
   killbill incluida). El informe cuenta
   «tiene al menos una prueba»: la mayoría de esos requisitos están cubiertos solo en parte
