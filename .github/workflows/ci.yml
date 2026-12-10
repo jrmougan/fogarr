@@ -44,8 +44,18 @@ jobs:
         ports: ["5432:5432"]
         options: >-
           --health-cmd "pg_isready -U fogarr" --health-interval 5s --health-timeout 5s --health-retries 10
+      # Origen de la prueba de extremo a extremo de `fogarr import-killbill`: MySQL de versión
+      # fija, vacío; la prueba crea su propia base con el esquema de killbill y datos inventados.
+      mysql:
+        image: mysql:8.0.46
+        env:
+          MYSQL_ROOT_PASSWORD: fogarr-ci
+        ports: ["3306:3306"]
+        options: >-
+          --health-cmd "mysqladmin ping -h 127.0.0.1 -uroot -pfogarr-ci" --health-interval 5s --health-timeout 5s --health-retries 20
     env:
       DATABASE_URL: postgresql://fogarr:fogarr@localhost:5432/fogarr
+      FOGARR_TEST_KILLBILL_MYSQL_URL: mysql://root:fogarr-ci@127.0.0.1:3306/mysql
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -71,8 +81,8 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends postgresql-client-18
           echo "/usr/lib/postgresql/18/bin" >> "$GITHUB_PATH"
-      # Pruebas de integración contra PostgreSQL real. Con CI=true fallan si falta DATABASE_URL
-      # o el cliente de PostgreSQL 18 (no se saltan en silencio).
+      # Pruebas de integración contra PostgreSQL real. Con CI=true fallan si falta DATABASE_URL,
+      # el cliente de PostgreSQL 18 o FOGARR_TEST_KILLBILL_MYSQL_URL (no se saltan en silencio).
       - run: pnpm test:int
 
   e2e:

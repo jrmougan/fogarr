@@ -15,9 +15,9 @@ export const SYSTEM_CATEGORIES = [
   { key: "transport", emoji: "🚗", icon: "TramFront", hex: "#4ade80", sortOrder: 500 },
   { key: "entertainment", emoji: "🎬", icon: "Clapperboard", hex: "#c084fc", sortOrder: 600 },
   { key: "health", emoji: "💊", icon: "Heart", hex: "#f87171", sortOrder: 700 },
-  { key: "pets", emoji: "🐾", icon: "PawPrint", hex: "#fbbf24", sortOrder: 800 },
-  { key: "vehicle", emoji: "🚙", icon: "Car", hex: "#38bdf8", sortOrder: 900 },
-  { key: "home", emoji: "🔧", icon: "Wrench", hex: "#a3e635", sortOrder: 1000 },
+  { key: "pets", emoji: "🐾", icon: "PawPrint", hex: "#eab308", sortOrder: 800 },
+  { key: "vehicle", emoji: "🚙", icon: "Car", hex: "#0ea5e9", sortOrder: 900 },
+  { key: "home", emoji: "🔧", icon: "Wrench", hex: "#84cc16", sortOrder: 1000 },
   { key: "other", emoji: "📦", icon: "Receipt", hex: "#9ca3af", sortOrder: 1100 },
 ] as const;
 

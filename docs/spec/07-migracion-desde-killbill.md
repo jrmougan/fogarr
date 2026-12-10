@@ -141,10 +141,10 @@ Además, por cada hogar se insertan las filas de `core_household_module` según 
 |---|---|---|
 | `id` | `core_user.id` | Igual |
 | `name` | `name` | Igual |
-| `email` | `email` | En minúsculas y sin espacios. Colisión tras normalizar → bloqueante `B-EMAIL-DUP` |
+| `email` | `email` | En minúsculas y sin espacios. Colisión tras normalizar → bloqueante `B-EMAIL-DUP`. Un usuario sin correo (posible en invitados) no recibe cuenta de credenciales ni puede entrar: aviso `A-NO-EMAIL` |
 | `isAdmin` | `isInstanceAdmin` | Igual |
 | `isGuest`, `upgradedAt`, `createdAt` | ídem | Igual |
-| `avatar` | `core_member.avatar` de **cada** miembro del usuario | El emoji vive en el miembro; `core_user.image` queda a `NULL` |
+| `avatar` | `core_member.avatar` de **cada** miembro del usuario | El emoji vive en el miembro; `core_user.image` queda a `NULL`. Un avatar que no es un emoji (ruta de imagen en `/uploads`) **no se migra**: el miembro queda sin avatar y se anota `A-AVATAR-IMAGE`; pasarlo a adjunto queda con la fase 6 (8.7) |
 | `password` | `core_account.password` | Apartado 7 |
 | `pin` | — | No se migra (ningún código de killbill lo lee) |
 | — | `emailVerified` | `true` **[S]** (supuesto 3 del apartado 11): la cuenta ya se usaba; evita exigir una verificación para la que puede no haber SMTP |
@@ -176,7 +176,7 @@ Controles: un hogar `ACTIVE` sin miembros activos se migra y se anota (`A-EMPTY-
 | killbill | fogarr | Transformación |
 |---|---|---|
 | Filas de sistema (`isSystem`, sin grupo ni dueño) | — | **No se copian.** Se mapean por `key` a las categorías de sistema que siembra el módulo de Gastos. Si falta una `key` en destino → bloqueante `B-SYSCAT-MISSING` |
-| `id`, `key`, `emoji`, `icon`, `hex`, `sortOrder`, `createdAt`, `updatedAt` | ídem | Igual |
+| `id`, `key`, `emoji`, `icon`, `hex`, `sortOrder`, `createdAt`, `updatedAt` | ídem | Igual. La paleta y el registro de iconos de fogarr contienen los de killbill (`02-gastos.md` RF-GAS-45 CA1); un icono o un color que aun así no estén en ellos (datos escritos a mano en la base de datos) se copian sin cambiar y se anotan con `A-CATEGORY-STYLE`: se ven igual y solo se piden de la paleta al editar la categoría |
 | `label` | `name` | Texto del usuario, recortado a 40 caracteres (aviso `A-TRUNCATED` si se recorta) |
 | `labelEn` | — | Se descarta en personalizadas (fogarr solo traduce las de sistema). El informe cuenta las que tenían `labelEn ≠ label` |
 | `color`, `bgColor` | — | Se descartan (clases Tailwind; fogarr pinta con `hex`) |
@@ -342,7 +342,7 @@ Destino: `02-gastos.md` §4.2. En killbill la serie apunta a un **gasto plantill
 | `ownerId` | `createdByMemberId` | Miembro del hogar o `NULL` |
 | `templateId`, `splitStrategy`, `currency`, `minorUnit` | — | No se migran: `templateId` no tiene destino (el linaje vive en `Expense.seriesId`), la estrategia guardada no es fiable y la moneda es la del hogar |
 
-Se migran **todas** las series, activas e inactivas, para no perder el linaje de `Expense.seriesId`. Una serie activa sin plantilla (`templateId` nulo) no puede materializar: se migra como `ENDED` con aviso `A-SERIES-NO-TEMPLATE`. Una serie con importe ≤ 0 o con un pagador sin pertenencia en el hogar se migra también como `ENDED` (el pagador se resuelve con `memberOf`, que crea el miembro sintético) y con el mismo aviso.
+Se migran **todas** las series, activas e inactivas, para no perder el linaje de `Expense.seriesId`. Una serie activa sin plantilla (`templateId` nulo) no puede materializar: se migra como `ENDED` con aviso `A-SERIES-NO-TEMPLATE`. Una serie con un pagador sin pertenencia en el hogar se migra también como `ENDED` (el pagador se resuelve con `memberOf`, que crea el miembro sintético) y con el mismo aviso. Una serie **sin plantilla y con importe ≤ 0** no puede migrarse ni como `ENDED` (el `CHECK` de destino exige `amountCents > 0`): se omite, con el mismo aviso; sus gastos conservan `seriesId` como texto, sin serie a la que apuntar (precisado el 2026-12-10 al implementar).
 
 Precaución: una serie `ACTIVE` con `nextRunDate` vencida generará sus gastos pendientes en la primera ejecución del trabajo `expenses.recurring.materialize`. Es el comportamiento esperado, pero **killbill debe estar parado** para que no los genere también (apartado 9).
 
@@ -353,11 +353,11 @@ Destino: `02-gastos.md` §4.2.
 | killbill | fogarr | Transformación |
 |---|---|---|
 | `Tag.id`, `color`, `createdAt`, `updatedAt` | ídem | Igual |
-| `Tag.name` | `name`, `nameNormalized` | `name` recortado de espacios y a 40 caracteres; `nameNormalized` calculado con **la misma función** que usa el módulo en producción (`normalizeTagName` de `packages/modules/expenses/src/domain/`), nunca con una reimplementación en la herramienta |
+| `Tag.name` | `name`, `nameNormalized` | `name` recortado de espacios y a 40 caracteres; `nameNormalized` calculado con **la misma función** que usa el módulo en producción (`normalizeTagName` de `packages/modules/expenses/src/domain/`), nunca con una reimplementación en la herramienta. Esa función pasa a minúsculas y NFC, pero **no quita tildes**: «Café» y «cafe» son etiquetas distintas en fogarr y no se fusionan |
 | `Tag.coupleId` / `ownerId` | `householdId` | Regla 3.3 |
 | `ExpenseTag (expenseId, tagId)` | ídem + `householdId` | El hogar del gasto; si la etiqueta es de otro hogar, regla 3.5 |
 
-**Fusión por nombre normalizado.** `expenses_tag` tiene único `(householdId, nameNormalized)`. En killbill la unicidad `(name, coupleId)` depende de la colación de MySQL y no protege nada cuando `coupleId` es `NULL` (etiquetas personales), así que en **cualquier** hogar de destino pueden coincidir dos etiquetas que solo difieren en mayúsculas, tildes o espacios, y un clon de la regla 3.5 puede coincidir con una existente. Regla, aplicada a **todos** los hogares (compartidos y personales) después de resolver 3.3 y 3.5: se agrupan las etiquetas por `(householdId, nameNormalized)`; de cada grupo se conserva la más antigua (`createdAt`, después `id`), con su `name` y su `color`; los `ExpenseTag` y los `tagIds` de series de las demás se repuntan a ella y se eliminan los enlaces repetidos. Aviso `A-TAG-MERGED` con los grupos y sus nombres originales. La simulación (control previo) calcula y muestra estas fusiones sin escribir.
+**Fusión por nombre normalizado.** `expenses_tag` tiene único `(householdId, nameNormalized)`. En killbill la unicidad `(name, coupleId)` depende de la colación de MySQL (`utf8mb4_unicode_ci`, que ya ignora mayúsculas, tildes y espacios finales: en un espacio compartido no puede haber duplicados) y no protege nada cuando `coupleId` es `NULL` (etiquetas personales), así que en un hogar personal pueden coincidir dos etiquetas que solo difieren en mayúsculas o espacios, y un clon de la regla 3.5 puede coincidir con una existente. Regla, aplicada a **todos** los hogares (compartidos y personales) después de resolver 3.3 y 3.5: se agrupan las etiquetas por `(householdId, nameNormalized)`; de cada grupo se conserva la más antigua (`createdAt`, después `id`), con su `name` y su `color`; los `ExpenseTag` y los `tagIds` de series de las demás se repuntan a ella y se eliminan los enlaces repetidos. Aviso `A-TAG-MERGED` con los grupos y sus nombres originales. La simulación (control previo) calcula y muestra estas fusiones sin escribir.
 
 ### 4.13 `ShoppingList` y `ShoppingListItem` → `lists_list`, `lists_item`, `lists_item_history`
 
@@ -378,7 +378,7 @@ Destino: `03-listas.md` §4.2, §4.3, §4.6 y §4.7.
 | `checked` | **`isChecked`** | Igual. Si es `false`, `checkedAt` y `checkedByMemberId` se dejan a `NULL` (`CHECK` de destino) |
 | `checkedById` | `checkedByMemberId` | Miembro en el hogar de la lista, o `NULL` |
 | — | `sectionId`, `assignedToMemberId`, `dueDate`, `url`, `estimatedPriceCents`, `createdByMemberId` | `NULL` (no existen en killbill) |
-| — | `lists_item_history` | NUEVO: se siembra con los nombres de los artículos migrados, por hogar: `type = SHOPPING`, `normalizedName` (función de dominio de Listas), `displayName` del más reciente, `aisleKey` del más reciente, `isAisleManual = false`, `useCount` = número de apariciones, `lastUsedAt` = `updatedAt` más reciente, `isHidden = false`. Identificador `lh_…` (3.1). Tope de 1000 filas por hogar: las de mayor `useCount` |
+| — | `lists_item_history` | **Aplazado** (8.7): la tabla aún no existe en fogarr (el historial es v1, `03-listas.md` §4.7); cuando exista se sembrará con los nombres de los artículos migrados, por hogar: `type = SHOPPING`, `normalizedName` (función de dominio de Listas), `displayName` del más reciente, `aisleKey` del más reciente, `isAisleManual = false`, `useCount` = número de apariciones, `lastUsedAt` = `updatedAt` más reciente, `isHidden = false`. Identificador `lh_…` (3.1). Tope de 1000 filas por hogar: las de mayor `useCount` |
 
 Listas es el único módulo de nivel `replica` sin conexión (`05-clientes-y-api.md` §6). La importación **no** escribe filas en `core_sync_change`: la primera sincronización de cada dispositivo (`GET …/sync?scope=lists` sin `since`) devuelve `reset: true` y una instantánea completa construida desde las tablas, que ya contienen las listas migradas. El caso de una instancia con dispositivos emparejados antes de importar está en 8.3.
 
@@ -401,7 +401,7 @@ Listas es el único módulo de nivel `replica` sin conexión (`05-clientes-y-api
 | `Expense.settlementId` | Resto de un modelo retirado | Nada |
 | Ficheros huérfanos de `public/uploads` | Ningún gasto los referencia (killbill no borra la imagen al quitar el ticket) | Nada; quedan en la copia de seguridad de killbill |
 | Límites de uso del OCR en memoria, sesiones MCP en memoria | No persistidos | Nada |
-| Actividad y notificaciones | killbill no tiene registro de actividad | Nada. La importación deja **una** entrada por hogar en `core_activity` («Datos importados desde killbill») |
+| Actividad y notificaciones | killbill no tiene registro de actividad | Nada. La importación deja **una** entrada por hogar en `core_activity` («Datos importados desde killbill»; `actorKind = system`, `event = core.household.imported`, identificador `act_kb_<householdId>`). Es la única escritura de `core_activity` que no hace el bus de eventos (`01-nucleo.md` RF-NUC-110): la herramienta no emite eventos (8.3) y la escribe directamente |
 
 ## 6. Imágenes de tickets
 
@@ -463,6 +463,8 @@ fogarr import-killbill \
 
 Códigos de salida: `0` correcto · `1` anomalías bloqueantes en el control previo (nada escrito) · `2` verificación fallida (transacción revertida) · `3` error de configuración o de conexión · `4` base de datos importada pero fase de ficheros incompleta (relanzar).
 
+Conexión: la cadena `mysql://` admite las opciones de `mysql2` como parámetros (`?ssl=…`). Un MySQL 8 con `caching_sha2_password` y sin TLS exige `?allowPublicKeyRetrieval=true`; la herramienta no lo activa por su cuenta. Para un MySQL temporal de ensayo en la misma máquina es aceptable; contra cualquier otro, se usa TLS (*pendiente de confirmar* por el mantenedor). La cadena nunca se registra: los mensajes de error se depuran de la cadena, de la clave y de cualquier URL `mysql://` o `postgres://`.
+
 Requisitos previos: fogarr instalado con las migraciones y las semillas aplicadas (categorías de sistema) y el servidor **sin tráfico de usuarios**: ni sesiones web, ni agentes MCP, ni dispositivos móviles sincronizando (lo normal es que aún no haya ninguno emparejado; véase 8.3). El usuario de MySQL solo necesita `SELECT`.
 
 ### 8.2 Fases
@@ -523,7 +525,9 @@ Bloqueantes: detienen la importación con código `1`.
 | `B-FK` | Toda clave ajena contable (`paidById`, `Split.userId`, `fromUserId`, `toUserId`, `expenseId`) apunta a una fila existente |
 | `B-LEDGER-DRIFT` (P-07) | En el origen, el saldo por fórmula y el saldo del libro mayor coinciden para cada miembro (definiciones en 8.6). Si no coinciden, killbill ya está descuadrado: se corrige allí con su `scripts/reconcile-ledger.ts` o se relanza con `--accept-source-drift`, que toma **la fórmula** como referencia y deja las diferencias en el informe |
 
-Avisos (no detienen): `A-MEMBER-SYNTH`, `A-XOR-BOTH`, `A-XOR-NONE`, `A-VISIBILITY`, `A-CROSS-REF`, `A-GUEST-ROLE`, `A-EPHEMERAL-ARCHIVED`, `A-EMPTY-SPACE`, `A-OWNER-PROMOTED`, `A-JOINEDAT-TIE`, `A-PERSONAL-PAYER`, `A-SPLIT-MATERIALIZED`, `A-STRATEGY-CHANGED`, `A-OCCURRENCE-DUP`, `A-LINE-ASSIGNEE`, `A-SETTLEMENT-ZERO`, `A-BUDGET-SKIPPED`, `A-SERIES-NO-TEMPLATE`, `A-CATEGORY-MERGED`, `A-TAG-MERGED`, `A-POLICY`, `A-FINGERPRINT`, `A-TRUNCATED`, `A-ITEM-QUANTITY`, `A-AISLE-UNKNOWN`, `A-RECEIPT-URL`, `A-RECEIPT-MISSING`, `A-NO-PASSWORD`, `A-NUL`, `A-STALE`, `A-DEVICES-PAIRED`.
+Bloqueantes añadidos al implementar (2026-12-10): `B-AMOUNT-FORMAT` (un importe del origen no es un número entero de céntimos) y `B-ENUM` (un valor de enumerado que la herramienta no conoce).
+
+Avisos (no detienen): `A-AVATAR-IMAGE`, `A-NO-EMAIL`, `A-CATEGORY-STYLE`, `A-RECEIPT-TYPE` (añadidos al implementar: 4.2, 4.4 y 6), `A-MEMBER-SYNTH`, `A-XOR-BOTH`, `A-XOR-NONE`, `A-VISIBILITY`, `A-CROSS-REF`, `A-GUEST-ROLE`, `A-EPHEMERAL-ARCHIVED`, `A-EMPTY-SPACE`, `A-OWNER-PROMOTED`, `A-JOINEDAT-TIE`, `A-PERSONAL-PAYER`, `A-SPLIT-MATERIALIZED`, `A-STRATEGY-CHANGED`, `A-OCCURRENCE-DUP`, `A-LINE-ASSIGNEE`, `A-SETTLEMENT-ZERO`, `A-BUDGET-SKIPPED`, `A-SERIES-NO-TEMPLATE`, `A-CATEGORY-MERGED`, `A-TAG-MERGED`, `A-POLICY` (reservado: ninguna regla de este documento lo produce), `A-FINGERPRINT`, `A-TRUNCATED`, `A-ITEM-QUANTITY`, `A-AISLE-UNKNOWN`, `A-RECEIPT-URL`, `A-RECEIPT-MISSING`, `A-NO-PASSWORD`, `A-NUL`, `A-STALE`, `A-DEVICES-PAIRED`.
 
 El control previo calcula además, sin escribir, todo lo que la carga va a decidir por su cuenta, para que la simulación lo muestre: empates de `joinedAt` y su ajuste (4.3), estrategias inferidas que cambian (4.5), fusiones de etiquetas y de categorías por clave normalizada en **todos** los hogares (4.4, 4.12), liquidaciones de 0 € omitidas (4.8) y presupuestos que quedan como regla indefinida (4.10).
 
@@ -564,9 +568,17 @@ Condición: las cuatro son **idénticas** (enteros, diferencia exactamente 0), s
 
 **V-7 · Acceso**: usuarios con hash en origen = filas `core_account` de credenciales. La prueba real de inicio de sesión es manual (9.3, paso 7), porque la herramienta no conoce las contraseñas.
 
-**Prueba automatizada de la propia herramienta.** `apps/server/scripts/import-killbill/` incluye un test de integración (Vitest, contra PostgreSQL real, sobre el código fuente y no sobre el paquete compilado; `mysql2` es dependencia de desarrollo del servidor) con un volcado MySQL de ejemplo que contiene, como mínimo: un espacio de dos, uno de cuatro con un miembro `LEFT` que pagó gastos, un espacio efímero activo con un invitado (que debe quedar como `GROUP` archivado, con el invitado en `LIMITED` y `A-EPHEMERAL-ARCHIVED`), un gasto antiguo sin partes, un importe impar a partes iguales, un ticket repartido por líneas con descuento negativo, liquidaciones en los tres estados y una de importe 0 (que debe quedar omitida con `A-SETTLEMENT-ZERO`), un gasto compartido con categoría personal, un gasto sin categoría, un gasto cuyo `splitStrategy` guardado contradice sus partes, etiquetas duplicadas que solo difieren en mayúsculas y tildes (en un hogar compartido y en uno personal), dos miembros de un mismo espacio con `joinedAt` idéntico cuyos `Membership.id` ordenan al revés que sus `userId`, una serie mensual con plantilla repartida de forma desigual, presupuestos de varios meses de una misma categoría, una lista con pasillos de las nueve claves y un `receiptUrl` cuyo fichero falta. El test comprueba V-1 a V-6 y la idempotencia (dos ejecuciones seguidas, la segunda sin cambios).
+**Prueba automatizada de la propia herramienta.** `apps/server/scripts/import-killbill/` incluye un test de integración (Vitest, contra PostgreSQL real, sobre el código fuente y no sobre el paquete compilado; `mysql2` es dependencia **opcional** del servidor, `optionalDependencies`, como dice `AGENTS.md`) con un volcado MySQL de ejemplo que contiene, como mínimo: un espacio de dos, uno de cuatro con un miembro `LEFT` que pagó gastos, un espacio efímero activo con un invitado (que debe quedar como `GROUP` archivado, con el invitado en `LIMITED` y `A-EPHEMERAL-ARCHIVED`), un gasto antiguo sin partes, un importe impar a partes iguales, un ticket repartido por líneas con descuento negativo, liquidaciones en los tres estados y una de importe 0 (que debe quedar omitida con `A-SETTLEMENT-ZERO`), un gasto compartido con categoría personal, un gasto sin categoría, un gasto cuyo `splitStrategy` guardado contradice sus partes, etiquetas duplicadas que solo difieren en mayúsculas y tildes (en un hogar compartido y en uno personal), dos miembros de un mismo espacio con `joinedAt` idéntico cuyos `Membership.id` ordenan al revés que sus `userId`, una serie mensual con plantilla repartida de forma desigual, presupuestos de varios meses de una misma categoría, una lista con pasillos de las nueve claves y un `receiptUrl` cuyo fichero falta. El test comprueba V-1 a V-5 y V-7 y la idempotencia (dos ejecuciones seguidas, la segunda sin cambios); V-6 llega con la fase 6 (8.7). Lo que el volcado no puede contener: etiquetas duplicadas en un hogar compartido (la colación de MySQL lo impide, 4.12; la fusión se prueba en las pruebas unitarias del plan).
 
-**Lectura por la API** NUEVO. El mismo test, tras importar, lee cada hogar migrado por los procedimientos del contrato que usan la web y la aplicación, con el cliente tipado del contrato sobre `app.request` de la aplicación Hono (`createApp()`), en memoria y sin abrir un puerto, como el resto de pruebas de integración (`04-convenciones.md` §4) (hogares y miembros, lista de gastos, detalle de un gasto con ticket y líneas, saldos, liquidaciones, listas y elementos, descarga del adjunto y `GET …/sync?scope=lists`) y valida cada respuesta contra su esquema de salida. Comprueba así que ningún dato migrado (identificadores no cuid, nombres sustituidos, miembros `REMOVED`, valores de enumerado heredados) produce un 422 o una respuesta que un cliente no sepa mostrar. No sustituye a V-1…V-7 ni forma parte de la transacción de carga.
+**Lectura por la API** NUEVO. El mismo test, tras importar, lee cada hogar migrado por los procedimientos del contrato que usan la web y la aplicación, con el cliente tipado del contrato sobre `app.request` de la aplicación Hono (`createApp()`), en memoria y sin abrir un puerto, como el resto de pruebas de integración (`04-convenciones.md` §4) (hogares y miembros, lista de gastos, detalle de un gasto con ticket y líneas, saldos, liquidaciones, listas y elementos, descarga del adjunto y `GET …/sync?scope=lists`; los dos últimos, cuando existan la fase 6 y `/sync`) y valida cada respuesta contra su esquema de salida. Comprueba así que ningún dato migrado (identificadores no cuid, nombres sustituidos, miembros `REMOVED`, valores de enumerado heredados) produce un 422 o una respuesta que un cliente no sepa mostrar. No sustituye a V-1…V-7 ni forma parte de la transacción de carga.
+
+### 8.7 Estado de la implementación (2026-12-10)
+
+Cambio `docs/cambios/2026-12-10-importador-killbill.md`; guía del ensayo en `docs/ensayo-migracion-killbill.md`.
+
+- **Hecho**: fases 0 a 5 y 7; control previo completo (8.5); plan de 4.1 a 4.13; carga idempotente por `id` con `A-STALE`; verificación V-1 a V-5 y V-7 dentro de la transacción; estado y sellado en `core_instance_setting` (`import.killbill`); informe `report.json` y `report.md` (`0600`); `--dry-run` siempre en `ROLLBACK`. La fase 6 solo **analiza** (existencia, tipo por bytes mágicos, sha256, tamaño, huérfanos).
+- **Aplazado**: la **copia** de los tickets a adjuntos (fase 6, pasos 4 a 6, y V-6): con `--uploads` y ficheros encontrados, una importación real termina con el código `4` y el informe lo dice; con `--skip-uploads` termina en `0` y los gastos quedan sin ticket. También los avatares con imagen (4.2), `lists_item_history` (4.13) y, en la lectura por la API, la descarga del adjunto y `/sync`, que no existen todavía.
+- **Precisado**: series sin plantilla con importe ≤ 0 (4.11); etiquetas y tildes (4.12); la entrada de actividad (5); las opciones de conexión (8.1); `mysql2` opcional (8.6).
 
 ## 9. Plan de corte
 

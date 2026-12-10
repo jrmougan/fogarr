@@ -398,7 +398,8 @@
         "created": "Se creó el hogar",
         "updated": "Se cambiaron los ajustes del hogar",
         "statusChanged": "El hogar pasó de {from} a {to}",
-        "typeChanged": "El hogar cambió de tipo"
+        "typeChanged": "El hogar cambió de tipo",
+        "importedFromKillbill": "Datos importados desde killbill"
       },
       "member": {
         "joined": "{name} se unió al hogar",

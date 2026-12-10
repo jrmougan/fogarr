@@ -60,7 +60,8 @@ describe("RF-LIS-14 CA2: autoasignación por nombre", () => {
     expect(autoAssignAisle("Tomate frito")).toBe("pantry");
     expect(autoAssignAisle("tomate")).toBe("produce");
     expect(autoAssignAisle("Atún fresco")).toBe("meat_fish");
-    expect(autoAssignAisle("Atún en lata")).toBe("pantry");
+    // «atun» (carne y pescado) y «lata» (despensa) miden lo mismo: gana el primer pasillo, como en killbill.
+    expect(autoAssignAisle("Atún en lata")).toBe("meat_fish");
     expect(autoAssignAisle("Pan de molde")).toBe("bakery");
     expect(autoAssignAisle("Patatas fritas")).toBe("pantry");
   });
@@ -77,8 +78,9 @@ describe("RF-LIS-14 CA2: autoasignación por nombre", () => {
 });
 
 describe("RF-LIS-14 CA3: palabra completa o prefijo de palabra, nunca subcadena", () => {
-  it("«Empanada» ya no cae en panadería por contener «pan»", () => {
-    expect(autoAssignAisle("Empanada")).not.toBe("bakery");
+  it("«Pantalones» ya no cae en panadería por contener «pan»; «Empanada» sí, por su propia palabra clave", () => {
+    expect(autoAssignAisle("Pantalones")).toBeNull();
+    expect(autoAssignAisle("Empanada")).toBe("bakery");
   });
 
   it("los plurales y los prefijos de palabra sí casan: «tomates», «quesos», «pescados»", () => {
@@ -89,21 +91,21 @@ describe("RF-LIS-14 CA3: palabra completa o prefijo de palabra, nunca subcadena"
   });
 
   it.each([
-    ["Té verde", "beverages"],
+    ["Té verde", "pantry"],
     ["Tenedores de plástico", null],
     ["Sal", "pantry"],
     ["Salmón", "meat_fish"],
     ["Salsa de soja", "pantry"],
     ["Salchichas", "meat_fish"],
     ["Pantalón", null],
-    ["Panceta", "meat_fish"],
+    ["Panceta", null],
     ["Ajos", "produce"],
     ["Gel de ducha", "household_hygiene"],
-    ["Gelatina", "pantry"],
+    ["Gelatina", null],
     ["Coca cola", "beverages"],
     ["Colador", null],
     ["Peras", "produce"],
-    ["Perejil", "produce"],
+    ["Perejil", null],
     ["Polos", "frozen"],
     ["Pollo", "meat_fish"],
   ])("falso positivo conocido: «%s» → %s", (name, aisle) => {

@@ -365,9 +365,8 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   anota actividad (`emit(..., { audit: false })`, opción del núcleo). Faltan: tiempo real
   (la web sondea cada 10 s y al recuperar el foco), `recordChange`/`SyncProvider`, la
   aplicación, la lista predeterminada al CREAR un hogar (`onEnable` solo corre al activar el
-  módulo), la asignación en dos toques desde la fila, el importador de killbill y todo lo v1.
-  Las palabras clave de pasillos se escribieron sin la lista de killbill (pendiente de
-  confirmar).
+  módulo), la asignación en dos toques desde la fila y todo lo v1. Las palabras clave de
+  pasillos son las de killbill, copiadas tal cual (`docs/decisiones/0013-importador-killbill.md`).
 - Las seis decisiones conservadoras de `0009` (apartado 3) están PENDIENTES DE CONFIRMAR
   por el mantenedor.
 - Órdenes de la CLI pendientes: `user create`, `user set-admin`, `household` (de `user`
@@ -457,16 +456,22 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   hoy un módulo solo se oculta a un miembro por los permisos de su rol. La web **no** es
   instalable: se retiró `manifest.webmanifest` (RF-NUC-06).
 - Aplicación: la base SQLite local (`core/db`) no la abre nadie todavía.
-- Trazabilidad: `pnpm spec:check` da 131 de 439 (63 del núcleo, cuyos 59 requisitos MVP
-  tienen ya alguna prueba; 51 de Gastos, todos MVP, de 52: falta RF-GAS-59, la migración
-  desde killbill; y 17 de Listas, todos MVP, de 18: falta RF-LIS-33, la migración desde
-  killbill). El informe cuenta
+- Trazabilidad: `pnpm spec:check` da 133 de 439 (63 del núcleo, cuyos 59 requisitos MVP
+  tienen ya alguna prueba; los 52 MVP de Gastos y los 18 MVP de Listas, migración desde
+  killbill incluida). El informe cuenta
   «tiene al menos una prueba»: la mayoría de esos requisitos están cubiertos solo en parte
   y sus pruebas lo dicen entre paréntesis en el título (`RF-NUC-24 (sin moneda): …`).
   Política de IA para contribuciones y formularios de incidencias: no existen; se añadirán
   cuando haya colaboradores externos.
-- El importador de killbill solo tiene opciones, fases, simulación, parte del control
-  previo e informe; no transforma ni carga datos.
+- **Importador de killbill** (`fogarr import-killbill`; `docs/cambios/2026-12-10-importador-killbill.md`,
+  `docs/decisiones/0013-importador-killbill.md`, guía `docs/ensayo-migracion-killbill.md`):
+  control previo, plan, carga idempotente en una transacción, verificación V-1 a V-5 y V-7,
+  sellado e informe de núcleo, Gastos y Listas (`07` §8.7). Faltan: la COPIA de los tickets
+  a adjuntos (fase 6 solo analiza; con `--uploads` y ficheros, la importación real sale con
+  código 4) y V-6, los avatares con imagen, `lists_item_history` y la imagen `importer`
+  publicada. Su prueba de integración necesita `FOGARR_TEST_KILLBILL_MYSQL_URL` (MySQL 8.0;
+  en local se salta con un aviso, en CI falla). Siete decisiones conservadoras PENDIENTES
+  DE CONFIRMAR (`0013`, apartado 2).
 - Imagen Docker: 279 MB (arm64), ya con Better Auth, `sharp` (sus binarios nativos y
   libvips son 19 MB) y pg-boss (4 MB); objetivo 350 MB, límite 450 MB. Memoria en reposo:
   108 MiB (arm64, con la cola en marcha; 123 MiB tras procesar una imagen). En amd64 falta

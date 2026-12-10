@@ -1,44 +1,485 @@
+// Pruebas unitarias del importador de killbill (docs/spec/07-migracion-desde-killbill.md):
+// cada transformación sobre el dataset inventado de `fixtures/dataset.ts`, sin MySQL ni
+// PostgreSQL. La prueba de extremo a extremo está en `import-killbill.int.test.ts`.
+import { SYSTEM_CATEGORY_KEYS } from "@fogarr/module-expenses/domain/categories";
+import { balancesFromEntries } from "@fogarr/module-expenses/domain/ledger";
+import { canonicalMemberOrder } from "@fogarr/module-expenses/domain/splits";
 import { describe, expect, it } from "vitest";
+import { hasBlockers } from "./anomalies";
+import { killbillEqualShares, ledgerDrift, sourceFormulaBalances } from "./balances";
+import { analyzeReceipts, receiptFileName, sniffImage } from "./files";
+import { LAST_MIGRATION, ledgerBalanceRows, type RawDataset, type RawRow, TEST_NOW, testDataset, withKillbillLedger, baseDataset } from "./fixtures/dataset";
 import { OptionsError, parseImportOptions } from "./options";
+import { buildPlan, KILLBILL_AISLES, type ImportPlan, type PlannedTable, type Row } from "./plan";
 import { runPreflight } from "./preflight";
-import { renderReportMarkdown } from "./report";
-import { runImport } from "./run";
-import { EXIT, type ImportSource, type ImportTarget, type SourceSnapshot } from "./types";
+import { consoleSummary, redact, renderReportMarkdown } from "./report";
+import { runImport, staleRows } from "./run";
+import { toSnapshot, UnknownSourceVersionError } from "./source";
+import type { ImportTarget, VerificationResult } from "./target";
+import { EXIT, type ImportSource, type SourceSnapshot, type TargetFacts } from "./types";
+import { decimalToScale3, parseCents, parseInstant } from "./values";
 
-const snapshot = (overrides: Partial<SourceSnapshot> = {}): SourceSnapshot => ({
-  lastMigration: "20260101000000_ejemplo",
-  counts: { Expense: 1, Split: 2 },
-  userIds: ["u1", "u2"],
-  expenses: [{ id: "e1", amount: 1000, currency: "EUR", minorUnit: 2, coupleId: "c1", paidById: "u1" }],
-  splits: [
-    { id: "s1", expenseId: "e1", userId: "u1", amount: 500 },
-    { id: "s2", expenseId: "e1", userId: "u2", amount: 500 },
-  ],
-  ...overrides,
+// ---------------------------------------------------------------------------------------
+// Utilidades
+
+function snapshotOf(data: RawDataset = testDataset()): SourceSnapshot {
+  const counts = Object.fromEntries(Object.entries(data).map(([table, rows]) => [table, rows.length]));
+  return toSnapshot({ ...data, LedgerBalance: ledgerBalanceRows(data) }, { lastMigration: LAST_MIGRATION, counts, maxUpdatedAt: {} });
+}
+
+function facts(overrides: Partial<TargetFacts> = {}): TargetFacts {
+  return {
+    systemCategories: new Map(SYSTEM_CATEGORY_KEYS.map((key) => [key, `sys_${key}`])),
+    existingEmails: new Map(),
+    devicesPaired: false,
+    previousState: null,
+    ...overrides,
+  };
+}
+
+const MODULES = (type: string) => (type === "PERSONAL" ? ["expenses", "lists"] : ["expenses", "lists"]);
+
+function plan(data: RawDataset = testDataset(), onlyHouseholds: string[] | null = null): ImportPlan {
+  return buildPlan(snapshotOf(data), facts(), { timezone: "Europe/Madrid", now: TEST_NOW, onlyHouseholds, modulesFor: MODULES });
+}
+
+const rowsOf = (p: ImportPlan, table: PlannedTable) => p.tables[table];
+const rowOf = (p: ImportPlan, table: PlannedTable, id: string): Row => {
+  const row = p.tables[table].find((item) => item.id === id);
+  if (!row) throw new Error(`falta ${table}:${id}`);
+  return row;
+};
+const codes = (items: ReadonlyArray<{ code: string }>) => items.map((item) => item.code);
+const anomaly = (p: { anomalies: ReadonlyArray<{ code: string; ids: string[] }> }, code: string) => p.anomalies.find((item) => item.code === code);
+
+/** Copia del dataset con cambios en una tabla. */
+function edit(table: string, change: (rows: RawRow[]) => RawRow[], data: RawDataset = baseDataset()): RawDataset {
+  return withKillbillLedger({ ...data, [table]: change((data[table] ?? []).map((row) => ({ ...row }))) });
+}
+
+// ---------------------------------------------------------------------------------------
+
+describe("valores (3.4)", () => {
+  it("parseCents acepta enteros y rechaza fracciones de céntimo sin redondear", () => {
+    expect(parseCents(1050)).toBe(1050);
+    expect(parseCents("1050")).toBe(1050);
+    expect(parseCents("-200")).toBe(-200);
+    expect(parseCents("1050.00")).toBe(1050);
+    expect(parseCents("10.5")).toBeNaN();
+    expect(parseCents(10.5)).toBeNaN();
+    expect(parseCents(null)).toBeNaN();
+    expect(parseCents("9007199254740993")).toBeNaN();
+  });
+
+  it("decimalToScale3 convierte un DOUBLE escrito como texto a 3 decimales sin pasar por float", () => {
+    expect(decimalToScale3("1")).toBe("1.000");
+    expect(decimalToScale3("1.5")).toBe("1.500");
+    expect(decimalToScale3("0.3333333333")).toBe("0.333");
+    expect(decimalToScale3("0.0005")).toBe("0.001");
+    expect(decimalToScale3("2.0004999")).toBe("2.000");
+    expect(decimalToScale3("1e-7")).toBe("0.000");
+    expect(decimalToScale3("1.25e2")).toBe("125.000");
+    expect(decimalToScale3("-0.4")).toBe("-0.400");
+    expect(decimalToScale3("abc")).toBeNull();
+  });
+
+  it("parseInstant interpreta DATETIME(3) sin zona como UTC", () => {
+    expect(parseInstant("2025-04-30 23:30:00.000").toISOString()).toBe("2025-04-30T23:30:00.000Z");
+    expect(parseInstant("2025-04-30 23:30:00.5").toISOString()).toBe("2025-04-30T23:30:00.500Z");
+    expect(() => parseInstant("30/04/2025")).toThrow(RangeError);
+  });
 });
 
-function fakes(source: SourceSnapshot, verificationOk = true) {
+describe("parseImportOptions (8.1)", () => {
+  const args = ["--source", "mysql://lector:clave@host:3306/killbill", "--uploads", "/import/uploads"];
+
+  it("aplica los valores por defecto y lee las opciones de ensayo", () => {
+    expect(parseImportOptions(args)).toMatchObject({ dryRun: false, timezone: "Europe/Madrid", reportDir: "/data/import-killbill", onlyHouseholds: null, finalize: false });
+    expect(parseImportOptions([...args, "--dry-run", "--only-households", "a, b", "--accept-source-drift"])).toMatchObject({ dryRun: true, onlyHouseholds: ["a", "b"], acceptSourceDrift: true });
+    expect(parseImportOptions(["--skip-uploads"], { FOGARR_IMPORT_SOURCE_FILE: "/run/secrets/kb" }).sourceFile).toBe("/run/secrets/kb");
+  });
+
+  it("rechaza combinaciones no válidas", () => {
+    expect(() => parseImportOptions([])).toThrow(OptionsError);
+    expect(() => parseImportOptions(["--source", "postgres://x", "--skip-uploads"])).toThrow(OptionsError);
+    expect(() => parseImportOptions(["--source", "mysql://x"])).toThrow(OptionsError);
+    expect(() => parseImportOptions([...args, "--timezone", "Marte/Olimpo"])).toThrow(OptionsError);
+    expect(() => parseImportOptions(["--finalize", "--dry-run"])).toThrow(OptionsError);
+    expect(() => parseImportOptions([...args, "--no-existe"])).toThrow(OptionsError);
+  });
+});
+
+describe("control previo (8.5)", () => {
+  it("RF-GAS-59: el dataset de prueba no tiene bloqueantes y el libro de killbill cuadra con su fórmula", () => {
+    const anomalies = runPreflight(snapshotOf(), facts());
+    expect(hasBlockers(anomalies)).toBe(false);
+    expect(ledgerDrift(snapshotOf())).toEqual([]);
+  });
+
+  it("RF-GAS-59 CA3: detecta partes negativas, partes que no suman, repetidas e importes no válidos", () => {
+    const data = edit("Split", (rows) => [
+      ...rows.map((row) => (row["id"] === "s_e_nocat_u_ana" ? { ...row, amount: -50 } : row)),
+      { ...rows[0], id: "s_dup", amount: 0 } as RawRow,
+    ]);
+    const found = codes(runPreflight(snapshotOf(data), facts()));
+    expect(found).toEqual(expect.arrayContaining(["B-SPLIT-NEGATIVE", "B-SPLIT-SUM", "B-SPLIT-DUP"]));
+  });
+
+  it("bloquea importes con decimales, gastos ≤ 0, liquidaciones negativas o a sí mismo y monedas ajenas", () => {
+    const data = withKillbillLedger({
+      ...baseDataset(),
+      Expense: baseDataset()["Expense"]!.map((row) => (row["id"] === "e_old" ? { ...row, amount: "10.5" } : row["id"] === "e_odd" ? { ...row, currency: "USD" } : row)),
+      Settlement: baseDataset()["Settlement"]!.map((row) => (row["id"] === "st_pend" ? { ...row, amount: -1 } : row["id"] === "st_rej" ? { ...row, toUserId: "u_ana" } : row)),
+    });
+    const found = codes(runPreflight(snapshotOf(data), facts()));
+    expect(found).toEqual(expect.arrayContaining(["B-AMOUNT-FORMAT", "B-CURRENCY", "B-SETTLEMENT-AMOUNT", "B-SETTLEMENT-SELF"]));
+  });
+
+  it("bloquea correos repetidos tras normalizar, colisiones con el destino, hashes ajenos y la falta de administrador", () => {
+    const data = edit("User", (rows) => rows.map((row) => (row["id"] === "u_bea" ? { ...row, email: "ANA@example.test" } : row["id"] === "u_carl" ? { ...row, password: "texto-plano" } : { ...row, isAdmin: 0 })));
+    const found = codes(runPreflight(snapshotOf(data), facts({ existingEmails: new Map([["dani@example.test", "otro"]]) })));
+    expect(found).toEqual(expect.arrayContaining(["B-EMAIL-DUP", "B-TARGET-USER", "B-HASH-FORMAT", "B-NO-ADMIN"]));
+  });
+
+  it("bloquea espacios INDIVIDUAL, claves rotas, datos personales de invitados y categorías de sistema ausentes", () => {
+    const data = withKillbillLedger({
+      ...baseDataset(),
+      Couple: [...baseDataset()["Couple"]!, { ...baseDataset()["Couple"]![0]!, id: "c_ind", type: "INDIVIDUAL" }],
+      ShoppingList: [...baseDataset()["ShoppingList"]!, { ...baseDataset()["ShoppingList"]![1]!, id: "sl_gina", ownerId: "u_gina" }],
+      Split: [...baseDataset()["Split"]!, { ...baseDataset()["Split"]![0]!, id: "s_fantasma", expenseId: "e_catpers", userId: "u_fantasma", amount: 0 }],
+    });
+    const found = codes(runPreflight(snapshotOf(data), facts({ systemCategories: new Map([["other", "sys_other"]]) })));
+    expect(found).toEqual(expect.arrayContaining(["B-SPACE-INDIVIDUAL", "B-FK", "B-GUEST-PERSONAL", "B-SYSCAT-MISSING"]));
+  });
+
+  it("P-07: un libro de killbill descuadrado bloquea (B-LEDGER-DRIFT) salvo con --accept-source-drift", () => {
+    const data = testDataset();
+    data["LedgerEntry"] = data["LedgerEntry"]!.map((row, index) => (index === 0 ? { ...row, amount: Number(row["amount"]) + 1 } : row));
+    const drift = runPreflight(snapshotOf(data), facts()).find((item) => item.code === "B-LEDGER-DRIFT");
+    expect(drift?.severity).toBe("blocker");
+    const accepted = runPreflight(snapshotOf(data), facts(), { acceptSourceDrift: true }).find((item) => item.code === "B-LEDGER-DRIFT");
+    expect(accepted?.severity).toBe("warning");
+  });
+});
+
+describe("saldos de referencia (8.6, V-1)", () => {
+  it("killbillEqualShares da el céntimo sobrante a los primeros", () => {
+    expect([...killbillEqualShares(1001, ["a", "b"]).values()]).toEqual([501, 500]);
+    expect([...killbillEqualShares(1000, ["a", "b", "c"]).values()]).toEqual([334, 333, 333]);
+  });
+
+  it("la fórmula incluye a los miembros LEFT que pagaron y a todos los que tienen pertenencia", () => {
+    const formula = sourceFormulaBalances(snapshotOf());
+    // Fran pagó 4000, su parte 1000 y recibió una liquidación confirmada de 1000.
+    expect(formula.get("c_piso")?.get("u_fran")).toBe(4000 - 1000 - 1000);
+    for (const balances of formula.values()) expect([...balances.values()].reduce((a, b) => a + b, 0)).toBe(0);
+  });
+});
+
+describe("plan: hogares, usuarios y miembros (4.1 a 4.3)", () => {
+  const p = plan();
+
+  it("COUPLE → HOME, GROUP → GROUP y EPHEMERAL → GROUP archivado sin expiresAt, con nombre por defecto", () => {
+    expect(rowOf(p, "core_household", "c_pareja")).toMatchObject({ type: "HOME", status: "ACTIVE", name: "Casa", timezone: "Europe/Madrid", currency: "EUR" });
+    expect(rowOf(p, "core_household", "c_piso")).toMatchObject({ type: "GROUP", status: "ACTIVE" });
+    const viaje = rowOf(p, "core_household", "c_viaje");
+    expect(viaje).toMatchObject({ type: "GROUP", status: "ARCHIVED", name: "Mi viaje", expiresAt: null });
+    expect(viaje["archivedAt"]).toEqual(TEST_NOW);
+    expect(anomaly(p, "A-EPHEMERAL-ARCHIVED")?.ids).toEqual(["c_viaje"]);
+  });
+
+  it("crea un hogar PERSONAL con su miembro OWNER por cada usuario que no es invitado, y sus módulos", () => {
+    const personal = rowsOf(p, "core_household").filter((row) => row["type"] === "PERSONAL").map((row) => row.id);
+    expect(personal.sort()).toEqual(["p_u_ana", "p_u_bea", "p_u_carl", "p_u_dani", "p_u_fran", "p_u_hugo"]);
+    expect(rowOf(p, "core_member", "pm_u_ana")).toMatchObject({ householdId: "p_u_ana", role: "OWNER", status: "ACTIVE", avatar: "🦊" });
+    expect(p.modules.filter((item) => item.householdId === "c_viaje").map((item) => item.moduleId)).toEqual(["expenses", "lists"]);
+  });
+
+  it("copia el hash bcrypt sin tocarlo, normaliza el correo y no crea cuenta para invitados ni sin contraseña", () => {
+    expect(rowOf(p, "core_user", "u_ana")).toMatchObject({ email: "ana@example.test", emailVerified: true, isInstanceAdmin: true, image: null });
+    expect(rowOf(p, "core_account", "cred_u_ana")).toMatchObject({ userId: "u_ana", accountId: "u_ana", providerId: "credential", password: baseDataset()["User"]![0]!["password"] });
+    expect(rowOf(p, "core_user", "u_gina")).toMatchObject({ isGuest: true, email: null });
+    expect(rowsOf(p, "core_account").map((row) => row.id)).not.toContain("cred_u_gina");
+    expect(rowsOf(p, "core_account").map((row) => row.id)).not.toContain("cred_u_hugo");
+    expect(anomaly(p, "A-NO-PASSWORD")?.ids).toEqual(["u_hugo"]);
+  });
+
+  it("RF-GAS-16: deshace el empate de joinedAt para que el orden canónico de fogarr sea el de killbill", () => {
+    const ana = rowOf(p, "core_member", "mb_2");
+    const bea = rowOf(p, "core_member", "mb_1");
+    expect((bea["joinedAt"] as Date).getTime() - (ana["joinedAt"] as Date).getTime()).toBe(1);
+    expect(anomaly(p, "A-JOINEDAT-TIE")?.ids).toEqual(["mb_1"]);
+    const order = canonicalMemberOrder([ana, bea].map((row) => ({ id: row.id, joinedAt: row["joinedAt"] as Date })));
+    expect(order.map((row) => row.id)).toEqual(["mb_2", "mb_1"]);
+  });
+
+  it("migra los miembros LEFT, pasa los invitados a LIMITED y no copia avatares de imagen", () => {
+    expect(rowOf(p, "core_member", "mp_fran")).toMatchObject({ status: "LEFT", role: "MEMBER" });
+    expect(rowOf(p, "core_member", "mv_gina")).toMatchObject({ role: "LIMITED" });
+    expect(anomaly(p, "A-GUEST-ROLE")?.ids).toEqual(["mv_gina"]);
+    expect(rowOf(p, "core_member", "mb_1")["avatar"]).toBeNull();
+    expect(anomaly(p, "A-AVATAR-IMAGE")?.ids).toContain("mb_1");
+  });
+
+  it("asciende a OWNER al miembro activo más antiguo si el hogar no tiene ninguno", () => {
+    const data = edit("Membership", (rows) => rows.map((row) => (row["id"] === "mp_carl" ? { ...row, role: "MEMBER" } : row)));
+    const promoted = plan(data);
+    expect(rowOf(promoted, "core_member", "mp_ana")["role"]).toBe("OWNER");
+    expect(anomaly(promoted, "A-OWNER-PROMOTED")?.ids).toEqual(["mp_ana"]);
+  });
+});
+
+describe("plan: gastos, partes y tickets (4.5 a 4.7)", () => {
+  const p = plan();
+
+  it("materializa las partes de un gasto sin partes a partes iguales con el resto para el primero de killbill", () => {
+    const parts = rowsOf(p, "expenses_split").filter((row) => row["expenseId"] === "e_old");
+    expect(parts.map((row) => [row.id, row["memberId"], row["amountCents"]])).toEqual([
+      ["sp_e_old_mb_2", "mb_2", 501],
+      ["sp_e_old_mb_1", "mb_1", 500],
+    ]);
+    expect(rowOf(p, "expenses_expense", "e_old")["splitStrategy"]).toBe("EQUAL");
+    expect(anomaly(p, "A-SPLIT-MATERIALIZED")?.ids).toEqual(["e_old"]);
+  });
+
+  it("convierte la fecha a fecha civil en la zona indicada y sin categoría usa `other`", () => {
+    expect(rowOf(p, "expenses_expense", "e_nocat")).toMatchObject({ date: "2025-05-01", categoryId: "sys_other" });
+    expect(rowOf(p, "expenses_expense", "e_old")["categoryId"]).toBe("sys_food");
+    expect(p.info.categoryNullCount).toBe(1);
+  });
+
+  it("infiere la estrategia: CUSTOM si las partes contradicen EQUAL, ITEMIZED con líneas asignadas, EQUAL si cuadran", () => {
+    expect(rowOf(p, "expenses_expense", "e_strategy")["splitStrategy"]).toBe("CUSTOM");
+    expect(anomaly(p, "A-STRATEGY-CHANGED")?.ids).toContain("e_strategy");
+    expect(rowOf(p, "expenses_expense", "e_ticket")["splitStrategy"]).toBe("ITEMIZED");
+    expect(rowOf(p, "expenses_expense", "e_odd")["splitStrategy"]).toBe("EQUAL");
+  });
+
+  it("clona en el hogar la categoría personal usada en un gasto compartido (A-CROSS-REF)", () => {
+    expect(rowOf(p, "expenses_expense", "e_catpers")["categoryId"]).toBe("kc_hobby_c_pareja");
+    expect(rowOf(p, "expenses_category", "kc_hobby_c_pareja")).toMatchObject({ householdId: "c_pareja", key: "hobbies", name: "Aficiones", isSystem: false });
+    expect(rowOf(p, "expenses_category", "kc_hobby")["householdId"]).toBe("p_u_ana");
+    expect(anomaly(p, "A-CROSS-REF")?.ids).toContain("e_catpers:category");
+    expect(anomaly(p, "A-CATEGORY-STYLE")?.ids).toEqual(["kc_clean"]);
+  });
+
+  it("el gasto pagado por un miembro LEFT conserva su pagador y sus partes literales", () => {
+    expect(rowOf(p, "expenses_expense", "e_fran")["paidByMemberId"]).toBe("mp_fran");
+    expect(rowsOf(p, "expenses_split").filter((row) => row["expenseId"] === "e_fran").map((row) => row["amountCents"])).toEqual([1000, 1000, 1000, 1000]);
+  });
+
+  it("un gasto personal tiene una única parte por el total a nombre del dueño y conserva su huella", () => {
+    expect(rowOf(p, "expenses_split", "sp_e_pers1_pm_u_ana")).toMatchObject({ memberId: "pm_u_ana", amountCents: 900 });
+    expect(rowOf(p, "expenses_expense", "e_pers1")).toMatchObject({ householdId: "p_u_ana", importFingerprint: "a".repeat(64) });
+    expect(rowOf(p, "expenses_expense", "e_pers2")["paidByMemberId"]).toBe("pm_u_ana");
+    expect(anomaly(p, "A-PERSONAL-PAYER")?.ids).toEqual(["e_pers2"]);
+  });
+
+  it("la huella de un gasto compartido va a una lápida del hogar personal del dueño", () => {
+    const data = edit("Expense", (rows) => rows.map((row) => (row["id"] === "e_odd" ? { ...row, importFingerprint: "b".repeat(64) } : row)));
+    const moved = plan(data);
+    expect(rowOf(moved, "expenses_expense", "e_odd")["importFingerprint"]).toBeNull();
+    expect(rowOf(moved, "expenses_import_tombstone", "it_e_odd")).toMatchObject({ householdId: "p_u_carl", importFingerprint: "b".repeat(64), movedExpenseId: "e_odd" });
+  });
+
+  it("convierte la cantidad de las líneas a 3 decimales, conserva descuentos y anota asignados sin pertenencia", () => {
+    expect(rowOf(p, "expenses_receipt_line_item", "li_2")).toMatchObject({ quantity: "1.500", unitPriceCents: 1600, totalCents: 2400 });
+    expect(rowOf(p, "expenses_receipt_line_item", "li_3")["totalCents"]).toBe(-200);
+    expect(rowsOf(p, "expenses_receipt_line_assignee").map((row) => [row.id, row["memberId"]])).toEqual([
+      ["la_li_1", "mp_carl"],
+      ["la_li_2", "mp_dani"],
+    ]);
+    expect(anomaly(p, "A-LINE-ASSIGNEE")?.ids).toEqual(["li_3"]);
+  });
+
+  it("crea un miembro sintético REMOVED para un usuario sin pertenencia que aparece en la contabilidad", () => {
+    const data = withKillbillLedger({
+      ...baseDataset(),
+      Split: baseDataset()["Split"]!.map((row) => (row["id"] === "s_e_odd_u_dani" ? { ...row, userId: "u_hugo" } : row)),
+    });
+    const synth = plan(data);
+    expect(rowOf(synth, "core_member", "mx_c_piso_u_hugo")).toMatchObject({ status: "REMOVED", role: "MEMBER", userId: "u_hugo" });
+    expect(anomaly(synth, "A-MEMBER-SYNTH")?.ids).toEqual(["mx_c_piso_u_hugo"]);
+  });
+});
+
+describe("plan: liquidaciones, presupuestos, series y etiquetas (4.8 a 4.12)", () => {
+  const p = plan();
+
+  it("RF-GAS-59 CA3, RF-GAS-39 CA3: omite las liquidaciones de 0 € con A-SETTLEMENT-ZERO, resuelve las confirmadas y rechazadas y el creador es el deudor", () => {
+    expect(rowsOf(p, "expenses_settlement").map((row) => row.id)).not.toContain("st_zero");
+    expect(anomaly(p, "A-SETTLEMENT-ZERO")?.ids).toEqual(["st_zero"]);
+    expect(rowOf(p, "expenses_settlement", "st_conf")).toMatchObject({ fromMemberId: "mb_1", toMemberId: "mb_2", createdByMemberId: "mb_1", resolvedByMemberId: "mb_2", status: "CONFIRMED" });
+    expect(rowOf(p, "expenses_settlement", "st_pend")).toMatchObject({ resolvedByMemberId: null, resolvedAt: null });
+    expect(p.sourceCounts["Settlement"]?.omitted).toEqual({ "importe 0 (A-SETTLEMENT-ZERO)": 1 });
+  });
+
+  it("02-gastos pregunta 8: cada mes es una regla de un mes y la del mes de la migración queda indefinida", () => {
+    expect(rowOf(p, "expenses_budget", "b_oct")).toMatchObject({ categoryId: "sys_food", validFrom: "2026-10-01", validTo: "2026-11-01" });
+    expect(rowOf(p, "expenses_budget", "b_nov")).toMatchObject({ validFrom: "2026-11-01", validTo: "2026-12-01" });
+    expect(rowOf(p, "expenses_budget", "b_dic")).toMatchObject({ validFrom: "2026-12-01", validTo: null });
+    expect(p.info.indefiniteBudgets.map((item) => item.id)).toEqual(["b_dic"]);
+    expect(anomaly(p, "A-BUDGET-SKIPPED")?.ids).toEqual(["b_week"]);
+  });
+
+  it("vuelca la plantilla desigual en la serie: CUSTOM, sin allParticipants y con sus partes", () => {
+    expect(rowOf(p, "expenses_recurring_series", "rs_alq")).toMatchObject({
+      householdId: "c_piso",
+      amountCents: 1000,
+      paidByMemberId: "mp_carl",
+      splitStrategy: "CUSTOM",
+      allParticipants: false,
+      unit: "MONTH",
+      every: 1,
+      anchorDay: 1,
+      startDate: "2026-11-01",
+      nextRunDate: "2027-01-01",
+      status: "ACTIVE",
+    });
+    expect(rowsOf(p, "expenses_recurring_split").map((row) => [row.id, row["amountCents"]])).toEqual([
+      ["rs_rs_alq_mp_ana", 500],
+      ["rs_rs_alq_mp_carl", 300],
+      ["rs_rs_alq_mp_dani", 200],
+    ]);
+    expect(rowOf(p, "expenses_expense", "e_alq2")).toMatchObject({ seriesId: "rs_alq", occurrenceDate: "2026-12-01" });
+  });
+
+  it("una serie activa sin plantilla queda ENDED con A-SERIES-NO-TEMPLATE", () => {
+    const data = edit("RecurringSeries", (rows) => rows.map((row) => ({ ...row, templateId: null })));
+    const ended = plan(data);
+    expect(rowOf(ended, "expenses_recurring_series", "rs_alq")).toMatchObject({ status: "ENDED", allParticipants: true, splitStrategy: "EQUAL", tagIds: [] });
+    expect(anomaly(ended, "A-SERIES-NO-TEMPLATE")?.ids).toEqual(["rs_alq"]);
+  });
+
+  it("fusiona las etiquetas personales con el mismo nombre normalizado y resuelve por nombre las que cruzan hogares", () => {
+    expect(rowsOf(p, "expenses_tag").map((row) => row.id).sort()).toEqual(["tg_cafe1", "tg_cafe2", "tg_viaje1"]);
+    expect(rowOf(p, "expenses_tag", "tg_cafe1")).toMatchObject({ name: "Café", nameNormalized: "café", householdId: "c_pareja" });
+    expect(rowOf(p, "expenses_tag", "tg_cafe2")).toMatchObject({ name: "CAFÉ", nameNormalized: "café", householdId: "p_u_ana" });
+    expect(anomaly(p, "A-TAG-MERGED")?.ids).toEqual(["tg_viaje2"]);
+    expect(anomaly(p, "A-CROSS-REF")?.ids).toContain("e_catpers:tag:tg_cafe2");
+    expect(rowsOf(p, "expenses_expense_tag").map((row) => row.id).sort()).toEqual(["et_e_catpers_tg_cafe1", "et_e_pers1_tg_viaje1"]);
+  });
+
+  it("dos etiquetas de un mismo hogar que solo difieren en mayúsculas se fusionan en la más antigua", () => {
+    const data = edit("Tag", (rows) => rows.map((row) => (row["id"] === "tg_cafe2" ? { ...row, coupleId: "c_pareja", ownerId: null } : row)));
+    const merged = plan(data);
+    expect(anomaly(merged, "A-TAG-MERGED")?.ids.sort()).toEqual(["tg_cafe2", "tg_viaje2"]);
+    expect(rowsOf(merged, "expenses_expense_tag").filter((row) => row["expenseId"] === "e_catpers").map((row) => row["tagId"])).toEqual(["tg_cafe1"]);
+  });
+});
+
+describe("plan: listas (4.13)", () => {
+  const p = plan();
+
+  it("RF-LIS-33: conserva listas, artículos, orden, marcas y autor de la marca, y traduce las nueve claves de pasillo", () => {
+    expect(rowOf(p, "lists_list", "sl_compra")).toMatchObject({ householdId: "c_piso", type: "SHOPPING", visibility: "HOUSEHOLD", ownerMemberId: null, revision: 0, createdByMemberId: "mp_carl" });
+    expect(rowOf(p, "lists_list", "sl_ana")["householdId"]).toBe("p_u_ana");
+    const items = rowsOf(p, "lists_item").filter((row) => row["listId"] === "sl_compra");
+    expect(items).toHaveLength(10);
+    expect(new Set(items.map((row) => row["aisleKey"]).filter((key) => key !== null))).toEqual(new Set(Object.values(KILLBILL_AISLES)));
+    expect(rowOf(p, "lists_item", "it_4")).toMatchObject({ isChecked: true, checkedByMemberId: "mp_carl" });
+    expect(rowOf(p, "lists_item", "it_2")).toMatchObject({ quantity: "2.000", unit: "l" });
+    expect(rowOf(p, "lists_item", "it_3")).toMatchObject({ isChecked: false, checkedAt: null, checkedByMemberId: null });
+  });
+
+  it("un pasillo desconocido y una cantidad ≤ 0 quedan a NULL con aviso", () => {
+    expect(rowOf(p, "lists_item", "it_11")["aisleKey"]).toBeNull();
+    expect(anomaly(p, "A-AISLE-UNKNOWN")?.ids).toEqual(["it_11"]);
+    expect(rowOf(p, "lists_item", "it_12")["quantity"]).toBeNull();
+    expect(anomaly(p, "A-ITEM-QUANTITY")?.ids).toEqual(["it_12"]);
+  });
+});
+
+describe("plan: libro mayor, recuentos y determinismo (4.9, 8.6)", () => {
+  const p = plan();
+
+  it("RF-GAS-59 CA1: el libro regenerado da por miembro el mismo saldo que la fórmula de killbill y suma 0", () => {
+    for (const [householdId, reference] of p.reference.formula) {
+      const entries = p.ledger.transactions.filter((tx) => tx.householdId === householdId).flatMap((tx) => tx.entries);
+      const balances = balancesFromEntries(entries);
+      for (const [memberId, cents] of reference) expect(balances.get(memberId) ?? 0, `${householdId}/${memberId}`).toBe(cents);
+      expect([...balances.values()].reduce((a, b) => a + b, 0)).toBe(0);
+    }
+    for (const tx of p.ledger.transactions) expect(tx.entries.reduce((total, entry) => total + entry.amountCents, 0)).toBe(0);
+    expect(p.ledger.transactions.filter((tx) => tx.kind === "SETTLEMENT").map((tx) => tx.settlementId).sort()).toEqual(["st_conf", "st_piso"]);
+  });
+
+  it("V-3: en cada tabla de origen, filas de origen = migradas + omitidas con motivo", () => {
+    for (const [table, count] of Object.entries(p.sourceCounts)) {
+      const omitted = Object.values(count.omitted).reduce((a, b) => a + b, 0);
+      expect(count.source, table).toBe(count.migrated + omitted);
+    }
+    expect(p.created["hogar personal"]).toBe(6);
+  });
+
+  it("es determinista: el mismo origen produce el mismo plan", () => {
+    expect(JSON.stringify(plan().tables)).toBe(JSON.stringify(p.tables));
+  });
+
+  it("--only-households limita el plan a los hogares pedidos y a sus usuarios", () => {
+    const subset = plan(testDataset(), ["c_pareja"]);
+    expect([...subset.households.keys()]).toEqual(["c_pareja"]);
+    expect(rowsOf(subset, "core_user").map((row) => row.id).sort()).toEqual(["u_ana", "u_bea"]);
+    expect(subset.sourceCounts["Expense"]?.omitted["--only-households"]).toBeGreaterThan(0);
+  });
+
+  it("A-STALE lista lo importado antes que ya no está en el origen", () => {
+    expect(staleRows({ expenses_expense: ["e_old", "e_borrado"] }, p)?.ids).toEqual(["expenses_expense:e_borrado"]);
+    expect(staleRows(undefined, p)).toBeNull();
+  });
+});
+
+describe("ficheros de tickets (apartado 6, solo análisis)", () => {
+  it("solo sigue rutas /uploads/<nombre> sin separadores", () => {
+    expect(receiptFileName("/uploads/abc-123.jpg")).toBe("abc-123.jpg");
+    expect(receiptFileName("/uploads/../etc/passwd")).toBeNull();
+    expect(receiptFileName("https://example.test/a.jpg")).toBeNull();
+    expect(receiptFileName("/uploads/")).toBeNull();
+  });
+
+  it("reconoce JPEG, PNG y WebP por sus bytes mágicos", () => {
+    expect(sniffImage(Uint8Array.from([0xff, 0xd8, 0xff, 0xe0]))).toBe("image/jpeg");
+    expect(sniffImage(Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))).toBe("image/png");
+    expect(sniffImage(new TextEncoder().encode("RIFF0000WEBPVP8 "))).toBe("image/webp");
+    expect(sniffImage(new TextEncoder().encode("GIF89a"))).toBeNull();
+  });
+
+  it("RF-GAS-59 CA3: anota el ticket cuyo fichero falta", () => {
+    const analysis = analyzeReceipts(plan().info.receipts, "/ruta/que/no/existe");
+    expect(analysis).toMatchObject({ referenced: 1, missing: 1, found: 0 });
+    expect(analysis.anomalies.map((item) => item.code)).toEqual(["A-RECEIPT-MISSING"]);
+  });
+});
+
+// ---------------------------------------------------------------------------------------
+// Orquestación con origen y destino falsos
+
+function fakes(snapshot: SourceSnapshot, options: { verificationOk?: boolean; sealed?: boolean; readError?: Error } = {}) {
   const log: string[] = [];
-  let sealed = false;
-  const importSource: ImportSource = {
+  let sealed = options.sealed ?? false;
+  const source: ImportSource = {
     async read() {
       log.push("read");
-      return source;
+      if (options.readError) throw options.readError;
+      return snapshot;
     },
     async close() {},
   };
+  const verification: VerificationResult = { ok: options.verificationOk ?? true, checks: [{ code: "V-1", ok: options.verificationOk ?? true }], balances: [], checksums: [] };
   const target: ImportTarget = {
-    isSealed: async () => sealed,
+    async facts() {
+      return facts({ previousState: sealed ? { toolVersion: 1, importedAt: "", source: snapshot.fingerprint, counts: {}, ids: {}, sealed: true } : null });
+    },
     async withTransaction(work) {
       log.push("begin");
       const result = await work({
         async load() {
           log.push("load");
-          return { created: { expenses_expense: 1 }, updated: {} };
+          return { tables: { expenses_expense: { created: 1, updated: 0, unchanged: 0, replaced: 0 } }, modulesCreated: 0, activityCreated: 0, ledger: { accountsCreated: 0, transactionsCreated: 0, transactionsReplaced: 0, transactionsUnchanged: 0 }, syncReset: 0 };
         },
         async verify() {
           log.push("verify");
-          return { ok: verificationOk, checks: [{ code: "V-1", ok: verificationOk }] };
+          return verification;
         },
         async recordState() {
           log.push("recordState");
@@ -52,68 +493,14 @@ function fakes(source: SourceSnapshot, verificationOk = true) {
       log.push("seal");
     },
   };
-  return { log, deps: { source: importSource, target, now: () => new Date("2026-12-07T10:00:00.000Z") } };
+  return { log, deps: { source, target, modulesFor: MODULES, fogarrVersion: "0.0.0-prueba", now: () => TEST_NOW } };
 }
 
-const args = ["--source", "mysql://lector:clave@host:3306/killbill", "--uploads", "/import/uploads"];
+const args = ["--source", "mysql://lector:clave-secreta@host:3306/killbill", "--skip-uploads"];
 
-describe("parseImportOptions", () => {
-  it("aplica los valores por defecto", () => {
-    expect(parseImportOptions(args)).toMatchObject({
-      dryRun: false,
-      timezone: "Europe/Madrid",
-      reportDir: "/data/import-killbill",
-      onlyHouseholds: null,
-      finalize: false,
-    });
-  });
-
-  it("lee las opciones de ensayo", () => {
-    const options = parseImportOptions([...args, "--dry-run", "--only-households", "a, b", "--accept-source-drift"]);
-    expect(options).toMatchObject({ dryRun: true, onlyHouseholds: ["a", "b"], acceptSourceDrift: true });
-  });
-
-  it("admite el fichero con la URL por variable de entorno", () => {
-    const options = parseImportOptions(["--skip-uploads"], { FOGARR_IMPORT_SOURCE_FILE: "/run/secrets/kb" });
-    expect(options.sourceFile).toBe("/run/secrets/kb");
-  });
-
-  it("rechaza combinaciones no válidas", () => {
-    expect(() => parseImportOptions([])).toThrow(OptionsError);
-    expect(() => parseImportOptions(["--source", "postgres://x", "--skip-uploads"])).toThrow(OptionsError);
-    expect(() => parseImportOptions(["--source", "mysql://x"])).toThrow(OptionsError);
-    expect(() => parseImportOptions([...args, "--timezone", "Marte/Olimpo"])).toThrow(OptionsError);
-    expect(() => parseImportOptions(["--finalize", "--dry-run"])).toThrow(OptionsError);
-    expect(() => parseImportOptions([...args, "--no-existe"])).toThrow(OptionsError);
-  });
-});
-
-describe("runPreflight", () => {
-  it("un origen coherente no tiene anomalías", () => {
-    expect(runPreflight(snapshot())).toEqual([]);
-  });
-
-  it("detecta partes que no suman, negativas, moneda distinta y claves rotas", () => {
-    const anomalies = runPreflight(
-      snapshot({
-        expenses: [
-          { id: "e1", amount: 1000, currency: "EUR", minorUnit: 2, coupleId: "c1", paidById: "u1" },
-          { id: "e2", amount: 300, currency: "USD", minorUnit: 2, coupleId: "c1", paidById: "fantasma" },
-        ],
-        splits: [
-          { id: "s1", expenseId: "e1", userId: "u1", amount: 1100 },
-          { id: "s2", expenseId: "e1", userId: "u2", amount: -50 },
-        ],
-      }),
-    );
-    expect(anomalies.map((item) => item.code)).toEqual(["B-SPLIT-SUM", "B-SPLIT-NEGATIVE", "B-CURRENCY", "B-FK"]);
-    expect(anomalies.every((item) => item.severity === "blocker")).toBe(true);
-  });
-});
-
-describe("runImport", () => {
+describe("runImport (8.2 y 8.3)", () => {
   it("en simulación ejecuta carga y verificación y termina SIEMPRE en ROLLBACK", async () => {
-    const { log, deps } = fakes(snapshot());
+    const { log, deps } = fakes(snapshotOf());
     const report = await runImport(parseImportOptions([...args, "--dry-run"]), deps);
     expect(log).toEqual(["read", "begin", "load", "verify", "rollback"]);
     expect(report).toMatchObject({ mode: "dry-run", committed: false, exitCode: EXIT.OK });
@@ -121,30 +508,58 @@ describe("runImport", () => {
   });
 
   it("la importación real confirma y registra el estado", async () => {
-    const { log, deps } = fakes(snapshot());
+    const { log, deps } = fakes(snapshotOf());
     const report = await runImport(parseImportOptions(args), deps);
     expect(log).toEqual(["read", "begin", "load", "verify", "recordState", "commit"]);
     expect(report).toMatchObject({ mode: "import", committed: true, exitCode: EXIT.OK });
   });
 
   it("con bloqueantes no abre la transacción (código 1)", async () => {
-    const { log, deps } = fakes(snapshot({ splits: [{ id: "s1", expenseId: "e1", userId: "u1", amount: 1 }] }));
+    const data = edit("Split", (rows) => rows.map((row) => (row["id"] === "s_e_nocat_u_ana" ? { ...row, amount: 1 } : row)));
+    const { log, deps } = fakes(snapshotOf(data));
     const report = await runImport(parseImportOptions(args), deps);
     expect(log).toEqual(["read"]);
     expect(report.exitCode).toBe(EXIT.BLOCKERS);
   });
 
   it("si la verificación falla revierte (código 2)", async () => {
-    const { log, deps } = fakes(snapshot(), false);
+    const { log, deps } = fakes(snapshotOf(), { verificationOk: false });
     const report = await runImport(parseImportOptions(args), deps);
     expect(log.at(-1)).toBe("rollback");
     expect(report).toMatchObject({ committed: false, exitCode: EXIT.VERIFICATION_FAILED });
   });
 
+  it("una versión de killbill desconocida termina con el código 3", async () => {
+    const { deps } = fakes(snapshotOf(), { readError: new UnknownSourceVersionError("20990101000000_futura") });
+    expect((await runImport(parseImportOptions(args), deps)).exitCode).toBe(EXIT.CONFIG);
+  });
+
+  it("con tickets que copiar y --uploads, la base queda importada y la fase de ficheros incompleta (código 4)", async () => {
+    const { deps } = fakes(snapshotOf());
+    const report = await runImport(parseImportOptions(["--source", "mysql://x@h/k", "--uploads", "/ruta/que/no/existe"]), deps);
+    // El único ticket del dataset falta, así que no hay nada que copiar: código 0.
+    expect(report.exitCode).toBe(EXIT.OK);
+    expect(codes(report.anomalies)).toContain("A-RECEIPT-MISSING");
+  });
+
   it("--finalize sella y después la herramienta se niega a ejecutarse (código 3)", async () => {
-    const { log, deps } = fakes(snapshot());
+    const { log, deps } = fakes(snapshotOf());
     expect((await runImport(parseImportOptions(["--finalize"]), deps)).exitCode).toBe(EXIT.OK);
     expect((await runImport(parseImportOptions(args), deps)).exitCode).toBe(EXIT.CONFIG);
     expect(log).toEqual(["seal"]);
+  });
+
+  it("el informe y la consola no contienen correos, hashes ni la URL del origen", async () => {
+    const { deps } = fakes(snapshotOf());
+    const report = await runImport(parseImportOptions(args), deps);
+    const text = [renderReportMarkdown(report), JSON.stringify(report), ...consoleSummary(report)].join("\n");
+    expect(text).not.toMatch(/@example\.test/i);
+    expect(text).not.toContain("$2b$");
+    expect(text).not.toContain("clave-secreta");
+    expect(renderReportMarkdown(report)).toContain("## 9. Lo que no se migra por decisión del usuario");
+  });
+
+  it("redact quita la URL y la clave de un mensaje de error", () => {
+    expect(redact("fallo al conectar a mysql://lector:clave@host/kb (clave)", ["clave"])).toBe("fallo al conectar a mysql://*** (***)");
   });
 });

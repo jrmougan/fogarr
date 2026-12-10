@@ -1,0 +1,122 @@
+# Ensayo de la migración desde killbill
+
+Guía para quien mantiene la instalación. Explica cómo lanzar `fogarr import-killbill` contra
+una **copia** de killbill sin tocar producción. Lo normativo está en
+`docs/spec/07-migracion-desde-killbill.md` (apartados 8 y 9.1). Aquí solo van los pasos.
+
+Reglas del ensayo:
+
+- Nunca contra la base de datos de producción de killbill: siempre contra un volcado
+  restaurado en un MySQL temporal.
+- El fogarr de ensayo es una base de datos **nueva**, que se descarta al terminar.
+- El volcado, la copia de las subidas, el fichero con la URL y el informe contienen datos
+  personales. Van en una carpeta con permisos `0700` y se borran al terminar.
+
+## 1. Copia de killbill
+
+En la máquina de killbill, con killbill funcionando (el volcado es coherente sin pararlo):
+
+```bash
+mysqldump --single-transaction --routines --no-tablespaces -u <usuario> -p killbill > killbill.sql
+docker run --rm -v killbill_uploads:/u -v "$PWD":/out alpine tar czf /out/uploads.tgz -C /u .
+```
+
+Lleva los dos ficheros a la máquina del ensayo (`scp`) a una carpeta privada, por ejemplo
+`~/ensayo-kb` con `chmod 700`, y descomprime `uploads.tgz` en `~/ensayo-kb/uploads`.
+
+## 2. MySQL temporal con el volcado
+
+Usa la misma versión mayor que killbill en producción (las pruebas usan `mysql:8.0.46`), un
+nombre propio y un puerto alto ligado solo a `127.0.0.1`:
+
+```bash
+docker run -d --name kb-ensayo-mysql -p 127.0.0.1:33099:3306 \
+  -e MYSQL_ROOT_PASSWORD=<clave-temporal> mysql:8.0.46
+docker exec -i kb-ensayo-mysql mysql -uroot -p<clave-temporal> \
+  -e "CREATE DATABASE killbill CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
+docker exec -i kb-ensayo-mysql mysql -uroot -p<clave-temporal> killbill < ~/ensayo-kb/killbill.sql
+docker exec -i kb-ensayo-mysql mysql -uroot -p<clave-temporal> -e \
+  "CREATE USER 'lector'@'%' IDENTIFIED BY '<otra-clave>'; GRANT SELECT ON killbill.* TO 'lector'@'%';"
+```
+
+La herramienta solo necesita `SELECT`. Escribe la URL en un fichero, nunca en la línea de
+órdenes:
+
+```bash
+printf 'mysql://lector:<otra-clave>@127.0.0.1:33099/killbill?allowPublicKeyRetrieval=true' > ~/ensayo-kb/origen.url
+chmod 600 ~/ensayo-kb/origen.url
+```
+
+`allowPublicKeyRetrieval=true` hace falta con MySQL 8 sin TLS. Úsalo solo con este MySQL
+local. Contra cualquier otro servidor, usa TLS (`?ssl=…`).
+
+## 3. fogarr de ensayo
+
+Un PostgreSQL 18 temporal, también con nombre propio y puerto alto. Aplica las migraciones
+y las semillas (las categorías de sistema son obligatorias):
+
+```bash
+docker run -d --name kb-ensayo-pg -p 127.0.0.1:55499:5432 \
+  -e POSTGRES_PASSWORD=<clave-temporal> -e POSTGRES_DB=fogarr postgres:18
+export DATABASE_URL=postgresql://postgres:<clave-temporal>@127.0.0.1:55499/fogarr
+pnpm db:migrate && pnpm db:seed
+```
+
+No pases por `/setup`: la importación trae los usuarios y el asistente queda desactivado.
+
+## 4. Simulación
+
+Desde el repositorio (o con la imagen `importer` de la misma versión:
+`docker build -f docker/Dockerfile --target importer …`):
+
+```bash
+pnpm --filter @fogarr/server cli import-killbill \
+  --source-file ~/ensayo-kb/origen.url \
+  --uploads ~/ensayo-kb/uploads \
+  --report-dir ~/ensayo-kb/informes \
+  --dry-run
+```
+
+`mysql2` es una dependencia opcional del servidor. Si falta, la orden termina con el código
+`3` sin conectarse a nada.
+
+Lee `~/ensayo-kb/informes/<fecha>/report.md`:
+
+- **Código 1** (bloqueantes `B-…`): se corrige el dato **en killbill** y se repite desde el
+  paso 1. La copia no se toca a mano, porque el corte usará un volcado nuevo.
+- **Código 2**: un saldo o una suma de control no cuadra. El informe dice cuál. Abre una
+  incidencia con los identificadores, nunca con importes y nombres.
+- **Avisos `A-…`**: se revisan uno a uno. Los esperables son `A-SETTLEMENT-ZERO`,
+  `A-EPHEMERAL-ARCHIVED`, `A-BUDGET-SKIPPED`, `A-JOINEDAT-TIE` y `A-RECEIPT-MISSING` (de los
+  ficheros que ya faltaban en killbill).
+- Anota el volumen (filas, ficheros y bytes) y la duración.
+
+Repite la simulación hasta que salga limpia.
+
+## 5. Importación de ensayo y revisión
+
+Repite la orden sin `--dry-run` y con `--skip-uploads`, porque la copia de los tickets aún
+no existe. Con `--uploads`, la orden escribe la base de datos y termina con el código `4`.
+Relanzarla no duplica nada: el informe dirá «0 creadas».
+
+Arranca un servidor contra esa base de datos (`pnpm build && pnpm start`, con
+`FOGARR_URL=http://localhost:3000`, `FOGARR_SECRET` y `FOGARR_DATA_DIR` de ensayo). Revisa en
+la web, desde el ordenador y desde el navegador del móvil:
+
+- que cada persona entra con **su contraseña de killbill**;
+- los saldos de cada hogar contra la pantalla de killbill;
+- el historial de gastos, las liquidaciones, las listas y los pasillos;
+- que los espacios efímeros aparecen como grupos archivados.
+
+No uses `--finalize` en un ensayo.
+
+## 6. Limpieza
+
+```bash
+docker rm -f kb-ensayo-mysql kb-ensayo-pg
+rm -rf ~/ensayo-kb
+```
+
+Comprueba que no queda ningún volumen anónimo de esos contenedores (`docker volume ls`).
+killbill sigue en producción, intacto, y es la única fuente de verdad hasta el corte
+(apartado 9.3 de `07`).

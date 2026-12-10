@@ -22,3 +22,23 @@ sección **Migración**.
   al volver a la pestaña. Al activar el módulo en un hogar sin listas se crea «Compra». El
   panel estrena el widget «Listas».
 
+- `fogarr import-killbill`: migra una copia de killbill (usuarios con su misma contraseña,
+  espacios, miembros, gastos con partes, tickets y líneas, liquidaciones, categorías,
+  etiquetas, presupuestos, gastos recurrentes y listas de la compra) con control previo,
+  simulación (`--dry-run`), verificación de saldos al céntimo dentro de la transacción,
+  reimportación sin duplicados, sellado (`--finalize`) e informe sin datos sensibles. Las
+  imágenes de los tickets solo se analizan: copiarlas queda pendiente (con `--uploads`, la
+  importación real termina con el código 4). Guía del ensayo en
+  `docs/ensayo-migracion-killbill.md`.
+
+### Cambiado
+
+- Gastos: la paleta de colores de categoría es ahora la de killbill y el registro de iconos
+  incluye todos los suyos; `pets`, `vehicle` y `home` cambian de color.
+- Gastos: la huella de la importación de CSV se calcula con el concepto sin colapsar sus
+  espacios internos, como killbill, para que reimportar un extracto ya importado allí no
+  duplique. Un extracto con espacios dobles importado en fogarr antes de este cambio podría
+  duplicarse una vez al reimportarlo.
+- Listas: las palabras clave de los pasillos son las de killbill («té» va a despensa,
+  «atún en lata» a carne y pescado; «empanada» vuelve a panadería; «panceta», «perejil» o
+  «gelatina» ya no se asignan solas).

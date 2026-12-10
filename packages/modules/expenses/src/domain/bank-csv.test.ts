@@ -388,8 +388,8 @@ describe("detección del mapeo (RF-GAS-53)", () => {
     ]);
   });
 
-  it("RF-GAS-53: el concepto se limpia y se recorta a 200 caracteres", () => {
-    expect(cleanBankDescription("  COMPRA\t TARJ.   *1234 \n MERCADO  ")).toBe("COMPRA TARJ. *1234 MERCADO");
+  it("RF-GAS-53: el concepto se limpia (control → espacio), se recorta a 200 caracteres y conserva sus espacios internos", () => {
+    expect(cleanBankDescription("  COMPRA\t TARJ.   *1234 \n MERCADO  ")).toBe("COMPRA  TARJ.   *1234   MERCADO");
     expect(Array.from(cleanBankDescription("ñ".repeat(500)))).toHaveLength(200);
     expect(cleanBankDescription("\u0000\u0007​‮")).toBe("");
   });
@@ -405,6 +405,16 @@ describe("importFingerprintSources (RF-GAS-53 CA2 y CA3)", () => {
   it("RF-GAS-53: dos movimientos idénticos del mismo lote no colapsan: el segundo lleva |1, el tercero |2", () => {
     const other = { date: "2024-03-06", amountCents: 100, description: "Pan" };
     expect(importFingerprintSources("h", [row, other, row, row])).toEqual(["h|2024-03-05|4510|mercado del barrio", "h|2024-03-06|100|pan", "h|2024-03-05|4510|mercado del barrio|1", "h|2024-03-05|4510|mercado del barrio|2"]);
+  });
+
+  it("RF-GAS-53 CA4: la huella de un concepto con espacios dobles es la de killbill (recortado y en minúsculas, sin colapsar)", () => {
+    // Fórmula de killbill (`src/app/api/expenses/import/route.ts`), reescrita aquí como oráculo:
+    // `${userId}|${dateISO}|${amountCents}|${description.trim().toLowerCase()}`, con el concepto
+    // de la celda solo recortado (`src/lib/bank-csv.ts`).
+    const cell = "  COMPRA  TARJETA   MERCADONA ";
+    const killbill = `usuario1|2026-07-09|2492|${cell.trim().toLowerCase()}`;
+    const fogarr = importFingerprintSources("usuario1", [{ date: "2026-07-09", amountCents: 2492, description: cleanBankDescription(cell).trim() }]);
+    expect(fogarr).toEqual([killbill]);
   });
 
   it("RF-GAS-53: reimportar el mismo lote da las mismas huellas, y otro ámbito, otras", () => {
