@@ -3,7 +3,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "@jest/globals";
+import { afterAll, beforeAll, describe, expect, it, jest } from "@jest/globals";
 import type { DeviceCredentials } from "@fogarr/core/contract";
 import {
   createDeviceApiClient,
@@ -19,6 +19,46 @@ import {
 import { memoryCredentialStore } from "@/core/auth/stored-credentials";
 import { openFromPush } from "@/core/push/open";
 import { createPushRegistration, type PushRegistration } from "@/core/push/registration";
+import { DatabaseSync } from "node:sqlite";
+import { IDEMPOTENCY_KEY_HEADER, IDEMPOTENT_REPLAYED_HEADER } from "@fogarr/api/client";
+import {
+  LocalFileMissingError,
+  UploadNetworkError,
+  uploadAttachment,
+  type UploadFile,
+  type UploadTransport,
+} from "@/core/attachments/upload";
+import { createLocalDatabase } from "@/core/db/database";
+import type { SqlDriver, SqlValue } from "@/core/db/driver";
+import { CORE_PURPOSES, createOutboxDispatcher } from "@/core/outbox/dispatch";
+import { createOutbox, UPLOAD_PROCEDURE, type OutboxFiles } from "@/core/outbox/queue";
+
+// La base local de la aplicación es `expo-sqlite`; aquí, el SQLite de Node con las mismas sentencias.
+jest.mock("expo-sqlite", () => ({}));
+
+function memoryDriver(): SqlDriver {
+  const db = new DatabaseSync(":memory:");
+  return {
+    execSync: (sql) => db.exec(sql),
+    runSync: (sql, params: SqlValue[] = []) => ({ changes: Number(db.prepare(sql).run(...params).changes) }),
+    getAllSync: <Row>(sql: string, params: SqlValue[] = []) => db.prepare(sql).all(...params) as Row[],
+    getFirstSync: <Row>(sql: string, params: SqlValue[] = []) => (db.prepare(sql).get(...params) as Row | undefined) ?? null,
+    withTransactionSync: (task) => {
+      db.exec("BEGIN");
+      try {
+        task();
+        db.exec("COMMIT");
+      } catch (error) {
+        db.exec("ROLLBACK");
+        throw error;
+      }
+    },
+  };
+}
+
+/** Dos PNG de 1×1 distintos (el servidor los recodifica a WebP con miniatura). */
+const PNG_A = new Uint8Array(Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64"));
+const PNG_B = new Uint8Array(Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=", "base64"));
 
 // LA APLICACIÓN contra el SERVIDOR REAL. El servidor compilado (`apps/server/dist`) se
 // arranca como un proceso aparte, igual que en la prueba de extremo a extremo de la web: la
@@ -30,6 +70,10 @@ import { createPushRegistration, type PushRegistration } from "@/core/push/regis
 // aviso son el código de la aplicación; el permiso y el *token* de Expo, falsos. El servidor
 // va con FOGARR_PUSH=expo y SIN trabajador (`FOGARR_WORKER=off`): no entrega nada ni llama a
 // Expo, y al acabar se desvinculan los dispositivos con *token* (borra los *tokens*).
+// Cola de escrituras y subida de adjuntos (RF-NUC-162, RF-NUC-160): la cola, su envío y la
+// subida son el código de la aplicación sobre un SQLite real en memoria; solo cambia el
+// transporte del fichero (`fetch` con `FormData` en lugar de la tarea nativa). Las filas de
+// `core_attachment` se cuentan desde un proceso aparte con `pg` (la aplicación no lo importa).
 
 const DATABASE_URL = process.env["DATABASE_URL"];
 const SERVER_DIR = path.resolve(__dirname, "../../../server");
@@ -615,6 +659,252 @@ async function spoilAccessToken(app: ReturnType<typeof mobileApp>) {
 
       await expect(app.api.core.notifications.markRead({ householdId })).resolves.toMatchObject({ marked: 1, unreadCount: 0 });
       await app.api.core.devices.clearPushToken({});
+    });
+
+    // ---------------------------------------------------- Cola de escrituras y adjuntos
+
+    /** Filas de `core_attachment` de un hogar, leídas de la base (proceso aparte con `pg`). */
+    function attachmentRows(householdId: string): number {
+      const script = `const { Client } = require("pg");
+        const client = new Client({ connectionString: process.env.DATABASE_URL });
+        client.connect()
+          .then(() => client.query('SELECT COUNT(*)::int AS n FROM core_attachment WHERE "householdId" = $1', [process.argv[1]]))
+          .then((result) => { process.stdout.write(String(result.rows[0].n)); return client.end(); })
+          .catch((error) => { process.stderr.write(String(error)); process.exit(1); });`;
+      const counted = spawnSync(process.execPath, ["-e", script, householdId], {
+        cwd: SERVER_DIR,
+        env: { ...process.env, DATABASE_URL: DATABASE_URL as string },
+        encoding: "utf8",
+      });
+      if (counted.status !== 0) throw new Error(`no se pudieron contar los adjuntos: ${counted.stderr}`);
+      return Number(counted.stdout);
+    }
+
+    const personalHousehold = async (app: { api: ReturnType<typeof mobileApp>["api"] }) => {
+      const { items } = await app.api.core.households.list({});
+      const personal = items.find((household) => household.type === "PERSONAL");
+      if (!personal) throw new Error("sin hogar personal");
+      return personal.id;
+    };
+
+    /**
+     * La cola de la aplicación (el mismo código) sobre un SQLite real en memoria, con un «disco»
+     * en memoria para las copias pendientes y una subida por `fetch` + `FormData` (en el móvil
+     * es la tarea nativa de `expo-file-system`). `lose`: cuántas subidas pierden la respuesta
+     * DESPUÉS de que el servidor la haya procesado.
+     */
+    function outboxFor(app: ReturnType<typeof mobileApp>, options: { lose?: number } = {}) {
+      const local = createLocalDatabase(memoryDriver());
+      const disk = new Map<string, Uint8Array>();
+      let lose = options.lose ?? 0;
+      const uploads: Array<{ status: number; replayed: boolean; key: string | null }> = [];
+      const ip = freshIp();
+      const transport: UploadTransport = async (request) => {
+        const bytes = disk.get(request.file.uri);
+        if (!bytes) throw new LocalFileMissingError();
+        const form = new FormData();
+        for (const [name, value] of Object.entries(request.fields)) form.append(name, value);
+        form.append("file", new Blob([new Uint8Array(bytes)], { type: request.file.mimeType }), request.file.name);
+        const response = await fetch(request.url, { method: "POST", headers: { ...request.headers, "x-forwarded-for": ip }, body: form });
+        uploads.push({
+          status: response.status,
+          replayed: response.headers.get(IDEMPOTENT_REPLAYED_HEADER) === "true",
+          key: request.headers[IDEMPOTENCY_KEY_HEADER] ?? null,
+        });
+        if (lose > 0) {
+          lose -= 1;
+          await response.arrayBuffer();
+          throw new UploadNetworkError();
+        }
+        return response;
+      };
+      const files: OutboxFiles = {
+        async adopt(sourceUri, name) {
+          const uri = `mem://pending/${name}`;
+          disk.set(uri, disk.get(sourceUri) as Uint8Array);
+          return uri;
+        },
+        async remove(uri) {
+          disk.delete(uri);
+        },
+        async prune(keep) {
+          for (const uri of [...disk.keys()]) if (uri.startsWith("mem://pending/") && !keep.includes(uri)) disk.delete(uri);
+        },
+        async clear() {
+          for (const uri of [...disk.keys()]) if (uri.startsWith("mem://pending/")) disk.delete(uri);
+        },
+      };
+      const upload = (file: UploadFile, householdId: string, idempotencyKey: string) =>
+        uploadAttachment({
+          serverUrl: ORIGIN,
+          householdId,
+          idempotencyKey,
+          file,
+          headers: { "X-Fogarr-Client": "mobile/0.1.0 (android; build 1; api 18)", "Accept-Language": "es" },
+          transport,
+          authorized: app.auth.authorized,
+        });
+      const outbox = createOutbox({
+        table: local.outbox,
+        files,
+        random: nodeRandom,
+        dispatch: createOutboxDispatcher({
+          client: app.api,
+          purposes: CORE_PURPOSES,
+          upload: async (entry, file) => (await upload(file, entry.householdId, entry.idempotencyKey)).attachment,
+        }),
+      });
+      /** «Hace una foto»: la deja en la caché del disco simulado y la encola. */
+      const enqueuePhoto = async (householdId: string, bytes: Uint8Array, options: { purpose?: string; mimeType?: string } = {}) => {
+        const source = `mem://cache/${Math.random().toString(36).slice(2)}`;
+        disk.set(source, bytes);
+        const mimeType = options.mimeType ?? "image/png";
+        const entry = await outbox.enqueue({
+          householdId,
+          procedure: UPLOAD_PROCEDURE,
+          input: { householdId },
+          attachment: { uri: source, mimeType, name: "foto.png", extension: mimeType === "image/png" ? "png" : "bin" },
+          ...(options.purpose ? { purpose: options.purpose } : {}),
+        });
+        disk.delete(source);
+        return entry;
+      };
+      const pendingFiles = () => [...disk.keys()].filter((uri) => uri.startsWith("mem://pending/"));
+      return { local, outbox, disk, uploads, upload, enqueuePhoto, pendingFiles };
+    }
+
+    it("RF-NUC-160, RF-NUC-70: la misma subida dos veces con la misma clave crea UNA fila; la segunda responde Idempotent-Replayed: true", async () => {
+      const app = await pairedApp("Lara");
+      const householdId = await personalHousehold(app);
+      const queue = outboxFor(app);
+      queue.disk.set("mem://foto", PNG_A);
+      const file = { uri: "mem://foto", mimeType: "image/png", name: "foto.png" };
+      const first = await queue.upload(file, householdId, "clave-lara-1");
+      const second = await queue.upload(file, householdId, "clave-lara-1");
+      expect(first.replayed).toBe(false);
+      expect(second).toEqual({ attachment: first.attachment, replayed: true });
+      expect(attachmentRows(householdId)).toBe(1);
+      // Otra clave es otra subida.
+      const third = await queue.upload(file, householdId, "clave-lara-2");
+      expect(third.attachment.id).not.toBe(first.attachment.id);
+      expect(attachmentRows(householdId)).toBe(2);
+    });
+
+    it("RF-NUC-162, RF-NUC-160: respuesta perdida — la cola reintenta con la MISMA clave, el servidor repite la respuesta y la imagen de perfil queda puesta una vez", async () => {
+      const app = await pairedApp("Marta");
+      const householdId = await personalHousehold(app);
+      const queue = outboxFor(app, { lose: 1 });
+      const entry = await queue.enqueuePhoto(householdId, PNG_A, { purpose: "core.profileImage" });
+      expect(queue.pendingFiles()).toEqual([entry.attachmentLocalUri]);
+
+      // Primer vaciado: el servidor crea el adjunto, pero la respuesta no llega.
+      expect(await queue.outbox.flush()).toMatchObject({ sent: 0, waiting: 1 });
+      expect(queue.local.outbox.get(entry.id)).toMatchObject({ status: "PENDING", attempts: 1, lastErrorCode: "NETWORK", idempotencyKey: entry.idempotencyKey });
+      expect(attachmentRows(householdId)).toBe(1);
+
+      // Red recuperada: mismo envío, misma clave, respuesta repetida; no hay segunda fila.
+      expect(await queue.outbox.flush({ force: true })).toMatchObject({ sent: 1 });
+      expect(queue.uploads.map((upload) => [upload.status, upload.replayed, upload.key])).toEqual([
+        [201, false, entry.idempotencyKey],
+        [201, true, entry.idempotencyKey],
+      ]);
+      expect(attachmentRows(householdId)).toBe(1);
+      expect(queue.local.outbox.list()).toEqual([]);
+      expect(queue.pendingFiles()).toEqual([]);
+      const me = await app.api.core.me.get({});
+      expect(me.imageAttachment).toMatchObject({ householdId });
+    });
+
+    it("RF-NUC-162, RF-NUC-160: la misma clave con otro fichero → FAILED «clave reutilizada»; «Reintentar» la envía con otra clave", async () => {
+      const app = await pairedApp("Nora");
+      const householdId = await personalHousehold(app);
+      const queue = outboxFor(app);
+      const entry = await queue.enqueuePhoto(householdId, PNG_A);
+      // Otra subida (otro fichero) llegó antes con la misma clave.
+      queue.disk.set("mem://otra", PNG_B);
+      await queue.upload({ uri: "mem://otra", mimeType: "image/png", name: "otra.png" }, householdId, entry.idempotencyKey);
+
+      expect(await queue.outbox.flush()).toMatchObject({ failed: 1 });
+      expect(queue.local.outbox.get(entry.id)).toMatchObject({ status: "FAILED", lastErrorCode: "IDEMPOTENCY_KEY_REUSED", lastErrorStatus: 409 });
+      // No se reintenta sola, ni a la fuerza.
+      await queue.outbox.flush({ force: true });
+      expect(queue.uploads).toHaveLength(2);
+
+      expect(queue.outbox.retry(entry.id)).toBe(true);
+      expect(await queue.outbox.flush()).toMatchObject({ sent: 1 });
+      expect(queue.uploads[2]?.key).not.toBe(entry.idempotencyKey);
+      expect(attachmentRows(householdId)).toBe(2);
+    });
+
+    it("RF-NUC-162, RF-NUC-70: un fichero que el servidor rechaza (422) queda FAILED con su motivo, sin reintento automático", async () => {
+      const app = await pairedApp("Olga");
+      const householdId = await personalHousehold(app);
+      const queue = outboxFor(app);
+      const entry = await queue.enqueuePhoto(householdId, new TextEncoder().encode("esto no es una imagen"), { mimeType: "image/jpeg" });
+      expect(await queue.outbox.flush()).toMatchObject({ failed: 1 });
+      expect(queue.local.outbox.get(entry.id)).toMatchObject({ status: "FAILED", lastErrorCode: "UNSUPPORTED_FILE_TYPE", lastErrorStatus: 422 });
+      await queue.outbox.flush({ force: true });
+      expect(queue.uploads).toHaveLength(1);
+      // La copia sigue hasta que se descarta.
+      expect(queue.pendingFiles()).toEqual([entry.attachmentLocalUri]);
+      await queue.outbox.discard(entry.id);
+      expect(queue.pendingFiles()).toEqual([]);
+      expect(attachmentRows(householdId)).toBe(0);
+    });
+
+    it("RF-NUC-162, RF-NUC-160: un procedimiento offline por el cliente tipado lleva Idempotency-Key y su reintento tras una respuesta perdida se repite", async () => {
+      const app = await pairedApp("Paula");
+      const householdId = await personalHousehold(app);
+      const replays: Array<string | null> = [];
+      let lose = 1;
+      // El cliente de la aplicación con su credencial, viendo las respuestas.
+      const watched = createDeviceApiClient({
+        serverUrl: ORIGIN,
+        identity: IDENTITY,
+        locale: "es",
+        auth: {
+          fetch: async (request, init) => {
+            const response = await app.auth.fetch(request, init);
+            replays.push(response.headers.get(IDEMPOTENT_REPLAYED_HEADER));
+            if (lose > 0) {
+              lose -= 1;
+              throw new TypeError("Network request failed");
+            }
+            return response;
+          },
+        },
+      });
+      const local = createLocalDatabase(memoryDriver());
+      const outbox = createOutbox({
+        table: local.outbox,
+        files: { adopt: async () => "", remove: async () => {}, prune: async () => {}, clear: async () => {} },
+        random: nodeRandom,
+        dispatch: createOutboxDispatcher({ client: watched, purposes: {}, upload: async () => Promise.reject(new Error("sin subidas")) }),
+      });
+      const entry = await outbox.enqueue({ householdId, procedure: "lists.lists.reorder", input: { householdId, order: [] } });
+      expect(await outbox.flush()).toMatchObject({ sent: 0, waiting: 1 });
+      expect(local.outbox.get(entry.id)).toMatchObject({ status: "PENDING", lastErrorCode: "NETWORK" });
+      expect(await outbox.flush({ force: true })).toMatchObject({ sent: 1 });
+      expect(replays).toEqual([null, "true"]);
+    });
+
+    it("RF-NUC-157, RF-NUC-162: revocado desde la web, el siguiente envío de la cola recibe DEVICE_REVOKED y la cola se vacía con sus ficheros", async () => {
+      const app = await pairedApp("Rosa");
+      const householdId = await personalHousehold(app);
+      const queue = outboxFor(app);
+      await queue.enqueuePhoto(householdId, PNG_A);
+      await queue.enqueuePhoto(householdId, PNG_B);
+      expect(queue.pendingFiles()).toHaveLength(2);
+      const device = (await app.api.core.devices.list({})).items[0];
+      const revoked = await web("DELETE", `/api/v1/me/devices/${device?.id}`, undefined, app.user.cookie);
+      expect(revoked.status).toBe(200);
+
+      expect(await queue.outbox.flush()).toMatchObject({ revoked: true, sent: 0 });
+      expect(queue.local.outbox.list()).toEqual([]);
+      expect(queue.pendingFiles()).toEqual([]);
+      expect(app.store.raw()).toBeNull();
+      expect(app.counters.revoked).toBe(1);
+      expect(attachmentRows(householdId)).toBe(0);
     });
   },
 );

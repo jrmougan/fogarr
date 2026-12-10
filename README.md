@@ -35,9 +35,9 @@ fogarr son dos piezas:
 >   widgets provisionales y una pantalla provisional por módulo. El gallego y el inglés
 >   están a medias: lo que falta se muestra en español. (La web no funcionará sin conexión, por diseño: eso lo hace la
 >   aplicación móvil.)
-> - **Aplicación móvil**: solo la carcasa. La base SQLite local tiene la capa tipada y las
->   migraciones, pero ninguna pantalla la usa todavía (no hay cola de escrituras ni
->   sincronización).
+> - **Aplicación móvil**: solo la carcasa, con la cola de escrituras sin conexión y la
+>   subida de fotos (hoy, la imagen de perfil). No hay lectura sin conexión ni
+>   sincronización.
 > - **Migración desde killbill**: la herramienta valida y planifica, pero no carga datos.
 > - **Imagen Docker**: pesa 279 MB sin comprimir en `linux/arm64`; el objetivo es 350 MB
 >   y el límite 450 MB. La medida es **sin** las dependencias que aún no están (el SDK de MCP…). Las cifras de memoria en una Raspberry Pi están sin medir.

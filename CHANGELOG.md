@@ -12,6 +12,14 @@ sección **Migración**.
 
 ### Añadido
 
+- Aplicación móvil: lo que haces sin conexión ya no se pierde. Cada cambio que se puede
+  hacer sin red queda en una cola en el móvil y se envía solo, en orden, cuando vuelve la
+  conexión o abres la aplicación, sin duplicarse aunque se reintente. «N cambios pendientes»
+  avisa de lo que falta por enviar y la pantalla «Pendientes» enseña por qué falló algo y
+  deja reintentarlo o descartarlo. Si revocas el dispositivo, la cola se borra con él.
+  Desde la cuenta puedes poner tu imagen de perfil con una foto de la cámara o de la
+  galería, que se reduce antes de subirla y se envía cuando hay conexión.
+
 - Avisos push en la aplicación móvil: al vincularla pide permiso para avisarte y, cuando
   alguien se une a tu hogar (y en adelante, con cada aviso de un módulo), te llega un aviso
   genérico («Hogar · Tienes un aviso nuevo») que al tocarlo abre su destino en la aplicación.
@@ -67,6 +75,10 @@ sección **Migración**.
 
 ### Corregido
 
+- Aplicación: las horas (creación y próximo intento en «Pendientes», avisos) se muestran en
+  la zona horaria del dispositivo; antes salían en UTC. La galería ya no pide acceso a toda
+  la fototeca (el selector del sistema no lo necesita) y el contenido de «Pendientes» ya no
+  queda debajo de la cabecera.
 - Aplicación: los textos con plural («3 miembros») ya no salen como su clave
   (`core.household.memberCount`) con un error en rojo. El motor JavaScript de la aplicación
   (Hermes) no trae `Intl.PluralRules`; ahora lo pone `@formatjs/intl-pluralrules`, con los

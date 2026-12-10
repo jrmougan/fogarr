@@ -23,12 +23,19 @@ código. Se conecta al servidor de cada usuario; no hay servidor central.
   pestaña oculta que recibe el foco), cuenta (`(app)/account`, con «Desvincular este dispositivo») y
   «Abrir en la web» para lo que no tiene pantalla nativa (navegador del sistema, sin
   credencial).
+- Avisos push y bandeja (`src/core/push`, `src/core/notifications`).
+- Cola de escrituras (`src/core/outbox`): cada escritura `offline` en la tabla `outbox` de la
+  base local con su `Idempotency-Key`; se envía en orden por hogar con espera creciente;
+  contador «N cambios pendientes» y pantalla `(app)/pending`.
+- Adjuntos (`src/core/attachments`): foto de la cámara del sistema o de la galería, reducida,
+  copiada a `pending-uploads/<serverId>/` y subida por la cola con progreso;
+  `<AttachmentUploader>` y la imagen de perfil en la cuenta.
 
 ## Qué falta (TODO)
 
 Probarla en un emulador de Android y en un móvil real (en el simulador de iOS se han
-probado la conexión, el emparejamiento, la revocación y «Abrir en la web»); cola de escrituras, sincronización y
-réplicas (la base SQLite local no la abre nadie), notificaciones push, adjuntos, las
+probado la conexión, el emparejamiento, la revocación, «Abrir en la web» y la cola); sincronización y réplicas, cambio
+optimista y «editar» en «Pendientes», PDF y `<AttachmentGallery>`, las
 pantallas de los módulos, el idioma elegido por el usuario, iconos definitivos (`assets/`) y
 la publicación en tiendas.
 

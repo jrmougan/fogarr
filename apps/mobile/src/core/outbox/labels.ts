@@ -1,0 +1,41 @@
+// Textos de «Pendientes» para cada escritura: qué es y por qué no ha salido. Puro: devuelve
+// claves i18n (`core.outbox.*`, `errors.*`) y sus parámetros; la pantalla las traduce.
+import type { OutboxEntry } from "@/core/db";
+import { UPLOAD_PROCEDURE } from "./queue";
+
+export interface MessageRef {
+  key: string;
+  values?: Record<string, string | number>;
+}
+
+const PURPOSE_KEYS: Record<string, string> = { "core.profileImage": "core.outbox.purposeProfileImage" };
+
+const LOCAL_ERROR_KEYS: Record<string, string> = {
+  NETWORK: "core.outbox.errorNetwork",
+  IDEMPOTENCY_KEY_REUSED: "core.outbox.errorKeyReused",
+  IDEMPOTENCY_IN_PROGRESS: "core.outbox.errorInProgress",
+  LOCAL_FILE_MISSING: "core.outbox.errorFileMissing",
+  UNKNOWN_PURPOSE: "core.outbox.errorUnknownPurpose",
+  REFRESH_UNAVAILABLE: "core.outbox.errorRefresh",
+  UNKNOWN: "core.outbox.errorUnknown",
+};
+
+/** Qué es la escritura («Imagen de perfil», «Subir una foto», «Cambio»). */
+export function entryLabel(entry: Pick<OutboxEntry, "procedure" | "purpose">): MessageRef {
+  const purpose = entry.purpose ? PURPOSE_KEYS[entry.purpose] : undefined;
+  if (purpose) return { key: purpose };
+  return { key: entry.procedure === UPLOAD_PROCEDURE ? "core.outbox.kindUpload" : "core.outbox.kindOther" };
+}
+
+/**
+ * Motivo del último fallo, o `null` si no lo hubo. Los códigos de la API que el núcleo
+ * traduce (`errors.<CODE>`) se enseñan con ese texto; los demás, con el código.
+ */
+export function failureReason(entry: Pick<OutboxEntry, "lastErrorCode">, knownErrorKey: (key: string) => boolean): MessageRef | null {
+  const code = entry.lastErrorCode;
+  if (!code) return null;
+  const local = LOCAL_ERROR_KEYS[code];
+  if (local) return { key: local };
+  if (knownErrorKey(`errors.${code}`)) return { key: `errors.${code}` };
+  return { key: "core.outbox.errorCode", values: { code } };
+}

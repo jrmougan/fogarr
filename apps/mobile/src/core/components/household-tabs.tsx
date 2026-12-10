@@ -6,6 +6,7 @@ import { useHousehold, useUnreadNotificationCount } from "@fogarr/core/client";
 import { moduleTabs, useMobileRegistry, visibleModuleTabs } from "@/core/household";
 import { badgeText } from "@/core/notifications";
 import { Icon, Screen, Text, useTheme } from "@/ui";
+import { PendingBadge } from "./pending-badge";
 
 /** Campana de la cabecera: abre la bandeja del hogar y enseña cuántas hay sin leer (RF-NUC-90). */
 function NotificationsBell({ householdId }: { householdId: string }) {
@@ -43,6 +44,9 @@ function NotificationsBell({ householdId }: { householdId: string }) {
  * pestaña oculta que recibe el foco, así que, si se montaran con todo oculto, abrir
  * `/h/{id}/expenses` (un enlace o un aviso tocado) acabaría en el panel. Si `households.get`
  * falla, solo se ve «Inicio» (que explica el error).
+ *
+ * A la izquierda de la campana, el contador de cambios pendientes de la cola de escrituras,
+ * que abre «Pendientes» (RF-NUC-162).
  * PENDIENTE: «Más» cuando no quepan las pestañas.
  */
 export default function HouseholdTabs() {
@@ -67,7 +71,12 @@ export default function HouseholdTabs() {
         tabBarStyle: { backgroundColor: colors.surface, borderTopColor: colors.border },
         headerStyle: { backgroundColor: colors.surface },
         headerTintColor: colors.text,
-        headerRight: () => <NotificationsBell householdId={householdId} />,
+        headerRight: () => (
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+            <PendingBadge compact />
+            <NotificationsBell householdId={householdId} />
+          </View>
+        ),
       }}
     >
       <Tabs.Screen

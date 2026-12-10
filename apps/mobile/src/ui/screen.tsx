@@ -9,6 +9,8 @@ export function Screen({ children, edges = ["bottom"] }: { children: ReactNode; 
   return (
     <SafeAreaView edges={edges} style={{ flex: 1, backgroundColor: colors.background }}>
       <ScrollView
+        // Con una cabecera nativa translúcida (iOS 26), sin esto el contenido queda debajo de ella.
+        contentInsetAdjustmentBehavior="automatic"
         contentContainerStyle={{ padding: spacing.lg, gap: spacing.lg }}
         keyboardShouldPersistTaps="handled"
       >

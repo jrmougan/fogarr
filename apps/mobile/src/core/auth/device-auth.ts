@@ -93,6 +93,9 @@ export interface DeviceAuthOptions {
   sleep?: (ms: number) => Promise<void>;
 }
 
+/** Un envío con el *token* de acceso que se le da (pone él la cabecera `Authorization`). */
+export type SendWithToken = (accessToken: string) => Promise<Response>;
+
 export interface DeviceAuth {
   /** Lee el almacén. `true` si hay credenciales. */
   load(): Promise<boolean>;
@@ -105,6 +108,12 @@ export interface DeviceAuth {
   refresh(usedToken?: string): Promise<StoredCredentials>;
   /** `fetch` con `Authorization: Bearer`, renovación ante 401 y tratamiento de la revocación. */
   fetch: (request: Request, init?: RequestInit) => Promise<Response>;
+  /**
+   * Lo mismo que `fetch` para un envío que no es un `fetch` (la subida nativa de un fichero):
+   * `send` recibe el *token* vigente, pone él la cabecera `Authorization` y puede llamarse
+   * dos veces (tras renovar ante un 401). 426 y `DEVICE_REVOKED` se tratan igual.
+   */
+  authorized: (send: SendWithToken) => Promise<Response>;
   /** Borra las credenciales (desvincular o revocación) y avisa con `onRevoked` si `notify`. */
   forget(options?: { notify?: boolean }): Promise<void>;
 }
@@ -214,18 +223,15 @@ export function createDeviceAuth(options: DeviceAuthOptions): DeviceAuth {
     }
   }
 
-  async function send(request: Request, token: string, init?: RequestInit): Promise<Response> {
-    request.headers.set("authorization", `Bearer ${token}`);
-    const response = await options.fetch(request, init);
+  async function sendWith(send: SendWithToken, token: string): Promise<Response> {
+    const response = await send(token);
     if (response.status === 426) options.onClientTooOld?.();
     return response;
   }
 
-  async function authFetch(request: Request, init?: RequestInit): Promise<Response> {
-    // Copia ANTES de enviar: el cuerpo de una petición solo se puede leer una vez.
-    const retry = request.clone();
+  async function authorized(send: SendWithToken): Promise<Response> {
     const token = await accessToken();
-    const first = await send(request, token, init);
+    const first = await sendWith(send, token);
     if (first.status !== 401) return first;
     const code = await errorCodeOf(first);
     if (code === "DEVICE_REVOKED") {
@@ -239,10 +245,22 @@ export function createDeviceAuth(options: DeviceAuthOptions): DeviceAuth {
       if (error instanceof RefreshUnavailableError) return first;
       throw error;
     }
-    const second = await send(retry, renewed.accessToken, init);
+    const second = await sendWith(send, renewed.accessToken);
     if (second.status === 401 && (await errorCodeOf(second)) === "DEVICE_REVOKED") await forget({ notify: true });
     // Un segundo 401 `UNAUTHORIZED` se devuelve tal cual: nunca se entra en bucle.
     return second;
+  }
+
+  function authFetch(request: Request, init?: RequestInit): Promise<Response> {
+    // Copia ANTES de enviar: el cuerpo de una petición solo se puede leer una vez.
+    const retry = request.clone();
+    let sent = false;
+    return authorized((token) => {
+      const outgoing = sent ? retry : request;
+      sent = true;
+      outgoing.headers.set("authorization", `Bearer ${token}`);
+      return options.fetch(outgoing, init);
+    });
   }
 
   return {
@@ -260,6 +278,7 @@ export function createDeviceAuth(options: DeviceAuthOptions): DeviceAuth {
     accessToken,
     refresh,
     fetch: authFetch,
+    authorized,
     forget,
   };
 }

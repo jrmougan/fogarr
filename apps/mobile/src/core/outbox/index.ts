@@ -1,3 +1,9 @@
-// TODO(mobile/outbox): cola de escrituras sin conexión (`Idempotency-Key`, reintentos, pantalla «Pendientes»).
-// Véase docs/arquitectura/05-clientes-y-api.md.
-export {};
+// API pública de `@/core/outbox`: la ÚNICA cola de escrituras de la aplicación (RF-NUC-162).
+// Los módulos no crean la suya: encolan aquí (`useOutbox`) y, para una subida, declaran qué
+// hacer con el adjunto confirmado (`PurposeHandler`, por la propiedad `purposes` del proveedor).
+export { classifyFailure, retryDelayMs, BASE_RETRY_DELAY_MS, MAX_RETRY_DELAY_MS, type FailureVerdict } from "./classify";
+export { CORE_PURPOSES, createOutboxDispatcher, OutboxEntryError, type PurposeContext, type PurposeHandler } from "./dispatch";
+export { newIdempotencyKey } from "./keys";
+export { entryLabel, failureReason, type MessageRef } from "./labels";
+export { OutboxProvider, useOutbox, type EnqueueUploadInput, type OutboxControls } from "./outbox-provider";
+export { createOutbox, UPLOAD_PROCEDURE, type Outbox, type OutboxSnapshot } from "./queue";

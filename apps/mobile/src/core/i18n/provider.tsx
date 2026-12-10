@@ -1,7 +1,7 @@
 // Primero: `Intl.PluralRules` para Hermes, antes de que nada formatee un mensaje.
 import "./intl-polyfills";
 import { useMemo, type ReactNode } from "react";
-import { getLocales } from "expo-localization";
+import { getCalendars, getLocales } from "expo-localization";
 import { IntlProvider } from "use-intl";
 import { DEFAULT_LOCALE, resolveLocale, TRANSLATED_LOCALES } from "@fogarr/core/i18n";
 import { buildMessages, type ModuleMessages } from "./messages";
@@ -15,9 +15,17 @@ import { buildMessages, type ModuleMessages } from "./messages";
 export function I18nProvider({ children, moduleMessages }: { children: ReactNode; moduleMessages: ModuleMessages }) {
   const locale = useMemo(() => resolveLocale(getLocales().map((item) => item.languageTag), DEFAULT_LOCALE, TRANSLATED_LOCALES), []);
   const messages = useMemo(() => buildMessages(locale, moduleMessages), [locale, moduleMessages]);
+  // Los instantes (creado, próximo reintento, avisos) se muestran en la hora del dispositivo,
+  // como la web con la del navegador; con "UTC" salían desplazados.
+  const timeZone = useMemo(() => deviceTimeZone(), []);
   return (
-    <IntlProvider locale={locale} messages={messages} timeZone="UTC">
+    <IntlProvider locale={locale} messages={messages} timeZone={timeZone}>
       {children}
     </IntlProvider>
   );
+}
+
+/** Zona horaria IANA del dispositivo; "UTC" solo si el sistema no la da. */
+export function deviceTimeZone(): string {
+  return getCalendars()[0]?.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone ?? "UTC";
 }

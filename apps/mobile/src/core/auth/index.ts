@@ -1,5 +1,5 @@
 // API pública de `@/core/auth`: conexión con el servidor, emparejamiento y credencial del dispositivo.
-export { ConnectionProvider, useConnection, type Blocked, type BlockReason, type Connection } from "./connection";
+export { ConnectionProvider, useConnection, type Blocked, type BlockReason, type Connection, type LocalStorage } from "./connection";
 export {
   createDeviceAuth,
   DeviceRevokedError,
@@ -7,6 +7,7 @@ export {
   RefreshUnavailableError,
   type CredentialStore,
   type DeviceAuth,
+  type SendWithToken,
   type StoredCredentials,
 } from "./device-auth";
 export { pairLinkInbox, redirectSystemPath } from "./link-inbox";

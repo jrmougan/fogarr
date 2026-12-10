@@ -202,12 +202,15 @@ export function createApiClient(opts: {
   baseUrl: string;                                   // "https://casa.ejemplo.org/api/v1" o "/api/v1"
   fetch?: typeof fetch;
   headers?: () => Record<string, string> | Promise<Record<string, string>>;
-}): ApiClient;                                       // ContractRouterClient<typeof contract>
+}): ApiClient;                                       // ContractRouterClient<typeof contract, ApiCallContext>
+export interface ApiCallContext { idempotencyKey?: string }  // cabeceras de UNA llamada
+export function isOfflineProcedure(path: string): boolean;   // "lists.items.check" → meta.offline
 export function createApiQueryUtils(client: ApiClient): ApiQueryUtils;   // @orpc/tanstack-query
 ```
 
 - **Web**: `apps/web/src/core/api.ts` crea el cliente con `baseUrl: "/api/v1"` (mismo origen: la cookie de sesión viaja sola), la cabecera `Accept-Language` con el idioma resuelto y `X-Fogarr-Client: web/<versión>`. Ante un 401 vacía la caché y navega a `/login`. `src/main.tsx` crea el `QueryClient`, las utilidades de consulta (`createApiQueryUtils`, sobre `createTanstackQueryUtils` de `@orpc/tanstack-query`) y las pasa al `ApiProvider` y al contexto del enrutador, para que los `loader` de las rutas precarguen las mismas consultas que usan los *hooks*.
 - **Aplicación**: `apps/mobile/src/core/api/` lo crea con la URL del servidor emparejado, `X-Fogarr-Client`, `Accept-Language` y un `fetch` (`createDeviceAuth`, en `apps/mobile/src/core/auth/device-auth.ts`) que pone la cabecera `Authorization` con el *token* de acceso, lo renueva al recibir 401 y trata la revocación (apartado 4). Las piezas sin React Native (cliente, credencial, emparejamiento) se prueban también contra el servidor real compilado (`pnpm --filter @fogarr/mobile test:int`).
+- **Cabeceras por llamada**: `client.lists.items.check(input, { context: { idempotencyKey } })` envía `Idempotency-Key` solo en esa petición (`IDEMPOTENCY_KEY_HEADER`, `IDEMPOTENT_REPLAYED_HEADER`). Sin contexto, el cliente se comporta igual que antes; la web no lo usa todavía.
 - Los *hooks* compartidos no crean clientes: los obtienen de un contexto (`ApiProvider` de `@fogarr/core/client`) que cada aplicación provee. Así el mismo *hook* funciona en web y en aplicación.
 - Un paquete de módulo no puede importar `@fogarr/api` (sería una dependencia circular: `@fogarr/api` compone los módulos). Por eso cada módulo obtiene **su rebanada** del cliente, tipada con su propio contrato, mediante `useApiSlice` de `@fogarr/core/client`:
 
@@ -230,7 +233,7 @@ export function useVehicles(householdId: string) {
 - Flujo en dos pasos para todo lo que lleva ficheros: (1) subir → `attachmentId`; (2) llamar al procedimiento de negocio con ese identificador (`contract.expenses.receipts.scan`, crear gasto con `attachmentIds`, etc.). Los procedimientos de módulo **nunca** reciben ficheros.
 - Acepta la cabecera `Idempotency-Key` (apartado 6.4): reintentar la misma subida devuelve el mismo adjunto; la misma clave con otro fichero responde 409.
 - **Web**: `FormData` con el `File` a través del cliente tipado.
-- **Aplicación**: la función `uploadAttachment()` de `apps/mobile/src/core/attachments/upload.ts` envía el fichero local por su URI (sin cargarlo en memoria) al mismo punto de entrada. Es la única llamada de la aplicación que no pasa por el cliente tipado; valida la respuesta con el esquema de salida del contrato.
+- **Aplicación**: la función `uploadAttachment()` de `apps/mobile/src/core/attachments/upload.ts` envía el fichero local por su URI (sin cargarlo en memoria) al mismo punto de entrada, con `Idempotency-Key` y progreso, mediante la tarea de subida de `expo-file-system` (`File.createUploadTask`, multipart, sesión de primer plano). Es la única llamada de la aplicación que no pasa por el cliente tipado; la credencial la pone `DeviceAuth.authorized`, con la misma renovación y revocación que el cliente, y valida la respuesta con el esquema de salida del contrato. La foto llega ya preparada (lado mayor 2560 px, JPEG 0,85) y siempre a través de la cola (apartado 6.4).
 - **Descarga**: `GET .../attachments/{id}/content?variant=thumb|original`. La web usa la cookie; la aplicación usa `expo-image` con la cabecera `Authorization` y caché en disco. No hay URL firmadas ni públicas.
 - Límites y validación: `03-tenancy-y-seguridad.md`, apartado 7.
 
@@ -498,12 +501,12 @@ Una base de datos `expo-sqlite` por servidor emparejado (`fogarr-<serverId>.db`)
 | Tabla | Contenido |
 |---|---|
 | `kv` | Almacén clave-valor (`expo-sqlite/kv-store`): preferencias, último hogar, caché persistida de TanStack Query |
-| `outbox` | Cola de escrituras: `id`, `householdId`, `procedure`, `input` (JSON), `idempotencyKey`, `attachmentLocalUri`, `status` (`PENDING` \| `SENDING` \| `FAILED`), `attempts`, `lastErrorCode`, `createdAt` |
+| `outbox` | Cola de escrituras: `id`, `householdId`, `procedure`, `input` (JSON), `idempotencyKey`, `attachmentLocalUri`, `attachmentMimeType`, `attachmentName`, `purpose` (qué hacer con el adjunto confirmado), `status` (`PENDING` \| `SENDING` \| `FAILED`), `attempts`, `lastErrorCode`, `lastErrorStatus`, `nextAttemptAt`, `createdAt`, `updatedAt`. El orden es el de inserción (`rowid`) |
 | `sync_state` | Por hogar y ámbito: última `revision` aplicada |
 | `r_<moduleId>_<entidad>` | Tablas de réplica de los módulos de nivel `replica` (p. ej. `r_lists_list`, `r_lists_item`): columnas indexables + el objeto completo en JSON tal como lo define el contrato |
 
 - La réplica es **desechable**: el esquema local se versiona con migraciones numeradas (`PRAGMA user_version`); ante un cambio incompatible, la migración borra las tablas de réplica y se vuelven a descargar. La tabla `outbox` nunca se borra con elementos pendientes.
-- Las fotos pendientes de subir se guardan en el directorio de documentos de la aplicación hasta que el servidor confirma el adjunto.
+- Las fotos pendientes de subir se guardan en el directorio de documentos de la aplicación (`pending-uploads/<serverId>/`) hasta que el servidor confirma el adjunto; al arrancar se borran las que ya no tiene ninguna fila.
 - La base local no se cifra en v1 (la protegen el aislamiento de la aplicación y el cifrado del dispositivo) y se borra al desvincular. Cifrarla con SQLCipher queda como endurecimiento futuro.
 
 ### 6.3 Sincronización de lectura (nivel `replica`)
@@ -540,6 +543,7 @@ Funcionamiento de la cola:
 - Errores transitorios (sin red, 5xx, 429, 408 y el 409 con `data.reason = "idempotency-in-progress"`, que significa que el envío anterior sigue en curso): reintento con espera creciente. 401: renovar *token* y reintentar. Otros 4xx: la operación pasa a `FAILED`, se deshace el cambio optimista volviendo a sincronizar y aparece en la pantalla **«Pendientes»** (reintentar, editar o descartar).
 - La cola se vacía al recuperar la conexión, al volver a primer plano y al abrir la aplicación. El vaciado en segundo plano con la aplicación cerrada no forma parte de v1.
 - Un contador global «N cambios pendientes» es visible en la carcasa de la aplicación.
+- **Lo que hace hoy** (`apps/mobile/src/core/outbox`; `docs/cambios/2026-12-10-app-adjuntos-y-cola.md`, con decisiones pendientes de confirmar): la clave son 256 bits de `expo-crypto` en base64url, se guarda con la fila y se repite en cada reintento; solo «Reintentar» tras `idempotency-key-reused` la cambia. La espera empieza en 5 s y se duplica hasta 15 min, sin límite de intentos, o la que diga `retryAfterSeconds`; recuperar la red, volver a primer plano o «Enviar ahora» no esperan a que venza. Un fallo transitorio detiene su hogar (orden) y los demás siguen; una operación `FAILED` no detiene las siguientes. 404 descarta. 401 `DEVICE_REVOKED` (o la credencial ya borrada) vacía la cola y sus ficheros y la aplicación borra la base local. Una subida con `purpose` (hoy solo `core.profileImage` → `me.update`) aplica el adjunto confirmado; si ese segundo paso falla, se reintenta todo y el servidor repite la misma subida. Una operación en `SENDING` cuando la aplicación muere vuelve a `PENDING` al arrancar. No hay cambio optimista ni «editar» (ninguna escritura con interfaz optimista existe aún).
 
 ### 6.5 Ejemplos que deben funcionar en v1
 

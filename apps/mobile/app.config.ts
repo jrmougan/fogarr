@@ -9,6 +9,10 @@ const IS_DEV = process.env["APP_VARIANT"] === "development";
 // Google, FCM y APNs; docs/cambios/2026-12-10-app-notificaciones-y-push.md).
 const EAS_PROJECT_ID = process.env["EAS_PROJECT_ID"]?.trim() || null;
 
+// Un solo texto para la cámara: la piden `expo-camera` (QR de emparejamiento) y
+// `expo-image-picker` (fotos de adjuntos) y los dos escriben `NSCameraUsageDescription`.
+const CAMERA_PERMISSION = "fogarr usa la cámara para escanear el código QR con el que se vincula a tu servidor y para fotografiar tickets y documentos.";
+
 export default ({ config }: ConfigContext): ExpoConfig => ({
   ...config,
   name: IS_DEV ? "fogarr (dev)" : "fogarr",
@@ -27,14 +31,17 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       // Solo TLS estándar del sistema.
       ITSAppUsesNonExemptEncryption: false,
       NSLocalNetworkUsageDescription: "fogarr se conecta al servidor que tienes instalado en casa.",
-      // La cámara la declara el plugin de `expo-camera` (más abajo): hoy solo lee el QR de
-      // emparejamiento. El permiso de fotos llegará con `expo-image-picker` (adjuntos); no
-      // se declara antes: un permiso que la aplicación no usa es motivo de rechazo.
+      // La cámara y las fotos las declaran los plugins de `expo-camera` y `expo-image-picker`
+      // (más abajo), con el MISMO texto de cámara en los dos.
     },
   },
   android: {
     package: IS_DEV ? "app.fogarr.mobile.dev" : "app.fogarr.mobile",
     adaptiveIcon: { foregroundImage: "./assets/adaptive-icon.png", backgroundColor: "#b45309" },
+    // `expo-file-system` pide por defecto el almacenamiento externo, que la aplicación no usa:
+    // los ficheros pendientes viven en su propio directorio y la galería es el selector del
+    // sistema, sin permiso (pendiente de confirmar en un Android antiguo real).
+    blockedPermissions: ["android.permission.READ_EXTERNAL_STORAGE", "android.permission.WRITE_EXTERNAL_STORAGE"],
   },
   plugins: [
     "expo-router",
@@ -42,15 +49,25 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     "expo-localization",
     "expo-secure-store",
     "expo-web-browser",
-    // Cámara para el QR de emparejamiento (y, más adelante, tickets). Sin micrófono: la
-    // aplicación no graba vídeo ni audio.
+    // Cámara para el QR de emparejamiento (y, más adelante, la pantalla propia de tickets).
+    // Sin micrófono: la aplicación no graba vídeo ni audio.
     [
       "expo-camera",
       {
-        cameraPermission: "fogarr usa la cámara para escanear el código QR con el que se vincula a tu servidor.",
+        cameraPermission: CAMERA_PERMISSION,
         microphonePermission: false,
         recordAudioAndroid: false,
         barcodeScannerEnabled: true,
+      },
+    ],
+    // Fotos de adjuntos (RF-NUC-73): cámara del sistema o galería. Sin micrófono.
+    [
+      "expo-image-picker",
+      {
+        // Sin permiso de fotos: la galería es el selector del sistema, que no lo necesita.
+        photosPermission: false,
+        cameraPermission: CAMERA_PERMISSION,
+        microphonePermission: false,
       },
     ],
     "expo-sqlite",

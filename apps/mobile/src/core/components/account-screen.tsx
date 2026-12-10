@@ -5,6 +5,8 @@ import { API_REVISION } from "@fogarr/api/revision";
 import { clientIdentity } from "@/core/api";
 import { openInBrowser, useConnection, webUrl } from "@/core/auth";
 import { Button, Card, Screen, Text } from "@/ui";
+import { PendingBadge } from "./pending-badge";
+import { ProfileImageCard } from "./profile-image-card";
 import { PushCard } from "./push-card";
 import { ServerStatusCard } from "./server-status-card";
 
@@ -19,8 +21,8 @@ function Row({ label, value }: { label: string; value: string }) {
 
 /**
  * Cuenta en la aplicación (`/account`, primer corte): quién está conectado, «Este
- * dispositivo» (servidor, versión), sus avisos push y «Desvincular este dispositivo» (RF-NUC-156). El resto
- * de la cuenta se abre en la web.
+ * dispositivo» (servidor, versión), la imagen de perfil (por la cola de escrituras), sus avisos
+ * push y «Desvincular este dispositivo» (RF-NUC-156). El resto de la cuenta se abre en la web.
  */
 export default function AccountScreen() {
   const t = useTranslations();
@@ -48,6 +50,7 @@ export default function AccountScreen() {
   return (
     <Screen edges={["top", "bottom"]}>
       <Text variant="title">{t("core.app.accountTitle")}</Text>
+      <PendingBadge />
       {user ? (
         <Card title={user.name}>
           {user.email ? <Text variant="muted">{user.email}</Text> : null}
@@ -56,6 +59,7 @@ export default function AccountScreen() {
           ) : null}
         </Card>
       ) : null}
+      <ProfileImageCard />
       <Card title={t("core.app.thisDevice")}>
         {server ? <Row label={t("core.app.instanceLabel")} value={server.instanceName} /> : null}
         {server ? <Row label={t("core.app.addressLabel")} value={server.url} /> : null}
