@@ -25,6 +25,7 @@
     "@fogarr/module-vehicles": "workspace:*",
     "@formatjs/intl-pluralrules": "catalog:",
     "@tanstack/react-query": "catalog:",
+    "@tanstack/react-query-persist-client": "catalog:",
     "expo": "catalog:",
     "expo-application": "catalog:",
     "expo-build-properties": "catalog:",
@@ -60,9 +61,9 @@
     "zod": "catalog:"
   },
   "devDependencies": {
+    "@jest/globals": "catalog:",
     "@testing-library/react-native": "catalog:",
     "@types/react": "catalog:",
-    "@jest/globals": "catalog:",
     "jest": "catalog:",
     "jest-expo": "catalog:",
     "typescript": "catalog:"

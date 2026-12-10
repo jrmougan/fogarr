@@ -4,6 +4,7 @@ import { useLocale } from "use-intl";
 import type { ApiClient, ApiQueryUtils } from "@fogarr/api/client";
 import type { ServerMeta } from "@fogarr/core/contract";
 import { clientIdentity, createDeviceApi, createDeviceApiClient, createPublicApiClient, mobileClientHeader } from "@/core/api";
+import { restoreQueryCache } from "@/core/cache";
 import { probeServer, type ProbeResult } from "@/core/compat";
 import {
   deleteLocalDatabase,
@@ -144,20 +145,25 @@ export function ConnectionProvider({ children, store = kv }: { children: ReactNo
   );
 
   /**
-   * Abre la base local y la carpeta de ficheros pendientes del servidor emparejado. Si la base
-   * no se puede abrir, la aplicación sigue sin cola de escrituras.
+   * Abre la base local y la carpeta de ficheros pendientes del servidor emparejado, y recupera
+   * la caché de consultas guardada en ella antes de que se pinte nada (nivel `cache`). Si la
+   * base no se puede abrir, la aplicación sigue sin cola de escrituras ni caché guardada.
    */
-  const openStorage = useCallback((server: ServerRecord): LocalStorage | null => {
-    storageRef.current?.db.close();
-    storageRef.current = null;
-    try {
-      const storage = { db: openLocalDatabase(server.serverId), files: pendingFileStore(server.serverId) };
-      storageRef.current = storage;
-      return storage;
-    } catch {
-      return null;
-    }
-  }, []);
+  const openStorage = useCallback(
+    (server: ServerRecord): LocalStorage | null => {
+      storageRef.current?.db.close();
+      storageRef.current = null;
+      try {
+        const storage = { db: openLocalDatabase(server.serverId), files: pendingFileStore(server.serverId) };
+        storageRef.current = storage;
+        restoreQueryCache(queryClient, storage.db.queryCache);
+        return storage;
+      } catch {
+        return null;
+      }
+    },
+    [queryClient],
+  );
 
   /** Borra TODO lo local de un servidor (salvo las credenciales, que borra `DeviceAuth`). */
   const wipeLocal = useCallback(
@@ -168,7 +174,7 @@ export function ConnectionProvider({ children, store = kv }: { children: ReactNo
       // Avisos push: el servidor ya ha borrado el *token* al desvincular o revocar (RF-NUC-91 a).
       store.remove(PUSH_CHOICE_KEY);
       store.remove(PUSH_ASKED_KEY);
-      // Base local (cola de escrituras; más adelante, caché y réplicas) y ficheros pendientes
+      // Base local (cola de escrituras y caché de consultas; más adelante, réplicas) y ficheros pendientes
       // de subir (RF-NUC-157): se cierra y se borra.
       try {
         storageRef.current?.db.close();

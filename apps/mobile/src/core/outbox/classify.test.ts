@@ -87,9 +87,15 @@ describe("RF-NUC-160: claves de idempotencia", () => {
 
 describe("RF-NUC-162: textos de «Pendientes»", () => {
   it("nombra la escritura por su destino o su procedimiento", () => {
-    expect(entryLabel({ procedure: "core.attachments.upload", purpose: "core.profileImage" })).toEqual({ key: "core.outbox.purposeProfileImage" });
-    expect(entryLabel({ procedure: "core.attachments.upload", purpose: null })).toEqual({ key: "core.outbox.kindUpload" });
-    expect(entryLabel({ procedure: "lists.items.check", purpose: null })).toEqual({ key: "core.outbox.kindOther" });
+    expect(entryLabel({ procedure: "core.attachments.upload", purpose: "core.profileImage", display: null })).toEqual({ key: "core.outbox.purposeProfileImage" });
+    expect(entryLabel({ procedure: "core.attachments.upload", purpose: null, display: null })).toEqual({ key: "core.outbox.kindUpload" });
+    expect(entryLabel({ procedure: "lists.items.check", purpose: null, display: null })).toEqual({ key: "core.outbox.kindOther" });
+  });
+
+  it("si quien la encoló dijo qué es, manda eso («Marcar «Leche»»)", () => {
+    expect(
+      entryLabel({ procedure: "lists.items.check", purpose: null, display: { key: "lists.outbox.check", values: { name: "Leche" } } }),
+    ).toEqual({ key: "lists.outbox.check", values: { name: "Leche" } });
   });
 
   it("el motivo: texto propio, el del error de la API si existe, o el código", () => {

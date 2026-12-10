@@ -5,5 +5,13 @@ export { classifyFailure, retryDelayMs, BASE_RETRY_DELAY_MS, MAX_RETRY_DELAY_MS,
 export { CORE_PURPOSES, createOutboxDispatcher, OutboxEntryError, type PurposeContext, type PurposeHandler } from "./dispatch";
 export { newIdempotencyKey } from "./keys";
 export { entryLabel, failureReason, type MessageRef } from "./labels";
-export { OutboxProvider, useOutbox, type EnqueueUploadInput, type OutboxControls } from "./outbox-provider";
-export { createOutbox, UPLOAD_PROCEDURE, type Outbox, type OutboxSnapshot } from "./queue";
+export {
+  OutboxProvider,
+  useOutbox,
+  type EnqueueInput,
+  type EnqueueUploadInput,
+  type OutboxControls,
+  type SentContext,
+  type SentHandler,
+} from "./outbox-provider";
+export { createOutbox, UPLOAD_PROCEDURE, type Outbox, type OutboxDispatch, type OutboxSnapshot } from "./queue";

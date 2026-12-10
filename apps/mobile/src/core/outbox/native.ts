@@ -3,26 +3,22 @@
 import { AppState } from "react-native";
 import * as Crypto from "expo-crypto";
 import * as Network from "expo-network";
+import { isOnlineState } from "@/core/cache";
 import type { RandomBytes } from "./keys";
 
 /** Generador criptográfico del sistema (SecRandomCopyBytes / SecureRandom). */
 export const secureRandom: RandomBytes = (count) => Crypto.getRandomBytes(count);
-
-/** `false` solo si el sistema sabe que no hay conexión (lo desconocido cuenta como conectado). */
-function isOnline(state: Network.NetworkState): boolean {
-  return state.isConnected !== false && state.isInternetReachable !== false;
-}
 
 /** Avisa al recuperar la conexión. Devuelve la función que deja de escuchar. */
 export function onReconnect(listener: () => void): () => void {
   let online: boolean | null = null;
   void Network.getNetworkStateAsync()
     .then((state) => {
-      online ??= isOnline(state);
+      online ??= isOnlineState(state);
     })
     .catch(() => undefined);
   const subscription = Network.addNetworkStateListener((state) => {
-    const next = isOnline(state);
+    const next = isOnlineState(state);
     if (next && online === false) listener();
     online = next;
   });
