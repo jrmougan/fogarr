@@ -28,6 +28,7 @@ function entry(overrides: Partial<OutboxEntry> = {}): OutboxEntry {
     attachmentMimeType: "image/jpeg",
     attachmentName: "foto.jpg",
     purpose: null,
+    display: null,
     status: "SENDING",
     attempts: 0,
     lastErrorCode: null,

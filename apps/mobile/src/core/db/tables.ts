@@ -2,9 +2,28 @@ import type { SqlDriver } from "./driver";
 
 // Capa TIPADA de las tablas del núcleo: cada consulta declara el tipo de su fila y nadie
 // fuera de `@/core/db` escribe SQL. La lógica de la cola (reintentos, envío) vive en
-// `@/core/outbox`; la de la sincronización, en `@/core/sync` (PENDIENTE, v1).
+// `@/core/outbox`; la de la caché persistida, en `@/core/cache`; la de la sincronización, en
+// `@/core/sync` (PENDIENTE, v1).
 
 export type OutboxStatus = "PENDING" | "SENDING" | "FAILED";
+
+/** Qué es una escritura, para enseñarlo: clave i18n y sus parámetros (no viaja al servidor). */
+export interface OutboxDisplay {
+  key: string;
+  values?: Record<string, string | number>;
+}
+
+function parseDisplay(raw: string | null): OutboxDisplay | null {
+  if (!raw) return null;
+  try {
+    const value = JSON.parse(raw) as unknown;
+    if (typeof value !== "object" || value === null || typeof (value as { key?: unknown }).key !== "string") return null;
+    const { key, values } = value as { key: string; values?: unknown };
+    return typeof values === "object" && values !== null ? { key, values: values as Record<string, string | number> } : { key };
+  } catch {
+    return null;
+  }
+}
 
 export interface OutboxEntry {
   id: string;
@@ -21,6 +40,8 @@ export interface OutboxEntry {
   attachmentName: string | null;
   /** Qué hacer cuando el servidor confirma (p. ej. `core.profileImage`); `null` = nada más. */
   purpose: string | null;
+  /** Qué es, para «Pendientes» (`null`: se describe por su procedimiento). */
+  display: OutboxDisplay | null;
   status: OutboxStatus;
   /** Envíos fallidos (los transitorios y el definitivo). */
   attempts: number;
@@ -44,6 +65,7 @@ interface OutboxRow {
   attachment_mime_type: string | null;
   attachment_name: string | null;
   purpose: string | null;
+  display: string | null;
   status: OutboxStatus;
   attempts: number;
   last_error_code: string | null;
@@ -63,6 +85,7 @@ const toEntry = (row: OutboxRow): OutboxEntry => ({
   attachmentMimeType: row.attachment_mime_type,
   attachmentName: row.attachment_name,
   purpose: row.purpose,
+  display: parseDisplay(row.display),
   status: row.status,
   attempts: row.attempts,
   lastErrorCode: row.last_error_code,
@@ -73,7 +96,7 @@ const toEntry = (row: OutboxRow): OutboxEntry => ({
 });
 
 export type NewOutboxEntry = Pick<OutboxEntry, "id" | "householdId" | "procedure" | "input" | "idempotencyKey" | "createdAt"> &
-  Partial<Pick<OutboxEntry, "attachmentLocalUri" | "attachmentMimeType" | "attachmentName" | "purpose">>;
+  Partial<Pick<OutboxEntry, "attachmentLocalUri" | "attachmentMimeType" | "attachmentName" | "purpose" | "display">>;
 
 export interface OutboxCounts {
   pending: number;
@@ -97,8 +120,8 @@ export function outboxTable(db: SqlDriver) {
     insert(entry: NewOutboxEntry): void {
       db.runSync(
         `INSERT INTO outbox (id, household_id, procedure, input, idempotency_key, attachment_local_uri, attachment_mime_type,
-           attachment_name, purpose, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           attachment_name, purpose, display, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           entry.id,
           entry.householdId,
@@ -109,6 +132,7 @@ export function outboxTable(db: SqlDriver) {
           entry.attachmentMimeType ?? null,
           entry.attachmentName ?? null,
           entry.purpose ?? null,
+          entry.display ? JSON.stringify(entry.display) : null,
           entry.createdAt,
           entry.createdAt,
         ],
@@ -207,3 +231,25 @@ export function syncStateTable(db: SqlDriver) {
     },
   };
 }
+
+/** Caché de consultas persistida (`@/core/cache`): texto JSON por clave. */
+export function queryCacheTable(db: SqlDriver) {
+  return {
+    get(key: string): { value: string; updatedAt: string } | null {
+      const row = db.getFirstSync<{ value: string; updated_at: string }>("SELECT value, updated_at FROM query_cache WHERE key = ?", [key]);
+      return row ? { value: row.value, updatedAt: row.updated_at } : null;
+    },
+    set(key: string, value: string, at: string): void {
+      db.runSync(
+        `INSERT INTO query_cache (key, value, updated_at) VALUES (?, ?, ?)
+         ON CONFLICT (key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
+        [key, value, at],
+      );
+    },
+    remove(key: string): void {
+      db.runSync("DELETE FROM query_cache WHERE key = ?", [key]);
+    },
+  };
+}
+
+export type QueryCacheTable = ReturnType<typeof queryCacheTable>;

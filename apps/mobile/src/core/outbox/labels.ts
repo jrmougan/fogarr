@@ -20,8 +20,12 @@ const LOCAL_ERROR_KEYS: Record<string, string> = {
   UNKNOWN: "core.outbox.errorUnknown",
 };
 
-/** Qué es la escritura («Imagen de perfil», «Subir una foto», «Cambio»). */
-export function entryLabel(entry: Pick<OutboxEntry, "procedure" | "purpose">): MessageRef {
+/**
+ * Qué es la escritura: lo que dijo quien la encoló («Añadir «Leche»»), o si no, por su destino
+ * o su procedimiento («Imagen de perfil», «Subir una foto», «Cambio»).
+ */
+export function entryLabel(entry: Pick<OutboxEntry, "procedure" | "purpose" | "display">): MessageRef {
+  if (entry.display) return entry.display.values ? { key: entry.display.key, values: entry.display.values } : { key: entry.display.key };
   const purpose = entry.purpose ? PURPOSE_KEYS[entry.purpose] : undefined;
   if (purpose) return { key: purpose };
   return { key: entry.procedure === UPLOAD_PROCEDURE ? "core.outbox.kindUpload" : "core.outbox.kindOther" };

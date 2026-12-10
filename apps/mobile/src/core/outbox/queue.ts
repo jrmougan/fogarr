@@ -15,7 +15,10 @@
 //   `FAILED` con su motivo, sin reintento automático; «Reintentar» o «Descartar» a mano.
 // - `DEVICE_REVOKED`: se vacía la cola entera y sus ficheros (RF-NUC-157).
 // - Nada de la cola lleva credenciales, y la cola no registra nada.
-import type { OutboxCounts, OutboxEntry, OutboxTable } from "@/core/db";
+// - Lo que aún está en la cola (pendiente o enviándose) es lo que la interfaz pinta como cambio
+//   optimista (`entries`); una escritura `FAILED` o descartada deja de pintarse y la lectura
+//   siguiente del servidor corrige lo que se vea.
+import type { OutboxCounts, OutboxDisplay, OutboxEntry, OutboxTable } from "@/core/db";
 import { isOfflineProcedure } from "@fogarr/api/client";
 import { classifyFailure, retryDelayMs } from "./classify";
 import { newEntryId, newIdempotencyKey, type RandomBytes } from "./keys";
@@ -31,8 +34,8 @@ export interface OutboxFiles {
   clear(): Promise<void>;
 }
 
-/** Envía UNA escritura. Lanza el error de la API (o de la red) si no sale bien. */
-export type OutboxDispatch = (entry: OutboxEntry, progress: (fraction: number) => void) => Promise<void>;
+/** Envía UNA escritura y devuelve la respuesta del servidor. Lanza el error de la API (o de la red) si no sale bien. */
+export type OutboxDispatch = (entry: OutboxEntry, progress: (fraction: number) => void) => Promise<unknown>;
 
 export interface EnqueueInput {
   householdId: string;
@@ -44,6 +47,8 @@ export interface EnqueueInput {
   attachment?: { uri: string; mimeType: string; name: string; extension: string };
   /** Qué hacer cuando el servidor confirme (`OutboxDispatch` lo resuelve). */
   purpose?: string;
+  /** Qué es, para «Pendientes» («Añadir «Leche»»). No viaja al servidor. */
+  display?: OutboxDisplay;
 }
 
 export interface FlushResult {
@@ -94,6 +99,12 @@ export interface OutboxOptions {
   isOffline?: (procedure: string) => boolean;
   /** La cola se vació por revocación (la conexión hace el resto: credenciales, base local). */
   onRevoked?: () => void;
+  /**
+   * El servidor confirmó una escritura: se llama con su respuesta ANTES de sacarla de la cola,
+   * para que quien pinta el cambio optimista lo dé por bueno sin un parpadeo. Un fallo aquí
+   * no cambia nada de la cola.
+   */
+  onSent?: (entry: OutboxEntry, result: unknown) => void;
 }
 
 const EMPTY_COUNTS: OutboxCounts = { pending: 0, sending: 0, failed: 0, total: 0 };
@@ -157,10 +168,15 @@ export function createOutbox(options: OutboxOptions): Outbox {
       const entry: OutboxEntry = { ...listed, status: "SENDING" };
       notify();
       try {
-        await dispatch(entry, (fraction) => {
+        const response = await dispatch(entry, (fraction) => {
           progress.set(entry.id, fraction);
           notify();
         });
+        try {
+          options.onSent?.(entry, response);
+        } catch {
+          // Lo pinta la interfaz; la escritura ya está en el servidor.
+        }
         safely(() => table.remove(entry.id), undefined);
         await removeFile(entry.attachmentLocalUri);
         result.sent += 1;
@@ -247,6 +263,7 @@ export function createOutbox(options: OutboxOptions): Outbox {
           attachmentMimeType: input.attachment?.mimeType ?? null,
           attachmentName: input.attachment?.name ?? null,
           purpose: input.purpose ?? null,
+          display: input.display ?? null,
         });
       } catch (error) {
         await removeFile(localUri);

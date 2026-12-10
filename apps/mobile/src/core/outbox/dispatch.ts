@@ -67,9 +67,9 @@ export function createOutboxDispatcher(options: DispatcherOptions): OutboxDispat
         progress,
       );
       if (handler) await handler({ attachment, entry, client: options.client });
-      return;
+      return attachment;
     }
-    await procedureOf(options.client, entry.procedure)(entry.input, { context: { idempotencyKey: entry.idempotencyKey } });
+    return procedureOf(options.client, entry.procedure)(entry.input, { context: { idempotencyKey: entry.idempotencyKey } });
   };
 }
 

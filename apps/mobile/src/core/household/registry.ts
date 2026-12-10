@@ -1,5 +1,6 @@
 import type { ComponentType } from "react";
 import { navigationFor, validateDescriptors, type ModuleDescriptor, type ModuleId, type NavEntry } from "@fogarr/core/kernel";
+import type { SentHandler } from "@/core/outbox";
 
 export interface WidgetProps {
   householdId: string;
@@ -24,6 +25,11 @@ export interface MobileModuleManifest {
   widgets: Record<string, () => Promise<ComponentType<WidgetProps>>>;
   /** Solo módulos con `offline.level = "replica"`. */
   replica?: () => Promise<ModuleReplica>;
+  /**
+   * Escrituras del módulo que pasan por la cola (`@/core/outbox`): qué hacer cuando el servidor
+   * confirma una (dar por bueno el cambio optimista en la caché sin esperar a volver a leer).
+   */
+  outbox?: { onSent?: SentHandler };
 }
 
 export interface MobileRegistry {
@@ -133,4 +139,19 @@ export function dashboardWidgets(registry: MobileRegistry, household: HouseholdA
         .map((widget) => ({ widget, manifest })),
     )
     .sort((a, b) => a.widget.order - b.widget.order);
+}
+
+/** Manejadores «escritura confirmada» de todos los módulos, en uno (cada uno mira sus procedimientos). */
+export function outboxSentHandler(registry: MobileRegistry): SentHandler | undefined {
+  const handlers = registry.manifests.flatMap((manifest) => (manifest.outbox?.onSent ? [manifest.outbox.onSent] : []));
+  if (handlers.length === 0) return undefined;
+  return (context) => {
+    for (const handler of handlers) {
+      try {
+        handler(context);
+      } catch {
+        // Un módulo que falla al pintar no impide que los demás lo hagan.
+      }
+    }
+  };
 }

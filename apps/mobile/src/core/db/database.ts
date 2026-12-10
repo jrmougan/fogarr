@@ -2,7 +2,7 @@ import { deleteDatabaseSync, openDatabaseSync, type SQLiteDatabase } from "expo-
 import type { SqlDriver, SqlValue } from "./driver";
 import { migrate } from "./migrate";
 import { migrations } from "./migrations";
-import { outboxTable, syncStateTable } from "./tables";
+import { outboxTable, queryCacheTable, syncStateTable } from "./tables";
 
 /** Nombre del fichero: una base por servidor emparejado (05-clientes-y-api.md, 6.2). */
 export function localDatabaseName(serverId: string): string {
@@ -23,19 +23,20 @@ function toDriver(db: SQLiteDatabase): SqlDriver {
 export interface LocalDatabase {
   outbox: ReturnType<typeof outboxTable>;
   syncState: ReturnType<typeof syncStateTable>;
+  queryCache: ReturnType<typeof queryCacheTable>;
   close(): void;
 }
 
 /** Tablas tipadas sobre una base ya abierta (la aplicación y las pruebas comparten esto). */
 export function createLocalDatabase(driver: SqlDriver, close: () => void = () => {}): LocalDatabase {
   migrate(driver, migrations);
-  return { outbox: outboxTable(driver), syncState: syncStateTable(driver), close };
+  return { outbox: outboxTable(driver), syncState: syncStateTable(driver), queryCache: queryCacheTable(driver), close };
 }
 
 /**
  * Abre (y migra) la base local del servidor emparejado. La abre la conexión (`@/core/auth`)
- * mientras el dispositivo está emparejado; hoy solo la usa la cola de escrituras
- * (`@/core/outbox`). La caché de consultas persistida y las réplicas son v1.
+ * mientras el dispositivo está emparejado; la usan la cola de escrituras (`@/core/outbox`) y
+ * la caché de consultas persistida (`@/core/cache`). Las réplicas son v1.
  */
 export function openLocalDatabase(serverId: string): LocalDatabase {
   const db = openDatabaseSync(localDatabaseName(serverId));

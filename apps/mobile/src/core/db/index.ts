@@ -12,4 +12,4 @@ export type { SqlDriver, SqlValue } from "./driver";
 export { kv, type KeyValueStore } from "./kv";
 export { currentVersion, migrate, type LocalMigration } from "./migrate";
 export { deletePendingFiles, pendingFileStore, type PendingFileStore } from "./pending-files";
-export type { NewOutboxEntry, OutboxCounts, OutboxEntry, OutboxStatus, OutboxTable } from "./tables";
+export type { NewOutboxEntry, OutboxCounts, OutboxDisplay, OutboxEntry, OutboxStatus, OutboxTable, QueryCacheTable } from "./tables";
