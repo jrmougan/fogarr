@@ -22,8 +22,9 @@ import type { HouseholdContext } from "@/core/kernel";
 import { requirePermission } from "@/core/permissions";
 import { loadEffectiveCategories } from "./categories.service";
 import { ExpenseInputError, fromDomain, isUniqueViolation, requireActiveHousehold } from "./errors";
-import { findExpense, findExpenses, findReceiptLines, lockExpense, summarizeExpenses, type ExpenseFilters, type ExpenseRow, type ReceiptLineRow } from "./expenses.repo";
+import { findExpense, findExpenses, findReceiptLines, lockExpense, summarizeExpenses, writeSplits, writeTags, type ExpenseFilters, type ExpenseRow, type ReceiptLineRow } from "./expenses.repo";
 import { publishExpenseLedger } from "./ledger";
+import { alreadyRecurring, createSeriesFromExpense, endSeriesIn, recurrenceOf, validRecurrence } from "./recurring.service";
 import { loadMembers, loadProfiles, type HouseholdMember } from "./members";
 import { readSettings } from "./settings.service";
 import { settlementsForTimeline } from "./settlements.service";
@@ -70,6 +71,8 @@ function toExpense(row: ExpenseRow, members: readonly HouseholdMember[], t: Tran
     tags: row.tags.map((tag) => ({ id: tag.id, name: tag.name, color: tag.color })),
     receiptAttachmentId: row.receiptAttachmentId,
     receiptLineCount: Number(row.receiptLineCount ?? 0),
+    seriesId: row.seriesId,
+    occurrenceDate: row.occurrenceDate,
     createdAt: instantFromDb(row.createdAt),
     updatedAt: instantFromDb(row.updatedAt),
   };
@@ -104,6 +107,8 @@ async function toExpenseDetail(ctx: HouseholdContext, db: TenantDb, row: Expense
     const scan = await db.selectFrom("expenses_receipt_scan").select(["id", "status", "provider", "model"]).where("expenseId", "=", row.id).orderBy("createdAt", "desc").limit(1).executeTakeFirst();
     expense.receiptScan = scan ?? null;
   }
+  // La serie de la que es ocurrencia, resumida, para quien puede ver las series.
+  if (ctx.can("expenses.recurring.read")) expense.recurrence = await recurrenceOf(db, row.seriesId);
   return expense;
 }
 
@@ -222,23 +227,6 @@ function validPayer(members: readonly HouseholdMember[], memberId: string): stri
   return memberId;
 }
 
-async function writeSplits(tx: TenantDb, expenseId: string, parts: readonly SplitPart[], now: Date): Promise<void> {
-  await tx.deleteFrom("expenses_split").where("expenseId", "=", expenseId).execute();
-  await tx
-    .insertInto("expenses_split")
-    .values(parts.map((part) => ({ id: createId(), expenseId, memberId: part.memberId, amountCents: part.amountCents, inputValue: part.inputValue, createdAt: now, updatedAt: now })))
-    .execute();
-}
-
-async function writeTags(tx: TenantDb, expenseId: string, tagIds: readonly string[], now: Date): Promise<void> {
-  await tx.deleteFrom("expenses_expense_tag").where("expenseId", "=", expenseId).execute();
-  if (tagIds.length === 0) return;
-  await tx
-    .insertInto("expenses_expense_tag")
-    .values(tagIds.map((tagId) => ({ id: createId(), expenseId, tagId, createdAt: now })))
-    .execute();
-}
-
 // ---------------------------------------------------------------------------------------
 // Ticket: desglose, imagen y lectura de origen (apartado 3.3)
 
@@ -348,7 +336,10 @@ function sameCreation(existing: Expense, input: ExpenseCreateInput): boolean {
  * Registra un gasto (RF-GAS-01): con solo descripción e importe vale, y el resto sale de los
  * valores por defecto (hoy en la zona del hogar, categoría `other`, paga quien registra,
  * reparto predeterminado del hogar). Gasto, partes, etiquetas, asiento y evento van en una
- * sola transacción; si las partes no suman el importe, se revierte todo.
+ * sola transacción; si las partes no suman el importe, se revierte todo. Con `recurrence`
+ * nace además, en la misma transacción, la serie de la que este gasto es la primera
+ * ocurrencia (RF-GAS-51): sin `split`, sus ocurrencias se repartirán entre los participantes
+ * por defecto vigentes en cada fecha.
  */
 export async function createExpense(ctx: HouseholdContext, input: ExpenseCreateInput, t: Translate): Promise<Expense> {
   requirePermission(ctx, "expenses.expense.create");
@@ -359,6 +350,7 @@ export async function createExpense(ctx: HouseholdContext, input: ExpenseCreateI
   const date = input.date === undefined ? todayIn(ctx.household.timezone, ctx.now) : validDate(ctx, input.date);
   const notes = validNotes(input.notes);
   const lines = validLines(input.receipt) ?? [];
+  const recurrence = input.recurrence === undefined ? null : validRecurrence(ctx, input.recurrence);
   const id = input.id ?? createId();
 
   /** El gasto que ya existe con ese `id` de cliente, si es la misma alta; si es otra cosa, 409. */
@@ -419,6 +411,14 @@ export async function createExpense(ctx: HouseholdContext, input: ExpenseCreateI
       if (input.receipt?.scanId) await attachScan(ctx, tx, input.receipt.scanId, id);
       await publishExpenseLedger(tx, { id, amountCents, date, paidByMemberId, splits: parts.parts }, ctx.now);
       await emit(ctx, "expenses.expense.created", { expenseId: id, amountCents, paidByMemberId }, { tx, ref: expenseRef(id), summaryParams: { description } });
+      if (recurrence) {
+        await createSeriesFromExpense(
+          ctx,
+          tx,
+          { expenseId: id, description, amountCents, date, categoryId, paidByMemberId, splitStrategy: parts.strategy, parts: parts.parts, notes, tagIds, allParticipants: input.split === undefined },
+          recurrence,
+        );
+      }
       return reload(ctx, tx, id, members, t);
     });
   } catch (error) {
@@ -449,6 +449,8 @@ async function fromDomainAsync<T>(run: () => Promise<T>): Promise<T> {
  *  - `receipt.lines` sustituye el desglose entero; un gasto `ITEMIZED` se recalcula desde sus
  *    líneas cuando cambian ellas o el importe (RF-GAS-17). `receipt.attachmentId` enlaza la
  *    imagen nueva y desenlaza la anterior (RF-GAS-32 CA1); quitarla no toca las líneas (CA2).
+ *  - `recurrence: null` termina la serie del gasto (RF-GAS-51 CA8); una regla convierte en
+ *    recurrente un gasto que no lo es, con él como primera ocurrencia y su reparto tal cual.
  * La fila se bloquea: dos ediciones simultáneas se aplican una detrás de otra y el asiento
  * corresponde siempre al estado final. Con `expectedUpdatedAt`, la segunda no pisa a la
  * primera: si el gasto cambió desde que el cliente lo cargó, 409 `EXPENSE_CONFLICT` (CA5).
@@ -506,6 +508,18 @@ export async function updateExpense(ctx: HouseholdContext, input: ExpenseUpdateI
     const attachmentChanged = receiptAttachmentId !== row.receiptAttachmentId;
     const scanId = input.receipt?.scanId ?? null;
 
+    // Recurrencia: `undefined` no la toca, `null` termina la serie, una regla crea una.
+    const series = input.recurrence === undefined ? null : await recurrenceOf(tx, row.seriesId);
+    const liveSeries = series !== null && series !== undefined && series.status !== "ENDED" ? series : null;
+    let recurrenceAction: { end: string } | { create: ReturnType<typeof validRecurrence> } | null = null;
+    if (input.recurrence === null) {
+      if (liveSeries) recurrenceAction = { end: liveSeries.seriesId };
+    } else if (input.recurrence !== undefined) {
+      const rule = validRecurrence(ctx, input.recurrence);
+      if (!liveSeries) recurrenceAction = { create: rule };
+      else if (liveSeries.unit !== rule.unit || liveSeries.every !== rule.every) throw alreadyRecurring();
+    }
+
     const changes: ActivityChanges = {};
     const track = (field: string, from: unknown, to: unknown) => {
       if (from !== to) changes[field] = { from, to };
@@ -521,23 +535,36 @@ export async function updateExpense(ctx: HouseholdContext, input: ExpenseUpdateI
     if (linesChanged) changes["receiptLineCount"] = { from: previousLines.length, to: lines.length };
     const splitsChanged = parts !== null && JSON.stringify(parts.map((part) => [part.memberId, part.amountCents, part.inputValue])) !== JSON.stringify(stored.map((part) => [part.memberId, part.amountCents, part.inputValue]));
     const tagsChanged = tagIds !== null && JSON.stringify([...tagIds].sort()) !== JSON.stringify(row.tags.map((tag) => tag.id).sort());
-    if (Object.keys(changes).length === 0 && !splitsChanged && !tagsChanged && !attachmentChanged && scanId === null && notes === row.notes) return toExpenseDetail(ctx, tx, row, members, t);
+    const contentChanged = Object.keys(changes).length > 0 || splitsChanged || tagsChanged || attachmentChanged || scanId !== null || notes !== row.notes;
+    if (!contentChanged && recurrenceAction === null) return toExpenseDetail(ctx, tx, row, members, t);
 
-    await tx
-      .updateTable("expenses_expense")
-      .set({ description, descriptionSearch: searchText(description), amountCents, date, categoryId, paidByMemberId, splitStrategy: splitStrategy as typeof row.splitStrategy, notes, receiptAttachmentId, updatedAt: ctx.now })
-      .where("id", "=", row.id)
-      .execute();
-    if (parts !== null && splitsChanged) await writeSplits(tx, row.id, parts, ctx.now);
-    if (tagIds !== null && tagsChanged) await writeTags(tx, row.id, tagIds, ctx.now);
-    if (linesChanged) await writeReceiptLines(tx, row.id, lines, ctx.now);
-    if (attachmentChanged) {
-      if (row.receiptAttachmentId) await unlink(inTx, row.receiptAttachmentId, expenseRef(row.id));
-      if (receiptAttachmentId) await link(inTx, receiptAttachmentId, expenseRef(row.id), "receipt");
+    if (contentChanged) {
+      await tx
+        .updateTable("expenses_expense")
+        .set({ description, descriptionSearch: searchText(description), amountCents, date, categoryId, paidByMemberId, splitStrategy: splitStrategy as typeof row.splitStrategy, notes, receiptAttachmentId, updatedAt: ctx.now })
+        .where("id", "=", row.id)
+        .execute();
+      if (parts !== null && splitsChanged) await writeSplits(tx, row.id, parts, ctx.now);
+      if (tagIds !== null && tagsChanged) await writeTags(tx, row.id, tagIds, ctx.now);
+      if (linesChanged) await writeReceiptLines(tx, row.id, lines, ctx.now);
+      if (attachmentChanged) {
+        if (row.receiptAttachmentId) await unlink(inTx, row.receiptAttachmentId, expenseRef(row.id));
+        if (receiptAttachmentId) await link(inTx, receiptAttachmentId, expenseRef(row.id), "receipt");
+      }
+      if (scanId) await attachScan(ctx, tx, scanId, row.id);
+      await publishExpenseLedger(tx, { id: row.id, amountCents, date, paidByMemberId, splits: parts ?? stored }, ctx.now);
+      await emit(ctx, "expenses.expense.updated", { expenseId: row.id }, { tx, ref: expenseRef(row.id), summaryParams: { description }, changes });
     }
-    if (scanId) await attachScan(ctx, tx, scanId, row.id);
-    await publishExpenseLedger(tx, { id: row.id, amountCents, date, paidByMemberId, splits: parts ?? stored }, ctx.now);
-    await emit(ctx, "expenses.expense.updated", { expenseId: row.id }, { tx, ref: expenseRef(row.id), summaryParams: { description }, changes });
+    // La serie cambia aparte del gasto: terminarla no toca sus ocurrencias (ni esta).
+    if (recurrenceAction && "end" in recurrenceAction) await endSeriesIn(ctx, tx, recurrenceAction.end);
+    if (recurrenceAction && "create" in recurrenceAction) {
+      await createSeriesFromExpense(
+        ctx,
+        tx,
+        { expenseId: row.id, description, amountCents, date, categoryId, paidByMemberId, splitStrategy, parts: parts ?? stored, notes, tagIds: tagIds ?? row.tags.map((tag) => tag.id), allParticipants: false },
+        recurrenceAction.create,
+      );
+    }
     return reload(ctx, tx, row.id, members, t);
   });
 }
@@ -545,6 +572,8 @@ export async function updateExpense(ctx: HouseholdContext, input: ExpenseUpdateI
 /**
  * Elimina un gasto con sus partes, sus vínculos de etiquetas, su desglose y su asiento (RF-GAS-05): el
  * saldo se corrige solo. Sus adjuntos quedan sin enlace y los recoge la purga del núcleo.
+ * Borrar una ocurrencia de una serie no toca la serie (CA3): su fecha ya está reclamada y no
+ * se vuelve a crear.
  */
 export async function removeExpense(ctx: HouseholdContext, input: { expenseId: string }): Promise<{ id: string }> {
   requirePermission(ctx, "expenses.expense.deleteOwn");

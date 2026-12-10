@@ -345,9 +345,13 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   cola no arranca, el servidor sigue atendiendo HTTP y lo reintenta cada 30 s. Trabajos:
   `core.attachments.purge` (04:30), `core.maintenance.cleanup` (cada hora, minuto 17),
   `core.events.dispatch` (cada minuto) y `core.backup.run` (`FOGARR_BACKUP_CRON`). Los de los módulos se declaran en
-  `manifest.jobs` (ninguno todavía). Los datos de un trabajo no llevan secretos ni se
-  registran. Faltan: `forEachHousehold` (el actor de sistema está sin decidir) y ver el
-  estado de la cola fuera del registro.
+  `manifest.jobs` (hoy, `expenses.recurring.materialize`, cada hora en el minuto 5). Los
+  datos de un trabajo no llevan secretos ni se registran. Un trabajo de hogar recorre los
+  hogares con `forEachHousehold(moduleId, { now }, fn)`: solo los `ACTIVE` con el módulo
+  activado, y `fn` recibe un `HouseholdJobScope` (hogar, `db` acotada, actor `system`, `now`)
+  que NO es un `HouseholdContext`: sin miembro ni permisos, no puede llamar a servicios que
+  empiecen por `requirePermission` (`docs/decisiones/0012-trabajos-de-hogar.md`, PENDIENTE
+  DE CONFIRMAR). Falta ver el estado de la cola fuera del registro.
 - **Copias** (`@/core/backup`): copia automática con retención, `fogarr backup
   [--with-attachments]`, `fogarr restore <fichero> [--yes] [--overwrite]` y volcado previo
   a migrar (se conservan 3). Faltan: `/admin/backups`, el aviso por correo o en
@@ -360,17 +364,28 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
 - Órdenes de la CLI pendientes: `user create`, `user set-admin`, `household` (de `user`
   solo existe `reset-password`).
 - Las migraciones de los módulos son mínimas (de una a tres tablas por módulo; Gastos
-  tiene trece); el resto de tablas de cada especificación está pendiente.
-- **Gastos** (`expenses`, API revisión 14; `docs/cambios/2026-12-09-gastos-base.md`,
-  `2026-12-10-gastos-liquidaciones.md` y `2026-12-10-gastos-ticket-ocr.md`):
+  tiene dieciséis); el resto de tablas de cada especificación está pendiente.
+- **Gastos** (`expenses`, API revisión 15; `docs/cambios/2026-12-09-gastos-base.md`,
+  `2026-12-10-gastos-liquidaciones.md`, `2026-12-10-gastos-ticket-ocr.md` y
+  `2026-12-10-gastos-presupuestos-y-recurrentes.md`):
   existen en el servidor y en la web el alta, la edición y el borrado de gastos, el reparto
   (`EQUAL`, `CUSTOM`, `PERCENT`, `SHARES`, `EXCLUSIVE` e `ITEMIZED`, por líneas del ticket), el libro mayor de partida doble,
   los saldos con el plan de pagos, las liquidaciones (declarar, editar, confirmar, rechazar,
   cancelar y anular, con sus asientos, su actividad y sus tres avisos dentro de fogarr), las
   categorías, las etiquetas, los perfiles de reparto, el reparto predeterminado y los métodos
-  de pago (web: `/h/{id}/expenses`, `/new`, `/{expenseId}`, `/edit`, `/balances`,
-  `/settlements`, `/settlements/{id}`, `/categories`, `/tags`, `/settings`; widgets «Saldo»,
+  de pago, los presupuestos por categoría y los gastos recurrentes (web: `/h/{id}/expenses`,
+  `/new`, `/{expenseId}`, `/edit`, `/balances`, `/settlements`, `/settlements/{id}`,
+  `/budgets`, `/recurring`, `/categories`, `/tags`, `/settings`; widgets «Saldo»,
   «Pagos por confirmar» y «Últimos gastos»).
+  **Presupuestos y recurrentes**: un presupuesto es una regla por meses `[validFrom, validTo)`
+  que solo se fija del mes en curso en adelante; una serie nace con su gasto (`recurrence`)
+  y sus fechas se calculan siempre desde el ancla (`domain/recurring.ts`). Las ocurrencias
+  las crea el trabajo `expenses.recurring.materialize` como SISTEMA (reclamación condicional
+  sobre `nextRunDate` + índice único; 60 por serie y ejecución); el gasto figura a nombre de
+  quien creó la serie. Si quien paga o participa ya no es miembro, la ocurrencia no se crea
+  y la serie queda marcada (`failureCode`), sin aviso. El cron real de pg-boss no se ha
+  ejecutado en ninguna prueba: se prueba el manejador. De las series solo existen `list`,
+  `get` y `end` (pausar, reanudar, fecha de fin y editar son RF-GAS-52, v1).
   Las categorías de sistema las pone `fogarr seed` (`pnpm db:seed` en desarrollo y antes de
   `pnpm test:e2e`): sin ellas, un alta sin categoría responde `INVALID_CATEGORY`.
   **Ticket y OCR**: la foto del ticket (adjunto con rol `receipt`), el desglose editable y
@@ -384,14 +399,14 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   configura `openai-compatible` contra un servidor HTTP local (`expenses-receipts.int.test.ts`,
   `apps/web/e2e/support/fake-ocr-server.mjs`). NADIE ha probado un proveedor real. La
   respuesta original se purga a los 30 días solo al hacer otra lectura en el hogar. Faltan:
-  presupuestos, recurrentes,
+  el consumo por miembro y los avisos de presupuesto (RF-GAS-50, v1),
   importación, exportación, analítica, el filtro `originModule`, el aviso de salud del OCR
   (RF-GAS-30 CA2, v1), el widget
   «Resumen del mes», «cerrar para liquidar» (RF-GAS-42, v1), el push y el correo de los
   avisos y el resto de tipos de RF-GAS-60, las herramientas MCP, la aplicación y la
   migración desde killbill. `SETTLING` lo respetan los servicios de Gastos (corta los gastos
   y deja saldar), pero nadie puede fijarlo todavía. Las decisiones PENDIENTES DE CONFIRMAR
-  están en las tres propuestas; cada una vive en un solo sitio (`domain/policy.ts`,
+  están en las cuatro propuestas; cada una vive en un solo sitio (`domain/policy.ts`,
   `domain/settlements.ts` o la tabla de permisos del descriptor).
 - Row Level Security de PostgreSQL: **políticas escritas, sin exigirlas**
   (`docs/decisiones/0008-decisiones-de-alcance.md`; forma exacta en
@@ -418,15 +433,15 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   widget y el widget del núcleo «Actividad reciente», y el tema (sistema, claro u oscuro;
   `fogarr_theme` en el navegador, aplicado por `public/theme.js`). Faltan: las entradas
   `secondary` de las pantallas que aún no existen (se pintan solas cuando su ruta se añade a
-  `SECONDARY_ROUTES`; hoy solo las de Gastos: saldos, categorías y ajustes; el historial de pagos se abre desde las pestañas de Gastos), «Calendario» y «Actividad» en «Más» (no hay pantallas; la
+  `SECONDARY_ROUTES`; hoy solo las de Gastos: saldos, presupuestos, recurrentes, categorías y ajustes; el historial de pagos se abre desde las pestañas de Gastos), «Calendario» y «Actividad» en «Más» (no hay pantallas; la
   actividad solo se ve en el widget), los widgets «Próximamente» y «Primeros pasos», la
   búsqueda de la cabecera, personalizar el panel (v1) y guardar el tema en la cuenta. Los
   widgets de los módulos siguen siendo marcadores, salvo «Saldo», «Pagos por confirmar» y «Últimos gastos». El acceso por módulo (RF-NUC-36) es v1:
   hoy un módulo solo se oculta a un miembro por los permisos de su rol. La web **no** es
   instalable: se retiró `manifest.webmanifest` (RF-NUC-06).
 - Aplicación: la base SQLite local (`core/db`) no la abre nadie todavía.
-- Trazabilidad: `pnpm spec:check` da 108 de 439 (63 del núcleo, cuyos 59 requisitos MVP
-  tienen ya alguna prueba, y 45 de Gastos, todos MVP, de 52). El informe cuenta
+- Trazabilidad: `pnpm spec:check` da 111 de 439 (63 del núcleo, cuyos 59 requisitos MVP
+  tienen ya alguna prueba, y 48 de Gastos, todos MVP, de 52). El informe cuenta
   «tiene al menos una prueba»: la mayoría de esos requisitos están cubiertos solo en parte
   y sus pruebas lo dicen entre paréntesis en el título (`RF-NUC-24 (sin moneda): …`).
   Política de IA para contribuciones y formularios de incidencias: no existen; se añadirán

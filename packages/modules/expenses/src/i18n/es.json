@@ -117,13 +117,19 @@
       "RECEIPT_SCAN_INVALID": "La lectura del ticket no existe en este hogar",
       "ATTACHMENT_NOT_IMAGE": "El fichero no es una imagen",
       "OCR_NOT_CONFIGURED": "La lectura de tickets no está configurada en este servidor",
-      "SCAN_CANCELLED": "Lectura cancelada"
+      "SCAN_CANCELLED": "Lectura cancelada",
+      "INVALID_MONTH": "El mes no es válido: un presupuesto se fija desde el mes en curso o uno posterior",
+      "INVALID_RECURRENCE": "La recurrencia no es válida",
+      "NOT_AVAILABLE_IN_EPHEMERAL": "No está disponible en este tipo de hogar",
+      "ALREADY_RECURRING": "Este gasto ya pertenece a una serie activa",
+      "BUDGET_CONFLICT": "La categoría de destino ya tiene un presupuesto en los mismos meses. Quita uno de los dos presupuestos y vuelve a intentarlo"
     },
     "activity": {
       "expense": {
         "created": "Se registró el gasto «{description}»",
         "updated": "Se editó el gasto «{description}»",
-        "deleted": "Se eliminó el gasto «{description}»"
+        "deleted": "Se eliminó el gasto «{description}»",
+        "recurred": "Se creó el gasto recurrente «{description}»"
       },
       "category": {
         "deleted": "Se borró la categoría «{name}» y sus gastos pasaron a «{target}»"
@@ -135,6 +141,14 @@
         "rejected": "Se rechazó el pago de {from} a {to}",
         "cancelled": "Se canceló el pago de {from} a {to}",
         "voided": "Se anuló el pago de {from} a {to}"
+      },
+      "budget": {
+        "set": "Se fijó el presupuesto de «{category}» desde {month}",
+        "removed": "Se quitó el presupuesto de «{category}» desde {month}"
+      },
+      "recurringSeries": {
+        "created": "«{description}» pasó a repetirse",
+        "ended": "«{description}» dejó de repetirse"
       }
     },
     "category": {
@@ -213,7 +227,11 @@
       "create": "Guardar gasto",
       "loadError": "No se han podido cargar los datos del formulario",
       "household": "Hogar",
-      "householdPersonal": "{name} (personal)"
+      "householdPersonal": "{name} (personal)",
+      "recurrence": "Repetir",
+      "recurrenceNone": "No se repite",
+      "recurrenceHint": "fogarr creará el gasto solo en cada fecha, con este mismo contenido. El ticket no se copia.",
+      "recurrenceEndHint": "Al guardar, la serie termina. Los gastos ya creados se conservan."
     },
     "detail": {
       "back": "Gastos",
@@ -225,7 +243,12 @@
       "delete": "Eliminar",
       "deleteTitle": "¿Eliminar este gasto?",
       "deleteBody": "Se eliminará «{description}» con su reparto y los saldos se corregirán. No se puede deshacer.",
-      "activity": "Actividad"
+      "activity": "Actividad",
+      "recurrence": "Se repite",
+      "recurrenceNext": "{rule} · próximo: {date}",
+      "recurrenceEnded": "Formaba parte de una serie que ya terminó",
+      "recurrencePaused": "Forma parte de una serie en pausa",
+      "seeSeries": "Ver gastos recurrentes"
     },
     "balances": {
       "members": "Saldo de cada miembro",
@@ -260,7 +283,7 @@
       "moveUp": "Subir {name}",
       "moveDown": "Bajar {name}",
       "deleteTitle": "¿Borrar la categoría «{name}»?",
-      "deleteBody": "Sus gastos pasarán a la categoría que elijas. No se puede deshacer.",
+      "deleteBody": "Sus gastos, sus gastos recurrentes y su presupuesto pasarán a la categoría que elijas. No se puede deshacer.",
       "reassignTo": "Pasar sus gastos a",
       "choose": "Elige una categoría",
       "loadError": "No se han podido cargar las categorías"
@@ -446,6 +469,71 @@
       "useSum": "Usar la suma de líneas como importe",
       "strayAssignee": "Hay líneas asignadas a alguien que ya no participa en el gasto",
       "readWith": "Leído con {provider} ({model})"
+    },
+    "budgets": {
+      "title": "Presupuestos",
+      "month": "Mes",
+      "previousMonth": "Mes anterior",
+      "nextMonth": "Mes siguiente",
+      "currentMonth": "Ir al mes actual",
+      "loadError": "No se han podido cargar los presupuestos",
+      "empty": "Ninguna categoría tiene presupuesto este mes",
+      "spentOf": "{spent} de {limit}",
+      "percent": "{percent} %",
+      "progressOf": "Presupuesto de {name}",
+      "status": {
+        "OK": "Dentro del presupuesto",
+        "WARNING": "Cerca del límite",
+        "OVER": "Presupuesto superado"
+      },
+      "unbudgeted": "Sin presupuesto",
+      "unbudgetedSpent": "Gastado este mes: {spent}",
+      "set": "Fijar presupuesto",
+      "setOf": "Fijar presupuesto de {name}",
+      "edit": "Cambiar",
+      "editOf": "Cambiar el presupuesto de {name}",
+      "remove": "Quitar",
+      "removeOf": "Quitar el presupuesto de {name}",
+      "removeTitle": "¿Quitar el presupuesto de «{name}»?",
+      "removeBody": "Deja de aplicarse desde {month}. Los meses anteriores conservan su histórico.",
+      "amount": "Límite mensual ({currency})",
+      "amountInvalid": "Escribe un importe mayor que cero, con dos decimales como mucho",
+      "fromMonth": "Se aplica desde {month}; los meses anteriores no cambian.",
+      "pastMonth": "Los meses pasados son histórico: no se pueden cambiar.",
+      "unknownStatus": "Estado no disponible en esta versión"
+    },
+    "recurring": {
+      "title": "Gastos recurrentes",
+      "loadError": "No se han podido cargar los gastos recurrentes",
+      "empty": "No hay gastos recurrentes. Para crear uno, registra un gasto y elige cada cuánto se repite en «Más opciones».",
+      "active": "Activos",
+      "ended": "Terminados",
+      "next": "Próximo: {date}",
+      "since": "Desde {date}",
+      "paidBy": "Paga {name}",
+      "rule": {
+        "WEEK": "{every, plural, =1 {Cada semana} other {Cada # semanas}}",
+        "MONTH": "{every, plural, =1 {Cada mes} other {Cada # meses}}",
+        "YEAR": "{every, plural, =1 {Cada año} other {Cada # años}}",
+        "unknown": "Periodicidad no disponible en esta versión"
+      },
+      "status": {
+        "ACTIVE": "Activo",
+        "PAUSED": "En pausa",
+        "ENDED": "Terminado",
+        "unknown": "Estado no disponible en esta versión"
+      },
+      "failure": {
+        "PAYER_LEFT": "No se ha podido crear: quien lo paga ya no está en el hogar. Termina la serie y crea otra.",
+        "PARTICIPANT_LEFT": "No se ha podido crear: alguien del reparto ya no está en el hogar. Termina la serie y crea otra.",
+        "NO_PARTICIPANTS": "No se ha podido crear: nadie entra en el reparto por defecto. Revisa los ajustes de Gastos.",
+        "SPLIT_INVALID": "No se ha podido crear: el reparto ya no cuadra con el importe. Termina la serie y crea otra.",
+        "unknown": "No se ha podido crear el último gasto de esta serie."
+      },
+      "end": "Terminar",
+      "endOf": "Terminar «{name}»",
+      "endTitle": "¿Terminar «{name}»?",
+      "endBody": "No se crearán más gastos de esta serie. Los que ya existen se conservan."
     }
   }
 }

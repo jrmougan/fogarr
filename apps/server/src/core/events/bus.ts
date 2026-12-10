@@ -124,8 +124,10 @@ export interface EmitOptions {
 }
 
 /**
- * Emite desde un origen explícito. Solo para servicios del núcleo que escriben sin contexto
- * de hogar; el resto usa `emit(ctx, …)`.
+ * Emite desde un origen explícito. Para quien escribe sin contexto de hogar: los servicios
+ * del núcleo (asistente, canje) y los trabajos de hogar de los módulos, cuyo origen es el
+ * `HouseholdJobScope` de `forEachHousehold` (actor `system`, sin miembro). El resto usa
+ * `emit(ctx, …)`.
  */
 export async function emitFrom<N extends CoreEventName>(source: EventSource, name: N, payload: CoreEventPayload<N>, options?: EmitOptions): Promise<void>;
 export async function emitFrom(source: EventSource, name: string, payload: unknown, options?: EmitOptions): Promise<void>;

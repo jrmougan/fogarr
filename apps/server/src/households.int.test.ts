@@ -238,6 +238,9 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
       receiptScans: await db.selectFrom("expenses_receipt_scan").select(["id", "attachmentId", "expenseId", "status", "updatedAt"]).where("householdId", "=", householdId).orderBy("id").execute(),
       receiptImages: await db.selectFrom("expenses_expense").select(["id", "receiptAttachmentId"]).where("householdId", "=", householdId).orderBy("id").execute(),
       rateLimits: await db.selectFrom("core_rate_limit").select(["key", "count"]).where("key", "like", "expenses-ocr:%").orderBy("key").execute(),
+      budgets: await db.selectFrom("expenses_budget").select(["id", "categoryId", "amountCents", "validFrom", "validTo", "updatedAt"]).where("householdId", "=", householdId).orderBy("id").execute(),
+      series: await db.selectFrom("expenses_recurring_series").select(["id", "description", "amountCents", "categoryId", "status", "nextRunDate", "failureCode", "updatedAt"]).where("householdId", "=", householdId).orderBy("id").execute(),
+      seriesSplits: await db.selectFrom("expenses_recurring_split").select(["id", "seriesId", "memberId", "amountCents"]).where("householdId", "=", householdId).orderBy("id").execute(),
       settlements: await db.selectFrom("expenses_settlement").select(["id", "fromMemberId", "toMemberId", "amountCents", "date", "method", "status", "note", "updatedAt"]).where("householdId", "=", householdId).orderBy("id").execute(),
       settings: await db.selectFrom("core_household_module").select(["moduleId", "settings"]).where("householdId", "=", householdId).orderBy("moduleId").execute(),
     };
@@ -263,7 +266,7 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
   /** Se inserta en `beforeAll`; el identificador se fija ya para poder nombrarlo en los cuerpos de prueba. */
   const notificationA = createId();
   /** Un gasto, una categoría personalizada (con otra de destino), una etiqueta y un pago pendiente REALES de Casa A: las rutas de Gastos se recorren con ellos. */
-  const expensesA = { expense: "", category: "", otherCategory: "", tag: "", settlement: "", scan: createId() };
+  const expensesA = { expense: "", category: "", otherCategory: "", tag: "", settlement: "", scan: createId(), series: "" };
 
   beforeAll(async () => {
     database = await useFreshDatabase("fogarr_households");
@@ -348,6 +351,18 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
         createdByMemberId: members.ana,
       })
       .execute();
+    // Un presupuesto y un gasto recurrente (con su serie) en Casa A.
+    const budget = await ana.send("PUT", H(casaA, `/expenses/budgets/${expensesA.category}`), { amountCents: 12_300 });
+    expect(budget.status, budget.text).toBe(200);
+    const recurring = await ana.send("POST", H(casaA, "/expenses/expenses"), {
+      description: "Cuota de Casa A",
+      amountCents: 2500,
+      categoryId: expensesA.category,
+      split: { strategy: "EQUAL", participants: [{ memberId: members.ana }, { memberId: members.carlos }] },
+      recurrence: { unit: "MONTH" },
+    });
+    expect(recurring.status, recurring.text).toBe(201);
+    expensesA.series = String(recurring.json?.["seriesId"]);
     // Un pago pendiente de Carlos a Ana: las rutas de liquidaciones se recorren con él.
     const settlement = await carlos.send("POST", H(casaA, "/expenses/settlements"), { toMemberId: members.ana, amountCents: 1500 });
     expect(settlement.status, settlement.text).toBe(201);
@@ -391,6 +406,7 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
         .replace("{tagId}", expensesA.tag)
         .replace("{settlementId}", expensesA.settlement)
         .replace("{scanId}", expensesA.scan)
+        .replace("{seriesId}", expensesA.series)
         .replace(/\{[A-Za-z]+\}/g, "x") + (queries[procedure.name]?.() ?? "");
 
     /** Parámetros de consulta VÁLIDOS de las lecturas que los exigen (apuntan a datos reales de Casa A). */
@@ -448,6 +464,10 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
       "expenses.settlements.reject": { reason: "Intruso" },
       "expenses.settlements.cancel": {},
       "expenses.settlements.void": {},
+      // Presupuestos y series: lo que un miembro de Casa A vería aceptado.
+      "expenses.budgets.set": { amountCents: 1 },
+      "expenses.budgets.remove": {},
+      "expenses.recurring.end": {},
     };
 
     it("el contrato tiene rutas de hogar del núcleo y de todos los módulos", () => {
@@ -484,6 +504,7 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
             expect(foreign.text, label).not.toContain("Cena de Casa A");
             expect(foreign.text, label).not.toContain("de Casa A");
             expect(foreign.text, label).not.toContain(expensesA.scan);
+            expect(foreign.text, label).not.toContain(expensesA.series);
           }
         }
       }

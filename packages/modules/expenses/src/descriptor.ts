@@ -3,6 +3,7 @@
 // lo importan el servidor, la web y la aplicación. Especificación: docs/spec/02-gastos.md.
 import type { ModuleDescriptor } from "@fogarr/core/kernel";
 import {
+  budgetChangedEventSchema,
   categoryDeletedEventSchema,
   EXPENSES_DEFAULT_SETTINGS,
   expenseCreatedEventSchema,
@@ -10,6 +11,7 @@ import {
   expensesSettingsSchema,
   expenseUpdatedEventSchema,
   receiptScanCompletedEventSchema,
+  recurringSeriesEventSchema,
   settlementEventSchema,
   settlementRequestedEventSchema,
 } from "./domain/types";
@@ -66,13 +68,16 @@ export const expensesDescriptor: ModuleDescriptor = {
     { type: "budget", labelKey: "expenses.entity.budget", icon: "PiggyBank", attachable: false, remindable: false, costable: false, href: () => "/expenses/budgets" },
     { type: "category", labelKey: "expenses.entity.category", icon: "Tags", attachable: false, remindable: false, costable: false, href: () => "/expenses/categories" },
   ],
-  // TODO(expenses): resto de eventos de docs/spec/02-gastos.md, apartado 9 (presupuestos,
-  // series e importación).
+  // TODO(expenses): resto de eventos de docs/spec/02-gastos.md, apartado 9 (umbrales de
+  // presupuesto, `recurringSeries.updated` e importación).
   events: [
     { name: "expenses.expense.created", schema: expenseCreatedEventSchema, audit: true },
     { name: "expenses.expense.updated", schema: expenseUpdatedEventSchema, audit: true },
     { name: "expenses.expense.deleted", schema: expenseDeletedEventSchema, audit: true },
     { name: "expenses.category.deleted", schema: categoryDeletedEventSchema, audit: true },
+    { name: "expenses.budget.changed", schema: budgetChangedEventSchema, audit: true },
+    { name: "expenses.recurringSeries.created", schema: recurringSeriesEventSchema, audit: true },
+    { name: "expenses.recurringSeries.ended", schema: recurringSeriesEventSchema, audit: true },
     { name: "expenses.settlement.requested", schema: settlementRequestedEventSchema, audit: true },
     { name: "expenses.settlement.updated", schema: settlementEventSchema, audit: true },
     { name: "expenses.settlement.confirmed", schema: settlementEventSchema, audit: true },

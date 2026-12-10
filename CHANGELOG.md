@@ -12,6 +12,20 @@ sección **Migración**.
 
 ### Añadido
 
+- Gastos, presupuestos y gastos recurrentes: cada categoría puede tener un límite mensual
+  («Presupuestos»), con lo gastado, el porcentaje y un semáforo (ámbar desde el 80 %, rojo al
+  pasarse). El presupuesto se fija una vez y sigue valiendo los meses siguientes; cambiarlo
+  o quitarlo no altera los meses anteriores, que se pueden consultar con las flechas. Un
+  gasto puede repetirse cada semana, mes o año («Repetir», en «Más opciones»): fogarr crea
+  el gasto solo en cada fecha, aunque nadie abra la aplicación, y recupera los atrasados si
+  el servidor estuvo parado. «Recurrentes» lista las series, con su próxima fecha, y permite
+  terminarlas. Si quien paga una serie ya no está en el hogar, el gasto no se crea y la
+  lista lo dice.
+
+  **Migración**: `expenses/0006` es automática. Los gastos recurrentes los crea un trabajo
+  cada hora (`expenses.recurring.materialize`): necesita la cola en marcha
+  (`FOGARR_WORKER=inline`, el valor por defecto, o un proceso `fogarr worker`).
+
 - Gastos, ticket y reparto por líneas: al apuntar o editar un gasto se puede fotografiar el
   ticket («Escanear ticket»). Si el servidor tiene configurada la lectura por IA, propone
   comercio, fecha, importe, categoría y productos, y nada se rellena hasta pulsar «Usar

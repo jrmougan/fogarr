@@ -28,6 +28,16 @@ export function ExpensesTabs({ household }: { household: HouseholdView }) {
           {t("expenses.nav.settlements")}
         </Link>
       ) : null}
+      {can(household, "expenses.budget.read") ? (
+        <Link to="/h/$householdId/expenses/budgets" params={params} activeOptions={{ includeSearch: false }} className={tabClass}>
+          {t("expenses.nav.budgets")}
+        </Link>
+      ) : null}
+      {household.type !== "EPHEMERAL" && can(household, "expenses.recurring.read") ? (
+        <Link to="/h/$householdId/expenses/recurring" params={params} className={tabClass}>
+          {t("expenses.nav.recurring")}
+        </Link>
+      ) : null}
       {can(household, "expenses.category.read") ? (
         <Link to="/h/$householdId/expenses/categories" params={params} className={tabClass}>
           {t("expenses.nav.categories")}

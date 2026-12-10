@@ -1,6 +1,8 @@
 import type { ExpressionBuilder } from "kysely";
 import { jsonArrayFrom } from "kysely/helpers/postgres";
+import { createId } from "@fogarr/core/lib/ids";
 import { searchText } from "@fogarr/module-expenses/domain/categories";
+import type { SplitPart } from "@fogarr/module-expenses/domain/splits";
 import { keysetPage, sumInt, type TenantDatabase, type TenantDb } from "@/core/db";
 
 // Consultas de gastos (Kysely). Siempre con `ctx.db` (acotado al hogar) o con la transacción
@@ -29,6 +31,8 @@ const EXPENSE_COLUMNS = [
   "expenses_expense.splitStrategy",
   "expenses_expense.notes",
   "expenses_expense.receiptAttachmentId",
+  "expenses_expense.seriesId",
+  "expenses_expense.occurrenceDate",
   "expenses_expense.createdAt",
   "expenses_expense.updatedAt",
 ] as const;
@@ -154,3 +158,22 @@ export function findReceiptLines(db: TenantDb, expenseId: string) {
 }
 
 export type ReceiptLineRow = Awaited<ReturnType<typeof findReceiptLines>>[number];
+
+/** Sustituye las partes de un gasto. */
+export async function writeSplits(tx: TenantDb, expenseId: string, parts: readonly SplitPart[], now: Date): Promise<void> {
+  await tx.deleteFrom("expenses_split").where("expenseId", "=", expenseId).execute();
+  await tx
+    .insertInto("expenses_split")
+    .values(parts.map((part) => ({ id: createId(), expenseId, memberId: part.memberId, amountCents: part.amountCents, inputValue: part.inputValue, createdAt: now, updatedAt: now })))
+    .execute();
+}
+
+/** Sustituye las etiquetas de un gasto. */
+export async function writeTags(tx: TenantDb, expenseId: string, tagIds: readonly string[], now: Date): Promise<void> {
+  await tx.deleteFrom("expenses_expense_tag").where("expenseId", "=", expenseId).execute();
+  if (tagIds.length === 0) return;
+  await tx
+    .insertInto("expenses_expense_tag")
+    .values(tagIds.map((tagId) => ({ id: createId(), expenseId, tagId, createdAt: now })))
+    .execute();
+}

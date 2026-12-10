@@ -2,6 +2,8 @@
 // Importes en céntimos enteros y fechas civiles "YYYY-MM-DD" en toda la API.
 import { z } from "zod";
 import { openEnum } from "@fogarr/core/lib/open-enum";
+import { BUDGET_STATUSES } from "./budgets";
+import { EXPENSE_RECURRING_FAILURES, EXPENSE_RECURRING_STATUSES, EXPENSE_RECURRING_UNITS, MAX_RECURRENCE_EVERY } from "./recurring";
 
 /** Estrategias de reparto (docs/spec/02-gastos.md, apartado 4.1). */
 export const EXPENSE_SPLIT_STRATEGIES = ["EQUAL", "CUSTOM", "EXCLUSIVE", "ITEMIZED", "PERCENT", "SHARES"] as const;
@@ -246,6 +248,26 @@ export type ExpenseSplit = z.infer<typeof expenseSplitSchema>;
 export const expenseTagSchema = z.object({ id: z.string(), name: z.string(), color: z.string() });
 export type ExpenseTag = z.infer<typeof expenseTagSchema>;
 
+/**
+ * Regla de recurrencia de un gasto (RF-GAS-51): semanal, mensual o anual, cada `every`
+ * periodos (1 si se omite). El ancla es la fecha del gasto.
+ */
+export const recurrenceInputSchema = z.object({
+  unit: z.enum(EXPENSE_RECURRING_UNITS),
+  every: z.number().int().min(1).max(MAX_RECURRENCE_EVERY).optional(),
+});
+export type RecurrenceInput = z.infer<typeof recurrenceInputSchema>;
+
+/** La serie de un gasto, resumida, tal como va en su detalle. */
+export const expenseRecurrenceSchema = z.object({
+  seriesId: z.string(),
+  unit: openEnum(EXPENSE_RECURRING_UNITS),
+  every: z.number().int(),
+  status: openEnum(EXPENSE_RECURRING_STATUSES),
+  /** Próxima fecha programada de la serie. */
+  nextRunDate: z.string(),
+});
+
 /** Gasto tal como lo devuelve la API: importes en céntimos y fecha civil. */
 export const expenseSchema = z.object({
   id: z.string(),
@@ -276,6 +298,12 @@ export const expenseSchema = z.object({
   receiptLines: z.array(receiptLineSchema).optional(),
   /** @since 14 Con qué se leyó el ticket; solo en el detalle y solo para `ADMIN` o superior. */
   receiptScan: receiptScanInfoSchema.nullable().optional(),
+  /** @since 15 Serie recurrente de la que es ocurrencia (también el gasto del que nació), o nulo. */
+  seriesId: z.string().nullable().optional(),
+  /** @since 15 Fecha programada de la ocurrencia; no cambia aunque se edite la fecha del gasto. */
+  occurrenceDate: z.string().nullable().optional(),
+  /** @since 15 Su serie, resumida. Solo al leer UN gasto y solo con `expenses.recurring.read`. */
+  recurrence: expenseRecurrenceSchema.nullable().optional(),
 });
 export type Expense = z.infer<typeof expenseSchema>;
 
@@ -310,6 +338,12 @@ export const expenseCreateInputSchema = z.object({
   split: splitInputSchema.optional(),
   /** @since 14 Imagen del ticket, escaneo de origen y desglose. */
   receipt: receiptInputSchema.optional(),
+  /**
+   * @since 15 Crea una serie recurrente con este gasto como primera ocurrencia (RF-GAS-51).
+   * Exige además `expenses.recurring.manage`. Sin `split`, cada ocurrencia se reparte entre
+   * los participantes por defecto vigentes ese día.
+   */
+  recurrence: recurrenceInputSchema.optional(),
 });
 export type ExpenseCreateInput = z.infer<typeof expenseCreateInputSchema>;
 
@@ -324,6 +358,11 @@ export const expenseUpdateInputSchema = expenseCreateInputSchema
   .extend({
     /** @since 13 */
     expectedUpdatedAt: z.string().max(64).optional(),
+    /**
+     * @since 15 `null` termina la serie del gasto (las ocurrencias ya creadas se conservan);
+     * una regla convierte en recurrente un gasto que no lo es, con él como primera ocurrencia.
+     */
+    recurrence: recurrenceInputSchema.nullable().optional(),
   });
 export type ExpenseUpdateInput = z.infer<typeof expenseUpdateInputSchema>;
 
@@ -452,6 +491,94 @@ export type TagUpdateInput = z.infer<typeof tagUpdateInputSchema>;
 export const tagListSchema = z.object({ items: z.array(tagSchema), nextCursor: z.string().nullable() });
 
 // ---------------------------------------------------------------------------------------
+// Presupuestos (RF-GAS-48, RF-GAS-49)
+
+/** Regla de presupuesto de una categoría: vigente en los meses de `[validFrom, validTo)`. */
+export const budgetSchema = z.object({
+  id: z.string(),
+  categoryId: z.string(),
+  /** Límite mensual, en céntimos. */
+  amountCents: z.number().int(),
+  /** Día 1 del primer mes de vigencia. */
+  validFrom: z.string(),
+  /** Día 1 del primer mes sin vigencia; nulo = indefinida. */
+  validTo: z.string().nullable(),
+});
+export type Budget = z.infer<typeof budgetSchema>;
+
+/** Un presupuesto en un mes: lo gastado, el porcentaje (truncado; puede pasar de 100) y el semáforo. */
+export const budgetItemSchema = z.object({
+  budget: budgetSchema,
+  /** Suma del importe total de los gastos de esa categoría con fecha en el mes. */
+  spentCents: z.number().int(),
+  percentage: z.number().int(),
+  /** `OVER`: más del 100 %. `WARNING`: del 80 % al 100 %. `OK`: el resto. */
+  status: openEnum(BUDGET_STATUSES),
+});
+export type BudgetItem = z.infer<typeof budgetItemSchema>;
+
+/** `month`: "YYYY-MM"; sin él, el mes en curso en la zona del hogar. */
+export const budgetListInputSchema = z.object({ month: z.string().max(16).optional() });
+export type BudgetListInput = z.infer<typeof budgetListInputSchema>;
+
+export const budgetListSchema = z.object({
+  /** Categorías con presupuesto vigente en el mes, en el orden de las categorías. */
+  items: z.array(budgetItemSchema),
+  nextCursor: z.string().nullable(),
+  /** El mes consultado. */
+  month: z.string(),
+  /** El mes en curso en la zona del hogar: desde él (incluido) se pueden fijar presupuestos. */
+  currentMonth: z.string(),
+  /** «Sin presupuesto»: el resto de categorías del hogar, con lo gastado en el mes. */
+  unbudgeted: z.array(z.object({ categoryId: z.string(), spentCents: z.number().int() })),
+});
+export type BudgetList = z.infer<typeof budgetListSchema>;
+
+/** `fromMonth`: "YYYY-MM" desde el que vale; por defecto, el mes en curso. No admite meses pasados. */
+export const budgetSetInputSchema = z.object({ amountCents: z.number(), fromMonth: z.string().max(16).optional() });
+export type BudgetSetInput = z.infer<typeof budgetSetInputSchema>;
+
+// ---------------------------------------------------------------------------------------
+// Gastos recurrentes (RF-GAS-51)
+
+/** Serie de un gasto recurrente: el contenido de cada ocurrencia y su regla. */
+export const recurringSeriesSchema = z.object({
+  id: z.string(),
+  description: z.string(),
+  amountCents: z.number().int(),
+  /** Moneda del hogar: la que llevará cada ocurrencia. */
+  currency: z.string(),
+  categoryId: z.string(),
+  paidByMemberId: z.string(),
+  splitStrategy: openEnum(EXPENSE_SPLIT_STRATEGIES),
+  /** `true`: cada ocurrencia se reparte entre los participantes por defecto vigentes ese día. */
+  allParticipants: z.boolean(),
+  /** Parte de cada participante en cada ocurrencia; vacío con `allParticipants`. */
+  splits: z.array(z.object({ memberId: z.string(), amountCents: z.number().int().nullable(), inputValue: z.number().int().nullable() })),
+  notes: z.string().nullable(),
+  tagIds: z.array(z.string()),
+  unit: openEnum(EXPENSE_RECURRING_UNITS),
+  every: z.number().int(),
+  /** Día del mes de anclaje (1–31) en las mensuales y anuales. */
+  anchorDay: z.number().int().nullable(),
+  /** Fecha de la primera ocurrencia. */
+  startDate: z.string(),
+  endDate: z.string().nullable(),
+  /** Próxima fecha programada. */
+  nextRunDate: z.string(),
+  status: openEnum(EXPENSE_RECURRING_STATUSES),
+  /** Por qué no pudo crearse la ocurrencia pendiente; nulo si no hay ninguna atascada. */
+  failureCode: openEnum(EXPENSE_RECURRING_FAILURES).nullable(),
+  failedAt: z.string().nullable(),
+  createdByMemberId: z.string().nullable(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+export type RecurringSeries = z.infer<typeof recurringSeriesSchema>;
+
+export const recurringSeriesListSchema = z.object({ items: z.array(recurringSeriesSchema), nextCursor: z.string().nullable() });
+
+// ---------------------------------------------------------------------------------------
 // Perfiles de reparto y ajustes (RF-GAS-18, RF-GAS-20)
 
 export const memberProfileSchema = z.object({
@@ -488,9 +615,18 @@ export type ExpensesSettingsSetInput = z.infer<typeof expensesSettingsSetInputSc
 // ---------------------------------------------------------------------------------------
 // Eventos (apartado 9). Ningún payload lleva descripciones ni nombres.
 
-export const expenseCreatedEventSchema = z.object({ expenseId: z.string(), amountCents: z.number().int(), paidByMemberId: z.string() });
+export const expenseCreatedEventSchema = z.object({
+  expenseId: z.string(),
+  amountCents: z.number().int(),
+  paidByMemberId: z.string(),
+  /** Solo si el gasto es una ocurrencia creada por el trabajo de recurrentes. */
+  seriesId: z.string().optional(),
+});
 export const expenseUpdatedEventSchema = z.object({ expenseId: z.string() });
 export const expenseDeletedEventSchema = z.object({ expenseId: z.string(), amountCents: z.number().int() });
+export const budgetChangedEventSchema = z.object({ categoryId: z.string() });
+/** Serie creada o terminada. */
+export const recurringSeriesEventSchema = z.object({ seriesId: z.string() });
 export const categoryDeletedEventSchema = z.object({ categoryId: z.string(), reassignedToId: z.string() });
 export const settlementRequestedEventSchema = z.object({ settlementId: z.string(), fromMemberId: z.string(), toMemberId: z.string(), amountCents: z.number().int() });
 /** Editada, confirmada, rechazada, cancelada o anulada: lo que cambió va en `changes` de la actividad. */

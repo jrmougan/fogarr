@@ -2,13 +2,17 @@
 // Rutas bajo /api/v1/households/{householdId}/expenses. Especificación: docs/spec/02-gastos.md,
 // apartado 5.
 //
-// TODO(expenses): presupuestos, recurrentes, importación, exportación y analítica
-// (apartado 5.5). Cada procedimiento declara `module`,
+// TODO(expenses): importación, exportación y analítica (apartado 5.5), y de las series,
+// editar, pausar y reanudar (RF-GAS-52, v1). Cada procedimiento declara `module`,
 // `permission` y `since`; los encolables sin conexión, `offline: true`.
 import { z } from "zod";
 import { base, householdParams, householdRoute } from "@fogarr/core/contract";
 import {
   balancesSchema,
+  budgetListInputSchema,
+  budgetListSchema,
+  budgetSchema,
+  budgetSetInputSchema,
   categoryCreateInputSchema,
   categoryListSchema,
   categoryRemoveInputSchema,
@@ -29,6 +33,8 @@ import {
   receiptLineListSchema,
   receiptScanInputSchema,
   receiptScanSchema,
+  recurringSeriesListSchema,
+  recurringSeriesSchema,
   removedSchema,
   settlementCreateInputSchema,
   settlementListInputSchema,
@@ -49,6 +55,7 @@ const memberParams = householdParams.extend({ memberId: z.string().min(1).max(64
 
 const scanParams = householdParams.extend({ scanId: z.string().min(1).max(64) });
 const settlementParams = householdParams.extend({ settlementId: z.string().min(1).max(64) });
+const seriesParams = householdParams.extend({ seriesId: z.string().min(1).max(64) });
 
 const unprocessable = (message: string) => ({ status: 422, message }) as const;
 
@@ -72,7 +79,13 @@ const EXPENSE_INPUT_ERRORS = {
   RECEIPT_ASSIGNEE_INVALID: unprocessable("Una línea está asignada a quien no participa en el gasto"),
   RECEIPT_ATTACHMENT_INVALID: unprocessable("La imagen del ticket no existe en este hogar"),
   RECEIPT_SCAN_INVALID: unprocessable("La lectura del ticket no existe en este hogar"),
+  INVALID_RECURRENCE: unprocessable("La recurrencia no es válida"),
 } as const;
+
+/** Presupuestos y recurrentes no existen en hogares efímeros (RF-GAS-48, RF-GAS-51). */
+const NOT_AVAILABLE_IN_EPHEMERAL = { status: 403, message: "No disponible en este tipo de hogar" } as const;
+const ALREADY_RECURRING = { status: 409, message: "El gasto ya pertenece a una serie activa" } as const;
+const BUDGET_CONFLICT = { status: 409, message: "La categoría de destino ya tiene un presupuesto en los mismos meses" } as const;
 
 /** Errores de la lectura de un ticket (apartado 5.4). El 429 es `RATE_LIMITED`, del núcleo, con `Retry-After`. */
 const SCAN_ERRORS = {
@@ -123,7 +136,7 @@ export const expensesContract = {
       .output(expenseListOutputSchema),
     create: base
       .meta({ module: "expenses", permission: "expenses.expense.create", since: 12, offline: true })
-      .errors(EXPENSE_INPUT_ERRORS)
+      .errors({ ...EXPENSE_INPUT_ERRORS, NOT_AVAILABLE_IN_EPHEMERAL })
       .route({ method: "POST", path: householdRoute("/expenses/expenses"), successStatus: 201, summary: "Registra un gasto con su reparto" })
       .input(householdParams.extend(expenseCreateInputSchema.shape))
       .output(expenseSchema),
@@ -136,7 +149,7 @@ export const expensesContract = {
     // el servicio exige el otro si el gasto lo registró otro miembro.
     update: base
       .meta({ module: "expenses", permission: "expenses.expense.updateOwn", since: 12 })
-      .errors({ ...EXPENSE_INPUT_ERRORS, EXPENSE_CONFLICT })
+      .errors({ ...EXPENSE_INPUT_ERRORS, EXPENSE_CONFLICT, NOT_AVAILABLE_IN_EPHEMERAL, ALREADY_RECURRING })
       .route({ method: "PATCH", path: householdRoute("/expenses/expenses/{expenseId}"), summary: "Edita un gasto" })
       .input(expenseParams.extend(expenseUpdateInputSchema.shape))
       .output(expenseSchema),
@@ -268,8 +281,9 @@ export const expensesContract = {
         REASSIGN_REQUIRED: unprocessable("Elige la categoría a la que pasan sus gastos"),
         REASSIGN_SELF: unprocessable("La categoría de destino debe ser otra"),
         TARGET_NOT_FOUND: unprocessable("La categoría de destino no existe en este hogar"),
+        BUDGET_CONFLICT,
       })
-      .route({ method: "DELETE", path: householdRoute("/expenses/categories/{categoryId}"), summary: "Borra una categoría reasignando sus gastos" })
+      .route({ method: "DELETE", path: householdRoute("/expenses/categories/{categoryId}"), summary: "Borra una categoría reasignando sus gastos, series y presupuestos" })
       .input(categoryParams.extend(categoryRemoveInputSchema.shape))
       .output(removedSchema),
   },
@@ -296,6 +310,49 @@ export const expensesContract = {
       .route({ method: "DELETE", path: householdRoute("/expenses/tags/{tagId}"), summary: "Borra una etiqueta y la quita de todos los gastos" })
       .input(tagParams)
       .output(removedSchema),
+  },
+  // Presupuestos mensuales por categoría (RF-GAS-48, RF-GAS-49). Ninguna es `offline`.
+  budgets: {
+    list: base
+      .meta({ module: "expenses", permission: "expenses.budget.read", since: 15 })
+      .errors({ INVALID_MONTH: unprocessable("El mes no es válido") })
+      .route({ method: "GET", path: householdRoute("/expenses/budgets"), summary: "Presupuestos de un mes con lo gastado, el porcentaje y el semáforo" })
+      .input(householdParams.extend(budgetListInputSchema.shape))
+      .output(budgetListSchema),
+    set: base
+      .meta({ module: "expenses", permission: "expenses.budget.manage", since: 15 })
+      .errors({
+        INVALID_AMOUNT: EXPENSE_INPUT_ERRORS.INVALID_AMOUNT,
+        INVALID_MONTH: unprocessable("Un presupuesto se fija desde el mes en curso o uno posterior"),
+        NOT_AVAILABLE_IN_EPHEMERAL,
+      })
+      .route({ method: "PUT", path: householdRoute("/expenses/budgets/{categoryId}"), summary: "Fija el presupuesto mensual de una categoría desde un mes" })
+      .input(categoryParams.extend(budgetSetInputSchema.shape))
+      .output(budgetSchema),
+    remove: base
+      .meta({ module: "expenses", permission: "expenses.budget.manage", since: 15 })
+      .route({ method: "DELETE", path: householdRoute("/expenses/budgets/{categoryId}"), summary: "Quita el presupuesto de una categoría desde el mes en curso; los meses anteriores conservan su histórico" })
+      .input(categoryParams)
+      .output(removedSchema),
+  },
+  // Series de gastos recurrentes (RF-GAS-51). Se crean desde el gasto (`expenses.create` con
+  // `recurrence`); aquí se consultan y se terminan. Editar, pausar y reanudar: RF-GAS-52 (v1).
+  recurring: {
+    list: base
+      .meta({ module: "expenses", permission: "expenses.recurring.read", since: 15 })
+      .route({ method: "GET", path: householdRoute("/expenses/recurring"), summary: "Series del hogar: primero las activas, por próxima fecha" })
+      .input(householdParams)
+      .output(recurringSeriesListSchema),
+    get: base
+      .meta({ module: "expenses", permission: "expenses.recurring.read", since: 15 })
+      .route({ method: "GET", path: householdRoute("/expenses/recurring/{seriesId}"), summary: "Una serie con su contenido, su regla y su próxima fecha" })
+      .input(seriesParams)
+      .output(recurringSeriesSchema),
+    end: base
+      .meta({ module: "expenses", permission: "expenses.recurring.manage", since: 15 })
+      .route({ method: "POST", path: householdRoute("/expenses/recurring/{seriesId}/end"), summary: "Termina una serie; las ocurrencias ya creadas se conservan" })
+      .input(seriesParams)
+      .output(recurringSeriesSchema),
   },
   memberProfiles: {
     list: base

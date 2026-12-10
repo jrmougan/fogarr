@@ -2,6 +2,20 @@
 
 Dentro de `/api/v1` solo se admiten cambios aditivos (`docs/arquitectura/05-clientes-y-api.md`, apartado 3.2). Cada cambio del contrato sube `API_REVISION` (`src/revision.ts`), se anota aquí y regenera `openapi.json` (`pnpm api:generate`). Al publicar una versión se guarda la instantánea `snapshots/v1-r<N>.json`.
 
+## Revisión 15 (sin publicar)
+
+Gastos: presupuestos y gastos recurrentes (`docs/cambios/2026-12-10-gastos-presupuestos-y-recurrentes.md`). `E` = `/api/v1/households/{householdId}/expenses`. Ninguna de las rutas nuevas es `offline: true`. Las escrituras responden 409 `HOUSEHOLD_NOT_WRITABLE` si el hogar no está `ACTIVE` y 403 `NOT_AVAILABLE_IN_EPHEMERAL` en un hogar `EPHEMERAL`.
+
+- `expenses.budgets.list` — `GET E/budgets?month=YYYY-MM` (`expenses.budget.read`; sin `month`, el mes en curso en la zona del hogar): `{ items, nextCursor: null, month, currentMonth, unbudgeted }`. Cada elemento: `{ budget: { id, categoryId, amountCents, validFrom, validTo, createdByMemberId, createdAt, updatedAt }, spentCents, percentage, status }`; `status` es `OK`, `WARNING` (del 80 % al 100 %) u `OVER` (enumerado abierto). `unbudgeted`: `[{ categoryId, spentCents }]`, el resto de categorías. Un mes mal escrito: 422 `INVALID_MONTH`.
+- `expenses.budgets.set` — `PUT E/budgets/{categoryId}` (`expenses.budget.manage`): `{ amountCents, fromMonth? }` → el presupuesto vigente desde ese mes. Errores: 404 (categoría que el hogar no ve), 422 `INVALID_AMOUNT`, 422 `INVALID_MONTH` (mal escrito o anterior al mes en curso).
+- `expenses.budgets.remove` — `DELETE E/budgets/{categoryId}` (`expenses.budget.manage`): cierra la regla desde el mes en curso → `{ id }` (el de la categoría). Sin presupuesto vigente ni futuro: 404.
+- `expenses.recurring.list` y `.get` — `GET E/recurring` y `GET E/recurring/{seriesId}` (`expenses.recurring.read`): la serie, `{ id, description, amountCents, currency, categoryId, paidByMemberId, splitStrategy, allParticipants, splits: [{ memberId, amountCents, inputValue }], notes, tagIds, unit, every, anchorDay, startDate, endDate, nextRunDate, status, failureCode, failedAt, createdByMemberId, createdAt, updatedAt }`. `unit` es `WEEK`, `MONTH` o `YEAR`; `status`, `ACTIVE`, `PAUSED` o `ENDED`; `failureCode`, `PAYER_LEFT`, `PARTICIPANT_LEFT`, `NO_PARTICIPANTS` o `SPLIT_INVALID` (enumerados abiertos).
+- `expenses.recurring.end` — `POST E/recurring/{seriesId}/end` (`expenses.recurring.manage`): la deja `ENDED` y la devuelve; repetirlo no falla.
+- `expenses.expenses.create` admite `recurrence: { unit, every? }` (exige además `expenses.recurring.manage`): crea la serie con el gasto como primera ocurrencia. Sin `split`, la serie reparte cada ocurrencia entre los participantes por defecto vigentes ese día. `expenses.expenses.update` admite `recurrence`: `null` termina la serie del gasto; una regla lo convierte en la primera ocurrencia de una serie nueva (409 `ALREADY_RECURRING` si su serie sigue viva con otra regla). Error nuevo: 422 `INVALID_RECURRENCE`.
+- Cada gasto trae `seriesId` y `occurrenceDate`; el detalle, además, `recurrence: { seriesId, unit, every, status, nextRunDate }` (o `null`) para quien tiene `expenses.recurring.read`.
+- `expenses.categories.remove`: error nuevo 409 `BUDGET_CONFLICT` (la categoría de destino tiene un presupuesto que comparte meses con uno de la borrada).
+- `core.entities.resolve` resuelve las entidades `recurringSeries` y `budget` de `expenses`.
+
 ## Revisión 14 (sin publicar)
 
 Gastos: ticket, OCR y reparto por líneas (`docs/cambios/2026-12-10-gastos-ticket-ocr.md`). `E` = `/api/v1/households/{householdId}/expenses`.

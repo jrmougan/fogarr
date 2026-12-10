@@ -1,0 +1,139 @@
+import { expect, test, type Page } from "@playwright/test";
+import { createHome } from "../support/nav";
+
+// Presupuestos y gastos recurrentes de extremo a extremo en la web. Hogar NUEVO por prueba y
+// proyecto (`chromium`, escritorio; `mobile`, Pixel 7). Necesita las categorías de sistema
+// (`pnpm db:seed`).
+
+function watchCsp(page: Page, problems: string[]): void {
+  page.on("console", (message) => {
+    if (message.type() === "error" && /content security policy/i.test(message.text())) problems.push(message.text());
+  });
+  page.on("pageerror", (error) => problems.push(error.message));
+}
+
+const CATEGORY = "Comida";
+const tab = (page: Page, name: string) => page.getByTestId("expenses-tabs").getByRole("link", { name, exact: true });
+const budget = (page: Page) => page.getByTestId("budgets-list").locator(`[data-budget="${CATEGORY}"]`);
+
+test("RF-GAS-48, RF-GAS-49 (web): fijar un presupuesto, ver cómo avanza al añadir un gasto y cambiar de mes", async ({ page }, testInfo) => {
+  const problems: string[] = [];
+  watchCsp(page, problems);
+  const home = await createHome(page, `Presupuestos ${testInfo.project.name} ${testInfo.retry}`);
+
+  await test.step("RF-GAS-48: sin presupuestos, todas las categorías están en «Sin presupuesto»; se fija uno de 100,00 €", async () => {
+    await page.goto(`${home}/expenses`);
+    await tab(page, "Presupuestos").click();
+    await expect(page.getByTestId("budgets-empty")).toBeVisible();
+    const row = page.getByTestId("unbudgeted-list").locator(`[data-category="${CATEGORY}"]`);
+    await row.getByRole("button", { name: `Fijar presupuesto de ${CATEGORY}` }).click();
+    await row.getByTestId("budget-form").getByRole("textbox").fill("100");
+    await row.getByRole("button", { name: "Guardar" }).click();
+    await expect(budget(page)).toHaveAttribute("data-status", "OK");
+    await expect(budget(page).getByTestId("budget-percent")).toContainText("0 %");
+    await expect(budget(page).getByTestId("budget-spent")).toHaveText(/0,00\s€ de 100,00\s€/);
+    await expect(budget(page).getByTestId("budget-status")).toHaveText("Dentro del presupuesto");
+    await expect(page.getByTestId("unbudgeted-list").locator(`[data-category="${CATEGORY}"]`)).toHaveCount(0);
+  });
+
+  await test.step("RF-GAS-48: un gasto de 85,00 € en esa categoría lleva la barra al 85 % y el estado a «Cerca del límite»", async () => {
+    await page.goto(`${home}/expenses/new`);
+    const form = page.getByTestId("expense-form");
+    await form.getByLabel("Descripción").fill("Compra del mes");
+    await form.getByLabel(/^Importe/).fill("85");
+    await form.getByTestId("category-picker").getByRole("button", { name: CATEGORY }).click();
+    await form.getByRole("button", { name: "Guardar gasto" }).click();
+    await expect(page).toHaveURL(new RegExp(`${home}/expenses$`));
+    await tab(page, "Presupuestos").click();
+    await expect(budget(page)).toHaveAttribute("data-status", "WARNING");
+    await expect(budget(page).getByTestId("budget-percent")).toContainText("85 %");
+    await expect(budget(page).getByTestId("budget-spent")).toHaveText(/85,00\s€ de 100,00\s€/);
+    await expect(budget(page).getByTestId("budget-status")).toHaveText("Cerca del límite");
+    await expect(budget(page).getByRole("progressbar")).toHaveAttribute("value", "85");
+  });
+
+  await test.step("RF-GAS-49: el mes anterior no tenía presupuesto y no se puede tocar; el siguiente lo conserva, sin gasto; se vuelve al mes actual", async () => {
+    const month = page.getByTestId("budget-month");
+    const current = await month.getAttribute("data-month");
+    await page.getByRole("button", { name: "Mes anterior" }).click();
+    await expect(month).not.toHaveAttribute("data-month", String(current));
+    await expect(page).toHaveURL(/month=\d{4}-\d{2}/);
+    await expect(page.getByTestId("budgets-empty")).toBeVisible();
+    await expect(page.getByText("Los meses pasados son histórico")).toBeVisible();
+    await expect(page.getByRole("button", { name: `Fijar presupuesto de ${CATEGORY}` })).toHaveCount(0);
+
+    await page.getByRole("button", { name: "Ir al mes actual" }).click();
+    await expect(month).toHaveAttribute("data-month", String(current));
+    await expect(budget(page).getByTestId("budget-percent")).toContainText("85 %");
+
+    await page.getByRole("button", { name: "Mes siguiente" }).click();
+    await expect(month).not.toHaveAttribute("data-month", String(current));
+    await expect(budget(page).getByTestId("budget-spent")).toHaveText(/0,00\s€ de 100,00\s€/);
+    await page.getByRole("button", { name: "Ir al mes actual" }).click();
+    await expect(page).not.toHaveURL(/month=/);
+  });
+
+  await test.step("RF-GAS-49: quitar el presupuesto, con confirmación, lo devuelve a «Sin presupuesto»", async () => {
+    await budget(page).getByRole("button", { name: `Quitar el presupuesto de ${CATEGORY}` }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toContainText(`¿Quitar el presupuesto de «${CATEGORY}»?`);
+    await dialog.getByRole("button", { name: "Quitar" }).click();
+    await expect(dialog).toBeHidden();
+    await expect(page.getByTestId("budgets-empty")).toBeVisible();
+    await expect(page.getByTestId("unbudgeted-list").locator(`[data-category="${CATEGORY}"]`)).toContainText(/85,00\s€/);
+  });
+
+  expect(problems).toEqual([]);
+});
+
+test("RF-GAS-51 (web): un gasto se marca como recurrente al crearlo, su serie aparece en «Recurrentes» y se puede terminar", async ({ page }, testInfo) => {
+  const problems: string[] = [];
+  watchCsp(page, problems);
+  const home = await createHome(page, `Recurrentes ${testInfo.project.name} ${testInfo.retry}`);
+
+  await test.step("sin series, la pantalla explica cómo se crea una", async () => {
+    await page.goto(`${home}/expenses/recurring`);
+    await expect(page.getByTestId("recurring-empty")).toBeVisible();
+  });
+
+  await test.step("RF-GAS-51: «Repetir: Cada mes» en «Más opciones» del gasto nuevo", async () => {
+    await page.goto(`${home}/expenses/new`);
+    const form = page.getByTestId("expense-form");
+    await form.getByLabel("Descripción").fill("Alquiler e2e");
+    await form.getByLabel(/^Importe/).fill("650");
+    await form.getByLabel("Repetir").selectOption("MONTH");
+    await expect(form.getByTestId("expense-recurrence")).toContainText("fogarr creará el gasto solo en cada fecha");
+    await form.getByRole("button", { name: "Guardar gasto" }).click();
+    await expect(page).toHaveURL(new RegExp(`${home}/expenses$`));
+    await expect(page.getByTestId("expenses-list").locator('[data-expense="Alquiler e2e"]')).toHaveCount(1);
+  });
+
+  await test.step("RF-GAS-51: la serie está en la lista, con su periodicidad, su importe y su próxima fecha; el gasto dice que se repite", async () => {
+    await tab(page, "Recurrentes").click();
+    const series = page.getByTestId("recurring-list").locator('[data-series="Alquiler e2e"]');
+    await expect(series).toHaveAttribute("data-status", "ACTIVE");
+    await expect(series).toContainText("Cada mes");
+    await expect(series).toContainText("Próximo:");
+    await expect(series).toContainText(/650,00\s€/);
+
+    await tab(page, "Gastos").click();
+    await page.getByTestId("expenses-list").locator('[data-expense="Alquiler e2e"]').getByRole("link").first().click();
+    await expect(page.getByTestId("expense-recurrence")).toContainText("Cada mes · próximo:");
+    await page.getByTestId("expense-recurrence").getByRole("link", { name: "Ver gastos recurrentes" }).click();
+    await expect(page.getByTestId("recurring-list").locator('[data-series="Alquiler e2e"]')).toBeVisible();
+  });
+
+  await test.step("RF-GAS-51 CA8: terminar la serie, con confirmación; pasa a «Terminados» y el gasto se conserva", async () => {
+    await page.getByRole("button", { name: "Terminar «Alquiler e2e»" }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toContainText("No se crearán más gastos de esta serie");
+    await dialog.getByRole("button", { name: "Terminar" }).click();
+    await expect(dialog).toBeHidden();
+    await expect(page.getByTestId("recurring-ended").locator('[data-series="Alquiler e2e"]')).toHaveAttribute("data-status", "ENDED");
+    await expect(page.getByTestId("recurring-list")).toHaveCount(0);
+    await tab(page, "Gastos").click();
+    await expect(page.getByTestId("expenses-list").locator('[data-expense="Alquiler e2e"]')).toHaveCount(1);
+  });
+
+  expect(problems).toEqual([]);
+});

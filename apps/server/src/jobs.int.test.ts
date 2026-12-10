@@ -127,12 +127,15 @@ describe.skipIf(!integrationDatabaseAvailable())("trabajos del núcleo (bootstra
       ["core.maintenance.cleanup", "17 * * * *"],
       ["core.events.dispatch", "* * * * *"],
       ["core.backup.run", "0 3 * * *"],
+      // De los módulos: Gastos materializa sus series recurrentes cada hora (RF-GAS-51).
+      ["expenses.recurring.materialize", "5 * * * *"],
     ]);
     // FOGARR_BACKUP_CRON y `off`.
     expect(coreJobs(env({ FOGARR_BACKUP_CRON: "15 2 * * 0" })).find((job) => job.name === "core.backup.run")?.cron).toBe("15 2 * * 0");
     expect(coreJobs(env({ FOGARR_BACKUP_CRON: "off" })).find((job) => job.name === "core.backup.run")?.cron).toBeUndefined();
 
-    // Un módulo declara los suyos en su manifiesto: el núcleo los recibe por el registro.
+    // Un módulo declara los suyos en su manifiesto: el núcleo los recibe por el registro
+    // (aquí se sustituyen los del primer módulo, Gastos, por uno de prueba).
     const [first, ...rest] = registry.manifests;
     if (!first) throw new Error("no hay módulos");
     const moduleJob = { name: `${first.descriptor.id}.demo.tick`, cron: "*/10 * * * *", handler: async () => async () => {} };
