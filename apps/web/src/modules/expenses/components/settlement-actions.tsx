@@ -78,6 +78,8 @@ export function SettlementActions({ householdId, settlement, only, onEdit }: { h
             variant="secondary"
             disabled={busy}
             onClick={() => {
+              // Un error anterior de «Confirmar» no debe quedar junto al aviso del rechazo.
+              actions.confirm.reset();
               setStaleNotice(null);
               setAskedVersion(settlement.updatedAt);
               setAsking("reject");
