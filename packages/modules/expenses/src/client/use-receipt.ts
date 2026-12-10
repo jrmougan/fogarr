@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createId } from "@fogarr/core/lib/ids";
 import { assignLines, blankLine, keepAssignees, lineDraftOf, summarizeDraft, toggleAssignee, withLineField, type LineDraft, type ReceiptDraftSummary } from "../domain/receipt-draft";
@@ -19,6 +19,26 @@ export function useOcrStatus(householdId: string) {
 export function useReceiptLines(householdId: string, expenseId: string) {
   const api = useExpensesApi();
   return useQuery(api.expenses.receiptLines.queryOptions({ input: { householdId, expenseId } }));
+}
+
+/**
+ * Una lectura ya guardada (`contract.expenses.receipts.getScan`): la que el servidor hizo en
+ * segundo plano y espera revisión (RF-GAS-75 CA2). No vuelve a llamar al proveedor. Sin
+ * `scanId`, no pide nada.
+ */
+export function useStoredReceiptScan(householdId: string, scanId: string | null) {
+  const api = useExpensesApi();
+  return useQuery({ ...api.receipts.getScan.queryOptions({ input: { householdId, scanId: scanId ?? "" } }), enabled: scanId !== null });
+}
+
+/**
+ * «Descartar» la lectura hecha en segundo plano (`contract.expenses.receipts.dismissReview`):
+ * el gasto deja de enseñar «Ticket leído: revisar». Caduca lo leído de Gastos.
+ */
+export function useDismissReceiptReview() {
+  const api = useExpensesApi();
+  const queryClient = useQueryClient();
+  return useMutation(api.receipts.dismissReview.mutationOptions({ onSuccess: () => queryClient.invalidateQueries({ queryKey: api.key() }) }));
 }
 
 /** Por qué no hay resultado (RF-GAS-28: los mensajes distinguen la causa). */
@@ -65,6 +85,11 @@ export interface ReceiptScanner extends ReceiptScanState {
   cancel(): void;
   /** Olvida el resultado y el fallo (tras «Usar estos datos» o «Descartar»). */
   reset(): void;
+  /**
+   * Enseña una lectura YA hecha como si acabara de terminar («Ticket detectado»), sin llamar al
+   * proveedor: la que el servidor leyó en segundo plano (RF-GAS-75 CA2).
+   */
+  show(scan: ReceiptScan): void;
 }
 
 /**
@@ -168,6 +193,12 @@ export function useReceiptScan(householdId: string): ReceiptScanner {
     },
     reset() {
       setState((current) => ({ phase: "idle", attachmentId: current.attachmentId, scan: null, failure: null }));
+    },
+    show(scan) {
+      run.current += 1;
+      controller.current?.abort();
+      controller.current = null;
+      setState({ phase: "done", attachmentId: scan.attachmentId, scan, failure: null });
     },
   };
 }

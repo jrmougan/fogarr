@@ -238,6 +238,12 @@ export type ReceiptScanInput = z.infer<typeof receiptScanInputSchema>;
 export const receiptSetInputSchema = z.object({
   attachmentId: idSchema,
   replacesAttachmentId: idSchema.nullable(),
+  /**
+   * @since 20 La foto se hizo SIN conexión y nadie la ha leído: si la instancia lee tickets, el
+   * servidor la lee en segundo plano y avisa a quien la hizo para revisarla (RF-GAS-75 CA2). Se
+   * ignora si el ticket ya era este adjunto o si ese adjunto ya tiene una lectura.
+   */
+  scanInBackground: z.boolean().optional(),
 });
 export type ReceiptSetInput = z.infer<typeof receiptSetInputSchema>;
 
@@ -281,6 +287,18 @@ export const expenseRecurrenceSchema = z.object({
   nextRunDate: z.string(),
 });
 
+/**
+ * Lectura del ticket hecha por el servidor en segundo plano, pendiente de revisar (revisión 20).
+ * Se abre con `receipts.getScan` (no vuelve a llamar al proveedor) y se cierra al guardar el
+ * gasto con ella (`receipt.scanId`) o con `receipts.dismissReview`.
+ */
+export const pendingReceiptReviewSchema = z.object({
+  scanId: z.string(),
+  status: openEnum(EXPENSE_RECEIPT_SCAN_STATUSES),
+  createdAt: z.string(),
+});
+export type PendingReceiptReview = z.infer<typeof pendingReceiptReviewSchema>;
+
 /** Gasto tal como lo devuelve la API: importes en céntimos y fecha civil. */
 export const expenseSchema = z.object({
   id: z.string(),
@@ -317,6 +335,12 @@ export const expenseSchema = z.object({
   occurrenceDate: z.string().nullable().optional(),
   /** @since 15 Su serie, resumida. Solo al leer UN gasto y solo con `expenses.recurring.read`. */
   recurrence: expenseRecurrenceSchema.nullable().optional(),
+  /**
+   * @since 20 Lectura del ticket hecha en segundo plano y aún sin revisar («Ticket leído:
+   * revisar», RF-GAS-75 CA2). Solo al leer UN gasto, solo para quien hizo la foto y solo
+   * mientras ese ticket siga siendo el del gasto.
+   */
+  pendingReceiptReview: pendingReceiptReviewSchema.nullable().optional(),
 });
 export type Expense = z.infer<typeof expenseSchema>;
 
@@ -771,6 +795,8 @@ export const settlementEventSchema = z.object({ settlementId: z.string() });
 export const importCompletedEventSchema = importResultSchema;
 /** Lectura terminada. Sin auditoría y sin nada del contenido del ticket. */
 export const receiptScanCompletedEventSchema = z.object({ scanId: z.string(), status: z.string(), provider: z.string().nullable() });
+/** Petición de leer en segundo plano el ticket de un gasto (revisión 20; sin auditoría). Solo su identificador. */
+export const receiptScanRequestedEventSchema = z.object({ requestId: z.string() });
 
 // ---------------------------------------------------------------------------------------
 // Parámetros de búsqueda de la URL del listado (apartado 6: los filtros viven en la URL)

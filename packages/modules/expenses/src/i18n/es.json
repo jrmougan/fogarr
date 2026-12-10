@@ -48,7 +48,8 @@
       "settlement": "Liquidación",
       "recurringSeries": "Gasto recurrente",
       "budget": "Presupuesto",
-      "category": "Categoría"
+      "category": "Categoría",
+      "receiptReview": "Revisión del ticket"
     },
     "widget": {
       "balance": "Saldo",
@@ -352,6 +353,14 @@
       "settlementRejected": {
         "title": "Pago rechazado",
         "body": "{name} ha rechazado tu pago de {amount}"
+      },
+      "receiptScanReady": {
+        "title": "Ticket listo para revisar",
+        "body": "Ya se ha leído el ticket de «{description}». Revísalo antes de usar sus datos."
+      },
+      "receiptScanFailed": {
+        "title": "No se ha podido leer el ticket",
+        "body": "El ticket de «{description}» no se ha podido leer. Puedes volver a leerlo desde el gasto o seguir a mano."
       }
     },
     "method": {
@@ -487,7 +496,11 @@
       "prorated": "La diferencia se reparte en proporción a lo que lleva cada uno",
       "useSum": "Usar la suma de líneas como importe",
       "strayAssignee": "Hay líneas asignadas a alguien que ya no participa en el gasto",
-      "readWith": "Leído con {provider} ({model})"
+      "readWith": "Leído con {provider} ({model})",
+      "reviewReady": "Ticket leído: revisar",
+      "reviewHint": "El ticket se ha leído al recuperar la conexión. Revisa lo leído antes de usarlo.",
+      "reviewGone": "Esta lectura ya no está pendiente de revisar.",
+      "reviewLoadError": "No se ha podido cargar la lectura del ticket."
     },
     "budgets": {
       "title": "Presupuestos",
@@ -708,13 +721,13 @@
       "receiptTake": "Hacer foto del ticket",
       "receiptRetake": "Hacer otra foto",
       "receiptRead": "Leer ticket",
-      "receiptReadOffline": "Leer el ticket necesita conexión. La foto se queda con el gasto y podrás leerla después desde su detalle.",
+      "receiptReadOffline": "Leer el ticket necesita conexión. La foto se queda con el gasto: al recuperar la conexión se leerá sola y te avisaremos para revisarla.",
       "receiptNoOcr": "Este servidor no lee tickets: la foto se adjunta al gasto.",
       "receiptLocal": "Foto en este dispositivo: se enviará con el gasto.",
       "receiptManual": "Seguir a mano",
       "receiptPending": "Ticket pendiente de enviar",
       "receiptPendingFailed": "El ticket no se ha podido enviar",
-      "receiptQueued": "Sin conexión: la foto se enviará al recuperar la red.",
+      "receiptQueued": "Sin conexión: la foto se enviará al recuperar la red y, si el servidor lee tickets, se leerá sola y te avisaremos para revisarla.",
       "receiptQueueFailed": "No se ha podido guardar la foto en este dispositivo",
       "receiptNone": "Sin foto del ticket",
       "receiptOpen": "Ver el ticket a pantalla completa",

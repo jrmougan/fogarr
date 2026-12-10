@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useTranslations } from "use-intl";
 import { useHousehold, useMembers } from "@fogarr/core/client";
 import type { Member } from "@fogarr/core/contract";
@@ -6,7 +6,7 @@ import { addToPlainDate, todayIn } from "@fogarr/core/lib/dates";
 import { createId } from "@fogarr/core/lib/ids";
 import { useCategories } from "@fogarr/module-expenses/client/use-categories";
 import { useCreateExpense, useUpdateExpense } from "@fogarr/module-expenses/client/use-expenses";
-import { useOcrStatus, useReceiptReview, useReceiptScan } from "@fogarr/module-expenses/client/use-receipt";
+import { useDismissReceiptReview, useOcrStatus, useReceiptReview, useReceiptScan } from "@fogarr/module-expenses/client/use-receipt";
 import { useExpensesSettings, useMemberProfiles } from "@fogarr/module-expenses/client/use-settings";
 import { useSplitEditor } from "@fogarr/module-expenses/client/use-split-editor";
 import { useCreateTag, useTags } from "@fogarr/module-expenses/client/use-tags";
@@ -43,6 +43,11 @@ interface ExpenseFormProps {
   expense?: Expense;
   onSaved(expense: Expense): void;
   onCancel(): void;
+  /**
+   * Lectura hecha por el servidor en segundo plano (RF-GAS-75 CA2): se enseña al abrir como
+   * «Ticket detectado», sin volver a leer. «Descartar» la descarta también en el servidor.
+   */
+  storedScan?: ReceiptScan | null;
 }
 
 /**
@@ -102,7 +107,7 @@ function apiSplit(input: ExpenseSplitInput) {
   return { strategy: input.strategy, participants: input.participants.map((participant) => ({ ...participant })) };
 }
 
-function LoadedForm({ household, expense, onSaved, onCancel, data }: ExpenseFormProps & { data: FormData }) {
+function LoadedForm({ household, expense, onSaved, onCancel, data, storedScan = null }: ExpenseFormProps & { data: FormData }) {
   const t = useTranslations();
   const { money, decimal } = useMoney();
   const ruleLabel = useRecurrenceLabel();
@@ -143,6 +148,14 @@ function LoadedForm({ household, expense, onSaved, onCancel, data }: ExpenseForm
   // toca el formulario hasta «Usar estos datos».
   const scanner = useReceiptScan(household.id);
   const review = useReceiptReview(expense?.receiptLines ?? [], decimal);
+  const dismiss = useDismissReceiptReview();
+  // La lectura hecha en segundo plano se enseña al abrir, sin volver a leer (RF-GAS-75 CA2).
+  const shown = useRef(false);
+  useEffect(() => {
+    if (shown.current || !storedScan) return;
+    shown.current = true;
+    scanner.show(storedScan);
+  }, [storedScan, scanner]);
   const [receiptAttachmentId, setReceiptAttachmentId] = useState<string | null>(expense?.receiptAttachmentId ?? null);
   const [scanId, setScanId] = useState<string | null>(null);
   /** Categoría puesta por el OCR: lleva la insignia «Auto» hasta que el usuario la cambie (RF-GAS-24 CA2). */
@@ -316,6 +329,10 @@ function LoadedForm({ household, expense, onSaved, onCancel, data }: ExpenseForm
         attachmentId={receiptAttachmentId}
         onAttachment={setReceiptAttachmentId}
         onUse={applyScan}
+        onDiscard={(scan) => {
+          if (storedScan && scan.id === storedScan.id) dismiss.mutate({ householdId: household.id, scanId: scan.id });
+        }}
+        storedScanId={storedScan?.id ?? null}
         amountCents={amountCents}
         itemized={expense && !splitTouched ? expense.splitStrategy === "ITEMIZED" : draft.strategy === "ITEMIZED"}
         onUseLinesTotal={() => {

@@ -7,7 +7,8 @@
 // borrar y todo lo de los pagos exigen conexión (RF-GAS-75 CA5) y van directos con los hooks
 // compartidos de `@fogarr/module-expenses/client`.
 import { useMemo } from "react";
-import { useHousehold, useMembers } from "@fogarr/core/client";
+import { useHousehold, useMembers, useServerSupports } from "@fogarr/core/client";
+import { expensesContract } from "@fogarr/module-expenses/contract";
 import { useCategories } from "@fogarr/module-expenses/client/use-categories";
 import { useExpenseList } from "@fogarr/module-expenses/client/use-expenses";
 import { useExpensesSettings, useMemberProfiles } from "@fogarr/module-expenses/client/use-settings";
@@ -97,7 +98,7 @@ export function useExpenseCreate(householdId: string) {
   return useMemo(
     () => ({
       available: outbox.active,
-      async create(input: ExpenseCreateInput & { id: string }, label: { description: string; amount: string }, photo?: UploadFile | null) {
+      async create(input: ExpenseCreateInput & { id: string }, label: { description: string; amount: string }, photo?: UploadFile | null, options: { scanInBackground?: boolean } = {}) {
         const entry = await outbox.enqueue({
           householdId,
           procedure: CREATE_EXPENSE_PROCEDURE,
@@ -109,7 +110,7 @@ export function useExpenseCreate(householdId: string) {
             householdId,
             file: photo,
             purpose: RECEIPT_PURPOSE,
-            target: { expenseId: input.id, replacesAttachmentId: null },
+            target: { expenseId: input.id, replacesAttachmentId: null, ...(options.scanInBackground ? { scanInBackground: true } : {}) },
             display: { key: "expenses.outbox.receipt", values: { description: label.description } },
           });
         }
@@ -123,18 +124,19 @@ export function useExpenseCreate(householdId: string) {
 /**
  * La foto del ticket de un gasto que ya existe, por la cola (también sin conexión): se sube y
  * se vincula con `setReceipt`, que compara con el ticket que el gasto tenía al hacer la foto.
+ * Con `scanInBackground` (foto hecha sin conexión), el servidor la lee al llegar.
  */
 export function useReceiptAttach(householdId: string) {
   const outbox = useOutbox();
   return useMemo(
     () => ({
       available: outbox.active,
-      attach(expense: { id: string; description: string; receiptAttachmentId?: string | null | undefined }, photo: UploadFile) {
+      attach(expense: { id: string; description: string; receiptAttachmentId?: string | null | undefined }, photo: UploadFile, options: { scanInBackground?: boolean } = {}) {
         return outbox.enqueueUpload({
           householdId,
           file: photo,
           purpose: RECEIPT_PURPOSE,
-          target: { expenseId: expense.id, replacesAttachmentId: expense.receiptAttachmentId ?? null },
+          target: { expenseId: expense.id, replacesAttachmentId: expense.receiptAttachmentId ?? null, ...(options.scanInBackground ? { scanInBackground: true } : {}) },
           display: { key: "expenses.outbox.receipt", values: { description: expense.description } },
         });
       },
@@ -166,3 +168,11 @@ export const onExpensesSent: SentHandler = ({ entry, result, queryClient, api })
     if (next) queryClient.setQueryData(queryKey, next);
   }
 };
+
+/**
+ * ¿Lee el servidor en segundo plano la foto que llega por la cola (revisión 20)? Un servidor
+ * anterior no conoce `scanInBackground`: no se le envía.
+ */
+export function useBackgroundScanSupported(): boolean {
+  return useServerSupports(expensesContract.receipts.dismissReview);
+}

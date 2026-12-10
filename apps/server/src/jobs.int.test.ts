@@ -131,7 +131,9 @@ describe.skipIf(!integrationDatabaseAvailable())("trabajos del núcleo (bootstra
       ["core.notifications.deliver", "* * * * *"],
       ["core.notifications.receipts", "*/15 * * * *"],
       ["core.notifications.testPush", undefined],
-      // Las entregas de los eventos que consumen los módulos: Listas, `core.member.left` (RF-LIS-15 CA5).
+      // Las entregas de los eventos que consumen los módulos: Gastos, su propia petición de leer
+      // un ticket en segundo plano (RF-GAS-75 CA2), y Listas, `core.member.left` (RF-LIS-15 CA5).
+      ["event.expenses.receiptScan.requested.expenses", undefined],
       ["event.core.member.left.lists", undefined],
       // De los módulos: Gastos materializa sus series recurrentes cada hora (RF-GAS-51).
       ["expenses.recurring.materialize", "5 * * * *"],
@@ -146,7 +148,7 @@ describe.skipIf(!integrationDatabaseAvailable())("trabajos del núcleo (bootstra
     if (!first) throw new Error("no hay módulos");
     const moduleJob = { name: `${first.descriptor.id}.demo.tick`, cron: "*/10 * * * *", handler: async () => async () => {} };
     const withModuleJob = await bootstrap({ ...registry, manifests: [{ ...first, jobs: [moduleJob] }, ...rest] }, env());
-    expect(withModuleJob.jobs.jobs.map((job) => job.name)).toEqual(["core.attachments.purge", "core.maintenance.cleanup", "core.events.dispatch", "core.backup.run", "core.notifications.deliver", "core.notifications.receipts", "core.notifications.testPush", "event.core.member.left.lists", moduleJob.name]);
+    expect(withModuleJob.jobs.jobs.map((job) => job.name)).toEqual(["core.attachments.purge", "core.maintenance.cleanup", "core.events.dispatch", "core.backup.run", "core.notifications.deliver", "core.notifications.receipts", "core.notifications.testPush", "event.expenses.receiptScan.requested.expenses", "event.core.member.left.lists", moduleJob.name]);
 
     // Y una suscripción a un evento es un trabajo más: `event.<evento>.<módulo>`.
     const subscription = { event: "core.member.left", handler: async () => async () => {} };

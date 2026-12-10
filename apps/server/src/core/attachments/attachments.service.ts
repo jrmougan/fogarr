@@ -26,7 +26,7 @@ import {
 } from "@fogarr/core/lib/attachments";
 import { createId } from "@fogarr/core/lib/ids";
 import { cleanText, truncate } from "@fogarr/core/lib/text";
-import { instantFromDb } from "@/core/db";
+import { instantFromDb, type TenantDb } from "@/core/db";
 import { emit } from "@/core/events";
 import { logger, type HouseholdContext } from "@/core/kernel";
 import { requirePermission } from "@/core/permissions";
@@ -360,11 +360,44 @@ export interface OpenedAttachment {
  * responde 404. La miniatura solo existe para las imágenes.
  */
 export async function openStream(ctx: HouseholdContext, attachmentId: string, variant: AttachmentVariant = "original"): Promise<OpenedAttachment> {
-  const row = await requireVisible(ctx, attachmentId);
+  return openRow(ctx.householdId, await requireVisible(ctx, attachmentId), variant);
+}
+
+/**
+ * Abre un adjunto SIN miembro, para un trabajo de la cola o un suscriptor de eventos (que no
+ * tienen `HouseholdContext`, docs/decisiones/0012-trabajos-de-hogar.md). Solo abre un adjunto
+ * de ESE hogar (cliente acotado) que siga ENLAZADO a la entidad que se nombra, con ese papel:
+ * quien llama ya ha comprobado de qué entidad se trata y a quién se va a enseñar el resultado.
+ * Sin enlace, borrado o de otro hogar: 404, sin distinguir.
+ */
+export async function openStreamForJob(
+  source: { householdId: string; db: TenantDb },
+  attachmentId: string,
+  ref: EntityRef,
+  role: AttachmentRole,
+  variant: AttachmentVariant = "original",
+): Promise<OpenedAttachment> {
+  const row = await source.db.selectFrom("core_attachment").select(COLUMNS).where("id", "=", attachmentId).where("deletedAt", "is", null).executeTakeFirst();
+  const linked = row
+    ? await source.db
+        .selectFrom("core_attachment_link")
+        .select("id")
+        .where("attachmentId", "=", attachmentId)
+        .where("refModule", "=", ref.moduleId)
+        .where("refType", "=", ref.entityType)
+        .where("refId", "=", ref.entityId)
+        .where("role", "=", role)
+        .executeTakeFirst()
+    : undefined;
+  if (!row || !linked) throw new NotFoundError("Adjunto no encontrado");
+  return openRow(source.householdId, row, variant);
+}
+
+async function openRow(householdId: string, row: AttachmentRow, variant: AttachmentVariant): Promise<OpenedAttachment> {
   const mimeType = storedTypeOf(row);
   if (variant === "thumb" && mimeType !== IMAGE_TYPE) throw new NotFoundError("Adjunto sin miniatura");
   // La clave se guardó al subir, pero se vuelve a exigir que sea de ESTE hogar.
-  if (!row.storageKey.startsWith(`${ctx.householdId}/`)) throw new NotFoundError("Adjunto no encontrado");
+  if (!row.storageKey.startsWith(`${householdId}/`)) throw new NotFoundError("Adjunto no encontrado");
   const key = variant === "thumb" ? thumbKeyOf(row.storageKey) : row.storageKey;
   const blob = await attachmentsConfig().storage.get(key, mimeType);
   if (!blob) {

@@ -197,6 +197,14 @@ export const expensesContract = {
       .route({ method: "GET", path: householdRoute("/expenses/receipt-scans/{scanId}"), summary: "Una lectura de ticket" })
       .input(scanParams)
       .output(receiptScanSchema),
+    // «Descartar» la lectura hecha en segundo plano de un ticket que llegó por la cola
+    // (RF-GAS-75 CA2): el gasto deja de enseñar «Ticket leído: revisar». Repetible. Solo quien
+    // hizo la foto; para cualquier otro, 404.
+    dismissReview: base
+      .meta({ module: "expenses", permission: "expenses.receipt.scan", since: 20 })
+      .route({ method: "POST", path: householdRoute("/expenses/receipt-scans/{scanId}/dismiss"), summary: "Descarta la lectura pendiente de revisar de un ticket" })
+      .input(scanParams)
+      .output(removedSchema),
     ocrStatus: base
       .meta({ module: "expenses", permission: "expenses.expense.read", since: 14 })
       .route({ method: "GET", path: householdRoute("/expenses/ocr-status"), summary: "Si la lectura de tickets está configurada y con qué proveedores, sin secretos" })

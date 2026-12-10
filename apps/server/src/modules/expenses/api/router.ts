@@ -6,6 +6,7 @@ import { createCategory, duplicateCategory, listCategories, removeCategory, reor
 import { exportCsv } from "../server/exports.service";
 import { createExpense, getExpense, getReceiptLines, listExpenses, removeExpense, setExpenseReceipt, updateExpense } from "../server/expenses.service";
 import { importExpenses } from "../server/imports.service";
+import { dismissReview } from "../server/receipt-scan-requests.service";
 import { getOcrStatus, getScan, scanReceipt } from "../server/receipt-scans.service";
 import { endSeries, getSeries, listSeries } from "../server/recurring.service";
 import { getMemberProfile, getSettings, listMemberProfiles, setMemberProfile, setSettings } from "../server/settings.service";
@@ -28,6 +29,7 @@ export const expensesRouter = api.expenses.router({
     // `signal`: si el cliente cierra la pantalla de escaneo, la llamada al proveedor se cancela.
     scan: api.expenses.receipts.scan.handler(({ input, context, signal }) => scanReceipt(context.ctx, input, { signal })),
     getScan: api.expenses.receipts.getScan.handler(({ input, context }) => getScan(context.ctx, input)),
+    dismissReview: api.expenses.receipts.dismissReview.handler(({ input, context }) => dismissReview(context.ctx, input)),
     ocrStatus: api.expenses.receipts.ocrStatus.handler(({ context }) => getOcrStatus(context.ctx)),
   },
   balances: {

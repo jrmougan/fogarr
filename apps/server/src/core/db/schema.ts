@@ -623,6 +623,22 @@ export interface ExpensesReceiptScan {
   updatedAt: Generated<Timestamp>;
 }
 
+export interface ExpensesReceiptScanRequest {
+  attachmentId: string;
+  attempts: Generated<number>;
+  claimedAt: Timestamp | null;
+  createdAt: Generated<Timestamp>;
+  expenseId: string;
+  householdId: string;
+  id: string;
+  requestedByMemberId: string | null;
+  reviewedAt: Timestamp | null;
+  scanId: string | null;
+  skipReason: string | null;
+  status: Generated<string>;
+  updatedAt: Generated<Timestamp>;
+}
+
 export interface ExpensesRecurringSeries {
   allParticipants: Generated<boolean>;
   amountCents: number;
@@ -887,6 +903,7 @@ export interface DB {
   expenses_receipt_line_assignee: ExpensesReceiptLineAssignee;
   expenses_receipt_line_item: ExpensesReceiptLineItem;
   expenses_receipt_scan: ExpensesReceiptScan;
+  expenses_receipt_scan_request: ExpensesReceiptScanRequest;
   expenses_recurring_series: ExpensesRecurringSeries;
   expenses_recurring_split: ExpensesRecurringSplit;
   expenses_settlement: ExpensesSettlement;

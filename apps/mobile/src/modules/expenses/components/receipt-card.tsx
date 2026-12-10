@@ -9,14 +9,15 @@ import type { Expense } from "@fogarr/module-expenses/domain/types";
 import { pickPhoto, type PhotoSource } from "@/core/attachments";
 import { AuthorizedImage } from "@/core/components";
 import { Button, Card, Chip, Text, useTheme } from "@/ui";
-import { usePendingReceipts, useReceiptAttach } from "../data/hooks";
+import { useBackgroundScanSupported, usePendingReceipts, useReceiptAttach } from "../data/hooks";
 import { useMoney } from "./format";
 
 /**
  * Ticket en el detalle de un gasto (RF-GAS-06, RF-GAS-33): la miniatura (toca para verla
  * entera), la foto LOCAL mientras sigue en la cola («Ticket pendiente de enviar»), el desglose
  * con a quién va cada línea y, para quien puede editar el gasto, hacer o cambiar la foto (por
- * la cola, también sin conexión) y «Leer ticket» (con conexión: abre la edición y lo lee).
+ * la cola, también sin conexión) y «Leer ticket» (con conexión: abre la edición y lo lee). Si
+ * el servidor ya lo leyó en segundo plano, «Ticket leído: revisar» abre esa lectura.
  */
 export function ReceiptCard({
   householdId,
@@ -41,12 +42,15 @@ export function ReceiptCard({
   const attach = useReceiptAttach(householdId);
   const ocr = useOcrStatus(householdId);
   const supported = useServerSupports(expensesContract.expenses.setReceipt);
+  const backgroundScan = useBackgroundScanSupported();
   const [problem, setProblem] = useState<"denied" | "failed" | null>(null);
   const [busy, setBusy] = useState(false);
   const lines = expense.receiptLines ?? [];
   const attachmentId = expense.receiptAttachmentId ?? null;
   const canPhoto = canEdit && supported && attach.available;
   const canRead = canEdit && editableInApp && attachmentId !== null && pending === null && ocr.data?.enabled === true;
+  // Lectura hecha en segundo plano, pendiente de revisar (solo la ve quien hizo la foto).
+  const review = canEdit && editableInApp && pending === null ? (expense.pendingReceiptReview ?? null) : null;
 
   async function choose(source: PhotoSource): Promise<void> {
     setBusy(true);
@@ -54,7 +58,8 @@ export function ReceiptCard({
     try {
       const picked = await pickPhoto(source);
       if (picked.status === "denied") setProblem("denied");
-      if (picked.status === "picked") await attach.attach(expense, picked.file);
+      // Sin conexión, el servidor la lee al llegar y avisa para revisarla (RF-GAS-75 CA2).
+      if (picked.status === "picked") await attach.attach(expense, picked.file, { scanInBackground: !online && backgroundScan });
     } catch {
       setProblem("failed");
     } finally {
@@ -114,7 +119,18 @@ export function ReceiptCard({
       {canPhoto && !online ? <Text variant="muted">{t("expenses.app.receiptQueued")}</Text> : null}
       {problem === "denied" ? <Text variant="danger">{t("expenses.app.receiptCameraDenied")}</Text> : null}
       {problem === "failed" ? <Text variant="danger">{t("expenses.app.receiptQueueFailed")}</Text> : null}
-      {canRead ? (
+      {review ? (
+        <View style={{ gap: spacing.xs }} testID="receipt-review">
+          <Button
+            label={t("expenses.receipt.reviewReady")}
+            disabled={!online}
+            onPress={() => router.push(`/h/${householdId}/expenses/${expense.id}/review`)}
+            testID="receipt-review-open"
+          />
+          {!online ? <Text variant="muted">{t("expenses.app.needsConnection")}</Text> : null}
+        </View>
+      ) : null}
+      {canRead && !review ? (
         <View style={{ gap: spacing.xs }}>
           <Button
             label={t("expenses.app.receiptRead")}

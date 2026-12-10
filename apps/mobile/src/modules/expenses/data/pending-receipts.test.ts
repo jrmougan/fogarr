@@ -62,6 +62,16 @@ describe("RF-GAS-75 (CA2): el ticket en la cola", () => {
     });
   });
 
+  it("la foto hecha sin conexión lleva `scanInBackground` hasta `setReceipt`; lo encolado antes, no", () => {
+    const offline = receiptEntry({ input: { householdId: "h1", target: { expenseId: "e1", replacesAttachmentId: null, scanInBackground: true } } });
+    expect(receiptTargetOf(offline)).toEqual({ expenseId: "e1", replacesAttachmentId: null, scanInBackground: true });
+    expect(setReceiptInput(offline, "att_3")).toEqual({ householdId: "h1", expenseId: "e1", attachmentId: "att_3", replacesAttachmentId: null, scanInBackground: true });
+    // Un valor que no es `true` no cuenta.
+    const odd = receiptEntry({ input: { householdId: "h1", target: { expenseId: "e1", replacesAttachmentId: null, scanInBackground: "sí" } } });
+    expect(setReceiptInput(odd, "att_3")).not.toHaveProperty("scanInBackground");
+    expect(setReceiptInput(receiptEntry(), "att_3")).not.toHaveProperty("scanInBackground");
+  });
+
   it("pinta por gasto el último ticket encolado de su hogar, con su foto local y si falló o espera", () => {
     const pending = pendingReceiptsFor(
       [
