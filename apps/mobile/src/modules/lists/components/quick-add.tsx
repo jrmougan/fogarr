@@ -13,25 +13,34 @@ import type { ItemDraft } from "../data/hooks";
  * Captura rápida fija abajo, sobre el teclado (RF-LIS-07): «Intro» añade, el campo se vacía y
  * conserva el foco. Reconoce cantidad y unidad según el tipo de lista (CA2) y avisa, sin
  * bloquear, si ya hay un pendiente con el mismo nombre (CA4). Funciona igual sin conexión.
+ *
+ * El campo NO es controlado: al teclear deprisa («2 leche⏎pan⏎»), el estado de React va por
+ * detrás del texto nativo y el ⏎ enviaba lo de antes de la última letra («lech») o un vaciado
+ * tardío se comía la siguiente palabra. Se envía el texto que trae el propio evento
+ * (`nativeEvent.text`) y se vacía con `clear()` en el lado nativo.
  */
 export function QuickAdd({ caps, items, onAdd }: { caps: ReturnType<typeof capabilitiesOf>; items: readonly ListItem[]; onAdd: (draft: ItemDraft) => void }) {
   const t = useTranslations();
   const { colors, radii, spacing, typography } = useTheme();
-  const [text, setText] = useState("");
+  const text = useRef("");
+  const [hasText, setHasText] = useState(false);
   const [duplicate, setDuplicate] = useState<string | null>(null);
   const input = useRef<ComponentRef<typeof TextInput>>(null);
 
-  function add(force: boolean): void {
-    const parsed = parseQuickAddFor(caps, text);
+  function add(force: boolean, raw: string = text.current): void {
+    const parsed = parseQuickAddFor(caps, raw);
     if (!parsed.name) return;
     const existing = findPendingDuplicate(items, parsed.name);
     if (existing && !force) {
+      text.current = raw;
       setDuplicate(existing.name);
       return;
     }
     onAdd({ name: parsed.name.slice(0, ITEM_NAME_MAX), quantity: parsed.quantity, unit: parsed.unit });
-    setText("");
+    text.current = "";
+    setHasText(false);
     setDuplicate(null);
+    input.current?.clear();
     input.current?.focus();
   }
 
@@ -48,12 +57,12 @@ export function QuickAdd({ caps, items, onAdd }: { caps: ReturnType<typeof capab
       <View style={{ flexDirection: "row", gap: spacing.sm }}>
         <TextInput
           ref={input}
-          value={text}
           onChangeText={(value) => {
-            setText(value);
+            text.current = value;
+            setHasText(value.trim().length > 0);
             setDuplicate(null);
           }}
-          onSubmitEditing={() => add(duplicate !== null)}
+          onSubmitEditing={(event) => add(duplicate !== null, event.nativeEvent.text)}
           submitBehavior="submit"
           returnKeyType="done"
           autoCapitalize="sentences"
@@ -78,8 +87,8 @@ export function QuickAdd({ caps, items, onAdd }: { caps: ReturnType<typeof capab
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={t("lists.detail.add")}
-          accessibilityState={{ disabled: text.trim().length === 0 }}
-          disabled={text.trim().length === 0}
+          accessibilityState={{ disabled: !hasText }}
+          disabled={!hasText}
           onPress={() => add(duplicate !== null)}
           testID="quick-add-submit"
           style={({ pressed }) => ({
@@ -89,7 +98,7 @@ export function QuickAdd({ caps, items, onAdd }: { caps: ReturnType<typeof capab
             alignItems: "center",
             justifyContent: "center",
             backgroundColor: colors.primary,
-            opacity: text.trim().length === 0 ? 0.5 : pressed ? 0.8 : 1,
+            opacity: !hasText ? 0.5 : pressed ? 0.8 : 1,
           })}
         >
           <Icon name="Plus" color={colors.onPrimary} size={22} />

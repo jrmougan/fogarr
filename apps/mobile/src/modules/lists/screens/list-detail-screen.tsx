@@ -198,6 +198,17 @@ function ListDetail({ householdId, household, snapshot, view, onGone }: DetailPr
           {banner}
         </Text>
       ) : null}
+      {view.waitingCount > 0 ? (
+        <View
+          style={{ flexDirection: "row", alignItems: "center", gap: spacing.sm, padding: spacing.md, borderRadius: radii.md, borderWidth: 1, borderColor: colors.border }}
+          testID="list-waiting-writes"
+        >
+          <Icon name="CloudUpload" color={colors.textMuted} size={18} />
+          <Text variant="muted" style={{ flex: 1 }}>
+            {t("lists.app.waitingWrites", { count: view.waitingCount })}
+          </Text>
+        </View>
+      ) : null}
       {view.failedCount > 0 ? (
         <View style={{ gap: spacing.sm, padding: spacing.md, borderRadius: radii.md, borderWidth: 1, borderColor: colors.danger }} testID="list-failed-writes">
           <Text variant="danger">{t("lists.app.failedWrites", { count: view.failedCount })}</Text>
@@ -234,7 +245,7 @@ function ListDetail({ householdId, household, snapshot, view, onGone }: DetailPr
         </Text>
       ) : null}
       {notice ? <Text variant="muted">{notice}</Text> : null}
-      {items.length === 0 ? <Text variant="muted">{t("lists.detail.empty")}</Text> : null}
+      {items.length === 0 ? <Text variant="muted">{t(perm.add ? "lists.app.empty" : "lists.app.emptyReadOnly")}</Text> : null}
       {items.length > 0 && visibleCount === 0 ? <Text variant="muted">{t("lists.detail.emptyFiltered")}</Text> : null}
     </View>
   );

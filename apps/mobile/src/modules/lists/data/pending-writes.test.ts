@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@jest/globals";
 import { item, snapshot, T1 } from "./fixtures";
-import { applyWrites, confirmQueuedWrite, failedWritesFor, ITEM_PROCEDURES, listsWithPendingWrites, pendingWritesFor, type QueuedWrite } from "./pending-writes";
+import { applyWrites, confirmQueuedWrite, failedWritesFor, ITEM_PROCEDURES, listsWithPendingWrites, pendingWritesFor, waitingWritesFor, type QueuedWrite } from "./pending-writes";
 
 const ctx = { memberId: "m-ana", now: T1 };
 const H = "h1";
@@ -114,5 +114,24 @@ describe("RF-LIS-18: confirmación del servidor (sin parpadeo)", () => {
   it("lo que no es de elementos de Listas no se toca", () => {
     expect(confirmQueuedWrite(base(), { procedure: "core.me.update", input: {} }, {}, { memberId: null, now: T1 })).toBeNull();
     expect(confirmQueuedWrite(base(), queued(ITEM_PROCEDURES.check, { itemId: "leche", listId: "l2" }), {}, { memberId: null, now: T1 })).toBeNull();
+  });
+});
+
+describe("RF-LIS-18 CA4: avisos de la lista abierta", () => {
+  it("una escritura que espera porque el servidor no responde (PENDING tras un intento) se pinta y cuenta como «pendiente de enviar», no como fallida", () => {
+    const waiting = { ...queued(ITEM_PROCEDURES.create, { id: "c1", name: "Huevos" }), attempts: 1 };
+    const entries = [waiting];
+    expect(view(entries).snapshot.items.map((entry) => entry.name)).toContain("Huevos");
+    expect(view(entries).pendingItemIds.has("c1")).toBe(true);
+    expect(waitingWritesFor(entries, H, "l1", true)).toBe(1);
+    expect(failedWritesFor(entries, H, "l1")).toBe(0);
+  });
+
+  it("con conexión, lo que sale al momento no avisa; sin conexión, todo lo de la cola avisa; lo FAILED va aparte", () => {
+    const fresh = queued(ITEM_PROCEDURES.check, { itemId: "leche" });
+    const failed = { ...queued(ITEM_PROCEDURES.check, { itemId: "pan" }, "FAILED"), attempts: 1 };
+    expect(waitingWritesFor([fresh, failed], H, "l1", true)).toBe(0);
+    expect(waitingWritesFor([fresh, failed], H, "l1", false)).toBe(1);
+    expect(failedWritesFor([fresh, failed], H, "l1")).toBe(1);
   });
 });
