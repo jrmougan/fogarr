@@ -1,0 +1,110 @@
+import { isPlainDate, type PlainDate } from "@fogarr/core/lib/dates";
+import { latestExpenseDate } from "./policy";
+import type { ExpenseSplitInput } from "./receipt";
+import { parseAmount, type SplitPreview } from "./split-draft";
+import { MAX_AMOUNT_CENTS, type SplitErrorCode } from "./splits";
+import type { ExpenseCreateInput, ExpenseUpdateInput } from "./types";
+
+// Borrador de un gasto: lo que hay en el formulario de alta o de edición mientras se rellena
+// (docs/spec/02-gastos.md, apartado 6.1). Puro: comprueba lo mismo que comprobará el servidor
+// (RF-GAS-01 CA3, RF-GAS-02 CA3) y construye la entrada de la API. El servidor NUNCA se fía de
+// esto: vuelve a validar. Lo usa la aplicación; la web aún tiene su propia copia en el
+// formulario (pendiente de pasarla aquí).
+
+/** Longitud máxima de la descripción (RF-GAS-01). */
+export const DESCRIPTION_MAX = 200;
+/** Longitud máxima de las notas (RF-GAS-01). */
+export const NOTES_MAX = 2000;
+
+export interface ExpenseDraftFields {
+  description: string;
+  /** Importe tal como se teclea («12,50»). */
+  amountText: string;
+  /** Fecha civil `YYYY-MM-DD`. */
+  date: string;
+  categoryId: string;
+  paidByMemberId: string;
+  notes: string;
+  tagIds: readonly string[];
+}
+
+export type ExpenseDraftField = "description" | "amount" | "date" | "category" | "payer" | "notes" | "split";
+
+/** Por qué no se puede guardar todavía, por campo (los mismos códigos que devolvería la API). */
+export type ExpenseDraftProblems = Partial<Record<ExpenseDraftField, string>>;
+
+export interface ExpenseDraftCheck {
+  /** Céntimos del importe, o `null` si lo tecleado no es un importe válido. */
+  amountCents: number | null;
+  problems: ExpenseDraftProblems;
+  valid: boolean;
+}
+
+/** Texto del importe → céntimos, solo si es mayor que cero y no pasa del máximo (RF-GAS-01). */
+export function amountFromText(text: string): number | null {
+  if (text.trim() === "") return null;
+  const cents = parseAmount(text);
+  return cents !== null && cents > 0 && cents <= MAX_AMOUNT_CENTS ? cents : null;
+}
+
+/**
+ * Comprueba el borrador. `today` es «hoy» en la zona del hogar; `split` es la vista previa del
+ * reparto (`previewSplit`), o `null` si el reparto no se envía (hogar personal o edición sin
+ * tocar el reparto). Un campo vacío al empezar ya cuenta como problema: el botón de guardar
+ * se desactiva, y la pantalla decide cuándo enseñarlo.
+ */
+export function checkExpenseDraft(fields: ExpenseDraftFields, options: { today: PlainDate; split: SplitPreview | null }): ExpenseDraftCheck {
+  const problems: ExpenseDraftProblems = {};
+  const description = fields.description.trim();
+  if (description.length === 0 || description.length > DESCRIPTION_MAX) problems.description = "INVALID_DESCRIPTION";
+  const amountCents = amountFromText(fields.amountText);
+  if (amountCents === null) problems.amount = "INVALID_AMOUNT";
+  if (!isPlainDate(fields.date) || fields.date > latestExpenseDate(options.today)) problems.date = "INVALID_DATE";
+  if (fields.categoryId === "") problems.category = "INVALID_CATEGORY";
+  if (fields.paidByMemberId === "") problems.payer = "INVALID_PAYER";
+  if (fields.notes.trim().length > NOTES_MAX) problems.notes = "INVALID_NOTES";
+  if (options.split) {
+    const splitProblem: SplitErrorCode | null = options.split.input === null ? "SPLIT_INVALID" : options.split.error;
+    // Sin importe no hay partes: el problema es el importe, no el reparto.
+    if (splitProblem && amountCents !== null) problems.split = splitProblem;
+  }
+  return { amountCents, problems, valid: Object.keys(problems).length === 0 };
+}
+
+/** Copia mutable del reparto, tal como lo pide la API. */
+function splitBody(split: ExpenseSplitInput) {
+  return { strategy: split.strategy, participants: split.participants.map((participant) => ({ ...participant })) };
+}
+
+function common(fields: ExpenseDraftFields, amountCents: number) {
+  return {
+    description: fields.description.trim(),
+    amountCents,
+    date: fields.date,
+    categoryId: fields.categoryId,
+    paidByMemberId: fields.paidByMemberId,
+    notes: fields.notes.trim() || null,
+    tagIds: [...fields.tagIds],
+  };
+}
+
+/**
+ * Entrada del alta (sin `householdId`) con el `id` de cliente (RF-GAS-01 CA6): reenviarla
+ * devuelve el mismo gasto. Sin `split`, el servidor aplica el reparto predeterminado.
+ */
+export function expenseCreateInput(fields: ExpenseDraftFields, options: { id: string; amountCents: number; split: ExpenseSplitInput | null }): ExpenseCreateInput {
+  return { id: options.id, ...common(fields, options.amountCents), ...(options.split ? { split: splitBody(options.split) } : {}) };
+}
+
+/**
+ * Entrada de la edición (sin `householdId` ni `expenseId`). `expectedUpdatedAt` es el
+ * `updatedAt` con el que se abrió el formulario: si otra persona lo cambió mientras tanto, el
+ * servidor responde 409 `EXPENSE_CONFLICT` (RF-GAS-04 CA5). Sin `split` (no se tocó), el
+ * servidor reaplica la estrategia guardada si cambia el importe (RF-GAS-17).
+ */
+export function expenseUpdateInput(
+  fields: ExpenseDraftFields,
+  options: { amountCents: number; split: ExpenseSplitInput | null; expectedUpdatedAt: string },
+): ExpenseUpdateInput {
+  return { ...common(fields, options.amountCents), expectedUpdatedAt: options.expectedUpdatedAt, ...(options.split ? { split: splitBody(options.split) } : {}) };
+}

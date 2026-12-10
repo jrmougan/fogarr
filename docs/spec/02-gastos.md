@@ -1081,6 +1081,8 @@ No se encolan: recurrencia, etiquetas nuevas, edición y borrado de gastos, «pa
 - Tras vaciar la cola se invalidan la cronología, los saldos y los widgets.
 - Al desvincular o revocar el dispositivo se borran la caché, la cola y las fotos pendientes de Gastos junto con el resto de datos locales.
 
+**Estado en la aplicación (2026-12-10, `docs/cambios/2026-12-10-app-gastos.md`).** Existe el gasto rápido SIN foto: el alta va siempre por la cola, también con conexión, con su `id` de cliente; la cronología pinta arriba las altas `PENDING` y `SENDING` y deja de pintar las `FAILED`, que se avisan en el inicio de Gastos y se ven en «Pendientes» con el texto del error del módulo, con «Reintentar» y «Descartar» pero aún sin «Editar». La precarga no incluye el estado del OCR (no hay ticket en la aplicación). Faltan el ticket en cola, la foto en el gasto rápido y la pantalla de cámara: los cinco pasos de arriba siguen pendientes. Los pagos (declarar, confirmar, rechazar, cancelar) y la edición y el borrado de gastos exigen conexión, como dice esta sección.
+
 ---
 
 ## 7. Permisos por rol

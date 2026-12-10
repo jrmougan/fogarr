@@ -427,8 +427,8 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   el consumo por miembro y los avisos de presupuesto (RF-GAS-50, v1),
   el aviso de salud del OCR (RF-GAS-30 CA2, v1),
   «cerrar para liquidar» (RF-GAS-42, v1), el push y el correo de los
-  avisos y el resto de tipos de RF-GAS-60, las herramientas MCP, la aplicación y la
-  migración desde killbill. `SETTLING` lo respetan los servicios de Gastos (corta los gastos
+  avisos y el resto de tipos de RF-GAS-60, las herramientas MCP, en la aplicación el ticket
+  (foto, OCR, `ITEMIZED` y ticket en cola; apartado «Aplicación») y la migración desde killbill. `SETTLING` lo respetan los servicios de Gastos (corta los gastos
   y deja saldar), pero nadie puede fijarlo todavía. Las decisiones PENDIENTES DE CONFIRMAR
   están en las cinco propuestas; cada una vive en un solo sitio (`domain/policy.ts`,
   `domain/settlements.ts` o la tabla de permisos del descriptor).
@@ -506,16 +506,28 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   índice y el widget; NO hay réplica ni `/sync` (RF-NUC-161), así que una lista nunca
   precargada no se abre sin red. Sin gestos de deslizar, háptica ni `flash-list` (módulos
   nativos nuevos); reordenar, modo compra y sugerencias, tampoco. Las pantallas de Listas no
-  se han abierto en ningún simulador (solo pruebas `jest-expo` y de integración). Solo se ha probado en un
+  se han abierto en ningún simulador (solo pruebas `jest-expo` y de integración). GASTOS NATIVOS
+  (`modules/expenses`; `docs/cambios/2026-12-10-app-gastos.md`): inicio (mi saldo, pagos por
+  confirmar, «Nuevo gasto», cronología de 30 en 30 con las altas en cola arriba), detalle,
+  alta y edición con reparto (`EQUAL`, `CUSTOM`, `PERCENT`, `SHARES`, `EXCLUSIVE`; la lógica del
+  formulario es `domain/expense-draft.ts`, la parte de cada uno sale de `previewSplit`), saldos
+  y plan, declarar, «Me han pagado», confirmar, rechazar y cancelar, historial y detalle de un
+  pago, y los cuatro widgets. El alta va SIEMPRE por la cola con su `id` de cliente
+  (`data/pending-expenses.ts`; el saldo no suma lo pendiente); editar (`expectedUpdatedAt`),
+  borrar y los pagos exigen conexión. El alta sin conexión necesita haber abierto Gastos con
+  conexión (precarga miembros, perfiles, categorías, etiquetas y ajustes). Un gasto `ITEMIZED`
+  y el ticket se ven y se editan en la web; foto, OCR y ticket en cola faltan (siguiente
+  cambio). Las pantallas de Gastos tampoco se han abierto en ningún simulador. Solo se ha probado en un
   simulador de iOS (conexión, emparejamiento por el navegador y con código, revocación,
   «Abrir en la web», bandeja y cola con la imagen de perfil); faltan: un emulador de Android,
   un móvil real, los avisos push reales, «editar» en «Pendientes», PDF,
-  `<AttachmentGallery>`, las pantallas de los demás módulos (son «Abrir en la web»),
+  `<AttachmentGallery>`, las pantallas de los módulos que no son Listas ni Gastos (son «Abrir en la web»),
   el idioma elegido por el usuario, los enlaces a la tienda y a la guía de actualización, y
   las decisiones pendientes de confirmar de su propuesta.
-- Trazabilidad: `pnpm spec:check` da 139 de 439 (67 del núcleo, cuyos 59 requisitos MVP
+- Trazabilidad: `pnpm spec:check` da 140 de 439 (67 del núcleo, cuyos 59 requisitos MVP
   tienen ya alguna prueba; los 52 MVP de Gastos y los 18 MVP de Listas, migración desde
-  killbill incluida, y 2 v1 de Listas en la aplicación, RF-LIS-17 y 18, en parte). El informe cuenta
+  killbill incluida, 2 v1 de Listas en la aplicación, RF-LIS-17 y 18, en parte, y 1 v1 de Gastos en la
+  aplicación, RF-GAS-75, en parte: sin el ticket en cola). El informe cuenta
   «tiene al menos una prueba»: la mayoría de esos requisitos están cubiertos solo en parte
   y sus pruebas lo dicen entre paréntesis en el título (`RF-NUC-24 (sin moneda): …`).
   Política de IA para contribuciones y formularios de incidencias: no existen; se añadirán
