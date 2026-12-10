@@ -45,6 +45,8 @@ import { Route as AppHHouseholdIdExpensesRecurringRouteImport } from './routes/_
 import { Route as AppHHouseholdIdExpensesSettingsRouteImport } from './routes/_app/h/$householdId/expenses/settings'
 import { Route as AppHHouseholdIdExpensesTagsRouteImport } from './routes/_app/h/$householdId/expenses/tags'
 import { Route as AppHHouseholdIdListsIndexRouteImport } from './routes/_app/h/$householdId/lists/index'
+import { Route as AppHHouseholdIdListsListIdRouteImport } from './routes/_app/h/$householdId/lists/$listId'
+import { Route as AppHHouseholdIdListsArchivedRouteImport } from './routes/_app/h/$householdId/lists/archived'
 import { Route as AppHHouseholdIdMaintenanceIndexRouteImport } from './routes/_app/h/$householdId/maintenance/index'
 import { Route as AppHHouseholdIdPetsIndexRouteImport } from './routes/_app/h/$householdId/pets/index'
 import { Route as AppHHouseholdIdSettingsIndexRouteImport } from './routes/_app/h/$householdId/settings/index'
@@ -256,6 +258,18 @@ const AppHHouseholdIdListsIndexRoute =
     path: '/',
     getParentRoute: () => AppHHouseholdIdListsRouteRoute,
   } as any)
+const AppHHouseholdIdListsListIdRoute =
+  AppHHouseholdIdListsListIdRouteImport.update({
+    id: '/$listId',
+    path: '/$listId',
+    getParentRoute: () => AppHHouseholdIdListsRouteRoute,
+  } as any)
+const AppHHouseholdIdListsArchivedRoute =
+  AppHHouseholdIdListsArchivedRouteImport.update({
+    id: '/archived',
+    path: '/archived',
+    getParentRoute: () => AppHHouseholdIdListsRouteRoute,
+  } as any)
 const AppHHouseholdIdMaintenanceIndexRoute =
   AppHHouseholdIdMaintenanceIndexRouteImport.update({
     id: '/',
@@ -363,6 +377,8 @@ export interface FileRoutesByFullPath {
   '/h/$householdId/expenses/recurring': typeof AppHHouseholdIdExpensesRecurringRoute
   '/h/$householdId/expenses/settings': typeof AppHHouseholdIdExpensesSettingsRoute
   '/h/$householdId/expenses/tags': typeof AppHHouseholdIdExpensesTagsRoute
+  '/h/$householdId/lists/$listId': typeof AppHHouseholdIdListsListIdRoute
+  '/h/$householdId/lists/archived': typeof AppHHouseholdIdListsArchivedRoute
   '/h/$householdId/settings/danger': typeof AppHHouseholdIdSettingsDangerRoute
   '/h/$householdId/settings/invites': typeof AppHHouseholdIdSettingsInvitesRoute
   '/h/$householdId/settings/members': typeof AppHHouseholdIdSettingsMembersRoute
@@ -404,6 +420,8 @@ export interface FileRoutesByTo {
   '/h/$householdId/expenses/recurring': typeof AppHHouseholdIdExpensesRecurringRoute
   '/h/$householdId/expenses/settings': typeof AppHHouseholdIdExpensesSettingsRoute
   '/h/$householdId/expenses/tags': typeof AppHHouseholdIdExpensesTagsRoute
+  '/h/$householdId/lists/$listId': typeof AppHHouseholdIdListsListIdRoute
+  '/h/$householdId/lists/archived': typeof AppHHouseholdIdListsArchivedRoute
   '/h/$householdId/settings/danger': typeof AppHHouseholdIdSettingsDangerRoute
   '/h/$householdId/settings/invites': typeof AppHHouseholdIdSettingsInvitesRoute
   '/h/$householdId/settings/members': typeof AppHHouseholdIdSettingsMembersRoute
@@ -455,6 +473,8 @@ export interface FileRoutesById {
   '/_app/h/$householdId/expenses/recurring': typeof AppHHouseholdIdExpensesRecurringRoute
   '/_app/h/$householdId/expenses/settings': typeof AppHHouseholdIdExpensesSettingsRoute
   '/_app/h/$householdId/expenses/tags': typeof AppHHouseholdIdExpensesTagsRoute
+  '/_app/h/$householdId/lists/$listId': typeof AppHHouseholdIdListsListIdRoute
+  '/_app/h/$householdId/lists/archived': typeof AppHHouseholdIdListsArchivedRoute
   '/_app/h/$householdId/settings/danger': typeof AppHHouseholdIdSettingsDangerRoute
   '/_app/h/$householdId/settings/invites': typeof AppHHouseholdIdSettingsInvitesRoute
   '/_app/h/$householdId/settings/members': typeof AppHHouseholdIdSettingsMembersRoute
@@ -506,6 +526,8 @@ export interface FileRouteTypes {
     | '/h/$householdId/expenses/recurring'
     | '/h/$householdId/expenses/settings'
     | '/h/$householdId/expenses/tags'
+    | '/h/$householdId/lists/$listId'
+    | '/h/$householdId/lists/archived'
     | '/h/$householdId/settings/danger'
     | '/h/$householdId/settings/invites'
     | '/h/$householdId/settings/members'
@@ -547,6 +569,8 @@ export interface FileRouteTypes {
     | '/h/$householdId/expenses/recurring'
     | '/h/$householdId/expenses/settings'
     | '/h/$householdId/expenses/tags'
+    | '/h/$householdId/lists/$listId'
+    | '/h/$householdId/lists/archived'
     | '/h/$householdId/settings/danger'
     | '/h/$householdId/settings/invites'
     | '/h/$householdId/settings/members'
@@ -597,6 +621,8 @@ export interface FileRouteTypes {
     | '/_app/h/$householdId/expenses/recurring'
     | '/_app/h/$householdId/expenses/settings'
     | '/_app/h/$householdId/expenses/tags'
+    | '/_app/h/$householdId/lists/$listId'
+    | '/_app/h/$householdId/lists/archived'
     | '/_app/h/$householdId/settings/danger'
     | '/_app/h/$householdId/settings/invites'
     | '/_app/h/$householdId/settings/members'
@@ -877,6 +903,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppHHouseholdIdListsIndexRouteImport
       parentRoute: typeof AppHHouseholdIdListsRouteRoute
     }
+    '/_app/h/$householdId/lists/$listId': {
+      id: '/_app/h/$householdId/lists/$listId'
+      path: '/$listId'
+      fullPath: '/h/$householdId/lists/$listId'
+      preLoaderRoute: typeof AppHHouseholdIdListsListIdRouteImport
+      parentRoute: typeof AppHHouseholdIdListsRouteRoute
+    }
+    '/_app/h/$householdId/lists/archived': {
+      id: '/_app/h/$householdId/lists/archived'
+      path: '/archived'
+      fullPath: '/h/$householdId/lists/archived'
+      preLoaderRoute: typeof AppHHouseholdIdListsArchivedRouteImport
+      parentRoute: typeof AppHHouseholdIdListsRouteRoute
+    }
     '/_app/h/$householdId/maintenance/': {
       id: '/_app/h/$householdId/maintenance/'
       path: '/'
@@ -1032,11 +1072,15 @@ const AppHHouseholdIdExpensesRouteRouteWithChildren =
   )
 
 interface AppHHouseholdIdListsRouteRouteChildren {
+  AppHHouseholdIdListsListIdRoute: typeof AppHHouseholdIdListsListIdRoute
+  AppHHouseholdIdListsArchivedRoute: typeof AppHHouseholdIdListsArchivedRoute
   AppHHouseholdIdListsIndexRoute: typeof AppHHouseholdIdListsIndexRoute
 }
 
 const AppHHouseholdIdListsRouteRouteChildren: AppHHouseholdIdListsRouteRouteChildren =
   {
+    AppHHouseholdIdListsListIdRoute: AppHHouseholdIdListsListIdRoute,
+    AppHHouseholdIdListsArchivedRoute: AppHHouseholdIdListsArchivedRoute,
     AppHHouseholdIdListsIndexRoute: AppHHouseholdIdListsIndexRoute,
   }
 

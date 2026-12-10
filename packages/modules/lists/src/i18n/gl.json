@@ -3,6 +3,9 @@
     "module": {
       "name": "Listas",
       "description": "Listas da compra e de tarefas compartidas, tamén sen cobertura"
+    },
+    "defaults": {
+      "shoppingListName": "Compra"
     }
   }
 }

@@ -1,6 +1,11 @@
 import { z } from "zod";
 import { openEnum } from "@fogarr/core/lib/open-enum";
 
+// Esquemas de entrada y salida del módulo «Listas» (docs/spec/03-listas.md, apartados 4 y
+// 5.2). Los servicios devuelven ESTOS tipos, nunca filas: la API, las páginas web y la
+// aplicación ven el mismo modelo. Las entradas son laxas en longitudes (los límites reales y
+// su código de error los aplica el servicio) y estrictas en forma.
+
 /** docs/spec/03-listas.md, apartado 4.1. */
 export const LIST_TYPES = ["SHOPPING", "TODO", "PACKING", "WISHLIST", "GENERIC"] as const;
 export type ListType = (typeof LIST_TYPES)[number];
@@ -8,7 +13,29 @@ export type ListType = (typeof LIST_TYPES)[number];
 export const LIST_VISIBILITIES = ["HOUSEHOLD", "RESTRICTED", "PRIVATE"] as const;
 export type ListVisibility = (typeof LIST_VISIBILITIES)[number];
 
-/** Resumen de una lista (el que pinta el índice `/lists`). */
+/** Límites de texto (RF-LIS-01, RF-LIS-07, RF-LIS-08, RF-LIS-09). */
+export const LIST_NAME_MAX = 60;
+export const LIST_DESCRIPTION_MAX = 200;
+export const ITEM_NAME_MAX = 120;
+export const ITEM_UNIT_MAX = 20;
+export const ITEM_NOTE_MAX = 500;
+
+/** Límites del apartado 10. */
+export const MAX_ACTIVE_LISTS = 200;
+export const MAX_ITEMS_PER_LIST = 500;
+/** Como mucho tantos identificadores en una reordenación. */
+export const MAX_ORDER_IDS = 1000;
+
+const idSchema = z.string().min(1).max(64);
+
+// ---------------------------------------------------------------------------------------
+// Salidas
+
+/**
+ * Resumen de una lista (RF-LIS-05 CA1), el que pinta el índice `/lists`. `itemCount`,
+ * `checkedCount` y `myPendingCount` (pendientes asignados a quien consulta) los calcula el
+ * servidor.
+ */
 export const listSummarySchema = z.object({
   id: z.string(),
   type: openEnum(LIST_TYPES),
@@ -20,8 +47,156 @@ export const listSummarySchema = z.object({
   archivedAt: z.string().nullable(),
   itemCount: z.number().int(),
   checkedCount: z.number().int(),
+  /** @since 17 */
+  description: z.string().nullable(),
+  /** @since 17 Solo en las privadas: su propietario (que es quien consulta). */
+  ownerMemberId: z.string().nullable(),
+  /** @since 17 */
+  createdByMemberId: z.string().nullable(),
+  /** @since 17 Elementos pendientes asignados al miembro que consulta. */
+  myPendingCount: z.number().int(),
+  /** @since 17 Se incrementa con cada cambio de la lista o de sus elementos. */
+  revision: z.number().int(),
+  /** @since 17 Miembros con elementos pendientes asignados (los avatares de la tarjeta). */
+  pendingAssigneeIds: z.array(z.string()),
+  /** @since 17 */
+  createdAt: z.string(),
+  /** @since 17 */
+  updatedAt: z.string(),
 });
 export type ListSummary = z.infer<typeof listSummarySchema>;
 
-// TODO(lists): esquemas de elementos, secciones e instantánea de lista, y entradas de
-// creación con `id` generado en el cliente (docs/spec/03-listas.md, apartados 4 y 5.2).
+/** Una lista con todos sus campos: lo que devuelven el alta, la edición, archivar y restaurar. */
+export const listSchema = listSummarySchema;
+export type List = z.infer<typeof listSchema>;
+
+/** Un elemento de lista (apartado 4.3). `quantity` es texto decimal («1.5»), nunca un número. */
+export const listItemSchema = z.object({
+  id: z.string(),
+  listId: z.string(),
+  name: z.string(),
+  quantity: z.string().nullable(),
+  unit: z.string().nullable(),
+  note: z.string().nullable(),
+  aisleKey: z.string().nullable(),
+  isChecked: z.boolean(),
+  checkedByMemberId: z.string().nullable(),
+  checkedAt: z.string().nullable(),
+  assignedToMemberId: z.string().nullable(),
+  sortOrder: z.number().int(),
+  createdByMemberId: z.string().nullable(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+export type ListItem = z.infer<typeof listItemSchema>;
+
+/** Sección definida por el usuario (v1, RF-LIS-24): hoy la instantánea la trae siempre vacía. */
+export const listSectionSchema = z.object({ id: z.string(), name: z.string(), sortOrder: z.number().int() });
+
+/** Instantánea de una lista (`lists.get`): todo lo que pinta el detalle, con su `revision`. */
+export const listSnapshotSchema = z.object({
+  list: listSchema,
+  items: z.array(listItemSchema),
+  sections: z.array(listSectionSchema),
+  revision: z.number().int(),
+});
+export type ListSnapshot = z.infer<typeof listSnapshotSchema>;
+
+/** Pasillo del vocabulario efectivo del hogar (`aisles.list`). La etiqueta de los de sistema se traduce con `lists.aisle.<key>`. */
+export const aisleSchema = z.object({
+  key: z.string(),
+  /** Solo en los pasillos propios del hogar (v1); `null` en los de sistema. */
+  label: z.string().nullable(),
+  emoji: z.string().nullable(),
+  sortOrder: z.number().int(),
+  isSystem: z.boolean(),
+  isHidden: z.boolean(),
+});
+export type Aisle = z.infer<typeof aisleSchema>;
+
+export const itemResultSchema = z.object({ item: listItemSchema, revision: z.number().int() });
+export type ItemResult = z.infer<typeof itemResultSchema>;
+
+export const itemCheckResultSchema = z.object({ changed: z.boolean(), isChecked: z.boolean(), revision: z.number().int() });
+export type ItemCheckResult = z.infer<typeof itemCheckResultSchema>;
+
+export const itemDeletedSchema = z.object({ deleted: z.boolean(), revision: z.number().int() });
+export const listDeletedSchema = z.object({ deleted: z.boolean() });
+export const listsReorderedSchema = z.object({ reordered: z.number().int() });
+export const itemsReorderedSchema = z.object({ reordered: z.number().int(), revision: z.number().int() });
+export const clearCheckedSchema = z.object({ cleared: z.number().int(), revision: z.number().int() });
+export const resetListSchema = z.object({ reset: z.number().int(), revision: z.number().int() });
+
+// ---------------------------------------------------------------------------------------
+// Entradas
+
+/** Filtros del índice (RF-LIS-05 CA3). `cursor` y `limit` se aceptan y no paginan: la colección es pequeña. */
+export const listListInputSchema = z.object({
+  /** @since 17 */
+  type: z.enum(LIST_TYPES).optional(),
+  /** @since 17 `true`: solo las archivadas; si no, solo las activas. */
+  archived: z.enum(["true", "false"]).optional(),
+});
+export type ListListInput = z.infer<typeof listListInputSchema>;
+
+/** Visibilidades que se pueden pedir hoy (`RESTRICTED` es v1, RF-LIS-26). */
+const visibilityInputSchema = z.enum(["HOUSEHOLD", "PRIVATE"]);
+
+export const listCreateInputSchema = z.object({
+  name: z.string().max(1000),
+  type: z.enum(LIST_TYPES).optional(),
+  description: z.string().max(10_000).nullable().optional(),
+  icon: z.string().max(64).nullable().optional(),
+  color: z.string().max(32).nullable().optional(),
+  visibility: visibilityInputSchema.optional(),
+});
+export type ListCreateInput = z.infer<typeof listCreateInputSchema>;
+
+/** Edición de una lista (RF-LIS-03 CA1). `type` se rechaza con 422 `LIST_TYPE_IMMUTABLE` (RF-LIS-01 CA4). */
+export const listUpdateInputSchema = z.object({
+  name: z.string().max(1000).optional(),
+  description: z.string().max(10_000).nullable().optional(),
+  icon: z.string().max(64).nullable().optional(),
+  color: z.string().max(32).nullable().optional(),
+  visibility: visibilityInputSchema.optional(),
+  type: z.string().max(32).optional(),
+});
+export type ListUpdateInput = z.infer<typeof listUpdateInputSchema>;
+
+export const orderInputSchema = z.object({ order: z.array(idSchema).max(MAX_ORDER_IDS) });
+export type OrderInput = z.infer<typeof orderInputSchema>;
+
+/** Cantidad: texto decimal («1,5» o «1.5») o número (RF-LIS-08 CA1). */
+const quantityInputSchema = z.union([z.string().max(32), z.number()]).nullable();
+
+/**
+ * Alta de un elemento (RF-LIS-07). `id` es un cuid2 generado por el cliente (CA5). Sin
+ * `aisleKey` el servidor lo autoasigna; con `null` o `""` queda sin pasillo (RF-LIS-14 CA1).
+ */
+export const itemCreateInputSchema = z.object({
+  id: idSchema.optional(),
+  name: z.string().max(1000),
+  quantity: quantityInputSchema.optional(),
+  unit: z.string().max(200).nullable().optional(),
+  note: z.string().max(10_000).nullable().optional(),
+  aisleKey: z.string().max(200).nullable().optional(),
+  assignedToMemberId: idSchema.nullable().optional(),
+});
+export type ItemCreateInput = z.infer<typeof itemCreateInputSchema>;
+
+/** Edición de un elemento (RF-LIS-09 CA1): solo cambia lo que viene; `null` borra el campo. */
+export const itemUpdateInputSchema = itemCreateInputSchema.omit({ id: true }).partial();
+export type ItemUpdateInput = z.infer<typeof itemUpdateInputSchema>;
+
+// ---------------------------------------------------------------------------------------
+// Eventos (apartado 9.1)
+
+export const listCreatedEventSchema = z.object({ listId: z.string(), type: z.string(), visibility: z.string() });
+export const listUpdatedEventSchema = z.object({ listId: z.string(), fields: z.array(z.string()) });
+export const listRefEventSchema = z.object({ listId: z.string() });
+export const listDeletedEventSchema = z.object({ listId: z.string(), name: z.string(), itemCount: z.number().int() });
+export const listCheckedClearedEventSchema = z.object({ listId: z.string(), cleared: z.number().int() });
+export const listResetEventSchema = z.object({ listId: z.string(), reset: z.number().int(), source: z.enum(["manual", "recurrence"]) });
+export const itemRefEventSchema = z.object({ listId: z.string(), itemId: z.string() });
+export const itemCheckedEventSchema = z.object({ listId: z.string(), itemId: z.string(), memberId: z.string() });
+export const itemAssignedEventSchema = z.object({ listId: z.string(), itemId: z.string(), assignedToMemberId: z.string().nullable() });

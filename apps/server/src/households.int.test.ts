@@ -244,7 +244,17 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
       settlements: await db.selectFrom("expenses_settlement").select(["id", "fromMemberId", "toMemberId", "amountCents", "date", "method", "status", "note", "updatedAt"]).where("householdId", "=", householdId).orderBy("id").execute(),
       settings: await db.selectFrom("core_household_module").select(["moduleId", "settings"]).where("householdId", "=", householdId).orderBy("moduleId").execute(),
     };
-    return JSON.stringify({ household: await householdRow(householdId), members, modules: await moduleRows(householdId), invites, attachments, links, expenses });
+    // Listas: listas y elementos, con su orden, su revisión y su estado.
+    const lists = {
+      lists: await db.selectFrom("lists_list").select(["id", "name", "type", "visibility", "ownerMemberId", "sortOrder", "revision", "archivedAt", "updatedAt"]).where("householdId", "=", householdId).orderBy("id").execute(),
+      items: await db
+        .selectFrom("lists_item")
+        .select(["id", "listId", "name", "quantity", "unit", "note", "aisleKey", "isChecked", "assignedToMemberId", "sortOrder", "updatedAt"])
+        .where("householdId", "=", householdId)
+        .orderBy("id")
+        .execute(),
+    };
+    return JSON.stringify({ household: await householdRow(householdId), members, modules: await moduleRows(householdId), invites, attachments, links, expenses, lists });
   }
 
   // Ana: administradora de la instancia y OWNER de «Casa A». Berta: OWNER de «Casa B».
@@ -267,6 +277,8 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
   const notificationA = createId();
   /** Un gasto, una categoría personalizada (con otra de destino), una etiqueta y un pago pendiente REALES de Casa A: las rutas de Gastos se recorren con ellos. */
   const expensesA = { expense: "", category: "", otherCategory: "", tag: "", settlement: "", scan: createId(), series: "" };
+  /** Datos reales de Listas en Casa A: una lista con dos elementos (uno marcado). */
+  const listsA = { list: "", item: "", other: "" };
 
   beforeAll(async () => {
     database = await useFreshDatabase("fogarr_households");
@@ -368,6 +380,17 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
     expect(settlement.status, settlement.text).toBe(201);
     expensesA.settlement = String(settlement.json?.["id"]);
 
+    // Listas en Casa A, creadas por la API: una lista del hogar con un elemento marcado y otro pendiente.
+    const list = await ana.send("POST", H(casaA, "/lists/lists"), { name: "Compra de Casa A" });
+    expect(list.status, list.text).toBe(201);
+    listsA.list = String(list.json?.["id"]);
+    for (const [slot, name] of [["item", "Leche de Casa A"], ["other", "Pan de Casa A"]] as const) {
+      const item = await ana.send("POST", H(casaA, `/lists/lists/${listsA.list}/items`), { name, assignedToMemberId: members.carlos });
+      expect(item.status, item.text).toBe(201);
+      listsA[slot] = String((item.json?.["item"] as { id?: string } | undefined)?.id);
+    }
+    expect((await ana.send("POST", H(casaA, `/lists/lists/${listsA.list}/items/${listsA.other}/check`))).status).toBe(200);
+
     // Una notificación de Ana en Casa A, para que las rutas de la bandeja apunten a algo real.
     await integrationDb()
       .insertInto("core_notification")
@@ -407,6 +430,8 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
         .replace("{settlementId}", expensesA.settlement)
         .replace("{scanId}", expensesA.scan)
         .replace("{seriesId}", expensesA.series)
+        .replace("{listId}", listsA.list)
+        .replace("{itemId}", listsA.item)
         .replace(/\{[A-Za-z]+\}/g, "x") + (queries[procedure.name]?.() ?? "");
 
     /** Parámetros de consulta VÁLIDOS de las lecturas que los exigen (apuntan a datos reales de Casa A). */
@@ -470,6 +495,25 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
       "expenses.recurring.end": {},
       // Importación: un lote que un miembro de Casa A vería aceptado.
       "expenses.imports.create": { rows: [{ date: "2024-01-05", amountCents: 999, description: "Intruso" }] },
+      // Listas: lo que un miembro de Casa A vería aceptado.
+      "lists.lists.create": { name: "Intrusa" },
+      get "lists.lists.reorder"() {
+        return { order: [listsA.list] };
+      },
+      "lists.lists.update": { name: "Intrusa", visibility: "PRIVATE" },
+      "lists.lists.delete": {},
+      "lists.lists.archive": {},
+      "lists.lists.restore": {},
+      "lists.lists.clearChecked": {},
+      "lists.lists.reset": {},
+      "lists.items.create": { name: "Intruso", quantity: "2" },
+      "lists.items.update": { name: "Intruso", note: "de fuera" },
+      "lists.items.delete": {},
+      "lists.items.check": {},
+      "lists.items.uncheck": {},
+      get "lists.items.reorder"() {
+        return { order: [listsA.other, listsA.item] };
+      },
     };
 
     it("el contrato tiene rutas de hogar del núcleo y de todos los módulos", () => {
@@ -477,9 +521,9 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
       expect(new Set(householdRoutes.map((procedure) => procedure.name.split(".")[0]))).toEqual(
         new Set(["core", ...registry.descriptors.map((descriptor) => descriptor.id)]),
       );
-      // Toda escritura de hogar del núcleo y de Gastos tiene su cuerpo válido en esta prueba.
+      // Toda escritura de hogar del núcleo, de Gastos y de Listas tiene su cuerpo válido en esta prueba.
       for (const procedure of householdRoutes) {
-        if (/^(core|expenses)\./.test(procedure.name) && procedure.method !== "GET") expect(validBodies, procedure.name).toHaveProperty(procedure.name);
+        if (/^(core|expenses|lists)\./.test(procedure.name) && procedure.method !== "GET") expect(validBodies, procedure.name).toHaveProperty(procedure.name);
       }
     });
 

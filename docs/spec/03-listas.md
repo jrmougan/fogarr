@@ -125,6 +125,7 @@ Un miembro crea una lista con `name` (1–60 caracteres tras `trim`), `type` (po
 **RF-LIS-06 · Lista predeterminada al activar el módulo** — MVP — NUEVO
 Al activar el módulo en un hogar sin listas (`lifecycle.onEnable`) se crea una lista `SHOPPING` llamada con la clave `lists.defaults.shoppingListName` traducida al idioma del hogar.
 - CA1: idempotente: desactivar y reactivar no crea una segunda lista.
+- CA2 (precisión): «sin listas» cuenta también las archivadas y las privadas de cualquiera; el nombre sale del fichero de textos del módulo en el idioma del hogar, con `es` de reserva. El núcleo solo llama a `onEnable` cuando alguien **activa** el módulo en los ajustes del hogar: un hogar recién creado (que ya nace con el módulo activo) empieza sin listas hasta que el núcleo ejecute los ganchos también al crear el hogar.
 
 ### 3.2 Elementos
 
@@ -174,7 +175,7 @@ Pone `isChecked = false` en todos los elementos de la lista. Es la acción por d
 Solo en listas `SHOPPING`. Vocabulario de sistema de 9 pasillos con el orden de killbill (apartado 4.6).
 - CA1: al crear, si la petición **no** trae `aisleKey`, se autoasigna a partir del nombre; si trae `null` o `""` queda sin pasillo sin autoasignar; clave fuera del vocabulario → 422 `INVALID_AISLE` [KB, RN-12].
 - CA2: regla de autoasignación [KB, RN-13]: nombre normalizado (minúsculas, sin tildes); gana la palabra clave **más larga**; a igual longitud, la primera según el orden de la tabla; sin coincidencia queda `null` (nunca se fuerza `other`). «Tomate frito» → despensa.
-- CA3 (cambio, NUEVO): la coincidencia es por **palabra completa o prefijo de palabra**, no por subcadena. «Empanada» ya no cae en panadería por contener «pan»; «tomates» sí coincide con «tomate». Se portan los tests de `aisles.test.ts` y se añaden los falsos positivos conocidos (`te`, `sal`, `pan`, `ajo`, `gel`, `cola`, `pera`, `polo`).
+- CA3 (cambio, NUEVO): la coincidencia es por **palabra completa o prefijo de palabra**, no por subcadena. «Empanada» ya no cae en panadería por contener «pan»; «tomates» sí coincide con «tomate». Se portan los tests de `aisles.test.ts` y se añaden los falsos positivos conocidos (`te`, `sal`, `pan`, `ajo`, `gel`, `cola`, `pera`, `polo`). Precisión: una palabra del nombre casa con una palabra clave si es igual, si es su plural (`+s`, `+es`) o, solo para palabras clave de 5 letras o más, si empieza por ella («tomatera» → «tomate»); las palabras clave de varias palabras casan con palabras seguidas.
 - CA4: al editar el nombre **no** se recalcula el pasillo [KB, RN-14], salvo que el pasillo actual sea `null`, en cuyo caso se intenta autoasignar (NUEVO).
 - CA5: la vista agrupa por pasillo en el orden del vocabulario, con «Sin pasillo» al final; las cabeceras solo se muestran si hay más de un grupo o si el único grupo tiene pasillo [KB].
 - CA6: las palabras clave existen para `es`; para `gl` y `en` se entregan en v1. Se prueban las palabras clave de todos los idiomas a la vez, con independencia del idioma del usuario.
@@ -398,7 +399,7 @@ enum ListRecurrenceUnit { DAY WEEK MONTH                         @@map("lists_re
 
 ### 4.6 Pasillos
 
-**Vocabulario de sistema** (en código, `domain/aisles.ts`; no es tabla). Las claves pasan a inglés por convención; la etiqueta se traduce con `lists.aisle.<key>`; las palabras clave viven en `domain/aisle-keywords.{es,gl,en}.ts` (las de `es` se copian tal cual de `src/lib/aisles.ts` de killbill).
+**Vocabulario de sistema** (en código, `domain/aisles.ts`; no es tabla). Las claves pasan a inglés por convención; la etiqueta se traduce con `lists.aisle.<key>`; las palabras clave viven en `domain/aisle-keywords.{es,gl,en}.ts` (las de `es` se copian tal cual de `src/lib/aisles.ts` de killbill). *Pendiente de confirmar:* la lista de killbill no estaba disponible al implementar el MVP; `aisle-keywords.es.ts` se escribió de nuevo y hay que contrastarla con la de killbill antes de migrar.
 
 | Clave en fogarr | Clave en killbill | Etiqueta (es) | Emoji | Orden |
 |---|---|---|---|---|
@@ -487,7 +488,7 @@ Lógica pura en `packages/modules/lists/src/domain/`: `list-types.ts` (capacidad
 
 Prefijo: `/api/v1/households/{householdId}/lists`. Siguiendo la convención `<moduleId>/<recurso-plural>`, la colección de listas es `/lists/lists`. Nombre de procedimiento: `contract.lists.<recurso>.<acción>` (es también el `operationId` de OpenAPI y la clave de consulta). Todos llevan `module: "lists"`; toda entrada incluye `householdId` además de lo indicado.
 
-Formato (`05-clientes-y-api.md`, apartado 2.2): **sin envoltorio `{ data }`**. Un recurso o el resultado de una acción se devuelven directamente; una colección, como `{ items, nextCursor }` (`pageOf(schema)`; las colecciones de este módulo son pequeñas y devuelven `nextCursor: null`). Los enumerados de salida (`type`, `visibility`, `mode`, `unit`) se declaran con `openEnum`: un cliente antiguo que reciba un tipo de lista que no conoce la trata como `GENERIC` y de solo lectura. `since`: los procedimientos MVP nacen con `since: 1`; los de v1 llevarán la revisión de la API en la que se publiquen, y los clientes los comprueban con `useServerSupports` antes de ofrecerlos.
+Formato (`05-clientes-y-api.md`, apartado 2.2): **sin envoltorio `{ data }`**. Un recurso o el resultado de una acción se devuelven directamente; una colección, como `{ items, nextCursor }` (`pageOf(schema)`; las colecciones de este módulo son pequeñas y devuelven `nextCursor: null`). Los enumerados de salida (`type`, `visibility`, `mode`, `unit`) se declaran con `openEnum`: un cliente antiguo que reciba un tipo de lista que no conoce la trata como `GENERIC` y de solo lectura. `since`: los procedimientos MVP nacen con la revisión en que se publican (`lists.lists.list` con `since: 1`, que existía desde el esqueleto; el resto, con `since: 17`); los de v1 llevarán la revisión de la API en la que se publiquen, y los clientes los comprueban con `useServerSupports` antes de ofrecerlos.
 
 | Procedimiento (`contract.lists.`) | Método y ruta (tras el prefijo) | Permiso | Entrada | Salida | `offline` | Prioridad |
 |---|---|---|---|---|---|---|
@@ -530,8 +531,11 @@ Códigos de error propios, declarados con `.errors()` en cada procedimiento (ade
 | 409 | `ID_CONFLICT` | El `id` de cliente ya existe y no corresponde a la misma alta (regla de implementación 3) |
 | 422 | `INVALID_AISLE`, `NOTHING_TO_UPDATE`, `LIST_TYPE_IMMUTABLE`, `FIELD_NOT_ALLOWED_FOR_TYPE`, `ASSIGNEE_NOT_ALLOWED` | Validación |
 | 422 | `LIST_LIMIT_REACHED`, `ITEM_LIMIT_REACHED` | Límites del apartado 10 |
+| 422 | `INVALID_ID` | El `id` de cliente de `items.create` no es un cuid2 (regla de implementación 3) |
 
 Un cuerpo JSON mal formado devuelve 400 (en killbill devolvía 500).
+
+Precisiones: `lists.list` acepta `cursor` y `limit` (los declara desde la revisión 1) y los ignora: devuelve todas las listas que el miembro ve. Un campo no válido de `name`, `description`, `icon`, `color`, `quantity`, `unit` o `note` responde 422 `VALIDATION_ERROR` con el campo en `data.field`. Pedir `RESTRICTED` (v1) al crear o editar responde 400. Cambiar la visibilidad sin poder hacerlo (RF-LIS-02 CA2) responde 403 `FORBIDDEN`. Asignar al crear exige además `lists.item.update`.
 
 Reglas de implementación:
 
@@ -709,7 +713,7 @@ Matriz resultante:
 Reglas adicionales:
 
 1. **La visibilidad se evalúa después del permiso** y no depende del rol: `canAccessList(member, list)` devuelve `true` si `HOUSEHOLD`; si `PRIVATE`, solo para `ownerMemberId`; si `RESTRICTED`, para los miembros de `lists_list_member` y el creador.
-2. Un miembro LIMITED puede añadir y marcar, pero no editar ni borrar, ni siquiera lo que él mismo añadió (decisión abierta, pregunta 4).
+2. Un miembro LIMITED puede añadir y marcar (también «Desmarcar todo»), pero no editar, asignar ni borrar, ni siquiera lo que él mismo añadió (pregunta 4, resuelta).
 3. `GUEST` no accede a las listas, igual que en killbill [KB, RN-04].
 4. Los miembros sin cuenta no actúan, pero pueden ser asignados.
 5. Las claves de API, las herramientas MCP y los dispositivos emparejados de la aplicación actúan con los permisos y la visibilidad del miembro al que pertenecen; los servicios no distinguen por dónde entró la llamada (`resolveActor`, `05-clientes-y-api.md`, apartado 4.6).
@@ -778,7 +782,7 @@ Sin proveedor propio: las tareas con fecha ya aparecen en el calendario por ser 
 | Evento | Payload | `audit` | Cuándo |
 |---|---|---|---|
 | `lists.list.created` | `{ listId, type, visibility }` | sí | Alta de lista |
-| `lists.list.updated` | `{ listId, fields: string[] }` | no | Cambio de nombre, visibilidad, etc. |
+| `lists.list.updated` | `{ listId, fields: string[] }` | sí, con `changes` | Cambio de nombre, descripción, icono, color o visibilidad |
 | `lists.list.archived` / `lists.list.restored` | `{ listId }` | sí | |
 | `lists.list.deleted` | `{ listId, name, itemCount }` | sí | |
 | `lists.list.checkedCleared` | `{ listId, cleared }` | sí | «Vaciar marcados» |
@@ -791,7 +795,7 @@ Sin proveedor propio: las tareas con fecha ya aparecen en el calendario por ser 
 | `lists.recurrence.executed` | `{ listId, mode, affected }` | sí | Ejecución de una recurrencia |
 | `lists.template.created` / `lists.template.deleted` | `{ templateId }` | no | |
 
-Criterios: los eventos por elemento no se auditan para no inundar la actividad del hogar (una compra son decenas de marcados). Las listas `PRIVATE` y `RESTRICTED` **no emiten eventos auditados** (la actividad es visible para todo el hogar); si el núcleo ofrece más adelante auditoría con visibilidad, se revisará.
+Criterios: los eventos por elemento no se auditan para no inundar la actividad del hogar (una compra son decenas de marcados). Las listas `PRIVATE` y `RESTRICTED` **no emiten eventos auditados** (la actividad es visible para todo el hogar); si el núcleo ofrece más adelante auditoría con visibilidad, se revisará. Cómo: el servidor emite con `emit(..., { audit: false })` (opción del núcleo que omite la entrada de actividad de esa emisión) cuando la lista, DESPUÉS del cambio, no la ve todo el hogar; los suscriptores, si los hay, reciben el evento igual. Pasar una lista del hogar a privada no se anota, y lo anotado mientras era del hogar se queda (con su nombre de entonces): la actividad no se reescribe.
 
 ### 9.2 Consumidos
 
@@ -829,11 +833,11 @@ Criterios: los eventos por elemento no se auditan para no inundar la actividad d
 
 ## 11. Preguntas abiertas para el usuario
 
-1. **Alcance de tipos en el MVP.** La propuesta abre los cinco tipos desde el MVP porque comparten modelo; lo específico de cada uno (fechas, secciones, campos de deseo) llega en v1. ¿Prefieres un MVP solo con la lista de la compra, idéntico a killbill?
+1. **Alcance de tipos en el MVP.** *Resuelta (2026-12-10):* los cinco tipos desde el MVP; lo propio de cada tipo llega en v1. Texto original: la propuesta abre los cinco tipos desde el MVP porque comparten modelo; lo específico de cada uno (fechas, secciones, campos de deseo) llega en v1. ¿Prefieres un MVP solo con la lista de la compra, idéntico a killbill?
 2. **Uso sin conexión: ¿cuándo?** *Sin objeto (`0008`, punto 6):* killbill no se apaga hasta el final de la fase 4, cuando la aplicación ya tiene Listas con réplica sin conexión, así que no hay un periodo de compra con la web de fogarr en el móvil. El uso sin conexión sigue existiendo solo en la aplicación.
-3. **Listas personales de killbill.** Se migran a tu hogar «Personal», no como listas privadas dentro de la casa. ¿Usas hoy listas personales? Si prefieres verlas junto a las de casa, se pueden migrar como `PRIVATE` en el hogar `HOME`.
-4. **Menores (rol LIMITED).** Propuesta: pueden añadir y marcar, pero no editar ni borrar. ¿Deberían poder editar o borrar al menos lo que ellos mismos añadieron?
-5. **Listas privadas frente a administradores.** Propuesta: nadie más las ve, ni siquiera el OWNER. ¿De acuerdo, o el OWNER debe poder verlas?
+3. **Listas personales de killbill.** *Resuelta (2026-12-10):* el mantenedor no tiene listas personales en killbill; se mantiene el valor por defecto (si las hubiera, al hogar «Personal»). Texto original: se migran a tu hogar «Personal», no como listas privadas dentro de la casa. ¿Usas hoy listas personales? Si prefieres verlas junto a las de casa, se pueden migrar como `PRIVATE` en el hogar `HOME`.
+4. **Menores (rol LIMITED).** *Resuelta (2026-12-10):* LIMITED solo añade y marca; no edita ni borra nada, tampoco lo suyo. Texto original: propuesta: pueden añadir y marcar, pero no editar ni borrar. ¿Deberían poder editar o borrar al menos lo que ellos mismos añadieron?
+5. **Listas privadas frente a administradores.** *Resuelta (2026-12-10):* una lista privada no la ve nadie más, tampoco el OWNER. Texto original: propuesta: nadie más las ve, ni siquiera el OWNER. ¿De acuerdo, o el OWNER debe poder verlas?
 6. **Exportación del hogar.** ¿La exportación completa del OWNER debe incluir las listas privadas de otros miembros (portabilidad total) o excluirlas (privacidad)?
 7. **Listas de tareas frente a Mantenimiento y recordatorios.** Propuesta de frontera: Listas = tareas puntuales marcables; Mantenimiento = tareas periódicas sobre elementos de la casa con historial; recordatorios del núcleo = avisos sueltos. ¿Te encaja, o esperabas un único gestor de tareas del hogar?
 8. **Sugerir marcados a partir del ticket (RF-LIS-35).** Respeta el principio de que la lista no genera gastos (es el ticket el que marca la lista), pero acopla ligeramente los dos módulos por evento. ¿Interesa para v1 o se deja en futuro?

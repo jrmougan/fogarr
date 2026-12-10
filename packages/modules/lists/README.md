@@ -15,22 +15,24 @@ Listas de la compra y de tareas compartidas, también sin cobertura.
 | Aplicación (manifiesto, pantallas, componentes, widgets) | `apps/mobile/src/modules/lists/` | Solo la aplicación |
 | Tablas (migraciones SQL) | `apps/server/migrations/lists/` | Solo el servidor |
 
-## Estado actual (esqueleto)
+## Estado actual (MVP de servidor y web)
 
-- Descriptor real: identidad, navegación, permisos, entidades, eventos, widgets y nivel sin conexión.
-- Una ruta de ejemplo en el contrato (`contract.lists.lists.list`), implementada en el servidor y consumida por el *hook* `useLists`.
-- Una regla pura con sus tests en `src/domain/progress.ts`.
-- Una pantalla provisional en la web y otra en la aplicación.
-- Esquema inicial mínimo (`apps/server/migrations/lists/0001_init.sql`), con su repositorio Kysely en `apps/server/src/modules/lists/server/*.repo.ts`; el resto de tablas está marcado como `TODO` en esa migración.
+Propuesta: [`docs/cambios/2026-12-10-listas.md`](../../../docs/cambios/2026-12-10-listas.md).
+
+- **Dominio** (`src/domain/`, puro y con pruebas): capacidades por tipo (`list-types.ts`), pasillos y autoasignación (`aisles.ts`, `aisle-keywords.es.ts`), captura rápida (`quick-add.ts`), cantidad decimal (`quantity.ts`), orden, agrupación y «Lo mío» (`ordering.ts`), visibilidad (`visibility.ts`) y duplicados (`normalize.ts`).
+- **Contrato** (revisión 17): listas (`lists.lists.*`), elementos (`lists.items.*`) y pasillos (`lists.aisles.list`). Los de elementos y reordenar listas son `offline: true`.
+- **Servidor** (`apps/server/src/modules/lists/server/`): `access.ts` es el ÚNICO sitio que aplica visibilidad y archivado (una privada ajena responde el mismo 404 que una inexistente, sea cual sea el rol) y bloquea la lista en cada escritura; `lists.service.ts` e `items.service.ts`; resolutores con visibilidad; `onEnable` (lista «Compra»); consumidor de `core.member.left` (`on-member-left.ts`). De una lista privada no se anota actividad (`emit` con `audit: false`).
+- **Web**: índice, detalle, archivadas y widget `lists.overview`. Sin tiempo real: sondeo de la instantánea cada 10 s con la pestaña visible y al recuperar el foco.
+- **Hooks** (`src/client/use-lists.ts`): lecturas y escrituras, con marcado, alta y reordenación optimistas.
+- Esquema: el de `apps/server/migrations/lists/0001_init.sql` (listas y elementos) y sus políticas RLS (`0002`); el resto de tablas es v1.
 
 ## Siguientes pasos
 
 El orden de trabajo es siempre: dominio con tests → esquemas y contrato → servicios y API con pruebas de integración → *hooks* compartidos → pantallas web → pantallas de la aplicación → herramientas MCP.
 
-1. Portar de killbill la lógica pura de listas y pasillos a `src/domain/` con sus tests.
-2. Completar el contrato (elementos, reordenar, marcar con operaciones de intención `offline: true`) y los esquemas con `id` generado en el cliente.
-3. Completar el esquema: miembros de lista, secciones, pasillos, plantillas, recurrencia e historial. Cada bloque de tablas es una migración nueva: crear `apps/server/migrations/lists/NNNN_<descripcion>.sql` (SQL plano, con sus `CHECK`, índices y claves ajenas compuestas `(householdId, <id>)`), aplicarla con `pnpm db:migrate`, regenerar los tipos con `pnpm db:types`, clasificar cada tabla en `apps/server/src/core/db/tables.ts` y declararla en `tables` del manifiesto de servidor.
-4. Servicios con `recordChange` y `SyncProvider` (nivel `replica`), tiempo real y herramientas MCP (estas últimas son v1: `docs/spec/03-listas.md`, RF-LIS-31).
-5. Réplica local en la aplicación (`apps/mobile/src/modules/lists/replica/`) y pantallas web y de la aplicación (modo compra).
+1. Pantallas de la aplicación y réplica sin conexión (`SyncProvider`, `recordChange`, `apps/mobile/src/modules/lists/replica/`) cuando el núcleo tenga `/sync`.
+2. Tiempo real (tema `lists.list.<listId>`) cuando el núcleo lo ofrezca; hasta entonces, sondeo.
+3. v1: miembros de lista (`RESTRICTED`), secciones, pasillos por hogar, plantillas, recurrencia, historial y sugerencias, modo compra, búsqueda, notificaciones y MCP. Cada bloque de tablas es una migración nueva (`apps/server/migrations/lists/NNNN_<descripcion>.sql`, con sus `CHECK`, índices, claves ajenas compuestas y política RLS), seguida de `pnpm db:migrate` y `pnpm db:types`.
+4. Contrastar `aisle-keywords.es.ts` con la lista de killbill (pendiente de confirmar).
 
 Un módulo no se da por terminado solo con la web: contrato + servidor + web + pantallas de la aplicación marcadas `web + app` + textos en `es`.

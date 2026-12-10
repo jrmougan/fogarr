@@ -198,20 +198,23 @@ describe.skipIf(!integrationDatabaseAvailable())("eventos del núcleo y activida
       "core.invite.revoked",
       "core.module.disabled",
       "core.module.enabled",
+      // Al activar Listas en un hogar sin listas, el módulo crea «Compra» (RF-LIS-06).
+      "lists.list.created",
       "core.member.left",
       "core.household.statusChanged",
       "core.household.statusChanged",
     ]);
     // Quien se une por invitación es su propio actor; lo demás lo hizo Ana.
-    expect(rows.map((row) => row.actorMemberId)).toEqual([anaMember, anaMember, anaMember, carlosMember, anaMember, anaMember, anaMember, anaMember, anaMember, anaMember, anaMember]);
+    expect(rows.map((row) => row.actorMemberId)).toEqual([anaMember, anaMember, anaMember, carlosMember, anaMember, anaMember, anaMember, anaMember, anaMember, anaMember, anaMember, anaMember]);
     expect(rows[0]?.changes).toEqual({ name: { from: "Casa A", to: "Casa Azul" }, icon: { from: null, to: "🏠" } });
 
     // La lectura: de lo más reciente a lo más antiguo, con el resumen en el idioma del lector.
-    const page = await activity(ana, casaA, "?limit=11");
+    const page = await activity(ana, casaA, "?limit=12");
     expect(page.items.map((entry) => entry.summary)).toEqual([
       "El hogar pasó de archivado a activo",
       "El hogar pasó de activo a archivado",
       "Antiguo miembro fue expulsado del hogar",
+      "Se creó la lista «Compra»",
       "Se activó el módulo Listas",
       "Se desactivó el módulo Listas",
       "Se revocó una invitación con el rol Miembro",
@@ -228,7 +231,7 @@ describe.skipIf(!integrationDatabaseAvailable())("eventos del núcleo y activida
       actor: { memberId: anaMember, displayName: "Ana" },
       ref: { moduleId: "core", entityType: "household", entityId: casaA },
     });
-    expect(page.items[7]?.actor).toEqual({ memberId: carlosMember, displayName: "Carlos" });
+    expect(page.items[8]?.actor).toEqual({ memberId: carlosMember, displayName: "Carlos" });
     expect(page.nextCursor).not.toBeNull();
     // Un miembro anonimizado deja de aparecer con su nombre TAMBIÉN en el historial: no se guardó.
     expect(JSON.stringify(await rowsOf(casaA))).not.toContain("Abuelo");
@@ -262,8 +265,12 @@ describe.skipIf(!integrationDatabaseAvailable())("eventos del núcleo y activida
       expect(text).not.toContain("@fogarr.test");
       expect(text).not.toMatch(/tokenHash|tokenPrefix|password/i);
     }
-    // Sin suscriptores no hay entregas pendientes: nada del payload queda en otra tabla.
-    expect(await integrationDb().selectFrom("core_event_outbox").selectAll().execute()).toEqual([]);
+    // Las entregas pendientes son solo las de los suscriptores (Listas consume
+    // `core.member.left`, RF-LIS-15 CA5) y tampoco llevan secretos.
+    const outbox = await integrationDb().selectFrom("core_event_outbox").selectAll().execute();
+    expect(new Set(outbox.map((row) => `${row.event}:${row.consumer}`))).toEqual(new Set(outbox.length > 0 ? ["core.member.left:lists"] : []));
+    for (const secret of secrets) expect(JSON.stringify(outbox)).not.toContain(secret);
+    expect(JSON.stringify(outbox)).not.toContain("@fogarr.test");
   });
 
   it("RNF-NUC-01 (actividad): la actividad de un hogar ajeno responde 404, idéntico al de un hogar inexistente, y un cursor ajeno no enseña nada", async () => {
@@ -316,24 +323,25 @@ describe.skipIf(!integrationDatabaseAvailable())("eventos del núcleo y activida
       "core.member.roleChanged",
       "core.member.joined",
     ]);
-    expect((await activity(ana, casaA, "?module=lists")).items).toEqual([]);
-    expect((await activity(ana, casaA, "?module=core&limit=100")).items).toHaveLength(total);
+    // La única de Listas: la lista «Compra» que creó el módulo al activarse (RF-LIS-06).
+    expect((await activity(ana, casaA, "?module=lists")).items.map((entry) => entry.event)).toEqual(["lists.list.created"]);
+    expect((await activity(ana, casaA, "?module=core&limit=100")).items).toHaveLength(total - 1);
     expect((await ana.get(H(casaA, "/activity?module=inventado"))).status).toBe(400);
   });
 
   it("RF-NUC-58 (actividad), RF-NUC-36 (actividad): la actividad de un módulo desactivado se sigue viendo; la de un módulo sin acceso (`NONE`) no se enseña a ese miembro", async () => {
     const carlosMember = await memberOf(casaA, carlos.id);
-    // Una entrada de «Listas» como la que escribirá el módulo (hoy ningún módulo emite).
+    // Una entrada de «Listas» con una clave de resumen que no tiene texto.
     const entryId = createId();
     await integrationDb()
       .insertInto("core_activity")
-      .values({ id: entryId, householdId: casaA, actorMemberId: anaMember, actorKind: "user", event: "lists.list.created", refModule: "lists", refType: "list", refId: "lista_1", summaryKey: "lists.activity.list.created" })
+      .values({ id: entryId, householdId: casaA, actorMemberId: anaMember, actorKind: "user", event: "lists.list.created", refModule: "lists", refType: "list", refId: "lista_1", summaryKey: "lists.activity.list.inventado" })
       .execute();
     expect((await ana.send("PUT", H(casaA, "/modules/lists"), { enabled: false })).status).toBe(200);
     const visible = await activity(ana, casaA, "?module=lists");
-    expect(visible.items.map((entry) => entry.id)).toEqual([entryId]);
+    expect(visible.items.map((entry) => entry.id)).toContain(entryId);
     // Sin texto para ese evento, el resumen no es la clave cruda.
-    expect(visible.items[0]?.summary).toBe("Actividad registrada");
+    expect(visible.items.find((entry) => entry.id === entryId)?.summary).toBe("Actividad registrada");
 
     await integrationDb().insertInto("core_member_module_access").values({ householdId: casaA, memberId: carlosMember, moduleId: "lists", access: "NONE" }).execute();
     expect((await activity(carlos, casaA, "?limit=100")).items.some((entry) => entry.id === entryId)).toBe(false);
