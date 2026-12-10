@@ -80,7 +80,7 @@ Casos de uso principales:
 
 Formato: identificador · título · prioridad. Debajo, descripción y criterios de aceptación (CA) comprobables.
 
-**Corte del MVP (decisión `docs/decisiones/0008-decisiones-de-alcance.md`, punto 3).** Bajan de MVP a **v1**: «pasar a compartido» (RF-GAS-08), «cerrar para liquidar» (RF-GAS-42) y las herramientas MCP (RF-GAS-58). Se quedan en el MVP la importación de CSV bancario (RF-GAS-53), la exportación (RF-GAS-54) y la analítica (RF-GAS-55). Consecuencias dentro del MVP: (a) un gasto personal no se puede mover a un hogar compartido hasta v1; `expenses_import_tombstone` existe igualmente desde el MVP, porque la migración la rellena (`07-migracion-desde-killbill.md` §4.5) y la importación la consulta (RF-GAS-53 CA2); (b) el núcleo sigue pudiendo pasar un hogar a `SETTLING` (`01-nucleo.md` RF-NUC-25) y RF-GAS-09 sigue bloqueando las escrituras, pero Gastos no crea solo las liquidaciones del plan hasta v1: se declaran a mano (RF-GAS-37); (c) los agentes no tienen herramientas de Gastos hasta v1. Todo lo que este documento dice de hogares `EPHEMERAL` y de miembros `GUEST` queda en suspenso mientras los hogares efímeros con invitados sigan aplazados (`0008`, punto 4; `01-nucleo.md` §3).
+**Corte del MVP (decisión `docs/decisiones/0008-decisiones-de-alcance.md`, punto 3).** Bajan de MVP a **v1**: «pasar a compartido» (RF-GAS-08), «cerrar para liquidar» (RF-GAS-42) y las herramientas MCP (RF-GAS-58). Se quedan en el MVP la importación de CSV bancario (RF-GAS-53), la exportación (RF-GAS-54) y la analítica (RF-GAS-55). Consecuencias dentro del MVP: (a) un gasto personal no se puede mover a un hogar compartido hasta v1; `expenses_import_tombstone` existe igualmente desde el MVP, porque la migración la rellena (`07-migracion-desde-killbill.md` §4.5) y la importación la consulta (RF-GAS-53 CA2); (b) el `OWNER` pasa el hogar a `SETTLING` («Saldando cuentas») y lo devuelve a `ACTIVE` a mano desde los ajustes del hogar (`01-nucleo.md` RF-NUC-25) y RF-GAS-09 bloquea las escrituras, pero Gastos no crea solo las liquidaciones del plan hasta v1 ni consume `core.household.statusChanged`: se declaran a mano (RF-GAS-37); (c) los agentes no tienen herramientas de Gastos hasta v1. Todo lo que este documento dice de hogares `EPHEMERAL` y de miembros `GUEST` queda en suspenso mientras los hogares efímeros con invitados sigan aplazados (`0008`, punto 4; `01-nucleo.md` §3).
 
 ### 3.1 Gastos
 
@@ -1261,7 +1261,7 @@ Ningún payload ni resumen de actividad contiene el contenido de un ticket.
 
 | Evento | Reacción |
 |---|---|
-| `core.household.statusChanged` | A `SETTLING`: crear las liquidaciones del plan (RF-GAS-42). A `ACTIVE`: nada (el trabajo de recurrentes recupera lo atrasado) |
+| `core.household.statusChanged` | **v1** (con RF-GAS-42; en el MVP no se consume). A `SETTLING`: crear las liquidaciones del plan (RF-GAS-42). A `ACTIVE`: nada (el trabajo de recurrentes recupera lo atrasado) |
 | `core.member.joined` | Crear el perfil de reparto con los valores por defecto |
 | `core.member.left` | Notificar a los `ADMIN` si su saldo no es cero; marcar para revisión las series en las que es pagador o participante |
 | `core.module.enabled` (`expenses`) | Asegurar perfiles de reparto de los miembros existentes |

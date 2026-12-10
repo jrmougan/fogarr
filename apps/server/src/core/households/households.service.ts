@@ -217,18 +217,20 @@ export async function updateHousehold(ctx: HouseholdContext, input: HouseholdUpd
 }
 
 /**
- * Archiva o reabre el hogar (RF-NUC-25). El permiso `core.household.archive` es de los pocos
- * que valen en un hogar archivado: si no, no se podría reabrir. El hogar personal siempre
- * está `ACTIVE` (RF-NUC-20). La transición se valida con la fila bloqueada.
+ * Cambia el estado del hogar (RF-NUC-25): archivar, reabrir y pasar a «saldando cuentas»
+ * (`SETTLING`) o volver de él. El permiso `core.household.archive` es de los pocos que valen
+ * en un hogar archivado: si no, no se podría reabrir. El hogar personal siempre está `ACTIVE`
+ * (RF-NUC-20). La transición se valida con la fila bloqueada. `SETTLING` no crea liquidaciones
+ * («cerrar para liquidar», RF-GAS-42, es v1): solo hace que Gastos corte sus escrituras
+ * (RF-GAS-09); el núcleo y los demás módulos siguen igual.
  *
  * Emite `core.household.statusChanged` en la misma transacción.
  *
- * TODO(core/households): aceptar `SETTLING` como destino cuando Gastos lo use y pausar los
- * recordatorios cuando existan.
+ * TODO(core/households): pausar los recordatorios al archivar cuando existan.
  */
 export async function setHouseholdStatus(ctx: HouseholdContext, input: HouseholdSetStatusInput): Promise<void> {
   requirePermission(ctx, "core.household.archive");
-  if (ctx.household.type === "PERSONAL") throw new PolicyError("POLICY_NOT_ALLOWED", "El hogar personal no se puede archivar");
+  if (ctx.household.type === "PERSONAL") throw new PolicyError("POLICY_NOT_ALLOWED", "El hogar personal no cambia de estado");
   await inHouseholdTransaction(ctx, async (tx) => {
     const current = await tx.lock();
     if (!canTransitionStatus(current.status, input.status)) {

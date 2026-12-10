@@ -7,6 +7,7 @@ import type { HouseholdView } from "@/core/household";
 import { Button, Card, SelectField } from "@/ui";
 import { ExpenseForm } from "../components/expense-form";
 import { SettledBalanceNotice } from "../components/settled-balance-notice";
+import { SettlingNotice } from "../components/settling-notice";
 
 /**
  * Alta de un gasto (`/expenses/new`, RF-GAS-01). Al guardar vuelve al inicio del módulo.
@@ -28,6 +29,7 @@ export function ExpenseNewPage({ household, preferPersonal = false, onDone, onHo
   return (
     <div className="flex flex-col gap-4" data-testid="expense-new-page">
       <h1 className="text-xl font-bold">{t("expenses.form.newTitle")}</h1>
+      <SettlingNotice household={household} />
       {targets.length > 1 ? (
         <SelectField
           label={t("expenses.form.household")}
@@ -48,6 +50,7 @@ export function ExpenseEditPage({ household, expenseId, onDone }: { household: H
   return (
     <div className="flex flex-col gap-4" data-testid="expense-edit-page">
       <h1 className="text-xl font-bold">{t("expenses.form.editTitle")}</h1>
+      <SettlingNotice household={household} />
       {expense.isPending ? <p className="text-sm text-muted">{t("common.loading")}</p> : null}
       {expense.isError ? (
         <Card>

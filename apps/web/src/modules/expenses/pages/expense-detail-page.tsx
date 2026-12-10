@@ -1,3 +1,4 @@
+import { SettlingNotice } from "../components/settling-notice";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { useTranslations } from "use-intl";
@@ -69,6 +70,7 @@ export function ExpenseDetailPage({ household, expenseId, onRemoved }: { househo
   return (
     <div className="flex flex-col gap-4" data-testid="expense-detail">
       {back}
+      <SettlingNotice household={household} />
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <h1 className="text-xl font-bold break-words">{data.description}</h1>

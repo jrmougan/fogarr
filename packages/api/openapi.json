@@ -1,7 +1,7 @@
 {
   "info": {
     "title": "fogarr API",
-    "version": "1.22",
+    "version": "1.23",
     "description": "API REST de fogarr. Dentro de /api/v1 solo hay cambios aditivos; `x-api-revision` es la revisión del contrato.",
     "license": {
       "name": "AGPL-3.0-or-later"
@@ -12554,7 +12554,7 @@
     "/households/{householdId}/status": {
       "post": {
         "operationId": "core.households.setStatus",
-        "summary": "Archiva o reabre el hogar",
+        "summary": "Cambia el estado del hogar: activo, saldando cuentas o archivado",
         "parameters": [
           {
             "name": "householdId",
@@ -12577,6 +12577,7 @@
                   "status": {
                     "enum": [
                       "ACTIVE",
+                      "SETTLING",
                       "ARCHIVED"
                     ],
                     "type": "string"
@@ -71375,5 +71376,5 @@
       }
     }
   },
-  "x-api-revision": 22
+  "x-api-revision": 23
 }

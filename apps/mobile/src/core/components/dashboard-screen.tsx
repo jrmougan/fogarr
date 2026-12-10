@@ -62,6 +62,11 @@ export default function DashboardScreen() {
             {data.name}
           </Text>
           {data.status === "ARCHIVED" ? <Text variant="muted">{t("core.household.archivedNotice")}</Text> : null}
+          {data.status === "SETTLING" ? (
+            <Text variant="muted" testID="household-settling-notice">
+              {t("core.household.settlingNotice")}
+            </Text>
+          ) : null}
           {widgets.map(({ id, title, Component }) => (
             <Component key={id} householdId={householdId} widgetId={id} title={t(title)} />
           ))}

@@ -70,6 +70,12 @@ export function HouseholdShell({
           {t("core.household.archivedNotice")}
         </p>
       ) : null}
+      {/* Franja de estado de RF-NUC-63: «saldando cuentas» solo cambia lo que admite Gastos. */}
+      {household.status === "SETTLING" ? (
+        <p className="border-b border-border bg-surface px-4 py-2 text-sm text-muted" data-testid="settling-notice">
+          {t("core.household.settlingNotice")}
+        </p>
+      ) : null}
       <div className="flex flex-1 flex-col lg:flex-row">
         <nav aria-label={t("core.nav.modules")} className="hidden w-56 shrink-0 border-r border-border p-2 lg:block" data-testid="nav-sidebar">
           <ul className="flex flex-col gap-1">

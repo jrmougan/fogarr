@@ -280,7 +280,7 @@ export const coreContract = {
         INVALID_TRANSITION: { status: 409, message: "Cambio de estado no válido" },
         POLICY_NOT_ALLOWED,
       })
-      .route({ method: "POST", path: householdRoute("/status"), summary: "Archiva o reabre el hogar" })
+      .route({ method: "POST", path: householdRoute("/status"), summary: "Cambia el estado del hogar: activo, saldando cuentas o archivado" })
       .input(householdParams.extend(householdSetStatusInputSchema.shape))
       .output(householdDetailSchema),
   },

@@ -762,7 +762,7 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
   // ------------------------------------------------------------------ Permisos por rol
 
   describe("permisos por rol", () => {
-    it("RF-NUC-24 (sin moneda), RF-NUC-25 (ACTIVE y ARCHIVED; sin SETTLING ni evento), RF-NUC-32 (nombre y rol), RF-NUC-34 (reglas de rol; sin evento), RF-NUC-38, RF-NUC-56: un MEMBER y un LIMITED reciben 403 en cada escritura y nada cambia", async () => {
+    it("RF-NUC-24 (sin moneda), RF-NUC-25, RF-NUC-32 (nombre y rol), RF-NUC-34 (reglas de rol; sin evento), RF-NUC-38, RF-NUC-56: un MEMBER y un LIMITED reciben 403 en cada escritura y nada cambia", async () => {
       const before = await snapshot(casaA);
       for (const user of [carlos, eva]) {
         const writes: Array<[string, Reply]> = [
@@ -783,7 +783,7 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
       expect(await snapshot(casaA)).toBe(before);
     });
 
-    it("RF-NUC-25 (ACTIVE y ARCHIVED; sin SETTLING ni evento): archivar exige OWNER: un ADMIN recibe 403", async () => {
+    it("RF-NUC-25: archivar exige OWNER: un ADMIN recibe 403", async () => {
       const reply = await dani.send("POST", H(casaA, "/status"), { status: "ARCHIVED" });
       expect(reply.status).toBe(403);
       expect((await householdRow(casaA)).status).toBe("ACTIVE");
@@ -1166,7 +1166,7 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
   describe("hogar archivado", () => {
     let nico = "";
 
-    it("RF-NUC-25 (ACTIVE y ARCHIVED; sin SETTLING ni evento): archivar sella archivedAt y deja el hogar visible, en solo lectura", async () => {
+    it("RF-NUC-25: archivar sella archivedAt y deja el hogar visible, en solo lectura", async () => {
       nico = String((await ana.send("POST", H(casaA, "/members"), { displayName: "Nico" })).json?.["id"]);
       const archived = await ana.send("POST", H(casaA, "/status"), { status: "ARCHIVED" });
       expect(archived.status).toBe(200);
@@ -1179,7 +1179,7 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
       expect((((await ana.get("/api/v1/households")).json?.["items"] ?? []) as Array<Record<string, unknown>>).find((item) => item["id"] === casaA)).toMatchObject({ status: "ARCHIVED" });
     });
 
-    it("RF-NUC-25 (ACTIVE y ARCHIVED; sin SETTLING ni evento): en ARCHIVED toda escritura del núcleo devuelve 409 HOUSEHOLD_NOT_WRITABLE a quien tendría permiso, y 403 a quien no", async () => {
+    it("RF-NUC-25: en ARCHIVED toda escritura del núcleo devuelve 409 HOUSEHOLD_NOT_WRITABLE a quien tendría permiso, y 403 a quien no", async () => {
       const before = await snapshot(casaA);
       const writes: Array<[string, Reply]> = [
         ["households.update", await ana.send("PATCH", H(casaA), { name: "Otra" })],
@@ -1204,11 +1204,14 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
       expect(permissions).not.toContain("core.member.manage");
     });
 
-    it("RF-NUC-25 (ACTIVE y ARCHIVED; sin SETTLING ni evento): la identidad y los destinos que no existen se rechazan (409 INVALID_TRANSITION, o validación para SETTLING)", async () => {
+    it("RF-NUC-25: la identidad, ARCHIVED → SETTLING y los destinos que no existen se rechazan (409 INVALID_TRANSITION, o validación)", async () => {
       const again = await ana.send("POST", H(casaA, "/status"), { status: "ARCHIVED" });
       expect(again.status).toBe(409);
       expect(again.json).toMatchObject({ code: "INVALID_TRANSITION", status: 409 });
-      expect((await ana.send("POST", H(casaA, "/status"), { status: "SETTLING" })).status).toBe(400);
+      const settling = await ana.send("POST", H(casaA, "/status"), { status: "SETTLING" });
+      expect(settling.status).toBe(409);
+      expect(settling.json).toMatchObject({ code: "INVALID_TRANSITION", data: { from: "ARCHIVED", to: "SETTLING" } });
+      expect((await householdRow(casaA)).status).toBe("ARCHIVED");
       expect((await ana.send("POST", H(casaA, "/status"), { status: "DELETED" })).status).toBe(400);
       const active = await berta.send("POST", H(casaB, "/status"), { status: "ACTIVE" });
       expect(active.status).toBe(409);
@@ -1224,7 +1227,7 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
       expect((await ana.send("DELETE", H(casaA, `/members/${members.ana}`), {})).status).toBe(409);
     });
 
-    it("RF-NUC-25 (ACTIVE y ARCHIVED; sin SETTLING ni evento): reabrir (ARCHIVED → ACTIVE) anula archivedAt y devuelve las escrituras", async () => {
+    it("RF-NUC-25: reabrir (ARCHIVED → ACTIVE) anula archivedAt y devuelve las escrituras", async () => {
       const reopened = await ana.send("POST", H(casaA, "/status"), { status: "ACTIVE" });
       expect(reopened.status).toBe(200);
       expect(reopened.json).toMatchObject({ status: "ACTIVE" });
@@ -1232,14 +1235,39 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
       expect((await ana.send("PATCH", H(casaA, `/members/${nico}`), { role: "LIMITED" })).status).toBe(200);
     });
 
-    it("RF-NUC-20 (reglas del hogar personal): el hogar personal no se puede archivar (409 POLICY_NOT_ALLOWED) y sigue ACTIVE", async () => {
-      const reply = await ana.send("POST", H(personalA, "/status"), { status: "ARCHIVED" });
-      expect(reply.status).toBe(409);
-      expect(reply.json).toMatchObject({ code: "POLICY_NOT_ALLOWED" });
+    it("RF-NUC-20 (reglas del hogar personal): el hogar personal no se puede archivar ni pasar a SETTLING (409 POLICY_NOT_ALLOWED) y sigue ACTIVE", async () => {
+      for (const status of ["ARCHIVED", "SETTLING"] as const) {
+        const reply = await ana.send("POST", H(personalA, "/status"), { status });
+        expect(reply.status, status).toBe(409);
+        expect(reply.json, status).toMatchObject({ code: "POLICY_NOT_ALLOWED" });
+      }
       expect((await householdRow(personalA)).status).toBe("ACTIVE");
     });
 
-    it("RF-NUC-25 (ACTIVE y ARCHIVED; sin SETTLING ni evento): en ARCHIVED los permisos efectivos del propietario se quedan en las lecturas más cambiar el estado, borrar y exportar, también los de los módulos", async () => {
+    it("RF-NUC-25 (SETTLING): ACTIVE → SETTLING → ARCHIVED → ACTIVE y SETTLING → ACTIVE; en SETTLING el núcleo sigue escribible, archivedAt solo se sella al archivar", async () => {
+      const settling = await ana.send("POST", H(casaA, "/status"), { status: "SETTLING" });
+      expect(settling.status, settling.text).toBe(200);
+      expect(settling.json).toMatchObject({ status: "SETTLING" });
+      expect(await householdRow(casaA)).toMatchObject({ status: "SETTLING", archivedAt: null });
+      // El núcleo no cambia en SETTLING: ajustes y miembros se siguen escribiendo, y los permisos son los de ACTIVE.
+      expect((await ana.send("PATCH", H(casaA), { icon: "🧾" })).status).toBe(200);
+      expect((await ana.send("PATCH", H(casaA, `/members/${nico}`), { displayName: "Nico S." })).status).toBe(200);
+      expect((await ana.get(H(casaA))).json?.["permissions"]).toEqual(expect.arrayContaining(["core.household.update", "core.member.manage", "expenses.expense.create"]));
+      expect((((await ana.get("/api/v1/households")).json?.["items"] ?? []) as Array<Record<string, unknown>>).find((item) => item["id"] === casaA)).toMatchObject({ status: "SETTLING" });
+
+      const archived = await ana.send("POST", H(casaA, "/status"), { status: "ARCHIVED" });
+      expect(archived.status, archived.text).toBe(200);
+      expect((await householdRow(casaA)).archivedAt).toBeInstanceOf(Date);
+      expect((await ana.send("POST", H(casaA, "/status"), { status: "ACTIVE" })).status).toBe(200);
+      expect(await householdRow(casaA)).toMatchObject({ status: "ACTIVE", archivedAt: null });
+
+      expect((await ana.send("POST", H(casaA, "/status"), { status: "SETTLING" })).status).toBe(200);
+      const back = await ana.send("POST", H(casaA, "/status"), { status: "ACTIVE" });
+      expect(back.status, back.text).toBe(200);
+      expect(await householdRow(casaA)).toMatchObject({ status: "ACTIVE", archivedAt: null });
+    });
+
+    it("RF-NUC-25: en ARCHIVED los permisos efectivos del propietario se quedan en las lecturas más cambiar el estado, borrar y exportar, también los de los módulos", async () => {
       await berta.send("POST", H(casaB, "/status"), { status: "ARCHIVED" });
       const permissions = (await berta.get(H(casaB))).json?.["permissions"] as string[];
       expect(permissions.length).toBeGreaterThan(0);
