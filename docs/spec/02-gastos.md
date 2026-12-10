@@ -252,19 +252,20 @@ Las líneas se pueden corregir (descripción, cantidad, precio unitario, total),
 - CA4: el prompt pide que los descuentos lleguen como líneas negativas (NUEVO).
 
 **RF-GAS-26 · Reparto por líneas para N miembros (`ITEMIZED`) · MVP**
-Cada línea se asigna a **un subconjunto** de participantes; sin asignar = común a todos los participantes del gasto. El total de la línea se divide a partes iguales entre sus asignados. Hay un único cálculo, en servidor y en céntimos; la vista previa del cliente usa la misma función pura (en killbill solo funcionaba con 2 miembros y había cuatro implementaciones, kb03 RN-40, §11.7).
+Cada línea se asigna a **un subconjunto** de participantes; sin asignar = común a todos los participantes del gasto. Las líneas con los mismos asignados forman un grupo y el total del grupo se divide a partes iguales entre sus asignados (un único redondeo por grupo, no por línea; anexo A.3). Hay un único cálculo, en servidor y en céntimos; la vista previa del cliente usa la misma función pura (en killbill solo funcionaba con 2 miembros y había cuatro implementaciones, kb03 RN-40, §11.7).
 - CA1: miembros `[m1, m2]`, común 1774 + línea de m2 718, importe 2492 → `[887, 1605]`; común 1000 + 300 de m1 + 500 de m2 → `[800, 1000]`; todo de m2 (1500) → `[0, 1500]` (regresión de killbill, kb03 RN-54).
 - CA2: en un hogar de 4, una línea de 900 asignada a 3 personas suma 300 a cada una y 0 a la cuarta.
 - CA3: el gasto se guarda con estrategia `ITEMIZED` (en killbill la web guardaba `CUSTOM`).
-- CA4: asignar una línea a quien no es participante devuelve 422 (killbill lo anulaba en silencio y cargaba el importe al primer miembro, kb03 RN-52).
+- CA4: asignar una línea a quien no es participante devuelve 422 `RECEIPT_ASSIGNEE_INVALID` con cualquier estrategia de reparto (killbill lo anulaba en silencio y cargaba el importe al primer miembro, kb03 RN-52). La regla vive en el dominio y la aplican también la vista previa y la comprobación del borrador de los clientes; el editor de reparto quita de las líneas a quien deja de participar (al desmarcarlo o al cambiar de estrategia), así que los clientes no envían asignaciones inválidas.
 - CA5: acciones rápidas en móvil: «Solo yo», «Todos» y selección múltiple de líneas para asignarlas de una vez (NUEVO).
+- CA6: sin ninguna línea asignada, el resultado es idéntico a `EQUAL` sobre el importe del gasto, haya o no diferencia con la suma de líneas (p. ej., 20 líneas comunes de 1,01 € entre dos → `[1010, 1010]`). Los gastos guardados antes de esta regla conservan sus partes; solo cambian si se vuelven a calcular (al editar el importe o las líneas).
 
 **RF-GAS-27 · Diferencia entre líneas e importe · MVP · NUEVO**
 Si el importe del gasto no coincide con la suma de líneas (impuestos, propina, descuento global, redondeo), la diferencia se **prorratea** entre los participantes en proporción a su subtotal por líneas. killbill la cargaba entera al primer miembro y podía dejar partes negativas (kb02 R-06, RN-14).
 - CA1: la interfaz muestra ambos valores («Suma de líneas 25,40 € · Importe 24,20 € · Diferencia −1,20 €») y nunca infla el importe en silencio.
 - CA2: subtotales 1000 y 3000 con importe 3600 → partes 900 y 2700.
 - CA3: si alguna parte resultase negativa → 422 `SPLIT_NEGATIVE`. Ninguna parte guardada por fogarr es negativa.
-- CA4: si la suma de subtotales es ≤ 0, la diferencia se reparte a partes iguales.
+- CA4: si la suma de líneas es ≤ 0 o algún grupo de líneas con los mismos asignados suma menos de 0, la diferencia se reparte a partes iguales entre todos los participantes (se suma al grupo común).
 
 **RF-GAS-28 · Fallos del OCR y reintento · MVP**
 Un fallo nunca bloquea el alta manual. Los mensajes distinguen la causa (killbill daba uno genérico, kb03 §6.2): imagen no válida o demasiado grande, límite de uso alcanzado (con el tiempo de espera), servicio de IA no disponible, OCR no configurado, sin conexión.
@@ -1358,16 +1359,19 @@ EXCLUSIVE(total, b)  = { b: total }
 
 ```
 para cada línea L:
-  A = asignados(L) si no está vacío, si no P
-  sub[A] += allocate(L.totalCents, [1…1] sobre A)
-diff = total − Σ sub
+  A = asignados(L) si no está vacío, si no P          # asignada a todo P = común
+  si A ⊄ P: error RECEIPT_ASSIGNEE_INVALID
+  T[A] += L.totalCents                                # un grupo por conjunto de asignados
+diff = total − Σ T
 si diff ≠ 0:
-  si Σ sub > 0 y todo sub ≥ 0: sub += allocate(diff, sub)   # prorrateo
-  si no:                        sub += allocate(diff, [1…1] sobre P)
-si algún sub < 0: error SPLIT_NEGATIVE
+  si Σ T > 0 y todo T[g] ≥ 0: T += allocate(diff, T)  # prorrateo entre grupos (RF-GAS-27)
+  si no:                       T[P] += diff            # a partes iguales
+para cada grupo g (en orden canónico de sus miembros):
+  parte[g] += allocate(T[g], [1…1] sobre g)           # g en orden canónico
+si alguna parte < 0: error SPLIT_NEGATIVE
 ```
 
-Sin ninguna línea asignada equivale a `EQUAL`.
+Prorratear entre grupos en proporción a su total es, en valores exactos, prorratear entre participantes en proporción a su subtotal; solo cambia dónde cae el redondeo. Sin ninguna línea asignada hay un único grupo, P, con `T[P] = total`, así que el resultado es **idéntico** a `EQUAL` (RF-GAS-26 CA6). Los grupos se comparan miembro a miembro en orden canónico (el más corto primero si uno contiene al otro); el orden solo decide empates de `allocate(diff, T)`.
 
 **A.4 Reescalado de `CUSTOM`** al cambiar el importe: `allocate(nuevoTotal, partesAntiguas)`; si la suma antigua es 0, `EQUAL`.
 

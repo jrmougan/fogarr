@@ -89,8 +89,9 @@ export function draftToInput(draft: SplitDraft): ExpenseSplitInput | null {
 /**
  * Vista previa del reparto con las reglas del servidor. `allowed` son los miembros que
  * pueden participar, en orden canónico. Con un importe todavía no válido no hay partes ni
- * error: el formulario ya avisa del importe. `lines` es el desglose del ticket: solo lo usa
- * el reparto por líneas (`ITEMIZED`).
+ * error: el formulario ya avisa del importe. `lines` es el desglose del ticket: el reparto
+ * por líneas (`ITEMIZED`) reparte por él y, con cualquier estrategia, una línea asignada a
+ * quien no participa da `RECEIPT_ASSIGNEE_INVALID` (RF-GAS-26 CA4, `assertAssigneesParticipate`).
  */
 export function previewSplit(amountCents: number | null, draft: SplitDraft, allowed: readonly string[], lines: readonly ItemizedLine[] = []): SplitPreview {
   const input = draftToInput(draft);

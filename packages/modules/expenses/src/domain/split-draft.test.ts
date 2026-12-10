@@ -135,6 +135,19 @@ describe("RF-GAS-26: «Por líneas» en el editor de reparto", () => {
     expect(previewSplit(2492, { strategy: "ITEMIZED", participants: ["a"], values: {} }, ORDER, lines).error).toBe("RECEIPT_ASSIGNEE_INVALID");
   });
 
+  it("RF-GAS-26 CA4: con cualquier estrategia, una línea de quien no participa da RECEIPT_ASSIGNEE_INVALID en la vista previa (CA4)", () => {
+    // Pasar a «Solo uno» con una línea de b y elegir a a: el servidor respondería 422.
+    const exclusive = withStrategy({ strategy: "EQUAL", participants: ["a", "b"], values: {} }, "EXCLUSIVE");
+    expect(exclusive.participants).toEqual(["a"]);
+    expect(previewSplit(2492, exclusive, ORDER, lines)).toMatchObject({ parts: null, error: "RECEIPT_ASSIGNEE_INVALID" });
+    const valuesOf = { EQUAL: {}, CUSTOM: { a: "24,92", c: "0" }, PERCENT: { a: "100", c: "0" }, SHARES: { a: "1", c: "1" } };
+    for (const strategy of ["EQUAL", "CUSTOM", "PERCENT", "SHARES"] as const) {
+      const draft: SplitDraft = { strategy, participants: ["a", "c"], values: valuesOf[strategy] };
+      expect(previewSplit(2492, draft, ORDER, lines).error, strategy).toBe("RECEIPT_ASSIGNEE_INVALID");
+    }
+    expect(previewSplit(2492, { strategy: "EXCLUSIVE", participants: ["b"], values: {} }, ORDER, lines).error).toBeNull();
+  });
+
   it("RF-GAS-04: un gasto por líneas se reabre «Por líneas» si conserva su desglose; si no, como importes", () => {
     const splits = [{ memberId: "a", amountCents: 887, inputValue: null }, { memberId: "b", amountCents: 1605, inputValue: null }];
     expect(draftFromSplits("ITEMIZED", splits, ",", true)).toEqual({ strategy: "ITEMIZED", participants: ["a", "b"], values: {} });

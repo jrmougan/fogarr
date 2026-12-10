@@ -1,6 +1,6 @@
 import { isPlainDate, type PlainDate } from "@fogarr/core/lib/dates";
 import { latestExpenseDate } from "./policy";
-import type { ExpenseSplitInput } from "./receipt";
+import { firstForeignAssignment, type ExpenseSplitInput, type ItemizedLine } from "./receipt";
 import { parseAmount, type SplitPreview } from "./split-draft";
 import { MAX_AMOUNT_CENTS, type SplitErrorCode } from "./splits";
 import type { ExpenseCreateInput, ExpenseUpdateInput } from "./types";
@@ -47,13 +47,30 @@ export function amountFromText(text: string): number | null {
   return cents !== null && cents > 0 && cents <= MAX_AMOUNT_CENTS ? cents : null;
 }
 
+export interface ExpenseDraftCheckOptions {
+  /** «Hoy» en la zona del hogar. */
+  today: PlainDate;
+  /**
+   * Vista previa del reparto (`previewSplit`), o `null` si el reparto no se envía (hogar
+   * personal o edición sin tocar el reparto).
+   */
+  split: SplitPreview | null;
+  /** Desglose del ticket, si lo hay: sus asignados deben participar (RF-GAS-26 CA4). */
+  lines?: readonly ItemizedLine[] | undefined;
+  /**
+   * Quienes participan cuando el reparto NO se envía (los del gasto guardado). Si se envía,
+   * cuentan los de `split`.
+   */
+  participantIds?: readonly string[] | null | undefined;
+}
+
 /**
- * Comprueba el borrador. `today` es «hoy» en la zona del hogar; `split` es la vista previa del
- * reparto (`previewSplit`), o `null` si el reparto no se envía (hogar personal o edición sin
- * tocar el reparto). Un campo vacío al empezar ya cuenta como problema: el botón de guardar
- * se desactiva, y la pantalla decide cuándo enseñarlo.
+ * Comprueba el borrador. Un campo vacío al empezar ya cuenta como problema: el botón de
+ * guardar se desactiva, y la pantalla decide cuándo enseñarlo. Una línea del ticket asignada
+ * a quien no participa es `RECEIPT_ASSIGNEE_INVALID` en el reparto, con o sin importe, igual
+ * que la rechazaría el servidor (`assertAssigneesParticipate`).
  */
-export function checkExpenseDraft(fields: ExpenseDraftFields, options: { today: PlainDate; split: SplitPreview | null }): ExpenseDraftCheck {
+export function checkExpenseDraft(fields: ExpenseDraftFields, options: ExpenseDraftCheckOptions): ExpenseDraftCheck {
   const problems: ExpenseDraftProblems = {};
   const description = fields.description.trim();
   if (description.length === 0 || description.length > DESCRIPTION_MAX) problems.description = "INVALID_DESCRIPTION";
@@ -68,6 +85,8 @@ export function checkExpenseDraft(fields: ExpenseDraftFields, options: { today: 
     // Sin importe no hay partes: el problema es el importe, no el reparto.
     if (splitProblem && amountCents !== null) problems.split = splitProblem;
   }
+  const participants = options.split?.input ? options.split.input.participants.map((participant) => participant.memberId) : options.split ? null : options.participantIds;
+  if (options.lines && participants && firstForeignAssignment(options.lines, participants) !== null) problems.split = "RECEIPT_ASSIGNEE_INVALID";
   return { amountCents, problems, valid: Object.keys(problems).length === 0 };
 }
 

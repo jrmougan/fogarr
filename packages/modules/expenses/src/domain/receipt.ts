@@ -73,7 +73,7 @@ const invalidLines = (message: string, index?: number) => new SplitError("RECEIP
  * Valida la forma de un desglose (RF-GAS-25): como mucho 300 líneas; descripción de hasta
  * 200 caracteres; cantidad mayor que cero con tres decimales como mucho; precio y total
  * enteros en céntimos, con signo; asignados sin repetir. Quiénes pueden ser asignados lo
- * comprueba el reparto (`computeItemizedSplit`) o el servicio.
+ * comprueba el reparto (`computeExpenseSplit`) o `assertAssigneesParticipate`.
  */
 export function validateReceiptLines(lines: readonly ReceiptLineInput[]): ReceiptLine[] {
   if (lines.length > MAX_RECEIPT_LINES) throw invalidLines("El desglose admite como mucho 300 líneas");
@@ -111,19 +111,42 @@ export interface ItemizedBreakdown {
 }
 
 /**
+ * Una línea solo se asigna a quien PARTICIPA en el gasto (RF-GAS-26 CA4), sea cual sea la
+ * estrategia: nunca se anula la asignación en silencio ni se carga a otra persona. La usan el
+ * servidor al guardar, la vista previa (`previewSplit`) y la comprobación del borrador
+ * (`checkExpenseDraft`). Lanza `RECEIPT_ASSIGNEE_INVALID` con el índice de la primera línea
+ * que no cumple.
+ */
+export function assertAssigneesParticipate(lines: readonly ItemizedLine[], participantIds: Iterable<string>): void {
+  const index = firstForeignAssignment(lines, participantIds);
+  if (index !== null) throw new SplitError("RECEIPT_ASSIGNEE_INVALID", "Una línea está asignada a quien no participa en el gasto", { line: index });
+}
+
+/** Índice de la primera línea asignada a quien no participa, o `null` si todas cumplen. */
+export function firstForeignAssignment(lines: readonly ItemizedLine[], participantIds: Iterable<string>): number | null {
+  const participants = new Set(participantIds);
+  const index = lines.findIndex((line) => (line.assigneeMemberIds ?? []).some((memberId) => !participants.has(memberId)));
+  return index === -1 ? null : index;
+}
+
+/**
  * Reparto por líneas (anexo A.3), sin lanzar por partes negativas: lo usa la vista previa
- * para enseñar el pie del desglose.
+ * para enseñar el pie del desglose. Las líneas se AGRUPAN por su conjunto de asignados (sin
+ * asignados, o asignadas a todos, = el grupo común P) y se hace un `allocate` por grupo, no
+ * por línea: el redondeo no se acumula línea a línea y, sin ninguna asignación, el resultado
+ * es idéntico a `EQUAL`.
  *
- *   para cada línea L:
- *     A = asignados(L) si no está vacío, si no P
- *     sub[A] += allocate(L.totalCents, [1…1] sobre A)
- *   diff = total − Σ sub
+ *   grupos G = líneas agrupadas por asignados (vacío = P); T[g] = Σ totales de g
+ *   diff = total − Σ T
  *   si diff ≠ 0:
- *     si Σ sub > 0 y todo sub ≥ 0: sub += allocate(diff, sub)        (prorrateo, RF-GAS-27)
- *     si no:                        sub += allocate(diff, [1…1] sobre P)
+ *     si Σ T > 0 y todo T[g] ≥ 0: T += allocate(diff, T)              (prorrateo, RF-GAS-27)
+ *     si no:                       T[P] += diff                         (a partes iguales)
+ *   para cada grupo g: parte[g] += allocate(T[g], [1…1] sobre g)
  *
- * `canonicalOrder` son los miembros que pueden participar, en orden canónico. Asignar una
- * línea a quien no es participante es `RECEIPT_ASSIGNEE_INVALID` (RF-GAS-26 CA4).
+ * Los grupos van en orden canónico (comparando sus miembros en orden canónico); el céntimo
+ * de cada grupo va al primero de sus miembros (RF-GAS-16). `canonicalOrder` son los
+ * miembros que pueden participar, en orden canónico. Asignar una línea a quien no es
+ * participante es `RECEIPT_ASSIGNEE_INVALID` (RF-GAS-26 CA4).
  */
 export function itemizedBreakdown(amountCents: number, lines: readonly ItemizedLine[], participants: readonly SplitParticipantInput[], canonicalOrder: readonly string[]): ItemizedBreakdown {
   if (!Number.isSafeInteger(amountCents) || amountCents <= 0 || amountCents > MAX_AMOUNT_CENTS) {
@@ -144,7 +167,9 @@ export function itemizedBreakdown(amountCents: number, lines: readonly ItemizedL
   const everyone = memberIds.map((_, index) => index);
   const ones = (count: number) => Array.from({ length: count }, () => 1);
 
-  const subtotals = memberIds.map(() => 0);
+  // Grupos por conjunto de asignados (índices de participante en orden canónico).
+  const groups = new Map<string, { targets: number[]; totalCents: number }>();
+  const commonKey = everyone.join(",");
   lines.forEach((line, lineIndex) => {
     if (!isLineAmount(line.totalCents)) throw invalidLines("El total de una línea debe ser un entero en céntimos", lineIndex);
     const assignees = line.assigneeMemberIds ?? [];
@@ -159,23 +184,53 @@ export function itemizedBreakdown(amountCents: number, lines: readonly ItemizedL
               return index;
             })
             .sort((a, b) => a - b);
-    const shares = allocate(line.totalCents, ones(targets.length));
-    targets.forEach((target, index) => {
-      subtotals[target] = (subtotals[target] ?? 0) + (shares[index] ?? 0);
-    });
+    const key = targets.join(",");
+    const group = groups.get(key) ?? { targets, totalCents: 0 };
+    group.totalCents += line.totalCents;
+    groups.set(key, group);
   });
+  const ordered = () => [...groups.values()].sort((a, b) => compareTargets(a.targets, b.targets));
+
+  const subtotals = memberIds.map(() => 0);
+  const spread = (into: number[], targets: readonly number[], totalCents: number) => {
+    const shares = allocate(totalCents, ones(targets.length));
+    targets.forEach((target, index) => {
+      into[target] = (into[target] ?? 0) + (shares[index] ?? 0);
+    });
+  };
+  for (const group of ordered()) spread(subtotals, group.targets, group.totalCents);
 
   const linesTotalCents = sumCents(subtotals);
   const differenceCents = amountCents - linesTotalCents;
   let proration: ItemizedBreakdown["proration"] = "none";
   let amounts = subtotals;
   if (differenceCents !== 0) {
-    const proportional = linesTotalCents > 0 && subtotals.every((subtotal) => subtotal >= 0);
+    const list = ordered();
+    const proportional = linesTotalCents > 0 && list.every((group) => group.totalCents >= 0);
     proration = proportional ? "proportional" : "equal";
-    const extra = allocate(differenceCents, proportional ? subtotals : ones(memberIds.length));
-    amounts = subtotals.map((subtotal, index) => subtotal + (extra[index] ?? 0));
+    if (proportional) {
+      const extra = allocate(differenceCents, list.map((group) => group.totalCents));
+      list.forEach((group, index) => {
+        group.totalCents += extra[index] ?? 0;
+      });
+    } else {
+      const common = groups.get(commonKey) ?? { targets: everyone, totalCents: 0 };
+      common.totalCents += differenceCents;
+      groups.set(commonKey, common);
+    }
+    amounts = memberIds.map(() => 0);
+    for (const group of ordered()) spread(amounts, group.targets, group.totalCents);
   }
   return { memberIds, subtotals, linesTotalCents, differenceCents, proration, amounts };
+}
+
+/** Orden canónico de grupos: comparando sus miembros uno a uno; el más corto primero si uno contiene al otro. */
+function compareTargets(a: readonly number[], b: readonly number[]): number {
+  for (let index = 0; index < Math.min(a.length, b.length); index += 1) {
+    const difference = (a[index] ?? 0) - (b[index] ?? 0);
+    if (difference !== 0) return difference;
+  }
+  return a.length - b.length;
 }
 
 /**
@@ -226,11 +281,15 @@ export interface ExpenseSplitInput {
 /**
  * Partes de un gasto con CUALQUIER estrategia de entrada: `ITEMIZED` desde el desglose y el
  * resto con `computeSplit`. Es la función que usan el servidor al guardar y la vista previa
- * de los clientes (RF-GAS-26: un único cálculo).
+ * de los clientes (RF-GAS-26: un único cálculo). Con cualquier estrategia, una línea
+ * asignada a quien no participa es `RECEIPT_ASSIGNEE_INVALID` (RF-GAS-26 CA4).
  */
 export function computeExpenseSplit(amountCents: number, split: ExpenseSplitInput, canonicalOrder: readonly string[], lines: readonly ItemizedLine[] = []): SplitPart[] {
   if (split.strategy === "ITEMIZED") return computeItemizedSplit(amountCents, lines, split.participants, canonicalOrder);
-  return computeSplit(amountCents, { strategy: split.strategy, participants: split.participants }, canonicalOrder);
+  const parts = computeSplit(amountCents, { strategy: split.strategy, participants: split.participants }, canonicalOrder);
+  // Las demás estrategias no reparten por el desglose, pero sus asignados deben participar.
+  assertAssigneesParticipate(lines, parts.map((part) => part.memberId));
+  return parts;
 }
 
 /**

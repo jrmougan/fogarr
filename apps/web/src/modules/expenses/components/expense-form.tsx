@@ -185,7 +185,9 @@ function LoadedForm({ household, expense, onSaved, onCancel, data, storedScan = 
     () => (expense ? draftFromSplits(expense.splitStrategy, expense.splits, decimal, (expense.receiptLines?.length ?? 0) > 0) : defaultDraft(data.defaultStrategy, data.profiles)),
     [expense, decimal, data.defaultStrategy, data.profiles],
   );
-  const editor = useSplitEditor(initialDraft, amountCents, allowed, data.profiles, review.summary.itemized);
+  // Quien deja de participar (al marcar, desmarcar o cambiar de estrategia) sale de las líneas
+  // del ticket: nunca se envían asignados que no participan (RF-GAS-26 CA4).
+  const editor = useSplitEditor(initialDraft, amountCents, allowed, data.profiles, review.summary.itemized, { onParticipantsChange: review.keepParticipants });
   const { draft, preview } = editor;
 
   // Sin tocar el reparto de un gasto guardado, la vista previa es la que hará el servidor al
@@ -399,9 +401,6 @@ function LoadedForm({ household, expense, onSaved, onCancel, data, storedScan = 
                       touch();
                       const included = draft.strategy === "EXCLUSIVE" ? true : event.target.checked;
                       editor.toggle(member.id, included);
-                      // Quien deja de participar sale de las líneas del ticket.
-                      const next = draft.strategy === "EXCLUSIVE" ? [member.id] : included ? [...draft.participants, member.id] : draft.participants.filter((id) => id !== member.id);
-                      review.keepParticipants(next);
                     }}
                   />
                   <span className="truncate text-sm font-medium">{label}</span>

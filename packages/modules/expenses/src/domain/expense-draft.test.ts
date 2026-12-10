@@ -50,6 +50,18 @@ describe("borrador de un gasto", () => {
     expect(checkExpenseDraft({ ...fields, amountText: "" }, { today: TODAY, split: previewSplit(null, custom, ["a", "b"]) }).problems).toEqual({ amount: "INVALID_AMOUNT" });
   });
 
+  it("RF-GAS-26 CA4: una línea del ticket asignada a quien no participa es un problema del reparto, se envíe o no", () => {
+    const lines = [{ totalCents: 1774 }, { totalCents: 718, assigneeMemberIds: ["b"] }];
+    const exclusive = previewSplit(2492, { strategy: "EXCLUSIVE", participants: ["a"], values: {} }, ["a", "b"], lines);
+    expect(checkExpenseDraft(fields, { today: TODAY, split: exclusive, lines }).problems.split).toBe("RECEIPT_ASSIGNEE_INVALID");
+    // Edición sin tocar el reparto: cuentan los participantes guardados.
+    expect(checkExpenseDraft(fields, { today: TODAY, split: null, lines, participantIds: ["a"] }).problems.split).toBe("RECEIPT_ASSIGNEE_INVALID");
+    expect(checkExpenseDraft(fields, { today: TODAY, split: null, lines, participantIds: ["a", "b"] }).valid).toBe(true);
+    // Sin importe tampoco se puede guardar con esas líneas.
+    expect(checkExpenseDraft({ ...fields, amountText: "" }, { today: TODAY, split: null, lines, participantIds: ["a"] }).problems).toEqual({ amount: "INVALID_AMOUNT", split: "RECEIPT_ASSIGNEE_INVALID" });
+    expect(checkExpenseDraft(fields, { today: TODAY, split: null, lines }).valid).toBe(true);
+  });
+
   it("RF-GAS-01 CA6 y RF-GAS-04 CA5: el alta lleva el id de cliente y la edición, la versión cargada; el reparto solo si se envía", () => {
     const equal = previewSplit(2492, { strategy: "EQUAL", participants: ["a", "b"], values: {} }, ["a", "b"]);
     expect(expenseCreateInput(fields, { id: "id1", amountCents: 2492, split: equal.input })).toEqual({
