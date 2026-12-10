@@ -195,19 +195,29 @@ describe("rutas de módulo", () => {
 
   it("con permiso llama al servicio, que consulta con el cliente acotado al hogar", async () => {
     const recording = createRecordingDb();
+    const at = new Date("2026-12-10T10:00:00.000Z");
+    // Las listas visibles, sus recuentos y los asignados con pendientes: tres consultas.
     recording.respondWith([
       {
         id: "list_1",
+        householdId: "house_1",
         type: "SHOPPING",
         name: "Compra",
+        description: null,
         icon: null,
         color: null,
         visibility: "HOUSEHOLD",
+        ownerMemberId: null,
         sortOrder: 0,
+        revision: 3,
         archivedAt: null,
-        items: [{ isChecked: true }, { isChecked: false }],
+        createdByMemberId: null,
+        createdAt: at,
+        updatedAt: at,
       },
     ]);
+    recording.respondWith([{ listId: "list_1", itemCount: 2, checkedCount: 1, myPendingCount: 0 }]);
+    recording.respondWith([]);
     const db = tenantDb(recording.db, "house_1");
     const { client } = await setup({
       ...asUser,
@@ -215,12 +225,12 @@ describe("rutas de módulo", () => {
     });
     const page = await client.lists.lists.list({ householdId: "house_1", limit: 10 });
     expect(page.items).toHaveLength(1);
-    expect(page.items[0]).toMatchObject({ id: "list_1", name: "Compra", itemCount: 2, checkedCount: 1 });
-    // Una sola consulta, y todas sus tablas van filtradas por el hogar del contexto.
-    expect(recording.queries).toHaveLength(1);
+    expect(page.items[0]).toMatchObject({ id: "list_1", name: "Compra", itemCount: 2, checkedCount: 1, revision: 3 });
+    // Todas las consultas, y todas sus tablas, van filtradas por el hogar del contexto.
+    expect(recording.queries).toHaveLength(3);
     expect(recording.queries[0]?.sql).toContain(`(select * from "lists_list" where "householdId" = $`);
-    expect(recording.queries[0]?.sql).toContain(`(select * from "lists_item" where "householdId" = $`);
-    expect(recording.queries[0]?.parameters).toEqual(["house_1", "house_1", 11]);
+    for (const query of recording.queries.slice(1)) expect(query.sql).toContain(`(select * from "lists_item" where "householdId" = $`);
+    for (const query of recording.queries) expect(query.parameters).toContain("house_1");
   });
 });
 

@@ -27,9 +27,164 @@
     "widget": {
       "overview": "Listas"
     },
-    "placeholder": {
+    "errors": {
+      "LIST_NOT_FOUND": "Esa lista no existe o no la puedes ver",
+      "ITEM_NOT_FOUND": "Ese elemento ya no está en la lista",
+      "LIST_ARCHIVED": "La lista está archivada: restáurala para cambiarla",
+      "ID_CONFLICT": "Ese identificador ya está en uso",
+      "LIST_LIMIT_REACHED": "El hogar ya tiene el máximo de listas activas: archiva alguna",
+      "ITEM_LIMIT_REACHED": "La lista ya tiene el máximo de elementos",
+      "NOTHING_TO_UPDATE": "No hay nada que cambiar",
+      "LIST_TYPE_IMMUTABLE": "El tipo de una lista no se puede cambiar",
+      "INVALID_AISLE": "Ese pasillo no existe",
+      "FIELD_NOT_ALLOWED_FOR_TYPE": "Ese campo no existe en este tipo de lista",
+      "ASSIGNEE_NOT_ALLOWED": "No se puede asignar a esa persona",
+      "INVALID_ID": "El identificador no es válido"
+    },
+    "activity": {
+      "list": {
+        "created": "Se creó la lista «{name}»",
+        "updated": "Se editó la lista «{name}»",
+        "archived": "Se archivó la lista «{name}»",
+        "restored": "Se restauró la lista «{name}»",
+        "deleted": "Se borró la lista «{name}»",
+        "checkedCleared": "{count, plural, one {Se vació # elemento marcado de «{name}»} other {Se vaciaron # elementos marcados de «{name}»}}"
+      }
+    },
+    "defaults": {
+      "shoppingListName": "Compra"
+    },
+    "type": {
+      "SHOPPING": "Compra",
+      "TODO": "Tareas",
+      "PACKING": "Equipaje",
+      "WISHLIST": "Deseos",
+      "GENERIC": "Genérica",
+      "unknown": "Otra"
+    },
+    "visibility": {
+      "HOUSEHOLD": "Todo el hogar",
+      "PRIVATE": "Solo yo",
+      "RESTRICTED": "Algunas personas"
+    },
+    "aisle": {
+      "produce": "Fruta y verdura",
+      "dairy_eggs": "Lácteos y huevos",
+      "meat_fish": "Carne y pescado",
+      "bakery": "Panadería",
+      "frozen": "Congelados",
+      "pantry": "Despensa",
+      "beverages": "Bebidas",
+      "household_hygiene": "Droguería e higiene",
+      "other": "Otros",
+      "none": "Sin pasillo"
+    },
+    "index": {
       "title": "Listas",
-      "empty": "Todavía no hay nada que mostrar aquí"
+      "new": "Nueva lista",
+      "empty": "Todavía no hay listas. Crea la primera.",
+      "emptyFiltered": "No hay listas de este tipo",
+      "allTypes": "Todas",
+      "filterLabel": "Filtrar por tipo",
+      "archivedLink": "Ver archivadas",
+      "progress": "{checked} de {total}",
+      "emptyList": "Vacía",
+      "done": "Completada",
+      "private": "Privada",
+      "mine": "{count, plural, one {# para ti} other {# para ti}}",
+      "moveUp": "Subir «{name}»",
+      "moveDown": "Bajar «{name}»",
+      "reorderFailed": "No se pudo guardar el orden"
+    },
+    "archived": {
+      "title": "Listas archivadas",
+      "empty": "No hay listas archivadas",
+      "back": "Volver a las listas",
+      "restore": "Restaurar",
+      "restored": "Lista restaurada"
+    },
+    "form": {
+      "createTitle": "Nueva lista",
+      "editTitle": "Editar lista",
+      "name": "Nombre",
+      "namePlaceholder": "Compra semanal",
+      "type": "Tipo",
+      "typeFixed": "El tipo no se puede cambiar después",
+      "description": "Descripción (opcional)",
+      "visibility": "Quién la ve",
+      "privateHint": "Una lista privada solo la ves tú: nadie más del hogar, tampoco quien lo administra.",
+      "create": "Crear lista",
+      "save": "Guardar",
+      "cancel": "Cancelar",
+      "created": "Lista creada",
+      "saved": "Cambios guardados"
+    },
+    "detail": {
+      "back": "Listas",
+      "quickAdd": "Añadir elemento",
+      "quickAddPlaceholder": "Ej.: 2 leche, 1,5 kg tomates",
+      "quickAddHint": "Escribe y pulsa Intro. Puedes poner la cantidad delante.",
+      "add": "Añadir",
+      "duplicate": "«{name}» ya está en la lista",
+      "addAnyway": "Añadir igualmente",
+      "empty": "La lista está vacía. Añade lo primero arriba.",
+      "emptyFiltered": "No hay nada asignado a ti",
+      "check": "Marcar «{name}»",
+      "uncheck": "Desmarcar «{name}»",
+      "checkedBy": "Marcado por {name}",
+      "assignedTo": "Para {name}",
+      "edit": "Editar «{name}»",
+      "menu": "Más acciones",
+      "rename": "Editar lista",
+      "archive": "Archivar",
+      "restore": "Restaurar",
+      "delete": "Borrar lista",
+      "deleteTitle": "¿Borrar «{name}»?",
+      "deleteBody": "{count, plural, =0 {Se borra la lista. No se puede deshacer.} one {Se borra la lista con su elemento. No se puede deshacer.} other {Se borra la lista con sus # elementos. No se puede deshacer.}}",
+      "deleted": "Lista borrada",
+      "archivedBanner": "Lista archivada: solo lectura",
+      "readOnlyBanner": "El hogar está archivado: solo lectura",
+      "clearChecked": "Vaciar marcados",
+      "clearCheckedTitle": "¿Vaciar los marcados?",
+      "clearCheckedBody": "{count, plural, one {Se borra # elemento marcado.} other {Se borran # elementos marcados.}}",
+      "cleared": "{count, plural, =0 {No había nada marcado} one {Se borró # elemento} other {Se borraron # elementos}}",
+      "reset": "Desmarcar todo",
+      "resetTitle": "¿Desmarcar todo?",
+      "resetBody": "{count, plural, one {Se desmarca # elemento.} other {Se desmarcan # elementos.}}",
+      "resetDone": "{count, plural, =0 {No había nada marcado} one {Se desmarcó # elemento} other {Se desmarcaron # elementos}}",
+      "filterAll": "Todo",
+      "filterMine": "Lo mío",
+      "filterOnlyMine": "Solo asignado a mí",
+      "moveUp": "Subir «{name}»",
+      "moveDown": "Bajar «{name}»",
+      "itemDeleted": "«{name}» borrado",
+      "undo": "Deshacer",
+      "checkedSection": "Marcados ({count})",
+      "progress": "{checked} de {total} marcados",
+      "privateBadge": "Privada: solo tú la ves",
+      "error": "No se pudo guardar el cambio"
+    },
+    "item": {
+      "title": "Editar elemento",
+      "name": "Nombre",
+      "quantity": "Cantidad",
+      "unit": "Unidad",
+      "note": "Nota",
+      "aisle": "Pasillo",
+      "assignee": "Para",
+      "nobody": "Nadie",
+      "save": "Guardar",
+      "cancel": "Cancelar",
+      "delete": "Borrar elemento",
+      "quantityInvalid": "Cantidad mayor que cero, con hasta 3 decimales"
+    },
+    "widgets": {
+      "overview": {
+        "empty": "No hay listas",
+        "pending": "{count, plural, one {# pendiente} other {# pendientes}}",
+        "open": "Abrir listas",
+        "done": "Todo marcado"
+      }
     }
   }
 }

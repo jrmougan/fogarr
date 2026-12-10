@@ -359,6 +359,15 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   `core_instance_setting.lastBackup`) y la exportación por hogar. Las pruebas de
   integración de copias necesitan `pg_dump` y `psql` 18 en el `PATH`: sin ellos se saltan
   en local y fallan en CI.
+- **Listas** (API revisión 17; `docs/cambios/2026-12-10-listas.md`): listas, elementos,
+  pasillos, visibilidad privada y colaboración del MVP en servidor y web. La visibilidad y el
+  archivado se aplican SOLO en `modules/lists/server/access.ts`; de una lista privada no se
+  anota actividad (`emit(..., { audit: false })`, opción del núcleo). Faltan: tiempo real
+  (la web sondea cada 10 s y al recuperar el foco), `recordChange`/`SyncProvider`, la
+  aplicación, la lista predeterminada al CREAR un hogar (`onEnable` solo corre al activar el
+  módulo), la asignación en dos toques desde la fila, el importador de killbill y todo lo v1.
+  Las palabras clave de pasillos se escribieron sin la lista de killbill (pendiente de
+  confirmar).
 - Las seis decisiones conservadoras de `0009` (apartado 3) están PENDIENTES DE CONFIRMAR
   por el mantenedor.
 - Órdenes de la CLI pendientes: `user create`, `user set-admin`, `household` (de `user`
@@ -444,13 +453,14 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   `SECONDARY_ROUTES`; hoy solo las de Gastos: saldos, presupuestos, recurrentes, categorías y ajustes; el historial de pagos se abre desde las pestañas de Gastos), «Calendario» y «Actividad» en «Más» (no hay pantallas; la
   actividad solo se ve en el widget), los widgets «Próximamente» y «Primeros pasos», la
   búsqueda de la cabecera, personalizar el panel (v1) y guardar el tema en la cuenta. Los
-  widgets de los módulos siguen siendo marcadores, salvo «Saldo», «Pagos por confirmar» y «Últimos gastos». El acceso por módulo (RF-NUC-36) es v1:
+  widgets de los módulos siguen siendo marcadores, salvo «Saldo», «Pagos por confirmar», «Últimos gastos» y «Listas». El acceso por módulo (RF-NUC-36) es v1:
   hoy un módulo solo se oculta a un miembro por los permisos de su rol. La web **no** es
   instalable: se retiró `manifest.webmanifest` (RF-NUC-06).
 - Aplicación: la base SQLite local (`core/db`) no la abre nadie todavía.
-- Trazabilidad: `pnpm spec:check` da 114 de 439 (63 del núcleo, cuyos 59 requisitos MVP
-  tienen ya alguna prueba, y 51 de Gastos, todos MVP, de 52: falta RF-GAS-59, la migración
-  desde killbill). El informe cuenta
+- Trazabilidad: `pnpm spec:check` da 131 de 439 (63 del núcleo, cuyos 59 requisitos MVP
+  tienen ya alguna prueba; 51 de Gastos, todos MVP, de 52: falta RF-GAS-59, la migración
+  desde killbill; y 17 de Listas, todos MVP, de 18: falta RF-LIS-33, la migración desde
+  killbill). El informe cuenta
   «tiene al menos una prueba»: la mayoría de esos requisitos están cubiertos solo en parte
   y sus pruebas lo dicen entre paréntesis en el título (`RF-NUC-24 (sin moneda): …`).
   Política de IA para contribuciones y formularios de incidencias: no existen; se añadirán

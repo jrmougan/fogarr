@@ -194,6 +194,26 @@ describe.skipIf(!integrationDatabaseAvailable())("bus de eventos (PostgreSQL y p
     expect(JSON.stringify(logs)).not.toContain("lista_1");
   }, 40_000);
 
+  it("RF-NUC-110 (`audit: false`): una emisión puede omitir la actividad de un evento auditado (una lista privada, docs/spec/03-listas.md 9.1); los suscriptores la reciben igual y sin suscriptores no deja nada", async () => {
+    await households();
+    const emitQuiet = (household: TestHousehold, listId: string) =>
+      tenantDb(getRootDb(), household.householdId).transaction(async (tx) => {
+        await emitFrom(source(household, tx), "lists.list.created", { listId }, { ref: { moduleId: "lists", entityType: "list", entityId: listId }, audit: false });
+      });
+    await configure([], { queue: false });
+    await emitQuiet(home, "privada_1");
+    expect(await activityOf(home)).toEqual([]);
+    expect(await outboxOf(home)).toEqual([]);
+
+    await configure([{ consumer: "expenses", event: "lists.list.created", mode: "job", handler: async () => async () => {} }], { queue: false });
+    await emitQuiet(home, "privada_2");
+    expect(await activityOf(home)).toEqual([]);
+    expect((await outboxOf(home)).map((row) => row.consumer)).toEqual(["expenses"]);
+    // Sin la opción, manda el descriptor.
+    await renameAndEmit(home, "Cambiado", { listId: "lista_1" });
+    expect((await activityOf(home)).map((row) => row.refId)).toEqual(["lista_1"]);
+  });
+
   it("con la cola parada las entregas esperan en la tabla y salen cuando la cola vuelve; la actividad ya estaba escrita", async () => {
     await households();
     const received: EventDelivery[] = [];

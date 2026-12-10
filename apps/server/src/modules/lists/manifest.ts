@@ -6,16 +6,23 @@ import type { ServerModuleManifest } from "@/core/kernel";
 
 const manifest: ServerModuleManifest = {
   descriptor: listsDescriptor,
-  // Esquema inicial mínimo: el resto de tablas está pendiente (TODO) en la especificación del módulo.
+  // Listas y elementos (MVP). El resto de tablas del apartado 4 es v1.
   tables: ["lists_list", "lists_item"],
   router: () => import("./api/router").then((m) => m.listsRouter),
   resolvers: {
     list: () => import("./server/resolvers").then((m) => m.resolveLists),
-    listItem: () => import("./server/resolvers").then((m) => m.resolveNothingYet),
+    listItem: () => import("./server/resolvers").then((m) => m.resolveListItems),
   },
-  // TODO(lists): `consumes`, `jobs` y el resto de `providers` (search, mcp, export) de
-  // docs/spec/03-listas.md, apartado 8.
+  // RF-LIS-15 CA5: al salir un miembro, sus elementos pendientes quedan sin asignar.
+  consumes: [{ event: "core.member.left", handler: () => import("./server/on-member-left").then((m) => m.onMemberLeft) }],
+  // TODO(lists): `consumes` de recordatorios, `jobs` (recurrencia,
+  // historial) y el resto de `providers` (search, mcp, export) de docs/spec/03-listas.md,
+  // apartado 8: todos son v1 o dependen de servicios del núcleo que aún no existen.
   providers: { sync: () => import("./server/sync").then((m) => m.listsSyncProvider) },
+  // RF-LIS-06: lista de la compra predeterminada al activar el módulo en un hogar sin listas.
+  lifecycle: {
+    onEnable: () => import("./server/lists.service").then((m) => m.createDefaultList),
+  },
 };
 
 export default manifest;

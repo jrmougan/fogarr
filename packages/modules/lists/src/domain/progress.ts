@@ -1,9 +1,7 @@
 /**
- * Progreso de una lista: cuántos elementos tiene y cuántos están marcados. Lo usan el
- * servidor (resumen) y los clientes (réplica local sin conexión) con el mismo código.
- *
- * TODO(lists): portar de killbill la lógica pura de listas y pasillos (`list-*.ts`,
- * `aisles.ts`) con sus tests.
+ * Progreso de una lista: cuántos elementos tiene y cuántos están marcados. El servidor
+ * los cuenta en SQL (`lists.repo.ts`); esta regla es la misma para quien los calcule sobre
+ * elementos ya cargados (la réplica local de la aplicación, v1).
  */
 export function listProgress(items: ReadonlyArray<{ isChecked: boolean }>): {
   itemCount: number;

@@ -1,0 +1,322 @@
+import { ValidationError } from "@fogarr/core/kernel";
+import { createId, isClientId } from "@fogarr/core/lib/ids";
+import { cleanText } from "@fogarr/core/lib/text";
+import { autoAssignAisle, normalizeAisle } from "@fogarr/module-lists/domain/aisles";
+import { LIST_TYPE_CAPABILITIES, type ListTypeCapabilities } from "@fogarr/module-lists/domain/list-types";
+import { mergeOrder } from "@fogarr/module-lists/domain/ordering";
+import { parseQuantity } from "@fogarr/module-lists/domain/quantity";
+import { ITEM_NAME_MAX, ITEM_NOTE_MAX, ITEM_UNIT_MAX, MAX_ITEMS_PER_LIST } from "@fogarr/module-lists/domain/types";
+import type { ItemCheckResult, ItemCreateInput, ItemResult, ItemUpdateInput, OrderInput } from "@fogarr/module-lists/domain/types";
+import { canAssignTo } from "@fogarr/module-lists/domain/visibility";
+import type { TenantDb } from "@/core/db";
+import { emit } from "@/core/events";
+import type { HouseholdContext } from "@/core/kernel";
+import { requirePermission } from "@/core/permissions";
+import { emitForList, loadListForWrite } from "./access";
+import { idConflict, invalidInput, isUniqueViolation, itemNotFound } from "./errors";
+import { bumpRevision, findItem, findItems, nextItemSortOrder, toListItem, type ItemRow, type ListRow } from "./lists.repo";
+
+// Servicios de elementos (docs/spec/03-listas.md, apartado 3.2). Toda escritura:
+//  1. empieza por `requirePermission`;
+//  2. bloquea la lista (`loadListForWrite`): visibilidad, archivado y orden de llegada;
+//  3. incrementa `lists_list.revision` en la misma transacción y la devuelve (apartado 5.2,
+//     regla 1) — solo si algo cambió;
+//  4. emite su evento, sin auditar: una compra son decenas de marcados (apartado 9.1).
+// Los procedimientos `offline: true` son operaciones de intención y no rechazan por datos
+// obsoletos: no hay «revisión esperada».
+
+type Capabilities = ListTypeCapabilities;
+
+const capabilitiesOf = (list: ListRow): Capabilities => LIST_TYPE_CAPABILITIES[list.type];
+
+const notAllowed = (field: string) => invalidInput("FIELD_NOT_ALLOWED_FOR_TYPE", "Ese campo no existe en este tipo de lista", { field });
+
+function validName(value: string): string {
+  const name = cleanText(value);
+  if (name.length === 0 || Array.from(name).length > ITEM_NAME_MAX) throw new ValidationError("El nombre debe tener entre 1 y 120 caracteres", { field: "name" });
+  return name;
+}
+
+/** RF-LIS-08: decimal positivo, hasta 3 decimales, ≤ 100 000; en tipos sin cantidad, 422 `FIELD_NOT_ALLOWED_FOR_TYPE`. */
+function validQuantity(caps: Capabilities, value: string | number | null): string | null {
+  if (value === null || value === "") return null;
+  if (!caps.quantity) throw notAllowed("quantity");
+  const quantity = parseQuantity(value);
+  if (quantity === null) throw new ValidationError("La cantidad debe ser mayor que cero, con hasta 3 decimales y como mucho 100 000", { field: "quantity" });
+  return quantity;
+}
+
+function validUnit(caps: Capabilities, value: string | null): string | null {
+  const unit = value?.trim() ?? "";
+  if (unit === "") return null;
+  if (!caps.unit) throw notAllowed("unit");
+  if (Array.from(unit).length > ITEM_UNIT_MAX) throw new ValidationError("La unidad no puede pasar de 20 caracteres", { field: "unit" });
+  return unit;
+}
+
+function validNote(value: string | null): string | null {
+  const note = value?.trim() ?? "";
+  if (Array.from(note).length > ITEM_NOTE_MAX) throw new ValidationError("La nota no puede pasar de 500 caracteres", { field: "note" });
+  return note.length > 0 ? note : null;
+}
+
+/** Pasillo pedido (RF-LIS-14 CA1): `undefined` → autoasignar (si el tipo tiene pasillos). */
+function aisleFor(caps: Capabilities, value: string | null | undefined, name: string): string | null {
+  const requested = normalizeAisle(value);
+  if (!caps.aisles) {
+    if (requested.kind === "invalid" || (requested.kind === "set" && requested.key !== null)) throw notAllowed("aisleKey");
+    return null;
+  }
+  if (requested.kind === "invalid") throw invalidInput("INVALID_AISLE", "Ese pasillo no existe");
+  return requested.kind === "auto" ? autoAssignAisle(name) : requested.key;
+}
+
+/**
+ * Se asigna a un miembro ACTIVO de este hogar (RF-LIS-15 CA1), con o sin cuenta y que pueda
+ * ver las listas (no un invitado); en una lista privada, solo a su propietario (CA2). Uno de
+ * otro hogar no existe para el cliente acotado: el mismo 422.
+ */
+async function validAssignee(tx: TenantDb, list: ListRow, memberId: string | null): Promise<string | null> {
+  if (memberId === null) return null;
+  const member = await tx.selectFrom("core_member").select(["id", "status", "role"]).where("id", "=", memberId).executeTakeFirst();
+  if (!member || member.status !== "ACTIVE" || member.role === "GUEST" || !canAssignTo(list, memberId)) {
+    throw invalidInput("ASSIGNEE_NOT_ALLOWED", "No se puede asignar a ese miembro", { field: "assignedToMemberId" });
+  }
+  return member.id;
+}
+
+// ---------------------------------------------------------------------------------------
+// Alta (RF-LIS-07)
+
+interface NewItem {
+  name: string;
+  quantity: string | null;
+  unit: string | null;
+  note: string | null;
+  aisleKey: string | null;
+  assignedToMemberId: string | null;
+}
+
+/**
+ * ¿Es la misma alta que ya se guardó con ese `id`? (Apartado 5.2, regla 3: un reenvío.) Solo
+ * cuenta lo que la petición dice de forma explícita: el pasillo autoasignado no.
+ */
+function sameCreation(row: ItemRow, input: ItemCreateInput, wanted: NewItem): boolean {
+  const existing = toListItem(row);
+  if (existing.name !== wanted.name || existing.quantity !== wanted.quantity || existing.unit !== wanted.unit || existing.note !== wanted.note) return false;
+  if (input.aisleKey !== undefined && existing.aisleKey !== wanted.aisleKey) return false;
+  if (input.assignedToMemberId !== undefined && existing.assignedToMemberId !== wanted.assignedToMemberId) return false;
+  return true;
+}
+
+/**
+ * Añade un elemento (RF-LIS-07, RF-LIS-08, RF-LIS-14, RF-LIS-15). Solo `name` es obligatorio;
+ * `sortOrder` = máximo + 1 de la lista. Admite un `id` de cliente (CA5): reenviar la misma alta
+ * devuelve el elemento ya creado; un `id` usado por otra cosa (también en otro hogar), 409
+ * `ID_CONFLICT`. Asignar al crear es editar: exige además `lists.item.update`.
+ */
+export async function createItem(ctx: HouseholdContext, input: ItemCreateInput & { listId: string }): Promise<ItemResult> {
+  requirePermission(ctx, "lists.item.create");
+  if (input.assignedToMemberId !== undefined && input.assignedToMemberId !== null) requirePermission(ctx, "lists.item.update");
+  if (input.id !== undefined && !isClientId(input.id)) throw invalidInput("INVALID_ID", "El identificador de cliente no es un cuid2", { field: "id" });
+  const name = validName(input.name);
+  const id = input.id ?? createId();
+
+  const attempt = () =>
+    ctx.db.transaction(async (tx): Promise<ItemResult> => {
+      const list = await loadListForWrite(ctx, tx, input.listId);
+      const caps = capabilitiesOf(list);
+      const wanted: NewItem = {
+        name,
+        quantity: input.quantity === undefined ? null : validQuantity(caps, input.quantity),
+        unit: input.unit === undefined ? null : validUnit(caps, input.unit),
+        note: input.note === undefined ? null : validNote(input.note),
+        aisleKey: aisleFor(caps, input.aisleKey, name),
+        assignedToMemberId: input.assignedToMemberId === undefined ? null : await validAssignee(tx, list, input.assignedToMemberId),
+      };
+      if (input.id !== undefined) {
+        const existing = await tx.selectFrom("lists_item").selectAll().where("id", "=", id).executeTakeFirst();
+        if (existing) {
+          if (existing.listId !== list.id || !sameCreation(existing, input, wanted)) throw idConflict();
+          return { item: toListItem(existing), revision: list.revision };
+        }
+      }
+      const count = await tx.selectFrom("lists_item").select((eb) => eb.cast<number>(eb.fn.countAll(), "int4").as("count")).where("listId", "=", list.id).executeTakeFirst();
+      if (Number(count?.count ?? 0) >= MAX_ITEMS_PER_LIST) throw invalidInput("ITEM_LIMIT_REACHED", "La lista ha alcanzado el máximo de elementos", { max: MAX_ITEMS_PER_LIST });
+      const row = await tx
+        .insertInto("lists_item")
+        .values({ id, listId: list.id, ...wanted, sortOrder: await nextItemSortOrder(tx, list.id), createdByMemberId: ctx.member.id, createdAt: ctx.now, updatedAt: ctx.now })
+        .returningAll()
+        .executeTakeFirstOrThrow();
+      const revision = await bumpRevision(tx, list.id);
+      await emit(ctx, "lists.item.created", { listId: list.id, itemId: id }, { tx });
+      if (wanted.assignedToMemberId !== null) await emit(ctx, "lists.item.assigned", { listId: list.id, itemId: id, assignedToMemberId: wanted.assignedToMemberId }, { tx });
+      return { item: toListItem(row), revision };
+    });
+
+  try {
+    return await attempt();
+  } catch (error) {
+    // Dos envíos simultáneos de la misma alta, o un `id` que ya existe en otro hogar (el
+    // cliente acotado no lo ve): choca con la clave primaria. Si es la misma alta de esta
+    // lista, el reintento la encuentra y la devuelve; si no, 409.
+    if (!isUniqueViolation(error, "lists_item_pkey") || input.id === undefined) throw error;
+    const visible = await ctx.db.selectFrom("lists_item").select("id").where("id", "=", id).executeTakeFirst();
+    if (!visible) throw idConflict();
+    return attempt();
+  }
+}
+
+// ---------------------------------------------------------------------------------------
+// Edición, borrado y marcado
+
+const EDITABLE = ["name", "quantity", "unit", "note", "aisleKey", "assignedToMemberId"] as const;
+
+/**
+ * Edita un elemento campo a campo (RF-LIS-09 CA1): solo cambia lo que viene; `null` borra el
+ * campo. Gana la última escritura que llega, campo a campo. Cambiar el nombre no recalcula el
+ * pasillo, salvo que no tuviera (RF-LIS-14 CA4). Un elemento ya borrado: 404 `ITEM_NOT_FOUND`
+ * (CA3).
+ */
+export async function updateItem(ctx: HouseholdContext, input: ItemUpdateInput & { listId: string; itemId: string }): Promise<ItemResult> {
+  requirePermission(ctx, "lists.item.update");
+  if (EDITABLE.every((field) => input[field] === undefined)) throw invalidInput("NOTHING_TO_UPDATE", "No hay nada que cambiar");
+  return ctx.db.transaction(async (tx) => {
+    const list = await loadListForWrite(ctx, tx, input.listId);
+    const row = await findItem(tx, list.id, input.itemId);
+    if (!row) throw itemNotFound();
+    const caps = capabilitiesOf(list);
+    const name = input.name === undefined ? row.name : validName(input.name);
+    let aisleKey = row.aisleKey;
+    if (input.aisleKey !== undefined) {
+      const requested = normalizeAisle(input.aisleKey);
+      if (requested.kind === "invalid") throw caps.aisles ? invalidInput("INVALID_AISLE", "Ese pasillo no existe") : notAllowed("aisleKey");
+      if (requested.kind === "set") {
+        if (!caps.aisles && requested.key !== null) throw notAllowed("aisleKey");
+        aisleKey = requested.key;
+      }
+    } else if (caps.aisles && row.aisleKey === null && name !== row.name) {
+      aisleKey = autoAssignAisle(name);
+    }
+    const next = {
+      name,
+      quantity: input.quantity === undefined ? toListItem(row).quantity : validQuantity(caps, input.quantity),
+      unit: input.unit === undefined ? row.unit : validUnit(caps, input.unit),
+      note: input.note === undefined ? row.note : validNote(input.note),
+      aisleKey,
+      assignedToMemberId: input.assignedToMemberId === undefined || input.assignedToMemberId === row.assignedToMemberId ? row.assignedToMemberId : await validAssignee(tx, list, input.assignedToMemberId),
+    };
+    const current = toListItem(row);
+    const changed = EDITABLE.some((field) => next[field] !== current[field]);
+    if (!changed) return { item: current, revision: list.revision };
+
+    const updated = await tx.updateTable("lists_item").set({ ...next, updatedAt: ctx.now }).where("id", "=", row.id).where("listId", "=", list.id).returningAll().executeTakeFirstOrThrow();
+    const revision = await bumpRevision(tx, list.id);
+    if (next.assignedToMemberId !== row.assignedToMemberId) {
+      await emit(ctx, "lists.item.assigned", { listId: list.id, itemId: row.id, assignedToMemberId: next.assignedToMemberId }, { tx });
+    }
+    return { item: toListItem(updated), revision };
+  });
+}
+
+/** Borra un elemento (RF-LIS-09). Ya borrado (por otro, o por «vaciar marcados»): 404 `ITEM_NOT_FOUND`. */
+export async function deleteItem(ctx: HouseholdContext, input: { listId: string; itemId: string }): Promise<{ deleted: boolean; revision: number }> {
+  requirePermission(ctx, "lists.item.delete");
+  return ctx.db.transaction(async (tx) => {
+    const list = await loadListForWrite(ctx, tx, input.listId);
+    const deleted = await tx.deleteFrom("lists_item").where("id", "=", input.itemId).where("listId", "=", list.id).returning("id").executeTakeFirst();
+    if (!deleted) throw itemNotFound();
+    const revision = await bumpRevision(tx, list.id);
+    await emit(ctx, "lists.item.deleted", { listId: list.id, itemId: input.itemId }, { tx });
+    return { deleted: true, revision };
+  });
+}
+
+/**
+ * Marca o desmarca (RF-LIS-10): operación de INTENCIÓN, sin lectura previa: un `UPDATE`
+ * condicionado a que el elemento esté en el estado contrario. Repetirla devuelve
+ * `changed: false` y no toca autor ni fecha (CA1); de dos marcados simultáneos, el primero que
+ * llega es el autor (CA3, la lista bloqueada los pone en fila); marcar y desmarcar a la vez:
+ * gana el último que llega (CA4).
+ */
+export async function setItemChecked(ctx: HouseholdContext, input: { listId: string; itemId: string }, checked: boolean): Promise<ItemCheckResult> {
+  requirePermission(ctx, "lists.item.check");
+  return ctx.db.transaction(async (tx) => {
+    const list = await loadListForWrite(ctx, tx, input.listId);
+    const result = await tx
+      .updateTable("lists_item")
+      .set(checked ? { isChecked: true, checkedByMemberId: ctx.member.id, checkedAt: ctx.now, updatedAt: ctx.now } : { isChecked: false, checkedByMemberId: null, checkedAt: null, updatedAt: ctx.now })
+      .where("id", "=", input.itemId)
+      .where("listId", "=", list.id)
+      .where("isChecked", "=", !checked)
+      .executeTakeFirst();
+    if (Number(result.numUpdatedRows) === 0) {
+      if (!(await findItem(tx, list.id, input.itemId))) throw itemNotFound();
+      return { changed: false, isChecked: checked, revision: list.revision };
+    }
+    const revision = await bumpRevision(tx, list.id);
+    await emit(ctx, checked ? "lists.item.checked" : "lists.item.unchecked", { listId: list.id, itemId: input.itemId, memberId: ctx.member.id }, { tx });
+    if (checked) {
+      const pending = await tx.selectFrom("lists_item").select("id").where("listId", "=", list.id).where("isChecked", "=", false).limit(1).executeTakeFirst();
+      if (!pending) await emit(ctx, "lists.list.completed", { listId: list.id }, { tx });
+    }
+    return { changed: true, isChecked: checked, revision };
+  });
+}
+
+/** Reordena los elementos (RF-LIS-13): misma tolerancia que las listas (RF-LIS-04 CA2). */
+export async function reorderItems(ctx: HouseholdContext, input: OrderInput & { listId: string }): Promise<{ reordered: number; revision: number }> {
+  requirePermission(ctx, "lists.item.update");
+  return ctx.db.transaction(async (tx) => {
+    const list = await loadListForWrite(ctx, tx, input.listId);
+    const rows = await findItems(tx, list.id);
+    const order = mergeOrder(rows.map((row) => row.id), input.order);
+    const current = new Map(rows.map((row) => [row.id, row.sortOrder]));
+    let index = 0;
+    let changed = 0;
+    for (const id of order) {
+      index += 1;
+      if (current.get(id) === index) continue;
+      changed += 1;
+      await tx.updateTable("lists_item").set({ sortOrder: index, updatedAt: ctx.now }).where("id", "=", id).where("listId", "=", list.id).execute();
+    }
+    const revision = changed > 0 ? await bumpRevision(tx, list.id) : list.revision;
+    return { reordered: order.length, revision };
+  });
+}
+
+/**
+ * «Vaciar marcados» (RF-LIS-11): BORRA los marcados y conserva la lista. Sin marcados,
+ * `cleared: 0` (CA2). Se anota en la actividad si la lista es del hogar, con el número.
+ */
+export async function clearChecked(ctx: HouseholdContext, input: { listId: string }): Promise<{ cleared: number; revision: number }> {
+  requirePermission(ctx, "lists.item.delete");
+  return ctx.db.transaction(async (tx) => {
+    const list = await loadListForWrite(ctx, tx, input.listId);
+    const result = await tx.deleteFrom("lists_item").where("listId", "=", list.id).where("isChecked", "=", true).executeTakeFirst();
+    const cleared = Number(result.numDeletedRows);
+    if (cleared === 0) return { cleared, revision: list.revision };
+    const revision = await bumpRevision(tx, list.id);
+    await emitForList(ctx, tx, list, "lists.list.checkedCleared", { listId: list.id, cleared }, { summaryParams: { name: list.name, count: cleared } });
+    return { cleared, revision };
+  });
+}
+
+/** «Desmarcar todo» (RF-LIS-12): una sola sentencia sobre los marcados; las asignaciones se conservan. */
+export async function resetList(ctx: HouseholdContext, input: { listId: string }): Promise<{ reset: number; revision: number }> {
+  requirePermission(ctx, "lists.item.check");
+  return ctx.db.transaction(async (tx) => {
+    const list = await loadListForWrite(ctx, tx, input.listId);
+    const result = await tx
+      .updateTable("lists_item")
+      .set({ isChecked: false, checkedByMemberId: null, checkedAt: null, updatedAt: ctx.now })
+      .where("listId", "=", list.id)
+      .where("isChecked", "=", true)
+      .executeTakeFirst();
+    const reset = Number(result.numUpdatedRows);
+    if (reset === 0) return { reset, revision: list.revision };
+    const revision = await bumpRevision(tx, list.id);
+    await emit(ctx, "lists.list.reset", { listId: list.id, reset, source: "manual" }, { tx });
+    return { reset, revision };
+  });
+}

@@ -2,6 +2,28 @@
 
 Dentro de `/api/v1` solo se admiten cambios aditivos (`docs/arquitectura/05-clientes-y-api.md`, apartado 3.2). Cada cambio del contrato sube `API_REVISION` (`src/revision.ts`), se anota aquí y regenera `openapi.json` (`pnpm api:generate`). Al publicar una versión se guarda la instantánea `snapshots/v1-r<N>.json`.
 
+## Revisión 17 (sin publicar)
+
+Listas: listas, elementos y colaboración del MVP (`docs/cambios/2026-12-10-listas.md`). `L` = `/api/v1/households/{householdId}/lists`. Una lista PRIVADA de otro miembro responde exactamente igual que una inexistente (404 `LIST_NOT_FOUND`) en todas las rutas, sea cual sea el rol. Las escrituras responden 409 `HOUSEHOLD_NOT_WRITABLE` si el hogar no está `ACTIVE`; las de una lista archivada, 409 `LIST_ARCHIVED`. Los campos de error van en `data.field`.
+
+- `lists.lists.list` — `GET L/lists` (desde la revisión 1) admite `type` y `archived=true|false` y cada lista trae, además, `description`, `ownerMemberId`, `createdByMemberId`, `myPendingCount`, `pendingAssigneeIds`, `revision`, `createdAt` y `updatedAt`. Devuelve todas las listas que el miembro ve (`nextCursor: null`; `cursor` y `limit` se aceptan y se ignoran).
+- `lists.lists.create` — `POST L/lists` (`lists.list.create`): `{ name, type?, description?, icon?, color?, visibility?: HOUSEHOLD|PRIVATE }` → la lista (201). Error: 422 `LIST_LIMIT_REACHED` (200 activas por hogar).
+- `lists.lists.get` — `GET L/lists/{listId}` (`lists.list.read`): `{ list, items, sections: [], revision }`.
+- `lists.lists.update` — `PATCH L/lists/{listId}` (`lists.list.update`): `{ name?, description?, icon?, color?, visibility? }`. A `PRIVATE`, solo quien la creó o un ADMIN/OWNER (y pasa a ser suya); a `HOUSEHOLD`, solo su propietario: si no, 403. Errores: 422 `NOTHING_TO_UPDATE`, 422 `LIST_TYPE_IMMUTABLE`.
+- `lists.lists.delete` — `DELETE L/lists/{listId}` (`lists.list.delete`; MEMBER solo las suyas) → `{ deleted }`.
+- `lists.lists.archive` y `.restore` — `POST L/lists/{listId}/archive|restore` (`lists.list.update`) → la lista. Idempotentes.
+- `lists.lists.reorder` — `PUT L/lists/order` (`lists.list.update`, `offline: true`): `{ order: [id] }` → `{ reordered }`. Las visibles no incluidas van al final; los desconocidos se ignoran.
+- `lists.lists.clearChecked` — `POST L/lists/{listId}/clear-checked` (`lists.item.delete`) → `{ cleared, revision }`.
+- `lists.lists.reset` — `POST L/lists/{listId}/reset` (`lists.item.check`) → `{ reset, revision }`.
+- `lists.items.create` — `POST L/lists/{listId}/items` (`lists.item.create`, `offline: true`): `{ id?, name, quantity?, unit?, note?, aisleKey?, assignedToMemberId? }` → `{ item, revision }` (201). `quantity` es texto decimal (`"1.5"`). Un `id` de cliente (cuid2) ya usado por la misma alta devuelve el elemento; usado por otra cosa, 409 `ID_CONFLICT`. Sin `aisleKey`, el pasillo se autoasigna en las listas de la compra. Errores: 422 `INVALID_AISLE`, `FIELD_NOT_ALLOWED_FOR_TYPE`, `ASSIGNEE_NOT_ALLOWED`, `ITEM_LIMIT_REACHED`, `INVALID_ID`.
+- `lists.items.update` — `PATCH L/lists/{listId}/items/{itemId}` (`lists.item.update`, `offline: true`): campo a campo; `null` borra el campo → `{ item, revision }`. 404 `ITEM_NOT_FOUND` si ya no existe.
+- `lists.items.delete` — `DELETE L/lists/{listId}/items/{itemId}` (`lists.item.delete`, `offline: true`) → `{ deleted, revision }`.
+- `lists.items.check` y `.uncheck` — `POST L/lists/{listId}/items/{itemId}/check|uncheck` (`lists.item.check`, `offline: true`) → `{ changed, isChecked, revision }`. Repetirlo devuelve `changed: false`.
+- `lists.items.reorder` — `PUT L/lists/{listId}/items/order` (`lists.item.update`, `offline: true`) → `{ reordered, revision }`.
+- `lists.aisles.list` — `GET L/aisles` (`lists.list.read`): `{ items: [{ key, label, emoji, sortOrder, isSystem, isHidden }], nextCursor: null }`; hoy, los 9 pasillos de sistema (`label: null`: el texto sale de `lists.aisle.<key>`).
+- Eventos nuevos en la actividad (solo de listas del hogar; de una privada no se anota nada): `lists.list.updated` (con `changes`), `.archived`, `.restored` y `.checkedCleared`.
+- `core.entities.resolve` resuelve `list` y `listItem` de `lists` aplicando la visibilidad.
+
 ## Revisión 16 (sin publicar)
 
 Gastos: importación y exportación CSV y analítica (`docs/cambios/2026-12-10-gastos-csv-y-analitica.md`). `E` = `/api/v1/households/{householdId}/expenses`. Ninguna de las rutas nuevas es `offline: true`.

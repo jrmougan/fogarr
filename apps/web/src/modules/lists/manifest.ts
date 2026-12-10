@@ -3,12 +3,12 @@
 import { listsDescriptor } from "@fogarr/module-lists/descriptor";
 import type { WebModuleManifest } from "@/core/household";
 
-const load = () => import("./widgets/placeholder-widget").then((m) => m.ListsPlaceholderWidget);
+const overview = () => import("./widgets/overview-widget").then((m) => m.ListsOverviewWidget);
 
 const manifest: WebModuleManifest = {
   descriptor: listsDescriptor,
   widgets: {
-    "lists.overview": load,
+    "lists.overview": overview,
   },
   messages: {
     es: () => import("@fogarr/module-lists/i18n/es.json"),

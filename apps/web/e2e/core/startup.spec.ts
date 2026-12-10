@@ -80,5 +80,5 @@ test("RF-NUC-06 (a) (web): es adaptable y usable desde el móvil, sin manifiesto
     expect(box && bar && box.y + box.height <= bar.y + 1).toBe(true);
   }
   await (await navLink(page, `${home}/lists`)).click();
-  await expect(page.getByTestId("module-lists")).toBeVisible();
+  await expect(page.getByTestId("lists-home")).toBeVisible();
 });

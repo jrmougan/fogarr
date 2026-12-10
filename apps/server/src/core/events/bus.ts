@@ -121,6 +121,13 @@ export interface EmitOptions {
   summaryParams?: Record<string, SummaryParam>;
   /** `{ campo: { from, to } }`. Nunca secretos. */
   changes?: ActivityChanges;
+  /**
+   * `false`: esta emisión NO deja entrada de actividad aunque el evento se declare con
+   * `audit: true`; los suscriptores la reciben igual. Para entidades que no ve todo el hogar
+   * (una lista privada, docs/spec/03-listas.md, apartado 9.1): la actividad la lee cualquier
+   * miembro y no tiene, hoy, visibilidad por entrada. Sin indicarlo, manda el descriptor.
+   */
+  audit?: boolean;
 }
 
 /**
@@ -142,11 +149,12 @@ export async function emitFrom(source: EventSource, name: string, payload: unkno
     throw new EventError(`Payload no válido para ${name}: ${fields}`);
   }
   const subscribers = config.subscribers.get(name) ?? [];
-  if (!def.audit && subscribers.length === 0) return;
+  const audit = def.audit && options.audit !== false;
+  if (!audit && subscribers.length === 0) return;
 
   // Si ya hay transacción (lo normal), se une a ella; si no, actividad y entregas van juntas.
   await source.db.transaction(async (trx) => {
-    if (def.audit) {
+    if (audit) {
       await recordActivity(trx, {
         event: name,
         actor: source.actor,

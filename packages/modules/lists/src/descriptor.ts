@@ -1,8 +1,18 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Descriptor del módulo «Listas»: la parte compartida de su contrato. Solo datos;
 // lo importan el servidor, la web y la aplicación. Especificación: docs/spec/03-listas.md.
-import { z } from "zod";
 import type { ModuleDescriptor } from "@fogarr/core/kernel";
+import {
+  itemAssignedEventSchema,
+  itemCheckedEventSchema,
+  itemRefEventSchema,
+  listCheckedClearedEventSchema,
+  listCreatedEventSchema,
+  listDeletedEventSchema,
+  listRefEventSchema,
+  listResetEventSchema,
+  listUpdatedEventSchema,
+} from "./domain/types";
 
 export const listsDescriptor: ModuleDescriptor = {
   id: "lists",
@@ -31,12 +41,28 @@ export const listsDescriptor: ModuleDescriptor = {
   ],
   entities: [
     { type: "list", labelKey: "lists.entity.list", icon: "ListChecks", attachable: false, remindable: true, costable: false, href: (id) => `/lists/${id}` },
+    // TODO(lists): la web no tiene aún la ruta `/lists/items/{id}`; el resolutor sí existe.
     { type: "listItem", labelKey: "lists.entity.listItem", icon: "Check", attachable: false, remindable: false, costable: false, href: (id) => `/lists/items/${id}` },
   ],
-  // TODO(lists): resto de eventos de docs/spec/03-listas.md, apartado 9.1.
+  // Eventos MVP de docs/spec/03-listas.md, apartado 9.1. Auditados (actividad del hogar) solo
+  // los de la lista; el servidor los emite con `audit: false` cuando la lista es privada, así
+  // que de una privada no queda rastro en la actividad. Los de elementos no se auditan: una
+  // compra son decenas de marcados. `lists.list.completed` y `lists.item.*` no tienen aún
+  // suscriptores (notificaciones y recurrencia son v1).
   events: [
-    { name: "lists.list.created", schema: z.object({ listId: z.string() }), audit: true },
-    { name: "lists.list.deleted", schema: z.object({ listId: z.string() }), audit: true },
+    { name: "lists.list.created", schema: listCreatedEventSchema, audit: true },
+    { name: "lists.list.updated", schema: listUpdatedEventSchema, audit: true },
+    { name: "lists.list.archived", schema: listRefEventSchema, audit: true },
+    { name: "lists.list.restored", schema: listRefEventSchema, audit: true },
+    { name: "lists.list.deleted", schema: listDeletedEventSchema, audit: true },
+    { name: "lists.list.checkedCleared", schema: listCheckedClearedEventSchema, audit: true },
+    { name: "lists.list.reset", schema: listResetEventSchema, audit: false },
+    { name: "lists.list.completed", schema: listRefEventSchema, audit: false },
+    { name: "lists.item.created", schema: itemRefEventSchema, audit: false },
+    { name: "lists.item.deleted", schema: itemRefEventSchema, audit: false },
+    { name: "lists.item.checked", schema: itemCheckedEventSchema, audit: false },
+    { name: "lists.item.unchecked", schema: itemCheckedEventSchema, audit: false },
+    { name: "lists.item.assigned", schema: itemAssignedEventSchema, audit: false },
   ],
   dashboard: [{ id: "lists.overview", order: 20, size: "small", permission: "lists.list.read" }],
   offline: { level: "replica", scope: "lists" },

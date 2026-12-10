@@ -3,6 +3,9 @@
     "module": {
       "name": "Lists",
       "description": "Shared shopping and to-do lists, even offline"
+    },
+    "defaults": {
+      "shoppingListName": "Shopping"
     }
   }
 }
