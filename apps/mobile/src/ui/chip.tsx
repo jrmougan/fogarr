@@ -4,7 +4,7 @@ import { Text } from "./text";
 import { useTheme } from "./theme";
 
 /** Ficha seleccionable (filtros, tipo de lista, pasillo): estado «pulsada» para lectores de pantalla. */
-export function Chip({ label, selected, onPress, disabled = false, testID }: { label: string; selected: boolean; onPress: () => void; disabled?: boolean; testID?: string }) {
+export function Chip({ label, selected = false, onPress, disabled = false, testID }: { label: string; selected?: boolean; onPress: () => void; disabled?: boolean; testID?: string }) {
   const { colors, radii, spacing } = useTheme();
   return (
     <Pressable

@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ApiProvider } from "@fogarr/core/client";
 import { ConnectionProvider, useConnection } from "@/core/auth";
 import { connectQueryNetwork, QUERY_CACHE_MAX_AGE_MS, QueryCachePersistence } from "@/core/cache";
-import { ModulesProvider, outboxSentHandler, useMobileRegistry, type MobileRegistry } from "@/core/household";
+import { ModulesProvider, outboxPurposes, outboxSentHandler, useMobileRegistry, type MobileRegistry } from "@/core/household";
 import { I18nProvider, type ModuleMessages } from "@/core/i18n";
 import { OutboxProvider } from "@/core/outbox";
 import { PushProvider } from "@/core/push";
@@ -14,11 +14,12 @@ function ApiLayer({ children }: { children: ReactNode }) {
   const { api, storage } = useConnection();
   const registry = useMobileRegistry();
   const onSent = useMemo(() => outboxSentHandler(registry), [registry]);
+  const purposes = useMemo(() => outboxPurposes(registry), [registry]);
   // Sin emparejar no hay cliente con credencial: las pantallas de `(app)` lo exigen antes.
   const content = (
     <ApiProvider utils={api ?? NO_API} client="app">
       <PushProvider>
-        <OutboxProvider {...(onSent ? { onSent } : {})}>{children}</OutboxProvider>
+        <OutboxProvider purposes={purposes} {...(onSent ? { onSent } : {})}>{children}</OutboxProvider>
       </PushProvider>
     </ApiProvider>
   );

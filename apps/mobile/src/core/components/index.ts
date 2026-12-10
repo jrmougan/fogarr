@@ -4,3 +4,4 @@ export { Field } from "./field";
 export { ModulePlaceholderScreen } from "./module-placeholder-screen";
 export { PlaceholderWidget } from "./placeholder-widget";
 export { ServerStatusCard } from "./server-status-card";
+export { AuthorizedImage } from "./authorized-image";

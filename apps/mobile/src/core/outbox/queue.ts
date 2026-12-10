@@ -51,6 +51,27 @@ export interface EnqueueInput {
   display?: OutboxDisplay;
 }
 
+/**
+ * Por qué no llegó la respuesta que alguien esperaba (`waitFor`). Tiene la forma de los errores
+ * de la API (`status`, `code`, `data`) para que quien espera lo clasifique igual que si hubiera
+ * llamado él (sin estado = sin conexión).
+ */
+export class OutboxWaitError extends Error {
+  /** `transient`: no salió y se reintentará; `failed`: rechazada; `discarded`: ya no está en la cola. */
+  readonly reason: "transient" | "failed" | "discarded";
+  readonly status: number;
+  readonly code: string;
+  readonly data: Record<string, unknown>;
+  constructor(reason: OutboxWaitError["reason"], code: string, status: number, data: Record<string, unknown> = {}) {
+    super(`La escritura de la cola no ha salido: ${code}`);
+    this.name = "OutboxWaitError";
+    this.reason = reason;
+    this.code = code;
+    this.status = status;
+    this.data = data;
+  }
+}
+
 export interface FlushResult {
   sent: number;
   failed: number;
@@ -75,6 +96,12 @@ export interface Outbox {
   retry(id: string): boolean;
   /** «Descartar»: sale de la cola y se borra su fichero. No con la escritura enviándose. */
   discard(id: string): Promise<boolean>;
+  /**
+   * La respuesta del servidor a una escritura que está en la cola, en cuanto llegue; rechaza con
+   * `OutboxWaitError` en el primer intento que no sale (pasajero o definitivo), si se descarta o
+   * si la cola se vacía. La escritura sigue en la cola: quien espera decide si la descarta.
+   */
+  waitFor(id: string): Promise<unknown>;
   /** Vacía la cola y borra todos sus ficheros (revocación, desvincular). */
   clear(): Promise<void>;
   /** Al arrancar: lo que quedó «enviando» vuelve a pendiente y se borran ficheros huérfanos. */
@@ -107,6 +134,12 @@ export interface OutboxOptions {
   onSent?: (entry: OutboxEntry, result: unknown) => void;
 }
 
+/** Los datos de un error de la API (`retryAfterSeconds`…), para quien espera la escritura. */
+function dataOf(error: unknown): Record<string, unknown> {
+  const data = typeof error === "object" && error !== null ? (error as { data?: unknown }).data : undefined;
+  return typeof data === "object" && data !== null ? (data as Record<string, unknown>) : {};
+}
+
 const EMPTY_COUNTS: OutboxCounts = { pending: 0, sending: 0, failed: 0, total: 0 };
 
 export function createOutbox(options: OutboxOptions): Outbox {
@@ -123,6 +156,18 @@ export function createOutbox(options: OutboxOptions): Outbox {
   let paused = false;
   const halted = () => revoked || paused;
   let cached: OutboxSnapshot | null = null;
+  const waiters = new Map<string, Array<{ resolve: (value: unknown) => void; reject: (error: OutboxWaitError) => void }>>();
+
+  /** Avisa a quien espera una escritura (y deja de esperarla). */
+  function settle(id: string, outcome: { result: unknown } | { error: OutboxWaitError }): void {
+    const pending = waiters.get(id);
+    if (!pending) return;
+    waiters.delete(id);
+    for (const waiter of pending) {
+      if ("error" in outcome) waiter.reject(outcome.error);
+      else waiter.resolve(outcome.result);
+    }
+  }
 
   const notify = () => {
     cached = null;
@@ -144,6 +189,7 @@ export function createOutbox(options: OutboxOptions): Outbox {
   }
 
   async function clear(): Promise<void> {
+    for (const id of [...waiters.keys()]) settle(id, { error: new OutboxWaitError("discarded", "DISCARDED", 0) });
     const uris = safely(() => table.clear(), [] as string[]);
     for (const uri of uris) await removeFile(uri);
     await files.clear().catch(() => undefined);
@@ -156,12 +202,17 @@ export function createOutbox(options: OutboxOptions): Outbox {
     for (const listed of safely(() => table.list(), [] as OutboxEntry[])) {
       if (halted()) return;
       if (listed.status !== "PENDING" || blocked.has(listed.householdId)) {
-        if (listed.status === "PENDING") result.waiting += 1;
+        if (listed.status === "PENDING") {
+          result.waiting += 1;
+          // Detrás de otra que no ha salido: quien la espera no se queda colgado.
+          settle(listed.id, { error: new OutboxWaitError("transient", "QUEUED_BEHIND", 0) });
+        }
         continue;
       }
       if (!force && listed.nextAttemptAt && Date.parse(listed.nextAttemptAt) > now()) {
         blocked.add(listed.householdId);
         result.waiting += 1;
+        settle(listed.id, { error: new OutboxWaitError("transient", "QUEUED_BEHIND", 0) });
         continue;
       }
       if (!safely(() => table.markSending(listed.id, iso()), false)) continue;
@@ -180,6 +231,7 @@ export function createOutbox(options: OutboxOptions): Outbox {
         safely(() => table.remove(entry.id), undefined);
         await removeFile(entry.attachmentLocalUri);
         result.sent += 1;
+        settle(entry.id, { result: response });
       } catch (error) {
         const verdict = classifyFailure(error);
         if (verdict.kind === "revoked") {
@@ -194,6 +246,7 @@ export function createOutbox(options: OutboxOptions): Outbox {
           safely(() => table.remove(entry.id), undefined);
           await removeFile(entry.attachmentLocalUri);
           result.discarded += 1;
+          settle(entry.id, { error: new OutboxWaitError("discarded", verdict.code, verdict.status) });
         } else if (verdict.kind === "transient") {
           const wait = retryDelayMs(entry.attempts + 1, verdict.retryAfterMs);
           const at = iso();
@@ -209,9 +262,11 @@ export function createOutbox(options: OutboxOptions): Outbox {
           );
           blocked.add(entry.householdId);
           result.waiting += 1;
+          settle(entry.id, { error: new OutboxWaitError("transient", verdict.code, verdict.status, dataOf(error)) });
         } else {
           safely(() => table.markFailed(entry.id, verdict.code, verdict.status, iso()), undefined);
           result.failed += 1;
+          settle(entry.id, { error: new OutboxWaitError("failed", verdict.code, verdict.status, dataOf(error)) });
         }
       } finally {
         progress.delete(entry.id);
@@ -275,6 +330,14 @@ export function createOutbox(options: OutboxOptions): Outbox {
       return entry;
     },
     flush,
+    waitFor(id) {
+      const entry = safely(() => table.get(id), null);
+      if (!entry) return Promise.reject(new OutboxWaitError("discarded", "DISCARDED", 0));
+      if (entry.status === "FAILED") return Promise.reject(new OutboxWaitError("failed", entry.lastErrorCode ?? "UNKNOWN", entry.lastErrorStatus ?? 0));
+      return new Promise((resolve, reject) => {
+        waiters.set(id, [...(waiters.get(id) ?? []), { resolve, reject }]);
+      });
+    },
     retry(id) {
       const entry = safely(() => table.get(id), null);
       if (!entry || entry.status === "SENDING") return false;
@@ -289,6 +352,7 @@ export function createOutbox(options: OutboxOptions): Outbox {
       if (!entry || entry.status === "SENDING") return false;
       safely(() => table.remove(id), undefined);
       await removeFile(entry.attachmentLocalUri);
+      settle(id, { error: new OutboxWaitError("discarded", "DISCARDED", 0) });
       notify();
       return true;
     },

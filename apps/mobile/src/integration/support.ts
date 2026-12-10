@@ -11,13 +11,14 @@ import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import type { ApiClient } from "@fogarr/api/client";
 import { createDeviceApiClient, createPublicApiClient, networkFetch, type ClientIdentity } from "@/core/api/client";
+import { LocalFileMissingError, uploadAttachment, UploadNetworkError, type UploadFile, type UploadTransport } from "@/core/attachments/upload";
 import { createDeviceAuth } from "@/core/auth/device-auth";
 import { createPairingFlow } from "@/core/auth/pairing";
 import { memoryCredentialStore } from "@/core/auth/stored-credentials";
 import { createLocalDatabase } from "@/core/db/database";
 import type { SqlDriver, SqlValue } from "@/core/db/driver";
-import { createOutboxDispatcher } from "@/core/outbox/dispatch";
-import { createOutbox, type OutboxOptions } from "@/core/outbox/queue";
+import { createOutboxDispatcher, type PurposeHandler } from "@/core/outbox/dispatch";
+import { createOutbox, UPLOAD_PROCEDURE, type OutboxFiles, type OutboxOptions } from "@/core/outbox/queue";
 
 export const DATABASE_URL = process.env["DATABASE_URL"];
 const SERVER_DIR = path.resolve(__dirname, "../../../server");
@@ -63,9 +64,11 @@ export const freshIp = () => {
 
 /**
  * El servidor compilado (`pnpm build`) en un puerto propio, migrado, con los datos de sistema y
- * con el registro abierto. `stop()` y otra vez `start()` lo reinician en el mismo puerto.
+ * con el registro abierto. `stop()` y otra vez `start()` lo reinician en el mismo puerto (y con
+ * la misma carpeta de datos: los adjuntos siguen ahí). `extraEnv` se lee al arrancar (p. ej. el
+ * OCR apuntando a un servidor HTTP falso de la prueba).
  */
-export function realServer(label: string) {
+export function realServer(label: string, extraEnv: Record<string, string> = {}) {
   const port = 3300 + Math.floor(Math.random() * 600);
   const origin = `http://127.0.0.1:${port}`;
   let child: ChildProcess | null = null;
@@ -76,7 +79,7 @@ export function realServer(label: string) {
     const main = path.join(SERVER_DIR, "dist/main.js");
     const cli = path.join(SERVER_DIR, "dist/cli.js");
     if (!existsSync(main) || !existsSync(cli)) throw new Error("Falta el servidor compilado: ejecuta `pnpm build` antes");
-    dataDir = mkdtempSync(path.join(tmpdir(), `fogarr-mobile-${label}-`));
+    if (!dataDir) dataDir = mkdtempSync(path.join(tmpdir(), `fogarr-mobile-${label}-`));
     const env: NodeJS.ProcessEnv = {
       ...process.env,
       NODE_ENV: "production",
@@ -93,6 +96,7 @@ export function realServer(label: string) {
       FOGARR_PUSH: "off",
       FOGARR_BACKUP_CRON: "off",
       FOGARR_DATA_DIR: dataDir,
+      ...extraEnv,
     };
     const migrated = spawnSync(process.execPath, [cli, "migrate"], { env, encoding: "utf8" });
     if (migrated.status !== 0) throw new Error(`fogarr migrate ha fallado:\n${migrated.stdout}\n${migrated.stderr}`);
@@ -113,14 +117,18 @@ export function realServer(label: string) {
     throw new Error(`El servidor no ha arrancado:\n${log}`);
   }
 
-  async function stop(): Promise<void> {
+  /** Apaga el servidor; con `{ keepData: true }` conserva su carpeta para volver a arrancarlo. */
+  async function stop(options: { keepData?: boolean } = {}): Promise<void> {
     const running = child;
     if (running && running.exitCode === null) {
       const exited = new Promise((resolve) => running.once("exit", resolve));
       running.kill("SIGTERM");
       await exited;
     }
-    if (dataDir) rmSync(dataDir, { recursive: true, force: true });
+    if (dataDir && !options.keepData) {
+      rmSync(dataDir, { recursive: true, force: true });
+      dataDir = "";
+    }
   }
 
   /** Una petición de la «web» (con su cookie de sesión). */
@@ -212,7 +220,7 @@ export function realServer(label: string) {
         },
       },
     });
-    return { api, network };
+    return { api, network, auth, ip };
   }
 
   /** La cola de escrituras de la aplicación (el mismo código) sobre un SQLite en memoria, enviando por `api`. */
@@ -228,5 +236,91 @@ export function realServer(label: string) {
     return { local, outbox };
   }
 
-  return { origin, start, stop, web, json, newWebUser, pairedPhone, phoneOutbox };
+  /**
+   * La cola de la aplicación CON subidas reales: un «disco» en memoria para las copias
+   * pendientes, la subida por `fetch` + `FormData` (en el móvil, la tarea nativa de
+   * `expo-file-system`) con la cobertura del «móvil» (`network.online`) y los destinos dados.
+   * `loseUploads`: cuántas subidas pierden la respuesta DESPUÉS de que el servidor la procese.
+   */
+  function phoneUploadOutbox(phone: Awaited<ReturnType<typeof pairedPhone>>, purposes: Readonly<Record<string, PurposeHandler>> = {}, options: Pick<OutboxOptions, "onSent"> = {}) {
+    const local = createLocalDatabase(memoryDriver());
+    const disk = new Map<string, Uint8Array>();
+    const uploads: Array<{ status: number; replayed: boolean }> = [];
+    const control = { loseUploads: 0 };
+    const transport: UploadTransport = async (request) => {
+      if (!phone.network.online) throw new UploadNetworkError();
+      const bytes = disk.get(request.file.uri);
+      if (!bytes) throw new LocalFileMissingError();
+      const form = new FormData();
+      for (const [name, value] of Object.entries(request.fields)) form.append(name, value);
+      form.append("file", new Blob([new Uint8Array(bytes)], { type: request.file.mimeType }), request.file.name);
+      let response: Response;
+      try {
+        response = await fetch(request.url, { method: "POST", headers: { ...request.headers, "x-forwarded-for": phone.ip }, body: form });
+      } catch {
+        throw new UploadNetworkError();
+      }
+      uploads.push({ status: response.status, replayed: response.headers.get("Idempotent-Replayed") === "true" });
+      if (control.loseUploads > 0) {
+        control.loseUploads -= 1;
+        await response.arrayBuffer();
+        throw new UploadNetworkError();
+      }
+      return response;
+    };
+    const files: OutboxFiles = {
+      async adopt(sourceUri, name) {
+        const uri = `mem://pending/${name}`;
+        disk.set(uri, disk.get(sourceUri) as Uint8Array);
+        return uri;
+      },
+      async remove(uri) {
+        disk.delete(uri);
+      },
+      async prune(keep) {
+        for (const uri of [...disk.keys()]) if (uri.startsWith("mem://pending/") && !keep.includes(uri)) disk.delete(uri);
+      },
+      async clear() {
+        for (const uri of [...disk.keys()]) if (uri.startsWith("mem://pending/")) disk.delete(uri);
+      },
+    };
+    const upload = async (file: UploadFile, householdId: string, idempotencyKey: string) =>
+      (
+        await uploadAttachment({
+          serverUrl: origin,
+          householdId,
+          idempotencyKey,
+          file,
+          headers: { "X-Fogarr-Client": "mobile/0.1.0 (android; build 1; api 19)", "Accept-Language": "es" },
+          transport,
+          authorized: phone.auth.authorized,
+        })
+      ).attachment;
+    const outbox = createOutbox({
+      table: local.outbox,
+      files,
+      random: nodeRandom,
+      dispatch: createOutboxDispatcher({ client: phone.api, purposes, upload: async (entry, file) => upload(file, entry.householdId, entry.idempotencyKey) }),
+      ...options,
+    });
+    /** «Hace una foto» (bytes en la caché del disco simulado) y la encola con su destino. */
+    async function enqueuePhoto(householdId: string, bytes: Uint8Array, extra: { purpose?: string; target?: Record<string, string | null> } = {}) {
+      const source = `mem://cache/${Math.random().toString(36).slice(2)}`;
+      disk.set(source, bytes);
+      try {
+        return await outbox.enqueue({
+          householdId,
+          procedure: UPLOAD_PROCEDURE,
+          input: { householdId, ...(extra.target ? { target: extra.target } : {}) },
+          attachment: { uri: source, mimeType: "image/png", name: "ticket.png", extension: "png" },
+          ...(extra.purpose ? { purpose: extra.purpose } : {}),
+        });
+      } finally {
+        disk.delete(source);
+      }
+    }
+    return { local, outbox, disk, uploads, control, enqueuePhoto, upload };
+  }
+
+  return { origin, start, stop, web, json, newWebUser, pairedPhone, phoneOutbox, phoneUploadOutbox };
 }

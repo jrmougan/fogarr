@@ -87,10 +87,9 @@ export const settlementMethodKey = (method: string) => (KNOWN_METHODS.includes(m
 const KNOWN_STRATEGIES = ["EQUAL", "CUSTOM", "PERCENT", "SHARES", "EXCLUSIVE", "ITEMIZED"];
 
 /**
- * Un gasto con una estrategia que esta versión no sabe editar (una futura, o `ITEMIZED`, que
- * necesita el editor de líneas del ticket, aún solo en la web) se edita en la web para no
- * perder su reparto. El desglose de los demás no se toca al editar desde la aplicación.
+ * Un gasto con una estrategia que esta versión no sabe editar (una futura) se edita en la web
+ * para no perder su reparto. `ITEMIZED` sí: el formulario trae el desglose de líneas.
  */
 export function editableInApp(expense: { splitStrategy: string }): boolean {
-  return KNOWN_STRATEGIES.includes(expense.splitStrategy) && expense.splitStrategy !== "ITEMIZED";
+  return KNOWN_STRATEGIES.includes(expense.splitStrategy);
 }

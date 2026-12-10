@@ -1,6 +1,6 @@
 import type { ComponentType } from "react";
 import { navigationFor, validateDescriptors, type ModuleDescriptor, type ModuleId, type NavEntry } from "@fogarr/core/kernel";
-import type { SentHandler } from "@/core/outbox";
+import type { PurposeHandler, SentHandler } from "@/core/outbox";
 
 export interface WidgetProps {
   householdId: string;
@@ -29,7 +29,14 @@ export interface MobileModuleManifest {
    * Escrituras del módulo que pasan por la cola (`@/core/outbox`): qué hacer cuando el servidor
    * confirma una (dar por bueno el cambio optimista en la caché sin esperar a volver a leer).
    */
-  outbox?: { onSent?: SentHandler };
+  outbox?: {
+    onSent?: SentHandler;
+    /**
+     * Destinos de subida del módulo: qué hacer con un adjunto cuando el servidor lo confirma
+     * (`expenses.receipt`: vincularlo al gasto). La clave empieza por el id del módulo.
+     */
+    purposes?: Readonly<Record<string, PurposeHandler>>;
+  };
 }
 
 export interface MobileRegistry {
@@ -139,6 +146,17 @@ export function dashboardWidgets(registry: MobileRegistry, household: HouseholdA
         .map((widget) => ({ widget, manifest })),
     )
     .sort((a, b) => a.widget.order - b.widget.order);
+}
+
+/** Destinos de subida de todos los módulos, en uno. */
+export function outboxPurposes(registry: MobileRegistry): Readonly<Record<string, PurposeHandler>> {
+  const purposes: Record<string, PurposeHandler> = {};
+  for (const manifest of registry.manifests) {
+    for (const [key, handler] of Object.entries(manifest.outbox?.purposes ?? {})) {
+      if (key.startsWith(`${manifest.descriptor.id}.`)) purposes[key] = handler;
+    }
+  }
+  return purposes;
 }
 
 /** Manejadores «escritura confirmada» de todos los módulos, en uno (cada uno mira sus procedimientos). */

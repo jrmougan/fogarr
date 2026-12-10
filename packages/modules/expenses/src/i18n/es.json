@@ -127,7 +127,10 @@
       "IMPORT_EMPTY": "No hay ninguna fila que importar",
       "IMPORT_TOO_MANY_ROWS": "Una importación admite 2000 filas como mucho",
       "IMPORT_ROW_INVALID": "Una de las filas no es válida: revisa la fecha, el importe y el concepto",
-      "EXPORT_TOO_LARGE": "Hay demasiados gastos para una sola exportación: acota las fechas"
+      "EXPORT_TOO_LARGE": "Hay demasiados gastos para una sola exportación: acota las fechas",
+      "RECEIPT_CONFLICT": "El gasto ya tiene otra foto del ticket: alguien la cambió mientras tanto. Descarta esta o cámbiala desde el detalle.",
+      "RECEIPT_EXPENSE_MISSING": "El gasto de esta foto no está en el servidor (¿se envió el gasto?). Envía antes el gasto y reintenta.",
+      "RECEIPT_TARGET_INVALID": "No se sabe a qué gasto va esta foto. Descártala y hazla desde el detalle del gasto."
     },
     "activity": {
       "expense": {
@@ -693,19 +696,37 @@
       "today": "Hoy",
       "yesterday": "Ayer",
       "datePlaceholder": "AAAA-MM-DD",
-      "moreInWeb": "Etiquetas nuevas, repetición y ticket: desde la web.",
-      "editInWeb": "Este gasto se reparte por líneas del ticket: edítalo en la web.",
-      "receiptInWeb": "El ticket de este gasto se ve en la web.",
+      "moreInWeb": "Etiquetas nuevas y repetición: desde la web.",
+      "editInWeb": "Este gasto tiene un reparto que esta versión de la aplicación no sabe editar: edítalo en la web.",
       "reload": "Volver a cargar",
       "saveError": "No se pudo guardar",
       "back": "Volver",
       "close": "Cerrar",
       "note": "Nota",
       "personalHint": "Gastos personales: solo los ves tú.",
-      "widgetError": "No se pudo cargar"
+      "widgetError": "No se pudo cargar",
+      "receiptTake": "Hacer foto del ticket",
+      "receiptRetake": "Hacer otra foto",
+      "receiptRead": "Leer ticket",
+      "receiptReadOffline": "Leer el ticket necesita conexión. La foto se queda con el gasto y podrás leerla después desde su detalle.",
+      "receiptNoOcr": "Este servidor no lee tickets: la foto se adjunta al gasto.",
+      "receiptLocal": "Foto en este dispositivo: se enviará con el gasto.",
+      "receiptManual": "Seguir a mano",
+      "receiptPending": "Ticket pendiente de enviar",
+      "receiptPendingFailed": "El ticket no se ha podido enviar",
+      "receiptQueued": "Sin conexión: la foto se enviará al recuperar la red.",
+      "receiptQueueFailed": "No se ha podido guardar la foto en este dispositivo",
+      "receiptNone": "Sin foto del ticket",
+      "receiptOpen": "Ver el ticket a pantalla completa",
+      "receiptNeedsServer": "Para adjuntar tickets desde la aplicación hay que actualizar el servidor.",
+      "receiptCameraDenied": "Sin permiso para usar la cámara. Elige la foto de la galería o da permiso en los ajustes del sistema.",
+      "openSettings": "Abrir ajustes",
+      "receiptMarker": "Con ticket",
+      "receiptMarkerPending": "Ticket pendiente"
     },
     "outbox": {
-      "create": "Gasto «{description}» ({amount})"
+      "create": "Gasto «{description}» ({amount})",
+      "receipt": "Ticket de «{description}»"
     }
   }
 }

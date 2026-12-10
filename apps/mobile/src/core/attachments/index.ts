@@ -2,7 +2,15 @@
 // entrada único de adjuntos. La subida sin conexión pasa SIEMPRE por la cola
 // (`@/core/outbox`, `useOutbox().enqueueUpload`): nadie llama a `uploadAttachment` a mano.
 export { fitWithin, JPEG_QUALITY, MAX_IMAGE_SIDE } from "./image-size";
-export { deleteQuietly, nativeUploadTransport, pickPhoto, type PhotoSource, type PickResult } from "./native";
+export {
+  attachmentContentUrl,
+  attachmentImageName,
+  loadAttachmentImage,
+  type AttachmentImageFiles,
+  type AttachmentVariant,
+  type LoadAttachmentImageOptions,
+} from "./image-cache";
+export { attachmentImageStore, deleteAttachmentImages, deleteQuietly, nativeUploadTransport, pickPhoto, type PhotoSource, type PickResult } from "./native";
 export {
   ApiCallError,
   extensionFor,

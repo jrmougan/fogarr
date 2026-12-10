@@ -9,18 +9,42 @@ import { ExpenseForm } from "./expense-form";
 
 // El formulario de verdad con sus reglas (dominio compartido); solo se sustituyen la cola y la
 // mutación de edición, que aquí se espían.
-const created: Array<{ input: Record<string, unknown>; label: unknown }> = [];
+const created: Array<{ input: Record<string, unknown>; label: unknown; photo: unknown }> = [];
 const updated: Array<Record<string, unknown>> = [];
+const mockAttached: unknown[] = [];
 jest.mock("../data/hooks", () => ({
   useExpenseCreate: () => ({
     available: true,
-    create: async (input: Record<string, unknown>, label: unknown) => {
-      created.push({ input, label });
+    create: async (input: Record<string, unknown>, label: unknown, photo: unknown) => {
+      created.push({ input, label, photo: photo ?? null });
     },
   }),
+  useReceiptAttach: () => ({ available: true, attach: async (...args: unknown[]) => mockAttached.push(args) }),
 }));
 jest.mock("@fogarr/module-expenses/client/use-expenses", () => ({
   useUpdateExpense: () => ({ isPending: false, mutate: (input: Record<string, unknown>) => updated.push(input) }),
+}));
+// La cola y el servidor (revisión 19), la cámara y la lectura del ticket se sustituyen; el
+// desglose (`useReceiptReview`) y sus reglas son los de verdad.
+jest.mock("@fogarr/core/client", () => ({ ...jest.requireActual<object>("@fogarr/core/client"), useServerSupports: () => true }));
+jest.mock("@/core/outbox", () => ({ useOutbox: () => ({ active: true, uploadNow: async () => ({ id: "att-up" }) }) }));
+jest.mock("@/core/components/authorized-image", () => ({ AuthorizedImage: () => null }));
+const MOCK_PHOTO = { uri: "file:///cache/ticket.jpg", mimeType: "image/jpeg", name: "ticket.jpg", extension: "jpg" };
+jest.mock("@/core/attachments", () => ({ pickPhoto: async () => ({ status: "picked", file: MOCK_PHOTO }) }));
+type MockScanState = { phase: string; scan: unknown; failure: unknown; attachmentId: string | null };
+let mockScan: MockScanState = { phase: "idle", scan: null, failure: null, attachmentId: null };
+const mockStarted: unknown[] = [];
+jest.mock("@fogarr/module-expenses/client/use-receipt", () => ({
+  ...jest.requireActual<object>("@fogarr/module-expenses/client/use-receipt"),
+  useReceiptScan: () => ({
+    ...mockScan,
+    busy: false,
+    start: async (upload: unknown) => mockStarted.push(upload),
+    attach: async () => null,
+    retry: async () => undefined,
+    cancel: () => undefined,
+    reset: () => undefined,
+  }),
 }));
 
 const wrapper = ({ children }: { children: ReactNode }) => <I18nProvider moduleMessages={{ es: [expensesEs], gl: [], en: [] }}>{children}</I18nProvider>;
@@ -35,7 +59,28 @@ const data = {
     { memberId: "m-bea", includeInDefaultSplit: true, defaultShares: 1 },
   ],
   defaultStrategy: "EQUAL",
+  ocrEnabled: true,
 } as unknown as ExpenseFormData;
+
+const SCAN = {
+  id: "scan-1",
+  attachmentId: "att-scan",
+  status: "SUCCEEDED",
+  failureCode: null,
+  provider: "openai-compatible",
+  model: "falso",
+  store: "ULTRAMARINOS PACA",
+  date: "2026-12-09",
+  suggestedCategoryId: null,
+  lines: [
+    { description: "LECHE", quantity: "1", unitPriceCents: 120, totalCents: 120 },
+    { description: "CAFÉ", quantity: "1", unitPriceCents: 1305, totalCents: 1305 },
+  ],
+  totalCents: 1425,
+  linesTotalCents: 1425,
+  mismatchCents: 0,
+  createdAt: "2026-12-10T10:00:00.000Z",
+};
 
 async function fill(amount: string, description = "Cena") {
   await fireEvent.changeText(screen.getByTestId("expense-amount"), amount);
@@ -99,5 +144,88 @@ describe("formulario de gasto (aplicación)", () => {
     expect(updated).toHaveLength(1);
     expect(updated[0]).toMatchObject({ householdId: "h1", expenseId: "e1", amountCents: 1200, expectedUpdatedAt: "2026-12-10T11:00:00.000Z" });
     expect(updated[0]).not.toHaveProperty("split");
+  });
+
+  it("RF-GAS-24, RF-GAS-26 y RF-GAS-27: «Usar estos datos» rellena importe y descripción, abre «Por líneas» y el alta lleva el ticket y las líneas asignadas en céntimos", async () => {
+    created.length = 0;
+    mockScan = { phase: "done", scan: SCAN, failure: null, attachmentId: "att-scan" };
+    try {
+      await render(<ExpenseForm householdId="h1" data={data} online onDone={() => undefined} />, { wrapper });
+      await fireEvent.press(screen.getByTestId("receipt-use"));
+    } finally {
+      mockScan = { phase: "idle", scan: null, failure: null, attachmentId: null };
+    }
+    expect(screen.getByTestId("expense-amount").props.value).toBe("14,25");
+    expect(screen.getByTestId("expense-description").props.value).toBe("ULTRAMARINOS PACA");
+    // La leche, solo para Bea; el café, común: Bea 1,20 + 6,52 y Ana 6,53 (el céntimo, al primero).
+    await fireEvent.press(screen.getByTestId("receipt-assign-0-m-bea"));
+    expect(screen.getByTestId("split-part-m-ana")).toHaveTextContent(/6,53/);
+    expect(screen.getByTestId("split-part-m-bea")).toHaveTextContent(/7,72/);
+    // Tocar una línea cambia el importe mientras siga a la suma (RF-GAS-25 CA2).
+    await fireEvent.changeText(screen.getByTestId("receipt-line-total-1"), "13,10");
+    expect(screen.getByTestId("expense-amount").props.value).toBe("14,30");
+    await fireEvent.press(screen.getByTestId("expense-save"));
+    expect(created).toHaveLength(1);
+    expect(created[0]?.photo).toBeNull();
+    expect(created[0]?.input).toMatchObject({
+      amountCents: 1430,
+      date: "2026-12-09",
+      split: { strategy: "ITEMIZED" },
+      receipt: {
+        attachmentId: "att-scan",
+        scanId: "scan-1",
+        lines: [
+          { description: "LECHE", quantity: "1", unitPriceCents: 120, totalCents: 120, assigneeMemberIds: ["m-bea"] },
+          { description: "CAFÉ", totalCents: 1310, assigneeMemberIds: [] },
+        ],
+      },
+    });
+  });
+
+  it("RF-GAS-75 CA2: sin conexión la foto se queda en el formulario, «Leer ticket» explica que necesita red y el alta encola la foto detrás del gasto", async () => {
+    created.length = 0;
+    mockStarted.length = 0;
+    await render(<ExpenseForm householdId="h1" data={data} online={false} onDone={() => undefined} />, { wrapper });
+    await fireEvent.press(screen.getByTestId("receipt-camera"));
+    expect(screen.getByTestId("receipt-read")).toBeDisabled();
+    expect(screen.getByTestId("receipt-read-offline")).toBeTruthy();
+    expect(mockStarted).toEqual([]);
+    await fill("14,25", "Súper");
+    await fireEvent.press(screen.getByTestId("expense-save"));
+    expect(created).toHaveLength(1);
+    expect(created[0]?.photo).toEqual(MOCK_PHOTO);
+    // El gasto no lleva el adjunto (aún no existe): lo vincula la subida al llegar.
+    expect(created[0]?.input).not.toHaveProperty("receipt");
+  });
+
+  it("RF-GAS-32 y RF-GAS-25 CA3: un gasto por líneas se edita en la aplicación; cambiar una línea envía el desglose y el importe nuevo", async () => {
+    updated.length = 0;
+    const current = expense({
+      id: "e1",
+      amountCents: 1425,
+      splitStrategy: "ITEMIZED",
+      splits: [
+        { memberId: "m-ana", amountCents: 653, inputValue: null },
+        { memberId: "m-bea", amountCents: 772, inputValue: null },
+      ],
+      receiptAttachmentId: "att-1",
+      receiptLines: [
+        { id: "l1", position: 0, description: "LECHE", quantity: "1", unitPriceCents: 120, totalCents: 120, assigneeMemberIds: ["m-bea"] },
+        { id: "l2", position: 1, description: "CAFÉ", quantity: "1", unitPriceCents: 1305, totalCents: 1305, assigneeMemberIds: [] },
+      ],
+    });
+    await render(<ExpenseForm householdId="h1" data={data} expense={current} online onDone={() => undefined} />, { wrapper });
+    expect(screen.getByTestId("split-strategy-ITEMIZED")).toBeTruthy();
+    await fireEvent.changeText(screen.getByTestId("receipt-line-total-0"), "2,20");
+    expect(screen.getByTestId("expense-amount").props.value).toBe("15,25");
+    await fireEvent.press(screen.getByTestId("expense-save"));
+    expect(updated).toHaveLength(1);
+    expect(updated[0]).toMatchObject({
+      expenseId: "e1",
+      amountCents: 1525,
+      receipt: { lines: [{ description: "LECHE", totalCents: 220, assigneeMemberIds: ["m-bea"] }, { description: "CAFÉ", totalCents: 1305, assigneeMemberIds: [] }] },
+    });
+    // La imagen no cambió: no se envía.
+    expect(updated[0]?.["receipt"]).not.toHaveProperty("attachmentId");
   });
 });

@@ -289,3 +289,67 @@ describe("RF-NUC-162: persistencia entre arranques", () => {
     expect(listener).toHaveBeenCalled();
   });
 });
+
+describe("RF-GAS-75 (CA2, ticket tras el gasto): orden y espera de una escritura", () => {
+  const create = (outbox: ReturnType<typeof setup>["outbox"], id = "e1") =>
+    outbox.enqueue({ householdId: "h1", procedure: "expenses.expenses.create", input: { householdId: "h1", id, description: "Súper", amountCents: 1425 } });
+
+  it("el gasto y después su ticket salen en ese orden, una vez cada uno, aunque el primero falle de forma pasajera", async () => {
+    const { outbox, sent, script, upload, advance } = setup();
+    const expense = await create(outbox);
+    const receipt = await upload("h1", "expenses.receipt");
+    script.push(new TypeError("Network request failed"));
+    await outbox.flush();
+    // Sin conexión, el ticket NO adelanta al gasto: espera detrás.
+    expect(sent.map((item) => item.id)).toEqual([expense.id]);
+    advance(BASE_RETRY_DELAY_MS * 2);
+    await outbox.flush();
+    expect(sent.map((item) => item.id)).toEqual([expense.id, expense.id, receipt.id]);
+    // La repetición del gasto lleva la MISMA clave: el servidor crea uno solo.
+    expect(sent[0]?.key).toBe(sent[1]?.key);
+  });
+
+  it("`waitFor` entrega la respuesta del servidor; una escritura detrás de otra bloqueada se avisa como pasajera", async () => {
+    const local = createLocalDatabase(memoryDriver());
+    const outbox = createOutbox({
+      table: local.outbox,
+      files: memoryFiles(),
+      dispatch: async (entry) => {
+        if (entry.procedure === "expenses.expenses.create") throw new TypeError("Network request failed");
+        return { id: "att1" };
+      },
+      random: (count) => new Uint8Array(randomBytes(count)),
+      now: () => NOW,
+      onRevoked: () => undefined,
+    });
+    const attachment = { uri: "file:///cache/foto.jpg", mimeType: "image/jpeg", name: "foto.jpg", extension: "jpg" };
+    const alone = await outbox.enqueue({ householdId: "h2", procedure: UPLOAD_PROCEDURE, input: { householdId: "h2" }, attachment });
+    const waiting = outbox.waitFor(alone.id);
+    await outbox.flush({ force: true });
+    await expect(waiting).resolves.toEqual({ id: "att1" });
+
+    await create(outbox);
+    const behind = await outbox.enqueue({ householdId: "h1", procedure: UPLOAD_PROCEDURE, input: { householdId: "h1" }, attachment });
+    const blocked = outbox.waitFor(behind.id);
+    await outbox.flush({ force: true });
+    await expect(blocked).rejects.toMatchObject({ reason: "transient", code: "QUEUED_BEHIND", status: 0 });
+    // Sigue en la cola: no se pierde.
+    expect(local.outbox.get(behind.id)?.status).toBe("PENDING");
+  });
+
+  it("`waitFor` de una escritura descartada o rechazada falla sin quedarse colgada", async () => {
+    const { outbox, upload, script } = setup();
+    const gone = await upload();
+    const waitingGone = outbox.waitFor(gone.id);
+    await outbox.discard(gone.id);
+    await expect(waitingGone).rejects.toMatchObject({ reason: "discarded" });
+    await expect(outbox.waitFor("no-existe")).rejects.toMatchObject({ reason: "discarded" });
+
+    const rejected = await upload();
+    const waitingRejected = outbox.waitFor(rejected.id);
+    script.push(apiError(422, "ATTACHMENT_TYPE_NOT_ALLOWED"));
+    await outbox.flush();
+    await expect(waitingRejected).rejects.toMatchObject({ reason: "failed", code: "ATTACHMENT_TYPE_NOT_ALLOWED", status: 422 });
+    await expect(outbox.waitFor(rejected.id)).rejects.toMatchObject({ reason: "failed" });
+  });
+});

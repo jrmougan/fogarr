@@ -5,6 +5,7 @@
 import { toCents } from "@fogarr/core/lib/money";
 import { formatQuantity, LINE_DESCRIPTION_MAX, lineTotalCents, MAX_RECEIPT_LINES, parseQuantity, type ItemizedLine, type ReceiptLineInput } from "./receipt";
 import { MAX_AMOUNT_CENTS } from "./splits";
+import type { ReceiptInput } from "./types";
 
 /** Una línea mientras se edita: todo es texto, tal como se teclea. */
 export interface LineDraft {
@@ -146,4 +147,36 @@ export function assignLines(lines: readonly LineDraft[], keys: readonly string[]
 export function keepAssignees(lines: readonly LineDraft[], participants: readonly string[]): LineDraft[] {
   const allowed = new Set(participants);
   return lines.map((line) => (line.assignees.every((id) => allowed.has(id)) ? line : { ...line, assignees: line.assignees.filter((id) => allowed.has(id)) }));
+}
+
+export interface ReceiptSubmission {
+  /** ¿Es una edición? En un alta se envía lo que haya; en una edición, solo lo que cambió. */
+  editing: boolean;
+  /** Imagen del ticket YA subida que debe quedar en el gasto (`null`: ninguna). */
+  attachmentId: string | null;
+  /** La que tenía el gasto al abrir el formulario (`null` en un alta). */
+  initialAttachmentId: string | null;
+  /** La lectura de la que salen las líneas («Usar estos datos»), o `null`. */
+  scanId: string | null;
+  /** Las líneas como entrada de la API (`summarizeDraft(...).inputs`). */
+  lines: readonly ReceiptLineInput[] | null;
+  /** ¿Ha cambiado el desglose desde que se abrió? */
+  dirty: boolean;
+}
+
+/**
+ * Lo que se envía del ticket al guardar (RF-GAS-32: alta y edición con la misma regla), o
+ * `null` si no hay nada que enviar: la imagen solo si cambia (`null` la quita), la lectura si
+ * se usó, y el desglose si se tocó (en un alta, solo si tiene líneas; en una edición, también
+ * vacío, que lo elimina: RF-GAS-25 CA3). Copias nuevas: nada se comparte con el borrador.
+ */
+export function receiptSubmission(options: ReceiptSubmission): ReceiptInput | null {
+  const receipt: ReceiptInput = {};
+  if (options.attachmentId !== options.initialAttachmentId) receipt.attachmentId = options.attachmentId;
+  if (options.scanId) receipt.scanId = options.scanId;
+  const lines = options.lines ?? [];
+  if (options.dirty && (options.editing || lines.length > 0)) {
+    receipt.lines = lines.map((line) => ({ ...line, assigneeMemberIds: [...(line.assigneeMemberIds ?? [])] }));
+  }
+  return Object.keys(receipt).length > 0 ? receipt : null;
 }

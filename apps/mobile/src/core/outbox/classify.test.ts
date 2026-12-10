@@ -112,4 +112,11 @@ describe("RF-NUC-162: textos de «Pendientes»", () => {
     expect(failureReason({ lastErrorCode: "FORBIDDEN", procedure: "expenses.expenses.create" }, known)).toEqual({ key: "errors.FORBIDDEN" });
     expect(failureReason({ lastErrorCode: "INVALID_CATEGORY", procedure: "core.attachments.upload" }, known)).toEqual({ key: "core.outbox.errorCode", values: { code: "INVALID_CATEGORY" } });
   });
+
+  it("RF-GAS-75 CA2: el fallo de una subida con destino de un módulo se dice con el texto de ese módulo", () => {
+    const known = (key: string) => key === "expenses.errors.RECEIPT_EXPENSE_MISSING";
+    expect(failureReason({ lastErrorCode: "RECEIPT_EXPENSE_MISSING", procedure: "core.attachments.upload", purpose: "expenses.receipt" }, known)).toEqual({
+      key: "expenses.errors.RECEIPT_EXPENSE_MISSING",
+    });
+  });
 });

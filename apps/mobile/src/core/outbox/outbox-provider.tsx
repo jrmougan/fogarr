@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import type { ApiClient, ApiQueryUtils } from "@fogarr/api/client";
+import type { Attachment } from "@fogarr/core/contract";
 import { extensionFor, nativeUploadTransport, uploadAttachment, type UploadFile } from "@/core/attachments";
 import { useConnection, type LocalStorage, type SendWithToken } from "@/core/auth";
 import type { OutboxDisplay, OutboxEntry } from "@/core/db";
@@ -14,6 +15,10 @@ export interface EnqueueUploadInput {
   title?: string;
   /** Qué hacer con el adjunto cuando el servidor lo confirme (`core.profileImage`…). */
   purpose?: string;
+  /** Datos del destino (a qué gasto va la foto…): se guardan con la escritura, no viajan en la subida. */
+  target?: Record<string, string | null>;
+  /** Qué es, para «Pendientes». */
+  display?: OutboxDisplay;
 }
 
 export interface EnqueueInput {
@@ -49,6 +54,12 @@ export interface OutboxControls extends OutboxSnapshot {
   enqueue(input: EnqueueInput): Promise<OutboxEntry>;
   /** Encola una subida (copia el fichero) y la intenta enviar ya. */
   enqueueUpload(input: EnqueueUploadInput): Promise<OutboxEntry>;
+  /**
+   * Sube ya, por la cola, y devuelve el adjunto (para leer un ticket nada más hacer la foto). Si
+   * la subida no sale al primer intento, se retira de la cola y lanza el motivo
+   * (`OutboxWaitError`, con la forma de un error de la API): no queda nada a medias.
+   */
+  uploadNow(input: Omit<EnqueueUploadInput, "purpose" | "target">): Promise<Attachment>;
   retry(id: string): void;
   discard(id: string): Promise<boolean>;
   /** «Enviar ahora»: sin esperar a la espera creciente. */
@@ -62,10 +73,23 @@ const INACTIVE: OutboxControls = {
   progress: {},
   enqueue: () => Promise.reject(new Error("La cola de escrituras no está disponible")),
   enqueueUpload: () => Promise.reject(new Error("La cola de escrituras no está disponible")),
+  uploadNow: () => Promise.reject(new Error("La cola de escrituras no está disponible")),
   retry: () => {},
   discard: async () => false,
   flushNow: () => {},
 };
+
+/** Una subida como escritura de la cola: el título y el destino van en su entrada, el fichero aparte. */
+function uploadWrite(input: EnqueueUploadInput) {
+  return {
+    householdId: input.householdId,
+    procedure: UPLOAD_PROCEDURE,
+    input: { householdId: input.householdId, ...(input.title ? { title: input.title } : {}), ...(input.target ? { target: input.target } : {}) },
+    attachment: { ...input.file, extension: extensionFor(input.file.mimeType) },
+    ...(input.purpose ? { purpose: input.purpose } : {}),
+    ...(input.display ? { display: input.display } : {}),
+  };
+}
 
 const OutboxContext = createContext<OutboxControls>(INACTIVE);
 
@@ -207,15 +231,22 @@ function ActiveOutbox({ children, client, api, onSent, storage, authorized, serv
         return entry;
       },
       enqueueUpload: async (input) => {
-        const entry = await outbox.enqueue({
-          householdId: input.householdId,
-          procedure: UPLOAD_PROCEDURE,
-          input: { householdId: input.householdId, ...(input.title ? { title: input.title } : {}) },
-          attachment: { ...input.file, extension: extensionFor(input.file.mimeType) },
-          ...(input.purpose ? { purpose: input.purpose } : {}),
-        });
+        const entry = await outbox.enqueue(uploadWrite(input));
         flush(false);
         return entry;
+      },
+      uploadNow: async (input) => {
+        const entry = await outbox.enqueue(uploadWrite(input));
+        // Se espera ANTES de enviar: la respuesta no se puede perder entre una cosa y otra.
+        const done = outbox.waitFor(entry.id);
+        // Quien sube ahora está esperando delante de la pantalla: sin esperar a ninguna espera creciente.
+        flush(true);
+        try {
+          return (await done) as Attachment;
+        } catch (error) {
+          await outbox.discard(entry.id);
+          throw error;
+        }
       },
       retry: (id) => {
         if (outbox.retry(id)) flush(false);

@@ -3,6 +3,7 @@ export {
   dashboardWidgets,
   defineMobileRegistry,
   moduleTabs,
+  outboxPurposes,
   outboxSentHandler,
   visibleModuleTabs,
   webOnlyModules,
