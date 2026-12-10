@@ -185,6 +185,35 @@
         "open": "Abrir listas",
         "done": "Todo marcado"
       }
+    },
+    "outbox": {
+      "add": "Añadir «{name}» a «{list}»",
+      "check": "Marcar «{name}» en «{list}»",
+      "uncheck": "Desmarcar «{name}» en «{list}»",
+      "update": "Editar «{name}» en «{list}»",
+      "remove": "Borrar «{name}» de «{list}»"
+    },
+    "app": {
+      "offline": "Sin conexión · actualizado {when}",
+      "offlineNever": "Sin conexión",
+      "offlineNoData": "Sin conexión. Esta lista aún no se ha descargado en este dispositivo: ábrela con conexión una vez.",
+      "offlineNoLists": "Sin conexión. Las listas aún no se han descargado en este dispositivo.",
+      "needsConnection": "Necesita conexión",
+      "pendingItem": "Pendiente de enviar",
+      "failedWrites": "{count, plural, one {# cambio de esta lista no se ha podido enviar} other {# cambios de esta lista no se han podido enviar}}",
+      "openPending": "Ver pendientes",
+      "queueUnavailable": "No se puede guardar el cambio en este dispositivo",
+      "notFound": "Esta lista no existe o no la puedes ver",
+      "back": "Volver a las listas",
+      "menu": "Acciones de la lista",
+      "close": "Cerrar",
+      "newList": "Nueva lista",
+      "archivedTitle": "Archivadas",
+      "checkedBy": "Marcado por {name}",
+      "assignedTo": "Para {name}",
+      "aisleNone": "Sin pasillo",
+      "saveError": "No se pudo guardar",
+      "loadError": "No se pudo cargar"
     }
   }
 }
