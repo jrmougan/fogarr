@@ -223,6 +223,7 @@ Se **retiran** respecto a la revisión 2: `next`, `next-intl`, `@tailwindcss/pos
 | `react-native-screens` / `react-native-safe-area-context` | 4.30.1 / 5.11.1 | Requeridos por la navegación |
 | `react-native-gesture-handler` / `react-native-reanimated` / `react-native-worklets` | 3.3.0 / 4.7.1 / 0.13.0 | Gestos y animaciones (deslizar para marcar, hojas inferiores) |
 | `react-native-svg` | 15.16.0 | Iconos y gráficas sencillas |
+| `@formatjs/intl-pluralrules` | 7.2.1 | `Intl.PluralRules` para Hermes, que no lo trae (ni hay opción de compilación de Expo que lo añada): sin él, `use-intl` no formatea ningún mensaje ICU con `plural` y pinta la clave. Solo lo carga la aplicación (`src/core/i18n/intl-polyfills.ts`), con los datos de `es`, `gl` y `en`; instala el suyo solo si el motor no tiene uno válido. Sus dependencias (`@formatjs/intl-localematcher`, `@formatjs/bigdecimal`) son también de FormatJS, el autor de `intl-messageformat`, que ya usa `use-intl`. Hermes tiene `NumberFormat`, `DateTimeFormat` y `Collator` (dinero y fechas); no tiene `Locale`, `RelativeTimeFormat`, `ListFormat` ni `DisplayNames`, que la aplicación no usa |
 | `lucide-react-native` | 1.88.0 | Iconos (mismos nombres que `lucide-react`) |
 | `@shopify/flash-list` | 2.3.2 | Listas largas |
 | `@tanstack/react-query-persist-client` / `@tanstack/query-async-storage-persister` | 5.108.6 | Persistencia de la caché de consultas |

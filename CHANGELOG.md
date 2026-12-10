@@ -64,3 +64,22 @@ sección **Migración**.
 - Listas: las palabras clave de los pasillos son las de killbill («té» va a despensa,
   «atún en lata» a carne y pescado; «empanada» vuelve a panadería; «panceta», «perejil» o
   «gelatina» ya no se asignan solas).
+
+### Corregido
+
+- Aplicación: los textos con plural («3 miembros») ya no salen como su clave
+  (`core.household.memberCount`) con un error en rojo. El motor JavaScript de la aplicación
+  (Hermes) no trae `Intl.PluralRules`; ahora lo pone `@formatjs/intl-pluralrules`, con los
+  datos de español, gallego e inglés.
+- Aplicación: la campana de la cabecera del hogar abre la bandeja de notificaciones. La
+  bandeja era una pestaña oculta y la navegación volvía al instante a «Inicio»; ahora es una
+  pantalla encima de las pestañas, con «Atrás». Abrir la ruta de un módulo (un enlace o un
+  aviso tocado) mientras se carga el hogar ya no lleva al panel.
+- Aplicación: el panel y las pantallas de los módulos ya no enseñan textos de desarrollo
+  (identificadores de widgets, «Especificación: docs/spec/…», nivel sin conexión); cada
+  widget pendiente dice «Disponible en la web» y enlaza al módulo en la web.
+- Web: si el inicio de sesión es correcto pero el navegador no guarda la cookie de sesión
+  (Safari o el simulador de iOS con `http://localhost`), la pantalla lo explica y vuelve a
+  habilitar el botón, en lugar de quedarse en «Entrando…». Lo mismo al crear una cuenta.
+  El aviso de arranque del servidor con una `FOGARR_URL` `http://localhost` dice ahora que
+  Safari y el simulador de iOS necesitan `FOGARR_INSECURE_COOKIES=true`.

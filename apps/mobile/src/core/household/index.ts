@@ -5,6 +5,7 @@ export {
   moduleTabs,
   visibleModuleTabs,
   webOnlyModules,
+  widgetTitleKey,
   validateMobileManifests,
   type HouseholdAccess,
   type MobileModuleManifest,

@@ -9,6 +9,6 @@ module.exports = {
   transform: { "\\.mjs$": "babel-jest" },
   // Los paquetes del monorepo se publican como TypeScript: hay que transformarlos.
   transformIgnorePatterns: [
-    "node_modules/(?!((jest-)?react-native|@react-native(-community)?|expo(nent)?|@expo(nent)?/.*|expo-.*|@expo-google-fonts/.*|react-navigation|@react-navigation/.*|react-native-svg|lucide-react-native|use-intl|intl-messageformat|@formatjs/.*|icu-minify|@orpc/.*|@standard-schema/.*|@tanstack/.*|@fogarr/.*))",
+    "node_modules/(?!((jest-)?react-native|@react-native(-community)?|expo(nent)?|@expo(nent)?/.*|expo-.*|@expo-google-fonts/.*|react-navigation|@react-navigation/.*|standard-navigation|react-native-svg|lucide-react-native|use-intl|intl-messageformat|@formatjs/.*|icu-minify|@orpc/.*|@standard-schema/.*|@tanstack/.*|@fogarr/.*))",
   ],
 };

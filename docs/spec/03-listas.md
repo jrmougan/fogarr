@@ -464,7 +464,7 @@ Dónde vive cada pieza del módulo (`02-arquitectura-modular.md`, apartados 3 y 
 | Textos `lists.*` | `packages/modules/lists/src/i18n/{es,gl,en}.json` | Web y aplicación (`use-intl` en las dos); el servidor los usa con `use-intl/core` |
 | Manifiesto de servidor, servicios, API, MCP | `apps/server/src/modules/lists/` (`manifest.ts`, `server/`, `api/router.ts`, `mcp/tools.ts`) | Solo el servidor |
 | Interfaz web | `apps/web/src/modules/lists/` (`manifest.ts`, `pages/`, `components/`, `widgets/`) y ficheros finos de ruta en `apps/web/src/routes/_app/h/$householdId/lists/` (con `route.tsx` como guarda de módulo) | Solo la web |
-| Aplicación | `apps/mobile/src/modules/lists/` (`manifest.ts`, `screens/`, `components/`, `widgets/`, `replica/`) y ficheros finos de ruta en `apps/mobile/src/app/(app)/h/[householdId]/lists/` | Solo la aplicación |
+| Aplicación | `apps/mobile/src/modules/lists/` (`manifest.ts`, `screens/`, `components/`, `widgets/`, `replica/`) y ficheros finos de ruta en `apps/mobile/src/app/(app)/h/[householdId]/(tabs)/lists/` | Solo la aplicación |
 
 ### 5.1 Servicios (`apps/server/src/modules/lists/server/`)
 

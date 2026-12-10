@@ -6,10 +6,10 @@ import { openInBrowser, useConnection, webUrl } from "@/core/auth";
 import { Button, Card, Icon, Screen, Text, useTheme } from "@/ui";
 
 /**
- * Pantalla de un módulo que aún no tiene pantallas nativas (fase 4 en adelante): identidad,
- * nivel sin conexión y «Abrir en la web» con la misma ruta (RF-NUC-159).
+ * Pantalla de un módulo que aún no tiene pantallas nativas (fase 4 en adelante): su nombre,
+ * su descripción y «Abrir en la web» con la misma ruta (RF-NUC-159).
  */
-export function ModulePlaceholderScreen({ descriptor, specFile }: { descriptor: ModuleDescriptor; specFile: string }) {
+export function ModulePlaceholderScreen({ descriptor }: { descriptor: ModuleDescriptor }) {
   const t = useTranslations();
   const { colors, spacing } = useTheme();
   const { householdId } = useLocalSearchParams<{ householdId: string }>();
@@ -27,10 +27,6 @@ export function ModulePlaceholderScreen({ descriptor, specFile }: { descriptor: 
       <Card>
         <Text>{t("core.app.moduleWebOnly")}</Text>
         {server ? <Button label={t("core.app.openInWeb")} onPress={() => void openInBrowser(webUrl(server.url, path))} /> : null}
-        <Text variant="muted">
-          {t("common.specification")}: docs/spec/{specFile}
-        </Text>
-        <Text variant="muted">{t(`core.module.offline.${descriptor.offline.level}`)}</Text>
       </Card>
     </Screen>
   );

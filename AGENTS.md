@@ -483,8 +483,9 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   dispositivo» en la cuenta (activar, desactivar, aviso de prueba), abrir un aviso tocado
   (pide la notificación real, la marca leída y abre su ruta) y bandeja con campana y
   contador; sin `EAS_PROJECT_ID` al compilar no hay *token* y los avisos no están
-  disponibles. Faltan: NADIE la ha probado en un simulador, un emulador ni un móvil
-  real; adjuntos, cola de escrituras y lectura sin conexión (la base SQLite local,
+  disponibles. Solo se ha probado en un simulador de iOS (conexión, emparejamiento por el
+  navegador y con código, revocación desde la web y «Abrir en la web»); faltan: probarla en
+  un emulador de Android y en un móvil real, los avisos push reales; adjuntos, cola de escrituras y lectura sin conexión (la base SQLite local,
   `core/db`, no la abre nadie), las pantallas de los módulos (todas son «Abrir en la web»),
   el idioma elegido por el usuario, los enlaces a la tienda y a la guía de actualización, y
   las decisiones pendientes de confirmar de su propuesta.

@@ -4,9 +4,16 @@ import { useTranslations } from "use-intl";
 import { useRegister } from "@fogarr/core/client";
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "@fogarr/core/contract";
 import { api, errorCode, errorStatus, errorText } from "@/core/api";
-import { resetSession, signIn } from "@/core/auth";
+import { confirmSession, signIn } from "@/core/auth";
 import { getLocale } from "@/core/i18n";
 import { Button, TextField } from "@/ui";
+
+const FOLLOW_UP_KEYS = {
+  signIn: "core.auth.registerFollowUp",
+  rateLimited: "core.auth.tooManyAttempts",
+  unavailable: "core.server.unreachable",
+  sessionNotKept: "core.auth.sessionNotKept",
+} as const;
 
 /**
  * Alta de una cuenta (RF-NUC-10). El servidor responde lo mismo exista o no el correo y no
@@ -22,7 +29,7 @@ export function RegisterForm({ inviteToken, onSignedIn }: { inviteToken?: string
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [signingIn, setSigningIn] = useState(false);
-  const [followUp, setFollowUp] = useState<"signIn" | "rateLimited" | "unavailable" | null>(null);
+  const [followUp, setFollowUp] = useState<"signIn" | "rateLimited" | "unavailable" | "sessionNotKept" | null>(null);
   const pending = register.isPending || signingIn;
 
   async function submit(event: FormEvent<HTMLFormElement>): Promise<void> {
@@ -42,12 +49,17 @@ export function RegisterForm({ inviteToken, onSignedIn }: { inviteToken?: string
       setFollowUp(result.reason === "invalid" ? "signIn" : result.reason);
       return;
     }
-    resetSession({ queryClient, api });
+    const session = await confirmSession({ queryClient, api });
+    if (session !== "ok") {
+      setSigningIn(false);
+      setFollowUp(session);
+      return;
+    }
     await onSignedIn();
   }
 
   const failure = followUp
-    ? t(followUp === "signIn" ? "core.auth.registerFollowUp" : followUp === "rateLimited" ? "core.auth.tooManyAttempts" : "core.server.unreachable")
+    ? t(FOLLOW_UP_KEYS[followUp])
     : !register.isError
       ? null
       : errorStatus(register.error) === 429
