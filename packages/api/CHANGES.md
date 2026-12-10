@@ -6,6 +6,13 @@ Dentro de `/api/v1` solo se admiten cambios aditivos (`docs/arquitectura/05-clie
 
 Cola de escrituras de la aplicación (`docs/cambios/2026-12-10-app-adjuntos-y-cola.md`). El contrato no cambia: `createApiClient` acepta un contexto por llamada (`ApiCallContext { idempotencyKey? }`) que envía `Idempotency-Key` solo en esa petición; exporta `IDEMPOTENCY_KEY_HEADER`, `IDEMPOTENT_REPLAYED_HEADER` e `isOfflineProcedure(path)`. Sin contexto, el cliente se comporta igual que antes.
 
+## Revisión 22 (sin publicar)
+
+Aviso al editar o borrar un gasto anterior a una liquidación (RF-GAS-04 CA6, RF-GAS-05 CA5; `docs/cambios/2026-12-10-gastos-editar-tras-liquidar.md`).
+
+- El gasto (detalle: `get`, `create`, `update`, `setReceipt`) trae `affectsSettledBalance: boolean`: `true` si existe una liquidación `CONFIRMED` en la que paga o cobra quien pagó el gasto o alguien con parte en él y que es posterior al gasto (confirmada después de registrarlo, o con fecha posterior a la suya). Los clientes avisan de que editarlo o borrarlo cambiará un saldo ya liquidado; el servidor no impide nada. Solo con `expenses.settlement.read`; en el listado no viene.
+- Sin cambio de esquema del evento: la actividad de `expenses.expense.updated` y `expenses.expense.deleted` anota en `changes.balanceByMember` `{ from, to }` la aportación del gasto al saldo de cada miembro que cambia (ids de miembro y céntimos; delta = `to − from`).
+
 ## Revisión 21 (sin publicar)
 
 Liquidaciones idempotentes y con versión (RF-GAS-37 CA6, RF-GAS-38 CA5, RF-GAS-39 CA4; `docs/cambios/2026-12-10-liquidaciones-idempotentes.md`). Ninguna ruta de liquidaciones pasa a ser `offline`.

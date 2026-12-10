@@ -1003,7 +1003,13 @@ describe.skipIf(!integrationDatabaseAvailable())("gastos: alta, reparto, libro m
         ["expenses.expense.updated", "Se editó el gasto «Con rastro editado»", m.carlos],
         ["expenses.expense.created", "Se registró el gasto «Con rastro»", m.dani],
       ]);
-      expect(mine[1]?.["changes"]).toEqual({ description: { from: "Con rastro", to: "Con rastro editado" }, amountCents: { from: 1234, to: 4321 } });
+      expect(mine[1]?.["changes"]).toMatchObject({ description: { from: "Con rastro", to: "Con rastro editado" }, amountCents: { from: 1234, to: 4321 } });
+      // RF-GAS-34 CA6: también la aportación al saldo de cada miembro, antes y después; cada lado suma cero.
+      const balance = ((mine[1] ?? {})["changes"] as Record<string, { from: Record<string, number>; to: Record<string, number> }>)["balanceByMember"];
+      expect(Object.keys(balance?.to ?? {}).sort()).toEqual(Object.keys(balance?.from ?? {}).sort());
+      expect(Object.values(balance?.to ?? {}).reduce((sum, cents) => sum + cents, 0)).toBe(0);
+      expect(balance?.from[m.dani]).toBeGreaterThan(0);
+      expect(balance?.to[m.dani]).toBeGreaterThan(balance?.from[m.dani] ?? 0);
       // Una edición que no cambia nada no deja rastro.
       const quiet = await created(ana, { description: "Sin cambios", amountCents: 100 });
       await ana.send("PATCH", E(`/expenses/${String(quiet["id"])}`), { description: "Sin cambios", amountCents: 100 });

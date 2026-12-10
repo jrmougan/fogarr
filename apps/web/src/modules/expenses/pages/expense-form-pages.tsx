@@ -6,6 +6,7 @@ import { useStoredReceiptScan } from "@fogarr/module-expenses/client/use-receipt
 import type { HouseholdView } from "@/core/household";
 import { Button, Card, SelectField } from "@/ui";
 import { ExpenseForm } from "../components/expense-form";
+import { SettledBalanceNotice } from "../components/settled-balance-notice";
 
 /**
  * Alta de un gasto (`/expenses/new`, RF-GAS-01). Al guardar vuelve al inicio del módulo.
@@ -55,6 +56,7 @@ export function ExpenseEditPage({ household, expenseId, onDone }: { household: H
           </p>
         </Card>
       ) : null}
+      {expense.data?.affectsSettledBalance ? <SettledBalanceNotice action="edit" /> : null}
       {/* Sin `key` por versión: al guardar, el gasto se vuelve a leer y el formulario no debe desmontarse antes de navegar. */}
       {expense.data ? <ExpenseForm household={household} expense={expense.data} onSaved={onDone} onCancel={onDone} /> : null}
     </div>
@@ -98,6 +100,7 @@ export function ExpenseReviewPage({ household, expenseId, onDone }: { household:
           {t("expenses.receipt.reviewLoadError")}
         </p>
       ) : null}
+      {expense.data && stored.data && expense.data.affectsSettledBalance ? <SettledBalanceNotice action="edit" /> : null}
       {expense.data && stored.data ? <ExpenseForm household={household} expense={expense.data} storedScan={stored.data} onSaved={onDone} onCancel={onDone} /> : null}
     </div>
   );

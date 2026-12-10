@@ -105,6 +105,8 @@ function EditExpense({ autoRead, review }: { autoRead: boolean; review: boolean 
           <Button label={t("common.retry")} variant="secondary" onPress={() => void stored.refetch()} />
         </>
       ) : null}
+      {/* Editarlo cambiará un saldo ya liquidado (RF-GAS-04 CA6): lo decide el servidor. */}
+      {expense.data?.affectsSettledBalance && editableInApp(expense.data) && !nothingToReview ? <Text testID="expense-settled-warning">{t("expenses.detail.settledEditWarning")}</Text> : null}
       {form.data && expense.data && editableInApp(expense.data) && !nothingToReview && !waitingScan && !(review && stored.isError) ? (
         // Con otra versión del gasto (tras «Volver a cargar»), el formulario empieza de cero.
         <ExpenseForm

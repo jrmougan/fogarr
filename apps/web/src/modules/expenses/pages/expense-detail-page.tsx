@@ -12,6 +12,7 @@ import { can, type HouseholdView } from "@/core/household";
 import { Button, Card, ConfirmDialog } from "@/ui";
 import { ColorDot } from "../components/color-dot";
 import { EntityActivity } from "../components/entity-activity";
+import { SettledBalanceNotice } from "../components/settled-balance-notice";
 import { useMoney } from "../components/use-money";
 import { useRecurrenceLabel } from "../components/use-recurrence-label";
 
@@ -243,6 +244,7 @@ export function ExpenseDetailPage({ household, expenseId, onRemoved }: { househo
         onConfirm={() => remove.mutate({ householdId: household.id, expenseId: data.id }, { onSuccess: onRemoved })}
       >
         <p>{t("expenses.detail.deleteBody", { description: data.description })}</p>
+        {data.affectsSettledBalance ? <SettledBalanceNotice action="delete" /> : null}
         {remove.isError ? (
           <p role="alert" className="text-danger">
             {errorText(remove.error) ?? t("core.server.unreachable")}

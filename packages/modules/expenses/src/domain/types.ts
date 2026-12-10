@@ -366,6 +366,13 @@ export const expenseSchema = z.object({
    * mientras ese ticket siga siendo el del gasto.
    */
   pendingReceiptReview: pendingReceiptReviewSchema.nullable().optional(),
+  /**
+   * @since 22 `true` si una liquidación CONFIRMED en la que paga o cobra alguien de este gasto
+   * (quien pagó o quien tiene parte) es posterior a él, por alta o por fecha: editarlo o
+   * borrarlo cambiará un saldo ya liquidado (RF-GAS-04 CA6, RF-GAS-05 CA5). Solo avisa; no
+   * impide nada. Solo al leer UN gasto y solo con `expenses.settlement.read`.
+   */
+  affectsSettledBalance: z.boolean().optional(),
 });
 export type Expense = z.infer<typeof expenseSchema>;
 

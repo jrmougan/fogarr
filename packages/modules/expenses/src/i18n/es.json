@@ -257,6 +257,8 @@
       "delete": "Eliminar",
       "deleteTitle": "¿Eliminar este gasto?",
       "deleteBody": "Se eliminará «{description}» con su reparto y los saldos se corregirán. No se puede deshacer.",
+      "settledEditWarning": "Este gasto es anterior a un pago ya confirmado. Si lo cambias, cambiará un saldo que ya se había liquidado y alguien volverá a deber o a tener a favor.",
+      "settledDeleteWarning": "Este gasto es anterior a un pago ya confirmado. Si lo eliminas, cambiará un saldo que ya se había liquidado y alguien volverá a deber o a tener a favor.",
       "activity": "Actividad",
       "recurrence": "Se repite",
       "recurrenceNext": "{rule} · próximo: {date}",

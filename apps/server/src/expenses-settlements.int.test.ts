@@ -785,6 +785,85 @@ describe.skipIf(!integrationDatabaseAvailable())("gastos: liquidaciones, saldos 
       await assertInvariants(home);
     });
 
+    it("RF-GAS-34 CA6: editar las partes sin cambiar la estrategia, o borrar el gasto, deja en la actividad la aportación al saldo de cada miembro antes y después (ids y céntimos, sin nombres)", async () => {
+      const home = await newHome("Rastro del saldo");
+      const created = await expense(home, ana, {
+        description: "Cena",
+        amountCents: 1000,
+        paidByMemberId: home.m.ana,
+        split: { strategy: "CUSTOM", participants: [{ memberId: home.m.ana, value: 500 }, { memberId: home.m.carlos, value: 500 }] },
+      });
+      const id = String(created["id"]);
+      const edited = await ana.send("PATCH", home.E(`/expenses/${id}`), {
+        split: { strategy: "CUSTOM", participants: [{ memberId: home.m.ana, value: 300 }, { memberId: home.m.carlos, value: 700 }] },
+      });
+      expect(edited.status, edited.text).toBe(200);
+      // Una edición que no mueve el saldo (solo la descripción) no lo anota.
+      expect((await ana.send("PATCH", home.E(`/expenses/${id}`), { description: "Cena del viernes" })).status).toBe(200);
+      expect((await ana.send("DELETE", home.E(`/expenses/${id}`))).status).toBe(200);
+
+      const entries = await activityOf(home, id);
+      const updates = entries.filter((entry) => entry["event"] === "expenses.expense.updated");
+      const [descriptionOnly, splitChange] = updates as [Record<string, unknown>, Record<string, unknown>];
+      expect((splitChange["changes"] as Record<string, unknown>)["splitStrategy"]).toBeUndefined();
+      expect((splitChange["changes"] as Record<string, unknown>)["balanceByMember"]).toEqual({
+        from: { [home.m.ana]: 500, [home.m.carlos]: -500 },
+        to: { [home.m.ana]: 700, [home.m.carlos]: -700 },
+      });
+      expect((descriptionOnly["changes"] as Record<string, unknown>)["balanceByMember"]).toBeUndefined();
+      const deleted = entries.find((entry) => entry["event"] === "expenses.expense.deleted") ?? {};
+      expect((deleted["changes"] as Record<string, unknown>)["balanceByMember"]).toEqual({
+        from: { [home.m.ana]: 700, [home.m.carlos]: -700 },
+        to: { [home.m.ana]: 0, [home.m.carlos]: 0 },
+      });
+      const stored = await integrationDb().selectFrom("core_activity").select("changes").where("refId", "=", id).execute();
+      for (const row of stored) for (const name of ["Ana", "Carlos"]) expect(JSON.stringify(row.changes ?? {})).not.toContain(name);
+      await assertInvariants(home);
+    });
+
+    it("RF-GAS-04 CA6, RF-GAS-05 CA5: el detalle avisa (affectsSettledBalance) si una liquidación confirmada de alguno de sus afectados es posterior al gasto; las pendientes, anuladas o de otros miembros no cuentan", async () => {
+      const home = await newHome("Aviso tras liquidar");
+      const flag = async (expenseId: unknown, user: User = ana) => {
+        const reply = await user.get(home.E(`/expenses/${String(expenseId)}`));
+        expect(reply.status, reply.text).toBe(200);
+        return reply.json?.["affectsSettledBalance"];
+      };
+      const shared = await owe(home, home.m.carlos, home.m.ana, 4000);
+      const others = await owe(home, home.m.eva, home.m.dani, 1000);
+      expect(await flag(shared["id"])).toBe(false);
+
+      // Una pendiente no avisa; confirmada, sí, y solo en los gastos de quienes pagan o cobran.
+      const pending = await settle(home, carlos, { fromMemberId: home.m.carlos, toMemberId: home.m.ana, amountCents: 4000 });
+      expect(pending["status"]).toBe("PENDING");
+      expect(await flag(shared["id"])).toBe(false);
+      expect((await act(home, ana, pending["id"], "confirm")).status).toBe(200);
+      expect(await flag(shared["id"])).toBe(true);
+      expect(await flag(shared["id"], carlos)).toBe(true);
+      expect(await flag(others["id"])).toBe(false);
+
+      // Un gasto registrado después, con la misma fecha que el pago, no lo cubre esa
+      // liquidación; uno con fecha anterior a la del pago, sí, aunque se registre después.
+      const later = await owe(home, home.m.carlos, home.m.ana, 500);
+      expect(await flag(later["id"])).toBe(false);
+      const backdated = await expense(home, ana, {
+        description: "Atrasado",
+        amountCents: 600,
+        date: addToPlainDate(today(), { days: -3 }),
+        paidByMemberId: home.m.ana,
+        split: { strategy: "EXCLUSIVE", participants: [{ memberId: home.m.carlos }] },
+      });
+      expect(await flag(backdated["id"])).toBe(true);
+
+      // La respuesta de editar ya trae el aviso; anular la liquidación lo retira.
+      const edited = await ana.send("PATCH", home.E(`/expenses/${String(shared["id"])}`), { amountCents: 4200 });
+      expect(edited.status, edited.text).toBe(200);
+      expect(edited.json?.["affectsSettledBalance"]).toBe(true);
+      expect((await act(home, ana, pending["id"], "void")).status).toBe(200);
+      expect(await flag(shared["id"])).toBe(false);
+      expect(await flag(backdated["id"])).toBe(false);
+      await assertInvariants(home);
+    });
+
     it("RF-GAS-04 CA5: con expectedUpdatedAt, una edición sobre una versión que ya cambió responde 409 EXPENSE_CONFLICT y no pisa nada; sin él, o con el valor al día, se aplica", async () => {
       const home = await newHome("Conflicto de edición");
       const created = await expense(home, ana, { description: "Compra", amountCents: 1000 });

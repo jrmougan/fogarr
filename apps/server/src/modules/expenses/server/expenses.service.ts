@@ -2,6 +2,7 @@ import { ConflictError, isDomainError, NotFoundError, PolicyError, roleAtLeast, 
 import { isPlainDate, todayIn } from "@fogarr/core/lib/dates";
 import { createId, isClientId } from "@fogarr/core/lib/ids";
 import { DEFAULT_CATEGORY_KEY, searchText } from "@fogarr/module-expenses/domain/categories";
+import { ledgerContributionChange } from "@fogarr/module-expenses/domain/ledger";
 import { latestExpenseDate } from "@fogarr/module-expenses/domain/policy";
 import {
   assertAssigneesParticipate,
@@ -99,6 +100,27 @@ async function loadReceiptLines(db: TenantDb, expenseId: string, members: readon
 }
 
 /**
+ * ¿Hay una liquidación CONFIRMED que ya contaba con este gasto? (RF-GAS-04 CA6, RF-GAS-05
+ * CA5). Afectados: quien pagó y quien tiene parte. Basta una confirmada en la que uno de ellos
+ * pague o cobre y que sea posterior al gasto, por alta (se confirmó después de registrarlo) o
+ * por fecha (su fecha es posterior a la del gasto). Solo avisa: editar o borrar sigue
+ * permitido y el saldo se corrige solo. Criterio PENDIENTE DE CONFIRMAR
+ * (docs/cambios/2026-12-10-gastos-editar-tras-liquidar.md).
+ */
+async function coveredBySettlement(db: TenantDb, row: ExpenseRow): Promise<boolean> {
+  const affected = [...new Set([row.paidByMemberId, ...row.splits.map((split) => split.memberId)])];
+  const found = await db
+    .selectFrom("expenses_settlement")
+    .select("id")
+    .where("status", "=", "CONFIRMED")
+    .where((eb) => eb.or([eb("fromMemberId", "in", affected), eb("toMemberId", "in", affected)]))
+    .where((eb) => eb.or([eb("resolvedAt", ">", row.createdAt), eb("date", ">", row.date)]))
+    .limit(1)
+    .executeTakeFirst();
+  return found !== undefined;
+}
+
+/**
  * El detalle añade al gasto su desglose y, SOLO para administradores, con qué proveedor y
  * modelo se leyó el ticket (RF-GAS-30 CA1). Nunca la respuesta original del modelo.
  */
@@ -113,6 +135,8 @@ async function toExpenseDetail(ctx: HouseholdContext, db: TenantDb, row: Expense
   if (ctx.can("expenses.recurring.read")) expense.recurrence = await recurrenceOf(db, row.seriesId);
   // La lectura hecha en segundo plano que quien la pidió aún no ha revisado (RF-GAS-75 CA2).
   expense.pendingReceiptReview = await pendingReviewFor(ctx, db, row);
+  // ¿Editarlo o borrarlo movería un saldo ya liquidado? (RF-GAS-04 CA6, RF-GAS-05 CA5).
+  if (ctx.can("expenses.settlement.read")) expense.affectsSettledBalance = await coveredBySettlement(db, row);
   return expense;
 }
 
@@ -529,6 +553,10 @@ export async function updateExpense(ctx: HouseholdContext, input: ExpenseUpdateI
     // Del ticket solo se anota QUE cambió: ni líneas ni importes de producto van a la actividad.
     track("hasReceiptImage", row.receiptAttachmentId !== null, receiptAttachmentId !== null);
     if (linesChanged) changes["receiptLineCount"] = { from: previousLines.length, to: lines.length };
+    // Rastro del saldo (RF-GAS-34 CA6): lo que el gasto aportaba y aporta a cada miembro cuyo
+    // saldo cambia, también cuando cambian las partes sin cambiar la estrategia. Ids y céntimos.
+    const balanceChange = ledgerContributionChange({ amountCents: row.amountCents, paidByMemberId: row.paidByMemberId, splits: stored }, { amountCents, paidByMemberId, splits: parts ?? stored });
+    if (balanceChange) changes["balanceByMember"] = balanceChange;
     const splitsChanged = parts !== null && JSON.stringify(parts.map((part) => [part.memberId, part.amountCents, part.inputValue])) !== JSON.stringify(stored.map((part) => [part.memberId, part.amountCents, part.inputValue]));
     const tagsChanged = tagIds !== null && JSON.stringify([...tagIds].sort()) !== JSON.stringify(row.tags.map((tag) => tag.id).sort());
     const contentChanged = Object.keys(changes).length > 0 || splitsChanged || tagsChanged || attachmentChanged || scanId !== null || notes !== row.notes;
@@ -621,7 +649,14 @@ export async function removeExpense(ctx: HouseholdContext, input: { expenseId: s
     // Partes, vínculos de etiquetas, desglose, asiento y entradas caen en cascada con el
     // gasto; la lectura de OCR de la que salió se conserva, ya sin gasto.
     await tx.deleteFrom("expenses_expense").where("id", "=", row.id).execute();
-    await emit(ctx, "expenses.expense.deleted", { expenseId: row.id, amountCents: row.amountCents }, { tx, ref: expenseRef(row.id), summaryParams: { description: row.description } });
+    // Rastro del saldo (RF-GAS-34 CA6): lo que el gasto aportaba a cada miembro pasa a 0.
+    const balanceChange = ledgerContributionChange({ amountCents: row.amountCents, paidByMemberId: row.paidByMemberId, splits: row.splits }, null);
+    await emit(
+      ctx,
+      "expenses.expense.deleted",
+      { expenseId: row.id, amountCents: row.amountCents },
+      { tx, ref: expenseRef(row.id), summaryParams: { description: row.description }, ...(balanceChange ? { changes: { balanceByMember: balanceChange } } : {}) },
+    );
     return { id: row.id };
   });
 }
