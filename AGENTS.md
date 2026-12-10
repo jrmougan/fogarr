@@ -375,12 +375,13 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   `core_instance_setting.lastBackup`) y la exportación por hogar. Las pruebas de
   integración de copias necesitan `pg_dump` y `psql` 18 en el `PATH`: sin ellos se saltan
   en local y fallan en CI.
-- **Listas** (API revisión 17; `docs/cambios/2026-12-10-listas.md`): listas, elementos,
-  pasillos, visibilidad privada y colaboración del MVP en servidor y web. La visibilidad y el
+- **Listas** (API revisión 17; `docs/cambios/2026-12-10-listas.md` y, en la aplicación,
+  `2026-12-10-app-listas.md`): listas, elementos, pasillos, visibilidad privada y
+  colaboración del MVP en servidor, web y aplicación (apartado «Aplicación»). La visibilidad y el
   archivado se aplican SOLO en `modules/lists/server/access.ts`; de una lista privada no se
   anota actividad (`emit(..., { audit: false })`, opción del núcleo). Faltan: tiempo real
-  (la web sondea cada 10 s y al recuperar el foco), `recordChange`/`SyncProvider`, la
-  aplicación, la lista predeterminada al CREAR un hogar (`onEnable` solo corre al activar el
+  (la web sondea cada 10 s y al recuperar el foco; la aplicación, la lista abierta cada 15 s),
+  `recordChange`/`SyncProvider` y la réplica, la lista predeterminada al CREAR un hogar (`onEnable` solo corre al activar el
   módulo), la asignación en dos toques desde la fila y todo lo v1. Las palabras clave de
   pasillos son las de killbill, copiadas tal cual (`docs/decisiones/0013-importador-killbill.md`).
 - Las seis decisiones conservadoras de `0009` (apartado 3) están PENDIENTES DE CONFIRMAR
@@ -495,16 +496,26 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   (reintentar, descartar, enviar ahora). Fotos con `expo-image-picker` (cámara del sistema
   o galería), reducidas a 2560 px JPEG, copiadas a `pending-uploads/<serverId>/` y subidas
   con la tarea multipart de `expo-file-system` (progreso); `<AttachmentUploader>` y la
-  imagen de perfil en la cuenta (`purpose: "core.profileImage"`). Solo se ha probado en un
+  imagen de perfil en la cuenta (`purpose: "core.profileImage"`). LISTAS NATIVAS (`modules/lists`; `docs/cambios/2026-12-10-app-listas.md`): índice,
+  detalle por pasillos, archivadas y widget; las escrituras de elementos (añadir, marcar,
+  desmarcar, editar, borrar) van SIEMPRE por la cola, también con conexión, y lo que se ve es
+  la instantánea en caché con la cola aplicada encima (`data/pending-writes.ts`: una
+  escritura `FAILED` deja de pintarse; `manifest.outbox.onSent` confirma en la caché). Lo de
+  la lista exige conexión. Lectura sin conexión: caché de TanStack Query persistida en la
+  tabla `query_cache` (7 días; `@/core/cache`) y precarga de hasta 30 listas activas desde el
+  índice y el widget; NO hay réplica ni `/sync` (RF-NUC-161), así que una lista nunca
+  precargada no se abre sin red. Sin gestos de deslizar, háptica ni `flash-list` (módulos
+  nativos nuevos); reordenar, modo compra y sugerencias, tampoco. Las pantallas de Listas no
+  se han abierto en ningún simulador (solo pruebas `jest-expo` y de integración). Solo se ha probado en un
   simulador de iOS (conexión, emparejamiento por el navegador y con código, revocación,
   «Abrir en la web», bandeja y cola con la imagen de perfil); faltan: un emulador de Android,
-  un móvil real, los avisos push reales, lectura sin conexión, cambio optimista, «editar» en «Pendientes», PDF,
-  `<AttachmentGallery>`, las pantallas de los módulos (todas son «Abrir en la web»),
+  un móvil real, los avisos push reales, «editar» en «Pendientes», PDF,
+  `<AttachmentGallery>`, las pantallas de los demás módulos (son «Abrir en la web»),
   el idioma elegido por el usuario, los enlaces a la tienda y a la guía de actualización, y
   las decisiones pendientes de confirmar de su propuesta.
-- Trazabilidad: `pnpm spec:check` da 137 de 439 (67 del núcleo, cuyos 59 requisitos MVP
+- Trazabilidad: `pnpm spec:check` da 139 de 439 (67 del núcleo, cuyos 59 requisitos MVP
   tienen ya alguna prueba; los 52 MVP de Gastos y los 18 MVP de Listas, migración desde
-  killbill incluida). El informe cuenta
+  killbill incluida, y 2 v1 de Listas en la aplicación, RF-LIS-17 y 18, en parte). El informe cuenta
   «tiene al menos una prueba»: la mayoría de esos requisitos están cubiertos solo en parte
   y sus pruebas lo dicen entre paréntesis en el título (`RF-NUC-24 (sin moneda): …`).
   Política de IA para contribuciones y formularios de incidencias: no existen; se añadirán

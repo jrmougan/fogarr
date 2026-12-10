@@ -464,7 +464,7 @@ Dónde vive cada pieza del módulo (`02-arquitectura-modular.md`, apartados 3 y 
 | Textos `lists.*` | `packages/modules/lists/src/i18n/{es,gl,en}.json` | Web y aplicación (`use-intl` en las dos); el servidor los usa con `use-intl/core` |
 | Manifiesto de servidor, servicios, API, MCP | `apps/server/src/modules/lists/` (`manifest.ts`, `server/`, `api/router.ts`, `mcp/tools.ts`) | Solo el servidor |
 | Interfaz web | `apps/web/src/modules/lists/` (`manifest.ts`, `pages/`, `components/`, `widgets/`) y ficheros finos de ruta en `apps/web/src/routes/_app/h/$householdId/lists/` (con `route.tsx` como guarda de módulo) | Solo la web |
-| Aplicación | `apps/mobile/src/modules/lists/` (`manifest.ts`, `screens/`, `components/`, `widgets/`, `replica/`) y ficheros finos de ruta en `apps/mobile/src/app/(app)/h/[householdId]/(tabs)/lists/` | Solo la aplicación |
+| Aplicación | `apps/mobile/src/modules/lists/` (`manifest.ts`, `screens/`, `components/`, `widgets/`, `data/` y, con la réplica, `replica/`) y ficheros finos de ruta: el índice en la pestaña (`apps/mobile/src/app/(app)/h/[householdId]/(tabs)/lists/`); el detalle y las archivadas en la pila del hogar (`apps/mobile/src/app/(app)/h/[householdId]/lists/`), sin barra de pestañas, para que la captura rápida quede sobre el teclado. La URL es la misma | Solo la aplicación |
 
 ### 5.1 Servicios (`apps/server/src/modules/lists/server/`)
 
@@ -597,7 +597,7 @@ Rutas bajo `/h/{householdId}/lists`, **idénticas en la web y en la aplicación*
 
 Las pantallas `solo web` abren en la aplicación la pantalla estándar «Abrir en la web». Lo que se hace a diario con plantillas («Nueva lista desde plantilla», «Añadir desde plantilla», «Guardar como plantilla») y la recurrencia de una lista son hojas del índice y del detalle, disponibles en los dos clientes; solo la **edición** de plantillas y la configuración de pasillos quedan en la web.
 
-Diferencias generales de presentación. Web: páginas de React DOM en `apps/web/src/modules/lists/pages/` sobre los mismos *hooks* (5.4) y el sistema de diseño web (`@/ui`, Radix + Tailwind), primero móvil (360 px) y también escritorio; requiere conexión. Aplicación: pantallas nativas en `apps/mobile/src/modules/lists/screens/` sobre los mismos *hooks* (5.4), listas con `@shopify/flash-list`, gestos con `react-native-gesture-handler` y respuesta háptica al marcar; lee de la réplica y funciona sin conexión (6.6).
+Diferencias generales de presentación. Web: páginas de React DOM en `apps/web/src/modules/lists/pages/` sobre los mismos *hooks* (5.4) y el sistema de diseño web (`@/ui`, Radix + Tailwind), primero móvil (360 px) y también escritorio; requiere conexión. Aplicación: pantallas nativas en `apps/mobile/src/modules/lists/screens/` sobre los mismos *hooks* (5.4), listas con `@shopify/flash-list`, gestos con `react-native-gesture-handler` y respuesta háptica al marcar; lee de la réplica y funciona sin conexión (6.6). Hoy (primer corte de la fase 4) las listas usan `SectionList` de React Native, no hay gestos de deslizar (borrar desde la hoja de edición, con «Deshacer»; asignar desde la hoja) ni respuesta háptica: exigirían módulos nativos nuevos y otra compilación de desarrollo; quedan pendientes.
 
 ### 6.1 Índice — `/lists`
 
@@ -677,6 +677,8 @@ Plantillas y recurrencias no se replican: se consultan con conexión (caché de 
 | A reordena sin conexión y B añadió elementos | Sin error: los no incluidos van al final (RF-LIS-04 CA2, RF-LIS-13) |
 
 **Cuándo sincroniza**: lo decide el núcleo de la aplicación (al abrir el hogar, al volver a primer plano, al recuperar la red, al recibir un aviso push, tras vaciar la cola y en tiempo real con la lista abierta). La réplica es desechable: si el servidor responde `reset: true` o cambia el esquema local, se descarga de nuevo; la cola de escrituras nunca se pierde por ello.
+
+**Estado hoy (primer corte de la fase 4, `docs/cambios/2026-12-10-app-listas.md`).** La réplica no existe todavía (falta `@/core/sync` en el servidor, RF-NUC-161). En su lugar: caché de consultas persistida en SQLite (7 días) y precarga, desde el índice y el widget, de la instantánea de cada lista activa (máximo 30, pendiente de confirmar); una lista que no se precargó nunca con conexión no se abre sin ella. Las escrituras de elementos van SIEMPRE por la cola (también con conexión), con cambio optimista sobre la instantánea en caché; reordenar elementos y listas no está en la aplicación. No hay sincronización incremental: con la lista abierta se vuelve a pedir su instantánea cada 15 s, al recuperar la red y al vaciarse la cola. Las listas de las que se pierde la visibilidad desaparecen al refrescar el índice; su instantánea en caché caduca a los 7 días.
 
 **Compatibilidad de versiones.** La aplicación comprueba con `useServerSupports` los procedimientos de v1 antes de ofrecerlos; un tipo de entidad de `/sync` que una aplicación antigua no conoce se ignora.
 

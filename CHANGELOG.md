@@ -12,6 +12,16 @@ sección **Migración**.
 
 ### Añadido
 
+- Listas en la aplicación móvil, ya sin «Abrir en la web»: tus listas (las privadas de otros
+  no aparecen), cada una agrupada por pasillos, con el campo para añadir siempre encima del
+  teclado, marcar y desmarcar de un toque, editar en una hoja, borrar con «Deshacer», y
+  crear, renombrar, archivar o restaurar listas. En el supermercado sin cobertura puedes
+  seguir añadiendo, marcando, editando y borrando: se ve al momento con «pendiente de
+  enviar» y se envía solo, una sola vez, cuando vuelve la red. Las listas que ya has visto
+  en el móvil (y hasta 30 más que se descargan al abrir Listas) se pueden abrir sin
+  conexión, con «Sin conexión · actualizado hace…». El panel de la aplicación estrena el
+  widget «Listas».
+
 - Aplicación móvil: lo que haces sin conexión ya no se pierde. Cada cambio que se puede
   hacer sin red queda en una cola en el móvil y se envía solo, en orden, cuando vuelve la
   conexión o abres la aplicación, sin duplicarse aunque se reintente. «N cambios pendientes»
