@@ -34,9 +34,12 @@ import { Route as AppHHouseholdIdPetsRouteRouteImport } from './routes/_app/h/$h
 import { Route as AppHHouseholdIdSettingsRouteRouteImport } from './routes/_app/h/$householdId/settings/route'
 import { Route as AppHHouseholdIdVehiclesRouteRouteImport } from './routes/_app/h/$householdId/vehicles/route'
 import { Route as AppHHouseholdIdExpensesIndexRouteImport } from './routes/_app/h/$householdId/expenses/index'
+import { Route as AppHHouseholdIdExpensesAnalyticsRouteImport } from './routes/_app/h/$householdId/expenses/analytics'
 import { Route as AppHHouseholdIdExpensesBalancesRouteImport } from './routes/_app/h/$householdId/expenses/balances'
 import { Route as AppHHouseholdIdExpensesBudgetsRouteImport } from './routes/_app/h/$householdId/expenses/budgets'
 import { Route as AppHHouseholdIdExpensesCategoriesRouteImport } from './routes/_app/h/$householdId/expenses/categories'
+import { Route as AppHHouseholdIdExpensesExportRouteImport } from './routes/_app/h/$householdId/expenses/export'
+import { Route as AppHHouseholdIdExpensesImportRouteImport } from './routes/_app/h/$householdId/expenses/import'
 import { Route as AppHHouseholdIdExpensesNewRouteImport } from './routes/_app/h/$householdId/expenses/new'
 import { Route as AppHHouseholdIdExpensesRecurringRouteImport } from './routes/_app/h/$householdId/expenses/recurring'
 import { Route as AppHHouseholdIdExpensesSettingsRouteImport } from './routes/_app/h/$householdId/expenses/settings'
@@ -187,6 +190,12 @@ const AppHHouseholdIdExpensesIndexRoute =
     path: '/',
     getParentRoute: () => AppHHouseholdIdExpensesRouteRoute,
   } as any)
+const AppHHouseholdIdExpensesAnalyticsRoute =
+  AppHHouseholdIdExpensesAnalyticsRouteImport.update({
+    id: '/analytics',
+    path: '/analytics',
+    getParentRoute: () => AppHHouseholdIdExpensesRouteRoute,
+  } as any)
 const AppHHouseholdIdExpensesBalancesRoute =
   AppHHouseholdIdExpensesBalancesRouteImport.update({
     id: '/balances',
@@ -203,6 +212,18 @@ const AppHHouseholdIdExpensesCategoriesRoute =
   AppHHouseholdIdExpensesCategoriesRouteImport.update({
     id: '/categories',
     path: '/categories',
+    getParentRoute: () => AppHHouseholdIdExpensesRouteRoute,
+  } as any)
+const AppHHouseholdIdExpensesExportRoute =
+  AppHHouseholdIdExpensesExportRouteImport.update({
+    id: '/export',
+    path: '/export',
+    getParentRoute: () => AppHHouseholdIdExpensesRouteRoute,
+  } as any)
+const AppHHouseholdIdExpensesImportRoute =
+  AppHHouseholdIdExpensesImportRouteImport.update({
+    id: '/import',
+    path: '/import',
     getParentRoute: () => AppHHouseholdIdExpensesRouteRoute,
   } as any)
 const AppHHouseholdIdExpensesNewRoute =
@@ -332,9 +353,12 @@ export interface FileRoutesByFullPath {
   '/h/$householdId/vehicles': typeof AppHHouseholdIdVehiclesRouteRouteWithChildren
   '/h/$householdId/notifications': typeof AppHHouseholdIdNotificationsRoute
   '/h/$householdId/': typeof AppHHouseholdIdIndexRoute
+  '/h/$householdId/expenses/analytics': typeof AppHHouseholdIdExpensesAnalyticsRoute
   '/h/$householdId/expenses/balances': typeof AppHHouseholdIdExpensesBalancesRoute
   '/h/$householdId/expenses/budgets': typeof AppHHouseholdIdExpensesBudgetsRoute
   '/h/$householdId/expenses/categories': typeof AppHHouseholdIdExpensesCategoriesRoute
+  '/h/$householdId/expenses/export': typeof AppHHouseholdIdExpensesExportRoute
+  '/h/$householdId/expenses/import': typeof AppHHouseholdIdExpensesImportRoute
   '/h/$householdId/expenses/new': typeof AppHHouseholdIdExpensesNewRoute
   '/h/$householdId/expenses/recurring': typeof AppHHouseholdIdExpensesRecurringRoute
   '/h/$householdId/expenses/settings': typeof AppHHouseholdIdExpensesSettingsRoute
@@ -370,9 +394,12 @@ export interface FileRoutesByTo {
   '/households': typeof AppHouseholdsIndexRoute
   '/h/$householdId/notifications': typeof AppHHouseholdIdNotificationsRoute
   '/h/$householdId': typeof AppHHouseholdIdIndexRoute
+  '/h/$householdId/expenses/analytics': typeof AppHHouseholdIdExpensesAnalyticsRoute
   '/h/$householdId/expenses/balances': typeof AppHHouseholdIdExpensesBalancesRoute
   '/h/$householdId/expenses/budgets': typeof AppHHouseholdIdExpensesBudgetsRoute
   '/h/$householdId/expenses/categories': typeof AppHHouseholdIdExpensesCategoriesRoute
+  '/h/$householdId/expenses/export': typeof AppHHouseholdIdExpensesExportRoute
+  '/h/$householdId/expenses/import': typeof AppHHouseholdIdExpensesImportRoute
   '/h/$householdId/expenses/new': typeof AppHHouseholdIdExpensesNewRoute
   '/h/$householdId/expenses/recurring': typeof AppHHouseholdIdExpensesRecurringRoute
   '/h/$householdId/expenses/settings': typeof AppHHouseholdIdExpensesSettingsRoute
@@ -418,9 +445,12 @@ export interface FileRoutesById {
   '/_app/h/$householdId/vehicles': typeof AppHHouseholdIdVehiclesRouteRouteWithChildren
   '/_app/h/$householdId/notifications': typeof AppHHouseholdIdNotificationsRoute
   '/_app/h/$householdId/': typeof AppHHouseholdIdIndexRoute
+  '/_app/h/$householdId/expenses/analytics': typeof AppHHouseholdIdExpensesAnalyticsRoute
   '/_app/h/$householdId/expenses/balances': typeof AppHHouseholdIdExpensesBalancesRoute
   '/_app/h/$householdId/expenses/budgets': typeof AppHHouseholdIdExpensesBudgetsRoute
   '/_app/h/$householdId/expenses/categories': typeof AppHHouseholdIdExpensesCategoriesRoute
+  '/_app/h/$householdId/expenses/export': typeof AppHHouseholdIdExpensesExportRoute
+  '/_app/h/$householdId/expenses/import': typeof AppHHouseholdIdExpensesImportRoute
   '/_app/h/$householdId/expenses/new': typeof AppHHouseholdIdExpensesNewRoute
   '/_app/h/$householdId/expenses/recurring': typeof AppHHouseholdIdExpensesRecurringRoute
   '/_app/h/$householdId/expenses/settings': typeof AppHHouseholdIdExpensesSettingsRoute
@@ -466,9 +496,12 @@ export interface FileRouteTypes {
     | '/h/$householdId/vehicles'
     | '/h/$householdId/notifications'
     | '/h/$householdId/'
+    | '/h/$householdId/expenses/analytics'
     | '/h/$householdId/expenses/balances'
     | '/h/$householdId/expenses/budgets'
     | '/h/$householdId/expenses/categories'
+    | '/h/$householdId/expenses/export'
+    | '/h/$householdId/expenses/import'
     | '/h/$householdId/expenses/new'
     | '/h/$householdId/expenses/recurring'
     | '/h/$householdId/expenses/settings'
@@ -504,9 +537,12 @@ export interface FileRouteTypes {
     | '/households'
     | '/h/$householdId/notifications'
     | '/h/$householdId'
+    | '/h/$householdId/expenses/analytics'
     | '/h/$householdId/expenses/balances'
     | '/h/$householdId/expenses/budgets'
     | '/h/$householdId/expenses/categories'
+    | '/h/$householdId/expenses/export'
+    | '/h/$householdId/expenses/import'
     | '/h/$householdId/expenses/new'
     | '/h/$householdId/expenses/recurring'
     | '/h/$householdId/expenses/settings'
@@ -551,9 +587,12 @@ export interface FileRouteTypes {
     | '/_app/h/$householdId/vehicles'
     | '/_app/h/$householdId/notifications'
     | '/_app/h/$householdId/'
+    | '/_app/h/$householdId/expenses/analytics'
     | '/_app/h/$householdId/expenses/balances'
     | '/_app/h/$householdId/expenses/budgets'
     | '/_app/h/$householdId/expenses/categories'
+    | '/_app/h/$householdId/expenses/export'
+    | '/_app/h/$householdId/expenses/import'
     | '/_app/h/$householdId/expenses/new'
     | '/_app/h/$householdId/expenses/recurring'
     | '/_app/h/$householdId/expenses/settings'
@@ -761,6 +800,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppHHouseholdIdExpensesIndexRouteImport
       parentRoute: typeof AppHHouseholdIdExpensesRouteRoute
     }
+    '/_app/h/$householdId/expenses/analytics': {
+      id: '/_app/h/$householdId/expenses/analytics'
+      path: '/analytics'
+      fullPath: '/h/$householdId/expenses/analytics'
+      preLoaderRoute: typeof AppHHouseholdIdExpensesAnalyticsRouteImport
+      parentRoute: typeof AppHHouseholdIdExpensesRouteRoute
+    }
     '/_app/h/$householdId/expenses/balances': {
       id: '/_app/h/$householdId/expenses/balances'
       path: '/balances'
@@ -780,6 +826,20 @@ declare module '@tanstack/react-router' {
       path: '/categories'
       fullPath: '/h/$householdId/expenses/categories'
       preLoaderRoute: typeof AppHHouseholdIdExpensesCategoriesRouteImport
+      parentRoute: typeof AppHHouseholdIdExpensesRouteRoute
+    }
+    '/_app/h/$householdId/expenses/export': {
+      id: '/_app/h/$householdId/expenses/export'
+      path: '/export'
+      fullPath: '/h/$householdId/expenses/export'
+      preLoaderRoute: typeof AppHHouseholdIdExpensesExportRouteImport
+      parentRoute: typeof AppHHouseholdIdExpensesRouteRoute
+    }
+    '/_app/h/$householdId/expenses/import': {
+      id: '/_app/h/$householdId/expenses/import'
+      path: '/import'
+      fullPath: '/h/$householdId/expenses/import'
+      preLoaderRoute: typeof AppHHouseholdIdExpensesImportRouteImport
       parentRoute: typeof AppHHouseholdIdExpensesRouteRoute
     }
     '/_app/h/$householdId/expenses/new': {
@@ -923,9 +983,12 @@ const AppAccountRouteRouteWithChildren = AppAccountRouteRoute._addFileChildren(
 )
 
 interface AppHHouseholdIdExpensesRouteRouteChildren {
+  AppHHouseholdIdExpensesAnalyticsRoute: typeof AppHHouseholdIdExpensesAnalyticsRoute
   AppHHouseholdIdExpensesBalancesRoute: typeof AppHHouseholdIdExpensesBalancesRoute
   AppHHouseholdIdExpensesBudgetsRoute: typeof AppHHouseholdIdExpensesBudgetsRoute
   AppHHouseholdIdExpensesCategoriesRoute: typeof AppHHouseholdIdExpensesCategoriesRoute
+  AppHHouseholdIdExpensesExportRoute: typeof AppHHouseholdIdExpensesExportRoute
+  AppHHouseholdIdExpensesImportRoute: typeof AppHHouseholdIdExpensesImportRoute
   AppHHouseholdIdExpensesNewRoute: typeof AppHHouseholdIdExpensesNewRoute
   AppHHouseholdIdExpensesRecurringRoute: typeof AppHHouseholdIdExpensesRecurringRoute
   AppHHouseholdIdExpensesSettingsRoute: typeof AppHHouseholdIdExpensesSettingsRoute
@@ -939,10 +1002,14 @@ interface AppHHouseholdIdExpensesRouteRouteChildren {
 
 const AppHHouseholdIdExpensesRouteRouteChildren: AppHHouseholdIdExpensesRouteRouteChildren =
   {
+    AppHHouseholdIdExpensesAnalyticsRoute:
+      AppHHouseholdIdExpensesAnalyticsRoute,
     AppHHouseholdIdExpensesBalancesRoute: AppHHouseholdIdExpensesBalancesRoute,
     AppHHouseholdIdExpensesBudgetsRoute: AppHHouseholdIdExpensesBudgetsRoute,
     AppHHouseholdIdExpensesCategoriesRoute:
       AppHHouseholdIdExpensesCategoriesRoute,
+    AppHHouseholdIdExpensesExportRoute: AppHHouseholdIdExpensesExportRoute,
+    AppHHouseholdIdExpensesImportRoute: AppHHouseholdIdExpensesImportRoute,
     AppHHouseholdIdExpensesNewRoute: AppHHouseholdIdExpensesNewRoute,
     AppHHouseholdIdExpensesRecurringRoute:
       AppHHouseholdIdExpensesRecurringRoute,

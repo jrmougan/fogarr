@@ -17,6 +17,8 @@ export interface ExpenseFilters {
   to?: string | undefined;
   /** «Con ticket» (RF-GAS-07): con imagen de ticket o con desglose. `false`: sin ninguno. */
   hasReceipt?: boolean | undefined;
+  /** Módulo del que procede el gasto (RF-GAS-07; los costes de otros módulos, v1). */
+  originModule?: string | undefined;
 }
 
 const EXPENSE_COLUMNS = [
@@ -81,6 +83,7 @@ function matches(filters: ExpenseFilters) {
     if (filters.paidByMemberId) conditions.push(eb("expenses_expense.paidByMemberId", "=", filters.paidByMemberId));
     if (filters.from) conditions.push(eb("expenses_expense.date", ">=", filters.from));
     if (filters.to) conditions.push(eb("expenses_expense.date", "<=", filters.to));
+    if (filters.originModule) conditions.push(eb("expenses_expense.originModule", "=", filters.originModule));
     if (filters.tagIds?.length) {
       const tagIds = filters.tagIds;
       conditions.push(

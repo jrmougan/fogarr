@@ -14,7 +14,8 @@
       "import": "Importar",
       "settings": "Ajustes de Gastos",
       "tags": "Etiquetas",
-      "settlements": "Pagos"
+      "settlements": "Pagos",
+      "export": "Exportar"
     },
     "perm": {
       "expenseRead": "Ver gastos",
@@ -122,7 +123,11 @@
       "INVALID_RECURRENCE": "La recurrencia no es válida",
       "NOT_AVAILABLE_IN_EPHEMERAL": "No está disponible en este tipo de hogar",
       "ALREADY_RECURRING": "Este gasto ya pertenece a una serie activa",
-      "BUDGET_CONFLICT": "La categoría de destino ya tiene un presupuesto en los mismos meses. Quita uno de los dos presupuestos y vuelve a intentarlo"
+      "BUDGET_CONFLICT": "La categoría de destino ya tiene un presupuesto en los mismos meses. Quita uno de los dos presupuestos y vuelve a intentarlo",
+      "IMPORT_EMPTY": "No hay ninguna fila que importar",
+      "IMPORT_TOO_MANY_ROWS": "Una importación admite 2000 filas como mucho",
+      "IMPORT_ROW_INVALID": "Una de las filas no es válida: revisa la fecha, el importe y el concepto",
+      "EXPORT_TOO_LARGE": "Hay demasiados gastos para una sola exportación: acota las fechas"
     },
     "activity": {
       "expense": {
@@ -149,6 +154,9 @@
       "recurringSeries": {
         "created": "«{description}» pasó a repetirse",
         "ended": "«{description}» dejó de repetirse"
+      },
+      "import": {
+        "completed": "{count, plural, one {Se importó # gasto de un extracto bancario} other {Se importaron # gastos de un extracto bancario}}"
       }
     },
     "category": {
@@ -319,7 +327,15 @@
       "allSettled": "Estás en paz",
       "youPay": "Pagas {amount} a {to}",
       "seeBalances": "Ver saldos",
-      "seeAll": "Ver todos los gastos"
+      "seeAll": "Ver todos los gastos",
+      "monthTotal": "Total de {month}",
+      "topCategory": "Categoría principal: {name}",
+      "noExpenses": "Sin gastos este mes",
+      "up": "↑ {percent} % más que el mes anterior",
+      "down": "↓ {percent} % menos que el mes anterior",
+      "same": "Igual que el mes anterior",
+      "noPrevious": "Sin gastos el mes anterior para comparar",
+      "seeAnalytics": "Ver la analítica"
     },
     "notifications": {
       "settlementRequested": {
@@ -534,6 +550,132 @@
       "endOf": "Terminar «{name}»",
       "endTitle": "¿Terminar «{name}»?",
       "endBody": "No se crearán más gastos de esta serie. Los que ya existen se conservan."
+    },
+    "export": {
+      "settlementCategory": "Liquidación",
+      "settlementDescription": "Pago de {from} a {to}",
+      "title": "Exportar a CSV",
+      "intro": "Descarga los gastos del hogar en un fichero CSV que abre cualquier hoja de cálculo. Sin fechas, se exportan todos.",
+      "from": "Desde",
+      "to": "Hasta",
+      "includeSettlements": "Incluir liquidaciones",
+      "includeSettlementsHint": "Añade los pagos confirmados entre miembros y una columna «tipo»",
+      "bom": "Compatible con Excel",
+      "bomHint": "Añade la marca de orden de bytes para que Excel lea bien las tildes",
+      "download": "Descargar CSV",
+      "invalidRange": "La fecha «Desde» no puede ser posterior a «Hasta»",
+      "formulaNote": "Las celdas que empiezan por =, +, - o @ llevan un apóstrofo delante para que la hoja de cálculo no las ejecute como fórmulas."
+    },
+    "import": {
+      "title": "Importar extracto bancario",
+      "intro": "Elige el CSV que descargas de tu banco. El fichero se lee en este dispositivo: al servidor solo llegan la fecha, el importe y el concepto de las filas que marques.",
+      "file": "Fichero CSV",
+      "fileHint": "Hasta 2 MB. Separado por punto y coma, coma o tabulador.",
+      "readError": {
+        "TOO_LARGE": "El fichero pasa de 2 MB",
+        "BINARY": "El fichero no parece un CSV de texto",
+        "EMPTY": "El fichero está vacío",
+        "TOO_MANY_ROWS": "El fichero tiene más de 10 000 filas: divídelo por fechas",
+        "TOO_MANY_COLUMNS": "El fichero tiene demasiadas columnas",
+        "FIELD_TOO_LONG": "Una celda del fichero es demasiado larga",
+        "UNTERMINATED_QUOTE": "El fichero tiene unas comillas sin cerrar",
+        "unknown": "No se ha podido leer el fichero"
+      },
+      "mapping": "Columnas",
+      "mappingDetected": "Columnas reconocidas automáticamente. Revísalas antes de importar.",
+      "mappingRemembered": "Se han aplicado las columnas de la última importación.",
+      "mappingUnknown": "No se han reconocido las columnas: elígelas.",
+      "firstDataRow": "Los datos empiezan en la fila",
+      "dateColumn": "Columna de la fecha",
+      "amountColumn": "Columna del importe",
+      "descriptionColumn": "Columna del concepto",
+      "columnOption": "{number}: {sample}",
+      "dateFormat": "Formato de la fecha",
+      "dateFormats": {
+        "DMY": "Día/mes/año",
+        "YMD": "Año-mes-día",
+        "MDY": "Mes/día/año"
+      },
+      "decimal": "Separador decimal",
+      "decimals": {
+        "comma": "Coma (1.234,56)",
+        "dot": "Punto (1,234.56)"
+      },
+      "expenseSign": "Un gasto es un importe",
+      "signs": {
+        "negative": "Negativo",
+        "positive": "Positivo"
+      },
+      "sameColumn": "La fecha, el importe y el concepto deben estar en columnas distintas",
+      "defaultCategory": "Categoría de los gastos",
+      "defaultCategoryHint": "Se aplica a las filas sin categoría propia",
+      "preview": "Vista previa",
+      "counter": "{selected} de {total} a importar",
+      "notImportable": "{count, plural, =0 {} one {# fila no se puede importar} other {# filas no se pueden importar}}",
+      "col": {
+        "include": "Incluir",
+        "date": "Fecha",
+        "description": "Concepto",
+        "amount": "Importe",
+        "category": "Categoría"
+      },
+      "includeRow": "Incluir la fila {line}",
+      "categoryOfRow": "Categoría de la fila {line}",
+      "categoryDefault": "La predeterminada",
+      "issue": {
+        "INVALID_DATE": "Fecha no válida",
+        "FUTURE_DATE": "Fecha en el futuro",
+        "INVALID_AMOUNT": "Importe no válido",
+        "AMOUNT_TOO_LARGE": "Importe demasiado grande",
+        "NOT_EXPENSE": "No es un gasto",
+        "EMPTY_DESCRIPTION": "Sin concepto"
+      },
+      "selectAll": "Marcar todas",
+      "selectNone": "Desmarcar todas",
+      "more": "Ver más filas",
+      "tooMany": "Una importación admite 2000 filas como mucho: desmarca algunas o divide el fichero",
+      "submit": "{count, plural, one {Importar # gasto} other {Importar # gastos}}",
+      "importing": "Importando…",
+      "result": "{created, plural, one {# añadido} other {# añadidos}} · {skipped, plural, one {# omitido} other {# omitidos}}",
+      "resultHint": "Los omitidos ya estaban importados.",
+      "seeExpenses": "Ver los gastos",
+      "another": "Importar otro fichero"
+    },
+    "analytics": {
+      "title": "Analítica",
+      "loadError": "No se ha podido cargar la analítica",
+      "empty": "Todavía no hay gastos en estos meses",
+      "cards": {
+        "monthTotal": "Total del mes",
+        "myShare": "Mi parte: {amount}",
+        "monthlyAverage": "Media mensual",
+        "averageHint": "{count, plural, one {Último mes} other {Últimos # meses}}",
+        "topCategory": "Categoría principal",
+        "none": "Ninguna",
+        "count": "Gastos del mes"
+      },
+      "monthly": "Gasto mensual",
+      "monthlyAlt": "Gasto de los últimos {count} meses, total y mi parte. Los datos están en la tabla siguiente.",
+      "total": "Total",
+      "mine": "Mi parte",
+      "month": "Mes",
+      "expenses": "Gastos",
+      "asTable": "Ver como tabla",
+      "categories": "Por categoría",
+      "categoriesHint": "Total de los últimos {count} meses",
+      "category": "Categoría",
+      "unknownCategory": "Categoría borrada",
+      "balance": "Evolución de mi saldo",
+      "balanceAlt": "Saldo al final de cada uno de los últimos {count} meses. Los datos están en la tabla siguiente.",
+      "balanceCol": "Saldo al cierre",
+      "topExpenses": "Los 5 gastos más grandes",
+      "topProducts": "Productos más comprados",
+      "topProductsHint": "Según los tickets de los últimos 3 meses",
+      "topProductsEmpty": "Todavía no hay tickets con productos",
+      "product": "Producto",
+      "units": "Unidades",
+      "averagePrice": "Precio medio",
+      "productTotal": "Total"
     }
   }
 }

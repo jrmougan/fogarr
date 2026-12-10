@@ -440,13 +440,15 @@ Pantalla de series con próxima fecha, pausa y reanudación, fecha de fin, cada 
 ### 3.8 Importación, exportación, analítica y panel
 
 **RF-GAS-53 · Importación de CSV bancario · MVP**
-El CSV se analiza en el navegador (papaparse); el servidor recibe solo filas normalizadas (kb05 RN-39 a RN-48). Mapeo de columnas (fecha, importe, concepto), formato de fecha `DMY|YMD|MDY`, separador decimal, signo que marca gasto; autodetección por cabeceras; el mapeo se recuerda en el dispositivo. Vista previa con casillas para excluir filas.
+El CSV se analiza en el navegador con un analizador propio del dominio compartido (`domain/bank-csv.ts`, sin `papaparse`: la entrada no es fiable y los límites son del proyecto); el servidor recibe solo filas normalizadas (kb05 RN-39 a RN-48). Mapeo de columnas (fecha, importe, concepto), formato de fecha `DMY|YMD|MDY`, separador decimal, signo que marca gasto; autodetección por cabeceras; el mapeo se recuerda en el dispositivo. Vista previa con casillas para excluir filas.
 - CA1: validación todo o nada: máximo 2000 filas; fecha `YYYY-MM-DD` **real** (31/02 se rechaza; killbill lo aceptaba); importe entero > 0; concepto no vacío; categoría del conjunto efectivo.
 - CA2: reimportar el mismo fichero crea 0 gastos (`{ created: 0, skipped: n }`). Cuentan como ya importadas las huellas de los gastos del hogar y las de `expenses_import_tombstone` (gastos que se importaron aquí y después se pasaron a un hogar compartido, RF-GAS-08 CA7).
 - CA3: dos movimientos idénticos el mismo día dentro de un mismo fichero se importan los dos (NUEVO; killbill los colapsaba, kb01 CL-14).
 - CA4: reimportar en fogarr un extracto ya importado en killbill no duplica (la huella es compatible, §4.2).
 - CA5: el destino es el hogar actual (NUEVO: killbill solo importaba a personal). En el hogar personal el comportamiento es el de killbill; en un hogar compartido, pagador = quien importa y reparto predeterminado.
 - CA6: se puede fijar la categoría por fila en la vista previa (NUEVO; la API de killbill lo admitía, su interfaz no).
+- CA7: el fichero es entrada no fiable. Límites en el cliente: 2 MiB, 10 000 filas, 50 columnas y 2000 caracteres por celda; se rechaza antes de analizarlo si los pasa o si contiene bytes nulos. Codificaciones: UTF-8 con o sin BOM, UTF-16 con BOM y, si no es UTF-8 válido, Windows-1252. Separadores `;`, `,` y tabulador; comillas y saltos de línea dentro de un campo según RFC 4180; decimales con coma o con punto, con o sin separador de miles; los importes se convierten a céntimos enteros sin pasar por coma flotante. Una fila que no se entiende (fecha, importe, sin concepto, ingreso) NO aborta la lectura: la vista previa la enseña con su motivo y sin casilla. El concepto se limpia de caracteres de control y se recorta a 200 caracteres. (NUEVO)
+- CA8: el servidor vuelve a validarlo todo: una fecha a más de un día en el futuro se rechaza igual que en RF-GAS-02; 422 `IMPORT_ROW_INVALID` lleva `data.row` (índice de la fila) y `data.reason`, nunca el contenido. Hay un límite de 20 importaciones por usuario cada 10 minutos (429 con `Retry-After`). La importación deja UNA entrada en la actividad (`expenses.import.completed`, con el número de gastos creados, sin conceptos ni importes) y ninguna si no crea nada; los gastos importados no emiten `expenses.expense.created`. Nada del contenido llega a los registros. (NUEVO; valores pendientes de confirmar)
 
 **RF-GAS-54 · Exportación CSV · MVP**
 Descarga de los gastos del hogar con filtro de fechas (kb05 RN-50 a RN-53).
@@ -454,17 +456,22 @@ Descarga de los gastos del hogar con filtro de fechas (kb05 RN-50 a RN-53).
 - CA2: la fecha es la fecha civil del gasto (killbill la sacaba en UTC y podía diferir un día).
 - CA3: toda celda que empiece por `=`, `+`, `-`, `@`, tabulador o retorno lleva `'` delante; comillas según RFC 4180.
 - CA4: opciones: incluir liquidaciones, BOM para Excel (NUEVO). Funciona también en el hogar personal (NUEVO) y en hogares archivados.
+- CA5: formato: UTF-8, separador `,`, decimales con punto y dos cifras, fin de línea CRLF, de la fecha más reciente a la más antigua. Van entre comillas las celdas con coma, punto y coma, comillas, tabulador o salto de línea. `mi_parte` es la de quien exporta (`0.00` si no participa). Hay una columna `parte_<nombre>` por cada miembro con parte en algún gasto exportado, en el orden canónico de miembros; vacía donde no participa. Con liquidaciones, se añaden al final las `CONFIRMED` del rango (categoría «Liquidación», `pagado_por` el deudor) y una última columna `tipo` (`gasto` o `liquidacion`). (NUEVO)
+- CA6: la respuesta es una descarga (`Content-Disposition: attachment; filename="fogarr-gastos-<hoy>.csv"`, sin datos del usuario en el nombre; `Cache-Control: no-store`; `X-Content-Type-Options: nosniff`) y está acotada: con más de 50 000 gastos en el rango responde 422 `EXPORT_TOO_LARGE` y hay que estrechar las fechas. Exige `expenses.export.run` también con el hogar archivado. (NUEVO; valores pendientes de confirmar)
 
 **RF-GAS-55 · Analítica · MVP (paridad) / v1 (CA2)**
 Página de solo lectura con agregación en servidor (kb05 RN-54): gasto mensual de los últimos 6 meses (total y mi parte), desglose por categoría, evolución de mi saldo, tarjetas (total del mes, media mensual, categoría principal, número de gastos), top 5 gastos y top 15 productos de tickets de los últimos 3 meses (agrupados por descripción normalizada: total, unidades, precio medio).
 - CA1: «mi parte» de un gasto sin parte mía es 0 (killbill asumía partes iguales, kb05 §8.3).
 - CA2: selector de rango y vista por miembro (NUEVO); disponible también en el hogar personal (NUEVO).
 - CA3: la evolución del saldo se calcula acumulando entradas del libro por fecha, no recalculando todo en cada punto.
+- CA4: definiciones. «Gasto del mes» es la suma del importe TOTAL de los gastos cuya fecha civil cae en el mes (la misma que el resumen del listado y lo gastado de los presupuestos); el mes en curso es el de «hoy» en la zona del hogar. El desglose por categoría y el top 5 abarcan el rango entero; las tarjetas «total del mes», «categoría principal» y «número de gastos», el último mes del rango; la media mensual divide el total del rango entre sus meses. El top de productos abarca el mes en curso y los dos anteriores y no cuenta las líneas de descuento. La API admite ya `from`, `to` (meses, 24 como mucho) y `memberId`; la web del MVP enseña los últimos 6 meses y la parte de quien mira. (NUEVO)
+- CA5: en la web cada gráfico es un SVG sin estilos en línea, con texto alternativo y una tabla con las mismas cifras. (NUEVO)
 
 **RF-GAS-56 · Widgets del panel del hogar · MVP**
 Gastos aporta al panel: «Tu saldo» (con lista de saldos si hay más de dos miembros), «Pagos por confirmar» (con botones confirmar y rechazar), «Resumen del mes» (total, categoría principal, variación respecto al mes anterior) y «Recientes» (10 últimos gastos y liquidaciones pendientes).
 - CA1: «Recientes» es una cronología simple; se descartan los dos criterios de corte «desde la última liquidación» de killbill (kb02 R-27).
 - CA2: en el hogar personal no se muestran saldo ni pagos.
+- CA4: «Resumen del mes» sale de la ruta de la analítica (`analytics.summary`) y exige `expenses.analytics.read`: coincide siempre con ella. La variación es el tanto por ciento entero respecto al total del mes anterior; sin gastos el mes anterior, se dice que no hay con qué comparar. (NUEVO)
 - CA3: los cuatro widgets existen en el panel de la web y en el de la aplicación. Se declaran en `descriptor.dashboard` y cada cliente aporta su componente; los datos salen de rutas normales del contrato mediante *hooks* compartidos, igual en los dos clientes (la web no tiene ninguna vía de lectura distinta de la API). No hay widgets de pantalla de inicio del sistema operativo en v1. (NUEVO)
 
 ### 3.9 Integración y plataforma
@@ -877,9 +884,9 @@ export interface ReceiptOcrProvider {
 | Etiquetas | `tags.list`, `.create`, `.update`, `.remove` | `GET /tags`, `POST`, `PATCH /{id}`, `DELETE /{id}` | `expenses.tag.manage` |
 | Presupuestos | `budgets.list`, `.set`, `.remove` | `GET /budgets?month=YYYY-MM` (sin `month`, el mes en curso) → `{ items: [{ budget, spentCents, percentage, status, byMember? }], month, currentMonth, unbudgeted: [{ categoryId, spentCents }] }` (`status`: `OK`, `WARNING`, `OVER`, enumerado abierto; `byMember` es de RF-GAS-50 y aún no se envía), `PUT /budgets/{categoryId}` `{ amountCents, fromMonth? }` → el presupuesto, `DELETE /budgets/{categoryId}` → `{ id }` | `expenses.budget.manage` |
 | Recurrentes | `recurring.list`, `.get`, `.update`, `.pause`, `.resume`, `.end` | `GET /recurring`, `GET /{id}`, `PATCH /{id}`, `POST /{id}/pause`, `/resume`, `/end`. Existen `list`, `get` y `end`; `update`, `pause` y `resume` son de RF-GAS-52 (v1). Una serie se crea desde el gasto (§5.2: `recurrence`) | `expenses.recurring.manage` |
-| Importación | `imports.create` | `POST /imports` `{ rows: [{ date, amountCents, description, categoryId? }], defaultCategoryId }` → `{ created, skipped }` | `expenses.import.run` |
-| Exportación | `exports.csv` | `GET /export.csv?from&to&includeSettlements&bom` (salida `text/csv`, declarada como fichero en el contrato) | `expenses.export.run` |
-| Analítica | `analytics.summary`, `analytics.topProducts` | `GET /analytics/summary?from&to&memberId`, `GET /analytics/top-products?months=3` | `expenses.analytics.read` |
+| Importación | `imports.create` | `POST /imports` `{ rows: [{ date, amountCents, description, categoryId? }], defaultCategoryId }` → `{ created, skipped }`. Errores: 422 `IMPORT_EMPTY`, `IMPORT_TOO_MANY_ROWS`, `IMPORT_ROW_INVALID` (`data: { row, reason }`), `INVALID_CATEGORY`; 429 | `expenses.import.run` |
+| Exportación | `exports.csv` | `GET /export.csv?from&to&includeSettlements&bom` (salida `text/csv`, declarada como fichero en el contrato). Errores: 422 `INVALID_DATE`, 422 `EXPORT_TOO_LARGE` | `expenses.export.run` (lo exige el servicio, también con el hogar archivado; la ruta declara `expenses.expense.read`) |
+| Analítica | `analytics.summary`, `analytics.topProducts` | `GET /analytics/summary?from&to&memberId` (`from` y `to` son meses `YYYY-MM`; 422 `INVALID_MONTH`), `GET /analytics/top-products?months=3` (de 1 a 12) | `expenses.analytics.read` |
 | Perfiles y ajustes | `memberProfiles.list`, `.get`, `.set`; `settings.get`, `.set` | `GET /member-profiles` (miembros activos en orden canónico), `GET/PUT /member-profiles/{memberId}`, `GET/PUT /settings` (leer vale con `expenses.expense.read`; el formulario de alta los necesita) | `expenses.settings.manage` |
 
 Las listas de esta tabla se devuelven como `{ items, nextCursor }` (con `nextCursor: null` cuando no se paginan). Ninguna de estas rutas es `offline: true`. Todas están en el contrato y cualquier cliente puede llamarlas, aunque en v1 varias solo tengan pantalla en la web (§6).
@@ -981,7 +988,8 @@ Gastos tiene pantallas en los dos clientes, con **la misma jerarquía de rutas**
 | `/expenses/recurring` | Series: lista con próxima fecha y «Terminar» (MVP, RF-GAS-51 CA8); el resto de la gestión, v1 | solo web |
 | `/expenses/analytics` | Analítica | solo web |
 | `/expenses/categories`, `/expenses/tags` | Gestión. Crear una etiqueta al vuelo desde el formulario de gasto sí está en los dos clientes | solo web |
-| `/expenses/import` | Asistente de importación CSV. La exportación CSV (RF-GAS-54) es una acción de la web | solo web |
+| `/expenses/import` | Asistente de importación CSV | solo web |
+| `/expenses/export` | Exportación CSV (RF-GAS-54): fechas, opciones y enlace de descarga | solo web |
 | `/expenses/settings` | Reparto predeterminado, perfiles de miembros, tutores, métodos de pago | solo web |
 
 Diferencias entre la web y la aplicación:

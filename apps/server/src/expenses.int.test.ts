@@ -318,7 +318,7 @@ describe.skipIf(!integrationDatabaseAvailable())("gastos: alta, reparto, libro m
       await assertInvariants();
     });
 
-    it("RF-GAS-01 CA6 (Idempotency-Key): la misma clave de idempotencia devuelve la misma respuesta y crea un solo gasto", async () => {
+    it("RF-GAS-01 CA4 (Idempotency-Key): la misma clave de idempotencia devuelve la misma respuesta y crea un solo gasto", async () => {
       const key = createId();
       const body = { description: "Parking", amountCents: 350 };
       const first = await ana.send("POST", E("/expenses"), body, { "idempotency-key": key });

@@ -74,6 +74,7 @@ export const TABLE_SCOPES = {
   expenses_budget: "tenant",
   expenses_recurring_series: "tenant",
   expenses_recurring_split: "tenant",
+  expenses_import_tombstone: "tenant",
   lists_list: "tenant",
   lists_item: "tenant",
   pets_pet: "tenant",

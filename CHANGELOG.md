@@ -12,6 +12,20 @@ sección **Migración**.
 
 ### Añadido
 
+- Gastos, importar, exportar y analítica: «Importar» lee el CSV que se descarga del banco
+  (separado por punto y coma, coma o tabulador; UTF-8 o Windows-1252; hasta 2 MB), reconoce
+  las columnas, enseña una vista previa para desmarcar filas y elegir la categoría de cada
+  una y crea los gastos con el reparto predeterminado del hogar. El fichero se lee en el
+  navegador: al servidor solo llegan fecha, importe y concepto. Volver a importar el mismo
+  extracto no duplica nada. «Exportar» descarga los gastos en CSV, con filtro de fechas y,
+  si se quiere, las liquidaciones y la marca para Excel; las celdas que una hoja de cálculo
+  tomaría por fórmulas van neutralizadas con un apóstrofo. «Analítica» enseña el gasto de
+  los últimos seis meses (total y la parte de cada uno), el desglose por categoría, la
+  evolución del saldo, los cinco gastos más grandes y los productos más comprados según los
+  tickets. El panel estrena el widget «Resumen del mes».
+
+  **Migración**: `expenses/0007` es automática.
+
 - Gastos, presupuestos y gastos recurrentes: cada categoría puede tener un límite mensual
   («Presupuestos»), con lo gastado, el porcentaje y un semáforo (ámbar desde el 80 %, rojo al
   pasarse). El presupuesto se fija una vez y sigue valiendo los meses siguientes; cambiarlo

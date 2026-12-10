@@ -127,6 +127,7 @@ export async function listExpenses(ctx: HouseholdContext, input: ExpenseListInpu
     from: input.from === undefined ? undefined : plainDate(input.from),
     to: input.to === undefined ? undefined : plainDate(input.to),
     hasReceipt: input.hasReceipt === undefined ? undefined : input.hasReceipt === "true",
+    originModule: input.originModule,
   };
   const [rows, summary, members] = await Promise.all([findExpenses(ctx.db, filters, input), summarizeExpenses(ctx.db, filters), loadMembers(ctx.db)]);
   const page = toPage(rows, input, (row) => toExpense(row, members, t));
@@ -139,13 +140,13 @@ export async function listExpenses(ctx: HouseholdContext, input: ExpenseListInpu
  * Pagos de la cronología que corresponden a ESTA página (RF-GAS-07): los de fecha posterior
  * a la del último gasto de la página (si hay más páginas) y no posterior a la del último
  * gasto de la página anterior (el cursor). Así cada pago sale en una sola página y el
- * cliente lo intercala por fecha. Al filtrar por texto, categoría o etiqueta no aparecen
+ * cliente lo intercala por fecha. Al filtrar por texto, categoría, etiqueta o módulo de origen no aparecen
  * (CA2); el filtro de pagador los limita a los que pagó ese miembro. El resumen cuenta solo
  * gastos (CA3). Quien no puede ver liquidaciones recibe la lista vacía.
  */
 async function timelineSettlements(ctx: HouseholdContext, filters: ExpenseFilters, cursor: string | undefined, page: { items: Expense[]; nextCursor: string | null }) {
   if (!ctx.can("expenses.settlement.read")) return [];
-  if (filters.q?.trim() || filters.categoryIds?.length || filters.tagIds?.length) return [];
+  if (filters.q?.trim() || filters.categoryIds?.length || filters.tagIds?.length || filters.originModule) return [];
   let upTo: string | undefined;
   if (cursor) {
     const previous = await ctx.db.selectFrom("expenses_expense").select("date").where("id", "=", cursor).executeTakeFirst();

@@ -2,12 +2,15 @@
 // Rutas bajo /api/v1/households/{householdId}/expenses. Especificación: docs/spec/02-gastos.md,
 // apartado 5.
 //
-// TODO(expenses): importación, exportación y analítica (apartado 5.5), y de las series,
-// editar, pausar y reanudar (RF-GAS-52, v1). Cada procedimiento declara `module`,
-// `permission` y `since`; los encolables sin conexión, `offline: true`.
+// Pendiente: de las series, editar, pausar y reanudar (RF-GAS-52, v1). Cada procedimiento
+// declara `module`, `permission` y `since`; los encolables sin conexión, `offline: true`.
 import { z } from "zod";
 import { base, householdParams, householdRoute } from "@fogarr/core/contract";
 import {
+  analyticsSummaryInputSchema,
+  analyticsSummarySchema,
+  analyticsTopProductsInputSchema,
+  analyticsTopProductsSchema,
   balancesSchema,
   budgetListInputSchema,
   budgetListSchema,
@@ -20,12 +23,16 @@ import {
   categorySchema,
   categoryUpdateInputSchema,
   expenseCreateInputSchema,
+  exportCsvInputSchema,
+  exportCsvOutputSchema,
   expenseListInputSchema,
   expenseListOutputSchema,
   expenseSchema,
   expensesSettingsOutputSchema,
   expensesSettingsSetInputSchema,
   expenseUpdateInputSchema,
+  importCreateInputSchema,
+  importResultSchema,
   memberProfileListSchema,
   memberProfileSchema,
   memberProfileSetInputSchema,
@@ -353,6 +360,48 @@ export const expensesContract = {
       .route({ method: "POST", path: householdRoute("/expenses/recurring/{seriesId}/end"), summary: "Termina una serie; las ocurrencias ya creadas se conservan" })
       .input(seriesParams)
       .output(recurringSeriesSchema),
+  },
+  // Importación de CSV bancario (RF-GAS-53). El fichero se analiza en el cliente: aquí llegan
+  // filas normalizadas, que se validan todas o ninguna. No es `offline`.
+  imports: {
+    create: base
+      .meta({ module: "expenses", permission: "expenses.import.run", since: 16 })
+      .errors({
+        IMPORT_EMPTY: unprocessable("No hay ninguna fila que importar"),
+        IMPORT_TOO_MANY_ROWS: unprocessable("Una importación admite como mucho 2000 filas"),
+        IMPORT_ROW_INVALID: unprocessable("Una fila no es válida"),
+        INVALID_CATEGORY: EXPENSE_INPUT_ERRORS.INVALID_CATEGORY,
+      })
+      .route({ method: "POST", path: householdRoute("/expenses/imports"), summary: "Importa filas de un extracto bancario como gastos; las ya importadas se saltan" })
+      .input(householdParams.extend(importCreateInputSchema.shape))
+      .output(importResultSchema),
+  },
+  // Exportación CSV (RF-GAS-54). El metadato lleva el permiso de lectura porque exportar vale
+  // también en un hogar archivado; el servicio exige `expenses.export.run`.
+  exports: {
+    csv: base
+      .meta({ module: "expenses", permission: "expenses.expense.read", since: 16 })
+      .errors({
+        INVALID_DATE: EXPENSE_INPUT_ERRORS.INVALID_DATE,
+        EXPORT_TOO_LARGE: unprocessable("Demasiados gastos para una sola exportación: acota las fechas"),
+      })
+      .route({ method: "GET", path: householdRoute("/expenses/export.csv"), outputStructure: "detailed", summary: "Gastos del hogar en CSV, con filtro de fechas" })
+      .input(householdParams.extend(exportCsvInputSchema.shape))
+      .output(exportCsvOutputSchema),
+  },
+  // Analítica (RF-GAS-55): solo lectura, agregada en el servidor.
+  analytics: {
+    summary: base
+      .meta({ module: "expenses", permission: "expenses.analytics.read", since: 16 })
+      .errors({ INVALID_MONTH: unprocessable("El rango de meses no es válido") })
+      .route({ method: "GET", path: householdRoute("/expenses/analytics/summary"), summary: "Gasto por mes y por categoría, saldo por mes y gastos mayores" })
+      .input(householdParams.extend(analyticsSummaryInputSchema.shape))
+      .output(analyticsSummarySchema),
+    topProducts: base
+      .meta({ module: "expenses", permission: "expenses.analytics.read", since: 16 })
+      .route({ method: "GET", path: householdRoute("/expenses/analytics/top-products"), summary: "Productos de los tickets en los que más se ha gastado" })
+      .input(householdParams.extend(analyticsTopProductsInputSchema.shape))
+      .output(analyticsTopProductsSchema),
   },
   memberProfiles: {
     list: base

@@ -364,10 +364,10 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
 - Órdenes de la CLI pendientes: `user create`, `user set-admin`, `household` (de `user`
   solo existe `reset-password`).
 - Las migraciones de los módulos son mínimas (de una a tres tablas por módulo; Gastos
-  tiene dieciséis); el resto de tablas de cada especificación está pendiente.
-- **Gastos** (`expenses`, API revisión 15; `docs/cambios/2026-12-09-gastos-base.md`,
-  `2026-12-10-gastos-liquidaciones.md`, `2026-12-10-gastos-ticket-ocr.md` y
-  `2026-12-10-gastos-presupuestos-y-recurrentes.md`):
+  tiene diecisiete); el resto de tablas de cada especificación está pendiente.
+- **Gastos** (`expenses`, API revisión 16; `docs/cambios/2026-12-09-gastos-base.md`,
+  `2026-12-10-gastos-liquidaciones.md`, `2026-12-10-gastos-ticket-ocr.md`,
+  `2026-12-10-gastos-presupuestos-y-recurrentes.md` y `2026-12-10-gastos-csv-y-analitica.md`):
   existen en el servidor y en la web el alta, la edición y el borrado de gastos, el reparto
   (`EQUAL`, `CUSTOM`, `PERCENT`, `SHARES`, `EXCLUSIVE` e `ITEMIZED`, por líneas del ticket), el libro mayor de partida doble,
   los saldos con el plan de pagos, las liquidaciones (declarar, editar, confirmar, rechazar,
@@ -400,14 +400,22 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   `apps/web/e2e/support/fake-ocr-server.mjs`). NADIE ha probado un proveedor real. La
   respuesta original se purga a los 30 días solo al hacer otra lectura en el hogar. Faltan:
   el consumo por miembro y los avisos de presupuesto (RF-GAS-50, v1),
-  importación, exportación, analítica, el filtro `originModule`, el aviso de salud del OCR
-  (RF-GAS-30 CA2, v1), el widget
-  «Resumen del mes», «cerrar para liquidar» (RF-GAS-42, v1), el push y el correo de los
+  el aviso de salud del OCR (RF-GAS-30 CA2, v1),
+  «cerrar para liquidar» (RF-GAS-42, v1), el push y el correo de los
   avisos y el resto de tipos de RF-GAS-60, las herramientas MCP, la aplicación y la
   migración desde killbill. `SETTLING` lo respetan los servicios de Gastos (corta los gastos
   y deja saldar), pero nadie puede fijarlo todavía. Las decisiones PENDIENTES DE CONFIRMAR
-  están en las cuatro propuestas; cada una vive en un solo sitio (`domain/policy.ts`,
+  están en las cinco propuestas; cada una vive en un solo sitio (`domain/policy.ts`,
   `domain/settlements.ts` o la tabla de permisos del descriptor).
+  Importación, exportación y analítica (apartado 3.8) existen en el servidor y en la web
+  (`/expenses/import`, `/expenses/export`, `/expenses/analytics` y el widget «Resumen del
+  mes»). El CSV del banco se analiza EN EL NAVEGADOR con un analizador propio y puro
+  (`domain/bank-csv.ts`; `papaparse` y `recharts` siguen en el catálogo SIN instalar): el
+  servidor solo recibe filas normalizadas y las revalida. Los gráficos son SVG a mano, sin
+  `style`. La huella de importación no se ha contrastado con datos reales de killbill
+  (RF-GAS-53 CA4) y `expenses_import_tombstone` se consulta, pero nadie la escribe hasta
+  «pasar a compartido» (RF-GAS-08, v1). En la interfaz no hay selector de rango ni vista
+  por miembro de la analítica (la API los admite).
 - Row Level Security de PostgreSQL: **políticas escritas, sin exigirlas**
   (`docs/decisiones/0008-decisiones-de-alcance.md`; forma exacta en
   `docs/arquitectura/03-tenancy-y-seguridad.md`, apartado 4). Todas las tablas de hogar
@@ -440,8 +448,9 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   hoy un módulo solo se oculta a un miembro por los permisos de su rol. La web **no** es
   instalable: se retiró `manifest.webmanifest` (RF-NUC-06).
 - Aplicación: la base SQLite local (`core/db`) no la abre nadie todavía.
-- Trazabilidad: `pnpm spec:check` da 111 de 439 (63 del núcleo, cuyos 59 requisitos MVP
-  tienen ya alguna prueba, y 48 de Gastos, todos MVP, de 52). El informe cuenta
+- Trazabilidad: `pnpm spec:check` da 114 de 439 (63 del núcleo, cuyos 59 requisitos MVP
+  tienen ya alguna prueba, y 51 de Gastos, todos MVP, de 52: falta RF-GAS-59, la migración
+  desde killbill). El informe cuenta
   «tiene al menos una prueba»: la mayoría de esos requisitos están cubiertos solo en parte
   y sus pruebas lo dicen entre paréntesis en el título (`RF-NUC-24 (sin moneda): …`).
   Política de IA para contribuciones y formularios de incidencias: no existen; se añadirán

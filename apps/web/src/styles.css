@@ -15,6 +15,13 @@
   --fg-on-primary: #ffffff;
   --fg-danger: #b91c1c;
   --fg-success: #15803d;
+  /*
+   * Series de los gráficos (analítica de Gastos): azul y naranja, con un paso propio en cada
+   * tema, comprobados contra su superficie (contraste y separación para daltonismo). No son
+   * tokens de `@fogarr/core/tokens`: la aplicación aún no tiene gráficos.
+   */
+  --chart-1: #2a78c8;
+  --chart-2: #b45309;
 }
 
 /* Elegido a mano (`<html data-theme>`, RF-NUC-69): manda sobre el sistema. */
@@ -34,6 +41,8 @@
     --fg-on-primary: #1c1917;
     --fg-danger: #f87171;
     --fg-success: #4ade80;
+    --chart-1: #3987d4;
+    --chart-2: #d98a0c;
   }
 }
 
@@ -49,6 +58,8 @@
   --fg-on-primary: #1c1917;
   --fg-danger: #f87171;
   --fg-success: #4ade80;
+  --chart-1: #3987d4;
+  --chart-2: #d98a0c;
 }
 
 @theme inline {
@@ -61,6 +72,8 @@
   --color-on-primary: var(--fg-on-primary);
   --color-danger: var(--fg-danger);
   --color-success: var(--fg-success);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
   --radius-card: 10px;
 }
 

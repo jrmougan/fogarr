@@ -2,6 +2,7 @@
 // Importes en céntimos enteros y fechas civiles "YYYY-MM-DD" en toda la API.
 import { z } from "zod";
 import { openEnum } from "@fogarr/core/lib/open-enum";
+import { IMPORT_MAX_ROWS } from "./bank-csv";
 import { BUDGET_STATUSES } from "./budgets";
 import { EXPENSE_RECURRING_FAILURES, EXPENSE_RECURRING_STATUSES, EXPENSE_RECURRING_UNITS, MAX_RECURRENCE_EVERY } from "./recurring";
 
@@ -389,6 +390,8 @@ export const expenseListInputSchema = z.object({
   include: z.enum(["settlements"]).optional(),
   /** @since 14 `true`: solo gastos con ticket (imagen o desglose); `false`: solo los que no tienen. */
   hasReceipt: z.enum(["true", "false"]).optional(),
+  /** @since 16 Módulo del que procede el gasto (costes de otros módulos, RF-GAS-07). */
+  originModule: z.string().min(1).max(64).optional(),
 });
 export type ExpenseListInput = z.infer<typeof expenseListInputSchema>;
 
@@ -613,6 +616,127 @@ export const expensesSettingsSetInputSchema = z.object({
 export type ExpensesSettingsSetInput = z.infer<typeof expensesSettingsSetInputSchema>;
 
 // ---------------------------------------------------------------------------------------
+// Importación de CSV bancario (RF-GAS-53)
+
+/** Una fila ya normalizada por el cliente. La forma se valida aquí; el contenido, en el servicio. */
+export const importRowSchema = z.object({
+  /** Fecha civil `YYYY-MM-DD`. */
+  date: z.string().max(32),
+  /** Céntimos enteros, mayor que cero. */
+  amountCents: z.number(),
+  description: z.string().max(1000),
+  /** Sin ella, `defaultCategoryId`. */
+  categoryId: idSchema.optional(),
+});
+export type ImportRow = z.infer<typeof importRowSchema>;
+
+/** El tope real (2000 filas) lo aplica el servicio con su código; este solo acota el cuerpo. */
+export const importCreateInputSchema = z.object({
+  rows: z.array(importRowSchema).max(IMPORT_MAX_ROWS * 2),
+  /** Categoría de las filas que no traen la suya; sin ella, `other`. */
+  defaultCategoryId: idSchema.optional(),
+});
+export type ImportCreateInput = z.infer<typeof importCreateInputSchema>;
+
+/** `created`: gastos nuevos; `skipped`: filas que ya estaban importadas (misma huella). */
+export const importResultSchema = z.object({ created: z.number().int(), skipped: z.number().int() });
+export type ImportResult = z.infer<typeof importResultSchema>;
+
+// ---------------------------------------------------------------------------------------
+// Exportación CSV (RF-GAS-54)
+
+export const exportCsvInputSchema = z.object({
+  /** Fecha civil inicial, incluida. */
+  from: z.string().max(32).optional(),
+  /** Fecha civil final, incluida. */
+  to: z.string().max(32).optional(),
+  /** `true`: añade los pagos confirmados entre miembros y la columna `tipo`. */
+  includeSettlements: z.enum(["true", "false"]).optional(),
+  /** `true`: antepone la marca BOM, para que Excel lo abra como UTF-8. */
+  bom: z.enum(["true", "false"]).optional(),
+});
+export type ExportCsvInput = z.infer<typeof exportCsvInputSchema>;
+
+/** Tipo del fichero exportado: siempre UTF-8. */
+export const EXPORT_CSV_MIME = "text/csv;charset=utf-8";
+
+/** El fichero, siempre como descarga y sin caché. */
+export const exportCsvOutputSchema = z.object({
+  headers: z.object({
+    "content-disposition": z.string(),
+    "cache-control": z.literal("no-store"),
+    "x-content-type-options": z.literal("nosniff"),
+  }),
+  body: z.file().mime([EXPORT_CSV_MIME]),
+});
+
+// ---------------------------------------------------------------------------------------
+// Analítica (RF-GAS-55) y «Resumen del mes» (RF-GAS-56)
+
+export const analyticsSummaryInputSchema = z.object({
+  /** Primer mes `YYYY-MM`. Sin fechas: los seis meses que acaban en el mes en curso. */
+  from: z.string().max(16).optional(),
+  /** Último mes `YYYY-MM`, incluido. */
+  to: z.string().max(16).optional(),
+  /** Miembro del que se calcula «mi parte» y el saldo; por defecto, quien consulta. */
+  memberId: idSchema.optional(),
+});
+export type AnalyticsSummaryInput = z.infer<typeof analyticsSummaryInputSchema>;
+
+const monthTotalsSchema = z.object({ month: z.string(), totalCents: z.number().int(), shareCents: z.number().int(), count: z.number().int() });
+
+export const analyticsSummarySchema = z.object({
+  currency: z.string(),
+  from: z.string(),
+  to: z.string(),
+  /** Mes en curso en la zona horaria del hogar. */
+  currentMonth: z.string(),
+  memberId: z.string(),
+  /** Un elemento por mes del rango, también sin gastos. */
+  months: z.array(monthTotalsSchema),
+  /** Categorías con gasto en el rango, de mayor a menor. */
+  categories: z.array(z.object({ categoryId: z.string(), totalCents: z.number().int(), shareCents: z.number().int(), count: z.number().int() })),
+  totalCents: z.number().int(),
+  shareCents: z.number().int(),
+  count: z.number().int(),
+  /** Media mensual del rango: total entre número de meses. */
+  monthlyAverageCents: z.number().int(),
+  /** El último mes del rango, con su categoría principal y el total del mes anterior. */
+  month: monthTotalsSchema.extend({ topCategoryId: z.string().nullable(), previousTotalCents: z.number().int() }),
+  /** Saldo del miembro al cierre de cada mes. Vacío en el hogar personal. */
+  balance: z.array(z.object({ month: z.string(), balanceCents: z.number().int() })),
+  /** Los gastos de mayor importe del rango. */
+  topExpenses: z.array(z.object({ id: z.string(), description: z.string(), date: z.string(), amountCents: z.number().int(), categoryId: z.string() })),
+});
+export type AnalyticsSummary = z.infer<typeof analyticsSummarySchema>;
+
+export const analyticsTopProductsInputSchema = z.object({
+  /** Meses hacia atrás, contando el mes en curso (1 a 12; por defecto 3). */
+  months: z.coerce.number().int().min(1).max(12).optional(),
+});
+export type AnalyticsTopProductsInput = z.infer<typeof analyticsTopProductsInputSchema>;
+
+export const analyticsTopProductsSchema = z.object({
+  currency: z.string(),
+  /** Primer y último día considerados. */
+  from: z.string(),
+  to: z.string(),
+  items: z.array(
+    z.object({
+      description: z.string(),
+      totalCents: z.number().int(),
+      /** Unidades, como texto decimal («2», «0.345»). */
+      quantity: z.string(),
+      averagePriceCents: z.number().int(),
+      /** Líneas de ticket agrupadas. */
+      count: z.number().int(),
+    }),
+  ),
+  nextCursor: z.string().nullable(),
+});
+export type AnalyticsTopProducts = z.infer<typeof analyticsTopProductsSchema>;
+
+// ---------------------------------------------------------------------------------------
 // Eventos (apartado 9). Ningún payload lleva descripciones ni nombres.
 
 export const expenseCreatedEventSchema = z.object({
@@ -631,6 +755,8 @@ export const categoryDeletedEventSchema = z.object({ categoryId: z.string(), rea
 export const settlementRequestedEventSchema = z.object({ settlementId: z.string(), fromMemberId: z.string(), toMemberId: z.string(), amountCents: z.number().int() });
 /** Editada, confirmada, rechazada, cancelada o anulada: lo que cambió va en `changes` de la actividad. */
 export const settlementEventSchema = z.object({ settlementId: z.string() });
+/** Importación terminada: solo cuántos gastos creó y cuántas filas se saltó. */
+export const importCompletedEventSchema = importResultSchema;
 /** Lectura terminada. Sin auditoría y sin nada del contenido del ticket. */
 export const receiptScanCompletedEventSchema = z.object({ scanId: z.string(), status: z.string(), provider: z.string().nullable() });
 

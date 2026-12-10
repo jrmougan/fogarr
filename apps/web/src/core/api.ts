@@ -43,6 +43,14 @@ export function errorText(error: unknown): string | null {
   return typeof message === "string" && message.length > 0 ? message : null;
 }
 
+/**
+ * Dirección (del mismo origen) de una ruta de descarga del contrato, para el `href` de un
+ * enlace: el navegador manda la cookie de sesión. No es un `fetch`.
+ */
+export function apiUrl(path: string): string {
+  return `/api/v1${path}`;
+}
+
 /** Marca (`meta`) de la consulta que comprueba si hay sesión: su 401 no es una sesión perdida. */
 export const SESSION_PROBE = "sessionProbe";
 
