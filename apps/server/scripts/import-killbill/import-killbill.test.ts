@@ -2,15 +2,18 @@
 // cada transformación sobre el dataset inventado de `fixtures/dataset.ts`, sin MySQL ni
 // PostgreSQL. La prueba de extremo a extremo está en `import-killbill.int.test.ts`.
 import { SYSTEM_CATEGORY_KEYS } from "@fogarr/module-expenses/domain/categories";
+import itemizedVectors from "@fogarr/module-expenses/domain/__vectors__/itemized.json";
 import { balancesFromEntries } from "@fogarr/module-expenses/domain/ledger";
+import { lineTotalCents } from "@fogarr/module-expenses/domain/receipt";
 import { canonicalMemberOrder } from "@fogarr/module-expenses/domain/splits";
+import { receiptSetInputSchema } from "@fogarr/module-expenses/domain/types";
 import { describe, expect, it } from "vitest";
 import { hasBlockers } from "./anomalies";
 import { killbillEqualShares, ledgerDrift, sourceFormulaBalances } from "./balances";
-import { analyzeReceipts, receiptFileName, sniffImage } from "./files";
-import { LAST_MIGRATION, ledgerBalanceRows, type RawDataset, type RawRow, TEST_NOW, testDataset, withKillbillLedger, baseDataset } from "./fixtures/dataset";
+import { analyzeReceipts, receiptAttachmentId, receiptFileName, sniffImage } from "./files";
+import { baseDataset, expense, LAST_MIGRATION, ledgerBalanceRows, line, membership, type RawDataset, type RawRow, split, TEST_NOW, testDataset, user, withKillbillLedger } from "./fixtures/dataset";
 import { OptionsError, parseImportOptions } from "./options";
-import { buildPlan, KILLBILL_AISLES, type ImportPlan, type PlannedTable, type Row } from "./plan";
+import { buildPlan, confirmItemized, KILLBILL_AISLES, type ImportPlan, type PlannedTable, type Row } from "./plan";
 import { runPreflight } from "./preflight";
 import { consoleSummary, redact, renderReportMarkdown } from "./report";
 import { runImport, staleRows } from "./run";
@@ -288,6 +291,8 @@ describe("plan: gastos, partes y tickets (4.5 a 4.7)", () => {
     expect(rowsOf(p, "expenses_receipt_line_assignee").map((row) => [row.id, row["memberId"]])).toEqual([
       ["la_li_1", "mp_carl"],
       ["la_li_2", "mp_dani"],
+      ["la_li_4", "mp_carl"],
+      ["la_li_5", "mp_dani"],
     ]);
     expect(anomaly(p, "A-LINE-ASSIGNEE")?.ids).toEqual(["li_3"]);
   });
@@ -300,6 +305,141 @@ describe("plan: gastos, partes y tickets (4.5 a 4.7)", () => {
     const synth = plan(data);
     expect(rowOf(synth, "core_member", "mx_c_piso_u_hugo")).toMatchObject({ status: "REMOVED", role: "MEMBER", userId: "u_hugo" });
     expect(anomaly(synth, "A-MEMBER-SYNTH")?.ids).toEqual(["mx_c_piso_u_hugo"]);
+  });
+});
+
+// ---------------------------------------------------------------------------------------
+// Regla 2 de 4.5: ITEMIZED solo si el reparto por líneas de fogarr reproduce las partes.
+
+interface ItemizedVector {
+  name: string;
+  amountCents: number;
+  order: string[];
+  participants: string[];
+  lines: Array<[number, string[]]>;
+  expected?: number[];
+  error?: string;
+}
+
+/**
+ * Dataset con un espacio `c_vec` cuyos miembros siguen el orden del vector (`joinedAt`
+ * creciente) y un gasto `e_vec` con las partes (en orden canónico de participantes) y las
+ * líneas dadas. killbill solo admite UN asignado por línea: los vectores con varios no son
+ * representables y se filtran antes.
+ */
+function vectorDataset(vector: ItemizedVector, parts: readonly number[]): RawDataset {
+  const base = baseDataset();
+  const uid = (memberKey: string) => `u_vec_${memberKey}`;
+  const known = vector.participants.filter((key) => vector.order.includes(key));
+  const canonicalParticipants = [...known].sort((a, b) => vector.order.indexOf(a) - vector.order.indexOf(b));
+  return withKillbillLedger({
+    ...base,
+    User: [...(base["User"] ?? []), ...vector.order.map((key) => user(uid(key), `Vector ${key}`, `${key}@vector.test`))],
+    Couple: [
+      ...(base["Couple"] ?? []),
+      { id: "c_vec", name: "Vectores", code: "codigo-vec", createdAt: "2025-01-01 00:00:00.000", archivedAt: null, createdById: uid(vector.order[0] as string), expiresAt: null, status: "ACTIVE", type: "GROUP" },
+    ],
+    Membership: [...(base["Membership"] ?? []), ...vector.order.map((key, index) => membership(`mv_${key}`, "c_vec", uid(key), index === 0 ? "OWNER" : "MEMBER", `2025-02-0${index + 1} 10:00:00`))],
+    Expense: [...(base["Expense"] ?? []), expense("e_vec", vector.amountCents, uid(canonicalParticipants[0] as string), "c_vec", "2026-04-01 12:00:00", { splitStrategy: "ITEMIZED" })],
+    Split: [...(base["Split"] ?? []), ...canonicalParticipants.map((key, index) => split("e_vec", uid(key), parts[index] ?? 0))],
+    ReceiptLineItem: [
+      ...(base["ReceiptLineItem"] ?? []),
+      ...vector.lines.map(([total, assignees], index) => line(`lv_${index}`, "e_vec", `Línea ${index}`, 1, total, total, index, assignees[0] ? uid(assignees[0]) : null)),
+    ],
+  });
+}
+
+describe("plan: ITEMIZED solo si reproduce las partes de origen (4.5, regla 2)", () => {
+  const p = plan();
+  // Representables en killbill (un asignado por línea como mucho) y con alguna línea asignada:
+  // sin ninguna, la regla 2 no se aplica (el gasto se etiqueta por las reglas 3 a 5).
+  const representable = (itemizedVectors.itemized as unknown as ItemizedVector[]).filter(
+    (vector) => vector.lines.every(([, assignees]) => assignees.length <= 1) && vector.lines.some(([, assignees]) => assignees.length === 1),
+  );
+
+  it("RF-GAS-59 CA4: el ticket cuyo reparto por líneas da sus partes queda ITEMIZED; el que no, CUSTOM con A-ITEMIZED-AS-CUSTOM y sus líneas", () => {
+    expect(rowOf(p, "expenses_expense", "e_ticket")["splitStrategy"]).toBe("ITEMIZED");
+    expect(rowOf(p, "expenses_expense", "e_ticket_kb")["splitStrategy"]).toBe("CUSTOM");
+    expect(p.anomalies.find((item) => item.code === "A-ITEMIZED-AS-CUSTOM")).toMatchObject({
+      severity: "warning",
+      ids: ["e_ticket_kb"],
+      details: [{ household: "c_piso", source: "400 / 1000", itemized: "350 / 1050", reason: "partes distintas" }],
+    });
+    // Las partes se copian literalmente y las líneas con sus asignados se conservan.
+    expect(rowsOf(p, "expenses_split").filter((row) => row["expenseId"] === "e_ticket_kb").map((row) => [row["memberId"], row["amountCents"]])).toEqual([
+      ["mp_carl", 400],
+      ["mp_dani", 1000],
+    ]);
+    expect(rowsOf(p, "expenses_receipt_line_item").filter((row) => row["expenseId"] === "e_ticket_kb").map((row) => row.id)).toEqual(["li_4", "li_5"]);
+    // killbill decía ITEMIZED: el cambio de etiqueta se anota también como A-STRATEGY-CHANGED.
+    expect(anomaly(p, "A-STRATEGY-CHANGED")?.ids).toContain("e_ticket_kb");
+    expect(anomaly(p, "A-STRATEGY-CHANGED")?.ids).not.toContain("e_ticket");
+    expect(hasBlockers(p.anomalies)).toBe(false);
+  });
+
+  it("RF-GAS-59 CA4: oráculo itemized.json: con las partes del vector el gasto queda ITEMIZED y con un céntimo movido, CUSTOM", () => {
+    expect(representable.filter((vector) => vector.expected).length).toBeGreaterThanOrEqual(10);
+    for (const vector of representable) {
+      if (vector.expected) {
+        const ok = plan(vectorDataset(vector, vector.expected));
+        expect(rowOf(ok, "expenses_expense", "e_vec")["splitStrategy"], vector.name).toBe("ITEMIZED");
+        expect(anomaly(ok, "A-ITEMIZED-AS-CUSTOM")?.ids ?? [], vector.name).not.toContain("e_vec");
+        // Las líneas llegan en céntimos tal cual.
+        const lines = rowsOf(ok, "expenses_receipt_line_item").filter((row) => row["expenseId"] === "e_vec");
+        expect(lines.map((row) => row["totalCents"]), vector.name).toEqual(vector.lines.map(([total]) => total));
+
+        // Un céntimo de una parte a otra (Σ = importe, sin negativas): ya no lo reproduce.
+        const from = vector.expected.findIndex((cents) => cents > 0);
+        const to = from === 0 ? 1 : 0;
+        const moved = vector.expected.map((cents, index) => (index === from ? cents - 1 : index === to ? cents + 1 : cents));
+        const off = plan(vectorDataset(vector, moved));
+        expect(rowOf(off, "expenses_expense", "e_vec")["splitStrategy"], vector.name).toBe("CUSTOM");
+        expect(anomaly(off, "A-ITEMIZED-AS-CUSTOM")?.ids, vector.name).toContain("e_vec");
+      } else if (vector.lines.length > 0) {
+        // Lo que el dominio rechaza (parte negativa, asignado sin parte…) nunca queda ITEMIZED.
+        const known = vector.participants.filter((key) => vector.order.includes(key));
+        const rejected = plan(vectorDataset(vector, known.map((_, index) => (index === 0 ? vector.amountCents : 0))));
+        expect(rowOf(rejected, "expenses_expense", "e_vec")["splitStrategy"], vector.name).not.toBe("ITEMIZED");
+      }
+    }
+  });
+
+  it("RF-GAS-59 CA4: oráculo itemized.json (lineTotals): la cantidad migrada a 3 decimales reproduce el total en céntimos de killbill", () => {
+    const vectors = itemizedVectors.lineTotals as Array<{ quantity: string; unitPriceCents: number; expected: number }>;
+    const data = edit("ReceiptLineItem", (rows) => [
+      ...rows,
+      ...vectors.map((vector, index) => ({ ...line(`lt_${index}`, "e_odd", `Total ${index}`, 1, vector.unitPriceCents, vector.expected, index, null), quantity: vector.quantity })),
+    ]);
+    const lines = plan(data).tables.expenses_receipt_line_item;
+    vectors.forEach((vector, index) => {
+      const row = lines.find((item) => item.id === `lt_${index}`) as Row;
+      expect(row["totalCents"]).toBe(vector.expected);
+      expect(lineTotalCents(String(row["quantity"]), Number(row["unitPriceCents"])), vector.quantity).toBe(vector.expected);
+    });
+  });
+
+  it("RF-GAS-59 CA4: una línea asignada a quien no tiene parte en el gasto se migra sin asignado (A-LINE-ASSIGNEE) para que el gasto siga siendo editable", () => {
+    const data = edit("ReceiptLineItem", (rows) => rows.map((row) => (row["id"] === "li_4" ? { ...row, assignedToId: "u_ana" } : row)));
+    const moved = plan(data);
+    expect(rowsOf(moved, "expenses_receipt_line_assignee").map((row) => row.id)).not.toContain("la_li_4");
+    expect(anomaly(moved, "A-LINE-ASSIGNEE")?.ids).toEqual(["li_3", "li_4"]);
+    expect(moved.anomalies.find((item) => item.code === "A-LINE-ASSIGNEE")?.details).toContainEqual({ household: "c_piso", expense: "e_ticket_kb", reason: "sin parte en el gasto" });
+  });
+
+  it("RF-GAS-59 CA4: confirmItemized ordena las partes por el orden canónico de destino y rechaza lo que el servidor no podría recalcular", () => {
+    const position = new Map([
+      ["a", 0],
+      ["b", 1],
+    ]);
+    // 101 céntimos comunes: el sobrante va al primero en orden canónico, no al primero de la lista.
+    const common = [{ totalCents: 101, assigneeMemberIds: [] }];
+    expect(confirmItemized(101, [{ memberId: "b", amountCents: 50 }, { memberId: "a", amountCents: 51 }], common, position)).toEqual({ ok: true });
+    expect(confirmItemized(101, [{ memberId: "b", amountCents: 51 }, { memberId: "a", amountCents: 50 }], common, position)).toEqual({ ok: false, source: [50, 51], itemized: [51, 50], reason: "partes distintas" });
+    const negative = [
+      { totalCents: 900, assigneeMemberIds: ["a"] },
+      { totalCents: -800, assigneeMemberIds: ["b"] },
+    ];
+    expect(confirmItemized(100, [{ memberId: "a", amountCents: 100 }, { memberId: "b", amountCents: 0 }], negative, position)).toMatchObject({ ok: false, reason: "SPLIT_NEGATIVE" });
   });
 });
 
@@ -443,6 +583,27 @@ describe("ficheros de tickets (apartado 6, solo análisis)", () => {
     expect(sniffImage(new TextEncoder().encode("RIFF0000WEBPVP8 "))).toBe("image/webp");
     expect(sniffImage(new TextEncoder().encode("GIF89a"))).toBeNull();
   });
+
+  it("RF-GAS-59 CA4: el identificador del adjunto migrado es kb_ + hash, estable y de 43 caracteres aunque el hogar y el nombre sean largos", () => {
+    // Longitud real: nombre `<uuid>.jpg` de killbill y hogar personal `p_<cuid>`. El formato
+    // anterior (`kb_<uuid>_<householdId>`) daba 67 caracteres, más que los 64 del contrato.
+    const fileName = "3f2504e0-4f89-41d3-9a0c-0305e82c3301.jpg";
+    const household = "p_cm5x0r9k00001abcdefghijkl";
+    const id = receiptAttachmentId(fileName, household);
+    expect(id).toMatch(/^kb_[0-9a-f]{40}$/);
+    expect(id).toHaveLength(43);
+    expect(`kb_${fileName.replace(/\.jpg$/, "")}_${household}`.length).toBeGreaterThan(64);
+    expect(receiptAttachmentId(fileName, household)).toBe(id);
+    expect(receiptAttachmentId(fileName, "c_otro")).not.toBe(id);
+    expect(receiptAttachmentId(`${"x".repeat(180)}.jpg`, "h".repeat(191))).toHaveLength(43);
+    // Cabe en el esquema de identificadores del contrato (`attachmentId`, `replacesAttachmentId`).
+    expect(receiptSetInputSchema.safeParse({ attachmentId: id, replacesAttachmentId: id }).success).toBe(true);
+    // El plan lo anota en cada ticket (la fase 6 lo usará al copiar) y relanzarlo da el mismo.
+    const receipts = plan().info.receipts;
+    expect(receipts).toEqual([expect.objectContaining({ expenseId: "e_ticket", attachmentId: receiptAttachmentId("no-existe.jpg", "c_piso") })]);
+    expect(plan().info.receipts).toEqual(receipts);
+  });
+
 
   it("RF-GAS-59 CA3: anota el ticket cuyo fichero falta", () => {
     const analysis = analyzeReceipts(plan().info.receipts, "/ruta/que/no/existe");

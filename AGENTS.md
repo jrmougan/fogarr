@@ -572,7 +572,11 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
 - **Importador de killbill** (`fogarr import-killbill`; `docs/cambios/2026-12-10-importador-killbill.md`,
   `docs/decisiones/0013-importador-killbill.md`, guía `docs/ensayo-migracion-killbill.md`):
   control previo, plan, carga idempotente en una transacción, verificación V-1 a V-5 y V-7,
-  sellado e informe de núcleo, Gastos y Listas (`07` §8.7). Faltan: la COPIA de los tickets
+  sellado e informe de núcleo, Gastos y Listas (`07` §8.7). Un gasto con líneas asignadas
+  solo queda `ITEMIZED` si el reparto por líneas del dominio reproduce sus partes; si no,
+  `CUSTOM` con `A-ITEMIZED-AS-CUSTOM` (`docs/cambios/2026-12-10-importador-itemized-e-ids.md`,
+  tres decisiones PENDIENTES DE CONFIRMAR); el id del adjunto de un ticket es `kb_` + 40 hex
+  (ya calculado en el plan, aunque nadie lo escriba aún). Faltan: la COPIA de los tickets
   a adjuntos (fase 6 solo analiza; con `--uploads` y ficheros, la importación real sale con
   código 4) y V-6, los avatares con imagen, `lists_item_history` y la imagen `importer`
   publicada. Su prueba de integración necesita `FOGARR_TEST_KILLBILL_MYSQL_URL` (MySQL 8.0;

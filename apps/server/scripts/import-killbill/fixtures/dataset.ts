@@ -5,7 +5,8 @@
 // Cubre lo que pide la especificación: un espacio de dos (con `joinedAt` idéntico y
 // `Membership.id` al revés que los `userId`), uno de cuatro con un miembro `LEFT` que pagó,
 // un efímero activo con un invitado, un gasto antiguo sin partes de importe impar, un ticket
-// por líneas con descuento negativo y un `receiptUrl` cuyo fichero falta, liquidaciones en
+// por líneas con descuento negativo y un `receiptUrl` cuyo fichero falta, otro cuyas partes
+// de killbill no reproduce el reparto por líneas de fogarr (A-ITEMIZED-AS-CUSTOM), liquidaciones en
 // los tres estados y una de 0 €, un gasto compartido con categoría personal, uno sin
 // categoría, uno cuyo `splitStrategy` contradice sus partes, etiquetas que solo difieren en
 // mayúsculas (personales repetidas, y una personal usada en un hogar compartido que ya tiene
@@ -27,15 +28,15 @@ export type RawDataset = Record<string, RawRow[]>;
 const t = (value: string) => `${value}.000`;
 const FINGERPRINT = "a".repeat(64);
 
-function user(id: string, name: string, email: string | null, extra: Partial<RawRow> = {}): RawRow {
+export function user(id: string, name: string, email: string | null, extra: Partial<RawRow> = {}): RawRow {
   return { id, name, email, pin: null, avatar: null, password: email ? TEST_PASSWORD_HASH : null, createdAt: t("2025-01-01 09:00:00"), isAdmin: 0, isGuest: 0, upgradedAt: null, ...extra };
 }
 
-function category(id: string, key: string, label: string, emoji: string, icon: string, hex: string, extra: Partial<RawRow> = {}): RawRow {
+export function category(id: string, key: string, label: string, emoji: string, icon: string, hex: string, extra: Partial<RawRow> = {}): RawRow {
   return { id, key, label, labelEn: label, emoji, icon, color: "text-x", bgColor: "bg-x", hex, sortOrder: 0, isSystem: 0, groupId: null, ownerId: null, createdAt: t("2025-01-01 00:00:00"), updatedAt: t("2025-01-01 00:00:00"), ...extra };
 }
 
-function expense(id: string, amount: number, paidById: string, coupleId: string | null, date: string, extra: Partial<RawRow> = {}): RawRow {
+export function expense(id: string, amount: number, paidById: string, coupleId: string | null, date: string, extra: Partial<RawRow> = {}): RawRow {
   return {
     id,
     description: `Gasto ${id}`,
@@ -61,13 +62,13 @@ function expense(id: string, amount: number, paidById: string, coupleId: string 
   };
 }
 
-const split = (expenseId: string, userId: string, amount: number): RawRow => ({ id: `s_${expenseId}_${userId}`, amount, expenseId, userId, createdAt: t("2025-01-01 00:00:00"), updatedAt: t("2025-01-01 00:00:00") });
+export const split = (expenseId: string, userId: string, amount: number): RawRow => ({ id: `s_${expenseId}_${userId}`, amount, expenseId, userId, createdAt: t("2025-01-01 00:00:00"), updatedAt: t("2025-01-01 00:00:00") });
 
-function membership(id: string, groupId: string, userId: string, role: string, joinedAt: string, extra: Partial<RawRow> = {}): RawRow {
+export function membership(id: string, groupId: string, userId: string, role: string, joinedAt: string, extra: Partial<RawRow> = {}): RawRow {
   return { id, groupId, userId, role, status: "ACTIVE", joinedAt: t(joinedAt), leftAt: null, createdAt: t(joinedAt), updatedAt: t(joinedAt), guestTokenHash: null, ...extra };
 }
 
-function line(id: string, expenseId: string, description: string, quantity: number, unitPrice: number, lineTotal: number, position: number, assignedToId: string | null): RawRow {
+export function line(id: string, expenseId: string, description: string, quantity: number, unitPrice: number, lineTotal: number, position: number, assignedToId: string | null): RawRow {
   return { id, expenseId, description, quantity, unitPrice, lineTotal, position, assignedToId, createdAt: t("2026-02-01 12:00:00"), updatedAt: t("2026-02-01 12:00:00") };
 }
 
@@ -124,6 +125,9 @@ export function baseDataset(): RawDataset {
       expense("e_fran", 4000, "u_fran", "c_piso", "2025-05-01 12:00:00", { categoryId: "kc_clean" }),
       // Ticket por líneas con descuento negativo y fichero ausente.
       expense("e_ticket", 2500, "u_ana", "c_piso", "2026-02-01 12:00:00", { splitStrategy: "ITEMIZED", receiptUrl: "/uploads/no-existe.jpg" }),
+      // Ticket por líneas cuyas partes (400 / 1000) NO salen del reparto por líneas de fogarr
+      // (300 de Carlos y 900 de Dani más 200 sin desglosar → 350 / 1050): A-ITEMIZED-AS-CUSTOM.
+      expense("e_ticket_kb", 1400, "u_carl", "c_piso", "2026-03-01 12:00:00", { splitStrategy: "ITEMIZED" }),
       // Serie mensual con plantilla desigual y una instancia posterior.
       expense("e_alq", 1000, "u_carl", "c_piso", "2026-11-01 12:00:00", { splitStrategy: "CUSTOM", seriesId: "rs_alq", description: "Alquiler trastero" }),
       expense("e_alq2", 1000, "u_carl", "c_piso", "2026-12-01 12:00:00", { splitStrategy: "CUSTOM", seriesId: "rs_alq", description: "Alquiler trastero" }),
@@ -148,6 +152,8 @@ export function baseDataset(): RawDataset {
       split("e_fran", "u_fran", 1000),
       split("e_ticket", "u_carl", 200),
       split("e_ticket", "u_dani", 2300),
+      split("e_ticket_kb", "u_carl", 400),
+      split("e_ticket_kb", "u_dani", 1000),
       split("e_alq", "u_ana", 500),
       split("e_alq", "u_carl", 300),
       split("e_alq", "u_dani", 200),
@@ -162,6 +168,8 @@ export function baseDataset(): RawDataset {
       line("li_2", "e_ticket", "Vino", 1.5, 1600, 2400, 1, "u_dani"),
       // Descuento negativo asignado a alguien sin pertenencia: A-LINE-ASSIGNEE.
       line("li_3", "e_ticket", "Descuento", 1, -200, -200, 2, "u_hugo"),
+      line("li_4", "e_ticket_kb", "Pan", 1, 300, 300, 0, "u_carl"),
+      line("li_5", "e_ticket_kb", "Queso", 1, 900, 900, 1, "u_dani"),
     ],
     Settlement: [
       { id: "st_pend", date: t("2025-06-01 12:00:00"), fromUserId: "u_bea", toUserId: "u_ana", amount: 500, status: "PENDING", method: "BIZUM", coupleId: "c_pareja", createdAt: t("2025-06-01 12:00:00"), updatedAt: t("2025-06-01 12:00:00"), currency: "EUR", minorUnit: 2 },

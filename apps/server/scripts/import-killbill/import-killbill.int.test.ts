@@ -185,6 +185,7 @@ describe.skipIf(!mysqlAvailable())("import-killbill: MySQL de killbill → Postg
         "A-JOINEDAT-TIE",
         "A-SPLIT-MATERIALIZED",
         "A-STRATEGY-CHANGED",
+        "A-ITEMIZED-AS-CUSTOM",
         "A-CROSS-REF",
         "A-TAG-MERGED",
         "A-LINE-ASSIGNEE",
@@ -378,6 +379,33 @@ describe.skipIf(!mysqlAvailable())("import-killbill: MySQL de killbill → Postg
       const viaje = await carl.core.members.list({ householdId: "c_viaje" });
       await valid(contract.core.members.list, viaje);
       await valid(contract.expenses.balances.get, await carl.expenses.balances.get({ householdId: "c_viaje" }));
+    });
+
+    it("RF-GAS-59 CA4: editar el importe de un ticket migrado solo reparte la diferencia, sea ITEMIZED o haya pasado a CUSTOM", async () => {
+      const ana = clientFor((await signIn("ana@example.test")).cookie);
+      const balances = async () => Object.fromEntries((await ana.expenses.balances.get({ householdId: "c_piso" })).members.map((member) => [member.memberId, member.balanceCents]));
+      const parts = (expense: { splits: Array<{ memberId: string; amountCents: number | null }> }) => Object.fromEntries(expense.splits.map((part) => [part.memberId, part.amountCents]));
+
+      // Partes de killbill que el reparto por líneas de fogarr NO da (350 / 1050): CUSTOM.
+      const migrated = await ana.expenses.expenses.get({ householdId: "c_piso", expenseId: "e_ticket_kb" });
+      expect(migrated.splitStrategy).toBe("CUSTOM");
+      expect(parts(migrated)).toEqual({ mp_carl: 400, mp_dani: 1000 });
+      const before = await balances();
+      const edited = await ana.expenses.expenses.update({ householdId: "c_piso", expenseId: "e_ticket_kb", amountCents: 1401 });
+      await valid(contract.expenses.expenses.update, edited);
+      expect(edited.splitStrategy).toBe("CUSTOM");
+      expect(parts(edited)).toEqual({ mp_carl: 400, mp_dani: 1001 });
+      const after = await balances();
+      // Carlos pagó un céntimo más y a Dani le toca ese céntimo: nadie más se mueve.
+      expect(after).toEqual({ ...before, mp_carl: (before["mp_carl"] ?? 0) + 1, mp_dani: (before["mp_dani"] ?? 0) - 1 });
+      expect(Object.values(after).reduce((total, cents) => total + cents, 0)).toBe(0);
+
+      // El ticket que sí cuadra sigue ITEMIZED y se recalcula desde sus líneas sin saltos.
+      const itemized = await ana.expenses.expenses.update({ householdId: "c_piso", expenseId: "e_ticket", amountCents: 2501 });
+      expect(itemized.splitStrategy).toBe("ITEMIZED");
+      expect(parts(itemized)).toEqual({ mp_carl: 200, mp_dani: 2301 });
+      const last = await balances();
+      expect(last).toEqual({ ...after, mp_ana: (after["mp_ana"] ?? 0) + 1, mp_dani: (after["mp_dani"] ?? 0) - 1 });
     });
   });
 

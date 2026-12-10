@@ -6,9 +6,11 @@ import { sumCents } from "@fogarr/core/lib/money";
 import { CATEGORY_COLORS, CATEGORY_ICONS, cleanTagName, normalizeTagName, searchText } from "@fogarr/module-expenses/domain/categories";
 import { expenseDedupeKey, expenseLedgerEntries } from "@fogarr/module-expenses/domain/ledger";
 import { settlementDedupeKey, settlementLedgerEntries } from "@fogarr/module-expenses/domain/settlements";
-import { splitEqually } from "@fogarr/module-expenses/domain/splits";
+import { recalculateExpenseSplit, type ItemizedLine } from "@fogarr/module-expenses/domain/receipt";
+import { canonicalMemberOrder, SplitError, splitEqually } from "@fogarr/module-expenses/domain/splits";
 import type { ExpenseSplitStrategy } from "@fogarr/module-expenses/domain/types";
 import { AnomalyLog } from "./anomalies";
+import { receiptAttachmentId, receiptFileName } from "./files";
 import { killbillOrder, sourceFormulaBalances, sourceLedgerBalances } from "./balances";
 import { isSystemCategory } from "./preflight";
 import { normalizeEmail } from "./preflight";
@@ -121,7 +123,8 @@ export interface PlanInfo {
   usersWithPassword: number;
   usersWithoutPassword: number;
   guests: number;
-  receipts: Array<{ expenseId: string; householdId: string; receiptUrl: string; createdAt: string; uploadedByMemberId: string | null }>;
+  /** `attachmentId`: identificador determinista del adjunto (3.1); `null` si la URL no es válida (A-RECEIPT-URL). */
+  receipts: Array<{ expenseId: string; householdId: string; receiptUrl: string; attachmentId: string | null; createdAt: string; uploadedByMemberId: string | null }>;
 }
 
 export interface PlanOptions {
@@ -567,7 +570,11 @@ export function buildPlan(snapshot: SourceSnapshot, facts: TargetFacts, options:
     date: PlainDate;
     paidByMemberId: string;
     strategy: ExpenseSplitStrategy;
+    /** `splitStrategy` guardado en killbill (no fiable; solo para A-STRATEGY-CHANGED). */
+    storedStrategy: string | null;
     splits: Array<{ memberId: string; amountCents: number }>;
+    /** Líneas del ticket tal como quedan en destino (total y asignados). */
+    lines: ItemizedLine[];
     tagIds: string[];
     row: Row;
   }
@@ -576,7 +583,11 @@ export function buildPlan(snapshot: SourceSnapshot, facts: TargetFacts, options:
   const fingerprints = new Map<string, Array<{ expenseId: string; createdAt: Date }>>();
   const tombstones = new Map<string, Array<{ expenseId: string; createdAt: Date; fingerprint: string }>>();
 
-  /** Estrategia inferida (4.5): la etiqueta que decide los recálculos futuros, no las partes. */
+  /**
+   * Estrategia inferida (4.5): la etiqueta que decide los recálculos futuros, no las partes.
+   * `ITEMIZED` es aquí solo candidata: se confirma al final del plan, cuando el orden canónico
+   * de los miembros es definitivo (`confirmItemized`), y si no reproduce las partes pasa a `CUSTOM`.
+   */
   const inferStrategy = (expense: SourceExpense, householdId: string, splits: Array<{ memberId: string; amountCents: number }>, materialized: boolean, paidBy: string): ExpenseSplitStrategy => {
     if ((linesByExpense.get(expense.id) ?? []).some((line) => line.assignedToId !== null)) return "ITEMIZED";
     if (splits.length === 1 && splits[0]?.amountCents === expense.amount && splits[0]?.memberId !== paidBy && expense.splitStrategy === "EXCLUSIVE") return "EXCLUSIVE";
@@ -638,9 +649,6 @@ export function buildPlan(snapshot: SourceSnapshot, facts: TargetFacts, options:
       made("parte de gasto personal");
     }
     const strategy: ExpenseSplitStrategy = shared ? inferStrategy(expense, householdId, splits, materialized, paidBy) : "EQUAL";
-    if (expense.splitStrategy !== null && expense.splitStrategy !== strategy && shared) {
-      log.add("A-STRATEGY-CHANGED", expense.id, { household: householdId, stored: expense.splitStrategy, inferred: strategy });
-    }
 
     const description = text(expense.description, 200, expense.id, "description");
     const seriesId = expense.seriesId !== null && seriesHome.get(expense.seriesId) === householdId ? expense.seriesId : null;
@@ -703,6 +711,8 @@ export function buildPlan(snapshot: SourceSnapshot, facts: TargetFacts, options:
 
     // Líneas de ticket y su asignado (4.7).
     const lines = linesByExpense.get(expense.id) ?? [];
+    const plannedLines: ItemizedLine[] = [];
+    const holders = new Set(splits.map((split) => split.memberId));
     if (lines.length > 0 && sumCents(lines.map((line) => line.lineTotal)) !== expense.amount) info.lineSumDiffers += 1;
     for (const line of lines) {
       let quantity = decimalToScale3(line.quantity);
@@ -723,16 +733,23 @@ export function buildPlan(snapshot: SourceSnapshot, facts: TargetFacts, options:
         updatedAt: line.updatedAt,
       });
       migrated("ReceiptLineItem");
+      let assignee: string | null = null;
       if (line.assignedToId !== null) {
         info.linesWithAssignee += 1;
         const memberId = authorOf(householdId, line.assignedToId);
         if (memberId === null) {
-          log.add("A-LINE-ASSIGNEE", line.id, { household: householdId, expense: expense.id });
+          log.add("A-LINE-ASSIGNEE", line.id, { household: householdId, expense: expense.id, reason: "sin pertenencia en el hogar" });
+        } else if (!holders.has(memberId)) {
+          // fogarr exige que una línea se asigne a quien participa en el gasto (RF-GAS-26 CA4):
+          // con la fila, cualquier recálculo del gasto respondería RECEIPT_ASSIGNEE_INVALID.
+          log.add("A-LINE-ASSIGNEE", line.id, { household: householdId, expense: expense.id, reason: "sin parte en el gasto" });
         } else {
+          assignee = memberId;
           tables.expenses_receipt_line_assignee.push({ id: `la_${line.id}`, householdId, lineItemId: line.id, memberId, createdAt: line.createdAt });
           made("asignado de línea");
         }
       }
+      plannedLines.push({ totalCents: line.lineTotal, assigneeMemberIds: assignee === null ? [] : [assignee] });
     }
 
     const tagIds: string[] = [];
@@ -740,9 +757,10 @@ export function buildPlan(snapshot: SourceSnapshot, facts: TargetFacts, options:
       const resolved = resolveTag(tagId, householdId, expense.id);
       if (resolved !== null && !tagIds.includes(resolved)) tagIds.push(resolved);
     }
-    plannedExpenses.set(expense.id, { householdId, shared, amountCents: expense.amount, date, paidByMemberId: paidBy, strategy, splits, tagIds, row });
+    plannedExpenses.set(expense.id, { householdId, shared, amountCents: expense.amount, date, paidByMemberId: paidBy, strategy, storedStrategy: expense.splitStrategy, splits, lines: plannedLines, tagIds, row });
     if (expense.receiptUrl !== null) {
-      info.receipts.push({ expenseId: expense.id, householdId, receiptUrl: expense.receiptUrl, createdAt: expense.createdAt.toISOString(), uploadedByMemberId: (row["createdByMemberId"] as string | null) ?? paidBy });
+      const fileName = receiptFileName(expense.receiptUrl);
+      info.receipts.push({ expenseId: expense.id, householdId, receiptUrl: expense.receiptUrl, attachmentId: fileName === null ? null : receiptAttachmentId(fileName, householdId), createdAt: expense.createdAt.toISOString(), uploadedByMemberId: (row["createdByMemberId"] as string | null) ?? paidBy });
     }
   }
   for (const line of snapshot.lineItems) if (!plannedExpenses.has(line.expenseId)) omit("ReceiptLineItem", "gasto no migrado");
@@ -1166,6 +1184,34 @@ export function buildPlan(snapshot: SourceSnapshot, facts: TargetFacts, options:
   }
   tables.core_household.push(...householdRows.values());
   tables.core_member.push(...memberRows.values());
+
+  // ------------------------------------------------------------------ 4.5 Confirmación de ITEMIZED y A-STRATEGY-CHANGED
+  // Con los miembros ya definitivos (los sintéticos fijan aquí su `joinedAt`), el orden canónico
+  // de destino es el que usará el servidor al recalcular: `(joinedAt, id)`.
+  const canonicalPosition = new Map<string, number>();
+  {
+    const byHousehold = new Map<string, Array<{ id: string; joinedAt: Date }>>();
+    for (const row of memberRows.values()) {
+      const householdId = String(row["householdId"]);
+      const list = byHousehold.get(householdId) ?? [];
+      list.push({ id: row.id, joinedAt: row["joinedAt"] as Date });
+      byHousehold.set(householdId, list);
+    }
+    for (const list of byHousehold.values()) canonicalMemberOrder(list).forEach((member, index) => canonicalPosition.set(member.id, index));
+  }
+  for (const [expenseId, planned] of plannedExpenses) {
+    if (planned.strategy === "ITEMIZED") {
+      const check = confirmItemized(planned.amountCents, planned.splits, planned.lines, canonicalPosition);
+      if (!check.ok) {
+        planned.strategy = "CUSTOM";
+        planned.row["splitStrategy"] = "CUSTOM";
+        log.add("A-ITEMIZED-AS-CUSTOM", expenseId, { household: planned.householdId, source: check.source.join(" / "), itemized: check.itemized?.join(" / ") ?? null, reason: check.reason });
+      }
+    }
+    if (planned.shared && planned.storedStrategy !== null && planned.storedStrategy !== planned.strategy) {
+      log.add("A-STRATEGY-CHANGED", expenseId, { household: planned.householdId, stored: planned.storedStrategy, inferred: planned.strategy });
+    }
+  }
   const modules = [...households.entries()].flatMap(([householdId, type]) => options.modulesFor(type).map((moduleId) => ({ householdId, moduleId })));
 
   // ------------------------------------------------------------------ 4.9 Libro mayor regenerado
@@ -1219,4 +1265,39 @@ export function buildPlan(snapshot: SourceSnapshot, facts: TargetFacts, options:
     anomalies: log.list(),
     info,
   };
+}
+
+/** Resultado de `confirmItemized`: partes de origen y las que calcularía fogarr, en orden canónico. */
+export type ItemizedCheck = { ok: true } | { ok: false; source: number[]; itemized: number[] | null; reason: string };
+
+/**
+ * Regla 2 de 4.5: un gasto con líneas asignadas solo queda `ITEMIZED` si el reparto por líneas
+ * de fogarr (`recalculateExpenseSplit`, lo mismo que hará el servidor al editar el importe o las
+ * líneas) reproduce EXACTAMENTE sus partes de origen. Si no, el primer recálculo movería saldos
+ * por una regla distinta de la de killbill. Pura: no toca el plan.
+ */
+export function confirmItemized(
+  amountCents: number,
+  splits: ReadonlyArray<{ memberId: string; amountCents: number }>,
+  lines: readonly ItemizedLine[],
+  canonicalPosition: ReadonlyMap<string, number>,
+): ItemizedCheck {
+  const stored = [...splits].sort((a, b) => (canonicalPosition.get(a.memberId) ?? 0) - (canonicalPosition.get(b.memberId) ?? 0) || (a.memberId < b.memberId ? -1 : a.memberId > b.memberId ? 1 : 0));
+  const source = stored.map((part) => part.amountCents);
+  let computed;
+  try {
+    computed = recalculateExpenseSplit(
+      amountCents,
+      "ITEMIZED",
+      stored.map((part) => ({ memberId: part.memberId, amountCents: part.amountCents, inputValue: null, active: true })),
+      lines,
+    );
+  } catch (error) {
+    // SPLIT_NEGATIVE, RECEIPT_ASSIGNEE_INVALID, más de 300 líneas…: el servidor tampoco podría recalcularlo.
+    return { ok: false, source, itemized: null, reason: error instanceof SplitError ? error.code : error instanceof Error ? error.name : "error" };
+  }
+  const byMember = new Map(computed.map((part) => [part.memberId, part.amountCents]));
+  const itemized = stored.map((part) => byMember.get(part.memberId) ?? 0);
+  if (computed.length === stored.length && itemized.every((cents, index) => cents === source[index])) return { ok: true };
+  return { ok: false, source, itemized, reason: "partes distintas" };
 }
