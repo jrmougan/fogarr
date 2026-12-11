@@ -313,6 +313,7 @@ Cada gasto y cada liquidación confirmada publican una transacción de suma cero
 - CA4: las personas del asiento son pagador ∪ titulares de partes, sigan o no en el hogar.
 - CA5: test de equivalencia automático: los saldos del libro coinciden con la fórmula directa Σ pagado − Σ partes ± liquidaciones confirmadas (en killbill era un script manual, kb02 R-15).
 - CA6: editar o borrar un gasto deja en su entrada de actividad, en `changes.balanceByMember`, la aportación del gasto al saldo de cada miembro cuya aportación cambia, antes (`from`) y después (`to`), por id de miembro y en céntimos (el delta es `to − from`; borrar lleva todo a 0). Se anota también cuando cambian las partes sin cambiar la estrategia. Sin nombres. El asiento se sigue reemplazando (CA3): un libro de solo inserción con asientos de ajuste queda para una propuesta posterior. (NUEVO, 2026-12-10)
+- CA7: la base de datos respalda las invariantes 1 y 2 de §4.4 aunque un camino se salte el servicio: al confirmar la transacción (no sentencia a sentencia) rechaza un gasto cuyas partes no sumen su importe (también uno sin partes) y un asiento cuyas entradas no sumen cero o que no tenga entradas; el origen del asiento es exacto (`EXPENSE` ⇔ `expenseId`; `SETTLEMENT` y `SETTLEMENT_VOID` ⇔ `settlementId`) y una cuenta con entradas no se puede borrar. La orden `fogarr verify-ledger [--household <id>]` regenera el libro de cada hogar desde las partes y las liquidaciones con las mismas funciones que publican los asientos, lo compara con el guardado sin escribir nada y sale con código distinto de cero si hay alguna diferencia (de partes, de asientos que faltan, sobran, no cuadran o difieren). (NUEVO, 2026-12-11)
 
 **RF-GAS-35 · Saldos por miembro · MVP**
 Saldo = suma de sus entradas. Positivo = le deben; negativo = debe. Fuente única: el libro mayor.
@@ -702,15 +703,15 @@ Huella de importación: `sha256("<ámbito>|<dateISO>|<amountCents>|<descripción
 | `status` | `ExpenseSettlementStatus` | Por defecto `PENDING` |
 | `note`, `rejectionReason` | String? | ≤ 500 |
 | `createdByMemberId`, `resolvedByMemberId` | String? | `SetNull` |
-| `resolvedAt` | Timestamptz? | |
+| `resolvedAt` | Timestamptz? | Obligatorio salvo en `PENDING` (`CHECK`) |
 
 Índices: `(householdId, date DESC, id DESC)`, `(householdId, status)`, `(householdId, toMemberId, status)`.
 
 **Libro mayor**
 
 - `expenses_ledger_account` (modelo `ExpenseLedgerAccount`): `memberId` (`Restrict`). Único `(householdId, memberId)`. Se crea bajo demanda.
-- `expenses_ledger_transaction` (modelo `ExpenseLedgerTransaction`): `kind`, `dedupeKey`, `amountCents` (magnitud, informativa), `postedDate` (fecha del gasto o de la liquidación), `expenseId?` y `settlementId?` (ambas `Cascade`), `attribution Json?` (tutores aplicados). Único `(householdId, dedupeKey)`.
-- `expenses_ledger_entry` (modelo `ExpenseLedgerEntry`): `transactionId` (`Cascade`), `accountId` (`Cascade`), `amountCents` con signo (+ le deben, − debe). Único `(transactionId, accountId)`. Índice `(householdId, accountId)`.
+- `expenses_ledger_transaction` (modelo `ExpenseLedgerTransaction`): `kind`, `dedupeKey`, `amountCents` (magnitud, informativa), `postedDate` (fecha del gasto o de la liquidación), `expenseId?` y `settlementId?` (ambas `Cascade`), `attribution Json?` (tutores aplicados). Único `(householdId, dedupeKey)`. `CHECK ((kind = 'EXPENSE') = (expenseId IS NOT NULL))` y `CHECK ((kind IN ('SETTLEMENT', 'SETTLEMENT_VOID')) = (settlementId IS NOT NULL))`.
+- `expenses_ledger_entry` (modelo `ExpenseLedgerEntry`): `transactionId` (`Cascade`), `accountId` (`Restrict`: una cuenta con entradas no se borra; borrar el hogar se lleva las dos en la misma cascada), `amountCents` con signo (+ le deben, − debe). Único `(transactionId, accountId)`. Índice `(householdId, accountId)`.
 
 **Perfil de reparto**
 
@@ -730,6 +731,8 @@ Huella de importación: `sha256("<ámbito>|<dateISO>|<amountCents>|<descripción
 2. Σ `expenses_ledger_entry.amountCents` de una transacción = 0; por tanto Σ saldos de un hogar = 0.
 3. Todo gasto de un hogar con más de un implicado tiene exactamente una transacción `expense:<id>`; toda liquidación `CONFIRMED` tiene `settlement:<id>:confirm`; toda `VOIDED` tiene además `settlement:<id>:void`. Si todas las entradas serían cero no se crea transacción.
 4. Todo `memberId` referenciado pertenece al hogar de la fila.
+
+Las invariantes 1 y 2 las comprueba también PostgreSQL con disparadores de restricción diferidos (`DEFERRABLE INITIALLY DEFERRED`, migración `expenses/0010_ledger_invariants`): se evalúan al COMMIT, una vez por gasto o asiento tocado, de modo que borrar y volver a escribir partes o entradas dentro de la transacción sigue siendo válido, y un gasto o asiento borrado no se comprueba. No revisan las filas anteriores a la migración: para eso está `fogarr verify-ledger` (RF-GAS-34 CA7), que también comprueba la invariante 3.
 
 ---
 

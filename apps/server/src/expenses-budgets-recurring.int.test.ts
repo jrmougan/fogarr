@@ -18,6 +18,7 @@ import { seedExpenses } from "@/modules/expenses/seed";
 import { registry } from "@/modules/registry";
 import { createApp } from "./app";
 import { bootstrap, type Bootstrapped } from "./bootstrap";
+import { verifyHouseholdLedger } from "../scripts/verify-ledger";
 
 // Presupuestos y gastos recurrentes de extremo a extremo contra PostgreSQL REAL
 // (docs/spec/02-gastos.md, apartado 3.7, y lo que de 3.1 y 3.6 dependía de ellos): el arranque
@@ -273,6 +274,8 @@ describe.skipIf(!integrationDatabaseAvailable())("gastos: presupuestos y gastos 
    */
   async function assertInvariants(home: Home): Promise<void> {
     const db = integrationDb();
+    // `fogarr verify-ledger` regenera el libro desde partes y liquidaciones: debe coincidir con el publicado.
+    expect(await verifyHouseholdLedger(db, home.id)).toEqual([]);
     const rows = await db.selectFrom("expenses_expense").select(["id", "amountCents", "paidByMemberId", "date"]).where("householdId", "=", home.id).execute();
     const splits = await db.selectFrom("expenses_split").select(["expenseId", "memberId", "amountCents"]).where("householdId", "=", home.id).execute();
     const transactions = await db.selectFrom("expenses_ledger_transaction").select(["id", "dedupeKey", "expenseId", "amountCents", "postedDate"]).where("householdId", "=", home.id).execute();

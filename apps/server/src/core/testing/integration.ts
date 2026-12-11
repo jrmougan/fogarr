@@ -4,12 +4,12 @@
 // `integration.setup.ts`; a mano, `pnpm db:migrate`). No se reexportan desde
 // `@/core/testing` para que las pruebas unitarias no abran conexiones.
 import { spawnSync } from "node:child_process";
-import { sql } from "kysely";
 import { randomUUID } from "node:crypto";
 import { createId } from "@fogarr/core/lib/ids";
 import type { HouseholdType, MemberRole } from "@fogarr/core/kernel";
+import { sql, type Transaction } from "kysely";
+import { lockHouseholdKey, type DB } from "@/core/db";
 import { createDatabase, disconnectRootDb, getPool, getRootDb } from "@/core/db/root";
-import { lockHouseholdKey } from "@/core/db";
 import { getDatabaseUrl } from "@/core/config";
 import { loadInstalledMigrations } from "../../../scripts/migrate/files";
 import { runMigrations } from "../../../scripts/migrate/runner";
@@ -99,6 +99,26 @@ export async function removeTestHouseholds(households: readonly TestHousehold[])
  */
 export function integrationDb(): ReturnType<typeof getRootDb> {
   return getRootDb();
+}
+
+/**
+ * Ejecuta `run` en una transacción con unos disparadores desactivados (solo dentro de ella:
+ * `ALTER TABLE` también se deshace o se confirma con la transacción). Para que una prueba
+ * reproduzca datos anteriores a una restricción, como un libro mayor descuadrado. Los
+ * eventos de un disparador desactivado no se encolan, así que tampoco se comprueban al COMMIT.
+ */
+export async function withTriggersDisabled(
+  table: string,
+  triggers: readonly string[],
+  run: (trx: Transaction<DB>) => Promise<void>,
+): Promise<void> {
+  await getRootDb()
+    .transaction()
+    .execute(async (trx) => {
+      for (const trigger of triggers) await sql`ALTER TABLE ${sql.id(table)} DISABLE TRIGGER ${sql.id(trigger)}`.execute(trx);
+      await run(trx);
+      for (const trigger of triggers) await sql`ALTER TABLE ${sql.id(table)} ENABLE TRIGGER ${sql.id(trigger)}`.execute(trx);
+    });
 }
 
 export interface FreshDatabase {

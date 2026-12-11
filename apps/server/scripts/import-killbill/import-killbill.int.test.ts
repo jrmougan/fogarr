@@ -35,6 +35,7 @@ import { runImport, type ImportReport } from "./run";
 import { createMysqlSource } from "./source";
 import { createPostgresTarget } from "./target";
 import { EXIT } from "./types";
+import { verifyLedger } from "../verify-ledger";
 
 const MYSQL_URL = process.env["FOGARR_TEST_KILLBILL_MYSQL_URL"];
 
@@ -263,7 +264,12 @@ describe.skipIf(!mysqlAvailable())("import-killbill: MySQL de killbill → Postg
     };
     expect(sum("householdId").every((total) => total === 0)).toBe(true);
     expect(sum("transactionId").every((total) => total === 0)).toBe(true);
-    const old = await db.selectFrom("expenses_split").select(["memberId", "amountCents"]).where("expenseId", "=", "e_old").orderBy("amountCents", "desc").execute();
+    // `fogarr verify-ledger` regenera el libro de cada hogar importado con las reglas del
+    // servidor (§4.4): el que deja el importador es exactamente ese.
+    const { checked, reports } = await verifyLedger(db);
+    expect(checked).toBeGreaterThan(0);
+    expect(reports).toEqual([]);
+    const old =await db.selectFrom("expenses_split").select(["memberId", "amountCents"]).where("expenseId", "=", "e_old").orderBy("amountCents", "desc").execute();
     const expected = killbillEqualShares(1001, ["u_ana", "u_bea"]);
     expect(old).toEqual([
       { memberId: "mb_2", amountCents: expected.get("u_ana") },

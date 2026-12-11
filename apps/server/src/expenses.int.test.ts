@@ -11,6 +11,7 @@ import { seedExpenses } from "@/modules/expenses/seed";
 import { registry } from "@/modules/registry";
 import { createApp } from "./app";
 import { bootstrap, type Bootstrapped } from "./bootstrap";
+import { verifyHouseholdLedger } from "../scripts/verify-ledger";
 
 // Gastos de extremo a extremo contra PostgreSQL REAL (docs/spec/02-gastos.md, apartados
 // 3.1, 3.2, 3.4 y 3.6): el arranque de verdad (`bootstrap` + `createApp`) en memoria, sobre
@@ -150,6 +151,8 @@ describe.skipIf(!integrationDatabaseAvailable())("gastos: alta, reparto, libro m
    */
   async function assertInvariants(householdId = casa): Promise<void> {
     const db = integrationDb();
+    // `fogarr verify-ledger` regenera el libro desde partes y liquidaciones: debe coincidir con el publicado.
+    expect(await verifyHouseholdLedger(db, householdId)).toEqual([]);
     const expenses = await db.selectFrom("expenses_expense").select(["id", "amountCents", "paidByMemberId", "date"]).where("householdId", "=", householdId).execute();
     const splits = await db.selectFrom("expenses_split").select(["expenseId", "memberId", "amountCents"]).where("householdId", "=", householdId).execute();
     const transactions = await db.selectFrom("expenses_ledger_transaction").select(["id", "expenseId", "dedupeKey", "postedDate", "amountCents"]).where("householdId", "=", householdId).execute();

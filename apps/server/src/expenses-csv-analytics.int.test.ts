@@ -16,6 +16,7 @@ import { seedExpenses } from "@/modules/expenses/seed";
 import { registry } from "@/modules/registry";
 import { createApp } from "./app";
 import { bootstrap, type Bootstrapped } from "./bootstrap";
+import { verifyHouseholdLedger } from "../scripts/verify-ledger";
 
 // Importación de CSV bancario, exportación CSV y analítica de extremo a extremo contra
 // PostgreSQL REAL (docs/spec/02-gastos.md, apartado 3.8): el arranque de verdad (`bootstrap` +
@@ -210,6 +211,8 @@ describe.skipIf(!integrationDatabaseAvailable())("gastos: importación, exportac
    */
   async function assertInvariants(home: Home): Promise<void> {
     const db = integrationDb();
+    // `fogarr verify-ledger` regenera el libro desde partes y liquidaciones: debe coincidir con el publicado.
+    expect(await verifyHouseholdLedger(db, home.id)).toEqual([]);
     const rows = await db.selectFrom("expenses_expense").select(["id", "amountCents", "paidByMemberId", "date"]).where("householdId", "=", home.id).execute();
     const splits = await db.selectFrom("expenses_split").select(["expenseId", "memberId", "amountCents"]).where("householdId", "=", home.id).execute();
     const transactions = await db.selectFrom("expenses_ledger_transaction").select(["id", "dedupeKey", "expenseId", "amountCents", "postedDate"]).where("householdId", "=", home.id).where("kind", "=", "EXPENSE").execute();
@@ -295,14 +298,19 @@ describe.skipIf(!integrationDatabaseAvailable())("gastos: importación, exportac
     const now = new Date();
     for (let start = 0; start < count; start += 2000) {
       const rows = Array.from({ length: Math.min(2000, count - start) }, (_, offset) => ({ id: createId(), ...make(start + offset) }));
+      // En una transacción: la base de datos exige al COMMIT que las partes sumen el importe.
       await integrationDb()
-        .insertInto("expenses_expense")
-        .values(rows.map((row) => ({ id: row.id, householdId: home.id, description: row.description ?? "Gasto en bloque", descriptionSearch: "gasto en bloque", amountCents: row.amountCents, currency: "EUR", date: row.date, categoryId: row.categoryId, paidByMemberId: home.m.ana, createdByMemberId: home.m.ana, splitStrategy: "EQUAL" as const, createdAt: now, updatedAt: now })))
-        .execute();
-      await integrationDb()
-        .insertInto("expenses_split")
-        .values(rows.map((row) => ({ id: createId(), householdId: home.id, expenseId: row.id, memberId: home.m.ana, amountCents: row.amountCents, createdAt: now, updatedAt: now })))
-        .execute();
+        .transaction()
+        .execute(async (trx) => {
+          await trx
+            .insertInto("expenses_expense")
+            .values(rows.map((row) => ({ id: row.id, householdId: home.id, description: row.description ?? "Gasto en bloque", descriptionSearch: "gasto en bloque", amountCents: row.amountCents, currency: "EUR", date: row.date, categoryId: row.categoryId, paidByMemberId: home.m.ana, createdByMemberId: home.m.ana, splitStrategy: "EQUAL" as const, createdAt: now, updatedAt: now })))
+            .execute();
+          await trx
+            .insertInto("expenses_split")
+            .values(rows.map((row) => ({ id: createId(), householdId: home.id, expenseId: row.id, memberId: home.m.ana, amountCents: row.amountCents, createdAt: now, updatedAt: now })))
+            .execute();
+        });
     }
   }
 
