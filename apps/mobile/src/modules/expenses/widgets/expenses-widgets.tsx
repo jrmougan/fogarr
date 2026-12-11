@@ -11,12 +11,13 @@ import { usePendingSettlements } from "@fogarr/module-expenses/client/use-settle
 import { percentChange } from "@fogarr/module-expenses/domain/analytics";
 import { useOnline } from "@/core/cache";
 import type { WidgetProps } from "@/core/household";
-import { Button, Card, Text, useTheme } from "@/ui";
+import { Button, Card, Text } from "@/ui";
+import { BalanceSummaryView } from "../components/balance-summary-view";
 import { ExpenseRow } from "../components/expense-row";
 import { useMoney } from "../components/format";
 import { SettlementActions } from "../components/settlement-actions";
 import { SettlementRow } from "../components/settlement-row";
-import { isPersonal, myBalanceCents, pendingForMe } from "../data/view";
+import { isPersonal, pendingForMe } from "../data/view";
 
 // Widgets nativos de Gastos en el panel del hogar (RF-GAS-56): los mismos cuatro que la web,
 // con los mismos hooks compartidos. En el hogar personal no hay saldo ni pagos (CA2).
@@ -38,32 +39,22 @@ function Status({ title, pending, failed, onRetry }: { title: string; pending: b
   );
 }
 
-/** «Saldo»: el mío y, si debo, a quién me toca pagar según el plan. */
+/**
+ * «Tu saldo»: el mío con lo pendiente de confirmar al lado y, con más de dos miembros, el de
+ * cada uno (`BalanceSummaryView`, igual que el inicio de Gastos y el widget de la web).
+ */
 export function BalanceWidget({ householdId, title }: WidgetProps) {
   const t = useTranslations();
   const router = useRouter();
-  const { colors } = useTheme();
-  const { money } = useMoney();
   const household = useHousehold(householdId);
   const balances = useBalances(householdId);
   if (household.data && isPersonal(household.data)) return null;
   if (!balances.data || !household.data) {
     return <Status title={title} pending={!balances.isError} failed={balances.isError} onRetry={() => void balances.refetch()} />;
   }
-  const { members, myDebts, currency } = balances.data;
-  const balance = myBalanceCents(balances.data, household.data.member.id);
-  const name = (memberId: string) => members.find((member) => member.memberId === memberId)?.displayName ?? "—";
   return (
     <Card title={title}>
-      <Text variant="title" style={{ color: balance < 0 ? colors.danger : colors.text }} testID="widget-balance">
-        {money(balance, currency)}
-      </Text>
-      <Text variant="muted">{balance > 0 ? t("expenses.widgets.owedToYou") : balance < 0 ? t("expenses.widgets.youOwe") : t("expenses.widgets.allSettled")}</Text>
-      {myDebts.map((payment) => (
-        <Text key={payment.toMemberId} variant="muted">
-          {t("expenses.widgets.youPay", { to: name(payment.toMemberId), amount: money(payment.amountCents, currency) })}
-        </Text>
-      ))}
+      <BalanceSummaryView balances={balances.data} me={household.data.member.id} testID="widget-balance" />
       <Button label={t("expenses.widgets.seeBalances")} variant="secondary" onPress={() => router.push(`/h/${householdId}/expenses/balances`)} />
     </Card>
   );
@@ -124,10 +115,13 @@ export function MonthSummaryWidget({ householdId, title }: WidgetProps) {
   );
 }
 
-/** Gastos que enseña «Últimos gastos». */
-export const RECENT_WIDGET_EXPENSES = 5;
+/** Gastos que enseña «Recientes»: diez, como en la web (RF-GAS-56). */
+export const RECENT_WIDGET_EXPENSES = 10;
 
-/** «Últimos gastos»: los más recientes, con enlace a cada uno (cronología simple, CA1). */
+/**
+ * «Recientes»: los diez últimos gastos, con enlace a cada uno (cronología simple, CA1). Sin
+ * pagos pendientes: ya están en «Pagos por confirmar».
+ */
 export function RecentExpensesWidget({ householdId, title }: WidgetProps) {
   const t = useTranslations();
   const router = useRouter();

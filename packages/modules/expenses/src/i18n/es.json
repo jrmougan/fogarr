@@ -335,10 +335,13 @@
       "methodsHint": "Los que el hogar ofrece al registrar un pago. Tiene que quedar al menos uno; los pagos ya registrados no cambian."
     },
     "widgets": {
-      "owedToYou": "Te deben",
-      "youOwe": "Debes",
       "allSettled": "Estás en paz",
-      "youPay": "Pagas {amount} a {to}",
+      "youOweAmount": "Debes {amount}",
+      "owedToYouAmount": "Te deben {amount}",
+      "youPendingOut": "{amount} pendientes de confirmación",
+      "youPendingIn": "te han pagado {amount} sin confirmar",
+      "everyone": "Saldo de cada miembro",
+      "you": "Tú",
       "seeBalances": "Ver saldos",
       "seeAll": "Ver todos los gastos",
       "monthTotal": "Total de {month}",
