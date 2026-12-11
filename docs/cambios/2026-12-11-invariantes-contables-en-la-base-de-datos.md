@@ -1,6 +1,6 @@
 # Invariantes contables también en la base de datos y `fogarr verify-ledger`
 
-- **Estado:** aplicado
+- **Estado:** aplicado (PR #56)
 
 ## Por qué
 
