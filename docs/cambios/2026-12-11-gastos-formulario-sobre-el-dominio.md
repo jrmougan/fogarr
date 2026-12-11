@@ -1,6 +1,6 @@
 # Gastos: el formulario web sobre el dominio, importe propuesto por el OCR y recuperación del 409
 
-- **Estado:** aplicado (PR pendiente de número)
+- **Estado:** aplicado (PR #55)
 
 ## Por qué
 
