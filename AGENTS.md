@@ -545,8 +545,8 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   precargada no se abre sin red. Sin gestos de deslizar, háptica ni `flash-list` (módulos
   nativos nuevos); reordenar, modo compra y sugerencias, tampoco. Las pantallas de Listas no
   se han abierto en ningún simulador (solo pruebas `jest-expo` y de integración). GASTOS NATIVOS
-  (`modules/expenses`; `docs/cambios/2026-12-10-app-gastos.md`): inicio (mi saldo, pagos por
-  confirmar, «Nuevo gasto», cronología de 30 en 30 con las altas en cola arriba), detalle,
+  (`modules/expenses`; `docs/cambios/2026-12-10-app-gastos.md`): inicio (mi saldo con lo pendiente al
+  lado, `domain/balance-summary.ts` como el widget de la web, pagos por confirmar, «Nuevo gasto», cronología de 30 en 30 con las altas en cola arriba), detalle,
   alta y edición con reparto (`EQUAL`, `CUSTOM`, `PERCENT`, `SHARES`, `EXCLUSIVE`; la lógica del
   formulario es `domain/expense-draft.ts`, la parte de cada uno sale de `previewSplit`), saldos
   y plan, declarar, «Me han pagado», confirmar, rechazar y cancelar, historial y detalle de un

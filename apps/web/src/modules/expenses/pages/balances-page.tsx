@@ -3,9 +3,11 @@ import { useState } from "react";
 import { useTranslations } from "use-intl";
 import { useBalances } from "@fogarr/module-expenses/client/use-balances";
 import { usePendingSettlements } from "@fogarr/module-expenses/client/use-settlements";
+import { balanceSentence } from "@fogarr/module-expenses/domain/balance-summary";
 import type { MemberBalance } from "@fogarr/module-expenses/domain/types";
 import { can, type HouseholdView } from "@/core/household";
 import { Button, Card, cn } from "@/ui";
+import { useBalanceText } from "../components/balance-text";
 import { ExpensesTabs } from "../components/expenses-tabs";
 import { SettlementActions } from "../components/settlement-actions";
 import { SettlementDialog, type SettlementDraft } from "../components/settlement-dialog";
@@ -30,21 +32,12 @@ export function BalancesPage({ household }: { household: HouseholdView }) {
   const declares = household.status !== "ARCHIVED" && can(household, "expenses.settlement.create");
   const manages = can(household, "expenses.settlement.manage");
 
+  const balanceText = useBalanceText();
+  // Lo pendiente de confirmar va junto al saldo: evita pagar dos veces (RF-GAS-35 CA4). La frase
+  // la arma `balanceSentence` del paquete, la misma que usan los widgets.
   const stateOf = (member: MemberBalance) => {
-    const currency = balances.data?.currency ?? "EUR";
-    const parts = [
-      member.balanceCents > 0
-        ? t("expenses.balances.isOwedAmount", { amount: money(member.balanceCents, currency) })
-        : member.balanceCents < 0
-          ? t("expenses.balances.owesAmount", { amount: money(-member.balanceCents, currency) })
-          : t("expenses.balances.settled"),
-    ];
-    // Lo pendiente de confirmar va junto al saldo: evita pagar dos veces (RF-GAS-35 CA4).
-    if (member.pendingOutCents > 0) parts.push(t("expenses.balances.pendingOut", { amount: money(member.pendingOutCents, currency) }));
-    if (member.pendingInCents > 0) parts.push(t("expenses.balances.pendingIn", { amount: money(member.pendingInCents, currency) }));
-    if (member.status === "FORMER") parts.push(t("expenses.balances.former"));
-    if (!member.hasAccount) parts.push(t("core.member.noAccount"));
-    return parts.join(" · ");
+    const extra = [...(member.status === "FORMER" ? [t("expenses.balances.former")] : []), ...(!member.hasAccount ? [t("core.member.noAccount")] : [])];
+    return balanceText(balanceSentence(member, "other"), balances.data?.currency ?? "EUR", extra);
   };
 
   return (

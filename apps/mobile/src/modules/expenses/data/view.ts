@@ -1,7 +1,7 @@
 // Qué enseña cada pantalla de Gastos en la aplicación según el hogar y los permisos de quien
 // mira (docs/spec/02-gastos.md, apartados 6 y 7). Puro. Solo OCULTA controles: quien decide es
 // el servidor, que vuelve a comprobarlo todo en cada petición.
-import type { Balances, PlannedPaymentOutput, Settlement } from "@fogarr/module-expenses/domain/types";
+import type { PlannedPaymentOutput, Settlement } from "@fogarr/module-expenses/domain/types";
 
 /** Lo que hace falta del hogar (`households.get`). */
 export interface HouseholdFacts {
@@ -52,11 +52,6 @@ export function planAction(payment: PlannedPaymentOutput, me: string, manages: b
   if (payment.fromMemberId === me) return "pay";
   if (payment.toMemberId === me) return "received";
   return manages ? "register" : null;
-}
-
-/** Mi saldo (0 si no aparezco: saldo cero y ya no soy miembro). */
-export function myBalanceCents(balances: Pick<Balances, "members">, me: string): number {
-  return balances.members.find((member) => member.memberId === me)?.balanceCents ?? 0;
 }
 
 /** Clave de la frase de un pago visto por quien mira («{from} dice que te ha pagado»…). */

@@ -134,6 +134,7 @@ test("RF-GAS-01, RF-GAS-04, RF-GAS-05, RF-GAS-07, RF-GAS-11, RF-GAS-35, RF-GAS-3
   await test.step("RF-GAS-56 (saldo y últimos gastos): el panel del hogar enseña el saldo y el gasto", async () => {
     await page.goto(home);
     await expect(page.locator('[data-widget="expenses.balance"]').getByTestId("widget-balance")).toHaveText(eur("-20,00"));
+    await expect(page.locator('[data-widget="expenses.balance"]').getByTestId("widget-balance-sentence")).toHaveText(/^Debes 20,00\s€$/);
     await expect(page.locator('[data-widget="expenses.recent"]').getByTestId("widget-recent")).toContainText("Cena e2e editada");
   });
 

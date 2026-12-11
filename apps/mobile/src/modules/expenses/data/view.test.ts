@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@jest/globals";
 import { expense, settlement } from "./fixtures";
-import { canCreateExpense, canDeclareSettlement, editableInApp, expensePermissions, myBalanceCents, pendingForMe, planAction, settlementSentenceKey } from "./view";
+import { canCreateExpense, canDeclareSettlement, editableInApp, expensePermissions, pendingForMe, planAction, settlementSentenceKey } from "./view";
 
 const MEMBER = ["expenses.expense.create", "expenses.expense.updateOwn", "expenses.expense.deleteOwn", "expenses.expense.update", "expenses.expense.delete", "expenses.settlement.create", "expenses.settlement.read"];
 const LIMITED = ["expenses.expense.create", "expenses.expense.updateOwn", "expenses.expense.deleteOwn", "expenses.settlement.create", "expenses.settlement.read"];
@@ -39,7 +39,6 @@ describe("qué enseña la aplicación según el hogar y los permisos (apartado 7
     const done = settlement({ id: "s4", status: "CONFIRMED" });
     expect(pendingForMe([myOwn, others, toConfirm, done], "m-ana").map((item) => item.id)).toEqual(["s1", "s2"]);
     expect(settlementSentenceKey(toConfirm, "m-ana")).toBe("expenses.settlements.sentence.pendingToMe");
-    expect(myBalanceCents({ members: [] }, "m-ana")).toBe(0);
   });
 
   it("RF-GAS-32: un gasto por líneas del ticket se edita en la aplicación; uno con una estrategia desconocida, en la web", () => {

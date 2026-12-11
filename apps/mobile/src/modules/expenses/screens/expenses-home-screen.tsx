@@ -7,6 +7,7 @@ import { useBalances } from "@fogarr/module-expenses/client/use-balances";
 import { usePendingSettlements } from "@fogarr/module-expenses/client/use-settlements";
 import { useHouseholdId } from "@/core/household";
 import { Button, Card, Icon, Screen, Text, useTheme } from "@/ui";
+import { BalanceSummaryView } from "../components/balance-summary-view";
 import { errorMessage } from "../components/errors";
 import { ExpenseRow } from "../components/expense-row";
 import { useMoney } from "../components/format";
@@ -14,7 +15,7 @@ import { OfflineNotice } from "../components/offline-notice";
 import { SettlementActions } from "../components/settlement-actions";
 import { SettlementRow } from "../components/settlement-row";
 import { useExpenseFormData, useExpenseTimeline } from "../data/hooks";
-import { canCreateExpense, isPersonal, myBalanceCents, pendingForMe } from "../data/view";
+import { canCreateExpense, isPersonal, pendingForMe } from "../data/view";
 
 /**
  * Inicio de Gastos (`/h/{id}/expenses`, apartado 6): mi saldo, los pagos que me tocan,
@@ -49,7 +50,6 @@ export default function ExpensesHomeScreen() {
   const categories = formData.data?.categories ?? [];
   const emojiOf = (categoryId: string | null) => categories.find((category) => category.id === categoryId)?.emoji ?? null;
   const open = (path: string) => router.push(`/h/${householdId}/expenses${path}`);
-  const balance = balances.data ? myBalanceCents(balances.data, me) : null;
   const mine = pending.data ? pendingForMe(pending.data.items, me) : [];
   const { query } = timeline;
 
@@ -68,12 +68,9 @@ export default function ExpensesHomeScreen() {
         </View>
       ) : null}
 
-      {shared && balance !== null ? (
+      {shared && balances.data ? (
         <Card title={t("expenses.widget.balance")}>
-          <Text variant="title" style={{ color: balance < 0 ? colors.danger : colors.text }} testID="expenses-my-balance">
-            {money(balance, currency)}
-          </Text>
-          <Text variant="muted">{balance > 0 ? t("expenses.widgets.owedToYou") : balance < 0 ? t("expenses.widgets.youOwe") : t("expenses.widgets.allSettled")}</Text>
+          <BalanceSummaryView balances={balances.data} me={me} testID="expenses-my-balance" />
           <Button label={t("expenses.widgets.seeBalances")} variant="secondary" onPress={() => open("/balances")} testID="expenses-open-balances" />
         </Card>
       ) : null}
