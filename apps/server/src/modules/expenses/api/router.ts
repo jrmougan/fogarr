@@ -5,7 +5,7 @@ import { listBudgets, removeBudget, setBudget } from "../server/budgets.service"
 import { createCategory, duplicateCategory, listCategories, removeCategory, reorderCategories, updateCategory } from "../server/categories.service";
 import { exportCsv } from "../server/exports.service";
 import { createExpense, getExpense, getReceiptLines, listExpenses, removeExpense, setExpenseReceipt, updateExpense } from "../server/expenses.service";
-import { importExpenses } from "../server/imports.service";
+import { importExpenses, previewImport } from "../server/imports.service";
 import { dismissReview } from "../server/receipt-scan-requests.service";
 import { getOcrStatus, getScan, scanReceipt } from "../server/receipt-scans.service";
 import { endSeries, getSeries, listSeries } from "../server/recurring.service";
@@ -71,6 +71,7 @@ export const expensesRouter = api.expenses.router({
   },
   imports: {
     create: api.expenses.imports.create.handler(({ input, context }) => importExpenses(context.ctx, input)),
+    preview: api.expenses.imports.preview.handler(({ input, context }) => previewImport(context.ctx, input)),
   },
   exports: {
     csv: api.expenses.exports.csv.handler(({ input, context }) => exportCsv(context.ctx, input, context.t)),

@@ -132,9 +132,12 @@ export function findExpense(db: TenantDb, id: string) {
   return selectExpenses(db).where("expenses_expense.id", "=", id).executeTakeFirst();
 }
 
-/** Bloquea la fila del gasto hasta el final de la transacción: dos ediciones simultáneas van de una en una. */
+/**
+ * Bloquea la fila del gasto hasta el final de la transacción: dos ediciones simultáneas van de
+ * una en una. Devuelve también su huella de importación (la lápida del borrado, RF-GAS-05 CA6).
+ */
 export function lockExpense(tx: TenantDb, id: string) {
-  return tx.selectFrom("expenses_expense").select("id").where("id", "=", id).forUpdate().executeTakeFirst();
+  return tx.selectFrom("expenses_expense").select(["id", "importFingerprint"]).where("id", "=", id).forUpdate().executeTakeFirst();
 }
 
 export async function findExpensesByIds(db: TenantDb, ids: string[]) {

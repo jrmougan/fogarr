@@ -154,3 +154,58 @@ test("RF-GAS-53, RF-GAS-55, RF-GAS-56, RF-GAS-54 (web): importar un extracto con
 
   expect(problems).toEqual([]);
 });
+
+test("RF-GAS-05 CA6, RF-GAS-53 CA2 (web): un gasto importado y borrado no vuelve al reimportar, la vista previa lo marca «Borrado antes» y se puede volver a incluir a mano", async ({ page }, testInfo) => {
+  const problems: string[] = [];
+  watchCsp(page, problems);
+  const home = await createHome(page, `Lápida ${testInfo.project.name} ${testInfo.retry}`);
+
+  await test.step("se importa el extracto y se borra uno de los gastos", async () => {
+    await page.goto(`${home}/expenses/import`);
+    await page.getByTestId("import-file").setInputFiles(statement());
+    await expect(page.getByTestId("import-counter")).toHaveText("3 de 4 a importar");
+    await expect(page.getByTestId("import-preview").locator('[data-row="2"]')).toHaveAttribute("data-status", "NEW");
+    await page.getByTestId("import-submit").click();
+    await expect(page.getByTestId("import-result")).toHaveText("3 añadidos · 0 omitidos");
+    await page.getByRole("link", { name: "Ver los gastos" }).click();
+    await page.getByTestId("expenses-list").locator('[data-expense="MERCADO DE PRUEBA"]').getByRole("link").click();
+    await page.getByTestId("expense-delete").click();
+    await page.getByRole("dialog").getByRole("button", { name: "Eliminar" }).click();
+    await expect(page).toHaveURL(new RegExp(`${home}/expenses$`));
+    await expect(page.locator("[data-expense]")).toHaveCount(2);
+  });
+
+  await test.step("RF-GAS-53 CA2: al reimportar, la fila borrada sale «Borrado antes» y desmarcada; las demás, «Ya importado»", async () => {
+    await page.goto(`${home}/expenses/import`);
+    await page.getByTestId("import-file").setInputFiles(statement());
+    const preview = page.getByTestId("import-preview");
+    await expect(preview.locator('[data-row="2"]')).toHaveAttribute("data-status", "DELETED");
+    await expect(preview.locator('[data-row="2"]')).toContainText("Borrado antes");
+    await expect(preview.getByRole("checkbox", { name: "Incluir la fila 2" })).not.toBeChecked();
+    await expect(preview.locator('[data-row="3"]')).toHaveAttribute("data-status", "IMPORTED");
+    await expect(preview.locator('[data-row="3"]')).toContainText("Ya importado");
+    await expect(page.getByTestId("import-deleted-count")).toHaveText("1 fila ya se importó y el gasto se borró después: no se importará salvo que la marques");
+    await expect(page.getByTestId("import-counter")).toHaveText("2 de 4 a importar");
+    // «Marcar todas» no la incluye: hay que marcarla a mano.
+    await page.getByRole("button", { name: "Marcar todas", exact: true }).click();
+    await expect(preview.getByRole("checkbox", { name: "Incluir la fila 2" })).not.toBeChecked();
+    await page.getByTestId("import-submit").click();
+    await expect(page.getByTestId("import-result")).toHaveText("0 añadidos · 2 omitidos");
+  });
+
+  await test.step("RF-GAS-53 CA2: marcada a mano, la fila borrada vuelve", async () => {
+    await page.getByTestId("import-file").setInputFiles(statement());
+    const preview = page.getByTestId("import-preview");
+    await expect(preview.locator('[data-row="2"]')).toHaveAttribute("data-status", "DELETED");
+    await preview.getByRole("checkbox", { name: "Incluir la fila 2" }).check();
+    await expect(page.getByTestId("import-counter")).toHaveText("3 de 4 a importar");
+    await page.getByTestId("import-submit").click();
+    await expect(page.getByTestId("import-result")).toHaveText("1 añadido · 2 omitidos");
+    await expect(page.getByTestId("import-result-reincluded")).toHaveText("1 de ellos se había borrado antes y ha vuelto");
+    await page.getByRole("link", { name: "Ver los gastos" }).click();
+    await expect(page.locator("[data-expense]")).toHaveCount(3);
+    await expect(page.locator('[data-expense="MERCADO DE PRUEBA"]')).toContainText(/45,10\s€/);
+  });
+
+  expect(problems).toEqual([]);
+});

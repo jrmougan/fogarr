@@ -6,6 +6,15 @@ Dentro de `/api/v1` solo se admiten cambios aditivos (`docs/arquitectura/05-clie
 
 Cola de escrituras de la aplicación (`docs/cambios/2026-12-10-app-adjuntos-y-cola.md`). El contrato no cambia: `createApiClient` acepta un contexto por llamada (`ApiCallContext { idempotencyKey? }`) que envía `Idempotency-Key` solo en esa petición; exporta `IDEMPOTENCY_KEY_HEADER`, `IDEMPOTENT_REPLAYED_HEADER` e `isOfflineProcedure(path)`. Sin contexto, el cliente se comporta igual que antes.
 
+## Revisión 25 (sin publicar)
+
+Lápida al borrar un gasto importado (RF-GAS-05 CA6, RF-GAS-53 CA2; `docs/cambios/2026-12-11-gastos-lapida-al-borrar.md`).
+
+- Nuevo `expenses.imports.preview` — `POST E/imports/preview` (`expenses.import.run`): `{ rows: [{ date, amountCents, description }] }` (hasta 10 000) → `{ rows: [{ status }] }`, un estado por fila y en el mismo orden: `NEW`, `IMPORTED` (un gasto del hogar ya tiene su huella, o se pasó a otro hogar), `DELETED` (se importó y se borró después) o `INVALID` (la importación la rechazaría). La huella se calcula igual que en `imports.create` con esas mismas filas. No escribe nada. 409 `HOUSEHOLD_NOT_WRITABLE` si el hogar no está activo; 429 con `Retry-After` (60 vistas previas por usuario cada 10 minutos).
+- `imports.create`: cada fila admite `includeDeleted?: boolean`; con él, una fila `DELETED` se vuelve a crear con la misma huella y su lápida desaparece. Sin él, se salta como hasta ahora. No afecta a las filas `IMPORTED`.
+- `imports.create` responde además `reincluded`: de los `created`, cuántos se habían borrado antes. El evento `expenses.import.completed` no cambia (`{ created, skipped }`).
+- Sin cambio de forma: `expenses.remove` de un gasto importado escribe su lápida, así que reimportar el mismo extracto ya no lo vuelve a crear (`skipped`).
+
 ## Revisión 24 (sin publicar)
 
 `CUSTOM` recuerda lo tecleado (RF-GAS-17 CA4 y CA5; `docs/cambios/2026-12-11-gastos-custom-recuerda-lo-tecleado.md`). Ni rutas ni esquemas cambian de forma.
