@@ -1,6 +1,6 @@
 # Gastos: presupuestos sin solapes, pertenencia congelada y reintentos por huella
 
-- **Estado:** aplicado (PR pendiente de número)
+- **Estado:** aplicado (PR #54)
 
 ## Por qué
 
