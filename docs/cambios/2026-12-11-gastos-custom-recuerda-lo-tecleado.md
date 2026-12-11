@@ -1,6 +1,6 @@
 # `CUSTOM` recuerda lo tecleado: recalcular A → B → A vuelve al origen
 
-- **Estado:** aplicado
+- **Estado:** aplicado (PR #51)
 
 ## Por qué
 
