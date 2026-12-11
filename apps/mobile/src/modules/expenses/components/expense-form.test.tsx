@@ -128,6 +128,39 @@ describe("formulario de gasto (aplicación)", () => {
     expect(done).toHaveBeenCalled();
   });
 
+  it("RF-GAS-18 CA4: incluir a un miembro sin cuenta avisa sin bloquear; «por pesos entre los adultos» lo saca y «Quitar» conserva el modo", async () => {
+    created.length = 0;
+    const withChild = {
+      ...data,
+      members: [...data.members, { ...member("m-ciro", "Ciro"), hasAccount: false }],
+      profiles: [...data.profiles, { memberId: "m-ciro", includeInDefaultSplit: false, defaultShares: 1 }],
+    } as unknown as ExpenseFormData;
+    await render(<ExpenseForm householdId="h1" data={withChild} online={false} onDone={() => undefined} />, { wrapper });
+    await fill("9", "Cine");
+    expect(screen.queryByTestId("split-accountless-hint")).toBeNull();
+
+    await fireEvent.press(screen.getByTestId("split-toggle-m-ciro"));
+    expect(screen.getByTestId("split-accountless-hint")).toHaveTextContent(/Ciro no tiene cuenta/);
+    await fireEvent.press(screen.getByTestId("split-accountless-shares"));
+    expect(screen.queryByTestId("split-accountless-hint")).toBeNull();
+    expect(screen.getByTestId("split-strategy-SHARES")).toBeSelected();
+    expect(screen.getByTestId("split-part-m-ana")).toHaveTextContent(/4,50/);
+    expect(screen.getByTestId("split-part-m-ciro")).toHaveTextContent("—");
+
+    await fireEvent.press(screen.getByTestId("split-toggle-m-ciro"));
+    await fireEvent.press(screen.getByTestId("split-accountless-exclude"));
+    expect(screen.getByTestId("split-strategy-SHARES")).toBeSelected();
+    expect(screen.queryByTestId("split-accountless-hint")).toBeNull();
+
+    // El aviso no bloquea: con Ciro dentro, el alta va a la cola.
+    await fireEvent.press(screen.getByTestId("split-toggle-m-ciro"));
+    await fireEvent.press(screen.getByTestId("expense-save"));
+    expect(created).toHaveLength(1);
+    expect(created[0]?.input).toMatchObject({
+      split: { strategy: "SHARES", participants: [{ memberId: "m-ana", value: 1 }, { memberId: "m-bea", value: 1 }, { memberId: "m-ciro", value: 1 }] },
+    });
+  });
+
   it("RF-GAS-01: un importe con más de dos decimales o cero no se guarda", async () => {
     created.length = 0;
     await render(<ExpenseForm householdId="h1" data={data} online onDone={() => undefined} />, { wrapper });

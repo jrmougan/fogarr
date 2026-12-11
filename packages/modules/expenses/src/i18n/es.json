@@ -229,6 +229,9 @@
       "split": "Reparto",
       "strategy": "Cómo se reparte",
       "formerMember": "{name} (ya no está en el hogar)",
+      "accountlessHint": "{count, plural, one {{names} no tiene cuenta: su parte quedará como deuda suya en los saldos. Si es un niño, mejor repartid por pesos entre los adultos.} other {{names} no tienen cuenta: sus partes quedarán como deudas suyas en los saldos. Si son niños, mejor repartid por pesos entre los adultos.}}",
+      "accountlessShares": "Repartir por pesos entre los adultos",
+      "accountlessExclude": "Quitar a {names}",
       "valueOf": {
         "CUSTOM": "Importe de {name}",
         "PERCENT": "Porcentaje de {name}",

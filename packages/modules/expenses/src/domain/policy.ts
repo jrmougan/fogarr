@@ -32,3 +32,15 @@ export const MAX_FUTURE_DAYS = 1;
 export function latestExpenseDate(today: PlainDate): PlainDate {
   return addToPlainDate(today, { days: MAX_FUTURE_DAYS });
 }
+
+/**
+ * Decisión D8 (niños participantes sin tutores), aceptada el 2026-12-11. Mientras no haya
+ * tutores económicos (RF-GAS-19, v1), la parte de un menor queda como deuda suya y nadie la
+ * salda. fogarr no distingue a un niño de otro miembro sin cuenta (RF-GAS-18): el editor de
+ * reparto avisa por TODO miembro sin cuenta que tenga parte (PENDIENTE DE CONFIRMAR: una
+ * persona mayor sin cuenta también recibe el aviso; distinguirla exige un dato nuevo del
+ * miembro). El aviso nunca bloquea el guardado.
+ */
+export function warnsAsSplitParticipant(member: { hasAccount: boolean }): boolean {
+  return !member.hasAccount;
+}
