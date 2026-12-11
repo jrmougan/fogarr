@@ -469,7 +469,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   «pasar a compartido» (RF-GAS-08, v1). En la interfaz no hay selector de rango ni vista
   por miembro de la analítica (la API los admite).
   **Invariantes en la base de datos** (`docs/cambios/2026-12-11-invariantes-contables-en-la-base-de-datos.md`,
-  migración `expenses/0009`): disparadores diferidos rechazan AL COMMIT un gasto cuyas partes no
+  migración `expenses/0010`): disparadores diferidos rechazan AL COMMIT un gasto cuyas partes no
   suman su importe y un asiento que no suma cero o no tiene entradas; una prueba que escriba
   gastos o asientos a mano lo hace en una transacción (para simular un libro antiguo,
   `withTriggersDisabled`). No revisan las filas anteriores: `fogarr verify-ledger

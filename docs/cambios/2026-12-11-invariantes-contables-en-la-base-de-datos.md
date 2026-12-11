@@ -17,7 +17,7 @@ libro sin que nada lo impidiera, y no había forma de revisar un libro guardado.
 
 ## Alcance
 
-- **Esquema** (`apps/server/migrations/expenses/0009_ledger_invariants.sql`; `schema.ts` no
+- **Esquema** (`apps/server/migrations/expenses/0010_ledger_invariants.sql`; `schema.ts` no
   cambia, porque ni los disparadores ni los CHECK llegan a los tipos):
   - Disparadores de restricción `DEFERRABLE INITIALLY DEFERRED`, por fila, que al COMMIT
     exigen Σ partes = importe del gasto (al insertar un gasto, al cambiar su importe y al
@@ -78,7 +78,7 @@ importes no encolan nada.
 
 ## Tareas
 
-- [x] Migración `expenses/0009_ledger_invariants.sql` y `pnpm db:types:check`.
+- [x] Migración `expenses/0010_ledger_invariants.sql` y `pnpm db:types:check`.
 - [x] `fogarr verify-ledger` con pruebas unitarias de la comparación.
 - [x] Integración: rechazo al COMMIT (partes, asiento descuadrado o vacío), CHECK, RESTRICT,
       borrado del hogar y la orden con salida 1/0 sin escribir.

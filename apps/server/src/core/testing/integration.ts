@@ -4,14 +4,12 @@
 // `integration.setup.ts`; a mano, `pnpm db:migrate`). No se reexportan desde
 // `@/core/testing` para que las pruebas unitarias no abran conexiones.
 import { spawnSync } from "node:child_process";
-import { sql } from "kysely";
 import { randomUUID } from "node:crypto";
 import { createId } from "@fogarr/core/lib/ids";
 import type { HouseholdType, MemberRole } from "@fogarr/core/kernel";
 import { sql, type Transaction } from "kysely";
-import type { DB } from "@/core/db";
+import { lockHouseholdKey, type DB } from "@/core/db";
 import { createDatabase, disconnectRootDb, getPool, getRootDb } from "@/core/db/root";
-import { lockHouseholdKey } from "@/core/db";
 import { getDatabaseUrl } from "@/core/config";
 import { loadInstalledMigrations } from "../../../scripts/migrate/files";
 import { runMigrations } from "../../../scripts/migrate/runner";

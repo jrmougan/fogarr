@@ -4,7 +4,7 @@ import { createTestHousehold, integrationDatabaseAvailable, integrationDb, remov
 import { verifyHouseholdLedger, verifyLedgerCommand } from "../scripts/verify-ledger";
 
 // Invariantes contables de Gastos respaldadas por PostgreSQL (docs/spec/02-gastos.md §4.4;
-// migración `expenses/0009_ledger_invariants`; docs/cambios/2026-12-11-invariantes-contables-
+// migración `expenses/0010_ledger_invariants`; docs/cambios/2026-12-11-invariantes-contables-
 // en-la-base-de-datos.md) y la orden `fogarr verify-ledger`. Se escribe con el Kysely sin
 // acotar, como lo haría una edición a mano o un camino futuro que se saltase el servicio: la
 // base de datos es la última barrera. Las sumas se comprueban AL COMMIT (disparadores
@@ -247,7 +247,7 @@ describe.skipIf(!integrationDatabaseAvailable())("gastos: invariantes contables 
         const { expenseId, transactionId } = await balancedExpense();
         expect(await verifyHouseholdLedger(db(), audited.householdId)).toEqual([]);
 
-        // Lo que solo puede dejar un libro escrito antes de `expenses/0009` (o con los disparadores desactivados).
+        // Lo que solo puede dejar un libro escrito antes de `expenses/0010` (o con los disparadores desactivados).
         await withTriggersDisabled("expenses_ledger_entry", ["expenses_ledger_entry_balanced"], async (trx) => {
           await trx.updateTable("expenses_ledger_entry").set({ amountCents: 700 }).where("transactionId", "=", transactionId).where("amountCents", ">", 0).execute();
         });

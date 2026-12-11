@@ -1,7 +1,7 @@
 // `fogarr verify-ledger`: regenera el libro mayor de Gastos desde las partes de los gastos y
 // las liquidaciones y lo compara con el guardado, SIN escribir nada (docs/spec/02-gastos.md,
 // §4.4; docs/cambios/2026-12-11-invariantes-contables-en-la-base-de-datos.md). Los
-// disparadores de la migración `expenses/0009` impiden descuadrar el libro desde entonces;
+// disparadores de la migración `expenses/0010` impiden descuadrar el libro desde entonces;
 // esta orden revisa también lo escrito antes, o lo que se haya tocado a mano.
 //
 // Recorre los hogares de uno en uno, cada uno en una transacción REPEATABLE READ de solo
@@ -30,6 +30,18 @@ export interface HouseholdLedgerReport {
   differences: LedgerDifference[];
 }
 
+/** Agrupa filas por clave sin copiar la lista en cada fila (un hogar puede tener miles). */
+function groupBy<T extends { memberId: string; amountCents: number }>(rows: readonly T[], key: (row: T) => string): Map<string, Array<{ memberId: string; amountCents: number }>> {
+  const groups = new Map<string, Array<{ memberId: string; amountCents: number }>>();
+  for (const row of rows) {
+    const group = groups.get(key(row));
+    const item = { memberId: row.memberId, amountCents: row.amountCents };
+    if (group) group.push(item);
+    else groups.set(key(row), [item]);
+  }
+  return groups;
+}
+
 /** Lee y compara el libro de un hogar en una sola instantánea de solo lectura. */
 export async function verifyHouseholdLedger(db: Kysely<DB>, householdId: string): Promise<LedgerDifference[]> {
   return db
@@ -52,10 +64,8 @@ export async function verifyHouseholdLedger(db: Kysely<DB>, householdId: string)
         .where("e.householdId", "=", householdId)
         .execute();
 
-      const splitsOf = new Map<string, Array<{ memberId: string; amountCents: number }>>();
-      for (const split of splits) splitsOf.set(split.expenseId, [...(splitsOf.get(split.expenseId) ?? []), { memberId: split.memberId, amountCents: split.amountCents }]);
-      const entriesOf = new Map<string, Array<{ memberId: string; amountCents: number }>>();
-      for (const entry of entries) entriesOf.set(entry.transactionId, [...(entriesOf.get(entry.transactionId) ?? []), { memberId: entry.memberId, amountCents: entry.amountCents }]);
+      const splitsOf = groupBy(splits, (split) => split.expenseId);
+      const entriesOf = groupBy(entries, (entry) => entry.transactionId);
 
       return compareLedger({
         expenses: expenses.map((expense) => ({ ...expense, splits: splitsOf.get(expense.id) ?? [] })),

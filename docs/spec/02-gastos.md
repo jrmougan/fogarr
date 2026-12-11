@@ -732,7 +732,7 @@ Huella de importación: `sha256("<ámbito>|<dateISO>|<amountCents>|<descripción
 3. Todo gasto de un hogar con más de un implicado tiene exactamente una transacción `expense:<id>`; toda liquidación `CONFIRMED` tiene `settlement:<id>:confirm`; toda `VOIDED` tiene además `settlement:<id>:void`. Si todas las entradas serían cero no se crea transacción.
 4. Todo `memberId` referenciado pertenece al hogar de la fila.
 
-Las invariantes 1 y 2 las comprueba también PostgreSQL con disparadores de restricción diferidos (`DEFERRABLE INITIALLY DEFERRED`, migración `expenses/0009_ledger_invariants`): se evalúan al COMMIT, una vez por gasto o asiento tocado, de modo que borrar y volver a escribir partes o entradas dentro de la transacción sigue siendo válido, y un gasto o asiento borrado no se comprueba. No revisan las filas anteriores a la migración: para eso está `fogarr verify-ledger` (RF-GAS-34 CA7), que también comprueba la invariante 3.
+Las invariantes 1 y 2 las comprueba también PostgreSQL con disparadores de restricción diferidos (`DEFERRABLE INITIALLY DEFERRED`, migración `expenses/0010_ledger_invariants`): se evalúan al COMMIT, una vez por gasto o asiento tocado, de modo que borrar y volver a escribir partes o entradas dentro de la transacción sigue siendo válido, y un gasto o asiento borrado no se comprueba. No revisan las filas anteriores a la migración: para eso está `fogarr verify-ledger` (RF-GAS-34 CA7), que también comprueba la invariante 3.
 
 ---
 
