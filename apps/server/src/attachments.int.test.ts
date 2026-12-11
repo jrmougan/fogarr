@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import sharp from "sharp";
@@ -77,6 +77,12 @@ describe.skipIf(!integrationDatabaseAvailable())("adjuntos (PostgreSQL y disco)"
   let database: FreshDatabase;
   let deps: Bootstrapped;
   let app: ReturnType<typeof createApp>;
+  /**
+   * Carpeta propia de este fichero; el directorio de datos va DENTRO. Así «nada se escribe
+   * junto al directorio de datos» (RF-NUC-70) se comprueba en una carpeta que no comparte
+   * nadie: en el `/tmp` del sistema cualquier otro proceso crea ficheros cuando quiere.
+   */
+  let sandboxDir = "";
   let dataDir = "";
   let ipCounter = 0;
   let passwordHash = "";
@@ -227,7 +233,9 @@ describe.skipIf(!integrationDatabaseAvailable())("adjuntos (PostgreSQL y disco)"
 
   beforeAll(async () => {
     database = await useFreshDatabase("fogarr_attachments");
-    dataDir = mkdtempSync(path.join(tmpdir(), "fogarr-attachments-"));
+    sandboxDir = mkdtempSync(path.join(tmpdir(), "fogarr-attachments-"));
+    dataDir = path.join(sandboxDir, "data");
+    mkdirSync(dataDir);
     deps = await bootstrap(
       registry,
       loadEnv({
@@ -282,7 +290,7 @@ describe.skipIf(!integrationDatabaseAvailable())("adjuntos (PostgreSQL y disco)"
   afterAll(async () => {
     await deps?.jobs.stop();
     await database?.drop();
-    if (dataDir) rmSync(dataDir, { recursive: true, force: true });
+    if (sandboxDir) rmSync(sandboxDir, { recursive: true, force: true });
   });
 
   // Cada prueba empieza con el contador de subidas a cero: el límite tiene su propia prueba.

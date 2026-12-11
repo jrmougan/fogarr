@@ -27,6 +27,14 @@ export default defineConfig({
           // Aplica las migraciones pendientes antes de la primera prueba (si hay DATABASE_URL).
           globalSetup: ["src/core/testing/integration.setup.ts"],
           fileParallelism: false,
+          // Las conexiones de las pruebas confirman sin esperar al volcado del WAL a disco: con
+          // la máquina cargada pasa de 100 ms por confirmación y las pruebas agotaban su plazo
+          // esperando al disco. Es un ajuste de SESIÓN (`pg` lee `PGOPTIONS`, igual que `psql`
+          // y `pg_dump`): no cambia la configuración de ninguna base de datos, tampoco la de
+          // desarrollo a la que apunte `DATABASE_URL` en local. Solo se pierde la durabilidad
+          // de las últimas transacciones si se cae el servidor de PostgreSQL, que ninguna
+          // prueba comprueba; atomicidad, aislamiento, bloqueos y restricciones no cambian.
+          env: { PGOPTIONS: [process.env["PGOPTIONS"], "-c synchronous_commit=off"].filter(Boolean).join(" ") },
         },
       },
     ],

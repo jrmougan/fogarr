@@ -11,6 +11,7 @@ import { hashPassword } from "@/core/auth";
 import { loadEnv } from "@/core/config";
 import { logger } from "@/core/kernel";
 import { runCleanup } from "@/core/maintenance";
+import { forEachConcurrently } from "@/core/testing/concurrency";
 import { integrationDatabaseAvailable, integrationDb, useFreshDatabase, type FreshDatabase } from "@/core/testing/integration";
 import { createPasswordReset } from "@/core/users";
 import { registry } from "@/modules/registry";
@@ -715,7 +716,8 @@ describe.skipIf(!integrationDatabaseAvailable())("claves de API personales (Post
       const urlFor = (route: { path: string }, householdId: string) =>
         `/api/v1${route.path}`.replace("{householdId}", householdId).replace("{memberId}", memberB).replace("{moduleId}", "lists").replace(/\{[A-Za-z]+\}/g, "x");
 
-      for (const route of householdRoutes) {
+      // Las rutas no dependen unas de otras: varias a la vez (ver `forEachConcurrently`).
+      await forEachConcurrently(householdRoutes, 6, async (route) => {
         const body = route.method === "GET" ? undefined : {};
         const own = await call(route.method, urlFor(route, casaB), body, { bearer: scoped });
         const foreign = await call(route.method, urlFor(route, ajena), body, { bearer: scoped });
@@ -727,7 +729,7 @@ describe.skipIf(!integrationDatabaseAvailable())("claves de API personales (Post
         expect(own.text, label).toBe(foreign.text);
         expect(own.text, label).toBe(inexistent.text);
         expect(own.text, label).not.toContain("Casa B");
-      }
+      });
       // Con un cuerpo válido tampoco entra.
       expect((await call("PATCH", H(casaB), { name: "Tomada" }, { bearer: scoped })).status).toBe(404);
       expect((await call("POST", H(casaB, "/members"), { displayName: "Intruso" }, { bearer: scoped })).status).toBe(404);

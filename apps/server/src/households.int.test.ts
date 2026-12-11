@@ -10,6 +10,7 @@ import { createId } from "@fogarr/core/lib/ids";
 import { loadEnv } from "@/core/config";
 import type { ServerModuleManifest } from "@/core/kernel";
 import { defineRegistry } from "@/core/kernel";
+import { forEachConcurrently } from "@/core/testing/concurrency";
 import { integrationDatabaseAvailable, integrationDb, useFreshDatabase, type FreshDatabase } from "@/core/testing/integration";
 import { registry } from "@/modules/registry";
 import { createApp } from "./app";
@@ -57,6 +58,16 @@ function procedures(node: unknown, path: string[] = []): Procedure[] {
 }
 
 const householdRoutes = procedures(contract).filter((procedure) => procedure.path.includes("{householdId}"));
+/**
+ * Peticiones en vuelo a la vez en los recorridos de aislamiento, por debajo de las 10
+ * conexiones del `Pool` del proceso. En fila, cada ida y vuelta a PostgreSQL espera a la
+ * anterior; y en el recorrido de 401 cada petición confirma una escritura (el contador de
+ * `Bearer` fallidos de `core_rate_limit`), así que espera el volcado del WAL a disco, que
+ * con la máquina cargada pasa de 100 ms: una por ruta de hogar (88 hoy) en fila eran más
+ * de 10 s. Las conexiones de las pruebas ya no esperan ese volcado (`PGOPTIONS` en `vitest.config.ts`), y
+ * donde no se pueda quitar, con varias a la vez PostgreSQL agrupa los volcados.
+ */
+const ROUTE_CASE_CONCURRENCY = 6;
 
 describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y módulos (PostgreSQL)", () => {
   let database: FreshDatabase;
@@ -530,6 +541,36 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
       },
     };
 
+    /**
+     * Recorre cada ruta de hogar con cada cuerpo que se prueba (las lecturas sin cuerpo; las
+     * escrituras con `{}` y con su cuerpo válido), con varios casos en vuelo a la vez.
+     *
+     * Cada recorrido son más de cien casos y, según las credenciales, de 500 a 1100
+     * peticiones; cada una, de dos a cuatro consultas a PostgreSQL. Los casos no dependen
+     * unos de otros —todos deben acabar en 404 sin cambiar nada, y la instantánea del final
+     * lo comprueba igual—, así que el orden no importa y no hace falta esperarlos en fila.
+     */
+    const forEachRouteCase = (visit: (procedure: Procedure, body: unknown) => Promise<void>) =>
+      forEachConcurrently(
+        householdRoutes.flatMap((procedure) =>
+          (procedure.method === "GET" ? [undefined] : [{}, validBodies[procedure.name]].filter((body) => body !== undefined)).map((body) => ({ procedure, body })),
+        ),
+        ROUTE_CASE_CONCURRENCY,
+        ({ procedure, body }) => visit(procedure, body),
+      );
+    /** Casos de `forEachRouteCase` (sin leer los cuerpos: algunos son perezosos). */
+    const routeCaseCount = householdRoutes.reduce((count, procedure) => count + (procedure.method !== "GET" && procedure.name in validBodies ? 2 : 1), 0);
+    /**
+     * Plazo de una prueba que recorre las rutas con `requestsPerCase` peticiones por caso:
+     * 5 s para lo demás (claves, dispositivos, instantáneas, el recorrido de 401) y 5 ms por
+     * petición del recorrido. Es trabajo de CPU legítimo y acotado: perfilado, cada petición
+     * cuesta unos 0,3 ms del proceso de la prueba repartidos por Hono, oRPC, Better Auth,
+     * Kysely y `pg`, sin un punto caliente, y no escribe nada; con la máquina saturada no
+     * pasa de 2 ms. Así el plazo crece solo con cada ruta nueva y una petición que se cuelgue
+     * sigue haciendo fallar la prueba.
+     */
+    const routeWalkTimeout = (requestsPerCase: number) => 5_000 + routeCaseCount * requestsPerCase * 5;
+
     it("el contrato tiene rutas de hogar del núcleo y de todos los módulos", () => {
       expect(householdRoutes.length).toBeGreaterThanOrEqual(13);
       expect(new Set(householdRoutes.map((procedure) => procedure.name.split(".")[0]))).toEqual(
@@ -544,30 +585,27 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
     it("RNF-NUC-01 (rutas de hogar): TODAS las rutas de hogar del contrato responden 404 a un usuario ajeno, con el mismo cuerpo que un hogar inexistente, y no cambian nada", async () => {
       const before = await snapshot(casaA);
       const missing = createId();
-      for (const procedure of householdRoutes) {
-        const bodies = procedure.method === "GET" ? [undefined] : [{}, validBodies[procedure.name]].filter((body) => body !== undefined);
-        for (const body of bodies) {
-          for (const outsider of [berta, fede]) {
-            const label = `${procedure.name} (${procedure.method} ${procedure.path}) como ${outsider.name} con ${JSON.stringify(body)}`;
-            const foreign = await call(procedure.method, urlFor(procedure, casaA), body, { cookie: outsider.cookie });
-            const inexistent = await call(procedure.method, urlFor(procedure, missing), body, { cookie: outsider.cookie });
-            expect(foreign.status, label).toBe(404);
-            expect(foreign.json, label).toMatchObject({ code: "NOT_FOUND", status: 404 });
-            // Ni el estado, ni el cuerpo, ni un solo campo distinguen «ajeno» de «no existe».
-            expect(foreign.text, label).toBe(inexistent.text);
-            expect(inexistent.status, label).toBe(404);
-            // Nada del hogar asoma en la respuesta.
-            expect(foreign.text, label).not.toContain("Casa A");
-            expect(foreign.text, label).not.toContain(casaA);
-            expect(foreign.text, label).not.toContain(inviteA);
-            expect(foreign.text, label).not.toContain(attachmentA);
-            expect(foreign.text, label).not.toContain("Cena de Casa A");
-            expect(foreign.text, label).not.toContain("de Casa A");
-            expect(foreign.text, label).not.toContain(expensesA.scan);
-            expect(foreign.text, label).not.toContain(expensesA.series);
-          }
+      await forEachRouteCase(async (procedure, body) => {
+        for (const outsider of [berta, fede]) {
+          const label = `${procedure.name} (${procedure.method} ${procedure.path}) como ${outsider.name} con ${JSON.stringify(body)}`;
+          const foreign = await call(procedure.method, urlFor(procedure, casaA), body, { cookie: outsider.cookie });
+          const inexistent = await call(procedure.method, urlFor(procedure, missing), body, { cookie: outsider.cookie });
+          expect(foreign.status, label).toBe(404);
+          expect(foreign.json, label).toMatchObject({ code: "NOT_FOUND", status: 404 });
+          // Ni el estado, ni el cuerpo, ni un solo campo distinguen «ajeno» de «no existe».
+          expect(foreign.text, label).toBe(inexistent.text);
+          expect(inexistent.status, label).toBe(404);
+          // Nada del hogar asoma en la respuesta.
+          expect(foreign.text, label).not.toContain("Casa A");
+          expect(foreign.text, label).not.toContain(casaA);
+          expect(foreign.text, label).not.toContain(inviteA);
+          expect(foreign.text, label).not.toContain(attachmentA);
+          expect(foreign.text, label).not.toContain("Cena de Casa A");
+          expect(foreign.text, label).not.toContain("de Casa A");
+          expect(foreign.text, label).not.toContain(expensesA.scan);
+          expect(foreign.text, label).not.toContain(expensesA.series);
         }
-      }
+      });
       // La subida, además, con un fichero real y válido: tampoco entra ni deja nada.
       for (const outsider of [berta, fede]) {
         const foreign = await uploadFile(casaA, outsider.cookie);
@@ -575,7 +613,7 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
         expect(foreign.text, outsider.name).toBe((await uploadFile(missing, outsider.cookie)).text);
       }
       expect(await snapshot(casaA)).toBe(before);
-    });
+    }, routeWalkTimeout(4)); // Dos usuarios ajenos × (hogar ajeno + inexistente).
 
     /** Empareja un dispositivo de ese usuario (código QR) y devuelve su token de acceso: la prueba hace de aplicación. */
     async function pairDevice(user: User): Promise<string> {
@@ -593,24 +631,21 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
         { name: berta.name, cookie: berta.cookie, bearer: await pairDevice(berta) },
         { name: fede.name, cookie: fede.cookie, bearer: await pairDevice(fede) },
       ];
-      for (const procedure of householdRoutes) {
-        const bodies = procedure.method === "GET" ? [undefined] : [{}, validBodies[procedure.name]].filter((body) => body !== undefined);
-        for (const body of bodies) {
-          for (const outsider of outsiders) {
-            const label = `${procedure.name} (${procedure.method} ${procedure.path}) con el dispositivo de ${outsider.name} y ${JSON.stringify(body)}`;
-            const foreign = await call(procedure.method, urlFor(procedure, casaA), body, { bearer: outsider.bearer });
-            const inexistent = await call(procedure.method, urlFor(procedure, missing), body, { bearer: outsider.bearer });
-            const withSession = await call(procedure.method, urlFor(procedure, casaA), body, { cookie: outsider.cookie });
-            expect(foreign.status, label).toBe(404);
-            expect(foreign.json, label).toMatchObject({ code: "NOT_FOUND", status: 404 });
-            expect(foreign.text, label).toBe(inexistent.text);
-            // Ni un byte distingue el dispositivo de la sesión del mismo usuario.
-            expect(foreign.text, label).toBe(withSession.text);
-            expect(foreign.text, label).not.toContain("Casa A");
-            expect(foreign.text, label).not.toContain(casaA);
-          }
+      await forEachRouteCase(async (procedure, body) => {
+        for (const outsider of outsiders) {
+          const label = `${procedure.name} (${procedure.method} ${procedure.path}) con el dispositivo de ${outsider.name} y ${JSON.stringify(body)}`;
+          const foreign = await call(procedure.method, urlFor(procedure, casaA), body, { bearer: outsider.bearer });
+          const inexistent = await call(procedure.method, urlFor(procedure, missing), body, { bearer: outsider.bearer });
+          const withSession = await call(procedure.method, urlFor(procedure, casaA), body, { cookie: outsider.cookie });
+          expect(foreign.status, label).toBe(404);
+          expect(foreign.json, label).toMatchObject({ code: "NOT_FOUND", status: 404 });
+          expect(foreign.text, label).toBe(inexistent.text);
+          // Ni un byte distingue el dispositivo de la sesión del mismo usuario.
+          expect(foreign.text, label).toBe(withSession.text);
+          expect(foreign.text, label).not.toContain("Casa A");
+          expect(foreign.text, label).not.toContain(casaA);
         }
-      }
+      });
       expect(await snapshot(casaA)).toBe(before);
 
       // La prueba no pasa por credenciales rotas: el dispositivo de una MIEMBRO entra en las lecturas…
@@ -619,11 +654,11 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
         expect((await call("GET", urlFor(procedure, casaA), undefined, { bearer: member })).status, procedure.name).toBe(200);
       }
       // …y un Bearer que no vale se queda en 401 en todas, antes de mirar el hogar.
-      for (const procedure of householdRoutes) {
+      await forEachConcurrently(householdRoutes, ROUTE_CASE_CONCURRENCY, async (procedure) => {
         const reply = await call(procedure.method, urlFor(procedure, casaA), procedure.method === "GET" ? undefined : {}, { bearer: "fgd_a_inventado" });
         expect(reply.status, procedure.name).toBe(401);
-      }
-    });
+      });
+    }, routeWalkTimeout(6)); // Dos dispositivos ajenos × (hogar ajeno + inexistente + sesión).
 
     /** Crea una clave de API de ese usuario (con su sesión web) y devuelve la clave en claro. */
     async function createApiKey(user: User, householdId?: string): Promise<string> {
@@ -640,24 +675,25 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
         { name: `${berta.name} (solo Casa B)`, cookie: berta.cookie, bearer: await createApiKey(berta, casaB) },
         { name: fede.name, cookie: fede.cookie, bearer: await createApiKey(fede) },
       ];
-      for (const procedure of householdRoutes) {
-        const bodies = procedure.method === "GET" ? [undefined] : [{}, validBodies[procedure.name]].filter((body) => body !== undefined);
-        for (const body of bodies) {
-          for (const outsider of outsiders) {
-            const label = `${procedure.name} (${procedure.method} ${procedure.path}) con la clave de ${outsider.name} y ${JSON.stringify(body)}`;
-            const foreign = await call(procedure.method, urlFor(procedure, casaA), body, { bearer: outsider.bearer });
-            const inexistent = await call(procedure.method, urlFor(procedure, missing), body, { bearer: outsider.bearer });
-            const withSession = await call(procedure.method, urlFor(procedure, casaA), body, { cookie: outsider.cookie });
-            expect(foreign.status, label).toBe(404);
-            expect(foreign.json, label).toMatchObject({ code: "NOT_FOUND", status: 404 });
-            expect(foreign.text, label).toBe(inexistent.text);
-            // Ni un byte distingue la clave de la sesión del mismo usuario.
-            expect(foreign.text, label).toBe(withSession.text);
-            expect(foreign.text, label).not.toContain("Casa A");
-            expect(foreign.text, label).not.toContain(casaA);
-          }
+      await forEachRouteCase(async (procedure, body) => {
+        // Las dos claves de Berta se comparan con la MISMA respuesta de su sesión: se pide una vez.
+        const sessionReplies = new Map<string, Promise<Reply>>();
+        for (const outsider of outsiders) {
+          const label = `${procedure.name} (${procedure.method} ${procedure.path}) con la clave de ${outsider.name} y ${JSON.stringify(body)}`;
+          const foreign = await call(procedure.method, urlFor(procedure, casaA), body, { bearer: outsider.bearer });
+          const inexistent = await call(procedure.method, urlFor(procedure, missing), body, { bearer: outsider.bearer });
+          const session = sessionReplies.get(outsider.cookie) ?? call(procedure.method, urlFor(procedure, casaA), body, { cookie: outsider.cookie });
+          sessionReplies.set(outsider.cookie, session);
+          const withSession = await session;
+          expect(foreign.status, label).toBe(404);
+          expect(foreign.json, label).toMatchObject({ code: "NOT_FOUND", status: 404 });
+          expect(foreign.text, label).toBe(inexistent.text);
+          // Ni un byte distingue la clave de la sesión del mismo usuario.
+          expect(foreign.text, label).toBe(withSession.text);
+          expect(foreign.text, label).not.toContain("Casa A");
+          expect(foreign.text, label).not.toContain(casaA);
         }
-      }
+      });
       expect(await snapshot(casaA)).toBe(before);
 
       // La prueba no pasa por claves rotas: la de una MIEMBRO entra en las lecturas…
@@ -668,11 +704,11 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
         expect((await call("GET", urlFor(procedure, casaA), undefined, { bearer: scoped })).status, procedure.name).toBe(200);
       }
       // …y una clave que no existe se queda en 401 en todas, antes de mirar el hogar.
-      for (const procedure of householdRoutes) {
+      await forEachConcurrently(householdRoutes, ROUTE_CASE_CONCURRENCY, async (procedure) => {
         const reply = await call(procedure.method, urlFor(procedure, casaA), procedure.method === "GET" ? undefined : {}, { bearer: `fgr_${"x".repeat(43)}` });
         expect(reply.status, procedure.name).toBe(401);
-      }
-    }, 60_000); // Recorre todas las rutas de hogar × cuerpos × tres claves ajenas: crece con cada ruta nueva.
+      });
+    }, routeWalkTimeout(8)); // Tres claves ajenas × (hogar ajeno + inexistente) + la sesión de cada usuario.
 
     it("RNF-NUC-01 (rutas de hogar): sin sesión, todas las rutas de hogar responden 401 antes de mirar el hogar", async () => {
       for (const procedure of householdRoutes) {
