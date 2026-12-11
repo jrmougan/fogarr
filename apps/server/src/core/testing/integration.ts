@@ -121,30 +121,6 @@ export async function withTriggersDisabled(
     });
 }
 
-/**
- * Las bases de datos de las pruebas confirman sin esperar al volcado del WAL a disco
- * (`synchronous_commit = off`, para las sesiones que se abran desde ahora).
- *
- * Con la máquina cargada, ese volcado pasa de 100 ms por confirmación, y casi toda petición
- * que escribe confirma una o varias veces (contadores de límites, sesiones, actividad): las
- * pruebas agotaban su plazo esperando al disco, no por lo que hacían. Lo que se pierde es
- * solo la durabilidad de las últimas transacciones si el SERVIDOR de PostgreSQL se cae, que
- * ninguna prueba comprueba; atomicidad, aislamiento, bloqueos y restricciones son los
- * mismos. Si el usuario no puede cambiar la base de datos (no es su dueño), no se cambia nada.
- */
-export async function skipCommitFlush(connectionString: string): Promise<void> {
-  const handle = createDatabase(connectionString);
-  try {
-    await handle.pool.query(`DO $$
-      BEGIN
-        EXECUTE format('ALTER DATABASE %I SET synchronous_commit = off', current_database());
-      EXCEPTION WHEN insufficient_privilege THEN NULL;
-      END $$`);
-  } finally {
-    await handle.db.destroy();
-  }
-}
-
 export interface FreshDatabase {
   url: string;
   /** Cierra el pool del proceso, borra la base de datos y restaura `DATABASE_URL`. */
@@ -173,7 +149,6 @@ export async function useFreshDatabase(prefix = "fogarr_test"): Promise<FreshDat
   const target = new URL(adminUrl);
   target.pathname = `/${name}`;
   const url = target.toString();
-  await skipCommitFlush(url);
   await runMigrations({ connectionString: url, migrations: loadInstalledMigrations(), serverVersion: "test", log: () => {} });
   await disconnectRootDb();
   process.env["DATABASE_URL"] = url;

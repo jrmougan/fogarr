@@ -64,7 +64,7 @@ const householdRoutes = procedures(contract).filter((procedure) => procedure.pat
  * anterior; y en el recorrido de 401 cada petición confirma una escritura (el contador de
  * `Bearer` fallidos de `core_rate_limit`), así que espera el volcado del WAL a disco, que
  * con la máquina cargada pasa de 100 ms: una por ruta de hogar (88 hoy) en fila eran más
- * de 10 s. Las bases de datos de prueba ya no esperan ese volcado (`skipCommitFlush`), y
+ * de 10 s. Las conexiones de las pruebas ya no esperan ese volcado (`PGOPTIONS` en `vitest.config.ts`), y
  * donde no se pueda quitar, con varias a la vez PostgreSQL agrupa los volcados.
  */
 const ROUTE_CASE_CONCURRENCY = 6;
