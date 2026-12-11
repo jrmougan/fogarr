@@ -514,9 +514,36 @@ export function normalizeBankRows(rows: readonly string[][], mapping: CsvMapping
 export function importFingerprintSources(scope: string, rows: ReadonlyArray<{ date: string; amountCents: number; description: string }>): string[] {
   const seen = new Map<string, number>();
   return rows.map((row) => {
-    const base = `${scope}|${row.date}|${row.amountCents}|${row.description.trim().toLowerCase()}`;
+    const base = `${scope}|${fingerprintKey(row)}`;
     const repeats = seen.get(base) ?? 0;
     seen.set(base, repeats + 1);
     return repeats === 0 ? base : `${base}|${repeats}`;
   });
+}
+
+/** Parte de la huella que no depende del ámbito: fecha, céntimos y concepto recortado y en minúsculas. */
+function fingerprintKey(row: { date: string; amountCents: number; description: string }): string {
+  return `${row.date}|${row.amountCents}|${row.description.trim().toLowerCase()}`;
+}
+
+/**
+ * Filas importables (sin motivo de rechazo) que son idénticas a otra del MISMO fichero según la
+ * huella: misma fecha, mismo importe y mismo concepto recortado y en minúsculas. Devuelve sus
+ * `line`, todas las del grupo (también la primera). La vista previa las avisa (RF-GAS-53 CA4):
+ * fogarr las importa todas (CA3), la segunda y siguientes con `|n` en la huella, mientras que
+ * killbill se quedaba con una; si el extracto ya se importó en killbill, esas filas se crean de
+ * nuevo en fogarr, y desmarcar una cambia la huella de las siguientes (CA2).
+ */
+export function repeatedBankRowLines(rows: readonly BankRow[]): Set<number> {
+  const groups = new Map<string, number[]>();
+  for (const row of rows) {
+    if (row.issue !== null || row.date === null || row.amountCents === null) continue;
+    const key = fingerprintKey({ date: row.date, amountCents: row.amountCents, description: row.description });
+    const lines = groups.get(key);
+    if (lines) lines.push(row.line);
+    else groups.set(key, [row.line]);
+  }
+  const repeated = new Set<number>();
+  for (const lines of groups.values()) if (lines.length > 1) for (const line of lines) repeated.add(line);
+  return repeated;
 }
