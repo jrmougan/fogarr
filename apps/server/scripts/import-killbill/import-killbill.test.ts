@@ -352,9 +352,13 @@ function vectorDataset(vector: ItemizedVector, parts: readonly number[]): RawDat
 describe("plan: ITEMIZED solo si reproduce las partes de origen (4.5, regla 2)", () => {
   const p = plan();
   // Representables en killbill (un asignado por línea como mucho) y con alguna línea asignada:
-  // sin ninguna, la regla 2 no se aplica (el gasto se etiqueta por las reglas 3 a 5).
+  // sin ninguna, la regla 2 no se aplica (el gasto se etiqueta por las reglas 3 a 5). Con un
+  // único participante no hay a quién mover el céntimo de la segunda mitad de la prueba.
   const representable = (itemizedVectors.itemized as unknown as ItemizedVector[]).filter(
-    (vector) => vector.lines.every(([, assignees]) => assignees.length <= 1) && vector.lines.some(([, assignees]) => assignees.length === 1),
+    (vector) =>
+      vector.participants.length >= 2 &&
+      vector.lines.every(([, assignees]) => assignees.length <= 1) &&
+      vector.lines.some(([, assignees]) => assignees.length === 1),
   );
 
   it("RF-GAS-59 CA4: el ticket cuyo reparto por líneas da sus partes queda ITEMIZED; el que no, CUSTOM con A-ITEMIZED-AS-CUSTOM y sus líneas", () => {
