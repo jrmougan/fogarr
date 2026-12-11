@@ -1,6 +1,6 @@
 # Gastos: céntimo sobrante, sufijo `|n`, vista personal, alta en una página y tabla de CE-06
 
-- **Estado:** aplicado (PR pendiente de número)
+- **Estado:** aplicado (PR #59)
 
 ## Por qué
 
