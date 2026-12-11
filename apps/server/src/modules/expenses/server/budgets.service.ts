@@ -11,6 +11,7 @@ import type { HouseholdContext } from "@/core/kernel";
 import { requirePermission } from "@/core/permissions";
 import { categoryName, loadEffectiveCategories, type CategoryRow } from "./categories.service";
 import { ExpenseInputError, isUniqueViolation, requireActiveHousehold, requireNotEphemeral } from "./errors";
+import { budgetLockKey } from "./locks";
 
 // Presupuestos mensuales por categoría (docs/spec/02-gastos.md, RF-GAS-48 y RF-GAS-49). Un
 // presupuesto es una regla vigente desde un mes hasta que se cambie o se quite; qué filas
@@ -79,8 +80,15 @@ async function visibleCategory(tx: TenantDb, categoryId: string): Promise<Catego
 /** Nombre de la categoría para la actividad: el de una de sistema se guarda como clave y se traduce al leer. */
 const categoryParam = (category: CategoryRow, t: Translate) => (category.isSystem ? { i18n: `expenses.systemCategory.${category.key}` } : categoryName(category, t));
 
-/** Reglas de una categoría, bloqueadas hasta el final de la transacción. */
-function lockRules(tx: TenantDb, categoryId: string) {
+/**
+ * Serializa las escrituras de presupuestos de una categoría y devuelve sus reglas. `FOR
+ * UPDATE` no basta: no bloquea huecos, y dos altas simultáneas de reglas que se solapan (sin
+ * filas que bloquear todavía, o con `validFrom` distintos) pasarían las dos. El bloqueo de
+ * aviso por (hogar, categoría) sí lo impide; las reglas se leen DESPUÉS de obtenerlo, con lo
+ * último confirmado.
+ */
+async function lockRules(tx: TenantDb, categoryId: string) {
+  await tx.lockKey(budgetLockKey(categoryId));
   return tx.selectFrom("expenses_budget").select(RULE_COLUMNS).where("categoryId", "=", categoryId).forUpdate().execute();
 }
 
@@ -103,8 +111,10 @@ export async function setBudget(ctx: HouseholdContext, input: BudgetSetInput & {
 
   try {
     return await ctx.db.transaction(async (tx) => {
+      // Primero el bloqueo y después la categoría: si otro la está borrando, se espera y
+      // aquí ya no existe (404), en lugar de escribir una regla de una categoría borrada.
+      const rules = await lockRules(tx, input.categoryId);
       const category = await visibleCategory(tx, input.categoryId);
-      const rules = await lockRules(tx, category.id);
       const previous = ruleFor(rules, fromMonth);
       const plan = planBudgetSet(rules, fromMonth, amountCents);
       if (plan === null) {
@@ -153,8 +163,8 @@ export async function removeBudget(ctx: HouseholdContext, input: { categoryId: s
   requireActiveHousehold(ctx);
   const currentMonth = currentMonthOf(ctx);
   return ctx.db.transaction(async (tx) => {
+    const rules = await lockRules(tx, input.categoryId);
     const category = await visibleCategory(tx, input.categoryId);
-    const rules = await lockRules(tx, category.id);
     const plan = planBudgetRemove(rules, currentMonth);
     if (plan === null) throw new NotFoundError("Esa categoría no tiene presupuesto");
     const previous = ruleFor(rules, currentMonth);

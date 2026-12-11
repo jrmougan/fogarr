@@ -1,0 +1,34 @@
+import type { TenantDb } from "@/core/db";
+
+// Bloqueos que serializan escrituras de Gastos que, sin ellos, podrían cruzarse y dejar datos
+// incoherentes (informe de Gastos, §3.4 y §3.7). Todos duran hasta el final de la transacción.
+
+/**
+ * Clave de bloqueo de los presupuestos de una categoría (en el hogar: `lockKey` la combina
+ * con él). La toman TODAS las escrituras de reglas de esa categoría (`setBudget`,
+ * `removeBudget`) y el borrado de categorías (`removeCategory`), antes de leer las reglas.
+ */
+export const budgetLockKey = (categoryId: string) => `expenses.budget:${categoryId}`;
+
+/**
+ * Congela la pertenencia al hogar mientras se escribe un gasto (alta o edición): bloquea con
+ * `FOR SHARE` las filas de los miembros ACTIVOS. Una baja (`core.members.remove`) o un cambio
+ * de un miembro bloqueado espera a que el gasto se confirme, y un gasto que llega después de
+ * una baja ya confirmada lee al miembro como inactivo (422). Sin esto, la clave ajena del
+ * pagador y de las partes no basta: solo impide BORRAR la fila del miembro, no cambiar su
+ * estado, y el gasto podía quedar a nombre de alguien que salió a la vez.
+ *
+ * Se bloquean TODOS los activos, no solo pagador y participantes: quiénes participan no se
+ * sabe hasta haber leído a los miembros (el reparto predeterminado depende de los activos y
+ * de sus perfiles), y leerlos antes de bloquear dejaría una ventana. Los miembros se leen
+ * DESPUÉS de llamar aquí (`loadMembers`), con lo último confirmado.
+ *
+ * Orden: primero el hogar (`FOR KEY SHARE`) y después los miembros, el mismo que siguen las
+ * escrituras del núcleo (`tx.lock()` del hogar y luego `core_member`). Sin él, una baja que
+ * ya tiene el hogar y espera a un miembro bloqueado aquí, y este gasto, que espera al hogar
+ * por la clave ajena `householdId` al insertar, se interbloquearían.
+ */
+export async function lockActiveMembers(tx: TenantDb): Promise<void> {
+  await tx.selectFrom("core_household").select("id").forKeyShare().execute();
+  await tx.selectFrom("core_member").select("id").where("status", "=", "ACTIVE").forShare().execute();
+}
