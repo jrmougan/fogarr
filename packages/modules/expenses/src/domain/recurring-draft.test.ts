@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { PlainDate } from "@fogarr/core/lib/dates";
 import { checkExpenseDraft } from "./expense-draft";
-import { dueOccurrences, isWithinBounds, nextOccurrenceAfter, recreateStartBounds } from "./recurring";
+import { dueOccurrences, isWithinBounds, nextOccurrenceAfter, occurrenceDate, recreateStartBounds, replacementAnchorDay } from "./recurring";
 import { recreateDraft, recurringRecreateInput, type RecreateDraftContext } from "./recurring-draft";
 import { draftToInput, previewSplit } from "./split-draft";
 import type { RecurringSeries } from "./types";
@@ -121,5 +121,32 @@ describe("«Terminar y crear otra igual»: borrador de la serie nueva", () => {
       split: { strategy: "CUSTOM", participants: [{ memberId: "a", value: 50_000 }, { memberId: "b", value: 50_000 }] },
     });
     expect(recurringRecreateInput(fields, { amountCents: 100_000, split: null, unit: "YEAR", every: 1 })).not.toHaveProperty("split");
+  });
+
+  it("RF-GAS-51 CA12 (anexo A.7): la serie del 31 sustituida cuando su próxima fecha es el 28 de febrero sigue siendo del 31, sin deriva", () => {
+    const old = { unit: "MONTH" as const, every: 1, startDate: day("2026-10-31"), anchorDay: 31 };
+    const pending = nextOccurrenceAfter(old, day("2027-01-31"));
+    expect(pending).toBe("2027-02-28");
+    const anchorDay = replacementAnchorDay(old, "MONTH", pending as PlainDate);
+    expect(anchorDay).toBe(31);
+    const replacement = { unit: "MONTH" as const, every: 1, startDate: pending as PlainDate, anchorDay };
+    expect([0, 1, 2, 3].map((index) => occurrenceDate(replacement, index))).toEqual(["2027-02-28", "2027-03-31", "2027-04-30", "2027-05-31"]);
+    // Las mismas fechas que habría creado la antigua: nada se adelanta ni se duplica.
+    expect([4, 5, 6, 7].map((index) => occurrenceDate(old, index))).toEqual(["2027-02-28", "2027-03-31", "2027-04-30", "2027-05-31"]);
+    // Anual del 29 de febrero: vuelve al 29 en el bisiesto.
+    const leap = { unit: "YEAR" as const, every: 1, startDate: day("2024-02-29"), anchorDay: 29 };
+    const leapAnchor = replacementAnchorDay(leap, "YEAR", day("2027-02-28"));
+    expect(occurrenceDate({ unit: "YEAR", every: 1, startDate: day("2027-02-28"), anchorDay: leapAnchor }, 1)).toBe("2028-02-29");
+  });
+
+  it("RF-GAS-51 CA12: con otra fecha que la antigua no tenía, otra periodicidad o semanal, el ancla es el día de la primera fecha", () => {
+    const old = { unit: "MONTH" as const, every: 1, startDate: day("2026-10-31"), anchorDay: 31 };
+    expect(replacementAnchorDay(old, "MONTH", day("2027-03-05"))).toBe(5);
+    expect(replacementAnchorDay(old, "MONTH", day("2027-04-30"))).toBe(31);
+    expect(replacementAnchorDay(old, "MONTH", day("2027-04-29"))).toBe(29);
+    expect(replacementAnchorDay(old, "YEAR", day("2027-02-28"))).toBe(28);
+    expect(replacementAnchorDay(old, "WEEK", day("2027-02-28"))).toBeNull();
+    // Sin ancla mayor, las fechas son las de siempre.
+    expect(occurrenceDate({ unit: "MONTH", every: 1, startDate: day("2027-01-31"), anchorDay: 31 }, 1)).toBe("2027-02-28");
   });
 });

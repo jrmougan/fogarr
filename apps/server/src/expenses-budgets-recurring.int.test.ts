@@ -1088,7 +1088,8 @@ describe.skipIf(!integrationDatabaseAvailable())("gastos: presupuestos y gastos 
         every: 1,
         startDate: pending,
         nextRunDate: pending,
-        anchorDay: Number(pending.slice(8, 10)),
+        // Conserva el ancla de la antigua (anexo A.7): si `pending` es un día 28 recortado, la nueva sigue siendo del día de `start`.
+        anchorDay: Number(start.slice(8, 10)),
         status: "ACTIVE",
         createdByMemberId: home.m.dani,
       });
@@ -1097,11 +1098,11 @@ describe.skipIf(!integrationDatabaseAvailable())("gastos: presupuestos y gastos 
       expect(await materialize(home)).toEqual({ created: 0, failed: 0 });
 
       // Llega la fecha pendiente y las dos siguientes: solo la serie nueva crea, con su contenido.
-      expect(await materialize(home, noonOf(occurrenceDate({ ...rule, startDate: pending }, 2)))).toEqual({ created: 3, failed: 0 });
+      expect(await materialize(home, noonOf(occurrenceDate(rule, 5)))).toEqual({ created: 3, failed: 0 });
       const oldDates = await datesOf(home, oldId);
       const newDates = await datesOf(home, created.id);
       expect(oldDates).toEqual([0, 1, 2].map((index) => occurrenceDate(rule, index)));
-      expect(newDates).toEqual([0, 1, 2].map((index) => occurrenceDate({ ...rule, startDate: pending }, index)));
+      expect(newDates).toEqual([3, 4, 5].map((index) => occurrenceDate(rule, index)));
       expect(new Set([...oldDates, ...newDates]).size).toBe(oldDates.length + newDates.length);
       for (const row of await occurrences(home, created.id)) {
         expect(row).toMatchObject({ amountCents: 3_500, paidByMemberId: home.m.dani, createdByMemberId: home.m.dani, splitStrategy: "CUSTOM", notes: "Desde la subida" });
@@ -1142,6 +1143,30 @@ describe.skipIf(!integrationDatabaseAvailable())("gastos: presupuestos y gastos 
       expect(await materialize(home)).toEqual({ created: 3, failed: 0 });
       expect(await datesOf(home, oldId)).toEqual([start]);
       expect(await datesOf(home, created.id)).toEqual([1, 2, 3].map((index) => addToPlainDate(start, { months: index })));
+      await assertInvariants(home);
+    });
+
+    it("RF-GAS-51 CA12 (anexo A.7): una serie del 31 sustituida desde su fecha de febrero sigue siendo del 31: la nueva crea las mismas fechas que habría creado la antigua", async () => {
+      const home = await newHome("Fin de mes");
+      // Un día 31 pasado: el de diciembre del año anterior siempre existe.
+      const start = `${Number(today().slice(0, 4)) - 1}-12-31`;
+      const first = await expense(home, ana, { description: "Alquiler", amountCents: 80_000, date: start, recurrence: { unit: "MONTH" } });
+      const oldId = String(first["seriesId"]);
+      await materialize(home);
+      const old = await seriesOf(home, oldId);
+      const rule = { unit: "MONTH" as const, every: 1, startDate: start };
+      // La primera fecha de febrero que la antigua tiene pendiente (recortada al 28 o 29).
+      let index = 0;
+      while (occurrenceDate(rule, index) < old.nextRunDate || occurrenceDate(rule, index).slice(5, 7) !== "02") index += 1;
+      const february = occurrenceDate(rule, index);
+      expect(Number(february.slice(8, 10))).toBeLessThan(31);
+
+      const reply = await ana.send("POST", home.E(`/recurring/${oldId}/recreate`), { description: "Alquiler", amountCents: 85_000, unit: "MONTH", startDate: february });
+      expect(reply.status, reply.text).toBe(201);
+      const created = reply.json?.["created"] as SeriesView;
+      expect(created).toMatchObject({ startDate: february, nextRunDate: february, anchorDay: 31 });
+      expect(await materialize(home, noonOf(occurrenceDate(rule, index + 2)))).toMatchObject({ failed: 0 });
+      expect(await datesOf(home, created.id)).toEqual([index, index + 1, index + 2].map((position) => occurrenceDate(rule, position)));
       await assertInvariants(home);
     });
 

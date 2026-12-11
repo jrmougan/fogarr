@@ -1,6 +1,6 @@
 import { NotFoundError, PolicyError } from "@fogarr/core/kernel";
 import { todayIn, type PlainDate } from "@fogarr/core/lib/dates";
-import { isWithinBounds, recreateStartBounds } from "@fogarr/module-expenses/domain/recurring";
+import { isWithinBounds, recreateStartBounds, replacementAnchorDay } from "@fogarr/module-expenses/domain/recurring";
 import { computeSplit, defaultSplit, type SplitInput } from "@fogarr/module-expenses/domain/splits";
 import type { RecurringRecreateInput, RecurringRecreateOutput } from "@fogarr/module-expenses/domain/types";
 import type { HouseholdContext } from "@/core/kernel";
@@ -38,7 +38,7 @@ export async function recreateSeries(ctx: HouseholdContext, input: RecurringRecr
   return ctx.db.transaction(async (tx) => {
     // Mismo orden que el alta y la edición: primero el hogar y los miembros, después la serie.
     await lockActiveMembers(tx);
-    const old = await tx.selectFrom("expenses_recurring_series").select(["id", "status", "nextRunDate"]).where("id", "=", input.seriesId).forUpdate().executeTakeFirst();
+    const old = await tx.selectFrom("expenses_recurring_series").select(["id", "status", "unit", "every", "startDate", "anchorDay", "endDate", "nextRunDate"]).where("id", "=", input.seriesId).forUpdate().executeTakeFirst();
     if (!old) throw new NotFoundError("Serie no encontrada");
     if (old.status === "ENDED") throw new PolicyError("SERIES_ENDED", "La serie ya está terminada");
 
@@ -63,7 +63,10 @@ export async function recreateSeries(ctx: HouseholdContext, input: RecurringRecr
     );
 
     await endSeriesIn(ctx, tx, old.id);
-    const createdId = await createReplacementSeries(ctx, tx, { description, amountCents, categoryId, paidByMemberId, splitStrategy: strategy, parts, notes, tagIds, allParticipants: split === null }, rule, startDate);
+    const createdId = await createReplacementSeries(ctx, tx, { description, amountCents, categoryId, paidByMemberId, splitStrategy: strategy, parts, notes, tagIds, allParticipants: split === null }, rule, {
+      startDate,
+      anchorDay: replacementAnchorDay(old, rule.unit, startDate),
+    });
     const loaded = await loadSeries(ctx, tx, [old.id, createdId]);
     const ended = loaded.find((series) => series.id === old.id);
     const created = loaded.find((series) => series.id === createdId);

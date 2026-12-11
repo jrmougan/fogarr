@@ -34,6 +34,12 @@ la decisión D9: «Terminar y crear otra igual» en los clientes y editar la ser
   o la otra, nunca las dos. La nueva no crea gasto al nacer (`startDate = nextRunDate =`
   primera fecha): la primera ocurrencia la crea el trabajo. `createSeriesFromExpense` comparte
   con ella la inserción (`insertSeries`).
+- **Día de anclaje** (añadido en la revisión del PR): si la nueva conserva la periodicidad y
+  empieza en una fecha que la antigua tenía programada, hereda su `anchorDay`
+  (`replacementAnchorDay`), y `occurrenceDate` lleva cada fecha a ese día (recortado a fin de
+  mes). Sin esto, una serie del 31 sustituida desde su fecha de febrero pasaba a ser del 28
+  para siempre (anexo A.7). En las series que no son sustitutas `anchorDay` es el día de
+  `startDate`, así que sus fechas no cambian. El trabajo lee ya `anchorDay`.
 - **Web**: botón «Terminar y crear otra igual» en `/expenses/recurring` y enlace en el detalle
   de un gasto con serie viva; pantalla `/expenses/recurring/{id}/recreate` con el formulario
   de alta en modo sustitución («Primera fecha», sin ticket, «Terminar y crear la nueva»).

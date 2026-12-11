@@ -174,7 +174,7 @@ async function insertSeries(
   tx: TenantDb,
   content: SeriesContent,
   rule: { unit: ExpenseRecurringUnit; every: number },
-  dates: { startDate: PlainDate; nextRunDate: PlainDate },
+  dates: { startDate: PlainDate; nextRunDate: PlainDate; anchorDay: number | null },
 ): Promise<string> {
   const id = createId();
   const itemized = content.splitStrategy === "ITEMIZED";
@@ -194,7 +194,7 @@ async function insertSeries(
       tagIds: [...content.tagIds],
       unit: rule.unit,
       every: rule.every,
-      anchorDay: anchorDayOf(rule.unit, dates.startDate),
+      anchorDay: dates.anchorDay,
       startDate: dates.startDate,
       nextRunDate: dates.nextRunDate,
       status: "ACTIVE",
@@ -223,18 +223,25 @@ export async function createSeriesFromExpense(ctx: HouseholdContext, tx: TenantD
   requirePermission(ctx, "expenses.recurring.manage");
   const nextRunDate = nextOccurrenceAfter({ ...rule, startDate: source.date }, source.date);
   if (nextRunDate === null) throw new Error("Una serie sin fecha de fin siempre tiene siguiente ocurrencia");
-  const id = await insertSeries(ctx, tx, source, rule, { startDate: source.date, nextRunDate });
+  const id = await insertSeries(ctx, tx, source, rule, { startDate: source.date, nextRunDate, anchorDay: anchorDayOf(rule.unit, source.date) });
   await tx.updateTable("expenses_expense").set({ seriesId: id, occurrenceDate: source.date, updatedAt: ctx.now }).where("id", "=", source.expenseId).execute();
   return id;
 }
 
 /**
  * Crea una serie SIN gasto inicial que sustituye a otra (CA12), dentro de la transacción que
- * termina la antigua: su primera ocurrencia es `startDate` y la crea el trabajo.
+ * termina la antigua: su primera ocurrencia es `startDate` y la crea el trabajo. `anchorDay`
+ * sale de `replacementAnchorDay` (conserva el de la antigua si empieza en una de sus fechas).
  */
-export async function createReplacementSeries(ctx: HouseholdContext, tx: TenantDb, content: SeriesContent, rule: { unit: ExpenseRecurringUnit; every: number }, startDate: PlainDate): Promise<string> {
+export async function createReplacementSeries(
+  ctx: HouseholdContext,
+  tx: TenantDb,
+  content: SeriesContent,
+  rule: { unit: ExpenseRecurringUnit; every: number },
+  dates: { startDate: PlainDate; anchorDay: number | null },
+): Promise<string> {
   requirePermission(ctx, "expenses.recurring.manage");
-  return insertSeries(ctx, tx, content, rule, { startDate, nextRunDate: startDate });
+  return insertSeries(ctx, tx, content, rule, { startDate: dates.startDate, nextRunDate: dates.startDate, anchorDay: dates.anchorDay });
 }
 
 /**
@@ -406,7 +413,7 @@ export async function materializeHousehold(scope: HouseholdJobScope): Promise<Ma
   const today = todayIn(scope.household.timezone, scope.now);
   const due = await scope.db
     .selectFrom("expenses_recurring_series")
-    .select(["id", "unit", "every", "startDate", "endDate", "nextRunDate", "status", "failureCode"])
+    .select(["id", "unit", "every", "startDate", "anchorDay", "endDate", "nextRunDate", "status", "failureCode"])
     .where("status", "=", "ACTIVE")
     .where("nextRunDate", "<=", today)
     .orderBy("nextRunDate", "asc")
