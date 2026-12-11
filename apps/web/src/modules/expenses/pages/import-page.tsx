@@ -15,6 +15,7 @@ import {
   mappingFits,
   normalizeBankRows,
   parseCsv,
+  repeatedBankRowLines,
   type CsvDateFormat,
   type CsvDecimal,
   type CsvExpenseSign,
@@ -108,6 +109,8 @@ export function ImportPage({ household }: { household: HouseholdView }) {
   const fits = loaded !== null && mappingFits(mapping, loaded.rows);
   const rows = useMemo(() => (loaded && fits ? normalizeBankRows(loaded.rows, mapping, latestDate) : []), [loaded, fits, mapping, latestDate]);
   const importable = useMemo(() => rows.filter((row) => row.issue === null), [rows]);
+  // Filas idénticas dentro del fichero (RF-GAS-53 CA3 y CA4): se avisan, no se desmarcan.
+  const repeated = useMemo(() => repeatedBankRowLines(rows), [rows]);
   // Solo vale la vista previa de ESTAS filas: si cambia el mapeo, hasta que llegue la nueva no
   // se marca nada (y el servidor salta igualmente lo ya importado).
   const statusOf = (line: number): PreviewStatus | undefined => (preview?.rows === importable ? preview.statusOf.get(line) : undefined);
@@ -343,6 +346,11 @@ export function ImportPage({ household }: { household: HouseholdView }) {
               {t("expenses.import.notImportable", { count: rows.length - importable.length })}
             </p>
           ) : null}
+          {repeated.size > 0 ? (
+            <p className="text-sm text-muted" data-testid="import-repeated-count">
+              {t("expenses.import.repeated", { count: repeated.size })}
+            </p>
+          ) : null}
           {deletedCount > 0 ? (
             <p className="text-sm text-muted" data-testid="import-deleted-count">
               {t("expenses.import.deletedBefore", { count: deletedCount })}
@@ -375,7 +383,7 @@ export function ImportPage({ household }: { household: HouseholdView }) {
                   const status = ok ? statusOf(row.line) : undefined;
                   const checked = ok && !excluded.has(row.line) && (status !== "DELETED" || reincluded.has(row.line));
                   return (
-                    <tr key={row.line} className="border-b border-border last:border-0" data-row={row.line} data-issue={row.issue ?? ""} data-status={status ?? ""}>
+                    <tr key={row.line} className="border-b border-border last:border-0" data-row={row.line} data-issue={row.issue ?? ""} data-status={status ?? ""} data-repeated={repeated.has(row.line) ? "true" : undefined}>
                       <td className="px-2 py-1">
                         <input
                           type="checkbox"
@@ -392,6 +400,7 @@ export function ImportPage({ household }: { household: HouseholdView }) {
                         {status === "DELETED" || status === "IMPORTED" ? (
                           <span className={status === "DELETED" ? "text-xs font-medium text-primary" : "text-xs text-muted"}>{t(`expenses.import.status.${status}`)}</span>
                         ) : null}
+                        {repeated.has(row.line) ? <span className="block text-xs font-medium text-primary">{t("expenses.import.repeatedRow")}</span> : null}
                       </td>
                       <td className="px-2 py-1 text-right whitespace-nowrap tabular-nums">{row.amountCents !== null ? money(row.amountCents, currency) : "—"}</td>
                       <td className="px-2 py-1">

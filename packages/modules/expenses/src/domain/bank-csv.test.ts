@@ -12,11 +12,13 @@ import {
   detectDelimiter,
   detectMapping,
   importFingerprintSources,
+  repeatedBankRowLines,
   mappingFits,
   normalizeBankRows,
   parseBankAmount,
   parseBankDate,
   parseCsv,
+  type BankRow,
   type CsvMapping,
 } from "./bank-csv";
 
@@ -421,5 +423,42 @@ describe("importFingerprintSources (RF-GAS-53 CA2 y CA3)", () => {
     const batch = [row, row, { ...row, amountCents: 4511 }];
     expect(importFingerprintSources("h", batch)).toEqual(importFingerprintSources("h", batch));
     expect(importFingerprintSources("otro", batch)).not.toEqual(importFingerprintSources("h", batch));
+  });
+});
+
+describe("repeatedBankRowLines (RF-GAS-53 CA3 y CA4)", () => {
+  const base = { issue: null, date: "2024-03-05", amountCents: 4510 } as const;
+
+  it("RF-GAS-53 CA4: marca todas las filas idénticas según la huella (concepto recortado y sin mayúsculas), y solo ésas", () => {
+    const rows: BankRow[] = [
+      { ...base, line: 2, description: "Mercado del Barrio" },
+      { ...base, line: 3, description: "  MERCADO DEL BARRIO " },
+      { ...base, line: 4, description: "Mercado  del Barrio" },
+      { ...base, line: 5, description: "Mercado del Barrio", amountCents: 4511 },
+      { ...base, line: 6, description: "Mercado del Barrio", date: "2024-03-06" },
+      { ...base, line: 7, description: "Pan" },
+      { ...base, line: 8, description: "pan" },
+    ];
+    expect([...repeatedBankRowLines(rows)].sort((a, b) => a - b)).toEqual([2, 3, 7, 8]);
+  });
+
+  it("RF-GAS-53 CA4: las filas que no se pueden importar no cuentan", () => {
+    const rows: BankRow[] = [
+      { ...base, line: 2, description: "Pan" },
+      { ...base, line: 3, description: "Pan", issue: "FUTURE_DATE" },
+      { line: 4, issue: "INVALID_AMOUNT", date: "2024-03-05", amountCents: null, description: "Pan" },
+    ];
+    expect(repeatedBankRowLines(rows).size).toBe(0);
+  });
+
+  it("RF-GAS-53 CA4: coincide con las filas que llevan |n en la huella y con su primera", () => {
+    const rows: BankRow[] = [
+      { ...base, line: 2, description: "Café" },
+      { ...base, line: 3, description: "Pan" },
+      { ...base, line: 4, description: "café" },
+    ];
+    const sources = importFingerprintSources("h", rows.map((row) => ({ date: row.date as string, amountCents: row.amountCents as number, description: row.description })));
+    expect(sources[2]).toMatch(/\|1$/);
+    expect([...repeatedBankRowLines(rows)].sort((a, b) => a - b)).toEqual([2, 4]);
   });
 });

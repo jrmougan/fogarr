@@ -673,6 +673,8 @@
       "resultHint": "Los omitidos ya estaban importados o se habían borrado.",
       "resultReincluded": "{count, plural, one {# de ellos se había borrado antes y ha vuelto} other {# de ellos se habían borrado antes y han vuelto}}",
       "deletedBefore": "{count, plural, one {# fila ya se importó y el gasto se borró después: no se importará salvo que la marques} other {# filas ya se importaron y los gastos se borraron después: no se importarán salvo que las marques}}",
+      "repeated": "{count, plural, one {# fila es idéntica a otra de este fichero (misma fecha, importe y concepto)} other {# filas son idénticas a otras de este fichero (misma fecha, importe y concepto)}}: se importan todas como gastos distintos. Si este extracto ya se importó en killbill, que solo guardaba una, las demás se crearán ahora. Desmárcalas si son el mismo movimiento.",
+      "repeatedRow": "Idéntica a otra fila del fichero",
       "status": {
         "IMPORTED": "Ya importado",
         "DELETED": "Borrado antes"

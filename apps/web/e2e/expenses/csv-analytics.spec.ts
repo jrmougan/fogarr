@@ -209,3 +209,26 @@ test("RF-GAS-05 CA6, RF-GAS-53 CA2 (web): un gasto importado y borrado no vuelve
 
   expect(problems).toEqual([]);
 });
+
+test("RF-GAS-53 CA3 y CA4 (web): la vista previa avisa de las filas idénticas de un mismo fichero y las importa todas", async ({ page }, testInfo) => {
+  const problems: string[] = [];
+  watchCsp(page, problems);
+  const home = await createHome(page, `Idénticas ${testInfo.project.name} ${testInfo.retry}`);
+  const day = today();
+  // Dos cafés iguales el mismo día (con distinta caja y espacios: la huella los iguala) y un pan.
+  const lines = ["Fecha;Concepto;Importe", `${day};CAFE DEL BARRIO;-1,50`, `${day};Pan;-1,20`, `${day};  cafe del barrio ;-1,50`];
+  await page.goto(`${home}/expenses/import`);
+  await page.getByTestId("import-file").setInputFiles({ name: "extracto-cafes.csv", mimeType: "text/csv", buffer: Buffer.from(`${lines.join("\n")}\n`, "utf8") });
+  const preview = page.getByTestId("import-preview");
+  await expect(page.getByTestId("import-counter")).toHaveText("3 de 3 a importar");
+  await expect(page.getByTestId("import-repeated-count")).toContainText("2 filas son idénticas a otras de este fichero");
+  await expect(preview.locator('[data-row="2"]')).toHaveAttribute("data-repeated", "true");
+  await expect(preview.locator('[data-row="4"]')).toHaveAttribute("data-repeated", "true");
+  await expect(preview.locator('[data-row="4"]')).toContainText("Idéntica a otra fila del fichero");
+  await expect(preview.locator('[data-row="3"]')).not.toHaveAttribute("data-repeated", "true");
+  // El aviso no desmarca nada: las dos se importan como gastos distintos (CA3).
+  await expect(preview.getByRole("checkbox", { name: "Incluir la fila 4" })).toBeChecked();
+  await page.getByTestId("import-submit").click();
+  await expect(page.getByTestId("import-result")).toHaveText("3 añadidos · 0 omitidos");
+  expect(problems).toEqual([]);
+});

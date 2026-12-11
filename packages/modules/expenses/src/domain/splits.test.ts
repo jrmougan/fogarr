@@ -240,6 +240,25 @@ describe("RF-GAS-16: céntimo sobrante determinista", () => {
     expect(computeSplit(100, input, order).map((part) => [part.memberId, part.amountCents])).toEqual([["m01", 34], ["m02", 33], ["m03", 33]]);
   });
 
+  it("RF-GAS-16 CA4: el desempate no rota entre gastos y el sesgo acumulado de cada miembro es menor que un céntimo por gasto", () => {
+    const order = members(3);
+    const equal: SplitInput = { strategy: "EQUAL", participants: order.map((memberId) => ({ memberId })) };
+    const next = generator(20261211);
+    const totals = Array.from({ length: 360 }, () => 1 + next(20_000));
+    // Desviación acumulada (en tercios de céntimo, para no usar coma flotante) frente a la parte exacta.
+    const bias = new Map(order.map((memberId) => [memberId, 0]));
+    for (const total of totals) {
+      const parts = computeSplit(total, equal, order);
+      // Siempre los primeros en orden canónico: `total mod 3` céntimos de más, sin rotar.
+      expect(parts.map((part) => part.amountCents - Math.floor(total / 3))).toEqual(order.map((_, index) => (index < total % 3 ? 1 : 0)));
+      for (const part of parts) bias.set(part.memberId, (bias.get(part.memberId) ?? 0) + part.amountCents * 3 - total);
+    }
+    const first = bias.get(order[0] as string) ?? 0;
+    expect(first).toBeGreaterThan(0);
+    expect(first).toBeLessThan(totals.length * 3);
+    expect([...bias.values()].reduce((sum, value) => sum + value, 0)).toBe(0);
+  });
+
   it("propiedad: Σ partes = importe y ninguna parte es negativa, de 1 a 20 participantes y con todas las estrategias", () => {
     const next = generator(20261209);
     for (let size = 1; size <= 20; size += 1) {
