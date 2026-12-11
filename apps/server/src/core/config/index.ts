@@ -7,6 +7,7 @@ export {
   expandFileVariables,
   FILE_VARIABLES,
   getDatabaseUrl,
+  getDataDir,
   getEnv,
   getPublicConfig,
   insecureUrlWarning,

@@ -580,15 +580,19 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   cuando haya colaboradores externos.
 - **Importador de killbill** (`fogarr import-killbill`; `docs/cambios/2026-12-10-importador-killbill.md`,
   `docs/decisiones/0013-importador-killbill.md`, guía `docs/ensayo-migracion-killbill.md`):
-  control previo, plan, carga idempotente en una transacción, verificación V-1 a V-5 y V-7,
+  control previo, plan, carga idempotente en una transacción, verificación V-1 a V-7,
   sellado e informe de núcleo, Gastos y Listas (`07` §8.7). Un gasto con líneas asignadas
   solo queda `ITEMIZED` si el reparto por líneas del dominio reproduce sus partes; si no,
   `CUSTOM` con `A-ITEMIZED-AS-CUSTOM` (`docs/cambios/2026-12-10-importador-itemized-e-ids.md`,
   tres decisiones PENDIENTES DE CONFIRMAR); el id del adjunto de un ticket es `kb_` + 40 hex
-  (ya calculado en el plan, aunque nadie lo escriba aún). Faltan: la COPIA de los tickets
-  a adjuntos (fase 6 solo analiza; con `--uploads` y ficheros, la importación real sale con
-  código 4) y V-6, los avatares con imagen, `lists_item_history` y la imagen `importer`
-  publicada. Su prueba de integración necesita `FOGARR_TEST_KILLBILL_MYSQL_URL` (MySQL 8.0;
+  (uno por fichero y hogar). La fase 6 copia los tickets tras el `COMMIT`
+  (`docs/cambios/2026-12-11-importador-tickets.md`): `storeImportedImage` y
+  `recordImportedAttachment` de `@/core/attachments` (la misma normalización que una subida,
+  sin `HouseholdContext`), un enlace `receipt` por gasto (la serie comparte adjunto), el
+  puntero `receiptAttachmentId` (la carga no lo toca al reimportar), `B-DISK-SPACE` y V-6;
+  un error de disco o V-6 en rojo salen con código 4 y relanzar continúa. Ningún ticket REAL
+  de killbill ha pasado todavía por ella. Faltan: los avatares con imagen,
+  `lists_item_history` y la imagen `importer` publicada. Su prueba de integración necesita `FOGARR_TEST_KILLBILL_MYSQL_URL` (MySQL 8.0;
   en local se salta con un aviso, en CI falla). Siete decisiones conservadoras PENDIENTES
   DE CONFIRMAR (`0013`, apartado 2).
 - Imagen Docker: 279 MB (arm64), ya con Better Auth, `sharp` (sus binarios nativos y

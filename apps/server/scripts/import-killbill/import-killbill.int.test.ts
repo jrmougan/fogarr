@@ -3,14 +3,15 @@
 // (`fixtures/killbill-schema.sql`) y datos INVENTADOS (`fixtures/dataset.ts`), y PostgreSQL
 // real recién migrado. Comprueba la simulación sin escritura, la importación, la
 // idempotencia, los saldos al céntimo, el inicio de sesión con el hash bcrypt migrado, las
-// listas y los pasillos, los avisos del informe, la lectura por la API y que ninguna URL,
-// clave ni hash aparezca en la salida ni en el informe.
+// listas y los pasillos, los avisos del informe, la copia de los tickets a adjuntos (fase 6 y
+// V-6, con su descarga por la API) y que ninguna URL, clave ni hash aparezca en la salida ni
+// en el informe.
 //
 // Necesita, además de DATABASE_URL, `FOGARR_TEST_KILLBILL_MYSQL_URL`: URL de un MySQL 8.0
 // con un usuario que pueda crear bases de datos y usuarios (en CI, el servicio `mysql` del
 // trabajo `migrations`). Sin ella la prueba se salta en local (con un aviso) y falla en CI.
 import { randomBytes, randomUUID } from "node:crypto";
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -25,9 +26,11 @@ import { registry } from "@/modules/registry";
 import { createApp } from "../../src/app";
 import { bootstrap, type Bootstrapped } from "../../src/bootstrap";
 import { killbillEqualShares } from "./balances";
-import { TEST_NOW, TEST_PASSWORD, TEST_PASSWORD_HASH, testDataset, type RawDataset } from "./fixtures/dataset";
+import { RECEIPT_BROKEN, RECEIPT_JPEG, RECEIPT_PNG, TEST_NOW, TEST_PASSWORD, TEST_PASSWORD_HASH, testDataset, type RawDataset } from "./fixtures/dataset";
+import { receiptAttachmentId } from "./files";
 import { importKillbillCommand } from "./index";
 import { parseImportOptions } from "./options";
+import { createReceiptTarget } from "./receipts";
 import { runImport, type ImportReport } from "./run";
 import { createMysqlSource } from "./source";
 import { createPostgresTarget } from "./target";
@@ -68,11 +71,11 @@ describe.skipIf(!mysqlAvailable())("import-killbill: MySQL de killbill → Postg
   const modulesFor = (type: string) => defaultEnabledModules(descriptors, type as never);
 
   /** Ejecuta `runImport` con los adaptadores reales y «ahora» fijo. */
-  async function importWith(extra: string[] = []): Promise<ImportReport> {
-    const options = parseImportOptions(["--source", sourceUrl, "--skip-uploads", "--report-dir", reportDir, ...extra]);
+  async function importWith(extra: string[] = ["--skip-uploads"]): Promise<ImportReport> {
+    const options = parseImportOptions(["--source", sourceUrl, "--report-dir", reportDir, ...extra]);
     const source = await createMysqlSource(sourceUrl);
     try {
-      return await runImport(options, { source, target: createPostgresTarget(), modulesFor, fogarrVersion: "0.0.0-prueba", now: () => TEST_NOW });
+      return await runImport(options, { source, target: createPostgresTarget(), receipts: createReceiptTarget(dataDir), modulesFor, fogarrVersion: "0.0.0-prueba", now: () => TEST_NOW });
     } finally {
       await source.close();
     }
@@ -126,8 +129,16 @@ describe.skipIf(!mysqlAvailable())("import-killbill: MySQL de killbill → Postg
     sourceUrl = `mysql://${reader}:${readerPassword}@${base.host}/${dbName}?allowPublicKeyRetrieval=true`;
     sourceFile = path.join(secretDir, "source-url");
     writeFileSync(sourceFile, `${sourceUrl}\n`, { mode: 0o600 });
-    // Un fichero huérfano en la copia de subidas (el ticket referenciado falta a propósito).
+    // Un fichero huérfano en la copia de subidas (el ticket de `e_ticket` falta a propósito).
     writeFileSync(path.join(uploadsDir, "huerfano.png"), Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0]));
+    // Tickets de la fase 6: una foto JPEG más ancha que 2560 px (la de la serie), un PNG y un
+    // fichero que empieza como un JPEG pero no se puede descodificar.
+    const sharp = (await import("sharp")).default;
+    await sharp({ create: { width: 3000, height: 1000, channels: 3, background: { r: 200, g: 120, b: 40 } } }).jpeg().toFile(path.join(uploadsDir, RECEIPT_JPEG));
+    await sharp({ create: { width: 400, height: 300, channels: 4, background: { r: 10, g: 60, b: 200, alpha: 1 } } }).png().toFile(path.join(uploadsDir, RECEIPT_PNG));
+    writeFileSync(path.join(uploadsDir, RECEIPT_BROKEN), Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), randomBytes(64)]));
+    // La CLI guarda los adjuntos en FOGARR_DATA_DIR: el mismo almacén que la aplicación de abajo.
+    vi.stubEnv("FOGARR_DATA_DIR", dataDir);
 
     // fogarr: base de datos vacía y migrada, semillas de sistema y aplicación en memoria.
     database = await useFreshDatabase("fogarr_kbimport");
@@ -147,6 +158,7 @@ describe.skipIf(!mysqlAvailable())("import-killbill: MySQL de killbill → Postg
   }, 120_000);
 
   afterAll(async () => {
+    vi.unstubAllEnvs();
     await deps?.jobs.stop();
     await database?.drop();
     if (mysql && MYSQL_URL) {
@@ -200,7 +212,9 @@ describe.skipIf(!mysqlAvailable())("import-killbill: MySQL de killbill → Postg
       ]),
     );
     expect(found.some((code) => code.startsWith("B-"))).toBe(false);
-    expect(report.files).toMatchObject({ referenced: 1, missing: 1, orphans: 1 });
+    expect(report.files).toMatchObject({ referenced: 5, missing: 1, found: 3, orphans: 1, migrated: 0 });
+    expect(report.receiptCopy).toBeNull();
+    expect(readdirSync(dataDir)).not.toContain("attachments");
 
     // Ni la URL, ni la clave del lector, ni hashes, ni correos.
     for (const text of [output, json, markdown]) {
@@ -268,6 +282,75 @@ describe.skipIf(!mysqlAvailable())("import-killbill: MySQL de killbill → Postg
     expect(again.load?.ledger).toMatchObject({ accountsCreated: 0, transactionsCreated: 0, transactionsReplaced: 0 });
     expect({ users: await count("core_user"), expenses: await count("expenses_expense"), splits: await count("expenses_split"), items: await count("lists_item"), ledger: await count("expenses_ledger_transaction") }).toEqual(before);
     expect(again.anomalies.map((item) => item.code)).not.toContain("A-STALE");
+  });
+
+  describe("fase 6: tickets a adjuntos (apartado 6) y V-6", () => {
+    const seriesId = () => receiptAttachmentId(RECEIPT_JPEG, "c_pisokb");
+    const pngId = () => receiptAttachmentId(RECEIPT_PNG, "c_pisokb");
+    const fileOf = (storageKey: string) => path.join(dataDir, "attachments", storageKey);
+
+    it("RF-GAS-59 CA5: copia cada ticket como WebP con miniatura, un adjunto por fichero y un enlace por gasto, y V-6 en verde", async () => {
+      const report = await importWith(["--uploads", uploadsDir]);
+      expect(report.exitCode, JSON.stringify([report.verification?.checks, report.receiptCopy])).toBe(EXIT.OK);
+      expect(report.verification?.checks.map((check) => [check.code, check.ok])).toEqual([
+        ["V-1", true],
+        ["V-2", true],
+        ["V-3", true],
+        ["V-4", true],
+        ["V-5", true],
+        ["V-6", true],
+        ["V-7", true],
+      ]);
+      expect(report.receiptCopy).toMatchObject({ attachments: 3, copied: 2, skipped: 0, linksCreated: 3, pointersSet: 3, failed: [] });
+      expect(report.receiptCopy?.rejected).toEqual([{ fileName: RECEIPT_BROKEN, householdId: "c_pareja", reason: "corrupt" }]);
+      expect(report.anomalies.find((item) => item.code === "A-RECEIPT-TYPE")?.ids).toEqual([RECEIPT_BROKEN]);
+      expect(report.files?.migrated).toBe(2);
+      // La base de datos no cambia por relanzar con --uploads después de --skip-uploads.
+      expect(Object.values(report.load?.tables ?? {}).every((load) => load.created + load.updated + load.replaced === 0)).toBe(true);
+
+      const db = integrationDb();
+      const attachments = await db.selectFrom("core_attachment").selectAll().orderBy("id").execute();
+      expect(attachments.map((row) => row.id).sort()).toEqual([seriesId(), pngId()].sort());
+      const series = attachments.find((row) => row.id === seriesId());
+      // Paso 4: misma canalización que una subida (WebP, lado mayor 2560 px); paso 5: autor y fecha del primer gasto.
+      expect(series).toMatchObject({ householdId: "c_pisokb", mimeType: "image/webp", width: 2560, height: 853, originalName: RECEIPT_JPEG, uploadedByMemberId: "mp_carl", deletedAt: null });
+      expect(series?.createdAt.toISOString()).toBe("2026-11-01T12:00:00.000Z");
+      expect(series?.storageKey).toBe(`c_pisokb/2026/11/${seriesId()}.webp`);
+      expect(statSync(fileOf(series?.storageKey ?? "")).size).toBe(series?.sizeBytes);
+      expect(existsSync(fileOf(`c_pisokb/2026/11/${seriesId()}.thumb.webp`))).toBe(true);
+      // Paso 6: las dos instancias de la serie comparten el adjunto, con un enlace cada una.
+      const links = await db.selectFrom("core_attachment_link").select(["attachmentId", "refModule", "refType", "refId", "role", "householdId"]).orderBy("refId").execute();
+      expect(links).toEqual([
+        { attachmentId: seriesId(), refModule: "expenses", refType: "expense", refId: "e_alq", role: "receipt", householdId: "c_pisokb" },
+        { attachmentId: seriesId(), refModule: "expenses", refType: "expense", refId: "e_alq2", role: "receipt", householdId: "c_pisokb" },
+        { attachmentId: pngId(), refModule: "expenses", refType: "expense", refId: "e_ticket_kb", role: "receipt", householdId: "c_pisokb" },
+      ]);
+      const pointers = await db.selectFrom("expenses_expense").select(["id", "receiptAttachmentId"]).where("receiptAttachmentId", "is not", null).orderBy("id").execute();
+      expect(pointers).toEqual([
+        { id: "e_alq", receiptAttachmentId: seriesId() },
+        { id: "e_alq2", receiptAttachmentId: seriesId() },
+        { id: "e_ticket_kb", receiptAttachmentId: pngId() },
+      ]);
+    });
+
+    it("RF-GAS-59 CA2 · CA5: relanzar no duplica adjuntos, enlaces ni ficheros, y reanuda lo que falta en disco", async () => {
+      const again = await importWith(["--uploads", uploadsDir]);
+      expect(again.exitCode).toBe(EXIT.OK);
+      expect(again.receiptCopy).toMatchObject({ copied: 0, skipped: 2, linksCreated: 0, pointersSet: 0 });
+      expect(Object.values(again.load?.tables ?? {}).every((load) => load.created + load.updated + load.replaced === 0)).toBe(true);
+      const db = integrationDb();
+      expect(Number((await db.selectFrom("core_attachment").select((eb) => eb.fn.countAll().as("n")).executeTakeFirstOrThrow()).n)).toBe(2);
+      expect(Number((await db.selectFrom("core_attachment_link").select((eb) => eb.fn.countAll().as("n")).executeTakeFirstOrThrow()).n)).toBe(3);
+
+      // Una copia interrumpida (falta la miniatura): V-6 la detecta y relanzar la rehace.
+      const row = await db.selectFrom("core_attachment").select("storageKey").where("id", "=", pngId()).executeTakeFirstOrThrow();
+      rmSync(fileOf(row.storageKey.replace(/\.webp$/, ".thumb.webp")));
+      const resumed = await importWith(["--uploads", uploadsDir]);
+      expect(resumed.exitCode).toBe(EXIT.OK);
+      expect(resumed.receiptCopy).toMatchObject({ copied: 1, skipped: 1, linksCreated: 0 });
+      expect(existsSync(fileOf(row.storageKey.replace(/\.webp$/, ".thumb.webp")))).toBe(true);
+      expect(Number((await db.selectFrom("core_attachment").select((eb) => eb.fn.countAll().as("n")).executeTakeFirstOrThrow()).n)).toBe(2);
+    });
   });
 
   it("RF-LIS-33 CA1: listas y artículos con sus identificadores, orden, marcas y pasillos traducidos", async () => {
@@ -342,9 +425,9 @@ describe.skipIf(!mysqlAvailable())("import-killbill: MySQL de killbill → Postg
 
       const households = await ana.core.households.list({});
       await valid(contract.core.households.list, households);
-      expect(households.items.map((item) => item.id).sort()).toEqual(["c_pareja", "c_piso", "p_u_ana"]);
+      expect(households.items.map((item) => item.id).sort()).toEqual(["c_pareja", "c_pisokb", "p_u_ana"]);
 
-      for (const householdId of ["c_pareja", "c_piso", "p_u_ana"]) {
+      for (const householdId of ["c_pareja", "c_pisokb", "p_u_ana"]) {
         await valid(contract.core.households.get, await ana.core.households.get({ householdId }));
         await valid(contract.core.members.list, await ana.core.members.list({ householdId }));
         const expenses = await ana.expenses.expenses.list({ householdId, limit: 100 });
@@ -354,24 +437,40 @@ describe.skipIf(!mysqlAvailable())("import-killbill: MySQL de killbill → Postg
         await valid(contract.lists.lists.list, await ana.lists.lists.list({ householdId }));
       }
 
-      const ticket = await ana.expenses.expenses.get({ householdId: "c_piso", expenseId: "e_ticket" });
+      const ticket = await ana.expenses.expenses.get({ householdId: "c_pisokb", expenseId: "e_ticket" });
       await valid(contract.expenses.expenses.get, ticket);
-      const lines = await ana.expenses.expenses.receiptLines({ householdId: "c_piso", expenseId: "e_ticket" });
+      const lines = await ana.expenses.expenses.receiptLines({ householdId: "c_pisokb", expenseId: "e_ticket" });
       await valid(contract.expenses.expenses.receiptLines, lines);
 
-      const balances = await ana.expenses.balances.get({ householdId: "c_piso" });
+      // El ticket migrado se lee y se descarga como uno subido desde la aplicación (07, apartado 6).
+      const withReceipt = await ana.expenses.expenses.get({ householdId: "c_pisokb", expenseId: "e_alq2" });
+      await valid(contract.expenses.expenses.get, withReceipt);
+      expect(withReceipt.receiptAttachmentId).toBe(receiptAttachmentId(RECEIPT_JPEG, "c_pisokb"));
+      const listed = await ana.core.attachments.list({ householdId: "c_pisokb", refModule: "expenses", refType: "expense", refId: "e_alq2", role: "receipt" });
+      await valid(contract.core.attachments.list, listed);
+      expect(listed.items).toEqual([expect.objectContaining({ id: withReceipt.receiptAttachmentId, mimeType: "image/webp", hasThumb: true, width: 2560 })]);
+      const cookie = (await signIn("ana@example.test")).cookie;
+      for (const variant of ["original", "thumb"]) {
+        const response = await app.request(`/api/v1/households/c_pisokb/attachments/${withReceipt.receiptAttachmentId}/content?variant=${variant}`, { headers: { cookie, origin: ORIGIN } });
+        expect(response.status, variant).toBe(200);
+        expect(response.headers.get("content-type")).toBe("image/webp");
+        const bytes = new Uint8Array(await response.arrayBuffer());
+        expect(String.fromCharCode(...bytes.slice(8, 12))).toBe("WEBP");
+      }
+
+      const balances = await ana.expenses.balances.get({ householdId: "c_pisokb" });
       await valid(contract.expenses.balances.get, balances);
       const byMember = Object.fromEntries(balances.members.map((member) => [member.memberId, member.balanceCents]));
-      for (const row of firstReport.balances.filter((item) => item.householdId === "c_piso")) expect(byMember[row.memberId] ?? 0, row.memberId).toBe(row.sourceFormula);
+      for (const row of firstReport.balances.filter((item) => item.householdId === "c_pisokb")) expect(byMember[row.memberId] ?? 0, row.memberId).toBe(row.sourceFormula);
 
       const pareja = await ana.expenses.balances.get({ householdId: "c_pareja" });
       expect(pareja.members.reduce((total, member) => total + member.balanceCents, 0)).toBe(0);
 
-      const activity = await ana.core.activity.list({ householdId: "c_piso" });
+      const activity = await ana.core.activity.list({ householdId: "c_pisokb" });
       await valid(contract.core.activity.list, activity);
       expect(activity.items.map((entry) => [entry.actorKind, entry.summary])).toEqual([["system", "Datos importados desde killbill"]]);
 
-      const list = await ana.lists.lists.get({ householdId: "c_piso", listId: "sl_compra" });
+      const list = await ana.lists.lists.get({ householdId: "c_pisokb", listId: "sl_compra" });
       await valid(contract.lists.lists.get, list);
       expect(list.items).toHaveLength(10);
 
@@ -383,15 +482,15 @@ describe.skipIf(!mysqlAvailable())("import-killbill: MySQL de killbill → Postg
 
     it("RF-GAS-59 CA4: editar el importe de un ticket migrado solo reparte la diferencia, sea ITEMIZED o haya pasado a CUSTOM", async () => {
       const ana = clientFor((await signIn("ana@example.test")).cookie);
-      const balances = async () => Object.fromEntries((await ana.expenses.balances.get({ householdId: "c_piso" })).members.map((member) => [member.memberId, member.balanceCents]));
+      const balances = async () => Object.fromEntries((await ana.expenses.balances.get({ householdId: "c_pisokb" })).members.map((member) => [member.memberId, member.balanceCents]));
       const parts = (expense: { splits: Array<{ memberId: string; amountCents: number | null }> }) => Object.fromEntries(expense.splits.map((part) => [part.memberId, part.amountCents]));
 
       // Partes de killbill que el reparto por líneas de fogarr NO da (350 / 1050): CUSTOM.
-      const migrated = await ana.expenses.expenses.get({ householdId: "c_piso", expenseId: "e_ticket_kb" });
+      const migrated = await ana.expenses.expenses.get({ householdId: "c_pisokb", expenseId: "e_ticket_kb" });
       expect(migrated.splitStrategy).toBe("CUSTOM");
       expect(parts(migrated)).toEqual({ mp_carl: 400, mp_dani: 1000 });
       const before = await balances();
-      const edited = await ana.expenses.expenses.update({ householdId: "c_piso", expenseId: "e_ticket_kb", amountCents: 1401 });
+      const edited = await ana.expenses.expenses.update({ householdId: "c_pisokb", expenseId: "e_ticket_kb", amountCents: 1401 });
       await valid(contract.expenses.expenses.update, edited);
       expect(edited.splitStrategy).toBe("CUSTOM");
       expect(parts(edited)).toEqual({ mp_carl: 400, mp_dani: 1001 });
@@ -401,7 +500,7 @@ describe.skipIf(!mysqlAvailable())("import-killbill: MySQL de killbill → Postg
       expect(Object.values(after).reduce((total, cents) => total + cents, 0)).toBe(0);
 
       // El ticket que sí cuadra sigue ITEMIZED y se recalcula desde sus líneas sin saltos.
-      const itemized = await ana.expenses.expenses.update({ householdId: "c_piso", expenseId: "e_ticket", amountCents: 2501 });
+      const itemized = await ana.expenses.expenses.update({ householdId: "c_pisokb", expenseId: "e_ticket", amountCents: 2501 });
       expect(itemized.splitStrategy).toBe("ITEMIZED");
       expect(parts(itemized)).toEqual({ mp_carl: 200, mp_dani: 2301 });
       const last = await balances();

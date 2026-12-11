@@ -1,9 +1,9 @@
 // `fogarr import-killbill`: migración única desde killbill.
-// Especificación: docs/spec/07-migracion-desde-killbill.md. Implementa las fases 0 a 5 y 7;
-// la fase 6 (ficheros) solo analiza en esta versión (véase `PENDING_PHASES` en `run.ts`).
+// Especificación: docs/spec/07-migracion-desde-killbill.md. Implementa las fases 0 a 7; lo
+// que falta está en `PENDING_PHASES` (`run.ts`).
 import { readFileSync } from "node:fs";
 import { defaultEnabledModules } from "@fogarr/core/kernel";
-import { SERVER_VERSION } from "@/core/config";
+import { getDataDir, SERVER_VERSION } from "@/core/config";
 import { registry } from "@/modules/registry";
 import { OptionsError, parseImportOptions, USAGE } from "./options";
 import { consoleSummary, redact, writeReport } from "./report";
@@ -43,6 +43,7 @@ export async function importKillbillCommand(argv: string[]): Promise<ExitCode> {
   // Los adaptadores se cargan aquí para que las pruebas unitarias no necesiten mysql2 ni base de datos.
   const { createMysqlSource, MissingDriverError } = await import("./source");
   const { createPostgresTarget } = await import("./target");
+  const { createReceiptTarget } = await import("./receipts");
   let source = noSource;
   let url = "";
   try {
@@ -54,6 +55,8 @@ export async function importKillbillCommand(argv: string[]): Promise<ExitCode> {
     const report = await runImport(options, {
       source,
       target: createPostgresTarget(),
+      // Los adjuntos van al mismo almacén que usa el servidor: `${FOGARR_DATA_DIR}/attachments`.
+      receipts: createReceiptTarget(getDataDir()),
       modulesFor: (type) => defaultEnabledModules(descriptors, type as never),
       fogarrVersion: SERVER_VERSION,
     });

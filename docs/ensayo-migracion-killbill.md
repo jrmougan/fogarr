@@ -95,17 +95,22 @@ Repite la simulación hasta que salga limpia.
 
 ## 5. Importación de ensayo y revisión
 
-Repite la orden sin `--dry-run` y con `--skip-uploads`, porque la copia de los tickets aún
-no existe. Con `--uploads`, la orden escribe la base de datos y termina con el código `4`.
-Relanzarla no duplica nada: el informe dirá «0 creadas».
+Repite la orden sin `--dry-run`, con `FOGARR_DATA_DIR` apuntando a una carpeta de ensayo
+(por ejemplo `~/ensayo-kb/data`). Tras el `COMMIT`, la fase 6 copia cada ticket a un adjunto
+WebP con miniatura en `${FOGARR_DATA_DIR}/attachments` y comprueba V-6. Los tickets que no se
+pueden descodificar salen como `A-RECEIPT-TYPE`. Si una copia falla por un error de disco, la
+orden termina con el código `4`: relánzala tal cual y continúa donde se quedó. Relanzarla no
+duplica nada: el informe dirá «0 creadas» y «copiados ahora: 0». Con `--skip-uploads` solo
+se importa la base de datos.
 
 Arranca un servidor contra esa base de datos (`pnpm build && pnpm start`, con
-`FOGARR_URL=http://localhost:3000`, `FOGARR_SECRET` y `FOGARR_DATA_DIR` de ensayo). Revisa en
+`FOGARR_URL=http://localhost:3000`, `FOGARR_SECRET` y el mismo `FOGARR_DATA_DIR`). Revisa en
 la web, desde el ordenador y desde el navegador del móvil:
 
 - que cada persona entra con **su contraseña de killbill**;
 - los saldos de cada hogar contra la pantalla de killbill;
 - el historial de gastos, las liquidaciones, las listas y los pasillos;
+- que los gastos con ticket enseñan su foto (y las instancias de una serie, la misma);
 - que los espacios efímeros aparecen como grupos archivados.
 
 No uses `--finalize` en un ensayo.

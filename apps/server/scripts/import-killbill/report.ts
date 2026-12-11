@@ -95,8 +95,18 @@ export function renderReportMarkdown(report: ImportReport): string {
     lines.push(
       `- Gastos con ticket: ${f.referenced} · URL no válida: ${f.invalidUrl} · ausentes: ${f.missing} · tipo no admitido: ${f.unsupportedType}`,
       `- Ficheros distintos encontrados: ${f.found} (${f.bytesReferenced} bytes) · huérfanos: ${f.orphans} (${f.bytesOrphans} bytes)`,
-      `- Migrados: ${f.migrated} (la copia al servicio de adjuntos está pendiente en esta versión)`,
+      `- Adjuntos migrados: ${f.migrated}`,
     );
+  }
+  const copy = report.receiptCopy;
+  if (copy) {
+    lines.push(
+      `- Fase 6: ${copy.attachments} adjuntos · copiados ahora: ${copy.copied} · ya estaban: ${copy.skipped} · enlaces nuevos: ${copy.linksCreated} · gastos con ticket fijado: ${copy.pointersSet} · bytes almacenados (WebP): ${copy.bytesStored}`,
+    );
+    for (const item of copy.rejected) lines.push(`- Rechazado por la canalización (${item.reason}): ${cell(item.fileName)} en ${item.householdId}`);
+    for (const item of copy.failed) lines.push(`- NO copiado (${cell(item.error)}): ${cell(item.fileName)} en ${item.householdId}; relanza para reintentarlo`);
+  } else if (report.mode === "import" && report.committed) {
+    lines.push("- Fase 6 no ejecutada (--skip-uploads): los gastos quedan sin ticket.");
   }
 
   // 7. Usuarios.
@@ -151,6 +161,7 @@ export function consoleSummary(report: ImportReport): string[] {
     const updated = Object.values(report.load.tables).reduce((total, load) => total + load.updated, 0);
     lines.push(`${created} filas creadas, ${updated} actualizadas${report.mode === "dry-run" ? " (simulación: revertidas)" : ""}`);
   }
+  if (report.receiptCopy) lines.push(`Tickets: ${report.receiptCopy.copied} copiados, ${report.receiptCopy.skipped} ya estaban, ${report.receiptCopy.rejected.length} rechazados, ${report.receiptCopy.failed.length} con error`);
   if (report.verification) lines.push(`Verificación: ${report.verification.checks.map((check) => `${check.code} ${check.ok ? "ok" : "FALLA"}`).join(" · ")}`);
   return lines;
 }

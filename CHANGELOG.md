@@ -12,6 +12,13 @@ sección **Migración**.
 
 ### Añadido
 
+- `fogarr import-killbill` copia ya las fotos de los tickets: cada una pasa por la misma
+  normalización que una subida (WebP, sin metadatos y con miniatura) y queda unida a su
+  gasto; las instancias de una serie comparten la foto. Relanzar no duplica nada y completa
+  lo que faltase; si una copia falla por un error de disco, la orden termina con el código 4
+  y basta con relanzarla. Antes de escribir comprueba que en `FOGARR_DATA_DIR` hay al menos
+  1,5 veces el tamaño de los tickets (`B-DISK-SPACE`).
+
 - El ticket fotografiado sin cobertura (o cuando el servidor no responde aunque el móvil diga
   que hay red) se lee solo al volver la conexión: si el servidor
   tiene la lectura de tickets configurada, la lee en segundo plano y te avisa con «Ticket

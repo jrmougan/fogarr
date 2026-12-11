@@ -20,6 +20,14 @@ export {
 export { attachmentsConfig, configureAttachments, type AttachmentsConfig } from "./config";
 export { contentDisposition, contentHeaders } from "./disposition";
 export { CORE_ATTACHABLE_ENTITIES } from "./entities";
+export {
+  importedImageIntact,
+  ImportedImageRejectedError,
+  recordImportedAttachment,
+  storeImportedImage,
+  type ImportedAttachmentRow,
+  type StoredImportedImage,
+} from "./import";
 export { MAX_INPUT_PIXELS } from "./normalize";
 export {
   attachmentsPurgeJob,

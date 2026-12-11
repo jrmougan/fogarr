@@ -11,8 +11,14 @@
 // categoría, uno cuyo `splitStrategy` contradice sus partes, etiquetas que solo difieren en
 // mayúsculas (personales repetidas, y una personal usada en un hogar compartido que ya tiene
 // otra con el mismo nombre normalizado), una serie mensual con plantilla
-// desigual, presupuestos de varios meses de una categoría y una lista con las nueve claves
-// de pasillo.
+// desigual (cuyas dos instancias comparten la foto del ticket), presupuestos de varios meses
+// de una categoría, una lista con las nueve claves de pasillo y, para la fase 6, un ticket
+// PNG presente y otro que no se puede descodificar.
+
+/** Ficheros de tickets que la prueba de integración escribe en la copia de `uploads` (fase 6). */
+export const RECEIPT_JPEG = "7b0c2f4e-1a2b-4c3d-8e9f-0a1b2c3d4e5f.jpg";
+export const RECEIPT_PNG = "9d8c7b6a-5f4e-4d3c-8b2a-1f0e9d8c7b6a.png";
+export const RECEIPT_BROKEN = "0f1e2d3c-4b5a-4968-8776-655443322110.jpg";
 
 /** Contraseña inventada de todos los usuarios de prueba con cuenta. */
 export const TEST_PASSWORD = "prueba-killbill-2026";
@@ -90,17 +96,17 @@ export function baseDataset(): RawDataset {
     ],
     Couple: [
       { id: "c_pareja", name: "Casa", code: "codigo-1", createdAt: t("2025-02-01 10:00:00"), archivedAt: null, createdById: "u_ana", expiresAt: null, status: "ACTIVE", type: "COUPLE" },
-      { id: "c_piso", name: "Piso compartido", code: "codigo-2", createdAt: t("2025-03-01 10:00:00"), archivedAt: null, createdById: "u_carl", expiresAt: null, status: "ACTIVE", type: "GROUP" },
+      { id: "c_pisokb", name: "Piso compartido", code: "codigo-2", createdAt: t("2025-03-01 10:00:00"), archivedAt: null, createdById: "u_carl", expiresAt: null, status: "ACTIVE", type: "GROUP" },
       { id: "c_viaje", name: null, code: "codigo-3", createdAt: t("2026-06-01 10:00:00"), archivedAt: null, createdById: "u_carl", expiresAt: t("2026-08-01 00:00:00"), status: "ACTIVE", type: "EPHEMERAL" },
     ],
     Membership: [
       // Mismo `joinedAt`; `mb_2` (Ana) ordena DESPUÉS de `mb_1` (Bea) por id, pero ANTES por userId.
       membership("mb_2", "c_pareja", "u_ana", "OWNER", "2025-02-01 10:00:00"),
       membership("mb_1", "c_pareja", "u_bea", "MEMBER", "2025-02-01 10:00:00"),
-      membership("mp_ana", "c_piso", "u_ana", "ADMIN", "2025-03-01 10:00:00"),
-      membership("mp_carl", "c_piso", "u_carl", "OWNER", "2025-03-02 10:00:00"),
-      membership("mp_dani", "c_piso", "u_dani", "MEMBER", "2025-03-03 10:00:00"),
-      membership("mp_fran", "c_piso", "u_fran", "MEMBER", "2025-03-04 10:00:00", { status: "LEFT", leftAt: t("2025-09-01 10:00:00") }),
+      membership("mp_ana", "c_pisokb", "u_ana", "ADMIN", "2025-03-01 10:00:00"),
+      membership("mp_carl", "c_pisokb", "u_carl", "OWNER", "2025-03-02 10:00:00"),
+      membership("mp_dani", "c_pisokb", "u_dani", "MEMBER", "2025-03-03 10:00:00"),
+      membership("mp_fran", "c_pisokb", "u_fran", "MEMBER", "2025-03-04 10:00:00", { status: "LEFT", leftAt: t("2025-09-01 10:00:00") }),
       membership("mv_carl", "c_viaje", "u_carl", "OWNER", "2026-06-01 10:00:00"),
       membership("mv_gina", "c_viaje", "u_gina", "GUEST", "2026-06-02 10:00:00"),
     ],
@@ -109,7 +115,7 @@ export function baseDataset(): RawDataset {
       category("kc_other", "other", "Otros", "📦", "Package", "#9ca3af", { isSystem: 1 }),
       category("kc_hobby", "hobbies", "Aficiones", "🎸", "Music", "#8b5cf6", { ownerId: "u_ana" }),
       // Icono y color fuera de los registros de fogarr: A-CATEGORY-STYLE.
-      category("kc_clean", "limpieza", "Limpieza", "🧹", "Brush", "#123456", { groupId: "c_piso" }),
+      category("kc_clean", "limpieza", "Limpieza", "🧹", "Brush", "#123456", { groupId: "c_pisokb" }),
     ],
     Expense: [
       // Antiguo, sin partes e impar: se materializa a partes iguales (501 / 500).
@@ -119,18 +125,21 @@ export function baseDataset(): RawDataset {
       // Sin categoría; 23:30 UTC = día siguiente en Madrid.
       expense("e_nocat", 1500, "u_ana", "c_pareja", "2025-04-30 23:30:00", { categoryId: null }),
       // `splitStrategy` EQUAL que contradice sus partes (700 / 300): A-STRATEGY-CHANGED.
-      expense("e_strategy", 1000, "u_ana", "c_pareja", "2025-05-05 12:00:00"),
-      expense("e_odd", 1000, "u_carl", "c_piso", "2025-04-01 12:00:00"),
+      // Su foto empieza como un JPEG pero no se puede descodificar: A-RECEIPT-TYPE en la fase 6.
+      expense("e_strategy", 1000, "u_ana", "c_pareja", "2025-05-05 12:00:00", { receiptUrl: `/uploads/${RECEIPT_BROKEN}` }),
+      expense("e_odd", 1000, "u_carl", "c_pisokb", "2025-04-01 12:00:00"),
       // Pagado por un miembro que después se fue (LEFT).
-      expense("e_fran", 4000, "u_fran", "c_piso", "2025-05-01 12:00:00", { categoryId: "kc_clean" }),
+      expense("e_fran", 4000, "u_fran", "c_pisokb", "2025-05-01 12:00:00", { categoryId: "kc_clean" }),
       // Ticket por líneas con descuento negativo y fichero ausente.
-      expense("e_ticket", 2500, "u_ana", "c_piso", "2026-02-01 12:00:00", { splitStrategy: "ITEMIZED", receiptUrl: "/uploads/no-existe.jpg" }),
+      expense("e_ticket", 2500, "u_ana", "c_pisokb", "2026-02-01 12:00:00", { splitStrategy: "ITEMIZED", receiptUrl: "/uploads/no-existe.jpg" }),
       // Ticket por líneas cuyas partes (400 / 1000) NO salen del reparto por líneas de fogarr
       // (300 de Carlos y 900 de Dani más 200 sin desglosar → 350 / 1050): A-ITEMIZED-AS-CUSTOM.
-      expense("e_ticket_kb", 1400, "u_carl", "c_piso", "2026-03-01 12:00:00", { splitStrategy: "ITEMIZED" }),
-      // Serie mensual con plantilla desigual y una instancia posterior.
-      expense("e_alq", 1000, "u_carl", "c_piso", "2026-11-01 12:00:00", { splitStrategy: "CUSTOM", seriesId: "rs_alq", description: "Alquiler trastero" }),
-      expense("e_alq2", 1000, "u_carl", "c_piso", "2026-12-01 12:00:00", { splitStrategy: "CUSTOM", seriesId: "rs_alq", description: "Alquiler trastero" }),
+      // Su foto es un PNG que sí está (fase 6: se copia como WebP con miniatura).
+      expense("e_ticket_kb", 1400, "u_carl", "c_pisokb", "2026-03-01 12:00:00", { splitStrategy: "ITEMIZED", receiptUrl: `/uploads/${RECEIPT_PNG}` }),
+      // Serie mensual con plantilla desigual y una instancia posterior. Las dos comparten la
+      // foto del contrato (killbill copia `receiptUrl` a cada instancia): un adjunto y dos enlaces.
+      expense("e_alq", 1000, "u_carl", "c_pisokb", "2026-11-01 12:00:00", { splitStrategy: "CUSTOM", seriesId: "rs_alq", description: "Alquiler trastero", receiptUrl: `/uploads/${RECEIPT_JPEG}` }),
+      expense("e_alq2", 1000, "u_carl", "c_pisokb", "2026-12-01 12:00:00", { splitStrategy: "CUSTOM", seriesId: "rs_alq", description: "Alquiler trastero", receiptUrl: `/uploads/${RECEIPT_JPEG}` }),
       expense("e_viaje", 3000, "u_gina", "c_viaje", "2026-06-10 12:00:00", { ownerId: "u_carl", createdById: "u_carl" }),
       // Personales de Ana: uno con etiquetas y huella; otro pagado por otra persona (A-PERSONAL-PAYER).
       expense("e_pers1", 900, "u_ana", null, "2026-01-15 12:00:00", { importFingerprint: FINGERPRINT, splitStrategy: null }),
@@ -176,7 +185,7 @@ export function baseDataset(): RawDataset {
       { id: "st_conf", date: t("2025-06-02 12:00:00"), fromUserId: "u_bea", toUserId: "u_ana", amount: 300, status: "CONFIRMED", method: "CASH", coupleId: "c_pareja", createdAt: t("2025-06-02 12:00:00"), updatedAt: t("2025-06-03 12:00:00"), currency: "EUR", minorUnit: 2 },
       { id: "st_rej", date: t("2025-06-04 12:00:00"), fromUserId: "u_ana", toUserId: "u_bea", amount: 200, status: "REJECTED", method: "TRANSFER", coupleId: "c_pareja", createdAt: t("2025-06-04 12:00:00"), updatedAt: t("2025-06-05 12:00:00"), currency: "EUR", minorUnit: 2 },
       { id: "st_zero", date: t("2025-06-06 12:00:00"), fromUserId: "u_bea", toUserId: "u_ana", amount: 0, status: "CONFIRMED", method: "CASH", coupleId: "c_pareja", createdAt: t("2025-06-06 12:00:00"), updatedAt: t("2025-06-06 12:00:00"), currency: "EUR", minorUnit: 2 },
-      { id: "st_piso", date: t("2025-10-01 12:00:00"), fromUserId: "u_dani", toUserId: "u_fran", amount: 1000, status: "CONFIRMED", method: "BIZUM", coupleId: "c_piso", createdAt: t("2025-10-01 12:00:00"), updatedAt: t("2025-10-01 12:00:00"), currency: "EUR", minorUnit: 2 },
+      { id: "st_piso", date: t("2025-10-01 12:00:00"), fromUserId: "u_dani", toUserId: "u_fran", amount: 1000, status: "CONFIRMED", method: "BIZUM", coupleId: "c_pisokb", createdAt: t("2025-10-01 12:00:00"), updatedAt: t("2025-10-01 12:00:00"), currency: "EUR", minorUnit: 2 },
     ],
     Budget: [
       { id: "b_oct", amount: 30000, coupleId: "c_pareja", ownerId: null, createdAt: t("2026-10-01 08:00:00"), updatedAt: t("2026-10-01 08:00:00"), currency: "EUR", minorUnit: 2, categoryId: "kc_food", periodStart: t("2026-10-01 00:00:00"), periodEnd: t("2026-10-31 23:59:59"), periodType: "MONTH" },
@@ -185,7 +194,7 @@ export function baseDataset(): RawDataset {
       { id: "b_week", amount: 5000, coupleId: null, ownerId: "u_ana", createdAt: t("2026-12-01 08:00:00"), updatedAt: t("2026-12-01 08:00:00"), currency: "EUR", minorUnit: 2, categoryId: "kc_hobby", periodStart: t("2026-12-01 00:00:00"), periodEnd: null, periodType: "WEEK" },
     ],
     RecurringSeries: [
-      { id: "rs_alq", description: "Alquiler trastero", amount: 1000, categoryId: "kc_food", visibility: "SHARED", splitStrategy: "CUSTOM", notes: null, interval: "monthly", nextRunDate: t("2027-01-01 12:00:00"), coupleId: "c_piso", ownerId: "u_carl", paidById: "u_carl", currency: "EUR", minorUnit: 2, createdAt: t("2026-11-01 12:00:00"), updatedAt: t("2026-12-01 12:00:00"), isActive: 1, templateId: "e_alq" },
+      { id: "rs_alq", description: "Alquiler trastero", amount: 1000, categoryId: "kc_food", visibility: "SHARED", splitStrategy: "CUSTOM", notes: null, interval: "monthly", nextRunDate: t("2027-01-01 12:00:00"), coupleId: "c_pisokb", ownerId: "u_carl", paidById: "u_carl", currency: "EUR", minorUnit: 2, createdAt: t("2026-11-01 12:00:00"), updatedAt: t("2026-12-01 12:00:00"), isActive: 1, templateId: "e_alq" },
     ],
     Tag: [
       { id: "tg_cafe1", name: "Café", color: "#8b5cf6", coupleId: "c_pareja", createdAt: t("2025-02-02 10:00:00"), updatedAt: t("2025-02-02 10:00:00"), ownerId: null },
@@ -202,7 +211,7 @@ export function baseDataset(): RawDataset {
       { expenseId: "e_pers1", tagId: "tg_viaje2" },
     ],
     ShoppingList: [
-      { id: "sl_compra", name: "Compra semanal", description: null, sortOrder: 0, groupId: "c_piso", ownerId: null, createdById: "u_carl", createdAt: t("2026-03-01 10:00:00"), updatedAt: t("2026-03-01 10:00:00") },
+      { id: "sl_compra", name: "Compra semanal", description: null, sortOrder: 0, groupId: "c_pisokb", ownerId: null, createdById: "u_carl", createdAt: t("2026-03-01 10:00:00"), updatedAt: t("2026-03-01 10:00:00") },
       { id: "sl_ana", name: "Mis cosas", description: "Personal", sortOrder: 1, groupId: null, ownerId: "u_ana", createdById: "u_ana", createdAt: t("2026-03-01 10:00:00"), updatedAt: t("2026-03-01 10:00:00") },
     ],
     ShoppingListItem: [
