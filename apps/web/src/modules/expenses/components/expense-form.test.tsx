@@ -207,6 +207,54 @@ describe("formulario web de un gasto", () => {
     expect(typeof created[0]?.body["id"]).toBe("string");
   });
 
+  it("RF-GAS-18 CA4: incluir al miembro sin cuenta avisa sin bloquear; «por pesos entre los adultos» lo saca y reparte con los pesos del perfil", async () => {
+    const user = userEvent.setup();
+    const { writes, onSaved } = await openForm();
+    await user.type(screen.getByLabelText("Descripción"), "Cine");
+    await user.type(amountField(), "9");
+    expect(screen.queryByTestId("split-accountless-hint")).toBeNull();
+
+    await user.click(within(row("Ciro")).getByRole("checkbox"));
+    const hint = screen.getByTestId("split-accountless-hint");
+    expect(hint.textContent).toMatch(/Ciro no tiene cuenta/);
+    // El aviso no bloquea: se puede guardar con Ciro dentro.
+    expect((saveButton() as HTMLButtonElement).disabled).toBe(false);
+
+    await user.click(within(hint).getByRole("button", { name: "Repartir por pesos entre los adultos" }));
+    expect(screen.queryByTestId("split-accountless-hint")).toBeNull();
+    expect((screen.getByLabelText("Cómo se reparte") as HTMLSelectElement).value).toBe("SHARES");
+    expect((within(row("Ciro")).getByRole("checkbox") as HTMLInputElement).checked).toBe(false);
+    expect(valueOf(screen.getByLabelText("Peso de Ana"))).toBe("1");
+    expect([partOf("Ana"), partOf("Bea"), partOf("Ciro")]).toEqual([expect.stringMatching(/4,50/), expect.stringMatching(/4,50/), "—"]);
+
+    await user.click(saveButton());
+    await waitFor(() => expect(onSaved).toHaveBeenCalled());
+    expect(writes.find((write) => write.method === "POST")?.body).toMatchObject({
+      split: { strategy: "SHARES", participants: [{ memberId: "m-ana", value: 1 }, { memberId: "m-bea", value: 1 }] },
+    });
+  });
+
+  it("RF-GAS-18 CA4: «Quitar a Ciro» conserva la estrategia; el aviso se puede ignorar y guardar con él", async () => {
+    const user = userEvent.setup();
+    const { writes, onSaved } = await openForm();
+    await user.type(screen.getByLabelText("Descripción"), "Merienda");
+    await user.type(amountField(), "6");
+    await user.click(within(row("Ciro")).getByRole("checkbox"));
+    await user.click(within(screen.getByTestId("split-accountless-hint")).getByRole("button", { name: "Quitar a Ciro" }));
+    expect((screen.getByLabelText("Cómo se reparte") as HTMLSelectElement).value).toBe("EQUAL");
+    expect((within(row("Ciro")).getByRole("checkbox") as HTMLInputElement).checked).toBe(false);
+    expect(screen.queryByTestId("split-accountless-hint")).toBeNull();
+
+    // Volver a incluirlo y guardar sin hacer caso del aviso.
+    await user.click(within(row("Ciro")).getByRole("checkbox"));
+    expect(screen.getByTestId("split-accountless-hint")).toBeTruthy();
+    await user.click(saveButton());
+    await waitFor(() => expect(onSaved).toHaveBeenCalled());
+    expect(writes.find((write) => write.method === "POST")?.body).toMatchObject({
+      split: { strategy: "EQUAL", participants: [{ memberId: "m-ana" }, { memberId: "m-bea" }, { memberId: "m-ciro" }] },
+    });
+  });
+
   it("RF-GAS-14, RF-GAS-12: «Pesos» reparte en vivo según el peso; «Importes» que no suman dicen cuánto falta o sobra", async () => {
     const user = userEvent.setup();
     const { writes, onSaved } = await openForm();

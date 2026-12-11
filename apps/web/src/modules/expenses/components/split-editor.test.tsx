@@ -86,6 +86,22 @@ describe("useSplitEditor con el desglose del ticket", () => {
     expect(assigneesOf(hooks().review)).toEqual([[], [], ["c"]]);
   });
 
+  it("RF-GAS-18 CA4: «por pesos entre los adultos» y «quitar» sacan al miembro sin cuenta también de las líneas", async () => {
+    // «c» hace de miembro sin cuenta con una línea compartida con «b».
+    const { hooks } = await mount({ strategy: "ITEMIZED", participants: ["a", "b", "c"], values: {} });
+    act(() => hooks().editor.exclude(["c"]));
+    expect(hooks().editor.draft).toMatchObject({ strategy: "ITEMIZED", participants: ["a", "b"] });
+    expect(assigneesOf(hooks().review)).toEqual([[], ["b"], ["b"]]);
+    expect(hooks().editor.preview.error).toBeNull();
+
+    const second = await mount({ strategy: "EQUAL", participants: ["a", "b", "c"], values: {} });
+    act(() => second.hooks().editor.shareAmong(["a", "b"]));
+    expect(second.hooks().editor.draft).toEqual({ strategy: "SHARES", participants: ["a", "b"], values: { a: "1", b: "1" } });
+    expect(assigneesOf(second.hooks().review)).toEqual([[], ["b"], ["b"]]);
+    expect(second.hooks().editor.preview.parts?.map((part) => part.amountCents)).toEqual([1496, 1496]);
+    expect(second.requests).toEqual([]);
+  });
+
   it("RF-GAS-26 CA4: cambiar solo un valor tecleado no toca las líneas", async () => {
     const { hooks } = await mount({ strategy: "CUSTOM", participants: ["a", "b", "c"], values: {} });
     act(() => hooks().editor.setValue("a", "29,92"));

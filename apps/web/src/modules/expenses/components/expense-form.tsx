@@ -15,7 +15,7 @@ import { DEFAULT_CATEGORY_KEY } from "@fogarr/module-expenses/domain/categories"
 import { checkExpenseDraft, DESCRIPTION_MAX, expenseCreateInput, expenseUpdateInput, NOTES_MAX } from "@fogarr/module-expenses/domain/expense-draft";
 import { latestExpenseDate } from "@fogarr/module-expenses/domain/policy";
 import { followsLinesAtStart, receiptSubmission } from "@fogarr/module-expenses/domain/receipt-draft";
-import { defaultDraft, draftFromSplits, formatAmountInput, type SplitDraft } from "@fogarr/module-expenses/domain/split-draft";
+import { accountlessHint, defaultDraft, draftFromSplits, formatAmountInput, type SplitDraft } from "@fogarr/module-expenses/domain/split-draft";
 import { recalculateExpenseSplit } from "@fogarr/module-expenses/domain/receipt";
 import { SplitError, type SplitPart, type SplitProfile } from "@fogarr/module-expenses/domain/splits";
 import { EXPENSE_RECURRING_UNITS, type ExpenseRecurringUnit } from "@fogarr/module-expenses/domain/recurring";
@@ -226,6 +226,16 @@ function LoadedForm({ household, expense: openedExpense, onSaved, onCancel, onRe
   // Quienes participan en el gasto: a ellos, y solo a ellos, se les asignan líneas (RF-GAS-26 CA4).
   const participantIds = expense && !splitTouched ? expense.splits.map((split) => split.memberId) : draft.participants;
   const participants = allowedMembers.filter((member) => participantIds.includes(member.id));
+  // Participa alguien sin cuenta (un niño, sin tutores en el MVP): se desaconseja y se propone
+  // repartir por pesos entre los adultos o quitarlo, sin bloquear el guardado (RF-GAS-18 CA4).
+  const hint = personal
+    ? null
+    : accountlessHint(
+        participantIds,
+        allowedMembers.map((member) => ({ id: member.id, hasAccount: member.hasAccount, active: member.status === "ACTIVE" })),
+        parts,
+      );
+  const nameList = (ids: readonly string[]) => ids.map((id) => allowedMembers.find((member) => member.id === id)?.displayName ?? "").join(", ");
   const strategies: InputSplitStrategy[] = hasLines || draft.strategy === "ITEMIZED" ? [...SUPPORTED_SPLIT_STRATEGIES, "ITEMIZED"] : [...SUPPORTED_SPLIT_STRATEGIES];
   const linesValid = review.summary.inputs !== null;
   // Qué reparto se envía, con las mismas reglas que la aplicación: en el hogar personal, ninguno
@@ -456,6 +466,35 @@ function LoadedForm({ household, expense: openedExpense, onSaved, onCancel, onRe
             );
           })}
         </ul>
+        {hint ? (
+          <div role="note" className="flex flex-col gap-2 rounded-card border border-primary p-3" data-testid="split-accountless-hint">
+            <p className="text-sm">{t("expenses.form.accountlessHint", { count: hint.accountless.length, names: nameList(hint.accountless) })}</p>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                variant="secondary"
+                data-testid="split-accountless-shares"
+                onClick={() => {
+                  touch();
+                  editor.shareAmong(hint.adults);
+                }}
+              >
+                {t("expenses.form.accountlessShares")}
+              </Button>
+              {hint.canExclude ? (
+                <Button
+                  variant="secondary"
+                  data-testid="split-accountless-exclude"
+                  onClick={() => {
+                    touch();
+                    editor.exclude(hint.accountless);
+                  }}
+                >
+                  {t("expenses.form.accountlessExclude", { names: nameList(hint.accountless) })}
+                </Button>
+              ) : null}
+            </div>
+          </div>
+        ) : null}
         {remaining ? (
           <p aria-live="polite" className="text-sm text-danger" data-testid="split-remaining">
             {remaining}

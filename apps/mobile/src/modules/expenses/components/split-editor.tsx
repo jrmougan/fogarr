@@ -4,7 +4,7 @@ import { MIN_TOUCH_TARGET } from "@fogarr/core/tokens";
 import type { SplitDraft } from "@fogarr/module-expenses/domain/split-draft";
 import type { SplitPart } from "@fogarr/module-expenses/domain/splits";
 import { SUPPORTED_SPLIT_STRATEGIES, type InputSplitStrategy } from "@fogarr/module-expenses/domain/types";
-import { Chip, Icon, Text, useTheme } from "@/ui";
+import { Button, Chip, Icon, Text, useTheme } from "@/ui";
 
 export interface SplitMember {
   id: string;
@@ -12,6 +12,19 @@ export interface SplitMember {
   label: string;
   /** Para el lector de pantalla del campo de valor. */
   name: string;
+}
+
+/**
+ * Aviso de que participa un miembro sin cuenta (RF-GAS-18 CA4): lo calcula `accountlessHint`
+ * del dominio; el editor solo lo pinta. Nunca bloquea el guardado.
+ */
+export interface AccountlessNotice {
+  message: string;
+  sharesLabel: string;
+  /** `null`: quitar a los miembros sin cuenta dejaría el reparto vacío. */
+  excludeLabel: string | null;
+  onShares(): void;
+  onExclude(): void;
 }
 
 interface SplitEditorProps {
@@ -27,6 +40,8 @@ interface SplitEditorProps {
   onStrategy(strategy: InputSplitStrategy): void;
   onToggle(memberId: string, included: boolean): void;
   onValue(memberId: string, text: string): void;
+  /** Aviso de miembros sin cuenta en el reparto, si lo hay. */
+  accountless?: AccountlessNotice | null;
 }
 
 /**
@@ -36,7 +51,7 @@ interface SplitEditorProps {
  * pinta lo calculan `previewSplit` y `useSplitEditor`. «Por líneas» se ofrece cuando hay
  * desglose del ticket: la parte de cada uno sale de sus líneas (RF-GAS-26).
  */
-export function SplitEditor({ members, draft, strategies = SUPPORTED_SPLIT_STRATEGIES, parts, message, money, onStrategy, onToggle, onValue }: SplitEditorProps) {
+export function SplitEditor({ members, draft, strategies = SUPPORTED_SPLIT_STRATEGIES, parts, message, money, onStrategy, onToggle, onValue, accountless = null }: SplitEditorProps) {
   const t = useTranslations();
   const { colors, radii, spacing, typography } = useTheme();
   const valued = draft.strategy === "CUSTOM" || draft.strategy === "PERCENT" || draft.strategy === "SHARES";
@@ -106,6 +121,17 @@ export function SplitEditor({ members, draft, strategies = SUPPORTED_SPLIT_STRAT
           </View>
         );
       })}
+      {accountless ? (
+        <View
+          accessibilityRole="summary"
+          style={{ gap: spacing.sm, borderWidth: 1, borderColor: colors.primary, borderRadius: radii.md, padding: spacing.md }}
+          testID="split-accountless-hint"
+        >
+          <Text>{accountless.message}</Text>
+          <Button label={accountless.sharesLabel} variant="secondary" onPress={accountless.onShares} testID="split-accountless-shares" />
+          {accountless.excludeLabel ? <Button label={accountless.excludeLabel} variant="secondary" onPress={accountless.onExclude} testID="split-accountless-exclude" /> : null}
+        </View>
+      ) : null}
       {message ? (
         <Text variant="danger" accessibilityLiveRegion="polite" testID="split-message">
           {message}

@@ -14,7 +14,7 @@ import { DEFAULT_CATEGORY_KEY } from "@fogarr/module-expenses/domain/categories"
 import { checkExpenseDraft, expenseCreateInput, expenseUpdateInput } from "@fogarr/module-expenses/domain/expense-draft";
 import { recalculateExpenseSplit } from "@fogarr/module-expenses/domain/receipt";
 import { followsLinesAtStart, receiptSubmission } from "@fogarr/module-expenses/domain/receipt-draft";
-import { defaultDraft, draftFromSplits, formatAmountInput, type SplitDraft } from "@fogarr/module-expenses/domain/split-draft";
+import { accountlessHint, defaultDraft, draftFromSplits, formatAmountInput, type SplitDraft } from "@fogarr/module-expenses/domain/split-draft";
 import { SplitError, type SplitPart } from "@fogarr/module-expenses/domain/splits";
 import { SUPPORTED_SPLIT_STRATEGIES, type Expense, type InputSplitStrategy, type ReceiptScan } from "@fogarr/module-expenses/domain/types";
 import type { UploadFile } from "@/core/attachments";
@@ -295,6 +295,16 @@ export function ExpenseForm({ householdId, data, expense: openedExpense, online,
     );
   }
 
+  // Participa alguien sin cuenta (un niño, sin tutores en el MVP): se desaconseja y se propone
+  // repartir por pesos entre los adultos o quitarlo, sin bloquear el guardado (RF-GAS-18 CA4).
+  const hint = personal
+    ? null
+    : accountlessHint(
+        participantIds,
+        allowedMembers.map((member) => ({ id: member.id, hasAccount: member.hasAccount, active: member.status === "ACTIVE" })),
+        parts,
+      );
+  const nameList = (ids: readonly string[]) => ids.map((id) => allowedMembers.find((member) => member.id === id)?.displayName ?? "").join(", ");
   const memberLabel = (member: (typeof data.members)[number]) =>
     member.status === "ACTIVE" ? (member.isSelf ? `${member.displayName} (${t("core.member.you")})` : member.displayName) : t("expenses.form.formerMember", { name: member.displayName });
 
@@ -416,6 +426,23 @@ export function ExpenseForm({ householdId, data, expense: openedExpense, online,
               touch();
               editor.setValue(memberId, text);
             }}
+            accountless={
+              hint
+                ? {
+                    message: t("expenses.form.accountlessHint", { count: hint.accountless.length, names: nameList(hint.accountless) }),
+                    sharesLabel: t("expenses.form.accountlessShares"),
+                    excludeLabel: hint.canExclude ? t("expenses.form.accountlessExclude", { names: nameList(hint.accountless) }) : null,
+                    onShares: () => {
+                      touch();
+                      editor.shareAmong(hint.adults);
+                    },
+                    onExclude: () => {
+                      touch();
+                      editor.exclude(hint.accountless);
+                    },
+                  }
+                : null
+            }
           />
         </Card>
       )}

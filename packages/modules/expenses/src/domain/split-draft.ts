@@ -1,4 +1,5 @@
 import { toCents } from "@fogarr/core/lib/money";
+import { DEFAULT_SHARES, warnsAsSplitParticipant } from "./policy";
 import { computeExpenseSplit, type ExpenseSplitInput, type ItemizedLine } from "./receipt";
 import { PERCENT_TOTAL, SplitError, type SplitErrorCode, type SplitPart, type SplitProfile } from "./splits";
 import type { InputSplitStrategy } from "./types";
@@ -166,4 +167,72 @@ export function toggleParticipant(draft: SplitDraft, memberId: string, included:
 /** Cambia lo tecleado para un miembro. */
 export function withValue(draft: SplitDraft, memberId: string, text: string): SplitDraft {
   return { ...draft, values: { ...draft.values, [memberId]: text } };
+}
+
+/** Lo que el editor necesita saber de un miembro para el aviso de miembros sin cuenta. */
+export interface SplitMemberInfo {
+  id: string;
+  hasAccount: boolean;
+  /** `false` si ya no está en el hogar; por defecto, activo. */
+  active?: boolean;
+}
+
+/**
+ * Aviso del editor de reparto cuando participa un miembro sin cuenta (RF-GAS-18 CA4, decisión
+ * D8): sin tutores (RF-GAS-19, v1) su parte queda como deuda suya. Lo que propone:
+ * repartir por pesos entre los adultos (`adults`) o quitar a los miembros sin cuenta
+ * (`canExclude`: solo si queda alguien con cuenta participando).
+ */
+export interface AccountlessHint {
+  /** Participantes sin cuenta con parte, en orden canónico. */
+  accountless: string[];
+  /**
+   * Miembros con cuenta entre los que repartir por pesos: los que ya participan o, si no
+   * participa ninguno, todos los activos con cuenta. En orden canónico.
+   */
+  adults: string[];
+  /** Quitar a los miembros sin cuenta deja al menos un participante. */
+  canExclude: boolean;
+}
+
+/**
+ * ¿Hay que avisar de que participa un miembro sin cuenta? Puro: la web y la aplicación lo
+ * llaman con los participantes efectivos y las partes que enseñan. Un miembro sin cuenta con
+ * parte 0 (importe 0 o sin líneas asignadas) no genera deuda y no avisa; sin partes calculadas
+ * (reparto aún no válido) cuenta con estar marcado. `null`: nada que avisar, o no hay ningún
+ * adulto entre quien repartir. Nunca bloquea el guardado.
+ */
+export function accountlessHint(participants: readonly string[], members: readonly SplitMemberInfo[], parts: readonly SplitPart[] | null): AccountlessHint | null {
+  const taking = (memberId: string) => {
+    if (!participants.includes(memberId)) return false;
+    if (!parts) return true;
+    return (parts.find((part) => part.memberId === memberId)?.amountCents ?? 0) > 0;
+  };
+  const accountless = members.filter((member) => warnsAsSplitParticipant(member) && taking(member.id)).map((member) => member.id);
+  if (accountless.length === 0) return null;
+  const participatingAdults = members.filter((member) => !warnsAsSplitParticipant(member) && participants.includes(member.id)).map((member) => member.id);
+  const adults = participatingAdults.length > 0 ? participatingAdults : members.filter((member) => !warnsAsSplitParticipant(member) && member.active !== false).map((member) => member.id);
+  if (adults.length === 0) return null;
+  return { accountless, adults, canExclude: participatingAdults.length > 0 };
+}
+
+/**
+ * «Repartir por pesos entre los adultos» (decisión D8): pasa a `SHARES` con `memberIds` como
+ * únicos participantes. Cada uno conserva el peso ya tecleado en `SHARES`; si no, el de su
+ * perfil (o 1, RF-GAS-18).
+ */
+export function sharesAmong(draft: SplitDraft, memberIds: readonly string[], profiles: readonly SplitProfile[] = []): SplitDraft {
+  const values: Record<string, string> = {};
+  for (const memberId of memberIds) {
+    const typed = draft.strategy === "SHARES" ? draft.values[memberId] : undefined;
+    const profile = profiles.find((item) => item.memberId === memberId);
+    values[memberId] = typed && SHARES_PATTERN.test(typed.trim()) ? typed : String(profile?.defaultShares ?? DEFAULT_SHARES);
+  }
+  return { strategy: "SHARES", participants: [...memberIds], values };
+}
+
+/** Quita a `memberIds` de los participantes, con la misma estrategia (decisión D8). */
+export function withoutParticipants(draft: SplitDraft, memberIds: readonly string[]): SplitDraft {
+  const participants = draft.participants.filter((memberId) => !memberIds.includes(memberId));
+  return participants.length === draft.participants.length ? draft : { ...draft, participants };
 }

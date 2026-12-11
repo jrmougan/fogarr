@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from "react";
-import { previewSplit, toggleParticipant, withStrategy, withValue, type SplitDraft, type SplitPreview } from "../domain/split-draft";
+import { previewSplit, sharesAmong, toggleParticipant, withoutParticipants, withStrategy, withValue, type SplitDraft, type SplitPreview } from "../domain/split-draft";
 import type { ItemizedLine } from "../domain/receipt";
 import type { SplitProfile } from "../domain/splits";
 import type { InputSplitStrategy } from "../domain/types";
@@ -12,6 +12,10 @@ export interface SplitEditor {
   toggle(memberId: string, included: boolean): void;
   setValue(memberId: string, text: string): void;
   reset(draft: SplitDraft): void;
+  /** «Repartir por pesos entre los adultos» (RF-GAS-18 CA4): `SHARES` solo entre `memberIds`. */
+  shareAmong(memberIds: readonly string[]): void;
+  /** Quita a esos miembros del reparto, con la misma estrategia (RF-GAS-18 CA4). */
+  exclude(memberIds: readonly string[]): void;
 }
 
 export interface SplitEditorOptions {
@@ -62,5 +66,7 @@ export function useSplitEditor(
     toggle: (memberId, included) => change((current) => toggleParticipant(current, memberId, included)),
     setValue: (memberId, text) => change((current) => withValue(current, memberId, text)),
     reset: (next) => change(() => next),
+    shareAmong: (memberIds) => change((current) => sharesAmong(current, memberIds, profiles)),
+    exclude: (memberIds) => change((current) => withoutParticipants(current, memberIds)),
   };
 }

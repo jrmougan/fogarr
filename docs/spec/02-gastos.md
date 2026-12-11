@@ -207,6 +207,7 @@ Los miembros sin cuenta (niños, una persona mayor) pueden ser participantes, be
 - CA1: en un hogar de 2 adultos y 1 niño sin cuenta, un gasto nuevo se reparte por defecto entre los 2 adultos.
 - CA2: se puede añadir al niño como participante de un gasto concreto; su saldo aparece en la pantalla de saldos.
 - CA3: un `ADMIN` puede registrar y confirmar liquidaciones en nombre de un miembro sin cuenta (RF-GAS-41).
+- CA4: mientras no haya tutores (RF-GAS-19, v1), si en el reparto participa con parte mayor que cero un miembro sin cuenta, el editor de reparto de la web y de la aplicación avisa de que su parte quedará como deuda suya y ofrece, a un toque, «Repartir por pesos entre los adultos» (`SHARES` solo entre los miembros con cuenta que participan o, si no participa ninguno, entre todos los activos con cuenta; cada uno con el peso ya tecleado o el de su perfil) y «Quitar a …» (misma estrategia, sin los miembros sin cuenta; solo si queda alguien). El aviso no bloquea el guardado y el servidor no cambia. fogarr no distingue a un niño de otro miembro sin cuenta: el aviso sale por cualquiera de ellos. La detección es `accountlessHint` del dominio compartido. (NUEVO, 2026-12-11, decisión D8; `docs/cambios/2026-12-11-gastos-aviso-miembros-sin-cuenta.md`)
 
 **RF-GAS-19 · Tutores económicos · v1 · NUEVO**
 Un miembro sin cuenta puede tener uno o varios tutores. Su parte sigue contando como consumo suyo (analítica), pero en el libro mayor se carga a sus tutores a partes iguales.
@@ -1049,7 +1050,7 @@ El alta (y la edición, que es el mismo formulario, RF-GAS-32) es **una sola pá
 1. **Datos del gasto**: descripción, importe (el teclado numérico del sistema, `inputMode="decimal"`; dos decimales, coma o punto), fecha (hoy por defecto; en la aplicación, «Hoy» y «Ayer» a un toque) y «¿Quién pagó?». El hogar es el de la ruta: se cambia con el selector de hogares de la cabecera, no dentro del formulario.
 2. **Ticket**: «Escanear ticket» abre la cámara del sistema (o la galería) y sigue el flujo de §6.2 dentro de la misma página; «Usar estos datos» rellena importe, descripción, categoría y fecha y abre el desglose en modo «Por líneas».
 3. **Categoría**: cuadrícula de emoji y nombre (RF-GAS-44); la que propone el OCR se marca como sugerida.
-4. **Reparto**: participantes y modo: «A partes iguales», «Importes», «Porcentajes», «Pesos», «Favor para alguien» y «Por líneas» (si hay desglose). Siempre visible debajo: «Parte de cada uno» en vivo, calculada con la misma función de dominio que usa el servidor. Mensajes «Faltan X» / «Te pasas X».
+4. **Reparto**: participantes y modo: «A partes iguales», «Importes», «Porcentajes», «Pesos», «Favor para alguien» y «Por líneas» (si hay desglose). Siempre visible debajo: «Parte de cada uno» en vivo, calculada con la misma función de dominio que usa el servidor. Mensajes «Faltan X» / «Te pasas X». Si participa un miembro sin cuenta, un aviso que no bloquea propone repartir por pesos entre los adultos o quitarlo (RF-GAS-18 CA4).
 5. **Más opciones**: recurrencia, etiquetas (con alta de etiqueta al vuelo) y notas.
 6. **Guardar**: una petición. Vuelve al inicio del módulo con el gasto arriba.
 
