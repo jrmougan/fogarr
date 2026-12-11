@@ -7,6 +7,7 @@ import { createId } from "@fogarr/core/lib/ids";
 import { useCategories } from "@fogarr/module-expenses/client/use-categories";
 import { useExpenseDraft } from "@fogarr/module-expenses/client/use-expense-draft";
 import { useCreateExpense, useUpdateExpense } from "@fogarr/module-expenses/client/use-expenses";
+import { useRecreateRecurringSeries } from "@fogarr/module-expenses/client/use-recurring";
 import { useDismissReceiptReview, useOcrStatus, useReceiptReview, useReceiptScan } from "@fogarr/module-expenses/client/use-receipt";
 import { useExpensesSettings, useMemberProfiles } from "@fogarr/module-expenses/client/use-settings";
 import { useSplitEditor } from "@fogarr/module-expenses/client/use-split-editor";
@@ -19,7 +20,8 @@ import { accountlessHint, defaultDraft, draftFromSplits, formatAmountInput, type
 import { recalculateExpenseSplit } from "@fogarr/module-expenses/domain/receipt";
 import { SplitError, type SplitPart, type SplitProfile } from "@fogarr/module-expenses/domain/splits";
 import { EXPENSE_RECURRING_UNITS, type ExpenseRecurringUnit } from "@fogarr/module-expenses/domain/recurring";
-import { SUPPORTED_SPLIT_STRATEGIES, type Category, type Expense, type InputSplitStrategy, type ReceiptScan, type Tag } from "@fogarr/module-expenses/domain/types";
+import { recreateDraft, recurringRecreateInput } from "@fogarr/module-expenses/domain/recurring-draft";
+import { SUPPORTED_SPLIT_STRATEGIES, type Category, type Expense, type InputSplitStrategy, type ReceiptScan, type RecurringSeries, type Tag } from "@fogarr/module-expenses/domain/types";
 import { errorCode, errorText } from "@/core/api";
 import { can, type HouseholdView } from "@/core/household";
 import { Button, Card, cn, SelectField, TextField } from "@/ui";
@@ -44,7 +46,14 @@ interface ExpenseFormProps {
   household: HouseholdView;
   /** El gasto que se edita; sin él, el formulario es un alta. */
   expense?: Expense;
+  /**
+   * «Terminar y crear otra igual» (RF-GAS-51 CA12): la serie que se termina. El formulario se
+   * precarga con ella y, al guardar, la termina y crea la nueva (sin gasto inicial).
+   */
+  replaces?: RecurringSeries;
   onSaved(expense: Expense): void;
+  /** Con `replaces`, en lugar de `onSaved`: la serie nueva ya existe y la antigua está terminada. */
+  onReplaced?(): void;
   onCancel(): void;
   /**
    * Edición rechazada porque otra persona cambió el gasto (409 `EXPENSE_CONFLICT`, RF-GAS-04
@@ -116,14 +125,15 @@ export function ExpenseForm(props: ExpenseFormProps) {
   );
 }
 
-function LoadedForm({ household, expense: openedExpense, onSaved, onCancel, onReload, data, storedScan = null }: ExpenseFormProps & { data: FormData }) {
+function LoadedForm({ household, expense: openedExpense, replaces, onSaved, onReplaced, onCancel, onReload, data, storedScan = null }: ExpenseFormProps & { data: FormData }) {
   const t = useTranslations();
   const { money, decimal } = useMoney();
   const ruleLabel = useRecurrenceLabel();
   const create = useCreateExpense();
   const update = useUpdateExpense();
+  const recreateSeries = useRecreateRecurringSeries();
   const createTag = useCreateTag();
-  const mutation = openedExpense ? update : create;
+  const mutation = openedExpense ? update : replaces ? recreateSeries : create;
 
   // Identificador de cliente del alta: un reenvío (doble pulsación, reintento tras un corte)
   // devuelve el mismo gasto en vez de duplicarlo (RF-GAS-01 CA6).
@@ -134,6 +144,20 @@ function LoadedForm({ household, expense: openedExpense, onSaved, onCancel, onRe
   const [expense] = useState(openedExpense);
   // «Hoy» en la zona del hogar, fijado al abrir el formulario.
   const [today] = useState(() => todayIn(data.timezone, new Date()));
+  // La serie nueva, precargada con la que se termina (RF-GAS-51 CA12), fijada al abrir.
+  const [recreate] = useState(() =>
+    replaces && !openedExpense
+      ? recreateDraft(replaces, {
+          today,
+          activeMemberIds: data.members.filter((member) => member.status === "ACTIVE").map((member) => member.id),
+          selfMemberId: household.member.id,
+          categoryIds: data.categories.map((category) => category.id),
+          fallbackCategoryId: data.categories.find((category) => category.key === DEFAULT_CATEGORY_KEY)?.id ?? data.categories[0]?.id ?? "",
+          tagIds: data.tags.map((tag) => tag.id),
+          decimalSeparator: decimal,
+        })
+      : null,
+  );
   const [newTag, setNewTag] = useState("");
   // En una edición, el reparto solo se envía si se ha tocado: si no, al cambiar el importe
   // el servidor reaplica la estrategia guardada (RF-GAS-17).
@@ -143,8 +167,16 @@ function LoadedForm({ household, expense: openedExpense, onSaved, onCancel, onRe
   const [splitEdited, setSplitEdited] = useState(false);
   // Recurrencia (RF-GAS-51): con una serie viva solo cabe conservarla ("keep") o terminarla.
   const liveSeries = expense?.recurrence?.status === "ACTIVE" || expense?.recurrence?.status === "PAUSED" ? expense.recurrence : null;
-  const [recurrence, setRecurrence] = useState<"none" | "keep" | ExpenseRecurringUnit>(liveSeries ? "keep" : "none");
-  const recurrenceHint = recurrence === "keep" ? null : recurrence === "none" ? (liveSeries ? t("expenses.form.recurrenceEndHint") : null) : t("expenses.form.recurrenceHint");
+  const [recurrence, setRecurrence] = useState<"none" | "keep" | ExpenseRecurringUnit>(recreate ? recreate.unit : liveSeries ? "keep" : "none");
+  const recurrenceHint = recreate
+    ? t("expenses.form.recreateRecurrenceHint")
+    : recurrence === "keep"
+      ? null
+      : recurrence === "none"
+        ? liveSeries
+          ? t("expenses.form.recurrenceEndHint")
+          : null
+        : t("expenses.form.recurrenceHint");
   const canRecur = household.type !== "EPHEMERAL" && can(household, "expenses.recurring.manage");
 
   // Ticket (apartado 6.2): foto, lectura por OCR y desglose. Lo leído es una propuesta: no
@@ -167,7 +199,7 @@ function LoadedForm({ household, expense: openedExpense, onSaved, onCancel, onRe
   // Campos del gasto; mientras haya líneas y el usuario no fije otro importe, el importe es su
   // suma (RF-GAS-25 CA2).
   const draftFields = useExpenseDraft(
-    () => ({
+    () => recreate?.fields ?? ({
       description: expense?.description ?? "",
       amountText: expense ? formatAmountInput(expense.amountCents, decimal) : "",
       date: expense?.date ?? today,
@@ -193,8 +225,11 @@ function LoadedForm({ household, expense: openedExpense, onSaved, onCancel, onRe
   const personal = household.type === "PERSONAL";
   const amountCents = checkExpenseDraft(fields, { today, split: null }).amountCents;
   const initialDraft = useMemo<SplitDraft>(
-    () => (expense ? draftFromSplits(expense.splitStrategy, expense.splits, decimal, (expense.receiptLines?.length ?? 0) > 0) : defaultDraft(data.defaultStrategy, data.profiles)),
-    [expense, decimal, data.defaultStrategy, data.profiles],
+    () =>
+      expense
+        ? draftFromSplits(expense.splitStrategy, expense.splits, decimal, (expense.receiptLines?.length ?? 0) > 0)
+        : (recreate?.split ?? defaultDraft(data.defaultStrategy, data.profiles)),
+    [expense, recreate, decimal, data.defaultStrategy, data.profiles],
   );
   // Quien deja de participar (al marcar, desmarcar o cambiar de estrategia) sale de las líneas
   // del ticket: nunca se envían asignados que no participan (RF-GAS-26 CA4).
@@ -243,11 +278,14 @@ function LoadedForm({ household, expense: openedExpense, onSaved, onCancel, onRe
   // servidor reaplica la estrategia guardada, RF-GAS-17). Además, un alta recurrente cuyo reparto
   // no se ha personalizado va sin lista, para que cada ocurrencia se reparta entre quienes toque
   // ese día (RF-GAS-51 CA6; la aplicación no crea series).
-  const everyone = !expense && recurrence !== "none" && recurrence !== "keep" && !splitEdited;
+  // Al sustituir una serie, solo si la antigua era «todos» (CA12).
+  const everyone = !expense && recurrence !== "none" && recurrence !== "keep" && !splitEdited && (!recreate || recreate.split === null);
   const sendsSplit = !personal && splitTouched && !everyone;
   const check = checkExpenseDraft(fields, {
     today,
     split: sendsSplit ? preview : null,
+    // La primera fecha de la serie nueva tiene sus propios límites (RF-GAS-51 CA12).
+    ...(recreate ? { dateBounds: recreate.bounds } : {}),
     ...(personal ? {} : { lines: review.summary.itemized, participantIds }),
   });
   // Un reparto que no se envía (hogar personal, serie sin personalizar) no bloquea el guardado;
@@ -285,6 +323,14 @@ function LoadedForm({ household, expense: openedExpense, onSaved, onCancel, onRe
       lines: review.summary.inputs,
       dirty: review.dirty,
     });
+    if (replaces && recreate) {
+      const unit = recurrence === "none" || recurrence === "keep" ? recreate.unit : recurrence;
+      recreateSeries.mutate(
+        { householdId: household.id, seriesId: replaces.id, ...recurringRecreateInput(fields, { amountCents, split, unit, every: recreate.every }) },
+        { onSuccess: () => onReplaced?.() },
+      );
+      return;
+    }
     const extra = receipt ? { receipt } : {};
     const rule = recurrence !== "none" && recurrence !== "keep" ? { recurrence: { unit: recurrence } } : {};
     if (expense) {
@@ -327,6 +373,16 @@ function LoadedForm({ household, expense: openedExpense, onSaved, onCancel, onRe
 
   return (
     <form className="flex flex-col gap-4" onSubmit={submit} data-testid="expense-form" noValidate>
+      {recreate && (recreate.payerReplaced || recreate.removedMemberIds.length > 0) ? (
+        <p role="note" className="rounded-card border border-primary p-3 text-sm" data-testid="recreate-members-note">
+          {[
+            recreate.payerReplaced ? t("expenses.form.recreatePayerReplaced") : null,
+            recreate.removedMemberIds.length > 0 ? t("expenses.form.recreateRemoved", { count: recreate.removedMemberIds.length, names: recreate.removedMemberIds.map((id) => data.members.find((member) => member.id === id)?.displayName ?? "").join(", ") }) : null,
+          ]
+            .filter(Boolean)
+            .join(" ")}
+        </p>
+      ) : null}
       <Card>
         <TextField label={t("expenses.form.description")} value={fields.description} onChange={(event) => set("description", event.target.value)} required maxLength={DESCRIPTION_MAX} autoComplete="off" />
         <TextField
@@ -341,14 +397,15 @@ function LoadedForm({ household, expense: openedExpense, onSaved, onCancel, onRe
           {...(fields.amountText.trim() !== "" && amountCents === null ? { hint: t("expenses.form.amountInvalid"), "aria-invalid": true } : {})}
         />
         {/* Una fecha a más de un día en el futuro no se puede guardar (RF-GAS-01 CA3): el campo lo dice. */}
+        {/* Al sustituir una serie, la fecha es la primera de la nueva: desde la próxima pendiente de la antigua (RF-GAS-51 CA12). */}
         <TextField
-          label={t("expenses.form.date")}
+          label={recreate ? t("expenses.form.recreateStart") : t("expenses.form.date")}
           type="date"
           value={fields.date}
-          max={latestExpenseDate(today)}
-          onChange={(event) => set("date", event.target.value || today)}
+          {...(recreate ? { min: recreate.bounds.min, max: recreate.bounds.max } : { max: latestExpenseDate(today) })}
+          onChange={(event) => set("date", event.target.value || (recreate ? recreate.bounds.min : today))}
           required
-          {...(check.problems.date ? { hint: t(`expenses.errors.${check.problems.date}`), "aria-invalid": true } : {})}
+          {...(check.problems.date ? { hint: t(`expenses.errors.${check.problems.date}`), "aria-invalid": true } : recreate ? { hint: t("expenses.form.recreateStartHint") } : {})}
         />
         <SelectField
           label={t("expenses.form.paidBy")}
@@ -358,6 +415,8 @@ function LoadedForm({ household, expense: openedExpense, onSaved, onCancel, onRe
         />
       </Card>
 
+      {/* Una serie no copia el ticket (RF-GAS-51 CA5): al sustituirla no hay ticket que poner. */}
+      {recreate ? null : (
       <ReceiptSection
         householdId={household.id}
         currency={data.currency}
@@ -378,6 +437,7 @@ function LoadedForm({ household, expense: openedExpense, onSaved, onCancel, onRe
         itemized={expense && !splitTouched ? expense.splitStrategy === "ITEMIZED" : draft.strategy === "ITEMIZED"}
         onUseLinesTotal={draftFields.followLinesTotal}
       />
+      )}
 
       <Card title={t("expenses.form.category")}>
         {autoCategory ? (
@@ -516,7 +576,9 @@ function LoadedForm({ household, expense: openedExpense, onSaved, onCancel, onRe
               onChange={(event) => setRecurrence(event.target.value as typeof recurrence)}
               {...(recurrenceHint ? { hint: recurrenceHint } : {})}
               options={
-                liveSeries
+                recreate
+                  ? EXPENSE_RECURRING_UNITS.map((unit) => ({ value: unit, label: ruleLabel(unit, recreate.every) }))
+                  : liveSeries
                   ? [
                       { value: "keep", label: ruleLabel(liveSeries.unit, liveSeries.every) },
                       { value: "none", label: t("expenses.form.recurrenceNone") },
@@ -607,7 +669,7 @@ function LoadedForm({ household, expense: openedExpense, onSaved, onCancel, onRe
           {t("common.cancel")}
         </Button>
         <Button type="submit" disabled={!canSubmit}>
-          {expense ? t("common.save") : t("expenses.form.create")}
+          {expense ? t("common.save") : recreate ? t("expenses.form.recreateSubmit") : t("expenses.form.create")}
         </Button>
       </div>
     </form>

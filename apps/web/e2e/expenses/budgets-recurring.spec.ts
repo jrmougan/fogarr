@@ -137,3 +137,67 @@ test("RF-GAS-51 (web): un gasto se marca como recurrente al crearlo, su serie ap
 
   expect(problems).toEqual([]);
 });
+
+test("RF-GAS-51 CA12 (web): «Terminar y crear otra igual» abre el alta precargada con la serie y la próxima fecha pendiente; cancelar no cambia nada y guardar sustituye la serie sin crear ningún gasto", async ({ page }, testInfo) => {
+  const problems: string[] = [];
+  watchCsp(page, problems);
+  const home = await createHome(page, `Sustituir serie ${testInfo.project.name} ${testInfo.retry}`);
+  const name = "Seguro e2e";
+
+  await test.step("una serie mensual creada hoy con un importe equivocado", async () => {
+    await page.goto(`${home}/expenses/new`);
+    const form = page.getByTestId("expense-form");
+    await form.getByLabel("Descripción").fill(name);
+    await form.getByLabel(/^Importe/).fill("45");
+    await form.getByTestId("category-picker").getByRole("button", { name: CATEGORY }).click();
+    await form.getByLabel("Repetir").selectOption("MONTH");
+    await form.getByRole("button", { name: "Guardar gasto" }).click();
+    await expect(page).toHaveURL(new RegExp(`${home}/expenses$`));
+  });
+
+  let firstDate = "";
+  await test.step("desde el detalle del gasto: el formulario trae la serie, con la próxima fecha pendiente como primera fecha y sin ticket; cancelar no la termina", async () => {
+    await page.getByTestId("expenses-list").locator(`[data-expense="${name}"]`).getByRole("link").first().click();
+    await expect(page.getByTestId("expense-recurrence")).toContainText("Cada mes · próximo:");
+    await page.getByTestId("expense-recreate-series").click();
+    await expect(page.getByTestId("recurring-recreate-page")).toBeVisible();
+    const form = page.getByTestId("expense-form");
+    await expect(form.getByLabel("Descripción")).toHaveValue(name);
+    await expect(form.getByLabel(/^Importe/)).toHaveValue("45,00");
+    await expect(form.getByTestId("category-picker").getByRole("button", { name: CATEGORY })).toHaveAttribute("aria-pressed", "true");
+    await expect(form.getByLabel("Repetir")).toHaveValue("MONTH");
+    const start = form.getByLabel("Primera fecha");
+    firstDate = await start.inputValue();
+    expect(firstDate).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    // La primera fecha es la próxima pendiente: no se puede elegir una anterior.
+    await expect(start).toHaveAttribute("min", firstDate);
+    await expect(form.getByText("Las fechas anteriores ya tienen su gasto")).toBeVisible();
+    await expect(form.getByRole("button", { name: /ticket/i })).toHaveCount(0);
+    await form.getByRole("button", { name: "Cancelar" }).click();
+    await expect(page).toHaveURL(new RegExp(`${home}/expenses/recurring$`));
+    await expect(page.getByTestId("recurring-list").locator(`[data-series="${name}"]`)).toHaveAttribute("data-status", "ACTIVE");
+  });
+
+  await test.step("desde la lista: se corrige el importe y se guarda; la antigua pasa a «Terminados» y la nueva queda activa con el importe nuevo", async () => {
+    await page.getByRole("link", { name: `Terminar «${name}» y crear otra igual` }).click();
+    const form = page.getByTestId("expense-form");
+    await expect(form.getByLabel("Primera fecha")).toHaveValue(firstDate);
+    await form.getByLabel(/^Importe/).fill("47,50");
+    await form.getByRole("button", { name: "Terminar y crear la nueva" }).click();
+    await expect(page).toHaveURL(new RegExp(`${home}/expenses/recurring$`));
+    const live = page.getByTestId("recurring-list").locator(`[data-series="${name}"]`);
+    await expect(live).toHaveCount(1);
+    await expect(live).toHaveAttribute("data-status", "ACTIVE");
+    await expect(live).toContainText(/47,50\s€/);
+    const ended = page.getByTestId("recurring-ended").locator(`[data-series="${name}"]`);
+    await expect(ended).toHaveCount(1);
+    await expect(ended).toContainText(/45,00\s€/);
+  });
+
+  await test.step("no se ha creado ningún gasto: el de hoy sigue siendo el único", async () => {
+    await tab(page, "Gastos").click();
+    await expect(page.getByTestId("expenses-list").locator(`[data-expense="${name}"]`)).toHaveCount(1);
+  });
+
+  expect(problems).toEqual([]);
+});

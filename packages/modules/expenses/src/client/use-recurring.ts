@@ -8,9 +8,25 @@ export function useRecurringSeries(householdId: string) {
   return useQuery(api.recurring.list.queryOptions({ input: { householdId } }));
 }
 
+/** Una serie con su contenido, su regla y su próxima fecha (`contract.expenses.recurring.get`). */
+export function useRecurringSeriesItem(householdId: string, seriesId: string) {
+  const api = useExpensesApi();
+  return useQuery(api.recurring.get.queryOptions({ input: { householdId, seriesId } }));
+}
+
 /** Termina una serie: no se crean más gastos y los ya creados se conservan (RF-GAS-51 CA8). */
 export function useEndRecurringSeries() {
   const api = useExpensesApi();
   const invalidate = useInvalidateExpenses();
   return useMutation(api.recurring.end.mutationOptions({ onSuccess: invalidate }));
+}
+
+/**
+ * «Terminar y crear otra igual» (RF-GAS-51 CA12): termina la serie y crea la que la sustituye
+ * en una sola petición (servidor revisión 26).
+ */
+export function useRecreateRecurringSeries() {
+  const api = useExpensesApi();
+  const invalidate = useInvalidateExpenses();
+  return useMutation(api.recurring.recreate.mutationOptions({ onSuccess: invalidate }));
 }

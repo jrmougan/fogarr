@@ -43,6 +43,8 @@ import {
   receiptScanInputSchema,
   receiptScanSchema,
   receiptSetInputSchema,
+  recurringRecreateInputSchema,
+  recurringRecreateOutputSchema,
   recurringSeriesListSchema,
   recurringSeriesSchema,
   removedSchema,
@@ -96,6 +98,7 @@ const EXPENSE_INPUT_ERRORS = {
 /** Presupuestos y recurrentes no existen en hogares efímeros (RF-GAS-48, RF-GAS-51). */
 const NOT_AVAILABLE_IN_EPHEMERAL = { status: 403, message: "No disponible en este tipo de hogar" } as const;
 const ALREADY_RECURRING = { status: 409, message: "El gasto ya pertenece a una serie activa" } as const;
+const SERIES_ENDED = { status: 409, message: "La serie ya está terminada" } as const;
 const BUDGET_CONFLICT = { status: 409, message: "La categoría de destino ya tiene un presupuesto en los mismos meses" } as const;
 
 /** Errores de la lectura de un ticket (apartado 5.4). El 429 es `RATE_LIMITED`, del núcleo, con `Retry-After`. */
@@ -370,7 +373,8 @@ export const expensesContract = {
       .output(removedSchema),
   },
   // Series de gastos recurrentes (RF-GAS-51). Se crean desde el gasto (`expenses.create` con
-  // `recurrence`); aquí se consultan y se terminan. Editar, pausar y reanudar: RF-GAS-52 (v1).
+  // `recurrence`); aquí se consultan, se terminan y se sustituyen por otra («Terminar y crear
+  // otra igual», CA12). Editar, pausar y reanudar: RF-GAS-52 (v1).
   recurring: {
     list: base
       .meta({ module: "expenses", permission: "expenses.recurring.read", since: 15 })
@@ -387,6 +391,20 @@ export const expensesContract = {
       .route({ method: "POST", path: householdRoute("/expenses/recurring/{seriesId}/end"), summary: "Termina una serie; las ocurrencias ya creadas se conservan" })
       .input(seriesParams)
       .output(recurringSeriesSchema),
+    // «Terminar y crear otra igual» (RF-GAS-51 CA12): termina la serie y crea la que la
+    // sustituye en una sola transacción, sin gasto inicial; la nueva empieza en la próxima
+    // fecha pendiente de la antigua (o después) y sus ocurrencias las crea el trabajo.
+    recreate: base
+      .meta({ module: "expenses", permission: "expenses.recurring.manage", since: 26 })
+      .errors({
+        ...EXPENSE_INPUT_ERRORS,
+        INVALID_START_DATE: unprocessable("La primera fecha no puede ser anterior a la próxima fecha pendiente de la serie ni pasar de un año"),
+        SERIES_ENDED,
+        NOT_AVAILABLE_IN_EPHEMERAL,
+      })
+      .route({ method: "POST", path: householdRoute("/expenses/recurring/{seriesId}/recreate"), successStatus: 201, summary: "Termina una serie y crea otra que la sustituye desde su próxima fecha pendiente" })
+      .input(seriesParams.extend(recurringRecreateInputSchema.shape))
+      .output(recurringRecreateOutputSchema),
   },
   // Importación de CSV bancario (RF-GAS-53). El fichero se analiza en el cliente: aquí llegan
   // filas normalizadas, que se validan todas o ninguna. No es `offline`.

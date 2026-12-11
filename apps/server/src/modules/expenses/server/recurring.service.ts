@@ -105,7 +105,7 @@ function toSeries(row: SeriesRow, parts: readonly StoredPart[], order: ReadonlyM
   };
 }
 
-async function loadSeries(ctx: HouseholdContext, db: TenantDb, ids?: readonly string[]): Promise<RecurringSeries[]> {
+export async function loadSeries(ctx: HouseholdContext, db: TenantDb, ids?: readonly string[]): Promise<RecurringSeries[]> {
   const rows = await findSeriesRows(db, ids);
   const [parts, members] = await Promise.all([findSeriesParts(db, rows.map((row) => row.id)), loadMembers(db)]);
   const order = new Map(members.map((member, index) => [member.id, index]));
@@ -143,55 +143,60 @@ export function validRecurrence(ctx: HouseholdContext, input: RecurrenceInput): 
   return fromDomain(() => normalizeRecurrence(input));
 }
 
-export interface SeriesSource {
-  expenseId: string;
+/** Contenido de una serie: lo que copia cada ocurrencia (CA5). */
+export interface SeriesContent {
   description: string;
   amountCents: number;
-  /** Fecha del gasto: el ancla de la serie. */
-  date: PlainDate;
   categoryId: string;
   paidByMemberId: string;
   splitStrategy: string;
   parts: readonly SplitPart[];
   notes: string | null;
   tagIds: readonly string[];
-  /** El gasto se registró sin lista de participantes: cada ocurrencia usa los vigentes (CA6). */
+  /** Sin lista de participantes: cada ocurrencia usa los vigentes ese día (CA6). */
   allParticipants: boolean;
 }
 
-/**
- * Crea la serie de un gasto, DENTRO de la transacción que lo escribe: el gasto queda como su
- * primera ocurrencia (`seriesId`, `occurrenceDate` = su fecha) y la próxima se programa
- * desde esa fecha. La serie copia descripción, importe, categoría, pagador, reparto, notas y
- * etiquetas (CA5); no el ticket ni sus líneas: de un gasto «Por líneas» conserva la parte de
- * cada uno como importes fijos (`CUSTOM`).
- */
-export async function createSeriesFromExpense(ctx: HouseholdContext, tx: TenantDb, source: SeriesSource, rule: { unit: ExpenseRecurringUnit; every: number }): Promise<string> {
-  requirePermission(ctx, "expenses.recurring.manage");
-  const id = createId();
-  const itemized = source.splitStrategy === "ITEMIZED";
-  const splitStrategy = (itemized ? "CUSTOM" : source.splitStrategy) as "EQUAL" | "CUSTOM" | "EXCLUSIVE" | "PERCENT" | "SHARES";
-  const allParticipants = source.allParticipants && (splitStrategy === "EQUAL" || splitStrategy === "SHARES");
-  const nextRunDate = nextOccurrenceAfter({ ...rule, startDate: source.date }, source.date);
-  if (nextRunDate === null) throw new Error("Una serie sin fecha de fin siempre tiene siguiente ocurrencia");
+export interface SeriesSource extends SeriesContent {
+  expenseId: string;
+  /** Fecha del gasto: el ancla de la serie. */
+  date: PlainDate;
+}
 
+/**
+ * Escribe una serie nueva con su reparto y emite `expenses.recurringSeries.created`, DENTRO de
+ * la transacción de quien llama. `startDate` es el ancla (de ella se calculan todas las fechas)
+ * y `nextRunDate`, la primera que creará el trabajo. De un gasto «Por líneas» conserva la parte
+ * de cada uno como importes fijos (`CUSTOM`).
+ */
+async function insertSeries(
+  ctx: HouseholdContext,
+  tx: TenantDb,
+  content: SeriesContent,
+  rule: { unit: ExpenseRecurringUnit; every: number },
+  dates: { startDate: PlainDate; nextRunDate: PlainDate; anchorDay: number | null },
+): Promise<string> {
+  const id = createId();
+  const itemized = content.splitStrategy === "ITEMIZED";
+  const splitStrategy = (itemized ? "CUSTOM" : content.splitStrategy) as "EQUAL" | "CUSTOM" | "EXCLUSIVE" | "PERCENT" | "SHARES";
+  const allParticipants = content.allParticipants && (splitStrategy === "EQUAL" || splitStrategy === "SHARES");
   await tx
     .insertInto("expenses_recurring_series")
     .values({
       id,
-      description: source.description,
-      amountCents: source.amountCents,
-      categoryId: source.categoryId,
-      paidByMemberId: source.paidByMemberId,
+      description: content.description,
+      amountCents: content.amountCents,
+      categoryId: content.categoryId,
+      paidByMemberId: content.paidByMemberId,
       splitStrategy,
-      notes: source.notes,
+      notes: content.notes,
       allParticipants,
-      tagIds: [...source.tagIds],
+      tagIds: [...content.tagIds],
       unit: rule.unit,
       every: rule.every,
-      anchorDay: anchorDayOf(rule.unit, source.date),
-      startDate: source.date,
-      nextRunDate,
+      anchorDay: dates.anchorDay,
+      startDate: dates.startDate,
+      nextRunDate: dates.nextRunDate,
       status: "ACTIVE",
       createdByMemberId: ctx.member.id,
       createdAt: ctx.now,
@@ -201,12 +206,42 @@ export async function createSeriesFromExpense(ctx: HouseholdContext, tx: TenantD
   if (!allParticipants) {
     await tx
       .insertInto("expenses_recurring_split")
-      .values(source.parts.map((part) => ({ id: createId(), seriesId: id, memberId: part.memberId, amountCents: part.amountCents, inputValue: itemized ? null : part.inputValue, createdAt: ctx.now })))
+      .values(content.parts.map((part) => ({ id: createId(), seriesId: id, memberId: part.memberId, amountCents: part.amountCents, inputValue: itemized ? null : part.inputValue, createdAt: ctx.now })))
       .execute();
   }
-  await tx.updateTable("expenses_expense").set({ seriesId: id, occurrenceDate: source.date, updatedAt: ctx.now }).where("id", "=", source.expenseId).execute();
-  await emit(ctx, "expenses.recurringSeries.created", { seriesId: id }, { tx, ref: seriesRef(id), summaryParams: { description: source.description }, changes: { unit: { from: null, to: rule.unit }, every: { from: null, to: rule.every } } });
+  await emit(ctx, "expenses.recurringSeries.created", { seriesId: id }, { tx, ref: seriesRef(id), summaryParams: { description: content.description }, changes: { unit: { from: null, to: rule.unit }, every: { from: null, to: rule.every } } });
   return id;
+}
+
+/**
+ * Crea la serie de un gasto, DENTRO de la transacción que lo escribe: el gasto queda como su
+ * primera ocurrencia (`seriesId`, `occurrenceDate` = su fecha) y la próxima se programa
+ * desde esa fecha. La serie copia descripción, importe, categoría, pagador, reparto, notas y
+ * etiquetas (CA5); no el ticket ni sus líneas.
+ */
+export async function createSeriesFromExpense(ctx: HouseholdContext, tx: TenantDb, source: SeriesSource, rule: { unit: ExpenseRecurringUnit; every: number }): Promise<string> {
+  requirePermission(ctx, "expenses.recurring.manage");
+  const nextRunDate = nextOccurrenceAfter({ ...rule, startDate: source.date }, source.date);
+  if (nextRunDate === null) throw new Error("Una serie sin fecha de fin siempre tiene siguiente ocurrencia");
+  const id = await insertSeries(ctx, tx, source, rule, { startDate: source.date, nextRunDate, anchorDay: anchorDayOf(rule.unit, source.date) });
+  await tx.updateTable("expenses_expense").set({ seriesId: id, occurrenceDate: source.date, updatedAt: ctx.now }).where("id", "=", source.expenseId).execute();
+  return id;
+}
+
+/**
+ * Crea una serie SIN gasto inicial que sustituye a otra (CA12), dentro de la transacción que
+ * termina la antigua: su primera ocurrencia es `startDate` y la crea el trabajo. `anchorDay`
+ * sale de `replacementAnchorDay` (conserva el de la antigua si empieza en una de sus fechas).
+ */
+export async function createReplacementSeries(
+  ctx: HouseholdContext,
+  tx: TenantDb,
+  content: SeriesContent,
+  rule: { unit: ExpenseRecurringUnit; every: number },
+  dates: { startDate: PlainDate; anchorDay: number | null },
+): Promise<string> {
+  requirePermission(ctx, "expenses.recurring.manage");
+  return insertSeries(ctx, tx, content, rule, { startDate: dates.startDate, nextRunDate: dates.startDate, anchorDay: dates.anchorDay });
 }
 
 /**
@@ -378,7 +413,7 @@ export async function materializeHousehold(scope: HouseholdJobScope): Promise<Ma
   const today = todayIn(scope.household.timezone, scope.now);
   const due = await scope.db
     .selectFrom("expenses_recurring_series")
-    .select(["id", "unit", "every", "startDate", "endDate", "nextRunDate", "status", "failureCode"])
+    .select(["id", "unit", "every", "startDate", "anchorDay", "endDate", "nextRunDate", "status", "failureCode"])
     .where("status", "=", "ACTIVE")
     .where("nextRunDate", "<=", today)
     .orderBy("nextRunDate", "asc")

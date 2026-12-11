@@ -125,6 +125,8 @@
       "INVALID_RECURRENCE": "La recurrencia no es válida",
       "NOT_AVAILABLE_IN_EPHEMERAL": "No está disponible en este tipo de hogar",
       "ALREADY_RECURRING": "Este gasto ya pertenece a una serie activa",
+      "INVALID_START_DATE": "La primera fecha no puede ser anterior a la próxima fecha pendiente de la serie ni pasar de un año",
+      "SERIES_ENDED": "Esta serie ya está terminada",
       "BUDGET_CONFLICT": "La categoría de destino ya tiene un presupuesto en los mismos meses. Quita uno de los dos presupuestos y vuelve a intentarlo",
       "IMPORT_EMPTY": "No hay ninguna fila que importar",
       "IMPORT_TOO_MANY_ROWS": "Una importación admite 2000 filas como mucho",
@@ -253,7 +255,13 @@
       "recurrence": "Repetir",
       "recurrenceNone": "No se repite",
       "recurrenceHint": "fogarr creará el gasto solo en cada fecha, con este mismo contenido. El ticket no se copia.",
-      "recurrenceEndHint": "Al guardar, la serie termina. Los gastos ya creados se conservan."
+      "recurrenceEndHint": "Al guardar, la serie termina. Los gastos ya creados se conservan.",
+      "recreateStart": "Primera fecha",
+      "recreateStartHint": "El primer gasto de la serie nueva. Las fechas anteriores ya tienen su gasto en la serie que termina.",
+      "recreateRecurrenceHint": "fogarr creará el gasto solo en cada fecha, desde la primera, con este mismo contenido.",
+      "recreateSubmit": "Terminar y crear la nueva",
+      "recreatePayerReplaced": "Quien pagaba ya no está en el hogar: ahora pagas tú.",
+      "recreateRemoved": "{count, plural, =1 {{names} ya no está en el hogar y se ha quitado del reparto.} other {{names} ya no están en el hogar y se han quitado del reparto.}}"
     },
     "detail": {
       "back": "Gastos",
@@ -272,7 +280,8 @@
       "recurrenceNext": "{rule} · próximo: {date}",
       "recurrenceEnded": "Formaba parte de una serie que ya terminó",
       "recurrencePaused": "Forma parte de una serie en pausa",
-      "seeSeries": "Ver gastos recurrentes"
+      "seeSeries": "Ver gastos recurrentes",
+      "recreateSeries": "Terminar y crear otra igual"
     },
     "balances": {
       "members": "Saldo de cada miembro",
@@ -576,16 +585,22 @@
         "unknown": "Estado no disponible en esta versión"
       },
       "failure": {
-        "PAYER_LEFT": "No se ha podido crear: quien lo paga ya no está en el hogar. Termina la serie y crea otra.",
-        "PARTICIPANT_LEFT": "No se ha podido crear: alguien del reparto ya no está en el hogar. Termina la serie y crea otra.",
+        "PAYER_LEFT": "No se ha podido crear: quien lo paga ya no está en el hogar. Usa «Terminar y crear otra igual».",
+        "PARTICIPANT_LEFT": "No se ha podido crear: alguien del reparto ya no está en el hogar. Usa «Terminar y crear otra igual».",
         "NO_PARTICIPANTS": "No se ha podido crear: nadie entra en el reparto por defecto. Revisa los ajustes de Gastos.",
-        "SPLIT_INVALID": "No se ha podido crear: el reparto ya no cuadra con el importe. Termina la serie y crea otra.",
+        "SPLIT_INVALID": "No se ha podido crear: el reparto ya no cuadra con el importe. Usa «Terminar y crear otra igual».",
         "unknown": "No se ha podido crear el último gasto de esta serie."
       },
       "end": "Terminar",
       "endOf": "Terminar «{name}»",
       "endTitle": "¿Terminar «{name}»?",
-      "endBody": "No se crearán más gastos de esta serie. Los que ya existen se conservan."
+      "endBody": "No se crearán más gastos de esta serie. Los que ya existen se conservan.",
+      "recreate": "Terminar y crear otra igual",
+      "recreateOf": "Terminar «{name}» y crear otra igual",
+      "recreateTitle": "Terminar y crear otra igual",
+      "recreateIntro": "Corrige lo que haga falta. Al guardar, «{name}» termina (sus gastos ya creados se conservan) y la nueva empieza en la primera fecha. Si cancelas, no cambia nada.",
+      "recreateEnded": "Esta serie ya está terminada: no se puede sustituir.",
+      "notFound": "Esta serie no existe"
     },
     "export": {
       "settlementCategory": "Liquidación",

@@ -1041,6 +1041,187 @@ describe.skipIf(!integrationDatabaseAvailable())("gastos: presupuestos y gastos 
       expect(await datesOf(home, first["seriesId"])).toEqual([firstOfMonth, next]);
     });
 
+    it("RF-GAS-51 CA12: «Terminar y crear otra igual» termina la serie y crea en la misma transacción la que la sustituye, sin gasto inicial y desde la próxima fecha pendiente: ninguna fecha programada tiene dos gastos", async () => {
+      const home = await newHome("Sustituir");
+      const tag = await ana.send("POST", home.E("/tags"), { name: "Fijos" });
+      const start = addToPlainDate(today(), { months: -2, days: -3 });
+      const first = await expense(home, ana, {
+        description: "Gimnasio",
+        amountCents: 3_000,
+        date: start,
+        tagIds: [tag.json?.["id"]],
+        split: { strategy: "EQUAL", participants: [{ memberId: home.m.ana }, { memberId: home.m.dani }] },
+        recurrence: { unit: "MONTH" },
+      });
+      const oldId = String(first["seriesId"]);
+      expect(await materialize(home)).toEqual({ created: 2, failed: 0 });
+      const rule = { unit: "MONTH" as const, every: 1, startDate: start };
+      const pending = occurrenceDate(rule, 3);
+      expect(await seriesOf(home, oldId)).toMatchObject({ nextRunDate: pending });
+      const before = await integrationDb().selectFrom("expenses_expense").select("id").where("householdId", "=", home.id).execute();
+
+      // El importe estaba mal y ahora paga Dani a medias con Carlos. Sin `startDate`: la próxima pendiente.
+      const reply = await dani.send("POST", home.E(`/recurring/${oldId}/recreate`), {
+        description: "Gimnasio (tarifa nueva)",
+        amountCents: 3_500,
+        paidByMemberId: home.m.dani,
+        tagIds: [tag.json?.["id"]],
+        notes: "Desde la subida",
+        split: { strategy: "CUSTOM", participants: [{ memberId: home.m.dani, value: 2_000 }, { memberId: home.m.carlos, value: 1_500 }] },
+        unit: "MONTH",
+      });
+      expect(reply.status, reply.text).toBe(201);
+      const ended = reply.json?.["ended"] as SeriesView;
+      const created = reply.json?.["created"] as SeriesView;
+      expect(ended).toMatchObject({ id: oldId, status: "ENDED", nextRunDate: pending });
+      expect(created).toMatchObject({
+        description: "Gimnasio (tarifa nueva)",
+        amountCents: 3_500,
+        paidByMemberId: home.m.dani,
+        splitStrategy: "CUSTOM",
+        allParticipants: false,
+        splits: [
+          { memberId: home.m.dani, amountCents: 2_000, inputValue: 2_000 },
+          { memberId: home.m.carlos, amountCents: 1_500, inputValue: 1_500 },
+        ],
+        unit: "MONTH",
+        every: 1,
+        startDate: pending,
+        nextRunDate: pending,
+        // Conserva el ancla de la antigua (anexo A.7): si `pending` es un día 28 recortado, la nueva sigue siendo del día de `start`.
+        anchorDay: Number(start.slice(8, 10)),
+        status: "ACTIVE",
+        createdByMemberId: home.m.dani,
+      });
+      // No nace ningún gasto: la primera ocurrencia la crea el trabajo en su fecha.
+      expect(await integrationDb().selectFrom("expenses_expense").select("id").where("householdId", "=", home.id).execute()).toHaveLength(before.length);
+      expect(await materialize(home)).toEqual({ created: 0, failed: 0 });
+
+      // Llega la fecha pendiente y las dos siguientes: solo la serie nueva crea, con su contenido.
+      expect(await materialize(home, noonOf(occurrenceDate(rule, 5)))).toEqual({ created: 3, failed: 0 });
+      const oldDates = await datesOf(home, oldId);
+      const newDates = await datesOf(home, created.id);
+      expect(oldDates).toEqual([0, 1, 2].map((index) => occurrenceDate(rule, index)));
+      expect(newDates).toEqual([3, 4, 5].map((index) => occurrenceDate(rule, index)));
+      expect(new Set([...oldDates, ...newDates]).size).toBe(oldDates.length + newDates.length);
+      for (const row of await occurrences(home, created.id)) {
+        expect(row).toMatchObject({ amountCents: 3_500, paidByMemberId: home.m.dani, createdByMemberId: home.m.dani, splitStrategy: "CUSTOM", notes: "Desde la subida" });
+        expect(await partsOf(home, row.id)).toEqual({ [home.m.dani]: 2_000, [home.m.carlos]: 1_500 });
+      }
+      await assertInvariants(home);
+
+      // Actividad: la antigua terminó y la nueva empezó, a nombre de Dani.
+      const events = (await activity(home)).filter(
+        (item) => ["expenses.recurringSeries.ended", "expenses.recurringSeries.created"].includes(String(item["event"])) && (item["actor"] as { memberId?: string } | null)?.memberId === home.m.dani,
+      );
+      expect(events.map((item) => [item["event"], (item["ref"] as { entityId: string }).entityId]).sort()).toEqual([
+        ["expenses.recurringSeries.created", created.id],
+        ["expenses.recurringSeries.ended", oldId],
+      ]);
+
+      // Una serie ya terminada no se vuelve a sustituir.
+      const again = await dani.send("POST", home.E(`/recurring/${oldId}/recreate`), { description: "Otra", amountCents: 100, unit: "MONTH" });
+      expect(again.status, again.text).toBe(409);
+      expect(again.json).toMatchObject({ code: "SERIES_ENDED" });
+    });
+
+    it("RF-GAS-51 CA12 y CA10: una serie atascada porque quien pagaba salió se sustituye con otro pagador desde su fecha pendiente (pasada): el trabajo crea las atrasadas en la nueva; sin `split`, «todos»", async () => {
+      const home = await newHome("Atascada");
+      const start = addToPlainDate(today(), { months: -3, days: -1 });
+      const first = await expense(home, carlos, { description: "Agua", amountCents: 6_000, date: start, paidByMemberId: home.m.carlos, recurrence: { unit: "MONTH" } });
+      const oldId = String(first["seriesId"]);
+      await leave(home.m.carlos);
+      expect(await materialize(home)).toEqual({ created: 0, failed: 1 });
+      const stuck = await seriesOf(home, oldId);
+      expect(stuck).toMatchObject({ failureCode: "PAYER_LEFT", nextRunDate: addToPlainDate(start, { months: 1 }) });
+
+      const reply = await ana.send("POST", home.E(`/recurring/${oldId}/recreate`), { description: "Agua", amountCents: 6_000, paidByMemberId: home.m.ana, unit: "MONTH", startDate: stuck.nextRunDate });
+      expect(reply.status, reply.text).toBe(201);
+      const created = reply.json?.["created"] as SeriesView;
+      expect(created).toMatchObject({ allParticipants: true, splits: [], startDate: stuck.nextRunDate, failureCode: null });
+      expect(reply.json?.["ended"]).toMatchObject({ status: "ENDED", failureCode: null });
+      expect(await materialize(home)).toEqual({ created: 3, failed: 0 });
+      expect(await datesOf(home, oldId)).toEqual([start]);
+      expect(await datesOf(home, created.id)).toEqual([1, 2, 3].map((index) => addToPlainDate(start, { months: index })));
+      await assertInvariants(home);
+    });
+
+    it("RF-GAS-51 CA12 (anexo A.7): una serie del 31 sustituida desde su fecha de febrero sigue siendo del 31: la nueva crea las mismas fechas que habría creado la antigua", async () => {
+      const home = await newHome("Fin de mes");
+      // Un día 31 pasado: el de diciembre del año anterior siempre existe.
+      const start = `${Number(today().slice(0, 4)) - 1}-12-31`;
+      const first = await expense(home, ana, { description: "Alquiler", amountCents: 80_000, date: start, recurrence: { unit: "MONTH" } });
+      const oldId = String(first["seriesId"]);
+      await materialize(home);
+      const old = await seriesOf(home, oldId);
+      const rule = { unit: "MONTH" as const, every: 1, startDate: start };
+      // La primera fecha de febrero que la antigua tiene pendiente (recortada al 28 o 29).
+      let index = 0;
+      while (occurrenceDate(rule, index) < old.nextRunDate || occurrenceDate(rule, index).slice(5, 7) !== "02") index += 1;
+      const february = occurrenceDate(rule, index);
+      expect(Number(february.slice(8, 10))).toBeLessThan(31);
+
+      const reply = await ana.send("POST", home.E(`/recurring/${oldId}/recreate`), { description: "Alquiler", amountCents: 85_000, unit: "MONTH", startDate: february });
+      expect(reply.status, reply.text).toBe(201);
+      const created = reply.json?.["created"] as SeriesView;
+      expect(created).toMatchObject({ startDate: february, nextRunDate: february, anchorDay: 31 });
+      expect(await materialize(home, noonOf(occurrenceDate(rule, index + 2)))).toMatchObject({ failed: 0 });
+      expect(await datesOf(home, created.id)).toEqual([index, index + 1, index + 2].map((position) => occurrenceDate(rule, position)));
+      await assertInvariants(home);
+    });
+
+    it("RF-GAS-51 CA12: la primera fecha no puede ser anterior a la pendiente ni pasar de un año; no se reparte por líneas; exige `expenses.recurring.manage`; una serie de otro hogar es 404 y una doble pulsación crea una sola sustituta", async () => {
+      const home = await newHome("Límites");
+      const other = await newHome("Ajeno límites");
+      const start = addToPlainDate(today(), { days: -5 });
+      const first = await expense(home, ana, { description: "Prensa", amountCents: 900, date: start, recurrence: { unit: "WEEK" } });
+      const oldId = String(first["seriesId"]);
+      const pending = addToPlainDate(start, { weeks: 1 });
+      const body = { description: "Prensa", amountCents: 1_000, unit: "WEEK" };
+      const send = (extra: Record<string, unknown>, user: User = ana, target: Home = home) => user.send("POST", target.E(`/recurring/${oldId}/recreate`), { ...body, ...extra });
+
+      for (const startDate of [addToPlainDate(pending, { days: -1 }), addToPlainDate(pending, { years: 1, days: 1 }), "2026-02-30", "mañana"]) {
+        const reply = await send({ startDate });
+        expect(reply.status, `${startDate}: ${reply.text}`).toBe(422);
+        expect(reply.json).toMatchObject({ code: "INVALID_START_DATE" });
+      }
+      const itemized = await send({ split: { strategy: "ITEMIZED", participants: [{ memberId: home.m.ana }] } });
+      expect(itemized.status, itemized.text).toBe(422);
+      expect(itemized.json).toMatchObject({ code: "SPLIT_INVALID" });
+      expect((await send({ split: { strategy: "CUSTOM", participants: [{ memberId: home.m.ana, value: 999 }] } })).json).toMatchObject({ code: "SPLIT_SUM_MISMATCH" });
+      expect((await send({}, eva)).status).toBe(403);
+      expect((await send({}, ana, other)).status).toBe(404);
+      expect((await send({}, berta)).status).toBe(404);
+      // Nada de lo anterior ha tocado la serie.
+      expect(await seriesOf(home, oldId)).toMatchObject({ status: "ACTIVE", nextRunDate: pending });
+
+      // Doble pulsación: dos envíos a la vez, una sola sustituta.
+      const later = addToPlainDate(pending, { years: 1 });
+      const replies = await Promise.all([send({ startDate: later }), send({ startDate: later })]);
+      expect(replies.map((reply) => reply.status).sort()).toEqual([201, 409]);
+      const live = (await seriesList(home)).filter((series) => series.status !== "ENDED");
+      expect(live).toHaveLength(1);
+      expect(live[0]).toMatchObject({ startDate: later, amountCents: 1_000 });
+    });
+
+    it("RF-GAS-51 CA12 y CA3: sustituir una serie mientras el trabajo crea su ocurrencia pendiente no duplica la fecha: la crea una serie o la otra, nunca las dos", async () => {
+      for (let round = 0; round < 4; round += 1) {
+        const home = await newHome(`Carrera ${round}`);
+        const first = await expense(home, ana, { description: "Luz", amountCents: 5_000, date: addToPlainDate(today(), { months: -1 }), recurrence: { unit: "MONTH" } });
+        const oldId = String(first["seriesId"]);
+        const pending = (await seriesOf(home, oldId)).nextRunDate;
+        expect(pending <= today()).toBe(true);
+        const [, reply] = await Promise.all([materialize(home), ana.send("POST", home.E(`/recurring/${oldId}/recreate`), { description: "Luz", amountCents: 5_500, unit: "MONTH" })]);
+        expect(reply.status, reply.text).toBe(201);
+        await materialize(home);
+        const createdId = String((reply.json?.["created"] as SeriesView | undefined)?.id);
+        const all = [...(await datesOf(home, oldId)), ...(await datesOf(home, createdId))];
+        expect(all.filter((date) => date === pending), `ronda ${round}: ${all.join(", ")}`).toHaveLength(1);
+        expect(new Set(all).size).toBe(all.length);
+        await assertInvariants(home);
+      }
+    });
+
     it("RF-GAS-51 (aislamiento): las series y los presupuestos de un hogar no se ven ni se tocan desde otro; el trabajo escribe cada ocurrencia en el hogar de su serie", async () => {
       const home = await newHome("Mío");
       const other = await newHome("Ajeno");

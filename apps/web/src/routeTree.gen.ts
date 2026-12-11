@@ -41,7 +41,6 @@ import { Route as AppHHouseholdIdExpensesCategoriesRouteImport } from './routes/
 import { Route as AppHHouseholdIdExpensesExportRouteImport } from './routes/_app/h/$householdId/expenses/export'
 import { Route as AppHHouseholdIdExpensesImportRouteImport } from './routes/_app/h/$householdId/expenses/import'
 import { Route as AppHHouseholdIdExpensesNewRouteImport } from './routes/_app/h/$householdId/expenses/new'
-import { Route as AppHHouseholdIdExpensesRecurringRouteImport } from './routes/_app/h/$householdId/expenses/recurring'
 import { Route as AppHHouseholdIdExpensesSettingsRouteImport } from './routes/_app/h/$householdId/expenses/settings'
 import { Route as AppHHouseholdIdExpensesTagsRouteImport } from './routes/_app/h/$householdId/expenses/tags'
 import { Route as AppHHouseholdIdListsIndexRouteImport } from './routes/_app/h/$householdId/lists/index'
@@ -58,8 +57,10 @@ import { Route as AppHHouseholdIdVehiclesIndexRouteImport } from './routes/_app/
 import { Route as AppHHouseholdIdExpensesExpenseIdIndexRouteImport } from './routes/_app/h/$householdId/expenses/$expenseId/index'
 import { Route as AppHHouseholdIdExpensesExpenseIdEditRouteImport } from './routes/_app/h/$householdId/expenses/$expenseId/edit'
 import { Route as AppHHouseholdIdExpensesExpenseIdReviewRouteImport } from './routes/_app/h/$householdId/expenses/$expenseId/review'
+import { Route as AppHHouseholdIdExpensesRecurringIndexRouteImport } from './routes/_app/h/$householdId/expenses/recurring/index'
 import { Route as AppHHouseholdIdExpensesSettlementsIndexRouteImport } from './routes/_app/h/$householdId/expenses/settlements/index'
 import { Route as AppHHouseholdIdExpensesSettlementsSettlementIdRouteImport } from './routes/_app/h/$householdId/expenses/settlements/$settlementId'
+import { Route as AppHHouseholdIdExpensesRecurringSeriesIdRecreateRouteImport } from './routes/_app/h/$householdId/expenses/recurring/$seriesId/recreate'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -235,12 +236,6 @@ const AppHHouseholdIdExpensesNewRoute =
     path: '/new',
     getParentRoute: () => AppHHouseholdIdExpensesRouteRoute,
   } as any)
-const AppHHouseholdIdExpensesRecurringRoute =
-  AppHHouseholdIdExpensesRecurringRouteImport.update({
-    id: '/recurring',
-    path: '/recurring',
-    getParentRoute: () => AppHHouseholdIdExpensesRouteRoute,
-  } as any)
 const AppHHouseholdIdExpensesSettingsRoute =
   AppHHouseholdIdExpensesSettingsRouteImport.update({
     id: '/settings',
@@ -337,6 +332,12 @@ const AppHHouseholdIdExpensesExpenseIdReviewRoute =
     path: '/$expenseId/review',
     getParentRoute: () => AppHHouseholdIdExpensesRouteRoute,
   } as any)
+const AppHHouseholdIdExpensesRecurringIndexRoute =
+  AppHHouseholdIdExpensesRecurringIndexRouteImport.update({
+    id: '/recurring/',
+    path: '/recurring/',
+    getParentRoute: () => AppHHouseholdIdExpensesRouteRoute,
+  } as any)
 const AppHHouseholdIdExpensesSettlementsIndexRoute =
   AppHHouseholdIdExpensesSettlementsIndexRouteImport.update({
     id: '/settlements/',
@@ -347,6 +348,12 @@ const AppHHouseholdIdExpensesSettlementsSettlementIdRoute =
   AppHHouseholdIdExpensesSettlementsSettlementIdRouteImport.update({
     id: '/settlements/$settlementId',
     path: '/settlements/$settlementId',
+    getParentRoute: () => AppHHouseholdIdExpensesRouteRoute,
+  } as any)
+const AppHHouseholdIdExpensesRecurringSeriesIdRecreateRoute =
+  AppHHouseholdIdExpensesRecurringSeriesIdRecreateRouteImport.update({
+    id: '/recurring/$seriesId/recreate',
+    path: '/recurring/$seriesId/recreate',
     getParentRoute: () => AppHHouseholdIdExpensesRouteRoute,
   } as any)
 
@@ -381,7 +388,6 @@ export interface FileRoutesByFullPath {
   '/h/$householdId/expenses/export': typeof AppHHouseholdIdExpensesExportRoute
   '/h/$householdId/expenses/import': typeof AppHHouseholdIdExpensesImportRoute
   '/h/$householdId/expenses/new': typeof AppHHouseholdIdExpensesNewRoute
-  '/h/$householdId/expenses/recurring': typeof AppHHouseholdIdExpensesRecurringRoute
   '/h/$householdId/expenses/settings': typeof AppHHouseholdIdExpensesSettingsRoute
   '/h/$householdId/expenses/tags': typeof AppHHouseholdIdExpensesTagsRoute
   '/h/$householdId/lists/$listId': typeof AppHHouseholdIdListsListIdRoute
@@ -400,7 +406,9 @@ export interface FileRoutesByFullPath {
   '/h/$householdId/expenses/$expenseId/review': typeof AppHHouseholdIdExpensesExpenseIdReviewRoute
   '/h/$householdId/expenses/settlements/$settlementId': typeof AppHHouseholdIdExpensesSettlementsSettlementIdRoute
   '/h/$householdId/expenses/$expenseId/': typeof AppHHouseholdIdExpensesExpenseIdIndexRoute
+  '/h/$householdId/expenses/recurring/': typeof AppHHouseholdIdExpensesRecurringIndexRoute
   '/h/$householdId/expenses/settlements/': typeof AppHHouseholdIdExpensesSettlementsIndexRoute
+  '/h/$householdId/expenses/recurring/$seriesId/recreate': typeof AppHHouseholdIdExpensesRecurringSeriesIdRecreateRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -425,7 +433,6 @@ export interface FileRoutesByTo {
   '/h/$householdId/expenses/export': typeof AppHHouseholdIdExpensesExportRoute
   '/h/$householdId/expenses/import': typeof AppHHouseholdIdExpensesImportRoute
   '/h/$householdId/expenses/new': typeof AppHHouseholdIdExpensesNewRoute
-  '/h/$householdId/expenses/recurring': typeof AppHHouseholdIdExpensesRecurringRoute
   '/h/$householdId/expenses/settings': typeof AppHHouseholdIdExpensesSettingsRoute
   '/h/$householdId/expenses/tags': typeof AppHHouseholdIdExpensesTagsRoute
   '/h/$householdId/lists/$listId': typeof AppHHouseholdIdListsListIdRoute
@@ -444,7 +451,9 @@ export interface FileRoutesByTo {
   '/h/$householdId/expenses/$expenseId/review': typeof AppHHouseholdIdExpensesExpenseIdReviewRoute
   '/h/$householdId/expenses/settlements/$settlementId': typeof AppHHouseholdIdExpensesSettlementsSettlementIdRoute
   '/h/$householdId/expenses/$expenseId': typeof AppHHouseholdIdExpensesExpenseIdIndexRoute
+  '/h/$householdId/expenses/recurring': typeof AppHHouseholdIdExpensesRecurringIndexRoute
   '/h/$householdId/expenses/settlements': typeof AppHHouseholdIdExpensesSettlementsIndexRoute
+  '/h/$householdId/expenses/recurring/$seriesId/recreate': typeof AppHHouseholdIdExpensesRecurringSeriesIdRecreateRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -479,7 +488,6 @@ export interface FileRoutesById {
   '/_app/h/$householdId/expenses/export': typeof AppHHouseholdIdExpensesExportRoute
   '/_app/h/$householdId/expenses/import': typeof AppHHouseholdIdExpensesImportRoute
   '/_app/h/$householdId/expenses/new': typeof AppHHouseholdIdExpensesNewRoute
-  '/_app/h/$householdId/expenses/recurring': typeof AppHHouseholdIdExpensesRecurringRoute
   '/_app/h/$householdId/expenses/settings': typeof AppHHouseholdIdExpensesSettingsRoute
   '/_app/h/$householdId/expenses/tags': typeof AppHHouseholdIdExpensesTagsRoute
   '/_app/h/$householdId/lists/$listId': typeof AppHHouseholdIdListsListIdRoute
@@ -498,7 +506,9 @@ export interface FileRoutesById {
   '/_app/h/$householdId/expenses/$expenseId/review': typeof AppHHouseholdIdExpensesExpenseIdReviewRoute
   '/_app/h/$householdId/expenses/settlements/$settlementId': typeof AppHHouseholdIdExpensesSettlementsSettlementIdRoute
   '/_app/h/$householdId/expenses/$expenseId/': typeof AppHHouseholdIdExpensesExpenseIdIndexRoute
+  '/_app/h/$householdId/expenses/recurring/': typeof AppHHouseholdIdExpensesRecurringIndexRoute
   '/_app/h/$householdId/expenses/settlements/': typeof AppHHouseholdIdExpensesSettlementsIndexRoute
+  '/_app/h/$householdId/expenses/recurring/$seriesId/recreate': typeof AppHHouseholdIdExpensesRecurringSeriesIdRecreateRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -533,7 +543,6 @@ export interface FileRouteTypes {
     | '/h/$householdId/expenses/export'
     | '/h/$householdId/expenses/import'
     | '/h/$householdId/expenses/new'
-    | '/h/$householdId/expenses/recurring'
     | '/h/$householdId/expenses/settings'
     | '/h/$householdId/expenses/tags'
     | '/h/$householdId/lists/$listId'
@@ -552,7 +561,9 @@ export interface FileRouteTypes {
     | '/h/$householdId/expenses/$expenseId/review'
     | '/h/$householdId/expenses/settlements/$settlementId'
     | '/h/$householdId/expenses/$expenseId/'
+    | '/h/$householdId/expenses/recurring/'
     | '/h/$householdId/expenses/settlements/'
+    | '/h/$householdId/expenses/recurring/$seriesId/recreate'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -577,7 +588,6 @@ export interface FileRouteTypes {
     | '/h/$householdId/expenses/export'
     | '/h/$householdId/expenses/import'
     | '/h/$householdId/expenses/new'
-    | '/h/$householdId/expenses/recurring'
     | '/h/$householdId/expenses/settings'
     | '/h/$householdId/expenses/tags'
     | '/h/$householdId/lists/$listId'
@@ -596,7 +606,9 @@ export interface FileRouteTypes {
     | '/h/$householdId/expenses/$expenseId/review'
     | '/h/$householdId/expenses/settlements/$settlementId'
     | '/h/$householdId/expenses/$expenseId'
+    | '/h/$householdId/expenses/recurring'
     | '/h/$householdId/expenses/settlements'
+    | '/h/$householdId/expenses/recurring/$seriesId/recreate'
   id:
     | '__root__'
     | '/'
@@ -630,7 +642,6 @@ export interface FileRouteTypes {
     | '/_app/h/$householdId/expenses/export'
     | '/_app/h/$householdId/expenses/import'
     | '/_app/h/$householdId/expenses/new'
-    | '/_app/h/$householdId/expenses/recurring'
     | '/_app/h/$householdId/expenses/settings'
     | '/_app/h/$householdId/expenses/tags'
     | '/_app/h/$householdId/lists/$listId'
@@ -649,7 +660,9 @@ export interface FileRouteTypes {
     | '/_app/h/$householdId/expenses/$expenseId/review'
     | '/_app/h/$householdId/expenses/settlements/$settlementId'
     | '/_app/h/$householdId/expenses/$expenseId/'
+    | '/_app/h/$householdId/expenses/recurring/'
     | '/_app/h/$householdId/expenses/settlements/'
+    | '/_app/h/$householdId/expenses/recurring/$seriesId/recreate'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -888,13 +901,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppHHouseholdIdExpensesNewRouteImport
       parentRoute: typeof AppHHouseholdIdExpensesRouteRoute
     }
-    '/_app/h/$householdId/expenses/recurring': {
-      id: '/_app/h/$householdId/expenses/recurring'
-      path: '/recurring'
-      fullPath: '/h/$householdId/expenses/recurring'
-      preLoaderRoute: typeof AppHHouseholdIdExpensesRecurringRouteImport
-      parentRoute: typeof AppHHouseholdIdExpensesRouteRoute
-    }
     '/_app/h/$householdId/expenses/settings': {
       id: '/_app/h/$householdId/expenses/settings'
       path: '/settings'
@@ -1007,6 +1013,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppHHouseholdIdExpensesExpenseIdReviewRouteImport
       parentRoute: typeof AppHHouseholdIdExpensesRouteRoute
     }
+    '/_app/h/$householdId/expenses/recurring/': {
+      id: '/_app/h/$householdId/expenses/recurring/'
+      path: '/recurring'
+      fullPath: '/h/$householdId/expenses/recurring/'
+      preLoaderRoute: typeof AppHHouseholdIdExpensesRecurringIndexRouteImport
+      parentRoute: typeof AppHHouseholdIdExpensesRouteRoute
+    }
     '/_app/h/$householdId/expenses/settlements/': {
       id: '/_app/h/$householdId/expenses/settlements/'
       path: '/settlements'
@@ -1019,6 +1032,13 @@ declare module '@tanstack/react-router' {
       path: '/settlements/$settlementId'
       fullPath: '/h/$householdId/expenses/settlements/$settlementId'
       preLoaderRoute: typeof AppHHouseholdIdExpensesSettlementsSettlementIdRouteImport
+      parentRoute: typeof AppHHouseholdIdExpensesRouteRoute
+    }
+    '/_app/h/$householdId/expenses/recurring/$seriesId/recreate': {
+      id: '/_app/h/$householdId/expenses/recurring/$seriesId/recreate'
+      path: '/recurring/$seriesId/recreate'
+      fullPath: '/h/$householdId/expenses/recurring/$seriesId/recreate'
+      preLoaderRoute: typeof AppHHouseholdIdExpensesRecurringSeriesIdRecreateRouteImport
       parentRoute: typeof AppHHouseholdIdExpensesRouteRoute
     }
   }
@@ -1050,7 +1070,6 @@ interface AppHHouseholdIdExpensesRouteRouteChildren {
   AppHHouseholdIdExpensesExportRoute: typeof AppHHouseholdIdExpensesExportRoute
   AppHHouseholdIdExpensesImportRoute: typeof AppHHouseholdIdExpensesImportRoute
   AppHHouseholdIdExpensesNewRoute: typeof AppHHouseholdIdExpensesNewRoute
-  AppHHouseholdIdExpensesRecurringRoute: typeof AppHHouseholdIdExpensesRecurringRoute
   AppHHouseholdIdExpensesSettingsRoute: typeof AppHHouseholdIdExpensesSettingsRoute
   AppHHouseholdIdExpensesTagsRoute: typeof AppHHouseholdIdExpensesTagsRoute
   AppHHouseholdIdExpensesIndexRoute: typeof AppHHouseholdIdExpensesIndexRoute
@@ -1058,7 +1077,9 @@ interface AppHHouseholdIdExpensesRouteRouteChildren {
   AppHHouseholdIdExpensesExpenseIdReviewRoute: typeof AppHHouseholdIdExpensesExpenseIdReviewRoute
   AppHHouseholdIdExpensesSettlementsSettlementIdRoute: typeof AppHHouseholdIdExpensesSettlementsSettlementIdRoute
   AppHHouseholdIdExpensesExpenseIdIndexRoute: typeof AppHHouseholdIdExpensesExpenseIdIndexRoute
+  AppHHouseholdIdExpensesRecurringIndexRoute: typeof AppHHouseholdIdExpensesRecurringIndexRoute
   AppHHouseholdIdExpensesSettlementsIndexRoute: typeof AppHHouseholdIdExpensesSettlementsIndexRoute
+  AppHHouseholdIdExpensesRecurringSeriesIdRecreateRoute: typeof AppHHouseholdIdExpensesRecurringSeriesIdRecreateRoute
 }
 
 const AppHHouseholdIdExpensesRouteRouteChildren: AppHHouseholdIdExpensesRouteRouteChildren =
@@ -1072,8 +1093,6 @@ const AppHHouseholdIdExpensesRouteRouteChildren: AppHHouseholdIdExpensesRouteRou
     AppHHouseholdIdExpensesExportRoute: AppHHouseholdIdExpensesExportRoute,
     AppHHouseholdIdExpensesImportRoute: AppHHouseholdIdExpensesImportRoute,
     AppHHouseholdIdExpensesNewRoute: AppHHouseholdIdExpensesNewRoute,
-    AppHHouseholdIdExpensesRecurringRoute:
-      AppHHouseholdIdExpensesRecurringRoute,
     AppHHouseholdIdExpensesSettingsRoute: AppHHouseholdIdExpensesSettingsRoute,
     AppHHouseholdIdExpensesTagsRoute: AppHHouseholdIdExpensesTagsRoute,
     AppHHouseholdIdExpensesIndexRoute: AppHHouseholdIdExpensesIndexRoute,
@@ -1085,8 +1104,12 @@ const AppHHouseholdIdExpensesRouteRouteChildren: AppHHouseholdIdExpensesRouteRou
       AppHHouseholdIdExpensesSettlementsSettlementIdRoute,
     AppHHouseholdIdExpensesExpenseIdIndexRoute:
       AppHHouseholdIdExpensesExpenseIdIndexRoute,
+    AppHHouseholdIdExpensesRecurringIndexRoute:
+      AppHHouseholdIdExpensesRecurringIndexRoute,
     AppHHouseholdIdExpensesSettlementsIndexRoute:
       AppHHouseholdIdExpensesSettlementsIndexRoute,
+    AppHHouseholdIdExpensesRecurringSeriesIdRecreateRoute:
+      AppHHouseholdIdExpensesRecurringSeriesIdRecreateRoute,
   }
 
 const AppHHouseholdIdExpensesRouteRouteWithChildren =

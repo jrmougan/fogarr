@@ -35,6 +35,13 @@ export interface RecurrenceRule {
   startDate: PlainDate;
   /** Última fecha en la que puede haber ocurrencia, incluida; nulo = indefinida. */
   endDate?: PlainDate | null;
+  /**
+   * Día del mes de anclaje de una serie mensual o anual. Casi siempre es el día de `startDate`;
+   * solo es mayor cuando la serie sustituye a otra desde una fecha recortada a fin de mes
+   * (RF-GAS-51 CA12: la del 31 que empieza un 28 de febrero sigue siendo del 31). Ausente o
+   * nulo = el día de `startDate`.
+   */
+  anchorDay?: number | null;
 }
 
 /** Valida la regla que llega de fuera: unidad conocida y `every` entero de 1 a 99. */
@@ -62,8 +69,18 @@ export function occurrenceDate(rule: RecurrenceRule, index: number): PlainDate {
   if (!Number.isInteger(index) || index < 0) throw new RangeError("occurrenceDate: el índice debe ser un entero ≥ 0");
   const steps = index * rule.every;
   if (rule.unit === "WEEK") return addToPlainDate(rule.startDate, { weeks: steps });
-  if (rule.unit === "MONTH") return addToPlainDate(rule.startDate, { months: steps });
-  return addToPlainDate(rule.startDate, { years: steps });
+  const base = rule.unit === "MONTH" ? addToPlainDate(rule.startDate, { months: steps }) : addToPlainDate(rule.startDate, { years: steps });
+  return withAnchorDay(base, rule.anchorDay);
+}
+
+/** Lleva `date` al día de anclaje dentro de su mes, recortado al último día del mes. */
+function withAnchorDay(date: PlainDate, anchorDay: number | null | undefined): PlainDate {
+  if (anchorDay === null || anchorDay === undefined) return date;
+  if (!Number.isInteger(anchorDay) || anchorDay < 1 || anchorDay > 31) throw new RangeError("El día de anclaje debe ser un entero de 1 a 31");
+  const year = Number(date.slice(0, 4));
+  const month = Number(date.slice(5, 7));
+  const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  return `${date.slice(0, 8)}${String(Math.min(anchorDay, lastDay)).padStart(2, "0")}`;
 }
 
 function dayNumber(date: PlainDate): number {
@@ -134,4 +151,53 @@ export function dueOccurrences(
 /** ¿Ha pasado ya la última ocurrencia posible? (`nextRunDate` posterior a `endDate`). */
 export function isPastEnd(series: { endDate?: PlainDate | null; nextRunDate: PlainDate }): boolean {
   return Boolean(series.endDate) && series.nextRunDate > (series.endDate as PlainDate);
+}
+
+/**
+ * Margen hacia delante de la primera fecha de una serie que sustituye a otra (RF-GAS-51 CA12):
+ * como mucho un año después de la próxima fecha pendiente o de hoy, la que sea posterior.
+ * PENDIENTE DE CONFIRMAR por el mantenedor (`docs/cambios/2026-12-11-gastos-terminar-y-crear-otra.md`).
+ */
+export const MAX_RECREATE_START_YEARS = 1;
+
+export interface DateBounds {
+  min: PlainDate;
+  max: PlainDate;
+}
+
+/**
+ * Primeras fechas admitidas para la serie que sustituye a otra (RF-GAS-51 CA12). Nunca antes
+ * de la próxima fecha pendiente de la que termina (`nextRunDate`): las anteriores ya tienen
+ * su gasto, así que empezar antes duplicaría ocurrencias. Puede ser pasada (una serie
+ * atascada, CA10): el trabajo crea entonces las atrasadas (CA4).
+ */
+export function recreateStartBounds(nextRunDate: PlainDate, today: PlainDate): DateBounds {
+  if (!isPlainDate(nextRunDate) || !isPlainDate(today)) throw new RangeError("recreateStartBounds: fechas civiles no válidas");
+  const from = nextRunDate > today ? nextRunDate : today;
+  return { min: nextRunDate, max: addToPlainDate(from, { years: MAX_RECREATE_START_YEARS }) };
+}
+
+/**
+ * Día de anclaje de la serie que sustituye a otra (RF-GAS-51 CA12). Si conserva la
+ * periodicidad y empieza en una fecha que la antigua tenía programada, conserva su ancla:
+ * una serie del 31 que se sustituye cuando su próxima fecha es el 28 de febrero sigue siendo
+ * del 31 (31 de marzo, 30 de abril…), no pasa a ser del 28. Si no, el ancla es el día de la
+ * primera fecha, como en cualquier serie nueva.
+ */
+export function replacementAnchorDay(
+  old: RecurrenceRule & { anchorDay: number | null },
+  unit: ExpenseRecurringUnit,
+  startDate: PlainDate,
+): number | null {
+  if (unit === "WEEK") return null;
+  if (old.unit === unit && old.anchorDay !== null) {
+    const scheduled = nextOccurrenceAfter({ ...old, endDate: null }, addToPlainDate(startDate, { days: -1 }));
+    if (scheduled === startDate) return old.anchorDay;
+  }
+  return anchorDayOf(unit, startDate);
+}
+
+/** ¿Vale `date` como fecha civil dentro de `bounds` (ambos extremos incluidos)? */
+export function isWithinBounds(date: string, bounds: DateBounds): boolean {
+  return isPlainDate(date) && date >= bounds.min && date <= bounds.max;
 }

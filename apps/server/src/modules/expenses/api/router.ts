@@ -8,6 +8,7 @@ import { createExpense, getExpense, getReceiptLines, listExpenses, removeExpense
 import { importExpenses, previewImport } from "../server/imports.service";
 import { dismissReview } from "../server/receipt-scan-requests.service";
 import { getOcrStatus, getScan, scanReceipt } from "../server/receipt-scans.service";
+import { recreateSeries } from "../server/recurring-recreate.service";
 import { endSeries, getSeries, listSeries } from "../server/recurring.service";
 import { getMemberProfile, getSettings, listMemberProfiles, setMemberProfile, setSettings } from "../server/settings.service";
 import { cancelSettlement, confirmSettlement, createSettlement, getSettlement, listSettlements, rejectSettlement, updateSettlement, voidSettlement } from "../server/settlements.service";
@@ -68,6 +69,7 @@ export const expensesRouter = api.expenses.router({
     list: api.expenses.recurring.list.handler(({ context }) => listSeries(context.ctx)),
     get: api.expenses.recurring.get.handler(({ input, context }) => getSeries(context.ctx, input)),
     end: api.expenses.recurring.end.handler(({ input, context }) => endSeries(context.ctx, input)),
+    recreate: api.expenses.recurring.recreate.handler(({ input, context }) => recreateSeries(context.ctx, input)),
   },
   imports: {
     create: api.expenses.imports.create.handler(({ input, context }) => importExpenses(context.ctx, input)),

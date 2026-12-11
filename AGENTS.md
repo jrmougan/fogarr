@@ -420,7 +420,11 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   quien creó la serie. Si quien paga o participa ya no es miembro, la ocurrencia no se crea
   y la serie queda marcada (`failureCode`), sin aviso. El cron real de pg-boss no se ha
   ejecutado en ninguna prueba: se prueba el manejador. De las series solo existen `list`,
-  `get` y `end` (pausar, reanudar, fecha de fin y editar son RF-GAS-52, v1).
+  `get`, `end` y `recreate` (pausar, reanudar, fecha de fin y editar son RF-GAS-52, v1).
+  «Terminar y crear otra igual» (`recreate`, API revisión 26, RF-GAS-51 CA12, solo web:
+  `/expenses/recurring/{id}/recreate`; `docs/cambios/2026-12-11-gastos-terminar-y-crear-otra.md`)
+  termina la serie y crea otra SIN gasto inicial desde su próxima fecha pendiente, en una
+  transacción que bloquea la serie; la aplicación no tiene pantalla de series.
   Las categorías de sistema las pone `fogarr seed` (`pnpm db:seed` en desarrollo y antes de
   `pnpm test:e2e`): sin ellas, un alta sin categoría responde `INVALID_CATEGORY`.
   **Ticket y OCR**: la foto del ticket (adjunto con rol `receipt`), el desglose editable y
