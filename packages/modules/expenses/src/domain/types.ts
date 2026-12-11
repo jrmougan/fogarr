@@ -653,6 +653,30 @@ export type RecurringSeries = z.infer<typeof recurringSeriesSchema>;
 
 export const recurringSeriesListSchema = z.object({ items: z.array(recurringSeriesSchema), nextCursor: z.string().nullable() });
 
+/**
+ * «Terminar y crear otra igual» (RF-GAS-51 CA12): el contenido y la regla de la serie nueva.
+ * Sin `split`, cada ocurrencia se reparte entre los participantes por defecto vigentes ese día
+ * (como un alta recurrente sin reparto, CA6). Sin `startDate`, la nueva empieza en la próxima
+ * fecha pendiente de la que termina; si se envía, no puede ser anterior.
+ */
+export const recurringRecreateInputSchema = z.object({
+  description: z.string().max(1000),
+  amountCents: z.number(),
+  categoryId: idSchema.optional(),
+  paidByMemberId: idSchema.optional(),
+  notes: z.string().max(10_000).nullable().optional(),
+  tagIds: z.array(idSchema).max(50).optional(),
+  split: splitInputSchema.optional(),
+  unit: z.enum(EXPENSE_RECURRING_UNITS),
+  every: z.number().int().min(1).max(MAX_RECURRENCE_EVERY).optional(),
+  startDate: z.string().max(32).optional(),
+});
+export type RecurringRecreateInput = z.infer<typeof recurringRecreateInputSchema>;
+
+/** La serie que termina y la que la sustituye. */
+export const recurringRecreateOutputSchema = z.object({ ended: recurringSeriesSchema, created: recurringSeriesSchema });
+export type RecurringRecreateOutput = z.infer<typeof recurringRecreateOutputSchema>;
+
 // ---------------------------------------------------------------------------------------
 // Perfiles de reparto y ajustes (RF-GAS-18, RF-GAS-20)
 

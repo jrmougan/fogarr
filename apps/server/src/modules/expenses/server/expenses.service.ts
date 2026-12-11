@@ -208,7 +208,7 @@ export async function getReceiptLines(ctx: HouseholdContext, input: { expenseId:
 // ---------------------------------------------------------------------------------------
 // Validación del contenido: cada causa, su código (RF-GAS-01 CA3)
 
-function validDescription(value: string): string {
+export function validDescription(value: string): string {
   const description = value.trim();
   if (description.length < 1 || Array.from(description).length > DESCRIPTION_MAX) {
     throw new ExpenseInputError("INVALID_DESCRIPTION", "La descripción debe tener entre 1 y 200 caracteres");
@@ -216,7 +216,7 @@ function validDescription(value: string): string {
   return description;
 }
 
-function validAmount(value: number): number {
+export function validAmount(value: number): number {
   if (!Number.isSafeInteger(value) || value <= 0 || value > MAX_AMOUNT_CENTS) {
     throw new ExpenseInputError("INVALID_AMOUNT", "El importe debe ser un entero de céntimos mayor que cero");
   }
@@ -230,14 +230,14 @@ function validDate(ctx: HouseholdContext, value: string): string {
   return date;
 }
 
-function validNotes(value: string | null | undefined): string | null {
+export function validNotes(value: string | null | undefined): string | null {
   const notes = value?.trim() ?? "";
   if (Array.from(notes).length > NOTES_MAX) throw new ExpenseInputError("INVALID_NOTES", "Las notas no pueden pasar de 2000 caracteres");
   return notes.length > 0 ? notes : null;
 }
 
 /** La categoría debe estar en el conjunto efectivo del hogar: una desconocida nunca se convierte en `other`. */
-async function validCategory(tx: TenantDb, categoryId: string | undefined): Promise<string> {
+export async function validCategory(tx: TenantDb, categoryId: string | undefined): Promise<string> {
   const categories = await loadEffectiveCategories(tx);
   const category = categoryId === undefined ? categories.find((candidate) => candidate.key === DEFAULT_CATEGORY_KEY) : categories.find((candidate) => candidate.id === categoryId);
   if (!category) throw new ExpenseInputError("INVALID_CATEGORY", "La categoría no existe en este hogar");
@@ -245,7 +245,7 @@ async function validCategory(tx: TenantDb, categoryId: string | undefined): Prom
 }
 
 /** Solo etiquetas del mismo hogar que el gasto (RF-GAS-47 CA2). */
-async function validTags(tx: TenantDb, tagIds: readonly string[]): Promise<string[]> {
+export async function validTags(tx: TenantDb, tagIds: readonly string[]): Promise<string[]> {
   const unique = [...new Set(tagIds)];
   if (unique.length === 0) return [];
   const found = await tx.selectFrom("expenses_tag").select("id").where("id", "in", unique).execute();
@@ -253,7 +253,7 @@ async function validTags(tx: TenantDb, tagIds: readonly string[]): Promise<strin
   return unique;
 }
 
-function validPayer(members: readonly HouseholdMember[], memberId: string): string {
+export function validPayer(members: readonly HouseholdMember[], memberId: string): string {
   if (!members.some((member) => member.id === memberId && member.active)) throw new ExpenseInputError("INVALID_PAYER", "Quien paga debe ser un miembro activo del hogar");
   return memberId;
 }

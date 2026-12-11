@@ -135,3 +135,32 @@ export function dueOccurrences(
 export function isPastEnd(series: { endDate?: PlainDate | null; nextRunDate: PlainDate }): boolean {
   return Boolean(series.endDate) && series.nextRunDate > (series.endDate as PlainDate);
 }
+
+/**
+ * Margen hacia delante de la primera fecha de una serie que sustituye a otra (RF-GAS-51 CA12):
+ * como mucho un año después de la próxima fecha pendiente o de hoy, la que sea posterior.
+ * PENDIENTE DE CONFIRMAR por el mantenedor (`docs/cambios/2026-12-11-gastos-terminar-y-crear-otra.md`).
+ */
+export const MAX_RECREATE_START_YEARS = 1;
+
+export interface DateBounds {
+  min: PlainDate;
+  max: PlainDate;
+}
+
+/**
+ * Primeras fechas admitidas para la serie que sustituye a otra (RF-GAS-51 CA12). Nunca antes
+ * de la próxima fecha pendiente de la que termina (`nextRunDate`): las anteriores ya tienen
+ * su gasto, así que empezar antes duplicaría ocurrencias. Puede ser pasada (una serie
+ * atascada, CA10): el trabajo crea entonces las atrasadas (CA4).
+ */
+export function recreateStartBounds(nextRunDate: PlainDate, today: PlainDate): DateBounds {
+  if (!isPlainDate(nextRunDate) || !isPlainDate(today)) throw new RangeError("recreateStartBounds: fechas civiles no válidas");
+  const from = nextRunDate > today ? nextRunDate : today;
+  return { min: nextRunDate, max: addToPlainDate(from, { years: MAX_RECREATE_START_YEARS }) };
+}
+
+/** ¿Vale `date` como fecha civil dentro de `bounds` (ambos extremos incluidos)? */
+export function isWithinBounds(date: string, bounds: DateBounds): boolean {
+  return isPlainDate(date) && date >= bounds.min && date <= bounds.max;
+}

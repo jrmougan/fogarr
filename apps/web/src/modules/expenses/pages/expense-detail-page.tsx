@@ -132,6 +132,19 @@ export function ExpenseDetailPage({ household, expenseId, onRemoved }: { househo
                     {t("expenses.detail.seeSeries")}
                   </Link>
                 ) : null}
+                {(data.recurrence.status === "ACTIVE" || data.recurrence.status === "PAUSED") &&
+                household.status === "ACTIVE" &&
+                can(household, "expenses.recurring.manage") &&
+                can(household, "expenses.expense.create") ? (
+                  <Link
+                    to="/h/$householdId/expenses/recurring/$seriesId/recreate"
+                    params={{ householdId: household.id, seriesId: data.recurrence.seriesId }}
+                    className="text-primary hover:underline"
+                    data-testid="expense-recreate-series"
+                  >
+                    {t("expenses.detail.recreateSeries")}
+                  </Link>
+                ) : null}
               </dd>
             </>
           ) : null}

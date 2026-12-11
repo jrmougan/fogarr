@@ -2,6 +2,7 @@ import { isPlainDate, type PlainDate } from "@fogarr/core/lib/dates";
 import { latestExpenseDate } from "./policy";
 import { firstForeignAssignment, type ExpenseSplitInput, type ItemizedLine } from "./receipt";
 import { proposedAmountFromScan } from "./receipt-draft";
+import { isWithinBounds, type DateBounds } from "./recurring";
 import { formatAmountInput, parseAmount, type SplitPreview } from "./split-draft";
 import { MAX_AMOUNT_CENTS, type SplitErrorCode } from "./splits";
 import type { ExpenseCreateInput, ExpenseUpdateInput, ReceiptScan } from "./types";
@@ -62,6 +63,11 @@ export interface ExpenseDraftCheckOptions {
    * cuentan los de `split`.
    */
   participantIds?: readonly string[] | null | undefined;
+  /**
+   * Fechas admitidas, si no son las de un gasto: la primera fecha de una serie que sustituye a
+   * otra (RF-GAS-51 CA12, `recreateStartBounds`). Fuera de ellas, `INVALID_START_DATE`.
+   */
+  dateBounds?: DateBounds | undefined;
 }
 
 /**
@@ -76,7 +82,9 @@ export function checkExpenseDraft(fields: ExpenseDraftFields, options: ExpenseDr
   if (description.length === 0 || description.length > DESCRIPTION_MAX) problems.description = "INVALID_DESCRIPTION";
   const amountCents = amountFromText(fields.amountText);
   if (amountCents === null) problems.amount = "INVALID_AMOUNT";
-  if (!isPlainDate(fields.date) || fields.date > latestExpenseDate(options.today)) problems.date = "INVALID_DATE";
+  if (options.dateBounds) {
+    if (!isWithinBounds(fields.date, options.dateBounds)) problems.date = "INVALID_START_DATE";
+  } else if (!isPlainDate(fields.date) || fields.date > latestExpenseDate(options.today)) problems.date = "INVALID_DATE";
   if (fields.categoryId === "") problems.category = "INVALID_CATEGORY";
   if (fields.paidByMemberId === "") problems.payer = "INVALID_PAYER";
   if (fields.notes.trim().length > NOTES_MAX) problems.notes = "INVALID_NOTES";

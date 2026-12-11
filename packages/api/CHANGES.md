@@ -6,6 +6,12 @@ Dentro de `/api/v1` solo se admiten cambios aditivos (`docs/arquitectura/05-clie
 
 Cola de escrituras de la aplicación (`docs/cambios/2026-12-10-app-adjuntos-y-cola.md`). El contrato no cambia: `createApiClient` acepta un contexto por llamada (`ApiCallContext { idempotencyKey? }`) que envía `Idempotency-Key` solo en esa petición; exporta `IDEMPOTENCY_KEY_HEADER`, `IDEMPOTENT_REPLAYED_HEADER` e `isOfflineProcedure(path)`. Sin contexto, el cliente se comporta igual que antes.
 
+## Revisión 26 (sin publicar)
+
+«Terminar y crear otra igual» (RF-GAS-51 CA12, decisión D9; `docs/cambios/2026-12-11-gastos-terminar-y-crear-otra.md`).
+
+- Nuevo `expenses.recurring.recreate` — `POST E/recurring/{seriesId}/recreate` (`expenses.recurring.manage`; exige además `expenses.expense.create`): termina la serie y crea, en la misma transacción, otra con el contenido enviado (`description`, `amountCents`, `categoryId?`, `paidByMemberId?`, `notes?`, `tagIds?`, `split?`, `unit`, `every?`, `startDate?`). Responde 201 `{ ended, created }` (dos `RecurringSeries`). La serie nueva NO crea gasto al nacer: su primera ocurrencia es `startDate` (por defecto, el `nextRunDate` de la que termina) y la crea el trabajo `expenses.recurring.materialize` cuando llega (si ya ha pasado, en su siguiente pasada, con las atrasadas). `startDate` anterior al `nextRunDate` de la antigua o más de un año por delante de esa fecha o de hoy → 422 `INVALID_START_DATE`. Sin `split`, «todos» con la estrategia predeterminada del hogar (como un alta recurrente sin reparto); `ITEMIZED` → 422 `SPLIT_INVALID`. Serie ya terminada → 409 `SERIES_ENDED` (también el segundo envío de una doble pulsación). Hogar no activo → 409 `HOUSEHOLD_NOT_WRITABLE`. Emite `expenses.recurringSeries.ended` y `expenses.recurringSeries.created`. No es `offline`.
+
 ## Revisión 25 (sin publicar)
 
 Lápida al borrar un gasto importado (RF-GAS-05 CA6, RF-GAS-53 CA2; `docs/cambios/2026-12-11-gastos-lapida-al-borrar.md`).

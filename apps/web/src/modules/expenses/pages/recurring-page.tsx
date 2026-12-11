@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { useTranslations } from "use-intl";
 import { useMembers } from "@fogarr/core/client";
@@ -17,7 +18,8 @@ const KNOWN_FAILURES: readonly string[] = EXPENSE_RECURRING_FAILURES;
 
 /**
  * Gastos recurrentes del hogar (RF-GAS-51): cada serie con su importe, cada cuánto se repite
- * y su próxima fecha, y «Terminar». Una serie se crea al registrar un gasto («Más opciones»).
+ * y su próxima fecha, «Terminar» y «Terminar y crear otra igual» (CA12). Una serie se crea al
+ * registrar un gasto («Más opciones»).
  * Si fogarr no ha podido crear un gasto (quien paga ya no está, por ejemplo), la serie lo dice.
  */
 export function RecurringPage({ household }: { household: HouseholdView }) {
@@ -30,6 +32,7 @@ export function RecurringPage({ household }: { household: HouseholdView }) {
   const end = useEndRecurringSeries();
   const [ending, setEnding] = useState<RecurringSeries | null>(null);
   const manages = household.status === "ACTIVE" && can(household, "expenses.recurring.manage");
+  const recreates = manages && can(household, "expenses.expense.create");
   const name = (memberId: string) => members.data?.items.find((member) => member.id === memberId)?.displayName ?? t("expenses.detail.unknownMember");
   const items = list.data?.items ?? [];
   const live = items.filter((series) => series.status !== "ENDED");
@@ -65,9 +68,19 @@ export function RecurringPage({ household }: { household: HouseholdView }) {
           </p>
         ) : null}
         {manages && !isEnded ? (
-          <Button variant="secondary" className="self-start" onClick={() => setEnding(series)} aria-label={t("expenses.recurring.endOf", { name: series.description })}>
-            {t("expenses.recurring.end")}
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="secondary" onClick={() => setEnding(series)} aria-label={t("expenses.recurring.endOf", { name: series.description })}>
+              {t("expenses.recurring.end")}
+            </Button>
+            {/* Una serie no se edita en el MVP (RF-GAS-52, v1): se sustituye por otra (RF-GAS-51 CA12). */}
+            {recreates ? (
+              <Button variant="secondary" asChild>
+                <Link to="/h/$householdId/expenses/recurring/$seriesId/recreate" params={{ householdId: household.id, seriesId: series.id }} aria-label={t("expenses.recurring.recreateOf", { name: series.description })}>
+                  {t("expenses.recurring.recreate")}
+                </Link>
+              </Button>
+            ) : null}
+          </div>
         ) : null}
       </li>
     );
