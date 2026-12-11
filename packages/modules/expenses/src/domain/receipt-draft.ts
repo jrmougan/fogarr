@@ -5,7 +5,7 @@
 import { toCents } from "@fogarr/core/lib/money";
 import { formatQuantity, LINE_DESCRIPTION_MAX, lineTotalCents, MAX_RECEIPT_LINES, parseQuantity, type ItemizedLine, type ReceiptLineInput } from "./receipt";
 import { MAX_AMOUNT_CENTS } from "./splits";
-import type { ReceiptInput } from "./types";
+import type { ReceiptInput, ReceiptScan } from "./types";
 
 /** Una línea mientras se edita: todo es texto, tal como se teclea. */
 export interface LineDraft {
@@ -179,4 +179,48 @@ export function receiptSubmission(options: ReceiptSubmission): ReceiptInput | nu
     receipt.lines = lines.map((line) => ({ ...line, assigneeMemberIds: [...(line.assigneeMemberIds ?? [])] }));
   }
   return Object.keys(receipt).length > 0 ? receipt : null;
+}
+
+/** Importe que propone una lectura del ticket y si, a partir de ahí, sigue a la suma de líneas. */
+export interface ProposedAmount {
+  /** Céntimos propuestos, o `null` si la lectura no da un importe admisible (≤ 0 o por encima del máximo). */
+  amountCents: number | null;
+  /**
+   * `true` si el importe propuesto ES la suma de líneas: mientras el usuario no teclee otro,
+   * corregir las líneas lo actualiza. Con un total impreso distinto, el importe se queda fijo y
+   * la diferencia se prorratea (RF-GAS-27).
+   */
+  followLines: boolean;
+}
+
+/**
+ * Importe propuesto por una lectura del ticket (RF-GAS-25 CA2): el total impreso; si no lo hay,
+ * la suma de líneas. La diferencia entre ambos no se esconde ni infla el importe: la reparte
+ * RF-GAS-27. El servidor ya pone en `totalCents` la suma de líneas cuando el ticket no trae
+ * total (`receipt-scan.ts`), pero aquí no se da por hecho.
+ */
+export function proposedAmountFromScan(scan: Pick<ReceiptScan, "totalCents" | "linesTotalCents" | "lines">): ProposedAmount {
+  const proposed = scan.totalCents > 0 ? scan.totalCents : scan.linesTotalCents;
+  const admissible = proposed > 0 && proposed <= MAX_AMOUNT_CENTS;
+  return { amountCents: admissible ? proposed : null, followLines: scan.lines.length > 0 && proposed === scan.linesTotalCents };
+}
+
+/**
+ * ¿Sigue el importe de un gasto guardado a la suma de sus líneas al abrir la edición? Solo si
+ * tiene líneas y su importe coincide con ellas; en un alta, sí (aún no hay importe fijado).
+ */
+export function followsLinesAtStart(expense: { amountCents: number; receiptLines?: readonly { totalCents: number }[] | null | undefined } | undefined): boolean {
+  if (!expense) return true;
+  const lines = expense.receiptLines ?? [];
+  return lines.length > 0 && lines.reduce((sum, line) => sum + line.totalCents, 0) === expense.amountCents;
+}
+
+/**
+ * Importe que toca poner mientras el importe sigue a la suma de líneas (RF-GAS-25 CA2), o
+ * `null` si no hay que tocarlo: no se sigue, el desglose no ha cambiado desde que se abrió,
+ * no hay líneas o su suma no es un importe admisible.
+ */
+export function amountFollowingLines(state: { follow: boolean; dirty: boolean; lineCount: number; linesTotalCents: number }): number | null {
+  if (!state.follow || !state.dirty || state.lineCount === 0) return null;
+  return state.linesTotalCents > 0 && state.linesTotalCents <= MAX_AMOUNT_CENTS ? state.linesTotalCents : null;
 }

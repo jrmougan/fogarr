@@ -1,7 +1,7 @@
 import { useTranslations } from "use-intl";
 import { useEffect } from "react";
 import { useHouseholds } from "@fogarr/core/client";
-import { useExpense } from "@fogarr/module-expenses/client/use-expenses";
+import { useExpense, useExpenseFormKey } from "@fogarr/module-expenses/client/use-expenses";
 import { useStoredReceiptScan } from "@fogarr/module-expenses/client/use-receipt";
 import type { HouseholdView } from "@/core/household";
 import { Button, Card, SelectField } from "@/ui";
@@ -47,6 +47,7 @@ export function ExpenseNewPage({ household, preferPersonal = false, onDone, onHo
 export function ExpenseEditPage({ household, expenseId, onDone }: { household: HouseholdView; expenseId: string; onDone(): void }) {
   const t = useTranslations();
   const expense = useExpense(household.id, expenseId);
+  const form = useExpenseFormKey(expense.refetch);
   return (
     <div className="flex flex-col gap-4" data-testid="expense-edit-page">
       <h1 className="text-xl font-bold">{t("expenses.form.editTitle")}</h1>
@@ -60,8 +61,8 @@ export function ExpenseEditPage({ household, expenseId, onDone }: { household: H
         </Card>
       ) : null}
       {expense.data?.affectsSettledBalance ? <SettledBalanceNotice action="edit" /> : null}
-      {/* Sin `key` por versión: al guardar, el gasto se vuelve a leer y el formulario no debe desmontarse antes de navegar. */}
-      {expense.data ? <ExpenseForm household={household} expense={expense.data} onSaved={onDone} onCancel={onDone} /> : null}
+      {/* La clave solo cambia con «Volver a cargar»: al guardar, el gasto se vuelve a leer y el formulario no debe desmontarse antes de navegar (RF-GAS-04 CA5). */}
+      {expense.data ? <ExpenseForm key={form.key} household={household} expense={expense.data} onSaved={onDone} onCancel={onDone} onReload={form.reload} /> : null}
     </div>
   );
 }
@@ -75,6 +76,7 @@ export function ExpenseEditPage({ household, expenseId, onDone }: { household: H
 export function ExpenseReviewPage({ household, expenseId, onDone }: { household: HouseholdView; expenseId: string; onDone(): void }) {
   const t = useTranslations();
   const expense = useExpense(household.id, expenseId);
+  const form = useExpenseFormKey(expense.refetch);
   const scanId = expense.data?.pendingReceiptReview?.scanId ?? null;
   const stored = useStoredReceiptScan(household.id, scanId);
   return (
@@ -104,7 +106,7 @@ export function ExpenseReviewPage({ household, expenseId, onDone }: { household:
         </p>
       ) : null}
       {expense.data && stored.data && expense.data.affectsSettledBalance ? <SettledBalanceNotice action="edit" /> : null}
-      {expense.data && stored.data ? <ExpenseForm household={household} expense={expense.data} storedScan={stored.data} onSaved={onDone} onCancel={onDone} /> : null}
+      {expense.data && stored.data ? <ExpenseForm key={form.key} household={household} expense={expense.data} storedScan={stored.data} onSaved={onDone} onCancel={onDone} onReload={form.reload} /> : null}
     </div>
   );
 }

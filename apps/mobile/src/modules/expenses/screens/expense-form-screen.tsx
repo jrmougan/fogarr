@@ -1,6 +1,6 @@
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useTranslations } from "use-intl";
-import { useExpense } from "@fogarr/module-expenses/client/use-expenses";
+import { useExpense, useExpenseFormKey } from "@fogarr/module-expenses/client/use-expenses";
 import { useStoredReceiptScan } from "@fogarr/module-expenses/client/use-receipt";
 import { useOnline } from "@/core/cache";
 import { useHouseholdId } from "@/core/household";
@@ -79,6 +79,9 @@ function EditExpense({ autoRead, review }: { autoRead: boolean; review: boolean 
   const online = useOnline();
   const form = useExpenseFormData(householdId);
   const expense = useExpense(householdId, expenseId);
+  // La clave del formulario solo cambia con «Volver a cargar»: la cola vuelve a leer todas las
+  // consultas cada vez que envía algo y eso no debe borrar lo tecleado (RF-GAS-04 CA5).
+  const formKey = useExpenseFormKey(expense.refetch);
   const pendingScanId = review ? (expense.data?.pendingReceiptReview?.scanId ?? null) : null;
   const stored = useStoredReceiptScan(householdId, pendingScanId);
   const detail = () => router.replace(`/h/${householdId}/expenses/${expenseId}`);
@@ -108,15 +111,15 @@ function EditExpense({ autoRead, review }: { autoRead: boolean; review: boolean 
       {/* Editarlo cambiará un saldo ya liquidado (RF-GAS-04 CA6): lo decide el servidor. */}
       {expense.data?.affectsSettledBalance && editableInApp(expense.data) && !nothingToReview ? <Text testID="expense-settled-warning">{t("expenses.detail.settledEditWarning")}</Text> : null}
       {form.data && expense.data && editableInApp(expense.data) && !nothingToReview && !waitingScan && !(review && stored.isError) ? (
-        // Con otra versión del gasto (tras «Volver a cargar»), el formulario empieza de cero.
+        // Tras «Volver a cargar», el formulario empieza de cero con la versión nueva del gasto.
         <ExpenseForm
-          key={expense.data.updatedAt}
+          key={formKey.key}
           householdId={householdId}
           data={form.data}
           expense={expense.data}
           online={online}
           onDone={back}
-          onReload={() => void expense.refetch()}
+          onReload={formKey.reload}
           autoRead={autoRead}
           storedScan={review ? (stored.data ?? null) : null}
         />

@@ -1,4 +1,5 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
 import { useExpensesApi } from "./api";
 
 // Hooks sin interfaz de los gastos: los usan igual la página web y la pantalla de la
@@ -72,6 +73,23 @@ export function useExpenseList(householdId: string, filters: ExpenseFilters = {}
 export function useExpense(householdId: string, expenseId: string) {
   const api = useExpensesApi();
   return useQuery(api.expenses.get.queryOptions({ input: { householdId, expenseId } }));
+}
+
+/**
+ * Clave del formulario de edición de un gasto y «Volver a cargar» (RF-GAS-04 CA5). El formulario
+ * fija la versión del gasto al abrirse; la clave NO sigue a `updatedAt`, así que ni una lectura
+ * nueva de la consulta (al recuperar el foco, al vaciar la cola de la aplicación o al guardar)
+ * lo vuelve a montar ni borra lo tecleado. Solo `reload` (tras un 409 `EXPENSE_CONFLICT`) lo
+ * vuelve a leer y, con la respuesta, cambia la clave: el formulario empieza con la versión nueva.
+ */
+export function useExpenseFormKey(refetch: () => Promise<{ data?: { updatedAt: string } | undefined }>): { key: string; reload(): void } {
+  const [reloaded, setReloaded] = useState<{ count: number; version: string }>({ count: 0, version: "" });
+  return {
+    key: `${reloaded.count}:${reloaded.version}`,
+    reload: () => {
+      void refetch().then((result) => setReloaded((current) => ({ count: current.count + 1, version: result.data?.updatedAt ?? "" })));
+    },
+  };
 }
 
 /** Registra un gasto (`contract.expenses.expenses.create`). */

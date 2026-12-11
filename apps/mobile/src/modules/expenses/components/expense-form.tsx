@@ -6,15 +6,16 @@ import { addToPlainDate, todayIn } from "@fogarr/core/lib/dates";
 import { createId } from "@fogarr/core/lib/ids";
 import { useServerSupports } from "@fogarr/core/client";
 import { expensesContract } from "@fogarr/module-expenses/contract";
+import { useExpenseDraft } from "@fogarr/module-expenses/client/use-expense-draft";
 import { useUpdateExpense } from "@fogarr/module-expenses/client/use-expenses";
 import { useDismissReceiptReview, useReceiptReview, useReceiptScan } from "@fogarr/module-expenses/client/use-receipt";
 import { useSplitEditor } from "@fogarr/module-expenses/client/use-split-editor";
 import { DEFAULT_CATEGORY_KEY } from "@fogarr/module-expenses/domain/categories";
-import { checkExpenseDraft, expenseCreateInput, expenseUpdateInput, type ExpenseDraftFields } from "@fogarr/module-expenses/domain/expense-draft";
+import { checkExpenseDraft, expenseCreateInput, expenseUpdateInput } from "@fogarr/module-expenses/domain/expense-draft";
 import { recalculateExpenseSplit } from "@fogarr/module-expenses/domain/receipt";
-import { receiptSubmission } from "@fogarr/module-expenses/domain/receipt-draft";
+import { followsLinesAtStart, receiptSubmission } from "@fogarr/module-expenses/domain/receipt-draft";
 import { defaultDraft, draftFromSplits, formatAmountInput, type SplitDraft } from "@fogarr/module-expenses/domain/split-draft";
-import { MAX_AMOUNT_CENTS, SplitError, type SplitPart } from "@fogarr/module-expenses/domain/splits";
+import { SplitError, type SplitPart } from "@fogarr/module-expenses/domain/splits";
 import { SUPPORTED_SPLIT_STRATEGIES, type Expense, type InputSplitStrategy, type ReceiptScan } from "@fogarr/module-expenses/domain/types";
 import type { UploadFile } from "@/core/attachments";
 import { Field } from "@/core/components";
@@ -56,8 +57,12 @@ interface ExpenseFormProps {
  * El alta va SIEMPRE por la cola (también sin conexión, RF-GAS-75 CA1) con su `id` de cliente;
  * una foto del ticket que no se subió para leerla va detrás, por la cola, y se vincula al gasto
  * al llegar (CA2). La edición exige conexión y lleva `expectedUpdatedAt` (CA5, RF-GAS-04 CA5).
+ *
+ * El gasto se fija al abrir: la cola invalida TODAS las consultas cada vez que envía algo, y
+ * una lectura nueva del gasto no debe borrar lo tecleado ni cambiar la versión enviada. Tras un
+ * 409, «Volver a cargar» (`onReload`) es lo único que cambia de versión (cambia la `key`).
  */
-export function ExpenseForm({ householdId, data, expense, online, onDone, onReload, autoRead = false, storedScan = null }: ExpenseFormProps) {
+export function ExpenseForm({ householdId, data, expense: openedExpense, online, onDone, onReload, autoRead = false, storedScan = null }: ExpenseFormProps) {
   const t = useTranslations();
   const { colors, radii, spacing, typography } = useTheme();
   const { money, decimal } = useMoney();
@@ -70,6 +75,8 @@ export function ExpenseForm({ householdId, data, expense, online, onDone, onRelo
   // Adjuntar la foto del ticket por la cola necesita `setReceipt` (revisión 19) en el servidor.
   const canPhoto = useServerSupports(expensesContract.expenses.setReceipt) && outbox.active;
   const { household } = data;
+  // Versión del gasto con la que se abrió el formulario (RF-GAS-04 CA5).
+  const [expense] = useState(openedExpense);
   const personal = isPersonal(household);
   const currency = expense?.currency ?? household.currency;
   const me = household.member.id;
@@ -79,17 +86,6 @@ export function ExpenseForm({ householdId, data, expense, online, onDone, onRelo
   // «Hoy» en la zona del hogar, fijado al abrir el formulario.
   const [today] = useState(() => todayIn(household.timezone, new Date()));
   const yesterday = addToPlainDate(today, { days: -1 });
-  const [fields, setFields] = useState<ExpenseDraftFields>(() => ({
-    description: expense?.description ?? "",
-    amountText: expense ? formatAmountInput(expense.amountCents, decimal) : "",
-    date: expense?.date ?? today,
-    categoryId: expense?.categoryId ?? data.categories.find((category) => category.key === DEFAULT_CATEGORY_KEY)?.id ?? data.categories[0]?.id ?? "",
-    paidByMemberId: expense?.paidByMemberId ?? me,
-    notes: expense?.notes ?? "",
-    tagIds: expense?.tags.map((tag) => tag.id) ?? [],
-  }));
-  const set = <K extends keyof ExpenseDraftFields>(key: K, value: ExpenseDraftFields[K]) => setFields((current) => ({ ...current, [key]: value }));
-
   // Ticket (apartado 6.2): foto, lectura por OCR y desglose. Lo leído es una propuesta: no
   // toca el formulario hasta «Usar estos datos».
   const scanner = useReceiptScan(householdId);
@@ -102,15 +98,22 @@ export function ExpenseForm({ householdId, data, expense, online, onDone, onRelo
   const [scanId, setScanId] = useState<string | null>(null);
   /** Categoría puesta por el OCR: lleva la insignia «Auto» hasta que el usuario la cambie (RF-GAS-24 CA2). */
   const [autoCategory, setAutoCategory] = useState(false);
-  // Mientras haya líneas y el usuario no haya fijado otro importe, el importe es su suma (RF-GAS-25 CA2).
-  const storedLines = expense?.receiptLines ?? [];
-  const storedLinesTotal = storedLines.reduce((sum, line) => sum + line.totalCents, 0);
-  const [followLines, setFollowLines] = useState(expense ? storedLines.length > 0 && storedLinesTotal === expense.amountCents : true);
-  const linesTotal = review.summary.linesTotalCents;
   const hasLines = review.lines.length > 0;
-  // Estado ajustado durante el render (sin efecto): solo cambia cuando la suma deja de coincidir.
-  const followedText = followLines && review.dirty && hasLines && linesTotal > 0 && linesTotal <= MAX_AMOUNT_CENTS ? formatAmountInput(linesTotal, decimal) : null;
-  if (followedText !== null && followedText !== fields.amountText) setFields((current) => ({ ...current, amountText: followedText }));
+  // Campos del gasto; mientras haya líneas y el usuario no fije otro importe, el importe es su
+  // suma (RF-GAS-25 CA2). Las mismas reglas que la web (`useExpenseDraft`).
+  const draftFields = useExpenseDraft(
+    () => ({
+      description: expense?.description ?? "",
+      amountText: expense ? formatAmountInput(expense.amountCents, decimal) : "",
+      date: expense?.date ?? today,
+      categoryId: expense?.categoryId ?? data.categories.find((category) => category.key === DEFAULT_CATEGORY_KEY)?.id ?? data.categories[0]?.id ?? "",
+      paidByMemberId: expense?.paidByMemberId ?? me,
+      notes: expense?.notes ?? "",
+      tagIds: expense?.tags.map((tag) => tag.id) ?? [],
+    }),
+    { followLines: followsLinesAtStart(expense), lines: { count: review.lines.length, totalCents: review.summary.linesTotalCents, dirty: review.dirty }, decimalSeparator: decimal },
+  );
+  const { fields, set } = draftFields;
   // En una edición, el reparto solo se envía si se toca: si no, el servidor reaplica la
   // estrategia guardada al cambiar el importe (RF-GAS-17).
   const [splitTouched, setSplitTouched] = useState(!expense);
@@ -215,22 +218,13 @@ export function ExpenseForm({ householdId, data, expense, online, onDone, onRelo
     if (storedScan && scan.id === storedScan.id) dismiss.mutate({ householdId, scanId: scan.id });
   }
 
-  /** «Usar estos datos» (RF-GAS-24 CA2): importe, líneas, categoría sugerida, fecha y, si estaba vacía, la descripción. */
+  /** «Usar estos datos» (RF-GAS-24 CA2): importe propuesto (RF-GAS-25 CA2), líneas, categoría sugerida, fecha y, si estaba vacía, la descripción. */
   function applyScan(scan: ReceiptScan): void {
     review.replace(scan.lines);
     if (photo) setPhoto({ ...photo, attachmentId: scan.attachmentId });
     else setSavedAttachmentId(scan.attachmentId);
     setScanId(scan.id);
-    const total = scan.totalCents > 0 ? scan.totalCents : scan.linesTotalCents;
-    setFields((current) => ({
-      ...current,
-      ...(total > 0 && total <= MAX_AMOUNT_CENTS ? { amountText: formatAmountInput(total, decimal) } : {}),
-      ...(scan.date ? { date: scan.date } : {}),
-      ...(scan.suggestedCategoryId && data.categories.some((category) => category.id === scan.suggestedCategoryId) ? { categoryId: scan.suggestedCategoryId } : {}),
-      ...(current.description.trim() === "" && scan.store ? { description: scan.store.slice(0, 200) } : {}),
-    }));
-    setFollowLines(scan.mismatchCents === 0);
-    if (scan.suggestedCategoryId && data.categories.some((category) => category.id === scan.suggestedCategoryId)) setAutoCategory(true);
+    if (draftFields.applyScan(scan, data.categories.map((category) => category.id)).autoCategory) setAutoCategory(true);
     // El desglose se abre en modo «Por líneas» (apartado 6.2); en el hogar personal no hay reparto.
     if (!personal && scan.lines.length > 0) {
       touch();
@@ -310,11 +304,8 @@ export function ExpenseForm({ householdId, data, expense, online, onDone, onRelo
         <Field
           label={t("expenses.form.amount", { currency })}
           value={fields.amountText}
-          onChangeText={(text) => {
-            // El usuario fija el importe: deja de seguir a la suma de líneas (RF-GAS-27).
-            setFollowLines(false);
-            set("amountText", text);
-          }}
+          // El usuario fija el importe: deja de seguir a la suma de líneas (RF-GAS-27).
+          onChangeText={draftFields.typeAmount}
           keyboardType="decimal-pad"
           placeholder={`0${decimal}00`}
           invalid={show("amount") !== null}
@@ -389,10 +380,7 @@ export function ExpenseForm({ householdId, data, expense, online, onDone, onRelo
           storedScanId={storedScan?.id ?? null}
           amountCents={amountCents}
           itemized={itemized}
-          onUseLinesTotal={() => {
-            setFollowLines(true);
-            set("amountText", formatAmountInput(linesTotal, decimal));
-          }}
+          onUseLinesTotal={draftFields.followLinesTotal}
         />
       </Card>
 
@@ -444,7 +432,7 @@ export function ExpenseForm({ householdId, data, expense, online, onDone, onRelo
                     key={tag.id}
                     label={tag.name}
                     selected={selected}
-                    onPress={() => set("tagIds", selected ? fields.tagIds.filter((id) => id !== tag.id) : [...fields.tagIds, tag.id])}
+                    onPress={() => draftFields.update((current) => ({ tagIds: selected ? current.tagIds.filter((id) => id !== tag.id) : [...current.tagIds, tag.id] }))}
                   />
                 );
               })}
