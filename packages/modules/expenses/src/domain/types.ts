@@ -284,7 +284,11 @@ export type OcrStatus = z.infer<typeof ocrStatusSchema>;
 export const expenseSplitSchema = z.object({
   memberId: z.string(),
   amountCents: z.number().int().min(0),
-  /** @since 12 Valor introducido: puntos básicos (`PERCENT`) o peso (`SHARES`); nulo en el resto. */
+  /**
+   * @since 12 Valor introducido: puntos básicos (`PERCENT`), peso (`SHARES`) o, desde la revisión 24,
+   * céntimos tecleados (`CUSTOM`: base de su reescalado, RF-GAS-17; puede diferir de `amountCents`
+   * tras un recálculo y es nulo en los gastos guardados antes); nulo en el resto.
+   */
   inputValue: z.number().int().nullable(),
 });
 export type ExpenseSplit = z.infer<typeof expenseSplitSchema>;

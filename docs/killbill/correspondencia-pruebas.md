@@ -211,6 +211,8 @@ de reparto que §10.2 punto 1 **no** manda portar. Se dejan aquí para que no se
 - **Tutores (RF-GAS-19)** y **pasar a compartido (RF-GAS-08)**: sin prueba porque son v1.
 - Las siete pruebas de `receipt-ocr-ai.test.ts` que `docs/killbill` no nombra se mapean por sus
   reglas (RN-24 a RN-30); si aparece el código de killbill conviene contrastarlas una a una.
-- Si se aplica D7 (guardar lo tecleado en `CUSTOM` para reescalar desde ahí, RF-GAS-17), los
-  vectores de reescalado `CUSTOM` con `inputValues` a `null` siguen describiendo el caso sin valor
-  tecleado (gastos migrados o antiguos); haría falta añadir los que sí lo llevan.
+- D7 está aplicada (`CUSTOM` guarda lo tecleado y reescala desde ahí, RF-GAS-17 CA4 y CA5;
+  `docs/cambios/2026-12-11-gastos-custom-recuerda-lo-tecleado.md`): los vectores de reescalado
+  `CUSTOM` con `inputValues` a `null` describen el caso sin valor tecleado (gastos migrados o
+  antiguos) y llevan en `expectedInputValues` lo que queda guardado como tecleado; «CUSTOM
+  reescala desde lo tecleado, no desde las partes» cubre el caso con valor.

@@ -55,7 +55,8 @@ describe("vectores de referencia del reparto", () => {
       }));
       const parts = recalculateSplit(vector.amountCents, vector.strategy, stored);
       expect(parts.map((part) => part.amountCents)).toEqual(vector.expected);
-      expect(parts.map((part) => part.inputValue)).toEqual(vector.inputValues);
+      // Un CUSTOM guardado sin lo tecleado toma sus partes como tecleadas (RF-GAS-17).
+      expect(parts.map((part) => part.inputValue)).toEqual("expectedInputValues" in vector ? vector.expectedInputValues : vector.inputValues);
     });
   }
 });
@@ -159,8 +160,8 @@ describe("RF-GAS-12: importes exactos", () => {
 
   it("admite ceros y no obliga a incluir a todos", () => {
     expect(computeSplit(1000, custom([["m03", 0], ["m01", 1000]]), order)).toEqual([
-      { memberId: "m01", amountCents: 1000, inputValue: null },
-      { memberId: "m03", amountCents: 0, inputValue: null },
+      { memberId: "m01", amountCents: 1000, inputValue: 1000 },
+      { memberId: "m03", amountCents: 0, inputValue: 0 },
     ]);
   });
 });
@@ -328,34 +329,49 @@ describe("RF-GAS-17 (propiedades): recalcular A → B → A", () => {
     }
   });
 
-  it("CUSTOM vuelve exactamente si B es múltiplo entero de A (el reescalado no tiene resto)", () => {
+  it("CUSTOM vuelve exactamente al reparto de origen: reescala siempre desde lo tecleado, que se conserva (calc-8, D7)", () => {
     const next = generator(1718);
     for (let size = 1; size <= 8; size += 1) {
       const order = members(size);
       for (let round = 0; round < 80; round += 1) {
-        const a = 1 + next(100_000);
-        const b = a * (1 + next(50));
+        const a = 1 + next(500_000);
+        const b = 1 + next(round % 2 === 0 ? 300 : 900_000);
         const amounts = computeSplit(a, { strategy: "SHARES", participants: order.map((memberId) => ({ memberId, value: 1 + next(9) })) }, order).map((part) => part.amountCents);
         const origin = computeSplit(a, { strategy: "CUSTOM", participants: order.map((memberId, index) => ({ memberId, value: amounts[index] })) }, order);
-        const back = recalculateSplit(a, "CUSTOM", asStored(recalculateSplit(b, "CUSTOM", asStored(origin))));
-        expect(back.map((part) => part.amountCents), `${a} → ${b} → ${a}`).toEqual(origin.map((part) => part.amountCents));
+        const there = recalculateSplit(b, "CUSTOM", asStored(origin));
+        const back = recalculateSplit(a, "CUSTOM", asStored(there));
+        expect(back, `${a} → ${b} → ${a} entre ${size}`).toEqual(origin);
+        // Varios saltos seguidos tampoco se alejan: cada uno parte de lo tecleado.
+        const c = 1 + next(900_000);
+        expect(recalculateSplit(a, "CUSTOM", asStored(recalculateSplit(c, "CUSTOM", asStored(there)))), `${a} → ${b} → ${c} → ${a}`).toEqual(origin);
       }
     }
   });
 
-  it("CUSTOM NO vuelve en general: el reescalado (anexo A.4) parte de las partes guardadas y no del valor tecleado, así que lo redondeado se pierde (calc-8, D7)", () => {
+  it("CUSTOM 3,33 / 3,33 / 3,34 → 0,01 → 10,00 vuelve a 3,33 / 3,33 / 3,34 (antes quedaba 0 / 0 / 10,00)", () => {
     const origin = computeSplit(1000, { strategy: "CUSTOM", participants: [{ memberId: "m01", value: 333 }, { memberId: "m02", value: 333 }, { memberId: "m03", value: 334 }] }, members(3));
-    // 10,00 → 0,01: solo queda un céntimo, que se lleva el mayor resto.
+    expect(origin.map((part) => part.inputValue)).toEqual([333, 333, 334]);
+    // 10,00 → 0,01: solo queda un céntimo, que se lleva el mayor resto; lo tecleado no cambia.
     const there = recalculateSplit(1, "CUSTOM", asStored(origin));
-    expect(there.map((part) => part.amountCents)).toEqual([0, 0, 1]);
-    // 0,01 → 10,00: el reparto ya no es el de origen; todo es de m03.
+    expect(there.map((part) => [part.amountCents, part.inputValue])).toEqual([[0, 333], [0, 333], [1, 334]]);
+    // 0,01 → 10,00: de vuelta al reparto de origen.
     const back = recalculateSplit(1000, "CUSTOM", asStored(there));
-    expect(back.map((part) => part.amountCents)).toEqual([0, 0, 1000]);
-    // Aun así, cada paso suma su importe y nadie queda en negativo.
+    expect(back).toEqual(origin);
     for (const [parts, total] of [[there, 1], [back, 1000]] as const) {
       expect(sum(parts.map((part) => part.amountCents))).toBe(total);
       expect(parts.every((part) => part.amountCents >= 0)).toBe(true);
     }
+  });
+
+  it("CUSTOM guardado sin lo tecleado (gastos anteriores): el primer recálculo parte de las partes, que quedan como tecleadas, y desde ahí A → B → A vuelve", () => {
+    const legacy: StoredSplitPart[] = [
+      { memberId: "m01", amountCents: 333, inputValue: null, active: true },
+      { memberId: "m02", amountCents: 333, inputValue: null, active: true },
+      { memberId: "m03", amountCents: 334, inputValue: null, active: true },
+    ];
+    const there = recalculateSplit(1, "CUSTOM", legacy);
+    expect(there.map((part) => [part.amountCents, part.inputValue])).toEqual([[0, 333], [0, 333], [1, 334]]);
+    expect(recalculateSplit(1000, "CUSTOM", asStored(there)).map((part) => part.amountCents)).toEqual([333, 333, 334]);
   });
 });
 

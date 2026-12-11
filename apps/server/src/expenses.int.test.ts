@@ -390,6 +390,27 @@ describe.skipIf(!integrationDatabaseAvailable())("gastos: alta, reparto, libro m
       await assertInvariants();
     });
 
+    it("RF-GAS-17 (CUSTOM recuerda lo tecleado): 3,33 / 3,33 / 3,34 → 0,01 → 10,00 vuelve exactamente al reparto de origen", async () => {
+      const three = [m.ana, m.dani, m.carlos];
+      const expense = await created(ana, { description: "Ida y vuelta", amountCents: 1000, split: { strategy: "CUSTOM", participants: three.map((memberId, index) => ({ memberId, value: [333, 333, 334][index] })) } });
+      const origin = splitsOf(expense);
+      expect(origin.map((part) => [part.amountCents, part.inputValue])).toEqual([[333, 333], [333, 333], [334, 334]]);
+      const path = E(`/expenses/${String(expense["id"])}`);
+      const there = await ana.send("PATCH", path, { amountCents: 1 });
+      expect(there.status, there.text).toBe(200);
+      expect(splitsOf(there.json).map((part) => [part.amountCents, part.inputValue])).toEqual([[0, 333], [0, 333], [1, 334]]);
+      const back = await ana.send("PATCH", path, { amountCents: 1000 });
+      expect(back.status, back.text).toBe(200);
+      expect(back.json?.["splitStrategy"]).toBe("CUSTOM");
+      expect(splitsOf(back.json)).toEqual(origin);
+      // Un gasto guardado sin lo tecleado (anterior a este cambio) reescala desde sus partes.
+      await integrationDb().updateTable("expenses_split").set({ inputValue: null }).where("expenseId", "=", String(expense["id"])).execute();
+      const legacy = await ana.send("PATCH", path, { amountCents: 2000 });
+      expect(legacy.status, legacy.text).toBe(200);
+      expect(splitsOf(legacy.json).map((part) => [part.amountCents, part.inputValue])).toEqual([[666, 333], [666, 333], [668, 334]]);
+      await assertInvariants();
+    });
+
     it("RF-GAS-04 CA3: se puede cambiar la estrategia de reparto de un gasto existente", async () => {
       const expense = await created(ana, { description: "Regalo", amountCents: 3000 });
       const edited = await ana.send("PATCH", E(`/expenses/${String(expense["id"])}`), {
@@ -558,8 +579,9 @@ describe.skipIf(!integrationDatabaseAvailable())("gastos: alta, reparto, libro m
       const custom = (parts: Array<[string, number]>) => ({ strategy: "CUSTOM", participants: parts.map(([memberId, value]) => ({ memberId, value })) });
       const ok = await created(ana, { description: "Exactos", amountCents: 1000, split: custom([[m.dani, 1000], [m.ana, 0]]) });
       expect(splitsOf(ok)).toEqual([
-        { memberId: m.ana, amountCents: 0, inputValue: null },
-        { memberId: m.dani, amountCents: 1000, inputValue: null },
+        // Lo tecleado se guarda en `inputValue`: es la base de su reescalado (RF-GAS-17).
+        { memberId: m.ana, amountCents: 0, inputValue: 0 },
+        { memberId: m.dani, amountCents: 1000, inputValue: 1000 },
       ]);
       const code = async (split: unknown) => {
         const reply = await create(ana, { description: "Exactos", amountCents: 1000, split });

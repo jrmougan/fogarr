@@ -345,4 +345,46 @@ describe("formulario web de un gasto", () => {
     expect(patch?.body).not.toHaveProperty("split");
     expect(patch?.body).not.toHaveProperty("receipt");
   });
+
+  it("RF-GAS-17 CA4: en «Importes» la vista previa reescala desde lo tecleado, como el servidor: 0,01 → 10,00 vuelve a 3,33 / 6,67", async () => {
+    const user = userEvent.setup();
+    const expense = {
+      id: "e2",
+      description: "Pan",
+      amountCents: 1,
+      currency: "EUR",
+      date: "2026-12-01",
+      categoryId: "cat-other",
+      paidByMemberId: "m-ana",
+      splitStrategy: "CUSTOM",
+      // Se tecleó 3,33 / 6,67 con 10,00 y después se bajó el importe a 0,01.
+      splits: [
+        { memberId: "m-ana", amountCents: 0, inputValue: 333 },
+        { memberId: "m-bea", amountCents: 1, inputValue: 667 },
+      ],
+      createdAt: "2026-12-01T10:00:00.000Z",
+      createdByMemberId: "m-ana",
+      notes: null,
+      tags: [],
+      splitSummary: null,
+      updatedAt: "2026-12-02T09:30:00.000Z",
+      receiptAttachmentId: null,
+      receiptLineCount: 0,
+      receiptLines: [],
+      receiptScan: null,
+      seriesId: null,
+      occurrenceDate: null,
+      recurrence: null,
+      pendingReceiptReview: false,
+    } as unknown as Expense;
+    const { writes, onSaved } = await openForm({ expense });
+    const amount = amountField();
+    await user.clear(amount);
+    await user.type(amount, "10");
+    expect([partOf("Ana"), partOf("Bea")]).toEqual([expect.stringMatching(/3,33/), expect.stringMatching(/6,67/)]);
+    await user.click(screen.getByRole("button", { name: "Guardar" }));
+    await waitFor(() => expect(onSaved).toHaveBeenCalled());
+    // Sin reparto: lo reescala el servidor desde lo tecleado guardado.
+    expect(writes.find((write) => write.method === "PATCH")?.body).not.toHaveProperty("split");
+  });
 });
