@@ -1,19 +1,19 @@
 import { useMemo } from "react";
 import { View } from "react-native";
 import { useRouter } from "expo-router";
-import { useLocale, useTranslations } from "use-intl";
+import { useTranslations } from "use-intl";
 import { useHousehold, useMembers } from "@fogarr/core/client";
 import { useAnalyticsSummary } from "@fogarr/module-expenses/client/use-analytics";
 import { useBalances } from "@fogarr/module-expenses/client/use-balances";
 import { useCategories } from "@fogarr/module-expenses/client/use-categories";
 import { useExpenses } from "@fogarr/module-expenses/client/use-expenses";
 import { usePendingSettlements } from "@fogarr/module-expenses/client/use-settlements";
-import { percentChange } from "@fogarr/module-expenses/domain/analytics";
 import { useOnline } from "@/core/cache";
 import type { WidgetProps } from "@/core/household";
 import { Button, Card, Text } from "@/ui";
 import { BalanceSummaryView } from "../components/balance-summary-view";
 import { ExpenseRow } from "../components/expense-row";
+import { MonthSummaryView } from "../components/month-summary-view";
 import { useMoney } from "../components/format";
 import { SettlementActions } from "../components/settlement-actions";
 import { SettlementRow } from "../components/settlement-row";
@@ -91,26 +91,12 @@ export function PendingSettlementsWidget({ householdId, title }: WidgetProps) {
 
 /** «Resumen del mes»: total, categoría principal y variación (de la misma ruta que la analítica). */
 export function MonthSummaryWidget({ householdId, title }: WidgetProps) {
-  const t = useTranslations();
-  const locale = useLocale();
-  const { money } = useMoney();
   const summary = useAnalyticsSummary(householdId);
   const categories = useCategories(householdId);
   if (!summary.data) return <Status title={title} pending={!summary.isError} failed={summary.isError} onRetry={() => void summary.refetch()} />;
-  const { month, currency } = summary.data;
-  const [year, monthNumber] = month.month.split("-").map(Number);
-  const monthName = new Intl.DateTimeFormat(locale, { month: "long", timeZone: "UTC" }).format(new Date(Date.UTC(year ?? 1970, (monthNumber ?? 1) - 1, 1)));
-  const topCategory = month.topCategoryId ? categories.data?.items.find((category) => category.id === month.topCategoryId) : undefined;
-  const change = percentChange(month.totalCents, month.previousTotalCents);
-  const variation = change === null ? t("expenses.widgets.noPrevious") : change === 0 ? t("expenses.widgets.same") : change > 0 ? t("expenses.widgets.up", { percent: change }) : t("expenses.widgets.down", { percent: -change });
   return (
     <Card title={title}>
-      <Text variant="muted">{t("expenses.widgets.monthTotal", { month: monthName })}</Text>
-      <Text variant="title" testID="widget-month-total">
-        {money(month.totalCents, currency)}
-      </Text>
-      {month.count === 0 ? <Text variant="muted">{t("expenses.widgets.noExpenses")}</Text> : topCategory ? <Text>{t("expenses.widgets.topCategory", { name: topCategory.name })}</Text> : null}
-      <Text variant="muted">{variation}</Text>
+      <MonthSummaryView summary={summary.data} categories={categories.data?.items ?? []} testID="widget-month-total" />
     </Card>
   );
 }

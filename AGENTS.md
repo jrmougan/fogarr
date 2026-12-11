@@ -546,9 +546,12 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   nativos nuevos); reordenar, modo compra y sugerencias, tampoco. Las pantallas de Listas no
   se han abierto en ningún simulador (solo pruebas `jest-expo` y de integración). GASTOS NATIVOS
   (`modules/expenses`; `docs/cambios/2026-12-10-app-gastos.md`): inicio (mi saldo con lo pendiente al
-  lado, `domain/balance-summary.ts` como el widget de la web, pagos por confirmar, «Nuevo gasto», cronología de 30 en 30 con las altas en cola arriba), detalle,
+  lado, `domain/balance-summary.ts` como el widget de la web, pagos por confirmar, resumen del mes, «Nuevo gasto», cronología de 30 en 30 con las altas en cola arriba
+  y filtros como los de la web, `domain/expense-search.ts`; con filtros no se pintan las altas en cola;
+  `docs/cambios/2026-12-11-app-gastos-filtros-y-resumen.md`), detalle,
   alta y edición con reparto (`EQUAL`, `CUSTOM`, `PERCENT`, `SHARES`, `EXCLUSIVE`; la lógica del
-  formulario es `domain/expense-draft.ts`, la parte de cada uno sale de `previewSplit`), saldos
+  formulario es `domain/expense-draft.ts`, la parte de cada uno sale de `previewSplit`; etiqueta
+  nueva al vuelo, con conexión y directa, nunca por la cola), saldos
   y plan, declarar, «Me han pagado», confirmar, rechazar y cancelar, historial y detalle de un
   pago, los presupuestos de SOLO LECTURA con selector de mes (`/expenses/budgets`, enlazados
   desde el inicio; fijarlos, cambiarlos o quitarlos, en la web: «Cambiar en la web»;
