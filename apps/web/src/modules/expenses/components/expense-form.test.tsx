@@ -75,6 +75,8 @@ interface Write {
 
 interface ServerOptions {
   categories?: typeof CATEGORIES;
+  /** Nadie entra en el reparto por defecto (perfiles de reparto todos excluidos). */
+  noDefaultParticipants?: boolean;
   /** El gasto que devuelve `GET …/expenses/e1` en cada lectura (puede cambiar entre lecturas). */
   expense?: () => Expense;
   /** Respuesta a `PATCH …/expenses/{id}`; por defecto, 200. */
@@ -114,6 +116,7 @@ function fakeServer(options: ServerOptions = {}) {
       case `${base}/expenses/tags`:
         return Response.json({ items: [] });
       case `${base}/expenses/member-profiles`:
+        if (options.noDefaultParticipants) return Response.json({ items: MEMBERS.map((item) => ({ memberId: item.id, includeInDefaultSplit: false, defaultShares: 1 })) });
         return Response.json({
           items: [
             { memberId: "m-ana", includeInDefaultSplit: true, defaultShares: 1 },
@@ -438,6 +441,22 @@ describe("formulario web de un gasto", () => {
     await waitFor(() => expect(onSaved).toHaveBeenCalled());
     const created = writes.find((write) => write.method === "POST" && write.path.endsWith("/expenses/expenses"));
     expect(created?.body).toMatchObject({ description: "Café", amountCents: 210 });
+    expect(created?.body).not.toHaveProperty("split");
+  });
+
+  it("RF-GAS-51 CA6: un alta recurrente con el reparto sin personalizar se guarda sin lista aunque el reparto por defecto no tenga a nadie (cada ocurrencia se reparte al crearse)", async () => {
+    const user = userEvent.setup();
+    // Nadie entra en el reparto por defecto: la vista previa no tiene participantes.
+    const { writes, onSaved } = await openForm({}, { noDefaultParticipants: true });
+    await user.type(screen.getByLabelText("Descripción"), "Alquiler");
+    await user.type(amountField(), "600");
+    expect((saveButton() as HTMLButtonElement).disabled).toBe(true);
+    await user.selectOptions(screen.getByLabelText("Repetir"), "MONTH");
+    expect((saveButton() as HTMLButtonElement).disabled).toBe(false);
+    await user.click(saveButton());
+    await waitFor(() => expect(onSaved).toHaveBeenCalled());
+    const created = writes.find((write) => write.method === "POST" && write.path.endsWith("/expenses/expenses"));
+    expect(created?.body).toMatchObject({ description: "Alquiler", amountCents: 60000, recurrence: { unit: "MONTH" } });
     expect(created?.body).not.toHaveProperty("split");
   });
 

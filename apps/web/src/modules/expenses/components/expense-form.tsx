@@ -240,6 +240,9 @@ function LoadedForm({ household, expense: openedExpense, onSaved, onCancel, onRe
     split: sendsSplit ? preview : null,
     ...(personal ? {} : { lines: review.summary.itemized, participantIds }),
   });
+  // Un reparto que no se envía (hogar personal, serie sin personalizar) no bloquea el guardado;
+  // el de un gasto guardado sin tocar sí, porque es lo que hará el servidor (como la aplicación).
+  if (!sendsSplit && !(expense && !splitTouched)) splitError = null;
   // Lo que el dominio no admite del reparto (sin importe, el problema es el importe).
   if (splitError === null && check.problems.split) splitError = check.problems.split;
   const canSubmit = check.valid && splitError === null && linesValid && !scanner.busy && !mutation.isPending;
