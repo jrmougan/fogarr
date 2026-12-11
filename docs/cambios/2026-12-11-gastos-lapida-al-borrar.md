@@ -21,7 +21,7 @@ la fila de forma explícita.
 
 ## Alcance
 
-- **Esquema**: `expenses/0010_import_tombstone_reason.sql` añade `reason` (`MOVED` |
+- **Esquema**: `expenses/0011_import_tombstone_reason.sql` añade `reason` (`MOVED` |
   `DELETED`, por defecto `MOVED`, con su CHECK) a `expenses_import_tombstone`. Las lápidas que
   ya existen son todas de la migración: quedan `MOVED`. `schema.ts` regenerado.
 - **Contrato** (aditivo, API revisión 25): procedimiento nuevo `expenses.imports.preview`
@@ -64,7 +64,7 @@ la fila de forma explícita.
 
 ## Tareas
 
-- [x] Migración `0010_import_tombstone_reason.sql` y `pnpm db:types`.
+- [x] Migración `0011_import_tombstone_reason.sql` y `pnpm db:types`.
 - [x] Contrato: `imports.preview`, `includeDeleted`, `reincluded`; `API_REVISION = 25`,
   `CHANGES.md`, `openapi.json`.
 - [x] Servidor: lápida en `removeExpense`, `previewImport`, inclusión explícita.
