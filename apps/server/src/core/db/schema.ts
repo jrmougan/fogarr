@@ -505,6 +505,7 @@ export interface ExpensesCategory {
 export interface ExpensesExpense {
   amountCents: number;
   categoryId: string;
+  clientInputHash: string | null;
   createdAt: Generated<Timestamp>;
   createdByMemberId: string | null;
   currency: string;

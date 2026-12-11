@@ -23,9 +23,11 @@ import type { Translate } from "@/core/i18n";
 import type { HouseholdContext } from "@/core/kernel";
 import { requirePermission } from "@/core/permissions";
 import { loadEffectiveCategories } from "./categories.service";
+import { creationFingerprint } from "./creation-fingerprint";
 import { ExpenseInputError, fromDomain, isUniqueViolation, requireActiveHousehold } from "./errors";
 import { findExpense, findExpenses, findReceiptLines, lockExpense, summarizeExpenses, writeSplits, writeTags, type ExpenseFilters, type ExpenseRow, type ReceiptLineRow } from "./expenses.repo";
 import { publishExpenseLedger } from "./ledger";
+import { lockActiveMembers } from "./locks";
 import { alreadyRecurring, createSeriesFromExpense, endSeriesIn, recurrenceOf, validRecurrence } from "./recurring.service";
 import { loadMembers, loadProfiles, type HouseholdMember } from "./members";
 import { readSettings } from "./settings.service";
@@ -324,10 +326,12 @@ async function reload(ctx: HouseholdContext, tx: TenantDb, expenseId: string, me
 }
 
 /**
- * ¿Es la misma alta que ya se guardó? (RF-GAS-01 CA6: reenviar un alta con el mismo `id` de
- * cliente devuelve el gasto existente). Se compara lo que la petición dice de forma
- * explícita; lo que dejó al valor por defecto (fecha, categoría, pagador, reparto) no
- * cuenta, porque el valor por defecto puede haber cambiado entre el primer envío y el reenvío.
+ * ¿Es la misma alta que ya se guardó? Solo para los gastos creados SIN huella
+ * (`clientInputHash` nulo: anteriores a ella); los demás se comparan con la huella de la
+ * entrada original (`creationFingerprint`). Compara lo que la petición dice de forma
+ * explícita con el estado ACTUAL del gasto; lo que dejó al valor por defecto (fecha,
+ * categoría, pagador, reparto) no cuenta, porque el valor por defecto puede haber cambiado
+ * entre el primer envío y el reenvío.
  */
 function sameCreation(existing: Expense, input: ExpenseCreateInput): boolean {
   if (existing.description !== input.description.trim() || existing.amountCents !== input.amountCents) return false;
@@ -359,12 +363,36 @@ function sameCreation(existing: Expense, input: ExpenseCreateInput): boolean {
  * sola transacción; si las partes no suman el importe, se revierte todo. Con `recurrence`
  * nace además, en la misma transacción, la serie de la que este gasto es la primera
  * ocurrencia (RF-GAS-51): sin `split`, sus ocurrencias se repartirán entre los participantes
- * por defecto vigentes en cada fecha.
+ * por defecto vigentes en cada fecha. La transacción congela la pertenencia al hogar
+ * (`lockActiveMembers`): una baja simultánea espera, y el gasto nunca queda a nombre de alguien
+ * que salió a la vez.
  */
 export async function createExpense(ctx: HouseholdContext, input: ExpenseCreateInput, t: Translate): Promise<Expense> {
   requirePermission(ctx, "expenses.expense.create");
-  requireActiveHousehold(ctx);
   if (input.id !== undefined && !isClientId(input.id)) throw new ExpenseInputError("INVALID_ID", "El identificador de cliente no es un cuid2");
+  const fingerprint = input.id === undefined ? null : creationFingerprint(input);
+
+  /** El gasto que ya existe con ese `id` de cliente, si es la misma alta; si es otra cosa, 409. */
+  const existingCreation = async (db: TenantDb): Promise<Expense | null> => {
+    if (input.id === undefined) return null;
+    const stored = await db.selectFrom("expenses_expense").select("clientInputHash").where("id", "=", input.id).executeTakeFirst();
+    if (!stored) return null;
+    const reused = () => new ConflictError("Ya existe un gasto con ese identificador y otro contenido", { reason: "expense-id-reused" });
+    if (stored.clientInputHash !== null && stored.clientInputHash !== fingerprint) throw reused();
+    const row = await findExpense(db, input.id);
+    if (!row) return null;
+    const existing = await toExpenseDetail(ctx, db, row, await loadMembers(db), t);
+    if (stored.clientInputHash === null && !sameCreation(existing, input)) throw reused();
+    return existing;
+  };
+
+  // Un reenvío del alta (la cola de la aplicación tras perder la respuesta) se reconoce ANTES
+  // de mirar el estado del hogar: si el alta ya se guardó, devuelve el gasto aunque el hogar
+  // haya pasado después a «Saldando cuentas» o se haya archivado (RF-GAS-01 CA6).
+  const repeated = await existingCreation(ctx.db);
+  if (repeated) return repeated;
+
+  requireActiveHousehold(ctx);
   const description = validDescription(input.description);
   const amountCents = validAmount(input.amountCents);
   const date = input.date === undefined ? todayIn(ctx.household.timezone, ctx.now) : validDate(ctx, input.date);
@@ -373,21 +401,11 @@ export async function createExpense(ctx: HouseholdContext, input: ExpenseCreateI
   const recurrence = input.recurrence === undefined ? null : validRecurrence(ctx, input.recurrence);
   const id = input.id ?? createId();
 
-  /** El gasto que ya existe con ese `id` de cliente, si es la misma alta; si es otra cosa, 409. */
-  const existingCreation = async (db: TenantDb): Promise<Expense | null> => {
-    if (input.id === undefined) return null;
-    const row = await findExpense(db, input.id);
-    if (!row) return null;
-    const existing = await toExpenseDetail(ctx, db, row, await loadMembers(db), t);
-    if (!sameCreation(existing, input)) throw new ConflictError("Ya existe un gasto con ese identificador y otro contenido", { reason: "expense-id-reused" });
-    return existing;
-  };
-
   try {
     return await ctx.db.transaction(async (tx) => {
-      const repeated = await existingCreation(tx);
-      if (repeated) return repeated;
-
+      // Un reenvío simultáneo de la misma alta no lo detecta la comprobación de arriba: lo
+      // resuelve la clave primaria (abajo, en el `catch`).
+      await lockActiveMembers(tx);
       const members = await loadMembers(tx);
       const active = members.filter((member) => member.active).map((member) => member.id);
       const paidByMemberId = validPayer(members, input.paidByMemberId ?? ctx.member.id);
@@ -420,6 +438,7 @@ export async function createExpense(ctx: HouseholdContext, input: ExpenseCreateI
           splitStrategy: parts.strategy,
           notes,
           receiptAttachmentId,
+          clientInputHash: fingerprint,
           createdAt: ctx.now,
           updatedAt: ctx.now,
         })
@@ -474,6 +493,7 @@ async function fromDomainAsync<T>(run: () => Promise<T>): Promise<T> {
  * La fila se bloquea: dos ediciones simultáneas se aplican una detrás de otra y el asiento
  * corresponde siempre al estado final. Con `expectedUpdatedAt`, la segunda no pisa a la
  * primera: si el gasto cambió desde que el cliente lo cargó, 409 `EXPENSE_CONFLICT` (CA5).
+ * Como en el alta, la pertenencia al hogar queda congelada hasta confirmar (`lockActiveMembers`).
  */
 export async function updateExpense(ctx: HouseholdContext, input: ExpenseUpdateInput & { expenseId: string }, t: Translate): Promise<Expense> {
   requirePermission(ctx, "expenses.expense.updateOwn");
@@ -488,6 +508,9 @@ export async function updateExpense(ctx: HouseholdContext, input: ExpenseUpdateI
       throw new PolicyError("EXPENSE_CONFLICT", "El gasto ha cambiado desde que se cargó", { updatedAt: instantFromDb(row.updatedAt) });
     }
 
+    // Después del gasto (ya bloqueado) se congela la pertenencia al hogar: el pagador y los
+    // participantes que se validen abajo siguen activos hasta confirmar la edición.
+    await lockActiveMembers(tx);
     const members = await loadMembers(tx);
     const order = new Map(members.map((member, index) => [member.id, index]));
     const stored = [...row.splits].sort((a, b) => (order.get(a.memberId) ?? 0) - (order.get(b.memberId) ?? 0));

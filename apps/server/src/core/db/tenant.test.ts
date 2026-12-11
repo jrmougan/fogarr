@@ -338,7 +338,7 @@ describe("tenantDb: falla en cerrado", () => {
   it("es estrecho: no expone el Kysely de debajo ni forma de quitar el plugin", () => {
     const { db } = scoped();
     expect(Object.keys(db).sort()).toEqual(
-      ["deleteFrom", "householdId", "insertInto", "selectFrom", "transaction", "updateTable", "with", "withRecursive"].sort(),
+      ["deleteFrom", "householdId", "insertInto", "lockKey", "selectFrom", "transaction", "updateTable", "with", "withRecursive"].sort(),
     );
     expect(Object.isFrozen(db)).toBe(true);
     expect(() => tenantDb(scoped().root, "")).toThrow(TenantScopeError);

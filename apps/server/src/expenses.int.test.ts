@@ -6,7 +6,7 @@ import type { MemberRole } from "@fogarr/core/kernel";
 import { addToPlainDate, todayIn } from "@fogarr/core/lib/dates";
 import { createId } from "@fogarr/core/lib/ids";
 import { loadEnv } from "@/core/config";
-import { integrationDatabaseAvailable, integrationDb, useFreshDatabase, type FreshDatabase } from "@/core/testing/integration";
+import { holdInTransaction, integrationDatabaseAvailable, integrationDb, useFreshDatabase, waitForLockWaiters, type FreshDatabase } from "@/core/testing/integration";
 import { seedExpenses } from "@/modules/expenses/seed";
 import { registry } from "@/modules/registry";
 import { createApp } from "./app";
@@ -132,6 +132,7 @@ describe.skipIf(!integrationDatabaseAvailable())("gastos: alta, reparto, libro m
   }
   const splitsOf = (expense: Record<string, unknown> | null) => (expense?.["splits"] ?? []) as SplitView[];
   const amounts = (expense: Record<string, unknown> | null) => Object.fromEntries(splitsOf(expense).map((split) => [split.memberId, split.amountCents]));
+
 
   /** Saldos por miembro según la API. */
   async function balances(user: User = ana, householdId = casa): Promise<Record<string, number>> {
@@ -315,6 +316,99 @@ describe.skipIf(!integrationDatabaseAvailable())("gastos: alta, reparto, libro m
       const foreign = await ana.send("POST", H(otra, "/expenses/expenses"), body);
       expect(foreign.status, foreign.text).toBe(409);
       expect(foreign.text).not.toContain("Taxi");
+      await assertInvariants();
+    });
+
+    it("RF-GAS-01 CA6 (huella): el reenvío se compara con la entrada ORIGINAL, no con el gasto actual: tras editarlo, y con el hogar ya en «Saldando cuentas», devuelve el gasto; otro contenido sigue siendo 409", async () => {
+      const household = String((await ana.send("POST", "/api/v1/households", { name: "Reenvíos", type: "HOME" })).json?.["id"]);
+      const X = (rest: string) => H(household, `/expenses${rest}`);
+      const id = createId();
+      const body = { id, description: "Cena", amountCents: 3000, notes: "  con postre ", tagIds: [] };
+      const first = await ana.send("POST", X("/expenses"), body);
+      expect(first.status, first.text).toBe(201);
+      const stored = await integrationDb().selectFrom("expenses_expense").select("clientInputHash").where("id", "=", id).executeTakeFirstOrThrow();
+      expect(stored.clientInputHash).toMatch(/^[0-9a-f]{64}$/);
+      // El mismo contenido con las claves en otro orden es la misma alta.
+      const reordered = await ana.send("POST", X("/expenses"), { tagIds: [], notes: "  con postre ", amountCents: 3000, description: "Cena", id });
+      expect(reordered.status, reordered.text).toBe(201);
+
+      // Alguien lo edita después: el reenvío del alta original sigue siendo «la misma alta».
+      const edited = await ana.send("PATCH", X(`/expenses/${id}`), { description: "Cena de cumpleaños", amountCents: 4500 });
+      expect(edited.status, edited.text).toBe(200);
+      const resent = await ana.send("POST", X("/expenses"), body);
+      expect(resent.status, resent.text).toBe(201);
+      expect(resent.json).toMatchObject({ id, description: "Cena de cumpleaños", amountCents: 4500 });
+      // Lo que coincide con el estado ACTUAL, pero no con el alta, no es la misma alta.
+      const current = await ana.send("POST", X("/expenses"), { ...body, description: "Cena de cumpleaños", amountCents: 4500 });
+      expect(current.status, current.text).toBe(409);
+      expect((current.json?.["data"] as Record<string, unknown> | undefined)?.["reason"]).toBe("expense-id-reused");
+
+      // El hogar pasa a «Saldando cuentas» después del alta: el reenvío la reconoce igual, sin escribir.
+      await integrationDb().updateTable("core_household").set({ status: "SETTLING" }).where("id", "=", household).execute();
+      const late = await ana.send("POST", X("/expenses"), body);
+      expect(late.status, late.text).toBe(201);
+      expect(late.json?.["id"]).toBe(id);
+      // Otro contenido con ese id: 409 de identificador reutilizado; un alta nueva, el hogar no admite cambios.
+      expect((await ana.send("POST", X("/expenses"), { ...body, amountCents: 1 })).json?.["data"]).toMatchObject({ reason: "expense-id-reused" });
+      expect((await ana.send("POST", X("/expenses"), { ...body, id: createId() })).json?.["code"]).toBe("HOUSEHOLD_NOT_WRITABLE");
+      // Archivado, el núcleo rechaza TODA escritura antes de llegar a Gastos (RF-NUC-25), también el reenvío.
+      await integrationDb().updateTable("core_household").set({ status: "ARCHIVED" }).where("id", "=", household).execute();
+      expect((await ana.send("POST", X("/expenses"), body)).json?.["code"]).toBe("HOUSEHOLD_NOT_WRITABLE");
+      expect((await integrationDb().selectFrom("expenses_expense").select("id").where("householdId", "=", household).execute()).length).toBe(1);
+      // Sin `id` de cliente no hay huella.
+      await integrationDb().updateTable("core_household").set({ status: "ACTIVE" }).where("id", "=", household).execute();
+      const plain = await ana.send("POST", X("/expenses"), { description: "Sin id", amountCents: 100 });
+      expect((await integrationDb().selectFrom("expenses_expense").select("clientInputHash").where("id", "=", String(plain.json?.["id"])).executeTakeFirstOrThrow()).clientInputHash).toBeNull();
+    });
+
+    it("RF-GAS-01 CA6 (gastos sin huella): un gasto creado con id de cliente antes de guardar la huella se sigue comparando con su contenido explícito", async () => {
+      const id = createId();
+      const body = { id, description: "Antiguo", amountCents: 700 };
+      await created(ana, body);
+      await integrationDb().updateTable("expenses_expense").set({ clientInputHash: null }).where("id", "=", id).execute();
+      expect((await create(ana, body)).status).toBe(201);
+      expect((await create(ana, { ...body, amountCents: 701 })).status).toBe(409);
+    });
+
+    it("RF-GAS-01 CA7, RF-GAS-04 CA3 (baja simultánea): el alta y la edición congelan la pertenencia al hogar; un gasto que se cruza con la baja de quien paga o participa espera a que la baja termine y la ve (422), nunca queda a nombre de quien salió a la vez", async () => {
+      // Alta: la baja de Hugo está escrita y sin confirmar cuando llega el gasto a su nombre.
+      const hugo = await join(casa, "Hugo", "MEMBER");
+      const leaving = await holdInTransaction((trx) => trx.updateTable("core_member").set({ status: "LEFT", leftAt: new Date(), updatedAt: new Date() }).where("id", "=", hugo).execute());
+      const paid = create(ana, { description: "Pagado por Hugo", amountCents: 1000, paidByMemberId: hugo });
+      const shared = create(ana, { description: "Con Hugo", amountCents: 1000, split: { strategy: "EQUAL", participants: [{ memberId: m.ana }, { memberId: hugo }] } });
+      // Sin el bloqueo, las dos altas no esperarían: leerían a Hugo ACTIVO y se guardarían.
+      await waitForLockWaiters(2);
+      await leaving.release();
+      expect((await paid).json?.["code"]).toBe("INVALID_PAYER");
+      expect((await shared).json?.["code"]).toBe("SPLIT_MEMBER_INVALID");
+      expect(await integrationDb().selectFrom("expenses_split").select("id").where("memberId", "=", hugo).execute()).toEqual([]);
+
+      // Edición: pasar el gasto a Íñigo mientras Íñigo sale.
+      const inigo = await join(casa, "Íñigo", "MEMBER");
+      const expense = await created(ana, { description: "Para Íñigo", amountCents: 600 });
+      const goingAway = await holdInTransaction((trx) => trx.updateTable("core_member").set({ status: "LEFT", leftAt: new Date(), updatedAt: new Date() }).where("id", "=", inigo).execute());
+      const moved = ana.send("PATCH", E(`/expenses/${String(expense["id"])}`), { paidByMemberId: inigo, split: { strategy: "EQUAL", participants: [{ memberId: m.ana }, { memberId: inigo }] } });
+      await waitForLockWaiters(1);
+      await goingAway.release();
+      expect((await moved).json?.["code"]).toBe("INVALID_PAYER");
+      expect((await ana.get(E(`/expenses/${String(expense["id"])}`))).json).toMatchObject({ paidByMemberId: m.ana });
+      await assertInvariants();
+    });
+
+    it("RF-GAS-01 CA7, RF-NUC-38 (baja por la API a la vez que altas): la baja y los gastos que se cruzan con ella terminan todos, sin interbloqueo: cada gasto se guarda antes de la baja o ve al miembro fuera (422)", async () => {
+      for (let round = 0; round < 4; round += 1) {
+        const gone = await join(casa, `Carrera ${round}`, "MEMBER");
+        const replies = await Promise.all([
+          ana.send("DELETE", H(casa, `/members/${gone}`), {}),
+          create(ana, { description: `Carrera ${round}`, amountCents: 900, paidByMemberId: gone }),
+          create(dani, { description: `Carrera ${round} b`, amountCents: 900, split: { strategy: "EQUAL", participants: [{ memberId: m.dani }, { memberId: gone }] } }),
+        ]);
+        const [removal, ...creations] = replies;
+        expect(removal?.status, removal?.text).toBe(200);
+        for (const reply of creations) expect([201, 422], reply.text).toContain(reply.status);
+        // Un interbloqueo respondería 500 en alguna de las tres; la baja siempre termina.
+        expect((await integrationDb().selectFrom("core_member").select("status").where("id", "=", gone).executeTakeFirstOrThrow()).status).toBe("REMOVED");
+      }
       await assertInvariants();
     });
 

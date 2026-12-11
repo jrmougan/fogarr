@@ -91,7 +91,8 @@ Un miembro registra un gasto con descripción (1–200 caracteres), importe (> 0
 - CA3: descripción vacía, importe ≤ 0 o categoría ajena al hogar devuelven 422 con `code` (`INVALID_DESCRIPTION`, `INVALID_AMOUNT`, `INVALID_CATEGORY`); una categoría desconocida **nunca** se convierte en `other` (kb05 RN-03).
 - CA4: repetir la petición con la misma cabecera `Idempotency-Key` no crea un segundo gasto. (NUEVO)
 - CA5: las etiquetas viajan en la propia alta (en killbill eran N llamadas posteriores, kb05 RN-37).
-- CA6: el alta acepta un `id` generado en el cliente (cuid2); si ya existe en el hogar un gasto con ese `id` y el mismo contenido, se devuelve el existente; con otro contenido (o si el `id` ya lo usa otro hogar), 409 `CONFLICT` con `data.reason = "expense-id-reused"`. «Mismo contenido» compara lo que la petición dice de forma explícita: lo que dejó al valor por defecto no cuenta. Es lo que permite encolarla sin conexión en la aplicación (RF-GAS-75). (NUEVO)
+- CA6: el alta acepta un `id` generado en el cliente (cuid2); si ya existe en el hogar un gasto con ese `id` y el mismo contenido, se devuelve el existente; con otro contenido (o si el `id` ya lo usa otro hogar), 409 `CONFLICT` con `data.reason = "expense-id-reused"`. «Mismo contenido» es la misma ENTRADA que la del alta original: el servidor guarda con el gasto la huella de esa entrada (`clientInputHash`, §4.2) y compara el reenvío con ella, no con el gasto tal como esté después; lo que el cliente dejó al valor por defecto no viaja y no cuenta. Así, el reenvío de un alta ya guardada devuelve el gasto aunque alguien lo haya editado o el hogar haya pasado después a `SETTLING` (en un hogar archivado el núcleo rechaza toda escritura, RF-NUC-25). Los gastos creados antes de guardar la huella se comparan con su contenido explícito actual. Es lo que permite encolarla sin conexión en la aplicación (RF-GAS-75). (NUEVO; huella, 2026-12-11)
+- CA7: el alta y la edición congelan la pertenencia al hogar durante su transacción: la baja simultánea de quien paga o participa espera a que el gasto se confirme, o el gasto ve la baja ya confirmada y responde 422 (`INVALID_PAYER`, `SPLIT_MEMBER_INVALID`). Ningún gasto se guarda a nombre de alguien cuya baja se confirmó antes que él. (NUEVO, 2026-12-11)
 
 **RF-GAS-02 · Fecha del gasto informable y editable · MVP · NUEVO**
 La fecha es una fecha civil (`YYYY-MM-DD`) separada del instante de registro. killbill no permite fijarla (kb01 R-09).
@@ -335,7 +336,7 @@ Modelo de saldo corrido: una liquidación es un pago a cuenta que reduce la deud
 - CA3: la respuesta devuelve la liquidación creada con su `id` (killbill no lo devolvía, kb02 R-22).
 - CA4: si la API falla, la interfaz lo muestra y no navega (corrige kb02 R-28).
 - CA5: importe 0 → 422. Se descartan los «puntos de control» de 0 € (kb02 R-26).
-- CA6: el alta acepta un `id` generado en el cliente (cuid2), con la misma regla que los gastos (RF-GAS-01 CA6): si ya existe en el hogar una liquidación con ese `id` y el mismo contenido explícito (receptor, importe y, si se envían, deudor, fecha, método y nota), se devuelve la existente sin escribir nada (ni otra fila, ni otro asiento, ni otro aviso); con otro contenido, o si el `id` ya lo usa otro hogar, 409 `CONFLICT` con `data.reason = "settlement-id-reused"`; un `id` que no es cuid2, 422 `INVALID_ID`. Web y aplicación generan el `id` al abrir «Pagar» o «Me han pagado» y lo reutilizan en cada reintento: reenviar «Me han pagado» tras perder la respuesta no descuenta el pago dos veces; la ruta sigue sin ser `offline`. (NUEVO)
+- CA6: el alta acepta un `id` generado en el cliente (cuid2), como los gastos (RF-GAS-01 CA6) pero sin huella: se compara con la liquidación guardada. Si ya existe en el hogar una liquidación con ese `id` y el mismo contenido explícito (receptor, importe y, si se envían, deudor, fecha, método y nota), se devuelve la existente sin escribir nada (ni otra fila, ni otro asiento, ni otro aviso); con otro contenido, o si el `id` ya lo usa otro hogar, 409 `CONFLICT` con `data.reason = "settlement-id-reused"`; un `id` que no es cuid2, 422 `INVALID_ID`. Web y aplicación generan el `id` al abrir «Pagar» o «Me han pagado» y lo reutilizan en cada reintento: reenviar «Me han pagado» tras perder la respuesta no descuenta el pago dos veces; la ruta sigue sin ser `offline`. (NUEVO)
 
 **RF-GAS-38 · Confirmar o rechazar · MVP**
 Solo el receptor confirma o rechaza. `PENDING → CONFIRMED | REJECTED`. Al confirmar se publica el asiento (deudor +importe, receptor −importe).
@@ -397,6 +398,7 @@ Crear, editar (solo aspecto: nombre, emoji, icono, color), reordenar y duplicar 
 Exige una categoría destino distinta y visible en el hogar; en una transacción se reapuntan gastos, series y presupuestos (kb05 RN-08, RN-09).
 - CA1: sin destino → 422 `REASSIGN_REQUIRED`; el destino es la propia categoría → 422 `REASSIGN_SELF`; el destino no existe o no es visible en el hogar → 422 `TARGET_NOT_FOUND`; borrar una de sistema → 403 `SYSTEM_CATEGORY`.
 - CA2: si el destino ya tiene un presupuesto que solapa con uno de la categoría borrada → 409 `BUDGET_CONFLICT` sin cambios; nunca se suman ni se pisan importes. «Solapa» = las dos reglas comparten al menos un mes, pasado, presente o futuro.
+- CA3: un borrado que se cruza con un presupuesto fijado a la vez en el destino se serializa con él: o el borrado ve ese presupuesto (409 `BUDGET_CONFLICT`) o el presupuesto ve las reglas ya movidas y las sustituye; fijar a la vez el presupuesto de la categoría que se borra responde 404 tras el borrado. (NUEVO, 2026-12-11)
 
 **RF-GAS-47 · Etiquetas · MVP**
 Etiquetas de color por hogar: crear, listar, renombrar y cambiar color (NUEVO), borrar (se quita de todos los gastos, con confirmación), asociar a gastos, crear al vuelo desde el formulario.
@@ -420,6 +422,7 @@ El presupuesto es una regla vigente desde un mes hasta que se cambie o se borre 
 - CA3: se puede consultar cualquier mes pasado.
 - CA4: borrar cierra la regla a partir del mes en curso; los meses anteriores conservan su histórico. Los cambios programados para meses futuros se van con ella. Sin presupuesto vigente ni futuro → 404.
 - CA5: un presupuesto se fija desde el mes en curso (por defecto) o desde uno posterior (`fromMonth`); un mes pasado, o un mes mal escrito → 422 `INVALID_MONTH`. Los meses pasados son histórico y no se reescriben. *Pendiente de confirmar por el mantenedor.*
+- CA6: las reglas de una categoría nunca se solapan: las escrituras simultáneas de presupuestos de una misma categoría (fijar, quitar, borrar la categoría) se aplican de una en una, serializadas por hogar y categoría. (NUEVO, 2026-12-11)
 
 **RF-GAS-50 · Consumo por miembro y avisos · v1 · NUEVO**
 - CA1: cada presupuesto puede desplegar el consumo por miembro (suma de las partes de cada uno).
@@ -572,6 +575,7 @@ Los cuatro primeros valores de `ExpenseSplitStrategy` y los tres primeros de est
 | `seriesId` | String? | FK `expenses_recurring_series`, `SetNull` |
 | `occurrenceDate` | Date? | Fecha programada si es ocurrencia de una serie |
 | `importFingerprint` | String? | sha256 de fila importada |
+| `clientInputHash` | String? | sha256 (hex) de la entrada de un alta con `id` de cliente (sin `id` ni hogar, claves ordenadas); nulo en el resto y en los anteriores al 2026-12-11. No sale en la API (RF-GAS-01 CA6) |
 | `originModule`, `originType`, `originId` | String? | `EntityRef` de procedencia (costes); los tres o ninguno |
 
 Índices: `(householdId, date DESC, id DESC)`, `(householdId, categoryId, date)`, `(householdId, paidByMemberId)`, `(householdId, seriesId)`, `(householdId, originModule, originType, originId)`. Únicos: `(householdId, importFingerprint)`, `(householdId, seriesId, occurrenceDate)`.

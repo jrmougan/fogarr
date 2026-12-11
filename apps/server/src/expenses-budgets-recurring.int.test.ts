@@ -5,12 +5,13 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { MemberRole } from "@fogarr/core/kernel";
 import { addToPlainDate, todayIn } from "@fogarr/core/lib/dates";
 import { createId } from "@fogarr/core/lib/ids";
-import { addMonths, monthDates, monthOf } from "@fogarr/module-expenses/domain/budgets";
+import { addMonths, anyOverlap, monthDates, monthOf } from "@fogarr/module-expenses/domain/budgets";
 import { occurrenceDate } from "@fogarr/module-expenses/domain/recurring";
 import { loadEnv } from "@/core/config";
 import { tenantDb } from "@/core/db";
 import type { HouseholdJobScope } from "@/core/jobs";
-import { integrationDatabaseAvailable, integrationDb, useFreshDatabase, type FreshDatabase } from "@/core/testing/integration";
+import { holdHouseholdKey, integrationDatabaseAvailable, integrationDb, useFreshDatabase, waitForLockWaiters, type FreshDatabase } from "@/core/testing/integration";
+import { budgetLockKey } from "@/modules/expenses/server/locks";
 import { materializeRecurring } from "@/modules/expenses/server/recurring.job";
 import { materializeHousehold } from "@/modules/expenses/server/recurring.service";
 import { seedExpenses } from "@/modules/expenses/seed";
@@ -187,6 +188,18 @@ describe.skipIf(!integrationDatabaseAvailable())("gastos: presupuestos y gastos 
   const setBudget = (home: Home, user: User, categoryId: string, body: Record<string, unknown>) => user.send("PUT", home.E(`/budgets/${categoryId}`), body);
   const budgetRows = (home: Home) =>
     integrationDb().selectFrom("expenses_budget").select(["categoryId", "amountCents", "validFrom", "validTo"]).where("householdId", "=", home.id).orderBy("categoryId").orderBy("validFrom").execute();
+
+  /** Ninguna regla de una categoría se solapa con otra de la misma categoría. */
+  async function assertNoOverlap(home: Home): Promise<void> {
+    const rows = await budgetRows(home);
+    for (const [index, rule] of rows.entries()) {
+      for (const other of rows.slice(index + 1)) {
+        if (other.categoryId !== rule.categoryId) continue;
+        expect(anyOverlap([rule], [other]), `solape en ${rule.categoryId}: ${JSON.stringify([rule, other])}`).toBe(false);
+      }
+    }
+  }
+
 
   interface SeriesView {
     id: string;
@@ -573,6 +586,70 @@ describe.skipIf(!integrationDatabaseAvailable())("gastos: presupuestos y gastos 
       expect(moved.status, moved.text).toBe(200);
       expect(await budgetOf(home, target, addMonths(month, -4))).toEqual([900, 0, 0, "OK"]);
       expect(await budgetOf(home, target, month)).toEqual([5_000, 2_400, 48, "OK"]);
+    });
+  });
+
+  describe("presupuestos: escrituras simultáneas", () => {
+    it("RF-GAS-49 CA6: dos presupuestos fijados a la vez en una categoría sin reglas, desde meses distintos, se aplican de uno en uno (bloqueo por hogar y categoría) y las reglas nunca se solapan", async () => {
+      const home = await newHome("Presupuestos simultáneos");
+      const category = await customCategory(home, "Simultánea");
+      const month = thisMonth();
+      // Las dos escrituras esperan a la misma clave; sin ella, ninguna esperaría y las dos
+      // insertarían una regla abierta (sin filas que bloquear, `FOR UPDATE` no lo impide).
+      const held = await holdHouseholdKey(home.id, budgetLockKey(category));
+      const writes = Promise.all([setBudget(home, ana, category, { amountCents: 1_000 }), setBudget(home, carlos, category, { amountCents: 2_000, fromMonth: addMonths(month, 2) })]);
+      await waitForLockWaiters(2);
+      await held.release();
+      for (const reply of await writes) expect(reply.status, reply.text).toBe(200);
+      await assertNoOverlap(home);
+      expect(await budgetOf(home, category, month)).toEqual([1_000, 0, 0, "OK"]);
+      expect(await budgetOf(home, category, addMonths(month, 2))).toEqual([2_000, 0, 0, "OK"]);
+      expect((await budgetRows(home)).filter((row) => row.validTo === null)).toHaveLength(1);
+
+      // Y sin fijar el instante: muchas escrituras cruzadas (fijar y quitar) siguen sin solaparse.
+      const other = await customCategory(home, "Revuelta");
+      const replies = await Promise.all([
+        ...[0, 1, 2, 3, 1, 0].map((offset, index) => setBudget(home, index % 2 ? carlos : ana, other, { amountCents: 100 * (index + 1), fromMonth: addMonths(month, offset) })),
+        ana.send("DELETE", home.E(`/budgets/${other}`)),
+      ]);
+      for (const reply of replies) expect([200, 404], reply.text).toContain(reply.status);
+      await assertNoOverlap(home);
+    });
+
+    it("RF-GAS-46 CA3: borrar una categoría hacia otra mientras alguien fija el presupuesto del destino: o el borrado ve el presupuesto y responde BUDGET_CONFLICT, o el presupuesto ve las reglas ya movidas; nunca quedan dos reglas solapadas en el destino", async () => {
+      const home = await newHome("Borrado simultáneo");
+      const doomed = await customCategory(home, "Se va");
+      const target = await customCategory(home, "Se queda");
+      expect((await setBudget(home, ana, doomed, { amountCents: 5_000 })).status).toBe(200);
+
+      const held = await holdHouseholdKey(home.id, budgetLockKey(target));
+      const removal = ana.send("DELETE", home.E(`/categories/${doomed}`), { reassignTo: target });
+      const budget = setBudget(home, carlos, target, { amountCents: 8_000 });
+      await waitForLockWaiters(2);
+      await held.release();
+      const [removed, set] = [await removal, await budget];
+      expect(set.status, set.text).toBe(200);
+      if (removed.status === 409) {
+        expect(removed.json?.["code"]).toBe("BUDGET_CONFLICT");
+        expect((await budgetRows(home)).map((row) => [row.categoryId, row.amountCents]).sort()).toEqual([[doomed, 5_000], [target, 8_000]].sort());
+      } else {
+        expect(removed.status, removed.text).toBe(200);
+        // El presupuesto llegó después: sustituye la regla movida en lugar de añadir otra.
+        expect((await budgetRows(home)).map((row) => [row.categoryId, row.amountCents])).toEqual([[target, 8_000]]);
+      }
+      await assertNoOverlap(home);
+
+      // Fijar el presupuesto de la categoría que se está borrando espera al borrado y responde 404.
+      const gone = await customCategory(home, "Desaparece");
+      const heldGone = await holdHouseholdKey(home.id, budgetLockKey(gone));
+      const goneRemoval = ana.send("DELETE", home.E(`/categories/${gone}`), { reassignTo: target });
+      await waitForLockWaiters(1);
+      const late = setBudget(home, carlos, gone, { amountCents: 300 });
+      await waitForLockWaiters(2);
+      await heldGone.release();
+      expect((await goneRemoval).status).toBe(200);
+      expect((await late).status).toBe(404);
+      expect((await budgetRows(home)).some((row) => row.categoryId === gone)).toBe(false);
     });
   });
 

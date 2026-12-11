@@ -17,6 +17,7 @@ import type { Translate } from "@/core/i18n";
 import type { HouseholdContext } from "@/core/kernel";
 import { requirePermission } from "@/core/permissions";
 import { ExpenseInputError, fromDomain, isUniqueViolation, requireActiveHousehold } from "./errors";
+import { budgetLockKey } from "./locks";
 
 // Categorías (docs/spec/02-gastos.md, RF-GAS-44 a RF-GAS-46). `expenses_category` es un
 // catálogo: `ctx.db` lee las filas de sistema (hogar nulo) y las del hogar, y solo escribe
@@ -180,8 +181,11 @@ export async function removeCategory(ctx: HouseholdContext, input: { categoryId:
       const target = effectiveCategories(rows.filter((candidate) => candidate.id !== row.id)).find((candidate) => candidate.id === input.reassignTo);
       if (!target) throw new ExpenseInputError("TARGET_NOT_FOUND", "La categoría de destino no existe en este hogar");
 
-      // Las reglas de las dos categorías se bloquean antes de comparar: un presupuesto fijado
-      // a la vez en el destino espera y, después, la categoría borrada ya no existe.
+      // Las reglas de las dos categorías se bloquean antes de comparar, con la misma clave que
+      // `setBudget` y `removeBudget` (en orden fijo, para no interbloquearse con otro borrado):
+      // un presupuesto fijado a la vez en el destino espera y ve las reglas ya movidas; uno
+      // fijado en la categoría borrada espera y, después, recibe 404.
+      for (const categoryId of [row.id, target.id].sort()) await tx.lockKey(budgetLockKey(categoryId));
       const budgets = await tx.selectFrom("expenses_budget").select(["categoryId", "validFrom", "validTo"]).where("categoryId", "in", [row.id, target.id]).forUpdate().execute();
       if (anyOverlap(budgets.filter((budget) => budget.categoryId === row.id), budgets.filter((budget) => budget.categoryId === target.id))) {
         throw new PolicyError("BUDGET_CONFLICT", "La categoría de destino ya tiene un presupuesto en los mismos meses");

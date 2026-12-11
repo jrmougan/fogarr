@@ -295,6 +295,37 @@ describe.skipIf(!integrationDatabaseAvailable())("aislamiento entre hogares (Pos
     });
   });
 
+  it("`lockKey` serializa la misma clave en el mismo hogar, no entre hogares, y solo vale dentro de una transacción", async () => {
+    await expect(dbA.lockKey("prueba")).rejects.toThrow(/transacción/);
+    const order: string[] = [];
+    let release: () => void = () => undefined;
+    const released = new Promise<void>((resolve) => (release = resolve));
+    let ready: () => void = () => undefined;
+    const locked = new Promise<void>((resolve) => (ready = resolve));
+    const first = dbA.transaction(async (trx) => {
+      await trx.lockKey("prueba");
+      ready();
+      await released;
+      order.push("primera");
+    });
+    await locked;
+    // Otro hogar con la misma clave no espera.
+    await dbB.transaction(async (trx) => {
+      await trx.lockKey("prueba");
+      order.push("otro hogar");
+    });
+    // El mismo hogar sí: termina después de la primera.
+    const second = dbA.transaction(async (trx) => {
+      await trx.lockKey("prueba");
+      order.push("segunda");
+    });
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(order).toEqual(["otro hogar"]);
+    release();
+    await Promise.all([first, second]);
+    expect(order).toEqual(["otro hogar", "primera", "segunda"]);
+  });
+
   it("el contexto de hogar solo se concede a un miembro activo (404 en otro caso)", async () => {
     const actorA = { kind: "user", userId: a.userId, deviceId: null } as const;
     const scope = { descriptors: registry.descriptors, disabledModules: [] };

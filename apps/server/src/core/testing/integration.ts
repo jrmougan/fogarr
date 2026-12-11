@@ -4,10 +4,12 @@
 // `integration.setup.ts`; a mano, `pnpm db:migrate`). No se reexportan desde
 // `@/core/testing` para que las pruebas unitarias no abran conexiones.
 import { spawnSync } from "node:child_process";
+import { sql } from "kysely";
 import { randomUUID } from "node:crypto";
 import { createId } from "@fogarr/core/lib/ids";
 import type { HouseholdType, MemberRole } from "@fogarr/core/kernel";
 import { createDatabase, disconnectRootDb, getPool, getRootDb } from "@/core/db/root";
+import { lockHouseholdKey } from "@/core/db";
 import { getDatabaseUrl } from "@/core/config";
 import { loadInstalledMigrations } from "../../../scripts/migrate/files";
 import { runMigrations } from "../../../scripts/migrate/runner";
@@ -193,4 +195,49 @@ export function postgresClientAvailable(env: Record<string, string | undefined> 
   if (major("pg_dump") >= 18 && major("psql") >= 18) return true;
   if (env["CI"]) throw new Error("Las pruebas de copias de seguridad necesitan pg_dump y psql 18 en CI (postgresql-client-18)");
   return false;
+}
+
+/**
+ * Abre, aparte, una transacción que hace `lock` y la deja abierta hasta `release()`: el otro
+ * lado de una carrera, con el instante del cruce fijado por la prueba.
+ */
+export async function holdInTransaction(lock: (trx: ReturnType<typeof getRootDb>) => Promise<unknown>): Promise<{ release(): Promise<void> }> {
+  let release: () => void = () => undefined;
+  const released = new Promise<void>((resolve) => (release = resolve));
+  let ready: () => void = () => undefined;
+  const locked = new Promise<void>((resolve) => (ready = resolve));
+  const done = getRootDb()
+    .transaction()
+    .execute(async (trx) => {
+      await lock(trx);
+      ready();
+      await released;
+    });
+  await Promise.race([locked, done]);
+  return {
+    release: async () => {
+      release();
+      await done;
+    },
+  };
+}
+
+/** Retiene el bloqueo de `ctx.db.lockKey(key)` del hogar hasta `release()`. */
+export function holdHouseholdKey(householdId: string, key: string): Promise<{ release(): Promise<void> }> {
+  return holdInTransaction((trx) => lockHouseholdKey(trx, householdId, key));
+}
+
+/**
+ * Espera a que `count` sesiones de la base de datos de la prueba estén esperando un bloqueo
+ * (`pg_stat_activity`); si no llegan en `timeoutMs`, lanza error: lo que se prueba no ha
+ * llegado a esperar al bloqueo que debía tomar.
+ */
+export async function waitForLockWaiters(count: number, timeoutMs = 5_000): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    const { rows } = await sql<{ waiting: number }>`select count(*)::int as waiting from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`.execute(getRootDb());
+    if ((rows[0]?.waiting ?? 0) >= count) return;
+    if (Date.now() > deadline) throw new Error(`nadie espera el bloqueo (se esperaban ${count} sesiones)`);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
 }

@@ -1,14 +1,15 @@
-import type {
-  ColumnType,
-  DeleteQueryBuilder,
-  DeleteResult,
-  InsertQueryBuilder,
-  InsertResult,
-  Kysely,
-  QueryCreator,
-  SelectType,
-  UpdateQueryBuilder,
-  UpdateResult,
+import {
+  sql,
+  type ColumnType,
+  type DeleteQueryBuilder,
+  type DeleteResult,
+  type InsertQueryBuilder,
+  type InsertResult,
+  type Kysely,
+  type QueryCreator,
+  type SelectType,
+  type UpdateQueryBuilder,
+  type UpdateResult,
 } from "kysely";
 import type { DB } from "./schema";
 import type { ReadableTable, WritableTable } from "./tables";
@@ -48,6 +49,15 @@ export interface TenantDb {
    * se aplica: el aislamiento lo fija quien abrió la transacción exterior.
    */
   transaction<T>(run: (trx: TenantDb) => Promise<T>, options?: TenantTransactionOptions): Promise<T>;
+  /**
+   * Bloqueo de aviso (`pg_advisory_xact_lock`) sobre una clave del HOGAR, hasta el final de la
+   * transacción. Serializa escrituras que un `FOR UPDATE` no puede serializar porque aún no
+   * hay filas que bloquear (huecos: dos reglas nuevas que se solaparían). La clave la elige el
+   * módulo (`"<modulo>.<recurso>:<id>"`) y se combina con el hogar: dos hogares nunca se
+   * esperan por la misma clave. Fuera de una transacción lanza error (el bloqueo se soltaría
+   * al instante). Varias claves en una transacción: pídelas siempre en el mismo orden.
+   */
+  lockKey(key: string): Promise<void>;
 }
 
 /**
@@ -58,6 +68,15 @@ export interface TenantDb {
 export interface TenantTransactionOptions {
   isolationLevel?: "read committed" | "repeatable read" | "serializable";
   accessMode?: "read only" | "read write";
+}
+
+/**
+ * El bloqueo de `TenantDb.lockKey`, sobre una conexión cualquiera (también la de una prueba,
+ * para fijar el instante de una carrera). Un módulo no tiene un Kysely que pasarle: usa `lockKey`.
+ * `hashtextextended` da un bigint: el espacio de claves de 64 bits de PostgreSQL.
+ */
+export async function lockHouseholdKey(db: Kysely<DB>, householdId: string, key: string): Promise<void> {
+  await sql`select pg_advisory_xact_lock(hashtextextended(${`${householdId}:${key}`}, 0))`.execute(db);
 }
 
 /**
@@ -77,6 +96,11 @@ export function tenantDb(root: Kysely<DB>, householdId: string): TenantDb {
     deleteFrom: (table) => scoped.deleteFrom(table) as never,
     with: scoped.with.bind(scoped) as TenantDb["with"],
     withRecursive: scoped.withRecursive.bind(scoped) as TenantDb["withRecursive"],
+    lockKey: async (key) => {
+      if (!root.isTransaction) throw new Error("tenantDb.lockKey: solo dentro de una transacción");
+      if (typeof key !== "string" || key === "") throw new Error("tenantDb.lockKey: la clave es obligatoria");
+      await lockHouseholdKey(root, householdId, key);
+    },
     transaction: (run, options) => {
       if (root.isTransaction) return run(self);
       let builder = root.transaction();
