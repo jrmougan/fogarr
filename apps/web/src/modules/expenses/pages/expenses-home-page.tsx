@@ -6,6 +6,7 @@ import { todayIn } from "@fogarr/core/lib/dates";
 import { useCategories } from "@fogarr/module-expenses/client/use-categories";
 import { useExpenseList } from "@fogarr/module-expenses/client/use-expenses";
 import { useTags } from "@fogarr/module-expenses/client/use-tags";
+import { expenseFiltersFromSearch, isFilteredSearch } from "@fogarr/module-expenses/domain/expense-search";
 import { EXPENSE_PERIODS, periodOf, periodRange, type ExpensePeriod } from "@fogarr/module-expenses/domain/periods";
 import type { Category, Expense, ExpenseSearch, Settlement } from "@fogarr/module-expenses/domain/types";
 import { can, type HouseholdView } from "@/core/household";
@@ -103,15 +104,8 @@ export function ExpensesHomePage({ household, search, onSearch }: { household: H
   const tags = useTags(household.id);
   const list = useExpenseList(
     household.id,
-    {
-      q: search.q,
-      categoryIds: search.category ? [search.category] : undefined,
-      tagIds: search.tag ? [search.tag] : undefined,
-      paidByMemberId: search.payer,
-      from: search.from,
-      to: search.to,
-      hasReceipt: search.receipt === "yes",
-    },
+    // Los mismos parámetros que la aplicación (`expenseFiltersFromSearch`).
+    expenseFiltersFromSearch(search),
     // En el hogar personal no hay pagos (RF-GAS-03).
     { includeSettlements: household.type !== "PERSONAL" && can(household, "expenses.settlement.read") },
   );
@@ -123,7 +117,7 @@ export function ExpensesHomePage({ household, search, onSearch }: { household: H
   const currency = expenses[0]?.currency;
   const categoryById = new Map((categories.data?.items ?? []).map((category) => [category.id, category]));
   const nameById = new Map((members.data?.items ?? []).map((member) => [member.id, member.displayName]));
-  const filtered = Object.values(search).some((value) => value !== undefined);
+  const filtered = isFilteredSearch(search);
   const writable = household.status === "ACTIVE" && can(household, "expenses.expense.create");
   const set = (patch: Partial<ExpenseSearch>) => onSearch({ ...search, ...patch });
   // Periodos rápidos (semana móvil, mes, año): rellenan el rango con «hoy» en la zona del hogar.

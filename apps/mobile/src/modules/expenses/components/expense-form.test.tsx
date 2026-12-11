@@ -24,7 +24,19 @@ jest.mock("../data/hooks", () => ({
   useReceiptAttach: () => ({ available: true, attach: async (...args: unknown[]) => mockAttached.push(args) }),
   // Servidor con la revisión 20: lee en segundo plano la foto que llega por la cola.
   useBackgroundScanSupported: () => true,
+  // Etiqueta al vuelo: directa (no por la cola); aquí se anota y responde lo que diga la prueba.
+  useCreateTagNow: () => ({
+    isPending: false,
+    error: mockTagError,
+    reset: () => undefined,
+    create: (name: string, onCreated: (tag: { id: string; name: string; color: string }) => void) => {
+      mockTagCreates.push(name);
+      if (!mockTagError) onCreated({ id: "tag-new", name, color: "#8b5cf6" });
+    },
+  }),
 }));
+const mockTagCreates: string[] = [];
+let mockTagError: unknown = null;
 jest.mock("@fogarr/module-expenses/client/use-expenses", () => ({
   useUpdateExpense: () => ({ isPending: false, mutate: (input: Record<string, unknown>) => updated.push(input) }),
 }));
@@ -321,5 +333,45 @@ describe("formulario de gasto (aplicación)", () => {
     expect(updated[0]).toMatchObject({ expenseId: "e2", amountCents: 1000 });
     // Sin reparto: lo reescala el servidor desde lo tecleado guardado.
     expect(updated[0]).not.toHaveProperty("split");
+  });
+
+  it("RF-GAS-47 (aplicación): con conexión se crea una etiqueta al vuelo desde el formulario, directa y no por la cola, y queda marcada en el gasto", async () => {
+    created.length = 0;
+    mockTagCreates.length = 0;
+    mockTagError = null;
+    const manages = { ...data, household: { ...data.household, permissions: ["expenses.expense.create", "expenses.tag.manage"] } } as unknown as ExpenseFormData;
+    await render(<ExpenseForm householdId="h1" data={manages} online onDone={() => undefined} />, { wrapper });
+    expect(screen.getByTestId("tag-create-submit")).toBeDisabled();
+    await fireEvent.changeText(screen.getByTestId("tag-create-name"), "  Viaje a Lugo  ");
+    await fireEvent.press(screen.getByTestId("tag-create-submit"));
+    expect(mockTagCreates).toEqual(["Viaje a Lugo"]);
+    // Se vacía la caja y la etiqueta nueva va en el alta, que sigue yendo a la cola.
+    expect(screen.getByTestId("tag-create-name").props.value).toBe("");
+    await fill("12");
+    await fireEvent.press(screen.getByTestId("expense-save"));
+    expect(created[0]?.input).toMatchObject({ tagIds: ["tag-new"] });
+  });
+
+  it("RF-GAS-47 (aplicación): sin conexión no se ofrece crear la etiqueta (exige conexión) y se explica por qué", async () => {
+    mockTagCreates.length = 0;
+    mockTagError = null;
+    const manages = { ...data, household: { ...data.household, permissions: ["expenses.expense.create", "expenses.tag.manage"] } } as unknown as ExpenseFormData;
+    await render(<ExpenseForm householdId="h1" data={manages} online={false} onDone={() => undefined} />, { wrapper });
+    expect(screen.getByTestId("tag-create-offline")).toHaveTextContent(expensesEs.expenses.app.tagNeedsConnection);
+    expect(screen.getByTestId("tag-create-name").props.editable).toBe(false);
+    expect(screen.getByTestId("tag-create-submit")).toBeDisabled();
+    await fireEvent(screen.getByTestId("tag-create-name"), "submitEditing");
+    expect(mockTagCreates).toEqual([]);
+  });
+
+  it("RF-GAS-47 CA1 (aplicación): un nombre repetido explica el error del servidor; sin `expenses.tag.manage` no se ofrece", async () => {
+    mockTagError = { code: "DUPLICATE_TAG", status: 409 };
+    const manages = { ...data, household: { ...data.household, permissions: ["expenses.expense.create", "expenses.tag.manage"] } } as unknown as ExpenseFormData;
+    const { unmount } = await render(<ExpenseForm householdId="h1" data={manages} online onDone={() => undefined} />, { wrapper });
+    expect(screen.getByTestId("tag-create-error")).toHaveTextContent(expensesEs.expenses.errors.DUPLICATE_TAG);
+    await unmount();
+    mockTagError = null;
+    await render(<ExpenseForm householdId="h1" data={data} online onDone={() => undefined} />, { wrapper });
+    expect(screen.queryByTestId("tag-create")).toBeNull();
   });
 });

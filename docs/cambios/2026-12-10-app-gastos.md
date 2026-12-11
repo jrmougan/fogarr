@@ -54,8 +54,8 @@ bar sin cobertura ni saldar desde el móvil.
 Queda para el siguiente cambio (punto 5 del encargo): foto del ticket con la cámara o la galería
 adjunta al gasto, lectura OCR con revisión del desglose y reparto `ITEMIZED`, ticket en cola
 (RF-GAS-75 CA2) y pantalla de cámara propia. También: presupuestos en la aplicación, filtros
-de la cronología, recurrencia, etiquetas nuevas
-desde el formulario, editar y anular pagos, «Editar» en «Pendientes», `flash-list`, selector de
+de la cronología (llegan en `2026-12-11-app-gastos-filtros-y-resumen.md`), recurrencia, etiquetas
+nuevas desde el formulario (llegan en ese mismo cambio), editar y anular pagos, «Editar» en «Pendientes», `flash-list`, selector de
 fecha nativo y teclado numérico propio (módulos nativos nuevos).
 
 ## Decisiones pendientes de confirmar
@@ -64,7 +64,11 @@ fecha nativo y teclado numérico propio (módulos nativos nuevos).
 2. La edición y el borrado exigen conexión y la edición manda `expectedUpdatedAt`: un
    `EXPENSE_CONFLICT` se explica y ofrece recargar.
 3. Fecha con «Hoy», «Ayer» o texto `AAAA-MM-DD` hasta que haya selector nativo.
-4. En la aplicación no se crean etiquetas ni recurrencias (se hacen en la web).
+4. En la aplicación no se crean etiquetas ni recurrencias (se hacen en la web). **Revisada el
+   2026-12-11** (`2026-12-11-app-gastos-filtros-y-resumen.md`): la especificación manda (§6:
+   crear una etiqueta al vuelo desde el formulario está en los dos clientes), así que la
+   aplicación ya crea etiquetas desde el formulario, con conexión y sin pasar por la cola. Las
+   recurrencias siguen en la web.
 5. Cronología de 30 en 30, sin los pagos intercalados.
 6. Lógica del formulario en `domain/expense-draft.ts`; la web la adoptará en otro cambio.
 

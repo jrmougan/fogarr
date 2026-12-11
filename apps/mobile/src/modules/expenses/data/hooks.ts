@@ -13,9 +13,11 @@ import { useCategories } from "@fogarr/module-expenses/client/use-categories";
 import { useExpenseList } from "@fogarr/module-expenses/client/use-expenses";
 import { useExpensesSettings, useMemberProfiles } from "@fogarr/module-expenses/client/use-settings";
 import { useOcrStatus } from "@fogarr/module-expenses/client/use-receipt";
-import { useTags } from "@fogarr/module-expenses/client/use-tags";
-import type { ExpenseCreateInput, ExpenseListOutput } from "@fogarr/module-expenses/domain/types";
-import type { InfiniteData } from "@tanstack/react-query";
+import { useExpensesApi } from "@fogarr/module-expenses/client/api";
+import { useCreateTag, useTags } from "@fogarr/module-expenses/client/use-tags";
+import { expenseFiltersFromSearch, isFilteredSearch } from "@fogarr/module-expenses/domain/expense-search";
+import type { ExpenseCreateInput, ExpenseListOutput, ExpenseSearch, Tag } from "@fogarr/module-expenses/domain/types";
+import { useQueryClient, type InfiniteData } from "@tanstack/react-query";
 import type { UploadFile } from "@/core/attachments";
 import { useOnline } from "@/core/cache";
 import { useOutbox, type SentHandler } from "@/core/outbox";
@@ -25,16 +27,23 @@ import { pendingReceiptsFor, RECEIPT_PURPOSE } from "./pending-receipts";
 /** Gastos por página de la cronología (pendiente de confirmar). */
 export const TIMELINE_LIMIT = 30;
 
+const NO_PENDING: ReturnType<typeof pendingExpensesFor> = [];
+
 /**
- * Cronología del hogar (RF-GAS-07, sin filtros): lo último del servidor, paginado, con las altas
- * de la cola arriba («Pendiente de enviar»). Sin conexión enseña lo guardado.
+ * Cronología del hogar (RF-GAS-07): lo último del servidor, paginado, con las altas de la cola
+ * arriba («Pendiente de enviar»). Con `search`, el servidor filtra con los MISMOS parámetros que
+ * la web (`expenseFiltersFromSearch`) y cada página trae el resumen del filtro completo; las
+ * altas de la cola solo se ven sin filtros, porque el servidor aún no las ha filtrado.
+ * Sin conexión enseña lo guardado (de ese filtro, si se pidió antes con conexión).
  */
-export function useExpenseTimeline(householdId: string) {
+export function useExpenseTimeline(householdId: string, search: ExpenseSearch = {}) {
   const online = useOnline();
-  const query = useExpenseList(householdId, {}, { limit: TIMELINE_LIMIT });
+  const filtered = isFilteredSearch(search);
+  const query = useExpenseList(householdId, expenseFiltersFromSearch(search), { limit: TIMELINE_LIMIT });
   const { entries } = useOutbox();
   const items = useMemo(() => query.data?.pages.flatMap((page) => page.items) ?? [], [query.data]);
-  const pending = useMemo(() => pendingExpensesFor(entries, householdId, new Set(items.map((item) => item.id))), [entries, householdId, items]);
+  const queued = useMemo(() => pendingExpensesFor(entries, householdId, new Set(items.map((item) => item.id))), [entries, householdId, items]);
+  const pending = filtered ? NO_PENDING : queued;
   const receipts = useMemo(() => pendingReceiptsFor(entries, householdId), [entries, householdId]);
   const failedCount = useMemo(() => failedExpensesFor(entries, householdId), [entries, householdId]);
   return {
@@ -44,6 +53,11 @@ export function useExpenseTimeline(householdId: string) {
     /** Tickets aún en la cola, por gasto. */
     receipts,
     failedCount,
+    filtered,
+    /** Altas de la cola que no se ven porque hay filtros. */
+    hiddenPendingCount: filtered ? queued.length : 0,
+    /** Número de gastos e importe total del filtro completo, calculados en el servidor. */
+    summary: query.data?.pages[0]?.summary ?? null,
     online,
     /** Cuándo llegó lo que se ve del servidor (para «actualizado hace N min»). */
     updatedAt: query.dataUpdatedAt > 0 ? query.dataUpdatedAt : null,
@@ -86,6 +100,38 @@ export function useExpenseFormData(householdId: string) {
 }
 
 export type ExpenseFormData = NonNullable<ReturnType<typeof useExpenseFormData>["data"]>;
+
+/**
+ * Crear una etiqueta al vuelo desde el formulario del gasto (RF-GAS-47; apartado 6: «crear una
+ * etiqueta al vuelo desde el formulario de gasto sí está en los dos clientes»). Exige conexión:
+ * va DIRECTA con `contract.expenses.tags.create`, NUNCA por la cola (no es `offline: true`), y
+ * quien llama no la ofrece sin conexión. La etiqueta creada entra ya en la lista guardada del
+ * hogar (para el selector y para un alta posterior sin conexión) antes de que llegue la lectura
+ * nueva, y `onCreated` la marca en el gasto.
+ */
+export function useCreateTagNow(householdId: string) {
+  const api = useExpensesApi();
+  const queryClient = useQueryClient();
+  const mutation = useCreateTag();
+  return {
+    isPending: mutation.isPending,
+    error: mutation.error,
+    reset: mutation.reset,
+    create(name: string, onCreated: (tag: Tag) => void) {
+      mutation.mutate(
+        { householdId, name },
+        {
+          onSuccess: (tag) => {
+            queryClient.setQueryData(api.tags.list.queryKey({ input: { householdId } }), (current: { items: Tag[]; nextCursor: string | null } | undefined) =>
+              current && !current.items.some((item) => item.id === tag.id) ? { ...current, items: [...current.items, tag] } : current,
+            );
+            onCreated(tag);
+          },
+        },
+      );
+    },
+  };
+}
 
 /**
  * El alta por la cola. La entrada lleva el `id` de cliente (RF-GAS-01 CA6): aunque se reintente,

@@ -10,7 +10,7 @@ import { useExpenseDraft } from "@fogarr/module-expenses/client/use-expense-draf
 import { useUpdateExpense } from "@fogarr/module-expenses/client/use-expenses";
 import { useDismissReceiptReview, useReceiptReview, useReceiptScan } from "@fogarr/module-expenses/client/use-receipt";
 import { useSplitEditor } from "@fogarr/module-expenses/client/use-split-editor";
-import { DEFAULT_CATEGORY_KEY } from "@fogarr/module-expenses/domain/categories";
+import { DEFAULT_CATEGORY_KEY, TAG_NAME_MAX } from "@fogarr/module-expenses/domain/categories";
 import { checkExpenseDraft, expenseCreateInput, expenseUpdateInput } from "@fogarr/module-expenses/domain/expense-draft";
 import { recalculateExpenseSplit } from "@fogarr/module-expenses/domain/receipt";
 import { followsLinesAtStart, receiptSubmission } from "@fogarr/module-expenses/domain/receipt-draft";
@@ -21,7 +21,7 @@ import type { UploadFile } from "@/core/attachments";
 import { Field } from "@/core/components";
 import { useOutbox } from "@/core/outbox";
 import { Button, Card, Chip, Text, useTheme } from "@/ui";
-import { backgroundScanFor, useBackgroundScanSupported, useExpenseCreate, useReceiptAttach, type ExpenseFormData } from "../data/hooks";
+import { backgroundScanFor, useBackgroundScanSupported, useCreateTagNow, useExpenseCreate, useReceiptAttach, type ExpenseFormData } from "../data/hooks";
 import { canCreateExpense, isPersonal } from "../data/view";
 import { errorInfo, errorMessage } from "./errors";
 import { useMoney } from "./format";
@@ -50,7 +50,8 @@ interface ExpenseFormProps {
 /**
  * Alta y edición de un gasto en una pantalla (apartado 6.1, sin teclado numérico propio):
  * importe, descripción, fecha, categoría, quién pagó, ticket (foto, lectura y desglose por
- * líneas), reparto con la parte de cada uno en vivo, etiquetas existentes y notas. Las reglas
+ * líneas), reparto con la parte de cada uno en vivo, etiquetas (también una nueva, con conexión)
+ * y notas. Las reglas
  * son las del dominio compartido (`expense-draft`, `split-draft`, `receipt-draft`); quien
  * decide es el servidor.
  *
@@ -120,6 +121,18 @@ export function ExpenseForm({ householdId, data, expense: openedExpense, online,
   const [submitted, setSubmitted] = useState(false);
   const [failure, setFailure] = useState<{ message: string; conflict: boolean } | null>(null);
   const [saving, setSaving] = useState(false);
+  // Etiqueta nueva al vuelo (RF-GAS-47): con conexión y directa, nunca por la cola.
+  const createTag = useCreateTagNow(householdId);
+  const managesTags = household.permissions.includes("expenses.tag.manage");
+  const [newTag, setNewTag] = useState("");
+  const addTag = () => {
+    const name = newTag.trim();
+    if (!online || !name || createTag.isPending) return;
+    createTag.create(name, (tag) => {
+      draftFields.update((current) => ({ tagIds: current.tagIds.includes(tag.id) ? current.tagIds : [...current.tagIds, tag.id] }));
+      setNewTag("");
+    });
+  };
 
   // Pueden participar los miembros activos y quienes ya tenían parte (aunque hayan salido), en
   // el orden canónico en que llegan: es el que decide el céntimo sobrante (RF-GAS-16).
@@ -421,7 +434,7 @@ export function ExpenseForm({ householdId, data, expense: openedExpense, online,
       )}
 
       <Card title={t("expenses.form.more")}>
-        {data.tags.length > 0 ? (
+        {data.tags.length > 0 || managesTags ? (
           <View style={{ gap: spacing.xs }}>
             <Text variant="muted">{t("expenses.form.tags")}</Text>
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.sm }} testID="tag-picker">
@@ -437,6 +450,37 @@ export function ExpenseForm({ householdId, data, expense: openedExpense, online,
                 );
               })}
             </View>
+            {managesTags ? (
+              <View style={{ gap: spacing.xs }} testID="tag-create">
+                <Field
+                  label={t("expenses.form.newTag")}
+                  value={newTag}
+                  onChangeText={(text) => {
+                    setNewTag(text);
+                    if (createTag.error) createTag.reset();
+                  }}
+                  maxLength={TAG_NAME_MAX}
+                  autoCapitalize="sentences"
+                  editable={online}
+                  returnKeyType="done"
+                  onSubmitEditing={addTag}
+                  testID="tag-create-name"
+                />
+                <Button
+                  label={t("expenses.form.addTag")}
+                  variant="secondary"
+                  onPress={addTag}
+                  disabled={!online || newTag.trim().length === 0 || createTag.isPending}
+                  testID="tag-create-submit"
+                />
+                {online ? null : <Text variant="muted" testID="tag-create-offline">{t("expenses.app.tagNeedsConnection")}</Text>}
+                {createTag.error ? (
+                  <Text variant="danger" accessibilityLiveRegion="polite" testID="tag-create-error">
+                    {errorMessage(t, createTag.error)}
+                  </Text>
+                ) : null}
+              </View>
+            ) : null}
           </View>
         ) : null}
         <Text variant="muted">{t("expenses.form.notes")}</Text>
