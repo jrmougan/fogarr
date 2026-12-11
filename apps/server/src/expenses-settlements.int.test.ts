@@ -6,11 +6,12 @@ import type { MemberRole } from "@fogarr/core/kernel";
 import { addToPlainDate, todayIn } from "@fogarr/core/lib/dates";
 import { createId } from "@fogarr/core/lib/ids";
 import { loadEnv } from "@/core/config";
-import { integrationDatabaseAvailable, integrationDb, useFreshDatabase, type FreshDatabase } from "@/core/testing/integration";
+import { integrationDatabaseAvailable, integrationDb, useFreshDatabase, withTriggersDisabled, type FreshDatabase } from "@/core/testing/integration";
 import { seedExpenses } from "@/modules/expenses/seed";
 import { registry } from "@/modules/registry";
 import { createApp } from "./app";
 import { bootstrap, type Bootstrapped } from "./bootstrap";
+import { verifyHouseholdLedger } from "../scripts/verify-ledger";
 
 // Liquidaciones de extremo a extremo contra PostgreSQL REAL (docs/spec/02-gastos.md, apartados
 // 3.4 y 3.5, y lo que de 3.1 dependía de ellas): el arranque de verdad (`bootstrap` +
@@ -197,6 +198,8 @@ describe.skipIf(!integrationDatabaseAvailable())("gastos: liquidaciones, saldos 
    */
   async function assertInvariants(home: Home): Promise<void> {
     const db = integrationDb();
+    // `fogarr verify-ledger` regenera el libro desde partes y liquidaciones: debe coincidir con el publicado.
+    expect(await verifyHouseholdLedger(db, home.id)).toEqual([]);
     const expenses = await db.selectFrom("expenses_expense").select(["id", "amountCents", "paidByMemberId"]).where("householdId", "=", home.id).execute();
     const splits = await db.selectFrom("expenses_split").select(["expenseId", "memberId", "amountCents"]).where("householdId", "=", home.id).execute();
     const settlements = await db.selectFrom("expenses_settlement").select(["id", "fromMemberId", "toMemberId", "amountCents", "status", "date"]).where("householdId", "=", home.id).execute();
@@ -522,7 +525,9 @@ describe.skipIf(!integrationDatabaseAvailable())("gastos: liquidaciones, saldos 
     it("RF-GAS-35 CA1 (libro que no cuadra): si los saldos no suman cero, la lectura de saldos responde 500 LEDGER_INCONSISTENT con su texto, no un error genérico ni un plan", async () => {
       const home = await newHome("Libro corrupto");
       await owe(home, home.m.carlos, home.m.ana, 1000);
-      // Solo una edición a mano de la base de datos puede romper el invariante 2 (§4.4).
+      // Solo una edición a mano de la base de datos puede romper el invariante 2 (§4.4), y
+      // desde la migración `expenses/0009` ni eso sin desactivar antes su disparador: es lo
+      // que queda de un libro anterior a esa migración.
       const entry = await integrationDb()
         .selectFrom("expenses_ledger_entry")
         .innerJoin("expenses_ledger_account", "expenses_ledger_account.id", "expenses_ledger_entry.accountId")
@@ -530,7 +535,9 @@ describe.skipIf(!integrationDatabaseAvailable())("gastos: liquidaciones, saldos 
         .where("expenses_ledger_entry.householdId", "=", home.id)
         .where("expenses_ledger_account.memberId", "=", home.m.ana)
         .executeTakeFirstOrThrow();
-      await integrationDb().updateTable("expenses_ledger_entry").set({ amountCents: 1001 }).where("id", "=", entry.id).execute();
+      await withTriggersDisabled("expenses_ledger_entry", ["expenses_ledger_entry_balanced"], async (trx) => {
+        await trx.updateTable("expenses_ledger_entry").set({ amountCents: 1001 }).where("id", "=", entry.id).execute();
+      });
       const reply = await ana.get(home.E("/balances"));
       expect(reply.status, reply.text).toBe(500);
       expect(reply.json).toMatchObject({ code: "LEDGER_INCONSISTENT", message: expect.stringContaining("no cuadran") });

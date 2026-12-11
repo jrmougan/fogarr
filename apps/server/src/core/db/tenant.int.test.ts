@@ -218,25 +218,37 @@ describe.skipIf(!integrationDatabaseAvailable())("aislamiento entre hogares (Pos
     await dbA.insertInto("expenses_category").values({ id: categoryA, ...category }).execute();
     await dbB.insertInto("expenses_category").values({ id: categoryB, ...category }).execute();
     const common = { currency: "EUR", splitStrategy: "EQUAL" as const, descriptionSearch: "gasto" };
-    await dbA
-      .insertInto("expenses_expense")
-      .values(
-        ids.map((id, index) => ({
-          id,
-          description: `Gasto ${index}`,
-          amountCents: 1000 * (index + 1),
-          date: dates[index] as string,
-          categoryId: categoryA,
-          paidByMemberId: a.memberId,
-          createdByMemberId: a.memberId,
-          ...common,
-        })),
-      )
-      .execute();
-    await dbB
-      .insertInto("expenses_expense")
-      .values({ id: createId(), description: "De B", amountCents: 999_999, date: "2026-03-02", categoryId: categoryB, paidByMemberId: b.memberId, createdByMemberId: b.memberId, ...common })
-      .execute();
+    // Cada gasto con su parte, en la misma transacción: la base de datos exige al COMMIT que
+    // las partes sumen el importe (docs/spec/02-gastos.md §4.4, invariante 1).
+    await dbA.transaction(async (trx) => {
+      await trx
+        .insertInto("expenses_expense")
+        .values(
+          ids.map((id, index) => ({
+            id,
+            description: `Gasto ${index}`,
+            amountCents: 1000 * (index + 1),
+            date: dates[index] as string,
+            categoryId: categoryA,
+            paidByMemberId: a.memberId,
+            createdByMemberId: a.memberId,
+            ...common,
+          })),
+        )
+        .execute();
+      await trx
+        .insertInto("expenses_split")
+        .values(ids.map((id, index) => ({ id: createId(), expenseId: id, memberId: a.memberId, amountCents: 1000 * (index + 1) })))
+        .execute();
+    });
+    const expenseB = createId();
+    await dbB.transaction(async (trx) => {
+      await trx
+        .insertInto("expenses_expense")
+        .values({ id: expenseB, description: "De B", amountCents: 999_999, date: "2026-03-02", categoryId: categoryB, paidByMemberId: b.memberId, createdByMemberId: b.memberId, ...common })
+        .execute();
+      await trx.insertInto("expenses_split").values({ id: createId(), expenseId: expenseB, memberId: b.memberId, amountCents: 999_999 }).execute();
+    });
 
     // DATE llega como "YYYY-MM-DD", sin pasar por `Date` ni por la zona horaria del proceso.
     const first = await dbA.selectFrom("expenses_expense").select(["date", "amountCents"]).where("id", "=", ids[0] as string).executeTakeFirstOrThrow();

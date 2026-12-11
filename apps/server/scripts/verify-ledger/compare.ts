@@ -1,0 +1,145 @@
+// Comparación pura de `fogarr verify-ledger` (docs/spec/02-gastos.md, §4.4 y RF-GAS-34): a
+// partir de los gastos con sus partes y de las liquidaciones de UN hogar, regenera el libro
+// mayor que debería existir con las mismas funciones del dominio que usa el servidor al
+// publicar, y lo compara con el libro guardado. Sin acceso a datos: lo prueba
+// `compare.test.ts`; quien lee la base de datos es `index.ts`.
+import { expenseDedupeKey, expenseLedgerEntries, LedgerError, type LedgerEntry } from "@fogarr/module-expenses/domain/ledger";
+import { settlementDedupeKey, settlementLedgerEntries, type SettlementStatus } from "@fogarr/module-expenses/domain/settlements";
+
+export interface LedgerExpense {
+  id: string;
+  amountCents: number;
+  date: string;
+  paidByMemberId: string;
+  splits: ReadonlyArray<{ memberId: string; amountCents: number }>;
+}
+
+export interface LedgerSettlement {
+  id: string;
+  fromMemberId: string;
+  toMemberId: string;
+  amountCents: number;
+  date: string;
+  status: SettlementStatus;
+}
+
+export type LedgerKind = "EXPENSE" | "SETTLEMENT" | "SETTLEMENT_VOID";
+
+export interface LedgerTransaction {
+  id: string;
+  kind: LedgerKind;
+  dedupeKey: string;
+  amountCents: number;
+  postedDate: string;
+  expenseId: string | null;
+  settlementId: string | null;
+  entries: readonly LedgerEntry[];
+}
+
+/** Asiento esperado: lo que publicaría hoy el servidor. */
+type ExpectedTransaction = Omit<LedgerTransaction, "id">;
+
+export type LedgerDifferenceCode =
+  /** Σ partes ≠ importe (invariante 1): no se puede regenerar su asiento. */
+  | "SPLIT_SUM"
+  /** Σ entradas de un asiento guardado ≠ 0, o asiento sin entradas (invariante 2). */
+  | "UNBALANCED"
+  /** Falta un asiento que debería existir (invariante 3). */
+  | "MISSING"
+  /** Sobra un asiento: su origen no lo justifica (gasto de un solo implicado, liquidación no confirmada…). */
+  | "UNEXPECTED"
+  /** El asiento existe, pero su tipo, importe, fecha, origen o entradas no son los esperados. */
+  | "MISMATCH";
+
+/** Una diferencia. Solo identificadores, claves y céntimos: nunca nombres ni descripciones. */
+export interface LedgerDifference {
+  code: LedgerDifferenceCode;
+  /** `expense:<id>`, `settlement:<id>:confirm`… o, si no hay clave, el id del gasto. */
+  key: string;
+  detail: string;
+}
+
+const describeEntries = (entries: readonly LedgerEntry[]) =>
+  [...entries]
+    .sort((a, b) => (a.memberId < b.memberId ? -1 : a.memberId > b.memberId ? 1 : 0))
+    .map((entry) => `${entry.memberId}:${entry.amountCents}`)
+    .join(",");
+
+/** Asientos esperados por clave; `null` = gasto con partes que no suman (no se puede regenerar). */
+function expectedLedger(expenses: readonly LedgerExpense[], settlements: readonly LedgerSettlement[], differences: LedgerDifference[]): Map<string, ExpectedTransaction | null> {
+  const expected = new Map<string, ExpectedTransaction | null>();
+  for (const expense of expenses) {
+    let entries: LedgerEntry[];
+    try {
+      entries = expenseLedgerEntries(expense);
+    } catch (error) {
+      if (!(error instanceof LedgerError)) throw error;
+      const total = expense.splits.reduce((sum, split) => sum + split.amountCents, 0);
+      differences.push({ code: "SPLIT_SUM", key: expenseDedupeKey(expense.id), detail: `partes ${total} ≠ importe ${expense.amountCents} (${error.message})` });
+      // Sin un asiento esperado fiable, el guardado (si existe) no se compara.
+      expected.set(expenseDedupeKey(expense.id), null);
+      continue;
+    }
+    if (entries.length === 0) continue;
+    const dedupeKey = expenseDedupeKey(expense.id);
+    expected.set(dedupeKey, { kind: "EXPENSE", dedupeKey, amountCents: expense.amountCents, postedDate: expense.date, expenseId: expense.id, settlementId: null, entries });
+  }
+  for (const settlement of settlements) {
+    // Toda CONFIRMED tiene su confirmación; toda VOIDED, además, su anulación (§4.4, invariante 3).
+    const kinds: Array<"confirm" | "void"> = settlement.status === "CONFIRMED" ? ["confirm"] : settlement.status === "VOIDED" ? ["confirm", "void"] : [];
+    for (const kind of kinds) {
+      const dedupeKey = settlementDedupeKey(settlement.id, kind);
+      expected.set(dedupeKey, {
+        kind: kind === "confirm" ? "SETTLEMENT" : "SETTLEMENT_VOID",
+        dedupeKey,
+        amountCents: settlement.amountCents,
+        postedDate: settlement.date,
+        expenseId: null,
+        settlementId: settlement.id,
+        entries: settlementLedgerEntries(settlement, kind),
+      });
+    }
+  }
+  return expected;
+}
+
+/**
+ * Diferencias entre el libro guardado de un hogar y el regenerado desde sus gastos y
+ * liquidaciones, ordenadas por clave. Vacío = el libro cuadra y es el que debe ser.
+ */
+export function compareLedger(input: {
+  expenses: readonly LedgerExpense[];
+  settlements: readonly LedgerSettlement[];
+  transactions: readonly LedgerTransaction[];
+}): LedgerDifference[] {
+  const differences: LedgerDifference[] = [];
+  const expected = expectedLedger(input.expenses, input.settlements, differences);
+
+  const seen = new Set<string>();
+  for (const actual of input.transactions) {
+    seen.add(actual.dedupeKey);
+    const total = actual.entries.reduce((sum, entry) => sum + entry.amountCents, 0);
+    if (actual.entries.length === 0) differences.push({ code: "UNBALANCED", key: actual.dedupeKey, detail: "asiento sin entradas" });
+    else if (total !== 0) differences.push({ code: "UNBALANCED", key: actual.dedupeKey, detail: `las entradas suman ${total}` });
+
+    if (!expected.has(actual.dedupeKey)) {
+      differences.push({ code: "UNEXPECTED", key: actual.dedupeKey, detail: `asiento ${actual.kind} que su origen no justifica` });
+      continue;
+    }
+    const wanted = expected.get(actual.dedupeKey);
+    if (!wanted) continue; // Gasto con partes que no suman: ya está en SPLIT_SUM.
+    const mismatches: string[] = [];
+    if (actual.kind !== wanted.kind) mismatches.push(`tipo ${actual.kind} ≠ ${wanted.kind}`);
+    if (actual.amountCents !== wanted.amountCents) mismatches.push(`importe ${actual.amountCents} ≠ ${wanted.amountCents}`);
+    if (actual.postedDate !== wanted.postedDate) mismatches.push(`fecha ${actual.postedDate} ≠ ${wanted.postedDate}`);
+    if (actual.expenseId !== wanted.expenseId || actual.settlementId !== wanted.settlementId) mismatches.push("origen distinto");
+    const actualEntries = describeEntries(actual.entries);
+    const wantedEntries = describeEntries(wanted.entries);
+    if (actualEntries !== wantedEntries) mismatches.push(`entradas [${actualEntries}] ≠ [${wantedEntries}]`);
+    if (mismatches.length > 0) differences.push({ code: "MISMATCH", key: actual.dedupeKey, detail: mismatches.join("; ") });
+  }
+  for (const [dedupeKey, wanted] of expected) {
+    if (wanted && !seen.has(dedupeKey)) differences.push({ code: "MISSING", key: dedupeKey, detail: `falta el asiento ${wanted.kind}` });
+  }
+  return differences.sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : a.code < b.code ? -1 : a.code > b.code ? 1 : 0));
+}

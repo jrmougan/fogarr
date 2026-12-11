@@ -9,6 +9,7 @@ import { migrateCommand } from "./migrate";
 import { runSeed } from "./seed";
 import { dbWaitCommand, postMigrateCommand, preMigrateCommand } from "./startup";
 import { userCommand } from "./user";
+import { verifyLedgerCommand } from "./verify-ledger";
 import { workerCommand } from "./worker";
 
 const USAGE = `fogarr ${SERVER_VERSION}
@@ -27,6 +28,9 @@ const USAGE = `fogarr ${SERVER_VERSION}
   backup [--with-attachments]
                      Copia de seguridad de la base de datos en /data/backups (--help)
   restore <fichero>  Restaura una copia hecha con \`fogarr backup\`; pide confirmación (--help)
+  verify-ledger [--household <id>]
+                     Regenera el libro mayor de Gastos y lo compara con el guardado, sin
+                     escribir (sale con 1 si hay diferencias; --help)
   worker             Ejecuta los trabajos en segundo plano en un proceso aparte (FOGARR_WORKER=off)
 
 Pendientes (TODO): user create, user set-admin, household`;
@@ -66,6 +70,8 @@ async function main(): Promise<number> {
       return backupCommand(rest);
     case "restore":
       return restoreCommand(rest);
+    case "verify-ledger":
+      return verifyLedgerCommand(rest);
     case "worker":
       return workerCommand();
     case undefined:
