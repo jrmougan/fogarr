@@ -654,13 +654,15 @@ export async function setExpenseReceipt(ctx: HouseholdContext, input: ReceiptSet
  * Elimina un gasto con sus partes, sus vínculos de etiquetas, su desglose y su asiento (RF-GAS-05): el
  * saldo se corrige solo. Sus adjuntos quedan sin enlace y los recoge la purga del núcleo.
  * Borrar una ocurrencia de una serie no toca la serie (CA3): su fecha ya está reclamada y no
- * se vuelve a crear.
+ * se vuelve a crear. Un gasto importado de un CSV deja su huella en una lápida `DELETED`
+ * (CA6): reimportar el mismo extracto no lo vuelve a crear salvo que se pida de forma explícita.
  */
 export async function removeExpense(ctx: HouseholdContext, input: { expenseId: string }): Promise<{ id: string }> {
   requirePermission(ctx, "expenses.expense.deleteOwn");
   requireActiveHousehold(ctx);
   return ctx.db.transaction(async (tx) => {
-    if (!(await lockExpense(tx, input.expenseId))) throw new NotFoundError("Gasto no encontrado");
+    const locked = await lockExpense(tx, input.expenseId);
+    if (!locked) throw new NotFoundError("Gasto no encontrado");
     const row = await findExpense(tx, input.expenseId);
     if (!row) throw new NotFoundError("Gasto no encontrado");
     if (row.createdByMemberId !== ctx.member.id) requirePermission(ctx, "expenses.expense.delete");
@@ -672,6 +674,16 @@ export async function removeExpense(ctx: HouseholdContext, input: { expenseId: s
     // Partes, vínculos de etiquetas, desglose, asiento y entradas caen en cascada con el
     // gasto; la lectura de OCR de la que salió se conserva, ya sin gasto.
     await tx.deleteFrom("expenses_expense").where("id", "=", row.id).execute();
+    // Lápida del gasto importado (RF-GAS-05 CA6, RF-GAS-53 CA2), en la misma transacción. Si
+    // ya hubiera una con esa huella (no debería: la importación no crea un gasto con una huella
+    // con lápida sin quitarla antes), se conserva la que había.
+    if (locked.importFingerprint) {
+      await tx
+        .insertInto("expenses_import_tombstone")
+        .values({ id: createId(), importFingerprint: locked.importFingerprint, movedExpenseId: null, reason: "DELETED", createdAt: ctx.now, updatedAt: ctx.now })
+        .onConflict((conflict) => conflict.columns(["householdId", "importFingerprint"]).doNothing())
+        .execute();
+    }
     // Rastro del saldo (RF-GAS-34 CA6): lo que el gasto aportaba a cada miembro pasa a 0.
     const balanceChange = ledgerContributionChange({ amountCents: row.amountCents, paidByMemberId: row.paidByMemberId, splits: row.splits }, null);
     await emit(

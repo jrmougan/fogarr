@@ -1,10 +1,10 @@
 import { Link } from "@tanstack/react-router";
-import { useMemo, useState, type ChangeEvent } from "react";
+import { useEffect, useMemo, useState, type ChangeEvent } from "react";
 import { useTranslations } from "use-intl";
 import { useHousehold } from "@fogarr/core/client";
 import { addToPlainDate, todayIn } from "@fogarr/core/lib/dates";
 import { useCategories } from "@fogarr/module-expenses/client/use-categories";
-import { useImportExpenses } from "@fogarr/module-expenses/client/use-import";
+import { useImportExpenses, usePreviewImport } from "@fogarr/module-expenses/client/use-import";
 import {
   CSV_DATE_FORMATS,
   CSV_MAX_BYTES,
@@ -19,8 +19,9 @@ import {
   type CsvDecimal,
   type CsvExpenseSign,
   type CsvMapping,
+  type BankRow,
 } from "@fogarr/module-expenses/domain/bank-csv";
-import type { ImportResult } from "@fogarr/module-expenses/domain/types";
+import type { ImportPreviewResult, ImportResult } from "@fogarr/module-expenses/domain/types";
 import { errorText } from "@/core/api";
 import type { HouseholdView } from "@/core/household";
 import { Button, Card, SelectField, TextField } from "@/ui";
@@ -31,6 +32,8 @@ import { useMoney } from "../components/use-money";
 export const IMPORT_MAPPING_KEY = "fogarr_expenses_csv_mapping";
 /** Filas de la vista previa que se pintan de una vez. */
 const PREVIEW_PAGE = 100;
+/** Estado de una fila según el servidor (enumerado abierto: un valor desconocido no marca nada). */
+type PreviewStatus = ImportPreviewResult["rows"][number]["status"];
 const READ_ERRORS: readonly string[] = ["TOO_LARGE", "BINARY", "EMPTY", "TOO_MANY_ROWS", "TOO_MANY_COLUMNS", "FIELD_TOO_LONG", "UNTERMINATED_QUOTE"];
 const FALLBACK_MAPPING: CsvMapping = { firstDataRow: 1, dateColumn: 0, descriptionColumn: 1, amountColumn: 2, dateFormat: "DMY", decimal: ",", expenseSign: "negative" };
 
@@ -61,11 +64,21 @@ interface Loaded {
   source: "detected" | "remembered" | "unknown";
 }
 
+/** Estado de cada fila según el servidor, para UNA lista de filas importables concreta. */
+interface Preview {
+  rows: readonly BankRow[];
+  statusOf: ReadonlyMap<number, PreviewStatus>;
+}
+
 /**
  * Importación de CSV bancario (RF-GAS-53). El fichero se lee, se descodifica y se analiza EN
  * EL NAVEGADOR con el dominio compartido; el servidor solo recibe fecha, céntimos y concepto
  * de las filas marcadas, y lo vuelve a validar todo. Pasos: fichero, columnas, vista previa
  * con casillas y categoría por fila, e importar. El contenido se pinta siempre como texto.
+ *
+ * La vista previa pregunta al servidor qué filas ya están importadas y cuáles se importaron y
+ * se borraron después (RF-GAS-53 CA2): éstas salen desmarcadas como «Borrado antes» y solo se
+ * importan si se marcan una a una («Marcar todas» no las incluye).
  */
 export function ImportPage({ household }: { household: HouseholdView }) {
   const t = useTranslations();
@@ -73,11 +86,15 @@ export function ImportPage({ household }: { household: HouseholdView }) {
   const detail = useHousehold(household.id);
   const categories = useCategories(household.id);
   const importer = useImportExpenses();
+  const { mutate: requestPreview } = usePreviewImport();
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [readError, setReadError] = useState<string | null>(null);
   const [mapping, setMapping] = useState<CsvMapping>(FALLBACK_MAPPING);
   const [excluded, setExcluded] = useState<ReadonlySet<number>>(new Set());
   const [categoryOf, setCategoryOf] = useState<ReadonlyMap<number, string>>(new Map());
+  // Filas «borradas antes» que se han marcado a mano para volver a importarlas.
+  const [reincluded, setReincluded] = useState<ReadonlySet<number>>(new Set());
+  const [preview, setPreview] = useState<Preview | null>(null);
   const [defaultCategoryId, setDefaultCategoryId] = useState("");
   const [shown, setShown] = useState(PREVIEW_PAGE);
   const [result, setResult] = useState<ImportResult | null>(null);
@@ -90,8 +107,13 @@ export function ImportPage({ household }: { household: HouseholdView }) {
   const latestDate = useMemo(() => (timezone ? addToPlainDate(todayIn(timezone, openedAt), { days: 1 }) : undefined), [timezone, openedAt]);
   const fits = loaded !== null && mappingFits(mapping, loaded.rows);
   const rows = useMemo(() => (loaded && fits ? normalizeBankRows(loaded.rows, mapping, latestDate) : []), [loaded, fits, mapping, latestDate]);
-  const importable = rows.filter((row) => row.issue === null);
-  const selected = importable.filter((row) => !excluded.has(row.line));
+  const importable = useMemo(() => rows.filter((row) => row.issue === null), [rows]);
+  // Solo vale la vista previa de ESTAS filas: si cambia el mapeo, hasta que llegue la nueva no
+  // se marca nada (y el servidor salta igualmente lo ya importado).
+  const statusOf = (line: number): PreviewStatus | undefined => (preview?.rows === importable ? preview.statusOf.get(line) : undefined);
+  const isDeleted = (line: number) => statusOf(line) === "DELETED";
+  const selected = importable.filter((row) => !excluded.has(row.line) && (!isDeleted(row.line) || reincluded.has(row.line)));
+  const deletedCount = importable.filter((row) => isDeleted(row.line)).length;
   const categoryOptions = (categories.data?.items ?? []).map((category) => ({ value: category.id, label: `${category.emoji} ${category.name}` }));
   const width = loaded ? Math.max(0, ...loaded.rows.slice(0, 50).map((row) => row.length)) : 0;
   const headerRow = loaded?.rows[Math.max(0, mapping.firstDataRow - 1)] ?? [];
@@ -101,10 +123,19 @@ export function ImportPage({ household }: { household: HouseholdView }) {
     label: t("expenses.import.columnOption", { number: index + 1, sample: (mapping.firstDataRow > 0 ? headerRow[index] : sampleRow[index])?.slice(0, 40) || "—" }),
   }));
 
+  useEffect(() => {
+    if (importable.length === 0) return;
+    requestPreview(
+      { householdId: household.id, rows: importable.map((row) => ({ date: row.date as string, amountCents: row.amountCents as number, description: row.description })) },
+      { onSuccess: (data) => setPreview({ rows: importable, statusOf: new Map(importable.map((row, index) => [row.line, data.rows[index]?.status ?? "NEW"])) }) },
+    );
+  }, [importable, household.id, requestPreview]);
+
   function reset(): void {
     setLoaded(null);
     setReadError(null);
     setExcluded(new Set());
+    setReincluded(new Set());
     setCategoryOf(new Map());
     setShown(PREVIEW_PAGE);
     importer.reset();
@@ -117,6 +148,7 @@ export function ImportPage({ household }: { household: HouseholdView }) {
     setLoaded(null);
     setReadError(null);
     setExcluded(new Set());
+    setReincluded(new Set());
     setCategoryOf(new Map());
     setShown(PREVIEW_PAGE);
     importer.reset();
@@ -138,17 +170,27 @@ export function ImportPage({ household }: { household: HouseholdView }) {
   const change = (patch: Partial<CsvMapping>) => {
     setMapping((current) => ({ ...current, ...patch }));
     setExcluded(new Set());
+    setReincluded(new Set());
     setCategoryOf(new Map());
     setShown(PREVIEW_PAGE);
     importer.reset();
   };
-  const toggle = (line: number, include: boolean) =>
+  const toggle = (line: number, include: boolean) => {
     setExcluded((current) => {
       const next = new Set(current);
       if (include) next.delete(line);
       else next.add(line);
       return next;
     });
+    // Una fila «borrada antes» solo entra marcándola a mano (`includeDeleted`).
+    if (isDeleted(line))
+      setReincluded((current) => {
+        const next = new Set(current);
+        if (include) next.add(line);
+        else next.delete(line);
+        return next;
+      });
+  };
   const setRowCategory = (line: number, categoryId: string) =>
     setCategoryOf((current) => {
       const next = new Map(current);
@@ -164,7 +206,13 @@ export function ImportPage({ household }: { household: HouseholdView }) {
         householdId: household.id,
         rows: selected.map((row) => {
           const categoryId = categoryOf.get(row.line);
-          return { date: row.date as string, amountCents: row.amountCents as number, description: row.description, ...(categoryId ? { categoryId } : {}) };
+          return {
+            date: row.date as string,
+            amountCents: row.amountCents as number,
+            description: row.description,
+            ...(categoryId ? { categoryId } : {}),
+            ...(isDeleted(row.line) && reincluded.has(row.line) ? { includeDeleted: true } : {}),
+          };
         }),
         ...(defaultCategoryId ? { defaultCategoryId } : {}),
       },
@@ -188,6 +236,11 @@ export function ImportPage({ household }: { household: HouseholdView }) {
           <output className="text-lg font-medium" data-testid="import-result">
             {t("expenses.import.result", { created: result.created, skipped: result.skipped })}
           </output>
+          {result.reincluded > 0 ? (
+            <p className="text-sm text-muted" data-testid="import-result-reincluded">
+              {t("expenses.import.resultReincluded", { count: result.reincluded })}
+            </p>
+          ) : null}
           {result.skipped > 0 ? <p className="text-sm text-muted">{t("expenses.import.resultHint")}</p> : null}
           <Link to="/h/$householdId/expenses" params={{ householdId: household.id }} className="self-start text-sm text-primary hover:underline">
             {t("expenses.import.seeExpenses")}
@@ -275,13 +328,24 @@ export function ImportPage({ household }: { household: HouseholdView }) {
             <Button variant="ghost" onClick={() => setExcluded(new Set())}>
               {t("expenses.import.selectAll")}
             </Button>
-            <Button variant="ghost" onClick={() => setExcluded(new Set(importable.map((row) => row.line)))}>
+            <Button
+              variant="ghost"
+              onClick={() => {
+                setExcluded(new Set(importable.map((row) => row.line)));
+                setReincluded(new Set());
+              }}
+            >
               {t("expenses.import.selectNone")}
             </Button>
           </div>
           {rows.length > importable.length ? (
             <p className="text-sm text-muted" data-testid="import-invalid-count">
               {t("expenses.import.notImportable", { count: rows.length - importable.length })}
+            </p>
+          ) : null}
+          {deletedCount > 0 ? (
+            <p className="text-sm text-muted" data-testid="import-deleted-count">
+              {t("expenses.import.deletedBefore", { count: deletedCount })}
             </p>
           ) : null}
           <div className="overflow-x-auto">
@@ -308,20 +372,27 @@ export function ImportPage({ household }: { household: HouseholdView }) {
               <tbody>
                 {rows.slice(0, shown).map((row) => {
                   const ok = row.issue === null;
+                  const status = ok ? statusOf(row.line) : undefined;
+                  const checked = ok && !excluded.has(row.line) && (status !== "DELETED" || reincluded.has(row.line));
                   return (
-                    <tr key={row.line} className="border-b border-border last:border-0" data-row={row.line} data-issue={row.issue ?? ""}>
+                    <tr key={row.line} className="border-b border-border last:border-0" data-row={row.line} data-issue={row.issue ?? ""} data-status={status ?? ""}>
                       <td className="px-2 py-1">
                         <input
                           type="checkbox"
                           className="size-5 accent-primary"
                           aria-label={t("expenses.import.includeRow", { line: row.line })}
-                          checked={ok && !excluded.has(row.line)}
+                          checked={checked}
                           disabled={!ok}
                           onChange={(event) => toggle(row.line, event.target.checked)}
                         />
                       </td>
                       <td className="px-2 py-1 whitespace-nowrap">{row.date ? date(row.date) : "—"}</td>
-                      <td className="max-w-64 truncate px-2 py-1">{row.description || "—"}</td>
+                      <td className="max-w-64 px-2 py-1">
+                        <span className="block truncate">{row.description || "—"}</span>
+                        {status === "DELETED" || status === "IMPORTED" ? (
+                          <span className={status === "DELETED" ? "text-xs font-medium text-primary" : "text-xs text-muted"}>{t(`expenses.import.status.${status}`)}</span>
+                        ) : null}
+                      </td>
                       <td className="px-2 py-1 text-right whitespace-nowrap tabular-nums">{row.amountCents !== null ? money(row.amountCents, currency) : "—"}</td>
                       <td className="px-2 py-1">
                         {ok ? (

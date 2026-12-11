@@ -541,6 +541,7 @@ export interface ExpensesImportTombstone {
   id: string;
   importFingerprint: string;
   movedExpenseId: string | null;
+  reason: Generated<string>;
   updatedAt: Generated<Timestamp>;
 }
 

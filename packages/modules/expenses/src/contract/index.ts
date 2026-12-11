@@ -32,6 +32,8 @@ import {
   expensesSettingsSetInputSchema,
   expenseUpdateInputSchema,
   importCreateInputSchema,
+  importPreviewInputSchema,
+  importPreviewResultSchema,
   importResultSchema,
   memberProfileListSchema,
   memberProfileSchema,
@@ -400,6 +402,13 @@ export const expensesContract = {
       .route({ method: "POST", path: householdRoute("/expenses/imports"), summary: "Importa filas de un extracto bancario como gastos; las ya importadas se saltan" })
       .input(householdParams.extend(importCreateInputSchema.shape))
       .output(importResultSchema),
+    // Vista previa: qué filas se crearían, cuáles ya están importadas y cuáles se borraron
+    // antes (RF-GAS-53 CA2). No escribe nada; solo devuelve un estado por fila.
+    preview: base
+      .meta({ module: "expenses", permission: "expenses.import.run", since: 25 })
+      .route({ method: "POST", path: householdRoute("/expenses/imports/preview"), summary: "Estado de cada fila antes de importar: nueva, ya importada o borrada antes" })
+      .input(householdParams.extend(importPreviewInputSchema.shape))
+      .output(importPreviewResultSchema),
   },
   // Exportación CSV (RF-GAS-54). El metadato lleva el permiso de lectura porque exportar vale
   // también en un hogar archivado; el servicio exige `expenses.export.run`.

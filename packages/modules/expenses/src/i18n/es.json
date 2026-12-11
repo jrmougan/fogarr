@@ -667,7 +667,13 @@
       "submit": "{count, plural, one {Importar # gasto} other {Importar # gastos}}",
       "importing": "Importando…",
       "result": "{created, plural, one {# añadido} other {# añadidos}} · {skipped, plural, one {# omitido} other {# omitidos}}",
-      "resultHint": "Los omitidos ya estaban importados.",
+      "resultHint": "Los omitidos ya estaban importados o se habían borrado.",
+      "resultReincluded": "{count, plural, one {# de ellos se había borrado antes y ha vuelto} other {# de ellos se habían borrado antes y han vuelto}}",
+      "deletedBefore": "{count, plural, one {# fila ya se importó y el gasto se borró después: no se importará salvo que la marques} other {# filas ya se importaron y los gastos se borraron después: no se importarán salvo que las marques}}",
+      "status": {
+        "IMPORTED": "Ya importado",
+        "DELETED": "Borrado antes"
+      },
       "seeExpenses": "Ver los gastos",
       "another": "Importar otro fichero"
     },

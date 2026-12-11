@@ -465,8 +465,12 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   (`domain/bank-csv.ts`; `papaparse` y `recharts` siguen en el catálogo SIN instalar): el
   servidor solo recibe filas normalizadas y las revalida. Los gráficos son SVG a mano, sin
   `style`. La huella de importación no se ha contrastado con datos reales de killbill
-  (RF-GAS-53 CA4) y `expenses_import_tombstone` se consulta, pero nadie la escribe hasta
-  «pasar a compartido» (RF-GAS-08, v1). En la interfaz no hay selector de rango ni vista
+  (RF-GAS-53 CA4). `expenses_import_tombstone` la escriben la migración (`MOVED`) y el borrado
+  de un gasto importado (`DELETED`, RF-GAS-05 CA6; API revisión 25,
+  `docs/cambios/2026-12-11-gastos-lapida-al-borrar.md`): la vista previa
+  (`imports.preview`) marca esas filas «Borrado antes» y solo vuelven marcándolas a mano
+  (`includeDeleted`); «pasar a compartido» (RF-GAS-08, v1) aún no escribe `MOVED`. La
+  aplicación no importa CSV. En la interfaz no hay selector de rango ni vista
   por miembro de la analítica (la API los admite).
   **Invariantes en la base de datos** (`docs/cambios/2026-12-11-invariantes-contables-en-la-base-de-datos.md`,
   migración `expenses/0010`): disparadores diferidos rechazan AL COMMIT un gasto cuyas partes no

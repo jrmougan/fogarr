@@ -6,7 +6,7 @@ import { IMPORT_DESCRIPTION_MAX, IMPORT_MAX_ROWS, importFingerprintSources } fro
 import { DEFAULT_CATEGORY_KEY, searchText } from "@fogarr/module-expenses/domain/categories";
 import { latestExpenseDate } from "@fogarr/module-expenses/domain/policy";
 import { computeSplit, defaultSplit, MAX_AMOUNT_CENTS } from "@fogarr/module-expenses/domain/splits";
-import type { ImportCreateInput, ImportResult } from "@fogarr/module-expenses/domain/types";
+import type { ImportCreateInput, ImportPreviewInput, ImportPreviewResult, ImportResult, ImportRowStatus } from "@fogarr/module-expenses/domain/types";
 import type { TenantDb } from "@/core/db";
 import { emit } from "@/core/events";
 import type { HouseholdContext } from "@/core/kernel";
@@ -25,6 +25,8 @@ import { readSettings } from "./settings.service";
 
 /** Importaciones por usuario: 20 cada 10 minutos (contador persistente del núcleo). */
 const IMPORT_LIMIT = { limit: 20, windowMs: 10 * 60_000 };
+/** Vistas previas por usuario: 60 cada 10 minutos (cada cambio del mapeo pide una). */
+const PREVIEW_LIMIT = { limit: 60, windowMs: 10 * 60_000 };
 /** Filas por sentencia: muy por debajo del tope de parámetros de PostgreSQL. */
 const CHUNK = 500;
 
@@ -42,39 +44,99 @@ interface ValidRow {
    */
   fingerprintDescription: string;
   categoryId: string | undefined;
+  /** La fila pide volver a crear un gasto importado y borrado antes (lápida `DELETED`). */
+  includeDeleted: boolean;
 }
 
 /** `data` solo lleva la posición de la fila y el motivo: nunca su contenido. */
 const rowInvalid = (row: number, reason: RowIssue) => new ExpenseInputError("IMPORT_ROW_INVALID", "Una fila no es válida", { row, reason });
 
+const collapse = (description: string) => description.replace(/\s+/g, " ").trim();
+/** Como en el alta de un gasto: fecha civil real y, como mucho, un día por delante de hoy. */
+const latestDate = (ctx: HouseholdContext) => latestExpenseDate(todayIn(ctx.household.timezone, ctx.now));
+
+/** Motivo por el que el servidor rechazaría una fila, o `null` si es válida (CA1, CA8). */
+function rowIssue(row: { date: string; amountCents: number; description: string }, latest: string): RowIssue | null {
+  if (!isPlainDate(row.date) || row.date > latest) return "INVALID_DATE";
+  if (!Number.isSafeInteger(row.amountCents) || row.amountCents <= 0 || row.amountCents > MAX_AMOUNT_CENTS) return "INVALID_AMOUNT";
+  const description = collapse(row.description);
+  if (description.length < 1 || Array.from(description).length > IMPORT_DESCRIPTION_MAX) return "INVALID_DESCRIPTION";
+  return null;
+}
+
 function validRows(ctx: HouseholdContext, input: ImportCreateInput): ValidRow[] {
   if (input.rows.length === 0) throw new ExpenseInputError("IMPORT_EMPTY", "No hay ninguna fila que importar");
   if (input.rows.length > IMPORT_MAX_ROWS) throw new ExpenseInputError("IMPORT_TOO_MANY_ROWS", "Una importación admite como mucho 2000 filas", { max: IMPORT_MAX_ROWS });
-  // Como en el alta de un gasto: fecha civil real y, como mucho, un día por delante de hoy.
-  const latest = latestExpenseDate(todayIn(ctx.household.timezone, ctx.now));
+  const latest = latestDate(ctx);
   return input.rows.map((row, index) => {
-    if (!isPlainDate(row.date) || row.date > latest) throw rowInvalid(index, "INVALID_DATE");
-    if (!Number.isSafeInteger(row.amountCents) || row.amountCents <= 0 || row.amountCents > MAX_AMOUNT_CENTS) throw rowInvalid(index, "INVALID_AMOUNT");
-    const description = row.description.replace(/\s+/g, " ").trim();
-    if (description.length < 1 || Array.from(description).length > IMPORT_DESCRIPTION_MAX) throw rowInvalid(index, "INVALID_DESCRIPTION");
-    return { date: row.date, amountCents: row.amountCents, description, fingerprintDescription: row.description.trim(), categoryId: row.categoryId };
+    const issue = rowIssue(row, latest);
+    if (issue) throw rowInvalid(index, issue);
+    return {
+      date: row.date,
+      amountCents: row.amountCents,
+      description: collapse(row.description),
+      fingerprintDescription: row.description.trim(),
+      categoryId: row.categoryId,
+      includeDeleted: row.includeDeleted === true,
+    };
   });
 }
 
 const sha256 = (text: string) => createHash("sha256").update(text, "utf8").digest("hex");
 
-/** De las huellas dadas, las que ya están en el hogar: en un gasto o en una lápida (CA2). */
-async function knownFingerprints(tx: TenantDb, fingerprints: readonly string[]): Promise<Set<string>> {
-  const known = new Set<string>();
+/**
+ * De las huellas dadas, las que ya están en el hogar (CA2): `IMPORTED` si un gasto la lleva o
+ * si hay una lápida `MOVED` (el gasto se pasó a otro hogar); `DELETED` si solo hay una lápida
+ * `DELETED` (se importó aquí y se borró). Un gasto vivo manda sobre cualquier lápida.
+ */
+async function knownFingerprints(tx: TenantDb, fingerprints: readonly string[]): Promise<Map<string, "IMPORTED" | "DELETED">> {
+  const known = new Map<string, "IMPORTED" | "DELETED">();
   for (let start = 0; start < fingerprints.length; start += CHUNK) {
     const chunk = fingerprints.slice(start, start + CHUNK);
     const [expenses, tombstones] = await Promise.all([
       tx.selectFrom("expenses_expense").select("importFingerprint").where("importFingerprint", "in", chunk).execute(),
-      tx.selectFrom("expenses_import_tombstone").select("importFingerprint").where("importFingerprint", "in", chunk).execute(),
+      tx.selectFrom("expenses_import_tombstone").select(["importFingerprint", "reason"]).where("importFingerprint", "in", chunk).execute(),
     ]);
-    for (const row of [...expenses, ...tombstones]) if (row.importFingerprint) known.add(row.importFingerprint);
+    for (const row of tombstones) known.set(row.importFingerprint, row.reason === "DELETED" ? "DELETED" : "IMPORTED");
+    for (const row of expenses) if (row.importFingerprint) known.set(row.importFingerprint, "IMPORTED");
   }
   return known;
+}
+
+/** Ámbito de la huella: en el hogar personal, el usuario (compatible con killbill); en el resto, el hogar. */
+const fingerprintScope = (ctx: HouseholdContext) => (ctx.household.type === "PERSONAL" ? (ctx.member.userId ?? ctx.householdId) : ctx.householdId);
+
+/** Huella de cada fila, en orden: el concepto tal como llega, solo recortado (CA4), y `|n` para las repetidas (CA3). */
+function fingerprintsOf(ctx: HouseholdContext, rows: ReadonlyArray<{ date: string; amountCents: number; description: string }>): string[] {
+  const sources = importFingerprintSources(
+    fingerprintScope(ctx),
+    rows.map((row) => ({ date: row.date, amountCents: row.amountCents, description: row.description.trim() })),
+  );
+  return sources.map(sha256);
+}
+
+/**
+ * Vista previa de una importación (`contract.expenses.imports.preview`, RF-GAS-53 CA2): el
+ * estado de cada fila con las MISMAS huellas que calcularía `importExpenses` si recibiera esas
+ * mismas filas. No escribe nada. Una fila que la importación rechazaría sale `INVALID` en vez
+ * de abortar la vista previa. Nada del contenido llega a los registros.
+ */
+export async function previewImport(ctx: HouseholdContext, input: ImportPreviewInput): Promise<ImportPreviewResult> {
+  requirePermission(ctx, "expenses.import.run");
+  requireActiveHousehold(ctx);
+  const who = ctx.actor.userId ?? `member:${ctx.member.id}`;
+  const verdict = await consumeRateLimit(`expenses-import-preview:user:${who}`, PREVIEW_LIMIT, ctx.now);
+  if (!verdict.allowed) throw new RateLimitedError("Demasiadas vistas previas seguidas", { retryAfterSeconds: verdict.retryAfterSeconds, scope: "user" });
+
+  const latest = latestDate(ctx);
+  const fingerprints = fingerprintsOf(ctx, input.rows);
+  const known = await knownFingerprints(ctx.db, fingerprints);
+  return {
+    rows: input.rows.map((row, index): { status: ImportRowStatus } => {
+      if (rowIssue(row, latest)) return { status: "INVALID" };
+      return { status: known.get(fingerprints[index] as string) ?? "NEW" };
+    }),
+  };
 }
 
 /**
@@ -113,14 +175,31 @@ export async function importExpenses(ctx: HouseholdContext, input: ImportCreateI
     const split = fromDomain(() => defaultSplit(settings.defaultSplitStrategy, profiles));
     const paidByMemberId = ctx.member.id;
 
-    // En el hogar personal la huella es del usuario (compatible con killbill); en el resto, del hogar.
-    const scope = ctx.household.type === "PERSONAL" ? (ctx.member.userId ?? ctx.householdId) : ctx.householdId;
-    const fingerprints = importFingerprintSources(scope, rows.map((row) => ({ ...row, description: row.fingerprintDescription }))).map(sha256);
+    const fingerprints = fingerprintsOf(ctx, rows.map((row) => ({ ...row, description: row.fingerprintDescription })));
     const known = await knownFingerprints(tx, fingerprints);
+
+    // Un gasto importado y borrado (lápida `DELETED`) solo vuelve si su fila lo pide de forma
+    // explícita (`includeDeleted`). La lápida se borra AQUÍ, con bloqueo de fila, y solo vuelve
+    // lo que de verdad se borró: dos importaciones simultáneas no lo crean dos veces (y, además,
+    // el `ON CONFLICT` de abajo). Al volver, el gasto lleva la misma huella que tenía.
+    const wanted = rows.flatMap((row, index) => {
+      const importFingerprint = fingerprints[index] as string;
+      return row.includeDeleted && known.get(importFingerprint) === "DELETED" ? [importFingerprint] : [];
+    });
+    const lifted = new Set<string>();
+    for (let start = 0; start < wanted.length; start += CHUNK) {
+      const deleted = await tx
+        .deleteFrom("expenses_import_tombstone")
+        .where("reason", "=", "DELETED")
+        .where("importFingerprint", "in", wanted.slice(start, start + CHUNK))
+        .returning("importFingerprint")
+        .execute();
+      for (const row of deleted) lifted.add(row.importFingerprint);
+    }
 
     const fresh = rows.flatMap((row, index) => {
       const importFingerprint = fingerprints[index] as string;
-      if (known.has(importFingerprint)) return [];
+      if (known.has(importFingerprint) && !lifted.has(importFingerprint)) return [];
       const parts = fromDomain(() => computeSplit(row.amountCents, split, active));
       return [{ id: createId(), row, importFingerprint, parts }];
     });
@@ -172,9 +251,13 @@ export async function importExpenses(ctx: HouseholdContext, input: ImportCreateI
       ctx.now,
     );
 
-    const result = { created: created.length, skipped: rows.length - created.length };
+    const reincluded = created.filter((item) => lifted.has(item.importFingerprint)).length;
+    const result = { created: created.length, skipped: rows.length - created.length, reincluded };
     // Una sola entrada de actividad por importación, y solo si creó algo: cifras, nunca conceptos.
-    if (result.created > 0) await emit(ctx, "expenses.import.completed", result, { tx, summaryKey: "expenses.activity.import.completed", summaryParams: { count: result.created } });
+    if (result.created > 0) {
+      const payload = { created: result.created, skipped: result.skipped };
+      await emit(ctx, "expenses.import.completed", payload, { tx, summaryKey: "expenses.activity.import.completed", summaryParams: { count: result.created } });
+    }
     return result;
   });
 }

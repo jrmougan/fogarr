@@ -49,6 +49,7 @@ interface ImportRowInput {
   amountCents: number;
   description: string;
   categoryId?: string;
+  includeDeleted?: boolean;
 }
 
 describe.skipIf(!integrationDatabaseAvailable())("gastos: importación, exportación y analítica (PostgreSQL)", () => {
@@ -342,9 +343,9 @@ describe.skipIf(!integrationDatabaseAvailable())("gastos: importación, exportac
     [dani, carlos, eva, berta] = (await Promise.all(["Dani", "Carlos", "Eva", "Berta"].map(createUser))) as [User, User, User, User];
   });
 
-  // El límite de importaciones es por usuario: cada prueba empieza con la cuota entera.
+  // El límite de importaciones (y el de vistas previas) es por usuario: cada prueba empieza con la cuota entera.
   beforeEach(async () => {
-    await integrationDb().deleteFrom("core_rate_limit").where("key", "like", "expenses-import:%").execute();
+    await integrationDb().deleteFrom("core_rate_limit").where("key", "like", "expenses-import%").execute();
   });
 
   afterAll(async () => {
@@ -367,7 +368,7 @@ describe.skipIf(!integrationDatabaseAvailable())("gastos: importación, exportac
       ];
       const reply = await importRows(home, carlos, rows);
       expect(reply.status, reply.text).toBe(200);
-      expect(reply.json).toEqual({ created: 3, skipped: 0 });
+      expect(reply.json).toEqual({ created: 3, skipped: 0, reincluded: 0 });
 
       const stored = await expenseRows(home.id);
       expect(stored.map((row) => [row.description, row.amountCents, row.date, row.categoryId])).toEqual([
@@ -405,7 +406,7 @@ describe.skipIf(!integrationDatabaseAvailable())("gastos: importación, exportac
       expect((await dani.send("PUT", home.E(`/member-profiles/${home.m.ana}`), { defaultShares: 3 })).status).toBe(200);
       expect((await dani.send("PUT", home.E(`/member-profiles/${home.m.eva}`), { includeInDefaultSplit: false })).status).toBe(200);
       const reply = await importRows(home, ana, [{ date: daysAgo(1), amountCents: 1000, description: "Con pesos" }]);
-      expect(reply.json).toEqual({ created: 1, skipped: 0 });
+      expect(reply.json).toEqual({ created: 1, skipped: 0, reincluded: 0 });
       const [stored] = await expenseRows(home.id);
       expect(stored?.splitStrategy).toBe("SHARES");
       expect(await partsOf(home.id, stored?.id as string)).toEqual({ [home.m.ana]: 600, [home.m.dani]: 200, [home.m.carlos]: 200 });
@@ -418,14 +419,14 @@ describe.skipIf(!integrationDatabaseAvailable())("gastos: importación, exportac
         { date: daysAgo(5), amountCents: 1200, description: "Panadería" },
         { date: daysAgo(4), amountCents: 3300, description: "Gasolinera" },
       ];
-      expect((await importRows(home, ana, rows)).json).toEqual({ created: 2, skipped: 0 });
-      expect((await importRows(home, ana, rows)).json).toEqual({ created: 0, skipped: 2 });
+      expect((await importRows(home, ana, rows)).json).toEqual({ created: 2, skipped: 0, reincluded: 0 });
+      expect((await importRows(home, ana, rows)).json).toEqual({ created: 0, skipped: 2, reincluded: 0 });
       // Otra persona del hogar, el mismo fichero: tampoco duplica (la huella es del hogar).
-      expect((await importRows(home, carlos, rows)).json).toEqual({ created: 0, skipped: 2 });
+      expect((await importRows(home, carlos, rows)).json).toEqual({ created: 0, skipped: 2, reincluded: 0 });
       // Mayúsculas y espacios distintos en el concepto: es el mismo movimiento.
-      expect((await importRows(home, ana, [{ date: daysAgo(5), amountCents: 1200, description: "  PANADERÍA " }])).json).toEqual({ created: 0, skipped: 1 });
+      expect((await importRows(home, ana, [{ date: daysAgo(5), amountCents: 1200, description: "  PANADERÍA " }])).json).toEqual({ created: 0, skipped: 1, reincluded: 0 });
       const overlap = [...rows, { date: daysAgo(3), amountCents: 999, description: "Nuevo" }];
-      expect((await importRows(home, ana, overlap)).json).toEqual({ created: 1, skipped: 2 });
+      expect((await importRows(home, ana, overlap)).json).toEqual({ created: 1, skipped: 2, reincluded: 0 });
       expect(await expenseRows(home.id)).toHaveLength(3);
       await assertInvariants(home);
       // Reimportar sin crear nada no deja actividad.
@@ -436,13 +437,13 @@ describe.skipIf(!integrationDatabaseAvailable())("gastos: importación, exportac
       const home = await newHome("Idénticos");
       const twin = { date: daysAgo(2), amountCents: 150, description: "Café" };
       const rows = [twin, { date: daysAgo(2), amountCents: 150, description: "Té" }, twin, twin];
-      expect((await importRows(home, ana, rows)).json).toEqual({ created: 4, skipped: 0 });
+      expect((await importRows(home, ana, rows)).json).toEqual({ created: 4, skipped: 0, reincluded: 0 });
       const stored = await expenseRows(home.id);
       expect(stored.filter((row) => row.description === "Café")).toHaveLength(3);
       expect(new Set(stored.map((row) => row.importFingerprint)).size).toBe(4);
-      expect((await importRows(home, ana, rows)).json).toEqual({ created: 0, skipped: 4 });
+      expect((await importRows(home, ana, rows)).json).toEqual({ created: 0, skipped: 4, reincluded: 0 });
       // Un fichero posterior con UN solo «Café» de ese día: ya estaba.
-      expect((await importRows(home, ana, [twin])).json).toEqual({ created: 0, skipped: 1 });
+      expect((await importRows(home, ana, [twin])).json).toEqual({ created: 0, skipped: 1, reincluded: 0 });
       await assertInvariants(home);
     });
 
@@ -457,10 +458,101 @@ describe.skipIf(!integrationDatabaseAvailable())("gastos: importación, exportac
         { date, amountCents: 2500, description: "Se compartió" },
         { date, amountCents: 2500, description: "Sigue aquí" },
       ]);
-      expect(reply.json).toEqual({ created: 1, skipped: 1 });
+      expect(reply.json).toEqual({ created: 1, skipped: 1, reincluded: 0 });
       const stored = await expenseRows(home.id);
       expect(stored.map((row) => row.description)).toEqual(["Sigue aquí"]);
       expect(stored[0]?.importFingerprint).toBe(sha256(`${home.id}|${date}|2500|sigue aquí`));
+    });
+
+    const tombstonesOf = (homeId: string) =>
+      integrationDb().selectFrom("expenses_import_tombstone").select(["importFingerprint", "reason", "movedExpenseId"]).where("householdId", "=", homeId).orderBy("importFingerprint").execute();
+    const previewRows = (home: { E(rest?: string): string }, user: User, rows: ImportRowInput[]) => user.send("POST", home.E("/imports/preview"), { rows });
+
+    it("RF-GAS-05 CA6, RF-GAS-53 CA2: borrar un gasto importado escribe su lápida y reimportar el mismo extracto no lo vuelve a crear", async () => {
+      const home = await newHome("Borrar importado");
+      const rows = [
+        { date: daysAgo(3), amountCents: 1999, description: "Suscripción  que ya no quiero" },
+        { date: daysAgo(2), amountCents: 450, description: "Panadería" },
+      ];
+      expect((await importRows(home, dani, rows)).json).toEqual({ created: 2, skipped: 0, reincluded: 0 });
+      const doomed = (await expenseRows(home.id)).find((row) => row.description === "Suscripción que ya no quiero");
+      // Un gasto creado a mano no tiene huella: borrarlo no deja lápida.
+      const manual = await expense(home, dani, { description: "A mano", amountCents: 300, date: daysAgo(1) });
+      expect((await dani.send("DELETE", home.E(`/expenses/${String(manual["id"])}`))).status).toBe(200);
+      expect(await tombstonesOf(home.id)).toEqual([]);
+
+      const removed = await dani.send("DELETE", home.E(`/expenses/${doomed?.id as string}`));
+      expect(removed.status, removed.text).toBe(200);
+      expect(await tombstonesOf(home.id)).toEqual([{ importFingerprint: doomed?.importFingerprint, reason: "DELETED", movedExpenseId: null }]);
+
+      // El mismo extracto otra vez: el borrado no vuelve y el otro sigue saltándose.
+      expect((await importRows(home, dani, rows)).json).toEqual({ created: 0, skipped: 2, reincluded: 0 });
+      expect((await expenseRows(home.id)).map((row) => row.description)).toEqual(["Panadería"]);
+      // Otro miembro con permiso, tampoco: la lápida es del hogar.
+      expect((await importRows(home, carlos, rows)).json).toEqual({ created: 0, skipped: 2, reincluded: 0 });
+      await assertInvariants(home);
+    });
+
+    it("RF-GAS-53 CA2: la vista previa marca cada fila como nueva, ya importada, borrada antes o inválida, con las mismas huellas que la importación y sin escribir nada", async () => {
+      const home = await newHome("Vista previa");
+      const kept = { date: daysAgo(4), amountCents: 1000, description: "Sigue" };
+      const gone = { date: daysAgo(4), amountCents: 2000, description: "Borrado" };
+      const moved = { date: daysAgo(4), amountCents: 3000, description: "Se compartió" };
+      const fresh = { date: daysAgo(4), amountCents: 4000, description: "  Nueva  fila " };
+      expect((await importRows(home, dani, [kept, gone])).json).toEqual({ created: 2, skipped: 0, reincluded: 0 });
+      const goneId = (await expenseRows(home.id)).find((row) => row.description === "Borrado")?.id as string;
+      expect((await dani.send("DELETE", home.E(`/expenses/${goneId}`))).status).toBe(200);
+      await integrationDb()
+        .insertInto("expenses_import_tombstone")
+        .values({ id: createId(), householdId: home.id, importFingerprint: sha256(`${home.id}|${moved.date}|3000|se compartió`), movedExpenseId: createId() })
+        .execute();
+      const before = await expenseRows(home.id);
+      const beforeTombstones = await tombstonesOf(home.id);
+
+      const reply = await previewRows(home, dani, [kept, gone, moved, fresh, { ...kept, date: addToPlainDate(today(), { days: 5 }) }, { ...kept, amountCents: 0 }]);
+      expect(reply.status, reply.text).toBe(200);
+      expect(reply.json).toEqual({ rows: [{ status: "IMPORTED" }, { status: "DELETED" }, { status: "IMPORTED" }, { status: "NEW" }, { status: "INVALID" }, { status: "INVALID" }] });
+      expect(await expenseRows(home.id)).toEqual(before);
+      expect(await tombstonesOf(home.id)).toEqual(beforeTombstones);
+      // Sin el permiso de importar, 403; un miembro LIMITED no lo tiene.
+      expect((await previewRows(home, eva, [kept])).status).toBe(403);
+      // Hogar ajeno: 404.
+      expect((await previewRows(home, berta, [kept])).status).toBe(404);
+    });
+
+    it("RF-GAS-53 CA2: una fila borrada antes solo vuelve si se incluye de forma explícita; vuelve con la misma huella, su lápida desaparece y borrarla otra vez la reescribe", async () => {
+      const home = await newHome("Volver a incluir");
+      const row = { date: daysAgo(6), amountCents: 2550, description: "Gimnasio" };
+      const moved = { date: daysAgo(6), amountCents: 990, description: "Compartido" };
+      expect((await importRows(home, dani, [row])).json).toEqual({ created: 1, skipped: 0, reincluded: 0 });
+      const original = (await expenseRows(home.id))[0];
+      expect((await dani.send("DELETE", home.E(`/expenses/${original?.id as string}`))).status).toBe(200);
+      await integrationDb()
+        .insertInto("expenses_import_tombstone")
+        .values({ id: createId(), householdId: home.id, importFingerprint: sha256(`${home.id}|${moved.date}|990|compartido`), movedExpenseId: createId() })
+        .execute();
+
+      // `includeDeleted` no vale para lo que se pasó a otro hogar (lápida MOVED): sigue saltándose.
+      const reply = await importRows(home, dani, [
+        { ...row, includeDeleted: true },
+        { ...moved, includeDeleted: true },
+      ]);
+      expect(reply.status, reply.text).toBe(200);
+      expect(reply.json).toEqual({ created: 1, skipped: 1, reincluded: 1 });
+      const back = await expenseRows(home.id);
+      expect(back.map((item) => item.description)).toEqual(["Gimnasio"]);
+      expect(back[0]?.importFingerprint).toBe(original?.importFingerprint);
+      expect(back[0]?.id).not.toBe(original?.id);
+      expect((await tombstonesOf(home.id)).map((item) => item.reason)).toEqual(["MOVED"]);
+      // Ya está importado: otra vez el mismo extracto, con o sin la marca, no lo duplica.
+      expect((await importRows(home, dani, [{ ...row, includeDeleted: true }])).json).toEqual({ created: 0, skipped: 1, reincluded: 0 });
+      expect((await previewRows(home, dani, [row])).json).toEqual({ rows: [{ status: "IMPORTED" }] });
+
+      // Borrarlo otra vez vuelve a dejar la lápida.
+      expect((await dani.send("DELETE", home.E(`/expenses/${back[0]?.id as string}`))).status).toBe(200);
+      expect((await tombstonesOf(home.id)).map((item) => item.reason).sort()).toEqual(["DELETED", "MOVED"]);
+      expect((await importRows(home, dani, [row])).json).toEqual({ created: 0, skipped: 1, reincluded: 0 });
+      await assertInvariants(home);
     });
 
     it("RF-GAS-53 CA5, RF-GAS-03: en el hogar personal cada gasto importado tiene una sola parte por el total, sin asiento, y la huella es del usuario", async () => {
@@ -468,13 +560,13 @@ describe.skipIf(!integrationDatabaseAvailable())("gastos: importación, exportac
       const date = daysAgo(1);
       const reply = await importRows(personal, ana, [{ date, amountCents: 777, description: "Solo mío" }]);
       expect(reply.status, reply.text).toBe(200);
-      expect(reply.json).toEqual({ created: 1, skipped: 0 });
+      expect(reply.json).toEqual({ created: 1, skipped: 0, reincluded: 0 });
       const [stored] = await expenseRows(personal.id);
       expect(stored).toMatchObject({ paidByMemberId: personal.memberId, amountCents: 777 });
       expect(stored?.importFingerprint).toBe(sha256(`${ana.id}|${date}|777|solo mío`));
       expect(await partsOf(personal.id, stored?.id as string)).toEqual({ [personal.memberId]: 777 });
       expect(await integrationDb().selectFrom("expenses_ledger_transaction").select("id").where("householdId", "=", personal.id).execute()).toEqual([]);
-      expect((await importRows(personal, ana, [{ date, amountCents: 777, description: "Solo mío" }])).json).toEqual({ created: 0, skipped: 1 });
+      expect((await importRows(personal, ana, [{ date, amountCents: 777, description: "Solo mío" }])).json).toEqual({ created: 0, skipped: 1, reincluded: 0 });
     });
 
     it("RF-GAS-53 CA4: un movimiento importado en killbill (concepto con espacios dobles) no se duplica; el concepto se guarda colapsado", async () => {
@@ -486,9 +578,9 @@ describe.skipIf(!integrationDatabaseAvailable())("gastos: importación, exportac
         .insertInto("expenses_import_tombstone")
         .values({ id: createId(), householdId: personal.id, importFingerprint: sha256(`${ana.id}|${date}|1250|${cell.toLowerCase()}`), movedExpenseId: createId() })
         .execute();
-      expect((await importRows(personal, ana, [{ date, amountCents: 1250, description: `  ${cell} ` }])).json).toEqual({ created: 0, skipped: 1 });
+      expect((await importRows(personal, ana, [{ date, amountCents: 1250, description: `  ${cell} ` }])).json).toEqual({ created: 0, skipped: 1, reincluded: 0 });
       const fresh = await importRows(personal, ana, [{ date, amountCents: 1250, description: "OTRA  COMPRA" }]);
-      expect(fresh.json).toEqual({ created: 1, skipped: 0 });
+      expect(fresh.json).toEqual({ created: 1, skipped: 0, reincluded: 0 });
       const stored = (await expenseRows(personal.id)).find((row) => row.description === "OTRA COMPRA");
       expect(stored?.importFingerprint).toBe(sha256(`${ana.id}|${date}|1250|otra  compra`));
     });
@@ -544,11 +636,11 @@ describe.skipIf(!integrationDatabaseAvailable())("gastos: importación, exportac
       const exact = rows.slice(0, IMPORT_MAX_ROWS);
       const reply = await importRows(home, ana, exact);
       expect(reply.status, reply.text.slice(0, 300)).toBe(200);
-      expect(reply.json).toEqual({ created: IMPORT_MAX_ROWS, skipped: 0 });
+      expect(reply.json).toEqual({ created: IMPORT_MAX_ROWS, skipped: 0, reincluded: 0 });
       const total = exact.reduce((sum, row) => sum + row.amountCents, 0);
       expect(await listSummary(home, "")).toEqual({ count: IMPORT_MAX_ROWS, totalCents: total });
       await assertInvariants(home);
-      expect((await importRows(home, ana, exact)).json).toEqual({ created: 0, skipped: IMPORT_MAX_ROWS });
+      expect((await importRows(home, ana, exact)).json).toEqual({ created: 0, skipped: IMPORT_MAX_ROWS, reincluded: 0 });
     }, 120_000);
 
     it("RF-GAS-53, RF-GAS-09: permisos por rol y estado del hogar: LIMITED 403, hogar ajeno 404, sin sesión 401, archivado y «cerrado para liquidar» 409; nada se escribe", async () => {
@@ -569,8 +661,8 @@ describe.skipIf(!integrationDatabaseAvailable())("gastos: importación, exportac
       expect(await expenseRows(home.id)).toEqual([]);
 
       await setStatus(home.id, "ACTIVE");
-      expect((await importRows(home, carlos, rows)).json).toEqual({ created: 1, skipped: 0 });
-      expect((await importRows(home, dani, [{ ...rows[0], description: "De un administrador" } as ImportRowInput])).json).toEqual({ created: 1, skipped: 0 });
+      expect((await importRows(home, carlos, rows)).json).toEqual({ created: 1, skipped: 0, reincluded: 0 });
+      expect((await importRows(home, dani, [{ ...rows[0], description: "De un administrador" } as ImportRowInput])).json).toEqual({ created: 1, skipped: 0, reincluded: 0 });
     });
 
     it("RF-GAS-53: límite de uso por usuario: la importación número 21 en diez minutos responde 429 con `Retry-After`, y una petición rechazada por inválida no gasta cuota", async () => {
@@ -595,7 +687,7 @@ describe.skipIf(!integrationDatabaseAvailable())("gastos: importación, exportac
       const output = await logged(async () => {
         expect((await importRows(home, ana, [{ date: daysAgo(1), amountCents: 987_654, description: secret }])).status).toBe(200);
         failed = await importRows(home, ana, [{ date: "2024-02-31", amountCents: 987_654, description: secret }]);
-        expect((await importRows(home, ana, [{ date: daysAgo(1), amountCents: 987_654, description: secret }])).json).toEqual({ created: 0, skipped: 1 });
+        expect((await importRows(home, ana, [{ date: daysAgo(1), amountCents: 987_654, description: secret }])).json).toEqual({ created: 0, skipped: 1, reincluded: 0 });
       });
       expect(failed?.status).toBe(422);
       expect(failed?.text).not.toContain(secret);

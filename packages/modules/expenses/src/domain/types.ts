@@ -2,7 +2,7 @@
 // Importes en céntimos enteros y fechas civiles "YYYY-MM-DD" en toda la API.
 import { z } from "zod";
 import { openEnum } from "@fogarr/core/lib/open-enum";
-import { IMPORT_MAX_ROWS } from "./bank-csv";
+import { CSV_MAX_ROWS, IMPORT_MAX_ROWS } from "./bank-csv";
 import { BUDGET_STATUSES } from "./budgets";
 import { EXPENSE_RECURRING_FAILURES, EXPENSE_RECURRING_STATUSES, EXPENSE_RECURRING_UNITS, MAX_RECURRENCE_EVERY } from "./recurring";
 
@@ -699,6 +699,12 @@ export const importRowSchema = z.object({
   description: z.string().max(1000),
   /** Sin ella, `defaultCategoryId`. */
   categoryId: idSchema.optional(),
+  /**
+   * @since 25 Volver a crear el gasto aunque se importara antes y se borrara (lápida `DELETED`,
+   * RF-GAS-53 CA2). Sin él, esa fila se salta como ya importada. No vale para una fila cuyo
+   * gasto existe en el hogar o se pasó a otro (`IMPORTED` en la vista previa).
+   */
+  includeDeleted: z.boolean().optional(),
 });
 export type ImportRow = z.infer<typeof importRowSchema>;
 
@@ -710,9 +716,35 @@ export const importCreateInputSchema = z.object({
 });
 export type ImportCreateInput = z.infer<typeof importCreateInputSchema>;
 
-/** `created`: gastos nuevos; `skipped`: filas que ya estaban importadas (misma huella). */
-export const importResultSchema = z.object({ created: z.number().int(), skipped: z.number().int() });
+/**
+ * `created`: gastos nuevos; `skipped`: filas que ya estaban importadas (misma huella), también
+ * las borradas antes que no llegaron con `includeDeleted`. `reincluded` (@since 25): de los
+ * creados, los que se habían importado y borrado antes (su lápida desaparece).
+ */
+export const importResultSchema = z.object({ created: z.number().int(), skipped: z.number().int(), reincluded: z.number().int() });
 export type ImportResult = z.infer<typeof importResultSchema>;
+
+/**
+ * Estado de una fila en la vista previa (RF-GAS-53 CA2):
+ *  - `NEW`: se creará.
+ *  - `IMPORTED`: ya está importada (un gasto del hogar con su huella, o una lápida `MOVED` de un
+ *    gasto que se pasó a otro hogar); se saltará siempre.
+ *  - `DELETED`: se importó y se borró después (lápida `DELETED`); se saltará salvo que la fila
+ *    llegue con `includeDeleted`.
+ *  - `INVALID`: el servidor la rechazaría (CA1/CA8); importarla abortaría el lote.
+ */
+export const IMPORT_ROW_STATUSES = ["NEW", "IMPORTED", "DELETED", "INVALID"] as const;
+export type ImportRowStatus = (typeof IMPORT_ROW_STATUSES)[number];
+
+/** @since 25 Las filas que se van a importar, tal como se enviarían a `imports.create`. */
+export const importPreviewInputSchema = z.object({
+  rows: z.array(importRowSchema.pick({ date: true, amountCents: true, description: true })).max(CSV_MAX_ROWS),
+});
+export type ImportPreviewInput = z.infer<typeof importPreviewInputSchema>;
+
+/** @since 25 Un estado por fila, en el mismo orden que la entrada. Sin contenido de las filas. */
+export const importPreviewResultSchema = z.object({ rows: z.array(z.object({ status: openEnum(IMPORT_ROW_STATUSES) })) });
+export type ImportPreviewResult = z.infer<typeof importPreviewResultSchema>;
 
 // ---------------------------------------------------------------------------------------
 // Exportación CSV (RF-GAS-54)
@@ -828,7 +860,7 @@ export const settlementRequestedEventSchema = z.object({ settlementId: z.string(
 /** Editada, confirmada, rechazada, cancelada o anulada: lo que cambió va en `changes` de la actividad. */
 export const settlementEventSchema = z.object({ settlementId: z.string() });
 /** Importación terminada: solo cuántos gastos creó y cuántas filas se saltó. */
-export const importCompletedEventSchema = importResultSchema;
+export const importCompletedEventSchema = z.object({ created: z.number().int(), skipped: z.number().int() });
 /** Lectura terminada. Sin auditoría y sin nada del contenido del ticket. */
 export const receiptScanCompletedEventSchema = z.object({ scanId: z.string(), status: z.string(), provider: z.string().nullable() });
 /** Petición de leer en segundo plano el ticket de un gasto (revisión 20; sin auditoría). Solo su identificador. */

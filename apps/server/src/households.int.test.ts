@@ -507,6 +507,7 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
       "expenses.recurring.end": {},
       // Importación: un lote que un miembro de Casa A vería aceptado.
       "expenses.imports.create": { rows: [{ date: "2024-01-05", amountCents: 999, description: "Intruso" }] },
+      "expenses.imports.preview": { rows: [{ date: "2024-01-05", amountCents: 999, description: "Intruso" }] },
       // Listas: lo que un miembro de Casa A vería aceptado.
       "lists.lists.create": { name: "Intrusa" },
       get "lists.lists.reorder"() {
@@ -670,7 +671,7 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
         const reply = await call(procedure.method, urlFor(procedure, casaA), procedure.method === "GET" ? undefined : {}, { bearer: `fgr_${"x".repeat(43)}` });
         expect(reply.status, procedure.name).toBe(401);
       }
-    });
+    }, 60_000); // Recorre todas las rutas de hogar × cuerpos × tres claves ajenas: crece con cada ruta nueva.
 
     it("RNF-NUC-01 (rutas de hogar): sin sesión, todas las rutas de hogar responden 401 antes de mirar el hogar", async () => {
       for (const procedure of householdRoutes) {
