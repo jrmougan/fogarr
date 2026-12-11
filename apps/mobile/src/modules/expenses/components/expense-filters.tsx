@@ -98,7 +98,8 @@ export function ExpenseFilters({ search, onChange, categories, tags, members, to
     setText(search.q ?? "");
   }
   const filtered = isFilteredSearch(search);
-  const active = Object.values(search).filter((value) => value !== undefined).length;
+  // «Desde» y «Hasta» son un solo filtro (el periodo): «Este mes» cuenta como uno.
+  const active = Object.entries(search).filter(([key, value]) => value !== undefined && key !== "to").length + (search.from === undefined && search.to !== undefined ? 1 : 0);
   const set = (patch: Partial<ExpenseSearch>) => onChange({ ...search, ...patch });
   const submitText = () => set({ q: text.trim().slice(0, 200) || undefined });
   const period = today ? periodOf(search, today) : null;

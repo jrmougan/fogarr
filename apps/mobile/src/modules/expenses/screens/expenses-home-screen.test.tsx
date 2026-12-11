@@ -149,6 +149,8 @@ describe("inicio de Gastos (aplicación): filtros de la cronología", () => {
       await fireEvent.press(screen.getByTestId("expense-filters-toggle"));
       await fireEvent.press(screen.getByTestId("expense-filter-period-month"));
       expect(defined(lastSearch())).toEqual({ from: "2026-12-01", to: "2026-12-31" });
+      // El periodo es un solo filtro aunque fije los dos extremos.
+      expect(text("expense-filters-count")).toBe("1 filtro");
       expect(screen.getByTestId("expense-filter-from").props.value).toBe("2026-12-01");
       expect(screen.getByTestId("expense-filter-to").props.value).toBe("2026-12-31");
 
