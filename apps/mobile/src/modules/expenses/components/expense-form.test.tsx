@@ -287,4 +287,27 @@ describe("formulario de gasto (aplicación)", () => {
     // La imagen no cambió: no se envía.
     expect(updated[0]?.["receipt"]).not.toHaveProperty("attachmentId");
   });
+
+  it("RF-GAS-17 CA4: en «Importes» la vista previa reescala desde lo tecleado, como el servidor: 0,01 → 10,00 vuelve a 3,33 / 6,67", async () => {
+    updated.length = 0;
+    // Se tecleó 3,33 / 6,67 con 10,00 y después se bajó el importe a 0,01.
+    const current = expense({
+      id: "e2",
+      amountCents: 1,
+      splitStrategy: "CUSTOM",
+      splits: [
+        { memberId: "m-ana", amountCents: 0, inputValue: 333 },
+        { memberId: "m-bea", amountCents: 1, inputValue: 667 },
+      ],
+    });
+    await render(<ExpenseForm householdId="h1" data={data} expense={current} online onDone={() => undefined} />, { wrapper });
+    await fireEvent.changeText(screen.getByTestId("expense-amount"), "10,00");
+    expect(screen.getByTestId("split-part-m-ana")).toHaveTextContent(/3,33/);
+    expect(screen.getByTestId("split-part-m-bea")).toHaveTextContent(/6,67/);
+    await fireEvent.press(screen.getByTestId("expense-save"));
+    expect(updated).toHaveLength(1);
+    expect(updated[0]).toMatchObject({ expenseId: "e2", amountCents: 1000 });
+    // Sin reparto: lo reescala el servidor desde lo tecleado guardado.
+    expect(updated[0]).not.toHaveProperty("split");
+  });
 });

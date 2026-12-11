@@ -192,10 +192,12 @@ Toda división usa `allocate` (mayor resto). Los empates se resuelven por el **o
 
 **RF-GAS-17 · Recalcular al cambiar el importe · MVP**
 Si se edita el importe sin enviar reparto, se reaplica la estrategia persistida (kb02 RN-18, RN-19):
-`EQUAL` entre los mismos participantes; `PERCENT` y `SHARES` con sus valores guardados; `EXCLUSIVE` al mismo beneficiario; `ITEMIZED` desde las líneas guardadas; `CUSTOM` reescalado proporcional. En `CUSTOM` no se guarda el valor tecleado (es el propio importe de la parte); en `PERCENT` y `SHARES`, sí (`inputValue`).
+`EQUAL` entre los mismos participantes; `PERCENT` y `SHARES` con sus valores guardados; `EXCLUSIVE` al mismo beneficiario; `ITEMIZED` desde las líneas guardadas; `CUSTOM` reescalado proporcional **desde lo tecleado** (anexo A.4). Las tres estrategias con valores guardan lo tecleado por parte en `inputValue`: puntos básicos en `PERCENT`, peso en `SHARES` y céntimos en `CUSTOM`. En `CUSTOM` lo tecleado no cambia al reescalar, así que tras un recálculo puede diferir de la parte; solo se sustituye cuando se envía un reparto nuevo. (CAMBIADO, 2026-12-11: antes `CUSTOM` reescalaba desde las partes guardadas y lo redondeado se perdía; `docs/cambios/2026-12-11-gastos-custom-recuerda-lo-tecleado.md`)
 - CA1: `CUSTOM` 1000/1000/1000 a un total de 1000 → 334/333/333.
 - CA2: si el beneficiario de un `EXCLUSIVE` ya no es miembro activo, la edición exige elegir reparto (422 `SPLIT_REQUIRED`); killbill caía en silencio a `EQUAL`.
 - CA3: los gastos existentes no se recalculan cuando entra o sale un miembro (kb01 CL-08).
+- CA4: recalcular A → B → A sin enviar reparto devuelve exactamente el reparto de origen en todas las estrategias, también en `CUSTOM`: 3,33 / 3,33 / 3,34 → 0,01 → 10,00 vuelve a 3,33 / 3,33 / 3,34 (antes quedaba 0 / 0 / 10,00). (NUEVO, 2026-12-11)
+- CA5: un gasto `CUSTOM` guardado sin lo tecleado (anterior a la revisión 24 de la API o importado de killbill) reescala desde sus partes, como antes, y esas partes quedan guardadas como lo tecleado. (NUEVO, 2026-12-11)
 
 **RF-GAS-18 · Miembros sin cuenta y perfil de reparto · MVP · NUEVO**
 Los miembros sin cuenta (niños, una persona mayor) pueden ser participantes, beneficiarios y pagadores. Cada miembro tiene un perfil de reparto en el módulo: «incluir en el reparto por defecto» (por defecto sí para miembros con cuenta, no para miembros sin cuenta) y peso por defecto (1).
@@ -586,7 +588,7 @@ Huella de importación: `sha256("<ámbito>|<dateISO>|<amountCents>|<descripción
 | `expenseId` | String | FK, `Cascade` |
 | `memberId` | String | FK `core_member`, `Restrict` (en killbill era `Cascade`, kb01 R-02) |
 | `amountCents` | Int | `CHECK (amountCents >= 0)` |
-| `inputValue` | Int? | Valor introducido: puntos básicos (`PERCENT`) o peso (`SHARES`); nulo en el resto |
+| `inputValue` | Int? | Valor introducido: puntos básicos (`PERCENT`), peso (`SHARES`) o céntimos tecleados (`CUSTOM`, base de su reescalado; nulo en los guardados antes de la revisión 24); nulo en el resto |
 
 Único `(expenseId, memberId)`. Índice `(householdId, memberId)`.
 
@@ -1380,7 +1382,7 @@ si alguna parte < 0: error SPLIT_NEGATIVE
 
 Prorratear entre grupos en proporción a su total es, en valores exactos, prorratear entre participantes en proporción a su subtotal; solo cambia dónde cae el redondeo. Sin ninguna línea asignada hay un único grupo, P, con `T[P] = total`, así que el resultado es **idéntico** a `EQUAL` (RF-GAS-26 CA6). Los grupos se comparan miembro a miembro en orden canónico (el más corto primero si uno contiene al otro); el orden solo decide empates de `allocate(diff, T)`.
 
-**A.4 Reescalado de `CUSTOM`** al cambiar el importe: `allocate(nuevoTotal, partesAntiguas)`; si la suma antigua es 0, `EQUAL`.
+**A.4 Reescalado de `CUSTOM`** al cambiar el importe: `allocate(nuevoTotal, tecleado)`, con `tecleado` = el `inputValue` de cada parte, que no cambia. Si alguna parte no lo tiene (gasto anterior a la revisión 24), `tecleado` = las partes guardadas; si suman 0, `EQUAL`, y las partes iguales pasan a ser lo tecleado. Como lo tecleado suma el importe con que se tecleó, `allocate(A, tecleado) = tecleado` y A → B → A es la identidad (RF-GAS-17 CA4).
 
 **A.5 Entradas del asiento de un gasto**
 

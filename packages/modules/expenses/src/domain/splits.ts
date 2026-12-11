@@ -53,7 +53,11 @@ export interface SplitInput {
   participants: readonly SplitParticipantInput[];
 }
 
-/** Una parte calculada. `inputValue` conserva lo introducido en `PERCENT` y `SHARES`. */
+/**
+ * Una parte calculada. `inputValue` conserva lo introducido: puntos básicos en `PERCENT`, peso
+ * en `SHARES` y céntimos tecleados en `CUSTOM` (base de su reescalado, RF-GAS-17); nulo en el
+ * resto. En `CUSTOM` puede diferir de `amountCents` tras un recálculo.
+ */
 export interface SplitPart {
   memberId: string;
   amountCents: number;
@@ -104,7 +108,7 @@ function valuesOf(participants: readonly SplitParticipantInput[], minimum: numbe
  *   EQUAL(total, P)      = allocate(total, [1…1])
  *   SHARES(total, P, w)  = allocate(total, w)
  *   PERCENT(total, P, p) = allocate(total, p)          Σp = 10000
- *   CUSTOM(total, P, v)  = v                           exige Σv = total
+ *   CUSTOM(total, P, v)  = v                           exige Σv = total; guarda v
  *   EXCLUSIVE(total, b)  = { b: total }
  */
 export function computeSplit(amountCents: number, split: SplitInput, canonicalOrder: readonly string[]): SplitPart[] {
@@ -139,7 +143,8 @@ export function computeSplit(amountCents: number, split: SplitInput, canonicalOr
         // Positivo: faltan céntimos por repartir. Negativo: se han repartido de más.
         throw new SplitError("SPLIT_SUM_MISMATCH", "Los importes no suman el total", { differenceCents: amountCents - total });
       }
-      return withAmounts(amounts, null);
+      // Lo tecleado se guarda: es la base de todo reescalado posterior (RF-GAS-17).
+      return withAmounts(amounts, amounts);
     }
     case "EXCLUSIVE": {
       if (participants.length !== 1) throw new SplitError("SPLIT_INVALID", "«Favor para alguien» necesita exactamente un beneficiario");
@@ -167,7 +172,11 @@ export interface StoredSplitPart {
  *  - `EQUAL`: partes iguales entre los mismos.
  *  - `PERCENT` y `SHARES`: con los valores guardados.
  *  - `EXCLUSIVE`: al mismo beneficiario; si ya no es miembro activo, `SPLIT_REQUIRED` (CA2).
- *  - `CUSTOM`: reescalado proporcional (anexo A.4); si las partes antiguas suman 0, iguales.
+ *  - `CUSTOM`: reescalado proporcional (anexo A.4) desde LO TECLEADO (`inputValue`), que se
+ *    conserva: recalcular A → B → A devuelve exactamente el reparto de origen. Un gasto
+ *    guardado sin ese valor (anterior a la revisión 24 o importado) reescala desde sus partes,
+ *    que pasan a ser su valor tecleado; si suman 0, a partes iguales, y esas partes iguales
+ *    quedan como tecleadas.
  *  - Cualquier otra (una desconocida): `SPLIT_REQUIRED`. `ITEMIZED` se reaplica desde las
  *    líneas guardadas con `recalculateExpenseSplit` (`./receipt`), que es quien conoce el desglose.
  */
@@ -195,8 +204,13 @@ export function recalculateSplit(amountCents: number, strategy: ExpenseSplitStra
       return withAmounts([amountCents]);
     }
     case "CUSTOM": {
-      const previous = stored.map((part) => part.amountCents);
-      return withAmounts(sumCents(previous) === 0 ? equal() : allocate(amountCents, previous));
+      const typed = stored.map((part) => part.inputValue);
+      const hasTyped = typed.every((value): value is number => isCount(value)) && sumCents(typed) > 0;
+      const base = hasTyped ? typed : stored.map((part) => part.amountCents);
+      const allZero = sumCents(base) === 0;
+      const amounts = allZero ? equal() : allocate(amountCents, base);
+      const kept = allZero ? amounts : base;
+      return stored.map((part, index) => ({ memberId: part.memberId, amountCents: amounts[index] ?? 0, inputValue: kept[index] ?? null }));
     }
     default:
       throw new SplitError("SPLIT_REQUIRED", "Esta estrategia no se puede reaplicar: elige un reparto");

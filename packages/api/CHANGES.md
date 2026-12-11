@@ -6,6 +6,14 @@ Dentro de `/api/v1` solo se admiten cambios aditivos (`docs/arquitectura/05-clie
 
 Cola de escrituras de la aplicación (`docs/cambios/2026-12-10-app-adjuntos-y-cola.md`). El contrato no cambia: `createApiClient` acepta un contexto por llamada (`ApiCallContext { idempotencyKey? }`) que envía `Idempotency-Key` solo en esa petición; exporta `IDEMPOTENCY_KEY_HEADER`, `IDEMPOTENT_REPLAYED_HEADER` e `isOfflineProcedure(path)`. Sin contexto, el cliente se comporta igual que antes.
 
+## Revisión 24 (sin publicar)
+
+`CUSTOM` recuerda lo tecleado (RF-GAS-17 CA4 y CA5; `docs/cambios/2026-12-11-gastos-custom-recuerda-lo-tecleado.md`). Ni rutas ni esquemas cambian de forma.
+
+- En las partes de un gasto (`splits[]` del detalle y del listado) y de una serie recurrente, `inputValue` también viene en `CUSTOM`: los céntimos que se teclearon. Al cambiar el importe sin enviar reparto, el servidor reescala desde ese valor y lo conserva, así que puede diferir de `amountCents` y no tiene por qué sumar el importe actual; solo cambia cuando se envía un reparto nuevo. Recalcular A → B → A devuelve el reparto de origen.
+- Los gastos `CUSTOM` guardados antes (y los importados de killbill) traen `inputValue: null` hasta su primer recálculo, que reescala desde las partes y las guarda como lo tecleado.
+- La entrada no cambia: en `CUSTOM`, `participants[].value` ya era el importe tecleado en céntimos. Un cliente que reproduzca el recálculo para la vista previa debe usar `recalculateSplit` del dominio de esta revisión; uno anterior verá una vista previa distinta de lo que guarda el servidor, que es lo que vale.
+
 ## Revisión 23 (sin publicar)
 
 Estado «saldando cuentas» del hogar (RF-NUC-25, RF-GAS-09; `docs/cambios/2026-12-10-hogar-saldando-cuentas.md`).
