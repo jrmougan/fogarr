@@ -60,6 +60,55 @@ describe("vectores de referencia del reparto", () => {
   }
 });
 
+/**
+ * Reescalado de killbill (`rescaleSplits`, docs/killbill/02-reparto-saldos-liquidaciones.md
+ * §4.3 y RN-19), transcrito del pseudocódigo SOLO como oráculo documental: suelo por persona y
+ * la diferencia entera al primero; con total antiguo ≤ 0, a partes iguales con el resto a los
+ * primeros. fogarr NO lo usa (anexo A.4: `allocate`, mayor resto).
+ */
+function killbillRescale(previous: readonly number[], newTotal: number): number[] {
+  if (previous.length === 0) return [];
+  const old = sum(previous);
+  if (old <= 0) {
+    const base = Math.floor(newTotal / previous.length);
+    const rest = newTotal - base * previous.length;
+    return previous.map((_, index) => base + (index < rest ? 1 : 0));
+  }
+  const parts = previous.map((part) => Math.floor((part * newTotal) / old));
+  parts[0] = (parts[0] ?? 0) + newTotal - sum(parts);
+  return parts;
+}
+
+describe("RF-GAS-17: correspondencia del reescalado CUSTOM con killbill (CE-06)", () => {
+  for (const vector of vectors.recalculate) {
+    if (!("killbill" in vector)) continue;
+    it(`RF-GAS-17: ${vector.name}: killbill daba ${JSON.stringify(vector.killbill)}; fogarr da ${JSON.stringify(vector.expected)} y conserva la suma y a todos los participantes`, () => {
+      expect(killbillRescale(vector.stored, vector.amountCents)).toEqual(vector.killbill);
+      expect(sum(vector.expected)).toBe(vector.amountCents);
+      expect(vector.expected).toHaveLength(vector.stored.length);
+    });
+  }
+
+  it("RF-GAS-17 (propiedad): con 2 a 6 participantes, fogarr y killbill solo difieren en a quién van los céntimos del redondeo: ninguna parte se aleja más de N − 1 céntimos", () => {
+    const next = generator(4242);
+    for (let round = 0; round < 500; round += 1) {
+      const count = 2 + next(5);
+      const stored = Array.from({ length: count }, () => next(5000));
+      if (sum(stored) === 0) stored[0] = 1;
+      const amount = 1 + next(20000);
+      const fogarr = recalculateSplit(
+        amount,
+        "CUSTOM",
+        stored.map((amountCents, index) => ({ memberId: `m${index + 1}`, amountCents, inputValue: null, active: true })),
+      ).map((part) => part.amountCents);
+      const killbill = killbillRescale(stored, amount);
+      expect(sum(fogarr)).toBe(amount);
+      expect(sum(killbill)).toBe(amount);
+      fogarr.forEach((part, index) => expect(Math.abs(part - (killbill[index] ?? 0))).toBeLessThanOrEqual(count - 1));
+    }
+  });
+});
+
 describe("RF-GAS-11: participantes y reparto a partes iguales", () => {
   it("solo los participantes tienen parte: en un hogar de 5 se reparte entre 3 y los otros 2 no aparecen", () => {
     const parts = computeSplit(900, { strategy: "EQUAL", participants: [{ memberId: "m02" }, { memberId: "m04" }, { memberId: "m05" }] }, members(5));

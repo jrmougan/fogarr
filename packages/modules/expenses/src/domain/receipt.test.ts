@@ -64,6 +64,44 @@ describe("vectores de referencia del reparto por líneas", () => {
   }
 });
 
+/**
+ * Reparto por líneas de killbill (`calculateSplitAmountsFromLines`,
+ * docs/killbill/02-reparto-saldos-liquidaciones.md §4.2 y docs/killbill/03-tickets-ocr.md
+ * RN-49 a RN-52), transcrito SOLO como oráculo documental: común a partes iguales entre todos
+ * con el resto a los primeros, lo exclusivo a su dueño y la diferencia con el importe ENTERA al
+ * primero (puede dejarlo negativo). Una línea de killbill tiene como mucho un asignado. fogarr
+ * NO lo usa (anexo A.3: grupos de asignados y prorrateo de la diferencia).
+ */
+function killbillItemized(amountCents: number, lines: ReadonlyArray<[number, string[]]>, members: readonly string[]): number[] {
+  const equal = (total: number) => {
+    const base = Math.floor(total / members.length);
+    const rest = total - base * members.length;
+    return members.map((_, index) => base + (index < rest ? 1 : 0));
+  };
+  if (!lines.some(([, assignees]) => assignees.length > 0) || members.length < 2) return equal(amountCents);
+  const common = sum(lines.filter(([, assignees]) => assignees.length === 0).map(([total]) => total));
+  const parts = equal(common).map(
+    (part, index) => part + sum(lines.filter(([, assignees]) => assignees[0] === members[index]).map(([total]) => total)),
+  );
+  parts[0] = (parts[0] ?? 0) + amountCents - sum(parts);
+  return parts;
+}
+
+describe("RF-GAS-26, RF-GAS-27: correspondencia del reparto por líneas con killbill (CE-06)", () => {
+  for (const vector of vectors.itemized) {
+    if (!("killbill" in vector) || !vector.expected) continue;
+    const expected = vector.expected;
+    it(`${vector.rf}: ${vector.name}: killbill daba ${JSON.stringify(vector.killbill)}; fogarr da ${JSON.stringify(expected)}`, () => {
+      const lines = vector.lines as Array<[number, string[]]>;
+      expect(lines.every(([, assignees]) => assignees.length <= 1)).toBe(true);
+      const ordered = vector.order.filter((memberId) => vector.participants.includes(memberId));
+      expect(killbillItemized(vector.amountCents, lines, ordered)).toEqual(vector.killbill);
+      expect(sum(expected)).toBe(vector.amountCents);
+      expect(expected.every((part) => part >= 0)).toBe(true);
+    });
+  }
+});
+
 describe("RF-GAS-26: reparto por líneas para N miembros", () => {
   it("una línea asignada a quien no participa es un error, no una carga silenciosa a otro (CA4)", () => {
     expect(codeOf(() => computeItemizedSplit(1000, [{ totalCents: 1000, assigneeMemberIds: ["m3"] }], [{ memberId: "m1" }, { memberId: "m2" }], ["m1", "m2", "m3"]))).toBe("RECEIPT_ASSIGNEE_INVALID");
