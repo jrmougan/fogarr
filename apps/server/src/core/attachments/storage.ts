@@ -33,8 +33,13 @@ export interface StorageDriver {
   sweepTemporary?(now: Date, olderThanMs: number): Promise<number>;
 }
 
-/** Forma exacta de una clave. Todo lo que no encaje se rechaza antes de tocar el disco. */
-const KEY_PATTERN = /^[a-z0-9]{8,64}\/\d{4}\/(0[1-9]|1[0-2])\/[a-z0-9]{8,64}(\.thumb)?\.(webp|pdf)$/;
+/**
+ * Forma exacta de una clave. Todo lo que no encaje se rechaza antes de tocar el disco. El
+ * guion bajo se admite porque lo llevan los identificadores que la importación de killbill
+ * da a los hogares personales (`p_<userId>`) y a los tickets (`kb_<hash>`), 07 §3.1; no
+ * separa rutas ni forma `..`.
+ */
+const KEY_PATTERN = /^[a-z0-9_]{8,64}\/\d{4}\/(0[1-9]|1[0-2])\/[a-z0-9_]{8,64}(\.thumb)?\.(webp|pdf)$/;
 
 export class StorageKeyError extends Error {
   constructor(key: string) {

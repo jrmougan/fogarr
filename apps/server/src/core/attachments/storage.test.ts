@@ -39,6 +39,11 @@ describe("almacén local de adjuntos", () => {
       expect(() => assertStorageKey(key), JSON.stringify(key)).toThrow(StorageKeyError);
       expect(() => storage.resolve(key), JSON.stringify(key)).toThrow(StorageKeyError);
     }
+    // Los identificadores de la importación de killbill (07 §3.1) llevan guion bajo: hogar
+    // personal `p_<userId>` y ticket `kb_<hash>`.
+    const imported = storageKeyFor("p_cm5x0r9k00001abcdefghijkl", `kb_${"0a".repeat(20)}`, "webp", new Date("2026-11-01T12:00:00Z"));
+    expect(imported).toBe(`p_cm5x0r9k00001abcdefghijkl/2026/11/kb_${"0a".repeat(20)}.webp`);
+    expect(storage.resolve(imported).startsWith(storage.root)).toBe(true);
     // Un identificador manipulado tampoco compone una clave.
     expect(() => storageKeyFor("../..", ID, "webp", new Date())).toThrow(StorageKeyError);
     expect(() => storageKeyFor(HOUSEHOLD, "../../x", "pdf", new Date())).toThrow(StorageKeyError);

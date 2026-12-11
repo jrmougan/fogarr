@@ -672,7 +672,8 @@ export function buildPlan(snapshot: SourceSnapshot, facts: TargetFacts, options:
       originModule: null,
       originType: null,
       originId: null,
-      receiptAttachmentId: null,
+      // `receiptAttachmentId` no va en el plan: lo escribe la fase 6 al copiar el ticket, y la
+      // carga no lo toca al reimportar (07, apartado 6).
       seriesId,
       occurrenceDate: null,
       createdAt: expense.createdAt,

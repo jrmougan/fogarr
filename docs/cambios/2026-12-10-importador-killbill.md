@@ -42,10 +42,12 @@ killbill donde la especificación lo exige.
 ## Fuera de alcance
 
 - Copia de los tickets a adjuntos (fase 6, pasos 4 a 6) y V-6. Con `--uploads` y ficheros
-  encontrados, la importación real termina con el código 4.
+  encontrados, la importación real terminaba con el código 4. Hecho después en
+  `2026-12-11-importador-tickets.md`.
 - Avatares con imagen (`A-AVATAR-IMAGE`).
 - `lists_item_history` y la lectura por la API de la descarga del adjunto y de `/sync`.
-  Esos servicios no existen todavía.
+  Esos servicios no existían todavía. La descarga del adjunto llegó con
+  `2026-12-11-importador-tickets.md`.
 - La imagen `importer` publicada (supuesto 6 de `07`).
 
 ## Tareas

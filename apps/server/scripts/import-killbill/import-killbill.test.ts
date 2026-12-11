@@ -7,14 +7,18 @@ import { balancesFromEntries } from "@fogarr/module-expenses/domain/ledger";
 import { lineTotalCents } from "@fogarr/module-expenses/domain/receipt";
 import { canonicalMemberOrder } from "@fogarr/module-expenses/domain/splits";
 import { receiptSetInputSchema } from "@fogarr/module-expenses/domain/types";
-import { describe, expect, it } from "vitest";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { afterAll, describe, expect, it } from "vitest";
 import { hasBlockers } from "./anomalies";
 import { killbillEqualShares, ledgerDrift, sourceFormulaBalances } from "./balances";
 import { analyzeReceipts, receiptAttachmentId, receiptFileName, sniffImage } from "./files";
-import { baseDataset, expense, LAST_MIGRATION, ledgerBalanceRows, line, membership, type RawDataset, type RawRow, split, TEST_NOW, testDataset, user, withKillbillLedger } from "./fixtures/dataset";
+import { baseDataset, expense, LAST_MIGRATION, RECEIPT_BROKEN, RECEIPT_JPEG, RECEIPT_PNG, ledgerBalanceRows, line, membership, type RawDataset, type RawRow, split, TEST_NOW, testDataset, user, withKillbillLedger } from "./fixtures/dataset";
 import { OptionsError, parseImportOptions } from "./options";
 import { buildPlan, confirmItemized, KILLBILL_AISLES, type ImportPlan, type PlannedTable, type Row } from "./plan";
 import { runPreflight } from "./preflight";
+import { receiptJobs, reportedReceiptExpenses, type ReceiptCopyResult, type ReceiptTarget } from "./receipts";
 import { consoleSummary, redact, renderReportMarkdown } from "./report";
 import { runImport, staleRows } from "./run";
 import { toSnapshot, UnknownSourceVersionError } from "./source";
@@ -174,7 +178,7 @@ describe("saldos de referencia (8.6, V-1)", () => {
   it("la fórmula incluye a los miembros LEFT que pagaron y a todos los que tienen pertenencia", () => {
     const formula = sourceFormulaBalances(snapshotOf());
     // Fran pagó 4000, su parte 1000 y recibió una liquidación confirmada de 1000.
-    expect(formula.get("c_piso")?.get("u_fran")).toBe(4000 - 1000 - 1000);
+    expect(formula.get("c_pisokb")?.get("u_fran")).toBe(4000 - 1000 - 1000);
     for (const balances of formula.values()) expect([...balances.values()].reduce((a, b) => a + b, 0)).toBe(0);
   });
 });
@@ -184,7 +188,7 @@ describe("plan: hogares, usuarios y miembros (4.1 a 4.3)", () => {
 
   it("COUPLE → HOME, GROUP → GROUP y EPHEMERAL → GROUP archivado sin expiresAt, con nombre por defecto", () => {
     expect(rowOf(p, "core_household", "c_pareja")).toMatchObject({ type: "HOME", status: "ACTIVE", name: "Casa", timezone: "Europe/Madrid", currency: "EUR" });
-    expect(rowOf(p, "core_household", "c_piso")).toMatchObject({ type: "GROUP", status: "ACTIVE" });
+    expect(rowOf(p, "core_household", "c_pisokb")).toMatchObject({ type: "GROUP", status: "ACTIVE" });
     const viaje = rowOf(p, "core_household", "c_viaje");
     expect(viaje).toMatchObject({ type: "GROUP", status: "ARCHIVED", name: "Mi viaje", expiresAt: null });
     expect(viaje["archivedAt"]).toEqual(TEST_NOW);
@@ -303,8 +307,8 @@ describe("plan: gastos, partes y tickets (4.5 a 4.7)", () => {
       Split: baseDataset()["Split"]!.map((row) => (row["id"] === "s_e_odd_u_dani" ? { ...row, userId: "u_hugo" } : row)),
     });
     const synth = plan(data);
-    expect(rowOf(synth, "core_member", "mx_c_piso_u_hugo")).toMatchObject({ status: "REMOVED", role: "MEMBER", userId: "u_hugo" });
-    expect(anomaly(synth, "A-MEMBER-SYNTH")?.ids).toEqual(["mx_c_piso_u_hugo"]);
+    expect(rowOf(synth, "core_member", "mx_c_pisokb_u_hugo")).toMatchObject({ status: "REMOVED", role: "MEMBER", userId: "u_hugo" });
+    expect(anomaly(synth, "A-MEMBER-SYNTH")?.ids).toEqual(["mx_c_pisokb_u_hugo"]);
   });
 });
 
@@ -367,7 +371,7 @@ describe("plan: ITEMIZED solo si reproduce las partes de origen (4.5, regla 2)",
     expect(p.anomalies.find((item) => item.code === "A-ITEMIZED-AS-CUSTOM")).toMatchObject({
       severity: "warning",
       ids: ["e_ticket_kb"],
-      details: [{ household: "c_piso", source: "400 / 1000", itemized: "350 / 1050", reason: "partes distintas" }],
+      details: [{ household: "c_pisokb", source: "400 / 1000", itemized: "350 / 1050", reason: "partes distintas" }],
     });
     // Las partes se copian literalmente y las líneas con sus asignados se conservan.
     expect(rowsOf(p, "expenses_split").filter((row) => row["expenseId"] === "e_ticket_kb").map((row) => [row["memberId"], row["amountCents"]])).toEqual([
@@ -427,7 +431,7 @@ describe("plan: ITEMIZED solo si reproduce las partes de origen (4.5, regla 2)",
     const moved = plan(data);
     expect(rowsOf(moved, "expenses_receipt_line_assignee").map((row) => row.id)).not.toContain("la_li_4");
     expect(anomaly(moved, "A-LINE-ASSIGNEE")?.ids).toEqual(["li_3", "li_4"]);
-    expect(moved.anomalies.find((item) => item.code === "A-LINE-ASSIGNEE")?.details).toContainEqual({ household: "c_piso", expense: "e_ticket_kb", reason: "sin parte en el gasto" });
+    expect(moved.anomalies.find((item) => item.code === "A-LINE-ASSIGNEE")?.details).toContainEqual({ household: "c_pisokb", expense: "e_ticket_kb", reason: "sin parte en el gasto" });
   });
 
   it("RF-GAS-59 CA4: confirmItemized ordena las partes por el orden canónico de destino y rechaza lo que el servidor no podría recalcular", () => {
@@ -468,7 +472,7 @@ describe("plan: liquidaciones, presupuestos, series y etiquetas (4.8 a 4.12)", (
 
   it("vuelca la plantilla desigual en la serie: CUSTOM, sin allParticipants y con sus partes", () => {
     expect(rowOf(p, "expenses_recurring_series", "rs_alq")).toMatchObject({
-      householdId: "c_piso",
+      householdId: "c_pisokb",
       amountCents: 1000,
       paidByMemberId: "mp_carl",
       splitStrategy: "CUSTOM",
@@ -516,7 +520,7 @@ describe("plan: listas (4.13)", () => {
   const p = plan();
 
   it("RF-LIS-33: conserva listas, artículos, orden, marcas y autor de la marca, y traduce las nueve claves de pasillo", () => {
-    expect(rowOf(p, "lists_list", "sl_compra")).toMatchObject({ householdId: "c_piso", type: "SHOPPING", visibility: "HOUSEHOLD", ownerMemberId: null, revision: 0, createdByMemberId: "mp_carl" });
+    expect(rowOf(p, "lists_list", "sl_compra")).toMatchObject({ householdId: "c_pisokb", type: "SHOPPING", visibility: "HOUSEHOLD", ownerMemberId: null, revision: 0, createdByMemberId: "mp_carl" });
     expect(rowOf(p, "lists_list", "sl_ana")["householdId"]).toBe("p_u_ana");
     const items = rowsOf(p, "lists_item").filter((row) => row["listId"] === "sl_compra");
     expect(items).toHaveLength(10);
@@ -573,7 +577,16 @@ describe("plan: libro mayor, recuentos y determinismo (4.9, 8.6)", () => {
   });
 });
 
-describe("ficheros de tickets (apartado 6, solo análisis)", () => {
+/** Copia de `uploads` con los tickets del dataset: JPEG y PNG por sus bytes mágicos, y uno «roto». */
+function uploadsWithReceipts(): string {
+  const dir = mkdtempSync(path.join(tmpdir(), "fogarr-kb-uploads-"));
+  writeFileSync(path.join(dir, RECEIPT_JPEG), Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0, 0, 0]));
+  writeFileSync(path.join(dir, RECEIPT_PNG), Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0]));
+  writeFileSync(path.join(dir, RECEIPT_BROKEN), Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]));
+  return dir;
+}
+
+describe("ficheros de tickets (apartado 6)", () => {
   it("solo sigue rutas /uploads/<nombre> sin separadores", () => {
     expect(receiptFileName("/uploads/abc-123.jpg")).toBe("abc-123.jpg");
     expect(receiptFileName("/uploads/../etc/passwd")).toBeNull();
@@ -602,24 +615,64 @@ describe("ficheros de tickets (apartado 6, solo análisis)", () => {
     expect(receiptAttachmentId(`${"x".repeat(180)}.jpg`, "h".repeat(191))).toHaveLength(43);
     // Cabe en el esquema de identificadores del contrato (`attachmentId`, `replacesAttachmentId`).
     expect(receiptSetInputSchema.safeParse({ attachmentId: id, replacesAttachmentId: id }).success).toBe(true);
-    // El plan lo anota en cada ticket (la fase 6 lo usará al copiar) y relanzarlo da el mismo.
+    // El plan lo anota en cada ticket (la fase 6 lo usa al copiar) y relanzarlo da el mismo.
     const receipts = plan().info.receipts;
-    expect(receipts).toEqual([expect.objectContaining({ expenseId: "e_ticket", attachmentId: receiptAttachmentId("no-existe.jpg", "c_piso") })]);
+    expect(receipts).toContainEqual(expect.objectContaining({ expenseId: "e_ticket", attachmentId: receiptAttachmentId("no-existe.jpg", "c_pisokb") }));
     expect(plan().info.receipts).toEqual(receipts);
   });
 
-
-  it("RF-GAS-59 CA3: anota el ticket cuyo fichero falta", () => {
+  it("RF-GAS-59 CA3: anota los tickets cuyo fichero falta", () => {
     const analysis = analyzeReceipts(plan().info.receipts, "/ruta/que/no/existe");
-    expect(analysis).toMatchObject({ referenced: 1, missing: 1, found: 0 });
+    expect(analysis).toMatchObject({ referenced: 5, missing: 5, found: 0 });
     expect(analysis.anomalies.map((item) => item.code)).toEqual(["A-RECEIPT-MISSING"]);
+  });
+
+  describe("copia (pasos 4 a 6)", () => {
+    const uploads = uploadsWithReceipts();
+    afterAll(() => rmSync(uploads, { recursive: true, force: true }));
+
+    it("RF-GAS-59 CA5: un adjunto por fichero y hogar, con un enlace por gasto: las instancias de una serie comparten el suyo", () => {
+      const receipts = plan().info.receipts;
+      const analysis = analyzeReceipts(receipts, uploads);
+      expect(analysis).toMatchObject({ referenced: 5, missing: 1, found: 3 });
+      const jobs = receiptJobs(receipts, analysis);
+      expect(jobs.map((job) => [job.fileName, job.householdId, job.expenseIds])).toEqual(
+        expect.arrayContaining([
+          [RECEIPT_JPEG, "c_pisokb", ["e_alq", "e_alq2"]],
+          [RECEIPT_PNG, "c_pisokb", ["e_ticket_kb"]],
+          [RECEIPT_BROKEN, "c_pareja", ["e_strategy"]],
+        ]),
+      );
+      expect(jobs).toHaveLength(3);
+      const series = jobs.find((job) => job.fileName === RECEIPT_JPEG);
+      // Paso 5: fecha y autor del primer gasto que lo usa (creador o, si no, pagador).
+      expect(series).toMatchObject({ attachmentId: receiptAttachmentId(RECEIPT_JPEG, "c_pisokb"), uploadedByMemberId: "mp_carl" });
+      expect(series?.createdAt.toISOString()).toBe("2026-11-01T12:00:00.000Z");
+      // Determinista: relanzar produce los mismos trabajos.
+      expect(receiptJobs(plan().info.receipts, analyzeReceipts(plan().info.receipts, uploads))).toEqual(jobs);
+    });
+
+    it("RF-GAS-59 CA3: V-6 cuenta como informados los ausentes y los rechazados por tipo", () => {
+      const receipts = plan().info.receipts;
+      const reported = reportedReceiptExpenses(receipts, [
+        { code: "A-RECEIPT-MISSING", severity: "warning", count: 1, ids: ["e_ticket"] },
+        { code: "A-RECEIPT-TYPE", severity: "warning", count: 1, ids: [RECEIPT_BROKEN] },
+      ]);
+      expect([...reported].sort()).toEqual(["e_strategy", "e_ticket"]);
+    });
   });
 });
 
 // ---------------------------------------------------------------------------------------
 // Orquestación con origen y destino falsos
 
-function fakes(snapshot: SourceSnapshot, options: { verificationOk?: boolean; sealed?: boolean; readError?: Error } = {}) {
+interface ReceiptFakeOptions {
+  freeBytes?: number | null;
+  copy?: Partial<ReceiptCopyResult>;
+  v6Ok?: boolean;
+}
+
+function fakes(snapshot: SourceSnapshot, options: { verificationOk?: boolean; sealed?: boolean; readError?: Error; receipts?: ReceiptFakeOptions } = {}) {
   const log: string[] = [];
   let sealed = options.sealed ?? false;
   const source: ImportSource = {
@@ -658,7 +711,21 @@ function fakes(snapshot: SourceSnapshot, options: { verificationOk?: boolean; se
       log.push("seal");
     },
   };
-  return { log, deps: { source, target, modulesFor: MODULES, fogarrVersion: "0.0.0-prueba", now: () => TEST_NOW } };
+  const receipts: ReceiptTarget = {
+    async freeBytes() {
+      return options.receipts?.freeBytes === undefined ? 1e12 : options.receipts.freeBytes;
+    },
+    async copy(jobs) {
+      log.push(`copy:${jobs.length}`);
+      return { attachments: jobs.length, copied: jobs.length, skipped: 0, linksCreated: 0, pointersSet: 0, bytesStored: 0, rejected: [], failed: [], ...options.receipts?.copy };
+    },
+    async verify() {
+      log.push("verify-files");
+      const ok = options.receipts?.v6Ok ?? true;
+      return { code: "V-6", ok, detail: ok ? "bien" : "mal" };
+    },
+  };
+  return { log, deps: { source, target, receipts, modulesFor: MODULES, fogarrVersion: "0.0.0-prueba", now: () => TEST_NOW } };
 }
 
 const args = ["--source", "mysql://lector:clave-secreta@host:3306/killbill", "--skip-uploads"];
@@ -699,12 +766,57 @@ describe("runImport (8.2 y 8.3)", () => {
     expect((await runImport(parseImportOptions(args), deps)).exitCode).toBe(EXIT.CONFIG);
   });
 
-  it("con tickets que copiar y --uploads, la base queda importada y la fase de ficheros incompleta (código 4)", async () => {
-    const { deps } = fakes(snapshotOf());
-    const report = await runImport(parseImportOptions(["--source", "mysql://x@h/k", "--uploads", "/ruta/que/no/existe"]), deps);
-    // El único ticket del dataset falta, así que no hay nada que copiar: código 0.
-    expect(report.exitCode).toBe(EXIT.OK);
-    expect(codes(report.anomalies)).toContain("A-RECEIPT-MISSING");
+  describe("fase 6 (apartado 6)", () => {
+    const uploads = uploadsWithReceipts();
+    afterAll(() => rmSync(uploads, { recursive: true, force: true }));
+    const withUploads = ["--source", "mysql://x@h/k", "--uploads", uploads];
+
+    it("RF-GAS-59 CA5: copia los tickets DESPUÉS del COMMIT, añade V-6 y termina en 0", async () => {
+      const { log, deps } = fakes(snapshotOf());
+      const report = await runImport(parseImportOptions(withUploads), deps);
+      expect(log).toEqual(["read", "begin", "load", "verify", "recordState", "commit", "copy:3", "verify-files"]);
+      expect(report.exitCode).toBe(EXIT.OK);
+      expect(report.verification?.checks.map((check) => check.code)).toEqual(["V-1", "V-6"]);
+      expect(report.files?.migrated).toBe(3);
+      expect(report.pending.join(" ")).not.toContain("Fase 6");
+      expect(renderReportMarkdown(report)).toContain("Fase 6: 3 adjuntos");
+    });
+
+    it("RF-GAS-59 CA3: lo que la canalización rechaza se informa como A-RECEIPT-TYPE y no impide terminar", async () => {
+      const { deps } = fakes(snapshotOf(), { receipts: { copy: { copied: 2, rejected: [{ fileName: RECEIPT_BROKEN, householdId: "c_pareja", reason: "corrupt" }] } } });
+      const report = await runImport(parseImportOptions(withUploads), deps);
+      expect(report.exitCode).toBe(EXIT.OK);
+      expect(anomaly(report, "A-RECEIPT-TYPE")?.ids).toEqual([RECEIPT_BROKEN]);
+      expect(report.files?.unsupportedType).toBe(1);
+    });
+
+    it("un error al copiar o V-6 en rojo dejan la base importada y la fase incompleta (código 4)", async () => {
+      const failed = fakes(snapshotOf(), { receipts: { copy: { copied: 2, failed: [{ fileName: RECEIPT_PNG, householdId: "c_pisokb", error: "Error (EACCES)" }] } } });
+      const first = await runImport(parseImportOptions(withUploads), failed.deps);
+      expect(first).toMatchObject({ committed: true, exitCode: EXIT.FILES_INCOMPLETE });
+      expect(first.message).toContain("relanza");
+      const v6 = fakes(snapshotOf(), { receipts: { v6Ok: false } });
+      const second = await runImport(parseImportOptions(withUploads), v6.deps);
+      expect(second).toMatchObject({ committed: true, exitCode: EXIT.FILES_INCOMPLETE });
+      expect(second.verification?.checks.find((check) => check.code === "V-6")?.ok).toBe(false);
+    });
+
+    it("en simulación y con --skip-uploads no copia nada", async () => {
+      const dry = fakes(snapshotOf());
+      expect((await runImport(parseImportOptions([...withUploads, "--dry-run"]), dry.deps)).exitCode).toBe(EXIT.OK);
+      expect(dry.log.some((entry) => entry.startsWith("copy"))).toBe(false);
+      const skip = fakes(snapshotOf());
+      expect((await runImport(parseImportOptions(args), skip.deps)).exitCode).toBe(EXIT.OK);
+      expect(skip.log.some((entry) => entry.startsWith("copy"))).toBe(false);
+    });
+
+    it("sin 1,5 veces el espacio de los tickets en FOGARR_DATA_DIR no escribe nada (B-DISK-SPACE, código 1)", async () => {
+      const { log, deps } = fakes(snapshotOf(), { receipts: { freeBytes: 10 } });
+      const report = await runImport(parseImportOptions(withUploads), deps);
+      expect(report.exitCode).toBe(EXIT.BLOCKERS);
+      expect(codes(report.anomalies)).toContain("B-DISK-SPACE");
+      expect(log).toEqual(["read"]);
+    });
   });
 
   it("--finalize sella y después la herramienta se niega a ejecutarse (código 3)", async () => {

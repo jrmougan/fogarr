@@ -90,6 +90,16 @@ export function getDatabaseUrl(source: Record<string, string | undefined> = proc
   return expandFileVariables(source)["DATABASE_URL"];
 }
 
+/**
+ * Carpeta de datos del proceso (`FOGARR_DATA_DIR`, por defecto `/data`), sin validar el resto
+ * del entorno. La usa la CLI (`fogarr import-killbill`) para guardar adjuntos en el mismo
+ * almacén que el servidor sin exigir `FOGARR_URL` ni `FOGARR_SECRET`.
+ */
+export function getDataDir(source: Record<string, string | undefined> = process.env): string {
+  const value = source["FOGARR_DATA_DIR"]?.trim();
+  return value ? value : "/data";
+}
+
 /** Cinco campos de cron (minuto, hora, día, mes, día de la semana), solo con números, `*`, `,`, `-` y `/`. */
 const CRON_PATTERN = /^([0-9*,/-]+)( [0-9*,/-]+){4}$/;
 

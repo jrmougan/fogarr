@@ -5,6 +5,7 @@ import { analyzeReceipts, type FileAnalysis } from "./files";
 import type { ImportOptions } from "./options";
 import { buildPlan, LOAD_ORDER, type ImportPlan, type PlanInfo, type SourceCount } from "./plan";
 import { runPreflight } from "./preflight";
+import { FREE_SPACE_FACTOR, receiptJobs, reportedReceiptExpenses, type ReceiptCopyResult, type ReceiptTarget } from "./receipts";
 import { UnknownSourceVersionError } from "./source";
 import type { BalanceRow, ImportTarget, LoadResult, VerificationResult } from "./target";
 import { EXIT, type Anomaly, type ExitCode, type ImportSource, type SourceFingerprint } from "./types";
@@ -13,9 +14,8 @@ export const TOOL_VERSION = 1;
 
 /** Lo que esta versión de la herramienta todavía no hace: se lista en cada informe. */
 export const PENDING_PHASES = [
-  "Fase 6: copia de las imágenes de tickets al servicio de adjuntos (solo se analizan; con --uploads la importación real termina con código 4)",
   "lists_item_history: la tabla no existe todavía en fogarr (v1); no se siembra el historial de artículos",
-  "Lectura por la API de la descarga del adjunto y de /sync (los dos servicios están pendientes)",
+  "Lectura por la API de /sync (el servicio está pendiente)",
 ];
 
 export interface ReportTableCount extends SourceCount {
@@ -37,6 +37,8 @@ export interface ImportReport {
   verification: VerificationResult | null;
   balances: BalanceRow[];
   files: FileAnalysis | null;
+  /** Fase 6: copia de los tickets a adjuntos (solo en una importación real con --uploads). */
+  receiptCopy: ReceiptCopyResult | null;
   users: { withPassword: number; withoutPassword: number; guests: number } | null;
   info: PlanInfo | null;
   manualActions: string[];
@@ -50,6 +52,8 @@ export interface ImportReport {
 export interface RunDeps {
   source: ImportSource;
   target: ImportTarget;
+  /** Fase 6: almacén de adjuntos y tablas donde se copian los tickets. */
+  receipts: ReceiptTarget;
   /** Módulos por defecto de un tipo de hogar (los descriptores del registro). */
   modulesFor(type: string): readonly string[];
   fogarrVersion: string;
@@ -82,6 +86,22 @@ function manualActions(plan: ImportPlan, anomalies: readonly Anomaly[]): string[
   return actions;
 }
 
+function byGravity(a: Anomaly, b: Anomaly): number {
+  return a.severity === b.severity ? a.code.localeCompare(b.code) : a.severity === "blocker" ? -1 : 1;
+}
+
+/** Añade identificadores a la anomalía `code` (o la crea), sin repetirlos. */
+function addToAnomaly(anomalies: Anomaly[], code: string, ids: readonly string[]): void {
+  if (ids.length === 0) return;
+  let entry = anomalies.find((item) => item.code === code);
+  if (!entry) {
+    entry = { code, severity: code.startsWith("B-") ? "blocker" : "warning", count: 0, ids: [] };
+    anomalies.push(entry);
+  }
+  for (const id of ids) if (!entry.ids.includes(id)) entry.ids.push(id);
+  entry.count = entry.ids.length;
+}
+
 export async function runImport(options: ImportOptions, deps: RunDeps): Promise<ImportReport> {
   const now = deps.now ?? (() => new Date());
   const startedAt = now();
@@ -99,6 +119,7 @@ export async function runImport(options: ImportOptions, deps: RunDeps): Promise<
     verification: null,
     balances: [],
     files: null,
+    receiptCopy: null,
     users: null,
     info: null,
     manualActions: [],
@@ -140,7 +161,14 @@ export async function runImport(options: ImportOptions, deps: RunDeps): Promise<
   if (facts.devicesPaired) anomalies.push({ code: "A-DEVICES-PAIRED", severity: "warning", count: plan.households.size, ids: [...plan.households.keys()] });
   const stale = staleRows(facts.previousState?.ids, plan);
   if (stale) anomalies.push(stale);
-  anomalies.sort((a, b) => (a.severity === b.severity ? a.code.localeCompare(b.code) : a.severity === "blocker" ? -1 : 1));
+  // Fase 6, antes de escribir nada: espacio libre para los adjuntos (apartado 6, «Volumen»).
+  if (!options.skipUploads && files.bytesReferenced > 0) {
+    const free = await deps.receipts.freeBytes();
+    const needed = Math.ceil(files.bytesReferenced * FREE_SPACE_FACTOR);
+    if (free !== null && free < needed) anomalies.push({ code: "B-DISK-SPACE", severity: "blocker", count: 1, ids: ["FOGARR_DATA_DIR"], details: [{ freeBytes: free, neededBytes: needed }] });
+  }
+  anomalies.sort(byGravity);
+  if (hasBlockers(anomalies)) return finish(EXIT.BLOCKERS, { source, anomalies, files, sourceCounts: plan.sourceCounts, info: plan.info });
 
   // Fases 3 a 5: una única transacción. En simulación termina SIEMPRE en ROLLBACK.
   const result = await deps.target.withTransaction(async (tx) => {
@@ -175,8 +203,23 @@ export async function runImport(options: ImportOptions, deps: RunDeps): Promise<
     committed: result.committed,
   };
   if (!result.verification.ok) return finish(EXIT.VERIFICATION_FAILED, common);
-  // Fase 6: la copia de ficheros está pendiente. Si había tickets que copiar, la base de datos
-  // queda importada y la fase de ficheros incompleta (código 4).
-  if (result.committed && !options.skipUploads && files.found > 0) return finish(EXIT.FILES_INCOMPLETE, common);
-  return finish(EXIT.OK, common);
+  if (!result.committed || options.skipUploads || options.uploads === null) return finish(EXIT.OK, common);
+
+  // Fase 6: copia de los tickets, fichero a fichero y después del COMMIT (apartado 6). Lo que
+  // la canalización rechaza se informa como A-RECEIPT-TYPE; un error de E/S deja la fase
+  // incompleta (código 4) y relanzar continúa donde se quedó.
+  const copy = await deps.receipts.copy(receiptJobs(plan.info.receipts, files), options.uploads);
+  addToAnomaly(anomalies, "A-RECEIPT-TYPE", copy.rejected.map((item) => item.fileName));
+  anomalies.sort(byGravity);
+  const rejectedNames = new Set(copy.rejected.map((item) => item.fileName));
+  const filesAfter: FileAnalysis = { ...files, migrated: copy.copied + copy.skipped, unsupportedType: files.unsupportedType + rejectedNames.size, anomalies: anomalies.filter((item) => item.code.startsWith("A-RECEIPT")) };
+  // V-6, tras la fase 6 (8.6). La base de datos ya está confirmada: si falla, el código es 4.
+  const v6 = await deps.receipts.verify(plan.info.receipts, reportedReceiptExpenses(plan.info.receipts, anomalies));
+  const checks = [...result.verification.checks, v6].sort((a, b) => a.code.localeCompare(b.code));
+  const verification = { ...result.verification, checks, ok: result.verification.ok && v6.ok };
+  const withFiles: Partial<ImportReport> = { ...common, anomalies, files: filesAfter, receiptCopy: copy, verification };
+  if (copy.failed.length > 0 || !v6.ok) {
+    return finish(EXIT.FILES_INCOMPLETE, { ...withFiles, message: "la base de datos está importada, pero la copia de tickets no se ha completado: relanza la misma orden para continuar" });
+  }
+  return finish(EXIT.OK, withFiles);
 }

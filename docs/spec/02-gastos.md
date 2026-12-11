@@ -503,6 +503,7 @@ Catálogo de §5.6. Las herramientas llaman a los servicios del módulo, exigen 
 - CA2: relanzar la importación no duplica nada.
 - CA3: `--dry-run` informa de partes negativas, gastos cuyas partes no suman el importe, categorías personales en gastos compartidos, etiquetas duplicadas, liquidaciones de 0 € y tickets sin fichero, sin escribir.
 - CA4: un gasto migrado se puede editar y su primer recálculo no mueve saldos que nadie ha tocado: solo queda `ITEMIZED` si el reparto por líneas reproduce sus partes de killbill (si no, `CUSTOM` con aviso en el informe), y los identificadores migrados que un cliente puede enviar caben en los del contrato (anexo C, 3.1 y 4.5).
+- CA5: la foto de cada ticket de killbill se copia a un adjunto del núcleo con rol `receipt`, normalizada como cualquier subida. Las instancias de una serie que comparten foto comparten adjunto. Relanzar no duplica adjuntos ni enlaces y completa los ficheros que falten. Cada gasto con ticket queda enlazado o figura como ausente en el informe (V-6; anexo C, apartado 6).
 
 **RF-GAS-60 · Notificaciones · v1 · NUEVO**
 Mediante el servicio del núcleo: pago declarado (al receptor), pago confirmado o rechazado (al deudor), liquidaciones propuestas al cerrar el hogar, umbrales de presupuesto, serie que no pudo materializarse (pagador ya no es miembro), proveedor de OCR degradado.
