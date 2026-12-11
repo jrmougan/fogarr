@@ -1,15 +1,15 @@
 import { isPlainDate, type PlainDate } from "@fogarr/core/lib/dates";
 import { latestExpenseDate } from "./policy";
 import { firstForeignAssignment, type ExpenseSplitInput, type ItemizedLine } from "./receipt";
-import { parseAmount, type SplitPreview } from "./split-draft";
+import { proposedAmountFromScan } from "./receipt-draft";
+import { formatAmountInput, parseAmount, type SplitPreview } from "./split-draft";
 import { MAX_AMOUNT_CENTS, type SplitErrorCode } from "./splits";
-import type { ExpenseCreateInput, ExpenseUpdateInput } from "./types";
+import type { ExpenseCreateInput, ExpenseUpdateInput, ReceiptScan } from "./types";
 
 // Borrador de un gasto: lo que hay en el formulario de alta o de edición mientras se rellena
 // (docs/spec/02-gastos.md, apartado 6.1). Puro: comprueba lo mismo que comprobará el servidor
 // (RF-GAS-01 CA3, RF-GAS-02 CA3) y construye la entrada de la API. El servidor NUNCA se fía de
-// esto: vuelve a validar. Lo usa la aplicación; la web aún tiene su propia copia en el
-// formulario (pendiente de pasarla aquí).
+// esto: vuelve a validar. Lo usan la web y la aplicación (a través de `useExpenseDraft`).
 
 /** Longitud máxima de la descripción (RF-GAS-01). */
 export const DESCRIPTION_MAX = 200;
@@ -126,4 +126,39 @@ export function expenseUpdateInput(
   options: { amountCents: number; split: ExpenseSplitInput | null; expectedUpdatedAt: string },
 ): ExpenseUpdateInput {
   return { ...common(fields, options.amountCents), expectedUpdatedAt: options.expectedUpdatedAt, ...(options.split ? { split: splitBody(options.split) } : {}) };
+}
+
+/** Lo que cambia en el borrador al pulsar «Usar estos datos» sobre una lectura del ticket. */
+export interface ScanFieldsChange {
+  fields: ExpenseDraftFields;
+  /** ¿Sigue el importe a la suma de líneas a partir de ahora? (`proposedAmountFromScan`). */
+  followLines: boolean;
+  /** `true` si la categoría la ha puesto la lectura: lleva la insignia «Auto» (RF-GAS-24 CA2). */
+  autoCategory: boolean;
+}
+
+/**
+ * «Usar estos datos» (RF-GAS-24 CA2): importe propuesto (RF-GAS-25 CA2), fecha leída,
+ * categoría sugerida si es del hogar y, solo si estaba vacía, la descripción con el nombre de
+ * la tienda. Lo que la lectura no trae se queda como estaba. Las líneas y la imagen las pone
+ * cada pantalla (son de `useReceiptReview` y del ticket).
+ */
+export function fieldsFromScan(
+  fields: ExpenseDraftFields,
+  scan: Pick<ReceiptScan, "totalCents" | "linesTotalCents" | "lines" | "date" | "suggestedCategoryId" | "store">,
+  options: { categoryIds: readonly string[]; decimalSeparator?: string },
+): ScanFieldsChange {
+  const proposed = proposedAmountFromScan(scan);
+  const autoCategory = scan.suggestedCategoryId !== null && options.categoryIds.includes(scan.suggestedCategoryId);
+  return {
+    fields: {
+      ...fields,
+      ...(proposed.amountCents !== null ? { amountText: formatAmountInput(proposed.amountCents, options.decimalSeparator) } : {}),
+      ...(scan.date && isPlainDate(scan.date) ? { date: scan.date } : {}),
+      ...(autoCategory && scan.suggestedCategoryId ? { categoryId: scan.suggestedCategoryId } : {}),
+      ...(fields.description.trim() === "" && scan.store ? { description: scan.store.slice(0, DESCRIPTION_MAX) } : {}),
+    },
+    followLines: proposed.followLines,
+    autoCategory,
+  };
 }

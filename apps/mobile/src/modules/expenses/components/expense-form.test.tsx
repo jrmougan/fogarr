@@ -154,6 +154,18 @@ describe("formulario de gasto (aplicación)", () => {
     expect(updated[0]).not.toHaveProperty("split");
   });
 
+  it("RF-GAS-04 CA5: una lectura nueva del gasto (la cola invalida todas las consultas) no borra lo tecleado ni cambia la versión que se envía", async () => {
+    updated.length = 0;
+    const opened = expense({ id: "e1", description: "Luz", amountCents: 1000, updatedAt: "2026-12-10T11:00:00.000Z" });
+    const view = await render(<ExpenseForm householdId="h1" data={data} expense={opened} online onDone={() => undefined} />, { wrapper });
+    await fireEvent.changeText(screen.getByTestId("expense-description"), "Luz (mía)");
+    // Otra persona lo cambió y la consulta trae la versión nueva: el formulario sigue con la abierta.
+    await view.rerender(<ExpenseForm householdId="h1" data={data} expense={expense({ id: "e1", description: "Luz de noviembre", amountCents: 1000, updatedAt: "2026-12-10T12:00:00.000Z" })} online onDone={() => undefined} />);
+    expect(screen.getByTestId("expense-description")).toHaveProp("value", "Luz (mía)");
+    await fireEvent.press(screen.getByTestId("expense-save"));
+    expect(updated[0]).toMatchObject({ description: "Luz (mía)", expectedUpdatedAt: "2026-12-10T11:00:00.000Z" });
+  });
+
   it("RF-GAS-24, RF-GAS-26 y RF-GAS-27: «Usar estos datos» rellena importe y descripción, abre «Por líneas» y el alta lleva el ticket y las líneas asignadas en céntimos", async () => {
     created.length = 0;
     mockScan = { phase: "done", scan: SCAN, failure: null, attachmentId: "att-scan" };

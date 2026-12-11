@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { assignLines, blankLine, receiptSubmission, formatSignedAmount, keepAssignees, lineDraftOf, lineToInput, parseQuantityInput, parseSignedAmount, summarizeDraft, toggleAssignee, withLineField } from "./receipt-draft";
+import { amountFollowingLines, assignLines, blankLine, followsLinesAtStart, proposedAmountFromScan, receiptSubmission, formatSignedAmount, keepAssignees, lineDraftOf, lineToInput, parseQuantityInput, parseSignedAmount, summarizeDraft, toggleAssignee, withLineField } from "./receipt-draft";
+import { MAX_AMOUNT_CENTS } from "./splits";
 
 const draft = (overrides: Partial<ReturnType<typeof blankLine>> = {}) => ({ ...blankLine("k1"), description: "LECHE", quantity: "1", unitPrice: "1,20", total: "1,20", ...overrides });
 
@@ -96,5 +97,41 @@ describe("RF-GAS-32: lo que se envía del ticket es igual en el alta y en la edi
     expect(receiptSubmission({ editing: true, attachmentId: "a2", initialAttachmentId: "a1", scanId: null, lines, dirty: false })).toEqual({ attachmentId: "a2" });
     expect(receiptSubmission({ editing: true, attachmentId: null, initialAttachmentId: "a1", scanId: null, lines, dirty: false })).toEqual({ attachmentId: null });
     expect(receiptSubmission({ editing: true, attachmentId: "a1", initialAttachmentId: "a1", scanId: null, lines: [], dirty: true })).toEqual({ lines: [] });
+  });
+});
+
+describe("importe propuesto por la lectura del ticket", () => {
+  const line = (totalCents: number) => ({ description: "X", quantity: "1", unitPriceCents: totalCents, totalCents });
+
+  it("RF-GAS-25 CA2, RF-GAS-27: el total impreso manda; con diferencia, el importe no sigue a las líneas (la diferencia se prorratea)", () => {
+    expect(proposedAmountFromScan({ totalCents: 2420, linesTotalCents: 2540, lines: [line(2540)] })).toEqual({ amountCents: 2420, followLines: false });
+    expect(proposedAmountFromScan({ totalCents: 3600, linesTotalCents: 4000, lines: [line(1000), line(3000)] })).toEqual({ amountCents: 3600, followLines: false });
+  });
+
+  it("RF-GAS-25 CA2: sin total impreso, la suma de líneas, y el importe la sigue mientras no se teclee otro", () => {
+    expect(proposedAmountFromScan({ totalCents: 0, linesTotalCents: 1425, lines: [line(1545), line(-120)] })).toEqual({ amountCents: 1425, followLines: true });
+    // Total impreso igual a la suma: también la sigue.
+    expect(proposedAmountFromScan({ totalCents: 1425, linesTotalCents: 1425, lines: [line(1425)] })).toEqual({ amountCents: 1425, followLines: true });
+  });
+
+  it("RF-GAS-25 CA2: una lectura sin importe admisible no propone importe", () => {
+    expect(proposedAmountFromScan({ totalCents: 0, linesTotalCents: 0, lines: [] })).toEqual({ amountCents: null, followLines: false });
+    expect(proposedAmountFromScan({ totalCents: 0, linesTotalCents: -300, lines: [line(-300)] })).toEqual({ amountCents: null, followLines: true });
+    expect(proposedAmountFromScan({ totalCents: MAX_AMOUNT_CENTS + 1, linesTotalCents: 100, lines: [line(100)] }).amountCents).toBeNull();
+  });
+
+  it("RF-GAS-25 CA2: un gasto guardado sigue a sus líneas al abrirlo solo si su importe es su suma; un alta, siempre", () => {
+    expect(followsLinesAtStart(undefined)).toBe(true);
+    expect(followsLinesAtStart({ amountCents: 1000, receiptLines: [] })).toBe(false);
+    expect(followsLinesAtStart({ amountCents: 1000, receiptLines: [{ totalCents: 600 }, { totalCents: 400 }] })).toBe(true);
+    expect(followsLinesAtStart({ amountCents: 1100, receiptLines: [{ totalCents: 600 }, { totalCents: 400 }] })).toBe(false);
+  });
+
+  it("RF-GAS-25 CA2: mientras se sigue, el importe es la suma de líneas solo si el desglose ha cambiado y la suma es admisible", () => {
+    expect(amountFollowingLines({ follow: true, dirty: true, lineCount: 2, linesTotalCents: 950 })).toBe(950);
+    expect(amountFollowingLines({ follow: false, dirty: true, lineCount: 2, linesTotalCents: 950 })).toBeNull();
+    expect(amountFollowingLines({ follow: true, dirty: false, lineCount: 2, linesTotalCents: 950 })).toBeNull();
+    expect(amountFollowingLines({ follow: true, dirty: true, lineCount: 0, linesTotalCents: 0 })).toBeNull();
+    expect(amountFollowingLines({ follow: true, dirty: true, lineCount: 1, linesTotalCents: -50 })).toBeNull();
   });
 });

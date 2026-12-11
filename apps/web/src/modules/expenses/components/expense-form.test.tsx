@@ -1,9 +1,10 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { Expense, ReceiptScan } from "@fogarr/module-expenses/domain/types";
 import type { HouseholdView } from "@/core/household";
 import { renderWithApp } from "@/testing/render";
+import { ExpenseEditPage } from "../pages/expense-form-pages";
 import { ExpenseForm } from "./expense-form";
 
 // Formulario web de un gasto (docs/spec/02-gastos.md, §6.1 y §6.2) con interacción de verdad:
@@ -72,9 +73,21 @@ interface Write {
   body: Record<string, unknown>;
 }
 
+interface ServerOptions {
+  categories?: typeof CATEGORIES;
+  /** El gasto que devuelve `GET …/expenses/e1` en cada lectura (puede cambiar entre lecturas). */
+  expense?: () => Expense;
+  /** Respuesta a `PATCH …/expenses/{id}`; por defecto, 200. */
+  patch?: (body: Record<string, unknown>) => Response;
+}
+
+/** Respuesta de error con la forma de oRPC (la que da el servidor de verdad). */
+const orpcError = (status: number, code: string, message: string) => Response.json({ defined: true, code, status, message }, { status });
+
 /** Servidor falso del formulario: contesta las lecturas que necesita y anota cada escritura. */
-function fakeServer() {
+function fakeServer(options: ServerOptions = {}) {
   const writes: Write[] = [];
+  let expenseReads = 0;
   const base = `/api/v1/households/${H}`;
   const fetch = async (request: Request): Promise<Response> => {
     const path = new URL(request.url).pathname;
@@ -83,9 +96,13 @@ function fakeServer() {
       const body = text ? (JSON.parse(text) as Record<string, unknown>) : {};
       writes.push({ method: request.method, path, body });
       if (path === `${base}/expenses/expenses` && request.method === "POST") return Response.json({ id: body["id"], description: body["description"] }, { status: 201 });
-      if (path.startsWith(`${base}/expenses/expenses/`) && request.method === "PATCH") return Response.json({ id: path.split("/").at(-1) }, { status: 200 });
+      if (path.startsWith(`${base}/expenses/expenses/`) && request.method === "PATCH") return options.patch ? options.patch(body) : Response.json({ id: path.split("/").at(-1) }, { status: 200 });
       if (path.endsWith("/dismiss")) return Response.json({ ok: true });
       return new Response(null, { status: 404 });
+    }
+    if (path === `${base}/expenses/expenses/e1` && options.expense) {
+      expenseReads += 1;
+      return Response.json(options.expense());
     }
     switch (path) {
       case base:
@@ -93,7 +110,7 @@ function fakeServer() {
       case `${base}/members`:
         return Response.json({ items: MEMBERS, nextCursor: null });
       case `${base}/expenses/categories`:
-        return Response.json({ items: CATEGORIES });
+        return Response.json({ items: options.categories ?? CATEGORIES });
       case `${base}/expenses/tags`:
         return Response.json({ items: [] });
       case `${base}/expenses/member-profiles`:
@@ -113,7 +130,7 @@ function fakeServer() {
         return new Response(null, { status: 404 });
     }
   };
-  return { fetch, writes };
+  return { fetch, writes, reads: () => expenseReads };
 }
 
 const editor = () => screen.getByTestId("split-editor");
@@ -123,8 +140,8 @@ const valueOf = (element: HTMLElement) => (element as HTMLInputElement).value;
 const amountField = () => screen.getByLabelText("Importe (EUR)");
 const saveButton = () => screen.getByRole("button", { name: "Guardar gasto" });
 
-async function openForm(props: { expense?: Expense; storedScan?: ReceiptScan } = {}) {
-  const server = fakeServer();
+async function openForm(props: { expense?: Expense; storedScan?: ReceiptScan; household?: HouseholdView } = {}, options: ServerOptions = {}) {
+  const server = fakeServer(options);
   const onSaved = vi.fn();
   await renderWithApp(<ExpenseForm household={household} onSaved={onSaved} onCancel={() => undefined} {...props} />, { fetch: server.fetch });
   await screen.findByTestId("expense-form");
@@ -387,4 +404,127 @@ describe("formulario web de un gasto", () => {
     // Sin reparto: lo reescala el servidor desde lo tecleado guardado.
     expect(writes.find((write) => write.method === "PATCH")?.body).not.toHaveProperty("split");
   });
+
+  it("RF-GAS-01 CA3: una fecha a más de un día en el futuro se señala en el campo y no deja guardar, como en la aplicación", async () => {
+    const user = userEvent.setup();
+    await openForm();
+    await user.type(screen.getByLabelText("Descripción"), "Cena");
+    await user.type(amountField(), "10");
+    expect((saveButton() as HTMLButtonElement).disabled).toBe(false);
+    const date = screen.getByLabelText("Fecha");
+    fireEvent.change(date, { target: { value: "2999-01-01" } });
+    expect(date.getAttribute("aria-invalid")).toBe("true");
+    expect(screen.getByText("La fecha no es válida o está a más de un día en el futuro")).toBeTruthy();
+    expect((saveButton() as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("RF-GAS-01: sin categorías en el hogar el botón está desactivado y el formulario dice por qué", async () => {
+    const user = userEvent.setup();
+    await openForm({}, { categories: [] });
+    await user.type(screen.getByLabelText("Descripción"), "Cena");
+    await user.type(amountField(), "10");
+    expect(screen.getByTestId("expense-no-categories").textContent).toMatch(/no tiene categorías/);
+    expect((saveButton() as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("RF-GAS-03: en el hogar personal el alta no envía reparto, igual que la aplicación", async () => {
+    const user = userEvent.setup();
+    const personal: HouseholdView = { ...household, type: "PERSONAL" };
+    const { writes, onSaved } = await openForm({ household: personal });
+    expect(screen.queryByTestId("split-editor")).toBeNull();
+    await user.type(screen.getByLabelText("Descripción"), "Café");
+    await user.type(amountField(), "2,10");
+    await user.click(saveButton());
+    await waitFor(() => expect(onSaved).toHaveBeenCalled());
+    const created = writes.find((write) => write.method === "POST" && write.path.endsWith("/expenses/expenses"));
+    expect(created?.body).toMatchObject({ description: "Café", amountCents: 210 });
+    expect(created?.body).not.toHaveProperty("split");
+  });
+
+  it("RF-GAS-25 CA2, RF-GAS-27: con un total impreso distinto de la suma de líneas, el importe propuesto es el impreso y no sigue a las líneas", async () => {
+    const user = userEvent.setup();
+    // Ticket con 0,75 € de propina que no figura en ninguna línea.
+    await openForm({ storedScan: { ...SCAN, totalCents: 1500, mismatchCents: 75 } });
+    await user.click(within(await screen.findByTestId("receipt-detected")).getByTestId("receipt-use"));
+    expect(valueOf(amountField())).toBe("15,00");
+    const total = screen.getByLabelText("Total de la línea 1");
+    await user.clear(total);
+    await user.type(total, "9,50");
+    // El importe se queda en el total impreso: la diferencia la prorratea RF-GAS-27.
+    expect(valueOf(amountField())).toBe("15,00");
+  });
+
+  it("RF-GAS-04 CA5: una lectura nueva del gasto no borra lo tecleado; tras el 409 «Volver a cargar» monta el formulario con la versión nueva", async () => {
+    const user = userEvent.setup();
+    let version = 1;
+    const current = () => expenseFixture({ description: version === 1 ? "Luz" : "Luz de noviembre", updatedAt: `2026-12-0${version}T09:30:00.000Z` });
+    const patches: Array<Record<string, unknown>> = [];
+    const server = fakeServer({
+      expense: current,
+      patch: (body) => {
+        patches.push(body);
+        return body["expectedUpdatedAt"] === current().updatedAt ? Response.json(current()) : orpcError(409, "EXPENSE_CONFLICT", "Otra persona ha cambiado este gasto mientras lo editabas. Vuelve a cargarlo y repite el cambio");
+      },
+    });
+    await renderWithApp(<ExpenseEditPage household={household} expenseId="e1" onDone={() => undefined} />, { fetch: server.fetch });
+    await screen.findByTestId("expense-form");
+    const description = screen.getByLabelText("Descripción");
+    await user.clear(description);
+    await user.type(description, "Luz (mía)");
+
+    // Otra persona cambia el gasto y la web lo vuelve a leer (al recuperar el foco).
+    version = 2;
+    act(() => {
+      window.dispatchEvent(new Event("visibilitychange"));
+    });
+    await waitFor(() => expect(server.reads()).toBeGreaterThan(1));
+    expect(valueOf(screen.getByLabelText("Descripción"))).toBe("Luz (mía)");
+
+    // Guardar envía la versión con la que se abrió: el servidor responde 409.
+    await user.click(screen.getByRole("button", { name: "Guardar" }));
+    await screen.findByTestId("expense-reload");
+    expect(patches[0]).toMatchObject({ description: "Luz (mía)", expectedUpdatedAt: "2026-12-01T09:30:00.000Z" });
+    expect(screen.getByTestId("expense-form-error").textContent).toMatch(/Otra persona ha cambiado este gasto/);
+
+    await user.click(screen.getByTestId("expense-reload"));
+    await waitFor(() => expect(valueOf(screen.getByLabelText("Descripción"))).toBe("Luz de noviembre"));
+    expect(screen.queryByTestId("expense-reload")).toBeNull();
+    await user.clear(screen.getByLabelText("Descripción"));
+    await user.type(screen.getByLabelText("Descripción"), "Luz (otra vez)");
+    await user.click(screen.getByRole("button", { name: "Guardar" }));
+    await waitFor(() => expect(patches).toHaveLength(2));
+    expect(patches[1]).toMatchObject({ description: "Luz (otra vez)", expectedUpdatedAt: "2026-12-02T09:30:00.000Z" });
+  });
 });
+
+/** Un gasto guardado de 10 € a partes iguales entre Ana y Bea. */
+function expenseFixture(overrides: Partial<Expense> = {}): Expense {
+  return {
+    id: "e1",
+    description: "Luz",
+    amountCents: 1000,
+    currency: "EUR",
+    date: "2026-12-01",
+    categoryId: "cat-other",
+    paidByMemberId: "m-ana",
+    splitStrategy: "EQUAL",
+    splits: [
+      { memberId: "m-ana", amountCents: 500, inputValue: null },
+      { memberId: "m-bea", amountCents: 500, inputValue: null },
+    ],
+    createdAt: "2026-12-01T10:00:00.000Z",
+    createdByMemberId: "m-ana",
+    notes: null,
+    tags: [],
+    splitSummary: null,
+    updatedAt: "2026-12-01T09:30:00.000Z",
+    receiptAttachmentId: null,
+    receiptLineCount: 0,
+    receiptLines: [],
+    receiptScan: null,
+    seriesId: null,
+    occurrenceDate: null,
+    recurrence: null,
+    ...overrides,
+  } as unknown as Expense;
+}

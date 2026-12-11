@@ -2,22 +2,25 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useTranslations } from "use-intl";
 import { useHousehold, useMembers } from "@fogarr/core/client";
 import type { Member } from "@fogarr/core/contract";
-import { addToPlainDate, todayIn } from "@fogarr/core/lib/dates";
+import { todayIn } from "@fogarr/core/lib/dates";
 import { createId } from "@fogarr/core/lib/ids";
 import { useCategories } from "@fogarr/module-expenses/client/use-categories";
+import { useExpenseDraft } from "@fogarr/module-expenses/client/use-expense-draft";
 import { useCreateExpense, useUpdateExpense } from "@fogarr/module-expenses/client/use-expenses";
 import { useDismissReceiptReview, useOcrStatus, useReceiptReview, useReceiptScan } from "@fogarr/module-expenses/client/use-receipt";
 import { useExpensesSettings, useMemberProfiles } from "@fogarr/module-expenses/client/use-settings";
 import { useSplitEditor } from "@fogarr/module-expenses/client/use-split-editor";
 import { useCreateTag, useTags } from "@fogarr/module-expenses/client/use-tags";
 import { DEFAULT_CATEGORY_KEY } from "@fogarr/module-expenses/domain/categories";
-import { MAX_FUTURE_DAYS } from "@fogarr/module-expenses/domain/policy";
-import { defaultDraft, draftFromSplits, formatAmountInput, parseAmount, type SplitDraft } from "@fogarr/module-expenses/domain/split-draft";
-import { recalculateExpenseSplit, type ExpenseSplitInput } from "@fogarr/module-expenses/domain/receipt";
-import { MAX_AMOUNT_CENTS, SplitError, type SplitPart, type SplitProfile } from "@fogarr/module-expenses/domain/splits";
+import { checkExpenseDraft, DESCRIPTION_MAX, expenseCreateInput, expenseUpdateInput, NOTES_MAX } from "@fogarr/module-expenses/domain/expense-draft";
+import { latestExpenseDate } from "@fogarr/module-expenses/domain/policy";
+import { followsLinesAtStart, receiptSubmission } from "@fogarr/module-expenses/domain/receipt-draft";
+import { defaultDraft, draftFromSplits, formatAmountInput, type SplitDraft } from "@fogarr/module-expenses/domain/split-draft";
+import { recalculateExpenseSplit } from "@fogarr/module-expenses/domain/receipt";
+import { SplitError, type SplitPart, type SplitProfile } from "@fogarr/module-expenses/domain/splits";
 import { EXPENSE_RECURRING_UNITS, type ExpenseRecurringUnit } from "@fogarr/module-expenses/domain/recurring";
 import { SUPPORTED_SPLIT_STRATEGIES, type Category, type Expense, type InputSplitStrategy, type ReceiptScan, type Tag } from "@fogarr/module-expenses/domain/types";
-import { errorText } from "@/core/api";
+import { errorCode, errorText } from "@/core/api";
 import { can, type HouseholdView } from "@/core/household";
 import { Button, Card, cn, SelectField, TextField } from "@/ui";
 import { ColorDot } from "./color-dot";
@@ -44,6 +47,11 @@ interface ExpenseFormProps {
   onSaved(expense: Expense): void;
   onCancel(): void;
   /**
+   * Edición rechazada porque otra persona cambió el gasto (409 `EXPENSE_CONFLICT`, RF-GAS-04
+   * CA5): la página vuelve a leerlo y monta otro formulario con la versión nueva.
+   */
+  onReload?(): void;
+  /**
    * Lectura hecha por el servidor en segundo plano (RF-GAS-75 CA2): se enseña al abrir como
    * «Ticket detectado», sin volver a leer. «Descartar» la descarta también en el servidor.
    */
@@ -54,7 +62,13 @@ interface ExpenseFormProps {
  * Formulario de alta y de edición de un gasto (apartado 6.1 de la especificación, en una
  * sola página): descripción, importe, fecha, categoría, quién pagó, reparto con la parte de
  * cada uno en vivo, ticket (foto, lectura y desglose por líneas, apartado 6.2), etiquetas y
- * notas. La vista previa usa las reglas del dominio; quien decide es el servidor.
+ * notas. Valida y construye la entrada con el dominio compartido (`expense-draft`,
+ * `split-draft`, `receipt-draft`, a través de `useExpenseDraft`), igual que la aplicación;
+ * quien decide es el servidor.
+ *
+ * El gasto se fija al abrir: si la consulta se vuelve a leer mientras se edita, lo tecleado no
+ * se pierde y la versión enviada (`expectedUpdatedAt`) sigue siendo la de la apertura. Tras un
+ * 409, «Volver a cargar» (`onReload`) es lo único que cambia de versión.
  */
 export function ExpenseForm(props: ExpenseFormProps) {
   const t = useTranslations();
@@ -102,35 +116,24 @@ export function ExpenseForm(props: ExpenseFormProps) {
   );
 }
 
-/** El reparto del borrador como entrada de la API (copia mutable). */
-function apiSplit(input: ExpenseSplitInput) {
-  return { strategy: input.strategy, participants: input.participants.map((participant) => ({ ...participant })) };
-}
-
-function LoadedForm({ household, expense, onSaved, onCancel, data, storedScan = null }: ExpenseFormProps & { data: FormData }) {
+function LoadedForm({ household, expense: openedExpense, onSaved, onCancel, onReload, data, storedScan = null }: ExpenseFormProps & { data: FormData }) {
   const t = useTranslations();
   const { money, decimal } = useMoney();
   const ruleLabel = useRecurrenceLabel();
   const create = useCreateExpense();
   const update = useUpdateExpense();
   const createTag = useCreateTag();
-  const mutation = expense ? update : create;
+  const mutation = openedExpense ? update : create;
 
   // Identificador de cliente del alta: un reenvío (doble pulsación, reintento tras un corte)
   // devuelve el mismo gasto en vez de duplicarlo (RF-GAS-01 CA6).
   const [clientId] = useState(() => createId());
   // Versión del gasto con la que se abrió el formulario: si otra persona lo cambia mientras
-  // tanto, el servidor rechaza la edición en vez de pisar su cambio (RF-GAS-04 CA5).
-  const [loadedAt] = useState(() => expense?.updatedAt);
+  // tanto, el servidor rechaza la edición en vez de pisar su cambio (RF-GAS-04 CA5). Una lectura
+  // nueva de la consulta no cambia ni la versión ni lo tecleado.
+  const [expense] = useState(openedExpense);
   // «Hoy» en la zona del hogar, fijado al abrir el formulario.
   const [today] = useState(() => todayIn(data.timezone, new Date()));
-  const [description, setDescription] = useState(expense?.description ?? "");
-  const [amountText, setAmountText] = useState(expense ? formatAmountInput(expense.amountCents, decimal) : "");
-  const [date, setDate] = useState(expense?.date ?? today);
-  const [categoryId, setCategoryId] = useState(expense?.categoryId ?? data.categories.find((category) => category.key === DEFAULT_CATEGORY_KEY)?.id ?? data.categories[0]?.id ?? "");
-  const [paidBy, setPaidBy] = useState(expense?.paidByMemberId ?? household.member.id);
-  const [notes, setNotes] = useState(expense?.notes ?? "");
-  const [tagIds, setTagIds] = useState<string[]>(expense?.tags.map((tag) => tag.id) ?? []);
   const [newTag, setNewTag] = useState("");
   // En una edición, el reparto solo se envía si se ha tocado: si no, al cambiar el importe
   // el servidor reaplica la estrategia guardada (RF-GAS-17).
@@ -160,14 +163,22 @@ function LoadedForm({ household, expense, onSaved, onCancel, data, storedScan = 
   const [scanId, setScanId] = useState<string | null>(null);
   /** Categoría puesta por el OCR: lleva la insignia «Auto» hasta que el usuario la cambie (RF-GAS-24 CA2). */
   const [autoCategory, setAutoCategory] = useState(false);
-  // Mientras haya líneas y el usuario no haya fijado otro importe, el importe es su suma (RF-GAS-25 CA2).
-  const storedLinesTotal = (expense?.receiptLines ?? []).reduce((sum, line) => sum + line.totalCents, 0);
-  const [followLines, setFollowLines] = useState(expense ? (expense.receiptLines?.length ?? 0) > 0 && storedLinesTotal === expense.amountCents : true);
-  const linesTotal = review.summary.linesTotalCents;
   const hasLines = review.lines.length > 0;
-  // Estado ajustado durante el render (sin efecto): solo cambia cuando la suma deja de coincidir.
-  const followedText = followLines && review.dirty && hasLines && linesTotal > 0 && linesTotal <= MAX_AMOUNT_CENTS ? formatAmountInput(linesTotal, decimal) : null;
-  if (followedText !== null && followedText !== amountText) setAmountText(followedText);
+  // Campos del gasto; mientras haya líneas y el usuario no fije otro importe, el importe es su
+  // suma (RF-GAS-25 CA2).
+  const draftFields = useExpenseDraft(
+    () => ({
+      description: expense?.description ?? "",
+      amountText: expense ? formatAmountInput(expense.amountCents, decimal) : "",
+      date: expense?.date ?? today,
+      categoryId: expense?.categoryId ?? data.categories.find((category) => category.key === DEFAULT_CATEGORY_KEY)?.id ?? data.categories[0]?.id ?? "",
+      paidByMemberId: expense?.paidByMemberId ?? household.member.id,
+      notes: expense?.notes ?? "",
+      tagIds: expense?.tags.map((tag) => tag.id) ?? [],
+    }),
+    { followLines: followsLinesAtStart(expense), lines: { count: review.lines.length, totalCents: review.summary.linesTotalCents, dirty: review.dirty }, decimalSeparator: decimal },
+  );
+  const { fields, set } = draftFields;
 
   const active = data.members.filter((member) => member.status === "ACTIVE");
   // Pueden participar los miembros activos y quienes ya tenían parte (aunque hayan salido).
@@ -179,8 +190,8 @@ function LoadedForm({ household, expense, onSaved, onCancel, data, storedScan = 
   const allowedMembers = data.members.filter((member) => allowed.includes(member.id));
   const payers = data.members.filter((member) => member.status === "ACTIVE" || member.id === expense?.paidByMemberId);
 
-  const parsed = amountText.trim() === "" ? null : parseAmount(amountText);
-  const amountCents = parsed !== null && parsed > 0 && parsed <= MAX_AMOUNT_CENTS ? parsed : null;
+  const personal = household.type === "PERSONAL";
+  const amountCents = checkExpenseDraft(fields, { today, split: null }).amountCents;
   const initialDraft = useMemo<SplitDraft>(
     () => (expense ? draftFromSplits(expense.splitStrategy, expense.splits, decimal, (expense.receiptLines?.length ?? 0) > 0) : defaultDraft(data.defaultStrategy, data.profiles)),
     [expense, decimal, data.defaultStrategy, data.profiles],
@@ -193,7 +204,7 @@ function LoadedForm({ household, expense, onSaved, onCancel, data, storedScan = 
   // Sin tocar el reparto de un gasto guardado, la vista previa es la que hará el servidor al
   // reaplicar la estrategia con el importe nuevo.
   let parts: SplitPart[] | null = preview.parts;
-  let splitError = preview.error;
+  let splitError: string | null = preview.error;
   if (expense && !splitTouched && amountCents !== null) {
     try {
       const activeIds = new Set(active.map((member) => member.id));
@@ -217,52 +228,61 @@ function LoadedForm({ household, expense, onSaved, onCancel, data, storedScan = 
   const participants = allowedMembers.filter((member) => participantIds.includes(member.id));
   const strategies: InputSplitStrategy[] = hasLines || draft.strategy === "ITEMIZED" ? [...SUPPORTED_SPLIT_STRATEGIES, "ITEMIZED"] : [...SUPPORTED_SPLIT_STRATEGIES];
   const linesValid = review.summary.inputs !== null;
-  const canSubmit = description.trim().length > 0 && amountCents !== null && categoryId !== "" && splitError === null && linesValid && !scanner.busy && !mutation.isPending;
+  // Qué reparto se envía, con las mismas reglas que la aplicación: en el hogar personal, ninguno
+  // (el gasto es entero de su dueño, RF-GAS-03); en una edición, solo si se ha tocado (si no, el
+  // servidor reaplica la estrategia guardada, RF-GAS-17). Además, un alta recurrente cuyo reparto
+  // no se ha personalizado va sin lista, para que cada ocurrencia se reparta entre quienes toque
+  // ese día (RF-GAS-51 CA6; la aplicación no crea series).
+  const everyone = !expense && recurrence !== "none" && recurrence !== "keep" && !splitEdited;
+  const sendsSplit = !personal && splitTouched && !everyone;
+  const check = checkExpenseDraft(fields, {
+    today,
+    split: sendsSplit ? preview : null,
+    ...(personal ? {} : { lines: review.summary.itemized, participantIds }),
+  });
+  // Lo que el dominio no admite del reparto (sin importe, el problema es el importe).
+  if (splitError === null && check.problems.split) splitError = check.problems.split;
+  const canSubmit = check.valid && splitError === null && linesValid && !scanner.busy && !mutation.isPending;
+  const noCategories = data.categories.length === 0;
+  const conflict = mutation.isError && errorCode(mutation.error) === "EXPENSE_CONFLICT";
 
-  /** «Usar estos datos» (RF-GAS-24 CA2): importe, líneas, categoría sugerida, fecha y, si estaba vacía, la descripción. */
+  /** «Usar estos datos» (RF-GAS-24 CA2): importe propuesto (RF-GAS-25 CA2), líneas, categoría sugerida, fecha y, si estaba vacía, la descripción. */
   function applyScan(scan: ReceiptScan): void {
     review.replace(scan.lines);
     setReceiptAttachmentId(scan.attachmentId);
     setScanId(scan.id);
-    const total = scan.totalCents > 0 ? scan.totalCents : scan.linesTotalCents;
-    if (total > 0 && total <= MAX_AMOUNT_CENTS) setAmountText(formatAmountInput(total, decimal));
-    setFollowLines(scan.mismatchCents === 0);
-    if (scan.date) setDate(scan.date);
-    if (scan.suggestedCategoryId && data.categories.some((category) => category.id === scan.suggestedCategoryId)) {
-      setCategoryId(scan.suggestedCategoryId);
-      setAutoCategory(true);
-    }
-    if (description.trim() === "" && scan.store) setDescription(scan.store.slice(0, 200));
+    if (draftFields.applyScan(scan, data.categories.map((category) => category.id)).autoCategory) setAutoCategory(true);
     // El desglose se abre en modo «Por líneas» (apartado 6.2); en el hogar personal no hay reparto.
-    if (household.type !== "PERSONAL" && scan.lines.length > 0) {
+    if (!personal && scan.lines.length > 0) {
       touch();
       editor.setStrategy("ITEMIZED");
     }
   }
 
-  /** Lo que se envía del ticket: solo lo que ha cambiado; en un alta, lo que haya. */
-  function receiptInput() {
-    const lines = review.summary.inputs ?? [];
-    const receipt = {
-      ...(receiptAttachmentId !== (expense?.receiptAttachmentId ?? null) ? { attachmentId: receiptAttachmentId } : {}),
-      ...(scanId ? { scanId } : {}),
-      ...(review.dirty && (expense || lines.length > 0) ? { lines: lines.map((line) => ({ ...line, assigneeMemberIds: [...(line.assigneeMemberIds ?? [])] })) } : {}),
-    };
-    return Object.keys(receipt).length > 0 ? { receipt } : {};
-  }
-
   function submit(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
     if (!canSubmit || amountCents === null) return;
-    const common = { description: description.trim(), amountCents, date, categoryId, paidByMemberId: paidBy, notes: notes.trim() || null, tagIds, ...receiptInput() };
+    const split = sendsSplit ? preview.input : null;
+    // Lo que se envía del ticket: solo lo que ha cambiado; en un alta, lo que haya (RF-GAS-32).
+    const receipt = receiptSubmission({
+      editing: expense !== undefined,
+      attachmentId: receiptAttachmentId,
+      initialAttachmentId: expense?.receiptAttachmentId ?? null,
+      scanId,
+      lines: review.summary.inputs,
+      dirty: review.dirty,
+    });
+    const extra = receipt ? { receipt } : {};
     const rule = recurrence !== "none" && recurrence !== "keep" ? { recurrence: { unit: recurrence } } : {};
     if (expense) {
       // Solo se envía la recurrencia si cambia: `null` termina la serie viva.
       const change = liveSeries ? (recurrence === "none" ? { recurrence: null } : {}) : rule;
-      update.mutate({ householdId: household.id, expenseId: expense.id, ...common, ...change, ...(loadedAt ? { expectedUpdatedAt: loadedAt } : {}), ...(splitTouched && preview.input ? { split: apiSplit(preview.input) } : {}) }, { onSuccess: onSaved });
-    } else if (preview.input) {
-      const everyone = recurrence !== "none" && !splitEdited;
-      create.mutate({ householdId: household.id, id: clientId, ...common, ...rule, ...(everyone ? {} : { split: apiSplit(preview.input) }) }, { onSuccess: onSaved });
+      update.mutate(
+        { householdId: household.id, expenseId: expense.id, ...expenseUpdateInput(fields, { amountCents, split, expectedUpdatedAt: expense.updatedAt }), ...extra, ...change },
+        { onSuccess: onSaved },
+      );
+    } else {
+      create.mutate({ householdId: household.id, ...expenseCreateInput(fields, { id: clientId, amountCents, split }), ...extra, ...rule }, { onSuccess: onSaved });
     }
   }
 
@@ -273,7 +293,7 @@ function LoadedForm({ household, expense, onSaved, onCancel, data, storedScan = 
       { householdId: household.id, name },
       {
         onSuccess: (tag) => {
-          setTagIds((current) => [...current, tag.id]);
+          draftFields.update((current) => ({ tagIds: [...current.tagIds, tag.id] }));
           setNewTag("");
         },
       },
@@ -295,26 +315,32 @@ function LoadedForm({ household, expense, onSaved, onCancel, data, storedScan = 
   return (
     <form className="flex flex-col gap-4" onSubmit={submit} data-testid="expense-form" noValidate>
       <Card>
-        <TextField label={t("expenses.form.description")} value={description} onChange={(event) => setDescription(event.target.value)} required maxLength={200} autoComplete="off" />
+        <TextField label={t("expenses.form.description")} value={fields.description} onChange={(event) => set("description", event.target.value)} required maxLength={DESCRIPTION_MAX} autoComplete="off" />
         <TextField
           label={t("expenses.form.amount", { currency: data.currency })}
-          value={amountText}
-          onChange={(event) => {
-            // El usuario fija el importe: deja de seguir a la suma de líneas (RF-GAS-27).
-            setFollowLines(false);
-            setAmountText(event.target.value);
-          }}
+          value={fields.amountText}
+          // El usuario fija el importe: deja de seguir a la suma de líneas (RF-GAS-27).
+          onChange={(event) => draftFields.typeAmount(event.target.value)}
           inputMode="decimal"
           required
           autoComplete="off"
           placeholder={`0${decimal}00`}
-          {...(amountText.trim() !== "" && amountCents === null ? { hint: t("expenses.form.amountInvalid"), "aria-invalid": true } : {})}
+          {...(fields.amountText.trim() !== "" && amountCents === null ? { hint: t("expenses.form.amountInvalid"), "aria-invalid": true } : {})}
         />
-        <TextField label={t("expenses.form.date")} type="date" value={date} max={addToPlainDate(today, { days: MAX_FUTURE_DAYS })} onChange={(event) => setDate(event.target.value || today)} required />
+        {/* Una fecha a más de un día en el futuro no se puede guardar (RF-GAS-01 CA3): el campo lo dice. */}
+        <TextField
+          label={t("expenses.form.date")}
+          type="date"
+          value={fields.date}
+          max={latestExpenseDate(today)}
+          onChange={(event) => set("date", event.target.value || today)}
+          required
+          {...(check.problems.date ? { hint: t(`expenses.errors.${check.problems.date}`), "aria-invalid": true } : {})}
+        />
         <SelectField
           label={t("expenses.form.paidBy")}
-          value={paidBy}
-          onChange={(event) => setPaidBy(event.target.value)}
+          value={fields.paidByMemberId}
+          onChange={(event) => set("paidByMemberId", event.target.value)}
           options={payers.map((member) => ({ value: member.id, label: member.isSelf ? `${member.displayName} (${t("core.member.you")})` : member.displayName }))}
         />
       </Card>
@@ -337,10 +363,7 @@ function LoadedForm({ household, expense, onSaved, onCancel, data, storedScan = 
         storedScanId={storedScan?.id ?? null}
         amountCents={amountCents}
         itemized={expense && !splitTouched ? expense.splitStrategy === "ITEMIZED" : draft.strategy === "ITEMIZED"}
-        onUseLinesTotal={() => {
-          setFollowLines(true);
-          setAmountText(formatAmountInput(linesTotal, decimal));
-        }}
+        onUseLinesTotal={draftFields.followLinesTotal}
       />
 
       <Card title={t("expenses.form.category")}>
@@ -349,19 +372,25 @@ function LoadedForm({ household, expense, onSaved, onCancel, data, storedScan = 
             {t("expenses.receipt.auto")}
           </p>
         ) : null}
+        {/* Sin categorías no se puede guardar (RF-GAS-01): se dice por qué, en vez de solo desactivar el botón. */}
+        {noCategories ? (
+          <p className="text-sm text-danger" data-testid="expense-no-categories">
+            {t("expenses.form.noCategories")}
+          </p>
+        ) : null}
         <fieldset aria-label={t("expenses.form.category")} className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4" data-testid="category-picker">
           {data.categories.map((category) => (
             <button
               key={category.id}
               type="button"
-              aria-pressed={category.id === categoryId}
+              aria-pressed={category.id === fields.categoryId}
               onClick={() => {
                 setAutoCategory(false);
-                setCategoryId(category.id);
+                set("categoryId", category.id);
               }}
               className={cn(
                 "flex min-h-11 items-center gap-2 rounded-card border border-border px-3 text-left text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
-                category.id === categoryId ? "border-primary bg-background font-medium" : "hover:bg-background",
+                category.id === fields.categoryId ? "border-primary bg-background font-medium" : "hover:bg-background",
               )}
             >
               <span aria-hidden="true">{category.emoji}</span>
@@ -464,8 +493,11 @@ function LoadedForm({ household, expense, onSaved, onCancel, data, storedScan = 
                   <input
                     type="checkbox"
                     className="size-4 accent-primary"
-                    checked={tagIds.includes(tag.id)}
-                    onChange={(event) => setTagIds((current) => (event.target.checked ? [...current, tag.id] : current.filter((id) => id !== tag.id)))}
+                    checked={fields.tagIds.includes(tag.id)}
+                    onChange={(event) => {
+                      const checked = event.target.checked;
+                      draftFields.update((current) => ({ tagIds: checked ? [...current.tagIds, tag.id] : current.tagIds.filter((id) => id !== tag.id) }));
+                    }}
                   />
                   <ColorDot color={tag.color} />
                   {tag.name}
@@ -507,18 +539,26 @@ function LoadedForm({ household, expense, onSaved, onCancel, data, storedScan = 
           <textarea
             id="expense-notes"
             rows={3}
-            maxLength={2000}
-            value={notes}
-            onChange={(event) => setNotes(event.target.value)}
+            maxLength={NOTES_MAX}
+            value={fields.notes}
+            onChange={(event) => set("notes", event.target.value)}
             className="w-full rounded-card border border-border bg-background px-3 py-2 text-base text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
           />
         </div>
       </Card>
 
       {mutation.isError ? (
-        <p role="alert" className="text-sm text-danger" data-testid="expense-form-error">
-          {errorText(mutation.error) ?? t("core.server.unreachable")}
-        </p>
+        <div className="flex flex-col items-end gap-2">
+          <p role="alert" className="text-sm text-danger" data-testid="expense-form-error">
+            {errorText(mutation.error) ?? t("core.server.unreachable")}
+          </p>
+          {/* Otra persona cambió el gasto: reintentar repetiría el 409; hay que volver a cargarlo (RF-GAS-04 CA5). */}
+          {conflict && onReload ? (
+            <Button variant="secondary" onClick={onReload} data-testid="expense-reload">
+              {t("expenses.form.reload")}
+            </Button>
+          ) : null}
+        </div>
       ) : null}
       <div className="flex flex-wrap justify-end gap-3">
         <Button variant="secondary" onClick={onCancel} disabled={mutation.isPending}>

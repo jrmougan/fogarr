@@ -217,6 +217,8 @@
     },
     "form": {
       "newTitle": "Nuevo gasto",
+      "reload": "Volver a cargar",
+      "noCategories": "Este hogar no tiene categorías y un gasto necesita una. Crea alguna en «Categorías» para poder guardarlo.",
       "editTitle": "Editar gasto",
       "description": "Descripción",
       "amount": "Importe ({currency})",

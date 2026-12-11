@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { amountFromText, checkExpenseDraft, expenseCreateInput, expenseUpdateInput, type ExpenseDraftFields } from "./expense-draft";
+import { amountFromText, checkExpenseDraft, expenseCreateInput, expenseUpdateInput, fieldsFromScan, type ExpenseDraftFields } from "./expense-draft";
 import { previewSplit } from "./split-draft";
 import { MAX_AMOUNT_CENTS } from "./splits";
 
@@ -80,5 +80,30 @@ describe("borrador de un gasto", () => {
     expect(update).toMatchObject({ notes: "con pan", expectedUpdatedAt: "2026-12-10T10:00:00.000Z" });
     expect(update).not.toHaveProperty("split");
     expect(update).not.toHaveProperty("id");
+  });
+});
+
+describe("«Usar estos datos» sobre el borrador", () => {
+  const scan = {
+    totalCents: 1500,
+    linesTotalCents: 1425,
+    lines: [{ description: "ANCHOAS", quantity: "1", unitPriceCents: 1425, totalCents: 1425 }],
+    date: "2026-12-07",
+    suggestedCategoryId: "cat-food",
+    store: "ULTRAMARINOS PACA",
+  };
+  const empty: ExpenseDraftFields = { ...fields, description: "", amountText: "" };
+
+  it("RF-GAS-24 CA2, RF-GAS-25 CA2: pone el total impreso, la fecha, la categoría del hogar y, si estaba vacía, la descripción", () => {
+    const change = fieldsFromScan(empty, scan, { categoryIds: ["cat", "cat-food"] });
+    expect(change.fields).toMatchObject({ amountText: "15,00", date: "2026-12-07", categoryId: "cat-food", description: "ULTRAMARINOS PACA", paidByMemberId: "a", tagIds: ["t1"] });
+    expect(change).toMatchObject({ followLines: false, autoCategory: true });
+    expect(fieldsFromScan(empty, scan, { categoryIds: ["cat"], decimalSeparator: "." }).fields.amountText).toBe("15.00");
+  });
+
+  it("RF-GAS-24 CA2: no pisa la descripción tecleada, ignora una categoría ajena y deja lo que la lectura no trae", () => {
+    const change = fieldsFromScan(fields, { ...scan, totalCents: 0, linesTotalCents: 0, lines: [], date: null, suggestedCategoryId: "cat-otro-hogar", store: null }, { categoryIds: ["cat"] });
+    expect(change.fields).toEqual(fields);
+    expect(change).toMatchObject({ followLines: false, autoCategory: false });
   });
 });
