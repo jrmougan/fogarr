@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { amountFollowingLines, assignLines, blankLine, followsLinesAtStart, proposedAmountFromScan, receiptSubmission, formatSignedAmount, keepAssignees, lineDraftOf, lineToInput, parseQuantityInput, parseSignedAmount, summarizeDraft, toggleAssignee, withLineField } from "./receipt-draft";
+import { amountFollowingLines, assignLines, blankLine, followsLinesAtStart, itemizesAfterAssigning, proposedAmountFromScan, receiptSubmission, formatSignedAmount, keepAssignees, lineDraftOf, lineToInput, parseQuantityInput, parseSignedAmount, summarizeDraft, toggleAssignee, withLineField } from "./receipt-draft";
 import { MAX_AMOUNT_CENTS } from "./splits";
 
 const draft = (overrides: Partial<ReturnType<typeof blankLine>> = {}) => ({ ...blankLine("k1"), description: "LECHE", quantity: "1", unitPrice: "1,20", total: "1,20", ...overrides });
@@ -73,6 +73,13 @@ describe("RF-GAS-26 (CA5): asignación de líneas a personas", () => {
   it("selección múltiple: «Solo yo», «Todos» y «Asignar a…» cambian de una vez las filas elegidas", () => {
     expect(assignLines(lines, ["k1", "k3"], ["m1"]).map((line) => line.assignees)).toEqual([["m1"], [], ["m1"]]);
     expect(assignLines(lines, ["k3"], []).map((line) => line.assignees)).toEqual([[], [], []]);
+  });
+
+  it("RF-GAS-26 CA7: asignar alguna línea a alguien pasa el reparto a «Por líneas»; todo «Común» no cambia nada", () => {
+    for (const strategy of ["EQUAL", "CUSTOM", "PERCENT", "SHARES", "EXCLUSIVE"] as const) expect(itemizesAfterAssigning(strategy, lines)).toBe(true);
+    expect(itemizesAfterAssigning("ITEMIZED", lines)).toBe(false);
+    expect(itemizesAfterAssigning("EQUAL", assignLines(lines, ["k3"], []))).toBe(false);
+    expect(itemizesAfterAssigning("EQUAL", [])).toBe(false);
   });
 
   it("quien deja de participar en el gasto sale de las líneas (CA4: nunca se asigna a quien no participa)", () => {

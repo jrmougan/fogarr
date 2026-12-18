@@ -230,12 +230,21 @@ export interface ReceiptReview {
   keepParticipants(participants: readonly string[]): void;
 }
 
+export interface ReceiptReviewOptions {
+  /**
+   * Se llama después de que la persona asigne líneas a mano (tocar a alguien en una línea,
+   * «Solo yo», «Todos» o «Asignar a…»), con el desglose que resulta. El formulario lo usa para
+   * pasar el reparto a «Por líneas» (RF-GAS-26 CA7, `itemizesAfterAssigning`).
+   */
+  onAssigned?: (lines: LineDraft[]) => void;
+}
+
 /**
  * Del resultado del escaneo (o de las líneas guardadas) al desglose: edición de líneas,
  * asignación a personas, selección múltiple y suma de líneas (RF-GAS-24 a RF-GAS-27,
  * RF-GAS-32). Las reglas son las funciones puras de `domain/receipt-draft`.
  */
-export function useReceiptReview(initial: readonly StoredLine[], decimalSeparator = ","): ReceiptReview {
+export function useReceiptReview(initial: readonly StoredLine[], decimalSeparator = ",", options: ReceiptReviewOptions = {}): ReceiptReview {
   const counter = useRef(0);
   const nextKey = useCallback(() => `l${(counter.current += 1)}`, []);
   // Las claves iniciales salen del índice; las de las filas nuevas, del contador (solo en manejadores).
@@ -269,13 +278,17 @@ export function useReceiptReview(initial: readonly StoredLine[], decimalSeparato
       setSelected([]);
       change(() => stored.map((line) => lineDraftOf(line, nextKey(), decimalSeparator)));
     },
-    toggleAssignee: (key, memberId) => change((current) => toggleAssignee(current, key, memberId)),
+    toggleAssignee: (key, memberId) => {
+      change((current) => toggleAssignee(current, key, memberId));
+      options.onAssigned?.(toggleAssignee(lines, key, memberId));
+    },
     toggleSelected: (key) => setSelected((current) => (current.includes(key) ? current.filter((item) => item !== key) : [...current, key])),
     selectAll: (all) => setSelected(all ? lines.map((line) => line.key) : []),
     assignSelected: (memberIds) => {
       const keys = selected;
       setSelected([]);
       change((current) => assignLines(current, keys, memberIds));
+      options.onAssigned?.(assignLines(lines, keys, memberIds));
     },
     keepParticipants: (participants) =>
       setLines((current) => {

@@ -13,7 +13,7 @@ import { useSplitEditor } from "@fogarr/module-expenses/client/use-split-editor"
 import { DEFAULT_CATEGORY_KEY, TAG_NAME_MAX } from "@fogarr/module-expenses/domain/categories";
 import { checkExpenseDraft, expenseCreateInput, expenseUpdateInput } from "@fogarr/module-expenses/domain/expense-draft";
 import { recalculateExpenseSplit } from "@fogarr/module-expenses/domain/receipt";
-import { followsLinesAtStart, receiptSubmission } from "@fogarr/module-expenses/domain/receipt-draft";
+import { followsLinesAtStart, itemizesAfterAssigning, receiptSubmission } from "@fogarr/module-expenses/domain/receipt-draft";
 import { accountlessHint, defaultDraft, draftFromSplits, formatAmountInput, type SplitDraft } from "@fogarr/module-expenses/domain/split-draft";
 import { SplitError, type SplitPart } from "@fogarr/module-expenses/domain/splits";
 import { SUPPORTED_SPLIT_STRATEGIES, type Expense, type InputSplitStrategy, type ReceiptScan } from "@fogarr/module-expenses/domain/types";
@@ -90,7 +90,16 @@ export function ExpenseForm({ householdId, data, expense: openedExpense, online,
   // Ticket (apartado 6.2): foto, lectura por OCR y desglose. Lo leído es una propuesta: no
   // toca el formulario hasta «Usar estos datos».
   const scanner = useReceiptScan(householdId);
-  const review = useReceiptReview(expense?.receiptLines ?? [], decimal);
+  // Asignar una línea a alguien pasa el reparto a «Por líneas» (RF-GAS-26 CA7): con otra
+  // estrategia la asignación no cambiaría ninguna parte. Se llama desde un manejador, cuando
+  // `editor` y `touch` ya existen.
+  const review = useReceiptReview(expense?.receiptLines ?? [], decimal, {
+    onAssigned: (lines) => {
+      if (personal || !itemizesAfterAssigning(editor.draft.strategy, lines)) return;
+      touch();
+      editor.setStrategy("ITEMIZED");
+    },
+  });
   const initialAttachmentId = expense?.receiptAttachmentId ?? null;
   /** Ticket ya guardado que el gasto conserva (se quita con «Quitar la foto»). */
   const [savedAttachmentId, setSavedAttachmentId] = useState<string | null>(initialAttachmentId);

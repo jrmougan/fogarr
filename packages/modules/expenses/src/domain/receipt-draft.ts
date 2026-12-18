@@ -5,7 +5,7 @@
 import { toCents } from "@fogarr/core/lib/money";
 import { formatQuantity, LINE_DESCRIPTION_MAX, lineTotalCents, MAX_RECEIPT_LINES, parseQuantity, type ItemizedLine, type ReceiptLineInput } from "./receipt";
 import { MAX_AMOUNT_CENTS } from "./splits";
-import type { ReceiptInput, ReceiptScan } from "./types";
+import type { InputSplitStrategy, ReceiptInput, ReceiptScan } from "./types";
 
 /** Una línea mientras se edita: todo es texto, tal como se teclea. */
 export interface LineDraft {
@@ -141,6 +141,16 @@ export function toggleAssignee(lines: readonly LineDraft[], key: string, memberI
 export function assignLines(lines: readonly LineDraft[], keys: readonly string[], memberIds: readonly string[]): LineDraft[] {
   const selected = new Set(keys);
   return lines.map((line) => (selected.has(line.key) ? { ...line, assignees: [...memberIds] } : line));
+}
+
+/**
+ * Tras asignar líneas a mano, ¿pasa el reparto a «Por líneas»? (RF-GAS-26 CA7). Solo si alguna
+ * línea queda asignada a alguien y el reparto aún no es `ITEMIZED`: asignar líneas con otra
+ * estrategia no cambia ninguna parte, así que el formulario elige la que sí las usa. Dejar
+ * todas las líneas en «Común» no cambia nada.
+ */
+export function itemizesAfterAssigning(strategy: InputSplitStrategy, lines: readonly LineDraft[]): boolean {
+  return strategy !== "ITEMIZED" && lines.some((line) => line.assignees.length > 0);
 }
 
 /** Quita de todas las filas a quien ya no participa en el gasto (RF-GAS-26 CA4). */
