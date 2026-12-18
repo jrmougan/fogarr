@@ -49,7 +49,7 @@ la fila de forma explícita.
 - Restaurar el gasto borrado tal como era: lo que vuelve es la fila del extracto (decisión 2).
 - Corregir la numeración `|n` de las filas idénticas (D11 del análisis): se documenta.
 
-## Decisiones PENDIENTES DE CONFIRMAR
+## Decisiones conservadoras (confirmadas el 2026-12-18)
 
 1. Las filas «Borrado antes» salen desmarcadas y «Marcar todas» no las incluye: solo entran
    marcándolas una a una. Alternativa: marcarlas por defecto con un aviso.

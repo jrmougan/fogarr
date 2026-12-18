@@ -64,7 +64,7 @@ siendo cosa de la web. Este cambio implementa la pantalla y ajusta §6 para que 
 - `pnpm check` y `pnpm build` en verde.
 - No se ha abierto en ningún simulador.
 
-## Decisiones pendientes de confirmar
+## Decisiones conservadoras (confirmadas el 2026-12-18)
 
 1. «Cambiar en la web» solo se muestra a quien tiene `expenses.budget.manage` y el hogar está
    `ACTIVE`; el resto ve la pantalla sin la nota.

@@ -55,7 +55,7 @@ de los cálculos.
    nombre que usan `PERCENT` y `SHARES`; añadir otra duplicaría el dato.
 2. **Sembrar lo tecleado en el primer recálculo de un gasto antiguo** en lugar de dejarlo nulo
    para siempre: el importe que resulta es idéntico al de antes y a partir de ahí se cumple la
-   identidad. PENDIENTE DE CONFIRMAR (alternativa: no escribir `inputValue` en los antiguos).
+   identidad. Confirmada el 2026-12-18 (alternativa descartada: no escribir `inputValue` en los antiguos).
 3. **Al reabrir el editor de un `CUSTOM` reescalado se muestran las partes actuales**, no lo
    tecleado (que puede sumar otro importe y bloquearía «Guardar»).
 

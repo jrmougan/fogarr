@@ -46,7 +46,7 @@ no cambia).
 - Recalcular partes: la migración sigue sin tocar ningún importe; solo cambia la etiqueta.
 - Contrastar con datos reales cuántos gastos pasan a `CUSTOM`: lo dirá el ensayo (`--dry-run`).
 
-## Decisiones conservadoras PENDIENTES DE CONFIRMAR
+## Decisiones conservadoras (confirmadas el 2026-12-18)
 
 1. Un `ITEMIZED` que no cuadra pasa a `CUSTOM` aunque sus partes coincidan con un reparto a
    partes iguales (no se aplican las reglas 3 a 5): es lo que dice D4 y conserva el desglose

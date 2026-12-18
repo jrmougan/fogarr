@@ -315,7 +315,7 @@ Destino: `02-gastos.md` §4.2. En killbill cada fila es un periodo concreto (un 
 Reglas:
 
 1. **Histórico**: cada fila mensual se convierte en una regla de un mes exacto. Así un mes pasado muestra en fogarr el mismo límite que mostraba en killbill, y los meses en que no se fijó presupuesto siguen sin él.
-2. **Regla vigente** (propuesta de la pregunta 8 de `02-gastos.md`, pendiente de confirmación del usuario): para cada par (hogar, categoría), si la fila más reciente corresponde al **mes civil de la migración o al anterior**, se migra con `validTo = NULL` y pasa a ser la regla indefinida. Si es más antigua, queda cerrada como el resto: ese presupuesto ya no se estaba usando.
+2. **Regla vigente** (propuesta de la pregunta 8 de `02-gastos.md`, confirmada el 2026-12-18): para cada par (hogar, categoría), si la fila más reciente corresponde al **mes civil de la migración o al anterior**, se migra con `validTo = NULL` y pasa a ser la regla indefinida. Si es más antigua, queda cerrada como el resto: ese presupuesto ya no se estaba usando.
 3. **Colisiones**: dos filas que acaben con el mismo `(householdId, categoryId, validFrom)` (posible tras un clon de categoría o una violación del XOR): se conserva la de `updatedAt` más reciente y la otra se omite con `A-BUDGET-SKIPPED`. Con la regla 1 no hay solapes entre reglas de una categoría.
 4. Un presupuesto de un espacio `EPHEMERAL` de origen se migra como los demás: su hogar de destino es `GROUP` (4.1), que sí admite presupuestos. Queda de solo lectura, porque el hogar se migra archivado.
 
@@ -474,7 +474,7 @@ fogarr import-killbill \
 
 Códigos de salida: `0` correcto · `1` anomalías bloqueantes en el control previo (nada escrito) · `2` verificación fallida (transacción revertida) · `3` error de configuración o de conexión · `4` base de datos importada pero fase de ficheros incompleta (relanzar).
 
-Conexión: la cadena `mysql://` admite las opciones de `mysql2` como parámetros (`?ssl=…`). Un MySQL 8 con `caching_sha2_password` y sin TLS exige `?allowPublicKeyRetrieval=true`; la herramienta no lo activa por su cuenta. Para un MySQL temporal de ensayo en la misma máquina es aceptable; contra cualquier otro, se usa TLS (*pendiente de confirmar* por el mantenedor). La cadena nunca se registra: los mensajes de error se depuran de la cadena, de la clave y de cualquier URL `mysql://` o `postgres://`.
+Conexión: la cadena `mysql://` admite las opciones de `mysql2` como parámetros (`?ssl=…`). Un MySQL 8 con `caching_sha2_password` y sin TLS exige `?allowPublicKeyRetrieval=true`; la herramienta no lo activa por su cuenta. Para un MySQL temporal de ensayo en la misma máquina es aceptable; contra cualquier otro, se usa TLS (confirmado por el mantenedor el 2026-12-18). La cadena nunca se registra: los mensajes de error se depuran de la cadena, de la clave y de cualquier URL `mysql://` o `postgres://`.
 
 Requisitos previos: fogarr instalado con las migraciones y las semillas aplicadas (categorías de sistema) y el servidor **sin tráfico de usuarios**: ni sesiones web, ni agentes MCP, ni dispositivos móviles sincronizando (lo normal es que aún no haya ninguno emparejado; véase 8.3). El usuario de MySQL solo necesita `SELECT`.
 
@@ -714,7 +714,7 @@ Preguntas para el usuario:
 1. **Volumen real**: ¿cuántos espacios, usuarios, gastos y megabytes de `uploads` hay hoy? Un primer `--dry-run` lo responde; hasta entonces las cifras de este documento son estimaciones.
 2. **Espacios a migrar**: ¿todos, incluidos los archivados, o solo el de la pareja y los gastos personales? Por defecto se migra todo. *Resuelta para los efímeros (`0008`, punto 4):* se migran como hogares `GROUP` archivados (4.1).
 3. **Liquidaciones de importe 0** (puntos de control de «Archivar historial»). *Resuelta (`0008`, punto 5):* se descartan; **no se migran** ni existen en fogarr, y se listan en el informe (`A-SETTLEMENT-ZERO`). No cambian ningún saldo.
-4. **Presupuestos**: cada mes de killbill se migra como histórico y el último de cada categoría pasa a ser regla indefinida solo si es del mes de la migración o del anterior (4.10; pregunta 8 de `02-gastos.md`). ¿Vale?
+4. **Presupuestos**: cada mes de killbill se migra como histórico y el último de cada categoría pasa a ser regla indefinida solo si es del mes de la migración o del anterior (4.10; pregunta 8 de `02-gastos.md`). *Resuelta (2026-12-18):* así.
 5. **Dominio**: ¿fogarr hereda el dominio de killbill o estrena uno?
 6. **Fechas**: ¿todos los usuarios han usado killbill desde la zona horaria de Madrid? Si no, la fecha civil de algunos gastos podría desplazarse un día.
 7. **Imágenes originales**: ¿basta con conservarlas en la copia de killbill o deben guardarse sin recomprimir dentro de fogarr?

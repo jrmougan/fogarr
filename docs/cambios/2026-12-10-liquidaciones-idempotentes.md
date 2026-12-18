@@ -27,7 +27,7 @@ Un reintento de «Me han pagado» tras perder la respuesta creaba otra liquidaci
 - Edición de pagos en la aplicación (no existe; sigue en la web).
 - Marcar como leído o retirar el aviso anterior cuando llega «Pago corregido».
 
-## Decisiones conservadoras PENDIENTES DE CONFIRMAR
+## Decisiones conservadoras (confirmadas el 2026-12-18)
 
 1. Un reintento del alta con el mismo `id` sobre un pago ya **editado** (su contenido ya no coincide) responde 409 `CONFLICT`, no el pago editado. Si el usuario cambia el formulario tras un fallo y vuelve a enviarlo con el mismo `id`, también 409: se prefiere el conflicto visible a un segundo pago.
 2. Cualquier edición con cambios (también solo la nota o la fecha) vuelve a avisar al receptor, no solo un cambio de importe.

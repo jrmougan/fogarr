@@ -40,7 +40,7 @@ queda para más adelante.
 - Pintar `balanceByMember` en la actividad: ninguna interfaz muestra hoy `changes`.
 - Impedir la edición o pedir confirmación adicional: solo se avisa.
 
-## Decisiones PENDIENTES DE CONFIRMAR
+## Decisiones conservadoras (confirmadas el 2026-12-18)
 
 1. **Qué liquidación cuenta.** Una `CONFIRMED` en la que pague o cobre ALGUNO de los afectados
    (quien pagó o quien tiene parte en el gasto guardado), no solo una entre dos de ellos: un

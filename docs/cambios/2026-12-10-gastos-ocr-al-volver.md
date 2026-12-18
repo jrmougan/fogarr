@@ -53,7 +53,7 @@ cobertura se lea solo y se avise para revisarlo. Es el criterio de salida de la 
 - El ticket en cola SIN gasto (`receipts.scan` encolado) y «Editar» en «Pendientes».
 - Avisar a un administrador del OCR degradado (RF-GAS-60) y preferencias de aviso.
 
-## Decisiones pendientes de confirmar
+## Decisiones conservadoras (confirmadas el 2026-12-18)
 
 1. Solo se lee sola la foto sin leer hecha SIN conexión o cuyo envío no salió a la primera
    (la cola marca `waited` si una escritura falla de forma pasajera o espera detrás de otra:

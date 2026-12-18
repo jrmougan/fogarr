@@ -21,7 +21,7 @@ se usa de killbill: sin ella no hay nada que migrar ni que enseñar.
 - Se precisan en `docs/spec/02-gastos.md`: los borrados devuelven `{ id }`; `reassignTo` va
   en el cuerpo; `memberProfiles.list`; salida de `balances.get`; RF-GAS-01 CA6; RF-GAS-46 CA1.
 
-## Decisiones conservadoras, pendientes de confirmar
+## Decisiones conservadoras (confirmadas el 2026-12-18)
 
 Se aplica el valor por defecto de la especificación; cada una vive en un solo sitio.
 

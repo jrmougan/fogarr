@@ -31,7 +31,7 @@ Además, la regla «una línea solo se asigna a quien participa» (RF-GAS-26 CA4
 - Recalcular los gastos ya guardados: conservan sus partes. Solo cambian si se vuelven a calcular, al editar el importe o las líneas de un gasto `ITEMIZED` (RF-GAS-17).
 - El importador de killbill y los `ITEMIZED` migrados que no cuadran (B4, D4): van en su propio cambio.
 
-## Decisiones conservadoras PENDIENTES DE CONFIRMAR
+## Decisiones conservadoras (confirmadas el 2026-12-18)
 
 1. **Diferencia con un grupo negativo.** `allocate` no admite pesos negativos, así que un grupo que suma < 0 (un descuento asignado) no puede ser peso. En ese caso se mantiene la regla anterior: prorrateo entre participantes en proporción a su subtotal, y a partes iguales solo si algún subtotal es negativo o la suma de líneas es ≤ 0. Ejemplo (vector «descuento asignado y diferencia»): común 10,00 €, −1,20 € de m1 e importe 9,00 € → `[389, 511]`, no `[390, 510]`.
 2. **Orden de los grupos** para los empates de `allocate(diff, T)`: se comparan sus miembros uno a uno en orden canónico, y si uno contiene al otro va primero el más corto. Con grupos de una sola persona coincide con el orden de antes.

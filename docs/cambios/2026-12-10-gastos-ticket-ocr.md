@@ -33,7 +33,7 @@ Gastos reparte ya por importes, porcentajes y pesos, pero no por productos: la c
 
 Confirmadas por el mantenedor: la lectura es síncrona y se espera en pantalla; límites de 100 lecturas al día por hogar y 10 cada 5 minutos por usuario, configurables; la diferencia entre líneas e importe se prorratea.
 
-**Pendientes de confirmar** (se ha tomado la opción conservadora):
+**Confirmadas el 2026-12-18** (se tomó la opción conservadora):
 
 1. La cadena entera tiene un presupuesto de 55 s, por debajo de los 60 s de espera: un proveedor que empieza tarde recibe solo el tiempo que queda.
 2. Una lectura cancelada por el cliente no guarda nada, pero sí ha consumido cuota (llegó al proveedor).

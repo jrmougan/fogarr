@@ -19,7 +19,7 @@ Con gastos, saldos, liquidaciones y ticket hechos, a Gastos le faltan las dos co
 
 Confirmada por el mantenedor (pregunta 6): los presupuestos los gestiona cualquier `MEMBER`; las categorías, solo `ADMIN`.
 
-**Pendientes de confirmar** (se ha tomado la opción conservadora):
+**Confirmadas el 2026-12-18** (se tomó la opción conservadora):
 
 1. **Actor de los trabajos de hogar** ([`0012`](../decisiones/0012-trabajos-de-hogar.md)): `forEachHousehold` entrega un ámbito sin miembro ni permisos, con la base de datos acotada al hogar y actor `system`. No es un `HouseholdContext`.
 2. El gasto que crea el trabajo figura como registrado por quien creó la serie, y su actividad va a nombre del sistema.

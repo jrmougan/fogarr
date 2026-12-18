@@ -250,7 +250,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   `/h/{id}/settings`). El estado «Saldando cuentas» (`SETTLING`, API revisión 23;
   `docs/cambios/2026-12-10-hogar-saldando-cuentas.md`) lo fija y lo quita el `OWNER` en la zona
   de peligro de los ajustes de la WEB (la aplicación solo lo muestra); no crea liquidaciones
-  («cerrar para liquidar», RF-GAS-42, es v1) y tres decisiones están PENDIENTES DE CONFIRMAR en
+  («cerrar para liquidar», RF-GAS-42, es v1); sus decisiones están confirmadas en
   la propuesta. Faltan: transferir la propiedad, cambiar la moneda o el tipo, borrar un hogar, acceso por módulo,
   avatar y color de miembro, el correo de los miembros para `ADMIN`, los avisos al salir y
   los efectos de una baja sobre recordatorios y feeds (las claves de API limitadas al hogar
@@ -447,21 +447,21 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   lee con `openStreamForJob` del núcleo, la misma cuota que `receipts.scan`, guarda la lectura
   y avisa con `notifyFrom` SOLO a quien hizo la foto. `expense.pendingReceiptReview` (solo
   para esa persona) lleva a la revisión (`/expenses/{id}/review` en web y aplicación);
-  guardar con el `scanId` o `receipts.dismissReview` la cierran. Sin OCR, nada. Seis
-  decisiones PENDIENTES DE CONFIRMAR en la propuesta.
+  guardar con el `scanId` o `receipts.dismissReview` la cierran. Sin OCR, nada. Sus
+  decisiones están confirmadas en la propuesta.
   **Editar tras liquidar** (`docs/cambios/2026-12-10-gastos-editar-tras-liquidar.md`): editar o
   borrar un gasto anota en la actividad `changes.balanceByMember` (aportación al saldo de cada
   miembro, antes y después, por id y en céntimos) y el detalle trae `affectsSettledBalance`,
   con el que web y aplicación avisan de que cambiará un saldo ya liquidado. El asiento se sigue
   REEMPLAZANDO: el libro de solo inserción con asientos de ajuste queda para otra propuesta.
-  Cuatro decisiones PENDIENTES DE CONFIRMAR en la propuesta. Faltan:
+  Sus decisiones están confirmadas en la propuesta. Faltan:
   el consumo por miembro y los avisos de presupuesto (RF-GAS-50, v1),
   el aviso de salud del OCR (RF-GAS-30 CA2, v1),
   «cerrar para liquidar» (RF-GAS-42, v1), el push y el correo de los
   avisos y el resto de tipos de RF-GAS-60, las herramientas MCP, en la aplicación el ticket en cola SIN gasto
   y la cámara propia (apartado «Aplicación») y la migración desde killbill. `SETTLING` lo respetan los servicios de Gastos (corta los gastos
-  y deja saldar) y lo fija el `OWNER` desde los ajustes del hogar en la web. Las decisiones PENDIENTES DE CONFIRMAR
-  están en las cinco propuestas; cada una vive en un solo sitio (`domain/policy.ts`,
+  y deja saldar) y lo fija el `OWNER` desde los ajustes del hogar en la web. Las decisiones conservadoras
+  (confirmadas el 2026-12-18, salvo adelantar al MVP RF-GAS-40) están en las cinco propuestas; cada una vive en un solo sitio (`domain/policy.ts`,
   `domain/settlements.ts` o la tabla de permisos del descriptor).
   Importación, exportación y analítica (apartado 3.8) existen en el servidor y en la web
   (`/expenses/import`, `/expenses/export`, `/expenses/analytics` y el widget «Resumen del
@@ -482,7 +482,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   gastos o asientos a mano lo hace en una transacción (para simular un libro antiguo,
   `withTriggersDisabled`). No revisan las filas anteriores: `fogarr verify-ledger
   [--household <id>]` regenera el libro desde partes y liquidaciones, compara sin escribir y
-  sale con 1 si hay diferencias. Cuatro decisiones PENDIENTES DE CONFIRMAR en la propuesta.
+  sale con 1 si hay diferencias. Sus decisiones están confirmadas en la propuesta.
 - Row Level Security de PostgreSQL: **políticas escritas, sin exigirlas**
   (`docs/decisiones/0008-decisiones-de-alcance.md`; forma exacta en
   `docs/arquitectura/03-tenancy-y-seguridad.md`, apartado 4). Todas las tablas de hogar
@@ -602,7 +602,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   sellado e informe de núcleo, Gastos y Listas (`07` §8.7). Un gasto con líneas asignadas
   solo queda `ITEMIZED` si el reparto por líneas del dominio reproduce sus partes; si no,
   `CUSTOM` con `A-ITEMIZED-AS-CUSTOM` (`docs/cambios/2026-12-10-importador-itemized-e-ids.md`,
-  tres decisiones PENDIENTES DE CONFIRMAR); el id del adjunto de un ticket es `kb_` + 40 hex
+  tres decisiones confirmadas); el id del adjunto de un ticket es `kb_` + 40 hex
   (uno por fichero y hogar). La fase 6 copia los tickets tras el `COMMIT`
   (`docs/cambios/2026-12-11-importador-tickets.md`): `storeImportedImage` y
   `recordImportedAttachment` de `@/core/attachments` (la misma normalización que una subida,
@@ -611,8 +611,8 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   un error de disco o V-6 en rojo salen con código 4 y relanzar continúa. Ningún ticket REAL
   de killbill ha pasado todavía por ella. Faltan: los avatares con imagen,
   `lists_item_history` y la imagen `importer` publicada. Su prueba de integración necesita `FOGARR_TEST_KILLBILL_MYSQL_URL` (MySQL 8.0;
-  en local se salta con un aviso, en CI falla). Siete decisiones conservadoras PENDIENTES
-  DE CONFIRMAR (`0013`, apartado 2).
+  en local se salta con un aviso, en CI falla). Sus decisiones conservadoras están
+  confirmadas (`0013`, apartado 2), salvo las palabras clave de pasillos.
 - Imagen Docker: 279 MB (arm64), ya con Better Auth, `sharp` (sus binarios nativos y
   libvips son 19 MB) y pg-boss (4 MB); objetivo 350 MB, límite 450 MB. Memoria en reposo:
   108 MiB (arm64, con la cola en marcha; 123 MiB tras procesar una imagen). En amd64 falta

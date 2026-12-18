@@ -44,7 +44,7 @@ usuario. La especificación manda: se corrige la aplicación, no §6.
 - Pagos intercalados en la cronología de la aplicación (decisión 5 de esa propuesta).
 - Varias categorías o etiquetas a la vez (la web tampoco las ofrece; la API sí).
 
-## Decisiones pendientes de confirmar
+## Decisiones conservadoras (confirmadas el 2026-12-18)
 
 1. Con algún filtro puesto, las altas aún en la cola NO se pintan en la cronología (el servidor
    no las ha filtrado); se avisa con «Con filtros no se ven los gastos pendientes de enviar».

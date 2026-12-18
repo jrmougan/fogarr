@@ -28,7 +28,7 @@ Es la última porción de Gastos en la web: sin importar el extracto del banco h
 - La aplicación: las tres pantallas son «solo web»; su widget «Resumen del mes» sigue provisional.
 - Deshacer una importación (`RF-GAS-78`) y autocategorizar (`RF-GAS-74`).
 
-## Decisiones tomadas (pendientes de confirmar)
+## Decisiones conservadoras (confirmadas el 2026-12-18)
 
 1. **Analizador propio en `domain/`, sin `papaparse`** (la especificación lo nombraba): la entrada no es fiable y así los límites, las codificaciones y las pruebas son nuestros. `recharts` tampoco se usa: inyecta estilos en línea y los gráficos van sin `style`.
 2. **Límites del fichero**: 2 MiB, 10 000 filas, 50 columnas, 2000 caracteres por celda; 2000 filas por importación (este, de la especificación). Codificaciones: UTF-8 con o sin BOM, UTF-16 con BOM y Windows-1252.

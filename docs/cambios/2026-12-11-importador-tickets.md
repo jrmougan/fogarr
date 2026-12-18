@@ -57,7 +57,7 @@ informe de Gastos: RF-GAS-59 es MVP, CE-02 exige migrar las imágenes y el plan 
 - El ensayo con la copia real de killbill. Mide el volumen y el tiempo, y cierra RF-GAS-53
   CA4 (punto 13 del plan del informe, después de este cambio).
 
-## Decisiones PENDIENTES DE CONFIRMAR
+## Decisiones conservadoras (confirmadas el 2026-12-18)
 
 Ninguna impide fusionar. Cada una es la opción conservadora:
 
