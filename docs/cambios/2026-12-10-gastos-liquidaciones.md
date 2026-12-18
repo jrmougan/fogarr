@@ -46,7 +46,7 @@ Cada una vive en un solo sitio (`domain/settlements.ts` o `domain/policy.ts`), c
 - La cronología enseña solo pagos `PENDING` y `CONFIRMED`; el filtro de pagador se aplica al deudor.
 - Editar, cancelar y anular no avisan a nadie (quedan en la actividad).
 - Al anular, `resolvedBy` pasa a ser quien anula.
-- PENDIENTE DE CONFIRMAR: adelantar al MVP `RF-GAS-40`, `RF-GAS-04` CA5 y los tres avisos de `RF-GAS-60`.
+- Se adelantan al MVP `RF-GAS-40`, `RF-GAS-04` CA5 y los tres avisos de `RF-GAS-60` (pago declarado, confirmado y rechazado; el resto de `RF-GAS-60` sigue en v1). Confirmado el 2026-12-18.
 
 ## Tareas
 
