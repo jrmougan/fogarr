@@ -354,6 +354,25 @@ describe("formulario web de un gasto", () => {
     expect(screen.queryAllByTestId("receipt-line")).toHaveLength(0);
   });
 
+  it("RF-GAS-26 CA7: asignar a mano una línea a alguien pasa el reparto a «Por líneas»; después se puede volver a elegir otra estrategia", async () => {
+    const user = userEvent.setup();
+    await openForm();
+    await user.click(screen.getByRole("button", { name: "+ Línea" }));
+    await user.type(screen.getByLabelText("Total de la línea 1"), "10");
+    await user.click(screen.getByRole("button", { name: "+ Línea" }));
+    await user.type(screen.getByLabelText("Total de la línea 2"), "4");
+    expect(valueOf(screen.getByLabelText("Cómo se reparte"))).toBe("EQUAL");
+    await user.click(screen.getByRole("button", { name: "Asignar la línea 2 a Bea" }));
+    expect(valueOf(screen.getByLabelText("Cómo se reparte"))).toBe("ITEMIZED");
+    // Común 10,00 € entre Ana y Bea, y 4,00 € solo de Bea.
+    expect(partOf("Ana")).toMatch(/5,00/);
+    expect(partOf("Bea")).toMatch(/9,00/);
+    // Elegir otra estrategia a mano se respeta: la asignación ya hecha no la cambia.
+    fireEvent.change(screen.getByLabelText("Cómo se reparte"), { target: { value: "EQUAL" } });
+    expect(valueOf(screen.getByLabelText("Cómo se reparte"))).toBe("EQUAL");
+    expect(partOf("Ana")).toMatch(/7,00/);
+  });
+
   it("RF-GAS-26 CA4: quien deja de participar sale de las líneas que tenía asignadas", async () => {
     const user = userEvent.setup();
     await openForm({ storedScan: SCAN });

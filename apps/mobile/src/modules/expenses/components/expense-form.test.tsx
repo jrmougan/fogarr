@@ -247,6 +247,21 @@ describe("formulario de gasto (aplicación)", () => {
     });
   });
 
+  it("RF-GAS-26 CA7: asignar a mano líneas a alguien («Solo yo» incluido) pasa el reparto a «Por líneas»", async () => {
+    await render(<ExpenseForm householdId="h1" data={data} online onDone={() => undefined} />, { wrapper });
+    await fireEvent.press(screen.getByTestId("receipt-add-line"));
+    await fireEvent.changeText(screen.getByTestId("receipt-line-total-0"), "10");
+    await fireEvent.press(screen.getByTestId("receipt-add-line"));
+    await fireEvent.changeText(screen.getByTestId("receipt-line-total-1"), "4");
+    expect(screen.getByTestId("split-strategy-EQUAL")).toHaveProp("accessibilityState", expect.objectContaining({ selected: true }));
+    // «Solo yo» sobre la segunda línea: Ana paga sola los 4,00 € y el común se reparte.
+    await fireEvent.press(screen.getByTestId("receipt-select-1"));
+    await fireEvent.press(screen.getByTestId("receipt-bulk-me"));
+    expect(screen.getByTestId("split-strategy-ITEMIZED")).toHaveProp("accessibilityState", expect.objectContaining({ selected: true }));
+    expect(screen.getByTestId("split-part-m-ana")).toHaveTextContent(/9,00/);
+    expect(screen.getByTestId("split-part-m-bea")).toHaveTextContent(/5,00/);
+  });
+
   it("RF-GAS-75 CA2: sin conexión la foto se queda en el formulario, «Leer ticket» explica que necesita red y el alta encola la foto detrás del gasto", async () => {
     created.length = 0;
     mockStarted.length = 0;
