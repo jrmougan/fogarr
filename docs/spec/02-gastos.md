@@ -516,6 +516,7 @@ Catálogo de §5.6. Las herramientas llaman a los servicios del módulo, exigen 
 
 **RF-GAS-60 · Notificaciones · v1 · NUEVO**
 Mediante el servicio del núcleo: pago declarado (al receptor), pago confirmado o rechazado (al deudor), liquidaciones propuestas al cerrar el hogar, umbrales de presupuesto, serie que no pudo materializarse (pagador ya no es miembro), proveedor de OCR degradado.
+Los tres avisos de pagos (declarado, confirmado y rechazado), dentro de fogarr, se adelantaron al MVP con las liquidaciones (`docs/cambios/2026-12-10-gastos-liquidaciones.md`; confirmado el 2026-12-18); el resto del requisito sigue en v1.
 - CA1: los miembros sin cuenta no reciben nada; cada usuario puede silenciar cada tipo.
 - CA2: cada tipo llega por los canales del núcleo: dentro de fogarr (web y aplicación), push nativo a los dispositivos emparejados del destinatario y correo según preferencias. La web no tiene push de navegador. El texto del aviso push de cada tipo está en §8.4; con el contenido genérico por defecto no viajan nombres ni importes.
 - CA3: tocar el aviso abre la ruta de destino, la misma en web y en aplicación.

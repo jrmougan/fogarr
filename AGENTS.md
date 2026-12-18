@@ -461,7 +461,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   avisos y el resto de tipos de RF-GAS-60, las herramientas MCP, en la aplicación el ticket en cola SIN gasto
   y la cámara propia (apartado «Aplicación») y la migración desde killbill. `SETTLING` lo respetan los servicios de Gastos (corta los gastos
   y deja saldar) y lo fija el `OWNER` desde los ajustes del hogar en la web. Las decisiones conservadoras
-  (confirmadas el 2026-12-18, salvo adelantar al MVP RF-GAS-40) están en las cinco propuestas; cada una vive en un solo sitio (`domain/policy.ts`,
+  (confirmadas el 2026-12-18, también adelantar al MVP RF-GAS-40, RF-GAS-04 CA5 y los tres avisos de pagos de RF-GAS-60) están en las cinco propuestas; cada una vive en un solo sitio (`domain/policy.ts`,
   `domain/settlements.ts` o la tabla de permisos del descriptor).
   Importación, exportación y analítica (apartado 3.8) existen en el servidor y en la web
   (`/expenses/import`, `/expenses/export`, `/expenses/analytics` y el widget «Resumen del
