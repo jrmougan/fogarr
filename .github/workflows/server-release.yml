@@ -41,7 +41,7 @@ jobs:
             type=semver,pattern={{version}},value=${{ steps.version.outputs.value }}
             type=semver,pattern={{major}}.{{minor}},value=${{ steps.version.outputs.value }}
             type=semver,pattern={{major}},value=${{ steps.version.outputs.value }},enable=${{ !startsWith(steps.version.outputs.value, '0.') }}
-      - uses: docker/build-push-action@v6
+      - uses: docker/build-push-action@v7
         with:
           context: .
           file: docker/Dockerfile
