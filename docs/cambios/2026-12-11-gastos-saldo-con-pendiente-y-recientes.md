@@ -45,7 +45,7 @@ decisión D17 del análisis de Gastos, ACEPTADA por el usuario.
   las pantallas de saldos).
 - Personalizar el número de elementos de «Recientes».
 
-## Decisiones tomadas con la opción conservadora (PENDIENTES DE CONFIRMAR)
+## Decisiones conservadoras (confirmadas el 2026-12-18)
 
 1. **El widget ya no dice «Pagas X a Y».** Esas filas eran del plan proyectado; el plan completo
    sigue en «Ver saldos». Alternativa: volver a enseñar las filas de `myDebts` bajo un rótulo

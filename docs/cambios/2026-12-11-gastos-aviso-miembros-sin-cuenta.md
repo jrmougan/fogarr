@@ -37,7 +37,7 @@ desaconseje incluirlo y proponga `SHARES` entre los adultos; los tutores siguen 
   otros módulos: usan el reparto predeterminado, que ya deja fuera a los miembros sin cuenta
   (RF-GAS-18 CA1, RF-GAS-20).
 
-## Decisiones PENDIENTES DE CONFIRMAR
+## Decisiones conservadoras (confirmadas el 2026-12-18)
 
 1. **Quién recibe el aviso.** fogarr no distingue a un niño de una persona mayor sin cuenta
    (RF-GAS-18 los trata igual). Se avisa por CUALQUIER miembro sin cuenta con parte mayor que

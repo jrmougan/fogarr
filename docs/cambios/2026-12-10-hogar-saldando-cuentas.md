@@ -46,7 +46,7 @@ liquidaciones automáticas: «cerrar para liquidar» (RF-GAS-42) sigue siendo v1
 - Cambiar el estado desde la aplicación: el control queda solo en la web.
 - Avisar a los miembros del cambio de estado (no hay tipo de aviso en RF-NUC-92).
 
-## Decisiones PENDIENTES DE CONFIRMAR
+## Decisiones conservadoras (confirmadas el 2026-12-18)
 
 1. **El control se ofrece en todo hogar no personal**, tenga o no Gastos activado (el estado es
    del núcleo). Sin Gastos, `SETTLING` no cambia nada visible salvo la franja.

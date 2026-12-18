@@ -1,6 +1,6 @@
 # 0012 — Trabajos de hogar: `forEachHousehold` y el actor de sistema
 
-- **Estado:** aplicado; cuatro decisiones **pendientes de confirmar por el mantenedor** (apartado 3).
+- **Estado:** aplicado; cuatro decisiones **confirmadas por el mantenedor el 2026-12-18** (apartado 3).
 - **Fecha:** 2026-12-10
 - **Ámbito:** `@/core/jobs` (`households.ts`). Cambio: [`docs/cambios/2026-12-10-gastos-presupuestos-y-recurrentes.md`](../cambios/2026-12-10-gastos-presupuestos-y-recurrentes.md).
 
@@ -45,7 +45,7 @@ un **`HouseholdJobScope`**, que **no** es un `HouseholdContext`:
 lo citan (`02-gastos.md` §9, `06-mantenimiento.md`) siguen pendientes; cuando lleguen
 deberían recibir este mismo ámbito.
 
-## 3. Pendiente de confirmar por el mantenedor
+## 3. Confirmado por el mantenedor (2026-12-18)
 
 1. **El actor de sistema no es un miembro ni tiene permisos** (lo de arriba), en vez de un
    `HouseholdContext` con un rol de sistema.

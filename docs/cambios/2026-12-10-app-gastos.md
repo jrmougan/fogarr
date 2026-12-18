@@ -58,7 +58,7 @@ de la cronología (llegan en `2026-12-11-app-gastos-filtros-y-resumen.md`), recu
 nuevas desde el formulario (llegan en ese mismo cambio), editar y anular pagos, «Editar» en «Pendientes», `flash-list`, selector de
 fecha nativo y teclado numérico propio (módulos nativos nuevos).
 
-## Decisiones pendientes de confirmar
+## Decisiones conservadoras (confirmadas el 2026-12-18)
 
 1. Alta siempre por la cola, también con conexión (como Listas).
 2. La edición y el borrado exigen conexión y la edición manda `expectedUpdatedAt`: un

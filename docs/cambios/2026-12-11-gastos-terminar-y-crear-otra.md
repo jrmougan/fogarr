@@ -52,7 +52,7 @@ la decisión D9: «Terminar y crear otra igual» en los clientes y editar la ser
 - Corregir las ocurrencias ya creadas: se editan una a una como cualquier gasto.
 - Pantalla de series en la aplicación.
 
-## Decisiones conservadoras PENDIENTES DE CONFIRMAR
+## Decisiones conservadoras (confirmadas el 2026-12-18)
 
 1. **La serie se termina al guardar, no al abrir el formulario.** El encargo decía «termina la
    serie y abre el formulario»; se hace en una sola transacción al guardar para que cancelar

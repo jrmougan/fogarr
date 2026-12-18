@@ -65,7 +65,7 @@ importes no encolan nada.
 - Un libro de solo inserción con asientos de ajuste (RF-GAS-34 CA6).
 - El CHECK `seriesId`/`occurrenceDate` (descartado: `ON DELETE SET NULL` es intencionado).
 
-## Decisiones PENDIENTES DE CONFIRMAR
+## Decisiones conservadoras (confirmadas el 2026-12-18)
 
 1. **No validar lo existente al migrar.** Para que ninguna instalación quede sin arrancar por
    un dato antiguo, la migración no comprueba las filas previas; `verify-ledger` las revisa.

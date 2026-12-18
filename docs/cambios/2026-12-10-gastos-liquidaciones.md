@@ -37,7 +37,7 @@ De paso se cierran los requisitos que el primer corte dejó a medias porque depe
 - «Cerrar para liquidar» (`RF-GAS-42`) y fijar `SETTLING` desde el núcleo.
 - Push y correo de los avisos; silenciar por tipo (núcleo).
 
-## Decisiones pendientes de confirmar
+## Decisiones conservadoras (confirmadas el 2026-12-18)
 
 Cada una vive en un solo sitio (`domain/settlements.ts` o `domain/policy.ts`), con el valor por defecto de la especificación:
 
@@ -46,7 +46,7 @@ Cada una vive en un solo sitio (`domain/settlements.ts` o `domain/policy.ts`), c
 - La cronología enseña solo pagos `PENDING` y `CONFIRMED`; el filtro de pagador se aplica al deudor.
 - Editar, cancelar y anular no avisan a nadie (quedan en la actividad).
 - Al anular, `resolvedBy` pasa a ser quien anula.
-- Adelantar al MVP `RF-GAS-40`, `RF-GAS-04` CA5 y los tres avisos de `RF-GAS-60`.
+- PENDIENTE DE CONFIRMAR: adelantar al MVP `RF-GAS-40`, `RF-GAS-04` CA5 y los tres avisos de `RF-GAS-60`.
 
 ## Tareas
 

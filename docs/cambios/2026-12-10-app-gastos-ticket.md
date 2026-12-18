@@ -53,7 +53,7 @@ productos. Es el criterio de salida de la fase 4 (`05-clientes-y-api.md` §6.5).
   gasto.
 - «Editar» en «Pendientes» y lista virtualizada de líneas (`flash-list`).
 
-## Decisiones pendientes de confirmar
+## Decisiones conservadoras (confirmadas el 2026-12-18)
 
 1. El ticket sin conexión va SIEMPRE unido a un gasto. Sin OCR automático: gasta cuota y la
    revisión exige estar delante.

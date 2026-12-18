@@ -56,7 +56,7 @@ que el usuario pidió cerrar para priorizar la consistencia de los cálculos:
 - Hogar archivado: el núcleo rechaza toda escritura antes de llegar a Gastos (RF-NUC-25),
   también el reenvío de un alta ya guardada.
 
-## Decisiones conservadoras PENDIENTES DE CONFIRMAR
+## Decisiones conservadoras (confirmadas el 2026-12-18)
 
 1. La huella es estricta: cualquier diferencia en lo que la petición envía (valores del
    reparto, espacios de la nota, orden de `tagIds` o de las líneas del ticket) es otra alta y

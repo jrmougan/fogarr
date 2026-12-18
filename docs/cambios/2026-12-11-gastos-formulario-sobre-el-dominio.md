@@ -51,7 +51,7 @@ cola de escrituras podía montar otro formulario y borrar lo tecleado (informe d
 
 ## Decisiones
 
-1. **PENDIENTE DE CONFIRMAR.** Si el total impreso COINCIDE con la suma de líneas, el importe
+1. **Confirmada el 2026-12-18.** Si el total impreso COINCIDE con la suma de líneas, el importe
    sigue a la suma mientras se corrigen las líneas (como antes), y solo con un total impreso
    DISTINTO se queda fijo. Motivo: el servidor pone en `totalCents` la suma de líneas cuando el
    ticket no trae total, así que el cliente no distingue «sin total» de «total que cuadra».

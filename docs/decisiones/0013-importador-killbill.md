@@ -1,6 +1,6 @@
 # 0013: Importador de killbill: decisiones conservadoras y contradicciones resueltas
 
-- **Estado:** aplicado. Las decisiones del apartado 2 están **pendientes de confirmar por el mantenedor**.
+- **Estado:** aplicado. Las decisiones del apartado 2 están **confirmadas por el mantenedor el 2026-12-18**, salvo la 6 (Listas), pendiente de confirmar, y la 5, superada.
 - **Fecha:** 2026-12-10
 - **Ámbito:** `apps/server/scripts/import-killbill/`, `docs/spec/07-migracion-desde-killbill.md`. Cambio: [`docs/cambios/2026-12-10-importador-killbill.md`](../cambios/2026-12-10-importador-killbill.md).
 
@@ -11,7 +11,7 @@
 se tomó la opción conservadora. Donde dos documentos se contradecían, se corrigió uno de
 ellos en el mismo cambio.
 
-## 2. Decisiones pendientes de confirmar
+## 2. Decisiones conservadoras
 
 1. **Presupuestos** (pregunta 8 de `02`, 4 de `07`): cada mes migra como regla de un mes.
    El último de cada categoría queda indefinido solo si es del mes de la importación o del
@@ -23,9 +23,9 @@ ellos en el mismo cambio.
 4. **Réplicas con dispositivos emparejados** (supuesto 5 de `07`): se incrementa
    `syncRevision` de cada hogar tocado y se vacía su `core_sync_change`, con
    `A-DEVICES-PAIRED`.
-5. **Copia de los tickets aplazada**: con `--uploads` y ficheros encontrados, la importación
+5. *Superada (`docs/cambios/2026-12-11-importador-tickets.md`: la copia ya existe).* **Copia de los tickets aplazada**: con `--uploads` y ficheros encontrados, la importación
    real termina con el código 4. El ensayo usa `--skip-uploads`.
-6. **Palabras clave de pasillos** copiadas tal cual de killbill, «empanada» incluida. La
+6. *Pendiente de confirmar.* **Palabras clave de pasillos** copiadas tal cual de killbill, «empanada» incluida. La
    regla de palabra o prefijo (RF-LIS-14 CA3) ya evita el falso positivo por «pan». Se
    pierden las palabras que el MVP había añadido.
 7. **Versión de MySQL de las pruebas**: `mysql:8.0.46`. No se ha podido comprobar la del
