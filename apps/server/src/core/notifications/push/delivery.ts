@@ -42,6 +42,9 @@ const BODY_MAX = 300;
 /** Ruta que puede viajar en el aviso: `/h/<id>[/<segmento>…]`, solo con caracteres de identificador. */
 const SAFE_PATH = /^\/h\/[A-Za-z0-9_-]{1,64}(\/[A-Za-z0-9_-]{1,64}){0,6}$/;
 
+/** Título genérico de los avisos del núcleo que dicen de qué son sin decir de quién. */
+const CORE_TITLE_KEYS: Record<string, string> = { "core.reminder.due": "core.notifications.push.reminderTitle" };
+
 const clip = (text: string, max: number) => (Array.from(text).length > max ? `${Array.from(text).slice(0, max - 1).join("")}…` : text);
 
 function translatorFor(locale: Locale): Translate {
@@ -226,7 +229,7 @@ export async function deliverPendingPush(options: DeliverOptions): Promise<Deliv
         const locale = localeOf(device.userLocale, device.locale);
         const t = translatorFor(locale);
         const nameKey = moduleNameKeyOf(row.type);
-        const generic = { title: t(nameKey ?? "core.notifications.push.coreTitle"), body: t("core.notifications.push.genericBody") };
+        const generic = { title: t(nameKey ?? CORE_TITLE_KEYS[row.type] ?? "core.notifications.push.coreTitle"), body: t("core.notifications.push.genericBody") };
         const text = full ? (fullText.get(`${row.id}:${locale}`) ?? generic) : generic;
         planned.push({ notificationId: row.id, deviceId: device.id, message: { to: device.pushToken as string, title: clip(text.title, TITLE_MAX), body: clip(text.body, BODY_MAX), data } });
       }
