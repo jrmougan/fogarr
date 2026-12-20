@@ -1,6 +1,6 @@
 # Propuestas a listas: servicio del núcleo y puerto `listTarget`
 
-- **Estado:** propuesto
+- **Estado:** aplicado (PR #83)
 
 ## Por qué
 
