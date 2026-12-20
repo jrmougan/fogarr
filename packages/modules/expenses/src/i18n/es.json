@@ -218,6 +218,8 @@
       "withReceipt": "Con ticket"
     },
     "form": {
+      "notWritable": "En este estado del hogar no se apuntan ni se cambian gastos. Cuando vuelva a estar activo, podrás hacerlo desde aquí.",
+      "notWritableBack": "Volver",
       "newTitle": "Nuevo gasto",
       "reload": "Volver a cargar",
       "noCategories": "Este hogar no tiene categorías y un gasto necesita una. Crea alguna en «Categorías» para poder guardarlo.",
