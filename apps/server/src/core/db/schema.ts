@@ -457,6 +457,19 @@ export interface CoreSyncChange {
   scope: string;
 }
 
+export interface CoreTwoFactor {
+  backupCodes: string;
+  createdAt: Generated<Timestamp>;
+  failedVerificationCount: Generated<number>;
+  id: string;
+  lastUsedStep: number | null;
+  lockedUntil: Timestamp | null;
+  secret: string;
+  updatedAt: Generated<Timestamp>;
+  userId: string;
+  verified: Generated<boolean>;
+}
+
 export interface CoreUser {
   createdAt: Generated<Timestamp>;
   disabledAt: Timestamp | null;
@@ -469,6 +482,7 @@ export interface CoreUser {
   lastSeenAt: Timestamp | null;
   locale: string | null;
   name: string;
+  twoFactorEnabled: Generated<boolean>;
   updatedAt: Generated<Timestamp>;
   upgradedAt: Timestamp | null;
 }
@@ -898,6 +912,7 @@ export interface DB {
   core_security_event: CoreSecurityEvent;
   core_session: CoreSession;
   core_sync_change: CoreSyncChange;
+  core_two_factor: CoreTwoFactor;
   core_user: CoreUser;
   core_verification: CoreVerification;
   expenses_budget: ExpensesBudget;

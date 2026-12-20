@@ -18,7 +18,7 @@ function watch(page: Page, problems: string[]): void {
 async function signIn(page: Page, email: string, password: string): Promise<void> {
   await page.getByLabel("Correo electrónico").fill(email);
   await page.getByLabel("Contraseña").fill(password);
-  await page.getByRole("button", { name: "Entrar" }).click();
+  await page.getByRole("button", { name: "Entrar", exact: true }).click();
 }
 
 interface Person {

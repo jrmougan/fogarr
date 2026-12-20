@@ -25,7 +25,20 @@ import { isModuleId } from "@fogarr/core/kernel";
 import { countUnreadNotifications, getNotification, householdsWithUnread, listNotifications, markNotificationsRead, requestTestPush } from "@/core/notifications";
 import { completeReminder, createReminder, getReminder, listReminders, removeReminder, skipReminder, snoozeReminder, updateReminder } from "@/core/reminders";
 import { completeSetup, getSetupStatus } from "@/core/setup";
-import { changePassword, completePasswordReset, getMe, register, updateMe } from "@/core/users";
+import {
+  changePassword,
+  completePasswordReset,
+  confirmTwoFactor,
+  disableTwoFactor,
+  getAccountSecurity,
+  getMe,
+  regenerateRecoveryCodes,
+  register,
+  startTwoFactor,
+  unlinkSso,
+  updateMe,
+  type TwoFactorOptions,
+} from "@/core/users";
 import { api, type HttpDeps } from "./api";
 
 function required(household: LoadedHouseholdContext | null): LoadedHouseholdContext {
@@ -62,6 +75,15 @@ async function freshDetail(context: HandlerContext) {
   const { ctx, source } = await reload(context);
   return getHouseholdDetail(ctx, source, listing(context));
 }
+
+/** Lo que necesita gestionar el segundo factor (RF-NUC-15). */
+const twoFactorOptions = ({ deps, clientIp }: { deps: HttpDeps; clientIp: string | null }): TwoFactorOptions => ({
+  crypto: deps.auth.twoFactor,
+  verifyPassword: deps.auth.verifyPassword,
+  hashPassword: deps.auth.hashPassword,
+  clientIp,
+  now: deps.now(),
+});
 
 /** Implementación de las rutas del núcleo. Un manejador no contiene lógica: llama a un servicio. */
 export const coreRouter = api.core.router({
@@ -108,6 +130,30 @@ export const coreRouter = api.core.router({
         now: context.deps.now(),
       });
     }),
+    security: api.core.me.security.handler(({ context }) =>
+      getAccountSecurity(requiredActor(context.actor), { ssoIssuer: context.deps.auth.ssoIssuer }),
+    ),
+  },
+  twoFactor: {
+    start: api.core.twoFactor.start.handler(({ input, context }) => startTwoFactor(requiredActor(context.actor), input, twoFactorOptions(context))),
+    confirm: api.core.twoFactor.confirm.handler(async ({ input, context }) => {
+      // La sesión que lo activa es la única que sobrevive: hace falta saber cuál es.
+      const session = await context.deps.auth.getSession(context.request.headers);
+      return confirmTwoFactor(requiredActor(context.actor), input, { ...twoFactorOptions(context), sessionId: session?.sessionId ?? null });
+    }),
+    disable: api.core.twoFactor.disable.handler(({ input, context }) => disableTwoFactor(requiredActor(context.actor), input, twoFactorOptions(context))),
+    regenerateRecoveryCodes: api.core.twoFactor.regenerateRecoveryCodes.handler(({ input, context }) =>
+      regenerateRecoveryCodes(requiredActor(context.actor), input, twoFactorOptions(context)),
+    ),
+  },
+  sso: {
+    unlink: api.core.sso.unlink.handler(({ input, context }) =>
+      unlinkSso(requiredActor(context.actor), input, {
+        verifyPassword: context.deps.auth.verifyPassword,
+        clientIp: context.clientIp,
+        now: context.deps.now(),
+      }),
+    ),
   },
   passwordReset: {
     complete: api.core.passwordReset.complete.handler(({ input, context }) =>

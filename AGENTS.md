@@ -196,17 +196,32 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   dispositivo (apartado siguiente). En la web: asistente `/setup`
   (`core.setup.status` / `core.setup.run`), inicio y cierre de sesión con Better Auth
   (`core/auth/auth.ts`, sobre el `Pool` del proceso) y `core.me.get`. De `/api/auth/*` solo
-  se exponen `POST /sign-in/email` y `POST /sign-out` (lista blanca en `core/auth/http.ts`);
+  se exponen `POST /sign-in/email`, `POST /sign-out`, el segundo paso y, con SSO, sus tres
+  rutas (lista blanca en `core/auth/http.ts`);
   cualquier otra ruta de Better Auth responde 404 hasta que su cambio la abra. El registro
   (`core.registration.register`, `POST /api/v1/register`, según `FOGARR_REGISTRATION`) NO
   usa el de Better Auth: crea el usuario por el mismo camino que el asistente
   (`core/users/accounts.ts`), responde igual exista o no el correo y no abre sesión; con una
   invitación, une la cuenta nueva al hogar en la misma transacción y consume el uso, con los
   mismos pasos que el canje (`core/invites/claim.service.ts`). Faltan:
-  verificar el correo, sesiones activas, 2FA,
-  SSO y desactivar usuarios (la columna existe y `resolveActor` la respeta, pero nadie la
+  verificar el correo, sesiones activas y desactivar usuarios (la columna existe y `resolveActor` la respeta, pero nadie la
   escribe). `resolveActor` acepta `Authorization: Bearer` con un *token* de acceso de
   dispositivo (`fgd_a_…`) o con una clave de API (`fgr_…`); cualquier otro, 401.
+- **Segundo factor y SSO** (RF-NUC-15 y 16, API revisión 28;
+  `docs/cambios/2026-12-20-segundo-factor-y-sso.md`): TOTP opcional; el plugin `twoFactor` de
+  Better Auth solo lleva el segundo paso (`core/auth/two-factor`) y la gestión es propia
+  (`core/users/two-factor.service.ts`: `twoFactor.*` y `me.security`, solo sesión web). Los
+  códigos de recuperación se guardan como HMAC y un código TOTP no vale dos veces
+  (`lastUsedStep`). SSO por OIDC (`core/auth/oidc`, `FOGARR_OIDC_*`) con `genericOAuth` en OTRA
+  instancia de Better Auth, perezosa; una cuenta existente nunca se vincula sola y el alta
+  automática exige además `FOGARR_REGISTRATION=open`. Con segundo factor activo se pide
+  también tras el SSO. `fogarr user disable-2fa <correo>` es la salida de quien lo pierde.
+  Cambiar `FOGARR_SECRET` invalida los segundos factores. Las pruebas usan un proveedor FALSO
+  (`apps/web/e2e/support/fake-oidc-server.mjs`): NADIE ha probado uno real. Faltan: quitarlo
+  desde `/admin/users`, aceptar una invitación creando la cuenta por SSO, cerrar la sesión del
+  proveedor y la pantalla del historial de seguridad. Sus decisiones están
+  confirmadas en la propuesta: el código se pide siempre, también tras el SSO, sin «confiar en
+  este navegador».
 - **Claves de API** (`@/core/api-keys`, API revisión 11; web: `/account/api-keys`;
   `docs/decisiones/0011-claves-de-api-propias.md`): implementación PROPIA (tabla
   `core_api_key`), sin el plugin `@better-auth/api-key`, que sigue en el catálogo sin
@@ -408,7 +423,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
 - Las seis decisiones conservadoras de `0009` (apartado 3) están PENDIENTES DE CONFIRMAR
   por el mantenedor.
 - Órdenes de la CLI pendientes: `user create`, `user set-admin`, `household` (de `user`
-  solo existe `reset-password`).
+  existen `reset-password` y `disable-2fa`).
 - Las migraciones de los módulos son mínimas (de una a tres tablas por módulo; Gastos
   tiene diecisiete); el resto de tablas de cada especificación está pendiente.
 - **Gastos** (`expenses`, API revisión 16, `setReceipt` 19, lectura en segundo plano 20, liquidaciones idempotentes 21 y aviso tras liquidar 22; `docs/cambios/2026-12-09-gastos-base.md`,
@@ -601,7 +616,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   `<AttachmentGallery>`, las pantallas de los módulos que no son Listas ni Gastos (son «Abrir en la web»),
   el idioma elegido por el usuario, los enlaces a la tienda y a la guía de actualización, y
   las decisiones pendientes de confirmar de su propuesta.
-- Trazabilidad: `pnpm spec:check` da 141 de 439 (67 del núcleo, cuyos 59 requisitos MVP
+- Trazabilidad: `pnpm spec:check` da 151 de 439 (77 del núcleo, cuyos 59 requisitos MVP
   tienen ya alguna prueba; los 52 MVP de Gastos y los 18 MVP de Listas, migración desde
   killbill incluida, 2 v1 de Listas en la aplicación, RF-LIS-17 y 18, en parte, y 2 v1 de
   Gastos, en parte: RF-GAS-75 en la aplicación, sin «Editar» en «Pendientes», y RF-GAS-60,
