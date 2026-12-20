@@ -284,13 +284,21 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   una cuenta a un miembro sin cuenta (`claimMemberId`, RF-NUC-33), la clase `GUEST`, la bienvenida tras unirse y
   aceptar invitaciones desde la aplicación. `/i/{token}` lleva el token en la URL de la web:
   un proxy inverso que registre rutas lo verá (el servidor solo registra `/api/*`).
-- Servicios del núcleo sin implementar: tiempo real, sincronización (`@/core/sync` y
-  `GET …/sync` no existen: RF-NUC-161 es v1, antes del corte con killbill; el registro ya exige `providers.sync` a un
-  módulo `replica`), búsqueda y el límite de peticiones GENERAL (ningún requisito del MVP lo define;
+- Servicios del núcleo sin implementar: tiempo real, búsqueda y el límite de peticiones GENERAL (ningún requisito del MVP lo define;
   `@/core/rate-limit` solo lo aplican hoy el inicio de sesión, el asistente, el registro, la
   vista previa y el canje de invitaciones, la cuenta, los dispositivos, la creación de
   claves de API, la subida de adjuntos y la lectura de tickets de Gastos). Todo 429 de la API
   con `data.retryAfterSeconds` lleva la cabecera `Retry-After`.
+- **Sincronización** (`@/core/sync`, RF-NUC-161, API revisión 31;
+  `docs/cambios/2026-12-20-sincronizacion-y-replica.md`): existe en el SERVIDOR, con Listas como
+  único ámbito, y la lógica pura del cliente (`@fogarr/core/lib/replica`,
+  `@fogarr/module-lists/domain/replica`). TODA escritura de una tabla replicada llama a
+  `recordChanges(tx, ctx, […])` UNA vez, después de sus escrituras y antes de `emit`, con los
+  destinatarios de cada cambio (`modules/lists/server/changes.ts`); si se olvida, las pruebas de
+  integración fallan al confirmar (`core/testing/sync-guard.ts`; para sembrar a mano,
+  `seedReplicated`). En producción no hay disparadores: un olvido daría una réplica atrasada. El
+  registro no guarda datos, se conserva 90 días (`core.sync.prune`, 04:50) y restaurar una copia lo
+  reinicia. Faltan: la aplicación (tablas `r_lists_*`, `sync_state`, los ciclos) y el tiempo real.
 - **MCP** (`@/core/mcp`, `/api/mcp`; `docs/cambios/2026-12-20-servidor-mcp.md`): sin estado, solo
   con claves de API. Un módulo declara sus herramientas como datos (`providers.mcp`,
   `defineMcpTool`); el núcleo añade `householdId` e `idempotencyKey`, valida (claves desconocidas,
@@ -406,7 +414,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   web; la aplicación sube por la cola (apartado «Aplicación») (de los eventos solo existe `core.attachment.deleted`). La subida NO va en flujo al disco: el cuerpo
   entero (acotado por `bodyLimit`, `FOGARR_MAX_UPLOAD_MB` + 1 MiB) pasa por memoria.
   Su `Idempotency-Key` la atiende la cadena de guardas (apartado «Idempotencia»).
-- **Agenda y feeds ICS** (`@/core/calendar`, API revisión 31; web: `/h/{id}/calendar` y
+- **Agenda y feeds ICS** (`@/core/calendar`, API revisión 32; web: `/h/{id}/calendar` y
   `/h/{id}/settings/calendar`; `docs/cambios/2026-12-20-agenda-del-hogar.md`): vista agregada SIN
   tabla de eventos: recordatorios pendientes (`core/reminders/calendar.ts`, ÚNICO punto donde se
   filtrará `showInCalendar` cuando exista) más los `providers.calendar` de los módulos activos y
@@ -478,7 +486,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   anota actividad (`emit(..., { audit: false })`, opción del núcleo), y lo anotado antes de que
   pasara a privada se oculta al leer (`providers.visibility`). Faltan: tiempo real
   (la web sondea cada 10 s y al recuperar el foco; la aplicación, la lista abierta cada 15 s),
-  `recordChange`/`SyncProvider` y la réplica, la asignación en dos toques desde la fila y todo lo
+  la réplica en la aplicación (el servidor ya la sirve: «Sincronización»), la asignación en dos toques desde la fila y todo lo
   v1. La lista «Compra» la pone `lifecycle.onEnable`, que corre en la transacción que activa el
   módulo o crea el hogar (`insertOwnedHousehold` de `@/core/households`, también en `/setup` y el
   registro; el importador de killbill no lo ejecuta). Las palabras clave de
@@ -654,7 +662,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   escritura `FAILED` deja de pintarse; `manifest.outbox.onSent` confirma en la caché). Lo de
   la lista exige conexión. Lectura sin conexión: caché de TanStack Query persistida en la
   tabla `query_cache` (7 días; `@/core/cache`) y precarga de hasta 30 listas activas desde el
-  índice y el widget; NO hay réplica ni `/sync` (RF-NUC-161), así que una lista nunca
+  índice y el widget; NO hay réplica en la aplicación (RF-LIS-17; el servidor ya tiene `/sync`), así que una lista nunca
   precargada no se abre sin red. Sin gestos de deslizar, háptica ni `flash-list` (módulos
   nativos nuevos); reordenar, modo compra y sugerencias, tampoco. Las pantallas de Listas no
   se han abierto en ningún simulador (solo pruebas `jest-expo` y de integración). GASTOS NATIVOS
@@ -699,7 +707,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   decisiones de sus propuestas están confirmadas, salvo dos que siguen abiertas
   (`docs/spec/99-preguntas-abiertas.md`): cámara del sistema o propia, y qué enseña el widget
   de Listas.
-- Trazabilidad: `pnpm spec:check` da 172 de 447 (93 del núcleo, cuyos 59 requisitos MVP
+- Trazabilidad: `pnpm spec:check` da 173 de 447 (94 del núcleo, cuyos 59 requisitos MVP
   tienen ya alguna prueba; los 53 MVP de Gastos y los 18 MVP de Listas, migración desde
   killbill incluida, 2 v1 de Listas en la aplicación, RF-LIS-17 y 18, en parte, y 2 v1 de
   Gastos: RF-GAS-57 y, en parte, RF-GAS-75 en la aplicación, sin «Editar» en «Pendientes»).

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { MEMBER_ROLES } from "@fogarr/core/kernel";
-import { canAccessList, canAssignTo, canDeleteList, isVisibleToHousehold, visibilityChange } from "./visibility";
+import { canAccessList, canAssignTo, canDeleteList, isVisibleToHousehold, listAudience, visibilityChange } from "./visibility";
 
 const household = { visibility: "HOUSEHOLD", ownerMemberId: null, createdByMemberId: "ana" };
 const privateOfAna = { visibility: "PRIVATE", ownerMemberId: "ana", createdByMemberId: "ana" };
@@ -38,6 +38,27 @@ describe("RF-LIS-02: visibilidad", () => {
     expect(visibilityChange({ memberId: "ana", role: "MEMBER" }, privateOfAna, "HOUSEHOLD")).toEqual({ ownerMemberId: null });
     for (const role of MEMBER_ROLES) expect(visibilityChange({ memberId: "otra", role }, privateOfAna, "HOUSEHOLD"), role).toBe("forbidden");
     expect(visibilityChange({ memberId: "ana", role: "MEMBER" }, household, "HOUSEHOLD")).toEqual({ ownerMemberId: null });
+  });
+});
+
+describe("RF-LIS-17: destinatarios de los cambios de una lista", () => {
+  it("una del hogar, todos (`null`); una privada, su propietario; RESTRICTED, quien la creó", () => {
+    expect(listAudience(household)).toBeNull();
+    expect(listAudience({ visibility: "PRIVATE", ownerMemberId: "dani", createdByMemberId: "ana" })).toEqual(["dani"]);
+    expect(listAudience({ visibility: "RESTRICTED", ownerMemberId: null, createdByMemberId: "ana" })).toEqual(["ana"]);
+  });
+
+  it("coincide con `canAccessList` en cualquier combinación y, si no la ve nadie, no es una lista vacía", () => {
+    for (const visibility of ["HOUSEHOLD", "PRIVATE", "RESTRICTED", "SECRET"]) {
+      for (const ownerMemberId of [null, "ana", "bea"]) {
+        for (const createdByMemberId of [null, "ana", "bea"]) {
+          const list = { visibility, ownerMemberId, createdByMemberId };
+          const audience = listAudience(list);
+          for (const memberId of ["ana", "bea", "olga"]) expect(audience === null || audience.includes(memberId), JSON.stringify({ list, memberId })).toBe(canAccessList(memberId, list));
+          expect(audience).not.toEqual([]);
+        }
+      }
+    }
   });
 });
 

@@ -19,6 +19,7 @@ const members = exportTable({
     userId: "identificador de una cuenta de la instancia, que no es del hogar",
     guestTokenHash: "credencial",
     preferences: "preferencias personales de cada miembro",
+    syncFloorRevision: "marca interna de la sincronización: no vale fuera de esta instancia",
   },
 });
 

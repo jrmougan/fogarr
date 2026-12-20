@@ -95,6 +95,8 @@ import {
   setupRunInputSchema,
   setupRunOutputSchema,
   setupStatusSchema,
+  syncPageSchema,
+  syncPullInputSchema,
   testPushOutputSchema,
 } from "./schemas";
 
@@ -569,6 +571,15 @@ export const coreContract = {
       .input(householdParams.extend(activityListInputSchema.shape))
       .output(pageOf(activityEntrySchema)),
   },
+  // Sincronización por revisión de hogar (RF-NUC-161): la usa la réplica local de la aplicación.
+  // Exige además el permiso de lectura del módulo del ámbito.
+  sync: {
+    pull: base
+      .meta({ module: "core", permission: "core.household.read", since: 31 })
+      .route({ method: "GET", path: householdRoute("/sync"), summary: "Cambios de un ámbito desde una revisión, o su instantánea completa" })
+      .input(householdParams.extend(syncPullInputSchema.shape))
+      .output(syncPageSchema),
+  },
   // Costes de los módulos (RF-NUC-125 a RF-NUC-129). Registrarlos, cambiarlos y borrarlos es
   // cosa del módulo de origen (`@/core/costs` en el servidor): aquí no hay rutas de escritura
   // salvo «Pasar a Gastos». El permiso de ver los costes de un módulo lo declara su
@@ -666,7 +677,7 @@ export const coreContract = {
   // módulos activos y accesibles para el miembro. Sin tabla de eventos propia.
   calendar: {
     list: base
-      .meta({ module: "core", permission: "core.calendar.read", since: 31 })
+      .meta({ module: "core", permission: "core.calendar.read", since: 32 })
       .route({ method: "GET", path: householdRoute("/calendar"), summary: "Agenda del hogar: recordatorios pendientes y elementos de los módulos en un rango de días" })
       .input(householdParams.extend(calendarListInputSchema.shape))
       .output(calendarListOutputSchema),
@@ -674,26 +685,26 @@ export const coreContract = {
   // Suscripciones ICS propias (RF-NUC-105). El token solo se ve al crear; se guarda su sha256.
   calendarFeeds: {
     list: base
-      .meta({ module: "core", permission: "core.calendar.read", since: 31 })
+      .meta({ module: "core", permission: "core.calendar.read", since: 32 })
       .route({ method: "GET", path: householdRoute("/calendar/feeds"), summary: "Mis calendarios suscritos (feeds ICS) en este hogar" })
       .input(householdParams)
       .output(calendarFeedListOutputSchema),
     // Solo con sesión web (403 con un dispositivo o una clave de API): crea una credencial.
     create: base
-      .meta({ module: "core", permission: "core.calendar.read", since: 31 })
+      .meta({ module: "core", permission: "core.calendar.read", since: 32 })
       .errors({ CALENDAR_FEED_LIMIT })
       .route({ method: "POST", path: householdRoute("/calendar/feeds"), successStatus: 201, summary: "Crea un feed ICS; la URL solo se devuelve en esta respuesta" })
       .input(householdParams.extend(calendarFeedCreateInputSchema.shape))
       .output(calendarFeedCreatedSchema),
     revoke: base
-      .meta({ module: "core", permission: "core.calendar.read", since: 31 })
+      .meta({ module: "core", permission: "core.calendar.read", since: 32 })
       .route({ method: "DELETE", path: householdRoute("/calendar/feeds/{feedId}"), summary: "Revoca un feed ICS propio" })
       .input(calendarFeedParams)
       .output(calendarFeedRevokeOutputSchema),
     // Sin sesión: el token del feed es la credencial. Revocado, desconocido o de alguien que ya
     // no puede ver la agenda del hogar: 404. Con permisos y módulos del momento de la descarga.
     download: base
-      .meta({ public: true, since: 31 })
+      .meta({ public: true, since: 32 })
       .route({ method: "GET", path: "/calendar/feed/{token}", outputStructure: "detailed", summary: "Calendario ICS de un feed (text/calendar)" })
       .input(calendarFeedDownloadInputSchema)
       .output(calendarFeedDownloadOutputSchema),

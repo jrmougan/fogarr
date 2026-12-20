@@ -19,7 +19,7 @@ falta para que esos módulos nazcan finos (`0014`).
 
 ## Alcance
 
-- **Contrato** (revisión 31): `calendar.list`, `calendarFeeds.list|create|revoke` y
+- **Contrato** (revisión 32): `calendar.list`, `calendarFeeds.list|create|revoke` y
   `calendarFeeds.download` (pública, `GET /api/v1/calendar/feed/{token}.ics`).
 - **Puerto**: `CalendarProvider.list(ctx, range, { signal })`; `CalendarItem` admite título o
   clave i18n e importe aparte del título. El núcleo valida y descarta lo mal formado.
@@ -60,7 +60,7 @@ falta para que esos módulos nazcan finos (`0014`).
 
 ## Tareas
 
-- [x] Contrato, revisión 31, `openapi.json` y `CHANGES.md`.
+- [x] Contrato, revisión 32, `openapi.json` y `CHANGES.md`.
 - [x] Puerto `CalendarProvider` y proveedor de prueba.
 - [x] Migración `core/0018_calendar`.
 - [x] Agenda agregada y herramienta MCP `core_list_calendar`.

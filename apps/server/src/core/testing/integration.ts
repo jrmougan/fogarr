@@ -11,6 +11,7 @@ import { sql, type Transaction } from "kysely";
 import { lockHouseholdKey, type DB } from "@/core/db";
 import { createDatabase, disconnectRootDb, getPool, getRootDb } from "@/core/db/root";
 import { getDatabaseUrl } from "@/core/config";
+import { resetSyncLog } from "@/core/sync";
 import { loadInstalledMigrations } from "../../../scripts/migrate/files";
 import { runMigrations } from "../../../scripts/migrate/runner";
 
@@ -102,6 +103,20 @@ export function integrationDb(): ReturnType<typeof getRootDb> {
 }
 
 /**
+ * Escribe a mano filas de tablas replicadas (listas y elementos), como haría el importador: en una
+ * transacción que reinicia la sincronización de esos hogares, que es lo que admite el guardián
+ * (`./sync-guard`). Para preparar datos sin pasar por los servicios.
+ */
+export async function seedReplicated(householdIds: readonly string[], run: (trx: Transaction<DB>) => Promise<unknown>): Promise<void> {
+  await getRootDb()
+    .transaction()
+    .execute(async (trx) => {
+      await run(trx);
+      await resetSyncLog(trx, householdIds);
+    });
+}
+
+/**
  * Ejecuta `run` en una transacción con unos disparadores desactivados (solo dentro de ella:
  * `ALTER TABLE` también se deshace o se confirma con la transacción). Para que una prueba
  * reproduzca datos anteriores a una restricción, como un libro mayor descuadrado. Los
@@ -121,10 +136,26 @@ export async function withTriggersDisabled(
     });
 }
 
+/**
+ * Quita el guardián de la sincronización (`./sync-guard`) de unas tablas, en la base de datos recién
+ * creada de ESTE fichero: para quien las escribe sin pasar por su módulo y sin dispositivos que
+ * sincronizar (el importador en una instancia nueva, un proveedor de mentira).
+ */
+export async function withoutSyncGuard(tables: readonly string[]): Promise<void> {
+  for (const table of tables) await sql`ALTER TABLE ${sql.id(table)} DISABLE TRIGGER USER`.execute(getRootDb());
+}
+
 export interface FreshDatabase {
   url: string;
   /** Cierra el pool del proceso, borra la base de datos y restaura `DATABASE_URL`. */
   drop(): Promise<void>;
+}
+
+const freshDatabaseHooks: Array<(url: string) => Promise<void>> = [];
+
+/** Se ejecuta sobre cada base de datos que crea `useFreshDatabase`, ya migrada. Para los ficheros `setupFiles`. */
+export function onFreshDatabase(hook: (url: string) => Promise<void>): void {
+  freshDatabaseHooks.push(hook);
 }
 
 /**
@@ -150,6 +181,7 @@ export async function useFreshDatabase(prefix = "fogarr_test"): Promise<FreshDat
   target.pathname = `/${name}`;
   const url = target.toString();
   await runMigrations({ connectionString: url, migrations: loadInstalledMigrations(), serverVersion: "test", log: () => {} });
+  for (const hook of freshDatabaseHooks) await hook(url);
   await disconnectRootDb();
   process.env["DATABASE_URL"] = url;
   return {

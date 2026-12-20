@@ -6,7 +6,7 @@ import { createId } from "@fogarr/core/lib/ids";
 import type { List, ListItem, ListSnapshot } from "@fogarr/module-lists/domain/types";
 import { loadEnv } from "@/core/config";
 import { deterministicId } from "@/core/mcp/define";
-import { integrationDatabaseAvailable, integrationDb, useFreshDatabase, type FreshDatabase } from "@/core/testing/integration";
+import { integrationDatabaseAvailable, integrationDb, seedReplicated, useFreshDatabase, type FreshDatabase } from "@/core/testing/integration";
 import { createMcpHarness, type McpPerson } from "@/core/testing/mcp";
 import { registry } from "@/modules/registry";
 import { createApp } from "./app";
@@ -116,7 +116,7 @@ describe.skipIf(!integrationDatabaseAvailable())("servidor MCP: herramientas de 
       [trip.id, 0, 0, 0],
     ]);
     expect(await ids({ type: "PACKING" })).toEqual([trip.id]);
-    await integrationDb().updateTable("lists_list").set({ archivedAt: new Date() }).where("id", "=", trip.id).execute();
+    await seedReplicated([ana.householdId], (trx) => trx.updateTable("lists_list").set({ archivedAt: new Date() }).where("id", "=", trip.id).execute());
     expect(await ids()).toEqual([shopping.id]);
     expect(await ids({ archived: false })).toEqual([shopping.id]);
     expect(await ids({ archived: true })).toEqual([trip.id]);
@@ -247,13 +247,13 @@ describe.skipIf(!integrationDatabaseAvailable())("servidor MCP: herramientas de 
     expect(await dump()).toEqual(before);
 
     await mcp.setStatus(ana.householdId, "SETTLING");
-    await integrationDb().updateTable("lists_list").set({ archivedAt: new Date() }).where("id", "=", listId).execute();
+    await seedReplicated([ana.householdId], (trx) => trx.updateTable("lists_list").set({ archivedAt: new Date() }).where("id", "=", listId).execute());
     const archived = await dump();
     for (const name of LIST_WRITES) expect((await client.call(name, argsOf(name, { listId, itemId }))).code, name).toBe("LIST_ARCHIVED");
     expect(await dump()).toEqual(archived);
     await client.ok("lists_get_list", { listId });
 
-    await integrationDb().updateTable("lists_list").set({ archivedAt: null }).where("id", "=", listId).execute();
+    await seedReplicated([ana.householdId], (trx) => trx.updateTable("lists_list").set({ archivedAt: null }).where("id", "=", listId).execute());
     const settling = await as(ana);
     for (const name of Object.keys(VALID_ARGS)) await settling.ok(name, argsOf(name, { listId, itemId }));
   });
@@ -270,11 +270,11 @@ describe.skipIf(!integrationDatabaseAvailable())("servidor MCP: herramientas de 
     expect(missing.error.code).toBe("LIST_NOT_FOUND");
     for (const name of ["lists_get_list", ...LIST_WRITES]) expect((await owner.call(name, argsOf(name, { listId, itemId }))).data, name).toEqual(missing);
     for (const archived of [false, true]) {
-      await integrationDb().updateTable("lists_list").set({ archivedAt: archived ? new Date() : null }).where("id", "=", listId).execute();
+      await seedReplicated([ana.householdId], (trx) => trx.updateTable("lists_list").set({ archivedAt: archived ? new Date() : null }).where("id", "=", listId).execute());
       expect(await owner.ok("lists_list_lists", { archived })).toMatchObject({ items: [] });
       expect((await author.ok<{ items: List[] }>("lists_list_lists", { archived })).items).toHaveLength(1);
     }
-    await integrationDb().updateTable("lists_list").set({ archivedAt: null }).where("id", "=", listId).execute();
+    await seedReplicated([ana.householdId], (trx) => trx.updateTable("lists_list").set({ archivedAt: null }).where("id", "=", listId).execute());
     expect(await dump()).toEqual(before);
 
     // En la lista privada solo se puede asignar a su propietario.
@@ -377,10 +377,11 @@ describe.skipIf(!integrationDatabaseAvailable())("servidor MCP: herramientas de 
 
   it("RF-LIS-31: lists_add_items respeta el máximo de 500 elementos de la lista, sin añadir los que sí cabían", async () => {
     const { ana, client, listId } = await seeded();
-    await integrationDb()
-      .insertInto("lists_item")
+    await seedReplicated([ana.householdId], (trx) =>
+      trx.insertInto("lists_item")
       .values(Array.from({ length: 497 }, (_, index) => ({ id: createId(), householdId: ana.householdId, listId, name: `Relleno ${index}`, sortOrder: index + 2, updatedAt: new Date() })))
-      .execute();
+      .execute(),
+    );
     const add = (count: number) => client.call("lists_add_items", { listId, items: Array.from({ length: count }, () => ({ name: "Pan" })), idempotencyKey: createId() });
     const full = await add(3);
     expect(full.data.error).toMatchObject({ code: "ITEM_LIMIT_REACHED", data: { index: 2, max: 500 } });
@@ -395,7 +396,7 @@ describe.skipIf(!integrationDatabaseAvailable())("servidor MCP: herramientas de 
     const other = await seeded();
     const idempotencyKey = createId();
     const taken = deterministicId([ana.householdId, ana.userId, "lists_add_items", idempotencyKey, "1"]);
-    await integrationDb().insertInto("lists_item").values({ id: taken, householdId: other.ana.householdId, listId: other.listId, name: "Pan", sortOrder: 2, updatedAt: new Date() }).execute();
+    await seedReplicated([other.ana.householdId], (trx) => trx.insertInto("lists_item").values({ id: taken, householdId: other.ana.householdId, listId: other.listId, name: "Pan", sortOrder: 2, updatedAt: new Date() }).execute());
     const before = await dump();
     const reply = await client.call("lists_add_items", { listId, idempotencyKey, items: [{ name: "Leche" }, { name: "Pan" }, { name: "Huevos" }] });
     expect(reply.data.error).toMatchObject({ code: "ID_CONFLICT", data: { index: 1 } });

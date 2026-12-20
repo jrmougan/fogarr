@@ -201,12 +201,15 @@ export async function admitMember(admission: InviteAdmission, member: { userId: 
     .executeTakeFirst();
   if (consumed.numUpdatedRows !== 1n) throw new PolicyError(...REJECTIONS.exhausted);
   const memberId = member.formerMemberId ?? createId();
+  // Con el hogar ya bloqueado, la revisión es exacta: lo anotado antes de entrar no se le entrega
+  // (RF-NUC-161), o recibiría identificadores de listas que ya eran privadas.
+  const { syncRevision: syncFloorRevision } = await db.selectFrom("core_household").select("syncRevision").where("id", "=", admission.householdId).executeTakeFirstOrThrow();
   if (member.formerMemberId) {
-    await db.updateTable("core_member").set({ status: "ACTIVE", role, leftAt: null, updatedAt: now }).where("id", "=", memberId).execute();
+    await db.updateTable("core_member").set({ status: "ACTIVE", role, leftAt: null, syncFloorRevision, updatedAt: now }).where("id", "=", memberId).execute();
   } else {
     await db
       .insertInto("core_member")
-      .values({ id: memberId, userId: member.userId, displayName: member.displayName, role, joinedAt: now, createdAt: now, updatedAt: now })
+      .values({ id: memberId, userId: member.userId, displayName: member.displayName, role, syncFloorRevision, joinedAt: now, createdAt: now, updatedAt: now })
       .execute();
   }
   // En la transacción de la unión (canje y registro): quien se une es su propio actor.

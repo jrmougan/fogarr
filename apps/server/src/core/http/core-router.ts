@@ -27,6 +27,7 @@ import { isModuleId } from "@fogarr/core/kernel";
 import { countUnreadNotifications, getNotification, householdsWithUnread, listNotifications, markNotificationsRead, requestTestPush } from "@/core/notifications";
 import { createCalendarFeed, downloadCalendarFeed, listCalendar, listCalendarFeeds, revokeCalendarFeed } from "@/core/calendar";
 import { completeReminder, createReminder, getReminder, listReminders, removeReminder, skipReminder, snoozeReminder, updateReminder } from "@/core/reminders";
+import { pullChanges } from "@/core/sync";
 import { completeSetup, getSetupStatus } from "@/core/setup";
 import {
   changePassword,
@@ -308,6 +309,9 @@ export const coreRouter = api.core.router({
         hiddenModules: source.moduleAccess.flatMap((row) => (row.access === "NONE" && isModuleId(row.moduleId) ? [row.moduleId] : [])),
       });
     }),
+  },
+  sync: {
+    pull: api.core.sync.pull.handler(({ input, context }) => pullChanges(context.ctx, input)),
   },
   costs: {
     list: api.core.costs.list.handler(({ input, context }) => listCosts(context.ctx, input, context.t)),

@@ -37,6 +37,7 @@ model Household {
   expiresAt     DateTime?       @db.Timestamptz(3) // solo EPHEMERAL
   archivedAt    DateTime?       @db.Timestamptz(3)
   syncRevision  Int             @default(0)        // revisión de sincronización (05-clientes-y-api.md, apartado 6.3)
+  syncFloorRevision Int         @default(0)        // hasta dónde el registro de cambios ya no está completo
   createdByUserId String?
   createdAt     DateTime        @default(now()) @db.Timestamptz(3)
   updatedAt     DateTime        @updatedAt @db.Timestamptz(3)
@@ -56,6 +57,7 @@ model Member {
   joinedAt     DateTime     @default(now()) @db.Timestamptz(3)
   leftAt       DateTime?    @db.Timestamptz(3)
   guestTokenHash String?    @unique   // enlace personal de recuperación del invitado
+  syncFloorRevision Int     @default(0) // revisión del hogar al entrar o volver (RF-NUC-161)
   createdAt    DateTime     @default(now()) @db.Timestamptz(3)
   updatedAt    DateTime     @updatedAt @db.Timestamptz(3)
   @@unique([householdId, userId])     // NULL múltiples permitidos

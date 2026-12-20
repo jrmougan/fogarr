@@ -12,7 +12,7 @@ import { runExports } from "@/core/export";
 import type { ServerModuleManifest } from "@/core/kernel";
 import { defineRegistry } from "@/core/kernel";
 import { forEachConcurrently } from "@/core/testing/concurrency";
-import { integrationDatabaseAvailable, integrationDb, useFreshDatabase, type FreshDatabase } from "@/core/testing/integration";
+import { integrationDatabaseAvailable, integrationDb, seedReplicated, useFreshDatabase, type FreshDatabase } from "@/core/testing/integration";
 import { registry } from "@/modules/registry";
 import { createApp } from "./app";
 import { bootstrap, type Bootstrapped } from "./bootstrap";
@@ -517,6 +517,7 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
 
     /** Parámetros de consulta VÁLIDOS de las lecturas que los exigen (apuntan a datos reales de Casa A). */
     const queries: Record<string, () => string> = {
+      "core.sync.pull": () => "?scope=lists",
       "core.attachments.list": () => `?refModule=core&refType=member&refId=${members.ana}`,
       "core.costs.list": () => `?subjectModule=vehicles&subjectType=vehicle&subjectId=${costsA.vehicle}`,
       "core.calendar.list": () => "?from=2026-01-01&to=2026-12-31&includeOverdue=true",
@@ -1197,7 +1198,7 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
 
     it("RF-NUC-58 (API, navegación y datos): al desactivar un módulo su API responde 404, desaparece de los permisos y sus datos se conservan; al reactivarlo vuelve todo", async () => {
       const listId = createId();
-      await integrationDb().insertInto("lists_list").values({ id: listId, householdId: casaB, name: "Compra" }).execute();
+      await seedReplicated([casaB], (trx) => trx.insertInto("lists_list").values({ id: listId, householdId: casaB, name: "Compra" }).execute());
       const lists = () => berta.get(H(casaB, "/lists/lists"));
       expect((await lists()).status).toBe(200);
       expect((await lists()).text).toContain("Compra");

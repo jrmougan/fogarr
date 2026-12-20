@@ -560,7 +560,7 @@ Reglas de implementación:
 2. Si procede, `emit(..., { tx })` en esa misma transacción (`02-arquitectura-modular.md` §6.11). En v1, tras confirmar: `publish(ctx, "lists.list.<listId>", { revision, kind, actorMemberId })`.
 3. `id` de cliente: se valida su formato (cuid2). Si ya existe en **la misma lista** con el mismo contenido (reenvío de una alta), se devuelve el elemento existente; si existe en cualquier otro sitio, incluido **otro hogar**, se responde 409 `ID_CONFLICT` sin más información.
 4. `recordUsage` (historial) se ejecuta fuera de la transacción principal y su fallo no hace fallar el alta.
-5. En v1, con la réplica, toda escritura sobre una entidad sincronizable llama a `recordChange(tx, ctx, ref, op)` de `@/core/sync` dentro de la misma transacción (apartado 6.6); incluye las escrituras hechas por trabajos (recurrencia), manejadores de eventos y herramientas MCP, porque todas pasan por los servicios.
+5. En v1, con la réplica, toda escritura sobre una entidad sincronizable llama a `recordChanges(tx, ctx, cambios)` de `@/core/sync` una vez, al final de sus escrituras y dentro de la misma transacción (apartado 6.6); incluye las escrituras hechas por trabajos (recurrencia), manejadores de eventos y herramientas MCP, porque todas pasan por los servicios.
 6. El módulo no limita el número de peticiones: ninguna de sus rutas responde hoy 429. Lo que acota son los topes del apartado 10 (422). `RATE_LIMITED` sigue entre los errores comunes del contrato y, si algún día llega, la cola de escrituras de la aplicación lo trata como error transitorio y reintenta.
 
 ### 5.3 Herramientas MCP (`apps/server/src/modules/lists/mcp/tools.ts`)
@@ -666,7 +666,7 @@ Nivel declarado en el descriptor: `offline: { level: "replica", scope: "lists" }
 
 | Tipo de entidad (`/sync`) | Tabla local | Contenido | Prioridad |
 |---|---|---|---|
-| `list` | `r_lists_list` | Listas visibles para el miembro (también archivadas). Los recuentos (`itemCount`, `checkedCount`, `myPendingCount`) no viajan: el *hook* los calcula sobre la réplica | v1 (antes del corte) |
+| `list` | `r_lists_list` | Listas visibles para el miembro (también archivadas). Los recuentos (`itemCount`, `checkedCount`, `myPendingCount`, `pendingAssigneeIds`) no viajan: el *hook* los calcula sobre la réplica | v1 (antes del corte) |
 | `listItem` | `r_lists_item` | Elementos de esas listas | v1 (antes del corte) |
 | `listSection` | `r_lists_section` | Secciones | v1 |
 | `listAisle` | `r_lists_aisle` | Ajustes y pasillos propios del hogar (el vocabulario de sistema va en el código compartido) | v1 |
@@ -677,8 +677,8 @@ Plantillas, recurrencias y propuestas de otros módulos no se replican: se consu
 **Servidor.** `listsSyncProvider` (5.1) declara el ámbito `lists` y esos tipos, y carga las entidades por identificador con el esquema de salida del contrato. Requisitos propios de este módulo por la visibilidad:
 
 1. La carga aplica `canAccessList`: una lista `PRIVATE` o `RESTRICTED` ajena, sus elementos y sus secciones **nunca** se entregan a otro miembro, tampoco en la instantánea inicial.
-2. Cuando una lista deja de ser visible para alguien (pasa a `PRIVATE`, o se le retira de una `RESTRICTED`), su réplica debe borrarla junto con sus elementos; cuando pasa a ser visible, debe recibirla entera. El servicio anota con `recordChange` la lista **y todos sus elementos y secciones** en cada cambio de visibilidad o de miembros, y el núcleo debe entregar como `DELETE` a cada miembro los cambios cuya entidad el proveedor no le devuelve (asunto a confirmar con arquitectura, apartado 11).
-3. Las operaciones en bloque («vaciar marcados», «desmarcar todo», recurrencia, aplicar plantilla, alta en bloque por MCP) anotan un cambio por elemento afectado.
+2. Cuando una lista deja de ser visible para alguien (pasa a `PRIVATE`, o se le retira de una `RESTRICTED`), su réplica debe borrarla junto con sus elementos; cuando pasa a ser visible, debe recibirla entera. El servicio anota la lista **y todos sus elementos y secciones** en cada cambio de visibilidad o de miembros, para quienes la veían y quienes la ven, y el núcleo entrega como `DELETE` a cada miembro los cambios cuya entidad el proveedor no le devuelve. A quien nunca la vio no le llega nada, ni el identificador.
+3. Las operaciones en bloque («vaciar marcados», «desmarcar todo», recurrencia, aplicar plantilla, alta en bloque por MCP) anotan un cambio por elemento afectado, en una sola llamada a `recordChanges` por transacción. Cada escritura de un elemento anota también su lista, porque cambia su `revision`.
 
 **Qué se ve sin conexión.** Índice, detalle y modo compra de cualquier lista de la réplica, con «Sin conexión · actualizado hace N min»; sugerencias y pasillos desde la réplica; el widget del panel. No se ven la gestión de plantillas ni la recurrencia si no estaban en la caché de consultas.
 
@@ -698,7 +698,7 @@ Plantillas, recurrencias y propuestas de otros módulos no se replican: se consu
 
 **Cuándo sincroniza**: lo decide el núcleo de la aplicación (al abrir el hogar, al volver a primer plano, al recuperar la red, al recibir un aviso push, tras vaciar la cola y en tiempo real con la lista abierta). La réplica es desechable: si el servidor responde `reset: true` o cambia el esquema local, se descarga de nuevo; la cola de escrituras nunca se pierde por ello.
 
-**Estado hoy (primer corte de la fase 4, `docs/cambios/2026-12-10-app-listas.md`).** La réplica no existe todavía (falta `@/core/sync` en el servidor, RF-NUC-161); llegará antes de apagar killbill (RF-LIS-17). En su lugar: caché de consultas persistida en SQLite (7 días) y precarga, desde el índice y el widget, de la instantánea de cada lista activa (máximo 30, confirmado el 2026-12-20); una lista que no se precargó nunca con conexión no se abre sin ella. Las escrituras de elementos van SIEMPRE por la cola (también con conexión; confirmado el 2026-12-20), con cambio optimista sobre la instantánea en caché; reordenar elementos y listas no está en la aplicación. No hay sincronización incremental: con la lista abierta se vuelve a pedir su instantánea cada 15 s, al recuperar la red y al vaciarse la cola. Las listas de las que se pierde la visibilidad desaparecen al refrescar el índice; su instantánea en caché caduca a los 7 días.
+**Estado hoy (primer corte de la fase 4, `docs/cambios/2026-12-10-app-listas.md`).** El servidor ya sirve la réplica (`GET …/sync`, RF-NUC-161, `docs/cambios/2026-12-20-sincronizacion-y-replica.md`) y la lógica pura del cliente existe (`src/domain/replica.ts`); falta en la aplicación, antes de apagar killbill (RF-LIS-17). En su lugar: caché de consultas persistida en SQLite (7 días) y precarga, desde el índice y el widget, de la instantánea de cada lista activa (máximo 30, confirmado el 2026-12-20); una lista que no se precargó nunca con conexión no se abre sin ella. Las escrituras de elementos van SIEMPRE por la cola (también con conexión; confirmado el 2026-12-20), con cambio optimista sobre la instantánea en caché; reordenar elementos y listas no está en la aplicación. No hay sincronización incremental: con la lista abierta se vuelve a pedir su instantánea cada 15 s, al recuperar la red y al vaciarse la cola. Las listas de las que se pierde la visibilidad desaparecen al refrescar el índice; su instantánea en caché caduca a los 7 días.
 
 **Compatibilidad de versiones.** La aplicación comprueba con `useServerSupports` los procedimientos de v1 antes de ofrecerlos; un tipo de entidad de `/sync` que una aplicación antigua no conoce se ignora.
 
@@ -790,7 +790,7 @@ Sin proveedor propio: las tareas con fecha ya aparecen en el calendario por ser 
   Aviso push: con `FOGARR_PUSH_CONTENT=generic` (por defecto) el aviso lleva solo «Listas» / «Tienes un aviso nuevo» y la aplicación obtiene el texto real del servidor al abrirlo; con `full` lleva el título y el cuerpo de la tabla, que incluyen el nombre de la lista (también el de una lista `RESTRICTED`) y transitan por el relé push. Los nombres de elementos y las notas **no** viajan nunca en un aviso de este módulo. Los avisos de tareas con fecha (RF-LIS-23) son recordatorios del núcleo y siguen sus reglas.
 - Panel: widget `lists.overview` (v1), permiso `lists.list.read`; declarado en el descriptor, con un componente web y otro en la aplicación sobre el *hook* `useLists` (RF-LIS-30).
 - Búsqueda: `providers.search` sobre nombres de listas y elementos pendientes, filtrando por visibilidad.
-- Sincronización: `providers.sync` y `recordChange()` (apartado 6.6).
+- Sincronización: `providers.sync` y `recordChanges()` (apartado 6.6).
 - Tiempo real (v1; en el MVP hay sondeo, RF-LIS-16): tema `lists.list.<listId>`, consumido en web y en aplicación con `useLiveTopic` (la web con `EventSource`; la aplicación con `fetch` en modo *streaming* y solo en primer plano; en segundo plano se entera por el aviso push o al volver a primer plano). **Requisito hacia el núcleo**: el flujo SSE autoriza hoy por pertenencia al hogar; para listas privadas se necesita que el módulo pueda autorizar la suscripción a un tema (un gancho `authorizeTopic` en el manifiesto de servidor). Mientras no exista, el mensaje no lleva contenido (solo `revision`), de modo que lo único que podría inferir otro miembro del hogar que conociera el identificador es que la lista ha cambiado.
 
 ### 8.6 Otros módulos
@@ -883,7 +883,7 @@ Asuntos técnicos a confirmar con el equipo de arquitectura (no requieren al usu
 
 - **Ruta `/lists/lists`**: resultado literal de la convención `<moduleId>/<recurso-plural>`; se puede aceptar o declarar una excepción.
 - **Autorización de temas SSE por módulo** (apartado 8.5), necesaria para las listas privadas. La visibilidad de la actividad (apartado 9.1) ya existe.
-- **Sincronización y visibilidad** (apartado 6.6): `/sync` debe entregar como `DELETE` los cambios de entidades que el `SyncProvider` ya no devuelve a ese miembro, y no revelar identificadores de listas privadas ajenas; hay que confirmarlo en `@/core/sync`. También si los tipos de entidad de sincronización que no son `entities` del descriptor (`listSection`, `listAisle`, `itemHistory`) pueden pasarse a `recordChange`.
+- **Sincronización y visibilidad** (apartado 6.6). *Resuelta (2026-12-20, `docs/cambios/2026-12-20-sincronizacion-y-replica.md`):* `/sync` entrega como `DELETE` lo que el `SyncProvider` ya no devuelve a ese miembro y no revela identificadores de listas privadas ajenas. Los tipos que no son entidades del descriptor (`listSection`, `listAisle`, `itemHistory`) se declaran en `SyncProvider.entities` con su tabla.
 - **`id` de cliente repetido**: `05-clientes-y-api.md` (6.4) dice que si el `id` ya existe en el hogar con el mismo contenido se devuelve el existente; aquí se mantiene además 409 `ID_CONFLICT` para el resto de casos.
 - **Pantalla encendida en la aplicación** (RF-LIS-19 CA2): hace falta un módulo nativo (p. ej. `expo-keep-awake`) que no figura en `01-stack.md`; debe añadirse al stack y exponerse desde `apps/mobile/src/core`.
 - **Ruta `/lists/items/{itemId}`** como `href` de `listItem`: necesaria porque `EntityDef.href` solo recibe el identificador de la entidad.

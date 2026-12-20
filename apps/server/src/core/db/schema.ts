@@ -268,6 +268,7 @@ export interface CoreHousehold {
   locale: Generated<string>;
   name: string;
   status: Generated<CoreHouseholdStatus>;
+  syncFloorRevision: Generated<number>;
   syncRevision: Generated<number>;
   timezone: string;
   type: CoreHouseholdType;
@@ -349,6 +350,7 @@ export interface CoreMember {
   preferences: Json | null;
   role: Generated<CoreMemberRole>;
   status: Generated<CoreMemberStatus>;
+  syncFloorRevision: Generated<number>;
   updatedAt: Generated<Timestamp>;
   userId: string | null;
 }
@@ -468,6 +470,7 @@ export interface CoreSession {
 }
 
 export interface CoreSyncChange {
+  audience: string[] | null;
   createdAt: Generated<Timestamp>;
   entityId: string;
   entityType: string;

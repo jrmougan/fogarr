@@ -1171,6 +1171,50 @@ export const reminderSnoozeInputSchema = z.object({ until: z.union([reminderDate
 export type ReminderSnoozeInput = z.infer<typeof reminderSnoozeInputSchema>;
 
 // ---------------------------------------------------------------------------------------
+// Sincronización por revisión de hogar (RF-NUC-161)
+
+/** Máximo (y valor por defecto) de cambios por página de `sync.pull`. */
+export const SYNC_PAGE_MAX = 1_000;
+
+export const SYNC_OPS = ["UPSERT", "DELETE"] as const;
+
+export const syncPullInputSchema = z.object({
+  /** Ámbito: el identificador de un módulo de nivel `replica`. */
+  scope: z.string().min(1).max(64),
+  /** Última revisión aplicada. Sin ella, instantánea completa. */
+  since: z.coerce.number().int().min(0).max(2_147_483_647).optional(),
+  /** `nextCursor` de la página anterior de una instantánea. Con él, `since` se ignora. */
+  cursor: z.string().min(1).max(1_024).optional(),
+  limit: z.coerce.number().int().min(1).max(SYNC_PAGE_MAX).optional(),
+});
+export type SyncPullInput = z.infer<typeof syncPullInputSchema>;
+
+export const syncChangeSchema = z.object({
+  /** Un cliente ignora los tipos que no conoce. */
+  entityType: z.string(),
+  id: z.string(),
+  op: z.enum(SYNC_OPS),
+  /** Solo en `UPSERT`: la entidad, con el esquema que publica el módulo del ámbito. */
+  data: z.unknown().optional(),
+});
+export type SyncChange = z.infer<typeof syncChangeSchema>;
+
+/**
+ * Una página de cambios. Incremental (`reset: false`): se aplica y `revision` pasa a ser el
+ * cursor (`since`), también si `hasMore`. Instantánea (`reset: true`): se sigue con `nextCursor`
+ * mientras no sea `null`; `revision` solo es un cursor válido al recibir la última página, y
+ * entonces sobra de la réplica todo lo que la instantánea no haya traído.
+ */
+export const syncPageSchema = z.object({
+  revision: z.number().int(),
+  changes: z.array(syncChangeSchema),
+  hasMore: z.boolean(),
+  reset: z.boolean(),
+  nextCursor: z.string().nullable(),
+});
+export type SyncPage = z.infer<typeof syncPageSchema>;
+
+// ---------------------------------------------------------------------------------------
 // Agenda del hogar (RF-NUC-100 a RF-NUC-105). Vista agregada, sin tabla de eventos.
 
 /** En la URL una lista llega como `a,b`, como un solo valor o repetida: siempre sale una lista. */

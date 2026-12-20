@@ -38,9 +38,11 @@ async function snapshot(url: string): Promise<Record<string, { rows: number; sum
     for (const { tablename } of tables) {
       // `core_instance_setting` lleva anotaciones de la propia copia y de la restauración.
       const where = tablename === "core_instance_setting" ? `WHERE "key" NOT IN ('lastBackup', 'server.version')` : "";
+      // Restaurar cambia a propósito la revisión de sincronización (RF-NUC-161): se mira aparte.
+      const content = tablename === "core_household" ? `(to_jsonb(t) - 'syncRevision' - 'syncFloorRevision')::text` : "t::text";
       const row = (
         await client.query<{ n: number; sum: string }>(
-          `SELECT count(*)::int AS n, coalesce(md5(string_agg(t::text, E'\\n' ORDER BY t::text)), '') AS sum FROM "${tablename}" t ${where}`,
+          `SELECT count(*)::int AS n, coalesce(md5(string_agg(${content}, E'\\n' ORDER BY ${content})), '') AS sum FROM "${tablename}" t ${where}`,
         )
       ).rows[0];
       result[tablename] = { rows: row?.n ?? 0, sum: row?.sum ?? "" };
@@ -229,6 +231,10 @@ describe.skipIf(!available)("copias de seguridad (PostgreSQL, pg_dump, psql y di
     expect(Object.keys(restored)).toEqual(Object.keys(sourceSnapshot));
     expect(restored).toEqual(sourceSnapshot);
     expect(restored["core_household"]?.rows).toBe(2);
+    // RF-NUC-161: ningún cursor anterior vale; el suelo queda en la revisión nueva y el registro, vacío.
+    const revisions = await query<{ revision: number; floor: number }>(target.url, 'SELECT "syncRevision" AS revision, "syncFloorRevision" AS floor FROM "core_household"');
+    for (const { revision, floor } of revisions) expect([revision > 1_000_000, floor]).toEqual([true, revision]);
+    expect(await query(target.url, 'SELECT count(*)::int AS n FROM "core_sync_change"')).toEqual([{ n: 0 }]);
     expect(restored["core_attachment"]?.rows).toBe(2);
     // Una muestra, leída de verdad: el texto con tildes, emoji y comillas llega intacto.
     expect(await query(target.url, 'SELECT "name" FROM "core_household" WHERE "id" = $1', [home.householdId])).toEqual([

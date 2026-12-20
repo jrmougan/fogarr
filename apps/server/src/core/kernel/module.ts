@@ -319,20 +319,40 @@ export interface HouseholdExporter {
   summary?(ctx: HouseholdContext): Promise<{ hasMonetaryData: boolean }>;
 }
 
-export interface SyncChange {
+/** Una entidad tal como la ve el miembro que sincroniza, con el esquema de salida del contrato. */
+export interface SyncEntity {
   entityType: string;
   id: string;
-  op: "UPSERT" | "DELETE";
-  data?: unknown;
+  data: unknown;
 }
 
-/** Solo módulos con `offline.level = "replica"`. */
+/**
+ * Lo que un módulo de nivel `replica` aporta a la sincronización (RF-NUC-161). El núcleo lleva
+ * las revisiones, el registro de cambios, los cursores y las retiradas; el módulo solo sabe
+ * cargar SUS entidades, aplicando la visibilidad. `ctx.db` es la transacción de solo lectura
+ * en la que se sirve la página: no se usa otro cliente.
+ */
 export interface SyncProvider {
   /** = id del módulo. */
   scope: string;
-  entityTypes: string[];
-  load(ctx: HouseholdContext, entityType: string, ids: string[]): Promise<unknown[]>;
-  snapshot(ctx: HouseholdContext, cursor?: string): Promise<{ changes: SyncChange[]; nextCursor?: string }>;
+  /** Permiso de lectura que exige el ámbito, además de `core.household.read`. */
+  permission: string;
+  /**
+   * Tipos de entidad que se replican y la tabla de la que sale cada uno. Toda escritura de una
+   * de estas tablas llama a `recordChange` en su transacción (lo comprueban las pruebas).
+   */
+  entities: Readonly<Record<string, WritableTable>>;
+  /**
+   * Carga entidades por identificador. Una que no existe o que el miembro NO VE no se devuelve,
+   * y el núcleo se la entrega como retirada.
+   */
+  load(ctx: HouseholdContext, entityType: string, ids: readonly string[]): Promise<SyncEntity[]>;
+  /**
+   * Una página de TODO lo que ve el miembro, en un orden estable por clave (no por fecha ni por
+   * posición), para que lo que cambie entre dos páginas no haga saltarse ni repetir nada.
+   * `cursor` es el `nextCursor` de la página anterior; `null` al acabar.
+   */
+  snapshot(ctx: HouseholdContext, page: { cursor: string | null; limit: number }): Promise<{ entities: SyncEntity[]; nextCursor: string | null }>;
 }
 
 /**

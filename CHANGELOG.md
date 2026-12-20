@@ -12,6 +12,11 @@ sección **Migración**.
 
 ### Añadido
 
+- El servidor ya sabe decir qué ha cambiado en las listas de un hogar desde la última vez
+  (`GET …/sync`), para que la aplicación guarde una copia completa y las abra todas sin conexión.
+  Quien deja de ver una lista la pierde también en su copia, y de una lista privada ajena no llega
+  nada. Restaurar una copia de seguridad obliga a los dispositivos a descargar sus listas de nuevo.
+  La aplicación todavía no lo usa. Requiere la API revisión 31.
 - Exportación de un hogar: un propietario la pide en «Ajustes → Exportación» y recibe un aviso
   cuando el ZIP está listo, con los datos del hogar y de cada módulo en JSON y los adjuntos. Solo
   lo descarga quien lo pidió, durante 7 días; las listas privadas de otras personas no salen.

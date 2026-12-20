@@ -26,7 +26,7 @@ export type {
   SearchProvider,
   SeedFn,
   ServerModuleManifest,
-  SyncChange,
+  SyncEntity,
   SyncProvider,
   VisibilityProvider,
 } from "./module";

@@ -25,6 +25,7 @@ import { createMcpCatalog, createMcpHandler } from "@/core/mcp";
 import { configureNotifications, configurePush, createExpoPushProvider, pushJobs, stopPushKicks } from "@/core/notifications";
 import { API_KEY_REQUEST_RULE, BEARER_FAILURE_RULE, clientKey, consumeRateLimit } from "@/core/rate-limit";
 import { configureReminders, remindersScanJob } from "@/core/reminders";
+import { configureSync, syncPruneJob } from "@/core/sync";
 import { createSsoProvisioner } from "@/core/users";
 import { moduleMessages } from "@/modules/messages";
 import type { AppDeps } from "./app";
@@ -57,6 +58,8 @@ export function coreJobs(env: Pick<Env, "FOGARR_BACKUP_CRON" | "FOGARR_BACKUP_KE
     exportRunJob,
     // Avisos de los recordatorios (RF-NUC-81).
     remindersScanJob,
+    // Registro de cambios de la sincronización: 90 días y compactación (RF-NUC-161).
+    syncPruneJob,
     backupJob({
       cron: env.FOGARR_BACKUP_CRON === "off" ? null : env.FOGARR_BACKUP_CRON,
       keep: env.FOGARR_BACKUP_KEEP,
@@ -132,6 +135,12 @@ export async function bootstrap(registry: ModuleRegistry, env: Env): Promise<Boo
   });
   // Recordatorios: qué entidades los admiten y qué módulos están en pausa en toda la instancia.
   configureReminders({ descriptors: registry.descriptors, disabledModules: config.disabledModules, hasMessage });
+
+  // Sincronización (RF-NUC-161): los proveedores de los módulos de nivel `replica`.
+  configureSync({
+    providers: new Map(registry.manifests.flatMap((manifest) => (manifest.providers?.sync ? [[manifest.descriptor.id, manifest.providers.sync] as const] : []))),
+    disabledModules: config.disabledModules,
+  });
 
   const routers: ModuleRouters = Object.fromEntries(
     await Promise.all(

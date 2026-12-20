@@ -12,6 +12,7 @@
     "./lib/text": "./src/lib/text.ts",
     "./lib/attachments": "./src/lib/attachments.ts",
     "./lib/open-enum": "./src/lib/open-enum.ts",
+    "./lib/replica": "./src/lib/replica.ts",
     "./contract": "./src/contract/index.ts",
     "./client": "./src/client/index.ts",
     "./i18n": "./src/i18n/index.ts",

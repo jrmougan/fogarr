@@ -200,3 +200,14 @@ export const listResetEventSchema = z.object({ listId: z.string(), reset: z.numb
 export const itemRefEventSchema = z.object({ listId: z.string(), itemId: z.string() });
 export const itemCheckedEventSchema = z.object({ listId: z.string(), itemId: z.string(), memberId: z.string() });
 export const itemAssignedEventSchema = z.object({ listId: z.string(), itemId: z.string(), assignedToMemberId: z.string().nullable() });
+
+// ---------------------------------------------------------------------------------------
+// Sincronización (RF-NUC-161, RF-LIS-17; apartado 6.6): `data` de cada tipo de entidad del
+// ámbito `lists` en `GET …/sync`.
+
+/** Una lista en la réplica: sin los recuentos, que se calculan sobre los elementos replicados. */
+export const syncListSchema = listSchema.omit({ itemCount: true, checkedCount: true, myPendingCount: true, pendingAssigneeIds: true });
+export type SyncList = z.infer<typeof syncListSchema>;
+
+export const LISTS_SYNC_SCHEMAS = { list: syncListSchema, listItem: listItemSchema } as const;
+export type ListsSyncEntityType = keyof typeof LISTS_SYNC_SCHEMAS;
