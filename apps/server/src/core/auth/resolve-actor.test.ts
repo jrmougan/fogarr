@@ -38,7 +38,9 @@ describe("resolveActor", () => {
     device: DeviceResult = { ok: false, reason: "invalid" },
     failuresAllowed = Number.POSITIVE_INFINITY,
     apiKey: ApiKeyResult = { ok: false },
+    keyRequestsAllowed = Number.POSITIVE_INFINITY,
   ) => {
+    const keyRequests: string[] = [];
     const calls: Headers[] = [];
     const deviceCalls: { token: string; clientIp: string | null }[] = [];
     const apiKeyCalls: { token: string; clientIp: string | null }[] = [];
@@ -56,6 +58,10 @@ describe("resolveActor", () => {
         apiKeyCalls.push({ token, clientIp });
         return apiKey;
       },
+      countApiKeyRequest: async (apiKeyId) => {
+        keyRequests.push(apiKeyId);
+        return keyRequests.length <= keyRequestsAllowed ? { allowed: true, retryAfterSeconds: 0 } : { allowed: false, retryAfterSeconds: 17 };
+      },
       countBearerFailure: async (clientIp) => {
         failures.push(clientIp);
         return failures.length <= failuresAllowed ? { allowed: true, retryAfterSeconds: 0 } : { allowed: false, retryAfterSeconds: 42 };
@@ -64,6 +70,13 @@ describe("resolveActor", () => {
     return { resolve, calls, deviceCalls, apiKeyCalls, failures };
   };
   const valid: WebSession = { sessionId: "session_1", userId: "user_1", disabled: false, setCookies: [] };
+
+  it("RF-NUC-148: una clave válida gasta su cupo por clave; agotado, 429 con la espera y sin contar como fallo de Bearer", async () => {
+    const { resolve, failures } = sessions(null, undefined, undefined, { ok: true, userId: "user_1", apiKeyId: "key_1", householdId: null }, 1);
+    await expect(resolve(request({ authorization: "Bearer fgr_abc" }))).resolves.toMatchObject({ kind: "api", userId: "user_1" });
+    await expect(resolve(request({ authorization: "Bearer fgr_abc" }))).rejects.toMatchObject({ reason: "rate-limited", retryAfterSeconds: 17 });
+    expect(failures).toHaveLength(0);
+  });
 
   it("una petición sin credenciales es anónima y no consulta ninguna sesión", async () => {
     const { resolve, calls } = sessions(valid);

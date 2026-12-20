@@ -8,6 +8,7 @@ import type { PublicConfig } from "@/core/config";
 import type { LoadedHouseholdContext } from "@/core/households";
 import { pickLocale, type TranslatorFactory } from "@/core/i18n";
 import { logger, type Actor, type HouseholdContext, type ModuleLifecycle } from "@/core/kernel";
+import { domainErrorMessage } from "./error-message";
 import { IDEMPOTENT_REPLAYED_HEADER, readIdempotencyKey, requestFingerprint, runIdempotent } from "./idempotency";
 
 /** Dependencias de la API. El manejador real usa las de producción; los tests, dobles. */
@@ -87,8 +88,8 @@ const base = implement(contract).$context<InitialContext>();
  * `offline: true` (RF-NUC-160); en los demás la cabecera se ignora y no se guarda nada.
  *
  * TODO(core/http): límite de peticiones genérico por metadatos. Ningún requisito del MVP
- * fija uno general (RF-NUC-148, por clave de API, es v1): hoy cada servicio aplica el suyo
- * con `@/core/rate-limit`.
+ * fija uno general: hoy cada servicio aplica el suyo con `@/core/rate-limit`, y el de las
+ * claves de API (RF-NUC-148) lo aplica `resolveActor`.
  */
 const guarded = base.use(async ({ context, next, procedure, path }, input) => {
   const { request, deps } = context;
@@ -118,6 +119,7 @@ const guarded = base.use(async ({ context, next, procedure, path }, input) => {
   } catch (error) {
     if (!(error instanceof InvalidCredentialError)) throw error;
     if (!meta.public) {
+      if (error.reason === "rate-limited") context.responseHeaders.set("Retry-After", String(error.retryAfterSeconds));
       if (error.reason === "rate-limited") throw fail("RATE_LIMITED", 429, { retryAfterSeconds: error.retryAfterSeconds });
       throw error.reason === "revoked" ? fail("DEVICE_REVOKED", 401) : fail("UNAUTHORIZED", 401);
     }
@@ -165,10 +167,7 @@ const guarded = base.use(async ({ context, next, procedure, path }, input) => {
   } catch (error) {
     // 6. Traducción de errores de dominio. Nunca se devuelve un mensaje interno al cliente.
     if (isDomainError(error)) {
-      // El texto sale de `errors.<CODE>` del núcleo y, si no está ahí, de
-      // `<módulo>.errors.<CODE>`: los códigos propios de un módulo viven en sus mensajes.
-      const keys = [`errors.${error.code}`, ...(meta.module && meta.module !== "core" ? [`${meta.module}.errors.${error.code}`] : [])];
-      const message = keys.map((key) => [key, t(key)] as const).find(([key, text]) => text !== key)?.[1] ?? t("errors.unknown");
+      const message = domainErrorMessage(t, error.code, meta.module);
       // Límite de peticiones: además de `data.retryAfterSeconds`, la cabecera estándar.
       const retryAfter = error.status === 429 ? Number(error.data?.["retryAfterSeconds"]) : Number.NaN;
       if (Number.isFinite(retryAfter) && retryAfter > 0) context.responseHeaders.set("Retry-After", String(Math.ceil(retryAfter)));
