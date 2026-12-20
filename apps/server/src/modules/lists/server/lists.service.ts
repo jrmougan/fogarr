@@ -18,7 +18,7 @@ import { requirePermission } from "@/core/permissions";
 import { recordChanges } from "@/core/sync";
 import { emitForList, loadListForRead, loadListForWrite } from "./access";
 import { itemChanges, listChange } from "./changes";
-import { invalidInput } from "./errors";
+import { idConflict, invalidInput } from "./errors";
 import { countItems, findItems, findVisibleLists, nextListSortOrder, toListItem, toListSummary, type ListRow } from "./lists.repo";
 
 // Servicios de listas (docs/spec/03-listas.md, apartado 3.1): funciones públicas
@@ -106,8 +106,12 @@ export function listAisles(ctx: HouseholdContext): Page<Aisle> {
 /**
  * Crea una lista (RF-LIS-01, RF-LIS-02). Con solo `name` nace `SHOPPING` y del hogar, con
  * `sortOrder` = máximo + 1 del hogar. Privada: su propietario es quien la crea.
+ *
+ * `options.id`: identificador que fija QUIEN LLAMA desde el servidor (MCP lo deriva de la clave de
+ * reintento; el contrato de la API no lo admite). Repetir la misma alta devuelve la lista ya
+ * creada; con otros datos, 409 `ID_CONFLICT`.
  */
-export async function createList(ctx: HouseholdContext, input: ListCreateInput): Promise<List> {
+export async function createList(ctx: HouseholdContext, input: ListCreateInput, options: { id?: string | undefined } = {}): Promise<List> {
   requirePermission(ctx, "lists.list.create");
   const name = validName(input.name);
   const description = validDescription(input.description);
@@ -115,8 +119,16 @@ export async function createList(ctx: HouseholdContext, input: ListCreateInput):
   const color = validColor(input.color);
   const visibility = input.visibility ?? "HOUSEHOLD";
   const type = input.type ?? DEFAULT_LIST_TYPE;
-  const id = createId();
+  const id = options.id ?? createId();
   return ctx.db.transaction(async (tx) => {
+    if (options.id !== undefined) {
+      const existing = await tx.selectFrom("lists_list").selectAll().where("id", "=", id).executeTakeFirst();
+      if (existing) {
+        const same = existing.createdByMemberId === ctx.member.id && existing.name === name && existing.type === type && existing.description === description && existing.visibility === visibility;
+        if (!same) throw idConflict();
+        return toList(tx, ctx, existing);
+      }
+    }
     await assertBelowListLimit(tx);
     const row = await tx
       .insertInto("lists_list")
@@ -145,7 +157,8 @@ export async function createList(ctx: HouseholdContext, input: ListCreateInput):
 /**
  * Edita una lista (RF-LIS-03 CA1, RF-LIS-02 CA2): nombre, descripción, icono, color y
  * visibilidad. El tipo es inmutable (RF-LIS-01 CA4). La actividad anota qué cambió, salvo si
- * la lista queda privada.
+ * la lista queda privada; al pasarla al hogar, solo ese paso: cómo se llamaba siendo privada no
+ * lo ve nadie más (RF-LIS-02 CA1).
  */
 export async function updateList(ctx: HouseholdContext, input: ListUpdateInput & { listId: string }): Promise<List> {
   requirePermission(ctx, "lists.list.update");
@@ -186,7 +199,8 @@ export async function updateList(ctx: HouseholdContext, input: ListUpdateInput &
     // empieza a verla los recibe (RF-LIS-17).
     const items = updated.visibility === row.visibility ? [] : await tx.selectFrom("lists_item").select("id").where("listId", "=", row.id).orderBy("id").execute();
     await recordChanges(tx, ctx, [listChange(updated, "UPSERT", row), ...itemChanges(items.map((item) => item.id), "UPSERT", updated, row)]);
-    await emitForList(ctx, tx, updated, "lists.list.updated", { listId: row.id, fields: Object.keys(changes) }, { summaryParams: { name: updated.name }, changes });
+    const published = row.visibility !== "HOUSEHOLD" && changes.visibility ? { visibility: changes.visibility } : changes;
+    await emitForList(ctx, tx, updated, "lists.list.updated", { listId: row.id, fields: Object.keys(changes) }, { summaryParams: { name: updated.name }, changes: published });
     return toList(tx, ctx, updated);
   });
 }
@@ -280,10 +294,11 @@ export function defaultShoppingListName(locale: string): string {
 }
 
 /**
- * Al activar el módulo en un hogar SIN listas, crea una lista de la compra del hogar con el
+ * Al activar el módulo en un hogar SIN listas, y al crear un hogar que nace con él, crea una lista de la compra del hogar con el
  * nombre traducido al idioma del hogar (RF-LIS-06). Idempotente: si el hogar tiene alguna
  * lista (también archivada o privada), no hace nada, así que desactivar y reactivar no crea
- * otra (CA1). Lo ejecuta el núcleo con el contexto de quien activa el módulo.
+ * otra (CA1). Lo ejecuta el núcleo, con el contexto de quien activa el módulo o crea el hogar y
+ * dentro de su transacción (CA3).
  */
 export async function createDefaultList(ctx: HouseholdContext): Promise<void> {
   await ctx.db.transaction(async (tx) => {

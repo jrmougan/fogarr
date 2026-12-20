@@ -11,6 +11,7 @@ import type {
 } from "@fogarr/core/contract";
 import { DEFAULT_PAGE_LIMIT } from "@fogarr/core/contract";
 import {
+  ConflictError,
   ForbiddenError,
   isReminderOverdue,
   isValidCompletionDate,
@@ -190,11 +191,21 @@ async function lockManual(ctx: HouseholdContext, tx: TenantDb, reminderId: strin
 
 const optionalInstant = (value: string | undefined) => (value === undefined ? undefined : new Date(value));
 
-/** Crea un recordatorio manual (RF-NUC-84). */
-export async function createReminder(ctx: HouseholdContext, input: ReminderCreateInput, options: ReminderTextOptions): Promise<Reminder> {
+/**
+ * Crea un recordatorio manual (RF-NUC-84). Con `options.id` (el que MCP deriva de su
+ * `idempotencyKey`), repetir el alta devuelve el que ya se creó en vez de otro igual.
+ */
+export async function createReminder(ctx: HouseholdContext, input: ReminderCreateInput, options: ReminderTextOptions & { id?: string | undefined }): Promise<Reminder> {
   requirePermission(ctx, "core.reminder.create");
   const context = { timeZone: ctx.household.timezone, now: ctx.now };
   const record = await ctx.db.transaction(async (tx) => {
+    if (options.id !== undefined) {
+      const existing = await lockReminder(tx, { id: options.id });
+      if (existing) {
+        if (existing.createdByMemberId !== ctx.member.id || existing.title !== input.title) throw new ConflictError("Ese identificador ya está en uso");
+        return existing;
+      }
+    }
     const fields = {
       heading: { title: input.title },
       notes: input.notes || null,
@@ -204,7 +215,7 @@ export async function createReminder(ctx: HouseholdContext, input: ReminderCreat
       assigneeMemberIds: input.assigneeMemberIds ?? [],
     };
     await assertFields(tx, fields, context.timeZone);
-    return insertReminder(tx, fields, { kind: MANUAL_REMINDER_KIND, ref: null, dedupeKey: null, createdByMemberId: ctx.member.id }, context);
+    return insertReminder(tx, fields, { kind: MANUAL_REMINDER_KIND, ref: null, dedupeKey: null, createdByMemberId: ctx.member.id }, context, options.id);
   });
   return toReminder(ctx, record, options);
 }

@@ -8,9 +8,11 @@ import { createId } from "@fogarr/core/lib/ids";
 import { LISTS_SYNC_SCHEMAS, syncListSchema, type ListItem, type ListSummary, type SyncList } from "@fogarr/module-lists/domain/types";
 import { loadEnv } from "@/core/config";
 import { tenantDb } from "@/core/db";
+import { loadHouseholdContext } from "@/core/households";
 import { pruneSyncLog, recordChanges } from "@/core/sync";
 import { integrationDatabaseAvailable, integrationDb, useFreshDatabase, type FreshDatabase } from "@/core/testing/integration";
 import { itemChanges, listChange } from "@/modules/lists/server/changes";
+import { createItems } from "@/modules/lists/server/items.service";
 import { onMemberLeft } from "@/modules/lists/server/on-member-left";
 import { registry } from "@/modules/registry";
 import { createApp } from "./app";
@@ -197,10 +199,15 @@ describe.skipIf(!integrationDatabaseAvailable())("listas: sincronización para l
   }
 
   /** Un hogar por prueba, para que sus revisiones no se mezclen: Ana (OWNER), Dani (ADMIN), Carlos (MEMBER) y Eva (LIMITED). */
-  async function newHome(name: string): Promise<Home> {
+  async function newHome(name: string, options: { keepDefaultList?: boolean } = {}): Promise<Home> {
     const reply = await ana.send("POST", "/api/v1/households", { name, type: "HOME" });
     expect(reply.status, reply.text).toBe(201);
     const id = String(reply.json?.["id"]);
+    // Nace con «Compra» (RF-LIS-06): se quita para que cada prueba cuente solo lo suyo.
+    if (!options.keepDefaultList) {
+      const born = await integrationDb().selectFrom("lists_list").select("id").where("householdId", "=", id).executeTakeFirstOrThrow();
+      await ok(ana.send("DELETE", householdPath(id, `/lists/lists/${born.id}`)));
+    }
     const owner = await integrationDb().selectFrom("core_member").select("id").where("householdId", "=", id).executeTakeFirstOrThrow();
     return { id, ana: owner.id, dani: await join(id, dani, "ADMIN"), carlos: await join(id, carlos, "MEMBER"), eva: await join(id, eva, "LIMITED") };
   }
@@ -643,6 +650,58 @@ describe.skipIf(!integrationDatabaseAvailable())("listas: sincronización para l
       await move(own, shared, "Viajero de vuelta");
       expect(idsOf((await other.sync()).changes, "UPSERT")).toEqual([item.id]);
       await expectFaithful(other, home.ana);
+    });
+  });
+
+  // ------------------------------------------------------------------ Hogar nuevo y altas en bloque
+
+  describe("hogar nuevo y altas en bloque", () => {
+    const changesOf = (householdId: string) =>
+      integrationDb().selectFrom("core_sync_change").select(["revision", "entityType", "entityId", "op", "audience"]).where("householdId", "=", householdId).orderBy("revision").execute();
+
+    it("RF-NUC-161, RF-LIS-06: la lista «Compra» que nace con el hogar, y la que se crea al activar el módulo, quedan anotadas y llegan por la incremental", async () => {
+      const home = await newHome("Recién creado", { keepDefaultList: true });
+      const [born] = await integrationDb().selectFrom("lists_list").select(["id", "name"]).where("householdId", "=", home.id).execute();
+      expect(born?.name).toBe("Compra");
+      expect(await changesOf(home.id)).toEqual([{ revision: 1, entityType: "list", entityId: born?.id, op: "UPSERT", audience: null }]);
+      const { page } = await pull(ana, home.id, { since: 0 });
+      expect(page).toMatchObject({ reset: false, revision: 1, changes: [{ entityType: "list", id: born?.id, op: "UPSERT" }] });
+
+      // Sin listas, reactivar el módulo crea otra: la anota la activación.
+      await ok(ana.send("DELETE", L(home, `/${born?.id}`)));
+      const [replica] = (await upToDate(home, ana)) as [Replica];
+      await ok(ana.send("PUT", householdPath(home.id, "/modules/lists"), { enabled: false }));
+      await ok(ana.send("PUT", householdPath(home.id, "/modules/lists"), { enabled: true }));
+      const { changes, reset } = await replica.sync();
+      expect([reset, changes.length]).toEqual([false, 1]);
+      await expectFaithful(replica, home.ana);
+    });
+
+    it("RF-NUC-161, RF-LIS-31 (alta en bloque): `createItems` anota la lista una vez y cada elemento creado, en una sola reserva; un reenvío no anota nada y un lote que falla, tampoco", async () => {
+      const home = await newHome("En bloque");
+      const list = await newList(home, ana, { name: "Grande" });
+      const [replica] = (await upToDate(home, eva)) as [Replica];
+      const bulk = async (items: Array<{ id: string; name: string }>) => {
+        const { ctx } = await loadHouseholdContext({ kind: "user", userId: ana.id, deviceId: null }, home.id, { descriptors: registry.descriptors, disabledModules: [] });
+        return createItems(ctx, { listId: list.id, items });
+      };
+      const items = ["Pan", "Leche", "Huevos"].map((name) => ({ id: createId(), name }));
+      const since = (await changesOf(home.id)).length;
+      await bulk(items);
+      expect((await changesOf(home.id)).slice(since).map((change) => [change.entityType, change.entityId, change.op])).toEqual([["list", list.id, "UPSERT"], ...items.map((item) => ["listItem", item.id, "UPSERT"])]);
+
+      const total = since + 4;
+      await bulk(items);
+      expect((await changesOf(home.id)).length).toBe(total);
+      await expect(bulk([{ id: createId(), name: "Queso" }, { id: createId(), name: " " }])).rejects.toThrow();
+      expect((await changesOf(home.id)).length).toBe(total);
+
+      // Mezcla de reenvío y alta nueva: solo se anota la nueva, con su lista.
+      const extra = { id: createId(), name: "Queso" };
+      await bulk([items[0] as (typeof items)[number], extra]);
+      expect((await changesOf(home.id)).slice(total).map((change) => change.entityId)).toEqual([list.id, extra.id]);
+      await replica.sync();
+      await expectFaithful(replica, home.eva);
     });
   });
 

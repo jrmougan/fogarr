@@ -1,7 +1,8 @@
 import type { AnyRouter } from "@orpc/server";
 import type { EntityRef, ModuleDescriptor } from "@fogarr/core/kernel";
-import type { Kysely } from "kysely";
-import type { DB, TenantDb, WritableTable } from "@/core/db";
+import type { AliasableExpression, ExpressionBuilder, Kysely, SelectQueryNode } from "kysely";
+import type { z } from "zod";
+import type { DB, TenantDatabase, TenantDb, WritableTable } from "@/core/db";
 import type { Actor, HouseholdContext } from "./context";
 import type { Translate } from "@/core/i18n";
 
@@ -180,8 +181,77 @@ export interface CostRecord {
   paidByMemberId: string | null;
 }
 
-/** Registra las herramientas MCP del módulo (`<moduleId>_<verbo>_<objeto>`). */
-export type McpToolRegistrar = (server: unknown) => void;
+/** Subconsulta que devuelve una columna `id` (Kysely no exporta el tipo de sus `select`). */
+export interface IdSubquery extends AliasableExpression<{ id: string }> {
+  get isSelectQueryBuilder(): true;
+  toOperationNode(): SelectQueryNode;
+}
+
+/** Quién ve las entidades de un tipo que no ve todo el hogar. */
+export interface EntityVisibility {
+  /**
+   * Subconsulta con los identificadores que ve el miembro, para filtrar una consulta del núcleo.
+   * La escribe el módulo con su regla de siempre y enumera lo que SÍ se ve. No mira permisos ni si
+   * el módulo está activo: de eso se ocupa quien la usa.
+   */
+  visibleIds(eb: ExpressionBuilder<TenantDatabase, "core_activity">, memberId: string): IdSubquery;
+  /**
+   * Evento auditado que dice que la entidad se borró cuando la veía todo el hogar. Lo que se
+   * anotó sobre ella se sigue viendo solo si ese evento consta.
+   */
+  deletedEvent?: string;
+}
+
+/**
+ * Visibilidad por tipo de entidad (clave: `entities[].type`). Solo la declaran los módulos con
+ * entidades que no ve todo el hogar; sin ella, todo el que ve el módulo ve sus entidades.
+ */
+export type VisibilityProvider = Readonly<Record<string, EntityVisibility>>;
+
+/** Lo que el servidor MCP entrega a una herramienta además del contexto de hogar. */
+export interface McpToolRun {
+  /** Traductor al idioma de la petición (o, sin él, al del hogar). */
+  t(key: string, params?: Record<string, string | number>): string;
+  /** Se aborta si el cliente corta la petición. */
+  signal: AbortSignal;
+  /**
+   * cuid2 DETERMINISTA para el `id` de cliente de lo que la herramienta crea: el mismo para la
+   * misma persona, hogar, herramienta, `idempotencyKey` y `suffix`. Con él, un reintento no
+   * duplica aunque el proceso muriese antes de guardar la respuesta. `undefined` si la llamada
+   * no trae `idempotencyKey`.
+   */
+  clientId(suffix?: string | number): string | undefined;
+}
+
+/**
+ * Una herramienta MCP de hogar (docs/spec/01-nucleo.md, RF-NUC-144). La declara el módulo en
+ * `mcp/tools.ts` con `defineMcpTool` de `@/core/mcp`. El núcleo hace TODO lo demás: añade
+ * `householdId` (y `idempotencyKey` en las escrituras), valida la entrada, carga el contexto de
+ * hogar, comprueba módulo y permiso, aplica la idempotencia, traduce los errores y añade a cada
+ * importe en céntimos su texto legible.
+ */
+export interface McpTool<TInput extends z.ZodObject = z.ZodObject> {
+  /** `<moduleId>_<verbo>_<objeto>` en snake_case. */
+  name: string;
+  title: string;
+  /** Para el modelo: qué hace, cuándo usarla, unidades. En español. */
+  description: string;
+  /** `read` no cambia nada; `write` crea o edita; `destructive` borra o no se puede deshacer. */
+  access: "read" | "write" | "destructive";
+  /**
+   * Solo en escrituras. `required`: repetirla duplicaría (altas), así que exige
+   * `idempotencyKey`. `optional` (por defecto): repetirla deja lo mismo.
+   */
+  idempotencyKey?: "required" | "optional";
+  /** El mismo permiso que su ruta del contrato: el servicio comprueba además los suyos. */
+  permission: string;
+  /** Sale de la instancia (p. ej. un proveedor de OCR). */
+  openWorld?: boolean;
+  /** Sin `householdId` ni `idempotencyKey`: los añade el núcleo. Una clave desconocida se rechaza. */
+  input: TInput;
+  /** Llama a UN servicio (o a varios) con `ctx`; nunca consulta la base de datos por su cuenta. */
+  handler(ctx: HouseholdContext, input: z.output<TInput>, run: McpToolRun): Promise<unknown>;
+}
 
 export interface HouseholdExporter {
   export(ctx: HouseholdContext, sink: unknown): Promise<void>;
@@ -250,8 +320,11 @@ export interface ServerModuleManifest {
     search?: () => Promise<SearchProvider>;
     /** Solo `expenses`. */
     costs?: () => Promise<CostProvider>;
-    mcp?: () => Promise<McpToolRegistrar>;
+    /** Herramientas MCP del módulo (RF-NUC-144). */
+    mcp?: () => Promise<readonly McpTool[]>;
     export?: () => Promise<HouseholdExporter>;
+    /** Solo módulos con entidades que no ve todo el hogar. */
+    visibility?: () => Promise<VisibilityProvider>;
     /** Solo módulos con offline.level = "replica". */
     sync?: () => Promise<SyncProvider>;
   };
@@ -259,7 +332,11 @@ export interface ServerModuleManifest {
   lifecycle?: ModuleLifecycle;
 }
 
-/** Lo que un módulo ejecuta al activarse o desactivarse en un hogar. Debe ser idempotente. */
+/**
+ * Lo que un módulo ejecuta al activarse o desactivarse en un hogar, en la transacción que lo
+ * activa (`ctx.db` ya es esa transacción). `onEnable` corre también al CREAR un hogar que nace con
+ * el módulo activo (RF-NUC-57). Debe ser idempotente, y no llamar a nada externo.
+ */
 export interface ModuleLifecycle {
   onEnable?: () => Promise<(ctx: HouseholdContext) => Promise<void>>;
   onDisable?: () => Promise<(ctx: HouseholdContext) => Promise<void>>;

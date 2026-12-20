@@ -532,7 +532,7 @@
       }
     },
     "apiKeys": {
-      "intro": "Una clave de API permite que un script o un programa use fogarr en tu nombre, con tus mismos permisos. Trátala como una contraseña y revoca las que ya no uses",
+      "intro": "Una clave de API permite que un script, un programa o un asistente de IA use fogarr en tu nombre, con tus mismos permisos. Trátala como una contraseña y revoca las que ya no uses",
       "createTitle": "Nueva clave",
       "name": "Nombre",
       "nameHint": "Para reconocerla después: «Script de copias», «Hoja de cálculo»…",
@@ -549,6 +549,10 @@
       "copy": "Copiar clave",
       "copied": "Clave copiada",
       "usage": "Envíala en cada petición a la API, en la cabecera",
+      "mcpTitle": "Para un asistente de IA (MCP)",
+      "mcpHint": "Pega esta configuración en tu cliente MCP. Lleva la clave dentro: guárdala igual que la clave. El asistente podrá ver y cambiar lo mismo que tú",
+      "mcpCopy": "Copiar configuración MCP",
+      "mcpCopied": "Configuración copiada",
       "done": "Ya la he guardado",
       "listTitle": "Claves activas",
       "empty": "Todavía no has creado ninguna clave",
@@ -899,6 +903,7 @@
     "POLICY_NOT_ALLOWED": "Este tipo de hogar no lo permite",
     "LAST_OWNER": "El hogar no puede quedarse sin propietario",
     "HOUSEHOLD_FULL": "El hogar ha alcanzado el máximo de miembros",
+    "MODULE_DISABLED": "Ese módulo no está activado en el hogar",
     "MODULE_NOT_ALLOWED": "Este tipo de hogar no admite ese módulo",
     "FEATURE_DISABLED": "Esta función no está disponible",
     "INVITE_REVOKED": "Esta invitación se ha revocado",

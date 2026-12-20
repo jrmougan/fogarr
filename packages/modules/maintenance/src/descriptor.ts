@@ -18,8 +18,8 @@ export const maintenanceDescriptor: ModuleDescriptor = {
     { id: "maintenance.assets", labelKey: "maintenance.nav.assets", icon: "Package", href: "/maintenance/assets", placement: "secondary", order: 51, permission: "maintenance.asset.read" },
     { id: "maintenance.issues", labelKey: "maintenance.nav.issues", icon: "TriangleAlert", href: "/maintenance/issues", placement: "secondary", order: 52, permission: "maintenance.issue.read" },
     { id: "maintenance.contracts", labelKey: "maintenance.nav.contracts", icon: "FileText", href: "/maintenance/contracts", placement: "secondary", order: 53, permission: "maintenance.contract.read" },
-    { id: "maintenance.providers", labelKey: "maintenance.nav.providers", icon: "Contact", href: "/maintenance/providers", placement: "secondary", order: 54, permission: "maintenance.provider.read" },
   ],
+  // Los proveedores son contactos de la agenda del núcleo (`core.contact.*`).
   permissions: [
     { key: "maintenance.property.read", labelKey: "maintenance.perm.propertyRead", minRole: "LIMITED" },
     { key: "maintenance.property.create", labelKey: "maintenance.perm.propertyCreate", minRole: "ADMIN" },
@@ -45,10 +45,6 @@ export const maintenanceDescriptor: ModuleDescriptor = {
     { key: "maintenance.intervention.create", labelKey: "maintenance.perm.interventionCreate", minRole: "MEMBER" },
     { key: "maintenance.intervention.update", labelKey: "maintenance.perm.interventionUpdate", minRole: "MEMBER" },
     { key: "maintenance.intervention.delete", labelKey: "maintenance.perm.interventionDelete", minRole: "ADMIN" },
-    { key: "maintenance.provider.read", labelKey: "maintenance.perm.providerRead", minRole: "LIMITED" },
-    { key: "maintenance.provider.create", labelKey: "maintenance.perm.providerCreate", minRole: "MEMBER" },
-    { key: "maintenance.provider.update", labelKey: "maintenance.perm.providerUpdate", minRole: "MEMBER" },
-    { key: "maintenance.provider.delete", labelKey: "maintenance.perm.providerDelete", minRole: "ADMIN" },
     { key: "maintenance.contract.read", labelKey: "maintenance.perm.contractRead", minRole: "MEMBER" },
     { key: "maintenance.contract.create", labelKey: "maintenance.perm.contractCreate", minRole: "MEMBER" },
     { key: "maintenance.contract.update", labelKey: "maintenance.perm.contractUpdate", minRole: "MEMBER" },
@@ -68,5 +64,5 @@ export const maintenanceDescriptor: ModuleDescriptor = {
     { id: "maintenance.pending", order: 50, size: "wide", permission: "maintenance.task.read" },
     { id: "maintenance.openIssues", order: 51, size: "small", permission: "maintenance.issue.read" },
   ],
-  offline: { level: "cache" },
+  offline: { level: "queue" },
 };

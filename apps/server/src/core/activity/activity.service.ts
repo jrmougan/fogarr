@@ -5,6 +5,7 @@ import type { HouseholdContext } from "@/core/kernel";
 import { textParamsOf } from "@/core/notifications";
 import { requirePermission } from "@/core/permissions";
 import type { ActivityChanges } from "@/core/events";
+import { loadActivityVisibility, whereActivityVisible } from "./visibility";
 
 // Lectura del registro de actividad (docs/spec/01-nucleo.md, apartado 3.12). La tabla solo
 // se lee aquí y solo se escribe desde el bus de eventos; no hay ninguna función que edite o
@@ -39,11 +40,16 @@ function memberIdsOf(params: Record<string, unknown>): string[] {
  * Cronología del hogar, de lo más reciente a lo más antiguo, paginada por cursor
  * (`contract.core.activity.list`). El resumen sale ya traducido al idioma del lector. No se
  * enseñan las entradas de un módulo al que el miembro no tiene acceso (`NONE`); las de un
- * módulo desactivado en el hogar SÍ se siguen viendo (RF-NUC-58).
+ * módulo desactivado en el hogar SÍ se siguen viendo (RF-NUC-58). Tampoco, las de una entidad
+ * que hoy no ve, como una lista que pasó a privada (`./visibility`).
  */
 export async function listActivity(ctx: HouseholdContext, input: ActivityListInput, options: ListActivityOptions): Promise<Page<ActivityEntry>> {
   requirePermission(ctx, "core.activity.read");
-  let query = ctx.db.selectFrom("core_activity").select(COLUMNS);
+  const rules = await loadActivityVisibility();
+  let query = ctx.db
+    .selectFrom("core_activity")
+    .select(COLUMNS)
+    .where((eb) => whereActivityVisible(eb, rules, ctx.member.id));
   if (input.module !== undefined) query = query.where("event", "like", `${input.module}.%`);
   if (input.member !== undefined) query = query.where("actorMemberId", "=", input.member);
   if (input.refModule !== undefined) query = query.where("refModule", "=", input.refModule);

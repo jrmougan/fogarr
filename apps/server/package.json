@@ -21,6 +21,7 @@
   "dependencies": {
     "@date-fns/tz": "catalog:",
     "@hono/node-server": "catalog:",
+    "@modelcontextprotocol/sdk": "catalog:",
     "@orpc/contract": "catalog:",
     "@orpc/openapi": "catalog:",
     "@orpc/server": "catalog:",

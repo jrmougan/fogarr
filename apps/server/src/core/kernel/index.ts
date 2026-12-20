@@ -8,6 +8,7 @@ export type {
   CostRecord,
   CostSharedFields,
   EntityResolver,
+  EntityVisibility,
   EventDelivery,
   EventHandler,
   EventSubscription,
@@ -15,7 +16,8 @@ export type {
   JobDef,
   JobHandler,
   JobRun,
-  McpToolRegistrar,
+  McpTool,
+  McpToolRun,
   ModuleLifecycle,
   ModuleRouter,
   SearchProvider,
@@ -23,6 +25,7 @@ export type {
   ServerModuleManifest,
   SyncEntity,
   SyncProvider,
+  VisibilityProvider,
 } from "./module";
 export { CORE_EVENTS, defineRegistry, validateManifests, type ModuleRegistry } from "./registry";
 export type { ModuleMessageLoaders } from "./bootstrap";

@@ -1,4 +1,4 @@
-import { ValidationError } from "@fogarr/core/kernel";
+import { isDomainError, ValidationError } from "@fogarr/core/kernel";
 import { createId, isClientId } from "@fogarr/core/lib/ids";
 import { cleanText } from "@fogarr/core/lib/text";
 import { autoAssignAisle, normalizeAisle } from "@fogarr/module-lists/domain/aisles";
@@ -6,7 +6,7 @@ import { LIST_TYPE_CAPABILITIES, type ListTypeCapabilities } from "@fogarr/modul
 import { mergeOrder } from "@fogarr/module-lists/domain/ordering";
 import { parseQuantity } from "@fogarr/module-lists/domain/quantity";
 import { ITEM_NAME_MAX, ITEM_NOTE_MAX, ITEM_UNIT_MAX, MAX_ITEMS_PER_LIST } from "@fogarr/module-lists/domain/types";
-import type { ItemCheckResult, ItemCreateInput, ItemResult, ItemUpdateInput, OrderInput } from "@fogarr/module-lists/domain/types";
+import type { ItemCheckResult, ItemCreateInput, ItemResult, ItemUpdateInput, ListItem, OrderInput } from "@fogarr/module-lists/domain/types";
 import { canAssignTo } from "@fogarr/module-lists/domain/visibility";
 import type { TenantDb } from "@/core/db";
 import { emit } from "@/core/events";
@@ -113,6 +113,85 @@ function sameCreation(row: ItemRow, input: ItemCreateInput, wanted: NewItem): bo
   return true;
 }
 
+/** Un alta con lo que se valida antes de abrir la transacción. */
+interface PreparedItem {
+  input: ItemCreateInput;
+  id: string;
+  name: string;
+}
+
+/** Asignar al crear es editar: exige además `lists.item.update`. */
+function prepareItem(ctx: HouseholdContext, input: ItemCreateInput): PreparedItem {
+  if (input.assignedToMemberId !== undefined && input.assignedToMemberId !== null) requirePermission(ctx, "lists.item.update");
+  if (input.id !== undefined && !isClientId(input.id)) throw invalidInput("INVALID_ID", "El identificador de cliente no es un cuid2", { field: "id" });
+  return { input, id: input.id ?? createId(), name: validName(input.name) };
+}
+
+/** `created`: se ha guardado ahora; `false`, era el reenvío de un alta que ya estaba. */
+type InsertedItem = ItemResult & { created: boolean };
+
+/** Guarda un alta en la lista ya bloqueada, en la transacción de quien llama, que la termina con `finishInsert`. */
+async function insertItem(ctx: HouseholdContext, tx: TenantDb, list: ListRow, { input, id, name }: PreparedItem): Promise<InsertedItem> {
+  const caps = capabilitiesOf(list);
+  const wanted: NewItem = {
+    name,
+    quantity: input.quantity === undefined ? null : validQuantity(caps, input.quantity),
+    unit: input.unit === undefined ? null : validUnit(caps, input.unit),
+    note: input.note === undefined ? null : validNote(input.note),
+    aisleKey: aisleFor(caps, input.aisleKey, name),
+    assignedToMemberId: input.assignedToMemberId === undefined ? null : await validAssignee(tx, list, input.assignedToMemberId),
+  };
+  if (input.id !== undefined) {
+    const existing = await tx.selectFrom("lists_item").selectAll().where("id", "=", id).executeTakeFirst();
+    if (existing) {
+      if (existing.listId !== list.id || !sameCreation(existing, input, wanted)) throw idConflict();
+      return { item: toListItem(existing), revision: list.revision, created: false };
+    }
+  }
+  const count = await tx.selectFrom("lists_item").select((eb) => eb.cast<number>(eb.fn.countAll(), "int4").as("count")).where("listId", "=", list.id).executeTakeFirst();
+  if (Number(count?.count ?? 0) >= MAX_ITEMS_PER_LIST) throw invalidInput("ITEM_LIMIT_REACHED", "La lista ha alcanzado el máximo de elementos", { max: MAX_ITEMS_PER_LIST });
+  const row = await tx
+    .insertInto("lists_item")
+    .values({ id, listId: list.id, ...wanted, sortOrder: await nextItemSortOrder(tx, list.id), createdByMemberId: ctx.member.id, createdAt: ctx.now, updatedAt: ctx.now })
+    .returningAll()
+    .executeTakeFirstOrThrow();
+  const revision = await bumpRevision(tx, list.id);
+  return { item: toListItem(row), revision, created: true };
+}
+
+/**
+ * Termina un alta de uno o varios elementos, después de guardarlos todos: anota los que se han
+ * creado para la sincronización, en UNA llamada (RF-NUC-161), y emite sus eventos. Un reenvío no ha
+ * escrito nada: ni se anota ni se emite.
+ */
+async function finishInsert(ctx: HouseholdContext, tx: TenantDb, list: ListRow, results: readonly InsertedItem[]): Promise<void> {
+  const created = results.filter((result) => result.created).map((result) => result.item);
+  if (created.length === 0) return;
+  await recordChanges(tx, ctx, [listChange(list), ...itemChanges(created.map((item) => item.id), "UPSERT", list)]);
+  for (const { id: itemId, assignedToMemberId } of created) {
+    await emit(ctx, "lists.item.created", { listId: list.id, itemId }, { tx });
+    if (assignedToMemberId !== null) await emit(ctx, "lists.item.assigned", { listId: list.id, itemId, assignedToMemberId }, { tx });
+  }
+}
+
+/**
+ * Ejecuta la transacción de un alta. Dos envíos simultáneos de la misma alta, o un `id` que ya
+ * existe en otro hogar (el cliente acotado no lo ve), chocan con la clave primaria. Si es la
+ * misma alta de esta lista, el reintento la encuentra y la devuelve; si no, 409. `inserting`
+ * dice qué alta se estaba guardando al fallar.
+ */
+async function retryOnSameId<T>(ctx: HouseholdContext, attempt: () => Promise<T>, inserting: () => PreparedItem | undefined): Promise<T> {
+  try {
+    return await attempt();
+  } catch (error) {
+    const item = inserting();
+    if (!isUniqueViolation(error, "lists_item_pkey") || item?.input.id === undefined) throw error;
+    const visible = await ctx.db.selectFrom("lists_item").select("id").where("id", "=", item.id).executeTakeFirst();
+    if (!visible) throw idConflict();
+    return attempt();
+  }
+}
+
 /**
  * Añade un elemento (RF-LIS-07, RF-LIS-08, RF-LIS-14, RF-LIS-15). Solo `name` es obligatorio;
  * `sortOrder` = máximo + 1 de la lista. Admite un `id` de cliente (CA5): reenviar la misma alta
@@ -121,54 +200,61 @@ function sameCreation(row: ItemRow, input: ItemCreateInput, wanted: NewItem): bo
  */
 export async function createItem(ctx: HouseholdContext, input: ItemCreateInput & { listId: string }): Promise<ItemResult> {
   requirePermission(ctx, "lists.item.create");
-  if (input.assignedToMemberId !== undefined && input.assignedToMemberId !== null) requirePermission(ctx, "lists.item.update");
-  if (input.id !== undefined && !isClientId(input.id)) throw invalidInput("INVALID_ID", "El identificador de cliente no es un cuid2", { field: "id" });
-  const name = validName(input.name);
-  const id = input.id ?? createId();
-
+  const item = prepareItem(ctx, input);
   const attempt = () =>
     ctx.db.transaction(async (tx): Promise<ItemResult> => {
       const list = await loadListForWrite(ctx, tx, input.listId);
-      const caps = capabilitiesOf(list);
-      const wanted: NewItem = {
-        name,
-        quantity: input.quantity === undefined ? null : validQuantity(caps, input.quantity),
-        unit: input.unit === undefined ? null : validUnit(caps, input.unit),
-        note: input.note === undefined ? null : validNote(input.note),
-        aisleKey: aisleFor(caps, input.aisleKey, name),
-        assignedToMemberId: input.assignedToMemberId === undefined ? null : await validAssignee(tx, list, input.assignedToMemberId),
-      };
-      if (input.id !== undefined) {
-        const existing = await tx.selectFrom("lists_item").selectAll().where("id", "=", id).executeTakeFirst();
-        if (existing) {
-          if (existing.listId !== list.id || !sameCreation(existing, input, wanted)) throw idConflict();
-          return { item: toListItem(existing), revision: list.revision };
-        }
-      }
-      const count = await tx.selectFrom("lists_item").select((eb) => eb.cast<number>(eb.fn.countAll(), "int4").as("count")).where("listId", "=", list.id).executeTakeFirst();
-      if (Number(count?.count ?? 0) >= MAX_ITEMS_PER_LIST) throw invalidInput("ITEM_LIMIT_REACHED", "La lista ha alcanzado el máximo de elementos", { max: MAX_ITEMS_PER_LIST });
-      const row = await tx
-        .insertInto("lists_item")
-        .values({ id, listId: list.id, ...wanted, sortOrder: await nextItemSortOrder(tx, list.id), createdByMemberId: ctx.member.id, createdAt: ctx.now, updatedAt: ctx.now })
-        .returningAll()
-        .executeTakeFirstOrThrow();
-      const revision = await bumpRevision(tx, list.id);
-      await recordChanges(tx, ctx, [listChange(list), ...itemChanges([id], "UPSERT", list)]);
-      await emit(ctx, "lists.item.created", { listId: list.id, itemId: id }, { tx });
-      if (wanted.assignedToMemberId !== null) await emit(ctx, "lists.item.assigned", { listId: list.id, itemId: id, assignedToMemberId: wanted.assignedToMemberId }, { tx });
-      return { item: toListItem(row), revision };
+      const result = await insertItem(ctx, tx, list, item);
+      await finishInsert(ctx, tx, list, [result]);
+      return { item: result.item, revision: result.revision };
     });
+  return retryOnSameId(ctx, attempt, () => item);
+}
 
+/** Como mucho tantos elementos en un alta en bloque (apartado 5.3). */
+export const MAX_ITEMS_PER_BATCH = 50;
+
+/** El mismo error de dominio, con el elemento que lo causa en `data.index` (desde 0). */
+function withIndex(error: unknown, index: number): unknown {
+  return isDomainError(error) ? Object.assign(error, { data: { ...error.data, index } }) : error;
+}
+
+/**
+ * Añade de 1 a 50 elementos en UNA transacción (apartado 5.3, `lists_add_items`): entran todos,
+ * en el orden pedido, o ninguno. Cada uno sigue las reglas de `createItem`; si uno falla, el
+ * error es el suyo con `data.index`.
+ */
+export async function createItems(ctx: HouseholdContext, input: { listId: string; items: readonly ItemCreateInput[] }): Promise<{ items: ListItem[]; revision: number }> {
+  requirePermission(ctx, "lists.item.create");
+  if (input.items.length === 0 || input.items.length > MAX_ITEMS_PER_BATCH) throw new ValidationError("Se añaden de 1 a 50 elementos a la vez", { field: "items", max: MAX_ITEMS_PER_BATCH });
+  // Elemento en curso; `null` mientras lo que se hace (cargar la lista, confirmar) es de todos.
+  let current: number | null = null;
+  const prepared: PreparedItem[] = [];
+  const attempt = () =>
+    ctx.db.transaction(async (tx) => {
+      current = null;
+      const list = await loadListForWrite(ctx, tx, input.listId);
+      const results: InsertedItem[] = [];
+      let { revision } = list;
+      for (const [index, item] of prepared.entries()) {
+        current = index;
+        const result = await insertItem(ctx, tx, list, item);
+        results.push(result);
+        // Un reenvío devuelve la revisión con la que se cargó la lista: nunca retrocede.
+        revision = Math.max(revision, result.revision);
+      }
+      current = null;
+      await finishInsert(ctx, tx, list, results);
+      return { items: results.map((result) => result.item), revision };
+    });
   try {
-    return await attempt();
+    for (const [index, item] of input.items.entries()) {
+      current = index;
+      prepared.push(prepareItem(ctx, item));
+    }
+    return await retryOnSameId(ctx, attempt, () => (current === null ? undefined : prepared[current]));
   } catch (error) {
-    // Dos envíos simultáneos de la misma alta, o un `id` que ya existe en otro hogar (el
-    // cliente acotado no lo ve): choca con la clave primaria. Si es la misma alta de esta
-    // lista, el reintento la encuentra y la devuelve; si no, 409.
-    if (!isUniqueViolation(error, "lists_item_pkey") || input.id === undefined) throw error;
-    const visible = await ctx.db.selectFrom("lists_item").select("id").where("id", "=", id).executeTakeFirst();
-    if (!visible) throw idConflict();
-    return attempt();
+    throw current === null ? error : withIndex(error, current);
   }
 }
 

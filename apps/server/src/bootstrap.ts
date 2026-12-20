@@ -4,6 +4,7 @@
 import type { JobDef } from "@/core/kernel";
 import { configureOcr, insecureUrlWarning, oidcAutoRegisterWarning, publicConfigOf, SERVER_VERSION, toAuthEnv, toOcrEnv, toRuntimeEnv, type Env } from "@/core/config";
 import { resolveApiKeyAccess } from "@/core/api-keys";
+import { configureActivity } from "@/core/activity";
 import { attachmentsPurgeJob, configureAttachments, LocalStorage } from "@/core/attachments";
 import { createAuthHttpHandler, createAuthService, createResolveActor } from "@/core/auth";
 import { backupJob } from "@/core/backup";
@@ -16,12 +17,13 @@ import { loadHouseholdContext } from "@/core/households";
 import { createApiHandler, createHealthHandler, createHttpPieces, type ModuleRouters } from "@/core/http";
 import { createTranslatorFactory, loadMessages, lookupMessage } from "@/core/i18n";
 import { configureHouseholdJobs, createJobRunner, type JobRunner } from "@/core/jobs";
-import { logger, type ModuleRegistry } from "@/core/kernel";
+import { logger, type Actor, type ModuleRegistry } from "@/core/kernel";
 import { maintenanceCleanupJob } from "@/core/maintenance";
+import { createMcpCatalog, createMcpHandler } from "@/core/mcp";
 import { configureNotifications, configurePush, createExpoPushProvider, pushJobs, stopPushKicks } from "@/core/notifications";
+import { API_KEY_REQUEST_RULE, BEARER_FAILURE_RULE, clientKey, consumeRateLimit } from "@/core/rate-limit";
 import { configureReminders, remindersScanJob } from "@/core/reminders";
 import { configureSync, syncPruneJob } from "@/core/sync";
-import { BEARER_FAILURE_RULE, clientKey, consumeRateLimit } from "@/core/rate-limit";
 import { createSsoProvisioner } from "@/core/users";
 import { moduleMessages } from "@/modules/messages";
 import type { AppDeps } from "./app";
@@ -29,6 +31,8 @@ import type { AppDeps } from "./app";
 export interface Bootstrapped extends AppDeps {
   registry: ModuleRegistry;
   jobs: JobRunner;
+  /** Herramientas MCP registradas en esta instancia: las pruebas comprueban que se ejecutan todas. */
+  mcpToolNames: readonly string[];
   db: { close(): Promise<void> };
 }
 
@@ -36,8 +40,7 @@ export interface Bootstrapped extends AppDeps {
  * Monta los routers de los módulos en la API, entrega al bus de eventos los eventos y las
  * suscripciones (`consumes`) del registro y prepara el resto de piezas.
  *
- * TODO(core): al implementar cada servicio, registrar aquí los proveedores y las
- * herramientas MCP de cada manifiesto, y crear el servidor MCP (`mcp`).
+ * TODO(core): al implementar cada servicio, registrar aquí los proveedores de cada manifiesto.
  */
 
 /**
@@ -76,6 +79,7 @@ export async function bootstrap(registry: ModuleRegistry, env: Env): Promise<Boo
     provisionSso: createSsoProvisioner({
       descriptors: registry.descriptors,
       disabledModules: config.disabledModules,
+      lifecycle: (moduleId) => registry.get(moduleId)?.lifecycle,
       personalHouseholdName: translator(config.defaultLocale)("core.household.personal"),
       defaults: { timezone: config.defaultTimezone, currency: config.defaultCurrency, locale: config.defaultLocale },
       now: () => new Date(),
@@ -107,6 +111,12 @@ export async function bootstrap(registry: ModuleRegistry, env: Env): Promise<Boo
     descriptors: registry.descriptors,
     resolver: (moduleId, entityType) => registry.get(moduleId)?.resolvers[entityType],
   });
+  // Actividad: los módulos dicen qué entidades suyas no ve todo el hogar (una lista privada).
+  configureActivity({
+    visibility: registry.manifests.flatMap(({ descriptor, providers }) =>
+      providers?.visibility ? [{ moduleId: descriptor.id, provider: providers.visibility }] : [],
+    ),
+  });
   // Costes: el único proveedor es el módulo que declare `providers.costs` (Gastos).
   const costsManifest = registry.manifests.find((manifest) => manifest.providers?.costs);
   configureCosts({
@@ -134,21 +144,21 @@ export async function bootstrap(registry: ModuleRegistry, env: Env): Promise<Boo
       registry.manifests.map(async (manifest) => [manifest.descriptor.id, await manifest.router()] as const),
     ),
   );
+  // Lo comparten la API y MCP: las mismas credenciales, límites y contexto de hogar.
+  const resolveActor = createResolveActor({
+    getSession: auth.getSession,
+    resolveDevice: (token, clientIp) => resolveDeviceAccess(token, { now: new Date(), clientIp }),
+    resolveApiKey: (token, clientIp) => resolveApiKeyAccess(token, { now: new Date(), clientIp }),
+    countApiKeyRequest: (apiKeyId) => consumeRateLimit(`api-key:${apiKeyId}`, API_KEY_REQUEST_RULE, new Date()),
+    countBearerFailure: (clientIp) => consumeRateLimit(`bearer-failure:${clientKey(clientIp)}`, BEARER_FAILURE_RULE, new Date()),
+  });
+  const loadContext = (actor: Actor, householdId: string, now: Date) =>
+    loadHouseholdContext(actor, householdId, { now, descriptors: registry.descriptors, disabledModules: config.disabledModules });
   const apiHandler = createApiHandler(
     {
-      resolveActor: createResolveActor({
-        getSession: auth.getSession,
-        resolveDevice: (token, clientIp) => resolveDeviceAccess(token, { now: new Date(), clientIp }),
-        resolveApiKey: (token, clientIp) => resolveApiKeyAccess(token, { now: new Date(), clientIp }),
-        countBearerFailure: (clientIp) => consumeRateLimit(`bearer-failure:${clientKey(clientIp)}`, BEARER_FAILURE_RULE, new Date()),
-      }),
+      resolveActor,
       auth,
-      loadHouseholdContext: (actor, householdId, now) =>
-        loadHouseholdContext(actor, householdId, {
-          now,
-          descriptors: registry.descriptors,
-          disabledModules: config.disabledModules,
-        }),
+      loadHouseholdContext: loadContext,
       translator,
       descriptors: registry.descriptors,
       moduleLifecycle: (moduleId) => registry.get(moduleId)?.lifecycle,
@@ -159,6 +169,25 @@ export async function bootstrap(registry: ModuleRegistry, env: Env): Promise<Boo
     routers,
     logger,
   );
+
+  // Servidor MCP (`/api/mcp`): herramientas del núcleo y las que declara cada manifiesto.
+  const mcpDeps = {
+    resolveActor,
+    loadHouseholdContext: loadContext,
+    translator,
+    descriptors: registry.descriptors,
+    disabledModules: config.disabledModules,
+    defaultLocale: config.defaultLocale,
+    publicOrigin: runtime.publicOrigin,
+    maxRequestBytes: runtime.maxRequestBytes,
+    now: () => new Date(),
+    logger,
+  };
+  const moduleTools = await Promise.all(
+    registry.manifests.map(async (manifest) => ({ moduleId: manifest.descriptor.id, tools: (await manifest.providers?.mcp?.()) ?? [] })),
+  );
+  const mcpCatalog = createMcpCatalog(mcpDeps, moduleTools);
+  const mcp = createMcpHandler(mcpDeps, mcpCatalog);
 
   // Trabajos: los del núcleo y los que declaran los manifiestos de servidor. La cola usa el
   // `Pool` del proceso (no abre conexiones propias) y no arranca hasta `jobs.start()`.
@@ -200,6 +229,8 @@ export async function bootstrap(registry: ModuleRegistry, env: Env): Promise<Boo
     registry,
     env: runtime,
     apiHandler,
+    mcp,
+    mcpToolNames: mcpCatalog.names,
     auth: createAuthHttpHandler({
       handler: auth.handler,
       ssoHandler: auth.ssoHandler,
