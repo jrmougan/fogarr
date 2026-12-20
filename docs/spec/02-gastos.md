@@ -699,6 +699,7 @@ Huella de importación: `sha256("<ámbito>|<dateISO>|<amountCents>|<descripción
 | `nextRunDate` | Date | |
 | `status` | `ExpenseRecurringStatus` | |
 | `failureCode`, `failedAt` | String?, DateTime? | Por qué no se pudo crear la ocurrencia pendiente y desde cuándo (RF-GAS-51 CA10); los dos o ninguno; se limpian al crearla o al terminar la serie |
+| `failureNotifiedAt` | DateTime? | Cuándo se avisó del último fallo (RF-GAS-51 CA13). Nula en una serie ya marcada antes de que existiera el aviso: la siguiente pasada del trabajo avisa una vez. Solo cuenta mientras haya `failureCode` |
 | `createdByMemberId` | String? | `SetNull` |
 
 Índice `(householdId, status, nextRunDate)`. `every` entre 1 y 99; `splitStrategy` nunca es `ITEMIZED`.
@@ -1251,12 +1252,12 @@ Con el valor por defecto `FOGARR_PUSH_CONTENT=generic`, **todos** los avisos pus
 | `expenses.settlement.rejected` | Deudor | «Pago rechazado» | «{nombre} ha rechazado tu pago de {importe}» (el motivo no viaja en el aviso) | `/expenses/settlements/{id}` |
 | `expenses.settlement.proposed` | Cada deudor | «Toca saldar cuentas» | «Debes {importe} a {nombre} en {hogar}» | `/expenses/settlements/{id}` |
 | `expenses.budget.thresholdReached` | Miembros con acceso al módulo | «Presupuesto al {umbral} %» | «{categoría}: {gastado} de {límite} este mes» | `/expenses/budgets` |
-| `expenses.recurring.failed` (RF-GAS-51 CA13) | `OWNER` y `ADMIN` del hogar; solo dentro de fogarr | «Gasto recurrente sin crear» | «No se pudo crear «{descripción}». Revisa quién lo paga y entre quiénes se reparte» | `/expenses/recurring` (`solo web`: la aplicación la abre en la web) |
+| `expenses.recurring.failed` (RF-GAS-51 CA13) | `OWNER` y `ADMIN` del hogar; solo dentro de fogarr | «Gasto recurrente sin crear» | «No se pudo crear «{descripción}». Revisa quién lo paga y entre quiénes se reparte» | `/expenses/recurring` (`solo web`: la aplicación la abre en la web; **por construir** en ella: hoy, al tocar el aviso, busca un gasto que no existe) |
 | `expenses.ocr.degraded` | `ADMIN` del hogar | «El OCR está fallando» | «El proveedor principal de lectura de tickets lleva 5 fallos seguidos» | Sin entidad: abre las notificaciones del hogar |
 | `expenses.receiptScan.ready` | Quien hizo la foto (§6.6) | «Ticket listo para revisar» | «Ya se ha leído el ticket de «{descripción}». Revísalo antes de usar sus datos.» | `/expenses/{expenseId}/review` |
 | `expenses.receiptScan.failed` | Quien hizo la foto (§6.6) | «No se ha podido leer el ticket» | «El ticket de «{descripción}» no se ha podido leer. Puedes volver a leerlo desde el gasto o seguir a mano.» | `/expenses/{expenseId}` |
 
-De esta tabla existen hoy los tres primeros tipos, solo por el canal dentro de fogarr, y los dos de la lectura en segundo plano (`receiptScan.*`), dentro de fogarr y push. `expenses.recurring.failed` es del MVP y está pendiente de construir: solo irá por el canal dentro de fogarr, con un aviso por fallo (`dedupeKey` `expenses.recurring:<seriesId>:failed:<failedAt>`; `failedAt` solo cambia con un fallo nuevo o un motivo distinto). El resto es v1 (RF-GAS-60). Quien hace la acción no se avisa a sí mismo; un miembro sin cuenta no recibe nada. Editar una pendiente avisa otra vez al receptor (un aviso por versión: `dedupeKey` `expenses.settlement:<id>:requested:<updatedAt>`); cancelar y anular no avisan a nadie: quedan en la actividad. El importe viaja ya formateado en la moneda de la liquidación y el idioma del hogar.
+De esta tabla existen hoy los tres primeros tipos y `expenses.recurring.failed`, solo por el canal dentro de fogarr, y los dos de la lectura en segundo plano (`receiptScan.*`), dentro de fogarr y push. `expenses.recurring.failed` da un aviso por fallo (`dedupeKey` `expenses.recurring:<seriesId>:failed:<failedAt>`; `failedAt` solo cambia con un fallo nuevo o un motivo distinto). El resto es v1 (RF-GAS-60). Quien hace la acción no se avisa a sí mismo; un miembro sin cuenta no recibe nada. Editar una pendiente avisa otra vez al receptor (un aviso por versión: `dedupeKey` `expenses.settlement:<id>:requested:<updatedAt>`); cancelar y anular no avisan a nadie: quedan en la actividad. El importe viaja ya formateado en la moneda de la liquidación y el idioma del hogar.
 
 Ningún aviso, ni en modo `full`, contiene líneas de ticket, comercio, importes leídos ni notas de un gasto: los de la lectura en segundo plano solo llevan la descripción que escribió el usuario.
 

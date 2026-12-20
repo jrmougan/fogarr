@@ -572,9 +572,8 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   (RF-NUC-170 y 171). Un módulo no crea sus propios contactos, documentos ni turnos:
   `pets_contact`, `pets_document`, `vehicles_document` y `maintenance_provider` desaparecen de
   la especificación (ninguna migración las creó: `0001_init.sql` solo las nombra en un
-  comentario). También decididos y sin construir: la lista «Compra» al
-  crear un hogar (RF-LIS-06), el aviso de serie recurrente fallida (RF-GAS-51) y PDF en la
-  aplicación (RF-NUC-173).
+  comentario). También decididos y sin construir: el aviso de códigos
+  fallidos del segundo factor (RF-NUC-15) y PDF en la aplicación (RF-NUC-173).
 - Alcance decidido el 2026-12-08 (`docs/decisiones/0008-decisiones-de-alcance.md`): el
   servidor MCP (ya construido), «pasar a compartido» y «cerrar para liquidar» son **v1**, no MVP; los
   hogares efímeros con invitados (`EPHEMERAL`, `GUEST`, `FOGARR_EPHEMERAL_ENABLED`) están
@@ -669,6 +668,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   simulador de iOS (conexión, emparejamiento por el navegador y con código, revocación,
   «Abrir en la web», bandeja y cola con la imagen de perfil); faltan: un emulador de Android,
   un móvil real, los avisos push reales, «editar» en «Pendientes», PDF,
+  la pantalla «Abrir en la web» de `/expenses/recurring` (el aviso de una serie que falla abre hoy un gasto que no existe),
   `<AttachmentGallery>`, las pantallas de los módulos que no son Listas ni Gastos (son «Abrir en la web»),
   el idioma elegido por el usuario y los enlaces a la tienda y a la guía de actualización. Las
   decisiones de sus propuestas están confirmadas, salvo dos que siguen abiertas
@@ -677,8 +677,8 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
 - Trazabilidad: `pnpm spec:check` da 163 de 447 (86 del núcleo, cuyos 59 requisitos MVP
   tienen ya alguna prueba; los 53 MVP de Gastos y los 18 MVP de Listas, migración desde
   killbill incluida, 2 v1 de Listas en la aplicación, RF-LIS-17 y 18, en parte, y 2 v1 de
-  Gastos: RF-GAS-57 y, en parte, RF-GAS-75 en la aplicación, sin «Editar» en «Pendientes»;
-  RF-GAS-60 cuenta como MVP sin que exista aún el aviso de serie sin crear). RF-NUC-125 y 127
+  Gastos: RF-GAS-57 y, en parte, RF-GAS-75 en la aplicación, sin «Editar» en «Pendientes»).
+  RF-NUC-125 y 127
   están cubiertos en parte; del servidor MCP (v1), RF-NUC-143 a 148 salvo 146, RF-GAS-58 y
   RF-LIS-31. El informe cuenta
   «tiene al menos una prueba»: la mayoría de esos requisitos están cubiertos solo en parte
