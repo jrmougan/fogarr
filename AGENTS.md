@@ -306,7 +306,8 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   punto en el selector de hogares. Retención de 90 días en `core.maintenance.cleanup`.
   Avisos del núcleo que se emiten: «nuevo miembro» a `OWNER` y `ADMIN` al unirse alguien por
   invitación (RF-NUC-48) y los de los recordatorios (`core.reminder.due`). De los módulos, Gastos (liquidaciones y «Ticket listo para
-  revisar» / «No se ha podido leer el ticket», éstos también por push). Faltan: correo
+  revisar» / «No se ha podido leer el ticket», éstos también por push, y «Gasto recurrente sin
+  crear»). Faltan: correo
   (RF-NUC-92), preferencias (RF-NUC-94; `core_notification_preference` no se lee), horas de
   silencio, la hoja desplegable de la campana (hoy es un enlace a la página) y los demás
   avisos del núcleo (dependen de exportaciones y hogares efímeros). Cuatro
@@ -354,7 +355,9 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   su gasto; si Gastos está desactivado al borrarlo, el puntero se queda). Emiten
   las escrituras del núcleo de hogares, miembros, invitaciones, módulos y el borrado de
   adjuntos. `core_activity` es de solo inserción para `ctx.db` y solo se lee con
-  `core.activity.list` (`GET …/activity`). Faltan: TODA la web de la actividad (página,
+  `core.activity.list` (`GET …/activity`). Un módulo con entidades que no ve todo el hogar declara
+  `providers.visibility` y TODO lo que enseñe la actividad a alguien filtra en SQL con
+  `whereActivityVisible`; falla en cerrado (lo borrado siendo privado no reaparece). Faltan: TODA la web de la actividad (página,
   widget «Actividad reciente», `<ActivityTimeline>`: hoy solo se ve por la API), la
   retención (`FOGARR_ACTIVITY_RETENTION_DAYS` no la aplica nadie), las reacciones del
   núcleo a sus eventos (efectos de una baja, avisos), los eventos de piezas sin construir
@@ -400,10 +403,13 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   `2026-12-10-app-listas.md`): listas, elementos, pasillos, visibilidad privada y
   colaboración del MVP en servidor, web y aplicación (apartado «Aplicación»). La visibilidad y el
   archivado se aplican SOLO en `modules/lists/server/access.ts`; de una lista privada no se
-  anota actividad (`emit(..., { audit: false })`, opción del núcleo). Faltan: tiempo real
+  anota actividad (`emit(..., { audit: false })`, opción del núcleo), y lo anotado antes de que
+  pasara a privada se oculta al leer (`providers.visibility`). Faltan: tiempo real
   (la web sondea cada 10 s y al recuperar el foco; la aplicación, la lista abierta cada 15 s),
-  `recordChange`/`SyncProvider` y la réplica, la lista predeterminada al CREAR un hogar (`onEnable` solo corre al activar el
-  módulo), la asignación en dos toques desde la fila y todo lo v1. Las palabras clave de
+  `recordChange`/`SyncProvider` y la réplica, la asignación en dos toques desde la fila y todo lo
+  v1. La lista «Compra» la pone `lifecycle.onEnable`, que corre en la transacción que activa el
+  módulo o crea el hogar (`insertOwnedHousehold` de `@/core/households`, también en `/setup` y el
+  registro; el importador de killbill no lo ejecuta). Las palabras clave de
   pasillos son las de killbill, copiadas tal cual (`docs/decisiones/0013-importador-killbill.md`).
 - Las seis decisiones conservadoras de `0009` (apartado 3) están PENDIENTES DE CONFIRMAR
   por el mantenedor.
@@ -432,7 +438,8 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   las crea el trabajo `expenses.recurring.materialize` como SISTEMA (reclamación condicional
   sobre `nextRunDate` + índice único; 60 por serie y ejecución); el gasto figura a nombre de
   quien creó la serie. Si quien paga o participa ya no es miembro, la ocurrencia no se crea
-  y la serie queda marcada (`failureCode`), sin aviso. El cron real de pg-boss no se ha
+  y la serie queda marcada (`failureCode`); `OWNER` y `ADMIN` reciben UN aviso por fallo, solo
+  dentro de fogarr (`expenses.recurring.failed`, `push: false`). El cron real de pg-boss no se ha
   ejecutado en ninguna prueba: se prueba el manejador. De las series solo existen `list`,
   `get`, `end` y `recreate` (pausar, reanudar, fecha de fin y editar son RF-GAS-52, v1).
   «Terminar y crear otra igual» (`recreate`, API revisión 26, RF-GAS-51 CA12, solo web:
@@ -633,7 +640,8 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   (2026-12-20, WSL con Docker Desktop, `pnpm image:check` completo en verde): 289 MB, 130 MiB
   en reposo y 142 MiB tras procesar una imagen con `sharp`. `image:check` mide sumando las
   capas: con el almacén de containerd, `.Size` de `docker image inspect` suma también las
-  comprimidas (daba 384 MB). Aún sin el SDK de MCP
+  comprimidas (daba 384 MB). La imagen de otra arquitectura (arm64 en el CI) se desempaqueta
+  antes con `docker create`: sin eso medía 0 MB; un tamaño nulo es un error. Aún sin el SDK de MCP
   (`docs/arquitectura/01-stack.md`, apartado 6).
 - La web NO lleva *service worker* ni funciona sin conexión, **por diseño** (`01-stack.md`,
   apartado 2): no es un pendiente.
