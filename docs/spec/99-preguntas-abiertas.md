@@ -210,6 +210,7 @@ Respuestas del usuario, con su fecha. El detalle y las consecuencias de cada una
 | MS-3 | Plantillas de pautas | Ninguna hasta que alguien las revise |
 | MS-4 | Marcar tomas y rutinas sin conexión | **(cambia)** Sí, en cola (`04` §6.2) |
 | MS-5 | Rutinas diarias | **(cambia)** Usan los recordatorios y turnos del núcleo, ocultas del calendario salvo que se pida (RF-NUC-168, RF-NUC-169, RF-MAS-104) |
+| pets-toma-sin-marcar | ¿Qué pasa con una toma que nadie marca? | **(cambia)** No se omite sola: queda sin confirmar, con un único aviso, hasta que alguien la marca. Una rutina sí se omite sola (RF-NUC-169, RF-MAS-46) |
 | MS-6 | Costes compartidos y `LIMITED` | Sin prorrateo; costes y seguros ocultos |
 | MS-7 | Ficha para cuidadores y qué queda solo en la web | Futuro; solo web lo propuesto |
 | pets-tipos-de-hogar | ¿En qué hogares se puede activar? | **(cambia)** También en `PERSONAL` y `GROUP`, desactivado por defecto (RF-NUC-60) |

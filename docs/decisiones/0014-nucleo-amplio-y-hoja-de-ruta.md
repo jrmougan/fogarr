@@ -38,18 +38,20 @@ criterio: fogarr es **«Odoo para hogares»**, sin la complejidad de instalar y 
    (RF-NUC-134), pruebas con Maestro de las pantallas de Listas y Gastos, la migración
    definitiva verificada y su visto bueno.
 
-## 3. Interpretaciones de esta revisión
+## 3. Formas concretas, confirmadas el 2026-12-20
 
-El mantenedor decidió el qué; estas formas concretas se eligieron al escribir los
-requisitos y se revisan con ellos. Ninguna está construida.
+Se propusieron al escribir los requisitos y el mantenedor las confirmó, la tercera con un
+cambio: las tomas de medicación. Ninguna está construida.
 
 1. **`core_document` sustituye también a `pets_document` y `vehicles_document`.** La respuesta
    hablaba del archivador, no de esas tablas; se aplicó el criterio de no duplicar
    documentos. Pólizas, garantías, contratos, ITV y vacunas siguen en sus módulos.
 2. **Mantenimiento sigue gobernando la periodicidad de sus tareas** y solo cede la rotación:
    cerrar una ocurrencia crea una intervención, que es asunto suyo.
-3. **Una rutina que no se marca se omite sola** al llegar la siguiente, para no acumular
-   vencidas.
+3. **Una rutina que no se marca (un paseo, una comida) se omite sola** al llegar la siguiente,
+   para no acumular vencidas. **Una toma de medicación, no**: queda «sin confirmar», visible,
+   hasta que alguien la marca como dada o como omitida. Cada toma se conserva por separado y
+   da un único aviso al quedar así (RF-NUC-169 y RF-MAS-46).
 4. **Cualquiera con acceso al hogar ve la agenda de contactos**, salvo los invitados. Los
    trabajos y documentos asociados a un contacto sí respetan el acceso por módulo.
 5. **El aviso de credencial reutilizada** (RF-NUC-172) llega a la bandeja del hogar personal,

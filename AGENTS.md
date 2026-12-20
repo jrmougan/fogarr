@@ -607,7 +607,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   decisiones de sus propuestas están confirmadas, salvo dos que siguen abiertas
   (`docs/spec/99-preguntas-abiertas.md`): cámara del sistema o propia, y qué enseña el widget
   de Listas.
-- Trazabilidad: `pnpm spec:check` da 141 de 446 (67 del núcleo, cuyos 59 requisitos MVP
+- Trazabilidad: `pnpm spec:check` da 141 de 447 (67 del núcleo, cuyos 59 requisitos MVP
   tienen ya alguna prueba; los 53 MVP de Gastos y los 18 MVP de Listas, migración desde
   killbill incluida, 2 v1 de Listas en la aplicación, RF-LIS-17 y 18, en parte, y 1 v1 de
   Gastos, en parte: RF-GAS-75 en la aplicación, sin «Editar» en «Pendientes»; RF-GAS-60 cuenta

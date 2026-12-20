@@ -926,19 +926,24 @@ type Recurrence = { /* lo anterior */ weekdays?: Array<1 | 2 | 3 | 4 | 5 | 6 | 7
 
 type ReminderInput = { /* lo anterior */
   rotationId?: string;                  // turno (apartado 6.14); incompatible con assigneeMemberIds
-  missedPolicy?: "KEEP" | "SKIP";       // por defecto "KEEP": queda vencido. "SKIP": se omite solo al llegar la siguiente
+  missedPolicy?: "KEEP" | "SKIP" | "CONFIRM";   // por defecto "KEEP": queda vencido. "SKIP": se omite solo al llegar la siguiente.
+                                        // "CONFIRM": queda "sin confirmar" hasta que alguien lo marque; nunca se omite solo
   showInCalendar?: boolean;             // por defecto true; con false no sale en agenda, «Próximamente» ni feed ICS
-  overdueNotifyMinutes?: number;        // solo con dueAt: un aviso si pasado ese margen sigue sin marcar
+  overdueNotifyMinutes?: number;        // solo con dueAt: un aviso si pasado ese margen sigue sin marcar. Obligatorio con "CONFIRM"
+  noticeSince?: Date;                   // al crear: cuentan los avisos posteriores a ese instante, aunque ya hayan pasado (por defecto, ahora)
 };
 
 complete(ctx, reminderId, opts?: { completedOn?: string; tx?: TenantDb }): Promise<{ next?: Reminder }>   // + tx: la transacción del módulo
 skip(ctx, reminderId, opts?: { tx?: TenantDb }): Promise<{ next?: Reminder }>
 cancelByKey(ctx, dedupeKey: string, opts?: { tx?: TenantDb }): Promise<void>                              // una sola serie; cancelFor, todas las de la entidad
+reopen(ctx, reminderId, opts?: { tx?: TenantDb }): Promise<void>                                          // deshacer una marca: vuelve a "sin confirmar"; solo con CONFIRM
 ```
 
 - Columnas nuevas de `core_reminder`: `rotationId`, `missedPolicy`, `showInCalendar` y `overdueNotifyMinutes` (`docs/spec/01-nucleo.md`, apartado 4.3); `weekdays` va dentro de `recurrence`.
-- Una **rutina** (dar de comer, una toma) es un recordatorio recurrente con `missedPolicy: "SKIP"`. Con varias horas al día son varios recordatorios, uno por `dueAt`, cada uno con su `dedupeKey`. La hora es local del hogar: la ocurrencia siguiente se calcula en su zona y no se mueve con el cambio de hora.
+- Una **rutina** (dar de comer, un paseo) es un recordatorio recurrente con `missedPolicy: "SKIP"`. Con varias horas al día son varios recordatorios, uno por `dueAt`, cada uno con su `dedupeKey`. La hora es local del hogar: la ocurrencia siguiente se calcula en su zona y no se mueve con el cambio de hora.
 - `core.reminders.scan` omite la rutina que no se marcó al llegar la ocurrencia siguiente y crea la nueva, con la misma actualización condicional que `complete` y `skip`: una carrera deja una sola siguiente. Emite `core.reminder.skipped` sin `completedByMemberId`.
+- Una **toma** de medicación lleva `missedPolicy: "CONFIRM"`. Pasado su margen, `core.reminders.scan` la deja en `UNCONFIRMED`, crea la siguiente si se repite, avisa **una vez** y emite `core.reminder.unconfirmed`, todo en una transacción. Varias sin confirmar conviven, cada una con su fila; `listFor` las devuelve además de la pendiente. `complete` y `skip` las cierran sin crear otra. Con `syncFor` y `cancelByKey`, una toma cuya hora ya pasó queda sin confirmar en vez de cancelarse; `cancelFor` cancela también las sin confirmar (RF-NUC-169 j a ñ).
+- La ocurrencia que crea el trabajo conserva el aviso de su hora aunque se cree unos minutos después: nace con `noticedUntil` en el vencimiento de la anterior. Un módulo que crea él mismo la siguiente consigue lo mismo con `noticeSince`.
 - Una rutina con `leadTimes: []` y sin `overdueNotifyMinutes` no avisa nunca.
 - **Sin `HouseholdContext`** (un trabajo de hogar o la entrega de un evento, que no tienen miembro ni permisos): `upsertFrom`, `cancelForFrom`, `completeFrom` y `skipFrom` hacen lo mismo a partir de `{ householdId, db, now }`, como `notifyFrom` y `emitFrom`. `upsert` y `cancelFor` admiten también `tx`. Lo que cierran `completeFrom` y `skipFrom` lleva `origin: "MODULE"`.
 - `rotationId` vale también en un recordatorio **sin** `recurrence`: el módulo crea cada ocurrencia y el turno avanza igual al completar u omitir.

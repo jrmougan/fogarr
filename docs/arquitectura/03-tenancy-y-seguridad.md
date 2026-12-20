@@ -132,7 +132,7 @@ Permisos del núcleo (los de módulo los define cada descriptor según `02-arqui
 | `core.attachment.upload` | GUEST (un invitado fotografía tickets, como en killbill; sujeto al límite de subidas por usuario del apartado 7 y a un tope de 50 subidas al día por hogar para el conjunto de sus invitados) |
 | `core.reminder.create`, `core.reminder.complete` | LIMITED |
 | `core.attachment.delete` (propios) | GUEST |
-| `core.reminder.update` | MEMBER |
+| `core.reminder.update`, `core.reminder.delete` | MEMBER, solo los propios o asignados; de `ADMIN` en adelante, todos |
 | `core.contact.read` · `core.document.read` (por construir) | LIMITED |
 | `core.contact.create`, `core.contact.update` · `core.document.create`, `core.document.update` (por construir) | MEMBER |
 | `core.contact.delete` · `core.document.delete` (por construir) | MEMBER, solo los que creó; de `ADMIN` en adelante, todos |

@@ -24,7 +24,10 @@ turnos duplicados, y la hoja de ruta contradiría lo decidido.
   `RF-VEH-43`: contactos y documentos del núcleo.
 - `RF-VEH-07`, `RF-VEH-08`, `RF-VEH-09` y `RF-VEH-18`: altas sin conexión.
 - `RF-MAN-17`, `RF-MAN-30`, `RF-MAN-43`, `RF-MAN-44` y `RF-MAN-59`: consumen el núcleo.
-- `RF-NUC-15`, `RF-NUC-16`, `RF-NUC-80` a `RF-NUC-87`, `RF-NUC-143` a `RF-NUC-148`,
+- `RF-MAS-41` a `RF-MAS-44` y `RF-MAS-46` (nuevo): una toma sin marcar queda sin confirmar.
+- `RF-NUC-64`, `RF-NUC-81`, `RF-NUC-83`, `RF-NUC-84`, `RF-NUC-86` y `RF-NUC-87`: textos del
+  servicio de recordatorios, tal como se ha construido (PR #72).
+- `RF-NUC-15`, `RF-NUC-16`, `RF-NUC-80`, `RF-NUC-82`, `RF-NUC-85`, `RF-NUC-143` a `RF-NUC-148`,
   `RF-GAS-58` y `RF-LIS-31`: solo cambia su fase.
 
 ## Alcance
