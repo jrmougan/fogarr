@@ -239,7 +239,7 @@ export function useVehicles(householdId: string) {
 
 ### 2.6 Cómo encaja el servidor MCP
 
-El servidor MCP salió del MVP (`docs/decisiones/0008-decisiones-de-alcance.md`, punto 3) y el mantenedor lo adelantó a los módulos nuevos el 2026-12-20 (`docs/cambios/2026-12-20-servidor-mcp.md`). Existe, con las herramientas del núcleo, de Gastos y de Listas:
+El servidor MCP salió del MVP (`docs/decisiones/0008-decisiones-de-alcance.md`, punto 3) y el mantenedor lo adelantó a los módulos nuevos el 2026-12-20 (`docs/cambios/2026-12-20-servidor-mcp.md`). Existe, con las herramientas del núcleo (recordatorios incluidos), de Gastos y de Listas:
 
 - El servidor MCP **no es un cliente de la API HTTP**: es un segundo adaptador sobre los mismos servicios. Vive en el servidor (`POST /api/mcp`, `apps/server/src/core/mcp/` y `apps/server/src/modules/<id>/mcp/`).
 - Cada herramienta llama al **servicio** del módulo con un `HouseholdContext`, igual que el manejador de la API. Por tanto comparte permisos, reglas y eventos.

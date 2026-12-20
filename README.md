@@ -24,9 +24,9 @@ fogarr son dos piezas:
 >   dispositivos y las claves de API.
 >   Dentro, la web sigue enseñando pantallas provisionales, sin datos.
 > - **Servicios del núcleo**: existen los adjuntos (subida segura y descarga con control
->   de acceso; solo los usa la imagen de perfil). No existen recordatorios, notificaciones,
+>   de acceso; solo los usa la imagen de perfil). No existen
 >   sincronización ni tiempo real. El servidor MCP para asistentes de IA existe (`/api/mcp`),
->   con herramientas de Gastos y Listas. El trabajador en segundo plano existe: purga los
+>   con herramientas de Gastos, Listas y recordatorios. El trabajador en segundo plano existe: purga los
 >   adjuntos borrados, limpia sesiones y registros caducados y hace la copia de seguridad
 >   diaria.
 > - **Base de datos**: el esquema es un subconjunto (el núcleo y una tabla o dos por

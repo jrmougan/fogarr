@@ -52,7 +52,7 @@ export const expensesTools: readonly McpTool[] = [
       from: dateSchema.optional().describe("Desde esta fecha, incluida (AAAA-MM-DD)."),
       to: dateSchema.optional().describe("Hasta esta fecha, incluida (AAAA-MM-DD)."),
       hasReceipt: z.boolean().optional().describe("true: solo con ticket (imagen o desglose); false: solo sin él."),
-      originModule: idSchema.optional().describe("Solo los que proceden de este módulo."),
+      originModule: idSchema.optional().describe("Solo los que vienen de un coste de este módulo: pets, vehicles o maintenance."),
       includeSettlements: z.boolean().optional().describe("true: añade en settlements los pagos entre miembros de las mismas fechas."),
       cursor: cursorSchema,
       limit: limitSchema,
@@ -71,7 +71,7 @@ export const expensesTools: readonly McpTool[] = [
   defineMcpTool({
     name: "expenses_get_expense",
     title: "Ver un gasto",
-    description: `Un gasto con las partes de cada miembro, sus etiquetas, el desglose del ticket y su recurrencia. Guarda su updatedAt para editarlo sin pisar cambios ajenos. affectsSettledBalance=true avisa de que cambiarlo mueve un saldo ya liquidado. ${UNTRUSTED}`,
+    description: `Un gasto con las partes de cada miembro, sus etiquetas, el desglose del ticket y su recurrencia. Guarda su updatedAt para editarlo sin pisar cambios ajenos. affectsSettledBalance=true avisa de que cambiarlo mueve un saldo ya liquidado. Si origin no es null, el gasto viene de otro módulo (un repostaje, una factura): dilo. ${UNTRUSTED}`,
     access: "read",
     permission: "expenses.expense.read",
     input: z.object({ expenseId: expenseIdSchema }),
@@ -90,7 +90,7 @@ export const expensesTools: readonly McpTool[] = [
   defineMcpTool({
     name: "expenses_update_expense",
     title: "Editar un gasto",
-    description: `Cambia solo los campos que envíes de un gasto y recalcula los saldos. Los gastos de otra persona exigen el rol MEMBER o superior. Léelo antes con expenses_get_expense y pasa su updatedAt en expectedUpdatedAt. Si affectsSettledBalance es true, avisa de que cambiará un saldo ya liquidado. ${CONFIRM}`,
+    description: `Cambia solo los campos que envíes de un gasto y recalcula los saldos. Los gastos de otra persona exigen el rol MEMBER o superior. Léelo antes con expenses_get_expense y pasa su updatedAt en expectedUpdatedAt. Si affectsSettledBalance es true, avisa de que cambiará un saldo ya liquidado. Si origin no es null, el importe, la fecha y quien paga cambian también en el módulo del que viene. ${CONFIRM}`,
     access: "write",
     permission: "expenses.expense.updateOwn",
     input: expenseUpdateSchema,
@@ -99,7 +99,7 @@ export const expensesTools: readonly McpTool[] = [
   defineMcpTool({
     name: "expenses_delete_expense",
     title: "Borrar un gasto",
-    description: `Borra un gasto con su reparto y su desglose, y corrige los saldos. No se puede deshacer. Los gastos de otra persona exigen el rol MEMBER o superior. Borrar una ocurrencia no termina su serie recurrente. ${CONFIRM}`,
+    description: `Borra un gasto con su reparto y su desglose, y corrige los saldos. No se puede deshacer. Los gastos de otra persona exigen el rol MEMBER o superior. Borrar una ocurrencia no termina su serie recurrente. Si origin no es null, el coste sigue en el módulo del que viene, ya sin gasto. ${CONFIRM}`,
     access: "destructive",
     permission: "expenses.expense.deleteOwn",
     input: z.object({ expenseId: expenseIdSchema }),

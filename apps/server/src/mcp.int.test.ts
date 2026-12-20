@@ -2,6 +2,9 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { Reminder, ReminderClosed } from "@fogarr/core/contract";
+import { addToPlainDate, todayIn } from "@fogarr/core/lib/dates";
+import { createId } from "@fogarr/core/lib/ids";
 import { loadEnv, SERVER_VERSION } from "@/core/config";
 import { integrationDatabaseAvailable, integrationDb, useFreshDatabase, type FreshDatabase } from "@/core/testing/integration";
 import { createMcpHarness } from "@/core/testing/mcp";
@@ -171,6 +174,127 @@ describe.skipIf(!integrationDatabaseAvailable())("servidor MCP: protocolo y núc
     const invalid = await mcp.callTool(ana.key, "core_get_household", {});
     expect(invalid.code).toBe("VALIDATION_ERROR");
     expect(invalid.data).toMatchObject({ error: { data: { issues: [{ path: "householdId" }] } } });
+  });
+
+  // ---------------------------------------------------------------------- recordatorios
+
+  const day = (offset: number) => addToPlainDate(todayIn("Europe/Madrid", new Date()), { days: offset });
+  type Page = { items: Reminder[]; nextCursor: string | null };
+  const reminderRows = (householdId: string) => integrationDb().selectFrom("core_reminder").selectAll().where("householdId", "=", householdId).execute();
+
+  it("RF-NUC-145, RF-NUC-84: crear, listar y completar un recordatorio que se repite: lo mismo que ve la API, con su siguiente", async () => {
+    const ana = await mcp.household();
+    const luis = await mcp.join(ana.householdId, "LIMITED", "Luis");
+    const { householdId } = ana;
+    const created = await mcp.ok<Reminder>(ana.key, "core_create_reminder", {
+      householdId,
+      title: "Revisar la caldera",
+      notes: "Llamar antes",
+      dueDate: day(-2),
+      recurrence: { unit: "MONTH", every: 1, anchor: "COMPLETION" },
+      leadTimes: [1440],
+      assigneeMemberIds: [luis.memberId],
+      idempotencyKey: "caldera-1",
+    });
+    expect(created).toMatchObject({ title: "Revisar la caldera", notes: "Llamar antes", dueOn: day(-2), overdue: true, status: "PENDING", kind: "core.manual", createdByMemberId: ana.memberId, assigneeMemberIds: [luis.memberId] });
+    const dueAt = `${day(3)}T18:30:00+01:00`;
+    const timed = await mcp.ok<Reminder>(luis.key, "core_create_reminder", { householdId, title: "Sacar la basura", dueAt, idempotencyKey: "basura-1" });
+    expect(timed).toMatchObject({ dueDate: null, dueAt: new Date(dueAt).toISOString(), leadTimes: [10080, 1440], assigneeMemberIds: [] });
+
+    const list = (args: Record<string, unknown> = {}) => mcp.ok<Page>(luis.key, "core_list_reminders", { householdId, ...args });
+    const all = await list();
+    expect(all.items.map((item) => item.id)).toEqual([created.id, timed.id]);
+    const api = await app.request(`/api/v1/households/${householdId}/reminders`, { headers: { authorization: `Bearer ${luis.key}` } });
+    expect(all).toEqual(await api.json());
+    const first = await list({ limit: 1 });
+    expect(first.items.map((item) => item.id)).toEqual([created.id]);
+    expect((await list({ limit: 1, cursor: first.nextCursor })).items.map((item) => item.id)).toEqual([timed.id]);
+    expect((await list({ from: day(0), to: day(3) })).items.map((item) => item.id)).toEqual([timed.id]);
+    expect((await list({ assigneeMemberId: luis.memberId })).items.map((item) => item.id)).toEqual([created.id]);
+
+    const done = await mcp.ok<ReminderClosed>(luis.key, "core_complete_reminder", { householdId, reminderId: created.id, completedOn: day(-1) });
+    expect(done.reminder).toMatchObject({ status: "DONE", completedOn: day(-1), completedByMemberId: luis.memberId });
+    expect(done.next).toMatchObject({ title: "Revisar la caldera", dueOn: addToPlainDate(day(-1), { months: 1 }), status: "PENDING" });
+    // Es de intención: completarlo otra vez, sin clave de reintento, no crea otro siguiente.
+    const again = await mcp.ok<ReminderClosed>(luis.key, "core_complete_reminder", { householdId, reminderId: created.id });
+    expect([again.reminder.completedOn, again.next?.id]).toEqual([day(-1), done.next?.id]);
+    expect(await reminderRows(householdId)).toHaveLength(3);
+    expect((await list({ status: "CLOSED" })).items.map((item) => item.id)).toEqual([created.id]);
+  });
+
+  it("RF-NUC-145, RF-NUC-144 (reintento): crear exige idempotencyKey y, con la misma, hay UN recordatorio, también a la vez y tras perder la respuesta guardada; con otros datos, CONFLICT", async () => {
+    const ana = await mcp.household();
+    const { householdId } = ana;
+    const args = { householdId, title: "Pagar el IBI", dueDate: day(5), idempotencyKey: "ibi-1" };
+    expect((await mcp.callTool(ana.key, "core_create_reminder", { ...args, idempotencyKey: undefined })).code).toBe("VALIDATION_ERROR");
+    const replies = await Promise.all([1, 2, 3].map(() => mcp.callTool<Reminder>(ana.key, "core_create_reminder", args)));
+    const ok = replies.filter((reply) => !reply.isError);
+    expect(ok.length).toBeGreaterThan(0);
+    expect(new Set(ok.map((reply) => reply.data.id)).size).toBe(1);
+    expect(await reminderRows(householdId)).toHaveLength(1);
+    expect((await mcp.callTool(ana.key, "core_create_reminder", { ...args, title: "Otro" })).code).toBe("CONFLICT");
+    const lost = await integrationDb().deleteFrom("core_idempotency_key").where("householdId", "=", householdId).executeTakeFirst();
+    expect(Number(lost.numDeletedRows)).toBe(1);
+    expect((await mcp.ok<Reminder>(ana.key, "core_create_reminder", args)).id).toBe(ok[0]?.data.id);
+    await integrationDb().deleteFrom("core_idempotency_key").where("householdId", "=", householdId).execute();
+    expect((await mcp.callTool(ana.key, "core_create_reminder", { ...args, title: "Otro" })).code).toBe("CONFLICT");
+    expect(await reminderRows(householdId)).toHaveLength(1);
+  });
+
+  it("RF-NUC-145, RF-NUC-144 (límites): hogar ajeno, entrada mal escrita, rol sin permiso y hogar archivado no crean ni completan nada", async () => {
+    const ana = await mcp.household();
+    const stranger = await mcp.household();
+    const guest = await mcp.join(ana.householdId, "GUEST", "Gus");
+    const { householdId } = ana;
+    const base = { householdId, title: "Regar", dueDate: day(1) };
+    const reminder = await mcp.ok<Reminder>(ana.key, "core_create_reminder", { ...base, idempotencyKey: "k0" });
+    const calls: Array<[string, Record<string, unknown>]> = [
+      ["core_list_reminders", { householdId }],
+      ["core_create_reminder", { ...base, idempotencyKey: "k1" }],
+      ["core_complete_reminder", { householdId, reminderId: reminder.id }],
+    ];
+    for (const [name, args] of calls) {
+      expect((await mcp.callTool(stranger.key, name, args)).code, name).toBe("NOT_FOUND");
+      expect((await mcp.callTool(guest.key, name, args)).code, name).toBe("FORBIDDEN");
+    }
+    // Un id de otro hogar dentro del propio tampoco.
+    expect((await mcp.callTool(stranger.key, "core_complete_reminder", { householdId: stranger.householdId, reminderId: reminder.id })).code).toBe("NOT_FOUND");
+
+    const invalid: Array<Record<string, unknown>> = [
+      { householdId, title: "Regar" },
+      { ...base, dueAt: `${day(1)}T10:00:00Z` },
+      { ...base, dueDate: "15/01/2027" },
+      { ...base, date: day(1) },
+      { ...base, recurrence: { unit: "DAY", every: 1, anchor: "DUE", interval: 2 } },
+      { ...base, leadTimes: [60] },
+      { ...base, assigneeMemberIds: [stranger.memberId] },
+    ];
+    for (const [index, args] of invalid.entries()) {
+      expect((await mcp.callTool(ana.key, "core_create_reminder", { ...args, idempotencyKey: `malo-${index}` })).code, JSON.stringify(args)).toBe("VALIDATION_ERROR");
+    }
+    expect((await mcp.callTool(ana.key, "core_complete_reminder", { householdId, reminderId: reminder.id, completedOn: day(5) })).code).toBe("VALIDATION_ERROR");
+
+    await mcp.setStatus(householdId, "ARCHIVED");
+    expect(await mcp.ok(ana.key, "core_list_reminders", { householdId })).toEqual({ items: [], nextCursor: null });
+    for (const [name, args] of calls.slice(1)) expect((await mcp.callTool(ana.key, name, args)).code, name).toBe("HOUSEHOLD_NOT_WRITABLE");
+    expect((await reminderRows(householdId)).map((row) => [row.id, row.status])).toEqual([[reminder.id, "PENDING"]]);
+  });
+
+  it("RF-NUC-145, RF-NUC-84: el recordatorio de un módulo sale y se completa solo mientras el módulo está activo", async () => {
+    const ana = await mcp.household({ modules: ["vehicles"] });
+    const { householdId } = ana;
+    const reminderId = createId();
+    await integrationDb()
+      .insertInto("core_reminder")
+      .values({ id: reminderId, householdId, kind: "vehicles.itv", refModule: "vehicles", refType: "vehicle", refId: "coche", title: "ITV", dueDate: day(4), leadTimes: [1440], noticedUntil: new Date(), updatedAt: new Date() })
+      .execute();
+    const list = () => mcp.ok<Page>(ana.key, "core_list_reminders", { householdId, refModule: "vehicles" });
+    expect((await list()).items.map((item) => item.id)).toEqual([reminderId]);
+    await mcp.setModule(householdId, "vehicles", false);
+    expect((await list()).items).toEqual([]);
+    expect((await mcp.callTool(ana.key, "core_complete_reminder", { householdId, reminderId })).code).toBe("NOT_FOUND");
+    await mcp.setModule(householdId, "vehicles", true);
+    expect((await mcp.ok<ReminderClosed>(ana.key, "core_complete_reminder", { householdId, reminderId })).reminder.status).toBe("DONE");
   });
 
   it("RF-NUC-144: una herramienta que no existe es un error del protocolo", async () => {

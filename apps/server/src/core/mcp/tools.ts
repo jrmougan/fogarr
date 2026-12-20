@@ -8,6 +8,7 @@ import type { Actor, McpTool } from "@/core/kernel";
 import { coreTools, NO_INPUT, type CoreTool } from "./core-tools";
 import { deterministicId, idempotencyKeySchema, validateMcpTools } from "./define";
 import { withReadableMoney } from "./money";
+import { reminderTools } from "./reminder-tools";
 
 // Catálogo de herramientas y ejecución de UNA llamada (docs/spec/01-nucleo.md, RF-NUC-144). Es el
 // equivalente, para MCP, de la cadena de guardas de `@/core/http`, en el mismo orden:
@@ -81,7 +82,7 @@ function coreEntry(core: CoreTool): CatalogEntry {
   return { name: core.name, moduleId: "core", core, input: { open, scoped }, listed: { open: listedTool(core, open, hints), scoped: listedTool(core, scoped, hints) } };
 }
 
-function moduleEntry(moduleId: ModuleId, tool: McpTool): CatalogEntry {
+function toolEntry(moduleId: ModuleId | "core", tool: McpTool): CatalogEntry {
   const key = tool.access === "read" ? {} : { idempotencyKey: tool.idempotencyKey === "required" ? idempotencyKeySchema : idempotencyKeySchema.optional() };
   const open = z.strictObject({ householdId: HOUSEHOLD_ID, ...tool.input.shape, ...key });
   const scoped = z.strictObject({ householdId: SCOPED_HOUSEHOLD_ID, ...tool.input.shape, ...key });
@@ -109,7 +110,8 @@ export function createMcpCatalog(deps: McpDeps, moduleTools: ReadonlyArray<{ mod
 
   const entries: CatalogEntry[] = [
     ...coreTools.map(coreEntry),
-    ...moduleTools.filter(({ moduleId }) => !deps.disabledModules.includes(moduleId)).flatMap(({ moduleId, tools }) => tools.map((tool) => moduleEntry(moduleId, tool))),
+    ...reminderTools.map((tool) => toolEntry("core", tool)),
+    ...moduleTools.filter(({ moduleId }) => !deps.disabledModules.includes(moduleId)).flatMap(({ moduleId, tools }) => tools.map((tool) => toolEntry(moduleId, tool))),
   ];
   const byName = new Map(entries.map((entry) => [entry.name, entry]));
 

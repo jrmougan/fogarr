@@ -294,11 +294,11 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   `defineMcpTool`); el núcleo añade `householdId` e `idempotencyKey`, valida (claves desconocidas,
   error), comprueba hogar, módulo (`MODULE_DISABLED`) y permiso, aplica la idempotencia con la ruta
   `mcp.<herramienta>` y añade `…Formatted` a cada `…Cents`. Las altas exigen `idempotencyKey`.
-  Existen 3 del núcleo, 15 de Gastos y 9 de Listas; las de los demás módulos nacen con ellos.
+  Existen 6 del núcleo (3 de ellas de recordatorios: `core/mcp/reminder-tools.ts`), 15 de Gastos y 9 de Listas; las de los demás módulos nacen con ellos.
   `bootstrap().mcpToolNames` las enumera y cada `mcp*.int.test.ts` falla si queda alguna sin
-  ejecutar. Faltan: las de recordatorios, calendario y búsqueda (sin servicio), recursos y
-  plantillas (RF-NUC-146) y OAuth (RF-NUC-150). Importes en céntimos, no en euros, y demás
-  decisiones PENDIENTES DE CONFIRMAR en la propuesta.
+  ejecutar. Faltan: las de calendario y búsqueda (sin servicio), recursos y
+  plantillas (RF-NUC-146) y OAuth (RF-NUC-150). Importes en céntimos, no en euros; sus
+  decisiones están confirmadas en la propuesta.
 - **Idempotencia** (`apps/server/src/core/http/idempotency.ts`, API revisión 10;
   `docs/cambios/2026-12-09-idempotencia-y-sincronizacion.md`): la cadena de guardas atiende
   `Idempotency-Key` en TODO procedimiento `offline: true` del contrato, sin código en el
@@ -651,7 +651,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   tienen ya alguna prueba; los 52 MVP de Gastos y los 18 MVP de Listas, migración desde
   killbill incluida, 2 v1 de Listas en la aplicación, RF-LIS-17 y 18, en parte, y 2 v1 de
   Gastos, en parte: RF-GAS-75 en la aplicación, sin «Editar» en «Pendientes», y RF-GAS-60,
-  solo los avisos de la lectura en segundo plano) los costes (RF-NUC-125 a 129, con 125 y
+  solo los avisos de la lectura en segundo plano), los costes (RF-NUC-125 a 129, con 125 y
   127 en parte, y RF-GAS-57) y el servidor MCP (v1: RF-NUC-143 a 148 salvo 146, RF-GAS-58 y RF-LIS-31). El informe cuenta
   «tiene al menos una prueba»: la mayoría de esos requisitos están cubiertos solo en parte
   y sus pruebas lo dicen entre paréntesis en el título (`RF-NUC-24 (sin moneda): …`).

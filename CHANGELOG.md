@@ -14,7 +14,7 @@ sección **Migración**.
 
 - Servidor MCP para asistentes de IA en `/api/mcp`: con una clave de API, un asistente puede
   consultar tus hogares, apuntar y corregir gastos, leer tickets, ver saldos y presupuestos,
-  declarar y confirmar pagos y llevar las listas, siempre con tus mismos permisos. Al crear la
+  declarar y confirmar pagos, llevar las listas y crear y completar recordatorios, siempre con tus mismos permisos. Al crear la
   clave en «Mi cuenta» → «Claves de API», la web te da la configuración lista para pegar en tu
   cliente MCP. Las altas llevan una clave de reintento: repetir una petición no duplica nada.
 - Cada clave de API admite 120 peticiones por minuto, entre la API y MCP; si las supera, recibe

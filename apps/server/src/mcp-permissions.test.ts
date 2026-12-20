@@ -1,6 +1,7 @@
 import { contract } from "@fogarr/api/contract";
 import type { RouteMeta } from "@fogarr/core/contract";
 import { describe, expect, it } from "vitest";
+import { reminderTools } from "@/core/mcp";
 import { registry } from "@/modules/registry";
 
 // Cada herramienta MCP exige el MISMO permiso que su ruta de la API: hay servicios de lectura que
@@ -8,6 +9,9 @@ import { registry } from "@/modules/registry";
 
 /** Herramienta → procedimiento equivalente del contrato. */
 const EQUIVALENT: Record<string, string> = {
+  core_list_reminders: "core.reminders.list",
+  core_create_reminder: "core.reminders.create",
+  core_complete_reminder: "core.reminders.complete",
   expenses_list_expenses: "expenses.expenses.list",
   expenses_get_expense: "expenses.expenses.get",
   expenses_create_expense: "expenses.expenses.create",
@@ -44,8 +48,8 @@ function permissionOf(path: string): string | undefined {
 }
 
 describe("permisos de las herramientas MCP", () => {
-  it("RF-NUC-144 (permisos): cada herramienta de módulo declara el permiso de su ruta equivalente", async () => {
-    const tools = (await Promise.all(registry.manifests.map(async (manifest) => (await manifest.providers?.mcp?.()) ?? []))).flat();
+  it("RF-NUC-144 (permisos): cada herramienta de módulo y las de recordatorios declaran el permiso de su ruta equivalente", async () => {
+    const tools = [...reminderTools, ...(await Promise.all(registry.manifests.map(async (manifest) => (await manifest.providers?.mcp?.()) ?? []))).flat()];
     expect(tools.map((tool) => tool.name).sort()).toEqual(Object.keys(EQUIVALENT).sort());
     for (const tool of tools) expect(tool.permission, tool.name).toBe(permissionOf(EQUIVALENT[tool.name] as string));
   });

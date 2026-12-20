@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { isClientId } from "@fogarr/core/lib/ids";
+import { CORE_PERMISSIONS } from "@fogarr/core/kernel";
 import type { McpTool } from "@/core/kernel";
 import { defineMcpTool, deterministicId, validateMcpTools } from "./define";
 import { withReadableMoney } from "./money";
+import { reminderTools } from "./reminder-tools";
 
 describe("importes legibles", () => {
   it("RF-NUC-144 (importes): añade el texto de cada campo …Cents a cualquier profundidad, sin tocar el resto", () => {
@@ -31,6 +33,10 @@ describe("identificadores deterministas", () => {
 });
 
 describe("validateMcpTools", () => {
+  it("RF-NUC-145: las herramientas de recordatorios cumplen las mismas reglas que las de un módulo", () => {
+    expect(validateMcpTools({ id: "core", permissions: CORE_PERMISSIONS }, reminderTools)).toEqual([]);
+  });
+
   const descriptor = { id: "lists" as const, permissions: [{ key: "lists.list.read", labelKey: "x", minRole: "LIMITED" as const }] };
   const tool = (overrides: Partial<McpTool> = {}) =>
     defineMcpTool({ name: "lists_list_lists", title: "t", description: "d", access: "read", permission: "lists.list.read", input: z.object({}), handler: async () => null, ...overrides });

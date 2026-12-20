@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
-import type { ModuleDescriptor } from "@fogarr/core/kernel";
+import type { ModuleDescriptor, OwnerId } from "@fogarr/core/kernel";
 import type { McpTool } from "@/core/kernel";
 
 /** Declara una herramienta conservando el tipo de su entrada (docs/spec/01-nucleo.md, RF-NUC-144). */
@@ -12,8 +12,8 @@ export function defineMcpTool<TInput extends z.ZodObject>(tool: McpTool<TInput>)
 /** Claves que añade el núcleo: ninguna herramienta las declara. */
 const RESERVED_INPUTS = ["householdId", "idempotencyKey"] as const;
 
-/** Problemas de las herramientas de un módulo; el servidor no arranca con ninguno. */
-export function validateMcpTools(descriptor: Pick<ModuleDescriptor, "id" | "permissions">, tools: readonly McpTool[]): string[] {
+/** Problemas de las herramientas de un módulo (o del núcleo); el servidor no arranca con ninguno. */
+export function validateMcpTools(descriptor: { id: OwnerId } & Pick<ModuleDescriptor, "permissions">, tools: readonly McpTool[]): string[] {
   const problems: string[] = [];
   const names = new Set<string>();
   const permissions = new Set(descriptor.permissions.map((permission) => permission.key));

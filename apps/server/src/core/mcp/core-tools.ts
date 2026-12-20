@@ -6,8 +6,9 @@ import type { Translate } from "@/core/i18n";
 import type { Actor } from "@/core/kernel";
 import { getMe } from "@/core/users";
 
-// Herramientas del núcleo (docs/spec/01-nucleo.md, RF-NUC-145). Solo lectura. Las de
-// recordatorios, calendario y búsqueda llegarán con sus servicios.
+// Herramientas del núcleo (docs/spec/01-nucleo.md, RF-NUC-145). Solo lectura; las de
+// recordatorios están en `reminder-tools.ts`. Las de calendario y búsqueda llegarán con sus
+// servicios.
 
 export interface CoreToolCall {
   actor: Actor;
