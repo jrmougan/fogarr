@@ -98,6 +98,7 @@ export const coreRouter = api.core.router({
       const { output, setCookies } = await completeSetup(input, {
         descriptors: deps.descriptors,
         disabledModules: deps.config.disabledModules,
+        lifecycle: deps.moduleLifecycle,
         hashPassword: deps.auth.hashPassword,
         signIn: deps.auth.signIn,
         personalHouseholdName: context.t("core.household.personal"),
@@ -212,6 +213,7 @@ export const coreRouter = api.core.router({
       return createHousehold(requiredActor(context.actor), input, {
         descriptors: context.deps.descriptors,
         disabledModules: config.disabledModules,
+        lifecycle: context.deps.moduleLifecycle,
         defaults: { timezone: config.defaultTimezone, currency: config.defaultCurrency, locale: config.defaultLocale },
         now: context.deps.now(),
       });
@@ -262,6 +264,7 @@ export const coreRouter = api.core.router({
         policy: config.registration,
         descriptors: deps.descriptors,
         disabledModules: config.disabledModules,
+        lifecycle: deps.moduleLifecycle,
         hashPassword: deps.auth.hashPassword,
         personalHouseholdName: context.t("core.household.personal"),
         defaults: { timezone: config.defaultTimezone, currency: config.defaultCurrency, locale: config.defaultLocale },
@@ -333,6 +336,7 @@ export const coreRouter = api.core.router({
       setModuleEnabled(context.ctx, input, {
         ...listing(context),
         lifecycle: context.deps.moduleLifecycle,
+        source: required(context.household).source,
         reload: () => reload(context),
       }),
     ),

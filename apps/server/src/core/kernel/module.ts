@@ -1,8 +1,8 @@
 import type { AnyRouter } from "@orpc/server";
 import type { EntityRef, ModuleDescriptor } from "@fogarr/core/kernel";
-import type { Kysely } from "kysely";
+import type { AliasableExpression, ExpressionBuilder, Kysely, SelectQueryNode } from "kysely";
 import type { z } from "zod";
-import type { DB, TenantDb, WritableTable } from "@/core/db";
+import type { DB, TenantDatabase, TenantDb, WritableTable } from "@/core/db";
 import type { Actor, HouseholdContext } from "./context";
 import type { Translate } from "@/core/i18n";
 
@@ -181,6 +181,33 @@ export interface CostRecord {
   paidByMemberId: string | null;
 }
 
+/** Subconsulta que devuelve una columna `id` (Kysely no exporta el tipo de sus `select`). */
+export interface IdSubquery extends AliasableExpression<{ id: string }> {
+  get isSelectQueryBuilder(): true;
+  toOperationNode(): SelectQueryNode;
+}
+
+/** Quién ve las entidades de un tipo que no ve todo el hogar. */
+export interface EntityVisibility {
+  /**
+   * Subconsulta con los identificadores que ve el miembro, para filtrar una consulta del núcleo.
+   * La escribe el módulo con su regla de siempre y enumera lo que SÍ se ve. No mira permisos ni si
+   * el módulo está activo: de eso se ocupa quien la usa.
+   */
+  visibleIds(eb: ExpressionBuilder<TenantDatabase, "core_activity">, memberId: string): IdSubquery;
+  /**
+   * Evento auditado que dice que la entidad se borró cuando la veía todo el hogar. Lo que se
+   * anotó sobre ella se sigue viendo solo si ese evento consta.
+   */
+  deletedEvent?: string;
+}
+
+/**
+ * Visibilidad por tipo de entidad (clave: `entities[].type`). Solo la declaran los módulos con
+ * entidades que no ve todo el hogar; sin ella, todo el que ve el módulo ve sus entidades.
+ */
+export type VisibilityProvider = Readonly<Record<string, EntityVisibility>>;
+
 /** Lo que el servidor MCP entrega a una herramienta además del contexto de hogar. */
 export interface McpToolRun {
   /** Traductor al idioma de la petición (o, sin él, al del hogar). */
@@ -276,6 +303,8 @@ export interface ServerModuleManifest {
     /** Herramientas MCP del módulo (RF-NUC-144). */
     mcp?: () => Promise<readonly McpTool[]>;
     export?: () => Promise<HouseholdExporter>;
+    /** Solo módulos con entidades que no ve todo el hogar. */
+    visibility?: () => Promise<VisibilityProvider>;
     /** Solo módulos con offline.level = "replica". */
     sync?: () => Promise<SyncProvider>;
   };
@@ -283,7 +312,11 @@ export interface ServerModuleManifest {
   lifecycle?: ModuleLifecycle;
 }
 
-/** Lo que un módulo ejecuta al activarse o desactivarse en un hogar. Debe ser idempotente. */
+/**
+ * Lo que un módulo ejecuta al activarse o desactivarse en un hogar, en la transacción que lo
+ * activa (`ctx.db` ya es esa transacción). `onEnable` corre también al CREAR un hogar que nace con
+ * el módulo activo (RF-NUC-57). Debe ser idempotente, y no llamar a nada externo.
+ */
 export interface ModuleLifecycle {
   onEnable?: () => Promise<(ctx: HouseholdContext) => Promise<void>>;
   onDisable?: () => Promise<(ctx: HouseholdContext) => Promise<void>>;

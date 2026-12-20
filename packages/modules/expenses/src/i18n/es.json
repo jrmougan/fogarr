@@ -396,6 +396,10 @@
       "receiptScanFailed": {
         "title": "No se ha podido leer el ticket",
         "body": "El ticket de «{description}» no se ha podido leer. Puedes volver a leerlo desde el gasto o seguir a mano."
+      },
+      "recurringFailed": {
+        "title": "Gasto recurrente sin crear",
+        "body": "No se pudo crear «{description}». Revisa quién lo paga y entre quiénes se reparte"
       }
     },
     "method": {

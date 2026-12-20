@@ -19,11 +19,13 @@ export interface HouseholdPolicy {
 }
 
 const EXPENSES_AND_LISTS: readonly ModuleId[] = ["expenses", "lists"];
+/** Mascotas se puede activar fuera de `HOME`, pero nace desactivado (RF-NUC-60). */
+const EXPENSES_LISTS_AND_PETS: readonly ModuleId[] = ["expenses", "lists", "pets"];
 
 const POLICIES: Record<HouseholdType, HouseholdPolicy> = {
   PERSONAL: {
     maxActiveMembers: 1,
-    allowedModules: EXPENSES_AND_LISTS,
+    allowedModules: EXPENSES_LISTS_AND_PETS,
     allowsInvites: false,
     allowsGuests: false,
     allowsManagedMembers: false,
@@ -41,7 +43,7 @@ const POLICIES: Record<HouseholdType, HouseholdPolicy> = {
   },
   GROUP: {
     maxActiveMembers: null,
-    allowedModules: EXPENSES_AND_LISTS,
+    allowedModules: EXPENSES_LISTS_AND_PETS,
     allowsInvites: true,
     allowsGuests: false,
     allowsManagedMembers: true,

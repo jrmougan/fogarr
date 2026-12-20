@@ -4,6 +4,7 @@
 import type { JobDef } from "@/core/kernel";
 import { configureOcr, insecureUrlWarning, oidcAutoRegisterWarning, publicConfigOf, SERVER_VERSION, toAuthEnv, toOcrEnv, toRuntimeEnv, type Env } from "@/core/config";
 import { resolveApiKeyAccess } from "@/core/api-keys";
+import { configureActivity } from "@/core/activity";
 import { attachmentsPurgeJob, configureAttachments, LocalStorage } from "@/core/attachments";
 import { createAuthHttpHandler, createAuthService, createResolveActor } from "@/core/auth";
 import { backupJob } from "@/core/backup";
@@ -75,6 +76,7 @@ export async function bootstrap(registry: ModuleRegistry, env: Env): Promise<Boo
     provisionSso: createSsoProvisioner({
       descriptors: registry.descriptors,
       disabledModules: config.disabledModules,
+      lifecycle: (moduleId) => registry.get(moduleId)?.lifecycle,
       personalHouseholdName: translator(config.defaultLocale)("core.household.personal"),
       defaults: { timezone: config.defaultTimezone, currency: config.defaultCurrency, locale: config.defaultLocale },
       now: () => new Date(),
@@ -105,6 +107,12 @@ export async function bootstrap(registry: ModuleRegistry, env: Env): Promise<Boo
   configureEntities({
     descriptors: registry.descriptors,
     resolver: (moduleId, entityType) => registry.get(moduleId)?.resolvers[entityType],
+  });
+  // Actividad: los módulos dicen qué entidades suyas no ve todo el hogar (una lista privada).
+  configureActivity({
+    visibility: registry.manifests.flatMap(({ descriptor, providers }) =>
+      providers?.visibility ? [{ moduleId: descriptor.id, provider: providers.visibility }] : [],
+    ),
   });
   // Costes: el único proveedor es el módulo que declare `providers.costs` (Gastos).
   const costsManifest = registry.manifests.find((manifest) => manifest.providers?.costs);

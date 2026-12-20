@@ -342,7 +342,8 @@ describe.skipIf(!integrationDatabaseAvailable())("listas: listas, elementos, pri
     it("RF-LIS-06 CA1, RF-NUC-56 (listas): con el módulo desactivado todo responde 404; al activarlo en un hogar sin listas crea «Compra», y reactivarlo no crea otra", async () => {
       const household = String((await ana.send("POST", "/api/v1/households", { name: "Módulos", type: "HOME" })).json?.["id"]);
       const X = (rest: string) => H(household, `/lists${rest}`);
-      expect(await indexOf(ana, "", household)).toEqual([]);
+      // El hogar ya nace con la suya (CA3): se quita para partir de uno sin listas.
+      expect(await integrationDb().deleteFrom("lists_list").where("householdId", "=", household).returning("id").execute()).toHaveLength(1);
       const toggle = (enabled: boolean) => ana.send("PUT", H(household, "/modules/lists"), { enabled });
 
       expect((await toggle(false)).status).toBe(200);
@@ -375,9 +376,35 @@ describe.skipIf(!integrationDatabaseAvailable())("listas: listas, elementos, pri
 
     it("RF-LIS-06: el nombre de la lista predeterminada sale del idioma del hogar", async () => {
       const english = String((await ana.send("POST", "/api/v1/households", { name: "English", type: "HOME", locale: "en" })).json?.["id"]);
-      await ana.send("PUT", H(english, "/modules/lists"), { enabled: false });
-      await ana.send("PUT", H(english, "/modules/lists"), { enabled: true });
       expect((await indexOf(ana, "", english)).map((list) => list.name)).toEqual(["Shopping"]);
+    });
+
+    it("RF-LIS-06 CA3, RF-NUC-57: un hogar recién creado con el módulo activo tiene exactamente una lista, del hogar, vacía y a nombre de quien lo creó, y desactivar y reactivar no añade otra", async () => {
+      for (const type of ["HOME", "GROUP"] as const) {
+        const household = String((await ana.send("POST", "/api/v1/households", { name: `Nuevo ${type}`, type })).json?.["id"]);
+        const lists = await indexOf(ana, "", household);
+        expect(lists, type).toHaveLength(1);
+        expect(lists[0]).toMatchObject({ name: "Compra", type: "SHOPPING", visibility: "HOUSEHOLD", ownerMemberId: null });
+        expect(await integrationDb().selectFrom("lists_item").select("id").where("householdId", "=", household).execute()).toEqual([]);
+        const row = await integrationDb().selectFrom("lists_list").innerJoin("core_member", "core_member.id", "lists_list.createdByMemberId").select("core_member.userId").where("lists_list.householdId", "=", household).executeTakeFirstOrThrow();
+        expect(row.userId).toBe(ana.id);
+        expect((await activityOf(ana, household)).filter((entry) => entry["event"] === "lists.list.created")).toHaveLength(1);
+        await ana.send("PUT", H(household, "/modules/lists"), { enabled: false });
+        await ana.send("PUT", H(household, "/modules/lists"), { enabled: true });
+        expect(await indexOf(ana, "", household)).toHaveLength(1);
+      }
+    });
+
+    it("RF-LIS-06, RF-NUC-57: varias activaciones simultáneas en un hogar sin listas crean una sola, exista o no ya la fila del módulo", async () => {
+      for (const existing of [true, false]) {
+        const household = String((await ana.send("POST", "/api/v1/households", { name: "Carrera", type: "HOME" })).json?.["id"]);
+        await integrationDb().deleteFrom("lists_list").where("householdId", "=", household).execute();
+        if (existing) await ana.send("PUT", H(household, "/modules/lists"), { enabled: false });
+        else await integrationDb().deleteFrom("core_household_module").where("householdId", "=", household).where("moduleId", "=", "lists").execute();
+        const replies = await Promise.all([1, 2, 3, 4].map(() => ana.send("PUT", H(household, "/modules/lists"), { enabled: true })));
+        expect(replies.map((reply) => reply.status)).toEqual([200, 200, 200, 200]);
+        expect(await indexOf(ana, "", household), String(existing)).toHaveLength(1);
+      }
     });
 
     it("pasillos: `aisles.list` devuelve el vocabulario de sistema en su orden", async () => {
@@ -481,6 +508,86 @@ describe.skipIf(!integrationDatabaseAvailable())("listas: listas, elementos, pri
       }
       expect(await integrationDb().selectFrom("core_activity").select("id").where("refId", "=", secret.id).execute()).toEqual([]);
       expect(await integrationDb().selectFrom("core_activity").select("id").where("summaryParams", "is not", null).where((eb) => eb(eb.cast("summaryParams", "text"), "like", "%Regalo%")).execute()).toEqual([]);
+    });
+
+    describe("una lista del hogar que pasa a ser privada (RF-LIS-02, RF-NUC-110)", () => {
+      let shared: ListView;
+      let household: string;
+      const PL = (rest: string) => H(household, `/lists${rest}`);
+      const entriesOf = async (user: User, query = "") => (await user.get(H(household, `/activity?limit=100${query}`))).json?.["items"] as Array<{ id: string; event: string; ref: { entityId: string } | null }>;
+      const mentions = async (user: User) => JSON.stringify(await entriesOf(user)).includes("Despedida");
+
+      beforeAll(async () => {
+        household = String((await ana.send("POST", "/api/v1/households", { name: "Actividad", type: "HOME" })).json?.["id"]);
+        await join(household, "Carlos", "MEMBER", carlos);
+        await join(household, "Dani", "ADMIN", dani);
+        shared = await newList(carlos, { name: "Despedida de Ana" }, household);
+        await carlos.send("PATCH", PL(`/lists/${shared.id}`), { name: "Despedida de Ana en mayo" });
+        await newList(dani, { name: "Ferretería" }, household);
+      });
+
+      it("RF-LIS-02 CA1: mientras es del hogar, todos ven lo que se anotó de ella", async () => {
+        for (const user of [ana, carlos, dani]) expect(await mentions(user), user.name).toBe(true);
+      });
+
+      it("RF-LIS-02 CA1: al pasar a privada deja de verse para todos menos su propietario, también para el OWNER y pidiéndola por su referencia; lo demás sigue", async () => {
+        expect((await carlos.send("PATCH", PL(`/lists/${shared.id}`), { visibility: "PRIVATE" })).status).toBe(200);
+        for (const user of [ana, dani]) {
+          const entries = await entriesOf(user);
+          expect(JSON.stringify(entries), user.name).not.toContain("Despedida");
+          expect(JSON.stringify(entries), user.name).not.toContain(shared.id);
+          expect(await entriesOf(user, `&refModule=lists&refType=list&refId=${shared.id}`), user.name).toEqual([]);
+          expect(JSON.stringify(entries), user.name).toContain("Ferretería");
+        }
+        expect(await mentions(carlos)).toBe(true);
+      });
+
+      it("RF-LIS-02, RF-NUC-110: ocultarla no rompe la paginación: todas las páginas van llenas, no se repite ni falta ninguna y no se nota el hueco", async () => {
+        const all = (await entriesOf(ana)).map((entry) => entry.id);
+        const seen: string[] = [];
+        let cursor: string | null = null;
+        do {
+          const reply = await ana.get(H(household, `/activity?limit=1${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`));
+          expect(reply.status).toBe(200);
+          const items = reply.json?.["items"] as Array<{ id: string }>;
+          expect(items).toHaveLength(1);
+          seen.push(...items.map((item) => item.id));
+          cursor = reply.json?.["nextCursor"] as string | null;
+        } while (cursor);
+        expect(seen).toEqual(all);
+      });
+
+      it("RF-LIS-02 CA1: con Listas desactivado tampoco se enseña", async () => {
+        await ana.send("PUT", H(household, "/modules/lists"), { enabled: false });
+        expect(await mentions(ana)).toBe(false);
+        expect(JSON.stringify(await entriesOf(ana))).toContain("Ferretería");
+        await ana.send("PUT", H(household, "/modules/lists"), { enabled: true });
+      });
+
+      it("RF-LIS-02 CA1: si vuelve a ser del hogar, su historia vuelve a verse; borrarla siendo privada no la descubre", async () => {
+        await carlos.send("PATCH", PL(`/lists/${shared.id}`), { visibility: "HOUSEHOLD" });
+        expect(await mentions(ana)).toBe(true);
+        await carlos.send("PATCH", PL(`/lists/${shared.id}`), { visibility: "PRIVATE" });
+        expect((await carlos.send("DELETE", PL(`/lists/${shared.id}`))).status).toBeLessThan(300);
+        for (const user of [ana, dani, carlos]) expect(await mentions(user), user.name).toBe(false);
+      });
+
+      it("RF-LIS-02 CA1, RF-NUC-110: renombrar una lista privada y pasarla al hogar en la misma edición no descubre cómo se llamaba", async () => {
+        const secret = await newList(carlos, { name: "Regalo secreto", description: "Un reloj", visibility: "PRIVATE" }, household);
+        expect((await carlos.send("PATCH", PL(`/lists/${secret.id}`), { name: "Cosas", description: null, visibility: "HOUSEHOLD" })).status).toBe(200);
+        const entries = await entriesOf(ana, `&refModule=lists&refType=list&refId=${secret.id}`);
+        expect(entries).toMatchObject([{ event: "lists.list.updated", changes: { visibility: { from: "PRIVATE", to: "HOUSEHOLD" } } }]);
+        expect(JSON.stringify(entries)).not.toMatch(/Regalo|reloj/);
+        // Ya a la vista de todos, los cambios se anotan enteros.
+        await carlos.send("PATCH", PL(`/lists/${secret.id}`), { name: "Recados" });
+        expect(JSON.stringify(await entriesOf(ana))).toContain("Recados");
+      });
+
+      it("RF-LIS-02, RF-NUC-110: la historia de una lista borrada cuando era de todos se conserva", async () => {
+        const gone = await newList(ana, { name: "Barbacoa" }, household);
+        expect((await ana.send("DELETE", PL(`/lists/${gone.id}`))).status).toBeLessThan(300);
+        expect((await entriesOf(dani, `&refModule=lists&refType=list&refId=${gone.id}`)).map((entry) => entry.event).sort()).toEqual(["lists.list.created", "lists.list.deleted"]);
+      });
     });
 
     it("RF-LIS-02 CA2: pasarla al hogar solo puede su propietario; a privada, solo quien la creó o un ADMIN/OWNER, y pasa a ser suyo", async () => {

@@ -214,6 +214,19 @@ describe.skipIf(!integrationDatabaseAvailable())("autenticación web (PostgreSQL
       expect(account.password?.startsWith("$2")).toBe(false);
     });
 
+    it("RF-LIS-06 CA3, RF-NUC-57: los dos hogares del asistente nacen con su lista «Compra», una cada uno, vacía y de todo el hogar", async () => {
+      const lists = await integrationDb()
+        .selectFrom("lists_list as l")
+        .innerJoin("core_household as h", "h.id", "l.householdId")
+        .select(["h.type as household", "l.name", "l.type", "l.visibility"])
+        .orderBy("h.type")
+        .execute();
+      const list = { name: "Compra", type: "SHOPPING", visibility: "HOUSEHOLD" };
+      expect(lists).toHaveLength(2);
+      expect(lists).toEqual(expect.arrayContaining([{ household: "PERSONAL", ...list }, { household: "HOME", ...list }]));
+      expect(await integrationDb().selectFrom("lists_item").select("id").execute()).toEqual([]);
+    });
+
     it("RF-NUC-02 (b): al terminar hay una sesión abierta que da acceso al usuario y a su hogar", async () => {
       expect(adminCookie).toContain(`${SESSION}=`);
       const profile = await me(adminCookie);

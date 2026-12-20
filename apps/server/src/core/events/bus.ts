@@ -124,8 +124,8 @@ export interface EmitOptions {
   /**
    * `false`: esta emisión NO deja entrada de actividad aunque el evento se declare con
    * `audit: true`; los suscriptores la reciben igual. Para entidades que no ve todo el hogar
-   * (una lista privada, docs/spec/03-listas.md, apartado 9.1): la actividad la lee cualquier
-   * miembro y no tiene, hoy, visibilidad por entrada. Sin indicarlo, manda el descriptor.
+   * (una lista privada, docs/spec/03-listas.md, apartado 9.1). Lo anotado ANTES de que dejara de
+   * verla todo el hogar lo oculta `@/core/activity` al leer. Sin indicarlo, manda el descriptor.
    */
   audit?: boolean;
 }

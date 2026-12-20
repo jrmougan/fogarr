@@ -10,6 +10,7 @@ import { occurrenceDate } from "@fogarr/module-expenses/domain/recurring";
 import { loadEnv } from "@/core/config";
 import { tenantDb } from "@/core/db";
 import type { HouseholdJobScope } from "@/core/jobs";
+import { configurePush, notifyFrom } from "@/core/notifications";
 import { holdHouseholdKey, integrationDatabaseAvailable, integrationDb, useFreshDatabase, waitForLockWaiters, type FreshDatabase } from "@/core/testing/integration";
 import { budgetLockKey } from "@/modules/expenses/server/locks";
 import { materializeRecurring } from "@/modules/expenses/server/recurring.job";
@@ -258,6 +259,17 @@ describe.skipIf(!integrationDatabaseAvailable())("gastos: presupuestos y gastos 
     const rows = await integrationDb().selectFrom("expenses_split").select(["memberId", "amountCents"]).where("householdId", "=", home.id).where("expenseId", "=", expenseId).execute();
     return Object.fromEntries(rows.map((row) => [row.memberId, row.amountCents]));
   }
+  /** Avisos «Gasto recurrente sin crear» guardados en un hogar, del más antiguo al más reciente. */
+  const failureNotices = (home: Home) =>
+    integrationDb()
+      .selectFrom("core_notification")
+      .select(["recipientMemberId", "refId", "params", "pushStatus", "emailStatus", "dedupeKey"])
+      .where("householdId", "=", home.id)
+      .where("type", "=", "expenses.recurring.failed")
+      .orderBy("createdAt")
+      .orderBy("id")
+      .execute();
+  const comeBack = (memberId: string) => integrationDb().updateTable("core_member").set({ status: "ACTIVE", leftAt: null }).where("id", "=", memberId).execute();
   const leave = (memberId: string) => integrationDb().updateTable("core_member").set({ status: "LEFT", leftAt: new Date() }).where("id", "=", memberId).execute();
 
   async function activity(home: Home): Promise<Array<Record<string, unknown>>> {
@@ -943,6 +955,221 @@ describe.skipIf(!integrationDatabaseAvailable())("gastos: presupuestos y gastos 
       expect((await ana.send("POST", home.E(`/recurring/${String(withEva["seriesId"])}/end`))).json).toMatchObject({ status: "ENDED", failureCode: null });
       expect(await materialize(home)).toEqual({ created: 0, failed: 0 });
       await assertInvariants(home);
+    });
+
+    it("RF-GAS-51 CA13, RF-GAS-60 CA4: una serie cuyo pagador salió deja, tras tres ejecuciones, UN aviso por OWNER y ADMIN con cuenta y ninguno a los demás ni al hogar vecino; la bandeja lo sirve con su texto y su destino", async () => {
+      const home = await newHome("Aviso");
+      const neighbour = await newHome("Aviso vecino");
+      // Quien salió era administrador: ya no recibe nada.
+      await integrationDb().updateTable("core_member").set({ role: "ADMIN" }).where("id", "=", home.m.carlos).execute();
+      const start = addToPlainDate(today(), { weeks: -2 });
+      const stuck = await expense(home, ana, { description: "Alquiler", amountCents: 2_000, date: start, paidByMemberId: home.m.carlos, recurrence: { unit: "WEEK" } });
+      await expense(neighbour, ana, { description: "Sana", amountCents: 700, date: start, recurrence: { unit: "WEEK" } });
+      await leave(home.m.carlos);
+
+      const now = Date.now();
+      for (const hours of [0, 1, 2]) expect(await materialize(home, new Date(now + hours * 3_600_000))).toEqual({ created: 0, failed: 1 });
+      await runJob();
+
+      const notices = await failureNotices(home);
+      expect(notices.map((notice) => notice.recipientMemberId).sort()).toEqual([home.m.ana, home.m.dani].sort());
+      const { failedAt } = await integrationDb().selectFrom("expenses_recurring_series").select("failedAt").where("id", "=", String(stuck["seriesId"])).executeTakeFirstOrThrow();
+      for (const notice of notices) {
+        expect(notice).toMatchObject({ refId: stuck["seriesId"], params: { description: "Alquiler" }, dedupeKey: `expenses.recurring:${String(stuck["seriesId"])}:failed:${failedAt?.toISOString()}` });
+      }
+      expect(await failureNotices(neighbour)).toEqual([]);
+
+      for (const user of [ana, dani]) {
+        const inbox = await user.get(H(home.id, "/notifications"));
+        expect(inbox.status, inbox.text).toBe(200);
+        expect(inbox.json?.["items"]).toEqual([
+          expect.objectContaining({
+            type: "expenses.recurring.failed",
+            title: "Gasto recurrente sin crear",
+            body: "No se pudo crear «Alquiler». Revisa quién lo paga y entre quiénes se reparte",
+            path: `/h/${home.id}/expenses/recurring`,
+          }),
+        ]);
+      }
+      expect((await eva.get(H(home.id, "/notifications"))).json?.["items"]).toEqual([]);
+    });
+
+    it("RF-GAS-51 CA13, RF-GAS-60 CA4: hay un aviso nuevo si cambia el motivo y si la serie vuelve a fallar tras crear una ocurrencia, también cuando la crea y falla por lo mismo en la misma pasada", async () => {
+      const home = await newHome("Aviso nuevo");
+      const start = addToPlainDate(today(), { weeks: -3 });
+      const { seriesId } = await expense(home, ana, {
+        description: "Luz",
+        amountCents: 900,
+        date: start,
+        paidByMemberId: home.m.carlos,
+        split: { strategy: "CUSTOM", participants: [{ memberId: home.m.ana, value: 300 }, { memberId: home.m.eva, value: 600 }] },
+        recurrence: { unit: "WEEK" },
+      });
+      let clock = Date.now();
+      const pass = () => materialize(home, new Date((clock += 3_600_000)));
+      // Dos destinatarios (Ana y Dani): cada fallo nuevo suma dos filas.
+      const count = async () => (await failureNotices(home)).length;
+
+      await leave(home.m.carlos);
+      await leave(home.m.eva);
+      await pass();
+      expect(await seriesOf(home, seriesId)).toMatchObject({ failureCode: "PAYER_LEFT" });
+      expect(await count()).toBe(2);
+
+      // Cambia el motivo: vuelve quien paga, falta quien participa.
+      await comeBack(home.m.carlos);
+      await pass();
+      await pass();
+      expect(await seriesOf(home, seriesId)).toMatchObject({ failureCode: "PARTICIPANT_LEFT" });
+      expect(await count()).toBe(4);
+
+      // Se resuelve, pero Eva vuelve a salir en cuanto se crea la primera atrasada: la misma
+      // pasada que limpia la marca falla en la siguiente fecha por el MISMO motivo.
+      await comeBack(home.m.eva);
+      const scope = await scopeOf(home, new Date((clock += 3_600_000)));
+      const leavesAfterEachOccurrence: typeof scope.db = {
+        ...scope.db,
+        transaction: async (fn) => {
+          const outcome = await scope.db.transaction(fn);
+          await leave(home.m.eva);
+          return outcome;
+        },
+      };
+      expect(await materializeHousehold({ ...scope, db: leavesAfterEachOccurrence })).toEqual({ created: 1, failed: 1 });
+      expect(await seriesOf(home, seriesId)).toMatchObject({ failureCode: "PARTICIPANT_LEFT", nextRunDate: addToPlainDate(start, { weeks: 2 }) });
+      expect(await count()).toBe(6);
+      await pass();
+      expect(await count()).toBe(6);
+
+      // Y en pasadas distintas: recupera lo atrasado sin avisar y, al volver a fallar, avisa.
+      await comeBack(home.m.eva);
+      expect(await pass()).toEqual({ created: 2, failed: 0 });
+      expect(await count()).toBe(6);
+      await leave(home.m.eva);
+      clock += 7 * 24 * 3_600_000;
+      expect(await pass()).toEqual({ created: 0, failed: 1 });
+      expect(await count()).toBe(8);
+      await assertInvariants(home);
+    });
+
+    it("RF-GAS-51 CA13 (descripción larga): con una descripción de 200 emojis el aviso la lleva recortada y las demás series del hogar siguen su curso", async () => {
+      const home = await newHome("Aviso largo");
+      const start = addToPlainDate(today(), { weeks: -1 });
+      const long = await expense(home, ana, { description: "🏠".repeat(200), amountCents: 900, date: start, paidByMemberId: home.m.carlos, recurrence: { unit: "WEEK" } });
+      await expense(home, ana, { description: "Sana", amountCents: 700, date: start, recurrence: { unit: "WEEK" } });
+      await leave(home.m.carlos);
+      expect(await materialize(home)).toEqual({ created: 1, failed: 1 });
+      expect(await seriesOf(home, long["seriesId"])).toMatchObject({ failureCode: "PAYER_LEFT" });
+      const notices = await failureNotices(home);
+      expect(notices).toHaveLength(2);
+      expect(notices[0]?.params).toEqual({ description: "🏠".repeat(100) });
+    });
+
+    it("RF-GAS-51 CA13 y CA3: dos materializaciones simultáneas que fallan a la vez dejan un solo aviso por destinatario", async () => {
+      const home = await newHome("Aviso simultáneo");
+      const start = addToPlainDate(today(), { weeks: -1 });
+      const { seriesId } = await expense(home, ana, { description: "Agua", amountCents: 900, date: start, paidByMemberId: home.m.carlos, recurrence: { unit: "WEEK" } });
+      await leave(home.m.carlos);
+
+      // Las dos leen la serie sin marcar y esperan por su fila: solo entonces se sueltan. Con
+      // relojes distintos, la clave del aviso no tapa una marca repetida.
+      const now = Date.now();
+      const passes = await integrationDb()
+        .transaction()
+        .execute(async (trx) => {
+          await trx.selectFrom("expenses_recurring_series").select("id").where("id", "=", String(seriesId)).forUpdate().execute();
+          const running = [materialize(home, new Date(now)), materialize(home, new Date(now + 1_000))];
+          await waitForLockWaiters(2);
+          return { running };
+        });
+      expect(await Promise.all(passes.running)).toEqual([{ created: 0, failed: 1 }, { created: 0, failed: 1 }]);
+      expect((await failureNotices(home)).map((notice) => notice.recipientMemberId).sort()).toEqual([home.m.ana, home.m.dani].sort());
+    });
+
+    it("RF-GAS-51 CA13, RF-GAS-60 CA4 (al actualizar): una serie que ya estaba marcada y nunca avisó avisa UNA vez, conserva desde cuándo falla y no repite con más pasadas, simultáneas o no, ni al borrarse el aviso; si se recupera y vuelve a fallar, avisa otra vez", async () => {
+      const home = await newHome("Aviso al actualizar");
+      const start = addToPlainDate(today(), { weeks: -2 });
+      const { seriesId } = await expense(home, ana, { description: "Alquiler", amountCents: 2_000, date: start, paidByMemberId: home.m.carlos, recurrence: { unit: "WEEK" } });
+      await leave(home.m.carlos);
+      // Como la dejó la versión anterior: marcada, sin aviso y sin `failureNotifiedAt` (lo que deja la migración).
+      const failedAt = new Date(Date.now() - 120 * 86_400_000);
+      await integrationDb().updateTable("expenses_recurring_series").set({ failureCode: "PAYER_LEFT", failedAt }).where("id", "=", String(seriesId)).execute();
+      const row = () => integrationDb().selectFrom("expenses_recurring_series").select(["failureCode", "failedAt", "failureNotifiedAt"]).where("id", "=", String(seriesId)).executeTakeFirstOrThrow();
+      expect((await row()).failureNotifiedAt).toBeNull();
+
+      let clock = Date.now();
+      const tick = () => new Date((clock += 3_600_000));
+      const running = await integrationDb()
+        .transaction()
+        .execute(async (trx) => {
+          await trx.selectFrom("expenses_recurring_series").select("id").where("id", "=", String(seriesId)).forUpdate().execute();
+          const passes = [materialize(home, tick()), materialize(home, tick())];
+          await waitForLockWaiters(2);
+          return { passes };
+        });
+      expect(await Promise.all(running.passes)).toEqual([{ created: 0, failed: 1 }, { created: 0, failed: 1 }]);
+      const notices = await failureNotices(home);
+      expect(notices.map((notice) => notice.recipientMemberId).sort()).toEqual([home.m.ana, home.m.dani].sort());
+      expect(await row()).toMatchObject({ failureCode: "PAYER_LEFT", failedAt });
+
+      await materialize(home, tick());
+      expect(await failureNotices(home)).toHaveLength(2);
+      // La retención borra el aviso a los 90 días y la serie sigue igual.
+      await integrationDb().deleteFrom("core_notification").where("householdId", "=", home.id).where("type", "=", "expenses.recurring.failed").execute();
+      await materialize(home, tick());
+      expect(await failureNotices(home)).toEqual([]);
+
+      // Se recupera (crea lo atrasado y limpia la marca) y, semanas después, falla por lo mismo.
+      await comeBack(home.m.carlos);
+      expect((await materialize(home, tick())).failed).toBe(0);
+      expect((await row()).failureCode).toBeNull();
+      await leave(home.m.carlos);
+      clock += 8 * 86_400_000;
+      for (const at of [tick(), tick()]) expect((await materialize(home, at)).failed).toBe(1);
+      expect(await failureNotices(home)).toHaveLength(2);
+    });
+
+    it("RF-GAS-51 CA13, RF-GAS-60 CA4: el aviso es solo de dentro de fogarr: ni push ni correo, aunque el destinatario tenga un dispositivo con avisos; los demás tipos siguen saliendo por push", async () => {
+      const home = await newHome("Aviso sin push");
+      const start = addToPlainDate(today(), { weeks: -1 });
+      await expense(home, ana, { description: "Gas", amountCents: 900, date: start, paidByMemberId: home.m.carlos, recurrence: { unit: "WEEK" } });
+      await leave(home.m.carlos);
+      const deviceId = createId();
+      await integrationDb()
+        .insertInto("core_device")
+        .values({
+          id: deviceId,
+          userId: ana.id,
+          name: "Móvil de Ana",
+          platform: "IOS",
+          appVersion: "1.0.0",
+          apiRevision: 18,
+          accessTokenHash: createId(),
+          accessTokenExpiresAt: new Date(Date.now() + 3_600_000),
+          refreshTokenHash: createId(),
+          pushProvider: "EXPO",
+          pushToken: "ExponentPushToken[recurrente-de-prueba]",
+        })
+        .execute();
+      const unused = () => Promise.reject(new Error("esta prueba no envía nada"));
+      configurePush({ mode: "expo", provider: { batchSize: 100, receiptsBatchSize: 100, send: unused, receipts: unused }, kickDelaysMs: [] });
+      try {
+        await materialize(home);
+        const notices = await failureNotices(home);
+        expect(notices).toHaveLength(2);
+        for (const notice of notices) expect(notice).toMatchObject({ pushStatus: "SKIPPED", emailStatus: "SKIPPED" });
+
+        // Control: otro aviso al mismo destinatario sí queda pendiente de entregar por push.
+        await notifyFrom(
+          { householdId: home.id, db: tenantDb(integrationDb(), home.id), actorMemberId: null, now: new Date() },
+          { type: "expenses.receiptScan.failed", recipients: [home.m.ana], titleKey: "expenses.notifications.receiptScanFailed.title", bodyKey: "expenses.notifications.receiptScanFailed.body", params: { description: "Gas" } },
+        );
+        const control = await integrationDb().selectFrom("core_notification").select("pushStatus").where("householdId", "=", home.id).where("type", "=", "expenses.receiptScan.failed").executeTakeFirstOrThrow();
+        expect(control.pushStatus).toBe("PENDING");
+      } finally {
+        configurePush({});
+        await integrationDb().deleteFrom("core_device").where("id", "=", deviceId).execute();
+      }
     });
 
     it("RF-GAS-51 CA8, RF-GAS-05 CA3: terminar una serie (o quitar la recurrencia del gasto) la deja ENDED sin borrarla y conserva sus ocurrencias; borrar una ocurrencia no afecta a la serie ni se vuelve a crear", async () => {
