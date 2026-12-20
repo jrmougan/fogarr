@@ -1,6 +1,7 @@
-import { openAsBlob } from "node:fs";
+import { createReadStream } from "node:fs";
 import { mkdir, open, readdir, rename, rm, stat, statfs, type FileHandle } from "node:fs/promises";
 import path from "node:path";
+import { Readable } from "node:stream";
 
 // Ficheros de las exportaciones: `${FOGARR_DATA_DIR}/exports/<householdId>/<exportId>.zip`, y
 // `exports/.tmp/` mientras se escriben. Van aparte de los adjuntos: caducan, no entran en
@@ -14,6 +15,29 @@ const isMissing = (error: unknown) => typeof error === "object" && error !== nul
 
 export function exportKey(householdId: string, exportId: string): string {
   return `${householdId}/${exportId}.zip`;
+}
+
+/**
+ * Un fichero del disco como `File`, que es lo que pide el contrato. No se usa `openAsBlob`: en
+ * Node 24 da el tamaño módulo 2³², y un ZIP de más de 4 GiB llegaría cortado.
+ */
+class DiskFile extends File {
+  readonly #path: string;
+  readonly #size: number;
+
+  constructor(target: string, size: number, name: string, type: string) {
+    super([], name, { type });
+    this.#path = target;
+    this.#size = size;
+  }
+
+  override get size(): number {
+    return this.#size;
+  }
+
+  override stream(): ReturnType<File["stream"]> {
+    return Readable.toWeb(createReadStream(this.#path)) as ReturnType<File["stream"]>;
+  }
 }
 
 export class ExportStorage {
@@ -50,10 +74,11 @@ export class ExportStorage {
     await rename(temporaryPath, target);
   }
 
-  /** El fichero, respaldado por el disco (no se carga en memoria), o `null` si no está. */
-  async get(key: string, mimeType: string): Promise<Blob | null> {
+  /** El fichero, que se lee del disco según se envía, o `null` si no está. */
+  async get(key: string, name: string, mimeType: string): Promise<File | null> {
+    const target = this.#resolve(key);
     try {
-      return await openAsBlob(this.#resolve(key), { type: mimeType });
+      return new DiskFile(target, (await stat(target)).size, name, mimeType);
     } catch (error) {
       if (isMissing(error)) return null;
       throw error;

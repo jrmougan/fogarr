@@ -64,5 +64,6 @@ usuario debe poder sacar de fogarr un hogar entero, con sus ficheros, sin ayuda 
 
 - `export.test.ts` (ZIP, JSON, disco y tablas decididas), `export.int.test.ts` (extremo a extremo por
   HTTP), `export-modules.int.test.ts` (cada módulo) y `e2e/core/export.spec.ts`.
+- Descarga real por HTTP de un ZIP de más de 4 GiB, byte a byte.
 - ZIP de 70 000 entradas y de 6 GB escritos con el mismo código y abiertos con `zipfile` de
   Python, en 151 MiB de memoria.

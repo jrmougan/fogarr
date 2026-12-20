@@ -14,7 +14,8 @@ CREATE TABLE "core_household_export" (
     "status" "core_household_export_status" NOT NULL DEFAULT 'PENDING',
     -- Intentos empezados; identifica además al intento en curso.
     "attempts" INTEGER NOT NULL DEFAULT 0,
-    "startedAt" TIMESTAMPTZ(3),
+    -- Latido del intento en curso: si se para unos minutos, su proceso ha muerto.
+    "heartbeatAt" TIMESTAMPTZ(3),
     -- <householdId>/<id>.zip
     "storageKey" TEXT,
     "sizeBytes" BIGINT,
@@ -27,7 +28,7 @@ CREATE TABLE "core_household_export" (
 
     CONSTRAINT "core_household_export_pkey" PRIMARY KEY ("id"),
     CONSTRAINT "core_household_export_attempts_check" CHECK ("attempts" >= 0),
-    CONSTRAINT "core_household_export_running_check" CHECK ("status" <> 'RUNNING' OR "startedAt" IS NOT NULL),
+    CONSTRAINT "core_household_export_running_check" CHECK ("status" <> 'RUNNING' OR "heartbeatAt" IS NOT NULL),
     CONSTRAINT "core_household_export_ready_check" CHECK (
         "status" <> 'READY'
         OR ("storageKey" IS NOT NULL AND "sizeBytes" > 0 AND "readyAt" IS NOT NULL AND "expiresAt" > "readyAt")

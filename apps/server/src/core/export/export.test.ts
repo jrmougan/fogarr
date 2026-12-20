@@ -101,13 +101,15 @@ describe("almacén de exportaciones", () => {
     await temporary.file.write(Buffer.from("PK"));
     await temporary.file.close();
     const key = `${household}/exporta01.zip`;
-    expect(await storage.get(key, "application/zip")).toBeNull();
+    expect(await storage.get(key, "a.zip", "application/zip")).toBeNull();
     await storage.put(key, temporary.path);
     expect(existsSync(temporary.path)).toBe(false);
     expect(statSync(path.join(storage.root, key)).mode & 0o777).toBe(0o600);
-    expect(await (await storage.get(key, "application/zip"))?.text()).toBe("PK");
+    const file = await storage.get(key, "a.zip", "application/zip");
+    expect([file?.name, file?.type, file?.size]).toEqual(["a.zip", "application/zip", 2]);
+    expect(await new Response(file).text()).toBe("PK");
     for (const bad of ["../x.zip", `${household}/../../a.zip`, "/etc/passwd", `${household}/a.txt`, `${household}\\exporta01.zip`]) {
-      await expect(storage.get(bad, "application/zip"), bad).rejects.toThrow(/no válida/);
+      await expect(storage.get(bad, "a.zip", "application/zip"), bad).rejects.toThrow(/no válida/);
       await expect(storage.delete(bad), bad).rejects.toThrow(/no válida/);
     }
   });

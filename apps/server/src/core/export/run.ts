@@ -18,8 +18,9 @@ export const EXPORT_TTL_MS = 7 * DAY;
 export const EXPORT_MAX_ATTEMPTS = 3;
 /** Plazo de una ejecución de la cola. */
 const RUN_SECONDS = 60 * 60;
-/** Un intento empezado hace más que esto es de un proceso que murió. */
-const STALE_MS = RUN_SECONDS * 1000 + 5 * 60_000;
+const HEARTBEAT_MS = 30_000;
+/** Un intento sin latido desde hace más que esto es de un proceso que murió. */
+const STALE_MS = 3 * 60_000;
 /** Un fichero sin dueño se borra cuando ya no puede ser de un intento en curso. */
 const ORPHAN_MS = DAY;
 /** Las peticiones terminadas se olvidan a los 90 días, como los avisos. */
@@ -37,17 +38,21 @@ interface Claim {
  * (`FOR UPDATE SKIP LOCKED`): dos procesos nunca se llevan la misma. `attempts` identifica el
  * intento: quien lo haya perdido ya no puede escribir el resultado.
  */
-async function claim(now: Date, seen: readonly string[]): Promise<Claim | undefined> {
+async function claim(now: Date): Promise<Claim | undefined> {
   return getRootDb()
     .updateTable("core_household_export")
-    .set({ status: "RUNNING", startedAt: now, attempts: sql<number>`"attempts" + 1` })
-    .where("id", "=", (eb) => {
-      const waiting = eb
+    .set({ status: "RUNNING", heartbeatAt: now, attempts: sql<number>`"attempts" + 1` })
+    .where("id", "=", (eb) =>
+      eb
         .selectFrom("core_household_export")
         .select("id")
-        .where((or) => or.or([or("status", "=", "PENDING"), or.and([or("status", "=", "RUNNING"), or("startedAt", "<", new Date(now.getTime() - STALE_MS))])]));
-      return (seen.length > 0 ? waiting.where("id", "not in", [...seen]) : waiting).orderBy("createdAt").orderBy("id").limit(1).forUpdate().skipLocked();
-    })
+        .where((or) => or.or([or("status", "=", "PENDING"), or.and([or("status", "=", "RUNNING"), or("heartbeatAt", "<", new Date(now.getTime() - STALE_MS))])]))
+        .orderBy("createdAt")
+        .orderBy("id")
+        .limit(1)
+        .forUpdate()
+        .skipLocked(),
+    )
     .returning(["id", "householdId", "requestedByMemberId", "attempts"])
     .executeTakeFirst();
 }
@@ -154,38 +159,56 @@ async function process(item: Claim, run: Pick<JobRun, "now" | "signal">): Promis
   }
 }
 
+/** Renueva el latido del intento mientras dura. Devuelve cómo pararlo. */
+function keepAlive(item: Claim): () => void {
+  const timer = setInterval(() => {
+    getRootDb()
+      .updateTable("core_household_export")
+      .set({ heartbeatAt: new Date() })
+      .where("id", "=", item.id)
+      .where("status", "=", "RUNNING")
+      .where("attempts", "=", item.attempts)
+      .execute()
+      .catch((error: unknown) => logger.warn({ exportId: item.id, err: error instanceof Error ? error.message : String(error) }, "latido de la exportación perdido"));
+  }, HEARTBEAT_MS);
+  timer.unref();
+  return () => clearInterval(timer);
+}
+
 /**
- * Trabajo `core.export.run`: genera, de una en una, todas las exportaciones que esperan. Se
- * encola al pedir una y pasa cada minuto por si la cola estaba parada o un intento falló. La cola
- * lo ejecuta en un solo proceso a la vez, así que el disco y la base atienden una sola exportación.
+ * Trabajo `core.export.run`: genera UNA exportación de las que esperan y dice si había alguna. Se
+ * encola al pedir una y pasa cada minuto por si la cola estaba parada o un intento falló.
  */
-export async function runExports(run: Pick<JobRun, "now" | "signal">): Promise<number> {
-  const seen: string[] = [];
-  while (!run.signal.aborted) {
-    const item = await claim(run.now, seen);
-    if (!item) break;
-    seen.push(item.id);
-    if (item.attempts > EXPORT_MAX_ATTEMPTS) {
-      await fail(item, "INTERNAL", run.now);
-      continue;
-    }
-    try {
-      await process(item, run);
-    } catch (error) {
-      logger.error({ exportId: item.id, attempt: item.attempts, err: error instanceof Error ? error.message : String(error) }, "exportación de hogar fallida");
-      if (isNoSpace(error)) await fail(item, "NO_SPACE", run.now);
-      else if (item.attempts >= EXPORT_MAX_ATTEMPTS && !run.signal.aborted) await fail(item, "INTERNAL", run.now);
-      // El siguiente pase lo reintenta.
-      else await getRootDb().updateTable("core_household_export").set({ status: "PENDING" }).where("id", "=", item.id).where("status", "=", "RUNNING").where("attempts", "=", item.attempts).execute();
-    }
+export async function runExports(run: Pick<JobRun, "now" | "signal">): Promise<boolean> {
+  if (run.signal.aborted) return false;
+  const item = await claim(run.now);
+  if (!item) return false;
+  if (item.attempts > EXPORT_MAX_ATTEMPTS) {
+    await fail(item, "INTERNAL", run.now);
+    return true;
   }
-  return seen.length;
+  const stop = keepAlive(item);
+  try {
+    await process(item, run);
+  } catch (error) {
+    logger.error({ exportId: item.id, attempt: item.attempts, err: error instanceof Error ? error.message : String(error) }, "exportación de hogar fallida");
+    if (isNoSpace(error)) await fail(item, "NO_SPACE", run.now);
+    else if (item.attempts >= EXPORT_MAX_ATTEMPTS && !run.signal.aborted) await fail(item, "INTERNAL", run.now);
+    // El siguiente pase lo reintenta.
+    else await getRootDb().updateTable("core_household_export").set({ status: "PENDING" }).where("id", "=", item.id).where("status", "=", "RUNNING").where("attempts", "=", item.attempts).execute();
+  } finally {
+    stop();
+  }
+  return true;
 }
 
 export const exportRunJob = defineJob({
   name: EXPORT_JOB,
   cron: "* * * * *",
   expireInSeconds: RUN_SECONDS,
+  // No es exclusivo: un proceso muerto dejaría la cola parada hasta que venciera su trabajo. Que
+  // dos no generen la misma lo garantiza `claim`.
+  exclusive: false,
   // Los reintentos los lleva cada petición (`attempts`), no la cola.
   retryLimit: 0,
   handler: async () => async (_payload, run) => {

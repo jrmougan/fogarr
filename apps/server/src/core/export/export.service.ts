@@ -16,7 +16,7 @@ import { exportsConfig } from "./config";
 
 export const EXPORT_JOB = "core.export.run";
 
-const COLUMNS = ["id", "status", "error", "requestedByMemberId", "missingModules", "sizeBytes", "createdAt", "readyAt", "expiresAt"] as const;
+const COLUMNS = ["id", "status", "error", "requestedByMemberId", "missingModules", "storageKey", "sizeBytes", "createdAt", "readyAt", "expiresAt"] as const;
 
 function inProgress(): PolicyError {
   return new PolicyError("EXPORT_IN_PROGRESS", "Ya se está preparando una exportación de este hogar");
@@ -30,8 +30,11 @@ async function read(ctx: HouseholdContext, db: TenantDb, id?: string): Promise<H
   const requester = row.requestedByMemberId
     ? await db.selectFrom("core_member").select(["id", "displayName"]).where("id", "=", row.requestedByMemberId).executeTakeFirst()
     : undefined;
-  // Caducada pero aún sin limpiar: para quien la mira, ya ha caducado.
-  const expired = row.status === "READY" && row.expiresAt !== null && row.expiresAt <= ctx.now;
+  // Caducada pero aún sin limpiar, o sin su fichero (una copia restaurada no los trae): para quien
+  // la mira, ya ha caducado.
+  const expired =
+    row.status === "READY" &&
+    ((row.expiresAt !== null && row.expiresAt <= ctx.now) || !row.storageKey || (await exportsConfig().storage.get(row.storageKey, "", HOUSEHOLD_EXPORT_MIME)) === null);
   const status = expired ? "EXPIRED" : row.status;
   return {
     id: row.id,
@@ -94,7 +97,7 @@ export async function getCurrentExport(ctx: HouseholdContext): Promise<{ export:
 /** Nombre de la descarga: solo ASCII y sin el nombre del hogar, que es texto libre. */
 const downloadName = (createdAt: Date) => `fogarr-${createdAt.toISOString().slice(0, 10)}.zip`;
 
-export async function openExport(ctx: HouseholdContext, exportId: string): Promise<{ blob: Blob; fileName: string }> {
+export async function openExport(ctx: HouseholdContext, exportId: string): Promise<{ file: File; fileName: string }> {
   requirePermission(ctx, "core.household.export");
   const row = await ctx.db
     .selectFrom("core_household_export")
@@ -104,7 +107,8 @@ export async function openExport(ctx: HouseholdContext, exportId: string): Promi
     .where("requestedByMemberId", "=", ctx.member.id)
     .where("expiresAt", ">", ctx.now)
     .executeTakeFirst();
-  const blob = row?.storageKey ? await exportsConfig().storage.get(row.storageKey, HOUSEHOLD_EXPORT_MIME) : null;
-  if (!row || !blob) throw new NotFoundError("Exportación no encontrada");
-  return { blob, fileName: downloadName(row.createdAt) };
+  const fileName = row ? downloadName(row.createdAt) : "";
+  const file = row?.storageKey ? await exportsConfig().storage.get(row.storageKey, fileName, HOUSEHOLD_EXPORT_MIME) : null;
+  if (!file) throw new NotFoundError("Exportación no encontrada");
+  return { file, fileName };
 }

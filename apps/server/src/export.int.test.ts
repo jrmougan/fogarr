@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, truncateSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -424,7 +424,7 @@ describe.skipIf(!integrationDatabaseAvailable())("exportación de un hogar (HTTP
   it("RF-NUC-134 (interrupciones): una parada la devuelve a la espera; un proceso muerto no la bloquea; y un intento perdido no escribe el resultado", async () => {
     const id = String((await ask(ana)).json["id"]);
     // Dos procesos a la vez: solo uno se la lleva.
-    expect((await Promise.all([run(), run()])).sort()).toEqual([0, 1]);
+    expect((await Promise.all([run(), run()])).sort()).toEqual([false, true]);
     expect((await rowOf(id)).attempts).toBe(1);
 
     const second = String((await ask(ana)).json["id"]);
@@ -446,10 +446,39 @@ describe.skipIf(!integrationDatabaseAvailable())("exportación de un hogar (HTTP
     expect(zips().some((name) => name.startsWith(second))).toBe(false);
     // Aún no se considera abandonada; más tarde sí, y con los intentos agotados falla y deja pedir otra.
     modulesOf();
-    expect(await run()).toBe(0);
-    expect(await run(new Date(Date.now() + 2 * HOUR))).toBe(1);
+    expect(await run()).toBe(false);
+    expect(await run(new Date(Date.now() + 4 * 60_000))).toBe(true);
     expect(await rowOf(second)).toMatchObject({ status: "FAILED", error: "INTERNAL" });
     expect((await ask(ana)).status).toBe(202);
+  });
+
+  it("RF-NUC-134 (ZIP de más de 4 GiB): se descarga con su tamaño de verdad, no con el módulo de 2³²", async () => {
+    const { id } = await exported(ana);
+    const size = 5 * 2 ** 30 + 123;
+    // Disperso: ocupa en disco lo que ocupaba.
+    truncateSync(path.join(exportsRoot(), casaA, `${id}.zip`), size);
+    const response = await app.request(H(casaA, `/exports/${id}/download`), { headers: { cookie: ana.cookie } });
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-length")).toBe(String(size));
+    const reader = response.body!.getReader();
+    expect(Buffer.from((await reader.read()).value!).subarray(0, 2).toString()).toBe("PK");
+    await reader.cancel();
+  });
+
+  it("RF-NUC-134 (sin fichero): si el ZIP no está en el disco, como tras restaurar una copia, se ve caducada", async () => {
+    const { id } = await exported(ana);
+    rmSync(path.join(exportsRoot(), casaA, `${id}.zip`));
+    expect(await current(ana)).toMatchObject({ status: "EXPIRED", canDownload: false });
+    expect((await download(ana, id)).status).toBe(404);
+  });
+
+  it("RF-NUC-134 (imagen de perfil): en el hogar personal sale como imagen del miembro, sin el identificador de la cuenta", async () => {
+    const personal = await integrationDb().selectFrom("core_household").select("id").where("type", "=", "PERSONAL").where("createdByUserId", "=", ana.id).executeTakeFirstOrThrow();
+    const member = await integrationDb().selectFrom("core_member").select("id").where("householdId", "=", personal.id).executeTakeFirstOrThrow();
+    const image = await attach(personal.id, "avatar", { module: "core", type: "user", id: ana.id });
+    const { json, everything } = await exported(ana, personal.id);
+    expect(json("core.json")["attachments"]).toMatchObject([{ id: image, references: [{ moduleId: "core", entityType: "member", entityId: member.id }] }]);
+    expect(everything).not.toContain(ana.id);
   });
 
   it("RF-NUC-134 (sin espacio): falla con su motivo, avisa y no deja restos", async () => {

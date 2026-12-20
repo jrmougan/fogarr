@@ -267,14 +267,14 @@ export const coreRouter = api.core.router({
     create: api.core.exports.create.handler(({ context }) => requestExport(context.ctx)),
     getCurrent: api.core.exports.getCurrent.handler(({ context }) => getCurrentExport(context.ctx)),
     download: api.core.exports.download.handler(async ({ input, context }) => {
-      const { blob, fileName } = await openExport(context.ctx, input.exportId);
+      const { file, fileName } = await openExport(context.ctx, input.exportId);
       return {
         headers: {
           "content-disposition": `attachment; filename="${fileName}"`,
           "cache-control": "private, no-store" as const,
           "x-content-type-options": "nosniff" as const,
         },
-        body: new File([blob], fileName, { type: blob.type }),
+        body: file,
       };
     }),
   },

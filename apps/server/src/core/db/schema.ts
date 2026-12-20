@@ -279,13 +279,13 @@ export interface CoreHouseholdExport {
   createdAt: Generated<Timestamp>;
   error: string | null;
   expiresAt: Timestamp | null;
+  heartbeatAt: Timestamp | null;
   householdId: string;
   id: string;
   missingModules: Generated<string[]>;
   readyAt: Timestamp | null;
   requestedByMemberId: string | null;
   sizeBytes: Int8 | null;
-  startedAt: Timestamp | null;
   status: Generated<CoreHouseholdExportStatus>;
   storageKey: string | null;
 }

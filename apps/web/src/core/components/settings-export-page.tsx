@@ -149,7 +149,8 @@ export function SettingsExportPage({ household, registry }: { household: Househo
             </Button>
           </>
         ) : null}
-        {request.isError ? (
+        {/* El 409 deja de ser cierto en cuanto la otra termina. */}
+        {request.isError && (inProgress || errorCode(request.error) !== "EXPORT_IN_PROGRESS") ? (
           <p role="alert" className="text-sm text-danger" data-testid="export-request-error">
             {requestError()}
           </p>

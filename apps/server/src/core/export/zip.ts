@@ -110,6 +110,8 @@ export class ZipWriter {
     const deflate = options.compress ? createDeflateRaw() : null;
     const pending: Buffer[] = [];
     deflate?.on("data", (chunk: Buffer) => pending.push(chunk));
+    // El fallo llega por el `write` o el `close` que lo provoca; sin oyente, tumbaría el proceso.
+    deflate?.on("error", () => undefined);
     const drain = async () => {
       for (const chunk of pending.splice(0)) await output(chunk);
     };

@@ -162,7 +162,17 @@ export async function writeCore(scope: HouseholdExportScope, document: JsonDocum
   );
 
   const files: AttachmentFile[] = [];
-  const reference = (link: AttachmentReference) => (visible(link.moduleId, link.entityType, link.entityId) ? link : null);
+  // La imagen de perfil está enlazada a la CUENTA (`core/user`), en el hogar personal: sale como
+  // imagen de su miembro, sin publicar el identificador de la cuenta.
+  const accounts = await scope.db.selectFrom("core_member").select(["id", "userId"]).where("userId", "is not", null).execute();
+  const memberOf = new Map(accounts.map((row) => [row.userId, row.id]));
+  const reference = (link: AttachmentReference): AttachmentReference | null => {
+    if (link.moduleId === "core" && link.entityType === "user") {
+      const memberId = memberOf.get(link.entityId);
+      return memberId === undefined ? null : { ...link, entityType: "member", entityId: memberId };
+    }
+    return visible(link.moduleId, link.entityType, link.entityId) ? link : null;
+  };
   await document.collection(
     "attachments",
     (async function* () {
