@@ -1,0 +1,56 @@
+import { contract } from "@fogarr/api/contract";
+import type { RouteMeta } from "@fogarr/core/contract";
+import { describe, expect, it } from "vitest";
+import { reminderTools } from "@/core/mcp";
+import { registry } from "@/modules/registry";
+
+// Cada herramienta MCP exige el MISMO permiso que su ruta de la API: hay servicios de lectura que
+// confían en la cadena de guardas, así que un permiso distinto aquí abriría un hueco sin ruido.
+
+/** Herramienta → procedimiento equivalente del contrato. */
+const EQUIVALENT: Record<string, string> = {
+  core_list_reminders: "core.reminders.list",
+  core_create_reminder: "core.reminders.create",
+  core_complete_reminder: "core.reminders.complete",
+  expenses_list_expenses: "expenses.expenses.list",
+  expenses_get_expense: "expenses.expenses.get",
+  expenses_create_expense: "expenses.expenses.create",
+  expenses_update_expense: "expenses.expenses.update",
+  expenses_delete_expense: "expenses.expenses.remove",
+  expenses_get_balances: "expenses.balances.get",
+  expenses_create_settlement: "expenses.settlements.create",
+  // `cancel` exige en su servicio `expenses.settlement.create`.
+  expenses_resolve_settlement: "expenses.settlements.confirm",
+  expenses_list_settlements: "expenses.settlements.list",
+  expenses_get_receipt_lines: "expenses.expenses.receiptLines",
+  expenses_scan_receipt: "expenses.receipts.scan",
+  expenses_list_budgets: "expenses.budgets.list",
+  expenses_list_categories: "expenses.categories.list",
+  expenses_list_tags: "expenses.tags.list",
+  expenses_list_recurring: "expenses.recurring.list",
+  lists_list_lists: "lists.lists.list",
+  lists_get_list: "lists.lists.get",
+  lists_create_list: "lists.lists.create",
+  lists_add_item: "lists.items.create",
+  lists_add_items: "lists.items.create",
+  lists_update_item: "lists.items.update",
+  lists_check_item: "lists.items.check",
+  lists_delete_item: "lists.items.delete",
+  lists_clear_checked: "lists.lists.clearChecked",
+};
+
+function permissionOf(path: string): string | undefined {
+  let node: unknown = contract;
+  for (const key of path.split(".")) node = (node as Record<string, unknown> | undefined)?.[key];
+  const meta = (node as { "~orpc"?: { meta: RouteMeta } } | undefined)?.["~orpc"]?.meta;
+  if (!meta) throw new Error(`No existe el procedimiento ${path}`);
+  return meta.permission;
+}
+
+describe("permisos de las herramientas MCP", () => {
+  it("RF-NUC-144 (permisos): cada herramienta de módulo y las de recordatorios declaran el permiso de su ruta equivalente", async () => {
+    const tools = [...reminderTools, ...(await Promise.all(registry.manifests.map(async (manifest) => (await manifest.providers?.mcp?.()) ?? []))).flat()];
+    expect(tools.map((tool) => tool.name).sort()).toEqual(Object.keys(EQUIVALENT).sort());
+    for (const tool of tools) expect(tool.permission, tool.name).toBe(permissionOf(EQUIVALENT[tool.name] as string));
+  });
+});

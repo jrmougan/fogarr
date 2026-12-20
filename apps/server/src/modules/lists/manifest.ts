@@ -16,9 +16,12 @@ const manifest: ServerModuleManifest = {
   // RF-LIS-15 CA5: al salir un miembro, sus elementos pendientes quedan sin asignar.
   consumes: [{ event: "core.member.left", handler: () => import("./server/on-member-left").then((m) => m.onMemberLeft) }],
   // TODO(lists): `consumes` de recordatorios, `jobs` (recurrencia,
-  // historial) y el resto de `providers` (search, mcp, export) de docs/spec/03-listas.md,
+  // historial) y el resto de `providers` (search, export) de docs/spec/03-listas.md,
   // apartado 8: todos son v1 o dependen de servicios del núcleo que aún no existen.
-  providers: { sync: () => import("./server/sync").then((m) => m.listsSyncProvider) },
+  providers: {
+    sync: () => import("./server/sync").then((m) => m.listsSyncProvider),
+    mcp: () => import("./mcp/tools").then((m) => m.listsTools),
+  },
   // RF-LIS-06: lista de la compra predeterminada al activar el módulo en un hogar sin listas.
   lifecycle: {
     onEnable: () => import("./server/lists.service").then((m) => m.createDefaultList),

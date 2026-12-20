@@ -36,7 +36,9 @@ se negocian están en `AGENTS.md`. Para cada requisito concreto sigue además la
    4. *Hooks* compartidos en `client/`.
    5. Páginas web (`pages/`) y su fichero fino en `apps/web/src/routes/`.
    6. Pantallas de la aplicación marcadas `web + app` en la especificación.
-   7. Herramientas MCP.
+   7. Herramientas MCP: `mcp/tools.ts` con `defineMcpTool` de `@/core/mcp`, enlazadas en
+      `providers.mcp` del manifiesto. Cada una llama al mismo servicio que la API y tiene su
+      prueba de extremo a extremo (`createMcpHarness`; ejemplo: `src/mcp-lists.int.test.ts`).
 4. Toda tabla lleva `householdId NOT NULL` (salvo catálogos), un índice que empieza por él
    y claves foráneas compuestas `("householdId", <id>)`. Nombre `<id>_<snake_case>`.
 5. Textos en `packages/modules/<id>/src/i18n/es.json` (`es` es la fuente); `pnpm i18n:check`.

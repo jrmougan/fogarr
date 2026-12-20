@@ -221,8 +221,7 @@ async function reload(tx: TenantDb, id: string): Promise<ReminderRecord> {
 }
 
 /** Inserta un recordatorio pendiente. `noticedUntil = now`: las antelaciones ya pasadas no avisan. */
-export async function insertReminder(tx: TenantDb, fields: ReminderFields, origin: Origin, context: { timeZone: string; now: Date }): Promise<ReminderRecord> {
-  const id = createId();
+export async function insertReminder(tx: TenantDb, fields: ReminderFields, origin: Origin, context: { timeZone: string; now: Date }, id: string = createId()): Promise<ReminderRecord> {
   const series = fields.recurrence === null ? null : (origin.series ?? { seriesId: id, ...reminderAnchorOf(fields.due, context.timeZone) });
   await tx
     .insertInto("core_reminder")
