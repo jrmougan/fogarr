@@ -13,3 +13,4 @@ export * from "./device-policy";
 export * from "./api-key-policy";
 export * from "./reminder-policy";
 export * from "./calendar-policy";
+export * from "./calendar-view";

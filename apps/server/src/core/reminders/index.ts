@@ -3,6 +3,7 @@
 //
 // Un módulo usa el puerto: `upsert`, `syncFor`, `cancelFor`, `listFor`, `complete`, `skip` y
 // `snooze` (o `upsertFrom`, `syncFrom` y `cancelForFrom` en un trabajo o un suscriptor).
+export { listCalendarReminders, type CalendarReminderQuery } from "./calendar";
 export { configureReminders, ReminderError, type RemindersConfig } from "./config";
 export { cancelFor, cancelForFrom, listFor, syncFor, syncFrom, upsert, upsertFrom, type PortOptions, type ReminderInput } from "./port";
 export {

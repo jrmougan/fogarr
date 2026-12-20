@@ -133,15 +133,6 @@ export async function bootstrap(registry: ModuleRegistry, env: Env): Promise<Boo
   // Recordatorios: qué entidades los admiten y qué módulos están en pausa en toda la instancia.
   configureReminders({ descriptors: registry.descriptors, disabledModules: config.disabledModules, hasMessage });
 
-  // Agenda (RF-NUC-100 a RF-NUC-105): los `providers.calendar` de los manifiestos.
-  configureCalendar({
-    providers: registry.manifests.flatMap(({ descriptor, providers }) => (providers?.calendar ? [{ moduleId: descriptor.id, load: providers.calendar }] : [])),
-    descriptors: registry.descriptors,
-    disabledModules: config.disabledModules,
-    publicUrl: authEnv.publicUrl,
-    translator,
-  });
-
   const routers: ModuleRouters = Object.fromEntries(
     await Promise.all(
       registry.manifests.map(async (manifest) => [manifest.descriptor.id, await manifest.router()] as const),
@@ -157,6 +148,16 @@ export async function bootstrap(registry: ModuleRegistry, env: Env): Promise<Boo
   });
   const loadContext = (actor: Actor, householdId: string, now: Date) =>
     loadHouseholdContext(actor, householdId, { now, descriptors: registry.descriptors, disabledModules: config.disabledModules });
+  // Agenda (RF-NUC-100 a RF-NUC-105): los `providers.calendar` de los manifiestos.
+  configureCalendar({
+    providers: registry.manifests.flatMap(({ descriptor, providers }) => (providers?.calendar ? [{ moduleId: descriptor.id, load: providers.calendar }] : [])),
+    descriptors: registry.descriptors,
+    disabledModules: config.disabledModules,
+    publicUrl: authEnv.publicUrl,
+    translator,
+    loadHouseholdContext: loadContext,
+  });
+
   const apiHandler = createApiHandler(
     {
       resolveActor,

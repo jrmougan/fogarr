@@ -40,13 +40,13 @@ export function createHttpPieces({ env, logger, translator, defaultLocale }: Htt
     // (puede llevar códigos de un solo uso).
     // El token de una invitación no llega aquí: `/i/{token}` es una ruta de la web (no se
     // registra) y la API lo recibe en el cuerpo.
-    // TODO(core/http): redactar los segmentos con token (feed ICS) cuando existan esas rutas.
+    // El del feed ICS SÍ va en la ruta: `loggablePath` lo sustituye.
     if (!c.req.path.startsWith("/api/") || c.req.path === "/api/health") return;
     logger.info(
       {
         requestId: c.get("requestId") as string | undefined,
         method: c.req.method,
-        path: c.req.path,
+        path: loggablePath(c.req.path),
         status: c.res.status,
         ms: Math.round(performance.now() - startedAt),
       },
@@ -117,6 +117,21 @@ export function createHttpPieces({ env, logger, translator, defaultLocale }: Htt
     /** `index.html` y el resto de ficheros sin hash: siempre se revalidan. */
     cacheNever: cacheControl("no-cache"),
   };
+}
+
+/**
+ * Rutas de la API cuyo último segmento es una credencial: el token de un feed ICS (RF-NUC-105),
+ * `/api/v1/calendar/feed/{token}`. Se busca el tramo en cualquier parte y sin distinguir
+ * mayúsculas: una variante rara de la ruta (dobles barras, otro prefijo) tampoco lo registra.
+ */
+const SECRET_PATH = /(\/calendar\/+feed)\/.*$/is;
+
+/**
+ * La ruta tal como se registra: el token de un feed ICS se sustituye por `[redactado]`, sea
+ * válido o no (un token mal copiado puede ser casi el bueno). Función pura.
+ */
+export function loggablePath(path: string): string {
+  return path.replace(SECRET_PATH, "$1/[redactado]");
 }
 
 /** Fija `Cache-Control` en las respuestas correctas de los estáticos que vienen detrás. */

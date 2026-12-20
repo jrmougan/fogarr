@@ -987,22 +987,25 @@ El calendario es una **vista agregada, sin tabla de eventos propia**. Fuentes: l
 
 ```ts
 export interface CalendarProvider {
-  list(ctx: HouseholdContext, range: { from: string; to: string }): Promise<CalendarItem[]>;
+  list(ctx: HouseholdContext, range: { from: string; to: string }, options: { signal: AbortSignal }): Promise<CalendarItem[]>;
 }
-export interface CalendarItem {
-  id: string;                         // estable: "<moduleId>:<entityType>:<entityId>[:sufijo]"
-  title: string;
-  date: string;                       // "YYYY-MM-DD" (día completo) …
+export type CalendarItem = {
+  id: string;                         // estable: "<moduleId>:<entityType>:<entityId>[:sufijo]"; es el UID del feed ICS
+  date: string;                       // "YYYY-MM-DD" en la zona del hogar (día completo) …
   startsAt?: string; endsAt?: string; // … o instantes ISO
-  ref: EntityRef;
+  ref: EntityRef;                     // de este mismo módulo
   kind: string;                       // "vehicles.service", "expenses.recurring", ...
   icon?: string; memberIds?: string[];
-}
+  amount?: { cents: number; currency: string };   // nunca dentro del título
+} & ({ title: string } | { titleKey: string; titleParams?: Record<string, string | number> });
 ```
 
 - Un módulo aporta por proveedor solo lo que **no** sea ya un recordatorio (p. ej. próximos cargos recurrentes, citas veterinarias pasadas), para no duplicar.
-- Página y pantalla `/h/{householdId}/calendar` y `GET /api/v1/households/{householdId}/calendar?from&to`.
-- Suscripción ICS de solo lectura: `GET /api/v1/calendar/feed/{token}.ics`; el token se guarda como hash en `core_calendar_feed` y es revocable.
+- El núcleo solo llama al proveedor de un módulo activo y accesible para el miembro; el proveedor aplica los permisos de sus entidades con `ctx` (y omite `amount` si el miembro no puede verlo). Se consultan en paralelo con un plazo de 2 s cada uno: al vencer se aborta `signal`, la agenda sale sin ese módulo y lo indica en `errors` (RF-NUC-104).
+- El núcleo valida lo que recibe y descarta sin error lo que no cumpla el contrato (`id` sin el prefijo del módulo, `ref` de otro módulo, fecha fuera del rango), deduplica por `id`, traduce `titleKey` (al idioma de la petición o, en el feed, al del hogar) y corta a 1000 elementos por proveedor y 2000 en total.
+- Página `/h/{householdId}/calendar` y `GET /api/v1/households/{householdId}/calendar?from&to&modules&member&includeOverdue` (rango de 366 días como mucho).
+- Suscripción ICS de solo lectura: `GET /api/v1/calendar/feed/{token}.ics`; el token (`fgc_` + 256 bits) se guarda como sha256 en `core_calendar_feed`, es revocable y no aparece en el registro de peticiones.
+- Pruebas: `@/core/testing/calendar` sustituye `providers.calendar` de un manifiesto por un proveedor de mentira (elementos, lento o roto).
 
 ### 6.7 Actividad y auditoría — `@/core/activity`
 

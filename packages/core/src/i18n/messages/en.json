@@ -10,7 +10,8 @@
       "modules": "Modules",
       "moreTitle": "More sections",
       "close": "Close",
-      "reminders": "Reminders"
+      "reminders": "Reminders",
+      "calendar": "Calendar"
     },
     "server": {
       "title": "Server",

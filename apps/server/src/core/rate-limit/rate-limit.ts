@@ -89,6 +89,18 @@ export const BEARER_FAILURE_RULE: RateLimitRule = { limit: 20, windowMs: 5 * 60_
 export const API_KEY_REQUEST_RULE: RateLimitRule = { limit: 120, windowMs: 60_000 };
 
 /**
+ * Descargas de UN feed ICS: 60 por hora y FEED (docs/spec/01-nucleo.md, RF-NUC-105). Un
+ * calendario del móvil lo pide cada hora o menos; el margen es para varios dispositivos con la
+ * misma URL. La clave es el feed, no la IP: quien tiene la URL no gana descargas cambiando de red.
+ */
+export const CALENDAR_FEED_DOWNLOAD_RULE: RateLimitRule = { limit: 60, windowMs: 60 * 60_000 };
+/**
+ * Descargas de feeds que NO valen (token desconocido, revocado o sin acceso): 20 por IP en 10
+ * minutos; a partir de ahí, 429 en vez de 404. Solo cuentan los fallos, como con `Bearer`.
+ */
+export const CALENDAR_FEED_FAILURE_RULE: RateLimitRule = { limit: 20, windowMs: 10 * 60_000 };
+
+/**
  * Clave de cliente a partir de su IP. IPv6 se agrupa por /64 (un mismo cliente dispone de
  * todo el prefijo) y una IPv4 incrustada en IPv6 cuenta como esa IPv4. Sin IP conocida
  * (pruebas en memoria) todos comparten la clave `unknown`: falla hacia el lado estricto.

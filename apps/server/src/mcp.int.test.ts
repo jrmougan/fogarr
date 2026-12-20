@@ -321,7 +321,8 @@ describe.skipIf(!integrationDatabaseAvailable())("servidor MCP: protocolo y núc
   });
 
   it("RF-NUC-147: cada herramienta registrada del núcleo se ha ejecutado de verdad en este fichero", () => {
-    const core = deps.mcpToolNames.filter((name) => name.startsWith("core_"));
+    // `core_list_calendar` necesita proveedores de agenda falsos: se ejecuta en `calendar.int.test.ts`.
+    const core = deps.mcpToolNames.filter((name) => name.startsWith("core_") && name !== "core_list_calendar");
     expect(core.filter((name) => !mcp.succeeded.has(name))).toEqual([]);
   });
 });

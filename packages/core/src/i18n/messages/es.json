@@ -11,7 +11,8 @@
       "settings": "Ajustes",
       "moreTitle": "Más secciones",
       "close": "Cerrar",
-      "reminders": "Recordatorios"
+      "reminders": "Recordatorios",
+      "calendar": "Calendario"
     },
     "server": {
       "title": "Servidor",
@@ -305,7 +306,8 @@
       "leaveConfirm": "¿Salir de {name}?",
       "personalNotice": "El hogar personal no se puede archivar ni abandonar",
       "invites": "Invitaciones",
-      "export": "Exportación"
+      "export": "Exportación",
+      "calendar": "Calendario"
     },
     "export": {
       "title": "Exportar el hogar",
@@ -921,6 +923,88 @@
         "unavailable": "El proveedor de SSO no responde. Prueba más tarde",
         "rate_limited": "Demasiados intentos con SSO. Espera unos minutos y vuelve a probar",
         "failed": "No se ha podido completar el acceso con SSO. Vuelve a probar y, si sigue fallando, avisa a quien administra el servidor"
+      }
+    },
+    "calendar": {
+      "title": "Calendario",
+      "view": {
+        "label": "Vista",
+        "agenda": "Agenda",
+        "month": "Mes"
+      },
+      "filter": {
+        "sources": "Fuentes",
+        "all": "Todo",
+        "mine": "Solo lo mío",
+        "mineHint": "Lo asignado a ti y lo que no tiene a nadie asignado",
+        "sourceCore": "Recordatorios"
+      },
+      "section": {
+        "overdue": "Vencido",
+        "earlier": "Antes",
+        "today": "Hoy",
+        "tomorrow": "Mañana",
+        "thisWeek": "Esta semana"
+      },
+      "empty": "No hay nada en la agenda de los próximos 90 días",
+      "emptyHint": "Aquí salen los recordatorios y las fechas que apuntan los módulos.",
+      "emptyFiltered": "No hay nada con estos filtros",
+      "emptyDay": "Nada este día",
+      "loadError": "No se ha podido cargar la agenda",
+      "providerError": "No se han podido cargar los datos de {module}",
+      "truncated": "Hay demasiados elementos y faltan los últimos. Usa los filtros para ver menos.",
+      "archived": "Con el hogar archivado los recordatorios están en pausa y no salen en la agenda.",
+      "allDay": "Todo el día",
+      "month": {
+        "previous": "Mes anterior",
+        "next": "Mes siguiente",
+        "today": "Hoy",
+        "grid": "Días de {month}",
+        "day": "{date}: {count, plural, =0 {nada} =1 {1 elemento} other {# elementos}}"
+      },
+      "upcoming": {
+        "partial": "Faltan los datos de {modules}",
+        "open": "Ver el calendario"
+      },
+      "feeds": {
+        "title": "Calendarios suscritos",
+        "intro": "Suscríbete a la agenda de este hogar desde Google Calendar, Apple Calendar u otra aplicación de calendario. Cada enlace es tuyo y se ve con tus permisos.",
+        "createTitle": "Nuevo calendario suscrito",
+        "name": "Nombre",
+        "nameHint": "Para reconocerlo, p. ej. «Móvil de Ana»",
+        "sources": "Qué incluye",
+        "sourcesHint": "Si no marcas ninguna, incluye todo lo que puedas ver, también lo de los módulos que se activen después.",
+        "onlyMine": "Solo lo mío",
+        "onlyMineHint": "Lo asignado a ti y lo que no tiene a nadie asignado.",
+        "includeAmounts": "Incluir importes",
+        "includeAmountsHint": "Mejor sin ellos: el calendario del móvil suele sincronizarse con otros servicios y quien tenga el enlace los vería.",
+        "withAmounts": "Con importes",
+        "create": "Crear calendario",
+        "creating": "Creando…",
+        "createdTitle": "Calendario «{name}» creado",
+        "createdOnce": "Copia ahora el enlace: es la única vez que se muestra.",
+        "url": "Enlace del calendario",
+        "copy": "Copiar enlace",
+        "copied": "Enlace copiado",
+        "done": "Ya lo he guardado",
+        "howTo": "Cómo suscribirse",
+        "howToGoogle": "Google Calendar (en el ordenador): «Otros calendarios» → «+» → «Desde URL», pega el enlace y pulsa «Añadir calendario».",
+        "howToApple": "Apple Calendar: en el Mac, «Archivo» → «Nueva suscripción a calendario»; en el iPhone, Ajustes → Calendario → Cuentas → Añadir cuenta → Otra → Añadir calendario suscrito.",
+        "howToOther": "Otras aplicaciones: busca «Suscribirse a un calendario» o «Añadir por URL». Los cambios tardan en llegar lo que tarde la aplicación en volver a descargarlo.",
+        "warning": "Quien tenga este enlace ve esta agenda sin iniciar sesión. Si lo compartes por error, revócalo y crea otro.",
+        "listTitle": "Mis calendarios suscritos",
+        "empty": "No tienes calendarios suscritos en este hogar",
+        "allSources": "Incluye todo",
+        "sourcesOf": "Incluye: {sources}",
+        "createdOn": "Creado: {date}",
+        "lastAccess": "Última descarga: {date}",
+        "neverAccessed": "Todavía no se ha descargado",
+        "revoke": "Revocar",
+        "revokeOf": "Revocar: {name}",
+        "revokeTitle": "¿Revocar «{name}»?",
+        "revokeBody": "El enlace dejará de funcionar y el calendario donde lo añadiste dejará de actualizarse. No se puede deshacer.",
+        "webOnly": "Los calendarios suscritos solo se crean desde la web, con la sesión iniciada.",
+        "loadError": "No se han podido cargar tus calendarios suscritos"
       }
     }
   },

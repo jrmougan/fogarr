@@ -5,6 +5,7 @@ import { CORE_PERMISSIONS } from "@fogarr/core/kernel";
 import type { McpTool } from "@/core/kernel";
 import { defineMcpTool, deterministicId, validateMcpTools } from "./define";
 import { withReadableMoney } from "./money";
+import { calendarTools } from "./calendar-tools";
 import { reminderTools } from "./reminder-tools";
 
 describe("importes legibles", () => {
@@ -33,8 +34,8 @@ describe("identificadores deterministas", () => {
 });
 
 describe("validateMcpTools", () => {
-  it("RF-NUC-145: las herramientas de recordatorios cumplen las mismas reglas que las de un módulo", () => {
-    expect(validateMcpTools({ id: "core", permissions: CORE_PERMISSIONS }, reminderTools)).toEqual([]);
+  it("RF-NUC-145: las herramientas de recordatorios y de la agenda cumplen las mismas reglas que las de un módulo", () => {
+    expect(validateMcpTools({ id: "core", permissions: CORE_PERMISSIONS }, [...reminderTools, ...calendarTools])).toEqual([]);
   });
 
   const descriptor = { id: "lists" as const, permissions: [{ key: "lists.list.read", labelKey: "x", minRole: "LIMITED" as const }] };

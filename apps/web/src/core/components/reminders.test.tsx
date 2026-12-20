@@ -84,12 +84,37 @@ interface Options {
   /** Respuesta a las escrituras en lugar de la normal. */
   write?: () => Response;
   list?: (url: URL) => Response | undefined;
+  /** Respuesta de la agenda (`calendar.list`) en lugar de los pendientes como elementos. */
+  calendar?: (url: URL) => Response | undefined;
+}
+
+/** Un recordatorio pendiente tal como lo da la agenda (RF-NUC-100). */
+function calendarEntry(item: Reminder) {
+  return {
+    id: `core:reminder:${item.id}`,
+    source: "reminder",
+    moduleId: "core",
+    kind: item.kind,
+    title: item.title,
+    date: item.dueOn,
+    allDay: item.dueAt === null,
+    startsAt: item.dueAt,
+    endsAt: null,
+    icon: null,
+    memberIds: item.assigneeMemberIds,
+    ref: item.ref,
+    path: item.path,
+    overdue: item.overdue,
+    amount: null,
+    reminder: item,
+  };
 }
 
 /** Servidor falso con estado: cerrar o borrar uno lo quita de los pendientes. */
 function fakeServer(initial: Reminder[], options: Options = {}) {
   let pending = [...initial];
   const reads: string[] = [];
+  const calendarReads: string[] = [];
   const writes: Array<[string, unknown]> = [];
   const fetch = async (request: Request): Promise<Response> => {
     const url = new URL(request.url);
@@ -97,6 +122,10 @@ function fakeServer(initial: Reminder[], options: Options = {}) {
     if (request.method === "GET") {
       if (path === "") return Response.json({ id: "h1", name: "Casa", type: "HOME", status: "ACTIVE", currency: "EUR", timezone: "Europe/Madrid", locale: "es", icon: null, permissions: household.permissions, modules: [] });
       if (path === "/members") return Response.json({ items: [member("m1", "Ana"), member("m2", "Bea"), member("m3", "Ciro", false), member("m4", "Dani", true, "LEFT")], nextCursor: null });
+      if (path === "/calendar") {
+        calendarReads.push(url.search);
+        return options.calendar?.(url) ?? Response.json({ items: pending.map(calendarEntry), errors: [], truncated: false });
+      }
       if (path === "/reminders") {
         reads.push(url.search);
         return options.list?.(url) ?? Response.json({ items: url.searchParams.get("status") === "CLOSED" ? (options.closed ?? []) : pending, nextCursor: null });
@@ -120,7 +149,7 @@ function fakeServer(initial: Reminder[], options: Options = {}) {
     if (request.method === "DELETE") return Response.json({ id, removed: true });
     return Response.json({ reminder: { ...target, status: action === "skip" ? "SKIPPED" : "DONE" }, next: options.next ?? null });
   };
-  return { fetch, reads, writes };
+  return { fetch, reads, calendarReads, writes };
 }
 
 const user = userEvent.setup();
@@ -398,14 +427,15 @@ describe("RF-NUC-84 (web): crear, editar y borrar recordatorios manuales", () =>
 describe("RF-NUC-64 (a) («Próximamente»): widget del núcleo", () => {
   const props = { householdId: "h1", widgetId: "core.upcoming", title: "Próximamente" };
 
-  it("pide los vencidos y los de los próximos 14 días, hasta 5, y enlaza a la lista", async () => {
+  it("pide a la agenda los vencidos y los de los próximos 14 días, enseña hasta 5 y enlaza a la lista y al calendario", async () => {
     const server = fakeServer([1, 2, 3, 4, 5, 6].map((n) => reminder(`r${n}`, `Aviso ${n}`, `2026-12-2${n}`, n === 1 ? { dueOn: "2026-12-01", overdue: true } : {})));
     await renderWithApp(<UpcomingWidget {...props} />, { fetch: server.fetch });
     const rows = within(await screen.findByTestId("upcoming-list")).getAllByRole("listitem");
     expect(rows).toHaveLength(5);
     expect(rows[0]?.textContent).toContain("Vencido");
-    expect(Object.fromEntries(new URLSearchParams(server.reads[0]))).toEqual({ to: "2027-01-03", limit: "5" });
+    expect(Object.fromEntries(new URLSearchParams(server.calendarReads[0]))).toEqual({ from: "2026-12-20", to: "2027-01-03", includeOverdue: "true" });
     expect(screen.getByTestId("upcoming-open").getAttribute("href")).toBe("/h/h1/reminders");
+    expect(screen.getByTestId("upcoming-calendar").getAttribute("href")).toBe("/h/h1/calendar");
   });
 
   it("«Posponer» a mañana y «Hecho» desde el propio widget; vacío, lo dice", async () => {
@@ -424,7 +454,7 @@ describe("RF-NUC-64 (a) («Próximamente»): widget del núcleo", () => {
   });
 
   it("si la consulta falla, «No se ha podido cargar» con reintento", async () => {
-    const server = fakeServer([], { list: () => new Response(null, { status: 500 }) });
+    const server = fakeServer([], { calendar: () => new Response(null, { status: 500 }) });
     await renderWithApp(<UpcomingWidget {...props} />, { fetch: server.fetch });
     expect((await screen.findByTestId("widget-error")).textContent).toBe("No se ha podido cargar");
     expect(screen.getByRole("button", { name: "Reintentar" })).toBeDefined();

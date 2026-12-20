@@ -10,7 +10,8 @@
       "modules": "Módulos",
       "moreTitle": "Máis seccións",
       "close": "Pechar",
-      "reminders": "Recordatorios"
+      "reminders": "Recordatorios",
+      "calendar": "Calendario"
     },
     "server": {
       "title": "Servidor",
@@ -118,6 +119,25 @@
       "noModulesHint": "Activa os que precises en «Módulos»",
       "noModulesAsk": "Pídelle a quen administra o fogar que active os que precisedes",
       "activityEmpty": "Aínda non hai actividade"
+    },
+    "calendar": {
+      "title": "Calendario",
+      "view": {
+        "agenda": "Axenda",
+        "month": "Mes"
+      },
+      "filter": {
+        "all": "Todo",
+        "mine": "Só o meu",
+        "sourceCore": "Recordatorios"
+      },
+      "section": {
+        "overdue": "Vencido",
+        "earlier": "Antes",
+        "today": "Hoxe",
+        "tomorrow": "Mañá",
+        "thisWeek": "Esta semana"
+      }
     }
   },
   "common": {

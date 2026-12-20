@@ -59,7 +59,7 @@ export interface ReminderTextOptions {
 const hiddenModulesOf = (ctx: HouseholdContext) => MODULE_IDS.filter((moduleId) => !ctx.canAccessModule(moduleId));
 
 /** ÚNICO filtro de visibilidad de las lecturas. */
-function visible(ctx: HouseholdContext, db: TenantDb = ctx.db) {
+export function visible(ctx: HouseholdContext, db: TenantDb = ctx.db) {
   let query = baseQuery(db).where("status", "<>", "CANCELLED");
   const hidden = hiddenModulesOf(ctx);
   if (hidden.length > 0) query = query.where((eb) => eb.or([eb("refModule", "is", null), eb("refModule", "not in", hidden)]));
@@ -75,7 +75,7 @@ const ownsOrManages = (ctx: HouseholdContext, record: ReminderRecord) =>
 
 const isManual = (record: ReminderRecord) => record.kind === MANUAL_REMINDER_KIND;
 
-function toReminder(ctx: HouseholdContext, record: ReminderRecord, { translate }: ReminderTextOptions): Reminder {
+export function toReminder(ctx: HouseholdContext, record: ReminderRecord, { translate }: ReminderTextOptions): Reminder {
   const due = dueOf(record);
   const { timezone } = ctx.household;
   const pending = record.status === "PENDING";

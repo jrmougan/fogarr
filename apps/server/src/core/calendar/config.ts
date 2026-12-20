@@ -1,6 +1,6 @@
 import type { ModuleDescriptor, ModuleId } from "@fogarr/core/kernel";
 import type { TranslatorFactory } from "@/core/i18n";
-import type { CalendarProvider } from "@/core/kernel";
+import type { Actor, CalendarProvider, HouseholdContext } from "@/core/kernel";
 
 /** Un `providers.calendar` del registro, cargado bajo demanda. */
 export interface CalendarProviderEntry {
@@ -18,6 +18,12 @@ export interface CalendarConfig {
   publicUrl: string;
   /** Traductor por idioma: el feed ICS sale en el idioma del hogar. */
   translator: TranslatorFactory;
+  /**
+   * Resolución ÚNICA del contexto de hogar (`loadHouseholdContext` de `@/core/households`), para
+   * la descarga del feed. Se inyecta: `@/core/households` ya depende de esta carpeta (la baja de
+   * un miembro borra sus feeds).
+   */
+  loadHouseholdContext: (actor: Actor, householdId: string, now: Date) => Promise<{ ctx: HouseholdContext }>;
   /** Plazo de cada proveedor; solo las pruebas lo cambian. Por defecto, `CALENDAR_PROVIDER_TIMEOUT_MS`. */
   providerTimeoutMs?: number;
 }
