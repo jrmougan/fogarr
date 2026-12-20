@@ -331,12 +331,13 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   60 s y al volver a la ventana, sin tiempo real), bandeja en `/h/{id}/notifications` y
   punto en el selector de hogares. Retención de 90 días en `core.maintenance.cleanup`.
   Avisos del núcleo que se emiten: «nuevo miembro» a `OWNER` y `ADMIN` al unirse alguien por
-  invitación (RF-NUC-48) y los de los recordatorios (`core.reminder.due`). De los módulos, Gastos (liquidaciones y «Ticket listo para
+  invitación (RF-NUC-48), los de los recordatorios (`core.reminder.due`) y, a quien
+  pidió una exportación, que está lista o ha fallado (RF-NUC-134). De los módulos, Gastos (liquidaciones y «Ticket listo para
   revisar» / «No se ha podido leer el ticket», éstos también por push, y «Gasto recurrente sin
   crear»). Faltan: correo
   (RF-NUC-92), preferencias (RF-NUC-94; `core_notification_preference` no se lee), horas de
   silencio, la hoja desplegable de la campana (hoy es un enlace a la página) y los demás
-  avisos del núcleo (dependen de exportaciones y hogares efímeros). Cuatro
+  avisos del núcleo (dependen de hogares efímeros). Cuatro
   decisiones PENDIENTES DE CONFIRMAR en la propuesta.
 - **Push** (RF-NUC-91; `@/core/notifications/push`, API revisión 18;
   `docs/cambios/2026-12-10-app-notificaciones-y-push.md`): `devices.setPushToken` y
@@ -387,7 +388,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   widget «Actividad reciente», `<ActivityTimeline>`: hoy solo se ve por la API), la
   retención (`FOGARR_ACTIVITY_RETENTION_DAYS` no la aplica nadie), las reacciones del
   núcleo a sus eventos (efectos de una baja, avisos), los eventos de piezas sin construir
-  (exportaciones, tipo y acceso por módulo), una vista de las
+  (tipo y acceso por módulo), una vista de las
   entregas fallidas y un disparador que impida editar la tabla desde fuera del cliente
   acotado. Ocho decisiones de `0010` (apartado 3) están PENDIENTES DE CONFIRMAR.
 - **Adjuntos** (`@/core/attachments`, API revisión 6): existen la subida (`multipart`, tipo
@@ -429,7 +430,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   copias. `FOGARR_WORKER=inline` ejecuta en el servidor; con `off`, `fogarr worker`. Si la
   cola no arranca, el servidor sigue atendiendo HTTP y lo reintenta cada 30 s. Trabajos:
   `core.attachments.purge` (04:30), `core.maintenance.cleanup` (cada hora, minuto 17),
-  `core.events.dispatch` (cada minuto), `core.reminders.scan` (cada 5 minutos) y `core.backup.run` (`FOGARR_BACKUP_CRON`). Los de los módulos se declaran en
+  `core.events.dispatch` y `core.export.run` (cada minuto), `core.reminders.scan` (cada 5 minutos) y `core.backup.run` (`FOGARR_BACKUP_CRON`). Los de los módulos se declaran en
   `manifest.jobs` (hoy, `expenses.recurring.materialize`, cada hora en el minuto 5). Los
   datos de un trabajo no llevan secretos ni se registran. Un trabajo de hogar recorre los
   hogares con `forEachHousehold(moduleId, { now }, fn)`: solo los `ACTIVE` con el módulo
@@ -441,9 +442,20 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   [--with-attachments]`, `fogarr restore <fichero> [--yes] [--overwrite]` y volcado previo
   a migrar (se conservan 3). Faltan: `/admin/backups`, el aviso por correo o en
   `/admin/status` cuando falla o está desactivada (hoy solo el registro y
-  `core_instance_setting.lastBackup`) y la exportación por hogar. Las pruebas de
+  `core_instance_setting.lastBackup`). Las pruebas de
   integración de copias necesitan `pg_dump` y `psql` 18 en el `PATH`: sin ellos se saltan
   en local y fallan en CI.
+- **Exportación de un hogar** (`@/core/export`, API revisión 30; web: `/h/{id}/settings/export`;
+  `docs/cambios/2026-12-20-exportacion-por-hogar.md`, formato en `docs/formato-exportacion.md`):
+  un `OWNER` la pide, `core.export.run` (al pedirla y cada minuto) genera el ZIP en
+  `${FOGARR_DATA_DIR}/exports` y avisa; caduca a los 7 días y solo la descarga quien la pidió,
+  porque lleva SUS listas privadas. El escritor de ZIP es propio (`zip.ts`, sin dependencias). Cada
+  módulo declara sus tablas en `server/export.ts` con `exportTable` y `tableExporter`: toda columna
+  se exporta o se omite con un motivo (si falta, no compila) y toda tabla también
+  (`registry.test.ts`). Al añadir una columna o una tabla hay que decidirlo, y si es una entidad,
+  declararla en `entity`: sin eso no salen sus adjuntos, recordatorios ni costes. Faltan: importar
+  el ZIP, el CSV por módulo y la pantalla de la aplicación. Sus
+  decisiones están confirmadas en la propuesta.
 - **Listas** (API revisión 17; `docs/cambios/2026-12-10-listas.md` y, en la aplicación,
   `2026-12-10-app-listas.md`): listas, elementos, pasillos, visibilidad privada y
   colaboración del MVP en servidor, web y aplicación (apartado «Aplicación»). La visibilidad y el
@@ -655,12 +667,13 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   `<AttachmentGallery>`, las pantallas de los módulos que no son Listas ni Gastos (son «Abrir en la web»),
   el idioma elegido por el usuario, los enlaces a la tienda y a la guía de actualización, y
   las decisiones pendientes de confirmar de su propuesta.
-- Trazabilidad: `pnpm spec:check` da 163 de 439 (86 del núcleo, cuyos 59 requisitos MVP
+- Trazabilidad: `pnpm spec:check` da 166 de 439 (87 del núcleo, cuyos 59 requisitos MVP
   tienen ya alguna prueba; los 52 MVP de Gastos y los 18 MVP de Listas, migración desde
   killbill incluida, 2 v1 de Listas en la aplicación, RF-LIS-17 y 18, en parte, y 2 v1 de
   Gastos, en parte: RF-GAS-75 en la aplicación, sin «Editar» en «Pendientes», y RF-GAS-60,
   solo los avisos de la lectura en segundo plano), los costes (RF-NUC-125 a 129, con 125 y
-  127 en parte, y RF-GAS-57) y el servidor MCP (v1: RF-NUC-143 a 148 salvo 146, RF-GAS-58 y RF-LIS-31). El informe cuenta
+  127 en parte, y RF-GAS-57), el servidor MCP (v1: RF-NUC-143 a 148 salvo 146, RF-GAS-58 y RF-LIS-31) y la
+  exportación de un hogar (v1: RF-NUC-134 y la parte de exportar de RF-GAS-61 y RF-LIS-34). El informe cuenta
   «tiene al menos una prueba»: la mayoría de esos requisitos están cubiertos solo en parte
   y sus pruebas lo dicen entre paréntesis en el título (`RF-NUC-24 (sin moneda): …`).
   Política de IA para contribuciones y formularios de incidencias: no existen; se añadirán

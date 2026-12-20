@@ -26,6 +26,14 @@ export function whereListVisible(eb: ExpressionBuilder<TenantDatabase, "lists_li
   ]);
 }
 
+/** Subconsulta con los identificadores de las listas que ve el miembro, para filtrar sus elementos. */
+export function visibleListIds(eb: ExpressionBuilder<TenantDatabase, "lists_item">, memberId: string) {
+  return eb
+    .selectFrom("lists_list")
+    .select("lists_list.id")
+    .where((inner) => whereListVisible(inner as unknown as ExpressionBuilder<TenantDatabase, "lists_list">, memberId));
+}
+
 /** Qué listas y elementos ve cada miembro, para que el núcleo filtre la actividad que los nombra. */
 export const listsVisibility: VisibilityProvider = {
   list: {

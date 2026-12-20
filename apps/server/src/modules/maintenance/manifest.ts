@@ -13,7 +13,8 @@ const manifest: ServerModuleManifest = {
     property: () => import("./server/resolvers").then((m) => m.resolveProperties),
     task: () => import("./server/resolvers").then((m) => m.resolveNothingYet),
   },
-  // TODO(maintenance): `consumes`, `jobs`, `providers` (calendar, search, mcp, export) y `seed`
+  providers: { export: () => import("./server/export").then((m) => m.maintenanceExporter) },
+  // TODO(maintenance): `consumes`, `jobs`, `providers` (calendar, search, mcp) y `seed`
   // (catálogo de plantillas) de docs/spec/06-mantenimiento.md, apartado 5.3.
 };
 

@@ -15,7 +15,8 @@ export interface ModuleRegistry {
 /**
  * Problemas de un conjunto de manifiestos que se pueden detectar sin base de datos:
  * descriptores válidos, un resolutor por tipo de entidad, eventos consumidos que alguien
- * emite, nombres de trabajo con prefijo y `providers.sync` en los módulos `replica`.
+ * emite, nombres de trabajo con prefijo, `providers.export` en todos y
+ * `providers.sync` en los módulos `replica`.
  *
  * Lo que necesita más contexto (tablas, rutas del contrato, widgets) se valida en
  * `apps/server/src/modules/registry.test.ts`.
@@ -55,6 +56,7 @@ export function validateManifests(
     if (manifest.descriptor.offline.level === "replica" && !manifest.providers?.sync) {
       problems.push(`${id}: el nivel "replica" exige providers.sync`);
     }
+    if (!manifest.providers?.export) problems.push(`${id}: falta providers.export (RF-NUC-134)`);
     if (manifest.providers?.costs && id !== "expenses") {
       problems.push(`${id}: solo "expenses" puede aportar providers.costs`);
     }

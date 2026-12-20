@@ -32,6 +32,7 @@ export { RemindersPage } from "./reminders-page";
 export { ResetPasswordPage } from "./reset-password-page";
 export { ServerStatusCard } from "./server-status-card";
 export { SettingsDangerPage } from "./settings-danger-page";
+export { SettingsExportPage } from "./settings-export-page";
 export { SettingsGeneralPage } from "./settings-general-page";
 export { canSeeInvites, SettingsInvitesPage } from "./settings-invites-page";
 export { SettingsLayout } from "./settings-layout";

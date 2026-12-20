@@ -12,6 +12,10 @@ sección **Migración**.
 
 ### Añadido
 
+- Exportación de un hogar: un propietario la pide en «Ajustes → Exportación» y recibe un aviso
+  cuando el ZIP está listo, con los datos del hogar y de cada módulo en JSON y los adjuntos. Solo
+  lo descarga quien lo pidió, durante 7 días; las listas privadas de otras personas no salen.
+  Formato en `docs/formato-exportacion.md`. Requiere la API revisión 30.
 - Servidor MCP para asistentes de IA en `/api/mcp`: con una clave de API, un asistente puede
   consultar tus hogares, apuntar y corregir gastos, leer tickets, ver saldos y presupuestos,
   declarar y confirmar pagos, llevar las listas y crear y completar recordatorios, siempre con tus mismos permisos. Al crear la
