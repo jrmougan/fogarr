@@ -74,7 +74,7 @@ const [, arch] = must("docker", ["image", "inspect", image, "--format", "{{.Size
 // Ese mismo almacén solo desempaqueta al cargarla la imagen de la arquitectura de la máquina: la
 // de otra (arm64 en el CI) queda comprimida y `docker history` da 0 en TODAS sus capas. Crear un
 // contenedor, sin arrancarlo, la desempaqueta.
-must("docker", ["rm", must("docker", ["create", ...platformArgs, image])]);
+must("docker", ["rm", "-v", must("docker", ["create", ...platformArgs, image])]);
 const bytes = must("docker", ["history", "--no-trunc", "--human=false", "--format", "{{.Size}}", image])
   .split("\n")
   .reduce((total, line) => total + Number(line), 0);
