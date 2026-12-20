@@ -19,6 +19,8 @@ import { join } from "node:path";
 
 const TARGET_MB = 350;
 const LIMIT_MB = 450;
+// Solo Node ya ocupa más de 100 MB: por debajo de esto, lo que ha fallado es la medición.
+const MIN_MB = 100;
 const TARGET_RSS_MIB = 150;
 const MB = 1000 * 1000; // megabytes decimales, como `docker images`
 
@@ -66,11 +68,21 @@ if (!args.has("--no-build")) {
 const [, arch] = must("docker", ["image", "inspect", image, "--format", "{{.Size}} {{.Os}}/{{.Architecture}}"]).split(" ");
 // El tamaño es la suma de las capas sin comprimir (lo que da `docker images` con el almacén
 // clásico). NO se usa `.Size` de `docker image inspect`: con el almacén de imágenes de
-// containerd (Docker Desktop) suma además las capas comprimidas y la imagen parecería un
-// tercio más grande.
+// containerd (Docker Desktop, GitHub Actions) suma además las capas comprimidas y la imagen
+// parecería un tercio más grande.
+//
+// Ese mismo almacén solo desempaqueta al cargarla la imagen de la arquitectura de la máquina: la
+// de otra (arm64 en el CI) queda comprimida y `docker history` da 0 en TODAS sus capas. Crear un
+// contenedor, sin arrancarlo, la desempaqueta.
+must("docker", ["rm", must("docker", ["create", ...platformArgs, image])]);
 const bytes = must("docker", ["history", "--no-trunc", "--human=false", "--format", "{{.Size}}", image])
   .split("\n")
-  .reduce((total, line) => total + (Number(line) || 0), 0);
+  .reduce((total, line) => total + Number(line), 0);
+// Una medida que no mide nada no protege el límite: es un error, no «0 MB».
+if (!Number.isFinite(bytes) || bytes < MIN_MB * MB) {
+  console.error(`image:check: FALLA: el tamaño medido de ${image} (${arch}) no es creíble (${bytes} bytes): docker history no ha dado el tamaño de las capas`);
+  process.exit(1);
+}
 const sizeMb = Math.round(bytes / MB);
 console.log(`image:check: tamaño sin comprimir de ${image} (${arch}): ${sizeMb} MB (objetivo ≤ ${TARGET_MB}, límite ${LIMIT_MB})`);
 if (sizeMb > LIMIT_MB) fail(`la imagen pesa ${sizeMb} MB y el límite es ${LIMIT_MB} MB`);
