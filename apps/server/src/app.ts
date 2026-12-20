@@ -34,6 +34,10 @@ export const WEB_ONLY_API_ROUTES: readonly string[] = [
   "/api/v1/devices/pairings",
   // Crear una clave de API devuelve un secreto: solo desde la propia web, con la sesión.
   "/api/v1/me/api-keys",
+  // Segundo factor y SSO: devuelven secretos o cambian cómo se entra.
+  "/api/v1/me/two-factor",
+  "/api/v1/me/two-factor/*",
+  "/api/v1/me/sso/*",
 ];
 
 /** Un inicio de sesión son unos cientos de bytes: nada bajo `/api/auth` necesita más. */
@@ -87,9 +91,10 @@ export function createApp({ env, auth, apiHandler, mcp, health, http }: AppDeps)
   app.use("/api/v1/*", bodyLimit({ maxSize: env.maxRequestBytes, onError: http.payloadTooLarge }));
   app.use("/api/v1/*", http.csrfGuard);
   for (const path of WEB_ONLY_API_ROUTES) app.use(path, http.authCsrfGuard);
-  // Las respuestas de las claves de API (la de creación lleva la clave en claro) no se guardan
+  // Las respuestas de las claves de API (la de creación lleva la clave en claro) y las del
+  // segundo factor (el secreto y los códigos de recuperación) no se guardan
   // en ninguna caché, tampoco las de error (docs/spec/01-nucleo.md, RF-NUC-140).
-  for (const path of ["/api/v1/me/api-keys", "/api/v1/me/api-keys/*"]) {
+  for (const path of ["/api/v1/me/api-keys", "/api/v1/me/api-keys/*", "/api/v1/me/security", "/api/v1/me/two-factor", "/api/v1/me/two-factor/*", "/api/v1/me/sso/*"]) {
     app.use(path, async (c, next) => {
       await next();
       c.res.headers.set("Cache-Control", "private, no-store");
