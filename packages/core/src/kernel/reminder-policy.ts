@@ -13,6 +13,10 @@ export type ReminderStatus = (typeof REMINDER_STATUSES)[number];
 /** `kind` de los recordatorios que crea una persona, sin entidad (RF-NUC-84). */
 export const MANUAL_REMINDER_KIND = "core.manual";
 
+/** Fechas que admite un recordatorio: las que un calendario doméstico puede necesitar. */
+export const REMINDER_MIN_DATE: PlainDate = "1900-01-01";
+export const REMINDER_MAX_DATE: PlainDate = "2199-12-31";
+
 export const REMINDER_TITLE_MAX_LENGTH = 120;
 export const REMINDER_NOTES_MAX_LENGTH = 2_000;
 export const REMINDER_MAX_ASSIGNEES = 50;
@@ -47,6 +51,14 @@ export interface ReminderRecurrence {
 
 /** Vencimiento: exactamente uno de los dos. */
 export type ReminderDue = { dueDate: PlainDate; dueAt: null } | { dueDate: null; dueAt: Date };
+
+export const isReminderDate = (value: string): boolean => isPlainDate(value) && value >= REMINDER_MIN_DATE && value <= REMINDER_MAX_DATE;
+
+/** Como `isReminderDate`, para un instante (en UTC, con un día de margen por la zona). */
+export function isReminderInstant(value: Date): boolean {
+  const time = value.getTime();
+  return time >= Date.parse(`${REMINDER_MIN_DATE}T00:00:00.000Z`) + 86_400_000 && time <= Date.parse(`${REMINDER_MAX_DATE}T00:00:00.000Z`);
+}
 
 /** Día civil del vencimiento en la zona del hogar. */
 export function reminderDueOn(due: ReminderDue, timeZone: string): PlainDate {
@@ -128,8 +140,8 @@ export interface NextReminderOccurrence {
  * - `DUE` (calendario fijo): la primera fecha de la serie posterior a la prevista y a la de
  *   realización; una tarea atrasada dos ciclos no deja dos ocurrencias seguidas. Se calcula
  *   desde el ancla, con lo que una del día 31 no deriva tras pasar por febrero. Al omitir, la
- *   de hoy todavía vale. En las que tienen hora, completar la dosis de las 23:00 pasada la
- *   medianoche no se salta la del día siguiente: cuenta el instante, no el día.
+ *   de hoy todavía vale. En las que tienen hora, la de hoy vale mientras no haya pasado, también
+ *   al completar: la dosis de las 23:00 hecha pasada la medianoche no se salta la siguiente.
  * - `COMPLETION`: la fecha de realización más el intervalo. Al omitir no hay realización:
  *   desde la prevista o desde hoy, la que sea posterior.
  */
@@ -147,23 +159,23 @@ export function nextReminderOccurrence(
 
   let date: PlainDate;
   let anchorDate = series.anchorDate;
+  // Nada entre la prevista y el cierre puede ser la siguiente: se busca desde la más tardía.
+  const from = dueOn > closing.on ? dueOn : closing.on;
   if (recurrence.anchor === "COMPLETION") {
-    const base = closing.kind === "complete" ? closing.on : dueOn > closing.on ? dueOn : closing.on;
+    const base = closing.kind === "complete" ? closing.on : from;
     date = addPeriods(base, recurrence.unit, recurrence.every);
     anchorDate = date;
-  } else if (closing.kind === "skip") {
-    date = firstInSeries(series, dueOn, (candidate) => candidate > dueOn && candidate >= closing.on);
   } else if (anchorTime === null) {
-    date = firstInSeries(series, dueOn, (candidate) => candidate > dueOn && candidate > closing.on);
+    date = firstInSeries(series, from, (candidate) => candidate > dueOn && (closing.kind === "skip" ? candidate >= closing.on : candidate > closing.on));
   } else {
     const today = todayIn(timeZone, now);
     date = firstInSeries(
       series,
-      dueOn,
-      (candidate) => candidate > dueOn && (closing.on >= today ? zonedInstant(candidate, anchorTime, timeZone).getTime() > now.getTime() : candidate >= closing.on),
+      from,
+      (candidate) => candidate > dueOn && (closing.on >= today ? zonedInstant(candidate, anchorTime, timeZone).getTime() > now.getTime() : candidate > closing.on),
     );
   }
-  if (recurrence.until && date > recurrence.until) return null;
+  if ((recurrence.until && date > recurrence.until) || !isReminderDate(date)) return null;
   return { due: toDue(date), anchorDate, anchorTime };
 }
 
@@ -239,5 +251,5 @@ export function reminderNoticeKey(reminderId: string, due: ReminderDue, notice: 
 
 /** ¿Es una fecha en la que pudo hacerse? Se admite «mañana» por un dispositivo en otra zona horaria. */
 export function isValidCompletionDate(completedOn: string, today: PlainDate): boolean {
-  return isPlainDate(completedOn) && completedOn <= addToPlainDate(today, { days: 1 });
+  return isReminderDate(completedOn) && completedOn <= addToPlainDate(today, { days: 1 });
 }

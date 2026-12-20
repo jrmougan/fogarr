@@ -21,8 +21,8 @@ ALTER TABLE "core_reminder"
 --    `anchorDate` es la fecha de la que se calculan todas las de la serie (una del día 31 no
 --    deriva al 28 tras febrero) y `anchorTime`, la hora de pared en la zona del hogar (un
 --    cambio de hora no mueve la cita de las 10:00).
---    La rotación de asignados (fuera de este cambio) cabe sin tocar estas columnas: una tabla
---    nueva con los turnos de cada (`householdId`, `seriesId`).
+--    Los turnos (rotación de asignados, fuera de este cambio) caben sin tocar estas columnas:
+--    tablas propias y una columna nueva `rotationId` en esta.
 ALTER TABLE "core_reminder"
     ADD COLUMN "seriesId" TEXT,
     ADD COLUMN "anchorDate" DATE,

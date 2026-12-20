@@ -34,10 +34,11 @@ que los módulos declaren los suyos y una pantalla para los manuales.
 1. Un recordatorio avisa en sus antelaciones, siempre al vencer y una vez más a los 3 días. Si se
    juntan varios avisos, solo el último; con más de 24 horas de retraso, ninguno.
 2. `DUE`: la siguiente es la primera fecha de la serie posterior a la prevista **y** al día de
-   realización; una tarea muy atrasada no deja ocurrencias ya vencidas.
+   realización; una tarea muy atrasada no deja
+   ocurrencias ya vencidas. Si tiene hora, la de hoy vale mientras no haya pasado.
 3. Por debajo de `ADMIN` se edita y borra lo propio o asignado. Completar, omitir y posponer
    puede cualquiera que lo vea.
-4. Con el hogar «Saldando cuentas» se sigue avisando; archivado, no, y la lista sale vacía.
+4. Con el hogar «Saldando cuentas» se sigue avisando; archivado, no, y no se ve ninguno.
 5. Declarar otra vez un recordatorio ya hecho, con la misma fecha, no lo resucita. Con la
    repetición del núcleo, la `dedupeKey` pasa a la ocurrencia siguiente.
 6. Borrar uno manual es definitivo y, si se repite, termina la serie. Lo ya hecho queda en el
@@ -48,7 +49,7 @@ que los módulos declaren los suyos y una pantalla para los manuales.
 ## Fuera de alcance
 
 - Calendario, correo, preferencias y horas de silencio.
-- Turnos: caben después con una tabla por `(householdId, seriesId)`, sin tocar estas columnas;
+- Turnos: caben después con tablas propias y una columna `rotationId`, sin tocar las de aquí;
   el asignado de la siguiente se elige en un solo sitio (`closeReminder`).
 - La pantalla y la cola de la aplicación.
 - Declarar los recordatorios de cada módulo.

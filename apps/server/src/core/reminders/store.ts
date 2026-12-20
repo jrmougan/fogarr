@@ -1,8 +1,10 @@
 import {
   areValidLeadTimes,
+  isReminderDate,
   DEFAULT_REMINDER_LEAD_TIMES,
   isModuleId,
   nextReminderOccurrence,
+  pendingReminderNotice,
   reminderAnchorOf,
   reminderDueOn,
   ValidationError,
@@ -81,10 +83,12 @@ export interface ReminderRecord {
   assigneeMemberIds: string[];
 }
 
-/** Quién escribe. Vale un `HouseholdContext` adaptado o un `HouseholdJobScope`. */
+/** Quién escribe, sin `HouseholdContext`. Vale un `HouseholdJobScope` o un `EventDelivery`. */
 export interface ReminderSource {
+  householdId: string;
   db: TenantDb;
-  actor: { kind: Actor["kind"]; memberId: string | null };
+  /** Sin él, el sistema. */
+  actor?: { kind: Actor["kind"]; memberId: string | null };
   now: Date;
 }
 
@@ -160,6 +164,7 @@ export const defaultLeadTimes = () => [...DEFAULT_REMINDER_LEAD_TIMES];
 
 /** Reglas que el esquema no puede expresar. Los asignados, miembros ACTIVOS de este hogar. */
 export async function assertFields(db: TenantDb, fields: Pick<ReminderFields, "due" | "recurrence" | "leadTimes" | "assigneeMemberIds">, timeZone: string): Promise<void> {
+  if (!isReminderDate(reminderDueOn(fields.due, timeZone))) throw new ValidationError("Fecha fuera de rango", { field: "dueDate" });
   if (!areValidLeadTimes(fields.leadTimes, fields.due.dueAt === null)) {
     throw new ValidationError("Antelaciones no válidas: cinco como mucho y, en un recordatorio de día completo, días enteros", { field: "leadTimes" });
   }
@@ -247,8 +252,7 @@ export async function insertReminder(tx: TenantDb, fields: ReminderFields, origi
   return reload(tx, id);
 }
 
-const recurrenceKey = (recurrence: ReminderRecurrence | null) =>
-  recurrence === null ? "" : JSON.stringify([recurrence.unit, recurrence.every, recurrence.anchor, recurrence.until ?? null]);
+const paceKey = (recurrence: ReminderRecurrence | null) => (recurrence === null ? "" : JSON.stringify([recurrence.unit, recurrence.every, recurrence.anchor]));
 const sortedKey = (values: readonly string[]) => JSON.stringify([...new Set(values)].sort());
 
 const headingKey = (heading: { title?: string | null | undefined; titleKey?: string | null | undefined; titleParams?: Record<string, string | number> | undefined }) =>
@@ -257,19 +261,23 @@ const headingKey = (heading: { title?: string | null | undefined; titleKey?: str
 /**
  * Deja un recordatorio (bloqueado) como dice `fields`, y pendiente si estaba cancelado. Sin
  * cambios no escribe nada. Cambiar la fecha reinicia los avisos y quita el aplazamiento;
- * cambiar la fecha o la repetición vuelve a anclar la serie.
+ * cambiar la fecha o el ritmo de la repetición (no su final) vuelve a anclar la serie.
  */
 export async function applyFields(tx: TenantDb, current: ReminderRecord, fields: ReminderFields, context: { timeZone: string; now: Date; kind?: string; ref?: EntityRef }): Promise<ReminderRecord> {
   const reopened = current.status === "CANCELLED";
   const dueChanged = !sameDue(dueOf(current), fields.due);
-  const seriesChanged = dueChanged || recurrenceKey(current.recurrence) !== recurrenceKey(fields.recurrence);
+  const reanchor = dueChanged || paceKey(current.recurrence) !== paceKey(fields.recurrence);
+  const seriesChanged = reanchor || (current.recurrence?.until ?? null) !== (fields.recurrence?.until ?? null);
   const leadTimesChanged = JSON.stringify(current.leadTimes) !== JSON.stringify(fields.leadTimes);
   const assigneesChanged = sortedKey(current.assigneeMemberIds) !== sortedKey(fields.assigneeMemberIds);
   const refChanged = context.ref !== undefined && (context.ref.moduleId !== current.ref?.moduleId || context.ref.entityType !== current.ref.entityType || context.ref.entityId !== current.ref.entityId);
   const otherChanged = headingKey(current) !== headingKey(fields.heading) || current.notes !== fields.notes || refChanged || (context.kind !== undefined && context.kind !== current.kind);
   if (!reopened && !seriesChanged && !leadTimesChanged && !assigneesChanged && !otherChanged) return current;
 
-  const anchor = reminderAnchorOf(fields.due, context.timeZone);
+  const anchor = reanchor ? reminderAnchorOf(fields.due, context.timeZone) : current;
+  // Unas antelaciones nuevas que ya han pasado no avisan; pero si hay un aviso vencido a la
+  // espera del siguiente pase, cambiarlas no lo descarta.
+  const owed = pendingReminderNotice({ ...current, due: dueOf(current) }, context.timeZone, context.now) !== null;
   await tx
     .updateTable("core_reminder")
     .set({
@@ -289,7 +297,7 @@ export async function applyFields(tx: TenantDb, current: ReminderRecord, fields:
           }
         : {}),
       ...(dueChanged || reopened ? { snoozedUntil: null } : {}),
-      ...(dueChanged || reopened || leadTimesChanged ? { noticedUntil: context.now } : {}),
+      ...(dueChanged || reopened || (leadTimesChanged && !owed) ? { noticedUntil: context.now } : {}),
       ...(reopened ? { status: "PENDING" as const, completedAt: null, completedByMemberId: null } : {}),
       updatedAt: context.now,
     })
@@ -332,7 +340,7 @@ export async function pendingOfSeries(db: TenantDb, seriesId: string | null): Pr
  * Cierra un recordatorio PENDIENTE y bloqueado (hecho u omitido) y, si se repite, crea el
  * siguiente, que hereda su clave de deduplicación: así la clave señala siempre al vivo. El
  * siguiente lleva los mismos asignados; si un día hay turnos, es aquí donde se elige a quién
- * le toca (por `seriesId`).
+ * le toca (según su `rotationId`).
  */
 export async function closeReminder(
   source: ReminderSource,
@@ -340,7 +348,7 @@ export async function closeReminder(
   closing: { kind: "complete" | "skip"; on: PlainDate },
   timeZone: string,
 ): Promise<{ reminder: ReminderRecord; next: ReminderRecord | null }> {
-  const { db: tx, now, actor } = source;
+  const { db: tx, now, actor = SYSTEM_ACTOR } = source;
   const { recurrence, anchorDate, seriesId } = current;
   const occurrence =
     recurrence && anchorDate && seriesId ? nextReminderOccurrence({ recurrence, anchorDate, anchorTime: current.anchorTime }, dueOf(current), closing, { timeZone, now }) : null;
@@ -390,6 +398,8 @@ export async function closeReminder(
   );
   return { reminder: await reload(tx, current.id), next };
 }
+
+const SYSTEM_ACTOR = { kind: "system", memberId: null } as const;
 
 /** Pospone los avisos de uno PENDIENTE y bloqueado. */
 export async function snoozeReminderRecord(tx: TenantDb, current: ReminderRecord, until: Date, now: Date): Promise<ReminderRecord> {

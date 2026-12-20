@@ -687,6 +687,26 @@ describe.skipIf(!integrationDatabaseAvailable())("recordatorios (PostgreSQL)", (
       expect((await ana.send("PATCH", H(home.id, `/reminders/${id}`), { assigneeMemberIds: [home.carlos] })).status).toBe(422);
     });
 
+    it("RF-NUC-84 (fechas y textos fuera de rango): 400, y completar en la última fecha admitida termina la serie sin romper la lista", async () => {
+      const home = await newHome();
+      const url = H(home.id, "/reminders");
+      for (const body of [
+        { title: "x", dueDate: "9999-12-31" },
+        { title: "x", dueDate: "0000-01-01" },
+        { title: "x", dueAt: "0001-01-01T00:00:00Z" },
+        { title: "x\u0000y", dueDate: "2027-01-01" },
+        { title: "x", notes: "\u0000", dueDate: "2027-01-01" },
+      ])
+        expect((await ana.send("POST", url, body)).status, JSON.stringify(body)).toBe(400);
+      expect((await ana.get(`${url}?to=9999-12-31`)).status).toBe(400);
+      const last = await ana.send("POST", url, { title: "Última", dueDate: "2199-12-31", recurrence: { unit: "DAY", every: 1, anchor: "DUE" } });
+      expect(last.status, last.text).toBe(201);
+      const done = await ana.send("POST", `${url}/${String(last.json?.["id"])}/complete`, {});
+      expect(done.status, done.text).toBe(200);
+      expect(done.json?.["next"]).toBeNull();
+      expect((await ana.get(url)).status).toBe(200);
+    });
+
     it("RF-NUC-84 (edición): cambiar el título conserva el aplazamiento y cambiar la fecha lo quita; un cerrado no se edita; borrar una serie la termina", async () => {
       const home = await newHome();
       const recurrence = { unit: "MONTH", every: 1, anchor: "DUE" };
@@ -1097,6 +1117,38 @@ describe.skipIf(!integrationDatabaseAvailable())("recordatorios (PostgreSQL)", (
       expect((await rowsOf(home.id)).map((row) => row.status).sort()).toEqual(["CANCELLED", "DONE"]);
     });
 
+    it("RF-NUC-84 (final de una serie): cambiar «hasta» no mueve la serie del día 31", async () => {
+      const home = await newHome();
+      const input = (until?: string) => itv({ dueDate: "2027-01-31", recurrence: { unit: "MONTH", every: 1, anchor: "DUE", ...(until ? { until } : {}) } });
+      const first = await upsert(await contextOf(ana, home.id, at("2027-01-20T10:00:00Z")), input());
+      const february = await complete(await contextOf(ana, home.id, at("2027-01-31T10:00:00Z")), first.id);
+      expect(february.next?.dueDate).toBe("2027-02-28");
+      await upsert(await contextOf(ana, home.id, at("2027-02-01T10:00:00Z")), input("2027-12-31"));
+      const march = await complete(await contextOf(ana, home.id, at("2027-02-28T10:00:00Z")), february.next?.id as string);
+      expect(march.next).toMatchObject({ dueDate: "2027-03-31", recurrence: { until: "2027-12-31" } });
+    });
+
+    it("RF-NUC-81 (cambiar las antelaciones): no descarta el aviso de vencimiento que espera al siguiente pase", async () => {
+      const home = await newHome();
+      const dueAt = at("2027-05-20T08:01:00Z");
+      const { id } = await upsert(await contextOf(ana, home.id, at("2027-05-20T06:00:00Z")), itv({ dueAt, leadTimes: [] }));
+      await upsert(await contextOf(ana, home.id, at("2027-05-20T08:03:00Z")), itv({ dueAt, leadTimes: [15] }));
+      await scanReminders({ now: at("2027-05-20T08:05:00Z") });
+      expect((await notificationsOf(home.id)).map((row) => row.dedupeKey)).toEqual([`reminder:${id}:${dueAt.toISOString()}:0`]);
+    });
+
+    it("RF-NUC-81 (fallos aislados): uno que no se puede avisar no calla a los demás del hogar", async () => {
+      const home = await newHome();
+      const ctx = await contextOf(ana, home.id, at("2027-05-19T10:00:00Z"));
+      for (const key of ["a", "b", "c", "d"]) await upsert(ctx, itv({ dedupeKey: `vehicles.itv:${key}`, ref: vehicle(key) }));
+      const [broken] = await rowsOf(home.id);
+      await integrationDb().updateTable("core_reminder").set({ titleParams: JSON.stringify({ km: null }) }).where("id", "=", broken?.id as string).execute();
+      await expect(scanReminders({ now: at("2027-05-20T07:00:00Z") })).rejects.toThrow();
+      expect(await notificationsOf(home.id)).toHaveLength(3);
+      // El trabajo recorre todos los hogares: se retira para no hacer fallar a las demás pruebas.
+      await integrationDb().deleteFrom("core_reminder").where("id", "=", broken?.id as string).execute();
+    });
+
     it("RF-NUC-87: mover la estimación reinicia los avisos y quita el aplazamiento, sin duplicar el recordatorio ni repetir los avisos ya enviados para una fecha idéntica", async () => {
       const home = await newHome();
       const { id } = await upsert(await contextOf(ana, home.id, at("2027-05-01T10:00:00Z")), itv());
@@ -1226,6 +1278,37 @@ describe.skipIf(!integrationDatabaseAvailable())("recordatorios (PostgreSQL)", (
   });
 
   // ------------------------------------------------------------------ Baja de un miembro
+
+  it("RF-NUC-39 (baja mientras alguien completa o edita): quien sale no queda asignado a nada pendiente, vaya antes o después", async () => {
+    for (const order of ["baja primero", "completar primero"]) {
+      const home = await fullHome();
+      const ctx = await contextOf(ana, home.id, at("2027-05-20T10:00:00Z"));
+      const { id } = await upsert(ctx, itv({ recurrence: { unit: "YEAR", every: 1, anchor: "DUE" }, assigneeMemberIds: [home.carlos, home.dani] }));
+      const leave = () => ana.send("DELETE", H(home.id, `/members/${home.carlos}`), {});
+      if (order === "completar primero") {
+        let leaving: Promise<Reply> | undefined;
+        await ctx.db.transaction(async (tx) => {
+          await complete(ctx, id, { tx });
+          leaving = leave();
+          await waitForLockWaiters(1);
+        });
+        expect((await leaving)?.status).toBe(200);
+      } else {
+        let completing: Promise<unknown> | undefined;
+        await integrationDb().transaction().execute(async (trx) => {
+          // Lo que hace la baja: bloquea el hogar, marca al miembro y lo quita de lo pendiente.
+          await trx.selectFrom("core_household").select("id").where("id", "=", home.id).forUpdate().execute();
+          await trx.updateTable("core_member").set({ status: "REMOVED", leftAt: new Date() }).where("id", "=", home.carlos).execute();
+          await trx.deleteFrom("core_reminder_assignee").where("memberId", "=", home.carlos).execute();
+          completing = complete(ctx, id);
+          await waitForLockWaiters(1);
+        });
+        await completing;
+      }
+      const pending = (await rowsOf(home.id)).find((row) => row.status === "PENDING");
+      expect(await assigneesOf(pending?.id as string), order).toEqual([home.dani]);
+    }
+  });
 
   it("RF-NUC-39 (recordatorios): al salir o ser expulsado se le quita de los asignados de los PENDIENTES, no de los cerrados ni de otros hogares, y no recibe más avisos", async () => {
     const home = await fullHome();

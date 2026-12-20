@@ -69,6 +69,7 @@ function assertDeclaration(input: ReminderInput): void {
   if (dedupeKey.length === 0 || dedupeKey.length > MAX_KEY) throw new ReminderError("dedupeKey no válida");
   if ((input.title === undefined) === (input.titleKey === undefined)) throw new ReminderError("Indica exactamente uno de title y titleKey");
   if (input.titleKey !== undefined && hasMessage && !hasMessage(input.titleKey)) throw new ReminderError(`Clave i18n de recordatorio sin texto en «es»: ${input.titleKey}`);
+  if (Object.values(input.titleParams ?? {}).some((value) => typeof value === "number" && !Number.isFinite(value))) throw new ReminderError("titleParams: número no válido");
   const texts = [input.title, ...Object.values(input.titleParams ?? {})].filter((value) => typeof value === "string");
   if (input.title === "" || texts.some((text) => text.length > MAX_TEXT)) throw new ReminderError("Título de recordatorio vacío o demasiado largo");
 }
@@ -107,7 +108,7 @@ export async function upsertFrom(source: ReminderSource, input: ReminderInput): 
       if (sameDue(dueOf(current), fields.due)) return current;
       await tx.updateTable("core_reminder").set({ dedupeKey: null, updatedAt: now }).where("id", "=", current.id).execute();
     }
-    return insertReminder(tx, fields, { kind: input.kind, ref: input.ref, dedupeKey: input.dedupeKey, createdByMemberId: source.actor.memberId }, { timeZone, now });
+    return insertReminder(tx, fields, { kind: input.kind, ref: input.ref, dedupeKey: input.dedupeKey, createdByMemberId: source.actor?.memberId ?? null }, { timeZone, now });
   });
 }
 
@@ -150,7 +151,7 @@ export async function syncFrom(source: ReminderSource, ref: EntityRef, inputs: r
 type Omit2<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
 
 function sourceOf(ctx: HouseholdContext, options: PortOptions): ReminderSource {
-  return { db: options.tx ?? ctx.db, actor: { kind: ctx.actor.kind, memberId: ctx.member.id }, now: ctx.now };
+  return { householdId: ctx.householdId, db: options.tx ?? ctx.db, actor: { kind: ctx.actor.kind, memberId: ctx.member.id }, now: ctx.now };
 }
 
 function requireModuleAccess(ctx: HouseholdContext, ref: EntityRef): void {
@@ -186,10 +187,10 @@ export async function syncFor(ctx: HouseholdContext, ref: EntityRef, inputs: rea
   return syncFrom(sourceOf(ctx, options), ref, inputs);
 }
 
-/** Los pendientes de una entidad, por vencimiento. */
+/** Los pendientes de una entidad, por vencimiento. Ninguno con el hogar archivado (están en pausa). */
 export async function listFor(ctx: HouseholdContext, ref: EntityRef): Promise<ReminderRecord[]> {
   requirePermission(ctx, "core.calendar.read");
-  if (ref.moduleId !== "core" && !ctx.canAccessModule(ref.moduleId)) return [];
+  if (ctx.household.status === "ARCHIVED" || (ref.moduleId !== "core" && !ctx.canAccessModule(ref.moduleId))) return [];
   const rows = await baseQuery(ctx.db)
     .where("status", "=", "PENDING")
     .where("refModule", "=", ref.moduleId)

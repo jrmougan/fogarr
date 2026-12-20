@@ -161,10 +161,10 @@ export async function listReminders(ctx: HouseholdContext, input: ReminderListIn
   return { items: records.map((record) => toReminder(ctx, record, options)), nextCursor: rest.length > limit && last ? `${last.at}_${last.row.id}` : null };
 }
 
-/** `contract.core.reminders.get`. */
+/** `contract.core.reminders.get`. Como en la lista, con el hogar archivado no hay ninguno. */
 export async function getReminder(ctx: HouseholdContext, reminderId: string, options: ReminderTextOptions): Promise<Reminder> {
   requirePermission(ctx, "core.calendar.read");
-  const row = await visible(ctx).where("id", "=", reminderId).executeTakeFirst();
+  const row = ctx.household.status === "ARCHIVED" ? undefined : await visible(ctx).where("id", "=", reminderId).executeTakeFirst();
   const [record] = row ? await withAssignees(ctx.db, [row]) : [];
   if (!record) throw notFound();
   return toReminder(ctx, record, options);
@@ -264,7 +264,7 @@ export async function complete(
   });
 }
 
-const sourceOf = (ctx: HouseholdContext, db: TenantDb) => ({ db, now: ctx.now, actor: { kind: ctx.actor.kind, memberId: ctx.member.id } });
+const sourceOf = (ctx: HouseholdContext, db: TenantDb) => ({ householdId: ctx.householdId, db, now: ctx.now, actor: { kind: ctx.actor.kind, memberId: ctx.member.id } });
 
 /** Omite la ocurrencia: queda en el historial y, si se repite, se crea la siguiente. */
 export async function skip(ctx: HouseholdContext, reminderId: string, options: PortOptions = {}): Promise<{ reminder: ReminderRecord; next: ReminderRecord | null }> {

@@ -94,11 +94,19 @@ async function scanHousehold(scope: HouseholdJobScope): Promise<number> {
     .orderBy("id")
     .execute();
 
+  // Cada uno falla por separado: uno que no se puede avisar no calla a los demás.
   let notified = 0;
+  let failed = 0;
   for (const row of rows) {
-    if (pendingReminderNotice({ ...row, due: dueOf(row) }, timezone, scope.now) === null) continue;
-    if (await notifyReminder(scope, row.id)) notified += 1;
+    try {
+      if (pendingReminderNotice({ ...row, due: dueOf(row) }, timezone, scope.now) === null) continue;
+      if (await notifyReminder(scope, row.id)) notified += 1;
+    } catch (error) {
+      failed += 1;
+      logger.error({ job: REMINDERS_SCAN_JOB, householdId: scope.householdId, reminderId: row.id, err: error instanceof Error ? error.message : String(error) }, "aviso de recordatorio fallido");
+    }
   }
+  if (failed > 0) throw new Error(`${failed} recordatorios sin avisar`);
   return notified;
 }
 

@@ -16,6 +16,8 @@ import { CREATABLE_HOUSEHOLD_TYPES } from "../kernel/household-policy";
 import { INVITE_MAX_USES, INVITE_ROLES, INVITE_STATUSES, REGISTRATION_POLICIES } from "../kernel/invite-policy";
 import { ASSIGNABLE_ROLES, MANAGED_MEMBER_ROLES } from "../kernel/member-policy";
 import {
+  isReminderDate,
+  isReminderInstant,
   REMINDER_ANCHORS,
   REMINDER_MAX_ASSIGNEES,
   REMINDER_MAX_EVERY,
@@ -32,7 +34,6 @@ import {
   ATTACHMENT_STORED_TYPES,
   ATTACHMENT_TITLE_MAX_LENGTH,
 } from "../lib/attachments";
-import { isPlainDate } from "../lib/dates";
 import { openEnum } from "../lib/open-enum";
 import { isSingleEmoji } from "../lib/text";
 
@@ -827,8 +828,10 @@ export type ResolvedEntity = z.infer<typeof resolvedEntitySchema>;
 
 // Recordatorios (RF-NUC-80 a RF-NUC-87).
 
-const reminderDate = z.string().refine(isPlainDate, "Fecha no válida (YYYY-MM-DD)");
-const reminderInstant = z.iso.datetime({ offset: true });
+const reminderDate = z.string().refine(isReminderDate, "Fecha no válida (YYYY-MM-DD, de 1900 a 2199)");
+const reminderInstant = z.iso.datetime({ offset: true }).refine((value) => isReminderInstant(new Date(value)), "Fecha fuera de rango (de 1900 a 2199)");
+/** PostgreSQL no guarda el carácter nulo en un texto. */
+const withoutNul = (value: string) => !value.includes("\0");
 const reminderId = z.string().min(1).max(64);
 
 /** Repetición. `until`: última fecha posible, incluida. */
@@ -899,8 +902,8 @@ export const reminderListInputSchema = z.object({
 });
 export type ReminderListInput = z.infer<typeof reminderListInputSchema>;
 
-const reminderTitle = z.string().trim().min(1).max(REMINDER_TITLE_MAX_LENGTH);
-const reminderNotes = z.string().trim().max(REMINDER_NOTES_MAX_LENGTH);
+const reminderTitle = z.string().trim().min(1).max(REMINDER_TITLE_MAX_LENGTH).refine(withoutNul, "Carácter no válido");
+const reminderNotes = z.string().trim().max(REMINDER_NOTES_MAX_LENGTH).refine(withoutNul, "Carácter no válido");
 const reminderLeadTimes = z.array(z.number().int().min(0).max(REMINDER_MAX_LEAD_MINUTES)).max(REMINDER_MAX_LEAD_TIMES);
 const reminderAssignees = z.array(reminderId).max(REMINDER_MAX_ASSIGNEES);
 

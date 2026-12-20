@@ -59,6 +59,20 @@ describe("RF-NUC-83: siguiente ocurrencia", () => {
     expect(next(rule, at("2026-12-20", "23:00"), "complete", "2026-12-21", { now })).toBe(zonedInstant("2026-12-21", "23:00", MADRID).toISOString());
   });
 
+  it("con hora, el siguiente nunca nace vencido: ni al omitir tarde ni al completar otro día", () => {
+    const rule: ReminderRecurrence = { unit: "DAY", every: 1, anchor: "DUE" };
+    const now = zonedInstant("2026-12-20", "17:00", MADRID);
+    const nine = (date: string) => zonedInstant(date, "09:00", MADRID).toISOString();
+    expect(next(rule, at("2026-12-18", "09:00"), "skip", "2026-12-20", { now })).toBe(nine("2026-12-21"));
+    expect(next(rule, at("2026-12-18", "20:00"), "skip", "2026-12-20", { now })).toBe(zonedInstant("2026-12-20", "20:00", MADRID).toISOString());
+    expect(next(rule, at("2026-12-15", "09:00"), "complete", "2026-12-19", { now })).toBe(nine("2026-12-20"));
+  });
+
+  it("la serie termina en la última fecha admitida y una muy atrasada salta a la siguiente vigente", () => {
+    expect(next({ unit: "DAY", every: 1, anchor: "DUE" }, day("2199-12-31"), "complete", "2026-12-20")).toBeNull();
+    expect(next({ unit: "DAY", every: 1, anchor: "DUE" }, at("1900-01-02", "09:00"), "complete", "2026-12-20", { now: NOW })).toBe("2026-12-21T08:00:00.000Z");
+  });
+
   it("cambio de hora: la cita de las 10:00 sigue siendo a las 10:00, y la de las 02:30 vuelve a su hora tras el día en que no existe", () => {
     const rule: ReminderRecurrence = { unit: "DAY", every: 1, anchor: "DUE" };
     const before = zonedInstant("2027-03-27", "12:00", MADRID);
