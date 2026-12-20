@@ -453,7 +453,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   (`@/core/testing/list-proposer`, `pets.supply`): NINGÚN módulo propone todavía. Faltan: la
   aplicación (franja, confirmación y réplica local; los *hooks* existen), la ficha de origen de
   cada módulo y avisar al módulo cuando se marca el elemento. Sus decisiones conservadoras están
-  «por confirmar» en la propuesta.
+  confirmadas (2026-12-21) en la propuesta.
 - **Trabajos** (`@/core/jobs`, pg-boss; `docs/decisiones/0009-trabajos-y-copias.md`):
   existen `defineJob`, cron (zona horaria del proceso, `TZ`), reintentos, colas exclusivas
   y parada con plazo. pg-boss usa el `Pool` del proceso y su esquema `pgboss`, que instala

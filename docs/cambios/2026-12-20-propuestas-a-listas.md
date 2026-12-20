@@ -35,7 +35,7 @@ propuesta confirmada añade un solo elemento a la lista».
 - Herramientas MCP: ningún requisito las pide.
 - Cerrar el ciclo al marcar el elemento (futuro, RF-NUC-171 g).
 
-## Decisiones conservadoras (por confirmar)
+## Decisiones conservadoras (confirmadas el 2026-12-21)
 
 1. **Reintento tras perder la respuesta.** Confirmar no va por la cola (CA9) ni guarda
    `Idempotency-Key`. Un segundo `accept` responde 409 `PROPOSAL_ALREADY_DECIDED` con
