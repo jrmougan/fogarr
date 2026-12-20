@@ -3,7 +3,7 @@
 //
 // Un módulo de nivel `replica` llama a `recordChanges` (o `recordChange`) en la transacción de
 // cada escritura y aporta `providers.sync` en su manifiesto.
-export { configureSync, SyncError, syncScopes, type SyncConfig } from "./config";
+export { configureSync, isSyncEntity, SyncError, syncScopes, type SyncConfig } from "./config";
 export { pruneSyncLog, resetSyncLog, SYNC_RETENTION_MS, syncPruneJob, type SyncPruneResult } from "./log";
 export { pullChanges } from "./pull.service";
 export { recordChange, recordChanges, unionAudience, type SyncOp, type SyncRecord } from "./record";

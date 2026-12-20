@@ -986,6 +986,9 @@
     "SSO_UNAVAILABLE": "El proveedor de inicio de sesión no responde. Entra con tu contraseña o prueba más tarde",
     "REMINDER_NOT_PENDING": "Este recordatorio ya está hecho u omitido",
     "REMINDER_NOT_MANUAL": "Este recordatorio se cambia desde su módulo",
+    "PROPOSAL_ALREADY_DECIDED": "Alguien ya ha añadido o descartado esta propuesta",
+    "LIST_NOT_FOUND": "Esa lista no existe o no la puedes ver",
+    "ITEM_LIMIT_REACHED": "La lista ya tiene el máximo de elementos",
     "unknown": "Ha ocurrido un error inesperado"
   }
 }

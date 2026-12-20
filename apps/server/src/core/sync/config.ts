@@ -33,3 +33,12 @@ export function isScopeDisabled(scope: string): boolean {
 export async function syncProviderOf(scope: string): Promise<SyncProvider | undefined> {
   return current.providers.get(scope)?.();
 }
+
+/**
+ * ¿Replica el ámbito `scope` las entidades de tipo `entityType`? Para el núcleo cuando escribe
+ * una tabla suya que un módulo replica (las propuestas a listas): solo anota si el módulo la declara.
+ */
+export async function isSyncEntity(scope: string, entityType: string): Promise<boolean> {
+  const provider = await syncProviderOf(scope);
+  return provider !== undefined && Object.hasOwn(provider.entities, entityType);
+}

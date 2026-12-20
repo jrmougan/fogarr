@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { LIST_TYPE_CAPABILITIES } from "./list-types";
 import { parseQuickAdd, parseQuickAddFor } from "./quick-add";
-import { formatThousandths, parseQuantity, quantityFromDb } from "./quantity";
+import { formatThousandths, parseQuantity, quantityFromDb, splitProposedQuantity } from "./quantity";
 
 describe("RF-LIS-07 CA2: captura rápida con cantidad y unidad", () => {
   it.each([
@@ -60,5 +60,37 @@ describe("RF-LIS-08: cantidad decimal", () => {
     expect(quantityFromDb("0.125")).toBe("0.125");
     expect(quantityFromDb(null)).toBeNull();
     expect(formatThousandths(100_000_000)).toBe("100000");
+  });
+});
+
+describe("RF-LIS-36 (CA3): cantidad libre de una propuesta", () => {
+  const shopping = { quantity: true, unit: true, unitMax: 20, noteMax: 500 };
+
+  it("RF-LIS-36 (CA3): un número es la cantidad; «número + resto», cantidad y unidad", () => {
+    expect(splitProposedQuantity("2", null, shopping)).toEqual({ quantity: "2", unit: null, note: null });
+    expect(splitProposedQuantity(" 1,5 ", " seca ", shopping)).toEqual({ quantity: "1.5", unit: null, note: "seca" });
+    expect(splitProposedQuantity("2 sacos", null, shopping)).toEqual({ quantity: "2", unit: "sacos", note: null });
+    expect(splitProposedQuantity("500g", "", shopping)).toEqual({ quantity: "500", unit: "g", note: null });
+    expect(splitProposedQuantity(null, " ", shopping)).toEqual({ quantity: null, unit: null, note: null });
+    expect(splitProposedQuantity("  ", "nota", shopping)).toEqual({ quantity: null, unit: null, note: "nota" });
+  });
+
+  it("RF-LIS-36 (CA3): lo que no se puede separar va a la nota, delante de la que hubiera, sin perderse", () => {
+    expect(splitProposedQuantity("un par", null, shopping)).toEqual({ quantity: null, unit: null, note: "un par" });
+    expect(splitProposedQuantity("un par", "de las grandes", shopping)).toEqual({ quantity: null, unit: null, note: "un par · de las grandes" });
+    // Número no válido (cero, demasiados decimales) o unidad demasiado larga.
+    expect(splitProposedQuantity("0 sacos", null, shopping)?.note).toBe("0 sacos");
+    expect(splitProposedQuantity("1.2345 kg", null, shopping)?.note).toBe("1.2345 kg");
+    expect(splitProposedQuantity("2 sacos de veintiún kilos", null, shopping)?.note).toBe("2 sacos de veintiún kilos");
+    expect(splitProposedQuantity("1234567 g", null, shopping)?.note).toBe("1234567 g");
+    // Un tipo sin unidad o sin cantidad.
+    expect(splitProposedQuantity("2 sacos", null, { ...shopping, unit: false })).toEqual({ quantity: null, unit: null, note: "2 sacos" });
+    expect(splitProposedQuantity("2", null, { ...shopping, quantity: false })).toEqual({ quantity: null, unit: null, note: "2" });
+  });
+
+  it("RF-LIS-36 (CA3): si la nota no tiene sitio para la cantidad, `null` (el servidor responde 422)", () => {
+    expect(splitProposedQuantity("un par", "n".repeat(491), shopping)).toEqual({ quantity: null, unit: null, note: `un par · ${"n".repeat(491)}` });
+    expect(splitProposedQuantity("un par", "n".repeat(492), shopping)).toBeNull();
+    expect(splitProposedQuantity("2", "n".repeat(500), shopping)).toEqual({ quantity: "2", unit: null, note: "n".repeat(500) });
   });
 });

@@ -24,6 +24,8 @@ const manifest: ServerModuleManifest = {
     visibility: () => import("./server/access").then((m) => m.listsVisibility),
     mcp: () => import("./mcp/tools").then((m) => m.listsTools),
     export: () => import("./server/export").then((m) => m.listsExporter),
+    // RF-LIS-36: destinos y alta de las propuestas de otros módulos (`@/core/list-proposals`).
+    listTarget: () => import("./server/list-target").then((m) => m.listsListTarget),
   },
   // RF-LIS-06: lista de la compra predeterminada al activar el módulo en un hogar sin listas o al crearlo.
   lifecycle: {

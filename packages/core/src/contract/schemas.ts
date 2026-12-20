@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { pageOf, pageQuerySchema } from "./pagination";
 import { MODULE_IDS } from "../kernel/entity-ref";
+import { LIST_PROPOSAL_QUANTITY_MAX, LIST_PROPOSAL_STATUSES, LIST_PROPOSAL_TEXT_MAX, listProposalSchema } from "../kernel/list-proposals";
 import { API_KEY_EXPIRY_DAYS, API_KEY_NAME_MAX_LENGTH } from "../kernel/api-key-policy";
 import {
   DEVICE_NAME_MAX_LENGTH,
@@ -1039,32 +1040,17 @@ export type CostLinkOutput = z.infer<typeof costLinkOutputSchema>;
 // ---------------------------------------------------------------------------------------
 // Propuestas a listas (RF-NUC-170 y RF-NUC-171; RF-LIS-36).
 
-export const LIST_PROPOSAL_STATUSES = ["PENDING", "ACCEPTED", "DISMISSED"] as const;
-export type ListProposalStatus = (typeof LIST_PROPOSAL_STATUSES)[number];
-/** Como el nombre de un elemento de Listas. */
-export const LIST_PROPOSAL_TEXT_MAX = 120;
-export const LIST_PROPOSAL_QUANTITY_MAX = 40;
-export const LIST_PROPOSAL_NOTE_MAX = 500;
-
-/**
- * Una propuesta. `source` (la entidad que la originó) es `null` para quien no tiene acceso a su
- * módulo; el texto lo ve cualquiera que lea Listas. `item` (el elemento creado al aceptarla) es
- * `null` si no se aceptó o si quien pregunta no ve ese elemento (una lista privada ajena).
- */
-export const listProposalSchema = z.object({
-  id: z.string(),
-  source: z.object({ moduleId: z.string(), entityType: z.string(), entityId: z.string() }).nullable(),
-  text: z.string(),
-  quantity: z.string().nullable(),
-  note: z.string().nullable(),
-  status: openEnum(LIST_PROPOSAL_STATUSES),
-  item: z.object({ moduleId: z.string(), entityType: z.string(), entityId: z.string() }).nullable(),
-  createdByMemberId: z.string().nullable(),
-  decidedByMemberId: z.string().nullable(),
-  decidedAt: z.iso.datetime({ offset: true }).nullable(),
-  createdAt: z.iso.datetime({ offset: true }),
-});
-export type ListProposal = z.infer<typeof listProposalSchema>;
+// El estado y la forma de una propuesta viven en el kernel para que `domain/` de Listas los use en
+// su réplica sin depender del contrato de rutas.
+export {
+  LIST_PROPOSAL_NOTE_MAX,
+  LIST_PROPOSAL_QUANTITY_MAX,
+  LIST_PROPOSAL_STATUSES,
+  LIST_PROPOSAL_TEXT_MAX,
+  listProposalSchema,
+  type ListProposal,
+  type ListProposalStatus,
+} from "../kernel/list-proposals";
 
 /** Un destino posible al confirmar (RF-LIS-36 CA2): las listas de compra que el miembro ve y en las que puede añadir. */
 export const listProposalTargetSchema = z.object({ listId: z.string(), name: z.string(), isDefault: z.boolean() });

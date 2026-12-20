@@ -5,7 +5,7 @@ import { attachmentsForExport, type AttachmentReference } from "@/core/attachmen
 import type { JsonDocument } from "./json";
 import { exportTable, readTable, type TableExport } from "./tables";
 
-// `core.json` (RF-NUC-134): hogar, miembros, módulos, recordatorios, costes, actividad y la
+// `core.json` (RF-NUC-134): hogar, miembros, módulos, recordatorios, costes, propuestas a listas, actividad y la
 // ficha de los adjuntos. Se escribe DESPUÉS de los módulos, porque lo que cuelga de una entidad
 // solo sale si el módulo que la posee la ha exportado.
 
@@ -56,6 +56,16 @@ const costs = exportTable({
   ],
 });
 
+const listProposals = exportTable({
+  table: "core_list_proposal",
+  as: "listProposals",
+  columns: [
+    "id", "sourceModule", "sourceType", "sourceId", "text", "quantity", "note", "status", "itemModule", "itemType", "itemId",
+    "createdByMemberId", "decidedByMemberId", "decidedAt", "createdAt",
+  ],
+  omit: { dedupeKey: "clave interna" },
+});
+
 const activity = exportTable({
   table: "core_activity",
   as: "activity",
@@ -75,7 +85,7 @@ export const CORE_OMITTED_TABLES: Readonly<Partial<Record<WritableTable, string>
 };
 
 export const CORE_EXPORTED_TABLES: readonly WritableTable[] = [
-  ...[members, modules, moduleAccess, reminders, reminderAssignees, costs, activity].map((definition) => definition.table),
+  ...[members, modules, moduleAccess, reminders, reminderAssignees, costs, listProposals, activity].map((definition) => definition.table),
   "core_attachment",
   "core_attachment_link",
 ];
@@ -94,6 +104,13 @@ export interface AttachmentFile {
 
 async function* filter<T>(rows: AsyncIterable<T>, keep: (row: T) => boolean): AsyncGenerator<T> {
   for await (const row of rows) if (keep(row)) yield row;
+}
+
+async function* map<T, U>(rows: AsyncIterable<T>, transform: (row: T) => U | null): AsyncGenerator<U> {
+  for await (const row of rows) {
+    const mapped = transform(row);
+    if (mapped !== null) yield mapped;
+  }
 }
 
 const text = (value: unknown): string => (typeof value === "string" ? value : "");
@@ -148,6 +165,16 @@ export async function writeCore(scope: HouseholdExportScope, document: JsonDocum
         visible(text(row["sourceModule"]), text(row["sourceType"]), text(row["sourceId"])) &&
         visible(text(row["subjectModule"]), text(row["subjectType"]), text(row["subjectId"])),
     ),
+  );
+  // Propuestas a listas: como los costes, solo las de una entidad de origen exportada. El elemento
+  // creado al aceptarla puede estar en una lista privada ajena: entonces la propuesta sale sin él.
+  await document.collection(
+    listProposals.as,
+    map(readTable(listProposals, scope), (row) => {
+      if (!visible(text(row["sourceModule"]), text(row["sourceType"]), text(row["sourceId"]))) return null;
+      if (row["itemId"] === null || visible(text(row["itemModule"]), text(row["itemType"]), text(row["itemId"]))) return row;
+      return { ...row, itemModule: null, itemType: null, itemId: null };
+    }),
   );
   // La misma regla que `core.activity.list`: ni lo anotado de una lista que pasó a privada, ni lo
   // de una borrada siendo privada; lo de una borrada a la vista de todos se conserva.
