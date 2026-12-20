@@ -305,8 +305,8 @@ export function reminderNotices(reminder: ReminderNoticeInput, timeZone: string)
 
   const leads = [...new Set(reminder.leadTimes)].filter((lead) => lead > 0);
   const policy = reminder.missedPolicy ?? "KEEP";
-  // Rutinas y tomas (RF-NUC-169 c, e, f y l): sin «sigue pendiente»; con `leadTimes: []`, ni
-  // siquiera el aviso de su hora. Las de siempre (`KEEP`), igual que antes.
+  // Rutinas y tomas (RF-NUC-169 c, e, f y l): siempre avisan a su hora, también con
+  // `leadTimes: []`, y nunca «sigue pendiente». Las de siempre (`KEEP`), igual que antes.
   const routine = policy !== "KEEP";
   const overdue = reminder.overdueNotifyMinutes ?? null;
   let notices: ReminderNotice[] = [
@@ -315,7 +315,7 @@ export function reminderNotices(reminder: ReminderNoticeInput, timeZone: string)
       reason: "LEAD",
       leadMinutes: lead,
     })),
-    ...(routine && reminder.leadTimes.length === 0 ? [] : [{ at: dueInstant, reason: "DUE" as const, leadMinutes: 0 }]),
+    { at: dueInstant, reason: "DUE" as const, leadMinutes: 0 },
     ...(routine ? [] : [{ at: daysFromDue(REMINDER_FOLLOW_UP_DAYS), reason: "FOLLOW_UP" as const, leadMinutes: -REMINDER_FOLLOW_UP_DAYS * DAY_MINUTES }]),
     // Con `CONFIRM`, el margen no avisa aquí: decide cuándo queda sin confirmar, y ese aviso lo da el trabajo.
     ...(overdue !== null && due.dueAt !== null && policy !== "CONFIRM" ? [{ at: new Date(dueInstant.getTime() + overdue * 60_000), reason: "OVERDUE" as const, leadMinutes: -overdue }] : []),

@@ -242,12 +242,16 @@ describe("RF-NUC-169: rutinas", () => {
     expect(reminderMissedAt({ due: day("2027-05-20"), missedPolicy: "SKIP", overdueNotifyMinutes: null }, day("2027-05-21"), MADRID)?.toISOString()).toBe("2027-05-20T22:00:00.000Z");
   });
 
-  it("RF-NUC-169 (e, f, l): avisos de rutinas y tomas: aviso propio si sigue sin marcar, sin «sigue pendiente»; con `leadTimes: []` y sin margen, ninguno", () => {
+  it("RF-NUC-169 (e, f, l): avisos de rutinas y tomas: aviso propio si sigue sin marcar, sin «sigue pendiente»; siempre el de su hora, también con `leadTimes: []`", () => {
     const due = at("2027-05-20", "08:00");
     const notices = (input: Partial<Parameters<typeof reminderNotices>[0]>) =>
       reminderNotices({ due, leadTimes: [], snoozedUntil: null, ...input }, MADRID).map((notice) => [notice.at.toISOString(), notice.reason, notice.leadMinutes]);
-    expect(notices({ missedPolicy: "SKIP" })).toEqual([]);
-    expect(notices({ missedPolicy: "SKIP", overdueNotifyMinutes: 30 })).toEqual([["2027-05-20T06:30:00.000Z", "OVERDUE", -30]]);
+    expect(notices({ missedPolicy: "SKIP" })).toEqual([["2027-05-20T06:00:00.000Z", "DUE", 0]]);
+    expect(notices({ missedPolicy: "CONFIRM", overdueNotifyMinutes: 60 })).toEqual([["2027-05-20T06:00:00.000Z", "DUE", 0]]);
+    expect(notices({ missedPolicy: "SKIP", overdueNotifyMinutes: 30 })).toEqual([
+      ["2027-05-20T06:00:00.000Z", "DUE", 0],
+      ["2027-05-20T06:30:00.000Z", "OVERDUE", -30],
+    ]);
     expect(notices({ missedPolicy: "SKIP", leadTimes: [0], overdueNotifyMinutes: 30 })).toEqual([
       ["2027-05-20T06:00:00.000Z", "DUE", 0],
       ["2027-05-20T06:30:00.000Z", "OVERDUE", -30],

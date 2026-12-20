@@ -332,30 +332,54 @@ describe.skipIf(!integrationDatabaseAvailable())("rutinas y tomas (PostgreSQL)",
       expect((await rowsOf(home.id)).map((row) => row.status).sort()).toEqual(["DONE", "PENDING", "SKIPPED"]);
     });
 
-    it("RF-NUC-169 (e, f): sin margen ni antelaciones, la rutina no avisa nunca; con margen, UN aviso propio si sigue sin marcar, solo a su responsable; marcarla antes lo evita", async () => {
+    it("RF-NUC-169 (f): sin antelaciones, la rutina y la toma avisan UNA vez a su hora, aunque el trabajo se repita o corra a la vez, y nunca «sigue pendiente»", async () => {
       const home = await newHome();
-      await upsert(await contextOf(ana, home.id, at("2027-05-19T10:00:00Z")), routine({ leadTimes: [] }));
-      for (const now of ["2027-05-20T06:00:00Z", "2027-05-20T07:00:00Z", "2027-05-21T06:00:00Z", "2027-05-23T06:00:00Z", "2027-05-23T12:00:00Z"]) await scan(now);
+      const ctx = await contextOf(ana, home.id, at("2027-05-19T10:00:00Z"));
+      const routineId = (await upsert(ctx, routine({ leadTimes: [] }))).id;
+      const tomaId = (await upsert(ctx, toma({ leadTimes: [] }))).id;
+      await scan("2027-05-20T05:59:00Z");
       expect(await notificationsOf(home.id, "core.reminder.due")).toEqual([]);
+      await Promise.all(Array.from({ length: 4 }, () => scan("2027-05-20T06:00:00Z")));
+      await scan("2027-05-20T06:05:00Z");
+      const firstDay = await notificationsOf(home.id, "core.reminder.due");
+      // Sin asignados, a todos (Ana y Berta): uno por persona y ocurrencia.
+      expect(firstDay.map((row) => [row.dedupeKey, row.recipientMemberId]).sort()).toEqual(
+        [routineId, tomaId].flatMap((id) => [home.ana, home.berta].map((member) => [`reminder:${id}:2027-05-20T06:00:00.000Z:0`, member])).sort(),
+      );
 
-      await integrationDb().deleteFrom("core_reminder").execute();
+      // Días después: una por ocurrencia a su hora, ninguna de «sigue pendiente» (3 días).
+      for (const now of ["2027-05-20T07:00:00Z", "2027-05-21T06:00:00Z", "2027-05-21T06:05:00Z", "2027-05-22T06:00:00Z", "2027-05-23T06:00:00Z", "2027-05-23T12:00:00Z"]) {
+        await Promise.all([scan(now), scan(now)]);
+      }
+      const keys = (await notificationsOf(home.id, "core.reminder.due")).map((row) => row.dedupeKey ?? "");
+      expect(keys.every((key) => key.endsWith(":0"))).toBe(true);
+      expect(await dueKeysOf(home.id)).toEqual(["2027-05-20T06:00:00.000Z:0", "2027-05-21T06:00:00.000Z:0", "2027-05-22T06:00:00.000Z:0", "2027-05-23T06:00:00.000Z:0"]);
+      // Cuatro días, dos recordatorios, dos personas.
+      expect(keys).toHaveLength(16);
+    });
+
+    it("RF-NUC-169 (e): con margen, además del de su hora, UN aviso propio si sigue sin marcar, solo a su responsable; marcarla antes lo evita", async () => {
+      const home = await newHome();
       const { id } = await upsert(await contextOf(ana, home.id, at("2027-05-19T10:00:00Z")), routine({ leadTimes: [], overdueNotifyMinutes: 30, assigneeMemberIds: [home.berta] }));
       await scan("2027-05-20T06:29:00Z");
-      expect(await notificationsOf(home.id, "core.reminder.due")).toEqual([]);
+      expect((await notificationsOf(home.id, "core.reminder.due")).map((row) => [row.dedupeKey, row.recipientMemberId])).toEqual([[`reminder:${id}:2027-05-20T06:00:00.000Z:0`, home.berta]]);
       for (const now of ["2027-05-20T06:30:00Z", "2027-05-20T06:35:00Z", "2027-05-20T12:00:00Z"]) await scan(now);
       const notices = await notificationsOf(home.id, "core.reminder.due");
       expect(notices.map((row) => [row.dedupeKey, row.recipientMemberId, row.bodyKey])).toEqual([
+        [`reminder:${id}:2027-05-20T06:00:00.000Z:0`, home.berta, expect.any(String)],
         [`reminder:${id}:2027-05-20T06:00:00.000Z:overdue`, home.berta, "core.notifications.reminderMissed.body"],
       ]);
 
-      // Marcada antes del margen: el día siguiente no avisa.
+      // Marcada antes del margen: el día siguiente solo avisa a su hora.
       const next = (await rowsOf(home.id)).find((row) => row.status === "PENDING");
       await scan("2027-05-21T06:01:00Z");
       const current = (await rowsOf(home.id)).find((row) => row.status === "PENDING");
       expect(current?.id).not.toBe(next?.id);
       await complete(await contextOf(berta, home.id, at("2027-05-21T06:10:00Z")), current?.id as string);
       await scan("2027-05-21T06:40:00Z");
-      expect(await notificationsOf(home.id, "core.reminder.due")).toHaveLength(1);
+      const after = (await notificationsOf(home.id, "core.reminder.due")).map((row) => row.dedupeKey ?? "");
+      expect(after.filter((key) => key.endsWith(":overdue"))).toHaveLength(1);
+      expect(after.filter((key) => key.includes("2027-05-21"))).toEqual([`reminder:${current?.id}:2027-05-21T06:00:00.000Z:0`]);
     });
 
     it("RF-NUC-169 (b): una rutina diaria a las 08:00 sigue a las 08:00 de pared al cruzar el último domingo de marzo y el de octubre", async () => {

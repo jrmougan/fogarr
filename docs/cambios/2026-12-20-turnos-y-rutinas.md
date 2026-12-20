@@ -38,10 +38,10 @@ recordatorios del núcleo (`2026-12-20-recordatorios.md`), que dejó previsto `r
 
 ## Decisiones
 
-Conservadoras, **por confirmar**:
+Confirmadas por el usuario el 2026-12-21 (la 1, cambiada):
 
-1. Rutinas y tomas no mandan «sigue pendiente» a los 3 días; con `leadTimes: []` tampoco avisan
-   a su hora. Los demás recordatorios avisan como antes.
+1. Rutinas y tomas no mandan «sigue pendiente» a los 3 días, pero **siempre** avisan a su hora,
+   también con `leadTimes: []`. Los demás recordatorios avisan como antes.
 2. Con un turno `OCCURRENCE` compartido por varias horas, cada ocurrencia nace asignada a quien
    tiene el turno al crearla; cerrar una no reasigna las demás.
 3. Quien no ve el módulo (`NONE`) se salta al calcular el turno, pero sigue en la lista.

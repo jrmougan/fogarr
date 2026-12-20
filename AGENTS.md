@@ -391,8 +391,8 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   las pruebas usan `vehicles.vehicle`. Web: «Por turnos», días de la semana y opciones de rutina en
   el formulario, «Sin confirmar (N)» en `/reminders` y «Próximamente». Faltan: la aplicación
   (pantalla y cola), agenda y feeds ICS (`showInCalendar` solo afecta a «Próximamente»),
-  intercambiar turnos, ausencias y herramientas MCP con turnos. Sus decisiones están **por
-  confirmar** en la propuesta.
+  intercambiar turnos, ausencias y herramientas MCP con turnos. Rutinas y tomas avisan siempre a su
+  hora. Sus decisiones están confirmadas en la propuesta.
 - **Eventos y actividad** (`@/core/events`, `@/core/activity`, API revisión 8;
   `docs/decisiones/0010-bus-de-eventos.md`): `emit(ctx, nombre, payload, { tx })` se llama
   DENTRO de la transacción de la escritura (`emitFrom` en los servicios del núcleo sin
