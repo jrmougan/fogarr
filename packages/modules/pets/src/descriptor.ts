@@ -46,7 +46,7 @@ export const petsDescriptor: ModuleDescriptor = {
   // TODO(pets): resto de entidades del apartado 5.4 (medication, carePlan, vaccination…).
   entities: [
     { type: "pet", labelKey: "pets.entity.pet", icon: "PawPrint", attachable: true, remindable: false, costable: false, href: (id) => `/pets/${id}` },
-    { type: "vetVisit", labelKey: "pets.entity.vetVisit", icon: "Stethoscope", attachable: true, remindable: true, costable: true, href: (id) => `/pets/visits/${id}` },
+    { type: "vetVisit", labelKey: "pets.entity.vetVisit", icon: "Stethoscope", attachable: true, remindable: true, costable: true, costReceiptRoles: ["invoice"], href: (id) => `/pets/visits/${id}` },
   ],
   // TODO(pets): resto de eventos del apartado 9.1.
   events: [

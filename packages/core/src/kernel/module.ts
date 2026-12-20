@@ -1,3 +1,4 @@
+import type { AttachmentRole } from "../lib/attachments";
 import type { ZodType } from "zod";
 import type { ModuleId } from "./entity-ref";
 import type { HouseholdType, MemberRole } from "./roles";
@@ -89,6 +90,12 @@ export interface EntityDef {
   remindable: boolean;
   /** Puede originar costes («gasto asociado»). */
   costable: boolean;
+  /**
+   * Papeles con los que esta entidad enlaza la factura o el ticket de su coste. Son los ÚNICOS
+   * adjuntos que pasan al gasto enlazado, porque allí los ve quien tenga acceso a Gastos aunque no
+   * lo tenga a este módulo. Sin declararlos, no pasa ninguno.
+   */
+  costReceiptRoles?: readonly AttachmentRole[];
   /** Ruta relativa a /h/[householdId], p. ej. `/vehicles/${id}`. */
   href: (entityId: string) => string;
 }
@@ -193,6 +200,9 @@ export function validateDescriptor(descriptor: ModuleDescriptor): string[] {
   }
   if (descriptor.costs && !permissionKeys.has(descriptor.costs.readPermission)) {
     problems.push(`${descriptor.id}: costs con permiso no declarado: ${descriptor.costs.readPermission}`);
+  }
+  for (const entity of descriptor.entities) {
+    if (entity.costReceiptRoles && !(entity.costable && entity.attachable)) problems.push(`${descriptor.id}: costReceiptRoles en una entidad que no es costable y attachable: ${entity.type}`);
   }
   if (!descriptor.costs && descriptor.entities.some((entity) => entity.costable)) {
     problems.push(`${descriptor.id}: una entidad costable exige costs.readPermission`);

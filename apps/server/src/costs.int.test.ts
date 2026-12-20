@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { ForbiddenError, NotFoundError, PolicyError, ValidationError, type EntityRef, type MemberRole } from "@fogarr/core/kernel";
+import { COST_EXPENSE_FIXED, ForbiddenError, NotFoundError, PolicyError, ValidationError, type EntityRef, type MemberRole } from "@fogarr/core/kernel";
 import { createId } from "@fogarr/core/lib/ids";
 import { loadEnv } from "@/core/config";
 import { getCostFor, linkCosts, listCosts, listCostsBySubject, lockCostSource, recordCost, removeCost, sumCostsBySubject, syncFromProvider, updateCost, type RecordCostInput } from "@/core/costs";
@@ -193,14 +193,14 @@ describe.skipIf(!integrationDatabaseAvailable())("costes de los módulos (Postgr
   it("RF-NUC-126, RF-NUC-129: con Gastos activo crea el gasto y lo enlaza; sin pagador, paga quien lo registra; repetirlo no escribe, no llama ni emite nada", async () => {
     const home = await newHome();
     const ctx = await home.ctx();
-    const data = input(home, { description: "  Repostaje  ", categoryHint: "vehicle", attachmentIds: ["a1"] });
+    const data = input(home, { description: "  Repostaje  ", categoryHint: "vehicle" });
     const cost = await recordCost(ctx, data, t);
     const [expense] = await expensesOf(home);
     expect(cost).toMatchObject({ status: "LINKED", amountCents: 5000, currency: "EUR", description: "Repostaje", categoryHint: "vehicle", paidByMemberId: home.memberId, source: data.source, subject: home.vehicle });
     expect(cost.link).toEqual({ href: `/h/${home.householdId}/expenses/${expense?.id}`, editHref: `/h/${home.householdId}/expenses/${expense?.id}/edit`, settled: false, splitSummary: "A partes iguales" });
     expect(cost).not.toHaveProperty("warning");
     expect(expense).toMatchObject({ amountCents: 5000, paidByMemberId: home.memberId });
-    expect(callsOf("create")).toMatchObject([{ args: { attachmentIds: ["a1"], cost: { id: cost.id } } }]);
+    expect(callsOf("create")).toMatchObject([{ args: { attachmentIds: [], cost: { id: cost.id } } }]);
     expect(await eventsOf(home)).toEqual(["recorded:MODULE"]);
 
     const again = await recordCost(await home.ctx(), data, t);
@@ -371,40 +371,69 @@ describe.skipIf(!integrationDatabaseAvailable())("costes de los módulos (Postgr
     await expect(updateCost(ctx, data.source, { paidByMemberId: "nadie" }, t)).rejects.toMatchObject({ data: { field: "paidByMemberId" } });
   });
 
-  it("RF-NUC-129 (cambio rechazado): el coste guarda el valor nuevo y deja de estar enlazado, con aviso; el gasto no se toca; «Pasar a Gastos» lo reutiliza", async () => {
+  it("RF-NUC-128 (cambio que el gasto no admite): lanza un error con el motivo y no se guarda nada, ni la operación del módulo; lo que no toca importe, fecha ni pagador se guarda siempre", async () => {
     const home = await newHome();
     const data = input(home);
     await recordCost(await home.ctx(), data, t);
+    const before = await rowOf(data.source);
+    const ctx = await home.ctx();
+    const rejections = [
+      [new PolicyError("HOUSEHOLD_NOT_WRITABLE", "no"), "COST_LOCKED_SETTLING"],
+      [new ForbiddenError("no"), "COST_LOCKED_FORBIDDEN"],
+      [new PolicyError(COST_EXPENSE_FIXED, "no"), "COST_LOCKED_SPLIT"],
+    ] as const;
+    for (const [error, code] of rejections) {
+      fake.fail = () => error;
+      for (const run of [
+        (tx: HouseholdContext) => updateCost(tx, data.source, { amountCents: 8000, description: "Otra" }, t),
+        (tx: HouseholdContext) => updateCost(tx, data.source, { date: "2026-12-11" }, t),
+        (tx: HouseholdContext) => recordCost(tx, { ...data, amountCents: 8000 }, t),
+      ]) {
+        const operation = ctx.db.transaction(async (tx) => {
+          await tx.updateTable("vehicles_vehicle").set({ name: "Cambiado" }).where("id", "=", home.vehicle.entityId).execute();
+          await run({ ...ctx, db: tx });
+        });
+        await expect(operation, code).rejects.toMatchObject({ code, status: 409 });
+      }
+      // Aunque el módulo capturase el error y confirmase, coste y gasto siguen iguales.
+      await ctx.db.transaction(async (tx) => {
+        await updateCost({ ...ctx, db: tx }, data.source, { amountCents: 8000 }, t).catch(() => undefined);
+      });
+      // Sin tocar importe, fecha ni pagador (repetirlos no es tocarlos): se guarda.
+      const renamed = await updateCost(ctx, data.source, { amountCents: 5000, description: `Nota ${code}`, categoryHint: code.toLowerCase() }, t);
+      expect(renamed).toMatchObject({ status: "LINKED", description: `Nota ${code}`, amountCents: 5000 });
+      expect(renamed).not.toHaveProperty("warning");
+    }
+    // 0 €: ni se llama a Gastos.
+    fake.fail = null;
+    const calls = callsOf("update").length;
+    await expect(updateCost(ctx, data.source, { amountCents: 0 }, t)).rejects.toMatchObject({ code: "COST_LOCKED_ZERO" });
+    expect(callsOf("update")).toHaveLength(calls);
 
-    fake.fail = () => new PolicyError("HOUSEHOLD_NOT_WRITABLE", "no");
-    expect(await updateCost(await home.ctx(), data.source, { amountCents: 8000 }, t)).toMatchObject({ status: "UNLINKED", amountCents: 8000, link: null, warning: { reason: "POLICY" } });
+    expect(await rowOf(data.source)).toMatchObject({ status: "LINKED", providerRefId: before.providerRefId, amountCents: 5000, date: before.date });
+    expect(await expensesOf(home)).toMatchObject([{ amountCents: 5000, date: before.date, description: "Repostaje" }]);
+    expect((await integrationDb().selectFrom("vehicles_vehicle").select("name").where("id", "=", home.vehicle.entityId).executeTakeFirstOrThrow()).name).toBe("León");
+  });
+
+  it("RF-NUC-126 (Gastos desactivado): cambiar el importe de un coste enlazado se guarda, lo desenlaza y avisa; «Pasar a Gastos» reutiliza después el mismo gasto", async () => {
+    const home = await newHome();
+    const data = input(home);
+    await recordCost(await home.ctx(), data, t);
+    await setExpenses(home, false);
+    // Un cambio que no toca importe, fecha ni pagador no lo desenlaza.
+    const renamed = await updateCost(await home.ctx(), data.source, { description: "Repostaje largo", categoryHint: "home" }, t);
+    expect(renamed).toMatchObject({ status: "LINKED", link: null, description: "Repostaje largo" });
+    expect(renamed).not.toHaveProperty("warning");
+    const inactive = await updateCost(await home.ctx(), data.source, { amountCents: 8000 }, t);
+    expect(inactive).toMatchObject({ status: "UNLINKED", amountCents: 8000, warning: { code: "COST_NOT_LINKED", reason: "INACTIVE" } });
+    expect(await rowOf(data.source)).toMatchObject({ providerModule: null, providerRefId: null });
     expect(await expensesOf(home)).toMatchObject([{ amountCents: 5000 }]);
 
-    fake.fail = null;
-    const cost = await rowOf(data.source);
-    expect(await linkCosts(await home.ctx(), { costIds: [cost.id] })).toEqual({ linked: [cost.id], failed: [], remaining: 0 });
-    expect(await expensesOf(home)).toMatchObject([{ amountCents: 8000, description: "Repostaje" }]);
+    await setExpenses(home, true);
+    expect(await linkCosts(await home.ctx(), { costIds: [inactive.id] })).toEqual({ linked: [inactive.id], failed: [], remaining: 0 });
     // Sin la descripción: la del gasto puede haberse retocado.
     expect(callsOf("update").at(-1)?.args).toEqual({ amountCents: 8000, date: "2026-12-10", paidByMemberId: home.memberId });
-
-    // Bajarlo a 0 €: un gasto no puede valer 0, así que ni se llama a Gastos ni falla.
-    const updates = callsOf("update").length;
-    expect(await updateCost(await home.ctx(), data.source, { amountCents: 0 }, t)).toMatchObject({ status: "UNLINKED", amountCents: 0, warning: { reason: "INVALID" } });
-    expect(callsOf("update")).toHaveLength(updates);
-    expect(await expensesOf(home)).toMatchObject([{ amountCents: 8000 }]);
-    expect(await updateCost(await home.ctx(), data.source, { amountCents: 8000, createExpense: true }, t)).toMatchObject({ status: "LINKED" });
-    expect(await expensesOf(home)).toHaveLength(1);
-
-    // Con Gastos desactivado: un cambio propio del coste no lo desenlaza; uno compartido, sí.
-    await setExpenses(home, false);
-    expect(await updateCost(await home.ctx(), data.source, { categoryHint: "home" }, t)).toMatchObject({ status: "LINKED", link: null });
-    // Ni una descripción nueva: importe, fecha y pagador siguen iguales en los dos.
-    const renamed = await updateCost(await home.ctx(), data.source, { description: "Repostaje largo" }, t);
-    expect(renamed).toMatchObject({ status: "LINKED", description: "Repostaje largo" });
-    expect(renamed.warning).toBeUndefined();
-    const inactive = await updateCost(await home.ctx(), data.source, { date: "2026-12-11" }, t);
-    expect(inactive).toMatchObject({ status: "UNLINKED", date: "2026-12-11", warning: { reason: "INACTIVE" } });
-    expect(await rowOf(data.source)).toMatchObject({ providerModule: null, providerRefId: null });
+    expect(await expensesOf(home)).toMatchObject([{ amountCents: 8000, description: "Repostaje" }]);
   });
 
   it("RF-NUC-128: editar el gasto en Gastos cambia el coste (sin su descripción) y lo emite como PROVIDER; si nada cambia de valor, ni escribe ni emite", async () => {

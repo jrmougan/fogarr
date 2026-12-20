@@ -554,6 +554,10 @@
       "addToExpensesHint": "Crea un gasto con este importe y el reparto del hogar. Con importe 0 no se crea",
       "settling": "El hogar está saldando cuentas: el coste se guarda, pero no irá a Gastos",
       "settledWarning": "El gasto de este coste ya se ha liquidado. Si cambias el importe, la fecha o quién pagó, cambiará un saldo que ya estaba saldado",
+      "locked": {
+        "SETTLING": "El hogar está saldando cuentas: no se pueden cambiar el importe, la fecha ni quién pagó, porque este coste ya tiene un gasto. El resto sí se puede guardar",
+        "FORBIDDEN": "No tienes permiso para cambiar el gasto de este coste. Pide el cambio a quien lo añadió o a quien administra el hogar. El resto sí se puede guardar"
+      },
       "seeExpense": "Ver gasto",
       "adjustSplit": "Ajustar reparto",
       "detached": "Su gasto se borró en Gastos",
@@ -569,6 +573,7 @@
       },
       "problem": {
         "INVALID_AMOUNT": "Escribe un importe de 0 o más, con dos decimales como máximo",
+        "ZERO_LINKED": "Este coste ya tiene un gasto y no puede ser de 0. Borra antes su gasto en Gastos",
         "INVALID_DATE": "Elige una fecha",
         "FUTURE_DATE": "Un gasto no puede tener una fecha futura",
         "INVALID_PAYER": "Elige quién pagó",
@@ -663,6 +668,11 @@
     "PAIRING_CODE_INVALID": "El código no es válido o ha caducado. Genera otro",
     "API_KEY_LIMIT": "Has alcanzado el máximo de claves de API. Revoca alguna para crear otra",
     "COST_PROVIDER_INACTIVE": "Gastos no está activo en este hogar",
+    "COST_LOCKED_SETTLING": "No se ha guardado: el hogar está saldando cuentas y el gasto de este coste no se puede cambiar. Vuelve a intentarlo cuando el hogar esté activo, o deja el importe, la fecha y quién pagó como estaban",
+    "COST_LOCKED_ARCHIVED": "No se ha guardado: el hogar está archivado y el gasto de este coste no se puede cambiar. Reactiva antes el hogar",
+    "COST_LOCKED_FORBIDDEN": "No se ha guardado: no tienes permiso para cambiar el gasto de este coste. Pide el cambio a quien lo añadió o a quien administra el hogar, o deja el importe, la fecha y quién pagó como estaban",
+    "COST_LOCKED_SPLIT": "No se ha guardado: el reparto del gasto de este coste no se puede recalcular. Ajusta antes el reparto en Gastos",
+    "COST_LOCKED_ZERO": "No se ha guardado: un coste con gasto no puede ser de 0. Borra antes su gasto en Gastos",
     "unknown": "Ha ocurrido un error inesperado"
   }
 }

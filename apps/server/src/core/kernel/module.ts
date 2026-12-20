@@ -129,13 +129,18 @@ export interface CostSharedFields {
 /**
  * Puerto que implementa SOLO `expenses` (02-arquitectura-modular.md, apartado 6.8). Lo llama
  * `@/core/costs`, siempre con `ctx.db` DENTRO de la transacción de la operación y con el
- * bloqueo del origen tomado (`lockCostSource`). Nunca se llama con el módulo inactivo.
+ * bloqueo del origen tomado (`lockCostSource`). Con el módulo inactivo solo se llama a `release`.
  *
- * `create` y `update` rechazan con `PolicyError` o `ForbiddenError`; el núcleo deshace lo que
- * hubieran escrito y guarda el coste sin enlazar. Cualquier otro error revierte la operación.
+ * `create` y `update` rechazan con `PolicyError` o `ForbiddenError`, y el núcleo deshace lo que
+ * hubieran escrito. Si rechaza `create`, el coste se guarda sin enlazar, con aviso (RF-NUC-129);
+ * si rechaza `update`, el coste tampoco cambia: `COST_LOCKED_*` revierte la operación (RF-NUC-128).
+ * Cualquier otro error también la revierte.
  */
 export interface CostProvider {
-  /** Crea el gasto. Si ya hay uno con ese `source`, lo devuelve tal cual con `existed: true`. */
+  /**
+   * Crea el gasto. Si ya hay uno con ese `source`, lo devuelve tal cual con `existed: true`.
+   * `attachmentIds`: solo la factura o el ticket (`EntityDef.costReceiptRoles`).
+   */
   create(ctx: HouseholdContext, cost: CostRecord, attachmentIds: string[]): Promise<{ providerRefId: string; existed: boolean }>;
   /** Cambia en el gasto SOLO los campos de `changes`: lo demás puede haberse retocado en él. */
   update(ctx: HouseholdContext, providerRefId: string, changes: Partial<CostSharedFields>): Promise<void>;

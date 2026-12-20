@@ -367,11 +367,13 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   o borrar ese gasto actualiza el coste en la MISMA transacción (`syncFromProvider`) y emite
   `core.cost.updated` o `.detached` con `origin: "PROVIDER"`. Orden de bloqueo en los dos
   sentidos: `lockCostSource` (origen) → gasto → hogar y miembros → coste; quien escriba importe,
-  fecha o pagador de un gasto con origen, o lo borre, lo respeta. Un rechazo del proveedor
-  (`PolicyError`, `ForbiddenError`) se deshace con `tx.savepoint` y deja el coste `UNLINKED` con
-  `warning`; cualquier otro error revierte la operación de origen. Si después se corrige ese gasto
-  en Gastos, el coste toma sus valores y vuelve a enlazarse. Un módulo con entidades
-  `costable` declara `costs.readPermission` en su descriptor y aporta su resolutor. NINGÚN módulo
+  fecha o pagador de un gasto con origen, o lo borre, lo respeta. Si el proveedor
+  rechaza CREAR el gasto (`PolicyError`, `ForbiddenError`), se deshace con `tx.savepoint` y el coste
+  queda `UNLINKED` con `warning`; si el gasto ya enlazado no admite el nuevo importe, fecha o pagador,
+  `COST_LOCKED_*` impide el cambio y revierte la operación del módulo, que no lo captura (solo con
+  Gastos desactivado se guarda y se desenlaza). Un módulo con entidades `costable` declara
+  `costs.readPermission` en su descriptor, aporta su resolutor y dice en `costReceiptRoles` qué
+  adjuntos son la factura o el ticket: los únicos que pasan al gasto. NINGÚN módulo
   origina costes todavía: las pruebas usan `@/core/testing/costable`. Web: `<CostField />` y
   `<CostBadge />` (aún sin pantalla que los use), «Viene de» en el detalle del gasto y filtro
   «Origen». Faltan: los componentes de la aplicación, la pantalla con el total y «Pasar a Gastos»

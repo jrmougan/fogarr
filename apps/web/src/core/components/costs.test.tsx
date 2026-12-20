@@ -155,6 +155,28 @@ describe("<CostField />", () => {
     expect(output()).toEqual({ amountCents: 4205, date: "2026-12-01", paidByMemberId: "m-dora", createExpense: "undefined" });
   });
 
+  it("RF-NUC-128: si el gasto no se puede cambiar, el importe, la fecha y el pagador se bloquean y se dice por qué; el resto se puede guardar", async () => {
+    const saved = cost({ status: "LINKED", link: { ...LINK, editHref: null, settled: true } });
+    for (const [status, text] of [["SETTLING", "saldando cuentas"], ["ACTIVE", "No tienes permiso"]] as const) {
+      const view = await renderWithApp(<Form saved={saved} />, { fetch: fakeServer({ status }).fetch });
+      expect((await screen.findByTestId("cost-locked")).textContent).toContain(text);
+      for (const label of ["Importe (EUR)", "Fecha", "¿Quién pagó?"]) expect((screen.getByLabelText(label) as HTMLInputElement).disabled).toBe(true);
+      expect(screen.queryByTestId("cost-settled-warning")).toBeNull();
+      expect(output()).toMatchObject({ amountCents: saved.amountCents, date: saved.date });
+      view.unmount();
+    }
+    // Con Gastos desactivado no se bloquea nada; con su gasto editable, solo el importe 0.
+    const view = await renderWithApp(<Form saved={cost({ status: "LINKED", link: null })} />, { fetch: fakeServer({ expensesEnabled: false }).fetch });
+    expect(((await screen.findByLabelText("Importe (EUR)")) as HTMLInputElement).disabled).toBe(false);
+    view.unmount();
+    await renderWithApp(<Form saved={cost({ status: "LINKED", link: LINK })} />, { fetch: fakeServer().fetch });
+    const amount = await screen.findByLabelText("Importe (EUR)");
+    await userEvent.clear(amount);
+    await userEvent.type(amount, "0");
+    expect(await screen.findByText(/no puede ser de 0/)).toBeDefined();
+    expect(output()).toBeNull();
+  });
+
   it("RF-NUC-125: un coste guardado sin gasto empieza con la casilla desmarcada", async () => {
     await renderWithApp(<Form saved={cost({ status: "DETACHED" })} />, { fetch: fakeServer().fetch });
     expect(((await screen.findByLabelText(/^Añadir a Gastos/)) as HTMLInputElement).checked).toBe(false);

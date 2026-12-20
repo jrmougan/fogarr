@@ -11,6 +11,9 @@ describe("costes en el descriptor y en los eventos", () => {
     expect(validateDescriptor(makeDescriptor("pets", { entities, permissions, costs: { readPermission: "pets.cost.read" } }))).toEqual([]);
     expect(validateDescriptor(makeDescriptor("pets", { entities, permissions })).join()).toContain("una entidad costable exige costs.readPermission");
     expect(validateDescriptor(makeDescriptor("pets", { entities, permissions, costs: { readPermission: "pets.cost.ver" } })).join()).toContain("permiso no declarado: pets.cost.ver");
+    // La factura o el ticket solo los declara quien puede tenerlos.
+    const withReceipt = entities.map((entity) => ({ ...entity, costReceiptRoles: ["invoice"] as const }));
+    expect(validateDescriptor(makeDescriptor("pets", { entities: withReceipt, permissions, costs: { readPermission: "pets.cost.read" } })).join()).toContain("costReceiptRoles");
   });
 
   it("RF-NUC-128 (eventos): los eventos de coste dicen si el cambio vino del módulo o del proveedor", () => {

@@ -7,6 +7,7 @@ import type { EntityRef, MemberRole } from "@fogarr/core/kernel";
 import { addToPlainDate, todayIn } from "@fogarr/core/lib/dates";
 import { createId } from "@fogarr/core/lib/ids";
 import { loadEnv } from "@/core/config";
+import { link } from "@/core/attachments";
 import { linkCosts, recordCost, removeCost, sumCostsBySubject, updateCost, type CostPatch, type RecordCostInput } from "@/core/costs";
 import { costLockKey } from "@/core/costs/config";
 import { loadHouseholdContext } from "@/core/households";
@@ -413,26 +414,63 @@ describe.skipIf(!integrationDatabaseAvailable())("gastos: proveedor de costes (P
       await assertCoherent(home);
     });
 
-    it("RF-GAS-57: los adjuntos del origen se enlazan también al gasto; el ticket es la primera imagen y un PDF solo se enlaza", async () => {
+    it("RF-GAS-57 (adjuntos), RF-NUC-71: al gasto solo pasan la factura o el ticket que declara el módulo; quien solo tiene acceso a Gastos no ve ni descarga los demás documentos del origen", async () => {
       const home = await newHome("Adjuntos");
-      const [document, image] = [await upload(home, pdf, "factura.pdf", "application/pdf"), await upload(home, photo, "ticket.jpg", "image/jpeg")];
-      const both = newSource(home);
-      await record(home, both, { attachmentIds: [document, image] });
-      const withImage = await expenseOf(home, both);
-      expect(withImage.receiptAttachmentId).toBe(image);
-      const linksOf = (expenseId: string) => integrationDb().selectFrom("core_attachment_link").select(["attachmentId", "role"]).where("refModule", "=", "expenses").where("refId", "=", expenseId).execute();
-      expect(await linksOf(withImage.id)).toEqual(expect.arrayContaining([{ attachmentId: document, role: "receipt" }, { attachmentId: image, role: "receipt" }]));
+      const [pdfReceipt, image, privateDoc, privatePhoto] = [
+        await upload(home, pdf, "ticket.pdf", "application/pdf"),
+        await upload(home, photo, "ticket.jpg", "image/jpeg"),
+        await upload(home, pdf, "informe.pdf", "application/pdf"),
+        await upload(home, photo, "averia.jpg", "image/jpeg"),
+      ];
+      const ctx = await ctxOf(home);
+      const attach = async (source: EntityRef) => {
+        await link(ctx, privateDoc, source, "document");
+        await link(ctx, privatePhoto, source, "photo");
+        await link(ctx, pdfReceipt, source, "receipt");
+        await link(ctx, image, source, "receipt");
+      };
+      const linksOf = async (expenseId: string) =>
+        (await integrationDb().selectFrom("core_attachment_link").select("attachmentId").where("refModule", "=", "expenses").where("refId", "=", expenseId).execute()).map((row) => row.attachmentId).sort();
+      const receipts = [pdfReceipt, image].sort();
 
-      const onlyPdf = newSource(home);
-      await record(home, onlyPdf, { attachmentIds: [document] });
-      const withPdf = await expenseOf(home, onlyPdf);
-      expect(withPdf.receiptAttachmentId).toBeNull();
-      expect(await linksOf(withPdf.id)).toEqual([{ attachmentId: document, role: "receipt" }]);
+      // En el alta enlazada, al pedirlo después y con «Pasar a Gastos».
+      const [created, asked, moved] = [newSource(home), newSource(home), newSource(home)];
+      for (const source of [created, asked, moved]) await attach(source);
+      await record(home, created);
+      await record(home, asked, { createExpense: false });
+      await change(home, asked, { createExpense: true });
+      const pending = await record(home, moved, { createExpense: false });
+      expect((await linkCosts(ctx, { costIds: [pending.id] })).linked).toEqual([pending.id]);
+      for (const source of [created, asked, moved]) {
+        const expense = await expenseOf(home, source);
+        expect(await linksOf(expense.id)).toEqual(receipts);
+        // El ticket del gasto es la primera imagen; un PDF solo se enlaza.
+        expect(expense.receiptAttachmentId).toBe(image);
+      }
+      // `serviceRecord` declara la factura, no el ticket: aquí no pasa ninguno.
+      const service = registerCostSource(home.id, createId(), "Revisión", "serviceRecord");
+      await attach(service);
+      await record(home, service);
+      expect(await linksOf((await expenseOf(home, service)).id)).toEqual([]);
+
+      // Carlos, sin acceso a Vehículos, abre el ticket desde Gastos, pero no lo demás.
+      await integrationDb().insertInto("core_member_module_access").values({ householdId: home.id, memberId: home.m.carlos, moduleId: "vehicles", access: "NONE" }).execute();
+      const statusOf = async (user: User, id: string, rest = "") => (await user.get(H(home.id, `/attachments/${id}${rest}`))).status;
+      for (const id of receipts) expect(await statusOf(carlos, id, "/content")).toBe(200);
+      for (const id of [privateDoc, privatePhoto]) {
+        expect(await statusOf(ana, id, "/content")).toBe(200);
+        expect(await statusOf(carlos, id, "/content")).toBe(404);
+        expect(await statusOf(carlos, id, "/content?variant=thumb")).toBe(404);
+      }
+      const listed = await carlos.get(H(home.id, `/attachments?refModule=expenses&refType=expense&refId=${(await expenseOf(home, created)).id}`));
+      expect(listed.status, listed.text).toBe(200);
+      expect(((listed.json?.["items"] ?? []) as Array<{ id: string }>).map((item) => item.id).sort()).toEqual(receipts);
 
       // Borrar un gasto solo suelta SUS enlaces.
-      expect((await ana.send("DELETE", home.E(`/expenses/${withPdf.id}`))).status).toBe(200);
-      expect(await linksOf(withPdf.id)).toEqual([]);
-      expect(await linksOf(withImage.id)).toHaveLength(2);
+      const gone = await expenseOf(home, created);
+      expect((await ana.send("DELETE", home.E(`/expenses/${gone.id}`))).status).toBe(200);
+      expect(await linksOf(gone.id)).toEqual([]);
+      expect(await linksOf((await expenseOf(home, asked)).id)).toEqual(receipts);
       await assertCoherent(home);
     });
 
@@ -602,17 +640,15 @@ describe.skipIf(!integrationDatabaseAvailable())("gastos: proveedor de costes (P
     });
   });
 
-  it("RF-GAS-57, RF-NUC-128: borrar el origen de un coste desenlazado por un rechazo, o con Gastos desactivado, no deja un gasto apuntando a una entidad borrada", async () => {
+  it("RF-GAS-57, RF-NUC-128: borrar el origen con Gastos desactivado, siga el coste enlazado o no, no deja un gasto apuntando a una entidad borrada", async () => {
     const home = await newHome("Origen borrado");
     const [unlinked, disabled] = [newSource(home), newSource(home)];
     await record(home, unlinked);
     await record(home, disabled);
     const ids = [(await expenseOf(home, unlinked)).id, (await expenseOf(home, disabled)).id];
-    await setStatus(home, "SETTLING");
+    await setModule(home.id, "expenses", false);
     expect(await change(home, unlinked, { amountCents: 8800 })).toMatchObject({ status: "UNLINKED" });
     expect(await removeCost(await ctxOf(home), unlinked)).toEqual({ expense: "kept" });
-    await setStatus(home, "ACTIVE");
-    await setModule(home.id, "expenses", false);
     expect(await removeCost(await ctxOf(home), disabled)).toEqual({ expense: "kept" });
     await setModule(home.id, "expenses", true);
     for (const id of ids) expect(await detail(home, id)).toMatchObject({ origin: null, amountCents: 6000 });
@@ -622,37 +658,48 @@ describe.skipIf(!integrationDatabaseAvailable())("gastos: proveedor de costes (P
   // ------------------------------------------------------------------ Estados del hogar y del módulo
 
   describe("hogar saldando, Gastos desactivado y aislamiento", () => {
-    it("RF-NUC-129, RF-NUC-127: en SETTLING el coste guarda su importe sin enlazar y el gasto no se toca; al volver a ACTIVE, «Pasar a Gastos» adopta el mismo gasto con el importe del coste", async () => {
+    it("RF-NUC-128, RF-NUC-129: en SETTLING no se puede cambiar un coste con gasto y no se guarda nada; uno nuevo se guarda sin enlazar y, al volver a ACTIVE, se pasa a Gastos", async () => {
       const home = await newHome("Saldando");
       const [known, fresh] = [newSource(home), newSource(home)];
       await record(home, known);
       const id = (await expenseOf(home, known)).id;
-      await patchExpense(home, id, { description: "Retocada" });
       await setStatus(home, "SETTLING");
-      expect(await change(home, known, { amountCents: 8800 })).toMatchObject({ status: "UNLINKED", amountCents: 8800, warning: { code: "COST_NOT_LINKED", reason: "POLICY" } });
-      expect(await record(home, fresh, { amountCents: 500 })).toMatchObject({ status: "UNLINKED", warning: { reason: "POLICY" } });
-      expect((await allExpenses(home)).map((row) => [row.id, row.amountCents])).toEqual([[id, 6000]]);
+      await expect(change(home, known, { amountCents: 8800 })).rejects.toMatchObject({ code: "COST_LOCKED_SETTLING" });
+      await expect(record(home, known, { amountCents: 8800 })).rejects.toMatchObject({ code: "COST_LOCKED_SETTLING" });
+      expect(await change(home, known, { description: "Con nota", amountCents: 6000 })).toMatchObject({ status: "LINKED", description: "Con nota" });
+      expect(await record(home, fresh, { amountCents: 500 })).toMatchObject({ status: "UNLINKED", warning: { code: "COST_NOT_LINKED", reason: "POLICY" } });
+      expect((await allExpenses(home)).map((row) => [row.id, row.amountCents, row.description])).toEqual([[id, 6000, "Repostaje"]]);
+      await setStatus(home, "ARCHIVED");
+      await expect(change(home, known, { amountCents: 8800 })).rejects.toMatchObject({ code: "COST_LOCKED_ARCHIVED" });
+      expect(await costRow(home, known)).toMatchObject({ status: "LINKED", amountCents: 6000, providerRefId: id });
 
       await setStatus(home, "ACTIVE");
-      const costId = (await costRow(home, known))?.id ?? "";
       const linked = await linkCosts(await ctxOf(home), { subject: home.vehicle });
-      expect(linked.failed).toEqual([]);
-      expect(linked.linked).toContain(costId);
-      expect(await expenseOf(home, known)).toMatchObject({ id, amountCents: 8800, description: "Retocada" });
-      expect(await expenseOf(home, fresh)).toMatchObject({ amountCents: 500 });
-      await linkCosts(await ctxOf(home), { subject: home.vehicle });
+      expect(linked).toMatchObject({ linked: [(await costRow(home, fresh))?.id], failed: [] });
+      await change(home, known, { amountCents: 8800 });
+      expect(await expenseOf(home, known)).toMatchObject({ id, amountCents: 8800 });
       expect(await allExpenses(home)).toHaveLength(2);
       await assertCoherent(home);
     });
 
-    it("RF-NUC-128, RF-NUC-129: si el coste se desenlazó y después alguien corrige o borra su gasto en Gastos, manda Gastos: el coste toma su importe y vuelve a enlazarse, o queda DETACHED", async () => {
+    it("RF-NUC-128 (permiso): quien no puede cambiar el gasto no puede cambiar su importe desde el origen; puede guardar lo demás", async () => {
+      const home = await newHome("Gasto ajeno");
+      const source = newSource(home);
+      await record(home, source);
+      await expect(change(home, source, { amountCents: 100 }, eva)).rejects.toMatchObject({ code: "COST_LOCKED_FORBIDDEN" });
+      expect(await change(home, source, { description: "De Eva" }, eva)).toMatchObject({ status: "LINKED", description: "De Eva" });
+      expect(await expenseOf(home, source)).toMatchObject({ amountCents: 6000, description: "Repostaje" });
+      await assertCoherent(home);
+    });
+
+    it("RF-NUC-128, RF-NUC-126: si el coste se desenlazó con Gastos desactivado y después alguien corrige o borra su gasto en Gastos, manda Gastos: el coste toma su importe y vuelve a enlazarse, o queda DETACHED", async () => {
       const home = await newHome("Corregido después");
       const [edited, deleted] = [newSource(home), newSource(home)];
       for (const source of [edited, deleted]) await record(home, source);
       const [editedId, deletedId] = [(await expenseOf(home, edited)).id, (await expenseOf(home, deleted)).id];
-      await setStatus(home, "SETTLING");
+      await setModule(home.id, "expenses", false);
       for (const source of [edited, deleted]) expect(await change(home, source, { amountCents: 8800 })).toMatchObject({ status: "UNLINKED" });
-      await setStatus(home, "ACTIVE");
+      await setModule(home.id, "expenses", true);
 
       expect((await patchExpense(home, editedId, { amountCents: 9000 })).status).toBe(200);
       expect(await costRow(home, edited)).toMatchObject({ status: "LINKED", providerRefId: editedId, amountCents: 9000 });
@@ -664,7 +711,7 @@ describe.skipIf(!integrationDatabaseAvailable())("gastos: proveedor de costes (P
       await assertCoherent(home);
     });
 
-    it("RF-NUC-129, RF-GAS-17: si el reparto del gasto no se puede recalcular (su único beneficiario salió), el coste guarda su importe y se desenlaza con aviso", async () => {
+    it("RF-NUC-128, RF-GAS-17: si el reparto del gasto no se puede recalcular (su único beneficiario salió), el cambio se impide hasta ajustarlo en Gastos", async () => {
       const home = await newHome("Beneficiario fuera");
       const source = newSource(home);
       await record(home, source);
@@ -672,8 +719,10 @@ describe.skipIf(!integrationDatabaseAvailable())("gastos: proveedor de costes (P
       const reply = await patchExpense(home, id, { split: { strategy: "EXCLUSIVE", participants: [{ memberId: home.m.carlos }] } });
       expect(reply.status, reply.text).toBe(200);
       await integrationDb().updateTable("core_member").set({ status: "LEFT" }).where("id", "=", home.m.carlos).execute();
-      expect(await change(home, source, { amountCents: 7000 })).toMatchObject({ status: "UNLINKED", amountCents: 7000, warning: { reason: "INVALID" } });
+      await expect(change(home, source, { amountCents: 7000 })).rejects.toMatchObject({ code: "COST_LOCKED_SPLIT" });
       expect(await expenseOf(home, source)).toMatchObject({ id, amountCents: 6000 });
+      expect((await patchExpense(home, id, { split: { strategy: "EQUAL", participants: [{ memberId: home.m.ana }, { memberId: home.m.dani }] } })).status).toBe(200);
+      expect(await change(home, source, { amountCents: 7000 })).toMatchObject({ status: "LINKED", amountCents: 7000 });
       await assertCoherent(home);
     });
 

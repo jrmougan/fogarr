@@ -3,7 +3,7 @@ import { useState } from "react";
 import type { Cost, Member } from "../contract/schemas";
 import { COST_PROVIDER } from "../kernel/cost-policy";
 import type { ModuleId } from "../kernel/entity-ref";
-import { checkCostField, expenseOffer, initialCostValues, type CostFieldOutput, type CostFieldProblems, type CostFieldValues } from "../lib/cost-field";
+import { checkCostField, costFieldLock, expenseOffer, initialCostValues, type CostFieldOutput, type CostFieldProblems, type CostFieldValues } from "../lib/cost-field";
 import type { PlainDate } from "../lib/dates";
 import { useApiContext } from "./api-provider";
 import { useCoreApi } from "./use-api-slice";
@@ -95,6 +95,8 @@ export interface CostFieldState {
   settling: boolean;
   /** El coste tiene un gasto ya liquidado: cambiarlo cambia un saldo saldado. */
   settled: boolean;
+  /** Por qué el importe, la fecha y el pagador no se pueden cambiar (su gasto no lo admite), o `null`. */
+  locked: "SETTLING" | "FORBIDDEN" | null;
   problems: CostFieldProblems;
   /** Lo que envía el formulario del módulo, o `null` si no es válido (o falta cargar el hogar). */
   output: CostFieldOutput | null;
@@ -127,6 +129,7 @@ export function useCostField({ householdId, today, cost, decimalSeparator }: Cos
     offersExpense: offer === "offered",
     settling: offer === "settling",
     settled: linked && saved.link?.settled === true,
+    locked: costFieldLock(household, saved),
     problems: check.problems,
     output: household ? check.output : null,
   };

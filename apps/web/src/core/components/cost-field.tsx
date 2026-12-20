@@ -18,15 +18,17 @@ export function CostField({ field }: { field: CostFieldState }) {
         label={t("core.costs.amount", { currency: field.currency })}
         value={values.amountText}
         onChange={(event) => field.set({ amountText: event.target.value })}
+        disabled={field.locked !== null}
         inputMode="decimal"
         autoComplete="off"
         required
         // Vacío todavía no es un error: no se puede guardar, pero no se riñe antes de teclear.
         {...invalid(values.amountText.trim() === "" ? undefined : problems.amount)}
       />
-      <TextField label={t("core.costs.date")} type="date" value={values.date} onChange={(event) => field.set({ date: event.target.value })} required {...invalid(problems.date)} />
+      <TextField label={t("core.costs.date")} type="date" disabled={field.locked !== null} value={values.date} onChange={(event) => field.set({ date: event.target.value })} required {...invalid(problems.date)} />
       <SelectField
         label={t("core.costs.paidBy")}
+        disabled={field.locked !== null}
         value={values.paidByMemberId}
         onChange={(event) => field.set({ paidByMemberId: event.target.value })}
         options={field.payers.map((member) => ({
@@ -53,7 +55,12 @@ export function CostField({ field }: { field: CostFieldState }) {
           {t("core.costs.settling")}
         </p>
       ) : null}
-      {field.settled ? (
+      {field.locked ? (
+        <p role="note" className="rounded-card border border-border p-3 text-sm text-muted" data-testid="cost-locked">
+          {t(`core.costs.locked.${field.locked}`)}
+        </p>
+      ) : null}
+      {field.settled && !field.locked ? (
         <p role="note" className="rounded-card border border-primary p-3 text-sm" data-testid="cost-settled-warning">
           {t("core.costs.settledWarning")}
         </p>
