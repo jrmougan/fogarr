@@ -3,6 +3,7 @@ import type { ListItem, ListSummary } from "@fogarr/module-lists/domain/types";
 import { canAccessList } from "@fogarr/module-lists/domain/visibility";
 import { quantityFromDb } from "@fogarr/module-lists/domain/quantity";
 import { instantFromDb, type DB, type TenantDb } from "@/core/db";
+import { whereListVisible } from "./access";
 
 // Consultas del módulo (Kysely). Siempre con `ctx.db` o con la transacción que sale de él
 // (acotados al hogar), nunca con el cliente sin acotar.
@@ -15,15 +16,8 @@ export async function findVisibleLists(db: TenantDb, memberId: string, filter: {
   let query = db
     .selectFrom("lists_list")
     .selectAll()
-    // El mismo filtro que `canAccessList` (`domain/visibility.ts`), que se vuelve a aplicar
-    // sobre cada fila: aquí solo evita leer de más; la regla es aquella.
-    .where((eb) =>
-      eb.or([
-        eb("visibility", "=", "HOUSEHOLD"),
-        eb.and([eb("visibility", "=", "PRIVATE"), eb("ownerMemberId", "=", memberId)]),
-        eb.and([eb("visibility", "=", "RESTRICTED"), eb("createdByMemberId", "=", memberId)]),
-      ]),
-    )
+    // `canAccessList` se vuelve a aplicar sobre cada fila: aquí solo evita leer de más.
+    .where((eb) => whereListVisible(eb, memberId))
     .where("archivedAt", filter.archived ? "is not" : "is", null);
   if (filter.type !== undefined) query = query.where("type", "=", filter.type as ListRow["type"]);
   const rows = await query.orderBy("sortOrder", "asc").orderBy("createdAt", "asc").orderBy("id", "asc").execute();

@@ -9,12 +9,13 @@ describe("household-policy", () => {
     const policy = householdPolicy("PERSONAL");
     expect(policy.maxActiveMembers).toBe(1);
     expect(policy.allowsInvites).toBe(false);
-    expect(policy.allowedModules).toEqual(["expenses", "lists"]);
+    expect(policy.allowedModules).toEqual(["expenses", "lists", "pets"]);
   });
 
   it("solo HOME admite todos los módulos y solo EPHEMERAL admite invitados", () => {
     expect(householdPolicy("HOME").allowedModules).toHaveLength(5);
-    expect(householdPolicy("GROUP").allowedModules).toEqual(["expenses", "lists"]);
+    expect(householdPolicy("GROUP").allowedModules).toEqual(["expenses", "lists", "pets"]);
+    expect(householdPolicy("EPHEMERAL").allowedModules).toEqual(["expenses", "lists"]);
     expect(householdPolicy("EPHEMERAL").allowsGuests).toBe(true);
     expect(householdPolicy("HOME").allowsGuests).toBe(false);
   });
@@ -50,9 +51,11 @@ describe("household-policy", () => {
     const descriptors = [
       makeDescriptor("expenses", { defaultEnabled: all, allowedHouseholdTypes: [...types] }),
       makeDescriptor("lists", { defaultEnabled: { PERSONAL: true, HOME: true, GROUP: true }, allowedHouseholdTypes: [...types] }),
-      // Por defecto en GROUP según su descriptor, pero la política del tipo no lo admite.
-      makeDescriptor("pets", { defaultEnabled: { HOME: true, GROUP: true }, allowedHouseholdTypes: ["HOME", "GROUP"] }),
+      // Permitido en GROUP no es activo en GROUP.
+      makeDescriptor("pets", { defaultEnabled: { HOME: true }, allowedHouseholdTypes: ["HOME", "GROUP"] }),
       makeDescriptor("vehicles", { defaultEnabled: {}, allowedHouseholdTypes: ["HOME"] }),
+      // Por defecto en GROUP según su descriptor, pero la política del tipo no lo admite.
+      makeDescriptor("maintenance", { defaultEnabled: { GROUP: true }, allowedHouseholdTypes: ["HOME", "GROUP"] }),
     ];
     expect(initialModules(descriptors, "HOME", [])).toEqual(["expenses", "lists", "pets"]);
     expect(initialModules(descriptors, "GROUP", [])).toEqual(["expenses", "lists"]);

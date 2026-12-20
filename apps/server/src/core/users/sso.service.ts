@@ -1,16 +1,15 @@
 import type { SsoUnlinkInput, SsoUnlinkOutput } from "@fogarr/core/contract";
 import type { Locale } from "@fogarr/core/i18n";
-import { DeniedError, ForbiddenError, initialModules, PolicyError, RateLimitedError, type ModuleDescriptor, type ModuleId } from "@fogarr/core/kernel";
+import { DeniedError, ForbiddenError, initialModules, PolicyError, RateLimitedError } from "@fogarr/core/kernel";
 import { createId } from "@fogarr/core/lib/ids";
 import { SSO_PROVIDER_ID, type ProvisionSsoAccount } from "@/core/auth";
 import { getRootDb } from "@/core/db/root";
+import { insertOwnedHousehold, type ModuleSetup } from "@/core/households";
 import { isWebSession, type Actor } from "@/core/kernel";
 import { consumeRateLimit, TWO_FACTOR_MANAGE_RULE } from "@/core/rate-limit";
-import { insertOwnedHousehold, insertUser } from "./accounts";
+import { insertUser } from "./accounts";
 
-export interface SsoProvisionOptions {
-  descriptors: readonly ModuleDescriptor[];
-  disabledModules: readonly ModuleId[];
+export interface SsoProvisionOptions extends ModuleSetup {
   /** Nombre del hogar personal, ya traducido («Personal»). */
   personalHouseholdName: string;
   defaults: { timezone: string; currency: string; locale: Locale };
@@ -92,6 +91,10 @@ export function createSsoProvisioner(options: SsoProvisionOptions): ProvisionSso
             locale: defaults.locale,
             modules: initialModules(options.descriptors, "PERSONAL", options.disabledModules),
             owner: { userId, displayName: name },
+            actor: { kind: "user", userId, deviceId: null },
+            descriptors: options.descriptors,
+            disabledModules: options.disabledModules,
+            lifecycle: options.lifecycle,
             now,
           });
           return { email };

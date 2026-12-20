@@ -21,7 +21,8 @@ import { isPushActive, kickPushDelivery } from "./push/state";
 //
 // Canal `PUSH` (RF-NUC-91, `./push`): con `FOGARR_PUSH=expo`, la fila de un destinatario con
 // algún dispositivo con avisos activados nace con `pushStatus = PENDING` y la entrega el
-// trabajo `core.notifications.deliver`, nunca esta petición. El canal `EMAIL` no existe
+// trabajo `core.notifications.deliver`, nunca esta petición. Un tipo que solo va dentro de
+// fogarr lo pide con `push: false`. El canal `EMAIL` no existe
 // todavía: `emailStatus` queda en `SKIPPED` (su valor por defecto).
 
 export class NotificationError extends Error {
@@ -55,6 +56,11 @@ export interface NotifyInput {
   ref?: EntityRef;
   /** Con la misma clave y el mismo destinatario solo existe UNA notificación (RF-NUC-96). */
   dedupeKey?: string;
+  /**
+   * `false`: el aviso se queda dentro de fogarr y nunca sale por push, aunque el destinatario
+   * tenga un dispositivo con avisos activados. Por defecto, `true`.
+   */
+  push?: boolean;
 }
 
 /** Quién avisa, cuando no hay `HouseholdContext` (el canje de una invitación). */
@@ -188,7 +194,7 @@ export async function notifyFrom(source: NotifySource, input: NotifyInput): Prom
   // transacción de quien avisa (no la bloquean ni dependen de ella).
   const userOf = new Map(members.map((member) => [member.id, member.userId]));
   const withPush = new Set<string>();
-  if (isPushActive()) {
+  if (input.push !== false && isPushActive()) {
     const userIds = [...new Set(recipients.map((id) => userOf.get(id)).filter((id): id is string => typeof id === "string"))];
     if (userIds.length > 0) {
       const devices = await getRootDb()

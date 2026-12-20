@@ -1,8 +1,9 @@
+import type { ExpressionBuilder } from "kysely";
 import type { EntityRef } from "@fogarr/core/kernel";
 import { canAccessList, isVisibleToHousehold } from "@fogarr/module-lists/domain/visibility";
-import type { TenantDb } from "@/core/db";
+import type { TenantDatabase, TenantDb } from "@/core/db";
 import { emit, type EmitOptions } from "@/core/events";
-import type { HouseholdContext } from "@/core/kernel";
+import type { HouseholdContext, VisibilityProvider } from "@/core/kernel";
 import { listArchived, listNotFound } from "./errors";
 import type { ListRow } from "./lists.repo";
 
@@ -12,6 +13,34 @@ import type { ListRow } from "./lists.repo";
 // responde exactamente el mismo 404 `LIST_NOT_FOUND`, sea cual sea el rol de quien pregunta.
 
 export const listRef = (listId: string): EntityRef => ({ moduleId: "lists", entityType: "list", entityId: listId });
+
+/**
+ * `canAccessList` (`domain/visibility.ts`) como condición SQL, para las lecturas de muchas listas.
+ * Enumera lo que SÍ se ve: una visibilidad desconocida queda fuera, igual que allí.
+ */
+export function whereListVisible(eb: ExpressionBuilder<TenantDatabase, "lists_list">, memberId: string) {
+  return eb.or([
+    eb("lists_list.visibility", "=", "HOUSEHOLD"),
+    eb.and([eb("lists_list.visibility", "=", "PRIVATE"), eb("lists_list.ownerMemberId", "=", memberId)]),
+    eb.and([eb("lists_list.visibility", "=", "RESTRICTED"), eb("lists_list.createdByMemberId", "=", memberId)]),
+  ]);
+}
+
+/** Qué listas y elementos ve cada miembro, para que el núcleo filtre la actividad que los nombra. */
+export const listsVisibility: VisibilityProvider = {
+  list: {
+    visibleIds: (eb, memberId) => eb.selectFrom("lists_list").select("lists_list.id").where((list) => whereListVisible(list as never, memberId)),
+    deletedEvent: "lists.list.deleted",
+  },
+  listItem: {
+    visibleIds: (eb, memberId) =>
+      eb
+        .selectFrom("lists_item")
+        .innerJoin("lists_list", "lists_list.id", "lists_item.listId")
+        .select("lists_item.id")
+        .where((list) => whereListVisible(list as never, memberId)),
+  },
+};
 
 /** La lista, si el miembro la ve; si no, 404 `LIST_NOT_FOUND`. Vale también archivada. */
 export async function loadListForRead(ctx: HouseholdContext, listId: string, db: TenantDb = ctx.db): Promise<ListRow> {
@@ -34,8 +63,8 @@ export async function loadListForWrite(ctx: HouseholdContext, tx: TenantDb, list
 }
 
 /**
- * Emite un evento de una lista dentro de la transacción. La actividad del hogar la ve todo
- * el hogar: solo se anota si la lista la ve todo el hogar (apartado 9.1). De una privada no
+ * Emite un evento de una lista dentro de la transacción. Solo se anota en la actividad del hogar
+ * si la lista la ve todo el hogar (apartado 9.1). De una privada no
  * queda ni rastro en la actividad (ni título, ni referencia), aunque el evento lo declare
  * auditado; sus suscriptores, si los hubiera, sí lo reciben.
  */

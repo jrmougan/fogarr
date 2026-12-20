@@ -45,5 +45,5 @@ export const vehiclesDescriptor: ModuleDescriptor = {
   ],
   dashboard: [{ id: "vehicles.upcoming", order: 40, size: "wide", permission: "vehicles.vehicle.read" }],
   costs: { readPermission: "vehicles.vehicle.read" },
-  offline: { level: "cache" },
+  offline: { level: "queue" },
 };

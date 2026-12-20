@@ -8,6 +8,7 @@ export {
   type HouseholdContextSource,
   type LoadedHouseholdContext,
 } from "./context";
+export { insertOwnedHousehold, type ModuleLifecycleOf, type ModuleSetup, type NewOwnedHousehold } from "./create";
 export {
   createHousehold,
   getHouseholdDetail,
