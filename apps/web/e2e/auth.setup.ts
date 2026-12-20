@@ -10,7 +10,7 @@ const SESSION_COOKIE = "fogarr_session";
 async function signInWith(page: Page, password: string): Promise<void> {
   await page.getByLabel("Correo electrónico").fill(ADMIN.email);
   await page.getByLabel("Contraseña").fill(password);
-  await page.getByRole("button", { name: "Entrar" }).click();
+  await page.getByRole("button", { name: "Entrar", exact: true }).click();
 }
 
 test("RF-NUC-02 y RF-NUC-11: instalación vacía → asistente → dentro del hogar → salir → entrar", async ({ page, request }) => {

@@ -60,9 +60,9 @@ Pendientes de confirmar por el mantenedor:
 ## Tareas
 
 - [x] Contrato, esquema, entorno y puerta de `/api/auth/*`
-- [ ] Segundo factor en el servidor y CLI
-- [ ] SSO en el servidor, con proveedor falso local
-- [ ] Web
+- [x] Segundo factor en el servidor y CLI
+- [x] SSO en el servidor, con proveedor falso local
+- [x] Web
 - [ ] Revisión de seguridad independiente
 - [ ] `docs/spec/01-nucleo.md` (lo edita otro trabajador con el texto del PR)
 

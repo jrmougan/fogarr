@@ -4,7 +4,7 @@ import { descriptors } from "@fogarr/api/descriptors";
 import versionedOpenApi from "@fogarr/api/openapi.json";
 import { API_REVISION } from "@fogarr/api/revision";
 import { NotFoundError } from "@fogarr/core/kernel";
-import { InvalidCredentialError } from "@/core/auth";
+import { createTwoFactorCrypto, InvalidCredentialError } from "@/core/auth";
 import { getPublicConfig } from "@/core/config";
 import { createTranslatorFactory } from "@/core/i18n";
 import type { Actor } from "@/core/kernel";
@@ -38,7 +38,7 @@ const runtime = {
 function makeDeps(overrides: Partial<HttpDeps> = {}): HttpDeps {
   return {
     resolveActor: async () => null,
-    auth: { hashPassword: async () => "hash", signIn: async () => [], getSession: async () => null, verifyPassword: async () => false, twoFactor: { encryptSecret: async () => "", decryptSecret: async () => "", hashRecoveryCode: () => "" } },
+    auth: { hashPassword: async () => "hash", signIn: async () => [], getSession: async () => null, verifyPassword: async () => false, twoFactor: createTwoFactorCrypto({ secret: "s", recoveryCodeKey: "r" }), ssoIssuer: null },
     loadHouseholdContext: async (_actor, householdId) => {
       if (householdId !== "house_1") throw new NotFoundError("Hogar no encontrado");
       return makeLoadedContext(descriptors);

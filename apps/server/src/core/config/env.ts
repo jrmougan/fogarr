@@ -312,6 +312,9 @@ export function loadEnv(
   }
   const ocrProblems = ocrConfigProblems(env);
   if (ocrProblems.length > 0) throw new EnvError(ocrProblems);
+  // Better Auth la lee por su cuenta y la prefiere a `secret`: con ella, las cookies y los
+  // secretos TOTP dejarían de depender de FOGARR_SECRET.
+  if (source["BETTER_AUTH_SECRETS"]) throw new EnvError(["BETTER_AUTH_SECRETS: fogarr no la admite; quítala del entorno y usa FOGARR_SECRET"]);
   const oidcProblems = oidcConfigProblems(env);
   if (oidcProblems.length > 0) throw new EnvError(oidcProblems);
   return env;

@@ -4,8 +4,8 @@
 // de API: `@/core/api-keys`.
 export { createAuthService, type AuthService } from "./auth";
 export { AUTH_BASE_PATH, createAuthHttpHandler, EXPOSED_AUTH_ROUTES, SSO_AUTH_ROUTES, type AuthHttpHandler } from "./http";
-export { SSO_PROVIDER_ID, type ProvisionSsoAccount, type SsoIdentity } from "./oidc";
-export { type TwoFactorCrypto } from "./two-factor";
+export { accountIdOf, SSO_PROVIDER_ID, type ProvisionSsoAccount, type SsoIdentity } from "./oidc";
+export { createTwoFactorCrypto, type TwoFactorCrypto } from "./two-factor";
 export { hashPassword, isLegacyBcryptHash } from "./passwords";
 export {
   API_KEY_PREFIX,

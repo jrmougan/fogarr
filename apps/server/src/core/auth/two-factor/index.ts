@@ -1,23 +1,5 @@
-// Segundo factor TOTP (RF-NUC-15).
-import type { BetterAuthPlugin } from "better-auth";
-import { twoFactor } from "better-auth/plugins/two-factor";
-import type { AuthEnv } from "@/core/config";
-
-export interface TwoFactorCrypto {
-  /** Cifra el secreto TOTP con el formato que lee el plugin de Better Auth. */
-  encryptSecret(secret: string): Promise<string>;
-  decryptSecret(encrypted: string): Promise<string>;
-  /** HMAC del código de recuperación normalizado, ligado a su usuario. */
-  hashRecoveryCode(userId: string, code: string): string;
-}
-
-export function createTwoFactorCrypto(_env: Pick<AuthEnv, "secret" | "recoveryCodeKey">): TwoFactorCrypto {
-  const pending = () => {
-    throw new Error("sin implementar");
-  };
-  return { encryptSecret: pending, decryptSecret: pending, hashRecoveryCode: pending };
-}
-
-export function twoFactorPlugins(_crypto: TwoFactorCrypto): BetterAuthPlugin[] {
-  return [twoFactor({ twoFactorTable: "core_two_factor" })];
-}
+// Segundo factor TOTP (RF-NUC-15). El plugin `twoFactor` de Better Auth lleva SOLO el segundo
+// paso del inicio de sesión (reto, intentos y bloqueo); la gestión es de
+// `@/core/users/two-factor.service.ts`, que escribe filas compatibles con él.
+export { createTwoFactorCrypto, type NewRecoveryCodes, type NewTotpSecret, type TwoFactorCrypto } from "./crypto";
+export { twoFactorPlugins } from "./plugins";

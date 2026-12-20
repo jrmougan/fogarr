@@ -130,7 +130,7 @@ export const coreRouter = api.core.router({
       });
     }),
     security: api.core.me.security.handler(({ context }) =>
-      getAccountSecurity(requiredActor(context.actor), { ssoAvailable: context.deps.config.oidcEnabled }),
+      getAccountSecurity(requiredActor(context.actor), { ssoIssuer: context.deps.auth.ssoIssuer }),
     ),
   },
   twoFactor: {

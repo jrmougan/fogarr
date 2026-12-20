@@ -18,8 +18,10 @@ export { createSsoProvisioner, unlinkSso, type SsoProvisionOptions, type UnlinkS
 export {
   confirmTwoFactor,
   disableTwoFactor,
+  disableTwoFactorByEmail,
   getAccountSecurity,
   regenerateRecoveryCodes,
   startTwoFactor,
+  TWO_FACTOR_PENDING_MS,
   type TwoFactorOptions,
 } from "./two-factor.service";

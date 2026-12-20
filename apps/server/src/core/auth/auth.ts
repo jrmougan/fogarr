@@ -137,6 +137,8 @@ export interface AuthService {
    * `SsoUnavailableError` si el proveedor no responde o no es el emisor configurado.
    */
   ssoHandler: ((request: Request) => Promise<Response>) | null;
+  /** Emisor configurado, o `null`: los vínculos con otro emisor ya no sirven para entrar. */
+  ssoIssuer: string | null;
 }
 
 export function createAuthService(env: AuthEnv, options: { provisionSso: ProvisionSsoAccount }): AuthService {
@@ -154,6 +156,7 @@ export function createAuthService(env: AuthEnv, options: { provisionSso: Provisi
       };
     },
     twoFactor: createTwoFactorCrypto(env),
+    ssoIssuer: env.oidc?.issuer ?? null,
     ssoHandler: env.oidc
       ? createSsoHandler({ oidc: env.oidc, publicUrl: env.publicUrl, build: (sso) => createAuth(env, sso), provision: options.provisionSso })
       : null,
