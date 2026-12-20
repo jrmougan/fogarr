@@ -196,6 +196,22 @@ describe.skipIf(!integrationDatabaseAvailable())("segundo factor (PostgreSQL)", 
       expect((await factorOf(ana.id))?.verified).toBe(true);
     });
 
+    it("RF-NUC-15 (segundo paso), RF-NUC-83: con el reto pendiente no se leen ni se completan recordatorios; con el código, sí", async () => {
+      const ana = await createProtected();
+      const home = await call("POST", "/api/v1/households", { name: "Casa", type: "HOME", timezone: "Europe/Madrid", currency: "EUR", locale: "es" }, ana);
+      expect(home.status, home.text).toBe(201);
+      const path = `/api/v1/households/${String(home.json?.["id"])}/reminders`;
+      const created = await call("POST", path, { title: "Revisar la caldera", dueDate: "2027-01-10" }, ana);
+      expect(created.status, created.text).toBe(201);
+      const complete = `${path}/${String(created.json?.["id"])}/complete`;
+
+      const challenge = await challengeFor(ana);
+      expect((await call("GET", path, undefined, { cookie: challenge })).status).toBe(401);
+      expect((await call("POST", complete, {}, { cookie: challenge })).status).toBe(401);
+      const entered = await verifyTotp(challenge, codeFor(ana.secret, 1));
+      expect((await call("POST", complete, {}, { cookie: cookiesOf(entered) })).status).toBe(200);
+    });
+
     it("RF-NUC-15 (entrar): la contraseña sola no abre sesión ni da una cookie que sirva; con el código, sí", async () => {
       const ana = await createProtected();
       const first = await signIn(ana.email);

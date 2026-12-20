@@ -18,7 +18,7 @@ cambia, y no hay servicios nuevos obligatorios.
 
 ## Alcance
 
-- **Contrato** (revisión 27): `me.security`, `twoFactor.start`, `.confirm`, `.disable`,
+- **Contrato** (revisión 28): `me.security`, `twoFactor.start`, `.confirm`, `.disable`,
   `.regenerateRecoveryCodes` y `sso.unlink`. Todos exigen sesión web.
 - **Esquema**: `core/0010`, tabla `core_two_factor` y `core_user.twoFactorEnabled`.
 - **Servidor, segundo factor**: el plugin `twoFactor` de Better Auth lleva el segundo paso

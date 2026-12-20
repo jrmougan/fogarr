@@ -23,6 +23,7 @@ import { claimInvite, createInvite, listInvites, previewInvite, revokeInvite } f
 import type { Actor } from "@/core/kernel";
 import { isModuleId } from "@fogarr/core/kernel";
 import { countUnreadNotifications, getNotification, householdsWithUnread, listNotifications, markNotificationsRead, requestTestPush } from "@/core/notifications";
+import { completeReminder, createReminder, getReminder, listReminders, removeReminder, skipReminder, snoozeReminder, updateReminder } from "@/core/reminders";
 import { completeSetup, getSetupStatus } from "@/core/setup";
 import {
   changePassword,
@@ -307,6 +308,16 @@ export const coreRouter = api.core.router({
     unreadCount: api.core.notifications.unreadCount.handler(({ context }) => countUnreadNotifications(context.ctx)),
     get: api.core.notifications.get.handler(({ input, context }) => getNotification(context.ctx, input.notificationId, { translate: context.t })),
     markRead: api.core.notifications.markRead.handler(({ input, context }) => markNotificationsRead(context.ctx, input)),
+  },
+  reminders: {
+    list: api.core.reminders.list.handler(({ input, context }) => listReminders(context.ctx, input, { translate: context.t })),
+    get: api.core.reminders.get.handler(({ input, context }) => getReminder(context.ctx, input.reminderId, { translate: context.t })),
+    create: api.core.reminders.create.handler(({ input, context }) => createReminder(context.ctx, input, { translate: context.t })),
+    update: api.core.reminders.update.handler(({ input, context }) => updateReminder(context.ctx, input, { translate: context.t })),
+    remove: api.core.reminders.remove.handler(({ input, context }) => removeReminder(context.ctx, input.reminderId)),
+    complete: api.core.reminders.complete.handler(({ input, context }) => completeReminder(context.ctx, input, { translate: context.t })),
+    skip: api.core.reminders.skip.handler(({ input, context }) => skipReminder(context.ctx, input.reminderId, { translate: context.t })),
+    snooze: api.core.reminders.snooze.handler(({ input, context }) => snoozeReminder(context.ctx, input, { translate: context.t })),
   },
   modules: {
     list: api.core.modules.list.handler(({ context }) => {

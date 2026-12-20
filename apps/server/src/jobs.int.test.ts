@@ -126,6 +126,7 @@ describe.skipIf(!integrationDatabaseAvailable())("trabajos del núcleo (bootstra
       ["core.attachments.purge", "30 4 * * *"],
       ["core.maintenance.cleanup", "17 * * * *"],
       ["core.events.dispatch", "* * * * *"],
+      ["core.reminders.scan", "*/5 * * * *"],
       ["core.backup.run", "0 3 * * *"],
       // Avisos push (RF-NUC-91; FOGARR_PUSH=expo por defecto): entrega, recibos y aviso de prueba.
       ["core.notifications.deliver", "* * * * *"],
@@ -150,7 +151,7 @@ describe.skipIf(!integrationDatabaseAvailable())("trabajos del núcleo (bootstra
     if (!first) throw new Error("no hay módulos");
     const moduleJob = { name: `${first.descriptor.id}.demo.tick`, cron: "*/10 * * * *", handler: async () => async () => {} };
     const withModuleJob = await bootstrap({ ...registry, manifests: [{ ...first, jobs: [moduleJob] }, ...rest] }, env());
-    expect(withModuleJob.jobs.jobs.map((job) => job.name)).toEqual(["core.attachments.purge", "core.maintenance.cleanup", "core.events.dispatch", "core.backup.run", "core.notifications.deliver", "core.notifications.receipts", "core.notifications.testPush", "event.expenses.receiptScan.requested.expenses", "event.core.attachment.deleted.expenses", "event.core.member.left.lists", moduleJob.name]);
+    expect(withModuleJob.jobs.jobs.map((job) => job.name)).toEqual(["core.attachments.purge", "core.maintenance.cleanup", "core.events.dispatch", "core.reminders.scan", "core.backup.run", "core.notifications.deliver", "core.notifications.receipts", "core.notifications.testPush", "event.expenses.receiptScan.requested.expenses", "event.core.attachment.deleted.expenses", "event.core.member.left.lists", moduleJob.name]);
 
     // Y una suscripción a un evento es un trabajo más: `event.<evento>.<módulo>`.
     const subscription = { event: "core.member.left", handler: async () => async () => {} };

@@ -399,6 +399,19 @@ describe.skipIf(!integrationDatabaseAvailable())("SSO por OIDC (PostgreSQL)", ()
     expect(await counts()).toEqual(before);
   });
 
+  it("RF-NUC-16 (alta automática), RF-NUC-84: la cuenta nacida por SSO usa los recordatorios de su hogar personal, y no ve los de otro", async () => {
+    const { session } = await sso(identityOf("recuerda", "recuerda@fogarr.test"), { server: autoOpen });
+    const cookie = session as string;
+    const own = (await userByEmail("recuerda@fogarr.test"))?.id as string;
+    const member = await db().selectFrom("core_member").select(["id", "householdId"]).where("userId", "=", own).executeTakeFirstOrThrow();
+    const created = await call("POST", `/api/v1/households/${member.householdId}/reminders`, { title: "Regar", dueDate: "2027-01-10" }, { cookie });
+    expect(created.status, created.text).toBe(201);
+    const done = await call("POST", `/api/v1/households/${member.householdId}/reminders/${String(created.json?.["id"])}/complete`, {}, { cookie });
+    expect(done.status, done.text).toBe(200);
+    const foreign = await db().selectFrom("core_household").select("id").where("id", "!=", member.householdId).executeTakeFirstOrThrow();
+    expect((await call("GET", `/api/v1/households/${foreign.id}/reminders`, undefined, { cookie })).status).toBe(404);
+  });
+
   it("RF-NUC-16 (cancelar): vuelve a /login sin reenviar el texto del proveedor", async () => {
     provider.setIdentity({ error: "access_denied" });
     const { url, cookie } = await begin();

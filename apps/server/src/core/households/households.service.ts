@@ -28,6 +28,7 @@ import { getRootDb } from "@/core/db/root";
 import { emit, emitFrom } from "@/core/events";
 import type { Actor, HouseholdContext } from "@/core/kernel";
 import { requirePermission } from "@/core/permissions";
+import { discardMissedNotices } from "@/core/reminders";
 import { enabledModulesOf, permissionSubjectOf, type HouseholdContextSource } from "./context";
 import { inHouseholdTransaction, isTimeZone, type HouseholdPatch } from "./household-row";
 
@@ -226,7 +227,8 @@ export async function updateHousehold(ctx: HouseholdContext, input: HouseholdUpd
  *
  * Emite `core.household.statusChanged` en la misma transacción.
  *
- * TODO(core/households): pausar los recordatorios al archivar cuando existan.
+ * Archivado, sus recordatorios quedan en pausa; al reabrirlo no se avisa de lo que tocaba
+ * mientras tanto (RF-NUC-86).
  */
 export async function setHouseholdStatus(ctx: HouseholdContext, input: HouseholdSetStatusInput): Promise<void> {
   requirePermission(ctx, "core.household.archive");
@@ -237,6 +239,7 @@ export async function setHouseholdStatus(ctx: HouseholdContext, input: Household
       throw new PolicyError("INVALID_TRANSITION", "Cambio de estado no válido", { from: current.status, to: input.status });
     }
     await tx.update({ status: input.status, archivedAt: input.status === "ARCHIVED" ? ctx.now : null });
+    if (current.status === "ARCHIVED") await discardMissedNotices(tx.db, ctx.now);
     await emit(
       ctx,
       "core.household.statusChanged",

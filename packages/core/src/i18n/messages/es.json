@@ -10,7 +10,8 @@
       "modules": "Módulos",
       "settings": "Ajustes",
       "moreTitle": "Más secciones",
-      "close": "Cerrar"
+      "close": "Cerrar",
+      "reminders": "Recordatorios"
     },
     "server": {
       "title": "Servidor",
@@ -106,6 +107,7 @@
       "reminderCreate": "Crear recordatorios",
       "reminderComplete": "Completar recordatorios",
       "reminderUpdate": "Editar recordatorios",
+      "reminderDelete": "Borrar recordatorios",
       "activityRead": "Ver la actividad",
       "calendarRead": "Ver el calendario",
       "notificationRead": "Ver mis notificaciones"
@@ -476,8 +478,18 @@
         "title": "Nuevo miembro",
         "body": "{name} se ha unido al hogar"
       },
+      "reminderDue": {
+        "title": "{title}",
+        "date": "Vence el {due, date, long}",
+        "dateTime": "Vence el {due, date, long} a las {due, time, short}",
+        "todayDate": "Es hoy, {due, date, long}",
+        "todayDateTime": "Es hoy, {due, date, long}, a las {due, time, short}",
+        "overdueDate": "Sigue pendiente: venció el {due, date, long}",
+        "overdueDateTime": "Sigue pendiente: venció el {due, date, long} a las {due, time, short}"
+      },
       "push": {
         "coreTitle": "Hogar",
+        "reminderTitle": "Recordatorio",
         "genericBody": "Tienes un aviso nuevo",
         "testTitle": "fogarr",
         "testBody": "Aviso de prueba: las notificaciones de este dispositivo funcionan"
@@ -512,8 +524,8 @@
         "disabled": "Se desactivó el módulo {module}"
       },
       "reminder": {
-        "completed": "Se completó un recordatorio",
-        "skipped": "Se omitió un recordatorio"
+        "completed": "Se completó el recordatorio «{title}»",
+        "skipped": "Se omitió el recordatorio «{title}»"
       },
       "export": {
         "requested": "Se solicitó una exportación del hogar"
@@ -560,7 +572,159 @@
       "dark": "Oscuro"
     },
     "widget": {
-      "activity": "Actividad reciente"
+      "activity": "Actividad reciente",
+      "upcoming": "Próximamente"
+    },
+    "reminders": {
+      "title": "Recordatorios",
+      "new": "Nuevo recordatorio",
+      "loadMore": "Ver más",
+      "loadError": "No se han podido cargar los recordatorios",
+      "archived": "Los recordatorios están en pausa: con el hogar archivado no se muestran ni avisan. Si se reactiva, vuelven a aparecer.",
+      "view": {
+        "label": "Qué recordatorios ver",
+        "pending": "Pendientes",
+        "history": "Historial"
+      },
+      "filter": {
+        "label": "De quién",
+        "all": "Todos",
+        "mine": "Asignados a mí"
+      },
+      "group": {
+        "overdue": "Vencidos",
+        "today": "Hoy",
+        "week": "Próximos 7 días",
+        "later": "Más adelante"
+      },
+      "empty": {
+        "pending": "No hay recordatorios pendientes",
+        "pendingHint": "Crea uno para lo que no queréis olvidar: una revisión, una renovación, una tarea que se repite.",
+        "mine": "No tienes recordatorios asignados",
+        "history": "Todavía no se ha hecho ni omitido ningún recordatorio"
+      },
+      "overdue": "Vencido",
+      "assignedTo": "Asignado a {names}",
+      "everyone": "De todos",
+      "formerMember": "Alguien que ya no está",
+      "snoozedUntil": "Pospuesto hasta: {date}",
+      "closed": {
+        "done": "Hecho: {date}",
+        "doneBy": "Hecho por {name}: {date}",
+        "skipped": "Omitido: {date}",
+        "skippedBy": "Omitido por {name}: {date}"
+      },
+      "rule": {
+        "DAY": "{every, plural, =1 {Cada día} other {Cada # días}}",
+        "WEEK": "{every, plural, =1 {Cada semana} other {Cada # semanas}}",
+        "MONTH": "{every, plural, =1 {Cada mes} other {Cada # meses}}",
+        "YEAR": "{every, plural, =1 {Cada año} other {Cada # años}}",
+        "unknown": "Se repite",
+        "fromCompletion": "desde que se hace",
+        "until": "hasta el {date}"
+      },
+      "action": {
+        "done": "Hecho",
+        "doneOf": "Hecho: {title}",
+        "doneOther": "Hecho otro día…",
+        "doneOtherOf": "Hecho otro día: {title}",
+        "skip": "Omitir",
+        "skipOf": "Omitir: {title}",
+        "snooze": "Posponer",
+        "snoozeOf": "Posponer: {title}",
+        "snoozeTomorrow": "Mañana",
+        "snoozeTomorrowOf": "Posponer a mañana: {title}",
+        "edit": "Editar",
+        "editOf": "Editar: {title}",
+        "remove": "Borrar",
+        "removeOf": "Borrar: {title}",
+        "more": "Más acciones",
+        "moreOf": "Más acciones: {title}"
+      },
+      "result": {
+        "done": "«{title}» hecho",
+        "doneNext": "«{title}» hecho. El siguiente: {date}",
+        "doneLast": "«{title}» hecho. La serie ha terminado",
+        "skipped": "«{title}» omitido",
+        "skippedNext": "«{title}» omitido. El siguiente: {date}",
+        "skippedLast": "«{title}» omitido. La serie ha terminado",
+        "snoozed": "«{title}»: no habrá avisos hasta: {date}",
+        "removed": "«{title}» borrado"
+      },
+      "dialog": {
+        "doneTitle": "¿Qué día se hizo «{title}»?",
+        "doneDate": "Día en que se hizo",
+        "skipTitle": "¿Omitir «{title}»?",
+        "skipBody": "No se repite: pasará al historial como omitido y dejará de avisar.",
+        "snoozeTitle": "Posponer «{title}»",
+        "snoozeBody": "No cambia la fecha del recordatorio: solo se aplazan los avisos hasta las 9:00 del día elegido.",
+        "snoozeUntil": "Posponer hasta",
+        "snoozeDate": "Día",
+        "in1": "Mañana ({date})",
+        "in3": "En 3 días ({date})",
+        "in7": "En una semana ({date})",
+        "custom": "Elegir otro día",
+        "removeTitle": "¿Borrar «{title}»?",
+        "removeBody": "No se puede deshacer.",
+        "removeSeries": "Se repite: al borrarlo termina la serie y no se crearán más. Para saltarte solo esta vez, usa «Omitir»."
+      },
+      "form": {
+        "newTitle": "Nuevo recordatorio",
+        "editTitle": "Editar recordatorio",
+        "title": "Título",
+        "allDay": "Todo el día",
+        "date": "Fecha",
+        "time": "Hora",
+        "timeHint": "Hora del hogar ({zone})",
+        "repeat": "Repetición",
+        "repeatNone": "No se repite",
+        "repeatDAY": "Por días",
+        "repeatWEEK": "Por semanas",
+        "repeatMONTH": "Por meses",
+        "repeatYEAR": "Por años",
+        "everyDAY": "Cada cuántos días",
+        "everyWEEK": "Cada cuántas semanas",
+        "everyMONTH": "Cada cuántos meses",
+        "everyYEAR": "Cada cuántos años",
+        "anchor": "Contar desde",
+        "anchorDUE": "La fecha prevista",
+        "anchorCOMPLETION": "El día en que se hace",
+        "anchorDUEHint": "Siempre en las mismas fechas, aunque se haga antes o después.",
+        "anchorCOMPLETIONHint": "El siguiente se calcula desde el día en que lo marcas como hecho.",
+        "until": "Repetir hasta (opcional)",
+        "leads": "Avisos",
+        "leadsHint": "Además, siempre se avisa al vencer. Máximo: {max}.",
+        "leadAtDue": "Al vencer",
+        "leadMonth": "1 mes antes",
+        "leadWeeks": "{count, plural, =1 {1 semana antes} other {# semanas antes}}",
+        "leadDays": "{count, plural, =1 {1 día antes} other {# días antes}}",
+        "leadHours": "{count, plural, =1 {1 hora antes} other {# horas antes}}",
+        "leadMinutes": "{count, plural, =1 {1 minuto antes} other {# minutos antes}}",
+        "assignees": "Asignado a",
+        "assigneesHint": "Si no eliges a nadie, es de todos.",
+        "noAccount": "Sin cuenta: no recibirá avisos",
+        "notActive": "Ya no está en el hogar",
+        "membersError": "No se han podido cargar los miembros",
+        "notes": "Notas",
+        "create": "Crear recordatorio",
+        "save": "Guardar cambios",
+        "notFound": "Este recordatorio ya no existe",
+        "notManual": "Este recordatorio se gestiona desde su módulo: cámbialo allí.",
+        "notEditable": "Este recordatorio no se puede editar: ya está cerrado o no tienes permiso.",
+        "back": "Volver a los recordatorios",
+        "error": {
+          "title": "Escribe un título",
+          "date": "Elige una fecha",
+          "time": "Elige una hora",
+          "every": "La repetición tiene que ser un número entero de 1 a {max}",
+          "until": "La fecha final no puede ser anterior a la del recordatorio",
+          "leads": "Elige como mucho {max} avisos"
+        }
+      },
+      "upcoming": {
+        "empty": "Nada vencido ni en los próximos 14 días",
+        "open": "Ver todos los recordatorios"
+      }
     },
     "dashboard": {
       "widgetError": "No se ha podido cargar",
@@ -713,13 +877,15 @@
     "RESET_LINK_INVALID": "El enlace no es válido o ha caducado. Pide uno nuevo a quien administra el servidor",
     "PAIRING_CODE_INVALID": "El código no es válido o ha caducado. Genera otro",
     "API_KEY_LIMIT": "Has alcanzado el máximo de claves de API. Revoca alguna para crear otra",
-    "unknown": "Ha ocurrido un error inesperado",
     "PASSWORD_NOT_SET": "Tu cuenta no tiene contraseña. Pide a quien administra el servidor un enlace para fijar una",
     "TWO_FACTOR_ALREADY_ENABLED": "La verificación en dos pasos ya está activa",
     "TWO_FACTOR_NOT_STARTED": "La activación ha caducado. Empieza de nuevo",
     "TWO_FACTOR_NOT_ENABLED": "La verificación en dos pasos no está activa",
     "TWO_FACTOR_CODE_INVALID": "El código no es correcto o ya se ha usado",
     "SSO_NOT_LINKED": "Tu cuenta no está vinculada",
-    "SSO_UNAVAILABLE": "El proveedor de inicio de sesión no responde. Entra con tu contraseña o prueba más tarde"
+    "SSO_UNAVAILABLE": "El proveedor de inicio de sesión no responde. Entra con tu contraseña o prueba más tarde",
+    "REMINDER_NOT_PENDING": "Este recordatorio ya está hecho u omitido",
+    "REMINDER_NOT_MANUAL": "Este recordatorio se cambia desde su módulo",
+    "unknown": "Ha ocurrido un error inesperado"
   }
 }
