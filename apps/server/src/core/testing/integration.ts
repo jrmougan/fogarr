@@ -136,6 +136,15 @@ export async function withTriggersDisabled(
     });
 }
 
+/**
+ * Quita el guardián de la sincronización (`./sync-guard`) de unas tablas, en la base de datos recién
+ * creada de ESTE fichero: para quien las escribe sin pasar por su módulo y sin dispositivos que
+ * sincronizar (el importador en una instancia nueva, un proveedor de mentira).
+ */
+export async function withoutSyncGuard(tables: readonly string[]): Promise<void> {
+  for (const table of tables) await sql`ALTER TABLE ${sql.id(table)} DISABLE TRIGGER USER`.execute(getRootDb());
+}
+
 export interface FreshDatabase {
   url: string;
   /** Cierra el pool del proceso, borra la base de datos y restaura `DATABASE_URL`. */

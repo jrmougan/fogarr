@@ -21,7 +21,7 @@ import { defaultEnabledModules } from "@fogarr/core/kernel";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { loadEnv } from "@/core/config";
 import { getRootDb } from "@/core/db/root";
-import { integrationDatabaseAvailable, integrationDb, useFreshDatabase, type FreshDatabase } from "@/core/testing/integration";
+import { integrationDatabaseAvailable, integrationDb, useFreshDatabase, withoutSyncGuard, type FreshDatabase } from "@/core/testing/integration";
 import { registry } from "@/modules/registry";
 import { createApp } from "../../src/app";
 import { bootstrap, type Bootstrapped } from "../../src/bootstrap";
@@ -143,6 +143,8 @@ describe.skipIf(!mysqlAvailable())("import-killbill: MySQL de killbill → Postg
 
     // fogarr: base de datos vacía y migrada, semillas de sistema y aplicación en memoria.
     database = await useFreshDatabase("fogarr_kbimport");
+    // La importación no anota cambios (07, 8.3): sin dispositivos emparejados, empiezan por una instantánea.
+    await withoutSyncGuard(["lists_list", "lists_item"]);
     for (const manifest of registry.manifests) if (manifest.seed) await (await manifest.seed())({ db: getRootDb() });
     deps = await bootstrap(
       registry,
