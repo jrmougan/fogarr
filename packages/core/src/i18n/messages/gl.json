@@ -34,6 +34,15 @@
         "title": "Novo membro",
         "body": "{name} uniuse ao fogar"
       },
+      "exportReady": {
+        "title": "A túa exportación está lista",
+        "body": "Xa a podes descargar. Caduca aos 7 días",
+        "incomplete": "Xa a podes descargar, pero está incompleta: falta algún módulo. Caduca aos 7 días"
+      },
+      "exportFailed": {
+        "title": "Non se puido preparar a túa exportación",
+        "body": "Podes volver pedila desde os axustes do fogar"
+      },
       "push": {
         "coreTitle": "Fogar",
         "reminderTitle": "Recordatorio",

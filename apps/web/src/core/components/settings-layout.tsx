@@ -43,6 +43,13 @@ export function SettingsLayout({ household, children }: { household: HouseholdVi
               </Link>
             </li>
           ) : null}
+          {can(household, "core.household.export") ? (
+            <li>
+              <Link to="/h/$householdId/settings/export" params={params} className={tabClass}>
+                {t("core.settings.export")}
+              </Link>
+            </li>
+          ) : null}
           <li>
             <Link to="/h/$householdId/settings/danger" params={params} className={tabClass}>
               {t("core.settings.danger")}

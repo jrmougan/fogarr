@@ -1,0 +1,65 @@
+# Formato de la exportación de un hogar
+
+El ZIP que descarga un `OWNER` en **Ajustes → Exportación** (RF-NUC-134). Es un formato
+versionado: hoy, versión 1. Nada lo importa todavía (RF-NUC-136).
+
+```
+manifest.json          qué lleva el ZIP (se escribe el último)
+core.json              hogar, miembros, módulos, recordatorios, costes, actividad y adjuntos
+<moduleId>.json        uno por módulo, también los desactivados
+attachments/<id>.<ext> los ficheros, tal como los guarda fogarr (.webp o .pdf)
+```
+
+## Reglas comunes
+
+- JSON en UTF-8. Los importes, en **céntimos enteros** (`…Cents`); las fechas civiles,
+  `"YYYY-MM-DD"`; los instantes, ISO 8601 en UTC; los `NUMERIC` (cantidades), cadenas exactas.
+- Cada colección es una lista de filas con los nombres de columna de la base de datos. Las
+  relaciones van por identificador (`expenseId`, `listId`, `memberId`…), sin anidar.
+- Todos los JSON son del **mismo instante** (una transacción `REPEATABLE READ`). Los ficheros se
+  copian después.
+- Los nombres dentro del ZIP los compone el servidor: minúsculas, cifras, `_`, `-` y `.`. El
+  nombre que puso quien subió un fichero está en `core.json` (`originalName`), como dato.
+
+## `manifest.json`
+
+| Campo | Contenido |
+|---|---|
+| `format`, `formatVersion` | `"fogarr-household-export"` y la versión del formato del ZIP |
+| `fogarrVersion`, `createdAt`, `exportId` | Con qué versión, cuándo y en qué petición se generó |
+| `household`, `requestedByMemberId` | El hogar (`id`, `name`) y quién la pidió |
+| `core`, `modules` | Fichero y `formatVersion` de cada parte |
+| `missingModules` | Módulos que **no** se pudieron leer: el ZIP está incompleto |
+| `attachments` | `count`, `bytes` y `missing`: adjuntos con ficha en `core.json` cuyo fichero no estaba en el disco |
+
+## `core.json`
+
+`household` (objeto) y las colecciones `members`, `modules` (con sus ajustes), `memberModuleAccess`,
+`reminders`, `reminderAssignees`, `costs`, `activity` y `attachments`. Cada adjunto lleva su `path`
+en el ZIP y en `references` las entidades a las que está enlazado.
+
+- **Recordatorios:** cada ocurrencia es una fila; las de una misma serie comparten `seriesId` y
+  `anchorDate`. Uno creado por un módulo no lleva `title`, sino `titleKey` y `titleParams`.
+- **Costes:** `source…` es la entidad que lo originó y `subject…`, a la que se imputa. Con `status`
+  `LINKED`, `providerRefId` es el `id` de su gasto en `expenses.json`, que lleva el mismo origen en
+  `originModule`, `originType` y `originId`.
+
+## `<moduleId>.json`
+
+`module`, `formatVersion` y las colecciones del módulo. Qué tablas y columnas salen, y por qué no
+salen las demás, está declarado en `apps/server/src/modules/<id>/server/export.ts`.
+
+## Qué no sale
+
+- Las listas privadas de otras personas, ni sus elementos, ni nada que cuelgue de ellas (adjuntos,
+  recordatorios, costes, actividad). El ZIP no dice que existan.
+- Correos, contraseñas, segundo factor, códigos de recuperación, vínculo SSO, *tokens*, hashes, claves internas y rutas del disco.
+- Lo personal de cada miembro (preferencias, bandeja de avisos), las invitaciones, los feeds de calendario y
+  las tablas internas (cola de eventos, idempotencia, sincronización, peticiones de exportación).
+- De Gastos, las respuestas del lector de tickets y las huellas de la importación de CSV.
+- Los adjuntos borrados y los que no están enlazados a nada.
+
+## Cuándo cambia la versión
+
+Añadir una colección o un campo no la cambia. Quitar, renombrar o cambiar el significado sube la
+`formatVersion` de ese fichero; cambiar la estructura del ZIP, la de `manifest.json`.

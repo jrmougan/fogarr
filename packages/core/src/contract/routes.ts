@@ -39,6 +39,9 @@ import {
   resolvedEntitySchema,
   householdCreateInputSchema,
   householdDetailSchema,
+  householdExportCurrentSchema,
+  householdExportDownloadSchema,
+  householdExportSchema,
   householdModuleSchema,
   householdSetStatusInputSchema,
   householdSummarySchema,
@@ -97,7 +100,7 @@ import {
  * docs/spec/01-nucleo.md, apartado 5: `me.remove`, `households.setType/remove/
  * transferOwnership`, `members.leaveCheck/…ModuleAccess/setPreferences`,
  * `modules.…Settings`, `attachments.link/unlink`, `calendar`,
- * `notificationPreferences`, `search`, `exports`, `sync`, `realtime`.
+ * `notificationPreferences`, `search`, `sync`, `realtime`.
  */
 
 /** El tipo de hogar no admite la operación (RF-NUC-20). */
@@ -124,6 +127,7 @@ const memberParams = householdParams.extend({ memberId: z.string().min(1).max(64
 const inviteParams = householdParams.extend({ inviteId: z.string().min(1).max(64) });
 const moduleParams = householdParams.extend({ moduleId: z.string().min(1).max(64) });
 const attachmentParams = householdParams.extend({ attachmentId: z.string().min(1).max(64) });
+const exportParams = householdParams.extend({ exportId: z.string().min(1).max(64) });
 const notificationParams = householdParams.extend({ notificationId: z.string().min(1).max(64) });
 const reminderParams = householdParams.extend({ reminderId: z.string().min(1).max(64) });
 
@@ -460,6 +464,26 @@ export const coreContract = {
       })
       .input(registerInputSchema)
       .output(registerOutputSchema),
+  },
+  // Exportación del hogar a un ZIP (RF-NUC-134). Vale también con el hogar archivado.
+  exports: {
+    create: base
+      .meta({ module: "core", permission: "core.household.export", since: 30 })
+      .errors({ EXPORT_IN_PROGRESS: { status: 409, message: "Ya se está preparando una exportación de este hogar" } })
+      .route({ method: "POST", path: householdRoute("/exports"), successStatus: 202, summary: "Pide la exportación completa del hogar; se prepara en segundo plano y sustituye a la anterior" })
+      .input(householdParams)
+      .output(householdExportSchema),
+    getCurrent: base
+      .meta({ module: "core", permission: "core.household.export", since: 30 })
+      .route({ method: "GET", path: householdRoute("/exports/current"), summary: "La última exportación pedida, o null" })
+      .input(householdParams)
+      .output(householdExportCurrentSchema),
+    // Solo quien la pidió (lleva sus listas privadas): para los demás, 404.
+    download: base
+      .meta({ module: "core", permission: "core.household.export", since: 30 })
+      .route({ method: "GET", path: householdRoute("/exports/{exportId}/download"), outputStructure: "detailed", summary: "El ZIP de una exportación lista y sin caducar" })
+      .input(exportParams)
+      .output(householdExportDownloadSchema),
   },
   modules: {
     list: base

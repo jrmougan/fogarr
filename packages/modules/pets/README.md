@@ -30,7 +30,7 @@ El orden de trabajo es siempre: dominio con tests → esquemas y contrato → se
 1. Completar el descriptor (entidades, eventos, navegación secundaria, ajustes) según los apartados 5.4, 6, 7 y 9 de la especificación.
 2. Reglas puras de pautas preventivas y medicación en `src/domain/` con sus tests.
 3. Completar el esquema: peso, pautas, vacunas, desparasitaciones, medicación, visitas, contactos, documentos, seguros, suministros y rutinas. Cada bloque de tablas es una migración nueva: crear `apps/server/migrations/pets/NNNN_<descripcion>.sql` (SQL plano, con sus `CHECK`, índices y claves ajenas compuestas `(householdId, <id>)`), aplicarla con `pnpm db:migrate`, regenerar los tipos con `pnpm db:types`, clasificar cada tabla en `apps/server/src/core/db/tables.ts` y declararla en `tables` del manifiesto de servidor.
-4. Servicios con recordatorios, adjuntos y costes del núcleo; proveedores de calendario, búsqueda y exportación.
+4. Servicios con recordatorios, adjuntos y costes del núcleo; proveedores de calendario y búsqueda. Cada tabla nueva se añade a `server/export.ts` (`providers.export`), que ya existe.
 5. Pantallas web y de la aplicación, y los widgets `pets.today` y `pets.upcoming`.
 
 Un módulo no se da por terminado solo con la web: contrato + servidor + web + pantallas de la aplicación marcadas `web + app` + textos en `es`.

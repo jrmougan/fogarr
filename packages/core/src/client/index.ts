@@ -18,6 +18,14 @@ export { useCostField, useCosts, useExpenseOffer, useInvalidateCosts, useLinkCos
 export { isLinkableCost, type CostFieldOutput, type CostFieldProblem, type CostFieldValues } from "../lib/cost-field";
 export { useCreatePairing, useDevices, useRemoveDevice, useTestPush } from "./use-devices";
 export { useResolvedEntities } from "./use-entities";
+export {
+  exportPollInterval,
+  HOUSEHOLD_EXPORT_POLL_MS,
+  householdExportPath,
+  isExportInProgress,
+  useHouseholdExport,
+  useRequestHouseholdExport,
+} from "./use-household-export";
 export { NOTIFICATION_POLL_MS, useMarkNotificationsRead, useNotifications, useUnreadNotificationCount } from "./use-notifications";
 export {
   useCompleteReminder,

@@ -15,6 +15,14 @@ Sincronización por revisión de hogar (RF-NUC-161; `docs/cambios/2026-12-20-sin
 - Instantánea completa (`reset: true`), sin `since` o si el registro ya no lo cubre (90 días, copia restaurada): se continúa con `nextCursor`; `revision` vale como `since` al recibir la última página, y entonces sobra de la réplica lo que la instantánea no haya traído.
 - `data` en el ámbito `lists`: `list`, una lista sin `itemCount`, `checkedCount`, `myPendingCount` ni `pendingAssigneeIds`; `listItem`, el elemento de siempre (`LISTS_SYNC_SCHEMAS` en `@fogarr/module-lists/domain/types`). Un cliente ignora los tipos que no conoce.
 
+## Revisión 30 (sin publicar)
+
+Exportación del hogar a un ZIP (RF-NUC-134; `docs/cambios/2026-12-20-exportacion-por-hogar.md`). Las tres rutas exigen `core.household.export` (`OWNER`) y valen también con el hogar archivado.
+
+- Nuevo `core.exports.create` — `POST H/exports`: pide la exportación y responde 202 con su estado (`HouseholdExport`: `id`, `status`, `failureCode`, `requestedBy`, `canDownload`, `missingModules`, `sizeBytes`, `createdAt`, `readyAt`, `expiresAt`). Sustituye a la anterior, cuyo fichero se borra. Con otra en preparación, 409 `EXPORT_IN_PROGRESS`; más de 5 por hogar y hora, 429 con `Retry-After`. No es `offline`.
+- Nuevo `core.exports.getCurrent` — `GET H/exports/current`: `{ export }`, la última pedida o `null`. `status` es un enumerado abierto: `PENDING`, `RUNNING`, `READY`, `FAILED`, `EXPIRED`.
+- Nuevo `core.exports.download` — `GET H/exports/{exportId}/download`: el ZIP (`application/zip`, siempre como descarga y sin caché). Solo para quien la pidió y mientras siga siendo `OWNER`; para cualquier otra persona, caducada o sin terminar, 404.
+
 ## Revisión 29 (sin publicar)
 
 Costes de los módulos y «gasto asociado» (RF-NUC-125 a RF-NUC-129, RF-GAS-57; `docs/cambios/2026-12-20-costes-y-gasto-asociado.md`).

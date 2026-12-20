@@ -13,7 +13,8 @@ const manifest: ServerModuleManifest = {
     pet: () => import("./server/resolvers").then((m) => m.resolvePets),
     vetVisit: () => import("./server/resolvers").then((m) => m.resolveNothingYet),
   },
-  // TODO(pets): `consumes`, `jobs`, `providers` (calendar, search, mcp, export) y `lifecycle`
+  providers: { export: () => import("./server/export").then((m) => m.petsExporter) },
+  // TODO(pets): `consumes`, `jobs`, `providers` (calendar, search, mcp) y `lifecycle`
   // de docs/spec/04-mascotas.md, apartado 5.4.
 };
 

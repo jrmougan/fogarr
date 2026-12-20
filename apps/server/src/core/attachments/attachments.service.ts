@@ -79,7 +79,7 @@ const IMAGE_TYPE = "image/webp" satisfies AttachmentStoredType;
 const PDF_TYPE = "application/pdf" satisfies AttachmentStoredType;
 
 /** El tipo almacenado solo puede ser uno de los dos; cualquier otra cosa en la fila es un error. */
-function storedTypeOf(row: Pick<AttachmentRow, "mimeType">): AttachmentStoredType {
+export function storedTypeOf(row: Pick<AttachmentRow, "mimeType">): AttachmentStoredType {
   if (row.mimeType === IMAGE_TYPE || row.mimeType === PDF_TYPE) return row.mimeType;
   throw new Error("Adjunto con un tipo almacenado que no está en la lista cerrada");
 }

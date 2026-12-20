@@ -46,6 +46,7 @@ export const TABLE_SCOPES = {
   core_member: "tenant",
   core_household_invite: "tenant",
   core_household_module: "tenant",
+  core_household_export: "tenant",
   core_member_module_access: "tenant",
   core_attachment: "tenant",
   core_attachment_link: "tenant",
