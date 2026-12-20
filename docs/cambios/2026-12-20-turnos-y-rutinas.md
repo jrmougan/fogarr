@@ -1,6 +1,6 @@
 # Turnos y recordatorios de rutina
 
-- **Estado:** propuesto
+- **Estado:** aplicado (PR #81)
 
 ## Por qué
 
