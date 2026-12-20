@@ -1,6 +1,6 @@
 # Aviso al titular por códigos de segundo factor fallidos
 
-- **Estado:** propuesto
+- **Estado:** aplicado (PR #79)
 
 ## Por qué
 
@@ -10,7 +10,8 @@ en su bandeja y recomendarle que cambie la contraseña.
 
 ## RF afectados
 
-- `RF-NUC-15`: se amplía con el aviso. El texto para `docs/spec` va en el PR: lo edita otro cambio en curso.
+- `RF-NUC-15`: el aviso, que la especificación dejaba sin cifras, se precisa en `docs/spec/01-nucleo.md`.
+- `RF-NUC-90`: el enlace de un aviso de la cuenta es una ruta `/account/…`.
 - `RF-NUC-91`: este aviso viaja siempre con el texto genérico, también con `FOGARR_PUSH_CONTENT=full`.
 
 ## Alcance
@@ -62,7 +63,7 @@ en su bandeja y recomendarle que cambie la contraseña.
 - [x] Limpieza
 - [x] Pruebas de integración y e2e
 - [x] Revisión de seguridad independiente
-- [ ] Texto en `docs/spec/01-nucleo.md`
+- [x] Texto en `docs/spec/01-nucleo.md` (RF-NUC-15, RF-NUC-90, RF-NUC-91 c, `core_security_event` y la limpieza)
 
 ## Verificación
 
