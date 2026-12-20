@@ -6,11 +6,20 @@ Dentro de `/api/v1` solo se admiten cambios aditivos (`docs/arquitectura/05-clie
 
 Cola de escrituras de la aplicación (`docs/cambios/2026-12-10-app-adjuntos-y-cola.md`). El contrato no cambia: `createApiClient` acepta un contexto por llamada (`ApiCallContext { idempotencyKey? }`) que envía `Idempotency-Key` solo en esa petición; exporta `IDEMPOTENCY_KEY_HEADER`, `IDEMPOTENT_REPLAYED_HEADER` e `isOfflineProcedure(path)`. Sin contexto, el cliente se comporta igual que antes.
 
-## Revisión 33 (sin publicar)
+## Revisión 34 (sin publicar)
 
 Agenda del hogar (RF-NUC-100 a RF-NUC-104; `docs/cambios/2026-12-20-agenda-del-hogar.md`). Exige `core.calendar.read` (desde `LIMITED`).
 
-- Nuevo `core.calendar.list` — `GET H/calendar?from&to&modules&member&includeOverdue`: `{ items, errors, truncated }`. Recordatorios pendientes y elementos de los `providers.calendar` de los módulos activos y accesibles, fusionados y ordenados; cada elemento (`CalendarEntry`) con `id` estable, `source` (`reminder` o `module`, enumerado abierto), `moduleId`, `kind`, `title` traducido, `date`, `allDay`, `startsAt`, `endsAt`, `icon`, `memberIds`, `ref`, `path`, `overdue`, `amount` y, si es un recordatorio, `reminder`. `from` y `to` (días incluidos) son obligatorios y abarcan como mucho 366 días (si no, 422). `modules`: lista de fuentes (`core` y los módulos); `member`: «solo lo mío», SOLO lo asignado a ese miembro (lo que no tiene a nadie asignado no sale). `errors: [{ moduleId, code }]` (`TIMEOUT`, `FAILED`): proveedores que fallaron o tardaron más de 2 s. Como mucho 2000 elementos (`truncated`).
+- Nuevo `core.calendar.list` — `GET H/calendar?from&to&modules&member&includeOverdue`: `{ items, errors, truncated }`. Recordatorios pendientes y elementos de los `providers.calendar` de los módulos activos y accesibles, fusionados y ordenados; cada elemento (`CalendarEntry`) con `id` estable, `source` (`reminder` o `module`, enumerado abierto), `moduleId`, `kind`, `title` traducido, `date`, `allDay`, `startsAt`, `endsAt`, `icon`, `memberIds`, `ref`, `path`, `overdue`, `amount` y, si es un recordatorio, `reminder`. `from` y `to` (días incluidos) son obligatorios y abarcan como mucho 366 días (si no, 422). `modules`: lista de fuentes (`core` y los módulos); `member`: «solo lo mío», SOLO lo asignado a ese miembro (lo que no tiene a nadie asignado no sale). `errors: [{ moduleId, code }]` (`TIMEOUT`, `FAILED`): proveedores que fallaron o tardaron más de 2 s. Como mucho 2000 elementos (`truncated`). De los recordatorios, solo los pendientes con `showInCalendar`: las tomas `UNCONFIRMED` no salen (las da `reminders.list?status=UNCONFIRMED`); uno por turnos lleva su `reminder.rotation` y su asignado es el del turno.
+
+## Revisión 33 (sin publicar)
+
+Turnos y recordatorios de rutina (RF-NUC-168, RF-NUC-169; `docs/cambios/2026-12-20-turnos-y-rutinas.md`). Sin rutas nuevas; todo es aditivo.
+
+- `Reminder` gana `rotation` (`{ id, mode, memberIds, anchorDate, currentMemberId, nextMemberId } | null`), `missedPolicy` (`KEEP`, `SKIP`, `CONFIRM`; enumerado abierto), `showInCalendar`, `overdueNotifyMinutes` y `canComplete`; `recurrence` gana `weekdays` (1 = lunes … 7 = domingo). `status` puede valer `UNCONFIRMED` (toma sin confirmar).
+- `reminders.create` y `reminders.update` admiten `rotation` (`{ mode, memberIds, anchorDate? }`, solo si se repite; `null` en `update` lo quita), `missedPolicy` (`KEEP` o `SKIP`; `CONFIRM` solo lo declaran los módulos), `showInCalendar`, `overdueNotifyMinutes` (solo con `dueAt`) y `recurrence.weekdays` (solo con `unit: "WEEK"`). Errores nuevos: 422 en las combinaciones no válidas.
+- `reminders.list` admite `status=UNCONFIRMED` (de la más antigua a la más reciente) e `inCalendar=true` (solo los que salen en el calendario).
+- `reminders.complete` y `reminders.skip` cierran también una ocurrencia sin confirmar (sin crear otra); `reminders.snooze` sobre ella responde 409 `REMINDER_NOT_PENDING`. Completar, omitir o posponer una rutina o toma de un módulo exige escritura en él: con acceso `READ`, 403.
 
 ## Revisión 32 (sin publicar)
 

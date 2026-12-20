@@ -15,7 +15,7 @@ import { instantFromDb, type TenantDb } from "@/core/db";
 import { emit } from "@/core/events";
 import type { HouseholdContext } from "@/core/kernel";
 import { requirePermission, requireWritable } from "@/core/permissions";
-import { unassignMember } from "@/core/reminders";
+import { leaveRotations, unassignMember } from "@/core/reminders";
 import { inHouseholdTransaction } from "./household-row";
 
 // Miembros de un hogar (docs/spec/01-nucleo.md, apartado 3.4). Todo se lee y se escribe con
@@ -224,6 +224,8 @@ export async function removeMember(
     if (target.userId !== null) await revokeHouseholdApiKeys(tx.global, { userId: target.userId, householdId: ctx.householdId }, { now: ctx.now, ip: null });
     // Deja de estar asignado a los recordatorios pendientes.
     await unassignMember(tx.db, target.id);
+    // Sale de los turnos (RF-NUC-168 g); si alguno se queda sin nadie, avisa a OWNER y ADMIN.
+    await leaveRotations(tx.db, target.id, { now: ctx.now, actorMemberId: ctx.member.id });
     // TODO(core/households): los efectos que dependen de piezas sin construir (RF-NUC-39):
     // borrar sus preferencias.
     return { id: target.id, status, anonymized };

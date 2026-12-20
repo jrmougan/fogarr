@@ -52,6 +52,8 @@ export const TABLE_SCOPES = {
   core_attachment_link: "tenant",
   core_reminder: "tenant",
   core_reminder_assignee: "tenant",
+  core_rotation: "tenant",
+  core_rotation_member: "tenant",
   core_notification: "tenant",
   core_notification_preference: "tenant",
   core_activity: "tenant",

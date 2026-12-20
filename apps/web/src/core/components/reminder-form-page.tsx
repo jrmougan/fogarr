@@ -7,14 +7,16 @@ import {
   REMINDER_ANCHORS,
   REMINDER_MAX_EVERY,
   REMINDER_MAX_LEAD_TIMES,
+  REMINDER_MAX_OVERDUE_MINUTES,
   REMINDER_NOTES_MAX_LENGTH,
   REMINDER_TITLE_MAX_LENGTH,
   REMINDER_UNITS,
 } from "@fogarr/core/kernel";
 import { todayIn } from "@fogarr/core/lib/dates";
+import { ROTATION_MODES } from "@fogarr/core/lib/rotation";
 import { errorStatus, errorText } from "@/core/api";
 import type { HouseholdView } from "@/core/household";
-import { Button, Card, CheckboxField, SelectField, TextField } from "@/ui";
+import { Button, Card, CheckboxField, Icon, SelectField, TextField } from "@/ui";
 import {
   draftLeadTimes,
   draftToCreateInput,
@@ -24,6 +26,8 @@ import {
   newReminderDraft,
   reminderDraftError,
   reminderToDraft,
+  rotationAnchorOf,
+  WEEKDAYS,
   type ReminderDraft,
   type ReminderDraftError,
 } from "./reminder-draft";
@@ -89,6 +93,107 @@ export function ReminderEditPage({ household, reminderId, onDone }: { household:
 
 const toggled = <T,>(values: readonly T[], value: T, on: boolean): T[] => (on ? [...values, value] : values.filter((item) => item !== value));
 
+/** `values` con el elemento de `index` movido una posición (`-1` arriba, `1` abajo). */
+function moved<T>(values: readonly T[], index: number, step: -1 | 1): T[] {
+  const target = index + step;
+  if (target < 0 || target >= values.length) return [...values];
+  const copy = [...values];
+  [copy[index], copy[target]] = [copy[target] as T, copy[index] as T];
+  return copy;
+}
+
+const ERROR_LIMITS: Partial<Record<ReminderDraftError, number>> = { every: REMINDER_MAX_EVERY, leads: REMINDER_MAX_LEAD_TIMES, overdue: REMINDER_MAX_OVERDUE_MINUTES };
+
+interface Person {
+  id: string;
+  displayName: string;
+  status: string;
+  hasAccount: boolean;
+}
+
+/**
+ * Turno (RF-NUC-168 a y h): modo, miembros en orden (añadir, quitar, subir y bajar; sin repetir)
+ * y, en «Por día» y «Por semana», la fecha desde la que se cuenta.
+ */
+function RotationFields({ draft, people, set }: { draft: ReminderDraft; people: readonly Person[]; set(patch: Partial<ReminderDraft>): void }) {
+  const t = useTranslations();
+  const listId = useId();
+  const { rotationMemberIds: chosen, rotationMode: mode } = draft;
+  const nameOf = (memberId: string) => people.find((person) => person.id === memberId)?.displayName ?? t("core.reminders.formerMember");
+  const addable = people.filter((person) => person.status === "ACTIVE" && !chosen.includes(person.id));
+  return (
+    <div className="flex flex-col gap-3" data-testid="reminder-rotation">
+      <SelectField
+        label={t("core.reminders.form.rotationMode")}
+        hint={t(`core.reminders.form.rotationMode${mode}Hint`)}
+        value={mode}
+        options={ROTATION_MODES.map((value) => ({ value, label: t(`core.reminders.form.rotationMode${value}`) }))}
+        onChange={(event) => set({ rotationMode: ROTATION_MODES.find((value) => value === event.target.value) ?? "OCCURRENCE" })}
+      />
+      {mode === "OCCURRENCE" ? null : (
+        <TextField
+          label={t("core.reminders.form.rotationAnchor")}
+          hint={t("core.reminders.form.rotationAnchorHint")}
+          type="date"
+          value={rotationAnchorOf(draft)}
+          required
+          onChange={(event) => set({ rotationAnchor: event.target.value })}
+        />
+      )}
+      <div className="flex flex-col gap-2">
+        <p id={listId} className="text-sm font-medium">
+          {t("core.reminders.form.rotationOrder")}
+        </p>
+        {chosen.length === 0 ? <p className="text-sm text-muted">{t("core.reminders.form.rotationEmpty")}</p> : null}
+        <ol aria-labelledby={listId} className="flex flex-col gap-2" data-testid="reminder-rotation-members">
+          {chosen.map((memberId, index) => {
+            const name = nameOf(memberId);
+            return (
+              <li key={memberId} className="flex items-center gap-2 rounded-card border border-border p-2" data-member={name}>
+                <span className="min-w-0 flex-1 text-sm">{t("core.reminders.form.rotationPosition", { position: index + 1, name })}</span>
+                <Button variant="ghost" disabled={index === 0} onClick={() => set({ rotationMemberIds: moved(chosen, index, -1) })} aria-label={t("core.reminders.form.rotationUp", { name })} title={t("core.reminders.form.rotationUp", { name })}>
+                  <Icon name="ArrowUp" />
+                </Button>
+                <Button
+                  variant="ghost"
+                  disabled={index === chosen.length - 1}
+                  onClick={() => set({ rotationMemberIds: moved(chosen, index, 1) })}
+                  aria-label={t("core.reminders.form.rotationDown", { name })}
+                  title={t("core.reminders.form.rotationDown", { name })}
+                >
+                  <Icon name="ArrowDown" />
+                </Button>
+                <Button
+                  variant="ghost"
+                  onClick={() => set({ rotationMemberIds: chosen.filter((item) => item !== memberId) })}
+                  aria-label={t("core.reminders.form.rotationRemove", { name })}
+                  title={t("core.reminders.form.rotationRemove", { name })}
+                >
+                  <Icon name="X" />
+                </Button>
+              </li>
+            );
+          })}
+        </ol>
+        {addable.length > 0 ? (
+          <SelectField
+            label={t("core.reminders.form.rotationAdd")}
+            value=""
+            options={[
+              { value: "", label: t("core.reminders.form.rotationAddPlaceholder") },
+              ...addable.map((person) => ({ value: person.id, label: person.hasAccount ? person.displayName : t("core.reminders.form.rotationNoAccount", { name: person.displayName }) })),
+            ]}
+            onChange={(event) => {
+              const memberId = event.target.value;
+              if (memberId && !chosen.includes(memberId)) set({ rotationMemberIds: [...chosen, memberId] });
+            }}
+          />
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
 function ReminderForm({ household, reminder, onDone }: { household: HouseholdView; reminder?: Reminder; onDone(): void }) {
   const t = useTranslations();
   const create = useCreateReminder();
@@ -107,8 +212,10 @@ function ReminderForm({ household, reminder, onDone }: { household: HouseholdVie
 
   const mutation = reminder ? update : create;
   const { unit, anchor } = draft;
+  const repeats = unit !== "";
+  const byTurns = repeats && draft.assignMode === "rotation";
   const leads = draftLeadTimes(draft);
-  const inactiveKept = (memberId: string) => original.assigneeMemberIds.includes(memberId);
+  const inactiveKept = (memberId: string) => original.assigneeMemberIds.includes(memberId) || original.rotationMemberIds.includes(memberId);
   const people = (members.data?.items ?? []).filter((member) => member.status === "ACTIVE" || inactiveKept(member.id));
 
   function submit(event: FormEvent<HTMLFormElement>): void {
@@ -170,9 +277,59 @@ function ReminderForm({ household, reminder, onDone }: { household: HouseholdVie
               options={REMINDER_ANCHORS.map((value) => ({ value, label: t(`core.reminders.form.anchor${value}`) }))}
               onChange={(event) => set({ anchor: event.target.value === "COMPLETION" ? "COMPLETION" : "DUE" })}
             />
+            {unit === "WEEK" ? (
+              <fieldset className="flex flex-col gap-2" data-testid="reminder-weekdays">
+                <legend className="mb-2 text-sm font-medium">{t("core.reminders.form.weekdays")}</legend>
+                <p className="text-sm text-muted">{t("core.reminders.form.weekdaysHint")}</p>
+                <div className="flex flex-wrap gap-2">
+                  {WEEKDAYS.map((day) => (
+                    <CheckboxField
+                      key={day}
+                      label={t(`core.reminders.form.weekdayShort.${day}`)}
+                      aria-label={t(`core.reminders.form.weekday.${day}`)}
+                      checked={draft.weekdays.includes(day)}
+                      onChange={(event) => set({ weekdays: toggled(draft.weekdays, day, event.target.checked) })}
+                    />
+                  ))}
+                </div>
+              </fieldset>
+            ) : null}
             <TextField label={t("core.reminders.form.until")} type="date" min={draft.date} value={draft.until} onChange={(event) => set({ until: event.target.value })} />
           </>
         )}
+      </Card>
+      <Card>
+        <fieldset className="flex flex-col gap-3" data-testid="reminder-routine">
+          <legend className="mb-2 text-sm font-medium">{t("core.reminders.form.routine")}</legend>
+          {repeats ? (
+            <SelectField
+              label={t("core.reminders.form.missed")}
+              hint={t(`core.reminders.form.missed${draft.missedPolicy}Hint`)}
+              value={draft.missedPolicy}
+              options={(["KEEP", "SKIP"] as const).map((value) => ({ value, label: t(`core.reminders.form.missed${value}`) }))}
+              onChange={(event) => set({ missedPolicy: event.target.value === "SKIP" ? "SKIP" : "KEEP" })}
+            />
+          ) : null}
+          <CheckboxField
+            label={t("core.reminders.form.showInCalendar")}
+            description={t("core.reminders.form.showInCalendarHint")}
+            checked={draft.showInCalendar}
+            onChange={(event) => set({ showInCalendar: event.target.checked })}
+          />
+          {draft.allDay ? null : (
+            <TextField
+              label={t("core.reminders.form.overdue")}
+              hint={t("core.reminders.form.overdueHint")}
+              type="number"
+              inputMode="numeric"
+              min={1}
+              max={REMINDER_MAX_OVERDUE_MINUTES}
+              step={1}
+              value={draft.overdueMinutes}
+              onChange={(event) => set({ overdueMinutes: event.target.value })}
+            />
+          )}
+        </fieldset>
       </Card>
       <Card>
         <fieldset className="flex flex-col gap-2" data-testid="reminder-leads">
@@ -194,9 +351,18 @@ function ReminderForm({ household, reminder, onDone }: { household: HouseholdVie
         </fieldset>
       </Card>
       <Card>
+        {repeats ? (
+          <SelectField
+            label={t("core.reminders.form.assign.label")}
+            value={draft.assignMode}
+            options={(["fixed", "rotation"] as const).map((value) => ({ value, label: t(`core.reminders.form.assign.${value}`) }))}
+            onChange={(event) => set({ assignMode: event.target.value === "rotation" ? "rotation" : "fixed" })}
+            data-testid="reminder-assign-mode"
+          />
+        ) : null}
         <fieldset className="flex flex-col gap-2" data-testid="reminder-assignees">
-          <legend className="mb-2 text-sm font-medium">{t("core.reminders.form.assignees")}</legend>
-          <p className="text-sm text-muted">{t("core.reminders.form.assigneesHint")}</p>
+          <legend className="mb-2 text-sm font-medium">{t(byTurns ? "core.reminders.form.rotation" : "core.reminders.form.assignees")}</legend>
+          {byTurns ? null : <p className="text-sm text-muted">{t("core.reminders.form.assigneesHint")}</p>}
           {members.isPending ? <p className="text-sm text-muted">{t("common.loading")}</p> : null}
           {members.isError ? (
             <>
@@ -208,7 +374,8 @@ function ReminderForm({ household, reminder, onDone }: { household: HouseholdVie
               </Button>
             </>
           ) : null}
-          {people.map((member) => {
+          {byTurns && members.isSuccess ? <RotationFields draft={draft} people={people} set={set} /> : null}
+          {byTurns ? null : people.map((member) => {
             const note = member.status !== "ACTIVE" ? "notActive" : member.hasAccount ? null : "noAccount";
             return (
               <CheckboxField
@@ -238,7 +405,7 @@ function ReminderForm({ household, reminder, onDone }: { household: HouseholdVie
       {problem || mutation.isError ? (
         <p role="alert" className="text-sm text-danger" data-testid="reminder-form-error">
           {problem
-            ? t(`core.reminders.form.error.${problem}`, { max: problem === "every" ? REMINDER_MAX_EVERY : REMINDER_MAX_LEAD_TIMES })
+            ? t(`core.reminders.form.error.${problem}`, { max: ERROR_LIMITS[problem] ?? 0 })
             : (errorText(mutation.error) ?? t("core.server.unreachable"))}
         </p>
       ) : null}

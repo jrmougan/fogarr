@@ -138,6 +138,8 @@ function fakeServer(initial: { reminders?: Reminder[]; modules?: CalendarEntry[]
     if (request.method === "GET") {
       if (path === "") return Response.json({ id: "h1", name: "Casa", type: "HOME", status: "ACTIVE", currency: "EUR", timezone: "Europe/Madrid", locale: "es", icon: null, permissions: household.permissions, modules: [] });
       if (path === "/members") return Response.json({ items: [member("m1", "Ana"), member("m2", "Bea")], nextCursor: null });
+      // «Próximamente» pide aparte las tomas sin confirmar (RF-NUC-169 k).
+      if (path === "/reminders") return Response.json({ items: [], nextCursor: null });
       if (path === "/calendar") {
         reads.push(url);
         const items = [...pending.map(fromReminder), ...(initial.modules ?? [])].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));

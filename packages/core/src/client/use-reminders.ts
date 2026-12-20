@@ -7,15 +7,19 @@ export type ReminderFilters = Omit<ReminderListInput, "cursor">;
 
 /**
  * Recordatorios del hogar, paginados por cursor (`contract.core.reminders.list`, revisión 27).
- * Sin `status`, los pendientes por vencimiento. El título llega ya traducido.
+ * Sin `status`, los pendientes por vencimiento. El título llega ya traducido. Con
+ * `status: "UNCONFIRMED"` (revisión 31), las tomas sin confirmar, de la más antigua a la más
+ * reciente; con `inCalendar: true`, solo las que salen en «Próximamente». `enabled: false` no
+ * pide nada (p. ej. una sección que no se ve).
  */
-export function useReminders(householdId: string, filters: ReminderFilters = {}) {
+export function useReminders(householdId: string, filters: ReminderFilters = {}, options: { enabled?: boolean } = {}) {
   const api = useCoreApi();
   return useInfiniteQuery(
     api.reminders.list.infiniteOptions({
       input: (cursor: string | undefined) => ({ householdId, ...filters, ...(cursor ? { cursor } : {}) }),
       initialPageParam: undefined,
       getNextPageParam: (page) => page.nextCursor ?? undefined,
+      ...(options.enabled === undefined ? {} : { enabled: options.enabled }),
     }),
   );
 }

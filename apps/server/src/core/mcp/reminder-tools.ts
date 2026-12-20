@@ -21,7 +21,7 @@ export const reminderTools: readonly McpTool[] = [
     access: "read",
     permission: "core.calendar.read",
     input: z.object({
-      status: list.status.describe("PENDING (por defecto), DONE (hechos), SKIPPED (omitidos) o CLOSED (hechos y omitidos, de lo último a lo más antiguo)."),
+      status: list.status.describe("PENDING (por defecto), DONE (hechos), SKIPPED (omitidos), CLOSED (hechos y omitidos, de lo último a lo más antiguo) o UNCONFIRMED (tomas que nadie marcó a su hora, de la más antigua a la más reciente; se cierran con core_complete_reminder)."),
       from: list.from.describe("Que venzan desde esta fecha, incluida (AAAA-MM-DD)."),
       to: list.to.describe("Que venzan hasta esta fecha, incluida (AAAA-MM-DD)."),
       refModule: list.refModule.describe("Solo los de este módulo."),

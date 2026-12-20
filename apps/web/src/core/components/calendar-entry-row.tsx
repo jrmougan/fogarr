@@ -4,7 +4,7 @@ import { formatPlainDate, type PlainDate } from "@fogarr/core/lib/dates";
 import { formatMoney } from "@fogarr/core/lib/money";
 import { Button, Icon } from "@/ui";
 import { sourceOf, type CalendarSourceInfo } from "./calendar-sources";
-import { ReminderTitle } from "./reminder-row";
+import { ReminderTitle, useAssigneeText } from "./reminder-row";
 import type { ReminderActions } from "./use-reminder-actions";
 
 /**
@@ -62,9 +62,11 @@ export function CalendarEntryRow({
   const locale = useLocale();
   const format = useFormatter();
   const sourceName = useSourceName(sources);
+  const assigneeText = useAssigneeText();
   const source = sourceOf(sources, entry.moduleId);
   const { reminder, title } = entry;
-  const pendingReminder = reminder && reminder.status === "PENDING" ? reminder : null;
+  // Una rutina de un módulo con acceso de solo lectura no se marca (`canComplete: false`).
+  const pendingReminder = reminder && reminder.status === "PENDING" && reminder.canComplete !== false ? reminder : null;
   const acts = actions.enabled && pendingReminder !== null;
 
   const when = [
@@ -97,7 +99,8 @@ export function CalendarEntryRow({
             <time dateTime={entry.startsAt ?? entry.date}>{when}</time>
           </p>
           <p className="text-sm text-muted">
-            {entry.memberIds.length > 0 ? t("core.reminders.assignedTo", { names: format.list(entry.memberIds.map(memberName)) }) : t("core.reminders.everyone")}
+            {/* Un recordatorio por turnos dice a quién le toca (RF-NUC-168). */}
+            {reminder ? assigneeText(reminder, memberName) : entry.memberIds.length > 0 ? t("core.reminders.assignedTo", { names: format.list(entry.memberIds.map(memberName)) }) : t("core.reminders.everyone")}
             {entry.amount ? ` · ${formatMoney(entry.amount.cents, entry.amount.currency, locale)}` : null}
           </p>
         </div>

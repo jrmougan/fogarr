@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { useFormatter, useLocale, useTranslations } from "use-intl";
-import { useCalendar, useHousehold } from "@fogarr/core/client";
+import { useCalendar, useHousehold, useReminders } from "@fogarr/core/client";
 import type { CalendarEntry, Reminder } from "@fogarr/core/contract";
 import { addToPlainDate } from "@fogarr/core/lib/dates";
 import type { WidgetProps } from "@/core/household";
@@ -8,6 +8,7 @@ import { Button, Card, Icon } from "@/ui";
 import { formatEntryDay, formatEntryTime, useSourceName } from "./calendar-entry-row";
 import { CORE_CALENDAR_SOURCE } from "./calendar-sources";
 import { ReminderDueText, ReminderSnoozedText, ReminderTitle } from "./reminder-row";
+import { isUnconfirmed, upcomingRows } from "./reminder-view";
 import { useReminderActions } from "./use-reminder-actions";
 import { useToday } from "./use-today";
 import { WidgetError, WidgetLoading } from "./widget-frame";
@@ -17,9 +18,11 @@ export const UPCOMING_WIDGET_REMINDERS = 5;
 const UPCOMING_DAYS = 14;
 
 /**
- * Widget del núcleo «Próximamente» (RF-NUC-64 a): recordatorios vencidos y lo que hay en la
- * agenda los próximos 14 días (recordatorios y elementos de los módulos), con «Hecho» y
- * «Posponer» a mañana en los recordatorios. Los días son los de la zona del hogar.
+ * Widget del núcleo «Próximamente» (RF-NUC-64 a): lo que hay en la agenda (vencidos y próximos
+ * 14 días: recordatorios que salen en el calendario y elementos de los módulos), con «Hecho» y
+ * «Posponer» a mañana en los recordatorios. Antes, las tomas sin confirmar con su número, aunque
+ * no salgan en el calendario, con «Hecho» y «Omitir» (RF-NUC-169 k). Los días son los de la zona
+ * del hogar.
  */
 export function UpcomingWidget({ householdId, title }: WidgetProps) {
   const household = useHousehold(householdId);
@@ -42,30 +45,48 @@ function UpcomingEntries({ householdId, title, timezone, canComplete }: { househ
   const sourceName = useSourceName([CORE_CALENDAR_SOURCE]);
   const today = useToday(timezone);
   const agenda = useCalendar(householdId, { from: today, to: addToPlainDate(today, { days: UPCOMING_DAYS }), includeOverdue: true });
-  const run = useReminderActions({ id: householdId, timezone }, () => void agenda.refetch());
-  if (agenda.isPending) return <WidgetLoading title={title} />;
-  if (agenda.isError) return <WidgetError title={title} onRetry={() => void agenda.refetch()} />;
-  const items = agenda.data.items.slice(0, UPCOMING_WIDGET_REMINDERS);
+  const unconfirmed = useReminders(householdId, { status: "UNCONFIRMED" });
+  const run = useReminderActions({ id: householdId, timezone }, () => {
+    void agenda.refetch();
+    void unconfirmed.refetch();
+  });
+  if (agenda.isPending || unconfirmed.isPending) return <WidgetLoading title={title} />;
+  if (agenda.isError || unconfirmed.isError)
+    return (
+      <WidgetError
+        title={title}
+        onRetry={() => {
+          if (agenda.isError) void agenda.refetch();
+          if (unconfirmed.isError) void unconfirmed.refetch();
+        }}
+      />
+    );
+  const allUnconfirmed = unconfirmed.data.pages.flatMap((page) => page.items);
+  const rows = upcomingRows(allUnconfirmed, agenda.data.items, UPCOMING_WIDGET_REMINDERS);
   const failed = agenda.data.errors.map((error) => sourceName(error.moduleId));
+  const reminderItem = (reminder: Reminder) => <ReminderItem key={reminder.id} reminder={reminder} today={today} timezone={timezone} canComplete={canComplete} run={run} />;
 
   return (
     <Card title={title}>
       {run.feedback}
-      {items.length === 0 ? (
+      {rows.unconfirmed.length > 0 ? (
+        <section className="flex flex-col gap-2" data-testid="upcoming-unconfirmed">
+          <h3 className="text-sm font-semibold text-danger">
+            {t(unconfirmed.hasNextPage ? "core.reminders.group.unconfirmedMore" : "core.reminders.group.unconfirmed", { count: allUnconfirmed.length })}
+          </h3>
+          <ul className="flex flex-col gap-3">{rows.unconfirmed.map(reminderItem)}</ul>
+        </section>
+      ) : null}
+      {rows.unconfirmed.length === 0 && rows.pending.length === 0 ? (
         <p className="text-sm text-muted" data-testid="upcoming-empty">
           {t("core.reminders.upcoming.empty")}
         </p>
-      ) : (
+      ) : null}
+      {rows.pending.length > 0 ? (
         <ul className="flex flex-col gap-3" data-testid="upcoming-list">
-          {items.map((entry) =>
-            entry.reminder ? (
-              <ReminderItem key={entry.id} reminder={entry.reminder} today={today} timezone={timezone} canComplete={canComplete} run={run} />
-            ) : (
-              <ModuleItem key={entry.id} entry={entry} timezone={timezone} sourceName={sourceName} />
-            ),
-          )}
+          {rows.pending.map((entry) => (entry.reminder ? reminderItem(entry.reminder) : <ModuleItem key={entry.id} entry={entry} timezone={timezone} sourceName={sourceName} />))}
         </ul>
-      )}
+      ) : null}
       {failed.length > 0 ? (
         <p className="text-xs text-muted" data-testid="upcoming-partial">
           {t("core.calendar.upcoming.partial", { modules: format.list(failed) })}
@@ -83,6 +104,7 @@ function UpcomingEntries({ householdId, title, timezone, canComplete }: { househ
   );
 }
 
+/** Un recordatorio: «Hecho» y «Posponer» a mañana; una toma sin confirmar, «Hecho» y «Omitir». */
 function ReminderItem({
   reminder,
   today,
@@ -97,8 +119,10 @@ function ReminderItem({
   run: ReturnType<typeof useReminderActions>;
 }) {
   const t = useTranslations();
+  const markable = canComplete && reminder.canComplete !== false;
+  const unconfirmedRow = isUnconfirmed(reminder);
   return (
-    <li className="flex flex-wrap items-center gap-2" data-reminder={reminder.title}>
+    <li className="flex flex-wrap items-center gap-2" data-reminder={reminder.title} data-status={reminder.status}>
       <div className="min-w-0 flex-1 basis-48">
         <p className="text-sm font-medium break-words">
           <ReminderTitle reminder={reminder} />
@@ -106,22 +130,28 @@ function ReminderItem({
         <ReminderDueText reminder={reminder} today={today} timezone={timezone} />
         <ReminderSnoozedText reminder={reminder} timezone={timezone} />
       </div>
-      {canComplete && reminder.status === "PENDING" ? (
+      {markable ? (
         <div className="flex gap-2">
           <Button variant="secondary" onClick={() => run.complete(reminder)} disabled={run.busy} aria-label={t("core.reminders.action.doneOf", { title: reminder.title })} data-testid="upcoming-done">
             <Icon name="Check" />
             {t("core.reminders.action.done")}
           </Button>
-          <Button
-            variant="ghost"
-            onClick={() => run.snoozeTomorrow(reminder)}
-            disabled={run.busy}
-            aria-label={t("core.reminders.action.snoozeTomorrowOf", { title: reminder.title })}
-            title={t("core.reminders.action.snoozeTomorrowOf", { title: reminder.title })}
-            data-testid="upcoming-snooze"
-          >
-            {t("core.reminders.action.snoozeTomorrow")}
-          </Button>
+          {unconfirmedRow ? (
+            <Button variant="ghost" onClick={() => run.skip(reminder)} disabled={run.busy} aria-label={t("core.reminders.action.skipOf", { title: reminder.title })} data-testid="upcoming-skip">
+              {t("core.reminders.action.skip")}
+            </Button>
+          ) : (
+            <Button
+              variant="ghost"
+              onClick={() => run.snoozeTomorrow(reminder)}
+              disabled={run.busy}
+              aria-label={t("core.reminders.action.snoozeTomorrowOf", { title: reminder.title })}
+              title={t("core.reminders.action.snoozeTomorrowOf", { title: reminder.title })}
+              data-testid="upcoming-snooze"
+            >
+              {t("core.reminders.action.snoozeTomorrow")}
+            </Button>
+          )}
         </div>
       ) : null}
     </li>

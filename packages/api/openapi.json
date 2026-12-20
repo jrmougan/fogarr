@@ -1,7 +1,7 @@
 {
   "info": {
     "title": "fogarr API",
-    "version": "1.33",
+    "version": "1.34",
     "description": "API REST de fogarr. Dentro de /api/v1 solo hay cambios aditivos; `x-api-revision` es la revisión del contrato.",
     "license": {
       "name": "AGPL-3.0-or-later"
@@ -42149,9 +42149,30 @@
                 "PENDING",
                 "DONE",
                 "SKIPPED",
-                "CLOSED"
+                "CLOSED",
+                "UNCONFIRMED"
               ],
               "type": "string"
+            },
+            "allowEmptyValue": true,
+            "allowReserved": true
+          },
+          {
+            "name": "inCalendar",
+            "in": "query",
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "enum": [
+                    "true",
+                    "false"
+                  ],
+                  "type": "string"
+                }
+              ]
             },
             "allowEmptyValue": true,
             "allowReserved": true
@@ -42341,6 +42362,21 @@
                                         "type": "null"
                                       }
                                     ]
+                                  },
+                                  "weekdays": {
+                                    "anyOf": [
+                                      {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "integer",
+                                          "minimum": -9007199254740991,
+                                          "maximum": 9007199254740991
+                                        }
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
                                   }
                                 },
                                 "required": [
@@ -42424,6 +42460,89 @@
                                 "type": "null"
                               }
                             ]
+                          },
+                          "rotation": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string"
+                                  },
+                                  "mode": {
+                                    "type": "string"
+                                  },
+                                  "memberIds": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "anchorDate": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "currentMemberId": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "nextMemberId": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "mode",
+                                  "memberIds",
+                                  "anchorDate",
+                                  "currentMemberId",
+                                  "nextMemberId"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "missedPolicy": {
+                            "type": "string"
+                          },
+                          "showInCalendar": {
+                            "type": "boolean"
+                          },
+                          "overdueNotifyMinutes": {
+                            "anyOf": [
+                              {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "canComplete": {
+                            "type": "boolean"
                           },
                           "canUpdate": {
                             "type": "boolean"
@@ -43027,6 +43146,22 @@
                             "type": "null"
                           }
                         ]
+                      },
+                      "weekdays": {
+                        "anyOf": [
+                          {
+                            "type": "array",
+                            "maxItems": 7,
+                            "items": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
                       }
                     },
                     "required": [
@@ -43052,6 +43187,51 @@
                       "minLength": 1,
                       "maxLength": 64
                     }
+                  },
+                  "rotation": {
+                    "type": "object",
+                    "properties": {
+                      "mode": {
+                        "enum": [
+                          "OCCURRENCE",
+                          "DAY",
+                          "WEEK"
+                        ],
+                        "type": "string"
+                      },
+                      "memberIds": {
+                        "type": "array",
+                        "minItems": 1,
+                        "maxItems": 50,
+                        "items": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 64
+                        }
+                      },
+                      "anchorDate": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "mode",
+                      "memberIds"
+                    ]
+                  },
+                  "missedPolicy": {
+                    "enum": [
+                      "KEEP",
+                      "SKIP"
+                    ],
+                    "type": "string"
+                  },
+                  "showInCalendar": {
+                    "type": "boolean"
+                  },
+                  "overdueNotifyMinutes": {
+                    "type": "integer",
+                    "minimum": 5,
+                    "maximum": 10080
                   }
                 },
                 "required": [
@@ -43172,6 +43352,21 @@
                                   "type": "null"
                                 }
                               ]
+                            },
+                            "weekdays": {
+                              "anyOf": [
+                                {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  }
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
                             }
                           },
                           "required": [
@@ -43255,6 +43450,89 @@
                           "type": "null"
                         }
                       ]
+                    },
+                    "rotation": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string"
+                            },
+                            "mode": {
+                              "type": "string"
+                            },
+                            "memberIds": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "anchorDate": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "currentMemberId": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "nextMemberId": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "mode",
+                            "memberIds",
+                            "anchorDate",
+                            "currentMemberId",
+                            "nextMemberId"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "missedPolicy": {
+                      "type": "string"
+                    },
+                    "showInCalendar": {
+                      "type": "boolean"
+                    },
+                    "overdueNotifyMinutes": {
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "canComplete": {
+                      "type": "boolean"
                     },
                     "canUpdate": {
                       "type": "boolean"
@@ -43908,6 +44186,21 @@
                                   "type": "null"
                                 }
                               ]
+                            },
+                            "weekdays": {
+                              "anyOf": [
+                                {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  }
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
                             }
                           },
                           "required": [
@@ -43991,6 +44284,89 @@
                           "type": "null"
                         }
                       ]
+                    },
+                    "rotation": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string"
+                            },
+                            "mode": {
+                              "type": "string"
+                            },
+                            "memberIds": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "anchorDate": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "currentMemberId": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "nextMemberId": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "mode",
+                            "memberIds",
+                            "anchorDate",
+                            "currentMemberId",
+                            "nextMemberId"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "missedPolicy": {
+                      "type": "string"
+                    },
+                    "showInCalendar": {
+                      "type": "boolean"
+                    },
+                    "overdueNotifyMinutes": {
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "canComplete": {
+                      "type": "boolean"
                     },
                     "canUpdate": {
                       "type": "boolean"
@@ -44596,6 +44972,22 @@
                                 "type": "null"
                               }
                             ]
+                          },
+                          "weekdays": {
+                            "anyOf": [
+                              {
+                                "type": "array",
+                                "maxItems": 7,
+                                "items": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                }
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
                           }
                         },
                         "required": [
@@ -44626,6 +45018,65 @@
                       "minLength": 1,
                       "maxLength": 64
                     }
+                  },
+                  "rotation": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "mode": {
+                            "enum": [
+                              "OCCURRENCE",
+                              "DAY",
+                              "WEEK"
+                            ],
+                            "type": "string"
+                          },
+                          "memberIds": {
+                            "type": "array",
+                            "minItems": 1,
+                            "maxItems": 50,
+                            "items": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 64
+                            }
+                          },
+                          "anchorDate": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "mode",
+                          "memberIds"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "missedPolicy": {
+                    "enum": [
+                      "KEEP",
+                      "SKIP"
+                    ],
+                    "type": "string"
+                  },
+                  "showInCalendar": {
+                    "type": "boolean"
+                  },
+                  "overdueNotifyMinutes": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 5,
+                        "maximum": 10080
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   }
                 }
               }
@@ -44743,6 +45194,21 @@
                                   "type": "null"
                                 }
                               ]
+                            },
+                            "weekdays": {
+                              "anyOf": [
+                                {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  }
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
                             }
                           },
                           "required": [
@@ -44826,6 +45292,89 @@
                           "type": "null"
                         }
                       ]
+                    },
+                    "rotation": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string"
+                            },
+                            "mode": {
+                              "type": "string"
+                            },
+                            "memberIds": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "anchorDate": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "currentMemberId": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "nextMemberId": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "mode",
+                            "memberIds",
+                            "anchorDate",
+                            "currentMemberId",
+                            "nextMemberId"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "missedPolicy": {
+                      "type": "string"
+                    },
+                    "showInCalendar": {
+                      "type": "boolean"
+                    },
+                    "overdueNotifyMinutes": {
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "canComplete": {
+                      "type": "boolean"
                     },
                     "canUpdate": {
                       "type": "boolean"
@@ -46104,6 +46653,21 @@
                                       "type": "null"
                                     }
                                   ]
+                                },
+                                "weekdays": {
+                                  "anyOf": [
+                                    {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "integer",
+                                        "minimum": -9007199254740991,
+                                        "maximum": 9007199254740991
+                                      }
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
                                 }
                               },
                               "required": [
@@ -46187,6 +46751,89 @@
                               "type": "null"
                             }
                           ]
+                        },
+                        "rotation": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string"
+                                },
+                                "mode": {
+                                  "type": "string"
+                                },
+                                "memberIds": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  }
+                                },
+                                "anchorDate": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "currentMemberId": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "nextMemberId": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "mode",
+                                "memberIds",
+                                "anchorDate",
+                                "currentMemberId",
+                                "nextMemberId"
+                              ]
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "missedPolicy": {
+                          "type": "string"
+                        },
+                        "showInCalendar": {
+                          "type": "boolean"
+                        },
+                        "overdueNotifyMinutes": {
+                          "anyOf": [
+                            {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "canComplete": {
+                          "type": "boolean"
                         },
                         "canUpdate": {
                           "type": "boolean"
@@ -46335,6 +46982,21 @@
                                           "type": "null"
                                         }
                                       ]
+                                    },
+                                    "weekdays": {
+                                      "anyOf": [
+                                        {
+                                          "type": "array",
+                                          "items": {
+                                            "type": "integer",
+                                            "minimum": -9007199254740991,
+                                            "maximum": 9007199254740991
+                                          }
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
                                     }
                                   },
                                   "required": [
@@ -46418,6 +47080,89 @@
                                   "type": "null"
                                 }
                               ]
+                            },
+                            "rotation": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "id": {
+                                      "type": "string"
+                                    },
+                                    "mode": {
+                                      "type": "string"
+                                    },
+                                    "memberIds": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "anchorDate": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "currentMemberId": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "nextMemberId": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "id",
+                                    "mode",
+                                    "memberIds",
+                                    "anchorDate",
+                                    "currentMemberId",
+                                    "nextMemberId"
+                                  ]
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "missedPolicy": {
+                              "type": "string"
+                            },
+                            "showInCalendar": {
+                              "type": "boolean"
+                            },
+                            "overdueNotifyMinutes": {
+                              "anyOf": [
+                                {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "canComplete": {
+                              "type": "boolean"
                             },
                             "canUpdate": {
                               "type": "boolean"
@@ -47111,6 +47856,21 @@
                                       "type": "null"
                                     }
                                   ]
+                                },
+                                "weekdays": {
+                                  "anyOf": [
+                                    {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "integer",
+                                        "minimum": -9007199254740991,
+                                        "maximum": 9007199254740991
+                                      }
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
                                 }
                               },
                               "required": [
@@ -47194,6 +47954,89 @@
                               "type": "null"
                             }
                           ]
+                        },
+                        "rotation": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string"
+                                },
+                                "mode": {
+                                  "type": "string"
+                                },
+                                "memberIds": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  }
+                                },
+                                "anchorDate": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "currentMemberId": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "nextMemberId": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "mode",
+                                "memberIds",
+                                "anchorDate",
+                                "currentMemberId",
+                                "nextMemberId"
+                              ]
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "missedPolicy": {
+                          "type": "string"
+                        },
+                        "showInCalendar": {
+                          "type": "boolean"
+                        },
+                        "overdueNotifyMinutes": {
+                          "anyOf": [
+                            {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "canComplete": {
+                          "type": "boolean"
                         },
                         "canUpdate": {
                           "type": "boolean"
@@ -47342,6 +48185,21 @@
                                           "type": "null"
                                         }
                                       ]
+                                    },
+                                    "weekdays": {
+                                      "anyOf": [
+                                        {
+                                          "type": "array",
+                                          "items": {
+                                            "type": "integer",
+                                            "minimum": -9007199254740991,
+                                            "maximum": 9007199254740991
+                                          }
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
                                     }
                                   },
                                   "required": [
@@ -47425,6 +48283,89 @@
                                   "type": "null"
                                 }
                               ]
+                            },
+                            "rotation": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "id": {
+                                      "type": "string"
+                                    },
+                                    "mode": {
+                                      "type": "string"
+                                    },
+                                    "memberIds": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "anchorDate": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "currentMemberId": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "nextMemberId": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "id",
+                                    "mode",
+                                    "memberIds",
+                                    "anchorDate",
+                                    "currentMemberId",
+                                    "nextMemberId"
+                                  ]
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "missedPolicy": {
+                              "type": "string"
+                            },
+                            "showInCalendar": {
+                              "type": "boolean"
+                            },
+                            "overdueNotifyMinutes": {
+                              "anyOf": [
+                                {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "canComplete": {
+                              "type": "boolean"
                             },
                             "canUpdate": {
                               "type": "boolean"
@@ -48140,6 +49081,21 @@
                                   "type": "null"
                                 }
                               ]
+                            },
+                            "weekdays": {
+                              "anyOf": [
+                                {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  }
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
                             }
                           },
                           "required": [
@@ -48223,6 +49179,89 @@
                           "type": "null"
                         }
                       ]
+                    },
+                    "rotation": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string"
+                            },
+                            "mode": {
+                              "type": "string"
+                            },
+                            "memberIds": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "anchorDate": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "currentMemberId": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "nextMemberId": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "mode",
+                            "memberIds",
+                            "anchorDate",
+                            "currentMemberId",
+                            "nextMemberId"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "missedPolicy": {
+                      "type": "string"
+                    },
+                    "showInCalendar": {
+                      "type": "boolean"
+                    },
+                    "overdueNotifyMinutes": {
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "canComplete": {
+                      "type": "boolean"
                     },
                     "canUpdate": {
                       "type": "boolean"
@@ -49094,6 +50133,21 @@
                                                 "type": "null"
                                               }
                                             ]
+                                          },
+                                          "weekdays": {
+                                            "anyOf": [
+                                              {
+                                                "type": "array",
+                                                "items": {
+                                                  "type": "integer",
+                                                  "minimum": -9007199254740991,
+                                                  "maximum": 9007199254740991
+                                                }
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
                                           }
                                         },
                                         "required": [
@@ -49177,6 +50231,89 @@
                                         "type": "null"
                                       }
                                     ]
+                                  },
+                                  "rotation": {
+                                    "anyOf": [
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "id": {
+                                            "type": "string"
+                                          },
+                                          "mode": {
+                                            "type": "string"
+                                          },
+                                          "memberIds": {
+                                            "type": "array",
+                                            "items": {
+                                              "type": "string"
+                                            }
+                                          },
+                                          "anchorDate": {
+                                            "anyOf": [
+                                              {
+                                                "type": "string"
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          },
+                                          "currentMemberId": {
+                                            "anyOf": [
+                                              {
+                                                "type": "string"
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          },
+                                          "nextMemberId": {
+                                            "anyOf": [
+                                              {
+                                                "type": "string"
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          }
+                                        },
+                                        "required": [
+                                          "id",
+                                          "mode",
+                                          "memberIds",
+                                          "anchorDate",
+                                          "currentMemberId",
+                                          "nextMemberId"
+                                        ]
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "missedPolicy": {
+                                    "type": "string"
+                                  },
+                                  "showInCalendar": {
+                                    "type": "boolean"
+                                  },
+                                  "overdueNotifyMinutes": {
+                                    "anyOf": [
+                                      {
+                                        "type": "integer",
+                                        "minimum": -9007199254740991,
+                                        "maximum": 9007199254740991
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "canComplete": {
+                                    "type": "boolean"
                                   },
                                   "canUpdate": {
                                     "type": "boolean"
@@ -96875,5 +98012,5 @@
       }
     }
   },
-  "x-api-revision": 33
+  "x-api-revision": 34
 }

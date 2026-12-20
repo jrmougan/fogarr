@@ -2,12 +2,17 @@ import { describe, expect, it } from "vitest";
 import { zonedInstant } from "../lib/dates";
 import {
   areValidLeadTimes,
+  areValidWeekdays,
   isReminderOverdue,
   nextReminderOccurrence,
   pendingReminderNotice,
   reminderAnchorOf,
+  reminderDueStart,
+  reminderMissedAt,
   reminderNoticeKey,
   reminderNotices,
+  reminderUnconfirmedKey,
+  scheduledNextOccurrence,
   type ReminderDue,
   type ReminderRecurrence,
 } from "./reminder-policy";
@@ -159,5 +164,111 @@ describe("antelaciones", () => {
     expect(areValidLeadTimes([30], false)).toBe(true);
     expect(areValidLeadTimes([1, 2, 3, 4, 5, 6], false)).toBe(false);
     expect(areValidLeadTimes([-1440], true)).toBe(false);
+  });
+});
+
+describe("RF-NUC-169: rutinas", () => {
+  const scheduled = (recurrence: ReminderRecurrence, due: ReminderDue, anchor: ReminderDue = due) => {
+    const result = scheduledNextOccurrence({ recurrence, ...reminderAnchorOf(anchor, MADRID) }, due, MADRID);
+    return result && (result.due.dueDate ?? result.due.dueAt?.toISOString());
+  };
+  const chain = (recurrence: ReminderRecurrence, first: ReminderDue, count: number) => {
+    const series = { recurrence, ...reminderAnchorOf(first, MADRID) };
+    const out: string[] = [];
+    let due: ReminderDue | null = first;
+    for (let index = 0; index < count && due; index += 1) {
+      const result = scheduledNextOccurrence(series, due, MADRID);
+      due = result?.due ?? null;
+      if (due) out.push(due.dueDate ?? (due.dueAt as Date).toISOString());
+    }
+    return out;
+  };
+
+  it("RF-NUC-169 (a): días de la semana: vacío, repetido, fuera de 1 a 7 o con otra unidad no valen", () => {
+    expect(areValidWeekdays({ unit: "WEEK", weekdays: [1, 3, 5] })).toBe(true);
+    expect(areValidWeekdays({ unit: "WEEK", weekdays: null })).toBe(true);
+    expect(areValidWeekdays({ unit: "DAY" })).toBe(true);
+    expect(areValidWeekdays({ unit: "WEEK", weekdays: [] })).toBe(false);
+    expect(areValidWeekdays({ unit: "WEEK", weekdays: [1, 1] })).toBe(false);
+    expect(areValidWeekdays({ unit: "WEEK", weekdays: [0] })).toBe(false);
+    expect(areValidWeekdays({ unit: "WEEK", weekdays: [8] })).toBe(false);
+    expect(areValidWeekdays({ unit: "WEEK", weekdays: [1.5] })).toBe(false);
+    expect(areValidWeekdays({ unit: "DAY", weekdays: [1] })).toBe(false);
+    expect(areValidWeekdays({ unit: "MONTH", weekdays: [1] })).toBe(false);
+  });
+
+  it("RF-NUC-169 (a): lunes, miércoles y viernes: la siguiente cae en el siguiente día marcado", () => {
+    const rule: ReminderRecurrence = { unit: "WEEK", every: 1, anchor: "DUE", weekdays: [1, 3, 5] };
+    // 1 de marzo de 2027, lunes.
+    expect(chain(rule, day("2027-03-01"), 5)).toEqual(["2027-03-03", "2027-03-05", "2027-03-08", "2027-03-10", "2027-03-12"]);
+    // Completar el miércoles lleva al viernes; completarlo tarde, el sábado, al lunes.
+    expect(next(rule, day("2027-03-03"), "complete", "2027-03-03", { anchor: day("2027-03-01") })).toBe("2027-03-05");
+    expect(next(rule, day("2027-03-05"), "complete", "2027-03-06", { anchor: day("2027-03-01") })).toBe("2027-03-08");
+  });
+
+  it("RF-NUC-169 (a): cada dos semanas se salta la semana intermedia; cruza el fin de año", () => {
+    expect(chain({ unit: "WEEK", every: 2, anchor: "DUE", weekdays: [1, 5] }, day("2027-03-01"), 3)).toEqual(["2027-03-05", "2027-03-15", "2027-03-19"]);
+    // 20 de diciembre de 2027, lunes: la siguiente, el lunes 3 de enero de 2028.
+    expect(chain({ unit: "WEEK", every: 2, anchor: "DUE", weekdays: [1] }, day("2027-12-20"), 2)).toEqual(["2028-01-03", "2028-01-17"]);
+    // Viernes y sábado desde el viernes 31 de diciembre de 2027.
+    expect(chain({ unit: "WEEK", every: 1, anchor: "DUE", weekdays: [5, 6] }, day("2027-12-31"), 3)).toEqual(["2028-01-01", "2028-01-07", "2028-01-08"]);
+  });
+
+  it("RF-NUC-169 (b): una rutina diaria a las 08:00 sigue a las 08:00 de pared al cruzar el último domingo de marzo y el de octubre", () => {
+    const daily: ReminderRecurrence = { unit: "DAY", every: 1, anchor: "DUE" };
+    expect(chain(daily, at("2027-03-27", "08:00"), 2)).toEqual(["2027-03-28T06:00:00.000Z", "2027-03-29T06:00:00.000Z"]);
+    expect(chain(daily, at("2027-10-30", "08:00"), 2)).toEqual(["2027-10-31T07:00:00.000Z", "2027-11-01T07:00:00.000Z"]);
+    expect(chain({ unit: "WEEK", every: 1, anchor: "DUE", weekdays: [6, 7] }, at("2027-03-27", "08:00"), 1)).toEqual(["2027-03-28T06:00:00.000Z"]);
+  });
+
+  it("RF-NUC-169 (c): la siguiente del calendario no depende de cuándo se hizo; con COMPLETION, el vencimiento más el intervalo; `until` termina la serie", () => {
+    expect(scheduled({ unit: "DAY", every: 1, anchor: "DUE" }, at("2027-05-20", "20:00"))).toBe("2027-05-21T18:00:00.000Z");
+    expect(scheduled({ unit: "DAY", every: 2, anchor: "COMPLETION" }, day("2027-05-20"))).toBe("2027-05-22");
+    expect(scheduled({ unit: "DAY", every: 1, anchor: "DUE", until: "2027-05-20" }, day("2027-05-20"))).toBeNull();
+    expect(scheduled({ unit: "MONTH", every: 1, anchor: "DUE" }, day("2027-02-28"), day("2027-01-31"))).toBe("2027-03-31");
+  });
+
+  it("RF-NUC-169 (c, j): cuándo deja de estar pendiente: SKIP al llegar la siguiente; CONFIRM pasado su margen o al llegar antes la siguiente; KEEP, nunca", () => {
+    const due = at("2027-05-20", "08:00"); // 06:00Z
+    const nextDue = at("2027-05-20", "16:00"); // 14:00Z
+    expect(reminderMissedAt({ due, missedPolicy: "SKIP", overdueNotifyMinutes: null }, nextDue, MADRID)?.toISOString()).toBe("2027-05-20T14:00:00.000Z");
+    expect(reminderMissedAt({ due, missedPolicy: "SKIP", overdueNotifyMinutes: null }, null, MADRID)).toBeNull();
+    expect(reminderMissedAt({ due, missedPolicy: "CONFIRM", overdueNotifyMinutes: 60 }, nextDue, MADRID)?.toISOString()).toBe("2027-05-20T07:00:00.000Z");
+    expect(reminderMissedAt({ due, missedPolicy: "CONFIRM", overdueNotifyMinutes: 600 }, nextDue, MADRID)?.toISOString()).toBe("2027-05-20T14:00:00.000Z");
+    expect(reminderMissedAt({ due, missedPolicy: "CONFIRM", overdueNotifyMinutes: 600 }, null, MADRID)?.toISOString()).toBe("2027-05-20T16:00:00.000Z");
+    expect(reminderMissedAt({ due, missedPolicy: "KEEP", overdueNotifyMinutes: 60 }, nextDue, MADRID)).toBeNull();
+    // Una rutina de día completo: al empezar el día siguiente en la zona del hogar.
+    expect(reminderDueStart(day("2027-05-21"), MADRID).toISOString()).toBe("2027-05-20T22:00:00.000Z");
+    expect(reminderMissedAt({ due: day("2027-05-20"), missedPolicy: "SKIP", overdueNotifyMinutes: null }, day("2027-05-21"), MADRID)?.toISOString()).toBe("2027-05-20T22:00:00.000Z");
+  });
+
+  it("RF-NUC-169 (e, f, l): avisos de rutinas y tomas: aviso propio si sigue sin marcar, sin «sigue pendiente»; siempre el de su hora, también con `leadTimes: []`", () => {
+    const due = at("2027-05-20", "08:00");
+    const notices = (input: Partial<Parameters<typeof reminderNotices>[0]>) =>
+      reminderNotices({ due, leadTimes: [], snoozedUntil: null, ...input }, MADRID).map((notice) => [notice.at.toISOString(), notice.reason, notice.leadMinutes]);
+    expect(notices({ missedPolicy: "SKIP" })).toEqual([["2027-05-20T06:00:00.000Z", "DUE", 0]]);
+    expect(notices({ missedPolicy: "CONFIRM", overdueNotifyMinutes: 60 })).toEqual([["2027-05-20T06:00:00.000Z", "DUE", 0]]);
+    expect(notices({ missedPolicy: "SKIP", overdueNotifyMinutes: 30 })).toEqual([
+      ["2027-05-20T06:00:00.000Z", "DUE", 0],
+      ["2027-05-20T06:30:00.000Z", "OVERDUE", -30],
+    ]);
+    expect(notices({ missedPolicy: "SKIP", leadTimes: [0], overdueNotifyMinutes: 30 })).toEqual([
+      ["2027-05-20T06:00:00.000Z", "DUE", 0],
+      ["2027-05-20T06:30:00.000Z", "OVERDUE", -30],
+    ]);
+    // La toma: su margen decide cuándo queda sin confirmar; ese aviso lo da el trabajo.
+    expect(notices({ missedPolicy: "CONFIRM", leadTimes: [0], overdueNotifyMinutes: 60 })).toEqual([["2027-05-20T06:00:00.000Z", "DUE", 0]]);
+    const pending = pendingReminderNotice({ due, leadTimes: [], snoozedUntil: null, missedPolicy: "SKIP", overdueNotifyMinutes: 30, noticedUntil: new Date("2027-05-20T05:00:00.000Z") }, MADRID, new Date("2027-05-20T06:31:00.000Z"));
+    expect(pending?.reason).toBe("OVERDUE");
+    expect(pending && reminderNoticeKey("r1", due, pending)).toBe("reminder:r1:2027-05-20T06:00:00.000Z:overdue");
+    expect(reminderUnconfirmedKey("r1", due)).toBe("reminder:r1:2027-05-20T06:00:00.000Z:unconfirmed");
+  });
+
+  it("RF-NUC-169: un recordatorio KEEP avisa exactamente como antes, con o sin la opción escrita", () => {
+    for (const due of [day("2027-01-15"), at("2027-03-28", "10:00")]) {
+      const base = { due, leadTimes: [10080, 1440, 30].filter((lead) => due.dueAt !== null || lead % 1440 === 0), snoozedUntil: null };
+      expect(reminderNotices({ ...base, missedPolicy: "KEEP" }, MADRID)).toEqual(reminderNotices(base, MADRID));
+      expect(reminderNotices(base, MADRID).map((notice) => notice.reason)).toContain("FOLLOW_UP");
+    }
   });
 });

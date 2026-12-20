@@ -29,7 +29,11 @@ export type CoreModuleAccess = "NONE" | "READ" | "WRITE";
 
 export type CoreNotificationChannel = "EMAIL" | "IN_APP" | "PUSH";
 
-export type CoreReminderStatus = "CANCELLED" | "DONE" | "PENDING" | "SKIPPED";
+export type CoreReminderMissedPolicy = "CONFIRM" | "KEEP" | "SKIP";
+
+export type CoreReminderStatus = "CANCELLED" | "DONE" | "PENDING" | "SKIPPED" | "UNCONFIRMED";
+
+export type CoreRotationMode = "DAY" | "OCCURRENCE" | "WEEK";
 
 export type CoreSyncOp = "DELETE" | "UPSERT";
 
@@ -451,13 +455,17 @@ export interface CoreReminder {
   id: string;
   kind: string;
   leadTimes: Generated<number[]>;
+  missedPolicy: Generated<CoreReminderMissedPolicy>;
   notes: string | null;
   noticedUntil: Generated<Timestamp>;
+  overdueNotifyMinutes: number | null;
   recurrence: Json | null;
   refId: string | null;
   refModule: string | null;
   refType: string | null;
+  rotationId: string | null;
   seriesId: string | null;
+  showInCalendar: Generated<boolean>;
   snoozedUntil: Timestamp | null;
   status: Generated<CoreReminderStatus>;
   title: string | null;
@@ -470,6 +478,27 @@ export interface CoreReminderAssignee {
   householdId: string;
   memberId: string;
   reminderId: string;
+}
+
+export interface CoreRotation {
+  anchorDate: string | null;
+  createdAt: Generated<Timestamp>;
+  createdByMemberId: string | null;
+  currentMemberId: string | null;
+  householdId: string;
+  id: string;
+  mode: CoreRotationMode;
+  refId: string | null;
+  refModule: string | null;
+  refType: string | null;
+  updatedAt: Generated<Timestamp>;
+}
+
+export interface CoreRotationMember {
+  householdId: string;
+  memberId: string;
+  position: number;
+  rotationId: string;
 }
 
 export interface CoreSchemaMigration {
@@ -967,6 +996,8 @@ export interface DB {
   core_rate_limit: CoreRateLimit;
   core_reminder: CoreReminder;
   core_reminder_assignee: CoreReminderAssignee;
+  core_rotation: CoreRotation;
+  core_rotation_member: CoreRotationMember;
   core_schema_migration: CoreSchemaMigration;
   core_security_event: CoreSecurityEvent;
   core_session: CoreSession;

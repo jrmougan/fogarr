@@ -26,13 +26,15 @@ terceros». Se retiró del PR antes de fusionarlo.
 
 ## Alcance
 
-- **Contrato** (revisión 33): `calendar.list`.
+- **Contrato** (revisión 34): `calendar.list`.
 - **Puerto**: `CalendarProvider.list(ctx, range, { signal })`; `CalendarItem` admite título o
   clave i18n e importe aparte del título. El núcleo valida y descarta lo mal formado.
 - **Esquema**: migración `core/0018_drop_calendar_feed`, que borra `core_calendar_feed` (y su
   política RLS): existía desde `0001_init` para los feeds y nadie la usaba. Sin tabla de eventos.
 - **Servidor** (`@/core/calendar`): proveedores en paralelo con 2 s de plazo, deduplicación por
-  `id`, límites de rango (366 días) y de tamaño (2000).
+  `id`, límites de rango (366 días) y de tamaño (2000). De los recordatorios, solo los pendientes
+  con `showInCalendar` (RF-NUC-169 d): las tomas sin confirmar no salen; uno por turnos
+  (RF-NUC-168) es uno más, con el asignado de su turno.
 - **Web**: `/h/{id}/calendar` (pestañas Agenda y Mes, filtros en la URL, acciones sobre los
   recordatorios, «Nuevo recordatorio», aviso por proveedor caído), «Calendario» en la
   navegación y «Próximamente» con los elementos de los módulos.
@@ -42,8 +44,6 @@ terceros». Se retiró del PR antes de fusionarlo.
 
 - Ningún módulo aporta todavía elementos: llegan con Mascotas, Vehículos y Mantenimiento. Las
   pruebas usan un proveedor de mentira (`@/core/testing/calendar`).
-- `showInCalendar` y `UNCONFIRMED` (RF-NUC-169) los trae el cambio de turnos y rutinas: la
-  consulta de recordatorios de la agenda tiene un único punto donde filtrarlos.
 - Pantalla de la agenda en la aplicación, tiempo real, búsqueda y el resumen semanal.
 - Cualquier integración con calendarios de terceros (feeds ICS, importación).
 
@@ -58,7 +58,7 @@ terceros». Se retiró del PR antes de fusionarlo.
 
 ## Tareas
 
-- [x] Contrato, revisión 33, `openapi.json` y `CHANGES.md`.
+- [x] Contrato, revisión 34, `openapi.json` y `CHANGES.md`.
 - [x] Puerto `CalendarProvider` y proveedor de prueba.
 - [x] Migración `core/0018_drop_calendar_feed`.
 - [x] Agenda agregada y herramienta MCP `core_list_calendar`.

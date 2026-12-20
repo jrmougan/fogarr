@@ -26,7 +26,9 @@ function Choice<T extends string>({ label, value, options, onChange }: { label: 
 
 /**
  * Recordatorios del hogar (RF-NUC-82 a RF-NUC-86): los pendientes, agrupados por vencimiento
- * con «hoy» en la zona del hogar, y el historial de hechos y omitidos. Con el hogar archivado
+ * con «hoy» en la zona del hogar, y el historial de hechos y omitidos. Encima de los pendientes,
+ * las tomas sin confirmar (RF-NUC-169 k), de la más antigua a la más reciente. Los pendientes
+ * incluyen los que no salen en «Próximamente» (`showInCalendar: false`). Con el hogar archivado
  * están en pausa: el servidor no devuelve ninguno y aquí se explica.
  */
 export function RemindersPage({ household }: { household: HouseholdView }) {
@@ -37,12 +39,17 @@ export function RemindersPage({ household }: { household: HouseholdView }) {
     ...(view === "history" ? { status: "CLOSED" as const } : {}),
     ...(who === "mine" ? { assignee: household.member.id } : {}),
   });
-  const members = useMembers(household.id, { includeInactive: true });
-  const run = useReminderActions(household, () => void list.refetch());
-
   const archived = household.status === "ARCHIVED";
+  const unconfirmed = useReminders(household.id, { status: "UNCONFIRMED", ...(who === "mine" ? { assignee: household.member.id } : {}) }, { enabled: view === "pending" && !archived });
+  const members = useMembers(household.id, { includeInactive: true });
+  const run = useReminderActions(household, () => {
+    void list.refetch();
+    if (view === "pending" && !archived) void unconfirmed.refetch();
+  });
+
   const today = useToday(household.timezone);
   const items = list.data?.pages.flatMap((page) => page.items) ?? [];
+  const unconfirmedItems = view === "pending" && !archived ? (unconfirmed.data?.pages.flatMap((page) => page.items) ?? []) : [];
   const memberName = (memberId: string) =>
     members.data?.items.find((member) => member.id === memberId)?.displayName ?? (members.isSuccess ? t("core.reminders.formerMember") : "…");
   const actions = { run, canComplete: can(household, "core.reminder.complete"), writable: !archived };
@@ -100,7 +107,19 @@ export function RemindersPage({ household }: { household: HouseholdView }) {
           </Button>
         </>
       ) : null}
-      {list.isSuccess && items.length === 0 && !archived ? (
+      {unconfirmedItems.length > 0 ? (
+        <section className="flex flex-col gap-2" data-testid="reminders-unconfirmed">
+          <h2 className="text-base font-semibold">{t(unconfirmed.hasNextPage ? "core.reminders.group.unconfirmedMore" : "core.reminders.group.unconfirmed", { count: unconfirmedItems.length })}</h2>
+          <p className="text-sm text-muted">{t("core.reminders.unconfirmedHint")}</p>
+          <ul className="flex flex-col gap-2">{unconfirmedItems.map(row)}</ul>
+          {unconfirmed.hasNextPage ? (
+            <Button variant="secondary" className="self-center" onClick={() => void unconfirmed.fetchNextPage()} disabled={unconfirmed.isFetchingNextPage} data-testid="reminders-unconfirmed-more">
+              {t("core.reminders.loadMore")}
+            </Button>
+          ) : null}
+        </section>
+      ) : null}
+      {list.isSuccess && items.length === 0 && unconfirmedItems.length === 0 && !archived ? (
         <div className="flex flex-col gap-1 rounded-card border border-border bg-surface p-4" data-testid="reminders-empty">
           <p className="font-medium">{t(`core.reminders.empty.${emptyKey}`)}</p>
           {emptyKey === "pending" ? <p className="text-sm text-muted">{t("core.reminders.empty.pendingHint")}</p> : null}

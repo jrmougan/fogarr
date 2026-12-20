@@ -383,7 +383,20 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   edición de los manuales y widget «Próximamente». NINGÚN módulo declara todavía recordatorios
   (el puerto solo se usa en las pruebas). Faltan: la pantalla y la cola en la aplicación
   (`reminders.complete` ya es `offline`), resumen semanal, correo, preferencias,
-  horas de silencio, los turnos, las rutinas y las tomas «sin confirmar» (RF-NUC-168 y 169). Sus decisiones están cerradas en la propuesta.
+  horas de silencio. Sus decisiones están cerradas en la propuesta.
+- **Turnos y rutinas** (`@/core/rotations`, RF-NUC-168 y 169, API revisión 33, migración
+  `core/0017`, la única sin transacción, por el valor `UNCONFIRMED`;
+  `docs/cambios/2026-12-20-turnos-y-rutinas.md`): el turno se calcula SOLO con
+  `@fogarr/core/lib/rotation`; el asignado lo pone `insertReminder` y el turno `OCCURRENCE` solo lo
+  mueve el cierre de una ocurrencia pendiente (`closeReminder`, `markUnconfirmed`). Orden de
+  bloqueo: hogar → `lockSeries` → filas. `missedPolicy`: `KEEP` (lo de siempre), `SKIP` (el trabajo
+  la omite al llegar la siguiente, `origin: "SYSTEM"`) y `CONFIRM` (solo módulos: queda
+  `UNCONFIRMED` con UN aviso, `reminder:<id>:<vencimiento>:unconfirmed`). La baja de un miembro lo
+  saca de los turnos y, si no queda nadie, avisa a `OWNER` y `ADMIN`. Ningún módulo los usa todavía:
+  las pruebas usan `vehicles.vehicle`. Web: «Por turnos», días de la semana y opciones de rutina en
+  el formulario, «Sin confirmar (N)» en `/reminders` y «Próximamente». Faltan: la aplicación
+  (pantalla y cola), intercambiar turnos, ausencias y herramientas MCP con turnos. Rutinas y tomas avisan siempre a su
+  hora. Sus decisiones están confirmadas en la propuesta.
 - **Eventos y actividad** (`@/core/events`, `@/core/activity`, API revisión 8;
   `docs/decisiones/0010-bus-de-eventos.md`): `emit(ctx, nombre, payload, { tx })` se llama
   DENTRO de la transacción de la escritura (`emitFrom` en los servicios del núcleo sin
@@ -419,12 +432,13 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   web; la aplicación sube por la cola (apartado «Aplicación») (de los eventos solo existe `core.attachment.deleted`). La subida NO va en flujo al disco: el cuerpo
   entero (acotado por `bodyLimit`, `FOGARR_MAX_UPLOAD_MB` + 1 MiB) pasa por memoria.
   Su `Idempotency-Key` la atiende la cadena de guardas (apartado «Idempotencia»).
-- **Agenda** (`@/core/calendar`, API revisión 33; web: `/h/{id}/calendar`;
+- **Agenda** (`@/core/calendar`, API revisión 34; web: `/h/{id}/calendar`;
   `docs/cambios/2026-12-20-agenda-del-hogar.md`): vista agregada SIN tabla de eventos: recordatorios
-  pendientes (`core/reminders/calendar.ts`, ÚNICO punto donde se filtrará `showInCalendar` cuando
-  exista) más los `providers.calendar` de los módulos activos y accesibles, en paralelo con 2 s de
+  pendientes (`core/reminders/calendar.ts`, ÚNICO punto de filtro) más los `providers.calendar` de los módulos activos y accesibles, en paralelo con 2 s de
   plazo cada uno (`errors` por módulo), validados, sin duplicados, con 366 días y 2000 elementos
-  como mucho. «Solo lo mío» deja SOLO lo asignado al miembro. NINGÚN módulo declara todavía un
+  como mucho; solo los recordatorios `PENDING` con `showInCalendar` (las tomas `UNCONFIRMED` las
+  enseñan `/reminders` y «Próximamente», que las pone delante de la agenda) y uno por turnos es uno
+  más, con su asignado del turno. «Solo lo mío» deja SOLO lo asignado al miembro. NINGÚN módulo declara todavía un
   proveedor: las pruebas usan `@/core/testing/calendar`. «Próximamente» lee de la agenda. La
   suscripción ICS (RF-NUC-105) está DESCARTADA (decisión del usuario del 2026-12-21: la agenda vive
   dentro de fogarr y avisa por push); `core/0018_drop_calendar_feed` borra `core_calendar_feed`,
@@ -616,9 +630,9 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   llevan nombres, teléfonos ni títulos. NINGÚN módulo lo usa aún: las pruebas usan
   `@/core/testing/contact-usage` y `@/core/testing/documentable`. Faltan: la aplicación (pantallas,
   componentes y PDF, RF-NUC-173), la búsqueda global y que los módulos los usen. Sus decisiones
-  conservadoras están por confirmar en la propuesta.
+  conservadoras están confirmadas en la propuesta.
 - **Servicios del núcleo decididos el 2026-12-20 y SIN implementar** (solo especificación, fase
-  6a): turnos y rutinas (RF-NUC-168 y 169) y propuestas a listas por el puerto `listTarget`
+  6a): propuestas a listas por el puerto `listTarget`
   (RF-NUC-170 y 171). Un módulo no crea sus propios contactos, documentos ni turnos:
   `pets_contact`, `pets_document`, `vehicles_document` y `maintenance_provider` desaparecen de
   la especificación (ninguna migración las creó: `0001_init.sql` solo las nombra en un

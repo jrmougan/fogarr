@@ -249,6 +249,28 @@ describe.skipIf(!integrationDatabaseAvailable())("agenda del hogar (PostgreSQL)"
     expect(fakeCalendarCalls("pets")).toHaveLength(1);
   });
 
+  it("RF-NUC-169 (d, k) y RF-NUC-168 (agenda): sin lo que no sale en el calendario ni las tomas sin confirmar; uno por turnos es uno más, con el asignado de su turno", async () => {
+    const ana = await home();
+    const luis = await mcp.join(ana.householdId, "MEMBER", "Luis");
+    const shown = await manual(ana, { title: "Sale", dueDate: inDays(1) });
+    await manual(ana, { title: "No sale", dueDate: inDays(1), showInCalendar: false });
+    const turn = await manual(ana, { title: "Basura", dueDate: inDays(2), recurrence: { unit: "WEEK", every: 1, anchor: "DUE" }, rotation: { mode: "OCCURRENCE", memberIds: [luis.memberId, ana.memberId] } });
+    // Una toma de un módulo (`CONFIRM`) que ya ha quedado sin confirmar.
+    const { ctx } = await loadHouseholdContext({ kind: "user", userId: ana.userId, deviceId: null }, ana.householdId, { descriptors: registry.descriptors, disabledModules: [], now: new Date() });
+    const dueAt = new Date(`${inDays(1)}T09:00:00Z`);
+    const toma = await upsert(ctx, { ref: { moduleId: "vehicles", entityType: "vehicle", entityId: "coche" }, kind: "vehicles.toma", dedupeKey: "vehicles.toma:coche", titleKey: "vehicles.module.name", dueAt, missedPolicy: "CONFIRM", overdueNotifyMinutes: 60 } as Parameters<typeof upsert>[1]);
+    await integrationDb().updateTable("core_reminder").set({ status: "UNCONFIRMED" }).where("id", "=", toma.id).execute();
+
+    const all = await calendar(ana, { ...month(), includeOverdue: "true" });
+    expect(ids(all)).toEqual([`core:reminder:${shown}`, `core:reminder:${turn}`]);
+    const turnEntry = all.items[1];
+    expect(turnEntry?.memberIds).toEqual([luis.memberId]);
+    expect(turnEntry?.reminder?.rotation).toMatchObject({ mode: "OCCURRENCE", memberIds: [luis.memberId, ana.memberId] });
+    // «Solo lo mío»: el turno es de Luis, no de Ana; lo de todos tampoco sale.
+    expect(ids(await calendar(ana, { ...month(), member: ana.memberId }))).toEqual([]);
+    expect(ids(await calendar(luis, { ...month(), member: luis.memberId }))).toEqual([`core:reminder:${turn}`]);
+  });
+
   it("RF-NUC-86 (agenda): con el hogar archivado la agenda sale vacía y no se pregunta a ningún proveedor", async () => {
     const ana = await home();
     await manual(ana, { title: "Regar", dueDate: inDays(1) });

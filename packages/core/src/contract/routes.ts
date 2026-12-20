@@ -748,7 +748,7 @@ export const coreContract = {
   // módulos activos y accesibles para el miembro. Sin tabla de eventos propia.
   calendar: {
     list: base
-      .meta({ module: "core", permission: "core.calendar.read", since: 33 })
+      .meta({ module: "core", permission: "core.calendar.read", since: 34 })
       .route({ method: "GET", path: householdRoute("/calendar"), summary: "Agenda del hogar: recordatorios pendientes y elementos de los módulos en un rango de días" })
       .input(householdParams.extend(calendarListInputSchema.shape))
       .output(calendarListOutputSchema),

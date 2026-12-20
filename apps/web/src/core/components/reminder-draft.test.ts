@@ -92,6 +92,77 @@ describe("RF-NUC-84 (web): del formulario a la API", () => {
   });
 });
 
+describe("RF-NUC-168 (h) y RF-NUC-169 (web): turnos y opciones de rutina en el formulario", () => {
+  const weekly = { ...newReminderDraft("2026-12-21"), title: "Sacar la basura", unit: "WEEK" as const };
+
+  it("RF-NUC-168: por turnos envía `rotation` y no los asignados; DAY y WEEK parten del vencimiento si no se elige otra fecha", () => {
+    const byTurns = { ...weekly, assignMode: "rotation" as const, rotationMemberIds: ["m2", "m1"], assigneeMemberIds: ["m3"] };
+    expect(draftToCreateInput(byTurns, MADRID)).toEqual({
+      title: "Sacar la basura",
+      dueDate: "2026-12-21",
+      recurrence: { unit: "WEEK", every: 1, anchor: "DUE", until: null },
+      leadTimes: [10080, 1440],
+      rotation: { mode: "OCCURRENCE", memberIds: ["m2", "m1"] },
+    });
+    expect(draftToCreateInput({ ...byTurns, rotationMode: "WEEK" }, MADRID).rotation).toEqual({ mode: "WEEK", memberIds: ["m2", "m1"], anchorDate: "2026-12-21" });
+    expect(draftToCreateInput({ ...byTurns, rotationMode: "DAY", rotationAnchor: "2026-12-01" }, MADRID).rotation).toEqual({ mode: "DAY", memberIds: ["m2", "m1"], anchorDate: "2026-12-01" });
+    // Sin repetición no hay turno (422 en el servidor): se envían los asignados fijos.
+    expect(draftToCreateInput({ ...byTurns, unit: "" }, MADRID)).toMatchObject({ assigneeMemberIds: ["m3"] });
+    expect(draftToCreateInput({ ...byTurns, unit: "" }, MADRID)).not.toHaveProperty("rotation");
+  });
+
+  it("RF-NUC-168: el turno exige al menos un miembro y, en DAY y WEEK, una fecha de partida válida", () => {
+    const byTurns = { ...weekly, assignMode: "rotation" as const };
+    expect(reminderDraftError(byTurns)).toBe("rotation");
+    expect(reminderDraftError({ ...byTurns, rotationMemberIds: ["m1"] })).toBeNull();
+    expect(reminderDraftError({ ...byTurns, rotationMemberIds: ["m1"], rotationMode: "DAY", rotationAnchor: "2026-02-30" })).toBe("rotationAnchor");
+    // Si no se repite, el turno no cuenta.
+    expect(reminderDraftError({ ...byTurns, unit: "" })).toBeNull();
+  });
+
+  it("RF-NUC-169 (a): los días de la semana van ordenados y solo con repetición semanal", () => {
+    expect(draftToCreateInput({ ...weekly, weekdays: [5, 1, 3] }, MADRID).recurrence).toEqual({ unit: "WEEK", every: 1, anchor: "DUE", until: null, weekdays: [1, 3, 5] });
+    expect(draftToCreateInput({ ...weekly, unit: "DAY", weekdays: [1] }, MADRID).recurrence).toEqual({ unit: "DAY", every: 1, anchor: "DUE", until: null });
+  });
+
+  it("RF-NUC-169 (c, d, e): «se omite», fuera de «Próximamente» y aviso si sigue sin marcar, solo cuando aplican", () => {
+    const routine = { ...weekly, allDay: false, time: "08:00", missedPolicy: "SKIP" as const, showInCalendar: false, overdueMinutes: "30" };
+    expect(draftToCreateInput(routine, MADRID)).toMatchObject({ missedPolicy: "SKIP", showInCalendar: false, overdueNotifyMinutes: 30 });
+    // Sin repetición no hay «se omite»; de todo el día no hay aviso por minutos.
+    const plain = draftToCreateInput({ ...routine, unit: "", allDay: true }, MADRID);
+    expect(plain).not.toHaveProperty("missedPolicy");
+    expect(plain).not.toHaveProperty("overdueNotifyMinutes");
+    for (const overdueMinutes of ["0", "1.5", "x", "100000"]) expect(reminderDraftError({ ...routine, overdueMinutes }), overdueMinutes).toBe("overdue");
+    expect(reminderDraftError({ ...routine, allDay: true, overdueMinutes: "x" })).toBeNull();
+  });
+
+  it("RF-NUC-168: al editar, abre con el turno y solo envía lo que cambia; quitarlo envía `rotation: null`", () => {
+    const withTurns: Reminder = {
+      ...series,
+      recurrence: { unit: "WEEK", every: 1, anchor: "DUE", until: null, weekdays: [1, 3, 5] },
+      assigneeMemberIds: ["m2"],
+      rotation: { id: "rot1", mode: "WEEK", memberIds: ["m1", "m2"], anchorDate: "2027-02-22", currentMemberId: null, nextMemberId: "m1" },
+      missedPolicy: "SKIP",
+      showInCalendar: false,
+      overdueNotifyMinutes: null,
+    };
+    const original = reminderToDraft(withTurns, MADRID);
+    expect(original).toMatchObject({ assignMode: "rotation", rotationMode: "WEEK", rotationMemberIds: ["m1", "m2"], rotationAnchor: "2027-02-22", weekdays: [1, 3, 5], missedPolicy: "SKIP", showInCalendar: false });
+    expect(draftToUpdateInput(original, original, MADRID)).toEqual({});
+    // Cambiar la fecha no mueve la fecha de partida del turno.
+    expect(draftToUpdateInput({ ...original, date: "2027-03-01" }, original, MADRID)).toEqual({ dueDate: "2027-03-01" });
+    expect(draftToUpdateInput({ ...original, rotationMemberIds: ["m2", "m1"] }, original, MADRID)).toEqual({ rotation: { mode: "WEEK", memberIds: ["m2", "m1"], anchorDate: "2027-02-22" } });
+    expect(draftToUpdateInput({ ...original, assignMode: "fixed" }, original, MADRID)).toEqual({ rotation: null });
+    expect(draftToUpdateInput({ ...original, assignMode: "fixed", assigneeMemberIds: [] }, original, MADRID)).toEqual({ rotation: null, assigneeMemberIds: [] });
+    expect(draftToUpdateInput({ ...original, weekdays: [2] }, original, MADRID)).toEqual({ recurrence: { unit: "WEEK", every: 1, anchor: "DUE", until: null, weekdays: [2] } });
+    expect(draftToUpdateInput({ ...original, missedPolicy: "KEEP", showInCalendar: true }, original, MADRID)).toEqual({ missedPolicy: "KEEP", showInCalendar: true });
+  });
+
+  it("un recordatorio sin los campos nuevos abre como siempre: sin turno, queda pendiente y en el calendario", () => {
+    expect(reminderToDraft(series, MADRID)).toMatchObject({ assignMode: "fixed", missedPolicy: "KEEP", showInCalendar: true, overdueMinutes: "", weekdays: [] });
+  });
+});
+
 describe("RF-NUC-81 (formulario web): antelaciones", () => {
   it("ofrece las habituales, con las de horas solo si tiene hora, y conserva las ya guardadas", () => {
     expect(leadTimeOptions(true, [])).toEqual([43200, 10080, 1440]);
