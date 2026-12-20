@@ -33,6 +33,7 @@ export const expensesExporter = tableExporter({
         "id", "status", "description", "notes", "amountCents", "categoryId", "tagIds", "paidByMemberId", "splitStrategy", "allParticipants",
         "unit", "every", "anchorDay", "startDate", "endDate", "nextRunDate", "failureCode", "failedAt", "createdByMemberId", "createdAt", "updatedAt",
       ],
+      omit: { failureNotifiedAt: "marca interna del aviso ya enviado" },
     }),
     exportTable({
       table: "expenses_recurring_split",

@@ -1,8 +1,9 @@
 import type { HouseholdExportScope } from "@/core/kernel";
 import type { WritableTable } from "@/core/db";
+import { loadActivityVisibility, whereActivityVisible } from "@/core/activity";
 import { attachmentsForExport, type AttachmentReference } from "@/core/attachments";
 import type { JsonDocument } from "./json";
-import { exportTable, readTable } from "./tables";
+import { exportTable, readTable, type TableExport } from "./tables";
 
 // `core.json` (RF-NUC-134): hogar, miembros, módulos, recordatorios, costes, actividad y la
 // ficha de los adjuntos. Se escribe DESPUÉS de los módulos, porque lo que cuelga de una entidad
@@ -98,9 +99,7 @@ const text = (value: unknown): string => (typeof value === "string" ? value : ""
 
 export interface CoreEntities {
   isExported: IsExported;
-  /** Existe, pero quien exporta no puede verla. */
-  isHidden: IsExported;
-  /** Módulos que han fallado: no se sabe qué tienen oculto, así que su actividad no sale. */
+  /** Módulos que han fallado: el ZIP está incompleto, así que su actividad tampoco sale. */
   skipped: ReadonlySet<string>;
 }
 
@@ -149,15 +148,16 @@ export async function writeCore(scope: HouseholdExportScope, document: JsonDocum
         visible(text(row["subjectModule"]), text(row["subjectType"]), text(row["subjectId"])),
     ),
   );
-  // La actividad de lo borrado se conserva; la de lo que existe y no se puede ver, no: una lista
-  // del hogar que pasó a privada dejó entradas con su nombre.
+  // La misma regla que `core.activity.list`: ni lo anotado de una lista que pasó a privada, ni lo
+  // de una borrada siendo privada; lo de una borrada a la vista de todos se conserva.
+  const rules = await loadActivityVisibility();
+  const visibleActivity: TableExport = { ...activity, where: (eb, { memberId }) => whereActivityVisible(eb, rules, memberId) };
   await document.collection(
     activity.as,
-    filter(readTable(activity, scope), (row) => {
+    filter(readTable(visibleActivity, scope), (row) => {
       const refModule = text(row["refModule"]);
       const owner = text(row["event"]).split(".", 1)[0] ?? "";
-      if (entities.skipped.has(owner) || entities.skipped.has(refModule)) return false;
-      return !entities.isHidden(refModule, text(row["refType"]), text(row["refId"]));
+      return !entities.skipped.has(owner) && !entities.skipped.has(refModule);
     }),
   );
 

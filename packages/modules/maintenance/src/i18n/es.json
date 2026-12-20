@@ -8,8 +8,7 @@
       "home": "Mantenimiento",
       "assets": "Inventario",
       "issues": "Incidencias",
-      "contracts": "Contratos",
-      "providers": "Proveedores"
+      "contracts": "Contratos"
     },
     "perm": {
       "propertyRead": "Ver viviendas",
@@ -36,10 +35,6 @@
       "interventionCreate": "Registrar intervenciones",
       "interventionUpdate": "Editar intervenciones",
       "interventionDelete": "Borrar intervenciones",
-      "providerRead": "Ver proveedores",
-      "providerCreate": "Crear proveedores",
-      "providerUpdate": "Editar proveedores",
-      "providerDelete": "Borrar proveedores",
       "contractRead": "Ver contratos",
       "contractCreate": "Crear contratos",
       "contractUpdate": "Editar contratos",

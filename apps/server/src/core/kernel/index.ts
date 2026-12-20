@@ -8,6 +8,7 @@ export type {
   CostRecord,
   CostSharedFields,
   EntityResolver,
+  EntityVisibility,
   EventDelivery,
   EventHandler,
   EventSubscription,
@@ -27,6 +28,7 @@ export type {
   ServerModuleManifest,
   SyncChange,
   SyncProvider,
+  VisibilityProvider,
 } from "./module";
 export { CORE_EVENTS, defineRegistry, validateManifests, type ModuleRegistry } from "./registry";
 export type { ModuleMessageLoaders } from "./bootstrap";

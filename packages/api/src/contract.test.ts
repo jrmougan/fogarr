@@ -3,8 +3,11 @@ import type { AnyContractProcedure } from "@orpc/contract";
 import type { RouteMeta } from "@fogarr/core/contract";
 import {
   CORE_PERMISSIONS,
+  HOUSEHOLD_TYPES,
   MODULE_IDS,
   buildPermissionIndex,
+  initialModules,
+  isModuleAllowed,
   validateDescriptors,
 } from "@fogarr/core/kernel";
 import openapi from "../openapi.json";
@@ -52,6 +55,16 @@ describe("descriptores", () => {
   it("los descriptores y el contrato listan los mismos módulos", () => {
     expect(descriptors.map((descriptor) => descriptor.id)).toEqual([...MODULE_IDS]);
     expect(Object.keys(contract)).toEqual(["core", ...MODULE_IDS]);
+  });
+
+  it("RF-NUC-60: Mascotas se admite en HOME, PERSONAL y GROUP, pero solo nace activo en HOME; Vehículos y Mantenimiento, solo en HOME", () => {
+    const allowed = (id: string) => HOUSEHOLD_TYPES.filter((type) => isModuleAllowed(descriptors.find((descriptor) => descriptor.id === id)!, type));
+    expect([...allowed("pets")].sort()).toEqual(["GROUP", "HOME", "PERSONAL"]);
+    expect(allowed("vehicles")).toEqual(["HOME"]);
+    expect(allowed("maintenance")).toEqual(["HOME"]);
+    expect(initialModules(descriptors, "HOME", [])).toEqual([...MODULE_IDS]);
+    expect(initialModules(descriptors, "PERSONAL", [])).toEqual(["expenses", "lists"]);
+    expect(initialModules(descriptors, "GROUP", [])).toEqual(["expenses", "lists"]);
   });
 
   it("los permisos de los módulos no pisan los del núcleo", () => {

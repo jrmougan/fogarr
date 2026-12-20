@@ -694,6 +694,7 @@ export interface ExpensesRecurringSeries {
   every: Generated<number>;
   failedAt: Timestamp | null;
   failureCode: string | null;
+  failureNotifiedAt: Timestamp | null;
   householdId: string;
   id: string;
   nextRunDate: string;

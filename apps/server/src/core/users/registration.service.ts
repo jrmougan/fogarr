@@ -6,22 +6,19 @@ import {
   NotFoundError,
   PolicyError,
   RateLimitedError,
-  type ModuleDescriptor,
-  type ModuleId,
   type RegistrationPolicy,
 } from "@fogarr/core/kernel";
 import type { Locale } from "@fogarr/core/i18n";
 import { createId } from "@fogarr/core/lib/ids";
 import { getRootDb } from "@/core/db/root";
+import { insertOwnedHousehold, type ModuleSetup } from "@/core/households";
 import { admitMember, assertHouseholdHasRoom, assertInviteUsable, openInviteAdmission, resolveInvite } from "@/core/invites";
 import { clientKey, consumeRateLimit, REGISTER_RULE } from "@/core/rate-limit";
-import { insertOwnedHousehold, insertUserAccount } from "./accounts";
+import { insertUserAccount } from "./accounts";
 
-export interface RegisterOptions {
+export interface RegisterOptions extends ModuleSetup {
   /** `FOGARR_REGISTRATION` (RF-NUC-10). */
   policy: RegistrationPolicy;
-  descriptors: readonly ModuleDescriptor[];
-  disabledModules: readonly ModuleId[];
   hashPassword(password: string): Promise<string>;
   /** Nombre del hogar personal, ya traducido («Personal»). */
   personalHouseholdName: string;
@@ -96,6 +93,10 @@ export async function register(input: RegisterInput, options: RegisterOptions): 
           locale,
           modules: initialModules(options.descriptors, "PERSONAL", options.disabledModules),
           owner: { userId, displayName: input.name },
+          actor: { kind: "user", userId, deviceId: null },
+          descriptors: options.descriptors,
+          disabledModules: options.disabledModules,
+          lifecycle: options.lifecycle,
           now,
         });
         // Si el uso ya no se puede consumir, la transacción entera se deshace: no hay cuenta.

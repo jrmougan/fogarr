@@ -3,7 +3,7 @@ import type { EntityRef } from "@fogarr/core/kernel";
 import { canAccessList, isVisibleToHousehold } from "@fogarr/module-lists/domain/visibility";
 import type { TenantDatabase, TenantDb } from "@/core/db";
 import { emit, type EmitOptions } from "@/core/events";
-import type { HouseholdContext } from "@/core/kernel";
+import type { HouseholdContext, VisibilityProvider } from "@/core/kernel";
 import { listArchived, listNotFound } from "./errors";
 import type { ListRow } from "./lists.repo";
 
@@ -34,6 +34,22 @@ export function visibleListIds(eb: ExpressionBuilder<TenantDatabase, "lists_item
     .where((inner) => whereListVisible(inner as unknown as ExpressionBuilder<TenantDatabase, "lists_list">, memberId));
 }
 
+/** Qué listas y elementos ve cada miembro, para que el núcleo filtre la actividad que los nombra. */
+export const listsVisibility: VisibilityProvider = {
+  list: {
+    visibleIds: (eb, memberId) => eb.selectFrom("lists_list").select("lists_list.id").where((list) => whereListVisible(list as never, memberId)),
+    deletedEvent: "lists.list.deleted",
+  },
+  listItem: {
+    visibleIds: (eb, memberId) =>
+      eb
+        .selectFrom("lists_item")
+        .innerJoin("lists_list", "lists_list.id", "lists_item.listId")
+        .select("lists_item.id")
+        .where((list) => whereListVisible(list as never, memberId)),
+  },
+};
+
 /** La lista, si el miembro la ve; si no, 404 `LIST_NOT_FOUND`. Vale también archivada. */
 export async function loadListForRead(ctx: HouseholdContext, listId: string, db: TenantDb = ctx.db): Promise<ListRow> {
   const row = await db.selectFrom("lists_list").selectAll().where("id", "=", listId).executeTakeFirst();
@@ -55,8 +71,8 @@ export async function loadListForWrite(ctx: HouseholdContext, tx: TenantDb, list
 }
 
 /**
- * Emite un evento de una lista dentro de la transacción. La actividad del hogar la ve todo
- * el hogar: solo se anota si la lista la ve todo el hogar (apartado 9.1). De una privada no
+ * Emite un evento de una lista dentro de la transacción. Solo se anota en la actividad del hogar
+ * si la lista la ve todo el hogar (apartado 9.1). De una privada no
  * queda ni rastro en la actividad (ni título, ni referencia), aunque el evento lo declare
  * auditado; sus suscriptores, si los hubiera, sí lo reciben.
  */

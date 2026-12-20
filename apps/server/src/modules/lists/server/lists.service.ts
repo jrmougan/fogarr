@@ -153,7 +153,8 @@ export async function createList(ctx: HouseholdContext, input: ListCreateInput, 
 /**
  * Edita una lista (RF-LIS-03 CA1, RF-LIS-02 CA2): nombre, descripción, icono, color y
  * visibilidad. El tipo es inmutable (RF-LIS-01 CA4). La actividad anota qué cambió, salvo si
- * la lista queda privada.
+ * la lista queda privada; al pasarla al hogar, solo ese paso: cómo se llamaba siendo privada no
+ * lo ve nadie más (RF-LIS-02 CA1).
  */
 export async function updateList(ctx: HouseholdContext, input: ListUpdateInput & { listId: string }): Promise<List> {
   requirePermission(ctx, "lists.list.update");
@@ -190,7 +191,8 @@ export async function updateList(ctx: HouseholdContext, input: ListUpdateInput &
       .where("id", "=", row.id)
       .returningAll()
       .executeTakeFirstOrThrow();
-    await emitForList(ctx, tx, updated, "lists.list.updated", { listId: row.id, fields: Object.keys(changes) }, { summaryParams: { name: updated.name }, changes });
+    const published = row.visibility !== "HOUSEHOLD" && changes.visibility ? { visibility: changes.visibility } : changes;
+    await emitForList(ctx, tx, updated, "lists.list.updated", { listId: row.id, fields: Object.keys(changes) }, { summaryParams: { name: updated.name }, changes: published });
     return toList(tx, ctx, updated);
   });
 }
@@ -274,10 +276,11 @@ export function defaultShoppingListName(locale: string): string {
 }
 
 /**
- * Al activar el módulo en un hogar SIN listas, crea una lista de la compra del hogar con el
+ * Al activar el módulo en un hogar SIN listas, y al crear un hogar que nace con él, crea una lista de la compra del hogar con el
  * nombre traducido al idioma del hogar (RF-LIS-06). Idempotente: si el hogar tiene alguna
  * lista (también archivada o privada), no hace nada, así que desactivar y reactivar no crea
- * otra (CA1). Lo ejecuta el núcleo con el contexto de quien activa el módulo.
+ * otra (CA1). Lo ejecuta el núcleo, con el contexto de quien activa el módulo o crea el hogar y
+ * dentro de su transacción (CA3).
  */
 export async function createDefaultList(ctx: HouseholdContext): Promise<void> {
   await ctx.db.transaction(async (tx) => {

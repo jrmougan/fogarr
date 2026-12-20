@@ -74,17 +74,13 @@ export async function writeArchive(file: FileHandle, options: ArchiveOptions): P
       const household = await db.selectFrom("core_household").select(["id", "name", "type", "status", "timezone", "currency"]).executeTakeFirstOrThrow();
       const scope: HouseholdExportScope = { householdId, household, memberId, db, now };
       const exported = new Map<string, Set<string>>();
-      const hidden = new Map<string, Set<string>>();
-      const recorder = (target: Map<string, Set<string>>, moduleId: string) => (entityType: string, ids: readonly string[]) => {
+      const recorder = (moduleId: string) => (entityType: string, ids: readonly string[]) => {
         const key = `${moduleId}.${entityType}`;
-        const set = target.get(key) ?? new Set<string>();
+        const set = exported.get(key) ?? new Set<string>();
         for (const entityId of ids) set.add(entityId);
-        target.set(key, set);
+        exported.set(key, set);
       };
-      const lookup =
-        (source: Map<string, Set<string>>): IsExported =>
-        (moduleId, entityType, entityId) =>
-          source.get(`${moduleId}.${entityType}`)?.has(entityId) ?? false;
+      const isExported: IsExported = (moduleId, entityType, entityId) => exported.get(`${moduleId}.${entityType}`)?.has(entityId) ?? false;
 
       for (const { id, exporter: load } of options.modules) {
         if (skip.has(id)) continue;
@@ -97,8 +93,7 @@ export async function writeArchive(file: FileHandle, options: ArchiveOptions): P
           await document.field("formatVersion", exporter.formatVersion);
           await exporter.export(scope, {
             collection: (collection, rows) => document.collection(collection, rows),
-            entities: recorder(exported, id),
-            hidden: recorder(hidden, id),
+            entities: recorder(id),
           });
           await document.close();
           included.push({ id, file: name, formatVersion: exporter.formatVersion });
@@ -111,7 +106,7 @@ export async function writeArchive(file: FileHandle, options: ArchiveOptions): P
 
       const document = new JsonDocument(await zip.entry("core.json", { compress: true }), signal);
       await document.field("formatVersion", CORE_FORMAT_VERSION);
-      const files = await writeCore(scope, document, { isExported: lookup(exported), isHidden: lookup(hidden), skipped: skip });
+      const files = await writeCore(scope, document, { isExported, skipped: skip });
       await document.close();
       return { files, household };
     },

@@ -41,8 +41,9 @@ Aceptadas por el mantenedor el 2026-12-20.
 - [x] Solo descarga el ZIP **quien lo pidió**, mientras siga siendo `OWNER`: lleva sus listas
   privadas. Otro `OWNER` ve que existe y puede pedir la suya.
 - [x] Pedir otra sustituye a la lista **en el momento de pedirla**. Si la nueva falla, no queda ninguna.
-- [x] La actividad de una lista que pasó a privada no sale para quien no la ve, aunque la API de
-  actividad sí la enseñe hoy. La de lo borrado se conserva.
+- [x] La actividad sigue la misma regla que la API (`whereActivityVisible`): no sale lo anotado de
+  una lista que pasó a privada ni de una borrada siendo privada, tampoco para quien era su dueño.
+  Lo de una borrada a la vista de todos se conserva.
 - [x] Un módulo que falla tres veces se deja fuera; el manifiesto, el aviso y la web lo dicen.
 - [x] También se avisa si la exportación falla.
 - [x] Una clave de API o un dispositivo de un `OWNER` pueden exportar: ya leen lo mismo por la API.

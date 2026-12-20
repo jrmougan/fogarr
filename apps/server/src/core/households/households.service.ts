@@ -23,13 +23,13 @@ import {
 } from "@fogarr/core/kernel";
 import type { Locale } from "@fogarr/core/i18n";
 import { createId } from "@fogarr/core/lib/ids";
-import { tenantDb } from "@/core/db";
 import { getRootDb } from "@/core/db/root";
-import { emit, emitFrom } from "@/core/events";
+import { emit } from "@/core/events";
 import type { Actor, HouseholdContext } from "@/core/kernel";
 import { requirePermission } from "@/core/permissions";
 import { discardMissedNotices } from "@/core/reminders";
 import { enabledModulesOf, permissionSubjectOf, type HouseholdContextSource } from "./context";
+import { insertOwnedHousehold, type ModuleSetup } from "./create";
 import { inHouseholdTransaction, isTimeZone, type HouseholdPatch } from "./household-row";
 
 export interface ModuleListingOptions {
@@ -115,9 +115,7 @@ export async function listMyHouseholds(actor: Actor): Promise<Page<HouseholdSumm
   return { items: items.map((item) => ({ ...item, memberCount: item.memberCount ?? 0 })), nextCursor: null };
 }
 
-export interface CreateHouseholdOptions {
-  descriptors: readonly ModuleDescriptor[];
-  disabledModules: readonly ModuleId[];
+export interface CreateHouseholdOptions extends ModuleSetup {
   /** Valores por defecto de la instancia para lo que la petición no traiga. */
   defaults: { timezone: string; currency: string; locale: Locale };
   now: Date;
@@ -125,7 +123,7 @@ export interface CreateHouseholdOptions {
 
 /**
  * Crea un hogar `HOME` o `GROUP` (RF-NUC-21). En UNA transacción: el hogar, su creador como
- * `OWNER` activo y los módulos por defecto de su tipo (RF-NUC-60). `EPHEMERAL` está
+ * `OWNER` activo y los módulos por defecto de su tipo (RF-NUC-60), ya preparados (RF-NUC-57). `EPHEMERAL` está
  * reservado (hogares efímeros aplazados sin fecha): 403 `FEATURE_DISABLED`, valga lo que
  * valga `FOGARR_EPHEMERAL_ENABLED`.
  *
@@ -142,46 +140,28 @@ export async function createHousehold(
   const timezone = input.timezone ?? options.defaults.timezone;
   if (!isTimeZone(timezone)) throw new ValidationError("Zona horaria no válida", { field: "timezone" });
   const { type, name } = input;
-  const modules = initialModules(options.descriptors, type, options.disabledModules);
   const id = createId();
-  const memberId = createId();
-  const { now } = options;
 
   await getRootDb()
     .transaction()
     .execute(async (trx) => {
       const user = await trx.selectFrom("core_user").select("name").where("id", "=", userId).executeTakeFirst();
       if (!user) throw new NotFoundError("Usuario no encontrado");
-      await trx
-        .insertInto("core_household")
-        .values({
-          id,
-          name,
-          type,
-          timezone,
-          currency: input.currency ?? options.defaults.currency,
-          locale: input.locale ?? options.defaults.locale,
-          createdByUserId: userId,
-          createdAt: now,
-          updatedAt: now,
-        })
-        .execute();
-      await trx
-        .insertInto("core_member")
-        .values({ id: memberId, householdId: id, userId, displayName: user.name, role: "OWNER", joinedAt: now, createdAt: now, updatedAt: now })
-        .execute();
-      if (modules.length > 0) {
-        await trx
-          .insertInto("core_household_module")
-          .values(modules.map((moduleId) => ({ householdId: id, moduleId, enabled: true, enabledAt: now })))
-          .execute();
-      }
-      await emitFrom(
-        { householdId: id, db: tenantDb(trx, id), actor: { kind: actor.kind, memberId }, now },
-        "core.household.created",
-        { householdId: id, type },
-        { ref: { moduleId: "core", entityType: "household", entityId: id } },
-      );
+      await insertOwnedHousehold(trx, {
+        id,
+        name,
+        type,
+        timezone,
+        currency: input.currency ?? options.defaults.currency,
+        locale: input.locale ?? options.defaults.locale,
+        modules: initialModules(options.descriptors, type, options.disabledModules),
+        owner: { userId, displayName: user.name },
+        actor,
+        descriptors: options.descriptors,
+        disabledModules: options.disabledModules,
+        lifecycle: options.lifecycle,
+        now: options.now,
+      });
     });
   return { id, name, type, status: "ACTIVE", icon: null, role: "OWNER", memberCount: 1 };
 }

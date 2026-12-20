@@ -41,7 +41,6 @@ describe.skipIf(!integrationDatabaseAvailable())("exportación de los módulos d
         for await (const row of rows) target.push(row as Row);
       },
       entities: (type, ids) => void (entities[type] ??= []).push(...ids),
-      hidden: () => undefined,
     };
     await tenantDb(integrationDb(), household.householdId).transaction(
       async (db) => {

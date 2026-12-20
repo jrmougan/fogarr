@@ -85,8 +85,6 @@ export function tableExporter(options: {
   tables: readonly TableExport[];
   /** Tablas del módulo que no se exportan, con el motivo. */
   omittedTables?: Readonly<Partial<Record<WritableTable, string>>>;
-  /** Entidades que quien exporta no puede ver, por tipo (`ExportSink.hidden`). */
-  hidden?: (scope: HouseholdExportScope) => Promise<Readonly<Record<string, readonly string[]>>>;
 }): HouseholdExporter {
   const decisions: Partial<Record<WritableTable, ExportTableDecision>> = {};
   for (const definition of options.tables) decisions[definition.table] = "exported";
@@ -95,7 +93,6 @@ export function tableExporter(options: {
     formatVersion: options.formatVersion,
     tables: decisions,
     async export(scope, sink) {
-      for (const [entityType, ids] of Object.entries((await options.hidden?.(scope)) ?? {})) sink.hidden(entityType, ids);
       for (const definition of options.tables) {
         const { entity } = definition;
         await sink.collection(

@@ -20,10 +20,12 @@ const manifest: ServerModuleManifest = {
   // apartado 8: todos son v1 o dependen de servicios del núcleo que aún no existen.
   providers: {
     sync: () => import("./server/sync").then((m) => m.listsSyncProvider),
+    // RF-LIS-02: lo anotado de una lista que pasó a privada deja de verse en la actividad.
+    visibility: () => import("./server/access").then((m) => m.listsVisibility),
     mcp: () => import("./mcp/tools").then((m) => m.listsTools),
     export: () => import("./server/export").then((m) => m.listsExporter),
   },
-  // RF-LIS-06: lista de la compra predeterminada al activar el módulo en un hogar sin listas.
+  // RF-LIS-06: lista de la compra predeterminada al activar el módulo en un hogar sin listas o al crearlo.
   lifecycle: {
     onEnable: () => import("./server/lists.service").then((m) => m.createDefaultList),
   },

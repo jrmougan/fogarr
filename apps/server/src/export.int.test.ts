@@ -253,7 +253,19 @@ describe.skipIf(!integrationDatabaseAvailable())("exportación de un hogar (HTTP
         .values({ id: createId(), householdId, event: "lists.list.created", actorKind: "user", refModule: "lists", refType: "list", refId, summaryKey: "lists.activity.list.created", summaryParams: JSON.stringify({ name }) })
         .execute();
     await log(casaA, hers, "Sorpresa de Olga");
-    await log(casaA, createId(), "Lista ya borrada");
+    // Sin constancia de que se borrara a la vista de todos, no sale: falla en cerrado.
+    await log(casaA, createId(), "Lista sin rastro");
+    // Por la API: una borrada siendo del hogar conserva su historia; una borrada siendo privada, no.
+    const viaApi = async (name: string, hide: boolean) => {
+      const created = await request("POST", H(casaA, "/lists/lists"), olga, { name, type: "SHOPPING", visibility: "HOUSEHOLD" });
+      expect(created.status, created.bytes.toString()).toBe(201);
+      const url = H(casaA, `/lists/lists/${String(created.json["id"])}`);
+      if (hide) expect((await request("PATCH", url, olga, { visibility: "PRIVATE" })).status).toBe(200);
+      expect((await request("DELETE", url, olga)).status).toBe(200);
+      return String(created.json["id"]);
+    };
+    await viaApi("Lista ya borrada", false);
+    const ghost = await viaApi("Borrada siendo privada", true);
     await integrationDb().updateTable("lists_list").set({ visibility: "PRIVATE", ownerMemberId: members["Olga"]! }).where("id", "=", hers).execute();
     // Un recordatorio, un coste y un adjunto que cuelgan de la lista que no se ve.
     await integrationDb().insertInto("core_reminder").values({ id: createId(), householdId: casaA, refModule: "lists", refType: "list", refId: hers, kind: "custom", title: "Regalo oculto", dueDate: "2030-01-01" }).execute();
@@ -267,7 +279,7 @@ describe.skipIf(!integrationDatabaseAvailable())("exportación de un hogar (HTTP
     expect(byAna.everything).toContain("Lista ya borrada");
     expect(byAna.everything).toContain("Recordatorio suelto");
     for (const forbidden of [
-      hers, "Sorpresa de Olga", "Regalo oculto", hiddenFile, "adjunto oculto",
+      ghost, "Borrada siendo privada", "Lista sin rastro", hers, "Sorpresa de Olga", "Regalo oculto", hiddenFile, "adjunto oculto",
       foreign, "Compra de Berta", casaB, "Casa B",
       "@fogarr.test", ana.id, olga.id, passwordHash, "f".repeat(64), "preferencia-personal", "storageKey", dataDir,
     ]) {
@@ -277,6 +289,9 @@ describe.skipIf(!integrationDatabaseAvailable())("exportación de un hogar (HTTP
     const byOlga = await exported(olga);
     expect(byOlga.everything).toContain("Elemento de Sorpresa de Olga");
     expect(byOlga.everything).not.toContain("Secreta de Ana");
+    // Ni para quien era su dueña.
+    expect(byOlga.everything).toContain("Lista ya borrada");
+    for (const gone of [ghost, "Borrada siendo privada", "Lista sin rastro"]) expect(byOlga.everything.includes(gone), gone).toBe(false);
   });
 
   it("RF-NUC-134 (recordatorios y costes): salen la serie con su historial, el título por clave del módulo y el coste con su gasto; lo de un módulo que no se ve, no", async () => {

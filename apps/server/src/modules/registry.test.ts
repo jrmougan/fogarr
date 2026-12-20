@@ -45,6 +45,20 @@ describe("registro de módulos del servidor", () => {
     }
   });
 
+  it("RF-LIS-02 (actividad): `providers.visibility` solo nombra entidades y eventos auditados del propio módulo, y Listas la declara para todas las suyas", async () => {
+    const governed: Record<string, string[]> = {};
+    for (const { descriptor, providers } of registry.manifests) {
+      if (!providers?.visibility) continue;
+      const provider = await providers.visibility();
+      governed[descriptor.id] = Object.keys(provider).sort();
+      for (const [entityType, { deletedEvent }] of Object.entries(provider)) {
+        expect(descriptor.entities.map((entity) => entity.type), entityType).toContain(entityType);
+        if (deletedEvent !== undefined) expect(descriptor.events.find((event) => event.name === deletedEvent)?.audit, deletedEvent).toBe(true);
+      }
+    }
+    expect(governed).toEqual({ lists: registry.get("lists")?.descriptor.entities.map((entity) => entity.type).sort() });
+  });
+
   it("todos los routers y resolutores se pueden cargar", async () => {
     for (const manifest of registry.manifests) {
       const router = await manifest.router();

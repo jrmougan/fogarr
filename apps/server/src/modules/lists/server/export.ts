@@ -1,4 +1,3 @@
-import { canAccessList } from "@fogarr/module-lists/domain/visibility";
 import { exportTable, tableExporter } from "@/core/export";
 import { visibleListIds, whereListVisible } from "./access";
 
@@ -8,11 +7,6 @@ import { visibleListIds, whereListVisible } from "./access";
 
 export const listsExporter = tableExporter({
   formatVersion: 1,
-  // La actividad de Listas solo se refiere a la lista (`listRef`), nunca a un elemento.
-  hidden: async (scope) => {
-    const lists = await scope.db.selectFrom("lists_list").select(["id", "visibility", "ownerMemberId", "createdByMemberId"]).execute();
-    return { list: lists.filter((list) => !canAccessList(scope.memberId, list)).map((list) => list.id) };
-  },
   tables: [
     exportTable({
       table: "lists_list",
