@@ -338,6 +338,31 @@ describe.skipIf(!integrationDatabaseAvailable())("aislamiento entre hogares (Pos
     expect(order).toEqual(["otro hogar", "primera", "segunda"]);
   });
 
+  it("`savepoint` deshace solo lo suyo si falla, también anidado, y solo vale dentro de una transacción", async () => {
+    await expect(dbA.savepoint(async () => undefined)).rejects.toThrow(/transacción/);
+    const ids = { before: createId(), kept: createId(), outer: createId(), inner: createId(), after: createId() };
+    const add = (trx: TenantDb, id: string) => trx.insertInto("lists_list").values({ id, name: "Punto de guardado" }).execute();
+    await dbA.transaction(async (trx) => {
+      await add(trx, ids.before);
+      expect(await trx.savepoint(async () => (await add(trx, ids.kept), "valor"))).toBe("valor");
+      await trx.savepoint(async () => {
+        await add(trx, ids.outer);
+        await expect(
+          trx.savepoint(async () => {
+            await add(trx, ids.inner);
+            // Un error de la base de datos deja abortada la transacción hasta volver al punto.
+            await add(trx, ids.inner);
+          }),
+        ).rejects.toMatchObject({ code: "23505" });
+      });
+      const failure = new Error("rechazo");
+      await expect(trx.savepoint(async () => (await trx.deleteFrom("lists_list").where("id", "=", ids.before).execute(), Promise.reject(failure)))).rejects.toBe(failure);
+      await add(trx, ids.after);
+    });
+    const rows = await dbA.selectFrom("lists_list").select("id").where("id", "in", Object.values(ids)).execute();
+    expect(rows.map((row) => row.id).sort()).toEqual([ids.before, ids.kept, ids.outer, ids.after].sort());
+  });
+
   it("el contexto de hogar solo se concede a un miembro activo (404 en otro caso)", async () => {
     const actorA = { kind: "user", userId: a.userId, deviceId: null } as const;
     const scope = { descriptors: registry.descriptors, disabledModules: [] };

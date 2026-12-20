@@ -4,6 +4,8 @@ export { useApiSlice, useCoreApi, type ApiSlice } from "./use-api-slice";
 export { useChangePassword, useCompletePasswordReset, useUpdateMe } from "./use-account";
 export { useApiKeys, useCreateApiKey, useRemoveApiKey } from "./use-api-keys";
 export { attachmentContentPath, useAttachments, useRemoveAttachment, useUploadAttachment, type AttachmentEntityRef } from "./use-attachments";
+export { useCostField, useCosts, useExpenseOffer, useInvalidateCosts, useLinkCosts, type CostFieldOptions, type CostFieldState, type CostSubject } from "./use-costs";
+export { isLinkableCost, type CostFieldOutput, type CostFieldProblem, type CostFieldValues } from "../lib/cost-field";
 export { useCreatePairing, useDevices, useRemoveDevice, useTestPush } from "./use-devices";
 export { useResolvedEntities } from "./use-entities";
 export { NOTIFICATION_POLL_MS, useMarkNotificationsRead, useNotifications, useUnreadNotificationCount } from "./use-notifications";

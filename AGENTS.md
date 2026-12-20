@@ -267,7 +267,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   un proxy inverso que registre rutas lo verá (el servidor solo registra `/api/*`).
 - Servicios del núcleo sin implementar: tiempo real, sincronización (`@/core/sync` y
   `GET …/sync` no existen: RF-NUC-161 es v1; el registro ya exige `providers.sync` a un
-  módulo `replica`), recordatorios, calendario, costes, búsqueda, MCP (`/api/mcp` responde
+  módulo `replica`), recordatorios, calendario, búsqueda, MCP (`/api/mcp` responde
   404) y el límite de peticiones GENERAL (ningún requisito del MVP lo define;
   `@/core/rate-limit` solo lo aplican hoy el inicio de sesión, el asistente, el registro, la
   vista previa y el canje de invitaciones, la cuenta, los dispositivos, la creación de
@@ -344,7 +344,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   widget «Actividad reciente», `<ActivityTimeline>`: hoy solo se ve por la API), la
   retención (`FOGARR_ACTIVITY_RETENTION_DAYS` no la aplica nadie), las reacciones del
   núcleo a sus eventos (efectos de una baja, avisos), los eventos de piezas sin construir
-  (recordatorios, costes, exportaciones, tipo y acceso por módulo), una vista de las
+  (recordatorios, exportaciones, tipo y acceso por módulo), una vista de las
   entregas fallidas y un disparador que impida editar la tabla desde fuera del cliente
   acotado. Ocho decisiones de `0010` (apartado 3) están PENDIENTES DE CONFIRMAR.
 - **Adjuntos** (`@/core/attachments`, API revisión 6): existen la subida (`multipart`, tipo
@@ -360,6 +360,22 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   web; la aplicación sube por la cola (apartado «Aplicación») (de los eventos solo existe `core.attachment.deleted`). La subida NO va en flujo al disco: el cuerpo
   entero (acotado por `bodyLimit`, `FOGARR_MAX_UPLOAD_MB` + 1 MiB) pasa por memoria.
   Su `Idempotency-Key` la atiende la cadena de guardas (apartado «Idempotencia»).
+- **Costes** (`@/core/costs`, API revisión 27; `docs/cambios/2026-12-20-costes-y-gasto-asociado.md`):
+  un módulo llama a `recordCost`, `updateCost` o `removeCost` con `{ ...ctx, db: tx }` DENTRO de la
+  transacción de su escritura, después de su `requirePermission`; con Gastos activo nace y se
+  mantiene un gasto enlazado (`CostProvider`, `modules/expenses/server/cost-provider.ts`). Editar
+  o borrar ese gasto actualiza el coste en la MISMA transacción (`syncFromProvider`) y emite
+  `core.cost.updated` o `.detached` con `origin: "PROVIDER"`. Orden de bloqueo en los dos
+  sentidos: `lockCostSource` (origen) → gasto → hogar y miembros → coste; quien escriba importe,
+  fecha o pagador de un gasto con origen, o lo borre, lo respeta. Un rechazo del proveedor
+  (`PolicyError`, `ForbiddenError`) se deshace con `tx.savepoint` y deja el coste `UNLINKED` con
+  `warning`; cualquier otro error revierte la operación de origen. Un módulo con entidades
+  `costable` declara `costs.readPermission` en su descriptor y aporta su resolutor. NINGÚN módulo
+  origina costes todavía: las pruebas usan `@/core/testing/costable`. Web: `<CostField />` y
+  `<CostBadge />` (aún sin pantalla que los use), «Viene de» en el detalle del gasto y filtro
+  «Origen». Faltan: los componentes de la aplicación, la pantalla con el total y «Pasar a Gastos»
+  en bloque por entidad (existen la ruta y `useLinkCosts`), la interfaz de `costCategoryMap` y
+  enlazar un gasto ya creado (VE-2, decisión abierta).
 - **Trabajos** (`@/core/jobs`, pg-boss; `docs/decisiones/0009-trabajos-y-copias.md`):
   existen `defineJob`, cron (zona horaria del proceso, `TZ`), reintentos, colas exclusivas
   y parada con plazo. pg-boss usa el `Pool` del proceso y su esquema `pgboss`, que instala

@@ -46,15 +46,15 @@ común antes de empezar el primero de esos módulos.
    vuelve a enlazar, con el importe del coste, sin crear otro.
 6. **Solo viajan los campos que cambian**: una descripción retocada en Gastos no se pisa.
 7. **Al borrar el origen**, un gasto liquidado, o que el miembro u hogar no permiten borrar, se
-   conserva sin procedencia.
-8. **Un coste de 0 €** no crea gasto ni aviso.
+   conserva sin procedencia. Igual si el coste estaba desenlazado o Gastos, desactivado.
+8. **Un coste de 0 €** no crea gasto ni aviso. Bajar a 0 € uno enlazado lo desenlaza con aviso.
 
 ## Tareas
 
-- [ ] Contrato, migraciones y tipos del puerto.
-- [ ] `@/core/costs` y sus rutas.
-- [ ] Proveedor en Gastos, procedencia y sincronización.
-- [ ] *Hooks* y web.
+- [x] Contrato, migraciones y tipos del puerto.
+- [x] `@/core/costs` y sus rutas.
+- [x] Proveedor en Gastos, procedencia y sincronización.
+- [x] *Hooks* y web.
 - [ ] Pruebas de integración, concurrencia y e2e.
 
 ## Verificación

@@ -9,6 +9,7 @@ import { createAuthHttpHandler, createAuthService, createResolveActor } from "@/
 import { backupJob } from "@/core/backup";
 import { disconnectRootDb, getPool, pingDb } from "@/core/db/root";
 import { resolveDeviceAccess } from "@/core/devices";
+import { configureCosts } from "@/core/costs";
 import { configureEntities } from "@/core/entities";
 import { configureEvents, eventJobs, eventsDispatchJob, moduleEvents, stopEventDispatch, subscribersOf } from "@/core/events";
 import { loadHouseholdContext } from "@/core/households";
@@ -85,6 +86,14 @@ export async function bootstrap(registry: ModuleRegistry, env: Env): Promise<Boo
   configureEntities({
     descriptors: registry.descriptors,
     resolver: (moduleId, entityType) => registry.get(moduleId)?.resolvers[entityType],
+  });
+  // Costes: el único proveedor es el módulo que declare `providers.costs` (Gastos).
+  const costsManifest = registry.manifests.find((manifest) => manifest.providers?.costs);
+  configureCosts({
+    descriptors: registry.descriptors,
+    resolver: (moduleId, entityType) => registry.get(moduleId)?.resolvers[entityType],
+    provider: costsManifest?.providers?.costs ? { moduleId: costsManifest.descriptor.id, load: costsManifest.providers.costs } : null,
+    disabledModules: config.disabledModules,
   });
   configureNotifications({
     descriptors: registry.descriptors,

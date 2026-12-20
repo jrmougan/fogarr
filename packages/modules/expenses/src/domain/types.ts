@@ -915,6 +915,8 @@ export const receiptScanRequestedEventSchema = z.object({ requestId: z.string() 
 const searchText = z.string().trim().min(1).max(200).optional().catch(undefined);
 const searchDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().catch(undefined);
 
+const searchOrigin = z.string().trim().min(1).max(64).optional().catch(undefined);
+
 /** Filtros del inicio de Gastos tal como van en la URL. Un valor que no se entiende se ignora. */
 export const expenseSearchSchema = z.object({
   q: searchText,
@@ -925,5 +927,7 @@ export const expenseSearchSchema = z.object({
   to: searchDate,
   /** «Con ticket»: solo vale `yes` (un `1` iría entre comillas en la URL del enrutador). */
   receipt: z.literal("yes").optional().catch(undefined),
+  /** Módulo del que proceden los gastos. Solo lo ofrece la web. */
+  origin: searchOrigin,
 });
 export type ExpenseSearch = z.infer<typeof expenseSearchSchema>;

@@ -146,6 +146,12 @@ export interface CostProvider {
    */
   remove(ctx: HouseholdContext, providerRefId: string, options?: { keep?: boolean }): Promise<{ deleted: boolean }>;
   /**
+   * El origen desaparece y el coste no estaba enlazado, o el proveedor está desactivado: si
+   * queda un gasto con ese origen, lo conserva y vacía su procedencia, para que no apunte a una
+   * entidad borrada. Se llama también con el módulo desactivado en el hogar; nunca rechaza.
+   */
+  release(ctx: HouseholdContext, source: EntityRef): Promise<{ released: boolean }>;
+  /**
    * Cómo pintar los gastos enlazados. Las rutas son relativas a `/h/{householdId}`, como
    * `EntityDef.href`; `editHref` es nula si quien mira no puede editarlo. Lo que el miembro
    * no puede ver no viene.

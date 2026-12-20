@@ -12,6 +12,12 @@ sección **Migración**.
 
 ### Añadido
 
+- Base para que Mascotas, Vehículos y Mantenimiento apunten sus costes: cuando esos módulos
+  lleguen, un coste podrá crear su gasto en Gastos, los dos mantendrán el mismo importe, fecha
+  y pagador, y seguirá habiendo totales aunque Gastos esté desactivado. El detalle de un gasto
+  dirá de dónde viene y el inicio de Gastos se podrá filtrar por origen. Hoy ningún módulo
+  registra costes todavía. API revisión 27.
+
 - `fogarr import-killbill` copia ya las fotos de los tickets: cada una pasa por la misma
   normalización que una subida (WebP, sin metadatos y con miniatura) y queda unida a su
   gasto; las instancias de una serie comparten la foto. Relanzar no duplica nada y completa

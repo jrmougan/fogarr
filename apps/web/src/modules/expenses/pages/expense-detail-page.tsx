@@ -1,13 +1,15 @@
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { useTranslations } from "use-intl";
-import { useMembers } from "@fogarr/core/client";
+import { useHousehold, useMembers } from "@fogarr/core/client";
 import { useCategories } from "@fogarr/module-expenses/client/use-categories";
 import { useExpense, useRemoveExpense } from "@fogarr/module-expenses/client/use-expenses";
 import { groupLinesByAssignees } from "@fogarr/module-expenses/domain/receipt";
 import { formatQuantityInput } from "@fogarr/module-expenses/domain/receipt-draft";
+import type { ExpenseOrigin } from "@fogarr/module-expenses/domain/types";
 import { errorText } from "@/core/api";
 import { attachmentUrl } from "@/core/attachments";
+import { InternalLink } from "@/core/components";
 import { can, type HouseholdView } from "@/core/household";
 import { Button, Card, ConfirmDialog } from "@/ui";
 import { ColorDot } from "../components/color-dot";
@@ -16,6 +18,27 @@ import { SettledBalanceNotice } from "../components/settled-balance-notice";
 import { SettlingNotice } from "../components/settling-notice";
 import { useMoney } from "../components/use-money";
 import { useRecurrenceLabel } from "../components/use-recurrence-label";
+
+/**
+ * Procedencia de un gasto que nació de un coste de otro módulo (RF-GAS-57). El título y la
+ * ruta los resuelve el servidor solo si quien mira puede ver la entidad; si no, el nombre del módulo.
+ */
+function OriginValue({ householdId, origin }: { householdId: string; origin: ExpenseOrigin }) {
+  const info = useHousehold(householdId);
+  const title = origin.title ?? info.data?.modules.find((module) => module.id === origin.moduleId)?.name ?? origin.moduleId;
+  return (
+    <>
+      {origin.href ? (
+        <InternalLink href={origin.href} className="text-primary hover:underline">
+          {title}
+        </InternalLink>
+      ) : (
+        title
+      )}
+      {origin.subtitle ? <span className="text-muted"> · {origin.subtitle}</span> : null}
+    </>
+  );
+}
 
 /**
  * Detalle de un gasto (RF-GAS-06): importe, fecha, categoría, quién pagó, la parte de cada
@@ -103,6 +126,14 @@ export function ExpenseDetailPage({ household, expenseId, onRemoved }: { househo
               <dd>{name(data.createdByMemberId)}</dd>
             </>
           ) : null}
+          {data.origin ? (
+            <>
+              <dt className="text-muted">{t("expenses.detail.origin")}</dt>
+              <dd data-testid="expense-origin">
+                <OriginValue householdId={household.id} origin={data.origin} />
+              </dd>
+            </>
+          ) : null}
           {data.tags.length > 0 ? (
             <>
               <dt className="text-muted">{t("expenses.form.tags")}</dt>
@@ -155,6 +186,11 @@ export function ExpenseDetailPage({ household, expenseId, onRemoved }: { househo
             </>
           ) : null}
         </dl>
+        {data.origin && (canEdit || canRemove) ? (
+          <p className="text-sm text-muted" data-testid="expense-origin-note">
+            {t("expenses.detail.originNote")}
+          </p>
+        ) : null}
       </Card>
 
       <Card title={t("expenses.detail.split")}>
@@ -259,6 +295,7 @@ export function ExpenseDetailPage({ household, expenseId, onRemoved }: { househo
         onConfirm={() => remove.mutate({ householdId: household.id, expenseId: data.id }, { onSuccess: onRemoved })}
       >
         <p>{t("expenses.detail.deleteBody", { description: data.description })}</p>
+        {data.origin ? <p data-testid="expense-origin-delete-note">{t("expenses.detail.originDeleteNote")}</p> : null}
         {data.affectsSettledBalance ? <SettledBalanceNotice action="delete" /> : null}
         {remove.isError ? (
           <p role="alert" className="text-danger">
