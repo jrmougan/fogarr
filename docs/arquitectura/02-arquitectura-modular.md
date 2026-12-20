@@ -141,8 +141,8 @@ fogarr/
     │       │   ├── realtime/       # SSE + LISTEN/NOTIFY
     │       │   ├── sync/           # revisión por hogar y registro de cambios
     │       │   ├── attachments/
-    │       │   ├── contacts/       # agenda de contactos (RF-NUC-165; por construir)
-    │       │   ├── documents/      # archivador (RF-NUC-76; por construir)
+    │       │   ├── contacts/       # agenda de contactos (RF-NUC-165)
+    │       │   ├── documents/      # archivador (RF-NUC-76)
     │       │   ├── reminders/
     │       │   ├── rotations/      # turnos (RF-NUC-168; por construir)
     │       │   ├── list-proposals/ # propuestas a listas y puerto listTarget (RF-NUC-170; por construir)
@@ -454,7 +454,7 @@ export interface ModuleDescriptor {
   permissions: PermissionDef[];
   entities: EntityDef[];
   events: EventDef[];                   // eventos que emite: nombre + esquema zod del payload + audit
-  documentKinds?: DocumentKindDef[];    // tipos de documento propios, además de los del núcleo (apartado 6.13; por construir)
+  documentKinds?: DocumentKindDef[];    // tipos de documento propios, además de los del núcleo (apartado 6.13)
   dashboard?: DashboardWidgetDef[];     // widgets que aporta al panel (solo la declaración)
   settings?: { schema: ZodType; defaults: unknown };        // ajustes del módulo por hogar
   offline: {
@@ -489,7 +489,7 @@ export interface EntityDef {
   remindable: boolean;                  // admite recordatorios
   costable: boolean;                    // puede originar costes («gasto asociado»)
   readPermission?: string;              // permiso del módulo para ver la entidad, sus adjuntos (archivador y descarga) y sus recordatorios (6.13);
-                                        // sin él, basta el acceso de lectura al módulo. Por construir
+                                        // sin él, basta el acceso de lectura al módulo
   href: (entityId: string) => string;   // ruta relativa a /h/[householdId], p. ej. `/vehicles/${id}`.
                                         // Entidad hija sin ruta componible solo con su id: `/<moduleId>/go/<type>/${id}`
                                         // (convención única de redirección; véase «Entidades» en 6.11)
@@ -571,7 +571,7 @@ export interface ServerModuleManifest {
     export?: () => Promise<HouseholdExporter>;    // exportación del hogar (obligatorio; `tableExporter` de `@/core/export`)
     sync?: () => Promise<SyncProvider>;           // solo módulos con offline.level = "replica"
     visibility?: () => Promise<VisibilityProvider>;       // solo módulos con entidades que no ve todo el hogar (apartado 6.7)
-    contactUsage?: () => Promise<ContactUsageProvider>;   // si el módulo enlaza contactos (apartado 6.12; por construir)
+    contactUsage?: () => Promise<ContactUsageProvider>;   // si el módulo enlaza contactos (apartado 6.12)
     listTarget?: () => Promise<ListTargetProvider>;       // solo `lists` (apartado 6.15; por construir)
   };
   seed?: () => Promise<SeedFn>;                   // datos de sistema (categorías, catálogos)
@@ -825,8 +825,8 @@ Tablas del núcleo (todas con prefijo `core_`):
 | Hogares y miembros | `core_user`, `core_household`, `core_member`, `core_household_invite`, `core_household_module` (+ tablas de Better Auth: `core_session`, `core_account`, `core_verification`; y `core_api_key`, propia) |
 | Permisos | `core_member_module_access` |
 | Adjuntos | `core_attachment`, `core_attachment_link` |
-| Contactos (por construir) | `core_contact` |
-| Documentos (por construir) | `core_document` |
+| Contactos | `core_contact` |
+| Documentos | `core_document` |
 | Recordatorios | `core_reminder`, `core_reminder_assignee` |
 | Turnos (por construir) | `core_rotation`, `core_rotation_member` (+ columna `core_reminder.rotationId`) |
 | Propuestas a listas (por construir) | `core_list_proposal` |
@@ -1160,7 +1160,7 @@ export const vehiclesRouter = api.vehicles.router({
 
 ### 6.12 Contactos — `@/core/contacts`
 
-**Por construir (fase 6a; RF-NUC-165 y RF-NUC-166).** Una sola agenda por hogar; ningún módulo tiene su tabla de contactos o proveedores ([`0014`](../decisiones/0014-nucleo-amplio-y-hoja-de-ruta.md)). Tabla `core_contact` y catálogo de tipos: `docs/spec/01-nucleo.md`, apartado 4.5.
+**Fase 6a; RF-NUC-165 y RF-NUC-166** (`docs/cambios/2026-12-20-contactos-y-archivador.md`; servidor y web; la aplicación, pendiente). Una sola agenda por hogar; ningún módulo tiene su tabla de contactos o proveedores ([`0014`](../decisiones/0014-nucleo-amplio-y-hoja-de-ruta.md)). Tabla `core_contact` y catálogo de tipos: `docs/spec/01-nucleo.md`, apartado 4.5.
 
 ```ts
 getContacts(ctx, ids: string[]): Promise<Map<string, ContactSummary>>   // id, name, kinds, phone, phoneAlt, emergencyPhone, archivedAt; omite los que no existen
@@ -1180,7 +1180,7 @@ export interface ContactUsageProvider {                                 // provi
 
 ### 6.13 Documentos — `@/core/documents`
 
-**Por construir (fase 6a; RF-NUC-75, RF-NUC-76 y RF-NUC-167).** El archivador del hogar: documentos generales y documentos de las entidades de los módulos, en `core_document`. Los ficheros siguen siendo adjuntos (apartado 6.3).
+**Fase 6a; RF-NUC-75, RF-NUC-76 y RF-NUC-167** (`docs/cambios/2026-12-20-contactos-y-archivador.md`; servidor y web; la aplicación, pendiente). El archivador del hogar: documentos generales y documentos de las entidades de los módulos, en `core_document`. Los ficheros siguen siendo adjuntos (apartado 6.3).
 
 ```ts
 listDocumentsFor(ctx, ref: EntityRef): Promise<Document[]>
