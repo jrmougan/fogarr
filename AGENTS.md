@@ -219,8 +219,9 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   Cambiar `FOGARR_SECRET` invalida los segundos factores. Las pruebas usan un proveedor FALSO
   (`apps/web/e2e/support/fake-oidc-server.mjs`): NADIE ha probado uno real. Faltan: quitarlo
   desde `/admin/users`, aceptar una invitación creando la cuenta por SSO, cerrar la sesión del
-  proveedor y la pantalla del historial de seguridad. Ocho decisiones PENDIENTES DE CONFIRMAR
-  en la propuesta.
+  proveedor y la pantalla del historial de seguridad. Sus decisiones están
+  confirmadas en la propuesta: el código se pide siempre, también tras el SSO, sin «confiar en
+  este navegador».
 - **Claves de API** (`@/core/api-keys`, API revisión 11; web: `/account/api-keys`;
   `docs/decisiones/0011-claves-de-api-propias.md`): implementación PROPIA (tabla
   `core_api_key`), sin el plugin `@better-auth/api-key`, que sigue en el catálogo sin

@@ -1,6 +1,6 @@
 # Segundo factor (TOTP) e inicio de sesión con un proveedor externo (OIDC)
 
-- **Estado:** propuesto
+- **Estado:** aplicado (PR #74)
 
 ## Por qué
 
@@ -36,7 +36,8 @@ cambia, y no hay servicios nuevos obligatorios.
 
 ## Decisiones conservadoras
 
-Pendientes de confirmar por el mantenedor:
+Aceptadas por el usuario el 2026-12-20. Las 3 y 7, de forma expresa: el código se pide
+**siempre**, en cada inicio de sesión, entre por donde entre.
 
 1. **Una cuenta existente nunca se vincula sola al SSO**, aunque el correo verificado
    coincida: se entra con la contraseña y se vincula en Seguridad. Así ni el proveedor se
@@ -65,7 +66,7 @@ Pendientes de confirmar por el mantenedor:
 - [x] SSO en el servidor, con proveedor falso local
 - [x] Web
 - [x] Revisión de seguridad independiente
-- [ ] `docs/spec/01-nucleo.md` (lo edita otro trabajador con el texto del PR)
+- [x] Texto para `docs/spec/01-nucleo.md`, en el cuerpo del PR (lo incorpora el PR #71)
 
 ## Verificación
 
