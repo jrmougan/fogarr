@@ -1,5 +1,5 @@
 import type { AnyRouter } from "@orpc/server";
-import type { EntityRef, ModuleDescriptor } from "@fogarr/core/kernel";
+import type { EntityRef, HouseholdStatus, HouseholdType, ModuleDescriptor } from "@fogarr/core/kernel";
 import type { AliasableExpression, ExpressionBuilder, Kysely, SelectQueryNode } from "kysely";
 import type { z } from "zod";
 import type { DB, TenantDatabase, TenantDb, WritableTable } from "@/core/db";
@@ -253,8 +253,45 @@ export interface McpTool<TInput extends z.ZodObject = z.ZodObject> {
   handler(ctx: HouseholdContext, input: z.output<TInput>, run: McpToolRun): Promise<unknown>;
 }
 
+/**
+ * Lo que un proveedor de exportación recibe (RF-NUC-134). NO es un `HouseholdContext`: la
+ * exportación la genera un trabajo, sin petición ni `can()` (docs/decisiones/0012). `memberId`
+ * es la persona que la pidió: el ZIP solo lo descarga ella, y lo que ella no puede ver (una
+ * lista privada ajena) no se escribe NI se deja constancia de que existe.
+ */
+export interface HouseholdExportScope {
+  householdId: string;
+  household: { id: string; type: HouseholdType; status: HouseholdStatus; timezone: string; currency: string };
+  memberId: string;
+  /**
+   * Cliente acotado al hogar, dentro de UNA transacción `REPEATABLE READ` de solo lectura: todos
+   * los proveedores ven la misma instantánea aunque alguien esté escribiendo.
+   */
+  db: TenantDb;
+  now: Date;
+}
+
+/** Dónde escribe un proveedor: el fichero `<moduleId>.json` del ZIP, en flujo. */
+export interface ExportSink {
+  /** Escribe una colección completa. Las filas se consumen de una en una: nunca se cargan todas. */
+  collection(name: string, rows: AsyncIterable<object> | Iterable<object>): Promise<void>;
+  /**
+   * Declara entidades ya exportadas. El núcleo añade los adjuntos enlazados a ellas y los
+   * recordatorios y costes que las nombran; lo que cuelgue de una entidad NO declarada no sale.
+   */
+  entities(entityType: string, ids: readonly string[]): void;
+}
+
+/** Qué pasa con una tabla en la exportación. Omitirla exige escribir el motivo. */
+export type ExportTableDecision = "exported" | { omitted: string };
+
+/** Exportación de un módulo. Se suele crear con `tableExporter` de `@/core/export`. */
 export interface HouseholdExporter {
-  export(ctx: HouseholdContext, sink: unknown): Promise<void>;
+  /** Versión del formato de `<moduleId>.json`: sube cuando un lector antiguo dejaría de entenderlo. */
+  formatVersion: number;
+  /** Decisión sobre CADA tabla del manifiesto (lo comprueba `registry.test.ts`). */
+  tables: Readonly<Partial<Record<WritableTable, ExportTableDecision>>>;
+  export(scope: HouseholdExportScope, sink: ExportSink): Promise<void>;
   summary?(ctx: HouseholdContext): Promise<{ hasMonetaryData: boolean }>;
 }
 
