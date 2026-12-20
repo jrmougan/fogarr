@@ -1,6 +1,8 @@
 import {
   areValidLeadTimes,
   areValidWeekdays,
+  REMINDER_MAX_OVERDUE_MINUTES,
+  REMINDER_MIN_OVERDUE_MINUTES,
   isReminderDate,
   DEFAULT_REMINDER_LEAD_TIMES,
   isModuleId,
@@ -221,6 +223,9 @@ export async function assertFields(
   if (fields.recurrence && !areValidWeekdays(fields.recurrence)) {
     throw new ValidationError("Días de la semana no válidos: sin repetir y solo con repetición semanal", { field: "recurrence.weekdays" });
   }
+  if (routine.overdueNotifyMinutes !== null && (routine.overdueNotifyMinutes < REMINDER_MIN_OVERDUE_MINUTES || routine.overdueNotifyMinutes > REMINDER_MAX_OVERDUE_MINUTES)) {
+    throw new ValidationError("Margen no válido: de 5 minutos a una semana", { field: "overdueNotifyMinutes" });
+  }
   if (routine.overdueNotifyMinutes !== null && fields.due.dueAt === null) throw new ValidationError("El aviso por no marcarlo solo vale con hora", { field: "overdueNotifyMinutes" });
   if (routine.missedPolicy === "SKIP" && fields.recurrence === null) throw new ValidationError("Solo se omite solo un recordatorio que se repite", { field: "missedPolicy" });
   if (routine.missedPolicy === "CONFIRM" && (fields.due.dueAt === null || routine.overdueNotifyMinutes === null)) {
@@ -436,7 +441,7 @@ export const titleParam = (record: Pick<ReminderRecord, "title" | "titleKey" | "
 
 /** ¿Se cerró ya en esta serie una ocurrencia con ese vencimiento? */
 export async function isClosedInSeries(db: TenantDb, seriesId: string, due: ReminderDue): Promise<boolean> {
-  const query = db.selectFrom("core_reminder").select("id").where("seriesId", "=", seriesId).where("status", "in", ["DONE", "SKIPPED"]);
+  const query = db.selectFrom("core_reminder").select("id").where("seriesId", "=", seriesId).where("status", "in", ["DONE", "SKIPPED", "UNCONFIRMED"]);
   const row = await (due.dueAt === null ? query.where("dueDate", "=", due.dueDate) : query.where("dueAt", "=", due.dueAt)).limit(1).executeTakeFirst();
   return row !== undefined;
 }
@@ -578,10 +583,11 @@ export async function markUnconfirmed(
   if (current.status !== "PENDING" || current.missedPolicy !== "CONFIRM" || current.dueAt === null) throw new Error("markUnconfirmed: solo una toma pendiente con hora");
   await tx
     .updateTable("core_reminder")
-    .set({ status: "UNCONFIRMED", snoozedUntil: null, dedupeKey: null, noticedUntil: now, updatedAt: now })
+    .set({ status: "UNCONFIRMED", snoozedUntil: null, ...(next.occurrence && current.seriesId ? { dedupeKey: null } : {}), noticedUntil: now, updatedAt: now })
     .where("id", "=", current.id)
     .execute();
   await moveTurn(tx, current, now);
+  // Sin siguiente, la clave se queda en ella: volver a declararla con la misma hora no la resucita.
   const created = next.occurrence && current.seriesId ? await insertNext(tx, current, next.occurrence, { timeZone, now, noticedSince: next.noticedSince }) : null;
   await emitFrom({ householdId: tx.householdId, db: tx, actor, now }, "core.reminder.unconfirmed", {
     reminderId: current.id,
@@ -663,7 +669,7 @@ export async function unassignMember(tx: TenantDb, memberId: string): Promise<vo
   await tx
     .deleteFrom("core_reminder_assignee")
     .where("memberId", "=", memberId)
-    .where("reminderId", "in", (eb) => eb.selectFrom("core_reminder").select("id").where("status", "=", "PENDING"))
+    .where("reminderId", "in", (eb) => eb.selectFrom("core_reminder").select("id").where("status", "in", ["PENDING", "UNCONFIRMED"]))
     .execute();
 }
 

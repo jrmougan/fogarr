@@ -15,7 +15,7 @@ import { defineJob, forEachCoreHousehold, type HouseholdJobScope } from "@/core/
 import { logger } from "@/core/kernel";
 import { notifyFrom } from "@/core/notifications";
 import { advanceRoutines, wallClock } from "./routines";
-import { activeReminderModules, baseQuery, dueOf, lockReminder, refOf, titleParam, type ReminderRecord } from "./store";
+import { activeReminderModules, baseQuery, dueOf, lockReminder, lockSeries, refOf, titleParam, type ReminderRecord } from "./store";
 
 export const REMINDERS_SCAN_JOB = "core.reminders.scan";
 
@@ -44,6 +44,9 @@ const noticeInput = (record: Pick<ReminderRecord, "dueDate" | "dueAt" | "leadTim
 async function notifyReminder(scope: HouseholdJobScope, reminderId: string): Promise<boolean> {
   const { timezone } = scope.household;
   return scope.db.transaction(async (tx) => {
+    // El mismo orden que todo lo demás (hogar → serie → fila): sin él, una baja que reasigna
+    // turnos y este aviso se bloquean en orden inverso.
+    await lockSeries(tx);
     const record = await lockReminder(tx, { id: reminderId });
     if (!record || record.status !== "PENDING") return false;
     const due = dueOf(record);

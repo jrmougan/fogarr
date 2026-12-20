@@ -102,7 +102,10 @@ export async function rotationAssignee(db: TenantDb, rotation: RotationRecord, d
  */
 export async function advanceRotation(tx: TenantDb, rotation: RotationRecord, moduleId: string | null, now: Date): Promise<RotationRecord> {
   if (rotation.mode !== "OCCURRENCE") return rotation;
-  const next = nextAssignee(rotation.memberIds, rotation.currentMemberId, await eligibilityOf(tx, rotation.memberIds, moduleId));
+  const eligible = await eligibilityOf(tx, rotation.memberIds, moduleId);
+  // Desde quien la tenía DE VERDAD: si al guardado se le saltó (sin acceso), el turno no se repite.
+  const holder = assigneeFor(rotation, "1970-01-01", eligible) ?? rotation.currentMemberId;
+  const next = nextAssignee(rotation.memberIds, holder, eligible);
   if (next === rotation.currentMemberId) return rotation;
   await tx.updateTable("core_rotation").set({ currentMemberId: next, updatedAt: now }).where("id", "=", rotation.id).execute();
   return { ...rotation, currentMemberId: next };

@@ -20,6 +20,11 @@ export type ReminderMissedPolicy = (typeof REMINDER_MISSED_POLICIES)[number];
 export const REMINDER_WEEKDAYS = [1, 2, 3, 4, 5, 6, 7] as const;
 /** Margen máximo de «avisar si no se marca» y de «sin confirmar»: una semana. */
 export const REMINDER_MAX_OVERDUE_MINUTES = 7 * 1_440;
+/**
+ * Margen mínimo: el trabajo pasa cada 5 minutos y, si se juntan dos avisos, solo envía el último;
+ * con menos, el «sin marcar» se comería el aviso de su hora.
+ */
+export const REMINDER_MIN_OVERDUE_MINUTES = 5;
 
 /** `kind` de los recordatorios que crea una persona, sin entidad (RF-NUC-84). */
 export const MANUAL_REMINDER_KIND = "core.manual";

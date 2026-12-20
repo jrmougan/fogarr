@@ -25,6 +25,7 @@ import {
   roleAtLeast,
   ValidationError,
   type ReminderDue,
+  reminderDueStart,
 } from "@fogarr/core/kernel";
 import { addToPlainDate, isPlainDate, startOfDayUtc, todayIn, zonedInstant } from "@fogarr/core/lib/dates";
 import { followingAssignee, type RotationEligibility } from "@fogarr/core/lib/rotation";
@@ -51,6 +52,7 @@ import {
   refOf,
   removeMemberFromRotations,
   resolveDue,
+  routineJump,
   snoozeReminderRecord,
   titleParam,
   withAssignees,
@@ -423,7 +425,13 @@ async function closeIn(db: TenantDb, source: Omit<ReminderSource, "db">, reminde
     if (call.kind === "complete" && current.status === "DONE") return { reminder: current, next: await pendingOfSeries(tx, current.seriesId) };
     if (current.status !== "PENDING" && current.status !== "UNCONFIRMED") throw notPending();
     const on = call.kind === "skip" ? today : completedOn > today ? today : completedOn;
-    return closeReminder({ ...source, db: tx }, current, { kind: call.kind, on }, timeZone, { origin: call.origin });
+    // Una rutina marcada tarde, cuando ya empezó la siguiente: la siguiente es esa (la vigente),
+    // como si la hubiera omitido el trabajo, y no la de mañana (RF-NUC-169 c).
+    const jump = current.status === "PENDING" && current.missedPolicy === "SKIP" ? routineJump(current, timeZone, source.now) : null;
+    return closeReminder({ ...source, db: tx }, current, { kind: call.kind, on }, timeZone, {
+      origin: call.origin,
+      ...(jump ? { next: { occurrence: jump.occurrence, noticedSince: reminderDueStart(jump.previous, timeZone) } } : {}),
+    });
   });
 }
 

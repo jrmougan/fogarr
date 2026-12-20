@@ -882,7 +882,7 @@
           "until": "La fecha final no puede ser anterior a la del recordatorio",
           "rotation": "Añade al menos a una persona al turno",
           "rotationAnchor": "Elige desde qué día se cuenta el turno",
-          "overdue": "El aviso si sigue sin marcar tiene que ser un número entero de minutos, de 1 a {max}",
+          "overdue": "El aviso si sigue sin marcar tiene que ser un número entero de minutos, de 5 a {max}",
           "leads": "Elige como mucho {max} avisos"
         }
       },

@@ -4,6 +4,7 @@ import {
   REMINDER_MAX_EVERY,
   REMINDER_MAX_LEAD_TIMES,
   REMINDER_MAX_OVERDUE_MINUTES,
+  REMINDER_MIN_OVERDUE_MINUTES,
   REMINDER_UNITS,
   type ReminderAnchor,
   type ReminderUnit,
@@ -151,7 +152,7 @@ export function reminderDraftError(draft: ReminderDraft): ReminderDraftError | n
   }
   if (!draft.allDay && draft.overdueMinutes.trim() !== "") {
     const minutes = Number(draft.overdueMinutes);
-    if (!/^\d+$/.test(draft.overdueMinutes.trim()) || minutes < 1 || minutes > REMINDER_MAX_OVERDUE_MINUTES) return "overdue";
+    if (!/^\d+$/.test(draft.overdueMinutes.trim()) || minutes < REMINDER_MIN_OVERDUE_MINUTES || minutes > REMINDER_MAX_OVERDUE_MINUTES) return "overdue";
   }
   return draftLeadTimes(draft).length > REMINDER_MAX_LEAD_TIMES ? "leads" : null;
 }

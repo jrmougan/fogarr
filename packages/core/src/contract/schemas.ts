@@ -25,6 +25,7 @@ import {
   REMINDER_MAX_LEAD_TIMES,
   REMINDER_NOTES_MAX_LENGTH,
   REMINDER_MAX_OVERDUE_MINUTES,
+  REMINDER_MIN_OVERDUE_MINUTES,
   REMINDER_MISSED_POLICIES,
   REMINDER_STATUSES,
   REMINDER_TITLE_MAX_LENGTH,
@@ -1174,7 +1175,7 @@ const reminderTitle = z.string().trim().min(1).max(REMINDER_TITLE_MAX_LENGTH).re
 const reminderNotes = z.string().trim().max(REMINDER_NOTES_MAX_LENGTH).refine(withoutNul, "Carácter no válido");
 const reminderLeadTimes = z.array(z.number().int().min(0).max(REMINDER_MAX_LEAD_MINUTES)).max(REMINDER_MAX_LEAD_TIMES);
 const reminderAssignees = z.array(reminderId).max(REMINDER_MAX_ASSIGNEES);
-const reminderOverdue = z.number().int().min(1).max(REMINDER_MAX_OVERDUE_MINUTES);
+const reminderOverdue = z.number().int().min(REMINDER_MIN_OVERDUE_MINUTES).max(REMINDER_MAX_OVERDUE_MINUTES);
 /** Un recordatorio manual no puede quedar «sin confirmar»: eso solo lo declaran los módulos. */
 const manualMissedPolicy = z.enum(["KEEP", "SKIP"]);
 
@@ -1212,7 +1213,7 @@ export const reminderUpdateInputSchema = z.object({
   recurrence: reminderRecurrenceSchema.nullable().optional(),
   leadTimes: reminderLeadTimes.optional(),
   assigneeMemberIds: reminderAssignees.optional(),
-  /** `null` vuelve a asignados fijos (los de `assigneeMemberIds`, o ninguno). */
+  /** `null` quita el turno: quien lo tenía queda como asignado fijo (o los de `assigneeMemberIds`, si llegan). */
   rotation: reminderRotationInputSchema.nullable().optional(),
   missedPolicy: manualMissedPolicy.optional(),
   showInCalendar: z.boolean().optional(),
