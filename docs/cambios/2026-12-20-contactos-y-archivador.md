@@ -68,7 +68,6 @@ módulo nuevo empieza antes. Criterio de producto: «el Odoo de los hogares», s
 - [x] `@/core/documents`, `@/core/document-access`, caducidad y acceso a adjuntos, recordatorios, bandeja y actividad.
 - [x] Exportación (`core.json`).
 - [x] *Hooks* y web: contactos, archivador, `<ContactPicker>`, `<DocumentList>`, `<AttachmentGallery>`.
-- [ ] Aplicación (la hace el mantenedor).
 
 ## Verificación
 
