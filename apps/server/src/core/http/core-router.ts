@@ -2,6 +2,7 @@ import { listActivity } from "@/core/activity";
 import { createApiKey, listApiKeys, removeApiKey } from "@/core/api-keys";
 import { contentHeaders, listFor, openStream, remove as removeAttachment, upload } from "@/core/attachments";
 import { getServerMeta } from "@/core/config";
+import { linkCosts, listCosts } from "@/core/costs";
 import { resolveEntities } from "@/core/entities";
 import { clearPushToken, clientInfoOf, createPairing, exchangeToken, listDevices, removeCurrentDevice, removeDevice, setPushToken } from "@/core/devices";
 import {
@@ -305,6 +306,10 @@ export const coreRouter = api.core.router({
         hiddenModules: source.moduleAccess.flatMap((row) => (row.access === "NONE" && isModuleId(row.moduleId) ? [row.moduleId] : [])),
       });
     }),
+  },
+  costs: {
+    list: api.core.costs.list.handler(({ input, context }) => listCosts(context.ctx, input, context.t)),
+    link: api.core.costs.link.handler(({ input, context }) => linkCosts(context.ctx, input)),
   },
   notifications: {
     list: api.core.notifications.list.handler(({ input, context }) => listNotifications(context.ctx, input, { translate: context.t })),

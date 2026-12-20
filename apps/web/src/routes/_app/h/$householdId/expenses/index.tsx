@@ -9,8 +9,8 @@ export const Route = createFileRoute("/_app/h/$householdId/expenses/")({
 });
 
 function ExpensesHomeRoute() {
-  const { household } = Route.useRouteContext();
+  const { household, registry } = Route.useRouteContext();
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
-  return <ExpensesHomePage household={household} search={search} onSearch={(next) => void navigate({ search: next, replace: true })} />;
+  return <ExpensesHomePage household={household} registry={registry} search={search} onSearch={(next) => void navigate({ search: next, replace: true })} />;
 }

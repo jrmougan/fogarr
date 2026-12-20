@@ -282,7 +282,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   un proxy inverso que registre rutas lo verá (el servidor solo registra `/api/*`).
 - Servicios del núcleo sin implementar: tiempo real, sincronización (`@/core/sync` y
   `GET …/sync` no existen: RF-NUC-161 es v1; el registro ya exige `providers.sync` a un
-  módulo `replica`), calendario, costes, búsqueda, MCP (`/api/mcp` responde
+  módulo `replica`), calendario, búsqueda, MCP (`/api/mcp` responde
   404) y el límite de peticiones GENERAL (ningún requisito del MVP lo define;
   `@/core/rate-limit` solo lo aplican hoy el inicio de sesión, el asistente, el registro, la
   vista previa y el canje de invitaciones, la cuenta, los dispositivos, la creación de
@@ -376,7 +376,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   widget «Actividad reciente», `<ActivityTimeline>`: hoy solo se ve por la API), la
   retención (`FOGARR_ACTIVITY_RETENTION_DAYS` no la aplica nadie), las reacciones del
   núcleo a sus eventos (efectos de una baja, avisos), los eventos de piezas sin construir
-  (costes, exportaciones, tipo y acceso por módulo), una vista de las
+  (exportaciones, tipo y acceso por módulo), una vista de las
   entregas fallidas y un disparador que impida editar la tabla desde fuera del cliente
   acotado. Ocho decisiones de `0010` (apartado 3) están PENDIENTES DE CONFIRMAR.
 - **Adjuntos** (`@/core/attachments`, API revisión 6): existen la subida (`multipart`, tipo
@@ -392,6 +392,25 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   web; la aplicación sube por la cola (apartado «Aplicación») (de los eventos solo existe `core.attachment.deleted`). La subida NO va en flujo al disco: el cuerpo
   entero (acotado por `bodyLimit`, `FOGARR_MAX_UPLOAD_MB` + 1 MiB) pasa por memoria.
   Su `Idempotency-Key` la atiende la cadena de guardas (apartado «Idempotencia»).
+- **Costes** (`@/core/costs`, API revisión 29; `docs/cambios/2026-12-20-costes-y-gasto-asociado.md`):
+  un módulo llama a `recordCost`, `updateCost` o `removeCost` con `{ ...ctx, db: tx }` DENTRO de la
+  transacción de su escritura, después de su `requirePermission`; con Gastos activo nace y se
+  mantiene un gasto enlazado (`CostProvider`, `modules/expenses/server/cost-provider.ts`). Editar
+  o borrar ese gasto actualiza el coste en la MISMA transacción (`syncFromProvider`) y emite
+  `core.cost.updated` o `.detached` con `origin: "PROVIDER"`. Orden de bloqueo en los dos
+  sentidos: `lockCostSource` (origen) → gasto → hogar y miembros → coste; quien escriba importe,
+  fecha o pagador de un gasto con origen, o lo borre, lo respeta. Si el proveedor
+  rechaza CREAR el gasto (`PolicyError`, `ForbiddenError`), se deshace con `tx.savepoint` y el coste
+  queda `UNLINKED` con `warning`; si el gasto ya enlazado no admite el nuevo importe, fecha o pagador,
+  `COST_LOCKED_*` impide el cambio y revierte la operación del módulo, que no lo captura (solo con
+  Gastos desactivado se guarda y se desenlaza). Un módulo con entidades `costable` declara
+  `costs.readPermission` en su descriptor, aporta su resolutor y dice en `costReceiptRoles` qué
+  adjuntos son la factura o el ticket: los únicos que pasan al gasto. NINGÚN módulo
+  origina costes todavía: las pruebas usan `@/core/testing/costable`. Web: `<CostField />` y
+  `<CostBadge />` (aún sin pantalla que los use), «Viene de» en el detalle del gasto y filtro
+  «Origen». Faltan: los componentes de la aplicación, la pantalla con el total y «Pasar a Gastos»
+  en bloque por entidad (existen la ruta y `useLinkCosts`), la interfaz de `costCategoryMap` y
+  enlazar un gasto ya creado (VE-2, decisión abierta).
 - **Trabajos** (`@/core/jobs`, pg-boss; `docs/decisiones/0009-trabajos-y-copias.md`):
   existen `defineJob`, cron (zona horaria del proceso, `TZ`), reintentos, colas exclusivas
   y parada con plazo. pg-boss usa el `Pool` del proceso y su esquema `pgboss`, que instala
@@ -623,11 +642,12 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   `<AttachmentGallery>`, las pantallas de los módulos que no son Listas ni Gastos (son «Abrir en la web»),
   el idioma elegido por el usuario, los enlaces a la tienda y a la guía de actualización, y
   las decisiones pendientes de confirmar de su propuesta.
-- Trazabilidad: `pnpm spec:check` da 151 de 439 (77 del núcleo, cuyos 59 requisitos MVP
+- Trazabilidad: `pnpm spec:check` da 157 de 439 (82 del núcleo, cuyos 59 requisitos MVP
   tienen ya alguna prueba; los 52 MVP de Gastos y los 18 MVP de Listas, migración desde
   killbill incluida, 2 v1 de Listas en la aplicación, RF-LIS-17 y 18, en parte, y 2 v1 de
   Gastos, en parte: RF-GAS-75 en la aplicación, sin «Editar» en «Pendientes», y RF-GAS-60,
-  solo los avisos de la lectura en segundo plano). El informe cuenta
+  solo los avisos de la lectura en segundo plano) y los costes (RF-NUC-125 a 129, con 125 y
+  127 en parte, y RF-GAS-57). El informe cuenta
   «tiene al menos una prueba»: la mayoría de esos requisitos están cubiertos solo en parte
   y sus pruebas lo dicen entre paréntesis en el título (`RF-NUC-24 (sin moneda): …`).
   Política de IA para contribuciones y formularios de incidencias: no existen; se añadirán

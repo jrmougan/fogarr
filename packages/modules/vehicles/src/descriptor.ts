@@ -35,8 +35,8 @@ export const vehiclesDescriptor: ModuleDescriptor = {
   // TODO(vehicles): resto de entidades (`/vehicles/go/{entityType}/{entityId}`) del apartado 4.4.
   entities: [
     { type: "vehicle", labelKey: "vehicles.entity.vehicle", icon: "Car", attachable: true, remindable: true, costable: false, href: (id) => `/vehicles/${id}` },
-    { type: "refuel", labelKey: "vehicles.entity.refuel", icon: "Fuel", attachable: true, remindable: false, costable: true, href: (id) => `/vehicles/go/refuel/${id}` },
-    { type: "serviceRecord", labelKey: "vehicles.entity.serviceRecord", icon: "Wrench", attachable: true, remindable: false, costable: true, href: (id) => `/vehicles/go/serviceRecord/${id}` },
+    { type: "refuel", labelKey: "vehicles.entity.refuel", icon: "Fuel", attachable: true, remindable: false, costable: true, costReceiptRoles: ["receipt"], href: (id) => `/vehicles/go/refuel/${id}` },
+    { type: "serviceRecord", labelKey: "vehicles.entity.serviceRecord", icon: "Wrench", attachable: true, remindable: false, costable: true, costReceiptRoles: ["invoice"], href: (id) => `/vehicles/go/serviceRecord/${id}` },
   ],
   // TODO(vehicles): resto de eventos del apartado 9.1 y ajustes del apartado 4.3.
   events: [
@@ -44,5 +44,6 @@ export const vehiclesDescriptor: ModuleDescriptor = {
     { name: "vehicles.vehicle.updated", schema: z.object({ vehicleId: z.string() }), audit: true },
   ],
   dashboard: [{ id: "vehicles.upcoming", order: 40, size: "wide", permission: "vehicles.vehicle.read" }],
+  costs: { readPermission: "vehicles.vehicle.read" },
   offline: { level: "queue" },
 };

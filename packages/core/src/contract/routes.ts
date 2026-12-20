@@ -17,6 +17,11 @@ import {
   attachmentUploadInputSchema,
   changePasswordInputSchema,
   changePasswordOutputSchema,
+  costLinkInputSchema,
+  costLinkOutputSchema,
+  costListInputSchema,
+  costSchema,
+  costSummarySchema,
   recoveryCodesOutputSchema,
   ssoUnlinkInputSchema,
   ssoUnlinkOutputSchema,
@@ -90,7 +95,7 @@ import {
  * docs/spec/01-nucleo.md, apartado 5: `me.remove`, `households.setType/remove/
  * transferOwnership`, `members.leaveCheck/…ModuleAccess/setPreferences`,
  * `modules.…Settings`, `attachments.link/unlink`, `calendar`,
- * `notificationPreferences`, `search`, `costs`, `exports`, `sync`, `realtime`.
+ * `notificationPreferences`, `search`, `exports`, `sync`, `realtime`.
  */
 
 /** El tipo de hogar no admite la operación (RF-NUC-20). */
@@ -527,6 +532,23 @@ export const coreContract = {
       .route({ method: "GET", path: householdRoute("/activity"), summary: "Actividad del hogar, de la más reciente a la más antigua" })
       .input(householdParams.extend(activityListInputSchema.shape))
       .output(pageOf(activityEntrySchema)),
+  },
+  // Costes de los módulos (RF-NUC-125 a RF-NUC-129). Registrarlos, cambiarlos y borrarlos es
+  // cosa del módulo de origen (`@/core/costs` en el servidor): aquí no hay rutas de escritura
+  // salvo «Pasar a Gastos». El permiso de ver los costes de un módulo lo declara su
+  // descriptor (`costs.readPermission`) y el de crear el gasto lo decide el proveedor.
+  costs: {
+    list: base
+      .meta({ module: "core", permission: "core.household.read", since: 29 })
+      .route({ method: "GET", path: householdRoute("/costs"), summary: "Costes imputados a una entidad y su total" })
+      .input(householdParams.extend(costListInputSchema.shape))
+      .output(pageOf(costSchema).extend({ summary: costSummarySchema })),
+    link: base
+      .meta({ module: "core", permission: "core.household.read", since: 29 })
+      .errors({ COST_PROVIDER_INACTIVE: { status: 409, message: "Gastos no está activo en este hogar" } })
+      .route({ method: "POST", path: householdRoute("/costs/link"), summary: "«Pasar a Gastos»: crea y enlaza el gasto de unos costes" })
+      .input(householdParams.extend(costLinkInputSchema.shape))
+      .output(costLinkOutputSchema),
   },
   // Bandeja de notificaciones (RF-NUC-90): SIEMPRE la del miembro que llama. La notificación
   // de otra persona responde 404, igual que una que no existe. No hay ruta para crearlas:
