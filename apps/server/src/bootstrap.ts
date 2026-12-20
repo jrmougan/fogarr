@@ -10,10 +10,10 @@ import { createAuthHttpHandler, createAuthService, createResolveActor } from "@/
 import { backupJob } from "@/core/backup";
 import { disconnectRootDb, getPool, pingDb } from "@/core/db/root";
 import { resolveDeviceAccess } from "@/core/devices";
-import { configureContacts } from "@/core/contacts";
+import { configureContacts, configureContactUsageResolver } from "@/core/contacts";
 import { configureDocuments } from "@/core/documents";
 import { configureCosts } from "@/core/costs";
-import { configureEntities } from "@/core/entities";
+import { configureEntities, resolveEntities } from "@/core/entities";
 import { configureEvents, eventJobs, eventsDispatchJob, moduleEvents, stopEventDispatch, subscribersOf } from "@/core/events";
 import { loadHouseholdContext } from "@/core/households";
 import { configureExports, exportRunJob, ExportStorage } from "@/core/export";
@@ -135,6 +135,8 @@ export async function bootstrap(registry: ModuleRegistry, env: Env): Promise<Boo
       providers?.contactUsage ? [{ moduleId: descriptor.id, load: providers.contactUsage }] : [],
     ),
   });
+  // «Dónde se usa» resuelve con la visibilidad de cada entidad (la agenda no importa `@/core/entities`).
+  configureContactUsageResolver(async (ctx, refs) => (await resolveEntities(ctx, { refs })).items);
   // Archivador: tipos de documento, entidades que admiten adjuntos y sus resolutores (RF-NUC-167).
   configureDocuments({
     descriptors: registry.descriptors,

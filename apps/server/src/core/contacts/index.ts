@@ -14,3 +14,4 @@ export {
   type ContactSummary,
 } from "./contacts.service";
 export { contactTools } from "./mcp-tools";
+export { configureContactUsageResolver, type ContactUsageResolver } from "./resolve";
