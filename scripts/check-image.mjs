@@ -63,8 +63,15 @@ if (!args.has("--no-build")) {
   const build = run("docker", ["build", ...platformArgs, "-f", "docker/Dockerfile", "-t", image, "."], { stdio: "inherit" });
   if (build.status !== 0) process.exit(1);
 }
-const [bytes, arch] = must("docker", ["image", "inspect", image, "--format", "{{.Size}} {{.Os}}/{{.Architecture}}"]).split(" ");
-const sizeMb = Math.round(Number(bytes) / MB);
+const [, arch] = must("docker", ["image", "inspect", image, "--format", "{{.Size}} {{.Os}}/{{.Architecture}}"]).split(" ");
+// El tamaño es la suma de las capas sin comprimir (lo que da `docker images` con el almacén
+// clásico). NO se usa `.Size` de `docker image inspect`: con el almacén de imágenes de
+// containerd (Docker Desktop) suma además las capas comprimidas y la imagen parecería un
+// tercio más grande.
+const bytes = must("docker", ["history", "--no-trunc", "--human=false", "--format", "{{.Size}}", image])
+  .split("\n")
+  .reduce((total, line) => total + (Number(line) || 0), 0);
+const sizeMb = Math.round(bytes / MB);
 console.log(`image:check: tamaño sin comprimir de ${image} (${arch}): ${sizeMb} MB (objetivo ≤ ${TARGET_MB}, límite ${LIMIT_MB})`);
 if (sizeMb > LIMIT_MB) fail(`la imagen pesa ${sizeMb} MB y el límite es ${LIMIT_MB} MB`);
 else if (sizeMb > TARGET_MB) warn(`la imagen pesa ${sizeMb} MB, por encima del objetivo de ${TARGET_MB} MB (margen hasta el límite: ${LIMIT_MB - sizeMb} MB)`);

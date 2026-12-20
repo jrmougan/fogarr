@@ -615,9 +615,11 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   confirmadas (`0013`, apartado 2), salvo las palabras clave de pasillos.
 - Imagen Docker: 279 MB (arm64), ya con Better Auth, `sharp` (sus binarios nativos y
   libvips son 19 MB) y pg-boss (4 MB); objetivo 350 MB, límite 450 MB. Memoria en reposo:
-  108 MiB (arm64, con la cola en marcha; 123 MiB tras procesar una imagen). En amd64 falta
-  volver a medir (antes de Better Auth: 229 MB) y `sharp` no se ha ejecutado ahí. Aún sin
-  el SDK de MCP
+  108 MiB (arm64, con la cola en marcha; 123 MiB tras procesar una imagen). En amd64
+  (2026-12-20, WSL con Docker Desktop, `pnpm image:check` completo en verde): 289 MB, 130 MiB
+  en reposo y 142 MiB tras procesar una imagen con `sharp`. `image:check` mide sumando las
+  capas: con el almacén de containerd, `.Size` de `docker image inspect` suma también las
+  comprimidas (daba 384 MB). Aún sin el SDK de MCP
   (`docs/arquitectura/01-stack.md`, apartado 6).
 - La web NO lleva *service worker* ni funciona sin conexión, **por diseño** (`01-stack.md`,
   apartado 2): no es un pendiente.
