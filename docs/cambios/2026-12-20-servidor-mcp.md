@@ -37,11 +37,14 @@ Conservadoras, pendientes de confirmar:
 1. **Importes en céntimos enteros** (`amountCents`) más su texto (`amountFormatted`), como pide el
    encargo; la especificación dice euros con decimales.
 2. Las altas (gasto, pago, lista, elementos, lectura de ticket) **exigen** `idempotencyKey`; en el
-   resto de escrituras es opcional. Vale 30 días, como en la API.
+   resto de escrituras es opcional. Vale 30 días, como en la API. Una lectura de ticket fallida
+   cuenta como respuesta: para leerlo otra vez hace falta otra clave.
 3. Se rechazan los argumentos desconocidos: un agente que escriba `amount` recibe un error en vez
    de un gasto mal apuntado.
 4. Un cliente que envíe un `Origin` ajeno recibe 403, y los lotes JSON-RPC, 400.
-5. La configuración de la web incluye la clave y solo se ve una vez, como ella.
+5. El ticket va anidado (`receipt: { attachmentId, scanId, lines }`), como en la API, y no con un
+   `receiptAttachmentId` suelto.
+6. La configuración de la web incluye la clave y solo se ve una vez, como ella.
 
 ## Fuera de alcance
 
@@ -53,11 +56,11 @@ Conservadoras, pendientes de confirmar:
 
 ## Tareas
 
-- [ ] Núcleo: manejador, catálogo, herramientas del núcleo y límite por clave
-- [ ] Herramientas de Gastos
-- [ ] Herramientas de Listas, con alta en bloque
-- [ ] Configuración MCP en `/account/api-keys`
-- [ ] Documentación, tamaño de la imagen y memoria
+- [x] Núcleo: manejador, catálogo, herramientas del núcleo y límite por clave
+- [x] Herramientas de Gastos
+- [x] Herramientas de Listas, con alta en bloque
+- [x] Configuración MCP en `/account/api-keys`
+- [x] Documentación, tamaño de la imagen y memoria
 
 ## Verificación
 

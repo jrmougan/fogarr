@@ -40,7 +40,7 @@ fogarr son dos piezas:
 >   sincronización.
 > - **Migración desde killbill**: la herramienta valida y planifica, pero no carga datos.
 > - **Imagen Docker**: pesa 279 MB sin comprimir en `linux/arm64`; el objetivo es 350 MB
->   y el límite 450 MB. La medida es **sin** las dependencias que aún no están (el SDK de MCP…). Las cifras de memoria en una Raspberry Pi están sin medir.
+>   y el límite 450 MB. En `linux/amd64`, con el SDK de MCP, pesa 301 MB. Las cifras de memoria en una Raspberry Pi están sin medir.
 
 ## Módulos
 

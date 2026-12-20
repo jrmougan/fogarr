@@ -599,10 +599,10 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   `<AttachmentGallery>`, las pantallas de los módulos que no son Listas ni Gastos (son «Abrir en la web»),
   el idioma elegido por el usuario, los enlaces a la tienda y a la guía de actualización, y
   las decisiones pendientes de confirmar de su propuesta.
-- Trazabilidad: `pnpm spec:check` da 141 de 439 (67 del núcleo, cuyos 59 requisitos MVP
-  tienen ya alguna prueba; los 52 MVP de Gastos y los 18 MVP de Listas, migración desde
-  killbill incluida, 2 v1 de Listas en la aplicación, RF-LIS-17 y 18, en parte, y 2 v1 de
-  Gastos, en parte: RF-GAS-75 en la aplicación, sin «Editar» en «Pendientes», y RF-GAS-60,
+- Trazabilidad: `pnpm spec:check` da 147 de 439 (71 del núcleo, cuyos 59 requisitos MVP
+  tienen ya alguna prueba, y el servidor MCP, v1; los 52 MVP de Gastos y los 18 MVP de Listas, migración desde
+  killbill incluida, 3 v1 de Listas: RF-LIS-31 y, en la aplicación y en parte, RF-LIS-17 y 18; y 3 v1 de
+  Gastos: RF-GAS-58 y, en parte, RF-GAS-75 en la aplicación, sin «Editar» en «Pendientes», y RF-GAS-60,
   solo los avisos de la lectura en segundo plano). El informe cuenta
   «tiene al menos una prueba»: la mayoría de esos requisitos están cubiertos solo en parte
   y sus pruebas lo dicen entre paréntesis en el título (`RF-NUC-24 (sin moneda): …`).
@@ -628,11 +628,12 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
 - Imagen Docker: 279 MB (arm64), ya con Better Auth, `sharp` (sus binarios nativos y
   libvips son 19 MB) y pg-boss (4 MB); objetivo 350 MB, límite 450 MB. Memoria en reposo:
   108 MiB (arm64, con la cola en marcha; 123 MiB tras procesar una imagen). En amd64
-  (2026-12-20, WSL con Docker Desktop, `pnpm image:check` completo en verde): 289 MB, 130 MiB
-  en reposo y 142 MiB tras procesar una imagen con `sharp`. `image:check` mide sumando las
+  (2026-12-20, WSL con Docker Desktop, `pnpm image:check` completo en verde): 301 MB, 136 MiB
+  en reposo y 147 MiB tras procesar una imagen con `sharp`, ya con el SDK de MCP (antes de él,
+  289 MB, 130 y 142 MiB). `image:check` mide sumando las
   capas: con el almacén de containerd, `.Size` de `docker image inspect` suma también las
-  comprimidas (daba 384 MB). Aún sin el SDK de MCP
-  (`docs/arquitectura/01-stack.md`, apartado 6).
+  comprimidas (daba 384 MB). Detalle en
+  `docs/arquitectura/01-stack.md`, apartado 6.
 - La web NO lleva *service worker* ni funciona sin conexión, **por diseño** (`01-stack.md`,
   apartado 2): no es un pendiente.
 
