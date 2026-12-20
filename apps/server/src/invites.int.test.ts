@@ -794,9 +794,9 @@ describe.skipIf(!integrationDatabaseAvailable())("invitaciones y registro (Postg
       ]);
       const modules = await integrationDb().selectFrom("core_household_module").select("moduleId").where("householdId", "=", households[0]?.id ?? "").where("enabled", "=", true).execute();
       expect(modules.map((row) => row.moduleId).sort()).toEqual(["expenses", "lists"]);
-      // RF-LIS-06 CA3: el hogar personal nace con su lista, en el idioma del hogar (gl).
+      // RF-LIS-06 CA3: el hogar personal nace con su lista «Compra».
       const lists = await integrationDb().selectFrom("lists_list").select(["name", "type", "visibility"]).where("householdId", "=", households[0]?.id ?? "").execute();
-      expect(lists).toEqual([{ name: expect.stringMatching(/\S/) as string, type: "SHOPPING", visibility: "HOUSEHOLD" }]);
+      expect(lists).toEqual([{ name: "Compra", type: "SHOPPING", visibility: "HOUSEHOLD" }]);
       // El uso se ha consumido en el mismo paso.
       expect((await inviteRow(target.id)).usedCount).toBe(1);
       expect((await preview(target.token)).json).toEqual({ status: "exhausted" });

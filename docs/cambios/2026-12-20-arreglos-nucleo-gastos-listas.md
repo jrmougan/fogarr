@@ -26,6 +26,7 @@ CI mide 0 MB en la imagen de arm64, así que su límite no protege nada.
   Activar un módulo ejecuta su `lifecycle` en la misma transacción: si falla, no queda activo.
 - **Actividad:** puerto `providers.visibility`. El módulo aporta una subconsulta con lo que SÍ ve el
   miembro y el núcleo la pone en el `WHERE`, así que el cursor y el tamaño de página no cambian.
+  Al pasar una lista privada al hogar solo se anota ese paso, no cómo se llamaba.
 - **Descriptores:** tipos de hogar de Mascotas; nivel `queue` en Mascotas, Vehículos y Mantenimiento;
   fuera `pets.contact.*`, `pets.document.*`, `maintenance.provider.*` y la entrada «Proveedores».
 - **CI:** `image:check` desempaqueta la imagen antes de medirla; un tamaño nulo es un error.
@@ -40,7 +41,8 @@ CI mide 0 MB en la imagen de arm64, así que su límite no protege nada.
 
 - Crear «Compra» en los hogares que ya existen sin listas.
 - Contactos y documentos del núcleo, y cualquier pantalla o cola de los tres módulos.
-- La aplicación: no cambia nada suyo.
+- La aplicación: no se toca. Le falta la pantalla «Abrir en la web» de `/expenses/recurring`: al
+  tocar allí el aviso de la serie, hoy se abre el detalle de un gasto que no existe.
 
 ## Tareas
 
@@ -54,6 +56,6 @@ CI mide 0 MB en la imagen de arm64, así que su límite no protege nada.
 ## Verificación
 
 - `expenses-budgets-recurring.int.test.ts`, `lists.int.test.ts`, `households.int.test.ts`,
-  `auth.int.test.ts`, `invites.int.test.ts`, `activity.int.test.ts` y `registry.test.ts`.
+  `auth.int.test.ts`, `sso.int.test.ts`, `invites.int.test.ts`, `activity.int.test.ts` y `registry.test.ts`.
 - `pnpm api:check` sin cambios en `openapi.json`.
 - El tamaño de arm64 en el registro del CI.

@@ -141,7 +141,8 @@ export async function createList(ctx: HouseholdContext, input: ListCreateInput):
 /**
  * Edita una lista (RF-LIS-03 CA1, RF-LIS-02 CA2): nombre, descripción, icono, color y
  * visibilidad. El tipo es inmutable (RF-LIS-01 CA4). La actividad anota qué cambió, salvo si
- * la lista queda privada.
+ * la lista queda privada; al pasarla al hogar, solo ese paso: cómo se llamaba siendo privada no
+ * lo ve nadie más (RF-LIS-02 CA1).
  */
 export async function updateList(ctx: HouseholdContext, input: ListUpdateInput & { listId: string }): Promise<List> {
   requirePermission(ctx, "lists.list.update");
@@ -178,7 +179,8 @@ export async function updateList(ctx: HouseholdContext, input: ListUpdateInput &
       .where("id", "=", row.id)
       .returningAll()
       .executeTakeFirstOrThrow();
-    await emitForList(ctx, tx, updated, "lists.list.updated", { listId: row.id, fields: Object.keys(changes) }, { summaryParams: { name: updated.name }, changes });
+    const published = row.visibility !== "HOUSEHOLD" && changes.visibility ? { visibility: changes.visibility } : changes;
+    await emitForList(ctx, tx, updated, "lists.list.updated", { listId: row.id, fields: Object.keys(changes) }, { summaryParams: { name: updated.name }, changes: published });
     return toList(tx, ctx, updated);
   });
 }

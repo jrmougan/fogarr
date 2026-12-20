@@ -572,6 +572,17 @@ describe.skipIf(!integrationDatabaseAvailable())("listas: listas, elementos, pri
         for (const user of [ana, dani, carlos]) expect(await mentions(user), user.name).toBe(false);
       });
 
+      it("RF-LIS-02 CA1, RF-NUC-110: renombrar una lista privada y pasarla al hogar en la misma edición no descubre cómo se llamaba", async () => {
+        const secret = await newList(carlos, { name: "Regalo secreto", description: "Un reloj", visibility: "PRIVATE" }, household);
+        expect((await carlos.send("PATCH", PL(`/lists/${secret.id}`), { name: "Cosas", description: null, visibility: "HOUSEHOLD" })).status).toBe(200);
+        const entries = await entriesOf(ana, `&refModule=lists&refType=list&refId=${secret.id}`);
+        expect(entries).toMatchObject([{ event: "lists.list.updated", changes: { visibility: { from: "PRIVATE", to: "HOUSEHOLD" } } }]);
+        expect(JSON.stringify(entries)).not.toMatch(/Regalo|reloj/);
+        // Ya a la vista de todos, los cambios se anotan enteros.
+        await carlos.send("PATCH", PL(`/lists/${secret.id}`), { name: "Recados" });
+        expect(JSON.stringify(await entriesOf(ana))).toContain("Recados");
+      });
+
       it("RF-LIS-02, RF-NUC-110: la historia de una lista borrada cuando era de todos se conserva", async () => {
         const gone = await newList(ana, { name: "Barbacoa" }, household);
         expect((await ana.send("DELETE", PL(`/lists/${gone.id}`))).status).toBeLessThan(300);
