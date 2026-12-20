@@ -9,7 +9,28 @@ describe("límite de peticiones: ventana deslizante", () => {
     expect(slidingVerdict(rule, { current: 10, previous: 0 }, at(1000)).allowed).toBe(true);
     const blocked = slidingVerdict(rule, { current: 11, previous: 0 }, at(1000));
     expect(blocked.allowed).toBe(false);
-    expect(blocked.retryAfterSeconds).toBe(299);
+    expect(blocked.retryAfterSeconds).toBe(354);
+  });
+
+  it("`Retry-After` es el primer segundo en que el reintento cabe de verdad, también si cae en la ventana siguiente", () => {
+    const cases = [
+      { current: 11, previous: 0, ms: 1000 },
+      { current: 60, previous: 0, ms: 0 },
+      { current: 1, previous: 10, ms: 1000 },
+      { current: 10, previous: 5, ms: 1000 },
+      { current: 9, previous: 40, ms: 250_000 },
+    ];
+    for (const { current, previous, ms } of cases) {
+      const blocked = slidingVerdict(rule, { current, previous }, at(ms));
+      expect(blocked.allowed, JSON.stringify({ current, previous, ms })).toBe(false);
+      const retry = (offsetSeconds: number) => {
+        const instant = ms + (blocked.retryAfterSeconds + offsetSeconds) * 1000;
+        const counts = instant < rule.windowMs ? { current: current + 1, previous } : { current: 1, previous: current };
+        return slidingVerdict(rule, counts, at(instant)).allowed;
+      };
+      expect(retry(0), `a tiempo ${JSON.stringify({ current, previous, ms })}`).toBe(true);
+      expect(retry(-2), `antes ${JSON.stringify({ current, previous, ms })}`).toBe(false);
+    }
   });
 
   it("la ventana anterior pesa lo que aún solapa: no se duplica el cupo al cambiar de ventana", () => {

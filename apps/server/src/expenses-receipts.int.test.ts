@@ -823,7 +823,8 @@ describe.skipIf(!integrationDatabaseAvailable())("gastos: ticket y OCR (PostgreS
       expect(blocked.json).toMatchObject({ code: "RATE_LIMITED", data: { scope: "user" } });
       const retryAfter = Number(blocked.headers.get("retry-after"));
       expect(retryAfter).toBeGreaterThan(0);
-      expect(retryAfter).toBeLessThanOrEqual(600);
+      // Los 4 intentos (3 caben) aún pesan en la ventana siguiente: como mucho, ventana y media.
+      expect(retryAfter).toBeLessThanOrEqual(901);
       expect(((blocked.json?.["data"] ?? {}) as { retryAfterSeconds?: number }).retryAfterSeconds).toBe(retryAfter);
       // El bloqueado no llegó al proveedor ni dejó lectura.
       expect(hits).toHaveLength(3);

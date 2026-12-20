@@ -5,6 +5,11 @@ import { getRootDb } from "@/core/db/root";
 export interface RateLimitRule {
   limit: number;
   windowMs: number;
+  /**
+   * Los intentos rechazados no suman más allá de `limit + 1`: insistir no alarga la espera. Es
+   * para las claves de una CUENTA, donde quien insiste puede no ser quien se queda fuera.
+   */
+  capRejected?: boolean;
 }
 
 export interface RateLimitVerdict {
@@ -42,7 +47,7 @@ export const TWO_FACTOR_VERIFY_RULE: RateLimitRule = { limit: 10, windowMs: 5 * 
  * bloqueo de Better Auth (10 fallos) se mira antes de contarlos y no frena códigos enviados a la
  * vez; este contador sí, porque se reserva de forma atómica antes de comprobar el código.
  */
-export const TWO_FACTOR_USER_RULE: RateLimitRule = { limit: 15, windowMs: 15 * 60_000 };
+export const TWO_FACTOR_USER_RULE: RateLimitRule = { limit: 15, windowMs: 15 * 60_000, capRejected: true };
 /** Gestionar el segundo factor o desvincular el SSO: 10 por USUARIO en 15 minutos, como con la contraseña. */
 export const TWO_FACTOR_MANAGE_RULE: RateLimitRule = { limit: 10, windowMs: 15 * 60_000 };
 /** Empezar un inicio de sesión o un vínculo por SSO, y volver del proveedor: 20 de cada por IP en 5 minutos. */
@@ -105,7 +110,17 @@ export function slidingVerdict(
   const elapsed = now.getTime() % rule.windowMs;
   const weighted = counts.current + counts.previous * (1 - elapsed / rule.windowMs);
   if (weighted <= rule.limit) return { allowed: true, retryAfterSeconds: 0 };
-  return { allowed: false, retryAfterSeconds: Math.max(1, Math.ceil((rule.windowMs - elapsed) / 1000)) };
+  // Un milisegundo de margen: justo en el instante, el redondeo puede dejarlo fuera.
+  return { allowed: false, retryAfterSeconds: Math.max(1, Math.ceil((admittedAt(rule, counts) - elapsed + 1) / 1000)) };
+}
+
+/**
+ * Milisegundos, desde el inicio de la ventana actual, en que cabrá OTRO intento si no hay más
+ * hasta entonces. Puede caer en la ventana siguiente: allí los de esta siguen pesando.
+ */
+function admittedAt({ limit, windowMs }: RateLimitRule, { current, previous }: { current: number; previous: number }): number {
+  const fadesAt = (weight: number, room: number) => windowMs * Math.max(0, 1 - room / weight);
+  return current < limit ? fadesAt(previous, limit - current - 1) : windowMs + fadesAt(current, limit - 1);
 }
 
 /**
@@ -113,7 +128,7 @@ export function slidingVerdict(
  * (PostgreSQL), no en memoria: valen con varias réplicas y sobreviven a un reinicio. El
  * incremento es atómico (`INSERT … ON CONFLICT … DO UPDATE`), así que N peticiones
  * simultáneas no pueden pasar todas con una lectura antigua. Los intentos rechazados
- * también cuentan.
+ * también cuentan (con `capRejected`, solo hasta `limit + 1`).
  *
  * `key` nunca lleva datos personales en claro más allá de la IP: `<ámbito>:<clientKey(ip)>`.
  */
@@ -124,7 +139,7 @@ export async function consumeRateLimit(key: string, rule: RateLimitRule, now: Da
   const current = await root
     .insertInto("core_rate_limit")
     .values({ key, windowStart, count: 1 })
-    .onConflict((conflict) => conflict.columns(["key", "windowStart"]).doUpdateSet({ count: sql<number>`"core_rate_limit"."count" + 1` }))
+    .onConflict((conflict) => conflict.columns(["key", "windowStart"]).doUpdateSet({ count: rule.capRejected ? sql<number>`LEAST("core_rate_limit"."count" + 1, ${rule.limit + 1})` : sql<number>`"core_rate_limit"."count" + 1` }))
     .returning("count")
     .executeTakeFirstOrThrow();
   const previous = await root

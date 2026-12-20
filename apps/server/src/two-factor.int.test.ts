@@ -317,7 +317,13 @@ describe.skipIf(!integrationDatabaseAvailable())("segundo factor (PostgreSQL)", 
       expect(replies.length - evaluated.length).toBeGreaterThanOrEqual(25);
       // Aunque se levante el bloqueo del plugin, el cupo de la cuenta sigue gastado.
       await patchFactor(ana.id, { lockedUntil: null, failedVerificationCount: 0 });
-      expect((await verifyTotp(last, codeFor(ana.secret, 1))).status).toBe(429);
+      const locked = await verifyTotp(last, codeFor(ana.secret, 1));
+      expect(locked.status).toBe(429);
+      expect(Number(locked.headers.get("retry-after"))).toBeGreaterThan(0);
+      expect(cookiesOf(locked)).toBe("");
+      // Insistir no alarga la espera: los rechazos no suman más allá del cupo.
+      const counters = await db().selectFrom("core_rate_limit").select("count").where("key", "=", `two-factor-user:${ana.id}`).execute();
+      expect(Math.max(...counters.map(({ count }) => count))).toBeLessThanOrEqual(16);
       expect(await sessionCount(ana.id)).toBe(before);
     });
 
