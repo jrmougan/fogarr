@@ -18,6 +18,7 @@ import { instantFromDb, type TenantDb } from "@/core/db";
 import { emit, emitFrom } from "@/core/events";
 import type { HouseholdJobScope } from "@/core/jobs";
 import type { HouseholdContext } from "@/core/kernel";
+import { notifyFrom } from "@/core/notifications";
 import { requirePermission } from "@/core/permissions";
 import { fromDomain, isUniqueViolation, requireActiveHousehold, requireNotEphemeral } from "./errors";
 import { writeSplits, writeTags } from "./expenses.repo";
@@ -397,6 +398,52 @@ async function materializeOccurrence(scope: HouseholdJobScope, seriesId: string,
 }
 
 /**
+ * Descripción para el texto del aviso. Admite 200 caracteres contados como puntos de código,
+ * pero un parámetro de `notify` mide unidades UTF-16: una llena de emojis se recorta para que
+ * el aviso no impida anotar el fallo.
+ */
+const noticeDescription = (description: string) => (description.length <= 200 ? description : Array.from(description).slice(0, 100).join(""));
+
+/**
+ * Anota por qué no se pudo crear la ocurrencia pendiente (CA10) y avisa a `OWNER` y `ADMIN`
+ * (CA13, RF-GAS-60 CA4), en una transacción: la reclamación ya se deshizo y la serie sigue en
+ * la misma fecha.
+ *
+ * Solo avisa quien marca de verdad. La condición mira el motivo GUARDADO, no el que se leyó al
+ * empezar la pasada: los reintentos y las ejecuciones simultáneas no repiten el aviso, y sí hay
+ * otro si la ocurrencia anterior se creó (y limpió la marca) en esta misma pasada.
+ */
+async function markFailure(scope: HouseholdJobScope, seriesId: string, due: PlainDate, code: ExpenseRecurringFailure): Promise<void> {
+  await scope.db.transaction(async (tx) => {
+    const marked = await tx
+      .updateTable("expenses_recurring_series")
+      .set({ failureCode: code, failedAt: scope.now, updatedAt: scope.now })
+      .where("id", "=", seriesId)
+      .where("status", "=", "ACTIVE")
+      .where("nextRunDate", "=", due)
+      .where((eb) => eb.or([eb("failureCode", "is", null), eb("failureCode", "<>", code)]))
+      .returning("description")
+      .executeTakeFirst();
+    if (!marked) return;
+    const admins = await tx.selectFrom("core_member").select("id").where("status", "=", "ACTIVE").where("role", "in", ["OWNER", "ADMIN"]).execute();
+    await notifyFrom(
+      { householdId: scope.householdId, db: tx, actorMemberId: null, now: scope.now },
+      {
+        type: "expenses.recurring.failed",
+        recipients: admins.map((member) => member.id),
+        titleKey: "expenses.notifications.recurringFailed.title",
+        bodyKey: "expenses.notifications.recurringFailed.body",
+        params: { description: noticeDescription(marked.description) },
+        ref: seriesRef(seriesId),
+        dedupeKey: `expenses.recurring:${seriesId}:failed:${scope.now.toISOString()}`,
+        // Solo dentro de fogarr (§8.4).
+        push: false,
+      },
+    );
+  });
+}
+
+/**
  * Crea las ocurrencias vencidas de las series de UN hogar (RF-GAS-51): cada una con su fecha
  * programada, de la más antigua a la más reciente, como mucho 60 por serie y pasada (CA4).
  * «Hoy» es el día en la zona horaria del hogar. Es idempotente: repetirla, o ejecutarla a la
@@ -405,7 +452,8 @@ async function materializeOccurrence(scope: HouseholdJobScope, seriesId: string,
  * Solo trabaja en hogares `ACTIVE` (CA7, RF-GAS-09): en uno archivado o cerrado para
  * liquidar no hace nada y, al volver a `ACTIVE`, recupera lo atrasado. Una serie cuyo pagador
  * (o un participante de su lista) ya no es miembro no crea la ocurrencia: queda marcada con
- * el motivo y a la espera, sin avanzar, hasta que se resuelva o se termine.
+ * el motivo y a la espera, sin avanzar, hasta que se resuelva o se termine, y los
+ * administradores reciben un aviso (CA13).
  */
 export async function materializeHousehold(scope: HouseholdJobScope): Promise<MaterializeResult> {
   const result: MaterializeResult = { created: 0, failed: 0 };
@@ -413,7 +461,7 @@ export async function materializeHousehold(scope: HouseholdJobScope): Promise<Ma
   const today = todayIn(scope.household.timezone, scope.now);
   const due = await scope.db
     .selectFrom("expenses_recurring_series")
-    .select(["id", "unit", "every", "startDate", "anchorDay", "endDate", "nextRunDate", "status", "failureCode"])
+    .select(["id", "unit", "every", "startDate", "anchorDay", "endDate", "nextRunDate", "status"])
     .where("status", "=", "ACTIVE")
     .where("nextRunDate", "<=", today)
     .orderBy("nextRunDate", "asc")
@@ -431,17 +479,7 @@ export async function materializeHousehold(scope: HouseholdJobScope): Promise<Ma
       } catch (error) {
         if (!(error instanceof SeriesFailure)) throw error;
         result.failed += 1;
-        // La reclamación se deshizo con la transacción: la serie sigue en la misma fecha. Se
-        // anota el motivo (la primera vez, o si ha cambiado) para que se vea en la lista.
-        if (series.failureCode !== error.code) {
-          await scope.db
-            .updateTable("expenses_recurring_series")
-            .set({ failureCode: error.code, failedAt: scope.now, updatedAt: scope.now })
-            .where("id", "=", series.id)
-            .where("status", "=", "ACTIVE")
-            .where("nextRunDate", "=", date)
-            .execute();
-        }
+        await markFailure(scope, series.id, date, error.code);
         break;
       }
     }
