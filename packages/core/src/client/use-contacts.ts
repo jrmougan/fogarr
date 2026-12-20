@@ -6,7 +6,7 @@ import { useCoreApi } from "./use-api-slice";
 export type ContactFilters = Omit<ContactListInput, "cursor">;
 
 /**
- * Agenda del hogar por nombre, paginada por cursor (`contract.core.contacts.list`, revisión 31,
+ * Agenda del hogar por nombre, paginada por cursor (`contract.core.contacts.list`, revisión 32,
  * RF-NUC-165). Sin `includeArchived`, sin los archivados. Con `enabled: false` no pide nada.
  */
 export function useContacts(householdId: string, filters: ContactFilters = {}, options: { enabled?: boolean } = {}) {

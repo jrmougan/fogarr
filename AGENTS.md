@@ -591,7 +591,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   cualquier módulo nuevo, y las tiendas (5), después de los módulos. killbill no se apaga en
   ninguna fase: es un hito propio, sin fecha, con condiciones mínimas (réplica de Listas,
   exportación por hogar y pruebas con Maestro, entre otras) y el visto bueno del mantenedor.
-- **Agenda de contactos y archivador** (`@/core/contacts`, `@/core/documents`, API revisión 31;
+- **Agenda de contactos y archivador** (`@/core/contacts`, `@/core/documents`, API revisión 32;
   `docs/cambios/2026-12-20-contactos-y-archivador.md`; migración `core/0016_contacts_documents`):
   en el servidor y la web (`/h/{id}/contacts`, `/contacts/{id}`, `/documents?open=<id>`, en «Más»;
   `<ContactPicker>`, `<DocumentList>`, `<AttachmentGallery entity attachmentRole>`). Un módulo enlaza un

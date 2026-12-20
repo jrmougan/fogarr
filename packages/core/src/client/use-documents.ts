@@ -6,7 +6,7 @@ import { useCoreApi } from "./use-api-slice";
 export type DocumentFilters = Omit<DocumentListInput, "cursor">;
 
 /**
- * Archivador del hogar (`contract.core.documents.list`, revisión 31, RF-NUC-76): documentos y
+ * Archivador del hogar (`contract.core.documents.list`, revisión 32, RF-NUC-76): documentos y
  * adjuntos con rol `document` o `invoice` de las entidades de los módulos, de lo más reciente a
  * lo más antiguo. Con `subjectModule`, `subjectType` y `subjectId`, los de UNA entidad (RF-NUC-167).
  */

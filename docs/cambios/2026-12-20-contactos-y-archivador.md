@@ -27,7 +27,7 @@ módulo nuevo empieza antes. Criterio de producto: «el Odoo de los hogares», s
   `getContacts` y la herramienta MCP `core_find_contact`) y `@/core/documents` (con
   `listDocumentsFor`, `listExpiringDocuments`, `archiveDocumentsFor`, `restoreDocumentsFor`,
   `removeDocumentsFor` y el recordatorio `core.document.expiry`).
-- **Contrato** (revisión 31): `contacts.*` y `documents.*`; permisos `core.contact.*` y
+- **Contrato** (revisión 32): `contacts.*` y `documents.*`; permisos `core.contact.*` y
   `core.document.*`; eventos `core.contact.*` y `core.document.*`.
 - **Web**: `/h/{id}/contacts`, `/h/{id}/contacts/{contactId}`, `/h/{id}/documents`,
   `<ContactPicker>`, `<DocumentList>` y `<AttachmentGallery>`; entradas en «Más».
