@@ -6,6 +6,16 @@ Dentro de `/api/v1` solo se admiten cambios aditivos (`docs/arquitectura/05-clie
 
 Cola de escrituras de la aplicación (`docs/cambios/2026-12-10-app-adjuntos-y-cola.md`). El contrato no cambia: `createApiClient` acepta un contexto por llamada (`ApiCallContext { idempotencyKey? }`) que envía `Idempotency-Key` solo en esa petición; exporta `IDEMPOTENCY_KEY_HEADER`, `IDEMPOTENT_REPLAYED_HEADER` e `isOfflineProcedure(path)`. Sin contexto, el cliente se comporta igual que antes.
 
+## Revisión 27 (sin publicar)
+
+Recordatorios del núcleo (RF-NUC-80 a RF-NUC-87; `docs/cambios/2026-12-20-recordatorios.md`). `H` = `/api/v1/households/{householdId}`.
+
+- Nuevo `core.reminders.list` — `GET H/reminders` y `.get` — `GET H/reminders/{reminderId}` (`core.calendar.read`). Sin `status`, los pendientes por vencimiento; `CLOSED` son los hechos y omitidos. Filtros `from`, `to`, `refModule`, `refType`, `refId` y `assignee`. Fechas de 1900 a 2199. En un hogar archivado la lista sale vacía y `get` responde 404; los de un módulo inactivo o sin acceso no existen (404).
+- Nuevos `.create` — `POST H/reminders` (`core.reminder.create`, 201), `.update` — `PATCH H/reminders/{reminderId}` (`core.reminder.update`) y `.remove` — `DELETE H/reminders/{reminderId}` (`core.reminder.delete`, permiso NUEVO): solo los manuales; los de módulo, 409 `REMINDER_NOT_MANUAL`. Por debajo de `ADMIN`, solo los propios o asignados (403).
+- Nuevo `.complete` — `POST H/reminders/{reminderId}/complete` (`core.reminder.complete`; `offline`, acepta `Idempotency-Key`): `{ completedOn? }` → `{ reminder, next }`. Uno ya hecho devuelve lo mismo, sin crear otro siguiente; omitido, 409 `REMINDER_NOT_PENDING`; borrado o cancelado, 404.
+- Nuevos `.skip` y `.snooze` — `POST H/reminders/{reminderId}/skip` · `/snooze` (`core.reminder.complete`). `snooze` admite `until` como día (09:00 del hogar) o instante.
+- Aviso nuevo en la bandeja y por push: `core.reminder.due`. Los recordatorios emiten ya `core.reminder.completed` y `core.reminder.skipped`, que aparecen en la actividad.
+
 ## Revisión 26 (sin publicar)
 
 «Terminar y crear otra igual» (RF-GAS-51 CA12, decisión D9; `docs/cambios/2026-12-11-gastos-terminar-y-crear-otra.md`).

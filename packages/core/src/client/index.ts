@@ -7,6 +7,17 @@ export { attachmentContentPath, useAttachments, useRemoveAttachment, useUploadAt
 export { useCreatePairing, useDevices, useRemoveDevice, useTestPush } from "./use-devices";
 export { useResolvedEntities } from "./use-entities";
 export { NOTIFICATION_POLL_MS, useMarkNotificationsRead, useNotifications, useUnreadNotificationCount } from "./use-notifications";
+export {
+  useCompleteReminder,
+  useCreateReminder,
+  useReminder,
+  useReminders,
+  useRemoveReminder,
+  useSkipReminder,
+  useSnoozeReminder,
+  useUpdateReminder,
+  type ReminderFilters,
+} from "./use-reminders";
 export { useServerMeta } from "./use-server-meta";
 export { procedureSince, serverSupports, useServerSupports } from "./use-server-supports";
 export {

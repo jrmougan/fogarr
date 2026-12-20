@@ -18,6 +18,7 @@ import { configureHouseholdJobs, createJobRunner, type JobRunner } from "@/core/
 import { logger, type ModuleRegistry } from "@/core/kernel";
 import { maintenanceCleanupJob } from "@/core/maintenance";
 import { configureNotifications, configurePush, createExpoPushProvider, pushJobs, stopPushKicks } from "@/core/notifications";
+import { configureReminders, remindersScanJob } from "@/core/reminders";
 import { BEARER_FAILURE_RULE, clientKey, consumeRateLimit } from "@/core/rate-limit";
 import { moduleMessages } from "@/modules/messages";
 import type { AppDeps } from "./app";
@@ -46,6 +47,8 @@ export function coreJobs(env: Pick<Env, "FOGARR_BACKUP_CRON" | "FOGARR_BACKUP_KE
     attachmentsPurgeJob,
     maintenanceCleanupJob,
     eventsDispatchJob,
+    // Avisos de los recordatorios (RF-NUC-81).
+    remindersScanJob,
     backupJob({
       cron: env.FOGARR_BACKUP_CRON === "off" ? null : env.FOGARR_BACKUP_CRON,
       keep: env.FOGARR_BACKUP_KEEP,
@@ -82,6 +85,7 @@ export async function bootstrap(registry: ModuleRegistry, env: Env): Promise<Boo
   // Notificaciones: rutas de destino de las entidades y comprobación de que las claves que
   // se pasan a `notify()` tienen texto en `es` (la fuente de verdad).
   const spanish = await loadMessages("es", moduleMessages);
+  const hasMessage = (key: string) => lookupMessage(spanish, key) !== key;
   configureEntities({
     descriptors: registry.descriptors,
     resolver: (moduleId, entityType) => registry.get(moduleId)?.resolvers[entityType],
@@ -89,8 +93,10 @@ export async function bootstrap(registry: ModuleRegistry, env: Env): Promise<Boo
   configureNotifications({
     descriptors: registry.descriptors,
     disabledModules: config.disabledModules,
-    hasMessage: (key) => lookupMessage(spanish, key) !== key,
+    hasMessage,
   });
+  // Recordatorios: qué entidades los admiten y qué módulos están en pausa en toda la instancia.
+  configureReminders({ descriptors: registry.descriptors, disabledModules: config.disabledModules, hasMessage });
 
   const routers: ModuleRouters = Object.fromEntries(
     await Promise.all(

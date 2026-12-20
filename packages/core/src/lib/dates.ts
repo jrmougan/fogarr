@@ -8,7 +8,7 @@
  *    para compararla o mostrarla.
  * La hora actual entra siempre por parámetro.
  */
-import { TZDate } from "@date-fns/tz";
+import { TZDate, tzOffset } from "@date-fns/tz";
 
 /** Fecha civil "YYYY-MM-DD". */
 export type PlainDate = string;
@@ -68,6 +68,33 @@ export function todayIn(timeZone: string, now: Date): PlainDate {
 export function startOfDayUtc(plainDate: PlainDate, timeZone: string): Date {
   const { year, month, day } = parseParts(plainDate);
   return new Date(new TZDate(year, month - 1, day, timeZone).getTime());
+}
+
+const PLAIN_TIME_PATTERN = /^([01]\d|2[0-3]):([0-5]\d)$/;
+
+/** Hora de pared "HH:MM" de un instante en la zona indicada. */
+export function toPlainTime(date: Date, timeZone: string): string {
+  const zoned = new TZDate(date.getTime(), timeZone);
+  return `${pad(zoned.getHours())}:${pad(zoned.getMinutes())}`;
+}
+
+/**
+ * Fecha civil y hora de pared "HH:MM" en la zona → instante. Una hora que no existe (la que
+ * se salta al adelantar el reloj) da el instante equivalente ya adelantado; una que ocurre
+ * dos veces (al atrasarlo), la primera.
+ */
+export function zonedInstant(plainDate: PlainDate, time: string, timeZone: string): Date {
+  const { year, month, day } = parseParts(plainDate);
+  const match = PLAIN_TIME_PATTERN.exec(time);
+  if (!match) throw new RangeError(`Hora no válida: "${time}"`);
+  // Con los desfases de antes y después de un posible cambio de hora, y no con `TZDate`: en la
+  // hora repetida, su resultado depende de la zona horaria del PROCESO.
+  const wall = Date.UTC(year, month - 1, day, Number(match[1]), Number(match[2]));
+  const offsetAt = (instant: number) => tzOffset(timeZone, new Date(instant)) * 60_000;
+  const before = offsetAt(wall - 86_400_000);
+  const after = offsetAt(wall + 86_400_000);
+  const valid = [wall - before, wall - after].filter((instant) => instant + offsetAt(instant) === wall);
+  return new Date(valid.length > 0 ? Math.min(...valid) : wall - before);
 }
 
 /** Rango semiabierto [start, end) en UTC del mes "YYYY-MM" en la zona. */

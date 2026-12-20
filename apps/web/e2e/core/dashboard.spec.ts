@@ -33,7 +33,7 @@ function watchCsp(page: Page, problems: string[]): void {
   page.on("pageerror", (error) => problems.push(error.message));
 }
 
-test("RF-NUC-62 (web), RF-NUC-64 (sin «Próximamente» ni «Primeros pasos»): la navegación y el panel salen de los módulos activos y cambian al activar o desactivar uno", async ({ page }, testInfo) => {
+test("RF-NUC-62 (web), RF-NUC-64 (sin «Primeros pasos»): la navegación y el panel salen de los módulos activos y cambian al activar o desactivar uno", async ({ page }, testInfo) => {
   const problems: string[] = [];
   watchCsp(page, problems);
   const home = await createHome(page, `Panel ${testInfo.project.name} ${testInfo.retry}`);
@@ -65,9 +65,10 @@ test("RF-NUC-62 (web), RF-NUC-64 (sin «Próximamente» ni «Primeros pasos»): 
     }
   });
 
-  await test.step("RF-NUC-64 (c), RF-NUC-64 (d): el panel pinta los widgets de los módulos activos, por orden, y «Actividad reciente» del núcleo", async () => {
+  await test.step("RF-NUC-64 (c), RF-NUC-64 (d): el panel pinta los widgets de los módulos activos, por orden, entre «Próximamente» y «Actividad reciente», del núcleo", async () => {
     const ids = await widgetIds(page);
     expect(ids).toEqual([
+      "core.upcoming",
       "expenses.balance",
       "expenses.pendingSettlements",
       "expenses.monthSummary",
@@ -103,7 +104,7 @@ test("RF-NUC-62 (web), RF-NUC-64 (sin «Próximamente» ni «Primeros pasos»): 
     await moduleNav(page).getByRole("link", { name: "Inicio" }).click();
     const ids = await widgetIds(page);
     expect(ids.filter((id) => id.startsWith("expenses."))).toEqual([]);
-    expect(ids[0]).toBe("lists.overview");
+    expect(ids.slice(0, 2)).toEqual(["core.upcoming", "lists.overview"]);
   });
 
   await test.step("RF-NUC-62 (web): activarlo de nuevo lo devuelve a su sitio", async () => {
@@ -126,7 +127,7 @@ test("RF-NUC-62 (web), RF-NUC-64 (sin «Próximamente» ni «Primeros pasos»): 
     for (const label of [/Gastos/, /Listas/, /Mascotas/, /Vehículos/, /Mantenimiento/]) await setModule(page, home, label, false);
     await moduleNav(page).getByRole("link", { name: "Inicio" }).click();
     await expect(page.getByTestId("dashboard-empty")).toBeVisible();
-    expect(await widgetIds(page)).toEqual(["core.activity"]);
+    expect(await widgetIds(page)).toEqual(["core.upcoming", "core.activity"]);
     expect(await modulesIn(page, mobile ? "nav-bottom" : "nav-sidebar")).toEqual([]);
     // «Más» sigue existiendo aunque no quede ningún módulo.
     if (mobile) {
@@ -185,7 +186,7 @@ test("RF-NUC-64 (b): si un widget falla, el resto del panel se ve y el fallido s
   await expect(activity.getByRole("heading", { name: "Actividad reciente" })).toBeVisible();
   // El resto del panel y la navegación siguen en pie.
   await expect(page.locator('[data-widget="expenses.balance"]').getByRole("heading")).toBeVisible();
-  await expect(page.locator("[data-widget]")).toHaveCount(11);
+  await expect(page.locator("[data-widget]")).toHaveCount(12);
   await expect(page.getByTestId("widget-error")).toHaveCount(1);
   await expect(await navLink(page, `${home}/lists`)).toBeVisible();
 

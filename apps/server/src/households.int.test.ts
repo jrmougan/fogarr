@@ -178,10 +178,19 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
     return userOf(id, name, await openSession(email));
   }
 
-  /** Mete a un usuario en un hogar directamente en la base de datos (lo que hará una invitación). */
+  let joinTick = 0;
+  /**
+   * Mete a un usuario en un hogar directamente en la base de datos (lo que hará una invitación),
+   * con un `joinedAt` creciente: con el reloj de PostgreSQL, dos altas seguidas pueden caer en el
+   * mismo milisegundo y entonces las ordena su `id`, que es aleatorio.
+   */
   async function join(householdId: string, user: User, role: MemberRole): Promise<string> {
     const id = createId();
-    await integrationDb().insertInto("core_member").values({ id, householdId, userId: user.id, displayName: user.name, role }).execute();
+    joinTick += 1;
+    await integrationDb()
+      .insertInto("core_member")
+      .values({ id, householdId, userId: user.id, displayName: user.name, role, joinedAt: new Date(Date.UTC(2030, 0, 1, 0, 0, joinTick)) })
+      .execute();
     return id;
   }
 
@@ -266,7 +275,16 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
         .orderBy("id")
         .execute(),
     };
-    return JSON.stringify({ household: await householdRow(householdId), members, modules: await moduleRows(householdId), invites, attachments, links, expenses, lists });
+    const reminders = {
+      reminders: await db
+        .selectFrom("core_reminder")
+        .select(["id", "title", "notes", "dueDate", "dueAt", "status", "snoozedUntil", "completedAt", "completedOn", "updatedAt"])
+        .where("householdId", "=", householdId)
+        .orderBy("id")
+        .execute(),
+      assignees: await db.selectFrom("core_reminder_assignee").select(["reminderId", "memberId"]).where("householdId", "=", householdId).orderBy("reminderId").orderBy("memberId").execute(),
+    };
+    return JSON.stringify({ household: await householdRow(householdId), members, modules: await moduleRows(householdId), invites, attachments, links, expenses, lists, reminders });
   }
 
   // Ana: administradora de la instancia y OWNER de «Casa A». Berta: OWNER de «Casa B».
@@ -291,6 +309,8 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
   const expensesA = { expense: "", category: "", otherCategory: "", tag: "", settlement: "", scan: createId(), series: "" };
   /** Datos reales de Listas en Casa A: una lista con dos elementos (uno marcado). */
   const listsA = { list: "", item: "", other: "" };
+  /** Un recordatorio manual REAL y pendiente de Casa A, creado por la API y que se repite. */
+  let reminderA = "";
 
   beforeAll(async () => {
     database = await useFreshDatabase("fogarr_households");
@@ -408,6 +428,17 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
     }
     expect((await ana.send("POST", H(casaA, `/lists/lists/${listsA.list}/items/${listsA.other}/check`))).status).toBe(200);
 
+    // Un recordatorio de Casa A: las rutas de recordatorios se recorren con él.
+    const reminder = await ana.send("POST", H(casaA, "/reminders"), {
+      title: "Cerradura de Casa A",
+      notes: "Código secreto de Casa A",
+      dueDate: "2099-05-01",
+      recurrence: { unit: "YEAR", every: 1, anchor: "DUE" },
+      assigneeMemberIds: [members.carlos],
+    });
+    expect(reminder.status, reminder.text).toBe(201);
+    reminderA = String(reminder.json?.["id"]);
+
     // Una notificación de Ana en Casa A, para que las rutas de la bandeja apunten a algo real.
     await integrationDb()
       .insertInto("core_notification")
@@ -441,6 +472,7 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
         .replace("{inviteId}", inviteA)
         .replace("{attachmentId}", attachmentA)
         .replace("{notificationId}", notificationA)
+        .replace("{reminderId}", reminderA)
         .replace("{expenseId}", expensesA.expense)
         .replace("{categoryId}", expensesA.category)
         .replace("{tagId}", expensesA.tag)
@@ -470,6 +502,15 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
       "core.attachments.upload": { title: "Intruso" },
       "core.attachments.remove": {},
       "core.notifications.markRead": { ids: [notificationA] },
+      // Recordatorios: lo que un miembro de Casa A vería aceptado.
+      get "core.reminders.create"() {
+        return { title: "Intruso", dueDate: "2099-06-01", assigneeMemberIds: [members.carlos] };
+      },
+      "core.reminders.update": { title: "Intruso", dueDate: "2099-06-01" },
+      "core.reminders.remove": {},
+      "core.reminders.complete": {},
+      "core.reminders.skip": {},
+      "core.reminders.snooze": { until: "2099-04-01" },
       // Perezoso: los identificadores de los miembros no existen hasta `beforeAll`.
       get "core.entities.resolve"() {
         return { refs: [{ moduleId: "core", entityType: "member", entityId: members.carlos }] };
@@ -604,6 +645,8 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
           expect(foreign.text, label).not.toContain("de Casa A");
           expect(foreign.text, label).not.toContain(expensesA.scan);
           expect(foreign.text, label).not.toContain(expensesA.series);
+          expect(foreign.text, label).not.toContain("Cerradura");
+          expect(foreign.text, label).not.toContain(reminderA);
         }
       });
       // La subida, además, con un fichero real y válido: tampoco entra ni deja nada.

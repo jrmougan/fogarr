@@ -253,8 +253,8 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   («cerrar para liquidar», RF-GAS-42, es v1); sus decisiones están confirmadas en
   la propuesta. Faltan: transferir la propiedad, cambiar la moneda o el tipo, borrar un hogar, acceso por módulo,
   avatar y color de miembro, el correo de los miembros para `ADMIN`, los avisos al salir y
-  los efectos de una baja sobre recordatorios y feeds (las claves de API limitadas al hogar
-  sí se revocan). Las escrituras
+  los efectos de una baja sobre los feeds (las claves de API limitadas al hogar se revocan y
+  deja de estar asignado a los recordatorios pendientes). Las escrituras
   emiten ya sus eventos, pero nada reacciona a ellos. `meta.features.ephemeral` es siempre `false` y crear `EPHEMERAL`
   responde 403 aunque `FOGARR_EPHEMERAL_ENABLED` valga `true`. En la web el selector es una
   página (no una hoja) y la cabecera no tiene búsqueda (la campana sí existe). El hogar de muestra
@@ -267,7 +267,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   un proxy inverso que registre rutas lo verá (el servidor solo registra `/api/*`).
 - Servicios del núcleo sin implementar: tiempo real, sincronización (`@/core/sync` y
   `GET …/sync` no existen: RF-NUC-161 es v1; el registro ya exige `providers.sync` a un
-  módulo `replica`), recordatorios, calendario, costes, búsqueda, MCP (`/api/mcp` responde
+  módulo `replica`), calendario, costes, búsqueda, MCP (`/api/mcp` responde
   404) y el límite de peticiones GENERAL (ningún requisito del MVP lo define;
   `@/core/rate-limit` solo lo aplican hoy el inicio de sesión, el asistente, el registro, la
   vista previa y el canje de invitaciones, la cuenta, los dispositivos, la creación de
@@ -277,7 +277,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   `docs/cambios/2026-12-09-idempotencia-y-sincronizacion.md`): la cadena de guardas atiende
   `Idempotency-Key` en TODO procedimiento `offline: true` del contrato, sin código en el
   servicio (hoy: `attachments.upload`, las escrituras de Listas que se encolan,
-  `expenses.create`, `receipts.scan` y `expenses.setReceipt`; en los demás la cabecera se
+  `expenses.create`, `receipts.scan`, `expenses.setReceipt` y `reminders.complete`; en los demás la cabecera se
   ignora y no se guarda nada). Reserva la clave antes de ejecutar (N peticiones simultáneas → una
   ejecución), guarda 30 días la respuesta correcta y la repite con `Idempotent-Replayed:
   true`; un error no se guarda; otro usuario u otra entrada con la misma clave, 409
@@ -285,7 +285,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   ser `offline: true` (lo vigila `packages/api/src/contract.test.ts`). La respuesta se
   guarda después de la transacción del servicio, no dentro: si el proceso muere entre las
   dos, a los 60 s el reintento ejecuta otra vez. Faltan: el `id` generado en el cliente
-  (ninguna creación `offline` con cuerpo JSON existe), `reminders.complete` y que la web
+  (ninguna creación `offline` con cuerpo JSON existe) y que la web
   envíe la cabecera. El cliente tipado la envía por llamada
   (`client.x.y(input, { context: { idempotencyKey } })`; `isOfflineProcedure(path)`) y la
   cola de la aplicación la usa (apartado «Aplicación»). Tres decisiones están pendientes de
@@ -304,12 +304,12 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   `hasUnreadNotifications`. Web: campana con contador en la cabecera del hogar (sondeo cada
   60 s y al volver a la ventana, sin tiempo real), bandeja en `/h/{id}/notifications` y
   punto en el selector de hogares. Retención de 90 días en `core.maintenance.cleanup`.
-  ÚNICO aviso que se emite: «nuevo miembro» a `OWNER` y `ADMIN` al unirse alguien por
-  invitación (RF-NUC-48). De los módulos, Gastos (liquidaciones y «Ticket listo para
+  Avisos del núcleo que se emiten: «nuevo miembro» a `OWNER` y `ADMIN` al unirse alguien por
+  invitación (RF-NUC-48) y los de los recordatorios (`core.reminder.due`). De los módulos, Gastos (liquidaciones y «Ticket listo para
   revisar» / «No se ha podido leer el ticket», éstos también por push). Faltan: correo
   (RF-NUC-92), preferencias (RF-NUC-94; `core_notification_preference` no se lee), horas de
   silencio, la hoja desplegable de la campana (hoy es un enlace a la página) y los demás
-  avisos del núcleo (dependen de recordatorios, exportaciones y hogares efímeros). Cuatro
+  avisos del núcleo (dependen de exportaciones y hogares efímeros). Cuatro
   decisiones PENDIENTES DE CONFIRMAR en la propuesta.
 - **Push** (RF-NUC-91; `@/core/notifications/push`, API revisión 18;
   `docs/cambios/2026-12-10-app-notificaciones-y-push.md`): `devices.setPushToken` y
@@ -327,6 +327,20 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   proyecto de EAS, FCM ni APNs). Faltan: `FOGARR_PUSH_EXPO_ACCESS_TOKEN`, el botón de aviso
   de prueba en `/account/devices` de la web, las explicaciones de `/admin/settings` y las
   decisiones PENDIENTES DE CONFIRMAR de su propuesta.
+- **Recordatorios** (`@/core/reminders`, API revisión 27;
+  `docs/cambios/2026-12-20-recordatorios.md`): las reglas (siguiente ocurrencia, avisos) son
+  puras y están en `packages/core/src/kernel/reminder-policy.ts`; las filas solo las escribe
+  `store.ts`. Los módulos DECLARAN los suyos con `upsert`, `syncFor` (el conjunto completo de
+  una entidad) y `cancelFor`, en la transacción de su escritura, o con `upsertFrom`, `syncFrom` y
+  `cancelForFrom` desde un trabajo o un suscriptor; `dedupeKey` los identifica y, si se repiten,
+  pasa a la ocurrencia siguiente. Cada ocurrencia es una fila; las de una serie comparten
+  `seriesId` y solo una está pendiente. El trabajo `core.reminders.scan` (cada 5 minutos,
+  hogares `ACTIVE` y `SETTLING`) avisa con `notifyFrom` (`core.reminder.due`) y avanza
+  `noticedUntil` en la misma transacción: repetirlo no duplica. Web: `/h/{id}/reminders`, alta y
+  edición de los manuales y widget «Próximamente». NINGÚN módulo declara todavía recordatorios
+  (el puerto solo se usa en las pruebas). Faltan: la pantalla y la cola en la aplicación
+  (`reminders.complete` ya es `offline`), calendario, resumen semanal, correo, preferencias,
+  horas de silencio y los turnos. Sus decisiones están cerradas en la propuesta.
 - **Eventos y actividad** (`@/core/events`, `@/core/activity`, API revisión 8;
   `docs/decisiones/0010-bus-de-eventos.md`): `emit(ctx, nombre, payload, { tx })` se llama
   DENTRO de la transacción de la escritura (`emitFrom` en los servicios del núcleo sin
@@ -344,7 +358,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   widget «Actividad reciente», `<ActivityTimeline>`: hoy solo se ve por la API), la
   retención (`FOGARR_ACTIVITY_RETENTION_DAYS` no la aplica nadie), las reacciones del
   núcleo a sus eventos (efectos de una baja, avisos), los eventos de piezas sin construir
-  (recordatorios, costes, exportaciones, tipo y acceso por módulo), una vista de las
+  (costes, exportaciones, tipo y acceso por módulo), una vista de las
   entregas fallidas y un disparador que impida editar la tabla desde fuera del cliente
   acotado. Ocho decisiones de `0010` (apartado 3) están PENDIENTES DE CONFIRMAR.
 - **Adjuntos** (`@/core/attachments`, API revisión 6): existen la subida (`multipart`, tipo
@@ -367,7 +381,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   copias. `FOGARR_WORKER=inline` ejecuta en el servidor; con `off`, `fogarr worker`. Si la
   cola no arranca, el servidor sigue atendiendo HTTP y lo reintenta cada 30 s. Trabajos:
   `core.attachments.purge` (04:30), `core.maintenance.cleanup` (cada hora, minuto 17),
-  `core.events.dispatch` (cada minuto) y `core.backup.run` (`FOGARR_BACKUP_CRON`). Los de los módulos se declaran en
+  `core.events.dispatch` (cada minuto), `core.reminders.scan` (cada 5 minutos) y `core.backup.run` (`FOGARR_BACKUP_CRON`). Los de los módulos se declaran en
   `manifest.jobs` (hoy, `expenses.recurring.materialize`, cada hora en el minuto 5). Los
   datos de un trabajo no llevan secretos ni se registran. Un trabajo de hogar recorre los
   hogares con `forEachHousehold(moduleId, { now }, fn)`: solo los `ACTIVE` con el módulo
@@ -509,7 +523,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   `fogarr_theme` en el navegador, aplicado por `public/theme.js`). Faltan: las entradas
   `secondary` de las pantallas que aún no existen (se pintan solas cuando su ruta se añade a
   `SECONDARY_ROUTES`; hoy solo las de Gastos: saldos, presupuestos, recurrentes, categorías y ajustes; el historial de pagos se abre desde las pestañas de Gastos), «Calendario» y «Actividad» en «Más» (no hay pantallas; la
-  actividad solo se ve en el widget), los widgets «Próximamente» y «Primeros pasos», la
+  actividad solo se ve en el widget), el widget «Primeros pasos» y, en «Próximamente», la parte del calendario, la
   búsqueda de la cabecera, personalizar el panel (v1) y guardar el tema en la cuenta. Los
   widgets de los módulos siguen siendo marcadores, salvo «Saldo», «Pagos por confirmar», «Últimos gastos» y «Listas». El acceso por módulo (RF-NUC-36) es v1:
   hoy un módulo solo se oculta a un miembro por los permisos de su rol. La web **no** es

@@ -2,6 +2,7 @@ import type { ActivityEntry, ActivityListInput, Page } from "@fogarr/core/contra
 import { isModuleId, type ModuleId } from "@fogarr/core/kernel";
 import { instantFromDb, keysetPage, toPage } from "@/core/db";
 import type { HouseholdContext } from "@/core/kernel";
+import { textParamsOf } from "@/core/notifications";
 import { requirePermission } from "@/core/permissions";
 import type { ActivityChanges } from "@/core/events";
 
@@ -78,7 +79,7 @@ export async function listActivity(ctx: HouseholdContext, input: ActivityListInp
   const resolve = (param: unknown): string | number => {
     if (typeof param === "string" || typeof param === "number") return param;
     if (!isRecord(param)) return "";
-    if (typeof param["i18n"] === "string") return translate(param["i18n"]);
+    if (typeof param["i18n"] === "string") return translate(param["i18n"], textParamsOf(param["params"]));
     if (typeof param["member"] === "string") return names.get(param["member"]) ?? translate("core.member.former");
     return "";
   };
