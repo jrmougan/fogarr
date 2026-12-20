@@ -69,6 +69,8 @@ import {
   setupRunInputSchema,
   setupRunOutputSchema,
   setupStatusSchema,
+  syncPageSchema,
+  syncPullInputSchema,
   testPushOutputSchema,
 } from "./schemas";
 
@@ -465,6 +467,15 @@ export const coreContract = {
       .route({ method: "GET", path: householdRoute("/activity"), summary: "Actividad del hogar, de la más reciente a la más antigua" })
       .input(householdParams.extend(activityListInputSchema.shape))
       .output(pageOf(activityEntrySchema)),
+  },
+  // Sincronización por revisión de hogar (RF-NUC-161): la usa la réplica local de la aplicación.
+  // Exige además el permiso de lectura del módulo del ámbito.
+  sync: {
+    pull: base
+      .meta({ module: "core", permission: "core.household.read", since: 28 })
+      .route({ method: "GET", path: householdRoute("/sync"), summary: "Cambios de un ámbito desde una revisión, o su instantánea completa" })
+      .input(householdParams.extend(syncPullInputSchema.shape))
+      .output(syncPageSchema),
   },
   // Bandeja de notificaciones (RF-NUC-90): SIEMPRE la del miembro que llama. La notificación
   // de otra persona responde 404, igual que una que no existe. No hay ruta para crearlas:

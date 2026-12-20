@@ -68,6 +68,26 @@ export async function openBackup(file: string, options: { dataDir: string; tar?:
 }
 
 /**
+ * Tras cargar el volcado, en su misma transacción. Las revisiones de sincronización vuelven a
+ * las de la copia, y un dispositivo con un cursor posterior creería estar al día (RF-NUC-161):
+ * se salta muy por encima de cualquier cursor ya entregado y se sube el suelo del registro, así
+ * que todos reciben una instantánea completa. Una copia anterior a `core/0014_sync` no tiene la
+ * columna del suelo: la pone esa migración, ya con la revisión nueva.
+ */
+export const RESET_SYNC_AFTER_RESTORE = `
+DO $fogarr$
+BEGIN
+  IF to_regclass('public.core_sync_change') IS NULL THEN RETURN; END IF;
+  DELETE FROM "public"."core_sync_change";
+  UPDATE "public"."core_household" SET "syncRevision" = "syncRevision" + 1000000;
+  IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'core_household' AND column_name = 'syncFloorRevision') THEN
+    UPDATE "public"."core_household" SET "syncFloorRevision" = "syncRevision";
+  END IF;
+END
+$fogarr$;
+`;
+
+/**
  * Sustituye el contenido de la base de datos por el del volcado, en UNA transacción
  * (`psql --single-transaction` con `ON_ERROR_STOP`): borra el esquema `public`, lo crea de
  * nuevo y carga el volcado. Si algo falla, la transacción se deshace y la base de datos queda
@@ -102,7 +122,8 @@ export async function restoreDatabase(options: { dumpPath: string; databaseUrl: 
   child.stdin.write('DROP SCHEMA IF EXISTS "public" CASCADE;\nCREATE SCHEMA "public";\n');
   const source = createReadStream(options.dumpPath).pipe(createGunzip());
   source.on("error", (error) => child.stdin.destroy(error));
-  source.pipe(child.stdin);
+  source.on("end", () => child.stdin.end(RESET_SYNC_AFTER_RESTORE));
+  source.pipe(child.stdin, { end: false });
   await finished;
 }
 

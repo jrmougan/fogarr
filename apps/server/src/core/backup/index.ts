@@ -31,4 +31,4 @@ export {
   type BackupKind,
   type RestoreVerdict,
 } from "./format";
-export { openBackup, restoreDatabase, swapAttachments, type OpenedBackup } from "./restore";
+export { openBackup, RESET_SYNC_AFTER_RESTORE, restoreDatabase, swapAttachments, type OpenedBackup } from "./restore";

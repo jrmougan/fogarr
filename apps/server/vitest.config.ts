@@ -26,6 +26,9 @@ export default defineConfig({
           include: ["src/**/*.int.test.ts", "scripts/**/*.int.test.ts"],
           // Aplica las migraciones pendientes antes de la primera prueba (si hay DATABASE_URL).
           globalSetup: ["src/core/testing/integration.setup.ts"],
+          // Toda base de datos recién creada lleva el guardián de la sincronización: una escritura
+          // de una tabla replicada que no llame a `recordChange` no se puede confirmar.
+          setupFiles: ["src/sync-guard.setup.ts"],
           fileParallelism: false,
           // Las conexiones de las pruebas confirman sin esperar al volcado del WAL a disco: con
           // la máquina cargada pasa de 100 ms por confirmación y las pruebas agotaban su plazo

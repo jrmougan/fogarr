@@ -24,6 +24,7 @@ import type { Actor } from "@/core/kernel";
 import { isModuleId } from "@fogarr/core/kernel";
 import { countUnreadNotifications, getNotification, householdsWithUnread, listNotifications, markNotificationsRead, requestTestPush } from "@/core/notifications";
 import { completeReminder, createReminder, getReminder, listReminders, removeReminder, skipReminder, snoozeReminder, updateReminder } from "@/core/reminders";
+import { pullChanges } from "@/core/sync";
 import { completeSetup, getSetupStatus } from "@/core/setup";
 import { changePassword, completePasswordReset, getMe, register, updateMe } from "@/core/users";
 import { api, type HttpDeps } from "./api";
@@ -256,6 +257,9 @@ export const coreRouter = api.core.router({
         hiddenModules: source.moduleAccess.flatMap((row) => (row.access === "NONE" && isModuleId(row.moduleId) ? [row.moduleId] : [])),
       });
     }),
+  },
+  sync: {
+    pull: api.core.sync.pull.handler(({ input, context }) => pullChanges(context.ctx, input)),
   },
   notifications: {
     list: api.core.notifications.list.handler(({ input, context }) => listNotifications(context.ctx, input, { translate: context.t })),

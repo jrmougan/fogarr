@@ -15,14 +15,17 @@ import type { TenantDb } from "@/core/db";
 import type { ActivityChanges } from "@/core/events";
 import type { HouseholdContext } from "@/core/kernel";
 import { requirePermission } from "@/core/permissions";
+import { recordChanges } from "@/core/sync";
 import { emitForList, loadListForRead, loadListForWrite } from "./access";
+import { itemChanges, listChange } from "./changes";
 import { invalidInput } from "./errors";
 import { countItems, findItems, findVisibleLists, nextListSortOrder, toListItem, toListSummary, type ListRow } from "./lists.repo";
 
 // Servicios de listas (docs/spec/03-listas.md, apartado 3.1): funciones públicas
 // `(ctx, input) → resultado` que devuelven los tipos de salida del contrato, nunca filas. Toda
 // escritura empieza por `requirePermission(ctx, …)` y pasa por `access.ts`, que aplica la
-// visibilidad (una privada ajena no existe, sea cual sea el rol) y el archivado.
+// visibilidad (una privada ajena no existe, sea cual sea el rol) y el archivado. Lo que cambia se
+// anota para la sincronización al final de las escrituras (`recordChanges`, RF-NUC-161).
 
 // ---------------------------------------------------------------------------------------
 // Validación (RF-LIS-01): el campo que falla va en `data.field`.
@@ -133,6 +136,7 @@ export async function createList(ctx: HouseholdContext, input: ListCreateInput):
       })
       .returningAll()
       .executeTakeFirstOrThrow();
+    await recordChanges(tx, ctx, [listChange(row)]);
     await emitForList(ctx, tx, row, "lists.list.created", { listId: id, type, visibility }, { summaryParams: { name } });
     return toList(tx, ctx, row);
   });
@@ -178,6 +182,10 @@ export async function updateList(ctx: HouseholdContext, input: ListUpdateInput &
       .where("id", "=", row.id)
       .returningAll()
       .executeTakeFirstOrThrow();
+    // Si cambia quién la ve, sus elementos también: a quien deja de verla se le retiran y quien
+    // empieza a verla los recibe (RF-LIS-17).
+    const items = updated.visibility === row.visibility ? [] : await tx.selectFrom("lists_item").select("id").where("listId", "=", row.id).orderBy("id").execute();
+    await recordChanges(tx, ctx, [listChange(updated, "UPSERT", row), ...itemChanges(items.map((item) => item.id), "UPSERT", updated, row)]);
     await emitForList(ctx, tx, updated, "lists.list.updated", { listId: row.id, fields: Object.keys(changes) }, { summaryParams: { name: updated.name }, changes });
     return toList(tx, ctx, updated);
   });
@@ -190,6 +198,7 @@ export async function archiveList(ctx: HouseholdContext, input: { listId: string
     const row = await loadListForWrite(ctx, tx, input.listId, { allowArchived: true });
     if (row.archivedAt !== null) return toList(tx, ctx, row);
     const updated = await tx.updateTable("lists_list").set({ archivedAt: ctx.now, revision: row.revision + 1, updatedAt: ctx.now }).where("id", "=", row.id).returningAll().executeTakeFirstOrThrow();
+    await recordChanges(tx, ctx, [listChange(updated)]);
     await emitForList(ctx, tx, updated, "lists.list.archived", { listId: row.id }, { summaryParams: { name: row.name } });
     return toList(tx, ctx, updated);
   });
@@ -203,6 +212,7 @@ export async function restoreList(ctx: HouseholdContext, input: { listId: string
     if (row.archivedAt === null) return toList(tx, ctx, row);
     await assertBelowListLimit(tx);
     const updated = await tx.updateTable("lists_list").set({ archivedAt: null, revision: row.revision + 1, updatedAt: ctx.now }).where("id", "=", row.id).returningAll().executeTakeFirstOrThrow();
+    await recordChanges(tx, ctx, [listChange(updated)]);
     await emitForList(ctx, tx, updated, "lists.list.restored", { listId: row.id }, { summaryParams: { name: row.name } });
     return toList(tx, ctx, updated);
   });
@@ -218,10 +228,11 @@ export async function deleteList(ctx: HouseholdContext, input: { listId: string 
   return ctx.db.transaction(async (tx) => {
     const row = await loadListForWrite(ctx, tx, input.listId, { allowArchived: true });
     if (!canDeleteList({ memberId: ctx.member.id, role: ctx.member.role }, row)) throw new ForbiddenError("Solo quien creó la lista puede borrarla", { permission: "lists.list.delete" });
-    const count = await tx.selectFrom("lists_item").select((eb) => eb.cast<number>(eb.fn.countAll(), "int4").as("count")).where("listId", "=", row.id).executeTakeFirst();
+    const items = await tx.selectFrom("lists_item").select("id").where("listId", "=", row.id).orderBy("id").execute();
     // Los elementos caen en cascada con la lista.
     await tx.deleteFrom("lists_list").where("id", "=", row.id).execute();
-    await emitForList(ctx, tx, row, "lists.list.deleted", { listId: row.id, name: row.name, itemCount: Number(count?.count ?? 0) }, { summaryParams: { name: row.name } });
+    await recordChanges(tx, ctx, [listChange(row, "DELETE"), ...itemChanges(items.map((item) => item.id), "DELETE", row)]);
+    await emitForList(ctx, tx, row, "lists.list.deleted", { listId: row.id, name: row.name, itemCount: items.length }, { summaryParams: { name: row.name } });
     return { deleted: true };
   });
 }
@@ -234,14 +245,21 @@ export async function deleteList(ctx: HouseholdContext, input: { listId: string 
 export async function reorderLists(ctx: HouseholdContext, input: OrderInput): Promise<{ reordered: number }> {
   requirePermission(ctx, "lists.list.update");
   return ctx.db.transaction(async (tx) => {
+    // Las activas, bloqueadas SIEMPRE en el mismo orden: dos reordenaciones simultáneas van una
+    // detrás de otra en vez de bloquearse entre sí, y nadie cambia la visibilidad entretanto.
+    await tx.selectFrom("lists_list").select("id").where("archivedAt", "is", null).orderBy("id").forUpdate().execute();
     const rows = await findVisibleLists(tx, ctx.member.id, { archived: false });
     const order = mergeOrder(rows.map((row) => row.id), input.order);
     const current = new Map(rows.map((row) => [row.id, row.sortOrder]));
+    const moved: ListRow[] = [];
     let index = 0;
     for (const id of order) {
       index += 1;
-      if (current.get(id) !== index) await tx.updateTable("lists_list").set({ sortOrder: index }).where("id", "=", id).execute();
+      if (current.get(id) === index) continue;
+      const row = await tx.updateTable("lists_list").set({ sortOrder: index }).where("id", "=", id).returningAll().executeTakeFirst();
+      if (row) moved.push(row);
     }
+    await recordChanges(tx, ctx, moved.map((row) => listChange(row)));
     return { reordered: order.length };
   });
 }
@@ -278,6 +296,7 @@ export async function createDefaultList(ctx: HouseholdContext): Promise<void> {
       .values({ id, type: "SHOPPING", name, visibility: "HOUSEHOLD", sortOrder: 1, createdByMemberId: ctx.member.id, createdAt: ctx.now, updatedAt: ctx.now })
       .returningAll()
       .executeTakeFirstOrThrow();
+    await recordChanges(tx, ctx, [listChange(row)]);
     await emitForList(ctx, tx, row, "lists.list.created", { listId: id, type: "SHOPPING", visibility: "HOUSEHOLD" }, { summaryParams: { name } });
   });
 }

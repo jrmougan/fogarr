@@ -20,7 +20,7 @@ export type {
   SearchProvider,
   SeedFn,
   ServerModuleManifest,
-  SyncChange,
+  SyncEntity,
   SyncProvider,
 } from "./module";
 export { CORE_EVENTS, defineRegistry, validateManifests, type ModuleRegistry } from "./registry";

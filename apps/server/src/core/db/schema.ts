@@ -264,6 +264,7 @@ export interface CoreHousehold {
   locale: Generated<string>;
   name: string;
   status: Generated<CoreHouseholdStatus>;
+  syncFloorRevision: Generated<number>;
   syncRevision: Generated<number>;
   timezone: string;
   type: CoreHouseholdType;
@@ -448,6 +449,7 @@ export interface CoreSession {
 }
 
 export interface CoreSyncChange {
+  audience: string[] | null;
   createdAt: Generated<Timestamp>;
   entityId: string;
   entityType: string;

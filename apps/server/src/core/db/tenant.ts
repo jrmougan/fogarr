@@ -58,6 +58,14 @@ export interface TenantDb {
    * al instante). Varias claves en una transacción: pídelas siempre en el mismo orden.
    */
   lockKey(key: string): Promise<void>;
+  /**
+   * SOLO para `@/core/sync` (`recordChange`): reserva `count` revisiones consecutivas de
+   * `core_household.syncRevision` y devuelve la última. Bloquea la fila del hogar hasta el final
+   * de la transacción, y de eso depende el protocolo: las revisiones se confirman en su orden.
+   * Fuera de una transacción lanza error (la revisión se confirmaría sin su cambio). Es la única
+   * escritura de `core_household` que se puede hacer desde el cliente acotado.
+   */
+  allocateSyncRevisions(count: number): Promise<number>;
 }
 
 /**
@@ -100,6 +108,17 @@ export function tenantDb(root: Kysely<DB>, householdId: string): TenantDb {
       if (!root.isTransaction) throw new Error("tenantDb.lockKey: solo dentro de una transacción");
       if (typeof key !== "string" || key === "") throw new Error("tenantDb.lockKey: la clave es obligatoria");
       await lockHouseholdKey(root, householdId, key);
+    },
+    allocateSyncRevisions: async (count) => {
+      if (!root.isTransaction) throw new Error("tenantDb.allocateSyncRevisions: solo dentro de una transacción");
+      if (!Number.isInteger(count) || count < 1) throw new Error("tenantDb.allocateSyncRevisions: cantidad no válida");
+      const row = await root
+        .updateTable("core_household")
+        .set((eb) => ({ syncRevision: eb("syncRevision", "+", count) }))
+        .where("id", "=", householdId)
+        .returning("syncRevision")
+        .executeTakeFirstOrThrow();
+      return row.syncRevision;
     },
     transaction: (run, options) => {
       if (root.isTransaction) return run(self);

@@ -12,7 +12,7 @@ import { loadEnv } from "@/core/config";
 import { logger } from "@/core/kernel";
 import { runCleanup } from "@/core/maintenance";
 import { forEachConcurrently } from "@/core/testing/concurrency";
-import { integrationDatabaseAvailable, integrationDb, useFreshDatabase, type FreshDatabase } from "@/core/testing/integration";
+import { integrationDatabaseAvailable, integrationDb, seedReplicated, useFreshDatabase, type FreshDatabase } from "@/core/testing/integration";
 import { createPasswordReset } from "@/core/users";
 import { registry } from "@/modules/registry";
 import { createApp, WEB_ONLY_API_ROUTES } from "./app";
@@ -930,7 +930,7 @@ describe.skipIf(!integrationDatabaseAvailable())("claves de API personales (Post
       const casa = await createHousehold(ana, "Casa de las listas");
       const ajena = await createHousehold(berta, "Casa ajena");
       const [compra, tareas, ajenaList] = [createId(), createId(), createId()];
-      await db().insertInto("lists_list").values([{ id: compra, householdId: casa, name: "Compra" }, { id: tareas, householdId: casa, name: "Tareas" }, { id: ajenaList, householdId: ajena, name: "Secreta" }]).execute();
+      await seedReplicated([casa, ajena], (trx) => trx.insertInto("lists_list").values([{ id: compra, householdId: casa, name: "Compra" }, { id: tareas, householdId: casa, name: "Tareas" }, { id: ajenaList, householdId: ajena, name: "Secreta" }]).execute());
       const member = await memberOf(casa, ana);
 
       const refs = [
@@ -970,7 +970,7 @@ describe.skipIf(!integrationDatabaseAvailable())("claves de API personales (Post
       const casa = await createHousehold(ana, "Casa con módulos");
       const evaMember = await join(casa, eva, "LIMITED");
       const compra = createId();
-      await db().insertInto("lists_list").values({ id: compra, householdId: casa, name: "Compra" }).execute();
+      await seedReplicated([casa], (trx) => trx.insertInto("lists_list").values({ id: compra, householdId: casa, name: "Compra" }).execute());
       const refs = [list(compra)];
       const nothing = (await resolve(casa, [list(createId())], { cookie: eva.cookie })).text;
 
@@ -991,7 +991,7 @@ describe.skipIf(!integrationDatabaseAvailable())("claves de API personales (Post
       const berta = await createUser("Berta");
       const casa = await createHousehold(ana, "Casa cerrada");
       const compra = createId();
-      await db().insertInto("lists_list").values({ id: compra, householdId: casa, name: "Compra" }).execute();
+      await seedReplicated([casa], (trx) => trx.insertInto("lists_list").values({ id: compra, householdId: casa, name: "Compra" }).execute());
       const many = (count: number) => Array.from({ length: count }, () => list(createId()));
 
       expect((await resolve(casa, many(100), { cookie: ana.cookie })).status).toBe(200);
