@@ -1,6 +1,6 @@
 # Agenda de contactos y archivador de documentos del hogar
 
-- **Estado:** propuesto
+- **Estado:** aplicado (PR #82)
 
 ## Por qué
 
