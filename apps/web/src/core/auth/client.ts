@@ -1,17 +1,28 @@
-// Cliente de Better Auth: SOLO para iniciar y cerrar sesión (`/api/auth/sign-in/email` y
-// `/api/auth/sign-out`, las dos únicas rutas de Better Auth que el servidor expone). Todo
-// lo demás, incluida la sesión actual (`GET /api/v1/me`), va por el cliente del contrato.
+// Cliente de Better Auth: SOLO para iniciar y cerrar sesión, incluidos el segundo paso
+// (RF-NUC-15) y el SSO (RF-NUC-16): las únicas rutas de Better Auth que el servidor expone.
+// Todo lo demás, incluida la sesión actual (`GET /api/v1/me`) y la gestión del segundo
+// factor, va por el cliente del contrato.
 import { createAuthClient } from "better-auth/react";
 
 const authClient = createAuthClient({ baseURL: window.location.origin, basePath: "/api/auth" });
 
-export type SignInResult = { ok: true } | { ok: false; reason: "invalid" | "rateLimited" | "unavailable" };
+export type SignInResult = { ok: true } | { ok: false; reason: "invalid" | "twoFactor" | "rateLimited" | "unavailable" };
 
-/** Inicia sesión: el servidor fija la cookie `HttpOnly`; aquí nunca se ve ni se guarda nada. */
+/** `expired`: el reto ha caducado o ha agotado sus intentos; hay que volver a empezar. `retry`: no se ha gastado el código. */
+export type SecondFactorResult = { ok: true } | { ok: false; reason: "invalidCode" | "expired" | "retry" | "rateLimited" | "unavailable" };
+export type SecondFactorKind = "totp" | "recovery";
+
+/** Con `ok`, el navegador ya va camino del proveedor. `ssoUnavailable`: el proveedor no responde. */
+export type SsoStartResult = { ok: true } | { ok: false; reason: "ssoUnavailable" | "rateLimited" | "unavailable" };
+
+/**
+ * Inicia sesión: el servidor fija la cookie `HttpOnly`; aquí nunca se ve ni se guarda nada.
+ * `twoFactor`: la contraseña es correcta, pero aún no hay sesión; falta `verifySecondFactor`.
+ */
 export async function signIn(email: string, password: string): Promise<SignInResult> {
   try {
-    const { error } = await authClient.signIn.email({ email, password });
-    if (!error) return { ok: true };
+    const { data, error } = await authClient.signIn.email({ email, password });
+    if (!error) return (data as { twoFactorRedirect?: unknown } | null)?.twoFactorRedirect === true ? { ok: false, reason: "twoFactor" } : { ok: true };
     if (error.status === 429) return { ok: false, reason: "rateLimited" };
     // 401 (credenciales) y 400 (correo mal formado): el mismo mensaje genérico.
     if (error.status === 401 || error.status === 400) return { ok: false, reason: "invalid" };
@@ -19,6 +30,49 @@ export async function signIn(email: string, password: string): Promise<SignInRes
   } catch {
     return { ok: false, reason: "unavailable" };
   }
+}
+
+/** Segundo paso del inicio de sesión: un código de la aplicación de autenticación o uno de recuperación. */
+export async function verifySecondFactor(code: string, kind: SecondFactorKind): Promise<SecondFactorResult> {
+  const path = kind === "totp" ? "/two-factor/verify-totp" : "/two-factor/verify-backup-code";
+  try {
+    const { error } = await authClient.$fetch(path, { method: "POST", body: { code: kind === "totp" ? code.replace(/\s/g, "") : code.trim() } });
+    if (!error) return { ok: true };
+    const errorCode = (error as { code?: unknown }).code;
+    if (error.status === 429) return { ok: false, reason: "rateLimited" };
+    if (error.status === 409) return { ok: false, reason: "retry" };
+    if (error.status === 422 || errorCode === "INVALID_CODE" || errorCode === "INVALID_BACKUP_CODE") return { ok: false, reason: "invalidCode" };
+    // Sin reto, caducado o agotado (o el segundo factor se ha desactivado entretanto): desde la contraseña.
+    if (error.status === 401 || error.status === 400) return { ok: false, reason: "expired" };
+    return { ok: false, reason: "unavailable" };
+  } catch {
+    return { ok: false, reason: "unavailable" };
+  }
+}
+
+const leaveTo = (url: string): void => window.location.assign(url);
+
+async function goToProvider(path: string, body: Record<string, string>, leave: (url: string) => void): Promise<SsoStartResult> {
+  try {
+    const { data, error } = await authClient.$fetch<{ url?: unknown }>(path, { method: "POST", body });
+    if (error) return { ok: false, reason: error.status === 503 ? "ssoUnavailable" : error.status === 429 ? "rateLimited" : "unavailable" };
+    const url = data?.url;
+    if (typeof url !== "string" || !/^https?:\/\//i.test(url) || !URL.canParse(url)) return { ok: false, reason: "unavailable" };
+    leave(url);
+    return { ok: true };
+  } catch {
+    return { ok: false, reason: "unavailable" };
+  }
+}
+
+/** Entra con SSO: lleva al proveedor y, a la vuelta, a `callbackPath` (ruta interna). */
+export function startSso(callbackPath: string, leave = leaveTo): Promise<SsoStartResult> {
+  return goToProvider("/sign-in/social", { callbackURL: callbackPath }, leave);
+}
+
+/** Vincula la cuenta de la sesión abierta con el proveedor; vuelve a `/account/security`. */
+export function startSsoLink(leave = leaveTo): Promise<SsoStartResult> {
+  return goToProvider("/link-social", {}, leave);
 }
 
 /** Cierra la sesión en el servidor (borra la fila de `core_session`). */

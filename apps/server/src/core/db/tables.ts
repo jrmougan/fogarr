@@ -29,6 +29,7 @@ export const TABLE_SCOPES = {
   core_user: "global",
   core_session: "global",
   core_account: "global",
+  core_two_factor: "global",
   core_verification: "global",
   core_device: "global",
   core_device_pairing: "global",

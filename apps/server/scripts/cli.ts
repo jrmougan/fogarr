@@ -25,6 +25,8 @@ const USAGE = `fogarr ${SERVER_VERSION}
   seed               Datos de sistema de cada módulo (idempotente; se ejecuta en cada arranque)
   user reset-password <correo>
                      Genera un enlace de un solo uso para fijar una contraseña nueva
+  user disable-2fa <correo>
+                     Quita el segundo factor de una cuenta y cierra sus sesiones web
   backup [--with-attachments]
                      Copia de seguridad de la base de datos en /data/backups (--help)
   restore <fichero>  Restaura una copia hecha con \`fogarr backup\`; pide confirmación (--help)

@@ -12,6 +12,12 @@ sección **Migración**.
 
 ### Añadido
 
+- Verificación en dos pasos (opcional) con una aplicación de autenticación: se activa en
+  «Cuenta → Seguridad», con diez códigos de recuperación de un solo uso. Si alguien pierde las
+  dos cosas, `fogarr user disable-2fa <correo>` la quita desde el servidor.
+- Inicio de sesión con un proveedor OpenID Connect (opcional): `FOGARR_OIDC_ISSUER`,
+  `FOGARR_OIDC_CLIENT_ID`, `FOGARR_OIDC_CLIENT_SECRET` y `FOGARR_OIDC_AUTO_REGISTER`. Sin ellas
+  nada cambia. Requiere un servidor con la API revisión 28.
 - Recordatorios del hogar: apunta «revisar la caldera» para un día o para un día y hora, una vez
   o cada N días, semanas, meses o años (en fechas fijas o contando desde que se hace), con las
   antelaciones que quieras y para todos o para algunos miembros. fogarr avisa en la bandeja y en

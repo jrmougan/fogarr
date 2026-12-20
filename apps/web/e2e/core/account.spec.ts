@@ -22,7 +22,7 @@ function watch(page: Page, problems: string[]): void {
 async function signIn(page: Page, email: string, password: string): Promise<void> {
   await page.getByLabel("Correo electrónico").fill(email);
   await page.getByLabel("Contraseña").fill(password);
-  await page.getByRole("button", { name: "Entrar" }).click();
+  await page.getByRole("button", { name: "Entrar", exact: true }).click();
 }
 
 test("RF-NUC-12 (nombre e idioma en la web), RF-NUC-13 (cambiar y restablecer por CLI; sin correo ni dispositivos), RF-NUC-67 (perfil y seguridad de /account): nombre e idioma → contraseña → salir → entrar con la nueva → restablecer con el enlace", async ({ page, browser, baseURL }, testInfo) => {

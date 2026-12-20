@@ -14,3 +14,14 @@ export {
 } from "./password-reset.service";
 export { updateMe } from "./profile.service";
 export { register, type RegisterOptions } from "./registration.service";
+export { createSsoProvisioner, unlinkSso, type SsoProvisionOptions, type UnlinkSsoOptions } from "./sso.service";
+export {
+  confirmTwoFactor,
+  disableTwoFactor,
+  disableTwoFactorByEmail,
+  getAccountSecurity,
+  regenerateRecoveryCodes,
+  startTwoFactor,
+  TWO_FACTOR_PENDING_MS,
+  type TwoFactorOptions,
+} from "./two-factor.service";
