@@ -982,6 +982,7 @@
     "SSO_UNAVAILABLE": "El proveedor de inicio de sesión no responde. Entra con tu contraseña o prueba más tarde",
     "REMINDER_NOT_PENDING": "Este recordatorio ya está hecho u omitido",
     "REMINDER_NOT_MANUAL": "Este recordatorio se cambia desde su módulo",
-    "unknown": "Ha ocurrido un error inesperado"
+    "unknown": "Ha ocurrido un error inesperado",
+    "CALENDAR_FEED_LIMIT": "Has llegado al máximo de calendarios suscritos en este hogar. Revoca alguno para crear otro."
   }
 }

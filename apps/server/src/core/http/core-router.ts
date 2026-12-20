@@ -25,6 +25,7 @@ import { claimInvite, createInvite, listInvites, previewInvite, revokeInvite } f
 import type { Actor } from "@/core/kernel";
 import { isModuleId } from "@fogarr/core/kernel";
 import { countUnreadNotifications, getNotification, householdsWithUnread, listNotifications, markNotificationsRead, requestTestPush } from "@/core/notifications";
+import { createCalendarFeed, downloadCalendarFeed, listCalendar, listCalendarFeeds, revokeCalendarFeed } from "@/core/calendar";
 import { completeReminder, createReminder, getReminder, listReminders, removeReminder, skipReminder, snoozeReminder, updateReminder } from "@/core/reminders";
 import { completeSetup, getSetupStatus } from "@/core/setup";
 import {
@@ -342,6 +343,22 @@ export const coreRouter = api.core.router({
     complete: api.core.reminders.complete.handler(({ input, context }) => completeReminder(context.ctx, input, { translate: context.t })),
     skip: api.core.reminders.skip.handler(({ input, context }) => skipReminder(context.ctx, input.reminderId, { translate: context.t })),
     snooze: api.core.reminders.snooze.handler(({ input, context }) => snoozeReminder(context.ctx, input, { translate: context.t })),
+  },
+  calendar: {
+    list: api.core.calendar.list.handler(({ input, context }) => listCalendar(context.ctx, input, { translate: context.t })),
+  },
+  calendarFeeds: {
+    list: api.core.calendarFeeds.list.handler(({ context }) => listCalendarFeeds(context.ctx)),
+    create: api.core.calendarFeeds.create.handler(({ input, context }) => createCalendarFeed(context.ctx, input)),
+    revoke: api.core.calendarFeeds.revoke.handler(({ input, context }) => revokeCalendarFeed(context.ctx, input.feedId)),
+    download: api.core.calendarFeeds.download.handler(async ({ input, context }) => {
+      const { file } = await downloadCalendarFeed(input.token, { clientIp: context.clientIp, now: context.deps.now() });
+      return {
+        // Los calendarios del móvil lo piden cada cierto tiempo: siempre la versión del momento.
+        headers: { "cache-control": "private, no-cache", "x-content-type-options": "nosniff" as const },
+        body: file,
+      };
+    }),
   },
   modules: {
     list: api.core.modules.list.handler(({ context }) => {

@@ -5,6 +5,7 @@ import type { JobDef } from "@/core/kernel";
 import { configureOcr, insecureUrlWarning, oidcAutoRegisterWarning, publicConfigOf, SERVER_VERSION, toAuthEnv, toOcrEnv, toRuntimeEnv, type Env } from "@/core/config";
 import { resolveApiKeyAccess } from "@/core/api-keys";
 import { configureActivity } from "@/core/activity";
+import { configureCalendar } from "@/core/calendar";
 import { attachmentsPurgeJob, configureAttachments, LocalStorage } from "@/core/attachments";
 import { createAuthHttpHandler, createAuthService, createResolveActor } from "@/core/auth";
 import { backupJob } from "@/core/backup";
@@ -131,6 +132,15 @@ export async function bootstrap(registry: ModuleRegistry, env: Env): Promise<Boo
   });
   // Recordatorios: qué entidades los admiten y qué módulos están en pausa en toda la instancia.
   configureReminders({ descriptors: registry.descriptors, disabledModules: config.disabledModules, hasMessage });
+
+  // Agenda (RF-NUC-100 a RF-NUC-105): los `providers.calendar` de los manifiestos.
+  configureCalendar({
+    providers: registry.manifests.flatMap(({ descriptor, providers }) => (providers?.calendar ? [{ moduleId: descriptor.id, load: providers.calendar }] : [])),
+    descriptors: registry.descriptors,
+    disabledModules: config.disabledModules,
+    publicUrl: authEnv.publicUrl,
+    translator,
+  });
 
   const routers: ModuleRouters = Object.fromEntries(
     await Promise.all(

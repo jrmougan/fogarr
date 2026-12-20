@@ -30,6 +30,13 @@ import {
 } from "../kernel/reminder-policy";
 import { HOUSEHOLD_STATUSES, HOUSEHOLD_TYPES, MEMBER_ROLES, MEMBER_STATUSES } from "../kernel/roles";
 import {
+  CALENDAR_ENTRY_SOURCES,
+  CALENDAR_FEED_NAME_MAX_LENGTH,
+  CALENDAR_FEED_TOKEN_PATTERN,
+  CALENDAR_PROVIDER_ERRORS,
+  CALENDAR_SOURCES,
+} from "../kernel/calendar-policy";
+import {
   ATTACHMENT_ROLES,
   ATTACHMENT_STORED_TYPES,
   ATTACHMENT_TITLE_MAX_LENGTH,
@@ -1162,3 +1169,121 @@ export type ReminderClosed = z.infer<typeof reminderClosedSchema>;
 /** `reminders.snooze`. Un día (`YYYY-MM-DD`) son las 09:00 de ese día en la zona del hogar. */
 export const reminderSnoozeInputSchema = z.object({ until: z.union([reminderDate, reminderInstant]) });
 export type ReminderSnoozeInput = z.infer<typeof reminderSnoozeInputSchema>;
+
+// ---------------------------------------------------------------------------------------
+// Agenda del hogar (RF-NUC-100 a RF-NUC-105). Vista agregada, sin tabla de eventos.
+
+/** En la URL una lista llega como `a,b`, como un solo valor o repetida: siempre sale una lista. */
+const calendarSourcesQuery = z
+  .union([z.string(), z.array(z.string())])
+  .transform((value) => (Array.isArray(value) ? value : value.split(",")).map((item) => item.trim()).filter((item) => item.length > 0))
+  .pipe(z.array(z.enum(CALENDAR_SOURCES)).max(CALENDAR_SOURCES.length));
+
+/**
+ * `calendar.list`. `from` y `to` son días de la zona del hogar, ambos incluidos, como mucho
+ * `CALENDAR_MAX_RANGE_DAYS` (si no, 422). `modules`: solo esas fuentes (`core` son los
+ * recordatorios manuales y los del núcleo). `member`: «solo lo mío», lo asignado a ese miembro
+ * más lo que no tiene a nadie asignado. `includeOverdue`: suma los recordatorios pendientes
+ * vencidos antes de `from`.
+ */
+export const calendarListInputSchema = z.object({
+  from: reminderDate,
+  to: reminderDate,
+  modules: calendarSourcesQuery.optional(),
+  member: reminderId.optional(),
+  includeOverdue: z
+    // En la URL llega como texto: `?includeOverdue=true`.
+    .union([z.boolean(), z.enum(["true", "false"])])
+    .transform((value) => value === true || value === "true")
+    .optional(),
+});
+export type CalendarListInput = z.infer<typeof calendarListInputSchema>;
+
+/**
+ * Un elemento de la agenda: un recordatorio pendiente o lo que aporta un módulo. `id` es
+ * estable (`core:reminder:<id>` o `<moduleId>:<tipo>:<id>[:sufijo]`) y no se repite. `date` es
+ * el día (de inicio) en la zona del hogar; `allDay` dice si es de día completo o tiene hora
+ * (`startsAt`, y `endsAt` si el módulo la da). `title` llega traducido al idioma de la petición.
+ */
+export const calendarEntrySchema = z.object({
+  id: z.string(),
+  source: openEnum(CALENDAR_ENTRY_SOURCES),
+  /** `core` en los recordatorios manuales y del núcleo; si no, el módulo de su entidad. */
+  moduleId: z.string(),
+  kind: z.string(),
+  title: z.string(),
+  date: z.string(),
+  allDay: z.boolean(),
+  startsAt: z.string().nullable(),
+  endsAt: z.string().nullable(),
+  /** Icono del elemento; `null`: el del módulo. */
+  icon: z.string().nullable(),
+  /** Miembros implicados (asignados). Vacío: de todos. */
+  memberIds: z.array(z.string()),
+  ref: z.object({ moduleId: z.string(), entityType: z.string(), entityId: z.string() }).nullable(),
+  /** Ruta de su entidad (`/h/{householdId}/…`), o la del recordatorio si es manual. */
+  path: z.string().nullable(),
+  /** Recordatorio pendiente y pasada su fecha (RF-NUC-85). */
+  overdue: z.boolean(),
+  /** Importe que el módulo asocia al elemento, si lo hay y quien mira puede verlo. */
+  amount: z.object({ cents: z.number().int(), currency: z.string() }).nullable(),
+  /** El recordatorio completo cuando `source = "reminder"`: para completar, omitir y posponer. */
+  reminder: reminderSchema.nullable(),
+});
+export type CalendarEntry = z.infer<typeof calendarEntrySchema>;
+
+/**
+ * Resultado de `calendar.list`: los elementos fusionados y ordenados (fecha, hora, título).
+ * `errors`, un aviso por cada módulo cuyo proveedor falló o tardó más de 2 s (RF-NUC-104):
+ * el resto se pinta igual. `truncated`: se superó el máximo de elementos y faltan los últimos.
+ */
+export const calendarListOutputSchema = z.object({
+  items: z.array(calendarEntrySchema),
+  errors: z.array(z.object({ moduleId: z.string(), code: openEnum(CALENDAR_PROVIDER_ERRORS) })),
+  truncated: z.boolean(),
+});
+export type CalendarListOutput = z.infer<typeof calendarListOutputSchema>;
+
+/** Un feed ICS propio (RF-NUC-105). Nunca lleva el token: solo su prefijo, para reconocerlo. */
+export const calendarFeedSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  tokenPrefix: z.string(),
+  /** Fuentes incluidas; `null`: todas las que el miembro pueda ver en cada descarga. */
+  modules: z.array(z.string()).nullable(),
+  onlyMine: z.boolean(),
+  includeAmounts: z.boolean(),
+  createdAt: z.string(),
+  lastAccessedAt: z.string().nullable(),
+});
+export type CalendarFeed = z.infer<typeof calendarFeedSchema>;
+
+export const calendarFeedListOutputSchema = z.object({ items: z.array(calendarFeedSchema) });
+export type CalendarFeedListOutput = z.infer<typeof calendarFeedListOutputSchema>;
+
+/** `calendarFeeds.create`. Sin `modules`, todas las fuentes. */
+export const calendarFeedCreateInputSchema = z.object({
+  name: z.string().trim().min(1).max(CALENDAR_FEED_NAME_MAX_LENGTH).refine(withoutNul, "Carácter no válido"),
+  modules: z.array(z.enum(CALENDAR_SOURCES)).min(1).max(CALENDAR_SOURCES.length).optional(),
+  onlyMine: z.boolean().optional(),
+  includeAmounts: z.boolean().optional(),
+});
+export type CalendarFeedCreateInput = z.infer<typeof calendarFeedCreateInputSchema>;
+
+/** El feed creado y su URL, que solo se ve en esta respuesta. */
+export const calendarFeedCreatedSchema = z.object({ feed: calendarFeedSchema, url: z.string() });
+export type CalendarFeedCreated = z.infer<typeof calendarFeedCreatedSchema>;
+
+export const calendarFeedRevokeOutputSchema = z.object({ id: z.string(), revoked: z.literal(true) });
+export type CalendarFeedRevokeOutput = z.infer<typeof calendarFeedRevokeOutputSchema>;
+
+/** `calendarFeeds.download`: el token del feed va en la ruta, con la extensión `.ics`. */
+export const calendarFeedDownloadInputSchema = z.object({ token: z.string().regex(CALENDAR_FEED_TOKEN_PATTERN) });
+
+export const calendarFeedDownloadOutputSchema = z.object({
+  headers: z.object({
+    "cache-control": z.string(),
+    "x-content-type-options": z.literal("nosniff"),
+  }),
+  body: z.file().mime(["text/calendar"]),
+});
