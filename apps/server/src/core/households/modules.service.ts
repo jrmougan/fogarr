@@ -3,6 +3,7 @@ import { isModuleAllowed, NotFoundError, PolicyError, type ModuleId } from "@fog
 import { emit } from "@/core/events";
 import type { HouseholdContext, ModuleLifecycle } from "@/core/kernel";
 import { requirePermission } from "@/core/permissions";
+import { discardMissedNotices } from "@/core/reminders";
 import type { LoadedHouseholdContext } from "./context";
 import { listHouseholdModules, type ModuleListingOptions } from "./households.service";
 
@@ -42,6 +43,9 @@ export async function setModuleEnabled(
       await trx.updateTable("core_household_module").set({ enabled: input.enabled, ...stamp }).where("moduleId", "=", descriptor.id).execute();
     }
     // En la misma transacción que el cambio (RF-NUC-57): si se deshace, no hay evento.
+    // Desactivado, sus recordatorios quedan en pausa por sí solos; al volver no se avisa de lo
+    // que tocaba mientras tanto (RF-NUC-57, RF-NUC-86).
+    if (input.enabled) await discardMissedNotices(trx, ctx.now, descriptor.id);
     await emit(ctx, input.enabled ? "core.module.enabled" : "core.module.disabled", { moduleId: descriptor.id }, { tx: trx, summaryParams: { module: { i18n: descriptor.nameKey } } });
     return true;
   });
@@ -51,7 +55,6 @@ export async function setModuleEnabled(
     const lifecycle = options.lifecycle?.(descriptor.id);
     const hook = await (input.enabled ? lifecycle?.onEnable : lifecycle?.onDisable)?.();
     await hook?.(fresh.ctx);
-    // TODO(core/reminders): reanudar o pausar los recordatorios del módulo (RF-NUC-57).
   }
   const module = listHouseholdModules(fresh.ctx, fresh.source, options).items.find((item) => item.id === descriptor.id);
   if (!module) throw new NotFoundError("Módulo no encontrado");

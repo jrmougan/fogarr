@@ -9,7 +9,8 @@
       "more": "Máis",
       "modules": "Módulos",
       "moreTitle": "Máis seccións",
-      "close": "Pechar"
+      "close": "Pechar",
+      "reminders": "Recordatorios"
     },
     "server": {
       "title": "Servidor",
@@ -35,6 +36,7 @@
       },
       "push": {
         "coreTitle": "Fogar",
+        "reminderTitle": "Recordatorio",
         "genericBody": "Tes un aviso novo",
         "testTitle": "fogarr",
         "testBody": "Aviso de proba: as notificacións deste dispositivo funcionan"
@@ -58,7 +60,48 @@
       "dark": "Escuro"
     },
     "widget": {
-      "activity": "Actividade recente"
+      "activity": "Actividade recente",
+      "upcoming": "Proximamente"
+    },
+    "reminders": {
+      "title": "Recordatorios",
+      "new": "Novo recordatorio",
+      "loadMore": "Ver máis",
+      "view": {
+        "pending": "Pendentes",
+        "history": "Historial"
+      },
+      "filter": {
+        "all": "Todos",
+        "mine": "Asignados a min"
+      },
+      "group": {
+        "overdue": "Vencidos",
+        "today": "Hoxe",
+        "week": "Próximos 7 días",
+        "later": "Máis adiante"
+      },
+      "empty": {
+        "pending": "Non hai recordatorios pendentes",
+        "mine": "Non tes recordatorios asignados"
+      },
+      "overdue": "Vencido",
+      "action": {
+        "done": "Feito",
+        "doneOf": "Feito: {title}",
+        "skip": "Omitir",
+        "snooze": "Pospoñer",
+        "snoozeOf": "Pospoñer: {title}",
+        "snoozeTomorrow": "Mañá",
+        "snoozeTomorrowOf": "Pospoñer a mañá: {title}",
+        "edit": "Editar",
+        "remove": "Borrar",
+        "more": "Máis accións"
+      },
+      "upcoming": {
+        "empty": "Nada vencido nin nos próximos 14 días",
+        "open": "Ver todos os recordatorios"
+      }
     },
     "dashboard": {
       "widgetError": "Non se puido cargar",

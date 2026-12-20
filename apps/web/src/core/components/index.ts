@@ -24,6 +24,8 @@ export { OfflineBanner } from "./offline-banner";
 export { PairPage } from "./pair-page";
 export { PlaceholderWidget } from "./placeholder-widget";
 export { RegisterPage } from "./register-page";
+export { ReminderEditPage, ReminderNewPage } from "./reminder-form-page";
+export { RemindersPage } from "./reminders-page";
 export { ResetPasswordPage } from "./reset-password-page";
 export { ServerStatusCard } from "./server-status-card";
 export { SettingsDangerPage } from "./settings-danger-page";

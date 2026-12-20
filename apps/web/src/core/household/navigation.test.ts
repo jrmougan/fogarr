@@ -12,6 +12,7 @@ function household(overrides: Partial<HouseholdView> = {}): HouseholdView {
     type: "HOME",
     status: "ACTIVE",
     icon: null,
+    timezone: "Europe/Madrid",
     member: { id: "m1", displayName: "Ana", role: "OWNER" },
     modules: webRegistry.descriptors.map((descriptor) => descriptor.id),
     permissions: allPermissions,

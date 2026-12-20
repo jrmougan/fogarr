@@ -893,31 +893,35 @@ copyToHousehold(source: HouseholdContext, target: HouseholdContext, attachmentId
 
 Un recordatorio es «algo con fecha que alguien tiene que hacer o saber». Lo crean los módulos (ITV, vacuna, cambio de filtro, renovación del seguro) y también el usuario a mano.
 
-`core_reminder`: `id, householdId, refModule, refType, refId (anulables para recordatorios manuales), kind (clave libre del módulo, p. ej. "vehicles.itv"), title | titleKey + titleParams (jsonb) — exactamente uno, notes, dueDate (date) | dueAt (timestamptz) — exactamente uno, recurrence (jsonb, anulable), leadTimes (int[] de minutos antes; por defecto [10080, 1440] = 7 días y 1 día), status (PENDING | DONE | SKIPPED | CANCELLED), snoozedUntil, completedAt, completedByMemberId, createdByMemberId, dedupeKey (único por hogar, anulable)`. Asignados en `core_reminder_assignee (reminderId, memberId)`; sin asignados = todos los miembros con acceso al módulo.
+`core_reminder`: `id, householdId, refModule, refType, refId (anulables para recordatorios manuales), kind (clave libre del módulo, p. ej. "vehicles.itv"), title | titleKey + titleParams (jsonb) — exactamente uno, notes, dueDate (date) | dueAt (timestamptz) — exactamente uno, recurrence (jsonb, anulable), leadTimes (int[] de minutos antes; por defecto [10080, 1440] = 7 días y 1 día), status (PENDING | DONE | SKIPPED | CANCELLED), snoozedUntil, completedAt, completedByMemberId, createdByMemberId, dedupeKey (único por hogar, anulable)`. Además, para repetir y avisar: `seriesId` (común a las ocurrencias de una serie; solo una puede estar pendiente), `anchorDate` y `anchorTime` (fecha y hora de pared de las que se calculan todas), `completedOn` (día en que se hizo) y `noticedUntil` (hasta cuándo está ya avisado o descartado). Asignados en `core_reminder_assignee (reminderId, memberId)`; sin asignados = todos los miembros con acceso al módulo.
 
 ```ts
 type Recurrence = { unit: "DAY" | "WEEK" | "MONTH" | "YEAR"; every: number; anchor: "DUE" | "COMPLETION"; until?: string };
 
 // Título: exactamente uno de `title` (texto del usuario, se muestra tal cual) o `titleKey` (+ `titleParams`), clave i18n
 // del módulo que el servidor traduce al idioma de cada destinatario, igual que las notificaciones (6.5).
-type ReminderInput = { ref?: EntityRef; kind: string; notes?: string; dueDate?: string; dueAt?: Date; recurrence?: Recurrence;
-  leadTimes?: number[]; assigneeMemberIds?: string[] }
+type ReminderInput = { ref: EntityRef; kind: string; dedupeKey: string; notes?: string; dueDate?: string; dueAt?: Date;
+  recurrence?: Recurrence; leadTimes?: number[]; assigneeMemberIds?: string[] }
   & ({ title: string } | { titleKey: string; titleParams?: Record<string, string | number> });
 
-upsert(ctx, input: ReminderInput & { dedupeKey: string }): Promise<Reminder>   // idempotente: los módulos llaman siempre a upsert
-complete(ctx, reminderId, opts?: { completedOn?: string }): Promise<{ next?: Reminder }>
-skip(ctx, reminderId): Promise<{ next?: Reminder }>
-snooze(ctx, reminderId, until: Date): Promise<void>
+// Todos admiten `{ tx }` como último parámetro: se llaman DENTRO de la transacción de la escritura del módulo.
+upsert(ctx, input: ReminderInput): Promise<ReminderRecord>                     // idempotente: los módulos llaman siempre a upsert
+syncFor(ctx, ref: EntityRef, inputs): Promise<ReminderRecord[]>                // el conjunto completo: cancela los que sobran
 cancelFor(ctx, ref: EntityRef, kind?: string): Promise<void>                    // al borrar o archivar la entidad
-listFor(ctx, ref: EntityRef): Promise<Reminder[]>
-listUpcoming(ctx, range: { from: string; to: string }, filter?): Promise<Reminder[]>
+listFor(ctx, ref: EntityRef): Promise<ReminderRecord[]>                         // los pendientes
+complete(ctx, reminderId, opts?: { completedOn?: string }): Promise<{ reminder: ReminderRecord; next: ReminderRecord | null }>
+skip(ctx, reminderId): Promise<{ reminder: ReminderRecord; next: ReminderRecord | null }>
+snooze(ctx, reminderId, until: Date): Promise<ReminderRecord>
+// Sin contexto de hogar, para trabajos (`HouseholdJobScope`) y suscriptores de eventos:
+upsertFrom(source, input)   syncFrom(source, ref, inputs)   cancelForFrom(source, ref, kind?)
 ```
 
-- Al completar un recordatorio recurrente se crea el siguiente (`anchor: "DUE"` suma a la fecha prevista; `"COMPLETION"` suma a la fecha real: lo adecuado para «cada 6 meses desde la última vez»).
+- Al completar un recordatorio recurrente se crea el siguiente (`anchor: "DUE"` es un calendario fijo: la primera fecha de la serie posterior a la prevista y al día en que se hizo; `"COMPLETION"` suma a la fecha real: lo adecuado para «cada 6 meses desde la última vez»). El siguiente se queda con la `dedupeKey`.
+- Volver a declarar con `upsert` uno ya hecho u omitido, con la misma fecha, no lo resucita; con otra fecha crea el siguiente. Uno cancelado vuelve a estar pendiente.
 - Los disparadores **no temporales** (por kilómetros, por horas de uso) los calcula el módulo, que traduce a una fecha estimada y llama a `upsert` con el mismo `dedupeKey`.
 - Eventos: `core.reminder.due` (al alcanzar cada antelación y en la fecha), `core.reminder.completed`, `core.reminder.skipped`. Un módulo que necesite reaccionar (p. ej. Mantenimiento registra la intervención al completar) los consume filtrando por `ref.moduleId`. Payload de `completed` y `skipped`: `{ reminderId, ref?, kind, dedupeKey?, completedOn?, completedByMemberId?, nextReminderId? }`; `completedByMemberId` es quien completó u omitió (nulo si lo hizo un trabajo) y `dedupeKey` es la clave con la que el módulo lo creó, para que no tenga que releer el recordatorio.
 - **Título traducible**: los recordatorios que crea un módulo pasan `titleKey` + `titleParams`; el núcleo guarda clave y parámetros y resuelve el texto al idioma de cada destinatario al servir la API, la agenda, el feed ICS (idioma del hogar) y los avisos. Los recordatorios manuales guardan `title` tal cual.
-- Trabajo `core.reminders.scan` cada 5 minutos: busca vencimientos según la zona horaria del hogar (los de tipo `dueDate` avisan a las 09:00 locales) y genera notificaciones.
+- Trabajo `core.reminders.scan` cada 5 minutos: busca vencimientos según la zona horaria del hogar (los de tipo `dueDate` avisan a las 09:00 locales) y genera notificaciones. Avanza `noticedUntil` en la misma transacción que el aviso, así que repetirlo o ejecutarlo en varias réplicas no duplica.
 
 **Ampliación RF-NUC-168 y RF-NUC-169: turnos y rutinas (por construir, fase 6a).** Es aditiva: todo lo anterior vale igual para un recordatorio que no use estos campos.
 
@@ -933,10 +937,10 @@ type ReminderInput = { /* lo anterior */
   noticeSince?: Date;                   // al crear: cuentan los avisos posteriores a ese instante, aunque ya hayan pasado (por defecto, ahora)
 };
 
-complete(ctx, reminderId, opts?: { completedOn?: string; tx?: TenantDb }): Promise<{ next?: Reminder }>   // + tx: la transacción del módulo
-skip(ctx, reminderId, opts?: { tx?: TenantDb }): Promise<{ next?: Reminder }>
-cancelByKey(ctx, dedupeKey: string, opts?: { tx?: TenantDb }): Promise<void>                              // una sola serie; cancelFor, todas las de la entidad
-reopen(ctx, reminderId, opts?: { tx?: TenantDb }): Promise<void>                                          // deshacer una marca: vuelve a "sin confirmar"; solo con CONFIRM
+// Con `{ tx }`, como las demás. `complete` y `skip` no cambian de firma.
+cancelByKey(ctx, dedupeKey: string): Promise<void>      // una sola serie; cancelFor, todas las de la entidad
+reopen(ctx, reminderId): Promise<void>                  // deshacer una marca: vuelve a "sin confirmar"; solo con CONFIRM
+completeFrom(source, reminderId, opts?)   skipFrom(source, reminderId)      // sin contexto de hogar
 ```
 
 - Columnas nuevas de `core_reminder`: `rotationId`, `missedPolicy`, `showInCalendar` y `overdueNotifyMinutes` (`docs/spec/01-nucleo.md`, apartado 4.3); `weekdays` va dentro de `recurrence`.
@@ -945,7 +949,7 @@ reopen(ctx, reminderId, opts?: { tx?: TenantDb }): Promise<void>                
 - Una **toma** de medicación lleva `missedPolicy: "CONFIRM"`. Pasado su margen, `core.reminders.scan` la deja en `UNCONFIRMED`, crea la siguiente si se repite, avisa **una vez** y emite `core.reminder.unconfirmed`, todo en una transacción. Varias sin confirmar conviven, cada una con su fila; `listFor` las devuelve además de la pendiente. `complete` y `skip` las cierran sin crear otra. Con `syncFor` y `cancelByKey`, una toma cuya hora ya pasó queda sin confirmar en vez de cancelarse; `cancelFor` cancela también las sin confirmar (RF-NUC-169 j a ñ).
 - La ocurrencia que crea el trabajo conserva el aviso de su hora aunque se cree unos minutos después: nace con `noticedUntil` en el vencimiento de la anterior. Un módulo que crea él mismo la siguiente consigue lo mismo con `noticeSince`.
 - Una rutina con `leadTimes: []` y sin `overdueNotifyMinutes` no avisa nunca.
-- **Sin `HouseholdContext`** (un trabajo de hogar o la entrega de un evento, que no tienen miembro ni permisos): `upsertFrom`, `cancelForFrom`, `completeFrom` y `skipFrom` hacen lo mismo a partir de `{ householdId, db, now }`, como `notifyFrom` y `emitFrom`. `upsert` y `cancelFor` admiten también `tx`. Lo que cierran `completeFrom` y `skipFrom` lleva `origin: "MODULE"`.
+- **Sin `HouseholdContext`** (un trabajo de hogar o la entrega de un evento, que no tienen miembro ni permisos): `completeFrom` y `skipFrom` se añaden a `upsertFrom`, `syncFrom` y `cancelForFrom`, que ya existen, con el mismo origen `{ householdId, db, now }`. Lo que cierran `completeFrom` y `skipFrom` lleva `origin: "MODULE"`.
 - `rotationId` vale también en un recordatorio **sin** `recurrence`: el módulo crea cada ocurrencia y el turno avanza igual al completar u omitir.
 - `core.reminder.completed` y `.skipped` ganan el campo opcional `origin: "MODULE" | "USER" | "SYSTEM"`: `MODULE` si lo cerró un servicio de módulo con estas funciones, `USER` si fue por las rutas del núcleo y `SYSTEM` en el salto automático. El módulo que cerró el recordatorio ignora `MODULE`, que es su propio eco.
 - Los módulos no programan rutinas con trabajos propios.

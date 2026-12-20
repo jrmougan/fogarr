@@ -12,6 +12,13 @@ sección **Migración**.
 
 ### Añadido
 
+- Recordatorios del hogar: apunta «revisar la caldera» para un día o para un día y hora, una vez
+  o cada N días, semanas, meses o años (en fechas fijas o contando desde que se hace), con las
+  antelaciones que quieras y para todos o para algunos miembros. fogarr avisa en la bandeja y en
+  el móvil, en la hora del hogar, y una vez más a los 3 días si sigue pendiente. Desde
+  «Recordatorios» o desde el widget «Próximamente» del panel los marcas como hechos (también otro
+  día), los omites o los pospones. Requiere la API revisión 27.
+
 - `fogarr import-killbill` copia ya las fotos de los tickets: cada una pasa por la misma
   normalización que una subida (WebP, sin metadatos y con miniatura) y queda unida a su
   gasto; las instancias de una serie comparten la foto. Relanzar no duplica nada y completa
