@@ -80,6 +80,8 @@ const member = (id: string, displayName: string, hasAccount = true, status = "AC
 
 interface Options {
   closed?: Reminder[];
+  /** Respuesta a `status=UNCONFIRMED` (RF-NUC-169 k); por defecto, ninguna. */
+  unconfirmed?: Reminder[];
   next?: Reminder | null;
   /** Respuesta a las escrituras en lugar de la normal. */
   write?: () => Response;
@@ -89,7 +91,10 @@ interface Options {
 /** Servidor falso con estado: cerrar o borrar uno lo quita de los pendientes. */
 function fakeServer(initial: Reminder[], options: Options = {}) {
   let pending = [...initial];
+  let unconfirmed = [...(options.unconfirmed ?? [])];
   const reads: string[] = [];
+  /** Las lecturas de las sin confirmar van aparte: `reads` sigue siendo la lista principal. */
+  const unconfirmedReads: string[] = [];
   const writes: Array<[string, unknown]> = [];
   const fetch = async (request: Request): Promise<Response> => {
     const url = new URL(request.url);
@@ -97,6 +102,10 @@ function fakeServer(initial: Reminder[], options: Options = {}) {
     if (request.method === "GET") {
       if (path === "") return Response.json({ id: "h1", name: "Casa", type: "HOME", status: "ACTIVE", currency: "EUR", timezone: "Europe/Madrid", locale: "es", icon: null, permissions: household.permissions, modules: [] });
       if (path === "/members") return Response.json({ items: [member("m1", "Ana"), member("m2", "Bea"), member("m3", "Ciro", false), member("m4", "Dani", true, "LEFT")], nextCursor: null });
+      if (path === "/reminders" && url.searchParams.get("status") === "UNCONFIRMED") {
+        unconfirmedReads.push(url.search);
+        return Response.json({ items: unconfirmed, nextCursor: null });
+      }
       if (path === "/reminders") {
         reads.push(url.search);
         return options.list?.(url) ?? Response.json({ items: url.searchParams.get("status") === "CLOSED" ? (options.closed ?? []) : pending, nextCursor: null });
@@ -108,6 +117,12 @@ function fakeServer(initial: Reminder[], options: Options = {}) {
     writes.push([`${request.method} ${path}`, text ? JSON.parse(text) : null]);
     if (options.write) return options.write();
     const [, , id, action] = path.split("/");
+    const waiting = unconfirmed.find((item) => item.id === id);
+    if (waiting) {
+      // Cerrar una sin confirmar no crea otra (RF-NUC-169 j).
+      unconfirmed = unconfirmed.filter((item) => item.id !== id);
+      return Response.json({ reminder: { ...waiting, status: action === "skip" ? "SKIPPED" : "DONE" }, next: null });
+    }
     const target = pending.find((item) => item.id === id);
     if (!target) return Response.json(reminder("new", "Nuevo", "2026-12-20"), { status: 201 });
     if (request.method === "PATCH") return Response.json(target);
@@ -120,7 +135,7 @@ function fakeServer(initial: Reminder[], options: Options = {}) {
     if (request.method === "DELETE") return Response.json({ id, removed: true });
     return Response.json({ reminder: { ...target, status: action === "skip" ? "SKIPPED" : "DONE" }, next: options.next ?? null });
   };
-  return { fetch, reads, writes };
+  return { fetch, reads, unconfirmedReads, writes };
 }
 
 const user = userEvent.setup();
@@ -404,7 +419,7 @@ describe("RF-NUC-64 (a) («Próximamente»): widget del núcleo", () => {
     const rows = within(await screen.findByTestId("upcoming-list")).getAllByRole("listitem");
     expect(rows).toHaveLength(5);
     expect(rows[0]?.textContent).toContain("Vencido");
-    expect(Object.fromEntries(new URLSearchParams(server.reads[0]))).toEqual({ to: "2027-01-03", limit: "5" });
+    expect(Object.fromEntries(new URLSearchParams(server.reads[0]))).toEqual({ to: "2027-01-03", limit: "5", inCalendar: "true" });
     expect(screen.getByTestId("upcoming-open").getAttribute("href")).toBe("/h/h1/reminders");
   });
 
@@ -428,5 +443,167 @@ describe("RF-NUC-64 (a) («Próximamente»): widget del núcleo", () => {
     await renderWithApp(<UpcomingWidget {...props} />, { fetch: server.fetch });
     expect((await screen.findByTestId("widget-error")).textContent).toBe("No se ha podido cargar");
     expect(screen.getByRole("button", { name: "Reintentar" })).toBeDefined();
+  });
+});
+
+const take = (id: string, dueAt: string, overrides: Partial<Reminder> = {}) =>
+  reminder(id, "Pastilla", dueAt.slice(0, 10), {
+    kind: "pets.medication",
+    path: "/h/h1/pets/p1",
+    dueDate: null,
+    dueAt,
+    status: "UNCONFIRMED",
+    recurrence: { unit: "DAY", every: 1, anchor: "DUE", until: null },
+    missedPolicy: "CONFIRM",
+    showInCalendar: false,
+    overdueNotifyMinutes: 60,
+    canUpdate: false,
+    canDelete: false,
+    ...overrides,
+  });
+
+describe("RF-NUC-168 (web): turnos en la lista y en el formulario", () => {
+  const rotation = { id: "rot", mode: "OCCURRENCE", memberIds: ["m1", "m2"], anchorDate: null, currentMemberId: "m1", nextMemberId: "m2" };
+
+  it("RF-NUC-168: la fila dice a quién le toca y quién va después", async () => {
+    const server = fakeServer([
+      reminder("a", "Basura", "2026-12-20", { recurrence: { unit: "WEEK", every: 1, anchor: "DUE", until: null, weekdays: [1, 3, 5] }, assigneeMemberIds: ["m1"], rotation }),
+      reminder("b", "Plantas", "2026-12-21", { recurrence: monthly, assigneeMemberIds: ["m2"], rotation: { ...rotation, mode: "DAY", anchorDate: "2026-12-01", currentMemberId: null, nextMemberId: "m2" } }),
+    ]);
+    await renderWithApp(<RemindersPage household={household} />, { fetch: server.fetch });
+    await waitFor(() => expect(item("Basura").textContent).toContain("Le toca a Ana · después, Bea"));
+    expect(item("Basura").textContent).not.toContain("Asignado a");
+    // Turno de quien sigue siendo ella misma: sin «después».
+    expect(item("Plantas").textContent).toContain("Le toca a Bea");
+    expect(item("Plantas").textContent).not.toContain("después");
+  });
+
+  it("RF-NUC-168: crea uno semanal L-X-V por turnos: ordena, quita y envía `rotation` sin asignados", async () => {
+    const onDone = vi.fn();
+    const server = fakeServer([]);
+    await renderWithApp(<ReminderNewPage household={household} onDone={onDone} />, { fetch: server.fetch });
+    await user.type(screen.getByLabelText("Título"), "Basura");
+    // Sin repetición no se ofrecen los turnos.
+    expect(screen.queryByLabelText("Quién lo hace")).toBeNull();
+    await user.selectOptions(screen.getByLabelText("Repetición"), "WEEK");
+    for (const day of ["Lunes", "Miércoles", "Viernes"]) await user.click(screen.getByLabelText(day));
+    await user.selectOptions(screen.getByLabelText("Quién lo hace"), "rotation");
+    const turns = within(await screen.findByTestId("reminder-rotation"));
+    // Sin miembros no se puede enviar.
+    await user.click(screen.getByRole("button", { name: "Crear recordatorio" }));
+    expect(screen.getByTestId("reminder-form-error").textContent).toBe("Añade al menos a una persona al turno");
+    // Solo miembros activos; el que no tiene cuenta lo dice.
+    const add = turns.getByLabelText("Añadir al turno") as HTMLSelectElement;
+    expect([...add.options].map((option) => option.textContent)).toEqual(["Elige a una persona…", "Ana", "Bea", "Ciro (sin cuenta: no recibirá avisos)"]);
+    await user.selectOptions(add, "m1");
+    await user.selectOptions(turns.getByLabelText("Añadir al turno"), "m2");
+    await user.selectOptions(turns.getByLabelText("Añadir al turno"), "m3");
+    await user.click(turns.getByRole("button", { name: "Subir a Bea" }));
+    await user.click(turns.getByRole("button", { name: "Quitar a Ciro del turno" }));
+    expect(within(screen.getByTestId("reminder-rotation-members")).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["1. Bea", "2. Ana"]);
+    await user.selectOptions(turns.getByLabelText("Cómo se turnan"), "WEEK");
+    expect((turns.getByLabelText("Empezar a contar desde") as HTMLInputElement).value).toBe("2026-12-20");
+    await user.click(screen.getByRole("button", { name: "Crear recordatorio" }));
+    await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1));
+    expect(server.writes).toEqual([
+      [
+        "POST /reminders",
+        {
+          title: "Basura",
+          dueDate: "2026-12-20",
+          recurrence: { unit: "WEEK", every: 1, anchor: "DUE", until: null, weekdays: [1, 3, 5] },
+          leadTimes: [10080, 1440],
+          rotation: { mode: "WEEK", memberIds: ["m2", "m1"], anchorDate: "2026-12-20" },
+        },
+      ],
+    ]);
+  });
+
+  it("RF-NUC-168: al editar, quitar el turno envía `rotation: null`", async () => {
+    const onDone = vi.fn();
+    const server = fakeServer([reminder("a", "Basura", "2026-12-20", { recurrence: monthly, assigneeMemberIds: ["m1"], rotation })]);
+    await renderWithApp(<ReminderEditPage household={household} reminderId="a" onDone={onDone} />, { fetch: server.fetch });
+    expect(((await screen.findByLabelText("Quién lo hace")) as HTMLSelectElement).value).toBe("rotation");
+    await screen.findByTestId("reminder-rotation-members");
+    await user.selectOptions(screen.getByLabelText("Quién lo hace"), "fixed");
+    await user.click(screen.getByRole("button", { name: "Guardar cambios" }));
+    await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1));
+    expect(server.writes).toEqual([["PATCH /reminders/a", { rotation: null }]]);
+  });
+});
+
+describe("RF-NUC-169 (web): rutinas y tomas sin confirmar", () => {
+  it("RF-NUC-169 (c, d, e): el formulario envía «se omite», fuera de «Próximamente» y el aviso si sigue sin marcar", async () => {
+    const onDone = vi.fn();
+    const server = fakeServer([]);
+    await renderWithApp(<ReminderNewPage household={household} onDone={onDone} />, { fetch: server.fetch });
+    await user.type(screen.getByLabelText("Título"), "Dar de comer");
+    // «Si no se marca» solo si se repite; el aviso por minutos, solo con hora.
+    expect(screen.queryByLabelText("Si no se marca")).toBeNull();
+    expect(screen.queryByLabelText(/sigue sin marcar/)).toBeNull();
+    await user.click(screen.getByLabelText("Todo el día"));
+    await user.selectOptions(screen.getByLabelText("Repetición"), "DAY");
+    await user.selectOptions(screen.getByLabelText("Si no se marca"), "SKIP");
+    await user.click(screen.getByLabelText(/Mostrar en «Próximamente»/));
+    await user.type(screen.getByLabelText(/sigue sin marcar/), "45");
+    await user.click(screen.getByRole("button", { name: "Crear recordatorio" }));
+    await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1));
+    expect(server.writes[0]?.[1]).toMatchObject({ recurrence: { unit: "DAY" }, missedPolicy: "SKIP", showInCalendar: false, overdueNotifyMinutes: 45 });
+  });
+
+  it("RF-NUC-169 (k): «Sin confirmar (N)» encima de los pendientes, de la más antigua a la más reciente, con su día y hora y sin «Posponer»", async () => {
+    const server = fakeServer([reminder("p", "Basura", "2026-12-20", { showInCalendar: false })], {
+      unconfirmed: [take("u1", "2026-12-18T07:00:00.000Z"), take("u2", "2026-12-19T07:00:00.000Z")],
+    });
+    await renderWithApp(<RemindersPage household={household} />, { fetch: server.fetch });
+    const section = await screen.findByTestId("reminders-unconfirmed");
+    expect(within(section).getByRole("heading").textContent).toBe("Sin confirmar (2)");
+    const rows = within(section).getAllByTestId("reminder-item");
+    expect(rows.map((row) => row.textContent)).toEqual([expect.stringMatching(/Sin confirmar · .*18 dic 2026, 8:00/), expect.stringMatching(/Sin confirmar · .*19 dic 2026, 8:00/)]);
+    expect(server.unconfirmedReads).toEqual(["?status=UNCONFIRMED"]);
+    // Va antes que los pendientes, que siguen enseñando los que no salen en «Próximamente».
+    expect(section.compareDocumentPosition(screen.getByTestId("reminders-today")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const first = rows[0] as HTMLElement;
+    expect(within(first).getByRole("button", { name: "Hecho: Pastilla" })).toBeDefined();
+    expect(within(first).getByRole("button", { name: "Omitir: Pastilla" })).toBeDefined();
+    expect(within(first).queryByTestId("reminder-snooze")).toBeNull();
+    // Marcar una no toca las demás ni anuncia que la serie haya terminado.
+    await user.click(within(first).getByRole("button", { name: "Omitir: Pastilla" }));
+    await waitFor(() => expect(status().textContent).toBe("«Pastilla» omitido"));
+    await waitFor(() => expect(within(screen.getByTestId("reminders-unconfirmed")).getByRole("heading").textContent).toBe("Sin confirmar (1)"));
+    expect(server.writes).toEqual([["POST /reminders/u1/skip", null]]);
+  });
+
+  it("RF-NUC-169 (k): sin ninguna sin confirmar no hay sección; y con «Asignados a mí» se filtran también", async () => {
+    const server = fakeServer([reminder("p", "Basura", "2026-12-20")]);
+    await renderWithApp(<RemindersPage household={household} />, { fetch: server.fetch });
+    await screen.findByText("Basura");
+    await waitFor(() => expect(server.unconfirmedReads).toHaveLength(1));
+    expect(screen.queryByTestId("reminders-unconfirmed")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Asignados a mí" }));
+    await waitFor(() => expect(server.unconfirmedReads.at(-1)).toBe("?status=UNCONFIRMED&assignee=m1"));
+  });
+
+  it("RF-NUC-169 (i): con `canComplete: false` no hay botones de marcar", async () => {
+    const server = fakeServer([reminder("p", "Pasear", "2026-12-20", { canComplete: false, canUpdate: false, canDelete: false })], { unconfirmed: [take("u1", "2026-12-18T07:00:00.000Z", { canComplete: false })] });
+    await renderWithApp(<RemindersPage household={household} />, { fetch: server.fetch });
+    await screen.findByTestId("reminders-unconfirmed");
+    expect(within(item("Pasear")).queryAllByRole("button")).toEqual([]);
+    expect(within(screen.getByTestId("reminders-unconfirmed")).queryAllByRole("button")).toEqual([]);
+  });
+
+  it("RF-NUC-169 (k): «Próximamente» pone primero las sin confirmar con su número, aunque no salgan en el calendario", async () => {
+    const server = fakeServer([reminder("a", "Basura", "2026-12-20")], { unconfirmed: [take("u1", "2026-12-18T07:00:00.000Z"), take("u2", "2026-12-19T07:00:00.000Z")] });
+    await renderWithApp(<UpcomingWidget householdId="h1" widgetId="core.upcoming" title="Próximamente" />, { fetch: server.fetch });
+    const section = await screen.findByTestId("upcoming-unconfirmed");
+    expect(within(section).getByRole("heading").textContent).toBe("Sin confirmar (2)");
+    expect(within(section).getAllByRole("listitem")).toHaveLength(2);
+    expect(section.compareDocumentPosition(screen.getByTestId("upcoming-list")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(Object.fromEntries(new URLSearchParams(server.reads[0]))).toMatchObject({ inCalendar: "true" });
+    const first = within(section).getAllByRole("listitem")[0] as HTMLElement;
+    expect(within(first).queryByTestId("upcoming-snooze")).toBeNull();
+    await user.click(within(first).getByRole("button", { name: "Hecho: Pastilla" }));
+    await waitFor(() => expect(status().textContent).toBe("«Pastilla» hecho"));
+    await waitFor(() => expect(within(screen.getByTestId("upcoming-unconfirmed")).getByRole("heading").textContent).toBe("Sin confirmar (1)"));
   });
 });

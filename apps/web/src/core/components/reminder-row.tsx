@@ -6,7 +6,7 @@ import { REMINDER_UNITS } from "@fogarr/core/kernel";
 import { formatPlainDate, toPlainDate, type PlainDate } from "@fogarr/core/lib/dates";
 import type { HouseholdView } from "@/core/household";
 import { Button, Icon } from "@/ui";
-import { formatReminderDay, formatReminderDue, formatReminderInstant, isOverdue } from "./reminder-view";
+import { formatReminderDay, formatReminderDue, formatReminderInstant, isOverdue, isUnconfirmed, turnOf } from "./reminder-view";
 import type { ReminderActions } from "./use-reminder-actions";
 
 const KNOWN_UNITS: readonly string[] = REMINDER_UNITS;
@@ -28,14 +28,23 @@ export function ReminderTitle({ reminder }: { reminder: Pick<Reminder, "title" |
   );
 }
 
-/** Vencimiento en la zona del hogar, con «Vencido» escrito (no solo en color, RF-NUC-85). */
+/**
+ * Vencimiento en la zona del hogar, con «Vencido» (RF-NUC-85) o «Sin confirmar» (RF-NUC-169 k)
+ * escrito, no solo en color.
+ */
 export function ReminderDueText({ reminder, today, timezone }: { reminder: Reminder; today: PlainDate; timezone: string }) {
   const t = useTranslations();
   const locale = useLocale();
+  const unconfirmed = isUnconfirmed(reminder);
   const overdue = reminder.status === "PENDING" && isOverdue(reminder, today);
   return (
-    <p className={overdue ? "text-sm text-danger" : "text-sm text-muted"}>
+    <p className={overdue || unconfirmed ? "text-sm text-danger" : "text-sm text-muted"}>
       {overdue ? <span className="font-semibold">{t("core.reminders.overdue")} · </span> : null}
+      {unconfirmed ? (
+        <span className="font-semibold" data-testid="reminder-unconfirmed">
+          {t("core.reminders.unconfirmed")} ·{" "}
+        </span>
+      ) : null}
       <time dateTime={reminder.dueAt ?? reminder.dueOn}>{formatReminderDue(reminder, locale, timezone)}</time>
     </p>
   );
@@ -65,7 +74,25 @@ function useRuleText(): (recurrence: NonNullable<Reminder["recurrence"]>) => str
     ].join(", ");
 }
 
-/** Fila de la lista: pendiente, con sus acciones; o cerrada, con quién y cuándo. */
+/** «Le toca a Ana · después, Bea» (RF-NUC-168) o, sin turno, «Asignado a …» / «De todos». */
+function useAssigneeText(): (reminder: Reminder, memberName: (memberId: string) => string) => string {
+  const t = useTranslations();
+  const format = useFormatter();
+  return (reminder, memberName) => {
+    const turn = turnOf(reminder);
+    if (turn) {
+      if (turn.current === null) return t("core.reminders.turn.nobody");
+      return turn.next === null ? t("core.reminders.turn.current", { name: memberName(turn.current) }) : t("core.reminders.turn.withNext", { name: memberName(turn.current), next: memberName(turn.next) });
+    }
+    const { assigneeMemberIds } = reminder;
+    return assigneeMemberIds.length > 0 ? t("core.reminders.assignedTo", { names: format.list(assigneeMemberIds.map(memberName)) }) : t("core.reminders.everyone");
+  };
+}
+
+/**
+ * Fila de la lista: pendiente, con sus acciones; sin confirmar (RF-NUC-169 j), con «Hecho» y
+ * «Omitir» pero sin «Posponer»; o cerrada, con quién y cuándo.
+ */
 export function ReminderRow({
   reminder,
   household,
@@ -82,14 +109,18 @@ export function ReminderRow({
 }) {
   const t = useTranslations();
   const locale = useLocale();
-  const format = useFormatter();
   const ruleText = useRuleText();
+  const assigneeText = useAssigneeText();
   const moreId = useId();
   const [moreOpen, setMoreOpen] = useState(false);
-  const { title, recurrence, assigneeMemberIds, completedByMemberId } = reminder;
+  const { title, recurrence, completedByMemberId } = reminder;
   const { run } = actions;
   const pending = reminder.status === "PENDING";
-  const completes = actions.writable && actions.canComplete && pending;
+  const unconfirmed = isUnconfirmed(reminder);
+  // `canComplete` del servidor (rutinas de módulos, RF-NUC-169 i): sin él, como siempre.
+  const markable = actions.writable && actions.canComplete && reminder.canComplete !== false;
+  const completes = markable && pending;
+  const confirms = markable && unconfirmed;
   const edits = actions.writable && reminder.canUpdate;
   const removes = actions.writable && reminder.canDelete;
 
@@ -103,7 +134,7 @@ export function ReminderRow({
           <ReminderTitle reminder={reminder} />
         </p>
         <ReminderDueText reminder={reminder} today={today} timezone={household.timezone} />
-        {!pending && closedDay ? (
+        {!pending && !unconfirmed && closedDay ? (
           <p className="text-sm text-muted" data-testid="reminder-closed">
             {completedByMemberId
               ? t(`core.reminders.closed.${closedKey}By`, { name: memberName(completedByMemberId), date: formatReminderDay(closedDay, locale) })
@@ -112,14 +143,22 @@ export function ReminderRow({
         ) : null}
         <ReminderSnoozedText reminder={reminder} timezone={household.timezone} />
         <p className="text-sm text-muted">
-          {[
-            ...(recurrence ? [ruleText(recurrence)] : []),
-            assigneeMemberIds.length > 0 ? t("core.reminders.assignedTo", { names: format.list(assigneeMemberIds.map(memberName)) }) : t("core.reminders.everyone"),
-          ].join(" · ")}
+          {[...(recurrence ? [ruleText(recurrence)] : []), assigneeText(reminder, memberName)].join(" · ")}
         </p>
         {reminder.notes ? <p className="text-sm break-words whitespace-pre-line">{reminder.notes}</p> : null}
       </div>
-      {completes || edits || removes ? (
+      {confirms ? (
+        <div className="flex flex-wrap gap-2">
+          <Button onClick={() => run.complete(reminder)} disabled={run.busy} aria-label={t("core.reminders.action.doneOf", { title })} data-testid="reminder-done">
+            <Icon name="Check" />
+            {t("core.reminders.action.done")}
+          </Button>
+          <Button variant="secondary" onClick={() => run.skip(reminder)} disabled={run.busy} aria-label={t("core.reminders.action.skipOf", { title })} data-testid="reminder-skip">
+            {t("core.reminders.action.skip")}
+          </Button>
+        </div>
+      ) : null}
+      {!unconfirmed && (completes || edits || removes) ? (
         <>
           <div className="flex flex-wrap gap-2">
             {completes ? (

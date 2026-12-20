@@ -41,7 +41,7 @@ módulo nuevo empieza antes. Criterio de producto: «el Odoo de los hogares», s
 - La búsqueda global (RF-NUC-120): el servicio no existe; contactos y documentos se añadirán a ella.
 - Las rutas HTTP `attachments.link` / `unlink`: los ficheros de un documento se enlazan con `documents.*`.
 
-## Decisiones conservadoras (por confirmar)
+## Decisiones conservadoras (confirmadas por el usuario el 2026-12-21)
 
 1. **El resumen de actividad no nombra el contacto ni el documento** («Se añadió un contacto a la
    agenda»): el enlace de la entrada lo resuelve por su nombre a quien puede verlo. Así ningún dato

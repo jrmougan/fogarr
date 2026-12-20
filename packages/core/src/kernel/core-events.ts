@@ -21,6 +21,9 @@ const reminderDone = z.strictObject({
   completedOn: z.string().optional(),
   completedByMemberId: id.nullable().optional(),
   nextReminderId: id.optional(),
+  // Quién lo cerró (RF-NUC-169 h): `USER`, alguien por las rutas del núcleo; `MODULE`, un
+  // servicio del módulo (es su eco y puede ignorarlo); `SYSTEM`, el salto automático.
+  origin: z.enum(["USER", "MODULE", "SYSTEM"]).optional(),
 });
 const cost = z.strictObject({
   costId: id,
@@ -65,6 +68,8 @@ export const CORE_EVENT_SCHEMAS = {
   "core.reminder.due": z.strictObject({ reminderId: id, ref: entityRef.optional(), kind: z.string(), leadMinutes: z.number().int() }),
   "core.reminder.completed": reminderDone,
   "core.reminder.skipped": reminderDone,
+  // Nadie marcó a tiempo una toma (`missedPolicy: "CONFIRM"`, RF-NUC-169 j).
+  "core.reminder.unconfirmed": z.strictObject({ reminderId: id, ref: entityRef.optional(), kind: z.string(), dedupeKey: z.string().optional(), dueAt: z.string(), nextReminderId: id.optional() }),
   "core.attachment.deleted": z.strictObject({ attachmentId: id, refs: z.array(entityRef) }),
   "core.cost.recorded": cost,
   "core.cost.updated": cost,
@@ -87,6 +92,7 @@ export type CoreEventPayload<N extends CoreEventName> = z.input<(typeof CORE_EVE
 const NOT_AUDITED: readonly CoreEventName[] = [
   "core.member.updated",
   "core.reminder.due",
+  "core.reminder.unconfirmed",
   "core.attachment.deleted",
   "core.cost.recorded",
   "core.cost.updated",

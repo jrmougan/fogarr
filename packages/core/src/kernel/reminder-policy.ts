@@ -1,4 +1,4 @@
-import { addToPlainDate, comparePlainDate, isPlainDate, toPlainDate, toPlainTime, todayIn, zonedInstant, type PlainDate } from "../lib/dates";
+import { addToPlainDate, comparePlainDate, isPlainDate, startOfDayUtc, toPlainDate, toPlainTime, todayIn, zonedInstant, type PlainDate } from "../lib/dates";
 
 // Reglas puras de los recordatorios (docs/spec/01-nucleo.md, apartado 3.9): cuándo toca la
 // siguiente ocurrencia y cuándo se avisa. «Ahora» y la zona del hogar entran por parámetro.
@@ -7,8 +7,24 @@ export const REMINDER_UNITS = ["DAY", "WEEK", "MONTH", "YEAR"] as const;
 export type ReminderUnit = (typeof REMINDER_UNITS)[number];
 export const REMINDER_ANCHORS = ["DUE", "COMPLETION"] as const;
 export type ReminderAnchor = (typeof REMINDER_ANCHORS)[number];
-export const REMINDER_STATUSES = ["PENDING", "DONE", "SKIPPED", "CANCELLED"] as const;
+export const REMINDER_STATUSES = ["PENDING", "DONE", "SKIPPED", "CANCELLED", "UNCONFIRMED"] as const;
 export type ReminderStatus = (typeof REMINDER_STATUSES)[number];
+/**
+ * Qué pasa si nadie lo marca (RF-NUC-169 c). `KEEP`: queda vencido (lo de siempre). `SKIP`: al
+ * llegar la ocurrencia siguiente se omite solo. `CONFIRM`: queda «sin confirmar»; nunca se omite
+ * solo (tomas de medicación; solo lo declaran los módulos).
+ */
+export const REMINDER_MISSED_POLICIES = ["KEEP", "SKIP", "CONFIRM"] as const;
+export type ReminderMissedPolicy = (typeof REMINDER_MISSED_POLICIES)[number];
+/** Días de la semana de `recurrence.weekdays`: 1 = lunes … 7 = domingo. */
+export const REMINDER_WEEKDAYS = [1, 2, 3, 4, 5, 6, 7] as const;
+/** Margen máximo de «avisar si no se marca» y de «sin confirmar»: una semana. */
+export const REMINDER_MAX_OVERDUE_MINUTES = 7 * 1_440;
+/**
+ * Margen mínimo: el trabajo pasa cada 5 minutos y, si se juntan dos avisos, solo envía el último;
+ * con menos, el «sin marcar» se comería el aviso de su hora.
+ */
+export const REMINDER_MIN_OVERDUE_MINUTES = 5;
 
 /** `kind` de los recordatorios que crea una persona, sin entidad (RF-NUC-84). */
 export const MANUAL_REMINDER_KIND = "core.manual";
@@ -47,6 +63,20 @@ export interface ReminderRecurrence {
   anchor: ReminderAnchor;
   /** Última fecha en la que puede haber ocurrencia, incluida. */
   until?: PlainDate | null | undefined;
+  /** Solo con `unit: "WEEK"`: días marcados (1 = lunes … 7 = domingo), sin repetir (RF-NUC-169 a). */
+  weekdays?: readonly number[] | null | undefined;
+}
+
+/** ¿Vale `weekdays`? Sin él, sí. Con él: no vacío, sin repetir, de 1 a 7 y solo con `unit: "WEEK"`. */
+export function areValidWeekdays(recurrence: Pick<ReminderRecurrence, "unit" | "weekdays">): boolean {
+  const { weekdays } = recurrence;
+  if (weekdays === undefined || weekdays === null) return true;
+  return (
+    recurrence.unit === "WEEK" &&
+    weekdays.length > 0 &&
+    new Set(weekdays).size === weekdays.length &&
+    weekdays.every((day) => Number.isInteger(day) && day >= 1 && day <= 7)
+  );
 }
 
 /** Vencimiento: exactamente uno de los dos. */
@@ -106,9 +136,31 @@ function addPeriods(date: PlainDate, unit: ReminderUnit, count: number): PlainDa
 }
 
 const dayNumber = (date: PlainDate) => Math.floor(Date.UTC(Number(date.slice(0, 4)), Number(date.slice(5, 7)) - 1, Number(date.slice(8, 10))) / 86_400_000);
+/** 1 = lunes … 7 = domingo. El día 0 de la cuenta (1970-01-01) fue jueves. */
+const isoWeekday = (day: number) => ((((day + 3) % 7) + 7) % 7) + 1;
+const markedWeekdays = (recurrence: ReminderRecurrence) => (recurrence.unit === "WEEK" && recurrence.weekdays && recurrence.weekdays.length > 0 ? recurrence.weekdays : null);
+
+/**
+ * Con `weekdays`: el primer día MARCADO de una semana de la serie (cada `every` semanas, de lunes
+ * a domingo, contando desde la del ancla) que no es anterior al ancla, a `from` ni rechaza
+ * `accept`. Cada vuelta avanza un día: como mucho, `every` semanas y una más.
+ */
+function firstMarkedDay(series: ReminderSeries, weekdays: readonly number[], from: PlainDate, accept: (date: PlainDate) => boolean): PlainDate {
+  const anchor = dayNumber(series.anchorDate);
+  const mondayOfAnchor = anchor - (isoWeekday(anchor) - 1);
+  let day = Math.max(anchor, dayNumber(from));
+  for (;;) {
+    const date = addToPlainDate(series.anchorDate, { days: day - anchor });
+    const week = Math.floor((day - mondayOfAnchor) / 7);
+    if (week % series.recurrence.every === 0 && weekdays.includes(isoWeekday(day)) && accept(date)) return date;
+    day += 1;
+  }
+}
 
 /** Primera fecha `ancla + k × intervalo` (k ≥ 0) que cumple `accept`. Se busca desde cerca de `from`. */
 function firstInSeries(series: ReminderSeries, from: PlainDate, accept: (date: PlainDate) => boolean): PlainDate {
+  const weekdays = markedWeekdays(series.recurrence);
+  if (weekdays) return firstMarkedDay(series, weekdays, from, accept);
   const { unit, every } = series.recurrence;
   const days = dayNumber(from) - dayNumber(series.anchorDate);
   // Cota por debajo: ningún periodo dura más que esto, y se deja uno de margen por el recorte a fin de mes.
@@ -161,7 +213,13 @@ export function nextReminderOccurrence(
   let anchorDate = series.anchorDate;
   // Nada entre la prevista y el cierre puede ser la siguiente: se busca desde la más tardía.
   const from = dueOn > closing.on ? dueOn : closing.on;
-  if (recurrence.anchor === "COMPLETION") {
+  const weekdays = markedWeekdays(recurrence);
+  if (recurrence.anchor === "COMPLETION" && weekdays) {
+    // Desde la realización: el primer día marcado tras `every - 1` semanas completas.
+    const base = addToPlainDate(closing.kind === "complete" ? closing.on : from, { weeks: recurrence.every - 1 });
+    date = firstMarkedDay({ ...series, anchorDate: addToPlainDate(base, { days: 1 }), recurrence: { ...recurrence, every: 1 } }, weekdays, addToPlainDate(base, { days: 1 }), () => true);
+    anchorDate = date;
+  } else if (recurrence.anchor === "COMPLETION") {
     const base = closing.kind === "complete" ? closing.on : from;
     date = addPeriods(base, recurrence.unit, recurrence.every);
     anchorDate = date;
@@ -179,11 +237,41 @@ export function nextReminderOccurrence(
   return { due: toDue(date), anchorDate, anchorTime };
 }
 
+/**
+ * La ocurrencia que el calendario de la serie pone después de `due`, se haga o no: la que, al
+ * llegar, omite una rutina (`SKIP`) o deja sin confirmar una toma (`CONFIRM`) (RF-NUC-169 c y j).
+ * Con `COMPLETION` no hay realización: el vencimiento más el intervalo. `null` si la serie
+ * termina.
+ */
+export function scheduledNextOccurrence(series: ReminderSeries, due: ReminderDue, timeZone: string): NextReminderOccurrence | null {
+  const { recurrence, anchorTime } = series;
+  const dueOn = reminderDueOn(due, timeZone);
+  let date: PlainDate;
+  let anchorDate = series.anchorDate;
+  const weekdays = markedWeekdays(recurrence);
+  if (recurrence.anchor === "COMPLETION" && weekdays) {
+    const base = addToPlainDate(dueOn, { weeks: recurrence.every - 1, days: 1 });
+    date = firstMarkedDay({ ...series, anchorDate: base, recurrence: { ...recurrence, every: 1 } }, weekdays, base, () => true);
+    anchorDate = date;
+  } else if (recurrence.anchor === "COMPLETION") {
+    date = addPeriods(dueOn, recurrence.unit, recurrence.every);
+    anchorDate = date;
+  } else {
+    date = firstInSeries(series, dueOn, (candidate) => candidate > dueOn);
+  }
+  if ((recurrence.until && date > recurrence.until) || !isReminderDate(date)) return null;
+  const next: ReminderDue = anchorTime === null ? { dueDate: date, dueAt: null } : { dueDate: null, dueAt: zonedInstant(date, anchorTime, timeZone) };
+  return { due: next, anchorDate, anchorTime };
+}
+
+/** Instante en que empieza un vencimiento: el propio `dueAt`, o el comienzo del día en la zona del hogar. */
+export const reminderDueStart = (due: ReminderDue, timeZone: string): Date => due.dueAt ?? startOfDayUtc(due.dueDate, timeZone);
+
 // ---------------------------------------------------------------------------------------
 // Avisos
 
 /** Por qué se avisa: antelación, el propio vencimiento, «sigue pendiente» o fin de un aplazamiento. */
-export type ReminderNoticeReason = "LEAD" | "DUE" | "FOLLOW_UP" | "SNOOZE";
+export type ReminderNoticeReason = "LEAD" | "DUE" | "FOLLOW_UP" | "SNOOZE" | "OVERDUE";
 
 export interface ReminderNotice {
   at: Date;
@@ -196,6 +284,10 @@ export interface ReminderNoticeInput {
   due: ReminderDue;
   leadTimes: readonly number[];
   snoozedUntil: Date | null;
+  /** Sin él, `KEEP`: los avisos de siempre. */
+  missedPolicy?: ReminderMissedPolicy | undefined;
+  /** Solo con `dueAt`: un aviso si, pasado ese margen, sigue sin marcar (RF-NUC-169 e). */
+  overdueNotifyMinutes?: number | null | undefined;
 }
 
 /**
@@ -212,14 +304,21 @@ export function reminderNotices(reminder: ReminderNoticeInput, timeZone: string)
   const daysFromDue = (days: number) => (days === 0 ? dueInstant : zonedInstant(addToPlainDate(dueOn, { days }), time, timeZone));
 
   const leads = [...new Set(reminder.leadTimes)].filter((lead) => lead > 0);
+  const policy = reminder.missedPolicy ?? "KEEP";
+  // Rutinas y tomas (RF-NUC-169 c, e, f y l): siempre avisan a su hora, también con
+  // `leadTimes: []`, y nunca «sigue pendiente». Las de siempre (`KEEP`), igual que antes.
+  const routine = policy !== "KEEP";
+  const overdue = reminder.overdueNotifyMinutes ?? null;
   let notices: ReminderNotice[] = [
     ...leads.map((lead): ReminderNotice => ({
       at: lead % DAY_MINUTES === 0 ? daysFromDue(-lead / DAY_MINUTES) : new Date(dueInstant.getTime() - lead * 60_000),
       reason: "LEAD",
       leadMinutes: lead,
     })),
-    { at: dueInstant, reason: "DUE", leadMinutes: 0 },
-    { at: daysFromDue(REMINDER_FOLLOW_UP_DAYS), reason: "FOLLOW_UP", leadMinutes: -REMINDER_FOLLOW_UP_DAYS * DAY_MINUTES },
+    { at: dueInstant, reason: "DUE" as const, leadMinutes: 0 },
+    ...(routine ? [] : [{ at: daysFromDue(REMINDER_FOLLOW_UP_DAYS), reason: "FOLLOW_UP" as const, leadMinutes: -REMINDER_FOLLOW_UP_DAYS * DAY_MINUTES }]),
+    // Con `CONFIRM`, el margen no avisa aquí: decide cuándo queda sin confirmar, y ese aviso lo da el trabajo.
+    ...(overdue !== null && due.dueAt !== null && policy !== "CONFIRM" ? [{ at: new Date(dueInstant.getTime() + overdue * 60_000), reason: "OVERDUE" as const, leadMinutes: -overdue }] : []),
   ];
   if (snoozedUntil) {
     const day = toPlainDate(snoozedUntil, timeZone);
@@ -246,7 +345,30 @@ export function pendingReminderNotice(reminder: ReminderNoticeInput & { noticedU
  */
 export function reminderNoticeKey(reminderId: string, due: ReminderDue, notice: ReminderNotice): string {
   const dueKey = due.dueAt === null ? due.dueDate : due.dueAt.toISOString();
-  return `reminder:${reminderId}:${dueKey}:${notice.reason === "SNOOZE" ? `snooze-${notice.at.toISOString()}` : notice.leadMinutes}`;
+  const suffix = notice.reason === "SNOOZE" ? `snooze-${notice.at.toISOString()}` : notice.reason === "OVERDUE" ? "overdue" : notice.leadMinutes;
+  return `reminder:${reminderId}:${dueKey}:${suffix}`;
+}
+
+/** Clave del único aviso de «sin confirmar» de una ocurrencia (RF-NUC-169 l). */
+export function reminderUnconfirmedKey(reminderId: string, due: ReminderDue): string {
+  return `reminder:${reminderId}:${due.dueDate ?? due.dueAt?.toISOString()}:unconfirmed`;
+}
+
+/**
+ * Cuándo deja de estar pendiente una ocurrencia que nadie marca (RF-NUC-169 c y j), o `null`
+ * si no deja de estarlo (`KEEP`). `SKIP`: al llegar la siguiente. `CONFIRM`: pasado su margen o
+ * al llegar la siguiente, lo que ocurra antes. `nextDue`: la siguiente del calendario, si la hay.
+ */
+export function reminderMissedAt(
+  reminder: { due: ReminderDue; missedPolicy: ReminderMissedPolicy; overdueNotifyMinutes: number | null },
+  nextDue: ReminderDue | null,
+  timeZone: string,
+): Date | null {
+  const next = nextDue === null ? null : reminderDueStart(nextDue, timeZone);
+  if (reminder.missedPolicy === "SKIP") return next;
+  if (reminder.missedPolicy !== "CONFIRM" || reminder.due.dueAt === null || reminder.overdueNotifyMinutes === null) return null;
+  const margin = new Date(reminder.due.dueAt.getTime() + reminder.overdueNotifyMinutes * 60_000);
+  return next !== null && next.getTime() < margin.getTime() ? next : margin;
 }
 
 /** ¿Es una fecha en la que pudo hacerse? Se admite «mañana» por un dispositivo en otra zona horaria. */

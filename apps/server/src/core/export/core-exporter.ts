@@ -6,8 +6,8 @@ import type { JsonDocument } from "./json";
 import { exportTable, readTable, type TableExport } from "./tables";
 
 // `core.json` (RF-NUC-134): hogar, miembros, módulos, contactos, documentos, recordatorios,
-// costes, actividad y la ficha de los adjuntos. Se escribe DESPUÉS de los módulos, porque lo
-// que cuelga de una entidad solo sale si el módulo que la posee la ha exportado.
+// turnos, costes, actividad y la ficha de los adjuntos. Se escribe DESPUÉS de los módulos, porque
+// lo que cuelga de una entidad solo sale si el módulo que la posee la ha exportado.
 
 export const CORE_FORMAT_VERSION = 1;
 
@@ -40,12 +40,21 @@ const reminders = exportTable({
   as: "reminders",
   columns: [
     "id", "refModule", "refType", "refId", "kind", "title", "titleKey", "titleParams", "notes", "dueDate", "dueAt", "recurrence", "seriesId", "anchorDate",
-    "anchorTime", "leadTimes", "status", "snoozedUntil", "completedAt", "completedOn", "completedByMemberId", "createdByMemberId", "createdAt", "updatedAt",
+    "anchorTime", "leadTimes", "status", "snoozedUntil", "completedAt", "completedOn", "completedByMemberId", "createdByMemberId", "rotationId", "missedPolicy", "showInCalendar", "overdueNotifyMinutes", "createdAt", "updatedAt",
   ],
   omit: { dedupeKey: "clave interna", noticedUntil: "marca interna de los avisos ya enviados" },
 });
 
 const reminderAssignees = exportTable({ table: "core_reminder_assignee", as: "reminderAssignees", columns: ["reminderId", "memberId"] });
+
+// Turnos (RF-NUC-168): de una entidad de un módulo o, sin `ref…`, de un recordatorio manual.
+const rotations = exportTable({
+  table: "core_rotation",
+  as: "rotations",
+  columns: ["id", "refModule", "refType", "refId", "mode", "anchorDate", "currentMemberId", "createdByMemberId", "createdAt", "updatedAt"],
+});
+
+const rotationMembers = exportTable({ table: "core_rotation_member", as: "rotationMembers", columns: ["rotationId", "memberId", "position"] });
 
 const costs = exportTable({
   table: "core_cost",
@@ -95,7 +104,7 @@ export const CORE_OMITTED_TABLES: Readonly<Partial<Record<WritableTable, string>
 };
 
 export const CORE_EXPORTED_TABLES: readonly WritableTable[] = [
-  ...[members, modules, moduleAccess, contacts, documents, reminders, reminderAssignees, costs, activity].map((definition) => definition.table),
+  ...[members, modules, moduleAccess, contacts, documents, reminders, reminderAssignees, rotations, rotationMembers, costs, activity].map((definition) => definition.table),
   "core_attachment",
   "core_attachment_link",
 ];
@@ -177,6 +186,19 @@ export async function writeCore(scope: HouseholdExportScope, document: JsonDocum
   await document.collection(
     reminderAssignees.as,
     filter(readTable(reminderAssignees, scope), (row) => reminderIds.has(text(row["reminderId"]))),
+  );
+  const rotationIds = new Set<string>();
+  await document.collection(
+    rotations.as,
+    filter(readTable(rotations, scope), (row) => {
+      if (row["refModule"] !== null && !visible(text(row["refModule"]), text(row["refType"]), text(row["refId"]))) return false;
+      rotationIds.add(text(row["id"]));
+      return true;
+    }),
+  );
+  await document.collection(
+    rotationMembers.as,
+    filter(readTable(rotationMembers, scope), (row) => rotationIds.has(text(row["rotationId"]))),
   );
   await document.collection(
     costs.as,

@@ -1,10 +1,11 @@
-import { MANUAL_REMINDER_KIND, NotFoundError, ValidationError, type EntityRef, type ReminderRecurrence } from "@fogarr/core/kernel";
+import { MANUAL_REMINDER_KIND, NotFoundError, PolicyError, ValidationError, type EntityRef, type ReminderMissedPolicy, type ReminderRecurrence } from "@fogarr/core/kernel";
 import type { PlainDate } from "@fogarr/core/lib/dates";
 import type { TenantDb } from "@/core/db";
 import { readableDocumentsAmong } from "@/core/document-access";
 import type { HouseholdContext } from "@/core/kernel";
 import { requirePermission } from "@/core/permissions";
 import { ReminderError, remindersConfig } from "./config";
+import { loadRotation } from "./rotation-store";
 import {
   applyFields,
   assertFields,
@@ -16,6 +17,8 @@ import {
   isClosedInSeries,
   lockReminder,
   lockSeries,
+  markUnconfirmed,
+  reopenRecord,
   resolveDue,
   sameDue,
   withAssignees,
@@ -48,6 +51,22 @@ export type ReminderInput = {
   leadTimes?: readonly number[] | undefined;
   /** Vacío o sin él: todos los miembros con acceso al módulo. */
   assigneeMemberIds?: readonly string[] | undefined;
+  /**
+   * Turno (`@/core/rotations`, RF-NUC-168) de ESTE módulo: el único asignado es a quien le toca.
+   * Incompatible con `assigneeMemberIds`.
+   */
+  rotationId?: string | undefined;
+  /** Si nadie lo marca (RF-NUC-169 c): `KEEP` (por defecto), `SKIP` o `CONFIRM`. */
+  missedPolicy?: ReminderMissedPolicy | undefined;
+  /** Por defecto, `true`; las rutinas de un módulo lo ponen a `false` (RF-NUC-169 d). */
+  showInCalendar?: boolean | undefined;
+  /** Solo con `dueAt`: aviso si sigue sin marcar pasado ese margen; obligatorio con `CONFIRM`. */
+  overdueNotifyMinutes?: number | undefined;
+  /**
+   * Solo al crearlo: cuentan los avisos posteriores a ese instante, aunque ya hayan pasado (por
+   * defecto, ahora). El módulo que crea él mismo la ocurrencia siguiente conserva así su aviso.
+   */
+  noticeSince?: Date | undefined;
   /** Un módulo usa siempre `titleKey`: cada destinatario lo lee en su idioma. */
 } & ReminderTitle;
 
@@ -59,13 +78,20 @@ export interface PortOptions {
 const MAX_KEY = 160;
 const MAX_TEXT = 200;
 
-function assertDeclaration(input: ReminderInput): void {
-  const { descriptors, hasMessage } = remindersConfig();
-  const { ref, kind, dedupeKey } = input;
+/** La entidad de un módulo admite recordatorios y turnos (`remindable` en su descriptor). */
+export function assertRemindable(ref: EntityRef): void {
+  const { descriptors } = remindersConfig();
+  if (ref.moduleId === "core") throw new ReminderError("Solo las entidades de un módulo tienen recordatorios declarados");
   if (descriptors) {
     const entity = descriptors.find((descriptor) => descriptor.id === ref.moduleId)?.entities.find((candidate) => candidate.type === ref.entityType);
     if (!entity?.remindable) throw new ReminderError(`La entidad ${ref.moduleId}.${ref.entityType} no admite recordatorios (remindable)`);
   }
+}
+
+function assertDeclaration(input: ReminderInput): void {
+  const { hasMessage } = remindersConfig();
+  const { ref, kind, dedupeKey } = input;
+  assertRemindable(ref);
   if (ref.moduleId === "core" || kind === MANUAL_REMINDER_KIND || !kind.startsWith(`${ref.moduleId}.`)) throw new ReminderError(`kind no válido para ${ref.moduleId}: ${kind}`);
   if (dedupeKey.length === 0 || dedupeKey.length > MAX_KEY) throw new ReminderError("dedupeKey no válida");
   if ((input.title === undefined) === (input.titleKey === undefined)) throw new ReminderError("Indica exactamente uno de title y titleKey");
@@ -92,7 +118,16 @@ export async function upsertFrom(source: ReminderSource, input: ReminderInput): 
       recurrence: input.recurrence ?? null,
       leadTimes: input.leadTimes ?? defaultLeadTimes(),
       assigneeMemberIds: input.assigneeMemberIds ?? [],
+      rotationId: input.rotationId ?? null,
+      missedPolicy: input.missedPolicy,
+      showInCalendar: input.showInCalendar,
+      overdueNotifyMinutes: input.overdueNotifyMinutes ?? null,
     };
+    if (input.rotationId !== undefined) {
+      // El turno, de este hogar (el cliente acotado no ve otro) y del mismo módulo.
+      const rotation = await loadRotation(tx, input.rotationId);
+      if (!rotation || rotation.ref?.moduleId !== input.ref.moduleId) throw new ReminderError(`Turno no encontrado en ${input.ref.moduleId}: ${input.rotationId}`);
+    }
     await assertFields(tx, fields, timeZone);
     const current = await lockReminder(tx, { dedupeKey: input.dedupeKey });
     if (current && current.ref?.moduleId !== input.ref.moduleId) throw new ReminderError(`dedupeKey de otro módulo: ${input.dedupeKey}`);
@@ -109,24 +144,49 @@ export async function upsertFrom(source: ReminderSource, input: ReminderInput): 
       if (sameDue(dueOf(current), fields.due)) return current;
       await tx.updateTable("core_reminder").set({ dedupeKey: null, updatedAt: now }).where("id", "=", current.id).execute();
     }
-    return insertReminder(tx, fields, { kind: input.kind, ref: input.ref, dedupeKey: input.dedupeKey, createdByMemberId: source.actor?.memberId ?? null }, { timeZone, now });
+    return insertReminder(
+      tx,
+      fields,
+      { kind: input.kind, ref: input.ref, dedupeKey: input.dedupeKey, createdByMemberId: source.actor?.memberId ?? null },
+      { timeZone, now, noticedSince: input.noticeSince },
+    );
   });
 }
 
-const cancelPending = (tx: TenantDb, ref: EntityRef, now: Date) =>
+/** Cancela todo lo abierto de una entidad: también las tomas sin confirmar (RF-NUC-169 n). */
+const cancelOpen = (tx: TenantDb, ref: EntityRef, now: Date) =>
   tx
     .updateTable("core_reminder")
     .set({ status: "CANCELLED", completedAt: now, snoozedUntil: null, updatedAt: now })
-    .where("status", "=", "PENDING")
+    .where("status", "in", ["PENDING", "UNCONFIRMED"])
     .where("refModule", "=", ref.moduleId)
     .where("refType", "=", ref.entityType)
     .where("refId", "=", ref.entityId);
+
+/**
+ * Retira pendientes que el módulo ya no declara (`syncFor`, `cancelByKey`). Se cancelan, salvo una
+ * toma (`CONFIRM`) cuya hora ya pasó: esa queda sin confirmar, sin siguiente y sin aviso
+ * (RF-NUC-169 n). Con `lockSeries` y las filas bloqueadas.
+ */
+async function retire(source: ReminderSource, records: readonly ReminderRecord[]): Promise<void> {
+  if (records.length === 0) return;
+  const { db: tx, now } = source;
+  const timeZone = await householdTimezone(tx);
+  for (const record of records) {
+    if (record.status !== "PENDING") continue;
+    if (record.missedPolicy === "CONFIRM" && record.dueAt !== null && record.dueAt.getTime() <= now.getTime()) {
+      await markUnconfirmed(source, record, timeZone, { occurrence: null });
+    } else {
+      await tx.updateTable("core_reminder").set({ status: "CANCELLED", completedAt: now, snoozedUntil: null, updatedAt: now }).where("id", "=", record.id).execute();
+    }
+  }
+}
 
 /** Como `cancelFor`, sin contexto de hogar. */
 export async function cancelForFrom(source: ReminderSource, ref: EntityRef, kind?: string): Promise<void> {
   await source.db.transaction(async (tx) => {
     await lockSeries(tx);
-    let query = cancelPending(tx, ref, source.now);
+    let query = cancelOpen(tx, ref, source.now);
     if (kind !== undefined) query = query.where("kind", "=", kind);
     await query.execute();
   });
@@ -141,10 +201,43 @@ export async function syncFrom(source: ReminderSource, ref: EntityRef, inputs: r
     await lockSeries(tx);
     const records: ReminderRecord[] = [];
     for (const input of inputs) records.push(await upsertFrom(inside, { ...input, ref } as ReminderInput));
-    let stale = cancelPending(tx, ref, source.now).where("dedupeKey", "is not", null);
+    let stale = baseQuery(tx)
+      .where("status", "=", "PENDING")
+      .where("refModule", "=", ref.moduleId)
+      .where("refType", "=", ref.entityType)
+      .where("refId", "=", ref.entityId)
+      .where("dedupeKey", "is not", null);
     if (keys.length > 0) stale = stale.where("dedupeKey", "not in", keys);
-    await stale.execute();
+    await retire(inside, await withAssignees(tx, await stale.orderBy("id").forUpdate().execute()));
     return records;
+  });
+}
+
+/** Como `cancelByKey`, sin contexto de hogar. */
+export async function cancelByKeyFrom(source: ReminderSource, dedupeKey: string, options: { check?: (record: ReminderRecord) => void } = {}): Promise<void> {
+  await source.db.transaction(async (tx) => {
+    await lockSeries(tx);
+    const current = await lockReminder(tx, { dedupeKey });
+    if (!current || current.ref === null || current.ref.moduleId === "core") return;
+    options.check?.(current);
+    await retire({ ...source, db: tx }, [current]);
+  });
+}
+
+/** Como `reopen`, sin contexto de hogar. */
+export async function reopenFrom(source: ReminderSource, reminderId: string, options: { check?: (record: ReminderRecord) => void } = {}): Promise<ReminderRecord> {
+  return source.db.transaction(async (tx) => {
+    await lockSeries(tx);
+    const current = await lockReminder(tx, { id: reminderId });
+    if (!current || current.status === "CANCELLED") throw new NotFoundError("Recordatorio no encontrado");
+    if (current.ref === null || current.ref.moduleId === "core") throw new ReminderError("reopen: solo los recordatorios de un módulo");
+    options.check?.(current);
+    // Deshacer dos veces es lo mismo que una.
+    if (current.status === "UNCONFIRMED") return current;
+    if (current.missedPolicy !== "CONFIRM" || (current.status !== "DONE" && current.status !== "SKIPPED")) {
+      throw new PolicyError("REMINDER_NOT_CLOSED", "Solo se reabre una toma hecha u omitida");
+    }
+    return reopenRecord(tx, current, source.now);
   });
 }
 
@@ -155,7 +248,8 @@ function sourceOf(ctx: HouseholdContext, options: PortOptions): ReminderSource {
   return { householdId: ctx.householdId, db: options.tx ?? ctx.db, actor: { kind: ctx.actor.kind, memberId: ctx.member.id }, now: ctx.now };
 }
 
-function requireModuleAccess(ctx: HouseholdContext, ref: EntityRef): void {
+/** Lo de un módulo que el miembro no ve, no existe (404). */
+export function requireModuleAccess(ctx: HouseholdContext, ref: EntityRef): void {
   if (ref.moduleId !== "core" && !ctx.canAccessModule(ref.moduleId)) throw new NotFoundError("Entidad no encontrada");
 }
 
@@ -188,21 +282,37 @@ export async function syncFor(ctx: HouseholdContext, ref: EntityRef, inputs: rea
   return syncFrom(sourceOf(ctx, options), ref, inputs);
 }
 
-/** Los pendientes de una entidad, por vencimiento. Ninguno con el hogar archivado (están en pausa). */
+/**
+ * Cancela UNA serie por su `dedupeKey` (RF-NUC-169 h): la que aún no ha llegado a su hora. Una
+ * toma cuya hora ya pasó queda sin confirmar (RF-NUC-169 n). Sin ella, nada.
+ */
+export async function cancelByKey(ctx: HouseholdContext, dedupeKey: string, options: PortOptions = {}): Promise<void> {
+  requirePermission(ctx, "core.reminder.create");
+  await cancelByKeyFrom(sourceOf(ctx, options), dedupeKey, { check: (record) => record.ref && requireModuleAccess(ctx, record.ref) });
+}
+
+/**
+ * Deshace la marca de una toma (RF-NUC-169 ñ): una ocurrencia `CONFIRM` hecha u omitida vuelve a
+ * sin confirmar, sin aviso nuevo. Otra cosa, 409 `REMINDER_NOT_CLOSED`. Solo para módulos.
+ */
+export async function reopen(ctx: HouseholdContext, reminderId: string, options: PortOptions = {}): Promise<ReminderRecord> {
+  requirePermission(ctx, "core.reminder.complete");
+  return reopenFrom(sourceOf(ctx, options), reminderId, { check: (record) => record.ref && requireModuleAccess(ctx, record.ref) });
+}
+
+/**
+ * Lo abierto de una entidad: primero las tomas sin confirmar, de la más antigua a la más reciente
+ * (RF-NUC-169 k), y después los pendientes por vencimiento. Ninguno con el hogar archivado (están
+ * en pausa).
+ */
 export async function listFor(ctx: HouseholdContext, ref: EntityRef): Promise<ReminderRecord[]> {
   requirePermission(ctx, "core.calendar.read");
   if (ctx.household.status === "ARCHIVED" || (ref.moduleId !== "core" && !ctx.canAccessModule(ref.moduleId))) return [];
   if (ref.moduleId === "core" && ref.entityType === "document" && (await readableDocumentsAmong(ctx.db, ctx, [ref.entityId])).size === 0) return [];
-  const rows = await baseQuery(ctx.db)
-    .where("status", "=", "PENDING")
-    .where("refModule", "=", ref.moduleId)
-    .where("refType", "=", ref.entityType)
-    .where("refId", "=", ref.entityId)
-    .orderBy("dueDate")
-    .orderBy("dueAt")
-    .orderBy("id")
-    .execute();
-  return withAssignees(ctx.db, rows);
+  const ofEntity = () => baseQuery(ctx.db).where("refModule", "=", ref.moduleId).where("refType", "=", ref.entityType).where("refId", "=", ref.entityId);
+  const unconfirmed = await ofEntity().where("status", "=", "UNCONFIRMED").orderBy("dueAt").orderBy("id").execute();
+  const pending = await ofEntity().where("status", "=", "PENDING").orderBy("dueDate").orderBy("dueAt").orderBy("id").execute();
+  return withAssignees(ctx.db, [...unconfirmed, ...pending]);
 }
 
 /** Fecha futura para posponer, o 422. */
