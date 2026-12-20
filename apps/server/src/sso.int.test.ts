@@ -525,6 +525,15 @@ describe.skipIf(!integrationDatabaseAvailable())("SSO por OIDC (PostgreSQL)", ()
     const me = await call("GET", "/api/v1/me", undefined, { cookie: result.session ?? "" });
     expect(me.json?.["households"]).toMatchObject([{ type: "PERSONAL", role: "OWNER", name: "Personal" }]);
 
+    // RF-LIS-06 CA3: ese hogar nace con su lista «Compra», como en el registro.
+    const lists = await integrationDb()
+      .selectFrom("lists_list as l")
+      .innerJoin("core_household as h", "h.id", "l.householdId")
+      .select(["l.name", "l.type", "l.visibility"])
+      .where("h.createdByUserId", "=", String(user?.id))
+      .execute();
+    expect(lists).toEqual([{ name: "Compra", type: "SHOPPING", visibility: "HOUSEHOLD" }]);
+
     // La segunda vez entra en la misma cuenta, también donde no hay alta automática.
     const again = await sso(identityOf("alta", "alta@fogarr.test"));
     expect((await call("GET", "/api/v1/me", undefined, { cookie: again.session ?? "" })).json).toMatchObject({ id: user?.id });
@@ -539,6 +548,7 @@ describe.skipIf(!integrationDatabaseAvailable())("SSO por OIDC (PostgreSQL)", ()
     const provision = createSsoProvisioner({
       descriptors: registry.descriptors,
       disabledModules: [],
+      lifecycle: (moduleId) => registry.get(moduleId)?.lifecycle,
       personalHouseholdName: "Personal",
       defaults: { timezone: "Europe/Madrid", currency: "EUR", locale: "es" },
       now: () => new Date(),

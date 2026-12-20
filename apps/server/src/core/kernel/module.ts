@@ -1,6 +1,6 @@
 import type { AnyRouter } from "@orpc/server";
 import type { EntityRef, ModuleDescriptor } from "@fogarr/core/kernel";
-import type { ExpressionBuilder, Kysely, SelectQueryBuilderExpression } from "kysely";
+import type { AliasableExpression, ExpressionBuilder, Kysely, SelectQueryNode } from "kysely";
 import type { DB, TenantDatabase, TenantDb, WritableTable } from "@/core/db";
 import type { Actor, HouseholdContext } from "./context";
 
@@ -141,6 +141,12 @@ export interface CostRecord {
   paidByMemberId: string | null;
 }
 
+/** Subconsulta que devuelve una columna `id` (Kysely no exporta el tipo de sus `select`). */
+export interface IdSubquery extends AliasableExpression<{ id: string }> {
+  get isSelectQueryBuilder(): true;
+  toOperationNode(): SelectQueryNode;
+}
+
 /** Quién ve las entidades de un tipo que no ve todo el hogar. */
 export interface EntityVisibility {
   /**
@@ -148,7 +154,7 @@ export interface EntityVisibility {
    * La escribe el módulo con su regla de siempre y enumera lo que SÍ se ve. No mira permisos ni si
    * el módulo está activo: de eso se ocupa quien la usa.
    */
-  visibleIds(eb: ExpressionBuilder<TenantDatabase, "core_activity">, memberId: string): SelectQueryBuilderExpression<{ id: string }>;
+  visibleIds(eb: ExpressionBuilder<TenantDatabase, "core_activity">, memberId: string): IdSubquery;
   /**
    * Evento auditado que dice que la entidad se borró cuando la veía todo el hogar. Lo que se
    * anotó sobre ella se sigue viendo solo si ese evento consta.

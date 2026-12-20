@@ -73,6 +73,7 @@ export async function bootstrap(registry: ModuleRegistry, env: Env): Promise<Boo
     provisionSso: createSsoProvisioner({
       descriptors: registry.descriptors,
       disabledModules: config.disabledModules,
+      lifecycle: (moduleId) => registry.get(moduleId)?.lifecycle,
       personalHouseholdName: translator(config.defaultLocale)("core.household.personal"),
       defaults: { timezone: config.defaultTimezone, currency: config.defaultCurrency, locale: config.defaultLocale },
       now: () => new Date(),

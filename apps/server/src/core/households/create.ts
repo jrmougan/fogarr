@@ -7,7 +7,7 @@ import type { Actor, ModuleLifecycle } from "@/core/kernel";
 import { buildHouseholdContext } from "./context";
 
 // ÚNICO camino por el que nace un hogar en la aplicación: el asistente (RF-NUC-02), el registro
-// (RF-NUC-10) y «crear hogar» (RF-NUC-21). El importador de killbill tiene el suyo, y a propósito
+// (RF-NUC-10), el alta por SSO (RF-NUC-16) y «crear hogar» (RF-NUC-21). El importador de killbill tiene el suyo, y a propósito
 // no prepara los módulos (RF-NUC-57).
 
 /** `lifecycle` del manifiesto de servidor de un módulo, si lo declara. */
