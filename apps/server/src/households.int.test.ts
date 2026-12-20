@@ -179,9 +179,12 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
   }
 
   /** Mete a un usuario en un hogar directamente en la base de datos (lo que hará una invitación). */
+  let lastJoin = 0;
   async function join(householdId: string, user: User, role: MemberRole): Promise<string> {
     const id = createId();
-    await integrationDb().insertInto("core_member").values({ id, householdId, userId: user.id, displayName: user.name, role }).execute();
+    // Cada alta, en su propio milisegundo: con el mismo `joinedAt` el orden lo decidiría un `id` al azar.
+    lastJoin = Math.max(Date.now(), lastJoin + 1);
+    await integrationDb().insertInto("core_member").values({ id, householdId, userId: user.id, displayName: user.name, role, joinedAt: new Date(lastJoin) }).execute();
     return id;
   }
 
