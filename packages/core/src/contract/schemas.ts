@@ -15,12 +15,24 @@ import {
 import { CREATABLE_HOUSEHOLD_TYPES } from "../kernel/household-policy";
 import { INVITE_MAX_USES, INVITE_ROLES, INVITE_STATUSES, REGISTRATION_POLICIES } from "../kernel/invite-policy";
 import { ASSIGNABLE_ROLES, MANAGED_MEMBER_ROLES } from "../kernel/member-policy";
+import {
+  REMINDER_ANCHORS,
+  REMINDER_MAX_ASSIGNEES,
+  REMINDER_MAX_EVERY,
+  REMINDER_MAX_LEAD_MINUTES,
+  REMINDER_MAX_LEAD_TIMES,
+  REMINDER_NOTES_MAX_LENGTH,
+  REMINDER_STATUSES,
+  REMINDER_TITLE_MAX_LENGTH,
+  REMINDER_UNITS,
+} from "../kernel/reminder-policy";
 import { HOUSEHOLD_STATUSES, HOUSEHOLD_TYPES, MEMBER_ROLES, MEMBER_STATUSES } from "../kernel/roles";
 import {
   ATTACHMENT_ROLES,
   ATTACHMENT_STORED_TYPES,
   ATTACHMENT_TITLE_MAX_LENGTH,
 } from "../lib/attachments";
+import { isPlainDate } from "../lib/dates";
 import { openEnum } from "../lib/open-enum";
 import { isSingleEmoji } from "../lib/text";
 
@@ -812,3 +824,127 @@ export const resolvedEntitySchema = z.object({
   href: z.string(),
 });
 export type ResolvedEntity = z.infer<typeof resolvedEntitySchema>;
+
+// Recordatorios (RF-NUC-80 a RF-NUC-87).
+
+const reminderDate = z.string().refine(isPlainDate, "Fecha no válida (YYYY-MM-DD)");
+const reminderInstant = z.iso.datetime({ offset: true });
+const reminderId = z.string().min(1).max(64);
+
+/** Repetición. `until`: última fecha posible, incluida. */
+export const reminderRecurrenceSchema = z.object({
+  unit: z.enum(REMINDER_UNITS),
+  every: z.number().int().min(1).max(REMINDER_MAX_EVERY),
+  /** `DUE`: calendario fijo; `COMPLETION`: desde el día en que se hizo. */
+  anchor: z.enum(REMINDER_ANCHORS),
+  until: reminderDate.nullish(),
+});
+
+/**
+ * Un recordatorio. `title` llega ya en el idioma de la petición. Exactamente uno de `dueDate`
+ * (día completo) y `dueAt` (instante); `dueOn` es siempre su día en la zona del hogar.
+ */
+export const reminderSchema = z.object({
+  id: z.string(),
+  /** Entidad del módulo que lo creó; `null` en los manuales. */
+  ref: z.object({ moduleId: z.string(), entityType: z.string(), entityId: z.string() }).nullable(),
+  /** Ruta de esa entidad (`/h/{householdId}/…`); `null` en los manuales. */
+  path: z.string().nullable(),
+  /** `<propietario>.<clave>`; `core.manual` en los manuales. */
+  kind: z.string(),
+  title: z.string(),
+  notes: z.string().nullable(),
+  dueDate: z.string().nullable(),
+  dueAt: z.string().nullable(),
+  dueOn: z.string(),
+  recurrence: z
+    .object({ unit: openEnum(REMINDER_UNITS), every: z.number().int(), anchor: openEnum(REMINDER_ANCHORS), until: z.string().nullable() })
+    .nullable(),
+  /** Minutos de antelación de los avisos. El del propio vencimiento va siempre aparte. */
+  leadTimes: z.array(z.number().int()),
+  status: openEnum(REMINDER_STATUSES),
+  /** Pendiente y pasada su fecha. */
+  overdue: z.boolean(),
+  /** Aplazado: sin avisos hasta entonces. `null` si no lo está o si ya ha pasado. */
+  snoozedUntil: z.string().nullable(),
+  /** Vacío: es de todos los que pueden verlo. */
+  assigneeMemberIds: z.array(z.string()),
+  createdByMemberId: z.string().nullable(),
+  /** Cuándo se cerró (hecho u omitido), quién y, si se hizo, qué día. */
+  completedAt: z.string().nullable(),
+  completedByMemberId: z.string().nullable(),
+  completedOn: z.string().nullable(),
+  /** ¿Puedo editarlo? Solo los manuales pendientes; por debajo de `ADMIN`, los propios o asignados. */
+  canUpdate: z.boolean(),
+  canDelete: z.boolean(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+export type Reminder = z.infer<typeof reminderSchema>;
+
+/**
+ * `reminders.list`. Sin `status`, los pendientes, por vencimiento; los cerrados (`CLOSED`:
+ * hechos y omitidos), de lo último a lo más antiguo. `from` y `to` son días del vencimiento,
+ * incluidos. `assignee`: solo los asignados a ese miembro.
+ */
+export const reminderListInputSchema = z.object({
+  ...pageQuerySchema.shape,
+  status: z.enum(["PENDING", "DONE", "SKIPPED", "CLOSED"]).optional(),
+  from: reminderDate.optional(),
+  to: reminderDate.optional(),
+  refModule: z.enum(["core", ...MODULE_IDS]).optional(),
+  refType: z.string().min(1).max(64).optional(),
+  refId: reminderId.optional(),
+  assignee: reminderId.optional(),
+});
+export type ReminderListInput = z.infer<typeof reminderListInputSchema>;
+
+const reminderTitle = z.string().trim().min(1).max(REMINDER_TITLE_MAX_LENGTH);
+const reminderNotes = z.string().trim().max(REMINDER_NOTES_MAX_LENGTH);
+const reminderLeadTimes = z.array(z.number().int().min(0).max(REMINDER_MAX_LEAD_MINUTES)).max(REMINDER_MAX_LEAD_TIMES);
+const reminderAssignees = z.array(reminderId).max(REMINDER_MAX_ASSIGNEES);
+
+/**
+ * `reminders.create`: un recordatorio manual (RF-NUC-84). Exactamente uno de `dueDate` y
+ * `dueAt`. Sin `leadTimes`, 7 días y 1 día; en los de día completo son días enteros (1440).
+ */
+export const reminderCreateInputSchema = z.object({
+  title: reminderTitle,
+  notes: reminderNotes.optional(),
+  dueDate: reminderDate.optional(),
+  dueAt: reminderInstant.optional(),
+  recurrence: reminderRecurrenceSchema.optional(),
+  leadTimes: reminderLeadTimes.optional(),
+  assigneeMemberIds: reminderAssignees.optional(),
+});
+export type ReminderCreateInput = z.infer<typeof reminderCreateInputSchema>;
+
+/**
+ * `reminders.update`: lo que no se envía no cambia; `null` quita notas o repetición. Enviar
+ * `dueDate` o `dueAt` sustituye el vencimiento (también su clase) y la serie sigue desde él.
+ */
+export const reminderUpdateInputSchema = z.object({
+  title: reminderTitle.optional(),
+  notes: reminderNotes.nullable().optional(),
+  dueDate: reminderDate.optional(),
+  dueAt: reminderInstant.optional(),
+  recurrence: reminderRecurrenceSchema.nullable().optional(),
+  leadTimes: reminderLeadTimes.optional(),
+  assigneeMemberIds: reminderAssignees.optional(),
+});
+export type ReminderUpdateInput = z.infer<typeof reminderUpdateInputSchema>;
+
+export const reminderRemoveOutputSchema = z.object({ id: z.string(), removed: z.literal(true) });
+export type ReminderRemoveOutput = z.infer<typeof reminderRemoveOutputSchema>;
+
+/** `reminders.complete`. Sin `completedOn`, hoy en la zona del hogar. */
+export const reminderCompleteInputSchema = z.object({ completedOn: reminderDate.optional() });
+export type ReminderCompleteInput = z.infer<typeof reminderCompleteInputSchema>;
+
+/** El recordatorio cerrado y, si se repite, el que lo sigue. */
+export const reminderClosedSchema = z.object({ reminder: reminderSchema, next: reminderSchema.nullable() });
+export type ReminderClosed = z.infer<typeof reminderClosedSchema>;
+
+/** `reminders.snooze`. Un día (`YYYY-MM-DD`) son las 09:00 de ese día en la zona del hogar. */
+export const reminderSnoozeInputSchema = z.object({ until: z.union([reminderDate, reminderInstant]) });
+export type ReminderSnoozeInput = z.infer<typeof reminderSnoozeInputSchema>;
