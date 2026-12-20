@@ -99,7 +99,7 @@ export interface JobDef {
  * válida o fuera del rango pedido) se descarta sin error.
  */
 export type CalendarItem = {
-  /** Estable y único en el hogar: "<moduleId>:<entityType>:<entityId>[:sufijo]". Es el `UID` del feed ICS. */
+  /** Estable y único en el hogar: "<moduleId>:<entityType>:<entityId>[:sufijo]". */
   id: string;
   /** Día (de inicio) en la zona del hogar, "YYYY-MM-DD". Sin `startsAt`, es de día completo. */
   date: string;
@@ -111,16 +111,16 @@ export type CalendarItem = {
   kind: string;
   /** Icono propio; sin él, el del módulo. */
   icon?: string | undefined;
-  /** Miembros implicados; vacío o sin él, de todos. */
+  /** Miembros implicados; vacío o sin él, de todos (y fuera de «solo lo mío»). */
   memberIds?: readonly string[] | undefined;
   /**
-   * Importe asociado, en céntimos. NUNCA dentro del título: el feed ICS solo lo enseña si quien
-   * lo creó lo pidió (RF-NUC-105). El proveedor lo omite si el miembro no puede verlo.
+   * Importe asociado, en céntimos. NUNCA dentro del título: la agenda lo formatea aparte. El
+   * proveedor lo omite si el miembro no puede verlo.
    */
   amount?: { cents: number; currency: string } | undefined;
 } & (
   | { title: string; titleKey?: undefined; titleParams?: undefined }
-  /** Clave i18n del módulo: se traduce al idioma de la petición o, en el feed, al del hogar. */
+  /** Clave i18n del módulo: se traduce al idioma de la petición. */
   | { title?: undefined; titleKey: string; titleParams?: Record<string, string | number> | undefined }
 );
 

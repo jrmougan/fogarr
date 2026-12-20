@@ -306,8 +306,7 @@
       "leaveConfirm": "¿Salir de {name}?",
       "personalNotice": "El hogar personal no se puede archivar ni abandonar",
       "invites": "Invitaciones",
-      "export": "Exportación",
-      "calendar": "Calendario"
+      "export": "Exportación"
     },
     "export": {
       "title": "Exportar el hogar",
@@ -940,7 +939,7 @@
         "sources": "Fuentes",
         "all": "Todo",
         "mine": "Solo lo mío",
-        "mineHint": "Lo asignado a ti y lo que no tiene a nadie asignado",
+        "mineHint": "Solo lo asignado a ti",
         "sourceCore": "Recordatorios"
       },
       "section": {
@@ -969,46 +968,6 @@
       "upcoming": {
         "partial": "Faltan los datos de {modules}",
         "open": "Ver el calendario"
-      },
-      "feeds": {
-        "title": "Calendarios suscritos",
-        "intro": "Suscríbete a la agenda de este hogar desde Google Calendar, Apple Calendar u otra aplicación de calendario. Cada enlace es tuyo y se ve con tus permisos.",
-        "createTitle": "Nuevo calendario suscrito",
-        "name": "Nombre",
-        "nameHint": "Para reconocerlo, p. ej. «Móvil de Ana»",
-        "sources": "Qué incluye",
-        "sourcesHint": "Si no marcas ninguna, incluye todo lo que puedas ver, también lo de los módulos que se activen después.",
-        "onlyMine": "Solo lo mío",
-        "onlyMineHint": "Lo asignado a ti y lo que no tiene a nadie asignado.",
-        "includeAmounts": "Incluir importes",
-        "includeAmountsHint": "Mejor sin ellos: el calendario del móvil suele sincronizarse con otros servicios y quien tenga el enlace los vería.",
-        "withAmounts": "Con importes",
-        "create": "Crear calendario",
-        "creating": "Creando…",
-        "createdTitle": "Calendario «{name}» creado",
-        "createdOnce": "Copia ahora el enlace: es la única vez que se muestra.",
-        "url": "Enlace del calendario",
-        "copy": "Copiar enlace",
-        "copied": "Enlace copiado",
-        "done": "Ya lo he guardado",
-        "howTo": "Cómo suscribirse",
-        "howToGoogle": "Google Calendar (en el ordenador): «Otros calendarios» → «+» → «Desde URL», pega el enlace y pulsa «Añadir calendario».",
-        "howToApple": "Apple Calendar: en el Mac, «Archivo» → «Nueva suscripción a calendario»; en el iPhone, Ajustes → Calendario → Cuentas → Añadir cuenta → Otra → Añadir calendario suscrito.",
-        "howToOther": "Otras aplicaciones: busca «Suscribirse a un calendario» o «Añadir por URL». Los cambios tardan en llegar lo que tarde la aplicación en volver a descargarlo.",
-        "warning": "Quien tenga este enlace ve esta agenda sin iniciar sesión. Si lo compartes por error, revócalo y crea otro.",
-        "listTitle": "Mis calendarios suscritos",
-        "empty": "No tienes calendarios suscritos en este hogar",
-        "allSources": "Incluye todo",
-        "sourcesOf": "Incluye: {sources}",
-        "createdOn": "Creado: {date}",
-        "lastAccess": "Última descarga: {date}",
-        "neverAccessed": "Todavía no se ha descargado",
-        "revoke": "Revocar",
-        "revokeOf": "Revocar: {name}",
-        "revokeTitle": "¿Revocar «{name}»?",
-        "revokeBody": "El enlace dejará de funcionar y el calendario donde lo añadiste dejará de actualizarse. No se puede deshacer.",
-        "webOnly": "Los calendarios suscritos solo se crean desde la web, con la sesión iniciada.",
-        "loadError": "No se han podido cargar tus calendarios suscritos"
       }
     }
   },
@@ -1070,7 +1029,6 @@
     "SSO_UNAVAILABLE": "El proveedor de inicio de sesión no responde. Entra con tu contraseña o prueba más tarde",
     "REMINDER_NOT_PENDING": "Este recordatorio ya está hecho u omitido",
     "REMINDER_NOT_MANUAL": "Este recordatorio se cambia desde su módulo",
-    "unknown": "Ha ocurrido un error inesperado",
-    "CALENDAR_FEED_LIMIT": "Has llegado al máximo de calendarios suscritos en este hogar. Revoca alguno para crear otro."
+    "unknown": "Ha ocurrido un error inesperado"
   }
 }

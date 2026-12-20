@@ -68,7 +68,6 @@ export const CORE_OMITTED_TABLES: Readonly<Partial<Record<WritableTable, string>
   core_household_export: "peticiones de exportación",
   core_notification: "bandeja personal de cada miembro",
   core_notification_preference: "preferencias personales de cada miembro",
-  core_calendar_feed: "lleva credenciales de los calendarios",
   core_event_outbox: "entregas internas pendientes",
   core_sync_change: "registro interno de la sincronización",
   core_idempotency_key: "respuestas guardadas para los reintentos, que pueden ser de otra persona",

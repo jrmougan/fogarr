@@ -28,16 +28,14 @@ export interface AgendaQuery {
   to: PlainDate;
   /** Solo esas fuentes; sin él, todas las que el miembro ve. */
   modules?: readonly CalendarSource[] | undefined;
-  /** «Solo lo mío»: lo asignado a este miembro y lo que no tiene a nadie asignado. */
+  /** «Solo lo mío»: solo lo asignado a este miembro (lo que no tiene a nadie asignado, no). */
   memberId?: string | undefined;
   /** Suma los recordatorios pendientes vencidos antes de `from`. */
   includeOverdue?: boolean | undefined;
-  /** Con `false`, `amount` sale siempre `null` (feed sin importes). Por defecto, `true`. */
-  includeAmounts?: boolean | undefined;
 }
 
 export interface AgendaOptions {
-  /** Traduce una clave i18n: al idioma de la petición o, en el feed, al del hogar. */
+  /** Traduce una clave i18n al idioma de la petición. */
   translate: (key: string, params?: Record<string, string | number>) => string;
 }
 
@@ -46,7 +44,7 @@ type Translate = AgendaOptions["translate"];
 /** Lo que salió de un proveedor: sus elementos válidos o por qué no se pudo. */
 type ProviderOutcome = { moduleId: ModuleId; items: CalendarEntry[]; truncated: boolean } | { moduleId: ModuleId; error: CalendarProviderError };
 
-/** Núcleo de la agenda, sin el límite de rango de la API: lo usan `listCalendar` y los feeds. */
+/** Núcleo de la agenda, sin el límite de rango de la API (lo pone `listCalendar`). */
 export async function listAgenda(ctx: HouseholdContext, query: AgendaQuery, options: AgendaOptions): Promise<CalendarListOutput> {
   requirePermission(ctx, "core.calendar.read");
   // Hogar archivado: sus recordatorios están en pausa (RF-NUC-86) y no se pregunta a nadie.
@@ -61,7 +59,7 @@ export async function listAgenda(ctx: HouseholdContext, query: AgendaQuery, opti
   const [reminders, outcomes] = await Promise.all([
     // Los de un módulo también son recordatorios: el filtro por fuente se aplica al fusionar.
     listCalendarReminders(ctx, { from: query.from, to: query.to, includeOverdue: query.includeOverdue ?? false }, options),
-    Promise.all(providers.map((entry) => runProvider(ctx, entry, range, timeoutMs, { ...options, includeAmounts: query.includeAmounts !== false }))),
+    Promise.all(providers.map((entry) => runProvider(ctx, entry, range, timeoutMs, options))),
   ]);
 
   const errors: CalendarListOutput["errors"] = [];
@@ -110,7 +108,7 @@ async function runProvider(
   entry: CalendarProviderEntry,
   range: { from: PlainDate; to: PlainDate },
   timeoutMs: number,
-  options: { translate: Translate; includeAmounts: boolean },
+  options: { translate: Translate },
 ): Promise<ProviderOutcome> {
   const { moduleId } = entry;
   const controller = new AbortController();
@@ -156,7 +154,7 @@ export function moduleEntries(
   moduleId: ModuleId,
   items: readonly unknown[],
   range: { from: PlainDate; to: PlainDate },
-  options: { translate: Translate; includeAmounts: boolean },
+  options: { translate: Translate },
 ): { items: CalendarEntry[]; truncated: boolean } {
   const entries: CalendarEntry[] = [];
   for (const item of items) {
@@ -174,7 +172,7 @@ export function moduleEntry(
   moduleId: ModuleId,
   value: unknown,
   range: { from: PlainDate; to: PlainDate },
-  { translate, includeAmounts }: { translate: Translate; includeAmounts: boolean },
+  { translate }: { translate: Translate },
 ): CalendarEntry | null {
   if (!isRecord(value)) return null;
   const item = value as Partial<Record<keyof CalendarItem, unknown>>;
@@ -226,7 +224,7 @@ export function moduleEntry(
     path: pathOf(ctx.householdId, entityRef),
     overdue: false,
     amount:
-      includeAmounts && isRecord(amount) && Number.isSafeInteger(amount["cents"]) && typeof amount["currency"] === "string" && CURRENCY.test(amount["currency"])
+      isRecord(amount) && Number.isSafeInteger(amount["cents"]) && typeof amount["currency"] === "string" && CURRENCY.test(amount["currency"])
         ? { cents: amount["cents"] as number, currency: amount["currency"] }
         : null,
     reminder: null,
@@ -270,7 +268,7 @@ export function compareEntries(a: CalendarEntry, b: CalendarEntry): number {
 
 /**
  * Fusiona: un `id` solo una vez (gana el primero: los recordatorios van delante), filtra por
- * fuente y por «solo lo mío» (asignado a ese miembro o sin nadie asignado), ordena y corta a
+ * fuente y por «solo lo mío» (solo lo asignado a ese miembro), ordena y corta a
  * `CALENDAR_MAX_ITEMS`.
  */
 export function mergeEntries(
@@ -283,7 +281,7 @@ export function mergeEntries(
     if (seen.has(entry.id)) continue;
     seen.add(entry.id);
     if (filters.sources !== undefined && !(filters.sources as readonly string[]).includes(entry.moduleId)) continue;
-    if (filters.memberId !== undefined && entry.memberIds.length > 0 && !entry.memberIds.includes(filters.memberId)) continue;
+    if (filters.memberId !== undefined && !entry.memberIds.includes(filters.memberId)) continue;
     kept.push(entry);
   }
   kept.sort(compareEntries);

@@ -32,7 +32,6 @@ export { ReminderEditPage, ReminderNewPage } from "./reminder-form-page";
 export { RemindersPage } from "./reminders-page";
 export { ResetPasswordPage } from "./reset-password-page";
 export { ServerStatusCard } from "./server-status-card";
-export { SettingsCalendarPage } from "./settings-calendar-page";
 export { SettingsDangerPage } from "./settings-danger-page";
 export { SettingsExportPage } from "./settings-export-page";
 export { SettingsGeneralPage } from "./settings-general-page";

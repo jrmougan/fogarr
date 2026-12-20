@@ -52,7 +52,6 @@ import { Route as AppHHouseholdIdPetsIndexRouteImport } from './routes/_app/h/$h
 import { Route as AppHHouseholdIdRemindersIndexRouteImport } from './routes/_app/h/$householdId/reminders/index'
 import { Route as AppHHouseholdIdRemindersNewRouteImport } from './routes/_app/h/$householdId/reminders/new'
 import { Route as AppHHouseholdIdSettingsIndexRouteImport } from './routes/_app/h/$householdId/settings/index'
-import { Route as AppHHouseholdIdSettingsCalendarRouteImport } from './routes/_app/h/$householdId/settings/calendar'
 import { Route as AppHHouseholdIdSettingsDangerRouteImport } from './routes/_app/h/$householdId/settings/danger'
 import { Route as AppHHouseholdIdSettingsExportRouteImport } from './routes/_app/h/$householdId/settings/export'
 import { Route as AppHHouseholdIdSettingsInvitesRouteImport } from './routes/_app/h/$householdId/settings/invites'
@@ -307,12 +306,6 @@ const AppHHouseholdIdSettingsIndexRoute =
     path: '/',
     getParentRoute: () => AppHHouseholdIdSettingsRouteRoute,
   } as any)
-const AppHHouseholdIdSettingsCalendarRoute =
-  AppHHouseholdIdSettingsCalendarRouteImport.update({
-    id: '/calendar',
-    path: '/calendar',
-    getParentRoute: () => AppHHouseholdIdSettingsRouteRoute,
-  } as any)
 const AppHHouseholdIdSettingsDangerRoute =
   AppHHouseholdIdSettingsDangerRouteImport.update({
     id: '/danger',
@@ -435,7 +428,6 @@ export interface FileRoutesByFullPath {
   '/h/$householdId/lists/$listId': typeof AppHHouseholdIdListsListIdRoute
   '/h/$householdId/lists/archived': typeof AppHHouseholdIdListsArchivedRoute
   '/h/$householdId/reminders/new': typeof AppHHouseholdIdRemindersNewRoute
-  '/h/$householdId/settings/calendar': typeof AppHHouseholdIdSettingsCalendarRoute
   '/h/$householdId/settings/danger': typeof AppHHouseholdIdSettingsDangerRoute
   '/h/$householdId/settings/export': typeof AppHHouseholdIdSettingsExportRoute
   '/h/$householdId/settings/invites': typeof AppHHouseholdIdSettingsInvitesRoute
@@ -486,7 +478,6 @@ export interface FileRoutesByTo {
   '/h/$householdId/lists/$listId': typeof AppHHouseholdIdListsListIdRoute
   '/h/$householdId/lists/archived': typeof AppHHouseholdIdListsArchivedRoute
   '/h/$householdId/reminders/new': typeof AppHHouseholdIdRemindersNewRoute
-  '/h/$householdId/settings/calendar': typeof AppHHouseholdIdSettingsCalendarRoute
   '/h/$householdId/settings/danger': typeof AppHHouseholdIdSettingsDangerRoute
   '/h/$householdId/settings/export': typeof AppHHouseholdIdSettingsExportRoute
   '/h/$householdId/settings/invites': typeof AppHHouseholdIdSettingsInvitesRoute
@@ -547,7 +538,6 @@ export interface FileRoutesById {
   '/_app/h/$householdId/lists/$listId': typeof AppHHouseholdIdListsListIdRoute
   '/_app/h/$householdId/lists/archived': typeof AppHHouseholdIdListsArchivedRoute
   '/_app/h/$householdId/reminders/new': typeof AppHHouseholdIdRemindersNewRoute
-  '/_app/h/$householdId/settings/calendar': typeof AppHHouseholdIdSettingsCalendarRoute
   '/_app/h/$householdId/settings/danger': typeof AppHHouseholdIdSettingsDangerRoute
   '/_app/h/$householdId/settings/export': typeof AppHHouseholdIdSettingsExportRoute
   '/_app/h/$householdId/settings/invites': typeof AppHHouseholdIdSettingsInvitesRoute
@@ -608,7 +598,6 @@ export interface FileRouteTypes {
     | '/h/$householdId/lists/$listId'
     | '/h/$householdId/lists/archived'
     | '/h/$householdId/reminders/new'
-    | '/h/$householdId/settings/calendar'
     | '/h/$householdId/settings/danger'
     | '/h/$householdId/settings/export'
     | '/h/$householdId/settings/invites'
@@ -659,7 +648,6 @@ export interface FileRouteTypes {
     | '/h/$householdId/lists/$listId'
     | '/h/$householdId/lists/archived'
     | '/h/$householdId/reminders/new'
-    | '/h/$householdId/settings/calendar'
     | '/h/$householdId/settings/danger'
     | '/h/$householdId/settings/export'
     | '/h/$householdId/settings/invites'
@@ -719,7 +707,6 @@ export interface FileRouteTypes {
     | '/_app/h/$householdId/lists/$listId'
     | '/_app/h/$householdId/lists/archived'
     | '/_app/h/$householdId/reminders/new'
-    | '/_app/h/$householdId/settings/calendar'
     | '/_app/h/$householdId/settings/danger'
     | '/_app/h/$householdId/settings/export'
     | '/_app/h/$householdId/settings/invites'
@@ -1055,13 +1042,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppHHouseholdIdSettingsIndexRouteImport
       parentRoute: typeof AppHHouseholdIdSettingsRouteRoute
     }
-    '/_app/h/$householdId/settings/calendar': {
-      id: '/_app/h/$householdId/settings/calendar'
-      path: '/calendar'
-      fullPath: '/h/$householdId/settings/calendar'
-      preLoaderRoute: typeof AppHHouseholdIdSettingsCalendarRouteImport
-      parentRoute: typeof AppHHouseholdIdSettingsRouteRoute
-    }
     '/_app/h/$householdId/settings/danger': {
       id: '/_app/h/$householdId/settings/danger'
       path: '/danger'
@@ -1283,7 +1263,6 @@ const AppHHouseholdIdPetsRouteRouteWithChildren =
   )
 
 interface AppHHouseholdIdSettingsRouteRouteChildren {
-  AppHHouseholdIdSettingsCalendarRoute: typeof AppHHouseholdIdSettingsCalendarRoute
   AppHHouseholdIdSettingsDangerRoute: typeof AppHHouseholdIdSettingsDangerRoute
   AppHHouseholdIdSettingsExportRoute: typeof AppHHouseholdIdSettingsExportRoute
   AppHHouseholdIdSettingsInvitesRoute: typeof AppHHouseholdIdSettingsInvitesRoute
@@ -1294,7 +1273,6 @@ interface AppHHouseholdIdSettingsRouteRouteChildren {
 
 const AppHHouseholdIdSettingsRouteRouteChildren: AppHHouseholdIdSettingsRouteRouteChildren =
   {
-    AppHHouseholdIdSettingsCalendarRoute: AppHHouseholdIdSettingsCalendarRoute,
     AppHHouseholdIdSettingsDangerRoute: AppHHouseholdIdSettingsDangerRoute,
     AppHHouseholdIdSettingsExportRoute: AppHHouseholdIdSettingsExportRoute,
     AppHHouseholdIdSettingsInvitesRoute: AppHHouseholdIdSettingsInvitesRoute,

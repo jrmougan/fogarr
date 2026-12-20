@@ -54,7 +54,6 @@ export const TABLE_SCOPES = {
   core_reminder_assignee: "tenant",
   core_notification: "tenant",
   core_notification_preference: "tenant",
-  core_calendar_feed: "tenant",
   core_activity: "tenant",
   core_event_outbox: "tenant",
   core_cost: "tenant",

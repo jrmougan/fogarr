@@ -2,15 +2,14 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { CalendarEntry, CalendarFeed, Reminder } from "@fogarr/core/contract";
+import type { CalendarEntry, Reminder } from "@fogarr/core/contract";
 import type { CalendarSearch, ModuleDescriptor } from "@fogarr/core/kernel";
 import type { HouseholdView } from "@/core/household";
 import { renderWithApp } from "@/testing/render";
 import { CalendarPage } from "./calendar-page";
-import { SettingsCalendarPage } from "./settings-calendar-page";
 import { UpcomingWidget } from "./upcoming-widget";
 
-// Agenda, vista mensual, feeds ICS y «Próximamente» con los componentes, los hooks compartidos y
+// Agenda, vista mensual y «Próximamente» con los componentes, los hooks compartidos y
 // los textos de verdad; el servidor es un `fetch` de prueba que anota lo que se le pide.
 
 const push = vi.hoisted(() => vi.fn());
@@ -126,26 +125,11 @@ interface Options {
   errors?: Array<{ moduleId: string; code: string }>;
   truncated?: boolean;
   calendar?: (url: URL) => Response | undefined;
-  feeds?: CalendarFeed[];
-  create?: () => Response;
 }
-
-const feed = (id: string, name: string, overrides: Partial<CalendarFeed> = {}): CalendarFeed => ({
-  id,
-  name,
-  tokenPrefix: "fgc_AbCd",
-  modules: null,
-  onlyMine: false,
-  includeAmounts: false,
-  createdAt: "2026-12-01T10:00:00.000Z",
-  lastAccessedAt: null,
-  ...overrides,
-});
 
 /** Servidor falso con estado: cerrar un recordatorio lo quita de la agenda. */
 function fakeServer(initial: { reminders?: Reminder[]; modules?: CalendarEntry[] } = {}, options: Options = {}) {
   let pending = [...(initial.reminders ?? [])];
-  let feeds = [...(options.feeds ?? [])];
   const reads: URL[] = [];
   const writes: Array<[string, unknown]> = [];
   const fetch = async (request: Request): Promise<Response> => {
@@ -159,23 +143,11 @@ function fakeServer(initial: { reminders?: Reminder[]; modules?: CalendarEntry[]
         const items = [...pending.map(fromReminder), ...(initial.modules ?? [])].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
         return options.calendar?.(url) ?? Response.json({ items, errors: options.errors ?? [], truncated: options.truncated ?? false });
       }
-      if (path === "/calendar/feeds") return Response.json({ items: feeds });
       return Response.json({ defined: true, code: "NOT_FOUND", status: 404, message: "No encontrado" }, { status: 404 });
     }
     const text = await request.text();
     const body = text ? JSON.parse(text) : null;
     writes.push([`${request.method} ${path}`, body]);
-    if (path === "/calendar/feeds") {
-      if (options.create) return options.create();
-      const created = feed("f-new", body.name, { modules: body.modules ?? null, onlyMine: body.onlyMine ?? false, includeAmounts: body.includeAmounts ?? false, tokenPrefix: "fgc_Zz9x" });
-      feeds = [created, ...feeds];
-      return Response.json({ feed: created, url: `http://fogarr.test/api/v1/calendar/feed/fgc_Zz9x${"a".repeat(39)}.ics` }, { status: 201 });
-    }
-    if (request.method === "DELETE" && path.startsWith("/calendar/feeds/")) {
-      const id = path.split("/")[3] ?? "";
-      feeds = feeds.filter((item) => item.id !== id);
-      return Response.json({ id, revoked: true });
-    }
     const [, , id, action] = path.split("/");
     const target = pending.find((item) => item.id === id);
     if (!target) return Response.json({ defined: true, code: "NOT_FOUND", status: 404, message: "No encontrado" }, { status: 404 });
@@ -374,49 +346,6 @@ describe("RF-NUC-101 (web): vista mensual", () => {
 
     await user.click(screen.getByTestId("calendar-view-agenda"));
     expect(onSearch).toHaveBeenLastCalledWith({});
-  });
-});
-
-describe("RF-NUC-105 (web): calendarios suscritos", () => {
-  it("crea uno: la URL se ve una vez con cómo suscribirse; después, solo el prefijo en la lista", async () => {
-    const server = fakeServer();
-    await renderWithApp(<SettingsCalendarPage household={household} registry={registry} />, { fetch: server.fetch });
-    expect((await screen.findByTestId("calendar-feeds-empty")).textContent).toBe("No tienes calendarios suscritos en este hogar");
-    expect((screen.getByLabelText(/Incluir importes/) as HTMLInputElement).checked).toBe(false);
-    await user.type(screen.getByLabelText("Nombre"), "Móvil");
-    await user.click(screen.getByLabelText("Vehículos"));
-    await user.click(screen.getByLabelText(/^Solo lo mío/));
-    await user.click(screen.getByRole("button", { name: "Crear calendario" }));
-    const url = (await screen.findByTestId("calendar-feed-url")) as HTMLInputElement;
-    expect(url.value).toMatch(/\/api\/v1\/calendar\/feed\/fgc_.+\.ics$/);
-    expect(screen.getByTestId("calendar-feed-warning").textContent).toContain("Quien tenga este enlace");
-    expect(server.writes).toEqual([["POST /calendar/feeds", { name: "Móvil", onlyMine: true, includeAmounts: false, modules: ["vehicles"] }]]);
-    const item = await screen.findByText(/Incluye: Vehículos/);
-    expect(item.closest("li")?.textContent).toContain("fgc_Zz9x…");
-    expect(item.closest("li")?.textContent).toContain("Solo lo mío");
-    await user.click(screen.getByTestId("calendar-feed-done"));
-    expect(screen.queryByTestId("calendar-feed-url")).toBeNull();
-    expect(document.body.textContent).not.toContain("a".repeat(39));
-  });
-
-  it("el límite y la falta de sesión web se explican; revocar pide confirmación", async () => {
-    let response = () => Response.json({ defined: true, code: "CALENDAR_FEED_LIMIT", status: 409, message: "x" }, { status: 409 });
-    const server = fakeServer({}, { feeds: [feed("f1", "Tableta", { lastAccessedAt: "2026-12-19T10:00:00.000Z" })], create: () => response() });
-    await renderWithApp(<SettingsCalendarPage household={household} registry={registry} />, { fetch: server.fetch });
-    const item = (await screen.findByText(/Tableta/)).closest("li") as HTMLElement;
-    expect(item.textContent).toContain("Incluye todo");
-    expect(item.textContent).toContain("Última descarga");
-    await user.type(screen.getByLabelText("Nombre"), "Otro");
-    await user.click(screen.getByRole("button", { name: "Crear calendario" }));
-    expect((await screen.findByTestId("calendar-feed-create-error")).textContent).toContain("Has llegado al máximo de calendarios suscritos");
-    response = () => Response.json({ defined: true, code: "FORBIDDEN", status: 403, message: "x" }, { status: 403 });
-    await user.click(screen.getByRole("button", { name: "Crear calendario" }));
-    await waitFor(() => expect(screen.getByTestId("calendar-feed-create-error").textContent).toBe("Los calendarios suscritos solo se crean desde la web, con la sesión iniciada."));
-
-    await user.click(screen.getByRole("button", { name: "Revocar: Tableta" }));
-    await user.click(dialogButton("Revocar"));
-    await waitFor(() => expect(screen.getByTestId("calendar-feeds-empty")).toBeDefined());
-    expect(server.writes.at(-1)).toEqual(["DELETE /calendar/feeds/f1", null]);
   });
 });
 

@@ -32,7 +32,7 @@ export const calendarTools: readonly McpTool[] = [
         .max(CALENDAR_SOURCES.length)
         .optional()
         .describe("Solo estas fuentes: core (recordatorios creados a mano y del núcleo) o el id de un módulo. Sin él, todas."),
-      onlyMine: z.boolean().optional().describe("true: solo lo asignado a mí y lo que no tiene a nadie asignado (es de todos)."),
+      onlyMine: z.boolean().optional().describe("true: solo lo asignado a mí (lo que no tiene a nadie asignado no sale)."),
       includeOverdue: z.boolean().optional().describe("Suma los recordatorios pendientes ya vencidos antes de from. Por defecto, true."),
     }),
     async handler(ctx, input, run) {

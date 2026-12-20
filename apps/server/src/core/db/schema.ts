@@ -165,19 +165,6 @@ export interface CoreAttachmentLink {
   role: Generated<string>;
 }
 
-export interface CoreCalendarFeed {
-  createdAt: Generated<Timestamp>;
-  filters: Generated<Json>;
-  householdId: string;
-  id: string;
-  lastAccessedAt: Timestamp | null;
-  memberId: string;
-  name: string;
-  revokedAt: Timestamp | null;
-  tokenHash: string;
-  tokenPrefix: string;
-}
-
 export interface CoreCost {
   amountCents: number;
   categoryHint: string | null;
@@ -913,7 +900,6 @@ export interface DB {
   core_api_key: CoreApiKey;
   core_attachment: CoreAttachment;
   core_attachment_link: CoreAttachmentLink;
-  core_calendar_feed: CoreCalendarFeed;
   core_cost: CoreCost;
   core_device: CoreDevice;
   core_device_pairing: CoreDevicePairing;

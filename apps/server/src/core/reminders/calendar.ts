@@ -17,7 +17,7 @@ export interface CalendarReminderQuery {
 }
 
 /**
- * ÚNICO punto de filtro de lo que la agenda (y, a través de ella, los feeds ICS) enseña de los
+ * ÚNICO punto de filtro de lo que la agenda (y «Próximamente» y MCP, que la usan) enseña de los
  * recordatorios: la visibilidad de las lecturas (módulo inactivo o sin acceso, cancelados) y
  * SOLO los pendientes. Los hechos y omitidos no salen, ni los que estén sin confirmar
  * (`UNCONFIRMED`, RF-NUC-169 k) cuando existan.
@@ -25,7 +25,7 @@ export interface CalendarReminderQuery {
 function shownInCalendar(ctx: HouseholdContext) {
   // RF-NUC-169 (d): showInCalendar. Cuando el cambio de turnos y rutinas añada la columna
   // `showInCalendar` a `core_reminder`, se filtra AQUÍ (`.where("showInCalendar", "=", true)`):
-  // lo que no se muestra en el calendario tampoco sale en la agenda ni en los feeds ICS.
+  // lo que no se muestra en el calendario tampoco sale en la agenda.
   return visible(ctx).where("status", "=", "PENDING");
 }
 

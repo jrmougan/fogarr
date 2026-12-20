@@ -8,13 +8,9 @@ Cola de escrituras de la aplicación (`docs/cambios/2026-12-10-app-adjuntos-y-co
 
 ## Revisión 32 (sin publicar)
 
-Agenda del hogar y suscripción ICS (RF-NUC-100 a RF-NUC-105; `docs/cambios/2026-12-20-agenda-del-hogar.md`). Todas exigen `core.calendar.read` (desde `LIMITED`), salvo la descarga, pública con el token del feed.
+Agenda del hogar (RF-NUC-100 a RF-NUC-104; `docs/cambios/2026-12-20-agenda-del-hogar.md`). Exige `core.calendar.read` (desde `LIMITED`).
 
-- Nuevo `core.calendar.list` — `GET H/calendar?from&to&modules&member&includeOverdue`: `{ items, errors, truncated }`. Recordatorios pendientes y elementos de los `providers.calendar` de los módulos activos y accesibles, fusionados y ordenados; cada elemento (`CalendarEntry`) con `id` estable, `source` (`reminder` o `module`, enumerado abierto), `moduleId`, `kind`, `title` traducido, `date`, `allDay`, `startsAt`, `endsAt`, `icon`, `memberIds`, `ref`, `path`, `overdue`, `amount` y, si es un recordatorio, `reminder`. `from` y `to` (días incluidos) son obligatorios y abarcan como mucho 366 días (si no, 422). `modules`: lista de fuentes (`core` y los módulos); `member`: «solo lo mío». `errors: [{ moduleId, code }]` (`TIMEOUT`, `FAILED`): proveedores que fallaron o tardaron más de 2 s. Como mucho 2000 elementos (`truncated`).
-- Nuevo `core.calendarFeeds.list` — `GET H/calendar/feeds`: `{ items }`, mis feeds sin revocar (`id`, `name`, `tokenPrefix`, `modules`, `onlyMine`, `includeAmounts`, `createdAt`, `lastAccessedAt`). Nunca el token.
-- Nuevo `core.calendarFeeds.create` — `POST H/calendar/feeds` `{ name, modules?, onlyMine?, includeAmounts? }` → 201 `{ feed, url }`; la URL solo se ve aquí. Exige sesión web (403 con un dispositivo o una clave de API). Como mucho 10 vivos por miembro y hogar: 409 `CALENDAR_FEED_LIMIT`.
-- Nuevo `core.calendarFeeds.revoke` — `DELETE H/calendar/feeds/{feedId}` → `{ id, revoked: true }`. El de otra persona, 404.
-- Nuevo `core.calendarFeeds.download` — `GET /calendar/feed/{token}.ics` (pública): `text/calendar`, de 30 días atrás a 365 adelante, con los permisos del miembro en el momento de la descarga. Token desconocido o revocado, o miembro que ya no ve la agenda del hogar: 404.
+- Nuevo `core.calendar.list` — `GET H/calendar?from&to&modules&member&includeOverdue`: `{ items, errors, truncated }`. Recordatorios pendientes y elementos de los `providers.calendar` de los módulos activos y accesibles, fusionados y ordenados; cada elemento (`CalendarEntry`) con `id` estable, `source` (`reminder` o `module`, enumerado abierto), `moduleId`, `kind`, `title` traducido, `date`, `allDay`, `startsAt`, `endsAt`, `icon`, `memberIds`, `ref`, `path`, `overdue`, `amount` y, si es un recordatorio, `reminder`. `from` y `to` (días incluidos) son obligatorios y abarcan como mucho 366 días (si no, 422). `modules`: lista de fuentes (`core` y los módulos); `member`: «solo lo mío», SOLO lo asignado a ese miembro (lo que no tiene a nadie asignado no sale). `errors: [{ moduleId, code }]` (`TIMEOUT`, `FAILED`): proveedores que fallaron o tardaron más de 2 s. Como mucho 2000 elementos (`truncated`).
 
 ## Revisión 31 (sin publicar)
 

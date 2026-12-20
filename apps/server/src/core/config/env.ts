@@ -516,7 +516,7 @@ export function oidcAutoRegisterWarning(env: Pick<Env, "FOGARR_OIDC_AUTO_REGISTE
  * Clave separada por propósito, derivada de `FOGARR_SECRET` con HKDF-SHA256
  * (03-tenancy-y-seguridad.md, apartado 6): el secreto maestro nunca se usa directamente.
  */
-export function deriveSecret(secret: string, purpose: "auth" | "guest" | "feed" | "settings" | "pairing" | "recovery-codes"): string {
+export function deriveSecret(secret: string, purpose: "auth" | "guest" | "settings" | "pairing" | "recovery-codes"): string {
   return Buffer.from(hkdfSync("sha256", secret, "fogarr", `fogarr:${purpose}`, 32)).toString("base64url");
 }
 

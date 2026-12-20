@@ -195,7 +195,7 @@ describe("autenticación: secreto derivado y cookies", () => {
   it("deriva una clave distinta por propósito y nunca usa el secreto tal cual", () => {
     const auth = deriveSecret(base.FOGARR_SECRET, "auth");
     expect(auth).toBe(deriveSecret(base.FOGARR_SECRET, "auth"));
-    expect(auth).not.toBe(deriveSecret(base.FOGARR_SECRET, "feed"));
+    expect(auth).not.toBe(deriveSecret(base.FOGARR_SECRET, "settings"));
     expect(auth).not.toBe(deriveSecret("t".repeat(48), "auth"));
     expect(auth).not.toContain(base.FOGARR_SECRET);
     expect(auth.length).toBeGreaterThanOrEqual(43);

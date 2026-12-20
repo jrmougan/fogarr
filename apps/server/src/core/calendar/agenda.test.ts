@@ -12,7 +12,7 @@ import { assertCalendarRange, compareEntries, mergeEntries, moduleEntries, modul
 const ctx = { householdId: "hogar", household: { timezone: "Europe/Madrid" } } as Parameters<typeof moduleEntry>[0];
 const range = { from: "2027-03-01", to: "2027-03-31" };
 const translate = (key: string, params?: Record<string, string | number>) => `«${key}»${params ? JSON.stringify(params) : ""}`;
-const options = { translate, includeAmounts: true };
+const options = { translate };
 
 const valid = (overrides: Record<string, unknown> = {}) => ({
   id: "vehicles:vehicle:coche:itv",
@@ -83,7 +83,6 @@ describe("elementos de un proveedor", () => {
     expect(entry(valid({ title: "" }))).toBeNull();
     expect(
       moduleEntry(ctx, "vehicles", valid({ title: undefined, titleKey: "x" }), range, {
-        includeAmounts: true,
         translate: () => {
           throw new Error("sin texto");
         },
@@ -113,12 +112,11 @@ describe("elementos de un proveedor", () => {
     for (const [reason, value] of invalid) expect(entry(value), reason).toBeNull();
   });
 
-  it("RF-NUC-105 (importes): solo enteros con moneda de tres letras, y nunca si no se piden", () => {
+  it("RF-NUC-100 (importes): solo enteros con moneda de tres letras", () => {
     expect(entry(valid({ amount: { cents: 4500, currency: "EUR" } }))?.amount).toEqual({ cents: 4500, currency: "EUR" });
     for (const amount of [{ cents: 45.5, currency: "EUR" }, { cents: 4500, currency: "euro" }, { cents: Number.NaN, currency: "EUR" }, 4500]) {
       expect(entry(valid({ amount }))?.amount, JSON.stringify(amount)).toBeNull();
     }
-    expect(entry(valid({ amount: { cents: 4500, currency: "EUR" } }), { translate, includeAmounts: false })?.amount).toBeNull();
   });
 
   it(`RF-NUC-104 (tamaño): de un proveedor se aceptan ${CALENDAR_MAX_PROVIDER_ITEMS} válidos como mucho; los inválidos no cuentan`, () => {
@@ -162,7 +160,8 @@ describe("fusión y orden", () => {
       fake({ id: "pets:c", moduleId: "pets" }),
     ];
     expect(mergeEntries(entries, {}).items.map((item) => item.title)).toEqual(["recordatorio", "x", "x", "x"]);
-    expect(mergeEntries(entries, { memberId: "yo" }).items.map((item) => item.id)).toEqual(["core:reminder:1", "pets:c", "vehicles:a"]);
+    // «Solo lo mío»: lo que no tiene a nadie asignado tampoco sale.
+    expect(mergeEntries(entries, { memberId: "yo" }).items.map((item) => item.id)).toEqual(["vehicles:a"]);
     expect(mergeEntries(entries, { sources: ["core", "pets"] }).items.map((item) => item.id)).toEqual(["core:reminder:1", "pets:c"]);
   });
 

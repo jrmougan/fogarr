@@ -43,13 +43,6 @@ export function SettingsLayout({ household, children }: { household: HouseholdVi
               </Link>
             </li>
           ) : null}
-          {can(household, "core.calendar.read") ? (
-            <li>
-              <Link to="/h/$householdId/settings/calendar" params={params} className={tabClass} data-testid="settings-calendar-tab">
-                {t("core.settings.calendar")}
-              </Link>
-            </li>
-          ) : null}
           {can(household, "core.household.export") ? (
             <li>
               <Link to="/h/$householdId/settings/export" params={params} className={tabClass}>

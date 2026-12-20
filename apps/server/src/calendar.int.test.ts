@@ -229,7 +229,7 @@ describe.skipIf(!integrationDatabaseAvailable())("agenda del hogar (PostgreSQL)"
     expect(ids(await calendar(ana, { from: inDays(5), to: inDays(10), includeOverdue: "true" }))).toEqual([`core:reminder:${late}`]);
   });
 
-  it("RF-NUC-102: filtro por fuente (`core`, módulos) y «solo lo mío» (asignado a mí o a nadie)", async () => {
+  it("RF-NUC-102: filtro por fuente (`core`, módulos) y «solo lo mío» (solo lo asignado a mí)", async () => {
     const ana = await home();
     const luis = await mcp.join(ana.householdId, "MEMBER", "Luis");
     const mine = await manual(ana, { title: "Mío", dueDate: inDays(1), assigneeMemberIds: [ana.memberId] });
@@ -239,7 +239,8 @@ describe.skipIf(!integrationDatabaseAvailable())("agenda del hogar (PostgreSQL)"
     setFakeCalendarItems("vehicles", ana.householdId, [item({ id: "vehicles:a", memberIds: [luis.memberId] })]);
     setFakeCalendarItems("pets", ana.householdId, [item({ id: "pets:b", ref: { moduleId: "pets", entityType: "pet", entityId: "luna" }, kind: "pets.vet" })]);
 
-    expect(ids(await calendar(ana, { ...month(), member: ana.memberId }))).toEqual([`core:reminder:${everyone}`, `core:reminder:${mine}`, "pets:b", `core:reminder:${itv}`]);
+    expect(ids(await calendar(ana, { ...month(), member: ana.memberId }))).toEqual([`core:reminder:${mine}`]);
+    // Sin el filtro, lo de todos sí sale (aquí, por fuente).
     expect(ids(await calendar(ana, { ...month(), modules: "core" }))).toEqual([`core:reminder:${his}`, `core:reminder:${everyone}`, `core:reminder:${mine}`]);
     expect(fakeCalendarCalls("vehicles")).toHaveLength(1);
     expect(fakeCalendarCalls("pets")).toHaveLength(1);

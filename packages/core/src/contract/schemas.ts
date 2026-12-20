@@ -31,8 +31,6 @@ import {
 import { HOUSEHOLD_STATUSES, HOUSEHOLD_TYPES, MEMBER_ROLES, MEMBER_STATUSES } from "../kernel/roles";
 import {
   CALENDAR_ENTRY_SOURCES,
-  CALENDAR_FEED_NAME_MAX_LENGTH,
-  CALENDAR_FEED_TOKEN_PATTERN,
   CALENDAR_PROVIDER_ERRORS,
   CALENDAR_SOURCES,
 } from "../kernel/calendar-policy";
@@ -1226,8 +1224,8 @@ const calendarSourcesQuery = z
 /**
  * `calendar.list`. `from` y `to` son días de la zona del hogar, ambos incluidos, como mucho
  * `CALENDAR_MAX_RANGE_DAYS` (si no, 422). `modules`: solo esas fuentes (`core` son los
- * recordatorios manuales y los del núcleo). `member`: «solo lo mío», lo asignado a ese miembro
- * más lo que no tiene a nadie asignado. `includeOverdue`: suma los recordatorios pendientes
+ * recordatorios manuales y los del núcleo). `member`: «solo lo mío», SOLO lo asignado a ese
+ * miembro (lo que no tiene a nadie asignado no sale). `includeOverdue`: suma los recordatorios pendientes
  * vencidos antes de `from`.
  */
 export const calendarListInputSchema = z.object({
@@ -1262,7 +1260,7 @@ export const calendarEntrySchema = z.object({
   endsAt: z.string().nullable(),
   /** Icono del elemento; `null`: el del módulo. */
   icon: z.string().nullable(),
-  /** Miembros implicados (asignados). Vacío: de todos. */
+  /** Miembros implicados (asignados). Vacío: de todos (no sale con «solo lo mío»). */
   memberIds: z.array(z.string()),
   ref: z.object({ moduleId: z.string(), entityType: z.string(), entityId: z.string() }).nullable(),
   /** Ruta de su entidad (`/h/{householdId}/…`), o la del recordatorio si es manual. */
@@ -1287,47 +1285,3 @@ export const calendarListOutputSchema = z.object({
   truncated: z.boolean(),
 });
 export type CalendarListOutput = z.infer<typeof calendarListOutputSchema>;
-
-/** Un feed ICS propio (RF-NUC-105). Nunca lleva el token: solo su prefijo, para reconocerlo. */
-export const calendarFeedSchema = z.object({
-  id: z.string(),
-  name: z.string(),
-  tokenPrefix: z.string(),
-  /** Fuentes incluidas; `null`: todas las que el miembro pueda ver en cada descarga. */
-  modules: z.array(z.string()).nullable(),
-  onlyMine: z.boolean(),
-  includeAmounts: z.boolean(),
-  createdAt: z.string(),
-  lastAccessedAt: z.string().nullable(),
-});
-export type CalendarFeed = z.infer<typeof calendarFeedSchema>;
-
-export const calendarFeedListOutputSchema = z.object({ items: z.array(calendarFeedSchema) });
-export type CalendarFeedListOutput = z.infer<typeof calendarFeedListOutputSchema>;
-
-/** `calendarFeeds.create`. Sin `modules`, todas las fuentes. */
-export const calendarFeedCreateInputSchema = z.object({
-  name: z.string().trim().min(1).max(CALENDAR_FEED_NAME_MAX_LENGTH).refine(withoutNul, "Carácter no válido"),
-  modules: z.array(z.enum(CALENDAR_SOURCES)).min(1).max(CALENDAR_SOURCES.length).optional(),
-  onlyMine: z.boolean().optional(),
-  includeAmounts: z.boolean().optional(),
-});
-export type CalendarFeedCreateInput = z.infer<typeof calendarFeedCreateInputSchema>;
-
-/** El feed creado y su URL, que solo se ve en esta respuesta. */
-export const calendarFeedCreatedSchema = z.object({ feed: calendarFeedSchema, url: z.string() });
-export type CalendarFeedCreated = z.infer<typeof calendarFeedCreatedSchema>;
-
-export const calendarFeedRevokeOutputSchema = z.object({ id: z.string(), revoked: z.literal(true) });
-export type CalendarFeedRevokeOutput = z.infer<typeof calendarFeedRevokeOutputSchema>;
-
-/** `calendarFeeds.download`: el token del feed va en la ruta, con la extensión `.ics`. */
-export const calendarFeedDownloadInputSchema = z.object({ token: z.string().regex(CALENDAR_FEED_TOKEN_PATTERN) });
-
-export const calendarFeedDownloadOutputSchema = z.object({
-  headers: z.object({
-    "cache-control": z.string(),
-    "x-content-type-options": z.literal("nosniff"),
-  }),
-  body: z.file().mime(["text/calendar"]),
-});

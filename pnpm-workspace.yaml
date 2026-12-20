@@ -56,7 +56,6 @@ catalog:
   "@google/genai": 3.7.0
   "@modelcontextprotocol/sdk": 1.32.2
   papaparse: 5.7.1
-  ical-generator: 11.1.4
   pino: 10.4.0
 
   # --- Web (apps/web): SPA React + Vite ---

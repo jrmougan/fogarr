@@ -17,7 +17,7 @@ export { attachmentContentPath, useAttachments, useRemoveAttachment, useUploadAt
 export { useCostField, useCosts, useExpenseOffer, useInvalidateCosts, useLinkCosts, type CostFieldOptions, type CostFieldState, type CostSubject } from "./use-costs";
 export { isLinkableCost, type CostFieldOutput, type CostFieldProblem, type CostFieldValues } from "../lib/cost-field";
 export { useCreatePairing, useDevices, useRemoveDevice, useTestPush } from "./use-devices";
-export { useCalendar, useCalendarFeeds, useCreateCalendarFeed, useRevokeCalendarFeed, type CalendarFilters } from "./use-calendar";
+export { useCalendar, type CalendarFilters } from "./use-calendar";
 export { useResolvedEntities } from "./use-entities";
 export {
   exportPollInterval,

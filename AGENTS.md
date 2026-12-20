@@ -277,8 +277,8 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   («cerrar para liquidar», RF-GAS-42, es v1); sus decisiones están confirmadas en
   la propuesta. Faltan: transferir la propiedad, cambiar la moneda o el tipo, borrar un hogar, acceso por módulo,
   avatar y color de miembro, el correo de los miembros para `ADMIN`, los avisos al salir y
-  los efectos de una baja sobre los feeds (las claves de API limitadas al hogar se revocan y
-  deja de estar asignado a los recordatorios pendientes). Las escrituras
+  el resto de efectos de una baja (las claves de API limitadas al hogar se revocan y deja de
+  estar asignado a los recordatorios pendientes). Las escrituras
   emiten ya sus eventos, pero nada reacciona a ellos. `meta.features.ephemeral` es siempre `false` y crear `EPHEMERAL`
   responde 403 aunque `FOGARR_EPHEMERAL_ENABLED` valga `true`. En la web el selector es una
   página (no una hoja) y la cabecera no tiene búsqueda (la campana sí existe). El hogar de muestra
@@ -419,19 +419,17 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   web; la aplicación sube por la cola (apartado «Aplicación») (de los eventos solo existe `core.attachment.deleted`). La subida NO va en flujo al disco: el cuerpo
   entero (acotado por `bodyLimit`, `FOGARR_MAX_UPLOAD_MB` + 1 MiB) pasa por memoria.
   Su `Idempotency-Key` la atiende la cadena de guardas (apartado «Idempotencia»).
-- **Agenda y feeds ICS** (`@/core/calendar`, API revisión 32; web: `/h/{id}/calendar` y
-  `/h/{id}/settings/calendar`; `docs/cambios/2026-12-20-agenda-del-hogar.md`): vista agregada SIN
-  tabla de eventos: recordatorios pendientes (`core/reminders/calendar.ts`, ÚNICO punto donde se
-  filtrará `showInCalendar` cuando exista) más los `providers.calendar` de los módulos activos y
-  accesibles, en paralelo con 2 s de plazo cada uno (`errors` por módulo), validados, sin
-  duplicados, con 366 días y 2000 elementos como mucho. NINGÚN módulo declara todavía un
-  proveedor: las pruebas usan `@/core/testing/calendar`. Feeds: token `fgc_` + 256 bits guardado
-  como sha256 en `core_calendar_feed` (migración `core/0018_calendar`), visto una vez, crear exige
-  sesión web, 10 vivos por miembro y hogar; la descarga pública (`GET /api/v1/calendar/feed/{token}.ics`)
-  carga el contexto del miembro en ese momento con un actor `readOnly` (sin escrituras), el registro
-  de peticiones redacta el token y la baja borra sus feeds. «Próximamente» lee de la agenda.
-  Faltan: la pantalla de la aplicación (contrato listo: `useCalendar`) y probar los feeds con un
-  calendario real (Google, Apple). Sus decisiones conservadoras están por confirmar en la propuesta.
+- **Agenda** (`@/core/calendar`, API revisión 32; web: `/h/{id}/calendar`;
+  `docs/cambios/2026-12-20-agenda-del-hogar.md`): vista agregada SIN tabla de eventos: recordatorios
+  pendientes (`core/reminders/calendar.ts`, ÚNICO punto donde se filtrará `showInCalendar` cuando
+  exista) más los `providers.calendar` de los módulos activos y accesibles, en paralelo con 2 s de
+  plazo cada uno (`errors` por módulo), validados, sin duplicados, con 366 días y 2000 elementos
+  como mucho. «Solo lo mío» deja SOLO lo asignado al miembro. NINGÚN módulo declara todavía un
+  proveedor: las pruebas usan `@/core/testing/calendar`. «Próximamente» lee de la agenda. La
+  suscripción ICS (RF-NUC-105) está DESCARTADA (decisión del usuario del 2026-12-21: la agenda vive
+  dentro de fogarr y avisa por push); `core/0018_drop_calendar_feed` borra `core_calendar_feed`,
+  que nadie usaba. Faltan: la pantalla de la aplicación (contrato listo: `useCalendar`). Sus
+  decisiones están confirmadas en la propuesta.
 - **Costes** (`@/core/costs`, API revisión 29; `docs/cambios/2026-12-20-costes-y-gasto-asociado.md`):
   un módulo llama a `recordCost`, `updateCost` o `removeCost` con `{ ...ctx, db: tx }` DENTRO de la
   transacción de su escritura, después de su `requirePermission`; con Gastos activo nace y se
@@ -712,7 +710,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   decisiones de sus propuestas están confirmadas, salvo dos que siguen abiertas
   (`docs/spec/99-preguntas-abiertas.md`): cámara del sistema o propia, y qué enseña el widget
   de Listas.
-- Trazabilidad: `pnpm spec:check` da 173 de 447 (94 del núcleo, cuyos 59 requisitos MVP
+- Trazabilidad: `pnpm spec:check` da 172 de 446 (93 del núcleo, cuyos 59 requisitos MVP
   tienen ya alguna prueba; los 53 MVP de Gastos y los 18 MVP de Listas, migración desde
   killbill incluida, 2 v1 de Listas en la aplicación, RF-LIS-17 y 18, en parte, y 2 v1 de
   Gastos: RF-GAS-57 y, en parte, RF-GAS-75 en la aplicación, sin «Editar» en «Pendientes»).

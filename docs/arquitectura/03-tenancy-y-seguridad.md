@@ -420,8 +420,8 @@ Solo en desarrollo, y tampoco las lee el servidor: `FOGARR_DEV_LAN=true` (Vite e
 
 Reglas:
 
-- De `FOGARR_SECRET` se derivan con HKDF claves separadas por propósito (`auth`, `guest`, `feed`, `settings`, `pairing`, `recovery-codes`); nunca se usa directamente.
-- Los tokens al portador (invitaciones, claves de API, enlaces de invitado, feeds ICS, códigos de emparejamiento, *tokens* de acceso y de refresco de dispositivos) se guardan **solo como sha256** y se comparan en tiempo constante.
+- De `FOGARR_SECRET` se derivan con HKDF claves separadas por propósito (`auth`, `guest`, `settings`, `pairing`, `recovery-codes`); nunca se usa directamente.
+- Los tokens al portador (invitaciones, claves de API, enlaces de invitado, códigos de emparejamiento, *tokens* de acceso y de refresco de dispositivos) se guardan **solo como sha256** y se comparan en tiempo constante.
 - Las claves de proveedores externos viven solo en el entorno; nunca se envían al cliente ni se registran. `pino` se configura con redacción de `authorization`, `cookie`, `password`, `token`, `*.apiKey`.
 - El repositorio nunca contiene `.env`; sí `.env.example` completo y comentado en español.
 - **Sin telemetría**, ni en el servidor ni en la aplicación móvil (sin analítica ni informes de fallos a terceros). El servidor no llama a servicios externos salvo los que el administrador configure (OCR, SMTP, OIDC) y **una excepción activa por defecto**: el servicio push de Expo (un tercero sin acuerdo de nivel de servicio), al que solo se llama cuando hay dispositivos emparejados con notificaciones activadas, con contenido genérico por defecto, y que se desactiva con `FOGARR_PUSH=off` (`05-clientes-y-api.md`, apartado 5.4). El asistente `/setup` y la pantalla de administración lo explican.

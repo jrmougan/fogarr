@@ -15,12 +15,6 @@ import {
   attachmentRemoveOutputSchema,
   attachmentSchema,
   attachmentUploadInputSchema,
-  calendarFeedCreatedSchema,
-  calendarFeedCreateInputSchema,
-  calendarFeedDownloadInputSchema,
-  calendarFeedDownloadOutputSchema,
-  calendarFeedListOutputSchema,
-  calendarFeedRevokeOutputSchema,
   calendarListInputSchema,
   calendarListOutputSchema,
   changePasswordInputSchema,
@@ -138,10 +132,7 @@ const attachmentParams = householdParams.extend({ attachmentId: z.string().min(1
 const exportParams = householdParams.extend({ exportId: z.string().min(1).max(64) });
 const notificationParams = householdParams.extend({ notificationId: z.string().min(1).max(64) });
 const reminderParams = householdParams.extend({ reminderId: z.string().min(1).max(64) });
-const calendarFeedParams = householdParams.extend({ feedId: z.string().min(1).max(64) });
 
-/** El miembro ya tiene el máximo de feeds ICS vivos (RF-NUC-105). */
-const CALENDAR_FEED_LIMIT = { status: 409, message: "Has llegado al máximo de calendarios suscritos" } as const;
 
 export const coreContract = {
   meta: {
@@ -681,33 +672,6 @@ export const coreContract = {
       .route({ method: "GET", path: householdRoute("/calendar"), summary: "Agenda del hogar: recordatorios pendientes y elementos de los módulos en un rango de días" })
       .input(householdParams.extend(calendarListInputSchema.shape))
       .output(calendarListOutputSchema),
-  },
-  // Suscripciones ICS propias (RF-NUC-105). El token solo se ve al crear; se guarda su sha256.
-  calendarFeeds: {
-    list: base
-      .meta({ module: "core", permission: "core.calendar.read", since: 32 })
-      .route({ method: "GET", path: householdRoute("/calendar/feeds"), summary: "Mis calendarios suscritos (feeds ICS) en este hogar" })
-      .input(householdParams)
-      .output(calendarFeedListOutputSchema),
-    // Solo con sesión web (403 con un dispositivo o una clave de API): crea una credencial.
-    create: base
-      .meta({ module: "core", permission: "core.calendar.read", since: 32 })
-      .errors({ CALENDAR_FEED_LIMIT })
-      .route({ method: "POST", path: householdRoute("/calendar/feeds"), successStatus: 201, summary: "Crea un feed ICS; la URL solo se devuelve en esta respuesta" })
-      .input(householdParams.extend(calendarFeedCreateInputSchema.shape))
-      .output(calendarFeedCreatedSchema),
-    revoke: base
-      .meta({ module: "core", permission: "core.calendar.read", since: 32 })
-      .route({ method: "DELETE", path: householdRoute("/calendar/feeds/{feedId}"), summary: "Revoca un feed ICS propio" })
-      .input(calendarFeedParams)
-      .output(calendarFeedRevokeOutputSchema),
-    // Sin sesión: el token del feed es la credencial. Revocado, desconocido o de alguien que ya
-    // no puede ver la agenda del hogar: 404. Con permisos y módulos del momento de la descarga.
-    download: base
-      .meta({ public: true, since: 32 })
-      .route({ method: "GET", path: "/calendar/feed/{token}", outputStructure: "detailed", summary: "Calendario ICS de un feed (text/calendar)" })
-      .input(calendarFeedDownloadInputSchema)
-      .output(calendarFeedDownloadOutputSchema),
   },
 };
 

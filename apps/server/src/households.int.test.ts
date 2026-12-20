@@ -549,9 +549,6 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
       "core.reminders.complete": {},
       "core.reminders.skip": {},
       "core.reminders.snooze": { until: "2099-04-01" },
-      // Agenda: un feed ICS (crearlo exige sesión web, que es lo que se usa aquí) y revocarlo.
-      "core.calendarFeeds.create": { name: "Intruso", includeAmounts: true },
-      "core.calendarFeeds.revoke": {},
       // Perezoso: los identificadores de los miembros no existen hasta `beforeAll`.
       get "core.entities.resolve"() {
         return { refs: [{ moduleId: "core", entityType: "member", entityId: members.carlos }] };

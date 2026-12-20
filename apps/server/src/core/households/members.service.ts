@@ -1,5 +1,4 @@
 import { revokeHouseholdApiKeys } from "@/core/api-keys";
-import { deleteMemberCalendarFeeds } from "@/core/calendar";
 import type { Member, MemberCreateInput, MemberRemoveOutput, MemberUpdateInput, Page } from "@fogarr/core/contract";
 import {
   canRemoveMember,
@@ -225,10 +224,8 @@ export async function removeMember(
     if (target.userId !== null) await revokeHouseholdApiKeys(tx.global, { userId: target.userId, householdId: ctx.householdId }, { now: ctx.now, ip: null });
     // Deja de estar asignado a los recordatorios pendientes.
     await unassignMember(tx.db, target.id);
-    // Sus feeds ICS de este hogar se borran: la siguiente descarga responde 404.
-    await deleteMemberCalendarFeeds(tx.db, target.id);
     // TODO(core/households): los efectos que dependen de piezas sin construir (RF-NUC-39):
-    // borrar sus preferencias de notificación.
+    // borrar sus preferencias.
     return { id: target.id, status, anonymized };
   });
 }

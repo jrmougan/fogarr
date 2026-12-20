@@ -157,7 +157,7 @@ Cada módulo aporta pantallas a la web y a la aplicación móvil sin duplicar re
 | Las personas y empresas con las que trata el hogar se apuntan una vez | Servicio `contacts` (RF-NUC-165 y RF-NUC-166) | El veterinario, el taller y el fontanero están en la agenda del hogar; cada módulo enlaza el suyo sin copiar el teléfono |
 | Una tarea le toca cada vez a alguien distinto | Servicio `rotations` (RF-NUC-168) | Pasear al perro o limpiar los filtros, por turnos |
 | Un módulo ve que falta algo en casa | Puerto `listTarget`, que implementa Listas (RF-NUC-170 y RF-NUC-171) | Se acaba el pienso: queda una propuesta en Listas y alguien la confirma o la descarta. Nada entra solo en una lista |
-| Todas las fechas se ven juntas | Servicio `calendar` (vista agregada, sin tabla propia) + suscripción ICS | Un calendario del hogar con vencimientos de todos los módulos activos |
+| Todas las fechas se ven juntas | Servicio `calendar` (vista agregada, sin tabla propia) dentro de fogarr; los avisos llegan por push (la suscripción ICS se descartó el 2026-12-21) | Un calendario del hogar con vencimientos de todos los módulos activos |
 | Un módulo reacciona a algo que pasa en otro | Bus de eventos | Mantenimiento registra la intervención cuando se completa su recordatorio |
 | Un registro apunta a uno de otro módulo | `EntityRef` (`moduleId`, `entityType`, `entityId`) | El gasto muestra «Viene de: Revisión anual · Seat León» sin saber qué es un vehículo |
 | Resumen del hogar | Widgets de panel por módulo (declarados una vez; un componente en la web y otro en la app, con los mismos datos de la API) | El panel muestra saldo, próximos vencimientos y listas abiertas |
@@ -369,7 +369,7 @@ Todos son **NUEVO** y ninguno está comprometido. Se listan para comprobar que e
 |---|---|---|---|
 | **Despensa e inventario** (`pantry`) | Qué hay en casa, caducidades, mínimos; pasar lo que falta a la lista de la compra y alimentarse de las líneas de ticket | Listas (por el puerto `listTarget`), líneas de ticket de Gastos (por eventos), recordatorios | Coste de mantener el inventario al día; solo vale la pena si la entrada es casi automática |
 | **Tareas domésticas** (`chores`) | Reparto rotatorio de tareas (basura, limpieza), con turnos y equilibrio entre miembros | Recordatorios, notificaciones, miembros `LIMITED`. Los turnos ya son del núcleo (RF-NUC-168) | Frontera con Mantenimiento (tareas sobre elementos de la casa) y con Listas. Si estas tareas entran en Mantenimiento sigue abierto (MA-1) |
-| **Calendario familiar** (`calendar`) | Eventos propios del hogar (citas, colegio, viajes), no solo vencimientos | Servicio de calendario del núcleo, ICS | Hoy el calendario es una vista sin tabla propia; este módulo añadiría eventos creados por el usuario y, quizá, importación de calendarios externos |
+| **Calendario familiar** (`calendar`) | Eventos propios del hogar (citas, colegio, viajes), no solo vencimientos | Servicio de calendario del núcleo | Hoy el calendario es una vista sin tabla propia; este módulo añadiría eventos creados por el usuario. Sin integración con calendarios de terceros (ni ICS de salida ni importación): decisión del usuario del 2026-12-21 |
 | **Suministros** (`utilities`) | Contratos de luz, agua, gas, internet; lecturas de contador, facturas periódicas, comparación entre periodos | Costes, recurrentes de Gastos, adjuntos | Frontera con los gastos recurrentes; la importación automática de facturas queda fuera |
 
 **Documentos** ya no es un módulo futuro: es el archivador del núcleo (RF-NUC-76 y RF-NUC-167, fase 6a).
