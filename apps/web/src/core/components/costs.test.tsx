@@ -194,7 +194,7 @@ describe("<CostBadge />", () => {
     ];
     await renderWithApp(<CostBadge householdId={H} cost={cost()} />, { fetch: fakeServer({ link: () => (answers.shift() as () => Response)() }).fetch });
     await userEvent.click(await screen.findByTestId("cost-link"));
-    expect((await screen.findByRole("alert")).textContent).toBe("No se ha podido añadir a Gastos. Revisa el importe, la fecha y quién pagó");
+    expect((await screen.findByRole("alert")).textContent).toBe("No se ha podido añadir a Gastos. Revisa el importe, la fecha, quién pagó y el reparto del gasto");
     await userEvent.click(screen.getByTestId("cost-link"));
     await waitFor(() => expect(screen.getByRole("alert").textContent).toBe("Gastos no está activo en este hogar"));
   });
