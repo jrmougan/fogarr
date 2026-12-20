@@ -319,7 +319,7 @@ Otros módulos proponen elementos para la compra («pienso», «filtro de la cal
 - CA2: los destinos son las listas `SHOPPING` no archivadas que el miembro ve (RF-LIS-02 y RF-LIS-26), y solo si tiene `lists.item.create`. Una lista privada ajena no aparece para nadie, tampoco para el OWNER. Viene marcada como predeterminada la primera del índice que ve todo el hogar o, si no hay ninguna, la primera de todas.
 - CA3: al confirmar se añade UN elemento a la lista elegida, como si lo escribiera quien confirma: figura como su autor, va al final, recibe pasillo automático (RF-LIS-14), sube la `revision` y emite `lists.item.created`. El nombre, la cantidad y la lista se pueden corregir antes. El texto se usa tal cual como nombre, sin el análisis de la captura rápida.
 - CA4: confirmar exige `lists.item.create`, así que un LIMITED con acceso `WRITE` puede hacerlo. Sin ese permiso, 403; una lista que no es un destino para ese miembro, 404 `LIST_NOT_FOUND`; una lista llena, 422 `ITEM_LIMIT_REACHED`. En todos los casos la propuesta sigue pendiente y no se añade nada.
-- CA5: dos miembros que confirman a la vez la misma propuesta añaden un solo elemento; la segunda confirmación recibe 409 `PROPOSAL_ALREADY_DECIDED` (RF-NUC-171). Descartarla no toca ninguna lista.
+- CA5: dos miembros que confirman a la vez la misma propuesta añaden un solo elemento; la segunda confirmación recibe 409 `PROPOSAL_ALREADY_DECIDED` (RF-NUC-171), y también quien repite su propia confirmación tras perder la respuesta, que el cliente toma por buena (`data.decidedByYou`). Descartarla exige el mismo permiso que confirmarla y no toca ninguna lista.
 - CA6: el índice y el detalle de las listas que son destino muestran la franja «N propuestas», en la web y en la aplicación, a quien puede leer Listas. «Añadir» y «Descartar» solo aparecen si puede confirmarlas. Con cero propuestas no hay franja.
 - CA7: si la lista elegida ya tiene un elemento pendiente con el mismo nombre normalizado, la confirmación avisa sin bloquear, como la captura rápida (RF-LIS-07 CA4).
 - CA8: sin ninguna lista de compra activa, la confirmación lo dice y ofrece crear una; la propuesta sigue pendiente. Con el módulo desactivado no hay franja ni destinos.
@@ -671,8 +671,9 @@ Nivel declarado en el descriptor: `offline: { level: "replica", scope: "lists" }
 | `listSection` | `r_lists_section` | Secciones | v1 |
 | `listAisle` | `r_lists_aisle` | Ajustes y pasillos propios del hogar (el vocabulario de sistema va en el código compartido) | v1 |
 | `itemHistory` | `r_lists_item_history` | Historial para sugerencias y «Frecuentes» (RF-LIS-20 CA6) | v1 |
+| `listProposal` | `r_lists_proposal` | Propuestas PENDIENTES de otros módulos (RF-LIS-36), de la tabla del núcleo `core_list_proposal`, para todo el que lee Listas; `source` llega `null` a quien no accede al módulo de origen. Aceptada, descartada o retirada, llega como retirada. Sirve para pintar la franja sin conexión; confirmarla y descartarla exigen conexión (CA9) | v1 |
 
-Plantillas, recurrencias y propuestas de otros módulos no se replican: se consultan con conexión (caché de consultas, nivel `cache`).
+Plantillas y recurrencias no se replican: se consultan con conexión (caché de consultas, nivel `cache`). *Las propuestas se replican desde el 2026-12-20 (`docs/cambios/2026-12-20-propuestas-a-listas.md`); antes no.*
 
 **Servidor.** `listsSyncProvider` (5.1) declara el ámbito `lists` y esos tipos, y carga las entidades por identificador con el esquema de salida del contrato. Requisitos propios de este módulo por la visibilidad:
 
@@ -800,6 +801,8 @@ Sin proveedor propio: las tareas con fecha ya aparecen en el calendario por ser 
   | Operación del puerto (`providers.listTarget`) | Qué hace Listas |
   |---|---|
   | `listTargets(ctx)` → `{ listId, name, isDefault }[]` | Las listas de RF-LIS-36 CA2, en el orden del índice. Vacío sin `lists.item.create` |
+  | `readPermission` · `decidePermission` | `lists.list.read` para ver las propuestas; `lists.item.create` para aceptarlas o descartarlas |
+  | `visibleItems(ctx, itemIds)` → `Set<string>` | Los elementos que el miembro ve: la propuesta aceptada solo enlaza a su elemento para ellos |
   | `addItem(ctx, { listId?, text, quantity?, note? })` → `{ itemRef, href }` | Crea el elemento con `createItem`, con los permisos, la visibilidad, los límites y los eventos de cualquier alta. Sin `listId`, en la predeterminada. `text` es el nombre (hasta 120 caracteres; más, 422 `VALIDATION_ERROR`), `quantity` la cantidad (RF-LIS-08) y `note` la nota |
 
   El `itemRef` queda en la propuesta, que es del hogar. Si el elemento fue a una lista privada, no se resuelve para los demás, porque el resolutor aplica la visibilidad. Con Listas desactivado, el núcleo no guarda propuestas y los módulos no muestran el botón. Marcar el elemento no avisa al módulo que lo propuso: cerrar ese ciclo es futuro.

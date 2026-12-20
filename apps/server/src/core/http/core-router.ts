@@ -24,6 +24,7 @@ import {
   type ModuleListingOptions,
 } from "@/core/households";
 import { claimInvite, createInvite, listInvites, previewInvite, revokeInvite } from "@/core/invites";
+import { acceptProposal, dismissProposal, listProposals } from "@/core/list-proposals";
 import type { Actor } from "@/core/kernel";
 import { isModuleId } from "@fogarr/core/kernel";
 import { countUnreadNotifications, getNotification, householdsWithUnread, listNotifications, markNotificationsRead, requestTestPush } from "@/core/notifications";
@@ -317,6 +318,11 @@ export const coreRouter = api.core.router({
   costs: {
     list: api.core.costs.list.handler(({ input, context }) => listCosts(context.ctx, input, context.t)),
     link: api.core.costs.link.handler(({ input, context }) => linkCosts(context.ctx, input)),
+  },
+  listProposals: {
+    list: api.core.listProposals.list.handler(({ input, context }) => listProposals(context.ctx, input)),
+    accept: api.core.listProposals.accept.handler(({ input, context }) => acceptProposal(context.ctx, input.proposalId, input)),
+    dismiss: api.core.listProposals.dismiss.handler(({ input, context }) => dismissProposal(context.ctx, input.proposalId)),
   },
   contacts: {
     list: api.core.contacts.list.handler(({ input, context }) => listContacts(context.ctx, input)),

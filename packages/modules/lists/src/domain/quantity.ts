@@ -48,3 +48,45 @@ export function quantityFromDb(value: string | number | null): string | null {
   const fraction = (match[2] ?? "").slice(0, QUANTITY_DECIMALS).padEnd(QUANTITY_DECIMALS, "0");
   return formatThousandths(Number(match[1]) * 1000 + Number(fraction));
 }
+
+/** Lo que queda de la cantidad libre de una propuesta: cantidad, unidad y nota de un elemento. */
+export interface ProposedQuantity {
+  quantity: string | null;
+  unit: string | null;
+  note: string | null;
+}
+
+/** Separador entre la cantidad que no cabe como número y la nota que ya traía la propuesta. */
+export const PROPOSED_QUANTITY_SEPARATOR = " · ";
+
+/** Un número entero (no el principio de uno más largo) y lo que le sigue. */
+const NUMBER_AND_REST = /^(\d{1,6}(?:[.,]\d{1,3})?)(?![\d.,])\s*(\S.*)$/u;
+
+const length = (text: string) => Array.from(text).length;
+
+/**
+ * La cantidad de una propuesta de otro módulo es texto libre («2», «2 sacos», «un par»;
+ * docs/spec/03-listas.md, RF-LIS-36 CA3), pero un elemento solo admite un número y la unidad
+ * aparte (RF-LIS-08). En este orden: un número válido es la cantidad; «número + resto», si el
+ * número vale y el resto cabe como unidad (y el tipo la admite), cantidad y unidad; si no, la
+ * cantidad no se pierde: va a la nota, delante de la que hubiera. `null` si así no cabe en la nota.
+ */
+export function splitProposedQuantity(
+  quantity: string | null | undefined,
+  note: string | null | undefined,
+  allows: { quantity: boolean; unit: boolean; unitMax: number; noteMax: number },
+): ProposedQuantity | null {
+  const text = quantity?.trim() ?? "";
+  const cleanNote = note?.trim() ? note.trim() : null;
+  if (text === "") return { quantity: null, unit: null, note: cleanNote };
+  if (allows.quantity) {
+    const exact = parseQuantity(text);
+    if (exact !== null) return { quantity: exact, unit: null, note: cleanNote };
+    const match = NUMBER_AND_REST.exec(text);
+    const number = match?.[1] === undefined ? null : parseQuantity(match[1]);
+    const unit = match?.[2]?.trim() ?? "";
+    if (number !== null && allows.unit && unit !== "" && length(unit) <= allows.unitMax) return { quantity: number, unit, note: cleanNote };
+  }
+  const combined = cleanNote === null ? text : `${text}${PROPOSED_QUANTITY_SEPARATOR}${cleanNote}`;
+  return length(combined) <= allows.noteMax ? { quantity: null, unit: null, note: combined } : null;
+}

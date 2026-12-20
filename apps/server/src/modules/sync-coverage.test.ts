@@ -77,7 +77,8 @@ describe("sincronización: cobertura de los módulos de nivel `replica`", () => 
       const entityTables = Object.values(provider.entities);
       expect(entityTables.length, id).toBeGreaterThan(0);
       expect(new Set(entityTables).size, `${id}: una tabla por tipo`).toBe(entityTables.length);
-      for (const table of entityTables) expect(manifest.tables, `${id}: ${table}`).toContain(table);
+      // Una tabla del núcleo puede viajar con un ámbito (las propuestas, RF-LIS-36): la escribe el núcleo.
+      for (const table of entityTables.filter((name) => !name.startsWith("core_"))) expect(manifest.tables, `${id}: ${table}`).toContain(table);
       expect(Object.keys(SCHEMAS[id] ?? {}).sort(), `${id}: esquemas`).toEqual(Object.keys(provider.entities).sort());
     }
   });

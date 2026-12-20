@@ -35,7 +35,7 @@ attachments/<id>.<ext> los ficheros, tal como los guarda fogarr (.webp o .pdf)
 ## `core.json`
 
 `household` (objeto) y las colecciones `members`, `modules` (con sus ajustes), `memberModuleAccess`,
-`contacts`, `documents`, `reminders`, `reminderAssignees`, `rotations`, `rotationMembers`, `costs`, `activity` y `attachments`. Cada adjunto lleva su `path`
+`contacts`, `documents`, `reminders`, `reminderAssignees`, `rotations`, `rotationMembers`, `costs`, `listProposals`, `activity` y `attachments`. Cada adjunto lleva su `path`
 en el ZIP y en `references` las entidades a las que está enlazado.
 
 - **Recordatorios:** cada ocurrencia es una fila; las de una misma serie comparten `seriesId` y
@@ -53,6 +53,12 @@ en el ZIP y en `references` las entidades a las que está enlazado.
 - **Costes:** `source…` es la entidad que lo originó y `subject…`, a la que se imputa. Con `status`
   `LINKED`, `providerRefId` es el `id` de su gasto en `expenses.json`, que lleva el mismo origen en
   `originModule`, `originType` y `originId`.
+- **Propuestas a listas:** `source…` es la entidad que la originó; solo salen las de una entidad
+  exportada. Con `status` `ACCEPTED`, `item…` es el elemento creado al aceptarla (en `lists.json`);
+  si ese elemento no sale (está en una lista privada de otra persona), la propuesta sale con
+  `itemModule`, `itemType` e `itemId` vacíos (`null`): una fila así no cumple la restricción de la
+  tabla (aceptada ⇒ con elemento), y un importador futuro debe tratarla como aceptada sin elemento
+  conocido. No lleva su clave interna (`dedupeKey`).
 
 ## `<moduleId>.json`
 

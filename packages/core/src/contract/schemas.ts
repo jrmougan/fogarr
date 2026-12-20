@@ -1,6 +1,7 @@
 import { z } from "zod";
-import { pageQuerySchema } from "./pagination";
+import { pageOf, pageQuerySchema } from "./pagination";
 import { MODULE_IDS } from "../kernel/entity-ref";
+import { LIST_PROPOSAL_QUANTITY_MAX, LIST_PROPOSAL_STATUSES, LIST_PROPOSAL_TEXT_MAX, listProposalSchema } from "../kernel/list-proposals";
 import { API_KEY_EXPIRY_DAYS, API_KEY_NAME_MAX_LENGTH } from "../kernel/api-key-policy";
 import {
   DEVICE_NAME_MAX_LENGTH,
@@ -1039,6 +1040,66 @@ export const costLinkOutputSchema = z.object({
   remaining: z.number().int(),
 });
 export type CostLinkOutput = z.infer<typeof costLinkOutputSchema>;
+
+// ---------------------------------------------------------------------------------------
+// Propuestas a listas (RF-NUC-170 y RF-NUC-171; RF-LIS-36).
+
+// El estado y la forma de una propuesta viven en el kernel para que `domain/` de Listas los use en
+// su réplica sin depender del contrato de rutas.
+export {
+  LIST_PROPOSAL_NOTE_MAX,
+  LIST_PROPOSAL_QUANTITY_MAX,
+  LIST_PROPOSAL_STATUSES,
+  LIST_PROPOSAL_TEXT_MAX,
+  listProposalSchema,
+  type ListProposal,
+  type ListProposalStatus,
+} from "../kernel/list-proposals";
+
+/** Un destino posible al confirmar (RF-LIS-36 CA2): las listas de compra que el miembro ve y en las que puede añadir. */
+export const listProposalTargetSchema = z.object({ listId: z.string(), name: z.string(), isDefault: z.boolean() });
+export type ListProposalTarget = z.infer<typeof listProposalTargetSchema>;
+
+/**
+ * `listProposals.list`: por defecto, las pendientes, de la más reciente a la más antigua. Con
+ * `sourceModule`, `sourceType` y `sourceId` (los tres), solo las de esa entidad: la ficha de origen.
+ */
+export const listProposalListInputSchema = pageQuerySchema.extend({
+  status: z.enum(LIST_PROPOSAL_STATUSES).optional(),
+  sourceModule: z.enum(MODULE_IDS).optional(),
+  sourceType: z.string().min(1).max(64).optional(),
+  sourceId: z.string().min(1).max(64).optional(),
+});
+export type ListProposalListInput = z.infer<typeof listProposalListInputSchema>;
+
+/**
+ * Además de la página, `targets` para rellenar la confirmación (vacío si el miembro no puede
+ * confirmar) y `canDecide`. Sin Listas activo, todo vacío (RF-NUC-170 g).
+ */
+export const listProposalListOutputSchema = pageOf(listProposalSchema).extend({
+  targets: z.array(listProposalTargetSchema),
+  canDecide: z.boolean(),
+});
+export type ListProposalListOutput = z.infer<typeof listProposalListOutputSchema>;
+
+/** `listProposals.accept`: se puede corregir el texto, la cantidad y la lista; sin lista, la predeterminada. */
+export const listProposalAcceptInputSchema = z.object({
+  listId: z.string().min(1).max(64).optional(),
+  text: z.string().min(1).max(LIST_PROPOSAL_TEXT_MAX).optional(),
+  quantity: z.string().max(LIST_PROPOSAL_QUANTITY_MAX).nullable().optional(),
+});
+export type ListProposalAcceptInput = z.infer<typeof listProposalAcceptInputSchema>;
+
+/** La propuesta ya aceptada y la ruta (dentro del hogar, sin `/h/{id}`) del elemento creado. */
+export const listProposalAcceptOutputSchema = z.object({ proposal: listProposalSchema, href: z.string() });
+export type ListProposalAcceptOutput = z.infer<typeof listProposalAcceptOutputSchema>;
+
+/**
+ * `data` del 409 `PROPOSAL_ALREADY_DECIDED`: cómo quedó y si la decidió quien pregunta. Así, un
+ * reintento tras perder la respuesta se reconoce como éxito sin añadir otro elemento.
+ */
+export const listProposalDecidedDataSchema = z.object({ status: openEnum(LIST_PROPOSAL_STATUSES), decidedByYou: z.boolean() });
+export type ListProposalDecidedData = z.infer<typeof listProposalDecidedDataSchema>;
 
 // ---------------------------------------------------------------------------------------
 // Recordatorios (RF-NUC-80 a RF-NUC-87).

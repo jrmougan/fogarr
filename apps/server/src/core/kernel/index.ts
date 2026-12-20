@@ -20,6 +20,7 @@ export type {
   JobDef,
   JobHandler,
   JobRun,
+  ListTargetProvider,
   McpTool,
   McpToolRun,
   ModuleLifecycle,

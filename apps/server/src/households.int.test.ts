@@ -322,6 +322,7 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
   const costsA = { vehicle: createId(), cost: createId() };
   /** Un recordatorio manual REAL y pendiente de Casa A, creado por la API y que se repite. */
   let reminderA = "";
+  const proposalA = createId();
   let contactA = "";
   let documentA = "";
 
@@ -492,6 +493,14 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
       })
       .execute();
 
+    // Una propuesta pendiente de Casa A (RF-NUC-171): las rutas de propuestas se recorren con ella.
+    await seedReplicated([casaA], (trx) =>
+      trx
+        .insertInto("core_list_proposal")
+        .values({ id: proposalA, householdId: casaA, sourceModule: "pets", sourceType: "supply", sourceId: "supply-a", text: "Pienso de Casa A", dedupeKey: "pets.supply.a" })
+        .execute(),
+    );
+
     // Una exportación de Ana ya generada: la descarga se recorre con un ZIP de verdad.
     const exported = await ana.send("POST", H(casaA, "/exports"), {});
     expect(exported.status, exported.text).toBe(202);
@@ -518,6 +527,7 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
         .replace("{attachmentId}", attachmentA)
         .replace("{notificationId}", notificationA)
         .replace("{reminderId}", reminderA)
+        .replace("{proposalId}", proposalA)
         .replace("{expenseId}", expensesA.expense)
         .replace("{categoryId}", expensesA.category)
         .replace("{tagId}", expensesA.tag)
@@ -562,6 +572,8 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
       "core.reminders.update": { title: "Intruso", dueDate: "2099-06-01" },
       "core.reminders.remove": {},
       "core.reminders.complete": {},
+      "core.listProposals.accept": { text: "Intruso" },
+      "core.listProposals.dismiss": {},
       "core.reminders.skip": {},
       "core.reminders.snooze": { until: "2099-04-01" },
       // Agenda y archivador: lo que un miembro de Casa A vería aceptado.
@@ -709,6 +721,8 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
           expect(foreign.text, label).not.toContain(expensesA.series);
           expect(foreign.text, label).not.toContain("Cerradura");
           expect(foreign.text, label).not.toContain(reminderA);
+          expect(foreign.text, label).not.toContain(proposalA);
+          expect(foreign.text, label).not.toContain("Pienso de Casa A");
         }
       });
       // La subida, además, con un fichero real y válido: tampoco entra ni deja nada.

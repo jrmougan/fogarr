@@ -452,6 +452,22 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   «Origen». Faltan: los componentes de la aplicación, la pantalla con el total y «Pasar a Gastos»
   en bloque por entidad (existen la ruta y `useLinkCosts`), la interfaz de `costCategoryMap` y
   enlazar un gasto ya creado (VE-2, decisión abierta).
+- **Propuestas a listas** (`@/core/list-proposals`, API revisión 34, migración `core/0019`;
+  `docs/cambios/2026-12-20-propuestas-a-listas.md`; RF-NUC-170, 171 y RF-LIS-36): un módulo llama a
+  `propose` (con `accept` si una persona pulsa «Añadir a la lista»), `proposeFrom` (trabajos) o
+  `withdraw`, DENTRO de su transacción; sin Listas activo, `{ available: false }`. Listas aporta
+  `providers.listTarget` (`modules/lists/server/list-target.ts`): destinos (compra, sin archivar,
+  visibles) y `addItem`, que añade con las reglas de cualquier alta dentro de la transacción del
+  núcleo. Aceptar bloquea la propuesta (`FOR UPDATE`): dos confirmaciones añaden UN elemento y la
+  otra recibe 409 `PROPOSAL_ALREADY_DECIDED` con `data.decidedByYou` (el cliente toma su propio
+  reintento por bueno; aceptar no va por la cola ni guarda `Idempotency-Key`). La cantidad libre
+  («2 sacos») se separa en cantidad y unidad o va a la nota (`splitProposedQuantity`). Las
+  pendientes se replican como `listProposal` del ámbito `lists` y salen en `core.json`. Web: franja
+  «N propuestas» y diálogo en el índice y el detalle de Listas. Pruebas con una fuente de mentira
+  (`@/core/testing/list-proposer`, `pets.supply`): NINGÚN módulo propone todavía. Faltan: la
+  aplicación (franja, confirmación y réplica local; los *hooks* existen), la ficha de origen de
+  cada módulo y avisar al módulo cuando se marca el elemento. Sus decisiones conservadoras están
+  confirmadas (2026-12-21) en la propuesta.
 - **Trabajos** (`@/core/jobs`, pg-boss; `docs/decisiones/0009-trabajos-y-copias.md`):
   existen `defineJob`, cron (zona horaria del proceso, `TZ`), reintentos, colas exclusivas
   y parada con plazo. pg-boss usa el `Pool` del proceso y su esquema `pgboss`, que instala
@@ -621,8 +637,8 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   componentes y PDF, RF-NUC-173), la búsqueda global y que los módulos los usen. Sus decisiones
   conservadoras están confirmadas en la propuesta.
 - **Servicios del núcleo decididos el 2026-12-20 y SIN implementar** (solo especificación, fase
-  6a): propuestas a listas por el puerto `listTarget`
-  (RF-NUC-170 y 171). Un módulo no crea sus propios contactos, documentos ni turnos:
+  6a): ninguno; las propuestas a listas ya existen (apartado «Propuestas a listas»). Un
+  módulo no crea sus propios contactos, documentos ni turnos:
   `pets_contact`, `pets_document`, `vehicles_document` y `maintenance_provider` desaparecen de
   la especificación (ninguna migración las creó: `0001_init.sql` solo las nombra en un
   comentario). También decididos y sin construir: el aviso de códigos
@@ -727,7 +743,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   decisiones de sus propuestas están confirmadas, salvo dos que siguen abiertas
   (`docs/spec/99-preguntas-abiertas.md`): cámara del sistema o propia, y qué enseña el widget
   de Listas.
-- Trazabilidad: `pnpm spec:check` da 167 de 447 (88 del núcleo, cuyos 59 requisitos MVP
+- Trazabilidad: `pnpm spec:check` da 177 de 447, con las propuestas a listas (RF-NUC-170 y 171, RF-LIS-36) (97 del núcleo, cuyos 59 requisitos MVP
   tienen ya alguna prueba; los 53 MVP de Gastos y los 18 MVP de Listas, migración desde
   killbill incluida, 2 v1 de Listas en la aplicación, RF-LIS-17 y 18, en parte, y 2 v1 de
   Gastos: RF-GAS-57 y, en parte, RF-GAS-75 en la aplicación, sin «Editar» en «Pendientes»).

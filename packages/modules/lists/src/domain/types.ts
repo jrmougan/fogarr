@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { listProposalSchema } from "@fogarr/core/kernel";
 import { openEnum } from "@fogarr/core/lib/open-enum";
 
 // Esquemas de entrada y salida del módulo «Listas» (docs/spec/03-listas.md, apartados 4 y
@@ -209,5 +210,9 @@ export const itemAssignedEventSchema = z.object({ listId: z.string(), itemId: z.
 export const syncListSchema = listSchema.omit({ itemCount: true, checkedCount: true, myPendingCount: true, pendingAssigneeIds: true });
 export type SyncList = z.infer<typeof syncListSchema>;
 
-export const LISTS_SYNC_SCHEMAS = { list: syncListSchema, listItem: listItemSchema } as const;
+/**
+ * Esquema de `data` de cada tipo que replica Listas. `listProposal` es una propuesta PENDIENTE de
+ * otro módulo (RF-LIS-36): la tabla es del núcleo, pero viaja con Listas.
+ */
+export const LISTS_SYNC_SCHEMAS = { list: syncListSchema, listItem: listItemSchema, listProposal: listProposalSchema } as const;
 export type ListsSyncEntityType = keyof typeof LISTS_SYNC_SCHEMAS;

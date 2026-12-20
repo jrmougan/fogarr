@@ -1,3 +1,4 @@
+import type { ListProposal } from "@fogarr/core/kernel";
 import { cleanText } from "@fogarr/core/lib/text";
 import { z } from "zod";
 import { autoAssignAisle, normalizeAisle } from "./aisles";
@@ -35,7 +36,7 @@ import {
 // ---------------------------------------------------------------------------------------
 // Filas replicadas
 
-export type ListsChange = { entityType: "list"; data: SyncList } | { entityType: "listItem"; data: ListItem };
+export type ListsChange = { entityType: "list"; data: SyncList } | { entityType: "listItem"; data: ListItem } | { entityType: "listProposal"; data: ListProposal };
 
 /**
  * Una entidad de `GET …/sync`, validada. Los campos que esta versión no conoce se descartan y los
@@ -61,7 +62,8 @@ export function listsReplicaFrom(rows: Iterable<{ entityType: string; data: unkn
   for (const row of rows) {
     const change = parseListsChange(row.entityType, row.data);
     if (change?.entityType === "list") lists.push(change.data);
-    else if (change) items.push(change.data);
+    else if (change?.entityType === "listItem") items.push(change.data);
+    // Las propuestas pendientes (RF-LIS-36) llegan con Listas, pero no cambian ninguna lista.
   }
   return { lists, items };
 }

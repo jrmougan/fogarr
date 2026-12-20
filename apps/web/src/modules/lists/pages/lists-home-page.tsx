@@ -8,6 +8,7 @@ import { can, type HouseholdView } from "@/core/household";
 import { Button, Card, Icon } from "@/ui";
 import { cn } from "@/ui/cn";
 import { ListForm } from "../components/list-form";
+import { ProposalsStrip } from "../components/proposals-strip";
 import { canWriteHousehold } from "../components/read-only";
 
 const chipClass = "min-h-11 rounded-full border px-4 text-sm font-medium";
@@ -116,6 +117,8 @@ export function ListsHomePage({ household }: { household: HouseholdView }) {
           />
         </Card>
       ) : null}
+
+      <ProposalsStrip household={household} {...(canCreate ? { onCreateList: () => setCreating(true) } : {})} />
 
       {presentTypes.length > 1 ? (
         <fieldset className="flex flex-wrap gap-2" aria-label={t("lists.index.filterLabel")}>

@@ -17,6 +17,7 @@ import { configureEntities, resolveEntities } from "@/core/entities";
 import { configureEvents, eventJobs, eventsDispatchJob, moduleEvents, stopEventDispatch, subscribersOf } from "@/core/events";
 import { loadHouseholdContext } from "@/core/households";
 import { configureExports, exportRunJob, ExportStorage } from "@/core/export";
+import { configureListProposals } from "@/core/list-proposals";
 import { createApiHandler, createHealthHandler, createHttpPieces, type ModuleRouters } from "@/core/http";
 import { createTranslatorFactory, loadMessages, lookupMessage } from "@/core/i18n";
 import { configureHouseholdJobs, createJobRunner, type JobRunner } from "@/core/jobs";
@@ -127,6 +128,12 @@ export async function bootstrap(registry: ModuleRegistry, env: Env): Promise<Boo
     descriptors: registry.descriptors,
     resolver: (moduleId, entityType) => registry.get(moduleId)?.resolvers[entityType],
     provider: costsManifest?.providers?.costs ? { moduleId: costsManifest.descriptor.id, load: costsManifest.providers.costs } : null,
+    disabledModules: config.disabledModules,
+  });
+  // Propuestas a listas: el único destino es el módulo que declare `providers.listTarget` (Listas).
+  const listTargetManifest = registry.manifests.find((manifest) => manifest.providers?.listTarget);
+  configureListProposals({
+    provider: listTargetManifest?.providers?.listTarget ? { moduleId: listTargetManifest.descriptor.id, load: listTargetManifest.providers.listTarget } : null,
     disabledModules: config.disabledModules,
   });
   // Agenda: los módulos que enlazan contactos dicen dónde los usan (RF-NUC-166).

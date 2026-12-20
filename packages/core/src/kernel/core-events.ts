@@ -46,6 +46,8 @@ const document = z.strictObject({
   subject: entityRef.nullable(),
 });
 const exported = z.strictObject({ exportId: id });
+// Propuestas a listas (RF-NUC-170 y RF-NUC-171): nunca el texto propuesto.
+const proposal = z.strictObject({ proposalId: id, source: entityRef, itemRef: entityRef.optional() });
 
 export const CORE_EVENT_SCHEMAS = {
   "core.household.created": z.strictObject({ householdId: id, type: z.enum(HOUSEHOLD_TYPES) }),
@@ -83,6 +85,9 @@ export const CORE_EVENT_SCHEMAS = {
   "core.document.updated": document,
   "core.document.deleted": document,
   "core.export.completed": exported,
+  "core.listProposal.created": proposal,
+  "core.listProposal.accepted": proposal,
+  "core.listProposal.dismissed": proposal,
 } as const;
 
 export type CoreEventName = keyof typeof CORE_EVENT_SCHEMAS;
@@ -99,6 +104,9 @@ const NOT_AUDITED: readonly CoreEventName[] = [
   "core.cost.removed",
   "core.cost.detached",
   "core.export.completed",
+  "core.listProposal.created",
+  "core.listProposal.accepted",
+  "core.listProposal.dismissed",
   "core.contact.updated",
   "core.document.updated",
 ];
