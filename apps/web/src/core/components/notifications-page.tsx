@@ -13,7 +13,7 @@ function NotificationItem({ item, onRead, busy }: { item: Notification; onRead(i
   const router = useRouter();
   const unread = item.readAt === null;
 
-  // El destino es una ruta de la propia web (`/h/{id}/…`) que compone el servidor: se abre
+  // El destino es una ruta de la propia web (`/h/{id}/…` o `/account/…`) que compone el servidor: se abre
   // sin recargar la página y, de paso, la notificación queda leída.
   function open(event: MouseEvent<HTMLAnchorElement>): void {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0 || !item.path) return;

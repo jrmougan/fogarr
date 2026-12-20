@@ -3,6 +3,7 @@ import { MODULE_IDS, NotFoundError, isModuleId, type EntityRef, type ModuleDescr
 import { createId } from "@fogarr/core/lib/ids";
 import { instantFromDb, jsonb, keysetPage, toPage, type TenantDb } from "@/core/db";
 import { getRootDb } from "@/core/db/root";
+import { readableDocumentIds } from "@/core/document-access";
 import type { HouseholdContext } from "@/core/kernel";
 import { requirePermission } from "@/core/permissions";
 import { isPushActive, kickPushDelivery } from "./push/state";
@@ -102,6 +103,9 @@ const MAX_DEDUPE_KEY = 200;
 
 /** Propietario de un tipo de aviso: su primer segmento (`expenses.settlement.requested` → `expenses`). */
 export const ownerOf = (type: string) => type.slice(0, type.indexOf("."));
+
+/** Avisos de la seguridad de la cuenta (`core.account.…`): su texto solo se lee en la bandeja. */
+export const isAccountNotice = (type: string) => type.startsWith("core.account.");
 
 /** Módulos de los que depende ver un aviso: el propietario del tipo y el de la entidad. */
 export function modulesOf(type: string, refModule: string | null | undefined): ModuleId[] {
@@ -263,10 +267,13 @@ export interface ReadNotificationsOptions {
 const COLUMNS = ["id", "type", "titleKey", "bodyKey", "params", "refModule", "refType", "refId", "readAt", "createdAt"] as const;
 
 /** Destino de los avisos del núcleo, relativo a `/h/{householdId}`. */
-const CORE_PATHS: Record<string, string> = { member: "/settings/members", household: "/settings", reminder: "/reminders", export: "/settings/export" };
+const CORE_PATHS: Record<string, string> = { member: "/settings/members", household: "/settings", reminder: "/reminders", export: "/settings/export", document: "/documents", contact: "/contacts" };
+/** Destino de los avisos de la CUENTA (`ref.entityType = "account"`), por `ref.entityId`: no son de ningún hogar. */
+const ACCOUNT_PATHS: Record<string, string> = { security: "/account/security" };
 
 export function pathOf(householdId: string, ref: EntityRef | null): string | null {
   if (!ref) return null;
+  if (ref.moduleId === "core" && ref.entityType === "account") return ACCOUNT_PATHS[ref.entityId] ?? null;
   const relative =
     ref.moduleId === "core"
       ? CORE_PATHS[ref.entityType]
@@ -274,7 +281,11 @@ export function pathOf(householdId: string, ref: EntityRef | null): string | nul
           .find((descriptor) => descriptor.id === ref.moduleId)
           ?.entities.find((entity) => entity.type === ref.entityType)
           ?.href(ref.entityId);
-  return relative === undefined ? null : `/h/${householdId}${relative}`;
+  if (relative === undefined) return null;
+  // Un documento o un contacto se abren por su id (RF-NUC-75, RF-NUC-165).
+  if (ref.moduleId === "core" && ref.entityType === "document") return `/h/${householdId}/documents?open=${encodeURIComponent(ref.entityId)}`;
+  if (ref.moduleId === "core" && ref.entityType === "contact") return `/h/${householdId}/contacts/${encodeURIComponent(ref.entityId)}`;
+  return `/h/${householdId}${relative}`;
 }
 
 /** Módulos cuyos avisos no ve este miembro: inactivos en el hogar o con acceso `NONE`. */
@@ -286,7 +297,11 @@ function mine(ctx: HouseholdContext, db: TenantDb = ctx.db) {
   for (const hidden of hiddenModulesOf(ctx)) {
     query = query.where("type", "not like", `${hidden}.%`).where((eb) => eb.or([eb("refModule", "is", null), eb("refModule", "<>", hidden)]));
   }
-  return query;
+  // El aviso de un documento solo lo ve quien HOY puede leerlo (RF-NUC-75 d): perder el permiso
+  // también lo quita de la bandeja.
+  return query.where((eb) =>
+    eb.or([eb("refModule", "is", null), eb("refModule", "<>", "core"), eb("refType", "<>", "document"), eb("refId", "in", readableDocumentIds(db, ctx))]),
+  );
 }
 
 export interface NotificationRow {

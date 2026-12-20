@@ -12,6 +12,15 @@ sección **Migración**.
 
 ### Añadido
 
+- Agenda de contactos del hogar («Más» → «Contactos»): el veterinario, el taller o el fontanero,
+  con sus teléfonos, correo, web y horario, para todo el hogar; se buscan sin preocuparse de
+  tildes, se filtran por tipo y se archivan. La ficha dice dónde se usa cada contacto, y borrarlo
+  deja vacías esas referencias sin romper nada. Los asistentes de IA pueden buscarlos
+  (`core_find_contact`). Requiere la API revisión 32.
+- Archivador de documentos del hogar («Más» → «Documentos»): contratos, pólizas, escrituras o
+  el DNI, con sus ficheros (fotos o PDF), número, emisor y fechas; con fecha de caducidad avisa
+  30 y 7 días antes, solo a quien puede ver el documento. Reúne también las facturas y documentos
+  de las fichas de los módulos. Requiere la API revisión 32.
 - El servidor ya sabe decir qué ha cambiado en las listas de un hogar desde la última vez
   (`GET …/sync`), para que la aplicación guarde una copia completa y las abra todas sin conexión.
   Quien deja de ver una lista la pierde también en su copia, y de una lista privada ajena no llega
@@ -36,6 +45,8 @@ sección **Migración**.
 - Verificación en dos pasos (opcional) con una aplicación de autenticación: se activa en
   «Cuenta → Seguridad», con diez códigos de recuperación de un solo uso. Si alguien pierde las
   dos cosas, `fogarr user disable-2fa <correo>` la quita desde el servidor.
+- Si al iniciar sesión en tu cuenta se acumulan códigos de verificación incorrectos (10 en 30
+  días), fogarr te avisa en la bandeja de tu hogar personal y te recomienda cambiar la contraseña.
 - Inicio de sesión con un proveedor OpenID Connect (opcional): `FOGARR_OIDC_ISSUER`,
   `FOGARR_OIDC_CLIENT_ID`, `FOGARR_OIDC_CLIENT_SECRET` y `FOGARR_OIDC_AUTO_REGISTER`. Sin ellas
   nada cambia. Requiere un servidor con la API revisión 28.

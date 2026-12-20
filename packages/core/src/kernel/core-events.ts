@@ -36,6 +36,15 @@ const cost = z.strictObject({
 });
 const invite = z.strictObject({ inviteId: id, kind: z.enum(["MEMBER", "GUEST"]), role: z.enum(MEMBER_ROLES) });
 const moduleRef = z.strictObject({ moduleId: z.enum(MODULE_IDS) });
+// Sin nombres, teléfonos, correos ni direcciones: solo el identificador (RF-NUC-165 g).
+const contact = z.strictObject({ contactId: id });
+// Lo que hace falta para decidir quién ve la entrada aunque el documento ya no exista
+// (apartado 7 de la especificación): su entidad de origen y su tipo. Nunca el título.
+const document = z.strictObject({
+  documentId: id,
+  kind: z.string().min(1).max(80),
+  subject: entityRef.nullable(),
+});
 const exported = z.strictObject({ exportId: id });
 
 export const CORE_EVENT_SCHEMAS = {
@@ -67,6 +76,12 @@ export const CORE_EVENT_SCHEMAS = {
   "core.cost.removed": cost,
   "core.cost.detached": cost,
   "core.export.requested": exported,
+  "core.contact.created": contact,
+  "core.contact.updated": contact,
+  "core.contact.deleted": contact,
+  "core.document.created": document,
+  "core.document.updated": document,
+  "core.document.deleted": document,
   "core.export.completed": exported,
 } as const;
 
@@ -84,6 +99,8 @@ const NOT_AUDITED: readonly CoreEventName[] = [
   "core.cost.removed",
   "core.cost.detached",
   "core.export.completed",
+  "core.contact.updated",
+  "core.document.updated",
 ];
 
 /** Los eventos del núcleo con la misma forma que los de un descriptor de módulo. */

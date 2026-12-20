@@ -287,7 +287,11 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
         .execute(),
       assignees: await db.selectFrom("core_reminder_assignee").select(["reminderId", "memberId"]).where("householdId", "=", householdId).orderBy("reminderId").orderBy("memberId").execute(),
     };
-    return JSON.stringify({ household: await householdRow(householdId), members, modules: await moduleRows(householdId), invites, attachments, links, exports, expenses, lists, costs, reminders });
+    const directory = {
+      contacts: await db.selectFrom("core_contact").select(["id", "name", "phone", "archivedAt", "updatedAt"]).where("householdId", "=", householdId).orderBy("id").execute(),
+      documents: await db.selectFrom("core_document").select(["id", "title", "issuerContactId", "expiresOn", "archivedAt", "updatedAt"]).where("householdId", "=", householdId).orderBy("id").execute(),
+    };
+    return JSON.stringify({ household: await householdRow(householdId), members, modules: await moduleRows(householdId), invites, attachments, links, exports, expenses, lists, costs, reminders, directory });
   }
 
   // Ana: administradora de la instancia y OWNER de «Casa A». Berta: OWNER de «Casa B».
@@ -318,6 +322,8 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
   const costsA = { vehicle: createId(), cost: createId() };
   /** Un recordatorio manual REAL y pendiente de Casa A, creado por la API y que se repite. */
   let reminderA = "";
+  let contactA = "";
+  let documentA = "";
 
   beforeAll(async () => {
     database = await useFreshDatabase("fogarr_households");
@@ -464,6 +470,14 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
     expect(reminder.status, reminder.text).toBe(201);
     reminderA = String(reminder.json?.["id"]);
 
+    // Un contacto y un documento de Casa A (con caducidad: su recordatorio también está en la foto).
+    const contact = await ana.send("POST", H(casaA, "/contacts"), { name: "Fontanería de Casa A", kinds: ["plumber"], phone: "600000000" });
+    expect(contact.status, contact.text).toBe(201);
+    contactA = String(contact.json?.["id"]);
+    const document = await ana.send("POST", H(casaA, "/documents"), { title: "Contrato de Casa A", kind: "contract", issuerContactId: contactA, expiresOn: "2099-01-01" });
+    expect(document.status, document.text).toBe(201);
+    documentA = String(document.json?.["id"]);
+
     // Una notificación de Ana en Casa A, para que las rutas de la bandeja apunten a algo real.
     await integrationDb()
       .insertInto("core_notification")
@@ -513,6 +527,8 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
         .replace("{listId}", listsA.list)
         .replace("{itemId}", listsA.item)
         .replace("{exportId}", exportA)
+        .replace("{contactId}", contactA)
+        .replace("{documentId}", documentA)
         .replace(/\{[A-Za-z]+\}/g, "x") + (queries[procedure.name]?.() ?? "");
 
     /** Parámetros de consulta VÁLIDOS de las lecturas que los exigen (apuntan a datos reales de Casa A). */
@@ -548,6 +564,15 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
       "core.reminders.complete": {},
       "core.reminders.skip": {},
       "core.reminders.snooze": { until: "2099-04-01" },
+      // Agenda y archivador: lo que un miembro de Casa A vería aceptado.
+      "core.contacts.create": { name: "Intruso", kinds: ["other"] },
+      "core.contacts.update": { name: "Intruso", archived: true },
+      "core.contacts.remove": {},
+      get "core.documents.create"() {
+        return { title: "Intruso", kind: "other", issuerContactId: contactA };
+      },
+      "core.documents.update": { title: "Intruso", expiresOn: null },
+      "core.documents.remove": {},
       // Perezoso: los identificadores de los miembros no existen hasta `beforeAll`.
       get "core.entities.resolve"() {
         return { refs: [{ moduleId: "core", entityType: "member", entityId: members.carlos }] };

@@ -10,10 +10,12 @@ import {
   type ReminderNotice,
 } from "@fogarr/core/kernel";
 import { addToPlainDate, startOfDayUtc, toPlainDate, todayIn } from "@fogarr/core/lib/dates";
+import { documentReadersFrom, documentsOfActiveModules } from "@/core/document-access";
 import { emitFrom } from "@/core/events";
 import { defineJob, forEachCoreHousehold, type HouseholdJobScope } from "@/core/jobs";
 import { logger } from "@/core/kernel";
 import { notifyFrom } from "@/core/notifications";
+import { remindersConfig } from "./config";
 import { advanceRoutines, wallClock } from "./routines";
 import { activeReminderModules, baseQuery, dueOf, lockReminder, lockSeries, refOf, titleParam, type ReminderRecord } from "./store";
 
@@ -53,13 +55,18 @@ async function notifyReminder(scope: HouseholdJobScope, reminderId: string): Pro
     const notice = pendingReminderNotice(noticeInput(record), timezone, scope.now);
     if (!notice) return false;
     await tx.updateTable("core_reminder").set({ noticedUntil: scope.now, updatedAt: scope.now }).where("id", "=", record.id).execute();
+    // La caducidad de un documento, solo a quien puede leerlo ahora (RF-NUC-75 d).
+    const readers =
+      record.ref?.moduleId === "core" && record.ref.entityType === "document"
+        ? await documentReadersFrom(tx, record.ref.entityId, { disabledModules: remindersConfig().disabledModules })
+        : null;
     // Con asignados, solo ellos; sin asignados, todos. `notifyFrom` descarta a quien no tiene
     // cuenta, causó baja o no tiene acceso al módulo (RF-NUC-82).
-    await notifyFrom(
+    if (readers === null || readers.length > 0) await notifyFrom(
       { householdId: scope.householdId, db: tx, actorMemberId: null, now: scope.now },
       {
         type: "core.reminder.due",
-        recipients: record.assigneeMemberIds.length > 0 ? record.assigneeMemberIds : "all",
+        recipients: readers ?? (record.assigneeMemberIds.length > 0 ? record.assigneeMemberIds : "all"),
         titleKey: "core.notifications.reminderDue.title",
         bodyKey: bodyKeyOf(due, notice, timezone),
         params: { title: titleParam(record), due: wallClock(due, timezone) },
@@ -92,7 +99,14 @@ async function scanHousehold(scope: HouseholdJobScope): Promise<number> {
   const rows = await baseQuery(scope.db)
     .where("status", "=", "PENDING")
     .where("noticedUntil", "<", scope.now)
-    .where((eb) => eb.or([eb("refModule", "is", null), ...(active.length > 0 ? [eb("refModule", "in", active)] : [])]))
+    .where((eb) =>
+      eb.or([
+        eb("refModule", "is", null),
+        ...(active.length > 0 ? [eb("refModule", "in", active)] : []),
+        // La caducidad de un documento: general o de un módulo activo (RF-NUC-167 f).
+        eb.and([eb("refModule", "=", "core"), eb("refType", "=", "document"), eb("refId", "in", documentsOfActiveModules(scope.db, active))]),
+      ]),
+    )
     .where((eb) =>
       eb.or([
         eb.and([eb("dueDate", ">=", from), eb("dueDate", "<=", to)]),

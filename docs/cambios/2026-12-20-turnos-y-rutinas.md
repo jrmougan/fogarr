@@ -24,7 +24,7 @@ recordatorios del núcleo (`2026-12-20-recordatorios.md`), que dejó previsto `r
 - `@/core/rotations` y puerto de recordatorios: opciones nuevas, `cancelByKey`, `reopen`,
   `completeFrom`, `skipFrom`, `origin` en los eventos y `core.reminder.unconfirmed`.
 - `core.reminders.scan`: salto de rutinas, tomas sin confirmar (un aviso por toma) y reactivación.
-- API revisión 32, sin rutas nuevas. Web: formulario, filas, lista y «Próximamente».
+- API revisión 33, sin rutas nuevas. Web: formulario, filas, lista y «Próximamente».
 - Proveedor de mentira en las pruebas: `vehicles.vehicle` (`remindable`); ningún módulo nuevo.
 
 ## Diseño

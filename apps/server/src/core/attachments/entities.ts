@@ -1,4 +1,5 @@
 import { isModuleId, ValidationError, type EntityRef } from "@fogarr/core/kernel";
+import { canReadModuleEntity } from "@/core/document-access";
 import type { HouseholdContext } from "@/core/kernel";
 import { attachmentsConfig } from "./config";
 
@@ -8,9 +9,10 @@ import { attachmentsConfig } from "./config";
  *
  *  - `user`: el avatar con imagen del perfil, en el hogar personal del usuario (RF-NUC-12).
  *  - `member`: la ficha de un miembro del hogar.
- *  - `household`: los documentos generales del hogar (RF-NUC-76, v1).
+ *  - `household`: ficheros del hogar sin más datos.
+ *  - `document`: los ficheros de un documento del archivador, con rol `document` (RF-NUC-76 b).
  */
-export const CORE_ATTACHABLE_ENTITIES = ["user", "member", "household"] as const;
+export const CORE_ATTACHABLE_ENTITIES = ["user", "member", "household", "document"] as const;
 
 function notAttachable(reason: "NOT_ATTACHABLE" | "ENTITY_NOT_FOUND"): ValidationError {
   return new ValidationError("La entidad no admite adjuntos o no es de este hogar", { field: "ref", reason });
@@ -20,6 +22,8 @@ async function coreEntityExists(ctx: HouseholdContext, ref: EntityRef): Promise<
   switch (ref.entityType) {
     case "household":
       return ref.entityId === ctx.householdId;
+    case "document":
+      return (await ctx.db.selectFrom("core_document").select("id").where("id", "=", ref.entityId).executeTakeFirst()) !== undefined;
     case "member":
       return (await ctx.db.selectFrom("core_member").select("id").where("id", "=", ref.entityId).executeTakeFirst()) !== undefined;
     case "user":
@@ -53,8 +57,9 @@ export async function assertAttachable(ctx: HouseholdContext, ref: EntityRef): P
   if (!isModuleId(ref.moduleId)) throw notAttachable("NOT_ATTACHABLE");
   const entity = descriptors.find((descriptor) => descriptor.id === ref.moduleId)?.entities.find((candidate) => candidate.type === ref.entityType);
   if (!entity?.attachable) throw notAttachable("NOT_ATTACHABLE");
-  // Con el módulo inactivo (o sin acceso a él) sus entidades no existen para este miembro.
-  if (!ctx.canAccessModule(ref.moduleId)) throw notAttachable("ENTITY_NOT_FOUND");
+  // Con el módulo inactivo (o sin acceso a él, o sin el `readPermission` de la entidad) sus
+  // entidades no existen para este miembro.
+  if (!canReadModuleEntity(ctx, ref.moduleId, ref.entityType)) throw notAttachable("ENTITY_NOT_FOUND");
   const load = resolver(ref.moduleId, ref.entityType);
   if (!load) throw notAttachable("NOT_ATTACHABLE");
   const resolved = await (await load())(ctx, [ref.entityId]);
@@ -62,11 +67,16 @@ export async function assertAttachable(ctx: HouseholdContext, ref: EntityRef): P
 }
 
 /**
- * ¿Ve este miembro lo que cuelga de una entidad de ese propietario? Lo del núcleo, siempre
- * (ya es miembro del hogar); lo de un módulo, solo con el módulo activo y accesible
- * (RF-NUC-36, RF-NUC-71).
+ * ¿Ve este miembro lo que cuelga de esta entidad, sin contar los documentos? Lo del núcleo,
+ * siempre (ya es miembro del hogar); lo de un módulo, con el módulo activo y accesible y, si la
+ * entidad declara `readPermission`, con ese permiso (RF-NUC-36, RF-NUC-71, RF-NUC-76 c). Un
+ * documento (`core`/`document`) exige además poder leerlo: lo resuelve `attachments.service.ts`,
+ * que necesita consultarlo.
  */
-export function canSeeEntitiesOf(ctx: HouseholdContext, refModule: string): boolean {
+export function canSeeEntity(ctx: HouseholdContext, refModule: string, refType: string): boolean {
   if (refModule === "core") return true;
-  return isModuleId(refModule) && ctx.canAccessModule(refModule);
+  return canReadModuleEntity(ctx, refModule, refType);
 }
+
+/** ¿Es un documento del archivador? Sus ficheros siguen la regla de lectura del documento. */
+export const isDocumentRef = (refModule: string, refType: string) => refModule === "core" && refType === "document";

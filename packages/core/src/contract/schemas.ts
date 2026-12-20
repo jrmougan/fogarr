@@ -1059,7 +1059,7 @@ export const reminderRecurrenceSchema = z.object({
   /**
    * Solo con `unit: "WEEK"`: días marcados, 1 = lunes … 7 = domingo, sin repetir (RF-NUC-169 a).
    * Vacíos, repetidos, fuera de rango o con otra unidad los rechaza el servicio con 422.
-   * @since 32
+   * @since 33
    */
   weekdays: z.array(z.number().int()).max(7).nullish(),
 });
@@ -1131,7 +1131,7 @@ export const reminderSchema = z.object({
   completedAt: z.string().nullable(),
   completedByMemberId: z.string().nullable(),
   completedOn: z.string().nullable(),
-  /** Turno (RF-NUC-168); con él, `assigneeMemberIds` es a quien le toca. @since 32 */
+  /** Turno (RF-NUC-168); con él, `assigneeMemberIds` es a quien le toca. @since 33 */
   rotation: reminderRotationSchema.nullable().optional(),
   /** Si nadie lo marca: `KEEP` (queda vencido), `SKIP` (se omite solo) o `CONFIRM` (queda sin confirmar). */
   missedPolicy: openEnum(REMINDER_MISSED_POLICIES).optional(),

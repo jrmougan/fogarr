@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { OwnerId } from "../kernel/entity-ref";
+import type { AttachmentRole } from "../lib/attachments";
 import { useCoreApi } from "./use-api-slice";
 
 /** Entidad a la que se enlazan adjuntos (`refModule`, `refType`, `refId` de `attachments.list`). */
@@ -24,10 +25,11 @@ export function useUploadAttachment() {
   return useMutation(api.attachments.upload.mutationOptions());
 }
 
-/** Adjuntos enlazados a una entidad (`contract.core.attachments.list`). */
-export function useAttachments(householdId: string, ref: AttachmentEntityRef) {
+/** Adjuntos enlazados a una entidad (`contract.core.attachments.list`); con `role`, solo los de ese papel. */
+export function useAttachments(householdId: string, ref: AttachmentEntityRef, options: { role?: AttachmentRole | undefined } = {}) {
   const api = useCoreApi();
-  return useQuery(api.attachments.list.queryOptions({ input: { householdId, ...ref } }));
+  const { refModule, refType, refId } = ref;
+  return useQuery(api.attachments.list.queryOptions({ input: { householdId, refModule, refType, refId, ...(options.role ? { role: options.role } : {}) } }));
 }
 
 /** Borra un adjunto (`contract.core.attachments.remove`): deja de servirse de inmediato. */
