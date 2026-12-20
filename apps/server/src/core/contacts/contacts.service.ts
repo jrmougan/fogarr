@@ -315,7 +315,9 @@ export async function getContacts(ctx: HouseholdContext, ids: readonly string[])
 
 /** Para los módulos, antes de guardar un `<papel>ContactId`: 404 si no es de este hogar. */
 export async function assertContact(ctx: HouseholdContext, contactId: string): Promise<void> {
-  const row = await ctx.db.selectFrom("core_contact").select("id").where("id", "=", contactId).executeTakeFirst();
+  // `FOR KEY SHARE`: dentro de la transacción del módulo, un borrado simultáneo espera a que su
+  // escritura confirme y después vacía la referencia (RF-NUC-166 e). Nunca queda una rota.
+  const row = await ctx.db.selectFrom("core_contact").select("id").where("id", "=", contactId).forKeyShare().executeTakeFirst();
   if (!row) throw notFound();
 }
 

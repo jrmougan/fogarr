@@ -56,3 +56,23 @@ módulo nuevo empieza antes. Criterio de producto: «el Odoo de los hogares», s
    desenlaza y, si no le queda ningún enlace, lo recoge la purga a las 24 h (RF-NUC-74).
 7. **La valoración y «favorito» son del hogar**, no de cada miembro.
 8. **Archivar un contacto en uso** no pide confirmación; borrarlo sí, con el número de usos.
+9. **El recordatorio de caducidad no deja el título del documento en la actividad** al
+   completarlo u omitirlo: se anota como «caducidad de un documento».
+10. **Las entradas de `<AttachmentGallery>`** se llaman `entity` y `attachmentRole` (no `ref` ni
+   `role`, reservadas en React y en ARIA); la aplicación debe usar los mismos nombres.
+
+## Tareas
+
+- [x] Esquema, contrato, catálogos y descriptor.
+- [x] `@/core/contacts`, puerto `contactUsage` y `core_find_contact`.
+- [x] `@/core/documents`, `@/core/document-access`, caducidad y acceso a adjuntos, recordatorios, bandeja y actividad.
+- [x] Exportación (`core.json`).
+- [x] *Hooks* y web: contactos, archivador, `<ContactPicker>`, `<DocumentList>`, `<AttachmentGallery>`.
+- [ ] Aplicación (la hace el mantenedor).
+
+## Verificación
+
+- Pruebas de integración que citan cada RF: permisos por rol y por módulo, tipos con permiso,
+  `readPermission`, módulo desactivado, 404 entre hogares, hogar archivado, ediciones
+  simultáneas, borrado y referencias, actividad sin datos personales, exportación y MCP.
+- `pnpm check`, `pnpm build`, `pnpm test:int` y los e2e de contactos y documentos.

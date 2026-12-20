@@ -155,7 +155,9 @@ async function assertSubject(ctx: HouseholdContext, subject: EntityRef): Promise
 
 /** El emisor, un contacto de ESTE hogar (404 si no). */
 async function assertContact(db: TenantDb, contactId: string): Promise<void> {
-  const found = await db.selectFrom("core_contact").select("id").where("id", "=", contactId).executeTakeFirst();
+  // `FOR KEY SHARE`: un borrado simultáneo del contacto espera a que esta escritura confirme y
+  // después vacía la referencia; sin él, la clave foránea fallaría con un 500 (RF-NUC-166 e).
+  const found = await db.selectFrom("core_contact").select("id").where("id", "=", contactId).forKeyShare().executeTakeFirst();
   if (!found) throw new NotFoundError("Contacto no encontrado");
 }
 

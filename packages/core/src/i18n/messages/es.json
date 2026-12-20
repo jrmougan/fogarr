@@ -1091,7 +1091,8 @@
       "expiry": {
         "reminder": "Caduca «{title}»",
         "expired": "Caducado el {date}",
-        "expires": "Caduca el {date}"
+        "expires": "Caduca el {date}",
+        "activityTitle": "caducidad de un documento"
       },
       "title": "Documentos",
       "new": "Nuevo documento",
