@@ -330,6 +330,7 @@ export interface CoreMember {
   preferences: Json | null;
   role: Generated<CoreMemberRole>;
   status: Generated<CoreMemberStatus>;
+  syncFloorRevision: Generated<number>;
   updatedAt: Generated<Timestamp>;
   userId: string | null;
 }

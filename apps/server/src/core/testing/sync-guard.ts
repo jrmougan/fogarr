@@ -10,7 +10,10 @@ const literal = (value: string) => `'${value.replaceAll("'", "''")}'`;
  * CUALQUIER prueba que la ejecute, la haga quien la haga (un servicio, un trabajo, un
  * suscriptor, una herramienta MCP), también las filas que caen en cascada.
  *
- * Mira la transacción por `xmin`: las filas del registro que ha escrito la transacción en curso.
+ * Mira la transacción por `xmin`: las filas del registro que ha escrito la transacción en curso,
+ * también dentro de un punto de guardado (su número es siempre mayor que el de la transacción).
+ * Los destinatarios (`audience`) dependen de cada módulo: los de Listas los vigila
+ * `src/sync-guard.setup.ts`.
  * Se libran el borrado del hogar entero y quien reinicia el registro (`resetSyncLog`).
  */
 export async function installSyncGuard(url: string, tables: ReadonlyArray<{ table: string; scope: string; entityType: string }>): Promise<void> {
@@ -31,7 +34,7 @@ export async function installSyncGuard(url: string, tables: ReadonlyArray<{ tabl
         IF NOT FOUND OR home.reset THEN RETURN NULL; END IF;
         EXECUTE format('SELECT EXISTS (SELECT 1 FROM %I WHERE "householdId" = $1 AND "id" = $2)', TG_TABLE_NAME) INTO present USING household, entity;
         SELECT "op"::text INTO recorded FROM "core_sync_change"
-          WHERE "householdId" = household AND "scope" = TG_ARGV[0] AND "entityType" = TG_ARGV[1] AND "entityId" = entity AND xmin = pg_current_xact_id()::xid
+          WHERE "householdId" = household AND "scope" = TG_ARGV[0] AND "entityType" = TG_ARGV[1] AND "entityId" = entity AND xmin::text::bigint >= (pg_current_xact_id()::xid)::text::bigint
           ORDER BY "revision" DESC LIMIT 1;
         IF recorded IS DISTINCT FROM (CASE WHEN present THEN 'UPSERT' ELSE 'DELETE' END) THEN
           RAISE EXCEPTION 'sincronización: % de % sin su recordChange (anotado: %)', TG_OP, TG_TABLE_NAME, coalesce(recorded, 'nada');

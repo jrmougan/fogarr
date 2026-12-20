@@ -52,7 +52,12 @@ describe("RF-NUC-161 (cliente, lógica pura): qué se pide", () => {
   });
 
   it("RF-NUC-161 (cliente, lógica pura): solo 404 y 403 retiran el ámbito", () => {
-    expect([200, 400, 401, 403, 404, 409, 422, 429, 500, 503].filter(isScopeGone)).toEqual([403, 404]);
+    expect(isScopeGone({ status: 404, code: "NOT_FOUND" })).toBe(true);
+    expect(isScopeGone({ status: 403, code: "FORBIDDEN" })).toBe(true);
+    // Los de un proxy, sin el código de la API, no borran la copia.
+    expect(isScopeGone({ status: 404 })).toBe(false);
+    expect(isScopeGone({ status: 403, code: "BLOCKED" })).toBe(false);
+    for (const status of [200, 400, 401, 409, 422, 429, 500, 503]) expect(isScopeGone({ status, code: "NOT_FOUND" }), String(status)).toBe(false);
   });
 });
 

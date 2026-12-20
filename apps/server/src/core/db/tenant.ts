@@ -66,6 +66,13 @@ export interface TenantDb {
    * escritura de `core_household` que se puede hacer desde el cliente acotado.
    */
   allocateSyncRevisions(count: number): Promise<number>;
+  /**
+   * Ejecuta `run` dentro de un punto de guardado de la transacción en curso: si lanza, se
+   * deshace SOLO lo que escribió `run` y se relanza el error; la transacción sigue viva y
+   * quien llama decide si continúa. Fuera de una transacción lanza error. Dentro de `run` no
+   * se lanzan consultas en paralelo con las de fuera: comparten conexión.
+   */
+  savepoint<T>(run: () => Promise<T>): Promise<T>;
 }
 
 /**
@@ -119,6 +126,21 @@ export function tenantDb(root: Kysely<DB>, householdId: string): TenantDb {
         .returning("syncRevision")
         .executeTakeFirstOrThrow();
       return row.syncRevision;
+    },
+    savepoint: async (run) => {
+      if (!root.isTransaction) throw new Error("tenantDb.savepoint: solo dentro de una transacción");
+      // El mismo nombre vale anidado: PostgreSQL usa siempre el más reciente.
+      await sql`savepoint fogarr_savepoint`.execute(root);
+      let result;
+      try {
+        result = await run();
+      } catch (error) {
+        await sql`rollback to savepoint fogarr_savepoint`.execute(root);
+        await sql`release savepoint fogarr_savepoint`.execute(root);
+        throw error;
+      }
+      await sql`release savepoint fogarr_savepoint`.execute(root);
+      return result;
     },
     transaction: (run, options) => {
       if (root.isTransaction) return run(self);

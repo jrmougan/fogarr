@@ -6,7 +6,7 @@ Dentro de `/api/v1` solo se admiten cambios aditivos (`docs/arquitectura/05-clie
 
 Cola de escrituras de la aplicación (`docs/cambios/2026-12-10-app-adjuntos-y-cola.md`). El contrato no cambia: `createApiClient` acepta un contexto por llamada (`ApiCallContext { idempotencyKey? }`) que envía `Idempotency-Key` solo en esa petición; exporta `IDEMPOTENCY_KEY_HEADER`, `IDEMPOTENT_REPLAYED_HEADER` e `isOfflineProcedure(path)`. Sin contexto, el cliente se comporta igual que antes.
 
-## Revisión 29 (sin publicar)
+## Revisión 31 (sin publicar)
 
 Sincronización por revisión de hogar (RF-NUC-161; `docs/cambios/2026-12-20-sincronizacion-y-replica.md`).
 
@@ -14,6 +14,14 @@ Sincronización por revisión de hogar (RF-NUC-161; `docs/cambios/2026-12-20-sin
 - Incremental (`reset: false`): `revision` es el `since` de la siguiente petición, también con `hasMore`. Lo borrado y lo que el miembro ya no ve llega como `DELETE`, sin `data`.
 - Instantánea completa (`reset: true`), sin `since` o si el registro ya no lo cubre (90 días, copia restaurada): se continúa con `nextCursor`; `revision` vale como `since` al recibir la última página, y entonces sobra de la réplica lo que la instantánea no haya traído.
 - `data` en el ámbito `lists`: `list`, una lista sin `itemCount`, `checkedCount`, `myPendingCount` ni `pendingAssigneeIds`; `listItem`, el elemento de siempre (`LISTS_SYNC_SCHEMAS` en `@fogarr/module-lists/domain/types`). Un cliente ignora los tipos que no conoce.
+
+## Revisión 29 (sin publicar)
+
+Costes de los módulos y «gasto asociado» (RF-NUC-125 a RF-NUC-129, RF-GAS-57; `docs/cambios/2026-12-20-costes-y-gasto-asociado.md`).
+
+- Nuevo `core.costs.list` — `GET H/costs?subjectModule&subjectType&subjectId&from&to&cursor&limit` (`core.household.read`, más el permiso `costs.readPermission` del descriptor del módulo): costes imputados a una entidad, del más reciente al más antiguo, con `summary { count, totalCents, linkableCount }` del filtro completo. Entidad que no existe, de otro hogar, de un módulo inactivo o que no se puede ver → 404.
+- Nuevo `core.costs.link` — `POST H/costs/link` («Pasar a Gastos»): `{ costIds }` (1 a 100) o `{ subject }` (todos los pendientes de la entidad, 100 por petición), nunca los dos → `{ linked, failed: [{ costId, reason }], remaining }`. Repetible: no duplica gastos. 409 `COST_PROVIDER_INACTIVE` si Gastos no está activo; 409 `HOUSEHOLD_NOT_WRITABLE` si el hogar no admite gastos; 403 si el miembro no puede crearlos. No es `offline`.
+- El gasto (listado y detalle) trae `origin: { moduleId, entityType, entityId, title?, subtitle?, icon?, href? } | null`: la entidad de otro módulo de la que procede; los campos opcionales, solo si quien mira puede verla. `expenses.list` ya admitía `originModule`.
 
 ## Revisión 28 (sin publicar)
 

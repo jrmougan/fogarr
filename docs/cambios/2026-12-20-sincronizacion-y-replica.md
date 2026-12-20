@@ -38,7 +38,8 @@ contrato y la lógica pura del cliente; la base SQLite y las pantallas van apart
 - **Contenido.** El registro solo dice qué cambió. Los datos se cargan al servir, con la
   visibilidad de ese momento; lo que el miembro no ve llega como `DELETE` sin datos.
 - **Privacidad.** Cada cambio lleva sus destinatarios: quienes veían la entidad antes o la ven
-  después. De una lista privada ajena no llega ni el identificador.
+  después. De una lista privada ajena no llega ni el identificador. A quien se une no se le entrega nada
+  anotado antes de entrar (`core_member.syncFloorRevision`).
 - **Instantánea.** Por páginas sin transacción larga; todas devuelven la revisión inicial, y lo
   que cambie entretanto llega en la primera incremental.
 - **Purga.** A los 90 días se borran los cambios y sube el suelo: un cursor anterior recibe

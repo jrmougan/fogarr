@@ -11,6 +11,10 @@ UPDATE "core_household" SET "syncRevision" = "syncRevision" + 1, "syncFloorRevis
 ALTER TABLE "core_household" ADD CONSTRAINT "core_household_sync_floor_check"
     CHECK ("syncFloorRevision" >= 0 AND "syncFloorRevision" <= "syncRevision");
 
+-- Lo mismo para cada miembro: la revisión del hogar cuando entró (o volvió). Lo anotado antes no
+-- es para él: le daría identificadores de listas que ya eran privadas cuando llegó.
+ALTER TABLE "core_member" ADD COLUMN "syncFloorRevision" INTEGER NOT NULL DEFAULT 0;
+
 -- A quién se le entrega el cambio: identificadores de miembro, o NULL para todo el hogar. Sin
 -- esta columna, un cambio en una lista privada llegaría a los demás como una retirada de algo
 -- que nunca vieron, con su identificador.

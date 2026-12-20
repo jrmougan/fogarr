@@ -1,5 +1,6 @@
 import type { ExpressionBuilder } from "kysely";
 import { jsonArrayFrom } from "kysely/helpers/postgres";
+import type { EntityRef } from "@fogarr/core/kernel";
 import { createId } from "@fogarr/core/lib/ids";
 import { searchText } from "@fogarr/module-expenses/domain/categories";
 import type { SplitPart } from "@fogarr/module-expenses/domain/splits";
@@ -17,7 +18,7 @@ export interface ExpenseFilters {
   to?: string | undefined;
   /** «Con ticket» (RF-GAS-07): con imagen de ticket o con desglose. `false`: sin ninguno. */
   hasReceipt?: boolean | undefined;
-  /** Módulo del que procede el gasto (RF-GAS-07; los costes de otros módulos, v1). */
+  /** Módulo del que procede el gasto (RF-GAS-07, RF-GAS-57). */
   originModule?: string | undefined;
 }
 
@@ -35,6 +36,9 @@ const EXPENSE_COLUMNS = [
   "expenses_expense.receiptAttachmentId",
   "expenses_expense.seriesId",
   "expenses_expense.occurrenceDate",
+  "expenses_expense.originModule",
+  "expenses_expense.originType",
+  "expenses_expense.originId",
   "expenses_expense.createdAt",
   "expenses_expense.updatedAt",
 ] as const;
@@ -132,9 +136,40 @@ export function findExpense(db: TenantDb, id: string) {
   return selectExpenses(db).where("expenses_expense.id", "=", id).executeTakeFirst();
 }
 
+/** Varios gastos por `id`, en una sola consulta y sin orden. */
+export async function findExpensesWithSplits(db: TenantDb, ids: readonly string[]): Promise<ExpenseRow[]> {
+  if (ids.length === 0) return [];
+  return selectExpenses(db).where("expenses_expense.id", "in", ids).execute();
+}
+
+/** De qué entidad de otro módulo procede el gasto (RF-GAS-57); `null` si se registró en Gastos. */
+export function originOf(row: { originModule: string | null; originType: string | null; originId: string | null }): EntityRef | null {
+  if (row.originModule === null || row.originType === null || row.originId === null) return null;
+  return { moduleId: row.originModule as EntityRef["moduleId"], entityType: row.originType, entityId: row.originId };
+}
+
+/** El origen de un gasto, leído SIN bloquear (para saber qué clave tomar; véase `locks.ts`). */
+export async function findExpenseOrigin(db: TenantDb, id: string): Promise<EntityRef | null> {
+  const row = await db.selectFrom("expenses_expense").select(["originModule", "originType", "originId"]).where("id", "=", id).executeTakeFirst();
+  return row ? originOf(row) : null;
+}
+
+/** El gasto que ya nació de ese origen, si lo hay (como mucho uno: índice único parcial). */
+export async function findExpenseIdByOrigin(db: TenantDb, origin: EntityRef): Promise<string | null> {
+  const row = await db
+    .selectFrom("expenses_expense")
+    .select("id")
+    .where("originModule", "=", origin.moduleId)
+    .where("originType", "=", origin.entityType)
+    .where("originId", "=", origin.entityId)
+    .executeTakeFirst();
+  return row?.id ?? null;
+}
+
 /**
  * Bloquea la fila del gasto hasta el final de la transacción: dos ediciones simultáneas van de
- * una en una. Devuelve también su huella de importación (la lápida del borrado, RF-GAS-05 CA6).
+ * una en una. Quien puede cambiar o borrar el gasto usa `lockExpenseAndOrigin` (`locks.ts`),
+ * que toma antes la clave de su origen. Devuelve también su huella de importación (la lápida del borrado, RF-GAS-05 CA6).
  */
 export function lockExpense(tx: TenantDb, id: string) {
   return tx.selectFrom("expenses_expense").select(["id", "importFingerprint"]).where("id", "=", id).forUpdate().executeTakeFirst();

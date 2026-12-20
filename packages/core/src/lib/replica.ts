@@ -73,10 +73,14 @@ export const restartSnapshot = (state: SyncState): SyncState => ({ ...state, rev
  * ¿Ha dejado de existir el ámbito para este miembro? 404 (ya no es del hogar, o el módulo no está
  * activo) y 403 (su rol ya no puede leerlo): se borran las filas y el estado del ámbito.
  *
+ * Se exige también el `code` de la API: el 404 de un proxy mal configurado no dice nada del hogar y
+ * no puede borrar la copia. Un servidor anterior a `sync.pull` se descarta antes, por su revisión.
+ *
  * Un 401 `DEVICE_REVOKED` no pasa por aquí: borra TODO lo local (réplicas, cola y ficheros), como
  * al desvincular. Cualquier otro error (sin red, 5xx, 429, 401 por renovar) conserva la réplica.
  */
-export const isScopeGone = (status: number): boolean => status === 404 || status === 403;
+export const isScopeGone = (error: { status: number; code?: string | undefined }): boolean =>
+  (error.status === 404 && error.code === "NOT_FOUND") || (error.status === 403 && error.code === "FORBIDDEN");
 
 /** Lo que hay que escribir, en una transacción y en este orden: `upserts`, `deletes`, barrido y `state`. */
 export interface SyncPlan {

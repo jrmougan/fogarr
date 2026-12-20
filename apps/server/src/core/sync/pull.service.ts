@@ -19,8 +19,8 @@ const upsertOf = (entity: SyncEntity): SyncPage["changes"][number] => ({ entityT
  *  - El registro solo dice QUÉ ha cambiado. El contenido se carga en el momento con la
  *    visibilidad del módulo: lo que el miembro no ve, o ya no existe, llega como `DELETE` sin
  *    datos. Nunca se sirve una versión antigua.
- *  - Sin cursor, o con uno que el registro no puede poner al día (por debajo de lo conservado,
- *    o por encima de la revisión actual), responde una instantánea completa (`reset: true`).
+ *  - Sin cursor, o con uno que el registro no puede poner al día (por debajo de lo conservado o
+ *    de cuando entró el miembro, o por encima de la revisión actual), responde una instantánea completa (`reset: true`).
  */
 export async function pullChanges(ctx: HouseholdContext, input: SyncPullInput): Promise<SyncPage> {
   requirePermission(ctx, "core.household.read");
@@ -44,7 +44,8 @@ export async function pullChanges(ctx: HouseholdContext, input: SyncPullInput): 
         return snapshotPage(view, provider, cursor, limit);
       }
       const { since } = input;
-      if (since === undefined || since < floor || since > current) return snapshotPage(view, provider, { revision: current, position: null }, limit);
+      const { syncFloorRevision: joined } = await tx.selectFrom("core_member").select("syncFloorRevision").where("id", "=", ctx.member.id).executeTakeFirstOrThrow();
+      if (since === undefined || since < Math.max(floor, joined) || since > current) return snapshotPage(view, provider, { revision: current, position: null }, limit);
       return incrementalPage(view, provider, { since, current }, limit);
     },
     { isolationLevel: "repeatable read", accessMode: "read only" },
@@ -77,6 +78,9 @@ async function incrementalPage(ctx: HouseholdContext, provider: SyncProvider, ra
     .selectFrom("core_sync_change")
     .select(["revision", "entityType", "entityId", "op"])
     .where("scope", "=", provider.scope)
+    // Un tipo que esta versión no conoce (tras volver a una anterior) no se sirve: entregarlo como
+    // retirada borraría de la réplica algo que sigue existiendo.
+    .where("entityType", "in", Object.keys(provider.entities))
     .where("revision", ">", range.since)
     .where("revision", "<=", range.current)
     .where((eb) => eb.or([eb("audience", "is", null), sql<boolean>`${ctx.member.id} = any(${sql.ref("audience")})`]))
@@ -98,8 +102,7 @@ async function incrementalPage(ctx: HouseholdContext, provider: SyncProvider, ra
   }
   const wanted = new Map<string, string[]>();
   for (const row of latest.values()) {
-    // Un tipo que esta versión ya no conoce (o aún no, tras volver a una anterior) no se sirve.
-    if (row.op !== "UPSERT" || !Object.hasOwn(provider.entities, row.entityType)) continue;
+    if (row.op !== "UPSERT") continue;
     wanted.set(row.entityType, [...(wanted.get(row.entityType) ?? []), row.entityId]);
   }
   const loaded = new Map<string, SyncEntity>();

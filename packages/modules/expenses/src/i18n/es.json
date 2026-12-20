@@ -215,7 +215,9 @@
         "year": "Este año",
         "range": "Fechas elegidas"
       },
-      "withReceipt": "Con ticket"
+      "withReceipt": "Con ticket",
+      "origin": "Origen",
+      "originAll": "Cualquiera"
     },
     "form": {
       "notWritable": "En este estado del hogar no se apuntan ni se cambian gastos. Cuando vuelva a estar activo, podrás hacerlo desde aquí.",
@@ -269,6 +271,9 @@
       "back": "Gastos",
       "notFound": "Este gasto no existe o se ha eliminado",
       "unknownMember": "Miembro desconocido",
+      "origin": "Viene de",
+      "originNote": "Si cambias el importe, la fecha o quién pagó, o si eliminas el gasto, se actualizará también el coste de donde viene",
+      "originDeleteNote": "El coste de donde viene se conserva, pero se queda sin gasto",
       "createdBy": "Registrado por",
       "split": "Parte de cada uno",
       "edit": "Editar",

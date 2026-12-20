@@ -236,6 +236,15 @@ describe.skipIf(!integrationDatabaseAvailable())("sincronización por revisión 
       expect(await pull({ since: 0 }, otherCtx)).toMatchObject({ revision: 1, changes: [{ id: "de-otro" }] });
     });
 
+    it("RF-NUC-161 (volver a una versión anterior): un tipo que el servidor no conoce se omite, no llega como retirada", async () => {
+      const since = (await pull()).revision;
+      await ctx.db.transaction((tx) =>
+        tx.insertInto("core_sync_change").values({ revision: since + 1, scope: "lists", entityType: "listSection", entityId: "futura", op: "UPSERT", createdAt: NOW }).execute().then(() => tx.allocateSyncRevisions(1)),
+      );
+      const page = await pull({ since });
+      expect([page.reset, page.revision, page.changes]).toEqual([false, since + 1, []]);
+    });
+
     it("RF-NUC-161: un ámbito desconocido, retirado de la instancia o sin acceso responde 404", async () => {
       await expect(pull({ scope: "pets" })).rejects.toMatchObject({ status: 404 });
       await expect(pullChanges({ ...ctx, canAccessModule: () => false }, { scope: "lists" })).rejects.toMatchObject({ status: 404 });

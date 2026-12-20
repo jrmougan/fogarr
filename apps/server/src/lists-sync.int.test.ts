@@ -689,6 +689,55 @@ describe.skipIf(!integrationDatabaseAvailable())("listas: sincronización para l
       expect(his.lists.get(own.id)?.archivedAt).toEqual(expect.any(String));
     });
 
+    it("RF-LIS-17, RF-NUC-161 (quien se une o vuelve): no recibe ni los identificadores de lo que ya era privado cuando llegó, aunque pida desde el principio", async () => {
+      const home = await newHome("Llega tarde");
+      const list = await newList(home, ana, { name: "Antes de todos" });
+      const item = await addItem(home, ana, list.id, { name: "Secreto" });
+      await ok(ana.send("PATCH", L(home, `/${list.id}`), { visibility: "PRIVATE" }));
+      const joinByInvite = async (user: User) => {
+        const invite = await ok(ana.send("POST", householdPath(home.id, "/invites"), { role: "MEMBER", expiresAt: new Date(Date.now() + 86_400_000).toISOString() }));
+        await ok(user.send("POST", "/api/v1/invites/claim", { token: invite.json?.["token"] }));
+      };
+      const nothing = async (user: User) => {
+        const at = (await integrationDb().selectFrom("core_household").select("syncRevision").where("id", "=", home.id).executeTakeFirstOrThrow()).syncRevision;
+        for (const since of [0, 1, at - 1]) {
+          const { page, text } = await pull(user, home.id, { since });
+          expect(page.reset, String(since)).toBe(true);
+          for (const secret of [list.id, item.id, "Secreto"]) expect(text).not.toContain(secret);
+        }
+      };
+      const fede = await createUser("Federica");
+      await joinByInvite(fede);
+      await nothing(fede);
+      // Desde su llegada, incremental como cualquiera.
+      const replica = new Replica(fede, home.id);
+      await replica.sync();
+      const later = await newList(home, ana, { name: "Para todos" });
+      expect(await replica.sync()).toMatchObject({ reset: false, changes: [{ id: later.id, op: "UPSERT" }] });
+
+      // Quien vuelve, igual: lo que pasó a privado mientras estaba fuera no se le menciona.
+      await ok(ana.send("DELETE", householdPath(home.id, `/members/${home.carlos}`)));
+      await ok(ana.send("PATCH", L(home, `/${later.id}`), { visibility: "PRIVATE" }));
+      await joinByInvite(carlos);
+      await nothing(carlos);
+      expect((await pull(carlos, home.id, { since: 0 })).text).not.toContain(later.id);
+    });
+
+    it("guardián de destinatarios: rechaza al confirmar un cambio de visibilidad que no avisa a quien la veía, o que se deja los elementos", async () => {
+      const home = await newHome("Mal anotado");
+      const list = await newList(home, ana, { name: "De todos" });
+      const item = await addItem(home, ana, list.id, { name: "Pan" });
+      const hide = (changes: (before: ListSummary, after: ListSummary) => Parameters<typeof recordChanges>[2]) =>
+        tenantDb(integrationDb(), home.id).transaction(async (tx) => {
+          await tx.updateTable("lists_list").set({ visibility: "PRIVATE", ownerMemberId: home.ana }).where("id", "=", list.id).execute();
+          await recordChanges(tx, { now: new Date() }, changes(list, { ...list, visibility: "PRIVATE", ownerMemberId: home.ana }));
+        });
+      await expect(hide((_, after) => [listChange(after), ...itemChanges([item.id], "UPSERT", after)])).rejects.toThrow(/destinatarios/);
+      await expect(hide((before, after) => [listChange(after, "UPSERT", before)])).rejects.toThrow(/cada elemento/);
+      await expect(hide((before, after) => [listChange(after, "UPSERT", before), ...itemChanges([item.id], "UPSERT", after)])).rejects.toThrow(/sincronización/);
+      await hide((before, after) => [listChange(after, "UPSERT", before), ...itemChanges([item.id], "UPSERT", after, before)]);
+    });
+
     it("RF-NUC-161: la salida de un miembro a la vez que otros marcan y reordenan ni se bloquea ni deja réplicas atrás", async () => {
       const home = await newHome("Salida a la vez");
       const lists: ListSummary[] = [];

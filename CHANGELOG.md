@@ -16,8 +16,12 @@ sección **Migración**.
   (`GET …/sync`), para que la aplicación guarde una copia completa y las abra todas sin conexión.
   Quien deja de ver una lista la pierde también en su copia, y de una lista privada ajena no llega
   nada. Restaurar una copia de seguridad obliga a los dispositivos a descargar sus listas de nuevo.
-  La aplicación todavía no lo usa. Requiere la API revisión 29.
-
+  La aplicación todavía no lo usa. Requiere la API revisión 31.
+- Base para que Mascotas, Vehículos y Mantenimiento apunten sus costes: cuando esos módulos
+  lleguen, un coste podrá crear su gasto en Gastos, los dos mantendrán el mismo importe, fecha
+  y pagador, y seguirá habiendo totales aunque Gastos esté desactivado. El detalle de un gasto
+  dirá de dónde viene y el inicio de Gastos se podrá filtrar por origen. Hoy ningún módulo
+  registra costes todavía. API revisión 29.
 - Verificación en dos pasos (opcional) con una aplicación de autenticación: se activa en
   «Cuenta → Seguridad», con diez códigos de recuperación de un solo uso. Si alguien pierde las
   dos cosas, `fogarr user disable-2fa <correo>` la quita desde el servidor.
