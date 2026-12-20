@@ -44,14 +44,14 @@ Cuando exista `/sync`, la capa `data/` cambia de fuente sin tocar las pantallas.
 
 Gastos en la aplicación, tiempo real (SSE), réplica y `/sync`, reordenar, modo compra, sugerencias, gestos de deslizar, respuesta háptica y `flash-list` (módulos nativos nuevos que exigirían otra compilación de desarrollo), avatares, «editar» en «Pendientes», la lista predeterminada al crear un hogar, migración definitiva.
 
-## Decisiones pendientes de confirmar
+## Decisiones confirmadas (2026-12-20)
 
 1. Caché + precarga en lugar de réplica en este corte. **Confirmada (2026-12-10)**: la réplica queda en v1.
 2. Límite de precarga: 30 listas, la instantánea completa de cada una.
 3. Escrituras de elementos siempre por la cola, también con conexión.
 4. Sin gestos, háptica ni `flash-list` hasta la siguiente compilación nativa.
 5. Sondeo de 15 s de la lista abierta (el de la web es de 10 s); el índice, 10 s como la web.
-6. El widget enseña las 5 primeras listas, como el de la web (la especificación dice 3 con pendientes y «Asignado a mí»).
+6. *Abierta.* El widget enseña las 5 primeras listas, como el de la web (la especificación dice 3 con pendientes y «Asignado a mí»).
 
 ## Tareas
 

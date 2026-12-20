@@ -20,7 +20,7 @@ contraseña, y quien la olvida se queda fuera: en una instalación doméstica es
 En `docs/spec/01-nucleo.md` cambian RF-NUC-12 (los hogares archivados no se renombran),
 RF-NUC-13 (forma del enlace y qué cierra) y el apartado 5.1 (rutas nuevas).
 
-## Decisiones conservadoras, pendientes de confirmar
+## Decisiones conservadoras, confirmadas el 2026-12-20
 
 El mantenedor pidió continuar sin revisión previa; donde la especificación no decide se ha
 tomado la opción más prudente:

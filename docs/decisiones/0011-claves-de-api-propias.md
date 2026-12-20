@@ -1,6 +1,6 @@
 # 0011 — Claves de API: implementación propia y qué se decidió sin revisión
 
-- **Estado:** aplicado; diez decisiones **pendientes de confirmar por el mantenedor** (apartado 3).
+- **Estado:** aplicado; diez decisiones **confirmadas por el mantenedor el 2026-12-20** (apartado 3).
 - **Fecha:** 2026-12-09
 - **Ámbito:** `@/core/api-keys`, `@/core/auth` (`resolveActor`), `@/core/entities`. Cambio: [`docs/cambios/2026-12-09-claves-de-api.md`](../cambios/2026-12-09-claves-de-api.md).
 
@@ -32,9 +32,9 @@ plugin `apiKey` del paquete `@better-auth/api-key`. Al implementarlas pesó más
 | Fallos | Todo fallo es `InvalidCredentialError("invalid")` → 401 `UNAUTHORIZED` y cuenta para el límite de `Bearer` fallidos por IP |
 | Trazas | `core_security_event` (`apiKey.created`, `apiKey.revoked`) con el identificador de la fila; nunca la clave, el prefijo ni el hash |
 
-## 3. Decisiones conservadoras, pendientes de confirmar
+## 3. Decisiones conservadoras, confirmadas por el mantenedor el 2026-12-20
 
-1. **No se usa `@better-auth/api-key`.** Sigue en el catálogo de `pnpm-workspace.yaml` sin instalar; retirarlo de ahí y de `01-stack.md` lo decide el mantenedor.
+1. **No se usa `@better-auth/api-key`.** Sigue en el catálogo de `pnpm-workspace.yaml` sin instalar, y ahí se queda (confirmado el 2026-12-20).
 2. **Cambiar la contraseña revoca todas las claves de la cuenta, sin casilla**; restablecerla, también. Quien conocía la contraseña pudo crear una clave: si sobreviviera al cambio, el cambio no echaría al intruso. Coste: los scripts del usuario dejan de funcionar y hay que crearles otra clave.
 3. **Una clave limitada a un hogar no toca la cuenta.** Fuera de su hogar solo lee `me` y la lista de hogares, recortadas a ese hogar; cualquier otra ruta sin hogar responde 403 (lista cerrada `SCOPED_API_KEY_ACCOUNT_ROUTES`: una ruta de cuenta nueva queda fuera hasta que se añada).
 4. **Una clave sin límite hace lo que su usuario** fuera de la seguridad de la cuenta: cambia el perfil y crea hogares. No cambia la contraseña, no empareja ni lista ni desvincula dispositivos, no gestiona claves y no canjea invitaciones.

@@ -1,6 +1,6 @@
 # 0010 — Bus de eventos: emisión dentro de la transacción, entrega por la cola y qué se decidió sin revisión
 
-- **Estado:** aplicado; ocho decisiones **pendientes de confirmar por el mantenedor** (apartado 3).
+- **Estado:** aplicado; ocho decisiones **confirmadas por el mantenedor el 2026-12-20** (apartado 3).
 - **Fecha:** 2026-12-09
 - **Ámbito:** `@/core/events`, `@/core/activity`. Cambio: [`docs/cambios/2026-12-09-eventos-y-actividad.md`](../cambios/2026-12-09-eventos-y-actividad.md).
 
@@ -31,7 +31,7 @@
 
 No se usa la inserción transaccional de pg-boss (`send` con el cliente de la transacción): ataría `emit` a que la cola esté instalada y en marcha, y el cliente acotado no admite SQL crudo.
 
-## 3. Decisiones conservadoras tomadas sin revisión
+## 3. Decisiones conservadoras, confirmadas por el mantenedor el 2026-12-20
 
 1. **`emit` dentro de la transacción** (apartado 2), en contra del texto anterior de arquitectura, que se corrige.
 2. **Tabla nueva `core_event_outbox`**, de hogar, con su política RLS escrita.

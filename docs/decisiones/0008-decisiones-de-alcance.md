@@ -6,6 +6,8 @@
 - **Origen:** las preguntas AR-5, AR-1, G-1, V-2, V-3, M-2 (en parte), G-2, M-1, V-9, V-4 y FT-2.
 - **Cierra:** la decisión abierta del apartado 6 de [`0005`](./0005-capa-de-datos-kysely.md) (RLS) y la confirmación de rama que [`0003`](./0003-servidor-hono-y-web-vite.md) dejaba pendiente (Hono).
 
+> **Modificado en parte por [`0014`](./0014-nucleo-amplio-y-hoja-de-ruta.md) (2026-12-20).** Ya no valen tal como están escritos tres puntos: el **servidor MCP** (1.3) sigue siendo v1, pero se construye en la fase 6a, antes de los módulos nuevos; el **momento de apagar killbill** (1.6) deja de ser el final de la fase 4 y pasa a ser un hito propio, sin fecha; y el **orden de las tiendas** (3.1): la fase 5 va después de la 6. El texto de abajo se conserva como se decidió el 2026-12-08.
+
 Este registro recoge lo decidido y lo que se sigue de ello. Solo se anota un motivo cuando consta en la documentación; donde no consta, figura la decisión sin más.
 
 ## 1. Decisiones

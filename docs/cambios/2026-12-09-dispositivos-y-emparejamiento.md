@@ -22,7 +22,7 @@ fase 3 no puede empezar.
 - RNF-NUC-02: parcial; credenciales de dispositivo, rotación, reutilización y límites.
 - RF-NUC-152 y RF-NUC-159: no entran (aplicación, v1). RF-NUC-14 y RF-NUC-18: no entran (v1).
 
-## Decisiones conservadoras, pendientes de confirmar
+## Decisiones conservadoras, confirmadas el 2026-12-20
 
 Se aplica sin revisión previa; donde la especificación no decide se toma lo más prudente:
 
@@ -37,7 +37,7 @@ Se aplica sin revisión previa; donde la especificación no decide se toma lo m�
   un par nuevo y vale la última respuesta. `FOGARR_DEVICE_PAIRING=off` no impide renovar.
 - **Bearer fallido**: 20 por IP cada 5 minutos; después, 429. Un *token* válido no se bloquea.
 - **Usuario desactivado**: su dispositivo queda revocado en la primera petición.
-- **Reutilización**: queda en el historial de seguridad; no hay aún notificaciones.
+- **Reutilización** (cambiada: `RF-NUC-172`): queda en el historial de seguridad; no hay aún notificaciones.
 
 ## Alcance
 

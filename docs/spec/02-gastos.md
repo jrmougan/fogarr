@@ -6,7 +6,7 @@
 > - Clientes: la **web** es completa; la **aplicación** (Android e iOS, un solo código) cubre el uso diario. Cada pantalla se marca `web + app` o `solo web` en §6. «Web» significa siempre la SPA de `apps/web`, que el propio servidor sirve como ficheros estáticos; «aplicación», la aplicación nativa de `apps/mobile`; «servidor» o «instancia», la instalación de fogarr (`apps/server`).
 > - Identificadores de requisito: `RF-GAS-nn`. No se reutilizan ni se renumeran.
 > - **NUEVO** marca todo lo que killbill no hace hoy. Lo no marcado existe en killbill (se cita la regla de origen como `kb02 RN-11` = documento `docs/killbill/02-…`, regla RN-11).
-> - Prioridades: **MVP** = imprescindible para la paridad con killbill en el uso diario (killbill se apaga después, al final de la fase 4: `docs/decisiones/0008-decisiones-de-alcance.md`); **v1** = resto de la paridad y generalizaciones; **futuro** = fuera de esta pasada. La prioridad se refiere a la función (servidor, contrato y web); las pantallas de la aplicación llegan en la fase que indica §10.3.
+> - Prioridades: **MVP** = imprescindible para la paridad con killbill en el uso diario (killbill se apaga después, en un hito propio y sin fecha: `docs/decisiones/0014-nucleo-amplio-y-hoja-de-ruta.md`); **v1** = resto de la paridad y generalizaciones; **futuro** = fuera de esta pasada. La prioridad se refiere a la función (servidor, contrato y web); las pantallas de la aplicación llegan en la fase que indica §10.3.
 > - Lista de comprobación de `02-arquitectura-modular.md` §8 (se conserva la numeración de apartados de este documento): 1 objetivo → §1; 2 modelo → §4; 3 descriptor y manifiesto de servidor → §5.1; 4 reglas de dominio → §3 y anexo A (las que se ejecutan también en los clientes, §5.7); 5 contrato de API → §5.2 a §5.5; 6 *hooks* compartidos → §5.7; 7 pantallas → §6; 8 sin conexión → §6.6; 9 servicios del núcleo y texto del aviso push → §8.2 y §8.4; 10 MCP → §5.6; 11 pruebas → §10.2; 12 migración → anexo C.
 
 ---
@@ -26,7 +26,7 @@ Sustituye por completo a killbill: debe conservar su comportamiento numérico (c
 - Categorías en tres niveles, etiquetas, presupuestos, gastos recurrentes.
 - Importación de CSV bancario, exportación CSV, analítica, widgets del panel.
 - Herramientas MCP (v1), proveedor de costes («gasto asociado») para los demás módulos (v1) y migración desde killbill.
-- Pantallas en la web y en la aplicación de Android e iOS (§6), con captura de tickets por cámara nativa y captura sin conexión en la aplicación (§6.6).
+- Pantallas en la web y en la aplicación de Android e iOS (§6), con captura de tickets con la cámara del sistema o desde la galería y captura sin conexión en la aplicación (§6.6).
 
 ### No entra
 
@@ -80,7 +80,7 @@ Casos de uso principales:
 
 Formato: identificador · título · prioridad. Debajo, descripción y criterios de aceptación (CA) comprobables.
 
-**Corte del MVP (decisión `docs/decisiones/0008-decisiones-de-alcance.md`, punto 3).** Bajan de MVP a **v1**: «pasar a compartido» (RF-GAS-08), «cerrar para liquidar» (RF-GAS-42) y las herramientas MCP (RF-GAS-58). Se quedan en el MVP la importación de CSV bancario (RF-GAS-53), la exportación (RF-GAS-54) y la analítica (RF-GAS-55). Consecuencias dentro del MVP: (a) un gasto personal no se puede mover a un hogar compartido hasta v1; `expenses_import_tombstone` existe igualmente desde el MVP, porque la migración la rellena (`07-migracion-desde-killbill.md` §4.5), el borrado de un gasto importado la escribe (RF-GAS-05 CA6) y la importación la consulta (RF-GAS-53 CA2); (b) el `OWNER` pasa el hogar a `SETTLING` («Saldando cuentas») y lo devuelve a `ACTIVE` a mano desde los ajustes del hogar (`01-nucleo.md` RF-NUC-25) y RF-GAS-09 bloquea las escrituras, pero Gastos no crea solo las liquidaciones del plan hasta v1 ni consume `core.household.statusChanged`: se declaran a mano (RF-GAS-37); (c) los agentes no tienen herramientas de Gastos hasta v1. Todo lo que este documento dice de hogares `EPHEMERAL` y de miembros `GUEST` queda en suspenso mientras los hogares efímeros con invitados sigan aplazados (`0008`, punto 4; `01-nucleo.md` §3).
+**Corte del MVP (decisión `docs/decisiones/0008-decisiones-de-alcance.md`, punto 3).** Bajan de MVP a **v1**: «pasar a compartido» (RF-GAS-08), «cerrar para liquidar» (RF-GAS-42) y las herramientas MCP (RF-GAS-58). Se quedan en el MVP la importación de CSV bancario (RF-GAS-53), la exportación (RF-GAS-54) y la analítica (RF-GAS-55). Consecuencias dentro del MVP: (a) un gasto personal no se puede mover a un hogar compartido hasta v1; `expenses_import_tombstone` existe igualmente desde el MVP, porque la migración la rellena (`07-migracion-desde-killbill.md` §4.5), el borrado de un gasto importado la escribe (RF-GAS-05 CA6) y la importación la consulta (RF-GAS-53 CA2); (b) el `OWNER` pasa el hogar a `SETTLING` («Saldando cuentas») y lo devuelve a `ACTIVE` a mano desde los ajustes del hogar (`01-nucleo.md` RF-NUC-25) y RF-GAS-09 bloquea las escrituras, pero Gastos no crea solo las liquidaciones del plan hasta v1 ni consume `core.household.statusChanged`: se declaran a mano (RF-GAS-37); (c) los agentes no tienen herramientas de Gastos hasta v1 (fase 6a). Todo lo que este documento dice de hogares `EPHEMERAL` y de miembros `GUEST` queda en suspenso mientras los hogares efímeros con invitados sigan aplazados (`0008`, punto 4; `01-nucleo.md` §3).
 
 ### 3.1 Gastos
 
@@ -120,17 +120,17 @@ Borra el gasto con sus partes, líneas, vínculos de etiquetas y su asiento; el 
 - CA1: tras borrar, la suma de saldos del hogar sigue siendo cero.
 - CA2: el adjunto del ticket queda sin enlace y el núcleo lo purga (en killbill quedaba huérfano en disco, kb03 RN-70).
 - CA3: borrar una ocurrencia de una serie recurrente no afecta a la serie.
-- CA4: si el gasto procede de otro módulo se notifica al núcleo de costes (§8.1).
+- CA4 (v1, con RF-GAS-57): si el gasto procede de otro módulo se notifica al núcleo de costes (§8.1). Hasta entonces ningún gasto tiene procedencia.
 - CA5: con la misma condición que RF-GAS-04 CA6, la confirmación del borrado avisa de que cambiará un saldo ya liquidado. (NUEVO, 2026-12-10)
 - CA6: si el gasto vino de una importación de CSV (tiene `importFingerprint`), su huella queda en una lápida `DELETED` de `expenses_import_tombstone` del mismo hogar, en la misma transacción que el borrado: reimportar el mismo extracto no lo vuelve a crear salvo que se incluya de forma explícita (RF-GAS-53 CA2). Un gasto sin huella no deja lápida. (NUEVO, 2026-12-11; killbill lo volvía a crear)
 
 **RF-GAS-06 · Ver un gasto · MVP**
-Detalle con importe, fecha, pagador, «Añadido por» si difiere, parte de cada persona, estrategia, etiquetas, desglose del ticket con resumen «Común / Solo X», imagen del ticket, procedencia («Viene de: …») y actividad.
+Detalle con importe, fecha, pagador, «Añadido por» si difiere, parte de cada persona, estrategia, etiquetas, desglose del ticket con resumen «Común / Solo X», imagen del ticket, procedencia («Viene de: …»; v1, con RF-GAS-57) y actividad.
 - CA1: el desglose muestra para cada línea a quién está asignada (N personas).
 - CA2: la imagen solo se sirve a miembros del hogar (ruta autenticada del núcleo).
 
 **RF-GAS-07 · Listado y filtros en servidor · MVP**
-Cronología de gastos y liquidaciones mezclados por fecha descendente (kb05 RN-55), paginada por cursor. Filtros: texto (subcadena sin distinguir mayúsculas ni acentos en descripción), categorías (OR), periodo (semana móvil, mes, año, rango), pagador (NUEVO), etiqueta (NUEVO), módulo de origen (NUEVO), «con ticket».
+Cronología de gastos y liquidaciones mezclados por fecha descendente (kb05 RN-55), paginada por cursor. Filtros: texto (subcadena sin distinguir mayúsculas ni acentos en descripción), categorías (OR), periodo (semana móvil, mes, año, rango), pagador (NUEVO), etiqueta (NUEVO), módulo de origen (NUEVO; la API ya lo admite y las pantallas lo ofrecen en v1, cuando haya gastos con procedencia: RF-GAS-57), «con ticket».
 - CA1: con 5000 gastos, la primera página responde sin cargar el resto (killbill cargaba todo en memoria).
 - CA2: al filtrar por categoría, etiqueta o texto las liquidaciones no aparecen.
 - CA3: el resumen (número de resultados e importe total) cuenta solo gastos y se calcula en servidor.
@@ -223,11 +223,12 @@ Ajuste del módulo por hogar: `EQUAL` (por defecto) o `SHARES`, sobre los miembr
 ### 3.3 Ticket y OCR
 
 **RF-GAS-21 · Capturar y subir la foto una sola vez · MVP**
-«Escanear ticket» abre la cámara trasera: en la web, `<input accept="image/*" capture="environment">` (como killbill); en la aplicación, la pantalla de cámara nativa del núcleo (vista previa, enfoque, linterna, guía de encuadre, repetir) con la alternativa «Elegir de la galería». En edición la web permite además la galería. El cliente reescala y comprime antes de subir (norma del núcleo: lado mayor 2560 px, JPEG) y sube la imagen **una vez** como adjunto. **El JPEG es solo el formato de transporte**: el servidor lo recodifica y el adjunto **almacenado** es siempre WebP calidad 82, sin metadatos (`03-tenancy-y-seguridad.md` §7, punto 4), igual que los tickets migrados (`07-migracion-desde-killbill.md` §6). El OCR trabaja sobre ese adjunto, siempre en el servidor (en killbill la imagen viajaba dos veces y sin comprimir, kb03 RN-03, RN-65).
+«Escanear ticket» abre la cámara trasera: en la web, `<input accept="image/*" capture="environment">` (como killbill); en la aplicación, la cámara del sistema, con la alternativa «Elegir de la galería». En edición la web permite además la galería. El cliente reescala y comprime antes de subir (norma del núcleo: lado mayor 2560 px, JPEG) y sube la imagen **una vez** como adjunto. **El JPEG es solo el formato de transporte**: el servidor lo recodifica y el adjunto **almacenado** es siempre WebP calidad 82, sin metadatos (`03-tenancy-y-seguridad.md` §7, punto 4), igual que los tickets migrados (`07-migracion-desde-killbill.md` §6). El OCR trabaja sobre ese adjunto, siempre en el servidor (en killbill la imagen viajaba dos veces y sin comprimir, kb03 RN-03, RN-65).
 - CA1: una foto de 12 MB de un móvil actual se sube sin error tras la compresión en cliente.
 - CA2: si la subida falla, se informa y no se pierde lo tecleado.
 - CA3: un escaneo abandonado no deja ficheros: el núcleo purga el adjunto sin enlace a las 24 h.
 - CA4: en la aplicación, una foto HEIC se convierte a JPEG antes de subir; sin conexión, la foto queda en la cola unida a su gasto como «Ticket pendiente» (RF-GAS-75 CA2). (NUEVO)
+- CA5 (v1, mejora): la aplicación ofrece una pantalla de cámara propia, con vista previa, enfoque, linterna, guía de encuadre y repetir. No es requisito del MVP (decisión del 2026-12-20); si es condición para apagar killbill sigue sin decidirse (`00-vision-y-alcance.md` §10). (NUEVO)
 
 **RF-GAS-22 · Extracción con cadena de proveedores configurable · MVP**
 El servidor envía la imagen normalizada (el adjunto almacenado, **WebP**; killbill enviaba el JPEG o PNG original) a los proveedores de `FOGARR_OCR_PROVIDER`, en orden, pasando al siguiente ante **cualquier** fallo (kb03 RN-14 a RN-17). Proveedores: `gemini`, `openrouter`, `openai-compatible` (NUEVO: URL base configurable, sirve para modelos locales) y `none`.
@@ -290,9 +291,9 @@ Por usuario: 10 escaneos cada 5 minutos (kb03 RN-09). Por hogar: 100 al día (NU
 - CA3: los límites sobreviven a un reinicio.
 
 **RF-GAS-30 · Trazabilidad de escaneos · MVP (registro) / v1 (salud) · NUEVO**
-Cada escaneo guarda proveedor y modelo que respondieron, intentos fallidos, duración, estado y resultado validado; la respuesta original se conserva 30 días.
+Cada escaneo guarda proveedor y modelo que respondieron, intentos fallidos, duración, estado y resultado validado; la respuesta original se borra pasados 30 días, como dice CA1b.
 - CA1: en el detalle del gasto, un administrador ve con qué proveedor se leyó el ticket. Una lectura (`receipts.getScan`) solo la ve quien la hizo o un administrador; para los demás responde 404.
-- CA1b: la respuesta original se borra a los 30 días al hacer otra lectura en el mismo hogar (no hay todavía un trabajo programado por hogar).
+- CA1b: la respuesta original se borra a los 30 días al hacer otra lectura en el mismo hogar (el trabajo diario `expenses.receiptScans.purge` de §5.1 está pendiente). Mientras no exista, un hogar que deja de leer tickets conserva sus últimas respuestas más de 30 días.
 - CA2 (v1): si el primer proveedor de la cadena falla en 5 escaneos seguidos, los `ADMIN` del hogar reciben un aviso «El proveedor principal de OCR está fallando».
 
 **RF-GAS-31 · OCR desactivable · MVP**
@@ -317,7 +318,7 @@ Cada gasto y cada liquidación confirmada publican una transacción de suma cero
 - CA3: publicar es idempotente por `dedupeKey` (`expense:<id>`, `settlement:<id>:confirm`, `settlement:<id>:void`); editar un gasto reemplaza sus entradas.
 - CA4: las personas del asiento son pagador ∪ titulares de partes, sigan o no en el hogar.
 - CA5: test de equivalencia automático: los saldos del libro coinciden con la fórmula directa Σ pagado − Σ partes ± liquidaciones confirmadas (en killbill era un script manual, kb02 R-15).
-- CA6: editar o borrar un gasto deja en su entrada de actividad, en `changes.balanceByMember`, la aportación del gasto al saldo de cada miembro cuya aportación cambia, antes (`from`) y después (`to`), por id de miembro y en céntimos (el delta es `to − from`; borrar lleva todo a 0). Se anota también cuando cambian las partes sin cambiar la estrategia. Sin nombres. El asiento se sigue reemplazando (CA3): un libro de solo inserción con asientos de ajuste queda para una propuesta posterior. (NUEVO, 2026-12-10)
+- CA6: editar o borrar un gasto deja en su entrada de actividad, en `changes.balanceByMember`, la aportación del gasto al saldo de cada miembro cuya aportación cambia, antes (`from`) y después (`to`), por id de miembro y en céntimos (el delta es `to − from`; borrar lleva todo a 0). Se anota también cuando cambian las partes sin cambiar la estrategia. Sin nombres. El asiento se sigue reemplazando (CA3): un libro de solo inserción con asientos de ajuste es futuro, sin fecha (decisión del 2026-12-20). (NUEVO, 2026-12-10)
 - CA7: la base de datos respalda las invariantes 1 y 2 de §4.4 aunque un camino se salte el servicio: al confirmar la transacción (no sentencia a sentencia) rechaza un gasto cuyas partes no sumen su importe (también uno sin partes) y un asiento cuyas entradas no sumen cero o que no tenga entradas; el origen del asiento es exacto (`EXPENSE` ⇔ `expenseId`; `SETTLEMENT` y `SETTLEMENT_VOID` ⇔ `settlementId`) y una cuenta con entradas no se puede borrar. La orden `fogarr verify-ledger [--household <id>]` regenera el libro de cada hogar desde las partes y las liquidaciones con las mismas funciones que publican los asientos, lo compara con el guardado sin escribir nada y sale con código distinto de cero si hay alguna diferencia (de partes, de asientos que faltan, sobran, no cuadran o difieren). (NUEVO, 2026-12-11)
 
 **RF-GAS-35 · Saldos por miembro · MVP**
@@ -376,7 +377,7 @@ El receptor o un `ADMIN` anula una liquidación confirmada por error: pasa a `VO
 - CA1: toda liquidación guarda quién la registró y quién la resolvió, visibles en el detalle.
 
 **RF-GAS-42 · Cerrar para liquidar · v1 (antes MVP; `0008`, punto 3)**
-Cuando el núcleo pasa el hogar a `SETTLING`, Gastos crea en `PENDING` las liquidaciones del **plan completo** (killbill solo creaba las de quien pulsaba, kb02 R-30). Idempotente: no duplica una pendiente con el mismo deudor, receptor e importe.
+Cuando el núcleo pasa el hogar a `SETTLING`, Gastos crea en `PENDING` las liquidaciones del **plan completo** (killbill solo creaba las de quien pulsaba, kb02 R-30). Idempotente: no duplica una pendiente con el mismo deudor, receptor e importe. Que nazcan `PENDING`, y no como propuestas que el deudor deba declarar, está confirmado (2026-12-20).
 - CA1: en un hogar de 4 con tres deudores se crean las liquidaciones de los tres.
 - CA2: relanzarlo no crea duplicados.
 - CA3: cada deudor recibe una notificación con lo que debe pagar.
@@ -447,9 +448,10 @@ Un gasto puede marcarse como recurrente (semanal, mensual, anual) desde su formu
 - CA7: no se materializa en hogares que no estén `ACTIVE` (corrige kb05 §8.1.7); al volver a `ACTIVE` se recupera lo atrasado.
 - CA8: quitar la recurrencia o borrar la serie la deja `ENDED`; nunca se borra físicamente y las ocurrencias creadas se conservan. Se hace con `recurring.end` o con `recurrence: null` al editar cualquiera de sus gastos; exige `expenses.recurring.manage`. Terminar una serie ya terminada no falla.
 - CA9: la serie nace con el gasto (`recurrence: { unit, every? }` al crearlo, o al editar un gasto sin serie viva; con una serie viva y otra regla → 409 `ALREADY_RECURRING`). El gasto es su primera ocurrencia y su fecha, el ancla. Si esa fecha es pasada, el trabajo crea las ocurrencias intermedias como atrasadas (CA4).
-- CA10: «hoy» es el día en la zona horaria del hogar. Si quien paga, o alguien de la lista del reparto, ya no es miembro activo (o «todos» no deja a nadie), la ocurrencia **no se crea**: la serie no avanza, queda marcada con el motivo (`failureCode`: `PAYER_LEFT`, `PARTICIPANT_LEFT`, `NO_PARTICIPANTS`, `SPLIT_INVALID`) y se reintenta en cada ejecución; cuando deja de fallar recupera lo atrasado. El aviso a los administradores es de RF-GAS-60 (v1). *Confirmado por el mantenedor (2026-12-18).*
+- CA10: «hoy» es el día en la zona horaria del hogar. Si quien paga, o alguien de la lista del reparto, ya no es miembro activo (o «todos» no deja a nadie), la ocurrencia **no se crea**: la serie no avanza, queda marcada con el motivo (`failureCode`: `PAYER_LEFT`, `PARTICIPANT_LEFT`, `NO_PARTICIPANTS`, `SPLIT_INVALID`) y se reintenta en cada ejecución; cuando deja de fallar recupera lo atrasado. Los administradores reciben un aviso (CA13). *Confirmado por el mantenedor (2026-12-18).*
 - CA11: el trabajo actúa como **sistema**: la actividad de cada ocurrencia lleva `actorKind: "system"`, sin miembro. El gasto figura como registrado por quien creó la serie (`createdByMemberId`), que puede editarlo y borrarlo como propio. *Confirmado por el mantenedor (2026-12-18).*
 - CA12: una serie no se edita en el MVP (RF-GAS-52, v1); se corrige con «Terminar y crear otra igual» (decisión D9, 2026-12-11), desde la lista de series y desde el detalle de cualquiera de sus gastos mientras esté viva. Abre el formulario de alta precargado con la serie: descripción, importe, categoría, pagador, reparto, notas, etiquetas y regla, y como **primera fecha** la próxima pendiente (`nextRunDate`), que es la primera que la serie NO ha creado. Quien ya no es miembro no se precarga: el pagador pasa a quien abre el formulario y los participantes que salieron se quitan del reparto, con un aviso. Al guardar, `recurring.recreate` termina la serie (CA8) y crea la nueva en **una sola transacción**; si se cancela, no cambia nada. La nueva no crea gasto al nacer: su primera ocurrencia es la primera fecha y la crea el trabajo (si ya ha pasado, en su siguiente pasada, con las atrasadas, CA4). Si la nueva conserva la periodicidad y su primera fecha es una que la antigua tenía programada, conserva también su día de anclaje (anexo A.7): una serie del 31 sustituida desde su fecha de febrero (28 o 29) sigue creando el 31 de marzo, el 30 de abril…, no pasa a ser del 28. La primera fecha no puede ser anterior a la próxima pendiente de la antigua (duplicaría ocurrencias) ni pasar de un año desde esa fecha o desde hoy, la posterior (422 `INVALID_START_DATE`; el año, *confirmado por el mantenedor el 2026-12-18*). La transacción bloquea la serie antes de leer su próxima fecha: si el trabajo crea a la vez la ocurrencia pendiente, la crea una serie o la otra, nunca las dos. Una serie terminada no se sustituye (409 `SERIES_ENDED`, también el segundo envío de una doble pulsación). Exige `expenses.recurring.manage` y `expenses.expense.create`. Sin lista de participantes, la nueva es «todos» (CA6) con la estrategia predeterminada del hogar; no admite `ITEMIZED`. Solo en la web, como el resto de la gestión de series (§6). (NUEVO, 2026-12-11)
+- CA13: cuando una serie queda marcada (CA10), los miembros `OWNER` y `ADMIN` con cuenta reciben el aviso «Gasto recurrente sin crear» (`expenses.recurring.failed`, §8.4), solo dentro de fogarr: ni push ni correo. Llega **una vez por fallo**: los reintentos del trabajo, cada hora, no lo repiten mientras la serie siga marcada con el mismo motivo. Hay un aviso nuevo si cambia el motivo o si la serie vuelve a fallar después de haber creado una ocurrencia. La marca y el aviso se guardan en la misma transacción. Prueba: con una serie cuyo pagador ha salido del hogar, tres ejecuciones seguidas dejan un solo aviso por administrador y ninguno a los demás miembros. Las series que ya estaban marcadas cuando se instala la versión que trae este aviso también avisan, **una vez**. (NUEVO, 2026-12-20, adelantado de v1)
 
 **RF-GAS-52 · Gestión de series · v1 · NUEVO**
 Pantalla de series con próxima fecha, pausa y reanudación, fecha de fin, cada N periodos y edición del contenido para las ocurrencias futuras. De esto existe ya, porque RF-GAS-51 CA8 necesita desde dónde terminar una serie, la lista de la web (`/expenses/recurring`) con la próxima fecha, «Terminar» y «Terminar y crear otra igual» (RF-GAS-51 CA12, que sustituye la serie por otra en lugar de editarla), y la API admite `every` (1–99); el resto, incluida la edición del contenido de una serie viva, sigue siendo v1.
@@ -497,13 +499,15 @@ Gastos aporta al panel: «Tu saldo» (con lista de saldos si hay más de dos mie
 ### 3.9 Integración y plataforma
 
 **RF-GAS-57 · Proveedor de costes («gasto asociado») · v1 · NUEVO**
-Gastos implementa el puerto `CostProvider` del núcleo según el contrato de §8.1. Es v1 y no MVP: killbill no lo tiene y el servicio de costes del núcleo se construye cuando lo estrena el primer módulo que origina costes (`00-vision-y-alcance.md` §7.1 y §8). En el MVP se dejan ya las columnas `origin*` de `expenses_expense`, para no migrar después.
+Gastos implementa el puerto `CostProvider` del núcleo según el contrato de §8.1. Es v1 y no MVP: killbill no lo tiene y el servicio de costes del núcleo (RF-NUC-125 a 129) se construye en la fase 6a, antes que los módulos que originan costes (`00-vision-y-alcance.md` §8). En el MVP se dejan ya las columnas `origin*` de `expenses_expense`, para no migrar después.
 - CA1: un coste registrado en Vehículos con Gastos activo crea un gasto con procedencia visible y enlace «Ajustar reparto».
 - CA2: editar importe, fecha o pagador del gasto actualiza el coste de origen; borrarlo lo deja `DETACHED`.
 - CA3: con Gastos desactivado, los demás módulos siguen totalizando costes.
+- CA4: al gasto solo se enlazan la factura o el ticket del origen (`costReceiptRoles`), nunca sus demás adjuntos.
+- CA5: un cambio de importe, fecha o pagador que el gasto no admite se impide y no guarda nada, tampoco en el módulo de origen (RF-NUC-128).
 
-**RF-GAS-58 · Herramientas MCP · v1 (antes: MVP el núcleo de paridad y v1 el resto; `0008`, punto 3)**
-Catálogo de §5.6. Las herramientas llaman a los servicios del módulo, exigen `householdId` explícito y usan importes decimales en el borde.
+**RF-GAS-58 · Herramientas MCP · v1 (fase 6a; antes: MVP el núcleo de paridad y v1 el resto; `0008`, punto 3, y `0014`)**
+Catálogo de §5.6. Las herramientas llaman a los servicios del módulo, exigen `householdId` explícito y usan importes en céntimos enteros (RF-NUC-144).
 - CA1: un agente puede crear un gasto con líneas de ticket asignadas y la imagen adjunta (en killbill no podía, kb03 §5.6).
 - CA2: crear una liquidación devuelve su `id`, de modo que se puede encadenar la confirmación.
 - CA3: una prueba de integración ejecuta cada herramienta de extremo a extremo (en killbill solo se comprobaba el registro).
@@ -516,24 +520,25 @@ Catálogo de §5.6. Las herramientas llaman a los servicios del módulo, exigen 
 - CA4: un gasto migrado se puede editar y su primer recálculo no mueve saldos que nadie ha tocado: solo queda `ITEMIZED` si el reparto por líneas reproduce sus partes de killbill (si no, `CUSTOM` con aviso en el informe), y los identificadores migrados que un cliente puede enviar caben en los del contrato (anexo C, 3.1 y 4.5).
 - CA5: la foto de cada ticket de killbill se copia a un adjunto del núcleo con rol `receipt`, normalizada como cualquier subida. Las instancias de una serie que comparten foto comparten adjunto. Relanzar no duplica adjuntos ni enlaces y completa los ficheros que falten. Cada gasto con ticket queda enlazado o figura como ausente en el informe (V-6; anexo C, apartado 6).
 
-**RF-GAS-60 · Notificaciones · v1 · NUEVO**
-Mediante el servicio del núcleo: pago declarado (al receptor), pago confirmado o rechazado (al deudor), liquidaciones propuestas al cerrar el hogar, umbrales de presupuesto, serie que no pudo materializarse (pagador ya no es miembro), proveedor de OCR degradado.
-Los tres avisos de pagos (declarado, confirmado y rechazado), dentro de fogarr, se adelantaron al MVP con las liquidaciones (`docs/cambios/2026-12-10-gastos-liquidaciones.md`; confirmado el 2026-12-18); el resto del requisito sigue en v1.
-- CA1: los miembros sin cuenta no reciben nada; cada usuario puede silenciar cada tipo.
-- CA2: cada tipo llega por los canales del núcleo: dentro de fogarr (web y aplicación), push nativo a los dispositivos emparejados del destinatario y correo según preferencias. La web no tiene push de navegador. El texto del aviso push de cada tipo está en §8.4; con el contenido genérico por defecto no viajan nombres ni importes.
+**RF-GAS-60 · Notificaciones · MVP (pagos y serie sin crear, dentro de fogarr) / v1 (el resto) · NUEVO**
+Mediante el servicio del núcleo: pago declarado (al receptor), pago confirmado o rechazado (al deudor), liquidaciones propuestas al cerrar el hogar, umbrales de presupuesto, serie que no pudo materializarse (RF-GAS-51 CA10 y CA13), proveedor de OCR degradado.
+Los tres avisos de pagos (declarado, confirmado y rechazado), dentro de fogarr, se adelantaron al MVP con las liquidaciones (`docs/cambios/2026-12-10-gastos-liquidaciones.md`; confirmado el 2026-12-18). El de la serie que no pudo materializarse entra también en el MVP, dentro de fogarr y para `OWNER` y `ADMIN` (decisión del 2026-12-20). Los dos de la lectura en segundo plano (`expenses.receiptScan.*`, §6.6) llegaron con la aplicación. El resto del requisito es v1: liquidaciones propuestas, umbrales de presupuesto, OCR degradado y los demás canales.
+- CA1: los miembros sin cuenta no reciben nada. En v1, cada usuario puede silenciar cada tipo (RF-NUC-94).
+- CA2 (v1): cada tipo llega por los canales del núcleo: dentro de fogarr (web y aplicación), push nativo a los dispositivos emparejados del destinatario y correo según preferencias. La web no tiene push de navegador. El texto del aviso push de cada tipo está en §8.4; con el contenido genérico por defecto no viajan nombres ni importes.
 - CA3: tocar el aviso abre la ruta de destino, la misma en web y en aplicación.
+- CA4: una serie que no puede crear su ocurrencia avisa una sola vez por fallo a `OWNER` y `ADMIN` (RF-GAS-51 CA13). (NUEVO, 2026-12-20)
 
 **RF-GAS-61 · Exportación y borrado del hogar · v1**
-Implementa `providers.export`: un JSON con todas las entidades del módulo (importes en céntimos) y referencias a adjuntos.
+Implementa `providers.export`: un JSON con todas las entidades del módulo (importes en céntimos) y referencias a adjuntos. No salen las respuestas del lector de tickets, las huellas de importación ni los hashes internos. El borrado del hogar (RF-NUC-28) está por construir.
 
 **RF-GAS-62 · Búsqueda global · v1**
 Implementa `providers.search` sobre descripción de gastos y nombres de líneas de ticket.
 
 **RF-GAS-75 · Captura sin conexión en la aplicación · v1 · NUEVO**
-Figuraba como futuro; la arquitectura de clientes lo convierte en requisito (`05-clientes-y-api.md` §6: Gastos es de nivel `queue`). Solo en la aplicación: se puede apuntar un gasto rápido y fotografiar un ticket sin cobertura. Detalle en §6.6.
+Figuraba como futuro; la arquitectura de clientes lo convierte en requisito (`05-clientes-y-api.md` §6: Gastos es de nivel `queue`). Solo en la aplicación: se puede apuntar un gasto rápido, con la foto de su ticket, sin cobertura. La foto va siempre unida a un gasto: no se encola un ticket suelto. Detalle en §6.6.
 - CA1: sin conexión, un gasto rápido se guarda en la cola de escrituras, aparece en la cronología como «Pendiente de enviar» y se envía solo al recuperar la conexión. Aunque el envío se reintente, se crea un único gasto (`id` de cliente e `Idempotency-Key`).
 - CA2: sin conexión, la foto de un ticket (en el alta o desde el detalle de un gasto) queda en la cola unida a su gasto como «Ticket pendiente», con su foto local a la vista. Al recuperar la conexión llega DESPUÉS del gasto, una sola vez, y se vincula a él (`expenses.setReceipt`, §5.2). Al recuperar la conexión, si la instancia tiene OCR, el servidor lee la foto en segundo plano y avisa a quien la hizo con «Ticket listo para revisar»; tocar el aviso abre la revisión del gasto con esa lectura (§6.6, pasos 2 a 5). Sin OCR, la foto queda como ticket del gasto, sin lectura.
-- CA3: si el servidor rechaza una operación encolada (categoría borrada, hogar que ya no admite escrituras, miembro que ya no pertenece), pasa a la pantalla «Pendientes» con «Reintentar», «Editar» y «Descartar». Nada se pierde ni se descarta en silencio.
+- CA3: si el servidor rechaza una operación encolada (categoría borrada, hogar que ya no admite escrituras, miembro que ya no pertenece), pasa a la pantalla «Pendientes» con «Reintentar» y «Descartar». Nada se pierde ni se descarta en silencio. «Editar», que reabre el formulario con los datos, queda para una entrega v1 posterior (decisión del 2026-12-20): hoy no existe.
 - CA4: el gasto conserva la fecha civil elegida al crearlo, no la del envío.
 - CA5: editar y borrar gastos, declarar, confirmar, rechazar o cancelar liquidaciones y gestionar presupuestos, categorías y etiquetas exigen conexión.
 - CA6: la web no encola: sin conexión conserva el formulario y permite reintentar (RF-GAS-21 CA2).
@@ -633,7 +638,7 @@ Huella de importación: `sha256("<ámbito>|<dateISO>|<amountCents>|<descripción
 | `attempts` | Json | `[{ provider, model, ok, errorCode, durationMs }]` |
 | `durationMs` | Int | |
 | `result` | Json? | Resultado validado, en céntimos |
-| `rawResponse` | String? | Texto original; se anula a los 30 días |
+| `rawResponse` | String? | Texto original; pasados 30 días se anula en la siguiente lectura del hogar (RF-GAS-30 CA1b) |
 | `createdByMemberId` | String? | `SetNull` |
 
 **`expenses_receipt_scan_request`** — petición de lectura en segundo plano (§6.6; migración `0008`)
@@ -694,6 +699,7 @@ Huella de importación: `sha256("<ámbito>|<dateISO>|<amountCents>|<descripción
 | `nextRunDate` | Date | |
 | `status` | `ExpenseRecurringStatus` | |
 | `failureCode`, `failedAt` | String?, DateTime? | Por qué no se pudo crear la ocurrencia pendiente y desde cuándo (RF-GAS-51 CA10); los dos o ninguno; se limpian al crearla o al terminar la serie |
+| `failureNotifiedAt` | DateTime? | Cuándo se avisó del último fallo (RF-GAS-51 CA13). Nula en una serie ya marcada antes de que existiera el aviso: la siguiente pasada del trabajo avisa una vez. Solo cuenta mientras haya `failureCode` |
 | `createdByMemberId` | String? | `SetNull` |
 
 Índice `(householdId, status, nextRunDate)`. `every` entre 1 y 99; `splitStrategy` nunca es `ITEMIZED`.
@@ -723,7 +729,7 @@ Huella de importación: `sha256("<ámbito>|<dateISO>|<amountCents>|<descripción
 
 **Perfil de reparto**
 
-- `expenses_member_profile` (modelo `ExpenseMemberProfile`): `memberId` (único, `Cascade`), `includeInDefaultSplit` Boolean, `defaultShares` Int (≥ 1, por defecto 1). Se crea bajo demanda con los valores por defecto de RF-GAS-18.
+- `expenses_member_profile` (modelo `ExpenseMemberProfile`): `memberId` (único, `Cascade`), `includeInDefaultSplit` Boolean, `defaultShares` Int (≥ 1, por defecto 1). Se crea bajo demanda, al cambiar el perfil de un miembro; mientras no hay fila valen los valores por defecto de RF-GAS-18.
 - `expenses_member_guardian` (v1): `dependentMemberId`, `guardianMemberId` (ambas `Restrict`). Único `(dependentMemberId, guardianMemberId)`; `CHECK` de que son distintos.
 
 ### 4.3 Relación con el núcleo
@@ -753,7 +759,7 @@ Normas comunes a todas las rutas del módulo:
 - **Rutas**: bajo `/api/v1/households/{householdId}/expenses`; las tablas dan la ruta relativa a ese prefijo. Siguiendo la convención `<moduleId>/<recurso-plural>`, el recurso «gasto» es `/expenses` (ruta completa `/api/v1/households/{householdId}/expenses/expenses`).
 - **Procedimiento**: `contract.expenses.<recurso>.<acción>`; es también el `operationId` de OpenAPI y la clave de consulta de TanStack Query.
 - **Metadatos**: todas las rutas llevan `module: "expenses"`, el permiso de la tabla y `since: 1` (nacen con la primera revisión publicada del contrato). Lo que se añada después llevará su `since` y la aplicación lo comprobará con `useServerSupports` antes de usarlo. Cuando la tabla indica dos permisos, el metadato `permission` lleva el menos exigente y el servicio comprueba el otro según el recurso concreto.
-- **`offline: true`** (la aplicación puede encolarlas sin conexión, §6.6): solo `contract.expenses.expenses.create`, `contract.expenses.receipts.scan` y `contract.expenses.expenses.setReceipt` (revisión 19). Las dos primeras aceptan un `id` generado por el cliente; las tres, la cabecera `Idempotency-Key`; `setReceipt` es además repetible por sí misma (compara con el ticket esperado). Ninguna otra ruta del módulo se puede encolar.
+- **`offline: true`** (aceptan `Idempotency-Key` y podrían encolarse): solo `contract.expenses.expenses.create`, `contract.expenses.receipts.scan` y `contract.expenses.expenses.setReceipt` (revisión 19). Las dos primeras aceptan un `id` generado por el cliente; las tres, la cabecera `Idempotency-Key`; `setReceipt` es además repetible por sí misma (compara con el ticket esperado). La aplicación encola la primera y la última (§6.6); `receipts.scan` la llama siempre con conexión, y la marca solo hace que repetirla no vuelva a leer. Ninguna otra ruta del módulo se puede encolar.
 - **Entrada**: un único objeto zod que reúne parámetros de ruta (siempre `householdId`), de consulta y cuerpo.
 - **Salida**: el recurso se devuelve **directamente**, sin envoltorio; las colecciones como `{ items, nextCursor }`; las acciones sin resultado, 204. Los borrados de gastos, categorías y etiquetas devuelven `{ id }` con 200, como los del núcleo (`core.attachments.remove`), para que el cliente sepa qué quitar de su caché.
 - **Errores**: formato de oRPC (`{ defined, code, status, message, data }`). Los códigos propios citados en §3 y en las tablas se declaran con `.errors()` en cada procedimiento; el cliente traduce `errors.<CODE>` y, si no conoce el código, muestra `message`, que el servidor devuelve en el idioma del usuario.
@@ -937,9 +943,9 @@ Códigos de error de categorías: los de killbill (`INVALID_LABEL`, `INVALID_KEY
 
 ### 5.6 Herramientas MCP
 
-Todo el catálogo es **v1** (`0008`, punto 3). En la tabla, «v1 (paridad)» marca las herramientas que ya existían en killbill.
+Todo el catálogo es **v1** y se construye en la fase 6a (`0008`, punto 3; `0014`). En la tabla, «v1 (paridad)» marca las herramientas que ya existían en killbill.
 
-Nombre `expenses_<verbo>_<objeto>`. Todas reciben `householdId`. Importes de entrada y salida en unidades con decimales (como killbill); se convierten con `toCents` en el borde.
+Nombre `expenses_<verbo>_<objeto>`. Todas reciben `householdId`. Los importes son enteros en céntimos, en campos acabados en `Cents`; la respuesta añade a cada uno su texto en `…Formatted`, en la moneda del hogar.
 
 MCP es un **segundo adaptador sobre los mismos servicios**, no un cliente de la API HTTP: las herramientas viven en `apps/server/src/modules/expenses/mcp/tools.ts`, llaman a los servicios con un `HouseholdContext` (`actor.kind = "api"`, clave de API personal) y reutilizan los esquemas zod de `@fogarr/module-expenses`. No participan en el versionado de `/api/v1` (sus cambios se anotan en el `CHANGELOG.md`) y la aplicación no las usa.
 
@@ -947,7 +953,7 @@ MCP es un **segundo adaptador sobre los mismos servicios**, no un cliente de la 
 |---|---|---|---|
 | `expenses_list_expenses` | `list_expenses` | v1 (paridad) | Mismos filtros que la API |
 | `expenses_get_expense` | — | v1 · NUEVO | Con partes, líneas y etiquetas |
-| `expenses_create_expense` | `create_expense` | v1 (paridad) | Acepta `date`, `split` (seis estrategias), `receipt.lines` con asignados, `receiptAttachmentId`, `tagIds`, `recurrence` |
+| `expenses_create_expense` | `create_expense` | v1 (paridad) | Acepta `date`, `split` (seis estrategias), `receipt: { attachmentId, scanId, lines }` (el ticket va anidado, con asignados por línea), `tagIds`, `recurrence` |
 | `expenses_update_expense` | `update_expense` | v1 (paridad) | |
 | `expenses_delete_expense` | `delete_expense` | v1 (paridad) | |
 | `expenses_get_balances` | `get_balance` | v1 (paridad) | Saldos, pendientes y plan completo |
@@ -955,7 +961,7 @@ MCP es un **segundo adaptador sobre los mismos servicios**, no un cliente de la 
 | `expenses_resolve_settlement` | `confirm_settlement` | v1 (paridad) | `action`: `confirm` \| `reject` \| `cancel` |
 | `expenses_list_settlements` | — | v1 · NUEVO | |
 | `expenses_get_receipt_lines` | `get_expense_receipt_breakdown` | v1 (paridad) | |
-| `expenses_scan_receipt` | `parse_receipt` | v1 (paridad) | `imageBase64` + `mimeType`; sube el adjunto, lanza el OCR y devuelve `attachmentId`, `scanId` y el resultado |
+| `expenses_scan_receipt` | `parse_receipt` | v1 (paridad) | `imageBase64` + `mimeType`; sube el adjunto, lanza el OCR y devuelve `attachmentId`, `scanId` y el resultado. Si la lectura no llega a hacerse (cuota agotada, cancelada), la foto subida se borra |
 | `expenses_list_budgets` | `get_budgets` | v1 (paridad) | `month` opcional |
 | `expenses_list_categories` | `get_categories` | v1 (paridad) | Conjunto efectivo del hogar indicado |
 | `expenses_list_tags` | — | v1 · NUEVO | |
@@ -1022,7 +1028,7 @@ Gastos tiene pantallas en los dos clientes, con **la misma jerarquía de rutas**
 
 | Ruta (bajo `/h/{householdId}`) | Pantalla | Clientes |
 |---|---|---|
-| `/expenses` | Inicio del módulo: saldo, pagos por confirmar, resumen del mes, cronología con filtros. Botón flotante «Nuevo gasto». En la aplicación, además, los tickets y gastos pendientes de enviar (§6.6) | web + app |
+| `/expenses` | Inicio del módulo: saldo, pagos por confirmar, resumen del mes, cronología con filtros. Botón flotante «Nuevo gasto». En la aplicación, además, los gastos pendientes de enviar, con su ticket (§6.6) | web + app |
 | `/expenses/new` | Alta en una sola página (§6.1) | web + app |
 | `/expenses/{expenseId}` y `/edit` | Detalle y edición | web + app |
 | `/expenses/balances` | Saldos de todos, plan de pagos, «Pagar» y «Me han pagado» | web + app |
@@ -1040,9 +1046,9 @@ Diferencias entre la web y la aplicación:
 
 | Aspecto | Web | Aplicación |
 |---|---|---|
-| Captura del ticket | `<input type="file" accept="image/*" capture="environment">`; reescalado en `canvas` | Pantalla de cámara nativa del núcleo de la aplicación (`expo-camera`): vista previa, enfoque automático, linterna, guía de encuadre, repetir; «Elegir de la galería»; preparación con `expo-image-manipulator` (convierte HEIC). Pide el permiso de cámara la primera vez, con texto justificado |
+| Captura del ticket | `<input type="file" accept="image/*" capture="environment">`; reescalado en `canvas` | Cámara del sistema o «Elegir de la galería» (`expo-image-picker`); preparación con `expo-image-manipulator` (convierte HEIC). Pide el permiso de cámara la primera vez, con texto justificado. Una pantalla de cámara propia es una mejora v1 (RF-GAS-21 CA5) |
 | Notificaciones | Campana y panel dentro de fogarr; correo si hay SMTP. Sin push de navegador | Las mismas dentro de la aplicación, más **push nativo** (§8.4). Tocar un aviso abre su ruta |
-| Sin conexión | No funciona sin conexión (no hay *service worker*). El formulario conserva lo tecleado y permite reintentar | Nivel `queue` (§6.6): consulta de lo ya visto, gasto rápido y ticket en cola |
+| Sin conexión | No funciona sin conexión (no hay *service worker*). El formulario conserva lo tecleado y permite reintentar | Nivel `queue` (§6.6): consulta de lo ya visto y gasto rápido en cola, con la foto de su ticket |
 | Widgets del panel | Componentes web registrados en el manifiesto de la web (`apps/web/src/modules/expenses/manifest.ts`) | Componentes nativos registrados en el manifiesto de la aplicación. Mismos cuatro widgets y mismos datos |
 | Tiempo real del saldo (v1) | `EventSource` | Solo con la aplicación en primer plano; en segundo plano, el aviso push |
 | Tablas y gráficas de escritorio | Sí (analítica, importación, exportación) | No: «Abrir en la web» |
@@ -1063,8 +1069,8 @@ CE-04 (`00-vision-y-alcance.md`) se mide sobre esta página: desde «Nuevo gasto
 
 ### 6.2 Flujo del ticket (CU-1)
 
-1. «Escanear ticket» → cámara trasera → foto. En la web, el selector de cámara del navegador; en la aplicación, la pantalla de cámara nativa (con «Repetir» y «Usar foto») o la galería.
-2. Compresión en cliente → subida del adjunto → `contract.expenses.receipts.scan` (`POST /receipt-scans`). Pantalla completa con la miniatura y un indicador indeterminado «Leyendo el ticket…»; se puede cancelar. En la aplicación sin conexión, el flujo se detiene aquí y la foto queda como «Ticket pendiente» (§6.6).
+1. «Escanear ticket» → cámara trasera → foto. En la web, el selector de cámara del navegador; en la aplicación, la cámara del sistema o la galería.
+2. Compresión en cliente → subida del adjunto → `contract.expenses.receipts.scan` (`POST /receipt-scans`). Pantalla completa con la miniatura y un indicador indeterminado «Leyendo el ticket…»; se puede cancelar. En la aplicación sin conexión, el flujo se detiene aquí y la foto queda en la cola, unida a su gasto (§6.6).
 3. **Éxito** → hoja «Ticket detectado»: tienda, fecha, «N productos», 8 primeras líneas, total. Avisos si procede: «Pueden faltar productos» (`PARTIAL`), «Las líneas suman X y el ticket dice Y».
 4. «Usar estos datos» → rellena el formulario de §6.1 (en la misma página) y abre el desglose en modo «Por líneas».
 5. **Revisión de líneas**: cada línea es una fila con descripción, cantidad × precio, total y una tira de avatares; tocar un avatar asigna o quita a esa persona; sin ninguno = «Común». Edición de la línea al tocarla. Acciones: «+ Línea», «+ Descuento», selección múltiple → «Asignar a…», «Solo yo», «Todos».
@@ -1077,7 +1083,7 @@ Los pasos 3 a 7 son idénticos en los dos clientes porque los gobiernan `useRece
 
 ### 6.3 Fallos
 
-Aviso en línea bajo el botón de escaneo con la causa concreta y «Reintentar» (mismo adjunto). El usuario puede seguir a mano en cualquier momento; la foto ya subida queda como ticket adjunto aunque el OCR falle. Sin conexión, la web muestra «Sin conexión» y conserva el formulario; la aplicación ofrece «Guardar para más tarde» (cola, §6.6) o seguir a mano. Si el usuario deniega el permiso de cámara en la aplicación, se ofrece la galería y un enlace a los ajustes del sistema.
+Aviso en línea bajo el botón de escaneo con la causa concreta y «Reintentar» (mismo adjunto). El usuario puede seguir a mano en cualquier momento; la foto ya subida queda como ticket adjunto aunque el OCR falle. Sin conexión, la web muestra «Sin conexión» y conserva el formulario; en la aplicación se sigue a mano y la foto se guarda en la cola con el gasto (§6.6). Si el usuario deniega el permiso de cámara en la aplicación, se ofrece la galería y un enlace a los ajustes del sistema.
 
 ### 6.4 Saldar (CU-4)
 
@@ -1100,7 +1106,7 @@ Saldar exige conexión en los dos clientes. Sin conexión, la aplicación muestr
 
 ### 6.6 Comportamiento sin conexión (solo la aplicación)
 
-Gastos es de nivel **`queue`** (`05-clientes-y-api.md` §6): se puede consultar lo ya visto y encolar dos acciones concretas. La web no tiene modo sin conexión.
+Gastos es de nivel **`queue`** (`05-clientes-y-api.md` §6): se puede consultar lo ya visto y encolar dos acciones concretas: un gasto y la foto de su ticket. La web no tiene modo sin conexión.
 
 **Qué se ve sin conexión** (caché de consultas persistida en el dispositivo, máximo 7 días, con la marca «Sin conexión · actualizado hace 2 h»): el inicio del módulo con el último saldo y la cronología ya cargada, el detalle de los gastos visitados, saldos y plan, liquidaciones, presupuestos del mes consultado y las imágenes de ticket ya abiertas. Para poder apuntar sin conexión, al abrir Gastos con conexión la aplicación precarga miembros, perfiles de reparto, categorías, etiquetas, ajustes del módulo y estado del OCR del hogar; si nunca se cargaron, el alta sin conexión no se ofrece y se explica por qué.
 
@@ -1108,30 +1114,29 @@ Gastos es de nivel **`queue`** (`05-clientes-y-api.md` §6): se puede consultar 
 
 | Acción | Procedimiento | Qué lleva | Cómo se ve mientras espera |
 |---|---|---|---|
-| Gasto rápido | `contract.expenses.expenses.create` | `id` de cliente, importe, descripción, fecha civil elegida, categoría, pagador, reparto (cualquier estrategia; la vista previa usa la función de dominio), notas, etiquetas existentes y, opcionalmente, una foto (se sube primero y su `attachmentId` se inyecta en `receipt.attachmentId`) | En la cronología, arriba, marcado «Pendiente de enviar». **No** se suma al saldo mostrado: el saldo es siempre el último que devolvió el servidor |
-| Ticket fotografiado | `contract.expenses.receipts.scan` | `id` de cliente del escaneo y la foto local (`attachmentLocalUri`) | Tarjeta «Ticket pendiente» con la miniatura en el inicio de Gastos y en «Pendientes» |
+| Gasto rápido | `contract.expenses.expenses.create` | `id` de cliente, importe, descripción, fecha civil elegida, categoría, pagador, reparto (cualquier estrategia; la vista previa usa la función de dominio), notas y etiquetas existentes. Su foto, si la hay, es la acción siguiente | En la cronología, arriba, marcado «Pendiente de enviar». **No** se suma al saldo mostrado: el saldo es siempre el último que devolvió el servidor |
 | Foto del ticket de un gasto | Subida del núcleo con destino `expenses.receipt` → `contract.expenses.expenses.setReceipt` | La foto local, el gasto y el ticket que tenía (`replacesAttachmentId`). En un alta se encola detrás de ella | La foto local en el detalle («Ticket pendiente de enviar») y una marca en la cronología; en «Pendientes» como «Ticket de «…»» |
 
-No se encolan: recurrencia, etiquetas nuevas, edición y borrado de gastos, «pasar a un hogar compartido», nada de liquidaciones, presupuestos, categorías ni ajustes. Esos controles aparecen desactivados con «Necesitas conexión».
+No se encolan: un ticket sin gasto, recurrencia, etiquetas nuevas, edición y borrado de gastos, «pasar a un hogar compartido», nada de liquidaciones, presupuestos, categorías ni ajustes. Esos controles aparecen desactivados con «Necesitas conexión».
 
 **Ticket en cola, paso a paso** (ejemplo obligatorio de `05-clientes-y-api.md` §6.5):
 
-1. Sin cobertura, «Escanear ticket» → foto → «Guardar para más tarde». La foto preparada se guarda en el almacenamiento de la aplicación y la operación entra en la cola.
+1. Sin cobertura, en el alta de un gasto o en su detalle, se hace la foto y se guarda. La foto preparada queda en el almacenamiento de la aplicación y entra en la cola, detrás del alta si el gasto es nuevo.
 2. Al recuperar la conexión (o al volver a primer plano o abrir la aplicación), la cola envía el gasto y después sube la foto con su `Idempotency-Key` y la vincula con `expenses.setReceipt` y `scanInBackground: true` (revisión 20). Lo mismo si la foto se hizo con conexión según el sistema pero su envío no salió a la primera (servidor inalcanzable, poca cobertura): la aplicación lo decide al enviar. El servidor responde sin esperar al OCR: si tiene OCR configurado y esa foto no se ha leído, anota una petición de lectura (una por gasto y foto; repetir la llamada no anota otra) y la lee en un trabajo de la cola de trabajos del servidor, nunca dentro de la petición, con la misma cuota por miembro y por hogar que `receipts.scan` y reintentos acotados.
 3. Con el resultado guardado, el servidor avisa SOLO a quien hizo la foto con «Ticket listo para revisar» (dentro de fogarr y push, §8.4). Tocar el aviso, o «Ticket leído: revisar» en el detalle del gasto, abre la revisión: la edición del gasto en el paso «Ticket detectado» (§6.2, paso 3) con la lectura guardada, sin volver a llamar al proveedor; «Usar estos datos» y guardar (con `expectedUpdatedAt`) o «Descartar» la cierran.
 4. Si la lectura vuelve `FAILED` o `EMPTY`, o la cuota está agotada, se avisa una vez con «No se ha podido leer el ticket», que abre el detalle del gasto: desde allí se puede «Leer ticket» con conexión o seguir a mano (la foto queda como ticket). Si la instancia no tiene OCR, no se lanza nada y la foto queda como ticket del gasto. Si antes de leerla el ticket del gasto cambió, el gasto se borró o quien hizo la foto ya no es miembro, no se lee ni se avisa.
-5. El gasto existe desde que llega (paso 2); la lectura solo cambia el gasto cuando el usuario la revisa y guarda. El ticket en cola SIN gasto (`receipts.scan` encolado, con la tarjeta «Ticket pendiente») no existe todavía: la foto se hace siempre dentro de un alta o desde el detalle de un gasto.
+5. El gasto existe desde que llega (paso 2); la lectura solo cambia el gasto cuando el usuario la revisa y guarda. La foto se hace siempre dentro de un alta o desde el detalle de un gasto: no hay tickets en cola sin gasto (retirado el 2026-12-20).
 
 **Conflictos y rechazos**
 
-- Las dos operaciones son creaciones con `id` de cliente e `Idempotency-Key`: reenviarlas no duplica. No dependen de una lectura previa, así que no hay conflicto de edición que resolver.
-- El servidor valida contra el estado del momento del envío. Si rechaza con un 4xx no transitorio (`INVALID_CATEGORY` porque la categoría se borró, `SPLIT_MEMBER_INVALID` porque un participante ya no es miembro, `HOUSEHOLD_NOT_WRITABLE` porque el hogar pasó a `SETTLING` o `ARCHIVED`, 403 por cambio de permisos), la operación pasa a `FAILED`, desaparece de la cronología y queda en «Pendientes» con «Reintentar», «Editar» (reabre el formulario con los datos) y «Descartar».
+- Reenviar no duplica: el alta lleva `id` de cliente e `Idempotency-Key`, y `setReceipt` con el mismo adjunto no cambia nada. El único conflicto posible es que otra persona haya cambiado entretanto el ticket del gasto (409 `RECEIPT_CONFLICT`).
+- El servidor valida contra el estado del momento del envío. Si rechaza con un 4xx no transitorio (`INVALID_CATEGORY` porque la categoría se borró, `SPLIT_MEMBER_INVALID` porque un participante ya no es miembro, `HOUSEHOLD_NOT_WRITABLE` porque el hogar pasó a `SETTLING` o `ARCHIVED`, 403 por cambio de permisos), la operación pasa a `FAILED`, desaparece de la cronología y queda en «Pendientes» con «Reintentar» y «Descartar» («Editar», más adelante: RF-GAS-75 CA3).
 - Si el servidor responde 404 al hogar (el usuario ya no es miembro), la aplicación borra lo local de ese hogar y descarta sus pendientes (norma del núcleo).
 - La fecha del gasto es la que eligió el usuario al crearlo; `createdAt` es el instante en que llega al servidor.
 - Tras vaciar la cola se invalidan la cronología, los saldos y los widgets.
 - Al desvincular o revocar el dispositivo se borran la caché, la cola y las fotos pendientes de Gastos junto con el resto de datos locales.
 
-**Estado en la aplicación (2026-12-10, `docs/cambios/2026-12-10-app-gastos.md` y `2026-12-10-app-gastos-ticket.md`).** El alta va siempre por la cola, también con conexión, con su `id` de cliente; la cronología pinta arriba las altas `PENDING` y `SENDING` y deja de pintar las `FAILED`, que se avisan en el inicio de Gastos y se ven en «Pendientes» con el texto del error del módulo, con «Reintentar» y «Descartar» pero aún sin «Editar». La precarga incluye el estado del OCR. El ticket: la foto (cámara del sistema o galería; sin pantalla de cámara propia) se hace en el alta o en el detalle. Con conexión y OCR se sube por la cola, se espera y se lee (§6.2); sin conexión, o si no se lee, la foto NO entra sola: va como «Foto del ticket de un gasto» (tabla de arriba), detrás del alta, y `setReceipt` la vincula al llegar (una sola vez: la subida repite el mismo adjunto con su clave y `setReceipt` con el mismo adjunto no cambia nada). Si el gasto no llegó al servidor, la foto queda `FAILED` (`RECEIPT_EXPENSE_MISSING`); si otra persona cambió el ticket entretanto, `FAILED` con `RECEIPT_CONFLICT`. NO existe el ticket en cola SIN gasto (`receipts.scan` encolado). La lectura al volver la conexión es la de los pasos 2 a 5 de arriba (`docs/cambios/2026-12-10-gastos-ocr-al-volver.md`): solo la piden las fotos sin leer hechas SIN conexión o cuyo envío no salió a la primera (la cola marca `waited` la escritura que falló de forma pasajera o quedó detrás de otra de su hogar, y la decisión se toma al enviar `setReceipt`: el sistema puede decir «conectado» con el servidor inalcanzable); con conexión y envío a la primera, la foto se lee y se espera como antes. Las imágenes se piden con la credencial en la cabecera y se guardan en la caché del dispositivo (se ven sin conexión una vez abiertas). Los pagos (declarar, confirmar, rechazar, cancelar) y la edición y el borrado de gastos exigen conexión, como dice esta sección; un gasto `ITEMIZED` se edita en la aplicación.
+**Estado en la aplicación (2026-12-10, `docs/cambios/2026-12-10-app-gastos.md` y `2026-12-10-app-gastos-ticket.md`).** El alta va siempre por la cola, también con conexión, con su `id` de cliente; la cronología pinta arriba las altas `PENDING` y `SENDING` y deja de pintar las `FAILED`, que se avisan en el inicio de Gastos y se ven en «Pendientes» con el texto del error del módulo, con «Reintentar» y «Descartar» pero aún sin «Editar». La precarga incluye el estado del OCR. El ticket: la foto (cámara del sistema o galería; sin pantalla de cámara propia) se hace en el alta o en el detalle. Con conexión y OCR se sube por la cola, se espera y se lee (§6.2); sin conexión, o si no se lee, la foto NO entra sola: va como «Foto del ticket de un gasto» (tabla de arriba), detrás del alta, y `setReceipt` la vincula al llegar (una sola vez: la subida repite el mismo adjunto con su clave y `setReceipt` con el mismo adjunto no cambia nada). Si el gasto no llegó al servidor, la foto queda `FAILED` (`RECEIPT_EXPENSE_MISSING`); si otra persona cambió el ticket entretanto, `FAILED` con `RECEIPT_CONFLICT`. La lectura al volver la conexión es la de los pasos 2 a 5 de arriba (`docs/cambios/2026-12-10-gastos-ocr-al-volver.md`): solo la piden las fotos sin leer hechas SIN conexión o cuyo envío no salió a la primera (la cola marca `waited` la escritura que falló de forma pasajera o quedó detrás de otra de su hogar, y la decisión se toma al enviar `setReceipt`: el sistema puede decir «conectado» con el servidor inalcanzable); con conexión y envío a la primera, la foto se lee y se espera como antes. Las imágenes se piden con la credencial en la cabecera y se guardan en la caché del dispositivo (se ven sin conexión una vez abiertas). Los pagos (declarar, confirmar, rechazar, cancelar) y la edición y el borrado de gastos exigen conexión, como dice esta sección; un gasto `ITEMIZED` se edita en la aplicación.
 
 ---
 
@@ -1184,7 +1189,7 @@ Los módulos de origen **no llaman a Gastos**: llaman a `@/core/costs`. Este apa
 **Lo que hace el módulo de origen**
 
 1. Declara su entidad con `costable: true` y muestra en su formulario el componente del núcleo `<CostField />` (importe, fecha, pagador, casilla «Añadir a Gastos»), que existe en la web y en la aplicación con la misma lógica (`useCostField`).
-2. Al guardar, llama a `recordCost(ctx, { source, subject, amountCents, date, description, paidByMemberId?, categoryHint?, attachmentIds?, createExpense? })`. Es idempotente por `source`.
+2. Al guardar, llama a `recordCost(ctx, { source, subject, amountCents, date, description, paidByMemberId?, categoryHint?, createExpense? })`, dentro de su transacción y con los adjuntos ya enlazados a su entidad: el núcleo deduce cuáles son la factura o el ticket por `costReceiptRoles`. Es idempotente por `source`. Si cambia un coste ya enlazado, puede recibir `COST_LOCKED_*` (RF-NUC-128): no lo captura y lo declara en su contrato.
 3. Pinta `<CostBadge />` (estado y enlace «Ajustar reparto») y, si quiere, totales con `sumCostsBySubject`.
 4. Al borrar su entidad llama a `removeCost`.
 5. Si necesita reaccionar, consume `core.cost.updated` y `core.cost.detached`. **Nunca** importa nada de `expenses` ni lee sus tablas.
@@ -1193,17 +1198,18 @@ Los módulos de origen **no llaman a Gastos**: llaman a `@/core/costs`. Este apa
 
 | Operación del puerto | Comportamiento |
 |---|---|
-| `create(ctx, cost, attachmentIds)` | Crea un gasto normal: `description`, `amountCents`, `date` del coste; pagador = `cost.paidByMemberId` o el miembro del contexto; reparto = el predeterminado del hogar (RF-GAS-20); categoría según `categoryHint`; `origin*` = `cost.source`; adjuntos enlazados también al gasto con `role: "receipt"`. Publica el asiento. Devuelve `providerRefId = expense.id`. Idempotente: si ya existe un gasto con ese `origin*`, lo devuelve |
-| `update(ctx, cost)` | Actualiza importe, fecha, descripción y pagador. El reparto se recalcula según la estrategia persistida (RF-GAS-17), de modo que un reparto ajustado a mano no se pierde |
-| `remove(ctx, providerRefId)` | Si el gasto **no está liquidado**, lo borra. Si lo está, lo conserva y vacía su procedencia |
-| `describe(ctx, ids)` | `{ providerRefId, href, settled, splitSummary }`; `splitSummary` es un texto corto traducido («A partes iguales entre 3») |
-| `editHref(id)` | `/h/{householdId}/expenses/{id}/edit` (pantalla `web + app`: el enlace «Ajustar reparto» funciona en los dos clientes) |
+| `create(ctx, cost, attachmentIds)` | Crea un gasto normal: `description`, `amountCents`, `date` del coste; pagador = `cost.paidByMemberId` o el miembro del contexto; reparto = el predeterminado del hogar (RF-GAS-20); categoría según `categoryHint`; `origin*` = `cost.source`; la factura o el ticket, y ningún otro adjunto, enlazados también al gasto con `role: "receipt"`. Publica el asiento. Devuelve `providerRefId = expense.id`. Idempotente: si ya existe un gasto con ese `origin*`, lo devuelve |
+| `update(ctx, providerRefId, changes)` | Actualiza solo lo que cambia (importe, fecha, descripción o pagador). El reparto se recalcula según la estrategia persistida (RF-GAS-17), de modo que un reparto ajustado a mano no se pierde; si no se puede recalcular, el gasto no admite el cambio y se impide (RF-NUC-128) |
+| `remove(ctx, providerRefId, opts?)` | Borra el gasto salvo que esté liquidado (hay en el hogar un pago confirmado después de crearse el gasto), que el hogar o el permiso del miembro no lo admitan, que se pida conservarlo, que el coste estuviera desenlazado o que Gastos esté desactivado: entonces lo conserva, sin procedencia |
+| `release(ctx, source)` | Vacía la procedencia del gasto de ese origen; vale también con Gastos desactivado |
+| `describe(ctx, ids)` | `{ providerRefId, href, editHref, settled, splitSummary }`; `splitSummary` es un texto corto traducido («A partes iguales entre 3») |
+| `editHref` de `describe` | `/h/{householdId}/expenses/{id}/edit`, o nulo si quien mira no puede editar el gasto (pantalla `web + app`: el enlace «Ajustar reparto» funciona en los dos clientes) |
 
 - **«Liquidado»** (para `remove` y `describe`): en el modelo de saldo corrido no hay vínculo gasto–liquidación, así que se define como «existe en el hogar una liquidación `CONFIRMED` resuelta después de crearse el gasto». En hogares de un solo miembro nunca lo está.
 - **Categoría**: `categoryHint` se resuelve así: `costCategoryMap[hint]` de los ajustes del hogar → categoría del conjunto efectivo con `key = hint` → `other`. Sugerencias admitidas: cualquier clave de sistema; las esperadas de los otros módulos son `pets`, `vehicle` y `home`.
-- **Sincronización inversa**: tras editar (importe, fecha, pagador) o borrar un gasto con procedencia, Gastos llama a `costs.syncFromProvider(ctx, expenseId, …)` una vez confirmada la transacción. Con gasto enlazado, **la fuente de verdad del importe es el gasto**.
-- **Hogar no escribible o sin permiso**: si el hogar está `SETTLING` o `ARCHIVED`, `create` lanza `PolicyError HOUSEHOLD_NOT_WRITABLE`; si el miembro del contexto no puede crear gastos, `ForbiddenError`. En ambos casos el núcleo guarda el coste como `UNLINKED`, devuelve un aviso (`warning: "COST_NOT_LINKED"`) y **el módulo de origen no falla**: la intervención o el repostaje se guardan igual (regla de `02-arquitectura-modular.md` §6.8 y `01-nucleo.md` RF-NUC-129). Cualquier otro error del proveedor sí se propaga y revierte.
-- **Gastos desactivado**: el puerto no se invoca; nada de este módulo se ejecuta.
+- **Sincronización inversa**: editar importe, fecha o pagador de un gasto con procedencia, o borrarlo, actualiza el coste **en la misma transacción** (`syncFromProvider`). A los módulos de origen se les avisa con `core.cost.updated` o `core.cost.detached`. Con gasto enlazado, **la fuente de verdad del importe es el gasto**.
+- **Hogar no escribible o sin permiso**: si el hogar está `SETTLING` o `ARCHIVED`, `create` lanza `PolicyError HOUSEHOLD_NOT_WRITABLE`; si el miembro del contexto no puede crear gastos, `ForbiddenError`. En ambos casos el núcleo guarda el coste como `UNLINKED`, devuelve un aviso (`warning: { code: "COST_NOT_LINKED", reason }`) y **el módulo de origen no falla**: la intervención o el repostaje se guardan igual (regla de `02-arquitectura-modular.md` §6.8 y `01-nucleo.md` RF-NUC-129). Cualquier otro error del proveedor sí se propaga y revierte.
+- **Gastos desactivado**: del puerto solo se invoca `release`; nada más de este módulo se ejecuta.
 - **«Pasar a Gastos»** de costes antiguos (acción del núcleo) usa el mismo `create`.
 - En el detalle del gasto, la procedencia se pinta con `resolveEntities()` («Viene de: Revisión anual · Seat León»); Gastos no sabe qué es un vehículo. El servicio la resuelve en el servidor y la devuelve en la salida del gasto con el título ya traducido y su `href`, de modo que web y aplicación la pintan igual.
 - El reparto fino y el OCR sobre una factura adjunta se hacen siempre en la pantalla de Gastos.
@@ -1213,7 +1219,7 @@ Los módulos de origen **no llaman a Gastos**: llaman a `@/core/costs`. Este apa
 | Servicio | Uso |
 |---|---|
 | **Hogares y miembros** | `getMembers` (con inactivos, para pintar ex miembros), `assertMembersBelong` en toda entrada con `memberId`, `getModuleSettings` |
-| **Adjuntos** | Ticket: `upload` (ruta del núcleo) → `link(…, role "receipt")` al guardar → `unlink` al sustituir o borrar. El OCR lee con `openStream`. Componentes `<AttachmentUploader capture />` y `<AttachmentGallery />`, en web y en aplicación (en esta, cámara nativa y cola de subida). La aplicación descarga la imagen con la cabecera `Authorization` y caché en disco |
+| **Adjuntos** | Ticket: `upload` (ruta del núcleo) → `link(…, role "receipt")` al guardar → `unlink` al sustituir o borrar. El OCR lee con `openStream`. Componentes `<AttachmentUploader capture />` y `<AttachmentGallery />`, en web y en aplicación (en esta, cámara del sistema o galería y cola de subida). La aplicación descarga la imagen con la cabecera `Authorization` y caché en disco |
 | **Recordatorios** | No se usan en esta pasada: las series se materializan con un trabajo propio y un pago pendiente se comunica por notificación |
 | **Notificaciones** | Tipos `expenses.settlement.requested`, `.confirmed`, `.rejected`, `expenses.settlement.proposed`, `expenses.budget.thresholdReached`, `expenses.recurring.failed`, `expenses.ocr.degraded` (RF-GAS-60) y `expenses.receiptScan.ready` / `.failed` (§6.6). Canales, destino y texto del aviso push: §8.4. Gastos nunca llama al servicio push directamente |
 | **Calendario** | `providers.calendar`: próximas ocurrencias de series activas dentro del rango (`kind: "expenses.recurring"`). Los gastos pasados no se aportan |
@@ -1246,12 +1252,12 @@ Con el valor por defecto `FOGARR_PUSH_CONTENT=generic`, **todos** los avisos pus
 | `expenses.settlement.rejected` | Deudor | «Pago rechazado» | «{nombre} ha rechazado tu pago de {importe}» (el motivo no viaja en el aviso) | `/expenses/settlements/{id}` |
 | `expenses.settlement.proposed` | Cada deudor | «Toca saldar cuentas» | «Debes {importe} a {nombre} en {hogar}» | `/expenses/settlements/{id}` |
 | `expenses.budget.thresholdReached` | Miembros con acceso al módulo | «Presupuesto al {umbral} %» | «{categoría}: {gastado} de {límite} este mes» | `/expenses/budgets` |
-| `expenses.recurring.failed` | `ADMIN` del hogar | «Gasto recurrente sin crear» | «No se pudo crear «{descripción}». Revisa quién lo paga» | `/expenses/recurring` (`solo web`: la aplicación la abre en la web) |
+| `expenses.recurring.failed` (RF-GAS-51 CA13) | `OWNER` y `ADMIN` del hogar; solo dentro de fogarr | «Gasto recurrente sin crear» | «No se pudo crear «{descripción}». Revisa quién lo paga y entre quiénes se reparte» | `/expenses/recurring` (`solo web`: la aplicación la abre en la web; **por construir** en ella: hoy, al tocar el aviso, busca un gasto que no existe) |
 | `expenses.ocr.degraded` | `ADMIN` del hogar | «El OCR está fallando» | «El proveedor principal de lectura de tickets lleva 5 fallos seguidos» | Sin entidad: abre las notificaciones del hogar |
 | `expenses.receiptScan.ready` | Quien hizo la foto (§6.6) | «Ticket listo para revisar» | «Ya se ha leído el ticket de «{descripción}». Revísalo antes de usar sus datos.» | `/expenses/{expenseId}/review` |
 | `expenses.receiptScan.failed` | Quien hizo la foto (§6.6) | «No se ha podido leer el ticket» | «El ticket de «{descripción}» no se ha podido leer. Puedes volver a leerlo desde el gasto o seguir a mano.» | `/expenses/{expenseId}` |
 
-De esta tabla existen hoy los tres primeros tipos, solo por el canal dentro de fogarr, y los dos de la lectura en segundo plano (`receiptScan.*`), dentro de fogarr y push (RF-GAS-60 sigue siendo v1 para el resto). Quien hace la acción no se avisa a sí mismo; un miembro sin cuenta no recibe nada. Editar una pendiente avisa otra vez al receptor (un aviso por versión: `dedupeKey` `expenses.settlement:<id>:requested:<updatedAt>`); cancelar y anular no avisan a nadie: quedan en la actividad. El importe viaja ya formateado en la moneda de la liquidación y el idioma del hogar.
+De esta tabla existen hoy los tres primeros tipos y `expenses.recurring.failed`, solo por el canal dentro de fogarr, y los dos de la lectura en segundo plano (`receiptScan.*`), dentro de fogarr y push. `expenses.recurring.failed` da un aviso por fallo (`dedupeKey` `expenses.recurring:<seriesId>:failed:<failedAt>`; `failedAt` solo cambia con un fallo nuevo o un motivo distinto). El resto es v1 (RF-GAS-60). Quien hace la acción no se avisa a sí mismo; un miembro sin cuenta no recibe nada. Editar una pendiente avisa otra vez al receptor (un aviso por versión: `dedupeKey` `expenses.settlement:<id>:requested:<updatedAt>`); cancelar y anular no avisan a nadie: quedan en la actividad. El importe viaja ya formateado en la moneda de la liquidación y el idioma del hogar.
 
 Ningún aviso, ni en modo `full`, contiene líneas de ticket, comercio, importes leídos ni notas de un gasto: los de la lectura en segundo plano solo llevan la descripción que escribió el usuario.
 
@@ -1287,13 +1293,11 @@ Ningún payload ni resumen de actividad contiene el contenido de un ticket.
 | Evento | Reacción |
 |---|---|
 | `core.household.statusChanged` | **v1** (con RF-GAS-42; en el MVP no se consume). A `SETTLING`: crear las liquidaciones del plan (RF-GAS-42). A `ACTIVE`: nada (el trabajo de recurrentes recupera lo atrasado) |
-| `core.member.joined` | Crear el perfil de reparto con los valores por defecto |
-| `core.member.left` | Notificar a los `ADMIN` si su saldo no es cero; marcar para revisión las series en las que es pagador o participante |
-| `core.module.enabled` (`expenses`) | Asegurar perfiles de reparto de los miembros existentes |
+| `core.member.left` | Notificar a los `ADMIN` si su saldo no es cero. Las series en las que paga o participa no se tocan aquí: las marca el trabajo cuando les toca (RF-GAS-51 CA10) |
 | `core.attachment.deleted` | Si el adjunto borrado era el ticket de un gasto, poner su `receiptAttachmentId` a `null` (y su `updatedAt` al instante de la entrega), de modo que el filtro «con ticket» (RF-GAS-07) deje de contarlo salvo que tenga desglose; el desglose no se toca (como al quitar el ticket, RF-GAS-32 CA2). Una lectura en segundo plano pendiente de esa foto se cierra sin leer (`ATTACHMENT_MISSING`). Sin actividad ni aviso. Idempotente: repetirla no cambia nada, y no actúa si el adjunto sigue vivo |
 | `expenses.receiptScan.requested` (propio) | Leer en segundo plano la foto llegada por la cola, guardar la lectura y avisar (§6.6). Idempotente: la petición se reclama con una actualización condicional y una lectura hecha no se repite |
 
-Los manejadores son idempotentes y construyen su contexto con `systemContext(householdId)`. De esta tabla solo existen `core.attachment.deleted` y el propio `expenses.receiptScan.requested`, que no construyen un contexto de miembro: trabajan con el `EventDelivery` del núcleo (sin permisos), como un trabajo de hogar (`docs/decisiones/0012-trabajos-de-hogar.md`). El trabajo de recurrentes no los necesita (recorre los hogares `ACTIVE` y, si un miembro salió, aplica RF-GAS-51 CA10 en vez de marcar la serie al salir).
+Los manejadores son idempotentes. Los perfiles de reparto no necesitan ninguno: sin fila valen los valores por defecto (§4.2). De esta tabla solo existen `core.attachment.deleted` y el propio `expenses.receiptScan.requested`, que no construyen un contexto de miembro: trabajan con el `EventDelivery` del núcleo (sin permisos), como un trabajo de hogar (`docs/decisiones/0012-trabajos-de-hogar.md`). El trabajo de recurrentes no los necesita (recorre los hogares `ACTIVE` y, si un miembro salió, aplica RF-GAS-51 CA10 cuando le toca a la serie, no al salir el miembro).
 
 ---
 
@@ -1308,7 +1312,7 @@ Los manejadores son idempotentes y construyen su contexto con `systemContext(hou
 - **Concurrencia**: confirmaciones, reclamación de ocurrencias y deduplicación con actualizaciones condicionales y claves únicas; nunca leer-modificar-escribir.
 - **Rendimiento** (hogar con 10 000 gastos, en un mini-PC): listado paginado p95 < 300 ms; saldos p95 < 150 ms (agregación sobre el libro); alta de gasto p95 < 400 ms sin OCR. Sin consultas que carguen todos los gastos en memoria.
 - **OCR**: tiempo máximo por proveedor configurable; la petición entera no supera 60 s; un fallo del OCR nunca impide crear el gasto.
-- **Privacidad**: las imágenes de tickets no son públicas; los registros no contienen descripciones de líneas ni importes con nombres; la respuesta original del modelo se elimina a los 30 días; sin proveedor de OCR configurado ningún dato de Gastos sale de la instancia; con `openai-compatible` todo puede quedarse en la red local. Los avisos push pasan por un servicio externo (Expo, Google, Apple): por defecto llevan contenido genérico, sin nombres ni importes (§8.4), y con `FOGARR_PUSH=off` no se envían. La aplicación no registra respuestas de la API; su caché, su cola y las fotos pendientes se borran al desvincular el dispositivo.
+- **Privacidad**: las imágenes de tickets no son públicas; los registros no contienen descripciones de líneas ni importes con nombres; la respuesta original del modelo se elimina pasados 30 días, en la siguiente lectura del hogar (RF-GAS-30 CA1b); sin proveedor de OCR configurado ningún dato de Gastos sale de la instancia; con `openai-compatible` todo puede quedarse en la red local. Los avisos push pasan por un servicio externo (Expo, Google, Apple): por defecto llevan contenido genérico, sin nombres ni importes (§8.4), y con `FOGARR_PUSH=off` no se envían. La aplicación no registra respuestas de la API; su caché, su cola y las fotos pendientes se borran al desvincular el dispositivo.
 - **Seguridad**: toda entrada pasa por zod; todo identificador se valida contra el hogar; la respuesta del modelo se trata como no fiable; el CSV exportado está protegido contra inyección de fórmulas.
 - **i18n**: `es` completo, `gl` y `en` con la misma estructura, en `packages/modules/expenses/src/i18n/` (una clave se escribe una vez y la usan web y aplicación); ningún texto en el código ni en los *hooks*; errores por `code`. Lo que compone el servidor (notificaciones, resúmenes de actividad, `splitSummary`, nombres de categorías de sistema) llega ya traducido.
 - **Accesibilidad**: el editor de reparto y la revisión de líneas son utilizables con teclado y lector de pantalla en la web y con VoiceOver y TalkBack en la aplicación (etiquetas de accesibilidad en avatares y controles sin texto); el semáforo de presupuestos no depende solo del color.
@@ -1319,26 +1323,27 @@ Los manejadores son idempotentes y construyen su contexto con `systemContext(hou
 
 1. **Unitarias de dominio** (en `packages/modules/expenses/src/domain/`; se ejecutan una vez y valen para servidor, web y aplicación): se portan los tests de killbill (`finance`, `splits`, `splits-lines`, `splits.check-constraints` adaptado a «nunca negativo», `ledger`, `recurring`, `receipt`, `receipt-ocr-ai`, `bank-csv`, `csv`, `category-crud`, `category-read`) y se añaden casos con 3, 4 y 5 miembros, `PERCENT`, `SHARES`, líneas con varios asignados, prorrateo de la diferencia, plan de pagos y tutores. `currency` se porta a `@fogarr/core` (`packages/core/src/lib/money.test.ts`), porque el formateo y la conversión a céntimos viven allí. `ocr_parser` no se porta: es código muerto en killbill (solo lo importa su propio test). **Esta lista es la única fuente** de qué tests de killbill se portan; `00-vision-y-alcance.md` CE-06 remite a ella. Qué prueba o vector de fogarr cubre cada caso de esa lista, y qué diferencias son intencionadas, lo recoge la tabla de correspondencia [`docs/killbill/correspondencia-pruebas.md`](../killbill/correspondencia-pruebas.md) (no normativa: si discrepa, manda esta lista). Caso obligatorio del plan de pagos, que fija la diferencia con killbill (Anexo A.6): con saldos `{A: −70, B: −30, C: +60, D: +30, E: +10}` fogarr da **tres** pagos (B→D 30 por el emparejamiento exacto previo; después A→C 60 y A→E 10), mientras que el voraz simple de killbill da **cuatro** (A→C 60, A→D 10, B→D 20, B→E 10); con saldos `{A: −50, B: −30, C: +30, D: +50}` los dos algoritmos dan lo mismo (A→D 50, B→C 30). El test comprueba el resultado de fogarr y conserva el de killbill como referencia documentada. Los casos (entrada y salida esperada) se guardan como **vectores JSON de referencia** en `packages/modules/expenses/src/domain/__vectors__/*.json` (`04-convenciones.md` §4): los ejecutan las pruebas de dominio y sirven de oráculo a la migración desde killbill (punto 8), en especial el paso a céntimos de las líneas de ticket.
 2. **Propiedades con datos generados**: Σ partes = importe; Σ saldos = 0; libro = fórmula directa; plan ≤ N − 1 pagos y deja todos los saldos a cero.
-3. **Integración** (rutas probadas a través del cliente tipado del contrato, en memoria con `app.request` sobre la aplicación Hono, sin abrir un puerto): aislamiento con `expectTenantIsolation()`; por cada ruta de escritura, rol insuficiente (403) y módulo desactivado (404); hogar `SETTLING` (409); carrera de doble confirmación; doble materialización; reimportación.
+3. **Integración** (rutas probadas a través del cliente tipado del contrato, en memoria con `app.request` sobre la aplicación Hono, sin abrir un puerto): aislamiento con `expectTenantIsolation()`; por cada ruta de escritura, rol insuficiente (403) y módulo desactivado (404); hogar `SETTLING` (409); carrera de doble confirmación; doble materialización; serie que no puede crear su ocurrencia (un solo aviso tras varias ejecuciones, RF-GAS-51 CA13); reimportación.
 4. ***Hooks* compartidos y componentes**: `useSplitEditor`, `useReceiptReview`, `useExpenseDraft`, `useExpenseFormKey` y `useReceiptScan` con un cliente de API simulado (son la prueba principal del editor de reparto y de la revisión de ticket); componentes web con interacción no trivial (Vitest + Testing Library, en `apps/web/src/modules/expenses/**/*.test.tsx`); pantallas de la aplicación con `jest-expo`, que comprueban solo que usan el *hook* y pintan sus estados.
 5. **Extremo a extremo web** (Playwright, en `apps/web/e2e/expenses/`, viewport móvil y de escritorio, contra el servidor compilado sirviendo la web compilada): alta con ticket (OCR sustituido por un doble) y reparto por líneas entre 3; liquidar y confirmar; presupuesto; coste desde otro módulo. killbill no tenía ninguna prueba del flujo de ticket.
 6. **Proveedores de OCR**: un test por proveedor de la forma de la petición, **incluido el formato de imagen enviado** (WebP a `gemini` y `openrouter`, JPEG convertido a `openai-compatible`, y el efecto de `FOGARR_OCR_IMAGE_FORMAT`; RF-GAS-22 CA6); conmutación ante cada tipo de fallo; reparación de truncado.
 7. **MCP**: ejecución real de cada herramienta contra los servicios.
 8. **Migración**: importación de una copia de killbill con verificación de saldos, contrastada con los vectores de referencia del punto 1.
 9. **Contrato**: toda ruta de Gastos declara `module`, `permission` y `since`, y su permiso existe en el descriptor; `pnpm api:check` no detecta cambios incompatibles.
-10. **Sin conexión**: `expenses.create` y `receipts.scan` ejecutadas dos veces con la misma `Idempotency-Key` producen un único efecto (un gasto, un escaneo y una sola llamada al proveedor); `expenses.create` con un `id` de cliente ya usado y el mismo contenido devuelve el existente; una creación encolada contra una categoría borrada o un hogar `SETTLING` acaba en «Pendientes» (prueba del núcleo de la aplicación con el cliente simulado).
-11. **Dispositivo real** (lista de comprobación manual de cada versión de la aplicación, en un Android y un iPhone): fotografiar un ticket y repartirlo; ticket fotografiado en modo avión que se procesa al volver la conexión; gasto rápido en modo avión; recibir y abrir el aviso push de un pago por confirmar.
+10. **Sin conexión**: `expenses.create` y `receipts.scan` ejecutadas dos veces con la misma `Idempotency-Key` producen un único efecto (un gasto, un escaneo y una sola llamada al proveedor; lo garantiza el servidor aunque la aplicación no encole `receipts.scan`); `expenses.create` con un `id` de cliente ya usado y el mismo contenido devuelve el existente; una creación encolada contra una categoría borrada o un hogar `SETTLING` acaba en «Pendientes» (prueba del núcleo de la aplicación con el cliente simulado).
+11. **Dispositivo real** (lista de comprobación manual de cada versión de la aplicación, en un Android y un iPhone): fotografiar un ticket y repartirlo; gasto rápido en modo avión con la foto de su ticket, que llega y se lee al volver la conexión; recibir y abrir el aviso push de un pago por confirmar.
 
 ### 10.3 Orden de entrega
 
-Sigue `05-clientes-y-api.md` §8. Dentro del módulo el orden de trabajo es: `domain/` con sus tests → esquemas y contrato → servicios e implementación de la API → *hooks* compartidos → pantallas web → pantallas de la aplicación → herramientas MCP.
+Sigue `05-clientes-y-api.md` §8, con el orden de fases de `0014` (la 5, de publicación en tiendas, va después de la 6). Dentro del módulo el orden de trabajo es: `domain/` con sus tests → esquemas y contrato → servicios e implementación de la API → *hooks* compartidos → pantallas web → pantallas de la aplicación → herramientas MCP.
 
 | Fase de la arquitectura | Qué se entrega de Gastos | Criterio de salida |
 |---|---|---|
 | 2 · Web + Gastos + Listas + migración | Paquete `@fogarr/module-expenses` completo (dominio, contrato, *hooks*, textos), servidor, web con todos los requisitos **MVP** y `fogarr import-killbill`, probado en migraciones de ensayo | La web de fogarr alcanza la paridad con killbill, que sigue en producción. No depende de las tiendas |
 | 3 · Carcasa de la aplicación | Nada propio. Gastos aparece en «Más» y se abre en la web | — |
-| 4 · Listas y Gastos en la aplicación | Pantallas `web + app` de §6, widgets nativos, cámara nativa, avisos push y captura sin conexión (RF-GAS-75) | Un ticket fotografiado sin cobertura se procesa al volver la conexión, en un dispositivo real. Al cerrar esta fase se hace la migración definitiva y se apaga killbill (`0008`, punto 6) |
-| Posteriores (fase 6 y siguientes) | Requisitos **v1** restantes, entre ellos «pasar a compartido» (RF-GAS-08), «cerrar para liquidar» (RF-GAS-42), las herramientas MCP (RF-GAS-58) y el proveedor de costes (RF-GAS-57), que llega con el primer módulo que origina costes; cada pantalla `web + app` nueva se entrega en los dos clientes | — |
+| 4 · Listas y Gastos en la aplicación | Pantallas `web + app` de §6, widgets nativos, cámara del sistema o galería, avisos push y captura sin conexión (RF-GAS-75) | Un ticket fotografiado sin cobertura se procesa al volver la conexión, en un dispositivo real. Cerrar esta fase es necesario para apagar killbill, pero no basta: el corte es un hito propio, sin fecha (`0014`) |
+| 6a · Núcleo para los módulos | Las herramientas MCP (RF-GAS-58) y el proveedor de costes (RF-GAS-57), con el servidor MCP y el servicio de costes del núcleo | Un agente crea un gasto con desglose, y un coste registrado en el núcleo crea su gasto |
+| Posteriores | Requisitos **v1** restantes, entre ellos «pasar a compartido» (RF-GAS-08), «cerrar para liquidar» (RF-GAS-42), los tutores (RF-GAS-19) y la pantalla de cámara propia (RF-GAS-21 CA5); cada pantalla `web + app` nueva se entrega en los dos clientes | — |
 
 Definición de «terminado» para Gastos: contrato + servidor + web + pantallas de la aplicación marcadas `web + app` + textos en `es`.
 
@@ -1346,8 +1351,8 @@ Definición de «terminado» para Gastos: contrato + servidor + web + pantallas 
 
 ## 11. Preguntas abiertas para el usuario
 
-1. **Alcance del corte MVP**. *Resuelta (`0008`, punto 3):* se quedan en el MVP la importación CSV, la exportación y la analítica (con el alcance de killbill); bajan a v1 «pasar a compartido» (RF-GAS-08), «cerrar para liquidar» (RF-GAS-42) y las herramientas MCP (RF-GAS-58). El proveedor de costes (RF-GAS-57) sigue en v1.
-2. **Menores y miembros sin cuenta**. *Resuelta (2026-12-09):* fuera del reparto por defecto; se añaden a mano o por pesos. Los tutores (RF-GAS-19) no entran en el MVP. Texto original: por defecto quedan fuera del reparto y se añaden a mano o por pesos. ¿Te sirve, o prefieres directamente los tutores (RF-GAS-19) en el MVP?
+1. **Alcance del corte MVP**. *Resuelta (`0008`, punto 3):* se quedan en el MVP la importación CSV, la exportación y la analítica (con el alcance de killbill); bajan a v1 «pasar a compartido» (RF-GAS-08), «cerrar para liquidar» (RF-GAS-42) y las herramientas MCP (RF-GAS-58). El proveedor de costes (RF-GAS-57) sigue en v1. *Ampliada (2026-12-20):* RF-GAS-58 y RF-GAS-57 se construyen en la fase 6a (`0014`).
+2. **Menores y miembros sin cuenta**. *Resuelta (2026-12-09):* fuera del reparto por defecto; se añaden a mano o por pesos. Los tutores (RF-GAS-19) no entran en el MVP; siguen en v1 (confirmado el 2026-12-20). Texto original: por defecto quedan fuera del reparto y se añaden a mano o por pesos. ¿Te sirve, o prefieres directamente los tutores (RF-GAS-19) en el MVP?
 3. **Diferencia entre líneas e importe**. *Resuelta (2026-12-09):* se prorratea en proporción. Texto original: se prorratea en proporción (RF-GAS-27) en vez de cargarla a una persona. ¿De acuerdo, o prefieres repartirla a partes iguales?
 4. **Liquidaciones de 0 € y «Archivar historial»**. *Resuelta (`0008`, punto 5):* se descartan, junto con la lista de «actividad reciente sin pagar»; no se migran y el importador las lista en su informe (`A-SETTLEMENT-ZERO`).
 5. **Quién puede tocar gastos ajenos**. *Resuelta (2026-12-09):* cualquier `MEMBER`, siempre que quede trazabilidad (registro de actividad: quién y qué cambió). Texto original: se conserva que cualquier `MEMBER` edite y borre cualquier gasto del hogar. ¿Lo restringimos al autor y a los administradores?
@@ -1365,6 +1370,11 @@ Definición de «terminado» para Gastos: contrato + servidor + web + pantallas 
 17. **Texto de los avisos push**. *Resuelta (`0008`, punto 7):* activos con contenido genérico por defecto: el aviso dice solo «Gastos · Tienes un aviso nuevo» y el detalle se ve al abrir.
 18. **Tickets en cola y purga de 24 h** (también para el núcleo). *Resuelta (2026-12-18):* se mantiene la purga a las 24 h. Texto original: un ticket subido desde la cola que nadie revisa en 24 h pierde su adjunto por la purga de adjuntos sin enlace. Alternativa: que el escaneo mantenga vivo el adjunto (enlazándolo a la entidad `receiptScan`) hasta que se guarde o se descarte, con una purga propia más larga. ¿Compensa?
 19. **Invitados y aplicación**. *Sin objeto por ahora (`0008`, punto 4):* los hogares efímeros con invitados están aplazados sin fecha; la pregunta vuelve si se retoman.
+20. **Cámara propia en la aplicación**. *Resuelta en lo que toca a Gastos (2026-12-20):* no es requisito del MVP; se usa la cámara del sistema o la galería y la pantalla propia es una mejora v1 (RF-GAS-21 CA5). Si es condición para apagar killbill sigue abierta en `00-vision-y-alcance.md` §10.
+21. **Serie recurrente que falla**. *Resuelta (2026-12-20):* el aviso a los administradores pasa al MVP, solo dentro de fogarr (RF-GAS-51 CA13).
+22. **Libro mayor de solo inserción**. *Resuelta (2026-12-20):* futuro, sin fecha; el asiento se sigue reemplazando (RF-GAS-34 CA6).
+23. **Ticket en cola sin gasto y «Editar» en «Pendientes»**. *Resuelta (2026-12-20):* el primero se retira; el segundo queda en v1 (RF-GAS-75 CA3).
+24. **Vista «Mis gastos» que junte varios hogares**. *Abierta:* hoy cada pantalla muestra un solo hogar (anexo B). ¿Hace falta?
 
 ---
 
@@ -1469,7 +1479,7 @@ Estado: **C** se conserva · **G** se generaliza o mejora · **D** se descarta.
 
 | Función de killbill | Requisito de fogarr | Estado |
 |---|---|---|
-| Foto con cámara trasera | RF-GAS-21 | C en la web; G en la aplicación (cámara nativa con linterna, encuadre y galería) |
+| Foto con cámara trasera | RF-GAS-21 | C en la web; G en la aplicación (cámara del sistema o galería; pantalla propia, v1) |
 | Imagen sin comprimir (JPEG o PNG original), enviada dos veces, límite 8 MB; el OCR recibe el original | RF-GAS-21, RF-GAS-22 CA6 | G: compresión en cliente, una subida, límite del núcleo; se almacena en WebP y el OCR recibe WebP (JPEG convertido para `openai-compatible`) |
 | Gemini → OpenRouter, un intento, cualquier fallo conmuta | RF-GAS-22 | G: lista configurable, proveedor compatible con OpenAI, tiempo máximo |
 | Prompt y esquema JSON; sin `additionalProperties` para Gemini | RF-GAS-23, §5.4 | G: añade fecha, categorías del hogar y descuentos |
@@ -1544,7 +1554,7 @@ Estado: **C** se conserva · **G** se generaliza o mejora · **D** se descarta.
 | Analítica: 6 meses, categorías, saldo, top 5, top 15 productos | RF-GAS-55 | G: servidor, rango, por miembro, personal |
 | Panel: saldo, confirmar pagos, resumen del mes, recientes | RF-GAS-56 | C (widgets, en web y en aplicación) |
 | Vista conjunta de gastos personales y compartidos: listado y panel con tres lentes («Todo», «Común» y «Personal») | — | D (pérdida aceptada en el MVP, decisión D15 del 2026-12-11): en fogarr lo personal vive en su propio hogar `PERSONAL` (RF-GAS-03) y cada pantalla de Gastos muestra un solo hogar; para ver lo personal se cambia de hogar con el selector. No hay vista «Mis gastos» que junte varios hogares; si hace falta, será un requisito nuevo (v1 o posterior), sin fecha |
-| Solo web adaptable; sin aplicación en tiendas, sin push y sin uso sin conexión | §6, §6.6, §8.4, RF-GAS-75 | NUEVO: aplicación de Android e iOS con cámara nativa, avisos push y captura sin conexión |
+| Solo web adaptable; sin aplicación en tiendas, sin push y sin uso sin conexión | §6, §6.6, §8.4, RF-GAS-75 | NUEVO: aplicación de Android e iOS con cámara del sistema, avisos push y captura sin conexión |
 | MCP: 7 herramientas de gastos y liquidaciones, 3 de consulta, `parse_receipt` | RF-GAS-58 | G (v1; fuera del MVP por `0008`): hogar explícito, líneas y adjunto en el alta |
 | MCP por HTTP interno a `localhost` | RF-GAS-58 | D (v1): llamada directa a servicios |
 | Token MCP no revocable con acceso total | Núcleo | D: claves de API del núcleo |

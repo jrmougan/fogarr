@@ -1,6 +1,6 @@
 # Sincronización por revisión y réplica de Listas (servidor)
 
-- **Estado:** propuesto
+- **Estado:** aplicado (PR #78)
 
 ## Por qué
 
@@ -49,6 +49,9 @@ contrato y la lógica pura del cliente; la base SQLite y las pantallas van apart
 
 ## Decisiones conservadoras
 
+Aceptadas por el usuario el 2026-12-20.
+
+
 1. El número de revisión es del hogar entero: un miembro puede notar que sube sin recibir nada
    (una escritura en una privada ajena). No dice qué, de quién ni dónde.
 2. Cada escritura de un elemento anota también su lista, porque cambia la `revision` de ésta.
@@ -70,7 +73,7 @@ contrato y la lógica pura del cliente; la base SQLite y las pantallas van apart
 - [x] Listas: proveedor y anotación de todas las escrituras.
 - [x] Lógica pura del cliente.
 - [x] Pruebas de concurrencia, visibilidad, aislamiento y cobertura de escrituras.
-- [ ] Textos de `docs/spec` (los propone el PR; los edita la rama de la especificación).
+- [x] Textos de `docs/spec` (RF-NUC-161, `03-listas.md` §6.6 y `07` §8.3), tras el PR #71.
 
 ## Verificación
 

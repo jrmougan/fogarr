@@ -29,9 +29,9 @@ Dar al hogar un único sitio para todas sus listas compartidas: la compra, las t
 | Listas tipadas | `SHOPPING` (compra), `TODO` (tareas pendientes), `PACKING` (equipaje), `WISHLIST` (deseos), `GENERIC` (genérica) |
 | Elementos | Nombre, cantidad decimal, unidad, nota, pasillo, asignación, marcado con autoría |
 | Visibilidad | Todo el hogar, privada y (v1) restringida a algunos miembros |
-| Colaboración | Tiempo casi real por SSE en web y aplicación; uso sin conexión en la aplicación móvil (réplica local y cola de escrituras) |
+| Colaboración | Refresco por sondeo en web y aplicación (MVP) y tiempo casi real por SSE (v1); uso sin conexión en la aplicación móvil (caché, precarga y cola de escrituras; réplica local en v1) |
 | Productividad | Artículos frecuentes, plantillas, listas recurrentes |
-| Integración | Recordatorios y adjuntos del núcleo, panel, búsqueda, herramientas MCP (v1), exportación, migración desde killbill |
+| Integración | Recordatorios y adjuntos del núcleo, propuestas de otros módulos a la compra (v1), panel, búsqueda, herramientas MCP (v1), exportación, migración desde killbill |
 
 ### 1.4 Qué no entra
 
@@ -89,7 +89,7 @@ Casos de uso principales:
 
 Prioridades: **MVP** (necesario para sustituir a killbill y abrir el módulo), **v1** (primera versión pública completa), **futuro** (identificado, sin compromiso). CA = criterios de aceptación.
 
-Relación con el orden de construcción (`05-clientes-y-api.md`, apartado 8.1): los requisitos **MVP** se entregan primero en la **web** (fase 2, la que alcanza la paridad con killbill) y sus pantallas `web + app` llegan a la aplicación en la fase 4, con uso sin conexión por caché, precarga y cola de escrituras (la réplica completa, RF-LIS-17 CA1, es v1: decisión del mantenedor del 2026-12-10). **killbill se apaga al final de la fase 4**, no antes (`docs/decisiones/0008-decisiones-de-alcance.md`, punto 6): la compra se sigue haciendo con killbill hasta que la aplicación tiene Listas. Las herramientas MCP (RF-LIS-31) bajan de MVP a v1 por la misma decisión (punto 3). Desde la fase 4 el módulo solo se da por terminado con contrato + servidor + web + pantallas de la aplicación.
+Relación con el orden de construcción (`05-clientes-y-api.md`, apartado 8.1): los requisitos **MVP** se entregan primero en la **web** (fase 2, la que alcanza la paridad con killbill) y sus pantallas `web + app` llegan a la aplicación en la fase 4, con uso sin conexión por caché, precarga y cola de escrituras (la réplica completa, RF-LIS-17 CA1, es v1: decisión del mantenedor del 2026-12-10). **Apagar killbill es un hito propio, sin fecha** (`docs/decisiones/0014-nucleo-amplio-y-hoja-de-ruta.md`): entre otras condiciones exige la réplica (RF-LIS-17), y hasta entonces la compra se puede seguir haciendo con killbill. Las herramientas MCP (RF-LIS-31) bajaron de MVP a v1 (`0008`, punto 3) y se construyen en la fase 6a, igual que las propuestas de otros módulos (RF-LIS-36). Desde la fase 4 el módulo solo se da por terminado con contrato + servidor + web + pantallas de la aplicación.
 
 ### 3.1 Listas
 
@@ -102,7 +102,7 @@ Un miembro crea una lista con `name` (1–60 caracteres tras `trim`), `type` (po
 
 **RF-LIS-02 · Visibilidad: del hogar o privada** — MVP — [KB+]
 `visibility = HOUSEHOLD` (la ven todos los miembros con acceso al módulo) o `PRIVATE` (solo `ownerMemberId`). Sustituye al XOR «de grupo / personal» de killbill.
-- CA1: una lista `PRIVATE` de A no aparece en el índice, la búsqueda, el panel ni la actividad de B, **sea cual sea el rol de B**; cualquier acceso directo por identificador devuelve 404 `LIST_NOT_FOUND`.
+- CA1: una lista `PRIVATE` de A no aparece en el índice, la búsqueda, el panel ni la actividad de B, **sea cual sea el rol de B**; cualquier acceso directo por identificador devuelve 404 `LIST_NOT_FOUND`. Lo anotado en la actividad cuando la lista era del hogar también deja de verlo B (§9.1).
 - CA2: solo el propietario puede cambiar la visibilidad de su lista privada a `HOUSEHOLD`; pasar de `HOUSEHOLD` a `PRIVATE` solo puede hacerlo quien la creó (o ADMIN) y la lista pasa a ser de quien ejecuta la acción.
 - CA3: restricción `CHECK` en base de datos: `ownerMemberId` informado si y solo si `visibility = 'PRIVATE'`.
 - CA4: en el hogar `PERSONAL` (un solo miembro) el selector de visibilidad no se muestra.
@@ -122,10 +122,12 @@ Un miembro crea una lista con `name` (1–60 caracteres tras `trim`), `type` (po
 - CA2: orden `sortOrder` ascendente y, a igualdad, `createdAt` ascendente [KB, RN-20].
 - CA3: filtros `?type=` y `?archived=true`.
 
-**RF-LIS-06 · Lista predeterminada al activar el módulo** — MVP — NUEVO
-Al activar el módulo en un hogar sin listas (`lifecycle.onEnable`) se crea una lista `SHOPPING` llamada con la clave `lists.defaults.shoppingListName` traducida al idioma del hogar.
+**RF-LIS-06 · Lista predeterminada al activar el módulo o crear el hogar** — MVP — NUEVO
+Al activar el módulo en un hogar sin listas, y al crear un hogar que nace con el módulo activo, el núcleo llama a `lifecycle.onEnable` y se crea una lista `SHOPPING` llamada con la clave `lists.defaults.shoppingListName` traducida al idioma del hogar.
 - CA1: idempotente: desactivar y reactivar no crea una segunda lista.
-- CA2 (precisión): «sin listas» cuenta también las archivadas y las privadas de cualquiera; el nombre sale del fichero de textos del módulo en el idioma del hogar, con `es` de reserva. El núcleo solo llama a `onEnable` cuando alguien **activa** el módulo en los ajustes del hogar: un hogar recién creado (que ya nace con el módulo activo) empieza sin listas hasta que el núcleo ejecute los ganchos también al crear el hogar.
+- CA2 (precisión): «sin listas» cuenta también las archivadas y las privadas de cualquiera; el nombre sale del fichero de textos del módulo en el idioma del hogar, con `es` de reserva.
+- CA3: un hogar recién creado con el módulo activo tiene exactamente una lista, del hogar y vacía, la primera vez que alguien abre Listas. Vale para todo tipo de hogar en el que el módulo nace activo, también el `PERSONAL` que se crea con la cuenta. Los hogares que ya existían sin listas no la reciben. (NUEVO, 2026-12-20)
+- CA4: un hogar creado por el importador de killbill no recibe esta lista: conserva exactamente las de origen (RF-LIS-33 CA1). (NUEVO, 2026-12-20)
 
 ### 3.2 Elementos
 
@@ -149,7 +151,7 @@ Añadir un elemento escribiendo el nombre y pulsando Intro. Solo `name` es oblig
 - CA3: editar un elemento borrado por otro miembro → 404 `ITEM_NOT_FOUND`; la interfaz lo retira y avisa.
 
 **RF-LIS-10 · Marcado idempotente** — MVP — [KB]
-Marcar y desmarcar son operaciones de **intención** (fijan el estado deseado; nunca «alternar») y sin lectura previa: `updateMany where { id, listId, isChecked: !deseado }`. Aplicarlas dos veces da el mismo resultado, que es lo que permite encolarlas sin conexión (`05-clientes-y-api.md`, apartado 6.4).
+Marcar y desmarcar son operaciones de **intención** (fijan el estado deseado; nunca «alternar») y sin lectura previa: una sola actualización condicionada a que el elemento esté en el estado contrario. Aplicarlas dos veces da el mismo resultado, que es lo que permite encolarlas sin conexión (`05-clientes-y-api.md`, apartado 6.4).
 - CA1: marcar un elemento ya marcado devuelve 200 con `changed: false` y no altera `checkedByMemberId` ni `checkedAt`.
 - CA2: al marcar se guardan `checkedByMemberId` (miembro actual) y `checkedAt`; al desmarcar se ponen a `null`.
 - CA3: dos miembros marcan a la vez: ambos reciben 200; uno `changed: true` y otro `changed: false`; el autor es el primero.
@@ -164,7 +166,7 @@ Borra (no desmarca) los elementos marcados y conserva la lista.
 
 **RF-LIS-12 · Desmarcar todo (reiniciar lista)** — MVP — NUEVO
 Pone `isChecked = false` en todos los elementos de la lista. Es la acción por defecto en `PACKING` y está disponible en `GENERIC` y `TODO`.
-- CA1: una sola sentencia `updateMany`; devuelve `reset: n`.
+- CA1: una sola sentencia para toda la lista; devuelve `reset: n`.
 - CA2: exige confirmación en la interfaz.
 
 **RF-LIS-13 · Reordenar elementos** — MVP — [KB+]
@@ -185,27 +187,28 @@ Cada elemento puede asignarse a un miembro activo del hogar, con o sin cuenta.
 - CA1: `assignedToMemberId` se valida con `assertMembersBelong`; un miembro de otro hogar → 422.
 - CA2: en listas `PRIVATE` solo se puede asignar al propietario; en `RESTRICTED`, solo a miembros de la lista.
 - CA3: la fila muestra el avatar del asignado; el filtro «Lo mío» muestra solo los elementos asignados al miembro actual más los no asignados (conmutable a «solo asignados a mí»).
-- CA4: asignación rápida desde la fila en dos toques como máximo.
+- CA4: asignación rápida desde la fila en dos toques como máximo. Hoy no existe: en los dos clientes se asigna desde la edición del elemento, y los gestos de la aplicación están aplazados (apartado 6).
 - CA5: cuando un miembro pasa a `LEFT` o `REMOVED`, sus elementos **pendientes** quedan sin asignar (manejador de `core.member.left`).
 
 ### 3.3 Colaboración y conectividad
 
-**RF-LIS-16 · Sincronización casi en tiempo real** — MVP — [KB+] (sustituye al sondeo de 6 s, RN-22)
-- CA1: toda mutación de una lista incrementa `List.revision` en la misma transacción y, tras confirmar, publica en el tema `lists.list.<listId>` un mensaje `{ revision, kind, actorMemberId }` sin datos de contenido. En esa misma transacción se llama a `recordChange()` de `@/core/sync` por cada entidad sincronizable tocada (apartado 6.6).
-- CA2: con dos sesiones abiertas en la misma lista (web o aplicación, en cualquier combinación), un cambio hecho en una se refleja en la otra en menos de 2 s (p95) con conexión estable.
-- CA3: si el flujo SSE cae, el cliente pasa a sondeo y vuelve a SSE cuando puede (`01-stack.md`, apartado 5). Web: sondeo de la instantánea cada 10 s y al recuperar el foco, solo con la pestaña visible. Aplicación: sondeo de `/sync` cada 15 s mientras la pantalla de la lista está abierta (`05-clientes-y-api.md`, apartado 6.3); el flujo SSE solo existe con la aplicación en primer plano.
-- CA4: al recibir un mensaje con `revision` mayor que la local, el cliente se pone al día agrupando avisos en una ventana de 300 ms. Web: vuelve a pedir la instantánea de la lista. Aplicación: lanza una sincronización incremental del ámbito `lists`. Los mensajes propios no provocan recarga. La suscripción usa el *hook* compartido `useLiveTopic` de `@fogarr/core/client`.
+**RF-LIS-16 · Sincronización entre sesiones** — MVP (sondeo) / v1 (SSE y `/sync`) — [KB+] (sustituye al sondeo de 6 s, RN-22)
+El MVP se entera de los cambios ajenos volviendo a pedir la instantánea. El tiempo casi real llega en v1 con los servicios del núcleo que necesita (`@/core/realtime` y `@/core/sync`, RF-NUC-161). *Decidido el 2026-12-20.*
+- CA1: toda mutación de una lista incrementa `List.revision` en la misma transacción. En v1, además, tras confirmar, publica en el tema `lists.list.<listId>` un mensaje `{ revision, kind, actorMemberId }` sin datos de contenido, y en esa misma transacción llama a `recordChange()` de `@/core/sync` por cada entidad sincronizable tocada (apartado 6.6).
+- CA2 (v1): con dos sesiones abiertas en la misma lista (web o aplicación, en cualquier combinación), un cambio hecho en una se refleja en la otra en menos de 2 s (p95) con conexión estable.
+- CA3: con la lista abierta, un cambio hecho en otra sesión aparece como muy tarde en el siguiente sondeo de la instantánea. Web: cada 10 s y al recuperar el foco, solo con la pestaña visible. Aplicación: cada 15 s, al recuperar la red y al vaciarse la cola. En v1 el sondeo queda como reserva: si el flujo SSE cae, el cliente vuelve a él hasta que SSE se recupera (`01-stack.md`, apartado 5); el de la aplicación pasa a ser de `/sync` (`05-clientes-y-api.md`, apartado 6.3), y su flujo SSE solo existe en primer plano.
+- CA4 (v1): al recibir un mensaje con `revision` mayor que la local, el cliente se pone al día agrupando avisos en una ventana de 300 ms. Web: vuelve a pedir la instantánea de la lista. Aplicación: lanza una sincronización incremental del ámbito `lists`. Los mensajes propios no provocan recarga. La suscripción usa el *hook* compartido `useLiveTopic` de `@fogarr/core/client`.
 - CA5: un refresco nunca descarta un formulario de edición abierto ni el texto a medio escribir en la captura rápida.
 
-**RF-LIS-17 · Lectura sin conexión** — v1 (fase 4, solo aplicación) — NUEVO
-La web requiere conexión y no lleva *service worker* (`01-stack.md`): este requisito lo cumple **solo la aplicación**, con el nivel `replica` (`05-clientes-y-api.md`, apartado 6). Estaba propuesto como MVP con una PWA; al llegar la aplicación en la fase 4, pasa a v1 (véase pregunta 2).
+**RF-LIS-17 · Lectura sin conexión** — v1 (antes del corte con killbill, solo aplicación) — NUEVO
+La web requiere conexión y no lleva *service worker* (`01-stack.md`): este requisito lo cumple **solo la aplicación**, con el nivel `replica` (`05-clientes-y-api.md`, apartado 6). La fase 4 entregó una versión reducida, con caché, precarga y cola (apartado 6.6, «Estado hoy»); la réplica que pide este requisito llega con `/sync` (RF-NUC-161) y es condición para apagar killbill (`0014`).
 - CA1: la aplicación mantiene en el dispositivo una réplica (SQLite, tablas `r_lists_*`) de **todas las listas visibles** para el miembro, con sus elementos y secciones; cualquiera de ellas se abre sin conexión con el último estado sincronizado, sin necesidad de haberla abierto antes.
 - CA2: sin conexión se muestra un indicador persistente «Sin conexión · actualizado hace N min».
 - CA3: al desvincular el dispositivo o al ser revocado (401 `DEVICE_REVOKED`) se borran la réplica, la cola de escrituras y las fotos pendientes. La aplicación no tiene «cerrar sesión»: la sesión es el emparejamiento.
 - CA4: en la web, sin conexión, la lista abierta sigue visible en pantalla pero las escrituras fallan con un aviso y se revierte el cambio optimista; no hay copia local ni cola.
 
 **RF-LIS-18 · Escritura sin conexión** — v1 (fase 4, solo aplicación) — NUEVO
-En la aplicación, sin conexión, se puede marcar, desmarcar, añadir, editar, reordenar y borrar elementos de cualquier lista de la réplica; las operaciones se aplican de forma optimista a la réplica, se encolan en la cola de escrituras del núcleo de la aplicación (`outbox`) y se envían al recuperar la conexión. Solo se encolan los procedimientos marcados `offline: true` en el contrato (apartado 5.2).
+En la aplicación, sin conexión, se puede marcar, desmarcar, añadir, editar, reordenar y borrar elementos de cualquier lista de la réplica; las operaciones se aplican de forma optimista a la réplica, se encolan en la cola de escrituras del núcleo de la aplicación (`outbox`) y se envían al recuperar la conexión. Solo se encolan los procedimientos marcados `offline: true` en el contrato (apartado 5.2). Mientras no exista la réplica, la base es la instantánea en caché, y la aplicación aún no tiene reordenar ni «editar» en «Pendientes» (apartado 6.6, «Estado hoy»).
 - CA1: cada operación encolada lleva `Idempotency-Key`; las altas llevan además un `id` generado en cliente, de modo que una alta y un marcado posterior del mismo elemento se encadenan sin esperar al servidor.
 - CA2: la cola se reenvía en orden de creación, una operación cada vez por hogar; un reintento tras un corte no duplica elementos.
 - CA3: resolución de conflictos: marcado = operación de intención idempotente (RF-LIS-10); edición = última escritura que llega al servidor, campo a campo; un borrado gana a cualquier edición. Una operación sobre un elemento o una lista que ya no existe (404) se descarta sin molestar. Cualquier otro rechazo definitivo (403, 409 `LIST_ARCHIVED`, 422) deja la operación como fallida en la pantalla «Pendientes» de la aplicación (reintentar, editar o descartar) y la réplica se corrige volviendo a sincronizar; nunca hay ventanas bloqueantes.
@@ -243,7 +246,7 @@ Una lista puede tener una regla de recurrencia (como máximo una) con dos modos:
 - `RESET`: desmarca todos los elementos (limpieza semanal, rutinas).
 - `APPEND_TEMPLATE`: añade los elementos de una plantilla que no estén ya pendientes (básicos de la compra).
 - CA1: periodicidad `{ unit: DAY | WEEK | MONTH, every: 1..52 }` con fecha de anclaje; las mensuales en días 29–31 se recortan al último día del mes conservando el anclaje (`04-convenciones.md`, 8.6).
-- CA2: se ejecuta a las 06:00 de la zona horaria del hogar del día `nextRunDate`; el trabajo `lists.recurrence.run` es idempotente (avanza `nextRunDate` con `updateMany` condicional, de modo que dos ejecuciones concurrentes no duplican).
+- CA2: se ejecuta a las 06:00 de la zona horaria del hogar del día `nextRunDate`; el trabajo `lists.recurrence.run` es idempotente (avanza `nextRunDate` con una actualización condicional, de modo que dos ejecuciones concurrentes no duplican).
 - CA3: si el servidor estuvo parado varios periodos, se ejecuta **una sola vez** y `nextRunDate` salta a la siguiente fecha futura.
 - CA4: se puede pausar y reanudar; con el módulo desactivado o el hogar archivado no se ejecuta.
 - CA5: si la plantilla de una regla `APPEND_TEMPLATE` se borra, la regla queda en pausa y la lista lo indica.
@@ -279,7 +282,7 @@ En `WISHLIST` un elemento admite `url` (≤ 2000, solo `http`/`https`) y `estima
 - CA3: sin configuración propia, el hogar ve el vocabulario de sistema.
 
 **RF-LIS-28 · Foto en un elemento** — v1 — NUEVO
-- CA1: se puede adjuntar una foto a un elemento (p. ej. el producto exacto) con el componente del núcleo `<AttachmentUploader ref role="photo" capture />`, que existe en los dos clientes; se muestra una miniatura en la fila. Web: `<input capture>`. Aplicación: cámara nativa o galería; sin conexión la foto queda en la cola de subida del núcleo y se enlaza al elemento cuando el servidor confirma el adjunto (`05-clientes-y-api.md`, apartados 1.5 y 2.5).
+- CA1: se puede adjuntar una foto a un elemento (p. ej. el producto exacto) con el componente del núcleo `<AttachmentUploader ref role="photo" capture />`, que existe en los dos clientes; se muestra una miniatura en la fila. Web: `<input capture>`. Aplicación: cámara del sistema o galería; sin conexión la foto queda en la cola de subida del núcleo y se enlaza al elemento cuando el servidor confirma el adjunto (`05-clientes-y-api.md`, apartados 1.5 y 2.5).
 - CA2: al borrar el elemento (también con «Vaciar marcados») se desenlaza el adjunto.
 
 **RF-LIS-29 · Avisos de asignación** — v1 — NUEVO
@@ -293,7 +296,7 @@ En `WISHLIST` un elemento admite `url` (≤ 2000, solo `http`/`https`) y `estima
 
 ### 3.5 Agentes, datos y contexto
 
-**RF-LIS-31 · Herramientas MCP** — v1 (antes MVP; `0008`, punto 3) — [KB+]
+**RF-LIS-31 · Herramientas MCP** — v1 (fase 6a; antes MVP; `0008`, punto 3, y `0014`) — [KB+]
 Se exponen las herramientas del apartado 5.3, que corrigen los defectos de killbill: `quantity` numérica (en killbill era cadena y fallaba siempre), lectura de los elementos de una lista (no existía), y edición y borrado de elementos.
 - CA1: toda herramienta exige `householdId` explícito y llama a los servicios del módulo, no a la API por HTTP.
 - CA2: una prueba de integración ejecuta cada herramienta de extremo a extremo.
@@ -308,14 +311,25 @@ Las listas y artículos de killbill se importan según el apartado 4.8 (sin el h
 - CA2: relanzar la importación no duplica nada.
 
 **RF-LIS-34 · Exportación y borrado por hogar** — v1 — NUEVO
-- CA1: `providers.export` aporta un JSON con listas, elementos, secciones, plantillas, recurrencias e historial. Las listas `PRIVATE` y `RESTRICTED` de otros miembros se incluyen solo en la exportación completa del OWNER y marcadas como tales (véase pregunta 6).
+- CA1: `providers.export` aporta un JSON con listas, elementos, secciones, plantillas, recurrencias e historial. Nunca incluye las listas `PRIVATE` de otros miembros, tampoco en la exportación completa del OWNER, ni las `RESTRICTED` que quien exporta no puede ver (RF-LIS-26 CA1). *Decidido el 2026-12-20 (pregunta 6).*
+
+**RF-LIS-36 · Elementos propuestos por otros módulos** — v1 (fase 6a) — NUEVO
+Otros módulos proponen elementos para la compra («pienso», «filtro de la caldera») y un miembro los confirma antes de que entren en una lista. El núcleo guarda las propuestas y tiene su API (`01-nucleo.md` RF-NUC-170 y RF-NUC-171); Listas aporta los destinos y añade el elemento con el proveedor `providers.listTarget` (apartado 8.6). Ningún módulo conoce a otro. *Decidido el 2026-12-20; antes era futuro.*
+- CA1: nada entra sin confirmación. Con una propuesta pendiente, ninguna lista cambia: ni sus elementos, ni sus recuentos, ni su `revision`.
+- CA2: los destinos son las listas `SHOPPING` no archivadas que el miembro ve (RF-LIS-02 y RF-LIS-26), y solo si tiene `lists.item.create`. Una lista privada ajena no aparece para nadie, tampoco para el OWNER. Viene marcada como predeterminada la primera del índice que ve todo el hogar o, si no hay ninguna, la primera de todas.
+- CA3: al confirmar se añade UN elemento a la lista elegida, como si lo escribiera quien confirma: figura como su autor, va al final, recibe pasillo automático (RF-LIS-14), sube la `revision` y emite `lists.item.created`. El nombre, la cantidad y la lista se pueden corregir antes. El texto se usa tal cual como nombre, sin el análisis de la captura rápida.
+- CA4: confirmar exige `lists.item.create`, así que un LIMITED con acceso `WRITE` puede hacerlo. Sin ese permiso, 403; una lista que no es un destino para ese miembro, 404 `LIST_NOT_FOUND`; una lista llena, 422 `ITEM_LIMIT_REACHED`. En todos los casos la propuesta sigue pendiente y no se añade nada.
+- CA5: dos miembros que confirman a la vez la misma propuesta añaden un solo elemento; la segunda confirmación recibe 409 `PROPOSAL_ALREADY_DECIDED` (RF-NUC-171). Descartarla no toca ninguna lista.
+- CA6: el índice y el detalle de las listas que son destino muestran la franja «N propuestas», en la web y en la aplicación, a quien puede leer Listas. «Añadir» y «Descartar» solo aparecen si puede confirmarlas. Con cero propuestas no hay franja.
+- CA7: si la lista elegida ya tiene un elemento pendiente con el mismo nombre normalizado, la confirmación avisa sin bloquear, como la captura rápida (RF-LIS-07 CA4).
+- CA8: sin ninguna lista de compra activa, la confirmación lo dice y ofrece crear una; la propuesta sigue pendiente. Con el módulo desactivado no hay franja ni destinos.
+- CA9: confirmar y descartar exigen conexión: no van por la cola de la aplicación.
 
 ### 3.6 Futuro
 
 | ID | Requisito | Nota |
 |---|---|---|
 | RF-LIS-35 | Proponer marcar como comprados los artículos de una lista que coincidan con las líneas de un ticket confirmado | NUEVO. Solo por evento de Gastos consumido aquí; nunca en sentido contrario. Depende de que Gastos emita un evento con las líneas |
-| RF-LIS-36 | Que otros módulos propongan elementos («comprar filtro de la caldera», «pienso») | NUEVO. Requiere un puerto en el núcleo; hoy no existe (véase 8.6) |
 | RF-LIS-37 | Invitados (`GUEST`) en listas de hogares `EPHEMERAL` | En killbill los invitados no acceden a las listas [KB, RN-04]. Depende de los hogares efímeros, aplazados sin fecha (`0008`, punto 4) |
 | RF-LIS-38 | Reserva discreta en listas de deseos (quien recibe el regalo no ve quién lo ha reservado) | NUEVO |
 | RF-LIS-39 | Orden de pasillos por tienda | NUEVO |
@@ -399,7 +413,7 @@ enum ListRecurrenceUnit { DAY WEEK MONTH                         @@map("lists_re
 
 ### 4.6 Pasillos
 
-**Vocabulario de sistema** (en código, `domain/aisles.ts`; no es tabla). Las claves pasan a inglés por convención; la etiqueta se traduce con `lists.aisle.<key>`; las palabras clave viven en `domain/aisle-keywords.{es,gl,en}.ts` (las de `es` se copian tal cual de `src/lib/aisles.ts` de killbill). Contrastada y copiada el 2026-12-10 (cambio `docs/cambios/2026-12-10-importador-killbill.md`): sustituye a la lista provisional del MVP, que tenía palabras que killbill no tiene («panceta», «perejil», «gelatina»…) y ponía «té» en bebidas y «atún» en despensa. Lo único que difiere de killbill es la regla de coincidencia (CA3), no la lista.
+**Vocabulario de sistema** (en código, `domain/aisles.ts`; no es tabla). Las claves pasan a inglés por convención; la etiqueta se traduce con `lists.aisle.<key>`; las palabras clave viven en `domain/aisle-keywords.{es,gl,en}.ts` (las de `es` se copian tal cual de `src/lib/aisles.ts` de killbill). Contrastada y copiada el 2026-12-10 (cambio `docs/cambios/2026-12-10-importador-killbill.md`): sustituye a la lista provisional del MVP, que tenía palabras que killbill no tiene («panceta», «perejil», «gelatina»…) y ponía «té» en bebidas y «atún» en despensa. Lo único que difiere de killbill es la regla de coincidencia (CA3), no la lista. Copiarlas tal cual, «empanada» incluida, está confirmado (2026-12-20; `docs/decisiones/0013-importador-killbill.md`, decisión 6).
 
 | Clave en fogarr | Clave en killbill | Etiqueta (es) | Emoji | Orden |
 |---|---|---|---|---|
@@ -478,6 +492,7 @@ Dónde vive cada pieza del módulo (`02-arquitectura-modular.md`, apartados 3 y 
 | `suggestions.service.ts` | `suggestItems`, `listFrequentItems`, `hideSuggestion`, `recordUsage` |
 | `aisles.service.ts` | `listAisles`, `upsertAisle`, `deleteAisle`, `reorderAisles` |
 | `access.ts` | `loadListForRead(ctx, listId)`, `loadListForWrite(ctx, listId)`: punto **único** que aplica visibilidad, archivado y pertenencia; todos los servicios pasan por él |
+| `list-target.ts` (v1) | `listsListTarget` (`providers.listTarget`): `listTargets(ctx)` y `addItem(ctx, input)`, que pasa por `loadListForWrite` y `createItem` (RF-LIS-36) |
 | `sync.ts` | `listsSyncProvider` (`providers.sync`): ámbito `lists`, tipos de entidad y carga por identificador **aplicando `canAccessList`** (apartado 6.6) |
 
 Las funciones públicas devuelven los tipos de salida de `domain/types.ts` (los del contrato), nunca filas de la base de datos: así la API, las páginas web, MCP y la sincronización ven el mismo modelo.
@@ -521,6 +536,8 @@ Formato (`05-clientes-y-api.md`, apartado 2.2): **sin envoltorio `{ data }`**. U
 
 Todo procedimiento `offline: true` cumple las condiciones de `05-clientes-y-api.md`, apartado 6.4: acepta `Idempotency-Key`, las altas aceptan un `id` de cliente, es de intención (no de alternancia) y **no rechaza por datos obsoletos** (no hay cabecera ni campo de «revisión esperada»: `revision` es solo de salida). La lectura sin conexión de la aplicación no usa estas rutas sino la ruta del núcleo `GET /api/v1/households/{householdId}/sync?scope=lists` (apartado 6.6).
 
+Las propuestas de otros módulos (RF-LIS-36) no añaden rutas a este contrato: los clientes usan las del núcleo, `contract.core.listProposals.list`, `.accept` y `.dismiss` (`GET /api/v1/households/{householdId}/list-proposals`, `POST …/{id}/accept` y `POST …/{id}/dismiss`; `01-nucleo.md` RF-NUC-171).
+
 Códigos de error propios, declarados con `.errors()` en cada procedimiento (además de los comunes de `commonErrors`: `UNAUTHORIZED`, `FORBIDDEN`, `NOT_FOUND`, `CONFLICT`, `VALIDATION_ERROR`, `RATE_LIMITED`…). Formato de oRPC: `{ "defined": true, "code", "status", "message", "data" }`, con `message` ya traducido al idioma del usuario para los clientes que no conozcan el código:
 
 | HTTP | `code` | Cuándo |
@@ -540,17 +557,17 @@ Precisiones: `lists.list` acepta `cursor` y `limit` (los declara desde la revisi
 Reglas de implementación:
 
 1. Toda mutación de elementos ejecuta en la misma transacción `UPDATE lists_list SET revision = revision + 1` y devuelve la nueva `revision`.
-2. Si procede, `emit(..., { tx })` en esa misma transacción (`02-arquitectura-modular.md` §6.11). Tras confirmar: `publish(ctx, "lists.list.<listId>", { revision, kind, actorMemberId })`.
+2. Si procede, `emit(..., { tx })` en esa misma transacción (`02-arquitectura-modular.md` §6.11). En v1, tras confirmar: `publish(ctx, "lists.list.<listId>", { revision, kind, actorMemberId })`.
 3. `id` de cliente: se valida su formato (cuid2). Si ya existe en **la misma lista** con el mismo contenido (reenvío de una alta), se devuelve el elemento existente; si existe en cualquier otro sitio, incluido **otro hogar**, se responde 409 `ID_CONFLICT` sin más información.
 4. `recordUsage` (historial) se ejecuta fuera de la transacción principal y su fallo no hace fallar el alta.
-5. Toda escritura sobre una entidad sincronizable llama a `recordChange(tx, ctx, ref, op)` de `@/core/sync` dentro de la misma transacción (apartado 6.6); incluye las escrituras hechas por trabajos (recurrencia), manejadores de eventos y herramientas MCP, porque todas pasan por los servicios.
-6. El límite de 120 mutaciones por minuto (apartado 10) responde 429 `RATE_LIMITED`; la cola de escrituras de la aplicación lo trata como error transitorio y reintenta.
+5. En v1, con la réplica, toda escritura sobre una entidad sincronizable llama a `recordChanges(tx, ctx, cambios)` de `@/core/sync` una vez, al final de sus escrituras y dentro de la misma transacción (apartado 6.6); incluye las escrituras hechas por trabajos (recurrencia), manejadores de eventos y herramientas MCP, porque todas pasan por los servicios.
+6. El módulo no limita el número de peticiones: ninguna de sus rutas responde hoy 429. Lo que acota son los topes del apartado 10 (422). `RATE_LIMITED` sigue entre los errores comunes del contrato y, si algún día llega, la cola de escrituras de la aplicación lo trata como error transitorio y reintenta.
 
 ### 5.3 Herramientas MCP (`apps/server/src/modules/lists/mcp/tools.ts`)
 
 | Herramienta | Parámetros | Notas |
 |---|---|---|
-| `lists_list_lists` | `householdId`, `type?` | Resúmenes con recuentos |
+| `lists_list_lists` | `householdId`, `type?`, `archived?` | Resúmenes con recuentos. Sin `archived`, las activas; con `true`, solo las archivadas |
 | `lists_get_list` | `householdId`, `listId` | NUEVO: devuelve los elementos (en killbill no había forma de leerlos) |
 | `lists_create_list` | `householdId`, `name`, `type?`, `description?`, `private?` | |
 | `lists_add_item` | `householdId`, `listId`, `name`, `quantity?` (**número**), `unit?`, `note?`, `aisleKey?`, `assignedToMemberId?` | Corrige el fallo de `quantity` como cadena |
@@ -571,7 +588,7 @@ Las pantallas de la web y de la aplicación no contienen reglas: pintan lo que d
 | *Hook* | Qué resuelve |
 |---|---|
 | `useLists(householdId, filter?)` | Índice con recuentos; reordenación optimista. Lo usa también el widget del panel |
-| `useListSnapshot(householdId, listId)` | Elementos agrupados por pasillo o sección, progreso, filtro «Lo mío», estado de conexión (`live` / `polling` / `offline`); suscripción con `useLiveTopic` |
+| `useListSnapshot(householdId, listId)` | Elementos agrupados por pasillo o sección, progreso, filtro «Lo mío», estado de conexión (`polling` / `offline`; en v1, también `live`, con la suscripción de `useLiveTopic`) |
 | `useItemMutations(listId)` | Marcar, desmarcar, editar, borrar con «Deshacer», asignar y reordenar; actualización optimista y reversión dentro del *hook*; marca «pendiente de enviar» |
 | `useQuickAdd(listId)` | Captura rápida: `parseQuickAdd`, autoasignación de pasillo, aviso de duplicado, `id` de cliente, conserva el texto a medio escribir ante un refresco (RF-LIS-16 CA5) |
 | `useItemForm(list, item?)` | Formulario de edición según `LIST_TYPE_CAPABILITIES` (react-hook-form + esquema zod) |
@@ -597,7 +614,7 @@ Rutas bajo `/h/{householdId}/lists`, **idénticas en la web y en la aplicación*
 
 Las pantallas `solo web` abren en la aplicación la pantalla estándar «Abrir en la web». Lo que se hace a diario con plantillas («Nueva lista desde plantilla», «Añadir desde plantilla», «Guardar como plantilla») y la recurrencia de una lista son hojas del índice y del detalle, disponibles en los dos clientes; solo la **edición** de plantillas y la configuración de pasillos quedan en la web.
 
-Diferencias generales de presentación. Web: páginas de React DOM en `apps/web/src/modules/lists/pages/` sobre los mismos *hooks* (5.4) y el sistema de diseño web (`@/ui`, Radix + Tailwind), primero móvil (360 px) y también escritorio; requiere conexión. Aplicación: pantallas nativas en `apps/mobile/src/modules/lists/screens/` sobre los mismos *hooks* (5.4), listas con `@shopify/flash-list`, gestos con `react-native-gesture-handler` y respuesta háptica al marcar; lee de la réplica y funciona sin conexión (6.6). Hoy (primer corte de la fase 4) las listas usan `SectionList` de React Native, no hay gestos de deslizar (borrar desde la hoja de edición, con «Deshacer»; asignar desde la hoja) ni respuesta háptica: exigirían módulos nativos nuevos y otra compilación de desarrollo; quedan pendientes.
+Diferencias generales de presentación. Web: páginas de React DOM en `apps/web/src/modules/lists/pages/` sobre los mismos *hooks* (5.4) y el sistema de diseño web (`@/ui`, Radix + Tailwind), primero móvil (360 px) y también escritorio; requiere conexión. Aplicación: pantallas nativas en `apps/mobile/src/modules/lists/screens/` sobre los mismos *hooks* (5.4), listas con `@shopify/flash-list`, gestos con `react-native-gesture-handler` y respuesta háptica al marcar; lee de la réplica y funciona sin conexión (6.6). Hoy (primer corte de la fase 4) las listas usan `SectionList` de React Native, no hay gestos de deslizar (borrar desde la hoja de edición, con «Deshacer»; asignar desde la hoja) ni respuesta háptica: exigirían módulos nativos nuevos y otra compilación de desarrollo; quedan aplazados hasta la siguiente compilación nativa (confirmado el 2026-12-20).
 
 ### 6.1 Índice — `/lists`
 
@@ -605,13 +622,15 @@ Diferencias generales de presentación. Web: páginas de React DOM en `apps/web/
 - Filtro por tipo en fichas horizontales (Todas, Compra, Tareas, Equipaje, Deseos, Otras); solo se muestran los tipos con alguna lista.
 - Botón flotante «Nueva lista» → hoja inferior: nombre, tipo (cinco fichas con icono), visibilidad («Del hogar» / «Solo yo»), y en v1 «Desde plantilla».
 - Menú de cada tarjeta (pulsación larga o «⋯»): renombrar, guardar como plantilla, archivar, borrar. Reordenar por arrastre.
+- Franja «N propuestas» encima de las tarjetas (v1, RF-LIS-36), si las hay. Abre la hoja de propuestas: cada una con su texto, su cantidad, de dónde viene («Mascotas · Pienso de Luna»; solo para quien tiene acceso a ese módulo) y, si puede confirmarla, los botones «Añadir» y «Descartar». «Añadir» abre la confirmación con nombre, cantidad y lista de destino ya rellenos.
 - Estado vacío con llamada a la acción: «Crea tu primera lista».
 - Acceso secundario a «Archivadas», «Plantillas» y «Pasillos» desde el menú de la cabecera.
 
 ### 6.2 Detalle — `/lists/{listId}`
 
-- Cabecera: nombre, progreso, indicador de conexión (en vivo / sondeo / sin conexión; en la aplicación, además, «actualizado hace N min» cuando no hay red), filtro «Lo mío», menú (editar, recurrencia, plantilla, modo compra, archivar).
+- Cabecera: nombre, progreso, indicador de conexión (sondeo / sin conexión y, en v1, en vivo; en la aplicación, además, «actualizado hace N min» cuando no hay red), filtro «Lo mío», menú (editar, recurrencia, plantilla, modo compra, archivar).
 - **Captura rápida fija en la parte inferior**, sobre el teclado: campo «Añadir…» + Intro; debajo, sugerencias (v1). El foco se conserva tras cada alta.
+- Franja «N propuestas» (v1, RF-LIS-36) bajo la cabecera, solo en las listas de la compra activas: la misma hoja que en el índice, con esta lista como destino propuesto.
 - Lista agrupada por pasillo (`SHOPPING`) o por sección (v1); marcados al final de cada grupo, tachados y atenuados.
 - Fila: casilla circular de 44 px (optimista con reversión si falla), nombre, meta «cantidad unidad · nota», avatar del asignado, indicador de pendiente de enviar. Tocar la fila abre la hoja de edición; deslizar a la izquierda borra (con «Deshacer»); deslizar a la derecha asigna.
 - Hoja de edición: nombre, cantidad, unidad, pasillo o sección, asignado, nota y los campos del tipo (fecha, enlace, precio estimado, foto).
@@ -621,7 +640,7 @@ Diferencias generales de presentación. Web: páginas de React DOM en `apps/web/
 
 ### 6.3 Modo compra — `/lists/{listId}/shop` (v1)
 
-Pantalla completa sin barra de navegación (RF-LIS-19): pasillos como cabeceras fijas al desplazarse, filas grandes, progreso, pantalla siempre encendida, botón «Terminar». Es la pantalla pensada para la aplicación: allí funciona entera sin cobertura (marcar, desmarcar y añadir) y sincroniza al salir del supermercado; en la web exige conexión. El acceso «Escanear ticket» navega a la ruta de escaneo de Gastos, que en la aplicación abre la cámara nativa de ese módulo.
+Pantalla completa sin barra de navegación (RF-LIS-19): pasillos como cabeceras fijas al desplazarse, filas grandes, progreso, pantalla siempre encendida, botón «Terminar». Es la pantalla pensada para la aplicación: allí funciona entera sin cobertura (marcar, desmarcar y añadir) y sincroniza al salir del supermercado; en la web exige conexión. El acceso «Escanear ticket» navega a la ruta de escaneo de Gastos, que en la aplicación abre la captura del ticket de ese módulo.
 
 ### 6.4 Plantillas — `/lists/templates` (v1) y Pasillos — `/lists/settings/aisles` (v1) — solo web
 
@@ -631,11 +650,12 @@ Listado, edición de elementos de plantilla con la misma captura rápida, y orde
 
 | Flujo | Pasos |
 |---|---|
-| Compra en pareja (CU-02, CU-03) | Abrir «Compra» → modo compra → marcar por pasillos; la pareja añade «pan» desde casa → aparece en panadería en menos de 2 s → al terminar, «Vaciar comprados» → (opcional) «Escanear ticket» lleva a Gastos |
+| Compra en pareja (CU-02, CU-03) | Abrir «Compra» → modo compra → marcar por pasillos; la pareja añade «pan» desde casa → aparece en panadería en el siguiente refresco (en v1, en menos de 2 s) → al terminar, «Vaciar comprados» → (opcional) «Escanear ticket» lleva a Gastos |
 | Sin cobertura (CU-02), solo aplicación | La lista se abre desde la réplica local, aunque no se hubiera abierto antes → se marcan y añaden elementos (quedan «pendientes de enviar») → al recuperar la red la cola se envía sola y se recibe lo añadido por otros |
 | Equipaje (CU-05) | «Nueva lista» → tipo Equipaje → «Desde plantilla: Fin de semana» → marcar al hacer la maleta → a la vuelta, «Desmarcar todo» o archivar |
 | Limpieza semanal (CU-06) | Lista `TODO` «Limpieza» con tareas asignadas → menú «Repetir» → cada semana, lunes, modo «Desmarcar todo» |
 | Agente (CU-10) | `lists_list_lists` → `lists_add_items` → los cambios aparecen en vivo en la web y en la aplicación |
+| Propuesta de otro módulo (RF-LIS-36, v1) | Se acaba el pienso en Mascotas → «1 propuesta» en Listas → «Añadir» → corregir cantidad o lista si hace falta → confirmar → «Pienso» aparece en «Compra» |
 | Aviso de asignación (RF-LIS-29) | Ana asigna «fruta» a Dani → aviso push en el móvil de Dani → al tocarlo se abre la lista en la aplicación (o en la web, desde la bandeja de notificaciones) |
 
 ### 6.6 Comportamiento sin conexión (solo aplicación)
@@ -646,19 +666,19 @@ Nivel declarado en el descriptor: `offline: { level: "replica", scope: "lists" }
 
 | Tipo de entidad (`/sync`) | Tabla local | Contenido | Prioridad |
 |---|---|---|---|
-| `list` | `r_lists_list` | Listas visibles para el miembro (también archivadas). Los recuentos (`itemCount`, `checkedCount`, `myPendingCount`) no viajan: el *hook* los calcula sobre la réplica | fase 4 |
-| `listItem` | `r_lists_item` | Elementos de esas listas | fase 4 |
+| `list` | `r_lists_list` | Listas visibles para el miembro (también archivadas). Los recuentos (`itemCount`, `checkedCount`, `myPendingCount`, `pendingAssigneeIds`) no viajan: el *hook* los calcula sobre la réplica | v1 (antes del corte) |
+| `listItem` | `r_lists_item` | Elementos de esas listas | v1 (antes del corte) |
 | `listSection` | `r_lists_section` | Secciones | v1 |
 | `listAisle` | `r_lists_aisle` | Ajustes y pasillos propios del hogar (el vocabulario de sistema va en el código compartido) | v1 |
 | `itemHistory` | `r_lists_item_history` | Historial para sugerencias y «Frecuentes» (RF-LIS-20 CA6) | v1 |
 
-Plantillas y recurrencias no se replican: se consultan con conexión (caché de consultas, nivel `cache`).
+Plantillas, recurrencias y propuestas de otros módulos no se replican: se consultan con conexión (caché de consultas, nivel `cache`).
 
 **Servidor.** `listsSyncProvider` (5.1) declara el ámbito `lists` y esos tipos, y carga las entidades por identificador con el esquema de salida del contrato. Requisitos propios de este módulo por la visibilidad:
 
 1. La carga aplica `canAccessList`: una lista `PRIVATE` o `RESTRICTED` ajena, sus elementos y sus secciones **nunca** se entregan a otro miembro, tampoco en la instantánea inicial.
-2. Cuando una lista deja de ser visible para alguien (pasa a `PRIVATE`, o se le retira de una `RESTRICTED`), su réplica debe borrarla junto con sus elementos; cuando pasa a ser visible, debe recibirla entera. El servicio anota con `recordChange` la lista **y todos sus elementos y secciones** en cada cambio de visibilidad o de miembros, y el núcleo debe entregar como `DELETE` a cada miembro los cambios cuya entidad el proveedor no le devuelve (asunto a confirmar con arquitectura, apartado 11).
-3. Las operaciones en bloque («vaciar marcados», «desmarcar todo», recurrencia, aplicar plantilla, alta en bloque por MCP) anotan un cambio por elemento afectado.
+2. Cuando una lista deja de ser visible para alguien (pasa a `PRIVATE`, o se le retira de una `RESTRICTED`), su réplica debe borrarla junto con sus elementos; cuando pasa a ser visible, debe recibirla entera. El servicio anota la lista **y todos sus elementos y secciones** en cada cambio de visibilidad o de miembros, para quienes la veían y quienes la ven, y el núcleo entrega como `DELETE` a cada miembro los cambios cuya entidad el proveedor no le devuelve. A quien nunca la vio no le llega nada, ni el identificador.
+3. Las operaciones en bloque («vaciar marcados», «desmarcar todo», recurrencia, aplicar plantilla, alta en bloque por MCP) anotan un cambio por elemento afectado, en una sola llamada a `recordChanges` por transacción. Cada escritura de un elemento anota también su lista, porque cambia su `revision`.
 
 **Qué se ve sin conexión.** Índice, detalle y modo compra de cualquier lista de la réplica, con «Sin conexión · actualizado hace N min»; sugerencias y pasillos desde la réplica; el widget del panel. No se ven la gestión de plantillas ni la recurrencia si no estaban en la caché de consultas.
 
@@ -678,7 +698,7 @@ Plantillas y recurrencias no se replican: se consultan con conexión (caché de 
 
 **Cuándo sincroniza**: lo decide el núcleo de la aplicación (al abrir el hogar, al volver a primer plano, al recuperar la red, al recibir un aviso push, tras vaciar la cola y en tiempo real con la lista abierta). La réplica es desechable: si el servidor responde `reset: true` o cambia el esquema local, se descarga de nuevo; la cola de escrituras nunca se pierde por ello.
 
-**Estado hoy (primer corte de la fase 4, `docs/cambios/2026-12-10-app-listas.md`).** La réplica no existe todavía (falta `@/core/sync` en el servidor, RF-NUC-161). En su lugar: caché de consultas persistida en SQLite (7 días) y precarga, desde el índice y el widget, de la instantánea de cada lista activa (máximo 30, pendiente de confirmar); una lista que no se precargó nunca con conexión no se abre sin ella. Las escrituras de elementos van SIEMPRE por la cola (también con conexión), con cambio optimista sobre la instantánea en caché; reordenar elementos y listas no está en la aplicación. No hay sincronización incremental: con la lista abierta se vuelve a pedir su instantánea cada 15 s, al recuperar la red y al vaciarse la cola. Las listas de las que se pierde la visibilidad desaparecen al refrescar el índice; su instantánea en caché caduca a los 7 días.
+**Estado hoy (primer corte de la fase 4, `docs/cambios/2026-12-10-app-listas.md`).** El servidor ya sirve la réplica (`GET …/sync`, RF-NUC-161, `docs/cambios/2026-12-20-sincronizacion-y-replica.md`) y la lógica pura del cliente existe (`src/domain/replica.ts`); falta en la aplicación, antes de apagar killbill (RF-LIS-17). En su lugar: caché de consultas persistida en SQLite (7 días) y precarga, desde el índice y el widget, de la instantánea de cada lista activa (máximo 30, confirmado el 2026-12-20); una lista que no se precargó nunca con conexión no se abre sin ella. Las escrituras de elementos van SIEMPRE por la cola (también con conexión; confirmado el 2026-12-20), con cambio optimista sobre la instantánea en caché; reordenar elementos y listas no está en la aplicación. No hay sincronización incremental: con la lista abierta se vuelve a pedir su instantánea cada 15 s, al recuperar la red y al vaciarse la cola. Las listas de las que se pierde la visibilidad desaparecen al refrescar el índice; su instantánea en caché caduca a los 7 días.
 
 **Compatibilidad de versiones.** La aplicación comprueba con `useServerSupports` los procedimientos de v1 antes de ofrecerlos; un tipo de entidad de `/sync` que una aplicación antigua no conoce se ignora.
 
@@ -718,15 +738,16 @@ Reglas adicionales:
 2. Un miembro LIMITED puede añadir y marcar (también «Desmarcar todo»), pero no editar, asignar ni borrar, ni siquiera lo que él mismo añadió (pregunta 4, resuelta).
 3. `GUEST` no accede a las listas, igual que en killbill [KB, RN-04].
 4. Los miembros sin cuenta no actúan, pero pueden ser asignados.
-5. Las claves de API, las herramientas MCP y los dispositivos emparejados de la aplicación actúan con los permisos y la visibilidad del miembro al que pertenecen; los servicios no distinguen por dónde entró la llamada (`resolveActor`, `05-clientes-y-api.md`, apartado 4.6).
-6. Diferencia con killbill: allí todos los miembros eran equivalentes [KB, RN-03]; aquí MEMBER conserva exactamente esas capacidades salvo borrar listas ajenas, y se añade el nivel LIMITED.
+5. Confirmar una propuesta de otro módulo (RF-LIS-36) exige `lists.item.create` y ver la lista de destino, sin permiso propio: es añadir un elemento. Lo comprueba Listas en `addItem`, además de lo que exija la ruta del núcleo.
+6. Las claves de API, las herramientas MCP y los dispositivos emparejados de la aplicación actúan con los permisos y la visibilidad del miembro al que pertenecen; los servicios no distinguen por dónde entró la llamada (`resolveActor`, `05-clientes-y-api.md`, apartado 4.6).
+7. Diferencia con killbill: allí todos los miembros eran equivalentes [KB, RN-03]; aquí MEMBER conserva exactamente esas capacidades salvo borrar listas ajenas, y se añade el nivel LIMITED.
 
 ## 8. Integración con otros módulos y servicios del núcleo
 
 El módulo se define en tres partes (`02-arquitectura-modular.md`, apartado 3):
 
 - **Descriptor** (`packages/modules/lists/src/descriptor.ts`, compartido): `id: "lists"`; `icon: "ListChecks"`; `defaultEnabled: { PERSONAL: true, HOME: true, GROUP: true, EPHEMERAL: false }`; `allowedHouseholdTypes`: los cuatro; `routes: { basePath: "/lists", apiBasePath: "/lists" }`; navegación (apartado 6); permisos (apartado 7); entidades (tabla siguiente, con su `href`); eventos emitidos (apartado 9.1); `dashboard: [{ id: "lists.overview", order: 20, size: "small", permission: "lists.list.read" }]` (v1); `offline: { level: "replica", scope: "lists" }`.
-- **Manifiesto de servidor** (`apps/server/src/modules/lists/manifest.ts`): `tables: ["lists_list", "lists_item", "lists_list_member", "lists_section", "lists_aisle", "lists_template", "lists_template_item", "lists_recurrence", "lists_item_history"]`; `router`; `resolvers` (`list`, `listItem`); `consumes` (9.2); `jobs` (9.3); `providers`: `search`, `mcp`, `export` y `sync` (obligatorio por ser de nivel `replica`); `lifecycle.onEnable` (RF-LIS-06).
+- **Manifiesto de servidor** (`apps/server/src/modules/lists/manifest.ts`): `tables: ["lists_list", "lists_item", "lists_list_member", "lists_section", "lists_aisle", "lists_template", "lists_template_item", "lists_recurrence", "lists_item_history"]`; `router`; `resolvers` (`list`, `listItem`); `consumes` (9.2); `jobs` (9.3); `providers`: `search`, `mcp`, `export`, `listTarget` (RF-LIS-36) y `sync` (obligatorio por ser de nivel `replica`); `lifecycle.onEnable` (RF-LIS-06).
 - **Clientes**: `apps/web/src/modules/lists/manifest.ts` (web: widget `lists.overview` y cargadores de los mensajes `lists.*`) y `apps/mobile/src/modules/lists/manifest.ts` (aplicación: widget `lists.overview` y `replica`).
 
 Entidades declaradas en el descriptor:
@@ -747,7 +768,7 @@ Los resolutores (en el manifiesto de servidor) aplican la visibilidad: una entid
 
 ### 8.2 Adjuntos (`@/core/attachments`)
 
-Foto de elemento con `role = "photo"` (RF-LIS-28). El módulo solo guarda enlaces, nunca rutas. La subida va siempre por el punto de entrada único del núcleo (`POST .../attachments`); los procedimientos del módulo nunca reciben ficheros. En la aplicación, cámara nativa y cola de subida sin conexión las aporta el núcleo.
+Foto de elemento con `role = "photo"` (RF-LIS-28). El módulo solo guarda enlaces, nunca rutas. La subida va siempre por el punto de entrada único del núcleo (`POST .../attachments`); los procedimientos del módulo nunca reciben ficheros. En la aplicación, la cámara del sistema o la galería y la cola de subida sin conexión las aporta el núcleo.
 
 ### 8.3 Gasto asociado (`@/core/costs`)
 
@@ -769,12 +790,19 @@ Sin proveedor propio: las tareas con fecha ya aparecen en el calendario por ser 
   Aviso push: con `FOGARR_PUSH_CONTENT=generic` (por defecto) el aviso lleva solo «Listas» / «Tienes un aviso nuevo» y la aplicación obtiene el texto real del servidor al abrirlo; con `full` lleva el título y el cuerpo de la tabla, que incluyen el nombre de la lista (también el de una lista `RESTRICTED`) y transitan por el relé push. Los nombres de elementos y las notas **no** viajan nunca en un aviso de este módulo. Los avisos de tareas con fecha (RF-LIS-23) son recordatorios del núcleo y siguen sus reglas.
 - Panel: widget `lists.overview` (v1), permiso `lists.list.read`; declarado en el descriptor, con un componente web y otro en la aplicación sobre el *hook* `useLists` (RF-LIS-30).
 - Búsqueda: `providers.search` sobre nombres de listas y elementos pendientes, filtrando por visibilidad.
-- Sincronización: `providers.sync` y `recordChange()` (apartado 6.6).
-- Tiempo real: tema `lists.list.<listId>`, consumido en web y en aplicación con `useLiveTopic` (la web con `EventSource`; la aplicación con `fetch` en modo *streaming* y solo en primer plano; en segundo plano se entera por el aviso push o al volver a primer plano). **Requisito hacia el núcleo**: el flujo SSE autoriza hoy por pertenencia al hogar; para listas privadas se necesita que el módulo pueda autorizar la suscripción a un tema (un gancho `authorizeTopic` en el manifiesto de servidor). Mientras no exista, el mensaje no lleva contenido (solo `revision`), de modo que lo único que podría inferir otro miembro del hogar que conociera el identificador es que la lista ha cambiado.
+- Sincronización: `providers.sync` y `recordChanges()` (apartado 6.6).
+- Tiempo real (v1; en el MVP hay sondeo, RF-LIS-16): tema `lists.list.<listId>`, consumido en web y en aplicación con `useLiveTopic` (la web con `EventSource`; la aplicación con `fetch` en modo *streaming* y solo en primer plano; en segundo plano se entera por el aviso push o al volver a primer plano). **Requisito hacia el núcleo**: el flujo SSE autoriza hoy por pertenencia al hogar; para listas privadas se necesita que el módulo pueda autorizar la suscripción a un tema (un gancho `authorizeTopic` en el manifiesto de servidor). Mientras no exista, el mensaje no lleva contenido (solo `revision`), de modo que lo único que podría inferir otro miembro del hogar que conociera el identificador es que la lista ha cambiado.
 
 ### 8.6 Otros módulos
 
-- Ningún módulo importa a `lists` ni al revés. Para RF-LIS-36 (que Mantenimiento o Mascotas propongan «añadir a la compra») hace falta un puerto nuevo en el núcleo, por ejemplo un proveedor `listTarget` análogo a `costs`; queda como propuesta para el documento de arquitectura.
+- Ningún módulo importa a `lists` ni al revés. Los módulos que proponen elementos (RF-LIS-36) llaman a `propose()` de `@/core/list-proposals`, que guarda la propuesta en `core_list_proposal`. Listas es el único que implementa el puerto, como Gastos con los costes:
+
+  | Operación del puerto (`providers.listTarget`) | Qué hace Listas |
+  |---|---|
+  | `listTargets(ctx)` → `{ listId, name, isDefault }[]` | Las listas de RF-LIS-36 CA2, en el orden del índice. Vacío sin `lists.item.create` |
+  | `addItem(ctx, { listId?, text, quantity?, note? })` → `{ itemRef, href }` | Crea el elemento con `createItem`, con los permisos, la visibilidad, los límites y los eventos de cualquier alta. Sin `listId`, en la predeterminada. `text` es el nombre (hasta 120 caracteres; más, 422 `VALIDATION_ERROR`), `quantity` la cantidad (RF-LIS-08) y `note` la nota |
+
+  El `itemRef` queda en la propuesta, que es del hogar. Si el elemento fue a una lista privada, no se resuelve para los demás, porque el resolutor aplica la visibilidad. Con Listas desactivado, el núcleo no guarda propuestas y los módulos no muestran el botón. Marcar el elemento no avisa al módulo que lo propuso: cerrar ese ciclo es futuro.
 - Para RF-LIS-35, Listas consumiría un evento de Gastos con las líneas del ticket confirmado; el nombre y el contenido de ese evento los fija la especificación de Gastos.
 
 ## 9. Eventos
@@ -797,7 +825,7 @@ Sin proveedor propio: las tareas con fecha ya aparecen en el calendario por ser 
 | `lists.recurrence.executed` | `{ listId, mode, affected }` | sí | Ejecución de una recurrencia |
 | `lists.template.created` / `lists.template.deleted` | `{ templateId }` | no | |
 
-Criterios: los eventos por elemento no se auditan para no inundar la actividad del hogar (una compra son decenas de marcados). Las listas `PRIVATE` y `RESTRICTED` **no emiten eventos auditados** (la actividad es visible para todo el hogar); si el núcleo ofrece más adelante auditoría con visibilidad, se revisará. Cómo: el servidor emite con `emit(..., { audit: false })` (opción del núcleo que omite la entrada de actividad de esa emisión) cuando la lista, DESPUÉS del cambio, no la ve todo el hogar; los suscriptores, si los hay, reciben el evento igual. Pasar una lista del hogar a privada no se anota, y lo anotado mientras era del hogar se queda (con su nombre de entonces): la actividad no se reescribe.
+Criterios: los eventos por elemento no se auditan para no inundar la actividad del hogar (una compra son decenas de marcados). Las listas `PRIVATE` y `RESTRICTED` **no emiten eventos auditados** (la actividad es visible para todo el hogar). Cómo: el servidor emite con `emit(..., { audit: false })` (opción del núcleo que omite la entrada de actividad de esa emisión) cuando la lista, DESPUÉS del cambio, no la ve todo el hogar; los suscriptores, si los hay, reciben el evento igual. Pasar una lista del hogar a privada no se anota, y lo anotado mientras era del hogar se queda (con su nombre de entonces), porque la actividad no se reescribe, pero deja de enseñarse a quien ya no ve la lista (`providers.visibility`); si la lista se borra siendo privada, no vuelve a verse para nadie, tampoco para quien la borró (confirmado el 2026-12-20). Al pasar una lista privada al hogar solo se anota ese paso, no cómo se llamaba antes.
 
 ### 9.2 Consumidos
 
@@ -819,13 +847,13 @@ Criterios: los eventos por elemento no se auditan para no inundar la actividad d
 | Área | Requisito |
 |---|---|
 | Rendimiento | Abrir una lista de 300 elementos: instantánea servida en < 300 ms (p95) en el servidor; en la aplicación, primera pintura desde la réplica local en < 1 s en un móvil de gama media, con o sin red; en la web no hay datos precargados por el servidor: el `loader` de la ruta precarga la instantánea por la API y la página pinta directamente con datos, sin pasar por un estado vacío. Marcar: respuesta visual inmediata (optimista), confirmación del servidor en < 200 ms (p95) |
-| Tiempo real | Propagación entre sesiones < 2 s (p95), sean web o aplicación. Sin SSE: en la web, sondeo cada 10 s solo con la pestaña visible; en la aplicación, sondeo de `/sync` cada 15 s con la lista abierta. Con la aplicación en segundo plano no hay tiempo real |
-| Sin conexión | Solo en la aplicación (nivel `replica`, apartado 6.6): réplica en SQLite de todas las listas visibles y, en v1, del historial de sugerencias; escrituras por la cola del núcleo de la aplicación, sin colas propias del módulo; la sincronización completa inicial de un hogar con 200 listas y 500 elementos por lista termina en < 10 s con buena conexión y la incremental en < 1 s. Los datos locales no se cifran en v1 y se borran al desvincular o revocar el dispositivo. La web no tiene *service worker*, IndexedDB ni cola |
-| Concurrencia | Conmutaciones con `updateMany` condicional, nunca leer-modificar-escribir. Altas simultáneas pueden compartir `sortOrder`; desempata `createdAt` y después `id` |
+| Tiempo real | MVP: sondeo de la instantánea con la lista abierta, cada 10 s en la web (solo con la pestaña visible) y cada 15 s en la aplicación. v1: propagación entre sesiones < 2 s (p95) por SSE, sean web o aplicación, con el sondeo como reserva (RF-LIS-16). Con la aplicación en segundo plano no hay tiempo real |
+| Sin conexión | Solo en la aplicación (nivel `replica`, apartado 6.6). Hoy, caché y precarga; en v1, antes de apagar killbill, réplica en SQLite de todas las listas visibles y, después, del historial de sugerencias; escrituras por la cola del núcleo de la aplicación, sin colas propias del módulo; la sincronización completa inicial de un hogar con 200 listas y 500 elementos por lista termina en < 10 s con buena conexión y la incremental en < 1 s. Los datos locales no se cifran en v1 y se borran al desvincular o revocar el dispositivo. La web no tiene *service worker*, IndexedDB ni cola |
+| Concurrencia | Conmutaciones con una actualización condicional, nunca leer-modificar-escribir. Altas simultáneas pueden compartir `sortOrder`; desempata `createdAt` y después `id` |
 | Idempotencia | `Idempotency-Key` en todos los procedimientos `offline: true` (el servidor conserva clave y respuesta 30 días) e `id` de cliente en las altas de elementos; manejadores de eventos y trabajos idempotentes |
 | Compatibilidad de versiones | Dentro de `/api/v1` el contrato del módulo solo cambia de forma aditiva (`pnpm api:check`); enumerados de salida abiertos; la aplicación funciona contra servidores de los últimos 12 meses y oculta con `useServerSupports` lo que el servidor no tenga |
 | Dispositivos | El módulo no gestiona credenciales: la aplicación llega con su credencial de dispositivo y el servicio recibe el mismo `HouseholdContext` que desde la web. Un dispositivo revocado pierde el acceso y su réplica en la siguiente petición |
-| Límites | 200 listas activas por hogar, 500 elementos por lista, 50 plantillas, 1000 entradas de historial por tipo. 120 mutaciones por minuto y miembro en el módulo |
+| Límites | 200 listas activas por hogar, 500 elementos por lista, 50 plantillas, 1000 entradas de historial por tipo. Sin límite de peticiones propio del módulo (apartado 5.2, regla 6) |
 | Aislamiento | Solo `ctx.db`; test `expectTenantIsolation()` sobre todas las rutas; test específico de visibilidad (un miembro del mismo hogar no accede a una lista privada ajena por ninguna ruta, ni por MCP, búsqueda, panel, resolución de entidades o exportación parcial) |
 | Privacidad | No se registran en `pino` (ni en el registro de la aplicación) nombres de elementos ni notas. El servidor no visita las `url` de los deseos. Las listas `PRIVATE` y `RESTRICTED` ajenas no llegan nunca a la réplica de otro miembro. Los avisos push no llevan nombres de elementos (apartado 8.5) |
 | Accesibilidad | Objetivos táctiles ≥ 44 px en la web y ≥ 44 pt en la aplicación (56 en modo compra); en la aplicación, etiquetas de accesibilidad en controles sin texto y tamaño de letra del sistema respetado; casillas con rol y estado accesibles; el arrastre tiene alternativa por menú («Mover arriba/abajo»); los gestos de deslizar tienen equivalente en la hoja de edición; modo oscuro |
@@ -836,23 +864,26 @@ Criterios: los eventos por elemento no se auditan para no inundar la actividad d
 ## 11. Preguntas abiertas para el usuario
 
 1. **Alcance de tipos en el MVP.** *Resuelta (2026-12-10):* los cinco tipos desde el MVP; lo propio de cada tipo llega en v1. Texto original: la propuesta abre los cinco tipos desde el MVP porque comparten modelo; lo específico de cada uno (fechas, secciones, campos de deseo) llega en v1. ¿Prefieres un MVP solo con la lista de la compra, idéntico a killbill?
-2. **Uso sin conexión: ¿cuándo?** *Sin objeto (`0008`, punto 6):* killbill no se apaga hasta el final de la fase 4, cuando la aplicación ya tiene Listas con réplica sin conexión, así que no hay un periodo de compra con la web de fogarr en el móvil. El uso sin conexión sigue existiendo solo en la aplicación.
+2. **Uso sin conexión: ¿cuándo?** *Resuelta (2026-12-20, `0014`):* hoy la aplicación tiene caché, precarga de 30 listas y cola; la réplica completa (RF-LIS-17) es v1 y debe estar antes de apagar killbill, que es un hito propio y sin fecha. El uso sin conexión sigue existiendo solo en la aplicación.
 3. **Listas personales de killbill.** *Resuelta (2026-12-10):* el mantenedor no tiene listas personales en killbill; se mantiene el valor por defecto (si las hubiera, al hogar «Personal»). Texto original: se migran a tu hogar «Personal», no como listas privadas dentro de la casa. ¿Usas hoy listas personales? Si prefieres verlas junto a las de casa, se pueden migrar como `PRIVATE` en el hogar `HOME`.
 4. **Menores (rol LIMITED).** *Resuelta (2026-12-10):* LIMITED solo añade y marca; no edita ni borra nada, tampoco lo suyo. Texto original: propuesta: pueden añadir y marcar, pero no editar ni borrar. ¿Deberían poder editar o borrar al menos lo que ellos mismos añadieron?
 5. **Listas privadas frente a administradores.** *Resuelta (2026-12-10):* una lista privada no la ve nadie más, tampoco el OWNER. Texto original: propuesta: nadie más las ve, ni siquiera el OWNER. ¿De acuerdo, o el OWNER debe poder verlas?
-6. **Exportación del hogar.** ¿La exportación completa del OWNER debe incluir las listas privadas de otros miembros (portabilidad total) o excluirlas (privacidad)?
-7. **Listas de tareas frente a Mantenimiento y recordatorios.** Propuesta de frontera: Listas = tareas puntuales marcables; Mantenimiento = tareas periódicas sobre elementos de la casa con historial; recordatorios del núcleo = avisos sueltos. ¿Te encaja, o esperabas un único gestor de tareas del hogar?
-8. **Sugerir marcados a partir del ticket (RF-LIS-35).** Respeta el principio de que la lista no genera gastos (es el ticket el que marca la lista), pero acopla ligeramente los dos módulos por evento. ¿Interesa para v1 o se deja en futuro?
-9. **Que otros módulos añadan a la compra (RF-LIS-36).** «Se acaba el pienso» o «comprar filtro» como propuesta en la lista de la compra. ¿Lo quieres? Exige un puerto nuevo en el núcleo.
+6. **Exportación del hogar.** *Resuelta (2026-12-20):* se excluyen siempre, por privacidad (RF-LIS-34). Texto original: ¿La exportación completa del OWNER debe incluir las listas privadas de otros miembros (portabilidad total) o excluirlas (privacidad)?
+7. **Listas de tareas frente a Mantenimiento y recordatorios.** *Resuelta (2026-12-20):* se mantiene la frontera. Texto original: propuesta de frontera: Listas = tareas puntuales marcables; Mantenimiento = tareas periódicas sobre elementos de la casa con historial; recordatorios del núcleo = avisos sueltos. ¿Te encaja, o esperabas un único gestor de tareas del hogar?
+8. **Sugerir marcados a partir del ticket (RF-LIS-35).** *Resuelta (2026-12-20):* futuro. Texto original: respeta el principio de que la lista no genera gastos (es el ticket el que marca la lista), pero acopla ligeramente los dos módulos por evento. ¿Interesa para v1 o se deja en futuro?
+9. **Que otros módulos añadan a la compra (RF-LIS-36).** *Resuelta (2026-12-20, `0014`):* sí, en v1 (fase 6a), con el puerto `listTarget` del núcleo y siempre con confirmación. Texto original: «Se acaba el pienso» o «comprar filtro» como propuesta en la lista de la compra. ¿Lo quieres? Exige un puerto nuevo en el núcleo.
 10. **Invitados en hogares efímeros.** *Sin objeto por ahora (`0008`, punto 4):* los hogares efímeros con invitados están aplazados sin fecha; la pregunta vuelve si se retoman (RF-LIS-37).
-11. **Pasillos.** ¿Te sirven los 9 actuales con orden configurable (v1), o necesitas orden distinto por supermercado (futuro)?
-12. **Hora de las listas recurrentes.** Fijada a las 06:00 locales. ¿Suficiente o debe ser configurable por lista?
+11. **Pasillos.** *Resuelta (2026-12-20):* los 9, con orden por hogar en v1 (RF-LIS-27); por tienda, futuro (RF-LIS-39). Texto original: ¿Te sirven los 9 actuales con orden configurable (v1), o necesitas orden distinto por supermercado (futuro)?
+12. **Hora de las listas recurrentes.** *Resuelta (2026-12-20):* fija a las 06:00. Texto original: fijada a las 06:00 locales. ¿Suficiente o debe ser configurable por lista?
+13. **Lista «Compra» en un hogar nuevo.** *Resuelta (2026-12-20):* se crea también al crear el hogar (RF-LIS-06 CA3).
+14. **Refresco entre sesiones en el MVP.** *Resuelta (2026-12-20):* basta el sondeo, 10 s en la web y 15 s en la aplicación; SSE es v1 (RF-LIS-16).
+15. **Contenido del widget «Listas».** *Abierta:* hoy enseña las 5 primeras listas; RF-LIS-30 CA1 pide hasta 3 con pendientes y el contador «Asignado a mí». ¿Cuál se queda?
 
 Asuntos técnicos a confirmar con el equipo de arquitectura (no requieren al usuario):
 
 - **Ruta `/lists/lists`**: resultado literal de la convención `<moduleId>/<recurso-plural>`; se puede aceptar o declarar una excepción.
-- **Autorización de temas SSE por módulo** (apartado 8.5) y **auditoría con visibilidad** (apartado 9.1), necesarias para las listas privadas.
-- **Sincronización y visibilidad** (apartado 6.6): `/sync` debe entregar como `DELETE` los cambios de entidades que el `SyncProvider` ya no devuelve a ese miembro, y no revelar identificadores de listas privadas ajenas; hay que confirmarlo en `@/core/sync`. También si los tipos de entidad de sincronización que no son `entities` del descriptor (`listSection`, `listAisle`, `itemHistory`) pueden pasarse a `recordChange`.
+- **Autorización de temas SSE por módulo** (apartado 8.5), necesaria para las listas privadas. La visibilidad de la actividad (apartado 9.1) ya existe.
+- **Sincronización y visibilidad** (apartado 6.6). *Resuelta (2026-12-20, `docs/cambios/2026-12-20-sincronizacion-y-replica.md`):* `/sync` entrega como `DELETE` lo que el `SyncProvider` ya no devuelve a ese miembro y no revela identificadores de listas privadas ajenas. Los tipos que no son entidades del descriptor (`listSection`, `listAisle`, `itemHistory`) se declaran en `SyncProvider.entities` con su tabla.
 - **`id` de cliente repetido**: `05-clientes-y-api.md` (6.4) dice que si el `id` ya existe en el hogar con el mismo contenido se devuelve el existente; aquí se mantiene además 409 `ID_CONFLICT` para el resto de casos.
 - **Pantalla encendida en la aplicación** (RF-LIS-19 CA2): hace falta un módulo nativo (p. ej. `expo-keep-awake`) que no figura en `01-stack.md`; debe añadirse al stack y exponerse desde `apps/mobile/src/core`.
 - **Ruta `/lists/items/{itemId}`** como `href` de `listItem`: necesaria porque `EntityDef.href` solo recibe el identificador de la entidad.
