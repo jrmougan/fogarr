@@ -35,11 +35,16 @@ attachments/<id>.<ext> los ficheros, tal como los guarda fogarr (.webp o .pdf)
 ## `core.json`
 
 `household` (objeto) y las colecciones `members`, `modules` (con sus ajustes), `memberModuleAccess`,
-`reminders`, `reminderAssignees`, `costs`, `activity` y `attachments`. Cada adjunto lleva su `path`
+`reminders`, `reminderAssignees`, `rotations`, `rotationMembers`, `costs`, `activity` y `attachments`. Cada adjunto lleva su `path`
 en el ZIP y en `references` las entidades a las que está enlazado.
 
 - **Recordatorios:** cada ocurrencia es una fila; las de una misma serie comparten `seriesId` y
   `anchorDate`. Uno creado por un módulo no lleva `title`, sino `titleKey` y `titleParams`.
+  `missedPolicy` (`KEEP`, `SKIP` o `CONFIRM`), `showInCalendar` y `overdueNotifyMinutes` son sus
+  opciones de rutina; `status` puede ser también `UNCONFIRMED` (una toma que nadie marcó).
+- **Turnos:** `rotations` (con `mode` `OCCURRENCE`, `DAY` o `WEEK`; `currentMemberId` es a quién le
+  toca en `OCCURRENCE`) y sus miembros en `rotationMembers`, en el orden de `position`. Un recordatorio
+  con turno lo señala en `rotationId`. Sin `ref…`, el turno es de un recordatorio manual.
 - **Costes:** `source…` es la entidad que lo originó y `subject…`, a la que se imputa. Con `status`
   `LINKED`, `providerRefId` es el `id` de su gasto en `expenses.json`, que lleva el mismo origen en
   `originModule`, `originType` y `originId`.

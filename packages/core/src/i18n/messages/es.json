@@ -518,6 +518,10 @@
         "title": "Nuevo miembro",
         "body": "{name} se ha unido al hogar"
       },
+      "rotationEmpty": {
+        "title": "Turno sin nadie",
+        "body": "«{title}» se ha quedado sin nadie en el turno: elige a quién le toca"
+      },
       "exportReady": {
         "title": "Tu exportación está lista",
         "body": "Ya puedes descargarla. Caduca a los 7 días",
@@ -535,6 +539,13 @@
         "todayDateTime": "Es hoy, {due, date, long}, a las {due, time, short}",
         "overdueDate": "Sigue pendiente: venció el {due, date, long}",
         "overdueDateTime": "Sigue pendiente: venció el {due, date, long} a las {due, time, short}"
+      },
+      "reminderMissed": {
+        "body": "Sin marcar: era el {due, date, long} a las {due, time, short}"
+      },
+      "reminderUnconfirmed": {
+        "title": "Sin confirmar: {title}",
+        "body": "Nadie ha marcado la del {due, date, long} a las {due, time, short}"
       },
       "push": {
         "coreTitle": "Hogar",
@@ -683,7 +694,9 @@
         "overdue": "Vencidos",
         "today": "Hoy",
         "week": "Próximos 7 días",
-        "later": "Más adelante"
+        "later": "Más adelante",
+        "unconfirmed": "Sin confirmar ({count})",
+        "unconfirmedMore": "Sin confirmar (más de {count})"
       },
       "empty": {
         "pending": "No hay recordatorios pendientes",
@@ -692,6 +705,13 @@
         "history": "Todavía no se ha hecho ni omitido ningún recordatorio"
       },
       "overdue": "Vencido",
+      "unconfirmed": "Sin confirmar",
+      "unconfirmedHint": "Nadie las marcó a su hora. Marca cada una como hecha u omitida: no caducan solas.",
+      "turn": {
+        "current": "Le toca a {name}",
+        "withNext": "Le toca a {name} · después, {next}",
+        "nobody": "Por turnos: no queda nadie en el turno"
+      },
       "assignedTo": "Asignado a {names}",
       "everyone": "De todos",
       "formerMember": "Alguien que ya no está",
@@ -780,6 +800,36 @@
         "anchorDUEHint": "Siempre en las mismas fechas, aunque se haga antes o después.",
         "anchorCOMPLETIONHint": "El siguiente se calcula desde el día en que lo marcas como hecho.",
         "until": "Repetir hasta (opcional)",
+        "weekdays": "Qué días",
+        "weekdaysHint": "Si no marcas ninguno, se repite el mismo día de la semana que la fecha.",
+        "weekday": {
+          "1": "Lunes",
+          "2": "Martes",
+          "3": "Miércoles",
+          "4": "Jueves",
+          "5": "Viernes",
+          "6": "Sábado",
+          "7": "Domingo"
+        },
+        "weekdayShort": {
+          "1": "L",
+          "2": "M",
+          "3": "X",
+          "4": "J",
+          "5": "V",
+          "6": "S",
+          "7": "D"
+        },
+        "routine": "Si es una rutina",
+        "missed": "Si no se marca",
+        "missedKEEP": "Queda pendiente",
+        "missedSKIP": "Se omite al llegar la siguiente",
+        "missedKEEPHint": "Sigue ahí, vencido, hasta que alguien lo marque.",
+        "missedSKIPHint": "Para tareas de cada día: si nadie lo marca, al llegar el siguiente pasa solo a omitido.",
+        "showInCalendar": "Mostrar en «Próximamente»",
+        "showInCalendarHint": "Si lo quitas, solo se ve en esta lista de recordatorios.",
+        "overdue": "Avisar si sigue sin marcar tras (minutos, opcional)",
+        "overdueHint": "Un único aviso pasado ese tiempo desde la hora, si nadie lo ha marcado.",
         "leads": "Avisos",
         "leadsHint": "Además, siempre se avisa al vencer. Máximo: {max}.",
         "leadAtDue": "Al vencer",
@@ -790,6 +840,30 @@
         "leadMinutes": "{count, plural, =1 {1 minuto antes} other {# minutos antes}}",
         "assignees": "Asignado a",
         "assigneesHint": "Si no eliges a nadie, es de todos.",
+        "assign": {
+          "label": "Quién lo hace",
+          "fixed": "Asignados",
+          "rotation": "Por turnos"
+        },
+        "rotation": "Turno",
+        "rotationMode": "Cómo se turnan",
+        "rotationModeOCCURRENCE": "Por vez",
+        "rotationModeDAY": "Por día",
+        "rotationModeWEEK": "Por semana",
+        "rotationModeOCCURRENCEHint": "Cada vez que se hace u omite, pasa al siguiente, lo haga quien lo haga.",
+        "rotationModeDAYHint": "Cada día le toca al siguiente, se haga o no.",
+        "rotationModeWEEKHint": "Cada semana, de lunes a domingo, le toca al siguiente, se haga o no.",
+        "rotationAnchor": "Empezar a contar desde",
+        "rotationAnchorHint": "El primero de la lista tiene el turno ese día (o esa semana). Por defecto, el día del recordatorio.",
+        "rotationOrder": "Orden del turno",
+        "rotationEmpty": "Añade al menos a una persona.",
+        "rotationPosition": "{position}. {name}",
+        "rotationUp": "Subir a {name}",
+        "rotationDown": "Bajar a {name}",
+        "rotationRemove": "Quitar a {name} del turno",
+        "rotationAdd": "Añadir al turno",
+        "rotationAddPlaceholder": "Elige a una persona…",
+        "rotationNoAccount": "{name} (sin cuenta: no recibirá avisos)",
         "noAccount": "Sin cuenta: no recibirá avisos",
         "notActive": "Ya no está en el hogar",
         "membersError": "No se han podido cargar los miembros",
@@ -806,6 +880,9 @@
           "time": "Elige una hora",
           "every": "La repetición tiene que ser un número entero de 1 a {max}",
           "until": "La fecha final no puede ser anterior a la del recordatorio",
+          "rotation": "Añade al menos a una persona al turno",
+          "rotationAnchor": "Elige desde qué día se cuenta el turno",
+          "overdue": "El aviso si sigue sin marcar tiene que ser un número entero de minutos, de 1 a {max}",
           "leads": "Elige como mucho {max} avisos"
         }
       },

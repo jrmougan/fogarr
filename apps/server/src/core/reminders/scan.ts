@@ -5,21 +5,24 @@ import {
   reminderNoticeKey,
   REMINDER_FOLLOW_UP_DAYS,
   REMINDER_MAX_LEAD_MINUTES,
+  REMINDER_MAX_OVERDUE_MINUTES,
   type ReminderDue,
   type ReminderNotice,
 } from "@fogarr/core/kernel";
-import { addToPlainDate, startOfDayUtc, toPlainDate, toPlainTime, todayIn } from "@fogarr/core/lib/dates";
+import { addToPlainDate, startOfDayUtc, toPlainDate, todayIn } from "@fogarr/core/lib/dates";
 import { emitFrom } from "@/core/events";
 import { defineJob, forEachCoreHousehold, type HouseholdJobScope } from "@/core/jobs";
 import { logger } from "@/core/kernel";
 import { notifyFrom } from "@/core/notifications";
-import { remindersConfig } from "./config";
-import { baseQuery, dueOf, lockReminder, refOf, titleParam } from "./store";
+import { advanceRoutines, wallClock } from "./routines";
+import { activeReminderModules, baseQuery, dueOf, lockReminder, refOf, titleParam, type ReminderRecord } from "./store";
 
 export const REMINDERS_SCAN_JOB = "core.reminders.scan";
 
 /** Parte del texto del aviso según lo que falte, EN EL MOMENTO del aviso. */
 function bodyKeyOf(due: ReminderDue, notice: ReminderNotice, timeZone: string): string {
+  // Rutina o tarea con hora que sigue sin marcar pasado su margen (RF-NUC-169 e): texto propio.
+  if (notice.reason === "OVERDUE") return "core.notifications.reminderMissed.body";
   const suffix = due.dueAt === null ? "Date" : "DateTime";
   const base = "core.notifications.reminderDue";
   if (notice.reason !== "DUE" && isReminderOverdue(due, timeZone, notice.at)) return `${base}.overdue${suffix}`;
@@ -27,15 +30,15 @@ function bodyKeyOf(due: ReminderDue, notice: ReminderNotice, timeZone: string): 
   return due.dueAt === null ? `${base}.date` : `${base}.dateTime`;
 }
 
-/**
- * El vencimiento como número para ICU: su fecha y hora DE PARED en la zona del hogar, escritas
- * como si fueran UTC, que es la zona del traductor. Así el texto, que se compone al leerlo en
- * el idioma de cada cual, da siempre la hora del hogar.
- */
-function wallClock(due: ReminderDue, timeZone: string): number {
-  const time = due.dueAt === null ? "00:00" : toPlainTime(due.dueAt, timeZone);
-  return Date.parse(`${reminderDueOn(due, timeZone)}T${time}:00.000Z`);
-}
+/** Lo que decide los avisos de un recordatorio, también las opciones de rutina (RF-NUC-169 e y f). */
+const noticeInput = (record: Pick<ReminderRecord, "dueDate" | "dueAt" | "leadTimes" | "snoozedUntil" | "noticedUntil" | "missedPolicy" | "overdueNotifyMinutes">) => ({
+  due: dueOf(record),
+  leadTimes: record.leadTimes,
+  snoozedUntil: record.snoozedUntil,
+  noticedUntil: record.noticedUntil,
+  missedPolicy: record.missedPolicy,
+  overdueNotifyMinutes: record.overdueNotifyMinutes,
+});
 
 /** Avisa de un recordatorio si sigue tocando. La fila bloqueada decide: otra réplica espera y ya no encuentra aviso. */
 async function notifyReminder(scope: HouseholdJobScope, reminderId: string): Promise<boolean> {
@@ -44,7 +47,7 @@ async function notifyReminder(scope: HouseholdJobScope, reminderId: string): Pro
     const record = await lockReminder(tx, { id: reminderId });
     if (!record || record.status !== "PENDING") return false;
     const due = dueOf(record);
-    const notice = pendingReminderNotice({ due, leadTimes: record.leadTimes, snoozedUntil: record.snoozedUntil, noticedUntil: record.noticedUntil }, timezone, scope.now);
+    const notice = pendingReminderNotice(noticeInput(record), timezone, scope.now);
     if (!notice) return false;
     await tx.updateTable("core_reminder").set({ noticedUntil: scope.now, updatedAt: scope.now }).where("id", "=", record.id).execute();
     // Con asignados, solo ellos; sin asignados, todos. `notifyFrom` descarta a quien no tiene
@@ -74,11 +77,14 @@ async function scanHousehold(scope: HouseholdJobScope): Promise<number> {
   const { timezone } = scope.household;
   const today = todayIn(timezone, scope.now);
   // Los módulos inactivos en el hogar o retirados de la instancia están en pausa (RF-NUC-86).
-  const enabled = await scope.db.selectFrom("core_household_module").select("moduleId").where("enabled", "=", true).execute();
-  const active = enabled.map((row) => row.moduleId).filter((moduleId) => !remindersConfig().disabledModules?.some((disabled) => disabled === moduleId));
+  const active = await activeReminderModules(scope.db);
+
+  // Primero las rutinas y las tomas que nadie marcó (RF-NUC-169): así la ocurrencia nueva recibe
+  // en este mismo pase el aviso de su hora.
+  const routines = await advanceRoutines(scope, active, REMINDERS_SCAN_JOB);
 
   // Ventana en la que puede haber algún aviso; un aplazamiento puede caer fuera de ella.
-  const from = addToPlainDate(today, { days: -REMINDER_FOLLOW_UP_DAYS - 2 });
+  const from = addToPlainDate(today, { days: -Math.max(REMINDER_FOLLOW_UP_DAYS, REMINDER_MAX_OVERDUE_MINUTES / 1_440) - 2 });
   const to = addToPlainDate(today, { days: REMINDER_MAX_LEAD_MINUTES / 1_440 + 2 });
   const rows = await baseQuery(scope.db)
     .where("status", "=", "PENDING")
@@ -96,10 +102,10 @@ async function scanHousehold(scope: HouseholdJobScope): Promise<number> {
 
   // Cada uno falla por separado: uno que no se puede avisar no calla a los demás.
   let notified = 0;
-  let failed = 0;
+  let failed = routines.failed;
   for (const row of rows) {
     try {
-      if (pendingReminderNotice({ ...row, due: dueOf(row) }, timezone, scope.now) === null) continue;
+      if (pendingReminderNotice(noticeInput(row), timezone, scope.now) === null) continue;
       if (await notifyReminder(scope, row.id)) notified += 1;
     } catch (error) {
       failed += 1;

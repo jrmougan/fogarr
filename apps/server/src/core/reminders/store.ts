@@ -8,8 +8,12 @@ import {
   pendingReminderNotice,
   reminderAnchorOf,
   reminderDueOn,
+  reminderDueStart,
+  reminderMissedAt,
+  scheduledNextOccurrence,
   ValidationError,
   type EntityRef,
+  type ReminderSeries,
   type ReminderDue,
   type ReminderMissedPolicy,
   type ReminderRecurrence,
@@ -23,6 +27,7 @@ import { emitFrom } from "@/core/events";
 import type { Actor } from "@/core/kernel";
 import { withoutMember } from "@fogarr/core/lib/rotation";
 import { advanceRotation, loadRotation, loadRotations, rotationAssignee, updateRotation, type RotationRecord } from "./rotation-store";
+import { remindersConfig } from "./config";
 
 // Filas de `core_reminder` y lo que se hace con ellas, sin permisos ni textos. ÚNICO sitio
 // que las escribe: la API (`reminders.service.ts`), el puerto de los módulos (`port.ts`) y el
@@ -148,8 +153,17 @@ export async function withAssignees(db: TenantDb, rows: readonly ReminderRow[]):
  * (cerrar, declarar, cancelar). Cerrar una ocurrencia INSERTA la siguiente: quien esperase a
  * la fila cerrada no vería la nueva. Se pide antes de leer nada; la baja de un miembro no lo
  * usa (bloquea el hogar: véase `insertAssignees`).
+ *
+ * Antes del turno, la fila del hogar `FOR KEY SHARE`: insertar la siguiente ocurrencia la pide
+ * igualmente (clave foránea), y pedirla DESPUÉS del turno, con la fila del recordatorio y la del
+ * turno ya bloqueadas, se cruzaría con quien bloquea el hogar y luego esas filas (la baja de un
+ * miembro, que saca a alguien de los turnos) o luego este turno (reabrir el hogar). Así el
+ * orden es siempre hogar → turno → filas.
  */
-export const lockSeries = (tx: TenantDb) => tx.lockKey("core.reminder");
+export async function lockSeries(tx: TenantDb): Promise<void> {
+  await tx.selectFrom("core_household").select("id").forKeyShare().execute();
+  await tx.lockKey("core.reminder");
+}
 
 /** Lee uno y lo BLOQUEA hasta el final de la transacción: dos cierres simultáneos van uno detrás de otro. */
 export async function lockReminder(tx: TenantDb, where: { id: string } | { dedupeKey: string }): Promise<ReminderRecord | null> {
@@ -655,10 +669,118 @@ export async function unassignMember(tx: TenantDb, memberId: string): Promise<vo
 
 /**
  * Al reactivar un módulo o reabrir un hogar: lo que tocaba avisar durante la pausa se da por
- * descartado (RF-NUC-86). En la misma transacción que el cambio.
+ * descartado (RF-NUC-86). Las rutinas que vencieron entonces saltan a la ocurrencia vigente y las
+ * tomas cuyo margen pasó quedan sin confirmar, sin crear las intermedias y sin avisar
+ * (RF-NUC-169 m). En la misma transacción que el cambio.
  */
 export async function discardMissedNotices(tx: TenantDb, now: Date, moduleId?: string): Promise<void> {
+  await catchUpPausedRoutines(tx, now, moduleId);
   let query = tx.updateTable("core_reminder").set({ noticedUntil: now, updatedAt: now }).where("status", "=", "PENDING").where("noticedUntil", "<", now);
   if (moduleId !== undefined) query = query.where("refModule", "=", moduleId);
   await query.execute();
+}
+
+// ---------------------------------------------------------------------------------------
+// Rutinas y tomas que nadie marca (RF-NUC-169 c, j y m). El trabajo (`routines.ts`) y la
+// reactivación tras una pausa calculan aquí adónde salta la serie.
+
+/** Módulos activos en el hogar y no retirados de la instancia: los demás están en pausa (RF-NUC-86). */
+export async function activeReminderModules(db: TenantDb): Promise<string[]> {
+  const enabled = await db.selectFrom("core_household_module").select("moduleId").where("enabled", "=", true).execute();
+  const retired = remindersConfig().disabledModules ?? [];
+  return enabled.map((row) => row.moduleId).filter((moduleId) => !retired.some((disabled) => disabled === moduleId));
+}
+
+const seriesOf = (record: ReminderRecord): ReminderSeries | null =>
+  record.recurrence && record.anchorDate ? { recurrence: record.recurrence, anchorDate: record.anchorDate, anchorTime: record.anchorTime } : null;
+
+/** La que el calendario pone tras `due`; con `endless`, aunque la serie ya haya terminado. */
+function calendarNext(series: ReminderSeries, due: ReminderDue, timeZone: string, endless = false): NextReminderOccurrence | null {
+  return scheduledNextOccurrence(endless ? { ...series, recurrence: { ...series.recurrence, until: null } } : series, due, timeZone);
+}
+
+const startsBy = (occurrence: NextReminderOccurrence, timeZone: string, now: Date) => reminderDueStart(occurrence.due, timeZone).getTime() <= now.getTime();
+
+/**
+ * Salto de una rutina `SKIP` pendiente (RF-NUC-169 c): `null` mientras no llegue la ocurrencia
+ * siguiente del calendario. Si ya llegó, la VIGENTE (la última que ya ha empezado: tras una
+ * parada no se crean las intermedias), o `null` si la serie terminó antes, y el vencimiento de la
+ * anterior a ella, desde el que cuentan sus avisos.
+ */
+export function routineJump(record: ReminderRecord, timeZone: string, now: Date): { occurrence: NextReminderOccurrence | null; previous: ReminderDue } | null {
+  const series = seriesOf(record);
+  if (series === null) return null;
+  const { until } = series.recurrence;
+  const beyond = (occurrence: NextReminderOccurrence) => Boolean(until) && reminderDueOn(occurrence.due, timeZone) > (until as PlainDate);
+  let previous = dueOf(record);
+  // La siguiente que la omite se mira sin el final de la serie: la última también se omite sola.
+  let current = calendarNext(series, previous, timeZone, true);
+  if (current === null || !startsBy(current, timeZone, now)) return null;
+  if (beyond(current)) return { occurrence: null, previous };
+  for (;;) {
+    const following = calendarNext({ ...series, anchorDate: current.anchorDate }, current.due, timeZone, true);
+    // Tras una parada, la última de la serie que ya empezó es la vigente.
+    if (following === null || !startsBy(following, timeZone, now) || beyond(following)) break;
+    previous = current.due;
+    current = following;
+  }
+  return { occurrence: current, previous };
+}
+
+/** La siguiente de una toma en su calendario (con el final de la serie), o `null`. */
+export function tomaNext(record: Pick<ReminderRecord, "recurrence" | "anchorDate" | "anchorTime" | "dueDate" | "dueAt">, timeZone: string): NextReminderOccurrence | null {
+  const series = seriesOf(record as ReminderRecord);
+  return series === null ? null : calendarNext(series, dueOf(record), timeZone);
+}
+
+/** Cuándo queda sin confirmar una toma `CONFIRM` que nadie marca (RF-NUC-169 j), o `null`. */
+export function tomaMissedAt(record: Pick<ReminderRecord, "recurrence" | "anchorDate" | "anchorTime" | "dueDate" | "dueAt" | "missedPolicy" | "overdueNotifyMinutes">, timeZone: string): Date | null {
+  return reminderMissedAt({ due: dueOf(record), missedPolicy: record.missedPolicy, overdueNotifyMinutes: record.overdueNotifyMinutes }, tomaNext(record, timeZone)?.due ?? null, timeZone);
+}
+
+/**
+ * Tras una pausa, la primera toma del calendario posterior a `record` que todavía no ha quedado
+ * sin confirmar: la serie salta a ella sin crear las intermedias (RF-NUC-169 m). `null` si la
+ * serie terminó.
+ */
+function tomaAfterPause(record: ReminderRecord, timeZone: string, now: Date): NextReminderOccurrence | null {
+  const series = seriesOf(record);
+  if (series === null) return null;
+  let occurrence = calendarNext(series, dueOf(record), timeZone);
+  while (occurrence !== null) {
+    const step = { ...record, ...occurrence.due, anchorDate: occurrence.anchorDate };
+    const missedAt = tomaMissedAt(step, timeZone);
+    if (missedAt === null || missedAt.getTime() > now.getTime()) return occurrence;
+    occurrence = tomaNext(step, timeZone);
+  }
+  return null;
+}
+
+/**
+ * Rutinas y tomas de lo que se reactiva (un módulo, o todo el hogar: sus manuales y sus módulos
+ * activos): las rutinas cuya siguiente ya llegó se omiten y saltan a la vigente; las tomas cuyo
+ * margen pasó quedan sin confirmar y la serie salta a la primera que aún no lo ha hecho. Sin
+ * avisos: lo que se crea empieza a contar desde ahora.
+ */
+async function catchUpPausedRoutines(tx: TenantDb, now: Date, moduleId?: string): Promise<void> {
+  await lockSeries(tx);
+  const timeZone = await householdTimezone(tx);
+  let query = baseQuery(tx).where("status", "=", "PENDING").where("missedPolicy", "in", ["SKIP", "CONFIRM"]);
+  if (moduleId !== undefined) {
+    query = query.where("refModule", "=", moduleId);
+  } else {
+    const active = await activeReminderModules(tx);
+    query = query.where((eb) => eb.or([eb("refModule", "is", null), ...(active.length > 0 ? [eb("refModule", "in", active)] : [])]));
+  }
+  const rows = await query.orderBy("id").forUpdate().execute();
+  const source: ReminderSource = { householdId: tx.householdId, db: tx, now };
+  for (const record of await withAssignees(tx, rows)) {
+    if (record.missedPolicy === "SKIP") {
+      const jump = routineJump(record, timeZone, now);
+      if (jump) await closeReminder(source, record, { kind: "skip", on: reminderDueOn(dueOf(record), timeZone) }, timeZone, { origin: "SYSTEM", next: { occurrence: jump.occurrence } });
+    } else if (record.dueAt !== null) {
+      const missedAt = tomaMissedAt(record, timeZone);
+      if (missedAt !== null && missedAt.getTime() <= now.getTime()) await markUnconfirmed(source, record, timeZone, { occurrence: tomaAfterPause(record, timeZone, now) });
+    }
+  }
 }

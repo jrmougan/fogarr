@@ -378,7 +378,21 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   edición de los manuales y widget «Próximamente». NINGÚN módulo declara todavía recordatorios
   (el puerto solo se usa en las pruebas). Faltan: la pantalla y la cola en la aplicación
   (`reminders.complete` ya es `offline`), calendario, resumen semanal, correo, preferencias,
-  horas de silencio, los turnos, las rutinas y las tomas «sin confirmar» (RF-NUC-168 y 169). Sus decisiones están cerradas en la propuesta.
+  horas de silencio. Sus decisiones están cerradas en la propuesta.
+- **Turnos y rutinas** (`@/core/rotations`, RF-NUC-168 y 169, API revisión 31, migración
+  `core/0017`, la única sin transacción, por el valor `UNCONFIRMED`;
+  `docs/cambios/2026-12-20-turnos-y-rutinas.md`): el turno se calcula SOLO con
+  `@fogarr/core/lib/rotation`; el asignado lo pone `insertReminder` y el turno `OCCURRENCE` solo lo
+  mueve el cierre de una ocurrencia pendiente (`closeReminder`, `markUnconfirmed`). Orden de
+  bloqueo: hogar → `lockSeries` → filas. `missedPolicy`: `KEEP` (lo de siempre), `SKIP` (el trabajo
+  la omite al llegar la siguiente, `origin: "SYSTEM"`) y `CONFIRM` (solo módulos: queda
+  `UNCONFIRMED` con UN aviso, `reminder:<id>:<vencimiento>:unconfirmed`). La baja de un miembro lo
+  saca de los turnos y, si no queda nadie, avisa a `OWNER` y `ADMIN`. Ningún módulo los usa todavía:
+  las pruebas usan `vehicles.vehicle`. Web: «Por turnos», días de la semana y opciones de rutina en
+  el formulario, «Sin confirmar (N)» en `/reminders` y «Próximamente». Faltan: la aplicación
+  (pantalla y cola), agenda y feeds ICS (`showInCalendar` solo afecta a «Próximamente»),
+  intercambiar turnos, ausencias y herramientas MCP con turnos. Sus decisiones están **por
+  confirmar** en la propuesta.
 - **Eventos y actividad** (`@/core/events`, `@/core/activity`, API revisión 8;
   `docs/decisiones/0010-bus-de-eventos.md`): `emit(ctx, nombre, payload, { tx })` se llama
   DENTRO de la transacción de la escritura (`emitFrom` en los servicios del núcleo sin
@@ -587,8 +601,8 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   ninguna fase: es un hito propio, sin fecha, con condiciones mínimas (réplica de Listas,
   exportación por hogar y pruebas con Maestro, entre otras) y el visto bueno del mantenedor.
 - **Servicios del núcleo decididos el 2026-12-20 y SIN implementar** (solo especificación, fase
-  6a): agenda de contactos (RF-NUC-165 y 166), archivador de documentos (RF-NUC-75, 76 y 167),
-  turnos y rutinas (RF-NUC-168 y 169) y propuestas a listas por el puerto `listTarget`
+  6a): agenda de contactos (RF-NUC-165 y 166), archivador de documentos (RF-NUC-75, 76 y 167) y
+  propuestas a listas por el puerto `listTarget`
   (RF-NUC-170 y 171). Un módulo no crea sus propios contactos, documentos ni turnos:
   `pets_contact`, `pets_document`, `vehicles_document` y `maintenance_provider` desaparecen de
   la especificación (ninguna migración las creó: `0001_init.sql` solo las nombra en un

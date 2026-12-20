@@ -29,7 +29,6 @@ import {
   REMINDER_STATUSES,
   REMINDER_TITLE_MAX_LENGTH,
   REMINDER_UNITS,
-  areValidWeekdays,
 } from "../kernel/reminder-policy";
 import { ROTATION_MAX_MEMBERS, ROTATION_MODES } from "../lib/rotation";
 import { HOUSEHOLD_STATUSES, HOUSEHOLD_TYPES, MEMBER_ROLES, MEMBER_STATUSES } from "../kernel/roles";
@@ -1050,17 +1049,19 @@ const withoutNul = (value: string) => !value.includes("\0");
 const reminderId = z.string().min(1).max(64);
 
 /** Repetición. `until`: última fecha posible, incluida. */
-export const reminderRecurrenceSchema = z
-  .object({
-    unit: z.enum(REMINDER_UNITS),
-    every: z.number().int().min(1).max(REMINDER_MAX_EVERY),
-    /** `DUE`: calendario fijo; `COMPLETION`: desde el día en que se hizo. */
-    anchor: z.enum(REMINDER_ANCHORS),
-    until: reminderDate.nullish(),
-    /** Solo con `unit: "WEEK"`: días marcados, 1 = lunes … 7 = domingo, sin repetir (RF-NUC-169 a). */
-    weekdays: z.array(z.number().int().min(1).max(7)).min(1).max(7).nullish(),
-  })
-  .refine(areValidWeekdays, { message: "Días de la semana no válidos: sin repetir y solo con repetición semanal", path: ["weekdays"] });
+export const reminderRecurrenceSchema = z.object({
+  unit: z.enum(REMINDER_UNITS),
+  every: z.number().int().min(1).max(REMINDER_MAX_EVERY),
+  /** `DUE`: calendario fijo; `COMPLETION`: desde el día en que se hizo. */
+  anchor: z.enum(REMINDER_ANCHORS),
+  until: reminderDate.nullish(),
+  /**
+   * Solo con `unit: "WEEK"`: días marcados, 1 = lunes … 7 = domingo, sin repetir (RF-NUC-169 a).
+   * Vacíos, repetidos, fuera de rango o con otra unidad los rechaza el servicio con 422.
+   * @since 31
+   */
+  weekdays: z.array(z.number().int()).max(7).nullish(),
+});
 
 /** Turno de un recordatorio tal como se sirve (RF-NUC-168). */
 export const reminderRotationSchema = z.object({

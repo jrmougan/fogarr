@@ -924,7 +924,7 @@ upsertFrom(source, input)   syncFrom(source, ref, inputs)   cancelForFrom(source
 - **Título traducible**: los recordatorios que crea un módulo pasan `titleKey` + `titleParams`; el núcleo guarda clave y parámetros y resuelve el texto al idioma de cada destinatario al servir la API, la agenda, el feed ICS (idioma del hogar) y los avisos. Los recordatorios manuales guardan `title` tal cual.
 - Trabajo `core.reminders.scan` cada 5 minutos: busca vencimientos según la zona horaria del hogar (los de tipo `dueDate` avisan a las 09:00 locales) y genera notificaciones. Avanza `noticedUntil` en la misma transacción que el aviso, así que repetirlo o ejecutarlo en varias réplicas no duplica.
 
-**Ampliación RF-NUC-168 y RF-NUC-169: turnos y rutinas (por construir, fase 6a).** Es aditiva: todo lo anterior vale igual para un recordatorio que no use estos campos.
+**Ampliación RF-NUC-168 y RF-NUC-169: turnos y rutinas (fase 6a; `docs/cambios/2026-12-20-turnos-y-rutinas.md`).** Es aditiva: todo lo anterior vale igual para un recordatorio que no use estos campos.
 
 ```ts
 type Recurrence = { /* lo anterior */ weekdays?: Array<1 | 2 | 3 | 4 | 5 | 6 | 7> };   // 1 = lunes; solo con unit "WEEK"
@@ -1200,7 +1200,7 @@ removeDocumentsFor(ctx, ref: EntityRef, opts?: { tx?: TenantDb }): Promise<void>
 
 ### 6.14 Turnos — `@/core/rotations`
 
-**Por construir (fase 6a; RF-NUC-168).** Rotación de asignados para recordatorios, con o sin `recurrence`. Tablas `core_rotation` y `core_rotation_member`.
+**Fase 6a (RF-NUC-168; `docs/cambios/2026-12-20-turnos-y-rutinas.md`).** Rotación de asignados para recordatorios, con o sin `recurrence`. Tablas `core_rotation` y `core_rotation_member`.
 
 ```ts
 type RotationInput = { mode: "OCCURRENCE" | "DAY" | "WEEK"; memberIds: string[]; anchorDate?: string; currentMemberId?: string };

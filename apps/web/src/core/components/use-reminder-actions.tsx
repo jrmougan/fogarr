@@ -6,7 +6,7 @@ import { addToPlainDate, isPlainDate, todayIn, type PlainDate } from "@fogarr/co
 import { errorStatus, errorText } from "@/core/api";
 import type { HouseholdView } from "@/core/household";
 import { ConfirmDialog, SelectField, TextField } from "@/ui";
-import { formatReminderDay, formatReminderDue, formatReminderInstant } from "./reminder-view";
+import { formatReminderDay, formatReminderDue, formatReminderInstant, isUnconfirmed } from "./reminder-view";
 
 /** Días que ofrece «Posponer», además de elegir uno. */
 const SNOOZE_DAYS = [1, 3, 7] as const;
@@ -75,20 +75,25 @@ export function useReminderActions(household: Pick<HouseholdView, "id" | "timezo
     if (code === 404 || code === 409) onStale();
   }
 
-  function closedText(kind: "done" | "skipped", { reminder, next }: ReminderClosed): string {
+  /**
+   * Lo que se anuncia al cerrar `from`. Cerrar una sin confirmar no crea otra (RF-NUC-169 j):
+   * que no haya siguiente no quiere decir que la serie haya terminado.
+   */
+  function closedText(kind: "done" | "skipped", from: Reminder, { reminder, next }: ReminderClosed): string {
     const { title } = reminder;
     if (next) return t(`core.reminders.result.${kind}Next`, { title, date: formatReminderDue(next, locale, household.timezone) });
-    return t(`core.reminders.result.${kind}${reminder.recurrence ? "Last" : ""}`, { title });
+    const last = reminder.recurrence && !isUnconfirmed(from);
+    return t(`core.reminders.result.${kind}${last ? "Last" : ""}`, { title });
   }
 
   function complete(reminder: Reminder, completedOn?: PlainDate): void {
     start();
-    completeReminder.mutate({ ...idOf(reminder), ...(completedOn ? { completedOn } : {}) }, { onSuccess: (closed) => finish(closedText("done", closed), true), onError });
+    completeReminder.mutate({ ...idOf(reminder), ...(completedOn ? { completedOn } : {}) }, { onSuccess: (closed) => finish(closedText("done", reminder, closed), true), onError });
   }
 
   function runSkip(reminder: Reminder): void {
     start();
-    skipReminder.mutate(idOf(reminder), { onSuccess: (closed) => finish(closedText("skipped", closed), true), onError });
+    skipReminder.mutate(idOf(reminder), { onSuccess: (closed) => finish(closedText("skipped", reminder, closed), true), onError });
   }
 
   function snooze(reminder: Reminder, until: PlainDate): void {
@@ -206,7 +211,8 @@ export function useReminderActions(household: Pick<HouseholdView, "id" | "timezo
   return {
     busy,
     complete: (reminder) => complete(reminder),
-    skip: (reminder) => (reminder.recurrence ? runSkip(reminder) : open("skip", reminder)),
+    // Se repite, o es una sin confirmar (la siguiente ya existe): sin preguntar.
+    skip: (reminder) => (reminder.recurrence || isUnconfirmed(reminder) ? runSkip(reminder) : open("skip", reminder)),
     snoozeTomorrow: (reminder) => snooze(reminder, addToPlainDate(today(), { days: 1 })),
     openDialog: open,
     feedback,
