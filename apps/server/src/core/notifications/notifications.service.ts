@@ -37,10 +37,11 @@ export const NOTIFICATION_RETENTION_MS = 90 * 24 * 60 * 60_000;
 /**
  * Valor de un parámetro del texto. Un miembro se guarda por su identificador (`{ member }`) y
  * se resuelve al leer con el nombre que tenga entonces (un miembro anonimizado deja de
- * aparecer con su nombre); un texto traducible, por su clave (`{ i18n }`). NUNCA tokens,
+ * aparecer con su nombre); un texto traducible, por su clave y, si los lleva, sus propios
+ * parámetros (`{ i18n, params }`: el título de un recordatorio de un módulo). NUNCA tokens,
  * contraseñas, correos ni otros secretos: los parámetros se guardan y se sirven tal cual.
  */
-export type NotificationParam = string | number | { i18n: string } | { member: string };
+export type NotificationParam = string | number | { i18n: string; params?: Record<string, string | number> } | { member: string };
 
 export interface NotifyInput {
   /** `<ownerId>.<suceso>`, p. ej. `expenses.settlement.requested`. */
@@ -109,6 +110,17 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+/** `{ member }` o `{ i18n, params? }`, y nada más. */
+function isReferenceParam(value: unknown): boolean {
+  if (!isRecord(value)) return false;
+  const { member, i18n, params, ...rest } = value;
+  if (Object.keys(rest).length > 0) return false;
+  if (typeof member === "string") return i18n === undefined && params === undefined;
+  if (typeof i18n !== "string" || member !== undefined) return false;
+  if (params === undefined) return true;
+  return isRecord(params) && Object.values(params).every((item) => (typeof item === "number" ? Number.isFinite(item) : typeof item === "string" && item.length <= MAX_TEXT_PARAM));
+}
+
 function assertValid(input: NotifyInput): void {
   const owner = ownerOf(input.type);
   if (!TYPE_PATTERN.test(input.type) || (owner !== "core" && !isModuleId(owner))) {
@@ -125,7 +137,7 @@ function assertValid(input: NotifyInput): void {
         ? Number.isFinite(value)
         : typeof value === "string"
           ? value.length <= MAX_TEXT_PARAM
-          : isRecord(value) && Object.keys(value).length === 1 && (typeof value["member"] === "string" || typeof value["i18n"] === "string");
+          : isReferenceParam(value);
     if (!valid) throw new NotificationError(`Parámetro de notificación no válido: ${name}`);
   }
   if (input.dedupeKey !== undefined && (input.dedupeKey.length === 0 || input.dedupeKey.length > MAX_DEDUPE_KEY)) {
@@ -245,7 +257,7 @@ export interface ReadNotificationsOptions {
 const COLUMNS = ["id", "type", "titleKey", "bodyKey", "params", "refModule", "refType", "refId", "readAt", "createdAt"] as const;
 
 /** Destino de los avisos del núcleo, relativo a `/h/{householdId}`. */
-const CORE_PATHS: Record<string, string> = { member: "/settings/members", household: "/settings", export: "/settings/export" };
+const CORE_PATHS: Record<string, string> = { member: "/settings/members", household: "/settings", reminder: "/reminders", export: "/settings/export" };
 
 export function pathOf(householdId: string, ref: EntityRef | null): string | null {
   if (!ref) return null;
@@ -284,6 +296,12 @@ export interface NotificationRow {
   createdAt: Date;
 }
 
+/** Parámetros guardados de un texto traducible anidado: solo textos y números. */
+export function textParamsOf(value: unknown): Record<string, string | number> {
+  if (!isRecord(value)) return {};
+  return Object.fromEntries(Object.entries(value).filter((entry): entry is [string, string | number] => typeof entry[1] === "string" || typeof entry[1] === "number"));
+}
+
 /**
  * Texto ya traducido de unas notificaciones de UN hogar. `db` es el cliente acotado a ese
  * hogar (los nombres de los miembros se leen con él). La usan la bandeja y el envío push con
@@ -308,7 +326,7 @@ export async function renderNotifications(
   const resolve = (param: unknown): string | number => {
     if (typeof param === "string" || typeof param === "number") return param;
     if (!isRecord(param)) return "";
-    if (typeof param["i18n"] === "string") return translate(param["i18n"]);
+    if (typeof param["i18n"] === "string") return translate(param["i18n"], textParamsOf(param["params"]));
     if (typeof param["member"] === "string") return names.get(param["member"]) ?? translate("core.member.former");
     return "";
   };

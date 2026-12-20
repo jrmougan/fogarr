@@ -12,6 +12,7 @@ const household: HouseholdView = {
   name: "Casa",
   type: "HOME",
   status: "ARCHIVED",
+  timezone: "Europe/Madrid",
   icon: null,
   member: { id: "m1", displayName: "Ana", role: "OWNER" },
   modules: [],

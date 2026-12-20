@@ -37,10 +37,10 @@ const reminders = exportTable({
   table: "core_reminder",
   as: "reminders",
   columns: [
-    "id", "refModule", "refType", "refId", "kind", "title", "notes", "dueDate", "dueAt", "recurrence", "leadTimes", "status",
-    "snoozedUntil", "completedAt", "completedByMemberId", "createdByMemberId", "createdAt", "updatedAt",
+    "id", "refModule", "refType", "refId", "kind", "title", "titleKey", "titleParams", "notes", "dueDate", "dueAt", "recurrence", "seriesId", "anchorDate",
+    "anchorTime", "leadTimes", "status", "snoozedUntil", "completedAt", "completedOn", "completedByMemberId", "createdByMemberId", "createdAt", "updatedAt",
   ],
-  omit: { dedupeKey: "clave interna" },
+  omit: { dedupeKey: "clave interna", noticedUntil: "marca interna de los avisos ya enviados" },
 });
 
 const reminderAssignees = exportTable({ table: "core_reminder_assignee", as: "reminderAssignees", columns: ["reminderId", "memberId"] });

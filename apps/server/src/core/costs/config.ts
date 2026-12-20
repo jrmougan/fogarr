@@ -1,0 +1,29 @@
+import type { EntityRef, ModuleDescriptor, ModuleId } from "@fogarr/core/kernel";
+import type { CostProvider, EntityResolver } from "@/core/kernel";
+
+// Lo que el servicio de costes necesita del arranque. El núcleo no importa módulos:
+// `src/bootstrap.ts` le entrega los descriptores, los resolutores y el proveedor del registro.
+
+export interface CostsConfig {
+  descriptors: readonly ModuleDescriptor[];
+  resolver(moduleId: ModuleId, entityType: string): (() => Promise<EntityResolver>) | undefined;
+  /** El módulo que aporta `providers.costs` (solo Gastos). `null`: ninguno en esta instancia. */
+  provider: { moduleId: ModuleId; load: () => Promise<CostProvider> } | null;
+  /** Módulos retirados de la instancia: un proveedor retirado no se invoca. */
+  disabledModules: readonly ModuleId[];
+}
+
+let current: CostsConfig | null = null;
+
+/** La llama `src/bootstrap.ts` una vez. */
+export function configureCosts(config: CostsConfig): void {
+  current = config;
+}
+
+export function costsConfig(): CostsConfig {
+  if (!current) throw new Error("El servicio de costes no está configurado (falta `configureCosts` en el arranque)");
+  return current;
+}
+
+/** Clave de bloqueo de un origen (`TenantDb.lockKey` la combina con el hogar). */
+export const costLockKey = (source: EntityRef) => `core.cost:${source.moduleId}:${source.entityType}:${source.entityId}`;

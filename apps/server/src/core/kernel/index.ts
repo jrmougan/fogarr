@@ -6,6 +6,7 @@ export type {
   CalendarProvider,
   CostProvider,
   CostRecord,
+  CostSharedFields,
   EntityResolver,
   EventDelivery,
   EventHandler,

@@ -5,11 +5,11 @@ import type { Actor } from "@/core/kernel";
 
 /**
  * Valor de un parámetro del resumen. Los nombres NO se guardan: un miembro se guarda por su
- * identificador (`{ member }`) y un texto traducible por su clave (`{ i18n }`); los dos se
+ * identificador (`{ member }`) y un texto traducible por su clave (`{ i18n, params? }`); los dos se
  * resuelven al leer, en el idioma del lector y con el nombre que el miembro tenga entonces
  * (un miembro anonimizado deja de aparecer con su nombre también en el historial).
  */
-export type SummaryParam = string | number | { i18n: string } | { member: string };
+export type SummaryParam = string | number | { i18n: string; params?: Record<string, string | number> } | { member: string };
 
 export type ActivityChanges = Record<string, { from: unknown; to: unknown }>;
 

@@ -15,6 +15,7 @@ import { instantFromDb, type TenantDb } from "@/core/db";
 import { emit } from "@/core/events";
 import type { HouseholdContext } from "@/core/kernel";
 import { requirePermission, requireWritable } from "@/core/permissions";
+import { unassignMember } from "@/core/reminders";
 import { inHouseholdTransaction } from "./household-row";
 
 // Miembros de un hogar (docs/spec/01-nucleo.md, apartado 3.4). Todo se lee y se escribe con
@@ -221,8 +222,10 @@ export async function removeMember(
     // Efectos de la baja (RF-NUC-39): sus claves de API limitadas a este hogar quedan
     // revocadas en la misma transacción.
     if (target.userId !== null) await revokeHouseholdApiKeys(tx.global, { userId: target.userId, householdId: ctx.householdId }, { now: ctx.now, ip: null });
+    // Deja de estar asignado a los recordatorios pendientes.
+    await unassignMember(tx.db, target.id);
     // TODO(core/households): los efectos que dependen de piezas sin construir (RF-NUC-39):
-    // quitarle de los recordatorios pendientes y borrar sus preferencias y feeds ICS.
+    // borrar sus preferencias y feeds ICS.
     return { id: target.id, status, anonymized };
   });
 }

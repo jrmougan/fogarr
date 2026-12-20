@@ -32,6 +32,7 @@ import { createLocalDatabase } from "@/core/db/database";
 import type { SqlDriver, SqlValue } from "@/core/db/driver";
 import { CORE_PURPOSES, createOutboxDispatcher } from "@/core/outbox/dispatch";
 import { createOutbox, UPLOAD_PROCEDURE, type OutboxFiles } from "@/core/outbox/queue";
+import { workerPort } from "./support";
 
 // La base local de la aplicación es `expo-sqlite`; aquí, el SQLite de Node con las mismas sentencias.
 jest.mock("expo-sqlite", () => ({}));
@@ -77,7 +78,7 @@ const PNG_B = new Uint8Array(Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAA
 
 const DATABASE_URL = process.env["DATABASE_URL"];
 const SERVER_DIR = path.resolve(__dirname, "../../../server");
-const PORT = 3300 + Math.floor(Math.random() * 600);
+const PORT = workerPort();
 const ORIGIN = `http://127.0.0.1:${PORT}`;
 const PASSWORD = "contraseña-larga-de-prueba-movil";
 const IDENTITY: ClientIdentity = {

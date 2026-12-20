@@ -12,6 +12,24 @@ sección **Migración**.
 
 ### Añadido
 
+- Base para que Mascotas, Vehículos y Mantenimiento apunten sus costes: cuando esos módulos
+  lleguen, un coste podrá crear su gasto en Gastos, los dos mantendrán el mismo importe, fecha
+  y pagador, y seguirá habiendo totales aunque Gastos esté desactivado. El detalle de un gasto
+  dirá de dónde viene y el inicio de Gastos se podrá filtrar por origen. Hoy ningún módulo
+  registra costes todavía. API revisión 29.
+- Verificación en dos pasos (opcional) con una aplicación de autenticación: se activa en
+  «Cuenta → Seguridad», con diez códigos de recuperación de un solo uso. Si alguien pierde las
+  dos cosas, `fogarr user disable-2fa <correo>` la quita desde el servidor.
+- Inicio de sesión con un proveedor OpenID Connect (opcional): `FOGARR_OIDC_ISSUER`,
+  `FOGARR_OIDC_CLIENT_ID`, `FOGARR_OIDC_CLIENT_SECRET` y `FOGARR_OIDC_AUTO_REGISTER`. Sin ellas
+  nada cambia. Requiere un servidor con la API revisión 28.
+- Recordatorios del hogar: apunta «revisar la caldera» para un día o para un día y hora, una vez
+  o cada N días, semanas, meses o años (en fechas fijas o contando desde que se hace), con las
+  antelaciones que quieras y para todos o para algunos miembros. fogarr avisa en la bandeja y en
+  el móvil, en la hora del hogar, y una vez más a los 3 días si sigue pendiente. Desde
+  «Recordatorios» o desde el widget «Próximamente» del panel los marcas como hechos (también otro
+  día), los omites o los pospones. Requiere la API revisión 27.
+
 - `fogarr import-killbill` copia ya las fotos de los tickets: cada una pasa por la misma
   normalización que una subida (WebP, sin metadatos y con miniatura) y queda unida a su
   gasto; las instancias de una serie comparten la foto. Relanzar no duplica nada y completa

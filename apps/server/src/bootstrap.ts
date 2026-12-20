@@ -2,13 +2,14 @@
 // las piezas que `main.ts` sirve. El núcleo no importa `@/modules/*`; lo recibe aquí
 // (02-arquitectura-modular.md, apartado 3.5). No abre conexiones ni puertos.
 import type { JobDef } from "@/core/kernel";
-import { configureOcr, insecureUrlWarning, publicConfigOf, SERVER_VERSION, toAuthEnv, toOcrEnv, toRuntimeEnv, type Env } from "@/core/config";
+import { configureOcr, insecureUrlWarning, oidcAutoRegisterWarning, publicConfigOf, SERVER_VERSION, toAuthEnv, toOcrEnv, toRuntimeEnv, type Env } from "@/core/config";
 import { resolveApiKeyAccess } from "@/core/api-keys";
 import { attachmentsPurgeJob, configureAttachments, LocalStorage } from "@/core/attachments";
 import { createAuthHttpHandler, createAuthService, createResolveActor } from "@/core/auth";
 import { backupJob } from "@/core/backup";
 import { disconnectRootDb, getPool, pingDb } from "@/core/db/root";
 import { resolveDeviceAccess } from "@/core/devices";
+import { configureCosts } from "@/core/costs";
 import { configureEntities } from "@/core/entities";
 import { configureEvents, eventJobs, eventsDispatchJob, moduleEvents, stopEventDispatch, subscribersOf } from "@/core/events";
 import { loadHouseholdContext } from "@/core/households";
@@ -19,7 +20,9 @@ import { configureHouseholdJobs, createJobRunner, type JobRunner } from "@/core/
 import { logger, type ModuleRegistry } from "@/core/kernel";
 import { maintenanceCleanupJob } from "@/core/maintenance";
 import { configureNotifications, configurePush, createExpoPushProvider, pushJobs, stopPushKicks } from "@/core/notifications";
+import { configureReminders, remindersScanJob } from "@/core/reminders";
 import { BEARER_FAILURE_RULE, clientKey, consumeRateLimit } from "@/core/rate-limit";
+import { createSsoProvisioner } from "@/core/users";
 import { moduleMessages } from "@/modules/messages";
 import type { AppDeps } from "./app";
 
@@ -48,6 +51,8 @@ export function coreJobs(env: Pick<Env, "FOGARR_BACKUP_CRON" | "FOGARR_BACKUP_KE
     maintenanceCleanupJob,
     eventsDispatchJob,
     exportRunJob,
+    // Avisos de los recordatorios (RF-NUC-81).
+    remindersScanJob,
     backupJob({
       cron: env.FOGARR_BACKUP_CRON === "off" ? null : env.FOGARR_BACKUP_CRON,
       keep: env.FOGARR_BACKUP_KEEP,
@@ -64,7 +69,19 @@ export async function bootstrap(registry: ModuleRegistry, env: Env): Promise<Boo
   const translator = await createTranslatorFactory(moduleMessages);
 
   // Better Auth sobre el `Pool` del proceso. Crearlo no abre conexiones.
-  const auth = createAuthService(toAuthEnv(env));
+  const authEnv = toAuthEnv(env);
+  const auth = createAuthService(authEnv, {
+    // Alta automática por SSO (RF-NUC-16): por el mismo camino que el registro.
+    provisionSso: createSsoProvisioner({
+      descriptors: registry.descriptors,
+      disabledModules: config.disabledModules,
+      personalHouseholdName: translator(config.defaultLocale)("core.household.personal"),
+      defaults: { timezone: config.defaultTimezone, currency: config.defaultCurrency, locale: config.defaultLocale },
+      now: () => new Date(),
+    }),
+  });
+  const ssoWarning = oidcAutoRegisterWarning(env);
+  if (ssoWarning) logger.warn(ssoWarning);
   const cookieWarning = insecureUrlWarning(env);
   if (cookieWarning) logger.warn(cookieWarning);
 
@@ -84,15 +101,26 @@ export async function bootstrap(registry: ModuleRegistry, env: Env): Promise<Boo
   // Notificaciones: rutas de destino de las entidades y comprobación de que las claves que
   // se pasan a `notify()` tienen texto en `es` (la fuente de verdad).
   const spanish = await loadMessages("es", moduleMessages);
+  const hasMessage = (key: string) => lookupMessage(spanish, key) !== key;
   configureEntities({
     descriptors: registry.descriptors,
     resolver: (moduleId, entityType) => registry.get(moduleId)?.resolvers[entityType],
   });
+  // Costes: el único proveedor es el módulo que declare `providers.costs` (Gastos).
+  const costsManifest = registry.manifests.find((manifest) => manifest.providers?.costs);
+  configureCosts({
+    descriptors: registry.descriptors,
+    resolver: (moduleId, entityType) => registry.get(moduleId)?.resolvers[entityType],
+    provider: costsManifest?.providers?.costs ? { moduleId: costsManifest.descriptor.id, load: costsManifest.providers.costs } : null,
+    disabledModules: config.disabledModules,
+  });
   configureNotifications({
     descriptors: registry.descriptors,
     disabledModules: config.disabledModules,
-    hasMessage: (key) => lookupMessage(spanish, key) !== key,
+    hasMessage,
   });
+  // Recordatorios: qué entidades los admiten y qué módulos están en pausa en toda la instancia.
+  configureReminders({ descriptors: registry.descriptors, disabledModules: config.disabledModules, hasMessage });
 
   const routers: ModuleRouters = Object.fromEntries(
     await Promise.all(
@@ -118,7 +146,7 @@ export async function bootstrap(registry: ModuleRegistry, env: Env): Promise<Boo
       descriptors: registry.descriptors,
       moduleLifecycle: (moduleId) => registry.get(moduleId)?.lifecycle,
       config,
-      publicUrl: toAuthEnv(env).publicUrl,
+      publicUrl: authEnv.publicUrl,
       now: () => new Date(),
     },
     routers,
@@ -176,6 +204,8 @@ export async function bootstrap(registry: ModuleRegistry, env: Env): Promise<Boo
     apiHandler,
     auth: createAuthHttpHandler({
       handler: auth.handler,
+      ssoHandler: auth.ssoHandler,
+      publicUrl: authEnv.publicUrl,
       translator,
       defaultLocale: config.defaultLocale,
       now: () => new Date(),

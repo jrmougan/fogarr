@@ -6,6 +6,7 @@ import { revokeUserDevices } from "@/core/devices";
 import { isWebSession, type Actor } from "@/core/kernel";
 import { consumeRateLimit, PASSWORD_CHANGE_RULE } from "@/core/rate-limit";
 import { RESET_IDENTIFIER_LIKE } from "./reset-token";
+import { deletePendingChallenges } from "./two-factor.service";
 
 export interface ChangePasswordOptions {
   /** `core_session.id` de la sesión web que hace la petición; `null` si no llega por una. */
@@ -42,6 +43,9 @@ let fillerHash: Promise<string> | null = null;
  *  - TODAS las claves de API de la cuenta quedan revocadas (`PASSWORD_CHANGED`) en la misma
  *    transacción, sin casilla: quien conocía la contraseña pudo crear una.
  *
+ *  - Borra los inicios de sesión a medias (segundo paso pendiente, RF-NUC-15), abiertos con la
+ *    contraseña anterior. El segundo factor NO se desactiva.
+ *
  * La cuenta es siempre la del actor: la entrada no lleva identificador de usuario.
  */
 export async function changePassword(actor: Actor, input: ChangePasswordInput, options: ChangePasswordOptions): Promise<ChangePasswordOutput> {
@@ -74,6 +78,7 @@ export async function changePassword(actor: Actor, input: ChangePasswordInput, o
       .returning("id")
       .execute();
     await trx.deleteFrom("core_verification").where("value", "=", userId).where("identifier", "like", RESET_IDENTIFIER_LIKE).execute();
+    await deletePendingChallenges(trx, userId);
     const revokedDevices = input.revokeDevices === false ? 0 : await revokeUserDevices(trx, userId, { reason: "PASSWORD_CHANGED", now, ip: options.clientIp });
     const revokedApiKeys = await revokeUserApiKeys(trx, userId, { reason: "PASSWORD_CHANGED", now, ip: options.clientIp });
     return { revokedSessions: closed.length, revokedDevices, revokedApiKeys };

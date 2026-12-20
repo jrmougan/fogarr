@@ -18,7 +18,7 @@ usuario debe poder sacar de fogarr un hogar entero, con sus ficheros, sin ayuda 
 
 - **Esquema:** `core/0013_household_export`: tabla `core_household_export`, con un índice único
   para la que se prepara y otro para la que está lista.
-- **Contrato (revisión 27):** `core.exports.create`, `.getCurrent` y `.download`.
+- **Contrato (revisión 31):** `core.exports.create`, `.getCurrent` y `.download`.
 - **Servidor:** `@/core/export`: escritor de ZIP en flujo sin dependencias (el catálogo no trae
   ninguna), trabajo `core.export.run`, limpieza de caducadas, límite de 5 por hogar y hora, y
   `providers.export` obligatorio en los cinco módulos.

@@ -6,13 +6,42 @@ Dentro de `/api/v1` solo se admiten cambios aditivos (`docs/arquitectura/05-clie
 
 Cola de escrituras de la aplicación (`docs/cambios/2026-12-10-app-adjuntos-y-cola.md`). El contrato no cambia: `createApiClient` acepta un contexto por llamada (`ApiCallContext { idempotencyKey? }`) que envía `Idempotency-Key` solo en esa petición; exporta `IDEMPOTENCY_KEY_HEADER`, `IDEMPOTENT_REPLAYED_HEADER` e `isOfflineProcedure(path)`. Sin contexto, el cliente se comporta igual que antes.
 
-## Revisión 27 (sin publicar)
+## Revisión 31 (sin publicar)
 
 Exportación del hogar a un ZIP (RF-NUC-134; `docs/cambios/2026-12-20-exportacion-por-hogar.md`). Las tres rutas exigen `core.household.export` (`OWNER`) y valen también con el hogar archivado.
 
 - Nuevo `core.exports.create` — `POST H/exports`: pide la exportación y responde 202 con su estado (`HouseholdExport`: `id`, `status`, `failureCode`, `requestedBy`, `canDownload`, `missingModules`, `sizeBytes`, `createdAt`, `readyAt`, `expiresAt`). Sustituye a la anterior, cuyo fichero se borra. Con otra en preparación, 409 `EXPORT_IN_PROGRESS`; más de 5 por hogar y hora, 429 con `Retry-After`. No es `offline`.
 - Nuevo `core.exports.getCurrent` — `GET H/exports/current`: `{ export }`, la última pedida o `null`. `status` es un enumerado abierto: `PENDING`, `RUNNING`, `READY`, `FAILED`, `EXPIRED`.
 - Nuevo `core.exports.download` — `GET H/exports/{exportId}/download`: el ZIP (`application/zip`, siempre como descarga y sin caché). Solo para quien la pidió y mientras siga siendo `OWNER`; para cualquier otra persona, caducada o sin terminar, 404.
+
+## Revisión 29 (sin publicar)
+
+Costes de los módulos y «gasto asociado» (RF-NUC-125 a RF-NUC-129, RF-GAS-57; `docs/cambios/2026-12-20-costes-y-gasto-asociado.md`).
+
+- Nuevo `core.costs.list` — `GET H/costs?subjectModule&subjectType&subjectId&from&to&cursor&limit` (`core.household.read`, más el permiso `costs.readPermission` del descriptor del módulo): costes imputados a una entidad, del más reciente al más antiguo, con `summary { count, totalCents, linkableCount }` del filtro completo. Entidad que no existe, de otro hogar, de un módulo inactivo o que no se puede ver → 404.
+- Nuevo `core.costs.link` — `POST H/costs/link` («Pasar a Gastos»): `{ costIds }` (1 a 100) o `{ subject }` (todos los pendientes de la entidad, 100 por petición), nunca los dos → `{ linked, failed: [{ costId, reason }], remaining }`. Repetible: no duplica gastos. 409 `COST_PROVIDER_INACTIVE` si Gastos no está activo; 409 `HOUSEHOLD_NOT_WRITABLE` si el hogar no admite gastos; 403 si el miembro no puede crearlos. No es `offline`.
+- El gasto (listado y detalle) trae `origin: { moduleId, entityType, entityId, title?, subtitle?, icon?, href? } | null`: la entidad de otro módulo de la que procede; los campos opcionales, solo si quien mira puede verla. `expenses.list` ya admitía `originModule`.
+
+## Revisión 28 (sin publicar)
+
+Segundo factor y SSO (RF-NUC-15, RF-NUC-16; `docs/cambios/2026-12-20-segundo-factor-y-sso.md`). Todas exigen sesión web (403 con un dispositivo o una clave de API) y sus respuestas llevan `Cache-Control: private, no-store`.
+
+- Nuevo `me.security` — `GET /me/security`: `{ hasPassword, twoFactor: { enabled, recoveryCodesLeft }, sso: { available, linked } }`.
+- Nuevo `twoFactor.start` — `POST /me/two-factor` `{ password }` → 201 `{ secret, otpauthUri }`. No activa nada. 403 `PASSWORD_INCORRECT`; 409 `PASSWORD_NOT_SET` o `TWO_FACTOR_ALREADY_ENABLED`.
+- Nuevo `twoFactor.confirm` — `POST /me/two-factor/confirm` `{ code }` → `{ recoveryCodes, revokedSessions }`. 403 `TWO_FACTOR_CODE_INVALID`; 409 `TWO_FACTOR_NOT_STARTED`.
+- Nuevos `twoFactor.disable` — `POST /me/two-factor/disable` → `{ disabled }` y `twoFactor.regenerateRecoveryCodes` — `POST /me/two-factor/recovery-codes` → `{ recoveryCodes }`, con `{ password, code }` (`code`: de la aplicación o de recuperación). 403 `PASSWORD_INCORRECT` o `TWO_FACTOR_CODE_INVALID`; 409 `TWO_FACTOR_NOT_ENABLED`.
+- Nuevo `sso.unlink` — `POST /me/sso/unlink` `{ password }` → `{ unlinked }`. 403 `PASSWORD_INCORRECT`; 409 `PASSWORD_NOT_SET` o `SSO_NOT_LINKED`.
+- `meta.features.oidc` ya puede valer `true`: hay un proveedor configurado. Sin cambio de forma.
+
+## Revisión 27 (sin publicar)
+
+Recordatorios del núcleo (RF-NUC-80 a RF-NUC-87; `docs/cambios/2026-12-20-recordatorios.md`). `H` = `/api/v1/households/{householdId}`.
+
+- Nuevo `core.reminders.list` — `GET H/reminders` y `.get` — `GET H/reminders/{reminderId}` (`core.calendar.read`). Sin `status`, los pendientes por vencimiento; `CLOSED` son los hechos y omitidos. Filtros `from`, `to`, `refModule`, `refType`, `refId` y `assignee`. Fechas de 1900 a 2199. En un hogar archivado la lista sale vacía y `get` responde 404; los de un módulo inactivo o sin acceso no existen (404).
+- Nuevos `.create` — `POST H/reminders` (`core.reminder.create`, 201), `.update` — `PATCH H/reminders/{reminderId}` (`core.reminder.update`) y `.remove` — `DELETE H/reminders/{reminderId}` (`core.reminder.delete`, permiso NUEVO): solo los manuales; los de módulo, 409 `REMINDER_NOT_MANUAL`. Por debajo de `ADMIN`, solo los propios o asignados (403).
+- Nuevo `.complete` — `POST H/reminders/{reminderId}/complete` (`core.reminder.complete`; `offline`, acepta `Idempotency-Key`): `{ completedOn? }` → `{ reminder, next }`. Uno ya hecho devuelve lo mismo, sin crear otro siguiente; omitido, 409 `REMINDER_NOT_PENDING`; borrado o cancelado, 404.
+- Nuevos `.skip` y `.snooze` — `POST H/reminders/{reminderId}/skip` · `/snooze` (`core.reminder.complete`). `snooze` admite `until` como día (09:00 del hogar) o instante.
+- Aviso nuevo en la bandeja y por push: `core.reminder.due`. Los recordatorios emiten ya `core.reminder.completed` y `core.reminder.skipped`, que aparecen en la actividad.
 
 ## Revisión 26 (sin publicar)
 

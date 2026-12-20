@@ -2,6 +2,7 @@ import { listActivity } from "@/core/activity";
 import { createApiKey, listApiKeys, removeApiKey } from "@/core/api-keys";
 import { contentHeaders, listFor, openStream, remove as removeAttachment, upload } from "@/core/attachments";
 import { getServerMeta } from "@/core/config";
+import { linkCosts, listCosts } from "@/core/costs";
 import { resolveEntities } from "@/core/entities";
 import { clearPushToken, clientInfoOf, createPairing, exchangeToken, listDevices, removeCurrentDevice, removeDevice, setPushToken } from "@/core/devices";
 import { getCurrentExport, openExport, requestExport } from "@/core/export";
@@ -24,8 +25,22 @@ import { claimInvite, createInvite, listInvites, previewInvite, revokeInvite } f
 import type { Actor } from "@/core/kernel";
 import { isModuleId } from "@fogarr/core/kernel";
 import { countUnreadNotifications, getNotification, householdsWithUnread, listNotifications, markNotificationsRead, requestTestPush } from "@/core/notifications";
+import { completeReminder, createReminder, getReminder, listReminders, removeReminder, skipReminder, snoozeReminder, updateReminder } from "@/core/reminders";
 import { completeSetup, getSetupStatus } from "@/core/setup";
-import { changePassword, completePasswordReset, getMe, register, updateMe } from "@/core/users";
+import {
+  changePassword,
+  completePasswordReset,
+  confirmTwoFactor,
+  disableTwoFactor,
+  getAccountSecurity,
+  getMe,
+  regenerateRecoveryCodes,
+  register,
+  startTwoFactor,
+  unlinkSso,
+  updateMe,
+  type TwoFactorOptions,
+} from "@/core/users";
 import { api, type HttpDeps } from "./api";
 
 function required(household: LoadedHouseholdContext | null): LoadedHouseholdContext {
@@ -62,6 +77,15 @@ async function freshDetail(context: HandlerContext) {
   const { ctx, source } = await reload(context);
   return getHouseholdDetail(ctx, source, listing(context));
 }
+
+/** Lo que necesita gestionar el segundo factor (RF-NUC-15). */
+const twoFactorOptions = ({ deps, clientIp }: { deps: HttpDeps; clientIp: string | null }): TwoFactorOptions => ({
+  crypto: deps.auth.twoFactor,
+  verifyPassword: deps.auth.verifyPassword,
+  hashPassword: deps.auth.hashPassword,
+  clientIp,
+  now: deps.now(),
+});
 
 /** Implementación de las rutas del núcleo. Un manejador no contiene lógica: llama a un servicio. */
 export const coreRouter = api.core.router({
@@ -108,6 +132,30 @@ export const coreRouter = api.core.router({
         now: context.deps.now(),
       });
     }),
+    security: api.core.me.security.handler(({ context }) =>
+      getAccountSecurity(requiredActor(context.actor), { ssoIssuer: context.deps.auth.ssoIssuer }),
+    ),
+  },
+  twoFactor: {
+    start: api.core.twoFactor.start.handler(({ input, context }) => startTwoFactor(requiredActor(context.actor), input, twoFactorOptions(context))),
+    confirm: api.core.twoFactor.confirm.handler(async ({ input, context }) => {
+      // La sesión que lo activa es la única que sobrevive: hace falta saber cuál es.
+      const session = await context.deps.auth.getSession(context.request.headers);
+      return confirmTwoFactor(requiredActor(context.actor), input, { ...twoFactorOptions(context), sessionId: session?.sessionId ?? null });
+    }),
+    disable: api.core.twoFactor.disable.handler(({ input, context }) => disableTwoFactor(requiredActor(context.actor), input, twoFactorOptions(context))),
+    regenerateRecoveryCodes: api.core.twoFactor.regenerateRecoveryCodes.handler(({ input, context }) =>
+      regenerateRecoveryCodes(requiredActor(context.actor), input, twoFactorOptions(context)),
+    ),
+  },
+  sso: {
+    unlink: api.core.sso.unlink.handler(({ input, context }) =>
+      unlinkSso(requiredActor(context.actor), input, {
+        verifyPassword: context.deps.auth.verifyPassword,
+        clientIp: context.clientIp,
+        now: context.deps.now(),
+      }),
+    ),
   },
   passwordReset: {
     complete: api.core.passwordReset.complete.handler(({ input, context }) =>
@@ -257,6 +305,10 @@ export const coreRouter = api.core.router({
       });
     }),
   },
+  costs: {
+    list: api.core.costs.list.handler(({ input, context }) => listCosts(context.ctx, input, context.t)),
+    link: api.core.costs.link.handler(({ input, context }) => linkCosts(context.ctx, input)),
+  },
   notifications: {
     list: api.core.notifications.list.handler(({ input, context }) => listNotifications(context.ctx, input, { translate: context.t })),
     unreadCount: api.core.notifications.unreadCount.handler(({ context }) => countUnreadNotifications(context.ctx)),
@@ -277,6 +329,16 @@ export const coreRouter = api.core.router({
         body: file,
       };
     }),
+  },
+  reminders: {
+    list: api.core.reminders.list.handler(({ input, context }) => listReminders(context.ctx, input, { translate: context.t })),
+    get: api.core.reminders.get.handler(({ input, context }) => getReminder(context.ctx, input.reminderId, { translate: context.t })),
+    create: api.core.reminders.create.handler(({ input, context }) => createReminder(context.ctx, input, { translate: context.t })),
+    update: api.core.reminders.update.handler(({ input, context }) => updateReminder(context.ctx, input, { translate: context.t })),
+    remove: api.core.reminders.remove.handler(({ input, context }) => removeReminder(context.ctx, input.reminderId)),
+    complete: api.core.reminders.complete.handler(({ input, context }) => completeReminder(context.ctx, input, { translate: context.t })),
+    skip: api.core.reminders.skip.handler(({ input, context }) => skipReminder(context.ctx, input.reminderId, { translate: context.t })),
+    snooze: api.core.reminders.snooze.handler(({ input, context }) => snoozeReminder(context.ctx, input, { translate: context.t })),
   },
   modules: {
     list: api.core.modules.list.handler(({ context }) => {
