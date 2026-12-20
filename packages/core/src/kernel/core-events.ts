@@ -34,6 +34,8 @@ const cost = z.strictObject({
 const invite = z.strictObject({ inviteId: id, kind: z.enum(["MEMBER", "GUEST"]), role: z.enum(MEMBER_ROLES) });
 const moduleRef = z.strictObject({ moduleId: z.enum(MODULE_IDS) });
 const exported = z.strictObject({ exportId: id });
+// Propuestas a listas (RF-NUC-170 y RF-NUC-171): nunca el texto propuesto.
+const proposal = z.strictObject({ proposalId: id, source: entityRef, itemRef: entityRef.optional() });
 
 export const CORE_EVENT_SCHEMAS = {
   "core.household.created": z.strictObject({ householdId: id, type: z.enum(HOUSEHOLD_TYPES) }),
@@ -63,6 +65,9 @@ export const CORE_EVENT_SCHEMAS = {
   "core.cost.detached": cost,
   "core.export.requested": exported,
   "core.export.completed": exported,
+  "core.listProposal.created": proposal,
+  "core.listProposal.accepted": proposal,
+  "core.listProposal.dismissed": proposal,
 } as const;
 
 export type CoreEventName = keyof typeof CORE_EVENT_SCHEMAS;
@@ -78,6 +83,9 @@ const NOT_AUDITED: readonly CoreEventName[] = [
   "core.cost.removed",
   "core.cost.detached",
   "core.export.completed",
+  "core.listProposal.created",
+  "core.listProposal.accepted",
+  "core.listProposal.dismissed",
 ];
 
 /** Los eventos del núcleo con la misma forma que los de un descriptor de módulo. */

@@ -21,6 +21,8 @@ export type CoreHouseholdType = "EPHEMERAL" | "GROUP" | "HOME" | "PERSONAL";
 
 export type CoreInviteKind = "GUEST" | "MEMBER";
 
+export type CoreListProposalStatus = "ACCEPTED" | "DISMISSED" | "PENDING";
+
 export type CoreMemberRole = "ADMIN" | "GUEST" | "LIMITED" | "MEMBER" | "OWNER";
 
 export type CoreMemberStatus = "ACTIVE" | "LEFT" | "REMOVED";
@@ -335,6 +337,26 @@ export interface CoreInstanceSetting {
   key: string;
   updatedAt: Generated<Timestamp>;
   value: Json;
+}
+
+export interface CoreListProposal {
+  createdAt: Generated<Timestamp>;
+  createdByMemberId: string | null;
+  decidedAt: Timestamp | null;
+  decidedByMemberId: string | null;
+  dedupeKey: string;
+  householdId: string;
+  id: string;
+  itemId: string | null;
+  itemModule: string | null;
+  itemType: string | null;
+  note: string | null;
+  quantity: string | null;
+  sourceId: string;
+  sourceModule: string;
+  sourceType: string;
+  status: Generated<CoreListProposalStatus>;
+  text: string;
 }
 
 export interface CoreMember {
@@ -925,6 +947,7 @@ export interface DB {
   core_household_module: CoreHouseholdModule;
   core_idempotency_key: CoreIdempotencyKey;
   core_instance_setting: CoreInstanceSetting;
+  core_list_proposal: CoreListProposal;
   core_member: CoreMember;
   core_member_module_access: CoreMemberModuleAccess;
   core_notification: CoreNotification;

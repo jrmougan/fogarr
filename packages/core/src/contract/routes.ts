@@ -19,6 +19,11 @@ import {
   changePasswordOutputSchema,
   costLinkInputSchema,
   costLinkOutputSchema,
+  listProposalAcceptInputSchema,
+  listProposalAcceptOutputSchema,
+  listProposalListInputSchema,
+  listProposalListOutputSchema,
+  listProposalSchema,
   costListInputSchema,
   costSchema,
   costSummarySchema,
@@ -130,6 +135,12 @@ const attachmentParams = householdParams.extend({ attachmentId: z.string().min(1
 const exportParams = householdParams.extend({ exportId: z.string().min(1).max(64) });
 const notificationParams = householdParams.extend({ notificationId: z.string().min(1).max(64) });
 const reminderParams = householdParams.extend({ reminderId: z.string().min(1).max(64) });
+const listProposalParams = householdParams.extend({ proposalId: z.string().min(1).max(64) });
+/** Otro miembro ya la aceptó o la descartó (RF-NUC-171 c). `data`: `listProposalDecidedDataSchema`. */
+const PROPOSAL_ALREADY_DECIDED = { status: 409, message: "Esta propuesta ya se ha decidido" } as const;
+/** Errores de Listas al añadir el elemento (RF-LIS-36 CA4): la propuesta sigue pendiente. */
+const LIST_NOT_FOUND = { status: 404, message: "Lista no encontrada" } as const;
+const ITEM_LIMIT_REACHED = { status: 422, message: "La lista ha alcanzado el máximo de elementos" } as const;
 
 export const coreContract = {
   meta: {
@@ -584,6 +595,29 @@ export const coreContract = {
       .route({ method: "POST", path: householdRoute("/costs/link"), summary: "«Pasar a Gastos»: crea y enlaza el gasto de unos costes" })
       .input(householdParams.extend(costLinkInputSchema.shape))
       .output(costLinkOutputSchema),
+  },
+  // Propuestas a listas (RF-NUC-170 y RF-NUC-171; RF-LIS-36). Proponer es cosa del módulo de
+  // origen (`@/core/list-proposals` en el servidor): aquí solo se ven, se confirman y se
+  // descartan. Los permisos son los del módulo que implementa `providers.listTarget` (Listas):
+  // leerlo para verlas y añadir elementos para decidirlas; los comprueba el servicio.
+  listProposals: {
+    list: base
+      .meta({ module: "core", permission: "core.household.read", since: 32 })
+      .route({ method: "GET", path: householdRoute("/list-proposals"), summary: "Propuestas a listas y los destinos posibles al confirmarlas" })
+      .input(householdParams.extend(listProposalListInputSchema.shape))
+      .output(listProposalListOutputSchema),
+    accept: base
+      .meta({ module: "core", permission: "core.household.read", since: 32 })
+      .errors({ PROPOSAL_ALREADY_DECIDED, LIST_NOT_FOUND, ITEM_LIMIT_REACHED })
+      .route({ method: "POST", path: householdRoute("/list-proposals/{proposalId}/accept"), summary: "Confirma una propuesta: añade un elemento a la lista" })
+      .input(listProposalParams.extend(listProposalAcceptInputSchema.shape))
+      .output(listProposalAcceptOutputSchema),
+    dismiss: base
+      .meta({ module: "core", permission: "core.household.read", since: 32 })
+      .errors({ PROPOSAL_ALREADY_DECIDED })
+      .route({ method: "POST", path: householdRoute("/list-proposals/{proposalId}/dismiss"), summary: "Descarta una propuesta sin tocar ninguna lista" })
+      .input(listProposalParams)
+      .output(listProposalSchema),
   },
   // Bandeja de notificaciones (RF-NUC-90): SIEMPRE la del miembro que llama. La notificación
   // de otra persona responde 404, igual que una que no existe. No hay ruta para crearlas:
