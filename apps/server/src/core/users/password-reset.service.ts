@@ -5,6 +5,7 @@ import { getRootDb } from "@/core/db/root";
 import { revokeUserApiKeys } from "@/core/api-keys";
 import { revokeUserDevices } from "@/core/devices";
 import { clientKey, consumeRateLimit, PASSWORD_RESET_RULE } from "@/core/rate-limit";
+import { deletePendingChallenges } from "./two-factor.service";
 import { generateResetToken, lookupResetIdentifier, RESET_IDENTIFIER_LIKE, resetIdentifierOf } from "./reset-token";
 
 /** Un enlace de restablecimiento caduca en 1 hora (RF-NUC-13). */
@@ -16,6 +17,8 @@ export interface CreatedPasswordReset {
   /** El token en claro: se entrega UNA vez y no se guarda ni se registra. */
   token: string;
   expiresAt: Date;
+  /** La cuenta tiene segundo factor: el enlace no lo quita y se seguirá pidiendo al entrar. */
+  twoFactorEnabled: boolean;
 }
 
 /** Enlace completo para un token: `<FOGARR_URL>/reset-password#token=<token>`. */
@@ -40,16 +43,16 @@ export async function createPasswordReset(email: string, options: { now: Date })
   const created = await getRootDb()
     .transaction()
     .execute(async (trx) => {
-      const user = await trx.selectFrom("core_user").select("id").where("email", "=", normalized).where("isGuest", "=", false).executeTakeFirst();
-      if (!user) return false;
+      const user = await trx.selectFrom("core_user").select(["id", "twoFactorEnabled"]).where("email", "=", normalized).where("isGuest", "=", false).executeTakeFirst();
+      if (!user) return null;
       await trx.deleteFrom("core_verification").where("value", "=", user.id).where("identifier", "like", RESET_IDENTIFIER_LIKE).execute();
       await trx
         .insertInto("core_verification")
         .values({ id: createId(), identifier: resetIdentifierOf(token), value: user.id, expiresAt, createdAt: now, updatedAt: now })
         .execute();
-      return true;
+      return user;
     });
-  return created ? { token, expiresAt } : null;
+  return created ? { token, expiresAt, twoFactorEnabled: created.twoFactorEnabled } : null;
 }
 
 export interface CompletePasswordResetOptions {
@@ -71,6 +74,7 @@ const invalidLink = () => new DeniedError("RESET_LINK_INVALID", "El enlace no es
  *    (403 `RESET_LINK_INVALID`), tras calcular igualmente el hash de la contraseña.
  *  - Cierra TODAS las sesiones del usuario, desvincula TODOS sus dispositivos y revoca
  *    TODAS sus claves de API (`PASSWORD_RESET`) y anula sus demás enlaces. No abre sesión.
+ *  - Borra los inicios de sesión a medias, pero NO desactiva el segundo factor (RF-NUC-15).
  *  - No reactiva una cuenta desactivada (`disabledAt` no se toca).
  */
 export async function completePasswordReset(input: PasswordResetCompleteInput, options: CompletePasswordResetOptions): Promise<PasswordResetCompleteOutput> {
@@ -106,6 +110,7 @@ export async function completePasswordReset(input: PasswordResetCompleteInput, o
           .execute();
       }
       await trx.deleteFrom("core_session").where("userId", "=", userId).execute();
+      await deletePendingChallenges(trx, userId);
       await revokeUserDevices(trx, userId, { reason: "PASSWORD_RESET", now, ip: options.clientIp });
       await revokeUserApiKeys(trx, userId, { reason: "PASSWORD_RESET", now, ip: options.clientIp });
       await trx.deleteFrom("core_verification").where("value", "=", userId).where("identifier", "like", RESET_IDENTIFIER_LIKE).execute();

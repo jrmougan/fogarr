@@ -18,6 +18,7 @@ const household: HouseholdView = {
   type: "HOME",
   status: "ACTIVE",
   icon: null,
+  timezone: "Europe/Madrid",
   member: { id: "m-ana", displayName: "Ana", role: "OWNER" },
   modules: [],
   permissions: ["expenses.expense.create", "expenses.expense.update", "expenses.tag.manage", "expenses.recurring.manage"],

@@ -18,7 +18,7 @@ export interface CostSubject {
 
 /**
  * Costes imputados a una entidad, del más reciente al más antiguo, paginados por cursor
- * (`contract.core.costs.list`, revisión 27). Cada página trae el total del filtro COMPLETO.
+ * (`contract.core.costs.list`, revisión 29). Cada página trae el total del filtro COMPLETO.
  */
 export function useCosts(householdId: string, subject: CostSubject, range: { from?: PlainDate | undefined; to?: PlainDate | undefined } = {}) {
   const api = useCoreApi();

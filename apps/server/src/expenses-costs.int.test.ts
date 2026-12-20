@@ -11,6 +11,7 @@ import { link } from "@/core/attachments";
 import { linkCosts, recordCost, removeCost, sumCostsBySubject, updateCost, type CostPatch, type RecordCostInput } from "@/core/costs";
 import { costLockKey } from "@/core/costs/config";
 import { loadHouseholdContext } from "@/core/households";
+import { listFor, upsert } from "@/core/reminders";
 import { createTranslatorFactory, type Translate } from "@/core/i18n";
 import { defineRegistry, type CostRecord, type HouseholdContext } from "@/core/kernel";
 import { registerCostSource, withCostableTestEntity } from "@/core/testing/costable";
@@ -679,6 +680,33 @@ describe.skipIf(!integrationDatabaseAvailable())("gastos: proveedor de costes (P
       await change(home, known, { amountCents: 8800 });
       expect(await expenseOf(home, known)).toMatchObject({ id, amountCents: 8800 });
       expect(await allExpenses(home)).toHaveLength(2);
+      await assertCoherent(home);
+    });
+
+    it("RF-NUC-128, RF-NUC-80: coste y recordatorio de la misma operación van juntos; si el gasto no admite el cambio, tampoco cambia el recordatorio", async () => {
+      const home = await newHome("Coste y recordatorio");
+      const source = newSource(home);
+      const day = (days: number) => addToPlainDate(today(), { days });
+      const save = async (amountCents: number, dueDate: string) => {
+        const ctx = await ctxOf(home);
+        await ctx.db.transaction(async (tx) => {
+          await upsert(ctx, { ref: home.vehicle, kind: "vehicles.service", dedupeKey: `vehicles:service:${home.vehicle.entityId}`, title: "Revisión", dueDate }, { tx });
+          await recordCost({ ...ctx, db: tx }, { source, subject: home.vehicle, amountCents, date: today(), description: "Revisión" }, t);
+        });
+      };
+      const state = async () => ({
+        due: (await listFor(await ctxOf(home), home.vehicle)).map((reminder) => reminder.dueDate),
+        amount: (await expenseOf(home, source)).amountCents,
+        cost: (await costRow(home, source))?.amountCents,
+      });
+      await save(6000, day(30));
+      expect(await state()).toEqual({ due: [day(30)], amount: 6000, cost: 6000 });
+      await setStatus(home, "SETTLING");
+      await expect(save(7000, day(60))).rejects.toMatchObject({ code: "COST_LOCKED_SETTLING" });
+      expect(await state()).toEqual({ due: [day(30)], amount: 6000, cost: 6000 });
+      await setStatus(home, "ACTIVE");
+      await save(7000, day(60));
+      expect(await state()).toEqual({ due: [day(60)], amount: 7000, cost: 7000 });
       await assertCoherent(home);
     });
 

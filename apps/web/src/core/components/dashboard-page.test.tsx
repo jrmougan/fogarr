@@ -18,6 +18,7 @@ const household: HouseholdView = {
   type: "HOME",
   status: "ACTIVE",
   icon: null,
+  timezone: "Europe/Madrid",
   member: { id: "m1", displayName: "Ana", role: "MEMBER" },
   modules: [],
   permissions: ["core.activity.read"],

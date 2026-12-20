@@ -20,7 +20,7 @@ común antes de empezar el primero de esos módulos.
   `expenses/0012_expense_origin_unique` (un gasto por origen). Las tablas ya existían.
 - **Servidor**: `@/core/costs`; `CostProvider` de Gastos; `TenantDb.savepoint`, con el que el
   rechazo del proveedor deshace solo lo suyo y la operación de origen sigue.
-- **Contrato** (revisión 27): `costs.list`, `costs.link` y `origin` en el gasto.
+- **Contrato** (revisión 29): `costs.list`, `costs.link` y `origin` en el gasto.
 - **Web**: `<CostField />`, `<CostBadge />`, procedencia en el detalle y filtro por origen.
 - **Descriptor**: `costs.readPermission`, obligatorio con entidades `costable`, y `costReceiptRoles`.
 

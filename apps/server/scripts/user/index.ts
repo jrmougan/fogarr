@@ -1,17 +1,22 @@
-// `fogarr user …`: gestión de cuentas desde el servidor. Hoy solo `reset-password`, que es
+// `fogarr user …`: gestión de cuentas desde el servidor. `reset-password` es
 // el modo de recuperar el acceso cuando no hay correo (docs/spec/01-nucleo.md, RF-NUC-13):
-// también el del único administrador de una instalación doméstica.
+// también el del único administrador de una instalación doméstica. `disable-2fa`, el de quien ha
+// perdido el teléfono y los códigos de recuperación (RF-NUC-15).
 // TODO(cli): `user create` y `user set-admin` (docs/spec/01-nucleo.md, apartado 9).
 import { EnvError, getEnv } from "@/core/config";
 import { disconnectRootDb } from "@/core/db/root";
-import { createPasswordReset, PASSWORD_RESET_TTL_MS, passwordResetLink } from "@/core/users";
+import { createPasswordReset, disableTwoFactorByEmail, PASSWORD_RESET_TTL_MS, passwordResetLink } from "@/core/users";
 
-const USAGE = `Uso: fogarr user reset-password <correo>
+const USAGE = `Uso: fogarr user <orden> <correo>
 
   reset-password <correo>   Genera un enlace de un solo uso (caduca en ${PASSWORD_RESET_TTL_MS / 60_000} minutos) para que
                             esa persona fije una contraseña nueva en la web. No pide ni
                             muestra ninguna contraseña. Al usarlo se cierran todas sus sesiones.
-                            Un enlace nuevo anula los anteriores de la misma cuenta.`;
+                            Un enlace nuevo anula los anteriores de la misma cuenta.
+                            No quita el segundo factor.
+  disable-2fa <correo>      Quita el segundo factor de esa cuenta, sin pedir ningún código, y
+                            cierra todas sus sesiones web. Para quien ha perdido el teléfono
+                            y los códigos de recuperación.`;
 
 async function resetPassword(argv: string[]): Promise<number> {
   const [email, ...extra] = argv;
@@ -40,6 +45,35 @@ async function resetPassword(argv: string[]): Promise<number> {
     console.log(`  ${passwordResetLink(publicUrl, created.token)}`);
     console.log("");
     console.log("Entrégalo por un canal privado. Al usarlo se cierran todas las sesiones de esa cuenta.");
+    if (created.twoFactorEnabled) {
+      console.log("");
+      console.log("Esta cuenta tiene segundo factor: se le seguirá pidiendo un código al entrar. Si lo ha perdido,");
+      console.log(`quítaselo con: fogarr user disable-2fa ${email.trim().toLowerCase()}`);
+    }
+    return 0;
+  } finally {
+    await disconnectRootDb();
+  }
+}
+
+async function disableTwoFactor(argv: string[]): Promise<number> {
+  const [email, ...extra] = argv;
+  if (!email || extra.length > 0 || email.startsWith("-")) {
+    console.error(`user disable-2fa: indica un único correo\n\n${USAGE}`);
+    return 3;
+  }
+  const normalized = email.trim().toLowerCase();
+  try {
+    const result = await disableTwoFactorByEmail(email, { now: new Date() });
+    if (!result) {
+      console.error(`No hay ninguna cuenta con el correo ${normalized}`);
+      return 1;
+    }
+    console.log(
+      result.wasEnabled
+        ? `Segundo factor desactivado en ${normalized}. Sesiones web cerradas: ${result.closedSessions}. Ya puede entrar solo con su contraseña.`
+        : `${normalized} no tenía el segundo factor activo: no se ha cambiado nada.`,
+    );
     return 0;
   } finally {
     await disconnectRootDb();
@@ -51,6 +85,8 @@ export async function userCommand(argv: string[]): Promise<number> {
   switch (subcommand) {
     case "reset-password":
       return resetPassword(rest);
+    case "disable-2fa":
+      return disableTwoFactor(rest);
     case undefined:
     case "help":
     case "--help":

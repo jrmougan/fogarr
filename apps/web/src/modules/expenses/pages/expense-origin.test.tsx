@@ -18,6 +18,7 @@ const household: HouseholdView = {
   name: "Casa",
   type: "PERSONAL",
   status: "ACTIVE",
+  timezone: "Europe/Madrid",
   icon: null,
   member: { id: "m-ana", displayName: "Ana", role: "OWNER" },
   modules: ["expenses", "vehicles", "lists"],

@@ -16,6 +16,8 @@ export interface HouseholdView {
   type: string;
   status: string;
   icon: string | null;
+  /** Zona horaria del hogar (IANA): la de «hoy» y la de las horas de los recordatorios. */
+  timezone: string;
   /** Mi miembro en este hogar. */
   member: { id: string; displayName: string; role: string };
   /** Módulos ACTIVOS en el hogar que además existen en esta web. */
@@ -79,6 +81,7 @@ async function fetchHousehold(context: RouterContext, householdId: string): Prom
     type: detail.type,
     status: detail.status,
     icon: detail.icon ?? null,
+    timezone: detail.timezone,
     member: detail.member,
     modules: detail.modules.filter((module) => module.enabled && context.registry.has(module.id)).map((module) => module.id),
     permissions: detail.permissions,

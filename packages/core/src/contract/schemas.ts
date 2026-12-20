@@ -15,6 +15,19 @@ import {
 import { CREATABLE_HOUSEHOLD_TYPES } from "../kernel/household-policy";
 import { INVITE_MAX_USES, INVITE_ROLES, INVITE_STATUSES, REGISTRATION_POLICIES } from "../kernel/invite-policy";
 import { ASSIGNABLE_ROLES, MANAGED_MEMBER_ROLES } from "../kernel/member-policy";
+import {
+  isReminderDate,
+  isReminderInstant,
+  REMINDER_ANCHORS,
+  REMINDER_MAX_ASSIGNEES,
+  REMINDER_MAX_EVERY,
+  REMINDER_MAX_LEAD_MINUTES,
+  REMINDER_MAX_LEAD_TIMES,
+  REMINDER_NOTES_MAX_LENGTH,
+  REMINDER_STATUSES,
+  REMINDER_TITLE_MAX_LENGTH,
+  REMINDER_UNITS,
+} from "../kernel/reminder-policy";
 import { HOUSEHOLD_STATUSES, HOUSEHOLD_TYPES, MEMBER_ROLES, MEMBER_STATUSES } from "../kernel/roles";
 import {
   ATTACHMENT_ROLES,
@@ -426,6 +439,90 @@ export const passwordResetCompleteOutputSchema = z.object({ reset: z.literal(tru
 export type PasswordResetCompleteOutput = z.infer<typeof passwordResetCompleteOutputSchema>;
 
 // ---------------------------------------------------------------------------------------
+// Segundo factor y SSO (revisión 28; docs/spec/01-nucleo.md, RF-NUC-15 y RF-NUC-16)
+
+/** `me.security`: qué protege mi cuenta. Nunca el secreto ni los códigos. */
+export const accountSecuritySchema = z.object({
+  /** La cuenta tiene contraseña. Una creada por SSO no la tiene, y no puede activar el segundo factor. */
+  hasPassword: z.boolean(),
+  twoFactor: z.object({
+    enabled: z.boolean(),
+    /** Códigos de recuperación sin usar (0 si no está activo). */
+    recoveryCodesLeft: z.number().int(),
+  }),
+  sso: z.object({
+    /** La instancia tiene un proveedor configurado (`FOGARR_OIDC_*`). */
+    available: z.boolean(),
+    /** Mi cuenta está vinculada a ese proveedor. */
+    linked: z.boolean(),
+  }),
+});
+export type AccountSecurity = z.infer<typeof accountSecuritySchema>;
+
+/** Contraseña ACTUAL: sin mínimo, una heredada puede ser más corta que las de ahora. */
+const currentPasswordSchema = z.string().min(1).max(PASSWORD_MAX_LENGTH);
+/** Código de la aplicación de autenticación (6 cifras) o de recuperación; se admiten espacios y guiones. */
+const secondFactorCodeSchema = z.string().trim().min(6).max(40);
+
+export const twoFactorStartInputSchema = z.object({ password: currentPasswordSchema });
+export type TwoFactorStartInput = z.infer<typeof twoFactorStartInputSchema>;
+
+/** Se devuelve una vez; hasta confirmar un código no protege nada. Empezar de nuevo lo sustituye. */
+export const twoFactorStartOutputSchema = z.object({
+  /** Secreto en base32, para teclearlo si no se puede escanear el QR. */
+  secret: z.string(),
+  /** `otpauth://totp/…`: el contenido del QR, que dibuja la web. */
+  otpauthUri: z.string(),
+});
+export type TwoFactorStartOutput = z.infer<typeof twoFactorStartOutputSchema>;
+
+export const twoFactorConfirmInputSchema = z.object({ code: secondFactorCodeSchema });
+export type TwoFactorConfirmInput = z.infer<typeof twoFactorConfirmInputSchema>;
+
+/** Los códigos en claro se devuelven UNA sola vez; el servidor solo guarda sus hashes. */
+export const recoveryCodesOutputSchema = z.object({ recoveryCodes: z.array(z.string()) });
+export type RecoveryCodesOutput = z.infer<typeof recoveryCodesOutputSchema>;
+
+export const twoFactorConfirmOutputSchema = recoveryCodesOutputSchema.extend({
+  /** Sesiones web cerradas: todas las del usuario menos la que lo activa. */
+  revokedSessions: z.number().int(),
+});
+export type TwoFactorConfirmOutput = z.infer<typeof twoFactorConfirmOutputSchema>;
+
+/** Quitar el segundo factor o cambiar sus códigos: la contraseña Y un código (o uno de recuperación). */
+export const twoFactorProofInputSchema = z.object({ password: currentPasswordSchema, code: secondFactorCodeSchema });
+export type TwoFactorProofInput = z.infer<typeof twoFactorProofInputSchema>;
+
+export const twoFactorDisableOutputSchema = z.object({ disabled: z.literal(true) });
+export type TwoFactorDisableOutput = z.infer<typeof twoFactorDisableOutputSchema>;
+
+/**
+ * Por qué no se ha podido entrar o vincular con SSO: el servidor lo pone en `?ssoError=` al
+ * volver a la web. Lista CERRADA: nunca se reenvía lo que diga el proveedor.
+ *  - `not_allowed`: no hay cuenta y no se puede crear; `not_linked`: hay una cuenta con ese
+ *    correo, pero hay que entrar con la contraseña y vincularla; `email_unverified`: el
+ *    proveedor no confirma el correo.
+ */
+export const SSO_ERRORS = [
+  "not_allowed",
+  "not_linked",
+  "email_unverified",
+  "email_mismatch",
+  "already_linked",
+  "cancelled",
+  "expired",
+  "unavailable",
+  "rate_limited",
+  "failed",
+] as const;
+export type SsoError = (typeof SSO_ERRORS)[number];
+
+export const ssoUnlinkInputSchema = z.object({ password: currentPasswordSchema });
+export type SsoUnlinkInput = z.infer<typeof ssoUnlinkInputSchema>;
+export const ssoUnlinkOutputSchema = z.object({ unlinked: z.literal(true) });
+export type SsoUnlinkOutput = z.infer<typeof ssoUnlinkOutputSchema>;
+
+// ---------------------------------------------------------------------------------------
 // Adjuntos (revisión 6; docs/spec/01-nucleo.md, apartados 3.8 y 5.3)
 
 /**
@@ -822,8 +919,9 @@ export const COST_STATUSES = ["UNLINKED", "LINKED", "DETACHED"] as const;
  * Por qué un coste no ha quedado enlazado a un gasto:
  * `POLICY`: el hogar no admite gastos en su estado; `FORBIDDEN`: el miembro no puede;
  * `INACTIVE`: el coste tenía gasto pero Gastos está desactivado y no se ha podido actualizar;
- * `INVALID`: el gasto no es válido con esos datos (importe 0, un reparto que no se puede recalcular
- * y, en `costs.link`, también un pagador que ya salió o una fecha futura).
+ * `INVALID`: solo al pasar a Gastos un coste ya guardado, si el gasto no es válido con esos datos
+ * (importe 0, un pagador que ya salió, una fecha futura o un reparto que no se puede recalcular).
+ * Un coste YA enlazado no se desenlaza por un rechazo: `COST_LOCKED_*` impide el cambio.
  */
 export const COST_NOT_LINKED_REASONS = ["POLICY", "FORBIDDEN", "INACTIVE", "INVALID"] as const;
 export const COST_LINK_MAX = 100;
@@ -898,3 +996,130 @@ export const costLinkOutputSchema = z.object({
   remaining: z.number().int(),
 });
 export type CostLinkOutput = z.infer<typeof costLinkOutputSchema>;
+
+// ---------------------------------------------------------------------------------------
+// Recordatorios (RF-NUC-80 a RF-NUC-87).
+
+const reminderDate = z.string().refine(isReminderDate, "Fecha no válida (YYYY-MM-DD, de 1900 a 2199)");
+const reminderInstant = z.iso.datetime({ offset: true }).refine((value) => isReminderInstant(new Date(value)), "Fecha fuera de rango (de 1900 a 2199)");
+/** PostgreSQL no guarda el carácter nulo en un texto. */
+const withoutNul = (value: string) => !value.includes("\0");
+const reminderId = z.string().min(1).max(64);
+
+/** Repetición. `until`: última fecha posible, incluida. */
+export const reminderRecurrenceSchema = z.object({
+  unit: z.enum(REMINDER_UNITS),
+  every: z.number().int().min(1).max(REMINDER_MAX_EVERY),
+  /** `DUE`: calendario fijo; `COMPLETION`: desde el día en que se hizo. */
+  anchor: z.enum(REMINDER_ANCHORS),
+  until: reminderDate.nullish(),
+});
+
+/**
+ * Un recordatorio. `title` llega ya en el idioma de la petición. Exactamente uno de `dueDate`
+ * (día completo) y `dueAt` (instante); `dueOn` es siempre su día en la zona del hogar.
+ */
+export const reminderSchema = z.object({
+  id: z.string(),
+  /** Entidad del módulo que lo creó; `null` en los manuales. */
+  ref: z.object({ moduleId: z.string(), entityType: z.string(), entityId: z.string() }).nullable(),
+  /** Ruta de esa entidad (`/h/{householdId}/…`); `null` en los manuales. */
+  path: z.string().nullable(),
+  /** `<propietario>.<clave>`; `core.manual` en los manuales. */
+  kind: z.string(),
+  title: z.string(),
+  notes: z.string().nullable(),
+  dueDate: z.string().nullable(),
+  dueAt: z.string().nullable(),
+  dueOn: z.string(),
+  recurrence: z
+    .object({ unit: openEnum(REMINDER_UNITS), every: z.number().int(), anchor: openEnum(REMINDER_ANCHORS), until: z.string().nullable() })
+    .nullable(),
+  /** Minutos de antelación de los avisos. El del propio vencimiento va siempre aparte. */
+  leadTimes: z.array(z.number().int()),
+  status: openEnum(REMINDER_STATUSES),
+  /** Pendiente y pasada su fecha. */
+  overdue: z.boolean(),
+  /** Aplazado: sin avisos hasta entonces. `null` si no lo está o si ya ha pasado. */
+  snoozedUntil: z.string().nullable(),
+  /** Vacío: es de todos los que pueden verlo. */
+  assigneeMemberIds: z.array(z.string()),
+  createdByMemberId: z.string().nullable(),
+  /** Cuándo se cerró (hecho u omitido), quién y, si se hizo, qué día. */
+  completedAt: z.string().nullable(),
+  completedByMemberId: z.string().nullable(),
+  completedOn: z.string().nullable(),
+  /** ¿Puedo editarlo? Solo los manuales pendientes; por debajo de `ADMIN`, los propios o asignados. */
+  canUpdate: z.boolean(),
+  canDelete: z.boolean(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+export type Reminder = z.infer<typeof reminderSchema>;
+
+/**
+ * `reminders.list`. Sin `status`, los pendientes, por vencimiento; los cerrados (`CLOSED`:
+ * hechos y omitidos), de lo último a lo más antiguo. `from` y `to` son días del vencimiento,
+ * incluidos. `assignee`: solo los asignados a ese miembro.
+ */
+export const reminderListInputSchema = z.object({
+  ...pageQuerySchema.shape,
+  status: z.enum(["PENDING", "DONE", "SKIPPED", "CLOSED"]).optional(),
+  from: reminderDate.optional(),
+  to: reminderDate.optional(),
+  refModule: z.enum(["core", ...MODULE_IDS]).optional(),
+  refType: z.string().min(1).max(64).optional(),
+  refId: reminderId.optional(),
+  assignee: reminderId.optional(),
+});
+export type ReminderListInput = z.infer<typeof reminderListInputSchema>;
+
+const reminderTitle = z.string().trim().min(1).max(REMINDER_TITLE_MAX_LENGTH).refine(withoutNul, "Carácter no válido");
+const reminderNotes = z.string().trim().max(REMINDER_NOTES_MAX_LENGTH).refine(withoutNul, "Carácter no válido");
+const reminderLeadTimes = z.array(z.number().int().min(0).max(REMINDER_MAX_LEAD_MINUTES)).max(REMINDER_MAX_LEAD_TIMES);
+const reminderAssignees = z.array(reminderId).max(REMINDER_MAX_ASSIGNEES);
+
+/**
+ * `reminders.create`: un recordatorio manual (RF-NUC-84). Exactamente uno de `dueDate` y
+ * `dueAt`. Sin `leadTimes`, 7 días y 1 día; en los de día completo son días enteros (1440).
+ */
+export const reminderCreateInputSchema = z.object({
+  title: reminderTitle,
+  notes: reminderNotes.optional(),
+  dueDate: reminderDate.optional(),
+  dueAt: reminderInstant.optional(),
+  recurrence: reminderRecurrenceSchema.optional(),
+  leadTimes: reminderLeadTimes.optional(),
+  assigneeMemberIds: reminderAssignees.optional(),
+});
+export type ReminderCreateInput = z.infer<typeof reminderCreateInputSchema>;
+
+/**
+ * `reminders.update`: lo que no se envía no cambia; `null` quita notas o repetición. Enviar
+ * `dueDate` o `dueAt` sustituye el vencimiento (también su clase) y la serie sigue desde él.
+ */
+export const reminderUpdateInputSchema = z.object({
+  title: reminderTitle.optional(),
+  notes: reminderNotes.nullable().optional(),
+  dueDate: reminderDate.optional(),
+  dueAt: reminderInstant.optional(),
+  recurrence: reminderRecurrenceSchema.nullable().optional(),
+  leadTimes: reminderLeadTimes.optional(),
+  assigneeMemberIds: reminderAssignees.optional(),
+});
+export type ReminderUpdateInput = z.infer<typeof reminderUpdateInputSchema>;
+
+export const reminderRemoveOutputSchema = z.object({ id: z.string(), removed: z.literal(true) });
+export type ReminderRemoveOutput = z.infer<typeof reminderRemoveOutputSchema>;
+
+/** `reminders.complete`. Sin `completedOn`, hoy en la zona del hogar. */
+export const reminderCompleteInputSchema = z.object({ completedOn: reminderDate.optional() });
+export type ReminderCompleteInput = z.infer<typeof reminderCompleteInputSchema>;
+
+/** El recordatorio cerrado y, si se repite, el que lo sigue. */
+export const reminderClosedSchema = z.object({ reminder: reminderSchema, next: reminderSchema.nullable() });
+export type ReminderClosed = z.infer<typeof reminderClosedSchema>;
+
+/** `reminders.snooze`. Un día (`YYYY-MM-DD`) son las 09:00 de ese día en la zona del hogar. */
+export const reminderSnoozeInputSchema = z.object({ until: z.union([reminderDate, reminderInstant]) });
+export type ReminderSnoozeInput = z.infer<typeof reminderSnoozeInputSchema>;

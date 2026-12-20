@@ -67,7 +67,7 @@ test("RF-NUC-12 (avatar con imagen en la web), RF-NUC-70 (subida desde la web), 
   await own.goto("/login");
   await own.getByLabel("Correo electrónico").fill(person.email);
   await own.getByLabel("Contraseña").fill(person.password);
-  await own.getByRole("button", { name: "Entrar" }).click();
+  await own.getByRole("button", { name: "Entrar", exact: true }).click();
   await expect(own.getByTestId("dashboard")).toBeVisible();
   await own.goto("/account");
   const section = own.getByTestId("account-avatar-image");

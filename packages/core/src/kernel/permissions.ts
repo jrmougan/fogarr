@@ -23,6 +23,9 @@ export const CORE_PERMISSIONS: PermissionDef[] = [
   { key: "core.reminder.create", labelKey: "core.perm.reminderCreate", minRole: "LIMITED" },
   { key: "core.reminder.complete", labelKey: "core.perm.reminderComplete", minRole: "LIMITED" },
   { key: "core.reminder.update", labelKey: "core.perm.reminderUpdate", minRole: "MEMBER" },
+  // Editar y borrar: por debajo de ADMIN, además, solo los propios o asignados. No cabe en
+  // `ownOnly` (que es «creados por mí»): lo comprueba `@/core/reminders`.
+  { key: "core.reminder.delete", labelKey: "core.perm.reminderDelete", minRole: "MEMBER" },
   { key: "core.activity.read", labelKey: "core.perm.activityRead", minRole: "LIMITED" },
   { key: "core.calendar.read", labelKey: "core.perm.calendarRead", minRole: "LIMITED" },
   // «Ver y marcar mis notificaciones»: la bandeja es propia; marcar como leída va con la

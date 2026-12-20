@@ -389,7 +389,7 @@ export const expenseSchema = z.object({
    */
   affectsSettledBalance: z.boolean().optional(),
   /**
-   * @since 27 De qué entidad de otro módulo procede (RF-GAS-57); nulo si se registró en
+   * @since 29 De qué entidad de otro módulo procede (RF-GAS-57); nulo si se registró en
    * Gastos. `title`, `icon` y `href` (ruta completa) solo si quien mira puede ver esa entidad.
    */
   origin: expenseOriginSchema.nullable().optional(),

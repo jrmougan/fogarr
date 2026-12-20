@@ -679,7 +679,7 @@ describe.skipIf(!integrationDatabaseAvailable())("costes de los módulos (Postgr
     const email = `${home.userId}@fogarr.test`;
     const { createAuthService } = await import("@/core/auth");
     const { toAuthEnv } = await import("@/core/config");
-    const auth = createAuthService(toAuthEnv(loadEnv({ DATABASE_URL: database.url, FOGARR_URL: ORIGIN, FOGARR_SECRET: "int-0123456789abcdef0123456789abcdef0123456789" })));
+    const auth = createAuthService(toAuthEnv(loadEnv({ DATABASE_URL: database.url, FOGARR_URL: ORIGIN, FOGARR_SECRET: "int-0123456789abcdef0123456789abcdef0123456789" })), { provisionSso: async () => { throw new Error("sin SSO en esta prueba"); } });
     await integrationDb().updateTable("core_user").set({ email }).where("id", "=", home.userId).execute();
     await integrationDb().insertInto("core_account").values({ id: createId(), userId: home.userId, accountId: home.userId, providerId: "credential", password: await auth.hashPassword(PASSWORD) }).execute();
     const { cookie } = await call("POST", "/api/auth/sign-in/email", { email, password: PASSWORD });

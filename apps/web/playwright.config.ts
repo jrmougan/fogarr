@@ -14,6 +14,9 @@ const PORT = Number(process.env["E2E_PORT"] ?? 3210);
 const baseURL = `http://127.0.0.1:${PORT}`;
 // Proveedor de OCR falso (`e2e/support/fake-ocr-server.mjs`): ninguna prueba llama a uno real.
 const OCR_PORT = Number(process.env["E2E_OCR_PORT"] ?? 3211);
+// Proveedor OIDC falso (`e2e/support/fake-oidc-server.mjs`): el SSO de estas pruebas.
+const OIDC_PORT = Number(process.env["E2E_OIDC_PORT"] ?? 3212);
+export const OIDC_ORIGIN = `http://127.0.0.1:${OIDC_PORT}`;
 
 /**
  * Entorno del servidor de estas pruebas. Lo comparte `e2e/core/account.spec.ts`, que lanza
@@ -39,6 +42,10 @@ export const SERVER_ENV = {
   FOGARR_OCR_PROVIDER: "openai-compatible",
   FOGARR_OCR_BASE_URL: `http://127.0.0.1:${OCR_PORT}/v1`,
   FOGARR_OCR_MODEL: "ticket-e2e",
+  // SSO contra el proveedor falso; sin alta automática (el valor por defecto).
+  FOGARR_OIDC_ISSUER: OIDC_ORIGIN,
+  FOGARR_OIDC_CLIENT_ID: "fogarr-e2e",
+  FOGARR_OIDC_CLIENT_SECRET: "e2e-oidc-secret",
   // Avisos push apagados: estas pruebas corren con el trabajador en el servidor y no deben
   // llamar nunca al servicio push de Expo (ningún dispositivo de aquí registra un token).
   FOGARR_PUSH: "off",
@@ -67,6 +74,13 @@ export default defineConfig({
       reuseExistingServer: !process.env["CI"],
       timeout: 10_000,
       env: { E2E_OCR_PORT: String(OCR_PORT) },
+    },
+    {
+      command: "node e2e/support/fake-oidc-server.mjs",
+      url: `${OIDC_ORIGIN}/health`,
+      reuseExistingServer: !process.env["CI"],
+      timeout: 10_000,
+      env: { E2E_OIDC_PORT: String(OIDC_PORT) },
     },
     {
       command: "node ../server/dist/main.js",
