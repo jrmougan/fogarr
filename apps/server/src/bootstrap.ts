@@ -4,6 +4,7 @@
 import type { JobDef } from "@/core/kernel";
 import { configureOcr, insecureUrlWarning, publicConfigOf, SERVER_VERSION, toAuthEnv, toOcrEnv, toRuntimeEnv, type Env } from "@/core/config";
 import { resolveApiKeyAccess } from "@/core/api-keys";
+import { configureActivity } from "@/core/activity";
 import { attachmentsPurgeJob, configureAttachments, LocalStorage } from "@/core/attachments";
 import { createAuthHttpHandler, createAuthService, createResolveActor } from "@/core/auth";
 import { backupJob } from "@/core/backup";
@@ -89,6 +90,12 @@ export async function bootstrap(registry: ModuleRegistry, env: Env): Promise<Boo
   configureEntities({
     descriptors: registry.descriptors,
     resolver: (moduleId, entityType) => registry.get(moduleId)?.resolvers[entityType],
+  });
+  // Actividad: los módulos dicen qué entidades suyas no ve todo el hogar (una lista privada).
+  configureActivity({
+    visibility: registry.manifests.flatMap(({ descriptor, providers }) =>
+      providers?.visibility ? [{ moduleId: descriptor.id, provider: providers.visibility }] : [],
+    ),
   });
   configureNotifications({
     descriptors: registry.descriptors,

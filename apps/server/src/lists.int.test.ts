@@ -510,6 +510,75 @@ describe.skipIf(!integrationDatabaseAvailable())("listas: listas, elementos, pri
       expect(await integrationDb().selectFrom("core_activity").select("id").where("summaryParams", "is not", null).where((eb) => eb(eb.cast("summaryParams", "text"), "like", "%Regalo%")).execute()).toEqual([]);
     });
 
+    describe("una lista del hogar que pasa a ser privada (RF-LIS-02, RF-NUC-110)", () => {
+      let shared: ListView;
+      let household: string;
+      const PL = (rest: string) => H(household, `/lists${rest}`);
+      const entriesOf = async (user: User, query = "") => (await user.get(H(household, `/activity?limit=100${query}`))).json?.["items"] as Array<{ id: string; event: string; ref: { entityId: string } | null }>;
+      const mentions = async (user: User) => JSON.stringify(await entriesOf(user)).includes("Despedida");
+
+      beforeAll(async () => {
+        household = String((await ana.send("POST", "/api/v1/households", { name: "Actividad", type: "HOME" })).json?.["id"]);
+        await join(household, "Carlos", "MEMBER", carlos);
+        await join(household, "Dani", "ADMIN", dani);
+        shared = await newList(carlos, { name: "Despedida de Ana" }, household);
+        await carlos.send("PATCH", PL(`/lists/${shared.id}`), { name: "Despedida de Ana en mayo" });
+        await newList(dani, { name: "Ferretería" }, household);
+      });
+
+      it("RF-LIS-02 CA1: mientras es del hogar, todos ven lo que se anotó de ella", async () => {
+        for (const user of [ana, carlos, dani]) expect(await mentions(user), user.name).toBe(true);
+      });
+
+      it("RF-LIS-02 CA1: al pasar a privada deja de verse para todos menos su propietario, también para el OWNER y pidiéndola por su referencia; lo demás sigue", async () => {
+        expect((await carlos.send("PATCH", PL(`/lists/${shared.id}`), { visibility: "PRIVATE" })).status).toBe(200);
+        for (const user of [ana, dani]) {
+          const entries = await entriesOf(user);
+          expect(JSON.stringify(entries), user.name).not.toContain("Despedida");
+          expect(JSON.stringify(entries), user.name).not.toContain(shared.id);
+          expect(await entriesOf(user, `&refModule=lists&refType=list&refId=${shared.id}`), user.name).toEqual([]);
+          expect(JSON.stringify(entries), user.name).toContain("Ferretería");
+        }
+        expect(await mentions(carlos)).toBe(true);
+      });
+
+      it("RF-LIS-02, RF-NUC-110: ocultarla no rompe la paginación: todas las páginas van llenas, no se repite ni falta ninguna y no se nota el hueco", async () => {
+        const all = (await entriesOf(ana)).map((entry) => entry.id);
+        const seen: string[] = [];
+        let cursor: string | null = null;
+        do {
+          const reply = await ana.get(H(household, `/activity?limit=1${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`));
+          expect(reply.status).toBe(200);
+          const items = reply.json?.["items"] as Array<{ id: string }>;
+          expect(items).toHaveLength(1);
+          seen.push(...items.map((item) => item.id));
+          cursor = reply.json?.["nextCursor"] as string | null;
+        } while (cursor);
+        expect(seen).toEqual(all);
+      });
+
+      it("RF-LIS-02 CA1: con Listas desactivado tampoco se enseña", async () => {
+        await ana.send("PUT", H(household, "/modules/lists"), { enabled: false });
+        expect(await mentions(ana)).toBe(false);
+        expect(JSON.stringify(await entriesOf(ana))).toContain("Ferretería");
+        await ana.send("PUT", H(household, "/modules/lists"), { enabled: true });
+      });
+
+      it("RF-LIS-02 CA1: si vuelve a ser del hogar, su historia vuelve a verse; borrarla siendo privada no la descubre", async () => {
+        await carlos.send("PATCH", PL(`/lists/${shared.id}`), { visibility: "HOUSEHOLD" });
+        expect(await mentions(ana)).toBe(true);
+        await carlos.send("PATCH", PL(`/lists/${shared.id}`), { visibility: "PRIVATE" });
+        expect((await carlos.send("DELETE", PL(`/lists/${shared.id}`))).status).toBeLessThan(300);
+        for (const user of [ana, dani, carlos]) expect(await mentions(user), user.name).toBe(false);
+      });
+
+      it("RF-LIS-02, RF-NUC-110: la historia de una lista borrada cuando era de todos se conserva", async () => {
+        const gone = await newList(ana, { name: "Barbacoa" }, household);
+        expect((await ana.send("DELETE", PL(`/lists/${gone.id}`))).status).toBeLessThan(300);
+        expect((await entriesOf(dani, `&refModule=lists&refType=list&refId=${gone.id}`)).map((entry) => entry.event).sort()).toEqual(["lists.list.created", "lists.list.deleted"]);
+      });
+    });
+
     it("RF-LIS-02 CA2: pasarla al hogar solo puede su propietario; a privada, solo quien la creó o un ADMIN/OWNER, y pasa a ser suyo", async () => {
       const shared = await newList(carlos, { name: "Compartida de Carlos" });
       // Dani (ADMIN) la hace privada: pasa a ser de Dani y Carlos, que la creó, deja de verla.

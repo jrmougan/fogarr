@@ -1,7 +1,7 @@
 import type { AnyRouter } from "@orpc/server";
 import type { EntityRef, ModuleDescriptor } from "@fogarr/core/kernel";
-import type { Kysely } from "kysely";
-import type { DB, TenantDb, WritableTable } from "@/core/db";
+import type { ExpressionBuilder, Kysely, SelectQueryBuilderExpression } from "kysely";
+import type { DB, TenantDatabase, TenantDb, WritableTable } from "@/core/db";
 import type { Actor, HouseholdContext } from "./context";
 
 /** Implementación del contrato de un módulo (`api/router.ts`). */
@@ -141,6 +141,27 @@ export interface CostRecord {
   paidByMemberId: string | null;
 }
 
+/** Quién ve las entidades de un tipo que no ve todo el hogar. */
+export interface EntityVisibility {
+  /**
+   * Subconsulta con los identificadores que ve el miembro, para filtrar una consulta del núcleo.
+   * La escribe el módulo con su regla de siempre y enumera lo que SÍ se ve. No mira permisos ni si
+   * el módulo está activo: de eso se ocupa quien la usa.
+   */
+  visibleIds(eb: ExpressionBuilder<TenantDatabase, "core_activity">, memberId: string): SelectQueryBuilderExpression<{ id: string }>;
+  /**
+   * Evento auditado que dice que la entidad se borró cuando la veía todo el hogar. Lo que se
+   * anotó sobre ella se sigue viendo solo si ese evento consta.
+   */
+  deletedEvent?: string;
+}
+
+/**
+ * Visibilidad por tipo de entidad (clave: `entities[].type`). Solo la declaran los módulos con
+ * entidades que no ve todo el hogar; sin ella, todo el que ve el módulo ve sus entidades.
+ */
+export type VisibilityProvider = Readonly<Record<string, EntityVisibility>>;
+
 /** Registra las herramientas MCP del módulo (`<moduleId>_<verbo>_<objeto>`). */
 export type McpToolRegistrar = (server: unknown) => void;
 
@@ -193,6 +214,8 @@ export interface ServerModuleManifest {
     costs?: () => Promise<CostProvider>;
     mcp?: () => Promise<McpToolRegistrar>;
     export?: () => Promise<HouseholdExporter>;
+    /** Solo módulos con entidades que no ve todo el hogar. */
+    visibility?: () => Promise<VisibilityProvider>;
     /** Solo módulos con offline.level = "replica". */
     sync?: () => Promise<SyncProvider>;
   };
