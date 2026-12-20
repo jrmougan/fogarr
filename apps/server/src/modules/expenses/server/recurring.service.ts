@@ -412,19 +412,27 @@ const noticeDescription = (description: string) => (description.length <= 200 ? 
  * Solo avisa quien marca de verdad. La condición mira el motivo GUARDADO, no el que se leyó al
  * empezar la pasada: los reintentos y las ejecuciones simultáneas no repiten el aviso, y sí hay
  * otro si la ocurrencia anterior se creó (y limpió la marca) en esta misma pasada.
+ *
+ * Una serie marcada sin `failureNotifiedAt` viene de antes de que existiera el aviso: avisa una
+ * vez, sin cambiar desde cuándo falla. Lo recuerda la serie y no el aviso, que se borra a los 90 días.
  */
 async function markFailure(scope: HouseholdJobScope, seriesId: string, due: PlainDate, code: ExpenseRecurringFailure): Promise<void> {
   await scope.db.transaction(async (tx) => {
     const marked = await tx
       .updateTable("expenses_recurring_series")
-      .set({ failureCode: code, failedAt: scope.now, updatedAt: scope.now })
+      .set((eb) => ({
+        failureCode: code,
+        failedAt: eb.case().when("failureCode", "=", code).then(eb.ref("failedAt")).else(scope.now).end(),
+        failureNotifiedAt: scope.now,
+        updatedAt: scope.now,
+      }))
       .where("id", "=", seriesId)
       .where("status", "=", "ACTIVE")
       .where("nextRunDate", "=", due)
-      .where((eb) => eb.or([eb("failureCode", "is", null), eb("failureCode", "<>", code)]))
-      .returning("description")
+      .where((eb) => eb.or([eb("failureCode", "is", null), eb("failureCode", "<>", code), eb("failureNotifiedAt", "is", null)]))
+      .returning(["description", "failedAt"])
       .executeTakeFirst();
-    if (!marked) return;
+    if (!marked?.failedAt) return;
     const admins = await tx.selectFrom("core_member").select("id").where("status", "=", "ACTIVE").where("role", "in", ["OWNER", "ADMIN"]).execute();
     await notifyFrom(
       { householdId: scope.householdId, db: tx, actorMemberId: null, now: scope.now },
@@ -435,7 +443,7 @@ async function markFailure(scope: HouseholdJobScope, seriesId: string, due: Plai
         bodyKey: "expenses.notifications.recurringFailed.body",
         params: { description: noticeDescription(marked.description) },
         ref: seriesRef(seriesId),
-        dedupeKey: `expenses.recurring:${seriesId}:failed:${scope.now.toISOString()}`,
+        dedupeKey: `expenses.recurring:${seriesId}:failed:${instantFromDb(marked.failedAt)}`,
         // Solo dentro de fogarr (§8.4).
         push: false,
       },

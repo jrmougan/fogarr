@@ -1,6 +1,6 @@
 # Cinco arreglos en núcleo, Gastos y Listas
 
-- **Estado:** propuesto
+- **Estado:** aplicado (PR #77)
 
 ## Por qué
 
@@ -20,7 +20,7 @@ CI mide 0 MB en la imagen de arm64, así que su límite no protege nada.
 
 ## Alcance
 
-- **Contrato y esquema:** sin cambios (ni revisión de API ni migración).
+- **Contrato:** sin cambios. **Esquema:** `expenses/0013` añade `failureNotifiedAt` a la serie.
 - **Gastos:** la marca y el aviso, en una transacción. `notify` admite `push: false`.
 - **Hogares:** un solo camino para crear un hogar (`insertOwnedHousehold`), que prepara sus módulos.
   Activar un módulo ejecuta su `lifecycle` en la misma transacción: si falla, no queda activo.
@@ -31,11 +31,12 @@ CI mide 0 MB en la imagen de arm64, así que su límite no protege nada.
   fuera `pets.contact.*`, `pets.document.*`, `maintenance.provider.*` y la entrada «Proveedores».
 - **CI:** `image:check` desempaqueta la imagen antes de medirla; un tamaño nulo es un error.
 
-## Decisiones conservadoras (pendientes de confirmar)
+## Decisiones (confirmadas el 2026-12-20)
 
-- [ ] Si una lista se borra siendo privada, lo que se anotó cuando era del hogar no vuelve a verse
+- [x] Si una lista se borra siendo privada, lo que se anotó cuando era del hogar no vuelve a verse
   para nadie, tampoco para quien la borró. Lo contrario descubriría su nombre al borrarla.
-- [ ] Las series que ya estaban marcadas al actualizar no avisan mientras sigan con el mismo motivo.
+- [x] Una serie que ya estaba marcada al actualizar avisa UNA vez, en la siguiente pasada del trabajo;
+  después, un aviso por fallo. Lo recuerda la serie, no el aviso, que se borra a los 90 días.
 
 ## Fuera de alcance
 
@@ -51,7 +52,7 @@ CI mide 0 MB en la imagen de arm64, así que su límite no protege nada.
 - [x] Visibilidad en la actividad
 - [x] Descriptores
 - [x] Medición de la imagen de arm64
-- [ ] Texto de `docs/spec` (lo edita la revisión de la especificación en curso)
+- [x] Texto de `docs/spec`: lo incorpora la PR 71
 
 ## Verificación
 

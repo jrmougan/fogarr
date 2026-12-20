@@ -473,7 +473,8 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   sobre `nextRunDate` + índice único; 60 por serie y ejecución); el gasto figura a nombre de
   quien creó la serie. Si quien paga o participa ya no es miembro, la ocurrencia no se crea
   y la serie queda marcada (`failureCode`); `OWNER` y `ADMIN` reciben UN aviso por fallo, solo
-  dentro de fogarr (`expenses.recurring.failed`, `push: false`). El cron real de pg-boss no se ha
+  dentro de fogarr (`expenses.recurring.failed`, `push: false`; `failureNotifiedAt` evita repetirlo
+  y hace avisar una vez a las series marcadas antes de que existiera). El cron real de pg-boss no se ha
   ejecutado en ninguna prueba: se prueba el manejador. De las series solo existen `list`,
   `get`, `end` y `recreate` (pausar, reanudar, fecha de fin y editar son RF-GAS-52, v1).
   «Terminar y crear otra igual» (`recreate`, API revisión 26, RF-GAS-51 CA12, solo web:

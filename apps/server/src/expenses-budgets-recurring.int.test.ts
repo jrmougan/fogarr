@@ -1086,6 +1086,49 @@ describe.skipIf(!integrationDatabaseAvailable())("gastos: presupuestos y gastos 
       expect((await failureNotices(home)).map((notice) => notice.recipientMemberId).sort()).toEqual([home.m.ana, home.m.dani].sort());
     });
 
+    it("RF-GAS-51 CA13, RF-GAS-60 CA4 (al actualizar): una serie que ya estaba marcada y nunca avisó avisa UNA vez, conserva desde cuándo falla y no repite con más pasadas, simultáneas o no, ni al borrarse el aviso; si se recupera y vuelve a fallar, avisa otra vez", async () => {
+      const home = await newHome("Aviso al actualizar");
+      const start = addToPlainDate(today(), { weeks: -2 });
+      const { seriesId } = await expense(home, ana, { description: "Alquiler", amountCents: 2_000, date: start, paidByMemberId: home.m.carlos, recurrence: { unit: "WEEK" } });
+      await leave(home.m.carlos);
+      // Como la dejó la versión anterior: marcada, sin aviso y sin `failureNotifiedAt` (lo que deja la migración).
+      const failedAt = new Date(Date.now() - 120 * 86_400_000);
+      await integrationDb().updateTable("expenses_recurring_series").set({ failureCode: "PAYER_LEFT", failedAt }).where("id", "=", String(seriesId)).execute();
+      const row = () => integrationDb().selectFrom("expenses_recurring_series").select(["failureCode", "failedAt", "failureNotifiedAt"]).where("id", "=", String(seriesId)).executeTakeFirstOrThrow();
+      expect((await row()).failureNotifiedAt).toBeNull();
+
+      let clock = Date.now();
+      const tick = () => new Date((clock += 3_600_000));
+      const running = await integrationDb()
+        .transaction()
+        .execute(async (trx) => {
+          await trx.selectFrom("expenses_recurring_series").select("id").where("id", "=", String(seriesId)).forUpdate().execute();
+          const passes = [materialize(home, tick()), materialize(home, tick())];
+          await waitForLockWaiters(2);
+          return { passes };
+        });
+      expect(await Promise.all(running.passes)).toEqual([{ created: 0, failed: 1 }, { created: 0, failed: 1 }]);
+      const notices = await failureNotices(home);
+      expect(notices.map((notice) => notice.recipientMemberId).sort()).toEqual([home.m.ana, home.m.dani].sort());
+      expect(await row()).toMatchObject({ failureCode: "PAYER_LEFT", failedAt });
+
+      await materialize(home, tick());
+      expect(await failureNotices(home)).toHaveLength(2);
+      // La retención borra el aviso a los 90 días y la serie sigue igual.
+      await integrationDb().deleteFrom("core_notification").where("householdId", "=", home.id).where("type", "=", "expenses.recurring.failed").execute();
+      await materialize(home, tick());
+      expect(await failureNotices(home)).toEqual([]);
+
+      // Se recupera (crea lo atrasado y limpia la marca) y, semanas después, falla por lo mismo.
+      await comeBack(home.m.carlos);
+      expect((await materialize(home, tick())).failed).toBe(0);
+      expect((await row()).failureCode).toBeNull();
+      await leave(home.m.carlos);
+      clock += 8 * 86_400_000;
+      for (const at of [tick(), tick()]) expect((await materialize(home, at)).failed).toBe(1);
+      expect(await failureNotices(home)).toHaveLength(2);
+    });
+
     it("RF-GAS-51 CA13, RF-GAS-60 CA4: el aviso es solo de dentro de fogarr: ni push ni correo, aunque el destinatario tenga un dispositivo con avisos; los demás tipos siguen saliendo por push", async () => {
       const home = await newHome("Aviso sin push");
       const start = addToPlainDate(today(), { weeks: -1 });
