@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { Expense, ReceiptScan } from "@fogarr/module-expenses/domain/types";
 import type { HouseholdView } from "@/core/household";
 import { renderWithApp } from "@/testing/render";
-import { ExpenseEditPage } from "../pages/expense-form-pages";
+import { ExpenseEditPage, ExpenseNewPage } from "../pages/expense-form-pages";
 import { ExpenseForm } from "./expense-form";
 
 // Formulario web de un gasto (docs/spec/02-gastos.md, §6.1 y §6.2) con interacción de verdad:
@@ -580,6 +580,26 @@ describe("formulario web de un gasto", () => {
     await user.click(screen.getByRole("button", { name: "Guardar" }));
     await waitFor(() => expect(patches).toHaveLength(2));
     expect(patches[1]).toMatchObject({ description: "Luz (otra vez)", expectedUpdatedAt: "2026-12-02T09:30:00.000Z" });
+  });
+
+  it("RF-GAS-09: con el hogar «Saldando cuentas» el alta y la edición no pintan el formulario: avisan y solo dejan volver", async () => {
+    const user = userEvent.setup();
+    const settling: HouseholdView = { ...household, status: "SETTLING" };
+    const server = fakeServer({ expense: () => expenseFixture() });
+    const onDone = vi.fn();
+    const view = await renderWithApp(<ExpenseNewPage household={settling} onDone={onDone} onHousehold={() => undefined} />, { fetch: server.fetch });
+    expect((await screen.findByTestId("expense-form-not-writable")).textContent).toContain("En este estado del hogar no se apuntan ni se cambian gastos");
+    expect(screen.queryByTestId("expenses-settling-notice")).not.toBeNull();
+    expect(screen.queryByTestId("expense-form")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Volver" }));
+    expect(onDone).toHaveBeenCalledTimes(1);
+    view.unmount();
+
+    await renderWithApp(<ExpenseEditPage household={settling} expenseId="e1" onDone={onDone} />, { fetch: server.fetch });
+    await screen.findByTestId("expense-form-not-writable");
+    await waitFor(() => expect(server.reads()).toBeGreaterThan(0));
+    expect(screen.queryByTestId("expense-form")).toBeNull();
+    expect(server.writes).toEqual([]);
   });
 });
 

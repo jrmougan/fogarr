@@ -10,6 +10,25 @@ import { SettledBalanceNotice } from "../components/settled-balance-notice";
 import { SettlingNotice } from "../components/settling-notice";
 
 /**
+ * Solo un hogar `ACTIVE` admite apuntar, editar o revisar gastos (RF-GAS-09). En `SETTLING` o
+ * `ARCHIVED` no se pinta el formulario: el servidor lo rechazaría al guardar y se perdería lo
+ * tecleado. El aviso del estado lo dan `SettlingNotice` y la franja del hogar.
+ */
+function NotWritable({ onDone }: { onDone(): void }) {
+  const t = useTranslations();
+  return (
+    <Card>
+      <p className="text-sm" data-testid="expense-form-not-writable">
+        {t("expenses.form.notWritable")}
+      </p>
+      <Button variant="secondary" className="self-start" onClick={onDone}>
+        {t("expenses.form.notWritableBack")}
+      </Button>
+    </Card>
+  );
+}
+
+/**
  * Alta de un gasto (`/expenses/new`, RF-GAS-01). Al guardar vuelve al inicio del módulo.
  * Con más de un hogar se elige el de destino (RF-GAS-03 CA3): cambiarlo lleva al alta de
  * ese hogar, con sus categorías y sus miembros. `?household=personal` (`preferPersonal`)
@@ -38,7 +57,7 @@ export function ExpenseNewPage({ household, preferPersonal = false, onDone, onHo
           options={targets.map((item) => ({ value: item.id, label: item.type === "PERSONAL" ? t("expenses.form.householdPersonal", { name: item.name }) : item.name }))}
         />
       ) : null}
-      <ExpenseForm key={household.id} household={household} onSaved={onDone} onCancel={onDone} />
+      {household.status === "ACTIVE" ? <ExpenseForm key={household.id} household={household} onSaved={onDone} onCancel={onDone} /> : <NotWritable onDone={onDone} />}
     </div>
   );
 }
@@ -60,9 +79,10 @@ export function ExpenseEditPage({ household, expenseId, onDone }: { household: H
           </p>
         </Card>
       ) : null}
-      {expense.data?.affectsSettledBalance ? <SettledBalanceNotice action="edit" /> : null}
+      {household.status !== "ACTIVE" ? <NotWritable onDone={onDone} /> : null}
+      {household.status === "ACTIVE" && expense.data?.affectsSettledBalance ? <SettledBalanceNotice action="edit" /> : null}
       {/* La clave solo cambia con «Volver a cargar»: al guardar, el gasto se vuelve a leer y el formulario no debe desmontarse antes de navegar (RF-GAS-04 CA5). */}
-      {expense.data ? <ExpenseForm key={form.key} household={household} expense={expense.data} onSaved={onDone} onCancel={onDone} onReload={form.reload} /> : null}
+      {household.status === "ACTIVE" && expense.data ? <ExpenseForm key={form.key} household={household} expense={expense.data} onSaved={onDone} onCancel={onDone} onReload={form.reload} /> : null}
     </div>
   );
 }
@@ -82,6 +102,8 @@ export function ExpenseReviewPage({ household, expenseId, onDone }: { household:
   return (
     <div className="flex flex-col gap-4" data-testid="expense-review-page">
       <h1 className="text-xl font-bold">{t("expenses.receipt.reviewReady")}</h1>
+      <SettlingNotice household={household} />
+      {household.status !== "ACTIVE" ? <NotWritable onDone={onDone} /> : null}
       {expense.isPending || (scanId !== null && stored.isPending) ? <p className="text-sm text-muted">{t("common.loading")}</p> : null}
       {expense.isError ? (
         <Card>
@@ -105,8 +127,8 @@ export function ExpenseReviewPage({ household, expenseId, onDone }: { household:
           {t("expenses.receipt.reviewLoadError")}
         </p>
       ) : null}
-      {expense.data && stored.data && expense.data.affectsSettledBalance ? <SettledBalanceNotice action="edit" /> : null}
-      {expense.data && stored.data ? <ExpenseForm key={form.key} household={household} expense={expense.data} storedScan={stored.data} onSaved={onDone} onCancel={onDone} onReload={form.reload} /> : null}
+      {household.status === "ACTIVE" && expense.data && stored.data && expense.data.affectsSettledBalance ? <SettledBalanceNotice action="edit" /> : null}
+      {household.status === "ACTIVE" && expense.data && stored.data ? <ExpenseForm key={form.key} household={household} expense={expense.data} storedScan={stored.data} onSaved={onDone} onCancel={onDone} onReload={form.reload} /> : null}
     </div>
   );
 }

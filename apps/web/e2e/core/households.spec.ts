@@ -107,7 +107,7 @@ test("RF-NUC-23 (hogares del usuario y último hogar), RF-NUC-56: cambiar de hog
     await expect(page.getByTestId("members-former")).toContainText("Nico");
   });
 
-  await test.step("RF-NUC-25 (SETTLING), RF-NUC-63 (franja de estado), RF-GAS-09: pasar a «Saldando cuentas» pide confirmación y enseña la franja y el aviso de Gastos, sin «Nuevo gasto»; «Volver a activo» lo devuelve", async () => {
+  await test.step("RF-NUC-25 (SETTLING), RF-NUC-63 (franja de estado), RF-GAS-09: pasar a «Saldando cuentas» pide confirmación y enseña la franja y el aviso de Gastos, sin «Nuevo gasto» ni formulario de alta; «Volver a activo» lo devuelve", async () => {
     await page.getByRole("link", { name: "Zona de peligro" }).click();
     await page.getByTestId("household-settle").click();
     await page.getByRole("dialog").getByRole("button", { name: "Pasar a «Saldando cuentas»" }).click();
@@ -116,6 +116,10 @@ test("RF-NUC-23 (hogares del usuario y último hogar), RF-NUC-56: cambiar de hog
     await page.goto(`${home}/expenses`);
     await expect(page.getByTestId("expenses-settling-notice")).toBeVisible();
     await expect(page.getByTestId("expense-new")).toHaveCount(0);
+    // Ni entrando por la URL: el alta no pinta el formulario, avisa y solo deja volver.
+    await page.goto(`${home}/expenses/new`);
+    await expect(page.getByTestId("expense-form-not-writable")).toBeVisible();
+    await expect(page.getByTestId("expense-form")).toHaveCount(0);
     await page.goto(`${home}/settings/danger`);
     await page.getByTestId("household-resume").click();
     await page.getByRole("dialog").getByRole("button", { name: "Volver a activo" }).click();

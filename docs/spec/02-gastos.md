@@ -151,6 +151,7 @@ Crear, editar y borrar gastos, materializar recurrentes e importar exigen hogar 
 - CA1: `POST`, `PATCH` y `DELETE` de gastos en un hogar `SETTLING` devuelven 409 `HOUSEHOLD_NOT_WRITABLE` (killbill solo lo comprobaba al crear, kb02 R-31).
 - CA2: en `SETTLING` se puede crear y confirmar una liquidación.
 - CA3: en `ARCHIVED` no se puede confirmar una liquidación; hay que reabrir el hogar (cambio respecto a killbill, que lo permitía, kb02 RN-47).
+- CA4: los clientes no ofrecen escribir lo que el servidor va a rechazar: con el hogar en `SETTLING` o `ARCHIVED` no hay «Nuevo gasto», «Editar» ni «Borrar», y si se llega al alta, la edición o la revisión de un ticket (por la URL o por un enlace guardado) no se pinta el formulario: un aviso lo explica y solo deja volver. (NUEVO, 2026-12-20; antes el formulario dejaba rellenar y el error llegaba al guardar)
 
 ### 3.2 Pagador y reparto
 
