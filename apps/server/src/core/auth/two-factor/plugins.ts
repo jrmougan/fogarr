@@ -1,5 +1,5 @@
 import { generateRandomString } from "better-auth/crypto";
-import { APIError, createAuthMiddleware } from "better-auth/api";
+import { APIError, createAuthMiddleware, isAPIError } from "better-auth/api";
 import { deleteSessionCookie } from "better-auth/cookies";
 import type { BetterAuthPlugin } from "better-auth";
 import { twoFactor } from "better-auth/plugins/two-factor";
@@ -8,6 +8,7 @@ import { getRootDb } from "@/core/db/root";
 import { logger } from "@/core/kernel";
 import { consumeRateLimit, TWO_FACTOR_USER_RULE } from "@/core/rate-limit";
 import { TOTP_ISSUER, type TwoFactorCrypto } from "./crypto";
+import { reportTwoFactorFailure, type SecondStepMethod } from "./failure-alert";
 import { parseRecoveryCodeHashes } from "./recovery-codes";
 import { normalizeTotpCode, TOTP_DIGITS, TOTP_PERIOD_SECONDS } from "./totp";
 
@@ -17,6 +18,9 @@ const CHALLENGE_PREFIX = "2fa-";
 const CHALLENGE_SECONDS = 10 * 60;
 /** No puede ser un código TOTP ni un hash: el plugin lo cuenta como un intento fallido. */
 const NEVER_VALID = "-";
+
+/** Cómo responde el plugin a un código que HA comprobado y no vale; un 429 o un reto muerto no lo son. */
+const REJECTED_CODES: Readonly<Record<string, SecondStepMethod>> = { INVALID_CODE: "totp", INVALID_BACKUP_CODE: "recoveryCode" };
 
 type MiddlewareContext = Parameters<Parameters<typeof createAuthMiddleware>[0]>[0];
 
@@ -30,6 +34,12 @@ async function challengeUserId(ctx: MiddlewareContext): Promise<string | null> {
 }
 
 /**
+ * Cuenta de cada petición del segundo paso. La fija el `before` porque en el `after` el reto puede
+ * no existir ya: lo gasta otra petición simultánea.
+ */
+const accountOf = new WeakMap<Request, string>();
+
+/**
  * Usuario del reto, con un intento YA reservado para su cuenta; lanza 429 si no le quedan. Va
  * antes de mirar el código: el bloqueo del plugin no ve los fallos de peticiones simultáneas.
  */
@@ -40,6 +50,7 @@ async function reserveAttempt(ctx: MiddlewareContext): Promise<string | null> {
   if (!verdict.allowed) {
     throw new APIError("TOO_MANY_REQUESTS", { code: "ACCOUNT_TEMPORARILY_LOCKED", message: "Too many attempts" }, { "Retry-After": String(verdict.retryAfterSeconds) });
   }
+  if (ctx.request) accountOf.set(ctx.request, userId);
   return userId;
 }
 
@@ -136,6 +147,15 @@ function ownHooks(crypto: TwoFactorCrypto): BetterAuthPlugin {
         },
       ],
       after: [
+        {
+          matcher: (context) => context.path === "/two-factor/verify-totp" || context.path === "/two-factor/verify-backup-code",
+          handler: createAuthMiddleware(async (ctx) => {
+            const { returned } = ctx.context;
+            const method = isAPIError(returned) ? REJECTED_CODES[String(returned.body?.code)] : undefined;
+            const userId = ctx.request && accountOf.get(ctx.request);
+            if (method && userId) reportTwoFactorFailure(userId, method);
+          }),
+        },
         {
           matcher: (context) => context.path === "/two-factor/verify-backup-code",
           handler: createAuthMiddleware(async (ctx) => {

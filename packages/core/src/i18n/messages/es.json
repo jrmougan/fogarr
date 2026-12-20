@@ -529,6 +529,10 @@
         "title": "No se ha podido preparar tu exportación",
         "body": "Puedes volver a pedirla desde los ajustes del hogar"
       },
+      "twoFactorFailures": {
+        "title": "Códigos de verificación incorrectos",
+        "body": "Al iniciar sesión en tu cuenta se han escrito al menos {count} códigos incorrectos en los últimos {days} días. Si no has sido tú, puede que alguien conozca tu contraseña: cámbiala en «Cuenta → Seguridad». Si entras con un proveedor externo, revisa también esa cuenta."
+      },
       "reminderDue": {
         "title": "{title}",
         "date": "Vence el {due, date, long}",

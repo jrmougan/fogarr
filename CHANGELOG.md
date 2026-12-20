@@ -36,6 +36,8 @@ sección **Migración**.
 - Verificación en dos pasos (opcional) con una aplicación de autenticación: se activa en
   «Cuenta → Seguridad», con diez códigos de recuperación de un solo uso. Si alguien pierde las
   dos cosas, `fogarr user disable-2fa <correo>` la quita desde el servidor.
+- Si al iniciar sesión en tu cuenta se acumulan códigos de verificación incorrectos (10 en 30
+  días), fogarr te avisa en la bandeja de tu hogar personal y te recomienda cambiar la contraseña.
 - Inicio de sesión con un proveedor OpenID Connect (opcional): `FOGARR_OIDC_ISSUER`,
   `FOGARR_OIDC_CLIENT_ID`, `FOGARR_OIDC_CLIENT_SECRET` y `FOGARR_OIDC_AUTO_REGISTER`. Sin ellas
   nada cambia. Requiere un servidor con la API revisión 28.
