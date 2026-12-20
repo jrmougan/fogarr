@@ -10,7 +10,9 @@
       "modules": "Módulos",
       "moreTitle": "Máis seccións",
       "close": "Pechar",
-      "reminders": "Recordatorios"
+      "reminders": "Recordatorios",
+      "contacts": "Contactos",
+      "documents": "Documentos"
     },
     "server": {
       "title": "Servidor",

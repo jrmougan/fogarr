@@ -1,5 +1,7 @@
 import type { EntityResolveInput, Page, ResolvedEntity } from "@fogarr/core/contract";
 import { entityRefKey, isModuleId, type EntityRef, type ModuleDescriptor, type ModuleId } from "@fogarr/core/kernel";
+import { resolveContacts } from "@/core/contacts";
+import { resolveDocuments } from "@/core/documents";
 import type { EntityResolver, HouseholdContext } from "@/core/kernel";
 import { requirePermission } from "@/core/permissions";
 
@@ -31,8 +33,18 @@ function entitiesConfig(): EntitiesConfig {
 
 type Resolved = Omit<ResolvedEntity, "ref"> & { id: string };
 
-/** Entidades del núcleo que se resuelven: los miembros del hogar (también los que ya salieron: su nombre sigue en el historial). */
+/**
+ * Entidades del núcleo que se resuelven: los miembros del hogar (también los que ya salieron: su
+ * nombre sigue en el historial), los contactos de la agenda (RF-NUC-165) y los documentos del
+ * archivador que el miembro puede leer (RF-NUC-76).
+ */
 async function resolveCore(ctx: HouseholdContext, entityType: string, ids: string[]): Promise<Resolved[]> {
+  if (entityType === "contact") {
+    return (await resolveContacts(ctx, ids)).map((item) => ({ ...item, icon: "Contact", href: `/h/${ctx.householdId}${item.href}` }));
+  }
+  if (entityType === "document") {
+    return (await resolveDocuments(ctx, ids)).map((item) => ({ ...item, icon: "FileText", href: `/h/${ctx.householdId}${item.href}` }));
+  }
   if (entityType !== "member") return [];
   const rows = await ctx.db.selectFrom("core_member").select(["id", "displayName"]).where("id", "in", ids).execute();
   return rows.map((row) => ({ id: row.id, title: row.displayName, icon: "User", href: `/h/${ctx.householdId}/settings/members` }));

@@ -33,6 +33,11 @@ export interface ModuleDescriptor {
   entities: EntityDef[];
   /** Eventos que emite: nombre + esquema zod del payload + audit. */
   events: EventDef[];
+  /**
+   * Tipos de documento propios, además de los del núcleo (02-arquitectura-modular.md, 6.13;
+   * RF-NUC-167). Solo valen para documentos de entidades de este módulo.
+   */
+  documentKinds?: DocumentKindDef[];
   /** Widgets que aporta al panel (solo la declaración). */
   dashboard?: DashboardWidgetDef[];
   /** Ajustes del módulo por hogar. */
@@ -96,8 +101,22 @@ export interface EntityDef {
    * lo tenga a este módulo. Sin declararlos, no pasa ninguno.
    */
   costReceiptRoles?: readonly AttachmentRole[];
+  /**
+   * Permiso del módulo para ver la entidad, sus adjuntos (archivador y descarga), sus documentos
+   * y sus recordatorios (02-arquitectura-modular.md, 6.13; RF-NUC-71 y RF-NUC-76 c). Sin él,
+   * basta el acceso de lectura al módulo.
+   */
+  readPermission?: string;
   /** Ruta relativa a /h/[householdId], p. ej. `/vehicles/${id}`. */
   href: (entityId: string) => string;
+}
+
+export interface DocumentKindDef {
+  /** "<moduleId>.<clave>", p. ej. "vehicles.registration". */
+  key: string;
+  labelKey: string;
+  /** Permiso del módulo que hace falta, además del acceso, para ver estos documentos. */
+  permission?: string;
 }
 
 export interface EventDef {
@@ -197,6 +216,26 @@ export function validateDescriptor(descriptor: ModuleDescriptor): string[] {
       problems.push(`${descriptor.id}: tipo de entidad repetido: ${entity.type}`);
     }
     entityTypes.add(entity.type);
+  }
+  for (const entity of descriptor.entities) {
+    if (entity.readPermission && !permissionKeys.has(entity.readPermission)) {
+      problems.push(`${descriptor.id}: readPermission no declarado en ${entity.type}: ${entity.readPermission}`);
+    }
+  }
+  const documentKinds = new Set<string>();
+  for (const kind of descriptor.documentKinds ?? []) {
+    if (!kind.key.startsWith(prefix) || !/^[a-z][a-z0-9]*\.[a-z][a-zA-Z0-9]*$/.test(kind.key)) {
+      problems.push(`${descriptor.id}: tipo de documento no válido (<módulo>.<clave>): ${kind.key}`);
+    }
+    if (documentKinds.has(kind.key)) problems.push(`${descriptor.id}: tipo de documento repetido: ${kind.key}`);
+    documentKinds.add(kind.key);
+    if (!kind.labelKey.startsWith(prefix)) problems.push(`${descriptor.id}: clave i18n sin prefijo: ${kind.labelKey}`);
+    if (kind.permission && !permissionKeys.has(kind.permission)) {
+      problems.push(`${descriptor.id}: tipo de documento con permiso no declarado: ${kind.permission}`);
+    }
+  }
+  if ((descriptor.documentKinds ?? []).length > 0 && !descriptor.entities.some((entity) => entity.attachable)) {
+    problems.push(`${descriptor.id}: documentKinds exige alguna entidad attachable`);
   }
   if (descriptor.costs && !permissionKeys.has(descriptor.costs.readPermission)) {
     problems.push(`${descriptor.id}: costs con permiso no declarado: ${descriptor.costs.readPermission}`);

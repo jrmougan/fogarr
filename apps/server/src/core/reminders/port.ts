@@ -1,6 +1,7 @@
 import { MANUAL_REMINDER_KIND, NotFoundError, ValidationError, type EntityRef, type ReminderRecurrence } from "@fogarr/core/kernel";
 import type { PlainDate } from "@fogarr/core/lib/dates";
 import type { TenantDb } from "@/core/db";
+import { readableDocumentsAmong } from "@/core/document-access";
 import type { HouseholdContext } from "@/core/kernel";
 import { requirePermission } from "@/core/permissions";
 import { ReminderError, remindersConfig } from "./config";
@@ -191,6 +192,7 @@ export async function syncFor(ctx: HouseholdContext, ref: EntityRef, inputs: rea
 export async function listFor(ctx: HouseholdContext, ref: EntityRef): Promise<ReminderRecord[]> {
   requirePermission(ctx, "core.calendar.read");
   if (ctx.household.status === "ARCHIVED" || (ref.moduleId !== "core" && !ctx.canAccessModule(ref.moduleId))) return [];
+  if (ref.moduleId === "core" && ref.entityType === "document" && (await readableDocumentsAmong(ctx.db, ctx, [ref.entityId])).size === 0) return [];
   const rows = await baseQuery(ctx.db)
     .where("status", "=", "PENDING")
     .where("refModule", "=", ref.moduleId)

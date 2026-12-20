@@ -23,9 +23,11 @@ const sheetLinkClass =
  * desde el registro de módulos (RF-NUC-62; un módulo nuevo aparece aquí sin tocar este
  * fichero), en dos formas que elige la hoja de estilos, sin JavaScript:
  *
- * - escritorio (≥ 1024 px): barra lateral con «Inicio», todas las entradas, «Recordatorios» y «Ajustes»;
+ * - escritorio (≥ 1024 px): barra lateral con «Inicio», todas las entradas, «Recordatorios»,
+ *   «Contactos», «Documentos» y «Ajustes»;
  * - por debajo: barra inferior con «Inicio», hasta tres módulos y «Más», que abre una hoja
- *   con el resto de módulos, las entradas secundarias, «Recordatorios» y «Ajustes».
+ *   con el resto de módulos, las entradas secundarias, «Recordatorios», «Contactos»,
+ *   «Documentos» y «Ajustes».
  *
  * Las dos se calculan con el hogar que la guarda de la ruta vuelve a pedir en cada
  * navegación: activar o desactivar un módulo las cambia en la siguiente.
@@ -43,6 +45,8 @@ export function HouseholdShell({
   const { sidebar, bar, more } = navigationLayout(visibleNavigation(household, moduleNavigation(registry.descriptors)));
   const params = { householdId: household.id };
   const seesReminders = can(household, "core.calendar.read");
+  const seesContacts = can(household, "core.contact.read");
+  const seesDocuments = can(household, "core.document.read");
   const pathname = useLocation({ select: (location) => location.pathname });
   // La hoja «Más» recuerda en qué ruta se abrió: al navegar (también con «atrás») deja de
   // estar abierta sin necesidad de un efecto.
@@ -102,6 +106,22 @@ export function HouseholdShell({
                 </Link>
               </li>
             ) : null}
+            {seesContacts ? (
+              <li>
+                <Link to="/h/$householdId/contacts" params={params} className={sideLinkClass} data-testid="nav-contacts">
+                  <Icon name="Contact" />
+                  {t("core.nav.contacts")}
+                </Link>
+              </li>
+            ) : null}
+            {seesDocuments ? (
+              <li>
+                <Link to="/h/$householdId/documents" params={params} className={sideLinkClass} data-testid="nav-documents">
+                  <Icon name="FileText" />
+                  {t("core.nav.documents")}
+                </Link>
+              </li>
+            ) : null}
             <li>
               <Link to="/h/$householdId/settings" params={params} className={sideLinkClass} data-testid="nav-settings">
                 <Icon name="Settings" />
@@ -156,6 +176,22 @@ export function HouseholdShell({
               <Link to="/h/$householdId/reminders" params={params} className={sheetLinkClass} onClick={closeMore} data-testid="more-reminders">
                 <Icon name="CalendarClock" />
                 {t("core.nav.reminders")}
+              </Link>
+            </li>
+          ) : null}
+          {seesContacts ? (
+            <li>
+              <Link to="/h/$householdId/contacts" params={params} className={sheetLinkClass} onClick={closeMore} data-testid="more-contacts">
+                <Icon name="Contact" />
+                {t("core.nav.contacts")}
+              </Link>
+            </li>
+          ) : null}
+          {seesDocuments ? (
+            <li>
+              <Link to="/h/$householdId/documents" params={params} className={sheetLinkClass} onClick={closeMore} data-testid="more-documents">
+                <Icon name="FileText" />
+                {t("core.nav.documents")}
               </Link>
             </li>
           ) : null}

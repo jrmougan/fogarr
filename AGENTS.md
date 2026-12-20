@@ -591,9 +591,23 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   cualquier módulo nuevo, y las tiendas (5), después de los módulos. killbill no se apaga en
   ninguna fase: es un hito propio, sin fecha, con condiciones mínimas (réplica de Listas,
   exportación por hogar y pruebas con Maestro, entre otras) y el visto bueno del mantenedor.
+- **Agenda de contactos y archivador** (`@/core/contacts`, `@/core/documents`, API revisión 32;
+  `docs/cambios/2026-12-20-contactos-y-archivador.md`; migración `core/0016_contacts_documents`):
+  en el servidor y la web (`/h/{id}/contacts`, `/contacts/{id}`, `/documents?open=<id>`, en «Más»;
+  `<ContactPicker>`, `<DocumentList>`, `<AttachmentGallery entity attachmentRole>`). Un módulo enlaza un
+  contacto con `<papel>ContactId` (FK compuesta `ON DELETE SET NULL`), lo valida con `assertContact`
+  y declara `providers.contactUsage`; declara sus tipos de documento en `descriptor.documentKinds`
+  y `EntityDef.readPermission`, y archiva o borra los documentos de su entidad con
+  `archiveDocumentsFor`/`restoreDocumentsFor`/`removeDocumentsFor` en su transacción. Quién lee un
+  documento lo decide SOLO `@/core/document-access` (`core.document.read` + acceso al módulo +
+  `readPermission` de la entidad + `permission` del tipo); lo aplican adjuntos, recordatorios
+  (`core.document.expiry`, 30 y 7 días antes), bandeja y actividad. Ni la actividad ni los eventos
+  llevan nombres, teléfonos ni títulos. NINGÚN módulo lo usa aún: las pruebas usan
+  `@/core/testing/contact-usage` y `@/core/testing/documentable`. Faltan: la aplicación (pantallas,
+  componentes y PDF, RF-NUC-173), la búsqueda global y que los módulos los usen. Sus decisiones
+  conservadoras están por confirmar en la propuesta.
 - **Servicios del núcleo decididos el 2026-12-20 y SIN implementar** (solo especificación, fase
-  6a): agenda de contactos (RF-NUC-165 y 166), archivador de documentos (RF-NUC-75, 76 y 167),
-  turnos y rutinas (RF-NUC-168 y 169) y propuestas a listas por el puerto `listTarget`
+  6a): turnos y rutinas (RF-NUC-168 y 169) y propuestas a listas por el puerto `listTarget`
   (RF-NUC-170 y 171). Un módulo no crea sus propios contactos, documentos ni turnos:
   `pets_contact`, `pets_document`, `vehicles_document` y `maintenance_provider` desaparecen de
   la especificación (ninguna migración las creó: `0001_init.sql` solo las nombra en un
