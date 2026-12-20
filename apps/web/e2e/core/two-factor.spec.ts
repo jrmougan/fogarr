@@ -8,6 +8,9 @@ import { createAuthenticator } from "../support/totp";
 // recuperación, que no sirve dos veces → generar otros → desactivarlo.
 
 test("RF-NUC-15 (web: activar, segundo paso, recuperación, regenerar y desactivar): activar con un código → entrar con contraseña y código → entrar con uno de recuperación → desactivar", async ({ page, browser, baseURL }, testInfo) => {
+  // Pide tres códigos TOTP distintos y uno no vale dos veces: el tercero puede esperar casi un
+  // intervalo entero (30 s) a que se abra el suyo.
+  test.setTimeout(90_000);
   const problems: string[] = [];
   const unique = `${testInfo.project.name}${testInfo.retry}${Date.now().toString(36)}`;
   const octet = (testInfo.project.name === "mobile" ? 240 : 230) + testInfo.retry;
