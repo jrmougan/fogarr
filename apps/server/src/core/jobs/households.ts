@@ -57,9 +57,8 @@ export function configureHouseholdJobs(config: { disabledModules: readonly Modul
 export async function forEachHousehold(moduleId: ModuleId, options: ForEachHouseholdOptions, fn: (scope: HouseholdJobScope) => Promise<void>): Promise<ForEachHouseholdResult> {
   const result: ForEachHouseholdResult = { visited: 0, failed: 0 };
   if (disabledModules.includes(moduleId)) return result;
-  const root = getRootDb();
-  // Único uso del Kysely sin acotar: descubrir en qué hogares hay que trabajar.
-  const households = await root
+  // Uso del Kysely sin acotar: descubrir en qué hogares hay que trabajar.
+  const households = await getRootDb()
     .selectFrom("core_household as h")
     .innerJoin("core_household_module as hm", "hm.householdId", "h.id")
     .where("hm.moduleId", "=", moduleId)
@@ -68,7 +67,32 @@ export async function forEachHousehold(moduleId: ModuleId, options: ForEachHouse
     .select(["h.id", "h.type", "h.status", "h.timezone", "h.currency"])
     .orderBy("h.id")
     .execute();
+  return visitHouseholds(moduleId, households, options, fn);
+}
 
+/**
+ * Como `forEachHousehold`, para un trabajo del NÚCLEO: visita los hogares de los estados
+ * pedidos, sin mirar qué módulos tienen. `label` identifica al trabajo en el registro. Los
+ * módulos no la usan.
+ */
+export async function forEachCoreHousehold(label: string, options: ForEachHouseholdOptions, fn: (scope: HouseholdJobScope) => Promise<void>): Promise<ForEachHouseholdResult> {
+  const households = await getRootDb()
+    .selectFrom("core_household")
+    .where("status", "in", [...(options.statuses ?? ["ACTIVE"])])
+    .select(["id", "type", "status", "timezone", "currency"])
+    .orderBy("id")
+    .execute();
+  return visitHouseholds(label, households, options, fn);
+}
+
+async function visitHouseholds(
+  label: string,
+  households: readonly HouseholdJobScope["household"][],
+  options: ForEachHouseholdOptions,
+  fn: (scope: HouseholdJobScope) => Promise<void>,
+): Promise<ForEachHouseholdResult> {
+  const root = getRootDb();
+  const result: ForEachHouseholdResult = { visited: 0, failed: 0 };
   for (const household of households) {
     if (options.signal?.aborted) break;
     result.visited += 1;
@@ -76,9 +100,9 @@ export async function forEachHousehold(moduleId: ModuleId, options: ForEachHouse
       await fn({ householdId: household.id, household, db: tenantDb(root, household.id), actor: { kind: "system", memberId: null }, now: options.now });
     } catch (error) {
       result.failed += 1;
-      logger.error({ moduleId, householdId: household.id, err: error instanceof Error ? error.message : String(error) }, "trabajo de hogar fallido");
+      logger.error({ owner: label, householdId: household.id, err: error instanceof Error ? error.message : String(error) }, "trabajo de hogar fallido");
     }
   }
-  if (result.failed > 0) throw new Error(`${moduleId}: el trabajo falló en ${result.failed} de ${result.visited} hogares`);
+  if (result.failed > 0) throw new Error(`${label}: el trabajo falló en ${result.failed} de ${result.visited} hogares`);
   return result;
 }

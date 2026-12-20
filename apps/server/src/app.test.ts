@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { descriptors } from "@fogarr/api/descriptors";
 import { API_REVISION } from "@fogarr/api/revision";
+import { createTwoFactorCrypto } from "@/core/auth";
 import { getPublicConfig, type RuntimeEnv } from "@/core/config";
 import { createApiHandler, createHealthHandler, createHttpPieces } from "@/core/http";
 import { createTranslatorFactory } from "@/core/i18n";
@@ -33,7 +34,7 @@ async function makeApp(overrides: Partial<RuntimeEnv> = {}, dbUp = true) {
     apiHandler: createApiHandler(
       {
         resolveActor: async () => null,
-        auth: { hashPassword: async () => "hash", signIn: async () => [], getSession: async () => null, verifyPassword: async () => false },
+        auth: { hashPassword: async () => "hash", signIn: async () => [], getSession: async () => null, verifyPassword: async () => false, twoFactor: createTwoFactorCrypto({ secret: "s", recoveryCodeKey: "r" }), ssoIssuer: null },
         loadHouseholdContext: async () => {
           throw new Error("no se usa");
         },

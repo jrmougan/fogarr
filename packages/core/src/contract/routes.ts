@@ -2,6 +2,7 @@ import { z } from "zod";
 import { base, householdParams, householdRoute } from "./base";
 import { pageOf } from "./pagination";
 import {
+  accountSecuritySchema,
   activityEntrySchema,
   apiKeyCreatedSchema,
   apiKeyCreateInputSchema,
@@ -16,6 +17,20 @@ import {
   attachmentUploadInputSchema,
   changePasswordInputSchema,
   changePasswordOutputSchema,
+  costLinkInputSchema,
+  costLinkOutputSchema,
+  costListInputSchema,
+  costSchema,
+  costSummarySchema,
+  recoveryCodesOutputSchema,
+  ssoUnlinkInputSchema,
+  ssoUnlinkOutputSchema,
+  twoFactorConfirmInputSchema,
+  twoFactorConfirmOutputSchema,
+  twoFactorDisableOutputSchema,
+  twoFactorProofInputSchema,
+  twoFactorStartInputSchema,
+  twoFactorStartOutputSchema,
   deviceCredentialsSchema,
   deviceRemoveOutputSchema,
   deviceSchema,
@@ -56,6 +71,14 @@ import {
   pushTokenInputSchema,
   pushTokenOutputSchema,
   registerInputSchema,
+  reminderClosedSchema,
+  reminderCompleteInputSchema,
+  reminderCreateInputSchema,
+  reminderListInputSchema,
+  reminderRemoveOutputSchema,
+  reminderSchema,
+  reminderSnoozeInputSchema,
+  reminderUpdateInputSchema,
   registerOutputSchema,
   serverMetaSchema,
   setupRunInputSchema,
@@ -71,8 +94,8 @@ import {
  * TODO(core): añadir, al implementar cada servicio, el resto de procedimientos de
  * docs/spec/01-nucleo.md, apartado 5: `me.remove`, `households.setType/remove/
  * transferOwnership`, `members.leaveCheck/…ModuleAccess/setPreferences`,
- * `modules.…Settings`, `attachments.link/unlink`, `reminders`, `calendar`,
- * `notificationPreferences`, `search`, `costs`, `exports`, `sync`, `realtime`.
+ * `modules.…Settings`, `attachments.link/unlink`, `calendar`,
+ * `notificationPreferences`, `search`, `exports`, `sync`, `realtime`.
  */
 
 /** El tipo de hogar no admite la operación (RF-NUC-20). */
@@ -84,13 +107,23 @@ const LAST_OWNER = { status: 409, message: "El hogar no puede quedarse sin propi
 const HOUSEHOLD_FULL = { status: 409, message: "El hogar ha alcanzado el máximo de miembros" } as const;
 
 /** `FOGARR_DEVICE_PAIRING=off` (RF-NUC-153). */
+const PASSWORD_INCORRECT = { status: 403, message: "La contraseña actual no es correcta" } as const;
+const PASSWORD_NOT_SET = { status: 409, message: "Esta cuenta no tiene contraseña" } as const;
+const TWO_FACTOR_CODE_INVALID = { status: 403, message: "El código no es correcto o ya se ha usado" } as const;
+const TWO_FACTOR_NOT_ENABLED = { status: 409, message: "El segundo factor no está activo" } as const;
 const FEATURE_DISABLED = { status: 403, message: "Función no disponible" } as const;
+
+/** Ya está hecho, omitido o cancelado (RF-NUC-83). */
+const REMINDER_NOT_PENDING = { status: 409, message: "El recordatorio ya no está pendiente" } as const;
+/** Lo creó un módulo: se cambia desde su entidad (RF-NUC-84). */
+const REMINDER_NOT_MANUAL = { status: 409, message: "Este recordatorio se gestiona desde su módulo" } as const;
 
 const memberParams = householdParams.extend({ memberId: z.string().min(1).max(64) });
 const inviteParams = householdParams.extend({ inviteId: z.string().min(1).max(64) });
 const moduleParams = householdParams.extend({ moduleId: z.string().min(1).max(64) });
 const attachmentParams = householdParams.extend({ attachmentId: z.string().min(1).max(64) });
 const notificationParams = householdParams.extend({ notificationId: z.string().min(1).max(64) });
+const reminderParams = householdParams.extend({ reminderId: z.string().min(1).max(64) });
 
 export const coreContract = {
   meta: {
@@ -138,6 +171,54 @@ export const coreContract = {
       .route({ method: "POST", path: "/me/password", summary: "Cambia mi contraseña y cierra el resto de mis sesiones" })
       .input(changePasswordInputSchema)
       .output(changePasswordOutputSchema),
+    // Exige SESIÓN WEB: qué protege mi cuenta (contraseña, segundo factor, SSO).
+    security: base
+      .meta({ since: 28 })
+      .route({ method: "GET", path: "/me/security", summary: "Estado de la seguridad de mi cuenta: contraseña, segundo factor y SSO" })
+      .input(z.object({}))
+      .output(accountSecuritySchema),
+  },
+  // Segundo factor TOTP (RF-NUC-15). Todas exigen SESIÓN WEB: ni un dispositivo ni una clave
+  // de API lo gestionan. El segundo paso del inicio de sesión NO va aquí: es de `/api/auth/*`.
+  twoFactor: {
+    start: base
+      .meta({ since: 28 })
+      .errors({ PASSWORD_INCORRECT, PASSWORD_NOT_SET, TWO_FACTOR_ALREADY_ENABLED: { status: 409, message: "El segundo factor ya está activo" } })
+      .route({ method: "POST", path: "/me/two-factor", successStatus: 201, summary: "Genera el secreto del segundo factor; no lo activa hasta confirmar un código" })
+      .input(twoFactorStartInputSchema)
+      .output(twoFactorStartOutputSchema),
+    confirm: base
+      .meta({ since: 28 })
+      .errors({ TWO_FACTOR_CODE_INVALID, TWO_FACTOR_NOT_STARTED: { status: 409, message: "No hay ninguna activación pendiente" } })
+      .route({
+        method: "POST",
+        path: "/me/two-factor/confirm",
+        summary: "Activa el segundo factor con un código, cierra el resto de mis sesiones y devuelve UNA vez los códigos de recuperación",
+      })
+      .input(twoFactorConfirmInputSchema)
+      .output(twoFactorConfirmOutputSchema),
+    disable: base
+      .meta({ since: 28 })
+      .errors({ PASSWORD_INCORRECT, TWO_FACTOR_CODE_INVALID, TWO_FACTOR_NOT_ENABLED })
+      .route({ method: "POST", path: "/me/two-factor/disable", summary: "Desactiva el segundo factor con la contraseña y un código" })
+      .input(twoFactorProofInputSchema)
+      .output(twoFactorDisableOutputSchema),
+    regenerateRecoveryCodes: base
+      .meta({ since: 28 })
+      .errors({ PASSWORD_INCORRECT, TWO_FACTOR_CODE_INVALID, TWO_FACTOR_NOT_ENABLED })
+      .route({ method: "POST", path: "/me/two-factor/recovery-codes", summary: "Sustituye mis códigos de recuperación; los nuevos se devuelven UNA sola vez" })
+      .input(twoFactorProofInputSchema)
+      .output(recoveryCodesOutputSchema),
+  },
+  // Vínculo de mi cuenta con el proveedor de SSO (RF-NUC-16). Vincular es una redirección
+  // (`POST /api/auth/link-social`); desvincular exige la contraseña, para no quedarse fuera.
+  sso: {
+    unlink: base
+      .meta({ since: 28 })
+      .errors({ PASSWORD_INCORRECT, PASSWORD_NOT_SET, SSO_NOT_LINKED: { status: 409, message: "Tu cuenta no está vinculada" } })
+      .route({ method: "POST", path: "/me/sso/unlink", summary: "Desvincula mi cuenta del proveedor de SSO" })
+      .input(ssoUnlinkInputSchema)
+      .output(ssoUnlinkOutputSchema),
   },
   passwordReset: {
     // Pública y solo web: quien la usa ha perdido el acceso. El enlace lo genera quien
@@ -452,6 +533,23 @@ export const coreContract = {
       .input(householdParams.extend(activityListInputSchema.shape))
       .output(pageOf(activityEntrySchema)),
   },
+  // Costes de los módulos (RF-NUC-125 a RF-NUC-129). Registrarlos, cambiarlos y borrarlos es
+  // cosa del módulo de origen (`@/core/costs` en el servidor): aquí no hay rutas de escritura
+  // salvo «Pasar a Gastos». El permiso de ver los costes de un módulo lo declara su
+  // descriptor (`costs.readPermission`) y el de crear el gasto lo decide el proveedor.
+  costs: {
+    list: base
+      .meta({ module: "core", permission: "core.household.read", since: 29 })
+      .route({ method: "GET", path: householdRoute("/costs"), summary: "Costes imputados a una entidad y su total" })
+      .input(householdParams.extend(costListInputSchema.shape))
+      .output(pageOf(costSchema).extend({ summary: costSummarySchema })),
+    link: base
+      .meta({ module: "core", permission: "core.household.read", since: 29 })
+      .errors({ COST_PROVIDER_INACTIVE: { status: 409, message: "Gastos no está activo en este hogar" } })
+      .route({ method: "POST", path: householdRoute("/costs/link"), summary: "«Pasar a Gastos»: crea y enlaza el gasto de unos costes" })
+      .input(householdParams.extend(costLinkInputSchema.shape))
+      .output(costLinkOutputSchema),
+  },
   // Bandeja de notificaciones (RF-NUC-90): SIEMPRE la del miembro que llama. La notificación
   // de otra persona responde 404, igual que una que no existe. No hay ruta para crearlas:
   // las crea `notify()` en el servidor.
@@ -477,6 +575,56 @@ export const coreContract = {
       .route({ method: "POST", path: householdRoute("/notifications/read"), summary: "Marca como leídas las notificaciones indicadas, o todas las mías" })
       .input(householdParams.extend(notificationMarkReadInputSchema.shape))
       .output(notificationMarkReadOutputSchema),
+  },
+  reminders: {
+    list: base
+      .meta({ module: "core", permission: "core.calendar.read", since: 27 })
+      .route({ method: "GET", path: householdRoute("/reminders"), summary: "Recordatorios del hogar: los pendientes por vencimiento, o los ya cerrados" })
+      .input(householdParams.extend(reminderListInputSchema.shape))
+      .output(pageOf(reminderSchema)),
+    // Ampliación del apartado 5.3 de la especificación: abrir uno desde un enlace.
+    get: base
+      .meta({ module: "core", permission: "core.calendar.read", since: 27 })
+      .route({ method: "GET", path: householdRoute("/reminders/{reminderId}"), summary: "Un recordatorio" })
+      .input(reminderParams)
+      .output(reminderSchema),
+    create: base
+      .meta({ module: "core", permission: "core.reminder.create", since: 27 })
+      .route({ method: "POST", path: householdRoute("/reminders"), successStatus: 201, summary: "Crea un recordatorio manual" })
+      .input(householdParams.extend(reminderCreateInputSchema.shape))
+      .output(reminderSchema),
+    update: base
+      .meta({ module: "core", permission: "core.reminder.update", since: 27 })
+      .errors({ REMINDER_NOT_PENDING, REMINDER_NOT_MANUAL })
+      .route({ method: "PATCH", path: householdRoute("/reminders/{reminderId}"), summary: "Edita un recordatorio manual pendiente" })
+      .input(reminderParams.extend(reminderUpdateInputSchema.shape))
+      .output(reminderSchema),
+    remove: base
+      .meta({ module: "core", permission: "core.reminder.delete", since: 27 })
+      .errors({ REMINDER_NOT_MANUAL })
+      .route({ method: "DELETE", path: householdRoute("/reminders/{reminderId}"), summary: "Borra un recordatorio manual (y, si se repite, la serie termina)" })
+      .input(reminderParams)
+      .output(reminderRemoveOutputSchema),
+    // Operación de intención, encolable sin conexión (RF-NUC-83): completar uno ya hecho
+    // devuelve lo mismo, y nunca crea un segundo siguiente.
+    complete: base
+      .meta({ module: "core", permission: "core.reminder.complete", since: 27, offline: true })
+      .errors({ REMINDER_NOT_PENDING })
+      .route({ method: "POST", path: householdRoute("/reminders/{reminderId}/complete"), summary: "Marca un recordatorio como hecho; si se repite, crea el siguiente" })
+      .input(reminderParams.extend(reminderCompleteInputSchema.shape))
+      .output(reminderClosedSchema),
+    skip: base
+      .meta({ module: "core", permission: "core.reminder.complete", since: 27 })
+      .errors({ REMINDER_NOT_PENDING })
+      .route({ method: "POST", path: householdRoute("/reminders/{reminderId}/skip"), summary: "Omite un recordatorio; si se repite, crea el siguiente" })
+      .input(reminderParams)
+      .output(reminderClosedSchema),
+    snooze: base
+      .meta({ module: "core", permission: "core.reminder.complete", since: 27 })
+      .errors({ REMINDER_NOT_PENDING })
+      .route({ method: "POST", path: householdRoute("/reminders/{reminderId}/snooze"), summary: "Pospone los avisos de un recordatorio hasta un día o un instante" })
+      .input(reminderParams.extend(reminderSnoozeInputSchema.shape))
+      .output(reminderSchema),
   },
 };
 

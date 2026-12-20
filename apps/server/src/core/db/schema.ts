@@ -382,8 +382,11 @@ export interface CoreRateLimit {
 }
 
 export interface CoreReminder {
+  anchorDate: string | null;
+  anchorTime: string | null;
   completedAt: Timestamp | null;
   completedByMemberId: string | null;
+  completedOn: string | null;
   createdAt: Generated<Timestamp>;
   createdByMemberId: string | null;
   dedupeKey: string | null;
@@ -392,15 +395,19 @@ export interface CoreReminder {
   householdId: string;
   id: string;
   kind: string;
-  leadTimes: Generated<number[] | null>;
+  leadTimes: Generated<number[]>;
   notes: string | null;
+  noticedUntil: Generated<Timestamp>;
   recurrence: Json | null;
   refId: string | null;
   refModule: string | null;
   refType: string | null;
+  seriesId: string | null;
   snoozedUntil: Timestamp | null;
   status: Generated<CoreReminderStatus>;
-  title: string;
+  title: string | null;
+  titleKey: string | null;
+  titleParams: Json | null;
   updatedAt: Generated<Timestamp>;
 }
 
@@ -450,6 +457,19 @@ export interface CoreSyncChange {
   scope: string;
 }
 
+export interface CoreTwoFactor {
+  backupCodes: string;
+  createdAt: Generated<Timestamp>;
+  failedVerificationCount: Generated<number>;
+  id: string;
+  lastUsedStep: number | null;
+  lockedUntil: Timestamp | null;
+  secret: string;
+  updatedAt: Generated<Timestamp>;
+  userId: string;
+  verified: Generated<boolean>;
+}
+
 export interface CoreUser {
   createdAt: Generated<Timestamp>;
   disabledAt: Timestamp | null;
@@ -462,6 +482,7 @@ export interface CoreUser {
   lastSeenAt: Timestamp | null;
   locale: string | null;
   name: string;
+  twoFactorEnabled: Generated<boolean>;
   updatedAt: Generated<Timestamp>;
   upgradedAt: Timestamp | null;
 }
@@ -891,6 +912,7 @@ export interface DB {
   core_security_event: CoreSecurityEvent;
   core_session: CoreSession;
   core_sync_change: CoreSyncChange;
+  core_two_factor: CoreTwoFactor;
   core_user: CoreUser;
   core_verification: CoreVerification;
   expenses_budget: ExpensesBudget;

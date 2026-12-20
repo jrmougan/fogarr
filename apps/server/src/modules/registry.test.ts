@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { descriptors } from "@fogarr/api/descriptors";
 import { contract } from "@fogarr/api/contract";
-import { MODULE_IDS } from "@fogarr/core/kernel";
+import { COST_PROVIDER, MODULE_IDS } from "@fogarr/core/kernel";
 import { makeDescriptor } from "@fogarr/core/testing";
 import { defineRegistry, validateManifests, type ServerModuleManifest } from "@/core/kernel";
 import { ALL_TABLES, tableScope } from "@/core/db";
@@ -51,6 +51,14 @@ describe("registro de módulos del servidor", () => {
       expect(Object.keys(router)).toEqual(Object.keys(contract[manifest.descriptor.id]));
       for (const load of Object.values(manifest.resolvers)) expect(typeof (await load())).toBe("function");
     }
+  });
+
+  it("RF-NUC-126 (proveedor): el único proveedor de costes es el de `COST_PROVIDER`, completo y con su permiso declarado", async () => {
+    const providers = registry.manifests.filter((manifest) => manifest.providers?.costs);
+    expect(providers.map((manifest) => manifest.descriptor.id)).toEqual([COST_PROVIDER.moduleId]);
+    expect(providers[0]?.descriptor.permissions.map((permission) => permission.key)).toContain(COST_PROVIDER.createPermission);
+    const provider = await providers[0]?.providers?.costs?.();
+    for (const method of ["create", "update", "remove", "release", "describe"] as const) expect(typeof provider?.[method], method).toBe("function");
   });
 });
 

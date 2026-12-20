@@ -8,6 +8,8 @@ import {
   startOfDayUtc,
   toPlainDate,
   todayIn,
+  toPlainTime,
+  zonedInstant,
 } from "./dates";
 
 const MADRID = "Europe/Madrid";
@@ -26,6 +28,24 @@ describe("startOfDayUtc", () => {
   it("devuelve el inicio del día en la zona (invierno y verano)", () => {
     expect(startOfDayUtc("2026-12-07", MADRID).toISOString()).toBe("2026-12-06T23:00:00.000Z");
     expect(startOfDayUtc("2026-07-01", MADRID).toISOString()).toBe("2026-06-30T22:00:00.000Z");
+  });
+});
+
+describe("zonedInstant / toPlainTime", () => {
+  it("la misma hora de pared en invierno y en verano son instantes distintos", () => {
+    expect(zonedInstant("2026-12-07", "09:00", MADRID).toISOString()).toBe("2026-12-07T08:00:00.000Z");
+    expect(zonedInstant("2026-07-01", "09:00", MADRID).toISOString()).toBe("2026-07-01T07:00:00.000Z");
+    expect(toPlainTime(new Date("2026-07-01T07:00:00.000Z"), MADRID)).toBe("09:00");
+  });
+
+  it("cambio de hora: una hora que no existe se adelanta y una repetida es la primera", () => {
+    expect(zonedInstant("2027-03-28", "02:30", MADRID).toISOString()).toBe("2027-03-28T01:30:00.000Z");
+    expect(zonedInstant("2026-10-25", "02:30", MADRID).toISOString()).toBe("2026-10-25T00:30:00.000Z");
+  });
+
+  it("rechaza horas mal formadas", () => {
+    expect(() => zonedInstant("2026-12-07", "24:00", MADRID)).toThrow(RangeError);
+    expect(() => zonedInstant("2026-12-07", "9:00", MADRID)).toThrow(RangeError);
   });
 });
 

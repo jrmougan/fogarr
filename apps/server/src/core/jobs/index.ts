@@ -7,6 +7,7 @@
 export { defineJob, JobDefinitionError, resolveJobOptions, validateJobs, type ResolvedJobOptions } from "./define";
 export {
   configureHouseholdJobs,
+  forEachCoreHousehold,
   forEachHousehold,
   type ForEachHouseholdOptions,
   type ForEachHouseholdResult,

@@ -870,31 +870,35 @@ copyToHousehold(source: HouseholdContext, target: HouseholdContext, attachmentId
 
 Un recordatorio es «algo con fecha que alguien tiene que hacer o saber». Lo crean los módulos (ITV, vacuna, cambio de filtro, renovación del seguro) y también el usuario a mano.
 
-`core_reminder`: `id, householdId, refModule, refType, refId (anulables para recordatorios manuales), kind (clave libre del módulo, p. ej. "vehicles.itv"), title | titleKey + titleParams (jsonb) — exactamente uno, notes, dueDate (date) | dueAt (timestamptz) — exactamente uno, recurrence (jsonb, anulable), leadTimes (int[] de minutos antes; por defecto [10080, 1440] = 7 días y 1 día), status (PENDING | DONE | SKIPPED | CANCELLED), snoozedUntil, completedAt, completedByMemberId, createdByMemberId, dedupeKey (único por hogar, anulable)`. Asignados en `core_reminder_assignee (reminderId, memberId)`; sin asignados = todos los miembros con acceso al módulo.
+`core_reminder`: `id, householdId, refModule, refType, refId (anulables para recordatorios manuales), kind (clave libre del módulo, p. ej. "vehicles.itv"), title | titleKey + titleParams (jsonb) — exactamente uno, notes, dueDate (date) | dueAt (timestamptz) — exactamente uno, recurrence (jsonb, anulable), leadTimes (int[] de minutos antes; por defecto [10080, 1440] = 7 días y 1 día), status (PENDING | DONE | SKIPPED | CANCELLED), snoozedUntil, completedAt, completedByMemberId, createdByMemberId, dedupeKey (único por hogar, anulable)`. Además, para repetir y avisar: `seriesId` (común a las ocurrencias de una serie; solo una puede estar pendiente), `anchorDate` y `anchorTime` (fecha y hora de pared de las que se calculan todas), `completedOn` (día en que se hizo) y `noticedUntil` (hasta cuándo está ya avisado o descartado). Asignados en `core_reminder_assignee (reminderId, memberId)`; sin asignados = todos los miembros con acceso al módulo.
 
 ```ts
 type Recurrence = { unit: "DAY" | "WEEK" | "MONTH" | "YEAR"; every: number; anchor: "DUE" | "COMPLETION"; until?: string };
 
 // Título: exactamente uno de `title` (texto del usuario, se muestra tal cual) o `titleKey` (+ `titleParams`), clave i18n
 // del módulo que el servidor traduce al idioma de cada destinatario, igual que las notificaciones (6.5).
-type ReminderInput = { ref?: EntityRef; kind: string; notes?: string; dueDate?: string; dueAt?: Date; recurrence?: Recurrence;
-  leadTimes?: number[]; assigneeMemberIds?: string[] }
+type ReminderInput = { ref: EntityRef; kind: string; dedupeKey: string; notes?: string; dueDate?: string; dueAt?: Date;
+  recurrence?: Recurrence; leadTimes?: number[]; assigneeMemberIds?: string[] }
   & ({ title: string } | { titleKey: string; titleParams?: Record<string, string | number> });
 
-upsert(ctx, input: ReminderInput & { dedupeKey: string }): Promise<Reminder>   // idempotente: los módulos llaman siempre a upsert
-complete(ctx, reminderId, opts?: { completedOn?: string }): Promise<{ next?: Reminder }>
-skip(ctx, reminderId): Promise<{ next?: Reminder }>
-snooze(ctx, reminderId, until: Date): Promise<void>
+// Todos admiten `{ tx }` como último parámetro: se llaman DENTRO de la transacción de la escritura del módulo.
+upsert(ctx, input: ReminderInput): Promise<ReminderRecord>                     // idempotente: los módulos llaman siempre a upsert
+syncFor(ctx, ref: EntityRef, inputs): Promise<ReminderRecord[]>                // el conjunto completo: cancela los que sobran
 cancelFor(ctx, ref: EntityRef, kind?: string): Promise<void>                    // al borrar o archivar la entidad
-listFor(ctx, ref: EntityRef): Promise<Reminder[]>
-listUpcoming(ctx, range: { from: string; to: string }, filter?): Promise<Reminder[]>
+listFor(ctx, ref: EntityRef): Promise<ReminderRecord[]>                         // los pendientes
+complete(ctx, reminderId, opts?: { completedOn?: string }): Promise<{ reminder: ReminderRecord; next: ReminderRecord | null }>
+skip(ctx, reminderId): Promise<{ reminder: ReminderRecord; next: ReminderRecord | null }>
+snooze(ctx, reminderId, until: Date): Promise<ReminderRecord>
+// Sin contexto de hogar, para trabajos (`HouseholdJobScope`) y suscriptores de eventos:
+upsertFrom(source, input)   syncFrom(source, ref, inputs)   cancelForFrom(source, ref, kind?)
 ```
 
-- Al completar un recordatorio recurrente se crea el siguiente (`anchor: "DUE"` suma a la fecha prevista; `"COMPLETION"` suma a la fecha real: lo adecuado para «cada 6 meses desde la última vez»).
+- Al completar un recordatorio recurrente se crea el siguiente (`anchor: "DUE"` es un calendario fijo: la primera fecha de la serie posterior a la prevista y al día en que se hizo; `"COMPLETION"` suma a la fecha real: lo adecuado para «cada 6 meses desde la última vez»). El siguiente se queda con la `dedupeKey`.
+- Volver a declarar con `upsert` uno ya hecho u omitido, con la misma fecha, no lo resucita; con otra fecha crea el siguiente. Uno cancelado vuelve a estar pendiente.
 - Los disparadores **no temporales** (por kilómetros, por horas de uso) los calcula el módulo, que traduce a una fecha estimada y llama a `upsert` con el mismo `dedupeKey`.
 - Eventos: `core.reminder.due` (al alcanzar cada antelación y en la fecha), `core.reminder.completed`, `core.reminder.skipped`. Un módulo que necesite reaccionar (p. ej. Mantenimiento registra la intervención al completar) los consume filtrando por `ref.moduleId`. Payload de `completed` y `skipped`: `{ reminderId, ref?, kind, dedupeKey?, completedOn?, completedByMemberId?, nextReminderId? }`; `completedByMemberId` es quien completó u omitió (nulo si lo hizo un trabajo) y `dedupeKey` es la clave con la que el módulo lo creó, para que no tenga que releer el recordatorio.
 - **Título traducible**: los recordatorios que crea un módulo pasan `titleKey` + `titleParams`; el núcleo guarda clave y parámetros y resuelve el texto al idioma de cada destinatario al servir la API, la agenda, el feed ICS (idioma del hogar) y los avisos. Los recordatorios manuales guardan `title` tal cual.
-- Trabajo `core.reminders.scan` cada 5 minutos: busca vencimientos según la zona horaria del hogar (los de tipo `dueDate` avisan a las 09:00 locales) y genera notificaciones.
+- Trabajo `core.reminders.scan` cada 5 minutos: busca vencimientos según la zona horaria del hogar (los de tipo `dueDate` avisan a las 09:00 locales) y genera notificaciones. Avanza `noticedUntil` en la misma transacción que el aviso, así que repetirlo o ejecutarlo en varias réplicas no duplica.
 
 ### 6.5 Notificaciones — `@/core/notifications`
 
@@ -988,37 +992,42 @@ API para módulos de origen:
 recordCost(ctx, input: {
   source: EntityRef; subject: EntityRef;
   amountCents: number; date: string; description: string;
-  paidByMemberId?: string; categoryHint?: string; attachmentIds?: string[];
-  createExpense?: boolean;            // por defecto true si hay proveedor activo
-}): Promise<Cost>                      // idempotente por `source`: si existe, actualiza
-updateCost(ctx, source: EntityRef, patch): Promise<Cost>
-removeCost(ctx, source: EntityRef, opts?: { deleteExpense?: boolean }): Promise<void>
-getCostFor(ctx, source: EntityRef): Promise<Cost | null>
-listCostsBySubject(ctx, subject: EntityRef, range?): Promise<Cost[]>
+  paidByMemberId?: string; categoryHint?: string;
+  createExpense?: boolean;            // coste nuevo: por defecto true si hay proveedor activo; ya registrado: solo true explícito
+}, t): Promise<Cost>                   // idempotente por `source`: si existe, actualiza
+updateCost(ctx, source: EntityRef, patch, t): Promise<Cost>       // lanza COST_LOCKED_* si el gasto enlazado no lo admite
+removeCost(ctx, source: EntityRef, opts?: { deleteExpense?: boolean }): Promise<{ expense: "none" | "deleted" | "kept" }>
+getCostFor(ctx, source: EntityRef, t): Promise<Cost | null>
+listCostsBySubject(ctx, subject: EntityRef, range, t): Promise<Cost[]>
 sumCostsBySubject(ctx, subject: EntityRef, range?): Promise<{ totalCents: number; count: number }>
 ```
+
+Se llaman con `{ ...ctx, db: tx }` DENTRO de la transacción del módulo y después de su `requirePermission`. Un módulo con entidades `costable` declara en su descriptor `costs.readPermission` (quién ve sus costes) y, en cada entidad, `costReceiptRoles`: los papeles de adjunto que son su factura o su ticket.
 
 Puerto que implementa **solo** `expenses` (`providers.costs`):
 
 ```ts
 export interface CostProvider {
-  create(ctx, cost: Cost, attachmentIds: string[]): Promise<{ providerRefId: string }>;  // crea el gasto
-  update(ctx, cost: Cost): Promise<void>;
-  remove(ctx, providerRefId: string): Promise<void>;
-  describe(ctx, providerRefIds: string[]): Promise<Array<{ providerRefId: string; href: string; settled: boolean; splitSummary: string }>>;
-  editHref(providerRefId: string): string;   // ruta de la pantalla de reparto del gasto (válida en web y aplicación)
+  create(ctx, cost: CostRecord, attachmentIds: string[]): Promise<{ providerRefId: string; existed: boolean }>;
+  update(ctx, providerRefId: string, changes): Promise<void>;                        // solo lo que cambia
+  remove(ctx, providerRefId: string, opts?: { keep?: boolean }): Promise<{ deleted: boolean }>;
+  release(ctx, source: EntityRef): Promise<{ released: boolean }>;                   // vacía la procedencia; también con Gastos desactivado
+  describe(ctx, providerRefIds: string[], t): Promise<Array<{ providerRefId: string; href: string; editHref: string | null; settled: boolean; splitSummary: string }>>;
 }
 ```
 
+Orden de bloqueo, en los dos sentidos: `lockCostSource` (clave del origen) → gasto → hogar y miembros → `core_cost`.
+
 Reglas:
 
-1. **Con Gastos activo**: `recordCost` llama a `CostProvider.create`, que crea un gasto normal (pagador = `paidByMemberId` o el miembro actual; reparto = el predeterminado del hogar; categoría según `categoryHint`; adjuntos enlazados también al gasto) y guarda `providerRefId`. El formulario del módulo de origen muestra el componente del núcleo `<CostField />` (existe en web y en aplicación; su lógica está en `useCostField` de `@fogarr/core/client`) (importe, fecha, pagador, casilla «Añadir a Gastos») y, tras guardar, `<CostBadge />` con el enlace «Ajustar reparto» (`editHref`). El reparto fino se hace siempre en la pantalla de Gastos, no se duplica.
+1. **Con Gastos activo**: `recordCost` llama a `CostProvider.create`, que crea un gasto normal (pagador = `paidByMemberId` o el miembro actual; reparto = el predeterminado del hogar; categoría según `categoryHint`; la factura o el ticket, y ningún otro adjunto, enlazados también al gasto: los que tienen un papel de `costReceiptRoles`; los demás los vería quien solo tiene acceso a Gastos) y guarda `providerRefId`. El formulario del módulo de origen muestra el componente del núcleo `<CostField />` (existe en web y en aplicación; su lógica está en `useCostField` de `@fogarr/core/client`) (importe, fecha, pagador, casilla «Añadir a Gastos») y, tras guardar, `<CostBadge />` con el enlace «Ajustar reparto» (`editHref`). El reparto fino se hace siempre en la pantalla de Gastos, no se duplica.
 2. **Con Gastos inactivo** (o con `createExpense: false`): el coste queda `UNLINKED`. Los totales por mascota, vehículo o elemento del hogar siguen funcionando con `sumCostsBySubject`. Si más tarde se activa Gastos, no se generan gastos retroactivos automáticamente; el núcleo ofrece la acción «Pasar a Gastos» por coste o en bloque.
-3. **Sincronización inversa**: cuando un gasto enlazado se edita o se borra en Gastos, `expenses` llama a `costs.syncFromProvider(ctx, providerRefId, { amountCents, date, paidByMemberId } | { deleted: true })`. El núcleo actualiza `core_cost` (o lo pasa a `DETACHED`) y emite `core.cost.updated` / `core.cost.detached`, que el módulo de origen puede consumir. Así el importe **nunca diverge**: con gasto enlazado, la fuente de verdad es el gasto.
+3. **Sincronización inversa**: cuando un gasto enlazado se edita o se borra en Gastos, `expenses` llama a `costs.syncFromProvider(ctx, providerRefId, source, { amountCents, date, paidByMemberId } | { deleted: true })` en la misma transacción. El núcleo actualiza `core_cost` (o lo pasa a `DETACHED`) y emite `core.cost.updated` / `core.cost.detached`, que el módulo de origen puede consumir. Así el importe **nunca diverge**: con gasto enlazado, la fuente de verdad es el gasto.
 4. El gasto guarda la procedencia como `EntityRef` genérica (`originModule`, `originType`, `originId` en `expenses_expense`), que pinta con `resolveEntities()` («Viene de: Revisión anual · Seat León»). Gastos no sabe qué es un vehículo.
-5. Borrar la entidad de origen llama a `removeCost`; por defecto **no** borra el gasto si ya está liquidado (queda con la procedencia vacía).
+5. Borrar la entidad de origen llama a `removeCost`; por defecto **no** borra el gasto si ya está liquidado, si el hogar o el permiso del miembro no lo admiten o si Gastos está desactivado (queda con la procedencia vacía).
 6. Eventos del núcleo: `core.cost.recorded`, `core.cost.updated`, `core.cost.removed`, `core.cost.detached`.
-7. **El proveedor rechaza la creación**: si `CostProvider.create` (o `update`) lanza `PolicyError` (p. ej. `HOUSEHOLD_NOT_WRITABLE` en un hogar `SETTLING` o `ARCHIVED`) o `ForbiddenError` (el miembro no puede crear gastos), `recordCost` **no falla**: guarda el coste como `UNLINKED`, devuelve `Cost` con `warning: "COST_NOT_LINKED"` y el motivo (`reason: "POLICY" | "FORBIDDEN"`), y el módulo de origen sigue adelante (la intervención o el repostaje se guardan). La interfaz muestra el aviso junto al `<CostBadge />` y el coste puede enlazarse después con «Pasar a Gastos». Cualquier otro error del proveedor (validación, fallo inesperado) **sí** se propaga y revierte la operación del módulo de origen.
+7. **El proveedor rechaza la creación**: si `CostProvider.create` lanza `PolicyError` (p. ej. `HOUSEHOLD_NOT_WRITABLE` en un hogar `SETTLING` o `ARCHIVED`) o `ForbiddenError` (el miembro no puede crear gastos), `recordCost` **no falla**: guarda el coste como `UNLINKED`, devuelve `Cost` con `warning: { code: "COST_NOT_LINKED", reason: "POLICY" | "FORBIDDEN" }`, y el módulo de origen sigue adelante (la intervención o el repostaje se guardan). La interfaz muestra el aviso junto al `<CostBadge />` y el coste puede enlazarse después con «Pasar a Gastos». Cualquier otro error del proveedor (validación, fallo inesperado) **sí** se propaga y revierte la operación del módulo de origen.
+8. **El gasto enlazado no admite el cambio**: un coste enlazado y su gasto nunca dicen importes distintos. Si Gastos rechaza el nuevo importe, fecha o pagador, `updateCost` (y `recordCost` sobre un coste enlazado) lanza `COST_LOCKED_SETTLING`, `_ARCHIVED`, `_FORBIDDEN`, `_SPLIT` o `_ZERO` (409, `COST_LOCKED_ERRORS`) y no se guarda nada, tampoco la operación del módulo, que **no debe capturar el error**. Lo que no toca esos tres datos se guarda siempre. Excepción: con Gastos desactivado, el coste se guarda, pasa a `UNLINKED` y lleva `warning` con `reason: "INACTIVE"`.
 
 ### 6.9 Dispositivos — `@/core/devices`
 

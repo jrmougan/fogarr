@@ -46,7 +46,8 @@ export function RegisterForm({ inviteToken, onSignedIn }: { inviteToken?: string
     if (!result.ok) {
       setSigningIn(false);
       setPassword("");
-      setFollowUp(result.reason === "invalid" ? "signIn" : result.reason);
+      // `twoFactor`: el correo ya tenía cuenta y pide un código; se entra por `/login`.
+      setFollowUp(result.reason === "invalid" || result.reason === "twoFactor" ? "signIn" : result.reason);
       return;
     }
     const session = await confirmSession({ queryClient, api });

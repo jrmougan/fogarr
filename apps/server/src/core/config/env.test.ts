@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { inspect } from "node:util";
-import { deriveSecret, EnvError, expandFileVariables, getPublicConfig, insecureUrlWarning, loadEnv, Secret, toAuthEnv, toOcrEnv } from "./env";
+import { deriveSecret, EnvError, expandFileVariables, getPublicConfig, insecureUrlWarning, loadEnv, oidcAutoRegisterWarning, Secret, toAuthEnv, toOcrEnv } from "./env";
 
 const valid = {
   FOGARR_URL: "https://fogarr.midominio.test",
@@ -311,5 +311,59 @@ describe("lectura de tickets (OCR): docs/spec/02-gastos.md, RF-GAS-22 y RF-GAS-3
   it("las claves admiten la variante _FILE de los secretos de Docker", () => {
     const expanded = expandFileVariables({ FOGARR_GEMINI_API_KEY_FILE: join(import.meta.dirname, "env.ts") });
     expect(typeof expanded["FOGARR_GEMINI_API_KEY"]).toBe("string");
+  });
+});
+
+describe("SSO por OIDC (FOGARR_OIDC_*)", () => {
+  const OIDC = { FOGARR_OIDC_ISSUER: "https://id.midominio.test/", FOGARR_OIDC_CLIENT_ID: "fogarr", FOGARR_OIDC_CLIENT_SECRET: "clave-de-cliente" };
+  const problemsOf = (extra: Record<string, string>): string => {
+    try {
+      loadEnv({ ...valid, ...extra });
+      return "";
+    } catch (error) {
+      return (error as EnvError).problems.join("\n");
+    }
+  };
+
+  it("RF-NUC-16 (configuración): las tres variables o ninguna; vacías cuentan como ausentes", () => {
+    expect(toAuthEnv(loadEnv(valid)).oidc).toBeNull();
+    expect(toAuthEnv(loadEnv({ ...valid, FOGARR_OIDC_ISSUER: "", FOGARR_OIDC_CLIENT_ID: "", FOGARR_OIDC_CLIENT_SECRET: "" })).oidc).toBeNull();
+    for (const missing of Object.keys(OIDC)) {
+      const problems = problemsOf({ ...OIDC, [missing]: "" });
+      expect(problems).toContain(`${missing}: falta`);
+      expect(problems).not.toContain("clave-de-cliente");
+    }
+    expect(problemsOf({ FOGARR_OIDC_AUTO_REGISTER: "true" })).toContain("FOGARR_OIDC_AUTO_REGISTER");
+  });
+
+  it("RF-NUC-16 (configuración): el emisor se conserva tal cual y el secreto no se serializa", () => {
+    const oidc = toAuthEnv(loadEnv({ ...valid, ...OIDC })).oidc;
+    expect(oidc).toMatchObject({ issuer: "https://id.midominio.test/", clientId: "fogarr", autoRegister: false });
+    expect(oidc?.clientSecret.reveal()).toBe("clave-de-cliente");
+    expect(JSON.stringify(oidc) + inspect(oidc, { depth: 5 })).not.toContain("clave-de-cliente");
+  });
+
+  it("RF-NUC-16 (configuración): el emisor es https, salvo en esta máquina o con FOGARR_INSECURE_COOKIES", () => {
+    expect(problemsOf({ ...OIDC, FOGARR_OIDC_ISSUER: "http://192.168.1.20:9000" })).toContain("https://");
+    expect(problemsOf({ ...OIDC, FOGARR_OIDC_ISSUER: "http://192.168.1.20:9000", FOGARR_INSECURE_COOKIES: "true" })).toBe("");
+    for (const issuer of ["http://localhost:9000", "http://127.0.0.1:9000"]) expect(problemsOf({ ...OIDC, FOGARR_OIDC_ISSUER: issuer })).toBe("");
+    for (const issuer of ["id.midominio.test", "ftp://id.test", "https://u:p@id.test", "https://id.test/?a=1", "https://id.test/#x"]) {
+      expect(problemsOf({ ...OIDC, FOGARR_OIDC_ISSUER: issuer }), issuer).toContain("FOGARR_OIDC_ISSUER");
+    }
+  });
+
+  it("RF-NUC-16 (configuración): el secreto del cliente admite _FILE, no las dos formas a la vez", () => {
+    const { FOGARR_OIDC_CLIENT_SECRET: _secret, ...rest } = OIDC;
+    const env = loadEnv({ ...valid, ...rest, FOGARR_OIDC_CLIENT_SECRET_FILE: "/run/secrets/oidc" }, () => "del-fichero\n");
+    expect(toAuthEnv(env).oidc?.clientSecret.reveal()).toBe("del-fichero");
+    expect(() => loadEnv({ ...valid, ...OIDC, FOGARR_OIDC_CLIENT_SECRET_FILE: "/run/secrets/oidc" }, () => "x")).toThrow(EnvError);
+  });
+
+  it("RF-NUC-10 (alta por SSO): FOGARR_OIDC_AUTO_REGISTER solo vale con el registro abierto, y se avisa", () => {
+    for (const policy of ["open", "invite", "closed"]) {
+      const env = loadEnv({ ...valid, ...OIDC, FOGARR_OIDC_AUTO_REGISTER: "true", FOGARR_REGISTRATION: policy });
+      expect(toAuthEnv(env).oidc?.autoRegister, policy).toBe(policy === "open");
+      expect(oidcAutoRegisterWarning(env) === null, policy).toBe(policy === "open");
+    }
   });
 });

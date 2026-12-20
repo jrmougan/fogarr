@@ -48,6 +48,8 @@ import { Route as AppHHouseholdIdListsListIdRouteImport } from './routes/_app/h/
 import { Route as AppHHouseholdIdListsArchivedRouteImport } from './routes/_app/h/$householdId/lists/archived'
 import { Route as AppHHouseholdIdMaintenanceIndexRouteImport } from './routes/_app/h/$householdId/maintenance/index'
 import { Route as AppHHouseholdIdPetsIndexRouteImport } from './routes/_app/h/$householdId/pets/index'
+import { Route as AppHHouseholdIdRemindersIndexRouteImport } from './routes/_app/h/$householdId/reminders/index'
+import { Route as AppHHouseholdIdRemindersNewRouteImport } from './routes/_app/h/$householdId/reminders/new'
 import { Route as AppHHouseholdIdSettingsIndexRouteImport } from './routes/_app/h/$householdId/settings/index'
 import { Route as AppHHouseholdIdSettingsDangerRouteImport } from './routes/_app/h/$householdId/settings/danger'
 import { Route as AppHHouseholdIdSettingsInvitesRouteImport } from './routes/_app/h/$householdId/settings/invites'
@@ -60,6 +62,7 @@ import { Route as AppHHouseholdIdExpensesExpenseIdReviewRouteImport } from './ro
 import { Route as AppHHouseholdIdExpensesRecurringIndexRouteImport } from './routes/_app/h/$householdId/expenses/recurring/index'
 import { Route as AppHHouseholdIdExpensesSettlementsIndexRouteImport } from './routes/_app/h/$householdId/expenses/settlements/index'
 import { Route as AppHHouseholdIdExpensesSettlementsSettlementIdRouteImport } from './routes/_app/h/$householdId/expenses/settlements/$settlementId'
+import { Route as AppHHouseholdIdRemindersReminderIdEditRouteImport } from './routes/_app/h/$householdId/reminders/$reminderId/edit'
 import { Route as AppHHouseholdIdExpensesRecurringSeriesIdRecreateRouteImport } from './routes/_app/h/$householdId/expenses/recurring/$seriesId/recreate'
 
 const IndexRoute = IndexRouteImport.update({
@@ -278,6 +281,18 @@ const AppHHouseholdIdPetsIndexRoute =
     path: '/',
     getParentRoute: () => AppHHouseholdIdPetsRouteRoute,
   } as any)
+const AppHHouseholdIdRemindersIndexRoute =
+  AppHHouseholdIdRemindersIndexRouteImport.update({
+    id: '/reminders/',
+    path: '/reminders/',
+    getParentRoute: () => AppHHouseholdIdRouteRoute,
+  } as any)
+const AppHHouseholdIdRemindersNewRoute =
+  AppHHouseholdIdRemindersNewRouteImport.update({
+    id: '/reminders/new',
+    path: '/reminders/new',
+    getParentRoute: () => AppHHouseholdIdRouteRoute,
+  } as any)
 const AppHHouseholdIdSettingsIndexRoute =
   AppHHouseholdIdSettingsIndexRouteImport.update({
     id: '/',
@@ -350,6 +365,12 @@ const AppHHouseholdIdExpensesSettlementsSettlementIdRoute =
     path: '/settlements/$settlementId',
     getParentRoute: () => AppHHouseholdIdExpensesRouteRoute,
   } as any)
+const AppHHouseholdIdRemindersReminderIdEditRoute =
+  AppHHouseholdIdRemindersReminderIdEditRouteImport.update({
+    id: '/reminders/$reminderId/edit',
+    path: '/reminders/$reminderId/edit',
+    getParentRoute: () => AppHHouseholdIdRouteRoute,
+  } as any)
 const AppHHouseholdIdExpensesRecurringSeriesIdRecreateRoute =
   AppHHouseholdIdExpensesRecurringSeriesIdRecreateRouteImport.update({
     id: '/recurring/$seriesId/recreate',
@@ -392,6 +413,7 @@ export interface FileRoutesByFullPath {
   '/h/$householdId/expenses/tags': typeof AppHHouseholdIdExpensesTagsRoute
   '/h/$householdId/lists/$listId': typeof AppHHouseholdIdListsListIdRoute
   '/h/$householdId/lists/archived': typeof AppHHouseholdIdListsArchivedRoute
+  '/h/$householdId/reminders/new': typeof AppHHouseholdIdRemindersNewRoute
   '/h/$householdId/settings/danger': typeof AppHHouseholdIdSettingsDangerRoute
   '/h/$householdId/settings/invites': typeof AppHHouseholdIdSettingsInvitesRoute
   '/h/$householdId/settings/members': typeof AppHHouseholdIdSettingsMembersRoute
@@ -400,11 +422,13 @@ export interface FileRoutesByFullPath {
   '/h/$householdId/lists/': typeof AppHHouseholdIdListsIndexRoute
   '/h/$householdId/maintenance/': typeof AppHHouseholdIdMaintenanceIndexRoute
   '/h/$householdId/pets/': typeof AppHHouseholdIdPetsIndexRoute
+  '/h/$householdId/reminders/': typeof AppHHouseholdIdRemindersIndexRoute
   '/h/$householdId/settings/': typeof AppHHouseholdIdSettingsIndexRoute
   '/h/$householdId/vehicles/': typeof AppHHouseholdIdVehiclesIndexRoute
   '/h/$householdId/expenses/$expenseId/edit': typeof AppHHouseholdIdExpensesExpenseIdEditRoute
   '/h/$householdId/expenses/$expenseId/review': typeof AppHHouseholdIdExpensesExpenseIdReviewRoute
   '/h/$householdId/expenses/settlements/$settlementId': typeof AppHHouseholdIdExpensesSettlementsSettlementIdRoute
+  '/h/$householdId/reminders/$reminderId/edit': typeof AppHHouseholdIdRemindersReminderIdEditRoute
   '/h/$householdId/expenses/$expenseId/': typeof AppHHouseholdIdExpensesExpenseIdIndexRoute
   '/h/$householdId/expenses/recurring/': typeof AppHHouseholdIdExpensesRecurringIndexRoute
   '/h/$householdId/expenses/settlements/': typeof AppHHouseholdIdExpensesSettlementsIndexRoute
@@ -437,6 +461,7 @@ export interface FileRoutesByTo {
   '/h/$householdId/expenses/tags': typeof AppHHouseholdIdExpensesTagsRoute
   '/h/$householdId/lists/$listId': typeof AppHHouseholdIdListsListIdRoute
   '/h/$householdId/lists/archived': typeof AppHHouseholdIdListsArchivedRoute
+  '/h/$householdId/reminders/new': typeof AppHHouseholdIdRemindersNewRoute
   '/h/$householdId/settings/danger': typeof AppHHouseholdIdSettingsDangerRoute
   '/h/$householdId/settings/invites': typeof AppHHouseholdIdSettingsInvitesRoute
   '/h/$householdId/settings/members': typeof AppHHouseholdIdSettingsMembersRoute
@@ -445,11 +470,13 @@ export interface FileRoutesByTo {
   '/h/$householdId/lists': typeof AppHHouseholdIdListsIndexRoute
   '/h/$householdId/maintenance': typeof AppHHouseholdIdMaintenanceIndexRoute
   '/h/$householdId/pets': typeof AppHHouseholdIdPetsIndexRoute
+  '/h/$householdId/reminders': typeof AppHHouseholdIdRemindersIndexRoute
   '/h/$householdId/settings': typeof AppHHouseholdIdSettingsIndexRoute
   '/h/$householdId/vehicles': typeof AppHHouseholdIdVehiclesIndexRoute
   '/h/$householdId/expenses/$expenseId/edit': typeof AppHHouseholdIdExpensesExpenseIdEditRoute
   '/h/$householdId/expenses/$expenseId/review': typeof AppHHouseholdIdExpensesExpenseIdReviewRoute
   '/h/$householdId/expenses/settlements/$settlementId': typeof AppHHouseholdIdExpensesSettlementsSettlementIdRoute
+  '/h/$householdId/reminders/$reminderId/edit': typeof AppHHouseholdIdRemindersReminderIdEditRoute
   '/h/$householdId/expenses/$expenseId': typeof AppHHouseholdIdExpensesExpenseIdIndexRoute
   '/h/$householdId/expenses/recurring': typeof AppHHouseholdIdExpensesRecurringIndexRoute
   '/h/$householdId/expenses/settlements': typeof AppHHouseholdIdExpensesSettlementsIndexRoute
@@ -492,6 +519,7 @@ export interface FileRoutesById {
   '/_app/h/$householdId/expenses/tags': typeof AppHHouseholdIdExpensesTagsRoute
   '/_app/h/$householdId/lists/$listId': typeof AppHHouseholdIdListsListIdRoute
   '/_app/h/$householdId/lists/archived': typeof AppHHouseholdIdListsArchivedRoute
+  '/_app/h/$householdId/reminders/new': typeof AppHHouseholdIdRemindersNewRoute
   '/_app/h/$householdId/settings/danger': typeof AppHHouseholdIdSettingsDangerRoute
   '/_app/h/$householdId/settings/invites': typeof AppHHouseholdIdSettingsInvitesRoute
   '/_app/h/$householdId/settings/members': typeof AppHHouseholdIdSettingsMembersRoute
@@ -500,11 +528,13 @@ export interface FileRoutesById {
   '/_app/h/$householdId/lists/': typeof AppHHouseholdIdListsIndexRoute
   '/_app/h/$householdId/maintenance/': typeof AppHHouseholdIdMaintenanceIndexRoute
   '/_app/h/$householdId/pets/': typeof AppHHouseholdIdPetsIndexRoute
+  '/_app/h/$householdId/reminders/': typeof AppHHouseholdIdRemindersIndexRoute
   '/_app/h/$householdId/settings/': typeof AppHHouseholdIdSettingsIndexRoute
   '/_app/h/$householdId/vehicles/': typeof AppHHouseholdIdVehiclesIndexRoute
   '/_app/h/$householdId/expenses/$expenseId/edit': typeof AppHHouseholdIdExpensesExpenseIdEditRoute
   '/_app/h/$householdId/expenses/$expenseId/review': typeof AppHHouseholdIdExpensesExpenseIdReviewRoute
   '/_app/h/$householdId/expenses/settlements/$settlementId': typeof AppHHouseholdIdExpensesSettlementsSettlementIdRoute
+  '/_app/h/$householdId/reminders/$reminderId/edit': typeof AppHHouseholdIdRemindersReminderIdEditRoute
   '/_app/h/$householdId/expenses/$expenseId/': typeof AppHHouseholdIdExpensesExpenseIdIndexRoute
   '/_app/h/$householdId/expenses/recurring/': typeof AppHHouseholdIdExpensesRecurringIndexRoute
   '/_app/h/$householdId/expenses/settlements/': typeof AppHHouseholdIdExpensesSettlementsIndexRoute
@@ -547,6 +577,7 @@ export interface FileRouteTypes {
     | '/h/$householdId/expenses/tags'
     | '/h/$householdId/lists/$listId'
     | '/h/$householdId/lists/archived'
+    | '/h/$householdId/reminders/new'
     | '/h/$householdId/settings/danger'
     | '/h/$householdId/settings/invites'
     | '/h/$householdId/settings/members'
@@ -555,11 +586,13 @@ export interface FileRouteTypes {
     | '/h/$householdId/lists/'
     | '/h/$householdId/maintenance/'
     | '/h/$householdId/pets/'
+    | '/h/$householdId/reminders/'
     | '/h/$householdId/settings/'
     | '/h/$householdId/vehicles/'
     | '/h/$householdId/expenses/$expenseId/edit'
     | '/h/$householdId/expenses/$expenseId/review'
     | '/h/$householdId/expenses/settlements/$settlementId'
+    | '/h/$householdId/reminders/$reminderId/edit'
     | '/h/$householdId/expenses/$expenseId/'
     | '/h/$householdId/expenses/recurring/'
     | '/h/$householdId/expenses/settlements/'
@@ -592,6 +625,7 @@ export interface FileRouteTypes {
     | '/h/$householdId/expenses/tags'
     | '/h/$householdId/lists/$listId'
     | '/h/$householdId/lists/archived'
+    | '/h/$householdId/reminders/new'
     | '/h/$householdId/settings/danger'
     | '/h/$householdId/settings/invites'
     | '/h/$householdId/settings/members'
@@ -600,11 +634,13 @@ export interface FileRouteTypes {
     | '/h/$householdId/lists'
     | '/h/$householdId/maintenance'
     | '/h/$householdId/pets'
+    | '/h/$householdId/reminders'
     | '/h/$householdId/settings'
     | '/h/$householdId/vehicles'
     | '/h/$householdId/expenses/$expenseId/edit'
     | '/h/$householdId/expenses/$expenseId/review'
     | '/h/$householdId/expenses/settlements/$settlementId'
+    | '/h/$householdId/reminders/$reminderId/edit'
     | '/h/$householdId/expenses/$expenseId'
     | '/h/$householdId/expenses/recurring'
     | '/h/$householdId/expenses/settlements'
@@ -646,6 +682,7 @@ export interface FileRouteTypes {
     | '/_app/h/$householdId/expenses/tags'
     | '/_app/h/$householdId/lists/$listId'
     | '/_app/h/$householdId/lists/archived'
+    | '/_app/h/$householdId/reminders/new'
     | '/_app/h/$householdId/settings/danger'
     | '/_app/h/$householdId/settings/invites'
     | '/_app/h/$householdId/settings/members'
@@ -654,11 +691,13 @@ export interface FileRouteTypes {
     | '/_app/h/$householdId/lists/'
     | '/_app/h/$householdId/maintenance/'
     | '/_app/h/$householdId/pets/'
+    | '/_app/h/$householdId/reminders/'
     | '/_app/h/$householdId/settings/'
     | '/_app/h/$householdId/vehicles/'
     | '/_app/h/$householdId/expenses/$expenseId/edit'
     | '/_app/h/$householdId/expenses/$expenseId/review'
     | '/_app/h/$householdId/expenses/settlements/$settlementId'
+    | '/_app/h/$householdId/reminders/$reminderId/edit'
     | '/_app/h/$householdId/expenses/$expenseId/'
     | '/_app/h/$householdId/expenses/recurring/'
     | '/_app/h/$householdId/expenses/settlements/'
@@ -950,6 +989,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppHHouseholdIdPetsIndexRouteImport
       parentRoute: typeof AppHHouseholdIdPetsRouteRoute
     }
+    '/_app/h/$householdId/reminders/': {
+      id: '/_app/h/$householdId/reminders/'
+      path: '/reminders'
+      fullPath: '/h/$householdId/reminders/'
+      preLoaderRoute: typeof AppHHouseholdIdRemindersIndexRouteImport
+      parentRoute: typeof AppHHouseholdIdRouteRoute
+    }
+    '/_app/h/$householdId/reminders/new': {
+      id: '/_app/h/$householdId/reminders/new'
+      path: '/reminders/new'
+      fullPath: '/h/$householdId/reminders/new'
+      preLoaderRoute: typeof AppHHouseholdIdRemindersNewRouteImport
+      parentRoute: typeof AppHHouseholdIdRouteRoute
+    }
     '/_app/h/$householdId/settings/': {
       id: '/_app/h/$householdId/settings/'
       path: '/'
@@ -1033,6 +1086,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/h/$householdId/expenses/settlements/$settlementId'
       preLoaderRoute: typeof AppHHouseholdIdExpensesSettlementsSettlementIdRouteImport
       parentRoute: typeof AppHHouseholdIdExpensesRouteRoute
+    }
+    '/_app/h/$householdId/reminders/$reminderId/edit': {
+      id: '/_app/h/$householdId/reminders/$reminderId/edit'
+      path: '/reminders/$reminderId/edit'
+      fullPath: '/h/$householdId/reminders/$reminderId/edit'
+      preLoaderRoute: typeof AppHHouseholdIdRemindersReminderIdEditRouteImport
+      parentRoute: typeof AppHHouseholdIdRouteRoute
     }
     '/_app/h/$householdId/expenses/recurring/$seriesId/recreate': {
       id: '/_app/h/$householdId/expenses/recurring/$seriesId/recreate'
@@ -1208,6 +1268,9 @@ interface AppHHouseholdIdRouteRouteChildren {
   AppHHouseholdIdVehiclesRouteRoute: typeof AppHHouseholdIdVehiclesRouteRouteWithChildren
   AppHHouseholdIdNotificationsRoute: typeof AppHHouseholdIdNotificationsRoute
   AppHHouseholdIdIndexRoute: typeof AppHHouseholdIdIndexRoute
+  AppHHouseholdIdRemindersNewRoute: typeof AppHHouseholdIdRemindersNewRoute
+  AppHHouseholdIdRemindersIndexRoute: typeof AppHHouseholdIdRemindersIndexRoute
+  AppHHouseholdIdRemindersReminderIdEditRoute: typeof AppHHouseholdIdRemindersReminderIdEditRoute
 }
 
 const AppHHouseholdIdRouteRouteChildren: AppHHouseholdIdRouteRouteChildren = {
@@ -1223,6 +1286,10 @@ const AppHHouseholdIdRouteRouteChildren: AppHHouseholdIdRouteRouteChildren = {
     AppHHouseholdIdVehiclesRouteRouteWithChildren,
   AppHHouseholdIdNotificationsRoute: AppHHouseholdIdNotificationsRoute,
   AppHHouseholdIdIndexRoute: AppHHouseholdIdIndexRoute,
+  AppHHouseholdIdRemindersNewRoute: AppHHouseholdIdRemindersNewRoute,
+  AppHHouseholdIdRemindersIndexRoute: AppHHouseholdIdRemindersIndexRoute,
+  AppHHouseholdIdRemindersReminderIdEditRoute:
+    AppHHouseholdIdRemindersReminderIdEditRoute,
 }
 
 const AppHHouseholdIdRouteRouteWithChildren =

@@ -15,6 +15,7 @@ export interface ExpenseSearchFilters {
   from: string | undefined;
   to: string | undefined;
   hasReceipt: boolean;
+  originModule: string | undefined;
 }
 
 /** Convierte el filtro de la pantalla en los parámetros del listado. */
@@ -27,6 +28,7 @@ export function expenseFiltersFromSearch(search: ExpenseSearch): ExpenseSearchFi
     from: search.from,
     to: search.to,
     hasReceipt: search.receipt === "yes",
+    originModule: search.origin,
   };
 }
 

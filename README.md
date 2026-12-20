@@ -116,6 +116,41 @@ La orden no pide ni muestra ninguna contraseña: imprime el enlace
 (`…/reset-password#token=…`), con el que se fija una nueva en la web. Al usarlo se cierran
 todas las sesiones de esa cuenta; un enlace nuevo anula los anteriores.
 
+**Verificación en dos pasos.** Cada persona puede activarla en «Cuenta → Seguridad» con una
+aplicación de autenticación (TOTP). Al activarla recibe diez códigos de recuperación de un
+solo uso. Quien pierda el móvil y los códigos necesita que se la quites en el servidor
+(cierra todas sus sesiones; la contraseña no cambia):
+
+```bash
+docker compose exec app fogarr user disable-2fa ana@ejemplo.org
+```
+
+Si cambias `FOGARR_SECRET`, los segundos factores ya activados dejan de funcionar y hay que
+quitarlos con esa misma orden.
+
+**Entrar con un proveedor externo (SSO, opcional).** fogarr admite un proveedor OpenID
+Connect, como Authelia, Authentik o Keycloak. Crea en él un cliente confidencial con el flujo
+de código de autorización, los ámbitos `openid email profile` y esta URL de retorno:
+
+```
+https://casa.ejemplo.org/api/auth/callback/oidc
+```
+
+y define en `.env`:
+
+```bash
+FOGARR_OIDC_ISSUER=https://auth.ejemplo.org    # idéntico al `issuer` que publica el proveedor
+FOGARR_OIDC_CLIENT_ID=fogarr
+FOGARR_OIDC_CLIENT_SECRET=…                    # o FOGARR_OIDC_CLIENT_SECRET_FILE
+```
+
+Aparece «Entrar con SSO» junto al acceso con contraseña, que sigue funcionando aunque el
+proveedor no responda. Quien ya tiene cuenta entra una vez con su contraseña y la vincula en
+«Cuenta → Seguridad» (el correo debe ser el mismo y estar verificado en el proveedor). Quien
+no la tiene es rechazado, salvo con `FOGARR_OIDC_AUTO_REGISTER=true` **y**
+`FOGARR_REGISTRATION=open`, que crean la cuenta en el primer acceso. Solo se ha probado con un
+proveedor simulado, todavía con ninguno real.
+
 **Copias de seguridad**: todo el estado está en la base de datos (volumen `fogarr_db`) y
 en los adjuntos (volumen `fogarr_data`).
 

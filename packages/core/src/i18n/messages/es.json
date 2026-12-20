@@ -10,7 +10,8 @@
       "modules": "Módulos",
       "settings": "Ajustes",
       "moreTitle": "Más secciones",
-      "close": "Cerrar"
+      "close": "Cerrar",
+      "reminders": "Recordatorios"
     },
     "server": {
       "title": "Servidor",
@@ -106,6 +107,7 @@
       "reminderCreate": "Crear recordatorios",
       "reminderComplete": "Completar recordatorios",
       "reminderUpdate": "Editar recordatorios",
+      "reminderDelete": "Borrar recordatorios",
       "activityRead": "Ver la actividad",
       "calendarRead": "Ver el calendario",
       "notificationRead": "Ver mis notificaciones"
@@ -217,7 +219,21 @@
       "registrationClosed": "Esta instalación no admite cuentas nuevas. Si ya tienes una, inicia sesión",
       "registrationInviteOnly": "Para crear una cuenta en esta instalación hace falta un enlace de invitación",
       "forgotPassword": "¿Has olvidado la contraseña?",
-      "language": "Idioma"
+      "language": "Idioma",
+      "secondFactorTitle": "Verificación en dos pasos",
+      "secondFactorIntro": "Escribe el código de 6 cifras de tu aplicación de autenticación",
+      "secondFactorRecoveryIntro": "Escribe uno de los códigos de recuperación que guardaste al activar la verificación. Cada uno sirve una sola vez",
+      "secondFactorCode": "Código",
+      "recoveryCode": "Código de recuperación",
+      "verify": "Comprobar",
+      "verifying": "Comprobando…",
+      "useRecoveryCode": "Usar un código de recuperación",
+      "useAuthenticator": "Usar la aplicación de autenticación",
+      "startOver": "Volver a empezar",
+      "invalidCode": "El código no es correcto o ya se ha usado. Espera al siguiente y vuelve a probar",
+      "invalidRecoveryCode": "El código de recuperación no es correcto o ya se ha usado",
+      "secondFactorExpired": "La comprobación ha caducado o ha agotado sus intentos. Vuelve a entrar",
+      "secondFactorRetry": "No hemos podido comprobar el código. Vuelve a probar con el mismo"
     },
     "setup": {
       "title": "Instalación de fogarr",
@@ -462,8 +478,18 @@
         "title": "Nuevo miembro",
         "body": "{name} se ha unido al hogar"
       },
+      "reminderDue": {
+        "title": "{title}",
+        "date": "Vence el {due, date, long}",
+        "dateTime": "Vence el {due, date, long} a las {due, time, short}",
+        "todayDate": "Es hoy, {due, date, long}",
+        "todayDateTime": "Es hoy, {due, date, long}, a las {due, time, short}",
+        "overdueDate": "Sigue pendiente: venció el {due, date, long}",
+        "overdueDateTime": "Sigue pendiente: venció el {due, date, long} a las {due, time, short}"
+      },
       "push": {
         "coreTitle": "Hogar",
+        "reminderTitle": "Recordatorio",
         "genericBody": "Tienes un aviso nuevo",
         "testTitle": "fogarr",
         "testBody": "Aviso de prueba: las notificaciones de este dispositivo funcionan"
@@ -498,8 +524,8 @@
         "disabled": "Se desactivó el módulo {module}"
       },
       "reminder": {
-        "completed": "Se completó un recordatorio",
-        "skipped": "Se omitió un recordatorio"
+        "completed": "Se completó el recordatorio «{title}»",
+        "skipped": "Se omitió el recordatorio «{title}»"
       },
       "export": {
         "requested": "Se solicitó una exportación del hogar"
@@ -549,8 +575,195 @@
       "light": "Claro",
       "dark": "Oscuro"
     },
+    "costs": {
+      "amount": "Importe ({currency})",
+      "date": "Fecha",
+      "paidBy": "¿Quién pagó?",
+      "formerPayer": "{name} (ya no está en el hogar)",
+      "addToExpenses": "Añadir a Gastos",
+      "addToExpensesHint": "Crea un gasto con este importe y el reparto del hogar. Con importe 0 no se crea",
+      "settling": "El hogar está saldando cuentas: el coste se guarda, pero no irá a Gastos",
+      "settledWarning": "El gasto de este coste ya se ha liquidado. Si cambias el importe, la fecha o quién pagó, cambiará un saldo que ya estaba saldado",
+      "locked": {
+        "SETTLING": "El hogar está saldando cuentas: no se pueden cambiar el importe, la fecha ni quién pagó, porque este coste ya tiene un gasto. El resto sí se puede guardar",
+        "FORBIDDEN": "No tienes permiso para cambiar el gasto de este coste. Pide el cambio a quien lo añadió o a quien administra el hogar. El resto sí se puede guardar"
+      },
+      "seeExpense": "Ver gasto",
+      "adjustSplit": "Ajustar reparto",
+      "detached": "Su gasto se borró en Gastos",
+      "toExpenses": "Pasar a Gastos",
+      "linked": "Añadido a Gastos",
+      "notLinked": "No se ha podido añadir a Gastos",
+      "reason": {
+        "POLICY": "El hogar no admite gastos en su estado actual",
+        "FORBIDDEN": "No tienes permiso para crear o cambiar ese gasto",
+        "INACTIVE": "Gastos está desactivado en este hogar",
+        "INVALID": "Revisa el importe, la fecha, quién pagó y el reparto del gasto",
+        "unknown": "Inténtalo de nuevo más tarde"
+      },
+      "problem": {
+        "INVALID_AMOUNT": "Escribe un importe de 0 o más, con dos decimales como máximo",
+        "ZERO_LINKED": "Este coste ya tiene un gasto y no puede ser de 0. Borra antes su gasto en Gastos",
+        "INVALID_DATE": "Elige una fecha",
+        "FUTURE_DATE": "Un gasto no puede tener una fecha futura",
+        "INVALID_PAYER": "Elige quién pagó",
+        "FORMER_PAYER": "Para añadirlo a Gastos, elige a alguien que siga en el hogar"
+      }
+    },
     "widget": {
-      "activity": "Actividad reciente"
+      "activity": "Actividad reciente",
+      "upcoming": "Próximamente"
+    },
+    "reminders": {
+      "title": "Recordatorios",
+      "new": "Nuevo recordatorio",
+      "loadMore": "Ver más",
+      "loadError": "No se han podido cargar los recordatorios",
+      "archived": "Los recordatorios están en pausa: con el hogar archivado no se muestran ni avisan. Si se reactiva, vuelven a aparecer.",
+      "view": {
+        "label": "Qué recordatorios ver",
+        "pending": "Pendientes",
+        "history": "Historial"
+      },
+      "filter": {
+        "label": "De quién",
+        "all": "Todos",
+        "mine": "Asignados a mí"
+      },
+      "group": {
+        "overdue": "Vencidos",
+        "today": "Hoy",
+        "week": "Próximos 7 días",
+        "later": "Más adelante"
+      },
+      "empty": {
+        "pending": "No hay recordatorios pendientes",
+        "pendingHint": "Crea uno para lo que no queréis olvidar: una revisión, una renovación, una tarea que se repite.",
+        "mine": "No tienes recordatorios asignados",
+        "history": "Todavía no se ha hecho ni omitido ningún recordatorio"
+      },
+      "overdue": "Vencido",
+      "assignedTo": "Asignado a {names}",
+      "everyone": "De todos",
+      "formerMember": "Alguien que ya no está",
+      "snoozedUntil": "Pospuesto hasta: {date}",
+      "closed": {
+        "done": "Hecho: {date}",
+        "doneBy": "Hecho por {name}: {date}",
+        "skipped": "Omitido: {date}",
+        "skippedBy": "Omitido por {name}: {date}"
+      },
+      "rule": {
+        "DAY": "{every, plural, =1 {Cada día} other {Cada # días}}",
+        "WEEK": "{every, plural, =1 {Cada semana} other {Cada # semanas}}",
+        "MONTH": "{every, plural, =1 {Cada mes} other {Cada # meses}}",
+        "YEAR": "{every, plural, =1 {Cada año} other {Cada # años}}",
+        "unknown": "Se repite",
+        "fromCompletion": "desde que se hace",
+        "until": "hasta el {date}"
+      },
+      "action": {
+        "done": "Hecho",
+        "doneOf": "Hecho: {title}",
+        "doneOther": "Hecho otro día…",
+        "doneOtherOf": "Hecho otro día: {title}",
+        "skip": "Omitir",
+        "skipOf": "Omitir: {title}",
+        "snooze": "Posponer",
+        "snoozeOf": "Posponer: {title}",
+        "snoozeTomorrow": "Mañana",
+        "snoozeTomorrowOf": "Posponer a mañana: {title}",
+        "edit": "Editar",
+        "editOf": "Editar: {title}",
+        "remove": "Borrar",
+        "removeOf": "Borrar: {title}",
+        "more": "Más acciones",
+        "moreOf": "Más acciones: {title}"
+      },
+      "result": {
+        "done": "«{title}» hecho",
+        "doneNext": "«{title}» hecho. El siguiente: {date}",
+        "doneLast": "«{title}» hecho. La serie ha terminado",
+        "skipped": "«{title}» omitido",
+        "skippedNext": "«{title}» omitido. El siguiente: {date}",
+        "skippedLast": "«{title}» omitido. La serie ha terminado",
+        "snoozed": "«{title}»: no habrá avisos hasta: {date}",
+        "removed": "«{title}» borrado"
+      },
+      "dialog": {
+        "doneTitle": "¿Qué día se hizo «{title}»?",
+        "doneDate": "Día en que se hizo",
+        "skipTitle": "¿Omitir «{title}»?",
+        "skipBody": "No se repite: pasará al historial como omitido y dejará de avisar.",
+        "snoozeTitle": "Posponer «{title}»",
+        "snoozeBody": "No cambia la fecha del recordatorio: solo se aplazan los avisos hasta las 9:00 del día elegido.",
+        "snoozeUntil": "Posponer hasta",
+        "snoozeDate": "Día",
+        "in1": "Mañana ({date})",
+        "in3": "En 3 días ({date})",
+        "in7": "En una semana ({date})",
+        "custom": "Elegir otro día",
+        "removeTitle": "¿Borrar «{title}»?",
+        "removeBody": "No se puede deshacer.",
+        "removeSeries": "Se repite: al borrarlo termina la serie y no se crearán más. Para saltarte solo esta vez, usa «Omitir»."
+      },
+      "form": {
+        "newTitle": "Nuevo recordatorio",
+        "editTitle": "Editar recordatorio",
+        "title": "Título",
+        "allDay": "Todo el día",
+        "date": "Fecha",
+        "time": "Hora",
+        "timeHint": "Hora del hogar ({zone})",
+        "repeat": "Repetición",
+        "repeatNone": "No se repite",
+        "repeatDAY": "Por días",
+        "repeatWEEK": "Por semanas",
+        "repeatMONTH": "Por meses",
+        "repeatYEAR": "Por años",
+        "everyDAY": "Cada cuántos días",
+        "everyWEEK": "Cada cuántas semanas",
+        "everyMONTH": "Cada cuántos meses",
+        "everyYEAR": "Cada cuántos años",
+        "anchor": "Contar desde",
+        "anchorDUE": "La fecha prevista",
+        "anchorCOMPLETION": "El día en que se hace",
+        "anchorDUEHint": "Siempre en las mismas fechas, aunque se haga antes o después.",
+        "anchorCOMPLETIONHint": "El siguiente se calcula desde el día en que lo marcas como hecho.",
+        "until": "Repetir hasta (opcional)",
+        "leads": "Avisos",
+        "leadsHint": "Además, siempre se avisa al vencer. Máximo: {max}.",
+        "leadAtDue": "Al vencer",
+        "leadMonth": "1 mes antes",
+        "leadWeeks": "{count, plural, =1 {1 semana antes} other {# semanas antes}}",
+        "leadDays": "{count, plural, =1 {1 día antes} other {# días antes}}",
+        "leadHours": "{count, plural, =1 {1 hora antes} other {# horas antes}}",
+        "leadMinutes": "{count, plural, =1 {1 minuto antes} other {# minutos antes}}",
+        "assignees": "Asignado a",
+        "assigneesHint": "Si no eliges a nadie, es de todos.",
+        "noAccount": "Sin cuenta: no recibirá avisos",
+        "notActive": "Ya no está en el hogar",
+        "membersError": "No se han podido cargar los miembros",
+        "notes": "Notas",
+        "create": "Crear recordatorio",
+        "save": "Guardar cambios",
+        "notFound": "Este recordatorio ya no existe",
+        "notManual": "Este recordatorio se gestiona desde su módulo: cámbialo allí.",
+        "notEditable": "Este recordatorio no se puede editar: ya está cerrado o no tienes permiso.",
+        "back": "Volver a los recordatorios",
+        "error": {
+          "title": "Escribe un título",
+          "date": "Elige una fecha",
+          "time": "Elige una hora",
+          "every": "La repetición tiene que ser un número entero de 1 a {max}",
+          "until": "La fecha final no puede ser anterior a la del recordatorio",
+          "leads": "Elige como mucho {max} avisos"
+        }
+      },
+      "upcoming": {
+        "empty": "Nada vencido ni en los próximos 14 días",
+        "open": "Ver todos los recordatorios"
+      }
     },
     "dashboard": {
       "widgetError": "No se ha podido cargar",
@@ -593,6 +806,73 @@
       "photoDenied": "No hay permiso para usar la cámara o las fotos. Puedes darlo en los ajustes del sistema",
       "photoFailed": "No se ha podido preparar la foto",
       "queued": "La foto se enviará en cuanto haya conexión"
+    },
+    "twoFactor": {
+      "title": "Verificación en dos pasos",
+      "intro": "Además de la contraseña, al entrar se pide un código de una aplicación de autenticación de tu móvil. Así, quien averigüe tu contraseña no puede entrar",
+      "statusOn": "Activada",
+      "statusOff": "Desactivada",
+      "devicesNote": "Solo protege la entrada por la web con contraseña o con SSO. Los dispositivos ya vinculados y las claves de API siguen funcionando sin código",
+      "reviewDevices": "Revisar mis dispositivos",
+      "reviewApiKeys": "Revisar mis claves de API",
+      "noPassword": "Tu cuenta no tiene contraseña: entras solo con SSO. Para activar la verificación en dos pasos hace falta una. Pide a quien administra el servidor un enlace para fijarla",
+      "codesLeft": "{count, plural, =0 {No te quedan códigos de recuperación} one {Te queda # código de recuperación} other {Te quedan # códigos de recuperación}}",
+      "codesLow": "Genera otros antes de quedarte sin ellos: si pierdes el móvil, son la única forma de entrar",
+      "activate": "Activar",
+      "password": "Tu contraseña",
+      "passwordStep": "Para empezar, confirma que eres tú",
+      "continue": "Continuar",
+      "working": "Un momento…",
+      "scanStep": "Escanea este código con tu aplicación de autenticación. Todavía no está activada: falta el último paso",
+      "qrAlt": "Código QR para la aplicación de autenticación",
+      "secret": "Si no puedes escanearlo, teclea esta clave en la aplicación",
+      "code": "Código de 6 cifras",
+      "codeHint": "El que muestra ahora la aplicación de autenticación",
+      "confirm": "Activar la verificación",
+      "enabled": "Verificación en dos pasos activada. {count, plural, =0 {No había más sesiones abiertas} one {Se ha cerrado # sesión en otro navegador} other {Se han cerrado # sesiones en otros navegadores}}",
+      "codesTitle": "Guarda tus códigos de recuperación",
+      "codesOnce": "Es la única vez que se muestran. Si pierdes el móvil, cada uno te deja entrar una vez. Guárdalos fuera del móvil: en un gestor de contraseñas o impresos",
+      "copyCodes": "Copiar los códigos",
+      "codesCopied": "Códigos copiados",
+      "copyFailed": "No se han podido copiar. Selecciónalos a mano o descárgalos",
+      "downloadCodes": "Descargar",
+      "fileName": "fogarr-codigos-de-recuperacion.txt",
+      "codesSaved": "Los he guardado en un lugar seguro",
+      "done": "Terminar",
+      "regenerate": "Generar códigos nuevos",
+      "regenerateIntro": "Los códigos de recuperación que tienes ahora dejarán de servir",
+      "regenerated": "Códigos nuevos generados. Los anteriores ya no sirven",
+      "disable": "Desactivar",
+      "disableIntro": "Para entrar volverá a bastar la contraseña. Los códigos de recuperación dejarán de servir",
+      "disableConfirm": "Desactivar la verificación",
+      "disabled": "Verificación en dos pasos desactivada",
+      "proofCode": "Código de verificación",
+      "proofCodeHint": "El de la aplicación de autenticación o uno de recuperación"
+    },
+    "sso": {
+      "signIn": "Entrar con SSO",
+      "leaving": "Un momento…",
+      "title": "Inicio de sesión con SSO",
+      "linked": "Tu cuenta está vinculada: puedes entrar con «Entrar con SSO»",
+      "notLinked": "Vincula tu cuenta con el proveedor de esta instalación para entrar sin escribir la contraseña de fogarr",
+      "link": "Vincular con SSO",
+      "unlink": "Desvincular el SSO",
+      "unlinkIntro": "Para entrar tendrás que usar tu contraseña de fogarr",
+      "unlinkConfirm": "Desvincular mi cuenta",
+      "unlinked": "Cuenta desvinculada",
+      "noPassword": "Tu cuenta no tiene contraseña: si la desvincularas, no podrías entrar. Pide a quien administra el servidor un enlace para fijar una",
+      "errors": {
+        "not_allowed": "No hay ninguna cuenta de fogarr para ti. Pide a quien administra el servidor una invitación o que te dé de alta",
+        "not_linked": "Ya hay una cuenta con tu correo, pero no está vinculada. Entra con tu contraseña y vincúlala en Mi cuenta → Seguridad",
+        "email_unverified": "El proveedor no confirma que el correo sea tuyo. Verifícalo allí y vuelve a probar",
+        "email_mismatch": "El correo de la cuenta del proveedor no es el de tu cuenta de fogarr",
+        "already_linked": "Esa cuenta del proveedor ya está vinculada a otra persona de fogarr",
+        "cancelled": "Has cancelado el acceso con SSO",
+        "expired": "El acceso con SSO ha caducado. Vuelve a probar",
+        "unavailable": "El proveedor de SSO no responde. Prueba más tarde",
+        "rate_limited": "Demasiados intentos con SSO. Espera unos minutos y vuelve a probar",
+        "failed": "No se ha podido completar el acceso con SSO. Vuelve a probar y, si sigue fallando, avisa a quien administra el servidor"
+      }
     }
   },
   "common": {
@@ -637,6 +917,21 @@
     "RESET_LINK_INVALID": "El enlace no es válido o ha caducado. Pide uno nuevo a quien administra el servidor",
     "PAIRING_CODE_INVALID": "El código no es válido o ha caducado. Genera otro",
     "API_KEY_LIMIT": "Has alcanzado el máximo de claves de API. Revoca alguna para crear otra",
+    "COST_PROVIDER_INACTIVE": "Gastos no está activo en este hogar",
+    "COST_LOCKED_SETTLING": "No se ha guardado: el hogar está saldando cuentas y el gasto de este coste no se puede cambiar. Vuelve a intentarlo cuando el hogar esté activo, o deja el importe, la fecha y quién pagó como estaban",
+    "COST_LOCKED_ARCHIVED": "No se ha guardado: el hogar está archivado y el gasto de este coste no se puede cambiar. Reactiva antes el hogar",
+    "COST_LOCKED_FORBIDDEN": "No se ha guardado: no tienes permiso para cambiar el gasto de este coste. Pide el cambio a quien lo añadió o a quien administra el hogar, o deja el importe, la fecha y quién pagó como estaban",
+    "COST_LOCKED_SPLIT": "No se ha guardado: el reparto del gasto de este coste no se puede recalcular. Ajusta antes el reparto en Gastos",
+    "COST_LOCKED_ZERO": "No se ha guardado: un coste con gasto no puede ser de 0. Borra antes su gasto en Gastos",
+    "PASSWORD_NOT_SET": "Tu cuenta no tiene contraseña. Pide a quien administra el servidor un enlace para fijar una",
+    "TWO_FACTOR_ALREADY_ENABLED": "La verificación en dos pasos ya está activa",
+    "TWO_FACTOR_NOT_STARTED": "La activación ha caducado. Empieza de nuevo",
+    "TWO_FACTOR_NOT_ENABLED": "La verificación en dos pasos no está activa",
+    "TWO_FACTOR_CODE_INVALID": "El código no es correcto o ya se ha usado",
+    "SSO_NOT_LINKED": "Tu cuenta no está vinculada",
+    "SSO_UNAVAILABLE": "El proveedor de inicio de sesión no responde. Entra con tu contraseña o prueba más tarde",
+    "REMINDER_NOT_PENDING": "Este recordatorio ya está hecho u omitido",
+    "REMINDER_NOT_MANUAL": "Este recordatorio se cambia desde su módulo",
     "unknown": "Ha ocurrido un error inesperado"
   }
 }
