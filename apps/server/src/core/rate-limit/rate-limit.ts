@@ -83,6 +83,12 @@ export const HOUSEHOLD_EXPORT_RULE: RateLimitRule = { limit: 5, windowMs: 60 * 6
 export const BEARER_FAILURE_RULE: RateLimitRule = { limit: 20, windowMs: 5 * 60_000 };
 
 /**
+ * Peticiones con una clave de API válida, en `/api/v1` y en `/api/mcp` juntas: 120 por minuto
+ * y CLAVE (docs/spec/01-nucleo.md, RF-NUC-148).
+ */
+export const API_KEY_REQUEST_RULE: RateLimitRule = { limit: 120, windowMs: 60_000 };
+
+/**
  * Clave de cliente a partir de su IP. IPv6 se agrupa por /64 (un mismo cliente dispone de
  * todo el prefijo) y una IPv4 incrustada en IPv6 cuenta como esa IPv4. Sin IP conocida
  * (pruebas en memoria) todos comparten la clave `unknown`: falla hacia el lado estricto.

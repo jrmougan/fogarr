@@ -1,6 +1,7 @@
 import type { AnyRouter } from "@orpc/server";
 import type { EntityRef, HouseholdStatus, HouseholdType, ModuleDescriptor } from "@fogarr/core/kernel";
 import type { Kysely } from "kysely";
+import type { z } from "zod";
 import type { DB, TenantDb, WritableTable } from "@/core/db";
 import type { Actor, HouseholdContext } from "./context";
 import type { Translate } from "@/core/i18n";
@@ -180,8 +181,50 @@ export interface CostRecord {
   paidByMemberId: string | null;
 }
 
-/** Registra las herramientas MCP del módulo (`<moduleId>_<verbo>_<objeto>`). */
-export type McpToolRegistrar = (server: unknown) => void;
+/** Lo que el servidor MCP entrega a una herramienta además del contexto de hogar. */
+export interface McpToolRun {
+  /** Traductor al idioma de la petición (o, sin él, al del hogar). */
+  t(key: string, params?: Record<string, string | number>): string;
+  /** Se aborta si el cliente corta la petición. */
+  signal: AbortSignal;
+  /**
+   * cuid2 DETERMINISTA para el `id` de cliente de lo que la herramienta crea: el mismo para la
+   * misma persona, hogar, herramienta, `idempotencyKey` y `suffix`. Con él, un reintento no
+   * duplica aunque el proceso muriese antes de guardar la respuesta. `undefined` si la llamada
+   * no trae `idempotencyKey`.
+   */
+  clientId(suffix?: string | number): string | undefined;
+}
+
+/**
+ * Una herramienta MCP de hogar (docs/spec/01-nucleo.md, RF-NUC-144). La declara el módulo en
+ * `mcp/tools.ts` con `defineMcpTool` de `@/core/mcp`. El núcleo hace TODO lo demás: añade
+ * `householdId` (y `idempotencyKey` en las escrituras), valida la entrada, carga el contexto de
+ * hogar, comprueba módulo y permiso, aplica la idempotencia, traduce los errores y añade a cada
+ * importe en céntimos su texto legible.
+ */
+export interface McpTool<TInput extends z.ZodObject = z.ZodObject> {
+  /** `<moduleId>_<verbo>_<objeto>` en snake_case. */
+  name: string;
+  title: string;
+  /** Para el modelo: qué hace, cuándo usarla, unidades. En español. */
+  description: string;
+  /** `read` no cambia nada; `write` crea o edita; `destructive` borra o no se puede deshacer. */
+  access: "read" | "write" | "destructive";
+  /**
+   * Solo en escrituras. `required`: repetirla duplicaría (altas), así que exige
+   * `idempotencyKey`. `optional` (por defecto): repetirla deja lo mismo.
+   */
+  idempotencyKey?: "required" | "optional";
+  /** El mismo permiso que su ruta del contrato: el servicio comprueba además los suyos. */
+  permission: string;
+  /** Sale de la instancia (p. ej. un proveedor de OCR). */
+  openWorld?: boolean;
+  /** Sin `householdId` ni `idempotencyKey`: los añade el núcleo. Una clave desconocida se rechaza. */
+  input: TInput;
+  /** Llama a UN servicio (o a varios) con `ctx`; nunca consulta la base de datos por su cuenta. */
+  handler(ctx: HouseholdContext, input: z.output<TInput>, run: McpToolRun): Promise<unknown>;
+}
 
 /**
  * Lo que un proveedor de exportación recibe (RF-NUC-134). NO es un `HouseholdContext`: la
@@ -273,7 +316,8 @@ export interface ServerModuleManifest {
     search?: () => Promise<SearchProvider>;
     /** Solo `expenses`. */
     costs?: () => Promise<CostProvider>;
-    mcp?: () => Promise<McpToolRegistrar>;
+    /** Herramientas MCP del módulo (RF-NUC-144). */
+    mcp?: () => Promise<readonly McpTool[]>;
     export?: () => Promise<HouseholdExporter>;
     /** Solo módulos con offline.level = "replica". */
     sync?: () => Promise<SyncProvider>;
