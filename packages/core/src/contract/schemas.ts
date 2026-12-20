@@ -24,10 +24,14 @@ import {
   REMINDER_MAX_LEAD_MINUTES,
   REMINDER_MAX_LEAD_TIMES,
   REMINDER_NOTES_MAX_LENGTH,
+  REMINDER_MAX_OVERDUE_MINUTES,
+  REMINDER_MISSED_POLICIES,
   REMINDER_STATUSES,
   REMINDER_TITLE_MAX_LENGTH,
   REMINDER_UNITS,
+  areValidWeekdays,
 } from "../kernel/reminder-policy";
+import { ROTATION_MAX_MEMBERS, ROTATION_MODES } from "../lib/rotation";
 import { HOUSEHOLD_STATUSES, HOUSEHOLD_TYPES, MEMBER_ROLES, MEMBER_STATUSES } from "../kernel/roles";
 import {
   ATTACHMENT_ROLES,
@@ -1046,13 +1050,43 @@ const withoutNul = (value: string) => !value.includes("\0");
 const reminderId = z.string().min(1).max(64);
 
 /** Repetición. `until`: última fecha posible, incluida. */
-export const reminderRecurrenceSchema = z.object({
-  unit: z.enum(REMINDER_UNITS),
-  every: z.number().int().min(1).max(REMINDER_MAX_EVERY),
-  /** `DUE`: calendario fijo; `COMPLETION`: desde el día en que se hizo. */
-  anchor: z.enum(REMINDER_ANCHORS),
-  until: reminderDate.nullish(),
+export const reminderRecurrenceSchema = z
+  .object({
+    unit: z.enum(REMINDER_UNITS),
+    every: z.number().int().min(1).max(REMINDER_MAX_EVERY),
+    /** `DUE`: calendario fijo; `COMPLETION`: desde el día en que se hizo. */
+    anchor: z.enum(REMINDER_ANCHORS),
+    until: reminderDate.nullish(),
+    /** Solo con `unit: "WEEK"`: días marcados, 1 = lunes … 7 = domingo, sin repetir (RF-NUC-169 a). */
+    weekdays: z.array(z.number().int().min(1).max(7)).min(1).max(7).nullish(),
+  })
+  .refine(areValidWeekdays, { message: "Días de la semana no válidos: sin repetir y solo con repetición semanal", path: ["weekdays"] });
+
+/** Turno de un recordatorio tal como se sirve (RF-NUC-168). */
+export const reminderRotationSchema = z.object({
+  id: z.string(),
+  mode: openEnum(ROTATION_MODES),
+  /** En orden. */
+  memberIds: z.array(z.string()),
+  anchorDate: z.string().nullable(),
+  /** `OCCURRENCE`: a quién le toca ahora; `null` en `DAY` y `WEEK`. */
+  currentMemberId: z.string().nullable(),
+  /** Quién va después de esta ocurrencia, calculado con `@fogarr/core/lib/rotation`. */
+  nextMemberId: z.string().nullable(),
 });
+
+/**
+ * Turno al crear o editar un recordatorio manual (RF-NUC-168 a y h): miembros activos, en orden y
+ * sin repetir; `anchorDate`, obligatoria en `DAY` y `WEEK` (por defecto, el día del vencimiento).
+ */
+export const reminderRotationInputSchema = z
+  .object({
+    mode: z.enum(ROTATION_MODES),
+    memberIds: z.array(reminderId).min(1).max(ROTATION_MAX_MEMBERS),
+    anchorDate: reminderDate.optional(),
+  })
+  .refine((value) => new Set(value.memberIds).size === value.memberIds.length, { message: "Un miembro aparece dos veces en el turno", path: ["memberIds"] });
+export type ReminderRotationInput = z.infer<typeof reminderRotationInputSchema>;
 
 /**
  * Un recordatorio. `title` llega ya en el idioma de la petición. Exactamente uno de `dueDate`
@@ -1072,7 +1106,14 @@ export const reminderSchema = z.object({
   dueAt: z.string().nullable(),
   dueOn: z.string(),
   recurrence: z
-    .object({ unit: openEnum(REMINDER_UNITS), every: z.number().int(), anchor: openEnum(REMINDER_ANCHORS), until: z.string().nullable() })
+    .object({
+      unit: openEnum(REMINDER_UNITS),
+      every: z.number().int(),
+      anchor: openEnum(REMINDER_ANCHORS),
+      until: z.string().nullable(),
+      /** Días marcados de una repetición semanal; `null` sin ellos. */
+      weekdays: z.array(z.number().int()).nullable().optional(),
+    })
     .nullable(),
   /** Minutos de antelación de los avisos. El del propio vencimiento va siempre aparte. */
   leadTimes: z.array(z.number().int()),
@@ -1088,6 +1129,16 @@ export const reminderSchema = z.object({
   completedAt: z.string().nullable(),
   completedByMemberId: z.string().nullable(),
   completedOn: z.string().nullable(),
+  /** Turno (RF-NUC-168); con él, `assigneeMemberIds` es a quien le toca. @since 31 */
+  rotation: reminderRotationSchema.nullable().optional(),
+  /** Si nadie lo marca: `KEEP` (queda vencido), `SKIP` (se omite solo) o `CONFIRM` (queda sin confirmar). */
+  missedPolicy: openEnum(REMINDER_MISSED_POLICIES).optional(),
+  /** Con `false`, no sale en «Próximamente» ni en la agenda (RF-NUC-169 d). */
+  showInCalendar: z.boolean().optional(),
+  /** Minutos tras la hora con los que avisa si sigue sin marcar; `null` sin aviso. */
+  overdueNotifyMinutes: z.number().int().nullable().optional(),
+  /** ¿Puedo marcarlo (hecho u omitido)? Un recordatorio de rutina de un módulo exige escritura en él (RF-NUC-169 i). */
+  canComplete: z.boolean().optional(),
   /** ¿Puedo editarlo? Solo los manuales pendientes; por debajo de `ADMIN`, los propios o asignados. */
   canUpdate: z.boolean(),
   canDelete: z.boolean(),
@@ -1103,7 +1154,12 @@ export type Reminder = z.infer<typeof reminderSchema>;
  */
 export const reminderListInputSchema = z.object({
   ...pageQuerySchema.shape,
-  status: z.enum(["PENDING", "DONE", "SKIPPED", "CLOSED"]).optional(),
+  status: z.enum(["PENDING", "DONE", "SKIPPED", "CLOSED", "UNCONFIRMED"]).optional(),
+  /** `true`: solo los que salen en el calendario (`showInCalendar`), para «Próximamente». */
+  inCalendar: z
+    .union([z.boolean(), z.enum(["true", "false"])])
+    .transform((value) => value === true || value === "true")
+    .optional(),
   from: reminderDate.optional(),
   to: reminderDate.optional(),
   refModule: z.enum(["core", ...MODULE_IDS]).optional(),
@@ -1117,6 +1173,9 @@ const reminderTitle = z.string().trim().min(1).max(REMINDER_TITLE_MAX_LENGTH).re
 const reminderNotes = z.string().trim().max(REMINDER_NOTES_MAX_LENGTH).refine(withoutNul, "Carácter no válido");
 const reminderLeadTimes = z.array(z.number().int().min(0).max(REMINDER_MAX_LEAD_MINUTES)).max(REMINDER_MAX_LEAD_TIMES);
 const reminderAssignees = z.array(reminderId).max(REMINDER_MAX_ASSIGNEES);
+const reminderOverdue = z.number().int().min(1).max(REMINDER_MAX_OVERDUE_MINUTES);
+/** Un recordatorio manual no puede quedar «sin confirmar»: eso solo lo declaran los módulos. */
+const manualMissedPolicy = z.enum(["KEEP", "SKIP"]);
 
 /**
  * `reminders.create`: un recordatorio manual (RF-NUC-84). Exactamente uno de `dueDate` y
@@ -1130,6 +1189,13 @@ export const reminderCreateInputSchema = z.object({
   recurrence: reminderRecurrenceSchema.optional(),
   leadTimes: reminderLeadTimes.optional(),
   assigneeMemberIds: reminderAssignees.optional(),
+  /** Por turnos, en lugar de asignados fijos; solo si se repite (RF-NUC-168 h). */
+  rotation: reminderRotationInputSchema.optional(),
+  /** `SKIP` solo si se repite. Por defecto, `KEEP`. */
+  missedPolicy: manualMissedPolicy.optional(),
+  showInCalendar: z.boolean().optional(),
+  /** Solo con `dueAt`. */
+  overdueNotifyMinutes: reminderOverdue.optional(),
 });
 export type ReminderCreateInput = z.infer<typeof reminderCreateInputSchema>;
 
@@ -1145,6 +1211,11 @@ export const reminderUpdateInputSchema = z.object({
   recurrence: reminderRecurrenceSchema.nullable().optional(),
   leadTimes: reminderLeadTimes.optional(),
   assigneeMemberIds: reminderAssignees.optional(),
+  /** `null` vuelve a asignados fijos (los de `assigneeMemberIds`, o ninguno). */
+  rotation: reminderRotationInputSchema.nullable().optional(),
+  missedPolicy: manualMissedPolicy.optional(),
+  showInCalendar: z.boolean().optional(),
+  overdueNotifyMinutes: reminderOverdue.nullable().optional(),
 });
 export type ReminderUpdateInput = z.infer<typeof reminderUpdateInputSchema>;
 

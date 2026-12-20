@@ -1,5 +1,6 @@
 import {
   areValidLeadTimes,
+  areValidWeekdays,
   isReminderDate,
   DEFAULT_REMINDER_LEAD_TIMES,
   isModuleId,
@@ -10,14 +11,18 @@ import {
   ValidationError,
   type EntityRef,
   type ReminderDue,
+  type ReminderMissedPolicy,
   type ReminderRecurrence,
   type ReminderStatus,
+  type NextReminderOccurrence,
 } from "@fogarr/core/kernel";
 import { createId } from "@fogarr/core/lib/ids";
 import type { PlainDate } from "@fogarr/core/lib/dates";
 import { jsonb, type TenantDb } from "@/core/db";
 import { emitFrom } from "@/core/events";
 import type { Actor } from "@/core/kernel";
+import { withoutMember } from "@fogarr/core/lib/rotation";
+import { advanceRotation, loadRotation, loadRotations, rotationAssignee, updateRotation, type RotationRecord } from "./rotation-store";
 
 // Filas de `core_reminder` y lo que se hace con ellas, sin permisos ni textos. ÚNICO sitio
 // que las escribe: la API (`reminders.service.ts`), el puerto de los módulos (`port.ts`) y el
@@ -48,6 +53,10 @@ const COLUMNS = [
   "createdByMemberId",
   "dedupeKey",
   "noticedUntil",
+  "rotationId",
+  "missedPolicy",
+  "showInCalendar",
+  "overdueNotifyMinutes",
   "createdAt",
   "updatedAt",
 ] as const;
@@ -78,10 +87,19 @@ export interface ReminderRecord {
   createdByMemberId: string | null;
   dedupeKey: string | null;
   noticedUntil: Date;
+  /** Turno (RF-NUC-168): con él, el único asignado es a quien le toca. */
+  rotationId: string | null;
+  /** Qué pasa si nadie lo marca (RF-NUC-169 c). */
+  missedPolicy: ReminderMissedPolicy;
+  showInCalendar: boolean;
+  overdueNotifyMinutes: number | null;
   createdAt: Date;
   updatedAt: Date;
   assigneeMemberIds: string[];
 }
+
+/** Quién cerró un recordatorio, para `core.reminder.completed` y `.skipped` (RF-NUC-169 h). */
+export type ReminderCloseOrigin = "USER" | "MODULE" | "SYSTEM";
 
 /** Quién escribe, sin `HouseholdContext`. Vale un `HouseholdJobScope` o un `EventDelivery`. */
 export interface ReminderSource {
@@ -151,8 +169,22 @@ export interface ReminderFields {
   due: ReminderDue;
   recurrence: ReminderRecurrence | null;
   leadTimes: readonly number[];
+  /** Con `rotationId`, se ignoran: el asignado lo decide el turno. */
   assigneeMemberIds: readonly string[];
+  /** Opciones de turnos y rutinas (RF-NUC-168 y 169). Sin ellas, como siempre. */
+  rotationId?: string | null | undefined;
+  missedPolicy?: ReminderMissedPolicy | undefined;
+  showInCalendar?: boolean | undefined;
+  overdueNotifyMinutes?: number | null | undefined;
 }
+
+/** Las opciones de rutina con sus valores por defecto. */
+export const routineOf = (fields: Pick<ReminderFields, "rotationId" | "missedPolicy" | "showInCalendar" | "overdueNotifyMinutes">) => ({
+  rotationId: fields.rotationId ?? null,
+  missedPolicy: fields.missedPolicy ?? ("KEEP" as const),
+  showInCalendar: fields.showInCalendar ?? true,
+  overdueNotifyMinutes: fields.overdueNotifyMinutes ?? null,
+});
 
 export function resolveDue(input: { dueDate?: PlainDate | undefined; dueAt?: Date | undefined }): ReminderDue {
   if (input.dueDate !== undefined && input.dueAt === undefined) return { dueDate: input.dueDate, dueAt: null };
@@ -162,8 +194,29 @@ export function resolveDue(input: { dueDate?: PlainDate | undefined; dueAt?: Dat
 
 export const defaultLeadTimes = () => [...DEFAULT_REMINDER_LEAD_TIMES];
 
-/** Reglas que el esquema no puede expresar. Los asignados, miembros ACTIVOS de este hogar. */
-export async function assertFields(db: TenantDb, fields: Pick<ReminderFields, "due" | "recurrence" | "leadTimes" | "assigneeMemberIds">, timeZone: string): Promise<void> {
+/**
+ * Reglas que el esquema no puede expresar. Los asignados, miembros ACTIVOS de este hogar. El
+ * turno, de este hogar (si no, 422: no se distingue de uno que no existe) y sin asignados fijos.
+ */
+export async function assertFields(
+  db: TenantDb,
+  fields: Pick<ReminderFields, "due" | "recurrence" | "leadTimes" | "assigneeMemberIds" | "rotationId" | "missedPolicy" | "overdueNotifyMinutes">,
+  timeZone: string,
+): Promise<void> {
+  const routine = routineOf(fields);
+  if (fields.recurrence && !areValidWeekdays(fields.recurrence)) {
+    throw new ValidationError("Días de la semana no válidos: sin repetir y solo con repetición semanal", { field: "recurrence.weekdays" });
+  }
+  if (routine.overdueNotifyMinutes !== null && fields.due.dueAt === null) throw new ValidationError("El aviso por no marcarlo solo vale con hora", { field: "overdueNotifyMinutes" });
+  if (routine.missedPolicy === "SKIP" && fields.recurrence === null) throw new ValidationError("Solo se omite solo un recordatorio que se repite", { field: "missedPolicy" });
+  if (routine.missedPolicy === "CONFIRM" && (fields.due.dueAt === null || routine.overdueNotifyMinutes === null)) {
+    throw new ValidationError("Una toma necesita hora y margen para quedar sin confirmar", { field: "overdueNotifyMinutes" });
+  }
+  if (routine.rotationId !== null) {
+    if (fields.assigneeMemberIds.length > 0) throw new ValidationError("Por turnos o con asignados fijos, no las dos cosas", { field: "assigneeMemberIds" });
+    const exists = await db.selectFrom("core_rotation").select("id").where("id", "=", routine.rotationId).executeTakeFirst();
+    if (!exists) throw new ValidationError("Turno no encontrado", { field: "rotationId" });
+  }
   if (!isReminderDate(reminderDueOn(fields.due, timeZone))) throw new ValidationError("Fecha fuera de rango", { field: "dueDate" });
   if (!areValidLeadTimes(fields.leadTimes, fields.due.dueAt === null)) {
     throw new ValidationError("Antelaciones no válidas: cinco como mucho y, en un recordatorio de día completo, días enteros", { field: "leadTimes" });
@@ -198,7 +251,29 @@ async function insertAssignees(tx: TenantDb, reminderId: string, memberIds: read
 }
 
 const recurrenceJson = (recurrence: ReminderRecurrence | null) =>
-  recurrence === null ? null : jsonb({ unit: recurrence.unit, every: recurrence.every, anchor: recurrence.anchor, until: recurrence.until ?? null });
+  recurrence === null
+    ? null
+    : jsonb({
+        unit: recurrence.unit,
+        every: recurrence.every,
+        anchor: recurrence.anchor,
+        until: recurrence.until ?? null,
+        // Solo si los hay: una repetición sin ellos se guarda exactamente como antes.
+        ...(recurrence.weekdays && recurrence.weekdays.length > 0 ? { weekdays: [...recurrence.weekdays].sort((a, b) => a - b) } : {}),
+      });
+
+/**
+ * Asignados de una ocurrencia: los fijos o, con turno, a quien le toca el día de su vencimiento
+ * (RF-NUC-168 b). Sin nadie que pueda tenerlo, ninguno.
+ */
+async function assigneesFor(tx: TenantDb, fields: Pick<ReminderFields, "assigneeMemberIds" | "rotationId" | "due">, ref: EntityRef | null, timeZone: string): Promise<readonly string[]> {
+  const rotationId = fields.rotationId ?? null;
+  if (rotationId === null) return fields.assigneeMemberIds;
+  const rotation = await loadRotation(tx, rotationId);
+  if (!rotation) return [];
+  const assignee = await rotationAssignee(tx, rotation, reminderDueOn(fields.due, timeZone), ref?.moduleId ?? null);
+  return assignee === null ? [] : [assignee];
+}
 
 const headingColumns = (heading: ReminderTitle) => ({
   title: heading.title ?? null,
@@ -220,9 +295,22 @@ async function reload(tx: TenantDb, id: string): Promise<ReminderRecord> {
   return record as ReminderRecord;
 }
 
-/** Inserta un recordatorio pendiente. `noticedUntil = now`: las antelaciones ya pasadas no avisan. */
-export async function insertReminder(tx: TenantDb, fields: ReminderFields, origin: Origin, context: { timeZone: string; now: Date }, id: string = createId()): Promise<ReminderRecord> {
+/**
+ * Inserta un recordatorio pendiente. `noticedUntil = now`: las antelaciones ya pasadas no avisan.
+ * Con `noticedSince` (anterior a `now`), sí cuentan los avisos posteriores a ese instante: la
+ * ocurrencia que crea el trabajo conserva el aviso de su hora (RF-NUC-169 c).
+ */
+export async function insertReminder(
+  tx: TenantDb,
+  fields: ReminderFields,
+  origin: Origin,
+  context: { timeZone: string; now: Date; noticedSince?: Date | undefined },
+  id: string = createId(),
+): Promise<ReminderRecord> {
   const series = fields.recurrence === null ? null : (origin.series ?? { seriesId: id, ...reminderAnchorOf(fields.due, context.timeZone) });
+  const routine = routineOf(fields);
+  const noticedUntil = context.noticedSince !== undefined && context.noticedSince.getTime() < context.now.getTime() ? context.noticedSince : context.now;
+  const assignees = await assigneesFor(tx, fields, origin.ref, context.timeZone);
   await tx
     .insertInto("core_reminder")
     .values({
@@ -242,16 +330,18 @@ export async function insertReminder(tx: TenantDb, fields: ReminderFields, origi
       leadTimes: [...fields.leadTimes],
       createdByMemberId: origin.createdByMemberId,
       dedupeKey: origin.dedupeKey,
-      noticedUntil: context.now,
+      noticedUntil,
+      ...routine,
       createdAt: context.now,
       updatedAt: context.now,
     })
     .execute();
-  await insertAssignees(tx, id, fields.assigneeMemberIds);
+  await insertAssignees(tx, id, assignees);
   return reload(tx, id);
 }
 
-const paceKey = (recurrence: ReminderRecurrence | null) => (recurrence === null ? "" : JSON.stringify([recurrence.unit, recurrence.every, recurrence.anchor]));
+const paceKey = (recurrence: ReminderRecurrence | null) =>
+  recurrence === null ? "" : JSON.stringify([recurrence.unit, recurrence.every, recurrence.anchor, ...(recurrence.weekdays?.length ? [[...recurrence.weekdays].sort((a, b) => a - b)] : [])]);
 const sortedKey = (values: readonly string[]) => JSON.stringify([...new Set(values)].sort());
 
 const headingKey = (heading: { title?: string | null | undefined; titleKey?: string | null | undefined; titleParams?: Record<string, string | number> | undefined }) =>
@@ -265,13 +355,21 @@ const headingKey = (heading: { title?: string | null | undefined; titleKey?: str
 export async function applyFields(tx: TenantDb, current: ReminderRecord, fields: ReminderFields, context: { timeZone: string; now: Date; kind?: string; ref?: EntityRef }): Promise<ReminderRecord> {
   const reopened = current.status === "CANCELLED";
   const dueChanged = !sameDue(dueOf(current), fields.due);
+  const routine = routineOf(fields);
+  const routineChanged =
+    routine.rotationId !== current.rotationId ||
+    routine.missedPolicy !== current.missedPolicy ||
+    routine.showInCalendar !== current.showInCalendar ||
+    routine.overdueNotifyMinutes !== current.overdueNotifyMinutes;
+  // Con turno, el asignado sale de él (y de la fecha, en `DAY` y `WEEK`).
+  if (routine.rotationId !== null) fields = { ...fields, assigneeMemberIds: await assigneesFor(tx, fields, context.ref ?? current.ref, context.timeZone) };
   const reanchor = dueChanged || paceKey(current.recurrence) !== paceKey(fields.recurrence);
   const seriesChanged = reanchor || (current.recurrence?.until ?? null) !== (fields.recurrence?.until ?? null);
   const leadTimesChanged = JSON.stringify(current.leadTimes) !== JSON.stringify(fields.leadTimes);
   const assigneesChanged = sortedKey(current.assigneeMemberIds) !== sortedKey(fields.assigneeMemberIds);
   const refChanged = context.ref !== undefined && (context.ref.moduleId !== current.ref?.moduleId || context.ref.entityType !== current.ref.entityType || context.ref.entityId !== current.ref.entityId);
   const otherChanged = headingKey(current) !== headingKey(fields.heading) || current.notes !== fields.notes || refChanged || (context.kind !== undefined && context.kind !== current.kind);
-  if (!reopened && !seriesChanged && !leadTimesChanged && !assigneesChanged && !otherChanged) return current;
+  if (!reopened && !seriesChanged && !leadTimesChanged && !assigneesChanged && !otherChanged && !routineChanged) return current;
 
   const anchor = reanchor ? reminderAnchorOf(fields.due, context.timeZone) : current;
   // Unas antelaciones nuevas que ya han pasado no avisan; pero si hay un aviso vencido a la
@@ -285,6 +383,7 @@ export async function applyFields(tx: TenantDb, current: ReminderRecord, fields:
       ...(context.kind === undefined ? {} : { kind: context.kind }),
       ...(context.ref === undefined ? {} : { refModule: context.ref.moduleId, refType: context.ref.entityType, refId: context.ref.entityId }),
       leadTimes: [...fields.leadTimes],
+      ...(routineChanged ? routine : {}),
       ...(seriesChanged
         ? {
             dueDate: fields.due.dueDate,
@@ -335,22 +434,86 @@ export async function pendingOfSeries(db: TenantDb, seriesId: string | null): Pr
   return row ? ((await withAssignees(db, [row]))[0] ?? null) : null;
 }
 
+/** Lo que hereda la siguiente ocurrencia de una serie. */
+function nextFields(current: ReminderRecord, due: ReminderDue): ReminderFields {
+  return {
+    heading: current.titleKey === null ? { title: current.title ?? "" } : { titleKey: current.titleKey, titleParams: current.titleParams },
+    notes: current.notes,
+    due,
+    recurrence: current.recurrence,
+    leadTimes: current.leadTimes,
+    // Con turno, `insertReminder` pone a quien le toca entonces.
+    assigneeMemberIds: current.rotationId === null ? current.assigneeMemberIds : [],
+    rotationId: current.rotationId,
+    missedPolicy: current.missedPolicy,
+    showInCalendar: current.showInCalendar,
+    overdueNotifyMinutes: current.overdueNotifyMinutes,
+  };
+}
+
 /**
- * Cierra un recordatorio PENDIENTE y bloqueado (hecho u omitido) y, si se repite, crea el
- * siguiente, que hereda su clave de deduplicación: así la clave señala siempre al vivo. El
- * siguiente lleva los mismos asignados; si un día hay turnos, es aquí donde se elige a quién
- * le toca (según su `rotationId`).
+ * `OCCURRENCE`: al cerrar una ocurrencia PENDIENTE (hecha, omitida o sin confirmar) el turno
+ * pasa al siguiente, una sola vez (RF-NUC-168 c): quien llama tiene `lockSeries` y la fila
+ * bloqueada, y la ocurrencia deja de estar pendiente en la misma transacción.
+ */
+async function moveTurn(tx: TenantDb, current: ReminderRecord, now: Date): Promise<void> {
+  if (current.rotationId === null) return;
+  const rotation = await loadRotation(tx, current.rotationId, { forUpdate: true });
+  if (rotation) await advanceRotation(tx, rotation, current.ref?.moduleId ?? null, now);
+}
+
+/** Crea la ocurrencia siguiente de una serie, que hereda la clave de deduplicación. */
+async function insertNext(tx: TenantDb, current: ReminderRecord, occurrence: NextReminderOccurrence, context: { timeZone: string; now: Date; noticedSince?: Date | undefined }): Promise<ReminderRecord> {
+  return insertReminder(
+    tx,
+    nextFields(current, occurrence.due),
+    {
+      kind: current.kind,
+      ref: current.ref,
+      dedupeKey: current.dedupeKey,
+      createdByMemberId: current.createdByMemberId,
+      series: { seriesId: current.seriesId as string, anchorDate: occurrence.anchorDate, anchorTime: occurrence.anchorTime },
+    },
+    context,
+  );
+}
+
+export interface CloseOptions {
+  origin?: ReminderCloseOrigin | undefined;
+  /**
+   * La siguiente ya calculada (el salto automático de una rutina va a la VIGENTE, no a la que
+   * diría `nextReminderOccurrence`) y desde cuándo cuentan sus avisos. `null`: sin siguiente.
+   */
+  next?: { occurrence: NextReminderOccurrence | null; noticedSince?: Date | undefined } | undefined;
+}
+
+/**
+ * Cierra un recordatorio abierto y bloqueado (hecho u omitido).
+ *
+ * - PENDIENTE: si se repite, crea el siguiente, que hereda su clave de deduplicación (así la
+ *   clave señala siempre al vivo), y con turno `OCCURRENCE` el turno pasa al siguiente antes de
+ *   crearlo, así que el siguiente nace asignado a quien le toca entonces.
+ * - SIN CONFIRMAR (RF-NUC-169 j): cierra solo esa ocurrencia; no crea otra ni mueve el turno
+ *   (ya lo hizo al quedar sin confirmar).
  */
 export async function closeReminder(
   source: ReminderSource,
   current: ReminderRecord,
   closing: { kind: "complete" | "skip"; on: PlainDate },
   timeZone: string,
+  options: CloseOptions = {},
 ): Promise<{ reminder: ReminderRecord; next: ReminderRecord | null }> {
   const { db: tx, now, actor = SYSTEM_ACTOR } = source;
   const { recurrence, anchorDate, seriesId } = current;
-  const occurrence =
-    recurrence && anchorDate && seriesId ? nextReminderOccurrence({ recurrence, anchorDate, anchorTime: current.anchorTime }, dueOf(current), closing, { timeZone, now }) : null;
+  const open = current.status === "PENDING";
+  if (!open && current.status !== "UNCONFIRMED") throw new Error(`closeReminder: recordatorio no abierto (${current.status})`);
+  let occurrence: NextReminderOccurrence | null = null;
+  if (open && recurrence && anchorDate && seriesId) {
+    occurrence =
+      options.next !== undefined
+        ? options.next.occurrence
+        : nextReminderOccurrence({ recurrence, anchorDate, anchorTime: current.anchorTime }, dueOf(current), closing, { timeZone, now });
+  }
   const done = closing.kind === "complete";
   await tx
     .updateTable("core_reminder")
@@ -365,22 +528,8 @@ export async function closeReminder(
     .where("id", "=", current.id)
     .execute();
 
-  let next: ReminderRecord | null = null;
-  if (occurrence && seriesId) {
-    next = await insertReminder(
-      tx,
-      {
-        heading: current.titleKey === null ? { title: current.title ?? "" } : { titleKey: current.titleKey, titleParams: current.titleParams },
-        notes: current.notes,
-        due: occurrence.due,
-        recurrence,
-        leadTimes: current.leadTimes,
-        assigneeMemberIds: current.assigneeMemberIds,
-      },
-      { kind: current.kind, ref: current.ref, dedupeKey: current.dedupeKey, createdByMemberId: current.createdByMemberId, series: { seriesId, anchorDate: occurrence.anchorDate, anchorTime: occurrence.anchorTime } },
-      { timeZone, now },
-    );
-  }
+  if (open) await moveTurn(tx, current, now);
+  const next = occurrence && seriesId ? await insertNext(tx, current, occurrence, { timeZone, now, noticedSince: options.next?.noticedSince }) : null;
   await emitFrom(
     { householdId: tx.householdId, db: tx, actor, now },
     done ? "core.reminder.completed" : "core.reminder.skipped",
@@ -392,10 +541,96 @@ export async function closeReminder(
       ...(done ? { completedOn: closing.on } : {}),
       completedByMemberId: actor.memberId,
       ...(next ? { nextReminderId: next.id } : {}),
+      ...(options.origin ? { origin: options.origin } : {}),
     },
     { ref: refOf(current), summaryParams: { title: titleParam(current) } },
   );
   return { reminder: await reload(tx, current.id), next };
+}
+
+/**
+ * Una toma PENDIENTE y bloqueada que nadie marcó a tiempo pasa a SIN CONFIRMAR (RF-NUC-169 j):
+ * nunca a omitida. Si se repite, crea la siguiente (`next`, ya calculada por quien llama), que se
+ * queda con la clave de deduplicación; si no, la clave queda libre. Con turno `OCCURRENCE`, el
+ * turno pasa al siguiente. Emite `core.reminder.unconfirmed`; el aviso lo da quien llama.
+ */
+export async function markUnconfirmed(
+  source: ReminderSource,
+  current: ReminderRecord,
+  timeZone: string,
+  next: { occurrence: NextReminderOccurrence | null; noticedSince?: Date | undefined },
+): Promise<{ reminder: ReminderRecord; next: ReminderRecord | null }> {
+  const { db: tx, now, actor = SYSTEM_ACTOR } = source;
+  if (current.status !== "PENDING" || current.missedPolicy !== "CONFIRM" || current.dueAt === null) throw new Error("markUnconfirmed: solo una toma pendiente con hora");
+  await tx
+    .updateTable("core_reminder")
+    .set({ status: "UNCONFIRMED", snoozedUntil: null, dedupeKey: null, noticedUntil: now, updatedAt: now })
+    .where("id", "=", current.id)
+    .execute();
+  await moveTurn(tx, current, now);
+  const created = next.occurrence && current.seriesId ? await insertNext(tx, current, next.occurrence, { timeZone, now, noticedSince: next.noticedSince }) : null;
+  await emitFrom({ householdId: tx.householdId, db: tx, actor, now }, "core.reminder.unconfirmed", {
+    reminderId: current.id,
+    ...(current.ref ? { ref: current.ref } : {}),
+    kind: current.kind,
+    ...(current.dedupeKey === null ? {} : { dedupeKey: current.dedupeKey }),
+    dueAt: current.dueAt.toISOString(),
+    ...(created ? { nextReminderId: created.id } : {}),
+  });
+  return { reminder: await reload(tx, current.id), next: created };
+}
+
+/**
+ * Deshace la marca de una toma (`reopen`, RF-NUC-169 ñ): una ocurrencia `CONFIRM` hecha u omitida
+ * vuelve a SIN CONFIRMAR, sin aviso nuevo. No toca la siguiente ni el turno. Bloqueada.
+ */
+export async function reopenRecord(tx: TenantDb, current: ReminderRecord, now: Date): Promise<ReminderRecord> {
+  if (current.missedPolicy !== "CONFIRM" || (current.status !== "DONE" && current.status !== "SKIPPED")) throw new Error("reopenRecord: solo una toma hecha u omitida");
+  await tx
+    .updateTable("core_reminder")
+    .set({ status: "UNCONFIRMED", completedAt: null, completedOn: null, completedByMemberId: null, noticedUntil: now, updatedAt: now })
+    .where("id", "=", current.id)
+    .execute();
+  return reload(tx, current.id);
+}
+
+/**
+ * Vuelve a calcular a quién le toca cada ocurrencia PENDIENTE de una rotación (al cambiarla o
+ * al salir alguien de ella). Devuelve las que se han quedado sin nadie.
+ */
+export async function reassignRotationReminders(tx: TenantDb, rotation: RotationRecord, timeZone: string): Promise<ReminderRecord[]> {
+  const rows = await baseQuery(tx).where("rotationId", "=", rotation.id).where("status", "=", "PENDING").forUpdate().execute();
+  const orphaned: ReminderRecord[] = [];
+  for (const record of await withAssignees(tx, rows)) {
+    const assignee = await rotationAssignee(tx, rotation, reminderDueOn(dueOf(record), timeZone), record.ref?.moduleId ?? null);
+    const wanted = assignee === null ? [] : [assignee];
+    if (sortedKey(wanted) !== sortedKey(record.assigneeMemberIds)) {
+      await tx.deleteFrom("core_reminder_assignee").where("reminderId", "=", record.id).execute();
+      await insertAssignees(tx, record.id, wanted);
+    }
+    if (wanted.length === 0) orphaned.push(record);
+  }
+  return orphaned;
+}
+
+/**
+ * Efecto de una baja sobre los turnos (RF-NUC-168 g): sale de todas las rotaciones y, si era su
+ * turno, pasa al siguiente; lo pendiente se reasigna. Devuelve los recordatorios que se han
+ * quedado sin nadie, para que quien llama avise a `OWNER` y `ADMIN`. En la transacción de la baja,
+ * DESPUÉS de dejar al miembro fuera de `ACTIVE`.
+ */
+export async function removeMemberFromRotations(tx: TenantDb, memberId: string, now: Date): Promise<ReminderRecord[]> {
+  const ids = await tx.selectFrom("core_rotation_member").select("rotationId").where("memberId", "=", memberId).execute();
+  if (ids.length === 0) return [];
+  const timeZone = await householdTimezone(tx);
+  const orphaned: ReminderRecord[] = [];
+  for (const rotation of await loadRotations(tx, { ids: ids.map((row) => row.rotationId) })) {
+    const locked = (await loadRotation(tx, rotation.id, { forUpdate: true })) ?? rotation;
+    const { memberIds, currentMemberId } = withoutMember(locked, memberId);
+    const updated = await updateRotation(tx, locked, { mode: locked.mode, memberIds, anchorDate: locked.anchorDate, currentMemberId }, now);
+    orphaned.push(...(await reassignRotationReminders(tx, updated, timeZone)));
+  }
+  return orphaned;
 }
 
 const SYSTEM_ACTOR = { kind: "system", memberId: null } as const;
