@@ -812,3 +812,88 @@ export const resolvedEntitySchema = z.object({
   href: z.string(),
 });
 export type ResolvedEntity = z.infer<typeof resolvedEntitySchema>;
+
+// ---------------------------------------------------------------------------------------
+// Costes («gasto asociado»; docs/spec/01-nucleo.md, RF-NUC-125 a RF-NUC-129)
+
+/** `UNLINKED`: sin gasto. `LINKED`: con gasto, que manda. `DETACHED`: su gasto se borró. */
+export const COST_STATUSES = ["UNLINKED", "LINKED", "DETACHED"] as const;
+/**
+ * Por qué un coste no ha quedado enlazado a un gasto:
+ * `POLICY`: el hogar no admite gastos en su estado; `FORBIDDEN`: el miembro no puede;
+ * `INACTIVE`: el coste tenía gasto pero Gastos está desactivado y no se ha podido actualizar;
+ * `INVALID`: el gasto no es válido (importe 0, pagador que ya salió, fecha futura). Solo en `costs.link`.
+ */
+export const COST_NOT_LINKED_REASONS = ["POLICY", "FORBIDDEN", "INACTIVE", "INVALID"] as const;
+export const COST_LINK_MAX = 100;
+export const COST_DESCRIPTION_MAX = 200;
+
+const costRefSchema = z.object({ moduleId: z.string(), entityType: z.string(), entityId: z.string() });
+
+/** Un coste registrado por un módulo. Las rutas llegan completas (`/h/{householdId}/…`). */
+export const costSchema = z.object({
+  id: z.string(),
+  source: costRefSchema,
+  subject: costRefSchema,
+  amountCents: z.number().int(),
+  currency: z.string(),
+  date: z.string(),
+  description: z.string(),
+  categoryHint: z.string().nullable(),
+  paidByMemberId: z.string().nullable(),
+  status: openEnum(COST_STATUSES),
+  /** Su gasto. Nulo si no está enlazado, si Gastos está desactivado o si quien mira no puede verlo. */
+  link: z
+    .object({
+      href: z.string(),
+      /** «Ajustar reparto». Nula si quien mira no puede editar el gasto. */
+      editHref: z.string().nullable(),
+      /** Ya liquidado: cambiar el importe cambia un saldo saldado. */
+      settled: z.boolean(),
+      splitSummary: z.string(),
+    })
+    .nullable(),
+  /** Solo en la respuesta de la escritura que no pudo enlazarlo (RF-NUC-129). */
+  warning: z
+    .object({ code: openEnum(["COST_NOT_LINKED"]), reason: openEnum(COST_NOT_LINKED_REASONS) })
+    .optional(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+export type Cost = z.infer<typeof costSchema>;
+export type CostWarningReason = (typeof COST_NOT_LINKED_REASONS)[number];
+
+/** `costs.list`: costes imputados a una entidad, del más reciente al más antiguo. */
+export const costListInputSchema = pageQuerySchema.extend({
+  subjectModule: z.enum(MODULE_IDS),
+  subjectType: z.string().min(1).max(64),
+  subjectId: z.string().min(1).max(64),
+  from: z.string().optional(),
+  to: z.string().optional(),
+});
+export type CostListInput = z.infer<typeof costListInputSchema>;
+
+/** Totales del filtro completo, no de la página. */
+export const costSummarySchema = z.object({
+  count: z.number().int(),
+  totalCents: z.number().int(),
+  /** Cuántos se pueden «Pasar a Gastos»: sin enlazar y con importe. */
+  linkableCount: z.number().int(),
+});
+export type CostSummary = z.infer<typeof costSummarySchema>;
+
+/** `costs.link` («Pasar a Gastos»): `costIds` O `subject` (todos los pendientes de la entidad), nunca los dos. */
+export const costLinkInputSchema = z.object({
+  costIds: z.array(z.string().min(1).max(64)).min(1).max(COST_LINK_MAX).optional(),
+  subject: entityRefSchema.optional(),
+});
+export type CostLinkInput = z.infer<typeof costLinkInputSchema>;
+
+export const costLinkOutputSchema = z.object({
+  /** Costes que han quedado enlazados (también los que ya lo estaban). */
+  linked: z.array(z.string()),
+  failed: z.array(z.object({ costId: z.string(), reason: openEnum(COST_NOT_LINKED_REASONS) })),
+  /** Con `subject`: cuántos quedan por intentar (se procesan como mucho 100 por petición). */
+  remaining: z.number().int(),
+});
+export type CostLinkOutput = z.infer<typeof costLinkOutputSchema>;

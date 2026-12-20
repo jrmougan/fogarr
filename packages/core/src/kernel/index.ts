@@ -3,6 +3,7 @@ export * from "./entity-ref";
 export * from "./roles";
 export * from "./module";
 export * from "./core-events";
+export * from "./cost-policy";
 export * from "./permissions";
 export * from "./errors";
 export * from "./household-policy";

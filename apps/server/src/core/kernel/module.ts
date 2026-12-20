@@ -3,6 +3,7 @@ import type { EntityRef, ModuleDescriptor } from "@fogarr/core/kernel";
 import type { Kysely } from "kysely";
 import type { DB, TenantDb, WritableTable } from "@/core/db";
 import type { Actor, HouseholdContext } from "./context";
+import type { Translate } from "@/core/i18n";
 
 /** Implementación del contrato de un módulo (`api/router.ts`). */
 export type ModuleRouter = AnyRouter;
@@ -117,16 +118,43 @@ export interface SearchProvider {
   ): Promise<Array<{ ref: EntityRef; title: string; subtitle?: string }>>;
 }
 
-/** Puerto que implementa SOLO `expenses` (02-arquitectura-modular.md, apartado 6.8). */
+/** Lo que un coste comparte con su gasto y se sincroniza en los dos sentidos. */
+export interface CostSharedFields {
+  amountCents: number;
+  date: string;
+  description: string;
+  paidByMemberId: string;
+}
+
+/**
+ * Puerto que implementa SOLO `expenses` (02-arquitectura-modular.md, apartado 6.8). Lo llama
+ * `@/core/costs`, siempre con `ctx.db` DENTRO de la transacción de la operación y con el
+ * bloqueo del origen tomado (`lockCostSource`). Nunca se llama con el módulo inactivo.
+ *
+ * `create` y `update` rechazan con `PolicyError` o `ForbiddenError`; el núcleo deshace lo que
+ * hubieran escrito y guarda el coste sin enlazar. Cualquier otro error revierte la operación.
+ */
 export interface CostProvider {
-  create(ctx: HouseholdContext, cost: CostRecord, attachmentIds: string[]): Promise<{ providerRefId: string }>;
-  update(ctx: HouseholdContext, cost: CostRecord): Promise<void>;
-  remove(ctx: HouseholdContext, providerRefId: string): Promise<void>;
+  /** Crea el gasto. Si ya hay uno con ese `source`, lo devuelve tal cual con `existed: true`. */
+  create(ctx: HouseholdContext, cost: CostRecord, attachmentIds: string[]): Promise<{ providerRefId: string; existed: boolean }>;
+  /** Cambia en el gasto SOLO los campos de `changes`: lo demás puede haberse retocado en él. */
+  update(ctx: HouseholdContext, providerRefId: string, changes: Partial<CostSharedFields>): Promise<void>;
+  /**
+   * El coste desaparece. Borra el gasto, salvo que esté liquidado, que el hogar o el permiso
+   * del miembro no lo admitan o que `keep` sea `true`: entonces lo conserva y vacía su
+   * procedencia. No rechaza por ninguna de esas causas.
+   */
+  remove(ctx: HouseholdContext, providerRefId: string, options?: { keep?: boolean }): Promise<{ deleted: boolean }>;
+  /**
+   * Cómo pintar los gastos enlazados. Las rutas son relativas a `/h/{householdId}`, como
+   * `EntityDef.href`; `editHref` es nula si quien mira no puede editarlo. Lo que el miembro
+   * no puede ver no viene.
+   */
   describe(
     ctx: HouseholdContext,
     providerRefIds: string[],
-  ): Promise<Array<{ providerRefId: string; href: string; settled: boolean; splitSummary: string }>>;
-  editHref(providerRefId: string): string;
+    t: Translate,
+  ): Promise<Array<{ providerRefId: string; href: string; editHref: string | null; settled: boolean; splitSummary: string }>>;
 }
 
 export interface CostRecord {

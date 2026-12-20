@@ -36,6 +36,11 @@ export interface ModuleDescriptor {
   dashboard?: DashboardWidgetDef[];
   /** Ajustes del módulo por hogar. */
   settings?: { schema: ZodType; defaults: unknown };
+  /**
+   * Costes («gasto asociado»). Obligatorio si alguna entidad es `costable`: el permiso del
+   * módulo que hace falta para VER los costes imputados a sus entidades (`costs.list`).
+   */
+  costs?: { readPermission: string };
   offline: {
     /** 05-clientes-y-api.md, apartado 6. */
     level: "cache" | "queue" | "replica";
@@ -185,6 +190,12 @@ export function validateDescriptor(descriptor: ModuleDescriptor): string[] {
       problems.push(`${descriptor.id}: tipo de entidad repetido: ${entity.type}`);
     }
     entityTypes.add(entity.type);
+  }
+  if (descriptor.costs && !permissionKeys.has(descriptor.costs.readPermission)) {
+    problems.push(`${descriptor.id}: costs con permiso no declarado: ${descriptor.costs.readPermission}`);
+  }
+  if (!descriptor.costs && descriptor.entities.some((entity) => entity.costable)) {
+    problems.push(`${descriptor.id}: una entidad costable exige costs.readPermission`);
   }
   if (descriptor.offline.level === "replica" && descriptor.offline.scope !== descriptor.id) {
     problems.push(`${descriptor.id}: el nivel "replica" exige scope = id del módulo`);

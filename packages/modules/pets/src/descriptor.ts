@@ -57,5 +57,6 @@ export const petsDescriptor: ModuleDescriptor = {
     { id: "pets.today", order: 30, size: "wide", permission: "pets.care.read" },
     { id: "pets.upcoming", order: 31, size: "small", permission: "pets.pet.read" },
   ],
+  costs: { readPermission: "pets.cost.read" },
   offline: { level: "cache" },
 };
