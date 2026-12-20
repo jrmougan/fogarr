@@ -576,10 +576,11 @@ describe.skipIf(!integrationDatabaseAvailable())("turnos y rutinas (PostgreSQL)"
       expect((await rowOf(evening.id)).status).toBe("PENDING");
       await cancelByKey(ctx, "no-existe");
 
-      // Pasada su hora: sin confirmar, no cancelada; y no crea la siguiente.
+      // Pasada su hora: sin confirmar, no cancelada; y no crea la siguiente. Sin siguiente, la clave
+      // se queda en ella: volver a declararla con la misma hora no la resucita.
       const late = await contextOf(ana, h.id, at("2027-05-20T18:30:00Z"));
       await cancelByKey(late, "vehicles.dose:coche:20");
-      expect(await rowOf(evening.id)).toMatchObject({ status: "UNCONFIRMED", dedupeKey: null, completedAt: null });
+      expect(await rowOf(evening.id)).toMatchObject({ status: "UNCONFIRMED", dedupeKey: "vehicles.dose:coche:20", completedAt: null });
       expect((await rowsOf(h.id)).filter((row) => row.status === "PENDING")).toEqual([]);
       expect(await reminderNotifications(h.id)).toEqual([]);
       expect((await eventsOf(h.id, "core.reminder.unconfirmed")).map((payload) => payload["reminderId"])).toEqual([evening.id]);
@@ -621,6 +622,22 @@ describe.skipIf(!integrationDatabaseAvailable())("turnos y rutinas (PostgreSQL)"
 
       await cancelFor(later, vehicle());
       expect((await rowsOf(h.id)).map((row) => row.status).sort()).toEqual(["CANCELLED", "CANCELLED"]);
+    });
+  });
+
+  // ------------------------------------------------------------------ Regresiones
+
+  describe("regresiones", () => {
+    it("RF-NUC-168 (c): si al primero del turno (sin acceso al módulo) se le salta al guardar, completar pasa al tercero y no repite al segundo", async () => {
+      const h = await home();
+      await setAccess(h.id, h.carlos, "vehicles", "NONE");
+      const ctx = await contextOf(ana, h.id, at("2027-05-01T10:00:00Z"));
+      const rotation = await upsertRotation(ctx, vehicle(), { mode: "OCCURRENCE", memberIds: [h.carlos, h.dani, h.eva], currentMemberId: h.carlos });
+      const first = await upsert(ctx, declared({ recurrence: weekly, rotationId: rotation.id }));
+      expect(first.assigneeMemberIds).toEqual([h.dani]);
+      const second = (await complete(ctx, first.id)).next;
+      expect(await assigneesOf(second?.id ?? "")).toEqual([h.eva]);
+      expect(await turnOf(rotation.id)).toBe(h.eva);
     });
   });
 });

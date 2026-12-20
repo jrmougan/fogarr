@@ -8,8 +8,9 @@ import { createId } from "@fogarr/core/lib/ids";
 import { loadEnv } from "@/core/config";
 import { loadHouseholdContext } from "@/core/households";
 import { defineRegistry, type HouseholdContext, type ServerModuleManifest } from "@/core/kernel";
-import { complete, scanReminders, skip, snooze, upsert } from "@/core/reminders";
+import { complete, scanReminders, skip, snooze, syncFor, upsert } from "@/core/reminders";
 import { insertRotation } from "@/core/reminders/rotation-store";
+import { getRotationFor } from "@/core/rotations";
 import { integrationDatabaseAvailable, integrationDb, useFreshDatabase, waitForLockWaiters, type FreshDatabase } from "@/core/testing/integration";
 import { registry } from "@/modules/registry";
 import { createApp } from "./app";
@@ -570,6 +571,109 @@ describe.skipIf(!integrationDatabaseAvailable())("rutinas y tomas (PostgreSQL)",
       await scan(new Date());
       expect(await notificationsOf(home.id, "core.reminder.unconfirmed")).toEqual([]);
       expect(await notificationsOf(home.id, "core.reminder.due")).toEqual([]);
+    });
+  });
+
+  // ------------------------------------------------------------------ Regresiones
+
+  describe("regresiones", () => {
+    const unconfirmedOf = (householdId: string) => notificationsOf(householdId, "core.reminder.unconfirmed");
+
+    it("RF-NUC-169 (l): volver a declarar una toma diaria con la fecha de la que quedó sin confirmar no la duplica ni repite el aviso", async () => {
+      const home = await newHome();
+      const declare = () => toma({ assigneeMemberIds: [home.ana] });
+      await upsert(await contextOf(ana, home.id, at("2027-05-19T10:00:00Z")), declare());
+      await scan("2027-05-20T07:00:00Z");
+      expect(await statusesOf(home.id)).toEqual([
+        ["2027-05-20T06:00:00.000Z", "UNCONFIRMED"],
+        ["2027-05-21T06:00:00.000Z", "PENDING"],
+      ]);
+      expect((await rowsOf(home.id))[1]?.dedupeKey).toBe("vehicles.toma:coche");
+
+      // El módulo reconcilia con la fecha del día 1, por los dos caminos del puerto.
+      const later = await contextOf(ana, home.id, at("2027-05-20T07:02:00Z"));
+      const again = await upsert(later, declare());
+      expect(iso(again.dueAt)).toBe("2027-05-21T06:00:00.000Z");
+      await syncFor(later, vehicle(), [declare()]);
+      for (const now of ["2027-05-20T07:05:00Z", "2027-05-20T08:00:00Z"]) await scan(now);
+
+      expect(await statusesOf(home.id)).toEqual([
+        ["2027-05-20T06:00:00.000Z", "UNCONFIRMED"],
+        ["2027-05-21T06:00:00.000Z", "PENDING"],
+      ]);
+      expect((await rowsOf(home.id)).filter((row) => iso(row.dueAt) === "2027-05-20T06:00:00.000Z")).toHaveLength(1);
+      const notices = await unconfirmedOf(home.id);
+      expect(notices.map((row) => row.recipientMemberId)).toEqual([home.ana]);
+      expect(await eventsOf(home.id, "core.reminder.unconfirmed")).toHaveLength(1);
+    });
+
+    it("RF-NUC-169 (l, sin `recurrence`): la toma sin confirmar conserva su clave; declararla otra vez con la misma hora no crea otra fila ni otro aviso", async () => {
+      const home = await newHome();
+      const declare = () => toma({ recurrence: undefined, assigneeMemberIds: [home.ana] });
+      const { id } = await upsert(await contextOf(ana, home.id, at("2027-05-19T10:00:00Z")), declare());
+      await scan("2027-05-20T07:00:00Z");
+      expect(await rowsOf(home.id)).toMatchObject([{ id, status: "UNCONFIRMED", dedupeKey: "vehicles.toma:coche" }]);
+
+      const later = await contextOf(ana, home.id, at("2027-05-20T07:02:00Z"));
+      const again = await upsert(later, declare());
+      expect(again).toMatchObject({ id, status: "UNCONFIRMED" });
+      await syncFor(later, vehicle(), [declare()]);
+      for (const now of ["2027-05-20T07:05:00Z", "2027-05-20T08:00:00Z"]) await scan(now);
+
+      expect(await rowsOf(home.id)).toMatchObject([{ id, status: "UNCONFIRMED", dedupeKey: "vehicles.toma:coche" }]);
+      expect((await unconfirmedOf(home.id)).map((row) => row.recipientMemberId)).toEqual([home.ana]);
+      expect(await eventsOf(home.id, "core.reminder.unconfirmed")).toHaveLength(1);
+    });
+
+    it("RF-NUC-169 (c): una rutina del día 1 marcada el día 2 a las 08:02, antes de que pase el trabajo, deja como siguiente la del día 2 (la vigente), con el aviso de su hora", async () => {
+      const home = await newHome();
+      const { id } = await upsert(await contextOf(ana, home.id, at("2027-05-19T10:00:00Z")), routine());
+      await scan("2027-05-20T06:00:00Z");
+      const closed = await complete(await contextOf(berta, home.id, at("2027-05-21T06:02:00Z")), id);
+      expect(closed.reminder.status).toBe("DONE");
+      expect(iso(closed.next?.dueAt ?? null)).toBe("2027-05-21T06:00:00.000Z");
+
+      await scan("2027-05-21T06:03:00Z");
+      expect(await statusesOf(home.id)).toEqual([
+        ["2027-05-20T06:00:00.000Z", "DONE"],
+        ["2027-05-21T06:00:00.000Z", "PENDING"],
+      ]);
+      expect(await eventsOf(home.id, "core.reminder.skipped")).toEqual([]);
+      expect(await dueKeysOf(home.id)).toEqual(["2027-05-20T06:00:00.000Z:0", "2027-05-21T06:00:00.000Z:0"]);
+    });
+
+    it("RF-NUC-168 (g): la baja de un miembro mientras el trabajo avisa de su recordatorio con turno: ambas terminan y el recordatorio queda reasignado", async () => {
+      for (let round = 0; round < 3; round += 1) {
+        const home = await newHome();
+        const ctx = await contextOf(ana, home.id, at("2027-05-19T10:00:00Z"));
+        const rotation = await ctx.db.transaction((tx) =>
+          insertRotation(tx, { mode: "OCCURRENCE", memberIds: [home.berta, home.ana], anchorDate: null, currentMemberId: home.berta }, { ref: vehicle(), createdByMemberId: home.ana }, ctx.now),
+        );
+        const { id } = await upsert(ctx, routine({ missedPolicy: undefined, showInCalendar: undefined, rotationId: rotation.id }));
+        const assigneesOf = async () => (await integrationDb().selectFrom("core_reminder_assignee").select("memberId").where("reminderId", "=", id).execute()).map((row) => row.memberId);
+        expect(await assigneesOf()).toEqual([home.berta]);
+
+        const [, leaving] = await Promise.all([scan("2027-05-20T06:00:00Z"), ana.send("DELETE", H(home.id, `/members/${home.berta}`))]);
+        expect(leaving.status, leaving.text).toBe(200);
+        expect(await assigneesOf()).toEqual([home.ana]);
+        expect(await getRotationFor(ctx, vehicle())).toMatchObject({ id: rotation.id, memberIds: [home.ana], currentMemberId: home.ana });
+        expect(await dueKeysOf(home.id)).toEqual(["2027-05-20T06:00:00.000Z:0"]);
+        await integrationDb().deleteFrom("core_reminder").execute();
+      }
+    });
+
+    it("RF-NUC-169 (e): un margen de «sin marcar» de menos de 5 minutos se rechaza por la API (400/422) y por el puerto (422), sin crear nada; con 5 sí vale", async () => {
+      const home = await newHome();
+      const dueAt = new Date(Math.floor((Date.now() + 2 * DAY_MS) / MINUTE_MS) * MINUTE_MS).toISOString();
+      const rejected = await ana.send("POST", H(home.id, "/reminders"), { title: "Regar", dueAt, overdueNotifyMinutes: 4 });
+      expect([400, 422], rejected.text).toContain(rejected.status);
+      const ctx = await contextOf(ana, home.id, at("2027-05-19T10:00:00Z"));
+      await expect(upsert(ctx, routine({ leadTimes: [], overdueNotifyMinutes: 4 }))).rejects.toMatchObject({ status: 422 });
+      expect(await rowsOf(home.id)).toEqual([]);
+
+      const accepted = await ana.send("POST", H(home.id, "/reminders"), { title: "Regar", dueAt, overdueNotifyMinutes: 5 });
+      expect(accepted.status, accepted.text).toBe(201);
+      expect(await rowsOf(home.id)).toHaveLength(1);
     });
   });
 });

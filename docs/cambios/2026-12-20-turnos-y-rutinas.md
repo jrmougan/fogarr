@@ -24,7 +24,7 @@ recordatorios del núcleo (`2026-12-20-recordatorios.md`), que dejó previsto `r
 - `@/core/rotations` y puerto de recordatorios: opciones nuevas, `cancelByKey`, `reopen`,
   `completeFrom`, `skipFrom`, `origin` en los eventos y `core.reminder.unconfirmed`.
 - `core.reminders.scan`: salto de rutinas, tomas sin confirmar (un aviso por toma) y reactivación.
-- API revisión 31, sin rutas nuevas. Web: formulario, filas, lista y «Próximamente».
+- API revisión 32, sin rutas nuevas. Web: formulario, filas, lista y «Próximamente».
 - Proveedor de mentira en las pruebas: `vehicles.vehicle` (`remindable`); ningún módulo nuevo.
 
 ## Diseño
@@ -57,6 +57,10 @@ Conservadoras, **por confirmar**:
    a la primera que aún no ha quedado sin confirmar.
 9. `complete` y `skip` del puerto, con contexto, emiten `origin: "MODULE"`, igual que
    `completeFrom` y `skipFrom`.
+10. El margen de «sin marcar» y de «sin confirmar» va de 5 minutos a una semana: con menos, el
+    trabajo (cada 5 minutos) juntaría ese aviso con el de su hora y solo enviaría uno.
+11. Una rutina marcada tarde, cuando ya empezó la siguiente, deja como siguiente esa (la vigente),
+    igual que si la hubiera omitido el trabajo.
 
 ## Fuera de alcance
 

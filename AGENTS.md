@@ -379,7 +379,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   (el puerto solo se usa en las pruebas). Faltan: la pantalla y la cola en la aplicación
   (`reminders.complete` ya es `offline`), calendario, resumen semanal, correo, preferencias,
   horas de silencio. Sus decisiones están cerradas en la propuesta.
-- **Turnos y rutinas** (`@/core/rotations`, RF-NUC-168 y 169, API revisión 31, migración
+- **Turnos y rutinas** (`@/core/rotations`, RF-NUC-168 y 169, API revisión 32, migración
   `core/0017`, la única sin transacción, por el valor `UNCONFIRMED`;
   `docs/cambios/2026-12-20-turnos-y-rutinas.md`): el turno se calcula SOLO con
   `@fogarr/core/lib/rotation`; el asignado lo pone `insertReminder` y el turno `OCCURRENCE` solo lo
