@@ -13,10 +13,10 @@ const literal = (value: string) => `'${value.replaceAll("'", "''")}'`;
  * Mira la transacción por `xmin`: las filas del registro que ha escrito la transacción en curso,
  * también dentro de un punto de guardado (su número es siempre mayor que el de la transacción).
  * Los destinatarios (`audience`) dependen de cada módulo: los de Listas los vigila
- * `src/sync-guard.setup.ts`.
+ * `src/sync-guard.setup.ts`, con sus propios disparadores (`extraSql`).
  * Se libran el borrado del hogar entero y quien reinicia el registro (`resetSyncLog`).
  */
-export async function installSyncGuard(url: string, tables: ReadonlyArray<{ table: string; scope: string; entityType: string }>): Promise<void> {
+export async function installSyncGuard(url: string, tables: ReadonlyArray<{ table: string; scope: string; entityType: string }>, extraSql: string): Promise<void> {
   const { db, pool } = createDatabase(url);
   try {
     await pool.query(`
@@ -49,6 +49,7 @@ export async function installSyncGuard(url: string, tables: ReadonlyArray<{ tabl
         CREATE CONSTRAINT TRIGGER "${table}_sync_guard_update" AFTER UPDATE ON "${table}" ${deferred} FOR EACH ROW WHEN (OLD.* IS DISTINCT FROM NEW.*)
           EXECUTE FUNCTION fogarr_test_sync_guard(${literal(scope)}, ${literal(entityType)});`);
     }
+    await pool.query(extraSql);
   } finally {
     await db.destroy();
   }

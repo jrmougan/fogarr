@@ -3,7 +3,6 @@
 // los módulos de nivel `replica`. Está fuera de `core/` porque conoce el registro de módulos.
 import { onFreshDatabase } from "@/core/testing/integration";
 import { installSyncGuard } from "@/core/testing/sync-guard";
-import { createDatabase } from "@/core/db/root";
 import { registry } from "@/modules/registry";
 
 /**
@@ -68,11 +67,5 @@ onFreshDatabase(async (url) => {
     if (!provider) continue;
     for (const [entityType, table] of Object.entries(provider.entities)) tables.push({ table, scope: provider.scope, entityType });
   }
-  await installSyncGuard(url, tables);
-  const { db, pool } = createDatabase(url);
-  try {
-    await pool.query(LISTS_AUDIENCE_GUARD);
-  } finally {
-    await db.destroy();
-  }
+  await installSyncGuard(url, tables, LISTS_AUDIENCE_GUARD);
 });
