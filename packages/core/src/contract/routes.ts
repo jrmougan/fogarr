@@ -466,19 +466,19 @@ export const coreContract = {
   // Exportación del hogar a un ZIP (RF-NUC-134). Vale también con el hogar archivado.
   exports: {
     create: base
-      .meta({ module: "core", permission: "core.household.export", since: 31 })
+      .meta({ module: "core", permission: "core.household.export", since: 30 })
       .errors({ EXPORT_IN_PROGRESS: { status: 409, message: "Ya se está preparando una exportación de este hogar" } })
       .route({ method: "POST", path: householdRoute("/exports"), successStatus: 202, summary: "Pide la exportación completa del hogar; se prepara en segundo plano y sustituye a la anterior" })
       .input(householdParams)
       .output(householdExportSchema),
     getCurrent: base
-      .meta({ module: "core", permission: "core.household.export", since: 31 })
+      .meta({ module: "core", permission: "core.household.export", since: 30 })
       .route({ method: "GET", path: householdRoute("/exports/current"), summary: "La última exportación pedida, o null" })
       .input(householdParams)
       .output(householdExportCurrentSchema),
     // Solo quien la pidió (lleva sus listas privadas): para los demás, 404.
     download: base
-      .meta({ module: "core", permission: "core.household.export", since: 31 })
+      .meta({ module: "core", permission: "core.household.export", since: 30 })
       .route({ method: "GET", path: householdRoute("/exports/{exportId}/download"), outputStructure: "detailed", summary: "El ZIP de una exportación lista y sin caducar" })
       .input(exportParams)
       .output(householdExportDownloadSchema),

@@ -431,7 +431,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   `core_instance_setting.lastBackup`). Las pruebas de
   integración de copias necesitan `pg_dump` y `psql` 18 en el `PATH`: sin ellos se saltan
   en local y fallan en CI.
-- **Exportación de un hogar** (`@/core/export`, API revisión 31; web: `/h/{id}/settings/export`;
+- **Exportación de un hogar** (`@/core/export`, API revisión 30; web: `/h/{id}/settings/export`;
   `docs/cambios/2026-12-20-exportacion-por-hogar.md`, formato en `docs/formato-exportacion.md`):
   un `OWNER` la pide, `core.export.run` (al pedirla y cada minuto) genera el ZIP en
   `${FOGARR_DATA_DIR}/exports` y avisa; caduca a los 7 días y solo la descarga quien la pidió,

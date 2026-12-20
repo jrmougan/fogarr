@@ -6,7 +6,7 @@ Dentro de `/api/v1` solo se admiten cambios aditivos (`docs/arquitectura/05-clie
 
 Cola de escrituras de la aplicación (`docs/cambios/2026-12-10-app-adjuntos-y-cola.md`). El contrato no cambia: `createApiClient` acepta un contexto por llamada (`ApiCallContext { idempotencyKey? }`) que envía `Idempotency-Key` solo en esa petición; exporta `IDEMPOTENCY_KEY_HEADER`, `IDEMPOTENT_REPLAYED_HEADER` e `isOfflineProcedure(path)`. Sin contexto, el cliente se comporta igual que antes.
 
-## Revisión 31 (sin publicar)
+## Revisión 30 (sin publicar)
 
 Exportación del hogar a un ZIP (RF-NUC-134; `docs/cambios/2026-12-20-exportacion-por-hogar.md`). Las tres rutas exigen `core.household.export` (`OWNER`) y valen también con el hogar archivado.
 
