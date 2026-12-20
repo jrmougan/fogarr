@@ -106,9 +106,32 @@ export function useUpdateExpense() {
   return useMutation(api.expenses.update.mutationOptions({ onSuccess: invalidate }));
 }
 
-/** Elimina un gasto (`contract.expenses.expenses.remove`). */
+/** ¿La clave de una consulta de oRPC lleva en su entrada este `expenseId`? */
+function isAboutExpense(queryKey: readonly unknown[], expenseId: string): boolean {
+  return queryKey.some((part) => {
+    if (typeof part !== "object" || part === null || !("input" in part)) return false;
+    const input = (part as { input?: unknown }).input;
+    return typeof input === "object" && input !== null && (input as { expenseId?: unknown }).expenseId === expenseId;
+  });
+}
+
+/**
+ * Elimina un gasto (`contract.expenses.expenses.remove`). Caduca todo lo leído de Gastos, pero
+ * lo de ESE gasto (detalle, líneas del ticket…) sin volver a pedirlo: la pantalla que lo enseña
+ * sigue montada hasta que se navega y, si lo pidiera, el servidor respondería 404. Si alguien
+ * vuelve a abrirlo, se pide entonces y sale «no encontrado».
+ */
 export function useRemoveExpense() {
   const api = useExpensesApi();
-  const invalidate = useInvalidateExpenses();
-  return useMutation(api.expenses.remove.mutationOptions({ onSuccess: invalidate }));
+  const queryClient = useQueryClient();
+  return useMutation(
+    api.expenses.remove.mutationOptions({
+      onSuccess: async (_data, { expenseId }) => {
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: api.key(), predicate: (query) => isAboutExpense(query.queryKey, expenseId), refetchType: "none" }),
+          queryClient.invalidateQueries({ queryKey: api.key(), predicate: (query) => !isAboutExpense(query.queryKey, expenseId) }),
+        ]);
+      },
+    }),
+  );
 }
