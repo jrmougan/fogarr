@@ -10,7 +10,7 @@ import { costLockKey } from "@/core/costs/config";
 import { loadHouseholdContext } from "@/core/households";
 import { defineRegistry, type CostProvider, type HouseholdContext, type ModuleRegistry } from "@/core/kernel";
 import { registerCostSource, withCostableTestEntity } from "@/core/testing/costable";
-import { createTestHousehold, holdHouseholdKey, integrationDatabaseAvailable, integrationDb, useFreshDatabase, waitForLockWaiters, type FreshDatabase, type TestHousehold } from "@/core/testing/integration";
+import { createTestHousehold, holdHouseholdKey, integrationDatabaseAvailable, integrationDb, useFreshDatabase, waitForLockWaiters, withoutSyncGuard, type FreshDatabase, type TestHousehold } from "@/core/testing/integration";
 import { registry as installed } from "@/modules/registry";
 import { createApp } from "./app";
 import { bootstrap, type Bootstrapped } from "./bootstrap";
@@ -110,6 +110,9 @@ describe.skipIf(!integrationDatabaseAvailable())("costes de los módulos (Postgr
 
   beforeAll(async () => {
     database = await useFreshDatabase("fogarr_costs");
+    // El proveedor de mentira guarda sus gastos en `lists_list` sin ser Listas: aquí no se vigila la
+    // sincronización (`@/core/testing/sync-guard`).
+    await withoutSyncGuard(["lists_list"]);
     deps = await bootstrap(
       registry,
       loadEnv({ DATABASE_URL: database.url, FOGARR_URL: ORIGIN, FOGARR_SECRET: "int-0123456789abcdef0123456789abcdef0123456789", FOGARR_WORKER: "off", FOGARR_TRUST_PROXY: "true", FOGARR_DATA_DIR: dataDir }),

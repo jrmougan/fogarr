@@ -12,7 +12,9 @@ import type { TenantDb } from "@/core/db";
 import { emit } from "@/core/events";
 import type { HouseholdContext } from "@/core/kernel";
 import { requirePermission } from "@/core/permissions";
+import { recordChanges } from "@/core/sync";
 import { emitForList, loadListForWrite } from "./access";
+import { itemChanges, listChange } from "./changes";
 import { idConflict, invalidInput, isUniqueViolation, itemNotFound } from "./errors";
 import { bumpRevision, findItem, findItems, nextItemSortOrder, toListItem, type ItemRow, type ListRow } from "./lists.repo";
 
@@ -21,7 +23,9 @@ import { bumpRevision, findItem, findItems, nextItemSortOrder, toListItem, type 
 //  2. bloquea la lista (`loadListForWrite`): visibilidad, archivado y orden de llegada;
 //  3. incrementa `lists_list.revision` en la misma transacción y la devuelve (apartado 5.2,
 //     regla 1) — solo si algo cambió;
-//  4. emite su evento, sin auditar: una compra son decenas de marcados (apartado 9.1).
+//  4. anota la lista y cada elemento cambiado para la sincronización, al final de sus escrituras
+//     y una sola vez (`recordChanges`, RF-NUC-161);
+//  5. emite su evento, sin auditar: una compra son decenas de marcados (apartado 9.1).
 // Los procedimientos `offline: true` son operaciones de intención y no rechazan por datos
 // obsoletos: no hay «revisión esperada».
 
@@ -123,8 +127,11 @@ function prepareItem(ctx: HouseholdContext, input: ItemCreateInput): PreparedIte
   return { input, id: input.id ?? createId(), name: validName(input.name) };
 }
 
-/** Guarda un alta en la lista ya bloqueada, dentro de la transacción de quien llama. */
-async function insertItem(ctx: HouseholdContext, tx: TenantDb, list: ListRow, { input, id, name }: PreparedItem): Promise<ItemResult> {
+/** `created`: se ha guardado ahora; `false`, era el reenvío de un alta que ya estaba. */
+type InsertedItem = ItemResult & { created: boolean };
+
+/** Guarda un alta en la lista ya bloqueada, en la transacción de quien llama, que la termina con `finishInsert`. */
+async function insertItem(ctx: HouseholdContext, tx: TenantDb, list: ListRow, { input, id, name }: PreparedItem): Promise<InsertedItem> {
   const caps = capabilitiesOf(list);
   const wanted: NewItem = {
     name,
@@ -138,7 +145,7 @@ async function insertItem(ctx: HouseholdContext, tx: TenantDb, list: ListRow, { 
     const existing = await tx.selectFrom("lists_item").selectAll().where("id", "=", id).executeTakeFirst();
     if (existing) {
       if (existing.listId !== list.id || !sameCreation(existing, input, wanted)) throw idConflict();
-      return { item: toListItem(existing), revision: list.revision };
+      return { item: toListItem(existing), revision: list.revision, created: false };
     }
   }
   const count = await tx.selectFrom("lists_item").select((eb) => eb.cast<number>(eb.fn.countAll(), "int4").as("count")).where("listId", "=", list.id).executeTakeFirst();
@@ -149,9 +156,22 @@ async function insertItem(ctx: HouseholdContext, tx: TenantDb, list: ListRow, { 
     .returningAll()
     .executeTakeFirstOrThrow();
   const revision = await bumpRevision(tx, list.id);
-  await emit(ctx, "lists.item.created", { listId: list.id, itemId: id }, { tx });
-  if (wanted.assignedToMemberId !== null) await emit(ctx, "lists.item.assigned", { listId: list.id, itemId: id, assignedToMemberId: wanted.assignedToMemberId }, { tx });
-  return { item: toListItem(row), revision };
+  return { item: toListItem(row), revision, created: true };
+}
+
+/**
+ * Termina un alta de uno o varios elementos, después de guardarlos todos: anota los que se han
+ * creado para la sincronización, en UNA llamada (RF-NUC-161), y emite sus eventos. Un reenvío no ha
+ * escrito nada: ni se anota ni se emite.
+ */
+async function finishInsert(ctx: HouseholdContext, tx: TenantDb, list: ListRow, results: readonly InsertedItem[]): Promise<void> {
+  const created = results.filter((result) => result.created).map((result) => result.item);
+  if (created.length === 0) return;
+  await recordChanges(tx, ctx, [listChange(list), ...itemChanges(created.map((item) => item.id), "UPSERT", list)]);
+  for (const { id: itemId, assignedToMemberId } of created) {
+    await emit(ctx, "lists.item.created", { listId: list.id, itemId }, { tx });
+    if (assignedToMemberId !== null) await emit(ctx, "lists.item.assigned", { listId: list.id, itemId, assignedToMemberId }, { tx });
+  }
 }
 
 /**
@@ -181,7 +201,13 @@ async function retryOnSameId<T>(ctx: HouseholdContext, attempt: () => Promise<T>
 export async function createItem(ctx: HouseholdContext, input: ItemCreateInput & { listId: string }): Promise<ItemResult> {
   requirePermission(ctx, "lists.item.create");
   const item = prepareItem(ctx, input);
-  const attempt = () => ctx.db.transaction(async (tx) => insertItem(ctx, tx, await loadListForWrite(ctx, tx, input.listId), item));
+  const attempt = () =>
+    ctx.db.transaction(async (tx): Promise<ItemResult> => {
+      const list = await loadListForWrite(ctx, tx, input.listId);
+      const result = await insertItem(ctx, tx, list, item);
+      await finishInsert(ctx, tx, list, [result]);
+      return { item: result.item, revision: result.revision };
+    });
   return retryOnSameId(ctx, attempt, () => item);
 }
 
@@ -208,17 +234,18 @@ export async function createItems(ctx: HouseholdContext, input: { listId: string
     ctx.db.transaction(async (tx) => {
       current = null;
       const list = await loadListForWrite(ctx, tx, input.listId);
-      const items: ListItem[] = [];
+      const results: InsertedItem[] = [];
       let { revision } = list;
       for (const [index, item] of prepared.entries()) {
         current = index;
         const result = await insertItem(ctx, tx, list, item);
-        items.push(result.item);
+        results.push(result);
         // Un reenvío devuelve la revisión con la que se cargó la lista: nunca retrocede.
         revision = Math.max(revision, result.revision);
       }
       current = null;
-      return { items, revision };
+      await finishInsert(ctx, tx, list, results);
+      return { items: results.map((result) => result.item), revision };
     });
   try {
     for (const [index, item] of input.items.entries()) {
@@ -276,6 +303,7 @@ export async function updateItem(ctx: HouseholdContext, input: ItemUpdateInput &
 
     const updated = await tx.updateTable("lists_item").set({ ...next, updatedAt: ctx.now }).where("id", "=", row.id).where("listId", "=", list.id).returningAll().executeTakeFirstOrThrow();
     const revision = await bumpRevision(tx, list.id);
+    await recordChanges(tx, ctx, [listChange(list), ...itemChanges([row.id], "UPSERT", list)]);
     if (next.assignedToMemberId !== row.assignedToMemberId) {
       await emit(ctx, "lists.item.assigned", { listId: list.id, itemId: row.id, assignedToMemberId: next.assignedToMemberId }, { tx });
     }
@@ -291,6 +319,7 @@ export async function deleteItem(ctx: HouseholdContext, input: { listId: string;
     const deleted = await tx.deleteFrom("lists_item").where("id", "=", input.itemId).where("listId", "=", list.id).returning("id").executeTakeFirst();
     if (!deleted) throw itemNotFound();
     const revision = await bumpRevision(tx, list.id);
+    await recordChanges(tx, ctx, [listChange(list), ...itemChanges([input.itemId], "DELETE", list)]);
     await emit(ctx, "lists.item.deleted", { listId: list.id, itemId: input.itemId }, { tx });
     return { deleted: true, revision };
   });
@@ -319,6 +348,7 @@ export async function setItemChecked(ctx: HouseholdContext, input: { listId: str
       return { changed: false, isChecked: checked, revision: list.revision };
     }
     const revision = await bumpRevision(tx, list.id);
+    await recordChanges(tx, ctx, [listChange(list), ...itemChanges([input.itemId], "UPSERT", list)]);
     await emit(ctx, checked ? "lists.item.checked" : "lists.item.unchecked", { listId: list.id, itemId: input.itemId, memberId: ctx.member.id }, { tx });
     if (checked) {
       const pending = await tx.selectFrom("lists_item").select("id").where("listId", "=", list.id).where("isChecked", "=", false).limit(1).executeTakeFirst();
@@ -337,14 +367,16 @@ export async function reorderItems(ctx: HouseholdContext, input: OrderInput & { 
     const order = mergeOrder(rows.map((row) => row.id), input.order);
     const current = new Map(rows.map((row) => [row.id, row.sortOrder]));
     let index = 0;
-    let changed = 0;
+    const changed: string[] = [];
     for (const id of order) {
       index += 1;
       if (current.get(id) === index) continue;
-      changed += 1;
+      changed.push(id);
       await tx.updateTable("lists_item").set({ sortOrder: index, updatedAt: ctx.now }).where("id", "=", id).where("listId", "=", list.id).execute();
     }
-    const revision = changed > 0 ? await bumpRevision(tx, list.id) : list.revision;
+    if (changed.length === 0) return { reordered: order.length, revision: list.revision };
+    const revision = await bumpRevision(tx, list.id);
+    await recordChanges(tx, ctx, [listChange(list), ...itemChanges(changed, "UPSERT", list)]);
     return { reordered: order.length, revision };
   });
 }
@@ -357,10 +389,11 @@ export async function clearChecked(ctx: HouseholdContext, input: { listId: strin
   requirePermission(ctx, "lists.item.delete");
   return ctx.db.transaction(async (tx) => {
     const list = await loadListForWrite(ctx, tx, input.listId);
-    const result = await tx.deleteFrom("lists_item").where("listId", "=", list.id).where("isChecked", "=", true).executeTakeFirst();
-    const cleared = Number(result.numDeletedRows);
+    const rows = await tx.deleteFrom("lists_item").where("listId", "=", list.id).where("isChecked", "=", true).returning("id").execute();
+    const cleared = rows.length;
     if (cleared === 0) return { cleared, revision: list.revision };
     const revision = await bumpRevision(tx, list.id);
+    await recordChanges(tx, ctx, [listChange(list), ...itemChanges(rows.map((row) => row.id), "DELETE", list)]);
     await emitForList(ctx, tx, list, "lists.list.checkedCleared", { listId: list.id, cleared }, { summaryParams: { name: list.name, count: cleared } });
     return { cleared, revision };
   });
@@ -371,15 +404,17 @@ export async function resetList(ctx: HouseholdContext, input: { listId: string }
   requirePermission(ctx, "lists.item.check");
   return ctx.db.transaction(async (tx) => {
     const list = await loadListForWrite(ctx, tx, input.listId);
-    const result = await tx
+    const rows = await tx
       .updateTable("lists_item")
       .set({ isChecked: false, checkedByMemberId: null, checkedAt: null, updatedAt: ctx.now })
       .where("listId", "=", list.id)
       .where("isChecked", "=", true)
-      .executeTakeFirst();
-    const reset = Number(result.numUpdatedRows);
+      .returning("id")
+      .execute();
+    const reset = rows.length;
     if (reset === 0) return { reset, revision: list.revision };
     const revision = await bumpRevision(tx, list.id);
+    await recordChanges(tx, ctx, [listChange(list), ...itemChanges(rows.map((row) => row.id), "UPSERT", list)]);
     await emit(ctx, "lists.list.reset", { listId: list.id, reset, source: "manual" }, { tx });
     return { reset, revision };
   });

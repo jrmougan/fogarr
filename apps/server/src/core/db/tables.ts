@@ -103,9 +103,10 @@ export type ReadableTable = WritableTable | "core_household";
 
 /**
  * Tablas de SOLO INSERCIÓN: el cliente acotado rechaza `update` y `delete` sobre ellas
- * (docs/spec/01-nucleo.md, RF-NUC-110: el registro de actividad nunca se edita ni se borra).
+ * (docs/spec/01-nucleo.md, RF-NUC-110: el registro de actividad nunca se edita ni se borra;
+ * RF-NUC-161: los cambios de sincronización solo los purga el núcleo).
  */
-export const APPEND_ONLY_TABLES: readonly TenantTable[] = ["core_activity"];
+export const APPEND_ONLY_TABLES: readonly TenantTable[] = ["core_activity", "core_sync_change"];
 
 const SCOPES: Readonly<Record<string, TableScope | undefined>> = TABLE_SCOPES;
 

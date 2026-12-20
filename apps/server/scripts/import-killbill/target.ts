@@ -7,6 +7,7 @@ import { sql, type Kysely } from "kysely";
 import { jsonb } from "@/core/db";
 import { getRootDb } from "@/core/db/root";
 import type { DB } from "@/core/db/schema";
+import { resetSyncLog } from "@/core/sync";
 import { CHILD_TABLES, LOAD_ORDER, type ImportPlan, type PlannedTable, type Row } from "./plan";
 import { normalizeEmail } from "./preflight";
 import type { ImportState, SourceSnapshot, TargetFacts } from "./types";
@@ -259,10 +260,7 @@ async function load(db: Db, plan: ImportPlan, options: { resetSync: boolean }, n
   if (options.resetSync) {
     // Supuesto 5 (8.3): la siguiente llamada a /sync de cualquier dispositivo devuelve `reset: true`.
     const households = [...plan.households.keys()];
-    for (const part of chunks(households)) {
-      await db.updateTable("core_household").set({ syncRevision: sql`"syncRevision" + 1` }).where("id", "in", part).execute();
-      await db.deleteFrom("core_sync_change").where("householdId", "in", part).execute();
-    }
+    for (const part of chunks(households)) await resetSyncLog(db, part);
     result.syncReset = households.length;
   }
   return result;

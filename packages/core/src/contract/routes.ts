@@ -87,6 +87,8 @@ import {
   setupRunInputSchema,
   setupRunOutputSchema,
   setupStatusSchema,
+  syncPageSchema,
+  syncPullInputSchema,
   testPushOutputSchema,
 } from "./schemas";
 
@@ -556,6 +558,15 @@ export const coreContract = {
       .route({ method: "GET", path: householdRoute("/activity"), summary: "Actividad del hogar, de la más reciente a la más antigua" })
       .input(householdParams.extend(activityListInputSchema.shape))
       .output(pageOf(activityEntrySchema)),
+  },
+  // Sincronización por revisión de hogar (RF-NUC-161): la usa la réplica local de la aplicación.
+  // Exige además el permiso de lectura del módulo del ámbito.
+  sync: {
+    pull: base
+      .meta({ module: "core", permission: "core.household.read", since: 31 })
+      .route({ method: "GET", path: householdRoute("/sync"), summary: "Cambios de un ámbito desde una revisión, o su instantánea completa" })
+      .input(householdParams.extend(syncPullInputSchema.shape))
+      .output(syncPageSchema),
   },
   // Costes de los módulos (RF-NUC-125 a RF-NUC-129). Registrarlos, cambiarlos y borrarlos es
   // cosa del módulo de origen (`@/core/costs` en el servidor): aquí no hay rutas de escritura

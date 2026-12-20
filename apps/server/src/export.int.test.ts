@@ -7,7 +7,7 @@ import { createId } from "@fogarr/core/lib/ids";
 import { loadEnv } from "@/core/config";
 import { configureExports, ExportStorage, EXPORT_MAX_ATTEMPTS, EXPORT_TTL_MS, runExports, type ExportableModule } from "@/core/export";
 import { runCleanup } from "@/core/maintenance";
-import { integrationDatabaseAvailable, integrationDb, jobStates, useFreshDatabase, type FreshDatabase } from "@/core/testing/integration";
+import { integrationDatabaseAvailable, integrationDb, jobStates, seedReplicated, useFreshDatabase, type FreshDatabase } from "@/core/testing/integration";
 import { readZip } from "@/core/testing/zip";
 import { seedExpenses } from "@/modules/expenses/seed";
 import { registry } from "@/modules/registry";
@@ -140,8 +140,11 @@ describe.skipIf(!integrationDatabaseAvailable())("exportación de un hogar (HTTP
   }
   async function list(householdId: string, name: string, visibility: "HOUSEHOLD" | "PRIVATE", ownerMemberId: string | null = null): Promise<string> {
     const id = createId();
-    await integrationDb().insertInto("lists_list").values({ id, householdId, name, visibility, ownerMemberId: visibility === "PRIVATE" ? ownerMemberId : null, createdByMemberId: ownerMemberId }).execute();
-    await integrationDb().insertInto("lists_item").values({ id: createId(), householdId, listId: id, name: `Elemento de ${name}` }).execute();
+    // A mano, como haría el importador: la sincronización del hogar se reinicia (`seedReplicated`).
+    await seedReplicated([householdId], async (trx) => {
+      await trx.insertInto("lists_list").values({ id, householdId, name, visibility, ownerMemberId: visibility === "PRIVATE" ? ownerMemberId : null, createdByMemberId: ownerMemberId }).execute();
+      await trx.insertInto("lists_item").values({ id: createId(), householdId, listId: id, name: `Elemento de ${name}` }).execute();
+    });
     return id;
   }
   const modulesOf = (override: (module: ExportableModule) => ExportableModule = (module) => module) => {
@@ -266,7 +269,7 @@ describe.skipIf(!integrationDatabaseAvailable())("exportación de un hogar (HTTP
     };
     await viaApi("Lista ya borrada", false);
     const ghost = await viaApi("Borrada siendo privada", true);
-    await integrationDb().updateTable("lists_list").set({ visibility: "PRIVATE", ownerMemberId: members["Olga"]! }).where("id", "=", hers).execute();
+    await seedReplicated([casaA], (trx) => trx.updateTable("lists_list").set({ visibility: "PRIVATE", ownerMemberId: members["Olga"]! }).where("id", "=", hers).execute());
     // Un recordatorio, un coste y un adjunto que cuelgan de la lista que no se ve.
     await integrationDb().insertInto("core_reminder").values({ id: createId(), householdId: casaA, refModule: "lists", refType: "list", refId: hers, kind: "custom", title: "Regalo oculto", dueDate: "2030-01-01" }).execute();
     await integrationDb().insertInto("core_reminder").values({ id: createId(), householdId: casaA, kind: "custom", title: "Recordatorio suelto", dueDate: "2030-01-01" }).execute();

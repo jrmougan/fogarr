@@ -24,6 +24,24 @@ export function canAccessList(memberId: string, list: ListVisibilityFacts): bool
   return false;
 }
 
+/** Destinatario que no es nadie: ningún identificador de miembro tiene esta forma. */
+export const NO_MEMBER = "-";
+
+/**
+ * Los miembros que VEN la lista, o `null` si la ve todo el hogar: a quién se entregan sus cambios
+ * en la sincronización (RF-LIS-17). Dice lo mismo que `canAccessList`, sin conocer a los miembros.
+ *
+ * Nunca devuelve una lista vacía (la base de datos la rechaza, para que un olvido no pase por
+ * «para nadie»). Si nadie ve la lista —una visibilidad desconocida, o sin propietario o autor—,
+ * falla en cerrado con `NO_MEMBER`: el cambio queda anotado y no se entrega.
+ */
+export function listAudience(list: ListVisibilityFacts): readonly string[] | null {
+  if (list.visibility === "HOUSEHOLD") return null;
+  if (list.visibility === "PRIVATE") return [list.ownerMemberId ?? NO_MEMBER];
+  if (list.visibility === "RESTRICTED") return [list.createdByMemberId ?? NO_MEMBER];
+  return [NO_MEMBER];
+}
+
 /** ¿Ve TODO el hogar esta lista? Solo entonces se anota en la actividad del hogar (apartado 9.1). */
 export function isVisibleToHousehold(list: { visibility: string }): boolean {
   return list.visibility === "HOUSEHOLD";

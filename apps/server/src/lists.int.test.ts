@@ -6,7 +6,7 @@ import type { MemberRole } from "@fogarr/core/kernel";
 import { createId } from "@fogarr/core/lib/ids";
 import { loadEnv } from "@/core/config";
 import { tenantDb } from "@/core/db";
-import { integrationDatabaseAvailable, integrationDb, useFreshDatabase, type FreshDatabase } from "@/core/testing/integration";
+import { integrationDatabaseAvailable, integrationDb, seedReplicated, useFreshDatabase, type FreshDatabase } from "@/core/testing/integration";
 import { onMemberLeft } from "@/modules/lists/server/on-member-left";
 import { registry } from "@/modules/registry";
 import { createApp } from "./app";
@@ -343,7 +343,7 @@ describe.skipIf(!integrationDatabaseAvailable())("listas: listas, elementos, pri
       const household = String((await ana.send("POST", "/api/v1/households", { name: "Módulos", type: "HOME" })).json?.["id"]);
       const X = (rest: string) => H(household, `/lists${rest}`);
       // El hogar ya nace con la suya (CA3): se quita para partir de uno sin listas.
-      expect(await integrationDb().deleteFrom("lists_list").where("householdId", "=", household).returning("id").execute()).toHaveLength(1);
+      await seedReplicated([household], async (trx) => expect(await trx.deleteFrom("lists_list").where("householdId", "=", household).returning("id").execute()).toHaveLength(1));
       const toggle = (enabled: boolean) => ana.send("PUT", H(household, "/modules/lists"), { enabled });
 
       expect((await toggle(false)).status).toBe(200);
@@ -398,7 +398,7 @@ describe.skipIf(!integrationDatabaseAvailable())("listas: listas, elementos, pri
     it("RF-LIS-06, RF-NUC-57: varias activaciones simultáneas en un hogar sin listas crean una sola, exista o no ya la fila del módulo", async () => {
       for (const existing of [true, false]) {
         const household = String((await ana.send("POST", "/api/v1/households", { name: "Carrera", type: "HOME" })).json?.["id"]);
-        await integrationDb().deleteFrom("lists_list").where("householdId", "=", household).execute();
+        await seedReplicated([household], (trx) => trx.deleteFrom("lists_list").where("householdId", "=", household).execute());
         if (existing) await ana.send("PUT", H(household, "/modules/lists"), { enabled: false });
         else await integrationDb().deleteFrom("core_household_module").where("householdId", "=", household).where("moduleId", "=", "lists").execute();
         const replies = await Promise.all([1, 2, 3, 4].map(() => ana.send("PUT", H(household, "/modules/lists"), { enabled: true })));
