@@ -6,11 +6,20 @@ Dentro de `/api/v1` solo se admiten cambios aditivos (`docs/arquitectura/05-clie
 
 Cola de escrituras de la aplicación (`docs/cambios/2026-12-10-app-adjuntos-y-cola.md`). El contrato no cambia: `createApiClient` acepta un contexto por llamada (`ApiCallContext { idempotencyKey? }`) que envía `Idempotency-Key` solo en esa petición; exporta `IDEMPOTENCY_KEY_HEADER`, `IDEMPOTENT_REPLAYED_HEADER` e `isOfflineProcedure(path)`. Sin contexto, el cliente se comporta igual que antes.
 
-## Revisión 34 (sin publicar)
+## Revisión 35 (sin publicar)
 
 Agenda del hogar (RF-NUC-100 a RF-NUC-104; `docs/cambios/2026-12-20-agenda-del-hogar.md`). Exige `core.calendar.read` (desde `LIMITED`).
 
 - Nuevo `core.calendar.list` — `GET H/calendar?from&to&modules&member&includeOverdue`: `{ items, errors, truncated }`. Recordatorios pendientes y elementos de los `providers.calendar` de los módulos activos y accesibles, fusionados y ordenados; cada elemento (`CalendarEntry`) con `id` estable, `source` (`reminder` o `module`, enumerado abierto), `moduleId`, `kind`, `title` traducido, `date`, `allDay`, `startsAt`, `endsAt`, `icon`, `memberIds`, `ref`, `path`, `overdue`, `amount` y, si es un recordatorio, `reminder`. `from` y `to` (días incluidos) son obligatorios y abarcan como mucho 366 días (si no, 422). `modules`: lista de fuentes (`core` y los módulos); `member`: «solo lo mío», SOLO lo asignado a ese miembro (lo que no tiene a nadie asignado no sale). `errors: [{ moduleId, code }]` (`TIMEOUT`, `FAILED`): proveedores que fallaron o tardaron más de 2 s. Como mucho 2000 elementos (`truncated`). De los recordatorios, solo los pendientes con `showInCalendar`: las tomas `UNCONFIRMED` no salen (las da `reminders.list?status=UNCONFIRMED`); uno por turnos lleva su `reminder.rotation` y su asignado es el del turno.
+
+## Revisión 34 (sin publicar)
+
+Propuestas a listas (RF-NUC-170, RF-NUC-171 y RF-LIS-36; `docs/cambios/2026-12-20-propuestas-a-listas.md`). Las crean los módulos en el servidor (`@/core/list-proposals`); los clientes solo las ven y las deciden. Permisos de Listas: `lists.list.read` para verlas y `lists.item.create` para decidirlas; sin Listas activo, la lista sale vacía y decidir responde 404.
+
+- Nuevo `core.listProposals.list` — `GET /households/{householdId}/list-proposals?status=&sourceModule=&sourceType=&sourceId=&cursor=&limit=`: `{ items, nextCursor, targets: [{ listId, name, isDefault }], canDecide }`. Por defecto, las pendientes. `source` es `null` para quien no tiene acceso a su módulo; `item`, `null` si quien pregunta no ve el elemento creado.
+- Nuevo `core.listProposals.accept` — `POST …/list-proposals/{proposalId}/accept` con `{ listId?, text?, quantity? }`: añade UN elemento con los permisos de quien confirma y devuelve `{ proposal, href }`. Errores: 409 `PROPOSAL_ALREADY_DECIDED` (`data: { status, decidedByYou }`: un reintento propio tras perder la respuesta se reconoce como éxito), 404 `LIST_NOT_FOUND` (la lista no es un destino), 422 `ITEM_LIMIT_REACHED`, 403 sin permiso; en todos, la propuesta sigue pendiente.
+- Nuevo `core.listProposals.dismiss` — `POST …/list-proposals/{proposalId}/dismiss`: la descarta sin tocar ninguna lista. Error: 409 `PROPOSAL_ALREADY_DECIDED`.
+- `core.sync.pull` con `scope=lists`: nuevo tipo `listProposal` (las PENDIENTES, con la forma de `listProposalSchema`); al aceptarla, descartarla o retirarla llega como `DELETE`.
 
 ## Revisión 33 (sin publicar)
 

@@ -145,7 +145,7 @@ fogarr/
     │       │   ├── documents/      # archivador (RF-NUC-76)
     │       │   ├── reminders/
     │       │   ├── rotations/      # turnos (RF-NUC-168; por construir)
-    │       │   ├── list-proposals/ # propuestas a listas y puerto listTarget (RF-NUC-170; por construir)
+    │       │   ├── list-proposals/ # propuestas a listas y puerto listTarget (RF-NUC-170)
     │       │   ├── notifications/  # incluye push/ (PushProvider)
     │       │   ├── calendar/
     │       │   ├── activity/
@@ -572,7 +572,7 @@ export interface ServerModuleManifest {
     sync?: () => Promise<SyncProvider>;           // solo módulos con offline.level = "replica"
     visibility?: () => Promise<VisibilityProvider>;       // solo módulos con entidades que no ve todo el hogar (apartado 6.7)
     contactUsage?: () => Promise<ContactUsageProvider>;   // si el módulo enlaza contactos (apartado 6.12)
-    listTarget?: () => Promise<ListTargetProvider>;       // solo `lists` (apartado 6.15; por construir)
+    listTarget?: () => Promise<ListTargetProvider>;       // solo `lists` (apartado 6.15)
   };
   seed?: () => Promise<SeedFn>;                   // datos de sistema (categorías, catálogos)
   lifecycle?: {
@@ -829,7 +829,7 @@ Tablas del núcleo (todas con prefijo `core_`):
 | Documentos | `core_document` |
 | Recordatorios | `core_reminder`, `core_reminder_assignee` |
 | Turnos (por construir) | `core_rotation`, `core_rotation_member` (+ columna `core_reminder.rotationId`) |
-| Propuestas a listas (por construir) | `core_list_proposal` |
+| Propuestas a listas | `core_list_proposal` |
 | Notificaciones | `core_notification`, `core_notification_preference` |
 | Dispositivos | `core_device`, `core_device_pairing` |
 | Sincronización | `core_sync_change` (+ columna `core_household.syncRevision`) |
@@ -1226,16 +1226,19 @@ nextAssignee(members: string[], current: string | null): string | null  // OCCUR
 
 ### 6.15 Propuestas a listas — `@/core/list-proposals`
 
-**Por construir (fase 6a; RF-NUC-170 y RF-NUC-171).** Un módulo propone y una persona confirma; nada entra solo en una lista. Como en los costes, el núcleo es dueño de la propuesta y Listas se enchufa como destino. Tabla `core_list_proposal`.
+**Construido (fase 6a; RF-NUC-170 y RF-NUC-171; `docs/cambios/2026-12-20-propuestas-a-listas.md`).** Un módulo propone y una persona confirma; nada entra solo en una lista. Como en los costes, el núcleo es dueño de la propuesta y Listas se enchufa como destino. Tabla `core_list_proposal`.
 
 ```ts
 propose(ctx, input: { source: EntityRef; text: string; quantity?: string; note?: string; dedupeKey: string },
-  opts?: { tx?: TenantDb; accept?: { listId?: string } }):
+  opts?: { tx?: TenantDb; accept?: { listId?: string; proposalId?: string } }):
   Promise<{ available: false } | { available: true; proposalId: string; accepted?: { itemRef: EntityRef; href: string } }>
 proposeFrom(origin: { householdId: string; db: TenantDb; now: Date }, input, opts?: { tx?: TenantDb }): Promise<…>   // desde un trabajo de hogar o la entrega de un evento; sin accept: no hay quien confirme
 withdraw(ctx, source: EntityRef, opts?: { tx?: TenantDb }): Promise<void>   // elimina las pendientes de esa entidad
 
 export interface ListTargetProvider {                                    // providers.listTarget, solo `lists`
+  readonly readPermission: string;                                       // ver las propuestas (`lists.list.read`)
+  readonly decidePermission: string;                                     // aceptarlas y descartarlas (`lists.item.create`)
+  visibleItems(ctx: HouseholdContext, itemIds: readonly string[]): Promise<Set<string>>;   // qué elementos ve el miembro
   listTargets(ctx: HouseholdContext): Promise<Array<{ listId: string; name: string; isDefault: boolean }>>;
   addItem(ctx: HouseholdContext, input: { listId?: string; text: string; quantity?: string; note?: string }):
     Promise<{ itemRef: EntityRef; href: string }>;                       // exige el permiso de Listas de quien confirma
@@ -1244,9 +1247,11 @@ export interface ListTargetProvider {                                    // prov
 
 - `text` mide de 1 a 120 caracteres, como el nombre de un elemento de Listas. Con la misma `dedupeKey` pendiente no se crea otra.
 - Sin Listas activo, `propose` no escribe nada y devuelve `{ available: false }`: el módulo sigue igual y su interfaz no muestra el botón.
-- Al pulsar «Añadir a la lista», el cliente abre la confirmación; al aceptarla hay dos formas. Con `accept`, el procedimiento del módulo crea la propuesta y la acepta en la misma transacción, con el permiso de Listas de esa persona (si no lo tiene, `ForbiddenError` y no queda nada). Sin `accept`, el módulo solo propone y el cliente confirma con `listProposals.accept`; si se queda a medias, la propuesta sigue pendiente. Con una propuesta pendiente de la misma `dedupeKey`, `accept` acepta esa.
+- Al pulsar «Añadir a la lista», el cliente abre la confirmación; al aceptarla hay dos formas. Con `accept`, el procedimiento del módulo crea la propuesta y la acepta en la misma transacción, con el permiso de Listas de esa persona (si no lo tiene, `ForbiddenError` y no queda nada). Sin `accept`, el módulo solo propone y el cliente confirma con `listProposals.accept`; si se queda a medias, la propuesta sigue pendiente. Con una propuesta pendiente de la misma `dedupeKey`, `accept` acepta esa; si la persona tenía delante una pendiente, el módulo pasa su `proposalId` y, si otro la decidió mientras tanto, recibe 409 `PROPOSAL_ALREADY_DECIDED` (con `decidedByYou`) en vez de crear otra. Sin pendiente se crea otra (es otra intención): el reintento de la petición lo cubre la `Idempotency-Key` de la ruta del módulo, que debe ser `offline: true`. La `dedupeKey` es de cada módulo de origen. `propose` y `withdraw` van ANTES del `recordChanges` del módulo, que bloquea el hogar.
 - `accept` marca la propuesta con una actualización condicional y llama a `addItem` en la misma transacción: dos confirmaciones a la vez añaden un elemento.
 - Eventos: `core.listProposal.created`, `.accepted` y `.dismissed`, sin auditoría.
+- `addItem` recibe `ctx.db` YA dentro de la transacción del núcleo y no abre otra; aceptar bloquea la propuesta (`FOR UPDATE`), llama a `addItem` y la marca: un error de Listas la deja pendiente.
+- Réplica (RF-NUC-161): las pendientes son la entidad `listProposal` del ámbito del módulo proveedor (`lists`), para todo el hogar; el núcleo las anota solo si ese ámbito la declara. Decididas o retiradas llegan como retirada.
 
 ## 7. Anatomía interna de un módulo
 

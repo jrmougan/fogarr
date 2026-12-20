@@ -30,6 +30,7 @@ import { Button, Card, ConfirmDialog, Icon } from "@/ui";
 import { cn } from "@/ui/cn";
 import { ItemRow, type ItemChanges } from "../components/item-row";
 import { ListForm } from "../components/list-form";
+import { ProposalsStrip } from "../components/proposals-strip";
 import { canWriteHousehold } from "../components/read-only";
 
 /** Tiempo para «Deshacer» un borrado (RF-LIS-09 CA2). */
@@ -259,6 +260,9 @@ function ListDetail({ household, list, items }: { household: HouseholdView; list
           {banner}
         </output>
       ) : null}
+
+      {/* Solo en las listas que pueden ser destino de una propuesta (RF-LIS-36 CA2 y CA6). */}
+      {list.type === "SHOPPING" && list.archivedAt === null ? <ProposalsStrip household={household} currentListId={list.id} /> : null}
 
       {editingList ? (
         <Card title={t("lists.form.editTitle")}>

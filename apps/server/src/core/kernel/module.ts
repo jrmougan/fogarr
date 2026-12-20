@@ -193,6 +193,35 @@ export interface CostProvider {
   ): Promise<Array<{ providerRefId: string; href: string; editHref: string | null; settled: boolean; splitSummary: string }>>;
 }
 
+/**
+ * Puerto que implementa SOLO `lists` (02-arquitectura-modular.md, apartado 6.15; RF-NUC-170 y
+ * RF-NUC-171, RF-LIS-36). Lo llama `@/core/list-proposals`: el núcleo guarda la propuesta y este
+ * proveedor aporta los destinos y añade el elemento. Ni el módulo de origen conoce Listas ni
+ * Listas conoce el módulo de origen.
+ */
+export interface ListTargetProvider {
+  /** Permiso del módulo para VER las propuestas (`lists.list.read`). */
+  readonly readPermission: string;
+  /** Permiso del módulo para DECIDIRLAS: aceptar y descartar (`lists.item.create`). */
+  readonly decidePermission: string;
+  /**
+   * Las listas a las que el miembro puede añadir una propuesta (RF-LIS-36 CA2), en el orden del
+   * índice, con una sola `isDefault`. Vacío sin `decidePermission`. Nunca una lista que no ve.
+   */
+  listTargets(ctx: HouseholdContext): Promise<Array<{ listId: string; name: string; isDefault: boolean }>>;
+  /**
+   * Añade UN elemento como si lo escribiera quien confirma (autor, permisos, visibilidad,
+   * límites, pasillo, revisión, `recordChanges` y eventos de cualquier alta). `ctx.db` es YA la
+   * transacción del núcleo: no abre otra. Sin `listId`, en la predeterminada. Una lista que no
+   * es un destino para este miembro (no existe, de otro hogar, privada ajena, archivada, que no
+   * es de compra), o ninguna lista posible: 404 `LIST_NOT_FOUND`. Sin permiso, `ForbiddenError`.
+   * `href`: ruta del elemento relativa a `/h/{householdId}`.
+   */
+  addItem(ctx: HouseholdContext, input: { listId?: string | undefined; text: string; quantity?: string | null | undefined; note?: string | null | undefined }): Promise<{ itemRef: EntityRef; href: string }>;
+  /** ¿Ve el miembro estos elementos? Devuelve los identificadores visibles (los demás, ni existen para él). */
+  visibleItems(ctx: HouseholdContext, itemIds: readonly string[]): Promise<Set<string>>;
+}
+
 export interface CostRecord {
   id: string;
   source: EntityRef;
@@ -403,6 +432,8 @@ export interface ServerModuleManifest {
     contactUsage?: () => Promise<ContactUsageProvider>;
     /** Solo módulos con offline.level = "replica". */
     sync?: () => Promise<SyncProvider>;
+    /** Solo `lists`: destino de las propuestas a listas (apartado 6.15). */
+    listTarget?: () => Promise<ListTargetProvider>;
   };
   seed?: () => Promise<SeedFn>;
   lifecycle?: ModuleLifecycle;

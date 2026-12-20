@@ -26,10 +26,10 @@ terceros». Se retiró del PR antes de fusionarlo.
 
 ## Alcance
 
-- **Contrato** (revisión 34): `calendar.list`.
+- **Contrato** (revisión 35): `calendar.list`.
 - **Puerto**: `CalendarProvider.list(ctx, range, { signal })`; `CalendarItem` admite título o
   clave i18n e importe aparte del título. El núcleo valida y descarta lo mal formado.
-- **Esquema**: migración `core/0018_drop_calendar_feed`, que borra `core_calendar_feed` (y su
+- **Esquema**: migración `core/0020_drop_calendar_feed`, que borra `core_calendar_feed` (y su
   política RLS): existía desde `0001_init` para los feeds y nadie la usaba. Sin tabla de eventos.
 - **Servidor** (`@/core/calendar`): proveedores en paralelo con 2 s de plazo, deduplicación por
   `id`, límites de rango (366 días) y de tamaño (2000). De los recordatorios, solo los pendientes
@@ -58,9 +58,9 @@ terceros». Se retiró del PR antes de fusionarlo.
 
 ## Tareas
 
-- [x] Contrato, revisión 34, `openapi.json` y `CHANGES.md`.
+- [x] Contrato, revisión 35, `openapi.json` y `CHANGES.md`.
 - [x] Puerto `CalendarProvider` y proveedor de prueba.
-- [x] Migración `core/0018_drop_calendar_feed`.
+- [x] Migración `core/0020_drop_calendar_feed`.
 - [x] Agenda agregada y herramienta MCP `core_list_calendar`.
 - [x] Web: agenda, vista mensual, filtros, acciones y «Próximamente».
 - [x] Retirar los feeds ICS tras la revisión del usuario.

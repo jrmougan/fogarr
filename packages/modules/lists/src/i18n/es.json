@@ -217,6 +217,25 @@
       "waitingWrites": "{count, plural, one {# cambio pendiente de enviar} other {# cambios pendientes de enviar}}",
       "empty": "La lista está vacía. Añade lo primero abajo.",
       "emptyReadOnly": "La lista está vacía."
+    },
+    "proposals": {
+      "strip": "{count, plural, one {# propuesta} other {# propuestas}}",
+      "hint": "Otros módulos proponen añadir esto a la compra. Nada entra en una lista sin que lo confirmes.",
+      "from": "De",
+      "add": "Añadir",
+      "addLabel": "Añadir «{name}» a una lista",
+      "dismiss": "Descartar",
+      "dismissLabel": "Descartar «{name}»",
+      "dialogTitle": "Añadir a una lista",
+      "text": "Nombre",
+      "quantity": "Cantidad",
+      "target": "Lista",
+      "confirm": "Añadir",
+      "noTargets": "No hay ninguna lista de la compra activa en la que puedas añadir. La propuesta sigue pendiente.",
+      "createList": "Crear una lista",
+      "added": "«{name}» se ha añadido a «{list}»",
+      "alreadyDecided": "Otra persona ya ha decidido esta propuesta",
+      "error": "No se ha podido completar. La propuesta sigue pendiente."
     }
   }
 }

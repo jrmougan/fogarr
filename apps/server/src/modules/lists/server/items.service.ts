@@ -211,6 +211,19 @@ export async function createItem(ctx: HouseholdContext, input: ItemCreateInput &
   return retryOnSameId(ctx, attempt, () => item);
 }
 
+/**
+ * Añade UN elemento a una lista ya BLOQUEADA (`loadListForWrite`) dentro de una transacción que
+ * abrió quien llama, con las reglas de `createItem` (permiso, límite, pasillo, al final, autor,
+ * revisión, `recordChanges` y evento). Es el alta de las propuestas de otros módulos
+ * (RF-LIS-36 CA3, `list-target.ts`): sin `id` de cliente, así que no hay reenvíos que reintentar.
+ */
+export async function createItemInTransaction(ctx: HouseholdContext, tx: TenantDb, list: ListRow, input: Omit<ItemCreateInput, "id">): Promise<ItemResult> {
+  requirePermission(ctx, "lists.item.create");
+  const result = await insertItem(ctx, tx, list, prepareItem(ctx, input));
+  await finishInsert(ctx, tx, list, [result]);
+  return { item: result.item, revision: result.revision };
+}
+
 /** Como mucho tantos elementos en un alta en bloque (apartado 5.3). */
 export const MAX_ITEMS_PER_BATCH = 50;
 
