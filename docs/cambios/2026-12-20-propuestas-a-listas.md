@@ -21,7 +21,7 @@ propuesta confirmada añade un solo elemento a la lista».
 
 - **Esquema**: `core/0019_list_proposals` (`core_list_proposal`, una sola pendiente por
   `dedupeKey`).
-- **Contrato** (revisión 32): `listProposals.list`, `.accept` y `.dismiss`; tipo `listProposal`
+- **Contrato** (revisión 34): `listProposals.list`, `.accept` y `.dismiss`; tipo `listProposal`
   en el ámbito `lists` de `/sync`.
 - **Servidor**: `@/core/list-proposals` (`propose`, `proposeFrom`, `withdraw` y las tres rutas);
   `providers.listTarget` de Listas, que añade el elemento con las reglas de cualquier alta;

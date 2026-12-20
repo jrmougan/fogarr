@@ -21,6 +21,9 @@ const reminderDone = z.strictObject({
   completedOn: z.string().optional(),
   completedByMemberId: id.nullable().optional(),
   nextReminderId: id.optional(),
+  // Quién lo cerró (RF-NUC-169 h): `USER`, alguien por las rutas del núcleo; `MODULE`, un
+  // servicio del módulo (es su eco y puede ignorarlo); `SYSTEM`, el salto automático.
+  origin: z.enum(["USER", "MODULE", "SYSTEM"]).optional(),
 });
 const cost = z.strictObject({
   costId: id,
@@ -33,6 +36,15 @@ const cost = z.strictObject({
 });
 const invite = z.strictObject({ inviteId: id, kind: z.enum(["MEMBER", "GUEST"]), role: z.enum(MEMBER_ROLES) });
 const moduleRef = z.strictObject({ moduleId: z.enum(MODULE_IDS) });
+// Sin nombres, teléfonos, correos ni direcciones: solo el identificador (RF-NUC-165 g).
+const contact = z.strictObject({ contactId: id });
+// Lo que hace falta para decidir quién ve la entrada aunque el documento ya no exista
+// (apartado 7 de la especificación): su entidad de origen y su tipo. Nunca el título.
+const document = z.strictObject({
+  documentId: id,
+  kind: z.string().min(1).max(80),
+  subject: entityRef.nullable(),
+});
 const exported = z.strictObject({ exportId: id });
 // Propuestas a listas (RF-NUC-170 y RF-NUC-171): nunca el texto propuesto.
 const proposal = z.strictObject({ proposalId: id, source: entityRef, itemRef: entityRef.optional() });
@@ -58,12 +70,20 @@ export const CORE_EVENT_SCHEMAS = {
   "core.reminder.due": z.strictObject({ reminderId: id, ref: entityRef.optional(), kind: z.string(), leadMinutes: z.number().int() }),
   "core.reminder.completed": reminderDone,
   "core.reminder.skipped": reminderDone,
+  // Nadie marcó a tiempo una toma (`missedPolicy: "CONFIRM"`, RF-NUC-169 j).
+  "core.reminder.unconfirmed": z.strictObject({ reminderId: id, ref: entityRef.optional(), kind: z.string(), dedupeKey: z.string().optional(), dueAt: z.string(), nextReminderId: id.optional() }),
   "core.attachment.deleted": z.strictObject({ attachmentId: id, refs: z.array(entityRef) }),
   "core.cost.recorded": cost,
   "core.cost.updated": cost,
   "core.cost.removed": cost,
   "core.cost.detached": cost,
   "core.export.requested": exported,
+  "core.contact.created": contact,
+  "core.contact.updated": contact,
+  "core.contact.deleted": contact,
+  "core.document.created": document,
+  "core.document.updated": document,
+  "core.document.deleted": document,
   "core.export.completed": exported,
   "core.listProposal.created": proposal,
   "core.listProposal.accepted": proposal,
@@ -77,6 +97,7 @@ export type CoreEventPayload<N extends CoreEventName> = z.input<(typeof CORE_EVE
 const NOT_AUDITED: readonly CoreEventName[] = [
   "core.member.updated",
   "core.reminder.due",
+  "core.reminder.unconfirmed",
   "core.attachment.deleted",
   "core.cost.recorded",
   "core.cost.updated",
@@ -86,6 +107,8 @@ const NOT_AUDITED: readonly CoreEventName[] = [
   "core.listProposal.created",
   "core.listProposal.accepted",
   "core.listProposal.dismissed",
+  "core.contact.updated",
+  "core.document.updated",
 ];
 
 /** Los eventos del núcleo con la misma forma que los de un descriptor de módulo. */

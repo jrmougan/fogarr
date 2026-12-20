@@ -11,8 +11,11 @@ const IMAGE_TYPES = ATTACHMENT_ACCEPTED_TYPES.filter((type) => type.startsWith("
 
 export interface AttachmentUploaderProps {
   householdId: string;
-  /** Solo imágenes (un avatar, una foto) o también PDF. */
-  accept?: "image" | "any";
+  /**
+   * Solo imágenes (un avatar, una foto) o también PDF. `document` es lo mismo que `any` con el
+   * texto «Elegir un fichero» (RF-NUC-73): el nombre que comparten la web y la aplicación.
+   */
+  accept?: "image" | "any" | "document";
   /** Texto del botón; por defecto, «Subir un fichero» o «Subir una imagen». */
   label?: string;
   disabled?: boolean;
@@ -63,7 +66,9 @@ export function AttachmentUploader({ householdId, accept = "any", label, disable
         onClick={() => input.current?.click()}
         data-testid="attachment-upload"
       >
-        {upload.isPending ? t("core.attachments.uploading") : (label ?? t(accept === "image" ? "core.attachments.chooseImage" : "core.attachments.choose"))}
+        {upload.isPending
+          ? t("core.attachments.uploading")
+          : (label ?? t(accept === "image" ? "core.attachments.chooseImage" : accept === "document" ? "core.attachments.chooseDocument" : "core.attachments.choose"))}
       </Button>
       {upload.isError ? (
         <p id={errorId} role="alert" className="text-sm text-danger" data-testid="attachment-error">

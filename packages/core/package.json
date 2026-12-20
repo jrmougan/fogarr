@@ -13,6 +13,7 @@
     "./lib/attachments": "./src/lib/attachments.ts",
     "./lib/open-enum": "./src/lib/open-enum.ts",
     "./lib/replica": "./src/lib/replica.ts",
+    "./lib/rotation": "./src/lib/rotation.ts",
     "./contract": "./src/contract/index.ts",
     "./client": "./src/client/index.ts",
     "./i18n": "./src/i18n/index.ts",

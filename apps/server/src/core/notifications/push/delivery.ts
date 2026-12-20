@@ -43,7 +43,11 @@ const BODY_MAX = 300;
 const SAFE_PATH = /^\/h\/[A-Za-z0-9_-]{1,64}(\/[A-Za-z0-9_-]{1,64}){0,6}$/;
 
 /** Título genérico de los avisos del núcleo que dicen de qué son sin decir de quién. */
-const CORE_TITLE_KEYS: Record<string, string> = { "core.reminder.due": "core.notifications.push.reminderTitle" };
+const CORE_TITLE_KEYS: Record<string, string> = {
+  "core.reminder.due": "core.notifications.push.reminderTitle",
+  "core.reminder.unconfirmed": "core.notifications.push.reminderTitle",
+  "core.rotation.empty": "core.notifications.push.reminderTitle",
+};
 
 const clip = (text: string, max: number) => (Array.from(text).length > max ? `${Array.from(text).slice(0, max - 1).join("")}…` : text);
 

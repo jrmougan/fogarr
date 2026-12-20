@@ -6,7 +6,7 @@ Dentro de `/api/v1` solo se admiten cambios aditivos (`docs/arquitectura/05-clie
 
 Cola de escrituras de la aplicación (`docs/cambios/2026-12-10-app-adjuntos-y-cola.md`). El contrato no cambia: `createApiClient` acepta un contexto por llamada (`ApiCallContext { idempotencyKey? }`) que envía `Idempotency-Key` solo en esa petición; exporta `IDEMPOTENCY_KEY_HEADER`, `IDEMPOTENT_REPLAYED_HEADER` e `isOfflineProcedure(path)`. Sin contexto, el cliente se comporta igual que antes.
 
-## Revisión 32 (sin publicar)
+## Revisión 34 (sin publicar)
 
 Propuestas a listas (RF-NUC-170, RF-NUC-171 y RF-LIS-36; `docs/cambios/2026-12-20-propuestas-a-listas.md`). Las crean los módulos en el servidor (`@/core/list-proposals`); los clientes solo las ven y las deciden. Permisos de Listas: `lists.list.read` para verlas y `lists.item.create` para decidirlas; sin Listas activo, la lista sale vacía y decidir responde 404.
 
@@ -14,6 +14,23 @@ Propuestas a listas (RF-NUC-170, RF-NUC-171 y RF-LIS-36; `docs/cambios/2026-12-2
 - Nuevo `core.listProposals.accept` — `POST …/list-proposals/{proposalId}/accept` con `{ listId?, text?, quantity? }`: añade UN elemento con los permisos de quien confirma y devuelve `{ proposal, href }`. Errores: 409 `PROPOSAL_ALREADY_DECIDED` (`data: { status, decidedByYou }`: un reintento propio tras perder la respuesta se reconoce como éxito), 404 `LIST_NOT_FOUND` (la lista no es un destino), 422 `ITEM_LIMIT_REACHED`, 403 sin permiso; en todos, la propuesta sigue pendiente.
 - Nuevo `core.listProposals.dismiss` — `POST …/list-proposals/{proposalId}/dismiss`: la descarta sin tocar ninguna lista. Error: 409 `PROPOSAL_ALREADY_DECIDED`.
 - `core.sync.pull` con `scope=lists`: nuevo tipo `listProposal` (las PENDIENTES, con la forma de `listProposalSchema`); al aceptarla, descartarla o retirarla llega como `DELETE`.
+
+## Revisión 33 (sin publicar)
+
+Turnos y recordatorios de rutina (RF-NUC-168, RF-NUC-169; `docs/cambios/2026-12-20-turnos-y-rutinas.md`). Sin rutas nuevas; todo es aditivo.
+
+- `Reminder` gana `rotation` (`{ id, mode, memberIds, anchorDate, currentMemberId, nextMemberId } | null`), `missedPolicy` (`KEEP`, `SKIP`, `CONFIRM`; enumerado abierto), `showInCalendar`, `overdueNotifyMinutes` y `canComplete`; `recurrence` gana `weekdays` (1 = lunes … 7 = domingo). `status` puede valer `UNCONFIRMED` (toma sin confirmar).
+- `reminders.create` y `reminders.update` admiten `rotation` (`{ mode, memberIds, anchorDate? }`, solo si se repite; `null` en `update` lo quita), `missedPolicy` (`KEEP` o `SKIP`; `CONFIRM` solo lo declaran los módulos), `showInCalendar`, `overdueNotifyMinutes` (solo con `dueAt`) y `recurrence.weekdays` (solo con `unit: "WEEK"`). Errores nuevos: 422 en las combinaciones no válidas.
+- `reminders.list` admite `status=UNCONFIRMED` (de la más antigua a la más reciente) e `inCalendar=true` (solo los que salen en el calendario).
+- `reminders.complete` y `reminders.skip` cierran también una ocurrencia sin confirmar (sin crear otra); `reminders.snooze` sobre ella responde 409 `REMINDER_NOT_PENDING`. Completar, omitir o posponer una rutina o toma de un módulo exige escritura en él: con acceso `READ`, 403.
+
+## Revisión 32 (sin publicar)
+
+Agenda de contactos y archivador de documentos del hogar (RF-NUC-75, RF-NUC-76, RF-NUC-165 a RF-NUC-167; `docs/cambios/2026-12-20-contactos-y-archivador.md`). Un contacto o un documento de otro hogar, o un documento que el miembro no puede leer, responde 404.
+
+- Nuevos `core.contacts.list` · `get` · `create` · `update` · `remove` · `usages` — `GET/POST H/contacts`, `GET/PATCH/DELETE H/contacts/{contactId}`, `GET H/contacts/{contactId}/usages`. Permisos `core.contact.read` (desde `LIMITED`), `.create` y `.update` (desde `MEMBER`) y `.delete` (`ADMIN`; un `MEMBER`, los que creó). `kinds` es un enumerado abierto (catálogo de `contact-kinds.ts`). `update` cambia solo lo enviado e incluye `archived`. `usages` da `{ totalCount, incomplete, groups[] }`.
+- Nuevos `core.documents.list` · `get` · `create` · `update` · `remove` — `GET/POST H/documents`, `GET/PATCH/DELETE H/documents/{documentId}`. Permisos `core.document.*`; con entidad de origen, además, acceso al módulo y permiso del tipo. `list` devuelve entradas `{ type: "document", document }` o `{ type: "attachment", attachment, role, ref }` (adjuntos `document` e `invoice` de las entidades de los módulos). `create` y `update` reciben `attachmentIds`, nunca ficheros.
+- `ModuleDescriptor.documentKinds` y `EntityDef.readPermission` (descriptor compartido, no cambia rutas).
 
 ## Revisión 31 (sin publicar)
 

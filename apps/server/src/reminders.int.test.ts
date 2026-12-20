@@ -840,6 +840,8 @@ describe.skipIf(!integrationDatabaseAvailable())("recordatorios (PostgreSQL)", (
         completedOn: "2027-01-31",
         completedByMemberId: home.ownerMember,
         nextReminderId: second?.id,
+        // El módulo lo cerró con el puerto: es su propio eco (RF-NUC-169 h).
+        origin: "MODULE",
       });
     });
 

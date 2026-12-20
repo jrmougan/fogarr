@@ -383,7 +383,21 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   edición de los manuales y widget «Próximamente». NINGÚN módulo declara todavía recordatorios
   (el puerto solo se usa en las pruebas). Faltan: la pantalla y la cola en la aplicación
   (`reminders.complete` ya es `offline`), calendario, resumen semanal, correo, preferencias,
-  horas de silencio, los turnos, las rutinas y las tomas «sin confirmar» (RF-NUC-168 y 169). Sus decisiones están cerradas en la propuesta.
+  horas de silencio. Sus decisiones están cerradas en la propuesta.
+- **Turnos y rutinas** (`@/core/rotations`, RF-NUC-168 y 169, API revisión 33, migración
+  `core/0017`, la única sin transacción, por el valor `UNCONFIRMED`;
+  `docs/cambios/2026-12-20-turnos-y-rutinas.md`): el turno se calcula SOLO con
+  `@fogarr/core/lib/rotation`; el asignado lo pone `insertReminder` y el turno `OCCURRENCE` solo lo
+  mueve el cierre de una ocurrencia pendiente (`closeReminder`, `markUnconfirmed`). Orden de
+  bloqueo: hogar → `lockSeries` → filas. `missedPolicy`: `KEEP` (lo de siempre), `SKIP` (el trabajo
+  la omite al llegar la siguiente, `origin: "SYSTEM"`) y `CONFIRM` (solo módulos: queda
+  `UNCONFIRMED` con UN aviso, `reminder:<id>:<vencimiento>:unconfirmed`). La baja de un miembro lo
+  saca de los turnos y, si no queda nadie, avisa a `OWNER` y `ADMIN`. Ningún módulo los usa todavía:
+  las pruebas usan `vehicles.vehicle`. Web: «Por turnos», días de la semana y opciones de rutina en
+  el formulario, «Sin confirmar (N)» en `/reminders` y «Próximamente». Faltan: la aplicación
+  (pantalla y cola), agenda y feeds ICS (`showInCalendar` solo afecta a «Próximamente»),
+  intercambiar turnos, ausencias y herramientas MCP con turnos. Rutinas y tomas avisan siempre a su
+  hora. Sus decisiones están confirmadas en la propuesta.
 - **Eventos y actividad** (`@/core/events`, `@/core/activity`, API revisión 8;
   `docs/decisiones/0010-bus-de-eventos.md`): `emit(ctx, nombre, payload, { tx })` se llama
   DENTRO de la transacción de la escritura (`emitFrom` en los servicios del núcleo sin
@@ -438,7 +452,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   «Origen». Faltan: los componentes de la aplicación, la pantalla con el total y «Pasar a Gastos»
   en bloque por entidad (existen la ruta y `useLinkCosts`), la interfaz de `costCategoryMap` y
   enlazar un gasto ya creado (VE-2, decisión abierta).
-- **Propuestas a listas** (`@/core/list-proposals`, API revisión 32, migración `core/0019`;
+- **Propuestas a listas** (`@/core/list-proposals`, API revisión 34, migración `core/0019`;
   `docs/cambios/2026-12-20-propuestas-a-listas.md`; RF-NUC-170, 171 y RF-LIS-36): un módulo llama a
   `propose` (con `accept` si una persona pulsa «Añadir a la lista»), `proposeFrom` (trabajos) o
   `withdraw`, DENTRO de su transacción; sin Listas activo, `{ available: false }`. Listas aporta
@@ -607,10 +621,24 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   cualquier módulo nuevo, y las tiendas (5), después de los módulos. killbill no se apaga en
   ninguna fase: es un hito propio, sin fecha, con condiciones mínimas (réplica de Listas,
   exportación por hogar y pruebas con Maestro, entre otras) y el visto bueno del mantenedor.
+- **Agenda de contactos y archivador** (`@/core/contacts`, `@/core/documents`, API revisión 32;
+  `docs/cambios/2026-12-20-contactos-y-archivador.md`; migración `core/0016_contacts_documents`):
+  en el servidor y la web (`/h/{id}/contacts`, `/contacts/{id}`, `/documents?open=<id>`, en «Más»;
+  `<ContactPicker>`, `<DocumentList>`, `<AttachmentGallery entity attachmentRole>`). Un módulo enlaza un
+  contacto con `<papel>ContactId` (FK compuesta `ON DELETE SET NULL`), lo valida con `assertContact`
+  y declara `providers.contactUsage`; declara sus tipos de documento en `descriptor.documentKinds`
+  y `EntityDef.readPermission`, y archiva o borra los documentos de su entidad con
+  `archiveDocumentsFor`/`restoreDocumentsFor`/`removeDocumentsFor` en su transacción. Quién lee un
+  documento lo decide SOLO `@/core/document-access` (`core.document.read` + acceso al módulo +
+  `readPermission` de la entidad + `permission` del tipo); lo aplican adjuntos, recordatorios
+  (`core.document.expiry`, 30 y 7 días antes), bandeja y actividad. Ni la actividad ni los eventos
+  llevan nombres, teléfonos ni títulos. NINGÚN módulo lo usa aún: las pruebas usan
+  `@/core/testing/contact-usage` y `@/core/testing/documentable`. Faltan: la aplicación (pantallas,
+  componentes y PDF, RF-NUC-173), la búsqueda global y que los módulos los usen. Sus decisiones
+  conservadoras están confirmadas en la propuesta.
 - **Servicios del núcleo decididos el 2026-12-20 y SIN implementar** (solo especificación, fase
-  6a): agenda de contactos (RF-NUC-165 y 166), archivador de documentos (RF-NUC-75, 76 y 167),
-  turnos y rutinas (RF-NUC-168 y 169); las propuestas a listas ya existen (apartado
-  «Propuestas a listas»). Un módulo no crea sus propios contactos, documentos ni turnos:
+  6a): ninguno; las propuestas a listas ya existen (apartado «Propuestas a listas»). Un
+  módulo no crea sus propios contactos, documentos ni turnos:
   `pets_contact`, `pets_document`, `vehicles_document` y `maintenance_provider` desaparecen de
   la especificación (ninguna migración las creó: `0001_init.sql` solo las nombra en un
   comentario). También decididos y sin construir: el aviso de códigos

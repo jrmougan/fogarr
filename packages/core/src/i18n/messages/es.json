@@ -11,7 +11,9 @@
       "settings": "Ajustes",
       "moreTitle": "Más secciones",
       "close": "Cerrar",
-      "reminders": "Recordatorios"
+      "reminders": "Recordatorios",
+      "contacts": "Contactos",
+      "documents": "Documentos"
     },
     "server": {
       "title": "Servidor",
@@ -110,7 +112,15 @@
       "reminderDelete": "Borrar recordatorios",
       "activityRead": "Ver la actividad",
       "calendarRead": "Ver el calendario",
-      "notificationRead": "Ver mis notificaciones"
+      "notificationRead": "Ver mis notificaciones",
+      "contactRead": "Ver la agenda de contactos",
+      "contactCreate": "Añadir contactos",
+      "contactUpdate": "Editar y archivar contactos",
+      "contactDelete": "Borrar contactos",
+      "documentRead": "Ver los documentos",
+      "documentCreate": "Añadir documentos",
+      "documentUpdate": "Editar y archivar documentos",
+      "documentDelete": "Borrar documentos"
     },
     "web": {
       "apiDocs": "Documento OpenAPI",
@@ -402,7 +412,18 @@
       "choose": "Subir un fichero",
       "chooseImage": "Subir una imagen",
       "uploading": "Subiendo…",
-      "failed": "No se ha podido subir el fichero"
+      "failed": "No se ha podido subir el fichero",
+      "chooseDocument": "Elegir un fichero",
+      "gallery": {
+        "open": "Ver «{name}» a tamaño completo",
+        "download": "Abrir «{name}» en otra pestaña",
+        "close": "Cerrar",
+        "remove": "Borrar «{name}»",
+        "removeTitle": "¿Borrar el fichero?",
+        "removeBody": "«{name}» dejará de verse en todas partes.",
+        "removeConfirm": "Borrar",
+        "loadError": "No se han podido cargar los ficheros"
+      }
     },
     "account": {
       "title": "Mi cuenta",
@@ -518,6 +539,10 @@
         "title": "Nuevo miembro",
         "body": "{name} se ha unido al hogar"
       },
+      "rotationEmpty": {
+        "title": "Turno sin nadie",
+        "body": "«{title}» se ha quedado sin nadie en el turno: elige a quién le toca"
+      },
       "exportReady": {
         "title": "Tu exportación está lista",
         "body": "Ya puedes descargarla. Caduca a los 7 días",
@@ -539,6 +564,13 @@
         "todayDateTime": "Es hoy, {due, date, long}, a las {due, time, short}",
         "overdueDate": "Sigue pendiente: venció el {due, date, long}",
         "overdueDateTime": "Sigue pendiente: venció el {due, date, long} a las {due, time, short}"
+      },
+      "reminderMissed": {
+        "body": "Sin marcar: era el {due, date, long} a las {due, time, short}"
+      },
+      "reminderUnconfirmed": {
+        "title": "Sin confirmar: {title}",
+        "body": "Nadie ha marcado la del {due, date, long} a las {due, time, short}"
       },
       "push": {
         "coreTitle": "Hogar",
@@ -582,6 +614,14 @@
       },
       "export": {
         "requested": "Se solicitó una exportación del hogar"
+      },
+      "contact": {
+        "created": "Se añadió un contacto a la agenda",
+        "deleted": "Se borró un contacto de la agenda"
+      },
+      "document": {
+        "created": "Se añadió un documento al archivador",
+        "deleted": "Se borró un documento del archivador"
       }
     },
     "apiKeys": {
@@ -687,7 +727,9 @@
         "overdue": "Vencidos",
         "today": "Hoy",
         "week": "Próximos 7 días",
-        "later": "Más adelante"
+        "later": "Más adelante",
+        "unconfirmed": "Sin confirmar ({count})",
+        "unconfirmedMore": "Sin confirmar (más de {count})"
       },
       "empty": {
         "pending": "No hay recordatorios pendientes",
@@ -696,6 +738,13 @@
         "history": "Todavía no se ha hecho ni omitido ningún recordatorio"
       },
       "overdue": "Vencido",
+      "unconfirmed": "Sin confirmar",
+      "unconfirmedHint": "Nadie las marcó a su hora. Marca cada una como hecha u omitida: no caducan solas.",
+      "turn": {
+        "current": "Le toca a {name}",
+        "withNext": "Le toca a {name} · después, {next}",
+        "nobody": "Por turnos: no queda nadie en el turno"
+      },
       "assignedTo": "Asignado a {names}",
       "everyone": "De todos",
       "formerMember": "Alguien que ya no está",
@@ -784,6 +833,36 @@
         "anchorDUEHint": "Siempre en las mismas fechas, aunque se haga antes o después.",
         "anchorCOMPLETIONHint": "El siguiente se calcula desde el día en que lo marcas como hecho.",
         "until": "Repetir hasta (opcional)",
+        "weekdays": "Qué días",
+        "weekdaysHint": "Si no marcas ninguno, se repite el mismo día de la semana que la fecha.",
+        "weekday": {
+          "1": "Lunes",
+          "2": "Martes",
+          "3": "Miércoles",
+          "4": "Jueves",
+          "5": "Viernes",
+          "6": "Sábado",
+          "7": "Domingo"
+        },
+        "weekdayShort": {
+          "1": "L",
+          "2": "M",
+          "3": "X",
+          "4": "J",
+          "5": "V",
+          "6": "S",
+          "7": "D"
+        },
+        "routine": "Si es una rutina",
+        "missed": "Si no se marca",
+        "missedKEEP": "Queda pendiente",
+        "missedSKIP": "Se omite al llegar la siguiente",
+        "missedKEEPHint": "Sigue ahí, vencido, hasta que alguien lo marque.",
+        "missedSKIPHint": "Para tareas de cada día: si nadie lo marca, al llegar el siguiente pasa solo a omitido.",
+        "showInCalendar": "Mostrar en «Próximamente»",
+        "showInCalendarHint": "Si lo quitas, solo se ve en esta lista de recordatorios.",
+        "overdue": "Avisar si sigue sin marcar tras (minutos, opcional)",
+        "overdueHint": "Un único aviso pasado ese tiempo desde la hora, si nadie lo ha marcado.",
         "leads": "Avisos",
         "leadsHint": "Además, siempre se avisa al vencer. Máximo: {max}.",
         "leadAtDue": "Al vencer",
@@ -794,6 +873,30 @@
         "leadMinutes": "{count, plural, =1 {1 minuto antes} other {# minutos antes}}",
         "assignees": "Asignado a",
         "assigneesHint": "Si no eliges a nadie, es de todos.",
+        "assign": {
+          "label": "Quién lo hace",
+          "fixed": "Asignados",
+          "rotation": "Por turnos"
+        },
+        "rotation": "Turno",
+        "rotationMode": "Cómo se turnan",
+        "rotationModeOCCURRENCE": "Por vez",
+        "rotationModeDAY": "Por día",
+        "rotationModeWEEK": "Por semana",
+        "rotationModeOCCURRENCEHint": "Cada vez que se hace u omite, pasa al siguiente, lo haga quien lo haga.",
+        "rotationModeDAYHint": "Cada día le toca al siguiente, se haga o no.",
+        "rotationModeWEEKHint": "Cada semana, de lunes a domingo, le toca al siguiente, se haga o no.",
+        "rotationAnchor": "Empezar a contar desde",
+        "rotationAnchorHint": "El primero de la lista tiene el turno ese día (o esa semana). Por defecto, el día del recordatorio.",
+        "rotationOrder": "Orden del turno",
+        "rotationEmpty": "Añade al menos a una persona.",
+        "rotationPosition": "{position}. {name}",
+        "rotationUp": "Subir a {name}",
+        "rotationDown": "Bajar a {name}",
+        "rotationRemove": "Quitar a {name} del turno",
+        "rotationAdd": "Añadir al turno",
+        "rotationAddPlaceholder": "Elige a una persona…",
+        "rotationNoAccount": "{name} (sin cuenta: no recibirá avisos)",
         "noAccount": "Sin cuenta: no recibirá avisos",
         "notActive": "Ya no está en el hogar",
         "membersError": "No se han podido cargar los miembros",
@@ -810,6 +913,9 @@
           "time": "Elige una hora",
           "every": "La repetición tiene que ser un número entero de 1 a {max}",
           "until": "La fecha final no puede ser anterior a la del recordatorio",
+          "rotation": "Añade al menos a una persona al turno",
+          "rotationAnchor": "Elige desde qué día se cuenta el turno",
+          "overdue": "El aviso si sigue sin marcar tiene que ser un número entero de minutos, de 5 a {max}",
           "leads": "Elige como mucho {max} avisos"
         }
       },
@@ -925,6 +1031,217 @@
         "unavailable": "El proveedor de SSO no responde. Prueba más tarde",
         "rate_limited": "Demasiados intentos con SSO. Espera unos minutos y vuelve a probar",
         "failed": "No se ha podido completar el acceso con SSO. Vuelve a probar y, si sigue fallando, avisa a quien administra el servidor"
+      }
+    },
+    "contacts": {
+      "kind": {
+        "vetClinic": "Clínica veterinaria",
+        "vetEmergency": "Urgencias veterinarias",
+        "groomer": "Peluquería canina",
+        "petBoarding": "Residencia de mascotas",
+        "petSitter": "Cuidador de mascotas",
+        "petTrainer": "Adiestrador",
+        "petShop": "Tienda de mascotas",
+        "breederShelter": "Criador o protectora",
+        "workshop": "Taller",
+        "tyreShop": "Neumáticos",
+        "inspectionStation": "Estación de ITV",
+        "dealer": "Concesionario",
+        "roadsideAssistance": "Asistencia en carretera",
+        "plumber": "Fontanería",
+        "electrician": "Electricista",
+        "hvac": "Climatización",
+        "gasTechnician": "Técnico de gas",
+        "locksmith": "Cerrajería",
+        "painter": "Pintor",
+        "carpenter": "Carpintería",
+        "builder": "Albañilería y reformas",
+        "applianceService": "Servicio técnico de electrodomésticos",
+        "cleaning": "Limpieza",
+        "gardener": "Jardinería",
+        "pestControl": "Control de plagas",
+        "propertyManager": "Administrador de fincas",
+        "insurer": "Aseguradora",
+        "utility": "Suministros",
+        "administrative": "Gestoría",
+        "shop": "Comercio",
+        "other": "Otro"
+      },
+      "group": {
+        "pets": "Mascotas",
+        "vehicles": "Vehículos",
+        "home": "Vivienda",
+        "general": "Generales"
+      },
+      "title": "Contactos",
+      "new": "Nuevo contacto",
+      "favorite": "Favorito",
+      "archivedBadge": "Archivado",
+      "loadError": "No se han podido cargar los contactos",
+      "loadMore": "Cargar más",
+      "notFound": "Este contacto no existe o ya se ha borrado.",
+      "backToList": "← Contactos",
+      "empty": {
+        "none": "La agenda está vacía. Añade el veterinario, el taller o el fontanero de confianza.",
+        "filtered": "Ningún contacto coincide con la búsqueda."
+      },
+      "filter": {
+        "search": "Buscar",
+        "kind": "Tipo",
+        "allKinds": "Todos los tipos",
+        "archived": "Ver archivados"
+      },
+      "field": {
+        "name": "Nombre",
+        "kinds": "Tipo",
+        "isFavorite": "Favorito",
+        "contactName": "Persona de contacto",
+        "phone": "Teléfono",
+        "phoneAlt": "Otro teléfono",
+        "emergencyPhone": "Teléfono de urgencias",
+        "email": "Correo",
+        "website": "Web",
+        "address": "Dirección",
+        "taxId": "NIF",
+        "openingHours": "Horario",
+        "rating": "Valoración",
+        "notes": "Notas"
+      },
+      "ratingNone": "Sin valorar",
+      "ratingValue": "{stars, plural, one {# estrella} other {# estrellas}} de 5",
+      "form": {
+        "newTitle": "Nuevo contacto",
+        "editTitle": "Editar contacto",
+        "create": "Añadir contacto",
+        "save": "Guardar cambios",
+        "error": {
+          "name": "Escribe un nombre.",
+          "kinds": "Elige al menos un tipo."
+        }
+      },
+      "action": {
+        "edit": "Editar",
+        "archive": "Archivar",
+        "unarchive": "Desarchivar",
+        "remove": "Borrar"
+      },
+      "usages": {
+        "title": "Dónde se usa",
+        "documents": "Documentos",
+        "none": "No se usa en ninguna ficha que puedas ver.",
+        "loadError": "No se ha podido saber dónde se usa.",
+        "incomplete": "Algún módulo no ha podido contar sus usos: puede haber más."
+      },
+      "remove": {
+        "title": "¿Borrar «{name}»?",
+        "confirm": "Borrar contacto",
+        "usages": "{count, plural, =0 {No se usa en ninguna ficha.} one {Se usa en # sitio: esa ficha se conserva y se quedará sin este contacto.} other {Se usa en # sitios: esas fichas se conservan y se quedarán sin este contacto.}}",
+        "usagesUnknown": "No se ha podido saber dónde se usa: las fichas que lo usen se quedarán sin este contacto.",
+        "incomplete": "Algún módulo no ha podido contar sus usos: puede que se use en más sitios."
+      },
+      "picker": {
+        "label": "Contacto",
+        "none": "Ninguno",
+        "choose": "Elegir contacto",
+        "change": "Cambiar",
+        "clear": "Quitar",
+        "search": "Buscar en la agenda",
+        "suggested": "Sugeridos",
+        "others": "Otros contactos",
+        "empty": "No hay contactos que coincidan.",
+        "unavailable": "Contacto no disponible"
+      }
+    },
+    "documents": {
+      "kind": {
+        "contract": "Contrato",
+        "policy": "Póliza",
+        "invoice": "Factura",
+        "warranty": "Garantía",
+        "manual": "Manual",
+        "certificate": "Certificado",
+        "identity": "Identidad",
+        "tax": "Impuestos",
+        "deed": "Escritura",
+        "other": "Otro"
+      },
+      "expiry": {
+        "reminder": "Caduca «{title}»",
+        "expired": "Caducado el {date}",
+        "expires": "Caduca el {date}",
+        "activityTitle": "caducidad de un documento"
+      },
+      "title": "Documentos",
+      "new": "Nuevo documento",
+      "add": "Añadir documento",
+      "listTitle": "Documentos",
+      "detailTitle": "Documento",
+      "close": "Cerrar",
+      "notFound": "Este documento no existe o ya se ha borrado.",
+      "archivedBadge": "Archivado",
+      "loadError": "No se han podido cargar los documentos",
+      "loadMore": "Cargar más",
+      "fileCount": "{count, plural, one {# fichero} other {# ficheros}}",
+      "showArchived": "Ver archivados",
+      "hideArchived": "Ocultar archivados",
+      "role": {
+        "document": "Documento",
+        "invoice": "Factura"
+      },
+      "empty": {
+        "none": "El archivador está vacío. Guarda aquí el contrato de alquiler, las pólizas o las garantías.",
+        "filtered": "Ningún documento coincide con los filtros.",
+        "subject": "Todavía no hay documentos."
+      },
+      "filter": {
+        "search": "Buscar",
+        "module": "Origen",
+        "allModules": "Todos",
+        "general": "Del hogar",
+        "kind": "Tipo",
+        "allKinds": "Todos los tipos",
+        "expiringSoon": "Caduca pronto",
+        "archived": "Ver archivados"
+      },
+      "field": {
+        "title": "Título",
+        "kind": "Tipo",
+        "documentNumber": "Número",
+        "issuer": "Emisor",
+        "issuerName": "Nombre del emisor",
+        "issuerNameHint": "Si no está en la agenda, escribe su nombre.",
+        "issuedOn": "Fecha de emisión",
+        "expiresOn": "Fecha de caducidad",
+        "expiresOnHint": "Se avisará 30 y 7 días antes.",
+        "notes": "Notas",
+        "files": "Ficheros",
+        "subject": "De"
+      },
+      "form": {
+        "newTitle": "Nuevo documento",
+        "editTitle": "Editar documento",
+        "create": "Guardar documento",
+        "save": "Guardar cambios",
+        "noFiles": "Sin ficheros.",
+        "removeFile": "Quitar «{name}»",
+        "error": {
+          "title": "Escribe un título.",
+          "dates": "La caducidad no puede ser anterior a la emisión."
+        }
+      },
+      "action": {
+        "edit": "Editar",
+        "editOf": "Editar «{title}»",
+        "archive": "Archivar",
+        "archiveOf": "Archivar «{title}»",
+        "unarchive": "Desarchivar",
+        "unarchiveOf": "Desarchivar «{title}»",
+        "remove": "Borrar"
+      },
+      "remove": {
+        "title": "¿Borrar «{title}»?",
+        "confirm": "Borrar documento",
+        "body": "Se borra el documento y su aviso de caducidad. Sus ficheros se eliminan salvo que estén enlazados a otra ficha."
       }
     }
   },

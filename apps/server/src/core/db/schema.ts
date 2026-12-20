@@ -31,7 +31,11 @@ export type CoreModuleAccess = "NONE" | "READ" | "WRITE";
 
 export type CoreNotificationChannel = "EMAIL" | "IN_APP" | "PUSH";
 
-export type CoreReminderStatus = "CANCELLED" | "DONE" | "PENDING" | "SKIPPED";
+export type CoreReminderMissedPolicy = "CONFIRM" | "KEEP" | "SKIP";
+
+export type CoreReminderStatus = "CANCELLED" | "DONE" | "PENDING" | "SKIPPED" | "UNCONFIRMED";
+
+export type CoreRotationMode = "DAY" | "OCCURRENCE" | "WEEK";
 
 export type CoreSyncOp = "DELETE" | "UPSERT";
 
@@ -180,6 +184,30 @@ export interface CoreCalendarFeed {
   tokenPrefix: string;
 }
 
+export interface CoreContact {
+  address: string | null;
+  archivedAt: Timestamp | null;
+  contactName: string | null;
+  createdAt: Generated<Timestamp>;
+  createdByMemberId: string | null;
+  email: string | null;
+  emergencyPhone: string | null;
+  householdId: string;
+  id: string;
+  isFavorite: Generated<boolean>;
+  kinds: string[];
+  name: string;
+  notes: string | null;
+  openingHours: string | null;
+  phone: string | null;
+  phoneAlt: string | null;
+  rating: number | null;
+  searchText: string;
+  taxId: string | null;
+  updatedAt: Generated<Timestamp>;
+  website: string | null;
+}
+
 export interface CoreCost {
   amountCents: number;
   categoryHint: string | null;
@@ -245,6 +273,28 @@ export interface CoreDeviceRefreshHistory {
   deviceId: string;
   retiredAt: Generated<Timestamp>;
   tokenHash: string;
+}
+
+export interface CoreDocument {
+  archivedAt: Timestamp | null;
+  archivedWithSubject: Generated<boolean>;
+  createdAt: Generated<Timestamp>;
+  createdByMemberId: string | null;
+  documentNumber: string | null;
+  expiresOn: string | null;
+  householdId: string;
+  id: string;
+  issuedOn: string | null;
+  issuerContactId: string | null;
+  issuerName: string | null;
+  kind: string;
+  notes: string | null;
+  searchText: string;
+  subjectId: string | null;
+  subjectModule: string | null;
+  subjectType: string | null;
+  title: string;
+  updatedAt: Generated<Timestamp>;
 }
 
 export interface CoreEventOutbox {
@@ -440,13 +490,17 @@ export interface CoreReminder {
   id: string;
   kind: string;
   leadTimes: Generated<number[]>;
+  missedPolicy: Generated<CoreReminderMissedPolicy>;
   notes: string | null;
   noticedUntil: Generated<Timestamp>;
+  overdueNotifyMinutes: number | null;
   recurrence: Json | null;
   refId: string | null;
   refModule: string | null;
   refType: string | null;
+  rotationId: string | null;
   seriesId: string | null;
+  showInCalendar: Generated<boolean>;
   snoozedUntil: Timestamp | null;
   status: Generated<CoreReminderStatus>;
   title: string | null;
@@ -459,6 +513,27 @@ export interface CoreReminderAssignee {
   householdId: string;
   memberId: string;
   reminderId: string;
+}
+
+export interface CoreRotation {
+  anchorDate: string | null;
+  createdAt: Generated<Timestamp>;
+  createdByMemberId: string | null;
+  currentMemberId: string | null;
+  householdId: string;
+  id: string;
+  mode: CoreRotationMode;
+  refId: string | null;
+  refModule: string | null;
+  refType: string | null;
+  updatedAt: Generated<Timestamp>;
+}
+
+export interface CoreRotationMember {
+  householdId: string;
+  memberId: string;
+  position: number;
+  rotationId: string;
 }
 
 export interface CoreSchemaMigration {
@@ -936,10 +1011,12 @@ export interface DB {
   core_attachment: CoreAttachment;
   core_attachment_link: CoreAttachmentLink;
   core_calendar_feed: CoreCalendarFeed;
+  core_contact: CoreContact;
   core_cost: CoreCost;
   core_device: CoreDevice;
   core_device_pairing: CoreDevicePairing;
   core_device_refresh_history: CoreDeviceRefreshHistory;
+  core_document: CoreDocument;
   core_event_outbox: CoreEventOutbox;
   core_household: CoreHousehold;
   core_household_export: CoreHouseholdExport;
@@ -956,6 +1033,8 @@ export interface DB {
   core_rate_limit: CoreRateLimit;
   core_reminder: CoreReminder;
   core_reminder_assignee: CoreReminderAssignee;
+  core_rotation: CoreRotation;
+  core_rotation_member: CoreRotationMember;
   core_schema_migration: CoreSchemaMigration;
   core_security_event: CoreSecurityEvent;
   core_session: CoreSession;

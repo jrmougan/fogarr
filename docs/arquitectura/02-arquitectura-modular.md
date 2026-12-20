@@ -141,8 +141,8 @@ fogarr/
     │       │   ├── realtime/       # SSE + LISTEN/NOTIFY
     │       │   ├── sync/           # revisión por hogar y registro de cambios
     │       │   ├── attachments/
-    │       │   ├── contacts/       # agenda de contactos (RF-NUC-165; por construir)
-    │       │   ├── documents/      # archivador (RF-NUC-76; por construir)
+    │       │   ├── contacts/       # agenda de contactos (RF-NUC-165)
+    │       │   ├── documents/      # archivador (RF-NUC-76)
     │       │   ├── reminders/
     │       │   ├── rotations/      # turnos (RF-NUC-168; por construir)
     │       │   ├── list-proposals/ # propuestas a listas y puerto listTarget (RF-NUC-170)
@@ -454,7 +454,7 @@ export interface ModuleDescriptor {
   permissions: PermissionDef[];
   entities: EntityDef[];
   events: EventDef[];                   // eventos que emite: nombre + esquema zod del payload + audit
-  documentKinds?: DocumentKindDef[];    // tipos de documento propios, además de los del núcleo (apartado 6.13; por construir)
+  documentKinds?: DocumentKindDef[];    // tipos de documento propios, además de los del núcleo (apartado 6.13)
   dashboard?: DashboardWidgetDef[];     // widgets que aporta al panel (solo la declaración)
   settings?: { schema: ZodType; defaults: unknown };        // ajustes del módulo por hogar
   offline: {
@@ -489,7 +489,7 @@ export interface EntityDef {
   remindable: boolean;                  // admite recordatorios
   costable: boolean;                    // puede originar costes («gasto asociado»)
   readPermission?: string;              // permiso del módulo para ver la entidad, sus adjuntos (archivador y descarga) y sus recordatorios (6.13);
-                                        // sin él, basta el acceso de lectura al módulo. Por construir
+                                        // sin él, basta el acceso de lectura al módulo
   href: (entityId: string) => string;   // ruta relativa a /h/[householdId], p. ej. `/vehicles/${id}`.
                                         // Entidad hija sin ruta componible solo con su id: `/<moduleId>/go/<type>/${id}`
                                         // (convención única de redirección; véase «Entidades» en 6.11)
@@ -571,7 +571,7 @@ export interface ServerModuleManifest {
     export?: () => Promise<HouseholdExporter>;    // exportación del hogar (obligatorio; `tableExporter` de `@/core/export`)
     sync?: () => Promise<SyncProvider>;           // solo módulos con offline.level = "replica"
     visibility?: () => Promise<VisibilityProvider>;       // solo módulos con entidades que no ve todo el hogar (apartado 6.7)
-    contactUsage?: () => Promise<ContactUsageProvider>;   // si el módulo enlaza contactos (apartado 6.12; por construir)
+    contactUsage?: () => Promise<ContactUsageProvider>;   // si el módulo enlaza contactos (apartado 6.12)
     listTarget?: () => Promise<ListTargetProvider>;       // solo `lists` (apartado 6.15)
   };
   seed?: () => Promise<SeedFn>;                   // datos de sistema (categorías, catálogos)
@@ -825,8 +825,8 @@ Tablas del núcleo (todas con prefijo `core_`):
 | Hogares y miembros | `core_user`, `core_household`, `core_member`, `core_household_invite`, `core_household_module` (+ tablas de Better Auth: `core_session`, `core_account`, `core_verification`; y `core_api_key`, propia) |
 | Permisos | `core_member_module_access` |
 | Adjuntos | `core_attachment`, `core_attachment_link` |
-| Contactos (por construir) | `core_contact` |
-| Documentos (por construir) | `core_document` |
+| Contactos | `core_contact` |
+| Documentos | `core_document` |
 | Recordatorios | `core_reminder`, `core_reminder_assignee` |
 | Turnos (por construir) | `core_rotation`, `core_rotation_member` (+ columna `core_reminder.rotationId`) |
 | Propuestas a listas | `core_list_proposal` |
@@ -886,7 +886,7 @@ copyToHousehold(source: HouseholdContext, target: HouseholdContext, attachmentId
 - Rutas del núcleo: `POST /api/v1/households/{householdId}/attachments` (multipart), `GET .../attachments/{attachmentId}/content?variant=thumb`, `DELETE .../attachments/{attachmentId}`.
 - Los módulos **no guardan rutas de fichero ni URL**: guardan enlaces. Un **documento** con título, tipo o caducidad (contrato, cartilla, manual) es una fila del archivador (apartado 6.13) y sus ficheros son adjuntos con `role = "document"` enlazados a ella; el recordatorio de su caducidad lo crea el núcleo, no el módulo. Una factura o un ticket se enlazan directamente a su entidad, con `role` `invoice` o `receipt`.
 - Un adjunto sin ningún enlace pasadas 24 h se purga (cubre subidas abandonadas, como un ticket escaneado y no guardado).
-- Componentes del núcleo, en web y en aplicación: `<AttachmentUploader ref role capture accept />` y `<AttachmentGallery ref />`. En la web la captura usa `<input capture>`; en la aplicación, la cámara que esta use y la cola de subida sin conexión (`05-clientes-y-api.md`, apartados 1.5 y 2.5).
+- Componentes del núcleo, en web y en aplicación: `<AttachmentUploader ref role capture accept />` y `<AttachmentGallery entity attachmentRole? />` (en la web, `ref` y `role` están reservadas por React y ARIA: la galería usa `entity` y `attachmentRole`, y la aplicación, lo mismo). En la web la captura usa `<input capture>`; en la aplicación, la cámara que esta use y la cola de subida sin conexión (`05-clientes-y-api.md`, apartados 1.5 y 2.5).
 - **PDF y ficheros que no son imágenes**: con `accept="document"` (o `"any"`), `<AttachmentUploader />` ofrece además «Elegir un fichero» (web: `<input type="file" accept="application/pdf">`; aplicación: `expo-document-picker`), limitado a los tipos de la lista blanca del servidor. `<AttachmentGallery />` muestra los PDF con icono y título y los abre: en la web, en una pestaña; en la aplicación, descargándolos a la caché y abriéndolos con el visor del sistema (`01-stack.md`, apartado 3). Los PDF no se suben desde la cola sin conexión en v1.
 - Almacenamiento, validación y límites: `03-tenancy-y-seguridad.md`.
 
@@ -924,7 +924,7 @@ upsertFrom(source, input)   syncFrom(source, ref, inputs)   cancelForFrom(source
 - **Título traducible**: los recordatorios que crea un módulo pasan `titleKey` + `titleParams`; el núcleo guarda clave y parámetros y resuelve el texto al idioma de cada destinatario al servir la API, la agenda, el feed ICS (idioma del hogar) y los avisos. Los recordatorios manuales guardan `title` tal cual.
 - Trabajo `core.reminders.scan` cada 5 minutos: busca vencimientos según la zona horaria del hogar (los de tipo `dueDate` avisan a las 09:00 locales) y genera notificaciones. Avanza `noticedUntil` en la misma transacción que el aviso, así que repetirlo o ejecutarlo en varias réplicas no duplica.
 
-**Ampliación RF-NUC-168 y RF-NUC-169: turnos y rutinas (por construir, fase 6a).** Es aditiva: todo lo anterior vale igual para un recordatorio que no use estos campos.
+**Ampliación RF-NUC-168 y RF-NUC-169: turnos y rutinas (fase 6a; `docs/cambios/2026-12-20-turnos-y-rutinas.md`).** Es aditiva: todo lo anterior vale igual para un recordatorio que no use estos campos.
 
 ```ts
 type Recurrence = { /* lo anterior */ weekdays?: Array<1 | 2 | 3 | 4 | 5 | 6 | 7> };   // 1 = lunes; solo con unit "WEEK"
@@ -949,7 +949,7 @@ completeFrom(source, reminderId, opts?)   skipFrom(source, reminderId)      // s
 - `core.reminders.scan` omite la rutina que no se marcó al llegar la ocurrencia siguiente y crea la nueva, con la misma actualización condicional que `complete` y `skip`: una carrera deja una sola siguiente. Emite `core.reminder.skipped` sin `completedByMemberId`.
 - Una **toma** de medicación lleva `missedPolicy: "CONFIRM"`. Pasado su margen, `core.reminders.scan` la deja en `UNCONFIRMED`, crea la siguiente si se repite, avisa **una vez** y emite `core.reminder.unconfirmed`, todo en una transacción. Varias sin confirmar conviven, cada una con su fila; `listFor` las devuelve además de la pendiente. `complete` y `skip` las cierran sin crear otra. Con `syncFor` y `cancelByKey`, una toma cuya hora ya pasó queda sin confirmar en vez de cancelarse; `cancelFor` cancela también las sin confirmar (RF-NUC-169 j a ñ).
 - La ocurrencia que crea el trabajo conserva el aviso de su hora aunque se cree unos minutos después: nace con `noticedUntil` en el vencimiento de la anterior. Un módulo que crea él mismo la siguiente consigue lo mismo con `noticeSince`.
-- Una rutina con `leadTimes: []` y sin `overdueNotifyMinutes` no avisa nunca.
+- Una rutina o una toma avisa siempre a su hora, también con `leadTimes: []`, y nunca «sigue pendiente».
 - **Sin `HouseholdContext`** (un trabajo de hogar o la entrega de un evento, que no tienen miembro ni permisos): `completeFrom` y `skipFrom` se añaden a `upsertFrom`, `syncFrom` y `cancelForFrom`, que ya existen, con el mismo origen `{ householdId, db, now }`. Lo que cierran `completeFrom` y `skipFrom` lleva `origin: "MODULE"`.
 - `rotationId` vale también en un recordatorio **sin** `recurrence`: el módulo crea cada ocurrencia y el turno avanza igual al completar u omitir.
 - `core.reminder.completed` y `.skipped` ganan el campo opcional `origin: "MODULE" | "USER" | "SYSTEM"`: `MODULE` si lo cerró un servicio de módulo con estas funciones, `USER` si fue por las rutas del núcleo y `SYSTEM` en el salto automático. El módulo que cerró el recordatorio ignora `MODULE`, que es su propio eco.
@@ -1160,7 +1160,7 @@ export const vehiclesRouter = api.vehicles.router({
 
 ### 6.12 Contactos — `@/core/contacts`
 
-**Por construir (fase 6a; RF-NUC-165 y RF-NUC-166).** Una sola agenda por hogar; ningún módulo tiene su tabla de contactos o proveedores ([`0014`](../decisiones/0014-nucleo-amplio-y-hoja-de-ruta.md)). Tabla `core_contact` y catálogo de tipos: `docs/spec/01-nucleo.md`, apartado 4.5.
+**Fase 6a; RF-NUC-165 y RF-NUC-166** (`docs/cambios/2026-12-20-contactos-y-archivador.md`; servidor y web; la aplicación, pendiente). Una sola agenda por hogar; ningún módulo tiene su tabla de contactos o proveedores ([`0014`](../decisiones/0014-nucleo-amplio-y-hoja-de-ruta.md)). Tabla `core_contact` y catálogo de tipos: `docs/spec/01-nucleo.md`, apartado 4.5.
 
 ```ts
 getContacts(ctx, ids: string[]): Promise<Map<string, ContactSummary>>   // id, name, kinds, phone, phoneAlt, emergencyPhone, archivedAt; omite los que no existen
@@ -1180,7 +1180,7 @@ export interface ContactUsageProvider {                                 // provi
 
 ### 6.13 Documentos — `@/core/documents`
 
-**Por construir (fase 6a; RF-NUC-75, RF-NUC-76 y RF-NUC-167).** El archivador del hogar: documentos generales y documentos de las entidades de los módulos, en `core_document`. Los ficheros siguen siendo adjuntos (apartado 6.3).
+**Fase 6a; RF-NUC-75, RF-NUC-76 y RF-NUC-167** (`docs/cambios/2026-12-20-contactos-y-archivador.md`; servidor y web; la aplicación, pendiente). El archivador del hogar: documentos generales y documentos de las entidades de los módulos, en `core_document`. Los ficheros siguen siendo adjuntos (apartado 6.3).
 
 ```ts
 listDocumentsFor(ctx, ref: EntityRef): Promise<Document[]>
@@ -1193,6 +1193,7 @@ removeDocumentsFor(ctx, ref: EntityRef, opts?: { tx?: TenantDb }): Promise<void>
 - El módulo declara sus tipos en `descriptor.documentKinds`; los del núcleo valen para todos. No guarda identificadores de documentos ni tiene tablas propias.
 - **Archivar en bloque**: `archiveDocumentsFor` marca los que archiva con `archivedWithSubject`; `restoreDocumentsFor` recupera solo esos, de modo que un documento que una persona archivó antes a mano sigue archivado.
 - **Acceso**: siempre `core.document.*`; un documento con entidad exige **además** acceso a su módulo, de lectura para verlo y de escritura para crearlo, cambiarlo o borrarlo, y el `permission` de su tipo si lo declara. Vale también para descargar sus ficheros y para las dos funciones de lectura. `archiveDocumentsFor`, `restoreDocumentsFor` y `removeDocumentsFor` no piden `core.document.*`: las llama el servicio del módulo tras su propio `requirePermission` sobre la entidad.
+- **Una sola regla de lectura**: `@/core/document-access` (`canReadDocument`, `whereDocumentReadable`), sin dependencias de otros servicios, la usan el archivador, los adjuntos, los recordatorios, la bandeja y la actividad.
 - **Adjuntos de módulos en el archivador**: los `document` e `invoice` enlazados directamente a una entidad se muestran, y se descargan, con el `readPermission` de su `EntityDef`.
 - **Caducidad**: con `expiresOn`, el núcleo crea el recordatorio `core.document.expiry` (`dedupeKey` `core:document:<id>`, 30 y 7 días antes). El módulo no crea ninguno.
 - No son documentos, y siguen en su módulo, las entidades con lógica propia: pólizas, garantías, contratos, ITV, vacunas.
@@ -1200,7 +1201,7 @@ removeDocumentsFor(ctx, ref: EntityRef, opts?: { tx?: TenantDb }): Promise<void>
 
 ### 6.14 Turnos — `@/core/rotations`
 
-**Por construir (fase 6a; RF-NUC-168).** Rotación de asignados para recordatorios, con o sin `recurrence`. Tablas `core_rotation` y `core_rotation_member`.
+**Fase 6a (RF-NUC-168; `docs/cambios/2026-12-20-turnos-y-rutinas.md`).** Rotación de asignados para recordatorios, con o sin `recurrence`. Tablas `core_rotation` y `core_rotation_member`.
 
 ```ts
 type RotationInput = { mode: "OCCURRENCE" | "DAY" | "WEEK"; memberIds: string[]; anchorDate?: string; currentMemberId?: string };

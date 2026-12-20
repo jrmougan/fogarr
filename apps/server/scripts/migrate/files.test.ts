@@ -57,7 +57,9 @@ describe("ficheros de migración", () => {
     const migrations = loadInstalledMigrations();
     expect(migrations[0]?.id).toBe("core/0001_init");
     expect([...new Set(migrations.map((migration) => migration.owner))]).toEqual(["core", "expenses", "lists", "maintenance", "pets", "vehicles"]);
-    expect(migrations.every((migration) => migration.transactional)).toBe(true);
+    // Solo puede ir sin transacción lo que PostgreSQL no admite dentro de una: añadir un valor a
+    // un enumerado y usarlo en la misma migración (0017; el resto va en una sola sentencia).
+    expect(migrations.filter((migration) => !migration.transactional).map((migration) => migration.id)).toEqual(["core/0017_rotations_routines"]);
   });
 });
 

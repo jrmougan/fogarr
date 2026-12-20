@@ -5,9 +5,9 @@ import { attachmentsForExport, type AttachmentReference } from "@/core/attachmen
 import type { JsonDocument } from "./json";
 import { exportTable, readTable, type TableExport } from "./tables";
 
-// `core.json` (RF-NUC-134): hogar, miembros, módulos, recordatorios, costes, propuestas a listas, actividad y la
-// ficha de los adjuntos. Se escribe DESPUÉS de los módulos, porque lo que cuelga de una entidad
-// solo sale si el módulo que la posee la ha exportado.
+// `core.json` (RF-NUC-134): hogar, miembros, módulos, contactos, documentos, recordatorios,
+// turnos, costes, propuestas a listas, actividad y la ficha de los adjuntos. Se escribe DESPUÉS
+// de los módulos, porque lo que cuelga de una entidad solo sale si el módulo que la posee la ha exportado.
 
 export const CORE_FORMAT_VERSION = 1;
 
@@ -40,12 +40,21 @@ const reminders = exportTable({
   as: "reminders",
   columns: [
     "id", "refModule", "refType", "refId", "kind", "title", "titleKey", "titleParams", "notes", "dueDate", "dueAt", "recurrence", "seriesId", "anchorDate",
-    "anchorTime", "leadTimes", "status", "snoozedUntil", "completedAt", "completedOn", "completedByMemberId", "createdByMemberId", "createdAt", "updatedAt",
+    "anchorTime", "leadTimes", "status", "snoozedUntil", "completedAt", "completedOn", "completedByMemberId", "createdByMemberId", "rotationId", "missedPolicy", "showInCalendar", "overdueNotifyMinutes", "createdAt", "updatedAt",
   ],
   omit: { dedupeKey: "clave interna", noticedUntil: "marca interna de los avisos ya enviados" },
 });
 
 const reminderAssignees = exportTable({ table: "core_reminder_assignee", as: "reminderAssignees", columns: ["reminderId", "memberId"] });
+
+// Turnos (RF-NUC-168): de una entidad de un módulo o, sin `ref…`, de un recordatorio manual.
+const rotations = exportTable({
+  table: "core_rotation",
+  as: "rotations",
+  columns: ["id", "refModule", "refType", "refId", "mode", "anchorDate", "currentMemberId", "createdByMemberId", "createdAt", "updatedAt"],
+});
+
+const rotationMembers = exportTable({ table: "core_rotation_member", as: "rotationMembers", columns: ["rotationId", "memberId", "position"] });
 
 const costs = exportTable({
   table: "core_cost",
@@ -64,6 +73,26 @@ const listProposals = exportTable({
     "createdByMemberId", "decidedByMemberId", "decidedAt", "createdAt",
   ],
   omit: { dedupeKey: "clave interna" },
+});
+
+const contacts = exportTable({
+  table: "core_contact",
+  as: "contacts",
+  columns: [
+    "id", "name", "kinds", "contactName", "phone", "phoneAlt", "emergencyPhone", "email", "website", "address", "taxId", "openingHours", "notes", "rating",
+    "isFavorite", "archivedAt", "createdByMemberId", "createdAt", "updatedAt",
+  ],
+  omit: { searchText: "columna derivada para buscar" },
+});
+
+const documents = exportTable({
+  table: "core_document",
+  as: "documents",
+  columns: [
+    "id", "title", "kind", "subjectModule", "subjectType", "subjectId", "documentNumber", "issuerName", "issuerContactId", "issuedOn", "expiresOn", "notes",
+    "archivedAt", "archivedWithSubject", "createdByMemberId", "createdAt", "updatedAt",
+  ],
+  omit: { searchText: "columna derivada para buscar" },
 });
 
 const activity = exportTable({
@@ -85,7 +114,7 @@ export const CORE_OMITTED_TABLES: Readonly<Partial<Record<WritableTable, string>
 };
 
 export const CORE_EXPORTED_TABLES: readonly WritableTable[] = [
-  ...[members, modules, moduleAccess, reminders, reminderAssignees, costs, listProposals, activity].map((definition) => definition.table),
+  ...[members, modules, moduleAccess, contacts, documents, reminders, reminderAssignees, rotations, rotationMembers, costs, listProposals, activity].map((definition) => definition.table),
   "core_attachment",
   "core_attachment_link",
 ];
@@ -139,9 +168,27 @@ export async function writeCore(scope: HouseholdExportScope, document: JsonDocum
   await document.collection(modules.as, readTable(modules, scope));
   await document.collection(moduleAccess.as, readTable(moduleAccess, scope));
 
+  // La agenda es del hogar: sale entera. Un documento con entidad de origen, solo si esa entidad
+  // se ha exportado (como lo demás que cuelga de una); los generales, siempre. Lo que cuelga de
+  // un documento (sus ficheros y su recordatorio) sale con él.
+  await document.collection(contacts.as, readTable(contacts, scope));
+  const documentIds = new Set<string>();
+  const unexportedDocumentIds = new Set<string>();
+  await document.collection(
+    documents.as,
+    filter(readTable(documents, scope), (row) => {
+      if (row["subjectModule"] !== null && !entities.isExported(text(row["subjectModule"]), text(row["subjectType"]), text(row["subjectId"]))) {
+        unexportedDocumentIds.add(text(row["id"]));
+        return false;
+      }
+      documentIds.add(text(row["id"]));
+      return true;
+    }),
+  );
+
   const visible: IsExported = (moduleId, entityType, entityId) =>
     moduleId === "core"
-      ? (entityType === "member" && memberIds.has(entityId)) || (entityType === "household" && entityId === scope.householdId)
+      ? (entityType === "member" && memberIds.has(entityId)) || (entityType === "household" && entityId === scope.householdId) || (entityType === "document" && documentIds.has(entityId))
       : entities.isExported(moduleId, entityType, entityId);
 
   const reminderIds = new Set<string>();
@@ -156,6 +203,19 @@ export async function writeCore(scope: HouseholdExportScope, document: JsonDocum
   await document.collection(
     reminderAssignees.as,
     filter(readTable(reminderAssignees, scope), (row) => reminderIds.has(text(row["reminderId"]))),
+  );
+  const rotationIds = new Set<string>();
+  await document.collection(
+    rotations.as,
+    filter(readTable(rotations, scope), (row) => {
+      if (row["refModule"] !== null && !visible(text(row["refModule"]), text(row["refType"]), text(row["refId"]))) return false;
+      rotationIds.add(text(row["id"]));
+      return true;
+    }),
+  );
+  await document.collection(
+    rotationMembers.as,
+    filter(readTable(rotationMembers, scope), (row) => rotationIds.has(text(row["rotationId"]))),
   );
   await document.collection(
     costs.as,
@@ -185,6 +245,8 @@ export async function writeCore(scope: HouseholdExportScope, document: JsonDocum
     filter(readTable(visibleActivity, scope), (row) => {
       const refModule = text(row["refModule"]);
       const owner = text(row["event"]).split(".", 1)[0] ?? "";
+      // Lo anotado de un documento que no sale (su entidad no se ha exportado), tampoco.
+      if (refModule === "core" && row["refType"] === "document" && unexportedDocumentIds.has(text(row["refId"]))) return false;
       return !entities.skipped.has(owner) && !entities.skipped.has(refModule);
     }),
   );

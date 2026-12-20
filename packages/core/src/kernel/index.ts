@@ -13,3 +13,5 @@ export * from "./invite-policy";
 export * from "./device-policy";
 export * from "./api-key-policy";
 export * from "./reminder-policy";
+export * from "./contact-kinds";
+export * from "./document-kinds";

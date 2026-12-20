@@ -12,7 +12,7 @@ const LIST_TARGET_MODULE = "lists";
 
 /**
  * Propuestas PENDIENTES del hogar con los destinos posibles y si el miembro puede decidirlas
- * (`contract.core.listProposals.list`, revisión 32). Con `source`, solo las de esa entidad (la
+ * (`contract.core.listProposals.list`, revisión 34). Con `source`, solo las de esa entidad (la
  * ficha de origen). Quien no puede leer Listas, o sin Listas activo, recibe una página vacía.
  */
 export function useListProposals(householdId: string, options: { source?: EntityRef; enabled?: boolean } = {}) {

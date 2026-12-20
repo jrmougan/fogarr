@@ -10,8 +10,10 @@ import { createAuthHttpHandler, createAuthService, createResolveActor } from "@/
 import { backupJob } from "@/core/backup";
 import { disconnectRootDb, getPool, pingDb } from "@/core/db/root";
 import { resolveDeviceAccess } from "@/core/devices";
+import { configureContacts, configureContactUsageResolver } from "@/core/contacts";
+import { configureDocuments } from "@/core/documents";
 import { configureCosts } from "@/core/costs";
-import { configureEntities } from "@/core/entities";
+import { configureEntities, resolveEntities } from "@/core/entities";
 import { configureEvents, eventJobs, eventsDispatchJob, moduleEvents, stopEventDispatch, subscribersOf } from "@/core/events";
 import { loadHouseholdContext } from "@/core/households";
 import { configureExports, exportRunJob, ExportStorage } from "@/core/export";
@@ -133,6 +135,19 @@ export async function bootstrap(registry: ModuleRegistry, env: Env): Promise<Boo
   configureListProposals({
     provider: listTargetManifest?.providers?.listTarget ? { moduleId: listTargetManifest.descriptor.id, load: listTargetManifest.providers.listTarget } : null,
     disabledModules: config.disabledModules,
+  });
+  // Agenda: los módulos que enlazan contactos dicen dónde los usan (RF-NUC-166).
+  configureContacts({
+    usage: registry.manifests.flatMap(({ descriptor, providers }) =>
+      providers?.contactUsage ? [{ moduleId: descriptor.id, load: providers.contactUsage }] : [],
+    ),
+  });
+  // «Dónde se usa» resuelve con la visibilidad de cada entidad (la agenda no importa `@/core/entities`).
+  configureContactUsageResolver(async (ctx, refs) => (await resolveEntities(ctx, { refs })).items);
+  // Archivador: tipos de documento, entidades que admiten adjuntos y sus resolutores (RF-NUC-167).
+  configureDocuments({
+    descriptors: registry.descriptors,
+    resolver: (moduleId, entityType) => registry.get(moduleId)?.resolvers[entityType],
   });
   configureNotifications({
     descriptors: registry.descriptors,

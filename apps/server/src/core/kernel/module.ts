@@ -237,6 +237,19 @@ export interface EntityVisibility {
  */
 export type VisibilityProvider = Readonly<Record<string, EntityVisibility>>;
 
+/**
+ * Dónde usa un módulo los contactos de la agenda (02-arquitectura-modular.md, 6.12;
+ * RF-NUC-166). `count` alimenta el aviso al borrar y se consulta SIEMPRE, también con el
+ * módulo desactivado o sin acceso del miembro: devuelve un número y no revela qué registros
+ * son. `list` solo se consulta con el módulo activo y accesible; devuelve las entidades que
+ * enlazan el contacto (el núcleo las resuelve, y lo que el resolutor no devuelve no sale).
+ * Ambas leen con `ctx.db`.
+ */
+export interface ContactUsageProvider {
+  count(ctx: HouseholdContext, contactId: string): Promise<number>;
+  list(ctx: HouseholdContext, contactId: string, page: { cursor?: string | undefined; limit: number }): Promise<EntityRef[]>;
+}
+
 /** Lo que el servidor MCP entrega a una herramienta además del contexto de hogar. */
 export interface McpToolRun {
   /** Traductor al idioma de la petición (o, sin él, al del hogar). */
@@ -391,6 +404,8 @@ export interface ServerModuleManifest {
     export?: () => Promise<HouseholdExporter>;
     /** Solo módulos con entidades que no ve todo el hogar. */
     visibility?: () => Promise<VisibilityProvider>;
+    /** Si el módulo enlaza contactos de la agenda (RF-NUC-166). */
+    contactUsage?: () => Promise<ContactUsageProvider>;
     /** Solo módulos con offline.level = "replica". */
     sync?: () => Promise<SyncProvider>;
     /** Solo `lists`: destino de las propuestas a listas (apartado 6.15). */
