@@ -8,7 +8,7 @@ import { Button, Card, Icon } from "@/ui";
 import { formatEntryDay, formatEntryTime, useSourceName } from "./calendar-entry-row";
 import { CORE_CALENDAR_SOURCE } from "./calendar-sources";
 import { ReminderDueText, ReminderSnoozedText, ReminderTitle } from "./reminder-row";
-import { isUnconfirmed, upcomingRows } from "./reminder-view";
+import { isUnconfirmed } from "./reminder-view";
 import { useReminderActions } from "./use-reminder-actions";
 import { useToday } from "./use-today";
 import { WidgetError, WidgetLoading } from "./widget-frame";
@@ -62,7 +62,9 @@ function UpcomingEntries({ householdId, title, timezone, canComplete }: { househ
       />
     );
   const allUnconfirmed = unconfirmed.data.pages.flatMap((page) => page.items);
-  const rows = upcomingRows(allUnconfirmed, agenda.data.items, UPCOMING_WIDGET_REMINDERS);
+  // Primero las sin confirmar y después la agenda, hasta el máximo entre las dos (RF-NUC-169 k).
+  const firstUnconfirmed = allUnconfirmed.slice(0, UPCOMING_WIDGET_REMINDERS);
+  const rows = { unconfirmed: firstUnconfirmed, pending: agenda.data.items.slice(0, Math.max(0, UPCOMING_WIDGET_REMINDERS - firstUnconfirmed.length)) };
   const failed = agenda.data.errors.map((error) => sourceName(error.moduleId));
   const reminderItem = (reminder: Reminder) => <ReminderItem key={reminder.id} reminder={reminder} today={today} timezone={timezone} canComplete={canComplete} run={run} />;
 
