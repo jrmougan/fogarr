@@ -110,7 +110,15 @@
       "reminderDelete": "Borrar recordatorios",
       "activityRead": "Ver la actividad",
       "calendarRead": "Ver el calendario",
-      "notificationRead": "Ver mis notificaciones"
+      "notificationRead": "Ver mis notificaciones",
+      "contactRead": "Ver la agenda de contactos",
+      "contactCreate": "Añadir contactos",
+      "contactUpdate": "Editar y archivar contactos",
+      "contactDelete": "Borrar contactos",
+      "documentRead": "Ver los documentos",
+      "documentCreate": "Añadir documentos",
+      "documentUpdate": "Editar y archivar documentos",
+      "documentDelete": "Borrar documentos"
     },
     "web": {
       "apiDocs": "Documento OpenAPI",
@@ -582,6 +590,14 @@
       },
       "export": {
         "requested": "Se solicitó una exportación del hogar"
+      },
+      "contact": {
+        "created": "Se añadió un contacto a la agenda",
+        "deleted": "Se borró un contacto de la agenda"
+      },
+      "document": {
+        "created": "Se añadió un documento al archivador",
+        "deleted": "Se borró un documento del archivador"
       }
     },
     "apiKeys": {
@@ -925,6 +941,64 @@
         "unavailable": "El proveedor de SSO no responde. Prueba más tarde",
         "rate_limited": "Demasiados intentos con SSO. Espera unos minutos y vuelve a probar",
         "failed": "No se ha podido completar el acceso con SSO. Vuelve a probar y, si sigue fallando, avisa a quien administra el servidor"
+      }
+    },
+    "contacts": {
+      "kind": {
+        "vetClinic": "Clínica veterinaria",
+        "vetEmergency": "Urgencias veterinarias",
+        "groomer": "Peluquería canina",
+        "petBoarding": "Residencia de mascotas",
+        "petSitter": "Cuidador de mascotas",
+        "petTrainer": "Adiestrador",
+        "petShop": "Tienda de mascotas",
+        "breederShelter": "Criador o protectora",
+        "workshop": "Taller",
+        "tyreShop": "Neumáticos",
+        "inspectionStation": "Estación de ITV",
+        "dealer": "Concesionario",
+        "roadsideAssistance": "Asistencia en carretera",
+        "plumber": "Fontanería",
+        "electrician": "Electricista",
+        "hvac": "Climatización",
+        "gasTechnician": "Técnico de gas",
+        "locksmith": "Cerrajería",
+        "painter": "Pintor",
+        "carpenter": "Carpintería",
+        "builder": "Albañilería y reformas",
+        "applianceService": "Servicio técnico de electrodomésticos",
+        "cleaning": "Limpieza",
+        "gardener": "Jardinería",
+        "pestControl": "Control de plagas",
+        "propertyManager": "Administrador de fincas",
+        "insurer": "Aseguradora",
+        "utility": "Suministros",
+        "administrative": "Gestoría",
+        "shop": "Comercio",
+        "other": "Otro"
+      },
+      "group": {
+        "pets": "Mascotas",
+        "vehicles": "Vehículos",
+        "home": "Vivienda",
+        "general": "Generales"
+      }
+    },
+    "documents": {
+      "kind": {
+        "contract": "Contrato",
+        "policy": "Póliza",
+        "invoice": "Factura",
+        "warranty": "Garantía",
+        "manual": "Manual",
+        "certificate": "Certificado",
+        "identity": "Identidad",
+        "tax": "Impuestos",
+        "deed": "Escritura",
+        "other": "Otro"
+      },
+      "expiry": {
+        "reminder": "Caduca «{title}»"
       }
     }
   },

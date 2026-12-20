@@ -2,9 +2,11 @@ import { listActivity } from "@/core/activity";
 import { createApiKey, listApiKeys, removeApiKey } from "@/core/api-keys";
 import { contentHeaders, listFor, openStream, remove as removeAttachment, upload } from "@/core/attachments";
 import { getServerMeta } from "@/core/config";
+import { contactUsages, createContact, getContact, listContacts, removeContact, updateContact } from "@/core/contacts";
 import { linkCosts, listCosts } from "@/core/costs";
 import { resolveEntities } from "@/core/entities";
 import { clearPushToken, clientInfoOf, createPairing, exchangeToken, listDevices, removeCurrentDevice, removeDevice, setPushToken } from "@/core/devices";
+import { createDocument, getDocument, listDocuments, removeDocument, updateDocument } from "@/core/documents";
 import { getCurrentExport, openExport, requestExport } from "@/core/export";
 import {
   createHousehold,
@@ -315,6 +317,21 @@ export const coreRouter = api.core.router({
   costs: {
     list: api.core.costs.list.handler(({ input, context }) => listCosts(context.ctx, input, context.t)),
     link: api.core.costs.link.handler(({ input, context }) => linkCosts(context.ctx, input)),
+  },
+  contacts: {
+    list: api.core.contacts.list.handler(({ input, context }) => listContacts(context.ctx, input)),
+    get: api.core.contacts.get.handler(({ input, context }) => getContact(context.ctx, input.contactId)),
+    create: api.core.contacts.create.handler(({ input, context }) => createContact(context.ctx, input)),
+    update: api.core.contacts.update.handler(({ input, context }) => updateContact(context.ctx, input)),
+    remove: api.core.contacts.remove.handler(({ input, context }) => removeContact(context.ctx, input.contactId)),
+    usages: api.core.contacts.usages.handler(({ input, context }) => contactUsages(context.ctx, input.contactId)),
+  },
+  documents: {
+    list: api.core.documents.list.handler(({ input, context }) => listDocuments(context.ctx, input)),
+    get: api.core.documents.get.handler(({ input, context }) => getDocument(context.ctx, input.documentId)),
+    create: api.core.documents.create.handler(({ input, context }) => createDocument(context.ctx, input)),
+    update: api.core.documents.update.handler(({ input, context }) => updateDocument(context.ctx, input)),
+    remove: api.core.documents.remove.handler(({ input, context }) => removeDocument(context.ctx, input.documentId)),
   },
   notifications: {
     list: api.core.notifications.list.handler(({ input, context }) => listNotifications(context.ctx, input, { translate: context.t })),

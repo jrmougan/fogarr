@@ -10,6 +10,8 @@ import { createAuthHttpHandler, createAuthService, createResolveActor } from "@/
 import { backupJob } from "@/core/backup";
 import { disconnectRootDb, getPool, pingDb } from "@/core/db/root";
 import { resolveDeviceAccess } from "@/core/devices";
+import { configureContacts } from "@/core/contacts";
+import { configureDocuments } from "@/core/documents";
 import { configureCosts } from "@/core/costs";
 import { configureEntities } from "@/core/entities";
 import { configureEvents, eventJobs, eventsDispatchJob, moduleEvents, stopEventDispatch, subscribersOf } from "@/core/events";
@@ -126,6 +128,17 @@ export async function bootstrap(registry: ModuleRegistry, env: Env): Promise<Boo
     resolver: (moduleId, entityType) => registry.get(moduleId)?.resolvers[entityType],
     provider: costsManifest?.providers?.costs ? { moduleId: costsManifest.descriptor.id, load: costsManifest.providers.costs } : null,
     disabledModules: config.disabledModules,
+  });
+  // Agenda: los módulos que enlazan contactos dicen dónde los usan (RF-NUC-166).
+  configureContacts({
+    usage: registry.manifests.flatMap(({ descriptor, providers }) =>
+      providers?.contactUsage ? [{ moduleId: descriptor.id, load: providers.contactUsage }] : [],
+    ),
+  });
+  // Archivador: tipos de documento, entidades que admiten adjuntos y sus resolutores (RF-NUC-167).
+  configureDocuments({
+    descriptors: registry.descriptors,
+    resolver: (moduleId, entityType) => registry.get(moduleId)?.resolvers[entityType],
   });
   configureNotifications({
     descriptors: registry.descriptors,
