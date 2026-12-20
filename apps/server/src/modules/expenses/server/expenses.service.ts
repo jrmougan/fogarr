@@ -1,4 +1,4 @@
-import { ConflictError, isDomainError, NotFoundError, PolicyError, roleAtLeast, type EntityRef } from "@fogarr/core/kernel";
+import { ConflictError, entityRefKey, isDomainError, NotFoundError, PolicyError, roleAtLeast, type EntityRef } from "@fogarr/core/kernel";
 import { isPlainDate, todayIn } from "@fogarr/core/lib/dates";
 import { createId, isClientId } from "@fogarr/core/lib/ids";
 import { DEFAULT_CATEGORY_KEY, searchText } from "@fogarr/module-expenses/domain/categories";
@@ -15,9 +15,11 @@ import {
   type ReceiptLine,
 } from "@fogarr/module-expenses/domain/receipt";
 import { defaultSplit, MAX_AMOUNT_CENTS, type SplitPart } from "@fogarr/module-expenses/domain/splits";
-import type { Expense, ExpenseCreateInput, ExpenseListInput, ExpenseListOutput, ExpenseUpdateInput, ReceiptInput, ReceiptLineOutput, ReceiptSetInput } from "@fogarr/module-expenses/domain/types";
+import type { Expense, ExpenseCreateInput, ExpenseListInput, ExpenseListOutput, ExpenseOrigin, ExpenseUpdateInput, ReceiptInput, ReceiptLineOutput, ReceiptSetInput } from "@fogarr/module-expenses/domain/types";
 import { getAttachment, link, listFor, unlink } from "@/core/attachments";
+import { syncFromProvider } from "@/core/costs";
 import { instantFromDb, toPage, type TenantDb } from "@/core/db";
+import { resolveEntities } from "@/core/entities";
 import { emit, type ActivityChanges } from "@/core/events";
 import type { Translate } from "@/core/i18n";
 import type { HouseholdContext } from "@/core/kernel";
@@ -25,9 +27,9 @@ import { requirePermission } from "@/core/permissions";
 import { loadEffectiveCategories } from "./categories.service";
 import { creationFingerprint } from "./creation-fingerprint";
 import { ExpenseInputError, fromDomain, isUniqueViolation, requireActiveHousehold } from "./errors";
-import { findExpense, findExpenses, findReceiptLines, lockExpense, summarizeExpenses, writeSplits, writeTags, type ExpenseFilters, type ExpenseRow, type ReceiptLineRow } from "./expenses.repo";
+import { findExpense, findExpenses, findReceiptLines, originOf, summarizeExpenses, writeSplits, writeTags, type ExpenseFilters, type ExpenseRow, type ReceiptLineRow } from "./expenses.repo";
 import { publishExpenseLedger } from "./ledger";
-import { lockActiveMembers } from "./locks";
+import { lockActiveMembers, lockExpenseAndOrigin } from "./locks";
 import { alreadyRecurring, createSeriesFromExpense, endSeriesIn, recurrenceOf, validRecurrence } from "./recurring.service";
 import { loadMembers, loadProfiles, type HouseholdMember } from "./members";
 import { readSettings } from "./settings.service";
@@ -46,7 +48,7 @@ const NOTES_MAX = 2000;
 export const expenseRef = (expenseId: string): EntityRef => ({ moduleId: "expenses", entityType: "expense", entityId: expenseId });
 
 /** Resumen del reparto ya traducido (apartado 5: texto compuesto por el servidor). */
-function splitSummary(row: ExpenseRow, members: ReadonlyMap<string, HouseholdMember>, t: Translate): string {
+export function splitSummary(row: ExpenseRow, members: ReadonlyMap<string, HouseholdMember>, t: Translate): string {
   const count = row.splits.length;
   const name = count === 1 ? (members.get(row.splits[0]?.memberId ?? "")?.displayName ?? "") : "";
   const key = `expenses.split.summary.${row.splitStrategy}`;
@@ -54,7 +56,29 @@ function splitSummary(row: ExpenseRow, members: ReadonlyMap<string, HouseholdMem
   return text === key ? t("expenses.split.summary.unknown", { count, name }) : text;
 }
 
-function toExpense(row: ExpenseRow, members: readonly HouseholdMember[], t: Translate): Expense {
+const ORIGIN_BATCH = 100;
+
+/**
+ * Procedencia de unos gastos («Viene de: …», RF-GAS-57), por `entityRefKey`. Título, icono y
+ * ruta los da el núcleo con el resolutor del módulo de origen: Gastos no sabe qué es un
+ * repostaje. Lo que no se puede resolver (módulo inactivo o sin acceso, entidad borrada) se
+ * queda en la referencia desnuda. Sin gastos con origen no se consulta nada.
+ */
+async function loadOrigins(ctx: HouseholdContext, rows: readonly ExpenseRow[]): Promise<Map<string, ExpenseOrigin>> {
+  const refs = rows.flatMap((row) => originOf(row) ?? []);
+  const origins = new Map<string, ExpenseOrigin>(refs.map((ref) => [entityRefKey(ref), { ...ref }]));
+  if (refs.length === 0 || !ctx.can("core.household.read")) return origins;
+  for (let start = 0; start < refs.length; start += ORIGIN_BATCH) {
+    const { items } = await resolveEntities(ctx, { refs: refs.slice(start, start + ORIGIN_BATCH) });
+    for (const { ref, title, subtitle, icon, href } of items) {
+      origins.set(`${ref.moduleId}:${ref.entityType}:${ref.entityId}`, { ...ref, title, icon, href, ...(subtitle === undefined ? {} : { subtitle }) });
+    }
+  }
+  return origins;
+}
+
+function toExpense(row: ExpenseRow, members: readonly HouseholdMember[], t: Translate, origins: ReadonlyMap<string, ExpenseOrigin>): Expense {
+  const origin = originOf(row);
   const byId = new Map(members.map((member) => [member.id, member]));
   const position = new Map(members.map((member, index) => [member.id, index]));
   return {
@@ -78,6 +102,7 @@ function toExpense(row: ExpenseRow, members: readonly HouseholdMember[], t: Tran
     receiptLineCount: Number(row.receiptLineCount ?? 0),
     seriesId: row.seriesId,
     occurrenceDate: row.occurrenceDate,
+    origin: origin === null ? null : (origins.get(entityRefKey(origin)) ?? { ...origin }),
     createdAt: instantFromDb(row.createdAt),
     updatedAt: instantFromDb(row.updatedAt),
   };
@@ -127,7 +152,8 @@ async function coveredBySettlement(db: TenantDb, row: ExpenseRow): Promise<boole
  * modelo se leyó el ticket (RF-GAS-30 CA1). Nunca la respuesta original del modelo.
  */
 async function toExpenseDetail(ctx: HouseholdContext, db: TenantDb, row: ExpenseRow, members: readonly HouseholdMember[], t: Translate): Promise<Expense> {
-  const expense = toExpense(row, members, t);
+  // Con `db`: dentro de una escritura, el resolutor debe usar su misma transacción.
+  const expense = toExpense(row, members, t, await loadOrigins({ ...ctx, db }, [row]));
   expense.receiptLines = await loadReceiptLines(db, row.id, members);
   if (roleAtLeast(ctx.member.role, "ADMIN")) {
     const scan = await db.selectFrom("expenses_receipt_scan").select(["id", "status", "provider", "model"]).where("expenseId", "=", row.id).orderBy("createdAt", "desc").limit(1).executeTakeFirst();
@@ -160,7 +186,9 @@ export async function listExpenses(ctx: HouseholdContext, input: ExpenseListInpu
     originModule: input.originModule,
   };
   const [rows, summary, members] = await Promise.all([findExpenses(ctx.db, filters, input), summarizeExpenses(ctx.db, filters), loadMembers(ctx.db)]);
-  const page = toPage(rows, input, (row) => toExpense(row, members, t));
+  const pageRows = toPage(rows, input, (row) => row);
+  const origins = await loadOrigins(ctx, pageRows.items);
+  const page = { items: pageRows.items.map((row) => toExpense(row, members, t, origins)), nextCursor: pageRows.nextCursor };
   const output: ExpenseListOutput = { ...page, summary: { count: summary.count, totalCents: summary.totalCents } };
   if (input.include === "settlements") output.settlements = await timelineSettlements(ctx, filters, input.cursor, page);
   return output;
@@ -357,6 +385,16 @@ function sameCreation(existing: Expense, input: ExpenseCreateInput): boolean {
 }
 
 /**
+ * Lo que solo puede pedir `CostProvider` (RF-GAS-57), nunca una petición: de qué entidad de
+ * otro módulo nace el gasto y los adjuntos de esa entidad, de cualquier tipo admitido, que se
+ * enlazan también a él.
+ */
+export interface ExpenseProvenance {
+  origin: EntityRef;
+  attachmentIds: readonly string[];
+}
+
+/**
  * Registra un gasto (RF-GAS-01): con solo descripción e importe vale, y el resto sale de los
  * valores por defecto (hoy en la zona del hogar, categoría `other`, paga quien registra,
  * reparto predeterminado del hogar). Gasto, partes, etiquetas, asiento y evento van en una
@@ -367,7 +405,7 @@ function sameCreation(existing: Expense, input: ExpenseCreateInput): boolean {
  * (`lockActiveMembers`): una baja simultánea espera, y el gasto nunca queda a nombre de alguien
  * que salió a la vez.
  */
-export async function createExpense(ctx: HouseholdContext, input: ExpenseCreateInput, t: Translate): Promise<Expense> {
+export async function createExpense(ctx: HouseholdContext, input: ExpenseCreateInput, t: Translate, provenance?: ExpenseProvenance): Promise<Expense> {
   requirePermission(ctx, "expenses.expense.create");
   if (input.id !== undefined && !isClientId(input.id)) throw new ExpenseInputError("INVALID_ID", "El identificador de cliente no es un cuid2");
   const fingerprint = input.id === undefined ? null : creationFingerprint(input);
@@ -439,6 +477,7 @@ export async function createExpense(ctx: HouseholdContext, input: ExpenseCreateI
           notes,
           receiptAttachmentId,
           clientInputHash: fingerprint,
+          ...(provenance ? { originModule: provenance.origin.moduleId, originType: provenance.origin.entityType, originId: provenance.origin.entityId } : {}),
           createdAt: ctx.now,
           updatedAt: ctx.now,
         })
@@ -446,10 +485,11 @@ export async function createExpense(ctx: HouseholdContext, input: ExpenseCreateI
       await writeSplits(tx, id, parts.parts, ctx.now);
       await writeTags(tx, id, tagIds, ctx.now);
       await writeReceiptLines(tx, id, lines, ctx.now);
-      if (receiptAttachmentId) await link(inTx, receiptAttachmentId, expenseRef(id), "receipt");
+      const attachmentIds = new Set([...(receiptAttachmentId ? [receiptAttachmentId] : []), ...(provenance?.attachmentIds ?? [])]);
+      for (const attachmentId of attachmentIds) await link(inTx, attachmentId, expenseRef(id), "receipt");
       if (input.receipt?.scanId) await attachScan(ctx, tx, input.receipt.scanId, id);
       await publishExpenseLedger(tx, { id, amountCents, date, paidByMemberId, splits: parts.parts }, ctx.now);
-      await emit(ctx, "expenses.expense.created", { expenseId: id, amountCents, paidByMemberId }, { tx, ref: expenseRef(id), summaryParams: { description } });
+      await emit(ctx, "expenses.expense.created", { expenseId: id, amountCents, paidByMemberId, ...(provenance ? { origin: provenance.origin } : {}) }, { tx, ref: expenseRef(id), summaryParams: { description } });
       if (recurrence) {
         await createSeriesFromExpense(
           ctx,
@@ -480,6 +520,14 @@ async function fromDomainAsync<T>(run: () => Promise<T>): Promise<T> {
   }
 }
 
+/** ¿Puede este miembro editar ESTE gasto? El propio, o cualquiera con el permiso general (apartado 7). */
+export const canEditExpense = (ctx: HouseholdContext, row: Pick<ExpenseRow, "createdByMemberId">): boolean =>
+  ctx.household.status === "ACTIVE" && ctx.can("expenses.expense.updateOwn") && (row.createdByMemberId === ctx.member.id || ctx.can("expenses.expense.update"));
+
+/** Como `canEditExpense`, para borrarlo. */
+export const canRemoveExpense = (ctx: HouseholdContext, row: Pick<ExpenseRow, "createdByMemberId">): boolean =>
+  ctx.household.status === "ACTIVE" && ctx.can("expenses.expense.deleteOwn") && (row.createdByMemberId === ctx.member.id || ctx.can("expenses.expense.delete"));
+
 /**
  * Edita un gasto (RF-GAS-04). El cliente envía la ESTRATEGIA de reparto, no solo importes.
  *  - Cambiar solo quien paga no toca las partes, pero vuelve a publicar el asiento (CA1).
@@ -494,12 +542,14 @@ async function fromDomainAsync<T>(run: () => Promise<T>): Promise<T> {
  * corresponde siempre al estado final. Con `expectedUpdatedAt`, la segunda no pisa a la
  * primera: si el gasto cambió desde que el cliente lo cargó, 409 `EXPENSE_CONFLICT` (CA5).
  * Como en el alta, la pertenencia al hogar queda congelada hasta confirmar (`lockActiveMembers`).
+ * Si el gasto procede de un coste de otro módulo, su nuevo importe, fecha o pagador llegan al
+ * coste en la MISMA transacción (RF-GAS-57 CA2, RF-NUC-128): nunca divergen.
  */
 export async function updateExpense(ctx: HouseholdContext, input: ExpenseUpdateInput & { expenseId: string }, t: Translate): Promise<Expense> {
   requirePermission(ctx, "expenses.expense.updateOwn");
   requireActiveHousehold(ctx);
   return ctx.db.transaction(async (tx) => {
-    if (!(await lockExpense(tx, input.expenseId))) throw new NotFoundError("Gasto no encontrado");
+    if (!(await lockExpenseAndOrigin(tx, input.expenseId))) throw new NotFoundError("Gasto no encontrado");
     const row = await findExpense(tx, input.expenseId);
     if (!row) throw new NotFoundError("Gasto no encontrado");
     // Un gasto registrado por otro miembro exige el permiso general (MEMBER o más).
@@ -601,6 +651,10 @@ export async function updateExpense(ctx: HouseholdContext, input: ExpenseUpdateI
       if (scanId) await attachScan(ctx, tx, scanId, row.id);
       await publishExpenseLedger(tx, { id: row.id, amountCents, date, paidByMemberId, splits: parts ?? stored }, ctx.now);
       await emit(ctx, "expenses.expense.updated", { expenseId: row.id }, { tx, ref: expenseRef(row.id), summaryParams: { description }, changes });
+      const origin = originOf(row);
+      if (origin && (amountCents !== row.amountCents || date !== row.date || paidByMemberId !== row.paidByMemberId)) {
+        await syncFromProvider(inTx, row.id, origin, { amountCents, date, paidByMemberId });
+      }
     }
     // La serie cambia aparte del gasto: terminarla no toca sus ocurrencias (ni esta).
     if (recurrenceAction && "end" in recurrenceAction) await endSeriesIn(ctx, tx, recurrenceAction.end);
@@ -628,7 +682,7 @@ export async function setExpenseReceipt(ctx: HouseholdContext, input: ReceiptSet
   requirePermission(ctx, "expenses.expense.updateOwn");
   requireActiveHousehold(ctx);
   return ctx.db.transaction(async (tx) => {
-    if (!(await lockExpense(tx, input.expenseId))) throw new NotFoundError("Gasto no encontrado");
+    if (!(await lockExpenseAndOrigin(tx, input.expenseId))) throw new NotFoundError("Gasto no encontrado");
     const row = await findExpense(tx, input.expenseId);
     if (!row) throw new NotFoundError("Gasto no encontrado");
     if (row.createdByMemberId !== ctx.member.id) requirePermission(ctx, "expenses.expense.update");
@@ -656,12 +710,13 @@ export async function setExpenseReceipt(ctx: HouseholdContext, input: ReceiptSet
  * Borrar una ocurrencia de una serie no toca la serie (CA3): su fecha ya está reclamada y no
  * se vuelve a crear. Un gasto importado de un CSV deja su huella en una lápida `DELETED`
  * (CA6): reimportar el mismo extracto no lo vuelve a crear salvo que se pida de forma explícita.
+ * El coste de otro módulo del que procediera queda `DETACHED` en la misma transacción (CA4).
  */
 export async function removeExpense(ctx: HouseholdContext, input: { expenseId: string }): Promise<{ id: string }> {
   requirePermission(ctx, "expenses.expense.deleteOwn");
   requireActiveHousehold(ctx);
   return ctx.db.transaction(async (tx) => {
-    const locked = await lockExpense(tx, input.expenseId);
+    const locked = await lockExpenseAndOrigin(tx, input.expenseId);
     if (!locked) throw new NotFoundError("Gasto no encontrado");
     const row = await findExpense(tx, input.expenseId);
     if (!row) throw new NotFoundError("Gasto no encontrado");
@@ -686,12 +741,14 @@ export async function removeExpense(ctx: HouseholdContext, input: { expenseId: s
     }
     // Rastro del saldo (RF-GAS-34 CA6): lo que el gasto aportaba a cada miembro pasa a 0.
     const balanceChange = ledgerContributionChange({ amountCents: row.amountCents, paidByMemberId: row.paidByMemberId, splits: row.splits }, null);
+    const origin = originOf(row);
     await emit(
       ctx,
       "expenses.expense.deleted",
-      { expenseId: row.id, amountCents: row.amountCents },
+      { expenseId: row.id, amountCents: row.amountCents, ...(origin ? { origin } : {}) },
       { tx, ref: expenseRef(row.id), summaryParams: { description: row.description }, ...(balanceChange ? { changes: { balanceByMember: balanceChange } } : {}) },
     );
+    if (origin) await syncFromProvider(inTx, row.id, origin, { deleted: true });
     return { id: row.id };
   });
 }

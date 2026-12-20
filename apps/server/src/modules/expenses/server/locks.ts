@@ -1,4 +1,6 @@
+import { lockCostSource } from "@/core/costs";
 import type { TenantDb } from "@/core/db";
+import { findExpenseOrigin, lockExpense } from "./expenses.repo";
 
 // Bloqueos que serializan escrituras de Gastos que, sin ellos, podrían cruzarse y dejar datos
 // incoherentes (informe de Gastos, §3.4 y §3.7). Todos duran hasta el final de la transacción.
@@ -31,4 +33,25 @@ export const budgetLockKey = (categoryId: string) => `expenses.budget:${category
 export async function lockActiveMembers(tx: TenantDb): Promise<void> {
   await tx.selectFrom("core_household").select("id").forKeyShare().execute();
   await tx.selectFrom("core_member").select("id").where("status", "=", "ACTIVE").forShare().execute();
+}
+
+/**
+ * Bloquea un gasto para cambiarlo o borrarlo y, si procede de un coste de otro módulo
+ * (RF-GAS-57), antes la clave de su ORIGEN. Orden único con el servicio de costes del núcleo:
+ *
+ *   clave del origen → gasto → hogar y miembros → coste
+ *
+ * Los dos sentidos se cruzan: `updateCost` toma la clave del origen y llama al proveedor, que
+ * bloquea el gasto; y una edición en Gastos bloquea el gasto y acaba escribiendo el coste
+ * (`syncFromProvider`). Si la edición tomase primero el gasto, cada una esperaría a la otra.
+ *
+ * El origen se lee sin bloquear: es inmutable salvo que el proveedor lo vacíe, y eso ocurre con
+ * esta misma clave tomada. Quien llama relee la fila DESPUÉS: si el origen ya está vacío, la
+ * clave sobra, pero no estorba, y no hay nada que sincronizar. Es reentrante: cuando el que
+ * llama es el núcleo, la transacción ya tiene la clave.
+ */
+export async function lockExpenseAndOrigin(tx: TenantDb, expenseId: string): ReturnType<typeof lockExpense> {
+  const origin = await findExpenseOrigin(tx, expenseId);
+  if (origin) await lockCostSource(tx, origin);
+  return lockExpense(tx, expenseId);
 }

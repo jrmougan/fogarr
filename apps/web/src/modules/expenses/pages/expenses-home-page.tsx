@@ -9,7 +9,7 @@ import { useTags } from "@fogarr/module-expenses/client/use-tags";
 import { expenseFiltersFromSearch, isFilteredSearch } from "@fogarr/module-expenses/domain/expense-search";
 import { EXPENSE_PERIODS, periodOf, periodRange, type ExpensePeriod } from "@fogarr/module-expenses/domain/periods";
 import type { Category, Expense, ExpenseSearch, Settlement } from "@fogarr/module-expenses/domain/types";
-import { can, type HouseholdView } from "@/core/household";
+import { can, type HouseholdView, type WebRegistry } from "@/core/household";
 import { Button, Card, CheckboxField, SelectField, TextField } from "@/ui";
 import { ColorDot } from "../components/color-dot";
 import { ExpensesTabs } from "../components/expenses-tabs";
@@ -93,10 +93,10 @@ export function timelineOf(pages: ReadonlyArray<{ items: Expense[]; settlements?
 
 /**
  * Inicio de Gastos (RF-GAS-07): cronología de gastos y pagos por fecha descendente con
- * filtros que viven en la URL y se aplican en el servidor, resumen del filtro completo (solo
+ * filtros que viven en la URL y se aplican en el servidor (también por módulo de origen), resumen del filtro completo (solo
  * gastos) y «Cargar más».
  */
-export function ExpensesHomePage({ household, search, onSearch }: { household: HouseholdView; search: ExpenseSearch; onSearch(search: ExpenseSearch): void }) {
+export function ExpensesHomePage({ household, registry, search, onSearch }: { household: HouseholdView; registry: WebRegistry; search: ExpenseSearch; onSearch(search: ExpenseSearch): void }) {
   const t = useTranslations();
   const { money } = useMoney();
   const members = useMembers(household.id, { includeInactive: true });
@@ -126,6 +126,11 @@ export function ExpensesHomePage({ household, search, onSearch }: { household: H
   const today = info.data ? todayIn(info.data.timezone, openedAt) : null;
   const period = today ? periodOf(search, today) : null;
   const periodValue = period ?? (search.from || search.to ? "range" : "");
+  // Origen (RF-GAS-07): los módulos activos que pueden originar costes, más el ya elegido
+  // aunque se haya desactivado (si no, no se vería qué filtro está puesto).
+  const originIds = registry.descriptors.filter((descriptor) => descriptor.costs && household.modules.includes(descriptor.id)).map((descriptor): string => descriptor.id);
+  if (search.origin && !originIds.includes(search.origin)) originIds.push(search.origin);
+  const moduleName = (moduleId: string) => info.data?.modules.find((module) => module.id === moduleId)?.name ?? moduleId;
   const sentence = useSettlementSentence(household.member.id, (memberId) => nameById.get(memberId) ?? "—");
 
   return (
@@ -164,6 +169,14 @@ export function ExpensesHomePage({ household, search, onSearch }: { household: H
               value={search.tag ?? ""}
               onChange={(event) => set({ tag: event.target.value || undefined })}
               options={[{ value: "", label: t("expenses.home.all") }, ...(tags.data?.items ?? []).map((tag) => ({ value: tag.id, label: tag.name }))]}
+            />
+          ) : null}
+          {originIds.length > 0 ? (
+            <SelectField
+              label={t("expenses.home.origin")}
+              value={search.origin ?? ""}
+              onChange={(event) => set({ origin: event.target.value || undefined })}
+              options={[{ value: "", label: t("expenses.home.originAll") }, ...originIds.map((id) => ({ value: id, label: moduleName(id) }))]}
             />
           ) : null}
           {today ? (

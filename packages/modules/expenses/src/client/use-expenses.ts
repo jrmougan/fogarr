@@ -1,5 +1,6 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { useInvalidateCosts } from "@fogarr/core/client";
 import { useExpensesApi } from "./api";
 
 // Hooks sin interfaz de los gastos: los usan igual la página web y la pantalla de la
@@ -16,6 +17,8 @@ export interface ExpenseFilters {
   to?: string | undefined;
   /** «Con ticket» (RF-GAS-07): con imagen de ticket o con desglose. */
   hasReceipt?: boolean | undefined;
+  /** Módulo del que procede el gasto (RF-GAS-07, RF-GAS-57). */
+  originModule?: string | undefined;
 }
 
 /** Quita los filtros vacíos: la clave de la consulta no cambia por un campo en blanco. */
@@ -29,14 +32,21 @@ export function cleanFilters(filters: ExpenseFilters): ExpenseFilters {
     ...(filters.from ? { from: filters.from } : {}),
     ...(filters.to ? { to: filters.to } : {}),
     ...(filters.hasReceipt ? { hasReceipt: true } : {}),
+    ...(filters.originModule ? { originModule: filters.originModule } : {}),
   };
 }
 
-/** Caduca todo lo leído de Gastos (listado, detalle, saldos, categorías, etiquetas…). */
+/**
+ * Caduca todo lo leído de Gastos (listado, detalle, saldos, categorías, etiquetas…) y los costes
+ * del núcleo: los de un gasto con origen cambian con él (RF-NUC-128).
+ */
 export function useInvalidateExpenses(): () => Promise<void> {
   const api = useExpensesApi();
   const queryClient = useQueryClient();
-  return () => queryClient.invalidateQueries({ queryKey: api.key() });
+  const invalidateCosts = useInvalidateCosts();
+  return async () => {
+    await Promise.all([queryClient.invalidateQueries({ queryKey: api.key() }), invalidateCosts()]);
+  };
 }
 
 /** Primera página de gastos del hogar, sin filtros (`contract.expenses.expenses.list`). */
@@ -124,12 +134,14 @@ function isAboutExpense(queryKey: readonly unknown[], expenseId: string): boolea
 export function useRemoveExpense() {
   const api = useExpensesApi();
   const queryClient = useQueryClient();
+  const invalidateCosts = useInvalidateCosts();
   return useMutation(
     api.expenses.remove.mutationOptions({
       onSuccess: async (_data, { expenseId }) => {
         await Promise.all([
           queryClient.invalidateQueries({ queryKey: api.key(), predicate: (query) => isAboutExpense(query.queryKey, expenseId), refetchType: "none" }),
           queryClient.invalidateQueries({ queryKey: api.key(), predicate: (query) => !isAboutExpense(query.queryKey, expenseId) }),
+          invalidateCosts(),
         ]);
       },
     }),

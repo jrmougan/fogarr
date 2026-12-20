@@ -63,13 +63,20 @@ export const freshIp = () => {
 };
 
 /**
+ * Un puerto del tramo de ESTE proceso de Jest: las suites corren en paralelo y, con un puerto al
+ * azar entre todas, dos podían coincidir; la segunda usaba sin saberlo el servidor de la primera
+ * y se quedaba sin él (`ECONNREFUSED`) cuando aquella terminaba.
+ */
+export const workerPort = () => 3300 + (Number(process.env["JEST_WORKER_ID"] ?? 1) % 64) * 100 + Math.floor(Math.random() * 100);
+
+/**
  * El servidor compilado (`pnpm build`) en un puerto propio, migrado, con los datos de sistema y
  * con el registro abierto. `stop()` y otra vez `start()` lo reinician en el mismo puerto (y con
  * la misma carpeta de datos: los adjuntos siguen ahí). `extraEnv` se lee al arrancar (p. ej. el
  * OCR apuntando a un servidor HTTP falso de la prueba).
  */
 export function realServer(label: string, extraEnv: Record<string, string> = {}) {
-  const port = 3300 + Math.floor(Math.random() * 600);
+  const port = workerPort();
   const origin = `http://127.0.0.1:${port}`;
   let child: ChildProcess | null = null;
   let dataDir = "";
@@ -107,6 +114,8 @@ export function realServer(label: string, extraEnv: Record<string, string> = {})
     child.stdout?.on("data", (chunk: Buffer) => (log += chunk.toString()));
     child.stderr?.on("data", (chunk: Buffer) => (log += chunk.toString()));
     for (let attempt = 0; attempt < 100; attempt += 1) {
+      // Si ha muerto (p. ej. puerto ocupado), quien responda en el puerto es otro servidor.
+      if (child.exitCode !== null) break;
       try {
         if ((await fetch(`${origin}/api/v1/meta`)).ok) return;
       } catch {

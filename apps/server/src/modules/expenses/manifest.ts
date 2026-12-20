@@ -64,9 +64,11 @@ const manifest: ServerModuleManifest = {
       handler: () => import("./server/receipt-attachments.service").then((m) => m.onAttachmentDeleted),
     },
   ],
+  // Único proveedor de costes: el «gasto asociado» de los demás módulos (RF-GAS-57).
+  providers: { costs: () => import("./server/cost-provider").then((m) => m.costProvider) },
   // TODO(expenses): el resto de `consumes`, el trabajo `expenses.receiptScans.purge` (hoy la respuesta
   // original de un escaneo se anula al leer otro ticket en el mismo hogar, `purgeRawResponses`
-  // de `server/receipt-scans.service.ts`) y `providers` (costs, calendar, search, mcp, export)
+  // de `server/receipt-scans.service.ts`) y los demás `providers` (calendar, search, mcp, export)
   // de docs/spec/02-gastos.md, apartado 5.1.
   seed: () => import("./seed").then((m) => m.seedExpenses),
 };

@@ -12,6 +12,11 @@ sección **Migración**.
 
 ### Añadido
 
+- Base para que Mascotas, Vehículos y Mantenimiento apunten sus costes: cuando esos módulos
+  lleguen, un coste podrá crear su gasto en Gastos, los dos mantendrán el mismo importe, fecha
+  y pagador, y seguirá habiendo totales aunque Gastos esté desactivado. El detalle de un gasto
+  dirá de dónde viene y el inicio de Gastos se podrá filtrar por origen. Hoy ningún módulo
+  registra costes todavía. API revisión 29.
 - Verificación en dos pasos (opcional) con una aplicación de autenticación: se activa en
   «Cuenta → Seguridad», con diez códigos de recuperación de un solo uso. Si alguien pierde las
   dos cosas, `fogarr user disable-2fa <correo>` la quita desde el servidor.

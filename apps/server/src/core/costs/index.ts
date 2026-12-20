@@ -1,0 +1,19 @@
+// API pública de `@/core/costs`: costes de los módulos y su «gasto asociado»
+// (docs/arquitectura/02-arquitectura-modular.md, apartado 6.8; RF-NUC-125 a RF-NUC-129).
+export { configureCosts, type CostsConfig } from "./config";
+export {
+  getCostFor,
+  linkCosts,
+  listCosts,
+  listCostsBySubject,
+  lockCostSource,
+  recordCost,
+  removeCost,
+  sumCostsBySubject,
+  syncFromProvider,
+  updateCost,
+  type CostPatch,
+  type CostRange,
+  type ProviderChange,
+  type RecordCostInput,
+} from "./costs.service";
