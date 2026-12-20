@@ -280,14 +280,22 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   una cuenta a un miembro sin cuenta (`claimMemberId`, RF-NUC-33), la clase `GUEST`, la bienvenida tras unirse y
   aceptar invitaciones desde la aplicación. `/i/{token}` lleva el token en la URL de la web:
   un proxy inverso que registre rutas lo verá (el servidor solo registra `/api/*`).
-- Servicios del núcleo sin implementar: tiempo real, sincronización (`@/core/sync` y
-  `GET …/sync` no existen: RF-NUC-161 es v1; el registro ya exige `providers.sync` a un
-  módulo `replica`), calendario, costes, búsqueda, MCP (`/api/mcp` responde
+- Servicios del núcleo sin implementar: tiempo real, calendario, costes, búsqueda, MCP (`/api/mcp` responde
   404) y el límite de peticiones GENERAL (ningún requisito del MVP lo define;
   `@/core/rate-limit` solo lo aplican hoy el inicio de sesión, el asistente, el registro, la
   vista previa y el canje de invitaciones, la cuenta, los dispositivos, la creación de
   claves de API, la subida de adjuntos y la lectura de tickets de Gastos). Todo 429 de la API
   con `data.retryAfterSeconds` lleva la cabecera `Retry-After`.
+- **Sincronización** (`@/core/sync`, RF-NUC-161, API revisión 29;
+  `docs/cambios/2026-12-20-sincronizacion-y-replica.md`): existe en el SERVIDOR, con Listas como
+  único ámbito, y la lógica pura del cliente (`@fogarr/core/lib/replica`,
+  `@fogarr/module-lists/domain/replica`). TODA escritura de una tabla replicada llama a
+  `recordChanges(tx, ctx, […])` UNA vez, después de sus escrituras y antes de `emit`, con los
+  destinatarios de cada cambio (`modules/lists/server/changes.ts`); si se olvida, las pruebas de
+  integración fallan al confirmar (`core/testing/sync-guard.ts`; para sembrar a mano,
+  `seedReplicated`). En producción no hay disparadores: un olvido daría una réplica atrasada. El
+  registro no guarda datos, se conserva 90 días (`core.sync.prune`, 04:50) y restaurar una copia lo
+  reinicia. Faltan: la aplicación (tablas `r_lists_*`, `sync_state`, los ciclos) y el tiempo real.
 - **Idempotencia** (`apps/server/src/core/http/idempotency.ts`, API revisión 10;
   `docs/cambios/2026-12-09-idempotencia-y-sincronizacion.md`): la cadena de guardas atiende
   `Idempotency-Key` en TODO procedimiento `offline: true` del contrato, sin código en el
@@ -417,7 +425,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   archivado se aplican SOLO en `modules/lists/server/access.ts`; de una lista privada no se
   anota actividad (`emit(..., { audit: false })`, opción del núcleo). Faltan: tiempo real
   (la web sondea cada 10 s y al recuperar el foco; la aplicación, la lista abierta cada 15 s),
-  `recordChange`/`SyncProvider` y la réplica, la lista predeterminada al CREAR un hogar (`onEnable` solo corre al activar el
+  la réplica en la aplicación (el servidor ya la sirve: «Sincronización»), la lista predeterminada al CREAR un hogar (`onEnable` solo corre al activar el
   módulo), la asignación en dos toques desde la fila y todo lo v1. Las palabras clave de
   pasillos son las de killbill, copiadas tal cual (`docs/decisiones/0013-importador-killbill.md`).
 - Las seis decisiones conservadoras de `0009` (apartado 3) están PENDIENTES DE CONFIRMAR
@@ -574,7 +582,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   escritura `FAILED` deja de pintarse; `manifest.outbox.onSent` confirma en la caché). Lo de
   la lista exige conexión. Lectura sin conexión: caché de TanStack Query persistida en la
   tabla `query_cache` (7 días; `@/core/cache`) y precarga de hasta 30 listas activas desde el
-  índice y el widget; NO hay réplica ni `/sync` (RF-NUC-161), así que una lista nunca
+  índice y el widget; NO hay réplica en la aplicación (RF-LIS-17; el servidor ya tiene `/sync`), así que una lista nunca
   precargada no se abre sin red. Sin gestos de deslizar, háptica ni `flash-list` (módulos
   nativos nuevos); reordenar, modo compra y sugerencias, tampoco. Las pantallas de Listas no
   se han abierto en ningún simulador (solo pruebas `jest-expo` y de integración). GASTOS NATIVOS

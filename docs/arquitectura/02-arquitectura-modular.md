@@ -1033,19 +1033,25 @@ Cada instalación emparejada de la aplicación es una fila de `core_device` (usu
 Da a la aplicación lectura y escritura sin conexión para los módulos de nivel `replica` (`05-clientes-y-api.md`, apartado 6).
 
 ```ts
-recordChange(tx, ctx, ref: EntityRef, op: "UPSERT" | "DELETE"): Promise<void>   // dentro de la transacción de la escritura
+// Dentro de la transacción de la escritura, UNA vez, después de todas sus escrituras y antes de `emit`.
+recordChanges(tx, ctx, records: { ref: EntityRef; op: "UPSERT" | "DELETE"; audience?: string[] | null }[]): Promise<void>
+recordChange(tx, ctx, ref, op, audience?): Promise<void>                        // lo mismo, con un solo cambio
 
 export interface SyncProvider {
   scope: string;                                   // = id del módulo
-  entityTypes: string[];
-  load(ctx: HouseholdContext, entityType: string, ids: string[]): Promise<unknown[]>;   // con el esquema de salida del contrato
-  snapshot(ctx: HouseholdContext, cursor?: string): Promise<{ changes: SyncChange[]; nextCursor?: string }>;
+  permission: string;                              // lectura que exige el ámbito
+  entities: Record<string, WritableTable>;         // tipo de entidad → su tabla
+  load(ctx, entityType, ids): Promise<SyncEntity[]>;                            // sin las que no existen o el miembro NO ve
+  snapshot(ctx, { cursor, limit }): Promise<{ entities: SyncEntity[]; nextCursor: string | null }>;   // orden estable por clave
 }
 ```
 
-- `recordChange` incrementa `core_household.syncRevision` y anota el cambio en `core_sync_change`. Un módulo de nivel `replica` lo llama en **toda** escritura de sus entidades sincronizables; un test del núcleo lo verifica comparando la réplica reconstruida con la lectura directa.
-- Ruta del núcleo: `GET /api/v1/households/{householdId}/sync?scope=&since=`.
-- El registro de cambios se conserva 90 días (trabajo `core.sync.prune`).
+- `recordChanges` reserva las revisiones en `core_household.syncRevision` (el bloqueo de esa fila, hasta confirmar, hace que las revisiones se confirmen en orden) y anota los cambios en `core_sync_change`. Va al final porque ese bloqueo pone en fila las escrituras del hogar.
+- `audience` son los miembros a los que se entrega el cambio (`null`, todo el hogar). Al cambiar quién ve una entidad, se pasan los de antes y los de después: quien deja de verla recibe un `DELETE` sin datos, y a los demás no les llega ni el identificador.
+- El registro dice QUÉ cambió; los datos se cargan con `load` al servir, con la visibilidad de ese momento.
+- Un módulo de nivel `replica` lo llama en **toda** escritura de sus tablas replicadas. En las pruebas de integración unos disparadores (`core/testing/sync-guard.ts`) rechazan al confirmar la fila que cambie sin anotarse; `modules/sync-coverage.test.ts` recorre el código.
+- Ruta del núcleo: `GET /api/v1/households/{householdId}/sync?scope=&since=&cursor=&limit=`.
+- El registro se conserva 90 días (trabajo `core.sync.prune`). `core_household.syncFloorRevision` es la revisión hasta la que ya no está completo: un cursor anterior recibe la instantánea. Restaurar una copia y el importador de killbill lo reinician (`resetSyncLog` o su SQL).
 
 ### 6.11 Infraestructura compartida
 

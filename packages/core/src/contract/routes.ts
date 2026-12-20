@@ -534,7 +534,7 @@ export const coreContract = {
   // Exige además el permiso de lectura del módulo del ámbito.
   sync: {
     pull: base
-      .meta({ module: "core", permission: "core.household.read", since: 28 })
+      .meta({ module: "core", permission: "core.household.read", since: 29 })
       .route({ method: "GET", path: householdRoute("/sync"), summary: "Cambios de un ámbito desde una revisión, o su instantánea completa" })
       .input(householdParams.extend(syncPullInputSchema.shape))
       .output(syncPageSchema),
