@@ -92,6 +92,11 @@ test("RF-NUC-15 (web: activar, segundo paso, recuperación, regenerar y desactiv
     await form.getByRole("button", { name: "Comprobar" }).click();
     await expect(own.getByTestId("dashboard")).toBeVisible();
 
+    // Llega al hogar personal, no al compartido en el que ha entrado: el selector lo señala.
+    await own.goto("/households");
+    const personal = own.getByTestId("households-active").getByRole("link", { name: /Personal/ });
+    await expect(personal.getByTestId("household-unread")).toBeVisible();
+    await personal.click();
     await own.getByTestId("nav-notifications").click();
     const notice = own.locator('[data-type="core.account.twoFactorFailures"]');
     await expect(notice).toHaveCount(1);

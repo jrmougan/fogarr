@@ -576,7 +576,7 @@ describe.skipIf(!integrationDatabaseAvailable())("segundo factor (PostgreSQL)", 
 
       const inbox = await call("GET", `/api/v1/households/${ana.personal}/notifications`, undefined, ana);
       expect(inbox.status, inbox.text).toBe(200);
-      const [item] = inbox.json?.["items"] as Record<string, unknown>[];
+      const [item] = (inbox.json?.["items"] ?? []) as Record<string, unknown>[];
       expect(item).toMatchObject({ title: "Códigos de verificación incorrectos", path: "/account/security" });
       expect(item?.["body"]).toContain(`al menos ${failures} códigos`);
       expect(item?.["body"]).toContain("contraseña");
@@ -659,6 +659,12 @@ describe.skipIf(!integrationDatabaseAvailable())("segundo factor (PostgreSQL)", 
       expect((await call("GET", "/api/v1/me", undefined, ana)).status).toBe(200);
       expect(await recorded(ana.id)).toHaveLength(failures - 1 + 40);
       expect(await noticesOf(ana.id)).toHaveLength(1);
+    });
+
+    it("RF-NUC-15 (aviso): un texto que no es un código también cuenta como fallo", async () => {
+      const ana = await createOwner();
+      expectCode(await verifyTotp(await challengeFor(ana), "no-val"), 401, "INVALID_CODE");
+      expect((await recorded(ana.id)).map((event) => event.detail)).toEqual([{ method: "totp" }]);
     });
 
     it("RF-NUC-15 (aviso): acertar, no tener reto o fallar en OTRA cuenta no suma", async () => {
