@@ -1,0 +1,432 @@
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import type { ReactNode } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { Reminder } from "@fogarr/core/contract";
+import type { HouseholdView } from "@/core/household";
+import { renderWithApp } from "@/testing/render";
+import { ReminderEditPage, ReminderNewPage } from "./reminder-form-page";
+import { RemindersPage } from "./reminders-page";
+import { UpcomingWidget } from "./upcoming-widget";
+
+// Lista, formulario y widget de los recordatorios con los componentes, los hooks compartidos y
+// los textos de verdad; el servidor es un `fetch` de prueba que anota lo que se le pide.
+
+const push = vi.hoisted(() => vi.fn());
+vi.mock("@tanstack/react-router", () => ({
+  Link: ({ to, params, children, activeOptions: _active, ...rest }: { to: string; params: Record<string, string>; children: ReactNode; activeOptions?: unknown }) => (
+    <a href={to.replace(/\$(\w+)/g, (_, key: string) => params[key] ?? "")} {...rest}>
+      {children}
+    </a>
+  ),
+  useRouter: () => ({ history: { push } }),
+}));
+
+const BASE = "/api/v1/households/h1";
+const household: HouseholdView = {
+  id: "h1",
+  name: "Casa",
+  type: "HOME",
+  status: "ACTIVE",
+  icon: null,
+  timezone: "Europe/Madrid",
+  member: { id: "m1", displayName: "Ana", role: "OWNER" },
+  modules: [],
+  permissions: ["core.calendar.read", "core.reminder.create", "core.reminder.update", "core.reminder.complete", "core.reminder.delete"],
+};
+
+function reminder(id: string, title: string, dueOn: string, overrides: Partial<Reminder> = {}): Reminder {
+  return {
+    id,
+    ref: null,
+    path: null,
+    kind: "core.manual",
+    title,
+    notes: null,
+    dueDate: dueOn,
+    dueAt: null,
+    dueOn,
+    recurrence: null,
+    leadTimes: [10080, 1440],
+    status: "PENDING",
+    overdue: false,
+    snoozedUntil: null,
+    assigneeMemberIds: [],
+    createdByMemberId: "m1",
+    completedAt: null,
+    completedByMemberId: null,
+    completedOn: null,
+    canUpdate: true,
+    canDelete: true,
+    createdAt: "2026-12-01T10:00:00.000Z",
+    updatedAt: "2026-12-01T10:00:00.000Z",
+    ...overrides,
+  };
+}
+
+const monthly = { unit: "MONTH", every: 3, anchor: "COMPLETION", until: null } as const;
+const member = (id: string, displayName: string, hasAccount = true, status = "ACTIVE") => ({
+  id,
+  displayName,
+  avatar: null,
+  color: null,
+  role: "MEMBER",
+  status,
+  hasAccount,
+  isSelf: id === "m1",
+  joinedAt: "2026-01-01T00:00:00.000Z",
+  leftAt: null,
+});
+
+interface Options {
+  closed?: Reminder[];
+  next?: Reminder | null;
+  /** Respuesta a las escrituras en lugar de la normal. */
+  write?: () => Response;
+  list?: (url: URL) => Response | undefined;
+}
+
+/** Servidor falso con estado: cerrar o borrar uno lo quita de los pendientes. */
+function fakeServer(initial: Reminder[], options: Options = {}) {
+  let pending = [...initial];
+  const reads: string[] = [];
+  const writes: Array<[string, unknown]> = [];
+  const fetch = async (request: Request): Promise<Response> => {
+    const url = new URL(request.url);
+    const path = url.pathname.replace(BASE, "");
+    if (request.method === "GET") {
+      if (path === "") return Response.json({ id: "h1", name: "Casa", type: "HOME", status: "ACTIVE", currency: "EUR", timezone: "Europe/Madrid", locale: "es", icon: null, permissions: household.permissions, modules: [] });
+      if (path === "/members") return Response.json({ items: [member("m1", "Ana"), member("m2", "Bea"), member("m3", "Ciro", false), member("m4", "Dani", true, "LEFT")], nextCursor: null });
+      if (path === "/reminders") {
+        reads.push(url.search);
+        return options.list?.(url) ?? Response.json({ items: url.searchParams.get("status") === "CLOSED" ? (options.closed ?? []) : pending, nextCursor: null });
+      }
+      const found = pending.find((item) => path === `/reminders/${item.id}`);
+      return found ? Response.json(found) : Response.json({ defined: true, code: "NOT_FOUND", status: 404, message: "No encontrado" }, { status: 404 });
+    }
+    const text = await request.text();
+    writes.push([`${request.method} ${path}`, text ? JSON.parse(text) : null]);
+    if (options.write) return options.write();
+    const [, , id, action] = path.split("/");
+    const target = pending.find((item) => item.id === id);
+    if (!target) return Response.json(reminder("new", "Nuevo", "2026-12-20"), { status: 201 });
+    if (request.method === "PATCH") return Response.json(target);
+    if (action === "snooze") {
+      const saved = { ...target, snoozedUntil: "2026-12-21T08:00:00.000Z" };
+      pending = pending.map((item) => (item.id === id ? saved : item));
+      return Response.json(saved);
+    }
+    pending = [...pending.filter((item) => item.id !== id), ...(request.method === "POST" && options.next ? [options.next] : [])];
+    if (request.method === "DELETE") return Response.json({ id, removed: true });
+    return Response.json({ reminder: { ...target, status: action === "skip" ? "SKIPPED" : "DONE" }, next: options.next ?? null });
+  };
+  return { fetch, reads, writes };
+}
+
+const user = userEvent.setup();
+const item = (title: string) => screen.getByText(title).closest("li") as HTMLElement;
+const status = () => screen.getByTestId("reminder-status");
+// jsdom no implementa `showModal`: el `<dialog>` se pinta, pero cuenta como oculto y no toma el
+// foco (por eso sus campos se cambian con `fireEvent`).
+const dialogButton = (name: string) => within(document.querySelector("dialog") as HTMLElement).getByRole("button", { name, hidden: true });
+const more = (title: string) => user.click(screen.getByRole("button", { name: `Más acciones: ${title}` }));
+
+beforeEach(() => {
+  // Las 00:30 del día 20 en Madrid: en UTC todavía es el 19.
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-19T23:30:00.000Z") });
+  push.mockClear();
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe("RF-NUC-85 (web): lista de recordatorios", () => {
+  it("agrupa con «hoy» del hogar, escribe «Vencido» y enseña hora, repetición, asignados y aplazamiento", async () => {
+    const server = fakeServer([
+      reminder("a", "Seguro", "2026-12-10", { overdue: true }),
+      reminder("b", "Basura", "2026-12-20", { assigneeMemberIds: ["m1", "m4"], notes: "La azul" }),
+      reminder("c", "Dentista", "2026-12-22", { dueDate: null, dueAt: "2026-12-22T17:30:00.000Z", recurrence: monthly, snoozedUntil: "2026-12-21T08:00:00.000Z" }),
+      reminder("d", "Caldera", "2027-02-01", { kind: "maintenance.due", path: "/h/h1/maintenance/x", canUpdate: false, canDelete: false }),
+    ]);
+    await renderWithApp(<RemindersPage household={household} />, { fetch: server.fetch });
+    expect(within(await screen.findByTestId("reminders-overdue")).getByText(/Vencido ·/).closest("li")).toBe(item("Seguro"));
+    expect(screen.getByTestId("reminders-today").contains(item("Basura"))).toBe(true);
+    expect(screen.getByTestId("reminders-week").contains(item("Dentista"))).toBe(true);
+    expect(screen.getByTestId("reminders-later").contains(item("Caldera"))).toBe(true);
+    await waitFor(() => expect(item("Basura").textContent).toContain("Asignado a Ana y Dani"));
+    expect(item("Basura").textContent).toContain("La azul");
+    expect(item("Basura").textContent).not.toContain("Vencido");
+    expect(item("Dentista").textContent).toMatch(/22 dic 2026, 18:30/);
+    expect(item("Dentista").textContent).toContain("Cada 3 meses, desde que se hace · De todos");
+    expect(item("Dentista").textContent).toMatch(/Pospuesto hasta: .*21 dic 2026, 9:00/);
+    // El de un módulo enlaza a su entidad sin recargar, y ni se edita ni se borra aquí.
+    await user.click(screen.getByRole("link", { name: "Caldera" }));
+    expect(push).toHaveBeenCalledWith("/h/h1/maintenance/x");
+    await more("Caldera");
+    expect(within(item("Caldera")).queryByTestId("reminder-edit")).toBeNull();
+    expect(within(item("Caldera")).queryByTestId("reminder-remove")).toBeNull();
+  });
+
+  it("filtra los asignados a mí, enseña el historial y explica cada vacío", async () => {
+    const closed = [
+      reminder("x", "Filtros", "2026-12-01", { status: "DONE", completedOn: "2026-12-02", completedAt: "2026-12-03T10:00:00.000Z", completedByMemberId: "m2", canUpdate: false }),
+      reminder("y", "Ventanas", "2026-12-05", { status: "SKIPPED", completedAt: "2026-12-05T23:30:00.000Z", canUpdate: false }),
+    ];
+    const server = fakeServer([], { closed });
+    await renderWithApp(<RemindersPage household={household} />, { fetch: server.fetch });
+    expect((await screen.findByTestId("reminders-empty")).textContent).toContain("No hay recordatorios pendientes");
+    await user.click(screen.getByRole("button", { name: "Asignados a mí" }));
+    await waitFor(() => expect(screen.getByTestId("reminders-empty").textContent).toContain("No tienes recordatorios asignados"));
+    expect(server.reads.at(-1)).toBe("?assignee=m1");
+    await user.click(screen.getByRole("button", { name: "Todos" }));
+    await user.click(screen.getByRole("button", { name: "Historial" }));
+    await screen.findByTestId("reminders-history");
+    expect(server.reads).toContain("?status=CLOSED");
+    await waitFor(() => expect(item("Filtros").textContent).toMatch(/Hecho por Bea: .*2 dic 2026/));
+    // El día en que se omitió es el de la zona del hogar.
+    expect(item("Ventanas").textContent).toMatch(/Omitido: .*6 dic 2026/);
+    expect(within(item("Filtros")).queryByTestId("reminder-done")).toBeNull();
+  });
+
+  it("si la lista falla ofrece reintentar, y «Ver más» sigue el cursor", async () => {
+    let failing = true;
+    const server = fakeServer([], {
+      list: (url) => {
+        if (failing) return new Response(null, { status: 500 });
+        return url.searchParams.get("cursor") === "c2"
+          ? Response.json({ items: [reminder("b", "Segundo", "2027-03-02")], nextCursor: null })
+          : Response.json({ items: [reminder("a", "Primero", "2027-03-01")], nextCursor: "c2" });
+      },
+    });
+    await renderWithApp(<RemindersPage household={household} />, { fetch: server.fetch });
+    expect((await screen.findByRole("alert")).textContent).toBe("No se han podido cargar los recordatorios");
+    failing = false;
+    await user.click(screen.getByRole("button", { name: "Reintentar" }));
+    await user.click(await screen.findByRole("button", { name: "Ver más" }));
+    expect(await screen.findByText("Segundo")).toBeDefined();
+    expect(screen.getByText("Primero")).toBeDefined();
+    expect(screen.queryByTestId("reminders-load-more")).toBeNull();
+  });
+});
+
+describe("RF-NUC-86 (web, hogar archivado): recordatorios en pausa", () => {
+  it("explica la pausa y no ofrece crear ni editar", async () => {
+    const archived = { ...household, status: "ARCHIVED" };
+    const server = fakeServer([]);
+    const view = await renderWithApp(<RemindersPage household={archived} />, { fetch: server.fetch });
+    expect(screen.getByTestId("reminders-paused").textContent).toContain("en pausa");
+    await waitFor(() => expect(screen.queryByText("Cargando…")).toBeNull());
+    expect(screen.queryByTestId("reminders-empty")).toBeNull();
+    expect(screen.queryByTestId("reminder-new")).toBeNull();
+    view.unmount();
+    await renderWithApp(<ReminderNewPage household={archived} onDone={() => undefined} />, { fetch: server.fetch });
+    expect(screen.getByTestId("reminder-form-unavailable").textContent).toContain("en pausa");
+    expect(screen.queryByTestId("reminder-form")).toBeNull();
+  });
+});
+
+describe("RF-NUC-83 (web): completar, omitir y posponer", () => {
+  it("«Hecho» no pregunta, anuncia el siguiente y lleva el foco al anuncio", async () => {
+    const server = fakeServer([reminder("a", "Caldera", "2026-12-20", { recurrence: monthly })], { next: reminder("a2", "Caldera", "2027-03-20", { recurrence: monthly }) });
+    await renderWithApp(<RemindersPage household={household} />, { fetch: server.fetch });
+    await user.click(await screen.findByRole("button", { name: "Hecho: Caldera" }));
+    await waitFor(() => expect(status().textContent).toMatch(/«Caldera» hecho\. El siguiente: .*20 mar 2027/));
+    expect(screen.getByRole("status")).toBe(status());
+    expect(document.activeElement).toBe(status());
+    expect(server.writes).toEqual([["POST /reminders/a/complete", null]]);
+    expect(screen.getByTestId("reminders-later")).toBeDefined();
+  });
+
+  it("«Hecho otro día» envía el día elegido y no admite uno futuro", async () => {
+    const server = fakeServer([reminder("a", "Caldera", "2026-12-20")]);
+    await renderWithApp(<RemindersPage household={household} />, { fetch: server.fetch });
+    await screen.findByText("Caldera");
+    await more("Caldera");
+    await user.click(screen.getByRole("button", { name: "Hecho otro día: Caldera" }));
+    const day = screen.getByLabelText("Día en que se hizo") as HTMLInputElement;
+    expect([day.value, day.max]).toEqual(["2026-12-19", "2026-12-20"]);
+    fireEvent.change(day, { target: { value: "" } });
+    expect((dialogButton("Hecho") as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(day, { target: { value: "2026-12-21" } });
+    expect((dialogButton("Hecho") as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(day, { target: { value: "2026-12-15" } });
+    await user.click(dialogButton("Hecho"));
+    await waitFor(() => expect(status().textContent).toBe("«Caldera» hecho"));
+    expect(server.writes).toEqual([["POST /reminders/a/complete", { completedOn: "2026-12-15" }]]);
+  });
+
+  it("«Omitir» solo pide confirmación si no se repite", async () => {
+    const server = fakeServer([reminder("a", "Serie", "2026-12-20", { recurrence: monthly }), reminder("b", "Suelto", "2026-12-20")]);
+    await renderWithApp(<RemindersPage household={household} />, { fetch: server.fetch });
+    await screen.findByText("Serie");
+    await more("Serie");
+    await user.click(screen.getByRole("button", { name: "Omitir: Serie" }));
+    await waitFor(() => expect(status().textContent).toBe("«Serie» omitido. La serie ha terminado"));
+    await more("Suelto");
+    await user.click(screen.getByRole("button", { name: "Omitir: Suelto" }));
+    expect(server.writes).toHaveLength(1);
+    expect(screen.getByText(/pasará al historial como omitido/)).toBeDefined();
+    await user.click(dialogButton("Omitir"));
+    await waitFor(() => expect(status().textContent).toBe("«Suelto» omitido"));
+    expect(server.writes.map(([path]) => path)).toEqual(["POST /reminders/a/skip", "POST /reminders/b/skip"]);
+  });
+
+  it("«Posponer» envía el día, contado desde hoy en la zona del hogar", async () => {
+    const server = fakeServer([reminder("a", "Caldera", "2026-12-20")]);
+    await renderWithApp(<RemindersPage household={household} />, { fetch: server.fetch });
+    await user.click(await screen.findByRole("button", { name: "Posponer: Caldera" }));
+    await user.selectOptions(screen.getByLabelText("Posponer hasta"), "3");
+    await user.click(dialogButton("Posponer"));
+    expect((await screen.findByTestId("reminder-snoozed")).textContent).toContain("21 dic 2026");
+    await waitFor(() => expect(status().textContent).toContain("no habrá avisos hasta"));
+    await user.click(screen.getByRole("button", { name: "Posponer: Caldera" }));
+    await user.selectOptions(screen.getByLabelText("Posponer hasta"), "custom");
+    const day = screen.getByLabelText("Día") as HTMLInputElement;
+    expect(day.min).toBe("2026-12-21");
+    fireEvent.change(day, { target: { value: "2027-01-08" } });
+    await user.click(dialogButton("Posponer"));
+    await waitFor(() =>
+      expect(server.writes).toEqual([
+        ["POST /reminders/a/snooze", { until: "2026-12-23" }],
+        ["POST /reminders/a/snooze", { until: "2027-01-08" }],
+      ]),
+    );
+  });
+
+  it("si otra persona ya lo cerró, enseña el error del servidor y vuelve a leer la lista", async () => {
+    const server = fakeServer([reminder("a", "Caldera", "2026-12-20")], {
+      write: () => Response.json({ defined: true, code: "REMINDER_NOT_PENDING", status: 409, message: "Este recordatorio ya está hecho u omitido" }, { status: 409 }),
+    });
+    await renderWithApp(<RemindersPage household={household} />, { fetch: server.fetch });
+    await user.click(await screen.findByRole("button", { name: "Hecho: Caldera" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("Este recordatorio ya está hecho u omitido");
+    await waitFor(() => expect(server.reads).toHaveLength(2));
+  });
+
+  it("sin `core.reminder.complete` no hay botones de marcar", async () => {
+    const server = fakeServer([reminder("a", "Caldera", "2026-12-20", { canUpdate: false, canDelete: false })]);
+    await renderWithApp(<RemindersPage household={{ ...household, permissions: ["core.calendar.read"] }} />, { fetch: server.fetch });
+    await screen.findByText("Caldera");
+    expect(within(item("Caldera")).queryAllByRole("button")).toEqual([]);
+    expect(screen.queryByTestId("reminder-new")).toBeNull();
+  });
+});
+
+describe("RF-NUC-84 (web): crear, editar y borrar recordatorios manuales", () => {
+  it("borrar uno que se repite avisa de que termina la serie", async () => {
+    const server = fakeServer([reminder("a", "Caldera", "2026-12-20", { recurrence: monthly })]);
+    await renderWithApp(<RemindersPage household={household} />, { fetch: server.fetch });
+    await screen.findByText("Caldera");
+    await more("Caldera");
+    await user.click(screen.getByRole("button", { name: "Borrar: Caldera" }));
+    expect(screen.getByText(/termina la serie/)).toBeDefined();
+    await user.click(dialogButton("Borrar"));
+    await waitFor(() => expect(status().textContent).toBe("«Caldera» borrado"));
+    expect(server.writes.map(([path]) => path)).toEqual(["DELETE /reminders/a"]);
+    expect(screen.getByTestId("reminders-empty")).toBeDefined();
+  });
+
+  it("crea uno con hora, repetición, avisos y asignados; solo ofrece miembros activos", async () => {
+    const onDone = vi.fn();
+    const server = fakeServer([]);
+    await renderWithApp(<ReminderNewPage household={household} onDone={onDone} />, { fetch: server.fetch });
+    await user.type(screen.getByLabelText("Título"), "Dentista");
+    await user.click(screen.getByLabelText("Todo el día"));
+    const time = screen.getByLabelText("Hora");
+    await user.clear(time);
+    await user.type(time, "18:30");
+    await user.selectOptions(screen.getByLabelText("Repetición"), "MONTH");
+    await user.clear(screen.getByLabelText("Cada cuántos meses"));
+    await user.type(screen.getByLabelText("Cada cuántos meses"), "6");
+    await user.click(screen.getByLabelText("1 semana antes"));
+    await user.click(screen.getByLabelText("1 hora antes"));
+    const people = within(screen.getByTestId("reminder-assignees"));
+    expect((await people.findByLabelText(/Ciro/)).closest("label")?.textContent).toContain("no recibirá avisos");
+    expect(people.queryByLabelText(/Dani/)).toBeNull();
+    await user.click(people.getByLabelText("Bea"));
+    await user.click(screen.getByRole("button", { name: "Crear recordatorio" }));
+    await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1));
+    expect(server.writes).toEqual([
+      [
+        "POST /reminders",
+        { title: "Dentista", dueAt: "2026-12-20T17:30:00.000Z", recurrence: { unit: "MONTH", every: 6, anchor: "DUE", until: null }, leadTimes: [1440, 60], assigneeMemberIds: ["m2"] },
+      ],
+    ]);
+  });
+
+  it("al editar envía solo lo que cambia; sin cambios no llama al servidor", async () => {
+    const onDone = vi.fn();
+    const server = fakeServer([reminder("a", "Caldera", "2026-12-20", { recurrence: monthly, leadTimes: [2880] })]);
+    const view = await renderWithApp(<ReminderEditPage household={household} reminderId="a" onDone={onDone} />, { fetch: server.fetch });
+    const title = await screen.findByLabelText("Título");
+    expect((screen.getByLabelText("2 días antes") as HTMLInputElement).checked).toBe(true);
+    await user.type(title, " de gas");
+    await user.click(screen.getByRole("button", { name: "Guardar cambios" }));
+    await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1));
+    expect(server.writes).toEqual([["PATCH /reminders/a", { title: "Caldera de gas" }]]);
+    view.unmount();
+
+    await renderWithApp(<ReminderEditPage household={household} reminderId="a" onDone={onDone} />, { fetch: server.fetch });
+    await screen.findByLabelText("Título");
+    await user.click(screen.getByRole("button", { name: "Guardar cambios" }));
+    expect(onDone).toHaveBeenCalledTimes(2);
+    expect(server.writes).toHaveLength(1);
+  });
+
+  it("uno de un módulo, cerrado o borrado no abre el formulario: lo dice y deja volver", async () => {
+    const onDone = vi.fn();
+    const server = fakeServer([
+      reminder("a", "Vacuna", "2026-12-20", { kind: "pets.vaccine", canUpdate: false }),
+      reminder("b", "Cerrado", "2026-12-20", { status: "DONE", canUpdate: false }),
+    ]);
+    for (const [id, text] of [
+      ["a", "se gestiona desde su módulo"],
+      ["b", "no se puede editar"],
+      ["zz", "ya no existe"],
+    ] as const) {
+      const view = await renderWithApp(<ReminderEditPage household={household} reminderId={id} onDone={onDone} />, { fetch: server.fetch });
+      expect((await screen.findByTestId("reminder-form-unavailable")).textContent).toContain(text);
+      expect(screen.queryByTestId("reminder-form")).toBeNull();
+      view.unmount();
+    }
+    await renderWithApp(<ReminderEditPage household={household} reminderId="a" onDone={onDone} />, { fetch: server.fetch });
+    await user.click(await screen.findByRole("button", { name: "Volver a los recordatorios" }));
+    expect(onDone).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("RF-NUC-64 (a) («Próximamente»): widget del núcleo", () => {
+  const props = { householdId: "h1", widgetId: "core.upcoming", title: "Próximamente" };
+
+  it("pide los vencidos y los de los próximos 14 días, hasta 5, y enlaza a la lista", async () => {
+    const server = fakeServer([1, 2, 3, 4, 5, 6].map((n) => reminder(`r${n}`, `Aviso ${n}`, `2026-12-2${n}`, n === 1 ? { dueOn: "2026-12-01", overdue: true } : {})));
+    await renderWithApp(<UpcomingWidget {...props} />, { fetch: server.fetch });
+    const rows = within(await screen.findByTestId("upcoming-list")).getAllByRole("listitem");
+    expect(rows).toHaveLength(5);
+    expect(rows[0]?.textContent).toContain("Vencido");
+    expect(Object.fromEntries(new URLSearchParams(server.reads[0]))).toEqual({ to: "2027-01-03", limit: "5" });
+    expect(screen.getByTestId("upcoming-open").getAttribute("href")).toBe("/h/h1/reminders");
+  });
+
+  it("«Posponer» a mañana y «Hecho» desde el propio widget; vacío, lo dice", async () => {
+    const server = fakeServer([reminder("a", "Basura", "2026-12-20")]);
+    await renderWithApp(<UpcomingWidget {...props} />, { fetch: server.fetch });
+    await user.click(await screen.findByRole("button", { name: "Posponer a mañana: Basura" }));
+    expect((await screen.findByTestId("reminder-snoozed")).textContent).toContain("21 dic 2026");
+    await waitFor(() => expect((screen.getByTestId("upcoming-done") as HTMLButtonElement).disabled).toBe(false));
+    await user.click(screen.getByRole("button", { name: "Hecho: Basura" }));
+    expect((await screen.findByTestId("upcoming-empty")).textContent).toBe("Nada vencido ni en los próximos 14 días");
+    await waitFor(() => expect(status().textContent).toBe("«Basura» hecho"));
+    expect(server.writes).toEqual([
+      ["POST /reminders/a/snooze", { until: "2026-12-21" }],
+      ["POST /reminders/a/complete", null],
+    ]);
+  });
+
+  it("si la consulta falla, «No se ha podido cargar» con reintento", async () => {
+    const server = fakeServer([], { list: () => new Response(null, { status: 500 }) });
+    await renderWithApp(<UpcomingWidget {...props} />, { fetch: server.fetch });
+    expect((await screen.findByTestId("widget-error")).textContent).toBe("No se ha podido cargar");
+    expect(screen.getByRole("button", { name: "Reintentar" })).toBeDefined();
+  });
+});
