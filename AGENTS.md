@@ -23,7 +23,8 @@ implementar algo, lee su especificación.
 | Formatos de requisito y cómo citan las pruebas su `RF` | `docs/arquitectura/04-convenciones.md`, apartado 10 |
 | Por qué se trabaja así (sustituye al piloto de OpenSpec de `0001`) | `docs/decisiones/0007-convencion-de-trabajo.md` |
 | Por qué Hono + Vite y no Next.js | `docs/decisiones/0003-servidor-hono-y-web-vite.md` |
-| Qué entra en el MVP, cuándo se apaga killbill, RLS, licencia | `docs/decisiones/0008-decisiones-de-alcance.md` |
+| Qué entra en el MVP, RLS, licencia | `docs/decisiones/0008-decisiones-de-alcance.md` (en parte modificado por `0014`) |
+| Núcleo amplio y módulos finos, orden de las fases y cuándo se apaga killbill | `docs/decisiones/0014-nucleo-amplio-y-hoja-de-ruta.md` |
 | Cómo se encajan los agentes (MCP) y cómo declara sus herramientas un módulo | `docs/arquitectura/05-clientes-y-api.md`, apartado 2.6 |
 | Cómo se emite y se entrega un evento, y qué garantiza el bus | `docs/decisiones/0010-bus-de-eventos.md` |
 
@@ -234,8 +235,8 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   él. Límite de 120 peticiones por minuto y clave, común a la API y a MCP (`resolveActor`). Al
   crear una, la web enseña también la configuración para un cliente MCP, con la clave dentro.
   Faltan: claves de solo lectura (v1), la marca «mediante API» en una página de
-  actividad y la revocación al desactivar o borrar la cuenta (no existen). Diez decisiones
-  conservadoras PENDIENTES DE CONFIRMAR (`0011`, apartado 3).
+  actividad y la revocación al desactivar o borrar la cuenta (no existen). Sus diez
+  decisiones conservadoras están confirmadas (`0011`, apartado 3).
 - **Resolver entidades** (`@/core/entities`, `entities.resolve`, RF-NUC-164): existe en el
   servidor con su *hook* (`useResolvedEntities`); lo usa el widget «Actividad reciente» de la web. Del
   núcleo solo resuelve `member`; de los módulos, lo que devuelvan sus `EntityResolver`
@@ -249,9 +250,10 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   códigos y cambiar la contraseña exigen sesión web (`isWebSession`). La APLICACIÓN ya
   empareja (apartado «Aplicación» más abajo). Faltan: la pantalla del historial de
   seguridad (`core_security_event` se escribe y no se lee), los correos, el aviso al
-  usuario cuando se detecta reutilización y la revocación por el administrador. Varias
-  decisiones están pendientes de confirmar (lista en
-  `docs/cambios/2026-12-09-dispositivos-y-emparejamiento.md`).
+  usuario cuando se detecta reutilización y la revocación por el administrador. Sus
+  decisiones están confirmadas (lista en
+  `docs/cambios/2026-12-09-dispositivos-y-emparejamiento.md`), salvo la de la reutilización,
+  que cambia: habrá aviso al dueño (RF-NUC-172, sin construir).
 - **Cuenta**: existen el perfil (`core.me.update`: nombre, avatar de UN emoji o de una imagen e idioma), el
   cambio de contraseña (`core.me.changePassword`: sesión web, contraseña actual, límite por
   usuario; cierra las demás sesiones) y el restablecimiento con un enlace de un solo uso
@@ -283,7 +285,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   aceptar invitaciones desde la aplicación. `/i/{token}` lleva el token en la URL de la web:
   un proxy inverso que registre rutas lo verá (el servidor solo registra `/api/*`).
 - Servicios del núcleo sin implementar: tiempo real, sincronización (`@/core/sync` y
-  `GET …/sync` no existen: RF-NUC-161 es v1; el registro ya exige `providers.sync` a un
+  `GET …/sync` no existen: RF-NUC-161 es v1, antes del corte con killbill; el registro ya exige `providers.sync` a un
   módulo `replica`), calendario, búsqueda y el límite de peticiones GENERAL (ningún requisito del MVP lo define;
   `@/core/rate-limit` solo lo aplican hoy el inicio de sesión, el asistente, el registro, la
   vista previa y el canje de invitaciones, la cuenta, los dispositivos, la creación de
@@ -314,8 +316,8 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   (ninguna creación `offline` con cuerpo JSON existe) y que la web
   envíe la cabecera. El cliente tipado la envía por llamada
   (`client.x.y(input, { context: { idempotencyKey } })`; `isOfflineProcedure(path)`) y la
-  cola de la aplicación la usa (apartado «Aplicación»). Tres decisiones están pendientes de
-  confirmar (en la propuesta).
+  cola de la aplicación la usa (apartado «Aplicación»). Sus tres decisiones están
+  confirmadas (en la propuesta).
 - **Notificaciones** (`@/core/notifications`, API revisión 9;
   `docs/cambios/2026-12-09-notificaciones-en-la-web.md`): canales `IN_APP` y `PUSH`.
   `notify(ctx, input, { tx })` se llama DENTRO de la transacción de la escritura
@@ -337,8 +339,8 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   crear»). Faltan: correo
   (RF-NUC-92), preferencias (RF-NUC-94; `core_notification_preference` no se lee), horas de
   silencio, la hoja desplegable de la campana (hoy es un enlace a la página) y los demás
-  avisos del núcleo (dependen de hogares efímeros). Cuatro
-  decisiones PENDIENTES DE CONFIRMAR en la propuesta.
+  avisos del núcleo (dependen de hogares efímeros). Sus cuatro
+  decisiones están confirmadas en la propuesta.
 - **Push** (RF-NUC-91; `@/core/notifications/push`, API revisión 18;
   `docs/cambios/2026-12-10-app-notificaciones-y-push.md`): `devices.setPushToken` y
   `.clearPushToken` (solo credencial de dispositivo) y `devices.testPush`; `notify()` deja
@@ -353,8 +355,8 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   se devuelve. `FOGARR_PUSH=off`: sin trabajos push ni llamadas externas. Las pruebas usan un
   `fetch` falso inyectado (`configurePush`); NINGÚN aviso ha llegado a un móvil real (no hay
   proyecto de EAS, FCM ni APNs). Faltan: `FOGARR_PUSH_EXPO_ACCESS_TOKEN`, el botón de aviso
-  de prueba en `/account/devices` de la web, las explicaciones de `/admin/settings` y las
-  decisiones PENDIENTES DE CONFIRMAR de su propuesta.
+  de prueba en `/account/devices` de la web y las explicaciones de `/admin/settings`.
+  Sus decisiones están confirmadas en la propuesta.
 - **Recordatorios** (`@/core/reminders`, API revisión 27;
   `docs/cambios/2026-12-20-recordatorios.md`): las reglas (siguiente ocurrencia, avisos) son
   puras y están en `packages/core/src/kernel/reminder-policy.ts`; las filas solo las escribe
@@ -368,7 +370,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   edición de los manuales y widget «Próximamente». NINGÚN módulo declara todavía recordatorios
   (el puerto solo se usa en las pruebas). Faltan: la pantalla y la cola en la aplicación
   (`reminders.complete` ya es `offline`), calendario, resumen semanal, correo, preferencias,
-  horas de silencio y los turnos. Sus decisiones están cerradas en la propuesta.
+  horas de silencio, los turnos, las rutinas y las tomas «sin confirmar» (RF-NUC-168 y 169). Sus decisiones están cerradas en la propuesta.
 - **Eventos y actividad** (`@/core/events`, `@/core/activity`, API revisión 8;
   `docs/decisiones/0010-bus-de-eventos.md`): `emit(ctx, nombre, payload, { tx })` se llama
   DENTRO de la transacción de la escritura (`emitFrom` en los servicios del núcleo sin
@@ -390,7 +392,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   núcleo a sus eventos (efectos de una baja, avisos), los eventos de piezas sin construir
   (tipo y acceso por módulo), una vista de las
   entregas fallidas y un disparador que impida editar la tabla desde fuera del cliente
-  acotado. Ocho decisiones de `0010` (apartado 3) están PENDIENTES DE CONFIRMAR.
+  acotado. Las ocho decisiones de `0010` (apartado 3) están confirmadas.
 - **Adjuntos** (`@/core/attachments`, API revisión 6): existen la subida (`multipart`, tipo
   por contenido con `file-type`, imágenes recodificadas a WebP con `sharp` y miniatura), la
   descarga con control de acceso, la lista por entidad, el borrado lógico y, solo como
@@ -436,8 +438,8 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   hogares con `forEachHousehold(moduleId, { now }, fn)`: solo los `ACTIVE` con el módulo
   activado, y `fn` recibe un `HouseholdJobScope` (hogar, `db` acotada, actor `system`, `now`)
   que NO es un `HouseholdContext`: sin miembro ni permisos, no puede llamar a servicios que
-  empiecen por `requirePermission` (`docs/decisiones/0012-trabajos-de-hogar.md`, PENDIENTE
-  DE CONFIRMAR). Falta ver el estado de la cola fuera del registro.
+  empiecen por `requirePermission` (`docs/decisiones/0012-trabajos-de-hogar.md`,
+  confirmada el 2026-12-18). Falta ver el estado de la cola fuera del registro.
 - **Copias** (`@/core/backup`): copia automática con retención, `fogarr backup
   [--with-attachments]`, `fogarr restore <fichero> [--yes] [--overwrite]` y volcado previo
   a migrar (se conservan 3). Faltan: `/admin/backups`, el aviso por correo o en
@@ -468,8 +470,8 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   módulo o crea el hogar (`insertOwnedHousehold` de `@/core/households`, también en `/setup` y el
   registro; el importador de killbill no lo ejecuta). Las palabras clave de
   pasillos son las de killbill, copiadas tal cual (`docs/decisiones/0013-importador-killbill.md`).
-- Las seis decisiones conservadoras de `0009` (apartado 3) están PENDIENTES DE CONFIRMAR
-  por el mantenedor.
+- Las decisiones conservadoras de `0009` (apartado 3) están confirmadas; la sexta la
+  sustituyó `0012`.
 - Órdenes de la CLI pendientes: `user create`, `user set-admin`, `household` (de `user`
   existen `reset-password` y `disable-2fa`).
 - Las migraciones de los módulos son mínimas (de una a tres tablas por módulo; Gastos
@@ -569,13 +571,27 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   propietario) y `core/db/tenant.test.ts` falla si a una tabla `tenant` o `catalog` le falta.
   Ninguna tabla tiene `ENABLE ROW LEVEL SECURITY`: PostgreSQL las ignora. El servidor sigue
   con un único rol de base de datos y nadie fija `fogarr.household_id`.
-- Alcance decidido el 2026-12-08 (`docs/decisiones/0008-decisiones-de-alcance.md`): «pasar a
-  compartido» y «cerrar para liquidar» son **v1**, no MVP (el servidor MCP, también v1, se
-  adelantó el 2026-12-20); los
+- **Hoja de ruta y corte con killbill**, decididos el 2026-12-20
+  (`docs/decisiones/0014-nucleo-amplio-y-hoja-de-ruta.md`; detalle en
+  `docs/spec/00-vision-y-alcance.md` §8): las fases conservan su número y se ejecutan en el
+  orden 0, 1, 2, 3, 4, 6a, 6b a 6d, 5 y 7. La 6a (núcleo para los módulos) va antes que
+  cualquier módulo nuevo, y las tiendas (5), después de los módulos. killbill no se apaga en
+  ninguna fase: es un hito propio, sin fecha, con condiciones mínimas (réplica de Listas,
+  exportación por hogar y pruebas con Maestro, entre otras) y el visto bueno del mantenedor.
+- **Servicios del núcleo decididos el 2026-12-20 y SIN implementar** (solo especificación, fase
+  6a): agenda de contactos (RF-NUC-165 y 166), archivador de documentos (RF-NUC-75, 76 y 167),
+  turnos y rutinas (RF-NUC-168 y 169) y propuestas a listas por el puerto `listTarget`
+  (RF-NUC-170 y 171). Un módulo no crea sus propios contactos, documentos ni turnos:
+  `pets_contact`, `pets_document`, `vehicles_document` y `maintenance_provider` desaparecen de
+  la especificación (ninguna migración las creó: `0001_init.sql` solo las nombra en un
+  comentario). También decididos y sin construir: el aviso de códigos
+  fallidos del segundo factor (RF-NUC-15) y PDF en la aplicación (RF-NUC-173).
+- Alcance decidido el 2026-12-08 (`docs/decisiones/0008-decisiones-de-alcance.md`): el
+  servidor MCP (ya construido), «pasar a compartido» y «cerrar para liquidar» son **v1**, no MVP; los
   hogares efímeros con invitados (`EPHEMERAL`, `GUEST`, `FOGARR_EPHEMERAL_ENABLED`) están
   **aplazados sin fecha**: existen en el esquema y en el kernel como reservados y no se
-  implementan; killbill no se apaga hasta que la aplicación tenga Listas y Gastos (final de
-  la fase 4).
+  implementan. `0014` cambió lo demás: el servidor MCP pasa a la fase 6a y el corte
+  con killbill ya no es el final de la fase 4.
 - Web: el idioma se elige en `/login` y en `/account` (`User.locale` → `fogarr_locale` →
   navegador); `gl` y `en` están a medias y recurren a `es`, así que del navegador solo se
   adopta un idioma traducido por completo, y el idioma por defecto de la instancia no
@@ -664,16 +680,20 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   simulador de iOS (conexión, emparejamiento por el navegador y con código, revocación,
   «Abrir en la web», bandeja y cola con la imagen de perfil); faltan: un emulador de Android,
   un móvil real, los avisos push reales, «editar» en «Pendientes», PDF,
+  la pantalla «Abrir en la web» de `/expenses/recurring` (el aviso de una serie que falla abre hoy un gasto que no existe),
   `<AttachmentGallery>`, las pantallas de los módulos que no son Listas ni Gastos (son «Abrir en la web»),
-  el idioma elegido por el usuario, los enlaces a la tienda y a la guía de actualización, y
-  las decisiones pendientes de confirmar de su propuesta.
-- Trazabilidad: `pnpm spec:check` da 166 de 439 (87 del núcleo, cuyos 59 requisitos MVP
-  tienen ya alguna prueba; los 52 MVP de Gastos y los 18 MVP de Listas, migración desde
+  el idioma elegido por el usuario y los enlaces a la tienda y a la guía de actualización. Las
+  decisiones de sus propuestas están confirmadas, salvo dos que siguen abiertas
+  (`docs/spec/99-preguntas-abiertas.md`): cámara del sistema o propia, y qué enseña el widget
+  de Listas.
+- Trazabilidad: `pnpm spec:check` da 166 de 447 (87 del núcleo, cuyos 59 requisitos MVP
+  tienen ya alguna prueba; los 53 MVP de Gastos y los 18 MVP de Listas, migración desde
   killbill incluida, 2 v1 de Listas en la aplicación, RF-LIS-17 y 18, en parte, y 2 v1 de
-  Gastos, en parte: RF-GAS-75 en la aplicación, sin «Editar» en «Pendientes», y RF-GAS-60,
-  solo los avisos de la lectura en segundo plano), los costes (RF-NUC-125 a 129, con 125 y
-  127 en parte, y RF-GAS-57), el servidor MCP (v1: RF-NUC-143 a 148 salvo 146, RF-GAS-58 y RF-LIS-31) y la
-  exportación de un hogar (v1: RF-NUC-134 y la parte de exportar de RF-GAS-61 y RF-LIS-34). El informe cuenta
+  Gastos: RF-GAS-57 y, en parte, RF-GAS-75 en la aplicación, sin «Editar» en «Pendientes»).
+  RF-NUC-125 y 127
+  están cubiertos en parte; del servidor MCP (v1), RF-NUC-143 a 148 salvo 146, RF-GAS-58 y
+  RF-LIS-31; y de la exportación de un hogar (v1), RF-NUC-134 y la parte de exportar de
+  RF-GAS-61 y RF-LIS-34. El informe cuenta
   «tiene al menos una prueba»: la mayoría de esos requisitos están cubiertos solo en parte
   y sus pruebas lo dicen entre paréntesis en el título (`RF-NUC-24 (sin moneda): …`).
   Política de IA para contribuciones y formularios de incidencias: no existen; se añadirán
@@ -694,7 +714,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   de killbill ha pasado todavía por ella. Faltan: los avatares con imagen,
   `lists_item_history` y la imagen `importer` publicada. Su prueba de integración necesita `FOGARR_TEST_KILLBILL_MYSQL_URL` (MySQL 8.0;
   en local se salta con un aviso, en CI falla). Sus decisiones conservadoras están
-  confirmadas (`0013`, apartado 2), salvo las palabras clave de pasillos.
+  confirmadas (`0013`, apartado 2).
 - Imagen Docker: 279 MB (arm64), ya con Better Auth, `sharp` (sus binarios nativos y
   libvips son 19 MB) y pg-boss (4 MB); objetivo 350 MB, límite 450 MB. Memoria en reposo:
   108 MiB (arm64, con la cola en marcha; 123 MiB tras procesar una imagen). En amd64

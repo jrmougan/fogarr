@@ -19,7 +19,7 @@ se enteraba de que alguien se había unido. Sin `notify()` los módulos no puede
 - RF-NUC-27, RF-NUC-81 y RF-NUC-134: sus avisos no entran (su causa no existe).
 - RF-NUC-37, RF-NUC-38 y RF-NUC-39: no piden notificación; no se inventa ninguna.
 
-## Decisiones conservadoras, pendientes de confirmar
+## Decisiones conservadoras, confirmadas el 2026-12-20
 
 Se continuó sin revisión previa:
 

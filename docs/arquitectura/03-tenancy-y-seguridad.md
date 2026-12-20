@@ -79,7 +79,7 @@ En killbill un `Couple` hace de espacio con cuatro modos. En fogarr **cada espac
 |---|---|---|
 | `INDIVIDUAL` (virtual: sin fila; gastos `PERSONAL` con `ownerId` y `coupleId NULL`) | `PERSONAL` | **Deja de ser virtual.** Cada usuario tiene un hogar personal real, de un solo miembro, creado al registrarse. Desaparecen todas las parejas de columnas anulables «de grupo XOR personal» (`groupId`/`ownerId` en categorías, etiquetas, presupuestos, listas): todo lleva `householdId NOT NULL` |
 | `COUPLE` (tope 2) | `HOME` | El hogar familiar. Sin tope de 2: sirve para parejas y para familias. Todos los módulos disponibles |
-| `GROUP` (tope 20) | `GROUP` | Grupo de gastos compartidos sin vida doméstica común (compañeros de piso, amigos). Solo Gastos y Listas |
+| `GROUP` (tope 20) | `GROUP` | Grupo de gastos compartidos sin vida doméstica común (compañeros de piso, amigos). Gastos y Listas; Mascotas se puede activar |
 | `EPHEMERAL` (tope 20, `expiresAt`, invitados) | `GROUP`, archivado (el tipo `EPHEMERAL` está aplazado) | Diseño previsto para cuando se retome: igual que en killbill, único tipo que admite invitados sin cuenta de acceso, detrás de `FOGARR_EPHEMERAL_ENABLED` |
 
 Política por tipo (fuente única: `packages/core/src/kernel/household-policy.ts`, funciones puras portadas de `space-policy.ts`; las usan el servidor para decidir y los clientes para ocultar opciones):
@@ -87,7 +87,7 @@ Política por tipo (fuente única: `packages/core/src/kernel/household-policy.ts
 | | `PERSONAL` | `HOME` | `GROUP` | `EPHEMERAL` |
 |---|---|---|---|---|
 | Tope de miembros activos | 1 | `FOGARR_MAX_MEMBERS` (por defecto 20) | ídem | ídem |
-| Módulos permitidos | expenses, lists | todos | expenses, lists | expenses, lists |
+| Módulos permitidos | expenses, lists, pets | todos | expenses, lists, pets | expenses, lists |
 | Módulos activos por defecto | expenses, lists | todos | expenses, lists | expenses |
 | Invitaciones | no | sí | sí | sí (solo enlaces) |
 | Invitados (`GUEST`) | no | no | no | sí |
@@ -95,6 +95,8 @@ Política por tipo (fuente única: `packages/core/src/kernel/household-policy.ts
 | Presupuestos y recurrentes | sí | sí | sí | no |
 | Se puede borrar | no (se borra con la cuenta) | sí (OWNER) | sí | sí |
 | Cambio de tipo permitido | — | — | `GROUP → HOME` | — |
+
+Permitido no es activo: Mascotas nace desactivado en `PERSONAL` y `GROUP` (RF-NUC-60; confirmado el 2026-12-20). El código aún no lo permite ahí: se cambia al construir el módulo. Vehículos y Mantenimiento, solo en `HOME`.
 
 Ciclo de vida (igual que killbill): `ACTIVE → SETTLING → ARCHIVED`, reabrible. `SETTLING` bloquea gastos nuevos pero permite liquidar; `ARCHIVED` es de solo lectura para **todos** los módulos. `PERSONAL` siempre está `ACTIVE`.
 
@@ -130,9 +132,14 @@ Permisos del núcleo (los de módulo los define cada descriptor según `02-arqui
 | `core.attachment.upload` | GUEST (un invitado fotografía tickets, como en killbill; sujeto al límite de subidas por usuario del apartado 7 y a un tope de 50 subidas al día por hogar para el conjunto de sus invitados) |
 | `core.reminder.create`, `core.reminder.complete` | LIMITED |
 | `core.attachment.delete` (propios) | GUEST |
-| `core.reminder.update` | MEMBER |
+| `core.reminder.update`, `core.reminder.delete` | MEMBER, solo los propios o asignados; de `ADMIN` en adelante, todos |
+| `core.contact.read` · `core.document.read` (por construir) | LIMITED |
+| `core.contact.create`, `core.contact.update` · `core.document.create`, `core.document.update` (por construir) | MEMBER |
+| `core.contact.delete` · `core.document.delete` (por construir) | MEMBER, solo los que creó; de `ADMIN` en adelante, todos |
 | `core.activity.read`, `core.calendar.read` | LIMITED |
 | `core.notification.read` (ver y marcar MIS notificaciones) | GUEST |
+
+Los permisos `core.document.*` rigen todos los documentos. Uno que pertenece a una entidad de un módulo exige **además** acceso a ese módulo (lectura para verlo, escritura para crearlo, cambiarlo o borrarlo) y, si su tipo lo declara, un permiso del módulo (RF-NUC-167); descargar sus ficheros, lo mismo que leerlo. La agenda de contactos la ve todo el que tenga `core.contact.read`; los usos de un contacto, solo los de los módulos a los que tiene acceso. Las propuestas a listas no tienen permiso propio: cuenta el acceso a Listas (RF-NUC-171).
 
 Bajas: un miembro con historial contable **nunca se borra**; pasa a `LEFT` o `REMOVED` y conserva su nombre en el historial. Al borrar una cuenta de usuario, sus `Member` quedan con `userId = NULL` y `displayName` anonimizable.
 
@@ -156,7 +163,8 @@ Defensa en cuatro capas, todas obligatorias, más un refuerzo en la propia base 
 
 Reglas complementarias:
 
-- Todo identificador recibido del cliente (un `memberId`, un `categoryId`, un `attachmentId`, una `EntityRef`) se valida como perteneciente al hogar antes de usarlo: `assertMembersBelong`, `resolveEntities`, o una lectura con `ctx.db`.
+- Todo identificador recibido del cliente (un `memberId`, un `categoryId`, un `attachmentId`, un `contactId`, una `EntityRef`) se valida como perteneciente al hogar antes de usarlo: `assertMembersBelong`, `assertContact`, `resolveEntities`, o una lectura con `ctx.db`.
+- Las tablas nuevas del núcleo `core_contact`, `core_document`, `core_rotation`, `core_rotation_member` y `core_list_proposal` (por construir) son de clase `tenant`: `householdId NOT NULL`, claves compuestas, política RLS escrita y prueba de aislamiento.
 - Adjuntos: la ruta en disco incluye el `householdId` y la descarga pasa siempre por `openStream(ctx, ...)`.
 - Trabajos y manejadores de eventos reciben `householdId` en el payload y construyen su contexto con `systemContext(householdId)`. De esto existe hoy la parte de los trabajos con `cron`, de otra forma: `forEachHousehold` (`@/core/jobs`) les entrega un `HouseholdJobScope` con la base de datos acotada al hogar y actor `system`, **sin miembro ni permisos** ([`0012`](../decisiones/0012-trabajos-de-hogar.md)). `systemContext` no existe.
 - **Row Level Security (RLS) de PostgreSQL: políticas escritas, sin exigirlas** (decisión del usuario en `docs/decisiones/0008-decisiones-de-alcance.md`, punto 1; cierra AR-5 y la decisión abierta de `docs/decisiones/0005-capa-de-datos-kysely.md`, apartado 6).
@@ -512,7 +520,7 @@ Comando `fogarr import-killbill --source mysql://... --uploads /ruta/a/uploads [
 - Orden: usuarios → hogares (`Couple`) y hogares personales → miembros → datos de Gastos y Listas → ficheros de `public/uploads` convertidos en adjuntos enlazados.
 - Verificación obligatoria al final: para cada espacio, los saldos por miembro calculados en fogarr deben coincidir al céntimo con los de killbill, y la suma por hogar debe ser cero; si no, la importación se revierte.
 - Las contraseñas (bcrypt) siguen siendo válidas; las sesiones y los tokens MCP de killbill no se migran. Tras migrar, cada persona empareja su móvil con el servidor de fogarr.
-- **Cuándo**: la migración definitiva se hace al final de la fase 4 de `05-clientes-y-api.md`, apartado 8.1 (aplicación con Listas y Gastos), no al terminar la web; antes solo hay migraciones de ensayo (`docs/decisiones/0008-decisiones-de-alcance.md`, punto 6).
+- **Cuándo**: la migración definitiva es un hito propio, sin fecha ni fase, cuando haya una versión final que satisfaga al usuario y se cumplan sus condiciones mínimas (`docs/decisiones/0014-nucleo-amplio-y-hoja-de-ruta.md`, decisión 7); antes solo hay migraciones de ensayo.
 - Los espacios efímeros se migran como hogares `GROUP` archivados; las liquidaciones de 0 € no se migran y se listan en el informe.
 - El detalle campo a campo pertenece a la especificación del módulo de Gastos.
 
@@ -520,8 +528,8 @@ Comando `fogarr import-killbill --source mysql://... --uploads /ruta/a/uploads [
 
 1. ~~Licencia: AGPL-3.0-or-later frente a MIT~~ **Decidido** (`0008`, punto 8): AGPL-3.0-or-later.
 2. **`COUPLE` → `HOME`**: se asume que el espacio de pareja actual es «la casa». Si algún espacio de pareja de la instancia no lo es, tras migrar se queda igualmente como `HOME` (se pueden desactivar módulos).
-3. **Hogar personal real** en lugar del modo individual virtual: simplifica el modelo, pero el usuario verá «Personal» como un hogar más en el selector.
-4. **Privacidad dentro del hogar** (p. ej. gastos que un miembro no quiere mostrar a la familia): v1 lo resuelve enviándolos al hogar personal; no hay registros privados dentro de un hogar `HOME` salvo que un módulo lo especifique.
+3. **Hogar personal real** en lugar del modo individual virtual: simplifica el modelo, pero el usuario verá «Personal» como un hogar más en el selector. *Confirmado el 2026-12-20, también para las cuentas `LIMITED`.*
+4. **Privacidad dentro del hogar** (p. ej. gastos que un miembro no quiere mostrar a la familia). *Confirmado el 2026-12-20: solo Listas tiene registros privados.* v1 lo resuelve enviándolos al hogar personal; no hay registros privados dentro de un hogar `HOME` salvo que un módulo lo especifique.
 5. ~~Licencia y tiendas~~ **Decidido** (`0008`, punto 8): AGPL con el permiso adicional para tiendas de aplicaciones (apartado 8.1). La revisión legal del permiso queda como tarea antes de aceptar contribuciones externas.
 6. ~~Notificaciones push a través del servicio de Expo~~ **Decidido** (`0008`, punto 7): activas por defecto con contenido genérico. Es la única llamada saliente no configurada por el administrador y depende de un tercero sin acuerdo de nivel de servicio (`05-clientes-y-api.md`, apartado 5.4); `FOGARR_PUSH=off` la evita.
 7. **Sin inicio de sesión dentro de la aplicación**: el emparejamiento pasa siempre por la web del servidor. Es más seguro y evita duplicar 2FA y SSO, a cambio de un paso por el navegador la primera vez.

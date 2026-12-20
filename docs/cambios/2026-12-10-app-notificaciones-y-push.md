@@ -42,7 +42,7 @@ módulos, tiempo real, cola sin conexión, `FOGARR_PUSH_EXPO_ACCESS_TOKEN`, el b
 en `/account/devices` y las explicaciones de `/admin/settings`. Configurar EAS, FCM o APNs:
 no hay cuentas, así que ningún aviso llega a un móvil real.
 
-## Decisiones pendientes de confirmar
+## Decisiones confirmadas el 2026-12-20
 
 Se tomó la opción conservadora en cada una:
 

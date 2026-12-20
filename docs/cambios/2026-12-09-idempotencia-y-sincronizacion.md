@@ -20,7 +20,7 @@ llevaba el paso de idempotencia como `TODO`.
 - RF-NUC-161: NO entra. Es v1 («uso sin conexión», fuera del MVP en `00-vision-y-alcance.md`).
 - RF-NUC-148: NO entra (v1). Ningún requisito del MVP define un límite general de peticiones.
 
-## Decisiones conservadoras, pendientes de confirmar
+## Decisiones conservadoras, confirmadas el 2026-12-20
 
 Se continuó sin revisión previa:
 

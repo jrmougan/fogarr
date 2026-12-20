@@ -1,6 +1,6 @@
 # 0013: Importador de killbill: decisiones conservadoras y contradicciones resueltas
 
-- **Estado:** aplicado. Las decisiones del apartado 2 están **confirmadas por el mantenedor el 2026-12-18**, salvo la 6 (Listas), pendiente de confirmar, y la 5, superada.
+- **Estado:** aplicado. Las decisiones del apartado 2 están **confirmadas por el mantenedor el 2026-12-18**, salvo la 6 (Listas), confirmada el 2026-12-20, y la 5, superada.
 - **Fecha:** 2026-12-10
 - **Ámbito:** `apps/server/scripts/import-killbill/`, `docs/spec/07-migracion-desde-killbill.md`. Cambio: [`docs/cambios/2026-12-10-importador-killbill.md`](../cambios/2026-12-10-importador-killbill.md).
 
@@ -25,7 +25,7 @@ ellos en el mismo cambio.
    `A-DEVICES-PAIRED`.
 5. *Superada (`docs/cambios/2026-12-11-importador-tickets.md`: la copia ya existe).* **Copia de los tickets aplazada**: con `--uploads` y ficheros encontrados, la importación
    real termina con el código 4. El ensayo usa `--skip-uploads`.
-6. *Pendiente de confirmar.* **Palabras clave de pasillos** copiadas tal cual de killbill, «empanada» incluida. La
+6. *Confirmada por el mantenedor el 2026-12-20.* **Palabras clave de pasillos** copiadas tal cual de killbill, «empanada» incluida. La
    regla de palabra o prefijo (RF-LIS-14 CA3) ya evita el falso positivo por «pan». Se
    pierden las palabras que el MVP había añadido.
 7. **Versión de MySQL de las pruebas**: `mysql:8.0.46`. No se ha podido comprobar la del

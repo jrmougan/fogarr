@@ -34,6 +34,10 @@ Glosario fijo (no usar sinónimos):
 | recordatorio | `reminder` |
 | coste (enlace «gasto asociado») | `cost` |
 | actividad | `activity` |
+| contacto | `contact` |
+| documento | `document` |
+| turno | `rotation` |
+| propuesta (a una lista) | `listProposal` |
 
 ## 2. Nombres
 
@@ -45,7 +49,7 @@ Glosario fijo (no usar sinónimos):
 | Páginas web / pantallas de la aplicación | sufijo `-page.tsx` / `-screen.tsx` | `vehicle-detail-page.tsx`, `vehicle-detail-screen.tsx` |
 | *Hooks* compartidos | `use-<nombre>.ts`, camelCase con prefijo `use` | `useSplitEditor` en `use-split-editor.ts` |
 | Paquetes | `@fogarr/core`, `@fogarr/api`, `@fogarr/module-<id>`, `@fogarr/server`, `@fogarr/web`, `@fogarr/mobile` | `@fogarr/module-expenses` |
-| Funciones y variables | camelCase; funciones con verbo | `createExpense`, `listUpcoming` |
+| Funciones y variables | camelCase; funciones con verbo | `createExpense`, `listReminders` |
 | Tipos e interfaces | PascalCase, sin prefijo `I` | `HouseholdContext` |
 | Constantes de módulo | SCREAMING_SNAKE_CASE | `MAX_SPLIT_MEMBERS` |
 | Esquemas zod | camelCase + `Schema`; tipo inferido en PascalCase | `createVehicleSchema` → `CreateVehicleInput` |
@@ -232,7 +236,7 @@ export default defineConfig({
 | Extremo a extremo web | Playwright | `apps/web/e2e/<moduleId>/*.spec.ts` | Flujos críticos en viewport móvil y de escritorio, contra **el servidor compilado sirviendo la web compilada** (`pnpm build && pnpm start`) y una base PostgreSQL real: se prueba lo mismo que se distribuye |
 | Aplicación | Jest (`jest-expo`) + Testing Library para React Native | `apps/mobile/src/**/*.test.tsx` | Pantallas con el cliente de API simulado; núcleo de la aplicación: cola de escrituras, sincronización, renovación de *tokens*, negociación de versiones |
 
-No hay pruebas de extremo a extremo automatizadas en dispositivo en v1: cada versión de la aplicación pasa una lista de comprobación manual en un Android y un iPhone reales (`docs/instalacion/` la recoge), centrada en cámara, push, sin conexión y emparejamiento.
+En dispositivo o simulador, la única prueba automatizada de v1 será la de **Maestro** sobre las pantallas de Listas y Gastos de la aplicación, y es condición del corte con killbill (`05-clientes-y-api.md`, apartado 8.1; herramienta en `01-stack.md`). **Todavía no existe.** Lo demás se comprueba a mano: cada versión de la aplicación pasa una lista de comprobación manual en un Android y un iPhone reales (`docs/instalacion/` la recoge), centrada en cámara, push, sin conexión y emparejamiento.
 
 Obligatorio:
 
@@ -308,7 +312,7 @@ allocate(1000, [1, 1, 1])   // [334, 333, 333] — reparto por pesos sin perder 
 
 - **Repartos**: siempre con `allocate` (método del mayor resto). El céntimo sobrante se asigna de forma **determinista**: por orden ascendente de `memberId` salvo que la especificación de Gastos fije otra regla para conservar la paridad con killbill. Invariante con `CHECK` y test: la suma de partes es igual al importe.
 - **Sumas en SQL**: siempre con `sumInt(eb, columna)` de `@/core/db`, que devuelve `coalesce(sum(col), 0)::int8` como `number` (0 si no hay filas; error si el resultado no es un entero seguro). No se usa `eb.fn.sum<number>()` directamente: en PostgreSQL `sum(integer)` es `bigint` y `sum(bigint)` es `numeric`, y el tipo que se le ponga en TypeScript es solo una afirmación.
-- **API REST**: los importes viajan como enteros en céntimos (`"amountCents": 1234`). **MCP**: las herramientas aceptan y devuelven euros con decimales (más natural para agentes, igual que killbill) y convierten con `toCents` en el borde.
+- **API REST**: los importes viajan como enteros en céntimos (`"amountCents": 1234`). **MCP**: también enteros en céntimos (`…Cents`); el núcleo añade a cada importe de la respuesta su texto (`…Formatted`), en la moneda del hogar.
 - Los importes negativos solo se permiten donde la especificación lo diga (líneas de descuento en tickets, entradas de ledger); el resto llevan `CHECK (… >= 0)`.
 - Cantidades que no son dinero (litros, kilómetros, peso) no usan estas reglas: se guardan como `INTEGER` en una unidad menor explícita en el nombre (`odometerKm`, `volumeMl`, `weightGrams`) o como `NUMERIC` si la especificación del módulo lo justifica (llega a TypeScript como cadena exacta); nunca `REAL` ni `DOUBLE PRECISION`.
 

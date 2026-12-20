@@ -58,7 +58,7 @@ solo tiene que encolar.
 - `<AttachmentGallery>`.
 - Que la web envíe la clave.
 
-## Decisiones pendientes de confirmar
+## Decisiones confirmadas (2026-12-20)
 
 Se tomó la opción conservadora en cada caso.
 
@@ -71,7 +71,7 @@ Se tomó la opción conservadora en cada caso.
 5. La clave solo cambia al reintentar tras `idempotency-key-reused`.
 6. Si falla el paso del destino (`me.update`), se reintenta todo; la misma clave hace que el
    servidor repita la subida sin crear otro adjunto.
-7. Se usa la cámara del sistema y no una pantalla propia con `expo-camera`.
+7. *Abierta.* Se usa la cámara del sistema y no una pantalla propia con `expo-camera`.
 8. Los permisos de almacenamiento externo de Android quedan bloqueados.
 9. La subida usa la sesión de primer plano (no continúa con la aplicación cerrada).
 10. Tras confirmar algo se invalida toda la caché de consultas.

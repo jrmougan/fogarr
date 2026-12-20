@@ -20,7 +20,7 @@ la web y para un script, y la ruta que resuelve entidades.
 - RNF-NUC-01 y RNF-NUC-02: la batería de rutas de hogar y la de secretos, repetidas con claves.
 - RF-NUC-141 (solo lectura) y RF-NUC-143 a RF-NUC-147 (MCP): no entran (v1).
 
-## Decisiones conservadoras, pendientes de confirmar
+## Decisiones conservadoras, confirmadas el 2026-12-20
 
 Se aplica sin revisión previa; el detalle está en `docs/decisiones/0011-claves-de-api-propias.md`:
 

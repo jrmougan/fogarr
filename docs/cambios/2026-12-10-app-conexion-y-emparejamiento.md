@@ -22,7 +22,7 @@ emparejamiento y credencial, ninguna pantalla de la fase 4 (Listas y Gastos) pue
 - RF-NUC-159: se implementa (módulos sin pantallas nativas, rutas desconocidas, hogar entero).
 - Ninguna prioridad cambia.
 
-## Decisiones conservadoras, pendientes de confirmar
+## Decisiones conservadoras, confirmadas el 2026-12-20
 
 - `MIN_SERVER_REVISION` sube de 1 a **7** (la revisión del emparejamiento): con un servidor
   anterior la aplicación no puede ni vincularse. Ningún servidor anterior se publicó.

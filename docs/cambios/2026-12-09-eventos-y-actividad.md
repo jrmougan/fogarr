@@ -18,7 +18,7 @@ notificaciones, tiempo real ni sincronización, y sin actividad no se sabe quié
 - RF-NUC-64 (a), RF-NUC-111, RF-NUC-112, RF-NUC-114: no entran (web y v1).
 - RF-NUC-39 y RF-NUC-48: siguen sin sus reacciones (recordatorios, claves, avisos).
 
-## Decisiones conservadoras, pendientes de confirmar
+## Decisiones conservadoras, confirmadas el 2026-12-20
 
 Se continuó sin revisión previa; detalle en `docs/decisiones/0010-bus-de-eventos.md`:
 

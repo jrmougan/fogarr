@@ -6,7 +6,7 @@
 
 | Término | Significado |
 |---|---|
-| **Núcleo** (`core`) | Código transversal: hogares, miembros, permisos, dispositivos, adjuntos, recordatorios, notificaciones, calendario, actividad, costes, eventos, trabajos, tiempo real, sincronización. Siempre activo |
+| **Núcleo** (`core`) | Código transversal: hogares, miembros, permisos, dispositivos, adjuntos, contactos, documentos, recordatorios, turnos, propuestas a listas, notificaciones, calendario, actividad, costes, eventos, trabajos, tiempo real, sincronización. Siempre activo |
 | **Módulo** | Unidad de negocio activable por hogar. Identificadores fijados: `expenses`, `lists`, `pets`, `vehicles`, `maintenance` |
 | **Hogar** (`household`) | Inquilino. Toda fila de datos de negocio pertenece a exactamente un hogar |
 | **Miembro** (`member`) | Pertenencia de una persona a un hogar. Los módulos referencian **siempre `memberId`**, nunca `userId` |
@@ -81,8 +81,8 @@ fogarr/
 │   ├── core/
 │   │   ├── package.json
 │   │   └── src/
-│   │       ├── kernel/             # EntityRef, ModuleDescriptor, roles, permisos, errores, política de hogares (puro)
-│   │       ├── lib/                # utilidades puras: money.ts, dates.ts, ids.ts, text.ts (+ tests)
+│   │       ├── kernel/             # EntityRef, ModuleDescriptor, roles, permisos, errores, política de hogares, tipos de contacto (puro)
+│   │       ├── lib/                # utilidades puras: money.ts, dates.ts, ids.ts, text.ts y, por construir, rotation.ts (+ tests)
 │   │       ├── contract/           # base.ts, errors.ts, pagination.ts y las rutas del núcleo (reexporta `openEnum` de lib/open-enum.ts)
 │   │       ├── client/             # ApiProvider, useApiSlice, useServerSupports y hooks del núcleo (sin interfaz)
 │   │       ├── i18n/               # locales.ts + messages/{es,gl,en}.json (espacios `core`, `common`, `errors`)
@@ -141,7 +141,11 @@ fogarr/
     │       │   ├── realtime/       # SSE + LISTEN/NOTIFY
     │       │   ├── sync/           # revisión por hogar y registro de cambios
     │       │   ├── attachments/
+    │       │   ├── contacts/       # agenda de contactos (RF-NUC-165; por construir)
+    │       │   ├── documents/      # archivador (RF-NUC-76; por construir)
     │       │   ├── reminders/
+    │       │   ├── rotations/      # turnos (RF-NUC-168; por construir)
+    │       │   ├── list-proposals/ # propuestas a listas y puerto listTarget (RF-NUC-170; por construir)
     │       │   ├── notifications/  # incluye push/ (PushProvider)
     │       │   ├── calendar/
     │       │   ├── activity/
@@ -183,7 +187,7 @@ fogarr/
     │       │       └── h/$householdId/
     │       │           ├── route.tsx       # carga el hogar (módulos y permisos) y pinta la navegación
     │       │           ├── index.tsx       # panel del hogar (widgets de los módulos activos)
-    │       │           ├── calendar/  activity/  notifications/  settings/
+    │       │           ├── calendar/  activity/  notifications/  contacts/  documents/  settings/
     │       │           ├── expenses/       # route.tsx = guarda de módulo; páginas en ficheros finos
     │       │           └── lists/  pets/  vehicles/  maintenance/
     │       ├── core/
@@ -193,7 +197,7 @@ fogarr/
     │       │   ├── household/      # contexto de hogar, navegación, panel, requireModule()
     │       │   ├── realtime/       # transporte EventSource para useLiveTopic
     │       │   ├── attachments/    # captura, reescalado en canvas y subida
-    │       │   └── components/     # componentes web del núcleo (CostField, AttachmentGallery, ActivityTimeline, ...)
+    │       │   └── components/     # componentes web del núcleo (CostField, AttachmentGallery, ContactPicker, DocumentList, ...)
     │       ├── modules/
     │       │   ├── registry.ts     # ÚNICO sitio que importa los manifiestos de la web
     │       │   └── <moduleId>/
@@ -226,7 +230,7 @@ fogarr/
             │       ├── pending.tsx # cola de escrituras («Pendientes»)
             │       └── h/[householdId]/
             │           ├── _layout.tsx     # pila: las pestañas y, encima, lo que no es pestaña
-            │           ├── notifications.tsx  calendar/  activity/   # pantallas de pila (sin pestaña)
+            │           ├── notifications.tsx  calendar/  activity/  contacts/  documents/   # pantallas de pila (sin pestaña)
             │           └── (tabs)/
             │               ├── _layout.tsx # pestañas generadas desde descriptores + registro
             │               ├── index.tsx   # panel del hogar
@@ -242,7 +246,7 @@ fogarr/
             │   ├── attachments/    # cámara, selección, preparación y subida de imágenes
             │   ├── i18n/           # use-intl + mensajes de los paquetes
             │   ├── household/      # contexto de hogar, navegación, panel
-            │   └── components/     # componentes nativos del núcleo (CostField, AttachmentGallery, ...)
+            │   └── components/     # componentes nativos del núcleo (CostField, AttachmentGallery, ContactPicker, DocumentList, ...)
             ├── modules/
             │   ├── registry.ts     # ÚNICO sitio que importa los manifiestos de la aplicación
             │   └── <moduleId>/
@@ -286,7 +290,7 @@ Subrutas públicas (campo `exports` de cada `package.json`, apuntando a ficheros
 
 | Paquete | Subrutas |
 |---|---|
-| `@fogarr/core` | `/kernel`, `/lib/money`, `/lib/dates`, `/lib/ids`, `/lib/text`, `/contract`, `/client`, `/i18n`, `/i18n/messages/*.json`, `/tokens`, `/testing` |
+| `@fogarr/core` | `/kernel`, `/lib/money`, `/lib/dates`, `/lib/ids`, `/lib/text`, `/lib/rotation` (por construir), `/contract`, `/client`, `/i18n`, `/i18n/messages/*.json`, `/tokens`, `/testing` |
 | `@fogarr/api` | `/contract`, `/descriptors`, `/client`, `/revision` |
 | `@fogarr/module-<id>` | `/descriptor`, `/domain/*`, `/contract`, `/client/*`, `/i18n/*.json` |
 
@@ -440,7 +444,7 @@ export interface ModuleDescriptor {
   icon: string;                         // nombre de icono lucide, p. ej. "Car"
   version: number;                      // entero; sube al cambiar el contrato público del módulo
   defaultEnabled: Partial<Record<HouseholdType, boolean>>;  // activación por defecto al crear un hogar
-  allowedHouseholdTypes: HouseholdType[];                   // tipos de hogar en los que puede activarse
+  allowedHouseholdTypes: HouseholdType[];                   // tipos de hogar en los que puede activarse (aunque nazca desactivado)
 
   routes: {
     basePath: `/${ModuleId}`;           // páginas y pantallas en /h/[householdId]<basePath>
@@ -450,6 +454,7 @@ export interface ModuleDescriptor {
   permissions: PermissionDef[];
   entities: EntityDef[];
   events: EventDef[];                   // eventos que emite: nombre + esquema zod del payload + audit
+  documentKinds?: DocumentKindDef[];    // tipos de documento propios, además de los del núcleo (apartado 6.13; por construir)
   dashboard?: DashboardWidgetDef[];     // widgets que aporta al panel (solo la declaración)
   settings?: { schema: ZodType; defaults: unknown };        // ajustes del módulo por hogar
   offline: {
@@ -483,9 +488,17 @@ export interface EntityDef {
   attachable: boolean;                  // admite adjuntos
   remindable: boolean;                  // admite recordatorios
   costable: boolean;                    // puede originar costes («gasto asociado»)
+  readPermission?: string;              // permiso del módulo para ver la entidad, sus adjuntos (archivador y descarga) y sus recordatorios (6.13);
+                                        // sin él, basta el acceso de lectura al módulo. Por construir
   href: (entityId: string) => string;   // ruta relativa a /h/[householdId], p. ej. `/vehicles/${id}`.
                                         // Entidad hija sin ruta componible solo con su id: `/<moduleId>/go/<type>/${id}`
                                         // (convención única de redirección; véase «Entidades» en 6.11)
+}
+
+export interface DocumentKindDef {
+  key: string;                          // "<moduleId>.<clave>", p. ej. "vehicles.registration"
+  labelKey: string;
+  permission?: string;                  // permiso del módulo que hace falta, además del acceso, para ver estos documentos
 }
 
 export interface DashboardWidgetDef {
@@ -557,6 +570,9 @@ export interface ServerModuleManifest {
     mcp?: () => Promise<readonly McpTool[]>;      // herramientas MCP, declaradas con defineMcpTool
     export?: () => Promise<HouseholdExporter>;    // exportación del hogar (obligatorio; `tableExporter` de `@/core/export`)
     sync?: () => Promise<SyncProvider>;           // solo módulos con offline.level = "replica"
+    visibility?: () => Promise<VisibilityProvider>;       // solo módulos con entidades que no ve todo el hogar (apartado 6.7)
+    contactUsage?: () => Promise<ContactUsageProvider>;   // si el módulo enlaza contactos (apartado 6.12; por construir)
+    listTarget?: () => Promise<ListTargetProvider>;       // solo `lists` (apartado 6.15; por construir)
   };
   seed?: () => Promise<SeedFn>;                   // datos de sistema (categorías, catálogos)
   lifecycle?: {
@@ -663,7 +679,7 @@ Listas auxiliares (también se tocan al añadir un módulo; `AGENTS.md` las nomb
 | `MODULE_ROUTES` en `apps/web/src/core/household/module.ts` | La ruta de la web de cada módulo (`/h/$householdId/<id>`) | Las rutas de TanStack Router son literales tipados contra el árbol generado: no se pueden construir a partir del identificador | El compilador (`satisfies Record<ModuleId, string>` y el tipo del árbol de rutas: sin la carpeta de rutas no compila) y `apps/web/src/modules/registry.test.ts` |
 
 - Los registros son **estáticos en compilación**. No hay carga dinámica de plugins de terceros en v1; añadir un módulo es crear su paquete, sus carpetas en cada aplicación y una línea en cada lista (las cinco y las dos auxiliares).
-- `defineRegistry` valida al arrancar (y en un test): identificadores únicos; claves de permiso y nombres de evento con el prefijo del módulo (y con la forma `<módulo>.<entidad>.<verbo>`, sin repetidos); que todo evento consumido lo emite alguien y que un módulo no consume dos veces el mismo; que no hay órdenes de navegación repetidos; que hay un resolutor por cada tipo de entidad; que el `router` implementa todas las rutas del contrato del módulo; que los módulos con `offline.level = "replica"` aportan `providers.sync`.
+- `defineRegistry` valida al arrancar (y en un test): identificadores únicos; claves de permiso y nombres de evento con el prefijo del módulo (y con la forma `<módulo>.<entidad>.<verbo>`, sin repetidos); que todo evento consumido lo emite alguien y que un módulo no consume dos veces el mismo; que no hay órdenes de navegación repetidos; que hay un resolutor por cada tipo de entidad; que el `router` implementa todas las rutas del contrato del módulo; que los módulos con `offline.level = "replica"` aportan `providers.sync`. Cuando existan, validará además el prefijo de `documentKinds` (y que su `permission` es del módulo) y que solo un módulo aporta `providers.listTarget`.
 - Tests de coherencia (bloquean el CI): cada manifiesto de servidor declara en `tables` **exactamente** las tablas con su prefijo `<id>_` que existen en los tipos generados de la base de datos, todas de hogar o catálogos (el propio tipo `WritableTable` impide listar una tabla que no exista); los descriptores, el contrato, el registro de servidor y el **registro de la web** listan **los mismos módulos**; toda ruta del contrato declara `module`, `permission` (o `public`) y `since`, y su permiso existe en el descriptor; cada widget declarado tiene componente en la web y, si el módulo está en el registro de la aplicación, también allí; cada módulo tiene en la web su `route.tsx` con la guarda de módulo.
 - `apps/server/src/main.ts` llama a `bootstrap(registry, env)`: monta los routers en la API, entrega al bus los eventos y las suscripciones (`configureEvents`; cada suscripción es además un trabajo `event.<evento>.<módulo>`) y registra trabajos, proveedores y herramientas MCP.
 - La variable `FOGARR_DISABLED_MODULES` (lista separada por comas) permite al administrador de la instancia retirar módulos para todos los hogares.
@@ -672,7 +688,7 @@ Listas auxiliares (también se tocan al añadir un módulo; `AGENTS.md` las nomb
 
 Tabla `core_household_module (householdId, moduleId, enabled, settings jsonb, enabledAt, disabledAt)`, clave primaria `(householdId, moduleId)`.
 
-- Al crear un hogar se insertan las filas según `defaultEnabled[household.type]`.
+- Al crear un hogar se insertan las filas según `defaultEnabled[household.type]` y, en la misma transacción, se ejecuta `lifecycle.onEnable` de cada módulo activado, también en el hogar `PERSONAL`. Debe ser idempotente. Aún no está construido: hoy `onEnable` solo corre al activar un módulo a mano. El importador de killbill no lo ejecuta (RF-NUC-57).
 - Activar/desactivar: `PUT /api/v1/households/{householdId}/modules/{moduleId}` (permiso `core.household.manageModules`, rol ADMIN).
 - **Desactivar nunca borra datos**: oculta navegación, la API devuelve 404 en todas sus rutas, la web y la aplicación muestran «no encontrado», se pausan sus recordatorios y sus trabajos saltan ese hogar. Reactivar lo restaura todo.
 - Comprobación única en el servidor: `isModuleEnabled(householdId, moduleId)` (con caché por petición). `@/core/http` la aplica; ningún módulo la reimplementa. La web no decide nada: su guarda de ruta (`requireModule`) solo evita pintar un módulo que el hogar no tiene activo, a partir de la lista que devuelve la API.
@@ -747,7 +763,7 @@ Prohibido en `apps/mobile/**`: `hono`, `react-dom`, `vite`, `@tanstack/react-rou
 ### 4.5 Reglas adicionales
 
 1. Cada servicio del núcleo de servidor expone su API pública en `apps/server/src/core/<servicio>/index.ts`. Importar rutas internas (`@/core/reminders/internal/...`) está prohibido fuera de ese servicio. Lo mismo en `apps/web/src/core/<servicio>/index.ts` y `apps/mobile/src/core/<servicio>/index.ts`.
-2. **Base de datos**: un módulo solo consulta sus propias tablas (las de su `tables`) y, en lectura, `core_household` y `core_member` (para pintar nombres y avatares). Nunca consulta la tabla de otro módulo. Las claves ajenas entre módulos están prohibidas; hacia el núcleo solo se permiten a `core_household` y `core_member`.
+2. **Base de datos**: un módulo solo consulta sus propias tablas (las de su `tables`) y, en lectura, `core_household` y `core_member` (para pintar nombres y avatares). Nunca consulta la tabla de otro módulo. Las claves ajenas entre módulos están prohibidas; hacia el núcleo solo se permiten a `core_household`, `core_member` y, para enlazar un contacto, `core_contact` (compuesta, apartado 6.12); los datos del contacto se leen con `getContacts`, no consultando su tabla.
 3. `domain/` es puro: sin acceso a datos (ni Kysely ni `pg`), sin `fetch`, sin React, sin `Date.now()` implícito (la fecha actual entra por parámetro). Tampoco importa los tipos generados de la base de datos (`schema.ts`): define los suyos. Es lo que se prueba exhaustivamente y lo que ejecutan igual el servidor, la web y la aplicación.
 4. `client/` no contiene JSX ni estilos: exporta *hooks* y funciones. No crea clientes HTTP: obtiene el del contexto (`useApiSlice`). No conoce el enrutador de ningún cliente.
 5. Un paquete solo puede importar dependencias declaradas en su propio `package.json` (con `nodeLinker: hoisted` Node las resolvería igualmente; la regla lo impide). En `apps/server`, los paquetes `@fogarr/*` se declaran en `devDependencies` porque esbuild los incluye en el paquete compilado (`01-stack.md`, apartado 6); la regla admite ambas secciones.
@@ -761,6 +777,10 @@ Prohibido en `apps/mobile/**`: `hono`, `react-dom`, `vite`, `@tanstack/react-rou
 | Reaccionar a algo que pasa en otro módulo | Evento del bus (`consumes` del manifiesto de servidor) |
 | Enlazar un registro con uno de otro módulo | `EntityRef` + `resolveEntities()` del núcleo (servidor) o `contract.core.entities.resolve` (clientes) para pintar título y enlace |
 | Registrar un coste desde Mascotas/Vehículos/Mantenimiento | Servicio `costs` del núcleo (apartado 6.8) |
+| Enlazar un veterinario, un taller o un fontanero | Contacto del núcleo (`core_contact`), el mismo para todos los módulos (apartado 6.12) |
+| Guardar un documento de una entidad | Archivador del núcleo con la entidad como origen (apartado 6.13) |
+| Repartir una tarea por turnos | Servicio `rotations` del núcleo (apartado 6.14) |
+| Proponer algo para la lista de la compra | Servicio `list-proposals`, que Listas atiende con `providers.listTarget` (apartado 6.15) |
 | Mostrar fechas en una vista común | Proveedor de calendario |
 | Añadir algo al panel del hogar | `dashboard` del descriptor + un widget por cliente |
 
@@ -805,7 +825,11 @@ Tablas del núcleo (todas con prefijo `core_`):
 | Hogares y miembros | `core_user`, `core_household`, `core_member`, `core_household_invite`, `core_household_module` (+ tablas de Better Auth: `core_session`, `core_account`, `core_verification`; y `core_api_key`, propia) |
 | Permisos | `core_member_module_access` |
 | Adjuntos | `core_attachment`, `core_attachment_link` |
+| Contactos (por construir) | `core_contact` |
+| Documentos (por construir) | `core_document` |
 | Recordatorios | `core_reminder`, `core_reminder_assignee` |
+| Turnos (por construir) | `core_rotation`, `core_rotation_member` (+ columna `core_reminder.rotationId`) |
+| Propuestas a listas (por construir) | `core_list_proposal` |
 | Notificaciones | `core_notification`, `core_notification_preference` |
 | Dispositivos | `core_device`, `core_device_pairing` |
 | Sincronización | `core_sync_change` (+ columna `core_household.syncRevision`) |
@@ -860,9 +884,9 @@ copyToHousehold(source: HouseholdContext, target: HouseholdContext, attachmentId
 - **Copia entre hogares**: `copyToHousehold` crea en el hogar de destino un adjunto **nuevo** (identificador nuevo, copia del fichero y de la miniatura, sin enlaces) a partir de uno del hogar de origen. Exige que los dos contextos sean del **mismo actor**, con `core.attachment.upload` en el destino y acceso de lectura al adjunto en el origen; nunca mueve ni comparte el fichero, así que el aislamiento por `householdId` se mantiene. La usa Gastos al pasar un gasto personal a un hogar compartido. No tiene ruta HTTP propia.
 
 - Rutas del núcleo: `POST /api/v1/households/{householdId}/attachments` (multipart), `GET .../attachments/{attachmentId}/content?variant=thumb`, `DELETE .../attachments/{attachmentId}`.
-- Los módulos **no guardan rutas de fichero ni URL**: guardan enlaces. Un «documento» (póliza, cartilla, factura, manual) es un adjunto con `role = "document"` y `title`; si caduca, el módulo crea un recordatorio.
+- Los módulos **no guardan rutas de fichero ni URL**: guardan enlaces. Un **documento** con título, tipo o caducidad (contrato, cartilla, manual) es una fila del archivador (apartado 6.13) y sus ficheros son adjuntos con `role = "document"` enlazados a ella; el recordatorio de su caducidad lo crea el núcleo, no el módulo. Una factura o un ticket se enlazan directamente a su entidad, con `role` `invoice` o `receipt`.
 - Un adjunto sin ningún enlace pasadas 24 h se purga (cubre subidas abandonadas, como un ticket escaneado y no guardado).
-- Componentes del núcleo, en web y en aplicación: `<AttachmentUploader ref role capture accept />` y `<AttachmentGallery ref />`. En la web la captura usa `<input capture>`; en la aplicación, la cámara nativa y la cola de subida sin conexión (`05-clientes-y-api.md`, apartados 1.5 y 2.5).
+- Componentes del núcleo, en web y en aplicación: `<AttachmentUploader ref role capture accept />` y `<AttachmentGallery ref />`. En la web la captura usa `<input capture>`; en la aplicación, la cámara que esta use y la cola de subida sin conexión (`05-clientes-y-api.md`, apartados 1.5 y 2.5).
 - **PDF y ficheros que no son imágenes**: con `accept="document"` (o `"any"`), `<AttachmentUploader />` ofrece además «Elegir un fichero» (web: `<input type="file" accept="application/pdf">`; aplicación: `expo-document-picker`), limitado a los tipos de la lista blanca del servidor. `<AttachmentGallery />` muestra los PDF con icono y título y los abre: en la web, en una pestaña; en la aplicación, descargándolos a la caché y abriéndolos con el visor del sistema (`01-stack.md`, apartado 3). Los PDF no se suben desde la cola sin conexión en v1.
 - Almacenamiento, validación y límites: `03-tenancy-y-seguridad.md`.
 
@@ -900,6 +924,37 @@ upsertFrom(source, input)   syncFrom(source, ref, inputs)   cancelForFrom(source
 - **Título traducible**: los recordatorios que crea un módulo pasan `titleKey` + `titleParams`; el núcleo guarda clave y parámetros y resuelve el texto al idioma de cada destinatario al servir la API, la agenda, el feed ICS (idioma del hogar) y los avisos. Los recordatorios manuales guardan `title` tal cual.
 - Trabajo `core.reminders.scan` cada 5 minutos: busca vencimientos según la zona horaria del hogar (los de tipo `dueDate` avisan a las 09:00 locales) y genera notificaciones. Avanza `noticedUntil` en la misma transacción que el aviso, así que repetirlo o ejecutarlo en varias réplicas no duplica.
 
+**Ampliación RF-NUC-168 y RF-NUC-169: turnos y rutinas (por construir, fase 6a).** Es aditiva: todo lo anterior vale igual para un recordatorio que no use estos campos.
+
+```ts
+type Recurrence = { /* lo anterior */ weekdays?: Array<1 | 2 | 3 | 4 | 5 | 6 | 7> };   // 1 = lunes; solo con unit "WEEK"
+
+type ReminderInput = { /* lo anterior */
+  rotationId?: string;                  // turno (apartado 6.14); incompatible con assigneeMemberIds
+  missedPolicy?: "KEEP" | "SKIP" | "CONFIRM";   // por defecto "KEEP": queda vencido. "SKIP": se omite solo al llegar la siguiente.
+                                        // "CONFIRM": queda "sin confirmar" hasta que alguien lo marque; nunca se omite solo
+  showInCalendar?: boolean;             // por defecto true; con false no sale en agenda, «Próximamente» ni feed ICS
+  overdueNotifyMinutes?: number;        // solo con dueAt: un aviso si pasado ese margen sigue sin marcar. Obligatorio con "CONFIRM"
+  noticeSince?: Date;                   // al crear: cuentan los avisos posteriores a ese instante, aunque ya hayan pasado (por defecto, ahora)
+};
+
+// Con `{ tx }`, como las demás. `complete` y `skip` no cambian de firma.
+cancelByKey(ctx, dedupeKey: string): Promise<void>      // una sola serie; cancelFor, todas las de la entidad
+reopen(ctx, reminderId): Promise<void>                  // deshacer una marca: vuelve a "sin confirmar"; solo con CONFIRM
+completeFrom(source, reminderId, opts?)   skipFrom(source, reminderId)      // sin contexto de hogar
+```
+
+- Columnas nuevas de `core_reminder`: `rotationId`, `missedPolicy`, `showInCalendar` y `overdueNotifyMinutes` (`docs/spec/01-nucleo.md`, apartado 4.3); `weekdays` va dentro de `recurrence`.
+- Una **rutina** (dar de comer, un paseo) es un recordatorio recurrente con `missedPolicy: "SKIP"`. Con varias horas al día son varios recordatorios, uno por `dueAt`, cada uno con su `dedupeKey`. La hora es local del hogar: la ocurrencia siguiente se calcula en su zona y no se mueve con el cambio de hora.
+- `core.reminders.scan` omite la rutina que no se marcó al llegar la ocurrencia siguiente y crea la nueva, con la misma actualización condicional que `complete` y `skip`: una carrera deja una sola siguiente. Emite `core.reminder.skipped` sin `completedByMemberId`.
+- Una **toma** de medicación lleva `missedPolicy: "CONFIRM"`. Pasado su margen, `core.reminders.scan` la deja en `UNCONFIRMED`, crea la siguiente si se repite, avisa **una vez** y emite `core.reminder.unconfirmed`, todo en una transacción. Varias sin confirmar conviven, cada una con su fila; `listFor` las devuelve además de la pendiente. `complete` y `skip` las cierran sin crear otra. Con `syncFor` y `cancelByKey`, una toma cuya hora ya pasó queda sin confirmar en vez de cancelarse; `cancelFor` cancela también las sin confirmar (RF-NUC-169 j a ñ).
+- La ocurrencia que crea el trabajo conserva el aviso de su hora aunque se cree unos minutos después: nace con `noticedUntil` en el vencimiento de la anterior. Un módulo que crea él mismo la siguiente consigue lo mismo con `noticeSince`.
+- Una rutina con `leadTimes: []` y sin `overdueNotifyMinutes` no avisa nunca.
+- **Sin `HouseholdContext`** (un trabajo de hogar o la entrega de un evento, que no tienen miembro ni permisos): `completeFrom` y `skipFrom` se añaden a `upsertFrom`, `syncFrom` y `cancelForFrom`, que ya existen, con el mismo origen `{ householdId, db, now }`. Lo que cierran `completeFrom` y `skipFrom` lleva `origin: "MODULE"`.
+- `rotationId` vale también en un recordatorio **sin** `recurrence`: el módulo crea cada ocurrencia y el turno avanza igual al completar u omitir.
+- `core.reminder.completed` y `.skipped` ganan el campo opcional `origin: "MODULE" | "USER" | "SYSTEM"`: `MODULE` si lo cerró un servicio de módulo con estas funciones, `USER` si fue por las rutas del núcleo y `SYSTEM` en el salto automático. El módulo que cerró el recordatorio ignora `MODULE`, que es su propio eco.
+- Los módulos no programan rutinas con trabajos propios.
+
 ### 6.5 Notificaciones — `@/core/notifications`
 
 ```ts
@@ -917,7 +972,7 @@ notify(ctx, input: {
 - Destinatarios: solo miembros **activos con cuenta** del hogar; un identificador de otro hogar o de un miembro sin cuenta se ignora. Con `"all"`, todos menos el autor. Quien no tiene acceso al módulo del aviso (el propietario de `type` o el de `ref`) no lo recibe, y un módulo desactivado no avisa a nadie; la bandeja aplica la misma regla al leer.
 - Se guardan **claves y parámetros**, nunca texto: `notify` rechaza una clave que no exista en `es`. Un nombre de persona no se guarda: el parámetro `{ member: memberId }` se resuelve al leer con el nombre que tenga entonces (igual que la actividad, `0010`, punto 5), y `{ i18n: clave }`, con el idioma del lector. Los parámetros nunca llevan tokens, correos ni secretos.
 - `dedupeKey`: índice único parcial `(householdId, recipientMemberId, dedupeKey)` e inserción con `ON CONFLICT DO NOTHING`; dos llamadas simultáneas dejan una fila.
-- Estado: existe el canal `IN_APP` (bandeja, contador, marcar como leída; retención de 90 días en `core.maintenance.cleanup`). `PUSH`, `EMAIL`, las preferencias y `core.notifications.deliver` no existen todavía; lo que sigue sobre ellos es diseño.
+- Estado: existe el canal `IN_APP` (bandeja, contador, marcar como leída; retención de 90 días en `core.maintenance.cleanup`). También existen `PUSH` y su trabajo `core.notifications.deliver` (RF-NUC-91). `EMAIL` y las preferencias no existen todavía; lo que sigue sobre ellos es diseño.
 
 - Canales: `IN_APP` (siempre; tabla `core_notification`, con `readAt`; se ve en la web y en la aplicación), `PUSH` (notificación nativa de Android/iOS a cada dispositivo emparejado del destinatario con *token* push en `core_device`), `EMAIL` (si hay SMTP configurado). La web no tiene push de navegador.
 - El destino de una notificación es una **ruta** (`/h/{householdId}/...`, derivada de `ref` con el `href` del descriptor) válida en web y en aplicación.
@@ -957,6 +1012,7 @@ export interface CalendarItem {
 - `summaryParams` no guarda nombres de personas: un miembro va como `{ member: <id> }` y un texto traducible como `{ i18n: <clave> }`; los dos se resuelven al leer.
 - El cliente acotado rechaza `update`, `delete` y `on conflict do update` sobre `core_activity`; `@/core/activity` solo exporta la lectura.
 - Lectura: `listActivity(ctx, { module?, member?, refModule?, refType?, refId?, cursor?, limit? })` (ruta `activity.list`), de la más reciente a la más antigua; el resumen se devuelve ya traducido. **Pendiente**: página `/h/{householdId}/activity` y componente `<ActivityTimeline ref />` (web y aplicación) para fichas de detalle.
+- **Visibilidad**: un módulo con entidades que no ve todo el hogar (las listas privadas) aporta `providers.visibility`, con una regla por tipo de entidad: `visibleIds(eb, memberId)`, una subconsulta con lo que el miembro SÍ ve, y, si se audita, `deletedEvent`, el evento que consta cuando se borró a la vista de todos. El núcleo la pone en el `WHERE` (`loadActivityVisibility` y `whereActivityVisible`), así que no cambian ni el cursor ni el tamaño de página. Todo lo que enseñe actividad a alguien pasa por ahí, exportación incluida. Falla en cerrado: lo anotado de una entidad borrada solo se ve si consta su `deletedEvent`.
 - Retención configurable (`FOGARR_ACTIVITY_RETENTION_DAYS`, por defecto 730; **pendiente**: nada la aplica todavía). La actividad de un módulo desactivado se conserva y se sigue viendo.
 - No sustituye al ledger contable de Gastos, que es propio de ese módulo.
 
@@ -1067,7 +1123,7 @@ emit(ctx, "vehicles.vehicle.created", payload, { tx, summaryKey?, summaryParams?
 - Garantía: **al menos una vez y sin orden**. Un manejador debe ser idempotente; `EventDelivery.id` es el mismo en cada repetición. El fallo de un suscriptor no afecta a quien emitió ni a los demás, y nunca duplica la auditoría (se escribe al emitir).
 - Los payloads llevan identificadores, enumerados y cambios de ajustes: nunca secretos, tokens ni importes con nombres. Los esquemas del núcleo son estrictos.
 
-**Trabajos — `@/core/jobs`** (pg-boss; [`0009`](../decisiones/0009-trabajos-y-copias.md)): `defineJob({ name: "<ownerId>.<nombre>", cron?, handler, retryLimit?, retryDelaySeconds?, expireInSeconds?, exclusive?, catchUp? })` en el manifiesto de servidor (`jobs`); los del núcleo, en `coreJobs()` de `src/bootstrap.ts`. `handler` es perezoso (`() => Promise<(payload, run) => Promise<void>>`) y `run` trae `id`, `attempt`, `signal` (se aborta en la parada) y `now` (reloj inyectado). Por defecto: 3 reintentos con espera creciente desde 30 s y 15 minutos de plazo; un trabajo con `cron` es exclusivo (no se solapa consigo mismo, tampoco entre procesos) y su programación se interpreta en la zona horaria del proceso (`TZ`). Los manejadores deben ser idempotentes. Los datos de un trabajo no llevan secretos y **no se registran**. `jobs.enqueue(name, payload)` devuelve `null` si la cola no está en marcha o el trabajo exclusivo ya está en cola. `forEachHousehold(moduleId, { now, signal?, statuses? }, fn)` recorre los hogares con el módulo activado (por defecto, solo los `ACTIVE`) y entrega a `fn` un `HouseholdJobScope`: el hogar, su `db` acotada, `actor: { kind: "system", memberId: null }` y `now`. **No** es un `HouseholdContext`: no lleva miembro ni permisos, así que un trabajo no puede llamar a los servicios pensados para una persona ([`0012`](../decisiones/0012-trabajos-de-hogar.md), pendiente de confirmar). Un hogar que falla no detiene a los demás; al acabar, el trabajo lanza para reintentarse.
+**Trabajos — `@/core/jobs`** (pg-boss; [`0009`](../decisiones/0009-trabajos-y-copias.md)): `defineJob({ name: "<ownerId>.<nombre>", cron?, handler, retryLimit?, retryDelaySeconds?, expireInSeconds?, exclusive?, catchUp? })` en el manifiesto de servidor (`jobs`); los del núcleo, en `coreJobs()` de `src/bootstrap.ts`. `handler` es perezoso (`() => Promise<(payload, run) => Promise<void>>`) y `run` trae `id`, `attempt`, `signal` (se aborta en la parada) y `now` (reloj inyectado). Por defecto: 3 reintentos con espera creciente desde 30 s y 15 minutos de plazo; un trabajo con `cron` es exclusivo (no se solapa consigo mismo, tampoco entre procesos) y su programación se interpreta en la zona horaria del proceso (`TZ`). Los manejadores deben ser idempotentes. Los datos de un trabajo no llevan secretos y **no se registran**. `jobs.enqueue(name, payload)` devuelve `null` si la cola no está en marcha o el trabajo exclusivo ya está en cola. `forEachHousehold(moduleId, { now, signal?, statuses? }, fn)` recorre los hogares con el módulo activado (por defecto, solo los `ACTIVE`) y entrega a `fn` un `HouseholdJobScope`: el hogar, su `db` acotada, `actor: { kind: "system", memberId: null }` y `now`. **No** es un `HouseholdContext`: no lleva miembro ni permisos, así que un trabajo no puede llamar a los servicios pensados para una persona ([`0012`](../decisiones/0012-trabajos-de-hogar.md)). Un hogar que falla no detiene a los demás; al acabar, el trabajo lanza para reintentarse.
 
 **API HTTP — `@/core/http`**: la API se sirve desde un único manejador oRPC (`OpenAPIHandler`) que implementa el contrato completo (`@fogarr/api`) y que `app.ts` monta bajo `/api/v1` (apartado 2.1). Cada módulo implementa su parte en `apps/server/src/modules/<id>/api/router.ts` con el objeto `api` del núcleo:
 
@@ -1095,6 +1151,93 @@ export const vehiclesRouter = api.vehicles.router({
 **Panel**: cada módulo declara sus widgets en `descriptor.dashboard` y aporta un componente por cliente (apartado 3.4). El panel de la web y el de la aplicación pintan los widgets de los módulos activos para los que el miembro tiene permiso.
 
 **Entidades**: `resolveEntities(ctx, input)` (`apps/server/src/core/entities/`) en el servidor y `POST /api/v1/households/{householdId}/entities/resolve` para los clientes; devuelven `{ items: [{ ref, title, subtitle?, icon, href }], nextCursor: null }` con el título listo para pintar y el `href` completo (`/h/{householdId}/…`); lo que no existe, es de un módulo inactivo o el miembro no puede ver se omite sin error (RF-NUC-164). Del núcleo solo se resuelve `member`. El `href` es el que devuelve el `EntityResolver` del módulo si lo aporta (ruta canónica de una entidad hija, que depende de su padre) y, si no, `EntityDef.href(id)` del descriptor. Todo lo que el servidor compone con una entidad (notificaciones, agenda, búsqueda, procedencia de un gasto) usa `resolveEntities`, así que lleva la ruta canónica. **Convención única de respaldo**: cuando un cliente solo tiene el `EntityRef` (un enlace guardado, un aviso antiguo) usa `EntityDef.href`, que para entidades hijas es siempre `/<moduleId>/go/{entityType}/{entityId}`: una ruta sin interfaz propia, presente en web y aplicación, que resuelve la entidad y sustituye la ruta por la canónica. Ningún módulo inventa otro esquema de redirección.
+
+### 6.12 Contactos — `@/core/contacts`
+
+**Por construir (fase 6a; RF-NUC-165 y RF-NUC-166).** Una sola agenda por hogar; ningún módulo tiene su tabla de contactos o proveedores ([`0014`](../decisiones/0014-nucleo-amplio-y-hoja-de-ruta.md)). Tabla `core_contact` y catálogo de tipos: `docs/spec/01-nucleo.md`, apartado 4.5.
+
+```ts
+getContacts(ctx, ids: string[]): Promise<Map<string, ContactSummary>>   // id, name, kinds, phone, phoneAlt, emergencyPhone, archivedAt; omite los que no existen
+assertContact(ctx, id: string): Promise<void>                           // lanza NotFoundError si no es del hogar
+
+export interface ContactUsageProvider {                                 // providers.contactUsage
+  count(ctx: HouseholdContext, contactId: string): Promise<number>;
+  list(ctx: HouseholdContext, contactId: string, page: { cursor?: string; limit: number }): Promise<EntityRef[]>;
+}
+```
+
+- El módulo guarda `<papel>ContactId` (`contactId` si solo hay un papel) con clave compuesta `("householdId", "contactId")` → `core_contact ("householdId", "id")` `ON DELETE SET NULL ("contactId")`. No copia el nombre ni el teléfono, y toda escritura que reciba uno llama a `assertContact`.
+- Un módulo que enlaza contactos aporta `providers.contactUsage`. `list` solo se consulta si el módulo está activo y el miembro tiene acceso a él. `count`, que alimenta el aviso al borrar, se consulta siempre: devuelve un número y no revela qué registros son. Si falla, se omite y el aviso dice que el recuento puede estar incompleto.
+- Componente del núcleo `<ContactPicker value onChange kinds />`, en la web y en la aplicación, con alta al vuelo.
+- Herramienta MCP del núcleo, de solo lectura: `core_find_contact` (RF-NUC-165).
+- Rutas: `contacts.*`. Eventos: `core.contact.created`, `.updated` y `.deleted`. Entidad `core`/`contact`.
+
+### 6.13 Documentos — `@/core/documents`
+
+**Por construir (fase 6a; RF-NUC-75, RF-NUC-76 y RF-NUC-167).** El archivador del hogar: documentos generales y documentos de las entidades de los módulos, en `core_document`. Los ficheros siguen siendo adjuntos (apartado 6.3).
+
+```ts
+listDocumentsFor(ctx, ref: EntityRef): Promise<Document[]>
+listExpiringDocuments(ctx, opts: { moduleId: ModuleId; before: string }): Promise<Document[]>   // de todas las entidades del módulo; sin archivados
+archiveDocumentsFor(ctx, ref: EntityRef, opts?: { tx?: TenantDb }): Promise<void>               // al archivar la entidad
+restoreDocumentsFor(ctx, ref: EntityRef, opts?: { tx?: TenantDb }): Promise<void>               // al recuperarla: solo los que archivó la anterior
+removeDocumentsFor(ctx, ref: EntityRef, opts?: { tx?: TenantDb }): Promise<void>                // al borrarla
+```
+
+- El módulo declara sus tipos en `descriptor.documentKinds`; los del núcleo valen para todos. No guarda identificadores de documentos ni tiene tablas propias.
+- **Archivar en bloque**: `archiveDocumentsFor` marca los que archiva con `archivedWithSubject`; `restoreDocumentsFor` recupera solo esos, de modo que un documento que una persona archivó antes a mano sigue archivado.
+- **Acceso**: siempre `core.document.*`; un documento con entidad exige **además** acceso a su módulo, de lectura para verlo y de escritura para crearlo, cambiarlo o borrarlo, y el `permission` de su tipo si lo declara. Vale también para descargar sus ficheros y para las dos funciones de lectura. `archiveDocumentsFor`, `restoreDocumentsFor` y `removeDocumentsFor` no piden `core.document.*`: las llama el servicio del módulo tras su propio `requirePermission` sobre la entidad.
+- **Adjuntos de módulos en el archivador**: los `document` e `invoice` enlazados directamente a una entidad se muestran, y se descargan, con el `readPermission` de su `EntityDef`.
+- **Caducidad**: con `expiresOn`, el núcleo crea el recordatorio `core.document.expiry` (`dedupeKey` `core:document:<id>`, 30 y 7 días antes). El módulo no crea ninguno.
+- No son documentos, y siguen en su módulo, las entidades con lógica propia: pólizas, garantías, contratos, ITV, vacunas.
+- Componente del núcleo `<DocumentList subject={ref} />`, en la web y en la aplicación. Rutas: `documents.*`. Eventos: `core.document.created`, `.updated` y `.deleted`. Entidad `core`/`document`.
+
+### 6.14 Turnos — `@/core/rotations`
+
+**Por construir (fase 6a; RF-NUC-168).** Rotación de asignados para recordatorios, con o sin `recurrence`. Tablas `core_rotation` y `core_rotation_member`.
+
+```ts
+type RotationInput = { mode: "OCCURRENCE" | "DAY" | "WEEK"; memberIds: string[]; anchorDate?: string; currentMemberId?: string };
+
+upsertRotation(ctx, ref: EntityRef, input: RotationInput, opts?: { tx?: TenantDb }): Promise<Rotation>   // una por entidad
+getRotationFor(ctx, ref: EntityRef): Promise<Rotation | null>
+getRotationsFor(ctx, refs: EntityRef[]): Promise<Rotation[]>            // por lotes; cada Rotation lleva su ref, sus miembros en orden y el miembro de turno
+listRotationsByCurrentMember(ctx, memberId: string, opts: { moduleId: ModuleId }): Promise<Rotation[]>   // a quién le toca hoy
+removeRotation(ctx, ref: EntityRef, opts?: { tx?: TenantDb }): Promise<void>
+
+// @fogarr/core/lib/rotation — puro: el mismo cálculo en el servidor, la web y la aplicación
+assigneeFor(rotation: Rotation, date: string): string | null            // DAY y WEEK: floor(periodos desde anchorDate) mod n
+nextAssignee(members: string[], current: string | null): string | null  // OCCURRENCE: el siguiente de la lista
+```
+
+- El módulo llama a `upsertRotation` y pasa el `rotationId` resultante a `reminders.upsert`; el núcleo pone como único asignado a quien le toca y mueve el turno al completar u omitir.
+- `OCCURRENCE` avanza una vez por ocurrencia, en la misma actualización condicional que la cierra. `DAY` y `WEEK` (de lunes a domingo) salen de la fecha prevista y no dependen de si se hizo.
+- Las bajas de miembros las resuelve el núcleo: los módulos no consumen `core.member.left` para rotar.
+- Un módulo que lleve su propia periodicidad, como las tareas de Mantenimiento, usa `assigneeFor` y `nextAssignee`, nunca un cálculo propio.
+
+### 6.15 Propuestas a listas — `@/core/list-proposals`
+
+**Por construir (fase 6a; RF-NUC-170 y RF-NUC-171).** Un módulo propone y una persona confirma; nada entra solo en una lista. Como en los costes, el núcleo es dueño de la propuesta y Listas se enchufa como destino. Tabla `core_list_proposal`.
+
+```ts
+propose(ctx, input: { source: EntityRef; text: string; quantity?: string; note?: string; dedupeKey: string },
+  opts?: { tx?: TenantDb; accept?: { listId?: string } }):
+  Promise<{ available: false } | { available: true; proposalId: string; accepted?: { itemRef: EntityRef; href: string } }>
+proposeFrom(origin: { householdId: string; db: TenantDb; now: Date }, input, opts?: { tx?: TenantDb }): Promise<…>   // desde un trabajo de hogar o la entrega de un evento; sin accept: no hay quien confirme
+withdraw(ctx, source: EntityRef, opts?: { tx?: TenantDb }): Promise<void>   // elimina las pendientes de esa entidad
+
+export interface ListTargetProvider {                                    // providers.listTarget, solo `lists`
+  listTargets(ctx: HouseholdContext): Promise<Array<{ listId: string; name: string; isDefault: boolean }>>;
+  addItem(ctx: HouseholdContext, input: { listId?: string; text: string; quantity?: string; note?: string }):
+    Promise<{ itemRef: EntityRef; href: string }>;                       // exige el permiso de Listas de quien confirma
+}
+```
+
+- `text` mide de 1 a 120 caracteres, como el nombre de un elemento de Listas. Con la misma `dedupeKey` pendiente no se crea otra.
+- Sin Listas activo, `propose` no escribe nada y devuelve `{ available: false }`: el módulo sigue igual y su interfaz no muestra el botón.
+- Al pulsar «Añadir a la lista», el cliente abre la confirmación; al aceptarla hay dos formas. Con `accept`, el procedimiento del módulo crea la propuesta y la acepta en la misma transacción, con el permiso de Listas de esa persona (si no lo tiene, `ForbiddenError` y no queda nada). Sin `accept`, el módulo solo propone y el cliente confirma con `listProposals.accept`; si se queda a medias, la propuesta sigue pendiente. Con una propuesta pendiente de la misma `dedupeKey`, `accept` acepta esa.
+- `accept` marca la propuesta con una actualización condicional y llama a `addItem` en la misma transacción: dos confirmaciones a la vez añaden un elemento.
+- Eventos: `core.listProposal.created`, `.accepted` y `.dismissed`, sin auditoría.
 
 ## 7. Anatomía interna de un módulo
 
@@ -1167,8 +1310,8 @@ Cada especificación de módulo (`docs/spec/`) debe incluir, en este orden:
 6. ***Hooks* compartidos** de `client/` con lógica no trivial (editores, asistentes).
 7. **Pantallas**, cada una marcada `web + app` o `solo web`, con su ruta (común a ambos clientes) y las diferencias de presentación entre web y aplicación si las hay. La especificación no nombra componentes de servidor: toda pantalla web es una página de la SPA que lee por la API.
 8. **Comportamiento sin conexión** en la aplicación: qué se ve, qué se puede encolar y cómo se resuelven los conflictos.
-9. Uso de cada servicio del núcleo (adjuntos, recordatorios, notificaciones —con el texto del aviso push—, calendario, costes, sincronización).
-10. Herramientas MCP.
+9. Uso de cada servicio del núcleo (adjuntos, contactos, documentos y sus tipos, recordatorios y rutinas, turnos, propuestas a listas, notificaciones —con el texto del aviso push—, calendario, costes, sincronización). Un módulo no define tablas propias de contactos, documentos ni turnos.
+10. Herramientas MCP, que se entregan con la primera versión del módulo, igual que sus pantallas en la web y en la aplicación.
 11. Casos de prueba obligatorios, incluido el de aislamiento entre hogares.
 12. Si procede, mapeo de migración desde killbill.
 

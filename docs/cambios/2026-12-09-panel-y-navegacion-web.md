@@ -20,7 +20,7 @@ requisitos MVP del núcleo seguían sin ninguna prueba que los citara.
 - RF-NUC-164: lo usa por primera vez una pantalla (el widget de actividad).
 - RF-NUC-36 (v1), RF-NUC-04 (v1), RF-NUC-65 y RF-NUC-66 (v1): no entran.
 
-## Decisiones conservadoras, pendientes de confirmar
+## Decisiones conservadoras, confirmadas el 2026-12-20
 
 Se continuó sin revisión previa:
 
