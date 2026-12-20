@@ -1,11 +1,12 @@
 import { generateRandomString } from "better-auth/crypto";
-import { createAuthMiddleware } from "better-auth/api";
+import { APIError, createAuthMiddleware } from "better-auth/api";
 import { deleteSessionCookie } from "better-auth/cookies";
 import type { BetterAuthPlugin } from "better-auth";
 import { twoFactor } from "better-auth/plugins/two-factor";
 import { createId } from "@fogarr/core/lib/ids";
 import { getRootDb } from "@/core/db/root";
 import { logger } from "@/core/kernel";
+import { consumeRateLimit, TWO_FACTOR_USER_RULE } from "@/core/rate-limit";
 import { TOTP_ISSUER, type TwoFactorCrypto } from "./crypto";
 import { parseRecoveryCodeHashes } from "./recovery-codes";
 import { normalizeTotpCode, TOTP_DIGITS, TOTP_PERIOD_SECONDS } from "./totp";
@@ -26,6 +27,20 @@ async function challengeUserId(ctx: MiddlewareContext): Promise<string | null> {
   if (!identifier || !identifier.startsWith(CHALLENGE_PREFIX)) return null;
   const challenge = await ctx.context.internalAdapter.findVerificationValue(identifier);
   return challenge && new Date(challenge.expiresAt).getTime() > Date.now() ? challenge.value : null;
+}
+
+/**
+ * Usuario del reto, con un intento YA reservado para su cuenta; lanza 429 si no le quedan. Va
+ * antes de mirar el código: el bloqueo del plugin no ve los fallos de peticiones simultáneas.
+ */
+async function reserveAttempt(ctx: MiddlewareContext): Promise<string | null> {
+  const userId = await challengeUserId(ctx);
+  if (!userId) return null;
+  const verdict = await consumeRateLimit(`two-factor-user:${userId}`, TWO_FACTOR_USER_RULE, new Date());
+  if (!verdict.allowed) {
+    throw new APIError("TOO_MANY_REQUESTS", { code: "ACCOUNT_TEMPORARILY_LOCKED", message: "Too many attempts" }, { "Retry-After": String(verdict.retryAfterSeconds) });
+  }
+  return userId;
 }
 
 const codeOf = (ctx: MiddlewareContext): string => {
@@ -105,7 +120,7 @@ function ownHooks(crypto: TwoFactorCrypto): BetterAuthPlugin {
         {
           matcher: (context) => context.path === "/two-factor/verify-totp",
           handler: createAuthMiddleware(async (ctx) => {
-            const userId = await challengeUserId(ctx);
+            const userId = await reserveAttempt(ctx);
             // Al plugin solo le llega un código que se haya podido gastar. Sin reto, responde él.
             return withCode(ctx, (userId && (await consumeTotp(crypto, userId, codeOf(ctx)))) || NEVER_VALID);
           }),
@@ -113,7 +128,7 @@ function ownHooks(crypto: TwoFactorCrypto): BetterAuthPlugin {
         {
           matcher: (context) => context.path === "/two-factor/verify-backup-code",
           handler: createAuthMiddleware(async (ctx) => {
-            const userId = await challengeUserId(ctx);
+            const userId = await reserveAttempt(ctx);
             // SIEMPRE se hashea, también lo que ya parezca un hash: si no, quien leyera la tabla
             // podría entrar con lo que hay en ella.
             return withCode(ctx, userId ? crypto.hashRecoveryCode(userId, codeOf(ctx)) : NEVER_VALID);

@@ -23,7 +23,8 @@ cambia, y no hay servicios nuevos obligatorios.
 - **Esquema**: `core/0010`, tabla `core_two_factor` y `core_user.twoFactorEnabled`.
 - **Servidor, segundo factor**: el plugin `twoFactor` de Better Auth lleva el segundo paso
   (reto de 10 minutos, 5 fallos por reto, bloqueo de 15 minutos a los 10 fallos). Lo que no
-  cubre es nuestro: un código sirve una vez (`lastUsedStep`), los códigos de recuperación se
+  cubre es nuestro: un cupo por cuenta que resiste peticiones en paralelo, un código sirve una
+  vez (`lastUsedStep`), los códigos de recuperación se
   guardan solo como HMAC y el secreto va cifrado.
 - **Servidor, SSO**: `genericOAuth` en otra instancia que se crea al primer uso, con `state`
   ligado al navegador, `nonce`, PKCE S256 y emisor idéntico al configurado. No se guardan
@@ -63,7 +64,7 @@ Pendientes de confirmar por el mantenedor:
 - [x] Segundo factor en el servidor y CLI
 - [x] SSO en el servidor, con proveedor falso local
 - [x] Web
-- [ ] Revisión de seguridad independiente
+- [x] Revisión de seguridad independiente
 - [ ] `docs/spec/01-nucleo.md` (lo edita otro trabajador con el texto del PR)
 
 ## Verificación

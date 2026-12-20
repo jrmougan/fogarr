@@ -306,6 +306,21 @@ describe.skipIf(!integrationDatabaseAvailable())("segundo factor (PostgreSQL)", 
       expect(await factorOf(ana.id)).toMatchObject({ failedVerificationCount: 0, lockedUntil: null });
     });
 
+    it("RF-NUC-15 (bloqueo, en paralelo): 40 códigos a la vez, cada uno con su reto y su IP, no pasan de 15 evaluados, y el correcto ya no entra", async () => {
+      const ana = await createProtected();
+      const challenges = await Promise.all(Array.from({ length: 40 }, () => challengeFor(ana)));
+      const last = await challengeFor(ana);
+      const before = await sessionCount(ana.id);
+      const replies = await Promise.all(challenges.map((cookie, index) => (index % 2 ? verifyTotp(cookie, wrongCode(ana.secret)) : verifyRecovery(cookie, "AAAA-AAAA-AAAA-AAAA"))));
+      const evaluated = replies.filter((reply) => reply.status !== 429);
+      expect(evaluated.length).toBeLessThanOrEqual(15);
+      expect(replies.length - evaluated.length).toBeGreaterThanOrEqual(25);
+      // Aunque se levante el bloqueo del plugin, el cupo de la cuenta sigue gastado.
+      await patchFactor(ana.id, { lockedUntil: null, failedVerificationCount: 0 });
+      expect((await verifyTotp(last, codeFor(ana.secret, 1))).status).toBe(429);
+      expect(await sessionCount(ana.id)).toBe(before);
+    });
+
     it("RF-NUC-15 (límite por IP): el undécimo código desde una IP en 5 minutos recibe 429 aunque sea correcto", async () => {
       const ana = await createProtected();
       const ip = freshIp();

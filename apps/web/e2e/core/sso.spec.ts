@@ -75,7 +75,7 @@ test("RF-NUC-16 (vincular, entrar y desvincular), RF-NUC-15 (segundo paso tras e
   await test.step("RF-NUC-15 (segundo paso tras el SSO): con el segundo factor activo, el SSO solo no basta", async () => {
     await own.goto("/account/security");
     await own.getByRole("button", { name: "Activar", exact: true }).click();
-    await own.getByLabel("Tu contraseña").fill(person.password);
+    await own.getByTestId("security-proof").getByLabel("Tu contraseña").fill(person.password);
     await own.getByRole("button", { name: "Continuar" }).click();
     const authenticator = createAuthenticator(await own.getByTestId("two-factor-secret").innerText());
     await own.getByLabel("Código de 6 cifras").fill(await authenticator.next());

@@ -38,7 +38,7 @@ test("RF-NUC-15 (web: activar, segundo paso, recuperación, regenerar y desactiv
     await own.goto("/account/security");
     await expect(own.getByTestId("two-factor-status")).toHaveText("Desactivada");
     await own.getByRole("button", { name: "Activar", exact: true }).click();
-    await own.getByLabel("Tu contraseña").fill(person.password);
+    await own.getByTestId("security-proof").getByLabel("Tu contraseña").fill(person.password);
     await own.getByRole("button", { name: "Continuar" }).click();
 
     const secret = (await own.getByTestId("two-factor-secret").innerText()).replace(/\s/g, "");

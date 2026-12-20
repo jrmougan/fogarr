@@ -19,6 +19,7 @@ export {
   SSO_RULE,
   TEST_PUSH_RULE,
   TWO_FACTOR_MANAGE_RULE,
+  TWO_FACTOR_USER_RULE,
   TWO_FACTOR_VERIFY_RULE,
   slidingVerdict,
   type RateLimitRule,
