@@ -78,8 +78,10 @@ interface Preview {
  * con casillas y categoría por fila, e importar. El contenido se pinta siempre como texto.
  *
  * La vista previa pregunta al servidor qué filas ya están importadas y cuáles se importaron y
- * se borraron después (RF-GAS-53 CA2): éstas salen desmarcadas como «Borrado antes» y solo se
- * importan si se marcan una a una («Marcar todas» no las incluye).
+ * se borraron después (RF-GAS-53 CA2). Las «Ya importado» salen desmarcadas y sin casilla
+ * activa: el servidor las saltaría igualmente, así que no cuentan como «a importar». Las
+ * «Borrado antes» salen desmarcadas y solo se importan si se marcan una a una («Marcar todas»
+ * no las incluye).
  */
 export function ImportPage({ household }: { household: HouseholdView }) {
   const t = useTranslations();
@@ -115,8 +117,10 @@ export function ImportPage({ household }: { household: HouseholdView }) {
   // se marca nada (y el servidor salta igualmente lo ya importado).
   const statusOf = (line: number): PreviewStatus | undefined => (preview?.rows === importable ? preview.statusOf.get(line) : undefined);
   const isDeleted = (line: number) => statusOf(line) === "DELETED";
-  const selected = importable.filter((row) => !excluded.has(row.line) && (!isDeleted(row.line) || reincluded.has(row.line)));
+  const isImported = (line: number) => statusOf(line) === "IMPORTED";
+  const selected = importable.filter((row) => !excluded.has(row.line) && !isImported(row.line) && (!isDeleted(row.line) || reincluded.has(row.line)));
   const deletedCount = importable.filter((row) => isDeleted(row.line)).length;
+  const importedCount = importable.filter((row) => isImported(row.line)).length;
   const categoryOptions = (categories.data?.items ?? []).map((category) => ({ value: category.id, label: `${category.emoji} ${category.name}` }));
   const width = loaded ? Math.max(0, ...loaded.rows.slice(0, 50).map((row) => row.length)) : 0;
   const headerRow = loaded?.rows[Math.max(0, mapping.firstDataRow - 1)] ?? [];
@@ -351,6 +355,11 @@ export function ImportPage({ household }: { household: HouseholdView }) {
               {t("expenses.import.repeated", { count: repeated.size })}
             </p>
           ) : null}
+          {importedCount > 0 ? (
+            <p className="text-sm text-muted" data-testid="import-imported-count">
+              {t("expenses.import.importedBefore", { count: importedCount })}
+            </p>
+          ) : null}
           {deletedCount > 0 ? (
             <p className="text-sm text-muted" data-testid="import-deleted-count">
               {t("expenses.import.deletedBefore", { count: deletedCount })}
@@ -381,7 +390,8 @@ export function ImportPage({ household }: { household: HouseholdView }) {
                 {rows.slice(0, shown).map((row) => {
                   const ok = row.issue === null;
                   const status = ok ? statusOf(row.line) : undefined;
-                  const checked = ok && !excluded.has(row.line) && (status !== "DELETED" || reincluded.has(row.line));
+                  const imported = status === "IMPORTED";
+                  const checked = ok && !imported && !excluded.has(row.line) && (status !== "DELETED" || reincluded.has(row.line));
                   return (
                     <tr key={row.line} className="border-b border-border last:border-0" data-row={row.line} data-issue={row.issue ?? ""} data-status={status ?? ""} data-repeated={repeated.has(row.line) ? "true" : undefined}>
                       <td className="px-2 py-1">
@@ -390,7 +400,7 @@ export function ImportPage({ household }: { household: HouseholdView }) {
                           className="size-5 accent-primary"
                           aria-label={t("expenses.import.includeRow", { line: row.line })}
                           checked={checked}
-                          disabled={!ok}
+                          disabled={!ok || imported}
                           onChange={(event) => toggle(row.line, event.target.checked)}
                         />
                       </td>
