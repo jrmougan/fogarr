@@ -4,6 +4,7 @@ import { contentHeaders, listFor, openStream, remove as removeAttachment, upload
 import { getServerMeta } from "@/core/config";
 import { resolveEntities } from "@/core/entities";
 import { clearPushToken, clientInfoOf, createPairing, exchangeToken, listDevices, removeCurrentDevice, removeDevice, setPushToken } from "@/core/devices";
+import { getCurrentExport, openExport, requestExport } from "@/core/export";
 import {
   createHousehold,
   createManagedMember,
@@ -261,6 +262,21 @@ export const coreRouter = api.core.router({
     unreadCount: api.core.notifications.unreadCount.handler(({ context }) => countUnreadNotifications(context.ctx)),
     get: api.core.notifications.get.handler(({ input, context }) => getNotification(context.ctx, input.notificationId, { translate: context.t })),
     markRead: api.core.notifications.markRead.handler(({ input, context }) => markNotificationsRead(context.ctx, input)),
+  },
+  exports: {
+    create: api.core.exports.create.handler(({ context }) => requestExport(context.ctx)),
+    getCurrent: api.core.exports.getCurrent.handler(({ context }) => getCurrentExport(context.ctx)),
+    download: api.core.exports.download.handler(async ({ input, context }) => {
+      const { blob, fileName } = await openExport(context.ctx, input.exportId);
+      return {
+        headers: {
+          "content-disposition": `attachment; filename="${fileName}"`,
+          "cache-control": "private, no-store" as const,
+          "x-content-type-options": "nosniff" as const,
+        },
+        body: new File([blob], fileName, { type: blob.type }),
+      };
+    }),
   },
   modules: {
     list: api.core.modules.list.handler(({ context }) => {

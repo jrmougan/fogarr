@@ -1,6 +1,7 @@
+import type { ExpressionBuilder } from "kysely";
 import type { EntityRef } from "@fogarr/core/kernel";
 import { canAccessList, isVisibleToHousehold } from "@fogarr/module-lists/domain/visibility";
-import type { TenantDb } from "@/core/db";
+import type { TenantDatabase, TenantDb } from "@/core/db";
 import { emit, type EmitOptions } from "@/core/events";
 import type { HouseholdContext } from "@/core/kernel";
 import { listArchived, listNotFound } from "./errors";
@@ -12,6 +13,26 @@ import type { ListRow } from "./lists.repo";
 // responde exactamente el mismo 404 `LIST_NOT_FOUND`, sea cual sea el rol de quien pregunta.
 
 export const listRef = (listId: string): EntityRef => ({ moduleId: "lists", entityType: "list", entityId: listId });
+
+/**
+ * `canAccessList` (`domain/visibility.ts`) como condición SQL, para las lecturas de muchas listas.
+ * Enumera lo que SÍ se ve: una visibilidad desconocida queda fuera, igual que allí.
+ */
+export function whereListVisible(eb: ExpressionBuilder<TenantDatabase, "lists_list">, memberId: string) {
+  return eb.or([
+    eb("lists_list.visibility", "=", "HOUSEHOLD"),
+    eb.and([eb("lists_list.visibility", "=", "PRIVATE"), eb("lists_list.ownerMemberId", "=", memberId)]),
+    eb.and([eb("lists_list.visibility", "=", "RESTRICTED"), eb("lists_list.createdByMemberId", "=", memberId)]),
+  ]);
+}
+
+/** Subconsulta con los identificadores de las listas que ve el miembro, para filtrar sus elementos. */
+export function visibleListIds(eb: ExpressionBuilder<TenantDatabase, "lists_item">, memberId: string) {
+  return eb
+    .selectFrom("lists_list")
+    .select("lists_list.id")
+    .where((inner) => whereListVisible(inner as unknown as ExpressionBuilder<TenantDatabase, "lists_list">, memberId));
+}
 
 /** La lista, si el miembro la ve; si no, 404 `LIST_NOT_FOUND`. Vale también archivada. */
 export async function loadListForRead(ctx: HouseholdContext, listId: string, db: TenantDb = ctx.db): Promise<ListRow> {

@@ -66,8 +66,9 @@ const manifest: ServerModuleManifest = {
   ],
   // TODO(expenses): el resto de `consumes`, el trabajo `expenses.receiptScans.purge` (hoy la respuesta
   // original de un escaneo se anula al leer otro ticket en el mismo hogar, `purgeRawResponses`
-  // de `server/receipt-scans.service.ts`) y `providers` (costs, calendar, search, mcp, export)
+  // de `server/receipt-scans.service.ts`) y `providers` (costs, calendar, search, mcp)
   // de docs/spec/02-gastos.md, apartado 5.1.
+  providers: { export: () => import("./server/export").then((m) => m.expensesExporter) },
   seed: () => import("./seed").then((m) => m.seedExpenses),
 };
 

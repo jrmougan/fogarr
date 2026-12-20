@@ -52,14 +52,28 @@ describe("registro de módulos del servidor", () => {
       for (const load of Object.values(manifest.resolvers)) expect(typeof (await load())).toBe("function");
     }
   });
+
+  it("RF-NUC-134: todo módulo trae su exportador y decide sobre cada una de sus tablas; omitir una exige el motivo", async () => {
+    for (const manifest of registry.manifests) {
+      const id = manifest.descriptor.id;
+      const exporter = await manifest.providers?.export?.();
+      expect(exporter?.formatVersion, id).toBeGreaterThanOrEqual(1);
+      expect(Object.keys(exporter?.tables ?? {}).sort(), id).toEqual([...manifest.tables].sort());
+      for (const [table, decision] of Object.entries(exporter?.tables ?? {})) {
+        if (decision !== "exported") expect(decision.omitted.trim(), table).not.toBe("");
+      }
+    }
+  });
 });
 
 describe("validateManifests", () => {
+  const exporter = async () => ({ formatVersion: 1, tables: {}, export: async () => {} });
   const manifest = (overrides: Partial<ServerModuleManifest> = {}): ServerModuleManifest => ({
     descriptor: makeDescriptor("pets"),
     tables: [],
     router: async () => ({}),
     resolvers: {},
+    providers: { export: exporter },
     ...overrides,
   });
 
@@ -115,11 +129,15 @@ describe("validateManifests", () => {
     expect(problems).toContain("pets: consume dos veces el mismo evento: core.member.left");
   });
 
+  it("RF-NUC-134: un módulo sin providers.export es un problema", () => {
+    expect(validateManifests([manifest({ providers: {} })])).toEqual(["pets: falta providers.export (RF-NUC-134)"]);
+  });
+
   it("RF-NUC-55 (replica sin providers.sync): exige providers.sync a los módulos replica y reserva providers.costs a expenses", () => {
     const problems = validateManifests([
       manifest({
         descriptor: makeDescriptor("pets", { offline: { level: "replica" } }),
-        providers: { costs: async () => ({}) as never },
+        providers: { export: exporter, costs: async () => ({}) as never },
       }),
     ]);
     expect(problems.join("\n")).toContain("providers.sync");

@@ -12,6 +12,7 @@ import { resolveDeviceAccess } from "@/core/devices";
 import { configureEntities } from "@/core/entities";
 import { configureEvents, eventJobs, eventsDispatchJob, moduleEvents, stopEventDispatch, subscribersOf } from "@/core/events";
 import { loadHouseholdContext } from "@/core/households";
+import { configureExports, exportRunJob, ExportStorage } from "@/core/export";
 import { createApiHandler, createHealthHandler, createHttpPieces, type ModuleRouters } from "@/core/http";
 import { createTranslatorFactory, loadMessages, lookupMessage } from "@/core/i18n";
 import { configureHouseholdJobs, createJobRunner, type JobRunner } from "@/core/jobs";
@@ -46,6 +47,7 @@ export function coreJobs(env: Pick<Env, "FOGARR_BACKUP_CRON" | "FOGARR_BACKUP_KE
     attachmentsPurgeJob,
     maintenanceCleanupJob,
     eventsDispatchJob,
+    exportRunJob,
     backupJob({
       cron: env.FOGARR_BACKUP_CRON === "off" ? null : env.FOGARR_BACKUP_CRON,
       keep: env.FOGARR_BACKUP_KEEP,
@@ -142,6 +144,15 @@ export async function bootstrap(registry: ModuleRegistry, env: Env): Promise<Boo
     subscribers,
     enqueue: (job, payload) => runner.enqueue(job, payload),
     disabledModules: config.disabledModules,
+  });
+  // Exportación de un hogar (RF-NUC-134): la genera la cola, nunca la petición.
+  configureExports({
+    storage: new ExportStorage(env.FOGARR_DATA_DIR),
+    modules: registry.manifests.map(({ descriptor, providers }) => {
+      if (!providers?.export) throw new Error(`${descriptor.id}: falta providers.export`);
+      return { id: descriptor.id, exporter: providers.export };
+    }),
+    enqueue: (job) => runner.enqueue(job),
   });
   // Canal push (RF-NUC-91): con `FOGARR_PUSH=expo`, el servicio push de Expo (dirección fija en
   // el código); con `off`, ningún proveedor y ninguna llamada externa. La entrega va SIEMPRE

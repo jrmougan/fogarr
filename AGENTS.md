@@ -304,12 +304,12 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   `hasUnreadNotifications`. Web: campana con contador en la cabecera del hogar (sondeo cada
   60 s y al volver a la ventana, sin tiempo real), bandeja en `/h/{id}/notifications` y
   punto en el selector de hogares. Retención de 90 días en `core.maintenance.cleanup`.
-  ÚNICO aviso que se emite: «nuevo miembro» a `OWNER` y `ADMIN` al unirse alguien por
-  invitación (RF-NUC-48). De los módulos, Gastos (liquidaciones y «Ticket listo para
+  Avisos del núcleo que se emiten: «nuevo miembro» a `OWNER` y `ADMIN` al unirse alguien por
+  invitación (RF-NUC-48) y, a quien pidió una exportación, que está lista o ha fallado (RF-NUC-134). De los módulos, Gastos (liquidaciones y «Ticket listo para
   revisar» / «No se ha podido leer el ticket», éstos también por push). Faltan: correo
   (RF-NUC-92), preferencias (RF-NUC-94; `core_notification_preference` no se lee), horas de
   silencio, la hoja desplegable de la campana (hoy es un enlace a la página) y los demás
-  avisos del núcleo (dependen de recordatorios, exportaciones y hogares efímeros). Cuatro
+  avisos del núcleo (dependen de recordatorios y hogares efímeros). Cuatro
   decisiones PENDIENTES DE CONFIRMAR en la propuesta.
 - **Push** (RF-NUC-91; `@/core/notifications/push`, API revisión 18;
   `docs/cambios/2026-12-10-app-notificaciones-y-push.md`): `devices.setPushToken` y
@@ -344,7 +344,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   widget «Actividad reciente», `<ActivityTimeline>`: hoy solo se ve por la API), la
   retención (`FOGARR_ACTIVITY_RETENTION_DAYS` no la aplica nadie), las reacciones del
   núcleo a sus eventos (efectos de una baja, avisos), los eventos de piezas sin construir
-  (recordatorios, costes, exportaciones, tipo y acceso por módulo), una vista de las
+  (recordatorios, costes, tipo y acceso por módulo), una vista de las
   entregas fallidas y un disparador que impida editar la tabla desde fuera del cliente
   acotado. Ocho decisiones de `0010` (apartado 3) están PENDIENTES DE CONFIRMAR.
 - **Adjuntos** (`@/core/attachments`, API revisión 6): existen la subida (`multipart`, tipo
@@ -367,7 +367,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   copias. `FOGARR_WORKER=inline` ejecuta en el servidor; con `off`, `fogarr worker`. Si la
   cola no arranca, el servidor sigue atendiendo HTTP y lo reintenta cada 30 s. Trabajos:
   `core.attachments.purge` (04:30), `core.maintenance.cleanup` (cada hora, minuto 17),
-  `core.events.dispatch` (cada minuto) y `core.backup.run` (`FOGARR_BACKUP_CRON`). Los de los módulos se declaran en
+  `core.events.dispatch` y `core.export.run` (cada minuto) y `core.backup.run` (`FOGARR_BACKUP_CRON`). Los de los módulos se declaran en
   `manifest.jobs` (hoy, `expenses.recurring.materialize`, cada hora en el minuto 5). Los
   datos de un trabajo no llevan secretos ni se registran. Un trabajo de hogar recorre los
   hogares con `forEachHousehold(moduleId, { now }, fn)`: solo los `ACTIVE` con el módulo
@@ -379,9 +379,20 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   [--with-attachments]`, `fogarr restore <fichero> [--yes] [--overwrite]` y volcado previo
   a migrar (se conservan 3). Faltan: `/admin/backups`, el aviso por correo o en
   `/admin/status` cuando falla o está desactivada (hoy solo el registro y
-  `core_instance_setting.lastBackup`) y la exportación por hogar. Las pruebas de
+  `core_instance_setting.lastBackup`). Las pruebas de
   integración de copias necesitan `pg_dump` y `psql` 18 en el `PATH`: sin ellos se saltan
   en local y fallan en CI.
+- **Exportación de un hogar** (`@/core/export`, API revisión 27; web: `/h/{id}/settings/export`;
+  `docs/cambios/2026-12-20-exportacion-por-hogar.md`, formato en `docs/formato-exportacion.md`):
+  un `OWNER` la pide, `core.export.run` (al pedirla y cada minuto) genera el ZIP en
+  `${FOGARR_DATA_DIR}/exports` y avisa; caduca a los 7 días y solo la descarga quien la pidió,
+  porque lleva SUS listas privadas. El escritor de ZIP es propio (`zip.ts`, sin dependencias). Cada
+  módulo declara sus tablas en `server/export.ts` con `exportTable` y `tableExporter`: toda columna
+  se exporta o se omite con un motivo (si falta, no compila) y toda tabla también
+  (`registry.test.ts`). Al añadir una columna o una tabla hay que decidirlo, y si es una entidad,
+  declararla en `entity`: sin eso no salen sus adjuntos, recordatorios ni costes. Faltan: importar
+  el ZIP, el CSV por módulo y la pantalla de la aplicación. Siete decisiones PENDIENTES DE
+  CONFIRMAR en la propuesta.
 - **Listas** (API revisión 17; `docs/cambios/2026-12-10-listas.md` y, en la aplicación,
   `2026-12-10-app-listas.md`): listas, elementos, pasillos, visibilidad privada y
   colaboración del MVP en servidor, web y aplicación (apartado «Aplicación»). La visibilidad y el

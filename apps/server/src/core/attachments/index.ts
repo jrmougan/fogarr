@@ -20,6 +20,7 @@ export {
 export { attachmentsConfig, configureAttachments, type AttachmentsConfig } from "./config";
 export { contentDisposition, contentHeaders } from "./disposition";
 export { CORE_ATTACHABLE_ENTITIES } from "./entities";
+export { attachmentsForExport, openAttachmentForExport, type AttachmentReference, type ExportedAttachment } from "./export";
 export {
   importedImageIntact,
   ImportedImageRejectedError,

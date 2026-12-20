@@ -14,7 +14,8 @@ const manifest: ServerModuleManifest = {
     refuel: () => import("./server/resolvers").then((m) => m.resolveNothingYet),
     serviceRecord: () => import("./server/resolvers").then((m) => m.resolveNothingYet),
   },
-  // TODO(vehicles): `consumes`, `jobs` y `providers` (calendar, search, mcp, export) de
+  providers: { export: () => import("./server/export").then((m) => m.vehiclesExporter) },
+  // TODO(vehicles): `consumes`, `jobs` y `providers` (calendar, search, mcp) de
   // docs/spec/05-vehiculos.md, apartado 4.4.
 };
 

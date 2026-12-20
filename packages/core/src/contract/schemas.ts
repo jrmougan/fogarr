@@ -812,3 +812,42 @@ export const resolvedEntitySchema = z.object({
   href: z.string(),
 });
 export type ResolvedEntity = z.infer<typeof resolvedEntitySchema>;
+
+// Exportación del hogar (RF-NUC-134).
+
+export const HOUSEHOLD_EXPORT_STATUSES = ["PENDING", "RUNNING", "READY", "FAILED", "EXPIRED"] as const;
+/** Por qué ha fallado: código cerrado, nunca el mensaje de un error interno. */
+export const HOUSEHOLD_EXPORT_FAILURES = ["INTERNAL", "NO_SPACE", "NOT_ALLOWED"] as const;
+
+export const householdExportSchema = z.object({
+  id: z.string(),
+  status: openEnum(HOUSEHOLD_EXPORT_STATUSES),
+  /** Solo con `FAILED`. */
+  failureCode: openEnum(HOUSEHOLD_EXPORT_FAILURES).nullable(),
+  /** `null` si quien la pidió ya no está en el hogar. */
+  requestedBy: z.object({ memberId: z.string(), displayName: z.string() }).nullable(),
+  /** `true` si está lista y la pidió quien pregunta: solo esa persona la descarga. */
+  canDownload: z.boolean(),
+  /** Módulos que no se pudieron exportar: el ZIP está incompleto y hay que decirlo. */
+  missingModules: z.array(z.string()),
+  sizeBytes: z.number().int().nullable(),
+  createdAt: z.string(),
+  readyAt: z.string().nullable(),
+  expiresAt: z.string().nullable(),
+});
+export type HouseholdExport = z.infer<typeof householdExportSchema>;
+
+export const householdExportCurrentSchema = z.object({ export: householdExportSchema.nullable() });
+export type HouseholdExportCurrent = z.infer<typeof householdExportCurrentSchema>;
+
+export const HOUSEHOLD_EXPORT_MIME = "application/zip";
+
+/** El fichero, siempre como descarga y sin caché. */
+export const householdExportDownloadSchema = z.object({
+  headers: z.object({
+    "content-disposition": z.string(),
+    "cache-control": z.literal("private, no-store"),
+    "x-content-type-options": z.literal("nosniff"),
+  }),
+  body: z.file().mime([HOUSEHOLD_EXPORT_MIME]),
+});

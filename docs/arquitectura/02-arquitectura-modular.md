@@ -555,7 +555,7 @@ export interface ServerModuleManifest {
     search?: () => Promise<SearchProvider>;
     costs?: () => Promise<CostProvider>;          // solo `expenses`
     mcp?: () => Promise<McpToolRegistrar>;
-    export?: () => Promise<HouseholdExporter>;    // exportación/borrado de datos del hogar
+    export?: () => Promise<HouseholdExporter>;    // exportación del hogar (obligatorio; `tableExporter` de `@/core/export`)
     sync?: () => Promise<SyncProvider>;           // solo módulos con offline.level = "replica"
   };
   seed?: () => Promise<SeedFn>;                   // datos de sistema (categorías, catálogos)

@@ -245,7 +245,7 @@ export interface ReadNotificationsOptions {
 const COLUMNS = ["id", "type", "titleKey", "bodyKey", "params", "refModule", "refType", "refId", "readAt", "createdAt"] as const;
 
 /** Destino de los avisos del núcleo, relativo a `/h/{householdId}`. */
-const CORE_PATHS: Record<string, string> = { member: "/settings/members", household: "/settings" };
+const CORE_PATHS: Record<string, string> = { member: "/settings/members", household: "/settings", export: "/settings/export" };
 
 export function pathOf(householdId: string, ref: EntityRef | null): string | null {
   if (!ref) return null;

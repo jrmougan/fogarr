@@ -56,6 +56,8 @@ export const DEVICE_REFRESH_RULE: RateLimitRule = { limit: 30, windowMs: 10 * 60
 export const TEST_PUSH_RULE: RateLimitRule = { limit: 5, windowMs: 10 * 60_000 };
 /** Crear claves de API: 10 por USUARIO en 10 minutos (docs/spec/01-nucleo.md, RF-NUC-140). */
 export const API_KEY_CREATE_RULE: RateLimitRule = { limit: 10, windowMs: 10 * 60_000 };
+/** Pedir la exportación de un hogar: 5 por HOGAR y hora (RF-NUC-134). Cada una recorre todo el hogar y sus ficheros. */
+export const HOUSEHOLD_EXPORT_RULE: RateLimitRule = { limit: 5, windowMs: 60 * 60_000 };
 /**
  * Peticiones con un `Authorization: Bearer` que NO vale (mal formado, desconocido, caducado
  * o revocado): 20 por IP en 5 minutos; a partir de ahí, 429 en vez de 401. Solo cuentan los

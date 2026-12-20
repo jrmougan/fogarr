@@ -288,7 +288,47 @@
       "leave": "Salir del hogar",
       "leaveConfirm": "¿Salir de {name}?",
       "personalNotice": "El hogar personal no se puede archivar ni abandonar",
-      "invites": "Invitaciones"
+      "invites": "Invitaciones",
+      "export": "Exportación"
+    },
+    "export": {
+      "title": "Exportar el hogar",
+      "intro": "Descarga un ZIP con los datos de este hogar, para guardarlos o usarlos en otro sitio",
+      "includesTitle": "Qué lleva",
+      "includesCore": "Los datos del hogar y de sus miembros, en un fichero JSON",
+      "includesModules": "Un fichero JSON por cada módulo, también de los desactivados",
+      "includesFiles": "Los ficheros adjuntos, como las fotos de los tickets",
+      "excludesTitle": "Qué no lleva",
+      "excludesLists": "Las listas privadas de otras personas",
+      "excludesSecrets": "Correos electrónicos, contraseñas ni claves",
+      "statusTitle": "Tu exportación",
+      "request": "Preparar exportación",
+      "requestAnother": "Preparar otra",
+      "none": "Todavía no hay ninguna exportación",
+      "inProgress": "Preparando la exportación…",
+      "inProgressHint": "Puede tardar unos minutos. Puedes salir de esta página: quien la ha pedido recibirá un aviso cuando esté lista",
+      "ready": "La exportación está lista",
+      "size": "Tamaño: {size}",
+      "expires": "Caduca el {date}",
+      "download": "Descargar ZIP",
+      "onlyYou": "Solo tú puedes descargarla, porque lleva también tus listas privadas",
+      "readyOther": "La pidió {name} y solo esa persona puede descargarla. Si preparas otra, sustituirá a esta",
+      "readyOtherUnknown": "La pidió otra persona y solo ella puede descargarla. Si preparas otra, sustituirá a esta",
+      "incompleteTitle": "Esta exportación está incompleta",
+      "incompleteBody": "No se han podido exportar los datos de: {modules}. Puedes preparar otra para volver a intentarlo",
+      "expired": "La última exportación ha caducado",
+      "expiredHint": "Prepara otra si la necesitas",
+      "failed": "No se ha podido preparar la exportación",
+      "failure": {
+        "NO_SPACE": "El servidor no tiene espacio suficiente. Avisa a quien lo administra",
+        "NOT_ALLOWED": "Quien la pidió ya no tiene permiso para exportar este hogar",
+        "other": "Ha fallado algo en el servidor. Prueba otra vez"
+      },
+      "unknown": "No se puede mostrar el estado de la exportación. Recarga la página",
+      "rateLimited": "Se han pedido demasiadas exportaciones seguidas. Prueba otra vez dentro de {minutes, plural, one {# minuto} other {# minutos}}",
+      "replaceTitle": "¿Preparar otra exportación?",
+      "replaceBody": "La exportación actual se borrará y ya no se podrá descargar",
+      "replaceBodyOther": "La exportación que pidió {name} se borrará y ya no podrá descargarla"
     },
     "invite": {
       "intro": "Crea un enlace y envíaselo a la persona que quieres invitar. Quien lo abra podrá crear su cuenta o entrar con la que ya tiene",
@@ -462,6 +502,15 @@
         "title": "Nuevo miembro",
         "body": "{name} se ha unido al hogar"
       },
+      "exportReady": {
+        "title": "Tu exportación está lista",
+        "body": "Ya puedes descargarla. Caduca a los 7 días",
+        "incomplete": "Ya puedes descargarla, pero está incompleta: falta algún módulo. Caduca a los 7 días"
+      },
+      "exportFailed": {
+        "title": "No se ha podido preparar tu exportación",
+        "body": "Puedes volver a pedirla desde los ajustes del hogar"
+      },
       "push": {
         "coreTitle": "Hogar",
         "genericBody": "Tienes un aviso nuevo",
@@ -632,6 +681,7 @@
     "RESET_LINK_INVALID": "El enlace no es válido o ha caducado. Pide uno nuevo a quien administra el servidor",
     "PAIRING_CODE_INVALID": "El código no es válido o ha caducado. Genera otro",
     "API_KEY_LIMIT": "Has alcanzado el máximo de claves de API. Revoca alguna para crear otra",
+    "EXPORT_IN_PROGRESS": "Ya se está preparando una exportación de este hogar",
     "unknown": "Ha ocurrido un error inesperado"
   }
 }

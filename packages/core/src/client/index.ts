@@ -6,6 +6,14 @@ export { useApiKeys, useCreateApiKey, useRemoveApiKey } from "./use-api-keys";
 export { attachmentContentPath, useAttachments, useRemoveAttachment, useUploadAttachment, type AttachmentEntityRef } from "./use-attachments";
 export { useCreatePairing, useDevices, useRemoveDevice, useTestPush } from "./use-devices";
 export { useResolvedEntities } from "./use-entities";
+export {
+  exportPollInterval,
+  HOUSEHOLD_EXPORT_POLL_MS,
+  householdExportPath,
+  isExportInProgress,
+  useHouseholdExport,
+  useRequestHouseholdExport,
+} from "./use-household-export";
 export { NOTIFICATION_POLL_MS, useMarkNotificationsRead, useNotifications, useUnreadNotificationCount } from "./use-notifications";
 export { useServerMeta } from "./use-server-meta";
 export { procedureSince, serverSupports, useServerSupports } from "./use-server-supports";

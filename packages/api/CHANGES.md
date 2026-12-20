@@ -6,6 +6,14 @@ Dentro de `/api/v1` solo se admiten cambios aditivos (`docs/arquitectura/05-clie
 
 Cola de escrituras de la aplicación (`docs/cambios/2026-12-10-app-adjuntos-y-cola.md`). El contrato no cambia: `createApiClient` acepta un contexto por llamada (`ApiCallContext { idempotencyKey? }`) que envía `Idempotency-Key` solo en esa petición; exporta `IDEMPOTENCY_KEY_HEADER`, `IDEMPOTENT_REPLAYED_HEADER` e `isOfflineProcedure(path)`. Sin contexto, el cliente se comporta igual que antes.
 
+## Revisión 27 (sin publicar)
+
+Exportación del hogar a un ZIP (RF-NUC-134; `docs/cambios/2026-12-20-exportacion-por-hogar.md`). Las tres rutas exigen `core.household.export` (`OWNER`) y valen también con el hogar archivado.
+
+- Nuevo `core.exports.create` — `POST H/exports`: pide la exportación y responde 202 con su estado (`HouseholdExport`: `id`, `status`, `failureCode`, `requestedBy`, `canDownload`, `missingModules`, `sizeBytes`, `createdAt`, `readyAt`, `expiresAt`). Sustituye a la anterior, cuyo fichero se borra. Con otra en preparación, 409 `EXPORT_IN_PROGRESS`; más de 5 por hogar y hora, 429 con `Retry-After`. No es `offline`.
+- Nuevo `core.exports.getCurrent` — `GET H/exports/current`: `{ export }`, la última pedida o `null`. `status` es un enumerado abierto: `PENDING`, `RUNNING`, `READY`, `FAILED`, `EXPIRED`.
+- Nuevo `core.exports.download` — `GET H/exports/{exportId}/download`: el ZIP (`application/zip`, siempre como descarga y sin caché). Solo para quien la pidió y mientras siga siendo `OWNER`; para cualquier otra persona, caducada o sin terminar, 404.
+
 ## Revisión 26 (sin publicar)
 
 «Terminar y crear otra igual» (RF-GAS-51 CA12, decisión D9; `docs/cambios/2026-12-11-gastos-terminar-y-crear-otra.md`).

@@ -13,6 +13,8 @@ export type CoreDevicePlatform = "ANDROID" | "IOS";
 
 export type CoreDevicePushProvider = "EXPO";
 
+export type CoreHouseholdExportStatus = "EXPIRED" | "FAILED" | "PENDING" | "READY" | "RUNNING";
+
 export type CoreHouseholdStatus = "ACTIVE" | "ARCHIVED" | "SETTLING";
 
 export type CoreHouseholdType = "EPHEMERAL" | "GROUP" | "HOME" | "PERSONAL";
@@ -48,6 +50,8 @@ export type ExpensesSplitStrategy = "CUSTOM" | "EQUAL" | "EXCLUSIVE" | "ITEMIZED
 export type Generated<T> = T extends ColumnType<infer S, infer I, infer U>
   ? ColumnType<S, I | undefined, U>
   : ColumnType<T, T | undefined, T>;
+
+export type Int8 = ColumnType<string, bigint | number | string, bigint | number | string>;
 
 export type Json = JsonValue;
 
@@ -268,6 +272,22 @@ export interface CoreHousehold {
   timezone: string;
   type: CoreHouseholdType;
   updatedAt: Generated<Timestamp>;
+}
+
+export interface CoreHouseholdExport {
+  attempts: Generated<number>;
+  createdAt: Generated<Timestamp>;
+  error: string | null;
+  expiresAt: Timestamp | null;
+  householdId: string;
+  id: string;
+  missingModules: Generated<string[]>;
+  readyAt: Timestamp | null;
+  requestedByMemberId: string | null;
+  sizeBytes: Int8 | null;
+  startedAt: Timestamp | null;
+  status: Generated<CoreHouseholdExportStatus>;
+  storageKey: string | null;
 }
 
 export interface CoreHouseholdInvite {
@@ -875,6 +895,7 @@ export interface DB {
   core_device_refresh_history: CoreDeviceRefreshHistory;
   core_event_outbox: CoreEventOutbox;
   core_household: CoreHousehold;
+  core_household_export: CoreHouseholdExport;
   core_household_invite: CoreHouseholdInvite;
   core_household_module: CoreHouseholdModule;
   core_idempotency_key: CoreIdempotencyKey;
