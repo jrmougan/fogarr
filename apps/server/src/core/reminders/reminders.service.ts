@@ -458,6 +458,8 @@ const checkFor =
   (ctx: HouseholdContext, fromCore: boolean) =>
   async (tx: TenantDb, record: ReminderRecord | null): Promise<ReminderRecord> => {
     if (!record || !isVisible(ctx, record)) throw notFound();
+    // El de un documento, solo quien puede leerlo (RF-NUC-75 d).
+    if (record.ref && isDocumentReminder(record) && (await readableDocumentsAmong(tx, ctx, [record.ref.entityId])).size === 0) throw notFound();
     if (fromCore) await assertCanMark(ctx, tx, record);
     return record;
   };
