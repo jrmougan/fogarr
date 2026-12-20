@@ -35,6 +35,12 @@ export const REGISTER_RULE: RateLimitRule = { limit: 10, windowMs: 10 * 60_000 }
 export const PASSWORD_CHANGE_RULE: RateLimitRule = { limit: 5, windowMs: 15 * 60_000 };
 /** Canje de un enlace de restablecimiento: 10 por IP en 10 minutos (RNF-NUC-02). */
 export const PASSWORD_RESET_RULE: RateLimitRule = { limit: 10, windowMs: 10 * 60_000 };
+/** Segundo paso del inicio de sesión: 10 códigos por IP en 5 minutos, además de 5 por intento y del bloqueo de la cuenta (RF-NUC-15). */
+export const TWO_FACTOR_VERIFY_RULE: RateLimitRule = { limit: 10, windowMs: 5 * 60_000 };
+/** Gestionar el segundo factor o desvincular el SSO: 10 por USUARIO en 15 minutos, como con la contraseña. */
+export const TWO_FACTOR_MANAGE_RULE: RateLimitRule = { limit: 10, windowMs: 15 * 60_000 };
+/** Empezar un inicio de sesión o un vínculo por SSO, y volver del proveedor: 20 de cada por IP en 5 minutos. */
+export const SSO_RULE: RateLimitRule = { limit: 20, windowMs: 5 * 60_000 };
 /**
  * Subida de adjuntos: 30 por minuto y USUARIO (docs/spec/01-nucleo.md, RF-NUC-70). Es lo que
  * acota cuánto disco puede llenar una cuenta mientras no exista la cuota por hogar (RF-NUC-77, v1).

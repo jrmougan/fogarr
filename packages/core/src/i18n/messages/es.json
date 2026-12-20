@@ -632,6 +632,13 @@
     "RESET_LINK_INVALID": "El enlace no es válido o ha caducado. Pide uno nuevo a quien administra el servidor",
     "PAIRING_CODE_INVALID": "El código no es válido o ha caducado. Genera otro",
     "API_KEY_LIMIT": "Has alcanzado el máximo de claves de API. Revoca alguna para crear otra",
-    "unknown": "Ha ocurrido un error inesperado"
+    "unknown": "Ha ocurrido un error inesperado",
+    "PASSWORD_NOT_SET": "Tu cuenta no tiene contraseña. Pide a quien administra el servidor un enlace para fijar una",
+    "TWO_FACTOR_ALREADY_ENABLED": "La verificación en dos pasos ya está activa",
+    "TWO_FACTOR_NOT_STARTED": "La activación ha caducado. Empieza de nuevo",
+    "TWO_FACTOR_NOT_ENABLED": "La verificación en dos pasos no está activa",
+    "TWO_FACTOR_CODE_INVALID": "El código no es correcto o ya se ha usado",
+    "SSO_NOT_LINKED": "Tu cuenta no está vinculada",
+    "SSO_UNAVAILABLE": "El proveedor de inicio de sesión no responde. Entra con tu contraseña o prueba más tarde"
   }
 }

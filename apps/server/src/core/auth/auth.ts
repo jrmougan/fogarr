@@ -1,11 +1,13 @@
-import { betterAuth } from "better-auth";
+import { betterAuth, type BetterAuthOptions } from "better-auth";
 import { createId } from "@fogarr/core/lib/ids";
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "@fogarr/core/contract";
 import type { AuthEnv } from "@/core/config";
 import { getPool, getRootDb } from "@/core/db/root";
 import { logger } from "@/core/kernel";
+import { createSsoHandler, type ProvisionSsoAccount } from "./oidc";
 import { createPasswordVerifier, hashPassword } from "./passwords";
 import { SESSION_COOKIE, type WebSession } from "./resolve-actor";
+import { createTwoFactorCrypto, twoFactorPlugins, type TwoFactorCrypto } from "./two-factor";
 
 
 /** Sesión de 30 días deslizante: se alarga, como mucho una vez al día, al usarla. */
@@ -35,10 +37,14 @@ const verifyPassword = createPasswordVerifier({
  * crea una instancia propia, sin el plugin de hogar) y sobre las tablas `core_*` de las
  * migraciones propias (03-tenancy-y-seguridad.md, apartado 5.1).
  *
- * Alcance deliberadamente estrecho: SOLO correo y contraseña, sin registro, sin proveedores
- * sociales y sin correo. De sus rutas solo se exponen las de `./http.ts`; el resto responde 404.
+ * Alcance deliberadamente estrecho: correo y contraseña con segundo factor (`./two-factor`),
+ * sin registro y sin correo. De sus rutas solo se exponen las de `./http.ts`; el resto responde 404.
+ *
+ * El SSO va en OTRA instancia (`./oidc`), con estas mismas opciones más `sso`: su plugin
+ * consulta al proveedor al iniciarse, y un proveedor caído no puede tocar el inicio de sesión
+ * con contraseña. Comparten secreto, cookies y tablas.
  */
-export function createAuth(env: AuthEnv) {
+export function createAuth(env: AuthEnv, sso: Pick<BetterAuthOptions, "plugins" | "account" | "databaseHooks" | "onAPIError"> = {}) {
   return betterAuth({
     appName: "fogarr",
     baseURL: env.publicUrl,
@@ -82,7 +88,10 @@ export function createAuth(env: AuthEnv) {
       // una sesión la invalida de inmediato.
       cookieCache: { enabled: false },
     },
-    account: { modelName: "core_account", accountLinking: { enabled: false } },
+    account: { accountLinking: { enabled: false }, ...sso.account, modelName: "core_account" },
+    plugins: [...twoFactorPlugins(createTwoFactorCrypto(env)), ...(sso.plugins ?? [])],
+    ...(sso.databaseHooks ? { databaseHooks: sso.databaseHooks } : {}),
+    ...(sso.onAPIError ? { onAPIError: sso.onAPIError } : {}),
     verification: { modelName: "core_verification" },
     advanced: {
       cookiePrefix: "fogarr",
@@ -121,9 +130,16 @@ export interface AuthService {
    * y devuelve las cabeceras `Set-Cookie`. Lo usa el asistente de instalación.
    */
   signIn(email: string, password: string): Promise<string[]>;
+  /** Cifrado del secreto TOTP y hash de los códigos de recuperación (RF-NUC-15). */
+  twoFactor: TwoFactorCrypto;
+  /**
+   * Manejador de las rutas de SSO, o `null` sin proveedor configurado. Lanza
+   * `SsoUnavailableError` si el proveedor no responde o no es el emisor configurado.
+   */
+  ssoHandler: ((request: Request) => Promise<Response>) | null;
 }
 
-export function createAuthService(env: AuthEnv): AuthService {
+export function createAuthService(env: AuthEnv, options: { provisionSso: ProvisionSsoAccount }): AuthService {
   const auth = createAuth(env);
   return {
     handler: (request) => auth.handler(request),
@@ -137,6 +153,10 @@ export function createAuthService(env: AuthEnv): AuthService {
         setCookies: result.headers.getSetCookie(),
       };
     },
+    twoFactor: createTwoFactorCrypto(env),
+    ssoHandler: env.oidc
+      ? createSsoHandler({ oidc: env.oidc, publicUrl: env.publicUrl, build: (sso) => createAuth(env, sso), provision: options.provisionSso })
+      : null,
     hashPassword,
     verifyPassword: (hash, password) => verifyPassword({ hash, password }),
     async signIn(email, password) {

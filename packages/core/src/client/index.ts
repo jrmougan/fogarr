@@ -1,7 +1,17 @@
 // API pública de `@fogarr/core/client`: hooks y funciones sin interfaz, comunes a web y aplicación.
 export { ApiProvider, useApiContext, type ApiContextValue, type ApiProviderProps } from "./api-provider";
 export { useApiSlice, useCoreApi, type ApiSlice } from "./use-api-slice";
-export { useChangePassword, useCompletePasswordReset, useUpdateMe } from "./use-account";
+export {
+  useAccountSecurity,
+  useChangePassword,
+  useCompletePasswordReset,
+  useConfirmTwoFactor,
+  useDisableTwoFactor,
+  useRegenerateRecoveryCodes,
+  useStartTwoFactor,
+  useUnlinkSso,
+  useUpdateMe,
+} from "./use-account";
 export { useApiKeys, useCreateApiKey, useRemoveApiKey } from "./use-api-keys";
 export { attachmentContentPath, useAttachments, useRemoveAttachment, useUploadAttachment, type AttachmentEntityRef } from "./use-attachments";
 export { useCreatePairing, useDevices, useRemoveDevice, useTestPush } from "./use-devices";
