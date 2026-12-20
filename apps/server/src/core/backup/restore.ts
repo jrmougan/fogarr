@@ -70,8 +70,10 @@ export async function openBackup(file: string, options: { dataDir: string; tar?:
 /**
  * Tras cargar el volcado, en su misma transacción. Las revisiones de sincronización vuelven a
  * las de la copia, y un dispositivo con un cursor posterior creería estar al día (RF-NUC-161):
- * se salta muy por encima de cualquier cursor ya entregado y se sube el suelo del registro, así
- * que todos reciben una instantánea completa. Una copia anterior a `core/0014_sync` no tiene la
+ * se salta por encima de cualquier cursor ya entregado y se sube el suelo del registro, así que
+ * todos reciben una instantánea completa. El salto sale del RELOJ (4 por segundo desde 2026; cabe
+ * en un entero hasta 2043) y no es fijo: restaurar dos veces la misma copia tiene que superar
+ * también los cursores entregados entre las dos. Una copia anterior a `core/0014_sync` no tiene la
  * columna del suelo: la pone esa migración, ya con la revisión nueva.
  */
 export const RESET_SYNC_AFTER_RESTORE = `
@@ -79,7 +81,8 @@ DO $fogarr$
 BEGIN
   IF to_regclass('public.core_sync_change') IS NULL THEN RETURN; END IF;
   DELETE FROM "public"."core_sync_change";
-  UPDATE "public"."core_household" SET "syncRevision" = "syncRevision" + 1000000;
+  UPDATE "public"."core_household" SET "syncRevision" =
+    GREATEST("syncRevision" + 1, (4 * EXTRACT(EPOCH FROM clock_timestamp() - TIMESTAMPTZ '2026-01-01 00:00:00+00'))::integer);
   IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'core_household' AND column_name = 'syncFloorRevision') THEN
     UPDATE "public"."core_household" SET "syncFloorRevision" = "syncRevision";
   END IF;

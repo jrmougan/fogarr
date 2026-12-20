@@ -329,14 +329,24 @@ describe.skipIf(!integrationDatabaseAvailable())("sincronización tras restaurar
     await ctx.db.transaction((tx) => recordChange(tx, ctx, ref("a"), "UPSERT"));
     await getPool().query(RESET_SYNC_AFTER_RESTORE);
     const page = await pullChanges(ctx, { scope: "lists", since: 1 });
-    expect([page.reset, page.revision]).toEqual([true, 1_000_001]);
+    expect(page.reset).toBe(true);
+    expect(page.revision).toBeGreaterThan(1_000_000);
     // Un cursor posterior a la copia, aunque el hogar siga escribiendo.
     await ctx.db.transaction((tx) => recordChanges(tx, ctx, [ref("b"), ref("c")].map((item) => ({ ref: item, op: "UPSERT" as const }))));
     expect((await pullChanges(ctx, { scope: "lists", since: 2 })).reset).toBe(true);
 
+    // La MISMA copia otra vez: los cursores entregados entre las dos restauraciones tampoco valen.
+    const between = (await pullChanges(ctx, { scope: "lists" })).revision;
+    await getRootDb().updateTable("core_household").set({ syncRevision: 1, syncFloorRevision: 0 }).where("id", "=", home.householdId).execute();
+    await new Promise((resolve) => setTimeout(resolve, 1_500));
+    await getPool().query(RESET_SYNC_AFTER_RESTORE);
+    const again = await pullChanges(ctx, { scope: "lists", since: between });
+    expect(again.reset).toBe(true);
+    expect(again.revision).toBeGreaterThan(between);
+
     await getPool().query('ALTER TABLE "core_household" DROP COLUMN "syncFloorRevision"');
     await getPool().query(RESET_SYNC_AFTER_RESTORE);
     const row = await getRootDb().selectFrom("core_household").select("syncRevision").where("id", "=", home.householdId).executeTakeFirstOrThrow();
-    expect(row.syncRevision).toBe(2_000_003);
+    expect(row.syncRevision).toBeGreaterThan(again.revision);
   });
 });
