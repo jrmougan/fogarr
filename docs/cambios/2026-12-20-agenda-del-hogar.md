@@ -54,16 +54,19 @@ falta para que esos módulos nazcan finos (`0014`).
 5. Un hogar archivado sirve un feed vacío (sus recordatorios están en pausa), no un 404.
 6. Cambiar o restablecer la contraseña no revoca los feeds.
 7. La descarga admite 60 peticiones por hora y feed, y 20 fallos por IP en 10 minutos.
+8. En el feed, el importe va al final del título y una cita con hora sin fin dura 30 minutos.
+9. Revocar un feed ya revocado responde 404.
+10. La semana del mes empieza en lunes también en `en`.
 
 ## Tareas
 
-- [ ] Contrato, revisión 31, `openapi.json` y `CHANGES.md`.
-- [ ] Puerto `CalendarProvider` y proveedor de prueba.
-- [ ] Migración `core/0018_calendar`.
-- [ ] Agenda agregada y herramienta MCP `core_list_calendar`.
-- [ ] Feeds ICS, efectos de la baja y token fuera del registro.
-- [ ] Web: agenda, vista mensual, filtros, acciones, feeds y «Próximamente».
-- [ ] `docs/spec` y `AGENTS.md` al día.
+- [x] Contrato, revisión 31, `openapi.json` y `CHANGES.md`.
+- [x] Puerto `CalendarProvider` y proveedor de prueba.
+- [x] Migración `core/0018_calendar`.
+- [x] Agenda agregada y herramienta MCP `core_list_calendar`.
+- [x] Feeds ICS, efectos de la baja y token fuera del registro.
+- [x] Web: agenda, vista mensual, filtros, acciones, feeds y «Próximamente».
+- [x] `docs/spec` y `AGENTS.md` al día.
 
 ## Verificación
 

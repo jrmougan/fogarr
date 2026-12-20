@@ -130,6 +130,16 @@ describe("elementos de un proveedor", () => {
   });
 });
 
+describe("elementos que empiezan antes del rango", () => {
+  it("RF-NUC-100 (varios días): uno que empezó antes de `from` y sigue en curso entra; uno ya terminado, no", () => {
+    const ongoing = valid({ date: "2027-02-28", startsAt: "2027-02-28T10:00:00+01:00", endsAt: "2027-03-02T10:00:00+01:00" });
+    const finished = valid({ date: "2027-02-27", startsAt: "2027-02-27T10:00:00+01:00", endsAt: "2027-02-28T12:00:00+01:00" });
+    expect(entry(ongoing)?.date).toBe("2027-02-28");
+    expect(entry(finished)).toBeNull();
+    expect(entry(valid({ date: "2027-02-28" }))).toBeNull();
+  });
+});
+
 describe("fusión y orden", () => {
   it("RF-NUC-100 (orden): por día, los de día completo primero, después por hora, título e id", () => {
     const entries = [

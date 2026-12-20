@@ -286,7 +286,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   un proxy inverso que registre rutas lo verá (el servidor solo registra `/api/*`).
 - Servicios del núcleo sin implementar: tiempo real, sincronización (`@/core/sync` y
   `GET …/sync` no existen: RF-NUC-161 es v1, antes del corte con killbill; el registro ya exige `providers.sync` a un
-  módulo `replica`), calendario, búsqueda y el límite de peticiones GENERAL (ningún requisito del MVP lo define;
+  módulo `replica`), búsqueda y el límite de peticiones GENERAL (ningún requisito del MVP lo define;
   `@/core/rate-limit` solo lo aplican hoy el inicio de sesión, el asistente, el registro, la
   vista previa y el canje de invitaciones, la cuenta, los dispositivos, la creación de
   claves de API, la subida de adjuntos y la lectura de tickets de Gastos). Todo 429 de la API
@@ -296,9 +296,9 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   `defineMcpTool`); el núcleo añade `householdId` e `idempotencyKey`, valida (claves desconocidas,
   error), comprueba hogar, módulo (`MODULE_DISABLED`) y permiso, aplica la idempotencia con la ruta
   `mcp.<herramienta>` y añade `…Formatted` a cada `…Cents`. Las altas exigen `idempotencyKey`.
-  Existen 6 del núcleo (3 de ellas de recordatorios: `core/mcp/reminder-tools.ts`), 15 de Gastos y 9 de Listas; las de los demás módulos nacen con ellos.
+  Existen 7 del núcleo (3 de ellas de recordatorios: `core/mcp/reminder-tools.ts`; y `core_list_calendar`, `core/mcp/calendar-tools.ts`), 15 de Gastos y 9 de Listas; las de los demás módulos nacen con ellos.
   `bootstrap().mcpToolNames` las enumera y cada `mcp*.int.test.ts` falla si queda alguna sin
-  ejecutar. Faltan: las de calendario y búsqueda (sin servicio), recursos y
+  ejecutar. Faltan: la de búsqueda (sin servicio), recursos y
   plantillas (RF-NUC-146) y OAuth (RF-NUC-150). Importes en céntimos, no en euros; sus
   decisiones están confirmadas en la propuesta.
 - **Idempotencia** (`apps/server/src/core/http/idempotency.ts`, API revisión 10;
@@ -369,7 +369,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   `noticedUntil` en la misma transacción: repetirlo no duplica. Web: `/h/{id}/reminders`, alta y
   edición de los manuales y widget «Próximamente». NINGÚN módulo declara todavía recordatorios
   (el puerto solo se usa en las pruebas). Faltan: la pantalla y la cola en la aplicación
-  (`reminders.complete` ya es `offline`), calendario, resumen semanal, correo, preferencias,
+  (`reminders.complete` ya es `offline`), resumen semanal, correo, preferencias,
   horas de silencio, los turnos, las rutinas y las tomas «sin confirmar» (RF-NUC-168 y 169). Sus decisiones están cerradas en la propuesta.
 - **Eventos y actividad** (`@/core/events`, `@/core/activity`, API revisión 8;
   `docs/decisiones/0010-bus-de-eventos.md`): `emit(ctx, nombre, payload, { tx })` se llama
@@ -406,6 +406,19 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   web; la aplicación sube por la cola (apartado «Aplicación») (de los eventos solo existe `core.attachment.deleted`). La subida NO va en flujo al disco: el cuerpo
   entero (acotado por `bodyLimit`, `FOGARR_MAX_UPLOAD_MB` + 1 MiB) pasa por memoria.
   Su `Idempotency-Key` la atiende la cadena de guardas (apartado «Idempotencia»).
+- **Agenda y feeds ICS** (`@/core/calendar`, API revisión 31; web: `/h/{id}/calendar` y
+  `/h/{id}/settings/calendar`; `docs/cambios/2026-12-20-agenda-del-hogar.md`): vista agregada SIN
+  tabla de eventos: recordatorios pendientes (`core/reminders/calendar.ts`, ÚNICO punto donde se
+  filtrará `showInCalendar` cuando exista) más los `providers.calendar` de los módulos activos y
+  accesibles, en paralelo con 2 s de plazo cada uno (`errors` por módulo), validados, sin
+  duplicados, con 366 días y 2000 elementos como mucho. NINGÚN módulo declara todavía un
+  proveedor: las pruebas usan `@/core/testing/calendar`. Feeds: token `fgc_` + 256 bits guardado
+  como sha256 en `core_calendar_feed` (migración `core/0018_calendar`), visto una vez, crear exige
+  sesión web, 10 vivos por miembro y hogar; la descarga pública (`GET /api/v1/calendar/feed/{token}.ics`)
+  carga el contexto del miembro en ese momento con un actor `readOnly` (sin escrituras), el registro
+  de peticiones redacta el token y la baja borra sus feeds. «Próximamente» lee de la agenda.
+  Faltan: la pantalla de la aplicación (contrato listo: `useCalendar`) y probar los feeds con un
+  calendario real (Google, Apple). Sus decisiones conservadoras están por confirmar en la propuesta.
 - **Costes** (`@/core/costs`, API revisión 29; `docs/cambios/2026-12-20-costes-y-gasto-asociado.md`):
   un módulo llama a `recordCost`, `updateCost` o `removeCost` con `{ ...ctx, db: tx }` DENTRO de la
   transacción de su escritura, después de su `requirePermission`; con Gastos activo nace y se
@@ -604,8 +617,8 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   widget y el widget del núcleo «Actividad reciente», y el tema (sistema, claro u oscuro;
   `fogarr_theme` en el navegador, aplicado por `public/theme.js`). Faltan: las entradas
   `secondary` de las pantallas que aún no existen (se pintan solas cuando su ruta se añade a
-  `SECONDARY_ROUTES`; hoy solo las de Gastos: saldos, presupuestos, recurrentes, categorías y ajustes; el historial de pagos se abre desde las pestañas de Gastos), «Calendario» y «Actividad» en «Más» (no hay pantallas; la
-  actividad solo se ve en el widget), el widget «Primeros pasos» y, en «Próximamente», la parte del calendario, la
+  `SECONDARY_ROUTES`; hoy solo las de Gastos: saldos, presupuestos, recurrentes, categorías y ajustes; el historial de pagos se abre desde las pestañas de Gastos), «Actividad» en «Más» (no hay pantalla; la
+  actividad solo se ve en el widget), el widget «Primeros pasos», la
   búsqueda de la cabecera, personalizar el panel (v1) y guardar el tema en la cuenta. Los
   widgets de los módulos siguen siendo marcadores, salvo «Saldo», «Pagos por confirmar», «Últimos gastos» y «Listas». El acceso por módulo (RF-NUC-36) es v1:
   hoy un módulo solo se oculta a un miembro por los permisos de su rol. La web **no** es
@@ -686,7 +699,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   decisiones de sus propuestas están confirmadas, salvo dos que siguen abiertas
   (`docs/spec/99-preguntas-abiertas.md`): cámara del sistema o propia, y qué enseña el widget
   de Listas.
-- Trazabilidad: `pnpm spec:check` da 166 de 447 (87 del núcleo, cuyos 59 requisitos MVP
+- Trazabilidad: `pnpm spec:check` da 172 de 447 (93 del núcleo, cuyos 59 requisitos MVP
   tienen ya alguna prueba; los 53 MVP de Gastos y los 18 MVP de Listas, migración desde
   killbill incluida, 2 v1 de Listas en la aplicación, RF-LIS-17 y 18, en parte, y 2 v1 de
   Gastos: RF-GAS-57 y, en parte, RF-GAS-75 en la aplicación, sin «Editar» en «Pendientes»).

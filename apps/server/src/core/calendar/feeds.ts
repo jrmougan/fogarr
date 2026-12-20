@@ -167,6 +167,16 @@ export async function deleteMemberCalendarFeeds(tx: TenantDb, memberId: string):
 
 // ------------------------------------------------------------------ Descarga pública
 
+/** Solo los permisos `…read`; cualquier otro se deniega como si el rol no llegara. */
+export function readOnlyContext(ctx: HouseholdContext): HouseholdContext {
+  const isRead = (permission: string) => permission.endsWith(".read");
+  return {
+    ...ctx,
+    can: (permission) => isRead(permission) && ctx.can(permission),
+    denial: (permission) => (isRead(permission) ? ctx.denial(permission) : "role"),
+  };
+}
+
 /**
  * Anota un fallo de la IP y lanza el error que toca: 404 mientras no pase del límite; después,
  * 429 con `retryAfterSeconds`. Un token válido nunca se bloquea por los fallos de su red.
@@ -205,9 +215,12 @@ export async function downloadCalendarFeed(token: string, request: { clientIp: s
   const config = calendarConfig();
   let ctx: HouseholdContext;
   try {
-    // Actor sintético de solo lectura: el usuario dueño del feed, como si fuera su sesión. La
-    // pertenencia, el rol y los accesos por módulo se leen ahora, no al crear el feed.
-    ({ ctx } = await config.loadHouseholdContext({ kind: "user", userId: feed.userId, deviceId: null }, feed.householdId, now));
+    // Actor sintético de SOLO LECTURA: el usuario dueño del feed. La pertenencia, el rol y los
+    // accesos por módulo se leen ahora, no al crear el feed. No es una sesión web y el contexto
+    // niega todo permiso que no sea de lectura: un proveedor de un módulo que llamase a un
+    // servicio de escritura con él recibe 403, aunque la petición llegue sin sesión.
+    const loaded = await config.loadHouseholdContext({ kind: "user", userId: feed.userId, deviceId: null, readOnly: true }, feed.householdId, now);
+    ctx = readOnlyContext(loaded.ctx);
   } catch (error) {
     if (error instanceof NotFoundError) return failure(request.clientIp, now);
     throw error;

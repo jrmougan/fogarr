@@ -182,11 +182,13 @@ export function moduleEntry(
   if (!isText(id) || !id.startsWith(`${moduleId}:`) || id.length > MAX_ID_LENGTH) return null;
   if (!isText(kind) || !kind.startsWith(`${moduleId}.`) || kind.length === moduleId.length + 1) return null;
   if (!isRecord(ref) || ref["moduleId"] !== moduleId || !isText(ref["entityType"]) || !isText(ref["entityId"])) return null;
-  if (typeof date !== "string" || !isPlainDate(date) || comparePlainDate(date, range.from) < 0 || comparePlainDate(date, range.to) > 0) return null;
+  if (typeof date !== "string" || !isPlainDate(date) || comparePlainDate(date, range.to) > 0) return null;
 
   const startsAt = instantOf(item.startsAt);
   const endsAt = instantOf(item.endsAt);
   if (startsAt === null || endsAt === null) return null;
+  // Lo que empieza antes del rango solo entra si sigue en curso dentro de él (termina en `from` o después).
+  if (comparePlainDate(date, range.from) < 0 && !(endsAt && comparePlainDate(toPlainDate(endsAt, ctx.household.timezone), range.from) >= 0)) return null;
   // Sin inicio no hay fin; el fin no va antes del inicio, y el inicio cae en su día.
   if (endsAt && (!startsAt || endsAt.getTime() < startsAt.getTime())) return null;
   if (startsAt && toPlainDate(startsAt, ctx.household.timezone) !== date) return null;

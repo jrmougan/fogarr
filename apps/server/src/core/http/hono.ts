@@ -64,7 +64,7 @@ export function createHttpPieces({ env, logger, translator, defaultLocale }: Htt
   const csrfGuard: MiddlewareHandler = async (c, next) => {
     const verdict = checkCsrf(c.req.raw, env.publicOrigin);
     if (!verdict.ok) {
-      logger.warn({ reason: verdict.reason, path: c.req.path }, "petición rechazada por la protección CSRF");
+      logger.warn({ reason: verdict.reason, path: loggablePath(c.req.path) }, "petición rechazada por la protección CSRF");
       return apiError(c, "FORBIDDEN", 403);
     }
     return next();
@@ -78,7 +78,7 @@ export function createHttpPieces({ env, logger, translator, defaultLocale }: Htt
   const authCsrfGuard: MiddlewareHandler = async (c, next) => {
     const verdict = checkCsrf(c.req.raw, env.publicOrigin, { always: true });
     if (!verdict.ok) {
-      logger.warn({ reason: verdict.reason, path: c.req.path }, "petición rechazada por la protección CSRF");
+      logger.warn({ reason: verdict.reason, path: loggablePath(c.req.path) }, "petición rechazada por la protección CSRF");
       return apiError(c, "FORBIDDEN", 403);
     }
     return next();

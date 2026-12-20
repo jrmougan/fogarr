@@ -14,6 +14,12 @@ export interface Actor {
    * hogar responde 404 (`loadHouseholdContext`) y las rutas de cuenta, 403 (`@/core/http`).
    */
   apiKey?: { id: string; householdId: string | null };
+  /**
+   * Actor sintético de SOLO LECTURA: la descarga pública de un feed ICS (`@/core/calendar`), que
+   * lee la agenda con los permisos del dueño del feed. Nunca es una sesión web y el contexto que
+   * lo lleva niega todo permiso que no sea de lectura.
+   */
+  readOnly?: true;
 }
 
 /**
@@ -22,7 +28,7 @@ export interface Actor {
  * (03-tenancy-y-seguridad.md, apartado 5.3).
  */
 export function isWebSession(actor: Actor): actor is Actor & { kind: "user"; userId: string; deviceId: null } {
-  return actor.kind === "user" && actor.userId !== null && actor.deviceId === null;
+  return actor.kind === "user" && actor.userId !== null && actor.deviceId === null && actor.readOnly !== true;
 }
 
 /**

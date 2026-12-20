@@ -519,6 +519,7 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
     const queries: Record<string, () => string> = {
       "core.attachments.list": () => `?refModule=core&refType=member&refId=${members.ana}`,
       "core.costs.list": () => `?subjectModule=vehicles&subjectType=vehicle&subjectId=${costsA.vehicle}`,
+      "core.calendar.list": () => "?from=2026-01-01&to=2026-12-31&includeOverdue=true",
     };
 
     /** Cuerpos VÁLIDOS de las escrituras del núcleo: que la validación no tape la comprobación. */
@@ -547,6 +548,9 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
       "core.reminders.complete": {},
       "core.reminders.skip": {},
       "core.reminders.snooze": { until: "2099-04-01" },
+      // Agenda: un feed ICS (crearlo exige sesión web, que es lo que se usa aquí) y revocarlo.
+      "core.calendarFeeds.create": { name: "Intruso", includeAmounts: true },
+      "core.calendarFeeds.revoke": {},
       // Perezoso: los identificadores de los miembros no existen hasta `beforeAll`.
       get "core.entities.resolve"() {
         return { refs: [{ moduleId: "core", entityType: "member", entityId: members.carlos }] };
