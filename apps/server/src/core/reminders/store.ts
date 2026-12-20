@@ -11,8 +11,7 @@ import {
   type EntityRef,
   type ReminderDue,
   type ReminderRecurrence,
-  type ReminderStatus,
-} from "@fogarr/core/kernel";
+  type ReminderStatus, DOCUMENT_EXPIRY_REMINDER_KIND } from "@fogarr/core/kernel";
 import { createId } from "@fogarr/core/lib/ids";
 import type { PlainDate } from "@fogarr/core/lib/dates";
 import { jsonb, type TenantDb } from "@/core/db";
@@ -393,7 +392,8 @@ export async function closeReminder(
       completedByMemberId: actor.memberId,
       ...(next ? { nextReminderId: next.id } : {}),
     },
-    { ref: refOf(current), summaryParams: { title: titleParam(current) } },
+    // El de la caducidad de un documento no deja su título en la actividad (puede ser «DNI de Ana»).
+    { ref: refOf(current), summaryParams: { title: current.kind === DOCUMENT_EXPIRY_REMINDER_KIND ? { i18n: "core.documents.expiry.activityTitle", params: {} } : titleParam(current) } },
   );
   return { reminder: await reload(tx, current.id), next };
 }

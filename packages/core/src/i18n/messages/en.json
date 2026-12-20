@@ -11,7 +11,9 @@
       "moreTitle": "More sections",
       "close": "Close",
       "reminders": "Reminders",
-      "calendar": "Calendar"
+      "calendar": "Calendar",
+      "contacts": "Contacts",
+      "documents": "Documents"
     },
     "server": {
       "title": "Server",

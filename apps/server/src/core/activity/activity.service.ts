@@ -1,6 +1,7 @@
 import type { ActivityEntry, ActivityListInput, Page } from "@fogarr/core/contract";
 import { isModuleId, type ModuleId } from "@fogarr/core/kernel";
 import { instantFromDb, keysetPage, toPage } from "@/core/db";
+import { deletedReadableDocumentIds, whereDocumentActivityVisible } from "@/core/document-access";
 import type { HouseholdContext } from "@/core/kernel";
 import { textParamsOf } from "@/core/notifications";
 import { requirePermission } from "@/core/permissions";
@@ -41,15 +42,20 @@ function memberIdsOf(params: Record<string, unknown>): string[] {
  * (`contract.core.activity.list`). El resumen sale ya traducido al idioma del lector. No se
  * enseñan las entradas de un módulo al que el miembro no tiene acceso (`NONE`); las de un
  * módulo desactivado en el hogar SÍ se siguen viendo (RF-NUC-58). Tampoco, las de una entidad
- * que hoy no ve, como una lista que pasó a privada (`./visibility`).
+ * que hoy no ve, como una lista que pasó a privada (`./visibility`), ni las de un documento que
+ * no puede leer (`@/core/document-access`).
  */
 export async function listActivity(ctx: HouseholdContext, input: ActivityListInput, options: ListActivityOptions): Promise<Page<ActivityEntry>> {
   requirePermission(ctx, "core.activity.read");
   const rules = await loadActivityVisibility();
+  // Lo de un documento, solo para quien puede leerlo; de uno ya borrado, para quien podría leer
+  // hoy uno de su tipo y su entidad de origen (RF-NUC-167; decisión 3 de la propuesta).
+  const deletedDocuments = await deletedReadableDocumentIds(ctx.db, ctx);
   let query = ctx.db
     .selectFrom("core_activity")
     .select(COLUMNS)
-    .where((eb) => whereActivityVisible(eb, rules, ctx.member.id));
+    .where((eb) => whereActivityVisible(eb, rules, ctx.member.id))
+    .where((eb) => whereDocumentActivityVisible(eb, ctx.db, ctx, deletedDocuments));
   if (input.module !== undefined) query = query.where("event", "like", `${input.module}.%`);
   if (input.member !== undefined) query = query.where("actorMemberId", "=", input.member);
   if (input.refModule !== undefined) query = query.where("refModule", "=", input.refModule);

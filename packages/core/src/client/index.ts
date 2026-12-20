@@ -16,8 +16,18 @@ export { useApiKeys, useCreateApiKey, useRemoveApiKey } from "./use-api-keys";
 export { attachmentContentPath, useAttachments, useRemoveAttachment, useUploadAttachment, type AttachmentEntityRef } from "./use-attachments";
 export { useCostField, useCosts, useExpenseOffer, useInvalidateCosts, useLinkCosts, type CostFieldOptions, type CostFieldState, type CostSubject } from "./use-costs";
 export { isLinkableCost, type CostFieldOutput, type CostFieldProblem, type CostFieldValues } from "../lib/cost-field";
+export {
+  useContact,
+  useContacts,
+  useContactUsages,
+  useCreateContact,
+  useRemoveContact,
+  useUpdateContact,
+  type ContactFilters,
+} from "./use-contacts";
 export { useCreatePairing, useDevices, useRemoveDevice, useTestPush } from "./use-devices";
 export { useCalendar, type CalendarFilters } from "./use-calendar";
+export { useCreateDocument, useDocument, useDocuments, useRemoveDocument, useUpdateDocument, type DocumentFilters } from "./use-documents";
 export { useResolvedEntities } from "./use-entities";
 export {
   exportPollInterval,

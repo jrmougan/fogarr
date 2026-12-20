@@ -2,6 +2,20 @@ import { z } from "zod";
 import { base, householdParams, householdRoute } from "./base";
 import { pageOf } from "./pagination";
 import {
+  archiveEntrySchema,
+  contactCreateInputSchema,
+  contactListInputSchema,
+  contactRemoveOutputSchema,
+  contactSchema,
+  contactUpdateInputSchema,
+  contactUsagesSchema,
+  documentCreateInputSchema,
+  documentListInputSchema,
+  documentRemoveOutputSchema,
+  documentSchema,
+  documentUpdateInputSchema,
+} from "./directory";
+import {
   accountSecuritySchema,
   activityEntrySchema,
   apiKeyCreatedSchema,
@@ -132,6 +146,8 @@ const attachmentParams = householdParams.extend({ attachmentId: z.string().min(1
 const exportParams = householdParams.extend({ exportId: z.string().min(1).max(64) });
 const notificationParams = householdParams.extend({ notificationId: z.string().min(1).max(64) });
 const reminderParams = householdParams.extend({ reminderId: z.string().min(1).max(64) });
+const contactParams = householdParams.extend({ contactId: z.string().min(1).max(64) });
+const documentParams = householdParams.extend({ documentId: z.string().min(1).max(64) });
 
 
 export const coreContract = {
@@ -588,6 +604,70 @@ export const coreContract = {
       .input(householdParams.extend(costLinkInputSchema.shape))
       .output(costLinkOutputSchema),
   },
+  // Agenda de contactos del hogar (RF-NUC-165 y RF-NUC-166). Un contacto de otro hogar responde
+  // 404, igual que uno que no existe. Ningún dato personal va a la actividad ni a los registros.
+  contacts: {
+    list: base
+      .meta({ module: "core", permission: "core.contact.read", since: 32 })
+      .route({ method: "GET", path: householdRoute("/contacts"), summary: "Agenda de contactos del hogar, por nombre" })
+      .input(householdParams.extend(contactListInputSchema.shape))
+      .output(pageOf(contactSchema)),
+    get: base
+      .meta({ module: "core", permission: "core.contact.read", since: 32 })
+      .route({ method: "GET", path: householdRoute("/contacts/{contactId}"), summary: "Un contacto" })
+      .input(contactParams)
+      .output(contactSchema),
+    create: base
+      .meta({ module: "core", permission: "core.contact.create", since: 32 })
+      .route({ method: "POST", path: householdRoute("/contacts"), successStatus: 201, summary: "Añade un contacto a la agenda" })
+      .input(householdParams.extend(contactCreateInputSchema.shape))
+      .output(contactSchema),
+    update: base
+      .meta({ module: "core", permission: "core.contact.update", since: 32 })
+      .route({ method: "PATCH", path: householdRoute("/contacts/{contactId}"), summary: "Cambia los campos enviados de un contacto; también lo archiva o desarchiva" })
+      .input(contactParams.extend(contactUpdateInputSchema.shape))
+      .output(contactSchema),
+    remove: base
+      .meta({ module: "core", permission: "core.contact.delete", since: 32 })
+      .route({ method: "DELETE", path: householdRoute("/contacts/{contactId}"), summary: "Borra un contacto y deja vacías sus referencias" })
+      .input(contactParams)
+      .output(contactRemoveOutputSchema),
+    usages: base
+      .meta({ module: "core", permission: "core.contact.read", since: 32 })
+      .route({ method: "GET", path: householdRoute("/contacts/{contactId}/usages"), summary: "Dónde se usa un contacto" })
+      .input(contactParams)
+      .output(contactUsagesSchema),
+  },
+  // Archivador del hogar (RF-NUC-75, RF-NUC-76 y RF-NUC-167). La guarda exige `core.document.*`;
+  // el servicio exige además, para lo que tiene entidad de origen, el acceso a su módulo y el
+  // permiso de su tipo. Lo que el miembro no puede leer responde 404, igual que lo que no existe.
+  documents: {
+    list: base
+      .meta({ module: "core", permission: "core.document.read", since: 32 })
+      .route({ method: "GET", path: householdRoute("/documents"), summary: "Archivador: documentos y ficheros de las entidades de los módulos" })
+      .input(householdParams.extend(documentListInputSchema.shape))
+      .output(pageOf(archiveEntrySchema)),
+    get: base
+      .meta({ module: "core", permission: "core.document.read", since: 32 })
+      .route({ method: "GET", path: householdRoute("/documents/{documentId}"), summary: "Un documento con sus ficheros" })
+      .input(documentParams)
+      .output(documentSchema),
+    create: base
+      .meta({ module: "core", permission: "core.document.create", since: 32 })
+      .route({ method: "POST", path: householdRoute("/documents"), successStatus: 201, summary: "Crea un documento con ficheros ya subidos" })
+      .input(householdParams.extend(documentCreateInputSchema.shape))
+      .output(documentSchema),
+    update: base
+      .meta({ module: "core", permission: "core.document.update", since: 32 })
+      .route({ method: "PATCH", path: householdRoute("/documents/{documentId}"), summary: "Cambia un documento; también lo archiva o desarchiva" })
+      .input(documentParams.extend(documentUpdateInputSchema.shape))
+      .output(documentSchema),
+    remove: base
+      .meta({ module: "core", permission: "core.document.delete", since: 32 })
+      .route({ method: "DELETE", path: householdRoute("/documents/{documentId}"), summary: "Borra un documento, sus enlaces y su recordatorio" })
+      .input(documentParams)
+      .output(documentRemoveOutputSchema),
+  },
   // Bandeja de notificaciones (RF-NUC-90): SIEMPRE la del miembro que llama. La notificación
   // de otra persona responde 404, igual que una que no existe. No hay ruta para crearlas:
   // las crea `notify()` en el servidor.
@@ -668,7 +748,7 @@ export const coreContract = {
   // módulos activos y accesibles para el miembro. Sin tabla de eventos propia.
   calendar: {
     list: base
-      .meta({ module: "core", permission: "core.calendar.read", since: 32 })
+      .meta({ module: "core", permission: "core.calendar.read", since: 33 })
       .route({ method: "GET", path: householdRoute("/calendar"), summary: "Agenda del hogar: recordatorios pendientes y elementos de los módulos en un rango de días" })
       .input(householdParams.extend(calendarListInputSchema.shape))
       .output(calendarListOutputSchema),

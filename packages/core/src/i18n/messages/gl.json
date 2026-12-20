@@ -11,7 +11,9 @@
       "moreTitle": "Máis seccións",
       "close": "Pechar",
       "reminders": "Recordatorios",
-      "calendar": "Calendario"
+      "calendar": "Calendario",
+      "contacts": "Contactos",
+      "documents": "Documentos"
     },
     "server": {
       "title": "Servidor",

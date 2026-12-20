@@ -1,0 +1,20 @@
+// API pública de `@/core/document-access`: la regla ÚNICA de lectura de los documentos del
+// archivador y de lo que cuelga de una entidad de un módulo (RF-NUC-71, RF-NUC-75 d, RF-NUC-76 c,
+// RF-NUC-167 d). La configura `configureDocuments` de `@/core/documents`.
+export {
+  canReadDocument,
+  canReadModuleEntity,
+  configureDocumentAccess,
+  deletedReadableDocumentIds,
+  documentDeletionChanges,
+  documentKindPermission,
+  documentReadersFrom,
+  documentsOfActiveModules,
+  readableDocumentIds,
+  readableDocumentsAmong,
+  whereDocumentActivityVisible,
+  whereDocumentReadable,
+  type DocumentAccessConfig,
+  type DocumentFacts,
+  type DocumentReader,
+} from "./access";

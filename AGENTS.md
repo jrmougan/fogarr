@@ -309,7 +309,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   `defineMcpTool`); el núcleo añade `householdId` e `idempotencyKey`, valida (claves desconocidas,
   error), comprueba hogar, módulo (`MODULE_DISABLED`) y permiso, aplica la idempotencia con la ruta
   `mcp.<herramienta>` y añade `…Formatted` a cada `…Cents`. Las altas exigen `idempotencyKey`.
-  Existen 7 del núcleo (3 de ellas de recordatorios: `core/mcp/reminder-tools.ts`; y `core_list_calendar`, `core/mcp/calendar-tools.ts`), 15 de Gastos y 9 de Listas; las de los demás módulos nacen con ellos.
+  Existen 8 del núcleo (3 de ellas de recordatorios: `core/mcp/reminder-tools.ts`; `core_find_contact`, de `@/core/contacts`; y `core_list_calendar`, `core/mcp/calendar-tools.ts`), 15 de Gastos y 9 de Listas; las de los demás módulos nacen con ellos.
   `bootstrap().mcpToolNames` las enumera y cada `mcp*.int.test.ts` falla si queda alguna sin
   ejecutar. Faltan: la de búsqueda (sin servicio), recursos y
   plantillas (RF-NUC-146) y OAuth (RF-NUC-150). Importes en céntimos, no en euros; sus
@@ -419,7 +419,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   web; la aplicación sube por la cola (apartado «Aplicación») (de los eventos solo existe `core.attachment.deleted`). La subida NO va en flujo al disco: el cuerpo
   entero (acotado por `bodyLimit`, `FOGARR_MAX_UPLOAD_MB` + 1 MiB) pasa por memoria.
   Su `Idempotency-Key` la atiende la cadena de guardas (apartado «Idempotencia»).
-- **Agenda** (`@/core/calendar`, API revisión 32; web: `/h/{id}/calendar`;
+- **Agenda** (`@/core/calendar`, API revisión 33; web: `/h/{id}/calendar`;
   `docs/cambios/2026-12-20-agenda-del-hogar.md`): vista agregada SIN tabla de eventos: recordatorios
   pendientes (`core/reminders/calendar.ts`, ÚNICO punto donde se filtrará `showInCalendar` cuando
   exista) más los `providers.calendar` de los módulos activos y accesibles, en paralelo con 2 s de
@@ -602,9 +602,23 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   cualquier módulo nuevo, y las tiendas (5), después de los módulos. killbill no se apaga en
   ninguna fase: es un hito propio, sin fecha, con condiciones mínimas (réplica de Listas,
   exportación por hogar y pruebas con Maestro, entre otras) y el visto bueno del mantenedor.
+- **Agenda de contactos y archivador** (`@/core/contacts`, `@/core/documents`, API revisión 32;
+  `docs/cambios/2026-12-20-contactos-y-archivador.md`; migración `core/0016_contacts_documents`):
+  en el servidor y la web (`/h/{id}/contacts`, `/contacts/{id}`, `/documents?open=<id>`, en «Más»;
+  `<ContactPicker>`, `<DocumentList>`, `<AttachmentGallery entity attachmentRole>`). Un módulo enlaza un
+  contacto con `<papel>ContactId` (FK compuesta `ON DELETE SET NULL`), lo valida con `assertContact`
+  y declara `providers.contactUsage`; declara sus tipos de documento en `descriptor.documentKinds`
+  y `EntityDef.readPermission`, y archiva o borra los documentos de su entidad con
+  `archiveDocumentsFor`/`restoreDocumentsFor`/`removeDocumentsFor` en su transacción. Quién lee un
+  documento lo decide SOLO `@/core/document-access` (`core.document.read` + acceso al módulo +
+  `readPermission` de la entidad + `permission` del tipo); lo aplican adjuntos, recordatorios
+  (`core.document.expiry`, 30 y 7 días antes), bandeja y actividad. Ni la actividad ni los eventos
+  llevan nombres, teléfonos ni títulos. NINGÚN módulo lo usa aún: las pruebas usan
+  `@/core/testing/contact-usage` y `@/core/testing/documentable`. Faltan: la aplicación (pantallas,
+  componentes y PDF, RF-NUC-173), la búsqueda global y que los módulos los usen. Sus decisiones
+  conservadoras están por confirmar en la propuesta.
 - **Servicios del núcleo decididos el 2026-12-20 y SIN implementar** (solo especificación, fase
-  6a): agenda de contactos (RF-NUC-165 y 166), archivador de documentos (RF-NUC-75, 76 y 167),
-  turnos y rutinas (RF-NUC-168 y 169) y propuestas a listas por el puerto `listTarget`
+  6a): turnos y rutinas (RF-NUC-168 y 169) y propuestas a listas por el puerto `listTarget`
   (RF-NUC-170 y 171). Un módulo no crea sus propios contactos, documentos ni turnos:
   `pets_contact`, `pets_document`, `vehicles_document` y `maintenance_provider` desaparecen de
   la especificación (ninguna migración las creó: `0001_init.sql` solo las nombra en un

@@ -27,13 +27,14 @@ import {
 import { createId } from "@fogarr/core/lib/ids";
 import { cleanText, truncate } from "@fogarr/core/lib/text";
 import { instantFromDb, type TenantDb } from "@/core/db";
+import { readableDocumentsAmong } from "@/core/document-access";
 import { emit } from "@/core/events";
 import { logger, type HouseholdContext } from "@/core/kernel";
 import { requirePermission } from "@/core/permissions";
 import { ATTACHMENT_GUEST_UPLOAD_RULE, ATTACHMENT_UPLOAD_RULE, consumeRateLimit } from "@/core/rate-limit";
 import { attachmentsConfig } from "./config";
 import { detectAcceptedType } from "./detect";
-import { assertAttachable, canSeeEntitiesOf } from "./entities";
+import { assertAttachable, canSeeEntity, isDocumentRef } from "./entities";
 import { ImageRejectedError, normalizeImage } from "./normalize";
 import { storageKeyFor, thumbKeyOf, type StorageDriver } from "./storage";
 
@@ -233,14 +234,24 @@ async function findRow(ctx: HouseholdContext, attachmentId: string): Promise<Att
 /**
  * ¿Puede este miembro VER el adjunto? (RF-NUC-71)
  *
- *  - Con enlaces: si tiene acceso a alguna de las entidades a las que está enlazado (las del
- *    núcleo, siempre; las de un módulo, con el módulo activo y accesible para él).
+ *  - Con enlaces: si ve alguna de las entidades a las que está enlazado (las del núcleo,
+ *    siempre, salvo un documento del archivador, que exige poder leerlo; las de un módulo, con
+ *    el módulo activo y accesible y el `readPermission` de la entidad si lo declara).
  *  - Sin enlaces (recién subido, o ya desenlazado): solo quien lo subió y `ADMIN` o superior.
  */
 async function canSee(ctx: HouseholdContext, row: AttachmentRow): Promise<boolean> {
-  const links = await ctx.db.selectFrom("core_attachment_link").select("refModule").where("attachmentId", "=", row.id).execute();
+  const links = await ctx.db.selectFrom("core_attachment_link").select(["refModule", "refType", "refId"]).where("attachmentId", "=", row.id).execute();
   if (links.length === 0) return row.uploadedByMemberId === ctx.member.id || roleAtLeast(ctx.member.role, "ADMIN");
-  return links.some((link) => canSeeEntitiesOf(ctx, link.refModule));
+  if (links.some((item) => !isDocumentRef(item.refModule, item.refType) && canSeeEntity(ctx, item.refModule, item.refType))) return true;
+  const documentIds = links.filter((item) => isDocumentRef(item.refModule, item.refType)).map((item) => item.refId);
+  return (await readableDocumentsAmong(ctx.db, ctx, documentIds)).size > 0;
+}
+
+/** De estas entidades, las que el miembro ve (y de las que, por tanto, ve los adjuntos). */
+async function visibleRefs(ctx: HouseholdContext, refs: readonly EntityRef[]): Promise<EntityRef[]> {
+  const documentIds = refs.filter((ref) => isDocumentRef(ref.moduleId, ref.entityType)).map((ref) => ref.entityId);
+  const readable = await readableDocumentsAmong(ctx.db, ctx, documentIds);
+  return refs.filter((ref) => (isDocumentRef(ref.moduleId, ref.entityType) ? readable.has(ref.entityId) : canSeeEntity(ctx, ref.moduleId, ref.entityType)));
 }
 
 /** El adjunto, si existe en ESTE hogar y el miembro puede verlo; si no, 404 en los dos casos. */
@@ -305,7 +316,7 @@ export async function unlink(ctx: HouseholdContext, attachmentId: string, ref: E
 /** Adjuntos enlazados a varias entidades, por `entityRefKey(ref)`. Las que el miembro no puede ver salen vacías. */
 export async function listForMany(ctx: HouseholdContext, refs: readonly EntityRef[], role?: string): Promise<Map<string, Attachment[]>> {
   const result = new Map<string, Attachment[]>(refs.map((ref) => [entityRefKey(ref), []]));
-  const visible = refs.filter((ref) => canSeeEntitiesOf(ctx, ref.moduleId));
+  const visible = await visibleRefs(ctx, refs);
   if (visible.length === 0) return result;
   const linkRole = role === undefined ? null : assertRole(role);
   let query = ctx.db
@@ -333,11 +344,12 @@ export async function listForMany(ctx: HouseholdContext, refs: readonly EntityRe
 }
 
 /**
- * Adjuntos enlazados a una entidad, en su orden (RF-NUC-72). Si es de un módulo inactivo o
- * al que el miembro no tiene acceso, responde 404 (RF-NUC-36).
+ * Adjuntos enlazados a una entidad, en su orden (RF-NUC-72). Si es de un módulo inactivo, al
+ * que el miembro no tiene acceso o cuyo `readPermission` no tiene, o un documento que no puede
+ * leer, responde 404 (RF-NUC-36, RF-NUC-76).
  */
 export async function listFor(ctx: HouseholdContext, ref: EntityRef, role?: string): Promise<Attachment[]> {
-  if (!canSeeEntitiesOf(ctx, ref.moduleId)) throw new NotFoundError("No encontrado");
+  if ((await visibleRefs(ctx, [ref])).length === 0) throw new NotFoundError("No encontrado");
   return (await listForMany(ctx, [ref], role)).get(entityRefKey(ref)) ?? [];
 }
 

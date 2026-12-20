@@ -57,6 +57,8 @@ export const TABLE_SCOPES = {
   core_activity: "tenant",
   core_event_outbox: "tenant",
   core_cost: "tenant",
+  core_contact: "tenant",
+  core_document: "tenant",
   core_sync_change: "tenant",
   core_idempotency_key: "tenant",
   // Módulos

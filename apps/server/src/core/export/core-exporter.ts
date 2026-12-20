@@ -5,9 +5,9 @@ import { attachmentsForExport, type AttachmentReference } from "@/core/attachmen
 import type { JsonDocument } from "./json";
 import { exportTable, readTable, type TableExport } from "./tables";
 
-// `core.json` (RF-NUC-134): hogar, miembros, módulos, recordatorios, costes, actividad y la
-// ficha de los adjuntos. Se escribe DESPUÉS de los módulos, porque lo que cuelga de una entidad
-// solo sale si el módulo que la posee la ha exportado.
+// `core.json` (RF-NUC-134): hogar, miembros, módulos, contactos, documentos, recordatorios,
+// costes, actividad y la ficha de los adjuntos. Se escribe DESPUÉS de los módulos, porque lo
+// que cuelga de una entidad solo sale si el módulo que la posee la ha exportado.
 
 export const CORE_FORMAT_VERSION = 1;
 
@@ -56,6 +56,26 @@ const costs = exportTable({
   ],
 });
 
+const contacts = exportTable({
+  table: "core_contact",
+  as: "contacts",
+  columns: [
+    "id", "name", "kinds", "contactName", "phone", "phoneAlt", "emergencyPhone", "email", "website", "address", "taxId", "openingHours", "notes", "rating",
+    "isFavorite", "archivedAt", "createdByMemberId", "createdAt", "updatedAt",
+  ],
+  omit: { searchText: "columna derivada para buscar" },
+});
+
+const documents = exportTable({
+  table: "core_document",
+  as: "documents",
+  columns: [
+    "id", "title", "kind", "subjectModule", "subjectType", "subjectId", "documentNumber", "issuerName", "issuerContactId", "issuedOn", "expiresOn", "notes",
+    "archivedAt", "archivedWithSubject", "createdByMemberId", "createdAt", "updatedAt",
+  ],
+  omit: { searchText: "columna derivada para buscar" },
+});
+
 const activity = exportTable({
   table: "core_activity",
   as: "activity",
@@ -74,7 +94,7 @@ export const CORE_OMITTED_TABLES: Readonly<Partial<Record<WritableTable, string>
 };
 
 export const CORE_EXPORTED_TABLES: readonly WritableTable[] = [
-  ...[members, modules, moduleAccess, reminders, reminderAssignees, costs, activity].map((definition) => definition.table),
+  ...[members, modules, moduleAccess, contacts, documents, reminders, reminderAssignees, costs, activity].map((definition) => definition.table),
   "core_attachment",
   "core_attachment_link",
 ];
@@ -121,9 +141,27 @@ export async function writeCore(scope: HouseholdExportScope, document: JsonDocum
   await document.collection(modules.as, readTable(modules, scope));
   await document.collection(moduleAccess.as, readTable(moduleAccess, scope));
 
+  // La agenda es del hogar: sale entera. Un documento con entidad de origen, solo si esa entidad
+  // se ha exportado (como lo demás que cuelga de una); los generales, siempre. Lo que cuelga de
+  // un documento (sus ficheros y su recordatorio) sale con él.
+  await document.collection(contacts.as, readTable(contacts, scope));
+  const documentIds = new Set<string>();
+  const unexportedDocumentIds = new Set<string>();
+  await document.collection(
+    documents.as,
+    filter(readTable(documents, scope), (row) => {
+      if (row["subjectModule"] !== null && !entities.isExported(text(row["subjectModule"]), text(row["subjectType"]), text(row["subjectId"]))) {
+        unexportedDocumentIds.add(text(row["id"]));
+        return false;
+      }
+      documentIds.add(text(row["id"]));
+      return true;
+    }),
+  );
+
   const visible: IsExported = (moduleId, entityType, entityId) =>
     moduleId === "core"
-      ? (entityType === "member" && memberIds.has(entityId)) || (entityType === "household" && entityId === scope.householdId)
+      ? (entityType === "member" && memberIds.has(entityId)) || (entityType === "household" && entityId === scope.householdId) || (entityType === "document" && documentIds.has(entityId))
       : entities.isExported(moduleId, entityType, entityId);
 
   const reminderIds = new Set<string>();
@@ -157,6 +195,8 @@ export async function writeCore(scope: HouseholdExportScope, document: JsonDocum
     filter(readTable(visibleActivity, scope), (row) => {
       const refModule = text(row["refModule"]);
       const owner = text(row["event"]).split(".", 1)[0] ?? "";
+      // Lo anotado de un documento que no sale (su entidad no se ha exportado), tampoco.
+      if (refModule === "core" && row["refType"] === "document" && unexportedDocumentIds.has(text(row["refId"]))) return false;
       return !entities.skipped.has(owner) && !entities.skipped.has(refModule);
     }),
   );

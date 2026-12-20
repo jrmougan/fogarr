@@ -26,7 +26,7 @@ terceros». Se retiró del PR antes de fusionarlo.
 
 ## Alcance
 
-- **Contrato** (revisión 32): `calendar.list`.
+- **Contrato** (revisión 33): `calendar.list`.
 - **Puerto**: `CalendarProvider.list(ctx, range, { signal })`; `CalendarItem` admite título o
   clave i18n e importe aparte del título. El núcleo valida y descarta lo mal formado.
 - **Esquema**: migración `core/0018_drop_calendar_feed`, que borra `core_calendar_feed` (y su
@@ -58,7 +58,7 @@ terceros». Se retiró del PR antes de fusionarlo.
 
 ## Tareas
 
-- [x] Contrato, revisión 32, `openapi.json` y `CHANGES.md`.
+- [x] Contrato, revisión 33, `openapi.json` y `CHANGES.md`.
 - [x] Puerto `CalendarProvider` y proveedor de prueba.
 - [x] Migración `core/0018_drop_calendar_feed`.
 - [x] Agenda agregada y herramienta MCP `core_list_calendar`.

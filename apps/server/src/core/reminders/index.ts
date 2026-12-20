@@ -5,6 +5,8 @@
 // `snooze` (o `upsertFrom`, `syncFrom` y `cancelForFrom` en un trabajo o un suscriptor).
 export { listCalendarReminders, type CalendarReminderQuery } from "./calendar";
 export { configureReminders, ReminderError, type RemindersConfig } from "./config";
+// Caducidad de los documentos del archivador (RF-NUC-75): solo para `@/core/documents`.
+export { cancelDocumentExpiry, upsertDocumentExpiry } from "./documents";
 export { cancelFor, cancelForFrom, listFor, syncFor, syncFrom, upsert, upsertFrom, type PortOptions, type ReminderInput } from "./port";
 export {
   complete,

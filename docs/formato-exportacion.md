@@ -5,7 +5,7 @@ versionado: hoy, versión 1. Nada lo importa todavía (RF-NUC-136).
 
 ```
 manifest.json          qué lleva el ZIP (se escribe el último)
-core.json              hogar, miembros, módulos, recordatorios, costes, actividad y adjuntos
+core.json              hogar, miembros, módulos, contactos, documentos, recordatorios, costes, actividad y adjuntos
 <moduleId>.json        uno por módulo, también los desactivados
 attachments/<id>.<ext> los ficheros, tal como los guarda fogarr (.webp o .pdf)
 ```
@@ -35,11 +35,16 @@ attachments/<id>.<ext> los ficheros, tal como los guarda fogarr (.webp o .pdf)
 ## `core.json`
 
 `household` (objeto) y las colecciones `members`, `modules` (con sus ajustes), `memberModuleAccess`,
-`reminders`, `reminderAssignees`, `costs`, `activity` y `attachments`. Cada adjunto lleva su `path`
+`contacts`, `documents`, `reminders`, `reminderAssignees`, `costs`, `activity` y `attachments`. Cada adjunto lleva su `path`
 en el ZIP y en `references` las entidades a las que está enlazado.
 
 - **Recordatorios:** cada ocurrencia es una fila; las de una misma serie comparten `seriesId` y
   `anchorDate`. Uno creado por un módulo no lleva `title`, sino `titleKey` y `titleParams`.
+- **Contactos:** todos los de la agenda, archivados incluidos (`archivedAt`). Un módulo los
+  enlaza por su `id` en sus propias columnas `<papel>ContactId`.
+- **Documentos:** los generales del hogar y los de entidades que el módulo ha exportado; su
+  recordatorio de caducidad (`kind` `core.document.expiry`) y sus ficheros (adjuntos con rol
+  `document` enlazados a `core`/`document`) salen con ellos. `issuerContactId` apunta a `contacts`.
 - **Costes:** `source…` es la entidad que lo originó y `subject…`, a la que se imputa. Con `status`
   `LINKED`, `providerRefId` es el `id` de su gasto en `expenses.json`, que lleva el mismo origen en
   `originModule`, `originType` y `originId`.

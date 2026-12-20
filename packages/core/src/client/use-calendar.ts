@@ -6,7 +6,7 @@ import { useCoreApi } from "./use-api-slice";
 export type CalendarFilters = CalendarListInput;
 
 /**
- * Agenda del hogar (`contract.core.calendar.list`, revisión 32): recordatorios pendientes y
+ * Agenda del hogar (`contract.core.calendar.list`, revisión 33): recordatorios pendientes y
  * elementos de los módulos, ya fusionados y ordenados, más `errors` por módulo que falló
  * (RF-NUC-104). Al cambiar de mes o de filtro se conserva lo anterior mientras llega lo nuevo.
  */

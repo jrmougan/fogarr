@@ -30,6 +30,16 @@ export const CORE_PERMISSIONS: PermissionDef[] = [
   { key: "core.calendar.read", labelKey: "core.perm.calendarRead", minRole: "LIMITED" },
   // «Ver y marcar mis notificaciones»: la bandeja es propia; marcar como leída va con la
   // misma clave (acaba en `read`, así que vale también con el hogar archivado).
+  // Agenda de contactos (RF-NUC-165) y archivador (RF-NUC-76). Borrar: por debajo de ADMIN,
+  // solo lo creado por uno mismo.
+  { key: "core.contact.read", labelKey: "core.perm.contactRead", minRole: "LIMITED" },
+  { key: "core.contact.create", labelKey: "core.perm.contactCreate", minRole: "MEMBER" },
+  { key: "core.contact.update", labelKey: "core.perm.contactUpdate", minRole: "MEMBER" },
+  { key: "core.contact.delete", labelKey: "core.perm.contactDelete", minRole: "MEMBER", ownOnly: true },
+  { key: "core.document.read", labelKey: "core.perm.documentRead", minRole: "LIMITED" },
+  { key: "core.document.create", labelKey: "core.perm.documentCreate", minRole: "MEMBER" },
+  { key: "core.document.update", labelKey: "core.perm.documentUpdate", minRole: "MEMBER" },
+  { key: "core.document.delete", labelKey: "core.perm.documentDelete", minRole: "MEMBER", ownOnly: true },
   { key: "core.notification.read", labelKey: "core.perm.notificationRead", minRole: "GUEST" },
 ];
 

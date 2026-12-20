@@ -12,6 +12,15 @@ sección **Migración**.
 
 ### Añadido
 
+- Agenda de contactos del hogar («Más» → «Contactos»): el veterinario, el taller o el fontanero,
+  con sus teléfonos, correo, web y horario, para todo el hogar; se buscan sin preocuparse de
+  tildes, se filtran por tipo y se archivan. La ficha dice dónde se usa cada contacto, y borrarlo
+  deja vacías esas referencias sin romper nada. Los asistentes de IA pueden buscarlos
+  (`core_find_contact`). Requiere la API revisión 32.
+- Archivador de documentos del hogar («Más» → «Documentos»): contratos, pólizas, escrituras o
+  el DNI, con sus ficheros (fotos o PDF), número, emisor y fechas; con fecha de caducidad avisa
+  30 y 7 días antes, solo a quien puede ver el documento. Reúne también las facturas y documentos
+  de las fichas de los módulos. Requiere la API revisión 32.
 - El servidor ya sabe decir qué ha cambiado en las listas de un hogar desde la última vez
   (`GET …/sync`), para que la aplicación guarde una copia completa y las abra todas sin conexión.
   Quien deja de ver una lista la pierde también en su copia, y de una lista privada ajena no llega

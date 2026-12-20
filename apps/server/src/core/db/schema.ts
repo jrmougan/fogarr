@@ -165,6 +165,30 @@ export interface CoreAttachmentLink {
   role: Generated<string>;
 }
 
+export interface CoreContact {
+  address: string | null;
+  archivedAt: Timestamp | null;
+  contactName: string | null;
+  createdAt: Generated<Timestamp>;
+  createdByMemberId: string | null;
+  email: string | null;
+  emergencyPhone: string | null;
+  householdId: string;
+  id: string;
+  isFavorite: Generated<boolean>;
+  kinds: string[];
+  name: string;
+  notes: string | null;
+  openingHours: string | null;
+  phone: string | null;
+  phoneAlt: string | null;
+  rating: number | null;
+  searchText: string;
+  taxId: string | null;
+  updatedAt: Generated<Timestamp>;
+  website: string | null;
+}
+
 export interface CoreCost {
   amountCents: number;
   categoryHint: string | null;
@@ -230,6 +254,28 @@ export interface CoreDeviceRefreshHistory {
   deviceId: string;
   retiredAt: Generated<Timestamp>;
   tokenHash: string;
+}
+
+export interface CoreDocument {
+  archivedAt: Timestamp | null;
+  archivedWithSubject: Generated<boolean>;
+  createdAt: Generated<Timestamp>;
+  createdByMemberId: string | null;
+  documentNumber: string | null;
+  expiresOn: string | null;
+  householdId: string;
+  id: string;
+  issuedOn: string | null;
+  issuerContactId: string | null;
+  issuerName: string | null;
+  kind: string;
+  notes: string | null;
+  searchText: string;
+  subjectId: string | null;
+  subjectModule: string | null;
+  subjectType: string | null;
+  title: string;
+  updatedAt: Generated<Timestamp>;
 }
 
 export interface CoreEventOutbox {
@@ -900,10 +946,12 @@ export interface DB {
   core_api_key: CoreApiKey;
   core_attachment: CoreAttachment;
   core_attachment_link: CoreAttachmentLink;
+  core_contact: CoreContact;
   core_cost: CoreCost;
   core_device: CoreDevice;
   core_device_pairing: CoreDevicePairing;
   core_device_refresh_history: CoreDeviceRefreshHistory;
+  core_document: CoreDocument;
   core_event_outbox: CoreEventOutbox;
   core_household: CoreHousehold;
   core_household_export: CoreHouseholdExport;
