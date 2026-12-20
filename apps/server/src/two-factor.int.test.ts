@@ -1,9 +1,12 @@
 import { createHmac } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createId } from "@fogarr/core/lib/ids";
-import { hashPassword } from "@/core/auth";
+import { hashPassword, settleTwoFactorFailures, TWO_FACTOR_FAILURE_ALERT, TWO_FACTOR_FAILURE_RETENTION_MS } from "@/core/auth";
+import { reportTwoFactorFailure } from "@/core/auth/two-factor/failure-alert";
 import { loadEnv } from "@/core/config";
 import { logger } from "@/core/kernel";
+import { runCleanup } from "@/core/maintenance";
+import * as notifications from "@/core/notifications";
 import { integrationDatabaseAvailable, integrationDb, useFreshDatabase, type FreshDatabase } from "@/core/testing/integration";
 import { createPasswordReset, disableTwoFactorByEmail, TWO_FACTOR_PENDING_MS } from "@/core/users";
 import { registry } from "@/modules/registry";
@@ -88,6 +91,7 @@ describe.skipIf(!integrationDatabaseAvailable())("segundo factor (PostgreSQL)", 
     passwordHash = await hashPassword(PASSWORD);
   });
   afterAll(async () => {
+    await settleTwoFactorFailures();
     await deps?.jobs.stop();
     await database?.drop();
   });
@@ -132,7 +136,7 @@ describe.skipIf(!integrationDatabaseAvailable())("segundo factor (PostgreSQL)", 
   const challengeCount = async (userId: string) =>
     (await db().selectFrom("core_verification").select("id").where("value", "=", userId).where("identifier", "like", "2fa-%").execute()).length;
   const eventsOf = async (userId: string) =>
-    (await db().selectFrom("core_security_event").select(["kind", "detail"]).where("userId", "=", userId).where("kind", "like", "twoFactor.%").orderBy("createdAt").execute());
+    (await db().selectFrom("core_security_event").select(["kind", "detail"]).where("userId", "=", userId).where("kind", "like", "twoFactor.%").where("kind", "not in", ["twoFactor.codeFailed", "twoFactor.failuresAlerted"]).orderBy("createdAt").execute());
   const kindsOf = async (userId: string) => (await eventsOf(userId)).map((event) => event.kind);
   const expectCode = (reply: Reply, status: number, code: string) => {
     expect(reply.status, reply.text).toBe(status);
@@ -511,6 +515,207 @@ describe.skipIf(!integrationDatabaseAvailable())("segundo factor (PostgreSQL)", 
   });
 
   // ------------------------------------------------------------------ Contraseña y CLI
+
+  // ------------------------------------------------------------------ Aviso al titular
+
+  describe("aviso al titular por códigos fallidos", () => {
+    const DAY_MS = 24 * 60 * 60_000;
+    const { failures, windowDays, cooldownDays } = TWO_FACTOR_FAILURE_ALERT;
+    const daysAgo = (days: number) => new Date(Date.now() - days * DAY_MS);
+
+    async function addHousehold(user: User, type: "PERSONAL" | "HOME"): Promise<string> {
+      const id = createId();
+      await db().insertInto("core_household").values({ id, name: "Hogar", type, timezone: "Europe/Madrid", createdByUserId: user.id }).execute();
+      await db().insertInto("core_member").values({ id: createId(), householdId: id, userId: user.id, displayName: "Ana", role: "OWNER" }).execute();
+      return id;
+    }
+    async function createOwner(): Promise<Protected & { personal: string }> {
+      const user = await createProtected();
+      return { ...user, personal: await addHousehold(user, "PERSONAL") };
+    }
+    /** Fallos anotados en otro momento, como los deja el servidor. */
+    const pastFailures = (userId: string, count: number, at: (index: number) => Date) =>
+      db()
+        .insertInto("core_security_event")
+        .values(Array.from({ length: count }, (_, index) => ({ id: createId(), userId, kind: "twoFactor.codeFailed", createdAt: at(index) })))
+        .execute();
+    const recorded = async (userId: string, kind = "twoFactor.codeFailed") => {
+      await settleTwoFactorFailures();
+      return db().selectFrom("core_security_event").selectAll().where("userId", "=", userId).where("kind", "=", kind).orderBy("createdAt").execute();
+    };
+    const noticesOf = async (userId: string) => {
+      await settleTwoFactorFailures();
+      return db()
+        .selectFrom("core_notification as n")
+        .innerJoin("core_member as m", "m.id", "n.recipientMemberId")
+        .selectAll("n")
+        .where("m.userId", "=", userId)
+        .where("n.type", "=", "core.account.twoFactorFailures")
+        .execute();
+    };
+    const fail = async (user: Protected) => verifyTotp(await challengeFor(user), wrongCode(user.secret));
+
+    it("RF-NUC-15 (aviso): un fallo por debajo del umbral no avisa, y el que llega a él deja UN aviso en el hogar personal que lleva a Seguridad, sin IP ni códigos", async () => {
+      const ana = await createOwner();
+      const home = await addHousehold(ana, "HOME");
+      await pastFailures(ana.id, failures - 2, () => daysAgo(1));
+      const before = await fail(ana);
+      expect(before.status).toBe(401);
+      expect(await recorded(ana.id)).toHaveLength(failures - 1);
+      expect(await noticesOf(ana.id)).toHaveLength(0);
+
+      const ip = freshIp();
+      const code = wrongCode(ana.secret);
+      const at = await verifyTotp(await challengeFor(ana), code, { ip });
+      const [notice, ...rest] = await noticesOf(ana.id);
+      expect(rest).toHaveLength(0);
+      expect(notice).toMatchObject({ householdId: ana.personal, readAt: null, params: { count: failures, days: windowDays } });
+      // Quien prueba no nota nada: la respuesta es la misma que sin aviso.
+      expect([at.status, at.text, at.setCookies]).toEqual([before.status, before.text, before.setCookies]);
+      expect([...at.headers.keys()].sort()).toEqual([...before.headers.keys()].sort());
+
+      const inbox = await call("GET", `/api/v1/households/${ana.personal}/notifications`, undefined, ana);
+      expect(inbox.status, inbox.text).toBe(200);
+      const [item] = inbox.json?.["items"] as Record<string, unknown>[];
+      expect(item).toMatchObject({ title: "Códigos de verificación incorrectos", path: "/account/security" });
+      expect(item?.["body"]).toContain(`al menos ${failures} códigos`);
+      expect(item?.["body"]).toContain("contraseña");
+      for (const secret of [ip, code, ana.secret, ana.email]) expect(inbox.text).not.toContain(secret);
+      const history = JSON.stringify([await recorded(ana.id), await recorded(ana.id, "twoFactor.failuresAlerted"), notice]);
+      for (const secret of [ip, `"${code}"`, ana.secret]) expect(history).not.toContain(secret);
+      expect((await call("GET", `/api/v1/households/${home}/notifications`, undefined, ana)).json).toMatchObject({ items: [] });
+    });
+
+    it("RF-NUC-15 (aviso, goteo lento): un intento cada tres días, sin bloquear nunca y con inicios de sesión correctos por medio, acaba avisando", async () => {
+      const ana = await createOwner();
+      await pastFailures(ana.id, failures - 1, (index) => daysAgo(index * 3 + 2));
+      expect((await verifyTotp(await challengeFor(ana), codeFor(ana.secret, 1))).status).toBe(200);
+      expect(await noticesOf(ana.id)).toHaveLength(0);
+      const reply = await verifyRecovery(await challengeFor(ana), "AAAA-AAAA-AAAA-AAAA");
+      expect(reply.status).toBe(401);
+      expect(await noticesOf(ana.id)).toHaveLength(1);
+      expect((await recorded(ana.id)).at(-1)?.detail).toEqual({ method: "recoveryCode" });
+      expect((await factorOf(ana.id))?.lockedUntil).toBeNull();
+    });
+
+    it("RF-NUC-15 (aviso, despiste): los fallos de hace más de un mes no cuentan", async () => {
+      const ana = await createOwner();
+      await pastFailures(ana.id, 50, () => daysAgo(windowDays + 1));
+      await fail(ana);
+      expect(await noticesOf(ana.id)).toHaveLength(0);
+    });
+
+    it("RF-NUC-15 (aviso, cadencia): como mucho uno por periodo; después hacen falta otros tantos fallos nuevos", async () => {
+      const ana = await createOwner();
+      await pastFailures(ana.id, failures - 1, () => daysAgo(0.5));
+      await fail(ana);
+      expect(await noticesOf(ana.id)).toHaveLength(1);
+      /** Como si hubieran pasado los días: retrasa todo lo anotado, fallos y aviso. */
+      const passDays = async (days: number) => {
+        for (const event of [...(await recorded(ana.id)), ...(await recorded(ana.id, "twoFactor.failuresAlerted"))]) {
+          await db().updateTable("core_security_event").set({ createdAt: new Date(event.createdAt.getTime() - days * DAY_MS) }).where("id", "=", event.id).execute();
+        }
+      };
+
+      // Dentro del periodo no se repite (la prueba en paralelo pasa varias veces del umbral).
+      await passDays(cooldownDays - 1);
+      await pastFailures(ana.id, failures - 3, () => daysAgo(0.5));
+      await fail(ana);
+      expect(await noticesOf(ana.id)).toHaveLength(1);
+      // Pasado el periodo: 9 nuevos no bastan (los 10 ya avisados no suman); el décimo, sí.
+      await passDays(2);
+      await fail(ana);
+      expect(await recorded(ana.id)).toHaveLength(2 * failures - 1);
+      expect(await noticesOf(ana.id)).toHaveLength(1);
+      await fail(ana);
+      expect(await noticesOf(ana.id)).toHaveLength(2);
+    });
+
+    it("RF-NUC-15 (aviso, cadencia): pasado el periodo, los fallos que ya se avisaron no vuelven a sumar", async () => {
+      const ana = await createOwner();
+      await pastFailures(ana.id, failures, () => daysAgo(cooldownDays + 2));
+      await db().insertInto("core_security_event").values({ id: createId(), userId: ana.id, kind: "twoFactor.failuresAlerted", createdAt: daysAgo(cooldownDays + 1) }).execute();
+      await fail(ana);
+      expect(await noticesOf(ana.id)).toHaveLength(0);
+    });
+
+    it("RF-NUC-15 (aviso, en paralelo): 15 fallos simultáneos por encima del umbral dejan un solo aviso, y un 429 no se anota", async () => {
+      const ana = await createOwner();
+      await pastFailures(ana.id, failures - 1, () => daysAgo(1));
+      const challenges = await Promise.all(Array.from({ length: 25 }, () => challengeFor(ana)));
+      const replies = await Promise.all(challenges.map((cookie) => verifyTotp(cookie, wrongCode(ana.secret))));
+      const evaluated = replies.filter((reply) => reply.status === 401).length;
+      expect(evaluated).toBeGreaterThan(1);
+      expect(evaluated).toBeLessThanOrEqual(15);
+      expect(await recorded(ana.id)).toHaveLength(failures - 1 + evaluated);
+      expect(await noticesOf(ana.id)).toHaveLength(1);
+      expect(await recorded(ana.id, "twoFactor.failuresAlerted")).toHaveLength(1);
+    });
+
+    it("RF-NUC-15 (aviso, en paralelo): más avisos a la vez que conexiones tiene el pool no bloquean el servidor", async () => {
+      const ana = await createOwner();
+      await pastFailures(ana.id, failures - 1, () => daysAgo(1));
+      for (let index = 0; index < 40; index += 1) reportTwoFactorFailure(ana.id, "totp");
+      expect((await call("GET", "/api/v1/me", undefined, ana)).status).toBe(200);
+      expect(await recorded(ana.id)).toHaveLength(failures - 1 + 40);
+      expect(await noticesOf(ana.id)).toHaveLength(1);
+    });
+
+    it("RF-NUC-15 (aviso): acertar, no tener reto o fallar en OTRA cuenta no suma", async () => {
+      const [ana, berta] = [await createOwner(), await createOwner()];
+      await pastFailures(ana.id, failures - 1, () => daysAgo(1));
+      await fail(berta);
+      expect((await verifyTotp("", wrongCode(ana.secret))).status).toBe(401);
+      expect((await verifyTotp(await challengeFor(ana), codeFor(ana.secret, 1))).status).toBe(200);
+      expect(await recorded(ana.id)).toHaveLength(failures - 1);
+      expect(await recorded(berta.id)).toHaveLength(1);
+      expect(await noticesOf(ana.id)).toHaveLength(0);
+      expect(await noticesOf(berta.id)).toHaveLength(0);
+    });
+
+    it("RF-NUC-15 (aviso, sin hogar personal): se anota en el historial y no falla ni avisa en un hogar compartido", async () => {
+      const ana = await createProtected();
+      await addHousehold(ana, "HOME");
+      await pastFailures(ana.id, failures - 1, () => daysAgo(1));
+      expect((await fail(ana)).status).toBe(401);
+      expect(await noticesOf(ana.id)).toHaveLength(0);
+      expect((await recorded(ana.id, "twoFactor.failuresAlerted")).map((event) => event.detail)).toEqual([{ notified: false }]);
+      expect((await verifyTotp(await challengeFor(ana), codeFor(ana.secret, 1))).status).toBe(200);
+    });
+
+    it("RF-NUC-15 (aviso que falla): el código malo se rechaza igual, el bueno entra, y el aviso sale con el fallo siguiente", async () => {
+      const ana = await createOwner();
+      await pastFailures(ana.id, failures - 1, () => daysAgo(1));
+      const error = vi.spyOn(logger, "error").mockImplementation(() => undefined);
+      const notifyFrom = vi.spyOn(notifications, "notifyFrom").mockRejectedValue(new Error("sin bandeja"));
+      try {
+        const reply = await fail(ana);
+        expectCode(reply, 401, "INVALID_CODE");
+        expect(hasSession(reply)).toBe(false);
+        await settleTwoFactorFailures();
+        expect(notifyFrom).toHaveBeenCalledTimes(1);
+        expect(error).toHaveBeenCalledTimes(1);
+        expect(hasSession(await verifyTotp(await challengeFor(ana), codeFor(ana.secret, 1)))).toBe(true);
+      } finally {
+        notifyFrom.mockRestore();
+        error.mockRestore();
+      }
+      expect(await recorded(ana.id, "twoFactor.failuresAlerted")).toHaveLength(0);
+      await fail(ana);
+      expect(await noticesOf(ana.id)).toHaveLength(1);
+    });
+
+    it("RF-NUC-15 (aviso, retención): la limpieza borra los fallos de más de 90 días y conserva el resto del historial", async () => {
+      const ana = await createProtected();
+      const old = new Date(Date.now() - TWO_FACTOR_FAILURE_RETENTION_MS - DAY_MS);
+      await pastFailures(ana.id, 2, () => old);
+      await pastFailures(ana.id, 1, () => daysAgo(89));
+      await db().updateTable("core_security_event").set({ createdAt: old }).where("userId", "=", ana.id).where("kind", "=", "twoFactor.enabled").execute();
+      expect((await runCleanup(new Date())).twoFactorFailures).toBe(2);
+      expect(await recorded(ana.id)).toHaveLength(1);
+      expect(await kindsOf(ana.id)).toEqual(["twoFactor.enabled"]);
+    });
+  });
 
   describe("contraseña y línea de órdenes", () => {
     it("RF-NUC-15 (cambio de contraseña): anula los inicios de sesión a medias y no quita el segundo factor", async () => {

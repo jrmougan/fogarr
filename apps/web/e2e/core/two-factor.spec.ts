@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { fillSignIn, ownPage, registerPerson } from "../support/person";
+import { runSql } from "../support/sql";
 import { createAuthenticator } from "../support/totp";
 
 // Segundo factor con una persona NUEVA (no toca a la administradora que usan en paralelo las
@@ -71,6 +72,33 @@ test("RF-NUC-15 (web: activar, segundo paso, recuperación, regenerar y desactiv
     await form.getByRole("button", { name: "Comprobar" }).click();
     await expect(own).toHaveURL(/\/account\/devices$/);
     await expect(own.getByTestId("account-devices")).toBeVisible();
+  });
+
+  await test.step("RF-NUC-15 (aviso): tras muchos códigos fallidos, la bandeja del hogar personal avisa y lleva a Seguridad", async () => {
+    // Los fallos anteriores se preparan en la base de datos: repetirlos aquí agotaría los límites.
+    runSql(
+      Array.from({ length: 9 }, (_, index) => ({
+        text: `INSERT INTO "core_security_event" ("id", "userId", "kind", "createdAt") SELECT $1, "id", 'twoFactor.codeFailed', now() - interval '1 day' FROM "core_user" WHERE "email" = $2`,
+        values: [`e2e-${unique}-${index}`, person.email],
+      })),
+    );
+    await signOut();
+    await fillSignIn(own, person.email, person.password);
+    const form = own.getByTestId("second-factor");
+    await form.getByLabel("Código").fill("no-val");
+    await form.getByRole("button", { name: "Comprobar" }).click();
+    await expect(own.getByTestId("second-factor-error")).toContainText("El código no es correcto");
+    await form.getByLabel("Código").fill(await authenticator.next());
+    await form.getByRole("button", { name: "Comprobar" }).click();
+    await expect(own.getByTestId("dashboard")).toBeVisible();
+
+    await own.getByTestId("nav-notifications").click();
+    const notice = own.locator('[data-type="core.account.twoFactorFailures"]');
+    await expect(notice).toHaveCount(1);
+    await expect(notice).toContainText("puede que alguien conozca tu contraseña");
+    await notice.getByRole("link", { name: "Códigos de verificación incorrectos" }).click();
+    await expect(own).toHaveURL(/\/account\/security$/);
+    await expect(own.getByTestId("two-factor-status")).toHaveText("Activada");
   });
 
   await test.step("RF-NUC-15 (códigos de recuperación): uno sirve para entrar, una sola vez", async () => {

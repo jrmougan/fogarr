@@ -43,6 +43,10 @@
         "title": "Non se puido preparar a túa exportación",
         "body": "Podes volver pedila desde os axustes do fogar"
       },
+      "twoFactorFailures": {
+        "title": "Códigos de verificación incorrectos",
+        "body": "Ao iniciar sesión na túa conta escribíronse polo menos {count} códigos incorrectos nos últimos {days} días. Se non fuches ti, pode que alguén coñeza o teu contrasinal: cámbiao en «Conta → Seguridade». Se entras cun provedor externo, revisa tamén esa conta."
+      },
       "push": {
         "coreTitle": "Fogar",
         "reminderTitle": "Recordatorio",

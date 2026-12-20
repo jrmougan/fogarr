@@ -218,6 +218,11 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   instancia de Better Auth, perezosa; una cuenta existente nunca se vincula sola y el alta
   automática exige además `FOGARR_REGISTRATION=open`. Con segundo factor activo se pide
   también tras el SSO. `fogarr user disable-2fa <correo>` es la salida de quien lo pierde.
+  Un código del segundo paso comprobado y rechazado deja una fila `twoFactor.codeFailed` en
+  `core_security_event`; con 10 en 30 días se avisa al titular en su hogar `PERSONAL`
+  (`core.account.twoFactorFailures`, como mucho cada 7 días; `two-factor/failure-alert.ts`,
+  `docs/cambios/2026-12-20-aviso-codigos-fallidos.md`), sin que la respuesta lo espere. Un aviso
+  `core.account.…` enlaza fuera del hogar (`/account/…`) y su push es siempre genérico.
   Cambiar `FOGARR_SECRET` invalida los segundos factores. Las pruebas usan un proveedor FALSO
   (`apps/web/e2e/support/fake-oidc-server.mjs`): NADIE ha probado uno real. Faltan: quitarlo
   desde `/admin/users`, aceptar una invitación creando la cuenta por SSO, cerrar la sesión del

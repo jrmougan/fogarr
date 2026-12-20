@@ -1,4 +1,5 @@
 import { cleanupApiKeys } from "@/core/api-keys";
+import { pruneTwoFactorFailures } from "@/core/auth";
 import { getRootDb } from "@/core/db/root";
 import { cleanupDevices } from "@/core/devices";
 import { defineJob } from "@/core/jobs";
@@ -32,6 +33,8 @@ export interface CleanupResult {
   /** Exportaciones de hogar caducadas (RF-NUC-134) y ficheros suyos sin dueño. */
   exports: number;
   exportFiles: number;
+  /** Códigos de segundo factor fallidos anotados hace más de 90 días (RF-NUC-15). */
+  twoFactorFailures: number;
 }
 
 /**
@@ -47,6 +50,8 @@ export interface CleanupResult {
  * (`pruneNotifications`; RF-NUC-90) y las claves de API revocadas o caducadas hace más de 30
  * días (`cleanupApiKeys`), y caduca las exportaciones de más de 7 días, con su fichero
  * (`cleanupExports`; RF-NUC-134).
+ * Del historial de seguridad solo borra los códigos de segundo factor fallidos de más de 90
+ * días (`pruneTwoFactorFailures`; RF-NUC-15).
  */
 export async function runCleanup(now: Date): Promise<CleanupResult> {
   const root = getRootDb();
@@ -69,7 +74,8 @@ export async function runCleanup(now: Date): Promise<CleanupResult> {
   );
   const notifications = await pruneNotifications(now);
   const apiKeys = await cleanupApiKeys(now);
-  return { rateLimitWindows, sessions, verifications, idempotencyKeys, notifications, apiKeys, ...(await cleanupDevices(now)), ...(await cleanupExports(now)) };
+  const twoFactorFailures = await pruneTwoFactorFailures(now);
+  return { twoFactorFailures, rateLimitWindows, sessions, verifications, idempotencyKeys, notifications, apiKeys, ...(await cleanupDevices(now)), ...(await cleanupExports(now)) };
 }
 
 /** Trabajo `core.maintenance.cleanup`: cada hora, en el minuto 17. */

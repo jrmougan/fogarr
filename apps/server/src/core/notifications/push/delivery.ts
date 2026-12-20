@@ -6,7 +6,7 @@ import { pickLocale, type Translate } from "@/core/i18n";
 import { defineJob } from "@/core/jobs";
 import { logger, type Actor, type JobDef } from "@/core/kernel";
 import { consumeRateLimit, TEST_PUSH_RULE } from "@/core/rate-limit";
-import { moduleNameKeyOf, pathOf, renderNotifications, visibleNotifications, type NotificationRow } from "../notifications.service";
+import { isAccountNotice, moduleNameKeyOf, pathOf, renderNotifications, visibleNotifications, type NotificationRow } from "../notifications.service";
 import { PushHttpError } from "./http";
 import { DEVICE_NOT_REGISTERED, type PushMessage, type PushProvider } from "./provider";
 import { isPushActive, PUSH_DELIVER_JOB, PUSH_RECEIPTS_JOB, PUSH_TEST_JOB, pushSettings } from "./state";
@@ -230,7 +230,8 @@ export async function deliverPendingPush(options: DeliverOptions): Promise<Deliv
         const t = translatorFor(locale);
         const nameKey = moduleNameKeyOf(row.type);
         const generic = { title: t(nameKey ?? CORE_TITLE_KEYS[row.type] ?? "core.notifications.push.coreTitle"), body: t("core.notifications.push.genericBody") };
-        const text = full ? (fullText.get(`${row.id}:${locale}`) ?? generic) : generic;
+        // Un aviso de la cuenta nunca lleva su texto a servicios externos, tampoco con `full`.
+        const text = full && !isAccountNotice(row.type) ? (fullText.get(`${row.id}:${locale}`) ?? generic) : generic;
         planned.push({ notificationId: row.id, deviceId: device.id, message: { to: device.pushToken as string, title: clip(text.title, TITLE_MAX), body: clip(text.body, BODY_MAX), data } });
       }
     }

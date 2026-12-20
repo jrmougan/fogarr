@@ -103,6 +103,9 @@ const MAX_DEDUPE_KEY = 200;
 /** Propietario de un tipo de aviso: su primer segmento (`expenses.settlement.requested` → `expenses`). */
 export const ownerOf = (type: string) => type.slice(0, type.indexOf("."));
 
+/** Avisos de la seguridad de la cuenta (`core.account.…`): su texto solo se lee en la bandeja. */
+export const isAccountNotice = (type: string) => type.startsWith("core.account.");
+
 /** Módulos de los que depende ver un aviso: el propietario del tipo y el de la entidad. */
 export function modulesOf(type: string, refModule: string | null | undefined): ModuleId[] {
   const modules = new Set<ModuleId>();
@@ -264,9 +267,12 @@ const COLUMNS = ["id", "type", "titleKey", "bodyKey", "params", "refModule", "re
 
 /** Destino de los avisos del núcleo, relativo a `/h/{householdId}`. */
 const CORE_PATHS: Record<string, string> = { member: "/settings/members", household: "/settings", reminder: "/reminders", export: "/settings/export" };
+/** Destino de los avisos de la CUENTA (`ref.entityType = "account"`), por `ref.entityId`: no son de ningún hogar. */
+const ACCOUNT_PATHS: Record<string, string> = { security: "/account/security" };
 
 export function pathOf(householdId: string, ref: EntityRef | null): string | null {
   if (!ref) return null;
+  if (ref.moduleId === "core" && ref.entityType === "account") return ACCOUNT_PATHS[ref.entityId] ?? null;
   const relative =
     ref.moduleId === "core"
       ? CORE_PATHS[ref.entityType]

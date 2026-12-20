@@ -2,6 +2,7 @@
 // Entrada del proceso del servidor: entorno → bootstrap → HTTP → trabajador → señales
 // (02-arquitectura-modular.md, apartado 2.1). Es el único fichero que se ejecuta al cargarse.
 import { serve } from "@hono/node-server";
+import { settleTwoFactorFailures } from "@/core/auth";
 import { EnvError, getEnv, SERVER_VERSION } from "@/core/config";
 import { createShutdown, logger } from "@/core/kernel";
 import { registry } from "@/modules/registry";
@@ -28,7 +29,13 @@ async function main(): Promise<void> {
   const shutdown = createShutdown({
     server,
     jobs: deps.jobs,
-    db: deps.db,
+    db: {
+      async close() {
+        // Lo último que respondió el servidor puede estar aún anotándose.
+        await settleTwoFactorFailures();
+        await deps.db.close();
+      },
+    },
     logger,
     exit: (code) => process.exit(code),
   });

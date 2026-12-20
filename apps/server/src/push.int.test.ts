@@ -551,6 +551,26 @@ describe.skipIf(!integrationDatabaseAvailable())("notificaciones push (PostgreSQ
     expect(sentMessages().filter((message) => message.to === phone.token).map((message) => [message.title, message.body])).toEqual([["Novo membro", "Ana uniuse ao fogar"]]);
   });
 
+  it("RF-NUC-15 (aviso), RF-NUC-91 (c): el aviso de seguridad de la cuenta viaja SIEMPRE con el texto genérico, también con FOGARR_PUSH_CONTENT=full", async () => {
+    const eva = await createUser("Eva");
+    const home = await call("POST", "/api/v1/households", { name: "Casa de Eva", type: "HOME" }, { cookie: eva.cookie });
+    const householdId = String(home.json?.["id"]);
+    const phone = await pairWithToken(eva);
+    usePush({ content: "full" });
+    await notify(await contextOf(eva, householdId), {
+      type: "core.account.twoFactorFailures",
+      recipients: [await memberOf(householdId, eva.id)],
+      titleKey: "core.notifications.twoFactorFailures.title",
+      bodyKey: "core.notifications.twoFactorFailures.body",
+      params: { count: 10, days: 30 },
+      ref: { moduleId: "core", entityType: "account", entityId: "security" },
+    });
+    await deliverPendingPush({ now: new Date() });
+    const [message, ...rest] = sentMessages().filter((sent) => sent.to === phone.token);
+    expect(rest).toHaveLength(0);
+    expect(message).toMatchObject({ title: "Hogar", body: "Tienes un aviso nuevo", data: { path: `/h/${householdId}/notifications` } });
+  });
+
   // ------------------------------------------------------------------ Aviso de prueba
 
   it("RF-NUC-91 (e): aviso de prueba — de la web o del dispositivo a uno de MIS dispositivos con avisos; el de otra persona, 404; sin token, 409; se envía en el trabajo", async () => {
