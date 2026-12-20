@@ -505,7 +505,7 @@ Gastos implementa el puerto `CostProvider` del núcleo según el contrato de §8
 - CA3: con Gastos desactivado, los demás módulos siguen totalizando costes.
 
 **RF-GAS-58 · Herramientas MCP · v1 (fase 6a; antes: MVP el núcleo de paridad y v1 el resto; `0008`, punto 3, y `0014`)**
-Catálogo de §5.6. Las herramientas llaman a los servicios del módulo, exigen `householdId` explícito y usan importes decimales en el borde.
+Catálogo de §5.6. Las herramientas llaman a los servicios del módulo, exigen `householdId` explícito y usan importes en céntimos enteros (RF-NUC-144).
 - CA1: un agente puede crear un gasto con líneas de ticket asignadas y la imagen adjunta (en killbill no podía, kb03 §5.6).
 - CA2: crear una liquidación devuelve su `id`, de modo que se puede encadenar la confirmación.
 - CA3: una prueba de integración ejecuta cada herramienta de extremo a extremo (en killbill solo se comprobaba el registro).
@@ -527,7 +527,7 @@ Los tres avisos de pagos (declarado, confirmado y rechazado), dentro de fogarr, 
 - CA4: una serie que no puede crear su ocurrencia avisa una sola vez por fallo a `OWNER` y `ADMIN` (RF-GAS-51 CA13). (NUEVO, 2026-12-20)
 
 **RF-GAS-61 · Exportación y borrado del hogar · v1**
-Implementa `providers.export`: un JSON con todas las entidades del módulo (importes en céntimos) y referencias a adjuntos.
+Implementa `providers.export`: un JSON con todas las entidades del módulo (importes en céntimos) y referencias a adjuntos. No salen las respuestas del lector de tickets, las huellas de importación ni los hashes internos. El borrado del hogar (RF-NUC-28) está por construir.
 
 **RF-GAS-62 · Búsqueda global · v1**
 Implementa `providers.search` sobre descripción de gastos y nombres de líneas de ticket.
@@ -942,7 +942,7 @@ Códigos de error de categorías: los de killbill (`INVALID_LABEL`, `INVALID_KEY
 
 Todo el catálogo es **v1** y se construye en la fase 6a (`0008`, punto 3; `0014`). En la tabla, «v1 (paridad)» marca las herramientas que ya existían en killbill.
 
-Nombre `expenses_<verbo>_<objeto>`. Todas reciben `householdId`. Importes de entrada y salida en unidades con decimales (como killbill); se convierten con `toCents` en el borde.
+Nombre `expenses_<verbo>_<objeto>`. Todas reciben `householdId`. Los importes son enteros en céntimos, en campos acabados en `Cents`; la respuesta añade a cada uno su texto en `…Formatted`, en la moneda del hogar.
 
 MCP es un **segundo adaptador sobre los mismos servicios**, no un cliente de la API HTTP: las herramientas viven en `apps/server/src/modules/expenses/mcp/tools.ts`, llaman a los servicios con un `HouseholdContext` (`actor.kind = "api"`, clave de API personal) y reutilizan los esquemas zod de `@fogarr/module-expenses`. No participan en el versionado de `/api/v1` (sus cambios se anotan en el `CHANGELOG.md`) y la aplicación no las usa.
 
@@ -950,7 +950,7 @@ MCP es un **segundo adaptador sobre los mismos servicios**, no un cliente de la 
 |---|---|---|---|
 | `expenses_list_expenses` | `list_expenses` | v1 (paridad) | Mismos filtros que la API |
 | `expenses_get_expense` | — | v1 · NUEVO | Con partes, líneas y etiquetas |
-| `expenses_create_expense` | `create_expense` | v1 (paridad) | Acepta `date`, `split` (seis estrategias), `receipt.lines` con asignados, `receiptAttachmentId`, `tagIds`, `recurrence` |
+| `expenses_create_expense` | `create_expense` | v1 (paridad) | Acepta `date`, `split` (seis estrategias), `receipt: { attachmentId, scanId, lines }` (el ticket va anidado, con asignados por línea), `tagIds`, `recurrence` |
 | `expenses_update_expense` | `update_expense` | v1 (paridad) | |
 | `expenses_delete_expense` | `delete_expense` | v1 (paridad) | |
 | `expenses_get_balances` | `get_balance` | v1 (paridad) | Saldos, pendientes y plan completo |
@@ -958,7 +958,7 @@ MCP es un **segundo adaptador sobre los mismos servicios**, no un cliente de la 
 | `expenses_resolve_settlement` | `confirm_settlement` | v1 (paridad) | `action`: `confirm` \| `reject` \| `cancel` |
 | `expenses_list_settlements` | — | v1 · NUEVO | |
 | `expenses_get_receipt_lines` | `get_expense_receipt_breakdown` | v1 (paridad) | |
-| `expenses_scan_receipt` | `parse_receipt` | v1 (paridad) | `imageBase64` + `mimeType`; sube el adjunto, lanza el OCR y devuelve `attachmentId`, `scanId` y el resultado |
+| `expenses_scan_receipt` | `parse_receipt` | v1 (paridad) | `imageBase64` + `mimeType`; sube el adjunto, lanza el OCR y devuelve `attachmentId`, `scanId` y el resultado. Si la lectura no llega a hacerse (cuota agotada, cancelada), la foto subida se borra |
 | `expenses_list_budgets` | `get_budgets` | v1 (paridad) | `month` opcional |
 | `expenses_list_categories` | `get_categories` | v1 (paridad) | Conjunto efectivo del hogar indicado |
 | `expenses_list_tags` | — | v1 · NUEVO | |

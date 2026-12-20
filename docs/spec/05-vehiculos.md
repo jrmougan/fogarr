@@ -861,7 +861,7 @@ Reglas de `domain/` que se ejecutan **también en los clientes** (mismo código 
 
 ### 5.2 Herramientas MCP (`apps/server/src/modules/vehicles/mcp/tools.ts`)
 
-Importes en euros con decimales, como fija `04-convenciones.md`. Llaman a los **servicios** con `actor.kind = "api"` (no a la API por HTTP) y reutilizan los esquemas zod de `@fogarr/module-vehicles`. MCP solo existe en el servidor: la aplicación no lo incluye. El servidor MCP del núcleo ya existe cuando empieza este módulo (fase 6a), así que cada herramienta se entrega a la vez que los requisitos que usa, no después. Los documentos y los contactos se consultan con las herramientas del núcleo, si las tiene.
+Importes en céntimos enteros, como fija `04-convenciones.md` (RF-NUC-144). Llaman a los **servicios** con `actor.kind = "api"` (no a la API por HTTP) y reutilizan los esquemas zod de `@fogarr/module-vehicles`. MCP solo existe en el servidor: la aplicación no lo incluye. El servidor MCP del núcleo ya existe cuando empieza este módulo (fase 6a), así que cada herramienta se entrega a la vez que los requisitos que usa, no después. Los documentos y los contactos se consultan con las herramientas del núcleo, si las tiene.
 
 | Herramienta | Prioridad | Hace |
 |---|---|---|

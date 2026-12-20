@@ -214,7 +214,7 @@ Encaje en la hoja de ruta (`05-clientes-y-api.md`, apartado 8.1): Mantenimiento 
 | RF-MAN-49 | **Pantalla de inicio del módulo.** Resumen: tareas vencidas, próximas, incidencias abiertas, garantías y contratos que vencen pronto | MVP | (a) Cada bloque muestra como máximo 5 entradas y un enlace «Ver todo». (b) Con todo al día muestra un estado vacío positivo. (c) Respeta la vivienda seleccionada |
 | RF-MAN-50 | **Widgets del panel del hogar.** «Mantenimiento pendiente» e «Incidencias abiertas» | MVP | Se declaran en `dashboard` del descriptor, con un componente en la web y otro en la aplicación (apartado 8.7), y solo se pintan si el miembro tiene `maintenance.task.read` / `maintenance.issue.read` |
 | RF-MAN-51 | **Búsqueda global.** Elementos, contratos e incidencias aparecen en la búsqueda del núcleo | v1 | El proveedor de búsqueda devuelve `{ ref, title, subtitle }` y solo datos del hogar del contexto. Los contactos los encuentra el núcleo (RF-NUC-165) |
-| RF-MAN-52 | **Herramientas MCP** (lista en el apartado 5.4) | MVP | Se entregan con el módulo desde el primer día: cada herramienta, en la misma entrega que la función que usa. Las herramientas llaman a los servicios del módulo, aplican los mismos permisos y aceptan importes en euros con decimales |
+| RF-MAN-52 | **Herramientas MCP** (lista en el apartado 5.4) | MVP | Se entregan con el módulo desde el primer día: cada herramienta, en la misma entrega que la función que usa. Las herramientas llaman a los servicios del módulo, aplican los mismos permisos y llevan los importes en céntimos enteros (RF-NUC-144) |
 | RF-MAN-53 | **Exportación del hogar.** El módulo aporta su JSON a la exportación ZIP del hogar | v1 | `providers.export` devuelve todas las tablas del módulo para el hogar; los adjuntos los aporta el núcleo |
 | RF-MAN-54 | **Ajustes del módulo por hogar.** Antelaciones por defecto de tareas, garantías y contratos; duración de la garantía legal; vivienda por defecto | v1 | Esquema zod en el descriptor; valores por defecto en el apartado 4.7. La pantalla de ajustes es `solo web` |
 | RF-MAN-55 | **Etiquetas QR por elemento** que abren su ficha al escanearlas | futuro | — |
@@ -1041,7 +1041,7 @@ Los órdenes 51 a 53 de las entradas secundarias suponen que el validador de «�
 
 ### 5.4 Herramientas MCP
 
-Registradas con `providers.mcp` del manifiesto de servidor (`apps/server/src/modules/maintenance/mcp/tools.ts`); llaman a los **servicios** con `actor.kind = "api"`, no a la API por HTTP, y reutilizan los esquemas zod del paquete del módulo adaptados al borde MCP. Los importes se aceptan y devuelven en euros con decimales. MCP es un segundo adaptador del servidor: se autentica con claves de API personales, no participa en el versionado de `/api/v1` y la aplicación móvil no lo usa.
+Registradas con `providers.mcp` del manifiesto de servidor (`apps/server/src/modules/maintenance/mcp/tools.ts`); llaman a los **servicios** con `actor.kind = "api"`, no a la API por HTTP, y reutilizan los esquemas zod del paquete del módulo adaptados al borde MCP. Los importes son enteros en céntimos (RF-NUC-144). MCP es un segundo adaptador del servidor: se autentica con claves de API personales, no participa en el versionado de `/api/v1` y la aplicación móvil no lo usa.
 
 | Herramienta | Servicio | Permiso |
 |---|---|---|

@@ -578,7 +578,7 @@ Reglas de `domain/` que se ejecutan **también en los clientes**, para previsual
 
 Se entregan desde el primer día, cada una con la función que usa (RF-MAS-124). Los contactos, los documentos y los recordatorios se consultan con las herramientas del núcleo.
 
-Registradas con `providers.mcp` en `apps/server/src/modules/pets/mcp/tools.ts`. MCP es un segundo adaptador sobre los mismos servicios, no un cliente de la API HTTP: las herramientas llaman a los servicios con `actor.kind = "api"` y los permisos del usuario, reutilizan los esquemas zod del paquete del módulo y se autentican con clave de API personal (no con credenciales de dispositivo). La aplicación no usa MCP. Pesos en kg e importes en euros con decimales en el borde.
+Registradas con `providers.mcp` en `apps/server/src/modules/pets/mcp/tools.ts`. MCP es un segundo adaptador sobre los mismos servicios, no un cliente de la API HTTP: las herramientas llaman a los servicios con `actor.kind = "api"` y los permisos del usuario, reutilizan los esquemas zod del paquete del módulo y se autentican con clave de API personal (no con credenciales de dispositivo). La aplicación no usa MCP. Pesos en kg; importes en céntimos enteros (RF-NUC-144).
 
 | Herramienta | Hace |
 |---|---|

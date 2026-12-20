@@ -27,8 +27,11 @@ turnos duplicados, y la hoja de ruta contradiría lo decidido.
 - `RF-MAS-41` a `RF-MAS-44` y `RF-MAS-46` (nuevo): una toma sin marcar queda sin confirmar.
 - `RF-NUC-64`, `RF-NUC-81`, `RF-NUC-83`, `RF-NUC-84`, `RF-NUC-86` y `RF-NUC-87`: textos del
   servicio de recordatorios, tal como se ha construido (PR #72).
-- `RF-NUC-15`, `RF-NUC-16`, `RF-NUC-80`, `RF-NUC-82`, `RF-NUC-85`, `RF-NUC-143` a `RF-NUC-148`,
-  `RF-GAS-58` y `RF-LIS-31`: solo cambia su fase.
+- `RF-NUC-10`, `RF-NUC-13`, `RF-NUC-15` y `RF-NUC-16`: segundo factor y SSO (PR #74).
+- `RF-NUC-140`, `RF-NUC-144`, `RF-NUC-145`, `RF-NUC-148` y `RF-GAS-58`: servidor MCP (PR #73).
+- `RF-NUC-134` y `RF-GAS-61`: exportación de un hogar (PR #76).
+- `RF-NUC-80`, `RF-NUC-82`, `RF-NUC-85`, `RF-NUC-143`, `RF-NUC-147` y `RF-LIS-31`: solo cambia
+  su fase.
 
 ## Alcance
 

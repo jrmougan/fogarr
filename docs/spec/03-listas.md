@@ -567,7 +567,7 @@ Reglas de implementación:
 
 | Herramienta | Parámetros | Notas |
 |---|---|---|
-| `lists_list_lists` | `householdId`, `type?` | Resúmenes con recuentos |
+| `lists_list_lists` | `householdId`, `type?`, `archived?` | Resúmenes con recuentos. Sin `archived`, las activas; con `true`, solo las archivadas |
 | `lists_get_list` | `householdId`, `listId` | NUEVO: devuelve los elementos (en killbill no había forma de leerlos) |
 | `lists_create_list` | `householdId`, `name`, `type?`, `description?`, `private?` | |
 | `lists_add_item` | `householdId`, `listId`, `name`, `quantity?` (**número**), `unit?`, `note?`, `aisleKey?`, `assignedToMemberId?` | Corrige el fallo de `quantity` como cadena |
