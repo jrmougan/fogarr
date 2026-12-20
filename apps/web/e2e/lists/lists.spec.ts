@@ -47,7 +47,7 @@ test("RF-LIS-01, RF-LIS-03, RF-LIS-05, RF-LIS-07, RF-LIS-08, RF-LIS-09, RF-LIS-1
     await page.goto(`${home}/lists`);
     const index = page.getByTestId("lists-index");
     await expect(index.locator("[data-list]")).toHaveCount(1);
-    await expect(index.locator('[data-list="Compra"]')).toContainText("0 de 0");
+    await expect(index.locator('[data-list="Compra"]')).toContainText("Vacía");
     detail = await createList(page, home, listName);
     await expect(page.getByText("0 de 0 marcados")).toBeVisible();
   });
