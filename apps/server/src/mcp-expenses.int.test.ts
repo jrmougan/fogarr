@@ -643,6 +643,18 @@ describe.skipIf(!integrationDatabaseAvailable())("herramientas MCP de Gastos (Po
     expect(providerHits).toBe(hits);
   });
 
+  it("RF-GAS-58, RF-GAS-31: con la cuota de lecturas agotada, repetir la misma petición no acumula adjuntos", async () => {
+    const { householdId, ana } = await scene();
+    const live = async () => (await integrationDb().selectFrom("core_attachment").select("id").where("householdId", "=", householdId).where("deletedAt", "is", null).execute()).length;
+    const before = await live();
+    configureOcr({ ...ocr, userLimit: { ...ocr.userLimit, limit: 0 } });
+    const idempotencyKey = newKey();
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      expect((await mcp.callTool(ana.key, "expenses_scan_receipt", { householdId, imageBase64: photo, mimeType: "image/jpeg", idempotencyKey })).code).toBe("RATE_LIMITED");
+      expect(await live()).toBe(before);
+    }
+  });
+
   it("RF-GAS-58 (descripción): cada campo se describe, también los anidados, ningún objeto admite claves de más y cada herramienta declara si escribe, borra o sale de la instancia", async () => {
     const ana = await mcp.household();
     const client = await mcp.connect(ana.key);

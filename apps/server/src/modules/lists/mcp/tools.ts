@@ -84,7 +84,7 @@ export const listsTools: readonly McpTool[] = [
       description: listCreateInputSchema.shape.description.describe(`Descripción, hasta ${LIST_DESCRIPTION_MAX} caracteres.`),
       private: z.boolean().optional().describe("true: solo la ve la persona en cuyo nombre actúas. Por defecto la ve todo el hogar."),
     }),
-    handler: (ctx, { private: isPrivate, ...input }) => createList(ctx, { ...input, visibility: isPrivate ? "PRIVATE" : "HOUSEHOLD" }),
+    handler: (ctx, { private: isPrivate, ...input }, run) => createList(ctx, { ...input, visibility: isPrivate ? "PRIVATE" : "HOUSEHOLD" }, { id: run.clientId() }),
   }),
   defineMcpTool({
     name: "lists_add_item",

@@ -16,7 +16,7 @@ import type { ActivityChanges } from "@/core/events";
 import type { HouseholdContext } from "@/core/kernel";
 import { requirePermission } from "@/core/permissions";
 import { emitForList, loadListForRead, loadListForWrite } from "./access";
-import { invalidInput } from "./errors";
+import { idConflict, invalidInput } from "./errors";
 import { countItems, findItems, findVisibleLists, nextListSortOrder, toListItem, toListSummary, type ListRow } from "./lists.repo";
 
 // Servicios de listas (docs/spec/03-listas.md, apartado 3.1): funciones públicas
@@ -103,8 +103,12 @@ export function listAisles(ctx: HouseholdContext): Page<Aisle> {
 /**
  * Crea una lista (RF-LIS-01, RF-LIS-02). Con solo `name` nace `SHOPPING` y del hogar, con
  * `sortOrder` = máximo + 1 del hogar. Privada: su propietario es quien la crea.
+ *
+ * `options.id`: identificador que fija QUIEN LLAMA desde el servidor (MCP lo deriva de la clave de
+ * reintento; el contrato de la API no lo admite). Repetir la misma alta devuelve la lista ya
+ * creada; con otros datos, 409 `ID_CONFLICT`.
  */
-export async function createList(ctx: HouseholdContext, input: ListCreateInput): Promise<List> {
+export async function createList(ctx: HouseholdContext, input: ListCreateInput, options: { id?: string | undefined } = {}): Promise<List> {
   requirePermission(ctx, "lists.list.create");
   const name = validName(input.name);
   const description = validDescription(input.description);
@@ -112,8 +116,16 @@ export async function createList(ctx: HouseholdContext, input: ListCreateInput):
   const color = validColor(input.color);
   const visibility = input.visibility ?? "HOUSEHOLD";
   const type = input.type ?? DEFAULT_LIST_TYPE;
-  const id = createId();
+  const id = options.id ?? createId();
   return ctx.db.transaction(async (tx) => {
+    if (options.id !== undefined) {
+      const existing = await tx.selectFrom("lists_list").selectAll().where("id", "=", id).executeTakeFirst();
+      if (existing) {
+        const same = existing.createdByMemberId === ctx.member.id && existing.name === name && existing.type === type && existing.description === description && existing.visibility === visibility;
+        if (!same) throw idConflict();
+        return toList(tx, ctx, existing);
+      }
+    }
     await assertBelowListLimit(tx);
     const row = await tx
       .insertInto("lists_list")

@@ -22,10 +22,27 @@ export interface McpHandlerDeps extends McpDeps {
   resolveActor: ResolveActor;
   /** Origen propio (`FOGARR_URL`). */
   publicOrigin: string;
+  /** Tamaño máximo del cuerpo de `/api/v1`; aquí, 4/3: las imágenes llegan en base64. */
+  maxRequestBytes: number;
 }
 
 export interface McpHandler {
   handle(request: Request, context: { clientIp: string | null }): Promise<Response>;
+}
+
+/** El cuerpo como texto, o `null` en cuanto supera `max` bytes (con `Content-Length` o sin él). */
+async function readBody(request: Request, max: number): Promise<string | null> {
+  if (Number(request.headers.get("content-length") ?? 0) > max) return null;
+  if (!request.body) return "";
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  // Salir del bucle cancela la lectura: lo que falte por llegar no se guarda.
+  for await (const chunk of request.body) {
+    size += chunk.byteLength;
+    if (size > max) return null;
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks).toString("utf8");
 }
 
 /**
@@ -35,6 +52,7 @@ export interface McpHandler {
  * API (`fgr_…`): ni la cookie de sesión ni una credencial de dispositivo.
  */
 export function createMcpHandler(deps: McpHandlerDeps, catalog: McpCatalog): McpHandler {
+  const maxBodyBytes = Math.ceil((deps.maxRequestBytes * 4) / 3);
   const failure = (request: Request, code: string, status: number, headers: Record<string, string> = {}): Response => {
     const t = deps.translator(pickLocale({ acceptLanguage: request.headers.get("accept-language"), fallback: deps.defaultLocale }));
     return Response.json({ defined: false, code, status, message: t(`errors.${code}`) }, { status, headers });
@@ -64,7 +82,9 @@ export function createMcpHandler(deps: McpHandlerDeps, catalog: McpCatalog): Mcp
       } catch (error) {
         // La persona ya no es miembro del hogar de su clave limitada.
         if (isDomainError(error)) return { tools: [] };
-        throw error;
+        // El SDK copiaría el mensaje del error en la respuesta.
+        deps.logger.error({ err: error }, "error no controlado en tools/list");
+        throw new McpError(ErrorCode.InternalError, "Internal error");
       }
     });
     server.setRequestHandler(CallToolRequestSchema, async ({ params }, extra) => {
@@ -89,9 +109,11 @@ export function createMcpHandler(deps: McpHandlerDeps, catalog: McpCatalog): Mcp
     // Sin flujo del servidor al cliente (GET) ni sesiones que cerrar (DELETE).
     if (request.method !== "POST") return rpcFailure(405, -32000, "Method not allowed", { Allow: "POST" });
 
+    const text = await readBody(request, maxBodyBytes);
+    if (text === null) return failure(request, "PAYLOAD_TOO_LARGE", 413);
     let body: unknown;
     try {
-      body = await request.json();
+      body = JSON.parse(text);
     } catch {
       return rpcFailure(400, ErrorCode.ParseError, "Parse error");
     }

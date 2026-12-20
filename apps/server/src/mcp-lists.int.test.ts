@@ -323,9 +323,10 @@ describe.skipIf(!integrationDatabaseAvailable())("servidor MCP: herramientas de 
     expect(items.map((list) => list.name)).toEqual(["Compra", "Única"]);
   });
 
-  it("RF-LIS-31 (idempotencia): si el proceso cae antes de guardar la respuesta, repetir lists_add_item o lists_add_items no duplica", async () => {
+  it("RF-LIS-31 (idempotencia): si el proceso cae antes de guardar la respuesta, repetir un alta no duplica", async () => {
     const { ana, client, listId } = await seeded();
     const cases: Array<{ name: string; args: Args; other: Args }> = [
+      { name: "lists_create_list", args: { name: "Única", private: true }, other: { name: "Única" } },
       { name: "lists_add_item", args: { listId, name: "Leche" }, other: { listId, name: "Queso" } },
       { name: "lists_add_items", args: { listId, items: [{ name: "Pan" }, { name: "Huevos", quantity: 12 }] }, other: { listId, items: [{ name: "Pan" }, { name: "Queso" }] } },
     ];
@@ -341,6 +342,8 @@ describe.skipIf(!integrationDatabaseAvailable())("servidor MCP: herramientas de 
       expect((await client.call(name, { ...other, idempotencyKey })).code, name).toBe("ID_CONFLICT");
       expect(await client.items(listId), name).toEqual(before);
     }
+    const { items } = await client.ok<{ items: List[] }>("lists_list_lists");
+    expect(items.map((list) => list.name)).toEqual(["Compra", "Única"]);
   });
 
   // -------------------------------------------------------------------------------------

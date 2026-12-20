@@ -134,6 +134,7 @@ export async function bootstrap(registry: ModuleRegistry, env: Env): Promise<Boo
     disabledModules: config.disabledModules,
     defaultLocale: config.defaultLocale,
     publicOrigin: runtime.publicOrigin,
+    maxRequestBytes: runtime.maxRequestBytes,
     now: () => new Date(),
     logger,
   };

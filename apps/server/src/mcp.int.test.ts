@@ -113,6 +113,15 @@ describe.skipIf(!integrationDatabaseAvailable())("servidor MCP: protocolo y núc
     for (const tool of scoped) expect(tool.inputSchema.required ?? [], tool.name).not.toContain("householdId");
   });
 
+  it("RF-NUC-144: quien deja el hogar de su clave limitada no ve ninguna herramienta", async () => {
+    const ana = await mcp.household();
+    const luis = await mcp.join(ana.householdId, "MEMBER", "Luis");
+    const scoped = await mcp.createKey(luis.userId, { householdId: ana.householdId });
+    expect((await toolNames(scoped)).length).toBeGreaterThan(3);
+    await integrationDb().updateTable("core_member").set({ status: "LEFT", leftAt: new Date() }).where("id", "=", luis.memberId).execute();
+    expect(await toolNames(scoped)).toEqual([]);
+  });
+
   it("RF-NUC-145: core_ping dice quién es, el límite de la clave y la versión", async () => {
     const ana = await mcp.household({ name: "Casa de Ana" });
     expect(await mcp.ok(ana.key, "core_ping")).toEqual({ user: { id: ana.userId, name: "Ana" }, keyScope: { household: null }, serverVersion: SERVER_VERSION });

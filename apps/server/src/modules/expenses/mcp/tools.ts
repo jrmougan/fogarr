@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { PolicyError, UnsupportedFileTypeError, ValidationError } from "@fogarr/core/kernel";
 import { EXPENSE_SETTLEMENT_METHODS, EXPENSE_SETTLEMENT_STATUSES } from "@fogarr/module-expenses/domain/types";
-import { upload } from "@/core/attachments";
+import { remove, upload } from "@/core/attachments";
 import type { McpTool } from "@/core/kernel";
 import { defineMcpTool } from "@/core/mcp";
 import { getBalances } from "../server/balances.service";
@@ -196,8 +196,15 @@ export const expensesTools: readonly McpTool[] = [
       if (!isImage(data)) throw new UnsupportedFileTypeError("El contenido no es una imagen admitida", { reason: "type" });
       const attachment = await upload(ctx, new File([data], `ticket.${mimeType.slice("image/".length)}`, { type: mimeType }));
       // Sin `id`: un reintento sube otro adjunto, y la misma lectura con otro adjunto es un conflicto.
-      const { id: scanId, ...result } = await scanReceipt(ctx, { attachmentId: attachment.id }, { signal: run.signal });
-      return { scanId, ...result };
+      try {
+        const { id: scanId, ...result } = await scanReceipt(ctx, { attachmentId: attachment.id }, { signal: run.signal });
+        return { scanId, ...result };
+      } catch (error) {
+        // Sin lectura (cuota agotada, cancelada), el reintento volverá a subir la foto: ésta
+        // sobra. Si no se pudiera borrar, la recoge la purga de adjuntos sin enlazar.
+        await remove(ctx, attachment.id).catch(() => undefined);
+        throw error;
+      }
     },
   }),
   defineMcpTool({

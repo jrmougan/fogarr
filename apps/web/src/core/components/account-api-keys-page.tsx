@@ -113,7 +113,7 @@ function CreatedKey({ created, onDone }: { created: ApiKeyCreated; onDone(): voi
             {t("core.apiKeys.mcpTitle")}
           </h3>
           <p className="text-sm text-muted">{t("core.apiKeys.mcpHint")}</p>
-          <pre className="overflow-x-auto rounded-card border border-border p-3 text-xs" tabIndex={0} aria-labelledby="mcp-config-title" data-testid="api-key-mcp-config">
+          <pre className="whitespace-pre-wrap break-all rounded-card border border-border p-3 text-xs" aria-labelledby="mcp-config-title" data-testid="api-key-mcp-config">
             {config}
           </pre>
         </section>

@@ -16,9 +16,6 @@ export interface FetchHandler {
   handle(request: Request, context: { clientIp: string | null }): Response | Promise<Response>;
 }
 
-/** MCP recibe las imágenes en base64, que abulta 4/3: una foto del tamaño máximo debe caber. */
-const MCP_BODY_FACTOR = 4 / 3;
-
 /**
  * Rutas del contrato que solo usa la web y que crean una cuenta, unen a un hogar o tocan la
  * contraseña: exigen el origen propio en TODA petición, lleve o no cookie, igual que
@@ -119,9 +116,9 @@ export function createApp({ env, auth, apiHandler, mcp, health, http }: AppDeps)
   });
 
   // 5. MCP: transporte web estándar del SDK. Sin CSRF: ignora la cookie y solo admite claves
-  //    de API; comprueba él mismo el origen y la credencial ANTES de leer el cuerpo.
+  //    de API; comprueba él mismo el origen y la credencial ANTES de leer el cuerpo, que también
+  //    acota él (`bodyLimit` lo leería entero, sin saber de quién es, si no trae su tamaño).
   if (mcp) {
-    app.use("/api/mcp", bodyLimit({ maxSize: Math.ceil(env.maxRequestBytes * MCP_BODY_FACTOR), onError: http.payloadTooLarge }));
     app.all("/api/mcp", async (c) => {
       const response = await mcp.handle(c.req.raw, { clientIp: http.clientIp(c) });
       return c.newResponse(response.body, response);
