@@ -178,10 +178,19 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
     return userOf(id, name, await openSession(email));
   }
 
-  /** Mete a un usuario en un hogar directamente en la base de datos (lo que hará una invitación). */
+  let joinTick = 0;
+  /**
+   * Mete a un usuario en un hogar directamente en la base de datos (lo que hará una invitación),
+   * con un `joinedAt` creciente: con el reloj de PostgreSQL, dos altas seguidas pueden caer en el
+   * mismo milisegundo y entonces las ordena su `id`, que es aleatorio.
+   */
   async function join(householdId: string, user: User, role: MemberRole): Promise<string> {
     const id = createId();
-    await integrationDb().insertInto("core_member").values({ id, householdId, userId: user.id, displayName: user.name, role }).execute();
+    joinTick += 1;
+    await integrationDb()
+      .insertInto("core_member")
+      .values({ id, householdId, userId: user.id, displayName: user.name, role, joinedAt: new Date(Date.UTC(2030, 0, 1, 0, 0, joinTick)) })
+      .execute();
     return id;
   }
 
