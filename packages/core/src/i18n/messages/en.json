@@ -10,7 +10,9 @@
       "modules": "Modules",
       "moreTitle": "More sections",
       "close": "Close",
-      "reminders": "Reminders"
+      "reminders": "Reminders",
+      "contacts": "Contacts",
+      "documents": "Documents"
     },
     "server": {
       "title": "Server",

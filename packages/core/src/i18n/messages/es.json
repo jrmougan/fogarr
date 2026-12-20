@@ -11,7 +11,9 @@
       "settings": "Ajustes",
       "moreTitle": "Más secciones",
       "close": "Cerrar",
-      "reminders": "Recordatorios"
+      "reminders": "Recordatorios",
+      "contacts": "Contactos",
+      "documents": "Documentos"
     },
     "server": {
       "title": "Servidor",
@@ -410,7 +412,18 @@
       "choose": "Subir un fichero",
       "chooseImage": "Subir una imagen",
       "uploading": "Subiendo…",
-      "failed": "No se ha podido subir el fichero"
+      "failed": "No se ha podido subir el fichero",
+      "chooseDocument": "Elegir un fichero",
+      "gallery": {
+        "open": "Ver «{name}» a tamaño completo",
+        "download": "Abrir «{name}» en otra pestaña",
+        "close": "Cerrar",
+        "remove": "Borrar «{name}»",
+        "removeTitle": "¿Borrar el fichero?",
+        "removeBody": "«{name}» dejará de verse en todas partes.",
+        "removeConfirm": "Borrar",
+        "loadError": "No se han podido cargar los ficheros"
+      }
     },
     "account": {
       "title": "Mi cuenta",
@@ -982,6 +995,84 @@
         "vehicles": "Vehículos",
         "home": "Vivienda",
         "general": "Generales"
+      },
+      "title": "Contactos",
+      "new": "Nuevo contacto",
+      "favorite": "Favorito",
+      "archivedBadge": "Archivado",
+      "loadError": "No se han podido cargar los contactos",
+      "loadMore": "Cargar más",
+      "notFound": "Este contacto no existe o ya se ha borrado.",
+      "backToList": "← Contactos",
+      "empty": {
+        "none": "La agenda está vacía. Añade el veterinario, el taller o el fontanero de confianza.",
+        "filtered": "Ningún contacto coincide con la búsqueda."
+      },
+      "filter": {
+        "search": "Buscar",
+        "kind": "Tipo",
+        "allKinds": "Todos los tipos",
+        "archived": "Ver archivados"
+      },
+      "field": {
+        "name": "Nombre",
+        "kinds": "Tipo",
+        "isFavorite": "Favorito",
+        "contactName": "Persona de contacto",
+        "phone": "Teléfono",
+        "phoneAlt": "Otro teléfono",
+        "emergencyPhone": "Teléfono de urgencias",
+        "email": "Correo",
+        "website": "Web",
+        "address": "Dirección",
+        "taxId": "NIF",
+        "openingHours": "Horario",
+        "rating": "Valoración",
+        "notes": "Notas"
+      },
+      "ratingNone": "Sin valorar",
+      "ratingValue": "{stars, plural, one {# estrella} other {# estrellas}} de 5",
+      "form": {
+        "newTitle": "Nuevo contacto",
+        "editTitle": "Editar contacto",
+        "create": "Añadir contacto",
+        "save": "Guardar cambios",
+        "error": {
+          "name": "Escribe un nombre.",
+          "kinds": "Elige al menos un tipo."
+        }
+      },
+      "action": {
+        "edit": "Editar",
+        "archive": "Archivar",
+        "unarchive": "Desarchivar",
+        "remove": "Borrar"
+      },
+      "usages": {
+        "title": "Dónde se usa",
+        "documents": "Documentos",
+        "none": "No se usa en ninguna ficha que puedas ver.",
+        "loadError": "No se ha podido saber dónde se usa.",
+        "incomplete": "Algún módulo no ha podido contar sus usos: puede haber más."
+      },
+      "remove": {
+        "title": "¿Borrar «{name}»?",
+        "confirm": "Borrar contacto",
+        "usages": "{count, plural, =0 {No se usa en ninguna ficha.} one {Se usa en # sitio: esa ficha se conserva y se quedará sin este contacto.} other {Se usa en # sitios: esas fichas se conservan y se quedarán sin este contacto.}}",
+        "usagesUnknown": "No se ha podido saber dónde se usa: las fichas que lo usen se quedarán sin este contacto.",
+        "incomplete": "Algún módulo no ha podido contar sus usos: puede que se use en más sitios."
+      },
+      "picker": {
+        "label": "Contacto",
+        "none": "Ninguno",
+        "choose": "Elegir contacto",
+        "change": "Cambiar",
+        "clear": "Quitar",
+        "search": "Buscar en la agenda",
+        "suggested": "Sugeridos",
+        "others": "Otros contactos",
+        "empty": "No hay contactos que coincidan.",
+        "unavailable": "Contacto no disponible"
       }
     },
     "documents": {
@@ -998,7 +1089,81 @@
         "other": "Otro"
       },
       "expiry": {
-        "reminder": "Caduca «{title}»"
+        "reminder": "Caduca «{title}»",
+        "expired": "Caducado el {date}",
+        "expires": "Caduca el {date}"
+      },
+      "title": "Documentos",
+      "new": "Nuevo documento",
+      "add": "Añadir documento",
+      "listTitle": "Documentos",
+      "detailTitle": "Documento",
+      "close": "Cerrar",
+      "notFound": "Este documento no existe o ya se ha borrado.",
+      "archivedBadge": "Archivado",
+      "loadError": "No se han podido cargar los documentos",
+      "loadMore": "Cargar más",
+      "fileCount": "{count, plural, one {# fichero} other {# ficheros}}",
+      "showArchived": "Ver archivados",
+      "hideArchived": "Ocultar archivados",
+      "role": {
+        "document": "Documento",
+        "invoice": "Factura"
+      },
+      "empty": {
+        "none": "El archivador está vacío. Guarda aquí el contrato de alquiler, las pólizas o las garantías.",
+        "filtered": "Ningún documento coincide con los filtros.",
+        "subject": "Todavía no hay documentos."
+      },
+      "filter": {
+        "search": "Buscar",
+        "module": "Origen",
+        "allModules": "Todos",
+        "general": "Del hogar",
+        "kind": "Tipo",
+        "allKinds": "Todos los tipos",
+        "expiringSoon": "Caduca pronto",
+        "archived": "Ver archivados"
+      },
+      "field": {
+        "title": "Título",
+        "kind": "Tipo",
+        "documentNumber": "Número",
+        "issuer": "Emisor",
+        "issuerName": "Nombre del emisor",
+        "issuerNameHint": "Si no está en la agenda, escribe su nombre.",
+        "issuedOn": "Fecha de emisión",
+        "expiresOn": "Fecha de caducidad",
+        "expiresOnHint": "Se avisará 30 y 7 días antes.",
+        "notes": "Notas",
+        "files": "Ficheros",
+        "subject": "De"
+      },
+      "form": {
+        "newTitle": "Nuevo documento",
+        "editTitle": "Editar documento",
+        "create": "Guardar documento",
+        "save": "Guardar cambios",
+        "noFiles": "Sin ficheros.",
+        "removeFile": "Quitar «{name}»",
+        "error": {
+          "title": "Escribe un título.",
+          "dates": "La caducidad no puede ser anterior a la emisión."
+        }
+      },
+      "action": {
+        "edit": "Editar",
+        "editOf": "Editar «{title}»",
+        "archive": "Archivar",
+        "archiveOf": "Archivar «{title}»",
+        "unarchive": "Desarchivar",
+        "unarchiveOf": "Desarchivar «{title}»",
+        "remove": "Borrar"
+      },
+      "remove": {
+        "title": "¿Borrar «{title}»?",
+        "confirm": "Borrar documento",
+        "body": "Se borra el documento y su aviso de caducidad. Sus ficheros se eliminan salvo que estén enlazados a otra ficha."
       }
     }
   },
