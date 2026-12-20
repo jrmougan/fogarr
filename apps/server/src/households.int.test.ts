@@ -1202,7 +1202,7 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
 
     it("RF-NUC-56: activar un módulo que el tipo de hogar no admite devuelve 409 MODULE_NOT_ALLOWED; uno desconocido, 404", async () => {
       const before = await moduleRows(personalA);
-      for (const moduleId of ["pets", "vehicles", "maintenance"]) {
+      for (const moduleId of ["vehicles", "maintenance"]) {
         const reply = await setModule(ana, personalA, moduleId, true);
         expect(reply.status, moduleId).toBe(409);
         expect(reply.json).toMatchObject({ code: "MODULE_NOT_ALLOWED", status: 409 });
@@ -1213,10 +1213,43 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
       expect((await ana.send("PUT", H(casaA, "/modules/lists"), { enabled: "sí" })).status).toBe(400);
     });
 
-    it("RF-NUC-20 (reglas del hogar personal), RF-NUC-56: la lista de módulos marca cuáles admite el tipo de hogar: el personal, solo Gastos y Listas", async () => {
+    it("RF-NUC-20 (reglas del hogar personal), RF-NUC-56: la lista de módulos marca cuáles admite el tipo de hogar: el personal, Gastos, Listas y Mascotas, y este nace desactivado", async () => {
       const items = (await ana.get(H(personalA, "/modules"))).json?.["items"] as Array<{ id: string; allowed: boolean; enabled: boolean }>;
-      expect(items.filter((item) => item.allowed).map((item) => item.id).sort()).toEqual(["expenses", "lists"]);
+      expect(items.filter((item) => item.allowed).map((item) => item.id).sort()).toEqual(["expenses", "lists", "pets"]);
       expect(items.filter((item) => item.enabled).map((item) => item.id).sort()).toEqual(["expenses", "lists"]);
+    });
+
+    it("RF-NUC-60, RF-NUC-56: Mascotas nace desactivado en un hogar PERSONAL o GROUP, y lo activa quien gestiona los módulos", async () => {
+      const group = String((await ana.send("POST", "/api/v1/households", { name: "Peña", type: "GROUP" })).json?.["id"]);
+      for (const household of [personalA, group]) {
+        expect((await moduleRows(household)).filter((row) => row.startsWith("pets"))).toEqual([]);
+        expect((await ana.get(H(household, "/pets/pets"))).status).toBe(404);
+        const on = await setModule(ana, household, "pets", true);
+        expect(on.status, on.text).toBe(200);
+        expect((await ana.get(H(household, "/pets/pets"))).status).toBe(200);
+        await setModule(ana, household, "pets", false);
+      }
+    });
+
+    it("RF-NUC-57 (transacción): si un módulo no se puede preparar, ni se activa ni se crea el hogar", async () => {
+      const broken = defineRegistry(
+        registry.manifests.map((manifest): ServerModuleManifest =>
+          manifest.descriptor.id === "lists"
+            ? { ...manifest, lifecycle: { onEnable: async () => async () => Promise.reject(new Error("no se puede preparar")) } }
+            : manifest,
+        ),
+      );
+      const server = createApp(await bootstrap(broken, env()));
+      const households = async () => (await integrationDb().selectFrom("core_household").select("id").execute()).length;
+      const before = await households();
+      expect((await call("POST", "/api/v1/households", { name: "A medias", type: "HOME" }, { cookie: berta.cookie, server })).status).toBe(500);
+      expect(await households()).toBe(before);
+
+      await setModule(berta, casaB, "lists", false);
+      expect((await call("PUT", H(casaB, "/modules/lists"), { enabled: true }, { cookie: berta.cookie, server })).status).toBe(500);
+      expect(await moduleRows(casaB)).toContain("lists:false");
+      await setModule(berta, casaB, "lists", true);
+      expect(await moduleRows(casaB)).toContain("lists:true");
     });
 
     it("RF-NUC-55 (FOGARR_DISABLED_MODULES): un módulo en FOGARR_DISABLED_MODULES no aparece en ningún hogar, no se puede activar y sus rutas devuelven 404", async () => {

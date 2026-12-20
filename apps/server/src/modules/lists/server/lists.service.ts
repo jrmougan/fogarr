@@ -262,10 +262,11 @@ export function defaultShoppingListName(locale: string): string {
 }
 
 /**
- * Al activar el módulo en un hogar SIN listas, crea una lista de la compra del hogar con el
+ * Al activar el módulo en un hogar SIN listas, y al crear un hogar que nace con él, crea una lista de la compra del hogar con el
  * nombre traducido al idioma del hogar (RF-LIS-06). Idempotente: si el hogar tiene alguna
  * lista (también archivada o privada), no hace nada, así que desactivar y reactivar no crea
- * otra (CA1). Lo ejecuta el núcleo con el contexto de quien activa el módulo.
+ * otra (CA1). Lo ejecuta el núcleo, con el contexto de quien activa el módulo o crea el hogar y
+ * dentro de su transacción (CA3).
  */
 export async function createDefaultList(ctx: HouseholdContext): Promise<void> {
   await ctx.db.transaction(async (tx) => {

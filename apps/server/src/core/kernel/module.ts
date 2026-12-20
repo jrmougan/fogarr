@@ -200,7 +200,11 @@ export interface ServerModuleManifest {
   lifecycle?: ModuleLifecycle;
 }
 
-/** Lo que un módulo ejecuta al activarse o desactivarse en un hogar. Debe ser idempotente. */
+/**
+ * Lo que un módulo ejecuta al activarse o desactivarse en un hogar, en la transacción que lo
+ * activa (`ctx.db` ya es esa transacción). `onEnable` corre también al CREAR un hogar que nace con
+ * el módulo activo (RF-NUC-57). Debe ser idempotente, y no llamar a nada externo.
+ */
 export interface ModuleLifecycle {
   onEnable?: () => Promise<(ctx: HouseholdContext) => Promise<void>>;
   onDisable?: () => Promise<(ctx: HouseholdContext) => Promise<void>>;

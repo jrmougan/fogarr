@@ -156,15 +156,19 @@ describe.skipIf(!integrationDatabaseAvailable())("eventos del núcleo y activida
     rmSync(dataDir, { recursive: true, force: true });
   });
 
-  it("RF-NUC-21, RF-NUC-113 (alta del hogar): el asistente y crear un hogar emiten `core.household.created`, con su propietario como actor", async () => {
-    expect(await eventsOf(casaA)).toEqual(["core.household.created", "core.member.joined"]);
-    expect(await eventsOf(personalA)).toEqual(["core.household.created", "core.member.joined"]);
+  it("RF-NUC-21, RF-NUC-113 (alta del hogar): el asistente y crear un hogar emiten `core.household.created`, con su propietario como actor; Listas anota su lista «Compra» (RF-LIS-06)", async () => {
+    expect(await eventsOf(casaA)).toEqual(["core.household.created", "core.member.joined", "lists.list.created"]);
+    expect(await eventsOf(personalA)).toEqual(["core.household.created", "core.member.joined", "lists.list.created"]);
     const [createdA, joinedA] = await rowsOf(casaA);
     expect(createdA).toMatchObject({ actorMemberId: anaMember, actorKind: "user", refModule: "core", refType: "household", refId: casaA });
     expect(joinedA).toMatchObject({ actorMemberId: anaMember, refType: "member", refId: anaMember });
 
     const bertaMember = await memberOf(casaB, berta.id);
-    expect((await rowsOf(casaB)).map((row) => [row.event, row.actorMemberId, row.refId])).toEqual([["core.household.created", bertaMember, casaB]]);
+    const list = await integrationDb().selectFrom("lists_list").select("id").where("householdId", "=", casaB).executeTakeFirstOrThrow();
+    expect((await rowsOf(casaB)).map((row) => [row.event, row.actorMemberId, row.refId])).toEqual([
+      ["core.household.created", bertaMember, casaB],
+      ["lists.list.created", bertaMember, list.id],
+    ]);
   });
 
   it("RF-NUC-110, RF-NUC-113 (sin exportaciones), RF-NUC-34 (evento), RF-NUC-57 (evento): ajustes, estado, miembros, roles, invitaciones y módulos quedan registrados con actor, entidad y resumen traducido", async () => {
@@ -198,23 +202,20 @@ describe.skipIf(!integrationDatabaseAvailable())("eventos del núcleo y activida
       "core.invite.revoked",
       "core.module.disabled",
       "core.module.enabled",
-      // Al activar Listas en un hogar sin listas, el módulo crea «Compra» (RF-LIS-06).
-      "lists.list.created",
       "core.member.left",
       "core.household.statusChanged",
       "core.household.statusChanged",
     ]);
     // Quien se une por invitación es su propio actor; lo demás lo hizo Ana.
-    expect(rows.map((row) => row.actorMemberId)).toEqual([anaMember, anaMember, anaMember, carlosMember, anaMember, anaMember, anaMember, anaMember, anaMember, anaMember, anaMember, anaMember]);
+    expect(rows.map((row) => row.actorMemberId)).toEqual([anaMember, anaMember, anaMember, carlosMember, anaMember, anaMember, anaMember, anaMember, anaMember, anaMember, anaMember]);
     expect(rows[0]?.changes).toEqual({ name: { from: "Casa A", to: "Casa Azul" }, icon: { from: null, to: "🏠" } });
 
     // La lectura: de lo más reciente a lo más antiguo, con el resumen en el idioma del lector.
-    const page = await activity(ana, casaA, "?limit=12");
+    const page = await activity(ana, casaA, "?limit=11");
     expect(page.items.map((entry) => entry.summary)).toEqual([
       "El hogar pasó de archivado a activo",
       "El hogar pasó de activo a archivado",
       "Antiguo miembro fue expulsado del hogar",
-      "Se creó la lista «Compra»",
       "Se activó el módulo Listas",
       "Se desactivó el módulo Listas",
       "Se revocó una invitación con el rol Miembro",
@@ -231,7 +232,7 @@ describe.skipIf(!integrationDatabaseAvailable())("eventos del núcleo y activida
       actor: { memberId: anaMember, displayName: "Ana" },
       ref: { moduleId: "core", entityType: "household", entityId: casaA },
     });
-    expect(page.items[8]?.actor).toEqual({ memberId: carlosMember, displayName: "Carlos" });
+    expect(page.items[7]?.actor).toEqual({ memberId: carlosMember, displayName: "Carlos" });
     expect(page.nextCursor).not.toBeNull();
     // Un miembro anonimizado deja de aparecer con su nombre TAMBIÉN en el historial: no se guardó.
     expect(JSON.stringify(await rowsOf(casaA))).not.toContain("Abuelo");
@@ -281,7 +282,7 @@ describe.skipIf(!integrationDatabaseAvailable())("eventos del núcleo y activida
     expect((await call("GET", H(casaA, "/activity"))).status).toBe(401);
 
     const mine = await activity(berta, casaB);
-    expect(mine.items.map((entry) => entry.event)).toEqual(["core.household.created"]);
+    expect(mine.items.map((entry) => entry.event)).toEqual(["lists.list.created", "core.household.created"]);
     const theirs = await activity(ana, casaA, "?limit=1");
     // El cursor de Casa A no es una fila de Casa B: la página sale vacía, no con datos de A.
     const crossed = await activity(berta, casaB, `?cursor=${String(theirs.nextCursor)}`);
@@ -323,7 +324,7 @@ describe.skipIf(!integrationDatabaseAvailable())("eventos del núcleo y activida
       "core.member.roleChanged",
       "core.member.joined",
     ]);
-    // La única de Listas: la lista «Compra» que creó el módulo al activarse (RF-LIS-06).
+    // La única de Listas: la lista «Compra» con la que nació el hogar (RF-LIS-06).
     expect((await activity(ana, casaA, "?module=lists")).items.map((entry) => entry.event)).toEqual(["lists.list.created"]);
     expect((await activity(ana, casaA, "?module=core&limit=100")).items).toHaveLength(total - 1);
     expect((await ana.get(H(casaA, "/activity?module=inventado"))).status).toBe(400);
@@ -333,9 +334,10 @@ describe.skipIf(!integrationDatabaseAvailable())("eventos del núcleo y activida
     const carlosMember = await memberOf(casaA, carlos.id);
     // Una entrada de «Listas» con una clave de resumen que no tiene texto.
     const entryId = createId();
+    const list = await integrationDb().selectFrom("lists_list").select("id").where("householdId", "=", casaA).executeTakeFirstOrThrow();
     await integrationDb()
       .insertInto("core_activity")
-      .values({ id: entryId, householdId: casaA, actorMemberId: anaMember, actorKind: "user", event: "lists.list.created", refModule: "lists", refType: "list", refId: "lista_1", summaryKey: "lists.activity.list.inventado" })
+      .values({ id: entryId, householdId: casaA, actorMemberId: anaMember, actorKind: "user", event: "lists.list.created", refModule: "lists", refType: "list", refId: list.id, summaryKey: "lists.activity.list.inventado" })
       .execute();
     expect((await ana.send("PUT", H(casaA, "/modules/lists"), { enabled: false })).status).toBe(200);
     const visible = await activity(ana, casaA, "?module=lists");

@@ -764,7 +764,7 @@ describe.skipIf(!integrationDatabaseAvailable())("invitaciones y registro (Postg
       expect((await call("GET", "/api/v1/meta")).json).toMatchObject({ features: { registration: "invite" } });
     });
 
-    it("RF-NUC-10 (política invite), RF-NUC-20 (alta del hogar personal): con una invitación válida se crea la cuenta con su hogar PERSONAL y, en el mismo paso, queda unida al hogar que invita con el rol exacto y el uso consumido; sin sesión y sin privilegios", async () => {
+    it("RF-NUC-10 (política invite), RF-NUC-20 (alta del hogar personal), RF-LIS-06 CA3 (registro): con una invitación válida se crea la cuenta con su hogar PERSONAL y, en el mismo paso, queda unida al hogar que invita con el rol exacto y el uso consumido; sin sesión y sin privilegios", async () => {
       const home = await newHousehold(ana, "Con registro");
       const target = await invite(ana, home, { role: "LIMITED" });
       const reply = await register({ name: "  Gema  ", email: "  Gema@Registro.TEST ", password: PASSWORD, locale: "gl", inviteToken: target.token });
@@ -794,6 +794,9 @@ describe.skipIf(!integrationDatabaseAvailable())("invitaciones y registro (Postg
       ]);
       const modules = await integrationDb().selectFrom("core_household_module").select("moduleId").where("householdId", "=", households[0]?.id ?? "").where("enabled", "=", true).execute();
       expect(modules.map((row) => row.moduleId).sort()).toEqual(["expenses", "lists"]);
+      // RF-LIS-06 CA3: el hogar personal nace con su lista, en el idioma del hogar (gl).
+      const lists = await integrationDb().selectFrom("lists_list").select(["name", "type", "visibility"]).where("householdId", "=", households[0]?.id ?? "").execute();
+      expect(lists).toEqual([{ name: expect.stringMatching(/\S/) as string, type: "SHOPPING", visibility: "HOUSEHOLD" }]);
       // El uso se ha consumido en el mismo paso.
       expect((await inviteRow(target.id)).usedCount).toBe(1);
       expect((await preview(target.token)).json).toEqual({ status: "exhausted" });

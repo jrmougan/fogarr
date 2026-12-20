@@ -8,22 +8,18 @@ import {
   RateLimitedError,
   ValidationError,
   type HouseholdType,
-  type ModuleDescriptor,
   type ModuleId,
 } from "@fogarr/core/kernel";
 import { createId } from "@fogarr/core/lib/ids";
 import { getRootDb } from "@/core/db/root";
-import { isTimeZone } from "@/core/households";
+import { insertOwnedHousehold, isTimeZone, type ModuleSetup } from "@/core/households";
 import { clientKey, consumeRateLimit, SETUP_RULE } from "@/core/rate-limit";
-import { insertOwnedHousehold, insertUserAccount } from "@/core/users";
+import { insertUserAccount } from "@/core/users";
 
 /** Bloqueo consultivo del asistente: «setup» en ASCII (0x7365747570). Distinto del migrador. */
 const SETUP_LOCK_KEY = "495891182960";
 
-export interface SetupOptions {
-  descriptors: readonly ModuleDescriptor[];
-  /** Módulos retirados para toda la instancia (`FOGARR_DISABLED_MODULES`). */
-  disabledModules: readonly ModuleId[];
+export interface SetupOptions extends ModuleSetup {
   hashPassword(password: string): Promise<string>;
   /** Nombre del hogar personal, ya traducido («Personal»). */
   personalHouseholdName: string;
@@ -105,7 +101,15 @@ export async function runSetup(input: SetupRunInput, options: SetupOptions): Pro
         isInstanceAdmin: true,
         now,
       });
-      const owner = { userId: ids.userId, displayName: input.name };
+      const common = {
+        owner: { userId: ids.userId, displayName: input.name },
+        actor: { kind: "user", userId: ids.userId, deviceId: null },
+        descriptors: options.descriptors,
+        disabledModules: options.disabledModules,
+        lifecycle: options.lifecycle,
+        via: "setup",
+        now,
+      } as const;
       await insertOwnedHousehold(trx, {
         id: ids.personalHouseholdId,
         name: options.personalHouseholdName,
@@ -114,9 +118,7 @@ export async function runSetup(input: SetupRunInput, options: SetupOptions): Pro
         currency,
         locale,
         modules: personalModules,
-        owner,
-        via: "setup",
-        now,
+        ...common,
       });
       await insertOwnedHousehold(trx, {
         id: ids.householdId,
@@ -126,9 +128,7 @@ export async function runSetup(input: SetupRunInput, options: SetupOptions): Pro
         currency,
         locale,
         modules: homeModules,
-        owner,
-        via: "setup",
-        now,
+        ...common,
       });
     });
   return ids;

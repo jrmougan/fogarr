@@ -342,7 +342,8 @@ describe.skipIf(!integrationDatabaseAvailable())("listas: listas, elementos, pri
     it("RF-LIS-06 CA1, RF-NUC-56 (listas): con el módulo desactivado todo responde 404; al activarlo en un hogar sin listas crea «Compra», y reactivarlo no crea otra", async () => {
       const household = String((await ana.send("POST", "/api/v1/households", { name: "Módulos", type: "HOME" })).json?.["id"]);
       const X = (rest: string) => H(household, `/lists${rest}`);
-      expect(await indexOf(ana, "", household)).toEqual([]);
+      // El hogar ya nace con la suya (CA3): se quita para partir de uno sin listas.
+      expect(await integrationDb().deleteFrom("lists_list").where("householdId", "=", household).returning("id").execute()).toHaveLength(1);
       const toggle = (enabled: boolean) => ana.send("PUT", H(household, "/modules/lists"), { enabled });
 
       expect((await toggle(false)).status).toBe(200);
@@ -375,9 +376,35 @@ describe.skipIf(!integrationDatabaseAvailable())("listas: listas, elementos, pri
 
     it("RF-LIS-06: el nombre de la lista predeterminada sale del idioma del hogar", async () => {
       const english = String((await ana.send("POST", "/api/v1/households", { name: "English", type: "HOME", locale: "en" })).json?.["id"]);
-      await ana.send("PUT", H(english, "/modules/lists"), { enabled: false });
-      await ana.send("PUT", H(english, "/modules/lists"), { enabled: true });
       expect((await indexOf(ana, "", english)).map((list) => list.name)).toEqual(["Shopping"]);
+    });
+
+    it("RF-LIS-06 CA3, RF-NUC-57: un hogar recién creado con el módulo activo tiene exactamente una lista, del hogar, vacía y a nombre de quien lo creó, y desactivar y reactivar no añade otra", async () => {
+      for (const type of ["HOME", "GROUP"] as const) {
+        const household = String((await ana.send("POST", "/api/v1/households", { name: `Nuevo ${type}`, type })).json?.["id"]);
+        const lists = await indexOf(ana, "", household);
+        expect(lists, type).toHaveLength(1);
+        expect(lists[0]).toMatchObject({ name: "Compra", type: "SHOPPING", visibility: "HOUSEHOLD", ownerMemberId: null });
+        expect(await integrationDb().selectFrom("lists_item").select("id").where("householdId", "=", household).execute()).toEqual([]);
+        const row = await integrationDb().selectFrom("lists_list").innerJoin("core_member", "core_member.id", "lists_list.createdByMemberId").select("core_member.userId").where("lists_list.householdId", "=", household).executeTakeFirstOrThrow();
+        expect(row.userId).toBe(ana.id);
+        expect((await activityOf(ana, household)).filter((entry) => entry["event"] === "lists.list.created")).toHaveLength(1);
+        await ana.send("PUT", H(household, "/modules/lists"), { enabled: false });
+        await ana.send("PUT", H(household, "/modules/lists"), { enabled: true });
+        expect(await indexOf(ana, "", household)).toHaveLength(1);
+      }
+    });
+
+    it("RF-LIS-06, RF-NUC-57: varias activaciones simultáneas en un hogar sin listas crean una sola, exista o no ya la fila del módulo", async () => {
+      for (const existing of [true, false]) {
+        const household = String((await ana.send("POST", "/api/v1/households", { name: "Carrera", type: "HOME" })).json?.["id"]);
+        await integrationDb().deleteFrom("lists_list").where("householdId", "=", household).execute();
+        if (existing) await ana.send("PUT", H(household, "/modules/lists"), { enabled: false });
+        else await integrationDb().deleteFrom("core_household_module").where("householdId", "=", household).where("moduleId", "=", "lists").execute();
+        const replies = await Promise.all([1, 2, 3, 4].map(() => ana.send("PUT", H(household, "/modules/lists"), { enabled: true })));
+        expect(replies.map((reply) => reply.status)).toEqual([200, 200, 200, 200]);
+        expect(await indexOf(ana, "", household), String(existing)).toHaveLength(1);
+      }
     });
 
     it("pasillos: `aisles.list` devuelve el vocabulario de sistema en su orden", async () => {

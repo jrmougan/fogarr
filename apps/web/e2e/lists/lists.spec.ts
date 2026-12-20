@@ -43,9 +43,11 @@ test("RF-LIS-01, RF-LIS-03, RF-LIS-05, RF-LIS-07, RF-LIS-08, RF-LIS-09, RF-LIS-1
   const listName = `Súper ${testInfo.project.name}`;
   let detail = "";
 
-  await test.step("RF-LIS-05: el índice empieza vacío; RF-LIS-01: con solo el nombre nace una lista de la compra", async () => {
+  await test.step("RF-LIS-06 CA3: el hogar nuevo ya trae «Compra», vacía; RF-LIS-01: con solo el nombre nace una lista de la compra", async () => {
     await page.goto(`${home}/lists`);
-    await expect(page.getByText("Todavía no hay listas. Crea la primera.")).toBeVisible();
+    const index = page.getByTestId("lists-index");
+    await expect(index.locator("[data-list]")).toHaveCount(1);
+    await expect(index.locator('[data-list="Compra"]')).toContainText("0 de 0");
     detail = await createList(page, home, listName);
     await expect(page.getByText("0 de 0 marcados")).toBeVisible();
   });
