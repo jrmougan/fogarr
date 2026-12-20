@@ -1,6 +1,6 @@
 # Revisión de la especificación: núcleo amplio y hoja de ruta nueva
 
-- **Estado:** propuesto
+- **Estado:** aplicado (PR #71)
 
 ## Por qué
 
@@ -54,7 +54,7 @@ turnos duplicados, y la hoja de ruta contradiría lo decidido.
 - [x] Visión, hoja de ruta, migración y clientes.
 - [x] Preguntas abiertas, marcas de confirmación y `AGENTS.md`.
 - [x] Revisión independiente de coherencia cruzada.
-- [ ] Revisión del mantenedor.
+- [x] Revisión del mantenedor (2026-12-20), con un cambio: las tomas sin confirmar.
 
 ## Verificación
 
