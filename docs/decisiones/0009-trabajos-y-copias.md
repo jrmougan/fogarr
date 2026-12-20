@@ -1,6 +1,6 @@
 # 0009 — Trabajos en segundo plano y copias de seguridad: cómo convive pg-boss con el migrador y qué se decidió sin revisión
 
-- **Estado:** aplicado; seis decisiones **pendientes de confirmar por el mantenedor** (apartado 3).
+- **Estado:** aplicado; cinco decisiones **confirmadas por el mantenedor el 2026-12-20** (apartado 3); la sexta la sustituyó [`0012`](0012-trabajos-de-hogar.md), confirmada el 2026-12-18.
 - **Fecha:** 2026-12-09
 - **Ámbito:** `@/core/jobs`, `@/core/backup`, `fogarr worker`, `fogarr backup`, `fogarr restore`. Cambio: [`docs/cambios/2026-12-09-trabajos-y-copias.md`](../cambios/2026-12-09-trabajos-y-copias.md).
 
@@ -29,7 +29,7 @@ Dependencias que arrastra (todas ya publicadas con la antigüedad mínima; ningu
 - Los manejadores reciben `(payload, { id, attempt, signal, now })`. El reloj llega inyectado. Se registran el nombre, el identificador, el intento y el mensaje de error; **nunca** los datos del trabajo. Los datos de un trabajo no deben llevar secretos: se guardan en claro en `pgboss.job`.
 - Parada: `jobs.stop()` espera hasta 15 s a los trabajos en curso; pasado el plazo aborta su `signal` y pg-boss los devuelve a la cola. `stop_grace_period` de Compose es 40 s (10 s de HTTP + 15 s de trabajos + margen).
 
-## 3. Decisiones conservadoras tomadas sin revisión
+## 3. Decisiones conservadoras, confirmadas por el mantenedor el 2026-12-20
 
 1. **Si la cola no arranca, el servidor sigue atendiendo HTTP.** Lo registra como error y lo reintenta cada 30 s. La alternativa (no arrancar) deja a la familia sin aplicación por un fallo de un servicio secundario; el coste es que las copias y purgas no se ejecutan hasta que se arregle y hoy solo se ve en el registro (`/admin/status` es v1).
 2. **`pgboss` fuera de las copias.** Es estado transitorio y reconstruible; restaurar trabajos a medias de otra instalación reejecutaría cosas. Consecuencia: tras restaurar, los trabajos encolados y no ejecutados se pierden; las programaciones se vuelven a crear al arrancar.

@@ -34,6 +34,10 @@ Glosario fijo (no usar sinónimos):
 | recordatorio | `reminder` |
 | coste (enlace «gasto asociado») | `cost` |
 | actividad | `activity` |
+| contacto | `contact` |
+| documento | `document` |
+| turno | `rotation` |
+| propuesta (a una lista) | `listProposal` |
 
 ## 2. Nombres
 
@@ -232,7 +236,7 @@ export default defineConfig({
 | Extremo a extremo web | Playwright | `apps/web/e2e/<moduleId>/*.spec.ts` | Flujos críticos en viewport móvil y de escritorio, contra **el servidor compilado sirviendo la web compilada** (`pnpm build && pnpm start`) y una base PostgreSQL real: se prueba lo mismo que se distribuye |
 | Aplicación | Jest (`jest-expo`) + Testing Library para React Native | `apps/mobile/src/**/*.test.tsx` | Pantallas con el cliente de API simulado; núcleo de la aplicación: cola de escrituras, sincronización, renovación de *tokens*, negociación de versiones |
 
-No hay pruebas de extremo a extremo automatizadas en dispositivo en v1: cada versión de la aplicación pasa una lista de comprobación manual en un Android y un iPhone reales (`docs/instalacion/` la recoge), centrada en cámara, push, sin conexión y emparejamiento.
+En dispositivo o simulador, la única prueba automatizada de v1 será la de **Maestro** sobre las pantallas de Listas y Gastos de la aplicación, y es condición del corte con killbill (`05-clientes-y-api.md`, apartado 8.1; herramienta en `01-stack.md`). **Todavía no existe.** Lo demás se comprueba a mano: cada versión de la aplicación pasa una lista de comprobación manual en un Android y un iPhone reales (`docs/instalacion/` la recoge), centrada en cámara, push, sin conexión y emparejamiento.
 
 Obligatorio:
 

@@ -73,7 +73,7 @@ Se elige **Hono 5.0.0** con **`@hono/node-server` 2.1.11** por tres motivos:
 | Opción | Veredicto |
 |---|---|
 | **(a) Dos interfaces: SPA React DOM (Vite + Tailwind) para la web y aplicación React Native (Expo) para Android e iOS, sobre paquetes TypeScript compartidos** | **Elegida** |
-| (b) Expo universal (una sola interfaz React Native también para web) | **Descartada por ahora**: sin precedente auto-alojado, `react-native-web` sin tablas ni primitivas de escritorio, Metro en el camino crítico de la web. Queda como hipótesis; no se prototipa antes de escribir módulos |
+| (b) Expo universal (una sola interfaz React Native también para web) | **Descartada por ahora**: sin precedente auto-alojado, `react-native-web` sin tablas ni primitivas de escritorio, Metro en el camino crítico de la web. Solo se reabre tras la fase 4 y con un prototipo (AR-2, resuelta el 2026-12-20) |
 | (c) Capacitor o WebView empaquetando la web | Descartada: con servidores auto-alojados la carcasa tendría que cargar una web remota, sin uso sin conexión real ni cámara controlada |
 | (d) Flutter, Kotlin Multiplatform, Laravel o Go con clientes TypeScript | Descartadas: segundo lenguaje y reglas duplicadas en servidor y cliente (`0002`, apartados 3 y 4) |
 
@@ -109,7 +109,7 @@ La API REST versionada (`/api/v1`) es la **única** vía por la que la web y la 
 - **`@hono/mcp` y `hono/csrf`**: no se usan. El SDK de MCP ya trae un transporte sobre `Request`/`Response` estándar, y la protección CSRF de fogarr cubre más casos que el *middleware* de Hono (`03-tenancy-y-seguridad.md`, apartado 5.1).
 - **NativeWind**: la versión estable trabaja con Tailwind 3 y la que soporta Tailwind 4 sigue en `rc`. La aplicación móvil usa `StyleSheet` de React Native con los *tokens* de diseño compartidos.
 - **Expo Go**: no se usa ni para desarrollar; se trabaja siempre con *development builds* (`expo-dev-client`).
-- **Actualizaciones OTA (`expo-updates`)** en v1: no (decisión abierta en `05-clientes-y-api.md`, apartado 9).
+- **Actualizaciones OTA (`expo-updates`)** en v1: no (resuelto el 2026-12-20; `05-clientes-y-api.md`, apartado 9).
 - **TypeScript 7, oRPC 2 (beta) y la línea 0.30 de Kysely**: se fijan TypeScript 6.0.3 (la que usa la plantilla de Expo SDK 58), oRPC 1.17.3 y Kysely 0.29.9 (la línea que admite Better Auth, apartado 2.1).
 
 ## 3. Versiones fijadas
@@ -133,6 +133,7 @@ Reglas del monorepo que afectan a versiones:
 | Docker Compose | v2 | Servicios `app` y `db` |
 | Expo SDK | 58 (`expo` 58.1.1) | React Native 0.88.1, Nueva Arquitectura |
 | EAS CLI | `eas-cli` 28.2.0 | Compilación y envío a tiendas; no es dependencia del repositorio (se usa con `npx`) |
+| Maestro | Sin fijar: se elige y se anota aquí al adoptarlo | Pruebas automatizadas de las pantallas de Listas y Gastos de la aplicación en simulador o dispositivo, **antes del corte con killbill** (AR-3, resuelta el 2026-12-20). Es una herramienta aparte, con su propio instalador: no es un paquete de npm ni entra en el catálogo de pnpm. Todavía no se usa |
 | Xcode / Android SDK | Los que exija Expo SDK 58 | Solo en la máquina de desarrollo o en EAS Build |
 
 ### Compartidas (catálogo de pnpm; las usan web, móvil y paquetes; el servidor, solo las que no son de React)
@@ -162,15 +163,15 @@ Reglas del monorepo que afectan a versiones:
 | `pg` | 8.23.1 | MIT | Controlador PostgreSQL: el `Pool` de Kysely, el migrador `fogarr migrate` (también `LISTEN/NOTIFY`) |
 | `@orpc/server`, `@orpc/openapi`, `@orpc/zod` | 1.17.3 | MIT | Implementación del contrato, manejador REST (`OpenAPIHandler` de `@orpc/openapi/fetch`) y generación de OpenAPI |
 | `better-auth` | 1.7.30 | MIT | Autenticación web: sesiones en BD, correo+contraseña, OIDC genérico, 2FA. Recibe el mismo `Pool` de `pg` del proceso y usa su adaptador de Kysely interno (`apps/server/src/core/auth/auth.ts`); las tablas `core_user`, `core_session`, `core_account` y `core_verification` las crean las migraciones propias, y una prueba de integración comprueba con el inspector de Better Auth que no les falta nada. Integrado: correo y contraseña. La web usa su cliente (`better-auth/react`) |
-| `@better-auth/api-key` | 1.7.30 | MIT | **No se usa ni se instala**: las claves de API personales tienen implementación propia (`docs/decisiones/0011-claves-de-api-propias.md`). Sigue en el catálogo hasta que el mantenedor confirme esa decisión y lo retire. Es un **paquete aparte**: `better-auth` 1.7.30 no trae ningún plugin de claves de API |
+| `@better-auth/api-key` | 1.7.30 | MIT | **No se usa ni se instala**: las claves de API personales tienen implementación propia (`docs/decisiones/0011-claves-de-api-propias.md`). Se queda en el catálogo sin instalar (confirmado el 2026-12-20). Es un **paquete aparte**: `better-auth` 1.7.30 no trae ningún plugin de claves de API |
 | `bcryptjs` | 3.0.3 | BSD-3-Clause | Solo para **verificar** contraseñas migradas de killbill (se re-hashean al iniciar sesión) |
 | `pg-boss` | 12.41.0 | MIT | Cola de trabajos y planificador sobre PostgreSQL. Arrastra como «peer» obligatorio `@opentelemetry/api` (1.10.0, Apache-2.0), que importa aunque no haya telemetría |
-| `expo-server-sdk` | 8.0.0 | MIT | **No se usa ni se instala**: el envío a Expo es un adaptador propio sobre `fetch` (plazo, sin redirecciones, respuesta acotada; `docs/cambios/2026-12-10-app-notificaciones-y-push.md`). Sigue en el catálogo hasta que el mantenedor confirme esa decisión y lo retire |
+| `expo-server-sdk` | 8.0.0 | MIT | **No se usa ni se instala**: el envío a Expo es un adaptador propio sobre `fetch` (plazo, sin redirecciones, respuesta acotada; `docs/cambios/2026-12-10-app-notificaciones-y-push.md`). Se queda en el catálogo sin instalar (confirmado el 2026-12-20) |
 | `sharp` | 0.35.6 | Apache-2.0 | Normalizado de imágenes y miniaturas |
 | `file-type` | 22.3.0 | MIT | Detección de tipo por bytes mágicos |
 | `nodemailer` | 10.6.4 | MIT-0 | Correo (opcional, SMTP) |
 | `@google/genai` | 3.7.0 | Apache-2.0 | Proveedor OCR Gemini. **Sin instalar todavía**: el proveedor `gemini` llama a la API por HTTP directo (`fetch`) |
-| `@modelcontextprotocol/sdk` | 1.32.2 | MIT | Servidor MCP (`WebStandardStreamableHTTPServerTransport`) |
+| `@modelcontextprotocol/sdk` | 1.32.2 | MIT | Servidor MCP (`WebStandardStreamableHTTPServerTransport`). **Sin instalar todavía**: entra con la fase 6a (`05-clientes-y-api.md`, apartado 2.6) |
 | `papaparse` | 5.7.1 | MIT | Importación de CSV bancario. **Sin instalar**: Gastos analiza el CSV con un analizador propio y puro (`packages/modules/expenses/src/domain/bank-csv.ts`), con sus límites y pruebas |
 | `ical-generator` | 11.1.4 | MIT | Exportación del calendario como ICS |
 | `pino` | 10.4.0 | MIT | Registro estructurado |
@@ -202,10 +203,10 @@ Se **retiran** respecto a la revisión 2: `next`, `next-intl`, `@tailwindcss/pos
 | `react-native` | 0.88.1 | |
 | `expo-router` | 58.0.34 | Navegación por ficheros (misma jerarquía de rutas que la web) |
 | `expo-dev-client` | 58.0.22 | *Development builds* |
-| `expo-camera` | 58.0.14 | Captura de tickets y lectura del QR de emparejamiento |
-| `expo-image-picker` | 58.0.10 | Elegir imagen de la galería |
-| `expo-document-picker` | 58.0.5 | Elegir un fichero que no es una imagen (PDF de una póliza, del permiso de circulación, de una factura) en `<AttachmentUploader />` |
-| `expo-sharing` / `expo-intent-launcher` | 58.0.24 / 58.0.3 | Abrir un PDF adjunto con el visor del sistema: el fichero se descarga con `Authorization` a la caché (`expo-file-system`) y se abre con la vista previa de iOS (`expo-sharing`) o con `ACTION_VIEW` en Android (`expo-intent-launcher`). No se integra ningún visor de PDF propio |
+| `expo-camera` | 58.0.14 | Lectura del QR de emparejamiento. Una pantalla de cámara propia para los tickets sería una mejora posterior |
+| `expo-image-picker` | 58.0.10 | Fotografiar con la cámara del sistema o elegir de la galería |
+| `expo-document-picker` | 58.0.5 | Elegir un fichero que no es una imagen (PDF de una póliza, del permiso de circulación, de una factura) en `<AttachmentUploader />`. **Sin instalar todavía**: entra con RF-NUC-173 (fase 4) |
+| `expo-sharing` / `expo-intent-launcher` | 58.0.24 / 58.0.3 | Abrir un PDF adjunto con el visor del sistema: el fichero se descarga con `Authorization` a la caché (`expo-file-system`) y se abre con la vista previa de iOS (`expo-sharing`) o con `ACTION_VIEW` en Android (`expo-intent-launcher`). No se integra ningún visor de PDF propio. **Sin instalar todavía**: entran con RF-NUC-173 (fase 4) |
 | `expo-image-manipulator` | 58.0.16 | Reescalado y conversión a JPEG antes de subir |
 | `expo-image` | 58.0.19 | Imágenes con caché en disco (miniaturas de adjuntos) |
 | `expo-file-system` | 58.0.16 | Ficheros pendientes de subida |
@@ -271,7 +272,7 @@ Todas las licencias son permisivas y compatibles con la licencia del proyecto (v
 - **Un proceso de servidor** sirve API, web estática y tareas. Arranca en `apps/server/src/main.ts`: valida el entorno, registra los módulos, levanta el HTTP y después el trabajador. Con `FOGARR_WORKER=off` el servidor solo encola y el trabajador se lanza en un segundo contenedor con la misma imagen (`fogarr worker`). Si la cola no puede arrancar, el servidor **sigue atendiendo HTTP**, lo registra y lo reintenta cada 30 s. pg-boss usa el `Pool` del proceso y su propio esquema `pgboss`, que instala él y que `fogarr migrate` y `db:types` ignoran ([`0009`](../decisiones/0009-trabajos-y-copias.md)).
 - **La API es el contrato y la única puerta.** La web y la aplicación solo hablan con `/api/v1` (más `/api/auth` en la web). No hay un segundo modelo de datos para la web ni lecturas «por dentro».
 - **La web no tiene desfase de versión** (sus estáticos van en la misma imagen que el servidor). **La aplicación móvil sí**: la versión de la tienda y la del servidor de cada usuario evolucionan por separado; las reglas de compatibilidad están en `05-clientes-y-api.md`, apartado 3.
-- **Tiempo real**: Server-Sent Events alimentados por `LISTEN/NOTIFY`. En el móvil solo con la aplicación en primer plano; en segundo plano, notificaciones push.
+- **Tiempo real** (v1; hasta entonces los clientes sondean): Server-Sent Events alimentados por `LISTEN/NOTIFY`. En el móvil solo con la aplicación en primer plano; en segundo plano, notificaciones push.
 - **OCR**: en el servidor, tras la interfaz `ReceiptOcrProvider` (`gemini`, `openrouter`, `openai-compatible`, `none`). El cliente solo captura y sube la imagen.
 - **Notificaciones**: en la aplicación siempre; push nativo en Android e iOS a través del servicio push de Expo, **un tercero sin acuerdo de nivel de servicio** (única llamada saliente que el servidor hace por defecto, desactivable; véase `05-clientes-y-api.md`, apartado 5); correo si hay SMTP.
 - **Sin conexión**: solo en la aplicación móvil (caché local en SQLite y cola de escrituras para operaciones concretas). La web requiere conexión y lo avisa.
@@ -291,7 +292,7 @@ Se porta **lógica y pruebas**; la interfaz se escribe de nuevo (apartado 1, not
 | `public/uploads` | `/data/attachments` mediante el servicio de adjuntos (nunca en una carpeta pública) |
 | Tablas `Couple`, `Membership`, `User` | `core_household`, `core_member`, `core_user` |
 | Migración de datos | `apps/server/scripts/import-killbill/` (lee MySQL con `mysql2`, conserva los identificadores, es idempotente, tiene modo `--dry-run` y verifica que los saldos por espacio coinciden antes y después) |
-| Captura de ticket con `<input capture>` | Web: igual. Móvil: pantalla de cámara nativa (`expo-camera`) con cola de subida sin conexión |
+| Captura de ticket con `<input capture>` | Web: igual. Móvil: cámara del sistema o galería (`expo-image-picker`) con cola de subida sin conexión |
 
 ## 6. Imagen Docker y recursos
 
@@ -320,16 +321,16 @@ Objetivos, comprobados en CI con `pnpm image:check` (`scripts/check-image.mjs`):
 | Magnitud | Objetivo | Límite que rompe el CI | Medido en el esqueleto (diciembre de 2026) |
 |---|---|---|---|
 | Tamaño de la imagen sin comprimir, en **cada** arquitectura publicada (`linux/amd64` y `linux/arm64`) | ≤ 350 MB | 450 MB | **279 MB** en arm64 con Better Auth, `sharp` y pg-boss (275 MB antes de pg-boss; 254 MB antes de `sharp`: sus binarios nativos y libvips pesan 19 MB; antes de Better Auth: 229 MB en amd64 y 248 MB en arm64); **289 MB** en amd64 (2026-12-20, con el cliente de PostgreSQL 18 en la imagen), por debajo del objetivo. Se mide sumando las capas sin comprimir (`docker history`): con el almacén de imágenes de containerd (Docker Desktop), `docker image inspect` suma también las capas comprimidas. Con la CLI de Prisma en la imagen eran 414 y 433 MB, por encima del objetivo |
-| Memoria del proceso en reposo (RSS, trabajador incluido) | ≤ 150 MiB | — (se mide, se publica y avisa si se supera) | **108 MiB** en arm64 nativo (un portátil, con Better Auth y la cola de pg-boss en marcha; 96 MiB antes de pg-boss; 84 MiB antes de Better Auth; `sharp` se carga con la primera imagen: 123 MiB tras procesar una); antes del cambio de capa de datos eran 134 MiB. En amd64 nativo (2026-12-20, WSL2 en un Ryzen 9 5900X): **130 MiB** en reposo y 142 MiB tras procesar una imagen con `sharp`. La medición en amd64 **emulado** no es representativa. Falta la medición en una Raspberry Pi o un NAS |
+| Memoria del proceso en reposo (RSS, trabajador incluido) | ≤ 150 MiB | — (se mide, se publica y avisa si se supera) | **108 MiB** en arm64 nativo (un portátil, con Better Auth y la cola de pg-boss en marcha; 96 MiB antes de pg-boss; 84 MiB antes de Better Auth; `sharp` se carga con la primera imagen: 123 MiB tras procesar una); antes del cambio de capa de datos eran 134 MiB. En amd64 nativo (2026-12-20, WSL2 en un Ryzen 9 5900X): **130 MiB** en reposo y 142 MiB tras procesar una imagen con `sharp`. La medición en amd64 **emulado** no es representativa. Falta la medición en una Raspberry Pi 4 |
 | Memoria del proceso bajo carga de uso doméstico | ≤ 300 MiB | — | Sin medir |
 
-**Estado del presupuesto de tamaño (resuelto; era la pregunta AR-4 de `99-preguntas-abiertas.md`).** Con Prisma, unos 165 de los 202 MB de `node_modules` eran su CLI y lo que arrastraba, y había dos salidas: (a) aplicar las migraciones sin esa CLI o (b) subir el presupuesto a 450/550 MB. Se eligió una variante más amplia de (a): se retira Prisma entero (`docs/decisiones/0005-capa-de-datos-kysely.md`). Las migraciones son SQL plano propio, las aplica `fogarr migrate` con `pg` y no hay que seguir el formato de ninguna herramienta ajena. El objetivo (350 MB) y el límite (450 MB) no cambian. La medición incluye ya Better Auth (5 MB más de imagen y 8 MiB más de memoria en reposo), pero todavía **no** pg-boss, `sharp` ni el SDK de MCP: el margen que queda es para esas dependencias.
+**Estado del presupuesto de tamaño (resuelto; era la pregunta AR-4 de `99-preguntas-abiertas.md`).** Con Prisma, unos 165 de los 202 MB de `node_modules` eran su CLI y lo que arrastraba, y había dos salidas: (a) aplicar las migraciones sin esa CLI o (b) subir el presupuesto a 450/550 MB. Se eligió una variante más amplia de (a): se retira Prisma entero (`docs/decisiones/0005-capa-de-datos-kysely.md`). Las migraciones son SQL plano propio, las aplica `fogarr migrate` con `pg` y no hay que seguir el formato de ninguna herramienta ajena. El objetivo (350 MB) y el límite (450 MB) no cambian. La medición incluye ya Better Auth, `sharp` y pg-boss, pero todavía **no** el SDK de MCP: el margen que queda es para él.
 
 El criterio de salida de la fase 0 (`05-clientes-y-api.md`, apartado 8.1) pedía anotar la cifra: es la de esta tabla.
 
 - El montón de V8 se limita con `NODE_OPTIONS=--max-old-space-size=256` (valor por defecto de la imagen, modificable) y `docker-compose.yml` recomienda `mem_limit: 512m` para `app`. `sharp` se configura con `sharp.concurrency(1)` y sin caché para que el normalizado de imágenes no dispare la memoria nativa.
 - Imagen multi-arquitectura (`linux/amd64`, `linux/arm64`). El CI construye las dos, mide el tamaño de las dos y arranca de verdad la de amd64; arm64 pesa más y bajo emulación solo se mide.
-- **Requisitos mínimos publicados**: antes de la primera versión pública se mide en una Raspberry Pi 4 (o un NAS equivalente) y las cifras reales se publican en `docs/instalacion/` como requisitos mínimos. Objetivo de diseño: funcionar con holgura en 2 GB de RAM junto a PostgreSQL. Si la medición real no bajase de unos 400 MB de RAM, se reabre la discusión de `0002` (apartado 3.6).
+- **Requisitos mínimos publicados**: antes de la primera versión pública se mide en una Raspberry Pi 4 (confirmado el 2026-12-20) y las cifras reales se publican en `docs/instalacion/` como requisitos mínimos. Objetivo de diseño: funcionar con holgura en 2 GB de RAM junto a PostgreSQL. Si la medición real no bajase de unos 400 MB de RAM, se reabre la discusión de `0002` (apartado 3.6).
 
 ## 7. Política de actualizaciones
 
@@ -355,4 +356,6 @@ La fuente es el bloque `minimumReleaseAgeExclude` de `pnpm-workspace.yaml` (con 
 | `vite` 8.4.2 | Versión fijada al crear `apps/web` | Con el bloque entero |
 | `radix-ui` 1.8.4 y sus paquetes `@radix-ui/*` (unos 55) | El metapaquete fija versiones exactas de todos ellos, publicadas a la vez | Con el bloque entero |
 
-**Fecha de retirada: antes del 2027-01-08** (marca `# RETIRAR ANTES DE:` en `pnpm-workspace.yaml`). `pnpm deps:check` (`scripts/check-release-age-exceptions.mjs`, parte de `pnpm check` y del CI) falla si el bloque existe sin fecha o si la fecha ha pasado: entonces se borra el bloque y se ejecuta `pnpm install`; si pnpm rechaza todavía alguna versión, se deja solo esa, con su motivo y una fecha nueva. No se añaden excepciones nuevas sin revisar el paquete y sin anotarlas aquí.
+**Decidido el 2026-12-20: se retiran ya, en un cambio propio**, sin esperar a la fecha límite.
+
+**Fecha límite de retirada: antes del 2027-01-08** (marca `# RETIRAR ANTES DE:` en `pnpm-workspace.yaml`). `pnpm deps:check` (`scripts/check-release-age-exceptions.mjs`, parte de `pnpm check` y del CI) falla si el bloque existe sin fecha o si la fecha ha pasado: entonces se borra el bloque y se ejecuta `pnpm install`; si pnpm rechaza todavía alguna versión, se deja solo esa, con su motivo y una fecha nueva. No se añaden excepciones nuevas sin revisar el paquete y sin anotarlas aquí.

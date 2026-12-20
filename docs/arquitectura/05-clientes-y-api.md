@@ -68,13 +68,13 @@ Regla de trabajo: **una pantalla no contiene reglas**. Si al escribir la segunda
 
 | | Web | Aplicación |
 |---|---|---|
-| Captura | `<input type="file" accept="image/*" capture="environment">` (como killbill) | Pantalla de cámara propia con `expo-camera`: vista previa, enfoque automático, linterna, guía de encuadre, repetir; alternativa «elegir de la galería» con `expo-image-picker` |
+| Captura | `<input type="file" accept="image/*" capture="environment">` (como killbill) | Cámara del sistema o galería, con `expo-image-picker` |
 | Preparación | Reescalado en `canvas` a 2560 px de lado mayor, JPEG | `expo-image-manipulator`: lado mayor 2560 px, JPEG calidad 0,85 (convierte HEIC) |
 | Subida | `POST .../attachments` | Mismo punto de entrada; si no hay conexión, la foto queda en la cola de subida (apartado 6) |
 | OCR | En el servidor (`ReceiptOcrProvider`) | Igual. La aplicación **no** hace OCR en el dispositivo en v1 |
 | Revisión y reparto por líneas | Páginas web nuevas (el comportamiento de killbill es la referencia) sobre los *hooks* `useReceiptReview` y `useSplitEditor` de `@fogarr/module-expenses/client` | Pantallas nativas sobre los **mismos *hooks*** |
 
-Si `expo-camera` resultase insuficiente en dispositivos concretos, la alternativa prevista es `react-native-vision-camera` detrás de la misma pantalla; no se adopta de entrada. La detección de bordes y el recorte automático quedan fuera de v1.
+Una pantalla de cámara propia con `expo-camera` (vista previa, linterna, guía de encuadre, repetir) es una mejora posterior. Si es condición del corte con killbill **sigue abierto** (`corte-camara`, `00-vision-y-alcance.md` §10, n.º 16). Si `expo-camera` resultase insuficiente en dispositivos concretos, la alternativa prevista es `react-native-vision-camera` detrás de la misma pantalla. La detección de bordes y el recorte automático quedan fuera de v1.
 
 ## 2. La API como contrato
 
@@ -234,17 +234,18 @@ export function useVehicles(householdId: string) {
 - Acepta la cabecera `Idempotency-Key` (apartado 6.4): reintentar la misma subida devuelve el mismo adjunto; la misma clave con otro fichero responde 409.
 - **Web**: `FormData` con el `File` a través del cliente tipado.
 - **Aplicación**: la función `uploadAttachment()` de `apps/mobile/src/core/attachments/upload.ts` envía el fichero local por su URI (sin cargarlo en memoria) al mismo punto de entrada, con `Idempotency-Key` y progreso, mediante la tarea de subida de `expo-file-system` (`File.createUploadTask`, multipart, sesión de primer plano). Es la única llamada de la aplicación que no pasa por el cliente tipado; la credencial la pone `DeviceAuth.authorized`, con la misma renovación y revocación que el cliente, y valida la respuesta con el esquema de salida del contrato. La foto llega ya preparada (lado mayor 2560 px, JPEG 0,85) y siempre a través de la cola (apartado 6.4).
+- **PDF en la aplicación** (RF-NUC-173, fase 4; hoy la aplicación solo maneja imágenes): se elige con `expo-document-picker`, se sube al mismo punto de entrada y se abre con el visor del sistema. `<AttachmentGallery>` muestra juntas imágenes y PDF.
 - **Descarga**: `GET .../attachments/{id}/content?variant=thumb|original`. La web usa la cookie; la aplicación usa `expo-image` con la cabecera `Authorization` y caché en disco. No hay URL firmadas ni públicas.
 - Límites y validación: `03-tenancy-y-seguridad.md`, apartado 7.
 
 ### 2.6 Cómo encaja el servidor MCP
 
-El servidor MCP es **v1**: el usuario lo ha sacado del MVP (`docs/decisiones/0008-decisiones-de-alcance.md`, punto 3). No se construye en las fases 1 y 2 ni condiciona el corte con killbill; hasta entonces `/api/mcp` responde 404. El diseño no cambia:
+El servidor MCP es **v1** y se construye en la **fase 6a**, antes que los módulos nuevos, con las herramientas de Gastos y Listas (RF-GAS-58 y RF-LIS-31). Cada módulo nuevo nace ya con las suyas (`docs/decisiones/0014-nucleo-amplio-y-hoja-de-ruta.md`, que modifica el punto 3 de `0008`). No condiciona el corte con killbill. Hasta que exista, `/api/mcp` responde 404. El diseño no cambia:
 
 - El servidor MCP **no es un cliente de la API HTTP**: es un segundo adaptador sobre los mismos servicios. Vive en el servidor (`POST /api/mcp`, `apps/server/src/core/mcp/` y `apps/server/src/modules/<id>/mcp/`).
 - Cada herramienta llama al **servicio** del módulo con un `HouseholdContext`, igual que el manejador de la API. Por tanto comparte permisos, reglas y eventos.
 - Los esquemas de entrada de las herramientas **reutilizan los esquemas zod del paquete del módulo**, adaptados al borde MCP (importes en euros con decimales, nombres en lugar de identificadores cuando ayuda al agente).
-- Autenticación: claves de API personales (`Authorization: Bearer fgr_...`), no credenciales de dispositivo.
+- Autenticación: claves de API personales (`Authorization: Bearer fgr_...`), no credenciales de dispositivo. No hay OAuth para MCP en v1 (confirmado el 2026-12-20).
 - La aplicación móvil **no** incluye ni usa MCP.
 - Las herramientas no participan en el versionado de `/api/v1`; sus cambios se anotan en el `CHANGELOG.md`.
 
@@ -302,7 +303,7 @@ La aplicación envía en todas las peticiones `X-Fogarr-Client: mobile/1.6.0 (io
 
 ### 3.4 Política de soporte
 
-- **La aplicación soporta servidores publicados en los últimos 12 meses** (`MIN_SERVER_REVISION` no sube antes). Hoy vale 7, la revisión del emparejamiento: ningún servidor anterior se publicó y con ellos la aplicación no podría ni vincularse (pendiente de confirmar, `docs/cambios/2026-12-10-app-conexion-y-emparejamiento.md`). El `CHANGELOG.md` de cada versión de la aplicación indica el servidor mínimo.
+- **La aplicación soporta servidores publicados en los últimos 12 meses** (`MIN_SERVER_REVISION` no sube antes). Hoy vale 7, la revisión del emparejamiento: ningún servidor anterior se publicó y con ellos la aplicación no podría ni vincularse (confirmado el 2026-12-20; `docs/cambios/2026-12-10-app-conexion-y-emparejamiento.md`). El `CHANGELOG.md` de cada versión de la aplicación indica el servidor mínimo.
 - **El servidor acepta cualquier aplicación de la misma versión mayor de API**; `MIN_CLIENT_REVISION` solo sube por un fallo de seguridad.
 - La web no entra en esta política: va en la misma imagen que el servidor y siempre es de su misma versión.
 - **Versiones independientes**: el servidor y la aplicación tienen cada uno su SemVer y su etiqueta de git (`v1.4.2` y `mobile-v1.6.0`). Lo que los relaciona es la revisión de la API, no el número de versión.
@@ -488,13 +489,21 @@ Cada módulo declara su nivel en el descriptor (`offline`), y cada especificaci�
 
 | Nivel | Qué ofrece | Cómo | Quién en v1 |
 |---|---|---|---|
-| `cache` | Ver sin conexión lo último que se consultó, con la marca «Sin conexión · actualizado hace 2 h». No se puede escribir | Caché de TanStack Query persistida en SQLite (máximo 7 días) | Todos los módulos y el núcleo (por defecto) |
-| `queue` | Además, **encolar acciones concretas** que se enviarán al recuperar la conexión | Cola de escrituras local + procedimientos marcados `offline: true` en el contrato | Gastos (capturar un ticket, crear un gasto rápido); núcleo (subir adjuntos, completar un recordatorio) |
+| `cache` | Ver sin conexión lo último que se consultó, con la marca «Sin conexión · actualizado hace 2 h». No se puede escribir | Caché de TanStack Query persistida en SQLite (máximo 7 días) | Es la base de todos: lo que un módulo no encola ni replica se queda en este nivel |
+| `queue` | Además, **encolar acciones concretas** que se enviarán al recuperar la conexión | Cola de escrituras local + procedimientos marcados `offline: true` en el contrato | Gastos (capturar un ticket, crear un gasto rápido); Mascotas, Vehículos y Mantenimiento (tabla de abajo); núcleo (subir adjuntos, completar un recordatorio) |
 | `replica` | Además, **leer y escribir con normalidad sin conexión** sobre una copia local completa | Réplica local en SQLite + sincronización incremental + cola de escrituras | Listas |
 
-**Hoy** la aplicación implementa `cache` (caché persistida en `query_cache`) y `queue`; `replica` NO existe todavía (`@/core/sync`, `GET …/sync`, `recordChange` y las tablas `r_*` faltan; RF-NUC-161). Listas, que declara `replica`, funciona de momento como `queue` con precarga: el índice y el widget dejan en la caché la instantánea de cada lista activa (máximo 30), para abrirlas sin conexión aunque no se hubieran abierto (`docs/cambios/2026-12-10-app-listas.md`).
+**Hoy** la aplicación implementa `cache` (caché persistida en `query_cache`) y `queue`; `replica` NO existe todavía (`@/core/sync`, `GET …/sync`, `recordChange` y las tablas `r_*` faltan; RF-NUC-161). Es v1 y debe estar **antes del corte con killbill** (apartado 8.1). Listas, que declara `replica`, funciona de momento como `queue` con precarga: el índice y el widget dejan en la caché la instantánea de cada lista activa (máximo 30), para abrirlas sin conexión aunque no se hubieran abierto (`docs/cambios/2026-12-10-app-listas.md`).
 
-Mascotas, Vehículos y Mantenimiento empiezan en `cache`. Subir de nivel un módulo es una decisión de su especificación, no un cambio de arquitectura.
+Mascotas, Vehículos y Mantenimiento nacen en `queue` (decisión del 2026-12-20; `0014`). Solo encolan estas operaciones; todo lo demás exige conexión:
+
+| Módulo | Qué se encola | Procedimientos |
+|---|---|---|
+| Mascotas | Marcar una toma de medicación y una rutina | `medicationDoses.create`, `careLogs.create` |
+| Vehículos | Apuntar un repostaje, una lectura de kilómetros y una avería | `refuels.create`, `odometerReadings.create`, `issues.create` |
+| Mantenimiento | Completar una tarea y abrir una incidencia | `tasks.complete`, `issues.create` |
+
+Consecuencia aceptada: un conflicto se descubre al enviar. Si otra persona ya había marcado la toma, o si los kilómetros no cuadran con los de otra lectura, se sabe al recuperar la conexión; lo que el servidor rechaza queda en «Pendientes» (apartado 6.4). El detalle de cada operación está en la especificación de su módulo. Subir de nivel un módulo es una decisión de su especificación, no un cambio de arquitectura.
 
 ### 6.2 Almacenamiento local
 
@@ -521,7 +530,7 @@ Base: un **número de revisión monótono por hogar**.
 - Primera vez (`since` ausente), o si `since` es anterior a lo que el servidor conserva (90 días de registro de cambios): `reset: true` y una instantánea completa paginada.
 - El módulo aporta en el servidor un `SyncProvider` (`providers.sync`): ámbito, tipos de entidad y una función que carga entidades por identificador respetando permisos y visibilidad.
 - Cuándo sincroniza la aplicación: al abrir el hogar, al volver a primer plano, al recuperar la conexión, al recibir una notificación push, tras vaciar la cola de escrituras, y en tiempo real mientras la pantalla está abierta.
-- **Tiempo real en primer plano**: la aplicación abre el flujo SSE del hogar (con `fetch` en modo *streaming* de Expo y la cabecera `Authorization`); cada mensaje dispara una sincronización incremental. Si el flujo falla, sondea `/sync` cada 15 segundos mientras haya una pantalla de nivel `replica` abierta.
+- **Tiempo real en primer plano** (v1; hoy no existe y los clientes sondean: la web cada 10 s y la aplicación cada 15 s con una lista abierta): la aplicación abre el flujo SSE del hogar (con `fetch` en modo *streaming* de Expo y la cabecera `Authorization`); cada mensaje dispara una sincronización incremental. Si el flujo falla, sondea `/sync` cada 15 segundos mientras haya una pantalla de nivel `replica` abierta.
 
 ### 6.4 Escrituras sin conexión (niveles `queue` y `replica`)
 
@@ -546,7 +555,7 @@ Funcionamiento de la cola:
 - Errores transitorios (sin red, 5xx, 429, 408 y el 409 con `data.reason = "idempotency-in-progress"`, que significa que el envío anterior sigue en curso): reintento con espera creciente. 401: renovar *token* y reintentar. Otros 4xx: la operación pasa a `FAILED`, se deshace el cambio optimista volviendo a sincronizar y aparece en la pantalla **«Pendientes»** (reintentar, editar o descartar).
 - La cola se vacía al recuperar la conexión, al volver a primer plano y al abrir la aplicación. El vaciado en segundo plano con la aplicación cerrada no forma parte de v1.
 - Un contador global «N cambios pendientes» es visible en la carcasa de la aplicación.
-- **Lo que hace hoy** (`apps/mobile/src/core/outbox`; `docs/cambios/2026-12-10-app-adjuntos-y-cola.md`, con decisiones pendientes de confirmar): la clave son 256 bits de `expo-crypto` en base64url, se guarda con la fila y se repite en cada reintento; solo «Reintentar» tras `idempotency-key-reused` la cambia. Un envío sin respuesta (sin red o con el servidor caído) es pasajero: el `fetch` de la aplicación pasa por `networkFetch` (`@/core/api`), que convierte el fallo de transporte de cada `fetch` (el `FetchError` de `expo/fetch`, que Expo SDK 58 instala como global, o el `TypeError` de React Native y de Node) en `NETWORK`. La espera empieza en 5 s y se duplica hasta 15 min, sin límite de intentos, o la que diga `retryAfterSeconds`; recuperar la red, volver a primer plano o «Enviar ahora» no esperan a que venza. Un fallo transitorio detiene su hogar (orden) y los demás siguen; una operación `FAILED` no detiene las siguientes. 404 descarta. 401 `DEVICE_REVOKED` (o la credencial ya borrada) vacía la cola y sus ficheros y la aplicación borra la base local. Una subida con `purpose` aplica el adjunto confirmado (`core.profileImage` → `me.update`; `expenses.receipt` → `expenses.expenses.setReceipt`, aportado por el manifiesto del módulo en `outbox.purposes`, con los datos del destino guardados en la escritura: `input.target`); si ese segundo paso falla de forma pasajera, se reintenta todo y el servidor repite la misma subida (mismo adjunto). `waitFor(id)` da la respuesta de una escritura concreta y `uploadNow` la usa para subir por la cola y esperar (lectura del ticket con conexión); si no sale a la primera, se retira de la cola. Una operación en `SENDING` cuando la aplicación muere vuelve a `PENDING` al arrancar. Cambio optimista (Listas; `docs/cambios/2026-12-10-app-listas.md`): la pantalla no copia nada; pinta la instantánea de la caché con las escrituras `PENDING` y `SENDING` de la cola aplicadas en orden encima, así que una `FAILED` o descartada deja de verse sola (la reversión). Cuando el servidor confirma una escritura, el manejador `onSent` del módulo (`manifest.outbox.onSent`) aplica su respuesta a la caché ANTES de sacarla de la cola, para que no parpadee; después se invalidan las consultas. Gastos (`docs/cambios/2026-12-10-app-gastos.md`) sigue el mismo patrón con un solo procedimiento, `expenses.expenses.create`, y su `id` de cliente: la cronología pinta las altas en cola arriba y `onSent` mete el gasto confirmado en la cronología y el detalle guardados; la foto del ticket de un gasto (`docs/cambios/2026-12-10-app-gastos-ticket.md`) se encola DETRÁS del alta, en el mismo hogar, así que llega después del gasto. El ticket en cola SIN gasto (`receipts.scan` encolado) no existe. «Pendientes» dice el error con el texto del módulo del procedimiento (`<módulo>.errors.<CODE>`) si lo tiene. No hay «editar» en «Pendientes».
+- **Lo que hace hoy** (`apps/mobile/src/core/outbox`; `docs/cambios/2026-12-10-app-adjuntos-y-cola.md`, con sus decisiones confirmadas el 2026-12-20, salvo la de la cámara del sistema, que sigue abierta): la clave son 256 bits de `expo-crypto` en base64url, se guarda con la fila y se repite en cada reintento; solo «Reintentar» tras `idempotency-key-reused` la cambia. Un envío sin respuesta (sin red o con el servidor caído) es pasajero: el `fetch` de la aplicación pasa por `networkFetch` (`@/core/api`), que convierte el fallo de transporte de cada `fetch` (el `FetchError` de `expo/fetch`, que Expo SDK 58 instala como global, o el `TypeError` de React Native y de Node) en `NETWORK`. La espera empieza en 5 s y se duplica hasta 15 min, sin límite de intentos, o la que diga `retryAfterSeconds`; recuperar la red, volver a primer plano o «Enviar ahora» no esperan a que venza. Un fallo transitorio detiene su hogar (orden) y los demás siguen; una operación `FAILED` no detiene las siguientes. 404 descarta. 401 `DEVICE_REVOKED` (o la credencial ya borrada) vacía la cola y sus ficheros y la aplicación borra la base local. Una subida con `purpose` aplica el adjunto confirmado (`core.profileImage` → `me.update`; `expenses.receipt` → `expenses.expenses.setReceipt`, aportado por el manifiesto del módulo en `outbox.purposes`, con los datos del destino guardados en la escritura: `input.target`); si ese segundo paso falla de forma pasajera, se reintenta todo y el servidor repite la misma subida (mismo adjunto). `waitFor(id)` da la respuesta de una escritura concreta y `uploadNow` la usa para subir por la cola y esperar (lectura del ticket con conexión); si no sale a la primera, se retira de la cola. Una operación en `SENDING` cuando la aplicación muere vuelve a `PENDING` al arrancar. Cambio optimista (Listas; `docs/cambios/2026-12-10-app-listas.md`): la pantalla no copia nada; pinta la instantánea de la caché con las escrituras `PENDING` y `SENDING` de la cola aplicadas en orden encima, así que una `FAILED` o descartada deja de verse sola (la reversión). Cuando el servidor confirma una escritura, el manejador `onSent` del módulo (`manifest.outbox.onSent`) aplica su respuesta a la caché ANTES de sacarla de la cola, para que no parpadee; después se invalidan las consultas. Gastos (`docs/cambios/2026-12-10-app-gastos.md`) sigue el mismo patrón con un solo procedimiento, `expenses.expenses.create`, y su `id` de cliente: la cronología pinta las altas en cola arriba y `onSent` mete el gasto confirmado en la cronología y el detalle guardados; la foto del ticket de un gasto (`docs/cambios/2026-12-10-app-gastos-ticket.md`) se encola DETRÁS del alta, en el mismo hogar, así que llega después del gasto. El ticket en cola SIN gasto (`receipts.scan` encolado) no existe. «Pendientes» dice el error con el texto del módulo del procedimiento (`<módulo>.errors.<CODE>`) si lo tiene. No hay «editar» en «Pendientes».
 
 ### 6.5 Ejemplos que deben funcionar en v1
 
@@ -578,21 +587,35 @@ No cambian: `packages/*` (dominio, contrato, *hooks*, textos, *tokens*), `apps/m
 
 ### 8.1 Orden recomendado
 
+La tabla sigue el **orden de ejecución**, que no es el de los números: 0 → 1 → 2 → 3 → 4 → 6a → 6b a 6d → 5 → 7 (`docs/decisiones/0014-nucleo-amplio-y-hoja-de-ruta.md`). La fase 7, de consolidación, está en `docs/spec/00-vision-y-alcance.md`, apartado 8.
+
 | Fase | Contenido | Criterio de salida |
 |---|---|---|
 | **0. Esqueleto del monorepo (rehacer sobre Hono + Vite)** | Las tres aplicaciones y todos los paquetes creados y enlazados, CI completo, límites de importación activos, imagen Docker nueva. **La aplicación móvil se conserva** del esqueleto anterior (casi vacía), para validar desde el primer día que Metro, Vite y esbuild resuelven los mismos paquetes compartidos con la única versión de React | `pnpm check`, `test:int`, `test:e2e` e `image:check` en verde; la web (servida por Hono desde la imagen) y la aplicación muestran el mismo dato obtenido con el mismo *hook* compartido; tamaño de imagen y memoria en reposo medidos y anotados |
 | **1. Servidor: núcleo y API** | Autenticación web, hogares, miembros, invitaciones, permisos, activación de módulos, adjuntos, `meta`, dispositivos y emparejamiento, notificaciones dentro de la aplicación, OpenAPI y verificación de compatibilidad | Pruebas de integración del núcleo; `openapi.json` publicado |
-| **2. Web + Gastos + Listas + migración** | Carcasa de la SPA, sistema de diseño, Gastos y Listas en la web con paridad de comportamiento con killbill; `fogarr import-killbill` verificado con los vectores de referencia y con una **migración de ensayo** sobre una copia de producción; medición en una Raspberry Pi 4 o NAS | La web de fogarr alcanza la paridad con killbill y la migración de ensayo sale en verde. **killbill sigue en producción**: la web ya no es el hito en que se le sustituye |
+| **2. Web + Gastos + Listas + migración** | Carcasa de la SPA, sistema de diseño, Gastos y Listas en la web con paridad de comportamiento con killbill; `fogarr import-killbill` verificado con los vectores de referencia y con una **migración de ensayo** sobre una copia de producción | La web de fogarr alcanza la paridad con killbill y la migración de ensayo sale en verde. **killbill sigue en producción** |
 | **3. Aplicación: carcasa** | Conexión, emparejamiento, selector de hogar, navegación por módulos, notificaciones y push, subida de adjuntos, cola de escrituras, «Abrir en la web» | Aplicación instalable por TestFlight y prueba interna de Google Play. **Como muy tarde aquí se abren las cuentas de desarrollador y se inicia la prueba cerrada de Google (14 días)** |
-| **4. Aplicación: Listas y Gastos** | Listas sin conexión con caché, precarga y cola de escrituras (la réplica con `/sync`, RF-LIS-17 CA1 y RF-NUC-161, queda en v1: decisión del mantenedor del 2026-12-10); Gastos con captura de ticket, revisión, reparto, saldos y liquidaciones. **Migración definitiva desde killbill y corte** | Los dos ejemplos del apartado 6.5 funcionan en un dispositivo real; migración definitiva verificada; **fogarr sustituye a killbill**, que se apaga. Es el primer hito con valor real para el usuario y no depende de las tiendas |
+| **4. Aplicación: Listas y Gastos** | Listas con copia local sin conexión (réplica con `/sync`: RF-NUC-161 y RF-LIS-17); Gastos con ticket fotografiado, revisión, reparto, saldos y liquidaciones; PDF en la aplicación (RF-NUC-173) | Los dos primeros ejemplos del apartado 6.5 funcionan en un dispositivo real (CE-18 y CE-19). **killbill sigue en producción** |
+| **6a. Núcleo para los módulos** | Recordatorios y agenda, turnos y rutinas, costes, 2FA, SSO, servidor MCP con las herramientas de Gastos y Listas, agenda de contactos, archivador de documentos y propuestas a las listas. No espera a la 3 ni a la 4 en el servidor y la web | El de `00-vision-y-alcance.md`, apartado 8. Ningún módulo nuevo empieza antes |
+| **6b a 6d. Mantenimiento, Vehículos, Mascotas** | Cada módulo se entrega completo; en la web, sobre los componentes genéricos de tabla, formulario y detalle. El orden entre ellos sigue abierto (V-13); este es el propuesto | Véase la definición de «terminado» |
 | **5. Publicación en tiendas** | Instancia de demostración, fichas, política de privacidad, revisión | Aplicación pública en App Store y Google Play |
-| **6. Mascotas, Vehículos, Mantenimiento** | Cada módulo se entrega completo; en la web, sobre los componentes genéricos de tabla, formulario y detalle | Véase la definición de «terminado» |
 
-**Momento del corte con killbill** (decisión del usuario, `docs/decisiones/0008-decisiones-de-alcance.md`, punto 6): killbill se apaga **cuando existe la aplicación móvil con Listas y Gastos**, es decir, al cerrar la fase 4, y no al terminar la web. Entre la fase 2 y el final de la 4 killbill sigue en producción; fogarr se prueba con migraciones de ensayo, que se pueden repetir, y la migración definitiva se hace una sola vez, en el corte (`docs/spec/07-migracion-desde-killbill.md`, apartado 9). El corte no espera a la fase 5: la aplicación se instala por TestFlight y por la prueba interna de Google Play, lo que pone las cuentas de desarrollador en el camino del corte.
+En la fase 4, la aplicación tiene hoy caché, precarga y cola de escrituras; **falta la réplica**. El 2026-12-10 se había dejado para después del corte; desde el 2026-12-20 es condición para apagar killbill.
 
-Regla a partir de la fase 4, **definición de «terminado» de un módulo**: contrato + servidor + web + pantallas de la aplicación marcadas `web + app` en su especificación + textos en `es`. Un módulo no se da por terminado solo con la web.
+**Corte con killbill: un hito propio, sin fecha ni fase.** killbill no se apaga hasta que haya una versión final que satisfaga a quien lo usa. Condiciones mínimas, todas necesarias:
 
-Dentro de cada módulo, el orden de trabajo es siempre: (1) `domain/` con sus tests; (2) esquemas y contrato; (3) servicios, repositorios e implementación de la API con pruebas de integración; (4) *hooks* compartidos en `client/`; (5) páginas web; (6) pantallas de la aplicación; (7) herramientas MCP (v1: no se construyen para el MVP).
+1. La fase 4 está terminada.
+2. La réplica de Listas con `/sync` funciona (RF-NUC-161 y RF-LIS-17).
+3. Existe la exportación por hogar (RF-NUC-134).
+4. Pasan las pruebas con Maestro de las pantallas de Listas y Gastos de la aplicación.
+5. La migración definitiva cumple CE-01 y CE-02.
+6. El usuario da su visto bueno expreso.
+
+El corte no espera a las tiendas: la aplicación se instala por TestFlight y por la prueba interna de Google Play, lo que pone las cuentas de desarrollador en el camino del corte. Hasta entonces fogarr se prueba con migraciones de ensayo, que se pueden repetir; la definitiva se hace una sola vez (`docs/spec/07-migracion-desde-killbill.md`, apartado 9).
+
+Regla a partir de la fase 4, **definición de «terminado» de un módulo**: contrato + servidor + web + pantallas de la aplicación marcadas `web + app` en su especificación + herramientas MCP + textos en `es`. Un módulo no se da por terminado solo con la web.
+
+Dentro de cada módulo, el orden de trabajo es siempre: (1) `domain/` con sus tests; (2) esquemas y contrato; (3) servicios, repositorios e implementación de la API con pruebas de integración; (4) *hooks* compartidos en `client/`; (5) páginas web; (6) pantallas de la aplicación; (7) herramientas MCP (las de Gastos y Listas se añaden en la fase 6a; los módulos nuevos las entregan con el módulo).
 
 ### 8.2 Qué debe contener el esqueleto
 
@@ -616,15 +639,15 @@ El esqueleto existente se **rehace en su sitio**: se conservan `packages/*`, `ap
 
 ## 9. Decisiones abiertas para el usuario
 
-Todas están recogidas, con su valor por defecto, en `docs/spec/99-preguntas-abiertas.md` (se indica el código entre paréntesis). Las tachadas ya están decididas; además, `docs/decisiones/0008-decisiones-de-alcance.md` fijó el momento del corte con killbill (apartado 8.1), sacó el servidor MCP del MVP (apartado 2.6) y aplazó los hogares efímeros con invitados.
+Todas están recogidas, con su valor por defecto, en `docs/spec/99-preguntas-abiertas.md` (se indica el código entre paréntesis). Las tachadas ya están decididas. Además, `docs/decisiones/0008-decisiones-de-alcance.md` sacó el servidor MCP del MVP y aplazó los hogares efímeros con invitados, y `docs/decisiones/0014-nucleo-amplio-y-hoja-de-ruta.md` fijó el orden de las fases, la fase del servidor MCP (apartado 2.6) y el momento del corte con killbill (apartado 8.1). **Solo sigue abierta la 2.**
 
-1. **Identificador y nombre en tiendas** (V-7): se asume `app.fogarr.mobile` y el nombre «fogarr». Hay que comprobar que el nombre está libre en ambas tiendas antes de la fase 3.
-2. **Cuentas de desarrollador** (V-8): a nombre personal (más simple; el nombre legal aparece como vendedor en la App Store) o de una organización (exige D-U-N-S).
+1. ~~Identificador y nombre en tiendas (V-7)~~ **Resuelta (2026-12-20)**: `app.fogarr.mobile` y el nombre «fogarr». Falta comprobar que el nombre está libre en ambas tiendas.
+2. **Cuentas de desarrollador** (V-8): a nombre personal (más simple; el nombre legal aparece como vendedor en la App Store) o de una organización (exige D-U-N-S). Sigue abierta.
 3. ~~Contenido de las notificaciones push (V-9)~~ **Decidido** (`0008`, punto 7): activas con contenido genérico por defecto.
-4. **Instancia de demostración pública** (V-10): la exige la revisión de Apple; implica mantener un VPS pequeño.
+4. ~~Instancia de demostración pública (V-10)~~ **Resuelta (2026-12-20)**: sí, al llegar a la fase 5. La exige la revisión de Apple; implica mantener un VPS pequeño.
 5. ~~Aceptar la dependencia del servicio push de Expo en v1~~ **Decidido** (`0003`, punto 5): se asume y se declara como dependencia de un tercero sin acuerdo de nivel de servicio; `FOGARR_PUSH=off` la evita y el relé propio queda como evolución (apartado 5). El contenido de los avisos también está decidido (punto 3).
-6. **Paridad en la aplicación** (V-12): se asume que administración, importaciones e informes de escritorio son `solo web`. Si alguno debe estar en la aplicación, debe decirlo la especificación del módulo.
-7. **Propuestas del debate (`0002`, apartado 6.1) que no se han adoptado y siguen abiertas** (AR-3): recordatorios locales ya en v1; vaciado de la cola de escrituras en segundo plano; actualizaciones OTA; pruebas automatizadas en dispositivo o simulador (por ejemplo, con Maestro); adelantar la apertura de cuentas de desarrollador y la aplicación en el calendario.
+6. ~~Paridad en la aplicación (V-12)~~ **Resuelta (2026-12-20)**: la administración de la instancia, las importaciones, la exportación y los informes de escritorio son `solo web`.
+7. ~~Propuestas del debate (`0002`, apartado 6.1) que no se habían adoptado (AR-3)~~ **Resuelta (2026-12-20)**: se adoptan **solo las pruebas automatizadas con Maestro**, de las pantallas de Listas y Gastos de la aplicación, y son condición del corte (apartado 8.1). No se adoptan los recordatorios locales en v1, el vaciado de la cola en segundo plano, las actualizaciones OTA ni adelantar las cuentas de desarrollador, que se abren como muy tarde en la fase 3.
 8. ~~Hono 5.0.0 recién publicada (AR-1)~~ **Decidido** (`0008`, punto 2): se queda la 5.0.0. El repliegue a `hono` 4.13.24 sigue documentado en `01-stack.md`, apartado 2.2, solo como salida ante un defecto.
-9. **Interfaz única con Expo universal** (AR-2): descartada por ahora. Si el coste de la doble vista resultase excesivo tras las fases 2 a 4, se puede prototipar entonces sin tocar servidor ni paquetes.
-10. ~~Presupuesto de tamaño de la imagen (AR-4)~~ **Decidido** (`docs/decisiones/0005-capa-de-datos-kysely.md`): la imagen medía 414 MB (amd64) y 433 MB (arm64) frente a un objetivo de 350 MB porque llevaba la CLI de Prisma solo para aplicar migraciones. Se retiró Prisma (consultas con Kysely, migraciones SQL aplicadas por `fogarr migrate`) y el presupuesto no cambia; la imagen mide ahora 229 MB (amd64) y 248 MB (arm64) (`01-stack.md`, apartado 6).
+9. ~~Interfaz única con Expo universal (AR-2)~~ **Resuelta (2026-12-20)**: descartada. Solo se reabre tras la fase 4 y con un prototipo, sin tocar servidor ni paquetes.
+10. ~~Presupuesto de tamaño de la imagen (AR-4)~~ **Decidido** (`docs/decisiones/0005-capa-de-datos-kysely.md`): la imagen medía 414 MB (amd64) y 433 MB (arm64) frente a un objetivo de 350 MB porque llevaba la CLI de Prisma solo para aplicar migraciones. Se retiró Prisma (consultas con Kysely, migraciones SQL aplicadas por `fogarr migrate`) y el presupuesto no cambia; la imagen mide ahora 289 MB (amd64) y 279 MB (arm64), ya con Better Auth, `sharp` y pg-boss (`01-stack.md`, apartado 6).

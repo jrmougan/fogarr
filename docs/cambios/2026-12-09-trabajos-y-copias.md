@@ -18,10 +18,10 @@ seguridad es el volcado previo a migrar.
 - RNF-NUC-05: parcial; trabajos idempotentes y seguros con dos procesos.
 - RF-NUC-133 y RF-NUC-134: no entran (v1).
 
-## Decisiones conservadoras, pendientes de confirmar
+## Decisiones conservadoras, confirmadas el 2026-12-20
 
 Se aplicó sin revisión previa; donde la especificación no decide se tomó lo más prudente
-(siguen por confirmar: `docs/decisiones/0009-trabajos-y-copias.md`, apartado 3):
+(detalle: `docs/decisiones/0009-trabajos-y-copias.md`, apartado 3):
 
 - **Si la cola no arranca**, el servidor sigue atendiendo HTTP, lo registra como error
   y lo reintenta cada 30 s.
