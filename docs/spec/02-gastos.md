@@ -503,6 +503,8 @@ Gastos implementa el puerto `CostProvider` del núcleo según el contrato de §8
 - CA1: un coste registrado en Vehículos con Gastos activo crea un gasto con procedencia visible y enlace «Ajustar reparto».
 - CA2: editar importe, fecha o pagador del gasto actualiza el coste de origen; borrarlo lo deja `DETACHED`.
 - CA3: con Gastos desactivado, los demás módulos siguen totalizando costes.
+- CA4: al gasto solo se enlazan la factura o el ticket del origen (`costReceiptRoles`), nunca sus demás adjuntos.
+- CA5: un cambio de importe, fecha o pagador que el gasto no admite se impide y no guarda nada, tampoco en el módulo de origen (RF-NUC-128).
 
 **RF-GAS-58 · Herramientas MCP · v1 (fase 6a; antes: MVP el núcleo de paridad y v1 el resto; `0008`, punto 3, y `0014`)**
 Catálogo de §5.6. Las herramientas llaman a los servicios del módulo, exigen `householdId` explícito y usan importes en céntimos enteros (RF-NUC-144).
@@ -1186,7 +1188,7 @@ Los módulos de origen **no llaman a Gastos**: llaman a `@/core/costs`. Este apa
 **Lo que hace el módulo de origen**
 
 1. Declara su entidad con `costable: true` y muestra en su formulario el componente del núcleo `<CostField />` (importe, fecha, pagador, casilla «Añadir a Gastos»), que existe en la web y en la aplicación con la misma lógica (`useCostField`).
-2. Al guardar, llama a `recordCost(ctx, { source, subject, amountCents, date, description, paidByMemberId?, categoryHint?, attachmentIds?, createExpense? })`. Es idempotente por `source`.
+2. Al guardar, llama a `recordCost(ctx, { source, subject, amountCents, date, description, paidByMemberId?, categoryHint?, createExpense? })`, dentro de su transacción y con los adjuntos ya enlazados a su entidad: el núcleo deduce cuáles son la factura o el ticket por `costReceiptRoles`. Es idempotente por `source`. Si cambia un coste ya enlazado, puede recibir `COST_LOCKED_*` (RF-NUC-128): no lo captura y lo declara en su contrato.
 3. Pinta `<CostBadge />` (estado y enlace «Ajustar reparto») y, si quiere, totales con `sumCostsBySubject`.
 4. Al borrar su entidad llama a `removeCost`.
 5. Si necesita reaccionar, consume `core.cost.updated` y `core.cost.detached`. **Nunca** importa nada de `expenses` ni lee sus tablas.
@@ -1195,17 +1197,18 @@ Los módulos de origen **no llaman a Gastos**: llaman a `@/core/costs`. Este apa
 
 | Operación del puerto | Comportamiento |
 |---|---|
-| `create(ctx, cost, attachmentIds)` | Crea un gasto normal: `description`, `amountCents`, `date` del coste; pagador = `cost.paidByMemberId` o el miembro del contexto; reparto = el predeterminado del hogar (RF-GAS-20); categoría según `categoryHint`; `origin*` = `cost.source`; adjuntos enlazados también al gasto con `role: "receipt"`. Publica el asiento. Devuelve `providerRefId = expense.id`. Idempotente: si ya existe un gasto con ese `origin*`, lo devuelve |
-| `update(ctx, cost)` | Actualiza importe, fecha, descripción y pagador. El reparto se recalcula según la estrategia persistida (RF-GAS-17), de modo que un reparto ajustado a mano no se pierde |
-| `remove(ctx, providerRefId)` | Si el gasto **no está liquidado**, lo borra. Si lo está, lo conserva y vacía su procedencia |
-| `describe(ctx, ids)` | `{ providerRefId, href, settled, splitSummary }`; `splitSummary` es un texto corto traducido («A partes iguales entre 3») |
-| `editHref(id)` | `/h/{householdId}/expenses/{id}/edit` (pantalla `web + app`: el enlace «Ajustar reparto» funciona en los dos clientes) |
+| `create(ctx, cost, attachmentIds)` | Crea un gasto normal: `description`, `amountCents`, `date` del coste; pagador = `cost.paidByMemberId` o el miembro del contexto; reparto = el predeterminado del hogar (RF-GAS-20); categoría según `categoryHint`; `origin*` = `cost.source`; la factura o el ticket, y ningún otro adjunto, enlazados también al gasto con `role: "receipt"`. Publica el asiento. Devuelve `providerRefId = expense.id`. Idempotente: si ya existe un gasto con ese `origin*`, lo devuelve |
+| `update(ctx, providerRefId, changes)` | Actualiza solo lo que cambia (importe, fecha, descripción o pagador). El reparto se recalcula según la estrategia persistida (RF-GAS-17), de modo que un reparto ajustado a mano no se pierde; si no se puede recalcular, el gasto no admite el cambio y se impide (RF-NUC-128) |
+| `remove(ctx, providerRefId, opts?)` | Borra el gasto salvo que esté liquidado (hay en el hogar un pago confirmado después de crearse el gasto), que el hogar o el permiso del miembro no lo admitan, que se pida conservarlo, que el coste estuviera desenlazado o que Gastos esté desactivado: entonces lo conserva, sin procedencia |
+| `release(ctx, source)` | Vacía la procedencia del gasto de ese origen; vale también con Gastos desactivado |
+| `describe(ctx, ids)` | `{ providerRefId, href, editHref, settled, splitSummary }`; `splitSummary` es un texto corto traducido («A partes iguales entre 3») |
+| `editHref` de `describe` | `/h/{householdId}/expenses/{id}/edit`, o nulo si quien mira no puede editar el gasto (pantalla `web + app`: el enlace «Ajustar reparto» funciona en los dos clientes) |
 
 - **«Liquidado»** (para `remove` y `describe`): en el modelo de saldo corrido no hay vínculo gasto–liquidación, así que se define como «existe en el hogar una liquidación `CONFIRMED` resuelta después de crearse el gasto». En hogares de un solo miembro nunca lo está.
 - **Categoría**: `categoryHint` se resuelve así: `costCategoryMap[hint]` de los ajustes del hogar → categoría del conjunto efectivo con `key = hint` → `other`. Sugerencias admitidas: cualquier clave de sistema; las esperadas de los otros módulos son `pets`, `vehicle` y `home`.
-- **Sincronización inversa**: tras editar (importe, fecha, pagador) o borrar un gasto con procedencia, Gastos llama a `costs.syncFromProvider(ctx, expenseId, …)` una vez confirmada la transacción. Con gasto enlazado, **la fuente de verdad del importe es el gasto**.
-- **Hogar no escribible o sin permiso**: si el hogar está `SETTLING` o `ARCHIVED`, `create` lanza `PolicyError HOUSEHOLD_NOT_WRITABLE`; si el miembro del contexto no puede crear gastos, `ForbiddenError`. En ambos casos el núcleo guarda el coste como `UNLINKED`, devuelve un aviso (`warning: "COST_NOT_LINKED"`) y **el módulo de origen no falla**: la intervención o el repostaje se guardan igual (regla de `02-arquitectura-modular.md` §6.8 y `01-nucleo.md` RF-NUC-129). Cualquier otro error del proveedor sí se propaga y revierte.
-- **Gastos desactivado**: el puerto no se invoca; nada de este módulo se ejecuta.
+- **Sincronización inversa**: editar importe, fecha o pagador de un gasto con procedencia, o borrarlo, actualiza el coste **en la misma transacción** (`syncFromProvider`). A los módulos de origen se les avisa con `core.cost.updated` o `core.cost.detached`. Con gasto enlazado, **la fuente de verdad del importe es el gasto**.
+- **Hogar no escribible o sin permiso**: si el hogar está `SETTLING` o `ARCHIVED`, `create` lanza `PolicyError HOUSEHOLD_NOT_WRITABLE`; si el miembro del contexto no puede crear gastos, `ForbiddenError`. En ambos casos el núcleo guarda el coste como `UNLINKED`, devuelve un aviso (`warning: { code: "COST_NOT_LINKED", reason }`) y **el módulo de origen no falla**: la intervención o el repostaje se guardan igual (regla de `02-arquitectura-modular.md` §6.8 y `01-nucleo.md` RF-NUC-129). Cualquier otro error del proveedor sí se propaga y revierte.
+- **Gastos desactivado**: del puerto solo se invoca `release`; nada más de este módulo se ejecuta.
 - **«Pasar a Gastos»** de costes antiguos (acción del núcleo) usa el mismo `create`.
 - En el detalle del gasto, la procedencia se pinta con `resolveEntities()` («Viene de: Revisión anual · Seat León»); Gastos no sabe qué es un vehículo. El servicio la resuelve en el servidor y la devuelve en la salida del gasto con el título ya traducido y su `href`, de modo que web y aplicación la pintan igual.
 - El reparto fino y el OCR sobre una factura adjunta se hacen siempre en la pantalla de Gastos.

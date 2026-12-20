@@ -328,6 +328,17 @@ export const pendingReceiptReviewSchema = z.object({
 });
 export type PendingReceiptReview = z.infer<typeof pendingReceiptReviewSchema>;
 
+export const expenseOriginSchema = z.object({
+  moduleId: z.string(),
+  entityType: z.string(),
+  entityId: z.string(),
+  title: z.string().optional(),
+  subtitle: z.string().optional(),
+  icon: z.string().optional(),
+  href: z.string().optional(),
+});
+export type ExpenseOrigin = z.infer<typeof expenseOriginSchema>;
+
 /** Gasto tal como lo devuelve la API: importes en céntimos y fecha civil. */
 export const expenseSchema = z.object({
   id: z.string(),
@@ -377,6 +388,11 @@ export const expenseSchema = z.object({
    * impide nada. Solo al leer UN gasto y solo con `expenses.settlement.read`.
    */
   affectsSettledBalance: z.boolean().optional(),
+  /**
+   * @since 29 De qué entidad de otro módulo procede (RF-GAS-57); nulo si se registró en
+   * Gastos. `title`, `icon` y `href` (ruta completa) solo si quien mira puede ver esa entidad.
+   */
+  origin: expenseOriginSchema.nullable().optional(),
 });
 export type Expense = z.infer<typeof expenseSchema>;
 
@@ -867,15 +883,18 @@ export type AnalyticsTopProducts = z.infer<typeof analyticsTopProductsSchema>;
 // ---------------------------------------------------------------------------------------
 // Eventos (apartado 9). Ningún payload lleva descripciones ni nombres.
 
+const expenseEventOriginSchema = z.object({ moduleId: z.string(), entityType: z.string(), entityId: z.string() });
 export const expenseCreatedEventSchema = z.object({
   expenseId: z.string(),
   amountCents: z.number().int(),
   paidByMemberId: z.string(),
   /** Solo si el gasto es una ocurrencia creada por el trabajo de recurrentes. */
   seriesId: z.string().optional(),
+  /** Solo si nace de un coste de otro módulo (RF-GAS-57). */
+  origin: expenseEventOriginSchema.optional(),
 });
 export const expenseUpdatedEventSchema = z.object({ expenseId: z.string() });
-export const expenseDeletedEventSchema = z.object({ expenseId: z.string(), amountCents: z.number().int() });
+export const expenseDeletedEventSchema = z.object({ expenseId: z.string(), amountCents: z.number().int(), origin: expenseEventOriginSchema.optional() });
 export const budgetChangedEventSchema = z.object({ categoryId: z.string() });
 /** Serie creada o terminada. */
 export const recurringSeriesEventSchema = z.object({ seriesId: z.string() });
@@ -896,6 +915,8 @@ export const receiptScanRequestedEventSchema = z.object({ requestId: z.string() 
 const searchText = z.string().trim().min(1).max(200).optional().catch(undefined);
 const searchDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().catch(undefined);
 
+const searchOrigin = z.string().trim().min(1).max(64).optional().catch(undefined);
+
 /** Filtros del inicio de Gastos tal como van en la URL. Un valor que no se entiende se ignora. */
 export const expenseSearchSchema = z.object({
   q: searchText,
@@ -906,5 +927,7 @@ export const expenseSearchSchema = z.object({
   to: searchDate,
   /** «Con ticket»: solo vale `yes` (un `1` iría entre comillas en la URL del enrutador). */
   receipt: z.literal("yes").optional().catch(undefined),
+  /** Módulo del que proceden los gastos. Solo lo ofrece la web. */
+  origin: searchOrigin,
 });
 export type ExpenseSearch = z.infer<typeof expenseSearchSchema>;

@@ -197,17 +197,32 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   dispositivo (apartado siguiente). En la web: asistente `/setup`
   (`core.setup.status` / `core.setup.run`), inicio y cierre de sesión con Better Auth
   (`core/auth/auth.ts`, sobre el `Pool` del proceso) y `core.me.get`. De `/api/auth/*` solo
-  se exponen `POST /sign-in/email` y `POST /sign-out` (lista blanca en `core/auth/http.ts`);
+  se exponen `POST /sign-in/email`, `POST /sign-out`, el segundo paso y, con SSO, sus tres
+  rutas (lista blanca en `core/auth/http.ts`);
   cualquier otra ruta de Better Auth responde 404 hasta que su cambio la abra. El registro
   (`core.registration.register`, `POST /api/v1/register`, según `FOGARR_REGISTRATION`) NO
   usa el de Better Auth: crea el usuario por el mismo camino que el asistente
   (`core/users/accounts.ts`), responde igual exista o no el correo y no abre sesión; con una
   invitación, une la cuenta nueva al hogar en la misma transacción y consume el uso, con los
   mismos pasos que el canje (`core/invites/claim.service.ts`). Faltan:
-  verificar el correo, sesiones activas, 2FA,
-  SSO y desactivar usuarios (la columna existe y `resolveActor` la respeta, pero nadie la
+  verificar el correo, sesiones activas y desactivar usuarios (la columna existe y `resolveActor` la respeta, pero nadie la
   escribe). `resolveActor` acepta `Authorization: Bearer` con un *token* de acceso de
   dispositivo (`fgd_a_…`) o con una clave de API (`fgr_…`); cualquier otro, 401.
+- **Segundo factor y SSO** (RF-NUC-15 y 16, API revisión 28;
+  `docs/cambios/2026-12-20-segundo-factor-y-sso.md`): TOTP opcional; el plugin `twoFactor` de
+  Better Auth solo lleva el segundo paso (`core/auth/two-factor`) y la gestión es propia
+  (`core/users/two-factor.service.ts`: `twoFactor.*` y `me.security`, solo sesión web). Los
+  códigos de recuperación se guardan como HMAC y un código TOTP no vale dos veces
+  (`lastUsedStep`). SSO por OIDC (`core/auth/oidc`, `FOGARR_OIDC_*`) con `genericOAuth` en OTRA
+  instancia de Better Auth, perezosa; una cuenta existente nunca se vincula sola y el alta
+  automática exige además `FOGARR_REGISTRATION=open`. Con segundo factor activo se pide
+  también tras el SSO. `fogarr user disable-2fa <correo>` es la salida de quien lo pierde.
+  Cambiar `FOGARR_SECRET` invalida los segundos factores. Las pruebas usan un proveedor FALSO
+  (`apps/web/e2e/support/fake-oidc-server.mjs`): NADIE ha probado uno real. Faltan: quitarlo
+  desde `/admin/users`, aceptar una invitación creando la cuenta por SSO, cerrar la sesión del
+  proveedor y la pantalla del historial de seguridad. Sus decisiones están
+  confirmadas en la propuesta: el código se pide siempre, también tras el SSO, sin «confiar en
+  este navegador».
 - **Claves de API** (`@/core/api-keys`, API revisión 11; web: `/account/api-keys`;
   `docs/decisiones/0011-claves-de-api-propias.md`): implementación PROPIA (tabla
   `core_api_key`), sin el plugin `@better-auth/api-key`, que sigue en el catálogo sin
@@ -269,7 +284,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   un proxy inverso que registre rutas lo verá (el servidor solo registra `/api/*`).
 - Servicios del núcleo sin implementar: tiempo real, sincronización (`@/core/sync` y
   `GET …/sync` no existen: RF-NUC-161 es v1, antes del corte con killbill; el registro ya exige `providers.sync` a un
-  módulo `replica`), calendario, costes, búsqueda, MCP (`/api/mcp` responde
+  módulo `replica`), calendario, búsqueda, MCP (`/api/mcp` responde
   404) y el límite de peticiones GENERAL (ningún requisito del MVP lo define;
   `@/core/rate-limit` solo lo aplican hoy el inicio de sesión, el asistente, el registro, la
   vista previa y el canje de invitaciones, la cuenta, los dispositivos, la creación de
@@ -360,7 +375,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   widget «Actividad reciente», `<ActivityTimeline>`: hoy solo se ve por la API), la
   retención (`FOGARR_ACTIVITY_RETENTION_DAYS` no la aplica nadie), las reacciones del
   núcleo a sus eventos (efectos de una baja, avisos), los eventos de piezas sin construir
-  (costes, exportaciones, tipo y acceso por módulo), una vista de las
+  (exportaciones, tipo y acceso por módulo), una vista de las
   entregas fallidas y un disparador que impida editar la tabla desde fuera del cliente
   acotado. Las ocho decisiones de `0010` (apartado 3) están confirmadas.
 - **Adjuntos** (`@/core/attachments`, API revisión 6): existen la subida (`multipart`, tipo
@@ -376,6 +391,25 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   web; la aplicación sube por la cola (apartado «Aplicación») (de los eventos solo existe `core.attachment.deleted`). La subida NO va en flujo al disco: el cuerpo
   entero (acotado por `bodyLimit`, `FOGARR_MAX_UPLOAD_MB` + 1 MiB) pasa por memoria.
   Su `Idempotency-Key` la atiende la cadena de guardas (apartado «Idempotencia»).
+- **Costes** (`@/core/costs`, API revisión 29; `docs/cambios/2026-12-20-costes-y-gasto-asociado.md`):
+  un módulo llama a `recordCost`, `updateCost` o `removeCost` con `{ ...ctx, db: tx }` DENTRO de la
+  transacción de su escritura, después de su `requirePermission`; con Gastos activo nace y se
+  mantiene un gasto enlazado (`CostProvider`, `modules/expenses/server/cost-provider.ts`). Editar
+  o borrar ese gasto actualiza el coste en la MISMA transacción (`syncFromProvider`) y emite
+  `core.cost.updated` o `.detached` con `origin: "PROVIDER"`. Orden de bloqueo en los dos
+  sentidos: `lockCostSource` (origen) → gasto → hogar y miembros → coste; quien escriba importe,
+  fecha o pagador de un gasto con origen, o lo borre, lo respeta. Si el proveedor
+  rechaza CREAR el gasto (`PolicyError`, `ForbiddenError`), se deshace con `tx.savepoint` y el coste
+  queda `UNLINKED` con `warning`; si el gasto ya enlazado no admite el nuevo importe, fecha o pagador,
+  `COST_LOCKED_*` impide el cambio y revierte la operación del módulo, que no lo captura (solo con
+  Gastos desactivado se guarda y se desenlaza). Un módulo con entidades `costable` declara
+  `costs.readPermission` en su descriptor, aporta su resolutor y dice en `costReceiptRoles` qué
+  adjuntos son la factura o el ticket: los únicos que pasan al gasto. NINGÚN módulo
+  origina costes todavía: las pruebas usan `@/core/testing/costable`. Web: `<CostField />` y
+  `<CostBadge />` (aún sin pantalla que los use), «Viene de» en el detalle del gasto y filtro
+  «Origen». Faltan: los componentes de la aplicación, la pantalla con el total y «Pasar a Gastos»
+  en bloque por entidad (existen la ruta y `useLinkCosts`), la interfaz de `costCategoryMap` y
+  enlazar un gasto ya creado (VE-2, decisión abierta).
 - **Trabajos** (`@/core/jobs`, pg-boss; `docs/decisiones/0009-trabajos-y-copias.md`):
   existen `defineJob`, cron (zona horaria del proceso, `TZ`), reintentos, colas exclusivas
   y parada con plazo. pg-boss usa el `Pool` del proceso y su esquema `pgboss`, que instala
@@ -410,7 +444,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
 - Las decisiones conservadoras de `0009` (apartado 3) están confirmadas; la sexta la
   sustituyó `0012`.
 - Órdenes de la CLI pendientes: `user create`, `user set-admin`, `household` (de `user`
-  solo existe `reset-password`).
+  existen `reset-password` y `disable-2fa`).
 - Las migraciones de los módulos son mínimas (de una a tres tablas por módulo; Gastos
   tiene diecisiete); el resto de tablas de cada especificación está pendiente.
 - **Gastos** (`expenses`, API revisión 16, `setReceipt` 19, lectura en segundo plano 20, liquidaciones idempotentes 21 y aviso tras liquidar 22; `docs/cambios/2026-12-09-gastos-base.md`,
@@ -621,11 +655,12 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   decisiones de sus propuestas están confirmadas, salvo dos que siguen abiertas
   (`docs/spec/99-preguntas-abiertas.md`): cámara del sistema o propia, y qué enseña el widget
   de Listas.
-- Trazabilidad: `pnpm spec:check` da 141 de 447 (67 del núcleo, cuyos 59 requisitos MVP
+- Trazabilidad: `pnpm spec:check` da 157 de 447 (82 del núcleo, cuyos 59 requisitos MVP
   tienen ya alguna prueba; los 53 MVP de Gastos y los 18 MVP de Listas, migración desde
-  killbill incluida, 2 v1 de Listas en la aplicación, RF-LIS-17 y 18, en parte, y 1 v1 de
-  Gastos, en parte: RF-GAS-75 en la aplicación, sin «Editar» en «Pendientes»; RF-GAS-60 cuenta
-  como MVP sin que exista aún el aviso de serie sin crear). El informe cuenta
+  killbill incluida, 2 v1 de Listas en la aplicación, RF-LIS-17 y 18, en parte, y 2 v1 de
+  Gastos: RF-GAS-57 y, en parte, RF-GAS-75 en la aplicación, sin «Editar» en «Pendientes»;
+  RF-GAS-60 cuenta como MVP sin que exista aún el aviso de serie sin crear). RF-NUC-125 y 127
+  están cubiertos en parte. El informe cuenta
   «tiene al menos una prueba»: la mayoría de esos requisitos están cubiertos solo en parte
   y sus pruebas lo dicen entre paréntesis en el título (`RF-NUC-24 (sin moneda): …`).
   Política de IA para contribuciones y formularios de incidencias: no existen; se añadirán

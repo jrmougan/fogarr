@@ -1224,7 +1224,7 @@ Resumen por rol:
 Reglas adicionales:
 
 1. El acceso por miembro y módulo del núcleo (`core_member_module_access`) se aplica antes que el rol: con `NONE` el módulo no existe para ese miembro; con `READ` solo valen los permisos `*.read`, de modo que un `LIMITED` necesita `WRITE` para completar tareas y abrir incidencias; es el acceso con el que un `LIMITED` nace en este módulo (N-14 de `99-preguntas-abiertas.md`, confirmada).
-2. Con el hogar `ARCHIVED` todo el módulo es de solo lectura (regla del núcleo). El estado `SETTLING` no afecta a este módulo.
+2. Con el hogar `ARCHIVED` todo el módulo es de solo lectura (regla del núcleo). El estado `SETTLING` no afecta a este módulo, salvo al cambiar el importe, la fecha o el pagador de un coste que ya tiene gasto (RF-NUC-128).
 3. Un coste registrado desde aquí se rige además por los permisos de Gastos al crear el gasto; si el miembro no puede crear gastos, el coste queda `UNLINKED` (supuesto sobre el núcleo: lo decide `costs.recordCost`).
 4. Completar una tarea desde la pantalla de recordatorios del núcleo exige `core.reminder.complete` (LIMITED), coherente con `maintenance.task.complete`.
 5. Las herramientas MCP aplican exactamente los mismos permisos.
@@ -1278,7 +1278,7 @@ Como `href` solo recibe el identificador de la entidad, las garantías y los rec
 
 El módulo no guarda rutas ni URL de ficheros. Los formularios usan `<AttachmentUploader ref role capture />` y las fichas `<AttachmentGallery ref />`, componentes del núcleo que existen con el mismo nombre y las mismas propiedades en la web (captura con `<input capture>`) y en la aplicación (cámara del sistema o galería). La subida va siempre en dos pasos: primero el fichero al punto de entrada de adjuntos del núcleo y después el procedimiento del módulo con su `attachmentId`. En los formularios de alta el fichero se sube antes de que exista la entidad y el servicio lo enlaza al guardarla (`attachmentIds` en el cuerpo); si el alta se abandona, el núcleo purga el adjunto a las 24 horas.
 
-Al completar una tarea o resolver una incidencia con coste, los mismos `attachmentIds` se pasan a `costs.recordCost` para que la factura quede también en el gasto.
+Al completar una tarea o resolver una incidencia con coste, los adjuntos se enlazan a la intervención antes de llamar a `costs.recordCost`: el núcleo pasa al gasto solo la factura o el ticket (`costReceiptRoles`), nunca las fotos.
 
 ### 8.3 Recordatorios
 
@@ -1359,6 +1359,7 @@ Reglas:
 4. Borrar una intervención o un recibo llama a `removeCost`; el parámetro `deleteExpense` lo decide el usuario en el diálogo de confirmación y el núcleo no borra gastos liquidados.
 5. El precio de compra de un elemento (`purchasePriceCents`) es un dato de la ficha y **no** genera coste ni gasto: la compra normalmente ya está en Gastos. Queda fuera de los totales de mantenimiento y se muestra aparte como «Coste de adquisición».
 6. Con Gastos desactivado todo funciona igual; los costes quedan `UNLINKED` y el núcleo ofrece «Pasar a Gastos» si se activa después.
+7. Si el gasto enlazado no admite el nuevo importe, fecha o pagador, el cambio se impide y tampoco se guarda la intervención ni el recibo (`COST_LOCKED_*`, RF-NUC-128). El módulo no captura esos errores y los declara en su contrato.
 
 ### 8.6 Calendario
 

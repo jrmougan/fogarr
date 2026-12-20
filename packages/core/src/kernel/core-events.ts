@@ -22,7 +22,15 @@ const reminderDone = z.strictObject({
   completedByMemberId: id.nullable().optional(),
   nextReminderId: id.optional(),
 });
-const cost = z.strictObject({ costId: id, source: entityRef, subject: entityRef, amountCents: z.number().int() });
+const cost = z.strictObject({
+  costId: id,
+  source: entityRef,
+  subject: entityRef,
+  amountCents: z.number().int(),
+  // Quién lo provocó: `MODULE`, el propio módulo de origen (es su eco y puede ignorarlo);
+  // `PROVIDER`, una edición o un borrado del gasto en Gastos.
+  origin: z.enum(["MODULE", "PROVIDER"]).optional(),
+});
 const invite = z.strictObject({ inviteId: id, kind: z.enum(["MEMBER", "GUEST"]), role: z.enum(MEMBER_ROLES) });
 const moduleRef = z.strictObject({ moduleId: z.enum(MODULE_IDS) });
 const exported = z.strictObject({ exportId: id });

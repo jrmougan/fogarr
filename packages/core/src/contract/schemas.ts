@@ -439,6 +439,90 @@ export const passwordResetCompleteOutputSchema = z.object({ reset: z.literal(tru
 export type PasswordResetCompleteOutput = z.infer<typeof passwordResetCompleteOutputSchema>;
 
 // ---------------------------------------------------------------------------------------
+// Segundo factor y SSO (revisión 28; docs/spec/01-nucleo.md, RF-NUC-15 y RF-NUC-16)
+
+/** `me.security`: qué protege mi cuenta. Nunca el secreto ni los códigos. */
+export const accountSecuritySchema = z.object({
+  /** La cuenta tiene contraseña. Una creada por SSO no la tiene, y no puede activar el segundo factor. */
+  hasPassword: z.boolean(),
+  twoFactor: z.object({
+    enabled: z.boolean(),
+    /** Códigos de recuperación sin usar (0 si no está activo). */
+    recoveryCodesLeft: z.number().int(),
+  }),
+  sso: z.object({
+    /** La instancia tiene un proveedor configurado (`FOGARR_OIDC_*`). */
+    available: z.boolean(),
+    /** Mi cuenta está vinculada a ese proveedor. */
+    linked: z.boolean(),
+  }),
+});
+export type AccountSecurity = z.infer<typeof accountSecuritySchema>;
+
+/** Contraseña ACTUAL: sin mínimo, una heredada puede ser más corta que las de ahora. */
+const currentPasswordSchema = z.string().min(1).max(PASSWORD_MAX_LENGTH);
+/** Código de la aplicación de autenticación (6 cifras) o de recuperación; se admiten espacios y guiones. */
+const secondFactorCodeSchema = z.string().trim().min(6).max(40);
+
+export const twoFactorStartInputSchema = z.object({ password: currentPasswordSchema });
+export type TwoFactorStartInput = z.infer<typeof twoFactorStartInputSchema>;
+
+/** Se devuelve una vez; hasta confirmar un código no protege nada. Empezar de nuevo lo sustituye. */
+export const twoFactorStartOutputSchema = z.object({
+  /** Secreto en base32, para teclearlo si no se puede escanear el QR. */
+  secret: z.string(),
+  /** `otpauth://totp/…`: el contenido del QR, que dibuja la web. */
+  otpauthUri: z.string(),
+});
+export type TwoFactorStartOutput = z.infer<typeof twoFactorStartOutputSchema>;
+
+export const twoFactorConfirmInputSchema = z.object({ code: secondFactorCodeSchema });
+export type TwoFactorConfirmInput = z.infer<typeof twoFactorConfirmInputSchema>;
+
+/** Los códigos en claro se devuelven UNA sola vez; el servidor solo guarda sus hashes. */
+export const recoveryCodesOutputSchema = z.object({ recoveryCodes: z.array(z.string()) });
+export type RecoveryCodesOutput = z.infer<typeof recoveryCodesOutputSchema>;
+
+export const twoFactorConfirmOutputSchema = recoveryCodesOutputSchema.extend({
+  /** Sesiones web cerradas: todas las del usuario menos la que lo activa. */
+  revokedSessions: z.number().int(),
+});
+export type TwoFactorConfirmOutput = z.infer<typeof twoFactorConfirmOutputSchema>;
+
+/** Quitar el segundo factor o cambiar sus códigos: la contraseña Y un código (o uno de recuperación). */
+export const twoFactorProofInputSchema = z.object({ password: currentPasswordSchema, code: secondFactorCodeSchema });
+export type TwoFactorProofInput = z.infer<typeof twoFactorProofInputSchema>;
+
+export const twoFactorDisableOutputSchema = z.object({ disabled: z.literal(true) });
+export type TwoFactorDisableOutput = z.infer<typeof twoFactorDisableOutputSchema>;
+
+/**
+ * Por qué no se ha podido entrar o vincular con SSO: el servidor lo pone en `?ssoError=` al
+ * volver a la web. Lista CERRADA: nunca se reenvía lo que diga el proveedor.
+ *  - `not_allowed`: no hay cuenta y no se puede crear; `not_linked`: hay una cuenta con ese
+ *    correo, pero hay que entrar con la contraseña y vincularla; `email_unverified`: el
+ *    proveedor no confirma el correo.
+ */
+export const SSO_ERRORS = [
+  "not_allowed",
+  "not_linked",
+  "email_unverified",
+  "email_mismatch",
+  "already_linked",
+  "cancelled",
+  "expired",
+  "unavailable",
+  "rate_limited",
+  "failed",
+] as const;
+export type SsoError = (typeof SSO_ERRORS)[number];
+
+export const ssoUnlinkInputSchema = z.object({ password: currentPasswordSchema });
+export type SsoUnlinkInput = z.infer<typeof ssoUnlinkInputSchema>;
+export const ssoUnlinkOutputSchema = z.object({ unlinked: z.literal(true) });
+export type SsoUnlinkOutput = z.infer<typeof ssoUnlinkOutputSchema>;
+
+// ---------------------------------------------------------------------------------------
 // Adjuntos (revisión 6; docs/spec/01-nucleo.md, apartados 3.8 y 5.3)
 
 /**
@@ -826,6 +910,94 @@ export const resolvedEntitySchema = z.object({
 });
 export type ResolvedEntity = z.infer<typeof resolvedEntitySchema>;
 
+// ---------------------------------------------------------------------------------------
+// Costes («gasto asociado»; docs/spec/01-nucleo.md, RF-NUC-125 a RF-NUC-129)
+
+/** `UNLINKED`: sin gasto. `LINKED`: con gasto, que manda. `DETACHED`: su gasto se borró. */
+export const COST_STATUSES = ["UNLINKED", "LINKED", "DETACHED"] as const;
+/**
+ * Por qué un coste no ha quedado enlazado a un gasto:
+ * `POLICY`: el hogar no admite gastos en su estado; `FORBIDDEN`: el miembro no puede;
+ * `INACTIVE`: el coste tenía gasto pero Gastos está desactivado y no se ha podido actualizar;
+ * `INVALID`: solo al pasar a Gastos un coste ya guardado, si el gasto no es válido con esos datos
+ * (importe 0, un pagador que ya salió, una fecha futura o un reparto que no se puede recalcular).
+ * Un coste YA enlazado no se desenlaza por un rechazo: `COST_LOCKED_*` impide el cambio.
+ */
+export const COST_NOT_LINKED_REASONS = ["POLICY", "FORBIDDEN", "INACTIVE", "INVALID"] as const;
+export const COST_LINK_MAX = 100;
+export const COST_DESCRIPTION_MAX = 200;
+
+const costRefSchema = z.object({ moduleId: z.string(), entityType: z.string(), entityId: z.string() });
+
+/** Un coste registrado por un módulo. Las rutas llegan completas (`/h/{householdId}/…`). */
+export const costSchema = z.object({
+  id: z.string(),
+  source: costRefSchema,
+  subject: costRefSchema,
+  amountCents: z.number().int(),
+  currency: z.string(),
+  date: z.string(),
+  description: z.string(),
+  categoryHint: z.string().nullable(),
+  paidByMemberId: z.string().nullable(),
+  status: openEnum(COST_STATUSES),
+  /** Su gasto. Nulo si no está enlazado, si Gastos está desactivado o si quien mira no puede verlo. */
+  link: z
+    .object({
+      href: z.string(),
+      /** «Ajustar reparto». Nula si quien mira no puede editar el gasto. */
+      editHref: z.string().nullable(),
+      /** Ya liquidado: cambiar el importe cambia un saldo saldado. */
+      settled: z.boolean(),
+      splitSummary: z.string(),
+    })
+    .nullable(),
+  /** Solo en la respuesta de la escritura que no pudo enlazarlo (RF-NUC-129). */
+  warning: z
+    .object({ code: openEnum(["COST_NOT_LINKED"]), reason: openEnum(COST_NOT_LINKED_REASONS) })
+    .optional(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+export type Cost = z.infer<typeof costSchema>;
+export type CostWarningReason = (typeof COST_NOT_LINKED_REASONS)[number];
+
+/** `costs.list`: costes imputados a una entidad, del más reciente al más antiguo. */
+export const costListInputSchema = pageQuerySchema.extend({
+  subjectModule: z.enum(MODULE_IDS),
+  subjectType: z.string().min(1).max(64),
+  subjectId: z.string().min(1).max(64),
+  from: z.string().optional(),
+  to: z.string().optional(),
+});
+export type CostListInput = z.infer<typeof costListInputSchema>;
+
+/** Totales del filtro completo, no de la página. */
+export const costSummarySchema = z.object({
+  count: z.number().int(),
+  totalCents: z.number().int(),
+  /** Cuántos se pueden «Pasar a Gastos»: sin enlazar y con importe. */
+  linkableCount: z.number().int(),
+});
+export type CostSummary = z.infer<typeof costSummarySchema>;
+
+/** `costs.link` («Pasar a Gastos»): `costIds` O `subject` (todos los pendientes de la entidad), nunca los dos. */
+export const costLinkInputSchema = z.object({
+  costIds: z.array(z.string().min(1).max(64)).min(1).max(COST_LINK_MAX).optional(),
+  subject: entityRefSchema.optional(),
+});
+export type CostLinkInput = z.infer<typeof costLinkInputSchema>;
+
+export const costLinkOutputSchema = z.object({
+  /** Costes que han quedado enlazados (también los que ya lo estaban). */
+  linked: z.array(z.string()),
+  failed: z.array(z.object({ costId: z.string(), reason: openEnum(COST_NOT_LINKED_REASONS) })),
+  /** Con `subject`: cuántos quedan por intentar (se procesan como mucho 100 por petición). */
+  remaining: z.number().int(),
+});
+export type CostLinkOutput = z.infer<typeof costLinkOutputSchema>;
+
+// ---------------------------------------------------------------------------------------
 // Recordatorios (RF-NUC-80 a RF-NUC-87).
 
 const reminderDate = z.string().refine(isReminderDate, "Fecha no válida (YYYY-MM-DD, de 1900 a 2199)");

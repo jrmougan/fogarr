@@ -55,7 +55,7 @@ const required = (hint: string) =>
   z.string({ error: (issue) => (issue.input === undefined ? `falta: ${hint}` : `debe ser un texto: ${hint}`) });
 
 /** Variables que admiten `<NOMBRE>_FILE`. */
-export const FILE_VARIABLES = ["FOGARR_SECRET", "DATABASE_URL", "FOGARR_GEMINI_API_KEY", "FOGARR_OPENROUTER_API_KEY", "FOGARR_OCR_API_KEY"] as const;
+export const FILE_VARIABLES = ["FOGARR_SECRET", "DATABASE_URL", "FOGARR_GEMINI_API_KEY", "FOGARR_OPENROUTER_API_KEY", "FOGARR_OCR_API_KEY", "FOGARR_OIDC_CLIENT_SECRET"] as const;
 
 /**
  * Resuelve las variantes `<NOMBRE>_FILE`: devuelve una copia del entorno con el contenido
@@ -262,7 +262,11 @@ export const envSchema = z.object({
   FOGARR_DEVICE_PAIRING: z.enum(["on", "off"]).default("on"),
   FOGARR_PUSH: z.enum(["expo", "off"]).default("expo"),
   FOGARR_PUSH_CONTENT: z.enum(["generic", "full"]).default("generic"),
-  FOGARR_OIDC_ISSUER: z.string().optional(),
+  // SSO por OIDC (RF-NUC-16): las tres primeras, o ninguna (lo comprueba `loadEnv`).
+  FOGARR_OIDC_ISSUER: optionalText,
+  FOGARR_OIDC_CLIENT_ID: optionalText,
+  FOGARR_OIDC_CLIENT_SECRET: optionalText,
+  FOGARR_OIDC_AUTO_REGISTER: flag(false),
   // Copia programada de la base de datos: expresión cron de cinco campos, en la zona horaria
   // del proceso (`TZ`), u `off` para desactivarla. Y cuántas copias automáticas se conservan.
   FOGARR_BACKUP_CRON: z
@@ -308,7 +312,33 @@ export function loadEnv(
   }
   const ocrProblems = ocrConfigProblems(env);
   if (ocrProblems.length > 0) throw new EnvError(ocrProblems);
+  // Better Auth la lee por su cuenta y la prefiere a `secret`: con ella, las cookies y los
+  // secretos TOTP dejarían de depender de FOGARR_SECRET.
+  if (source["BETTER_AUTH_SECRETS"]) throw new EnvError(["BETTER_AUTH_SECRETS: fogarr no la admite; quítala del entorno y usa FOGARR_SECRET"]);
+  const oidcProblems = oidcConfigProblems(env);
+  if (oidcProblems.length > 0) throw new EnvError(oidcProblems);
   return env;
+}
+
+type OidcVariables = Pick<Env, "FOGARR_OIDC_ISSUER" | "FOGARR_OIDC_CLIENT_ID" | "FOGARR_OIDC_CLIENT_SECRET" | "FOGARR_OIDC_AUTO_REGISTER" | "FOGARR_INSECURE_COOKIES">;
+
+/** SSO a medias es un error de arranque. Los mensajes nombran la variable, nunca su valor. */
+function oidcConfigProblems(env: OidcVariables): string[] {
+  const names = ["FOGARR_OIDC_ISSUER", "FOGARR_OIDC_CLIENT_ID", "FOGARR_OIDC_CLIENT_SECRET"] as const;
+  const missing = names.filter((name) => !env[name]);
+  if (missing.length === names.length) {
+    return env.FOGARR_OIDC_AUTO_REGISTER ? ["FOGARR_OIDC_AUTO_REGISTER: no tiene sentido sin FOGARR_OIDC_ISSUER"] : [];
+  }
+  const problems = missing.map((name) => `${name}: falta; el SSO necesita ${names.join(", ")}`);
+  if (env.FOGARR_OIDC_ISSUER) {
+    const url = URL.canParse(env.FOGARR_OIDC_ISSUER) ? new URL(env.FOGARR_OIDC_ISSUER) : null;
+    if (!url || !/^https?:$/.test(url.protocol) || url.username || url.password || url.search || url.hash) {
+      problems.push("FOGARR_OIDC_ISSUER: debe ser la URL del emisor, sin usuario, contraseña, consulta ni fragmento");
+    } else if (url.protocol === "http:" && !LOOPBACK_HOSTS.has(url.hostname) && !env.FOGARR_INSECURE_COOKIES) {
+      problems.push("FOGARR_OIDC_ISSUER: debe ser https:// (http:// solo en esta máquina o, en una red local, con FOGARR_INSECURE_COOKIES=true)");
+    }
+  }
+  return problems;
 }
 
 type OcrVariables = Pick<
@@ -461,13 +491,32 @@ export interface AuthEnv {
    * (03-tenancy-y-seguridad.md, apartado 5.1).
    */
   secureCookies: boolean;
+  /** Clave propia del hash de los códigos de recuperación (RF-NUC-15). */
+  recoveryCodeKey: string;
+  /** Proveedor de SSO, o `null` si no está configurado (RF-NUC-16). */
+  oidc: OidcEnv | null;
+}
+
+export interface OidcEnv {
+  /** Tal como lo escribió quien administra: se compara EXACTO con el `issuer` del proveedor. */
+  issuer: string;
+  clientId: string;
+  clientSecret: Secret;
+  /** Crear la cuenta al entrar por primera vez: exige ADEMÁS `FOGARR_REGISTRATION=open` (RF-NUC-10). */
+  autoRegister: boolean;
+}
+
+/** Aviso de arranque: el alta automática por SSO está pedida pero el registro no es abierto. */
+export function oidcAutoRegisterWarning(env: Pick<Env, "FOGARR_OIDC_AUTO_REGISTER" | "FOGARR_REGISTRATION">): string | null {
+  if (!env.FOGARR_OIDC_AUTO_REGISTER || env.FOGARR_REGISTRATION === "open") return null;
+  return `FOGARR_OIDC_AUTO_REGISTER=true no tiene efecto con FOGARR_REGISTRATION=${env.FOGARR_REGISTRATION}: el alta automática por SSO exige FOGARR_REGISTRATION=open`;
 }
 
 /**
  * Clave separada por propósito, derivada de `FOGARR_SECRET` con HKDF-SHA256
  * (03-tenancy-y-seguridad.md, apartado 6): el secreto maestro nunca se usa directamente.
  */
-export function deriveSecret(secret: string, purpose: "auth" | "guest" | "feed" | "settings" | "pairing"): string {
+export function deriveSecret(secret: string, purpose: "auth" | "guest" | "feed" | "settings" | "pairing" | "recovery-codes"): string {
   return Buffer.from(hkdfSync("sha256", secret, "fogarr", `fogarr:${purpose}`, 32)).toString("base64url");
 }
 
@@ -478,6 +527,16 @@ export function toAuthEnv(env: Env): AuthEnv {
     publicOrigin: url.origin,
     secret: deriveSecret(env.FOGARR_SECRET, "auth"),
     secureCookies: !env.FOGARR_INSECURE_COOKIES,
+    recoveryCodeKey: deriveSecret(env.FOGARR_SECRET, "recovery-codes"),
+    oidc:
+      env.FOGARR_OIDC_ISSUER && env.FOGARR_OIDC_CLIENT_ID && env.FOGARR_OIDC_CLIENT_SECRET
+        ? {
+            issuer: env.FOGARR_OIDC_ISSUER,
+            clientId: env.FOGARR_OIDC_CLIENT_ID,
+            clientSecret: new Secret(env.FOGARR_OIDC_CLIENT_SECRET),
+            autoRegister: env.FOGARR_OIDC_AUTO_REGISTER && env.FOGARR_REGISTRATION === "open",
+          }
+        : null,
   };
 }
 

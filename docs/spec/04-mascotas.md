@@ -35,7 +35,7 @@ Reunir en un solo sitio todo lo que el hogar necesita saber y hacer por sus anim
 ### Disponibilidad
 
 - Disponible en hogares `HOME`, `PERSONAL` y `GROUP` (`allowedHouseholdTypes: ["HOME", "PERSONAL", "GROUP"]`), activado por defecto solo en `HOME` (`defaultEnabled: { HOME: true }`): en un hogar personal o en un grupo lo activa a mano un administrador.
-- Hogar `SETTLING` («Saldando cuentas»): se escribe con normalidad. Un coste con «Añadir a Gastos» queda `UNLINKED`, porque Gastos no admite gastos nuevos (RF-NUC-129), y la visita, la compra o el servicio se guarda igual.
+- Hogar `SETTLING` («Saldando cuentas»): se escribe con normalidad. Un coste con «Añadir a Gastos» queda `UNLINKED`, porque Gastos no admite gastos nuevos (RF-NUC-129), y la visita, la compra o el servicio se guarda igual. Lo que no se puede es cambiar el importe, la fecha o el pagador de un coste que ya tiene gasto: se impide con un mensaje (RF-NUC-128).
 - Hogar `ARCHIVED`: solo lectura. Módulo desactivado: 404 en páginas y API, recordatorios en pausa, datos intactos.
 
 ### Clientes y entrega
@@ -192,7 +192,7 @@ El módulo no tiene motor propio de repeticiones ni de turnos: cada hora de una 
 
 | ID | Requisito | Prioridad | Criterios de aceptación |
 |---|---|---|---|
-| RF-MAS-110 | Coste en visitas veterinarias | MVP | (a) El formulario incluye `<CostField />` del núcleo (importe, fecha, pagador, «Añadir a Gastos»). (b) Guardar llama a `recordCost` con `source = vetVisit`, `subject = pet`, `categoryHint = "pets"` y los adjuntos de tipo factura. (c) Con Gastos activo se crea el gasto y se muestra `<CostBadge />` con «Ajustar reparto»; con Gastos inactivo el coste queda `UNLINKED` y cuenta en los totales. (d) Editar el importe en Gastos se refleja en la visita sin intervención (la fuente de verdad es el gasto). (e) Con el hogar en `SETTLING` la visita se guarda y su coste queda `UNLINKED`, con el aviso de RF-NUC-129 |
+| RF-MAS-110 | Coste en visitas veterinarias | MVP | (a) El formulario incluye `<CostField />` del núcleo (importe, fecha, pagador, «Añadir a Gastos»). (b) Guardar llama a `recordCost` con `source = vetVisit`, `subject = pet`, `categoryHint = "pets"`; al gasto pasa solo la factura (`costReceiptRoles`). (c) Con Gastos activo se crea el gasto y se muestra `<CostBadge />` con «Ajustar reparto»; con Gastos inactivo el coste queda `UNLINKED` y cuenta en los totales. (d) Editar el importe en Gastos se refleja en la visita sin intervención (la fuente de verdad es el gasto). (e) Con el hogar en `SETTLING` la visita se guarda y su coste queda `UNLINKED`, con el aviso de RF-NUC-129 |
 | RF-MAS-111 | Coste en compras de suministros | v1 | `source = supplyPurchase`; `subject = pet` si el suministro es de una mascota, o el propio `supply` si es compartido |
 | RF-MAS-112 | Servicios y otros gastos | v1 | (a) Registro de peluquería, residencia (con fecha de inicio y fin), guardería, paseador, adiestramiento, prima de seguro, tasas, accesorios, otro. (b) Coste con `source = serviceRecord` |
 | RF-MAS-113 | Total de gasto por mascota | MVP | (a) La ficha muestra el total del año en curso y de los últimos 12 meses con `sumCostsBySubject`. (b) Desglose por tipo de origen (veterinario, suministros, servicios, seguro). (c) Los importes coinciden al céntimo con los de Gastos cuando hay gasto enlazado |
@@ -821,7 +821,8 @@ Los documentos de la mascota son entidades `core/document` con sus propios adjun
 | `serviceRecord` | `pet` si tiene mascota; si no, `insurancePolicy` | `pets` |
 
 - El módulo no copia importes: lee con `getCostFor`, `listCostsBySubject` y `sumCostsBySubject`. Así no hay nada que sincronizar cuando el gasto cambia en Gastos.
-- Con el hogar en `SETTLING`, o sin permiso para crear gastos, el coste queda `UNLINKED` y la operación del módulo se guarda (RF-NUC-129).
+- Con el hogar en `SETTLING`, o sin permiso para crear gastos, el coste nuevo queda `UNLINKED` y la operación del módulo se guarda (RF-NUC-129). Cambiar el importe, la fecha o el pagador de un coste ya enlazado que el gasto no admite se impide, y no se guarda nada (RF-NUC-128).
+- El descriptor declara `costs.readPermission` y, en cada entidad `costable`, `costReceiptRoles`: `vetVisit`, `invoice`; `supplyPurchase` y `serviceRecord`, `receipt` e `invoice`.
 - Con Gastos activo, el reparto entre miembros se ajusta en Gastos mediante `editHref`. Con Gastos inactivo, los totales por mascota siguen funcionando.
 - El resumen del módulo recorre los sujetos conocidos (mascotas, suministros compartidos, pólizas). Sería más simple con una consulta del núcleo por módulo de origen.
 - Se espera que Gastos aporte una categoría de sistema para la clave `pets` (véase la nota de `docs/killbill/05-…`, «Categorías compartidas entre módulos»).
