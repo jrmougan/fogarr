@@ -24,6 +24,7 @@ implementar algo, lee su especificación.
 | Por qué se trabaja así (sustituye al piloto de OpenSpec de `0001`) | `docs/decisiones/0007-convencion-de-trabajo.md` |
 | Por qué Hono + Vite y no Next.js | `docs/decisiones/0003-servidor-hono-y-web-vite.md` |
 | Qué entra en el MVP, cuándo se apaga killbill, RLS, licencia | `docs/decisiones/0008-decisiones-de-alcance.md` |
+| Cómo se encajan los agentes (MCP) y cómo declara sus herramientas un módulo | `docs/arquitectura/05-clientes-y-api.md`, apartado 2.6 |
 | Cómo se emite y se entrega un evento, y qué garantiza el bus | `docs/decisiones/0010-bus-de-eventos.md` |
 
 Si el código y la documentación se contradicen, se corrige uno de los dos en el mismo cambio.
@@ -215,8 +216,9 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   rutas sin hogar salvo `me` y la lista de hogares). Actor `kind = "api"` con los permisos
   de su usuario; la actividad lo anota como `api`. Crear, listar y revocar exigen sesión
   web. Cambiar o restablecer la contraseña revoca todas; salir de un hogar, las limitadas a
-  él. Faltan: claves de solo lectura y límite de peticiones por clave (v1), el fragmento de
-  configuración MCP (con el servidor MCP), la marca «mediante API» en una página de
+  él. Límite de 120 peticiones por minuto y clave, común a la API y a MCP (`resolveActor`). Al
+  crear una, la web enseña también la configuración para un cliente MCP, con la clave dentro.
+  Faltan: claves de solo lectura (v1), la marca «mediante API» en una página de
   actividad y la revocación al desactivar o borrar la cuenta (no existen). Diez decisiones
   conservadoras PENDIENTES DE CONFIRMAR (`0011`, apartado 3).
 - **Resolver entidades** (`@/core/entities`, `entities.resolve`, RF-NUC-164): existe en el
@@ -267,12 +269,21 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   un proxy inverso que registre rutas lo verá (el servidor solo registra `/api/*`).
 - Servicios del núcleo sin implementar: tiempo real, sincronización (`@/core/sync` y
   `GET …/sync` no existen: RF-NUC-161 es v1; el registro ya exige `providers.sync` a un
-  módulo `replica`), recordatorios, calendario, costes, búsqueda, MCP (`/api/mcp` responde
-  404) y el límite de peticiones GENERAL (ningún requisito del MVP lo define;
+  módulo `replica`), recordatorios, calendario, costes, búsqueda y el límite de peticiones GENERAL (ningún requisito del MVP lo define;
   `@/core/rate-limit` solo lo aplican hoy el inicio de sesión, el asistente, el registro, la
   vista previa y el canje de invitaciones, la cuenta, los dispositivos, la creación de
   claves de API, la subida de adjuntos y la lectura de tickets de Gastos). Todo 429 de la API
   con `data.retryAfterSeconds` lleva la cabecera `Retry-After`.
+- **MCP** (`@/core/mcp`, `/api/mcp`; `docs/cambios/2026-12-20-servidor-mcp.md`): sin estado, solo
+  con claves de API. Un módulo declara sus herramientas como datos (`providers.mcp`,
+  `defineMcpTool`); el núcleo añade `householdId` e `idempotencyKey`, valida (claves desconocidas,
+  error), comprueba hogar, módulo (`MODULE_DISABLED`) y permiso, aplica la idempotencia con la ruta
+  `mcp.<herramienta>` y añade `…Formatted` a cada `…Cents`. Las altas exigen `idempotencyKey`.
+  Existen 3 del núcleo, 15 de Gastos y 9 de Listas; las de los demás módulos nacen con ellos.
+  `bootstrap().mcpToolNames` las enumera y cada `mcp*.int.test.ts` falla si queda alguna sin
+  ejecutar. Faltan: las de recordatorios, calendario y búsqueda (sin servicio), recursos y
+  plantillas (RF-NUC-146) y OAuth (RF-NUC-150). Importes en céntimos, no en euros, y demás
+  decisiones PENDIENTES DE CONFIRMAR en la propuesta.
 - **Idempotencia** (`apps/server/src/core/http/idempotency.ts`, API revisión 10;
   `docs/cambios/2026-12-09-idempotencia-y-sincronizacion.md`): la cadena de guardas atiende
   `Idempotency-Key` en TODO procedimiento `offline: true` del contrato, sin código en el
@@ -458,7 +469,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   el consumo por miembro y los avisos de presupuesto (RF-GAS-50, v1),
   el aviso de salud del OCR (RF-GAS-30 CA2, v1),
   «cerrar para liquidar» (RF-GAS-42, v1), el push y el correo de los
-  avisos y el resto de tipos de RF-GAS-60, las herramientas MCP, en la aplicación el ticket en cola SIN gasto
+  avisos y el resto de tipos de RF-GAS-60, en la aplicación el ticket en cola SIN gasto
   y la cámara propia (apartado «Aplicación») y la migración desde killbill. `SETTLING` lo respetan los servicios de Gastos (corta los gastos
   y deja saldar) y lo fija el `OWNER` desde los ajustes del hogar en la web. Las decisiones conservadoras
   (confirmadas el 2026-12-18, también adelantar al MVP RF-GAS-40, RF-GAS-04 CA5 y los tres avisos de pagos de RF-GAS-60) están en las cinco propuestas; cada una vive en un solo sitio (`domain/policy.ts`,
@@ -490,8 +501,9 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   propietario) y `core/db/tenant.test.ts` falla si a una tabla `tenant` o `catalog` le falta.
   Ninguna tabla tiene `ENABLE ROW LEVEL SECURITY`: PostgreSQL las ignora. El servidor sigue
   con un único rol de base de datos y nadie fija `fogarr.household_id`.
-- Alcance decidido el 2026-12-08 (`docs/decisiones/0008-decisiones-de-alcance.md`): el
-  servidor MCP, «pasar a compartido» y «cerrar para liquidar» son **v1**, no MVP; los
+- Alcance decidido el 2026-12-08 (`docs/decisiones/0008-decisiones-de-alcance.md`): «pasar a
+  compartido» y «cerrar para liquidar» son **v1**, no MVP (el servidor MCP, también v1, se
+  adelantó el 2026-12-20); los
   hogares efímeros con invitados (`EPHEMERAL`, `GUEST`, `FOGARR_EPHEMERAL_ENABLED`) están
   **aplazados sin fecha**: existen en el esquema y en el kernel como reservados y no se
   implementan; killbill no se apaga hasta que la aplicación tenga Listas y Gastos (final de

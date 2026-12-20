@@ -43,8 +43,9 @@ describe("validateMcpTools", () => {
       tool({ name: "expenses_list_expenses" }),
       tool({ name: "lists_get_list", permission: "lists.otro" }),
       tool({ name: "lists_add_item", input: z.object({ householdId: z.string() }) }),
+      tool({ name: "lists_check_item", input: z.object({ a: z.number() }).refine((value) => value.a > 0) }),
       tool({ name: "lists_get_item", idempotencyKey: "required" }),
     ]).join("\n");
-    for (const expected of ["lists_list_lists: herramienta repetida", "expenses_list_expenses: el nombre debe ser", "permiso no declarado: lists.otro", "householdId lo añade el núcleo", "una lectura no lleva"]) expect(problems).toContain(expected);
+    for (const expected of ["lists_list_lists: herramienta repetida", "expenses_list_expenses: el nombre debe ser", "permiso no declarado: lists.otro", "householdId lo añade el núcleo", "lists_check_item: las reglas entre campos", "una lectura no lleva"]) expect(problems).toContain(expected);
   });
 });

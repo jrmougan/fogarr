@@ -63,6 +63,7 @@ test("RF-NUC-140 (web): crear una clave en «Mi cuenta» → verla una sola vez 
   // El «script»: un cliente HTTP sin cookies ni `Origin`, con su propia IP.
   const script: APIRequestContext = await playwright.request.newContext({ baseURL: origin, storageState: SIGNED_OUT, extraHTTPHeaders: { "x-forwarded-for": `198.51.100.${octet}` } });
   let key = "";
+  let mcpConfig = "";
   let scopedKey = "";
 
   await test.step("RF-NUC-67 (claves de API de /account): «Mi cuenta» tiene la sección «Claves de API», vacía al principio", async () => {
@@ -88,6 +89,8 @@ test("RF-NUC-140 (web): crear una clave en «Mi cuenta» → verla una sola vez 
     await expect(created).toContainText(`Authorization: Bearer ${key.slice(0, 8)}…`);
     await expect(created.getByRole("button", { name: "Copiar clave" })).toBeVisible();
 
+    mcpConfig = await own.getByTestId("api-key-mcp-config").innerText();
+    await expect(created.getByRole("button", { name: "Copiar configuración MCP" })).toBeVisible();
     await own.getByTestId("api-key-done").click();
     await expect(own.getByTestId("api-key-created")).toHaveCount(0);
     // Ni la página ni el almacenamiento del navegador conservan la clave.
@@ -109,6 +112,17 @@ test("RF-NUC-140 (web): crear una clave en «Mi cuenta» → verla una sola vez 
     expect(await household.json()).toMatchObject({ name: person.household });
     expect((await script.get("/api/v1/me/api-keys", { headers: bearer(key) })).status()).toBe(403);
     expect((await script.post("/api/v1/me/api-keys", { headers: { ...bearer(key), origin }, data: { name: "Otra" } })).status()).toBe(403);
+  });
+
+  await test.step("RF-NUC-140, RF-NUC-143 (web): la configuración MCP que enseña la web funciona tal cual en /api/mcp", async () => {
+    const { mcpServers } = JSON.parse(mcpConfig) as { mcpServers: { fogarr: { url: string; headers: Record<string, string> } } };
+    expect(mcpServers.fogarr).toEqual({ type: "http", url: `${origin}/api/mcp`, headers: { Authorization: `Bearer ${key}` } });
+    const reply = await script.post(mcpServers.fogarr.url, {
+      headers: { ...mcpServers.fogarr.headers, accept: "application/json, text/event-stream" },
+      data: { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "core_list_households", arguments: {} } },
+    });
+    expect(reply.status(), await reply.text()).toBe(200);
+    expect(await reply.text()).toContain(person.householdId);
   });
 
   await test.step("la lista enseña nombre, prefijo, ámbito, caducidad y último uso, nunca la clave", async () => {

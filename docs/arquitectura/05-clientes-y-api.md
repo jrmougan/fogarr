@@ -239,11 +239,12 @@ export function useVehicles(householdId: string) {
 
 ### 2.6 Cómo encaja el servidor MCP
 
-El servidor MCP es **v1**: el usuario lo ha sacado del MVP (`docs/decisiones/0008-decisiones-de-alcance.md`, punto 3). No se construye en las fases 1 y 2 ni condiciona el corte con killbill; hasta entonces `/api/mcp` responde 404. El diseño no cambia:
+El servidor MCP salió del MVP (`docs/decisiones/0008-decisiones-de-alcance.md`, punto 3) y el mantenedor lo adelantó a los módulos nuevos el 2026-12-20 (`docs/cambios/2026-12-20-servidor-mcp.md`). Existe, con las herramientas del núcleo, de Gastos y de Listas:
 
 - El servidor MCP **no es un cliente de la API HTTP**: es un segundo adaptador sobre los mismos servicios. Vive en el servidor (`POST /api/mcp`, `apps/server/src/core/mcp/` y `apps/server/src/modules/<id>/mcp/`).
 - Cada herramienta llama al **servicio** del módulo con un `HouseholdContext`, igual que el manejador de la API. Por tanto comparte permisos, reglas y eventos.
-- Los esquemas de entrada de las herramientas **reutilizan los esquemas zod del paquete del módulo**, adaptados al borde MCP (importes en euros con decimales, nombres en lugar de identificadores cuando ayuda al agente).
+- Los esquemas de entrada de las herramientas **reutilizan los esquemas zod del paquete del módulo**, adaptados al borde MCP: descripciones para el agente, importes en céntimos enteros (`…Cents`) que las respuestas acompañan de su texto (`…Formatted`, lo añade el núcleo) y claves desconocidas rechazadas.
+- **Reintentos**: las altas exigen el argumento `idempotencyKey`; las demás escrituras lo admiten. Lo atiende el mismo mecanismo que la cabecera `Idempotency-Key` (apartado 6.4), con la ruta `mcp.<herramienta>`.
 - Autenticación: claves de API personales (`Authorization: Bearer fgr_...`), no credenciales de dispositivo.
 - La aplicación móvil **no** incluye ni usa MCP.
 - Las herramientas no participan en el versionado de `/api/v1`; sus cambios se anotan en el `CHANGELOG.md`.
@@ -389,7 +390,7 @@ Un único punto del servidor, `resolveActor(request)` en `apps/server/src/core/a
 |---|---|---|
 | Cookie de sesión de Better Auth | Web | Usuario (o invitado, cuando se retomen los hogares efímeros). Se exige comprobación de `Origin` (CSRF) |
 | `Authorization: Bearer fgd_a_…` | Aplicación | Usuario, con `deviceId`. Sin comprobación de `Origin` |
-| `Authorization: Bearer fgr_…` | Scripts y, desde v1, MCP | Usuario, `actor.kind = "api"`, con el hogar al que está limitada la clave, si lo está. Sin comprobación de `Origin`. No gestiona la seguridad de la cuenta (`03-tenancy-y-seguridad.md`, apartados 5.1 y 5.3) |
+| `Authorization: Bearer fgr_…` | Scripts y MCP | Usuario, `actor.kind = "api"`, con el hogar al que está limitada la clave, si lo está. Sin comprobación de `Origin`. No gestiona la seguridad de la cuenta (`03-tenancy-y-seguridad.md`, apartados 5.1 y 5.3) |
 
 - A partir de ahí todo es idéntico: `getHouseholdContext` lee la pertenencia de la BD en cada petición y los servicios no saben por dónde entró la llamada.
 - Si una petición trae cabecera `Authorization`, **la cookie se ignora**.

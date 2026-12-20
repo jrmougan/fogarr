@@ -71,19 +71,25 @@ function CreateApiKeyForm({ onCreated }: { onCreated(created: ApiKeyCreated): vo
   );
 }
 
+/** Configuración genérica de un cliente MCP (la forma `mcpServers` que admiten la mayoría), ya rellena. */
+export function mcpClientConfig(origin: string, key: string): string {
+  return JSON.stringify({ mcpServers: { fogarr: { type: "http", url: `${origin}/api/mcp`, headers: { Authorization: `Bearer ${key}` } } } }, null, 2);
+}
+
 /**
  * La clave recién creada (RF-NUC-140): es la ÚNICA vez que se ve. Vive solo en el estado de
  * la pantalla; al pulsar «Ya la he guardado» (o al salir de la página) desaparece del navegador.
  */
 function CreatedKey({ created, onDone }: { created: ApiKeyCreated; onDone(): void }) {
   const t = useTranslations();
-  const [copied, setCopied] = useState(false);
-  async function copy(): Promise<void> {
+  const [copied, setCopied] = useState<"key" | "config" | null>(null);
+  const config = mcpClientConfig(window.location.origin, created.key);
+  async function copy(what: "key" | "config"): Promise<void> {
     try {
-      await navigator.clipboard.writeText(created.key);
-      setCopied(true);
+      await navigator.clipboard.writeText(what === "key" ? created.key : config);
+      setCopied(what);
     } catch {
-      setCopied(false); // sin permiso de portapapeles: el campo se puede seleccionar a mano
+      setCopied(null); // sin permiso de portapapeles: el texto se puede seleccionar a mano
     }
   }
   return (
@@ -102,14 +108,26 @@ function CreatedKey({ created, onDone }: { created: ApiKeyCreated; onDone(): voi
         <p className="text-sm text-muted">
           {t("core.apiKeys.usage")} <code>Authorization: Bearer {created.prefix}…</code>
         </p>
+        <section className="flex flex-col gap-2" aria-labelledby="mcp-config-title">
+          <h3 id="mcp-config-title" className="text-sm font-semibold">
+            {t("core.apiKeys.mcpTitle")}
+          </h3>
+          <p className="text-sm text-muted">{t("core.apiKeys.mcpHint")}</p>
+          <pre className="overflow-x-auto rounded-card border border-border p-3 text-xs" tabIndex={0} aria-labelledby="mcp-config-title" data-testid="api-key-mcp-config">
+            {config}
+          </pre>
+        </section>
         <div className="flex flex-wrap items-center gap-3">
-          <Button variant="secondary" onClick={() => void copy()}>
+          <Button variant="secondary" onClick={() => void copy("key")}>
             {t("core.apiKeys.copy")}
+          </Button>
+          <Button variant="secondary" onClick={() => void copy("config")}>
+            {t("core.apiKeys.mcpCopy")}
           </Button>
           <Button onClick={onDone} data-testid="api-key-done">
             {t("core.apiKeys.done")}
           </Button>
-          <output className="text-sm text-muted">{copied ? t("core.apiKeys.copied") : ""}</output>
+          <output className="text-sm text-muted">{copied === "key" ? t("core.apiKeys.copied") : copied === "config" ? t("core.apiKeys.mcpCopied") : ""}</output>
         </div>
       </div>
     </Card>
@@ -146,8 +164,8 @@ function ApiKeyItem({ apiKey, onRevoke }: { apiKey: ApiKey; onRevoke(apiKey: Api
 
 /**
  * Claves de API de la cuenta (RF-NUC-140, `/account/api-keys`): crear una (nombre, caducidad
- * y hogar opcional), verla UNA vez, la lista de las activas y revocar cada una. El fragmento
- * de configuración para clientes MCP llegará con el servidor MCP (v1).
+ * y hogar opcional), verla UNA vez (con la configuración para un cliente MCP), la lista de las
+ * activas y revocar cada una.
  */
 export function AccountApiKeysPage() {
   const t = useTranslations();

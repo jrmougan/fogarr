@@ -12,6 +12,14 @@ sección **Migración**.
 
 ### Añadido
 
+- Servidor MCP para asistentes de IA en `/api/mcp`: con una clave de API, un asistente puede
+  consultar tus hogares, apuntar y corregir gastos, leer tickets, ver saldos y presupuestos,
+  declarar y confirmar pagos y llevar las listas, siempre con tus mismos permisos. Al crear la
+  clave en «Mi cuenta» → «Claves de API», la web te da la configuración lista para pegar en tu
+  cliente MCP. Las altas llevan una clave de reintento: repetir una petición no duplica nada.
+- Cada clave de API admite 120 peticiones por minuto, entre la API y MCP; si las supera, recibe
+  un 429 con la espera en `Retry-After`.
+
 - `fogarr import-killbill` copia ya las fotos de los tickets: cada una pasa por la misma
   normalización que una subida (WebP, sin metadatos y con miniatura) y queda unida a su
   gasto; las instancias de una serie comparten la foto. Relanzar no duplica nada y completa

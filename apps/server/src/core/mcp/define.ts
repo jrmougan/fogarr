@@ -23,6 +23,8 @@ export function validateMcpTools(descriptor: Pick<ModuleDescriptor, "id" | "perm
     names.add(tool.name);
     if (!permissions.has(tool.permission)) problems.push(`${tool.name}: permiso no declarado: ${tool.permission}`);
     if (tool.access === "read" && tool.idempotencyKey) problems.push(`${tool.name}: una lectura no lleva idempotencyKey`);
+    // El núcleo recompone el objeto a partir de sus campos: un `refine` del conjunto se perdería.
+    if ((tool.input._zod.def.checks ?? []).length > 0) problems.push(`${tool.name}: las reglas entre campos van en el manejador, no en un refine de la entrada`);
     for (const key of RESERVED_INPUTS) if (key in tool.input.shape) problems.push(`${tool.name}: ${key} lo añade el núcleo`);
   }
   return problems;
