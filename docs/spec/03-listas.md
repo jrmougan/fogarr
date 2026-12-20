@@ -102,7 +102,7 @@ Un miembro crea una lista con `name` (1–60 caracteres tras `trim`), `type` (po
 
 **RF-LIS-02 · Visibilidad: del hogar o privada** — MVP — [KB+]
 `visibility = HOUSEHOLD` (la ven todos los miembros con acceso al módulo) o `PRIVATE` (solo `ownerMemberId`). Sustituye al XOR «de grupo / personal» de killbill.
-- CA1: una lista `PRIVATE` de A no aparece en el índice, la búsqueda, el panel ni la actividad de B, **sea cual sea el rol de B**; cualquier acceso directo por identificador devuelve 404 `LIST_NOT_FOUND`.
+- CA1: una lista `PRIVATE` de A no aparece en el índice, la búsqueda, el panel ni la actividad de B, **sea cual sea el rol de B**; cualquier acceso directo por identificador devuelve 404 `LIST_NOT_FOUND`. Lo anotado en la actividad cuando la lista era del hogar también deja de verlo B (§9.1).
 - CA2: solo el propietario puede cambiar la visibilidad de su lista privada a `HOUSEHOLD`; pasar de `HOUSEHOLD` a `PRIVATE` solo puede hacerlo quien la creó (o ADMIN) y la lista pasa a ser de quien ejecuta la acción.
 - CA3: restricción `CHECK` en base de datos: `ownerMemberId` informado si y solo si `visibility = 'PRIVATE'`.
 - CA4: en el hogar `PERSONAL` (un solo miembro) el selector de visibilidad no se muestra.
@@ -126,7 +126,7 @@ Un miembro crea una lista con `name` (1–60 caracteres tras `trim`), `type` (po
 Al activar el módulo en un hogar sin listas, y al crear un hogar que nace con el módulo activo, el núcleo llama a `lifecycle.onEnable` y se crea una lista `SHOPPING` llamada con la clave `lists.defaults.shoppingListName` traducida al idioma del hogar.
 - CA1: idempotente: desactivar y reactivar no crea una segunda lista.
 - CA2 (precisión): «sin listas» cuenta también las archivadas y las privadas de cualquiera; el nombre sale del fichero de textos del módulo en el idioma del hogar, con `es` de reserva.
-- CA3: un hogar recién creado con el módulo activo tiene exactamente una lista, del hogar y vacía, la primera vez que alguien abre Listas. Vale para todo tipo de hogar en el que el módulo nace activo, también el `PERSONAL` que se crea con la cuenta. (NUEVO, 2026-12-20; aún no está construido: hoy el núcleo solo llama a `onEnable` al activar el módulo en los ajustes, y un hogar nuevo empieza sin listas)
+- CA3: un hogar recién creado con el módulo activo tiene exactamente una lista, del hogar y vacía, la primera vez que alguien abre Listas. Vale para todo tipo de hogar en el que el módulo nace activo, también el `PERSONAL` que se crea con la cuenta. Los hogares que ya existían sin listas no la reciben. (NUEVO, 2026-12-20)
 - CA4: un hogar creado por el importador de killbill no recibe esta lista: conserva exactamente las de origen (RF-LIS-33 CA1). (NUEVO, 2026-12-20)
 
 ### 3.2 Elementos
@@ -825,7 +825,7 @@ Sin proveedor propio: las tareas con fecha ya aparecen en el calendario por ser 
 | `lists.recurrence.executed` | `{ listId, mode, affected }` | sí | Ejecución de una recurrencia |
 | `lists.template.created` / `lists.template.deleted` | `{ templateId }` | no | |
 
-Criterios: los eventos por elemento no se auditan para no inundar la actividad del hogar (una compra son decenas de marcados). Las listas `PRIVATE` y `RESTRICTED` **no emiten eventos auditados** (la actividad es visible para todo el hogar); si el núcleo ofrece más adelante auditoría con visibilidad, se revisará. Cómo: el servidor emite con `emit(..., { audit: false })` (opción del núcleo que omite la entrada de actividad de esa emisión) cuando la lista, DESPUÉS del cambio, no la ve todo el hogar; los suscriptores, si los hay, reciben el evento igual. Pasar una lista del hogar a privada no se anota, y lo anotado mientras era del hogar se queda (con su nombre de entonces): la actividad no se reescribe.
+Criterios: los eventos por elemento no se auditan para no inundar la actividad del hogar (una compra son decenas de marcados). Las listas `PRIVATE` y `RESTRICTED` **no emiten eventos auditados** (la actividad es visible para todo el hogar). Cómo: el servidor emite con `emit(..., { audit: false })` (opción del núcleo que omite la entrada de actividad de esa emisión) cuando la lista, DESPUÉS del cambio, no la ve todo el hogar; los suscriptores, si los hay, reciben el evento igual. Pasar una lista del hogar a privada no se anota, y lo anotado mientras era del hogar se queda (con su nombre de entonces), porque la actividad no se reescribe, pero deja de enseñarse a quien ya no ve la lista (`providers.visibility`); si la lista se borra siendo privada, no vuelve a verse para nadie, tampoco para quien la borró (confirmado el 2026-12-20). Al pasar una lista privada al hogar solo se anota ese paso, no cómo se llamaba antes.
 
 ### 9.2 Consumidos
 
@@ -882,7 +882,7 @@ Criterios: los eventos por elemento no se auditan para no inundar la actividad d
 Asuntos técnicos a confirmar con el equipo de arquitectura (no requieren al usuario):
 
 - **Ruta `/lists/lists`**: resultado literal de la convención `<moduleId>/<recurso-plural>`; se puede aceptar o declarar una excepción.
-- **Autorización de temas SSE por módulo** (apartado 8.5) y **auditoría con visibilidad** (apartado 9.1), necesarias para las listas privadas.
+- **Autorización de temas SSE por módulo** (apartado 8.5), necesaria para las listas privadas. La visibilidad de la actividad (apartado 9.1) ya existe.
 - **Sincronización y visibilidad** (apartado 6.6): `/sync` debe entregar como `DELETE` los cambios de entidades que el `SyncProvider` ya no devuelve a ese miembro, y no revelar identificadores de listas privadas ajenas; hay que confirmarlo en `@/core/sync`. También si los tipos de entidad de sincronización que no son `entities` del descriptor (`listSection`, `listAisle`, `itemHistory`) pueden pasarse a `recordChange`.
 - **`id` de cliente repetido**: `05-clientes-y-api.md` (6.4) dice que si el `id` ya existe en el hogar con el mismo contenido se devuelve el existente; aquí se mantiene además 409 `ID_CONFLICT` para el resto de casos.
 - **Pantalla encendida en la aplicación** (RF-LIS-19 CA2): hace falta un módulo nativo (p. ej. `expo-keep-awake`) que no figura en `01-stack.md`; debe añadirse al stack y exponerse desde `apps/mobile/src/core`.

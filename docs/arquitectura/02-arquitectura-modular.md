@@ -364,7 +364,7 @@ export function createApp({ env, auth, apiHandler, mcp, health, http }: AppDeps)
   });
 
   // 5. MCP: transporte web estándar del SDK.
-  app.all("/api/mcp", (c) => mcp.handle(c.req.raw));
+  app.all("/api/mcp", (c) => mcp.handle(c.req.raw, { clientIp: http.clientIp(c) }));
 
   // 6. Nada bajo /api cae nunca en la web: 404 con el formato de error de la API.
   app.all("/api/*", http.apiNotFound);
@@ -567,9 +567,10 @@ export interface ServerModuleManifest {
     calendar?: () => Promise<CalendarProvider>;
     search?: () => Promise<SearchProvider>;
     costs?: () => Promise<CostProvider>;          // solo `expenses`
-    mcp?: () => Promise<McpToolRegistrar>;
+    mcp?: () => Promise<readonly McpTool[]>;      // herramientas MCP, declaradas con defineMcpTool
     export?: () => Promise<HouseholdExporter>;    // exportación/borrado de datos del hogar
     sync?: () => Promise<SyncProvider>;           // solo módulos con offline.level = "replica"
+    visibility?: () => Promise<VisibilityProvider>;       // solo módulos con entidades que no ve todo el hogar (apartado 6.7)
     contactUsage?: () => Promise<ContactUsageProvider>;   // si el módulo enlaza contactos (apartado 6.12; por construir)
     listTarget?: () => Promise<ListTargetProvider>;       // solo `lists` (apartado 6.15; por construir)
   };
@@ -1011,6 +1012,7 @@ export interface CalendarItem {
 - `summaryParams` no guarda nombres de personas: un miembro va como `{ member: <id> }` y un texto traducible como `{ i18n: <clave> }`; los dos se resuelven al leer.
 - El cliente acotado rechaza `update`, `delete` y `on conflict do update` sobre `core_activity`; `@/core/activity` solo exporta la lectura.
 - Lectura: `listActivity(ctx, { module?, member?, refModule?, refType?, refId?, cursor?, limit? })` (ruta `activity.list`), de la más reciente a la más antigua; el resumen se devuelve ya traducido. **Pendiente**: página `/h/{householdId}/activity` y componente `<ActivityTimeline ref />` (web y aplicación) para fichas de detalle.
+- **Visibilidad**: un módulo con entidades que no ve todo el hogar (las listas privadas) aporta `providers.visibility`, con una regla por tipo de entidad: `visibleIds(eb, memberId)`, una subconsulta con lo que el miembro SÍ ve, y, si se audita, `deletedEvent`, el evento que consta cuando se borró a la vista de todos. El núcleo la pone en el `WHERE` (`loadActivityVisibility` y `whereActivityVisible`), así que no cambian ni el cursor ni el tamaño de página. Todo lo que enseñe actividad a alguien pasa por ahí, exportación incluida. Falla en cerrado: lo anotado de una entidad borrada solo se ve si consta su `deletedEvent`.
 - Retención configurable (`FOGARR_ACTIVITY_RETENTION_DAYS`, por defecto 730; **pendiente**: nada la aplica todavía). La actividad de un módulo desactivado se conserva y se sigue viendo.
 - No sustituye al ledger contable de Gastos, que es propio de ese módulo.
 
@@ -1142,7 +1144,7 @@ export const vehiclesRouter = api.vehicles.router({
 
 **Tiempo real — `@/core/realtime`**: `publish(ctx, topic, payload)` (usa `NOTIFY`) y `GET /api/v1/households/{householdId}/stream?topics=...` (SSE). **Es una ruta del contrato** (`realtime.stream`, con sus metadatos y sus guardas como cualquier otra, y presente en `openapi.json`): la salida se declara con `eventIterator(...)` de `@orpc/contract`, el manejador es un generador asíncrono y `OpenAPIHandler` lo emite como `text/event-stream`. No se usa `streamSSE` de `hono/streaming` ni ninguna ruta de Hono suelta, así que no hay excepción a «todo es contrato». El generador termina con la señal de cancelación de la petición y con la parada del proceso (apartado 2.1). Tema: `<moduleId>.<entityType>.<entityId>`. *Hook* compartido `useLiveTopic(topic, onMessage)` en `@fogarr/core/client`; cada cliente aporta el transporte (la web, `EventSource` con la cookie de sesión; la aplicación, `fetch` en modo *streaming*, solo en primer plano).
 
-**MCP — `@/core/mcp`** (v1: fuera del MVP por `docs/decisiones/0008-decisiones-de-alcance.md`, punto 3): un único punto `POST /api/mcp`, servido con el transporte web estándar del SDK (`WebStandardStreamableHTTPServerTransport`). Cada módulo registra sus herramientas (`providers.mcp`) con nombre `<moduleId>_<acción>` (`expenses_create_expense`). Las herramientas llaman a los **servicios** del módulo con un `HouseholdContext` (`actor.kind = "api"`), no a la API por HTTP, y reutilizan los esquemas zod del paquete del módulo.
+**MCP — `@/core/mcp`** (`docs/cambios/2026-12-20-servidor-mcp.md`): un único punto `POST /api/mcp`, sin estado, servido con el transporte web estándar del SDK (`WebStandardStreamableHTTPServerTransport`) y autenticado solo con claves de API. Cada módulo **declara** sus herramientas en `providers.mcp` (`defineMcpTool`, nombre `<moduleId>_<verbo>_<objeto>`): título, descripción, acceso (`read`, `write` o `destructive`), permiso, entrada zod y un manejador que llama a los **servicios** del módulo con un `HouseholdContext` (`actor.kind = "api"`), no a la API por HTTP. El núcleo aplica a todas la misma cadena que la API: entrada (con `householdId` e `idempotencyKey`, que añade él) → contexto de hogar → módulo activo → permiso → idempotencia → servicio → traducción de errores → importes legibles. Un módulo inactivo responde `MODULE_DISABLED`; un hogar ajeno, `NOT_FOUND`. Un módulo nuevo solo escribe `mcp/tools.ts`, lo enlaza en su manifiesto y prueba cada herramienta con `createMcpHarness` (`core/testing/mcp.ts`).
 
 **Búsqueda**: `providers.search` (devuelve `{ ref, title, subtitle }[]`), expuesta en `GET /api/v1/households/{householdId}/search`.
 

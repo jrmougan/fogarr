@@ -31,6 +31,8 @@ turnos duplicados, y la hoja de ruta contradiría lo decidido.
 - `RF-NUC-140`, `RF-NUC-144`, `RF-NUC-145`, `RF-NUC-148` y `RF-GAS-58`: servidor MCP (PR #73).
 - `RF-NUC-134` y `RF-GAS-61`: exportación de un hogar (PR #76).
 - `RF-NUC-126` a `RF-NUC-129` y `RF-GAS-57`: costes y gasto asociado (PR #75).
+- `RF-NUC-57`, `RF-NUC-60`, `RF-NUC-110`, `RF-NUC-111`, `RF-LIS-02`, `RF-LIS-06`, `RF-GAS-51` y
+  `RF-GAS-60`: arreglos (PR #77). `RF-NUC-15`: aviso de códigos fallidos, por construir.
 - `RF-NUC-80`, `RF-NUC-82`, `RF-NUC-85`, `RF-NUC-143`, `RF-NUC-147` y `RF-LIS-31`: solo cambia
   su fase.
 

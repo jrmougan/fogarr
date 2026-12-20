@@ -24,9 +24,9 @@ fogarr son dos piezas:
 >   dispositivos y las claves de API.
 >   Dentro, la web sigue enseñando pantallas provisionales, sin datos.
 > - **Servicios del núcleo**: existen los adjuntos (subida segura y descarga con control
->   de acceso; solo los usa la imagen de perfil). No existen recordatorios, notificaciones,
->   sincronización, tiempo real ni MCP (el servidor MCP para agentes no entra en la primera
->   versión utilizable: llegará después). El trabajador en segundo plano existe: purga los
+>   de acceso; solo los usa la imagen de perfil). No existen
+>   sincronización ni tiempo real. El servidor MCP para asistentes de IA existe (`/api/mcp`),
+>   con herramientas de Gastos, Listas y recordatorios. El trabajador en segundo plano existe: purga los
 >   adjuntos borrados, limpia sesiones y registros caducados y hace la copia de seguridad
 >   diaria.
 > - **Base de datos**: el esquema es un subconjunto (el núcleo y una tabla o dos por
@@ -40,7 +40,7 @@ fogarr son dos piezas:
 >   sincronización.
 > - **Migración desde killbill**: la herramienta valida y planifica, pero no carga datos.
 > - **Imagen Docker**: pesa 279 MB sin comprimir en `linux/arm64`; el objetivo es 350 MB
->   y el límite 450 MB. La medida es **sin** las dependencias que aún no están (el SDK de MCP…). Las cifras de memoria en una Raspberry Pi están sin medir.
+>   y el límite 450 MB. En `linux/amd64`, con el SDK de MCP, pesa 301 MB. Las cifras de memoria en una Raspberry Pi están sin medir.
 
 ## Módulos
 

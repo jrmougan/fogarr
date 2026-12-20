@@ -481,6 +481,33 @@ describe.skipIf(!integrationDatabaseAvailable())("segundo factor (PostgreSQL)", 
       expect((await confirm(ana, codeFor(secret))).status).toBe(200);
       for (const bearer of bearers) expect((await call("GET", "/api/v1/me", undefined, { bearer })).status).toBe(200);
     });
+
+    it("RF-NUC-15, RF-NUC-143: la clave de API de una cuenta con segundo factor sigue valiendo en MCP, también la creada después de activarlo; con el reto pendiente no se crea ninguna", async () => {
+      const ana = await createUser();
+      const createKey = (options: CallOptions) => call("POST", "/api/v1/me/api-keys", { name: "Asistente" }, options);
+      const ping = async (bearer: string) => {
+        const reply = await app.request("/api/mcp", {
+          method: "POST",
+          headers: { "x-forwarded-for": freshIp(), authorization: `Bearer ${bearer}`, "content-type": "application/json", accept: "application/json, text/event-stream" },
+          body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "core_ping", arguments: {} } }),
+        });
+        const body = (await reply.json()) as { result?: { content: Array<{ text: string }> } };
+        return { status: reply.status, userId: body.result ? (JSON.parse(body.result.content[0]?.text ?? "{}") as { user?: { id: string } }).user?.id : undefined };
+      };
+      const before = String((await createKey(ana)).json?.["key"]);
+      const secret = String((await startFactor(ana)).json?.["secret"]);
+      expect((await confirm(ana, codeFor(secret))).status).toBe(200);
+      expect(await ping(before)).toEqual({ status: 200, userId: ana.id });
+
+      // La contraseña sola no basta para hacerse con una clave.
+      const challenge = cookiesOf(await signIn(ana.email));
+      expect((await createKey({ cookie: challenge })).status).toBe(401);
+      await forgetUsedCode(ana.id);
+      const session = cookiesOf(await verifyTotp(challenge, codeFor(secret)));
+      const after = await createKey({ cookie: session });
+      expect(after.status, after.text).toBe(201);
+      expect(await ping(String(after.json?.["key"]))).toEqual({ status: 200, userId: ana.id });
+    });
   });
 
   // ------------------------------------------------------------------ Contraseña y CLI

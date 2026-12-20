@@ -25,6 +25,7 @@ implementar algo, lee su especificación.
 | Por qué Hono + Vite y no Next.js | `docs/decisiones/0003-servidor-hono-y-web-vite.md` |
 | Qué entra en el MVP, RLS, licencia | `docs/decisiones/0008-decisiones-de-alcance.md` (en parte modificado por `0014`) |
 | Núcleo amplio y módulos finos, orden de las fases y cuándo se apaga killbill | `docs/decisiones/0014-nucleo-amplio-y-hoja-de-ruta.md` |
+| Cómo se encajan los agentes (MCP) y cómo declara sus herramientas un módulo | `docs/arquitectura/05-clientes-y-api.md`, apartado 2.6 |
 | Cómo se emite y se entrega un evento, y qué garantiza el bus | `docs/decisiones/0010-bus-de-eventos.md` |
 
 Si el código y la documentación se contradicen, se corrige uno de los dos en el mismo cambio.
@@ -231,8 +232,9 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   rutas sin hogar salvo `me` y la lista de hogares). Actor `kind = "api"` con los permisos
   de su usuario; la actividad lo anota como `api`. Crear, listar y revocar exigen sesión
   web. Cambiar o restablecer la contraseña revoca todas; salir de un hogar, las limitadas a
-  él. Faltan: claves de solo lectura y límite de peticiones por clave (v1), el fragmento de
-  configuración MCP (con el servidor MCP), la marca «mediante API» en una página de
+  él. Límite de 120 peticiones por minuto y clave, común a la API y a MCP (`resolveActor`). Al
+  crear una, la web enseña también la configuración para un cliente MCP, con la clave dentro.
+  Faltan: claves de solo lectura (v1), la marca «mediante API» en una página de
   actividad y la revocación al desactivar o borrar la cuenta (no existen). Sus diez
   decisiones conservadoras están confirmadas (`0011`, apartado 3).
 - **Resolver entidades** (`@/core/entities`, `entities.resolve`, RF-NUC-164): existe en el
@@ -284,12 +286,21 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   un proxy inverso que registre rutas lo verá (el servidor solo registra `/api/*`).
 - Servicios del núcleo sin implementar: tiempo real, sincronización (`@/core/sync` y
   `GET …/sync` no existen: RF-NUC-161 es v1, antes del corte con killbill; el registro ya exige `providers.sync` a un
-  módulo `replica`), calendario, búsqueda, MCP (`/api/mcp` responde
-  404) y el límite de peticiones GENERAL (ningún requisito del MVP lo define;
+  módulo `replica`), calendario, búsqueda y el límite de peticiones GENERAL (ningún requisito del MVP lo define;
   `@/core/rate-limit` solo lo aplican hoy el inicio de sesión, el asistente, el registro, la
   vista previa y el canje de invitaciones, la cuenta, los dispositivos, la creación de
   claves de API, la subida de adjuntos y la lectura de tickets de Gastos). Todo 429 de la API
   con `data.retryAfterSeconds` lleva la cabecera `Retry-After`.
+- **MCP** (`@/core/mcp`, `/api/mcp`; `docs/cambios/2026-12-20-servidor-mcp.md`): sin estado, solo
+  con claves de API. Un módulo declara sus herramientas como datos (`providers.mcp`,
+  `defineMcpTool`); el núcleo añade `householdId` e `idempotencyKey`, valida (claves desconocidas,
+  error), comprueba hogar, módulo (`MODULE_DISABLED`) y permiso, aplica la idempotencia con la ruta
+  `mcp.<herramienta>` y añade `…Formatted` a cada `…Cents`. Las altas exigen `idempotencyKey`.
+  Existen 6 del núcleo (3 de ellas de recordatorios: `core/mcp/reminder-tools.ts`), 15 de Gastos y 9 de Listas; las de los demás módulos nacen con ellos.
+  `bootstrap().mcpToolNames` las enumera y cada `mcp*.int.test.ts` falla si queda alguna sin
+  ejecutar. Faltan: las de calendario y búsqueda (sin servicio), recursos y
+  plantillas (RF-NUC-146) y OAuth (RF-NUC-150). Importes en céntimos, no en euros; sus
+  decisiones están confirmadas en la propuesta.
 - **Idempotencia** (`apps/server/src/core/http/idempotency.ts`, API revisión 10;
   `docs/cambios/2026-12-09-idempotencia-y-sincronizacion.md`): la cadena de guardas atiende
   `Idempotency-Key` en TODO procedimiento `offline: true` del contrato, sin código en el
@@ -508,7 +519,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   el consumo por miembro y los avisos de presupuesto (RF-GAS-50, v1),
   el aviso de salud del OCR (RF-GAS-30 CA2, v1),
   «cerrar para liquidar» (RF-GAS-42, v1), el push y el correo de los
-  avisos y el resto de tipos de RF-GAS-60, las herramientas MCP, en la aplicación el ticket en cola SIN gasto
+  avisos y el resto de tipos de RF-GAS-60, en la aplicación el ticket en cola SIN gasto
   y la cámara propia (apartado «Aplicación») y la migración desde killbill. `SETTLING` lo respetan los servicios de Gastos (corta los gastos
   y deja saldar) y lo fija el `OWNER` desde los ajustes del hogar en la web. Las decisiones conservadoras
   (confirmadas el 2026-12-18, también adelantar al MVP RF-GAS-40, RF-GAS-04 CA5 y los tres avisos de pagos de RF-GAS-60) están en las cinco propuestas; cada una vive en un solo sitio (`domain/policy.ts`,
@@ -557,10 +568,10 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   crear un hogar (RF-LIS-06), el aviso de serie recurrente fallida (RF-GAS-51) y PDF en la
   aplicación (RF-NUC-173).
 - Alcance decidido el 2026-12-08 (`docs/decisiones/0008-decisiones-de-alcance.md`): el
-  servidor MCP, «pasar a compartido» y «cerrar para liquidar» son **v1**, no MVP; los
+  servidor MCP (ya construido), «pasar a compartido» y «cerrar para liquidar» son **v1**, no MVP; los
   hogares efímeros con invitados (`EPHEMERAL`, `GUEST`, `FOGARR_EPHEMERAL_ENABLED`) están
   **aplazados sin fecha**: existen en el esquema y en el kernel como reservados y no se
-  implementan. `0014` cambió lo demás: el servidor MCP se construye en la fase 6a y el corte
+  implementan. `0014` cambió lo demás: el servidor MCP pasa a la fase 6a y el corte
   con killbill ya no es el final de la fase 4.
 - Web: el idioma se elige en `/login` y en `/account` (`User.locale` → `fogarr_locale` →
   navegador); `gl` y `en` están a medias y recurren a `es`, así que del navegador solo se
@@ -655,12 +666,13 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   decisiones de sus propuestas están confirmadas, salvo dos que siguen abiertas
   (`docs/spec/99-preguntas-abiertas.md`): cámara del sistema o propia, y qué enseña el widget
   de Listas.
-- Trazabilidad: `pnpm spec:check` da 157 de 447 (82 del núcleo, cuyos 59 requisitos MVP
+- Trazabilidad: `pnpm spec:check` da 163 de 447 (86 del núcleo, cuyos 59 requisitos MVP
   tienen ya alguna prueba; los 53 MVP de Gastos y los 18 MVP de Listas, migración desde
   killbill incluida, 2 v1 de Listas en la aplicación, RF-LIS-17 y 18, en parte, y 2 v1 de
   Gastos: RF-GAS-57 y, en parte, RF-GAS-75 en la aplicación, sin «Editar» en «Pendientes»;
   RF-GAS-60 cuenta como MVP sin que exista aún el aviso de serie sin crear). RF-NUC-125 y 127
-  están cubiertos en parte. El informe cuenta
+  están cubiertos en parte; del servidor MCP (v1), RF-NUC-143 a 148 salvo 146, RF-GAS-58 y
+  RF-LIS-31. El informe cuenta
   «tiene al menos una prueba»: la mayoría de esos requisitos están cubiertos solo en parte
   y sus pruebas lo dicen entre paréntesis en el título (`RF-NUC-24 (sin moneda): …`).
   Política de IA para contribuciones y formularios de incidencias: no existen; se añadirán
@@ -685,11 +697,12 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
 - Imagen Docker: 279 MB (arm64), ya con Better Auth, `sharp` (sus binarios nativos y
   libvips son 19 MB) y pg-boss (4 MB); objetivo 350 MB, límite 450 MB. Memoria en reposo:
   108 MiB (arm64, con la cola en marcha; 123 MiB tras procesar una imagen). En amd64
-  (2026-12-20, WSL con Docker Desktop, `pnpm image:check` completo en verde): 289 MB, 130 MiB
-  en reposo y 142 MiB tras procesar una imagen con `sharp`. `image:check` mide sumando las
+  (2026-12-20, WSL con Docker Desktop, `pnpm image:check` completo en verde): 301 MB, 136 MiB
+  en reposo y 147 MiB tras procesar una imagen con `sharp`, ya con el SDK de MCP (antes de él,
+  289 MB, 130 y 142 MiB). `image:check` mide sumando las
   capas: con el almacén de containerd, `.Size` de `docker image inspect` suma también las
-  comprimidas (daba 384 MB). Aún sin el SDK de MCP
-  (`docs/arquitectura/01-stack.md`, apartado 6).
+  comprimidas (daba 384 MB). Detalle en
+  `docs/arquitectura/01-stack.md`, apartado 6.
 - La web NO lleva *service worker* ni funciona sin conexión, **por diseño** (`01-stack.md`,
   apartado 2): no es un pendiente.
 
