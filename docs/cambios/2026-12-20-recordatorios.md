@@ -1,6 +1,6 @@
 # Recordatorios del núcleo
 
-- **Estado:** propuesto
+- **Estado:** aplicado (PR #72)
 
 ## Por qué
 
@@ -29,7 +29,10 @@ que los módulos declaren los suyos y una pantalla para los manuales.
 - Web: `/h/{id}/reminders` (pendientes e historial), alta y edición, entrada en la navegación y
   widget «Próximamente».
 
-## Decisiones conservadoras (por confirmar)
+## Decisiones
+
+El usuario confirmó el 2026-12-20 la 6 y, de la 1, que con más de 24 horas de retraso no se
+avisa. Las demás se aceptan como valores conservadores.
 
 1. Un recordatorio avisa en sus antelaciones, siempre al vencer y una vez más a los 3 días. Si se
    juntan varios avisos, solo el último; con más de 24 horas de retraso, ninguno.
@@ -60,7 +63,7 @@ que los módulos declaren los suyos y una pantalla para los manuales.
 - [x] Servicio, puerto y trabajo.
 - [x] Web: lista, formulario, navegación y widget.
 - [x] Pruebas de integración y de extremo a extremo.
-- [ ] Textos de `docs/spec` (los aplica el cambio que revisa la especificación).
+- [x] Textos de `docs/spec`: los incorpora el PR 71.
 
 ## Verificación
 

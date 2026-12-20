@@ -340,7 +340,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   edición de los manuales y widget «Próximamente». NINGÚN módulo declara todavía recordatorios
   (el puerto solo se usa en las pruebas). Faltan: la pantalla y la cola en la aplicación
   (`reminders.complete` ya es `offline`), calendario, resumen semanal, correo, preferencias,
-  horas de silencio y los turnos. Ocho decisiones PENDIENTES DE CONFIRMAR en la propuesta.
+  horas de silencio y los turnos. Sus decisiones están cerradas en la propuesta.
 - **Eventos y actividad** (`@/core/events`, `@/core/activity`, API revisión 8;
   `docs/decisiones/0010-bus-de-eventos.md`): `emit(ctx, nombre, payload, { tx })` se llama
   DENTRO de la transacción de la escritura (`emitFrom` en los servicios del núcleo sin
