@@ -1,6 +1,6 @@
 # Exportación de un hogar a un ZIP
 
-- **Estado:** propuesto
+- **Estado:** aplicado (PR #76)
 
 ## Por qué
 
@@ -34,17 +34,19 @@ usuario debe poder sacar de fogarr un hogar entero, con sus ficheros, sin ayuda 
 - Un adjunto, un recordatorio o un coste solo sale si cuelga de una entidad exportada.
 - El fichero vive en `${FOGARR_DATA_DIR}/exports`, fuera de los adjuntos y de las copias.
 
-## Decisiones conservadoras (pendientes de confirmar)
+## Decisiones
 
-- [ ] Solo descarga el ZIP **quien lo pidió**, mientras siga siendo `OWNER`: lleva sus listas
+Aceptadas por el mantenedor el 2026-12-20.
+
+- [x] Solo descarga el ZIP **quien lo pidió**, mientras siga siendo `OWNER`: lleva sus listas
   privadas. Otro `OWNER` ve que existe y puede pedir la suya.
-- [ ] Pedir otra sustituye a la lista **en el momento de pedirla**. Si la nueva falla, no queda ninguna.
-- [ ] La actividad de una lista que pasó a privada no sale para quien no la ve, aunque la API de
+- [x] Pedir otra sustituye a la lista **en el momento de pedirla**. Si la nueva falla, no queda ninguna.
+- [x] La actividad de una lista que pasó a privada no sale para quien no la ve, aunque la API de
   actividad sí la enseñe hoy. La de lo borrado se conserva.
-- [ ] Un módulo que falla tres veces se deja fuera; el manifiesto, el aviso y la web lo dicen.
-- [ ] También se avisa si la exportación falla.
-- [ ] Una clave de API o un dispositivo de un `OWNER` pueden exportar: ya leen lo mismo por la API.
-- [ ] Las peticiones terminadas se olvidan a los 90 días.
+- [x] Un módulo que falla tres veces se deja fuera; el manifiesto, el aviso y la web lo dicen.
+- [x] También se avisa si la exportación falla.
+- [x] Una clave de API o un dispositivo de un `OWNER` pueden exportar: ya leen lo mismo por la API.
+- [x] Las peticiones terminadas se olvidan a los 90 días.
 
 ## Fuera de alcance
 
@@ -58,7 +60,7 @@ usuario debe poder sacar de fogarr un hogar entero, con sus ficheros, sin ayuda 
 - [x] Escritor de ZIP, servicio, trabajo y limpieza
 - [x] `providers.export` de los cinco módulos
 - [x] Hooks, textos y pantalla
-- [ ] Texto de `docs/spec` (lo edita la revisión de la especificación en curso)
+- [x] Texto de `docs/spec` (lo incorpora el PR #71)
 
 ## Verificación
 

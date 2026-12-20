@@ -12,6 +12,10 @@ sección **Migración**.
 
 ### Añadido
 
+- Exportación de un hogar: un propietario la pide en «Ajustes → Exportación» y recibe un aviso
+  cuando el ZIP está listo, con los datos del hogar y de cada módulo en JSON y los adjuntos. Solo
+  lo descarga quien lo pidió, durante 7 días; las listas privadas de otras personas no salen.
+  Formato en `docs/formato-exportacion.md`. Requiere la API revisión 31.
 - Base para que Mascotas, Vehículos y Mantenimiento apunten sus costes: cuando esos módulos
   lleguen, un coste podrá crear su gasto en Gastos, los dos mantendrán el mismo importe, fecha
   y pagador, y seguirá habiendo totales aunque Gastos esté desactivado. El detalle de un gasto

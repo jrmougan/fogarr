@@ -440,8 +440,8 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   se exporta o se omite con un motivo (si falta, no compila) y toda tabla también
   (`registry.test.ts`). Al añadir una columna o una tabla hay que decidirlo, y si es una entidad,
   declararla en `entity`: sin eso no salen sus adjuntos, recordatorios ni costes. Faltan: importar
-  el ZIP, el CSV por módulo y la pantalla de la aplicación. Siete decisiones PENDIENTES DE
-  CONFIRMAR en la propuesta.
+  el ZIP, el CSV por módulo y la pantalla de la aplicación. Sus
+  decisiones están confirmadas en la propuesta.
 - **Listas** (API revisión 17; `docs/cambios/2026-12-10-listas.md` y, en la aplicación,
   `2026-12-10-app-listas.md`): listas, elementos, pasillos, visibilidad privada y
   colaboración del MVP en servidor, web y aplicación (apartado «Aplicación»). La visibilidad y el

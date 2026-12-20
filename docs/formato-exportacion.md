@@ -38,6 +38,12 @@ attachments/<id>.<ext> los ficheros, tal como los guarda fogarr (.webp o .pdf)
 `reminders`, `reminderAssignees`, `costs`, `activity` y `attachments`. Cada adjunto lleva su `path`
 en el ZIP y en `references` las entidades a las que está enlazado.
 
+- **Recordatorios:** cada ocurrencia es una fila; las de una misma serie comparten `seriesId` y
+  `anchorDate`. Uno creado por un módulo no lleva `title`, sino `titleKey` y `titleParams`.
+- **Costes:** `source…` es la entidad que lo originó y `subject…`, a la que se imputa. Con `status`
+  `LINKED`, `providerRefId` es el `id` de su gasto en `expenses.json`, que lleva el mismo origen en
+  `originModule`, `originType` y `originId`.
+
 ## `<moduleId>.json`
 
 `module`, `formatVersion` y las colecciones del módulo. Qué tablas y columnas salen, y por qué no
@@ -47,7 +53,7 @@ salen las demás, está declarado en `apps/server/src/modules/<id>/server/export
 
 - Las listas privadas de otras personas, ni sus elementos, ni nada que cuelgue de ellas (adjuntos,
   recordatorios, costes, actividad). El ZIP no dice que existan.
-- Correos, contraseñas, *tokens*, hashes, claves internas y rutas del disco.
+- Correos, contraseñas, segundo factor, códigos de recuperación, vínculo SSO, *tokens*, hashes, claves internas y rutas del disco.
 - Lo personal de cada miembro (preferencias, bandeja de avisos), las invitaciones, los feeds de calendario y
   las tablas internas (cola de eventos, idempotencia, sincronización, peticiones de exportación).
 - De Gastos, las respuestas del lector de tickets y las huellas de la importación de CSV.

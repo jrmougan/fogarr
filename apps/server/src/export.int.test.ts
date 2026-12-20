@@ -9,6 +9,7 @@ import { configureExports, ExportStorage, EXPORT_MAX_ATTEMPTS, EXPORT_TTL_MS, ru
 import { runCleanup } from "@/core/maintenance";
 import { integrationDatabaseAvailable, integrationDb, jobStates, useFreshDatabase, type FreshDatabase } from "@/core/testing/integration";
 import { readZip } from "@/core/testing/zip";
+import { seedExpenses } from "@/modules/expenses/seed";
 import { registry } from "@/modules/registry";
 import { createApp } from "./app";
 import { bootstrap, type Bootstrapped } from "./bootstrap";
@@ -276,6 +277,87 @@ describe.skipIf(!integrationDatabaseAvailable())("exportación de un hogar (HTTP
     const byOlga = await exported(olga);
     expect(byOlga.everything).toContain("Elemento de Sorpresa de Olga");
     expect(byOlga.everything).not.toContain("Secreta de Ana");
+  });
+
+  it("RF-NUC-134 (recordatorios y costes): salen la serie con su historial, el título por clave del módulo y el coste con su gasto; lo de un módulo que no se ve, no", async () => {
+    await seedExpenses({ db: integrationDb() });
+    const created = await request("POST", H(casaA, "/reminders"), ana, {
+      title: "Revisar la caldera", notes: "Llamar antes", dueDate: "2030-01-31", recurrence: { unit: "MONTH", every: 1, anchor: "DUE" }, assigneeMemberIds: [members["Carlos"]],
+    });
+    expect(created.status, created.bytes.toString()).toBe(201);
+    const first = String(created.json["id"]);
+    const closed = await request("POST", H(casaA, `/reminders/${first}/complete`), ana, { completedOn: "2026-01-30" });
+    expect(closed.status, closed.bytes.toString()).toBe(200);
+    const next = String((closed.json["next"] as Row)["id"]);
+
+    const vehicleId = createId();
+    await integrationDb().insertInto("vehicles_vehicle").values({ id: vehicleId, householdId: casaA, type: "CAR", name: "Coche" }).execute();
+    const fromModule = createId();
+    await integrationDb()
+      .insertInto("core_reminder")
+      .values({
+        id: fromModule, householdId: casaA, refModule: "vehicles", refType: "vehicle", refId: vehicleId, kind: "vehicles.itv",
+        titleKey: "vehicles.reminder.itv", titleParams: JSON.stringify({ name: "Coche" }), dedupeKey: "clave-interna-itv", dueAt: new Date("2030-05-01T08:00:00Z"),
+      })
+      .execute();
+    const cost = (sourceType: string, sourceId: string, description: string) => {
+      const id = createId();
+      return integrationDb()
+        .insertInto("core_cost")
+        .values({
+          id, householdId: casaA, sourceModule: "vehicles", sourceType, sourceId, subjectModule: "vehicles", subjectType: "vehicle", subjectId: vehicleId,
+          amountCents: 5_050, currency: "EUR", date: "2026-01-10", description, paidByMemberId: members["Ana"]!,
+        })
+        .execute()
+        .then(() => id);
+    };
+    const linked = await cost("vehicle", vehicleId, "Seguro del coche");
+    await cost("refuel", createId(), "Origen que no se exporta");
+    const link = await request("POST", H(casaA, "/costs/link"), ana, { costIds: [linked] });
+    expect(link.json, link.bytes.toString()).toMatchObject({ linked: [linked], failed: [] });
+
+    const { json, everything } = await exported(ana);
+    const core = json("core.json");
+    const reminder = (id: string) => core["reminders"]?.find((row) => row["id"] === id);
+    expect(reminder(first)).toMatchObject({ title: "Revisar la caldera", notes: "Llamar antes", status: "DONE", completedOn: "2026-01-30", dueDate: "2030-01-31", anchorDate: "2030-01-31", recurrence: { unit: "MONTH", every: 1, anchor: "DUE" } });
+    expect(reminder(next)).toMatchObject({ status: "PENDING", dueDate: "2030-02-28", anchorDate: "2030-01-31", seriesId: reminder(first)?.["seriesId"] });
+    expect(reminder(first)?.["seriesId"]).toEqual(expect.any(String));
+    expect(core["reminderAssignees"]).toEqual(expect.arrayContaining([first, next].map((reminderId) => ({ reminderId, memberId: members["Carlos"] }))));
+    expect(reminder(fromModule)).toMatchObject({ title: null, titleKey: "vehicles.reminder.itv", titleParams: { name: "Coche" }, refId: vehicleId });
+
+    const exportedCost = core["costs"]?.find((row) => row["id"] === linked);
+    expect(exportedCost).toMatchObject({ status: "LINKED", providerModule: "expenses", amountCents: 5_050, subjectId: vehicleId });
+    const expense = json("expenses.json")["expenses"]?.find((row) => row["id"] === exportedCost?.["providerRefId"]);
+    expect(expense).toMatchObject({ originModule: "vehicles", originType: "vehicle", originId: vehicleId, amountCents: 5_050, paidByMemberId: members["Ana"] });
+    for (const forbidden of ["Origen que no se exporta", "clave-interna-itv", "noticedUntil", "dedupeKey"]) expect(everything.includes(forbidden), forbidden).toBe(false);
+  });
+
+  it("RF-NUC-134, RF-NUC-15, RF-NUC-16 (secretos de la cuenta): no sale nada del segundo factor, de los códigos de recuperación ni del vínculo SSO", async () => {
+    const twoFactor = createId();
+    const oidc = createId();
+    await integrationDb().insertInto("core_two_factor").values({ id: twoFactor, userId: ana.id, secret: "secreto-totp-cifrado", backupCodes: JSON.stringify(["hmac-de-recuperacion"]), verified: true, lastUsedStep: 58_123_456 }).execute();
+    await integrationDb()
+      .insertInto("core_account")
+      .values({ id: oidc, userId: ana.id, accountId: "https://idp.test#sujeto-oidc", providerId: "oidc", accessToken: "acceso-oidc", refreshToken: "refresco-oidc", idToken: "identidad-oidc" })
+      .execute();
+    await integrationDb().updateTable("core_user").set({ twoFactorEnabled: true }).where("id", "=", ana.id).execute();
+    try {
+      // También en el hogar personal, donde solo está quien tiene la cuenta.
+      const personal = await integrationDb().selectFrom("core_household").select("id").where("type", "=", "PERSONAL").where("createdByUserId", "=", ana.id).executeTakeFirstOrThrow();
+      for (const household of [casaA, personal.id]) {
+        const { everything } = await exported(ana, household);
+        for (const forbidden of [
+          twoFactor, oidc, ana.id, "secreto-totp", "hmac-de-recuperacion", "58123456", "sujeto-oidc", "idp.test", "acceso-oidc", "refresco-oidc", "identidad-oidc",
+          "twoFactor", "two_factor", "backupCodes", "providerId", "accountId\":\"http",
+        ]) {
+          expect(everything.includes(forbidden), forbidden).toBe(false);
+        }
+      }
+    } finally {
+      await integrationDb().deleteFrom("core_two_factor").where("id", "=", twoFactor).execute();
+      await integrationDb().deleteFrom("core_account").where("id", "=", oidc).execute();
+      await integrationDb().updateTable("core_user").set({ twoFactorEnabled: false }).where("id", "=", ana.id).execute();
+    }
   });
 
   it("RF-NUC-134 (permisos y aislamiento): solo un OWNER la pide, la ve y la descarga; y solo quien la pidió; lo demás es 403 o 404", async () => {
