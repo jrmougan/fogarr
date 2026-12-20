@@ -745,6 +745,8 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
       await forEachRouteCase(async (procedure, body) => {
         // Las dos claves de Berta se comparan con la MISMA respuesta de su sesión: se pide una vez.
         const sessionReplies = new Map<string, Promise<Reply>>();
+        // Son más de 120 peticiones por clave (RF-NUC-148): el límite no es lo que se prueba aquí.
+        await integrationDb().deleteFrom("core_rate_limit").where("key", "like", "api-key:%").execute();
         for (const outsider of outsiders) {
           const label = `${procedure.name} (${procedure.method} ${procedure.path}) con la clave de ${outsider.name} y ${JSON.stringify(body)}`;
           const foreign = await call(procedure.method, urlFor(procedure, casaA), body, { bearer: outsider.bearer });

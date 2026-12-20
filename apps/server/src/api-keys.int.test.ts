@@ -440,6 +440,13 @@ describe.skipIf(!integrationDatabaseAvailable())("claves de API personales (Post
           forbidden(await call("DELETE", `${KEYS}/${own.id}`, undefined, { bearer, ...extra }), label);
         }
       }
+      // MCP es lo contrario: solo claves. Ni una sesión ni un dispositivo VÁLIDOS entran.
+      const list = { jsonrpc: "2.0", id: 1, method: "tools/list" };
+      const accept = { accept: "application/json, text/event-stream" };
+      unauthorized(await call("POST", "/api/mcp", list, { cookie: ana.cookie, headers: accept }), "RF-NUC-143 sesión");
+      unauthorized(await call("POST", "/api/mcp", list, { bearer: device.accessToken, cookie: ana.cookie, headers: accept }), "RF-NUC-143 dispositivo");
+      expect((await call("POST", "/api/mcp", list, { bearer: own.key, headers: accept })).status).toBe(200);
+
       expect(await keysOf(ana.id)).toHaveLength(before);
       expect((await keyRow(own.id)).revokedAt).toBeNull();
       expect((await me(own.key)).status).toBe(200);
@@ -719,6 +726,8 @@ describe.skipIf(!integrationDatabaseAvailable())("claves de API personales (Post
       // Las rutas no dependen unas de otras: varias a la vez (ver `forEachConcurrently`).
       await forEachConcurrently(householdRoutes, 6, async (route) => {
         const body = route.method === "GET" ? undefined : {};
+        // Son más de 120 peticiones con la misma clave (RF-NUC-148): el límite no es lo que se prueba aquí.
+        await db().deleteFrom("core_rate_limit").where("key", "like", "api-key:%").execute();
         const own = await call(route.method, urlFor(route, casaB), body, { bearer: scoped });
         const foreign = await call(route.method, urlFor(route, ajena), body, { bearer: scoped });
         const inexistent = await call(route.method, urlFor(route, missing), body, { bearer: scoped });

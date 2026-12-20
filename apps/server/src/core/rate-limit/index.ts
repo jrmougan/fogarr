@@ -1,6 +1,7 @@
 // API pública de `@/core/rate-limit`: límite de peticiones persistente (`core_rate_limit`).
 export {
   API_KEY_CREATE_RULE,
+  API_KEY_REQUEST_RULE,
   ATTACHMENT_GUEST_UPLOAD_RULE,
   ATTACHMENT_UPLOAD_RULE,
   BEARER_FAILURE_RULE,

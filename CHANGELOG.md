@@ -12,6 +12,13 @@ sección **Migración**.
 
 ### Añadido
 
+- Servidor MCP para asistentes de IA en `/api/mcp`: con una clave de API, un asistente puede
+  consultar tus hogares, apuntar y corregir gastos, leer tickets, ver saldos y presupuestos,
+  declarar y confirmar pagos, llevar las listas y crear y completar recordatorios, siempre con tus mismos permisos. Al crear la
+  clave en «Mi cuenta» → «Claves de API», la web te da la configuración lista para pegar en tu
+  cliente MCP. Las altas llevan una clave de reintento: repetir una petición no duplica nada.
+- Cada clave de API admite 120 peticiones por minuto, entre la API y MCP; si las supera, recibe
+  un 429 con la espera en `Retry-After`.
 - Base para que Mascotas, Vehículos y Mantenimiento apunten sus costes: cuando esos módulos
   lleguen, un coste podrá crear su gasto en Gastos, los dos mantendrán el mismo importe, fecha
   y pagador, y seguirá habiendo totales aunque Gastos esté desactivado. El detalle de un gasto

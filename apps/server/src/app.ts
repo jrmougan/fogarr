@@ -13,7 +13,7 @@ import { IDEMPOTENT_REPLAYED_HEADER, type ApiHandler, type HealthHandler, type H
 
 /** Manejador sobre `Request`/`Response` estándar (Better Auth, transporte web de MCP). */
 export interface FetchHandler {
-  handle(request: Request): Response | Promise<Response>;
+  handle(request: Request, context: { clientIp: string | null }): Response | Promise<Response>;
 }
 
 /**
@@ -52,8 +52,8 @@ export interface AppDeps {
    * Puerta de Better Auth (`createAuthHttpHandler` de `@/core/auth`): lista blanca de rutas y
    * límite de intentos. Sin ella (pruebas sin base de datos), `/api/auth/*` responde 404.
    */
-  auth?: { handle(request: Request, context: { clientIp: string | null }): Response | Promise<Response> } | undefined;
-  /** Servidor MCP. TODO(core/mcp): hasta que exista, `/api/mcp` responde 404. */
+  auth?: FetchHandler | undefined;
+  /** Servidor MCP (`createMcpHandler` de `@/core/mcp`). Sin él (pruebas sin base de datos), `/api/mcp` responde 404. */
   mcp?: FetchHandler | undefined;
 }
 
@@ -120,10 +120,12 @@ export function createApp({ env, auth, apiHandler, mcp, health, http }: AppDeps)
     await next();
   });
 
-  // 5. MCP: transporte web estándar del SDK.
+  // 5. MCP: transporte web estándar del SDK. Sin CSRF: ignora la cookie y solo admite claves
+  //    de API; comprueba él mismo el origen y la credencial ANTES de leer el cuerpo, que también
+  //    acota él (`bodyLimit` lo leería entero, sin saber de quién es, si no trae su tamaño).
   if (mcp) {
     app.all("/api/mcp", async (c) => {
-      const response = await mcp.handle(c.req.raw);
+      const response = await mcp.handle(c.req.raw, { clientIp: http.clientIp(c) });
       return c.newResponse(response.body, response);
     });
   }

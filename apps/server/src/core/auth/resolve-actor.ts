@@ -43,7 +43,7 @@ export function readCredential(request: Request): Credential {
 
 export class InvalidCredentialError extends Error {
   constructor(
-    /** `rate-limited`: demasiados `Bearer` fallidos desde esa IP (429 en vez de 401). */
+    /** `rate-limited`: demasiados `Bearer` fallidos desde esa IP, o demasiadas peticiones con esa clave de API (429). */
     readonly reason: "invalid" | "revoked" | "rate-limited" = "invalid",
     readonly retryAfterSeconds = 0,
   ) {
@@ -80,6 +80,8 @@ export interface ResolveActorDeps {
    * o de una cuenta desactivada son el mismo 401.
    */
   resolveApiKey(token: string, clientIp: string | null): Promise<{ ok: true; userId: string; apiKeyId: string; householdId: string | null } | { ok: false }>;
+  /** Anota una petición de una clave de API válida y dice si cabe en su límite por minuto (RF-NUC-148). */
+  countApiKeyRequest(apiKeyId: string): Promise<{ allowed: boolean; retryAfterSeconds: number }>;
   /**
    * Anota un `Authorization: Bearer` fallido de esa IP y dice si aún se le responde 401
    * (`allowed`) o ya 429. Los contadores viven en `core_rate_limit`.
@@ -116,6 +118,8 @@ export function createResolveActor(deps: ResolveActorDeps): ResolveActor {
       case "apiKey": {
         const key = await deps.resolveApiKey(credential.token, clientIp);
         if (!key.ok) return bearerFailure("invalid", clientIp);
+        const quota = await deps.countApiKeyRequest(key.apiKeyId);
+        if (!quota.allowed) throw new InvalidCredentialError("rate-limited", quota.retryAfterSeconds);
         return { kind: "api", userId: key.userId, deviceId: null, apiKey: { id: key.apiKeyId, householdId: key.householdId } };
       }
       case "device": {
