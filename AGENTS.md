@@ -598,11 +598,12 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   `<AttachmentGallery>`, las pantallas de los módulos que no son Listas ni Gastos (son «Abrir en la web»),
   el idioma elegido por el usuario, los enlaces a la tienda y a la guía de actualización, y
   las decisiones pendientes de confirmar de su propuesta.
-- Trazabilidad: `pnpm spec:check` da 141 de 439 (67 del núcleo, cuyos 59 requisitos MVP
+- Trazabilidad: `pnpm spec:check` da 144 de 439 (68 del núcleo, cuyos 59 requisitos MVP
   tienen ya alguna prueba; los 52 MVP de Gastos y los 18 MVP de Listas, migración desde
   killbill incluida, 2 v1 de Listas en la aplicación, RF-LIS-17 y 18, en parte, y 2 v1 de
   Gastos, en parte: RF-GAS-75 en la aplicación, sin «Editar» en «Pendientes», y RF-GAS-60,
-  solo los avisos de la lectura en segundo plano). El informe cuenta
+  solo los avisos de la lectura en segundo plano; más la exportación de un hogar, RF-NUC-134 y
+  la parte de exportar de RF-GAS-61 y RF-LIS-34, también v1). El informe cuenta
   «tiene al menos una prueba»: la mayoría de esos requisitos están cubiertos solo en parte
   y sus pruebas lo dicen entre paréntesis en el título (`RF-NUC-24 (sin moneda): …`).
   Política de IA para contribuciones y formularios de incidencias: no existen; se añadirán

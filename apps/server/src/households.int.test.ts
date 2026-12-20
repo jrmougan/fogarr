@@ -8,6 +8,7 @@ import type { RouteMeta } from "@fogarr/core/contract";
 import type { MemberRole } from "@fogarr/core/kernel";
 import { createId } from "@fogarr/core/lib/ids";
 import { loadEnv } from "@/core/config";
+import { runExports } from "@/core/export";
 import type { ServerModuleManifest } from "@/core/kernel";
 import { defineRegistry } from "@/core/kernel";
 import { forEachConcurrently } from "@/core/testing/concurrency";
@@ -234,6 +235,7 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
       .orderBy("id")
       .execute();
     const links = await integrationDb().selectFrom("core_attachment_link").select(["id", "attachmentId"]).where("householdId", "=", householdId).orderBy("id").execute();
+    const exports = await integrationDb().selectFrom("core_household_export").select(["id", "status", "attempts"]).where("householdId", "=", householdId).orderBy("id").execute();
     // Gastos: gasto, partes, etiquetas, categorías propias, perfiles, libro mayor y ajustes del módulo.
     const db = integrationDb();
     const expenses = {
@@ -266,7 +268,7 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
         .orderBy("id")
         .execute(),
     };
-    return JSON.stringify({ household: await householdRow(householdId), members, modules: await moduleRows(householdId), invites, attachments, links, expenses, lists });
+    return JSON.stringify({ household: await householdRow(householdId), members, modules: await moduleRows(householdId), invites, attachments, links, exports, expenses, lists });
   }
 
   // Ana: administradora de la instancia y OWNER de «Casa A». Berta: OWNER de «Casa B».
@@ -291,6 +293,8 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
   const expensesA = { expense: "", category: "", otherCategory: "", tag: "", settlement: "", scan: createId(), series: "" };
   /** Datos reales de Listas en Casa A: una lista con dos elementos (uno marcado). */
   const listsA = { list: "", item: "", other: "" };
+  /** Una exportación REAL y lista de Casa A, pedida por Ana (RF-NUC-134). */
+  let exportA = "";
 
   beforeAll(async () => {
     database = await useFreshDatabase("fogarr_households");
@@ -421,6 +425,12 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
         params: JSON.stringify({ name: { member: members.carlos } }),
       })
       .execute();
+
+    // Una exportación de Ana ya generada: la descarga se recorre con un ZIP de verdad.
+    const exported = await ana.send("POST", H(casaA, "/exports"), {});
+    expect(exported.status, exported.text).toBe(202);
+    exportA = String(exported.json?.["id"]);
+    await runExports({ now: new Date(), signal: new AbortController().signal });
   });
 
   afterAll(async () => {
@@ -449,6 +459,7 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
         .replace("{seriesId}", expensesA.series)
         .replace("{listId}", listsA.list)
         .replace("{itemId}", listsA.item)
+        .replace("{exportId}", exportA)
         .replace(/\{[A-Za-z]+\}/g, "x") + (queries[procedure.name]?.() ?? "");
 
     /** Parámetros de consulta VÁLIDOS de las lecturas que los exigen (apuntan a datos reales de Casa A). */
@@ -469,6 +480,7 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
       // La subida de verdad es `multipart`: la prueba de abajo la repite con un fichero real.
       "core.attachments.upload": { title: "Intruso" },
       "core.attachments.remove": {},
+      "core.exports.create": {},
       "core.notifications.markRead": { ids: [notificationA] },
       // Perezoso: los identificadores de los miembros no existen hasta `beforeAll`.
       get "core.entities.resolve"() {
