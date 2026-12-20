@@ -44,5 +44,5 @@ export const vehiclesDescriptor: ModuleDescriptor = {
     { name: "vehicles.vehicle.updated", schema: z.object({ vehicleId: z.string() }), audit: true },
   ],
   dashboard: [{ id: "vehicles.upcoming", order: 40, size: "wide", permission: "vehicles.vehicle.read" }],
-  offline: { level: "cache" },
+  offline: { level: "queue" },
 };

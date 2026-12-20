@@ -11,13 +11,15 @@ export const petsDescriptor: ModuleDescriptor = {
   icon: "PawPrint",
   version: 1,
   defaultEnabled: { HOME: true },
-  allowedHouseholdTypes: ["HOME"],
+  // En un hogar personal o en un grupo se puede activar, pero nace desactivado (RF-NUC-60).
+  allowedHouseholdTypes: ["HOME", "PERSONAL", "GROUP"],
   routes: { basePath: "/pets", apiBasePath: "/pets" },
-  // TODO(pets): entradas secundarias (cuidados, suministros, contactos, seguros, ajustes)
+  // TODO(pets): entradas secundarias (cuidados, suministros, seguros, ajustes)
   // de docs/spec/04-mascotas.md, apartado 6, y permisos restantes del apartado 7.
   navigation: [
     { id: "pets.home", labelKey: "pets.nav.home", icon: "PawPrint", href: "/pets", placement: "primary", order: 30, permission: "pets.pet.read" },
   ],
+  // Contactos y documentos son del núcleo (`core.contact.*`, `core.document.*`).
   permissions: [
     { key: "pets.pet.read", labelKey: "pets.perm.petRead", minRole: "LIMITED" },
     { key: "pets.pet.create", labelKey: "pets.perm.petCreate", minRole: "MEMBER" },
@@ -32,10 +34,6 @@ export const petsDescriptor: ModuleDescriptor = {
     { key: "pets.care.read", labelKey: "pets.perm.careRead", minRole: "LIMITED" },
     { key: "pets.care.log", labelKey: "pets.perm.careLog", minRole: "LIMITED" },
     { key: "pets.care.manage", labelKey: "pets.perm.careManage", minRole: "MEMBER" },
-    { key: "pets.contact.read", labelKey: "pets.perm.contactRead", minRole: "LIMITED" },
-    { key: "pets.contact.manage", labelKey: "pets.perm.contactManage", minRole: "MEMBER" },
-    { key: "pets.document.read", labelKey: "pets.perm.documentRead", minRole: "LIMITED" },
-    { key: "pets.document.manage", labelKey: "pets.perm.documentManage", minRole: "MEMBER" },
     { key: "pets.insurance.read", labelKey: "pets.perm.insuranceRead", minRole: "MEMBER" },
     { key: "pets.insurance.manage", labelKey: "pets.perm.insuranceManage", minRole: "MEMBER" },
     { key: "pets.supply.read", labelKey: "pets.perm.supplyRead", minRole: "LIMITED" },
@@ -57,5 +55,5 @@ export const petsDescriptor: ModuleDescriptor = {
     { id: "pets.today", order: 30, size: "wide", permission: "pets.care.read" },
     { id: "pets.upcoming", order: 31, size: "small", permission: "pets.pet.read" },
   ],
-  offline: { level: "cache" },
+  offline: { level: "queue" },
 };
