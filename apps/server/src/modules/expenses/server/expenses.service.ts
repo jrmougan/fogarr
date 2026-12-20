@@ -651,8 +651,9 @@ export async function updateExpense(ctx: HouseholdContext, input: ExpenseUpdateI
       if (scanId) await attachScan(ctx, tx, scanId, row.id);
       await publishExpenseLedger(tx, { id: row.id, amountCents, date, paidByMemberId, splits: parts ?? stored }, ctx.now);
       await emit(ctx, "expenses.expense.updated", { expenseId: row.id }, { tx, ref: expenseRef(row.id), summaryParams: { description }, changes });
-      if (originOf(row) && (amountCents !== row.amountCents || date !== row.date || paidByMemberId !== row.paidByMemberId)) {
-        await syncFromProvider(inTx, row.id, { amountCents, date, paidByMemberId });
+      const origin = originOf(row);
+      if (origin && (amountCents !== row.amountCents || date !== row.date || paidByMemberId !== row.paidByMemberId)) {
+        await syncFromProvider(inTx, row.id, origin, { amountCents, date, paidByMemberId });
       }
     }
     // La serie cambia aparte del gasto: terminarla no toca sus ocurrencias (ni esta).
@@ -747,7 +748,7 @@ export async function removeExpense(ctx: HouseholdContext, input: { expenseId: s
       { expenseId: row.id, amountCents: row.amountCents, ...(origin ? { origin } : {}) },
       { tx, ref: expenseRef(row.id), summaryParams: { description: row.description }, ...(balanceChange ? { changes: { balanceByMember: balanceChange } } : {}) },
     );
-    if (origin) await syncFromProvider(inTx, row.id, { deleted: true });
+    if (origin) await syncFromProvider(inTx, row.id, origin, { deleted: true });
     return { id: row.id };
   });
 }

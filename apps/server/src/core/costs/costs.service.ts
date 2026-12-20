@@ -1,6 +1,6 @@
 import type { Selectable } from "kysely";
 import { COST_DESCRIPTION_MAX, COST_LINK_MAX, type Cost, type CostLinkInput, type CostLinkOutput, type CostListInput, type CostSummary, type CostWarningReason, type Page } from "@fogarr/core/contract";
-import { entityRefKey, ForbiddenError, isDomainError, isModuleId, NotFoundError, PolicyError, ValidationError, type EntityRef } from "@fogarr/core/kernel";
+import { COST_EXPENSE_FIXED, COST_PROVIDER, entityRefKey, ForbiddenError, isDomainError, isModuleId, NotFoundError, PolicyError, ValidationError, type EntityRef } from "@fogarr/core/kernel";
 import { isPlainDate } from "@fogarr/core/lib/dates";
 import { createId } from "@fogarr/core/lib/ids";
 import { listFor } from "@/core/attachments";
@@ -202,7 +202,7 @@ async function activeProvider(db: TenantDb): Promise<ActiveProvider | null> {
 }
 
 interface Rejection {
-  reason: "POLICY" | "FORBIDDEN";
+  reason: "POLICY" | "FORBIDDEN" | "INVALID";
   error: PolicyError | ForbiddenError;
 }
 
@@ -211,7 +211,7 @@ async function attempt<T>(tx: TenantDb, run: () => Promise<T>): Promise<{ value:
   try {
     return { value: await tx.savepoint(run) };
   } catch (error) {
-    if (error instanceof PolicyError) return { rejection: { reason: "POLICY", error } };
+    if (error instanceof PolicyError) return { rejection: { reason: error.code === COST_EXPENSE_FIXED ? "INVALID" : "POLICY", error } };
     if (error instanceof ForbiddenError) return { rejection: { reason: "FORBIDDEN", error } };
     throw error;
   }
@@ -220,8 +220,8 @@ async function attempt<T>(tx: TenantDb, run: () => Promise<T>): Promise<{ value:
 /**
  * Crea el gasto de un coste sin enlazar y lo enlaza. Sin pagador, paga el miembro actual. Si ya
  * había un gasto con ese origen (RF-NUC-127), se reutiliza con el importe, la fecha y el pagador
- * del coste, sin pisar su descripción. El aviso de vuelta de Gastos (`syncFromProvider`) no hace
- * nada: el coste aún no figura como enlazado.
+ * del coste, sin pisar su descripción. El coste se enlaza ANTES de ese cambio, para que el aviso
+ * de vuelta de Gastos (`syncFromProvider`) lo encuentre ya con los mismos valores y no haga nada.
  */
 async function linkRow(ctx: HouseholdContext, active: ActiveProvider, row: CostRow, attachmentIds: string[]): Promise<{ row: CostRow } | { rejection: Rejection }> {
   const paidByMemberId = row.paidByMemberId ?? ctx.member.id;
@@ -229,11 +229,11 @@ async function linkRow(ctx: HouseholdContext, active: ActiveProvider, row: CostR
   const record: CostRecord = { id, source: sourceOf(row), subject: subjectOf(row), amountCents, currency, date, description, categoryHint, paidByMemberId };
   const outcome = await attempt(ctx.db, async () => {
     const created = await active.provider.create(ctx, record, attachmentIds);
+    const linked = await write(ctx, row, { status: "LINKED", providerModule: active.moduleId, providerRefId: created.providerRefId, paidByMemberId });
     if (created.existed) await active.provider.update(ctx, created.providerRefId, { amountCents, date, paidByMemberId });
-    return created.providerRefId;
+    return linked;
   });
-  if ("rejection" in outcome) return outcome;
-  return { row: await write(ctx, row, { status: "LINKED", providerModule: active.moduleId, providerRefId: outcome.value, paidByMemberId }) };
+  return "rejection" in outcome ? outcome : { row: outcome.value };
 }
 
 async function sourceAttachmentIds(ctx: HouseholdContext, source: EntityRef): Promise<string[]> {
@@ -435,27 +435,26 @@ export async function removeCost(ctx: HouseholdContext, source: EntityRef, optio
 /**
  * Sincronización inversa (RF-NUC-128): Gastos avisa de que un gasto ha cambiado o se ha borrado.
  * Se llama DENTRO de su transacción (`ctx.db`) y con `lockCostSource` del origen tomado antes de
- * bloquear el gasto. La descripción del gasto no se copia al coste. Si no hay coste enlazado, o
- * nada cambia de valor (el eco de una escritura del propio módulo), no hace nada.
+ * bloquear el gasto. La descripción del gasto no se copia al coste. Si no hay coste, o nada
+ * cambia de valor (el eco de una escritura del propio módulo), no hace nada.
+ *
+ * Un coste que se desenlazó porque su gasto no admitió un cambio conserva ese gasto (mismo
+ * origen). Si alguien corrige después el gasto, manda la corrección: el coste toma sus valores y
+ * vuelve a estar enlazado. Si no, «Pasar a Gastos» pisaría más tarde lo corregido.
  */
-export async function syncFromProvider(ctx: HouseholdContext, providerRefId: string, change: ProviderChange): Promise<void> {
+export async function syncFromProvider(ctx: HouseholdContext, providerRefId: string, source: EntityRef, change: ProviderChange): Promise<void> {
   const { provider } = costsConfig();
   if (!provider) return;
   await ctx.db.transaction(async (tx) => {
     const txCtx = { ...ctx, db: tx };
-    const row = await tx
-      .selectFrom("core_cost")
-      .selectAll()
-      .where("providerModule", "=", provider.moduleId)
-      .where("providerRefId", "=", providerRefId)
-      .where("status", "=", "LINKED")
-      .executeTakeFirst();
-    if (!row) return;
+    const row = await findBySource(tx, source);
+    if (!row || row.status === "DETACHED") return;
+    if (row.status === "LINKED" && (row.providerModule !== provider.moduleId || row.providerRefId !== providerRefId)) return;
     if ("deleted" in change) {
       await emitCost(txCtx, "core.cost.detached", await write(txCtx, row, { ...UNLINK, status: "DETACHED" }), "PROVIDER");
       return;
     }
-    const changes: Partial<CostFields> = {};
+    const changes: Parameters<typeof write>[2] = row.status === "LINKED" ? {} : { status: "LINKED", providerModule: provider.moduleId, providerRefId };
     if (change.amountCents !== undefined && change.amountCents !== row.amountCents) changes.amountCents = change.amountCents;
     if (change.date !== undefined && change.date !== row.date) changes.date = change.date;
     if (change.paidByMemberId !== undefined && change.paidByMemberId !== row.paidByMemberId) changes.paidByMemberId = change.paidByMemberId;
@@ -543,6 +542,8 @@ async function linkOne(ctx: HouseholdContext, candidate: CostRow): Promise<LinkO
 }
 
 const providerInactive = () => new PolicyError("COST_PROVIDER_INACTIVE", "Gastos no está activo en este hogar");
+/** Gastos rechazará TODOS: lo impide el hogar o el permiso general, no un gasto concreto. */
+const rejectsEverything = (ctx: HouseholdContext) => ctx.household.status !== "ACTIVE" || !ctx.can(COST_PROVIDER.createPermission);
 const isRejected = (reason: string) => reason === "POLICY" || reason === "FORBIDDEN";
 
 /** Intentos por petición en bloque: acota el trabajo cuando muchos costes fallan siempre. */
@@ -586,7 +587,7 @@ export async function linkCosts(ctx: HouseholdContext, input: CostLinkInput): Pr
     const pending = () => bySubject(ctx.db, subject).where("status", "<>", "LINKED").where("amountCents", ">", 0);
     let after: CostRow | undefined;
     let attempts = 0;
-    while (linked.length < COST_LINK_MAX && attempts < LINK_ATTEMPTS_MAX && !allRejected()) {
+    while (linked.length < COST_LINK_MAX && attempts < LINK_ATTEMPTS_MAX && !(allRejected() && rejectsEverything(ctx))) {
       const last = after;
       let query = pending().selectAll().orderBy("date", "asc").orderBy("id", "asc").limit(COST_LINK_MAX);
       if (last) query = query.where((eb) => eb.or([eb("date", ">", last.date), eb.and([eb("date", "=", last.date), eb("id", ">", last.id)])]));

@@ -822,7 +822,8 @@ export const COST_STATUSES = ["UNLINKED", "LINKED", "DETACHED"] as const;
  * Por qué un coste no ha quedado enlazado a un gasto:
  * `POLICY`: el hogar no admite gastos en su estado; `FORBIDDEN`: el miembro no puede;
  * `INACTIVE`: el coste tenía gasto pero Gastos está desactivado y no se ha podido actualizar;
- * `INVALID`: el gasto no es válido (importe 0, pagador que ya salió, fecha futura). Solo en `costs.link`.
+ * `INVALID`: el gasto no es válido con esos datos (importe 0, un reparto que no se puede recalcular
+ * y, en `costs.link`, también un pagador que ya salió o una fecha futura).
  */
 export const COST_NOT_LINKED_REASONS = ["POLICY", "FORBIDDEN", "INACTIVE", "INVALID"] as const;
 export const COST_LINK_MAX = 100;

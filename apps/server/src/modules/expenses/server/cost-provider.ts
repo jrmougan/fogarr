@@ -1,11 +1,11 @@
-import type { EntityRef } from "@fogarr/core/kernel";
+import { COST_EXPENSE_FIXED, PolicyError, type EntityRef } from "@fogarr/core/kernel";
 import type { TenantDb } from "@/core/db";
 import { getAttachment } from "@/core/attachments";
 import type { Translate } from "@/core/i18n";
 import type { CostProvider, HouseholdContext } from "@/core/kernel";
 import { requirePermission } from "@/core/permissions";
 import { loadEffectiveCategories } from "./categories.service";
-import { requireActiveHousehold } from "./errors";
+import { ExpenseInputError, requireActiveHousehold } from "./errors";
 import { findExpense, findExpenseIdByOrigin, findExpensesWithSplits, type ExpenseRow } from "./expenses.repo";
 import { canEditExpense, canRemoveExpense, createExpense, removeExpense, splitSummary, updateExpense } from "./expenses.service";
 import { lockExpenseAndOrigin } from "./locks";
@@ -55,6 +55,15 @@ async function lastSettledAt(db: TenantDb): Promise<Date | null> {
 /** «Liquidado» (apartado 8.1): hay en el hogar un pago confirmado después de crearse el gasto. */
 const isSettled = (row: Pick<ExpenseRow, "createdAt">, settledAt: Date | null): boolean => settledAt !== null && settledAt.getTime() > row.createdAt.getTime();
 
+async function splitAsRejection<T>(run: () => Promise<T>): Promise<T> {
+  try {
+    return await run();
+  } catch (error) {
+    if (error instanceof ExpenseInputError && error.code.startsWith("SPLIT_")) throw new PolicyError(COST_EXPENSE_FIXED, "El reparto del gasto no se puede recalcular");
+    throw error;
+  }
+}
+
 export const costProvider: CostProvider = {
   async create(ctx, cost, attachmentIds) {
     // Antes de mirar si ya existe: el rechazo es el mismo haya gasto o no.
@@ -86,8 +95,10 @@ export const costProvider: CostProvider = {
   async update(ctx, providerRefId, changes) {
     const { amountCents, date, description, paidByMemberId } = changes;
     if ([amountCents, date, description, paidByMemberId].every((value) => value === undefined)) return;
-    // Sin `split`: el reparto se recalcula con la estrategia guardada (RF-GAS-17).
-    await updateExpense(
+    // Sin `split`: el reparto se recalcula con la estrategia guardada (RF-GAS-17). Si no se puede
+    // (el único beneficiario salió, o una línea del ticket quedaría negativa), se rechaza: quien
+    // edita el repostaje no puede arreglar ese reparto, y su cambio no debe perderse.
+    await splitAsRejection(() => updateExpense(
       ctx,
       {
         expenseId: providerRefId,
@@ -97,7 +108,7 @@ export const costProvider: CostProvider = {
         ...(paidByMemberId === undefined ? {} : { paidByMemberId }),
       },
       untranslated,
-    );
+    ));
   },
 
   async remove(ctx, providerRefId, options = {}) {

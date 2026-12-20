@@ -59,6 +59,10 @@ describe("reglas del campo de coste", () => {
     const future = { ...typed, date: "2026-12-22" };
     expect(checkCostField({ ...typed, date: "2026-12-21" }, { today: TODAY, offersExpense: true }).problems).toEqual({});
     expect(checkCostField(future, { today: TODAY, offersExpense: true }).problems).toEqual({ date: "FUTURE_DATE" });
+    // Un coste sin gasto que ya tenía esa fecha: al pedir el gasto también se corta.
+    const unlinked = { status: "UNLINKED", amountCents: 1000, date: "2026-12-22", paidByMemberId: null } as const;
+    expect(checkCostField(future, { today: TODAY, offersExpense: true, cost: unlinked }).problems).toEqual({ date: "FUTURE_DATE" });
+    expect(checkCostField({ ...future, addToExpenses: false }, { today: TODAY, offersExpense: true, cost: unlinked }).problems).toEqual({});
     expect(checkCostField(future, { today: TODAY, offersExpense: false }).problems).toEqual({});
     expect(checkCostField(typed, { today: TODAY, offersExpense: true, formerMemberIds: ["m1"] }).problems).toEqual({ payer: "FORMER_PAYER" });
     expect(checkCostField(typed, { today: TODAY, offersExpense: false, formerMemberIds: ["m1"] }).problems).toEqual({});

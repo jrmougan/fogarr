@@ -58,7 +58,7 @@ describe("registro de módulos del servidor", () => {
     expect(providers.map((manifest) => manifest.descriptor.id)).toEqual([COST_PROVIDER.moduleId]);
     expect(providers[0]?.descriptor.permissions.map((permission) => permission.key)).toContain(COST_PROVIDER.createPermission);
     const provider = await providers[0]?.providers?.costs?.();
-    for (const method of ["create", "update", "remove", "describe"] as const) expect(typeof provider?.[method], method).toBe("function");
+    for (const method of ["create", "update", "remove", "release", "describe"] as const) expect(typeof provider?.[method], method).toBe("function");
   });
 });
 

@@ -105,8 +105,8 @@ export function checkCostField(
   if (amountCents === null) problems.amount = "INVALID_AMOUNT";
   if (!isPlainDate(values.date)) problems.date = "INVALID_DATE";
   else if (
-    (linked || createExpense) &&
-    values.date !== context.cost?.date &&
+    // Al crear el gasto, el servidor valida siempre la fecha; en uno que ya existe, solo si cambia.
+    (createExpense || (linked && values.date !== context.cost?.date)) &&
     comparePlainDate(values.date, addToPlainDate(context.today, { days: COST_EXPENSE_MAX_FUTURE_DAYS })) > 0
   ) {
     problems.date = "FUTURE_DATE";

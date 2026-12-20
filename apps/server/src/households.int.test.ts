@@ -266,7 +266,8 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
         .orderBy("id")
         .execute(),
     };
-    return JSON.stringify({ household: await householdRow(householdId), members, modules: await moduleRows(householdId), invites, attachments, links, expenses, lists });
+    const costs = await db.selectFrom("core_cost").select(["id", "amountCents", "date", "status", "providerRefId", "updatedAt"]).where("householdId", "=", householdId).orderBy("id").execute();
+    return JSON.stringify({ household: await householdRow(householdId), members, modules: await moduleRows(householdId), invites, attachments, links, expenses, lists, costs });
   }
 
   // Ana: administradora de la instancia y OWNER de «Casa A». Berta: OWNER de «Casa B».
@@ -291,6 +292,8 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
   const expensesA = { expense: "", category: "", otherCategory: "", tag: "", settlement: "", scan: createId(), series: "" };
   /** Datos reales de Listas en Casa A: una lista con dos elementos (uno marcado). */
   const listsA = { list: "", item: "", other: "" };
+  /** Un vehículo de Casa A con un coste sin enlazar (ningún módulo los registra aún por la API). */
+  const costsA = { vehicle: createId(), cost: createId() };
 
   beforeAll(async () => {
     database = await useFreshDatabase("fogarr_households");
@@ -330,6 +333,24 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
     await integrationDb()
       .insertInto("core_attachment_link")
       .values({ id: createId(), householdId: casaA, attachmentId: attachmentA, refModule: "core", refType: "member", refId: members.ana, role: "photo" })
+      .execute();
+    await integrationDb().insertInto("vehicles_vehicle").values({ id: costsA.vehicle, householdId: casaA, type: "CAR", name: "Coche de Casa A" }).execute();
+    await integrationDb()
+      .insertInto("core_cost")
+      .values({
+        id: costsA.cost,
+        householdId: casaA,
+        sourceModule: "vehicles",
+        sourceType: "refuel",
+        sourceId: createId(),
+        subjectModule: "vehicles",
+        subjectType: "vehicle",
+        subjectId: costsA.vehicle,
+        amountCents: 5000,
+        currency: "EUR",
+        date: "2026-01-10",
+        description: "Repostaje de Casa A",
+      })
       .execute();
     // Datos reales de Gastos en Casa A, creados por la API.
     const tag = await ana.send("POST", H(casaA, "/expenses/tags"), { name: "Vacaciones" });
@@ -454,6 +475,7 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
     /** Parámetros de consulta VÁLIDOS de las lecturas que los exigen (apuntan a datos reales de Casa A). */
     const queries: Record<string, () => string> = {
       "core.attachments.list": () => `?refModule=core&refType=member&refId=${members.ana}`,
+      "core.costs.list": () => `?subjectModule=vehicles&subjectType=vehicle&subjectId=${costsA.vehicle}`,
     };
 
     /** Cuerpos VÁLIDOS de las escrituras del núcleo: que la validación no tape la comprobación. */
@@ -470,6 +492,8 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
       "core.attachments.upload": { title: "Intruso" },
       "core.attachments.remove": {},
       "core.notifications.markRead": { ids: [notificationA] },
+      // «Pasar a Gastos» un coste REAL de Casa A.
+      "core.costs.link": { costIds: [costsA.cost] },
       // Perezoso: los identificadores de los miembros no existen hasta `beforeAll`.
       get "core.entities.resolve"() {
         return { refs: [{ moduleId: "core", entityType: "member", entityId: members.carlos }] };

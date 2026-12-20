@@ -645,6 +645,38 @@ describe.skipIf(!integrationDatabaseAvailable())("gastos: proveedor de costes (P
       await assertCoherent(home);
     });
 
+    it("RF-NUC-128, RF-NUC-129: si el coste se desenlazó y después alguien corrige o borra su gasto en Gastos, manda Gastos: el coste toma su importe y vuelve a enlazarse, o queda DETACHED", async () => {
+      const home = await newHome("Corregido después");
+      const [edited, deleted] = [newSource(home), newSource(home)];
+      for (const source of [edited, deleted]) await record(home, source);
+      const [editedId, deletedId] = [(await expenseOf(home, edited)).id, (await expenseOf(home, deleted)).id];
+      await setStatus(home, "SETTLING");
+      for (const source of [edited, deleted]) expect(await change(home, source, { amountCents: 8800 })).toMatchObject({ status: "UNLINKED" });
+      await setStatus(home, "ACTIVE");
+
+      expect((await patchExpense(home, editedId, { amountCents: 9000 })).status).toBe(200);
+      expect(await costRow(home, edited)).toMatchObject({ status: "LINKED", providerRefId: editedId, amountCents: 9000 });
+      expect((await ana.send("DELETE", home.E(`/expenses/${deletedId}`))).status).toBe(200);
+      expect(await costRow(home, deleted)).toMatchObject({ status: "DETACHED", amountCents: 8800 });
+      // «Pasar a Gastos» no pisa la corrección.
+      await linkCosts(await ctxOf(home), { subject: home.vehicle });
+      expect(await expenseOf(home, edited)).toMatchObject({ id: editedId, amountCents: 9000 });
+      await assertCoherent(home);
+    });
+
+    it("RF-NUC-129, RF-GAS-17: si el reparto del gasto no se puede recalcular (su único beneficiario salió), el coste guarda su importe y se desenlaza con aviso", async () => {
+      const home = await newHome("Beneficiario fuera");
+      const source = newSource(home);
+      await record(home, source);
+      const id = (await expenseOf(home, source)).id;
+      const reply = await patchExpense(home, id, { split: { strategy: "EXCLUSIVE", participants: [{ memberId: home.m.carlos }] } });
+      expect(reply.status, reply.text).toBe(200);
+      await integrationDb().updateTable("core_member").set({ status: "LEFT" }).where("id", "=", home.m.carlos).execute();
+      expect(await change(home, source, { amountCents: 7000 })).toMatchObject({ status: "UNLINKED", amountCents: 7000, warning: { reason: "INVALID" } });
+      expect(await expenseOf(home, source)).toMatchObject({ id, amountCents: 6000 });
+      await assertCoherent(home);
+    });
+
     it("RF-GAS-57 CA3, RF-NUC-126: con Gastos desactivado los costes se guardan y se totalizan; reactivarlo no crea gastos y los enlazados se reencuentran", async () => {
       const home = await newHome("Sin Gastos");
       const [before, during] = [newSource(home), newSource(home)];

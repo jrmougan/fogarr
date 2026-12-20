@@ -43,7 +43,8 @@ común antes de empezar el primero de esos módulos.
    rehacen uno que alguien borró.
 5. **Cambio que el gasto no admite** (hogar saldando, sin permiso, Gastos desactivado): el coste
    guarda el valor nuevo y pasa a `UNLINKED` con aviso; el gasto no se toca. «Pasar a Gastos» lo
-   vuelve a enlazar, con el importe del coste, sin crear otro.
+   vuelve a enlazar, con el importe del coste, sin crear otro; si antes alguien corrige el gasto,
+   manda la corrección y se enlazan de nuevo. Igual si su reparto no se puede recalcular.
 6. **Solo viajan los campos que cambian**: una descripción retocada en Gastos no se pisa.
 7. **Al borrar el origen**, un gasto liquidado, o que el miembro u hogar no permiten borrar, se
    conserva sin procedencia. Igual si el coste estaba desenlazado o Gastos, desactivado.
@@ -55,7 +56,7 @@ común antes de empezar el primero de esos módulos.
 - [x] `@/core/costs` y sus rutas.
 - [x] Proveedor en Gastos, procedencia y sincronización.
 - [x] *Hooks* y web.
-- [ ] Pruebas de integración, concurrencia y e2e.
+- [x] Pruebas de integración, concurrencia y e2e.
 
 ## Verificación
 

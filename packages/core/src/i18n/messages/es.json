@@ -564,7 +564,7 @@
         "POLICY": "El hogar no admite gastos en su estado actual",
         "FORBIDDEN": "No tienes permiso para crear o cambiar ese gasto",
         "INACTIVE": "Gastos está desactivado en este hogar",
-        "INVALID": "Revisa el importe, la fecha y quién pagó",
+        "INVALID": "Revisa el importe, la fecha, quién pagó y el reparto del gasto",
         "unknown": "Inténtalo de nuevo más tarde"
       },
       "problem": {

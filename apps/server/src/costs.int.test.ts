@@ -47,6 +47,8 @@ function failIfAsked(source: string): void {
   if (error) throw error;
 }
 
+const sourceRef = (entityId: string): EntityRef => ({ moduleId: "vehicles", entityType: "refuel", entityId });
+
 const provider: CostProvider = {
   async create(ctx, cost, attachmentIds) {
     fake.calls.push({ name: "create", args: { cost, attachmentIds } });
@@ -63,14 +65,15 @@ const provider: CostProvider = {
     fake.calls.push({ name: "update", args: changes });
     const next = { ...(await readExpense(ctx, id)), ...changes };
     await ctx.db.updateTable("lists_list").set({ description: JSON.stringify(next) }).where("id", "=", id).execute();
-    await syncFromProvider(ctx, id, changes);
+    await syncFromProvider(ctx, id, sourceRef(next.source), changes);
     failIfAsked(next.source);
   },
   async remove(ctx, id, options) {
     fake.calls.push({ name: "remove", args: options });
     if (options?.keep || fake.settled) return { deleted: false };
+    const { source } = await readExpense(ctx, id);
     await ctx.db.deleteFrom("lists_list").where("id", "=", id).execute();
-    await syncFromProvider(ctx, id, { deleted: true });
+    await syncFromProvider(ctx, id, sourceRef(source), { deleted: true });
     return { deleted: true };
   },
   async release(ctx, source) {
@@ -176,12 +179,12 @@ describe.skipIf(!integrationDatabaseAvailable())("costes de los módulos (Postgr
     return rows.map((row) => `${row.event.replace("core.cost.", "")}:${(row.payload as { origin: string }).origin}`).sort();
   }
   /** Como Gastos: transacción, clave del origen, cambio del gasto y aviso al núcleo. */
-  async function fromExpenses(home: Home, source: EntityRef, change: Parameters<typeof syncFromProvider>[2]): Promise<void> {
+  async function fromExpenses(home: Home, source: EntityRef, change: Parameters<typeof syncFromProvider>[3]): Promise<void> {
     const ctx = await home.ctx();
     const { providerRefId } = await rowOf(source);
     await ctx.db.transaction(async (tx) => {
       await lockCostSource(tx, source);
-      await syncFromProvider({ ...ctx, db: tx }, providerRefId ?? "", change);
+      await syncFromProvider({ ...ctx, db: tx }, providerRefId ?? "", source, change);
     });
   }
 
@@ -471,7 +474,7 @@ describe.skipIf(!integrationDatabaseAvailable())("costes de los módulos (Postgr
     await expect(updateCost(foreign, data.source, { amountCents: 1 }, t)).rejects.toBeInstanceOf(NotFoundError);
     expect(await removeCost(foreign, data.source)).toEqual({ expense: "none" });
     await expect(listCosts(foreign, { subjectModule: "vehicles", subjectType: "vehicle", subjectId: home.vehicle.entityId }, t)).rejects.toBeInstanceOf(NotFoundError);
-    await foreign.db.transaction((tx) => syncFromProvider({ ...foreign, db: tx }, (cost.link?.href ?? "").split("/").at(-1) ?? "", { deleted: true }));
+    await foreign.db.transaction((tx) => syncFromProvider({ ...foreign, db: tx }, (cost.link?.href ?? "").split("/").at(-1) ?? "", data.source, { deleted: true }));
 
     // Un id ajeno o inexistente: 404 de toda la petición, sin enlazar el propio.
     const own = await recordCost(foreign, input(other, { createExpense: false }), t);
@@ -605,10 +608,16 @@ describe.skipIf(!integrationDatabaseAvailable())("costes de los módulos (Postgr
     const second = await linkCosts(ctx, { subject: home.vehicle });
     expect([second.linked.length, second.failed.length, second.remaining]).toEqual([5, 110, 0]);
 
-    // Si Gastos los rechaza todos, se para en los 100 primeros y responde el rechazo.
+    // Un permiso que falta solo para ESOS gastos (son de otra persona) no detiene a los de detrás.
+    const reachable = await recordCost(ctx, { ...input(home, { createExpense: false }), date: "2026-01-03" }, t);
+    fake.fail = (source) => (failing.has(source) ? new ForbiddenError("no") : null);
+    expect((await linkCosts(ctx, { subject: home.vehicle })).linked).toEqual([reachable.id]);
+
+    // Si los rechaza todos por el estado del hogar, se para en los 100 primeros y responde el rechazo.
     fake.calls = [];
-    fake.fail = () => new ForbiddenError("no");
-    await expect(linkCosts(ctx, { subject: home.vehicle })).rejects.toBeInstanceOf(ForbiddenError);
+    fake.fail = () => new PolicyError("HOUSEHOLD_NOT_WRITABLE", "saldando");
+    await setStatus(home, "SETTLING");
+    await expect(linkCosts(await home.ctx(), { subject: home.vehicle })).rejects.toBeInstanceOf(PolicyError);
     expect(callsOf("create")).toHaveLength(100);
   }, 30_000);
 
