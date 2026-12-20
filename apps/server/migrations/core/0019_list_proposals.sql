@@ -15,7 +15,7 @@ CREATE TABLE "core_list_proposal" (
     "text" TEXT NOT NULL,
     "quantity" TEXT,
     "note" TEXT,
-    -- La fija el módulo: con la misma clave pendiente no se crea otra.
+    -- La fija el módulo de origen: con la misma clave pendiente de ese módulo no se crea otra.
     "dedupeKey" TEXT NOT NULL,
     "status" "core_list_proposal_status" NOT NULL DEFAULT 'PENDING',
     "itemModule" TEXT,
@@ -39,8 +39,9 @@ CREATE TABLE "core_list_proposal" (
         OR ("status" <> 'ACCEPTED' AND "itemModule" IS NULL AND "itemType" IS NULL AND "itemId" IS NULL)
     )
 );
--- RF-NUC-170 (d): una sola pendiente por clave, también si dos la proponen a la vez.
-CREATE UNIQUE INDEX "core_list_proposal_householdId_dedupeKey_pending_key" ON "core_list_proposal" ("householdId", "dedupeKey") WHERE "status" = 'PENDING';
+-- RF-NUC-170 (d): una sola pendiente por clave, también si dos la proponen a la vez. La clave es
+-- de cada módulo de origen: la misma de otro módulo es otra propuesta.
+CREATE UNIQUE INDEX "core_list_proposal_householdId_sourceModule_dedupeKey_pending_key" ON "core_list_proposal" ("householdId", "sourceModule", "dedupeKey") WHERE "status" = 'PENDING';
 CREATE INDEX "core_list_proposal_householdId_status_createdAt_idx" ON "core_list_proposal" ("householdId", "status", "createdAt" DESC, "id" DESC);
 CREATE INDEX "core_list_proposal_householdId_source_idx" ON "core_list_proposal" ("householdId", "sourceModule", "sourceType", "sourceId");
 CREATE UNIQUE INDEX "core_list_proposal_householdId_id_key" ON "core_list_proposal" ("householdId", "id");

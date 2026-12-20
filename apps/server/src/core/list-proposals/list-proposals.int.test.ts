@@ -154,7 +154,7 @@ describe.skipIf(!integrationDatabaseAvailable())("propuestas a listas (PostgreSQ
     expect(await pending(home, { ...data, text: "Otro texto" })).toBe(first);
 
     const other = input(home);
-    const held = await holdHouseholdKey(home.householdId, `core.listProposal:${other.dedupeKey}`);
+    const held = await holdHouseholdKey(home.householdId, `core.listProposal:pets:${other.dedupeKey}`);
     const both = [fromJob(home, other), propose(await home.ctx(), other)];
     await waitForLockWaiters(2);
     await held.release();
@@ -194,6 +194,39 @@ describe.skipIf(!integrationDatabaseAvailable())("propuestas a listas (PostgreSQ
     expect(await propose(await home.ctx(), later, { accept: { listId: home.shopping } })).toMatchObject({ available: true, proposalId: id, accepted: {} });
     expect(await rowOf(id)).toMatchObject({ status: "ACCEPTED" });
     expect(await itemsOf(home)).toHaveLength(2);
+  });
+
+  it("RF-NUC-170 (c), RF-LIS-36 (CA5): con `accept.proposalId`, si otro la confirmó antes por Listas, 409 y UN solo elemento; el reintento propio, `decidedByYou`", async () => {
+    const home = await newHome();
+    const other = await addPerson(home, "MEMBER");
+    const data = input(home);
+    const id = await pending(home, data);
+    // Otro la confirma desde la franja de Listas mientras la persona pulsa «Añadir a la lista» en la ficha.
+    await acceptProposal(await other.ctx(), id, {});
+    const late = await failure(propose(await home.ctx(), data, { accept: { proposalId: id } }));
+    expect(late).toMatchObject({ code: "PROPOSAL_ALREADY_DECIDED", data: { status: "ACCEPTED", decidedByYou: false } satisfies ListProposalDecidedData });
+    expect(await itemsOf(home)).toHaveLength(1);
+    expect(await rowsOf(home)).toHaveLength(1);
+
+    // La persona la acepta desde la ficha y repite la petición tras perder la respuesta.
+    const again = input(home);
+    const second = await pending(home, again);
+    await propose(await home.ctx(), again, { accept: { proposalId: second } });
+    expect(await failure(propose(await home.ctx(), again, { accept: { proposalId: second } }))).toMatchObject({ code: "PROPOSAL_ALREADY_DECIDED", data: { decidedByYou: true } });
+    expect(await itemsOf(home)).toHaveLength(2);
+    // La `proposalId` de otra entidad: 422.
+    const third = await pending(home);
+    expect(await failure(propose(await home.ctx(), input(home), { accept: { proposalId: third } }))).toBeInstanceOf(ValidationError);
+    expect(await rowOf(third)).toMatchObject({ status: "PENDING" });
+  });
+
+  it("RF-NUC-170 (d): la `dedupeKey` es de cada módulo de origen: la misma clave en otro módulo es otra propuesta", async () => {
+    const home = await newHome();
+    const data = input(home, { dedupeKey: "pienso" });
+    const first = await pending(home, data);
+    const second = await pending(home, { ...data, source: { moduleId: "vehicles", entityType: "vehicle", entityId: createId() } });
+    expect(second).not.toBe(first);
+    expect(await rowsOf(home)).toHaveLength(2);
   });
 
   it("RF-NUC-170 (c), RF-LIS-36 (CA4): con `accept` y sin permiso de Listas, `ForbiddenError` y no queda nada", async () => {
@@ -259,6 +292,8 @@ describe.skipIf(!integrationDatabaseAvailable())("propuestas a listas (PostgreSQ
     expect((await listProposals(await home.ctx(), bySource)).items.map((item) => item.id)).toEqual([id]);
     expect((await listProposals(await home.ctx(), {})).items.map((item) => item.id)).toEqual([other, id]);
     expect(await failure(listProposals(await home.ctx(), { sourceModule: "pets" }))).toBeInstanceOf(ValidationError);
+    // Quien no accede al módulo de origen no puede preguntar por sus entidades.
+    expect((await listProposals(await noPets.ctx(), bySource)).items).toEqual([]);
     // Paginación: de la más reciente a la más antigua.
     const first = await listProposals(await home.ctx(), { limit: 1 });
     expect(first.items.map((item) => item.id)).toEqual([other]);

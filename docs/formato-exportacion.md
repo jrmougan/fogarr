@@ -46,7 +46,9 @@ en el ZIP y en `references` las entidades a las que está enlazado.
 - **Propuestas a listas:** `source…` es la entidad que la originó; solo salen las de una entidad
   exportada. Con `status` `ACCEPTED`, `item…` es el elemento creado al aceptarla (en `lists.json`);
   si ese elemento no sale (está en una lista privada de otra persona), la propuesta sale con
-  `itemModule`, `itemType` e `itemId` vacíos (`null`). No lleva su clave interna (`dedupeKey`).
+  `itemModule`, `itemType` e `itemId` vacíos (`null`): una fila así no cumple la restricción de la
+  tabla (aceptada ⇒ con elemento), y un importador futuro debe tratarla como aceptada sin elemento
+  conocido. No lleva su clave interna (`dedupeKey`).
 
 ## `<moduleId>.json`
 

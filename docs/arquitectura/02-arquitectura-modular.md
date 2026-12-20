@@ -1227,7 +1227,7 @@ nextAssignee(members: string[], current: string | null): string | null  // OCCUR
 
 ```ts
 propose(ctx, input: { source: EntityRef; text: string; quantity?: string; note?: string; dedupeKey: string },
-  opts?: { tx?: TenantDb; accept?: { listId?: string } }):
+  opts?: { tx?: TenantDb; accept?: { listId?: string; proposalId?: string } }):
   Promise<{ available: false } | { available: true; proposalId: string; accepted?: { itemRef: EntityRef; href: string } }>
 proposeFrom(origin: { householdId: string; db: TenantDb; now: Date }, input, opts?: { tx?: TenantDb }): Promise<…>   // desde un trabajo de hogar o la entrega de un evento; sin accept: no hay quien confirme
 withdraw(ctx, source: EntityRef, opts?: { tx?: TenantDb }): Promise<void>   // elimina las pendientes de esa entidad
@@ -1244,7 +1244,7 @@ export interface ListTargetProvider {                                    // prov
 
 - `text` mide de 1 a 120 caracteres, como el nombre de un elemento de Listas. Con la misma `dedupeKey` pendiente no se crea otra.
 - Sin Listas activo, `propose` no escribe nada y devuelve `{ available: false }`: el módulo sigue igual y su interfaz no muestra el botón.
-- Al pulsar «Añadir a la lista», el cliente abre la confirmación; al aceptarla hay dos formas. Con `accept`, el procedimiento del módulo crea la propuesta y la acepta en la misma transacción, con el permiso de Listas de esa persona (si no lo tiene, `ForbiddenError` y no queda nada). Sin `accept`, el módulo solo propone y el cliente confirma con `listProposals.accept`; si se queda a medias, la propuesta sigue pendiente. Con una propuesta pendiente de la misma `dedupeKey`, `accept` acepta esa.
+- Al pulsar «Añadir a la lista», el cliente abre la confirmación; al aceptarla hay dos formas. Con `accept`, el procedimiento del módulo crea la propuesta y la acepta en la misma transacción, con el permiso de Listas de esa persona (si no lo tiene, `ForbiddenError` y no queda nada). Sin `accept`, el módulo solo propone y el cliente confirma con `listProposals.accept`; si se queda a medias, la propuesta sigue pendiente. Con una propuesta pendiente de la misma `dedupeKey`, `accept` acepta esa; si la persona tenía delante una pendiente, el módulo pasa su `proposalId` y, si otro la decidió mientras tanto, recibe 409 `PROPOSAL_ALREADY_DECIDED` (con `decidedByYou`) en vez de crear otra. Sin pendiente se crea otra (es otra intención): el reintento de la petición lo cubre la `Idempotency-Key` de la ruta del módulo, que debe ser `offline: true`. La `dedupeKey` es de cada módulo de origen. `propose` y `withdraw` van ANTES del `recordChanges` del módulo, que bloquea el hogar.
 - `accept` marca la propuesta con una actualización condicional y llama a `addItem` en la misma transacción: dos confirmaciones a la vez añaden un elemento.
 - Eventos: `core.listProposal.created`, `.accepted` y `.dismissed`, sin auditoría.
 - `addItem` recibe `ctx.db` YA dentro de la transacción del núcleo y no abre otra; aceptar bloquea la propuesta (`FOR UPDATE`), llama a `addItem` y la marca: un error de Listas la deja pendiente.

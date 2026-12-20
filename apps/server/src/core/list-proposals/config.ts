@@ -26,5 +26,5 @@ export function listProposalsConfig(): ListProposalsConfig {
 /** Tipo de entidad de una propuesta en la sincronización, en el ámbito del módulo proveedor. */
 export const LIST_PROPOSAL_SYNC_TYPE = "listProposal";
 
-/** Clave de bloqueo de una `dedupeKey` (`TenantDb.lockKey` la combina con el hogar). */
-export const proposalLockKey = (dedupeKey: string) => `core.listProposal:${dedupeKey}`;
+/** Clave de bloqueo de una `dedupeKey`, que es de cada módulo de origen (`TenantDb.lockKey` la combina con el hogar). */
+export const proposalLockKey = (sourceModule: string, dedupeKey: string) => `core.listProposal:${sourceModule}:${dedupeKey}`;

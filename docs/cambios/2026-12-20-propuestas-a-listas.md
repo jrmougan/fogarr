@@ -51,16 +51,20 @@ propuesta confirmada añade un solo elemento a la lista».
    la propuesta sale sin él.
 6. **Filtro por origen** en `list` (`sourceModule`, `sourceType`, `sourceId`): ampliación para la
    ficha de origen.
-7. **`propose` con `accept` dos veces seguidas** (sin pendiente) crea dos: es otra intención; el
-   reintento de un procedimiento del módulo lo cubre su `Idempotency-Key`.
+7. **`propose` con `accept`**: con la `proposalId` que la persona veía, si otro la decidió, 409 y
+   nada más; sin pendiente, crea otra (es otra intención) y el reintento lo cubre la
+   `Idempotency-Key` de la ruta del módulo, que debe ser `offline: true`.
+8. **`dedupeKey` por módulo de origen**: la misma clave en dos módulos son dos propuestas.
+9. **Cantidad libre** («2 sacos»): Listas la separa en cantidad y unidad; si no puede, la pone
+   delante de la nota del elemento, para no perderla (`splitProposedQuantity`).
 
 ## Tareas
 
 - [x] Migración, contrato, puerto y eventos.
-- [ ] Servicio del núcleo, rutas, réplica y exportación, con pruebas de integración.
-- [ ] Proveedor `listTarget` de Listas y su réplica, con pruebas.
-- [ ] *Hooks* y web (franja y diálogo), con e2e.
-- [ ] `docs/spec`, `docs/arquitectura` y `AGENTS.md` al día.
+- [x] Servicio del núcleo, rutas, réplica y exportación, con pruebas de integración.
+- [x] Proveedor `listTarget` de Listas y su réplica, con pruebas.
+- [x] *Hooks* y web (franja y diálogo), con e2e.
+- [x] `docs/spec`, `docs/arquitectura` y `AGENTS.md` al día.
 
 ## Verificación
 

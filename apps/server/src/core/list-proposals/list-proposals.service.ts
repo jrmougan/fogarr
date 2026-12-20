@@ -228,7 +228,20 @@ interface Proposer {
   events: (tx: TenantDb) => EventSource;
 }
 
-async function proposeIn(db: TenantDb, proposer: Proposer, input: ProposeInput, accept: { listId?: string | undefined } | undefined): Promise<ProposeResult> {
+/**
+ * `accept` de `propose`. `proposalId`: la propuesta PENDIENTE que la persona tenía delante (la
+ * franja de la ficha de origen). Con él se acepta exactamente esa: si mientras tanto otro la
+ * confirmó o la descartó, 409 `PROPOSAL_ALREADY_DECIDED` (con `decidedByYou`) y no se añade nada.
+ * Sin él, se acepta la pendiente de la misma clave o, si no hay, se crea y se acepta una nueva:
+ * es otra intención. El reintento de una petición perdida lo cubre la `Idempotency-Key` de la ruta
+ * del módulo, que por eso debe ser `offline: true`.
+ */
+export interface ProposeAccept {
+  listId?: string | undefined;
+  proposalId?: string | undefined;
+}
+
+async function proposeIn(db: TenantDb, proposer: Proposer, input: ProposeInput, accept: ProposeAccept | undefined): Promise<ProposeResult> {
   const clean = cleanInput(input);
   return db.transaction(async (tx) => {
     const target = await activeTarget(tx);
@@ -240,11 +253,24 @@ async function proposeIn(db: TenantDb, proposer: Proposer, input: ProposeInput, 
       requirePermission(txCtx, target.provider.decidePermission);
     }
     // Dos propuestas con la misma clave a la vez: la segunda espera aquí y encuentra la primera.
-    await tx.lockKey(proposalLockKey(clean.dedupeKey));
-    let pending = tx.selectFrom("core_list_proposal").selectAll().where("dedupeKey", "=", clean.dedupeKey).where("status", "=", "PENDING");
-    // Para aceptarla, bloqueada: quien la confirme a la vez por la ruta espera, y viceversa.
-    if (accept) pending = pending.forUpdate();
-    const existing = await pending.executeTakeFirst();
+    await tx.lockKey(proposalLockKey(clean.source.moduleId, clean.dedupeKey));
+    let existing: ProposalRow | undefined;
+    if (accept?.proposalId !== undefined && txCtx) {
+      // La que la persona estaba viendo, bloqueada; decidida ya por otro, 409 (no se crea otra).
+      const seen = await lockPending(txCtx, accept.proposalId);
+      if (seen.sourceModule !== clean.source.moduleId || seen.dedupeKey !== clean.dedupeKey) throw invalid("proposalId", "La propuesta no es de esta entidad");
+      existing = seen;
+    } else {
+      let pending = tx
+        .selectFrom("core_list_proposal")
+        .selectAll()
+        .where("sourceModule", "=", clean.source.moduleId)
+        .where("dedupeKey", "=", clean.dedupeKey)
+        .where("status", "=", "PENDING");
+      // Para aceptarla, bloqueada: quien la confirme a la vez por la ruta espera, y viceversa.
+      if (accept) pending = pending.forUpdate();
+      existing = await pending.executeTakeFirst();
+    }
     if (existing && !accept) return { available: true, proposalId: existing.id };
 
     const row: ProposalRow =
@@ -283,9 +309,14 @@ async function proposeIn(db: TenantDb, proposer: Proposer, input: ProposeInput, 
  *
  * Con `accept` («Añadir a la lista» de una persona), además la acepta en la MISMA transacción con
  * los permisos de Listas de quien llama: o se añade el elemento o no queda nada (sin permiso,
- * `ForbiddenError`; una lista que no es destino, 404 `LIST_NOT_FOUND`).
+ * `ForbiddenError`; una lista que no es destino, 404 `LIST_NOT_FOUND`). Pasa `accept.proposalId`
+ * si la persona tenía delante una pendiente (`ProposeAccept`).
+ *
+ * La `dedupeKey` es del módulo de origen: la misma clave de otro módulo es otra propuesta.
+ * ORDEN DE BLOQUEOS: llámalo (y `withdraw`) ANTES del `recordChanges` del propio módulo, que
+ * bloquea el hogar; si no, puede interbloquearse con un alta de Listas.
  */
-export function propose(ctx: HouseholdContext, input: ProposeInput, opts: { tx?: TenantDb; accept?: { listId?: string | undefined } } = {}): Promise<ProposeResult> {
+export function propose(ctx: HouseholdContext, input: ProposeInput, opts: { tx?: TenantDb; accept?: ProposeAccept } = {}): Promise<ProposeResult> {
   return proposeIn(
     opts.tx ?? ctx.db,
     {
@@ -318,7 +349,8 @@ export function proposeFrom(origin: ProposalOrigin, input: ProposeInput, opts: {
 
 /**
  * Retira (borra) las propuestas PENDIENTES de una entidad que se borra o deja de necesitarlo
- * (RF-NUC-170 f). Las decididas se conservan. Sin evento. Funciona aunque el proveedor esté
+ * (RF-NUC-170 f). Las decididas se conservan. Sin evento. Como `propose`, ANTES del
+ * `recordChanges` del propio módulo (orden de bloqueos). Funciona aunque el proveedor esté
  * desactivado: lo que se retira no debe volver al reactivarlo.
  */
 export async function withdraw(origin: ProposalOrigin, source: EntityRef, opts: { tx?: TenantDb } = {}): Promise<void> {
@@ -358,6 +390,8 @@ export async function listProposals(ctx: HouseholdContext, input: ListProposalLi
   if (bySource !== 0 && bySource !== 3) throw invalid("sourceModule", "Indica la entidad de origen completa: módulo, tipo e identificador");
   const target = await activeTarget(ctx.db);
   if (!target || !canSee(ctx, target)) return EMPTY;
+  // Quien no accede al módulo de origen no puede preguntar por sus entidades (su `source` le llega nulo).
+  if (sourceModule !== undefined && !ctx.canAccessModule(sourceModule)) return EMPTY;
 
   let query = ctx.db
     .selectFrom("core_list_proposal")

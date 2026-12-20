@@ -16,6 +16,7 @@ export {
   proposalsSnapshotPage,
   withdraw,
   type ProposalOrigin,
+  type ProposeAccept,
   type ProposeInput,
   type ProposeResult,
 } from "./list-proposals.service";
