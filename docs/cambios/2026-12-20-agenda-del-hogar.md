@@ -1,6 +1,6 @@
 # Agenda del hogar y suscripción ICS
 
-- **Estado:** propuesto
+- **Estado:** aplicado (PR #80)
 
 ## Por qué
 
