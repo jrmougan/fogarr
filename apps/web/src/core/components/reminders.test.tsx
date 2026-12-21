@@ -453,6 +453,16 @@ describe("RF-NUC-64 (a) («Próximamente»): widget del núcleo", () => {
     expect(screen.getByTestId("upcoming-calendar").getAttribute("href")).toBe("/h/h1/calendar");
   });
 
+  it("RF-MAN-40 (en «Próximamente»): un trabajo ya hecho, que sale en la agenda, aquí no", async () => {
+    const entry = { id: "maintenance:intervention:i1", source: "module", moduleId: "maintenance", kind: "maintenance.intervention", title: "Limpiar filtros", date: "2026-12-20", allDay: true, startsAt: null, endsAt: null, icon: null, memberIds: [], ref: null, path: "/h/h1/maintenance/interventions/i1", overdue: false, amount: null, reminder: null };
+    const items = [{ ...entry, done: true }, { ...entry, id: "x:y:z", title: "Por hacer" }];
+    const server = fakeServer([], { calendar: () => Response.json({ items, errors: [], truncated: false }) });
+    await renderWithApp(<UpcomingWidget {...props} />, { fetch: server.fetch });
+    const list = await screen.findByTestId("upcoming-list");
+    expect(list.textContent).toContain("Por hacer");
+    expect(list.textContent).not.toContain("Limpiar filtros");
+  });
+
   it("«Posponer» a mañana y «Hecho» desde el propio widget; vacío, lo dice", async () => {
     const server = fakeServer([reminder("a", "Basura", "2026-12-20")]);
     await renderWithApp(<UpcomingWidget {...props} />, { fetch: server.fetch });

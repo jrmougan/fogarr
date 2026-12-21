@@ -1,0 +1,92 @@
+import { useTranslations } from "use-intl";
+import { useAttachments, type AttachmentEntityRef } from "@fogarr/core/client";
+import type { Attachment } from "@fogarr/core/contract";
+import type { AttachmentRole } from "@fogarr/core/lib/attachments";
+import { MAX_ATTACHMENTS } from "@fogarr/module-maintenance/domain/types";
+import { AttachmentGallery, AttachmentUploader } from "@/core/components";
+import { can, type HouseholdView } from "@/core/household";
+import { Button, Icon } from "@/ui";
+
+/** Ficheros ya subidos de un alta, todavía sin enlazar: se quitan de la lista, no del servidor. */
+export function PendingFiles({
+  household,
+  label,
+  accept = "document",
+  files,
+  onChange,
+}: {
+  household: HouseholdView;
+  label: string;
+  accept?: "image" | "document";
+  files: readonly Attachment[];
+  onChange(update: (current: readonly Attachment[]) => Attachment[]): void;
+}) {
+  const t = useTranslations();
+  if (!can(household, "core.attachment.upload")) return null;
+  return (
+    <div className="flex flex-col gap-2">
+      {files.length > 0 ? (
+        <ul className="flex flex-col gap-1">
+          {files.map((file) => (
+            <li key={file.id} className="flex items-center gap-2 text-sm" data-testid="pending-file">
+              <span className="min-w-0 flex-1 truncate">{file.originalName}</span>
+              <Button
+                variant="ghost"
+                onClick={() => onChange((current) => current.filter((item) => item.id !== file.id))}
+                aria-label={t("maintenance.files.removeOf", { name: file.originalName })}
+                title={t("maintenance.files.removeOf", { name: file.originalName })}
+              >
+                <Icon name="X" />
+              </Button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {/* La subida acaba después de más ediciones: se añade a lo que haya entonces. */}
+      <AttachmentUploader householdId={household.id} accept={accept} label={label} disabled={files.length >= MAX_ATTACHMENTS} onUploaded={(file) => onChange((current) => [...current, file])} />
+    </div>
+  );
+}
+
+/**
+ * Los ficheros de un papel ya enlazados a una entidad y el botón que añade otro. `onAdd` recibe
+ * la lista COMPLETA (los que hay más el nuevo), que vale tanto si la escritura añade como si sustituye.
+ */
+export function LinkedFiles({
+  household,
+  entity,
+  fileRole,
+  label,
+  accept = "document",
+  writable,
+  onAdd,
+}: {
+  household: HouseholdView;
+  entity: AttachmentEntityRef;
+  fileRole: AttachmentRole;
+  label: string;
+  accept?: "image" | "document";
+  writable: boolean;
+  onAdd(attachmentIds: string[]): Promise<unknown>;
+}) {
+  const list = useAttachments(household.id, entity, { role: fileRole });
+  const ids = list.data?.items.map((item) => item.id) ?? [];
+  const canAdd = writable && can(household, "core.attachment.upload") && list.isSuccess;
+  return (
+    <div className="flex flex-col gap-2">
+      <AttachmentGallery household={household} entity={entity} attachmentRole={fileRole} removable={writable} />
+      {canAdd ? (
+        <AttachmentUploader
+          householdId={household.id}
+          accept={accept}
+          label={label}
+          disabled={ids.length >= MAX_ATTACHMENTS}
+          onUploaded={async (file) => {
+            await onAdd([...ids, file.id]);
+            await list.refetch();
+          }}
+        />
+      ) : null}
+    </div>
+  );
+}

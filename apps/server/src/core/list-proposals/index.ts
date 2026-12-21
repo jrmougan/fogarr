@@ -11,6 +11,7 @@ export {
   dismissProposal,
   listProposals,
   loadProposalsForSync,
+  lockListTargets,
   propose,
   proposeFrom,
   proposalsSnapshotPage,

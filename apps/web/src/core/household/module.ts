@@ -96,6 +96,9 @@ export const SECONDARY_ROUTES: Readonly<Record<string, HouseholdRoute>> = {
   "expenses.recurring": "/h/$householdId/expenses/recurring",
   "expenses.categories": "/h/$householdId/expenses/categories",
   "expenses.settings": "/h/$householdId/expenses/settings",
+  "maintenance.assets": "/h/$householdId/maintenance/assets",
+  "maintenance.tasks": "/h/$householdId/maintenance/tasks",
+  "maintenance.chores": "/h/$householdId/maintenance/chores",
 };
 
 /** Máximo de módulos en la barra inferior, entre «Inicio» y «Más» (RF-NUC-62). */

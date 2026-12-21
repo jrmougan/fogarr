@@ -1,5 +1,6 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { notFound } from "@tanstack/react-router";
+import type { HouseholdDetail } from "@fogarr/core/contract";
 import type { ModuleId } from "@fogarr/core/kernel";
 import { errorStatus, type ApiQueryUtils } from "@/core/api";
 import { ensureMessages } from "@/core/i18n";
@@ -75,6 +76,11 @@ async function fetchHousehold(context: RouterContext, householdId: string): Prom
     if (errorStatus(error) === 404) throw notFound();
     throw error;
   }
+  return toHouseholdView(detail, (moduleId) => context.registry.has(moduleId));
+}
+
+/** La vista del hogar a partir de lo que da la API; también para un widget, que solo recibe su id. */
+export function toHouseholdView(detail: HouseholdDetail, hasModule: (moduleId: string) => boolean = () => true): HouseholdView {
   return {
     id: detail.id,
     name: detail.name,
@@ -83,7 +89,7 @@ async function fetchHousehold(context: RouterContext, householdId: string): Prom
     icon: detail.icon ?? null,
     timezone: detail.timezone,
     member: detail.member,
-    modules: detail.modules.filter((module) => module.enabled && context.registry.has(module.id)).map((module) => module.id),
+    modules: detail.modules.filter((module) => module.enabled && hasModule(module.id)).map((module) => module.id),
     permissions: detail.permissions,
   };
 }

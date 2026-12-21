@@ -6,6 +6,19 @@ Dentro de `/api/v1` solo se admiten cambios aditivos (`docs/arquitectura/05-clie
 
 Cola de escrituras de la aplicación (`docs/cambios/2026-12-10-app-adjuntos-y-cola.md`). El contrato no cambia: `createApiClient` acepta un contexto por llamada (`ApiCallContext { idempotencyKey? }`) que envía `Idempotency-Key` solo en esa petición; exporta `IDEMPOTENCY_KEY_HEADER`, `IDEMPOTENT_REPLAYED_HEADER` e `isOfflineProcedure(path)`. Sin contexto, el cliente se comporta igual que antes.
 
+## Revisión 36 (sin publicar)
+
+Módulo Mantenimiento, primera parte (`docs/cambios/2026-12-20-modulo-mantenimiento.md`; `docs/spec/06-mantenimiento.md` §5.1). Rutas bajo `H/maintenance`; un id de otro hogar responde 404; los importes son `null` sin `maintenance.intervention.readCosts`; borrar devuelve `{ id, deleted: true }`.
+
+- `maintenance.properties.list` gana `includeArchived`, y cada vivienda, dirección, referencia catastral, año, superficie, notas, `rooms`, recuentos e `isEmpty`.
+- Nuevos `properties.create` · `get` · `update` · `archive` · `unarchive` · `setDefault` · `remove` y `rooms.create` · `update` · `reorder` · `remove`. Errores: 409 `PROPERTY_NOT_EMPTY`, `PROPERTY_ARCHIVED`, `DEFAULT_PROPERTY_REQUIRED`, `ROOM_NAME_TAKEN`.
+- Nuevos `assets.*` (alta con garantía, adjuntos y tareas desde plantilla; `retire`, `replace`, `duplicate`, `history`) y `warranties.*`. Errores: 409 `ASSET_HAS_HISTORY`, `ASSET_RETIRED`.
+- Nuevos `tasks.*`: `complete` (`offline: true`, con la `occurrenceSeq` que se vio), `skip`, `reschedule`, `pause`, `resume`, `addSuppliesToList`. Errores: 409 `OCCURRENCE_ALREADY_CLOSED` (`data`: `outcome`, `interventionId`, `performedOn`, `performedByMemberId`), `TASK_NOT_ACTIVE`, `TASK_ALREADY_ACTIVE`, `LISTS_UNAVAILABLE`.
+- `tasks.complete` devuelve `{ intervention, task, expenseNotCreated }`: la respuesta se guarda 30 días para repetirla y no lleva el coste entero (sí `costCents`); el coste, en `interventions.get`.
+- `CalendarEntry` gana `done` (opcional): ya ocurrió; sale en la agenda y no en «Próximamente».
+- Nuevos `templates.*` (403 `SYSTEM_TEMPLATE_READ_ONLY`), `interventions.*` (`list` con `totalCostCents`; `COST_LOCKED_*` al editar o borrar) y `overview.get`, `settings.get` · `set`.
+- Nuevos `chores.*` («Tareas del hogar»): cada una lleva su `reminder`; se marcan con `core.reminders.complete` y `.skip`. Error: 422 `CHORE_LIMIT_REACHED`.
+
 ## Revisión 35 (sin publicar)
 
 Agenda del hogar (RF-NUC-100 a RF-NUC-104; `docs/cambios/2026-12-20-agenda-del-hogar.md`). Exige `core.calendar.read` (desde `LIMITED`).

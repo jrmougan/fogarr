@@ -8,7 +8,9 @@
       "home": "Mantenimiento",
       "assets": "Inventario",
       "issues": "Incidencias",
-      "contracts": "Contratos"
+      "contracts": "Contratos",
+      "tasks": "Tareas",
+      "chores": "Tareas del hogar"
     },
     "perm": {
       "propertyRead": "Ver viviendas",
@@ -25,6 +27,7 @@
       "taskComplete": "Completar tareas",
       "taskDelete": "Borrar tareas",
       "templateManage": "Gestionar plantillas de tareas",
+      "choreManage": "Crear, editar y quitar tareas del hogar",
       "issueRead": "Ver incidencias",
       "issueCreate": "Abrir incidencias",
       "issueUpdateOwn": "Editar sus propias incidencias",
@@ -42,7 +45,11 @@
     },
     "entity": {
       "property": "Vivienda",
-      "task": "Tarea"
+      "asset": "Elemento",
+      "warranty": "Garantía",
+      "task": "Tarea",
+      "chore": "Tarea del hogar",
+      "intervention": "Trabajo realizado"
     },
     "widget": {
       "pending": "Tareas pendientes",
@@ -51,6 +58,778 @@
     "placeholder": {
       "title": "Mantenimiento",
       "empty": "Todavía no hay nada que mostrar aquí"
+    },
+    "assetCategory": {
+      "boiler": "Caldera",
+      "waterHeater": "Termo",
+      "airConditioner": "Aire acondicionado",
+      "heatPump": "Bomba de calor",
+      "radiator": "Radiador",
+      "fireplace": "Chimenea",
+      "waterSoftener": "Descalcificador",
+      "osmosis": "Ósmosis",
+      "washingMachine": "Lavadora",
+      "dryer": "Secadora",
+      "dishwasher": "Lavavajillas",
+      "fridge": "Frigorífico",
+      "freezer": "Congelador",
+      "oven": "Horno",
+      "hob": "Placa de cocina",
+      "extractorHood": "Campana extractora",
+      "microwave": "Microondas",
+      "smallAppliance": "Pequeño electrodoméstico",
+      "tv": "Televisión",
+      "router": "Router",
+      "alarm": "Alarma",
+      "smokeDetector": "Detector de humo",
+      "electricalPanel": "Cuadro eléctrico",
+      "plumbing": "Fontanería",
+      "solarPanels": "Placas solares",
+      "evCharger": "Cargador de coche",
+      "septicTank": "Fosa séptica",
+      "pool": "Piscina",
+      "irrigation": "Riego",
+      "gutter": "Canalón",
+      "roof": "Tejado",
+      "window": "Ventana",
+      "blind": "Persiana",
+      "garageDoor": "Puerta de garaje",
+      "furniture": "Mueble",
+      "mattress": "Colchón",
+      "other": "Otra"
+    },
+    "roomKind": {
+      "kitchen": "Cocina",
+      "livingRoom": "Salón",
+      "bedroom": "Dormitorio",
+      "bathroom": "Baño",
+      "hallway": "Pasillo",
+      "office": "Despacho",
+      "laundry": "Lavadero",
+      "garage": "Garaje",
+      "storage": "Trastero",
+      "terrace": "Terraza",
+      "garden": "Jardín",
+      "exterior": "Exterior",
+      "other": "Otra"
+    },
+    "propertyKind": {
+      "MAIN_RESIDENCE": "Vivienda habitual",
+      "SECOND_RESIDENCE": "Segunda residencia",
+      "RENTED_OUT": "Alquilada a terceros",
+      "ANNEX": "Garaje o trastero",
+      "OTHER": "Otra"
+    },
+    "propertyTenure": {
+      "OWNED": "En propiedad",
+      "RENTED": "De alquiler",
+      "OTHER": "Otro"
+    },
+    "assetKind": {
+      "APPLIANCE": "Electrodoméstico",
+      "INSTALLATION": "Instalación",
+      "ELECTRONICS": "Electrónica",
+      "FURNITURE": "Mobiliario",
+      "STRUCTURE": "Construcción",
+      "OTHER": "Otro"
+    },
+    "assetStatus": {
+      "IN_USE": "En uso",
+      "STORED": "Guardado",
+      "BROKEN": "Averiado",
+      "RETIRED": "Retirado"
+    },
+    "warrantyKind": {
+      "LEGAL": "Legal",
+      "MANUFACTURER": "Del fabricante",
+      "EXTENDED": "Ampliada",
+      "INSTALLER": "Del instalador"
+    },
+    "taskStatus": {
+      "ACTIVE": "Activa",
+      "PAUSED": "En pausa",
+      "DONE": "Hecha",
+      "ARCHIVED": "Archivada"
+    },
+    "priority": {
+      "LOW": "Baja",
+      "NORMAL": "Normal",
+      "HIGH": "Alta"
+    },
+    "interventionKind": {
+      "TASK_COMPLETION": "Tarea completada",
+      "REPAIR": "Reparación",
+      "INSPECTION": "Inspección",
+      "INSTALLATION": "Instalación",
+      "REPLACEMENT": "Sustitución",
+      "IMPROVEMENT": "Mejora",
+      "OTHER": "Otro"
+    },
+    "systemTemplate": {
+      "boilerService": {
+        "title": "Revisión de caldera",
+        "step": {
+          "s1": "Pedir cita al servicio técnico",
+          "s2": "Comprobar la presión del circuito",
+          "s3": "Guardar el parte de la revisión"
+        }
+      },
+      "gasInspection": {
+        "title": "Inspección periódica de la instalación de gas",
+        "step": {
+          "s1": "Pedir cita a la distribuidora o a un instalador autorizado",
+          "s2": "Guardar el certificado"
+        }
+      },
+      "radiatorBleed": {
+        "title": "Purgar radiadores",
+        "step": {
+          "s1": "Apagar la calefacción y esperar a que se enfríe",
+          "s2": "Abrir el purgador hasta que salga agua sin aire",
+          "s3": "Comprobar la presión de la caldera"
+        }
+      },
+      "acFilterClean": {
+        "title": "Limpiar filtros del aire acondicionado",
+        "step": {
+          "s1": "Apagar el equipo",
+          "s2": "Lavar los filtros con agua tibia",
+          "s3": "Dejarlos secar antes de montarlos"
+        }
+      },
+      "acService": {
+        "title": "Revisión del aire acondicionado"
+      },
+      "softenerSalt": {
+        "title": "Reponer sal del descalcificador",
+        "supply": {
+          "1": "Sal para descalcificador"
+        }
+      },
+      "softenerService": {
+        "title": "Revisión del descalcificador"
+      },
+      "osmosisFilters": {
+        "title": "Cambiar filtros de ósmosis",
+        "step": {
+          "s1": "Cerrar la llave de paso",
+          "s2": "Cambiar los filtros",
+          "s3": "Dejar correr el agua antes de beberla"
+        },
+        "supply": {
+          "1": "Filtros de ósmosis"
+        }
+      },
+      "waterHeaterService": {
+        "title": "Vaciar y revisar el termo",
+        "step": {
+          "s1": "Cortar la corriente y el agua",
+          "s2": "Vaciar el termo",
+          "s3": "Revisar el ánodo de magnesio"
+        }
+      },
+      "gutterCleaning": {
+        "title": "Limpiar canalones"
+      },
+      "roofInspection": {
+        "title": "Revisar tejado e impermeabilización"
+      },
+      "chimneySweep": {
+        "title": "Deshollinar la chimenea"
+      },
+      "smokeDetectorTest": {
+        "title": "Probar detectores de humo y cambiar pilas",
+        "step": {
+          "s1": "Pulsar el botón de prueba de cada detector",
+          "s2": "Cambiar las pilas"
+        },
+        "supply": {
+          "1": "Pilas para detector de humo"
+        }
+      },
+      "rcdTest": {
+        "title": "Probar el diferencial del cuadro eléctrico",
+        "step": {
+          "s1": "Pulsar el botón de prueba (T)",
+          "s2": "Comprobar que salta y volver a subirlo"
+        }
+      },
+      "extractorFilter": {
+        "title": "Limpiar filtros de la campana"
+      },
+      "dishwasherFilter": {
+        "title": "Limpiar filtro del lavavajillas"
+      },
+      "washingMachineClean": {
+        "title": "Limpiar lavadora",
+        "step": {
+          "s1": "Limpiar la goma",
+          "s2": "Limpiar el filtro",
+          "s3": "Limpiar el cajetín",
+          "s4": "Hacer un lavado en vacío a 60 °C"
+        }
+      },
+      "dryerLintDuct": {
+        "title": "Limpiar conducto y condensador de la secadora"
+      },
+      "fridgeCoils": {
+        "title": "Limpiar rejilla trasera y desagüe del frigorífico"
+      },
+      "drainCleaning": {
+        "title": "Limpiar sifones y desagües"
+      },
+      "sealantCheck": {
+        "title": "Revisar siliconas y juntas de baño y cocina"
+      },
+      "septicTankEmpty": {
+        "title": "Vaciar la fosa séptica"
+      },
+      "solarPanelClean": {
+        "title": "Limpiar placas solares"
+      },
+      "irrigationCheck": {
+        "title": "Revisar el riego antes del verano"
+      },
+      "poolWinterize": {
+        "title": "Invernar la piscina"
+      },
+      "pestControl": {
+        "title": "Tratamiento preventivo de plagas"
+      },
+      "mattressRotate": {
+        "title": "Girar el colchón"
+      },
+      "seasonOpen": {
+        "title": "Abrir la vivienda de temporada",
+        "step": {
+          "s1": "Abrir la llave del agua",
+          "s2": "Subir los automáticos",
+          "s3": "Ventilar"
+        }
+      },
+      "seasonClose": {
+        "title": "Cerrar la vivienda de temporada",
+        "step": {
+          "s1": "Vaciar el frigorífico",
+          "s2": "Cerrar la llave del agua",
+          "s3": "Bajar los automáticos",
+          "s4": "Cerrar ventanas y persianas"
+        }
+      }
+    },
+    "chorePreset": {
+      "trash": "Sacar la basura",
+      "cleaning": "Limpieza de la casa",
+      "laundry": "Poner lavadoras",
+      "bathroom": "Limpiar el baño",
+      "sheets": "Cambiar las sábanas",
+      "fridge": "Repasar la nevera"
+    },
+    "reminder": {
+      "warranty": "Fin de garantía: {asset}"
+    },
+    "calendar": {
+      "intervention": "{title}"
+    },
+    "notification": {
+      "taskAssigned": {
+        "title": "Te han asignado una tarea",
+        "body": "{title} · {date, date, medium}"
+      },
+      "taskUnassigned": {
+        "title": "Tarea sin responsable",
+        "body": "«{title}» se ha quedado sin nadie asignado"
+      }
+    },
+    "activity": {
+      "property": {
+        "created": "Se añadió la vivienda «{name}»",
+        "updated": "Se editó la vivienda «{name}»",
+        "archived": "Se archivó la vivienda «{name}»",
+        "unarchived": "Se recuperó la vivienda «{name}»",
+        "deleted": "Se borró la vivienda «{name}»"
+      },
+      "asset": {
+        "created": "Se dio de alta «{name}»",
+        "updated": "Se editó «{name}»",
+        "retired": "Se retiró «{name}»",
+        "deleted": "Se borró «{name}»"
+      },
+      "warranty": {
+        "recorded": "Se guardó una garantía de «{name}»"
+      },
+      "task": {
+        "created": "Se creó la tarea «{title}»",
+        "updated": "Se editó la tarea «{title}»",
+        "rescheduled": "Se cambió la fecha de «{title}»",
+        "paused": "Se pausó la tarea «{title}»",
+        "resumed": "Se reanudó la tarea «{title}»",
+        "completed": "Se completó «{title}»",
+        "skipped": "Se saltó «{title}»",
+        "deleted": "Se borró la tarea «{title}»"
+      },
+      "intervention": {
+        "recorded": "Se registró «{title}»",
+        "updated": "Se editó el trabajo «{title}»",
+        "deleted": "Se borró el trabajo «{title}»"
+      },
+      "chore": {
+        "created": "Se creó la tarea del hogar «{title}»",
+        "updated": "Se editó la tarea del hogar «{title}»",
+        "deleted": "Se quitó la tarea del hogar «{title}»"
+      }
+    },
+    "errors": {
+      "PROPERTY_NOT_EMPTY": "La vivienda tiene datos: archívala en lugar de borrarla",
+      "PROPERTY_ARCHIVED": "La vivienda está archivada",
+      "DEFAULT_PROPERTY_REQUIRED": "El hogar necesita una vivienda por defecto: elige otra antes",
+      "ROOM_NAME_TAKEN": "Ya hay una estancia con ese nombre en la vivienda",
+      "ASSET_HAS_HISTORY": "El elemento tiene historial: retíralo en lugar de borrarlo",
+      "ASSET_RETIRED": "El elemento está retirado",
+      "TASK_NOT_ACTIVE": "La tarea no está activa",
+      "TASK_ALREADY_ACTIVE": "La tarea ya está activa",
+      "OCCURRENCE_ALREADY_CLOSED": "Otra persona ya cerró esta vez",
+      "LISTS_UNAVAILABLE": "Listas no está disponible en este hogar",
+      "CHORE_LIMIT_REACHED": "El hogar ha alcanzado el máximo de tareas del hogar",
+      "SYSTEM_TEMPLATE_READ_ONLY": "Las plantillas de sistema no se cambian: duplícala"
+    },
+    "tabs": {
+      "home": "Inicio",
+      "history": "Historial",
+      "properties": "Viviendas",
+      "templates": "Plantillas",
+      "contacts": "Contactos",
+      "documents": "Documentos",
+      "settings": "Ajustes"
+    },
+    "add": {
+      "label": "Añadir",
+      "task": "Tarea",
+      "chore": "Tarea del hogar",
+      "asset": "Elemento",
+      "intervention": "Trabajo realizado"
+    },
+    "common": {
+      "allAssets": "Todos los elementos",
+      "allProperties": "Todas",
+      "allRooms": "Todas las estancias",
+      "anyone": "Cualquiera",
+      "asset": "Elemento",
+      "call": "Llamar",
+      "callTo": "Llamar a {name}",
+      "edit": "Editar",
+      "editOf": "Editar: {name}",
+      "filters": "Filtros",
+      "more": "Ver más",
+      "noAsset": "Ninguno",
+      "noRoom": "Sin estancia",
+      "notes": "Notas",
+      "other": "Otro",
+      "property": "Vivienda",
+      "readOnly": "No puedes hacer cambios aquí: el hogar está archivado o tu rol no lo permite",
+      "remove": "Borrar",
+      "removeOf": "Quitar: {name}",
+      "room": "Estancia",
+      "yes": "Sí"
+    },
+    "home": {
+      "allDone": "Todo al día. No hay nada vencido ni previsto para los próximos 30 días",
+      "chores": "Tareas del hogar de hoy",
+      "overdue": "Vencidas ({count})",
+      "seeAll": "Ver todo",
+      "startBody": "Aquí verás lo que toca hacer en casa y cuándo. Empieza por aquí",
+      "startTitle": "Empieza a cuidar tu casa",
+      "stepAsset": "Añade tu primer elemento",
+      "stepChore": "Reparte una tarea del hogar",
+      "stepTask": "Programa una tarea",
+      "upcoming": "Próximas",
+      "warranties": "Garantías que vencen pronto"
+    },
+    "tasks": {
+      "doneOn": "Hecha el {date}",
+      "empty": "No hay tareas pendientes. Programa revisiones, limpiezas de filtros o cualquier cosa que se repita",
+      "filterMember": "Asignada a",
+      "group": {
+        "overdue": "Vencidas",
+        "week": "Próximos 7 días",
+        "month": "Próximos 30 días",
+        "later": "Más adelante",
+        "paused": "En pausa",
+        "done": "Hechas"
+      },
+      "highPriority": "Prioridad alta",
+      "lastTimes": "Últimas veces",
+      "minutes": "{minutes} min",
+      "missing": "Esta tarea ya no existe",
+      "neverDone": "Todavía no se ha hecho ninguna vez",
+      "newDate": "Nueva fecha",
+      "noMatch": "No hay ninguna tarea así",
+      "once": "Una sola vez",
+      "overdue": "Vencida",
+      "recurrence": "Repetición",
+      "removeBody": "Se borran la tarea y sus avisos. Los trabajos ya hechos se quedan en el historial",
+      "removeTitle": "¿Borrar «{title}»?",
+      "steps": "Pasos",
+      "today": "Hoy",
+      "upcoming": "Próximas fechas",
+      "view": {
+        "label": "Qué tareas ver",
+        "pending": "Pendientes",
+        "mine": "Mías",
+        "all": "Todas"
+      }
+    },
+    "assigneeMode": {
+      "ANYONE": "Cualquiera",
+      "FIXED": "Personas concretas",
+      "ROTATION": "Por turnos"
+    },
+    "form": {
+      "addStep": "Añadir paso",
+      "addSupply": "Añadir consumible",
+      "assignee": "Quién la hace",
+      "assignees": "Personas",
+      "defaultLeads": "Avisa con las antelaciones del hogar",
+      "editTask": "Editar tarea",
+      "error": {
+        "title": "Escribe un título",
+        "dueDate": "Indica una fecha válida",
+        "every": "La repetición debe ser un número entero entre 1 y {max}",
+        "minutes": "La duración debe ser un número entero de minutos, de 1 a 100000",
+        "assignees": "Elige al menos a una persona",
+        "rotation": "Añade al menos a una persona al turno"
+      },
+      "firstDate": "Primera fecha",
+      "instructions": "Instrucciones",
+      "leadsEmpty": "Sin marcar ninguna, valen las del hogar",
+      "minutes": "Duración estimada (minutos)",
+      "newTask": "Nueva tarea",
+      "ownLeads": "Elegir otras",
+      "priority": "Prioridad",
+      "professional": "Necesita un profesional",
+      "professionalHint": "Al marcarla como hecha se pedirá quién vino",
+      "rotationHint": "El turno pasa a la siguiente persona cada vez que se hace o se salta",
+      "step": "Paso {number}",
+      "suppliesHint": "Lo que hace falta comprar. Podrás añadirlo a una lista al hacer la tarea",
+      "supply": "Consumible {number}",
+      "title": "Título",
+      "useDefaultLeads": "Usar las del hogar",
+      "wholeProperty": "Ninguno (toda la vivienda)"
+    },
+    "complete": {
+      "action": "Hecha",
+      "actionOf": "Marcar como hecha: {title}",
+      "addDetails": "Añadir detalles",
+      "already": {
+        "completed": "«{title}» ya estaba hecha",
+        "completedBy": "{name} ya hizo «{title}»",
+        "completedByOn": "{name} ya hizo «{title}» el {date}",
+        "skipped": "Alguien ya saltó «{title}» esta vez",
+        "skippedBy": "{name} ya saltó «{title}» esta vez",
+        "skippedByOn": "{name} ya saltó «{title}» el {date}"
+      },
+      "confirm": "Marcar como hecha",
+      "done": "«{title}», hecha",
+      "doneNext": "«{title}», hecha. La próxima, el {date}",
+      "title": "Completar «{title}»"
+    },
+    "skip": {
+      "action": "Saltar esta vez",
+      "bodyLast": "No se repite: quedará como terminada sin hacerse",
+      "bodyNext": "No contará como hecha y pasará a la siguiente fecha",
+      "confirm": "Saltar",
+      "done": "«{title}», saltada",
+      "doneNext": "«{title}», saltada. La próxima, el {date}",
+      "reason": "Motivo (opcional)",
+      "title": "¿Saltar «{title}» esta vez?"
+    },
+    "reschedule": {
+      "action": "Posponer",
+      "body": "Solo cambia esta vez: las siguientes siguen el calendario de siempre",
+      "confirm": "Cambiar fecha",
+      "title": "Cambiar la fecha de «{title}»"
+    },
+    "pause": {
+      "action": "Pausar"
+    },
+    "resume": {
+      "action": "Reanudar",
+      "body": "Elige cuándo toca la próxima vez",
+      "confirm": "Reanudar",
+      "title": "Reanudar «{title}»"
+    },
+    "supplies": {
+      "add": "Añadir a la lista",
+      "added": "{count, plural, one {# cosa añadida a} other {# cosas añadidas a}}",
+      "confirm": "Añadir",
+      "dialogTitle": "Añadir a la lista de la compra",
+      "noTargets": "No hay ninguna lista de la compra a la que añadir. Crea una en Listas",
+      "quantity": "Cantidad",
+      "quantityOf": "Cantidad de {name}",
+      "target": "Lista",
+      "text": "Qué comprar",
+      "textOf": "Qué comprar: {name}",
+      "title": "Consumibles"
+    },
+    "files": {
+      "addDocument": "Añadir documento",
+      "addInvoice": "Añadir factura",
+      "addPhoto": "Añadir foto",
+      "invoice": "Factura",
+      "removeOf": "Quitar {name}",
+      "title": "Fotos y facturas"
+    },
+    "suggestions": {
+      "body": "Marca las que quieras y ajusta su primera fecha. Podrás añadir más después",
+      "confirm": "{count, plural, =0 {Programar} one {Programar # tarea} other {Programar # tareas}}",
+      "dateOf": "Primera fecha de «{title}»",
+      "later": "Ahora no",
+      "title": "¿Quieres programar su mantenimiento?"
+    },
+    "chores": {
+      "calendarHint": "Aparece también en la agenda del hogar y en «Próximamente»",
+      "empty": "Aún no hay tareas del hogar. Añade la basura, la limpieza o la colada, y reparte los turnos",
+      "ideas": "Ideas",
+      "lastDone": "Última vez: {date}",
+      "lastDoneBy": "Última vez: {name}, el {date}",
+      "missing": "Esta tarea del hogar ya no existe",
+      "new": "Nueva tarea del hogar",
+      "remove": "Quitar tarea del hogar",
+      "removeBody": "Deja de repetirse y de avisar. Lo ya hecho se conserva en los recordatorios",
+      "removeTitle": "¿Quitar «{title}»?"
+    },
+    "assets": {
+      "allCategories": "Todas las categorías",
+      "brand": "Marca",
+      "category": "Categoría",
+      "copyTasks": "Mantener las tareas periódicas",
+      "copyTasksHint": "El elemento nuevo hereda las tareas que se repiten, con su próxima fecha",
+      "duplicate": "Duplicar",
+      "edit": "Editar elemento",
+      "empty": "El inventario está vacío. Apunta la caldera, la lavadora o cualquier aparato para tener a mano su garantía, su factura y su mantenimiento",
+      "error": {
+        "name": "Escribe un nombre",
+        "purchaseDate": "La fecha de compra no es válida",
+        "installedOn": "La fecha de instalación no es válida",
+        "price": "El precio no es válido",
+        "life": "La vida útil debe ser un número entero de años, de 1 a 200",
+        "manualUrl": "El enlace del manual debe empezar por https:// o http://",
+        "specs": "Cada dato técnico necesita nombre y valor",
+        "warranty": "La garantía no puede terminar antes de la compra",
+        "retiredOn": "Indica una fecha válida, como muy tarde hoy"
+      },
+      "expectedLife": "Vida útil estimada (años)",
+      "groupBy": "Agrupar por",
+      "groupNone": "Sin agrupar",
+      "installedOn": "Fecha de instalación",
+      "kind": "Tipo",
+      "manualUrl": "Enlace al manual",
+      "missing": "Este elemento ya no existe",
+      "model": "Modelo",
+      "moreDetails": "Más detalles",
+      "moveHint": "Al guardar, sus tareas pasan también a la otra vivienda",
+      "name": "Nombre",
+      "new": "Nuevo elemento",
+      "newOne": "El nuevo",
+      "nextTask": "{title}: {date}",
+      "nextTaskOverdue": "{title}: vencida desde el {date}",
+      "noHistory": "Todavía no se ha hecho ningún trabajo en este elemento",
+      "noMatch": "No hay ningún elemento así",
+      "noTasks": "Este elemento no tiene tareas programadas",
+      "notRetired": "Todos menos los retirados",
+      "price": "Precio de compra",
+      "priceHint": "Solo informativo: no crea un gasto ni entra en los totales",
+      "purchaseDate": "Fecha de compra",
+      "purchasedFrom": "Dónde se compró",
+      "removeBody": "Se borran el elemento, sus garantías y sus tareas. No se puede deshacer",
+      "removeTitle": "¿Borrar «{name}»?",
+      "replace": "Sustituir",
+      "replaceTitle": "Sustituir «{name}»",
+      "replacedBy": "Sustituido por",
+      "replaces": "Sustituye a",
+      "restore": "Volver a usar",
+      "retire": "Retirar",
+      "retireBody": "Deja de salir en el inventario y sus tareas se paran. Su historial se conserva",
+      "retireTitle": "¿Retirar «{name}»?",
+      "retiredOn": "Fecha de retirada",
+      "retiredReason": "Motivo (opcional)",
+      "search": "Buscar por nombre, marca, modelo o número de serie",
+      "serial": "Número de serie",
+      "service": "Servicio técnico",
+      "specAdd": "Añadir dato técnico",
+      "specLabel": "Dato {number}",
+      "specRemove": "Quitar el dato {number}",
+      "specValue": "Valor {number}",
+      "specs": "Datos técnicos",
+      "spent": "Gastado en este elemento",
+      "status": "Estado",
+      "tab": {
+        "label": "Qué ver del elemento",
+        "summary": "Resumen",
+        "history": "Historial",
+        "tasks": "Tareas",
+        "documents": "Documentos"
+      },
+      "years": "{years, plural, one {# año} other {# años}}"
+    },
+    "warranties": {
+      "add": "Añadir garantía",
+      "addLegal": "Guardar la garantía legal",
+      "badge": {
+        "ACTIVE": "En garantía hasta el {date}",
+        "EXPIRING": "La garantía vence el {date}",
+        "EXPIRED": "Garantía vencida el {date}"
+      },
+      "contact": "A quién reclamar",
+      "coverage": "Qué cubre",
+      "empty": "Sin garantías. Con ellas te avisaremos antes de que venzan",
+      "end": "Fin de la garantía",
+      "error": {
+        "dates": "Indica cuándo empieza y cuándo termina",
+        "order": "No puede terminar antes de empezar"
+      },
+      "kind": "Tipo de garantía",
+      "legalHint": "{months, plural, one {# mes} other {# meses}} desde la compra",
+      "missing": "Esta garantía ya no existe",
+      "range": "Del {start} al {end}",
+      "reference": "Número o referencia",
+      "referenceOf": "Referencia: {reference}",
+      "removeBody": "Se borra también su aviso de vencimiento",
+      "removeTitle": "¿Borrar la garantía?",
+      "start": "Inicio de la garantía",
+      "title": "Garantías"
+    },
+    "work": {
+      "addCost": "Añadir coste",
+      "contact": "Profesional o empresa",
+      "cost": "Coste",
+      "deleteExpense": "Borrar también su gasto",
+      "deleteExpenseHint": "Si el gasto ya se ha liquidado, se queda en Gastos",
+      "duration": "Duración (minutos)",
+      "edit": "Editar trabajo",
+      "error": {
+        "title": "Escribe qué se hizo",
+        "performedOn": "Indica una fecha válida, como muy tarde hoy",
+        "minutes": "La duración debe ser un número entero de minutos, de 1 a 100000",
+        "cost": "Revisa el coste"
+      },
+      "hasCost": "Tiene coste",
+      "kind": "Tipo de trabajo",
+      "missing": "Este trabajo ya no existe",
+      "new": "Nuevo trabajo realizado",
+      "performedBy": "Quién lo hizo",
+      "performedOn": "Cuándo se hizo",
+      "professional": "Un profesional",
+      "removeBody": "Se borra del historial, con su coste. La tarea de la que viene no cambia",
+      "removeTitle": "¿Borrar «{title}»?",
+      "stepsDone": "Pasos hechos",
+      "title": "Qué se hizo"
+    },
+    "history": {
+      "allKinds": "Todos",
+      "empty": "Aquí quedarán las tareas hechas, las reparaciones y lo que costaron",
+      "from": "Desde",
+      "noMatch": "No hay ningún trabajo así",
+      "reversed": "La fecha final es anterior a la inicial",
+      "to": "Hasta",
+      "total": "Total: {amount}"
+    },
+    "properties": {
+      "add": "Añadir vivienda",
+      "address": "Dirección",
+      "archive": "Archivar",
+      "archiveBody": "Deja de salir en los selectores y se cancelan sus avisos. Podrás recuperarla",
+      "archiveTitle": "¿Archivar «{name}»?",
+      "archived": "Archivada",
+      "builtYear": "Año de construcción",
+      "cadastralRef": "Referencia catastral",
+      "city": "Localidad",
+      "country": "País",
+      "countryHint": "Dos letras: ES, PT, FR…",
+      "default": "Por defecto",
+      "error": {
+        "name": "Escribe un nombre",
+        "country": "El país son dos letras, como ES",
+        "builtYear": "El año de construcción no es válido",
+        "surface": "La superficie debe ser un número entero de metros cuadrados"
+      },
+      "kind": "Tipo de vivienda",
+      "makeDefault": "Hacer por defecto",
+      "missing": "Esta vivienda ya no existe",
+      "name": "Nombre",
+      "newDefault": "Nueva vivienda por defecto",
+      "postalCode": "Código postal",
+      "removeBody": "Se borran la vivienda y sus estancias. No se puede deshacer",
+      "removeTitle": "¿Borrar «{name}»?",
+      "showArchived": "Mostrar las archivadas",
+      "suggestedRooms": "Estancias para empezar",
+      "surface": "Superficie (m²)",
+      "taskCount": "{count, plural, =0 {Sin tareas} one {# tarea} other {# tareas}}",
+      "tenure": "Régimen",
+      "unarchive": "Recuperar"
+    },
+    "rooms": {
+      "add": "Añadir estancia",
+      "assetCount": "{count, plural, =0 {Sin elementos} one {# elemento} other {# elementos}}",
+      "down": "Bajar {name}",
+      "empty": "Sin estancias. Sirven para saber dónde está cada cosa",
+      "error": {
+        "name": "Escribe un nombre",
+        "floor": "La planta debe ser un número entero, de -20 a 200"
+      },
+      "floor": "Planta",
+      "floorOf": "Planta {floor}",
+      "kind": "Tipo de estancia",
+      "name": "Nombre de la estancia",
+      "noKind": "Sin tipo",
+      "removeBody": "{count, plural, =0 {No tiene ningún elemento} one {Su elemento se queda sin estancia, no se borra} other {Sus # elementos se quedan sin estancia, no se borran}}",
+      "removeTitle": "¿Borrar «{name}»?",
+      "title": "Estancias",
+      "up": "Subir {name}"
+    },
+    "templates": {
+      "blank": "En blanco",
+      "categories": "{count, plural, =0 {Sugerir para… (ninguna categoría)} one {Sugerir para… (# categoría)} other {Sugerir para… (# categorías)}}",
+      "categoriesHint": "Se ofrecerá al añadir un elemento de estas categorías",
+      "duplicateOf": "Duplicar «{title}»",
+      "group": {
+        "suggested": "Sugeridas para este elemento",
+        "own": "Del hogar",
+        "system": "De fogarr"
+      },
+      "month": "Mes sugerido",
+      "new": "Nueva plantilla",
+      "noMatch": "No hay ninguna plantilla así",
+      "noMonth": "Ninguno",
+      "noOwn": "Aún no hay plantillas propias. Duplica una de fogarr o guarda una tarea como plantilla",
+      "removeBody": "Las tareas ya creadas con ella no cambian",
+      "removeTitle": "¿Borrar la plantilla «{title}»?",
+      "saveAs": "Guardar como plantilla",
+      "saved": "Guardada en las plantillas del hogar",
+      "search": "Buscar plantilla",
+      "use": "Usar",
+      "useOf": "Usar «{title}»"
+    },
+    "settings": {
+      "error": {
+        "months": "La garantía legal debe ser un número entero de meses, de 0 a 240",
+        "days": "Los días deben ser un número entero, de 1 a 365",
+        "leads": "Elige como mucho 5 antelaciones"
+      },
+      "futureHint": "El cambio vale para los avisos futuros",
+      "legalMonths": "Garantía legal (meses)",
+      "legalMonthsHint": "La que se propone al apuntar la fecha de compra. Con 0 no se propone ninguna",
+      "saved": "Ajustes guardados",
+      "soonDays": "Una garantía «vence pronto» cuando faltan (días)",
+      "soonDaysHint": "Decide cuándo sale en el inicio y en la insignia",
+      "taskLeads": "Avisos de las tareas",
+      "taskLeadsHint": "Para las tareas que no eligen los suyos. El cambio vale para los avisos futuros",
+      "title": "Ajustes de Mantenimiento",
+      "warrantyLeads": "Avisos de fin de garantía"
+    },
+    "web": {
+      "pendingEmpty": "Nada pendiente en los próximos 7 días",
+      "pendingOpen": "Abrir Mantenimiento"
     }
   }
 }

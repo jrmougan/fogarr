@@ -65,6 +65,11 @@ en el ZIP y en `references` las entidades a las que está enlazado.
 `module`, `formatVersion` y las colecciones del módulo. Qué tablas y columnas salen, y por qué no
 salen las demás, está declarado en `apps/server/src/modules/<id>/server/export.ts`.
 
+En `maintenance.json` no están las **tareas del hogar** (basura, limpieza…): no tienen tabla. Son los
+recordatorios de `core.json` con `refModule` `maintenance` y `refType` `chore`: los de un mismo
+`refId` son las veces de una tarea, y la que tiene `status` `PENDING`, la que toca. Salen también las
+ya hechas de las que se han quitado. `taskTemplates` solo trae las plantillas propias del hogar.
+
 ## Qué no sale
 
 - Las listas privadas de otras personas, ni sus elementos, ni nada que cuelgue de ellas (adjuntos,

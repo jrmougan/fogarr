@@ -60,6 +60,15 @@ export const listsListTarget: ListTargetProvider = {
     return { itemRef: { moduleId: "lists", entityType: "listItem", entityId: item.id }, href: itemHref(item.id) };
   },
 
+  async lockTargets(ctx, listIds) {
+    requirePermission(ctx, CREATE);
+    const fallback = listIds.includes(undefined) ? defaultOf(await targetLists(ctx))?.id : undefined;
+    const wanted = new Set(listIds.map((id) => id ?? fallback));
+    for (const id of [...wanted].map((id) => { if (id === undefined) throw listNotFound(); return id; }).sort()) {
+      if (!isTarget(ctx, await loadListForWrite(ctx, ctx.db, id, { allowArchived: true }))) throw listNotFound();
+    }
+  },
+
   async visibleItems(ctx, itemIds) {
     if (itemIds.length === 0) return new Set();
     const rows = await ctx.db

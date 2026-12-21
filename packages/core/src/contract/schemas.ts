@@ -1401,6 +1401,8 @@ export const calendarEntrySchema = z.object({
   path: z.string().nullable(),
   /** Recordatorio pendiente y pasada su fecha (RF-NUC-85). */
   overdue: z.boolean(),
+  /** Ya ocurrió (un trabajo hecho): no sale en «Próximamente». @since 36 */
+  done: z.boolean().optional(),
   /** Importe que el módulo asocia al elemento, si lo hay y quien mira puede verlo. */
   amount: z.object({ cents: z.number().int(), currency: z.string() }).nullable(),
   /** El recordatorio completo cuando `source = "reminder"`: para completar, omitir y posponer. */

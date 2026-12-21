@@ -116,17 +116,20 @@ export function DocumentsPage({
   household,
   registry,
   openId,
+  initialModule = "",
   onOpen,
 }: {
   household: HouseholdView;
   registry: WebRegistry;
   openId?: string | undefined;
+  /** Filtro de módulo con el que se abre (`?module=`), p. ej. desde las pestañas de un módulo. */
+  initialModule?: "" | "core" | ModuleId;
   onOpen(documentId: string | undefined): void;
 }) {
   const t = useTranslations();
   const activeDescriptors = registry.descriptors.filter((descriptor) => household.modules.includes(descriptor.id));
   const kindLabel = useDocumentKindLabel(registry.descriptors);
-  const [module, setModule] = useState<"" | "core" | ModuleId>("");
+  const [module, setModule] = useState<"" | "core" | ModuleId>(initialModule);
   const [kind, setKind] = useState("");
   const [query, setQuery] = useState("");
   const [expiringSoon, setExpiringSoon] = useState(false);

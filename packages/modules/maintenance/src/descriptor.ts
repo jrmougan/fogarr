@@ -1,8 +1,23 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Descriptor del módulo «Mantenimiento»: la parte compartida de su contrato. Solo datos;
 // lo importan el servidor, la web y la aplicación. Especificación: docs/spec/06-mantenimiento.md.
-import { z } from "zod";
 import type { ModuleDescriptor } from "@fogarr/core/kernel";
+import {
+  assetCreatedEventSchema,
+  assetEventSchema,
+  assetRetiredEventSchema,
+  choreEventSchema,
+  interventionEventSchema,
+  interventionRecordedEventSchema,
+  MAINTENANCE_DEFAULT_SETTINGS,
+  maintenanceSettingsSchema,
+  propertyEventSchema,
+  taskCompletedEventSchema,
+  taskCreatedEventSchema,
+  taskEventSchema,
+  taskSkippedEventSchema,
+  warrantyRecordedEventSchema,
+} from "./domain/types";
 
 export const maintenanceDescriptor: ModuleDescriptor = {
   id: "maintenance",
@@ -16,6 +31,8 @@ export const maintenanceDescriptor: ModuleDescriptor = {
   navigation: [
     { id: "maintenance.home", labelKey: "maintenance.nav.home", icon: "Wrench", href: "/maintenance", placement: "primary", order: 50, permission: "maintenance.task.read" },
     { id: "maintenance.assets", labelKey: "maintenance.nav.assets", icon: "Package", href: "/maintenance/assets", placement: "secondary", order: 51, permission: "maintenance.asset.read" },
+    { id: "maintenance.tasks", labelKey: "maintenance.nav.tasks", icon: "ListTodo", href: "/maintenance/tasks", placement: "secondary", order: 54, permission: "maintenance.task.read" },
+    { id: "maintenance.chores", labelKey: "maintenance.nav.chores", icon: "ListChecks", href: "/maintenance/chores", placement: "secondary", order: 55, permission: "maintenance.task.read" },
     { id: "maintenance.issues", labelKey: "maintenance.nav.issues", icon: "TriangleAlert", href: "/maintenance/issues", placement: "secondary", order: 52, permission: "maintenance.issue.read" },
     { id: "maintenance.contracts", labelKey: "maintenance.nav.contracts", icon: "FileText", href: "/maintenance/contracts", placement: "secondary", order: 53, permission: "maintenance.contract.read" },
   ],
@@ -35,6 +52,8 @@ export const maintenanceDescriptor: ModuleDescriptor = {
     { key: "maintenance.task.complete", labelKey: "maintenance.perm.taskComplete", minRole: "LIMITED" },
     { key: "maintenance.task.delete", labelKey: "maintenance.perm.taskDelete", minRole: "ADMIN" },
     { key: "maintenance.template.manage", labelKey: "maintenance.perm.templateManage", minRole: "ADMIN" },
+    // Tareas del hogar (RF-MAN-61): crearlas, cambiarlas y quitarlas; marcarlas es del núcleo.
+    { key: "maintenance.chore.manage", labelKey: "maintenance.perm.choreManage", minRole: "ADMIN" },
     { key: "maintenance.issue.read", labelKey: "maintenance.perm.issueRead", minRole: "LIMITED" },
     { key: "maintenance.issue.create", labelKey: "maintenance.perm.issueCreate", minRole: "LIMITED" },
     { key: "maintenance.issue.updateOwn", labelKey: "maintenance.perm.issueUpdateOwn", minRole: "LIMITED", ownOnly: true },
@@ -50,19 +69,55 @@ export const maintenanceDescriptor: ModuleDescriptor = {
     { key: "maintenance.contract.update", labelKey: "maintenance.perm.contractUpdate", minRole: "MEMBER" },
     { key: "maintenance.contract.delete", labelKey: "maintenance.perm.contractDelete", minRole: "ADMIN" },
   ],
-  // TODO(maintenance): resto de entidades de docs/spec/06-mantenimiento.md, apartado 8.1.
+  // Apartado 8.1. Las incidencias, los contratos y los recibos se añaden con sus tablas.
   entities: [
     { type: "property", labelKey: "maintenance.entity.property", icon: "House", attachable: true, remindable: false, costable: false, href: (id) => `/maintenance/properties/${id}` },
-    { type: "task", labelKey: "maintenance.entity.task", icon: "Wrench", attachable: true, remindable: true, costable: false, href: (id) => `/maintenance/tasks/${id}` },
+    { type: "asset", labelKey: "maintenance.entity.asset", icon: "Package", attachable: true, remindable: false, costable: false, href: (id) => `/maintenance/assets/${id}` },
+    // Sin ficha propia: la ruta lleva a la del elemento.
+    { type: "warranty", labelKey: "maintenance.entity.warranty", icon: "FileText", attachable: true, remindable: true, costable: false, href: (id) => `/maintenance/go/warranty/${id}` },
+    { type: "task", labelKey: "maintenance.entity.task", icon: "Wrench", attachable: false, remindable: true, costable: false, href: (id) => `/maintenance/tasks/${id}` },
+    // «Tareas del hogar» (RF-MAN-61): sin tabla, son series de recordatorios del núcleo.
+    { type: "chore", labelKey: "maintenance.entity.chore", icon: "ListChecks", attachable: false, remindable: true, costable: false, href: (id) => `/maintenance/chores/${id}` },
+    {
+      type: "intervention",
+      labelKey: "maintenance.entity.intervention",
+      icon: "Wrench",
+      attachable: true,
+      remindable: false,
+      costable: true,
+      // Solo la factura pasa al gasto; las fotos, nunca.
+      costReceiptRoles: ["invoice"],
+      readPermission: "maintenance.intervention.read",
+      href: (id) => `/maintenance/interventions/${id}`,
+    },
   ],
-  // TODO(maintenance): resto de eventos del apartado 9.1 y ajustes del módulo.
   events: [
-    { name: "maintenance.property.created", schema: z.object({ propertyId: z.string() }), audit: true },
-    { name: "maintenance.task.completed", schema: z.object({ taskId: z.string() }), audit: true },
+    { name: "maintenance.property.created", schema: propertyEventSchema, audit: true },
+    { name: "maintenance.property.updated", schema: propertyEventSchema, audit: true },
+    { name: "maintenance.property.archived", schema: propertyEventSchema, audit: true },
+    { name: "maintenance.property.deleted", schema: propertyEventSchema, audit: true },
+    { name: "maintenance.asset.created", schema: assetCreatedEventSchema, audit: true },
+    { name: "maintenance.asset.updated", schema: assetEventSchema, audit: true },
+    { name: "maintenance.asset.retired", schema: assetRetiredEventSchema, audit: true },
+    { name: "maintenance.asset.deleted", schema: assetEventSchema, audit: true },
+    { name: "maintenance.warranty.recorded", schema: warrantyRecordedEventSchema, audit: true },
+    { name: "maintenance.task.created", schema: taskCreatedEventSchema, audit: true },
+    { name: "maintenance.task.updated", schema: taskEventSchema, audit: true },
+    { name: "maintenance.task.completed", schema: taskCompletedEventSchema, audit: true },
+    { name: "maintenance.task.skipped", schema: taskSkippedEventSchema, audit: true },
+    { name: "maintenance.task.deleted", schema: taskEventSchema, audit: true },
+    { name: "maintenance.intervention.recorded", schema: interventionRecordedEventSchema, audit: true },
+    { name: "maintenance.intervention.updated", schema: interventionEventSchema, audit: true },
+    { name: "maintenance.intervention.deleted", schema: interventionEventSchema, audit: true },
+    { name: "maintenance.chore.created", schema: choreEventSchema, audit: true },
+    { name: "maintenance.chore.updated", schema: choreEventSchema, audit: true },
+    { name: "maintenance.chore.deleted", schema: choreEventSchema, audit: true },
   ],
   dashboard: [
     { id: "maintenance.pending", order: 50, size: "wide", permission: "maintenance.task.read" },
     { id: "maintenance.openIssues", order: 51, size: "small", permission: "maintenance.issue.read" },
   ],
+  settings: { schema: maintenanceSettingsSchema, defaults: MAINTENANCE_DEFAULT_SETTINGS },
+  costs: { readPermission: "maintenance.intervention.readCosts" },
   offline: { level: "queue" },
 };

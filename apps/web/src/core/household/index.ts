@@ -6,6 +6,7 @@ export {
   loadHousehold,
   requireModule,
   requirePermission,
+  toHouseholdView,
   visibleNavigation,
   type HouseholdView,
   type RouterContext,
