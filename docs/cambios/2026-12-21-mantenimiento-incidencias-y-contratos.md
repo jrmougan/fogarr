@@ -1,6 +1,6 @@
 # Módulo Mantenimiento: incidencias, contratos e informe de costes (segunda parte)
 
-- **Estado:** propuesto
+- **Estado:** aplicado (PR #88)
 
 ## Por qué
 
