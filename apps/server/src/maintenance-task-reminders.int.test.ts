@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { addToPlainDate, todayIn, type PlainDate } from "@fogarr/core/lib/dates";
+import { addToPlainDate, todayIn, zonedInstant, type PlainDate } from "@fogarr/core/lib/dates";
 import { createId } from "@fogarr/core/lib/ids";
 import { reconcileReminders } from "@/modules/maintenance/server/reconcile.job";
 import { completeTask } from "@/modules/maintenance/server/task-occurrences.service";
@@ -171,9 +171,10 @@ describe.skipIf(!integrationDatabaseAvailable())("mantenimiento: recordatorios d
   // ------------------------------------------------------------------ Reconciliación
 
   it("RF-MAN-18 (c, reconciliación): con todo en su sitio no escribe nada ni repite avisos", async () => {
-    const task = await create({ ...turns(), dueDate: day(1), leadTimes: [1_440] });
-    // El aviso de «un día antes», ya enviado.
-    const later = new Date(Date.now() + 36 * 3_600_000);
+    const task = await create({ ...turns(), dueDate: day(2), leadTimes: [1_440] });
+    // El aviso de «un día antes», ya enviado: una hora después de su momento (09:00 de mañana), sea
+    // cual sea la hora a la que corre la prueba.
+    const later = zonedInstant(day(1), "10:00", "Europe/Madrid");
     await scanReminders({ now: later });
     const before = [await reminderIds(task.id), (await h.notices(home, "core.reminder.due")).length];
     expect(before[1]).toBeGreaterThan(0);
