@@ -97,7 +97,7 @@ export async function createBill(ctx: HouseholdContext, input: In["create"], t: 
         description: contract.name,
         paidByMemberId: input.paidByMemberId,
         categoryHint: COST_CATEGORY,
-        createExpense: input.createExpense ?? false,
+        createExpense: input.createExpense,
       },
       t,
     );

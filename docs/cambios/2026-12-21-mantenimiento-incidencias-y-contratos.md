@@ -30,9 +30,15 @@ guardar los contratos de la casa con aviso antes de que se renueven y saber cuá
 - «Deshacer» al completar, búsqueda global y tiempo real: dependen del núcleo.
 - La aplicación: la hace el mantenedor; los *hooks* de `client/` ya existen.
 
-## Decisiones conservadoras (por confirmar)
+## Decisiones conservadoras (confirmadas el 2026-12-21)
 
-1. **Un recibo no crea gasto** salvo que se marque, con aviso de posible duplicado.
+El usuario las revisó el 2026-12-21: todas quedan como estaban salvo la 1, que cambia.
+
+1. **Un recibo crea su gasto** salvo que se desmarque «Añadir a Gastos», que viene marcada en la
+   web y es lo que hace la API si no se dice nada, con aviso de posible duplicado. Si el hogar no
+   puede crearlo (Gastos desactivado, saldando cuentas, sin permiso o importe 0), el recibo se
+   guarda sin gasto, con el aviso del núcleo de costes. (Cambiada el 2026-12-21: antes no se creaba
+   salvo que se marcara.)
 2. **Renovar** compara la fecha que se vio: si otra persona ya renovó, 409 y no se adelanta dos veces.
 3. **Una baja se puede deshacer** (`contracts.reopen`): la especificación no lo pedía.
 4. **Un elemento con incidencias no se borra**, igual que con trabajos: se retira.

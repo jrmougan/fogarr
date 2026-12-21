@@ -97,12 +97,11 @@ test("RF-MAN-42, RF-MAN-45, RF-MAN-46 y RF-MAN-47 (web): un contrato, su recibo 
     await expect(page.getByTestId("contract-page")).toContainText("Puedes cancelarlo hasta el");
   });
 
-  await test.step("RF-MAN-47: un recibo con consumo; «Añadir a Gastos» nace desmarcada", async () => {
+  await test.step("RF-MAN-47: un recibo con consumo; «Añadir a Gastos» nace marcada", async () => {
     await page.getByTestId("bill-new").click();
     const form = page.getByTestId("bill-form");
     await form.getByLabel(/^Importe/).fill("52,30");
-    await expect(form.getByTestId("cost-add-to-expenses")).not.toBeChecked();
-    await form.getByTestId("cost-add-to-expenses").check();
+    await expect(form.getByTestId("cost-add-to-expenses")).toBeChecked();
     await form.getByLabel("Consumo").fill("245,5");
     await expectNoOverflow(page);
     await form.getByRole("button", { name: "Guardar", exact: true }).click();

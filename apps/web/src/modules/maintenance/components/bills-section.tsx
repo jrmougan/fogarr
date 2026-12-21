@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { useTranslations } from "use-intl";
 import { useCostField } from "@fogarr/core/client";
 import type { Attachment, Cost } from "@fogarr/core/contract";
@@ -14,7 +14,7 @@ import { LinkedFiles, PendingFiles } from "./files";
 import { FormActions } from "./form-actions";
 import { ErrorNote, Loaded, mayDo, PagedList, useFormat } from "./shared";
 
-/** Alta y edición de un recibo (RF-MAN-47). «Añadir a Gastos» nace DESMARCADA, con su aviso. */
+/** Alta y edición de un recibo (RF-MAN-47). «Añadir a Gastos» nace marcada (decisión del 2026-12-21), con el aviso de que puede duplicar un gasto recurrente. */
 function BillForm({ household, contract, bill, onSaved, onCancel }: { household: HouseholdView; contract: Contract; bill?: BillDetail; onSaved(saved: BillDetail | undefined): void; onCancel(): void }) {
   const t = useTranslations();
   const { decimal } = useFormat();
@@ -28,12 +28,6 @@ function BillForm({ household, contract, bill, onSaved, onCancel }: { household:
   const [invoices, setInvoices] = useState<readonly Attachment[]>([]);
   const [problem, setProblem] = useState<BillDraftError | "cost" | null>(null);
   const mutation = bill ? update : create;
-  useEffect(() => {
-    // Puede haber ya un gasto recurrente de ese suministro (RF-MAN-47 c): solo si se pide.
-    if (!bill) cost.set({ addToExpenses: false });
-    // Solo al abrir el formulario.
-    // oxlint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
   const set = (patch: Partial<BillDraft>) => {
     setProblem(null);
     setDraft((current) => ({ ...current, ...patch }));

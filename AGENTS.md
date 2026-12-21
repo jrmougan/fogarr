@@ -660,15 +660,17 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   una serie de recordatorios que se repite, y se marca con `core.reminders.*`. Los importes van
   a `null` sin `maintenance.intervention.readCosts`. Una incidencia se cierra con
   `issues.resolve`, que registra el trabajo y su coste en la misma transacción; un recibo es el
-  origen de su coste y NO crea gasto si no se pide. Lo que declare `readPermission` en su
+  origen de su coste y crea su gasto salvo que se pida que no (si el hogar no puede, se guarda
+  sin él). Lo que declare `readPermission` en su
   `EntityDef` (contratos, incidencias) solo sale en recordatorios, agenda, avisos y actividad de quien
   tiene ese permiso (`unreadableEntities` de `@/core/document-access`). Faltan: «Deshacer» al
   completar (el núcleo no reabre recordatorios), la búsqueda y TODA la aplicación (los *hooks*
   existen; `tasks.complete` es `offline`). La respuesta de completar se guarda, así que no lleva
   el coste entero, y un trabajo hecho va a la agenda con `done: true` (fuera de «Próximamente»).
   Orden de bloqueo: tareas (`lockTasks`) → series del núcleo; varias propuestas aceptadas a la
-  vez, `lockListTargets` antes. Sus decisiones conservadoras están por confirmar en las dos
-  propuestas.
+  vez, `lockListTargets` antes. «Tareas del hogar» las crean, editan y quitan solo `OWNER` y `ADMIN`
+  (`maintenance.chore.manage`); marcarlas, cualquiera que las vea. Sus decisiones están confirmadas
+  (2026-12-21) en las dos propuestas.
 - **Servicios del núcleo decididos el 2026-12-20 y SIN implementar** (solo especificación, fase
   6a): ninguno; las propuestas a listas ya existen (apartado «Propuestas a listas»). Un
   módulo no crea sus propios contactos, documentos ni turnos:

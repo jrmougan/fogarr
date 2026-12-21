@@ -178,6 +178,23 @@ describe("incidencias", () => {
     expect(server.writes[0]?.[1]).not.toHaveProperty("propertyId");
     expect(screen.queryByLabelText("Elemento")).toBeNull();
   });
+
+  it("RF-MAN-36 (b) (web): si la incidencia no carga, no se ofrece guardar la visita (quedaría suelta); al reintentar, sí", async () => {
+    let failing = true;
+    const server = fakeServer({
+      "GET /maintenance/issues/s1": () => (failing ? Response.json({ code: "INTERNAL_SERVER_ERROR", message: "Fallo" }, { status: 500 }) : Response.json(issue())),
+      "POST /maintenance/interventions": () => Response.json(intervention(), { status: 201 }),
+    });
+    await renderWithApp(<InterventionNewPage household={household()} preset={{ issueId: "s1" }} onSaved={nothing} onCancel={nothing} />, { fetch: server.fetch });
+    await waitFor(() => expect(server.reads).toContain("GET /maintenance/issues/s1"));
+    const retry = await button(/Reintentar/);
+    expect(screen.queryByRole("button", { name: "Guardar", hidden: true })).toBeNull();
+    expect(screen.queryByTestId("intervention-form")).toBeNull();
+    failing = false;
+    await userEvent.click(retry);
+    await userEvent.click(await button("Guardar"));
+    await waitFor(() => expect(server.writes).toEqual([["POST /maintenance/interventions", expect.objectContaining({ issueId: "s1" })]]));
+  });
 });
 
 describe("contratos", () => {
@@ -208,6 +225,26 @@ describe("contratos", () => {
     await userEvent.selectOptions(screen.getByLabelText("Tipo"), "HOME_INSURANCE");
     expect(screen.getByLabelText("Teléfono de asistencia")).toBeTruthy();
     expect(screen.queryByLabelText("CUPS")).toBeNull();
+  });
+
+  it("RF-MAN-45 (d) (web): al cambiar a un tipo que no cubre elementos, el elemento elegido no se envía", async () => {
+    const onSaved = vi.fn();
+    const server = fakeServer({
+      "GET /maintenance/assets": () => page([asset()]),
+      "POST /maintenance/contracts": () => Response.json(contract(), { status: 201 }),
+    });
+    await renderWithApp(<ContractNewPage household={household()} preset={{}} onSaved={onSaved} onCancel={nothing} />, { fetch: server.fetch });
+    await userEvent.selectOptions(await screen.findByLabelText("Tipo"), "SERVICE_CONTRACT");
+    const covered = await screen.findByLabelText("Elemento");
+    await waitFor(() => expect(within(covered).queryByRole("option", { name: /^Caldera/ })).toBeTruthy());
+    await userEvent.selectOptions(covered, "a1");
+    await userEvent.selectOptions(screen.getByLabelText("Tipo"), "HOME_INSURANCE");
+    expect(screen.queryByLabelText("Elemento")).toBeNull();
+    await userEvent.type(screen.getByLabelText("Nombre"), "Seguro");
+    await userEvent.click(await button("Guardar"));
+    await waitFor(() => expect(onSaved).toHaveBeenCalledWith("k1"));
+    expect(server.writes[0]?.[1]).toMatchObject({ kind: "HOME_INSURANCE", name: "Seguro" });
+    expect(server.writes[0]?.[1]).not.toHaveProperty("coveredAssetId", "a1");
   });
 
   it("RF-MAN-46 (c) (web): si otra persona ya lo renovó, lo explica y propone desde la fecha nueva", async () => {
@@ -253,7 +290,7 @@ describe("contratos", () => {
     await waitFor(() => expect(server.writes[1]?.[0]).toBe("POST /maintenance/contracts/k1/reopen"));
   });
 
-  it("RF-MAN-47 (c) (web): «Añadir a Gastos» nace desmarcada, con el aviso del gasto recurrente", async () => {
+  it("RF-MAN-47 (c) (web): «Añadir a Gastos» nace marcada, con el aviso del gasto recurrente, y se puede desmarcar", async () => {
     const server = fakeServer({
       "GET ": withExpenses,
       "GET /maintenance/contracts/k1": () => Response.json(contract()),
@@ -262,13 +299,21 @@ describe("contratos", () => {
     });
     await renderWithApp(detail(), { fetch: server.fetch });
     await userEvent.click(await screen.findByTestId("bill-new"));
-    expect((await screen.findByTestId<HTMLInputElement>("cost-add-to-expenses")).checked).toBe(false);
+    const toggle = await screen.findByTestId<HTMLInputElement>("cost-add-to-expenses");
+    expect(toggle.checked).toBe(true);
     expect(screen.getByTestId("bill-duplicate-warning")).toBeTruthy();
     await userEvent.type(screen.getByLabelText(/^Importe \(EUR\)/), "52,30");
     await userEvent.type(screen.getByLabelText("Consumo"), "245,5");
     await userEvent.click(await button("Guardar"));
-    await waitFor(() => expect(server.writes).toEqual([["POST /maintenance/contracts/k1/bills", { issuedOn: TODAY, amountCents: 5_230, paidByMemberId: "m1", createExpense: false, consumptionMilli: 245_500, consumptionUnit: "kWh" }]]));
+    await waitFor(() => expect(server.writes).toEqual([["POST /maintenance/contracts/k1/bills", { issuedOn: TODAY, amountCents: 5_230, paidByMemberId: "m1", createExpense: true, consumptionMilli: 245_500, consumptionUnit: "kWh" }]]));
     await waitFor(() => expect(screen.queryByTestId("bill-form")).toBeNull());
+
+    // Desmarcada, va sin gasto.
+    await userEvent.click(await screen.findByTestId("bill-new"));
+    await userEvent.click(await screen.findByTestId("cost-add-to-expenses"));
+    await userEvent.type(screen.getByLabelText(/^Importe \(EUR\)/), "10");
+    await userEvent.click(await button("Guardar"));
+    await waitFor(() => expect(server.writes[1]).toEqual(["POST /maintenance/contracts/k1/bills", { issuedOn: TODAY, amountCents: 1_000, paidByMemberId: "m1", createExpense: false }]));
   });
 
   it("RF-MAN-47 (a) (web): borrar un recibo con gasto pregunta si se borra también", async () => {

@@ -827,7 +827,7 @@ const billFields = {
   notes: optionalText(2_000),
   invoiceAttachmentIds: attachmentIds,
   paidByMemberId: idSchema.optional(),
-  /** «Añadir a Gastos»: por defecto NO (puede haber ya un gasto recurrente; RF-MAN-47 c). */
+  /** «Añadir a Gastos»: por defecto SÍ (RF-MAN-47 c); `false`, sin gasto. Si el hogar no puede crearlo, el coste queda sin enlazar. */
   createExpense: z.boolean().optional(),
 };
 export const createBillSchema = z.object({ issuedOn: plainDateSchema, amountCents: cents, ...billFields });

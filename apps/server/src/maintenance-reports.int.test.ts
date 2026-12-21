@@ -47,26 +47,51 @@ describe.skipIf(!integrationDatabaseAvailable())("mantenimiento: recibos e infor
   const expenses = (home: Home) => integrationDb().selectFrom("expenses_expense").selectAll().where("householdId", "=", home.id).orderBy("amountCents").execute();
   const stored = (id: string) => integrationDb().selectFrom("maintenance_contract_bill").selectAll().where("id", "=", id).executeTakeFirst();
 
-  it("RF-MAN-47 (a y c): un recibo registra su coste con el contrato como sujeto y no crea un gasto salvo que se pida", async () => {
+  it("RF-MAN-47 (a y c): un recibo registra su coste con el contrato como sujeto y crea su gasto salvo que se pida que no", async () => {
     const home = await h.newHome();
     const contractId = await contractOf(home);
-    const plain = await bill(home, contractId, { periodStart: day(-60), periodEnd: day(-30), consumptionMilli: 12_345, consumptionUnit: "kWh", notes: "Lectura real" });
+    const plain = await bill(home, contractId, { createExpense: false, periodStart: day(-60), periodEnd: day(-30), consumptionMilli: 12_345, consumptionUnit: "kWh", notes: "Lectura real" });
     expect(plain).toMatchObject({ contractId, contractName: "Luz", amountCents: 5000, consumptionMilli: 12_345, consumptionUnit: "kWh", currency: "EUR", createdByMemberId: home.carlos, cost: { amountCents: 5000, status: "UNLINKED" } });
     expect(await costRow(plain.id)).toMatchObject({ sourceType: "contractBill", subjectType: "contract", subjectId: contractId, categoryHint: "utilities", date: today(), description: "Luz" });
     expect(await expenses(home)).toEqual([]);
 
+    // Sin decir nada, se crea (decisión del 2026-12-21).
     const file = (await upload(await h.contextOf(h.carlos, home), new File([PDF], "recibo.pdf", { type: "application/pdf" }))).id;
-    const shared = await bill(home, contractId, { createExpense: true, paidByMemberId: home.ana, invoiceAttachmentIds: [file] });
+    const shared = await bill(home, contractId, { paidByMemberId: home.ana, invoiceAttachmentIds: [file] });
     expect(shared).toMatchObject({ attachmentCount: 1, cost: { status: "LINKED", paidByMemberId: home.ana } });
     const [expense] = await expenses(home);
     expect(expense).toMatchObject({ amountCents: 5000, paidByMemberId: home.ana, originType: "contractBill", originId: shared.id });
     // La factura pasa al gasto (un PDF, como adjunto; no como foto del ticket).
     expect(await integrationDb().selectFrom("core_attachment_link").select("refType").where("attachmentId", "=", file).where("refId", "=", expense?.id ?? "").execute()).toEqual([{ refType: "expense" }]);
     expect((await integrationDb().selectFrom("expenses_category").select("key").where("id", "=", expense?.categoryId ?? "").executeTakeFirstOrThrow()).key).toBe("utilities");
-    // «Añadir a Gastos» después, sobre uno que no lo tenía.
+    // Editar sin decir nada no lo crea; «Añadir a Gastos» después, sí.
+    expect(await edit(home, plain.id, { notes: "Corregida" })).toMatchObject({ cost: { status: "UNLINKED" } });
+    expect(await expenses(home)).toHaveLength(1);
     expect(await edit(home, plain.id, { createExpense: true })).toMatchObject({ cost: { status: "LINKED" } });
     expect(await expenses(home)).toHaveLength(2);
     expect(await verifyHouseholdLedger(integrationDb(), home.id)).toEqual([]);
+  });
+
+  it("RF-MAN-47 (c): si el hogar no puede crear el gasto (saldando cuentas, Gastos desactivado o importe 0), el recibo se guarda sin él", async () => {
+    const home = await h.newHome();
+    const contractId = await contractOf(home);
+    const household = () => integrationDb().updateTable("core_household").where("id", "=", home.id);
+    await household().set({ status: "SETTLING" }).execute();
+    const settling = await bill(home, contractId);
+    expect(settling.cost).toMatchObject({ status: "UNLINKED", warning: { code: "COST_NOT_LINKED" } });
+    await household().set({ status: "ACTIVE" }).execute();
+
+    const module = () => integrationDb().updateTable("core_household_module").where("householdId", "=", home.id).where("moduleId", "=", "expenses");
+    await module().set({ enabled: false }).execute();
+    const disabled = await bill(home, contractId, { amountCents: 6000 });
+    await module().set({ enabled: true }).execute();
+    const zero = await bill(home, contractId, { amountCents: 0 });
+
+    for (const saved of [settling, disabled, zero]) {
+      expect(await stored(saved.id), saved.id).toBeDefined();
+      expect(await costRow(saved.id)).toMatchObject({ status: "UNLINKED" });
+    }
+    expect(await expenses(home)).toEqual([]);
   });
 
   it("RF-MAN-47 (validación): consumo con su unidad o ninguno, y un periodo que no termina antes de empezar, también al editar", async () => {
