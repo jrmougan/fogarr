@@ -1,6 +1,6 @@
 # Módulo Vehículos: garaje, repostajes, mantenimiento, ITV y seguro (primera parte)
 
-- **Estado:** propuesto
+- **Estado:** aplicado (PR #90)
 
 ## Por qué
 
