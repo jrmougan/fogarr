@@ -75,7 +75,7 @@ export interface ReminderTextOptions {
 const hiddenModulesOf = (ctx: HouseholdContext) => MODULE_IDS.filter((moduleId) => !ctx.canAccessModule(moduleId));
 
 /** ÚNICO filtro de visibilidad de las lecturas. */
-function visible(ctx: HouseholdContext, db: TenantDb = ctx.db) {
+export function visible(ctx: HouseholdContext, db: TenantDb = ctx.db) {
   let query = baseQuery(db).where("status", "<>", "CANCELLED");
   const hidden = hiddenModulesOf(ctx);
   if (hidden.length > 0) query = query.where((eb) => eb.or([eb("refModule", "is", null), eb("refModule", "not in", hidden)]));
@@ -177,7 +177,7 @@ function toReminder(ctx: HouseholdContext, record: ReminderRecord, { translate }
 }
 
 /** Los recordatorios tal como los sirve la API, leyendo sus turnos y accesos de una vez. */
-async function present(ctx: HouseholdContext, records: readonly ReminderRecord[], options: ReminderTextOptions, db: TenantDb = ctx.db): Promise<Reminder[]> {
+export async function present(ctx: HouseholdContext, records: readonly ReminderRecord[], options: ReminderTextOptions, db: TenantDb = ctx.db): Promise<Reminder[]> {
   const presentation = await prepare(ctx, db, records);
   return records.map((record) => toReminder(ctx, record, options, presentation));
 }

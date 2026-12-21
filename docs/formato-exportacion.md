@@ -70,7 +70,7 @@ salen las demás, está declarado en `apps/server/src/modules/<id>/server/export
 - Las listas privadas de otras personas, ni sus elementos, ni nada que cuelgue de ellas (adjuntos,
   recordatorios, costes, actividad). El ZIP no dice que existan.
 - Correos, contraseñas, segundo factor, códigos de recuperación, vínculo SSO, *tokens*, hashes, claves internas y rutas del disco.
-- Lo personal de cada miembro (preferencias, bandeja de avisos), las invitaciones, los feeds de calendario y
+- Lo personal de cada miembro (preferencias, bandeja de avisos), las invitaciones y
   las tablas internas (cola de eventos, idempotencia, sincronización, peticiones de exportación).
 - De Gastos, las respuestas del lector de tickets y las huellas de la importación de CSV.
 - Los adjuntos borrados y los que no están enlazados a nada.

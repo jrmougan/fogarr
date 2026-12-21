@@ -173,7 +173,6 @@ Reglas del monorepo que afectan a versiones:
 | `@google/genai` | 3.7.0 | Apache-2.0 | Proveedor OCR Gemini. **Sin instalar todavía**: el proveedor `gemini` llama a la API por HTTP directo (`fetch`) |
 | `@modelcontextprotocol/sdk` | 1.32.2 | MIT | Servidor MCP (`WebStandardStreamableHTTPServerTransport`). **Sin instalar todavía**: entra con la fase 6a (`05-clientes-y-api.md`, apartado 2.6) |
 | `papaparse` | 5.7.1 | MIT | Importación de CSV bancario. **Sin instalar**: Gastos analiza el CSV con un analizador propio y puro (`packages/modules/expenses/src/domain/bank-csv.ts`), con sus límites y pruebas |
-| `ical-generator` | 11.1.4 | MIT | Exportación del calendario como ICS |
 | `pino` | 10.4.0 | MIT | Registro estructurado |
 
 ### Web (`apps/web`)

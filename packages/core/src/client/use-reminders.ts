@@ -30,12 +30,16 @@ export function useReminder(householdId: string, reminderId: string) {
   return useQuery(api.reminders.get.queryOptions({ input: { householdId, reminderId } }));
 }
 
-/** Tras una escritura caducan todas las lecturas de recordatorios y la actividad. */
+/** Tras una escritura caducan todas las lecturas de recordatorios, la agenda y la actividad. */
 function useInvalidateReminders() {
   const api = useCoreApi();
   const queryClient = useQueryClient();
   return () =>
-    Promise.all([queryClient.invalidateQueries({ queryKey: api.reminders.key() }), queryClient.invalidateQueries({ queryKey: api.activity.key() })]);
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: api.reminders.key() }),
+      queryClient.invalidateQueries({ queryKey: api.calendar.key() }),
+      queryClient.invalidateQueries({ queryKey: api.activity.key() }),
+    ]);
 }
 
 export function useCreateReminder() {
@@ -63,6 +67,7 @@ export function useRemoveReminder() {
         Promise.all([
           queryClient.invalidateQueries({ queryKey: api.reminders.get.key(), refetchType: "none" }),
           queryClient.invalidateQueries({ queryKey: api.reminders.list.key() }),
+          queryClient.invalidateQueries({ queryKey: api.calendar.key() }),
         ]),
     }),
   );

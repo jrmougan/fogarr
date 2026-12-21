@@ -499,7 +499,7 @@ describe.skipIf(!integrationDatabaseAvailable())("recordatorios (PostgreSQL)", (
     });
 
     it.each([{ scanned: true }, { scanned: false }])(
-      "RF-NUC-86 (por módulo; sin panel, agenda ni feed), RF-NUC-58 (recordatorios): con el módulo desactivado no avisa ni aparece; al reactivarlo vuelve y los avisos perdidos no se envían (trabajo ejecutado mientras tanto: $scanned)",
+      "RF-NUC-86 (por módulo; sin panel ni agenda), RF-NUC-58 (recordatorios): con el módulo desactivado no avisa ni aparece; al reactivarlo vuelve y los avisos perdidos no se envían (trabajo ejecutado mientras tanto: $scanned)",
       async ({ scanned }) => {
         const home = await newHome();
         const { id, followUp } = await overdueNotices(home.id);
@@ -523,7 +523,7 @@ describe.skipIf(!integrationDatabaseAvailable())("recordatorios (PostgreSQL)", (
     );
 
     it.each([{ scanned: true }, { scanned: false }])(
-      "RF-NUC-86 (por hogar; sin panel, agenda ni feed), RF-NUC-25 (recordatorios): archivado no avisa y su lista sale vacía; al reabrirlo vuelven y los avisos perdidos no se envían (trabajo ejecutado mientras tanto: $scanned)",
+      "RF-NUC-86 (por hogar; sin panel ni agenda), RF-NUC-25 (recordatorios): archivado no avisa y su lista sale vacía; al reabrirlo vuelven y los avisos perdidos no se envían (trabajo ejecutado mientras tanto: $scanned)",
       async ({ scanned }) => {
         const home = await newHome();
         const { id, followUp } = await overdueNotices(home.id);

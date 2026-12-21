@@ -12,6 +12,7 @@
       "moreTitle": "Más secciones",
       "close": "Cerrar",
       "reminders": "Recordatorios",
+      "calendar": "Calendario",
       "contacts": "Contactos",
       "documents": "Documentos"
     },
@@ -1031,6 +1032,48 @@
         "unavailable": "El proveedor de SSO no responde. Prueba más tarde",
         "rate_limited": "Demasiados intentos con SSO. Espera unos minutos y vuelve a probar",
         "failed": "No se ha podido completar el acceso con SSO. Vuelve a probar y, si sigue fallando, avisa a quien administra el servidor"
+      }
+    },
+    "calendar": {
+      "title": "Calendario",
+      "view": {
+        "label": "Vista",
+        "agenda": "Agenda",
+        "month": "Mes"
+      },
+      "filter": {
+        "sources": "Fuentes",
+        "all": "Todo",
+        "mine": "Solo lo mío",
+        "mineHint": "Solo lo asignado a ti",
+        "sourceCore": "Recordatorios"
+      },
+      "section": {
+        "overdue": "Vencido",
+        "earlier": "Antes",
+        "today": "Hoy",
+        "tomorrow": "Mañana",
+        "thisWeek": "Esta semana"
+      },
+      "empty": "No hay nada en la agenda de los próximos 90 días",
+      "emptyHint": "Aquí salen los recordatorios y las fechas que apuntan los módulos.",
+      "emptyFiltered": "No hay nada con estos filtros",
+      "emptyDay": "Nada este día",
+      "loadError": "No se ha podido cargar la agenda",
+      "providerError": "No se han podido cargar los datos de {module}",
+      "truncated": "Hay demasiados elementos y faltan los últimos. Usa los filtros para ver menos.",
+      "archived": "Con el hogar archivado los recordatorios están en pausa y no salen en la agenda.",
+      "allDay": "Todo el día",
+      "month": {
+        "previous": "Mes anterior",
+        "next": "Mes siguiente",
+        "today": "Hoy",
+        "grid": "Días de {month}",
+        "day": "{date}: {count, plural, =0 {nada} =1 {1 elemento} other {# elementos}}"
+      },
+      "upcoming": {
+        "partial": "Faltan los datos de {modules}",
+        "open": "Ver el calendario"
       }
     },
     "contacts": {

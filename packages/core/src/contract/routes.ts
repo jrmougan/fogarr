@@ -29,6 +29,8 @@ import {
   attachmentRemoveOutputSchema,
   attachmentSchema,
   attachmentUploadInputSchema,
+  calendarListInputSchema,
+  calendarListOutputSchema,
   changePasswordInputSchema,
   changePasswordOutputSchema,
   costLinkInputSchema,
@@ -157,6 +159,7 @@ const LIST_NOT_FOUND = { status: 404, message: "Lista no encontrada" } as const;
 const ITEM_LIMIT_REACHED = { status: 422, message: "La lista ha alcanzado el máximo de elementos" } as const;
 const contactParams = householdParams.extend({ contactId: z.string().min(1).max(64) });
 const documentParams = householdParams.extend({ documentId: z.string().min(1).max(64) });
+
 
 export const coreContract = {
   meta: {
@@ -774,6 +777,15 @@ export const coreContract = {
       .route({ method: "POST", path: householdRoute("/reminders/{reminderId}/snooze"), summary: "Pospone los avisos de un recordatorio hasta un día o un instante" })
       .input(reminderParams.extend(reminderSnoozeInputSchema.shape))
       .output(reminderSchema),
+  },
+  // Agenda del hogar (RF-NUC-100 a RF-NUC-104): recordatorios pendientes y lo que aportan los
+  // módulos activos y accesibles para el miembro. Sin tabla de eventos propia.
+  calendar: {
+    list: base
+      .meta({ module: "core", permission: "core.calendar.read", since: 35 })
+      .route({ method: "GET", path: householdRoute("/calendar"), summary: "Agenda del hogar: recordatorios pendientes y elementos de los módulos en un rango de días" })
+      .input(householdParams.extend(calendarListInputSchema.shape))
+      .output(calendarListOutputSchema),
   },
 };
 

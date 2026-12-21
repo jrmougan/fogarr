@@ -26,6 +26,7 @@ export {
   type ContactFilters,
 } from "./use-contacts";
 export { useCreatePairing, useDevices, useRemoveDevice, useTestPush } from "./use-devices";
+export { useCalendar, type CalendarFilters } from "./use-calendar";
 export { useCreateDocument, useDocument, useDocuments, useRemoveDocument, useUpdateDocument, type DocumentFilters } from "./use-documents";
 export { useResolvedEntities } from "./use-entities";
 export {

@@ -23,11 +23,11 @@ const sheetLinkClass =
  * desde el registro de módulos (RF-NUC-62; un módulo nuevo aparece aquí sin tocar este
  * fichero), en dos formas que elige la hoja de estilos, sin JavaScript:
  *
- * - escritorio (≥ 1024 px): barra lateral con «Inicio», todas las entradas, «Recordatorios»,
- *   «Contactos», «Documentos» y «Ajustes»;
+ * - escritorio (≥ 1024 px): barra lateral con «Inicio», todas las entradas, «Calendario»,
+ *   «Recordatorios», «Contactos», «Documentos» y «Ajustes»;
  * - por debajo: barra inferior con «Inicio», hasta tres módulos y «Más», que abre una hoja
- *   con el resto de módulos, las entradas secundarias, «Recordatorios», «Contactos»,
- *   «Documentos» y «Ajustes».
+ *   con el resto de módulos, las entradas secundarias, «Calendario», «Recordatorios»,
+ *   «Contactos», «Documentos» y «Ajustes».
  *
  * Las dos se calculan con el hogar que la guarda de la ruta vuelve a pedir en cada
  * navegación: activar o desactivar un módulo las cambia en la siguiente.
@@ -98,6 +98,14 @@ export function HouseholdShell({
                 </Link>
               </li>
             ))}
+            {seesReminders ? (
+              <li>
+                <Link to="/h/$householdId/calendar" params={params} className={sideLinkClass} data-testid="nav-calendar">
+                  <Icon name="Calendar" />
+                  {t("core.nav.calendar")}
+                </Link>
+              </li>
+            ) : null}
             {seesReminders ? (
               <li>
                 <Link to="/h/$householdId/reminders" params={params} className={sideLinkClass} data-testid="nav-reminders">
@@ -171,6 +179,14 @@ export function HouseholdShell({
               </Link>
             </li>
           ))}
+          {seesReminders ? (
+            <li>
+              <Link to="/h/$householdId/calendar" params={params} className={sheetLinkClass} onClick={closeMore} data-testid="more-calendar">
+                <Icon name="Calendar" />
+                {t("core.nav.calendar")}
+              </Link>
+            </li>
+          ) : null}
           {seesReminders ? (
             <li>
               <Link to="/h/$householdId/reminders" params={params} className={sheetLinkClass} onClick={closeMore} data-testid="more-reminders">

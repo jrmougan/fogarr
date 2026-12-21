@@ -75,7 +75,7 @@ function useRuleText(): (recurrence: NonNullable<Reminder["recurrence"]>) => str
 }
 
 /** «Le toca a Ana · después, Bea» (RF-NUC-168) o, sin turno, «Asignado a …» / «De todos». */
-function useAssigneeText(): (reminder: Reminder, memberName: (memberId: string) => string) => string {
+export function useAssigneeText(): (reminder: Reminder, memberName: (memberId: string) => string) => string {
   const t = useTranslations();
   const format = useFormatter();
   return (reminder, memberName) => {

@@ -26,6 +26,7 @@ import { Route as AppHouseholdsIndexRouteImport } from './routes/_app/households
 import { Route as AppHouseholdsNewRouteImport } from './routes/_app/households/new'
 import { Route as PublicITokenRouteImport } from './routes/_public/i.$token'
 import { Route as AppHHouseholdIdIndexRouteImport } from './routes/_app/h/$householdId/index'
+import { Route as AppHHouseholdIdCalendarRouteImport } from './routes/_app/h/$householdId/calendar'
 import { Route as AppHHouseholdIdExpensesRouteRouteImport } from './routes/_app/h/$householdId/expenses/route'
 import { Route as AppHHouseholdIdListsRouteRouteImport } from './routes/_app/h/$householdId/lists/route'
 import { Route as AppHHouseholdIdMaintenanceRouteRouteImport } from './routes/_app/h/$householdId/maintenance/route'
@@ -151,6 +152,11 @@ const PublicITokenRoute = PublicITokenRouteImport.update({
 const AppHHouseholdIdIndexRoute = AppHHouseholdIdIndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => AppHHouseholdIdRouteRoute,
+} as any)
+const AppHHouseholdIdCalendarRoute = AppHHouseholdIdCalendarRouteImport.update({
+  id: '/calendar',
+  path: '/calendar',
   getParentRoute: () => AppHHouseholdIdRouteRoute,
 } as any)
 const AppHHouseholdIdExpensesRouteRoute =
@@ -428,6 +434,7 @@ export interface FileRoutesByFullPath {
   '/h/$householdId/pets': typeof AppHHouseholdIdPetsRouteRouteWithChildren
   '/h/$householdId/settings': typeof AppHHouseholdIdSettingsRouteRouteWithChildren
   '/h/$householdId/vehicles': typeof AppHHouseholdIdVehiclesRouteRouteWithChildren
+  '/h/$householdId/calendar': typeof AppHHouseholdIdCalendarRoute
   '/h/$householdId/notifications': typeof AppHHouseholdIdNotificationsRoute
   '/h/$householdId/': typeof AppHHouseholdIdIndexRoute
   '/h/$householdId/contacts/$contactId': typeof AppHHouseholdIdContactsContactIdRoute
@@ -480,6 +487,7 @@ export interface FileRoutesByTo {
   '/i/$token': typeof PublicITokenRoute
   '/account': typeof AppAccountIndexRoute
   '/households': typeof AppHouseholdsIndexRoute
+  '/h/$householdId/calendar': typeof AppHHouseholdIdCalendarRoute
   '/h/$householdId/notifications': typeof AppHHouseholdIdNotificationsRoute
   '/h/$householdId': typeof AppHHouseholdIdIndexRoute
   '/h/$householdId/contacts/$contactId': typeof AppHHouseholdIdContactsContactIdRoute
@@ -542,6 +550,7 @@ export interface FileRoutesById {
   '/_app/h/$householdId/pets': typeof AppHHouseholdIdPetsRouteRouteWithChildren
   '/_app/h/$householdId/settings': typeof AppHHouseholdIdSettingsRouteRouteWithChildren
   '/_app/h/$householdId/vehicles': typeof AppHHouseholdIdVehiclesRouteRouteWithChildren
+  '/_app/h/$householdId/calendar': typeof AppHHouseholdIdCalendarRoute
   '/_app/h/$householdId/notifications': typeof AppHHouseholdIdNotificationsRoute
   '/_app/h/$householdId/': typeof AppHHouseholdIdIndexRoute
   '/_app/h/$householdId/contacts/$contactId': typeof AppHHouseholdIdContactsContactIdRoute
@@ -604,6 +613,7 @@ export interface FileRouteTypes {
     | '/h/$householdId/pets'
     | '/h/$householdId/settings'
     | '/h/$householdId/vehicles'
+    | '/h/$householdId/calendar'
     | '/h/$householdId/notifications'
     | '/h/$householdId/'
     | '/h/$householdId/contacts/$contactId'
@@ -656,6 +666,7 @@ export interface FileRouteTypes {
     | '/i/$token'
     | '/account'
     | '/households'
+    | '/h/$householdId/calendar'
     | '/h/$householdId/notifications'
     | '/h/$householdId'
     | '/h/$householdId/contacts/$contactId'
@@ -717,6 +728,7 @@ export interface FileRouteTypes {
     | '/_app/h/$householdId/pets'
     | '/_app/h/$householdId/settings'
     | '/_app/h/$householdId/vehicles'
+    | '/_app/h/$householdId/calendar'
     | '/_app/h/$householdId/notifications'
     | '/_app/h/$householdId/'
     | '/_app/h/$householdId/contacts/$contactId'
@@ -885,6 +897,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/h/$householdId/'
       preLoaderRoute: typeof AppHHouseholdIdIndexRouteImport
+      parentRoute: typeof AppHHouseholdIdRouteRoute
+    }
+    '/_app/h/$householdId/calendar': {
+      id: '/_app/h/$householdId/calendar'
+      path: '/calendar'
+      fullPath: '/h/$householdId/calendar'
+      preLoaderRoute: typeof AppHHouseholdIdCalendarRouteImport
       parentRoute: typeof AppHHouseholdIdRouteRoute
     }
     '/_app/h/$householdId/expenses': {
@@ -1348,6 +1367,7 @@ interface AppHHouseholdIdRouteRouteChildren {
   AppHHouseholdIdPetsRouteRoute: typeof AppHHouseholdIdPetsRouteRouteWithChildren
   AppHHouseholdIdSettingsRouteRoute: typeof AppHHouseholdIdSettingsRouteRouteWithChildren
   AppHHouseholdIdVehiclesRouteRoute: typeof AppHHouseholdIdVehiclesRouteRouteWithChildren
+  AppHHouseholdIdCalendarRoute: typeof AppHHouseholdIdCalendarRoute
   AppHHouseholdIdNotificationsRoute: typeof AppHHouseholdIdNotificationsRoute
   AppHHouseholdIdIndexRoute: typeof AppHHouseholdIdIndexRoute
   AppHHouseholdIdContactsContactIdRoute: typeof AppHHouseholdIdContactsContactIdRoute
@@ -1369,6 +1389,7 @@ const AppHHouseholdIdRouteRouteChildren: AppHHouseholdIdRouteRouteChildren = {
     AppHHouseholdIdSettingsRouteRouteWithChildren,
   AppHHouseholdIdVehiclesRouteRoute:
     AppHHouseholdIdVehiclesRouteRouteWithChildren,
+  AppHHouseholdIdCalendarRoute: AppHHouseholdIdCalendarRoute,
   AppHHouseholdIdNotificationsRoute: AppHHouseholdIdNotificationsRoute,
   AppHHouseholdIdIndexRoute: AppHHouseholdIdIndexRoute,
   AppHHouseholdIdContactsContactIdRoute: AppHHouseholdIdContactsContactIdRoute,

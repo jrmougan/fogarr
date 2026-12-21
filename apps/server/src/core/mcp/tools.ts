@@ -9,6 +9,7 @@ import { coreTools, NO_INPUT, type CoreTool } from "./core-tools";
 import { deterministicId, idempotencyKeySchema, validateMcpTools } from "./define";
 import { withReadableMoney } from "./money";
 import { reminderTools } from "./reminder-tools";
+import { calendarTools } from "./calendar-tools";
 import { contactTools } from "@/core/contacts";
 
 // Catálogo de herramientas y ejecución de UNA llamada (docs/spec/01-nucleo.md, RF-NUC-144). Es el
@@ -111,7 +112,7 @@ export function createMcpCatalog(deps: McpDeps, moduleTools: ReadonlyArray<{ mod
 
   const entries: CatalogEntry[] = [
     ...coreTools.map(coreEntry),
-    ...reminderTools.map((tool) => toolEntry("core", tool)),
+    ...[...reminderTools, ...calendarTools].map((tool) => toolEntry("core", tool)),
     ...contactTools.map((tool) => toolEntry("core", tool)),
     ...moduleTools.filter(({ moduleId }) => !deps.disabledModules.includes(moduleId)).flatMap(({ moduleId, tools }) => tools.map((tool) => toolEntry(moduleId, tool))),
   ];

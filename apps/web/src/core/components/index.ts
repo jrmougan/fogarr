@@ -8,6 +8,7 @@ export { AppProviders } from "./app-providers";
 export { AttachmentGallery, AttachmentGrid, type AttachmentGalleryProps, type AttachmentGridProps } from "./attachment-gallery";
 export { AttachmentImage, type AttachmentImageProps } from "./attachment-image";
 export { AttachmentUploader, type AttachmentUploaderProps } from "./attachment-uploader";
+export { CalendarPage } from "./calendar-page";
 export { ActivityWidget } from "./activity-widget";
 export { ContactDetailPage } from "./contact-detail-page";
 export { ContactForm, type ContactFormProps } from "./contact-form";

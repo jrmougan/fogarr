@@ -546,6 +546,7 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
       "core.sync.pull": () => "?scope=lists",
       "core.attachments.list": () => `?refModule=core&refType=member&refId=${members.ana}`,
       "core.costs.list": () => `?subjectModule=vehicles&subjectType=vehicle&subjectId=${costsA.vehicle}`,
+      "core.calendar.list": () => "?from=2026-01-01&to=2026-12-31&includeOverdue=true",
     };
 
     /** Cuerpos VÁLIDOS de las escrituras del núcleo: que la validación no tape la comprobación. */

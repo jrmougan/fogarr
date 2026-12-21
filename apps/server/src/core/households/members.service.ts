@@ -227,7 +227,7 @@ export async function removeMember(
     // Sale de los turnos (RF-NUC-168 g); si alguno se queda sin nadie, avisa a OWNER y ADMIN.
     await leaveRotations(tx.db, target.id, { now: ctx.now, actorMemberId: ctx.member.id });
     // TODO(core/households): los efectos que dependen de piezas sin construir (RF-NUC-39):
-    // borrar sus preferencias y feeds ICS.
+    // borrar sus preferencias.
     return { id: target.id, status, anonymized };
   });
 }

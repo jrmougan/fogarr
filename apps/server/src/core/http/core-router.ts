@@ -28,6 +28,7 @@ import { acceptProposal, dismissProposal, listProposals } from "@/core/list-prop
 import type { Actor } from "@/core/kernel";
 import { isModuleId } from "@fogarr/core/kernel";
 import { countUnreadNotifications, getNotification, householdsWithUnread, listNotifications, markNotificationsRead, requestTestPush } from "@/core/notifications";
+import { listCalendar } from "@/core/calendar";
 import { completeReminder, createReminder, getReminder, listReminders, removeReminder, skipReminder, snoozeReminder, updateReminder } from "@/core/reminders";
 import { pullChanges } from "@/core/sync";
 import { completeSetup, getSetupStatus } from "@/core/setup";
@@ -369,6 +370,9 @@ export const coreRouter = api.core.router({
     complete: api.core.reminders.complete.handler(({ input, context }) => completeReminder(context.ctx, input, { translate: context.t })),
     skip: api.core.reminders.skip.handler(({ input, context }) => skipReminder(context.ctx, input.reminderId, { translate: context.t })),
     snooze: api.core.reminders.snooze.handler(({ input, context }) => snoozeReminder(context.ctx, input, { translate: context.t })),
+  },
+  calendar: {
+    list: api.core.calendar.list.handler(({ input, context }) => listCalendar(context.ctx, input, { translate: context.t })),
   },
   modules: {
     list: api.core.modules.list.handler(({ context }) => {

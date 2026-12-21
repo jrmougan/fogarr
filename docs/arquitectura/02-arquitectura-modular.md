@@ -834,7 +834,6 @@ Tablas del núcleo (todas con prefijo `core_`):
 | Dispositivos | `core_device`, `core_device_pairing` |
 | Sincronización | `core_sync_change` (+ columna `core_household.syncRevision`) |
 | API | `core_idempotency_key`, `core_rate_limit` |
-| Calendario | `core_calendar_feed` |
 | Actividad | `core_activity` |
 | Eventos | `core_event_outbox` (entregas pendientes a los suscriptores) |
 | Costes | `core_cost` |
@@ -921,7 +920,7 @@ upsertFrom(source, input)   syncFrom(source, ref, inputs)   cancelForFrom(source
 - Volver a declarar con `upsert` uno ya hecho u omitido, con la misma fecha, no lo resucita; con otra fecha crea el siguiente. Uno cancelado vuelve a estar pendiente.
 - Los disparadores **no temporales** (por kilómetros, por horas de uso) los calcula el módulo, que traduce a una fecha estimada y llama a `upsert` con el mismo `dedupeKey`.
 - Eventos: `core.reminder.due` (al alcanzar cada antelación y en la fecha), `core.reminder.completed`, `core.reminder.skipped`. Un módulo que necesite reaccionar (p. ej. Mantenimiento registra la intervención al completar) los consume filtrando por `ref.moduleId`. Payload de `completed` y `skipped`: `{ reminderId, ref?, kind, dedupeKey?, completedOn?, completedByMemberId?, nextReminderId? }`; `completedByMemberId` es quien completó u omitió (nulo si lo hizo un trabajo) y `dedupeKey` es la clave con la que el módulo lo creó, para que no tenga que releer el recordatorio.
-- **Título traducible**: los recordatorios que crea un módulo pasan `titleKey` + `titleParams`; el núcleo guarda clave y parámetros y resuelve el texto al idioma de cada destinatario al servir la API, la agenda, el feed ICS (idioma del hogar) y los avisos. Los recordatorios manuales guardan `title` tal cual.
+- **Título traducible**: los recordatorios que crea un módulo pasan `titleKey` + `titleParams`; el núcleo guarda clave y parámetros y resuelve el texto al idioma de cada destinatario al servir la API, la agenda y los avisos. Los recordatorios manuales guardan `title` tal cual.
 - Trabajo `core.reminders.scan` cada 5 minutos: busca vencimientos según la zona horaria del hogar (los de tipo `dueDate` avisan a las 09:00 locales) y genera notificaciones. Avanza `noticedUntil` en la misma transacción que el aviso, así que repetirlo o ejecutarlo en varias réplicas no duplica.
 
 **Ampliación RF-NUC-168 y RF-NUC-169: turnos y rutinas (fase 6a; `docs/cambios/2026-12-20-turnos-y-rutinas.md`).** Es aditiva: todo lo anterior vale igual para un recordatorio que no use estos campos.
@@ -933,7 +932,7 @@ type ReminderInput = { /* lo anterior */
   rotationId?: string;                  // turno (apartado 6.14); incompatible con assigneeMemberIds
   missedPolicy?: "KEEP" | "SKIP" | "CONFIRM";   // por defecto "KEEP": queda vencido. "SKIP": se omite solo al llegar la siguiente.
                                         // "CONFIRM": queda "sin confirmar" hasta que alguien lo marque; nunca se omite solo
-  showInCalendar?: boolean;             // por defecto true; con false no sale en agenda, «Próximamente» ni feed ICS
+  showInCalendar?: boolean;             // por defecto true; con false no sale en agenda ni «Próximamente»
   overdueNotifyMinutes?: number;        // solo con dueAt: un aviso si pasado ese margen sigue sin marcar. Obligatorio con "CONFIRM"
   noticeSince?: Date;                   // al crear: cuentan los avisos posteriores a ese instante, aunque ya hayan pasado (por defecto, ahora)
 };
@@ -987,22 +986,25 @@ El calendario es una **vista agregada, sin tabla de eventos propia**. Fuentes: l
 
 ```ts
 export interface CalendarProvider {
-  list(ctx: HouseholdContext, range: { from: string; to: string }): Promise<CalendarItem[]>;
+  list(ctx: HouseholdContext, range: { from: string; to: string }, options: { signal: AbortSignal }): Promise<CalendarItem[]>;
 }
-export interface CalendarItem {
+export type CalendarItem = {
   id: string;                         // estable: "<moduleId>:<entityType>:<entityId>[:sufijo]"
-  title: string;
-  date: string;                       // "YYYY-MM-DD" (día completo) …
+  date: string;                       // "YYYY-MM-DD" en la zona del hogar (día completo) …
   startsAt?: string; endsAt?: string; // … o instantes ISO
-  ref: EntityRef;
+  ref: EntityRef;                     // de este mismo módulo
   kind: string;                       // "vehicles.service", "expenses.recurring", ...
   icon?: string; memberIds?: string[];
-}
+  amount?: { cents: number; currency: string };   // nunca dentro del título
+} & ({ title: string } | { titleKey: string; titleParams?: Record<string, string | number> });
 ```
 
 - Un módulo aporta por proveedor solo lo que **no** sea ya un recordatorio (p. ej. próximos cargos recurrentes, citas veterinarias pasadas), para no duplicar.
-- Página y pantalla `/h/{householdId}/calendar` y `GET /api/v1/households/{householdId}/calendar?from&to`.
-- Suscripción ICS de solo lectura: `GET /api/v1/calendar/feed/{token}.ics`; el token se guarda como hash en `core_calendar_feed` y es revocable.
+- El núcleo solo llama al proveedor de un módulo activo y accesible para el miembro; el proveedor aplica los permisos de sus entidades con `ctx` (y omite `amount` si el miembro no puede verlo). Se consultan en paralelo con un plazo de 2 s cada uno: al vencer se aborta `signal`, la agenda sale sin ese módulo y lo indica en `errors` (RF-NUC-104).
+- El núcleo valida lo que recibe y descarta sin error lo que no cumpla el contrato (`id` sin el prefijo del módulo, `ref` de otro módulo, fecha fuera del rango), deduplica por `id`, traduce `titleKey` al idioma de la petición y corta a 1000 elementos por proveedor y 2000 en total.
+- Página `/h/{householdId}/calendar` y `GET /api/v1/households/{householdId}/calendar?from&to&modules&member&includeOverdue` (rango de 366 días como mucho).
+- Sin suscripción ICS ni calendarios de terceros (RF-NUC-105, descartado el 2026-12-21): la agenda se ve dentro de fogarr y los avisos llegan por push.
+- Pruebas: `@/core/testing/calendar` sustituye `providers.calendar` de un manifiesto por un proveedor de mentira (elementos, lento o roto).
 
 ### 6.7 Actividad y auditoría — `@/core/activity`
 

@@ -384,6 +384,8 @@ function parseMigrations(): ParsedTable[] {
   for (const owner of readdirSync(dir)) {
     for (const file of readdirSync(join(dir, owner)).sort()) {
       const source = readFileSync(join(dir, owner, file), "utf8").replace(/^\s*--.*$/gm, "");
+      // Una tabla retirada después (`DROP TABLE`) ya no cuenta.
+      for (const match of source.matchAll(/DROP TABLE "(\w+)"/g)) tables.delete(match[1] as string);
       for (const match of source.matchAll(/CREATE TABLE "(\w+)" \(\n([\s\S]*?)\n\);/g)) {
         const body = match[2] ?? "";
         const column = /^\s+"householdId" TEXT( NOT NULL)?/m.exec(body);
@@ -494,7 +496,11 @@ describe("migraciones: políticas RLS de las tablas de hogar", () => {
   });
 
   it("no hay políticas de más: ni en tablas sin hogar ni con otros nombres", () => {
-    const written = [...everything.matchAll(/CREATE POLICY "(\w+)" ON "(\w+)"/g)].map((match) => `${match[2]}.${match[1]}`);
+    // Las de una tabla retirada se borran con ella (`DROP POLICY` y `DROP TABLE`, en ese orden).
+    const dropped = new Set([...everything.matchAll(/DROP POLICY "(\w+)" ON "(\w+)"/g)].map((match) => `${match[2]}.${match[1]}`));
+    const written = [...everything.matchAll(/CREATE POLICY "(\w+)" ON "(\w+)"/g)]
+      .map((match) => `${match[2]}.${match[1]}`)
+      .filter((policy) => !dropped.has(policy));
     expect(written.sort()).toEqual(allExpectedPolicies().map((policy) => `${policy.table}.${policy.name}`).sort());
     for (const table of [...tablesWithScope("global"), ...tablesWithScope("household")]) expect(expectedPolicies(table)).toEqual([]);
   });

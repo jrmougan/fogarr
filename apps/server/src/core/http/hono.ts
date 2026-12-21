@@ -40,7 +40,7 @@ export function createHttpPieces({ env, logger, translator, defaultLocale }: Htt
     // (puede llevar códigos de un solo uso).
     // El token de una invitación no llega aquí: `/i/{token}` es una ruta de la web (no se
     // registra) y la API lo recibe en el cuerpo.
-    // TODO(core/http): redactar los segmentos con token (feed ICS) cuando existan esas rutas.
+    // Ninguna ruta de la API lleva un token en la ruta: si alguna llega a llevarlo, se redacta aquí.
     if (!c.req.path.startsWith("/api/") || c.req.path === "/api/health") return;
     logger.info(
       {

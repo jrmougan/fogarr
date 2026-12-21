@@ -35,6 +35,11 @@ import {
 import { ROTATION_MAX_MEMBERS, ROTATION_MODES } from "../lib/rotation";
 import { HOUSEHOLD_STATUSES, HOUSEHOLD_TYPES, MEMBER_ROLES, MEMBER_STATUSES } from "../kernel/roles";
 import {
+  CALENDAR_ENTRY_SOURCES,
+  CALENDAR_PROVIDER_ERRORS,
+  CALENDAR_SOURCES,
+} from "../kernel/calendar-policy";
+import {
   ATTACHMENT_ROLES,
   ATTACHMENT_STORED_TYPES,
   ATTACHMENT_TITLE_MAX_LENGTH,
@@ -1340,3 +1345,77 @@ export const syncPageSchema = z.object({
   nextCursor: z.string().nullable(),
 });
 export type SyncPage = z.infer<typeof syncPageSchema>;
+
+// ---------------------------------------------------------------------------------------
+// Agenda del hogar (RF-NUC-100 a RF-NUC-105). Vista agregada, sin tabla de eventos.
+
+/** En la URL una lista llega como `a,b`, como un solo valor o repetida: siempre sale una lista. */
+const calendarSourcesQuery = z
+  .union([z.string(), z.array(z.string())])
+  .transform((value) => (Array.isArray(value) ? value : value.split(",")).map((item) => item.trim()).filter((item) => item.length > 0))
+  .pipe(z.array(z.enum(CALENDAR_SOURCES)).max(CALENDAR_SOURCES.length));
+
+/**
+ * `calendar.list`. `from` y `to` son días de la zona del hogar, ambos incluidos, como mucho
+ * `CALENDAR_MAX_RANGE_DAYS` (si no, 422). `modules`: solo esas fuentes (`core` son los
+ * recordatorios manuales y los del núcleo). `member`: «solo lo mío», SOLO lo asignado a ese
+ * miembro (lo que no tiene a nadie asignado no sale). `includeOverdue`: suma los recordatorios pendientes
+ * vencidos antes de `from`.
+ */
+export const calendarListInputSchema = z.object({
+  from: reminderDate,
+  to: reminderDate,
+  modules: calendarSourcesQuery.optional(),
+  member: reminderId.optional(),
+  includeOverdue: z
+    // En la URL llega como texto: `?includeOverdue=true`.
+    .union([z.boolean(), z.enum(["true", "false"])])
+    .transform((value) => value === true || value === "true")
+    .optional(),
+});
+export type CalendarListInput = z.infer<typeof calendarListInputSchema>;
+
+/**
+ * Un elemento de la agenda: un recordatorio pendiente o lo que aporta un módulo. `id` es
+ * estable (`core:reminder:<id>` o `<moduleId>:<tipo>:<id>[:sufijo]`) y no se repite. `date` es
+ * el día (de inicio) en la zona del hogar; `allDay` dice si es de día completo o tiene hora
+ * (`startsAt`, y `endsAt` si el módulo la da). `title` llega traducido al idioma de la petición.
+ */
+export const calendarEntrySchema = z.object({
+  id: z.string(),
+  source: openEnum(CALENDAR_ENTRY_SOURCES),
+  /** `core` en los recordatorios manuales y del núcleo; si no, el módulo de su entidad. */
+  moduleId: z.string(),
+  kind: z.string(),
+  title: z.string(),
+  date: z.string(),
+  allDay: z.boolean(),
+  startsAt: z.string().nullable(),
+  endsAt: z.string().nullable(),
+  /** Icono del elemento; `null`: el del módulo. */
+  icon: z.string().nullable(),
+  /** Miembros implicados (asignados). Vacío: de todos (no sale con «solo lo mío»). */
+  memberIds: z.array(z.string()),
+  ref: z.object({ moduleId: z.string(), entityType: z.string(), entityId: z.string() }).nullable(),
+  /** Ruta de su entidad (`/h/{householdId}/…`), o la del recordatorio si es manual. */
+  path: z.string().nullable(),
+  /** Recordatorio pendiente y pasada su fecha (RF-NUC-85). */
+  overdue: z.boolean(),
+  /** Importe que el módulo asocia al elemento, si lo hay y quien mira puede verlo. */
+  amount: z.object({ cents: z.number().int(), currency: z.string() }).nullable(),
+  /** El recordatorio completo cuando `source = "reminder"`: para completar, omitir y posponer. */
+  reminder: reminderSchema.nullable(),
+});
+export type CalendarEntry = z.infer<typeof calendarEntrySchema>;
+
+/**
+ * Resultado de `calendar.list`: los elementos fusionados y ordenados (fecha, hora, título).
+ * `errors`, un aviso por cada módulo cuyo proveedor falló o tardó más de 2 s (RF-NUC-104):
+ * el resto se pinta igual. `truncated`: se superó el máximo de elementos y faltan los últimos.
+ */
+export const calendarListOutputSchema = z.object({
+  items: z.array(calendarEntrySchema),
+  errors: z.array(z.object({ moduleId: z.string(), code: openEnum(CALENDAR_PROVIDER_ERRORS) })),
+  truncated: z.boolean(),
+});
+export type CalendarListOutput = z.infer<typeof calendarListOutputSchema>;

@@ -92,23 +92,47 @@ export interface JobDef {
   catchUp?: boolean;
 }
 
-export interface CalendarItem {
-  /** Estable: "<moduleId>:<entityType>:<entityId>[:sufijo]". */
+/**
+ * Un elemento que un módulo aporta a la agenda del hogar (02-arquitectura-modular.md, apartado
+ * 6.6; RF-NUC-100). NUNCA lo que ya es un recordatorio del núcleo: eso lo pone el núcleo. Lo
+ * que no cumpla estas reglas (id sin el prefijo del módulo, `ref` de otro módulo, fecha no
+ * válida o fuera del rango pedido) se descarta sin error.
+ */
+export type CalendarItem = {
+  /** Estable y único en el hogar: "<moduleId>:<entityType>:<entityId>[:sufijo]". */
   id: string;
-  title: string;
-  /** "YYYY-MM-DD" (día completo)… */
+  /** Día (de inicio) en la zona del hogar, "YYYY-MM-DD". Sin `startsAt`, es de día completo. */
   date: string;
-  /** …o instantes ISO. */
-  startsAt?: string;
-  endsAt?: string;
+  /** Instantes ISO con zona; `startsAt` cae en `date`. */
+  startsAt?: string | undefined;
+  endsAt?: string | undefined;
   ref: EntityRef;
+  /** "<moduleId>.<clave>": "vehicles.service", "expenses.recurring"… */
   kind: string;
-  icon?: string;
-  memberIds?: string[];
-}
+  /** Icono propio; sin él, el del módulo. */
+  icon?: string | undefined;
+  /** Miembros implicados; vacío o sin él, de todos (y fuera de «solo lo mío»). */
+  memberIds?: readonly string[] | undefined;
+  /**
+   * Importe asociado, en céntimos. NUNCA dentro del título: la agenda lo formatea aparte. El
+   * proveedor lo omite si el miembro no puede verlo.
+   */
+  amount?: { cents: number; currency: string } | undefined;
+} & (
+  | { title: string; titleKey?: undefined; titleParams?: undefined }
+  /** Clave i18n del módulo: se traduce al idioma de la petición. */
+  | { title?: undefined; titleKey: string; titleParams?: Record<string, string | number> | undefined }
+);
 
+/**
+ * Proveedor de la agenda de un módulo (`providers.calendar`). El núcleo solo lo llama si el
+ * módulo está activo y el miembro tiene acceso a él (RF-NUC-36); el proveedor aplica además
+ * los permisos de sus entidades con `ctx`. Se consulta en paralelo con los demás con un plazo
+ * de 2 s (RF-NUC-104): pasado ese plazo `signal` se aborta y su resultado se ignora.
+ * `range` son días de la zona del hogar, ambos incluidos.
+ */
 export interface CalendarProvider {
-  list(ctx: HouseholdContext, range: { from: string; to: string }): Promise<CalendarItem[]>;
+  list(ctx: HouseholdContext, range: { from: string; to: string }, options: { signal: AbortSignal }): Promise<CalendarItem[]>;
 }
 
 export interface SearchProvider {

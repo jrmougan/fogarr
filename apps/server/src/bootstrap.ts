@@ -5,6 +5,7 @@ import type { JobDef } from "@/core/kernel";
 import { configureOcr, insecureUrlWarning, oidcAutoRegisterWarning, publicConfigOf, SERVER_VERSION, toAuthEnv, toOcrEnv, toRuntimeEnv, type Env } from "@/core/config";
 import { resolveApiKeyAccess } from "@/core/api-keys";
 import { configureActivity } from "@/core/activity";
+import { configureCalendar } from "@/core/calendar";
 import { attachmentsPurgeJob, configureAttachments, LocalStorage } from "@/core/attachments";
 import { createAuthHttpHandler, createAuthService, createResolveActor } from "@/core/auth";
 import { backupJob } from "@/core/backup";
@@ -178,6 +179,11 @@ export async function bootstrap(registry: ModuleRegistry, env: Env): Promise<Boo
   });
   const loadContext = (actor: Actor, householdId: string, now: Date) =>
     loadHouseholdContext(actor, householdId, { now, descriptors: registry.descriptors, disabledModules: config.disabledModules });
+  // Agenda (RF-NUC-100 a RF-NUC-104): los `providers.calendar` de los manifiestos.
+  configureCalendar({
+    providers: registry.manifests.flatMap(({ descriptor, providers }) => (providers?.calendar ? [{ moduleId: descriptor.id, load: providers.calendar }] : [])),
+  });
+
   const apiHandler = createApiHandler(
     {
       resolveActor,
