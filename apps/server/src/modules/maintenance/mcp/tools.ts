@@ -128,7 +128,7 @@ export const maintenanceTools: readonly McpTool[] = [
     description: "Crea una tarea cotidiana que se repite, para cualquiera, para unos miembros fijos o por turnos. Mira antes con maintenance_list_chores si ya existe. Para revisiones y arreglos de la casa, maintenance_create_task.",
     access: "write",
     idempotencyKey: "required",
-    permission: "maintenance.task.create",
+    permission: "maintenance.chore.manage",
     input: createChoreInput,
     handler: (ctx, input, run) => createChore(ctx, { ...input, householdId: ctx.householdId }, run.t, { id: run.clientId() }),
   }),

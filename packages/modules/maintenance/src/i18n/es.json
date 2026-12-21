@@ -27,6 +27,7 @@
       "taskComplete": "Completar tareas",
       "taskDelete": "Borrar tareas",
       "templateManage": "Gestionar plantillas de tareas",
+      "choreManage": "Crear, editar y quitar tareas del hogar",
       "issueRead": "Ver incidencias",
       "issueCreate": "Abrir incidencias",
       "issueUpdateOwn": "Editar sus propias incidencias",

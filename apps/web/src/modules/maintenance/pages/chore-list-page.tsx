@@ -25,7 +25,7 @@ export function ChoreListPage({ household }: { household: HouseholdView }) {
   const memberName = useMemberName(household.id);
   const chores = useChores(household.id);
   const actions = useChoreActions(household);
-  const create = mayDo(household, "maintenance.task.create") ? (
+  const create = mayDo(household, "maintenance.chore.manage") ? (
     <Button asChild>
       <Link to="/h/$householdId/maintenance/chores/new" params={{ householdId: household.id }} data-testid="chore-new">
         <Icon name="Plus" />

@@ -341,7 +341,7 @@ export const maintenanceContract = {
       .input(householdParams)
       .output(pageOf(choreSchema)),
     create: base
-      .meta({ module: "maintenance", permission: "maintenance.task.create", since: 36 })
+      .meta({ module: "maintenance", permission: "maintenance.chore.manage", since: 36 })
       .errors({ CHORE_LIMIT_REACHED })
       .route({ method: "POST", path: householdRoute("/maintenance/chores"), successStatus: 201, summary: "Crea una tarea del hogar que se repite" })
       .input(householdParams.extend(createChoreSchema.shape))
@@ -352,12 +352,12 @@ export const maintenanceContract = {
       .input(choreParams)
       .output(choreSchema),
     update: base
-      .meta({ module: "maintenance", permission: "maintenance.task.update", since: 36 })
+      .meta({ module: "maintenance", permission: "maintenance.chore.manage", since: 36 })
       .route({ method: "PATCH", path: householdRoute("/maintenance/chores/{choreId}"), summary: "Cambia una tarea del hogar" })
       .input(choreParams.extend(updateChoreSchema.shape))
       .output(choreSchema),
     remove: base
-      .meta({ module: "maintenance", permission: "maintenance.task.update", since: 36 })
+      .meta({ module: "maintenance", permission: "maintenance.chore.manage", since: 36 })
       .route({ method: "DELETE", path: householdRoute("/maintenance/chores/{choreId}"), summary: "Deja de repetir una tarea del hogar; lo ya hecho se conserva" })
       .input(choreParams)
       .output(deletedSchema),

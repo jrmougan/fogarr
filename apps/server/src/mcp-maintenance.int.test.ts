@@ -163,6 +163,16 @@ describe.skipIf(!integrationDatabaseAvailable())("servidor MCP: herramientas de 
     await limited.ok("maintenance_complete_task", { taskId: ids.taskId, occurrenceSeq: 0 });
   });
 
+  it("RF-MAN-61 (permisos), RF-MAN-52: MEMBER no crea tareas del hogar por MCP; solo OWNER y ADMIN", async () => {
+    const { ana } = await seeded();
+    const member = await as(await mcp.join(ana.householdId, "MEMBER", "Bea"));
+    const admin = await as(await mcp.join(ana.householdId, "ADMIN", "Carlos"));
+    const before = await dump();
+    expect((await member.call("maintenance_create_chore", argsOf("maintenance_create_chore", { assetId: "", taskId: "" }))).code).toBe("FORBIDDEN");
+    expect(await dump()).toEqual(before);
+    await admin.ok("maintenance_create_chore", argsOf("maintenance_create_chore", { assetId: "", taskId: "" }));
+  });
+
   it("RNF-NUC-01, RF-NUC-147 (Mantenimiento): con ids de otro hogar todas responden NOT_FOUND, y con el módulo desactivado MODULE_DISABLED; no escriben nada", async () => {
     const [home, other] = [await seeded(), await seeded()];
     const before = await dump();

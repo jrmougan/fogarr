@@ -52,6 +52,8 @@ export const maintenanceDescriptor: ModuleDescriptor = {
     { key: "maintenance.task.complete", labelKey: "maintenance.perm.taskComplete", minRole: "LIMITED" },
     { key: "maintenance.task.delete", labelKey: "maintenance.perm.taskDelete", minRole: "ADMIN" },
     { key: "maintenance.template.manage", labelKey: "maintenance.perm.templateManage", minRole: "ADMIN" },
+    // Tareas del hogar (RF-MAN-61): crearlas, cambiarlas y quitarlas; marcarlas es del núcleo.
+    { key: "maintenance.chore.manage", labelKey: "maintenance.perm.choreManage", minRole: "ADMIN" },
     { key: "maintenance.issue.read", labelKey: "maintenance.perm.issueRead", minRole: "LIMITED" },
     { key: "maintenance.issue.create", labelKey: "maintenance.perm.issueCreate", minRole: "LIMITED" },
     { key: "maintenance.issue.updateOwn", labelKey: "maintenance.perm.issueUpdateOwn", minRole: "LIMITED", ownOnly: true },

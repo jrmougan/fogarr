@@ -98,7 +98,7 @@ export function ChoreNewPage({ household, onDone }: { household: HouseholdView; 
   const t = useTranslations();
   return (
     <ChildPage household={household} parent="chores" title={t("maintenance.chores.new")} testId="chore-new-page">
-      {mayDo(household, "maintenance.task.create") ? (
+      {mayDo(household, "maintenance.chore.manage") ? (
         <ChoreForm household={household} onDone={onDone} />
       ) : (
         <Card>

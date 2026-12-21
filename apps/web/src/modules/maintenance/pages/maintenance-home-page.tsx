@@ -47,18 +47,18 @@ function FirstSteps({ household }: { household: HouseholdView }) {
           </li>
         ) : null}
         {mayDo(household, "maintenance.task.create") ? (
-          <>
-            <li>
-              <Link to="/h/$householdId/maintenance/tasks/new" params={params} className={actionLinkClass}>
-                {t("maintenance.home.stepTask")}
-              </Link>
-            </li>
-            <li>
-              <Link to="/h/$householdId/maintenance/chores/new" params={params} className={actionLinkClass}>
-                {t("maintenance.home.stepChore")}
-              </Link>
-            </li>
-          </>
+          <li>
+            <Link to="/h/$householdId/maintenance/tasks/new" params={params} className={actionLinkClass}>
+              {t("maintenance.home.stepTask")}
+            </Link>
+          </li>
+        ) : null}
+        {mayDo(household, "maintenance.chore.manage") ? (
+          <li>
+            <Link to="/h/$householdId/maintenance/chores/new" params={params} className={actionLinkClass}>
+              {t("maintenance.home.stepChore")}
+            </Link>
+          </li>
         ) : null}
       </ol>
     </Card>

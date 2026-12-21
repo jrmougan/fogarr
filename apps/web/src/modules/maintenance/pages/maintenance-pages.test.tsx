@@ -259,6 +259,13 @@ describe("inicio, tareas del hogar y widget", () => {
     await waitFor(() => expect(server.reads.filter((read) => read === "GET /maintenance/chores")).toHaveLength(2));
   });
 
+  it("RF-MAN-61 (permisos) (web): sin `maintenance.chore.manage` no se ofrece crearla, pero sí marcarla", async () => {
+    const server = fakeServer({ "GET /maintenance/chores": () => page([chore("Sacar la basura")]) });
+    await renderWithApp(<ChoreListPage household={without("maintenance.chore.manage")} />, { fetch: server.fetch });
+    expect(await screen.findByTestId("reminder-done")).toBeTruthy();
+    expect(screen.queryByTestId("chore-new")).toBeNull();
+  });
+
   it("RF-MAN-50 (web): el widget pide las vencidas y las de 7 días, y se completan desde él", async () => {
     const detail = { ...household(), currency: "EUR", modules: [{ id: "maintenance", enabled: true }] };
     const server = fakeServer({

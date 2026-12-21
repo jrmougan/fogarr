@@ -35,13 +35,16 @@ hay importación CSV (MA-6).
 - Búsqueda global y tiempo real (`RF-MAN-51`): el núcleo no tiene esos servicios.
 - La aplicación: la hace el mantenedor; los *hooks* de `client/` ya existen.
 
-## Decisiones conservadoras (por confirmar)
+## Decisiones conservadoras (confirmadas el 2026-12-21)
+
+El usuario las revisó el 2026-12-21: todas quedan como estaban salvo la 4, que cambia.
 
 1. **«Tareas del hogar» sin tabla**: cada una es una serie de recordatorios del núcleo. No tienen
    pausa, elemento, historial ni coste.
 2. Si nadie la hace antes de la siguiente vez, **se omite sola**; se puede elegir que espere.
 3. **No salen en la agenda** ni en «Próximamente» salvo que se active en cada una.
-4. Crearlas, editarlas y quitarlas: `MEMBER`; marcarlas: también `LIMITED`.
+4. Crearlas, editarlas y quitarlas: solo `OWNER` y `ADMIN` (`maintenance.chore.manage`); marcarlas
+   u omitirlas: también `MEMBER` y `LIMITED`. (Cambiada el 2026-12-21: antes, `MEMBER` las gestionaba.)
 5. **Completar una ocurrencia ya cerrada**: el mismo reintento devuelve lo hecho; otra persona
    recibe 409 con quién y cuándo.
 6. **Archivar una vivienda** no pausa sus tareas: calla sus avisos hasta recuperarla.

@@ -231,7 +231,7 @@ Lo cotidiano (limpieza semanal, basura, lavadoras) vive en Mantenimiento desde e
 
 | ID | Requisito | Prioridad | Criterios de aceptación |
 |---|---|---|---|
-| RF-MAN-61 | **Tareas del hogar.** Crear, ver, editar y quitar tareas cotidianas que se repiten, con título, notas, periodicidad (cada N días, semanas —con días de la semana—, meses o años) y hora opcional | MVP | (a) Siempre se repiten: lo puntual es un recordatorio o una tarea de mantenimiento. (b) El formulario ofrece ideas habituales (basura, limpieza, lavadoras…) que solo lo rellenan. (c) Editar cambia la ocurrencia pendiente y las siguientes; lo ya hecho no cambia. (d) Quitarla deja de repetirla y conserva lo hecho. (e) Hasta 100 por hogar (422 `CHORE_LIMIT_REACHED`). (f) Una de otro hogar responde 404 |
+| RF-MAN-61 | **Tareas del hogar.** Crear, ver, editar y quitar tareas cotidianas que se repiten, con título, notas, periodicidad (cada N días, semanas —con días de la semana—, meses o años) y hora opcional | MVP | (a) Siempre se repiten: lo puntual es un recordatorio o una tarea de mantenimiento. (b) El formulario ofrece ideas habituales (basura, limpieza, lavadoras…) que solo lo rellenan. (c) Editar cambia la ocurrencia pendiente y las siguientes; lo ya hecho no cambia. (d) Quitarla deja de repetirla y conserva lo hecho. (e) Hasta 100 por hogar (422 `CHORE_LIMIT_REACHED`). (f) Una de otro hogar responde 404. (g) Solo `OWNER` y `ADMIN` las crean, editan y quitan (`maintenance.chore.manage`); `MEMBER` y `LIMITED` las ven y las marcan u omiten (decisión del 2026-12-21) |
 | RF-MAN-62 | **A quién le toca.** Cualquiera, miembros fijos o por turnos (RF-NUC-168, modos `OCCURRENCE` y por periodo) | MVP | (a) La lista muestra a quién le toca y quién va después. (b) El turno lo mueve el núcleo, no el módulo. (c) Marcarla puede cualquiera con permiso, no solo quien tiene el turno |
 | RF-MAN-63 | **Marcar u omitir.** Desde la sección, «Próximamente», los recordatorios o el aviso; el resultado es el mismo | MVP | (a) Es completar u omitir el recordatorio del núcleo y no crea intervención. (b) Por defecto, si nadie la hace antes de la siguiente vez, la anterior se omite sola (`missedPolicy: SKIP`) y no se acumulan; se puede elegir que espere (`KEEP`). (c) Se ve cuándo se hizo por última vez y quién |
 | RF-MAN-64 | **Sin ruido.** Las tareas del hogar no llenan la agenda | MVP | (a) Por defecto no salen en la agenda ni en «Próximamente»; se activa por tarea. (b) La portada del módulo enseña las de hoy y las atrasadas, aparte del mantenimiento |
@@ -895,8 +895,8 @@ Las rutas cuelgan de `/api/v1/households/{householdId}/maintenance`. El nombre d
 | `templates.list` | `GET /templates` | `maintenance.task.read` | `assetCategoryKey?` | Plantillas de sistema y del hogar |
 | `templates.create` | `POST /templates` | `maintenance.template.manage` | `createTemplateSchema` (de cero, `fromTaskId` o `fromTemplateId`) | Plantilla |
 | `templates.update` · `templates.remove` | `PATCH` · `DELETE /templates/{templateId}` | `maintenance.template.manage` | `updateTemplateSchema` | Plantilla / borrado (403 si es de sistema) |
-| `chores.list` · `chores.create` | `GET` · `POST /chores` | `maintenance.task.read` / `maintenance.task.create` | `createChoreSchema` | Tareas del hogar (RF-MAN-61): `{ id, reminder, lastCompletedOn, lastCompletedByMemberId, canUpdate }`. Marcar u omitir: `core.reminders.complete` · `.skip` con `reminder.id` |
-| `chores.get` · `chores.update` · `chores.remove` | `GET` · `PATCH` · `DELETE /chores/{choreId}` | `maintenance.task.read` / `maintenance.task.update` | `updateChoreSchema` | Tarea del hogar / borrado |
+| `chores.list` · `chores.create` | `GET` · `POST /chores` | `maintenance.task.read` / `maintenance.chore.manage` | `createChoreSchema` | Tareas del hogar (RF-MAN-61): `{ id, reminder, lastCompletedOn, lastCompletedByMemberId, canUpdate }`. Marcar u omitir: `core.reminders.complete` · `.skip` con `reminder.id` |
+| `chores.get` · `chores.update` · `chores.remove` | `GET` · `PATCH` · `DELETE /chores/{choreId}` | `maintenance.task.read` / `maintenance.chore.manage` | `updateChoreSchema` | Tarea del hogar / borrado |
 | `settings.get` · `settings.set` | `GET` · `PUT /settings` | `maintenance.task.read` / `maintenance.property.update` | Solo las claves que cambian | Ajustes del apartado 4.7 |
 | `issues.list` | `GET /issues` | `maintenance.issue.read` | `propertyId?`, `assetId?`, `status?`, `severity?`, `assignedToMemberId?`, `cursor`, `limit` | Incidencias |
 | `issues.create` (`offline`) | `POST /issues` | `maintenance.issue.create` | `createIssueSchema` (admite `id` generado en el cliente y `attachmentIds`; sin `propertyId`, la vivienda por defecto) | Incidencia |
@@ -1073,7 +1073,7 @@ Registradas con `providers.mcp` del manifiesto de servidor (`apps/server/src/mod
 | `maintenance_create_task` | `createTask` | `maintenance.task.create` |
 | `maintenance_list_assets` / `maintenance_get_asset` (incluye garantía e historial resumido) | `listAssets`, `getAsset` | `maintenance.asset.read` |
 | `maintenance_create_asset` | `createAsset` | `maintenance.asset.create` |
-| `maintenance_list_chores` / `maintenance_create_chore` | `listChores`, `createChore` | `maintenance.task.read` / `maintenance.task.create` |
+| `maintenance_list_chores` / `maintenance_create_chore` | `listChores`, `createChore` | `maintenance.task.read` / `maintenance.chore.manage` |
 | `maintenance_report_issue` | `createIssue` | `maintenance.issue.create` |
 | `maintenance_list_issues` | `listIssues` | `maintenance.issue.read` |
 | `maintenance_record_intervention` (admite `contactId`) | `createIntervention` | `maintenance.intervention.create` |
@@ -1219,6 +1219,7 @@ El módulo solo existe en hogares `HOME`, donde no hay rol `GUEST`. Permisos dec
 | `maintenance.task.complete` | LIMITED | | Completar y saltar. Permite a un menor marcar su tarea |
 | `maintenance.task.delete` | ADMIN | | |
 | `maintenance.template.manage` | ADMIN | | Plantillas del hogar |
+| `maintenance.chore.manage` | ADMIN | | Crear, editar y quitar tareas del hogar (RF-MAN-61). Marcarlas u omitirlas es del núcleo (`core.reminders.complete` · `.skip`) y lo puede cualquiera que las vea |
 | `maintenance.issue.read` | LIMITED | | |
 | `maintenance.issue.create` | LIMITED | | Abrir incidencias y comentar: cualquiera puede avisar de una avería |
 | `maintenance.issue.updateOwn` | LIMITED | sí | Editar o descartar una incidencia abierta por uno mismo |

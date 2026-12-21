@@ -70,7 +70,8 @@ export function AddMenu({ household, propertyId }: { household: HouseholdView; p
   const task = mayDo(household, "maintenance.task.create");
   const asset = mayDo(household, "maintenance.asset.create");
   const work = mayDo(household, "maintenance.intervention.create");
-  if (!task && !asset && !work) return null;
+  const chore = mayDo(household, "maintenance.chore.manage");
+  if (!task && !chore && !asset && !work) return null;
   const itemClass = "flex min-h-11 items-center gap-2 rounded-card px-3 text-sm hover:bg-background focus-visible:outline-2 focus-visible:outline-primary";
   return (
     <div className="flex flex-col items-end gap-2">
@@ -80,20 +81,20 @@ export function AddMenu({ household, propertyId }: { household: HouseholdView; p
       </Button>
       <ul id={listId} hidden={!open} className="rounded-card border border-border bg-surface p-1" data-testid="maintenance-add-menu">
         {task ? (
-          <>
-            <li>
-              <Link to="/h/$householdId/maintenance/tasks/new" params={params} search={search} className={itemClass}>
-                <Icon name="Wrench" />
-                {t("maintenance.add.task")}
-              </Link>
-            </li>
-            <li>
-              <Link to="/h/$householdId/maintenance/chores/new" params={params} className={itemClass}>
-                <Icon name="ListChecks" />
-                {t("maintenance.add.chore")}
-              </Link>
-            </li>
-          </>
+          <li>
+            <Link to="/h/$householdId/maintenance/tasks/new" params={params} search={search} className={itemClass}>
+              <Icon name="Wrench" />
+              {t("maintenance.add.task")}
+            </Link>
+          </li>
+        ) : null}
+        {chore ? (
+          <li>
+            <Link to="/h/$householdId/maintenance/chores/new" params={params} className={itemClass}>
+              <Icon name="ListChecks" />
+              {t("maintenance.add.chore")}
+            </Link>
+          </li>
         ) : null}
         {asset ? (
           <li>

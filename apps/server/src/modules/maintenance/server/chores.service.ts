@@ -41,7 +41,7 @@ async function toChores(ctx: HouseholdContext, reminders: readonly Reminder[]): 
     reminder,
     lastCompletedOn: last.get(id)?.completedOn ?? null,
     lastCompletedByMemberId: last.get(id)?.completedByMemberId ?? null,
-    canUpdate: ctx.can("maintenance.task.update"),
+    canUpdate: ctx.can("maintenance.chore.manage"),
   }));
 }
 
@@ -84,7 +84,7 @@ async function saveRotation(ctx: HouseholdContext, tx: TenantDb, ref: EntityRef,
  * alta devuelve la que ya se creó. Sin antelaciones, avisa solo el día (y la hora) en que toca.
  */
 export async function createChore(ctx: HouseholdContext, input: In["chores"]["create"], t: Translate, options: { id?: string | undefined } = {}): Promise<Out["chores"]["create"]> {
-  requirePermission(ctx, "maintenance.task.create");
+  requirePermission(ctx, "maintenance.chore.manage");
   const id = options.id ?? createId();
   const ref = choreRef(id);
   return ctx.db.transaction(async (tx) => {
@@ -130,7 +130,7 @@ const sameDue = (record: ReminderRecord, due: { dueDate?: string | null | undefi
  * envíen), como en los recordatorios manuales. Poner turno quita a los asignados fijos.
  */
 export async function updateChore(ctx: HouseholdContext, input: In["chores"]["update"], t: Translate): Promise<Out["chores"]["update"]> {
-  requirePermission(ctx, "maintenance.task.update");
+  requirePermission(ctx, "maintenance.chore.manage");
   const ref = choreRef(input.choreId);
   return ctx.db.transaction(async (tx) => {
     const current = await lockPendingOf(tx, ref);
@@ -174,7 +174,7 @@ export async function updateChore(ctx: HouseholdContext, input: In["chores"]["up
 
 /** Deja de repetirla (RF-MAN-61): cancela lo pendiente y quita el turno; lo ya hecho sigue en el historial de recordatorios. */
 export async function removeChore(ctx: HouseholdContext, input: In["chores"]["remove"], _t: Translate): Promise<Out["chores"]["remove"]> {
-  requirePermission(ctx, "maintenance.task.update");
+  requirePermission(ctx, "maintenance.chore.manage");
   const ref = choreRef(input.choreId);
   await ctx.db.transaction(async (tx) => {
     const current = await lockPendingOf(tx, ref);

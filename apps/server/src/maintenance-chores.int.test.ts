@@ -175,16 +175,26 @@ describe.skipIf(!integrationDatabaseAvailable())("mantenimiento: tareas del hoga
     await create(ana);
   });
 
-  it("RF-MAN-61 (permisos): LIMITED ve y marca, pero no crea ni cambia; MEMBER gestiona también las de otros", async () => {
+  it("RF-MAN-61 (permisos): solo OWNER y ADMIN las crean, editan y quitan; MEMBER y LIMITED las ven y las marcan u omiten", async () => {
     const { ana, join } = await newHome();
-    const [member, limited] = [await join("MEMBER"), await join("LIMITED")];
+    const [admin, member, limited] = [await join("ADMIN"), await join("MEMBER"), await join("LIMITED")];
     const chore = await create(ana);
-    expect(await ok<Chore>(limited, "GET", C(`/${chore.id}`))).toMatchObject({ canUpdate: false, reminder: { canComplete: true } });
-    expect((await send(limited, "POST", C(), { title: "x", dueDate: today(), recurrence: weekly })).status).toBe(403);
-    expect((await send(limited, "PATCH", C(`/${chore.id}`), { title: "x" })).status).toBe(403);
-    expect((await send(limited, "DELETE", C(`/${chore.id}`))).status).toBe(403);
-    expect((await ok<Chore>(member, "PATCH", C(`/${chore.id}`), { title: "De Bea" })).reminder.title).toBe("De Bea");
-    await ok(member, "DELETE", C(`/${chore.id}`));
+    for (const who of [member, limited]) {
+      expect(await ok<Chore>(who, "GET", C(`/${chore.id}`))).toMatchObject({ canUpdate: false, reminder: { canComplete: true } });
+      expect((await send(who, "POST", C(), { title: "x", dueDate: today(), recurrence: weekly })).status).toBe(403);
+      expect((await send(who, "PATCH", C(`/${chore.id}`), { title: "x" })).status).toBe(403);
+      expect((await send(who, "DELETE", C(`/${chore.id}`))).status).toBe(403);
+    }
+    await close(member, await ok<Chore>(member, "GET", C(`/${chore.id}`)), "complete");
+    const next = await ok<Chore>(limited, "GET", C(`/${chore.id}`));
+    expect(next).toMatchObject({ lastCompletedByMemberId: member.memberId, reminder: { dueDate: day(7) } });
+    await close(limited, next, "skip");
+    expect((await ok<Chore>(ana, "GET", C(`/${chore.id}`))).reminder.dueDate).toBe(day(14));
+    expect(await ok<Chore>(admin, "GET", C(`/${chore.id}`))).toMatchObject({ canUpdate: true });
+    expect((await ok<Chore>(admin, "PATCH", C(`/${chore.id}`), { title: "De Bea" })).reminder.title).toBe("De Bea");
+    const own = await ok<Chore>(admin, "POST", C(), { title: "Regar", dueDate: today(), recurrence: weekly });
+    await ok(admin, "DELETE", C(`/${own.id}`));
+    await ok(admin, "DELETE", C(`/${chore.id}`));
   });
 
   it("RNF-NUC-01 (tareas del hogar): las de otro hogar no se ven ni se tocan, ni se asignan a sus miembros", async () => {

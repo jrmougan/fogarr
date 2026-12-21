@@ -662,7 +662,8 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   `offline`). La respuesta de completar se guarda, así que no lleva el coste entero, y un trabajo
   hecho va a la agenda con `done: true` (fuera de «Próximamente»). Orden de bloqueo: tareas
   (`lockTasks`) → series del núcleo; varias propuestas aceptadas a la vez, `lockListTargets` antes.
-  Sus decisiones conservadoras están por confirmar en la propuesta.
+  «Tareas del hogar» las crean, editan y quitan solo `OWNER` y `ADMIN` (`maintenance.chore.manage`);
+  marcarlas, cualquiera que las vea. Sus decisiones están confirmadas (2026-12-21) en la propuesta.
 - **Servicios del núcleo decididos el 2026-12-20 y SIN implementar** (solo especificación, fase
   6a): ninguno; las propuestas a listas ya existen (apartado «Propuestas a listas»). Un
   módulo no crea sus propios contactos, documentos ni turnos:
