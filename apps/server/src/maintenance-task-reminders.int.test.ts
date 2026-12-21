@@ -1,7 +1,8 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { addToPlainDate, todayIn, zonedInstant, type PlainDate } from "@fogarr/core/lib/dates";
 import { createId } from "@fogarr/core/lib/ids";
-import { reconcileReminders } from "@/modules/maintenance/server/reconcile.job";
+import { onMemberLeft } from "@/modules/maintenance/server/member-events";
+import { reconcileHousehold, reconcileReminders } from "@/modules/maintenance/server/reconcile.job";
 import { completeTask } from "@/modules/maintenance/server/task-occurrences.service";
 import { integrationDatabaseAvailable, integrationDb } from "@/core/testing/integration";
 import { scanReminders } from "@/core/reminders";
@@ -169,6 +170,20 @@ describe.skipIf(!integrationDatabaseAvailable())("mantenimiento: recordatorios d
   });
 
   // ------------------------------------------------------------------ Reconciliación
+
+  it("RF-MAN-31 (módulo desactivado): la baja que no se entregó la aplica la conciliación, una vez; a quien ha vuelto no se le quita nada", async () => {
+    const own = await h.newHome();
+    const [gone, back] = [await h.join(own.id, null, "MEMBER"), await h.join(own.id, null, "MEMBER")];
+    const make = async (memberId: string) => ok(await h.ana.send("POST", own.M("/tasks"), { title: "Tarea", dueDate: day(5), assigneeMemberIds: [memberId] }), 201).id as string;
+    const [left, kept] = [await make(gone), await make(back)];
+    await integrationDb().updateTable("core_member").set({ status: "LEFT" }).where("id", "=", gone).execute();
+    await reconcileHousehold(h.source(own));
+    await reconcileHousehold(h.source(own));
+    expect(await h.taskRow(left)).toMatchObject({ assigneeMode: "ANYONE" });
+    expect(await h.notices(own, "maintenance.task.unassigned")).toHaveLength(2);
+    await onMemberLeft({ id: createId(), event: "core.member.left", payload: { memberId: back }, actor: { kind: "user", memberId: own.ana }, occurredAt: new Date(), householdId: own.id, db: h.source(own).db, now: new Date() });
+    expect(await h.taskRow(kept)).toMatchObject({ assigneeMode: "FIXED" });
+  });
 
   it("RF-MAN-18 (c, reconciliación): con todo en su sitio no escribe nada ni repite avisos", async () => {
     const task = await create({ ...turns(), dueDate: day(2), leadTimes: [1_440] });

@@ -70,6 +70,13 @@ recordatorios de `core.json` con `refModule` `maintenance` y `refType` `chore`: 
 `refId` son las veces de una tarea, y la que tiene `status` `PENDING`, la que toca. Salen también las
 ya hechas de las que se han quitado. `taskTemplates` solo trae las plantillas propias del hogar.
 
+Las averías van en `issues`, con sus comentarios en `issueComments` (`issueId`); un trabajo de
+`interventions` señala la suya en `issueId`. Los contratos van en `contracts`: `holderMemberId` o
+`holderName` es el titular, y `details`, los datos de su tipo (la potencia, en **vatios**). Sus recibos
+van en `contractBills` (`contractId`), con el consumo en **milésimas** de `consumptionUnit` (`kWh` o
+`m3`): 12,345 kWh es `12345`. El coste de un recibo está en `costs`, con el recibo como `source…` y el
+contrato como `subject…`.
+
 ## Qué no sale
 
 - Las listas privadas de otras personas, ni sus elementos, ni nada que cuelgue de ellas (adjuntos,

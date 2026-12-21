@@ -99,6 +99,8 @@ export const SECONDARY_ROUTES: Readonly<Record<string, HouseholdRoute>> = {
   "maintenance.assets": "/h/$householdId/maintenance/assets",
   "maintenance.tasks": "/h/$householdId/maintenance/tasks",
   "maintenance.chores": "/h/$householdId/maintenance/chores",
+  "maintenance.issues": "/h/$householdId/maintenance/issues",
+  "maintenance.contracts": "/h/$householdId/maintenance/contracts",
 };
 
 /** Máximo de módulos en la barra inferior, entre «Inicio» y «Más» (RF-NUC-62). */

@@ -401,6 +401,30 @@ describe.skipIf(!integrationDatabaseAvailable())("notificaciones push (PostgreSQ
     }
   });
 
+  it("RF-NUC-91 (b), RF-NUC-82 (push): un aviso de una entidad con permiso de lectura no se envía a quien lo ha perdido mientras esperaba", async () => {
+    await pairWithToken(berta);
+    const ctx = await contextOf(ana, casa);
+    await integrationDb().updateTable("core_household_module").set({ enabled: true }).where("householdId", "=", casa).where("moduleId", "=", "maintenance").execute();
+    const contractNotice = (dedupeKey: string) =>
+      notice({ type: "maintenance.contract.renewalDue", ref: { moduleId: "maintenance", entityType: "contract", entityId: "contrato_1" }, recipients: [bertaMember], dedupeKey });
+    // Con el permiso (MEMBER lee contratos), llega.
+    await notify(ctx, contractNotice("push:readperm:1"));
+    expect(await deliverPendingPush({ now: new Date() })).toMatchObject({ sent: 1 });
+    expect(expoCalls).toHaveLength(1);
+    await notify(ctx, contractNotice("push:readperm:2"));
+    const row = await rowOf(bertaMember, "push:readperm:2");
+    expect(row.pushStatus).toBe("PENDING");
+    // Pasa a LIMITED, que no lee contratos, antes de que salga: no debe llegarle nada.
+    await integrationDb().updateTable("core_member").set({ role: "LIMITED" }).where("id", "=", bertaMember).execute();
+    try {
+      expect(await deliverPendingPush({ now: new Date() })).toMatchObject({ sent: 0, skipped: 1 });
+      expect(expoCalls).toHaveLength(1);
+      expect((await notificationRow(row.id)).pushStatus).toBe("SKIPPED");
+    } finally {
+      await integrationDb().updateTable("core_member").set({ role: "MEMBER" }).where("id", "=", bertaMember).execute();
+    }
+  });
+
   it("RF-NUC-91 (b), RF-NUC-156: un dispositivo revocado no recibe; los demás del usuario sí", async () => {
     const gala = await createUser("Gala");
     const invite = await call("POST", H(casa, "/invites"), { expiresAt: new Date(Date.now() + 24 * 60 * MINUTE).toISOString() }, { cookie: ana.cookie });

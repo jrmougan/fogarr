@@ -28,9 +28,24 @@ export function MaintenanceTabs({ household }: { household: HouseholdView }) {
           {t("maintenance.nav.assets")}
         </Link>
       ) : null}
+      {can(household, "maintenance.issue.read") ? (
+        <Link to="/h/$householdId/maintenance/issues" params={params} activeOptions={{ includeSearch: false }} className={tabClass}>
+          {t("maintenance.nav.issues")}
+        </Link>
+      ) : null}
+      {can(household, "maintenance.contract.read") ? (
+        <Link to="/h/$householdId/maintenance/contracts" params={params} activeOptions={{ includeSearch: false }} className={tabClass}>
+          {t("maintenance.nav.contracts")}
+        </Link>
+      ) : null}
       {can(household, "maintenance.intervention.read") ? (
         <Link to="/h/$householdId/maintenance/history" params={params} activeOptions={{ includeSearch: false }} className={tabClass}>
           {t("maintenance.tabs.history")}
+        </Link>
+      ) : null}
+      {can(household, "maintenance.intervention.readCosts") ? (
+        <Link to="/h/$householdId/maintenance/reports" params={params} activeOptions={{ includeSearch: false }} className={tabClass}>
+          {t("maintenance.tabs.reports")}
         </Link>
       ) : null}
       {can(household, "maintenance.property.read") ? (
@@ -60,18 +75,20 @@ export function MaintenanceTabs({ household }: { household: HouseholdView }) {
   );
 }
 
-/** Menú «Añadir» (apartado 6.1): tarea, tarea del hogar, elemento o trabajo realizado. */
+/** Menú «Añadir» (apartado 6.1), con lo que permite el rol. */
 export function AddMenu({ household, propertyId }: { household: HouseholdView; propertyId?: string | undefined }) {
   const t = useTranslations();
   const [open, setOpen] = useState(false);
   const listId = useId();
   const params = { householdId: household.id };
   const search = propertyId ? { propertyId } : {};
+  const issue = mayDo(household, "maintenance.issue.create");
+  const contract = mayDo(household, "maintenance.contract.create");
   const task = mayDo(household, "maintenance.task.create");
   const asset = mayDo(household, "maintenance.asset.create");
   const work = mayDo(household, "maintenance.intervention.create");
   const chore = mayDo(household, "maintenance.chore.manage");
-  if (!task && !chore && !asset && !work) return null;
+  if (!issue && !task && !chore && !asset && !work && !contract) return null;
   const itemClass = "flex min-h-11 items-center gap-2 rounded-card px-3 text-sm hover:bg-background focus-visible:outline-2 focus-visible:outline-primary";
   return (
     <div className="flex flex-col items-end gap-2">
@@ -80,6 +97,14 @@ export function AddMenu({ household, propertyId }: { household: HouseholdView; p
         {t("maintenance.add.label")}
       </Button>
       <ul id={listId} hidden={!open} className="rounded-card border border-border bg-surface p-1" data-testid="maintenance-add-menu">
+        {issue ? (
+          <li>
+            <Link to="/h/$householdId/maintenance/issues/new" params={params} search={search} className={itemClass}>
+              <Icon name="TriangleAlert" />
+              {t("maintenance.add.issue")}
+            </Link>
+          </li>
+        ) : null}
         {task ? (
           <li>
             <Link to="/h/$householdId/maintenance/tasks/new" params={params} search={search} className={itemClass}>
@@ -109,6 +134,14 @@ export function AddMenu({ household, propertyId }: { household: HouseholdView; p
             <Link to="/h/$householdId/maintenance/interventions/new" params={params} search={search} className={itemClass}>
               <Icon name="Check" />
               {t("maintenance.add.intervention")}
+            </Link>
+          </li>
+        ) : null}
+        {contract ? (
+          <li>
+            <Link to="/h/$householdId/maintenance/contracts/new" params={params} search={search} className={itemClass}>
+              <Icon name="FileText" />
+              {t("maintenance.add.contract")}
             </Link>
           </li>
         ) : null}

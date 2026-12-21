@@ -2,8 +2,8 @@ import type { ReactNode } from "react";
 import type { Reminder } from "@fogarr/core/contract";
 import { addToPlainDate, todayIn } from "@fogarr/core/lib/dates";
 import { maintenanceDescriptor } from "@fogarr/module-maintenance/descriptor";
-import type { Chore, InterventionDetail, Overview } from "@fogarr/module-maintenance/contract";
-import { MAINTENANCE_DEFAULT_SETTINGS, type Asset, type Property, type Task, type Template } from "@fogarr/module-maintenance/domain/types";
+import type { BillDetail, Chore, InterventionDetail, Overview } from "@fogarr/module-maintenance/contract";
+import { MAINTENANCE_DEFAULT_SETTINGS, type Asset, type Contract, type Issue, type Property, type Task, type Template } from "@fogarr/module-maintenance/domain/types";
 import type { HouseholdView } from "@/core/household";
 
 // Datos y servidor falso de las pruebas de las pantallas de Mantenimiento: contesta según el
@@ -141,6 +141,8 @@ export const intervention = (overrides: Partial<InterventionDetail> = {}): Inter
   taskId: null,
   taskTitle: null,
   taskOccurrenceSeq: null,
+  issueId: null,
+  issueTitle: null,
   kind: "REPAIR",
   title: "Cambio de grifo",
   performedOn: "2026-05-12",
@@ -152,6 +154,97 @@ export const intervention = (overrides: Partial<InterventionDetail> = {}): Inter
   durationMinutes: null,
   costCents: null,
   currency: "EUR",
+  attachmentCount: 0,
+  createdByMemberId: "m1",
+  createdAt: "2026-12-01T10:00:00.000Z",
+  updatedAt: "2026-12-01T10:00:00.000Z",
+  cost: null,
+  ...overrides,
+});
+
+export const issue = (overrides: Partial<Issue> = {}): Issue => ({
+  id: "s1",
+  propertyId: "p1",
+  propertyName: "Casa",
+  assetId: null,
+  assetName: null,
+  roomId: null,
+  roomName: null,
+  title: "Gotea el grifo",
+  severity: "NORMAL",
+  status: "OPEN",
+  waitingFor: null,
+  reportedByMemberId: "m2",
+  assignedToMemberId: null,
+  contactId: null,
+  contact: null,
+  appointmentAt: null,
+  resolvedOn: null,
+  commentCount: 0,
+  attachmentCount: 0,
+  description: null,
+  isUnderWarranty: false,
+  estimatedCostCents: null,
+  currency: "EUR",
+  resolution: null,
+  comments: [],
+  interventions: [],
+  canUpdate: true,
+  allowedStatuses: ["IN_PROGRESS", "WAITING", "RESOLVED", "DISCARDED"],
+  createdAt: "2026-12-01T10:00:00.000Z",
+  updatedAt: "2026-12-01T10:00:00.000Z",
+  ...overrides,
+});
+
+export const contract = (overrides: Partial<Contract> = {}): Contract => ({
+  id: "k1",
+  propertyId: "p1",
+  propertyName: "Casa",
+  kind: "ELECTRICITY",
+  name: "Luz",
+  status: "ACTIVE",
+  contactId: null,
+  contact: null,
+  renewalDate: daysFromToday(200),
+  cancelBy: daysFromToday(185),
+  autoRenews: true,
+  expiresSoon: false,
+  billingPeriod: "MONTHLY",
+  amountCents: 4_500,
+  currency: "EUR",
+  endedOn: null,
+  contractNumber: null,
+  holderMemberId: null,
+  holderName: null,
+  startDate: null,
+  termMonths: 12,
+  noticeDays: 15,
+  commitmentEndDate: null,
+  coveredAssetId: null,
+  coveredAssetName: null,
+  details: {},
+  notes: null,
+  recentBills: [],
+  billCount: 0,
+  byYear: [],
+  createdByMemberId: "m1",
+  createdAt: "2026-12-01T10:00:00.000Z",
+  updatedAt: "2026-12-01T10:00:00.000Z",
+  ...overrides,
+});
+
+export const bill = (overrides: Partial<BillDetail> = {}): BillDetail => ({
+  id: "b1",
+  contractId: "k1",
+  contractName: "Luz",
+  periodStart: null,
+  periodEnd: null,
+  issuedOn: "2026-11-05",
+  amountCents: 5_230,
+  currency: "EUR",
+  consumptionMilli: 245_500,
+  consumptionUnit: "kWh",
+  notes: null,
   attachmentCount: 0,
   createdByMemberId: "m1",
   createdAt: "2026-12-01T10:00:00.000Z",
@@ -220,6 +313,8 @@ export const overview = (overrides: Partial<Overview> = {}): Overview => ({
   upcomingTasks: block([]),
   chores: block([]),
   expiringWarranties: block([]),
+  openIssues: { items: [], total: 0, bySeverity: [] },
+  expiringContracts: block([]),
   counts: { properties: 1, assets: 1, tasks: 1 },
   ...overrides,
 });
@@ -242,13 +337,15 @@ export function fakeServer(replies: Record<string, Reply> = {}) {
     "GET /maintenance/assets": () => page([]),
     "GET /members": () => page([member("m1", "Ana", true), member("m2", "Bea")]),
     "GET /attachments": () => page([]),
+    "POST /entities/resolve": () => Response.json({ items: [] }),
   };
   const fetch = async (request: Request): Promise<Response> => {
     const url = new URL(request.url);
     const key = `${request.method} ${url.pathname.replace("/api/v1/households/h1", "")}`;
     const text = request.method === "GET" ? "" : await request.text();
     const body: unknown = text ? JSON.parse(text) : null;
-    if (request.method === "GET") reads.push(`${key}${url.search}`);
+    // Resolver entidades es una lectura, aunque vaya por POST.
+    if (request.method === "GET" || key === "POST /entities/resolve") reads.push(`${key}${url.search}`);
     else writes.push([key, body]);
     return (replies[key] ?? defaults[key])?.(url, body) ?? conflict("NOT_FOUND", undefined, 404);
   };

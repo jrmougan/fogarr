@@ -11,6 +11,11 @@ import { completeTask, skipTask } from "../server/task-occurrences.service";
 import { createTask, getTask, listTasks, pauseTask, removeTask, rescheduleTask, resumeTask, updateTask } from "../server/tasks.service";
 import { createTemplate, listTemplates, removeTemplate, updateTemplate } from "../server/templates.service";
 import { createWarranty, getWarranty, removeWarranty, updateWarranty } from "../server/warranties.service";
+import { addIssueComment, changeIssueStatus, createIssue, getIssue, listIssues, removeIssue, resolveIssue, updateIssue } from "../server/issues.service";
+import { createContract, endContract, getContract, listContracts, removeContract, renewContract, reopenContract, updateContract } from "../server/contracts.service";
+import { createBill, getBill, listBills, removeBill, updateBill } from "../server/bills.service";
+import { getContactHistory } from "../server/contacts.service";
+import { getCostReport } from "../server/reports.service";
 
 // Implementación del contrato del módulo. Un manejador no contiene lógica: llama a un
 // servicio. Si falta un procedimiento del contrato, este fichero no compila.
@@ -87,5 +92,38 @@ export const maintenanceRouter = api.maintenance.router({
     get: api.maintenance.interventions.get.handler(({ input, context }) => getIntervention(context.ctx, input, context.t)),
     update: api.maintenance.interventions.update.handler(({ input, context }) => updateIntervention(context.ctx, input, context.t)),
     remove: api.maintenance.interventions.remove.handler(({ input, context }) => removeIntervention(context.ctx, input, context.t)),
+  },
+  issues: {
+    list: api.maintenance.issues.list.handler(({ input, context }) => listIssues(context.ctx, input, context.t)),
+    create: api.maintenance.issues.create.handler(({ input, context }) => createIssue(context.ctx, input, context.t)),
+    get: api.maintenance.issues.get.handler(({ input, context }) => getIssue(context.ctx, input, context.t)),
+    update: api.maintenance.issues.update.handler(({ input, context }) => updateIssue(context.ctx, input, context.t)),
+    setStatus: api.maintenance.issues.setStatus.handler(({ input, context }) => changeIssueStatus(context.ctx, input, context.t)),
+    resolve: api.maintenance.issues.resolve.handler(({ input, context }) => resolveIssue(context.ctx, input, context.t)),
+    addComment: api.maintenance.issues.addComment.handler(({ input, context }) => addIssueComment(context.ctx, input, context.t)),
+    remove: api.maintenance.issues.remove.handler(({ input, context }) => removeIssue(context.ctx, input, context.t)),
+  },
+  contracts: {
+    list: api.maintenance.contracts.list.handler(({ input, context }) => listContracts(context.ctx, input, context.t)),
+    create: api.maintenance.contracts.create.handler(({ input, context }) => createContract(context.ctx, input, context.t)),
+    get: api.maintenance.contracts.get.handler(({ input, context }) => getContract(context.ctx, input, context.t)),
+    update: api.maintenance.contracts.update.handler(({ input, context }) => updateContract(context.ctx, input, context.t)),
+    renew: api.maintenance.contracts.renew.handler(({ input, context }) => renewContract(context.ctx, input, context.t)),
+    end: api.maintenance.contracts.end.handler(({ input, context }) => endContract(context.ctx, input, context.t)),
+    reopen: api.maintenance.contracts.reopen.handler(({ input, context }) => reopenContract(context.ctx, input, context.t)),
+    remove: api.maintenance.contracts.remove.handler(({ input, context }) => removeContract(context.ctx, input, context.t)),
+  },
+  bills: {
+    list: api.maintenance.bills.list.handler(({ input, context }) => listBills(context.ctx, input, context.t)),
+    create: api.maintenance.bills.create.handler(({ input, context }) => createBill(context.ctx, input, context.t)),
+    get: api.maintenance.bills.get.handler(({ input, context }) => getBill(context.ctx, input, context.t)),
+    update: api.maintenance.bills.update.handler(({ input, context }) => updateBill(context.ctx, input, context.t)),
+    remove: api.maintenance.bills.remove.handler(({ input, context }) => removeBill(context.ctx, input, context.t)),
+  },
+  contacts: {
+    history: api.maintenance.contacts.history.handler(({ input, context }) => getContactHistory(context.ctx, input, context.t)),
+  },
+  reports: {
+    costs: api.maintenance.reports.costs.handler(({ input, context }) => getCostReport(context.ctx, input, context.t)),
   },
 });

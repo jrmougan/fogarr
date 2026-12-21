@@ -21,7 +21,7 @@ async function secondaryIn(page: Page, testId: string): Promise<string[]> {
 const EXPENSES_SECONDARY = ["expenses.balances", "expenses.budgets", "expenses.recurring", "expenses.categories", "expenses.settings"];
 
 /** Las de Mantenimiento con pantalla: inventario, tareas y tareas del hogar. */
-const MAINTENANCE_SECONDARY = ["maintenance.assets", "maintenance.tasks", "maintenance.chores"];
+const MAINTENANCE_SECONDARY = ["maintenance.assets", "maintenance.issues", "maintenance.contracts", "maintenance.tasks", "maintenance.chores"];
 
 /** Identificadores de los widgets del panel, en el orden en que se pintan. */
 async function widgetIds(page: Page): Promise<string[]> {

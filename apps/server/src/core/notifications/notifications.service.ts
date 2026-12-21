@@ -1,9 +1,9 @@
 import type { Notification, NotificationListInput, NotificationMarkReadInput, NotificationMarkReadOutput, Page } from "@fogarr/core/contract";
 import { MODULE_IDS, NotFoundError, isModuleId, type EntityRef, type ModuleDescriptor, type ModuleId } from "@fogarr/core/kernel";
 import { createId } from "@fogarr/core/lib/ids";
-import { instantFromDb, jsonb, keysetPage, toPage, type TenantDb } from "@/core/db";
+import { instantFromDb, jsonb, keysetPage, tenantDb, toPage, type TenantDb } from "@/core/db";
 import { getRootDb } from "@/core/db/root";
-import { readableDocumentIds } from "@/core/document-access";
+import { entityReadersFrom, readableDocumentIds, unreadableEntities } from "@/core/document-access";
 import type { HouseholdContext } from "@/core/kernel";
 import { requirePermission } from "@/core/permissions";
 import { isPushActive, kickPushDelivery } from "./push/state";
@@ -297,6 +297,9 @@ function mine(ctx: HouseholdContext, db: TenantDb = ctx.db) {
   for (const hidden of hiddenModulesOf(ctx)) {
     query = query.where("type", "not like", `${hidden}.%`).where((eb) => eb.or([eb("refModule", "is", null), eb("refModule", "<>", hidden)]));
   }
+  for (const { moduleId, entityType } of unreadableEntities(ctx)) {
+    query = query.where((eb) => eb.or([eb("refModule", "is", null), eb("refModule", "<>", moduleId), eb("refType", "<>", entityType)]));
+  }
   // El aviso de un documento solo lo ve quien HOY puede leerlo (RF-NUC-75 d): perder el permiso
   // también lo quita de la bandeja.
   return query.where((eb) =>
@@ -455,12 +458,13 @@ export interface VisibilityRow {
   recipientMemberId: string;
   type: string;
   refModule: string | null;
+  refType: string | null;
 }
 
 /**
  * De unas notificaciones de cualquier hogar, las que su destinatario VE hoy: la misma regla
- * que la bandeja (módulo conocido, no retirado de la instancia, activo en el hogar y sin
- * acceso `NONE` del miembro). Lee con el Kysely sin acotar: la usan el selector de hogares y
+ * que la bandeja (módulo conocido, no retirado de la instancia, activo en el hogar, sin
+ * acceso `NONE` del miembro y con el permiso de lectura de la entidad, si lo declara). Lee con el Kysely sin acotar: la usan el selector de hogares y
  * la entrega push, que no tienen contexto de hogar.
  */
 export async function visibleNotifications<T extends VisibilityRow>(rows: readonly T[]): Promise<T[]> {
@@ -482,7 +486,7 @@ export async function visibleNotifications<T extends VisibilityRow>(rows: readon
   const known = new Set(config.descriptors.map((descriptor) => descriptor.id));
   const enabled = new Set(enabledRows.map((row) => `${row.householdId}:${row.moduleId}`));
   const denied = new Set(deniedRows.map((row) => `${row.householdId}:${row.memberId}:${row.moduleId}`));
-  return rows.filter((row) =>
+  const visible = rows.filter((row) =>
     modulesOf(row.type, row.refModule).every(
       (moduleId) =>
         known.has(moduleId) &&
@@ -491,6 +495,14 @@ export async function visibleNotifications<T extends VisibilityRow>(rows: readon
         !denied.has(`${row.householdId}:${row.recipientMemberId}:${moduleId}`),
     ),
   );
+  // Quién puede leer cada tipo de entidad en cada hogar: una consulta por pareja, no por aviso.
+  const readers = new Map<string, readonly string[] | null>();
+  const readersKey = (row: T) => `${row.householdId}:${row.refModule}:${row.refType}`;
+  for (const row of visible) {
+    if (row.refModule === null || row.refType === null || readers.has(readersKey(row))) continue;
+    readers.set(readersKey(row), await entityReadersFrom(tenantDb(root, row.householdId), row.refModule, row.refType, { disabledModules: config.disabledModules }));
+  }
+  return visible.filter((row) => readers.get(readersKey(row))?.includes(row.recipientMemberId) ?? true);
 }
 
 /** Nombre traducible del módulo propietario de un aviso (el título del aviso push genérico), o `null` si es del núcleo. */
@@ -512,7 +524,7 @@ export async function householdsWithUnread(userId: string): Promise<Set<string>>
     .where("m.userId", "=", userId)
     .where("m.status", "=", "ACTIVE")
     .where("n.readAt", "is", null)
-    .select(["n.householdId", "n.recipientMemberId", "n.type", "n.refModule"])
+    .select(["n.householdId", "n.recipientMemberId", "n.type", "n.refModule", "n.refType"])
     .distinct()
     .execute();
   return new Set((await visibleNotifications(rows)).map((row) => row.householdId));

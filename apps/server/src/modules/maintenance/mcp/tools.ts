@@ -1,15 +1,17 @@
 import { z } from "zod";
-import { MAINTENANCE_ASSET_STATUSES, TASK_LIST_STATUSES } from "@fogarr/module-maintenance/domain/types";
+import { ISSUE_LIST_STATUSES, MAINTENANCE_ASSET_STATUSES, MAINTENANCE_CONTRACT_KINDS, MAINTENANCE_ISSUE_SEVERITIES, TASK_LIST_STATUSES } from "@fogarr/module-maintenance/domain/types";
 import { addToPlainDate } from "@fogarr/core/lib/dates";
 import type { McpTool } from "@/core/kernel";
 import { defineMcpTool } from "@/core/mcp";
 import { createAsset, getAsset, listAssets } from "../server/assets.service";
 import { createChore, listChores } from "../server/chores.service";
 import { todayOf } from "../server/common";
+import { listContracts } from "../server/contracts.service";
 import { createIntervention, getAssetHistory } from "../server/interventions.service";
+import { createIssue, listIssues } from "../server/issues.service";
 import { completeTask } from "../server/task-occurrences.service";
 import { createTask, listTasks } from "../server/tasks.service";
-import { assetId, completeTaskInput, createAssetInput, createChoreInput, createTaskInput, propertyId, recordInterventionInput } from "./schemas";
+import { assetId, completeTaskInput, createAssetInput, createChoreInput, createTaskInput, propertyId, recordInterventionInput, reportIssueInput } from "./schemas";
 
 // Herramientas MCP de Mantenimiento (docs/spec/06-mantenimiento.md, RF-MAN-52, RF-MAN-65 y apartado
 // 5.4). Cada una llama a los MISMOS servicios que las rutas de `api/router.ts`; hogar, módulo,
@@ -83,14 +85,14 @@ export const maintenanceTools: readonly McpTool[] = [
   defineMcpTool({
     name: "maintenance_get_asset",
     title: "Ver un elemento del inventario",
-    description: `La ficha de un elemento en asset (características, garantías, tareas y lo gastado en él) y, en recentHistory, los ${HISTORY_ENTRIES} últimos trabajos. ${UNTRUSTED}`,
+    description: `La ficha de un elemento en asset (características, garantías, tareas y lo gastado en él) y, en recentHistory, los ${HISTORY_ENTRIES} últimos trabajos (type INTERVENTION) e incidencias (type ISSUE). ${UNTRUSTED}`,
     access: "read",
     permission: "maintenance.asset.read",
     input: z.object({ assetId }),
     handler: async (ctx, input, run) => {
       const asset = await getAsset(ctx, input, run.t);
       const history = await getAssetHistory(ctx, { ...input, limit: HISTORY_ENTRIES }, run.t);
-      return { asset, recentHistory: history.items.map((entry) => entry.intervention) };
+      return { asset, recentHistory: history.items.map(({ type, date, intervention, issue }) => ({ type, date, ...intervention, ...issue })) };
     },
   }),
   defineMcpTool({
@@ -106,12 +108,56 @@ export const maintenanceTools: readonly McpTool[] = [
   defineMcpTool({
     name: "maintenance_record_intervention",
     title: "Registrar un trabajo hecho",
-    description: `Apunta en el historial un trabajo ya hecho que no viene de una tarea: una reparación, una instalación, una mejora. Si corresponde a una tarea pendiente, usa maintenance_complete_task. ${CONFIRM_COST}`,
+    description: `Apunta en el historial un trabajo ya hecho que no viene de una tarea: una reparación, una instalación, una mejora. Si corresponde a una tarea pendiente, usa maintenance_complete_task; si es por una avería ya apuntada, indica su issueId. ${CONFIRM_COST}`,
     access: "write",
     idempotencyKey: "required",
     permission: "maintenance.intervention.create",
     input: recordInterventionInput,
     handler: (ctx, input, run) => createIntervention(ctx, { ...input, householdId: ctx.householdId }, run.t, { id: run.clientId() }),
+  }),
+  defineMcpTool({
+    name: "maintenance_report_issue",
+    title: "Abrir una incidencia",
+    description: "Apunta una avería o un desperfecto de la casa para seguirlo hasta que se arregle. Mira antes con maintenance_list_issues si ya está apuntado. Para algo ya arreglado, maintenance_record_intervention; para algo que se hace cada cierto tiempo, maintenance_create_task.",
+    access: "write",
+    idempotencyKey: "required",
+    permission: "maintenance.issue.create",
+    input: reportIssueInput,
+    handler: (ctx, input, run) => createIssue(ctx, { ...input, householdId: ctx.householdId, id: run.clientId() }, run.t),
+  }),
+  defineMcpTool({
+    name: "maintenance_list_issues",
+    title: "Listar incidencias",
+    description: `Averías y desperfectos de la casa con su gravedad (severity), su estado, quién se encarga, el profesional y la visita (appointmentAt). Sin filtros, las que siguen sin resolver, de la más grave a la más leve. Si nextCursor no es null hay más. ${UNTRUSTED}`,
+    access: "read",
+    permission: "maintenance.issue.read",
+    input: z.object({
+      propertyId: propertyId.optional().describe("Solo las de esta vivienda."),
+      assetId: assetId.optional().describe("Solo las de este elemento (maintenance_list_assets)."),
+      contactId: z.string().min(1).max(64).optional().describe("Solo las de este profesional (core_find_contact)."),
+      assignedToMemberId: z.string().min(1).max(64).optional().describe("Solo las que lleva este miembro (core_get_household)."),
+      severity: z.enum(MAINTENANCE_ISSUE_SEVERITIES).optional().describe("LOW (leve), NORMAL, HIGH (grave) o URGENT."),
+      status: z.enum(ISSUE_LIST_STATUSES).optional().describe("UNRESOLVED (por defecto: OPEN, IN_PROGRESS y WAITING), cada estado por separado, RESOLVED, DISCARDED o ALL."),
+      cursor,
+      limit,
+    }),
+    handler: (ctx, input, run) => listIssues(ctx, input, run.t),
+  }),
+  defineMcpTool({
+    name: "maintenance_list_contracts",
+    title: "Listar contratos",
+    description: `Contratos y suministros de la casa (luz, agua, internet, seguros…) por próxima renovación: renewalDate es cuándo se renueva o termina, autoRenews si se renueva solo y cancelBy el último día para cancelarlo o renegociarlo. expiresSoon=true: la renovación ha pasado o llega en menos de 60 días. amountCents es el importe de cada recibo, según billingPeriod. Si nextCursor no es null hay más. ${UNTRUSTED}`,
+    access: "read",
+    permission: "maintenance.contract.read",
+    input: z.object({
+      propertyId: propertyId.optional().describe("Solo los de esta vivienda."),
+      kind: z.enum(MAINTENANCE_CONTRACT_KINDS).optional().describe("Tipo: ELECTRICITY (luz), GAS, WATER (agua), INTERNET, HOME_INSURANCE (seguro de hogar), ALARM, COMMUNITY_FEES (comunidad), SERVICE_CONTRACT (mantenimiento), TAX (impuesto) u OTHER."),
+      contactId: z.string().min(1).max(64).optional().describe("Solo los de esta compañía (core_find_contact)."),
+      status: z.enum(["ACTIVE", "ENDED", "ALL"]).optional().describe("ACTIVE (por defecto), ENDED (de baja) o ALL."),
+      cursor,
+      limit,
+    }),
+    handler: (ctx, input, run) => listContracts(ctx, { ...input, householdId: ctx.householdId }, run.t),
   }),
   defineMcpTool({
     name: "maintenance_list_chores",

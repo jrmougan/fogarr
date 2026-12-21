@@ -5,7 +5,7 @@ import { useAsset } from "@fogarr/module-maintenance/client/use-assets";
 import { useCreateIntervention, useUpdateIntervention } from "@fogarr/module-maintenance/client/use-interventions";
 import type { InterventionDetail } from "@fogarr/module-maintenance/contract";
 import { assetCategory } from "@fogarr/module-maintenance/domain/catalogs";
-import type { Property } from "@fogarr/module-maintenance/domain/types";
+import type { Issue, Property } from "@fogarr/module-maintenance/domain/types";
 import { ContactPicker, TextAreaField, useToday } from "@/core/components";
 import { can, type HouseholdView } from "@/core/household";
 import { Card, CheckboxField, SelectField, TextField } from "@/ui";
@@ -21,6 +21,7 @@ export function InterventionForm({
   household,
   properties,
   intervention,
+  issue,
   preset = {},
   onSaved,
   onCancel,
@@ -28,6 +29,8 @@ export function InterventionForm({
   household: HouseholdView;
   properties: readonly Property[];
   intervention?: InterventionDetail;
+  /** Alta de una visita de esta incidencia (RF-MAN-36 b). */
+  issue?: Issue | undefined;
   preset?: { propertyId?: string | undefined; assetId?: string | undefined };
   onSaved(saved: InterventionDetail | undefined): void;
   onCancel(): void;
@@ -36,7 +39,11 @@ export function InterventionForm({
   const today = useToday(household.timezone);
   const create = useCreateIntervention();
   const update = useUpdateIntervention();
-  const [original] = useState<InterventionDraft>(() => (intervention ? interventionToDraft(intervention) : newInterventionDraft(today, household.member.id, preset)));
+  const [original] = useState<InterventionDraft>(() => {
+    if (intervention) return interventionToDraft(intervention);
+    const blank = newInterventionDraft(today, household.member.id, preset);
+    return issue ? { ...blank, title: issue.title, assetId: issue.assetId ?? "", contactId: issue.contactId, performedByMemberId: issue.contactId ? null : blank.performedByMemberId } : blank;
+  });
   const [savedCost] = useState(intervention?.cost ?? null);
   const [draft, setDraft] = useState(original);
   const [photos, setPhotos] = useState<readonly Attachment[]>([]);
@@ -62,7 +69,7 @@ export function InterventionForm({
       create.mutate(
         {
           householdId: household.id,
-          ...interventionCreateInput(draft, cost.output),
+          ...interventionCreateInput(draft, cost.output, issue?.id),
           ...(photos.length > 0 ? { photoAttachmentIds: photos.map((file) => file.id) } : {}),
           ...(invoices.length > 0 ? { invoiceAttachmentIds: invoices.map((file) => file.id) } : {}),
         },
@@ -88,7 +95,7 @@ export function InterventionForm({
             onChange={(event) => set({ kind: MANUAL_KINDS.find((value) => value === event.target.value) ?? "OTHER" })}
           />
         )}
-        {intervention ? null : (
+        {intervention || issue ? null : (
           <>
             <PropertyField properties={properties} value={draft.propertyId} onChange={(propertyId) => set({ propertyId, assetId: "" })} />
             {can(household, "maintenance.asset.read") ? (

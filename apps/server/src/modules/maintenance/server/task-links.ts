@@ -5,7 +5,7 @@ import type { Translate } from "@/core/i18n";
 import type { HouseholdContext } from "@/core/kernel";
 import { cancelForFrom } from "@/core/reminders";
 import { removeRotationFrom } from "@/core/rotations";
-import { sourceOf, todayOf, type MaintenanceSource } from "./common";
+import { holdContacts, sourceOf, todayOf, type MaintenanceSource } from "./common";
 import { invalid } from "./errors";
 import { absorbCoreClosing, isClosed } from "./task-closing";
 import { insertTask } from "./task-create";
@@ -21,6 +21,7 @@ import { templatesByKey, templateTexts } from "./template-records";
 /** Deja el recordatorio de esas tareas (o de todas) como debe estar: solo activas en vivienda sin archivar. */
 export async function syncTaskReminders(source: MaintenanceSource, taskIds: readonly string[] | "all"): Promise<void> {
   await source.db.transaction(async (tx) => {
+    if (taskIds === "all") await holdContacts(tx);
     const ids = taskIds === "all" ? (await tx.selectFrom("maintenance_task").select("id").execute()).map((row) => row.id) : taskIds;
     await syncRows({ ...source, db: tx }, await lockTasks(tx, ids));
   });

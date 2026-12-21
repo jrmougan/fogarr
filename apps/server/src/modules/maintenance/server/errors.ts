@@ -16,6 +16,10 @@ export const assetRetired = () => new PolicyError("ASSET_RETIRED", "El elemento 
 export const taskNotActive = () => new PolicyError("TASK_NOT_ACTIVE", "La tarea no está activa");
 export const taskAlreadyActive = () => new PolicyError("TASK_ALREADY_ACTIVE", "La tarea ya está activa");
 export const listsUnavailable = () => new PolicyError("LISTS_UNAVAILABLE", "Listas no está disponible en este hogar");
+export const invalidIssueTransition = () => new PolicyError("INVALID_ISSUE_TRANSITION", "La incidencia no puede pasar a ese estado");
+export const contractEnded = () => new PolicyError("CONTRACT_ENDED", "El contrato está dado de baja");
+export const contractRenewalChanged = () => new PolicyError("CONTRACT_RENEWAL_CHANGED", "La fecha de renovación ha cambiado");
+export const contractWithoutRenewal = () => new PolicyError("CONTRACT_WITHOUT_RENEWAL", "El contrato no tiene fecha de renovación");
 export const systemTemplateReadOnly = () => new DeniedError("SYSTEM_TEMPLATE_READ_ONLY", "Las plantillas de sistema no se cambian: duplícala");
 
 /** 409 con lo que pasó con la ocurrencia que se vio (`occurrenceClosedDataSchema`). */

@@ -6,6 +6,15 @@ Dentro de `/api/v1` solo se admiten cambios aditivos (`docs/arquitectura/05-clie
 
 Cola de escrituras de la aplicación (`docs/cambios/2026-12-10-app-adjuntos-y-cola.md`). El contrato no cambia: `createApiClient` acepta un contexto por llamada (`ApiCallContext { idempotencyKey? }`) que envía `Idempotency-Key` solo en esa petición; exporta `IDEMPOTENCY_KEY_HEADER`, `IDEMPOTENT_REPLAYED_HEADER` e `isOfflineProcedure(path)`. Sin contexto, el cliente se comporta igual que antes.
 
+## Revisión 37 (sin publicar)
+
+Mantenimiento, segunda parte (`docs/cambios/2026-12-21-mantenimiento-incidencias-y-contratos.md`). Rutas bajo `H/maintenance`.
+
+- Nuevos `issues.*`: `create` (`offline: true`, admite el `id` del cliente), `update`, `setStatus`, `resolve` (registra el trabajo y su coste) y `addComment`. Error: 409 `INVALID_ISSUE_TRANSITION`.
+- Nuevos `contracts.*` (`renew` con la fecha que se vio, `end`, `reopen`) y `bills.*`. Errores: 409 `CONTRACT_ENDED`, `CONTRACT_RENEWAL_CHANGED`, `CONTRACT_WITHOUT_RENEWAL`; `COST_LOCKED_*` en los recibos.
+- Nuevos `contacts.history` y `reports.costs` (`groupBy`: `asset`, `category`, `year`, `property`).
+- `interventions.*` ganan `issueId` e `issueTitle`; `assets.history`, entradas `ISSUE`; `overview.get`, `openIssues` y `expiringContracts` (`null` sin permiso); `settings`, `contractLeadTimes`.
+
 ## Revisión 36 (sin publicar)
 
 Módulo Mantenimiento, primera parte (`docs/cambios/2026-12-20-modulo-mantenimiento.md`; `docs/spec/06-mantenimiento.md` §5.1). Rutas bajo `H/maintenance`; un id de otro hogar responde 404; los importes son `null` sin `maintenance.intervention.readCosts`; borrar devuelve `{ id, deleted: true }`.

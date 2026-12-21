@@ -4,6 +4,7 @@ import { useTranslations } from "use-intl";
 import type { Cost } from "@fogarr/core/contract";
 import { useAsset } from "@fogarr/module-maintenance/client/use-assets";
 import { useIntervention, useRemoveIntervention, useUpdateIntervention } from "@fogarr/module-maintenance/client/use-interventions";
+import { useIssue } from "@fogarr/module-maintenance/client/use-issues";
 import { useProperties } from "@fogarr/module-maintenance/client/use-properties";
 import type { InterventionDetail } from "@fogarr/module-maintenance/contract";
 import { MAINTENANCE_INTERVENTION_KINDS } from "@fogarr/module-maintenance/domain/types";
@@ -22,15 +23,21 @@ export function InterventionNewPage({ household, preset, onSaved, onCancel }: { 
   const t = useTranslations();
   const properties = useProperties(household.id);
   const asset = useAsset(household.id, preset.assetId ?? "", { enabled: preset.assetId !== undefined });
-  const waiting = preset.assetId !== undefined && asset.isPending;
+  const issue = useIssue(household.id, preset.issueId ?? "", { enabled: preset.issueId !== undefined });
+  const waiting = (preset.assetId !== undefined && asset.isPending) || (preset.issueId !== undefined && issue.isPending);
   return (
-    <ChildPage household={household} parent="history" title={t("maintenance.work.new")} testId="intervention-new-page">
+    <ChildPage household={household} parent="history" title={issue.data ? t("maintenance.issues.visitOf", { title: issue.data.title }) : t("maintenance.work.new")} testId="intervention-new-page">
       {!mayDo(household, "maintenance.intervention.create") ? (
         <Card>
           <ReadOnlyNote />
         </Card>
       ) : waiting ? (
         <p className="text-sm text-muted">{t("common.loading")}</p>
+      ) : preset.issueId !== undefined && !issue.data ? (
+        // Sin la incidencia, el trabajo se guardaría suelto: se enseña el fallo y se puede reintentar.
+        <Loaded query={issue} notFound={t("maintenance.issues.missing")}>
+          {() => null}
+        </Loaded>
       ) : (
         <Loaded query={properties}>
           {({ items }) => {
@@ -39,6 +46,7 @@ export function InterventionNewPage({ household, preset, onSaved, onCancel }: { 
               <InterventionForm
                 household={household}
                 properties={items}
+                issue={issue.data}
                 preset={{ propertyId: asset.data?.propertyId ?? start?.id, assetId: asset.data?.id }}
                 onSaved={(saved) => (saved ? onSaved(saved.id) : onCancel())}
                 onCancel={onCancel}
@@ -74,7 +82,7 @@ function InterventionView({ household, intervention, warning, onEdit, onRemoved 
           <DataRow label={t("maintenance.work.performedOn")}>{date(intervention.performedOn)}</DataRow>
           <DataRow label={t("maintenance.work.kind")}>{label("interventionKind", intervention.kind, MAINTENANCE_INTERVENTION_KINDS)}</DataRow>
           <DataRow label={t("maintenance.work.performedBy")}>{intervention.performedByMemberId ? memberName(intervention.performedByMemberId) : t("maintenance.work.professional")}</DataRow>
-          <DataRow label={t("maintenance.work.contact")}>{intervention.contact ? <ContactLine householdId={household.id} contact={intervention.contact} /> : null}</DataRow>
+          <DataRow label={t("maintenance.work.contact")}>{intervention.contact ? <ContactLine household={household} contact={intervention.contact} /> : null}</DataRow>
           <DataRow label={t("maintenance.common.asset")}>
             {intervention.assetId && intervention.assetName ? (
               <Link to="/h/$householdId/maintenance/assets/$assetId" params={{ householdId: household.id, assetId: intervention.assetId }} className={linkClass}>
@@ -86,6 +94,13 @@ function InterventionView({ household, intervention, warning, onEdit, onRemoved 
             {intervention.taskId && intervention.taskTitle ? (
               <Link to="/h/$householdId/maintenance/tasks/$taskId" params={{ householdId: household.id, taskId: intervention.taskId }} className={linkClass}>
                 {intervention.taskTitle}
+              </Link>
+            ) : null}
+          </DataRow>
+          <DataRow label={t("maintenance.entity.issue")}>
+            {intervention.issueId && intervention.issueTitle ? (
+              <Link to="/h/$householdId/maintenance/issues/$issueId" params={{ householdId: household.id, issueId: intervention.issueId }} className={linkClass}>
+                {intervention.issueTitle}
               </Link>
             ) : null}
           </DataRow>

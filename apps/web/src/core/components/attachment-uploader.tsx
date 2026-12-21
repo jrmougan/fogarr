@@ -19,6 +19,8 @@ export interface AttachmentUploaderProps {
   /** Texto del botón; por defecto, «Subir un fichero» o «Subir una imagen». */
   label?: string;
   disabled?: boolean;
+  /** En un móvil abre directamente la cámara trasera; en un ordenador, el selector de ficheros. */
+  capture?: boolean;
   /** El adjunto ya está en el servidor, SIN enlazar: quien usa el componente decide a qué se enlaza. */
   onUploaded: (attachment: Attachment) => void | Promise<void>;
 }
@@ -27,7 +29,7 @@ export interface AttachmentUploaderProps {
  * Botón que sube un fichero al hogar (RF-NUC-70). El `accept` del selector es una ayuda: el
  * tipo lo decide el servidor mirando el contenido, y su rechazo se muestra aquí.
  */
-export function AttachmentUploader({ householdId, accept = "any", label, disabled = false, onUploaded }: AttachmentUploaderProps) {
+export function AttachmentUploader({ householdId, accept = "any", label, disabled = false, capture = false, onUploaded }: AttachmentUploaderProps) {
   const t = useTranslations();
   const upload = useUploadAttachment();
   const input = useRef<HTMLInputElement>(null);
@@ -55,6 +57,7 @@ export function AttachmentUploader({ householdId, accept = "any", label, disable
         tabIndex={-1}
         aria-hidden="true"
         accept={(accept === "image" ? IMAGE_TYPES : ATTACHMENT_ACCEPTED_TYPES).join(",")}
+        {...(capture ? { capture: "environment" as const } : {})}
         onChange={(event) => void choose(event)}
         data-testid="attachment-input"
       />

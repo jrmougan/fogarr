@@ -24,6 +24,15 @@ export const sourceOf = (ctx: HouseholdContext, tx: TenantDb): MaintenanceSource
   now: ctx.now,
 });
 
+/**
+ * Lo PRIMERO de toda transacción que va a bloquear varias filas del módulo. Borrar un contacto lo
+ * bloquea y después vacía su enlace en todas las filas que lo usan, en cualquier orden: sin sujetarlos
+ * antes, las dos transacciones se esperan una a otra. `FOR KEY SHARE` solo choca con ese borrado.
+ */
+export async function holdContacts(tx: TenantDb): Promise<void> {
+  await tx.selectFrom("core_contact").select("id").orderBy("id").forKeyShare().execute();
+}
+
 /** «Hoy» en la zona horaria del hogar. */
 export const todayOf = (ctx: HouseholdContext): PlainDate => todayIn(ctx.household.timezone, ctx.now);
 

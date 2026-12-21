@@ -26,6 +26,8 @@ export interface NewIntervention {
   assetId?: string | null;
   taskId?: string | null;
   taskOccurrenceSeq?: number | null;
+  /** Incidencia en la que se trabajó (RF-MAN-36). */
+  issueId?: string | null;
   performedOn: string;
   /** Miembro activo del hogar. Sin él, nadie del hogar (la hizo un profesional). */
   performedByMemberId?: string | null;
@@ -53,6 +55,7 @@ const COLUMNS = [
   "assetId",
   "taskId",
   "taskOccurrenceSeq",
+  "issueId",
   "kind",
   "title",
   "performedOn",
@@ -77,9 +80,9 @@ export async function assertPerformer(tx: TenantDb, memberId: string | null | un
 }
 
 /** Día del trabajo: nunca futuro. «Mañana» solo puede venir de un dispositivo en otra zona, y es hoy. */
-export function performedDay(ctx: HouseholdContext, performedOn: string): PlainDate {
+export function performedDay(ctx: HouseholdContext, performedOn: string, field = "performedOn"): PlainDate {
   const today = todayOf(ctx);
-  if (!isValidCompletionDate(performedOn, today)) throw invalid("performedOn", "No se puede registrar en una fecha futura");
+  if (!isValidCompletionDate(performedOn, today)) throw invalid(field, "No se puede registrar en una fecha futura");
   return performedOn > today ? today : performedOn;
 }
 
@@ -92,6 +95,7 @@ async function insertIntervention(source: MaintenanceSource, input: NewIntervent
       assetId: input.assetId ?? null,
       taskId: input.taskId ?? null,
       taskOccurrenceSeq: input.taskOccurrenceSeq ?? null,
+      issueId: input.issueId ?? null,
       kind: input.kind,
       title: input.title,
       performedOn: input.performedOn,
@@ -117,6 +121,7 @@ const emitRecorded = (source: MaintenanceSource, id: string, input: NewIntervent
       performedOn: input.performedOn,
       ...(input.assetId ? { assetId: input.assetId } : {}),
       ...(input.taskId ? { taskId: input.taskId } : {}),
+      ...(input.issueId ? { issueId: input.issueId } : {}),
       ...(input.contactId ? { contactId: input.contactId } : {}),
     },
     // La de una tarea ya la cuenta `maintenance.task.completed`: una sola línea en la actividad.
@@ -194,6 +199,10 @@ export async function toInterventions(ctx: HouseholdContext, rows: readonly Inte
   const properties = await namesOf({ ids: rows.map((row) => row.propertyId), read: (ids) => db.selectFrom("maintenance_property").select(["id", "name"]).where("id", "in", ids).execute() });
   const assets = await namesOf({ ids: present(rows.map((row) => row.assetId)), read: (ids) => db.selectFrom("maintenance_asset").select(["id", "name"]).where("id", "in", ids).execute() });
   const tasks = await namesOf({ ids: present(rows.map((row) => row.taskId)), read: (ids) => db.selectFrom("maintenance_task").select(["id", "title as name"]).where("id", "in", ids).execute() });
+  const issues = await namesOf({
+    ids: ctx.can("maintenance.issue.read") ? present(rows.map((row) => row.issueId)) : [],
+    read: (ids) => db.selectFrom("maintenance_issue").select(["id", "title as name"]).where("id", "in", ids).execute(),
+  });
   const contact = await contactRefs(ctx, rows.map((row) => row.contactId));
   const attachments = await listForMany(ctx, rows.map((row) => interventionRef(row.id)));
   const costs = canReadCosts(ctx);
@@ -206,6 +215,8 @@ export async function toInterventions(ctx: HouseholdContext, rows: readonly Inte
     taskId: row.taskId,
     taskTitle: row.taskId === null ? null : (tasks.get(row.taskId) ?? null),
     taskOccurrenceSeq: row.taskOccurrenceSeq,
+    issueId: row.issueId,
+    issueTitle: row.issueId === null ? null : (issues.get(row.issueId) ?? null),
     kind: row.kind,
     title: row.title,
     performedOn: row.performedOn,
@@ -230,6 +241,12 @@ export async function interventionDetail(ctx: HouseholdContext, interventionId: 
   const [intervention] = await toInterventions(ctx, await interventionQuery(ctx.db).where("id", "=", interventionId).execute());
   if (!intervention) throw notFound("Trabajo");
   return { ...intervention, cost: canReadCosts(ctx) ? await getCostFor(ctx, interventionRef(interventionId), t) : null };
+}
+
+/** Los trabajos de una incidencia, del último al más antiguo (RF-MAN-36 b); vacío sin permiso. */
+export async function interventionsOfIssue(ctx: HouseholdContext, issueId: string): Promise<Intervention[]> {
+  if (!ctx.can("maintenance.intervention.read")) return [];
+  return toInterventions(ctx, await interventionQuery(ctx.db).where("issueId", "=", issueId).orderBy("performedOn", "desc").orderBy("createdAt", "desc").orderBy("id", "desc").execute());
 }
 
 /** Las últimas intervenciones de una tarea. */

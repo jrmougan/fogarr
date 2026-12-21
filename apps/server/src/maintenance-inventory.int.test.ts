@@ -232,7 +232,7 @@ describe.skipIf(!integrationDatabaseAvailable())("mantenimiento: inventario (Pos
     expect((await home.properties()).filter((row) => row["isDefault"])).toHaveLength(1);
   });
 
-  it("RF-MAN-02 (d): una vivienda con un elemento, una tarea o una intervención no se borra; vacía, sí, con sus estancias", async () => {
+  it("RF-MAN-02 (d): una vivienda con un elemento, una tarea, una intervención, una incidencia o un contrato no se borra; vacía, sí, con sus estancias", async () => {
     const home = await newHome();
     const create = async () => String((await home.ok(ana, "POST", "/properties", { name: "Trastero", rooms: [{ name: "Fondo" }] }))["id"]);
     const [withAsset, withTask, withIntervention, empty] = await Promise.all([create(), create(), create(), create()]);
@@ -241,6 +241,16 @@ describe.skipIf(!integrationDatabaseAvailable())("mantenimiento: inventario (Pos
     await home.task({ propertyId: withTask, status: "PAUSED" });
     await home.intervention({ propertyId: withIntervention });
     for (const id of [withAsset, withTask, withIntervention]) await home.fails(ana, "DELETE", `/properties/${id}`, {}, 409, "PROPERTY_NOT_EMPTY");
+    // Con una incidencia o con un contrato, aunque esté de baja, tampoco.
+    const [withIssue, withContract] = await Promise.all([create(), create()]);
+    await integrationDb().insertInto("maintenance_issue").values({ id: createId(), householdId: home.id, propertyId: withIssue, title: "Gotera", status: "RESOLVED", resolvedOn: today() }).execute();
+    const contract = await home.ok(carlos, "POST", "/contracts", { kind: "GAS", name: "Gas", propertyId: withContract });
+    await home.ok(carlos, "POST", `/contracts/${String(contract["id"])}/end`, { endedOn: today() });
+    for (const id of [withIssue, withContract]) {
+      expect(await home.ok(ana, "GET", `/properties/${id}`)).toMatchObject({ isEmpty: false });
+      await home.fails(ana, "DELETE", `/properties/${id}`, {}, 409, "PROPERTY_NOT_EMPTY");
+    }
+    expect(await home.ok(ana, "GET", `/properties/${empty}`)).toMatchObject({ isEmpty: true });
     expect(await home.ok(ana, "DELETE", `/properties/${empty}`)).toEqual({ id: empty, deleted: true });
     await home.fails(ana, "GET", `/properties/${empty}`, undefined, 404);
   });
@@ -337,7 +347,7 @@ describe.skipIf(!integrationDatabaseAvailable())("mantenimiento: inventario (Pos
 
   it("RF-MAN-54: los ajustes completan los valores por defecto, los cambia solo un administrador y dos cambios a la vez no se pisan", async () => {
     const home = await newHome();
-    expect(await home.ok(eva, "GET", "/settings")).toEqual({ taskLeadTimes: [10_080, 1_440], warrantyLeadTimes: [43_200], legalWarrantyMonths: 36, warrantySoonDays: 30 });
+    expect(await home.ok(eva, "GET", "/settings")).toEqual({ taskLeadTimes: [10_080, 1_440], warrantyLeadTimes: [43_200], contractLeadTimes: [43_200, 10_080], legalWarrantyMonths: 36, warrantySoonDays: 30 });
     await home.fails(carlos, "PUT", "/settings", { legalWarrantyMonths: 0 }, 403);
     await home.fails(dani, "PUT", "/settings", { taskLeadTimes: [90] }, 400);
     await Promise.all([home.ok(dani, "PUT", "/settings", { legalWarrantyMonths: 24 }), home.ok(dani, "PUT", "/settings", { warrantySoonDays: 60 })]);

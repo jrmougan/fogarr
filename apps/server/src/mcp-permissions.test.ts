@@ -45,6 +45,9 @@ const EQUIVALENT: Record<string, string> = {
   maintenance_get_asset: "maintenance.assets.get",
   maintenance_create_asset: "maintenance.assets.create",
   maintenance_record_intervention: "maintenance.interventions.create",
+  maintenance_report_issue: "maintenance.issues.create",
+  maintenance_list_issues: "maintenance.issues.list",
+  maintenance_list_contracts: "maintenance.contracts.list",
   maintenance_list_chores: "maintenance.chores.list",
   maintenance_create_chore: "maintenance.chores.create",
 };

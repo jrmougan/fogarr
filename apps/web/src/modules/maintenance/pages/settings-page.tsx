@@ -17,6 +17,7 @@ function SettingsForm({ household, settings }: { household: HouseholdView; setti
   const [saved, setSaved] = useState(settings);
   const [taskLeadTimes, setTaskLeadTimes] = useState<readonly number[]>(settings.taskLeadTimes);
   const [warrantyLeadTimes, setWarrantyLeadTimes] = useState<readonly number[]>(settings.warrantyLeadTimes);
+  const [contractLeadTimes, setContractLeadTimes] = useState<readonly number[]>(settings.contractLeadTimes);
   const [months, setMonths] = useState(String(settings.legalWarrantyMonths));
   const [days, setDays] = useState(String(settings.warrantySoonDays));
   const [problem, setProblem] = useState<"months" | "days" | "leads" | null>(null);
@@ -26,10 +27,10 @@ function SettingsForm({ household, settings }: { household: HouseholdView; setti
     if (update.isPending) return;
     const legalWarrantyMonths = wholeNumber(months, 0, 240);
     const warrantySoonDays = wholeNumber(days, 1, 365);
-    const tooMany = taskLeadTimes.length > MAX_LEADS || warrantyLeadTimes.length > MAX_LEADS;
+    const tooMany = [taskLeadTimes, warrantyLeadTimes, contractLeadTimes].some((leads) => leads.length > MAX_LEADS);
     setProblem(legalWarrantyMonths === null ? "months" : warrantySoonDays === null ? "days" : tooMany ? "leads" : null);
     if (legalWarrantyMonths === null || warrantySoonDays === null || tooMany) return;
-    update.mutate({ householdId: household.id, taskLeadTimes: [...taskLeadTimes], warrantyLeadTimes: [...warrantyLeadTimes], legalWarrantyMonths, warrantySoonDays }, { onSuccess: setSaved });
+    update.mutate({ householdId: household.id, taskLeadTimes: [...taskLeadTimes], warrantyLeadTimes: [...warrantyLeadTimes], contractLeadTimes: [...contractLeadTimes], legalWarrantyMonths, warrantySoonDays }, { onSuccess: setSaved });
   }
 
   return (
@@ -41,6 +42,9 @@ function SettingsForm({ household, settings }: { household: HouseholdView; setti
         <LeadTimesField value={warrantyLeadTimes} saved={saved.warrantyLeadTimes} legend={t("maintenance.settings.warrantyLeads")} hint={t("maintenance.settings.futureHint")} onChange={setWarrantyLeadTimes} />
         <TextField label={t("maintenance.settings.legalMonths")} hint={t("maintenance.settings.legalMonthsHint")} type="number" inputMode="numeric" min={0} max={240} value={months} onChange={(event) => setMonths(event.target.value)} />
         <TextField label={t("maintenance.settings.soonDays")} hint={t("maintenance.settings.soonDaysHint")} type="number" inputMode="numeric" min={1} max={365} value={days} onChange={(event) => setDays(event.target.value)} />
+      </Card>
+      <Card>
+        <LeadTimesField value={contractLeadTimes} saved={saved.contractLeadTimes} legend={t("maintenance.settings.contractLeads")} hint={t("maintenance.settings.contractLeadsHint")} onChange={setContractLeadTimes} />
       </Card>
       {problem ? (
         <p role="alert" className="text-sm text-danger">

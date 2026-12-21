@@ -1,8 +1,10 @@
 import { useState } from "react";
 import { useTranslations } from "use-intl";
 import { useAsset } from "@fogarr/module-maintenance/client/use-assets";
+import { useIssue } from "@fogarr/module-maintenance/client/use-issues";
 import { useProperties } from "@fogarr/module-maintenance/client/use-properties";
 import { useTask, useTaskTemplates } from "@fogarr/module-maintenance/client/use-tasks";
+import { addToPlainDate } from "@fogarr/core/lib/dates";
 import { normalizeText } from "@fogarr/core/lib/text";
 import type { Property, Template } from "@fogarr/module-maintenance/domain/types";
 import { useToday } from "@/core/components";
@@ -65,16 +67,23 @@ export function TemplateChooser({ templates, categoryKey, onChoose }: { template
 function NewTask({ household, properties, preset, onSaved, onCancel }: { household: HouseholdView; properties: readonly Property[]; preset: PresetSearch; onSaved(taskId: string): void; onCancel(): void }) {
   const today = useToday(household.timezone);
   const templates = useTaskTemplates(household.id);
-  const asset = useAsset(household.id, preset.assetId ?? "", { enabled: preset.assetId !== undefined });
+  // «Convertir en tarea» (RF-MAN-38): vivienda, elemento y título salen de la incidencia.
+  const issue = useIssue(household.id, preset.issueId ?? "", { enabled: preset.issueId !== undefined });
+  const assetId = preset.assetId ?? issue.data?.assetId ?? undefined;
+  const asset = useAsset(household.id, assetId ?? "", { enabled: assetId !== undefined });
   const [chosen, setChosen] = useState<Template | null | undefined>(undefined);
-  // `null`: en blanco. `undefined`: por elegir. Con `?template=`, ya elegida.
-  const template = chosen === undefined && preset.template ? templates.data?.items.find((item) => item.key === preset.template) : chosen;
+  // `null`: en blanco. `undefined`: por elegir. Con `?template=`, ya elegida; desde una incidencia, en blanco.
+  const suggested = preset.template ? templates.data?.items.find((item) => item.key === preset.template) : preset.issueId ? null : undefined;
+  const template = chosen === undefined ? suggested : chosen;
 
-  if (preset.assetId && asset.isPending) return <Loaded query={asset}>{() => null}</Loaded>;
-  const propertyId = asset.data?.propertyId ?? properties.find((property) => property.id === preset.propertyId)?.id ?? properties.find((property) => property.isDefault)?.id ?? properties[0]?.id;
+  if (preset.issueId && !issue.data) return <Loaded query={issue}>{() => null}</Loaded>;
+  if (assetId && asset.isPending) return <Loaded query={asset}>{() => null}</Loaded>;
+  const propertyId = asset.data?.propertyId ?? properties.find((property) => property.id === (preset.propertyId ?? issue.data?.propertyId))?.id ?? properties.find((property) => property.isDefault)?.id ?? properties[0]?.id;
 
   if (template !== undefined) {
-    const blank: TaskDraft = newTaskDraft(today, { propertyId, assetId: asset.data?.id });
+    const start: TaskDraft = newTaskDraft(today, { propertyId, assetId: asset.data?.id });
+    // Una vez al año, para que no vuelva a pasar; se puede cambiar.
+    const blank: TaskDraft = issue.data ? { ...start, unit: "YEAR", dueDate: addToPlainDate(today, { months: 12 }), title: issue.data.title, roomId: asset.data ? "" : (issue.data.roomId ?? "") } : start;
     return <TaskForm household={household} properties={properties} initial={template ? applyTemplate(blank, template) : blank} onSaved={onSaved} onCancel={onCancel} />;
   }
   return <Loaded query={templates}>{(data) => <TemplateChooser templates={data.items} categoryKey={asset.data?.categoryKey} onChoose={setChosen} />}</Loaded>;

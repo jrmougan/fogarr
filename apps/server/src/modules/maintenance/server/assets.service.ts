@@ -15,9 +15,10 @@ import type { HouseholdContext } from "@/core/kernel";
 import { requirePermission } from "@/core/permissions";
 import { assetSearchText, findAsset, findAssetPage, lockAsset, type AssetFilter, type AssetRow } from "./assets.repo";
 import { releaseAttachments, setAttachments } from "./attachment-links";
-import { canReadCosts, contactRefs, sourceOf, todayOf } from "./common";
+import { canReadCosts, contactRefs, holdContacts, sourceOf, todayOf } from "./common";
 import { assetHasHistory, assetRetired, invalid } from "./errors";
 import { costsOfAsset } from "./intervention-records";
+import { moveIssuesOfAsset, syncAppointments } from "./issue-records";
 import { assertRoom, usableProperty } from "./property-refs";
 import { readSettings } from "./settings.service";
 import { copyRecurringTasks, moveTasksOfAsset, nextTasksOfAssets, pauseTasksOfAsset, releaseTasksOfAsset, scheduleTemplates, settleTasksOfAsset, tasksOfAsset } from "./task-links";
@@ -30,6 +31,12 @@ type In = InferContractRouterInputs<typeof maintenanceContract>["assets"];
 type Out = InferContractRouterOutputs<typeof maintenanceContract>["assets"];
 
 const assetRef = (assetId: string) => ({ moduleId: "maintenance", entityType: "asset", entityId: assetId }) as const;
+
+/** Con trabajos o incidencias no se borra: se retira (RF-MAN-12 a). */
+async function hasHistory(db: TenantDb, assetId: string): Promise<boolean> {
+  const intervention = await db.selectFrom("maintenance_intervention").select("id").where("assetId", "=", assetId).limit(1).executeTakeFirst();
+  return intervention !== undefined || (await db.selectFrom("maintenance_issue").select("id").where("assetId", "=", assetId).limit(1).executeTakeFirst()) !== undefined;
+}
 
 // ---------------------------------------------------------------------------------------
 // Lecturas
@@ -78,7 +85,7 @@ export async function getAsset(ctx: HouseholdContext, input: { assetId: string }
     warrantiesOfAsset(ctx, row.id),
     tasksOfAsset(ctx, row.id),
     costsOfAsset(ctx, row.id),
-    ctx.db.selectFrom("maintenance_intervention").select("id").where("assetId", "=", row.id).limit(1).executeTakeFirst(),
+    hasHistory(ctx.db, row.id),
     ctx.db
       .selectFrom("maintenance_asset")
       .select(["id", "name", "replacesAssetId"])
@@ -107,7 +114,7 @@ export async function getAsset(ctx: HouseholdContext, input: { assetId: string }
     warranties,
     tasks,
     costs,
-    hasHistory: history !== undefined,
+    hasHistory: history,
     createdByMemberId: row.createdByMemberId,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
@@ -177,7 +184,7 @@ export async function createAsset(ctx: HouseholdContext, input: In["create"], t:
 }
 
 /**
- * Cambia lo enviado. Con otra `propertyId` lo mueve con sus tareas y garantías; sus intervenciones se
+ * Cambia lo enviado. Con otra `propertyId` lo mueve con sus tareas, incidencias y garantías; sus intervenciones se
  * quedan en la vivienda donde se hicieron (RF-MAN-10 a). Un retirado se corrige, pero no se mueve;
  * enviar `status` lo devuelve al inventario, con sus tareas aún en pausa.
  */
@@ -185,6 +192,7 @@ export async function updateAsset(ctx: HouseholdContext, input: In["update"], t:
   requirePermission(ctx, "maintenance.asset.update");
   requireWritable(ctx, input);
   await ctx.db.transaction(async (tx) => {
+    if (input.propertyId !== undefined) await holdContacts(tx);
     const row = await lockAsset(tx, input.assetId);
     const reviving = row.status === "RETIRED" && input.status !== undefined;
     const moving = input.propertyId !== undefined && input.propertyId !== row.propertyId;
@@ -220,9 +228,13 @@ export async function updateAsset(ctx: HouseholdContext, input: In["update"], t:
       await restoreDocumentsFor(ctx, assetRef(row.id), { tx });
     }
     await setAttachments(ctx, tx, assetRef(row.id), { photo: input.photoAttachmentIds, invoice: input.invoiceAttachmentIds });
+    // Las incidencias se bloquean antes que las series de recordatorios, que ya toman las tareas.
+    const movedIssues = moving ? await moveIssuesOfAsset(ctx, tx, row.id, propertyId) : [];
     if (moving) await moveTasksOfAsset(ctx, tx, row.id, propertyId);
     // El título del aviso lleva el nombre; mover o recuperar el elemento puede crearlo o quitarlo.
     if (moving || reviving || next.name !== row.name) await syncWarrantyReminders(sourceOf(ctx, tx), [row.id]);
+    // Una vivienda archivada callaba sus citas; la nueva, no.
+    await syncAppointments(sourceOf(ctx, tx), movedIssues);
     await announce(ctx, tx, "updated", next);
   });
   return getAsset(ctx, input, t);
@@ -249,6 +261,7 @@ async function retire(ctx: HouseholdContext, tx: TenantDb, asset: { id: string; 
 export async function retireAsset(ctx: HouseholdContext, input: In["retire"], t: Translate): Promise<Out["retire"]> {
   requirePermission(ctx, "maintenance.asset.update");
   await ctx.db.transaction(async (tx) => {
+    await holdContacts(tx);
     const row = await lockAsset(tx, input.assetId);
     if (row.status === "RETIRED") throw assetRetired();
     await retire(ctx, tx, row, input);
@@ -263,6 +276,7 @@ export async function replaceAsset(ctx: HouseholdContext, input: In["replace"], 
   const { newAsset } = input;
   requireWritable(ctx, newAsset);
   const assetId = await ctx.db.transaction(async (tx) => {
+    await holdContacts(tx);
     const old = await lockAsset(tx, input.assetId);
     if (old.status === "RETIRED") throw assetRetired();
     // Las tareas del viejo, antes que las series del núcleo que crea el alta (garantía, plantillas).
@@ -318,12 +332,13 @@ export async function duplicateAsset(ctx: HouseholdContext, input: In["duplicate
   return getAsset(ctx, { assetId }, t);
 }
 
-/** Solo sin intervenciones (RF-MAN-12): se lleva garantías y tareas, y suelta lo que cuelga del núcleo. */
+/** Solo sin trabajos ni incidencias (RF-MAN-12): se lleva garantías y tareas, y suelta lo que cuelga del núcleo. */
 export async function removeAsset(ctx: HouseholdContext, input: In["remove"], _t: Translate): Promise<Out["remove"]> {
   requirePermission(ctx, "maintenance.asset.delete");
   await ctx.db.transaction(async (tx) => {
+    await holdContacts(tx);
     const row = await lockAsset(tx, input.assetId);
-    if (await tx.selectFrom("maintenance_intervention").select("id").where("assetId", "=", row.id).limit(1).executeTakeFirst()) throw assetHasHistory();
+    if (await hasHistory(tx, row.id)) throw assetHasHistory();
     const warranties = await tx.selectFrom("maintenance_warranty").select("id").where("assetId", "=", row.id).orderBy("id").execute();
     await releaseTasksOfAsset(ctx, tx, row.id);
     await releaseWarranties(ctx, tx, warranties.map((warranty) => warranty.id));

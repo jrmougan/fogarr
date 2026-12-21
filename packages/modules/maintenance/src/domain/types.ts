@@ -37,6 +37,19 @@ export const MAINTENANCE_PRIORITIES = ["LOW", "NORMAL", "HIGH"] as const;
 export type MaintenancePriority = (typeof MAINTENANCE_PRIORITIES)[number];
 export const MAINTENANCE_INTERVENTION_KINDS = ["TASK_COMPLETION", "REPAIR", "INSPECTION", "INSTALLATION", "REPLACEMENT", "IMPROVEMENT", "OTHER"] as const;
 export type MaintenanceInterventionKind = (typeof MAINTENANCE_INTERVENTION_KINDS)[number];
+/** De menos a más grave. */
+export const MAINTENANCE_ISSUE_SEVERITIES = ["LOW", "NORMAL", "HIGH", "URGENT"] as const;
+export type MaintenanceIssueSeverity = (typeof MAINTENANCE_ISSUE_SEVERITIES)[number];
+export const MAINTENANCE_ISSUE_STATUSES = ["OPEN", "IN_PROGRESS", "WAITING", "RESOLVED", "DISCARDED"] as const;
+export type MaintenanceIssueStatus = (typeof MAINTENANCE_ISSUE_STATUSES)[number];
+export const MAINTENANCE_CONTRACT_KINDS = ["ELECTRICITY", "GAS", "WATER", "INTERNET", "HOME_INSURANCE", "ALARM", "COMMUNITY_FEES", "SERVICE_CONTRACT", "TAX", "OTHER"] as const;
+export type MaintenanceContractKind = (typeof MAINTENANCE_CONTRACT_KINDS)[number];
+export const MAINTENANCE_CONTRACT_STATUSES = ["ACTIVE", "ENDED"] as const;
+export type MaintenanceContractStatus = (typeof MAINTENANCE_CONTRACT_STATUSES)[number];
+export const MAINTENANCE_BILLING_PERIODS = ["MONTHLY", "BIMONTHLY", "QUARTERLY", "SEMIANNUAL", "YEARLY", "OTHER"] as const;
+export type MaintenanceBillingPeriod = (typeof MAINTENANCE_BILLING_PERIODS)[number];
+export const CONSUMPTION_UNITS = ["kWh", "m3"] as const;
+export type ConsumptionUnit = (typeof CONSUMPTION_UNITS)[number];
 
 // ---------------------------------------------------------------------------------------
 // Límites
@@ -152,7 +165,7 @@ export const propertySchema = z.object({
   assetCount: z.number().int(),
   /** @since 36 Tareas activas. */
   activeTaskCount: z.number().int(),
-  /** @since 36 Sin elementos, tareas ni intervenciones: se puede borrar (RF-MAN-02 d). */
+  /** @since 36 Sin elementos, tareas, intervenciones, incidencias ni contratos: se puede borrar (RF-MAN-02 d). */
   isEmpty: z.boolean(),
 });
 export type Property = z.infer<typeof propertySchema>;
@@ -236,6 +249,10 @@ export const interventionSchema = z.object({
   taskId: z.string().nullable(),
   taskTitle: z.string().nullable(),
   taskOccurrenceSeq: z.number().int().nullable(),
+  /** @since 37 Incidencia a la que pertenece (RF-MAN-36). `issueTitle`, `null` sin permiso para verla. */
+  issueId: z.string().nullable(),
+  /** @since 37 */
+  issueTitle: z.string().nullable(),
   kind: openEnum(MAINTENANCE_INTERVENTION_KINDS),
   title: z.string(),
   performedOn: z.string(),
@@ -260,6 +277,8 @@ export const interventionListInputSchema = z.object({
   propertyId: idSchema.optional(),
   assetId: idSchema.optional(),
   taskId: idSchema.optional(),
+  /** @since 37 */
+  issueId: idSchema.optional(),
   contactId: idSchema.optional(),
   kind: z.enum(MAINTENANCE_INTERVENTION_KINDS).optional(),
   from: plainDateSchema.optional(),
@@ -280,6 +299,8 @@ export const createInterventionSchema = z.object({
   /** Sin ella, la del elemento o la vivienda por defecto. */
   propertyId: idSchema.optional(),
   assetId: idSchema.optional(),
+  /** @since 37 Una visita de esa incidencia: hereda su vivienda y su elemento. */
+  issueId: idSchema.optional(),
   ...interventionFields,
   /** Factura (`invoice`) y fotos (`photo`), ya subidas. */
   invoiceAttachmentIds: attachmentIds,
@@ -561,9 +582,310 @@ export const retireAssetSchema = z.object({ retiredOn: plainDateSchema, reason: 
 export const replaceAssetSchema = z.object({ ...retireAssetSchema.shape, newAsset: createAssetSchema, copyTasks: z.boolean() });
 export type ReplaceAssetInput = z.infer<typeof replaceAssetSchema>;
 
-/** Historial de un elemento (RF-MAN-40). Hoy, sus intervenciones; las incidencias se añaden con ellas. */
-export const historyEntrySchema = z.object({ type: openEnum(["INTERVENTION"]), date: z.string(), intervention: interventionSchema.nullable() });
+// ---------------------------------------------------------------------------------------
+// Incidencias (RF-MAN-33 a RF-MAN-38)
+
+export const issueSummarySchema = z.object({
+  id: z.string(),
+  propertyId: z.string(),
+  propertyName: z.string(),
+  assetId: z.string().nullable(),
+  assetName: z.string().nullable(),
+  roomId: z.string().nullable(),
+  roomName: z.string().nullable(),
+  title: z.string(),
+  severity: openEnum(MAINTENANCE_ISSUE_SEVERITIES),
+  status: openEnum(MAINTENANCE_ISSUE_STATUSES),
+  /** A qué se espera; solo en `WAITING`. */
+  waitingFor: z.string().nullable(),
+  reportedByMemberId: z.string().nullable(),
+  assignedToMemberId: z.string().nullable(),
+  contactId: z.string().nullable(),
+  contact: contactRefSchema.nullable(),
+  appointmentAt: z.string().nullable(),
+  resolvedOn: z.string().nullable(),
+  commentCount: z.number().int(),
+  attachmentCount: z.number().int(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+export type IssueSummary = z.infer<typeof issueSummarySchema>;
+export const issueCommentSchema = z.object({ id: z.string(), issueId: z.string(), authorMemberId: z.string().nullable(), body: z.string(), createdAt: z.string() });
+export type IssueComment = z.infer<typeof issueCommentSchema>;
+export const issueSchema = issueSummarySchema.extend({
+  description: z.string().nullable(),
+  isUnderWarranty: z.boolean(),
+  /** `null` sin importe o sin `maintenance.intervention.readCosts`. */
+  estimatedCostCents: z.number().int().nullable(),
+  currency: z.string(),
+  resolution: z.string().nullable(),
+  /** En orden cronológico. */
+  comments: z.array(issueCommentSchema),
+  /** De la última a la más antigua; vacío sin permiso. */
+  interventions: z.array(interventionSchema),
+  /** Editar (propia abierta, o cualquiera con `maintenance.issue.update`). */
+  canUpdate: z.boolean(),
+  /** Estados a los que ESTE miembro la puede pasar ahora, `RESOLVED` incluido. */
+  allowedStatuses: z.array(openEnum(MAINTENANCE_ISSUE_STATUSES)),
+});
+export type Issue = z.infer<typeof issueSchema>;
+
+/** `UNRESOLVED`: abiertas, en curso y en espera (por defecto). */
+export const ISSUE_LIST_STATUSES = [...MAINTENANCE_ISSUE_STATUSES, "UNRESOLVED", "ALL"] as const;
+export const issueListInputSchema = z.object({
+  propertyId: idSchema.optional(),
+  assetId: idSchema.optional(),
+  contactId: idSchema.optional(),
+  status: z.enum(ISSUE_LIST_STATUSES).optional(),
+  severity: z.enum(MAINTENANCE_ISSUE_SEVERITIES).optional(),
+  assignedToMemberId: idSchema.optional(),
+});
+export type IssueListInput = z.infer<typeof issueListInputSchema>;
+const issueFields = {
+  description: optionalText(4_000),
+  severity: z.enum(MAINTENANCE_ISSUE_SEVERITIES).optional(),
+  assetId: idSchema.nullable().optional(),
+  roomId: idSchema.nullable().optional(),
+  assignedToMemberId: idSchema.nullable().optional(),
+  contactId: idSchema.nullable().optional(),
+  /** Cita con el profesional: con ella hay un recordatorio con hora (RF-MAN-35). */
+  appointmentAt: z.iso.datetime({ offset: true }).nullable().optional(),
+  isUnderWarranty: z.boolean().optional(),
+  estimatedCostCents: cents.nullable().optional(),
+  photoAttachmentIds: attachmentIds,
+  /** Presupuestos (RF-MAN-37 b). */
+  documentAttachmentIds: attachmentIds,
+};
+export const createIssueSchema = z.object({
+  /** Generado en el cliente: un reintento devuelve la misma. */
+  id: idSchema.optional(),
+  title: text(120),
+  /** Sin ella, la del elemento o la vivienda por defecto. */
+  propertyId: idSchema.optional(),
+  ...issueFields,
+});
+export type CreateIssueInput = z.infer<typeof createIssueSchema>;
+export const updateIssueSchema = z.object({ title: text(120).optional(), propertyId: idSchema.optional(), ...issueFields });
+export type UpdateIssueInput = z.infer<typeof updateIssueSchema>;
+/** A `RESOLVED` se llega con `issues.resolve`. */
+export const setIssueStatusSchema = z.object({ status: z.enum(MAINTENANCE_ISSUE_STATUSES).exclude(["RESOLVED"]), waitingFor: optionalText(200) });
+export const resolveIssueSchema = z.object({
+  /** Por defecto, hoy. */
+  resolvedOn: plainDateSchema.optional(),
+  resolution: optionalText(2_000),
+  /** El trabajo que la resolvió (`REPAIR` y el título de la incidencia si no se dicen). */
+  intervention: createInterventionSchema.omit({ propertyId: true, assetId: true, issueId: true }).extend({ title: text(120).optional() }).optional(),
+});
+export type ResolveIssueInput = z.infer<typeof resolveIssueSchema>;
+export const addIssueCommentSchema = z.object({ body: text(2_000) });
+
+/** Historial de un elemento (RF-MAN-40): sus trabajos y, desde la revisión 37, sus incidencias. */
+export const historyEntrySchema = z.object({
+  type: openEnum(["INTERVENTION", "ISSUE"]),
+  date: z.string(),
+  intervention: interventionSchema.nullable(),
+  /** @since 37 */
+  issue: issueSummarySchema.nullable(),
+});
 export type HistoryEntry = z.infer<typeof historyEntrySchema>;
+
+// ---------------------------------------------------------------------------------------
+// Contratos y recibos (RF-MAN-45 a RF-MAN-47)
+
+/** Campos por tipo (`contractDetailFields` de `domain/contracts.ts` dice cuáles se piden en cada uno). */
+export const contractDetailsSchema = z.object({
+  cups: z.string().trim().regex(/^ES\d{16}[A-Z]{2}(\d[FPRCXYZ])?$/i, "CUPS no válido").transform((value) => value.toUpperCase()).optional(),
+  /** Vatios, para no usar decimales (4,6 kW → 4600). */
+  contractedPowerW: z.number().int().min(0).max(10_000_000).optional(),
+  tariff: text(80).optional(),
+  insuredBuildingCents: z.number().int().min(0).max(1_000_000_000_000).optional(),
+  insuredContentsCents: z.number().int().min(0).max(1_000_000_000_000).optional(),
+  assistancePhone: text(40).optional(),
+});
+export type ContractDetails = z.infer<typeof contractDetailsSchema>;
+export const contractSummarySchema = z.object({
+  id: z.string(),
+  propertyId: z.string(),
+  propertyName: z.string(),
+  kind: openEnum(MAINTENANCE_CONTRACT_KINDS),
+  name: z.string(),
+  status: openEnum(MAINTENANCE_CONTRACT_STATUSES),
+  contactId: z.string().nullable(),
+  contact: contactRefSchema.nullable(),
+  renewalDate: z.string().nullable(),
+  /** Último día para cancelar o renegociar: la renovación menos el preaviso. */
+  cancelBy: z.string().nullable(),
+  autoRenews: z.boolean(),
+  /** Activo y con la renovación pasada o dentro de 60 días (RF-MAN-46 e). */
+  expiresSoon: z.boolean(),
+  billingPeriod: openEnum(MAINTENANCE_BILLING_PERIODS).nullable(),
+  /** `null` sin importe o sin `maintenance.intervention.readCosts`. */
+  amountCents: z.number().int().nullable(),
+  currency: z.string(),
+  endedOn: z.string().nullable(),
+});
+export type ContractSummary = z.infer<typeof contractSummarySchema>;
+
+const contractListStatuses = [...MAINTENANCE_CONTRACT_STATUSES, "ALL"] as const;
+export const contractListInputSchema = z.object({
+  propertyId: idSchema.optional(),
+  kind: z.enum(MAINTENANCE_CONTRACT_KINDS).optional(),
+  contactId: idSchema.optional(),
+  /** Por defecto, `ACTIVE`. */
+  status: z.enum(contractListStatuses).optional(),
+});
+export type ContractListInput = z.infer<typeof contractListInputSchema>;
+const contractFields = {
+  contactId: idSchema.nullable().optional(),
+  contractNumber: optionalText(80),
+  /** Un miembro del hogar o un texto, no los dos. */
+  holderMemberId: idSchema.nullable().optional(),
+  holderName: optionalText(120),
+  startDate: plainDateSchema.nullable().optional(),
+  renewalDate: plainDateSchema.nullable().optional(),
+  autoRenews: z.boolean().optional(),
+  termMonths: z.number().int().min(1).max(600).optional(),
+  noticeDays: z.number().int().min(0).max(366).optional(),
+  commitmentEndDate: plainDateSchema.nullable().optional(),
+  billingPeriod: z.enum(MAINTENANCE_BILLING_PERIODS).nullable().optional(),
+  amountCents: cents.nullable().optional(),
+  coveredAssetId: idSchema.nullable().optional(),
+  /** Sustituye a los anteriores; los que no son del tipo de contrato, 422. */
+  details: contractDetailsSchema.optional(),
+  notes: optionalText(4_000),
+  /** Póliza, contrato, condiciones. */
+  documentAttachmentIds: attachmentIds,
+};
+export const createContractSchema = z.object({ kind: z.enum(MAINTENANCE_CONTRACT_KINDS), name: text(120), propertyId: idSchema.optional(), ...contractFields });
+export type CreateContractInput = z.infer<typeof createContractSchema>;
+export const updateContractSchema = z.object({ kind: z.enum(MAINTENANCE_CONTRACT_KINDS).optional(), name: text(120).optional(), propertyId: idSchema.optional(), ...contractFields });
+export type UpdateContractInput = z.infer<typeof updateContractSchema>;
+export const renewContractSchema = z.object({
+  /** La renovación que se vio: si ya se renovó, 409 y no se adelanta dos veces. */
+  currentRenewalDate: plainDateSchema,
+  /** Por defecto, un periodo (`termMonths`) después de la actual. */
+  newRenewalDate: plainDateSchema.optional(),
+  amountCents: cents.nullable().optional(),
+});
+export const endContractSchema = z.object({ endedOn: plainDateSchema });
+
+/** Un recibo (RF-MAN-47). */
+export const billSchema = z.object({
+  id: z.string(),
+  contractId: z.string(),
+  contractName: z.string(),
+  periodStart: z.string().nullable(),
+  periodEnd: z.string().nullable(),
+  issuedOn: z.string(),
+  /** `null` sin `maintenance.intervention.readCosts`. */
+  amountCents: z.number().int().nullable(),
+  currency: z.string(),
+  consumptionMilli: z.number().int().nullable(),
+  consumptionUnit: openEnum(CONSUMPTION_UNITS).nullable(),
+  notes: z.string().nullable(),
+  attachmentCount: z.number().int(),
+  createdByMemberId: z.string().nullable(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+export type Bill = z.infer<typeof billSchema>;
+export const contractSchema = contractSummarySchema.extend({
+  contractNumber: z.string().nullable(),
+  holderMemberId: z.string().nullable(),
+  holderName: z.string().nullable(),
+  startDate: z.string().nullable(),
+  termMonths: z.number().int(),
+  noticeDays: z.number().int(),
+  commitmentEndDate: z.string().nullable(),
+  coveredAssetId: z.string().nullable(),
+  coveredAssetName: z.string().nullable(),
+  details: z.object({
+    cups: z.string().optional(),
+    contractedPowerW: z.number().int().optional(),
+    tariff: z.string().optional(),
+    insuredBuildingCents: z.number().int().optional(),
+    insuredContentsCents: z.number().int().optional(),
+    assistancePhone: z.string().optional(),
+  }),
+  notes: z.string().nullable(),
+  /** Los 12 últimos. */
+  recentBills: z.array(billSchema),
+  billCount: z.number().int(),
+  /** Coste y consumo por año del recibo (`issuedOn`), del más reciente al más antiguo; `null` sin permiso de costes. */
+  byYear: z.array(z.object({ year: z.number().int(), totalCents: z.number().int(), consumptionMilli: z.number().int().nullable(), consumptionUnit: openEnum(CONSUMPTION_UNITS).nullable() })).nullable(),
+  createdByMemberId: z.string().nullable(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+export type Contract = z.infer<typeof contractSchema>;
+
+const billFields = {
+  periodStart: plainDateSchema.nullable().optional(),
+  periodEnd: plainDateSchema.nullable().optional(),
+  consumptionMilli: z.number().int().min(0).max(2_147_483_647).nullable().optional(),
+  consumptionUnit: z.enum(CONSUMPTION_UNITS).nullable().optional(),
+  notes: optionalText(2_000),
+  invoiceAttachmentIds: attachmentIds,
+  paidByMemberId: idSchema.optional(),
+  /** «Añadir a Gastos»: por defecto SÍ (RF-MAN-47 c); `false`, sin gasto. Si el hogar no puede crearlo, el coste queda sin enlazar. */
+  createExpense: z.boolean().optional(),
+};
+export const createBillSchema = z.object({ issuedOn: plainDateSchema, amountCents: cents, ...billFields });
+export type CreateBillInput = z.infer<typeof createBillSchema>;
+export const updateBillSchema = z.object({ issuedOn: plainDateSchema.optional(), amountCents: cents.optional(), ...billFields });
+export type UpdateBillInput = z.infer<typeof updateBillSchema>;
+/** Va en el CUERPO del `DELETE`. */
+export const removeBillSchema = z.object({ deleteExpense: z.boolean().optional() });
+
+// ---------------------------------------------------------------------------------------
+// Informe de costes e historial de un contacto (RF-MAN-42 y RF-MAN-44)
+
+export const COST_REPORT_GROUPS = ["asset", "category", "year", "property"] as const;
+export type CostReportGroup = (typeof COST_REPORT_GROUPS)[number];
+export const costReportInputSchema = z.object({
+  groupBy: z.enum(COST_REPORT_GROUPS).default("asset"),
+  propertyId: idSchema.optional(),
+  /** Por el día del trabajo o la emisión del recibo, incluidos. */
+  from: plainDateSchema.optional(),
+  to: plainDateSchema.optional(),
+});
+export type CostReportInput = z.infer<typeof costReportInputSchema>;
+export const costReportSchema = z.object({
+  currency: z.string(),
+  /** De mayor a menor importe; por año, del último al más antiguo. Solo grupos con algún coste. */
+  rows: z.array(
+    z.object({
+      /** Elemento, clave de categoría, año o vivienda. `none`: trabajos sin elemento. `contracts`: recibos, que no son de ningún elemento. */
+      key: z.string(),
+      /** Ya traducido. */
+      label: z.string(),
+      interventionsCents: z.number().int(),
+      billsCents: z.number().int(),
+      totalCents: z.number().int(),
+    }),
+  ),
+  totalCents: z.number().int(),
+});
+export type CostReport = z.infer<typeof costReportSchema>;
+
+export const contactHistoryEntrySchema = z.object({
+  type: openEnum(["INTERVENTION", "ISSUE"]),
+  date: z.string(),
+  intervention: interventionSchema.nullable(),
+  issue: issueSummarySchema.nullable(),
+});
+export const contactHistorySchema = z.object({
+  contact: contactRefSchema,
+  /** Trabajos e incidencias, de lo último a lo más antiguo. */
+  items: z.array(contactHistoryEntrySchema),
+  nextCursor: z.string().nullable(),
+  /** Vacío sin `maintenance.contract.read`. */
+  contracts: z.array(contractSummarySchema),
+  /** Trabajos más recibos de sus contratos; `null` sin permiso de costes. */
+  totalPaidCents: z.number().int().nullable(),
+  currency: z.string(),
+});
+export type ContactHistory = z.infer<typeof contactHistorySchema>;
 
 // ---------------------------------------------------------------------------------------
 // Plantillas
@@ -617,12 +939,14 @@ export type UpdateTemplateInput = z.infer<typeof updateTemplateSchema>;
 export const maintenanceSettingsSchema = z.object({
   taskLeadTimes: leadTimes,
   warrantyLeadTimes: leadTimes,
+  /** @since 37 Antes de la fecha límite para cancelar un contrato. */
+  contractLeadTimes: leadTimes,
   /** 0: no se propone ninguna. */
   legalWarrantyMonths: z.number().int().min(0).max(240),
   warrantySoonDays: z.number().int().min(1).max(365),
 });
 export type MaintenanceSettings = z.infer<typeof maintenanceSettingsSchema>;
-export const MAINTENANCE_DEFAULT_SETTINGS: MaintenanceSettings = { taskLeadTimes: [10_080, 1_440], warrantyLeadTimes: [43_200], legalWarrantyMonths: 36, warrantySoonDays: 30 };
+export const MAINTENANCE_DEFAULT_SETTINGS: MaintenanceSettings = { taskLeadTimes: [10_080, 1_440], warrantyLeadTimes: [43_200], contractLeadTimes: [43_200, 10_080], legalWarrantyMonths: 36, warrantySoonDays: 30 };
 export const updateSettingsSchema = maintenanceSettingsSchema.partial();
 
 // ---------------------------------------------------------------------------------------
@@ -648,8 +972,20 @@ export const interventionRecordedEventSchema = z.object({
   kind: z.string(),
   assetId: z.string().optional(),
   taskId: z.string().optional(),
+  issueId: z.string().optional(),
   contactId: z.string().optional(),
   performedOn: z.string(),
 });
 export const interventionEventSchema = z.object({ interventionId: z.string() });
 export const choreEventSchema = z.object({ choreId: z.string() });
+export const issueReportedEventSchema = z.object({ issueId: z.string(), propertyId: z.string(), assetId: z.string().optional(), severity: z.string() });
+export const issueUpdatedEventSchema = z.object({ issueId: z.string(), status: z.string() });
+export const issueResolvedEventSchema = z.object({ issueId: z.string(), resolvedOn: z.string(), interventionId: z.string().optional() });
+export const issueEventSchema = z.object({ issueId: z.string() });
+export const issueCommentedEventSchema = z.object({ issueId: z.string(), commentId: z.string() });
+export const contractCreatedEventSchema = z.object({ contractId: z.string(), kind: z.string(), renewalDate: z.string().optional() });
+export const contractEventSchema = z.object({ contractId: z.string() });
+export const contractRenewedEventSchema = z.object({ contractId: z.string(), previousRenewalDate: z.string(), renewalDate: z.string() });
+export const contractEndedEventSchema = z.object({ contractId: z.string(), endedOn: z.string() });
+export const billEventSchema = z.object({ billId: z.string(), contractId: z.string() });
+export const billRecordedEventSchema = z.object({ billId: z.string(), contractId: z.string(), issuedOn: z.string() });

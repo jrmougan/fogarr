@@ -19,7 +19,7 @@ function InterventionNewRoute() {
       household={household}
       preset={preset}
       onSaved={(interventionId) => void navigate({ to: "/h/$householdId/maintenance/interventions/$interventionId", params: { householdId: household.id, interventionId } })}
-      onCancel={() => void navigate({ to: "/h/$householdId/maintenance/history", params: { householdId: household.id } })}
+      onCancel={() => void (preset.issueId ? navigate({ to: "/h/$householdId/maintenance/issues/$issueId", params: { householdId: household.id, issueId: preset.issueId } }) : navigate({ to: "/h/$householdId/maintenance/history", params: { householdId: household.id } }))}
     />
   );
 }

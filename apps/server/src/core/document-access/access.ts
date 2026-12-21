@@ -126,14 +126,12 @@ export async function readableDocumentsAmong(db: TenantDb, reader: DocumentReade
 
 // ----- Sin contexto de hogar: los avisos del trabajo de recordatorios ------------------
 
-/**
- * Miembros ACTIVOS con cuenta que pueden leer el documento AHORA (RF-NUC-75 d): los únicos que
- * reciben el aviso de su caducidad. Sin `HouseholdContext` (lo llama un trabajo), con la misma
- * evaluación de permisos que `ctx.can`. Si el documento no existe, nadie.
- */
-export async function documentReadersFrom(db: TenantDb, documentId: string, options: { disabledModules?: readonly ModuleId[] | undefined } = {}): Promise<string[]> {
-  const document = await db.selectFrom("core_document").select(["kind", "subjectModule", "subjectType"]).where("id", "=", documentId).executeTakeFirst();
-  if (!document) return [];
+interface ReadersOptions {
+  disabledModules?: readonly ModuleId[] | undefined;
+}
+
+/** Miembros ACTIVOS con cuenta que cumplen `allowed`, con la misma evaluación de permisos que `ctx.can`. */
+async function readersFrom(db: TenantDb, options: ReadersOptions, allowed: (reader: DocumentReader) => boolean): Promise<string[]> {
   const [household, modules, members, access] = await Promise.all([
     db.selectFrom("core_household").select("status").executeTakeFirstOrThrow(),
     db.selectFrom("core_household_module").select("moduleId").where("enabled", "=", true).execute(),
@@ -155,10 +153,35 @@ export async function documentReadersFrom(db: TenantDb, documentId: string, opti
         can: (permission) => evaluatePermission(index, subject, permission),
         canAccessModule: (moduleId) => enabledModules.has(moduleId) && moduleAccess[moduleId] !== "NONE",
       };
-      return canReadDocument(reader, document);
+      return allowed(reader);
     })
     .map((member) => member.id);
 }
+
+/**
+ * Miembros ACTIVOS con cuenta que pueden leer el documento AHORA (RF-NUC-75 d): los únicos que
+ * reciben el aviso de su caducidad. Sin `HouseholdContext` (lo llama un trabajo). Si el documento
+ * no existe, nadie.
+ */
+export async function documentReadersFrom(db: TenantDb, documentId: string, options: ReadersOptions = {}): Promise<string[]> {
+  const document = await db.selectFrom("core_document").select(["kind", "subjectModule", "subjectType"]).where("id", "=", documentId).executeTakeFirst();
+  return document ? readersFrom(db, options, (reader) => canReadDocument(reader, document)) : [];
+}
+
+/**
+ * Lo mismo para una entidad de un módulo que declara `readPermission` (el aviso de renovación de un
+ * contrato); `null` si no lo declara: la ve cualquiera con acceso al módulo.
+ */
+export async function entityReadersFrom(db: TenantDb, moduleId: string, entityType: string, options: ReadersOptions = {}): Promise<string[] | null> {
+  if (entityOf(moduleId, entityType)?.readPermission === undefined) return null;
+  return readersFrom(db, options, (reader) => canReadModuleEntity(reader, moduleId, entityType));
+}
+
+/** Entidades cuyo `readPermission` no tiene quien lee: ni sus recordatorios ni sus avisos se le enseñan. */
+export const unreadableEntities = (reader: DocumentReader): Array<{ moduleId: ModuleId; entityType: string }> =>
+  descriptors().flatMap((descriptor) =>
+    descriptor.entities.filter((entity) => entity.readPermission !== undefined && !reader.can(entity.readPermission)).map((entity) => ({ moduleId: descriptor.id, entityType: entity.type })),
+  );
 
 /** Subconsulta: documentos cuyos recordatorios siguen vivos (generales o de un módulo activo). */
 export function documentsOfActiveModules(db: TenantDb, activeModules: readonly string[]) {

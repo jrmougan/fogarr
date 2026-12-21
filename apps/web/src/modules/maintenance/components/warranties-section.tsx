@@ -119,7 +119,7 @@ export function WarrantiesSection({ household, asset }: { household: HouseholdVi
                 <WarrantyBadge warranty={warranty} />
               </p>
               <p className="text-muted">{t("maintenance.warranties.range", { start: date(warranty.startDate), end: date(warranty.endDate) })}</p>
-              {warranty.contact ? <ContactLine householdId={household.id} contact={warranty.contact} /> : null}
+              {warranty.contact ? <ContactLine household={household} contact={warranty.contact} /> : null}
               {warranty.reference ? <p>{t("maintenance.warranties.referenceOf", { reference: warranty.reference })}</p> : null}
               {warranty.coverage ? <p className="break-words whitespace-pre-line">{warranty.coverage}</p> : null}
             </div>

@@ -10,7 +10,7 @@ import {
   type ReminderNotice,
 } from "@fogarr/core/kernel";
 import { addToPlainDate, startOfDayUtc, toPlainDate, todayIn } from "@fogarr/core/lib/dates";
-import { documentReadersFrom, documentsOfActiveModules } from "@/core/document-access";
+import { documentReadersFrom, entityReadersFrom, documentsOfActiveModules } from "@/core/document-access";
 import { emitFrom } from "@/core/events";
 import { defineJob, forEachCoreHousehold, type HouseholdJobScope } from "@/core/jobs";
 import { logger } from "@/core/kernel";
@@ -55,11 +55,20 @@ async function notifyReminder(scope: HouseholdJobScope, reminderId: string): Pro
     const notice = pendingReminderNotice(noticeInput(record), timezone, scope.now);
     if (!notice) return false;
     await tx.updateTable("core_reminder").set({ noticedUntil: scope.now, updatedAt: scope.now }).where("id", "=", record.id).execute();
-    // La caducidad de un documento, solo a quien puede leerlo ahora (RF-NUC-75 d).
-    const readers =
-      record.ref?.moduleId === "core" && record.ref.entityType === "document"
-        ? await documentReadersFrom(tx, record.ref.entityId, { disabledModules: remindersConfig().disabledModules })
-        : null;
+    // La caducidad de un documento (RF-NUC-75 d) y lo de una entidad con permiso de lectura propio,
+    // solo a quien puede leerlo ahora.
+    const { ref, assigneeMemberIds } = record;
+    const { disabledModules } = remindersConfig();
+    const allowed =
+      ref === null
+        ? null
+        : ref.moduleId === "core" && ref.entityType === "document"
+          ? await documentReadersFrom(tx, ref.entityId, { disabledModules })
+          : await entityReadersFrom(tx, ref.moduleId, ref.entityType, { disabledModules });
+    const isDocument = ref?.moduleId === "core" && ref.entityType === "document";
+    const assigned = allowed?.filter((id) => assigneeMemberIds.includes(id)) ?? [];
+    // Si ningún asignado puede leerla ya (le cambiaron el rol), a todos los que sí: no se pierde el plazo.
+    const readers = isDocument || assigned.length === 0 ? allowed : assigned;
     // Con asignados, solo ellos; sin asignados, todos. `notifyFrom` descarta a quien no tiene
     // cuenta, causó baja o no tiene acceso al módulo (RF-NUC-82).
     if (readers === null || readers.length > 0) await notifyFrom(

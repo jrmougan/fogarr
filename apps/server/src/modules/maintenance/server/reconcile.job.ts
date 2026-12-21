@@ -2,7 +2,10 @@ import { cancelForFrom, completeFrom, pendingOfType, skipFrom } from "@/core/rem
 import { forEachHousehold } from "@/core/jobs";
 import type { TenantDb } from "@/core/db";
 import type { JobHandler } from "@/core/kernel";
-import type { MaintenanceSource } from "./common";
+import { holdContacts, type MaintenanceSource } from "./common";
+import { releaseDeparted } from "./member-events";
+import { syncContractReminders } from "./contract-records";
+import { syncAppointments } from "./issue-records";
 import { absorbCoreClosing, isClosed } from "./task-closing";
 import { lockTasks, taskRef, type TaskRow } from "./task-records";
 import { parseTaskReminderKey, syncRows, TASK_REMINDER_KIND } from "./task-reminders";
@@ -50,6 +53,7 @@ async function lockPlaces(tx: TenantDb, taskIds: readonly string[]): Promise<voi
 async function reconcileTasks(source: MaintenanceSource, taskIds: readonly string[]): Promise<void> {
   await source.db.transaction(async (tx) => {
     const inTx = { ...source, db: tx };
+    await holdContacts(tx);
     await lockPlaces(tx, taskIds);
     const rows = await lockTasks(tx, taskIds);
     if (rows.length === 0) return;
@@ -65,6 +69,7 @@ async function reconcileTasks(source: MaintenanceSource, taskIds: readonly strin
 
 /** Todo lo de un hogar. Lo usa también quien quiera forzarlo sin esperar al trabajo. */
 export async function reconcileHousehold(source: MaintenanceSource): Promise<void> {
+  await releaseDeparted(source);
   const tasks = await source.db.selectFrom("maintenance_task").select("id").orderBy("id").execute();
   for (let index = 0; index < tasks.length; index += BATCH) {
     await reconcileTasks(
@@ -81,6 +86,8 @@ export async function reconcileHousehold(source: MaintenanceSource): Promise<voi
     if (!exists) await cancelForFrom(source, taskRef(id));
   }
   await syncWarrantyReminders(source, "all");
+  await syncAppointments(source, "all");
+  await syncContractReminders(source, "all");
 }
 
 export const reconcileReminders: JobHandler = async (_payload, run) => {

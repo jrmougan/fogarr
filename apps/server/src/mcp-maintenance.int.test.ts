@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { addToPlainDate, todayIn } from "@fogarr/core/lib/dates";
 import { createId } from "@fogarr/core/lib/ids";
 import type { Chore } from "@fogarr/module-maintenance/contract";
-import type { Asset, Intervention, Task, TaskSummary } from "@fogarr/module-maintenance/domain/types";
+import type { Asset, ContractSummary, Intervention, Issue, IssueSummary, Task, TaskSummary } from "@fogarr/module-maintenance/domain/types";
 import { loadEnv } from "@/core/config";
 import { integrationDatabaseAvailable, integrationDb, useFreshDatabase, type FreshDatabase } from "@/core/testing/integration";
 import { createMcpHarness, type McpPerson } from "@/core/testing/mcp";
@@ -39,12 +39,15 @@ const VALID_ARGS: Record<string, (ids: Ids) => Args> = {
   maintenance_get_asset: ({ assetId }) => ({ assetId }),
   maintenance_create_asset: () => ({ name: "Lavadora", idempotencyKey: createId() }),
   maintenance_record_intervention: ({ assetId }) => ({ title: "Cambio de junta", assetId, idempotencyKey: createId() }),
+  maintenance_report_issue: ({ assetId }) => ({ title: "Gotera", assetId, idempotencyKey: createId() }),
+  maintenance_list_issues: () => ({}),
+  maintenance_list_contracts: () => ({}),
   maintenance_list_chores: () => ({}),
   maintenance_create_chore: () => ({ title: "Basura", dueDate: today(), recurrence: weekly, idempotencyKey: createId() }),
 };
-const READS = ["maintenance_list_tasks", "maintenance_list_assets", "maintenance_get_asset", "maintenance_list_chores"];
+const READS = ["maintenance_list_tasks", "maintenance_list_assets", "maintenance_get_asset", "maintenance_list_issues", "maintenance_list_chores"];
 /** Las que `LIMITED` puede usar además de leer. */
-const LIMITED_WRITES = ["maintenance_complete_task"];
+const LIMITED_WRITES = ["maintenance_complete_task", "maintenance_report_issue"];
 
 describe.skipIf(!integrationDatabaseAvailable())("servidor MCP: herramientas de Mantenimiento (PostgreSQL)", () => {
   let database: FreshDatabase;
@@ -100,6 +103,8 @@ describe.skipIf(!integrationDatabaseAvailable())("servidor MCP: herramientas de 
   const dump = async () => ({
     assets: await integrationDb().selectFrom("maintenance_asset").selectAll().orderBy("id").execute(),
     tasks: await integrationDb().selectFrom("maintenance_task").selectAll().orderBy("id").execute(),
+    issues: await integrationDb().selectFrom("maintenance_issue").selectAll().orderBy("id").execute(),
+    contracts: await integrationDb().selectFrom("maintenance_contract").selectAll().orderBy("id").execute(),
     interventions: await integrationDb().selectFrom("maintenance_intervention").selectAll().orderBy("id").execute(),
     reminders: await integrationDb().selectFrom("core_reminder").selectAll().orderBy("id").execute(),
     activity: await integrationDb().selectFrom("core_activity").selectAll().orderBy("id").execute(),
@@ -117,9 +122,36 @@ describe.skipIf(!integrationDatabaseAvailable())("servidor MCP: herramientas de 
     const again = await client.ok<{ intervention: Intervention }>("maintenance_complete_task", { taskId: ids.taskId, occurrenceSeq: 0, cost: { amountCents: 9500 } });
     expect(again.intervention.id).toBe(done.intervention.id);
     expect(await integrationDb().selectFrom("expenses_expense").select("id").where("householdId", "=", ana.householdId).execute()).toHaveLength(1);
-    const sheet = await client.ok<{ asset: Asset; recentHistory: Intervention[] }>("maintenance_get_asset", { assetId: ids.assetId });
-    expect(sheet).toMatchObject({ asset: { name: "Caldera", costs: { totalCents: 9500 } }, recentHistory: [{ id: done.intervention.id }] });
+    const sheet = await client.ok<{ asset: Asset; recentHistory: Array<{ type: string; id: string }> }>("maintenance_get_asset", { assetId: ids.assetId });
+    expect(sheet).toMatchObject({ asset: { name: "Caldera", costs: { totalCents: 9500 } }, recentHistory: [{ type: "INTERVENTION", id: done.intervention.id }] });
     expect(await client.ok("maintenance_list_tasks", { overdueOnly: true })).toMatchObject({ items: [] });
+  });
+
+  it("RF-MAN-52, RF-MAN-33: una avería se apunta con su visita, se lista por gravedad y se le anotan los trabajos, que salen en la ficha del elemento", async () => {
+    const { client, ids } = await seeded();
+    const contact = { contactId: createId() };
+    expect((await client.call("maintenance_report_issue", { title: "Fuga", ...contact, idempotencyKey: createId() })).code).toBe("NOT_FOUND");
+    const issue = await client.ok<Issue & { estimatedCostFormatted: string }>("maintenance_report_issue", { title: "No calienta", assetId: ids.assetId, severity: "HIGH", appointmentAt: `${day(5)}T10:30:00+01:00`, estimatedCostCents: 9500, idempotencyKey: createId() });
+    expect(issue).toMatchObject({ status: "OPEN", severity: "HIGH", assetName: "Caldera", appointmentAt: `${day(5)}T09:30:00.000Z`, estimatedCostFormatted: "95,00\u00a0€" });
+    await client.ok("maintenance_report_issue", { title: "Bombilla", severity: "LOW", idempotencyKey: createId() });
+    const list = async (args: Args = {}) => (await client.ok<{ items: IssueSummary[] }>("maintenance_list_issues", args)).items.map((item) => item.title);
+    expect(await list()).toEqual(["No calienta", "Bombilla"]);
+    expect(await list({ severity: "LOW" })).toEqual(["Bombilla"]);
+    expect(await list({ status: "RESOLVED" })).toEqual([]);
+    const visit = await client.ok<Intervention>("maintenance_record_intervention", { title: "Primera visita", issueId: issue.id, idempotencyKey: createId() });
+    expect(visit).toMatchObject({ issueId: issue.id, issueTitle: "No calienta", assetId: ids.assetId });
+    expect((await client.ok<{ recentHistory: unknown[] }>("maintenance_get_asset", { assetId: ids.assetId })).recentHistory).toMatchObject([
+      { type: "INTERVENTION", id: visit.id, title: "Primera visita" },
+      { type: "ISSUE", id: issue.id, title: "No calienta" },
+    ]);
+  });
+
+  it("RF-MAN-52 (contratos): se listan con su renovación y el último día para cancelar; LIMITED no los ve", async () => {
+    const { ana, client, propertyId } = await seeded();
+    await integrationDb().insertInto("maintenance_contract").values({ id: createId(), householdId: ana.householdId, propertyId, kind: "HOME_INSURANCE", name: "Seguro", renewalDate: day(40), noticeDays: 30 }).execute();
+    const { items } = await client.ok<{ items: ContractSummary[] }>("maintenance_list_contracts");
+    expect(items).toMatchObject([{ name: "Seguro", renewalDate: day(40), cancelBy: day(10), expiresSoon: true }]);
+    expect((await (await as(await mcp.join(ana.householdId, "LIMITED", "Nora"))).call("maintenance_list_contracts")).code).toBe("FORBIDDEN");
   });
 
   it("RF-MAN-65, RF-MAN-52: una tarea del hogar por turnos se crea, se lista y se marca con la herramienta de recordatorios del núcleo", async () => {
@@ -132,8 +164,10 @@ describe.skipIf(!integrationDatabaseAvailable())("servidor MCP: herramientas de 
   });
 
   it("RF-NUC-147, RF-MAN-52: repetir un alta con la misma `idempotencyKey` no la duplica, ni a la vez; con otros datos, CONFLICT", async () => {
-    const { client } = await seeded();
-    for (const [name, table] of [["maintenance_create_task", "maintenance_task"], ["maintenance_create_asset", "maintenance_asset"], ["maintenance_record_intervention", "maintenance_intervention"], ["maintenance_create_chore", "core_reminder"]] as const) {
+    const { ana } = await seeded();
+    for (const [name, table] of [["maintenance_create_task", "maintenance_task"], ["maintenance_create_asset", "maintenance_asset"], ["maintenance_record_intervention", "maintenance_intervention"], ["maintenance_report_issue", "maintenance_issue"], ["maintenance_create_chore", "core_reminder"]] as const) {
+      // Una clave por herramienta: el límite de peticiones es por clave.
+      const client = await as(ana);
       const count = async () => (await integrationDb().selectFrom(table).select("id").execute()).length;
       const args = argsOf(name, { assetId: "", taskId: "" });
       if ("assetId" in args) delete args["assetId"];
@@ -151,7 +185,7 @@ describe.skipIf(!integrationDatabaseAvailable())("servidor MCP: herramientas de 
     }
   });
 
-  it("RF-MAN-52 (permisos): LIMITED lee y completa, sin ver importes; lo demás, FORBIDDEN y sin dejar nada", async () => {
+  it("RF-MAN-52 (permisos): LIMITED lee y completa, sin ver importes, y abre incidencias; lo demás, FORBIDDEN y sin dejar nada", async () => {
     const { ana, client, ids } = await seeded();
     await client.ok("maintenance_record_intervention", { title: "Reparación", assetId: ids.assetId, cost: { amountCents: 7777 }, idempotencyKey: createId() });
     const limited = await as(await mcp.join(ana.householdId, "LIMITED", "Nora"));
@@ -182,16 +216,19 @@ describe.skipIf(!integrationDatabaseAvailable())("servidor MCP: herramientas de 
       expect((await home.client.call(name, { ...args, householdId: other.ana.householdId })).code, `${name} en otro hogar`).toBe("NOT_FOUND");
     }
     expect(JSON.stringify(await home.client.ok("maintenance_list_assets"))).not.toContain(other.ids.assetId);
+    expect(JSON.stringify(await home.client.ok("maintenance_list_issues", { assetId: other.ids.assetId, status: "ALL" }))).not.toContain(other.ids.assetId);
     expect(JSON.stringify(await home.client.ok("maintenance_list_tasks"))).not.toContain(other.ids.taskId);
     await mcp.setModule(home.ana.householdId, "maintenance", false);
-    for (const name of toolNames()) expect((await home.client.call(name, argsOf(name, home.ids))).code, name).toBe("MODULE_DISABLED");
+    // Otra clave: el límite de peticiones es por clave.
+    const again = await as(home.ana);
+    for (const name of toolNames()) expect((await again.call(name, argsOf(name, home.ids))).code, name).toBe("MODULE_DISABLED");
     expect(await dump()).toEqual(before);
   });
 
   it("RF-NUC-147: cada herramienta registrada de Mantenimiento se ha ejecutado de verdad en este fichero", async () => {
     const { client, ids } = await seeded();
     for (const name of toolNames()) await client.ok(name, argsOf(name, ids));
-    expect(toolNames()).toHaveLength(9);
+    expect(toolNames()).toHaveLength(12);
     expect(toolNames().filter((name) => !mcp.succeeded.has(name))).toEqual([]);
   });
 });

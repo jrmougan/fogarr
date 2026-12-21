@@ -2,14 +2,16 @@ import type { EntityRef } from "@fogarr/core/kernel";
 import type { TenantDb } from "@/core/db";
 import type { ContactUsageProvider } from "@/core/kernel";
 
-// Qué enlaza un contacto de la agenda (RF-MAN-43, RF-NUC-166): elementos, garantías, tareas e
-// intervenciones. Aquí no se mira el permiso: el núcleo resuelve cada referencia con el suyo.
+// Qué enlaza un contacto de la agenda (RF-MAN-43, RF-NUC-166): elementos, garantías, tareas,
+// intervenciones, incidencias y contratos. Aquí no se mira el permiso: el núcleo resuelve cada referencia con el suyo.
 
 const LINKED = [
   { table: "maintenance_asset", entityType: "asset" },
   { table: "maintenance_warranty", entityType: "warranty" },
   { table: "maintenance_task", entityType: "task" },
   { table: "maintenance_intervention", entityType: "intervention" },
+  { table: "maintenance_issue", entityType: "issue" },
+  { table: "maintenance_contract", entityType: "contract" },
 ] as const;
 
 const linkedTo = (db: TenantDb, table: (typeof LINKED)[number]["table"], contactId: string) => db.selectFrom(table).where("contactId", "=", contactId);

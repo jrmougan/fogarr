@@ -7,6 +7,8 @@ import type { TaskSummary } from "@fogarr/module-maintenance/domain/types";
 import { ReminderRow, useToday } from "@/core/components";
 import type { HouseholdView } from "@/core/household";
 import { Card } from "@/ui";
+import { ContractRow } from "../components/contract-row";
+import { IssueRow } from "../components/issue-row";
 import { AddMenu } from "../components/maintenance-tabs";
 import { TabbedPage } from "../components/page";
 import { PropertySelector, usePropertyScope } from "../components/property-scope";
@@ -60,6 +62,13 @@ function FirstSteps({ household }: { household: HouseholdView }) {
             </Link>
           </li>
         ) : null}
+        {mayDo(household, "maintenance.contract.create") ? (
+          <li>
+            <Link to="/h/$householdId/maintenance/contracts/new" params={params} className={actionLinkClass}>
+              {t("maintenance.home.stepContract")}
+            </Link>
+          </li>
+        ) : null}
       </ol>
     </Card>
   );
@@ -74,7 +83,7 @@ function Blocks({ household, overview, propertyId, several }: { household: House
   const chores = useChoreActions(household);
   const params = { householdId: household.id };
   const search = propertyId ? { propertyId } : {};
-  const { overdueTasks, upcomingTasks, expiringWarranties, counts } = overview;
+  const { overdueTasks, upcomingTasks, expiringWarranties, openIssues, expiringContracts, counts } = overview;
   const allTasks = (
     <Link to="/h/$householdId/maintenance/tasks" params={params} search={search} className={actionLinkClass}>
       {t("maintenance.home.seeAll")}
@@ -87,7 +96,7 @@ function Blocks({ household, overview, propertyId, several }: { household: House
       ))}
     </ul>
   );
-  const nothing = overdueTasks.total + upcomingTasks.total + overview.chores.total + expiringWarranties.total === 0;
+  const nothing = overdueTasks.total + upcomingTasks.total + overview.chores.total + expiringWarranties.total + (openIssues?.total ?? 0) + (expiringContracts?.total ?? 0) === 0;
   return (
     <>
       {run.feedback}
@@ -103,6 +112,25 @@ function Blocks({ household, overview, propertyId, several }: { household: House
       <Block title={t("maintenance.home.overdue", { count: overdueTasks.total })} total={overdueTasks.total} more={allTasks} testId="home-overdue">
         {taskList(overdueTasks.items)}
       </Block>
+      {/* `null`: sin permiso para verlas. */}
+      {openIssues ? (
+        <Block
+          title={t("maintenance.home.issues", { count: openIssues.total })}
+          total={openIssues.total}
+          more={
+            <Link to="/h/$householdId/maintenance/issues" params={params} search={search} className={actionLinkClass}>
+              {t("maintenance.home.seeAll")}
+            </Link>
+          }
+          testId="home-issues"
+        >
+          <ul className="flex flex-col gap-2">
+            {openIssues.items.map((issue) => (
+              <IssueRow key={issue.id} household={household} issue={issue} memberName={memberName} showProperty={several} />
+            ))}
+          </ul>
+        </Block>
+      ) : null}
       <Block
         title={t("maintenance.home.chores")}
         total={overview.chores.total}
@@ -143,6 +171,24 @@ function Blocks({ household, overview, propertyId, several }: { household: House
           ))}
         </ul>
       </Block>
+      {expiringContracts ? (
+        <Block
+          title={t("maintenance.home.contracts")}
+          total={expiringContracts.total}
+          more={
+            <Link to="/h/$householdId/maintenance/contracts" params={params} search={search} className={actionLinkClass}>
+              {t("maintenance.home.seeAll")}
+            </Link>
+          }
+          testId="home-contracts"
+        >
+          <ul className="flex flex-col gap-2">
+            {expiringContracts.items.map((contract) => (
+              <ContractRow key={contract.id} householdId={household.id} contract={contract} today={today} showProperty={several} />
+            ))}
+          </ul>
+        </Block>
+      ) : null}
     </>
   );
 }
