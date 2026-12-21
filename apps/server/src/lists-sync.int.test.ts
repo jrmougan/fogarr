@@ -859,18 +859,19 @@ describe.skipIf(!integrationDatabaseAvailable())("listas: sincronización para l
 
     it("RF-LIS-15 CA5, RF-LIS-04: una lista privada que aparece mientras se procesa la baja no bloquea entre sí a la baja y a una reordenación", async () => {
       const home = await newHome("Privada en vuelo");
-      // La última en el orden de bloqueo, que es por `id`: la que aparezca irá siempre delante.
-      const last = "zzzzzzzzzzzzzzzzzzzzzzzz";
-      await seedReplicated([home.id], (trx) =>
-        trx.insertInto("lists_list").values({ id: last, householdId: home.id, name: "Diario", visibility: "PRIVATE", ownerMemberId: home.carlos, createdByMemberId: home.carlos }).execute(),
-      );
+      // El bloqueo va por `id`: la que aparezca irá siempre delante de la que ya estaba. Se ponen a
+      // mano porque, con la baja confirmada, los servicios ya no dejan crearla.
+      const [early, last] = [`a0${createId().slice(2)}`, `zz${createId().slice(2)}`];
+      const seedPrivate = (id: string) =>
+        seedReplicated([home.id], (trx) => trx.insertInto("lists_list").values({ id, householdId: home.id, name: "Diario", visibility: "PRIVATE", ownerMemberId: home.carlos, createdByMemberId: home.carlos }).execute());
+      await seedPrivate(last);
+      await ok(ana.send("DELETE", householdPath(home.id, `/members/${home.carlos}`)));
       const held = await holdInTransaction((trx) => trx.selectFrom("lists_list").select("id").where("id", "=", last).forUpdate().execute());
       const running: Array<Promise<unknown>> = [];
-      let early: ListSummary | undefined;
       try {
         running.push(deliverMemberLeft(home.id, home.carlos));
         await waitForLockWaiters(1);
-        early = await newList(home, carlos, { name: "Otra", visibility: "PRIVATE" });
+        await seedPrivate(early);
         // Ana bloquea la nueva y espera a `last`, igual que la baja.
         running.push(ok(ana.send("PUT", L(home, "/order"), { order: [] })));
         await waitForLockWaiters(2);
@@ -878,8 +879,45 @@ describe.skipIf(!integrationDatabaseAvailable())("listas: sincronización para l
         await held.release();
       }
       expect((await Promise.allSettled(running)).map((result) => (result.status === "rejected" ? String(result.reason) : result.status))).toEqual(["fulfilled", "fulfilled"]);
-      const rows = await integrationDb().selectFrom("lists_list").select(["id", "archivedAt"]).where("id", "in", [last, early.id]).execute();
+      const rows = await integrationDb().selectFrom("lists_list").select(["id", "archivedAt"]).where("id", "in", [last, early]).execute();
       expect(rows.map((row) => row.archivedAt)).toEqual([expect.any(Date), expect.any(Date)]);
+    });
+
+    it("RF-LIS-15 CA5, RF-NUC-40: si vuelve antes de que se procese su baja, no se le quita ni se le archiva nada", async () => {
+      const home = await newHome("Vuelve antes");
+      const shared = await newList(home, ana, { name: "Compra" });
+      await ok(ana.send("DELETE", householdPath(home.id, `/members/${home.carlos}`)));
+      await integrationDb().updateTable("core_member").set({ status: "ACTIVE", leftAt: null }).where("id", "=", home.carlos).execute();
+      const item = await addItem(home, ana, shared.id, { name: "Leche", assignedToMemberId: home.carlos });
+      const own = await newList(home, carlos, { name: "Diario", visibility: "PRIVATE" });
+      await deliverMemberLeft(home.id, home.carlos);
+      expect((await integrationDb().selectFrom("lists_item").select("assignedToMemberId").where("id", "=", item.id).executeTakeFirstOrThrow()).assignedToMemberId).toBe(home.carlos);
+      expect((await integrationDb().selectFrom("lists_list").select("archivedAt").where("id", "=", own.id).executeTakeFirstOrThrow()).archivedAt).toBeNull();
+    });
+
+    it("RF-LIS-15 CA5, RF-LIS-10, RF-LIS-12: lo marcado conserva la asignación de quien salió, pero al desmarcarlo queda sin asignar", async () => {
+      const home = await newHome("Desmarcar");
+      const list = await newList(home, ana, { name: "Compra" });
+      const items: ListItem[] = [];
+      for (const [name, member] of [["Uno", home.carlos], ["Dos", home.carlos], ["Tres", home.dani]] as const) {
+        const item = await addItem(home, ana, list.id, { name, assignedToMemberId: member });
+        items.push(item);
+        await ok(ana.send("POST", L(home, `/${list.id}/items/${item.id}/check`)));
+      }
+      await ok(ana.send("DELETE", householdPath(home.id, `/members/${home.carlos}`)));
+      await deliverMemberLeft(home.id, home.carlos);
+      const [replica] = (await upToDate(home, eva)) as [Replica];
+      const assigned = async () => {
+        const rows = await integrationDb().selectFrom("lists_item").select(["id", "assignedToMemberId"]).where("listId", "=", list.id).execute();
+        return items.map((item) => rows.find((row) => row.id === item.id)?.assignedToMemberId);
+      };
+      expect(await assigned()).toEqual([home.carlos, home.carlos, home.dani]);
+      await ok(ana.send("POST", L(home, `/${list.id}/items/${items[0]?.id}/uncheck`)));
+      expect(await assigned()).toEqual([null, home.carlos, home.dani]);
+      await ok(ana.send("POST", L(home, `/${list.id}/reset`)));
+      expect(await assigned()).toEqual([null, null, home.dani]);
+      await replica.sync();
+      await expectFaithful(replica, home.eva);
     });
 
     it("RF-LIS-02, RF-LIS-03 (baja en vuelo): lo que quien sale tenía a medias no deja una lista privada activa sin dueño", async () => {
@@ -960,12 +998,14 @@ describe.skipIf(!integrationDatabaseAvailable())("listas: sincronización para l
       }
       const replicas = await upToDate(home, ana, eva);
       const order = lists.map((list) => list.id);
+      await ok(ana.send("DELETE", householdPath(home.id, `/members/${home.carlos}`)));
+      const left = deliverMemberLeft(home.id, home.carlos);
       const replies = Promise.all([
         ...items.map((item) => eva.send("POST", L(home, `/${item.listId}/items/${item.id}/check`))),
         ana.send("PUT", L(home, "/order"), { order: [...order].reverse() }),
         dani.send("PUT", L(home, "/order"), { order: [order[2], order[0], order[3], order[1]] }),
       ]);
-      await Promise.all([deliverMemberLeft(home.id, home.carlos), replies, ...replicas.map((replica) => replica.sync(2))]);
+      await Promise.all([left, replies, ...replicas.map((replica) => replica.sync(2))]);
       for (const reply of await replies) expect(reply.status, reply.text).toBe(200);
       for (const [index, replica] of replicas.entries()) {
         await replica.sync();

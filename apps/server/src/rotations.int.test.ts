@@ -467,6 +467,24 @@ describe.skipIf(!integrationDatabaseAvailable())("turnos y rutinas (PostgreSQL)"
       expect(await assigneesOf(item.id)).toEqual([h.dani]);
     });
 
+    it("RF-NUC-168 (g, baja mientras alguien crea otro): el turno nuevo no nace con quien acaba de salir", async () => {
+      const h = await home();
+      const held = await holdInTransaction((trx) => trx.selectFrom("core_member").select("id").where("id", "=", h.carlos).forUpdate().execute());
+      const replies: Array<Promise<Reply>> = [];
+      try {
+        replies.push(ana.send("DELETE", H(h.id, `/members/${h.carlos}`)));
+        await waitForLockWaiters(1);
+        replies.push(dani.send("POST", H(h.id, "/reminders"), { title: "Basura", dueDate: inDays(30), recurrence: daily, rotation: { mode: "OCCURRENCE", memberIds: [h.carlos] } }));
+        await waitForLockWaiters(2);
+      } finally {
+        await held.release();
+      }
+      const [gone, late] = await Promise.all(replies);
+      expect(gone?.status, gone?.text).toBe(200);
+      expect(late?.status, late?.text).toBe(422);
+      expect(await rowsOf(h.id)).toEqual([]);
+    });
+
     it("RF-NUC-168 (g, baja mientras alguien lo borra): el borrado y la baja no se bloquean entre sí", async () => {
       const h = await home();
       const item = await createManual(ana, h.id, { recurrence: daily, rotation: { mode: "OCCURRENCE", memberIds: [h.carlos, h.dani] } });

@@ -311,6 +311,8 @@ export async function createReminder(ctx: HouseholdContext, input: ReminderCreat
   requirePermission(ctx, "core.reminder.create");
   const context = { timeZone: ctx.household.timezone, now: ctx.now };
   return ctx.db.transaction(async (tx) => {
+    // Con turno, el hogar antes de comprobar a sus miembros: si uno está saliendo, ya no vale (422).
+    if (input.rotation) await lockSeries(tx);
     if (options.id !== undefined) {
       const existing = await lockReminder(tx, { id: options.id });
       if (existing) {

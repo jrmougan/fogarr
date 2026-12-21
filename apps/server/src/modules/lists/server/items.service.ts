@@ -13,7 +13,7 @@ import { emit } from "@/core/events";
 import type { HouseholdContext } from "@/core/kernel";
 import { requirePermission } from "@/core/permissions";
 import { recordChanges } from "@/core/sync";
-import { emitForList, loadListForWrite, lockedMember } from "./access";
+import { emitForList, loadListForWrite, lockedMember, lockHousehold } from "./access";
 import { itemChanges, listChange } from "./changes";
 import { idConflict, invalidInput, isUniqueViolation, itemNotFound } from "./errors";
 import { bumpRevision, findItem, findItems, nextItemSortOrder, toListItem, type ItemRow, type ListRow } from "./lists.repo";
@@ -361,6 +361,7 @@ export async function setItemChecked(ctx: HouseholdContext, input: { listId: str
       if (!(await findItem(tx, list.id, input.itemId))) throw itemNotFound();
       return { changed: false, isChecked: checked, revision: list.revision };
     }
+    if (!checked) await unassignDeparted(tx, [input.itemId]);
     const revision = await bumpRevision(tx, list.id);
     await recordChanges(tx, ctx, [listChange(list), ...itemChanges([input.itemId], "UPSERT", list)]);
     await emit(ctx, checked ? "lists.item.checked" : "lists.item.unchecked", { listId: list.id, itemId: input.itemId, memberId: ctx.member.id }, { tx });
@@ -370,6 +371,21 @@ export async function setItemChecked(ctx: HouseholdContext, input: { listId: str
     }
     return { changed: true, isChecked: checked, revision };
   });
+}
+
+/**
+ * Lo marcado conserva la asignación de quien ha salido (es historia); al volver a estar pendiente
+ * queda sin asignar (RF-LIS-15 CA5). El hogar, bloqueado antes de mirar: una baja que aún no se ha
+ * confirmado espera, y su manejador ya ve el elemento pendiente.
+ */
+async function unassignDeparted(tx: TenantDb, itemIds: readonly string[]): Promise<void> {
+  await lockHousehold(tx);
+  await tx
+    .updateTable("lists_item")
+    .set({ assignedToMemberId: null })
+    .where("id", "in", [...itemIds])
+    .where("assignedToMemberId", "in", (eb) => eb.selectFrom("core_member").select("id").where("status", "<>", "ACTIVE"))
+    .execute();
 }
 
 /** Reordena los elementos (RF-LIS-13): misma tolerancia que las listas (RF-LIS-04 CA2). */
@@ -413,7 +429,7 @@ export async function clearChecked(ctx: HouseholdContext, input: { listId: strin
   });
 }
 
-/** «Desmarcar todo» (RF-LIS-12): una sola sentencia sobre los marcados; las asignaciones se conservan. */
+/** «Desmarcar todo» (RF-LIS-12): una sola sentencia sobre los marcados; se conservan las asignaciones de quien sigue en el hogar. */
 export async function resetList(ctx: HouseholdContext, input: { listId: string }): Promise<{ reset: number; revision: number }> {
   requirePermission(ctx, "lists.item.check");
   return ctx.db.transaction(async (tx) => {
@@ -427,6 +443,7 @@ export async function resetList(ctx: HouseholdContext, input: { listId: string }
       .execute();
     const reset = rows.length;
     if (reset === 0) return { reset, revision: list.revision };
+    await unassignDeparted(tx, rows.map((row) => row.id));
     const revision = await bumpRevision(tx, list.id);
     await recordChanges(tx, ctx, [listChange(list), ...itemChanges(rows.map((row) => row.id), "UPSERT", list)]);
     await emit(ctx, "lists.list.reset", { listId: list.id, reset, source: "manual" }, { tx });

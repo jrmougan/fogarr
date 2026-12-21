@@ -1,12 +1,13 @@
 import type { EventDelivery, EventHandler } from "@/core/kernel";
 import { recordChanges } from "@/core/sync";
+import { lockedMember } from "./access";
 import { itemChanges, listChange } from "./changes";
 import type { ListRow } from "./lists.repo";
 
 // `core.member.left` (docs/spec/03-listas.md, apartado 9.2). Cuando un miembro pasa a `LEFT`
 // o `REMOVED`:
 //  - sus elementos PENDIENTES quedan sin asignar (RF-LIS-15 CA5); los marcados conservan la
-//    asignación (son historia);
+//    asignación (son historia) hasta que alguien los desmarca (`items.service.ts`);
 //  - sus listas PRIVADAS se archivan: siguen sin ser visibles para nadie.
 // Cada lista tocada sube su revisión. Idempotente: repetir la entrega no encuentra nada que
 // cambiar. No anota actividad: lo que cambia o es privado o es de elementos (apartado 9.1).
@@ -19,7 +20,8 @@ type ListFacts = Pick<ListRow, (typeof LIST_FACTS)[number]>;
 
 export const onMemberLeft: EventHandler = async (delivery) => {
   // Lo que aparece mientras se espera un bloqueo queda para la pasada siguiente, en su propia
-  // transacción: escribirlo en la misma sería bloquear su lista fuera de orden.
+  // transacción: escribirlo en la misma sería bloquear su lista fuera de orden. Termina: fuera del
+  // hogar nadie recibe ya asignaciones ni listas privadas, y si vuelve, se para.
   while (await releaseLists(delivery));
 };
 
@@ -42,6 +44,8 @@ async function releaseLists(delivery: EventDelivery): Promise<boolean> {
       .forUpdate()
       .execute();
     if (locked.length === 0) return false;
+    // Ha vuelto antes de que se procesara su baja: lo que tiene ahora es suyo (RF-NUC-40).
+    if ((await lockedMember(tx, memberId))?.status === "ACTIVE") return false;
     const lockedIds = locked.map((row) => row.id);
     const items = await tx
       .updateTable("lists_item")

@@ -71,12 +71,17 @@ export async function loadListForWrite(ctx: HouseholdContext, tx: TenantDb, list
 }
 
 /**
- * El miembro, con el hogar bloqueado hasta confirmar: su baja (que toma el hogar `FOR UPDATE`)
- * espera a esta escritura y su manejador ya la ve, o va antes y aquí ya no está `ACTIVE`. Se pide
- * DESPUÉS de bloquear la lista y antes de escribir lo que deba deshacer la baja.
+ * Bloquea el hogar hasta confirmar: la baja de un miembro (que lo toma `FOR UPDATE`) espera a esta
+ * escritura y su manejador ya la ve, o va antes y aquí el miembro ya no está `ACTIVE`. Se pide
+ * DESPUÉS de bloquear la lista.
  */
-export async function lockedMember(tx: TenantDb, memberId: string): Promise<{ id: string; status: string; role: string } | undefined> {
+export async function lockHousehold(tx: TenantDb): Promise<void> {
   await tx.selectFrom("core_household").select("id").forKeyShare().execute();
+}
+
+/** Cómo está el miembro, con el hogar bloqueado: antes de escribir lo que su baja deba deshacer. */
+export async function lockedMember(tx: TenantDb, memberId: string): Promise<{ id: string; status: string; role: string } | undefined> {
+  await lockHousehold(tx);
   return tx.selectFrom("core_member").select(["id", "status", "role"]).where("id", "=", memberId).executeTakeFirst();
 }
 
