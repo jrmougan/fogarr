@@ -1,6 +1,6 @@
 # Reactivar Listas aplica las bajas que no se entregaron
 
-- **Estado:** propuesto
+- **Estado:** aplicado (PR #87)
 
 ## Por qué
 
