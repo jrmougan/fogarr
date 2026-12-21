@@ -1,6 +1,6 @@
 # «Imputar a»: asociar un gasto ya creado a una entidad de un módulo
 
-- **Estado:** propuesto
+- **Estado:** aplicado (PR #89)
 
 ## Por qué
 
