@@ -14,6 +14,7 @@ import { holdInTransaction, integrationDatabaseAvailable, integrationDb, seedRep
 import { itemChanges, listChange } from "@/modules/lists/server/changes";
 import { createItems } from "@/modules/lists/server/items.service";
 import { onMemberLeft } from "@/modules/lists/server/on-member-left";
+import { createList, restoreList, updateList } from "@/modules/lists/server/lists.service";
 import { registry } from "@/modules/registry";
 import { createApp } from "./app";
 import { bootstrap, type Bootstrapped } from "./bootstrap";
@@ -879,6 +880,24 @@ describe.skipIf(!integrationDatabaseAvailable())("listas: sincronización para l
       expect((await Promise.allSettled(running)).map((result) => (result.status === "rejected" ? String(result.reason) : result.status))).toEqual(["fulfilled", "fulfilled"]);
       const rows = await integrationDb().selectFrom("lists_list").select(["id", "archivedAt"]).where("id", "in", [last, early.id]).execute();
       expect(rows.map((row) => row.archivedAt)).toEqual([expect.any(Date), expect.any(Date)]);
+    });
+
+    it("RF-LIS-02, RF-LIS-03 (baja en vuelo): lo que quien sale tenía a medias no deja una lista privada activa sin dueño", async () => {
+      const home = await newHome("A medias");
+      const shared = await newList(home, dani, { name: "Compra" });
+      const own = await newList(home, dani, { name: "Diario", visibility: "PRIVATE" });
+      // Tres peticiones de Dani ya autorizadas que se guardan después de procesar su baja.
+      const { ctx } = await loadHouseholdContext({ kind: "user", userId: dani.id, deviceId: null }, home.id, { descriptors: registry.descriptors, disabledModules: [] });
+      await ok(ana.send("DELETE", householdPath(home.id, `/members/${home.dani}`)));
+      await deliverMemberLeft(home.id, home.dani);
+      const late = await Promise.allSettled([
+        createList(ctx, { name: "Nueva", visibility: "PRIVATE" }),
+        updateList(ctx, { listId: shared.id, visibility: "PRIVATE" }),
+        restoreList(ctx, { listId: own.id }),
+      ]);
+      const active = await integrationDb().selectFrom("lists_list").select("name").where("householdId", "=", home.id).where("visibility", "=", "PRIVATE").where("archivedAt", "is", null).execute();
+      expect(active).toEqual([]);
+      for (const result of late) expect(result).toMatchObject({ status: "rejected", reason: { code: "NOT_FOUND" } });
     });
 
     it("RF-LIS-17, RF-NUC-161 (quien se une o vuelve): no recibe ni los identificadores de lo que ya era privado cuando llegó, aunque pida desde el principio", async () => {

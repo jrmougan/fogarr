@@ -533,7 +533,10 @@ export async function updateDocument(ctx: HouseholdContext, input: DocumentUpdat
     const issuedOn = pick("issuedOn");
     const expiresOn = pick("expiresOn");
     assertDates(issuedOn, expiresOn);
-    if (input.issuerContactId) await assertContact(tx, input.issuerContactId);
+    // El emisor que ya tenía no se comprueba: lo garantiza la clave foránea y, con el documento
+    // bloqueado, un borrado simultáneo del contacto espera para vaciarlo. Bloquear además el
+    // contacto sería tomarlos en el orden contrario al del borrado.
+    if (input.issuerContactId && input.issuerContactId !== current.issuerContactId) await assertContact(tx, input.issuerContactId);
     const archivedAt = input.archived === undefined ? current.archivedAt : input.archived ? (current.archivedAt ?? ctx.now) : null;
     const next = {
       title: input.title ?? current.title,

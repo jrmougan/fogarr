@@ -13,7 +13,7 @@ import { emit } from "@/core/events";
 import type { HouseholdContext } from "@/core/kernel";
 import { requirePermission } from "@/core/permissions";
 import { recordChanges } from "@/core/sync";
-import { emitForList, loadListForWrite } from "./access";
+import { emitForList, loadListForWrite, lockedMember } from "./access";
 import { itemChanges, listChange } from "./changes";
 import { idConflict, invalidInput, isUniqueViolation, itemNotFound } from "./errors";
 import { bumpRevision, findItem, findItems, nextItemSortOrder, toListItem, type ItemRow, type ListRow } from "./lists.repo";
@@ -82,11 +82,8 @@ function aisleFor(caps: Capabilities, value: string | null | undefined, name: st
  */
 async function validAssignee(tx: TenantDb, list: ListRow, memberId: string | null): Promise<string | null> {
   if (memberId === null) return null;
-  // El hogar, bloqueado hasta confirmar: la baja de un miembro (que lo toma `FOR UPDATE`) espera a
-  // esta escritura y su manejador ya la ve, o va antes y aquí el miembro ya no está activo. Sin él,
-  // el elemento podría quedarse asignado a quien ha salido (RF-LIS-15 CA5).
-  await tx.selectFrom("core_household").select("id").forKeyShare().execute();
-  const member = await tx.selectFrom("core_member").select(["id", "status", "role"]).where("id", "=", memberId).executeTakeFirst();
+  // Con el hogar bloqueado: si no, el elemento podría quedarse asignado a quien sale (CA5).
+  const member = await lockedMember(tx, memberId);
   if (!member || member.status !== "ACTIVE" || member.role === "GUEST" || !canAssignTo(list, memberId)) {
     throw invalidInput("ASSIGNEE_NOT_ALLOWED", "No se puede asignar a ese miembro", { field: "assignedToMemberId" });
   }
