@@ -1,4 +1,4 @@
-import type { EventHandler } from "@/core/kernel";
+import type { EventDelivery, EventHandler } from "@/core/kernel";
 import { recordChanges } from "@/core/sync";
 import { itemChanges, listChange } from "./changes";
 import type { ListRow } from "./lists.repo";
@@ -18,27 +18,37 @@ const LIST_FACTS = ["id", "visibility", "ownerMemberId", "createdByMemberId"] as
 type ListFacts = Pick<ListRow, (typeof LIST_FACTS)[number]>;
 
 export const onMemberLeft: EventHandler = async (delivery) => {
+  // Lo que aparece mientras se espera un bloqueo queda para la pasada siguiente, en su propia
+  // transacción: escribirlo en la misma sería bloquear su lista fuera de orden.
+  while (await releaseLists(delivery));
+};
+
+/** Una pasada: escribe SOLO en las listas que ha bloqueado. `false` si no quedaba nada. */
+async function releaseLists(delivery: EventDelivery): Promise<boolean> {
   const { memberId } = delivery.payload as { memberId: string };
-  await delivery.db.transaction(async (tx) => {
+  return delivery.db.transaction(async (tx) => {
     // Primero las listas, como en los servicios (que bloquean la lista y después sus elementos)
     // y en un orden fijo: al revés, un marcado simultáneo acabaría en interbloqueo.
-    await tx
+    const locked = await tx
       .selectFrom("lists_list")
       .select("id")
       .where((eb) =>
         eb.or([
-          eb.and([eb("visibility", "=", "PRIVATE"), eb("ownerMemberId", "=", memberId)]),
+          eb.and([eb("visibility", "=", "PRIVATE"), eb("ownerMemberId", "=", memberId), eb("archivedAt", "is", null)]),
           eb("id", "in", eb.selectFrom("lists_item").select("listId").where("assignedToMemberId", "=", memberId).where("isChecked", "=", false)),
         ]),
       )
       .orderBy("id")
       .forUpdate()
       .execute();
+    if (locked.length === 0) return false;
+    const lockedIds = locked.map((row) => row.id);
     const items = await tx
       .updateTable("lists_item")
       .set({ assignedToMemberId: null, updatedAt: delivery.now })
       .where("assignedToMemberId", "=", memberId)
       .where("isChecked", "=", false)
+      .where("listId", "in", lockedIds)
       .returning(["id", "listId"])
       .execute();
     const listIds = [...new Set(items.map((row) => row.listId))];
@@ -59,6 +69,7 @@ export const onMemberLeft: EventHandler = async (delivery) => {
       .where("visibility", "=", "PRIVATE")
       .where("ownerMemberId", "=", memberId)
       .where("archivedAt", "is", null)
+      .where("id", "in", lockedIds)
       .returning(LIST_FACTS)
       .execute();
     for (const list of archived) lists.set(list.id, list);
@@ -66,5 +77,6 @@ export const onMemberLeft: EventHandler = async (delivery) => {
       ...[...lists.values()].map((list) => listChange(list)),
       ...[...lists.values()].flatMap((list) => itemChanges(items.filter((item) => item.listId === list.id).map((item) => item.id), "UPSERT", list)),
     ]);
+    return true;
   });
-};
+}

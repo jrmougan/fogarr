@@ -82,6 +82,10 @@ function aisleFor(caps: Capabilities, value: string | null | undefined, name: st
  */
 async function validAssignee(tx: TenantDb, list: ListRow, memberId: string | null): Promise<string | null> {
   if (memberId === null) return null;
+  // El hogar, bloqueado hasta confirmar: la baja de un miembro (que lo toma `FOR UPDATE`) espera a
+  // esta escritura y su manejador ya la ve, o va antes y aquí el miembro ya no está activo. Sin él,
+  // el elemento podría quedarse asignado a quien ha salido (RF-LIS-15 CA5).
+  await tx.selectFrom("core_household").select("id").forKeyShare().execute();
   const member = await tx.selectFrom("core_member").select(["id", "status", "role"]).where("id", "=", memberId).executeTakeFirst();
   if (!member || member.status !== "ACTIVE" || member.role === "GUEST" || !canAssignTo(list, memberId)) {
     throw invalidInput("ASSIGNEE_NOT_ALLOWED", "No se puede asignar a ese miembro", { field: "assignedToMemberId" });

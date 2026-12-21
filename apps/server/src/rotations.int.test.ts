@@ -10,7 +10,7 @@ import { loadHouseholdContext } from "@/core/households";
 import { defineRegistry, type HouseholdContext, type ServerModuleManifest } from "@/core/kernel";
 import { cancelByKey, cancelFor, complete, completeFrom, listFor, ReminderError, reopen, skip, skipFrom, snooze, syncFor, upsert } from "@/core/reminders";
 import { getRotationFor, getRotationsFor, listRotationsByCurrentMember, removeRotation, upsertRotation } from "@/core/rotations";
-import { integrationDatabaseAvailable, integrationDb, useFreshDatabase, waitForLockWaiters, type FreshDatabase } from "@/core/testing/integration";
+import { holdInTransaction, integrationDatabaseAvailable, integrationDb, useFreshDatabase, waitForLockWaiters, type FreshDatabase } from "@/core/testing/integration";
 import { registry } from "@/modules/registry";
 import { createApp } from "./app";
 import { bootstrap, type Bootstrapped } from "./bootstrap";
@@ -446,6 +446,43 @@ describe.skipIf(!integrationDatabaseAvailable())("turnos y rutinas (PostgreSQL)"
       const next = (await rowsOf(h.id)).find((row) => row.status === "PENDING");
       expect(await assigneesOf(next?.id ?? "")).toEqual([h.carlos]);
       expect(await turnOf(rotation.id)).toBe(h.carlos);
+    });
+
+    it("RF-NUC-168 (g, baja mientras alguien cambia la fecha): la edición y la baja no se bloquean entre sí", async () => {
+      const h = await home();
+      const item = await createManual(ana, h.id, { recurrence: daily, rotation: { mode: "DAY", memberIds: [h.carlos, h.dani] } });
+      // La baja ya tiene el hogar y se queda a punto de escribir el miembro.
+      const held = await holdInTransaction((trx) => trx.selectFrom("core_member").select("id").where("id", "=", h.carlos).forUpdate().execute());
+      const replies: Array<Promise<Reply>> = [];
+      try {
+        replies.push(ana.send("DELETE", H(h.id, `/members/${h.carlos}`)));
+        await waitForLockWaiters(1);
+        // Un día más: cambia a quién le toca, y asignarlo espera al hogar.
+        replies.push(dani.send("PATCH", H(h.id, `/reminders/${item.id}`), { dueDate: inDays(31) }));
+        await waitForLockWaiters(2);
+      } finally {
+        await held.release();
+      }
+      for (const reply of await Promise.all(replies)) expect(reply.status, reply.text).toBe(200);
+      expect(await assigneesOf(item.id)).toEqual([h.dani]);
+    });
+
+    it("RF-NUC-168 (g, baja mientras alguien lo borra): el borrado y la baja no se bloquean entre sí", async () => {
+      const h = await home();
+      const item = await createManual(ana, h.id, { recurrence: daily, rotation: { mode: "OCCURRENCE", memberIds: [h.carlos, h.dani] } });
+      // La baja ya le ha quitado la asignación y se queda a punto de cambiar el turno.
+      const held = await holdInTransaction((trx) => trx.selectFrom("core_rotation").select("id").where("id", "=", item.rotation?.id ?? "").forUpdate().execute());
+      const replies: Array<Promise<Reply>> = [];
+      try {
+        replies.push(ana.send("DELETE", H(h.id, `/members/${h.carlos}`)));
+        await waitForLockWaiters(1);
+        replies.push(ana.send("DELETE", H(h.id, `/reminders/${item.id}`)));
+        await waitForLockWaiters(2);
+      } finally {
+        await held.release();
+      }
+      for (const reply of await Promise.all(replies)) expect(reply.status, reply.text).toBe(200);
+      expect(await rowsOf(h.id)).toEqual([]);
     });
   });
 

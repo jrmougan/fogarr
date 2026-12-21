@@ -10,7 +10,7 @@ import { loadEnv } from "@/core/config";
 import { tenantDb } from "@/core/db";
 import { loadHouseholdContext } from "@/core/households";
 import { pruneSyncLog, recordChanges } from "@/core/sync";
-import { holdInTransaction, integrationDatabaseAvailable, integrationDb, useFreshDatabase, waitForLockWaiters, type FreshDatabase } from "@/core/testing/integration";
+import { holdInTransaction, integrationDatabaseAvailable, integrationDb, seedReplicated, useFreshDatabase, waitForLockWaiters, type FreshDatabase } from "@/core/testing/integration";
 import { itemChanges, listChange } from "@/modules/lists/server/changes";
 import { createItems } from "@/modules/lists/server/items.service";
 import { onMemberLeft } from "@/modules/lists/server/on-member-left";
@@ -825,6 +825,60 @@ describe.skipIf(!integrationDatabaseAvailable())("listas: sincronización para l
       await expectFaithful(his, home.carlos);
       expect(his.lists.get(shared.id)?.name).toBe("Sin Carlos");
       expect(his.lists.get(own.id)?.archivedAt).toEqual(expect.any(String));
+    });
+
+    it("RF-LIS-15 CA5: una asignación en vuelo mientras el miembro sale no le deja el elemento asignado", async () => {
+      const home = await newHome("Asignación en vuelo");
+      const list = await newList(home, ana, { name: "Compra" });
+      const item = await addItem(home, ana, list.id, { name: "Leche" });
+      const [replica] = (await upToDate(home, eva)) as [Replica];
+
+      // Ana ya ha comprobado que Carlos es miembro activo y se queda a punto de escribir el elemento.
+      const held = await holdInTransaction((trx) => trx.selectFrom("lists_item").select("id").where("id", "=", item.id).forUpdate().execute());
+      const assigning = ana.send("PATCH", L(home, `/${list.id}/items/${item.id}`), { assignedToMemberId: home.carlos });
+      let leaving: Promise<Reply> | undefined;
+      try {
+        await waitForLockWaiters(1);
+        // El evento se entrega en cuanto se confirma la baja.
+        leaving = dani.send("DELETE", householdPath(home.id, `/members/${home.carlos}`)).then(async (reply) => {
+          await deliverMemberLeft(home.id, home.carlos);
+          return reply;
+        });
+        await Promise.race([leaving, waitForLockWaiters(2)]);
+      } finally {
+        await held.release();
+      }
+      await ok(assigning);
+      await ok(leaving);
+      const row = await integrationDb().selectFrom("lists_item").select("assignedToMemberId").where("id", "=", item.id).executeTakeFirstOrThrow();
+      expect(row.assignedToMemberId).toBeNull();
+      await replica.sync();
+      await expectFaithful(replica, home.eva);
+    });
+
+    it("RF-LIS-15 CA5, RF-LIS-04: una lista privada que aparece mientras se procesa la baja no bloquea entre sí a la baja y a una reordenación", async () => {
+      const home = await newHome("Privada en vuelo");
+      // La última en el orden de bloqueo, que es por `id`: la que aparezca irá siempre delante.
+      const last = "zzzzzzzzzzzzzzzzzzzzzzzz";
+      await seedReplicated([home.id], (trx) =>
+        trx.insertInto("lists_list").values({ id: last, householdId: home.id, name: "Diario", visibility: "PRIVATE", ownerMemberId: home.carlos, createdByMemberId: home.carlos }).execute(),
+      );
+      const held = await holdInTransaction((trx) => trx.selectFrom("lists_list").select("id").where("id", "=", last).forUpdate().execute());
+      const running: Array<Promise<unknown>> = [];
+      let early: ListSummary | undefined;
+      try {
+        running.push(deliverMemberLeft(home.id, home.carlos));
+        await waitForLockWaiters(1);
+        early = await newList(home, carlos, { name: "Otra", visibility: "PRIVATE" });
+        // Ana bloquea la nueva y espera a `last`, igual que la baja.
+        running.push(ok(ana.send("PUT", L(home, "/order"), { order: [] })));
+        await waitForLockWaiters(2);
+      } finally {
+        await held.release();
+      }
+      expect((await Promise.allSettled(running)).map((result) => (result.status === "rejected" ? String(result.reason) : result.status))).toEqual(["fulfilled", "fulfilled"]);
+      const rows = await integrationDb().selectFrom("lists_list").select(["id", "archivedAt"]).where("id", "in", [last, early.id]).execute();
+      expect(rows.map((row) => row.archivedAt)).toEqual([expect.any(Date), expect.any(Date)]);
     });
 
     it("RF-LIS-17, RF-NUC-161 (quien se une o vuelve): no recibe ni los identificadores de lo que ya era privado cuando llegó, aunque pida desde el principio", async () => {
