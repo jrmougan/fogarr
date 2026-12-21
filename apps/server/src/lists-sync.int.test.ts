@@ -12,7 +12,7 @@ import { loadHouseholdContext } from "@/core/households";
 import { pruneSyncLog, recordChanges } from "@/core/sync";
 import { holdInTransaction, integrationDatabaseAvailable, integrationDb, seedReplicated, useFreshDatabase, waitForLockWaiters, type FreshDatabase } from "@/core/testing/integration";
 import { itemChanges, listChange } from "@/modules/lists/server/changes";
-import { createItems } from "@/modules/lists/server/items.service";
+import { createItems, updateItem } from "@/modules/lists/server/items.service";
 import { onMemberLeft } from "@/modules/lists/server/on-member-left";
 import { createList, restoreList, updateList } from "@/modules/lists/server/lists.service";
 import { registry } from "@/modules/registry";
@@ -936,6 +936,74 @@ describe.skipIf(!integrationDatabaseAvailable())("listas: sincronización para l
       const active = await integrationDb().selectFrom("lists_list").select("name").where("householdId", "=", home.id).where("visibility", "=", "PRIVATE").where("archivedAt", "is", null).execute();
       expect(active).toEqual([]);
       for (const result of late) expect(result).toMatchObject({ status: "rejected", reason: { code: "NOT_FOUND" } });
+    });
+
+    it("RF-LIS-06 CA5, RF-LIS-15 CA5: al reactivar el módulo se aplica la baja de quien salió mientras estaba desactivado, una sola vez, y no se toca lo de quien ha vuelto", async () => {
+      const home = await newHome("Reactivar");
+      await integrationDb().updateTable("core_member").set({ role: "MEMBER" }).where("id", "=", home.eva).execute();
+      const shared = await newList(home, ana, { name: "Compra" });
+      const pending: ListItem[] = [];
+      const own: ListSummary[] = [];
+      for (const [user, member] of [[carlos, home.carlos], [dani, home.dani], [eva, home.eva]] as const) {
+        pending.push(await addItem(home, ana, shared.id, { name: "Pendiente", assignedToMemberId: member }));
+        own.push(await newList(home, user, { name: "Diario", visibility: "PRIVATE" }));
+      }
+      const done = await addItem(home, ana, shared.id, { name: "Hecho", assignedToMemberId: home.carlos });
+      await ok(ana.send("POST", L(home, `/${shared.id}/items/${done.id}/check`)));
+      const [replica] = (await upToDate(home, ana)) as [Replica];
+      const toggle = (enabled: boolean) => ok(ana.send("PUT", householdPath(home.id, "/modules/lists"), { enabled }));
+
+      // Con el módulo desactivado, el bus no entrega la baja a Listas.
+      await toggle(false);
+      for (const member of [home.carlos, home.dani, home.eva]) await ok(ana.send("DELETE", householdPath(home.id, `/members/${member}`)));
+      await integrationDb().updateTable("core_member").set({ status: "ACTIVE", leftAt: null }).where("id", "=", home.eva).execute();
+      const revision = async () => (await integrationDb().selectFrom("core_household").select("syncRevision").where("id", "=", home.id).executeTakeFirstOrThrow()).syncRevision;
+      const before = await revision();
+      await toggle(true);
+
+      const items = await integrationDb().selectFrom("lists_item").select(["id", "assignedToMemberId"]).where("listId", "=", shared.id).execute();
+      expect([...pending, done].map((item) => items.find((row) => row.id === item.id)?.assignedToMemberId)).toEqual([null, null, home.eva, home.carlos]);
+      const lists = await integrationDb().selectFrom("lists_list").select(["id", "archivedAt"]).where("householdId", "=", home.id).execute();
+      expect(lists).toHaveLength(4);
+      expect([shared, ...own].map((list) => lists.find((row) => row.id === list.id)?.archivedAt !== null)).toEqual([false, true, true, false]);
+      // La compartida, las dos privadas y los dos elementos: cada uno una vez.
+      expect(await revision()).toBe(before + 5);
+      const { changes, reset, text } = await replica.sync();
+      expect(reset).toBe(false);
+      expect(idsOf(changes, "UPSERT")).toEqual([shared.id, pending[0]?.id, pending[1]?.id].sort());
+      expect(text).not.toContain("Diario");
+      await expectFaithful(replica, home.ana);
+
+      await toggle(false);
+      await toggle(true);
+      expect(await revision()).toBe(before + 5);
+    });
+
+    it("RF-LIS-06 CA5 (a la vez): reactivar el módulo no se bloquea con una escritura en vuelo ni con otra baja", async () => {
+      const home = await newHome("Reactivar a la vez");
+      const list = await newList(home, ana, { name: "Compra" });
+      const item = await addItem(home, ana, list.id, { name: "Leche", assignedToMemberId: home.carlos });
+      // Una petición de Ana ya autorizada cuando se desactiva el módulo.
+      const { ctx } = await loadHouseholdContext({ kind: "user", userId: ana.id, deviceId: null }, home.id, { descriptors: registry.descriptors, disabledModules: [] });
+      await ok(ana.send("PUT", householdPath(home.id, "/modules/lists"), { enabled: false }));
+      await ok(ana.send("DELETE", householdPath(home.id, `/members/${home.carlos}`)));
+      const held = await holdInTransaction((trx) => trx.selectFrom("lists_item").select("id").where("id", "=", item.id).forUpdate().execute());
+      const running: Array<Promise<unknown>> = [];
+      try {
+        // Tiene la lista y espera el elemento; después pedirá el hogar.
+        running.push(updateItem(ctx, { listId: list.id, itemId: item.id, assignedToMemberId: home.eva }));
+        await waitForLockWaiters(1);
+        // Tiene el hogar y espera la lista.
+        running.push(ok(ana.send("PUT", householdPath(home.id, "/modules/lists"), { enabled: true })));
+        await waitForLockWaiters(2);
+        // Espera el hogar.
+        running.push(ok(ana.send("DELETE", householdPath(home.id, `/members/${home.dani}`))));
+        await waitForLockWaiters(3);
+      } finally {
+        await held.release();
+      }
+      expect((await Promise.allSettled(running)).map((result) => (result.status === "rejected" ? String(result.reason) : result.status))).toEqual(["fulfilled", "fulfilled", "fulfilled"]);
+      expect((await integrationDb().selectFrom("lists_item").select("assignedToMemberId").where("id", "=", item.id).executeTakeFirstOrThrow()).assignedToMemberId).toBe(home.eva);
     });
 
     it("RF-LIS-17, RF-NUC-161 (quien se une o vuelve): no recibe ni los identificadores de lo que ya era privado cuando llegó, aunque pida desde el principio", async () => {

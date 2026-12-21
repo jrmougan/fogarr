@@ -128,6 +128,7 @@ Al activar el módulo en un hogar sin listas, y al crear un hogar que nace con e
 - CA2 (precisión): «sin listas» cuenta también las archivadas y las privadas de cualquiera; el nombre sale del fichero de textos del módulo en el idioma del hogar, con `es` de reserva.
 - CA3: un hogar recién creado con el módulo activo tiene exactamente una lista, del hogar y vacía, la primera vez que alguien abre Listas. Vale para todo tipo de hogar en el que el módulo nace activo, también el `PERSONAL` que se crea con la cuenta. Los hogares que ya existían sin listas no la reciben. (NUEVO, 2026-12-20)
 - CA4: un hogar creado por el importador de killbill no recibe esta lista: conserva exactamente las de origen (RF-LIS-33 CA1). (NUEVO, 2026-12-20)
+- CA5: al reactivar el módulo se aplica lo que habría hecho la baja (§9.2) de cada miembro que ya no está activo y salió mientras estaba desactivado. Reactivarlo otra vez no cambia nada, y lo de quien ha vuelto no se toca. (NUEVO, 2026-12-21)
 
 ### 3.2 Elementos
 
@@ -188,7 +189,7 @@ Cada elemento puede asignarse a un miembro activo del hogar, con o sin cuenta.
 - CA2: en listas `PRIVATE` solo se puede asignar al propietario; en `RESTRICTED`, solo a miembros de la lista.
 - CA3: la fila muestra el avatar del asignado; el filtro «Lo mío» muestra solo los elementos asignados al miembro actual más los no asignados (conmutable a «solo asignados a mí»).
 - CA4: asignación rápida desde la fila en dos toques como máximo. Hoy no existe: en los dos clientes se asigna desde la edición del elemento, y los gestos de la aplicación están aplazados (apartado 6).
-- CA5: cuando un miembro pasa a `LEFT` o `REMOVED`, sus elementos **pendientes** quedan sin asignar (manejador de `core.member.left`).
+- CA5: cuando un miembro pasa a `LEFT` o `REMOVED`, sus elementos **pendientes** quedan sin asignar (manejador de `core.member.left`; si el módulo estaba desactivado, al reactivarlo: RF-LIS-06 CA5).
 
 ### 3.3 Colaboración y conectividad
 

@@ -1,6 +1,7 @@
-import type { EventDelivery, EventHandler } from "@/core/kernel";
+import type { TenantDb } from "@/core/db";
+import type { EventHandler, HouseholdContext } from "@/core/kernel";
 import { recordChanges } from "@/core/sync";
-import { lockedMember } from "./access";
+import { lockHousehold } from "./access";
 import { itemChanges, listChange } from "./changes";
 import type { ListRow } from "./lists.repo";
 
@@ -22,13 +23,27 @@ export const onMemberLeft: EventHandler = async (delivery) => {
   // Lo que aparece mientras se espera un bloqueo queda para la pasada siguiente, en su propia
   // transacción: escribirlo en la misma sería bloquear su lista fuera de orden. Termina: fuera del
   // hogar nadie recibe ya asignaciones ni listas privadas, y si vuelve, se para.
-  while (await releaseLists(delivery));
+  const { memberId } = delivery.payload as { memberId: string };
+  while (await releaseLists(delivery, [memberId]));
 };
 
+/**
+ * Al activar el módulo (`lifecycle.onEnable`, RF-LIS-06 CA5): lo mismo, de una vez, para todos los
+ * que ya no están. Con el módulo desactivado el bus no entrega sus bajas, y no las repite.
+ *
+ * Una sola pasada, en la transacción que activa el módulo. Esa transacción ya tiene el hogar
+ * (`FOR KEY SHARE`), que solo hace esperar a otra baja: quien tiene una lista puede seguir. Y nada
+ * aparece entretanto: toda baja confirmada antes la ve aquí, y a las demás las atiende el evento,
+ * porque esperan a que el módulo ya esté activo.
+ */
+export async function releaseDeparted(ctx: HouseholdContext): Promise<void> {
+  const departed = await ctx.db.selectFrom("core_member").select("id").where("status", "<>", "ACTIVE").execute();
+  if (departed.length > 0) await releaseLists(ctx, departed.map((row) => row.id));
+}
+
 /** Una pasada: escribe SOLO en las listas que ha bloqueado. `false` si no quedaba nada. */
-async function releaseLists(delivery: EventDelivery): Promise<boolean> {
-  const { memberId } = delivery.payload as { memberId: string };
-  return delivery.db.transaction(async (tx) => {
+async function releaseLists(source: { db: TenantDb; now: Date }, candidates: readonly string[]): Promise<boolean> {
+  return source.db.transaction(async (tx) => {
     // Primero las listas, como en los servicios (que bloquean la lista y después sus elementos)
     // y en un orden fijo: al revés, un marcado simultáneo acabaría en interbloqueo.
     const locked = await tx
@@ -36,21 +51,24 @@ async function releaseLists(delivery: EventDelivery): Promise<boolean> {
       .select("id")
       .where((eb) =>
         eb.or([
-          eb.and([eb("visibility", "=", "PRIVATE"), eb("ownerMemberId", "=", memberId), eb("archivedAt", "is", null)]),
-          eb("id", "in", eb.selectFrom("lists_item").select("listId").where("assignedToMemberId", "=", memberId).where("isChecked", "=", false)),
+          eb.and([eb("visibility", "=", "PRIVATE"), eb("ownerMemberId", "in", [...candidates]), eb("archivedAt", "is", null)]),
+          eb("id", "in", eb.selectFrom("lists_item").select("listId").where("assignedToMemberId", "in", [...candidates]).where("isChecked", "=", false)),
         ]),
       )
       .orderBy("id")
       .forUpdate()
       .execute();
     if (locked.length === 0) return false;
-    // Ha vuelto antes de que se procesara su baja: lo que tiene ahora es suyo (RF-NUC-40).
-    if ((await lockedMember(tx, memberId))?.status === "ACTIVE") return false;
+    // Quien ha vuelto antes de que se procesara su baja: lo que tiene ahora es suyo (RF-NUC-40).
+    await lockHousehold(tx);
+    const active = await tx.selectFrom("core_member").select("id").where("id", "in", [...candidates]).where("status", "=", "ACTIVE").execute();
+    const departed = candidates.filter((id) => !active.some((row) => row.id === id));
+    if (departed.length === 0) return false;
     const lockedIds = locked.map((row) => row.id);
     const items = await tx
       .updateTable("lists_item")
-      .set({ assignedToMemberId: null, updatedAt: delivery.now })
-      .where("assignedToMemberId", "=", memberId)
+      .set({ assignedToMemberId: null, updatedAt: source.now })
+      .where("assignedToMemberId", "in", departed)
       .where("isChecked", "=", false)
       .where("listId", "in", lockedIds)
       .returning(["id", "listId"])
@@ -69,15 +87,15 @@ async function releaseLists(delivery: EventDelivery): Promise<boolean> {
     }
     const archived = await tx
       .updateTable("lists_list")
-      .set((eb) => ({ archivedAt: delivery.now, updatedAt: delivery.now, revision: eb("revision", "+", 1) }))
+      .set((eb) => ({ archivedAt: source.now, updatedAt: source.now, revision: eb("revision", "+", 1) }))
       .where("visibility", "=", "PRIVATE")
-      .where("ownerMemberId", "=", memberId)
+      .where("ownerMemberId", "in", departed)
       .where("archivedAt", "is", null)
       .where("id", "in", lockedIds)
       .returning(LIST_FACTS)
       .execute();
     for (const list of archived) lists.set(list.id, list);
-    await recordChanges(tx, delivery, [
+    await recordChanges(tx, source, [
       ...[...lists.values()].map((list) => listChange(list)),
       ...[...lists.values()].flatMap((list) => itemChanges(items.filter((item) => item.listId === list.id).map((item) => item.id), "UPSERT", list)),
     ]);
