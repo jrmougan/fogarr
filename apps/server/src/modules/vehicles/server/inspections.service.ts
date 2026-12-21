@@ -19,7 +19,7 @@ import { costForDetail, dropCost, syncCost } from "./cost-link";
 import { invalid, notFound, sectionDisabled } from "./errors";
 import { setDerivedReading } from "./odometer-store";
 import { attachmentIdsOf, changedFields, doneDay, revive, reviveInspection, unlinkAll, type RemoveOptions } from "./record-support";
-import { itvKey, recheckKey, refreshVehicle, REMINDER } from "./refresh";
+import { recheckKey, refreshVehicle, REMINDER } from "./refresh";
 import { readSettings } from "./read-settings";
 
 // Inspecciones técnicas (RF-VEH-20 a RF-VEH-22) y la próxima fecha que dejan en la ficha.
