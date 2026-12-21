@@ -1,6 +1,6 @@
 # Módulo Mantenimiento: inventario, tareas y trabajos hechos (primera parte)
 
-- **Estado:** propuesto
+- **Estado:** aplicado (PR #86)
 
 ## Por qué
 
