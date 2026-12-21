@@ -17,6 +17,7 @@ export { ContactsPage } from "./contacts-page";
 export { CostBadge } from "./cost-badge";
 export { CostField } from "./cost-field";
 export { CORE_WIDGETS } from "./core-widgets";
+export { telHref } from "./contact-draft";
 export { DashboardPage } from "./dashboard-page";
 export { DocumentForm, type DocumentFormProps } from "./document-form";
 export { DocumentList, type DocumentListProps } from "./document-list";
@@ -37,6 +38,27 @@ export { PairPage } from "./pair-page";
 export { PlaceholderWidget } from "./placeholder-widget";
 export { RegisterPage } from "./register-page";
 export { ReminderEditPage, ReminderNewPage } from "./reminder-form-page";
+export {
+  draftToCreateInput,
+  draftToUpdateInput,
+  newReminderDraft,
+  reminderDraftError,
+  reminderToDraft,
+  type ReminderDraft,
+  type ReminderDraftError,
+} from "./reminder-draft";
+export {
+  LeadTimesField,
+  MemberOrderField,
+  ReminderAssignFields,
+  ReminderDueFields,
+  ReminderMissedField,
+  ReminderRepeatFields,
+  toggled,
+  type ReminderPerson,
+} from "./reminder-fields";
+export { ReminderRow, useAssigneeText } from "./reminder-row";
+export { formatReminderDay } from "./reminder-view";
 export { RemindersPage } from "./reminders-page";
 export { ResetPasswordPage } from "./reset-password-page";
 export { ServerStatusCard } from "./server-status-card";
@@ -48,5 +70,8 @@ export { SettingsLayout } from "./settings-layout";
 export { SettingsMembersPage } from "./settings-members-page";
 export { SettingsModulesPage } from "./settings-modules-page";
 export { SetupPage } from "./setup-page";
+export { TextAreaField } from "./textarea-field";
 export { ThemeSelect } from "./theme-select";
+export { useReminderActions, type ReminderActions } from "./use-reminder-actions";
+export { useToday } from "./use-today";
 export { WidgetBoundary, WidgetError, WidgetLoading } from "./widget-frame";

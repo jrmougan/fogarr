@@ -996,6 +996,7 @@ export type CalendarItem = {
   kind: string;                       // "vehicles.service", "expenses.recurring", ...
   icon?: string; memberIds?: string[];
   amount?: { cents: number; currency: string };   // nunca dentro del título
+  done?: boolean;                                 // ya ocurrió: en la agenda sí, en «Próximamente» no
 } & ({ title: string } | { titleKey: string; titleParams?: Record<string, string | number> });
 ```
 
@@ -1242,10 +1243,12 @@ export interface ListTargetProvider {                                    // prov
   listTargets(ctx: HouseholdContext): Promise<Array<{ listId: string; name: string; isDefault: boolean }>>;
   addItem(ctx: HouseholdContext, input: { listId?: string; text: string; quantity?: string; note?: string }):
     Promise<{ itemRef: EntityRef; href: string }>;                       // exige el permiso de Listas de quien confirma
+  lockTargets(ctx: HouseholdContext, listIds: ReadonlyArray<string | undefined>): Promise<void>;   // bloquea varias listas, en orden
 }
 ```
 
 - `text` mide de 1 a 120 caracteres, como el nombre de un elemento de Listas. Con la misma `dedupeKey` pendiente no se crea otra.
+- Quien acepta varias en una transacción llama antes a `lockListTargets(ctx, listIds, { tx })`: si no, se interbloquea con quien escribe en la segunda lista.
 - Sin Listas activo, `propose` no escribe nada y devuelve `{ available: false }`: el módulo sigue igual y su interfaz no muestra el botón.
 - Al pulsar «Añadir a la lista», el cliente abre la confirmación; al aceptarla hay dos formas. Con `accept`, el procedimiento del módulo crea la propuesta y la acepta en la misma transacción, con el permiso de Listas de esa persona (si no lo tiene, `ForbiddenError` y no queda nada). Sin `accept`, el módulo solo propone y el cliente confirma con `listProposals.accept`; si se queda a medias, la propuesta sigue pendiente. Con una propuesta pendiente de la misma `dedupeKey`, `accept` acepta esa; si la persona tenía delante una pendiente, el módulo pasa su `proposalId` y, si otro la decidió mientras tanto, recibe 409 `PROPOSAL_ALREADY_DECIDED` (con `decidedByYou`) en vez de crear otra. Sin pendiente se crea otra (es otra intención): el reintento de la petición lo cubre la `Idempotency-Key` de la ruta del módulo, que debe ser `offline: true`. La `dedupeKey` es de cada módulo de origen. `propose` y `withdraw` van ANTES del `recordChanges` del módulo, que bloquea el hogar.
 - `accept` marca la propuesta con una actualización condicional y llama a `addItem` en la misma transacción: dos confirmaciones a la vez añaden un elemento.

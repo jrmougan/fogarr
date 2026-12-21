@@ -38,6 +38,15 @@ const EQUIVALENT: Record<string, string> = {
   lists_check_item: "lists.items.check",
   lists_delete_item: "lists.items.delete",
   lists_clear_checked: "lists.lists.clearChecked",
+  maintenance_list_tasks: "maintenance.tasks.list",
+  maintenance_create_task: "maintenance.tasks.create",
+  maintenance_complete_task: "maintenance.tasks.complete",
+  maintenance_list_assets: "maintenance.assets.list",
+  maintenance_get_asset: "maintenance.assets.get",
+  maintenance_create_asset: "maintenance.assets.create",
+  maintenance_record_intervention: "maintenance.interventions.create",
+  maintenance_list_chores: "maintenance.chores.list",
+  maintenance_create_chore: "maintenance.chores.create",
 };
 
 function permissionOf(path: string): string | undefined {

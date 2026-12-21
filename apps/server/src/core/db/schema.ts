@@ -75,9 +75,27 @@ export type ListsListType = "GENERIC" | "PACKING" | "SHOPPING" | "TODO" | "WISHL
 
 export type ListsListVisibility = "HOUSEHOLD" | "PRIVATE" | "RESTRICTED";
 
+export type MaintenanceAssetKind = "APPLIANCE" | "ELECTRONICS" | "FURNITURE" | "INSTALLATION" | "OTHER" | "STRUCTURE";
+
+export type MaintenanceAssetStatus = "BROKEN" | "IN_USE" | "RETIRED" | "STORED";
+
+export type MaintenanceAssigneeMode = "ANYONE" | "FIXED" | "ROTATION";
+
+export type MaintenanceInterventionKind = "IMPROVEMENT" | "INSPECTION" | "INSTALLATION" | "OTHER" | "REPAIR" | "REPLACEMENT" | "TASK_COMPLETION";
+
+export type MaintenancePriority = "HIGH" | "LOW" | "NORMAL";
+
 export type MaintenancePropertyKind = "ANNEX" | "MAIN_RESIDENCE" | "OTHER" | "RENTED_OUT" | "SECOND_RESIDENCE";
 
 export type MaintenancePropertyTenure = "OTHER" | "OWNED" | "RENTED";
+
+export type MaintenanceRecurrenceAnchor = "COMPLETION" | "DUE";
+
+export type MaintenanceRecurrenceUnit = "DAY" | "MONTH" | "WEEK" | "YEAR";
+
+export type MaintenanceTaskStatus = "ACTIVE" | "ARCHIVED" | "DONE" | "PAUSED";
+
+export type MaintenanceWarrantyKind = "EXTENDED" | "INSTALLER" | "LEGAL" | "MANUFACTURER";
 
 export type Numeric = ColumnType<string, number | string, number | string>;
 
@@ -886,6 +904,57 @@ export interface ListsList {
   visibility: Generated<ListsListVisibility>;
 }
 
+export interface MaintenanceAsset {
+  brand: string | null;
+  categoryKey: Generated<string>;
+  contactId: string | null;
+  createdAt: Generated<Timestamp>;
+  createdByMemberId: string | null;
+  expectedLifeYears: number | null;
+  householdId: string;
+  id: string;
+  installedOn: string | null;
+  kind: Generated<MaintenanceAssetKind>;
+  manualUrl: string | null;
+  model: string | null;
+  name: string;
+  notes: string | null;
+  propertyId: string;
+  purchaseDate: string | null;
+  purchasedFrom: string | null;
+  purchasePriceCents: number | null;
+  replacesAssetId: string | null;
+  retiredOn: string | null;
+  retiredReason: string | null;
+  roomId: string | null;
+  searchText: string;
+  serialNumber: string | null;
+  specs: Generated<Json>;
+  status: Generated<MaintenanceAssetStatus>;
+  updatedAt: Generated<Timestamp>;
+}
+
+export interface MaintenanceIntervention {
+  assetId: string | null;
+  checklistDone: Generated<Json>;
+  contactId: string | null;
+  costCents: number | null;
+  createdAt: Generated<Timestamp>;
+  createdByMemberId: string | null;
+  durationMinutes: number | null;
+  householdId: string;
+  id: string;
+  kind: MaintenanceInterventionKind;
+  notes: string | null;
+  performedByMemberId: string | null;
+  performedOn: string;
+  propertyId: string;
+  taskId: string | null;
+  taskOccurrenceSeq: number | null;
+  title: string;
+  updatedAt: Generated<Timestamp>;
+}
+
 export interface MaintenanceProperty {
   addressLine: string | null;
   archivedAt: Timestamp | null;
@@ -905,6 +974,95 @@ export interface MaintenanceProperty {
   sortOrder: Generated<number>;
   surfaceM2: number | null;
   tenure: Generated<MaintenancePropertyTenure>;
+  updatedAt: Generated<Timestamp>;
+}
+
+export interface MaintenanceRoom {
+  createdAt: Generated<Timestamp>;
+  floor: number | null;
+  householdId: string;
+  id: string;
+  kindKey: string | null;
+  name: string;
+  propertyId: string;
+  sortOrder: Generated<number>;
+  updatedAt: Generated<Timestamp>;
+}
+
+export interface MaintenanceTask {
+  anchorDate: string | null;
+  assetId: string | null;
+  assigneeMode: Generated<MaintenanceAssigneeMode>;
+  checklist: Generated<Json>;
+  contactId: string | null;
+  createdAt: Generated<Timestamp>;
+  createdByMemberId: string | null;
+  description: string | null;
+  estimatedMinutes: number | null;
+  householdId: string;
+  id: string;
+  lastCompletedOn: string | null;
+  leadTimes: Generated<number[]>;
+  nextDueDate: string | null;
+  occurrenceSeq: Generated<number>;
+  priority: Generated<MaintenancePriority>;
+  propertyId: string;
+  recurrenceAnchor: MaintenanceRecurrenceAnchor | null;
+  recurrenceEvery: number | null;
+  recurrenceUnit: MaintenanceRecurrenceUnit | null;
+  requiresProfessional: Generated<boolean>;
+  roomId: string | null;
+  seriesDate: string | null;
+  status: Generated<MaintenanceTaskStatus>;
+  supplies: Generated<string[]>;
+  templateKey: string | null;
+  title: string;
+  updatedAt: Generated<Timestamp>;
+}
+
+export interface MaintenanceTaskAssignee {
+  createdAt: Generated<Timestamp>;
+  householdId: string;
+  id: string;
+  memberId: string;
+  taskId: string;
+  updatedAt: Generated<Timestamp>;
+}
+
+export interface MaintenanceTaskTemplate {
+  assetCategoryKeys: Generated<string[]>;
+  checklist: Generated<Json>;
+  createdAt: Generated<Timestamp>;
+  createdByMemberId: string | null;
+  description: string | null;
+  estimatedMinutes: number | null;
+  householdId: string | null;
+  icon: string | null;
+  id: string;
+  isSystem: Generated<boolean>;
+  key: string;
+  recurrenceAnchor: MaintenanceRecurrenceAnchor | null;
+  recurrenceEvery: number | null;
+  recurrenceUnit: MaintenanceRecurrenceUnit | null;
+  requiresProfessional: Generated<boolean>;
+  sortOrder: Generated<number>;
+  suggestedMonth: number | null;
+  supplies: Generated<string[]>;
+  title: string | null;
+  updatedAt: Generated<Timestamp>;
+}
+
+export interface MaintenanceWarranty {
+  assetId: string;
+  contactId: string | null;
+  coverage: string | null;
+  createdAt: Generated<Timestamp>;
+  endDate: string;
+  householdId: string;
+  id: string;
+  kind: Generated<MaintenanceWarrantyKind>;
+  reference: string | null;
+  startDate: string;
   updatedAt: Generated<Timestamp>;
 }
 
@@ -1048,7 +1206,14 @@ export interface DB {
   expenses_tag: ExpensesTag;
   lists_item: ListsItem;
   lists_list: ListsList;
+  maintenance_asset: MaintenanceAsset;
+  maintenance_intervention: MaintenanceIntervention;
   maintenance_property: MaintenanceProperty;
+  maintenance_room: MaintenanceRoom;
+  maintenance_task: MaintenanceTask;
+  maintenance_task_assignee: MaintenanceTaskAssignee;
+  maintenance_task_template: MaintenanceTaskTemplate;
+  maintenance_warranty: MaintenanceWarranty;
   pets_pet: PetsPet;
   vehicles_vehicle: VehiclesVehicle;
 }

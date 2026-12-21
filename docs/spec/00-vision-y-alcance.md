@@ -368,9 +368,10 @@ Todos son **NUEVO** y ninguno está comprometido. Se listan para comprobar que e
 | Módulo | Idea | Se apoya en | Riesgo o duda |
 |---|---|---|---|
 | **Despensa e inventario** (`pantry`) | Qué hay en casa, caducidades, mínimos; pasar lo que falta a la lista de la compra y alimentarse de las líneas de ticket | Listas (por el puerto `listTarget`), líneas de ticket de Gastos (por eventos), recordatorios | Coste de mantener el inventario al día; solo vale la pena si la entrada es casi automática |
-| **Tareas domésticas** (`chores`) | Reparto rotatorio de tareas (basura, limpieza), con turnos y equilibrio entre miembros | Recordatorios, notificaciones, miembros `LIMITED`. Los turnos ya son del núcleo (RF-NUC-168) | Frontera con Mantenimiento (tareas sobre elementos de la casa) y con Listas. Si estas tareas entran en Mantenimiento sigue abierto (MA-1) |
 | **Calendario familiar** (`calendar`) | Eventos propios del hogar (citas, colegio, viajes), no solo vencimientos | Servicio de calendario del núcleo | Hoy el calendario es una vista sin tabla propia; este módulo añadiría eventos creados por el usuario. Sin integración con calendarios de terceros (ni ICS de salida ni importación): decisión del usuario del 2026-12-21 |
 | **Suministros** (`utilities`) | Contratos de luz, agua, gas, internet; lecturas de contador, facturas periódicas, comparación entre periodos | Costes, recurrentes de Gastos, adjuntos | Frontera con los gastos recurrentes; la importación automática de facturas queda fuera |
+
+**Tareas domésticas** ya no es un módulo futuro: es la sección «Tareas del hogar» de Mantenimiento (`06-mantenimiento.md` §3.11; decisión del usuario del 2026-12-21).
 
 **Documentos** ya no es un módulo futuro: es el archivador del núcleo (RF-NUC-76 y RF-NUC-167, fase 6a).
 

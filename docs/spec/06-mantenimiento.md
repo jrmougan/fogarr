@@ -54,7 +54,8 @@ El módulo responde a preguntas concretas:
 
 | Fuera de alcance | Motivo o destino |
 |---|---|
-| Tareas domésticas cotidianas (fregar, poner lavadoras, sacar la basura) | No son mantenimiento de la vivienda. Encajan mejor en Listas o en un futuro módulo de tareas del hogar. Véase la pregunta P-01 |
+| Puntos, recompensas o equilibrio automático de la carga en las tareas del hogar | Las tareas domésticas cotidianas (limpieza, basura, lavadoras) **sí entran**, como sección «Tareas del hogar» (apartado 3.11; decisión del usuario del 2026-12-21, P-01), pero solo con lo que da el motor del núcleo: repetirse, turnos y marcarse |
+| Importar elementos o tareas desde CSV | No en la primera versión: alta manual o por MCP (decisión del usuario del 2026-12-21, P-11) |
 | Reparto del coste entre miembros, saldos y liquidaciones | Es del módulo de Gastos. Aquí solo se registra el importe y se enlaza |
 | Cargos recurrentes de suministros como gastos automáticos | Los gastos recurrentes son de Gastos. Aquí el contrato es la ficha (titular, vencimiento, documentos), no el generador de cargos |
 | Vehículos (ITV, taller, seguro del coche) y mascotas | Tienen módulo propio |
@@ -223,6 +224,18 @@ Encaje en la hoja de ruta (`05-clientes-y-api.md`, apartado 8.1): Mantenimiento 
 | RF-MAN-58 | **Proyectos de reforma** (agrupar incidencias, intervenciones y presupuesto) | futuro | — |
 | RF-MAN-59 | **Añadir consumibles a la lista de la compra** desde una tarea (sal del descalcificador, filtros), con las propuestas del núcleo (RF-NUC-170 y RF-NUC-171) | v1 | (a) Una tarea admite hasta 10 consumibles, textos de 1 a 120 caracteres que se escriben en su formulario. (b) «Añadir a la lista», en la ficha de la tarea y en la hoja de completar, abre la confirmación con los consumibles como casillas, su texto y cantidad editables y la lista de destino ya elegida. (c) Nada entra en la lista sin confirmar; cancelar no deja nada. (d) Al confirmar, cada consumible marcado se añade una vez, con los permisos de Listas de quien confirma; sin permiso en esa lista, 403 y no se añade ninguno. (e) Sin consumibles, sin Listas activo o sin acceso de escritura a Listas, el botón no aparece y la tarea funciona igual. (f) En v1 el módulo no propone nada por su cuenta al vencer una tarea. (g) Exige conexión |
 | RF-MAN-60 | **Crear un elemento a partir de un gasto** (se compró una lavadora y ya está en Gastos con su ticket) | futuro | Requiere un punto de extensión del núcleo; véase P-08 |
+
+### 3.11 Tareas del hogar
+
+Lo cotidiano (limpieza semanal, basura, lavadoras) vive en Mantenimiento desde el 2026-12-21 (P-01), en una sección propia y separada de las tareas de mantenimiento: no tiene elemento, historial de intervenciones ni coste. No añade tablas: cada una es una **serie de recordatorios del núcleo** (RF-NUC-80 a 87, 168 y 169) con la entidad `chore` del módulo.
+
+| ID | Requisito | Prioridad | Criterios de aceptación |
+|---|---|---|---|
+| RF-MAN-61 | **Tareas del hogar.** Crear, ver, editar y quitar tareas cotidianas que se repiten, con título, notas, periodicidad (cada N días, semanas —con días de la semana—, meses o años) y hora opcional | MVP | (a) Siempre se repiten: lo puntual es un recordatorio o una tarea de mantenimiento. (b) El formulario ofrece ideas habituales (basura, limpieza, lavadoras…) que solo lo rellenan. (c) Editar cambia la ocurrencia pendiente y las siguientes; lo ya hecho no cambia. (d) Quitarla deja de repetirla y conserva lo hecho. (e) Hasta 100 por hogar (422 `CHORE_LIMIT_REACHED`). (f) Una de otro hogar responde 404 |
+| RF-MAN-62 | **A quién le toca.** Cualquiera, miembros fijos o por turnos (RF-NUC-168, modos `OCCURRENCE` y por periodo) | MVP | (a) La lista muestra a quién le toca y quién va después. (b) El turno lo mueve el núcleo, no el módulo. (c) Marcarla puede cualquiera con permiso, no solo quien tiene el turno |
+| RF-MAN-63 | **Marcar u omitir.** Desde la sección, «Próximamente», los recordatorios o el aviso; el resultado es el mismo | MVP | (a) Es completar u omitir el recordatorio del núcleo y no crea intervención. (b) Por defecto, si nadie la hace antes de la siguiente vez, la anterior se omite sola (`missedPolicy: SKIP`) y no se acumulan; se puede elegir que espere (`KEEP`). (c) Se ve cuándo se hizo por última vez y quién |
+| RF-MAN-64 | **Sin ruido.** Las tareas del hogar no llenan la agenda | MVP | (a) Por defecto no salen en la agenda ni en «Próximamente»; se activa por tarea. (b) La portada del módulo enseña las de hoy y las atrasadas, aparte del mantenimiento |
+| RF-MAN-65 | **Exportación y MCP.** Las tareas del hogar salen en la exportación, como recordatorios con su entidad, y se listan y crean por MCP (`maintenance_list_chores`, `maintenance_create_chore`) | MVP | (a) La serie exportada incluye las ocurrencias hechas. (b) Por MCP se marcan con la herramienta de recordatorios del núcleo |
 
 ---
 
@@ -426,8 +439,10 @@ model MaintenanceTask {
   recurrenceAnchor   MaintenanceRecurrenceAnchor?
   /// Fecha prevista de la ocurrencia actual. Null si PAUSED o DONE.
   nextDueDate        DateTime? @db.Date
-  /// Fecha teórica de la serie con anclaje DUE (no cambia al posponer).
+  /// Primera fecha de la serie con anclaje DUE: de ella salen todas (no cambia al posponer).
   anchorDate         DateTime? @db.Date
+  /// Fecha teórica de la ocurrencia ACTUAL en esa serie: posponerla cambia nextDueDate, no esta.
+  seriesDate         DateTime? @db.Date
   lastCompletedOn    DateTime? @db.Date
   /// Número de la ocurrencia actual; forma parte de la clave del recordatorio. Sube al completar o saltar.
   occurrenceSeq      Int      @default(0)
@@ -500,6 +515,8 @@ model MaintenanceTaskTemplate {
   checklist          Json     @default("[]")     // en sistema: [{ "id": "s1" }] y el texto sale de i18n
   /// Categorías de elemento a las que se sugiere (RF-MAN-24). Vacío = tarea de vivienda.
   assetCategoryKeys  String[]
+  /// Consumibles que se copian a la tarea (RF-MAN-59). En sistema: ["1"] y el texto sale de i18n.
+  supplies           String[]
   recurrenceUnit     MaintenanceRecurrenceUnit?
   recurrenceEvery    Int?
   recurrenceAnchor   MaintenanceRecurrenceAnchor?
@@ -831,7 +848,7 @@ La API es **el contrato** que consumen por igual la web y la aplicación (`05-cl
 
 - **Definición**: `maintenanceContract` en `packages/modules/maintenance/src/contract/index.ts`, con oRPC en modo *contract-first* y los esquemas zod de `domain/types.ts` del mismo paquete. `packages/api` lo compone en `contract.maintenance`.
 - **Implementación**: `apps/server/src/modules/maintenance/api/router.ts`, con manejadores de una línea que llaman al servicio. `@/core/http` aplica la cadena común (actor por cookie, credencial de dispositivo o clave de API; versión de cliente; hogar; módulo activo; permiso; límite de peticiones; idempotencia; errores). Desaparece `defineRoute`.
-- **Metadatos** de cada procedimiento: `module: "maintenance"`, `permission` (columna de la tabla), `since: 1` en todas las rutas de esta especificación y `offline: true` **solo en `tasks.complete` e `issues.create`** (apartado 6.4); en los demás está ausente.
+- **Metadatos** de cada procedimiento: `module: "maintenance"`, `permission` (columna de la tabla), `since` la revisión en que se publicó la ruta (36 en la primera parte; `properties.list`, 1) y `offline: true` **solo en `tasks.complete` e `issues.create`** (apartado 6.4) y en `tasks.addSuppliesToList`, que no se encola: lo lleva para que `Idempotency-Key` cubra el reintento (`02-arquitectura-modular.md` §6.15); en los demás está ausente.
 - **Entrada**: un solo objeto zod con parámetros de ruta, de consulta y cuerpo; todas incluyen `householdId`.
 - **Salida**: el recurso **directamente**, sin envoltorio; las colecciones, `{ "items": [...], "nextCursor": "..." | null }` (`pageOf(schema)`); las acciones sin resultado, 204. Los enumerados de salida (`status`, `severity`, `kind`, `priority`…) se declaran con `openEnum([...])` y todo `switch` de los clientes sobre ellos tiene rama por defecto.
 - Los importes viajan como enteros en céntimos, las fechas civiles como `"YYYY-MM-DD"` y los instantes en ISO 8601 UTC. La cabecera `Idempotency-Key` la atiende la cadena de guardas en los dos procedimientos `offline: true`; en los demás se ignora (`05-clientes-y-api.md`, apartado 6.4).
@@ -849,35 +866,38 @@ Las rutas cuelgan de `/api/v1/households/{householdId}/maintenance`. El nombre d
 | `properties.get` | `GET /properties/{propertyId}` | `maintenance.property.read` | — | Vivienda con estancias |
 | `properties.update` | `PATCH /properties/{propertyId}` | `maintenance.property.update` | `updatePropertySchema` | Vivienda |
 | `properties.archive` · `properties.unarchive` · `properties.setDefault` | `POST /properties/{propertyId}/archive` · `/unarchive` · `/set-default` | `maintenance.property.update` | `{ newDefaultPropertyId? }` | Vivienda |
-| `properties.remove` | `DELETE /properties/{propertyId}` | `maintenance.property.delete` | — | 204 o 409 `PROPERTY_NOT_EMPTY` |
+| `properties.remove` | `DELETE /properties/{propertyId}` | `maintenance.property.delete` | — | Borrado o 409 `PROPERTY_NOT_EMPTY` |
 | `rooms.create` | `POST /properties/{propertyId}/rooms` | `maintenance.property.update` | `createRoomSchema` | Estancia |
-| `rooms.update` · `rooms.remove` | `PATCH` · `DELETE /rooms/{roomId}` | `maintenance.property.update` | `updateRoomSchema` | Estancia / 204 |
-| `rooms.reorder` | `PUT /properties/{propertyId}/rooms/order` | `maintenance.property.update` | `{ roomIds: string[] }` | 204 |
+| `rooms.update` · `rooms.remove` | `PATCH` · `DELETE /rooms/{roomId}` | `maintenance.property.update` | `updateRoomSchema` | Estancia / borrado |
+| `rooms.reorder` | `PUT /properties/{propertyId}/rooms/order` | `maintenance.property.update` | `{ roomIds: string[] }` | Estancias en su orden |
 | `assets.list` | `GET /assets` | `maintenance.asset.read` | `propertyId?`, `roomId?`, `categoryKey?`, `status?`, `q?`, `cursor`, `limit` | Elementos con estado de garantía y próxima tarea |
-| `assets.create` | `POST /assets` | `maintenance.asset.create` | `createAssetSchema` (admite `attachmentIds` y `templateKeys` con primera fecha) | Elemento |
+| `assets.create` | `POST /assets` | `maintenance.asset.create` | `createAssetSchema` (admite adjuntos por rol, `warranty` y `scheduledTemplates` con su primera fecha) | Elemento |
 | `assets.get` | `GET /assets/{assetId}` | `maintenance.asset.read` | — | Elemento con garantías, tareas, total de costes |
 | `assets.update` | `PATCH /assets/{assetId}` | `maintenance.asset.update` | `updateAssetSchema` | Elemento |
 | `assets.retire` | `POST /assets/{assetId}/retire` | `maintenance.asset.update` | `{ retiredOn, reason? }` | Elemento |
 | `assets.replace` | `POST /assets/{assetId}/replace` | `maintenance.asset.create` | `{ retiredOn, reason?, newAsset: createAssetSchema, copyTasks: boolean }` | Elemento nuevo |
 | `assets.duplicate` | `POST /assets/{assetId}/duplicate` | `maintenance.asset.create` | — | Elemento |
-| `assets.remove` | `DELETE /assets/{assetId}` | `maintenance.asset.delete` | — | 204 o 409 `ASSET_HAS_HISTORY` |
+| `assets.remove` | `DELETE /assets/{assetId}` | `maintenance.asset.delete` | — | Borrado o 409 `ASSET_HAS_HISTORY` |
 | `assets.history` | `GET /assets/{assetId}/history` | `maintenance.asset.read` | `cursor`, `limit` | Intervenciones e incidencias en orden inverso, con costes |
 | `warranties.create` | `POST /assets/{assetId}/warranties` | `maintenance.asset.update` | `createWarrantySchema` | Garantía |
 | `warranties.get` | `GET /warranties/{warrantyId}` | `maintenance.asset.read` | — | Garantía con su `assetId` (la usa la ruta de redirección del apartado 8.1) |
-| `warranties.update` · `warranties.remove` | `PATCH` · `DELETE /warranties/{warrantyId}` | `maintenance.asset.update` | `updateWarrantySchema` | Garantía / 204 |
+| `warranties.update` · `warranties.remove` | `PATCH` · `DELETE /warranties/{warrantyId}` | `maintenance.asset.update` | `updateWarrantySchema` | Garantía / borrado |
 | `tasks.list` | `GET /tasks` | `maintenance.task.read` | `propertyId?`, `assetId?`, `roomId?`, `assigneeMemberId?` (`me` = el filtro «Mías» de RF-MAN-26 (b)), `status?`, `dueBefore?`, `cursor`, `limit` | Tareas |
 | `tasks.create` | `POST /tasks` | `maintenance.task.create` | `createTaskSchema` (admite `templateKey`, `supplies` y, por turnos, la lista ordenada `rotationMemberIds`) | Tarea |
 | `tasks.get` | `GET /tasks/{taskId}` | `maintenance.task.read` | — | Tarea con asignados, turno actual y siguiente, y últimas intervenciones |
 | `tasks.update` | `PATCH /tasks/{taskId}` | `maintenance.task.update` | `updateTaskSchema` | Tarea |
-| `tasks.complete` (`offline`) | `POST /tasks/{taskId}/complete` | `maintenance.task.complete` | `completeTaskSchema`: `{ occurrenceSeq, performedOn?, performedByMemberId?, contactId?, notes?, checklistDone?, attachmentIds?, cost? }` | `{ intervention, task }` |
+| `tasks.complete` (`offline`) | `POST /tasks/{taskId}/complete` | `maintenance.task.complete` | `completeTaskSchema`: `{ occurrenceSeq, performedOn?, performedByMemberId?, contactId?, notes?, checklistDone?, attachmentIds?, cost? }` | `{ intervention, task, expenseNotCreated }`: la respuesta se guarda para repetirla y no lleva el coste entero, solo `costCents` |
 | `tasks.addSuppliesToList` | `POST /tasks/{taskId}/supplies/add-to-list` | `maintenance.task.complete`, más el de Listas de quien confirma | `{ items: [{ text, quantity?, listId? }] }`, lo ya confirmado en pantalla (RF-MAN-59) | `{ items: [{ text, itemRef, href }] }` |
 | `tasks.skip` | `POST /tasks/{taskId}/skip` | `maintenance.task.complete` | `{ occurrenceSeq, reason? }` | Tarea |
 | `tasks.reschedule` | `POST /tasks/{taskId}/reschedule` | `maintenance.task.update` | `{ dueDate }` | Tarea |
 | `tasks.pause` · `tasks.resume` | `POST /tasks/{taskId}/pause` · `/resume` | `maintenance.task.update` | `{ dueDate }` (solo `resume`) | Tarea |
-| `tasks.remove` | `DELETE /tasks/{taskId}` | `maintenance.task.delete` | — | 204 |
+| `tasks.remove` | `DELETE /tasks/{taskId}` | `maintenance.task.delete` | — | Borrado |
 | `templates.list` | `GET /templates` | `maintenance.task.read` | `assetCategoryKey?` | Plantillas de sistema y del hogar |
-| `templates.create` | `POST /templates` | `maintenance.template.manage` | `createTemplateSchema` o `{ fromTaskId }` | Plantilla |
-| `templates.update` · `templates.remove` | `PATCH` · `DELETE /templates/{templateId}` | `maintenance.template.manage` | `updateTemplateSchema` | Plantilla / 204 (403 si es de sistema) |
+| `templates.create` | `POST /templates` | `maintenance.template.manage` | `createTemplateSchema` (de cero, `fromTaskId` o `fromTemplateId`) | Plantilla |
+| `templates.update` · `templates.remove` | `PATCH` · `DELETE /templates/{templateId}` | `maintenance.template.manage` | `updateTemplateSchema` | Plantilla / borrado (403 si es de sistema) |
+| `chores.list` · `chores.create` | `GET` · `POST /chores` | `maintenance.task.read` / `maintenance.task.create` | `createChoreSchema` | Tareas del hogar (RF-MAN-61): `{ id, reminder, lastCompletedOn, lastCompletedByMemberId, canUpdate }`. Marcar u omitir: `core.reminders.complete` · `.skip` con `reminder.id` |
+| `chores.get` · `chores.update` · `chores.remove` | `GET` · `PATCH` · `DELETE /chores/{choreId}` | `maintenance.task.read` / `maintenance.task.update` | `updateChoreSchema` | Tarea del hogar / borrado |
+| `settings.get` · `settings.set` | `GET` · `PUT /settings` | `maintenance.task.read` / `maintenance.property.update` | Solo las claves que cambian | Ajustes del apartado 4.7 |
 | `issues.list` | `GET /issues` | `maintenance.issue.read` | `propertyId?`, `assetId?`, `status?`, `severity?`, `assignedToMemberId?`, `cursor`, `limit` | Incidencias |
 | `issues.create` (`offline`) | `POST /issues` | `maintenance.issue.create` | `createIssueSchema` (admite `id` generado en el cliente y `attachmentIds`; sin `propertyId`, la vivienda por defecto) | Incidencia |
 | `issues.get` | `GET /issues/{issueId}` | `maintenance.issue.read` | — | Incidencia con comentarios e intervenciones |
@@ -885,12 +905,12 @@ Las rutas cuelgan de `/api/v1/households/{householdId}/maintenance`. El nombre d
 | `issues.setStatus` | `POST /issues/{issueId}/status` | `maintenance.issue.update` | `{ status, waitingFor? }` | Incidencia o 409 `INVALID_ISSUE_TRANSITION` |
 | `issues.resolve` | `POST /issues/{issueId}/resolve` | `maintenance.issue.update` | `{ resolvedOn, resolution?, intervention?: createInterventionSchema }` | `{ issue, intervention? }` |
 | `issues.addComment` | `POST /issues/{issueId}/comments` | `maintenance.issue.create` | `{ body }` | Comentario |
-| `issues.remove` | `DELETE /issues/{issueId}` | `maintenance.issue.delete` | — | 204 |
+| `issues.remove` | `DELETE /issues/{issueId}` | `maintenance.issue.delete` | — | Borrado |
 | `interventions.list` | `GET /interventions` | `maintenance.intervention.read` | `propertyId?`, `assetId?`, `contactId?`, `kind?`, `from?`, `to?`, `cursor`, `limit` | Intervenciones |
 | `interventions.create` | `POST /interventions` | `maintenance.intervention.create` | `createInterventionSchema` (admite `cost` y `attachmentIds`) | Intervención |
 | `interventions.get` | `GET /interventions/{interventionId}` | `maintenance.intervention.read` | — | Intervención (destino del enlace de la entidad, apartado 8.1) |
 | `interventions.update` | `PATCH /interventions/{interventionId}` | `maintenance.intervention.update` | `updateInterventionSchema` | Intervención |
-| `interventions.remove` | `DELETE /interventions/{interventionId}` | `maintenance.intervention.delete` | `deleteExpense?` | 204 |
+| `interventions.remove` | `DELETE /interventions/{interventionId}` | `maintenance.intervention.delete` | `deleteExpense?` | Borrado |
 | `contacts.history` | `GET /contacts/{contactId}/history` | `maintenance.intervention.read` | `cursor`, `limit` | Intervenciones, incidencias y contratos con ese contacto y total pagado, según los permisos de RF-MAN-44. El contacto en sí se lee y se edita en el núcleo (`contacts.*`) |
 | `contracts.list` | `GET /contracts` | `maintenance.contract.read` | `propertyId?`, `kind?`, `status?`, `cursor`, `limit` | Contratos ordenados por `renewalDate` |
 | `contracts.create` | `POST /contracts` | `maintenance.contract.create` | `createContractSchema` | Contrato |
@@ -898,11 +918,13 @@ Las rutas cuelgan de `/api/v1/households/{householdId}/maintenance`. El nombre d
 | `contracts.update` | `PATCH /contracts/{contractId}` | `maintenance.contract.update` | `updateContractSchema` | Contrato |
 | `contracts.renew` | `POST /contracts/{contractId}/renew` | `maintenance.contract.update` | `{ newRenewalDate?, amountCents? }` | Contrato |
 | `contracts.end` | `POST /contracts/{contractId}/end` | `maintenance.contract.update` | `{ endedOn }` | Contrato |
-| `contracts.remove` | `DELETE /contracts/{contractId}` | `maintenance.contract.delete` | — | 204 |
+| `contracts.remove` | `DELETE /contracts/{contractId}` | `maintenance.contract.delete` | — | Borrado |
 | `bills.list` · `bills.create` | `GET` · `POST /contracts/{contractId}/bills` | `maintenance.contract.read` / `maintenance.contract.update` | `createBillSchema` (admite `cost` y `attachmentIds`) | Recibos / Recibo |
 | `bills.get` | `GET /bills/{billId}` | `maintenance.contract.read` | — | Recibo con su `contractId` (la usa la ruta de redirección del apartado 8.1) |
-| `bills.update` · `bills.remove` | `PATCH` · `DELETE /bills/{billId}` | `maintenance.contract.update` | `updateBillSchema` | Recibo / 204 |
+| `bills.update` · `bills.remove` | `PATCH` · `DELETE /bills/{billId}` | `maintenance.contract.update` | `updateBillSchema` | Recibo / borrado |
 | `reports.costs` | `GET /reports/costs` | `maintenance.intervention.read` | `propertyId?`, `groupBy=asset\|category\|year\|property`, `from?`, `to?`, `format=json\|csv` | Totales (`format=csv` devuelve `text/csv`; solo lo usa la web) |
+
+«Borrado» es `{ id, deleted: true }`, como en el resto de la API. En los cuerpos, los adjuntos se envían por rol: `photoAttachmentIds` e `invoiceAttachmentIds` (en una garantía, `attachmentIds`).
 
 El objeto `cost` de los cuerpos es `{ amountCents, date?, paidByMemberId?, createExpense? }`; el servicio lo pasa tal cual a `costs.recordCost`.
 
@@ -919,6 +941,7 @@ Un servicio por agregado, con la firma `(ctx: HouseholdContext, input) => Promis
 | `properties.service.ts` | `listProperties`, `getProperty`, `createProperty`, `updateProperty`, `archiveProperty`, `unarchiveProperty`, `setDefaultProperty`, `deleteProperty`, `createRoom`, `updateRoom`, `deleteRoom`, `reorderRooms`, `ensureDefaultProperty` |
 | `assets.service.ts` | `listAssets`, `getAsset`, `createAsset`, `updateAsset`, `retireAsset`, `replaceAsset`, `duplicateAsset`, `deleteAsset`, `getAssetHistory`, `createWarranty`, `updateWarranty`, `deleteWarranty` |
 | `tasks.service.ts` | `listTasks`, `getTask`, `createTask`, `updateTask`, `completeTask`, `skipTask`, `rescheduleTask`, `pauseTask`, `resumeTask`, `deleteTask`, `addSuppliesToList`, `syncTaskReminder` |
+| `chores.service.ts` | `listChores`, `getChore`, `createChore`, `updateChore`, `removeChore` (RF-MAN-61), sobre `@/core/reminders` |
 | `templates.service.ts` | `listTemplates`, `createTemplate`, `updateTemplate`, `deleteTemplate`, `suggestTemplatesForCategory` |
 | `issues.service.ts` | `listIssues`, `getIssue`, `createIssue`, `updateIssue`, `changeIssueStatus`, `resolveIssue`, `addIssueComment`, `deleteIssue` |
 | `interventions.service.ts` | `listInterventions`, `createIntervention`, `updateIntervention`, `deleteIntervention` |
@@ -1050,6 +1073,7 @@ Registradas con `providers.mcp` del manifiesto de servidor (`apps/server/src/mod
 | `maintenance_create_task` | `createTask` | `maintenance.task.create` |
 | `maintenance_list_assets` / `maintenance_get_asset` (incluye garantía e historial resumido) | `listAssets`, `getAsset` | `maintenance.asset.read` |
 | `maintenance_create_asset` | `createAsset` | `maintenance.asset.create` |
+| `maintenance_list_chores` / `maintenance_create_chore` | `listChores`, `createChore` | `maintenance.task.read` / `maintenance.task.create` |
 | `maintenance_report_issue` | `createIssue` | `maintenance.issue.create` |
 | `maintenance_list_issues` | `listIssues` | `maintenance.issue.read` |
 | `maintenance_record_intervention` (admite `contactId`) | `createIntervention` | `maintenance.intervention.create` |
@@ -1093,6 +1117,8 @@ Cada pantalla se marca `web + app` (existe en los dos clientes) o `solo web`. En
 | `/maintenance/tasks` | `task-list-page` | web + app | Pestañas Pendientes / Mías / Todas; grupos por plazo; casilla para completar en la propia fila |
 | `/maintenance/tasks/new` | `task-form-page` | web + app | Primero «Desde plantilla» o «En blanco»; después el formulario |
 | `/maintenance/tasks/{taskId}` | `task-detail-page` | web + app | Datos, pasos, asignados, próximas fechas, historial de realizaciones |
+| `/maintenance/chores` | `chore-list-page` | web + app | Tareas del hogar: a quién le toca, marcar u omitir |
+| `/maintenance/chores/new`, `/maintenance/chores/{choreId}` | `chore-form-page` | web + app | Alta (con ideas) y edición |
 | `/maintenance/assets` | `asset-list-page` | web + app | Búsqueda, agrupación por estancia o categoría, insignias de garantía |
 | `/maintenance/assets/new` | `asset-form-page` | web + app | Alta rápida y sección plegada «Más detalles» |
 | `/maintenance/assets/{assetId}` | `asset-detail-page` | web + app | Pestañas Resumen, Historial, Tareas, Documentos |
@@ -1108,11 +1134,12 @@ Cada pantalla se marca `web + app` (existe en los dos clientes) o `solo web`. En
 | `/maintenance/properties` | `property-list-page` | solo web | Viviendas y estancias |
 | `/maintenance/properties/{propertyId}` | `property-detail-page` | solo web | Datos, estancias reordenables, documentos |
 | `/maintenance/templates` | `template-list-page` | solo web | Plantillas de sistema y propias |
+| `/maintenance/settings` | `maintenance-settings-page` | solo web | Ajustes del módulo (RF-MAN-54) |
 | `/maintenance/reports` | `cost-report-page` | solo web | Informe de costes (v1), con exportación a CSV |
 
 Criterio del reparto: la aplicación cubre lo que se hace con el móvil en la mano (consultar, marcar como hecho, fotografiar una avería o una factura, llamar a un profesional, dar de alta un elemento delante del aparato); la configuración estructural (viviendas y estancias, plantillas del hogar, ajustes del módulo) y las vistas de escritorio (informes, exportación) quedan en la web. La agenda de contactos y el archivador, que sustituye a la biblioteca de documentos, son pantallas del núcleo y están en los dos clientes. En la aplicación, los documentos de cada elemento, incidencia y contrato se ven en su ficha, y las plantillas se **usan** al crear una tarea aunque se gestionen en la web. Reparto confirmado (P-12).
 
-Navegación: la entrada primaria «Mantenimiento» ocupa un hueco en la barra inferior de la web en móvil y una pestaña en la aplicación; dentro del módulo, una fila de pestañas desplazable horizontalmente (Inicio, Tareas, Inventario, Incidencias, Contratos), más los enlaces «Contactos» y «Documentos» a las pantallas del núcleo. El botón de acción principal (abajo a la derecha, por encima de la barra) abre una hoja con: «Incidencia», «Tarea», «Elemento», «Trabajo realizado».
+Navegación: la entrada primaria «Mantenimiento» ocupa un hueco en la barra inferior de la web en móvil y una pestaña en la aplicación; dentro del módulo, una fila de pestañas desplazable horizontalmente (Inicio, Tareas, Tareas del hogar, Inventario, Incidencias, Contratos), más los enlaces «Contactos» y «Documentos» a las pantallas del núcleo. El botón de acción principal (abajo a la derecha, por encima de la barra) abre una hoja con: «Incidencia», «Tarea», «Elemento», «Trabajo realizado».
 
 La vivienda seleccionada se guarda en el parámetro `propertyId` de la ruta (para que los enlaces sean compartibles y valgan en ambos clientes) y, como preferencia, en el almacenamiento local de cada cliente: `localStorage` en la web y el almacén clave-valor local (`kv`) en la aplicación. Sin parámetro se usa la última elegida y, si no la hay, «Todas».
 
@@ -1122,7 +1149,7 @@ Los flujos son los mismos en la web y en la aplicación salvo donde se indica; l
 
 **F-01 · Dar de alta un elemento (CU-01).** Botón principal → «Elemento» → nombre («Caldera»), categoría (al escribir «cald» se preselecciona `boiler`), estancia → Guardar. Aparece una hoja «¿Quieres programar su mantenimiento?» con las plantillas aplicables como casillas y un selector de primera fecha por cada una (preajustado al mes sugerido). Después, la ficha invita a «Añadir factura» (cámara) y «Añadir garantía» (si se indicó fecha de compra, ya propuesta).
 
-**F-02 · Completar una tarea (CU-02).** Desde la notificación (aviso push en la aplicación, que al tocarlo abre la tarea; bandeja de notificaciones o correo en la web) o desde la lista: tocar la casilla → la fila se marca al momento (actualización optimista) y aparece un aviso inferior durante 5 segundos con «Añadir detalles» y «Deshacer». «Añadir detalles» abre la hoja completa (fecha, quién, pasos, notas, foto, coste con `<CostField />`). «Deshacer» elimina la intervención recién creada y restaura la ocurrencia. Si la tarea tiene pasos o `requiresProfessional`, tocar la casilla abre directamente la hoja. Si tiene consumibles, la hoja y la ficha ofrecen «Añadir a la lista» (RF-MAN-59), que pide confirmación antes de añadir nada.
+**F-02 · Completar una tarea (CU-02).** Desde la notificación (aviso push en la aplicación, que al tocarlo abre la tarea; bandeja de notificaciones o correo en la web) o desde la lista: tocar la casilla → la fila se marca al momento (actualización optimista) y aparece un aviso inferior durante 5 segundos con «Añadir detalles» y «Deshacer». «Añadir detalles» abre la hoja completa (fecha, quién, pasos, notas, foto, coste con `<CostField />`). «Deshacer» elimina la intervención recién creada y restaura la ocurrencia (**pendiente**: exige que el núcleo reabra un recordatorio completado y devuelva el turno; mientras tanto, solo «Añadir detalles»). Si la tarea tiene pasos o `requiresProfessional`, tocar la casilla abre directamente la hoja. Si tiene consumibles, la hoja y la ficha ofrecen «Añadir a la lista» (RF-MAN-59), que pide confirmación antes de añadir nada.
 
 **F-03 · Avería (CU-03).** Botón principal → «Incidencia» → se abre la cámara → título → gravedad → Guardar. En la ficha: «Llamar a un profesional» muestra los contactos de la agenda cuyo tipo encaja con la categoría del elemento, favoritos primero, con botón de llamada (`<ContactPicker>`); elegir uno lo asocia y propone fijar la cita. Tras la visita: «Resolver» → fecha, notas, foto de la factura, importe y casilla «Añadir a Gastos» → se crea la intervención y, con Gastos activo, el gasto; el `<CostBadge />` ofrece «Ajustar reparto».
 
@@ -1244,6 +1271,7 @@ El módulo **no importa de ningún otro módulo**. Todo lo que sigue pasa por se
 | `asset` | `MaintenanceAsset` | sí | no | sí (sujeto) | Fotos y factura; entidad de origen de sus documentos; sujeto de costes |
 | `warranty` | `MaintenanceWarranty` | sí | sí | no | Documento de garantía; aviso de vencimiento |
 | `task` | `MaintenanceTask` | no | sí | no | Recordatorio de la ocurrencia actual |
+| `chore` | (ninguno: serie de `core_reminder`) | no | sí | no | «Tareas del hogar» (RF-MAN-61) |
 | `issue` | `MaintenanceIssue` | sí | sí | no | Fotos y presupuestos; cita con profesional |
 | `intervention` | `MaintenanceIntervention` | sí | no | sí (origen) | Factura y fotos del trabajo; origen del coste |
 | `contract` | `MaintenanceContract` | sí | sí | sí (sujeto) | Póliza y contrato; aviso de renovación; sujeto de los recibos |
@@ -1256,6 +1284,7 @@ Cada entidad tiene su resolutor en `server/resolvers.ts` (título ya traducido a
 | `property` | `/maintenance/properties/{id}` (`solo web`: la aplicación ofrece «Abrir en la web») |
 | `asset` | `/maintenance/assets/{id}` |
 | `task` | `/maintenance/tasks/{id}` |
+| `chore` | `/maintenance/chores/{id}` |
 | `issue` | `/maintenance/issues/{id}` |
 | `intervention` | `/maintenance/interventions/{id}` |
 | `contract` | `/maintenance/contracts/{id}` |
@@ -1288,14 +1317,15 @@ Decisión de diseño: **la periodicidad de las tareas la gobierna el módulo, no
 |---|---|---|---|---|---|
 | `maintenance.task` | `task` | `dueDate` = `nextDueDate` | `maintenance:task:<taskId>:<occurrenceSeq>` | `task.leadTimes` o ajuste `taskLeadTimes` | Según `assigneeMode`: nadie (todos), los fijos o, por turnos, `rotationId` (el núcleo asigna a quien le toca) |
 | `maintenance.warranty` | `warranty` | `dueDate` = `endDate` | `maintenance:warranty:<warrantyId>` | `warrantyLeadTimes` | Todos |
+| `maintenance.chore` | `chore` | La que se elija (`dueDate` o `dueAt`), **con** `recurrence`: la serie la lleva el núcleo (RF-MAN-61) | `maintenance:chore:<choreId>` | Las de la tarea | Nadie, los fijos o el turno |
 | `maintenance.contract.renewal` | `contract` | `dueDate` = `renewalDate − noticeDays` | `maintenance:contract:<contractId>:renewal` | `contractLeadTimes` | El titular si es miembro con cuenta; si no, todos |
 | `maintenance.contract.commitment` | `contract` | `dueDate` = `commitmentEndDate` | `maintenance:contract:<contractId>:commitment` | `[10080]` | Igual que el anterior |
 | `maintenance.issue.appointment` | `issue` | `dueAt` = `appointmentAt` | `maintenance:issue:<issueId>:appointment` | `[1440, 120]` | El responsable de la incidencia; si no hay, todos |
 
 Reglas:
 
-1. Toda escritura que cambie una fecha, un estado o los asignados llama a `syncTaskReminder` / `syncContractReminder` / equivalente, que hace `reminders.upsert` (idempotente) o `reminders.cancelFor`. Se ejecuta tras confirmar la transacción.
-2. **Completar desde el módulo** (también al llegar una escritura de la cola de la aplicación): en una transacción se cierra la ocurrencia con `updateMany` condicional (`WHERE id = ? AND occurrenceSeq = ? AND status = 'ACTIVE'`), se crea la intervención con `taskOccurrenceSeq`, se calcula la siguiente fecha y se incrementa `occurrenceSeq`. Después, en este orden: `reminders.complete` del recordatorio de la ocurrencia cerrada, que **es lo único que mueve el turno**; `upsert` del de la ocurrencia nueva con el mismo `rotationId`, que nace asignado a quien le toca ahora; `recordCost` si hay coste, y emisión de eventos. El módulo no calcula ni guarda el turno. «Saltar» sigue los mismos pasos con `reminders.skip` y sin intervención.
+1. Toda escritura que cambie una fecha, un estado o los asignados llama a `syncTaskReminder` / `syncContractReminder` / equivalente, que hace `reminders.upsert` (idempotente) o `reminders.cancelFor`. Se ejecuta dentro de la misma transacción.
+2. **Completar desde el módulo** (también al llegar una escritura de la cola de la aplicación): en una transacción se cierra la ocurrencia con `updateMany` condicional (`WHERE id = ? AND occurrenceSeq = ? AND status = 'ACTIVE'`), se crea la intervención con `taskOccurrenceSeq`, se calcula la siguiente fecha y se incrementa `occurrenceSeq`. Después, en la misma transacción y en este orden: `recordCost` si hay coste (antes que los recordatorios, por el orden de bloqueo del núcleo: hogar → series); `reminders.complete` del recordatorio de la ocurrencia cerrada, que **es lo único que mueve el turno**; `upsert` del de la ocurrencia nueva con el mismo `rotationId`, que nace asignado a quien le toca ahora, y emisión de eventos. El módulo no calcula ni guarda el turno. «Saltar» sigue los mismos pasos con `reminders.skip` y sin intervención.
 3. **Completar desde el núcleo** (notificación, calendario, lista de recordatorios): el módulo consume `core.reminder.completed` con `refModule = "maintenance"` y `kind = "maintenance.task"`, extrae `occurrenceSeq` del `dedupeKey` y ejecuta la misma lógica (ignora los eventos con `origin: "MODULE"`, que son su propio eco) sin volver a completar el recordatorio: el núcleo ya movió el turno. Si la ocurrencia ya está cerrada (porque la completó el propio módulo), el manejador no hace nada. La restricción única `(taskId, taskOccurrenceSeq)` garantiza una sola intervención aunque el evento llegue dos veces.
 4. `core.reminder.skipped` se trata igual que «Saltar», con la misma regla para `origin: "MODULE"`.
 5. Recordatorios de garantía y contrato completados desde el núcleo no cambian nada en el módulo (son informativos): el de contrato se regenera al usar «Renovar».
@@ -1399,7 +1429,8 @@ Nombre `maintenance.<entidad>.<verboEnPasado>`; el esquema zod de cada payload v
 |---|---|---|---|
 | `maintenance.property.created` | `{ propertyId }` | sí | Alta de vivienda (también la de por defecto) |
 | `maintenance.property.updated` | `{ propertyId }` | sí | Edición, con `changes` |
-| `maintenance.property.archived` | `{ propertyId }` | sí | Archivado |
+| `maintenance.property.archived` | `{ propertyId }` | sí | Archivado (recuperarla emite `updated`) |
+| `maintenance.property.deleted` | `{ propertyId }` | sí | Borrado de una vivienda vacía |
 | `maintenance.asset.created` | `{ assetId, propertyId, categoryKey }` | sí | Alta de elemento |
 | `maintenance.asset.updated` | `{ assetId }` | sí | Edición, con `changes` |
 | `maintenance.asset.retired` | `{ assetId, retiredOn, replacedByAssetId? }` | sí | Retirada o sustitución |
@@ -1410,6 +1441,7 @@ Nombre `maintenance.<entidad>.<verboEnPasado>`; el esquema zod de cada payload v
 | `maintenance.task.completed` | `{ taskId, interventionId, performedOn, performedByMemberId?, nextDueDate? }` | sí | Ocurrencia completada |
 | `maintenance.task.skipped` | `{ taskId, occurrenceSeq, nextDueDate? }` | sí | Ocurrencia saltada |
 | `maintenance.task.deleted` | `{ taskId }` | sí | Borrado |
+| `maintenance.chore.created`, `.updated`, `.deleted` | `{ choreId }` | sí | Alta, edición y retirada de una tarea del hogar; marcarla la anota el núcleo |
 | `maintenance.issue.reported` | `{ issueId, propertyId, assetId?, severity }` | sí | Incidencia abierta |
 | `maintenance.issue.updated` | `{ issueId, status }` | sí | Edición o cambio de estado, con `changes` |
 | `maintenance.issue.resolved` | `{ issueId, resolvedOn, interventionId? }` | sí | Incidencia resuelta |
@@ -1443,7 +1475,7 @@ Todos se ejecutan como trabajos pg-boss (modo por defecto del bus), reciben un `
 
 | Trabajo | Cron | Qué hace |
 |---|---|---|
-| `maintenance.reminders.reconcile` | `30 3 * * *` | Por cada hogar con el módulo activo: asegura que cada tarea activa, garantía vigente y contrato activo con fecha tiene su recordatorio, y cancela los de entidades archivadas, retiradas o dadas de baja. Recorre los hogares con `forEachHousehold` y trabaja con un `HouseholdJobScope`, sin permisos (`docs/decisiones/0012-trabajos-de-hogar.md`) |
+| `maintenance.reminders.reconcile` | `35 3 * * *` | Por cada hogar con el módulo activo: asegura que cada tarea activa, garantía vigente y contrato activo con fecha tiene su recordatorio, y cancela los de entidades archivadas, retiradas o dadas de baja. Recorre los hogares con `forEachHousehold` y trabaja con un `HouseholdJobScope`, sin permisos (`docs/decisiones/0012-trabajos-de-hogar.md`) |
 
 ---
 
@@ -1497,11 +1529,11 @@ Casos de prueba obligatorios adicionales (resumen para el plan de implementació
 
 ### 11.1 Decisiones de producto
 
-Siguen abiertas P-01 (MA-1) y P-11 (MA-6). También se confirmó el 2026-12-20 que el módulo espera a los recordatorios y los costes del núcleo (apartado 3) y que solo existe en hogares `HOME` (N-15 de `99-preguntas-abiertas.md`).
+No queda ninguna abierta: P-01 (MA-1) y P-11 (MA-6) se resolvieron el 2026-12-21. También se confirmó el 2026-12-20 que el módulo espera a los recordatorios y los costes del núcleo (apartado 3) y que solo existe en hogares `HOME` (N-15 de `99-preguntas-abiertas.md`).
 
 | N.º | Pregunta | Propuesta de esta especificación |
 |---|---|---|
-| P-01 | ¿Las **tareas domésticas cotidianas** (limpieza semanal, basura, lavadoras) deben entrar en este módulo? | No: aquí solo el mantenimiento de la vivienda y sus equipos. Si las quieres, el motor de tareas (periodicidad, rotación) ya sirve y bastaría una vista «Tareas de casa»; conviene decidirlo antes de implementar para no rehacer la navegación |
+| P-01 | ¿Las **tareas domésticas cotidianas** (limpieza semanal, basura, lavadoras) deben entrar en este módulo? | **Resuelta (2026-12-21).** Sí: sección «Tareas del hogar» (RF-MAN-61 a RF-MAN-65) sobre el motor del núcleo, sin tablas de tareas nuevas |
 | P-02 | ¿Hace falta **privacidad dentro del hogar** en este módulo (contratos o documentos que solo vean los adultos)? | **Resuelta (2026-12-20).** Solo por rol: `LIMITED` no ve contratos ni importes. No hay registros privados entre adultos |
 | P-03 | **Recibos de suministros**: ¿los quieres registrar aquí (con consumo) o te basta con el gasto recurrente en Gastos? | **Resuelta (2026-12-20).** Aquí en v1, con consumo y con la casilla «Añadir a Gastos» desmarcada para no duplicar (RF-MAN-47) |
 | P-04 | **Garantía legal por defecto**: se proponen 36 meses (lo vigente en España para compras desde 2022), configurable por hogar. Al ser un proyecto para terceros de otros países, ¿prefieres que no se proponga nada por defecto? | **Resuelta (2026-12-20).** Se proponen 36 meses, editable y desactivable en ajustes |
@@ -1511,7 +1543,7 @@ Siguen abiertas P-01 (MA-1) y P-11 (MA-6). También se confirmó el 2026-12-20 q
 | P-08 | **Crear un elemento desde un gasto** ya registrado (la compra de un electrodoméstico con su ticket): ¿es prioritario? | **Resuelta (2026-12-20).** Futuro (RF-MAN-60). Requiere un punto de extensión del núcleo en la ficha del gasto |
 | P-09 | **Uso sin cobertura** (trastero, sótano, segunda residencia sin wifi): ¿necesitas completar tareas o apuntar incidencias sin conexión? | **Resuelta (2026-12-20).** Sí: nivel `queue`, con completar una tarea y abrir una incidencia en la cola de la aplicación (apartado 6.4). La web no funciona sin conexión |
 | P-10 | **Vivienda alquilada a terceros**: ¿quieres algo más que registrarla (inquilinos, rentas, fianza)? | **Resuelta (2026-12-20).** Solo registrarla |
-| P-11 | ¿Qué **datos reales** quieres cargar primero? Si ya tienes una hoja de cálculo con electrodomésticos o contratos, se puede priorizar una importación CSV | Sin importación en v1; alta manual y MCP |
+| P-11 | ¿Qué **datos reales** quieres cargar primero? Si ya tienes una hoja de cálculo con electrodomésticos o contratos, se puede priorizar una importación CSV | **Resuelta (2026-12-21).** Sin importación CSV en la primera versión; alta manual o por MCP |
 | P-12 | **Qué pantallas lleva la aplicación**: ¿te vale que viviendas y estancias, plantillas, biblioteca de documentos e informes de costes sean `solo web`? | **Resuelta (2026-12-20).** Viviendas y estancias, plantillas, ajustes e informes de costes son `solo web`. La biblioteca de documentos ya no existe como pantalla del módulo: es el archivador del núcleo, en la web y en la aplicación (RF-MAN-17) |
 | P-13 | **Texto de los avisos push**: por defecto el aviso del sistema es genérico («Mantenimiento · Tienes un aviso nuevo») y no muestra «Limpiar filtros del aire» hasta abrirlo. ¿Prefieres el texto completo en tu instancia? | **Resuelta** (`docs/decisiones/0008-decisiones-de-alcance.md`, punto 7): activos con contenido genérico por defecto. Sigue siendo un ajuste de instancia (`FOGARR_PUSH_CONTENT`); este módulo es de los que más ganan con `full` |
 

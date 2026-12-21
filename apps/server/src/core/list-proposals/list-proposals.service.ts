@@ -218,6 +218,21 @@ const proposalPayload = (row: ProposalRow, itemRef?: EntityRef) => ({ proposalId
 // ---------------------------------------------------------------------------------------
 // Escrituras de los módulos de origen
 
+/**
+ * Bloquea las listas de destino de VARIAS propuestas que se van a aceptar en la misma transacción
+ * (`undefined`: la predeterminada). Se llama antes del primer `propose`: sin ella, la segunda lista
+ * se pediría con el hogar ya tomado y se interbloquearía con quien escribe en ella. `false`: sin
+ * Listas activo. Los errores son los de aceptar (403 y 404 `LIST_NOT_FOUND`).
+ */
+export async function lockListTargets(ctx: HouseholdContext, listIds: ReadonlyArray<string | undefined>, options: { tx: TenantDb }): Promise<boolean> {
+  const target = await activeTarget(options.tx);
+  if (!target) return false;
+  requireWritable(ctx);
+  requirePermission(ctx, target.provider.decidePermission);
+  await target.provider.lockTargets({ ...ctx, db: options.tx }, listIds);
+  return true;
+}
+
 interface Proposer {
   householdId: string;
   now: Date;

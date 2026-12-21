@@ -6,7 +6,7 @@ abiertas» de cada especificación (`00` a `07`) y las dudas surgidas en las rev
 
 Cómo leerlo:
 
-- El 2026-12-20 el usuario revisó toda la especificación. Quedan abiertas **trece
+- El 2026-12-20 el usuario revisó toda la especificación. Quedan abiertas **once
   preguntas**, las de los grupos 1 a 8; todo lo demás está en el grupo 12, «Resueltas». Los
   grupos conservan su número aunque se hayan quedado sin preguntas.
 - Cada pregunta lleva su urgencia: **A** = condiciona la migración definitiva y el **corte
@@ -26,7 +26,7 @@ Cómo leerlo:
 
 ## 0. Las que más urgen
 
-Rehecha el 2026-12-20. Son siete y no diez: de las trece abiertas, solo estas condicionan el corte con killbill o el comienzo de la fase 6; las otras seis pueden esperar sin coste.
+Rehecha el 2026-12-20. Son seis y no diez: de las abiertas, solo estas condicionan el corte con killbill o el comienzo de la fase 6; las demás pueden esperar sin coste.
 
 | N.º | Pregunta | Por defecto |
 |---|---|---|
@@ -35,8 +35,7 @@ Rehecha el 2026-12-20. Son siete y no diez: de las trece abiertas, solo estas co
 | 3 | **Dominio**: ¿fogarr hereda el de killbill o estrena uno? Cada aplicación emparejada guarda la dirección del servidor. (M-4) | Por decidir; no bloquea la implementación |
 | 4 | **¿Todos habéis usado killbill desde la zona horaria de Madrid?** Si no, la fecha de algunos gastos puede moverse un día al migrar. (M-5) | Se supone que sí |
 | 5 | **Orden de los módulos en la fase 6**. (V-13) | Mantenimiento → Vehículos → Mascotas |
-| 6 | **¿Entran en Mantenimiento las tareas domésticas cotidianas?** (MA-1) | No |
-| 7 | **¿Qué animales hay hoy en tu hogar?** (MS-1) | Sin valor por defecto |
+| 6 | **¿Qué animales hay hoy en tu hogar?** (MS-1) | Sin valor por defecto |
 
 ## 1. Visión, alcance y hoja de ruta (`00-vision-y-alcance.md` §10)
 
@@ -63,8 +62,7 @@ Rehecha el 2026-12-20. Son siete y no diez: de las trece abiertas, solo estas co
 
 ## 6. Mantenimiento (`06-mantenimiento.md` §11.1) · fase 6b
 
-- **MA-1** · **B** (P-01) ¿Entran aquí las tareas domésticas cotidianas (limpieza semanal, basura, lavadoras)? *No.*
-- **MA-6** · **C** (P-11) ¿Qué datos reales quieres cargar primero? ¿Hace falta importar elementos o contratos desde CSV? *Sin importación en v1.*
+Ninguna abierta: MA-1 y MA-6 se resolvieron el 2026-12-21 (grupo 12).
 
 ## 7. Vehículos (`05-vehiculos.md` §11) · fase 6c
 
@@ -234,10 +232,12 @@ Respuestas del usuario, con su fecha. El detalle y las consecuencias de cada una
 
 | Código | Pregunta | Respuesta |
 |---|---|---|
+| MA-1 | ¿Entran las tareas domésticas cotidianas? | **(cambia)** Sí, como «Tareas del hogar» sobre el motor del núcleo (`06` §3.11; 2026-12-21) |
 | MA-2 | Recibos de suministros | Aquí, en v1, con consumo |
 | MA-3 | Completar tareas y abrir incidencias sin cobertura | **(cambia)** Sí, en cola (`06` §6.4) |
 | MA-4 | Garantía de 36 meses y periodicidades | Por defecto y editable; orientativas, con nota fija |
 | MA-5 | Privacidad entre adultos | Solo por rol |
+| MA-6 | Importar desde CSV | No en la primera versión: a mano o por MCP (2026-12-21) |
 | MA-7 | Qué queda solo en la web | Lo propuesto |
 | MA-8 | Elemento desde un gasto; vivienda alquilada | Futuro; solo registrarla |
 | mvp-mantenimiento-tras-nucleo-v1 | ¿Empezar sin recordatorios ni costes? | No: espera a tenerlos en el núcleo |

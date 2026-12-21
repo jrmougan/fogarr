@@ -212,7 +212,7 @@ describe.skipIf(!integrationDatabaseAvailable())("recordatorios (PostgreSQL)", (
   const keysOf = async (householdId: string, reminderId: string) => (await noticesOf(householdId, reminderId)).map((notice) => notice.key).sort();
   const recipientsOf = async (householdId: string, reminderId: string) => (await noticesOf(householdId, reminderId)).map((notice) => notice.member).sort();
   const eventsOf = async (householdId: string, event: string) =>
-    (await integrationDb().selectFrom("core_event_outbox").select("payload").where("householdId", "=", householdId).where("event", "=", event).orderBy("createdAt").orderBy("id").execute()).map(
+    (await integrationDb().selectFrom("core_event_outbox").select("payload").where("householdId", "=", householdId).where("consumer", "=", "vehicles").where("event", "=", event).orderBy("createdAt").orderBy("id").execute()).map(
       (row) => row.payload as Record<string, unknown>,
     );
 

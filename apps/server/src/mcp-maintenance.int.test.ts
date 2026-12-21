@@ -1,0 +1,187 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { addToPlainDate, todayIn } from "@fogarr/core/lib/dates";
+import { createId } from "@fogarr/core/lib/ids";
+import type { Chore } from "@fogarr/module-maintenance/contract";
+import type { Asset, Intervention, Task, TaskSummary } from "@fogarr/module-maintenance/domain/types";
+import { loadEnv } from "@/core/config";
+import { integrationDatabaseAvailable, integrationDb, useFreshDatabase, type FreshDatabase } from "@/core/testing/integration";
+import { createMcpHarness, type McpPerson } from "@/core/testing/mcp";
+import { seedExpenses } from "@/modules/expenses/seed";
+import { registry } from "@/modules/registry";
+import { createApp } from "./app";
+import { bootstrap, type Bootstrapped } from "./bootstrap";
+
+// Herramientas MCP de Mantenimiento (docs/spec/06-mantenimiento.md, RF-MAN-52, RF-MAN-65) de
+// extremo a extremo contra PostgreSQL REAL, con el cliente del SDK.
+
+type Args = Record<string, unknown>;
+interface Ids {
+  assetId: string;
+  taskId: string;
+}
+
+const today = () => todayIn("Europe/Madrid", new Date());
+const day = (days: number) => addToPlainDate(today(), { days });
+const weekly = { unit: "WEEK", every: 1, anchor: "DUE" };
+
+/**
+ * Argumentos válidos de CADA herramienta (sin `householdId`), en un orden en el que todas funcionan
+ * seguidas. Una herramienta nueva sin entrada aquí hace fallar las baterías.
+ */
+const VALID_ARGS: Record<string, (ids: Ids) => Args> = {
+  maintenance_list_tasks: () => ({}),
+  maintenance_create_task: ({ assetId }) => ({ title: "Limpiar filtros", dueDate: day(10), assetId, idempotencyKey: createId() }),
+  maintenance_complete_task: ({ taskId }) => ({ taskId, occurrenceSeq: 0 }),
+  maintenance_list_assets: () => ({}),
+  maintenance_get_asset: ({ assetId }) => ({ assetId }),
+  maintenance_create_asset: () => ({ name: "Lavadora", idempotencyKey: createId() }),
+  maintenance_record_intervention: ({ assetId }) => ({ title: "Cambio de junta", assetId, idempotencyKey: createId() }),
+  maintenance_list_chores: () => ({}),
+  maintenance_create_chore: () => ({ title: "Basura", dueDate: today(), recurrence: weekly, idempotencyKey: createId() }),
+};
+const READS = ["maintenance_list_tasks", "maintenance_list_assets", "maintenance_get_asset", "maintenance_list_chores"];
+/** Las que `LIMITED` puede usar además de leer. */
+const LIMITED_WRITES = ["maintenance_complete_task"];
+
+describe.skipIf(!integrationDatabaseAvailable())("servidor MCP: herramientas de Mantenimiento (PostgreSQL)", () => {
+  let database: FreshDatabase;
+  let deps: Bootstrapped;
+  let app: ReturnType<typeof createApp>;
+  const dataDir = mkdtempSync(path.join(tmpdir(), "fogarr-mcp-maintenance-"));
+  const mcp = createMcpHarness(() => app);
+
+  beforeAll(async () => {
+    database = await useFreshDatabase("fogarr_mcp_maintenance");
+    deps = await bootstrap(
+      registry,
+      loadEnv({ DATABASE_URL: database.url, FOGARR_URL: "https://fogarr.test", FOGARR_SECRET: "int-0123456789abcdef0123456789abcdef0123456789", FOGARR_WORKER: "off", FOGARR_TRUST_PROXY: "true", FOGARR_DATA_DIR: dataDir }),
+    );
+    app = createApp(deps);
+    await seedExpenses({ db: integrationDb() });
+  });
+  afterAll(async () => {
+    await deps?.jobs.stop();
+    await database?.drop();
+    rmSync(dataDir, { recursive: true, force: true });
+  });
+
+  const toolNames = () => deps.mcpToolNames.filter((name) => name.startsWith("maintenance_"));
+  const argsOf = (name: string, ids: Ids): Args => {
+    const build = VALID_ARGS[name];
+    if (!build) throw new Error(`Falta ${name} en VALID_ARGS: añade sus argumentos válidos`);
+    return build(ids);
+  };
+
+  /** Cliente con una clave propia: el límite de 120 peticiones por minuto es por clave. */
+  const as = async (person: Pick<McpPerson, "userId" | "householdId">) => {
+    const key = await mcp.createKey(person.userId);
+    const { householdId } = person;
+    return {
+      ok: <T = Record<string, unknown>>(name: string, args: Args = {}) => mcp.ok<T>(key, name, { householdId, ...args }),
+      call: (name: string, args: Args = {}) => mcp.callTool<{ error: { code: string; message: string } }>(key, name, { householdId, ...args }),
+    };
+  };
+
+  /** Un hogar con Ana (OWNER), una vivienda, una caldera y una tarea anual que toca hoy. */
+  const seeded = async () => {
+    const ana = await mcp.household({ modules: ["expenses", "maintenance"] });
+    const propertyId = createId();
+    await integrationDb().insertInto("maintenance_property").values({ id: propertyId, householdId: ana.householdId, name: "Piso", isDefault: true }).execute();
+    const client = await as(ana);
+    const { id: assetId } = await client.ok<Asset>("maintenance_create_asset", { name: "Caldera", propertyId, idempotencyKey: createId() });
+    const { id: taskId } = await client.ok<Task>("maintenance_create_task", { title: "Revisar la caldera", assetId, dueDate: today(), recurrence: { unit: "YEAR", every: 1, anchor: "DUE" }, idempotencyKey: createId() });
+    return { ana, client, propertyId, ids: { assetId, taskId } };
+  };
+
+  /** Todo lo que una escritura del módulo podría dejar, de TODA la base de datos. */
+  const dump = async () => ({
+    assets: await integrationDb().selectFrom("maintenance_asset").selectAll().orderBy("id").execute(),
+    tasks: await integrationDb().selectFrom("maintenance_task").selectAll().orderBy("id").execute(),
+    interventions: await integrationDb().selectFrom("maintenance_intervention").selectAll().orderBy("id").execute(),
+    reminders: await integrationDb().selectFrom("core_reminder").selectAll().orderBy("id").execute(),
+    activity: await integrationDb().selectFrom("core_activity").selectAll().orderBy("id").execute(),
+  });
+
+  it("RF-MAN-52: completar una tarea con su coste deja la intervención, el gasto y la fecha siguiente, con el importe ya escrito", async () => {
+    const { ana, client, ids } = await seeded();
+    const { items } = await client.ok<{ items: TaskSummary[] }>("maintenance_list_tasks", { withinDays: 0 });
+    expect(items).toMatchObject([{ id: ids.taskId, assetName: "Caldera", nextDueDate: today(), occurrenceSeq: 0 }]);
+    const done = await client.ok<{ intervention: Intervention & { costFormatted: string }; task: TaskSummary }>("maintenance_complete_task", { taskId: ids.taskId, occurrenceSeq: 0, cost: { amountCents: 9500 } });
+    expect(done.intervention).toMatchObject({ costCents: 9500, costFormatted: "95,00\u00a0€", performedByMemberId: ana.memberId });
+    expect(done.task.nextDueDate).toBe(addToPlainDate(today(), { years: 1 }));
+    expect(await integrationDb().selectFrom("expenses_expense").select(["amountCents", "originId"]).where("householdId", "=", ana.householdId).execute()).toEqual([{ amountCents: 9500, originId: done.intervention.id }]);
+    // Repetirla (respuesta perdida) devuelve la misma y no crea otro gasto.
+    const again = await client.ok<{ intervention: Intervention }>("maintenance_complete_task", { taskId: ids.taskId, occurrenceSeq: 0, cost: { amountCents: 9500 } });
+    expect(again.intervention.id).toBe(done.intervention.id);
+    expect(await integrationDb().selectFrom("expenses_expense").select("id").where("householdId", "=", ana.householdId).execute()).toHaveLength(1);
+    const sheet = await client.ok<{ asset: Asset; recentHistory: Intervention[] }>("maintenance_get_asset", { assetId: ids.assetId });
+    expect(sheet).toMatchObject({ asset: { name: "Caldera", costs: { totalCents: 9500 } }, recentHistory: [{ id: done.intervention.id }] });
+    expect(await client.ok("maintenance_list_tasks", { overdueOnly: true })).toMatchObject({ items: [] });
+  });
+
+  it("RF-MAN-65, RF-MAN-52: una tarea del hogar por turnos se crea, se lista y se marca con la herramienta de recordatorios del núcleo", async () => {
+    const { ana, client } = await seeded();
+    const bea = await mcp.join(ana.householdId, "MEMBER", "Bea");
+    const chore = await client.ok<Chore>("maintenance_create_chore", { title: "Basura", dueDate: today(), recurrence: weekly, rotation: { mode: "OCCURRENCE", memberIds: [ana.memberId, bea.memberId] }, idempotencyKey: createId() });
+    expect(chore.reminder).toMatchObject({ missedPolicy: "SKIP", showInCalendar: false, assigneeMemberIds: [ana.memberId] });
+    await client.ok("core_complete_reminder", { reminderId: chore.reminder.id });
+    expect(await client.ok("maintenance_list_chores")).toMatchObject({ items: [{ id: chore.id, lastCompletedOn: today(), lastCompletedByMemberId: ana.memberId, reminder: { dueDate: day(7), assigneeMemberIds: [bea.memberId] } }] });
+  });
+
+  it("RF-NUC-147, RF-MAN-52: repetir un alta con la misma `idempotencyKey` no la duplica, ni a la vez; con otros datos, CONFLICT", async () => {
+    const { client } = await seeded();
+    for (const [name, table] of [["maintenance_create_task", "maintenance_task"], ["maintenance_create_asset", "maintenance_asset"], ["maintenance_record_intervention", "maintenance_intervention"], ["maintenance_create_chore", "core_reminder"]] as const) {
+      const count = async () => (await integrationDb().selectFrom(table).select("id").execute()).length;
+      const args = argsOf(name, { assetId: "", taskId: "" });
+      if ("assetId" in args) delete args["assetId"];
+      const before = await count();
+      const first = await client.ok<{ id: string }>(name, args);
+      const created = (await count()) - before;
+      expect(created, name).toBeGreaterThan(0);
+      expect((await client.ok<{ id: string }>(name, args)).id, name).toBe(first.id);
+      expect((await count()) - before, name).toBe(created);
+      expect((await client.call(name, { ...args, [name === "maintenance_create_asset" ? "name" : "title"]: "Otra cosa" })).code, name).toBe("CONFLICT");
+      await Promise.all([1, 2, 3].map(() => client.call(name, { ...args, idempotencyKey: `a-la-vez-${name}` })));
+      expect((await count()) - before, `${name} a la vez`).toBe(created * 2);
+      const { idempotencyKey: _omitted, ...without } = args;
+      expect((await client.call(name, without)).isError, name).toBe(true);
+    }
+  });
+
+  it("RF-MAN-52 (permisos): LIMITED lee y completa, sin ver importes; lo demás, FORBIDDEN y sin dejar nada", async () => {
+    const { ana, client, ids } = await seeded();
+    await client.ok("maintenance_record_intervention", { title: "Reparación", assetId: ids.assetId, cost: { amountCents: 7777 }, idempotencyKey: createId() });
+    const limited = await as(await mcp.join(ana.householdId, "LIMITED", "Nora"));
+    const before = await dump();
+    for (const name of toolNames().filter((tool) => !READS.includes(tool) && !LIMITED_WRITES.includes(tool))) expect((await limited.call(name, argsOf(name, ids))).code, name).toBe("FORBIDDEN");
+    expect((await limited.call("maintenance_complete_task", { taskId: ids.taskId, occurrenceSeq: 0, cost: { amountCents: 1 } })).code).toBe("FORBIDDEN");
+    for (const name of READS) expect(JSON.stringify(await limited.ok(name, argsOf(name, ids))), name).not.toContain("7777");
+    expect(await dump()).toEqual(before);
+    await limited.ok("maintenance_complete_task", { taskId: ids.taskId, occurrenceSeq: 0 });
+  });
+
+  it("RNF-NUC-01, RF-NUC-147 (Mantenimiento): con ids de otro hogar todas responden NOT_FOUND, y con el módulo desactivado MODULE_DISABLED; no escriben nada", async () => {
+    const [home, other] = [await seeded(), await seeded()];
+    const before = await dump();
+    for (const name of toolNames()) {
+      const args = argsOf(name, other.ids);
+      if ("assetId" in args || "taskId" in args) expect((await home.client.call(name, args)).code, name).toMatch(/^(NOT_FOUND|VALIDATION_ERROR)$/);
+      expect((await home.client.call(name, { ...args, householdId: other.ana.householdId })).code, `${name} en otro hogar`).toBe("NOT_FOUND");
+    }
+    expect(JSON.stringify(await home.client.ok("maintenance_list_assets"))).not.toContain(other.ids.assetId);
+    expect(JSON.stringify(await home.client.ok("maintenance_list_tasks"))).not.toContain(other.ids.taskId);
+    await mcp.setModule(home.ana.householdId, "maintenance", false);
+    for (const name of toolNames()) expect((await home.client.call(name, argsOf(name, home.ids))).code, name).toBe("MODULE_DISABLED");
+    expect(await dump()).toEqual(before);
+  });
+
+  it("RF-NUC-147: cada herramienta registrada de Mantenimiento se ha ejecutado de verdad en este fichero", async () => {
+    const { client, ids } = await seeded();
+    for (const name of toolNames()) await client.ok(name, argsOf(name, ids));
+    expect(toolNames()).toHaveLength(9);
+    expect(toolNames().filter((name) => !mcp.succeeded.has(name))).toEqual([]);
+  });
+});

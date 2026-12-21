@@ -227,6 +227,7 @@ export function moduleEntry(
       isRecord(amount) && Number.isSafeInteger(amount["cents"]) && typeof amount["currency"] === "string" && CURRENCY.test(amount["currency"])
         ? { cents: amount["cents"] as number, currency: amount["currency"] }
         : null,
+    ...(item.done === true ? { done: true } : {}),
     reminder: null,
   };
 }

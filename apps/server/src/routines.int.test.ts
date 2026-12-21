@@ -157,7 +157,7 @@ describe.skipIf(!integrationDatabaseAvailable())("rutinas y tomas (PostgreSQL)",
   const notificationsOf = (householdId: string, type: string) =>
     integrationDb().selectFrom("core_notification").selectAll().where("householdId", "=", householdId).where("type", "=", type).orderBy("dedupeKey").orderBy("recipientMemberId").execute();
   const eventsOf = async (householdId: string, event: string) =>
-    (await integrationDb().selectFrom("core_event_outbox").select("payload").where("householdId", "=", householdId).where("event", "=", event).orderBy("createdAt").orderBy("id").execute()).map(
+    (await integrationDb().selectFrom("core_event_outbox").select("payload").where("householdId", "=", householdId).where("consumer", "=", "vehicles").where("event", "=", event).orderBy("createdAt").orderBy("id").execute()).map(
       (row) => row.payload as Record<string, unknown>,
     );
   /** Avisos de la hora (`core.reminder.due`): la cola de su clave, por recordatorio. */

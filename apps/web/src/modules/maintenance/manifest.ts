@@ -3,13 +3,12 @@
 import { maintenanceDescriptor } from "@fogarr/module-maintenance/descriptor";
 import type { WebModuleManifest } from "@/core/household";
 
-const load = () => import("./widgets/placeholder-widget").then((m) => m.MaintenancePlaceholderWidget);
-
 const manifest: WebModuleManifest = {
   descriptor: maintenanceDescriptor,
   widgets: {
-    "maintenance.pending": load,
-    "maintenance.openIssues": load,
+    "maintenance.pending": () => import("./widgets/pending-widget").then((m) => m.MaintenancePendingWidget),
+    // Hasta que existan las incidencias.
+    "maintenance.openIssues": () => import("./widgets/placeholder-widget").then((m) => m.MaintenancePlaceholderWidget),
   },
   messages: {
     es: () => import("@fogarr/module-maintenance/i18n/es.json"),

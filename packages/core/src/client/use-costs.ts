@@ -47,20 +47,31 @@ export function useInvalidateCosts(): () => Promise<void> {
 }
 
 /**
+ * Caduca lo leído del módulo que lleva los costes a gastos: el núcleo no lo importa, solo usa la
+ * clave de su rebanada. La llama el módulo cuya escritura crea, cambia o borra un gasto enlazado.
+ */
+export function useInvalidateCostProvider(): () => Promise<void> {
+  const { utils } = useApiContext();
+  const queryClient = useQueryClient();
+  const provider = utils[COST_PROVIDER.moduleId] as { key(): QueryKey } | undefined;
+  return async () => {
+    if (provider) await queryClient.invalidateQueries({ queryKey: provider.key() });
+  };
+}
+
+/**
  * «Pasar a Gastos» (`contract.core.costs.link`, RF-NUC-127), por `costIds` o por `subject`
  * (como mucho 100 por petición; `remaining` dice cuántos quedan). Caduca los costes y todo lo
- * leído del módulo proveedor: el núcleo no lo importa, solo usa la clave de su rebanada.
+ * leído del módulo proveedor.
  */
 export function useLinkCosts() {
   const api = useCoreApi();
-  const { utils } = useApiContext();
-  const queryClient = useQueryClient();
   const invalidateCosts = useInvalidateCosts();
-  const provider = utils[COST_PROVIDER.moduleId] as { key(): QueryKey } | undefined;
+  const invalidateProvider = useInvalidateCostProvider();
   return useMutation(
     api.costs.link.mutationOptions({
       onSuccess: async () => {
-        await Promise.all([invalidateCosts(), ...(provider ? [queryClient.invalidateQueries({ queryKey: provider.key() })] : [])]);
+        await Promise.all([invalidateCosts(), invalidateProvider()]);
       },
     }),
   );

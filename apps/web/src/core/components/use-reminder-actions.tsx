@@ -32,11 +32,13 @@ export interface ReminderActions {
 }
 
 /**
- * Acciones sobre los recordatorios de una lista (RF-NUC-83). Viven en la lista y no en la
- * fila: al completar uno, su fila desaparece antes de que haya que anunciar el siguiente.
+ * Acciones sobre los recordatorios de una lista (RF-NUC-83). `onChanged`: tras cada escritura
+ * correcta, para lo que lea un módulo además de los recordatorios (sus tareas del hogar).
+ * Viven en la lista y no en la fila: al completar uno, su fila desaparece antes de que haya que
+ * anunciar el siguiente.
  * Cuando la fila se va, el foco pasa al anuncio; si se queda, vuelve al botón.
  */
-export function useReminderActions(household: Pick<HouseholdView, "id" | "timezone">, onStale: () => void): ReminderActions {
+export function useReminderActions(household: Pick<HouseholdView, "id" | "timezone">, onStale: () => void, onChanged?: () => void): ReminderActions {
   const t = useTranslations();
   const locale = useLocale();
   const completeReminder = useCompleteReminder();
@@ -66,6 +68,7 @@ export function useReminderActions(household: Pick<HouseholdView, "id" | "timezo
   function finish(text: string, focus: boolean): void {
     setDialog(null);
     setResult({ text, focus });
+    onChanged?.();
   }
 
   function onError(error: unknown): void {

@@ -183,7 +183,7 @@ describe.skipIf(!integrationDatabaseAvailable())("turnos y rutinas (PostgreSQL)"
     (await integrationDb().selectFrom("core_reminder_assignee").select("memberId").where("reminderId", "=", id).orderBy("memberId").execute()).map((row) => row.memberId);
   const turnOf = async (rotationId: string) => (await integrationDb().selectFrom("core_rotation").select("currentMemberId").where("id", "=", rotationId).executeTakeFirstOrThrow()).currentMemberId;
   const eventsOf = async (householdId: string, event: string) =>
-    (await integrationDb().selectFrom("core_event_outbox").select("payload").where("householdId", "=", householdId).where("event", "=", event).orderBy("createdAt").orderBy("id").execute()).map(
+    (await integrationDb().selectFrom("core_event_outbox").select("payload").where("householdId", "=", householdId).where("consumer", "=", "vehicles").where("event", "=", event).orderBy("createdAt").orderBy("id").execute()).map(
       (row) => row.payload as Record<string, unknown>,
     );
   const notificationsOf = (householdId: string, type: string) =>

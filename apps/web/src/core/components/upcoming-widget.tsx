@@ -64,7 +64,7 @@ function UpcomingEntries({ householdId, title, timezone, canComplete }: { househ
   const allUnconfirmed = unconfirmed.data.pages.flatMap((page) => page.items);
   // Primero las sin confirmar y después la agenda, hasta el máximo entre las dos (RF-NUC-169 k).
   const firstUnconfirmed = allUnconfirmed.slice(0, UPCOMING_WIDGET_REMINDERS);
-  const rows = { unconfirmed: firstUnconfirmed, pending: agenda.data.items.slice(0, Math.max(0, UPCOMING_WIDGET_REMINDERS - firstUnconfirmed.length)) };
+  const rows = { unconfirmed: firstUnconfirmed, pending: agenda.data.items.filter((item) => !item.done).slice(0, Math.max(0, UPCOMING_WIDGET_REMINDERS - firstUnconfirmed.length)) };
   const failed = agenda.data.errors.map((error) => sourceName(error.moduleId));
   const reminderItem = (reminder: Reminder) => <ReminderItem key={reminder.id} reminder={reminder} today={today} timezone={timezone} canComplete={canComplete} run={run} />;
 

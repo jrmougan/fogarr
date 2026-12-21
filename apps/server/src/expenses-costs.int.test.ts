@@ -186,7 +186,7 @@ describe.skipIf(!integrationDatabaseAvailable())("gastos: proveedor de costes (P
   const patchExpense = (home: Home, id: string, body: Record<string, unknown>, user: User = ana) => user.send("PATCH", home.E(`/expenses/${id}`), body);
 
   const costEvents = async (home: Home) =>
-    (await integrationDb().selectFrom("core_event_outbox").select(["event", "payload"]).where("householdId", "=", home.id).where("event", "like", "core.cost.%").orderBy("createdAt").execute()).map((row) => ({
+    (await integrationDb().selectFrom("core_event_outbox").select(["event", "payload"]).where("householdId", "=", home.id).where("consumer", "=", "vehicles").where("event", "like", "core.cost.%").orderBy("createdAt").execute()).map((row) => ({
       event: row.event,
       payload: row.payload as Record<string, unknown>,
     }));

@@ -178,7 +178,7 @@ describe.skipIf(!integrationDatabaseAvailable())("costes de los módulos (Postgr
   }
   /** Eventos de coste del hogar, sin orden: `["recorded:MODULE", …]`. */
   async function eventsOf(home: Home): Promise<string[]> {
-    const rows = await integrationDb().selectFrom("core_event_outbox").select(["event", "payload"]).where("householdId", "=", home.householdId).where("event", "like", "core.cost.%").execute();
+    const rows = await integrationDb().selectFrom("core_event_outbox").select(["event", "payload"]).where("householdId", "=", home.householdId).where("consumer", "=", "vehicles").where("event", "like", "core.cost.%").execute();
     return rows.map((row) => `${row.event.replace("core.cost.", "")}:${(row.payload as { origin: string }).origin}`).sort();
   }
   /** Como Gastos: transacción, clave del origen, cambio del gasto y aviso al núcleo. */

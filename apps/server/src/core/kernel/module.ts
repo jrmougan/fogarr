@@ -118,6 +118,8 @@ export type CalendarItem = {
    * proveedor lo omite si el miembro no puede verlo.
    */
   amount?: { cents: number; currency: string } | undefined;
+  /** Ya ocurrió (un trabajo hecho): sale en la agenda, pero no en «Próximamente». */
+  done?: boolean | undefined;
 } & (
   | { title: string; titleKey?: undefined; titleParams?: undefined }
   /** Clave i18n del módulo: se traduce al idioma de la petición. */
@@ -218,6 +220,13 @@ export interface ListTargetProvider {
    * `href`: ruta del elemento relativa a `/h/{householdId}`.
    */
   addItem(ctx: HouseholdContext, input: { listId?: string | undefined; text: string; quantity?: string | null | undefined; note?: string | null | undefined }): Promise<{ itemRef: EntityRef; href: string }>;
+  /**
+   * Bloquea, siempre en el mismo orden, las listas a las que se va a añadir (sin id, la
+   * predeterminada). La llama quien añade VARIAS propuestas en una transacción, antes de la
+   * primera: `addItem` deja tomado el hogar y pedir después otra lista cruzaría el orden de una
+   * escritura normal de Listas. Los mismos errores que `addItem`.
+   */
+  lockTargets(ctx: HouseholdContext, listIds: ReadonlyArray<string | undefined>): Promise<void>;
   /** ¿Ve el miembro estos elementos? Devuelve los identificadores visibles (los demás, ni existen para él). */
   visibleItems(ctx: HouseholdContext, itemIds: readonly string[]): Promise<Set<string>>;
 }

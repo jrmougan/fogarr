@@ -39,6 +39,8 @@ export function ConfirmDialog({ open, title, children, confirmLabel, cancelLabel
       aria-labelledby={titleId}
       // Escape cierra el diálogo por su cuenta: se avisa a quien lleva el estado.
       onCancel={(event) => {
+        // El `cancel` de un selector de ficheros o de otro diálogo de dentro sube hasta aquí.
+        if (event.target !== event.currentTarget) return;
         event.preventDefault();
         if (!pending) onCancel();
       }}
