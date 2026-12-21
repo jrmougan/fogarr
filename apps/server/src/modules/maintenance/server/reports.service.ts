@@ -9,7 +9,8 @@ import type { HouseholdContext } from "@/core/kernel";
 import { requirePermission } from "@/core/permissions";
 
 // Informe de costes (RF-MAN-42): SOLO la suma de `costCents` de los trabajos, de `amountCents` de los
-// recibos y de los gastos imputados a un elemento (RF-NUC-174) del filtro. El precio de compra de un elemento no entra.
+// recibos y de los gastos imputados a una vivienda o a un elemento (RF-NUC-174) del filtro. Un gasto se imputa a una
+// sola entidad: el de un elemento no se repite en su vivienda. El precio de compra de un elemento no entra.
 
 type In = InferContractRouterInputs<typeof maintenanceContract>["reports"];
 type Out = InferContractRouterOutputs<typeof maintenanceContract>["reports"];
@@ -20,7 +21,7 @@ interface Group {
   cents: number;
 }
 
-/** Trabajos sin elemento, y recibos en los grupos donde no tienen sitio. */
+/** Trabajos y gastos imputados sin elemento, y recibos en los grupos donde no tienen sitio. */
 const NO_ASSET = "none";
 const CONTRACTS = "contracts";
 
@@ -75,8 +76,17 @@ async function billGroups(ctx: HouseholdContext, { groupBy, propertyId, from, to
   return rows;
 }
 
-/** Un gasto imputado cuenta en la vivienda en la que está HOY su elemento. */
-async function allocatedGroups(ctx: HouseholdContext, { groupBy, propertyId, from, to }: Input): Promise<Group[]> {
+/** Lo imputado a la propia vivienda va, por elemento y por categoría, con los trabajos sin elemento. */
+async function allocatedToProperties(ctx: HouseholdContext, { groupBy, propertyId, from, to }: Input): Promise<Group[]> {
+  const costs = await sumAllocatedCosts(ctx, { moduleId: "maintenance", entityType: "property" }, { from, to, entityId: propertyId });
+  if (costs.length === 0) return [];
+  const rows = await ctx.db.selectFrom("maintenance_property").select(["id", "name"]).where("id", "in", [...new Set(costs.map((cost) => cost.entityId))]).execute();
+  const names = new Map(rows.map((row) => [row.id, row.name]));
+  return costs.map(({ entityId, year, totalCents: cents }) => ({ key: { asset: NO_ASSET, category: NO_ASSET, year: String(year), property: entityId }[groupBy], name: names.get(entityId) ?? null, cents }));
+}
+
+/** Un gasto imputado a un elemento cuenta en la vivienda en la que está HOY. */
+async function allocatedToAssets(ctx: HouseholdContext, { groupBy, propertyId, from, to }: Input): Promise<Group[]> {
   const costs = await sumAllocatedCosts(ctx, { moduleId: "maintenance", entityType: "asset" }, { from, to });
   if (costs.length === 0) return [];
   const rows = await ctx.db
@@ -110,7 +120,7 @@ export async function getCostReport(ctx: HouseholdContext, filter: In["costs"], 
   const { groupBy } = input;
   const interventions = await interventionGroups(ctx, input);
   const bills = await billGroups(ctx, input);
-  const allocated = await allocatedGroups(ctx, input);
+  const allocated = [...(await allocatedToProperties(ctx, input)), ...(await allocatedToAssets(ctx, input))];
   const rows = new Map<string, Out["costs"]["rows"][number]>();
   const add = (groups: readonly Group[], field: "interventionsCents" | "billsCents" | "allocatedCents") => {
     for (const { key, name, cents } of groups) {

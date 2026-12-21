@@ -303,7 +303,7 @@
       "noMatches": "Nada coincide con la búsqueda",
       "more": "Puede haber más: escribe parte del nombre para encontrarlos",
       "note": "Si cambias la descripción, el importe, la fecha o quién pagó, cambiará también el coste imputado",
-      "deleteNote": "El coste imputado se conserva, pero se queda sin gasto",
+      "deleteNote": "Está imputado a «{title}»: al borrarlo, su importe deja de contar allí",
       "removeTitle": "¿Dejar de imputar este gasto?",
       "removeBody": "El gasto no se borra: solo deja de contar en los costes de «{title}»"
     },

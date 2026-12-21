@@ -76,7 +76,7 @@ Las averías van en `issues`, con sus comentarios en `issueComments` (`issueId`)
 van en `contractBills` (`contractId`), con el consumo en **milésimas** de `consumptionUnit` (`kWh` o
 `m3`): 12,345 kWh es `12345`. El coste de un recibo está en `costs`, con el recibo como `source…` y el
 contrato como `subject…`. Un gasto imputado a una entidad (RF-NUC-174) está en `costs` con el gasto
-como `source…` (`expenses`, `expense`) y la entidad como `subject…`; el gasto puede haberse borrado.
+como `source…` (`expenses`, `expense`) y la entidad como `subject…`.
 
 ## Qué no sale
 

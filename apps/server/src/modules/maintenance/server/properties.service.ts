@@ -3,6 +3,7 @@ import type { InferContractRouterInputs, InferContractRouterOutputs } from "@orp
 import type { maintenanceContract } from "@fogarr/module-maintenance/contract";
 import type { Property } from "@fogarr/module-maintenance/domain/types";
 import { createId } from "@fogarr/core/lib/ids";
+import { removeAllocationsFor } from "@/core/costs";
 import { keysetPage, toPage, type TenantDb } from "@/core/db";
 import { archiveDocumentsFor, removeDocumentsFor, restoreDocumentsFor } from "@/core/documents";
 import { emit, type EmitOptions } from "@/core/events";
@@ -174,7 +175,7 @@ export async function setDefaultProperty(ctx: HouseholdContext, input: In["setDe
   return getProperty(ctx, input, t);
 }
 
-/** Solo sin elementos, tareas, intervenciones, incidencias ni contratos (RF-MAN-02 d); sus estancias y documentos se van con ella. */
+/** Solo sin elementos, tareas, intervenciones, incidencias ni contratos (RF-MAN-02 d); sus estancias y documentos se van con ella y sus gastos imputados se conservan en Gastos. */
 export async function removeProperty(ctx: HouseholdContext, input: In["remove"], t: Translate): Promise<Out["remove"]> {
   requirePermission(ctx, "maintenance.property.delete");
   await ctx.db.transaction(async (tx) => {
@@ -183,6 +184,7 @@ export async function removeProperty(ctx: HouseholdContext, input: In["remove"],
     if (!(await toProperties(tx, [row], t))[0]?.isEmpty) throw propertyNotEmpty();
     if (row.isDefault) throw defaultPropertyRequired();
     await removeDocumentsFor(ctx, propertyRef(row.id), { tx });
+    await removeAllocationsFor(ctx, propertyRef(row.id), { tx });
     await releaseAttachments(ctx, tx, [propertyRef(row.id)]);
     await tx.deleteFrom("maintenance_property").where("id", "=", row.id).execute();
     await announce(ctx, tx, "maintenance.property.deleted", row);

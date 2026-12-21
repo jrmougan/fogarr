@@ -71,6 +71,7 @@ export function ExpenseAllocationRow({ household, registry, expense, canEdit }: 
         {problem(allocate.error)}
         <AllocationTargets
           householdId={household.id}
+          registry={registry}
           current={open?.seen ?? null}
           disabled={allocate.isPending}
           onChoose={(subject) => allocate.mutate({ ...target, subject, expectedSubject: open?.seen ?? null }, { onSuccess: close })}

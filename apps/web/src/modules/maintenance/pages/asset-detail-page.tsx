@@ -107,7 +107,7 @@ function Summary({ household, asset }: { household: HouseholdView; asset: Asset 
         </Card>
       ) : null}
       {can(household, "maintenance.intervention.readCosts") ? (
-        <AllocatedCosts household={household} subject={{ moduleId: "maintenance", entityType: "asset", entityId: asset.id }} canManage={mayDo(household, "maintenance.intervention.create")} />
+        <AllocatedCosts household={household} subject={{ moduleId: "maintenance", entityType: "asset", entityId: asset.id }} />
       ) : null}
     </>
   );

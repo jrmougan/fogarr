@@ -331,13 +331,13 @@ describe.skipIf(!integrationDatabaseAvailable())("exportación de un hogar (HTTP
     };
     const linked = await cost("vehicle", vehicleId, "Seguro del coche");
     await cost("refuel", createId(), "Origen que no se exporta");
-    // Imputados (RF-NUC-174): sale el de una entidad que se ve, aunque su gasto se borrara; el de otra, no.
+    // Imputados (RF-NUC-174): sale el de una entidad que se ve, aunque su gasto no se exporte; el de otra, no.
     const allocated = createId();
     const hiddenAllocated = createId();
     for (const [id, subjectId] of [[allocated, vehicleId], [hiddenAllocated, createId()]] as const) {
       await integrationDb()
         .insertInto("core_cost")
-        .values({ id, householdId: casaA, sourceModule: "expenses", sourceType: "expense", sourceId: createId(), subjectModule: "vehicles", subjectType: "vehicle", subjectId, amountCents: 900, currency: "EUR", date: "2026-01-11", description: "Limpiaparabrisas", status: "DETACHED" })
+        .values({ id, householdId: casaA, sourceModule: "expenses", sourceType: "expense", sourceId: createId(), subjectModule: "vehicles", subjectType: "vehicle", subjectId, amountCents: 900, currency: "EUR", date: "2026-01-11", description: "Limpiaparabrisas", status: "UNLINKED" })
         .execute();
     }
     const link = await request("POST", H(casaA, "/costs/link"), ana, { costIds: [linked] });
@@ -354,7 +354,7 @@ describe.skipIf(!integrationDatabaseAvailable())("exportación de un hogar (HTTP
 
     const exportedCost = core["costs"]?.find((row) => row["id"] === linked);
     expect(exportedCost).toMatchObject({ status: "LINKED", providerModule: "expenses", amountCents: 5_050, subjectId: vehicleId });
-    expect(core["costs"]?.find((row) => row["id"] === allocated)).toMatchObject({ sourceModule: "expenses", status: "DETACHED", subjectId: vehicleId });
+    expect(core["costs"]?.find((row) => row["id"] === allocated)).toMatchObject({ sourceModule: "expenses", subjectId: vehicleId });
     expect(everything.includes(hiddenAllocated)).toBe(false);
     const expense = json("expenses.json")["expenses"]?.find((row) => row["id"] === exportedCost?.["providerRefId"]);
     expect(expense).toMatchObject({ originModule: "vehicles", originType: "vehicle", originId: vehicleId, amountCents: 5_050, paidByMemberId: members["Ana"] });

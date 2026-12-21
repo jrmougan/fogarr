@@ -1,8 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
 import { createHome } from "../support/nav";
 
-// «Imputar a» (RF-NUC-174): un gasto ya creado se asocia a un elemento de Mantenimiento, se ve en
-// su ficha y con el filtro, y se quita sin borrar el gasto. Hogar NUEVO por proyecto. Necesita
+// «Imputar a» (RF-NUC-174): un gasto ya creado se asocia a un elemento o a una vivienda de Mantenimiento,
+// se ve en su ficha y con el filtro, se quita sin borrar el gasto y desaparece al borrarlo. Hogar NUEVO por proyecto. Necesita
 // `pnpm db:seed`.
 
 function watch(page: Page, problems: string[]): void {
@@ -12,7 +12,7 @@ function watch(page: Page, problems: string[]): void {
   page.on("pageerror", (error) => problems.push(error.message));
 }
 
-test("RF-NUC-174 (web): imputar un gasto a un elemento, verlo en su ficha y quitarlo sin borrar el gasto", async ({ page, baseURL }, testInfo) => {
+test("RF-NUC-174 (web): imputar un gasto a un elemento, verlo en su ficha y quitarlo sin borrar el gasto; imputarlo a la vivienda y que desaparezca al borrarlo", async ({ page, baseURL }, testInfo) => {
   const problems: string[] = [];
   watch(page, problems);
   const headers = { origin: baseURL as string };
@@ -83,6 +83,30 @@ test("RF-NUC-174 (web): imputar un gasto a un elemento, verlo en su ficha y quit
     await page.goto(assetPath);
     await expect(page.getByTestId("asset-page").getByRole("heading", { name: "Nevera" })).toBeVisible();
     await expect(page.getByTestId("asset-total")).toHaveCount(0);
+    await expect(page.getByTestId("allocated-costs")).toHaveCount(0);
+  });
+
+  await test.step("se imputa a la vivienda y su ficha lo enseña", async () => {
+    await page.goto(expensePath);
+    await page.getByTestId("expense-allocate").click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog.getByRole("heading", { name: "Mantenimiento · Vivienda" })).toBeVisible();
+    await dialog.locator("section", { hasText: "Mantenimiento · Vivienda" }).last().getByTestId("allocation-target").first().click();
+    await expect(dialog).toBeHidden();
+    await page.getByTestId("expense-allocation").getByRole("link").click();
+    await expect(page.getByTestId("property-page").getByTestId("allocated-total")).toContainText("34,50");
+  });
+
+  await test.step("al borrar el gasto se avisa y desaparece de la ficha", async () => {
+    const propertyPath = new URL(page.url()).pathname;
+    await page.goto(expensePath);
+    await page.getByTestId("expense-delete").click();
+    await expect(page.getByTestId("expense-allocation-delete-note")).toContainText("Está imputado a");
+    await page.getByRole("dialog").getByRole("button", { name: "Eliminar", exact: true }).click();
+    await expect(page).toHaveURL(new RegExp(`${home}/expenses$`));
+    await page.goto(propertyPath);
+    await expect(page.getByTestId("property-page").getByRole("heading", { level: 1 })).toBeVisible();
+    await page.waitForLoadState("networkidle");
     await expect(page.getByTestId("allocated-costs")).toHaveCount(0);
   });
 

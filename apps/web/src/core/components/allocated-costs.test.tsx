@@ -37,18 +37,12 @@ const cost = (id: string, overrides: Partial<Cost> = {}): Cost => ({
   updatedAt: "2026-12-01T10:00:00.000Z",
   ...overrides,
 });
-const DETACHED = cost("c2", { description: "Bomba", amountCents: 3_000, status: "DETACHED", link: null });
 
-function fakeServer(pages: Cost[][], deallocate: () => Response = () => Response.json({ expenseId: "e-c2" })) {
+function fakeServer(pages: Cost[][]) {
   const reads: URLSearchParams[] = [];
-  const writes: unknown[] = [];
   const all = pages.flat();
   const fetch = async (request: Request): Promise<Response> => {
     const url = new URL(request.url);
-    if (url.pathname === `${BASE}/costs/deallocate`) {
-      writes.push(await request.json());
-      return deallocate();
-    }
     if (url.pathname === `${BASE}/costs`) {
       reads.push(url.searchParams);
       const index = Number(url.searchParams.get("cursor") ?? 0);
@@ -62,16 +56,16 @@ function fakeServer(pages: Cost[][], deallocate: () => Response = () => Response
     if (url.pathname === BASE) return Response.json({ ...household, currency: "EUR", locale: "es", modules: [{ id: "expenses", name: "Gastos", enabled: true }] });
     return new Response(null, { status: 404 });
   };
-  return { fetch, reads, writes };
+  return { fetch, reads };
 }
 
-async function show(server: ReturnType<typeof fakeServer>, canManage = true) {
+async function show(server: ReturnType<typeof fakeServer>) {
   const router = createRouter({
     routeTree: createRootRoute({
       component: () => (
         <>
           <p>ficha</p>
-          <AllocatedCosts household={household} subject={SUBJECT} canManage={canManage} />
+          <AllocatedCosts household={household} subject={SUBJECT} />
         </>
       ),
     }),
@@ -92,7 +86,6 @@ describe("gastos imputados a una entidad", () => {
     expect(screen.getByTestId("cost-amount").textContent).toContain("12,00");
     expect(screen.getByTestId("allocated-total").textContent).toContain("24,00");
     expect(screen.getByRole("link", { name: "Ver gasto" }).getAttribute("href")).toBe("/h/h1/expenses/e-c1");
-    expect(screen.queryByTestId("allocated-remove")).toBeNull();
     expect(server.reads[0]?.get("sourceModule")).toBe("expenses");
     await userEvent.click(screen.getByRole("button", { name: "Ver más" }));
     await waitFor(() => expect(screen.getAllByTestId("allocated-cost")).toHaveLength(2));
@@ -103,23 +96,5 @@ describe("gastos imputados a una entidad", () => {
     await show(server);
     await waitFor(() => expect(server.reads).toHaveLength(1));
     expect(screen.queryByText("Gastos imputados")).toBeNull();
-  });
-
-  it("RF-NUC-174: si su gasto se borró lo dice, ofrece «Pasar a Gastos» y se quita con confirmación", async () => {
-    const server = fakeServer([[DETACHED]]);
-    await show(server);
-    await screen.findByText("Su gasto se borró en Gastos");
-    expect(await screen.findByRole("button", { name: "Pasar a Gastos" })).toBeDefined();
-    await userEvent.click(screen.getByRole("button", { name: "Quitar «Bomba»" }));
-    expect(server.writes).toEqual([]);
-    await userEvent.click(screen.getByRole("button", { name: "Quitar", hidden: true }));
-    await waitFor(() => expect(server.writes).toEqual([{ expenseId: "e-c2", expectedSubject: SUBJECT }]));
-    await waitFor(() => expect(screen.queryByText("¿Quitar este coste?")).toBeNull());
-  });
-
-  it("RF-NUC-174: sin poder registrar costes no se ofrece quitarlo", async () => {
-    await show(fakeServer([[DETACHED]]), false);
-    await screen.findByTestId("allocated-cost");
-    expect(screen.queryByTestId("allocated-remove")).toBeNull();
   });
 });

@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { useInvalidateCosts } from "@fogarr/core/client";
+import { useInvalidateCosts, useInvalidateCostTargets } from "@fogarr/core/client";
 import { useExpensesApi } from "./api";
 
 // Hooks sin interfaz de los gastos: los usan igual la página web y la pantalla de la
@@ -109,11 +109,18 @@ export function useCreateExpense() {
   return useMutation(api.expenses.create.mutationOptions({ onSuccess: invalidate }));
 }
 
-/** Edita un gasto (`contract.expenses.expenses.update`). */
+/** Edita un gasto (`contract.expenses.expenses.update`). Si está imputado, cambia lo gastado en su entidad. */
 export function useUpdateExpense() {
   const api = useExpensesApi();
   const invalidate = useInvalidateExpenses();
-  return useMutation(api.expenses.update.mutationOptions({ onSuccess: invalidate }));
+  const invalidateTargets = useInvalidateCostTargets();
+  return useMutation(
+    api.expenses.update.mutationOptions({
+      onSuccess: async () => {
+        await Promise.all([invalidate(), invalidateTargets()]);
+      },
+    }),
+  );
 }
 
 /** ¿La clave de una consulta de oRPC lleva en su entrada este `expenseId`? */
@@ -135,6 +142,7 @@ export function useRemoveExpense() {
   const api = useExpensesApi();
   const queryClient = useQueryClient();
   const invalidateCosts = useInvalidateCosts();
+  const invalidateTargets = useInvalidateCostTargets();
   return useMutation(
     api.expenses.remove.mutationOptions({
       onSuccess: async (_data, { expenseId }) => {
@@ -142,6 +150,7 @@ export function useRemoveExpense() {
           queryClient.invalidateQueries({ queryKey: api.key(), predicate: (query) => isAboutExpense(query.queryKey, expenseId), refetchType: "none" }),
           queryClient.invalidateQueries({ queryKey: api.key(), predicate: (query) => !isAboutExpense(query.queryKey, expenseId) }),
           invalidateCosts(),
+          invalidateTargets(),
         ]);
       },
     }),

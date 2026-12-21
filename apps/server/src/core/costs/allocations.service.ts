@@ -4,17 +4,17 @@ import { COST_ALLOCATION_ERRORS, COST_PROVIDER, COST_PROVIDER_ENTITY, entityRefK
 import { createId } from "@fogarr/core/lib/ids";
 import { sumInt, type TenantDb } from "@/core/db";
 import { resolveEntities } from "@/core/entities";
-import { emit } from "@/core/events";
 import type { Translate } from "@/core/i18n";
 import type { HouseholdContext } from "@/core/kernel";
 import { requirePermission, requireWritable } from "@/core/permissions";
 import { costsConfig, costSubjectLockKey } from "./config";
-import { activeProvider, allResolve, emitCost, entityDefOf, expenseSource, findBySource, lockHousehold, providerInactive, subjectOf, toCost, writing, type CostRange, type CostRow } from "./costs.service";
+import { activeProvider, allResolve, announceAllocation, dropCost, emitCost, entityDefOf, expenseSource, findBySource, lockHousehold, providerInactive, subjectOf, toCost, writing, type CostRange, type CostRow } from "./costs.service";
 
 // «Imputar a» (RF-NUC-174; docs/cambios/2026-12-20-imputar-gasto.md): asociar un gasto YA CREADO a
 // una entidad de un módulo. El coste que nace tiene por ORIGEN el propio gasto y por sujeto la
 // entidad elegida: el módulo no crea ningún registro. El índice único del origen es lo que impide
-// imputar un gasto a dos entidades. Lo demás son las reglas de cualquier coste enlazado.
+// imputar un gasto a dos entidades. Existe mientras exista el gasto: al borrarlo se borra con él
+// (`syncFromProvider`). Lo demás son las reglas de cualquier coste enlazado.
 //
 // BLOQUEOS: clave del origen → gasto → hogar → clave del destino → coste. Borrar una entidad toma
 // la clave del destino DESPUÉS de su propia fila; aquí la entidad solo se lee, así que no hay ciclo.
@@ -43,7 +43,7 @@ async function requireCurrentTarget(ctx: HouseholdContext, current: CostRow): Pr
   try {
     await requireTarget(ctx, subjectOf(current));
   } catch (error) {
-    if (error instanceof NotFoundError && current.status !== "DETACHED") throw new ForbiddenError("No puedes cambiar a qué está imputado este gasto");
+    if (error instanceof NotFoundError) throw new ForbiddenError("No puedes cambiar a qué está imputado este gasto");
     throw error;
   }
 }
@@ -53,18 +53,6 @@ function assertExpected(expected: EntityRef | null | undefined, current: CostRow
   if (expected === undefined) return;
   const matches = expected === null ? !current : current !== undefined && sameRef(expected, subjectOf(current));
   if (!matches) throw allocationError("COST_ALLOCATION_CONFLICT");
-}
-
-async function announce(ctx: HouseholdContext, event: "core.cost.allocated" | "core.cost.deallocated", row: Pick<CostRow, "id" | "sourceId" | "description" | "subjectModule" | "subjectType" | "subjectId">): Promise<void> {
-  const source = expenseSource(row.sourceId);
-  const subject = { moduleId: row.subjectModule, entityType: row.subjectType, entityId: row.subjectId } as EntityRef;
-  const nameKey = costsConfig().descriptors.find((descriptor) => descriptor.id === subject.moduleId)?.nameKey ?? subject.moduleId;
-  await emit(ctx, event, { costId: row.id, source, subject }, { tx: ctx.db, ref: source, summaryParams: { description: row.description, module: { i18n: nameKey } } });
-}
-
-async function drop(ctx: HouseholdContext, row: CostRow, origin: "MODULE" | "PROVIDER"): Promise<void> {
-  await ctx.db.deleteFrom("core_cost").where("id", "=", row.id).execute();
-  await emitCost(ctx, "core.cost.removed", row, origin);
 }
 
 /** `contract.core.costs.targets`: solo lo que el miembro ve y donde puede registrar costes. Lo que no, ni aparece. */
@@ -112,7 +100,7 @@ export async function allocateCost(ctx: HouseholdContext, input: CostAllocateInp
     // Antes que `expectedSubject`: a quien no ve el destino actual no se le confirma cuál es.
     if (current) await requireCurrentTarget(ctx, current);
     assertExpected(expectedSubject, current);
-    if (current) await drop(ctx, current, "PROVIDER");
+    if (current) await dropCost(ctx, current, "PROVIDER");
     const { amountCents, currency, date, description, paidByMemberId } = expense;
     const row = await ctx.db
       .insertInto("core_cost")
@@ -139,32 +127,30 @@ export async function allocateCost(ctx: HouseholdContext, input: CostAllocateInp
       .returningAll()
       .executeTakeFirstOrThrow();
     await emitCost(ctx, "core.cost.recorded", row, "PROVIDER");
-    await announce(ctx, "core.cost.allocated", row);
+    await announceAllocation(ctx, "core.cost.allocated", row);
     return toCost(ctx, row, t);
   });
 }
 
 /**
  * `contract.core.costs.deallocate`: el gasto se queda como estaba y la entidad deja de contarlo.
- * Repetirlo no hace nada. Si el gasto ya se borró, basta con poder registrar costes en la entidad.
+ * Repetirlo no hace nada. Exige lo mismo que cambiarla.
  */
 export async function deallocateCost(ctx: HouseholdContext, input: CostDeallocateInput): Promise<{ expenseId: string }> {
   requireWritable(ctx);
   requirePermission(ctx, "core.household.read");
   const { expenseId, expectedSubject } = input;
   return writing(ctx, expenseSource(expenseId), async (ctx) => {
-    if ((await findBySource(ctx.db, expenseSource(expenseId)))?.status !== "DETACHED") {
-      const active = await activeProvider(ctx.db);
-      if (!active) throw providerInactive();
-      await active.provider.claim(ctx, expenseId);
-    }
+    const active = await activeProvider(ctx.db);
+    if (!active) throw providerInactive();
+    await active.provider.claim(ctx, expenseId);
     await lockHousehold(ctx.db);
     const current = await findBySource(ctx.db, expenseSource(expenseId), { lock: true });
     if (!current) return { expenseId };
     await requireCurrentTarget(ctx, current);
     assertExpected(expectedSubject, current);
-    await drop(ctx, current, "PROVIDER");
-    await announce(ctx, "core.cost.deallocated", current);
+    await dropCost(ctx, current, "PROVIDER");
+    await announceAllocation(ctx, "core.cost.deallocated", current);
     return { expenseId };
   });
 }
@@ -186,7 +172,7 @@ export async function removeAllocationsFor(ctx: HouseholdContext, subject: Entit
     .orderBy("id")
     .forUpdate()
     .execute();
-  for (const row of rows) await drop({ ...ctx, db: tx }, row, "MODULE");
+  for (const row of rows) await dropCost({ ...ctx, db: tx }, row, "MODULE");
 }
 
 /** A qué está imputado cada uno de estos gastos. Sin mirar quién lo lee: de eso se ocupa quien lo pinta. */

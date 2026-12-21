@@ -466,9 +466,11 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   módulo no crea nada y el gasto no lleva procedencia. Exige poder editar el gasto y
   `costAllocationPermission` y `costs.readPermission` en el destino. Un módulo que lo admita declara
   ese permiso, aporta `providers.costTargets` y llama a `removeAllocationsFor` al borrar la entidad:
-  si lo olvida, el gasto sigue diciendo que está imputado a algo que no existe. Hoy, solo los
-  elementos de Mantenimiento. Faltan: Vehículos, Mascotas y la aplicación (los *hooks* existen);
-  repartir un gasto entre varias entidades está fuera. Sus decisiones están por confirmar.
+  si lo olvida, el gasto sigue diciendo que está imputado a algo que no existe. Borrar el gasto borra
+  ese coste (`syncFromProvider`), aunque el módulo esté desactivado; el que registró un módulo queda
+  `DETACHED`. Hoy, las viviendas y los elementos de Mantenimiento, no los contratos. Faltan:
+  Vehículos, Mascotas y la aplicación (los *hooks* existen); repartir un gasto entre varias entidades
+  está fuera. Sus decisiones están confirmadas (2026-12-22) en la propuesta.
 - **Propuestas a listas** (`@/core/list-proposals`, API revisión 34, migración `core/0019`;
   `docs/cambios/2026-12-20-propuestas-a-listas.md`; RF-NUC-170, 171 y RF-LIS-36): un módulo llama a
   `propose` (con `accept` si una persona pulsa «Añadir a la lista»), `proposeFrom` (trabajos) o

@@ -18,8 +18,8 @@ import { createApp } from "./app";
 import { bootstrap, type Bootstrapped } from "./bootstrap";
 
 // «Imputar a» (docs/spec/01-nucleo.md, RF-NUC-174; docs/cambios/2026-12-20-imputar-gasto.md) contra
-// PostgreSQL REAL, por la API y con Gastos de verdad. Dos destinos: los elementos de Mantenimiento
-// y un módulo DE MENTIRA (`withAllocatableTestEntity`: los vehículos admiten gastos).
+// PostgreSQL REAL, por la API y con Gastos de verdad. Destinos: las viviendas y los elementos
+// de Mantenimiento y un módulo DE MENTIRA (`withAllocatableTestEntity`: los vehículos admiten gastos).
 
 const COST_EVENTS = ["recorded", "updated", "removed", "detached", "allocated", "deallocated"].map((verb) => `core.cost.${verb}`);
 const testRegistry = defineRegistry(
@@ -70,6 +70,7 @@ describe.skipIf(!integrationDatabaseAvailable())("imputar un gasto a una entidad
 
   const MODULES = ["expenses", "maintenance", "vehicles"];
   const assetRef = (entityId: string): EntityRef => ({ moduleId: "maintenance", entityType: "asset", entityId });
+  const propertyRef = (entityId: string): EntityRef => ({ moduleId: "maintenance", entityType: "property", entityId });
   const vehicleRef = (entityId: string): EntityRef => ({ moduleId: "vehicles", entityType: "vehicle", entityId });
 
   async function newAsset(who: McpPerson, name: string): Promise<EntityRef> {
@@ -78,6 +79,8 @@ describe.skipIf(!integrationDatabaseAvailable())("imputar un gasto a una entidad
     if (!known) await integrationDb().insertInto("maintenance_property").values({ id: propertyId, householdId: who.householdId, name: "Casa", kind: "MAIN_RESIDENCE", isDefault: true }).execute();
     return assetRef((await ok<Asset>(who, "POST", "/maintenance/assets", { propertyId, name, categoryKey: "boiler" })).id);
   }
+  const newProperty = async (who: McpPerson, name: string, city?: string) => propertyRef((await ok<{ id: string }>(who, "POST", "/maintenance/properties", { name, kind: "SECOND_RESIDENCE", ...(city ? { city } : {}) })).id);
+  const homeOf = async (who: McpPerson) => propertyRef((await integrationDb().selectFrom("maintenance_property").select("id").where("householdId", "=", who.householdId).where("isDefault", "=", true).executeTakeFirstOrThrow()).id);
   async function newVehicle(who: McpPerson, name = "León"): Promise<EntityRef> {
     const id = createId();
     await integrationDb().insertInto("vehicles_vehicle").values({ id, householdId: who.householdId, type: "CAR", name, createdByMemberId: who.memberId }).execute();
@@ -182,11 +185,11 @@ describe.skipIf(!integrationDatabaseAvailable())("imputar un gasto a una entidad
   it("RF-NUC-174 CA5: hace falta poder registrar costes en el destino; ajeno, inexistente o que no admite gastos, el mismo 404, y no se ofrece", async () => {
     const { ana, boiler, expense } = await scene();
     const other = await scene();
-    const wrong: EntityRef[] = [other.boiler, other.car, assetRef("inventado"), { ...boiler, entityType: "intervention" }, { ...boiler, entityType: "nada" }, { moduleId: "core", entityType: "member", entityId: ana.memberId }];
+    const wrong: EntityRef[] = [other.boiler, other.car, assetRef("inventado"), { ...boiler, entityType: "intervention" }, { ...boiler, entityType: "contract" }, await homeOf(other.ana), { ...boiler, entityType: "nada" }, { moduleId: "core", entityType: "member", entityId: ana.memberId }];
     const replies = await Promise.all(wrong.map((subject) => allocate(ana, expense.id, subject)));
     expect(new Set(replies.map((reply) => JSON.stringify([reply.status, reply.json.code, (reply.json as { message?: string }).message])))).toHaveLength(1);
     expect(replies[0]?.status).toBe(404);
-    expect((await targets(ana)).items.map((item) => item.title).sort()).toEqual(["Caldera", "Horno", "León"]);
+    expect((await targets(ana)).items.map((item) => item.title).sort()).toEqual(["Caldera", "Casa", "Horno", "León"]);
 
     // LIMITED ve la caldera y puede crear sus gastos, pero no registrar costes en ella.
     const eva = await mcp.join(ana.householdId, "LIMITED", "Eva");
@@ -223,7 +226,7 @@ describe.skipIf(!integrationDatabaseAvailable())("imputar un gasto a una entidad
     const { ana, boiler, oven } = await scene();
     expect((await targets(ana, "CALD")).items).toMatchObject([{ ref: boiler, title: "Caldera" }]);
     await ok(ana, "POST", `/maintenance/assets/${oven.entityId}/retire`, { retiredOn: "2026-12-10" });
-    expect((await targets(ana)).items.map((item) => item.title).sort()).toEqual(["Caldera", "León"]);
+    expect((await targets(ana)).items.map((item) => item.title).sort()).toEqual(["Caldera", "Casa", "León"]);
   });
 
   it("RF-NUC-174 CA6: un gasto que ya viene de un registro de un módulo no se imputa: 409 EXPENSE_HAS_ORIGIN", async () => {
@@ -260,22 +263,103 @@ describe.skipIf(!integrationDatabaseAvailable())("imputar un gasto a una entidad
     expect((await getExpense(ana, expense.id)).amountCents).toBe(7_000);
   });
 
-  it("RF-NUC-174 CA8: borrar el gasto deja el coste sin gasto, con su último importe; se quita de la entidad o vuelve a Gastos como un gasto normal", async () => {
+  it("RF-NUC-174 CA8, RF-GAS-05: borrar el gasto quita su coste de la entidad en la misma operación y lo anota; no toca los demás", async () => {
     const { ana, boiler, expense } = await scene();
-    const other = await newExpense(ana, { description: "Purgador" });
+    const other = await newExpense(ana, { description: "Purgador", amountCents: 500 });
     for (const id of [expense.id, other.id]) await allocate(ana, id, boiler);
-    for (const id of [expense.id, other.id]) await ok(ana, "DELETE", `/expenses/expenses/${id}`);
-    const costs = (await costsOf(ana, boiler, "&sourceModule=expenses")).json;
-    expect(costs).toMatchObject({ items: [{ status: "DETACHED", link: null }, { status: "DETACHED", link: null }], summary: { count: 2, totalCents: 16_000 } });
+    await ok(ana, "DELETE", `/expenses/expenses/${expense.id}`);
+    expect((await costsOf(ana, boiler)).json).toMatchObject({ items: [{ description: "Purgador" }], summary: { count: 1, totalCents: 500 } });
+    expect(await rowsOf(ana)).toHaveLength(1);
+    expect((await ok<Asset>(ana, "GET", `/maintenance/assets/${boiler.entityId}`)).costs).toMatchObject({ totalCents: 500 });
+    expect(await eventsOf(ana)).toEqual(["allocated", "allocated", "deallocated", "recorded", "recorded", "removed"]);
+    const { items } = await ok<Page<{ event: string; summary: string }>>(ana, "GET", `/activity?refModule=expenses&refType=expense&refId=${expense.id}`);
+    expect(items.map((item) => item.summary)).toContain("El gasto «Bomba de la caldera» dejó de estar imputado a Mantenimiento");
+  });
 
-    expect((await deallocate(ana, expense.id, boiler)).status).toBe(200);
-    expect((await costsOf(ana, boiler)).json.items).toMatchObject([{ description: "Purgador" }]);
+  it("RF-NUC-174 CA8 (módulo desactivado, sin permiso en el destino): borrar el gasto quita el coste igualmente", async () => {
+    const { ana, boiler, car, expense } = await scene();
+    await allocate(ana, expense.id, boiler);
+    await mcp.setModule(ana.householdId, "maintenance", false);
+    await ok(ana, "DELETE", `/expenses/expenses/${expense.id}`);
+    expect(await rowsOf(ana)).toEqual([]);
+    await mcp.setModule(ana.householdId, "maintenance", true);
+    // LIMITED no ve los costes del destino, pero puede borrar su propio gasto.
+    const eva = await mcp.join(ana.householdId, "LIMITED", "Eva");
+    const own = await newExpense(eva);
+    expect((await allocate(ana, own.id, car)).status).toBe(200);
+    await ok(eva, "DELETE", `/expenses/expenses/${own.id}`);
+    expect(await rowsOf(ana)).toEqual([]);
+  });
 
-    const linked = await ok<{ linked: string[] }>(ana, "POST", "/costs/link", { costIds: [costs.items.find((cost) => cost.description === "Purgador")?.id] });
-    expect(linked.linked).toHaveLength(1);
-    const [row] = await rowsOf(ana);
-    expect(row).toMatchObject({ status: "LINKED", sourceId: row?.providerRefId });
-    expect(await getExpense(ana, String(row?.providerRefId))).toMatchObject({ amountCents: 8_000, origin: null, allocation: boiler });
+  it("RF-NUC-174 CA8, RF-NUC-128: el coste que registró un módulo no desaparece con su gasto: queda DETACHED, con su importe", async () => {
+    const { ana, car } = await scene();
+    const cost = await recordCost(await contextOf(ana), { source: registerCostSource(ana.householdId, createId()), subject: car, amountCents: 6_000, date: "2026-12-10", description: "Repostaje" }, t);
+    await ok(ana, "DELETE", `/expenses/expenses/${String(cost.link?.href.split("/").pop())}`);
+    expect(await rowsOf(ana)).toMatchObject([{ id: cost.id, status: "DETACHED", amountCents: 6_000, providerRefId: null }]);
+  });
+
+  it("RF-NUC-174 CA8 (a la vez): borrar el gasto mientras se imputa no deja un coste sin gasto", async () => {
+    const { ana, boiler, expense } = await scene();
+    const held = await holdHouseholdKey(ana.householdId, costLockKey({ moduleId: "expenses", entityType: "expense", entityId: expense.id }));
+    const both = Promise.all([allocate(ana, expense.id, boiler), api(ana, "DELETE", `/expenses/expenses/${expense.id}`)]);
+    await waitForLockWaiters(2);
+    await held.release();
+    const [allocated, removed] = await both;
+    expect(removed.status).toBeLessThan(300);
+    expect([200, 404]).toContain(allocated.status);
+    expect(await rowsOf(ana)).toEqual([]);
+  });
+
+  it("RF-NUC-174 CA8 y CA9 (a la vez): borrar el gasto mientras se borra el elemento quita el coste una sola vez", async () => {
+    const { ana, boiler, expense } = await scene();
+    await allocate(ana, expense.id, boiler);
+    const ctx = await contextOf(ana);
+    let removing: Promise<Reply<unknown>> | undefined;
+    await ctx.db.transaction(async (tx) => {
+      await removeAllocationsFor(ctx, boiler, { tx });
+      removing = api(ana, "DELETE", `/expenses/expenses/${expense.id}`);
+      await waitForLockWaiters(1);
+    });
+    expect((await removing)?.status).toBeLessThan(300);
+    expect(await rowsOf(ana)).toEqual([]);
+    expect((await eventsOf(ana)).filter((event) => event === "removed")).toHaveLength(1);
+  });
+
+  it("RF-NUC-174 (viviendas): se imputa a una vivienda; las archivadas no se ofrecen y borrarla conserva el gasto", async () => {
+    const { ana, expense } = await scene();
+    const village = await newProperty(ana, "Aldea", "Ourense");
+    for (const q of ["ALDEA", "ourense"]) expect((await targets(ana, q)).items, q).toMatchObject([{ ref: village, title: "Aldea" }]);
+    expect((await allocate(ana, expense.id, village)).status).toBe(200);
+    expect((await getExpense(ana, expense.id)).allocation).toMatchObject({ ...village, title: "Aldea", href: expect.stringMatching(`/maintenance/properties/${village.entityId}$`) });
+    expect((await costsOf(ana, village, "&sourceModule=expenses")).json.summary).toMatchObject({ count: 1, totalCents: 8_000 });
+
+    await ok(ana, "POST", `/maintenance/properties/${village.entityId}/archive`, {});
+    expect((await targets(ana, "aldea")).items).toEqual([]);
+    await ok(ana, "POST", `/maintenance/properties/${village.entityId}/unarchive`, {});
+    await ok(ana, "DELETE", `/maintenance/properties/${village.entityId}`);
+    expect(await rowsOf(ana)).toEqual([]);
+    expect(await getExpense(ana, expense.id)).toEqual(expense);
+  });
+
+  it("RF-NUC-174, RF-MAN-42 (viviendas): el informe suma lo de la vivienda y lo de sus elementos, cada gasto una vez", async () => {
+    const { ana, boiler, expense } = await scene();
+    const [home, village] = [await homeOf(ana), await newProperty(ana, "Aldea")];
+    await allocate(ana, expense.id, boiler);
+    await allocate(ana, (await newExpense(ana, { description: "Derrama", amountCents: 500 })).id, home);
+    await allocate(ana, (await newExpense(ana, { description: "Tejado", amountCents: 70 })).id, village);
+    const report = async (query: string) => (await ok<{ rows: Array<{ key: string; label: string; allocatedCents: number; totalCents: number }>; totalCents: number }>(ana, "GET", `/maintenance/reports/costs?${query}`));
+    const rows = async (query: string) => (await report(query)).rows.map((row) => [row.key, row.label, row.allocatedCents]);
+    expect(await rows("groupBy=property")).toEqual([[home.entityId, "Casa", 8_500], [village.entityId, "Aldea", 70]]);
+    expect(await rows("groupBy=asset")).toEqual([[boiler.entityId, "Caldera", 8_000], ["none", "Sin elemento", 570]]);
+    expect(await rows("groupBy=category")).toEqual([["boiler", "Caldera", 8_000], ["none", "Sin elemento", 570]]);
+    expect(await rows("groupBy=year")).toEqual([["2026", "2026", 8_570]]);
+    for (const groupBy of ["asset", "category", "year", "property"]) {
+      expect((await report(`groupBy=${groupBy}`)).totalCents, groupBy).toBe(8_570);
+      expect((await report(`groupBy=${groupBy}&propertyId=${home.entityId}`)).totalCents, groupBy).toBe(8_500);
+      expect((await report(`groupBy=${groupBy}&to=2026-01-01`)).totalCents, groupBy).toBe(0);
+    }
+    // Ni la vivienda dice lo de sus elementos ni al revés.
+    expect((await costsOf(ana, home)).json.summary).toMatchObject({ totalCents: 500 });
   });
 
   it("RF-NUC-174 CA9, RF-MAN-12: borrar el elemento conserva el gasto, ya sin imputar; los gastos imputados no impiden borrarlo", async () => {
@@ -311,22 +395,6 @@ describe.skipIf(!integrationDatabaseAvailable())("imputar un gasto a una entidad
     expect(await rowsOf(ana)).toEqual([]);
   });
 
-  it("RF-NUC-174 CA9 (a la vez): «Pasar a Gastos» mientras se borra el elemento no crea un gasto de más", async () => {
-    const { ana, boiler, expense } = await scene();
-    const cost = (await allocate(ana, expense.id, boiler)).json;
-    await ok(ana, "DELETE", `/expenses/expenses/${expense.id}`);
-    const ctx = await contextOf(ana);
-    let linking: Promise<Reply<unknown>> | undefined;
-    await ctx.db.transaction(async (tx) => {
-      await removeAllocationsFor(ctx, boiler, { tx });
-      linking = api(ana, "POST", "/costs/link", { costIds: [cost.id] });
-      await waitForLockWaiters(1);
-    });
-    await linking;
-    expect(await rowsOf(ana)).toEqual([]);
-    expect((await ok<ExpenseListOutput>(ana, "GET", "/expenses/expenses")).items).toEqual([]);
-  });
-
   it("RF-NUC-174 CA9 (a la vez): cambiar la imputación mientras se borra el elemento anterior no da un 403 falso", async () => {
     const { ana, boiler, car, expense } = await scene();
     await allocate(ana, expense.id, boiler);
@@ -350,15 +418,6 @@ describe.skipIf(!integrationDatabaseAvailable())("imputar un gasto a una entidad
     await held.release();
     expect((await both).map((reply) => reply.status)).toEqual([200, 200]);
     expect(await rowsOf(ana)).toMatchObject([{ amountCents: 1_234, status: "LINKED" }]);
-  });
-
-  it("RF-NUC-174 CA8 (saldando cuentas): el coste de un gasto ya borrado sí se quita", async () => {
-    const { ana, boiler, expense } = await scene();
-    await allocate(ana, expense.id, boiler);
-    await ok(ana, "DELETE", `/expenses/expenses/${expense.id}`);
-    await mcp.setStatus(ana.householdId, "SETTLING");
-    expect((await deallocate(ana, expense.id, boiler)).status).toBe(200);
-    expect(await rowsOf(ana)).toEqual([]);
   });
 
   it("RF-NUC-174 CA10: el ticket del gasto no pasa al elemento, y el coste solo enseña concepto, importe, fecha y pagador", async () => {

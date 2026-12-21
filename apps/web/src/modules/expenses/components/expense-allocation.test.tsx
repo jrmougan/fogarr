@@ -14,6 +14,7 @@ const BASE = "/api/v1/households/h1";
 const BOILER = { moduleId: "maintenance", entityType: "asset", entityId: "a1" };
 const FRIDGE = { ...BOILER, entityId: "a2" };
 const ALLOCATED: ExpenseAllocation = { ...BOILER, title: "Caldera", subtitle: "Cocina", href: "/h/h1/maintenance/assets/a1" } as ExpenseAllocation;
+const HOME = { moduleId: "maintenance", entityType: "property", entityId: "p1" };
 const PERMISSIONS = ["expenses.expense.update", "expenses.expense.delete", "expenses.expense.updateOwn", "expenses.expense.deleteOwn", ...webRegistry.descriptors.flatMap((descriptor) => (descriptor.id === "maintenance" ? descriptor.permissions.map((permission) => permission.key) : []))];
 
 interface Options {
@@ -58,6 +59,7 @@ async function show(options: Options = {}) {
     if (path === "/costs/targets") {
       const items = [
         { ref: BOILER, title: "Caldera", subtitle: "Cocina", icon: "Package", href: "/h/h1/maintenance/assets/a1" },
+        { ref: HOME, title: "Casa", icon: "House", href: "/h/h1/maintenance/properties/p1" },
         { ref: FRIDGE, title: "Nevera", icon: "Package", href: "/h/h1/maintenance/assets/a2" },
       ];
       return options.targets?.(url.searchParams.get("q") ?? "") ?? Response.json({ items, nextCursor: null });
@@ -88,7 +90,7 @@ const target = async (name: string) => (await screen.findByText(name)).closest("
 const settle = () => new Promise((resolve) => setTimeout(resolve, 50));
 
 describe("imputar un gasto desde su detalle", () => {
-  it("RF-NUC-174: «Imputar a…» enseña los destinos con su módulo, envía lo que se veía (nada) y se cierra", async () => {
+  it("RF-NUC-174: «Imputar a…» enseña los destinos por módulo y tipo, envía lo que se veía (nada) y se cierra", async () => {
     const { writes, state } = await show({
       write: () => {
         state.allocation = ALLOCATED;
@@ -99,7 +101,8 @@ describe("imputar un gasto desde su detalle", () => {
     expect(screen.getByText(/pero no el ticket/)).toBeDefined();
     const boiler = await target("Caldera");
     expect(boiler.textContent).toBe("CalderaCocina");
-    expect(within(screen.getByTestId("allocation-targets")).getByText("Mantenimiento")).toBeDefined();
+    const headings = within(screen.getByTestId("allocation-targets")).getAllByRole("heading", { hidden: true });
+    expect(headings.map((heading) => [heading.textContent, heading.closest("section")?.querySelectorAll("button").length])).toEqual([["Mantenimiento · Vivienda", 1], ["Mantenimiento · Elemento", 2]]);
     fireEvent.click(boiler);
     await waitFor(() => expect(screen.queryByTestId("allocation-targets")).toBeNull());
     expect(writes).toEqual([["/costs/allocate", { expenseId: "e1", subject: BOILER, expectedSubject: null }]]);
@@ -177,11 +180,11 @@ describe("imputar un gasto desde su detalle", () => {
     expect(screen.queryByTestId("expense-allocation")).toBeNull();
   });
 
-  it("RF-NUC-174: avisa de que el coste imputado cambia con el gasto y se conserva si se borra", async () => {
+  it("RF-NUC-174: avisa de que el coste imputado cambia con el gasto y, antes de borrarlo, de dónde desaparece", async () => {
     await show({ allocation: ALLOCATED });
     expect(screen.getByTestId("expense-allocation-note")).toBeDefined();
     await userEvent.click(screen.getByTestId("expense-delete"));
-    expect(screen.getByTestId("expense-allocation-delete-note")).toBeDefined();
+    expect(screen.getByTestId("expense-allocation-delete-note").textContent).toBe("Está imputado a «Caldera»: al borrarlo, su importe deja de contar allí");
   });
 
   it("RF-NUC-174: si no se puede ver la entidad, solo el módulo, sin enlace ni botones", async () => {
@@ -191,6 +194,9 @@ describe("imputar un gasto desde su detalle", () => {
     expect(screen.queryByTestId("expense-allocation-change")).toBeNull();
     expect(screen.queryByTestId("expense-allocation-remove")).toBeNull();
     expect(screen.queryByTestId("expense-allocate")).toBeNull();
+    // Al borrarlo también se avisa, sin decir de qué entidad.
+    await userEvent.click(screen.getByTestId("expense-delete"));
+    expect(screen.getByTestId("expense-allocation-delete-note").textContent).toContain("«Mantenimiento»");
   });
 
   it.each<[string, Options]>([

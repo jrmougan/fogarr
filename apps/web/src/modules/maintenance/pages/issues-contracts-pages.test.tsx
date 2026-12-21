@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { addToPlainDate } from "@fogarr/core/lib/dates";
 import { webRegistry } from "@/modules/registry";
 import { renderWithApp } from "@/testing/render";
-import { asset, bill, conflict, contract, daysFromToday, fakeServer, household, intervention, issue, overview, page, task, TODAY, without } from "../testing/fixtures";
+import { asset, bill, conflict, contract, daysFromToday, fakeServer, household, intervention, issue, overview, page, property, task, TODAY, without } from "../testing/fixtures";
 import { OpenIssuesWidget } from "../widgets/open-issues-widget";
 import { AssetDetailPage } from "./asset-detail-page";
 import { BillRedirectPage } from "./bill-redirect-page";
@@ -18,6 +18,7 @@ import { IssueDetailPage } from "./issue-detail-page";
 import { IssueEditPage, IssueNewPage } from "./issue-form-pages";
 import { IssueListPage } from "./issue-list-page";
 import { MaintenanceHomePage } from "./maintenance-home-page";
+import { PropertyDetailPage } from "./property-pages";
 import { TaskNewPage } from "./task-form-page";
 
 // Incidencias, contratos, recibos e informe, con los componentes, los hooks y los textos de verdad.
@@ -418,6 +419,25 @@ describe("informe, historiales, inicio y widget", () => {
     expect(await screen.findByTestId("issue-item")).toBeTruthy();
     expect(screen.getByTestId("intervention-item")).toBeTruthy();
     expect(screen.getByTestId("asset-issue-new").getAttribute("href")).toBe("/h/h1/maintenance/issues/new?assetId=a1");
+  });
+
+  it("RF-NUC-174: la ficha de una vivienda enseña sus gastos imputados, solo a quien puede ver los costes", async () => {
+    const costs = vi.fn(() =>
+      page(
+        [{ id: "c1", source: { moduleId: "expenses", entityType: "expense", entityId: "e1" }, subject: { moduleId: "maintenance", entityType: "property", entityId: "p1" }, amountCents: 1_200, currency: "EUR", date: "2026-05-12", description: "Derrama", categoryHint: null, paidByMemberId: "m2", status: "LINKED", link: null, createdAt: "", updatedAt: "" }],
+        { summary: { count: 1, totalCents: 1_200, linkableCount: 0 } },
+      ),
+    );
+    const server = fakeServer({ "GET /maintenance/properties/p1": () => Response.json(property()), "GET /costs": costs });
+    const view = (home = household()) => <PropertyDetailPage household={home} registry={webRegistry} propertyId="p1" onRemoved={nothing} />;
+    const first = await renderWithApp(view(), { fetch: server.fetch });
+    expect((await screen.findByTestId("allocated-cost")).textContent).toContain("Derrama");
+    expect(server.reads.some((read) => read.includes("/costs?") && read.includes("subjectType=property") && read.includes("sourceModule=expenses"))).toBe(true);
+    first.unmount();
+    costs.mockClear();
+    await renderWithApp(view(without("maintenance.intervention.readCosts")), { fetch: server.fetch });
+    await screen.findByRole("heading", { name: /Casa/ });
+    expect(costs).not.toHaveBeenCalled();
   });
 
   it("RF-NUC-174: el Resumen de un elemento enseña sus gastos imputados, solo a quien puede ver los costes", async () => {

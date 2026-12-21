@@ -12,9 +12,9 @@ el servicio de costes del núcleo, común a Mantenimiento, Vehículos y Mascotas
 ## RF afectados
 
 - `RF-NUC-174`: nuevo; todas las reglas. `RF-NUC-145`: tres herramientas MCP.
-- `RF-NUC-127` y `RF-NUC-128`: valen igual para un coste imputado; se precisa en `RF-NUC-174`.
+- `RF-NUC-128`: vale igual para un coste imputado, salvo que este se borra con su gasto.
 - `RF-GAS-06`, `RF-GAS-07` y §8.1: «Imputado a», filtro por origen y `claim` del puerto.
-- `RF-MAN-06`, `RF-MAN-12` y `RF-MAN-42`: gastado en el elemento, borrado e informe.
+- `RF-MAN-02`, `RF-MAN-06`, `RF-MAN-12` y `RF-MAN-42`: fichas, borrado e informe.
 - `RF-MAS-116` y `VE-2`: resueltas; Mascotas la hereda al construirse.
 
 ## Alcance
@@ -28,29 +28,28 @@ el servicio de costes del núcleo, común a Mantenimiento, Vehículos y Mascotas
   borrar una entidad que lo declare, el módulo llama a `removeAllocationsFor`.
 - **Concurrencia**: clave del gasto → gasto → hogar → clave del destino → coste. `expectedSubject`
   evita pisar el cambio de otra persona; repetir no hace nada.
-- **Servidor**: Mantenimiento (elementos), actividad, exportación y MCP.
-- **Web**: «Imputar a…», «Cambiar» y «Quitar» en el gasto; «Gastos imputados» en el elemento y en
-  el informe.
+- **Servidor**: Mantenimiento (viviendas y elementos), actividad, exportación y MCP.
+- **Web**: «Imputar a…», «Cambiar» y «Quitar» en el gasto; aviso al borrarlo; «Gastos imputados» en la
+  vivienda, en el elemento y en el informe.
 
-## Decisiones conservadoras, por confirmar
+## Decisiones confirmadas (2026-12-22)
 
-Visibles en pantalla:
+El usuario revisó el PR y cambió la 1 (antes, solo elementos) y la 4 (antes, el coste se quedaba en el
+elemento «sin gasto»).
 
-1. En Mantenimiento solo se imputa a **elementos** del inventario, no a viviendas ni a contratos; ni
-   los retirados ni los de una vivienda archivada se ofrecen.
+1. En Mantenimiento se imputa a una **vivienda** o a un **elemento** del inventario, no a contratos.
+   Ni las viviendas archivadas, ni sus elementos, ni los elementos retirados se ofrecen.
 2. Hacen falta poder editar el gasto y registrar trabajos y ver costes en el destino; lo mismo para
-   quitarlo. Con el hogar saldando cuentas o archivado no se imputa ni se quita (saldando sí se quita el coste de un gasto ya borrado).
-3. Quien ve los costes del elemento ve concepto, importe, fecha y pagador del gasto, aunque no
-   tenga Gastos. El ticket, no.
-4. Al borrar el gasto, el coste se queda en el elemento «sin gasto», con su último importe, como
-   cualquier otro coste; ahí se quita o se pasa a Gastos.
-5. Los gastos imputados suman en lo gastado en el elemento y en el informe, y no impiden borrarlo.
+   quitarlo. Con el hogar saldando cuentas o archivado no se imputa ni se quita.
+3. Quien ve los costes del destino ve concepto, importe, fecha y pagador del gasto, aunque no tenga
+   Gastos. El ticket, no.
+4. Al borrar el gasto, su coste **desaparece** del destino, aunque el módulo esté desactivado, y la
+   web avisa antes. Un coste registrado desde el módulo sigue quedando sin gasto (`DETACHED`).
+5. Los gastos imputados suman en el informe y en lo gastado en el elemento, y no impiden borrar la
+   vivienda ni el elemento.
 6. Un gasto que ya viene de un registro de un módulo no se imputa a otra cosa.
 7. El filtro «Origen» de Gastos pasa a llamarse «Vinculado a»: incluye los que vienen de un módulo y
    los que se le han imputado.
-
-Internas:
-
 8. La actividad cuelga del gasto y nombra el módulo, no la entidad, que puede no verla quien la lee.
 
 ## Fuera de alcance
@@ -60,7 +59,7 @@ Internas:
 - Crear un registro del módulo desde el gasto (un repostaje, RF-VEH-45; un elemento, RF-MAN-60).
 - Relanzar el importador de killbill sobre un gasto importado y ya imputado: reescribe el gasto sin
   avisar al núcleo, así que el coste conserva los valores anteriores hasta la próxima edición.
-- La aplicación: fila «Imputado a», selector y «Gastos imputados». Los *hooks* existen
+- La aplicación: fila «Imputado a», selector, aviso al borrar y «Gastos imputados». Los *hooks* existen
   (`useCostTargets`, `useAllocateExpense`, `useDeallocateExpense`, `useCosts`).
 - Vehículos y Mascotas: cada uno declara el permiso y el buscador, y suelta los gastos al borrar.
 

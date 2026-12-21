@@ -13,7 +13,7 @@ import { Button, Card, ConfirmDialog } from "@/ui";
 import { ColorDot } from "../components/color-dot";
 import { EntityActivity } from "../components/entity-activity";
 import { ExpenseAllocationRow } from "../components/expense-allocation";
-import { OriginValue } from "../components/origin-value";
+import { OriginValue, useOriginTitle } from "../components/origin-value";
 import { SettledBalanceNotice } from "../components/settled-balance-notice";
 import { SettlingNotice } from "../components/settling-notice";
 import { useMoney } from "../components/use-money";
@@ -33,6 +33,7 @@ export function ExpenseDetailPage({ household, registry, expenseId, onRemoved }:
   const members = useMembers(household.id, { includeInactive: true });
   const categories = useCategories(household.id);
   const remove = useRemoveExpense();
+  const allocatedTo = useOriginTitle(household.id, expense.data?.allocation);
   const [confirming, setConfirming] = useState(false);
   const params = { householdId: household.id };
 
@@ -281,7 +282,7 @@ export function ExpenseDetailPage({ household, registry, expenseId, onRemoved }:
       >
         <p>{t("expenses.detail.deleteBody", { description: data.description })}</p>
         {data.origin ? <p data-testid="expense-origin-delete-note">{t("expenses.detail.originDeleteNote")}</p> : null}
-        {data.allocation ? <p data-testid="expense-allocation-delete-note">{t("expenses.allocation.deleteNote")}</p> : null}
+        {data.allocation ? <p data-testid="expense-allocation-delete-note">{t("expenses.allocation.deleteNote", { title: allocatedTo })}</p> : null}
         {data.affectsSettledBalance ? <SettledBalanceNotice action="delete" /> : null}
         {remove.isError ? (
           <p role="alert" className="text-danger">

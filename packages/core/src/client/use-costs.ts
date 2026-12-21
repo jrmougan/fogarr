@@ -79,17 +79,29 @@ export function useLinkCosts() {
   );
 }
 
-/** Lo que cambia al imputar un gasto o dejar de imputarlo: costes, gastos y lo leído de los módulos de destino. */
-function useInvalidateAllocations(): () => Promise<void> {
+/**
+ * Caduca lo leído de los módulos cuyas entidades admiten gastos imputados, que cuentan su importe
+ * (RF-NUC-174). La llama también Gastos: editar o borrar un gasto imputado cambia esos totales.
+ */
+export function useInvalidateCostTargets(): () => Promise<void> {
   const { utils } = useApiContext();
+  const queryClient = useQueryClient();
+  return async () => {
+    // El destino anterior puede ser de otro módulo: se caducan todos los demás.
+    const modules = MODULE_IDS.flatMap((id) => (id === COST_PROVIDER.moduleId ? [] : ((utils[id] as { key(): QueryKey } | undefined) ?? [])));
+    await Promise.all(modules.map((slice) => queryClient.invalidateQueries({ queryKey: slice.key() })));
+  };
+}
+
+/** Lo que cambia al imputar un gasto o dejar de imputarlo: costes, gastos, actividad y lo leído de los módulos de destino. */
+function useInvalidateAllocations(): () => Promise<void> {
   const queryClient = useQueryClient();
   const api = useCoreApi();
   const invalidateCosts = useInvalidateCosts();
   const invalidateProvider = useInvalidateCostProvider();
+  const invalidateTargets = useInvalidateCostTargets();
   return async () => {
-    // El destino anterior puede ser de otro módulo: se caducan todos los demás.
-    const modules = MODULE_IDS.flatMap((id) => (id === COST_PROVIDER.moduleId ? [] : ((utils[id] as { key(): QueryKey } | undefined) ?? [])));
-    await Promise.all([invalidateCosts(), invalidateProvider(), queryClient.invalidateQueries({ queryKey: api.activity.key() }), ...modules.map((slice) => queryClient.invalidateQueries({ queryKey: slice.key() }))]);
+    await Promise.all([invalidateCosts(), invalidateProvider(), invalidateTargets(), queryClient.invalidateQueries({ queryKey: api.activity.key() })]);
   };
 }
 

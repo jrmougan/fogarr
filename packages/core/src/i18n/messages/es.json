@@ -693,11 +693,7 @@
       "linked": "Añadido a Gastos",
       "allocated": {
         "title": "Gastos imputados",
-        "more": "Ver más",
-        "remove": "Quitar",
-        "removeOf": "Quitar «{description}»",
-        "removeTitle": "¿Quitar este coste?",
-        "removeBody": "El gasto de «{description}» ya se borró. Al quitar el coste, su importe deja de contar aquí"
+        "more": "Ver más"
       },
       "notLinked": "No se ha podido añadir a Gastos",
       "reason": {

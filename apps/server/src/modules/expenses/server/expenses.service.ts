@@ -726,7 +726,8 @@ export async function setExpenseReceipt(ctx: HouseholdContext, input: ReceiptSet
  * Borrar una ocurrencia de una serie no toca la serie (CA3): su fecha ya está reclamada y no
  * se vuelve a crear. Un gasto importado de un CSV deja su huella en una lápida `DELETED`
  * (CA6): reimportar el mismo extracto no lo vuelve a crear salvo que se pida de forma explícita.
- * El coste de otro módulo del que procediera, o el de haberlo imputado, queda `DETACHED` en la misma transacción (CA4).
+ * En la misma transacción, el coste de otro módulo del que procediera queda `DETACHED` (CA4) y el
+ * de haberlo imputado se borra (RF-NUC-174).
  */
 export async function removeExpense(ctx: HouseholdContext, input: { expenseId: string }): Promise<{ id: string }> {
   requirePermission(ctx, "expenses.expense.deleteOwn");

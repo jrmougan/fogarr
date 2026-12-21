@@ -71,7 +71,7 @@ Ninguna abierta: MA-1 y MA-6 se resolvieron el 2026-12-21 (grupo 12).
 ## 8. Mascotas (`04-mascotas.md` §11) · fase 6d
 
 - **MS-1** · **B** (n.º 11) ¿Qué animales hay hoy en tu hogar? Prioriza plantillas, iconos y tipos de rutina. *Sin valor por defecto.*
-- **VE-2** (mascotas) · **C** (n.º 2) ¿Se podrá imputar a una mascota un gasto ya creado en Gastos, como el ticket fotografiado de la tienda de animales? Para Vehículos ya está respondida: no. *Resuelta (2026-12-21): sí; «Imputar a», desde el detalle del gasto, una mascota, un vehículo o un elemento de la vivienda, con un mecanismo común (RF-NUC-174).*
+- **VE-2** (mascotas) · **C** (n.º 2) ¿Se podrá imputar a una mascota un gasto ya creado en Gastos, como el ticket fotografiado de la tienda de animales? Para Vehículos ya está respondida: no. *Resuelta (2026-12-21): sí; «Imputar a», desde el detalle del gasto, una mascota, un vehículo, una vivienda o un elemento suyo, con un mecanismo común (RF-NUC-174).*
 
 ## 9. Arquitectura y pila (`05-clientes-y-api.md` §9; `01-stack.md` §6 y §7)
 

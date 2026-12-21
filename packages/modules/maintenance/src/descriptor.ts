@@ -82,7 +82,7 @@ export const maintenanceDescriptor: ModuleDescriptor = {
   ],
   // Apartado 8.1.
   entities: [
-    { type: "property", labelKey: "maintenance.entity.property", icon: "House", attachable: true, remindable: false, costable: false, href: (id) => `/maintenance/properties/${id}` },
+    { type: "property", labelKey: "maintenance.entity.property", icon: "House", attachable: true, remindable: false, costable: false, costAllocationPermission: "maintenance.intervention.create", href: (id) => `/maintenance/properties/${id}` },
     { type: "asset", labelKey: "maintenance.entity.asset", icon: "Package", attachable: true, remindable: false, costable: false, costAllocationPermission: "maintenance.intervention.create", href: (id) => `/maintenance/assets/${id}` },
     // Sin ficha propia: la ruta lleva a la del elemento.
     { type: "warranty", labelKey: "maintenance.entity.warranty", icon: "FileText", attachable: true, remindable: true, costable: false, href: (id) => `/maintenance/go/warranty/${id}` },

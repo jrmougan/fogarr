@@ -120,7 +120,7 @@ Borra el gasto con sus partes, líneas, vínculos de etiquetas y su asiento; el 
 - CA1: tras borrar, la suma de saldos del hogar sigue siendo cero.
 - CA2: el adjunto del ticket queda sin enlace y el núcleo lo purga (en killbill quedaba huérfano en disco, kb03 RN-70).
 - CA3: borrar una ocurrencia de una serie recurrente no afecta a la serie.
-- CA4 (v1, con RF-GAS-57): si el gasto procede de otro módulo se notifica al núcleo de costes (§8.1). Hasta entonces ningún gasto tiene procedencia.
+- CA4 (v1, con RF-GAS-57): si el gasto procede de otro módulo se notifica al núcleo de costes (§8.1). Si está imputado, su coste desaparece con él (RF-NUC-174). Hasta entonces ningún gasto tiene procedencia.
 - CA5: con la misma condición que RF-GAS-04 CA6, la confirmación del borrado avisa de que cambiará un saldo ya liquidado. (NUEVO, 2026-12-10)
 - CA6: si el gasto vino de una importación de CSV (tiene `importFingerprint`), su huella queda en una lápida `DELETED` de `expenses_import_tombstone` del mismo hogar, en la misma transacción que el borrado: reimportar el mismo extracto no lo vuelve a crear salvo que se incluya de forma explícita (RF-GAS-53 CA2). Un gasto sin huella no deja lápida. (NUEVO, 2026-12-11; killbill lo volvía a crear)
 
@@ -128,7 +128,7 @@ Borra el gasto con sus partes, líneas, vínculos de etiquetas y su asiento; el 
 Detalle con importe, fecha, pagador, «Añadido por» si difiere, parte de cada persona, estrategia, etiquetas, desglose del ticket con resumen «Común / Solo X», imagen del ticket, procedencia («Viene de: …»; v1, con RF-GAS-57) y actividad.
 - CA1: el desglose muestra para cada línea a quién está asignada (N personas).
 - CA2: la imagen solo se sirve a miembros del hogar (ruta autenticada del núcleo).
-- CA3 (v1): un gasto sin procedencia ofrece «Imputar a…» a quien puede editarlo y registrar costes en algún módulo; ya imputado, dice a qué («Imputado a: …») y permite cambiarlo o quitarlo (RF-NUC-174).
+- CA3 (v1): un gasto sin procedencia ofrece «Imputar a…» a quien puede editarlo y registrar costes en algún módulo; ya imputado, dice a qué («Imputado a: …») y permite cambiarlo o quitarlo (RF-NUC-174). Antes de borrar uno imputado se avisa de que su importe deja de contar allí.
 
 **RF-GAS-07 · Listado y filtros en servidor · MVP**
 Cronología de gastos y liquidaciones mezclados por fecha descendente (kb05 RN-55), paginada por cursor. Filtros: texto (subcadena sin distinguir mayúsculas ni acentos en descripción), categorías (OR), periodo (semana móvil, mes, año, rango), pagador (NUEVO), etiqueta (NUEVO), módulo de origen (NUEVO; la API ya lo admite y las pantallas lo ofrecen en v1, cuando haya gastos con procedencia: RF-GAS-57; incluye los imputados a una entidad de ese módulo, RF-NUC-174), «con ticket».
@@ -1214,7 +1214,7 @@ Los módulos de origen **no llaman a Gastos**: llaman a `@/core/costs`. Este apa
 - **Gastos desactivado**: del puerto solo se invoca `release`; nada más de este módulo se ejecuta.
 - **«Pasar a Gastos»** de costes antiguos (acción del núcleo) usa el mismo `create`.
 - En el detalle del gasto, la procedencia se pinta con `resolveEntities()` («Viene de: Revisión anual · Seat León»); Gastos no sabe qué es un vehículo. El servicio la resuelve en el servidor y la devuelve en la salida del gasto con el título ya traducido y su `href`, de modo que web y aplicación la pintan igual.
-- **Gasto imputado** (RF-NUC-174): `origin*` queda vacío, porque el gasto no viene de ningún módulo; el origen del coste es el gasto (`expenses`, `expense`, id). La salida del gasto lleva `allocation`, con lo mismo que `origin` o solo `moduleId` si quien mira no ve la entidad. Editarlo o borrarlo avisa al núcleo igual, y además copia el concepto. «Pasar a Gastos» de uno cuyo gasto se borró crea un gasto normal, sin procedencia.
+- **Gasto imputado** (RF-NUC-174): `origin*` queda vacío, porque el gasto no viene de ningún módulo; el origen del coste es el gasto (`expenses`, `expense`, id). La salida del gasto lleva `allocation`, con lo mismo que `origin` o solo `moduleId` si quien mira no ve la entidad. Editarlo avisa al núcleo igual, y además copia el concepto; borrarlo borra su coste en la misma transacción.
 - El reparto fino y el OCR sobre una factura adjunta se hacen siempre en la pantalla de Gastos.
 
 ### 8.2 Servicios del núcleo

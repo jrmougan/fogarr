@@ -222,7 +222,7 @@ export async function writeCore(scope: HouseholdExportScope, document: JsonDocum
     filter(
       readTable(costs, scope),
       (row) =>
-        // El de un gasto imputado sale con su entidad, aunque Gastos no se exporte o el gasto ya no exista (RF-NUC-174).
+        // El de un gasto imputado sale con su entidad, aunque Gastos no se exporte (RF-NUC-174).
         (isAllocatedCost({ source: { moduleId: text(row["sourceModule"]) } }) || visible(text(row["sourceModule"]), text(row["sourceType"]), text(row["sourceId"]))) &&
         visible(text(row["subjectModule"]), text(row["subjectType"]), text(row["subjectId"])),
     ),

@@ -1,4 +1,4 @@
-import { COST_EXPENSE_FIXED, isAllocatedCost, NotFoundError, PolicyError, type EntityRef } from "@fogarr/core/kernel";
+import { COST_EXPENSE_FIXED, NotFoundError, PolicyError, type EntityRef } from "@fogarr/core/kernel";
 import type { TenantDb } from "@/core/db";
 import { getAttachment } from "@/core/attachments";
 import type { Translate } from "@/core/i18n";
@@ -69,10 +69,7 @@ export const costProvider: CostProvider = {
     // Antes de mirar si ya existe: el rechazo es el mismo haya gasto o no.
     requirePermission(ctx, "expenses.expense.create");
     requireActiveHousehold(ctx);
-    // Un coste nacido de imputar un gasto (RF-NUC-174) tiene por origen ese gasto: si se borró, el
-    // nuevo es un gasto sin procedencia.
-    const allocated = isAllocatedCost(cost);
-    const existing = allocated ? ((await findExpense(ctx.db, cost.source.entityId))?.id ?? null) : await findExpenseIdByOrigin(ctx.db, cost.source);
+    const existing = await findExpenseIdByOrigin(ctx.db, cost.source);
     if (existing !== null) return { providerRefId: existing, existed: true };
 
     // Enlazar adjuntos tiene su propio permiso: se comprueba antes de escribir nada.
@@ -90,7 +87,7 @@ export const costProvider: CostProvider = {
         ...(receiptId === undefined ? {} : { receipt: { attachmentId: receiptId } }),
       },
       untranslated,
-      allocated ? undefined : { origin: source, attachmentIds },
+      { origin: source, attachmentIds },
     );
     return { providerRefId: expense.id, existed: false };
   },

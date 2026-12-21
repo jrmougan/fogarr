@@ -160,7 +160,7 @@ function bySubject(db: TenantDb, subject: EntityRef, range: CostRange = {}, sour
   return query;
 }
 
-async function write(ctx: HouseholdContext, row: CostRow, changes: Partial<CostFields & Pick<CostRow, "status" | "providerModule" | "providerRefId" | "sourceId">>): Promise<CostRow> {
+async function write(ctx: HouseholdContext, row: CostRow, changes: Partial<CostFields & Pick<CostRow, "status" | "providerModule" | "providerRefId">>): Promise<CostRow> {
   const set = { ...changes, updatedAt: ctx.now };
   await ctx.db.updateTable("core_cost").set(set).where("id", "=", row.id).execute();
   return { ...row, ...set };
@@ -170,6 +170,19 @@ const UNLINK = { status: "UNLINKED", providerModule: null, providerRefId: null }
 
 export async function emitCost(ctx: HouseholdContext, name: "core.cost.recorded" | "core.cost.updated" | "core.cost.removed" | "core.cost.detached", row: CostRow, origin: "MODULE" | "PROVIDER"): Promise<void> {
   await emit(ctx, name, { costId: row.id, source: sourceOf(row), subject: subjectOf(row), amountCents: row.amountCents, origin });
+}
+
+/** Actividad de imputar o dejar de imputar (RF-NUC-174): cuelga del gasto y nombra solo el módulo. */
+export async function announceAllocation(ctx: HouseholdContext, event: "core.cost.allocated" | "core.cost.deallocated", row: CostRow): Promise<void> {
+  const source = expenseSource(row.sourceId);
+  const subject = subjectOf(row);
+  const nameKey = costsConfig().descriptors.find((descriptor) => descriptor.id === subject.moduleId)?.nameKey ?? subject.moduleId;
+  await emit(ctx, event, { costId: row.id, source, subject }, { tx: ctx.db, ref: source, summaryParams: { description: row.description, module: { i18n: nameKey } } });
+}
+
+export async function dropCost(ctx: HouseholdContext, row: CostRow, origin: "MODULE" | "PROVIDER"): Promise<void> {
+  await ctx.db.deleteFrom("core_cost").where("id", "=", row.id).execute();
+  await emitCost(ctx, "core.cost.removed", row, origin);
 }
 
 /** Abre (o se une a) la transacción y toma la clave del origen: lo primero de toda escritura. */
@@ -233,14 +246,7 @@ async function linkRow(ctx: HouseholdContext, active: ActiveProvider, row: CostR
   const record: CostRecord = { id, source: sourceOf(row), subject: subjectOf(row), amountCents, currency, date, description, categoryHint, paidByMemberId };
   const outcome = await attempt(ctx.db, async () => {
     const created = await active.provider.create(ctx, record, attachmentIds);
-    const linked = await write(ctx, row, {
-      status: "LINKED",
-      providerModule: active.moduleId,
-      providerRefId: created.providerRefId,
-      paidByMemberId,
-      // El gasto que se imputó se borró: el nuevo pasa a ser su origen (RF-NUC-174).
-      ...(isAllocatedCost({ source: sourceOf(row) }) ? { sourceId: created.providerRefId } : {}),
-    });
+    const linked = await write(ctx, row, { status: "LINKED", providerModule: active.moduleId, providerRefId: created.providerRefId, paidByMemberId });
     if (created.existed) await active.provider.update(ctx, created.providerRefId, { amountCents, date, paidByMemberId });
     return linked;
   });
@@ -488,8 +494,10 @@ export async function removeCost(ctx: HouseholdContext, source: EntityRef, optio
  * Sincronización inversa (RF-NUC-128): Gastos avisa de que un gasto ha cambiado o se ha borrado.
  * Se llama DENTRO de su transacción (`ctx.db`) y con `lockCostSource` del origen tomado antes de
  * bloquear el gasto. La descripción del gasto no se copia al coste, salvo en uno nacido de imputar
- * ese gasto, que no tiene otra (RF-NUC-174). Si no hay coste, o nada
- * cambia de valor (el eco de una escritura del propio módulo), no hace nada.
+ * ese gasto, que no tiene otra (RF-NUC-174). Al borrar el gasto, el coste que registró un módulo
+ * queda sin gasto (`DETACHED`); el de haberlo imputado se borra con él, aunque el módulo de la
+ * entidad esté desactivado. Si no hay coste, o nada cambia de valor (el eco de una escritura del
+ * propio módulo), no hace nada.
  *
  * Un coste que se desenlazó al cambiarlo con Gastos desactivado conserva su gasto (mismo origen). Si alguien corrige después el gasto, manda la corrección: el coste toma sus valores y
  * vuelve a estar enlazado. Si no, «Pasar a Gastos» pisaría más tarde lo corregido.
@@ -499,8 +507,14 @@ export async function syncFromProvider(ctx: HouseholdContext, providerRefId: str
   if (!provider) return;
   await ctx.db.transaction(async (tx) => {
     const txCtx = { ...ctx, db: tx };
-    const row = await findBySource(tx, source);
+    const allocated = isAllocatedCost({ source });
+    const row = await findBySource(tx, source, { lock: allocated });
     if (!row || row.status === "DETACHED") return;
+    if (allocated && "deleted" in change) {
+      await dropCost(txCtx, row, "PROVIDER");
+      await announceAllocation(txCtx, "core.cost.deallocated", row);
+      return;
+    }
     if (row.status === "LINKED" && (row.providerModule !== provider.moduleId || row.providerRefId !== providerRefId)) return;
     if ("deleted" in change) {
       await emitCost(txCtx, "core.cost.detached", await write(txCtx, row, { ...UNLINK, status: "DETACHED" }), "PROVIDER");
@@ -510,7 +524,7 @@ export async function syncFromProvider(ctx: HouseholdContext, providerRefId: str
     if (change.amountCents !== undefined && change.amountCents !== row.amountCents) changes.amountCents = change.amountCents;
     if (change.date !== undefined && change.date !== row.date) changes.date = change.date;
     if (change.paidByMemberId !== undefined && change.paidByMemberId !== row.paidByMemberId) changes.paidByMemberId = change.paidByMemberId;
-    if (isAllocatedCost({ source }) && change.description !== undefined && change.description !== row.description) changes.description = change.description;
+    if (allocated && change.description !== undefined && change.description !== row.description) changes.description = change.description;
     if (Object.keys(changes).length === 0) return;
     await emitCost(txCtx, "core.cost.updated", await write(txCtx, row, changes), "PROVIDER");
   });

@@ -11,6 +11,7 @@ Cola de escrituras de la aplicación (`docs/cambios/2026-12-10-app-adjuntos-y-co
 Imputar un gasto ya creado a una entidad de un módulo (`docs/cambios/2026-12-20-imputar-gasto.md`; RF-NUC-174).
 
 - Nuevos `core.costs.targets` — `GET H/costs/targets?q&limit`: entidades a las que el miembro puede imputar un gasto; `core.costs.allocate` — `POST H/costs/allocate`: `{ expenseId, subject, expectedSubject? }` → coste; `core.costs.deallocate` — `POST H/costs/deallocate`: `{ expenseId, expectedSubject? }`. Errores: 409 `COST_PROVIDER_INACTIVE`, `EXPENSE_HAS_ORIGIN`, `COST_ALLOCATION_CONFLICT`.
+- Borrar el gasto borra también su coste imputado; el que registró un módulo sigue quedando `DETACHED`.
 - `core.costs.list` admite `sourceModule` (opcional).
 - El gasto gana `allocation` (opcional): a qué está imputado; sin permiso para verlo, solo el módulo. El filtro `originModule` incluye los imputados.
 - `maintenance.reports.costs`: cada fila gana `allocatedCents` (opcional), incluido en `totalCents`.
