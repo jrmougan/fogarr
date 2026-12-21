@@ -309,7 +309,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   `defineMcpTool`); el núcleo añade `householdId` e `idempotencyKey`, valida (claves desconocidas,
   error), comprueba hogar, módulo (`MODULE_DISABLED`) y permiso, aplica la idempotencia con la ruta
   `mcp.<herramienta>` y añade `…Formatted` a cada `…Cents`. Las altas exigen `idempotencyKey`.
-  Existen 11 del núcleo (3 de ellas de recordatorios: `core/mcp/reminder-tools.ts`; 3 de imputar gastos, `core/mcp/cost-tools.ts`; `core_find_contact`, de `@/core/contacts`; y `core_list_calendar`, `core/mcp/calendar-tools.ts`), 15 de Gastos, 9 de Listas y 12 de Mantenimiento; las de los demás módulos nacen con ellos.
+  Existen 11 del núcleo (3 de ellas de recordatorios: `core/mcp/reminder-tools.ts`; 3 de imputar gastos, `core/mcp/cost-tools.ts`; `core_find_contact`, de `@/core/contacts`; y `core_list_calendar`, `core/mcp/calendar-tools.ts`), 15 de Gastos, 9 de Listas, 12 de Mantenimiento y 7 de Vehículos; las de los demás módulos nacen con ellos.
   `bootstrap().mcpToolNames` las enumera y cada `mcp*.int.test.ts` falla si queda alguna sin
   ejecutar. Faltan: la de búsqueda (sin servicio), recursos y
   plantillas (RF-NUC-146) y OAuth (RF-NUC-150). Importes en céntimos, no en euros; sus
@@ -380,7 +380,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   `seriesId` y solo una está pendiente. El trabajo `core.reminders.scan` (cada 5 minutos,
   hogares `ACTIVE` y `SETTLING`) avisa con `notifyFrom` (`core.reminder.due`) y avanza
   `noticedUntil` en la misma transacción: repetirlo no duplica. Web: `/h/{id}/reminders`, alta y
-  edición de los manuales y widget «Próximamente». Hoy solo los declara Mantenimiento. Faltan: la pantalla y la cola en la aplicación
+  edición de los manuales y widget «Próximamente». Hoy los declaran Mantenimiento y Vehículos. Faltan: la pantalla y la cola en la aplicación
   (`reminders.complete` ya es `offline`), resumen semanal, correo, preferencias,
   horas de silencio. Sus decisiones están cerradas en la propuesta.
 - **Turnos y rutinas** (`@/core/rotations`, RF-NUC-168 y 169, API revisión 33, migración
@@ -436,8 +436,8 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   plazo cada uno (`errors` por módulo), validados, sin duplicados, con 366 días y 2000 elementos
   como mucho; solo los recordatorios `PENDING` con `showInCalendar` (las tomas `UNCONFIRMED` las
   enseñan `/reminders` y «Próximamente», que las pone delante de la agenda) y uno por turnos es uno
-  más, con su asignado del turno. «Solo lo mío» deja SOLO lo asignado al miembro. Solo Mantenimiento declara
-  proveedor (sus trabajos hechos). «Próximamente» lee de la agenda. La
+  más, con su asignado del turno. «Solo lo mío» deja SOLO lo asignado al miembro. Declaran
+  proveedor Mantenimiento y Vehículos (sus trabajos hechos). «Próximamente» lee de la agenda. La
   suscripción ICS (RF-NUC-105) está DESCARTADA (decisión del usuario del 2026-12-21: la agenda vive
   dentro de fogarr y avisa por push); `core/0020_drop_calendar_feed` borra `core_calendar_feed`,
   que nadie usaba. Faltan: la pantalla de la aplicación (contrato listo: `useCalendar`). Sus
@@ -652,8 +652,8 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   documento lo decide SOLO `@/core/document-access` (`core.document.read` + acceso al módulo +
   `readPermission` de la entidad + `permission` del tipo); lo aplican adjuntos, recordatorios
   (`core.document.expiry`, 30 y 7 días antes), bandeja y actividad. Ni la actividad ni los eventos
-  llevan nombres, teléfonos ni títulos. De momento lo usa solo Mantenimiento. Faltan: la aplicación (pantallas,
-  componentes y PDF, RF-NUC-173), la búsqueda global y que los usen Vehículos y Mascotas. Sus decisiones
+  llevan nombres, teléfonos ni títulos. Lo usan Mantenimiento y Vehículos. Faltan: la aplicación (pantallas,
+  componentes y PDF, RF-NUC-173), la búsqueda global y que los use Mascotas. Sus decisiones
   conservadoras están confirmadas en la propuesta.
 - **Mantenimiento** (`maintenance`, API revisiones 36 y 37, migraciones `maintenance/0003` y
   `0004`; `docs/cambios/2026-12-20-modulo-mantenimiento.md` y
@@ -681,6 +681,21 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   vez, `lockListTargets` antes. «Tareas del hogar» las crean, editan y quitan solo `OWNER` y `ADMIN`
   (`maintenance.chore.manage`); marcarlas, cualquiera que las vea. Sus decisiones están confirmadas
   (2026-12-21) en las dos propuestas.
+- **Vehículos** (`vehicles`, API revisión 38, migración `vehicles/0003`;
+  `docs/cambios/2026-12-20-modulo-vehiculos.md`): en el servidor, la web y MCP existen garaje, ficha,
+  conductores, cuentakilómetros, repostajes con consumo, planes, intervenciones, ITV, seguros y costes
+  por categoría. TODA escritura acaba en `refreshVehicle` (`server/refresh.ts`): recalcula los
+  kilómetros actuales, la última vez de cada plan (`lastDone*`, derivada de sus intervenciones o de
+  `baseline*`) y declara, completa o cancela los recordatorios del vehículo; `vehicles.reminders.sync`
+  (04:30) lo repasa. Ningún cálculo resta lo que marca el cuentakilómetros: pasa por `odometerScale`
+  (`domain/odometer-rules.ts`), que acumula los cambios de cuentakilómetros (lectura `REPLACEMENT`).
+  Las lecturas de otros registros son derivadas (`setDerivedReading`) y se cambian en su origen. El
+  consumo no se guarda y se calcula con TODOS los repostajes de esa energía, aunque se pagine. Orden de
+  bloqueo: contactos → vehículo (`lockVehicle`) → registros. Un plan vencido no manda aviso propio: su
+  recordatorio pasa a hoy o a mañana. Sus decisiones conservadoras están por confirmar (en la
+  propuesta). Faltan: averías, impuesto, multas, otros costes, coste total de propiedad, historial
+  unificado, CSV, plantillas, borrado definitivo (segunda parte), la búsqueda y TODA la aplicación
+  (los *hooks* existen).
 - **Servicios del núcleo decididos el 2026-12-20 y SIN implementar** (solo especificación, fase
   6a): ninguno; las propuestas a listas ya existen (apartado «Propuestas a listas»). Un
   módulo no crea sus propios contactos, documentos ni turnos:
@@ -788,7 +803,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   decisiones de sus propuestas están confirmadas, salvo dos que siguen abiertas
   (`docs/spec/99-preguntas-abiertas.md`): cámara del sistema o propia, y qué enseña el widget
   de Listas.
-- Trazabilidad: `pnpm spec:check` da 238 de 452, con «Imputar a» (RF-NUC-174), Mantenimiento, las propuestas a listas (RF-NUC-170 y 171, RF-LIS-36) y la agenda (RF-NUC-105 descartado) (103 del núcleo, cuyos 59 requisitos MVP
+- Trazabilidad: `pnpm spec:check` da 272 de 452, con «Imputar a» (RF-NUC-174), Mantenimiento, Vehículos (34 de 56, sus 23 MVP incluidos), las propuestas a listas (RF-NUC-170 y 171, RF-LIS-36) y la agenda (RF-NUC-105 descartado) (103 del núcleo, cuyos 59 requisitos MVP
   tienen ya alguna prueba; los 53 MVP de Gastos y los 18 MVP de Listas, migración desde
   killbill incluida, 2 v1 de Listas en la aplicación, RF-LIS-17 y 18, en parte, y 2 v1 de
   Gastos: RF-GAS-57 y, en parte, RF-GAS-75 en la aplicación, sin «Editar» en «Pendientes»).

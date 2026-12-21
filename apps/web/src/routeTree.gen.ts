@@ -65,6 +65,8 @@ import { Route as AppHHouseholdIdSettingsInvitesRouteImport } from './routes/_ap
 import { Route as AppHHouseholdIdSettingsMembersRouteImport } from './routes/_app/h/$householdId/settings/members'
 import { Route as AppHHouseholdIdSettingsModulesRouteImport } from './routes/_app/h/$householdId/settings/modules'
 import { Route as AppHHouseholdIdVehiclesIndexRouteImport } from './routes/_app/h/$householdId/vehicles/index'
+import { Route as AppHHouseholdIdVehiclesNewRouteImport } from './routes/_app/h/$householdId/vehicles/new'
+import { Route as AppHHouseholdIdVehiclesSettingsRouteImport } from './routes/_app/h/$householdId/vehicles/settings'
 import { Route as AppHHouseholdIdExpensesExpenseIdIndexRouteImport } from './routes/_app/h/$householdId/expenses/$expenseId/index'
 import { Route as AppHHouseholdIdExpensesExpenseIdEditRouteImport } from './routes/_app/h/$householdId/expenses/$expenseId/edit'
 import { Route as AppHHouseholdIdExpensesExpenseIdReviewRouteImport } from './routes/_app/h/$householdId/expenses/$expenseId/review'
@@ -88,6 +90,10 @@ import { Route as AppHHouseholdIdMaintenancePropertiesPropertyIdRouteImport } fr
 import { Route as AppHHouseholdIdMaintenanceTasksIndexRouteImport } from './routes/_app/h/$householdId/maintenance/tasks/index'
 import { Route as AppHHouseholdIdMaintenanceTasksNewRouteImport } from './routes/_app/h/$householdId/maintenance/tasks/new'
 import { Route as AppHHouseholdIdRemindersReminderIdEditRouteImport } from './routes/_app/h/$householdId/reminders/$reminderId/edit'
+import { Route as AppHHouseholdIdVehiclesVehicleIdIndexRouteImport } from './routes/_app/h/$householdId/vehicles/$vehicleId/index'
+import { Route as AppHHouseholdIdVehiclesVehicleIdCostsRouteImport } from './routes/_app/h/$householdId/vehicles/$vehicleId/costs'
+import { Route as AppHHouseholdIdVehiclesVehicleIdEditRouteImport } from './routes/_app/h/$householdId/vehicles/$vehicleId/edit'
+import { Route as AppHHouseholdIdVehiclesVehicleIdOdometerRouteImport } from './routes/_app/h/$householdId/vehicles/$vehicleId/odometer'
 import { Route as AppHHouseholdIdExpensesRecurringSeriesIdRecreateRouteImport } from './routes/_app/h/$householdId/expenses/recurring/$seriesId/recreate'
 import { Route as AppHHouseholdIdMaintenanceAssetsAssetIdIndexRouteImport } from './routes/_app/h/$householdId/maintenance/assets/$assetId/index'
 import { Route as AppHHouseholdIdMaintenanceAssetsAssetIdEditRouteImport } from './routes/_app/h/$householdId/maintenance/assets/$assetId/edit'
@@ -99,6 +105,23 @@ import { Route as AppHHouseholdIdMaintenanceIssuesIssueIdIndexRouteImport } from
 import { Route as AppHHouseholdIdMaintenanceIssuesIssueIdEditRouteImport } from './routes/_app/h/$householdId/maintenance/issues/$issueId/edit'
 import { Route as AppHHouseholdIdMaintenanceTasksTaskIdIndexRouteImport } from './routes/_app/h/$householdId/maintenance/tasks/$taskId/index'
 import { Route as AppHHouseholdIdMaintenanceTasksTaskIdEditRouteImport } from './routes/_app/h/$householdId/maintenance/tasks/$taskId/edit'
+import { Route as AppHHouseholdIdVehiclesVehicleIdInspectionsIndexRouteImport } from './routes/_app/h/$householdId/vehicles/$vehicleId/inspections/index'
+import { Route as AppHHouseholdIdVehiclesVehicleIdInspectionsInspectionIdRouteImport } from './routes/_app/h/$householdId/vehicles/$vehicleId/inspections/$inspectionId'
+import { Route as AppHHouseholdIdVehiclesVehicleIdInspectionsNewRouteImport } from './routes/_app/h/$householdId/vehicles/$vehicleId/inspections/new'
+import { Route as AppHHouseholdIdVehiclesVehicleIdInsuranceIndexRouteImport } from './routes/_app/h/$householdId/vehicles/$vehicleId/insurance/index'
+import { Route as AppHHouseholdIdVehiclesVehicleIdInsuranceNewRouteImport } from './routes/_app/h/$householdId/vehicles/$vehicleId/insurance/new'
+import { Route as AppHHouseholdIdVehiclesVehicleIdRefuelsIndexRouteImport } from './routes/_app/h/$householdId/vehicles/$vehicleId/refuels/index'
+import { Route as AppHHouseholdIdVehiclesVehicleIdRefuelsRefuelIdRouteImport } from './routes/_app/h/$householdId/vehicles/$vehicleId/refuels/$refuelId'
+import { Route as AppHHouseholdIdVehiclesVehicleIdRefuelsNewRouteImport } from './routes/_app/h/$householdId/vehicles/$vehicleId/refuels/new'
+import { Route as AppHHouseholdIdVehiclesVehicleIdServicePlansIndexRouteImport } from './routes/_app/h/$householdId/vehicles/$vehicleId/service-plans/index'
+import { Route as AppHHouseholdIdVehiclesVehicleIdServicePlansServicePlanIdRouteImport } from './routes/_app/h/$householdId/vehicles/$vehicleId/service-plans/$servicePlanId'
+import { Route as AppHHouseholdIdVehiclesVehicleIdServicePlansNewRouteImport } from './routes/_app/h/$householdId/vehicles/$vehicleId/service-plans/new'
+import { Route as AppHHouseholdIdVehiclesVehicleIdServiceRecordsIndexRouteImport } from './routes/_app/h/$householdId/vehicles/$vehicleId/service-records/index'
+import { Route as AppHHouseholdIdVehiclesVehicleIdServiceRecordsServiceRecordIdRouteImport } from './routes/_app/h/$householdId/vehicles/$vehicleId/service-records/$serviceRecordId'
+import { Route as AppHHouseholdIdVehiclesVehicleIdServiceRecordsNewRouteImport } from './routes/_app/h/$householdId/vehicles/$vehicleId/service-records/new'
+import { Route as AppHHouseholdIdVehiclesGoEntityTypeEntityIdRouteImport } from './routes/_app/h/$householdId/vehicles/go/$entityType/$entityId'
+import { Route as AppHHouseholdIdVehiclesVehicleIdInsurancePolicyIdIndexRouteImport } from './routes/_app/h/$householdId/vehicles/$vehicleId/insurance/$policyId/index'
+import { Route as AppHHouseholdIdVehiclesVehicleIdInsurancePolicyIdRenewRouteImport } from './routes/_app/h/$householdId/vehicles/$vehicleId/insurance/$policyId/renew'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -417,6 +440,18 @@ const AppHHouseholdIdVehiclesIndexRoute =
     path: '/',
     getParentRoute: () => AppHHouseholdIdVehiclesRouteRoute,
   } as any)
+const AppHHouseholdIdVehiclesNewRoute =
+  AppHHouseholdIdVehiclesNewRouteImport.update({
+    id: '/new',
+    path: '/new',
+    getParentRoute: () => AppHHouseholdIdVehiclesRouteRoute,
+  } as any)
+const AppHHouseholdIdVehiclesSettingsRoute =
+  AppHHouseholdIdVehiclesSettingsRouteImport.update({
+    id: '/settings',
+    path: '/settings',
+    getParentRoute: () => AppHHouseholdIdVehiclesRouteRoute,
+  } as any)
 const AppHHouseholdIdExpensesExpenseIdIndexRoute =
   AppHHouseholdIdExpensesExpenseIdIndexRouteImport.update({
     id: '/$expenseId/',
@@ -555,6 +590,30 @@ const AppHHouseholdIdRemindersReminderIdEditRoute =
     path: '/reminders/$reminderId/edit',
     getParentRoute: () => AppHHouseholdIdRouteRoute,
   } as any)
+const AppHHouseholdIdVehiclesVehicleIdIndexRoute =
+  AppHHouseholdIdVehiclesVehicleIdIndexRouteImport.update({
+    id: '/$vehicleId/',
+    path: '/$vehicleId/',
+    getParentRoute: () => AppHHouseholdIdVehiclesRouteRoute,
+  } as any)
+const AppHHouseholdIdVehiclesVehicleIdCostsRoute =
+  AppHHouseholdIdVehiclesVehicleIdCostsRouteImport.update({
+    id: '/$vehicleId/costs',
+    path: '/$vehicleId/costs',
+    getParentRoute: () => AppHHouseholdIdVehiclesRouteRoute,
+  } as any)
+const AppHHouseholdIdVehiclesVehicleIdEditRoute =
+  AppHHouseholdIdVehiclesVehicleIdEditRouteImport.update({
+    id: '/$vehicleId/edit',
+    path: '/$vehicleId/edit',
+    getParentRoute: () => AppHHouseholdIdVehiclesRouteRoute,
+  } as any)
+const AppHHouseholdIdVehiclesVehicleIdOdometerRoute =
+  AppHHouseholdIdVehiclesVehicleIdOdometerRouteImport.update({
+    id: '/$vehicleId/odometer',
+    path: '/$vehicleId/odometer',
+    getParentRoute: () => AppHHouseholdIdVehiclesRouteRoute,
+  } as any)
 const AppHHouseholdIdExpensesRecurringSeriesIdRecreateRoute =
   AppHHouseholdIdExpensesRecurringSeriesIdRecreateRouteImport.update({
     id: '/recurring/$seriesId/recreate',
@@ -621,6 +680,110 @@ const AppHHouseholdIdMaintenanceTasksTaskIdEditRoute =
     path: '/tasks/$taskId/edit',
     getParentRoute: () => AppHHouseholdIdMaintenanceRouteRoute,
   } as any)
+const AppHHouseholdIdVehiclesVehicleIdInspectionsIndexRoute =
+  AppHHouseholdIdVehiclesVehicleIdInspectionsIndexRouteImport.update({
+    id: '/$vehicleId/inspections/',
+    path: '/$vehicleId/inspections/',
+    getParentRoute: () => AppHHouseholdIdVehiclesRouteRoute,
+  } as any)
+const AppHHouseholdIdVehiclesVehicleIdInspectionsInspectionIdRoute =
+  AppHHouseholdIdVehiclesVehicleIdInspectionsInspectionIdRouteImport.update({
+    id: '/$vehicleId/inspections/$inspectionId',
+    path: '/$vehicleId/inspections/$inspectionId',
+    getParentRoute: () => AppHHouseholdIdVehiclesRouteRoute,
+  } as any)
+const AppHHouseholdIdVehiclesVehicleIdInspectionsNewRoute =
+  AppHHouseholdIdVehiclesVehicleIdInspectionsNewRouteImport.update({
+    id: '/$vehicleId/inspections/new',
+    path: '/$vehicleId/inspections/new',
+    getParentRoute: () => AppHHouseholdIdVehiclesRouteRoute,
+  } as any)
+const AppHHouseholdIdVehiclesVehicleIdInsuranceIndexRoute =
+  AppHHouseholdIdVehiclesVehicleIdInsuranceIndexRouteImport.update({
+    id: '/$vehicleId/insurance/',
+    path: '/$vehicleId/insurance/',
+    getParentRoute: () => AppHHouseholdIdVehiclesRouteRoute,
+  } as any)
+const AppHHouseholdIdVehiclesVehicleIdInsuranceNewRoute =
+  AppHHouseholdIdVehiclesVehicleIdInsuranceNewRouteImport.update({
+    id: '/$vehicleId/insurance/new',
+    path: '/$vehicleId/insurance/new',
+    getParentRoute: () => AppHHouseholdIdVehiclesRouteRoute,
+  } as any)
+const AppHHouseholdIdVehiclesVehicleIdRefuelsIndexRoute =
+  AppHHouseholdIdVehiclesVehicleIdRefuelsIndexRouteImport.update({
+    id: '/$vehicleId/refuels/',
+    path: '/$vehicleId/refuels/',
+    getParentRoute: () => AppHHouseholdIdVehiclesRouteRoute,
+  } as any)
+const AppHHouseholdIdVehiclesVehicleIdRefuelsRefuelIdRoute =
+  AppHHouseholdIdVehiclesVehicleIdRefuelsRefuelIdRouteImport.update({
+    id: '/$vehicleId/refuels/$refuelId',
+    path: '/$vehicleId/refuels/$refuelId',
+    getParentRoute: () => AppHHouseholdIdVehiclesRouteRoute,
+  } as any)
+const AppHHouseholdIdVehiclesVehicleIdRefuelsNewRoute =
+  AppHHouseholdIdVehiclesVehicleIdRefuelsNewRouteImport.update({
+    id: '/$vehicleId/refuels/new',
+    path: '/$vehicleId/refuels/new',
+    getParentRoute: () => AppHHouseholdIdVehiclesRouteRoute,
+  } as any)
+const AppHHouseholdIdVehiclesVehicleIdServicePlansIndexRoute =
+  AppHHouseholdIdVehiclesVehicleIdServicePlansIndexRouteImport.update({
+    id: '/$vehicleId/service-plans/',
+    path: '/$vehicleId/service-plans/',
+    getParentRoute: () => AppHHouseholdIdVehiclesRouteRoute,
+  } as any)
+const AppHHouseholdIdVehiclesVehicleIdServicePlansServicePlanIdRoute =
+  AppHHouseholdIdVehiclesVehicleIdServicePlansServicePlanIdRouteImport.update({
+    id: '/$vehicleId/service-plans/$servicePlanId',
+    path: '/$vehicleId/service-plans/$servicePlanId',
+    getParentRoute: () => AppHHouseholdIdVehiclesRouteRoute,
+  } as any)
+const AppHHouseholdIdVehiclesVehicleIdServicePlansNewRoute =
+  AppHHouseholdIdVehiclesVehicleIdServicePlansNewRouteImport.update({
+    id: '/$vehicleId/service-plans/new',
+    path: '/$vehicleId/service-plans/new',
+    getParentRoute: () => AppHHouseholdIdVehiclesRouteRoute,
+  } as any)
+const AppHHouseholdIdVehiclesVehicleIdServiceRecordsIndexRoute =
+  AppHHouseholdIdVehiclesVehicleIdServiceRecordsIndexRouteImport.update({
+    id: '/$vehicleId/service-records/',
+    path: '/$vehicleId/service-records/',
+    getParentRoute: () => AppHHouseholdIdVehiclesRouteRoute,
+  } as any)
+const AppHHouseholdIdVehiclesVehicleIdServiceRecordsServiceRecordIdRoute =
+  AppHHouseholdIdVehiclesVehicleIdServiceRecordsServiceRecordIdRouteImport.update(
+    {
+      id: '/$vehicleId/service-records/$serviceRecordId',
+      path: '/$vehicleId/service-records/$serviceRecordId',
+      getParentRoute: () => AppHHouseholdIdVehiclesRouteRoute,
+    } as any,
+  )
+const AppHHouseholdIdVehiclesVehicleIdServiceRecordsNewRoute =
+  AppHHouseholdIdVehiclesVehicleIdServiceRecordsNewRouteImport.update({
+    id: '/$vehicleId/service-records/new',
+    path: '/$vehicleId/service-records/new',
+    getParentRoute: () => AppHHouseholdIdVehiclesRouteRoute,
+  } as any)
+const AppHHouseholdIdVehiclesGoEntityTypeEntityIdRoute =
+  AppHHouseholdIdVehiclesGoEntityTypeEntityIdRouteImport.update({
+    id: '/go/$entityType/$entityId',
+    path: '/go/$entityType/$entityId',
+    getParentRoute: () => AppHHouseholdIdVehiclesRouteRoute,
+  } as any)
+const AppHHouseholdIdVehiclesVehicleIdInsurancePolicyIdIndexRoute =
+  AppHHouseholdIdVehiclesVehicleIdInsurancePolicyIdIndexRouteImport.update({
+    id: '/$vehicleId/insurance/$policyId/',
+    path: '/$vehicleId/insurance/$policyId/',
+    getParentRoute: () => AppHHouseholdIdVehiclesRouteRoute,
+  } as any)
+const AppHHouseholdIdVehiclesVehicleIdInsurancePolicyIdRenewRoute =
+  AppHHouseholdIdVehiclesVehicleIdInsurancePolicyIdRenewRouteImport.update({
+    id: '/$vehicleId/insurance/$policyId/renew',
+    path: '/$vehicleId/insurance/$policyId/renew',
+    getParentRoute: () => AppHHouseholdIdVehiclesRouteRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -669,6 +832,8 @@ export interface FileRoutesByFullPath {
   '/h/$householdId/settings/invites': typeof AppHHouseholdIdSettingsInvitesRoute
   '/h/$householdId/settings/members': typeof AppHHouseholdIdSettingsMembersRoute
   '/h/$householdId/settings/modules': typeof AppHHouseholdIdSettingsModulesRoute
+  '/h/$householdId/vehicles/new': typeof AppHHouseholdIdVehiclesNewRoute
+  '/h/$householdId/vehicles/settings': typeof AppHHouseholdIdVehiclesSettingsRoute
   '/h/$householdId/contacts/': typeof AppHHouseholdIdContactsIndexRoute
   '/h/$householdId/documents/': typeof AppHHouseholdIdDocumentsIndexRoute
   '/h/$householdId/expenses/': typeof AppHHouseholdIdExpensesIndexRoute
@@ -692,6 +857,9 @@ export interface FileRoutesByFullPath {
   '/h/$householdId/maintenance/properties/$propertyId': typeof AppHHouseholdIdMaintenancePropertiesPropertyIdRoute
   '/h/$householdId/maintenance/tasks/new': typeof AppHHouseholdIdMaintenanceTasksNewRoute
   '/h/$householdId/reminders/$reminderId/edit': typeof AppHHouseholdIdRemindersReminderIdEditRoute
+  '/h/$householdId/vehicles/$vehicleId/costs': typeof AppHHouseholdIdVehiclesVehicleIdCostsRoute
+  '/h/$householdId/vehicles/$vehicleId/edit': typeof AppHHouseholdIdVehiclesVehicleIdEditRoute
+  '/h/$householdId/vehicles/$vehicleId/odometer': typeof AppHHouseholdIdVehiclesVehicleIdOdometerRoute
   '/h/$householdId/expenses/$expenseId/': typeof AppHHouseholdIdExpensesExpenseIdIndexRoute
   '/h/$householdId/expenses/recurring/': typeof AppHHouseholdIdExpensesRecurringIndexRoute
   '/h/$householdId/expenses/settlements/': typeof AppHHouseholdIdExpensesSettlementsIndexRoute
@@ -701,6 +869,7 @@ export interface FileRoutesByFullPath {
   '/h/$householdId/maintenance/issues/': typeof AppHHouseholdIdMaintenanceIssuesIndexRoute
   '/h/$householdId/maintenance/properties/': typeof AppHHouseholdIdMaintenancePropertiesIndexRoute
   '/h/$householdId/maintenance/tasks/': typeof AppHHouseholdIdMaintenanceTasksIndexRoute
+  '/h/$householdId/vehicles/$vehicleId/': typeof AppHHouseholdIdVehiclesVehicleIdIndexRoute
   '/h/$householdId/expenses/recurring/$seriesId/recreate': typeof AppHHouseholdIdExpensesRecurringSeriesIdRecreateRoute
   '/h/$householdId/maintenance/assets/$assetId/edit': typeof AppHHouseholdIdMaintenanceAssetsAssetIdEditRoute
   '/h/$householdId/maintenance/contracts/$contractId/edit': typeof AppHHouseholdIdMaintenanceContractsContractIdEditRoute
@@ -708,10 +877,27 @@ export interface FileRoutesByFullPath {
   '/h/$householdId/maintenance/go/warranty/$warrantyId': typeof AppHHouseholdIdMaintenanceGoWarrantyWarrantyIdRoute
   '/h/$householdId/maintenance/issues/$issueId/edit': typeof AppHHouseholdIdMaintenanceIssuesIssueIdEditRoute
   '/h/$householdId/maintenance/tasks/$taskId/edit': typeof AppHHouseholdIdMaintenanceTasksTaskIdEditRoute
+  '/h/$householdId/vehicles/$vehicleId/inspections/$inspectionId': typeof AppHHouseholdIdVehiclesVehicleIdInspectionsInspectionIdRoute
+  '/h/$householdId/vehicles/$vehicleId/inspections/new': typeof AppHHouseholdIdVehiclesVehicleIdInspectionsNewRoute
+  '/h/$householdId/vehicles/$vehicleId/insurance/new': typeof AppHHouseholdIdVehiclesVehicleIdInsuranceNewRoute
+  '/h/$householdId/vehicles/$vehicleId/refuels/$refuelId': typeof AppHHouseholdIdVehiclesVehicleIdRefuelsRefuelIdRoute
+  '/h/$householdId/vehicles/$vehicleId/refuels/new': typeof AppHHouseholdIdVehiclesVehicleIdRefuelsNewRoute
+  '/h/$householdId/vehicles/$vehicleId/service-plans/$servicePlanId': typeof AppHHouseholdIdVehiclesVehicleIdServicePlansServicePlanIdRoute
+  '/h/$householdId/vehicles/$vehicleId/service-plans/new': typeof AppHHouseholdIdVehiclesVehicleIdServicePlansNewRoute
+  '/h/$householdId/vehicles/$vehicleId/service-records/$serviceRecordId': typeof AppHHouseholdIdVehiclesVehicleIdServiceRecordsServiceRecordIdRoute
+  '/h/$householdId/vehicles/$vehicleId/service-records/new': typeof AppHHouseholdIdVehiclesVehicleIdServiceRecordsNewRoute
+  '/h/$householdId/vehicles/go/$entityType/$entityId': typeof AppHHouseholdIdVehiclesGoEntityTypeEntityIdRoute
   '/h/$householdId/maintenance/assets/$assetId/': typeof AppHHouseholdIdMaintenanceAssetsAssetIdIndexRoute
   '/h/$householdId/maintenance/contracts/$contractId/': typeof AppHHouseholdIdMaintenanceContractsContractIdIndexRoute
   '/h/$householdId/maintenance/issues/$issueId/': typeof AppHHouseholdIdMaintenanceIssuesIssueIdIndexRoute
   '/h/$householdId/maintenance/tasks/$taskId/': typeof AppHHouseholdIdMaintenanceTasksTaskIdIndexRoute
+  '/h/$householdId/vehicles/$vehicleId/inspections/': typeof AppHHouseholdIdVehiclesVehicleIdInspectionsIndexRoute
+  '/h/$householdId/vehicles/$vehicleId/insurance/': typeof AppHHouseholdIdVehiclesVehicleIdInsuranceIndexRoute
+  '/h/$householdId/vehicles/$vehicleId/refuels/': typeof AppHHouseholdIdVehiclesVehicleIdRefuelsIndexRoute
+  '/h/$householdId/vehicles/$vehicleId/service-plans/': typeof AppHHouseholdIdVehiclesVehicleIdServicePlansIndexRoute
+  '/h/$householdId/vehicles/$vehicleId/service-records/': typeof AppHHouseholdIdVehiclesVehicleIdServiceRecordsIndexRoute
+  '/h/$householdId/vehicles/$vehicleId/insurance/$policyId/renew': typeof AppHHouseholdIdVehiclesVehicleIdInsurancePolicyIdRenewRoute
+  '/h/$householdId/vehicles/$vehicleId/insurance/$policyId/': typeof AppHHouseholdIdVehiclesVehicleIdInsurancePolicyIdIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -752,6 +938,8 @@ export interface FileRoutesByTo {
   '/h/$householdId/settings/invites': typeof AppHHouseholdIdSettingsInvitesRoute
   '/h/$householdId/settings/members': typeof AppHHouseholdIdSettingsMembersRoute
   '/h/$householdId/settings/modules': typeof AppHHouseholdIdSettingsModulesRoute
+  '/h/$householdId/vehicles/new': typeof AppHHouseholdIdVehiclesNewRoute
+  '/h/$householdId/vehicles/settings': typeof AppHHouseholdIdVehiclesSettingsRoute
   '/h/$householdId/contacts': typeof AppHHouseholdIdContactsIndexRoute
   '/h/$householdId/documents': typeof AppHHouseholdIdDocumentsIndexRoute
   '/h/$householdId/expenses': typeof AppHHouseholdIdExpensesIndexRoute
@@ -775,6 +963,9 @@ export interface FileRoutesByTo {
   '/h/$householdId/maintenance/properties/$propertyId': typeof AppHHouseholdIdMaintenancePropertiesPropertyIdRoute
   '/h/$householdId/maintenance/tasks/new': typeof AppHHouseholdIdMaintenanceTasksNewRoute
   '/h/$householdId/reminders/$reminderId/edit': typeof AppHHouseholdIdRemindersReminderIdEditRoute
+  '/h/$householdId/vehicles/$vehicleId/costs': typeof AppHHouseholdIdVehiclesVehicleIdCostsRoute
+  '/h/$householdId/vehicles/$vehicleId/edit': typeof AppHHouseholdIdVehiclesVehicleIdEditRoute
+  '/h/$householdId/vehicles/$vehicleId/odometer': typeof AppHHouseholdIdVehiclesVehicleIdOdometerRoute
   '/h/$householdId/expenses/$expenseId': typeof AppHHouseholdIdExpensesExpenseIdIndexRoute
   '/h/$householdId/expenses/recurring': typeof AppHHouseholdIdExpensesRecurringIndexRoute
   '/h/$householdId/expenses/settlements': typeof AppHHouseholdIdExpensesSettlementsIndexRoute
@@ -784,6 +975,7 @@ export interface FileRoutesByTo {
   '/h/$householdId/maintenance/issues': typeof AppHHouseholdIdMaintenanceIssuesIndexRoute
   '/h/$householdId/maintenance/properties': typeof AppHHouseholdIdMaintenancePropertiesIndexRoute
   '/h/$householdId/maintenance/tasks': typeof AppHHouseholdIdMaintenanceTasksIndexRoute
+  '/h/$householdId/vehicles/$vehicleId': typeof AppHHouseholdIdVehiclesVehicleIdIndexRoute
   '/h/$householdId/expenses/recurring/$seriesId/recreate': typeof AppHHouseholdIdExpensesRecurringSeriesIdRecreateRoute
   '/h/$householdId/maintenance/assets/$assetId/edit': typeof AppHHouseholdIdMaintenanceAssetsAssetIdEditRoute
   '/h/$householdId/maintenance/contracts/$contractId/edit': typeof AppHHouseholdIdMaintenanceContractsContractIdEditRoute
@@ -791,10 +983,27 @@ export interface FileRoutesByTo {
   '/h/$householdId/maintenance/go/warranty/$warrantyId': typeof AppHHouseholdIdMaintenanceGoWarrantyWarrantyIdRoute
   '/h/$householdId/maintenance/issues/$issueId/edit': typeof AppHHouseholdIdMaintenanceIssuesIssueIdEditRoute
   '/h/$householdId/maintenance/tasks/$taskId/edit': typeof AppHHouseholdIdMaintenanceTasksTaskIdEditRoute
+  '/h/$householdId/vehicles/$vehicleId/inspections/$inspectionId': typeof AppHHouseholdIdVehiclesVehicleIdInspectionsInspectionIdRoute
+  '/h/$householdId/vehicles/$vehicleId/inspections/new': typeof AppHHouseholdIdVehiclesVehicleIdInspectionsNewRoute
+  '/h/$householdId/vehicles/$vehicleId/insurance/new': typeof AppHHouseholdIdVehiclesVehicleIdInsuranceNewRoute
+  '/h/$householdId/vehicles/$vehicleId/refuels/$refuelId': typeof AppHHouseholdIdVehiclesVehicleIdRefuelsRefuelIdRoute
+  '/h/$householdId/vehicles/$vehicleId/refuels/new': typeof AppHHouseholdIdVehiclesVehicleIdRefuelsNewRoute
+  '/h/$householdId/vehicles/$vehicleId/service-plans/$servicePlanId': typeof AppHHouseholdIdVehiclesVehicleIdServicePlansServicePlanIdRoute
+  '/h/$householdId/vehicles/$vehicleId/service-plans/new': typeof AppHHouseholdIdVehiclesVehicleIdServicePlansNewRoute
+  '/h/$householdId/vehicles/$vehicleId/service-records/$serviceRecordId': typeof AppHHouseholdIdVehiclesVehicleIdServiceRecordsServiceRecordIdRoute
+  '/h/$householdId/vehicles/$vehicleId/service-records/new': typeof AppHHouseholdIdVehiclesVehicleIdServiceRecordsNewRoute
+  '/h/$householdId/vehicles/go/$entityType/$entityId': typeof AppHHouseholdIdVehiclesGoEntityTypeEntityIdRoute
   '/h/$householdId/maintenance/assets/$assetId': typeof AppHHouseholdIdMaintenanceAssetsAssetIdIndexRoute
   '/h/$householdId/maintenance/contracts/$contractId': typeof AppHHouseholdIdMaintenanceContractsContractIdIndexRoute
   '/h/$householdId/maintenance/issues/$issueId': typeof AppHHouseholdIdMaintenanceIssuesIssueIdIndexRoute
   '/h/$householdId/maintenance/tasks/$taskId': typeof AppHHouseholdIdMaintenanceTasksTaskIdIndexRoute
+  '/h/$householdId/vehicles/$vehicleId/inspections': typeof AppHHouseholdIdVehiclesVehicleIdInspectionsIndexRoute
+  '/h/$householdId/vehicles/$vehicleId/insurance': typeof AppHHouseholdIdVehiclesVehicleIdInsuranceIndexRoute
+  '/h/$householdId/vehicles/$vehicleId/refuels': typeof AppHHouseholdIdVehiclesVehicleIdRefuelsIndexRoute
+  '/h/$householdId/vehicles/$vehicleId/service-plans': typeof AppHHouseholdIdVehiclesVehicleIdServicePlansIndexRoute
+  '/h/$householdId/vehicles/$vehicleId/service-records': typeof AppHHouseholdIdVehiclesVehicleIdServiceRecordsIndexRoute
+  '/h/$householdId/vehicles/$vehicleId/insurance/$policyId/renew': typeof AppHHouseholdIdVehiclesVehicleIdInsurancePolicyIdRenewRoute
+  '/h/$householdId/vehicles/$vehicleId/insurance/$policyId': typeof AppHHouseholdIdVehiclesVehicleIdInsurancePolicyIdIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -845,6 +1054,8 @@ export interface FileRoutesById {
   '/_app/h/$householdId/settings/invites': typeof AppHHouseholdIdSettingsInvitesRoute
   '/_app/h/$householdId/settings/members': typeof AppHHouseholdIdSettingsMembersRoute
   '/_app/h/$householdId/settings/modules': typeof AppHHouseholdIdSettingsModulesRoute
+  '/_app/h/$householdId/vehicles/new': typeof AppHHouseholdIdVehiclesNewRoute
+  '/_app/h/$householdId/vehicles/settings': typeof AppHHouseholdIdVehiclesSettingsRoute
   '/_app/h/$householdId/contacts/': typeof AppHHouseholdIdContactsIndexRoute
   '/_app/h/$householdId/documents/': typeof AppHHouseholdIdDocumentsIndexRoute
   '/_app/h/$householdId/expenses/': typeof AppHHouseholdIdExpensesIndexRoute
@@ -868,6 +1079,9 @@ export interface FileRoutesById {
   '/_app/h/$householdId/maintenance/properties/$propertyId': typeof AppHHouseholdIdMaintenancePropertiesPropertyIdRoute
   '/_app/h/$householdId/maintenance/tasks/new': typeof AppHHouseholdIdMaintenanceTasksNewRoute
   '/_app/h/$householdId/reminders/$reminderId/edit': typeof AppHHouseholdIdRemindersReminderIdEditRoute
+  '/_app/h/$householdId/vehicles/$vehicleId/costs': typeof AppHHouseholdIdVehiclesVehicleIdCostsRoute
+  '/_app/h/$householdId/vehicles/$vehicleId/edit': typeof AppHHouseholdIdVehiclesVehicleIdEditRoute
+  '/_app/h/$householdId/vehicles/$vehicleId/odometer': typeof AppHHouseholdIdVehiclesVehicleIdOdometerRoute
   '/_app/h/$householdId/expenses/$expenseId/': typeof AppHHouseholdIdExpensesExpenseIdIndexRoute
   '/_app/h/$householdId/expenses/recurring/': typeof AppHHouseholdIdExpensesRecurringIndexRoute
   '/_app/h/$householdId/expenses/settlements/': typeof AppHHouseholdIdExpensesSettlementsIndexRoute
@@ -877,6 +1091,7 @@ export interface FileRoutesById {
   '/_app/h/$householdId/maintenance/issues/': typeof AppHHouseholdIdMaintenanceIssuesIndexRoute
   '/_app/h/$householdId/maintenance/properties/': typeof AppHHouseholdIdMaintenancePropertiesIndexRoute
   '/_app/h/$householdId/maintenance/tasks/': typeof AppHHouseholdIdMaintenanceTasksIndexRoute
+  '/_app/h/$householdId/vehicles/$vehicleId/': typeof AppHHouseholdIdVehiclesVehicleIdIndexRoute
   '/_app/h/$householdId/expenses/recurring/$seriesId/recreate': typeof AppHHouseholdIdExpensesRecurringSeriesIdRecreateRoute
   '/_app/h/$householdId/maintenance/assets/$assetId/edit': typeof AppHHouseholdIdMaintenanceAssetsAssetIdEditRoute
   '/_app/h/$householdId/maintenance/contracts/$contractId/edit': typeof AppHHouseholdIdMaintenanceContractsContractIdEditRoute
@@ -884,10 +1099,27 @@ export interface FileRoutesById {
   '/_app/h/$householdId/maintenance/go/warranty/$warrantyId': typeof AppHHouseholdIdMaintenanceGoWarrantyWarrantyIdRoute
   '/_app/h/$householdId/maintenance/issues/$issueId/edit': typeof AppHHouseholdIdMaintenanceIssuesIssueIdEditRoute
   '/_app/h/$householdId/maintenance/tasks/$taskId/edit': typeof AppHHouseholdIdMaintenanceTasksTaskIdEditRoute
+  '/_app/h/$householdId/vehicles/$vehicleId/inspections/$inspectionId': typeof AppHHouseholdIdVehiclesVehicleIdInspectionsInspectionIdRoute
+  '/_app/h/$householdId/vehicles/$vehicleId/inspections/new': typeof AppHHouseholdIdVehiclesVehicleIdInspectionsNewRoute
+  '/_app/h/$householdId/vehicles/$vehicleId/insurance/new': typeof AppHHouseholdIdVehiclesVehicleIdInsuranceNewRoute
+  '/_app/h/$householdId/vehicles/$vehicleId/refuels/$refuelId': typeof AppHHouseholdIdVehiclesVehicleIdRefuelsRefuelIdRoute
+  '/_app/h/$householdId/vehicles/$vehicleId/refuels/new': typeof AppHHouseholdIdVehiclesVehicleIdRefuelsNewRoute
+  '/_app/h/$householdId/vehicles/$vehicleId/service-plans/$servicePlanId': typeof AppHHouseholdIdVehiclesVehicleIdServicePlansServicePlanIdRoute
+  '/_app/h/$householdId/vehicles/$vehicleId/service-plans/new': typeof AppHHouseholdIdVehiclesVehicleIdServicePlansNewRoute
+  '/_app/h/$householdId/vehicles/$vehicleId/service-records/$serviceRecordId': typeof AppHHouseholdIdVehiclesVehicleIdServiceRecordsServiceRecordIdRoute
+  '/_app/h/$householdId/vehicles/$vehicleId/service-records/new': typeof AppHHouseholdIdVehiclesVehicleIdServiceRecordsNewRoute
+  '/_app/h/$householdId/vehicles/go/$entityType/$entityId': typeof AppHHouseholdIdVehiclesGoEntityTypeEntityIdRoute
   '/_app/h/$householdId/maintenance/assets/$assetId/': typeof AppHHouseholdIdMaintenanceAssetsAssetIdIndexRoute
   '/_app/h/$householdId/maintenance/contracts/$contractId/': typeof AppHHouseholdIdMaintenanceContractsContractIdIndexRoute
   '/_app/h/$householdId/maintenance/issues/$issueId/': typeof AppHHouseholdIdMaintenanceIssuesIssueIdIndexRoute
   '/_app/h/$householdId/maintenance/tasks/$taskId/': typeof AppHHouseholdIdMaintenanceTasksTaskIdIndexRoute
+  '/_app/h/$householdId/vehicles/$vehicleId/inspections/': typeof AppHHouseholdIdVehiclesVehicleIdInspectionsIndexRoute
+  '/_app/h/$householdId/vehicles/$vehicleId/insurance/': typeof AppHHouseholdIdVehiclesVehicleIdInsuranceIndexRoute
+  '/_app/h/$householdId/vehicles/$vehicleId/refuels/': typeof AppHHouseholdIdVehiclesVehicleIdRefuelsIndexRoute
+  '/_app/h/$householdId/vehicles/$vehicleId/service-plans/': typeof AppHHouseholdIdVehiclesVehicleIdServicePlansIndexRoute
+  '/_app/h/$householdId/vehicles/$vehicleId/service-records/': typeof AppHHouseholdIdVehiclesVehicleIdServiceRecordsIndexRoute
+  '/_app/h/$householdId/vehicles/$vehicleId/insurance/$policyId/renew': typeof AppHHouseholdIdVehiclesVehicleIdInsurancePolicyIdRenewRoute
+  '/_app/h/$householdId/vehicles/$vehicleId/insurance/$policyId/': typeof AppHHouseholdIdVehiclesVehicleIdInsurancePolicyIdIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -938,6 +1170,8 @@ export interface FileRouteTypes {
     | '/h/$householdId/settings/invites'
     | '/h/$householdId/settings/members'
     | '/h/$householdId/settings/modules'
+    | '/h/$householdId/vehicles/new'
+    | '/h/$householdId/vehicles/settings'
     | '/h/$householdId/contacts/'
     | '/h/$householdId/documents/'
     | '/h/$householdId/expenses/'
@@ -961,6 +1195,9 @@ export interface FileRouteTypes {
     | '/h/$householdId/maintenance/properties/$propertyId'
     | '/h/$householdId/maintenance/tasks/new'
     | '/h/$householdId/reminders/$reminderId/edit'
+    | '/h/$householdId/vehicles/$vehicleId/costs'
+    | '/h/$householdId/vehicles/$vehicleId/edit'
+    | '/h/$householdId/vehicles/$vehicleId/odometer'
     | '/h/$householdId/expenses/$expenseId/'
     | '/h/$householdId/expenses/recurring/'
     | '/h/$householdId/expenses/settlements/'
@@ -970,6 +1207,7 @@ export interface FileRouteTypes {
     | '/h/$householdId/maintenance/issues/'
     | '/h/$householdId/maintenance/properties/'
     | '/h/$householdId/maintenance/tasks/'
+    | '/h/$householdId/vehicles/$vehicleId/'
     | '/h/$householdId/expenses/recurring/$seriesId/recreate'
     | '/h/$householdId/maintenance/assets/$assetId/edit'
     | '/h/$householdId/maintenance/contracts/$contractId/edit'
@@ -977,10 +1215,27 @@ export interface FileRouteTypes {
     | '/h/$householdId/maintenance/go/warranty/$warrantyId'
     | '/h/$householdId/maintenance/issues/$issueId/edit'
     | '/h/$householdId/maintenance/tasks/$taskId/edit'
+    | '/h/$householdId/vehicles/$vehicleId/inspections/$inspectionId'
+    | '/h/$householdId/vehicles/$vehicleId/inspections/new'
+    | '/h/$householdId/vehicles/$vehicleId/insurance/new'
+    | '/h/$householdId/vehicles/$vehicleId/refuels/$refuelId'
+    | '/h/$householdId/vehicles/$vehicleId/refuels/new'
+    | '/h/$householdId/vehicles/$vehicleId/service-plans/$servicePlanId'
+    | '/h/$householdId/vehicles/$vehicleId/service-plans/new'
+    | '/h/$householdId/vehicles/$vehicleId/service-records/$serviceRecordId'
+    | '/h/$householdId/vehicles/$vehicleId/service-records/new'
+    | '/h/$householdId/vehicles/go/$entityType/$entityId'
     | '/h/$householdId/maintenance/assets/$assetId/'
     | '/h/$householdId/maintenance/contracts/$contractId/'
     | '/h/$householdId/maintenance/issues/$issueId/'
     | '/h/$householdId/maintenance/tasks/$taskId/'
+    | '/h/$householdId/vehicles/$vehicleId/inspections/'
+    | '/h/$householdId/vehicles/$vehicleId/insurance/'
+    | '/h/$householdId/vehicles/$vehicleId/refuels/'
+    | '/h/$householdId/vehicles/$vehicleId/service-plans/'
+    | '/h/$householdId/vehicles/$vehicleId/service-records/'
+    | '/h/$householdId/vehicles/$vehicleId/insurance/$policyId/renew'
+    | '/h/$householdId/vehicles/$vehicleId/insurance/$policyId/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -1021,6 +1276,8 @@ export interface FileRouteTypes {
     | '/h/$householdId/settings/invites'
     | '/h/$householdId/settings/members'
     | '/h/$householdId/settings/modules'
+    | '/h/$householdId/vehicles/new'
+    | '/h/$householdId/vehicles/settings'
     | '/h/$householdId/contacts'
     | '/h/$householdId/documents'
     | '/h/$householdId/expenses'
@@ -1044,6 +1301,9 @@ export interface FileRouteTypes {
     | '/h/$householdId/maintenance/properties/$propertyId'
     | '/h/$householdId/maintenance/tasks/new'
     | '/h/$householdId/reminders/$reminderId/edit'
+    | '/h/$householdId/vehicles/$vehicleId/costs'
+    | '/h/$householdId/vehicles/$vehicleId/edit'
+    | '/h/$householdId/vehicles/$vehicleId/odometer'
     | '/h/$householdId/expenses/$expenseId'
     | '/h/$householdId/expenses/recurring'
     | '/h/$householdId/expenses/settlements'
@@ -1053,6 +1313,7 @@ export interface FileRouteTypes {
     | '/h/$householdId/maintenance/issues'
     | '/h/$householdId/maintenance/properties'
     | '/h/$householdId/maintenance/tasks'
+    | '/h/$householdId/vehicles/$vehicleId'
     | '/h/$householdId/expenses/recurring/$seriesId/recreate'
     | '/h/$householdId/maintenance/assets/$assetId/edit'
     | '/h/$householdId/maintenance/contracts/$contractId/edit'
@@ -1060,10 +1321,27 @@ export interface FileRouteTypes {
     | '/h/$householdId/maintenance/go/warranty/$warrantyId'
     | '/h/$householdId/maintenance/issues/$issueId/edit'
     | '/h/$householdId/maintenance/tasks/$taskId/edit'
+    | '/h/$householdId/vehicles/$vehicleId/inspections/$inspectionId'
+    | '/h/$householdId/vehicles/$vehicleId/inspections/new'
+    | '/h/$householdId/vehicles/$vehicleId/insurance/new'
+    | '/h/$householdId/vehicles/$vehicleId/refuels/$refuelId'
+    | '/h/$householdId/vehicles/$vehicleId/refuels/new'
+    | '/h/$householdId/vehicles/$vehicleId/service-plans/$servicePlanId'
+    | '/h/$householdId/vehicles/$vehicleId/service-plans/new'
+    | '/h/$householdId/vehicles/$vehicleId/service-records/$serviceRecordId'
+    | '/h/$householdId/vehicles/$vehicleId/service-records/new'
+    | '/h/$householdId/vehicles/go/$entityType/$entityId'
     | '/h/$householdId/maintenance/assets/$assetId'
     | '/h/$householdId/maintenance/contracts/$contractId'
     | '/h/$householdId/maintenance/issues/$issueId'
     | '/h/$householdId/maintenance/tasks/$taskId'
+    | '/h/$householdId/vehicles/$vehicleId/inspections'
+    | '/h/$householdId/vehicles/$vehicleId/insurance'
+    | '/h/$householdId/vehicles/$vehicleId/refuels'
+    | '/h/$householdId/vehicles/$vehicleId/service-plans'
+    | '/h/$householdId/vehicles/$vehicleId/service-records'
+    | '/h/$householdId/vehicles/$vehicleId/insurance/$policyId/renew'
+    | '/h/$householdId/vehicles/$vehicleId/insurance/$policyId'
   id:
     | '__root__'
     | '/'
@@ -1113,6 +1391,8 @@ export interface FileRouteTypes {
     | '/_app/h/$householdId/settings/invites'
     | '/_app/h/$householdId/settings/members'
     | '/_app/h/$householdId/settings/modules'
+    | '/_app/h/$householdId/vehicles/new'
+    | '/_app/h/$householdId/vehicles/settings'
     | '/_app/h/$householdId/contacts/'
     | '/_app/h/$householdId/documents/'
     | '/_app/h/$householdId/expenses/'
@@ -1136,6 +1416,9 @@ export interface FileRouteTypes {
     | '/_app/h/$householdId/maintenance/properties/$propertyId'
     | '/_app/h/$householdId/maintenance/tasks/new'
     | '/_app/h/$householdId/reminders/$reminderId/edit'
+    | '/_app/h/$householdId/vehicles/$vehicleId/costs'
+    | '/_app/h/$householdId/vehicles/$vehicleId/edit'
+    | '/_app/h/$householdId/vehicles/$vehicleId/odometer'
     | '/_app/h/$householdId/expenses/$expenseId/'
     | '/_app/h/$householdId/expenses/recurring/'
     | '/_app/h/$householdId/expenses/settlements/'
@@ -1145,6 +1428,7 @@ export interface FileRouteTypes {
     | '/_app/h/$householdId/maintenance/issues/'
     | '/_app/h/$householdId/maintenance/properties/'
     | '/_app/h/$householdId/maintenance/tasks/'
+    | '/_app/h/$householdId/vehicles/$vehicleId/'
     | '/_app/h/$householdId/expenses/recurring/$seriesId/recreate'
     | '/_app/h/$householdId/maintenance/assets/$assetId/edit'
     | '/_app/h/$householdId/maintenance/contracts/$contractId/edit'
@@ -1152,10 +1436,27 @@ export interface FileRouteTypes {
     | '/_app/h/$householdId/maintenance/go/warranty/$warrantyId'
     | '/_app/h/$householdId/maintenance/issues/$issueId/edit'
     | '/_app/h/$householdId/maintenance/tasks/$taskId/edit'
+    | '/_app/h/$householdId/vehicles/$vehicleId/inspections/$inspectionId'
+    | '/_app/h/$householdId/vehicles/$vehicleId/inspections/new'
+    | '/_app/h/$householdId/vehicles/$vehicleId/insurance/new'
+    | '/_app/h/$householdId/vehicles/$vehicleId/refuels/$refuelId'
+    | '/_app/h/$householdId/vehicles/$vehicleId/refuels/new'
+    | '/_app/h/$householdId/vehicles/$vehicleId/service-plans/$servicePlanId'
+    | '/_app/h/$householdId/vehicles/$vehicleId/service-plans/new'
+    | '/_app/h/$householdId/vehicles/$vehicleId/service-records/$serviceRecordId'
+    | '/_app/h/$householdId/vehicles/$vehicleId/service-records/new'
+    | '/_app/h/$householdId/vehicles/go/$entityType/$entityId'
     | '/_app/h/$householdId/maintenance/assets/$assetId/'
     | '/_app/h/$householdId/maintenance/contracts/$contractId/'
     | '/_app/h/$householdId/maintenance/issues/$issueId/'
     | '/_app/h/$householdId/maintenance/tasks/$taskId/'
+    | '/_app/h/$householdId/vehicles/$vehicleId/inspections/'
+    | '/_app/h/$householdId/vehicles/$vehicleId/insurance/'
+    | '/_app/h/$householdId/vehicles/$vehicleId/refuels/'
+    | '/_app/h/$householdId/vehicles/$vehicleId/service-plans/'
+    | '/_app/h/$householdId/vehicles/$vehicleId/service-records/'
+    | '/_app/h/$householdId/vehicles/$vehicleId/insurance/$policyId/renew'
+    | '/_app/h/$householdId/vehicles/$vehicleId/insurance/$policyId/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -1562,6 +1863,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppHHouseholdIdVehiclesIndexRouteImport
       parentRoute: typeof AppHHouseholdIdVehiclesRouteRoute
     }
+    '/_app/h/$householdId/vehicles/new': {
+      id: '/_app/h/$householdId/vehicles/new'
+      path: '/new'
+      fullPath: '/h/$householdId/vehicles/new'
+      preLoaderRoute: typeof AppHHouseholdIdVehiclesNewRouteImport
+      parentRoute: typeof AppHHouseholdIdVehiclesRouteRoute
+    }
+    '/_app/h/$householdId/vehicles/settings': {
+      id: '/_app/h/$householdId/vehicles/settings'
+      path: '/settings'
+      fullPath: '/h/$householdId/vehicles/settings'
+      preLoaderRoute: typeof AppHHouseholdIdVehiclesSettingsRouteImport
+      parentRoute: typeof AppHHouseholdIdVehiclesRouteRoute
+    }
     '/_app/h/$householdId/expenses/$expenseId/': {
       id: '/_app/h/$householdId/expenses/$expenseId/'
       path: '/$expenseId'
@@ -1723,6 +2038,34 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppHHouseholdIdRemindersReminderIdEditRouteImport
       parentRoute: typeof AppHHouseholdIdRouteRoute
     }
+    '/_app/h/$householdId/vehicles/$vehicleId/': {
+      id: '/_app/h/$householdId/vehicles/$vehicleId/'
+      path: '/$vehicleId'
+      fullPath: '/h/$householdId/vehicles/$vehicleId/'
+      preLoaderRoute: typeof AppHHouseholdIdVehiclesVehicleIdIndexRouteImport
+      parentRoute: typeof AppHHouseholdIdVehiclesRouteRoute
+    }
+    '/_app/h/$householdId/vehicles/$vehicleId/costs': {
+      id: '/_app/h/$householdId/vehicles/$vehicleId/costs'
+      path: '/$vehicleId/costs'
+      fullPath: '/h/$householdId/vehicles/$vehicleId/costs'
+      preLoaderRoute: typeof AppHHouseholdIdVehiclesVehicleIdCostsRouteImport
+      parentRoute: typeof AppHHouseholdIdVehiclesRouteRoute
+    }
+    '/_app/h/$householdId/vehicles/$vehicleId/edit': {
+      id: '/_app/h/$householdId/vehicles/$vehicleId/edit'
+      path: '/$vehicleId/edit'
+      fullPath: '/h/$householdId/vehicles/$vehicleId/edit'
+      preLoaderRoute: typeof AppHHouseholdIdVehiclesVehicleIdEditRouteImport
+      parentRoute: typeof AppHHouseholdIdVehiclesRouteRoute
+    }
+    '/_app/h/$householdId/vehicles/$vehicleId/odometer': {
+      id: '/_app/h/$householdId/vehicles/$vehicleId/odometer'
+      path: '/$vehicleId/odometer'
+      fullPath: '/h/$householdId/vehicles/$vehicleId/odometer'
+      preLoaderRoute: typeof AppHHouseholdIdVehiclesVehicleIdOdometerRouteImport
+      parentRoute: typeof AppHHouseholdIdVehiclesRouteRoute
+    }
     '/_app/h/$householdId/expenses/recurring/$seriesId/recreate': {
       id: '/_app/h/$householdId/expenses/recurring/$seriesId/recreate'
       path: '/recurring/$seriesId/recreate'
@@ -1799,6 +2142,125 @@ declare module '@tanstack/react-router' {
       fullPath: '/h/$householdId/maintenance/tasks/$taskId/edit'
       preLoaderRoute: typeof AppHHouseholdIdMaintenanceTasksTaskIdEditRouteImport
       parentRoute: typeof AppHHouseholdIdMaintenanceRouteRoute
+    }
+    '/_app/h/$householdId/vehicles/$vehicleId/inspections/': {
+      id: '/_app/h/$householdId/vehicles/$vehicleId/inspections/'
+      path: '/$vehicleId/inspections'
+      fullPath: '/h/$householdId/vehicles/$vehicleId/inspections/'
+      preLoaderRoute: typeof AppHHouseholdIdVehiclesVehicleIdInspectionsIndexRouteImport
+      parentRoute: typeof AppHHouseholdIdVehiclesRouteRoute
+    }
+    '/_app/h/$householdId/vehicles/$vehicleId/inspections/$inspectionId': {
+      id: '/_app/h/$householdId/vehicles/$vehicleId/inspections/$inspectionId'
+      path: '/$vehicleId/inspections/$inspectionId'
+      fullPath: '/h/$householdId/vehicles/$vehicleId/inspections/$inspectionId'
+      preLoaderRoute: typeof AppHHouseholdIdVehiclesVehicleIdInspectionsInspectionIdRouteImport
+      parentRoute: typeof AppHHouseholdIdVehiclesRouteRoute
+    }
+    '/_app/h/$householdId/vehicles/$vehicleId/inspections/new': {
+      id: '/_app/h/$householdId/vehicles/$vehicleId/inspections/new'
+      path: '/$vehicleId/inspections/new'
+      fullPath: '/h/$householdId/vehicles/$vehicleId/inspections/new'
+      preLoaderRoute: typeof AppHHouseholdIdVehiclesVehicleIdInspectionsNewRouteImport
+      parentRoute: typeof AppHHouseholdIdVehiclesRouteRoute
+    }
+    '/_app/h/$householdId/vehicles/$vehicleId/insurance/': {
+      id: '/_app/h/$householdId/vehicles/$vehicleId/insurance/'
+      path: '/$vehicleId/insurance'
+      fullPath: '/h/$householdId/vehicles/$vehicleId/insurance/'
+      preLoaderRoute: typeof AppHHouseholdIdVehiclesVehicleIdInsuranceIndexRouteImport
+      parentRoute: typeof AppHHouseholdIdVehiclesRouteRoute
+    }
+    '/_app/h/$householdId/vehicles/$vehicleId/insurance/new': {
+      id: '/_app/h/$householdId/vehicles/$vehicleId/insurance/new'
+      path: '/$vehicleId/insurance/new'
+      fullPath: '/h/$householdId/vehicles/$vehicleId/insurance/new'
+      preLoaderRoute: typeof AppHHouseholdIdVehiclesVehicleIdInsuranceNewRouteImport
+      parentRoute: typeof AppHHouseholdIdVehiclesRouteRoute
+    }
+    '/_app/h/$householdId/vehicles/$vehicleId/refuels/': {
+      id: '/_app/h/$householdId/vehicles/$vehicleId/refuels/'
+      path: '/$vehicleId/refuels'
+      fullPath: '/h/$householdId/vehicles/$vehicleId/refuels/'
+      preLoaderRoute: typeof AppHHouseholdIdVehiclesVehicleIdRefuelsIndexRouteImport
+      parentRoute: typeof AppHHouseholdIdVehiclesRouteRoute
+    }
+    '/_app/h/$householdId/vehicles/$vehicleId/refuels/$refuelId': {
+      id: '/_app/h/$householdId/vehicles/$vehicleId/refuels/$refuelId'
+      path: '/$vehicleId/refuels/$refuelId'
+      fullPath: '/h/$householdId/vehicles/$vehicleId/refuels/$refuelId'
+      preLoaderRoute: typeof AppHHouseholdIdVehiclesVehicleIdRefuelsRefuelIdRouteImport
+      parentRoute: typeof AppHHouseholdIdVehiclesRouteRoute
+    }
+    '/_app/h/$householdId/vehicles/$vehicleId/refuels/new': {
+      id: '/_app/h/$householdId/vehicles/$vehicleId/refuels/new'
+      path: '/$vehicleId/refuels/new'
+      fullPath: '/h/$householdId/vehicles/$vehicleId/refuels/new'
+      preLoaderRoute: typeof AppHHouseholdIdVehiclesVehicleIdRefuelsNewRouteImport
+      parentRoute: typeof AppHHouseholdIdVehiclesRouteRoute
+    }
+    '/_app/h/$householdId/vehicles/$vehicleId/service-plans/': {
+      id: '/_app/h/$householdId/vehicles/$vehicleId/service-plans/'
+      path: '/$vehicleId/service-plans'
+      fullPath: '/h/$householdId/vehicles/$vehicleId/service-plans/'
+      preLoaderRoute: typeof AppHHouseholdIdVehiclesVehicleIdServicePlansIndexRouteImport
+      parentRoute: typeof AppHHouseholdIdVehiclesRouteRoute
+    }
+    '/_app/h/$householdId/vehicles/$vehicleId/service-plans/$servicePlanId': {
+      id: '/_app/h/$householdId/vehicles/$vehicleId/service-plans/$servicePlanId'
+      path: '/$vehicleId/service-plans/$servicePlanId'
+      fullPath: '/h/$householdId/vehicles/$vehicleId/service-plans/$servicePlanId'
+      preLoaderRoute: typeof AppHHouseholdIdVehiclesVehicleIdServicePlansServicePlanIdRouteImport
+      parentRoute: typeof AppHHouseholdIdVehiclesRouteRoute
+    }
+    '/_app/h/$householdId/vehicles/$vehicleId/service-plans/new': {
+      id: '/_app/h/$householdId/vehicles/$vehicleId/service-plans/new'
+      path: '/$vehicleId/service-plans/new'
+      fullPath: '/h/$householdId/vehicles/$vehicleId/service-plans/new'
+      preLoaderRoute: typeof AppHHouseholdIdVehiclesVehicleIdServicePlansNewRouteImport
+      parentRoute: typeof AppHHouseholdIdVehiclesRouteRoute
+    }
+    '/_app/h/$householdId/vehicles/$vehicleId/service-records/': {
+      id: '/_app/h/$householdId/vehicles/$vehicleId/service-records/'
+      path: '/$vehicleId/service-records'
+      fullPath: '/h/$householdId/vehicles/$vehicleId/service-records/'
+      preLoaderRoute: typeof AppHHouseholdIdVehiclesVehicleIdServiceRecordsIndexRouteImport
+      parentRoute: typeof AppHHouseholdIdVehiclesRouteRoute
+    }
+    '/_app/h/$householdId/vehicles/$vehicleId/service-records/$serviceRecordId': {
+      id: '/_app/h/$householdId/vehicles/$vehicleId/service-records/$serviceRecordId'
+      path: '/$vehicleId/service-records/$serviceRecordId'
+      fullPath: '/h/$householdId/vehicles/$vehicleId/service-records/$serviceRecordId'
+      preLoaderRoute: typeof AppHHouseholdIdVehiclesVehicleIdServiceRecordsServiceRecordIdRouteImport
+      parentRoute: typeof AppHHouseholdIdVehiclesRouteRoute
+    }
+    '/_app/h/$householdId/vehicles/$vehicleId/service-records/new': {
+      id: '/_app/h/$householdId/vehicles/$vehicleId/service-records/new'
+      path: '/$vehicleId/service-records/new'
+      fullPath: '/h/$householdId/vehicles/$vehicleId/service-records/new'
+      preLoaderRoute: typeof AppHHouseholdIdVehiclesVehicleIdServiceRecordsNewRouteImport
+      parentRoute: typeof AppHHouseholdIdVehiclesRouteRoute
+    }
+    '/_app/h/$householdId/vehicles/go/$entityType/$entityId': {
+      id: '/_app/h/$householdId/vehicles/go/$entityType/$entityId'
+      path: '/go/$entityType/$entityId'
+      fullPath: '/h/$householdId/vehicles/go/$entityType/$entityId'
+      preLoaderRoute: typeof AppHHouseholdIdVehiclesGoEntityTypeEntityIdRouteImport
+      parentRoute: typeof AppHHouseholdIdVehiclesRouteRoute
+    }
+    '/_app/h/$householdId/vehicles/$vehicleId/insurance/$policyId/': {
+      id: '/_app/h/$householdId/vehicles/$vehicleId/insurance/$policyId/'
+      path: '/$vehicleId/insurance/$policyId'
+      fullPath: '/h/$householdId/vehicles/$vehicleId/insurance/$policyId/'
+      preLoaderRoute: typeof AppHHouseholdIdVehiclesVehicleIdInsurancePolicyIdIndexRouteImport
+      parentRoute: typeof AppHHouseholdIdVehiclesRouteRoute
+    }
+    '/_app/h/$householdId/vehicles/$vehicleId/insurance/$policyId/renew': {
+      id: '/_app/h/$householdId/vehicles/$vehicleId/insurance/$policyId/renew'
+      path: '/$vehicleId/insurance/$policyId/renew'
+      fullPath: '/h/$householdId/vehicles/$vehicleId/insurance/$policyId/renew'
+      preLoaderRoute: typeof AppHHouseholdIdVehiclesVehicleIdInsurancePolicyIdRenewRouteImport
+      parentRoute: typeof AppHHouseholdIdVehiclesRouteRoute
     }
   }
 }
@@ -2037,12 +2499,79 @@ const AppHHouseholdIdSettingsRouteRouteWithChildren =
   )
 
 interface AppHHouseholdIdVehiclesRouteRouteChildren {
+  AppHHouseholdIdVehiclesNewRoute: typeof AppHHouseholdIdVehiclesNewRoute
+  AppHHouseholdIdVehiclesSettingsRoute: typeof AppHHouseholdIdVehiclesSettingsRoute
   AppHHouseholdIdVehiclesIndexRoute: typeof AppHHouseholdIdVehiclesIndexRoute
+  AppHHouseholdIdVehiclesVehicleIdCostsRoute: typeof AppHHouseholdIdVehiclesVehicleIdCostsRoute
+  AppHHouseholdIdVehiclesVehicleIdEditRoute: typeof AppHHouseholdIdVehiclesVehicleIdEditRoute
+  AppHHouseholdIdVehiclesVehicleIdOdometerRoute: typeof AppHHouseholdIdVehiclesVehicleIdOdometerRoute
+  AppHHouseholdIdVehiclesVehicleIdIndexRoute: typeof AppHHouseholdIdVehiclesVehicleIdIndexRoute
+  AppHHouseholdIdVehiclesVehicleIdInspectionsInspectionIdRoute: typeof AppHHouseholdIdVehiclesVehicleIdInspectionsInspectionIdRoute
+  AppHHouseholdIdVehiclesVehicleIdInspectionsNewRoute: typeof AppHHouseholdIdVehiclesVehicleIdInspectionsNewRoute
+  AppHHouseholdIdVehiclesVehicleIdInsuranceNewRoute: typeof AppHHouseholdIdVehiclesVehicleIdInsuranceNewRoute
+  AppHHouseholdIdVehiclesVehicleIdRefuelsRefuelIdRoute: typeof AppHHouseholdIdVehiclesVehicleIdRefuelsRefuelIdRoute
+  AppHHouseholdIdVehiclesVehicleIdRefuelsNewRoute: typeof AppHHouseholdIdVehiclesVehicleIdRefuelsNewRoute
+  AppHHouseholdIdVehiclesVehicleIdServicePlansServicePlanIdRoute: typeof AppHHouseholdIdVehiclesVehicleIdServicePlansServicePlanIdRoute
+  AppHHouseholdIdVehiclesVehicleIdServicePlansNewRoute: typeof AppHHouseholdIdVehiclesVehicleIdServicePlansNewRoute
+  AppHHouseholdIdVehiclesVehicleIdServiceRecordsServiceRecordIdRoute: typeof AppHHouseholdIdVehiclesVehicleIdServiceRecordsServiceRecordIdRoute
+  AppHHouseholdIdVehiclesVehicleIdServiceRecordsNewRoute: typeof AppHHouseholdIdVehiclesVehicleIdServiceRecordsNewRoute
+  AppHHouseholdIdVehiclesGoEntityTypeEntityIdRoute: typeof AppHHouseholdIdVehiclesGoEntityTypeEntityIdRoute
+  AppHHouseholdIdVehiclesVehicleIdInspectionsIndexRoute: typeof AppHHouseholdIdVehiclesVehicleIdInspectionsIndexRoute
+  AppHHouseholdIdVehiclesVehicleIdInsuranceIndexRoute: typeof AppHHouseholdIdVehiclesVehicleIdInsuranceIndexRoute
+  AppHHouseholdIdVehiclesVehicleIdRefuelsIndexRoute: typeof AppHHouseholdIdVehiclesVehicleIdRefuelsIndexRoute
+  AppHHouseholdIdVehiclesVehicleIdServicePlansIndexRoute: typeof AppHHouseholdIdVehiclesVehicleIdServicePlansIndexRoute
+  AppHHouseholdIdVehiclesVehicleIdServiceRecordsIndexRoute: typeof AppHHouseholdIdVehiclesVehicleIdServiceRecordsIndexRoute
+  AppHHouseholdIdVehiclesVehicleIdInsurancePolicyIdRenewRoute: typeof AppHHouseholdIdVehiclesVehicleIdInsurancePolicyIdRenewRoute
+  AppHHouseholdIdVehiclesVehicleIdInsurancePolicyIdIndexRoute: typeof AppHHouseholdIdVehiclesVehicleIdInsurancePolicyIdIndexRoute
 }
 
 const AppHHouseholdIdVehiclesRouteRouteChildren: AppHHouseholdIdVehiclesRouteRouteChildren =
   {
+    AppHHouseholdIdVehiclesNewRoute: AppHHouseholdIdVehiclesNewRoute,
+    AppHHouseholdIdVehiclesSettingsRoute: AppHHouseholdIdVehiclesSettingsRoute,
     AppHHouseholdIdVehiclesIndexRoute: AppHHouseholdIdVehiclesIndexRoute,
+    AppHHouseholdIdVehiclesVehicleIdCostsRoute:
+      AppHHouseholdIdVehiclesVehicleIdCostsRoute,
+    AppHHouseholdIdVehiclesVehicleIdEditRoute:
+      AppHHouseholdIdVehiclesVehicleIdEditRoute,
+    AppHHouseholdIdVehiclesVehicleIdOdometerRoute:
+      AppHHouseholdIdVehiclesVehicleIdOdometerRoute,
+    AppHHouseholdIdVehiclesVehicleIdIndexRoute:
+      AppHHouseholdIdVehiclesVehicleIdIndexRoute,
+    AppHHouseholdIdVehiclesVehicleIdInspectionsInspectionIdRoute:
+      AppHHouseholdIdVehiclesVehicleIdInspectionsInspectionIdRoute,
+    AppHHouseholdIdVehiclesVehicleIdInspectionsNewRoute:
+      AppHHouseholdIdVehiclesVehicleIdInspectionsNewRoute,
+    AppHHouseholdIdVehiclesVehicleIdInsuranceNewRoute:
+      AppHHouseholdIdVehiclesVehicleIdInsuranceNewRoute,
+    AppHHouseholdIdVehiclesVehicleIdRefuelsRefuelIdRoute:
+      AppHHouseholdIdVehiclesVehicleIdRefuelsRefuelIdRoute,
+    AppHHouseholdIdVehiclesVehicleIdRefuelsNewRoute:
+      AppHHouseholdIdVehiclesVehicleIdRefuelsNewRoute,
+    AppHHouseholdIdVehiclesVehicleIdServicePlansServicePlanIdRoute:
+      AppHHouseholdIdVehiclesVehicleIdServicePlansServicePlanIdRoute,
+    AppHHouseholdIdVehiclesVehicleIdServicePlansNewRoute:
+      AppHHouseholdIdVehiclesVehicleIdServicePlansNewRoute,
+    AppHHouseholdIdVehiclesVehicleIdServiceRecordsServiceRecordIdRoute:
+      AppHHouseholdIdVehiclesVehicleIdServiceRecordsServiceRecordIdRoute,
+    AppHHouseholdIdVehiclesVehicleIdServiceRecordsNewRoute:
+      AppHHouseholdIdVehiclesVehicleIdServiceRecordsNewRoute,
+    AppHHouseholdIdVehiclesGoEntityTypeEntityIdRoute:
+      AppHHouseholdIdVehiclesGoEntityTypeEntityIdRoute,
+    AppHHouseholdIdVehiclesVehicleIdInspectionsIndexRoute:
+      AppHHouseholdIdVehiclesVehicleIdInspectionsIndexRoute,
+    AppHHouseholdIdVehiclesVehicleIdInsuranceIndexRoute:
+      AppHHouseholdIdVehiclesVehicleIdInsuranceIndexRoute,
+    AppHHouseholdIdVehiclesVehicleIdRefuelsIndexRoute:
+      AppHHouseholdIdVehiclesVehicleIdRefuelsIndexRoute,
+    AppHHouseholdIdVehiclesVehicleIdServicePlansIndexRoute:
+      AppHHouseholdIdVehiclesVehicleIdServicePlansIndexRoute,
+    AppHHouseholdIdVehiclesVehicleIdServiceRecordsIndexRoute:
+      AppHHouseholdIdVehiclesVehicleIdServiceRecordsIndexRoute,
+    AppHHouseholdIdVehiclesVehicleIdInsurancePolicyIdRenewRoute:
+      AppHHouseholdIdVehiclesVehicleIdInsurancePolicyIdRenewRoute,
+    AppHHouseholdIdVehiclesVehicleIdInsurancePolicyIdIndexRoute:
+      AppHHouseholdIdVehiclesVehicleIdInsurancePolicyIdIndexRoute,
   }
 
 const AppHHouseholdIdVehiclesRouteRouteWithChildren =

@@ -6,7 +6,7 @@
     },
     "nav": {
       "list": "Vehículos",
-      "settings": "Ajustes"
+      "settings": "Ajustes de Vehículos"
     },
     "perm": {
       "vehicleRead": "Ver vehículos",
@@ -26,14 +26,730 @@
     "entity": {
       "vehicle": "Vehículo",
       "refuel": "Repostaje",
-      "serviceRecord": "Intervención"
+      "serviceRecord": "Intervención",
+      "servicePlan": "Mantenimiento periódico",
+      "inspection": "Inspección",
+      "insurancePolicy": "Seguro"
     },
     "widget": {
-      "upcoming": "Próximos vencimientos"
+      "upcoming": "Próximos vencimientos",
+      "open": "Ver vehículos"
     },
-    "placeholder": {
-      "title": "Vehículos",
-      "empty": "Todavía no hay nada que mostrar aquí"
+    "document": {
+      "registrationCertificate": "Permiso de circulación",
+      "technicalSheet": "Ficha técnica",
+      "insuranceReceipt": "Recibo del seguro",
+      "inspectionReport": "Informe de la inspección"
+    },
+    "profile": {
+      "ES": {
+        "name": "España",
+        "inspectionName": "ITV",
+        "recheckName": "Volver a pasar la ITV",
+        "label": {
+          "0": "0 emisiones",
+          "ECO": "ECO",
+          "C": "C",
+          "B": "B",
+          "NONE": "Sin distintivo"
+        }
+      },
+      "GENERIC": {
+        "name": "Otro país",
+        "inspectionName": "Inspección",
+        "recheckName": "Repetir la inspección"
+      }
+    },
+    "refuel": {
+      "refuel": "Repostaje",
+      "charge": "Recarga"
+    },
+    "reminder": {
+      "itv": {
+        "ES": "ITV de {vehicle}",
+        "GENERIC": "Inspección de {vehicle}"
+      },
+      "itvRecheck": {
+        "ES": "Volver a pasar la ITV de {vehicle}",
+        "GENERIC": "Repetir la inspección de {vehicle}"
+      },
+      "insurance": "Vence el seguro de {vehicle}",
+      "insuranceOf": "Vence el seguro de {vehicle} ({insurer})",
+      "service": "{plan} · {vehicle}",
+      "serviceKm": "{plan} · {vehicle}, a los {km, number} km"
+    },
+    "calendar": {
+      "serviceRecord": "{title} · {vehicle}",
+      "inspection": {
+        "ES": "ITV · {vehicle}",
+        "GENERIC": "Inspección · {vehicle}"
+      }
+    },
+    "notification": {
+      "needsDetails": {
+        "inspection": {
+          "title": "Anota la inspección de {vehicle}",
+          "body": "Has marcado el recordatorio como hecho. Registra el resultado para que fogarr avise de la siguiente."
+        },
+        "insurance": {
+          "title": "Anota el seguro de {vehicle}",
+          "body": "Has marcado el recordatorio como hecho. Renueva la póliza para que fogarr avise del próximo vencimiento."
+        }
+      }
+    },
+    "cost": {
+      "refuel": "Repostaje · {vehicle}",
+      "charge": "Recarga · {vehicle}",
+      "serviceRecord": "{title} · {vehicle}",
+      "inspection": {
+        "ES": "ITV · {vehicle}",
+        "GENERIC": "Inspección · {vehicle}"
+      },
+      "insurance": "Seguro · {vehicle}",
+      "insuranceOf": "Seguro {insurer} · {vehicle}"
+    },
+    "activity": {
+      "vehicle": {
+        "created": "Se añadió «{name}»",
+        "updated": "Se editó «{name}»",
+        "archived": "Se archivó «{name}»",
+        "restored": "Se recuperó «{name}»"
+      },
+      "refuel": {
+        "recorded": "Se anotó un repostaje de «{vehicle}»",
+        "updated": "Se editó un repostaje de «{vehicle}»",
+        "deleted": "Se borró un repostaje de «{vehicle}»"
+      },
+      "servicePlan": {
+        "created": "Se añadió «{title}» al mantenimiento de «{vehicle}»",
+        "updated": "Se cambió «{title}» en el mantenimiento de «{vehicle}»",
+        "deleted": "Se quitó «{title}» del mantenimiento de «{vehicle}»"
+      },
+      "serviceRecord": {
+        "recorded": "Se registró «{title}» en «{vehicle}»",
+        "updated": "Se editó «{title}» de «{vehicle}»",
+        "deleted": "Se borró «{title}» de «{vehicle}»"
+      },
+      "inspection": {
+        "recorded": "Se registró una inspección de «{vehicle}»",
+        "updated": "Se editó una inspección de «{vehicle}»",
+        "deleted": "Se borró una inspección de «{vehicle}»"
+      },
+      "insurancePolicy": {
+        "created": "Se añadió el seguro de «{vehicle}»",
+        "updated": "Se editó el seguro de «{vehicle}»",
+        "renewed": "Se renovó el seguro de «{vehicle}»",
+        "deleted": "Se borró una póliza de «{vehicle}»"
+      }
+    },
+    "errors": {
+      "VEHICLE_PLATE_TAKEN": "Ya hay un vehículo con esa matrícula",
+      "VEHICLE_ARCHIVED": "El vehículo está archivado: recupéralo para cambiar algo",
+      "SECTION_DISABLED": "Este vehículo no tiene activada esa sección",
+      "READING_IS_DERIVED": "Esta lectura viene de otro registro: cámbiala allí",
+      "ODOMETER_INCONSISTENT": "Los kilómetros no encajan con otra lectura",
+      "REFUEL_AMOUNTS_MISMATCH": "La cantidad, el precio y el importe no cuadran",
+      "ENERGY_NOT_ALLOWED": "Este vehículo no usa esa energía",
+      "PLAN_REQUIRES_ODOMETER": "Indica los kilómetros de la última vez o anota antes una lectura"
+    },
+    "common": {
+      "other": "Otro",
+      "more": "Ver más",
+      "edit": "Editar",
+      "editOf": "Editar: {name}",
+      "remove": "Borrar",
+      "notes": "Notas",
+      "archived": "Archivado",
+      "amount": "Importe",
+      "km": "Kilómetros",
+      "date": "Fecha",
+      "call": "Llamar al {phone}",
+      "callTo": "Llamar a {name}: {phone}",
+      "readOnly": "No puedes hacer cambios aquí: el hogar o el vehículo está archivado, o tu rol no lo permite",
+      "invalidKm": "Escribe los kilómetros sin decimales",
+      "invalidDate": "Elige una fecha válida",
+      "invalidField": "Revisa «{field}»: el valor no es válido",
+      "dropsExpense": "Sin importe, al guardar se borra también su gasto",
+      "deleteExpense": "Borrar también su gasto",
+      "deleteExpenseHint": "Si lo dejas, el gasto sigue en Gastos por su cuenta",
+      "missing": "Este vehículo ya no existe",
+      "saved": "Guardado",
+      "optional": "Sin indicar",
+      "odometerConflict": {
+        "EARLIER": "Los kilómetros no encajan: el {date} ya marcaba {km}",
+        "LATER": "Los kilómetros no encajan: el {date} marcaba {km}, y esta fecha es anterior"
+      },
+      "recordMissing": "Este registro ya no existe. Puede que alguien lo haya borrado"
+    },
+    "due": {
+      "title": "Próximamente",
+      "empty": "No hay nada pendiente",
+      "emptyVehicle": "Todo al día: no hay nada pendiente",
+      "status": {
+        "OK": "Al día",
+        "DUE_SOON": "Próximo",
+        "OVERDUE": "Vencido"
+      },
+      "statusCount": {
+        "OK": "Al día ({count})",
+        "DUE_SOON": "Próximos: {count}",
+        "OVERDUE": "Vencidos: {count}"
+      },
+      "on": "Vence el {date}",
+      "since": "Venció el {date}",
+      "estimated": "Hacia el {date}, según el uso",
+      "remaining": "faltan {km}",
+      "exceeded": "pasado por {km}",
+      "atKm": "a los {km}"
+    },
+    "files": {
+      "takePhoto": "Hacer foto",
+      "addPhoto": "Añadir foto",
+      "addReceipt": "Añadir ticket",
+      "removeOf": "Quitar {name}"
+    },
+    "type": {
+      "CAR": "Coche",
+      "VAN": "Furgoneta",
+      "MOTORHOME": "Autocaravana",
+      "MOTORCYCLE": "Moto",
+      "MOPED": "Ciclomotor",
+      "BICYCLE": "Bicicleta",
+      "EBIKE": "Bicicleta eléctrica",
+      "KICK_SCOOTER": "Patinete eléctrico",
+      "TRAILER": "Remolque",
+      "OTHER": "Otro"
+    },
+    "fuel": {
+      "GASOLINE": "Gasolina",
+      "DIESEL": "Diésel",
+      "ELECTRIC": "Eléctrico",
+      "HYBRID_GASOLINE": "Híbrido de gasolina",
+      "HYBRID_DIESEL": "Híbrido diésel",
+      "PLUGIN_HYBRID_GASOLINE": "Híbrido enchufable de gasolina",
+      "PLUGIN_HYBRID_DIESEL": "Híbrido enchufable diésel",
+      "LPG_BIFUEL": "GLP y gasolina",
+      "CNG_BIFUEL": "Gas natural y gasolina",
+      "HYDROGEN": "Hidrógeno",
+      "NONE": "Sin combustible",
+      "OTHER": "Otro"
+    },
+    "energy": {
+      "GASOLINE": "Gasolina",
+      "DIESEL": "Diésel",
+      "LPG": "GLP",
+      "CNG": "Gas natural (GNC)",
+      "HYDROGEN": "Hidrógeno",
+      "ELECTRICITY": "Electricidad"
+    },
+    "charge": {
+      "HOME": "En casa",
+      "PUBLIC_AC": "Pública, normal (AC)",
+      "PUBLIC_DC": "Pública, rápida (DC)"
+    },
+    "ownership": {
+      "OWNED": "En propiedad",
+      "FINANCED": "Financiado",
+      "LEASED": "Renting o leasing",
+      "COMPANY": "De empresa"
+    },
+    "archiveReason": {
+      "SOLD": "Vendido",
+      "SCRAPPED": "Desguace",
+      "OTHER": "Otro motivo"
+    },
+    "odometerSource": {
+      "MANUAL": "Lectura",
+      "REFUEL": "Repostaje",
+      "SERVICE": "Taller o mantenimiento",
+      "INSPECTION": "Inspección",
+      "ISSUE": "Avería",
+      "PURCHASE": "Compra",
+      "SALE": "Venta",
+      "REPLACEMENT": "Cambio de cuentakilómetros"
+    },
+    "warning": {
+      "ODOMETER_JUMP": "Son muchos kilómetros desde la lectura anterior: comprueba que están bien",
+      "VIN_SUSPICIOUS": "Un bastidor nunca lleva las letras I, O ni Q: compruébalo",
+      "PLATE_FORMAT_UNUSUAL": "La matrícula no tiene la forma habitual: comprueba que está bien",
+      "POLICY_OVERLAP": "Hay otra póliza que cubre parte de las mismas fechas"
+    },
+    "plans": {
+      "title": "Plan de mantenimiento",
+      "new": "Añadir un mantenimiento",
+      "edit": "Editar el mantenimiento",
+      "empty": "Apunta lo que hay que hacer cada cierto tiempo o cada tantos kilómetros (aceite, filtros, neumáticos…) y fogarr te avisará antes de que toque.",
+      "missing": "Ese mantenimiento ya no existe",
+      "paused": "En pausa",
+      "everyKm": "Cada {km}",
+      "everyMonths": "Cada {months, plural, one {mes} other {# meses}}",
+      "everyBoth": "Cada {km} o {months, plural, one {# mes} other {# meses}}, lo que llegue antes",
+      "lastDone": "Última vez: {date}",
+      "lastDoneKm": "Última vez: {date}, a los {km}",
+      "seeRecord": "Ver la intervención",
+      "estimatedBaseline": "Punto de partida estimado: nadie ha dicho cuándo se hizo por última vez.",
+      "needsReadings": "Añade lecturas del cuentakilómetros para poder avisarte.",
+      "addReading": "Anotar los kilómetros",
+      "kmBar": "Kilómetros",
+      "kmBarValue": "{used} de {total}",
+      "kmBarOver": "{km} de más",
+      "timeBar": "Tiempo",
+      "timeBarLeft": "{days, plural, =0 {toca hoy} one {falta # día} other {faltan # días}}",
+      "timeBarOver": "{days, plural, one {# día de más} other {# días de más}}",
+      "done": "Hecho",
+      "doneOf": "Hecho: {title}",
+      "editOf": "Editar «{title}»",
+      "seeAll": "Ver el plan completo",
+      "field": {
+        "title": "Qué hay que hacer",
+        "intervalKm": "Cada cuántos kilómetros",
+        "intervalMonths": "Cada cuántos meses",
+        "intervalHint": "Rellena uno de los dos o los dos: tocará con lo que llegue antes.",
+        "baseline": "La última vez",
+        "baselineHint": "Si no lo sabes, déjalo vacío: se empieza a contar desde hoy y se marca como estimado.",
+        "baselineDate": "Fecha de la última vez",
+        "baselineOdometer": "Kilómetros de la última vez",
+        "baselineFromRecord": "La última vez sale de una intervención: para cambiarla, edita la intervención.",
+        "notes": "Notas",
+        "isActive": "En marcha",
+        "isActiveHint": "En pausa no vence ni avisa."
+      },
+      "error": {
+        "title": "Escribe qué hay que hacer",
+        "interval": "Indica cada cuántos kilómetros, cada cuántos meses o las dos cosas",
+        "intervalKm": "Escribe los kilómetros del intervalo sin decimales",
+        "intervalMonths": "Los meses van de 1 a 600",
+        "baselineDate": "La última vez no puede ser una fecha futura",
+        "baselineOdometer": "Escribe los kilómetros sin decimales"
+      },
+      "removeTitle": "¿Borrar «{title}»?",
+      "removeBody": "Dejará de avisar. Las intervenciones que lo cumplieron se conservan."
+    },
+    "records": {
+      "title": "Intervenciones",
+      "recent": "Intervenciones recientes",
+      "new": "Registrar intervención",
+      "edit": "Editar la intervención",
+      "seeAll": "Ver todas",
+      "empty": "Aquí queda lo que se le hace al vehículo: revisiones, reparaciones, neumáticos… con su taller, su factura y su coste.",
+      "missing": "Esa intervención ya no existe",
+      "needsReview": "Pendiente de completar",
+      "needsReviewHint": "Se creó al marcar un recordatorio como hecho. Completa los kilómetros, el taller y el importe.",
+      "complete": "Completar",
+      "selfService": "Hecho por mí",
+      "cost": "Coste",
+      "warranty": "Garantía de la intervención",
+      "warrantyDate": "Hasta el {date}",
+      "warrantyKm": "Hasta los {km}",
+      "warrantyBoth": "Hasta el {date} o los {km}",
+      "files": "Facturas y fotos",
+      "addInvoice": "Añadir factura",
+      "addPhoto": "Añadir foto",
+      "attachments": "{count, plural, one {# fichero} other {# ficheros}}",
+      "field": {
+        "plans": "Qué mantenimientos cumple",
+        "plansHint": "Al guardar, los marcados vuelven a contar desde esta fecha y estos kilómetros.",
+        "needsKm": "Sin los kilómetros no se sabrá cuándo vuelve a tocar por kilómetros.",
+        "title": "Qué se ha hecho",
+        "kind": "Tipo",
+        "date": "Fecha",
+        "workshop": "Taller",
+        "description": "Detalles",
+        "warrantyUntilDate": "Garantía hasta la fecha",
+        "warrantyUntilKm": "Garantía hasta los kilómetros"
+      },
+      "error": {
+        "title": "Escribe qué se ha hecho",
+        "serviceDate": "Elige una fecha que no sea futura",
+        "odometer": "Escribe los kilómetros sin decimales",
+        "amount": "Escribe un importe de 0 o más, con dos decimales como máximo",
+        "warrantyUntilDate": "La garantía no puede acabar antes de la intervención",
+        "warrantyUntilKm": "Escribe los kilómetros de la garantía sin decimales"
+      },
+      "removeTitle": "¿Borrar «{title}»?",
+      "removeBody": "Se borran también su lectura de kilómetros y su coste. Los mantenimientos que cumplía vuelven a su última vez anterior."
+    },
+    "inspections": {
+      "new": "Registrar {name}",
+      "edit": "Editar {name}",
+      "empty": "Guarda cada inspección con su resultado y su informe: fogarr te avisará antes de la siguiente.",
+      "missing": "Esa inspección ya no existe",
+      "next": "Próxima: {date}",
+      "suggestedNext": "Orientativa, según su matriculación: {date}. Confírmala en la ficha del vehículo.",
+      "noNext": "Sin fecha para la próxima",
+      "exempt": "Este vehículo está exento de inspección",
+      "validUntil": "Válida hasta el {date}",
+      "recheckBy": "Hay que repetirla antes del {date}",
+      "recheckNoDate": "Hay que repetirla",
+      "pendingTitle": "Falta superar la inspección",
+      "cannotDrive": "Con un resultado negativo el vehículo no puede circular.",
+      "report": "Informe",
+      "addReport": "Añadir informe",
+      "field": {
+        "date": "Fecha de la inspección",
+        "result": "Resultado",
+        "validUntilDate": "Válida hasta",
+        "validUntilHint": "Propuesta orientativa: compruébala con el informe.",
+        "recheckByDate": "Fecha límite para repetirla",
+        "recheckHint": "Propuesta según el plazo habitual: compruébala con el informe.",
+        "station": "Estación",
+        "reportNumber": "Número de informe",
+        "defects": "Defectos anotados"
+      },
+      "error": {
+        "inspectionDate": "Elige una fecha que no sea futura",
+        "validUntilDate": "«Válida hasta» tiene que ser posterior a la inspección",
+        "recheckByDate": "La fecha límite tiene que ser posterior a la inspección",
+        "odometer": "Escribe los kilómetros sin decimales",
+        "amount": "Escribe un importe de 0 o más, con dos decimales como máximo"
+      },
+      "removeTitle": "¿Borrar la inspección del {date}?",
+      "removeBody": "Se borran también su lectura de kilómetros y su coste, y la próxima fecha se vuelve a calcular."
+    },
+    "insurance": {
+      "title": "Seguro",
+      "new": "Añadir una póliza",
+      "edit": "Editar la póliza",
+      "empty": "Guarda la póliza con sus teléfonos y sus documentos: fogarr te avisará antes de que venza.",
+      "missing": "Esa póliza ya no existe",
+      "current": "Vigente",
+      "future": "Aún no ha empezado",
+      "ended": "Terminada",
+      "period": "Del {from} al {to}",
+      "noInsurer": "Póliza sin aseguradora",
+      "renew": "Renovar",
+      "renewTitle": "Renovar la póliza",
+      "renewHint": "Se crea la póliza del periodo siguiente con los datos de esta. Escribe la prima nueva.",
+      "renewed": "Ver la póliza que la renueva",
+      "deltaUp": "{amount} más que el periodo anterior",
+      "deltaDown": "{amount} menos que el periodo anterior",
+      "deltaSame": "Lo mismo que el periodo anterior",
+      "documents": "Documentos de la póliza",
+      "addDocument": "Añadir documento",
+      "deferred": "La póliza empieza más adelante: se guarda sin crear el gasto. Cuando empiece podrás pasarla a Gastos desde su ficha.",
+      "nobody": "Sin indicar",
+      "yes": "Sí",
+      "no": "No",
+      "field": {
+        "insurer": "Aseguradora",
+        "policyNumber": "Número de póliza",
+        "coverage": "Cobertura",
+        "excess": "Franquicia",
+        "startDate": "Empieza el",
+        "endDate": "Termina el",
+        "endHint": "El último día que cubre.",
+        "premium": "Prima de todo el periodo",
+        "paymentFrequency": "Forma de pago",
+        "autoRenews": "Se renueva sola",
+        "policyholder": "Tomador",
+        "assistance": "Asistencia en carretera",
+        "assistanceHint": "Si no eliges otro contacto, se usa el teléfono de emergencias de la aseguradora.",
+        "claims": "Siniestros",
+        "notes": "Notas"
+      },
+      "error": {
+        "insurer": "Elige la aseguradora",
+        "startDate": "Elige cuándo empieza",
+        "endDate": "Tiene que terminar después de empezar",
+        "excess": "Escribe la franquicia con dos decimales como máximo",
+        "amount": "Escribe una prima de 0 o más, con dos decimales como máximo"
+      },
+      "removeTitle": "¿Borrar esta póliza?",
+      "removeBody": "Se borran también su coste y su aviso."
+    },
+    "costs": {
+      "title": "Costes",
+      "period": "Periodo",
+      "periods": {
+        "year": "Últimos 12 meses",
+        "thisYear": "Este año",
+        "lastYear": "El año pasado",
+        "all": "Todo"
+      },
+      "total": "Total",
+      "byCategory": "Por categoría",
+      "byMonth": "Por mes",
+      "month": "Mes",
+      "amount": "Importe",
+      "records": "{count, plural, one {# registro} other {# registros}}",
+      "empty": "No hay costes en este periodo. Salen solos de los repostajes, las intervenciones, las inspecciones y los seguros que tengan importe.",
+      "truncated": "Solo se enseñan los registros más recientes; los totales los cuentan todos."
+    },
+    "papers": {
+      "seeInspections": "Ver las inspecciones",
+      "seeInsurance": "Ver el seguro",
+      "noPolicy": "Sin una póliza vigente"
+    },
+    "serviceKind": {
+      "MAINTENANCE": "Mantenimiento",
+      "REPAIR": "Reparación",
+      "TYRES": "Neumáticos",
+      "BODYWORK": "Chapa y pintura",
+      "OTHER": "Otro"
+    },
+    "coverage": {
+      "THIRD_PARTY": "A terceros",
+      "THIRD_PARTY_PLUS": "A terceros ampliado",
+      "COMPREHENSIVE_EXCESS": "Todo riesgo con franquicia",
+      "COMPREHENSIVE": "Todo riesgo",
+      "OTHER": "Otra"
+    },
+    "paymentFrequency": {
+      "ANNUAL": "Anual",
+      "SEMIANNUAL": "Semestral",
+      "QUARTERLY": "Trimestral",
+      "MONTHLY": "Mensual"
+    },
+    "inspectionResult": {
+      "FAVORABLE": "Favorable",
+      "FAVORABLE_WITH_DEFECTS": "Favorable con defectos leves",
+      "UNFAVORABLE": "Desfavorable",
+      "NEGATIVE": "Negativa"
+    },
+    "costCategory": {
+      "FUEL": "Combustible y recargas",
+      "SERVICE": "Mantenimiento",
+      "REPAIR": "Reparaciones",
+      "TYRES": "Neumáticos",
+      "INSPECTION": "Inspecciones",
+      "INSURANCE": "Seguro",
+      "TAX": "Impuestos",
+      "FINE": "Multas",
+      "OTHER": "Otros",
+      "ALLOCATED": "Gastos imputados"
+    },
+    "form": {
+      "newTitle": "Añadir vehículo",
+      "editTitle": "Editar vehículo",
+      "create": "Crear",
+      "completeNow": "Completar ahora (opcional)",
+      "type": "Tipo",
+      "name": "Nombre",
+      "nameHint": "Como lo llamáis en casa: «León», «La furgo»…",
+      "nameMissing": "Ponle un nombre",
+      "plate": "Matrícula",
+      "make": "Marca",
+      "model": "Modelo",
+      "trim": "Versión",
+      "modelYear": "Año del modelo",
+      "color": "Color",
+      "vin": "Bastidor o número de serie",
+      "fuelType": "Combustible",
+      "firstRegistrationDate": "Primera matriculación",
+      "nextInspectionDate": "Próxima fecha: {inspection}",
+      "suggestedDate": "Fecha orientativa: {date}",
+      "suggestedLabel": "Por el combustible y la antigüedad: {label}",
+      "use": "Usar",
+      "inspectionExempt": "No tiene que pasarla: {inspection}",
+      "environmentalLabel": "Distintivo ambiental",
+      "currentOdometer": "Kilómetros actuales",
+      "technical": "Datos técnicos y compra",
+      "displacementCc": "Cilindrada (cc)",
+      "powerKw": "Potencia (kW)",
+      "fiscalHorsepower": "Potencia fiscal (CVF)",
+      "tankCapacity": "Capacidad del depósito (litros)",
+      "batteryCapacity": "Batería (kWh)",
+      "homeElectricityPrice": "Precio de la luz en casa (por kWh)",
+      "homeElectricityPriceHint": "Con él se propone el importe de las recargas en casa",
+      "estimatedAnnualKm": "Kilómetros al año",
+      "estimatedAnnualKmHint": "Se usa mientras no haya lecturas suficientes para calcularlos",
+      "ownershipKind": "Propiedad",
+      "purchaseDate": "Fecha de compra",
+      "purchasePrice": "Precio de compra",
+      "purchasePriceHint": "Solo es un dato de la ficha: no crea un gasto",
+      "purchaseOdometer": "Kilómetros al comprarlo",
+      "purchaseOdometerHint": "Con la fecha de compra, es su primera lectura",
+      "fact": {
+        "tyreSizeFront": "Neumáticos delanteros",
+        "tyreSizeRear": "Neumáticos traseros",
+        "tyrePressureFront": "Presión delantera",
+        "tyrePressureRear": "Presión trasera",
+        "oilSpec": "Aceite",
+        "notes": "Otros datos útiles"
+      },
+      "oilCapacity": "Capacidad de aceite (litros)",
+      "sections": "Tipo y secciones",
+      "sectionsHint": "Qué quieres llevar de este vehículo. Quitar una sección no borra lo apuntado",
+      "section": {
+        "tracksOdometer": "Cuentakilómetros",
+        "tracksEnergy": "Repostajes y recargas",
+        "hasInsurance": "Seguro"
+      },
+      "notes": "Notas",
+      "changePhoto": "Cambiar la foto",
+      "removePhoto": "Quitar la foto",
+      "drivers": "Conductores habituales",
+      "driversHint": "Reciben los avisos del vehículo. Sin ninguno, los recibe todo el hogar",
+      "primaryDriver": "Conductor principal",
+      "saveDrivers": "Guardar conductores",
+      "archiveTitle": "Venta o baja",
+      "archiveHint": "Al archivarlo deja de avisar y queda en solo lectura, con su historial. Se puede recuperar",
+      "archive": "Archivar",
+      "archiveConfirm": "¿Archivar «{name}»?",
+      "archiveReason": "Motivo",
+      "salePrice": "Precio de venta",
+      "finalOdometer": "Kilómetros finales"
+    },
+    "detail": {
+      "facts": "Datos útiles",
+      "tabs": "Apartados de la ficha",
+      "tab": {
+        "summary": "Resumen",
+        "maintenance": "Mantenimiento",
+        "costs": "Costes",
+        "papers": "Papeles"
+      },
+      "archivedNote": "Está archivado: su historial se puede consultar, pero no cambiar, y no avisa de nada",
+      "restore": "Recuperar",
+      "inspectionMissing": "Falta la próxima fecha: {inspection}",
+      "inspectionSuggested": "Por su tipo y antigüedad podría tocarle el {date}. Es orientativa: compruébala en el último informe",
+      "inspectionAsk": "Indícala para que fogarr avise a tiempo",
+      "inspectionConfirm": "Confirmar la fecha",
+      "policy": "Seguro en vigor",
+      "insurer": "Aseguradora",
+      "assistance": "Asistencia",
+      "policyNumber": "Número de póliza",
+      "policyUntil": "Cubre hasta",
+      "policyOpen": "Ver la póliza",
+      "use": "Uso y consumo",
+      "average": "Media de 12 meses ({energy})",
+      "data": "Datos",
+      "primary": "{name} (principal)",
+      "liters": "{value} litros",
+      "oilCapacity": "Capacidad de aceite",
+      "complete": "Editar los datos"
+    },
+    "garage": {
+      "title": "Garaje",
+      "add": "Añadir vehículo",
+      "filter": "Qué vehículos se ven",
+      "view": {
+        "all": "Todos",
+        "mine": "Míos",
+        "archived": "Archivados"
+      },
+      "empty": {
+        "all": "Añade el primer vehículo para llevar sus repostajes, su mantenimiento, la inspección y el seguro",
+        "mine": "No figuras como conductor de ningún vehículo",
+        "archived": "Aquí quedan los vehículos vendidos o dados de baja, con su historial"
+      }
+    },
+    "refuels": {
+      "title": "Repostajes",
+      "new": "Repostaje",
+      "newOf": "Nuevo repostaje de {name}",
+      "all": "Todos los repostajes",
+      "empty": "Apunta aquí cada repostaje para saber cuánto gasta y cuánto cuesta",
+      "missing": "Este repostaje ya no existe",
+      "noVehicle": "Ningún vehículo del garaje lleva repostajes. Actívalos en su ficha, en «Tipo y secciones»",
+      "saved": "Repostaje guardado",
+      "energy": "Energía",
+      "quantity": "Cantidad ({unit})",
+      "amountOf": "Cantidad",
+      "total": "Importe total",
+      "unitPrice": "Precio por {unit} ({currency})",
+      "price": "Precio por unidad",
+      "calculated": "Calculado: {value}",
+      "fromHomePrice": "Con tu tarifa de casa: {value}. Escribe 0 para no contarlo",
+      "fullTank": "Depósito lleno",
+      "fullTankHint": "El consumo se calcula de un lleno al siguiente",
+      "fullCharge": "Carga completa",
+      "fullChargeHint": "Hasta el nivel de siempre, sea el 80 % o el 100 %",
+      "partial": "Parcial",
+      "missed": "Falta el anterior",
+      "chargeKind": "Tipo de recarga",
+      "cost": "Coste",
+      "costToExpenses": "Coste: se añade a Gastos",
+      "costOnly": "Coste: no se añade a Gastos",
+      "more": "Más datos",
+      "missedPrevious": "Me faltó apuntar el anterior",
+      "missedPreviousHint": "No se calcula el consumo de este tramo",
+      "station": "Estación",
+      "receipt": "Ticket",
+      "removeTitle": "¿Borrar el repostaje?",
+      "removeBody": "Se borran también su lectura de kilómetros y su coste",
+      "error": {
+        "date": "Elige una fecha válida",
+        "quantity": "Escribe una cantidad mayor que 0, con tres decimales como máximo",
+        "unitPrice": "Escribe el precio con tres decimales como máximo",
+        "amount": "Escribe un importe de 0 o más, con dos decimales como máximo",
+        "odometer": "Escribe los kilómetros sin decimales",
+        "missing": "Indica la cantidad, o el importe y el precio",
+        "mismatch": "La cantidad por el precio no da ese importe. Corrige uno, o deja uno vacío y se calcula"
+      }
+    },
+    "odometer": {
+      "title": "Cuentakilómetros",
+      "update": "Actualizar kilómetros",
+      "none": "Sin lecturas de kilómetros",
+      "currentOn": "{km} ({date})",
+      "last": "Última lectura: {km}",
+      "lastOn": "Última lectura: {km} ({date})",
+      "usage": "Uso estimado",
+      "usageMeasured": "Unos {km} al año, según las lecturas",
+      "usageDeclared": "Unos {km} al año, según lo indicado en la ficha",
+      "usageUnknown": "Con dos lecturas separadas al menos 14 días se calcula cuánto se usa",
+      "chart": "Kilómetros en cada lectura",
+      "newTitle": "Nueva lectura",
+      "note": "Nota",
+      "empty": "Apunta los kilómetros para que fogarr sepa cuándo toca cada mantenimiento",
+      "total": "{km} en total",
+      "previousMarked": "el anterior marcaba {km}",
+      "removeTitle": "¿Borrar la lectura de {km}?",
+      "replaceTitle": "He cambiado el cuentakilómetros",
+      "replaceHint": "La cuenta sigue desde lo que marcaba el anterior: el mantenimiento y el consumo no se pierden",
+      "previousFinal": "Lo último que marcó el viejo",
+      "newStart": "Lo que marca el nuevo"
+    },
+    "consumption": {
+      "title": "Consumo",
+      "empty": "Para calcular el consumo hacen falta dos depósitos llenos con sus kilómetros",
+      "noSegment": "Sin calcular",
+      "average": "Media",
+      "last": "Último",
+      "best": "Mejor",
+      "worst": "Peor",
+      "cost": "Coste",
+      "per100": "{amount} cada 100 km",
+      "averagePrice": "Precio medio",
+      "total": "En total",
+      "chart": "Consumo de cada tramo ({energy})",
+      "table": "Ver los tramos en una tabla",
+      "distance": "Distancia",
+      "twoEnergies": "Cada energía se calcula sobre todos los kilómetros recorridos. Para comparar, mira el coste sumado"
+    },
+    "settings": {
+      "title": "Ajustes de Vehículos",
+      "country": "País",
+      "countryHint": "Decide los nombres, el distintivo ambiental y las fechas orientativas",
+      "consumption": "Cómo se ve el consumo",
+      "format": {
+        "PER_100_KM": "Litros o kWh cada 100 km",
+        "KM_PER_UNIT": "Kilómetros por litro o kWh"
+      },
+      "soon": "Cuándo algo está próximo",
+      "soonHint": "Desde aquí se marca como «Próximo»",
+      "soonKm": "Kilómetros que faltan",
+      "soonDays": "Días que faltan",
+      "leads": {
+        "itv": "Avisos: {inspection}",
+        "insurance": "Avisos: seguro",
+        "service": "Avisos: mantenimiento"
+      },
+      "leadsHint": "Con cuánta antelación se avisa. Vale para los avisos futuros",
+      "expenses": "Añadir a Gastos",
+      "expensesHint": "Si la casilla sale marcada al apuntar algo con importe. Siempre se puede cambiar en el momento",
+      "expense": {
+        "refuel": "Repostajes y recargas",
+        "homeCharge": "Recargas en casa",
+        "serviceRecord": "Taller y mantenimiento",
+        "insurancePolicy": "Seguro"
+      },
+      "error": {
+        "km": "Escribe un número de 0 a 10.000 kilómetros",
+        "days": "Escribe un número de 0 a 180 días"
+      },
+      "saved": "Ajustes guardados"
     }
   }
 }

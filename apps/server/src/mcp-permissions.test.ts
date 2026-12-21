@@ -53,6 +53,13 @@ const EQUIVALENT: Record<string, string> = {
   maintenance_list_contracts: "maintenance.contracts.list",
   maintenance_list_chores: "maintenance.chores.list",
   maintenance_create_chore: "maintenance.chores.create",
+  vehicles_list_vehicles: "vehicles.vehicles.list",
+  vehicles_get_vehicle: "vehicles.vehicles.get",
+  vehicles_list_upcoming: "vehicles.overview.get",
+  vehicles_add_refuel: "vehicles.refuels.create",
+  vehicles_add_odometer_reading: "vehicles.odometerReadings.create",
+  vehicles_add_service_record: "vehicles.serviceRecords.create",
+  vehicles_get_costs_summary: "vehicles.costs.get",
 };
 
 function permissionOf(path: string): string | undefined {

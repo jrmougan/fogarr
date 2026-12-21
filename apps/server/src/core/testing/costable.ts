@@ -1,7 +1,6 @@
-// Entidad `costable` DE PRUEBA para las pruebas de integración de costes. Todavía ningún
-// módulo origina costes y los resolutores de `refuel` y `serviceRecord` (Vehículos) no
-// resuelven nada: aquí se sustituyen por uno que resuelve lo que la prueba registre, sin
-// tocar el módulo. El sujeto (`vehicles.vehicle`) es una fila real de `vehicles_vehicle`.
+// Entidades `costable` DE PRUEBA para las pruebas de integración de costes: los resolutores de `refuel`
+// y `serviceRecord` (Vehículos) se sustituyen por uno que resuelve lo que la prueba registre, sin pasar
+// por los servicios del módulo. El sujeto (`vehicles.vehicle`) es una fila real de `vehicles_vehicle`.
 import type { EntityRef } from "@fogarr/core/kernel";
 import type { EntityResolver, ServerModuleManifest } from "@/core/kernel";
 
@@ -29,28 +28,4 @@ export function withCostableTestEntity(manifests: readonly ServerModuleManifest[
       ? { ...manifest, resolvers: { ...manifest.resolvers, refuel: async () => resolverOf("refuel"), serviceRecord: async () => resolverOf("serviceRecord") } }
       : manifest,
   );
-}
-
-/**
- * Los mismos manifiestos, con `vehicles.vehicle` como destino DE PRUEBA de gastos imputados
- * (RF-NUC-174): filas reales de `vehicles_vehicle`, el permiso de cambiar el vehículo y su buscador.
- */
-export function withAllocatableTestEntity(manifests: readonly ServerModuleManifest[]): ServerModuleManifest[] {
-  return manifests.map((manifest) => {
-    if (manifest.descriptor.id !== "vehicles") return manifest;
-    const entities = manifest.descriptor.entities.map((entity) => (entity.type === "vehicle" ? { ...entity, costAllocationPermission: "vehicles.vehicle.update" } : entity));
-    return {
-      ...manifest,
-      descriptor: { ...manifest.descriptor, entities },
-      providers: {
-        ...manifest.providers,
-        costTargets: async () => ({
-          search: async (ctx, { query, limit }) => {
-            const rows = await ctx.db.selectFrom("vehicles_vehicle").select("id").where("name", "ilike", `%${query}%`).orderBy("name").limit(limit).execute();
-            return rows.map((row) => row.id);
-          },
-        }),
-      },
-    };
-  });
 }

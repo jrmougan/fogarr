@@ -66,7 +66,7 @@ Ninguna abierta: MA-1 y MA-6 se resolvieron el 2026-12-21 (grupo 12).
 
 ## 7. Vehículos (`05-vehiculos.md` §11) · fase 6c
 
-- **VE-9** (importación) · **C** (n.º 13) ¿Hay historial en otra aplicación (Fuelio, Drivvo, una hoja de cálculo) que haya que importar? *No se importa.*
+Ninguna abierta: VE-9 (importación) se resolvió el 2026-12-21 (grupo 12).
 
 ## 8. Mascotas (`04-mascotas.md` §11) · fase 6d
 
@@ -226,7 +226,8 @@ Respuestas del usuario, con su fecha. El detalle y las consecuencias de cada una
 | VE-6 | Qué edita y borra un `MEMBER` | Edita todo y borra lo suyo |
 | VE-7 | Precio de compra, multas y seguro fraccionado | Dato de la ficha; fuera de Gastos por defecto; prima única |
 | VE-8 | PDF dentro de la aplicación | **(cambia)** Se adelanta al núcleo de la aplicación (RF-NUC-173) |
-| VE-9 (resto) | Bicicletas, trayectos, países y unidades | Sin matrícula; sin trayectos; `ES` y `GENERIC`; solo kilómetros. La importación sigue abierta (grupo 7) |
+| VE-9 (resto) | Bicicletas, trayectos, países y unidades | Sin matrícula; sin trayectos; `ES` y `GENERIC`; solo kilómetros |
+| VE-9 (importación) | Historial en otra aplicación | No hay: sin importador; alta a mano o por MCP (2026-12-21) |
 
 **Mantenimiento (`06`)**
 

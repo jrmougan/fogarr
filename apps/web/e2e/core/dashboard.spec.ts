@@ -21,6 +21,7 @@ async function secondaryIn(page: Page, testId: string): Promise<string[]> {
 const EXPENSES_SECONDARY = ["expenses.balances", "expenses.budgets", "expenses.recurring", "expenses.categories", "expenses.settings"];
 
 /** Las de Mantenimiento con pantalla: inventario, tareas y tareas del hogar. */
+const VEHICLES_SECONDARY = ["vehicles.settings"];
 const MAINTENANCE_SECONDARY = ["maintenance.assets", "maintenance.issues", "maintenance.contracts", "maintenance.tasks", "maintenance.chores"];
 
 /** Identificadores de los widgets del panel, en el orden en que se pintan. */
@@ -51,7 +52,7 @@ test("RF-NUC-62 (web), RF-NUC-64 (sin «Primeros pasos»): la navegación y el p
       expect(await modulesIn(page, "nav-more-sheet")).toEqual(["vehicles", "maintenance"]);
       // Las entradas secundarias van siempre a «Más», nunca a la barra.
       expect(await secondaryIn(page, "nav-bottom")).toEqual([]);
-      expect(await secondaryIn(page, "nav-more-sheet")).toEqual([...EXPENSES_SECONDARY, ...MAINTENANCE_SECONDARY]);
+      expect(await secondaryIn(page, "nav-more-sheet")).toEqual([...EXPENSES_SECONDARY, ...VEHICLES_SECONDARY, ...MAINTENANCE_SECONDARY]);
       await expect(sheet.getByRole("link", { name: "Ajustes", exact: true })).toBeVisible();
       // Un módulo de «Más» se abre desde la hoja, que se cierra al navegar.
       await sheet.locator(`a[href="${home}/vehicles"]`).click();
@@ -62,7 +63,7 @@ test("RF-NUC-62 (web), RF-NUC-64 (sin «Primeros pasos»): la navegación y el p
       await expect(page.getByTestId("nav-bottom")).toBeHidden();
       await expect(page.getByTestId("nav-more")).toBeHidden();
       expect(await modulesIn(page, "nav-sidebar")).toEqual([...MODULES]);
-      expect(await secondaryIn(page, "nav-sidebar")).toEqual([...EXPENSES_SECONDARY, ...MAINTENANCE_SECONDARY]);
+      expect(await secondaryIn(page, "nav-sidebar")).toEqual([...EXPENSES_SECONDARY, ...VEHICLES_SECONDARY, ...MAINTENANCE_SECONDARY]);
       await expect(page.getByTestId("nav-sidebar").getByRole("link", { name: "Inicio" })).toBeVisible();
       await expect(page.getByTestId("nav-sidebar").getByRole("link", { name: "Ajustes", exact: true })).toBeVisible();
     }
@@ -102,7 +103,7 @@ test("RF-NUC-62 (web), RF-NUC-64 (sin «Primeros pasos»): la navegación y el p
     } else {
       expect(await modulesIn(page, "nav-sidebar")).toEqual(["lists", "pets", "vehicles", "maintenance"]);
       // Con el módulo desactivado desaparecen también sus entradas secundarias.
-      expect(await secondaryIn(page, "nav-sidebar")).toEqual(MAINTENANCE_SECONDARY);
+      expect(await secondaryIn(page, "nav-sidebar")).toEqual([...VEHICLES_SECONDARY, ...MAINTENANCE_SECONDARY]);
     }
     await moduleNav(page).getByRole("link", { name: "Inicio" }).click();
     const ids = await widgetIds(page);
