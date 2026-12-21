@@ -33,6 +33,20 @@ export function isLinkableCost(cost: { status: string; amountCents: number }): b
   return (cost.status === "UNLINKED" || cost.status === "DETACHED") && cost.amountCents > 0;
 }
 
+/** Lo que se usa de un descriptor de módulo para saber si admite gastos imputados. */
+interface TargetDescriptor {
+  id: string;
+  costs?: { readPermission: string } | undefined;
+  entities: ReadonlyArray<{ costAllocationPermission?: string | undefined }>;
+}
+
+/** ¿Puede el miembro imputar gastos a algo de este módulo, o dejar de imputarlos? (RF-NUC-174). Decide el servidor. */
+export function canAllocateTo(household: CostHousehold | undefined, descriptor: TargetDescriptor): boolean {
+  if (household?.status !== "ACTIVE" || !household.modules.some((module) => module.id === descriptor.id && module.enabled)) return false;
+  const may = (permission: string | undefined) => permission !== undefined && household.permissions.includes(permission);
+  return may(descriptor.costs?.readPermission) && descriptor.entities.some((entity) => may(entity.costAllocationPermission));
+}
+
 /**
  * ¿Están bloqueados el importe, la fecha y el pagador? Lo están si el coste tiene un gasto que
  * quien mira no puede cambiar: el servidor rechazaría guardar (`COST_LOCKED_*`).

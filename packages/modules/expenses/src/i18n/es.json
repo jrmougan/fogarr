@@ -216,7 +216,7 @@
         "range": "Fechas elegidas"
       },
       "withReceipt": "Con ticket",
-      "origin": "Origen",
+      "origin": "Vinculado a",
       "originAll": "Cualquiera"
     },
     "form": {
@@ -289,6 +289,23 @@
       "recurrencePaused": "Forma parte de una serie en pausa",
       "seeSeries": "Ver gastos recurrentes",
       "recreateSeries": "Terminar y crear otra igual"
+    },
+    "allocation": {
+      "label": "Imputado a",
+      "action": "Imputar a…",
+      "change": "Cambiar",
+      "remove": "Quitar",
+      "title": "Imputar a",
+      "hint": "Quien ve los costes del destino verá el concepto, el importe, la fecha y quién pagó, pero no el ticket. Un gasto se imputa a uno solo",
+      "search": "Buscar",
+      "current": "Imputado ahora",
+      "empty": "Todavía no hay nada a lo que imputar este gasto",
+      "noMatches": "Nada coincide con la búsqueda",
+      "more": "Puede haber más: escribe parte del nombre para encontrarlos",
+      "note": "Si cambias la descripción, el importe, la fecha o quién pagó, cambiará también el coste imputado",
+      "deleteNote": "El coste imputado se conserva, pero se queda sin gasto",
+      "removeTitle": "¿Dejar de imputar este gasto?",
+      "removeBody": "El gasto no se borra: solo deja de contar en los costes de «{title}»"
     },
     "balances": {
       "members": "Saldo de cada miembro",

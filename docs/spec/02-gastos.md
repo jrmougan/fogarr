@@ -128,9 +128,10 @@ Borra el gasto con sus partes, líneas, vínculos de etiquetas y su asiento; el 
 Detalle con importe, fecha, pagador, «Añadido por» si difiere, parte de cada persona, estrategia, etiquetas, desglose del ticket con resumen «Común / Solo X», imagen del ticket, procedencia («Viene de: …»; v1, con RF-GAS-57) y actividad.
 - CA1: el desglose muestra para cada línea a quién está asignada (N personas).
 - CA2: la imagen solo se sirve a miembros del hogar (ruta autenticada del núcleo).
+- CA3 (v1): un gasto sin procedencia ofrece «Imputar a…» a quien puede editarlo y registrar costes en algún módulo; ya imputado, dice a qué («Imputado a: …») y permite cambiarlo o quitarlo (RF-NUC-174).
 
 **RF-GAS-07 · Listado y filtros en servidor · MVP**
-Cronología de gastos y liquidaciones mezclados por fecha descendente (kb05 RN-55), paginada por cursor. Filtros: texto (subcadena sin distinguir mayúsculas ni acentos en descripción), categorías (OR), periodo (semana móvil, mes, año, rango), pagador (NUEVO), etiqueta (NUEVO), módulo de origen (NUEVO; la API ya lo admite y las pantallas lo ofrecen en v1, cuando haya gastos con procedencia: RF-GAS-57), «con ticket».
+Cronología de gastos y liquidaciones mezclados por fecha descendente (kb05 RN-55), paginada por cursor. Filtros: texto (subcadena sin distinguir mayúsculas ni acentos en descripción), categorías (OR), periodo (semana móvil, mes, año, rango), pagador (NUEVO), etiqueta (NUEVO), módulo de origen (NUEVO; la API ya lo admite y las pantallas lo ofrecen en v1, cuando haya gastos con procedencia: RF-GAS-57; incluye los imputados a una entidad de ese módulo, RF-NUC-174), «con ticket».
 - CA1: con 5000 gastos, la primera página responde sin cargar el resto (killbill cargaba todo en memoria).
 - CA2: al filtrar por categoría, etiqueta o texto las liquidaciones no aparecen.
 - CA3: el resumen (número de resultados e importe total) cuenta solo gastos y se calcula en servidor.
@@ -1202,6 +1203,7 @@ Los módulos de origen **no llaman a Gastos**: llaman a `@/core/costs`. Este apa
 | `update(ctx, providerRefId, changes)` | Actualiza solo lo que cambia (importe, fecha, descripción o pagador). El reparto se recalcula según la estrategia persistida (RF-GAS-17), de modo que un reparto ajustado a mano no se pierde; si no se puede recalcular, el gasto no admite el cambio y se impide (RF-NUC-128) |
 | `remove(ctx, providerRefId, opts?)` | Borra el gasto salvo que esté liquidado (hay en el hogar un pago confirmado después de crearse el gasto), que el hogar o el permiso del miembro no lo admitan, que se pida conservarlo, que el coste estuviera desenlazado o que Gastos esté desactivado: entonces lo conserva, sin procedencia |
 | `release(ctx, source)` | Vacía la procedencia del gasto de ese origen; vale también con Gastos desactivado |
+| `claim(ctx, providerRefId)` | Para imputar un gasto ya creado (RF-NUC-174): lo bloquea y lo devuelve con las reglas de editarlo (404, `ForbiddenError` o `HOUSEHOLD_NOT_WRITABLE`), sin cambiarlo |
 | `describe(ctx, ids)` | `{ providerRefId, href, editHref, settled, splitSummary }`; `splitSummary` es un texto corto traducido («A partes iguales entre 3») |
 | `editHref` de `describe` | `/h/{householdId}/expenses/{id}/edit`, o nulo si quien mira no puede editar el gasto (pantalla `web + app`: el enlace «Ajustar reparto» funciona en los dos clientes) |
 
@@ -1212,6 +1214,7 @@ Los módulos de origen **no llaman a Gastos**: llaman a `@/core/costs`. Este apa
 - **Gastos desactivado**: del puerto solo se invoca `release`; nada más de este módulo se ejecuta.
 - **«Pasar a Gastos»** de costes antiguos (acción del núcleo) usa el mismo `create`.
 - En el detalle del gasto, la procedencia se pinta con `resolveEntities()` («Viene de: Revisión anual · Seat León»); Gastos no sabe qué es un vehículo. El servicio la resuelve en el servidor y la devuelve en la salida del gasto con el título ya traducido y su `href`, de modo que web y aplicación la pintan igual.
+- **Gasto imputado** (RF-NUC-174): `origin*` queda vacío, porque el gasto no viene de ningún módulo; el origen del coste es el gasto (`expenses`, `expense`, id). La salida del gasto lleva `allocation`, con lo mismo que `origin` o solo `moduleId` si quien mira no ve la entidad. Editarlo o borrarlo avisa al núcleo igual, y además copia el concepto. «Pasar a Gastos» de uno cuyo gasto se borró crea un gasto normal, sin procedencia.
 - El reparto fino y el OCR sobre una factura adjunta se hacen siempre en la pantalla de Gastos.
 
 ### 8.2 Servicios del núcleo

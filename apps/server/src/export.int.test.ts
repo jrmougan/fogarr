@@ -297,7 +297,7 @@ describe.skipIf(!integrationDatabaseAvailable())("exportación de un hogar (HTTP
     for (const gone of [ghost, "Borrada siendo privada", "Lista sin rastro"]) expect(byOlga.everything.includes(gone), gone).toBe(false);
   });
 
-  it("RF-NUC-134 (recordatorios y costes): salen la serie con su historial, el título por clave del módulo y el coste con su gasto; lo de un módulo que no se ve, no", async () => {
+  it("RF-NUC-134 (recordatorios y costes): salen la serie con su historial, el título por clave del módulo y el coste con su gasto, también el imputado; lo de un módulo que no se ve, no", async () => {
     await seedExpenses({ db: integrationDb() });
     const created = await request("POST", H(casaA, "/reminders"), ana, {
       title: "Revisar la caldera", notes: "Llamar antes", dueDate: "2030-01-31", recurrence: { unit: "MONTH", every: 1, anchor: "DUE" }, assigneeMemberIds: [members["Carlos"]],
@@ -331,6 +331,15 @@ describe.skipIf(!integrationDatabaseAvailable())("exportación de un hogar (HTTP
     };
     const linked = await cost("vehicle", vehicleId, "Seguro del coche");
     await cost("refuel", createId(), "Origen que no se exporta");
+    // Imputados (RF-NUC-174): sale el de una entidad que se ve, aunque su gasto se borrara; el de otra, no.
+    const allocated = createId();
+    const hiddenAllocated = createId();
+    for (const [id, subjectId] of [[allocated, vehicleId], [hiddenAllocated, createId()]] as const) {
+      await integrationDb()
+        .insertInto("core_cost")
+        .values({ id, householdId: casaA, sourceModule: "expenses", sourceType: "expense", sourceId: createId(), subjectModule: "vehicles", subjectType: "vehicle", subjectId, amountCents: 900, currency: "EUR", date: "2026-01-11", description: "Limpiaparabrisas", status: "DETACHED" })
+        .execute();
+    }
     const link = await request("POST", H(casaA, "/costs/link"), ana, { costIds: [linked] });
     expect(link.json, link.bytes.toString()).toMatchObject({ linked: [linked], failed: [] });
 
@@ -345,6 +354,8 @@ describe.skipIf(!integrationDatabaseAvailable())("exportación de un hogar (HTTP
 
     const exportedCost = core["costs"]?.find((row) => row["id"] === linked);
     expect(exportedCost).toMatchObject({ status: "LINKED", providerModule: "expenses", amountCents: 5_050, subjectId: vehicleId });
+    expect(core["costs"]?.find((row) => row["id"] === allocated)).toMatchObject({ sourceModule: "expenses", status: "DETACHED", subjectId: vehicleId });
+    expect(everything.includes(hiddenAllocated)).toBe(false);
     const expense = json("expenses.json")["expenses"]?.find((row) => row["id"] === exportedCost?.["providerRefId"]);
     expect(expense).toMatchObject({ originModule: "vehicles", originType: "vehicle", originId: vehicleId, amountCents: 5_050, paidByMemberId: members["Ana"] });
     for (const forbidden of ["Origen que no se exporta", "clave-interna-itv", "noticedUntil", "dedupeKey"]) expect(everything.includes(forbidden), forbidden).toBe(false);

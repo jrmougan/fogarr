@@ -309,7 +309,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   `defineMcpTool`); el núcleo añade `householdId` e `idempotencyKey`, valida (claves desconocidas,
   error), comprueba hogar, módulo (`MODULE_DISABLED`) y permiso, aplica la idempotencia con la ruta
   `mcp.<herramienta>` y añade `…Formatted` a cada `…Cents`. Las altas exigen `idempotencyKey`.
-  Existen 8 del núcleo (3 de ellas de recordatorios: `core/mcp/reminder-tools.ts`; `core_find_contact`, de `@/core/contacts`; y `core_list_calendar`, `core/mcp/calendar-tools.ts`), 15 de Gastos, 9 de Listas y 12 de Mantenimiento; las de los demás módulos nacen con ellos.
+  Existen 11 del núcleo (3 de ellas de recordatorios: `core/mcp/reminder-tools.ts`; 3 de imputar gastos, `core/mcp/cost-tools.ts`; `core_find_contact`, de `@/core/contacts`; y `core_list_calendar`, `core/mcp/calendar-tools.ts`), 15 de Gastos, 9 de Listas y 12 de Mantenimiento; las de los demás módulos nacen con ellos.
   `bootstrap().mcpToolNames` las enumera y cada `mcp*.int.test.ts` falla si queda alguna sin
   ejecutar. Faltan: la de búsqueda (sin servicio), recursos y
   plantillas (RF-NUC-146) y OAuth (RF-NUC-150). Importes en céntimos, no en euros; sus
@@ -458,9 +458,17 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   adjuntos son la factura o el ticket: los únicos que pasan al gasto. Solo
   Mantenimiento origina costes. Web: `<CostField />` y
   `<CostBadge />`, «Viene de» en el detalle del gasto y filtro
-  «Origen». Faltan: los componentes de la aplicación, la pantalla con el total y «Pasar a Gastos»
-  en bloque por entidad (existen la ruta y `useLinkCosts`), la interfaz de `costCategoryMap` y
-  enlazar un gasto ya creado (VE-2, decisión abierta).
+  «Vinculado a». Faltan: los componentes de la aplicación, la pantalla con el total y «Pasar a Gastos»
+  en bloque por entidad (existen la ruta y `useLinkCosts`) y la interfaz de `costCategoryMap`.
+- **«Imputar a»** (`core/costs/allocations.service.ts`, RF-NUC-174, API revisión 38;
+  `docs/cambios/2026-12-20-imputar-gasto.md`): asociar un gasto YA CREADO a una entidad es un
+  `core_cost` cuyo origen es el propio gasto (`isAllocatedCost`) y cuyo sujeto es la entidad; el
+  módulo no crea nada y el gasto no lleva procedencia. Exige poder editar el gasto y
+  `costAllocationPermission` y `costs.readPermission` en el destino. Un módulo que lo admita declara
+  ese permiso, aporta `providers.costTargets` y llama a `removeAllocationsFor` al borrar la entidad:
+  si lo olvida, el gasto sigue diciendo que está imputado a algo que no existe. Hoy, solo los
+  elementos de Mantenimiento. Faltan: Vehículos, Mascotas y la aplicación (los *hooks* existen);
+  repartir un gasto entre varias entidades está fuera. Sus decisiones están por confirmar.
 - **Propuestas a listas** (`@/core/list-proposals`, API revisión 34, migración `core/0019`;
   `docs/cambios/2026-12-20-propuestas-a-listas.md`; RF-NUC-170, 171 y RF-LIS-36): un módulo llama a
   `propose` (con `accept` si una persona pulsa «Añadir a la lista»), `proposeFrom` (trabajos) o
@@ -778,7 +786,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   decisiones de sus propuestas están confirmadas, salvo dos que siguen abiertas
   (`docs/spec/99-preguntas-abiertas.md`): cámara del sistema o propia, y qué enseña el widget
   de Listas.
-- Trazabilidad: `pnpm spec:check` da 237 de 451, con Mantenimiento, las propuestas a listas (RF-NUC-170 y 171, RF-LIS-36) y la agenda (RF-NUC-105 descartado) (102 del núcleo, cuyos 59 requisitos MVP
+- Trazabilidad: `pnpm spec:check` da 238 de 452, con «Imputar a» (RF-NUC-174), Mantenimiento, las propuestas a listas (RF-NUC-170 y 171, RF-LIS-36) y la agenda (RF-NUC-105 descartado) (103 del núcleo, cuyos 59 requisitos MVP
   tienen ya alguna prueba; los 53 MVP de Gastos y los 18 MVP de Listas, migración desde
   killbill incluida, 2 v1 de Listas en la aplicación, RF-LIS-17 y 18, en parte, y 2 v1 de
   Gastos: RF-GAS-57 y, en parte, RF-GAS-75 en la aplicación, sin «Editar» en «Pendientes»).

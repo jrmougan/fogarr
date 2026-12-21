@@ -34,6 +34,7 @@ const cost = z.strictObject({
   // `PROVIDER`, una edición o un borrado del gasto en Gastos.
   origin: z.enum(["MODULE", "PROVIDER"]).optional(),
 });
+const allocation = z.strictObject({ costId: id, source: entityRef, subject: entityRef });
 const invite = z.strictObject({ inviteId: id, kind: z.enum(["MEMBER", "GUEST"]), role: z.enum(MEMBER_ROLES) });
 const moduleRef = z.strictObject({ moduleId: z.enum(MODULE_IDS) });
 // Sin nombres, teléfonos, correos ni direcciones: solo el identificador (RF-NUC-165 g).
@@ -77,6 +78,10 @@ export const CORE_EVENT_SCHEMAS = {
   "core.cost.updated": cost,
   "core.cost.removed": cost,
   "core.cost.detached": cost,
+  // Alguien imputa un gasto ya creado, o deja de imputarlo (RF-NUC-174). La actividad cuelga del
+  // GASTO y solo nombra el módulo de destino: la entidad puede no verla quien ve el gasto.
+  "core.cost.allocated": allocation,
+  "core.cost.deallocated": allocation,
   "core.export.requested": exported,
   "core.contact.created": contact,
   "core.contact.updated": contact,

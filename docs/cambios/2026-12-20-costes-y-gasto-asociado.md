@@ -27,7 +27,7 @@ común antes de empezar el primero de esos módulos.
 ## Fuera de alcance
 
 - Que algún módulo origine costes: se prueba con una entidad de prueba.
-- Enlazar un gasto ya creado (VE-2, decisión abierta).
+- Enlazar un gasto ya creado (VE-2): `2026-12-20-imputar-gasto.md`.
 - Los componentes de la aplicación y la pantalla con el total y el botón en bloque de cada entidad
   (llega con el primer módulo; el *hook* existe).
 

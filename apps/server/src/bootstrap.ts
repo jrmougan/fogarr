@@ -128,6 +128,7 @@ export async function bootstrap(registry: ModuleRegistry, env: Env): Promise<Boo
   configureCosts({
     descriptors: registry.descriptors,
     resolver: (moduleId, entityType) => registry.get(moduleId)?.resolvers[entityType],
+    targets: (moduleId) => registry.get(moduleId)?.providers?.costTargets,
     provider: costsManifest?.providers?.costs ? { moduleId: costsManifest.descriptor.id, load: costsManifest.providers.costs } : null,
     disabledModules: config.disabledModules,
   });

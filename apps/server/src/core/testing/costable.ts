@@ -30,3 +30,27 @@ export function withCostableTestEntity(manifests: readonly ServerModuleManifest[
       : manifest,
   );
 }
+
+/**
+ * Los mismos manifiestos, con `vehicles.vehicle` como destino DE PRUEBA de gastos imputados
+ * (RF-NUC-174): filas reales de `vehicles_vehicle`, el permiso de cambiar el vehículo y su buscador.
+ */
+export function withAllocatableTestEntity(manifests: readonly ServerModuleManifest[]): ServerModuleManifest[] {
+  return manifests.map((manifest) => {
+    if (manifest.descriptor.id !== "vehicles") return manifest;
+    const entities = manifest.descriptor.entities.map((entity) => (entity.type === "vehicle" ? { ...entity, costAllocationPermission: "vehicles.vehicle.update" } : entity));
+    return {
+      ...manifest,
+      descriptor: { ...manifest.descriptor, entities },
+      providers: {
+        ...manifest.providers,
+        costTargets: async () => ({
+          search: async (ctx, { query, limit }) => {
+            const rows = await ctx.db.selectFrom("vehicles_vehicle").select("id").where("name", "ilike", `%${query}%`).orderBy("name").limit(limit).execute();
+            return rows.map((row) => row.id);
+          },
+        }),
+      },
+    };
+  });
+}

@@ -6,14 +6,15 @@ export interface ConfirmDialogProps {
   title: string;
   /** Explicación de lo que va a pasar. */
   children?: ReactNode;
-  confirmLabel: string;
+  /** Sin `confirmLabel` ni `onConfirm` no hay botón de confirmar: decide lo que se elige dentro. */
+  confirmLabel?: string;
   cancelLabel: string;
   /** La acción destruye o retira algo: el botón de confirmar va en color de peligro. */
   danger?: boolean;
   pending?: boolean;
   /** Falta algo para poder confirmar (p. ej. elegir un destino): solo se desactiva «confirmar». */
   confirmDisabled?: boolean;
-  onConfirm(): void;
+  onConfirm?(): void;
   onCancel(): void;
 }
 
@@ -56,9 +57,11 @@ export function ConfirmDialog({ open, title, children, confirmLabel, cancelLabel
             <Button variant="secondary" onClick={onCancel} disabled={pending}>
               {cancelLabel}
             </Button>
-            <Button variant={danger ? "danger" : "primary"} onClick={onConfirm} disabled={pending || confirmDisabled}>
-              {confirmLabel}
-            </Button>
+            {onConfirm ? (
+              <Button variant={danger ? "danger" : "primary"} onClick={onConfirm} disabled={pending || confirmDisabled}>
+                {confirmLabel}
+              </Button>
+            ) : null}
           </div>
         </div>
       ) : null}

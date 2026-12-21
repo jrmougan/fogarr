@@ -87,7 +87,17 @@ function matches(filters: ExpenseFilters) {
     if (filters.paidByMemberId) conditions.push(eb("expenses_expense.paidByMemberId", "=", filters.paidByMemberId));
     if (filters.from) conditions.push(eb("expenses_expense.date", ">=", filters.from));
     if (filters.to) conditions.push(eb("expenses_expense.date", "<=", filters.to));
-    if (filters.originModule) conditions.push(eb("expenses_expense.originModule", "=", filters.originModule));
+    if (filters.originModule) {
+      // Los que vienen de un registro del módulo y los que se le han imputado (RF-NUC-174).
+      const allocated = eb
+        .selectFrom("core_cost")
+        .select("core_cost.id")
+        .where("core_cost.sourceModule", "=", "expenses")
+        .where("core_cost.sourceType", "=", "expense")
+        .whereRef("core_cost.sourceId", "=", "expenses_expense.id")
+        .where("core_cost.subjectModule", "=", filters.originModule);
+      conditions.push(eb.or([eb("expenses_expense.originModule", "=", filters.originModule), eb.exists(allocated)]));
+    }
     if (filters.tagIds?.length) {
       const tagIds = filters.tagIds;
       conditions.push(

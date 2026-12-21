@@ -1,3 +1,4 @@
+import { isAllocatedCost } from "@fogarr/core/kernel";
 import type { HouseholdExportScope } from "@/core/kernel";
 import type { WritableTable } from "@/core/db";
 import { loadActivityVisibility, whereActivityVisible } from "@/core/activity";
@@ -221,7 +222,8 @@ export async function writeCore(scope: HouseholdExportScope, document: JsonDocum
     filter(
       readTable(costs, scope),
       (row) =>
-        visible(text(row["sourceModule"]), text(row["sourceType"]), text(row["sourceId"])) &&
+        // El de un gasto imputado sale con su entidad, aunque Gastos no se exporte o el gasto ya no exista (RF-NUC-174).
+        (isAllocatedCost({ source: { moduleId: text(row["sourceModule"]) } }) || visible(text(row["sourceModule"]), text(row["sourceType"]), text(row["sourceId"]))) &&
         visible(text(row["subjectModule"]), text(row["subjectType"]), text(row["subjectId"])),
     ),
   );

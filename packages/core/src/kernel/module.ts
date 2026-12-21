@@ -102,6 +102,11 @@ export interface EntityDef {
    */
   costReceiptRoles?: readonly AttachmentRole[];
   /**
+   * Admite que se le impute un gasto ya creado (RF-NUC-174): permiso del módulo que hace falta para
+   * registrar costes en la entidad. Exige `costs.readPermission` y `providers.costTargets`.
+   */
+  costAllocationPermission?: string;
+  /**
    * Permiso del módulo para ver la entidad, sus adjuntos (archivador y descarga), sus documentos
    * y sus recordatorios (02-arquitectura-modular.md, 6.13; RF-NUC-71 y RF-NUC-76 c). Sin él,
    * basta el acceso de lectura al módulo.
@@ -242,6 +247,9 @@ export function validateDescriptor(descriptor: ModuleDescriptor): string[] {
   }
   for (const entity of descriptor.entities) {
     if (entity.costReceiptRoles && !(entity.costable && entity.attachable)) problems.push(`${descriptor.id}: costReceiptRoles en una entidad que no es costable y attachable: ${entity.type}`);
+    if (entity.costAllocationPermission === undefined) continue;
+    if (!permissionKeys.has(entity.costAllocationPermission)) problems.push(`${descriptor.id}: costAllocationPermission no declarado: ${entity.costAllocationPermission}`);
+    if (!descriptor.costs) problems.push(`${descriptor.id}: costAllocationPermission exige costs.readPermission: ${entity.type}`);
   }
   if (!descriptor.costs && descriptor.entities.some((entity) => entity.costable)) {
     problems.push(`${descriptor.id}: una entidad costable exige costs.readPermission`);

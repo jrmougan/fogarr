@@ -6,7 +6,7 @@ import { entityRefKey, isValidCompletionDate, type EntityRef } from "@fogarr/cor
 import { createId } from "@fogarr/core/lib/ids";
 import type { PlainDate } from "@fogarr/core/lib/dates";
 import { link, listForMany } from "@/core/attachments";
-import { getCostFor, recordCost } from "@/core/costs";
+import { getCostFor, recordCost, sumAllocatedCosts } from "@/core/costs";
 import { jsonb, sumInt, type TenantDb } from "@/core/db";
 import { emitFrom } from "@/core/events";
 import type { Translate } from "@/core/i18n";
@@ -256,16 +256,18 @@ export async function lastInterventionsOfTask(ctx: HouseholdContext, taskId: str
   return toInterventions(ctx, rows);
 }
 
-/** Gastado en un elemento, total y por año, del más reciente al más antiguo; `null` sin permiso de costes. */
+/** Gastado en un elemento (sus trabajos y los gastos que se le han imputado), total y por año, del más reciente al más antiguo; `null` sin permiso de costes. */
 export async function costsOfAsset(ctx: HouseholdContext, assetId: string): Promise<{ totalCents: number; currency: string; byYear: Array<{ year: number; totalCents: number }> } | null> {
   if (!canReadCosts(ctx)) return null;
-  const byYear = await ctx.db
+  const works = await ctx.db
     .selectFrom("maintenance_intervention")
     .select((eb) => [sql<number>`extract(year from ${eb.ref("performedOn")})::int`.as("year"), sumInt(eb, "costCents").as("totalCents")])
     .where("assetId", "=", assetId)
     .where("costCents", "is not", null)
     .groupBy("year")
-    .orderBy("year", "desc")
     .execute();
+  const cents = new Map(works.map(({ year, totalCents }) => [year, totalCents]));
+  for (const { year, totalCents } of await sumAllocatedCosts(ctx, { moduleId: "maintenance", entityType: "asset" }, { entityId: assetId })) cents.set(year, (cents.get(year) ?? 0) + totalCents);
+  const byYear = [...cents].map(([year, totalCents]) => ({ year, totalCents })).sort((a, b) => b.year - a.year);
   return { totalCents: byYear.reduce((total, item) => total + item.totalCents, 0), currency: ctx.household.currency, byYear };
 }

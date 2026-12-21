@@ -92,7 +92,7 @@ function inRouter(page: () => React.ReactElement) {
 }
 
 async function detail(origin: ExpenseOrigin | null) {
-  const { router, ui } = inRouter(() => <ExpenseDetailPage household={household} expenseId="e1" onRemoved={() => undefined} />);
+  const { router, ui } = inRouter(() => <ExpenseDetailPage household={household} registry={registry} expenseId="e1" onRemoved={() => undefined} />);
   const view = await renderWithApp(ui, { fetch: fakeServer(origin).fetch });
   await screen.findByTestId("expense-detail");
   return { router, view };
@@ -138,9 +138,9 @@ describe("procedencia en el detalle del gasto", () => {
 });
 
 describe("filtro por módulo de origen", () => {
-  it("RF-GAS-07: «Origen» ofrece solo los módulos activos que originan costes y lo elegido va al filtro", async () => {
+  it("RF-GAS-07: «Vinculado a» ofrece solo los módulos activos con costes y lo elegido va al filtro", async () => {
     const { searches, lists } = await home({});
-    const select = screen.getByLabelText("Origen");
+    const select = screen.getByLabelText("Vinculado a");
     await waitFor(() => expect(within(select).getAllByRole("option").map((option) => option.textContent)).toEqual(["Cualquiera", "Vehículos"]));
     expect(lists[0]?.has("originModule")).toBe(false);
     await userEvent.selectOptions(select, "Vehículos");
@@ -157,10 +157,10 @@ describe("filtro por módulo de origen", () => {
   it("RF-GAS-07: sin módulos que originen costes no hay desplegable, salvo que el filtro ya esté puesto", async () => {
     const onlyLists = { ...household, modules: ["expenses", "lists"] };
     const first = await home({}, onlyLists);
-    expect(screen.queryByLabelText("Origen")).toBeNull();
+    expect(screen.queryByLabelText("Vinculado a")).toBeNull();
     first.rendered.unmount();
     await home({ origin: "pets" }, onlyLists);
     await waitFor(() => expect(screen.getByRole("option", { name: "Mascotas" })).toBeDefined());
-    expect((screen.getByLabelText("Origen") as HTMLSelectElement).value).toBe("pets");
+    expect((screen.getByLabelText("Vinculado a") as HTMLSelectElement).value).toBe("pets");
   });
 });

@@ -1,4 +1,4 @@
-import { COST_EXPENSE_FIXED, PolicyError, type EntityRef } from "@fogarr/core/kernel";
+import { COST_EXPENSE_FIXED, isAllocatedCost, NotFoundError, PolicyError, type EntityRef } from "@fogarr/core/kernel";
 import type { TenantDb } from "@/core/db";
 import { getAttachment } from "@/core/attachments";
 import type { Translate } from "@/core/i18n";
@@ -6,7 +6,7 @@ import type { CostProvider, HouseholdContext } from "@/core/kernel";
 import { requirePermission } from "@/core/permissions";
 import { loadEffectiveCategories } from "./categories.service";
 import { ExpenseInputError, requireActiveHousehold } from "./errors";
-import { findExpense, findExpenseIdByOrigin, findExpensesWithSplits, type ExpenseRow } from "./expenses.repo";
+import { findExpense, findExpenseIdByOrigin, findExpensesWithSplits, originOf, type ExpenseRow } from "./expenses.repo";
 import { canEditExpense, canRemoveExpense, createExpense, removeExpense, splitSummary, updateExpense } from "./expenses.service";
 import { lockExpenseAndOrigin } from "./locks";
 import { loadMembers } from "./members";
@@ -69,7 +69,10 @@ export const costProvider: CostProvider = {
     // Antes de mirar si ya existe: el rechazo es el mismo haya gasto o no.
     requirePermission(ctx, "expenses.expense.create");
     requireActiveHousehold(ctx);
-    const existing = await findExpenseIdByOrigin(ctx.db, cost.source);
+    // Un coste nacido de imputar un gasto (RF-NUC-174) tiene por origen ese gasto: si se borró, el
+    // nuevo es un gasto sin procedencia.
+    const allocated = isAllocatedCost(cost);
+    const existing = allocated ? ((await findExpense(ctx.db, cost.source.entityId))?.id ?? null) : await findExpenseIdByOrigin(ctx.db, cost.source);
     if (existing !== null) return { providerRefId: existing, existed: true };
 
     // Enlazar adjuntos tiene su propio permiso: se comprueba antes de escribir nada.
@@ -87,9 +90,19 @@ export const costProvider: CostProvider = {
         ...(receiptId === undefined ? {} : { receipt: { attachmentId: receiptId } }),
       },
       untranslated,
-      { origin: source, attachmentIds },
+      allocated ? undefined : { origin: source, attachmentIds },
     );
     return { providerRefId: expense.id, existed: false };
+  },
+
+  async claim(ctx, providerRefId) {
+    requirePermission(ctx, "expenses.expense.updateOwn");
+    requireActiveHousehold(ctx);
+    const row = (await lockExpenseAndOrigin(ctx.db, providerRefId)) && (await findExpense(ctx.db, providerRefId));
+    if (!row) throw new NotFoundError("Gasto no encontrado");
+    if (row.createdByMemberId !== ctx.member.id) requirePermission(ctx, "expenses.expense.update");
+    const { amountCents, currency, date, description, paidByMemberId } = row;
+    return { amountCents, currency, date, description, paidByMemberId, origin: originOf(row) };
   },
 
   async update(ctx, providerRefId, changes) {

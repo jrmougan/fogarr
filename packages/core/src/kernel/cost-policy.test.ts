@@ -16,6 +16,14 @@ describe("costes en el descriptor y en los eventos", () => {
     expect(validateDescriptor(makeDescriptor("pets", { entities: withReceipt, permissions, costs: { readPermission: "pets.cost.read" } })).join()).toContain("costReceiptRoles");
   });
 
+  it("RF-NUC-174 (descriptor): admitir gastos imputados exige un permiso declarado y `costs.readPermission`", () => {
+    const target = (permission: string) => [{ ...entities[0]!, costable: false, costAllocationPermission: permission }];
+    const costs = { readPermission: "pets.cost.read" };
+    expect(validateDescriptor(makeDescriptor("pets", { entities: target("pets.cost.read"), permissions, costs }))).toEqual([]);
+    expect(validateDescriptor(makeDescriptor("pets", { entities: target("pets.cost.ver"), permissions, costs })).join()).toContain("costAllocationPermission no declarado");
+    expect(validateDescriptor(makeDescriptor("pets", { entities: target("pets.cost.read"), permissions })).join()).toContain("costAllocationPermission exige costs.readPermission");
+  });
+
   it("RF-NUC-128 (eventos): los eventos de coste dicen si el cambio vino del módulo o del proveedor", () => {
     const ref = { moduleId: "vehicles", entityType: "refuel", entityId: "r_1" };
     const payload = { costId: "c_1", source: ref, subject: ref, amountCents: 100 };

@@ -567,6 +567,7 @@ export interface ServerModuleManifest {
     calendar?: () => Promise<CalendarProvider>;
     search?: () => Promise<SearchProvider>;
     costs?: () => Promise<CostProvider>;          // solo `expenses`
+    costTargets?: () => Promise<CostTargetProvider>;      // si alguna entidad declara costAllocationPermission (apartado 6.8)
     mcp?: () => Promise<readonly McpTool[]>;      // herramientas MCP, declaradas con defineMcpTool
     export?: () => Promise<HouseholdExporter>;    // exportación del hogar (obligatorio; `tableExporter` de `@/core/export`)
     sync?: () => Promise<SyncProvider>;           // solo módulos con offline.level = "replica"
@@ -1071,6 +1072,7 @@ export interface CostProvider {
   update(ctx, providerRefId: string, changes): Promise<void>;                        // solo lo que cambia
   remove(ctx, providerRefId: string, opts?: { keep?: boolean }): Promise<{ deleted: boolean }>;
   release(ctx, source: EntityRef): Promise<{ released: boolean }>;                   // vacía la procedencia; también con Gastos desactivado
+  claim(ctx, providerRefId: string): Promise<CostSharedFields & { currency; origin }>; // bloquea el gasto con las reglas de editarlo
   describe(ctx, providerRefIds: string[], t): Promise<Array<{ providerRefId: string; href: string; editHref: string | null; settled: boolean; splitSummary: string }>>;
 }
 ```
@@ -1087,6 +1089,14 @@ Reglas:
 6. Eventos del núcleo: `core.cost.recorded`, `core.cost.updated`, `core.cost.removed`, `core.cost.detached`.
 7. **El proveedor rechaza la creación**: si `CostProvider.create` lanza `PolicyError` (p. ej. `HOUSEHOLD_NOT_WRITABLE` en un hogar `SETTLING` o `ARCHIVED`) o `ForbiddenError` (el miembro no puede crear gastos), `recordCost` **no falla**: guarda el coste como `UNLINKED`, devuelve `Cost` con `warning: { code: "COST_NOT_LINKED", reason: "POLICY" | "FORBIDDEN" }`, y el módulo de origen sigue adelante (la intervención o el repostaje se guardan). La interfaz muestra el aviso junto al `<CostBadge />` y el coste puede enlazarse después con «Pasar a Gastos». Cualquier otro error del proveedor (validación, fallo inesperado) **sí** se propaga y revierte la operación del módulo de origen.
 8. **El gasto enlazado no admite el cambio**: un coste enlazado y su gasto nunca dicen importes distintos. Si Gastos rechaza el nuevo importe, fecha o pagador, `updateCost` (y `recordCost` sobre un coste enlazado) lanza `COST_LOCKED_SETTLING`, `_ARCHIVED`, `_FORBIDDEN`, `_SPLIT` o `_ZERO` (409, `COST_LOCKED_ERRORS`) y no se guarda nada, tampoco la operación del módulo, que **no debe capturar el error**. Lo que no toca esos tres datos se guarda siempre. Excepción: con Gastos desactivado, el coste se guarda, pasa a `UNLINKED` y lleva `warning` con `reason: "INACTIVE"`.
+9. **Imputar un gasto ya creado** (RF-NUC-174): el coste nace con `source` = el propio gasto (`expenses`, `expense`, id) y `subject` = la entidad elegida, ya `LINKED`; `isAllocatedCost(cost)` lo distingue. Lo escriben solo `allocateCost` y `deallocateCost`, y le valen las reglas 3 y 8. Bloqueos: clave del origen → gasto → hogar → clave del destino → coste. Emite, además de `recorded` y `removed`, `core.cost.allocated` y `core.cost.deallocated`, que sí se auditan.
+
+Para que una entidad admita gastos imputados, su módulo:
+
+- declara `costAllocationPermission` en su `EntityDef` (el permiso para registrar costes en ella) y `costs.readPermission` en el descriptor;
+- aporta `providers.costTargets`: `search(ctx, { entityType, query, limit })` devuelve ids, sin lo retirado o archivado; el título y la visibilidad los pone su resolutor;
+- llama a `removeAllocationsFor(ctx, ref, { tx })` en la transacción que borra la entidad;
+- suma lo imputado en sus totales: `sumCostsBySubject` ya lo incluye y `sumAllocatedCosts` lo da aparte.
 
 ### 6.9 Dispositivos — `@/core/devices`
 

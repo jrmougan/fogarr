@@ -1134,6 +1134,7 @@
       "year": "Año",
       "interventions": "Trabajos",
       "bills": "Recibos",
+      "allocated": "Gastos imputados",
       "total": "Total",
       "csv": "Exportar a CSV",
       "empty": "No hay costes en este periodo"

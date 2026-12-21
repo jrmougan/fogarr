@@ -268,17 +268,17 @@ describe.skipIf(!integrationDatabaseAvailable())("mantenimiento: recibos e infor
       currency: "EUR",
       totalCents: 18_300,
       rows: [
-        { key: caldera, label: "Caldera", interventionsCents: 10_000, billsCents: 0, totalCents: 10_000 },
-        { key: "contracts", label: "Contratos y recibos", interventionsCents: 0, billsCents: 7600, totalCents: 7600 },
-        { key: termo, label: "Termo", interventionsCents: 500, billsCents: 0, totalCents: 500 },
-        { key: "none", label: "Sin elemento", interventionsCents: 200, billsCents: 0, totalCents: 200 },
+        { key: caldera, label: "Caldera", interventionsCents: 10_000, billsCents: 0, allocatedCents: 0, totalCents: 10_000 },
+        { key: "contracts", label: "Contratos y recibos", interventionsCents: 0, billsCents: 7600, allocatedCents: 0, totalCents: 7600 },
+        { key: termo, label: "Termo", interventionsCents: 500, billsCents: 0, allocatedCents: 0, totalCents: 500 },
+        { key: "none", label: "Sin elemento", interventionsCents: 200, billsCents: 0, allocatedCents: 0, totalCents: 200 },
       ],
     });
     const byCategory = await report("groupBy=category");
     expect(byCategory.rows.map((row) => [row.key, row.label, row.totalCents])).toEqual([["boiler", "Caldera", 10_000], ["contracts", "Contratos y recibos", 7600], ["waterHeater", "Termo", 500], ["none", "Sin elemento", 200]]);
     expect((await report("groupBy=year")).rows).toEqual([
-      { key: "2025", label: "2025", interventionsCents: 1700, billsCents: 4600, totalCents: 6300 },
-      { key: "2024", label: "2024", interventionsCents: 9000, billsCents: 3000, totalCents: 12_000 },
+      { key: "2025", label: "2025", interventionsCents: 1700, billsCents: 4600, allocatedCents: 0, totalCents: 6300 },
+      { key: "2024", label: "2024", interventionsCents: 9000, billsCents: 3000, allocatedCents: 0, totalCents: 12_000 },
     ]);
     const byProperty = await report("groupBy=property");
     expect(byProperty.rows.map((row) => [row.key, row.interventionsCents, row.billsCents])).toEqual([[home.propertyId, 10_200, 7000], [pueblo, 500, 600]]);

@@ -61,6 +61,9 @@ const provider: CostProvider = {
     failIfAsked(source);
     return { providerRefId: id, existed: false };
   },
+  async claim() {
+    throw new Error("Aquí no se imputa ningún gasto: `cost-allocations.int.test.ts`");
+  },
   async update(ctx, id, changes) {
     fake.calls.push({ name: "update", args: changes });
     const next = { ...(await readExpense(ctx, id)), ...changes };
