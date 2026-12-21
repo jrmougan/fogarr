@@ -168,6 +168,9 @@ export async function createApiKey(actor: Actor, input: ApiKeyCreateInput, optio
   const householdName = await getRootDb()
     .transaction()
     .execute(async (trx) => {
+      // El hogar, antes que el usuario, como la baja de un miembro (que revoca sus claves): al revés
+      // se bloquearían entre sí, y una clave creada a la vez que sale quedaría viva (RF-NUC-39).
+      if (householdId !== null) await trx.selectFrom("core_household").select("id").where("id", "=", householdId).forKeyShare().execute();
       // Bloquea la fila del usuario: dos creaciones simultáneas no saltan el tope.
       const user = await trx.selectFrom("core_user").select(["id", "isGuest", "disabledAt"]).where("id", "=", userId).forUpdate().executeTakeFirst();
       if (!user || user.isGuest || user.disabledAt !== null) throw new ForbiddenError("Esta cuenta no puede crear claves de API");

@@ -11,7 +11,7 @@ import { loadHouseholdContext } from "@/core/households";
 import { defineRegistry, type HouseholdContext } from "@/core/kernel";
 import { scanReminders } from "@/core/reminders";
 import { registerDocumentSubject, withDocumentableTestModule } from "@/core/testing/documentable";
-import { integrationDatabaseAvailable, integrationDb, useFreshDatabase, type FreshDatabase } from "@/core/testing/integration";
+import { holdInTransaction, integrationDatabaseAvailable, integrationDb, useFreshDatabase, waitForLockWaiters, type FreshDatabase } from "@/core/testing/integration";
 import { readZip } from "@/core/testing/zip";
 import { registry as installed } from "@/modules/registry";
 import { createApp } from "./app";
@@ -315,6 +315,30 @@ describe.skipIf(!integrationDatabaseAvailable())("archivador de documentos (Post
     // Quien no es miembro del hogar, 404 también.
     expect((await getDoc(berta, casaA, withIssuer["id"])).status).toBe(404);
     expect((await getDoc(berta, casaB, theirs["id"])).json).toMatchObject({ title: "Escritura de Berta" });
+  });
+
+  it("RF-NUC-76, RF-NUC-166 (e): guardar un documento con el mismo emisor mientras se borra ese contacto no los bloquea entre sí", async () => {
+    const home = await newHousehold(ana, "Emisor");
+    const contactId = createId();
+    await integrationDb().insertInto("core_contact").values({ id: contactId, householdId: home, name: "Aseguradora", kinds: ["insurer"], searchText: "aseguradora" }).execute();
+    const first = await createDoc(ana, home, { title: "Primera", issuerContactId: contactId });
+    const second = await createDoc(ana, home, { title: "Segunda", issuerContactId: contactId });
+    // El borrado ya tiene el contacto y se queda a punto de vaciar el emisor del primer documento.
+    const held = await holdInTransaction((trx) => trx.selectFrom("core_document").select("id").where("id", "=", String(first["id"])).forUpdate().execute());
+    const replies: Array<ReturnType<typeof send>> = [];
+    try {
+      replies.push(send(ana, "DELETE", H(home, `/contacts/${contactId}`)));
+      await waitForLockWaiters(1);
+      const saving = patchDoc(ana, home, second["id"], { title: "Segunda, corregida", issuerContactId: contactId });
+      replies.push(saving);
+      await Promise.race([saving, waitForLockWaiters(2)]);
+    } finally {
+      await held.release();
+    }
+    for (const reply of await Promise.all(replies)) expect(reply.status, reply.text).toBe(200);
+    expect((await getDoc(ana, home, second["id"])).json).toMatchObject({ title: "Segunda, corregida", issuerContactId: null });
+    // Ya no es su emisor: volver a ponerlo sí se comprueba.
+    expect((await patchDoc(ana, home, second["id"], { issuerContactId: contactId })).status).toBe(404);
   });
 
   it("RF-NUC-76 (e): LIMITED lee los generales y no crea; MEMBER crea y edita y borra solo los suyos; ADMIN borra cualquiera", async () => {

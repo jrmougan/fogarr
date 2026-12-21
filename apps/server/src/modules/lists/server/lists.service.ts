@@ -16,7 +16,7 @@ import type { ActivityChanges } from "@/core/events";
 import type { HouseholdContext } from "@/core/kernel";
 import { requirePermission } from "@/core/permissions";
 import { recordChanges } from "@/core/sync";
-import { emitForList, loadListForRead, loadListForWrite } from "./access";
+import { assertStillMember, emitForList, loadListForRead, loadListForWrite } from "./access";
 import { itemChanges, listChange } from "./changes";
 import { idConflict, invalidInput } from "./errors";
 import { countItems, findItems, findVisibleLists, nextListSortOrder, toListItem, toListSummary, type ListRow } from "./lists.repo";
@@ -129,6 +129,7 @@ export async function createList(ctx: HouseholdContext, input: ListCreateInput, 
         return toList(tx, ctx, existing);
       }
     }
+    if (visibility === "PRIVATE") await assertStillMember(ctx, tx);
     await assertBelowListLimit(tx);
     const row = await tx
       .insertInto("lists_list")
@@ -179,6 +180,7 @@ export async function updateList(ctx: HouseholdContext, input: ListUpdateInput &
     if (input.visibility !== undefined && input.visibility !== row.visibility) {
       const change = visibilityChange({ memberId: ctx.member.id, role: ctx.member.role }, row, input.visibility);
       if (change === "forbidden") throw new ForbiddenError("Sin permiso para cambiar la visibilidad de esta lista", { permission: "lists.list.update" });
+      if (input.visibility === "PRIVATE") await assertStillMember(ctx, tx);
       next.visibility = input.visibility;
       next.ownerMemberId = change.ownerMemberId;
     }
@@ -224,6 +226,7 @@ export async function restoreList(ctx: HouseholdContext, input: { listId: string
   return ctx.db.transaction(async (tx) => {
     const row = await loadListForWrite(ctx, tx, input.listId, { allowArchived: true });
     if (row.archivedAt === null) return toList(tx, ctx, row);
+    if (row.visibility === "PRIVATE") await assertStillMember(ctx, tx);
     await assertBelowListLimit(tx);
     const updated = await tx.updateTable("lists_list").set({ archivedAt: null, revision: row.revision + 1, updatedAt: ctx.now }).where("id", "=", row.id).returningAll().executeTakeFirstOrThrow();
     await recordChanges(tx, ctx, [listChange(updated)]);

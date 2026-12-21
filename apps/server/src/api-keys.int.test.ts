@@ -12,7 +12,7 @@ import { loadEnv } from "@/core/config";
 import { logger } from "@/core/kernel";
 import { runCleanup } from "@/core/maintenance";
 import { forEachConcurrently } from "@/core/testing/concurrency";
-import { integrationDatabaseAvailable, integrationDb, seedReplicated, useFreshDatabase, type FreshDatabase } from "@/core/testing/integration";
+import { holdInTransaction, integrationDatabaseAvailable, integrationDb, seedReplicated, useFreshDatabase, waitForLockWaiters, type FreshDatabase } from "@/core/testing/integration";
 import { createPasswordReset } from "@/core/users";
 import { registry } from "@/modules/registry";
 import { createApp, WEB_ONLY_API_ROUTES } from "./app";
@@ -859,6 +859,30 @@ describe.skipIf(!integrationDatabaseAvailable())("claves de API personales (Post
         expect((await call("GET", H(propia), undefined, { bearer: elsewhere.key })).status).toBe(200);
         expect((await listKeys(carlos)).map((item) => item["name"]).sort()).toEqual(["Abierta", "De la propia"]);
       }
+    });
+
+    it("RF-NUC-39, RF-NUC-140 (ámbito): crear una clave limitada a un hogar mientras se sale de él ni se bloquea con la baja ni deja la clave viva", async () => {
+      const ana = await createUser("Ana");
+      const carlos = await createUser("Carlos");
+      const casa = await createHousehold(ana, "Casa con prisa");
+      const member = await join(casa, carlos, "MEMBER");
+      const before = await createKey(carlos, { householdId: casa });
+      // La baja ya tiene el hogar y se queda a punto de escribir el miembro.
+      const held = await holdInTransaction((trx) => trx.selectFrom("core_member").select("id").where("id", "=", member).forUpdate().execute());
+      const replies: Array<ReturnType<typeof call>> = [];
+      try {
+        replies.push(call("DELETE", H(casa, `/members/${member}`), {}, { cookie: ana.cookie }));
+        await waitForLockWaiters(1);
+        replies.push(createKeyRaw(carlos, { householdId: casa }));
+        await waitForLockWaiters(2);
+      } finally {
+        await held.release();
+      }
+      const [gone, late] = await Promise.all(replies);
+      expect(gone?.status, gone?.text).toBe(200);
+      expect(late?.status, late?.text).toBe(404);
+      expect((await keyRow(before.id)).revokedAt).not.toBeNull();
+      expect(await listKeys(carlos)).toEqual([]);
     });
   });
 

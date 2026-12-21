@@ -311,6 +311,8 @@ export async function createReminder(ctx: HouseholdContext, input: ReminderCreat
   requirePermission(ctx, "core.reminder.create");
   const context = { timeZone: ctx.household.timezone, now: ctx.now };
   return ctx.db.transaction(async (tx) => {
+    // Con turno, el hogar antes de comprobar a sus miembros: si uno está saliendo, ya no vale (422).
+    if (input.rotation) await lockSeries(tx);
     if (options.id !== undefined) {
       const existing = await lockReminder(tx, { id: options.id });
       if (existing) {
@@ -349,8 +351,9 @@ export async function updateReminder(ctx: HouseholdContext, input: ReminderUpdat
   requirePermission(ctx, "core.reminder.update");
   const context = { timeZone: ctx.household.timezone, now: ctx.now };
   return ctx.db.transaction(async (tx) => {
-    // Cambiar el turno reasigna ocurrencias: el mismo orden que cerrar una (`lockSeries` → filas).
-    if (input.rotation !== undefined) await lockSeries(tx);
+    // El mismo orden que cerrar una ocurrencia (`lockSeries` → filas), también sin tocar el turno:
+    // con él, cambiar la fecha reasigna, y se cruzaría con la baja de un miembro.
+    await lockSeries(tx);
     const current = await lockManual(ctx, tx, input.reminderId, "core.reminder.update");
     if (current.status !== "PENDING") throw notPending();
     const removing = input.rotation === null && current.rotationId !== null;
@@ -395,6 +398,9 @@ export async function updateReminder(ctx: HouseholdContext, input: ReminderUpdat
 export async function removeReminder(ctx: HouseholdContext, reminderId: string): Promise<ReminderRemoveOutput> {
   requirePermission(ctx, "core.reminder.delete");
   await ctx.db.transaction(async (tx) => {
+    // Borrar arrastra a los asignados: sin este orden se cruza con la baja de uno de ellos, que
+    // primero los quita y después bloquea lo pendiente de sus turnos.
+    await lockSeries(tx);
     const current = await lockManual(ctx, tx, reminderId, "core.reminder.delete");
     await tx.deleteFrom("core_reminder").where("id", "=", current.id).execute();
   });

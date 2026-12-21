@@ -1,5 +1,5 @@
 import type { ExpressionBuilder } from "kysely";
-import type { EntityRef } from "@fogarr/core/kernel";
+import { NotFoundError, type EntityRef } from "@fogarr/core/kernel";
 import { canAccessList, isVisibleToHousehold } from "@fogarr/module-lists/domain/visibility";
 import type { TenantDatabase, TenantDb } from "@/core/db";
 import { emit, type EmitOptions } from "@/core/events";
@@ -68,6 +68,29 @@ export async function loadListForWrite(ctx: HouseholdContext, tx: TenantDb, list
   if (!row || !canAccessList(ctx.member.id, row)) throw listNotFound();
   if (row.archivedAt !== null && !options.allowArchived) throw listArchived();
   return row;
+}
+
+/**
+ * Bloquea el hogar hasta confirmar: la baja de un miembro (que lo toma `FOR UPDATE`) espera a esta
+ * escritura y su manejador ya la ve, o va antes y aquí el miembro ya no está `ACTIVE`. Se pide
+ * DESPUÉS de bloquear la lista.
+ */
+export async function lockHousehold(tx: TenantDb): Promise<void> {
+  await tx.selectFrom("core_household").select("id").forKeyShare().execute();
+}
+
+/** Cómo está el miembro, con el hogar bloqueado: antes de escribir lo que su baja deba deshacer. */
+export async function lockedMember(tx: TenantDb, memberId: string): Promise<{ id: string; status: string; role: string } | undefined> {
+  await lockHousehold(tx);
+  return tx.selectFrom("core_member").select(["id", "status", "role"]).where("id", "=", memberId).executeTakeFirst();
+}
+
+/**
+ * Antes de dejar activa una lista PRIVADA de quien escribe: si ha salido del hogar con la petición
+ * a medias, el mismo 404 que recibiría la siguiente. Si no, quedaría activa y sin nadie que la vea.
+ */
+export async function assertStillMember(ctx: HouseholdContext, tx: TenantDb): Promise<void> {
+  if ((await lockedMember(tx, ctx.member.id))?.status !== "ACTIVE") throw new NotFoundError("Hogar no encontrado");
 }
 
 /**
