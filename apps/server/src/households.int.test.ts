@@ -566,6 +566,13 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
       "core.notifications.markRead": { ids: [notificationA] },
       // «Pasar a Gastos» un coste REAL de Casa A.
       "core.costs.link": { costIds: [costsA.cost] },
+      // «Imputar a» con un gasto REAL de Casa A (lo que un miembro sí consigue: `cost-allocations.int.test.ts`).
+      get "core.costs.allocate"() {
+        return { expenseId: expensesA.expense, subject: { moduleId: "vehicles", entityType: "vehicle", entityId: costsA.vehicle } };
+      },
+      get "core.costs.deallocate"() {
+        return { expenseId: expensesA.expense };
+      },
       // Recordatorios: lo que un miembro de Casa A vería aceptado.
       get "core.reminders.create"() {
         return { title: "Intruso", dueDate: "2099-06-01", assigneeMemberIds: [members.carlos] };
