@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, onTestFailed } from "vitest";
 import type { SyncPage } from "@fogarr/core/contract";
 import type { MemberRole } from "@fogarr/core/kernel";
 import { createId } from "@fogarr/core/lib/ids";
@@ -10,7 +10,7 @@ import { loadEnv } from "@/core/config";
 import { tenantDb } from "@/core/db";
 import { loadHouseholdContext } from "@/core/households";
 import { pruneSyncLog, recordChanges } from "@/core/sync";
-import { integrationDatabaseAvailable, integrationDb, useFreshDatabase, type FreshDatabase } from "@/core/testing/integration";
+import { holdInTransaction, integrationDatabaseAvailable, integrationDb, useFreshDatabase, waitForLockWaiters, type FreshDatabase } from "@/core/testing/integration";
 import { itemChanges, listChange } from "@/modules/lists/server/changes";
 import { createItems } from "@/modules/lists/server/items.service";
 import { onMemberLeft } from "@/modules/lists/server/on-member-left";
@@ -40,7 +40,10 @@ interface User {
   send(method: string, path: string, body?: unknown): Promise<Reply>;
 }
 
-/** Generador pseudoaleatorio (mulberry32): el mismo recorrido en cada ejecución. */
+/** Semilla del recorrido pseudoaleatorio. Para repetir uno que ha fallado: `FOGARR_TEST_SEED=<semilla>`. */
+const WALK_SEED = Number(process.env["FOGARR_TEST_SEED"] ?? 20_261_220);
+
+/** Generador pseudoaleatorio (mulberry32): la misma secuencia para la misma semilla. */
 function generator(seed: number) {
   let state = seed;
   const next = () => {
@@ -53,6 +56,8 @@ function generator(seed: number) {
     int: (max: number) => Math.floor(next() * max),
     chance: (probability: number) => next() < probability,
     pick: <T>(values: readonly T[]): T => values[Math.floor(next() * values.length)] as T,
+    /** Un generador propio: lo que gaste no mueve la secuencia de este. */
+    fork: () => generator(Math.floor(next() * 4_294_967_296)),
   };
 }
 
@@ -369,9 +374,70 @@ describe.skipIf(!integrationDatabaseAvailable())("listas: sincronización para l
       await expectFaithful(replica, home.eva);
     });
 
+    /** Sobre qué actúa una operación. */
+    interface Target {
+      user: User;
+      assignee: string;
+      listId: string;
+      item: { id: string; listId: string };
+      /** Un elemento marcado, si lo hay. */
+      marked: { id: string; listId: string };
+      itemOrder: string[];
+      listOrder: string[];
+      /** Distingue los nombres y alterna la visibilidad de las listas nuevas. */
+      counter: number;
+    }
+
+    /** Todas las operaciones de Listas, con su peso en el sorteo del recorrido. */
+    const OPERATIONS: ReadonlyArray<{ kind: string; weight: number; run: (home: Home, target: Target) => Promise<Reply> }> = [
+      { kind: "lista: alta", weight: 5, run: (home, { user, counter }) => user.send("POST", L(home), { name: `Lista ${counter}`, visibility: counter % 2 === 0 ? "PRIVATE" : "HOUSEHOLD" }) },
+      { kind: "lista: edición", weight: 3, run: (home, { user, listId, counter }) => user.send("PATCH", L(home, `/${listId}`), { name: `Renombrada ${counter}` }) },
+      { kind: "lista: a privada", weight: 2, run: (home, { user, listId }) => user.send("PATCH", L(home, `/${listId}`), { visibility: "PRIVATE" }) },
+      { kind: "lista: al hogar", weight: 9, run: (home, { user, listId }) => user.send("PATCH", L(home, `/${listId}`), { visibility: "HOUSEHOLD" }) },
+      { kind: "lista: archivar", weight: 2, run: (home, { user, listId }) => user.send("POST", L(home, `/${listId}/archive`)) },
+      { kind: "lista: restaurar", weight: 5, run: (home, { user, listId }) => user.send("POST", L(home, `/${listId}/restore`)) },
+      { kind: "lista: borrar", weight: 2, run: (home, { user, listId }) => user.send("DELETE", L(home, `/${listId}`)) },
+      { kind: "listas: reordenar", weight: 3, run: (home, { user, listOrder }) => user.send("PUT", L(home, "/order"), { order: listOrder }) },
+      { kind: "elemento: alta", weight: 12, run: (home, { user, listId, counter }) => user.send("POST", L(home, `/${listId}/items`), { name: `Elemento ${counter}` }) },
+      { kind: "elemento: edición", weight: 5, run: (home, { user, item, counter }) => user.send("PATCH", L(home, `/${item.listId}/items/${item.id}`), { name: `Editado ${counter}`, note: `Nota ${counter}` }) },
+      { kind: "elemento: asignar", weight: 8, run: (home, { user, item, assignee }) => user.send("PATCH", L(home, `/${item.listId}/items/${item.id}`), { assignedToMemberId: assignee }) },
+      { kind: "elemento: marcar", weight: 18, run: (home, { user, item }) => user.send("POST", L(home, `/${item.listId}/items/${item.id}/check`)) },
+      { kind: "elemento: desmarcar", weight: 5, run: (home, { user, marked }) => user.send("POST", L(home, `/${marked.listId}/items/${marked.id}/uncheck`)) },
+      { kind: "elemento: borrar", weight: 3, run: (home, { user, item }) => user.send("DELETE", L(home, `/${item.listId}/items/${item.id}`)) },
+      { kind: "elementos: reordenar", weight: 4, run: (home, { user, listId, itemOrder }) => user.send("PUT", L(home, `/${listId}/items/order`), { order: itemOrder }) },
+      { kind: "elementos: vaciar marcados", weight: 5, run: (home, { user, marked }) => user.send("POST", L(home, `/${marked.listId}/clear-checked`)) },
+      { kind: "elementos: desmarcar todo", weight: 7, run: (home, { user, marked }) => user.send("POST", L(home, `/${marked.listId}/reset`)) },
+    ];
+
+    // Que cada operación del recorrido hace algo se comprueba AQUÍ, una a una: en el recorrido
+    // depende de quién gane cada carrera, y una que sale pocas veces podía no surtir efecto nunca.
+    it("RF-NUC-161, RF-LIS-17: cada operación del recorrido, por sí sola, cambia algo y llega a la réplica", { timeout: 60_000 }, async () => {
+      const home = await newHome("Una a una");
+      const [replica] = (await upToDate(home, ana)) as [Replica];
+      const previous = await newList(home, ana, { name: "Anterior" });
+      for (const [counter, { kind, run }] of OPERATIONS.entries()) {
+        const list = await newList(home, ana, { name: kind });
+        const items: ListItem[] = [];
+        for (const name of ["Uno", "Dos", "Tres"]) items.push(await addItem(home, ana, list.id, { name }));
+        const [item, marked] = items as [ListItem, ListItem];
+        await ok(ana.send("POST", L(home, `/${list.id}/items/${marked.id}/check`)));
+        if (kind === "lista: al hogar") await ok(ana.send("PATCH", L(home, `/${list.id}`), { visibility: "PRIVATE" }));
+        if (kind === "lista: restaurar") await ok(ana.send("POST", L(home, `/${list.id}/archive`)));
+        await replica.sync();
+        await ok(run(home, { user: ana, assignee: home.ana, listId: list.id, item, marked, itemOrder: items.map(({ id }) => id).reverse(), listOrder: [list.id, previous.id], counter }));
+        expect((await replica.sync()).changes, kind).not.toEqual([]);
+        await expectFaithful(replica, home.ana);
+      }
+    });
+
+    // La semilla fija QUÉ se pide en cada ronda (operaciones, quién y qué réplicas se sincronizan);
+    // el orden en que el servidor atiende lo simultáneo, no: es justo lo que se prueba.
     it("RF-NUC-161, RF-LIS-16 CA1, RF-LIS-17: tras un recorrido pseudoaleatorio con todas las operaciones, también simultáneas, cada réplica es lo que ve su miembro", { timeout: 180_000 }, async () => {
+      let round = 0;
+      let current: string[] = [];
+      onTestFailed(() => void process.stderr.write(`Recorrido pseudoaleatorio fallido en la ronda ${round} (${current.join(", ")}). Para pedir lo mismo otra vez: FOGARR_TEST_SEED=${WALK_SEED} (si es una carrera, puede hacer falta repetirlo)\n`));
       const home = await newHome("Recorrido");
-      const random = generator(20_261_220);
+      const random = generator(WALK_SEED);
       const people = [
         { user: ana, memberId: home.ana },
         { user: dani, memberId: home.dani },
@@ -386,64 +452,37 @@ describe.skipIf(!integrationDatabaseAvailable())("listas: sincronización para l
       let lists: string[] = [];
       let items: Array<{ id: string; listId: string }> = [];
       let checked = new Set<string>();
-      const done = new Map<string, number>();
+      const drawn = new Set<string>();
+      let effective = 0;
 
-      const createListAs = async (user: User, name: string, visibility: string) => {
-        const reply = await user.send("POST", L(home), { name, visibility });
-        if (reply.status === 201) lists.push(String(reply.json?.["id"]));
-        return reply;
-      };
-      const addItemAs = async (user: User, listId: string, body: Record<string, unknown>) => {
-        const reply = await user.send("POST", L(home, `/${listId}/items`), body);
-        if (reply.status === 201) items.push({ id: String((reply.json?.["item"] as ListItem | undefined)?.id), listId });
-        return reply;
-      };
-
-      // Cada operación elige TODO lo aleatorio al crearse, antes de lanzar nada en paralelo.
-      const operation = (counter: number): { kind: string; run: () => Promise<Reply> } => {
-        const { user } = random.pick(people);
-        const assignee = random.pick(people).memberId;
-        const listId = random.pick(lists);
-        const item = random.pick(items.filter((candidate) => candidate.listId === listId).concat(random.pick(items)));
+      // Cada operación elige TODO lo aleatorio al crearse, antes de lanzar nada en paralelo, y con su
+      // propio generador: lo que gasta depende de cuántos elementos haya, y eso, de las carreras.
+      const operation = (own: ReturnType<typeof generator>, counter: number): { kind: string; run: () => Promise<Reply> } => {
+        let point = own.int(OPERATIONS.reduce((total, { weight }) => total + weight, 0));
+        const { kind, run } = OPERATIONS.find(({ weight }) => (point -= weight) < 0) as (typeof OPERATIONS)[number];
+        drawn.add(kind);
+        const { user } = own.pick(people);
+        const assignee = own.pick(people).memberId;
+        const listId = own.pick(lists);
+        const item = own.pick(items.filter((candidate) => candidate.listId === listId).concat(own.pick(items)));
         // Casi todos los elementos están sin marcar: al azar, desmarcar o vaciar casi nunca cambiaría nada.
-        const marked = random.pick(items.filter((candidate) => checked.has(candidate.id)).concat(item));
-        const at = (rest: string) => L(home, `/${item.listId}${rest}`);
-        const someItems = items.filter((candidate) => candidate.listId === listId && random.chance(0.6)).map((candidate) => candidate.id).reverse();
-        const someLists = lists.filter(() => random.chance(0.5)).reverse();
-        const options: Array<[weight: number, kind: string, run: () => Promise<Reply>]> = [
-          [5, "lista: alta", () => createListAs(user, `Lista ${counter}`, counter % 2 === 0 ? "PRIVATE" : "HOUSEHOLD")],
-          [3, "lista: edición", () => user.send("PATCH", L(home, `/${listId}`), { name: `Renombrada ${counter}` })],
-          [2, "lista: a privada", () => user.send("PATCH", L(home, `/${listId}`), { visibility: "PRIVATE" })],
-          [9, "lista: al hogar", () => user.send("PATCH", L(home, `/${listId}`), { visibility: "HOUSEHOLD" })],
-          [2, "lista: archivar", () => user.send("POST", L(home, `/${listId}/archive`))],
-          [5, "lista: restaurar", () => user.send("POST", L(home, `/${listId}/restore`))],
-          [2, "lista: borrar", () => user.send("DELETE", L(home, `/${listId}`))],
-          [3, "listas: reordenar", () => user.send("PUT", L(home, "/order"), { order: someLists })],
-          [12, "elemento: alta", () => addItemAs(user, listId, { name: `Elemento ${counter}` })],
-          [5, "elemento: edición", () => user.send("PATCH", at(`/items/${item.id}`), { name: `Editado ${counter}`, note: `Nota ${counter}` })],
-          [8, "elemento: asignar", () => user.send("PATCH", at(`/items/${item.id}`), { assignedToMemberId: assignee })],
-          [18, "elemento: marcar", () => user.send("POST", at(`/items/${item.id}/check`))],
-          [5, "elemento: desmarcar", () => user.send("POST", L(home, `/${marked.listId}/items/${marked.id}/uncheck`))],
-          [3, "elemento: borrar", () => user.send("DELETE", at(`/items/${item.id}`))],
-          [4, "elementos: reordenar", () => user.send("PUT", L(home, `/${listId}/items/order`), { order: someItems })],
-          [5, "elementos: vaciar marcados", () => user.send("POST", L(home, `/${marked.listId}/clear-checked`))],
-          [7, "elementos: desmarcar todo", () => user.send("POST", L(home, `/${marked.listId}/reset`))],
-        ];
-        for (const [, kind] of options) if (!done.has(kind)) done.set(kind, 0);
-        let point = random.int(options.reduce((total, [weight]) => total + weight, 0));
-        const [, kind, run] = options.find(([weight]) => (point -= weight) < 0) as (typeof options)[number];
-        return { kind, run };
+        const marked = own.pick(items.filter((candidate) => checked.has(candidate.id)).concat(item));
+        const itemOrder = items.filter((candidate) => candidate.listId === listId && own.chance(0.6)).map((candidate) => candidate.id).reverse();
+        const listOrder = lists.filter(() => own.chance(0.5)).reverse();
+        return { kind, run: () => run(home, { user, assignee, listId, item, marked, itemOrder, listOrder, counter }) };
       };
 
       const supply = async (name: string) => {
-        const created = await createListAs(ana, name, "HOUSEHOLD");
-        for (let index = 0; index < 4; index += 1) await addItemAs(ana, String(created.json?.["id"]), { name: `${name}, ${index}` });
+        const { id: listId } = await newList(home, ana, { name });
+        lists.push(listId);
+        for (let index = 0; index < 4; index += 1) items.push({ id: (await addItem(home, ana, listId, { name: `${name}, ${index}` })).id, listId });
       };
       for (let index = 0; index < 3; index += 1) await supply(`Inicial ${index}`);
 
       const ROUNDS = 208;
-      for (let round = 1; round <= ROUNDS; round += 1) {
-        const operations = Array.from({ length: 1 + random.int(5) }, (_, index) => operation(round * 10 + index));
+      for (round = 1; round <= ROUNDS; round += 1) {
+        const operations = Array.from({ length: 1 + random.int(5) }, (_, index) => operation(random.fork(), round * 10 + index));
+        current = operations.map(({ kind }) => kind);
         const syncing = replicas.filter(() => random.chance(0.15));
         // Las lecturas van a la vez que las escrituras: ninguna puede dejarse atrás un cambio.
         const [replies] = await Promise.all([
@@ -453,9 +492,16 @@ describe.skipIf(!integrationDatabaseAvailable())("listas: sincronización para l
         for (const { kind, reply } of replies) {
           // 403, 404, 409 y 422 son parte del juego (sin permiso, borrada, archivada…); un 500 no.
           expect([200, 201, 403, 404, 409, 422], `${kind}: ${reply.text}`).toContain(reply.status);
-          // Solo cuenta si ha cambiado algo: marcar lo ya marcado o vaciar sin marcados responde 200.
+          // Marcar lo ya marcado o vaciar sin marcados responde 200, pero no cambia nada.
           const { changed, cleared, reset } = reply.json ?? {};
-          if (reply.status < 300 && changed !== false && cleared !== 0 && reset !== 0) done.set(kind, (done.get(kind) ?? 0) + 1);
+          if (reply.status < 300 && changed !== false && cleared !== 0 && reset !== 0) effective += 1;
+          // Lo nuevo entra en el sorteo en el orden en que se pidió, no en el que ha llegado.
+          if (reply.status !== 201) continue;
+          if (kind === "lista: alta") lists.push(String(reply.json?.["id"]));
+          else {
+            const item = reply.json?.["item"] as ListItem;
+            items.push({ id: item.id, listId: item.listId });
+          }
         }
         // Lo borrado sale del sorteo (dentro de una ronda ya se cruzan borrados y escrituras).
         const alive = await integrationDb().selectFrom("lists_item").select(["id", "isChecked"]).where("householdId", "=", home.id).execute();
@@ -476,7 +522,10 @@ describe.skipIf(!integrationDatabaseAvailable())("listas: sincronización para l
         }
       }
 
-      expect([...done].filter(([, times]) => times === 0), "todas las operaciones han tenido efecto alguna vez").toEqual([]);
+      // Solo depende de la semilla; que cada una surte efecto lo comprueba la prueba anterior.
+      expect(OPERATIONS.map(({ kind }) => kind).filter((kind) => !drawn.has(kind)), "operaciones que no han salido en el sorteo").toEqual([]);
+      // Un mínimo muy holgado (lo normal son de 200 a 400): que el recorrido no se quede en rechazos.
+      expect(effective, "operaciones con efecto").toBeGreaterThan(50);
       for (const { replica, memberId, limit } of replicas) {
         await replica.sync(limit);
         await expectFaithful(replica, memberId);
@@ -487,6 +536,36 @@ describe.skipIf(!integrationDatabaseAvailable())("listas: sincronización para l
         expect(byId(fresh.items.values())).toEqual(byId(replica.items.values()));
         // Al día, no queda nada por recibir.
         expect((await replica.sync()).changes).toEqual([]);
+      }
+    });
+
+    it("RF-LIS-04: una lista que aparece mientras se reordena no bloquea entre sí a dos reordenaciones", async () => {
+      const home = await newHome("Reordenar a la vez");
+      const created: ListSummary[] = [];
+      for (const name of ["Una", "Dos", "Tres"]) created.push(await newList(home, ana, { name }));
+      // Las filas se bloquean por `id`: la que aparece entretanto es la primera en ese orden.
+      const [late, first, last] = byId(created).map((list) => list.id) as [string, string, string];
+      // `late` queda la primera, para que moverla a la segunda posición obligue siempre a escribirla.
+      await ok(ana.send("PUT", L(home, "/order"), { order: [late, first, last] }));
+      await ok(ana.send("POST", L(home, `/${late}/archive`)));
+      const replicas = await upToDate(home, ana, eva);
+
+      // Ana ya tiene bloqueada `first` y espera `last`; aparece `late`, y Dani la bloquea y espera `first`.
+      const held = await holdInTransaction((trx) => trx.selectFrom("lists_list").select("id").where("id", "=", last).forUpdate().execute());
+      const replies: Array<Promise<Reply>> = [];
+      try {
+        replies.push(ana.send("PUT", L(home, "/order"), { order: [last, late, first] }));
+        await waitForLockWaiters(1);
+        await ok(carlos.send("POST", L(home, `/${late}/restore`)));
+        replies.push(dani.send("PUT", L(home, "/order"), { order: [first, last, late] }));
+        await waitForLockWaiters(2);
+      } finally {
+        await held.release();
+      }
+      for (const reply of await Promise.all(replies)) expect(reply.status, reply.text).toBe(200);
+      for (const [index, replica] of replicas.entries()) {
+        await replica.sync();
+        await expectFaithful(replica, index === 0 ? home.ana : home.eva);
       }
     });
 

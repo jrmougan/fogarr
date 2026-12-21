@@ -10,6 +10,7 @@ import {
   integrationDatabaseAvailable,
   removeTestHouseholds,
   type TestHousehold,
+  waitForLockWaiters,
 } from "@/core/testing/integration";
 import { sumInt } from "./aggregates";
 import { keysetPage } from "./mapping";
@@ -331,7 +332,7 @@ describe.skipIf(!integrationDatabaseAvailable())("aislamiento entre hogares (Pos
       await trx.lockKey("prueba");
       order.push("segunda");
     });
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    await waitForLockWaiters(1);
     expect(order).toEqual(["otro hogar"]);
     release();
     await Promise.all([first, second]);

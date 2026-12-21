@@ -50,12 +50,21 @@ export function createMcpHarness(app: () => App) {
     return key;
   }
 
-  /** Una persona nueva con cuenta, miembro de ese hogar, y su clave de API. */
+  let joinTick = 0;
+  /**
+   * Una persona nueva con cuenta, miembro de ese hogar, y su clave de API. El `joinedAt` es
+   * creciente: con el reloj de PostgreSQL, dos altas seguidas pueden caer en el mismo milisegundo y
+   * entonces las ordena su `id`, que es aleatorio.
+   */
   async function join(householdId: string, role: MemberRole = "MEMBER", displayName = "Prueba"): Promise<McpPerson> {
     const userId = createId();
     const memberId = createId();
     await integrationDb().insertInto("core_user").values({ id: userId, name: displayName, email: `mcp-${randomUUID()}@fogarr.test`, locale: "es" }).execute();
-    await integrationDb().insertInto("core_member").values({ id: memberId, householdId, userId, displayName, role }).execute();
+    joinTick += 1;
+    await integrationDb()
+      .insertInto("core_member")
+      .values({ id: memberId, householdId, userId, displayName, role, joinedAt: new Date(Date.UTC(2030, 0, 1, 0, 0, joinTick)) })
+      .execute();
     return { userId, memberId, householdId, key: await createKey(userId) };
   }
 
