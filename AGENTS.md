@@ -522,7 +522,8 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   la réplica en la aplicación (el servidor ya la sirve: «Sincronización»), la asignación en dos toques desde la fila y todo lo
   v1. La lista «Compra» la pone `lifecycle.onEnable`, que corre en la transacción que activa el
   módulo o crea el hogar (`insertOwnedHousehold` de `@/core/households`, también en `/setup` y el
-  registro; el importador de killbill no lo ejecuta). Las palabras clave de
+  registro; el importador de killbill no lo ejecuta). Al reactivar el módulo aplica además las bajas
+  de miembros ocurridas mientras estaba desactivado, que el bus no entrega (RF-LIS-06 CA5). Las palabras clave de
   pasillos son las de killbill, copiadas tal cual (`docs/decisiones/0013-importador-killbill.md`).
 - Las decisiones conservadoras de `0009` (apartado 3) están confirmadas; la sexta la
   sustituyó `0012`.

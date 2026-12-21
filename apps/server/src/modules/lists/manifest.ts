@@ -27,9 +27,10 @@ const manifest: ServerModuleManifest = {
     // RF-LIS-36: destinos y alta de las propuestas de otros módulos (`@/core/list-proposals`).
     listTarget: () => import("./server/list-target").then((m) => m.listsListTarget),
   },
-  // RF-LIS-06: lista de la compra predeterminada al activar el módulo en un hogar sin listas o al crearlo.
+  // RF-LIS-06: lista de la compra predeterminada al activar el módulo en un hogar sin listas o al crearlo;
+  // y, al reactivarlo, las bajas de miembros que no se entregaron mientras estaba desactivado.
   lifecycle: {
-    onEnable: () => import("./server/lists.service").then((m) => m.createDefaultList),
+    onEnable: () => import("./server/lifecycle").then((m) => m.prepareLists),
   },
 };
 
