@@ -312,9 +312,10 @@ describe.skipIf(!integrationDatabaseAvailable())("idempotencia de las escrituras
 
       // 429: agotado el límite de subidas, la clave tampoco se queda reservada…
       const limited = `cola-${createId()}`;
-      const windowStart = new Date(Date.now() - (Date.now() % 60_000));
+      const minute = Math.floor(Date.now() / 60_000) * 60_000;
       await db().deleteFrom("core_rate_limit").execute();
-      await db().insertInto("core_rate_limit").values({ key: `attachment-upload:${ana.id}`, windowStart, count: 1000 }).execute();
+      // Esta ventana y la siguiente, por si el minuto cambia a mitad de la prueba.
+      await db().insertInto("core_rate_limit").values([0, 60_000].map((offset) => ({ key: `attachment-upload:${ana.id}`, windowStart: new Date(minute + offset), count: 1000 }))).execute();
       expect((await upload(ana, casaA, jpeg, limited)).status).toBe(429);
       expect(await keyRows()).toEqual([]);
       // … y cuando el límite se levanta, el MISMO reintento (misma clave) se ejecuta y ya se guarda.

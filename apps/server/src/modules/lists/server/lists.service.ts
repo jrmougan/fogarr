@@ -261,8 +261,10 @@ export async function reorderLists(ctx: HouseholdContext, input: OrderInput): Pr
   return ctx.db.transaction(async (tx) => {
     // Las activas, bloqueadas SIEMPRE en el mismo orden: dos reordenaciones simultáneas van una
     // detrás de otra en vez de bloquearse entre sí, y nadie cambia la visibilidad entretanto.
-    await tx.selectFrom("lists_list").select("id").where("archivedAt", "is", null).orderBy("id").forUpdate().execute();
-    const rows = await findVisibleLists(tx, ctx.member.id, { archived: false });
+    const locked = new Set((await tx.selectFrom("lists_list").select("id").where("archivedAt", "is", null).orderBy("id").forUpdate().execute()).map((row) => row.id));
+    // Una lista creada o restaurada después de bloquear se queda donde estaba: escribirla sería
+    // bloquearla fuera de orden, y otra reordenación simultánea acabaría en interbloqueo.
+    const rows = (await findVisibleLists(tx, ctx.member.id, { archived: false })).filter((row) => locked.has(row.id));
     const order = mergeOrder(rows.map((row) => row.id), input.order);
     const current = new Map(rows.map((row) => [row.id, row.sortOrder]));
     const moved: ListRow[] = [];
