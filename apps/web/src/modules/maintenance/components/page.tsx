@@ -24,6 +24,8 @@ const PARENTS = {
   tasks: { to: "/h/$householdId/maintenance/tasks", label: "maintenance.nav.tasks" },
   chores: { to: "/h/$householdId/maintenance/chores", label: "maintenance.nav.chores" },
   assets: { to: "/h/$householdId/maintenance/assets", label: "maintenance.nav.assets" },
+  issues: { to: "/h/$householdId/maintenance/issues", label: "maintenance.nav.issues" },
+  contracts: { to: "/h/$householdId/maintenance/contracts", label: "maintenance.nav.contracts" },
   history: { to: "/h/$householdId/maintenance/history", label: "maintenance.tabs.history" },
   properties: { to: "/h/$householdId/maintenance/properties", label: "maintenance.tabs.properties" },
 } as const;

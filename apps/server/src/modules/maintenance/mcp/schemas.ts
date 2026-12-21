@@ -6,6 +6,7 @@ import {
   costInputSchema,
   createAssetSchema,
   createInterventionSchema,
+  createIssueSchema,
   createTaskSchema,
   createWarrantySchema,
   completeTaskSchema,
@@ -24,6 +25,7 @@ const warranty = createWarrantySchema.shape;
 const task = createTaskSchema.shape;
 const complete = completeTaskSchema.shape;
 const intervention = createInterventionSchema.shape;
+const issue = createIssueSchema.shape;
 const chore = createChoreSchema.shape;
 const cost = costInputSchema.shape;
 const taskRecurrence = taskRecurrenceSchema.shape;
@@ -35,6 +37,8 @@ const MEMBERS = "(core_get_household)";
 export const propertyId = idSchema.describe("Vivienda: el propertyId que devuelven maintenance_list_assets o maintenance_list_tasks.");
 export const assetId = idSchema.describe("Elemento (maintenance_list_assets).");
 export const taskId = idSchema.describe("Tarea (maintenance_list_tasks).");
+
+export const issueId = idSchema.describe("Incidencia (maintenance_list_issues).");
 
 /** Coste de un trabajo: con Gastos activo crea el gasto enlazado. */
 const costSchema = z
@@ -109,12 +113,26 @@ export const recordInterventionInput = z.object({
   kind: intervention.kind.describe("REPAIR (reparación), INSPECTION (revisión), INSTALLATION, REPLACEMENT (sustitución), IMPROVEMENT (mejora) u OTHER (por defecto)."),
   assetId: idSchema.optional().describe("Elemento (maintenance_list_assets)."),
   propertyId: propertyId.optional().describe("Vivienda. Sin ella, la del elemento o la vivienda por defecto."),
+  issueId: issueId.optional().describe("Incidencia en la que se ha trabajado (maintenance_list_issues): hereda su vivienda y su elemento. No la resuelve."),
   performedOn: intervention.performedOn.describe("Día en que se hizo, AAAA-MM-DD; no puede ser futuro. Por defecto, hoy en la zona horaria del hogar."),
   performedByMemberId: intervention.performedByMemberId.describe(`Quién lo hizo ${MEMBERS}; null si fue un profesional. Por defecto, la persona en cuyo nombre actúas o, con contactId, nadie del hogar.`),
   contactId: idSchema.optional().describe("Profesional que lo hizo (core_find_contact)."),
   notes: intervention.notes.describe("Notas, hasta 4000 caracteres."),
   durationMinutes: intervention.durationMinutes.describe("Cuánto se tardó, en minutos."),
   cost: costSchema,
+});
+
+export const reportIssueInput = z.object({
+  title: issue.title.describe("Qué falla, hasta 120 caracteres: «Gotera en el baño»."),
+  description: issue.description.describe("Detalles, hasta 4000 caracteres."),
+  severity: issue.severity.describe("LOW (leve), NORMAL (por defecto), HIGH (grave) o URGENT. URGENT avisa al momento a todo el hogar: úsala solo si la persona lo dice."),
+  assetId: idSchema.optional().describe("Elemento que falla (maintenance_list_assets)."),
+  propertyId: propertyId.optional().describe("Vivienda. Sin ella, la del elemento o la vivienda por defecto."),
+  isUnderWarranty: issue.isUnderWarranty.describe("true: lo cubre la garantía (maintenance_get_asset dice si sigue vigente)."),
+  assignedToMemberId: idSchema.optional().describe(`Miembro que se encarga ${MEMBERS}; recibe un aviso.`),
+  contactId: idSchema.optional().describe("Profesional de la agenda (core_find_contact)."),
+  appointmentAt: z.iso.datetime({ offset: true }).optional().describe("Visita del profesional, ISO 8601 con desfase horario: 2027-01-15T10:30:00+01:00. fogarr avisa un día y dos horas antes. La zona del hogar: core_get_household."),
+  estimatedCostCents: issue.estimatedCostCents.unwrap().unwrap().optional().describe("Presupuesto en céntimos ENTEROS: 95,00 € = 9500. No crea ningún gasto."),
 });
 
 export const createChoreInput = z.object({

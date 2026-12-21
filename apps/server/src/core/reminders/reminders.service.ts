@@ -31,7 +31,7 @@ import { addToPlainDate, isPlainDate, startOfDayUtc, todayIn, zonedInstant } fro
 import { followingAssignee, type RotationEligibility } from "@fogarr/core/lib/rotation";
 import { instantFromDb, keysetPage, type TenantDb } from "@/core/db";
 import type { HouseholdContext } from "@/core/kernel";
-import { readableDocumentIds, readableDocumentsAmong } from "@/core/document-access";
+import { readableDocumentIds, readableDocumentsAmong, unreadableEntities } from "@/core/document-access";
 import { notifyFrom, pathOf } from "@/core/notifications";
 import { requirePermission } from "@/core/permissions";
 import { ReminderError } from "./config";
@@ -79,6 +79,10 @@ export function visible(ctx: HouseholdContext, db: TenantDb = ctx.db) {
   let query = baseQuery(db).where("status", "<>", "CANCELLED");
   const hidden = hiddenModulesOf(ctx);
   if (hidden.length > 0) query = query.where((eb) => eb.or([eb("refModule", "is", null), eb("refModule", "not in", hidden)]));
+  // El de una entidad con permiso de lectura propio (un contrato), solo para quien lo tiene.
+  for (const { moduleId, entityType } of unreadableEntities(ctx)) {
+    query = query.where((eb) => eb.or([eb("refModule", "is", null), eb("refModule", "<>", moduleId), eb("refType", "<>", entityType)]));
+  }
   // El de un documento, solo para quien puede leerlo (RF-NUC-75 d).
   return query.where((eb) =>
     eb.or([eb("refModule", "is", null), eb("refModule", "<>", "core"), eb("refType", "<>", "document"), eb("refId", "in", readableDocumentIds(db, ctx))]),
@@ -88,7 +92,10 @@ export function visible(ctx: HouseholdContext, db: TenantDb = ctx.db) {
 const isDocumentReminder = (record: ReminderRecord) => record.ref?.moduleId === "core" && record.ref.entityType === "document";
 
 const isVisible = (ctx: HouseholdContext, record: ReminderRecord) =>
-  record.status !== "CANCELLED" && (record.ref === null || record.ref.moduleId === "core" || ctx.canAccessModule(record.ref.moduleId));
+  record.status !== "CANCELLED" &&
+  (record.ref === null ||
+    record.ref.moduleId === "core" ||
+    (ctx.canAccessModule(record.ref.moduleId) && !unreadableEntities(ctx).some((entity) => entity.moduleId === record.ref?.moduleId && entity.entityType === record.ref.entityType)));
 
 /** Por debajo de ADMIN, solo los propios o asignados (RF-NUC-84 y apartado 7 de la especificación). */
 const ownsOrManages = (ctx: HouseholdContext, record: ReminderRecord) =>

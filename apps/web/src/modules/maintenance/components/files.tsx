@@ -12,17 +12,22 @@ export function PendingFiles({
   household,
   label,
   accept = "document",
+  camera = false,
   files,
   onChange,
 }: {
   household: HouseholdView;
   label: string;
   accept?: "image" | "document";
+  /** Además, un botón que en el móvil abre la cámara. */
+  camera?: boolean;
   files: readonly Attachment[];
   onChange(update: (current: readonly Attachment[]) => Attachment[]): void;
 }) {
   const t = useTranslations();
   if (!can(household, "core.attachment.upload")) return null;
+  // La subida acaba después de más ediciones: se añade a lo que haya entonces.
+  const uploader = { householdId: household.id, accept, disabled: files.length >= MAX_ATTACHMENTS, onUploaded: (file: Attachment) => onChange((current) => [...current, file]) };
   return (
     <div className="flex flex-col gap-2">
       {files.length > 0 ? (
@@ -42,8 +47,10 @@ export function PendingFiles({
           ))}
         </ul>
       ) : null}
-      {/* La subida acaba después de más ediciones: se añade a lo que haya entonces. */}
-      <AttachmentUploader householdId={household.id} accept={accept} label={label} disabled={files.length >= MAX_ATTACHMENTS} onUploaded={(file) => onChange((current) => [...current, file])} />
+      <div className="flex flex-wrap gap-2">
+        {camera ? <AttachmentUploader {...uploader} label={t("maintenance.files.takePhoto")} capture /> : null}
+        <AttachmentUploader {...uploader} label={label} />
+      </div>
     </div>
   );
 }

@@ -49,7 +49,10 @@
       "warranty": "Garantía",
       "task": "Tarea",
       "chore": "Tarea del hogar",
-      "intervention": "Trabajo realizado"
+      "intervention": "Trabajo realizado",
+      "issue": "Incidencia",
+      "contract": "Contrato",
+      "contractBill": "Recibo"
     },
     "widget": {
       "pending": "Tareas pendientes",
@@ -326,10 +329,18 @@
       "fridge": "Repasar la nevera"
     },
     "reminder": {
-      "warranty": "Fin de garantía: {asset}"
+      "warranty": "Fin de garantía: {asset}",
+      "contractRenewal": "{contract} se renueva el {renewal, date, long}. Para cancelarlo, avisa antes del {cancelBy, date, long}",
+      "contractRenewalNoNotice": "{contract} se renueva el {renewal, date, long}",
+      "contractExpiry": "{contract} vence el {renewal, date, long}. Para renegociarlo, avisa antes del {cancelBy, date, long}",
+      "contractExpiryNoNotice": "{contract} vence el {renewal, date, long}",
+      "contractCommitment": "Fin de permanencia: {contract}",
+      "appointment": "Visita: {issue}",
+      "appointmentWith": "Visita de {contact}: {issue}"
     },
     "calendar": {
-      "intervention": "{title}"
+      "intervention": "{title}",
+      "contractStart": "Empieza el contrato: {contract}"
     },
     "notification": {
       "taskAssigned": {
@@ -339,6 +350,22 @@
       "taskUnassigned": {
         "title": "Tarea sin responsable",
         "body": "«{title}» se ha quedado sin nadie asignado"
+      },
+      "issueUrgent": {
+        "title": "Incidencia urgente: {title}",
+        "body": "{member} ha avisado de una avería en {property}"
+      },
+      "issueAssigned": {
+        "title": "Te han asignado una incidencia",
+        "body": "{title}"
+      },
+      "issueResolved": {
+        "title": "Incidencia resuelta",
+        "body": "{title}"
+      },
+      "issueCommented": {
+        "title": "Nuevo comentario en {title}",
+        "body": "{member}: {comment}"
       }
     },
     "activity": {
@@ -377,6 +404,26 @@
         "created": "Se creó la tarea del hogar «{title}»",
         "updated": "Se editó la tarea del hogar «{title}»",
         "deleted": "Se quitó la tarea del hogar «{title}»"
+      },
+      "contract": {
+        "created": "Se añadió un contrato",
+        "updated": "Se editó un contrato",
+        "renewed": "Se renovó un contrato",
+        "ended": "Se dio de baja un contrato",
+        "reopened": "Se recuperó un contrato dado de baja",
+        "deleted": "Se borró un contrato"
+      },
+      "contractBill": {
+        "recorded": "Se registró un recibo",
+        "updated": "Se editó un recibo",
+        "deleted": "Se borró un recibo"
+      },
+      "issue": {
+        "reported": "Se abrió la incidencia «{title}»",
+        "updated": "Se cambió la incidencia «{title}»",
+        "resolved": "Se resolvió la incidencia «{title}»",
+        "reopened": "Se reabrió la incidencia «{title}»",
+        "deleted": "Se borró la incidencia «{title}»"
       }
     },
     "errors": {
@@ -391,7 +438,11 @@
       "OCCURRENCE_ALREADY_CLOSED": "Otra persona ya cerró esta vez",
       "LISTS_UNAVAILABLE": "Listas no está disponible en este hogar",
       "CHORE_LIMIT_REACHED": "El hogar ha alcanzado el máximo de tareas del hogar",
-      "SYSTEM_TEMPLATE_READ_ONLY": "Las plantillas de sistema no se cambian: duplícala"
+      "SYSTEM_TEMPLATE_READ_ONLY": "Las plantillas de sistema no se cambian: duplícala",
+      "INVALID_ISSUE_TRANSITION": "La incidencia no puede pasar a ese estado. Puede que otra persona la haya cambiado.",
+      "CONTRACT_ENDED": "El contrato está dado de baja.",
+      "CONTRACT_RENEWAL_CHANGED": "La fecha de renovación ha cambiado mientras la mirabas. Compruébala antes de renovar.",
+      "CONTRACT_WITHOUT_RENEWAL": "El contrato no tiene fecha de renovación."
     },
     "tabs": {
       "home": "Inicio",
@@ -400,14 +451,17 @@
       "templates": "Plantillas",
       "contacts": "Contactos",
       "documents": "Documentos",
-      "settings": "Ajustes"
+      "settings": "Ajustes",
+      "reports": "Informe"
     },
     "add": {
       "label": "Añadir",
       "task": "Tarea",
       "chore": "Tarea del hogar",
       "asset": "Elemento",
-      "intervention": "Trabajo realizado"
+      "intervention": "Trabajo realizado",
+      "issue": "Incidencia",
+      "contract": "Contrato"
     },
     "common": {
       "allAssets": "Todos los elementos",
@@ -443,7 +497,10 @@
       "stepChore": "Reparte una tarea del hogar",
       "stepTask": "Programa una tarea",
       "upcoming": "Próximas",
-      "warranties": "Garantías que vencen pronto"
+      "warranties": "Garantías que vencen pronto",
+      "issues": "Incidencias abiertas ({count})",
+      "contracts": "Contratos que vencen pronto",
+      "stepContract": "Guarda un contrato"
     },
     "tasks": {
       "doneOn": "Hecha el {date}",
@@ -577,7 +634,8 @@
       "addPhoto": "Añadir foto",
       "invoice": "Factura",
       "removeOf": "Quitar {name}",
-      "title": "Fotos y facturas"
+      "title": "Fotos y facturas",
+      "takePhoto": "Hacer foto"
     },
     "suggestions": {
       "body": "Marca las que quieras y ajusta su primera fecha. Podrás añadir más después",
@@ -825,11 +883,260 @@
       "taskLeads": "Avisos de las tareas",
       "taskLeadsHint": "Para las tareas que no eligen los suyos. El cambio vale para los avisos futuros",
       "title": "Ajustes de Mantenimiento",
-      "warrantyLeads": "Avisos de fin de garantía"
+      "warrantyLeads": "Avisos de fin de garantía",
+      "contractLeads": "Avisos de renovación de contratos",
+      "contractLeadsHint": "Se cuentan desde el último día para cancelar. El cambio vale para los avisos futuros"
     },
     "web": {
       "pendingEmpty": "Nada pendiente en los próximos 7 días",
       "pendingOpen": "Abrir Mantenimiento"
+    },
+    "issueSeverity": {
+      "LOW": "Leve",
+      "NORMAL": "Normal",
+      "HIGH": "Grave",
+      "URGENT": "Urgente"
+    },
+    "issueStatus": {
+      "OPEN": "Abierta",
+      "IN_PROGRESS": "En curso",
+      "WAITING": "En espera",
+      "RESOLVED": "Resuelta",
+      "DISCARDED": "Descartada"
+    },
+    "contractKind": {
+      "ELECTRICITY": "Luz",
+      "GAS": "Gas",
+      "WATER": "Agua",
+      "INTERNET": "Internet y teléfono",
+      "HOME_INSURANCE": "Seguro de hogar",
+      "ALARM": "Alarma",
+      "COMMUNITY_FEES": "Comunidad",
+      "SERVICE_CONTRACT": "Contrato de mantenimiento",
+      "TAX": "Impuesto",
+      "OTHER": "Otro"
+    },
+    "contractStatus": {
+      "ACTIVE": "Activo",
+      "ENDED": "De baja"
+    },
+    "billingPeriod": {
+      "MONTHLY": "Mensual",
+      "BIMONTHLY": "Cada dos meses",
+      "QUARTERLY": "Trimestral",
+      "SEMIANNUAL": "Semestral",
+      "YEARLY": "Anual",
+      "OTHER": "Otro"
+    },
+    "report": {
+      "none": "Sin elemento",
+      "contracts": "Contratos y recibos"
+    },
+    "consumptionUnit": {
+      "kWh": "kWh",
+      "m3": "m³"
+    },
+    "contactHistory": {
+      "link": "Historial",
+      "linkOf": "Lo hecho con {name}",
+      "title": "Historial con {name}",
+      "openContact": "Ver en la agenda",
+      "total": "Total pagado: {amount}",
+      "empty": "Aún no hay trabajos ni incidencias con este contacto"
+    },
+    "issues": {
+      "new": "Nueva incidencia",
+      "edit": "Editar incidencia",
+      "title": "¿Qué pasa?",
+      "severity": "Gravedad",
+      "urgentHint": "Se avisa a todo el hogar",
+      "description": "Descripción",
+      "status": "Estado",
+      "unresolved": "Sin resolver",
+      "closed": "Cerradas",
+      "anySeverity": "Cualquier gravedad",
+      "assignedTo": "Responsable",
+      "nobody": "Nadie",
+      "reportedBy": "Abierta por",
+      "reportedOn": "abierta el {date}",
+      "commentCount": "{count, plural, one {# comentario} other {# comentarios}}",
+      "appointmentDate": "Día de la visita",
+      "appointmentTime": "Hora",
+      "appointmentOn": "Visita: {date}",
+      "setAppointment": "Fijar la visita",
+      "changeAppointment": "Cambiar la visita",
+      "removeAppointment": "Quitar la visita",
+      "saveAppointment": "Guardar la visita",
+      "professional": "Profesional",
+      "callProfessional": "Llamar a un profesional",
+      "changeProfessional": "Contacto",
+      "underWarranty": "En garantía",
+      "warrantyUntil": "{asset} está en garantía hasta el {date}. Antes de pagar una reparación, reclámala",
+      "estimate": "Presupuesto",
+      "estimateHint": "Lo que te han dicho que costará. No se cuenta como gasto",
+      "files": "Fotos y presupuestos",
+      "addQuote": "Añadir presupuesto o documento",
+      "comments": "Comentarios",
+      "noComments": "Aún no hay comentarios",
+      "addComment": "Añadir un comentario",
+      "sendComment": "Comentar",
+      "visits": "Trabajos",
+      "recordVisit": "Registrar visita",
+      "visitOf": "Visita: {title}",
+      "toTask": "Convertir en tarea",
+      "action": {
+        "OPEN": "Marcar como abierta",
+        "REOPEN": "Reabrir",
+        "IN_PROGRESS": "Marcar en curso",
+        "WAITING": "Poner en espera",
+        "RESOLVED": "Resolver",
+        "DISCARDED": "Descartar"
+      },
+      "waitTitle": "Poner en espera",
+      "waitingFor": "¿Qué se espera?",
+      "waitingForHint": "Por ejemplo, una pieza o al técnico. Es opcional",
+      "resolveTitle": "Resolver: {title}",
+      "resolve": "Resolver",
+      "resolvedOn": "Resuelta el",
+      "resolution": "Cómo se arregló",
+      "recordWork": "Registrar el trabajo realizado",
+      "recordWorkHint": "Queda en el historial, con quién lo hizo, su factura y su coste",
+      "discardTitle": "Descartar: {title}",
+      "discardBody": "Dejará de aparecer entre las pendientes. Se conserva y se puede reabrir",
+      "removeTitle": "Borrar: {title}",
+      "removeBody": "Se borran también sus comentarios. Los trabajos registrados se conservan",
+      "missing": "Esta incidencia no existe o se ha borrado",
+      "empty": "No hay ninguna incidencia sin resolver",
+      "noMatch": "Ninguna incidencia coincide con los filtros",
+      "seeAll": "Ver incidencias",
+      "error": {
+        "title": "Escribe qué pasa",
+        "appointment": "Indica el día y la hora de la visita, o deja los dos vacíos",
+        "estimate": "El presupuesto no es un importe válido"
+      }
+    },
+    "contracts": {
+      "new": "Nuevo contrato",
+      "edit": "Editar contrato",
+      "kind": "Tipo",
+      "name": "Nombre",
+      "nameHint": "Por ejemplo, «Luz» o «Seguro del piso»",
+      "company": "Compañía",
+      "number": "Número de contrato",
+      "holder": "Titular",
+      "noHolder": "Sin indicar",
+      "otherHolder": "Otra persona",
+      "holderName": "Nombre del titular",
+      "covers": "Cubre",
+      "coveredHint": "El elemento que cubre este contrato",
+      "startDate": "Fecha de inicio",
+      "renewalDate": "Próxima renovación o vencimiento",
+      "renewalDateHint": "Sin fecha no hay avisos",
+      "autoRenews": "Se renueva solo",
+      "autoRenewsHint": "Si no se cancela antes, sigue otro periodo",
+      "termMonths": "Duración de cada periodo (meses)",
+      "noticeDays": "Días de preaviso para cancelar",
+      "noticeDaysHint": "El último día para cancelar se calcula restándolos a la renovación",
+      "commitmentEndDate": "Fin de la permanencia",
+      "amount": "Importe",
+      "amountHint": "Lo que se paga cada vez. No crea ningún gasto",
+      "billingPeriod": "Se paga",
+      "noPeriod": "Sin indicar",
+      "detail": {
+        "cups": "CUPS",
+        "contractedPowerW": "Potencia contratada (kW)",
+        "tariff": "Tarifa",
+        "insuredBuildingCents": "Continente asegurado",
+        "insuredContentsCents": "Contenido asegurado",
+        "assistancePhone": "Teléfono de asistencia"
+      },
+      "error": {
+        "name": "Escribe un nombre",
+        "holderName": "Escribe el nombre del titular",
+        "startDate": "La fecha de inicio no es válida",
+        "renewalDate": "La fecha de renovación no es válida",
+        "commitmentEndDate": "El fin de la permanencia no es una fecha válida",
+        "termMonths": "La duración debe ser un número entero de meses, de 1 a 600",
+        "noticeDays": "El preaviso debe ser un número entero de días, de 0 a 366",
+        "amount": "El importe no es válido",
+        "cups": "El CUPS no es válido: revisa que esté completo",
+        "contractedPowerW": "La potencia no es válida: escríbela en kW, por ejemplo 4,6",
+        "tariff": "La tarifa no es válida",
+        "insuredBuildingCents": "El continente asegurado no es un importe válido",
+        "insuredContentsCents": "El contenido asegurado no es un importe válido",
+        "assistancePhone": "El teléfono de asistencia no es válido"
+      },
+      "documents": "Documentos del contrato",
+      "soon": "Vence pronto",
+      "group": {
+        "soon": "Vencen en 60 días",
+        "active": "Vigentes",
+        "ended": "De baja"
+      },
+      "allKinds": "Todos",
+      "showEnded": "Incluir los dados de baja",
+      "renewsOn": "Se renueva el {date}",
+      "endsOn": "Vence el {date}",
+      "past": "Venció el {date}: renuévalo o dalo de baja",
+      "noRenewal": "Sin fecha de renovación",
+      "cancelBy": "Puedes cancelarlo hasta el {date}",
+      "cancelByPast": "El plazo para cancelar terminó el {date}",
+      "endedOn": "De baja desde el {date}",
+      "renew": "Renovar",
+      "renewTitle": "Renovar: {name}",
+      "renewBody": "La renovación actual es el {date}",
+      "newRenewalDate": "Nueva fecha de renovación",
+      "end": "Dar de baja",
+      "endTitle": "Dar de baja: {name}",
+      "endBody": "Se quitan sus avisos y deja de aparecer entre los vigentes. Se conserva y se puede reabrir",
+      "endDate": "Fecha de la baja",
+      "reopen": "Reabrir",
+      "removeTitle": "Borrar: {name}",
+      "removeBody": "{count, plural, =0 {Se borra el contrato. Si solo ha terminado, dalo de baja y lo conservarás} one {Se borra también su recibo. Si solo ha terminado, dalo de baja y lo conservarás} other {Se borran también sus # recibos. Si solo ha terminado, dalo de baja y lo conservarás}}",
+      "deleteExpenses": "Borrar también los gastos de sus recibos",
+      "byYear": "Por año",
+      "costByYear": "Coste",
+      "costByYearAlt": "Coste de los recibos por año",
+      "consumptionByYear": "Consumo ({unit})",
+      "consumptionByYearAlt": "Consumo por año",
+      "missing": "Este contrato no existe o se ha borrado",
+      "empty": "Aún no hay contratos. Guarda la luz, el agua o el seguro y te avisaremos antes de que se renueven",
+      "noMatch": "Ningún contrato coincide con los filtros"
+    },
+    "bills": {
+      "title": "Recibos",
+      "new": "Añadir recibo",
+      "empty": "Aún no hay recibos",
+      "missing": "Este recibo no existe o se ha borrado",
+      "dateHint": "La fecha es la de emisión del recibo",
+      "duplicateWarning": "Si ya tienes un gasto recurrente de este suministro en Gastos, añadirlo lo contaría dos veces",
+      "periodStart": "Desde",
+      "periodEnd": "Hasta",
+      "consumption": "Consumo",
+      "unit": "Unidad",
+      "removeTitle": "Borrar el recibo",
+      "removeBody": "Se borra también su factura",
+      "error": {
+        "period": "Revisa las fechas del periodo: el final no puede ser anterior al inicio",
+        "consumption": "El consumo no es válido: usa como mucho 3 decimales",
+        "cost": "Escribe el importe del recibo"
+      }
+    },
+    "reports": {
+      "title": "Informe de costes",
+      "groupBy": "Agrupar por",
+      "group": {
+        "asset": "Elemento",
+        "category": "Categoría",
+        "year": "Año",
+        "property": "Vivienda"
+      },
+      "year": "Año",
+      "interventions": "Trabajos",
+      "bills": "Recibos",
+      "total": "Total",
+      "csv": "Exportar a CSV",
+      "empty": "No hay costes en este periodo"
     }
   }
 }

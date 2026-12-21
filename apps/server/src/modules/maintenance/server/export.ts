@@ -63,8 +63,37 @@ const tables = tableExporter({
       as: "interventions",
       entity: "intervention",
       columns: [
-        "id", "propertyId", "assetId", "taskId", "taskOccurrenceSeq", "kind", "title", "performedOn", "performedByMemberId", "contactId", "notes",
+        "id", "propertyId", "assetId", "taskId", "issueId", "taskOccurrenceSeq", "kind", "title", "performedOn", "performedByMemberId", "contactId", "notes",
         "checklistDone", "durationMinutes", "costCents", "createdByMemberId", "createdAt", "updatedAt",
+      ],
+    }),
+    exportTable({
+      table: "maintenance_issue",
+      as: "issues",
+      entity: "issue",
+      columns: [
+        "id", "propertyId", "assetId", "roomId", "title", "description", "severity", "status", "waitingFor", "reportedByMemberId", "assignedToMemberId",
+        "contactId", "appointmentAt", "isUnderWarranty", "estimatedCostCents", "resolvedOn", "resolution", "createdAt", "updatedAt",
+      ],
+    }),
+    exportTable({ table: "maintenance_issue_comment", as: "issueComments", columns: ["id", "issueId", "authorMemberId", "body", "createdAt", "updatedAt"] }),
+    exportTable({
+      table: "maintenance_contract",
+      as: "contracts",
+      entity: "contract",
+      columns: [
+        "id", "propertyId", "kind", "name", "contactId", "contractNumber", "holderMemberId", "holderName", "startDate", "renewalDate", "autoRenews",
+        "termMonths", "noticeDays", "commitmentEndDate", "billingPeriod", "amountCents", "coveredAssetId", "details", "status", "endedOn", "notes",
+        "createdByMemberId", "createdAt", "updatedAt",
+      ],
+    }),
+    exportTable({
+      table: "maintenance_contract_bill",
+      as: "contractBills",
+      entity: "contractBill",
+      columns: [
+        "id", "contractId", "periodStart", "periodEnd", "issuedOn", "amountCents", "consumptionMilli", "consumptionUnit", "notes", "createdByMemberId",
+        "createdAt", "updatedAt",
       ],
     }),
   ],

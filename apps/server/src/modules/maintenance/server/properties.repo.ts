@@ -52,7 +52,7 @@ export const findRooms = (db: TenantDb, propertyIds: readonly string[]) =>
 export async function toProperties(db: TenantDb, rows: readonly PropertyRow[], t: Translate): Promise<Property[]> {
   if (rows.length === 0) return [];
   const ids = rows.map((row) => row.id);
-  const [roomRows, assets, tasks, interventions] = await Promise.all([
+  const [roomRows, assets, tasks, interventions, issues, contracts] = await Promise.all([
     findRooms(db, ids),
     db
       .selectFrom("maintenance_asset")
@@ -67,9 +67,12 @@ export async function toProperties(db: TenantDb, rows: readonly PropertyRow[], t
       .groupBy(["propertyId", "status"])
       .execute(),
     db.selectFrom("maintenance_intervention").select("propertyId").distinct().where("propertyId", "in", ids).execute(),
+    db.selectFrom("maintenance_issue").select("propertyId").distinct().where("propertyId", "in", ids).execute(),
+    // También los de baja: borrar la vivienda perdería sus recibos.
+    db.selectFrom("maintenance_contract").select("propertyId").distinct().where("propertyId", "in", ids).execute(),
   ]);
   const rooms = await toRooms(db, roomRows, t);
-  const used = new Set([...assets, ...tasks, ...interventions].map((row) => row.propertyId));
+  const used = new Set([...assets, ...tasks, ...interventions, ...issues, ...contracts].map((row) => row.propertyId));
   return rows.map((row) => ({
     id: row.id,
     name: row.name,

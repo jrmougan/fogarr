@@ -1,39 +1,58 @@
 // Contrato de API del módulo «Mantenimiento» (oRPC, contract-first con rutas REST reales).
 // Rutas bajo /api/v1/households/{householdId}/maintenance. Especificación:
-// docs/spec/06-mantenimiento.md, apartado 5.1. Las incidencias, los contratos, los recibos, el
-// informe de costes y el historial de un contacto van en una revisión posterior.
+// docs/spec/06-mantenimiento.md, apartado 5.1.
 import { z } from "zod";
 import { base, householdParams, householdRoute, pageOf, pageQuerySchema } from "@fogarr/core/contract";
 import { COST_LOCKED_ERRORS } from "@fogarr/core/kernel";
 import {
+  addIssueCommentSchema,
   addSuppliesOutputSchema,
   addSuppliesSchema,
   archivePropertySchema,
   assetListInputSchema,
   assetSchema,
   assetSummarySchema,
+  billSchema,
   completeTaskSchema,
+  contactHistorySchema,
+  contractListInputSchema,
+  contractSchema,
+  contractSummarySchema,
+  costReportInputSchema,
+  costReportSchema,
   createAssetSchema,
+  createBillSchema,
+  createContractSchema,
   createInterventionSchema,
+  createIssueSchema,
   createPropertySchema,
   createRoomSchema,
   createTaskSchema,
   createTemplateSchema,
   createWarrantySchema,
   deletedSchema,
+  endContractSchema,
   historyEntrySchema,
   idSchema,
   interventionListInputSchema,
+  issueCommentSchema,
+  issueListInputSchema,
+  issueSchema,
+  issueSummarySchema,
   maintenanceSettingsSchema,
   occurrenceClosedDataSchema,
   propertyListInputSchema,
   propertySchema,
+  removeBillSchema,
   removeInterventionSchema,
+  renewContractSchema,
   reorderRoomsSchema,
   replaceAssetSchema,
   rescheduleTaskSchema,
+  resolveIssueSchema,
   retireAssetSchema,
   roomSchema,
+  setIssueStatusSchema,
   skipTaskSchema,
   taskListInputSchema,
   taskSchema,
@@ -41,7 +60,10 @@ import {
   templateListInputSchema,
   templateSchema,
   updateAssetSchema,
+  updateBillSchema,
+  updateContractSchema,
   updateInterventionSchema,
+  updateIssueSchema,
   updatePropertySchema,
   updateRoomSchema,
   updateSettingsSchema,
@@ -50,7 +72,7 @@ import {
   updateWarrantySchema,
   warrantySchema,
 } from "../domain/types";
-import { choreSchema, completeTaskOutputSchema, createChoreSchema, interventionDetailSchema, interventionListOutputSchema, overviewSchema, updateChoreSchema } from "./schemas";
+import { billDetailSchema, choreSchema, completeTaskOutputSchema, createChoreSchema, interventionDetailSchema, interventionListOutputSchema, overviewSchema, resolveIssueOutputSchema, updateChoreSchema } from "./schemas";
 
 export * from "./schemas";
 
@@ -62,6 +84,10 @@ const taskParams = householdParams.extend({ taskId: idSchema });
 const templateParams = householdParams.extend({ templateId: idSchema });
 const choreParams = householdParams.extend({ choreId: idSchema });
 const interventionParams = householdParams.extend({ interventionId: idSchema });
+
+const issueParams = householdParams.extend({ issueId: idSchema });
+const contractParams = householdParams.extend({ contractId: idSchema });
+const billParams = householdParams.extend({ billId: idSchema });
 
 const conflict = (message: string) => ({ status: 409, message }) as const;
 const PROPERTY_NOT_EMPTY = conflict("La vivienda tiene datos: archívala en lugar de borrarla");
@@ -76,6 +102,11 @@ const TASK_ALREADY_ACTIVE = conflict("La tarea ya está activa");
 /** Otra persona cerró antes la ocurrencia que se vio, o se cerró con otros datos (RF-MAN-20 f). */
 const OCCURRENCE_ALREADY_CLOSED = { status: 409, message: "Esa ocurrencia ya se cerró", data: occurrenceClosedDataSchema } as const;
 const LISTS_UNAVAILABLE = conflict("Listas no está disponible en este hogar");
+const INVALID_ISSUE_TRANSITION = conflict("La incidencia no puede pasar a ese estado");
+const CONTRACT_ENDED = conflict("El contrato está dado de baja");
+/** Otra persona lo renovó, o cambió su fecha, desde que se vio. */
+const CONTRACT_RENEWAL_CHANGED = conflict("La fecha de renovación ha cambiado: vuelve a mirarla");
+const CONTRACT_WITHOUT_RENEWAL = conflict("El contrato no tiene fecha de renovación");
 const CHORE_LIMIT_REACHED = { status: 422, message: "El hogar ha alcanzado el máximo de tareas del hogar" } as const;
 const SYSTEM_TEMPLATE_READ_ONLY = { status: 403, message: "Las plantillas de sistema no se cambian: duplícala" } as const;
 
@@ -391,6 +422,142 @@ export const maintenanceContract = {
       .route({ method: "DELETE", path: householdRoute("/maintenance/interventions/{interventionId}"), summary: "Borra un trabajo hecho y su coste" })
       .input(interventionParams.extend(removeInterventionSchema.shape))
       .output(deletedSchema),
+  },
+  issues: {
+    list: base
+      .meta({ module: "maintenance", permission: "maintenance.issue.read", since: 37 })
+      .route({ method: "GET", path: householdRoute("/maintenance/issues"), summary: "Incidencias: las pendientes por gravedad; las cerradas, de lo último a lo más antiguo" })
+      .input(householdParams.extend(pageQuerySchema.shape).extend(issueListInputSchema.shape))
+      .output(pageOf(issueSummarySchema)),
+    create: base
+      .meta({ module: "maintenance", permission: "maintenance.issue.create", since: 37, offline: true })
+      .errors({ PROPERTY_ARCHIVED, ASSET_RETIRED })
+      .route({ method: "POST", path: householdRoute("/maintenance/issues"), successStatus: 201, summary: "Abre una incidencia (acepta un id de cliente)" })
+      .input(householdParams.extend(createIssueSchema.shape))
+      .output(issueSchema),
+    get: base
+      .meta({ module: "maintenance", permission: "maintenance.issue.read", since: 37 })
+      .route({ method: "GET", path: householdRoute("/maintenance/issues/{issueId}"), summary: "Una incidencia con sus comentarios y sus trabajos" })
+      .input(issueParams)
+      .output(issueSchema),
+    update: base
+      .meta({ module: "maintenance", permission: "maintenance.issue.updateOwn", since: 37 })
+      .errors({ PROPERTY_ARCHIVED, ASSET_RETIRED })
+      .route({ method: "PATCH", path: householdRoute("/maintenance/issues/{issueId}"), summary: "Cambia los campos enviados de una incidencia; una propia sin cerrar, también sin permiso para las demás" })
+      .input(issueParams.extend(updateIssueSchema.shape))
+      .output(issueSchema),
+    setStatus: base
+      .meta({ module: "maintenance", permission: "maintenance.issue.updateOwn", since: 37 })
+      .errors({ INVALID_ISSUE_TRANSITION })
+      .route({ method: "POST", path: householdRoute("/maintenance/issues/{issueId}/status"), summary: "Cambia el estado o reabre una incidencia; quien solo gestiona las suyas, únicamente descartarlas" })
+      .input(issueParams.extend(setIssueStatusSchema.shape))
+      .output(issueSchema),
+    resolve: base
+      .meta({ module: "maintenance", permission: "maintenance.issue.update", since: 37 })
+      .errors({ INVALID_ISSUE_TRANSITION })
+      .route({ method: "POST", path: householdRoute("/maintenance/issues/{issueId}/resolve"), summary: "Resuelve una incidencia y, si se indica, registra su trabajo con su coste" })
+      .input(issueParams.extend(resolveIssueSchema.shape))
+      .output(resolveIssueOutputSchema),
+    addComment: base
+      .meta({ module: "maintenance", permission: "maintenance.issue.create", since: 37 })
+      .route({ method: "POST", path: householdRoute("/maintenance/issues/{issueId}/comments"), successStatus: 201, summary: "Añade un comentario" })
+      .input(issueParams.extend(addIssueCommentSchema.shape))
+      .output(issueCommentSchema),
+    remove: base
+      .meta({ module: "maintenance", permission: "maintenance.issue.delete", since: 37 })
+      .route({ method: "DELETE", path: householdRoute("/maintenance/issues/{issueId}"), summary: "Borra una incidencia con sus comentarios; sus trabajos se conservan" })
+      .input(issueParams)
+      .output(deletedSchema),
+  },
+  contracts: {
+    list: base
+      .meta({ module: "maintenance", permission: "maintenance.contract.read", since: 37 })
+      .route({ method: "GET", path: householdRoute("/maintenance/contracts"), summary: "Contratos, por próxima renovación" })
+      .input(householdParams.extend(pageQuerySchema.shape).extend(contractListInputSchema.shape))
+      .output(pageOf(contractSummarySchema)),
+    create: base
+      .meta({ module: "maintenance", permission: "maintenance.contract.create", since: 37 })
+      .errors({ PROPERTY_ARCHIVED })
+      .route({ method: "POST", path: householdRoute("/maintenance/contracts"), successStatus: 201, summary: "Guarda un contrato" })
+      .input(householdParams.extend(createContractSchema.shape))
+      .output(contractSchema),
+    get: base
+      .meta({ module: "maintenance", permission: "maintenance.contract.read", since: 37 })
+      .route({ method: "GET", path: householdRoute("/maintenance/contracts/{contractId}"), summary: "Un contrato con sus últimos recibos y su coste por año" })
+      .input(contractParams)
+      .output(contractSchema),
+    update: base
+      .meta({ module: "maintenance", permission: "maintenance.contract.update", since: 37 })
+      .errors({ PROPERTY_ARCHIVED })
+      .route({ method: "PATCH", path: householdRoute("/maintenance/contracts/{contractId}"), summary: "Cambia los campos enviados de un contrato" })
+      .input(contractParams.extend(updateContractSchema.shape))
+      .output(contractSchema),
+    renew: base
+      .meta({ module: "maintenance", permission: "maintenance.contract.update", since: 37 })
+      .errors({ CONTRACT_ENDED, CONTRACT_RENEWAL_CHANGED, CONTRACT_WITHOUT_RENEWAL })
+      .route({ method: "POST", path: householdRoute("/maintenance/contracts/{contractId}/renew"), summary: "Adelanta la renovación un periodo o hasta la fecha indicada" })
+      .input(contractParams.extend(renewContractSchema.shape))
+      .output(contractSchema),
+    end: base
+      .meta({ module: "maintenance", permission: "maintenance.contract.update", since: 37 })
+      .errors({ CONTRACT_ENDED })
+      .route({ method: "POST", path: householdRoute("/maintenance/contracts/{contractId}/end"), summary: "Da de baja un contrato y cancela sus avisos" })
+      .input(contractParams.extend(endContractSchema.shape))
+      .output(contractSchema),
+    reopen: base
+      .meta({ module: "maintenance", permission: "maintenance.contract.update", since: 37 })
+      .route({ method: "POST", path: householdRoute("/maintenance/contracts/{contractId}/reopen"), summary: "Deshace una baja y recupera sus avisos" })
+      .input(contractParams)
+      .output(contractSchema),
+    remove: base
+      .meta({ module: "maintenance", permission: "maintenance.contract.delete", since: 37 })
+      .errors({ ...COST_LOCKED_ERRORS })
+      .route({ method: "DELETE", path: householdRoute("/maintenance/contracts/{contractId}"), summary: "Borra un contrato con sus recibos y costes; los gastos enlazados, salvo que se conserven" })
+      .input(contractParams.extend(removeBillSchema.shape))
+      .output(deletedSchema),
+  },
+  bills: {
+    list: base
+      .meta({ module: "maintenance", permission: "maintenance.contract.read", since: 37 })
+      .route({ method: "GET", path: householdRoute("/maintenance/contracts/{contractId}/bills"), summary: "Recibos de un contrato, de lo último a lo más antiguo" })
+      .input(contractParams.extend(pageQuerySchema.shape))
+      .output(pageOf(billSchema)),
+    create: base
+      .meta({ module: "maintenance", permission: "maintenance.contract.update", since: 37 })
+      .route({ method: "POST", path: householdRoute("/maintenance/contracts/{contractId}/bills"), successStatus: 201, summary: "Registra un recibo" })
+      .input(contractParams.extend(createBillSchema.shape))
+      .output(billDetailSchema),
+    get: base
+      .meta({ module: "maintenance", permission: "maintenance.contract.read", since: 37 })
+      .route({ method: "GET", path: householdRoute("/maintenance/bills/{billId}"), summary: "Un recibo, con su contrato y su coste" })
+      .input(billParams)
+      .output(billDetailSchema),
+    update: base
+      .meta({ module: "maintenance", permission: "maintenance.contract.update", since: 37 })
+      .errors({ ...COST_LOCKED_ERRORS })
+      .route({ method: "PATCH", path: householdRoute("/maintenance/bills/{billId}"), summary: "Cambia un recibo" })
+      .input(billParams.extend(updateBillSchema.shape))
+      .output(billDetailSchema),
+    remove: base
+      .meta({ module: "maintenance", permission: "maintenance.contract.update", since: 37 })
+      .errors({ ...COST_LOCKED_ERRORS })
+      .route({ method: "DELETE", path: householdRoute("/maintenance/bills/{billId}"), summary: "Borra un recibo y su coste" })
+      .input(billParams.extend(removeBillSchema.shape))
+      .output(deletedSchema),
+  },
+  contacts: {
+    history: base
+      .meta({ module: "maintenance", permission: "maintenance.intervention.read", since: 37 })
+      .route({ method: "GET", path: householdRoute("/maintenance/contacts/{contactId}/history"), summary: "Trabajos, incidencias y contratos con un contacto de la agenda, y lo pagado" })
+      .input(householdParams.extend({ contactId: idSchema }).extend(pageQuerySchema.shape))
+      .output(contactHistorySchema),
+  },
+  reports: {
+    costs: base
+      .meta({ module: "maintenance", permission: "maintenance.intervention.readCosts", since: 37 })
+      .route({ method: "GET", path: householdRoute("/maintenance/reports/costs"), summary: "Costes de trabajos y recibos por elemento, categoría, año o vivienda" })
+      .input(householdParams.extend(costReportInputSchema.shape))
+      .output(costReportSchema),
   },
 };
 

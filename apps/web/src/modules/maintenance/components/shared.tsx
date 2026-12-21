@@ -127,18 +127,24 @@ export function Badge({ children, tone = "muted", ...rest }: { children: ReactNo
   );
 }
 
-/** El contacto enlazado: su ficha en la agenda y el botón de llamada (RF-MAN-43 b). */
-export function ContactLine({ householdId, contact }: { householdId: string; contact: ContactRef }) {
+/** El contacto enlazado: su ficha en la agenda, el botón de llamada (RF-MAN-43 b) y lo hecho con él (RF-MAN-44). */
+export function ContactLine({ household, contact }: { household: HouseholdView; contact: ContactRef }) {
   const t = useTranslations();
+  const params = { householdId: household.id, contactId: contact.id };
   return (
     <span className="flex flex-wrap items-center gap-x-3">
-      <Link to="/h/$householdId/contacts/$contactId" params={{ householdId, contactId: contact.id }} className={linkClass}>
+      <Link to="/h/$householdId/contacts/$contactId" params={params} className={linkClass}>
         {contact.name}
       </Link>
       {contact.phone ? (
         <a href={telHref(contact.phone)} className="inline-flex min-h-11 items-center text-primary hover:underline" aria-label={t("maintenance.common.callTo", { name: contact.name })} data-testid="contact-call">
           {t("maintenance.common.call")}
         </a>
+      ) : null}
+      {can(household, "maintenance.intervention.read") ? (
+        <Link to="/h/$householdId/maintenance/contacts/$contactId" params={params} className={actionLinkClass} aria-label={t("maintenance.contactHistory.linkOf", { name: contact.name })} data-testid="contact-history-link">
+          {t("maintenance.contactHistory.link")}
+        </Link>
       ) : null}
     </span>
   );

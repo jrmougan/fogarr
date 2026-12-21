@@ -9,6 +9,7 @@ import { Card, SelectField } from "@/ui";
 import { AssetActions, ReplaceAssetForm } from "../components/asset-actions";
 import { LinkedFiles } from "../components/files";
 import { InterventionRow } from "../components/intervention-row";
+import { IssueRow } from "../components/issue-row";
 import { ChildPage } from "../components/page";
 import { ASSET_TABS, type AssetTab } from "./search";
 import { actionLinkClass, Badge, ContactLine, DataRow, EmptyState, ErrorNote, linkClass, Loaded, mayDo, PagedList, useFormat, useMemberName } from "../components/shared";
@@ -51,7 +52,7 @@ function Summary({ household, asset }: { household: HouseholdView; asset: Asset 
           <DataRow label={t("maintenance.assets.purchaseDate")}>{asset.purchaseDate ? date(asset.purchaseDate) : null}</DataRow>
           <DataRow label={t("maintenance.assets.price")}>{asset.purchasePriceCents === null ? null : money(asset.purchasePriceCents, asset.currency)}</DataRow>
           <DataRow label={t("maintenance.assets.purchasedFrom")}>{asset.purchasedFrom}</DataRow>
-          <DataRow label={t("maintenance.assets.service")}>{asset.contact ? <ContactLine householdId={household.id} contact={asset.contact} /> : null}</DataRow>
+          <DataRow label={t("maintenance.assets.service")}>{asset.contact ? <ContactLine household={household} contact={asset.contact} /> : null}</DataRow>
           <DataRow label={t("maintenance.assets.installedOn")}>{asset.installedOn ? date(asset.installedOn) : null}</DataRow>
           <DataRow label={t("maintenance.assets.expectedLife")}>{asset.expectedLifeYears ? t("maintenance.assets.years", { years: asset.expectedLifeYears }) : null}</DataRow>
           <DataRow label={t("maintenance.assets.manualUrl")}>
@@ -113,19 +114,30 @@ function History({ household, asset }: { household: HouseholdView; asset: Asset 
   const t = useTranslations();
   const memberName = useMemberName(household.id);
   const history = useAssetHistory(household.id, asset.id);
-  const entries = (history.data?.pages ?? []).flatMap((page) => page.items).flatMap((entry) => (entry.intervention ? [entry.intervention] : []));
+  const entries = (history.data?.pages ?? []).flatMap((page) => page.items);
   return (
     <>
-      {mayDo(household, "maintenance.intervention.create") ? (
-        <Link to="/h/$householdId/maintenance/interventions/new" params={{ householdId: household.id }} search={{ assetId: asset.id }} className={actionLinkClass}>
-          {t("maintenance.work.new")}
-        </Link>
-      ) : null}
+      <div className="flex flex-wrap gap-x-4">
+        {mayDo(household, "maintenance.intervention.create") ? (
+          <Link to="/h/$householdId/maintenance/interventions/new" params={{ householdId: household.id }} search={{ assetId: asset.id }} className={actionLinkClass}>
+            {t("maintenance.work.new")}
+          </Link>
+        ) : null}
+        {mayDo(household, "maintenance.issue.create") && asset.status !== "RETIRED" ? (
+          <Link to="/h/$householdId/maintenance/issues/new" params={{ householdId: household.id }} search={{ assetId: asset.id }} className={actionLinkClass} data-testid="asset-issue-new">
+            {t("maintenance.issues.new")}
+          </Link>
+        ) : null}
+      </div>
       <PagedList query={history} isEmpty={entries.length === 0} empty={<EmptyState text={t("maintenance.assets.noHistory")} />}>
         <ul className="flex flex-col gap-2">
-          {entries.map((intervention) => (
-            <InterventionRow key={intervention.id} householdId={household.id} intervention={intervention} memberName={memberName} showAsset={false} />
-          ))}
+          {entries.map(({ intervention, issue }) =>
+            intervention ? (
+              <InterventionRow key={intervention.id} householdId={household.id} intervention={intervention} memberName={memberName} showAsset={false} />
+            ) : issue ? (
+              <IssueRow key={issue.id} household={household} issue={issue} memberName={memberName} showAsset={false} />
+            ) : null,
+          )}
         </ul>
       </PagedList>
     </>

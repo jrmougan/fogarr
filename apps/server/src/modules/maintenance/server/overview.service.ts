@@ -7,7 +7,9 @@ import type { HouseholdContext } from "@/core/kernel";
 import { requirePermission } from "@/core/permissions";
 import { pendingChores } from "./chores.service";
 import { todayOf } from "./common";
+import { expiringContractsBlock } from "./contract-records";
 import { notFound } from "./errors";
+import { openIssuesBlock } from "./issue-records";
 import { readSettings } from "./settings.service";
 import { dueTasks } from "./task-links";
 import { expiringWarranties } from "./warranty-reminders";
@@ -46,6 +48,8 @@ export async function getOverview(ctx: HouseholdContext, input: In["overview"]["
     upcomingTasks: await dueTasks(ctx, { ...scope, from: today, to: addToPlainDate(today, { days: UPCOMING_DAYS }) }),
     chores: { items: chores.slice(0, OVERVIEW_BLOCK_SIZE), total: chores.length },
     expiringWarranties: await expiringWarranties(ctx, { ...scope, until: addToPlainDate(today, { days: warrantySoonDays }) }),
+    openIssues: await openIssuesBlock(ctx, scope),
+    expiringContracts: await expiringContractsBlock(ctx, scope),
     counts: await countsOf(ctx, propertyId),
   };
 }

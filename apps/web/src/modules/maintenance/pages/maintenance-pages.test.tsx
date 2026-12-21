@@ -235,7 +235,7 @@ describe("inicio, tareas del hogar y widget", () => {
     expect(await screen.findByTestId("maintenance-all-done")).toBeTruthy();
     first.unmount();
     await home(fakeServer({ "GET /maintenance/overview": () => Response.json(overview({ counts: { properties: 1, assets: 0, tasks: 0 } })) }));
-    expect(within(await screen.findByTestId("maintenance-steps")).getAllByRole("listitem")).toHaveLength(3);
+    expect(within(await screen.findByTestId("maintenance-steps")).getAllByRole("listitem")).toHaveLength(4);
     expect(screen.queryByTestId("maintenance-all-done")).toBeNull();
   });
 

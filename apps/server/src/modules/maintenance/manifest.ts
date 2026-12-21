@@ -16,6 +16,10 @@ const manifest: ServerModuleManifest = {
     "maintenance_task_assignee",
     "maintenance_task_template",
     "maintenance_intervention",
+    "maintenance_issue",
+    "maintenance_issue_comment",
+    "maintenance_contract",
+    "maintenance_contract_bill",
   ],
   router: () => import("./api/router").then((m) => m.maintenanceRouter),
   resolvers: {
@@ -25,15 +29,18 @@ const manifest: ServerModuleManifest = {
     task: () => import("./server/task-resolver").then((m) => m.resolveTasks),
     chore: () => import("./server/chore-resolver").then((m) => m.resolveChores),
     intervention: () => import("./server/intervention-resolver").then((m) => m.resolveInterventions),
+    issue: () => import("./server/issue-records").then((m) => m.resolveIssues),
+    contract: () => import("./server/contract-records").then((m) => m.resolveContracts),
+    contractBill: () => import("./server/contract-records").then((m) => m.resolveBills),
   },
   consumes: [
     // Marcar u omitir el recordatorio desde el núcleo («Próximamente», la pantalla de
     // recordatorios) hace lo mismo que hacerlo aquí (apartado 8.3).
     { event: "core.reminder.completed", handler: () => import("./server/reminder-events").then((m) => m.onReminderCompleted) },
     { event: "core.reminder.skipped", handler: () => import("./server/reminder-events").then((m) => m.onReminderSkipped) },
-    // El importe se editó en Gastos: la copia de trabajo de la intervención lo sigue (apartado 8.5).
+    // El importe se editó en Gastos: la copia de trabajo de la intervención o del recibo lo sigue (apartado 8.5).
     { event: "core.cost.updated", handler: () => import("./server/cost-events").then((m) => m.onCostUpdated) },
-    // Quien se va deja de estar asignado a sus tareas (RF-MAN-31).
+    // Quien se va deja de estar asignado a sus tareas y a sus incidencias (RF-MAN-31).
     { event: "core.member.left", handler: () => import("./server/member-events").then((m) => m.onMemberLeft) },
   ],
   jobs: [

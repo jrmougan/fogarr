@@ -10,9 +10,11 @@ import type { Translate } from "@/core/i18n";
 import type { HouseholdContext } from "@/core/kernel";
 import { requirePermission } from "@/core/permissions";
 import { releaseAttachments } from "./attachment-links";
-import { sourceOf } from "./common";
+import { holdContacts, sourceOf } from "./common";
+import { syncContractReminders } from "./contract-records";
 import { lockProperties, propertyRef } from "./default-property";
 import { defaultPropertyRequired, invalid, isUniqueViolation, notFound, propertyArchived, propertyNotEmpty, roomNameTaken } from "./errors";
+import { syncAppointments } from "./issue-records";
 import { lockProperty, selectProperties, toProperties, type PropertyRow } from "./properties.repo";
 import { assertRoomKind, ROOM_NAME_KEY } from "./rooms.service";
 import { syncTasksOfProperty } from "./task-links";
@@ -105,9 +107,14 @@ export async function updateProperty(ctx: HouseholdContext, input: In["update"],
 /** Los avisos de lo que cuelga de una vivienda, tras archivarla o recuperarla. */
 async function syncReminders(ctx: HouseholdContext, tx: TenantDb, propertyId: string): Promise<void> {
   const source = sourceOf(ctx, tx);
+  // Las filas, antes que las series del núcleo, que ya toma la sincronización de las tareas.
+  const issues = await tx.selectFrom("maintenance_issue").select("id").where("propertyId", "=", propertyId).orderBy("id").forUpdate().execute();
+  const contracts = await tx.selectFrom("maintenance_contract").select("id").where("propertyId", "=", propertyId).orderBy("id").forUpdate().execute();
   await syncTasksOfProperty(source, propertyId);
   const assets = await tx.selectFrom("maintenance_asset").select("id").where("propertyId", "=", propertyId).execute();
   await syncWarrantyReminders(source, assets.map((asset) => asset.id));
+  await syncAppointments(source, issues.map((issue) => issue.id));
+  await syncContractReminders(source, contracts.map((contract) => contract.id));
 }
 
 async function moveDefault(ctx: HouseholdContext, tx: TenantDb, propertyId: string): Promise<void> {
@@ -120,6 +127,7 @@ async function moveDefault(ctx: HouseholdContext, tx: TenantDb, propertyId: stri
 export async function archiveProperty(ctx: HouseholdContext, input: In["archive"], t: Translate): Promise<Out["archive"]> {
   requirePermission(ctx, "maintenance.property.update");
   await ctx.db.transaction(async (tx) => {
+    await holdContacts(tx);
     await lockProperties(tx);
     const row = await lockProperty(tx, input.propertyId);
     if (row.archivedAt !== null) return;
@@ -140,6 +148,7 @@ export async function archiveProperty(ctx: HouseholdContext, input: In["archive"
 export async function unarchiveProperty(ctx: HouseholdContext, input: In["unarchive"], t: Translate): Promise<Out["unarchive"]> {
   requirePermission(ctx, "maintenance.property.update");
   await ctx.db.transaction(async (tx) => {
+    await holdContacts(tx);
     await lockProperties(tx);
     const row = await lockProperty(tx, input.propertyId);
     if (row.archivedAt === null) return;
@@ -165,7 +174,7 @@ export async function setDefaultProperty(ctx: HouseholdContext, input: In["setDe
   return getProperty(ctx, input, t);
 }
 
-/** Solo sin elementos, tareas ni intervenciones (RF-MAN-02 d); sus estancias y documentos se van con ella. */
+/** Solo sin elementos, tareas, intervenciones, incidencias ni contratos (RF-MAN-02 d); sus estancias y documentos se van con ella. */
 export async function removeProperty(ctx: HouseholdContext, input: In["remove"], t: Translate): Promise<Out["remove"]> {
   requirePermission(ctx, "maintenance.property.delete");
   await ctx.db.transaction(async (tx) => {

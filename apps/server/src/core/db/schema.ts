@@ -81,7 +81,17 @@ export type MaintenanceAssetStatus = "BROKEN" | "IN_USE" | "RETIRED" | "STORED";
 
 export type MaintenanceAssigneeMode = "ANYONE" | "FIXED" | "ROTATION";
 
+export type MaintenanceBillingPeriod = "BIMONTHLY" | "MONTHLY" | "OTHER" | "QUARTERLY" | "SEMIANNUAL" | "YEARLY";
+
+export type MaintenanceContractKind = "ALARM" | "COMMUNITY_FEES" | "ELECTRICITY" | "GAS" | "HOME_INSURANCE" | "INTERNET" | "OTHER" | "SERVICE_CONTRACT" | "TAX" | "WATER";
+
+export type MaintenanceContractStatus = "ACTIVE" | "ENDED";
+
 export type MaintenanceInterventionKind = "IMPROVEMENT" | "INSPECTION" | "INSTALLATION" | "OTHER" | "REPAIR" | "REPLACEMENT" | "TASK_COMPLETION";
+
+export type MaintenanceIssueSeverity = "HIGH" | "LOW" | "NORMAL" | "URGENT";
+
+export type MaintenanceIssueStatus = "DISCARDED" | "IN_PROGRESS" | "OPEN" | "RESOLVED" | "WAITING";
 
 export type MaintenancePriority = "HIGH" | "LOW" | "NORMAL";
 
@@ -934,6 +944,50 @@ export interface MaintenanceAsset {
   updatedAt: Generated<Timestamp>;
 }
 
+export interface MaintenanceContract {
+  amountCents: number | null;
+  autoRenews: Generated<boolean>;
+  billingPeriod: MaintenanceBillingPeriod | null;
+  commitmentEndDate: string | null;
+  contactId: string | null;
+  contractNumber: string | null;
+  coveredAssetId: string | null;
+  createdAt: Generated<Timestamp>;
+  createdByMemberId: string | null;
+  details: Generated<Json>;
+  endedOn: string | null;
+  holderMemberId: string | null;
+  holderName: string | null;
+  householdId: string;
+  id: string;
+  kind: MaintenanceContractKind;
+  name: string;
+  notes: string | null;
+  noticeDays: Generated<number>;
+  propertyId: string;
+  renewalDate: string | null;
+  startDate: string | null;
+  status: Generated<MaintenanceContractStatus>;
+  termMonths: Generated<number>;
+  updatedAt: Generated<Timestamp>;
+}
+
+export interface MaintenanceContractBill {
+  amountCents: number;
+  consumptionMilli: number | null;
+  consumptionUnit: string | null;
+  contractId: string;
+  createdAt: Generated<Timestamp>;
+  createdByMemberId: string | null;
+  householdId: string;
+  id: string;
+  issuedOn: string;
+  notes: string | null;
+  periodEnd: string | null;
+  periodStart: string | null;
+  updatedAt: Generated<Timestamp>;
+}
+
 export interface MaintenanceIntervention {
   assetId: string | null;
   checklistDone: Generated<Json>;
@@ -944,6 +998,7 @@ export interface MaintenanceIntervention {
   durationMinutes: number | null;
   householdId: string;
   id: string;
+  issueId: string | null;
   kind: MaintenanceInterventionKind;
   notes: string | null;
   performedByMemberId: string | null;
@@ -952,6 +1007,39 @@ export interface MaintenanceIntervention {
   taskId: string | null;
   taskOccurrenceSeq: number | null;
   title: string;
+  updatedAt: Generated<Timestamp>;
+}
+
+export interface MaintenanceIssue {
+  appointmentAt: Timestamp | null;
+  assetId: string | null;
+  assignedToMemberId: string | null;
+  contactId: string | null;
+  createdAt: Generated<Timestamp>;
+  description: string | null;
+  estimatedCostCents: number | null;
+  householdId: string;
+  id: string;
+  isUnderWarranty: Generated<boolean>;
+  propertyId: string;
+  reportedByMemberId: string | null;
+  resolution: string | null;
+  resolvedOn: string | null;
+  roomId: string | null;
+  severity: Generated<MaintenanceIssueSeverity>;
+  status: Generated<MaintenanceIssueStatus>;
+  title: string;
+  updatedAt: Generated<Timestamp>;
+  waitingFor: string | null;
+}
+
+export interface MaintenanceIssueComment {
+  authorMemberId: string | null;
+  body: string;
+  createdAt: Generated<Timestamp>;
+  householdId: string;
+  id: string;
+  issueId: string;
   updatedAt: Generated<Timestamp>;
 }
 
@@ -1207,7 +1295,11 @@ export interface DB {
   lists_item: ListsItem;
   lists_list: ListsList;
   maintenance_asset: MaintenanceAsset;
+  maintenance_contract: MaintenanceContract;
+  maintenance_contract_bill: MaintenanceContractBill;
   maintenance_intervention: MaintenanceIntervention;
+  maintenance_issue: MaintenanceIssue;
+  maintenance_issue_comment: MaintenanceIssueComment;
   maintenance_property: MaintenanceProperty;
   maintenance_room: MaintenanceRoom;
   maintenance_task: MaintenanceTask;

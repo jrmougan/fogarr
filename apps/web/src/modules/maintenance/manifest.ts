@@ -7,8 +7,7 @@ const manifest: WebModuleManifest = {
   descriptor: maintenanceDescriptor,
   widgets: {
     "maintenance.pending": () => import("./widgets/pending-widget").then((m) => m.MaintenancePendingWidget),
-    // Hasta que existan las incidencias.
-    "maintenance.openIssues": () => import("./widgets/placeholder-widget").then((m) => m.MaintenancePlaceholderWidget),
+    "maintenance.openIssues": () => import("./widgets/open-issues-widget").then((m) => m.OpenIssuesWidget),
   },
   messages: {
     es: () => import("@fogarr/module-maintenance/i18n/es.json"),

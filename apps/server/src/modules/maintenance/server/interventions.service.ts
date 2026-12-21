@@ -14,6 +14,7 @@ import { requirePermission } from "@/core/permissions";
 import { setAttachments } from "./attachment-links";
 import { canReadCosts, todayOf } from "./common";
 import { invalid, notFound } from "./errors";
+import { historyPage } from "./history";
 import {
   assertPerformer,
   COST_CATEGORY,
@@ -26,6 +27,7 @@ import {
   toInterventions,
   type InterventionRow,
 } from "./intervention-records";
+import { lockIssue } from "./issue-records";
 import { usableAsset, usableProperty } from "./property-refs";
 
 type In = InferContractRouterInputs<typeof maintenanceContract>;
@@ -41,10 +43,11 @@ const LATEST_FIRST = [
 /** ÚNICO filtro de la lista y de su total. */
 function matching(db: TenantDb, filter: InterventionListInput) {
   let query = db.selectFrom("maintenance_intervention");
-  const { propertyId, assetId, taskId, contactId, kind, from, to } = filter;
+  const { propertyId, assetId, taskId, issueId, contactId, kind, from, to } = filter;
   if (propertyId !== undefined) query = query.where("propertyId", "=", propertyId);
   if (assetId !== undefined) query = query.where("assetId", "=", assetId);
   if (taskId !== undefined) query = query.where("taskId", "=", taskId);
+  if (issueId !== undefined) query = query.where("issueId", "=", issueId);
   if (contactId !== undefined) query = query.where("contactId", "=", contactId);
   if (kind !== undefined) query = query.where("kind", "=", kind);
   if (from !== undefined) query = query.where("performedOn", ">=", from);
@@ -52,16 +55,13 @@ function matching(db: TenantDb, filter: InterventionListInput) {
   return query;
 }
 
-/** Historial de un elemento (RF-MAN-40). Hoy, sus intervenciones: las incidencias llegan con ellas. */
+/** Historial de un elemento (RF-MAN-40): sus trabajos y, con permiso para verlas, sus incidencias. */
 export async function getAssetHistory(ctx: HouseholdContext, input: PageQuery & { assetId: string }, _t: Translate): Promise<Out["assets"]["history"]> {
   requirePermission(ctx, "maintenance.asset.read");
   requirePermission(ctx, "maintenance.intervention.read");
   const asset = await ctx.db.selectFrom("maintenance_asset").select("id").where("id", "=", input.assetId).executeTakeFirst();
   if (!asset) throw notFound("Elemento");
-  const rows = await keysetPage(interventionQuery(ctx.db).where("assetId", "=", asset.id), { table: "maintenance_intervention", orderBy: LATEST_FIRST, query: input }).execute();
-  const page = toPage(rows, input, (row) => row);
-  const items = (await toInterventions(ctx, page.items)).map((intervention) => ({ type: "INTERVENTION" as const, date: intervention.performedOn, intervention }));
-  return { items, nextCursor: page.nextCursor };
+  return historyPage(ctx, { assetId: asset.id }, input);
 }
 
 export async function listInterventions(ctx: HouseholdContext, input: PageQuery & InterventionListInput, _t: Translate): Promise<Out["interventions"]["list"]> {
@@ -81,7 +81,7 @@ export async function getIntervention(ctx: HouseholdContext, input: In["interven
 /**
  * Registra un trabajo hecho (RF-MAN-39). Sin fecha, hoy; sin decir quién, lo hizo quien lo apunta,
  * salvo que se indique un contacto. Se admite un elemento ya retirado (apuntar tarde lo que se le
- * hizo), pero no una vivienda archivada. Con `options.id` (el que MCP deriva de su
+ * hizo), pero no una vivienda archivada. El de una incidencia hereda su vivienda y su elemento. Con `options.id` (el que MCP deriva de su
  * `idempotencyKey`), repetir el alta devuelve la que ya se creó.
  */
 export async function createIntervention(ctx: HouseholdContext, input: In["interventions"]["create"], t: Translate, options: { id?: string | undefined } = {}): Promise<Out["interventions"]["create"]> {
@@ -96,9 +96,14 @@ export async function createIntervention(ctx: HouseholdContext, input: In["inter
         return interventionDetail(inTx, existing.id, t);
       }
     }
-    const asset = input.assetId === undefined ? null : await usableAsset(ctx, tx, input.assetId, { allowRetired: true });
+    // Bloqueada, con su elemento y su vivienda: nadie la mueve mientras se copian.
+    const issue = input.issueId === undefined ? null : await lockIssue(tx, input.issueId);
+    if (issue && input.assetId !== undefined && input.assetId !== issue.assetId) throw invalid("assetId", "La incidencia no es de ese elemento");
+    if (issue && input.propertyId !== undefined && input.propertyId !== issue.propertyId) throw invalid("propertyId", "La incidencia es de otra vivienda");
+    const assetId = issue ? issue.assetId : (input.assetId ?? null);
+    const asset = assetId === null ? null : await usableAsset(ctx, tx, assetId, { allowRetired: true });
     if (asset && input.propertyId !== undefined && input.propertyId !== asset.propertyId) throw invalid("propertyId", "El elemento está en otra vivienda");
-    const property = await usableProperty(ctx, tx, asset?.propertyId ?? input.propertyId);
+    const property = await usableProperty(ctx, tx, issue?.propertyId ?? asset?.propertyId ?? input.propertyId);
     if (input.contactId) await assertContact(inTx, input.contactId);
     const { id, cost } = await recordInterventionWithCost(
       ctx,
@@ -108,6 +113,7 @@ export async function createIntervention(ctx: HouseholdContext, input: In["inter
         title: input.title,
         propertyId: property.id,
         assetId: asset?.id ?? null,
+        issueId: issue?.id ?? null,
         performedOn: input.performedOn ?? todayOf(ctx),
         performedByMemberId: input.performedByMemberId === undefined ? (input.contactId ? null : ctx.member.id) : input.performedByMemberId,
         contactId: input.contactId ?? null,
@@ -126,7 +132,7 @@ export async function createIntervention(ctx: HouseholdContext, input: In["inter
 
 type Detail = Out["interventions"]["get"];
 /** El coste recién escrito lleva el aviso de que su gasto no se pudo crear; releído, ya no. */
-const withWarning = (detail: Detail, written: Detail["cost"]): Detail => (written && detail.cost ? { ...detail, cost: { ...detail.cost, ...(written.warning ? { warning: written.warning } : {}) } } : detail);
+export const withWarning = (detail: Detail, written: Detail["cost"]): Detail => (written && detail.cost ? { ...detail, cost: { ...detail.cost, ...(written.warning ? { warning: written.warning } : {}) } } : detail);
 
 async function lockIntervention(tx: TenantDb, id: string): Promise<InterventionRow> {
   const row = await interventionQuery(tx).where("id", "=", id).forUpdate().executeTakeFirst();

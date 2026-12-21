@@ -373,7 +373,12 @@ describe.skipIf(!integrationDatabaseAvailable())("mantenimiento: intervenciones 
       const chore = await ok(ana, "POST", M("/chores"), { title: "Basura", dueDate: day(1), recurrence: { unit: "DAY", every: 1, anchor: "DUE" } });
       await ok(ana, "POST", M(`/properties/${property.id}/rooms`), { name: "Cocina" });
       await ok(ana, "POST", M("/templates"), { fromTaskId: task.id });
-      made.push({ property: property.id, asset: asset.id, warranty: String(warranty["id"]), task: task.id, intervention: intervention.id, chore: String(chore["id"]) });
+      const issue = String((await ok(ana, "POST", M("/issues"), { title: "Gotera", propertyId: property.id }))["id"]);
+      await ok(ana, "POST", M(`/issues/${issue}/comments`), { body: "Llamado el seguro" });
+      await integrationDb().updateTable("maintenance_intervention").set({ issueId: issue }).where("id", "=", intervention.id).execute();
+      const contract = String((await ok(ana, "POST", M("/contracts"), { kind: "GAS", name: "Gas", propertyId: property.id, contractNumber: "C-1", details: { tariff: "RL.1" } }))["id"]);
+      const contractBill = String((await ok(ana, "POST", M(`/contracts/${contract}/bills`), { issuedOn: today(), amountCents: 5000, consumptionMilli: 1500, consumptionUnit: "m3" }))["id"]);
+      made.push({ issue, contract, contractBill, property: property.id, asset: asset.id, warranty: String(warranty["id"]), task: task.id, intervention: intervention.id, chore: String(chore["id"]) });
     }
     const exporter = await registry.manifests.find((manifest) => manifest.descriptor.id === "maintenance")?.providers?.export?.();
     const collections: Record<string, Array<Record<string, unknown>>> = {};
@@ -389,9 +394,12 @@ describe.skipIf(!integrationDatabaseAvailable())("mantenimiento: intervenciones 
     await exporter?.export({ householdId: home.homeId, household, memberId: home.ana.memberId, db: tenantDb(integrationDb(), home.homeId), now: new Date() }, sink);
     expect(entities).toEqual(Object.fromEntries(Object.entries(made[0] ?? {}).map(([type, id]) => [type, [id]])));
     expect(Object.fromEntries(Object.entries(collections).map(([name, rows]) => [name, rows.length]))).toEqual({
-      properties: 1, rooms: 1, assets: 1, warranties: 1, tasks: 1, taskAssignees: 1, taskTemplates: 1, interventions: 1,
+      properties: 1, rooms: 1, assets: 1, warranties: 1, tasks: 1, taskAssignees: 1, taskTemplates: 1, interventions: 1, issues: 1, issueComments: 1, contracts: 1, contractBills: 1,
     });
-    expect(collections["interventions"]?.[0]).toMatchObject({ costCents: 4000 });
+    expect(collections["interventions"]?.[0]).toMatchObject({ costCents: 4000, issueId: made[0]?.issue });
+    expect(collections["issueComments"]?.[0]).toMatchObject({ issueId: made[0]?.issue, body: "Llamado el seguro", authorMemberId: home.ana.memberId });
+    expect(collections["contracts"]?.[0]).toMatchObject({ contractNumber: "C-1", details: { tariff: "RL.1" } });
+    expect(collections["contractBills"]?.[0]).toMatchObject({ contractId: made[0]?.contract, amountCents: 5000, consumptionMilli: 1500, consumptionUnit: "m3" });
     const text = JSON.stringify({ collections, entities });
     for (const id of [...Object.values(made[1] ?? {}), other.homeId]) expect(text).not.toContain(id);
   });

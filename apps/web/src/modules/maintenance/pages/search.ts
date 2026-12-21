@@ -1,6 +1,18 @@
 import { ASSET_CATEGORY_KEYS } from "@fogarr/module-maintenance/domain/catalogs";
 import { isPlainDate } from "@fogarr/core/lib/dates";
-import { MAINTENANCE_ASSET_STATUSES, MAINTENANCE_INTERVENTION_KINDS, type MaintenanceAssetStatus, type MaintenanceInterventionKind } from "@fogarr/module-maintenance/domain/types";
+import {
+  COST_REPORT_GROUPS,
+  ISSUE_LIST_STATUSES,
+  MAINTENANCE_ASSET_STATUSES,
+  MAINTENANCE_CONTRACT_KINDS,
+  MAINTENANCE_INTERVENTION_KINDS,
+  MAINTENANCE_ISSUE_SEVERITIES,
+  type CostReportGroup,
+  type MaintenanceAssetStatus,
+  type MaintenanceContractKind,
+  type MaintenanceInterventionKind,
+  type MaintenanceIssueSeverity,
+} from "@fogarr/module-maintenance/domain/types";
 
 // Parámetros de la URL de las pantallas de Mantenimiento: lo que no vale se ignora, para que un
 // enlace antiguo o mal copiado abra la pantalla sin filtro en lugar de fallar.
@@ -70,11 +82,40 @@ export interface HistorySearch extends PropertySearch {
 export const parseHistorySearch = (raw: Raw): HistorySearch =>
   compact({ ...parsePropertySearch(raw), assetId: text(raw, "assetId"), kind: oneOf(raw, "kind", MAINTENANCE_INTERVENTION_KINDS), from: day(raw, "from"), to: day(raw, "to") });
 
-/** Alta de una tarea o de un trabajo desde una ficha o una plantilla. */
+export type IssueStatusFilter = (typeof ISSUE_LIST_STATUSES)[number];
+export interface IssueSearch extends PropertySearch {
+  /** Sin él, las que siguen sin resolver. */
+  status?: IssueStatusFilter;
+  severity?: MaintenanceIssueSeverity;
+  /** Responsable. */
+  memberId?: string;
+}
+export const parseIssueSearch = (raw: Raw): IssueSearch =>
+  compact({ ...parsePropertySearch(raw), status: oneOf(raw, "status", ISSUE_LIST_STATUSES), severity: oneOf(raw, "severity", MAINTENANCE_ISSUE_SEVERITIES), memberId: text(raw, "memberId") });
+
+const flag = (raw: Raw, key: string): true | undefined => (raw[key] === true || raw[key] === 1 || raw[key] === "1" ? true : undefined);
+
+export interface ContractSearch extends PropertySearch {
+  kind?: MaintenanceContractKind;
+  /** También los dados de baja. */
+  ended?: true;
+}
+export const parseContractSearch = (raw: Raw): ContractSearch => compact({ ...parsePropertySearch(raw), kind: oneOf(raw, "kind", MAINTENANCE_CONTRACT_KINDS), ended: flag(raw, "ended") });
+
+export interface ReportSearch extends PropertySearch {
+  /** Sin él, por elemento. */
+  groupBy?: CostReportGroup;
+  from?: string;
+  to?: string;
+}
+export const parseReportSearch = (raw: Raw): ReportSearch => compact({ ...parsePropertySearch(raw), groupBy: oneOf(raw, "groupBy", COST_REPORT_GROUPS), from: day(raw, "from"), to: day(raw, "to") });
+
+/** Alta de una tarea o de un trabajo desde una ficha, una plantilla o una incidencia. */
 export interface PresetSearch extends PropertySearch {
   assetId?: string;
   template?: string;
+  issueId?: string;
 }
-export const parsePresetSearch = (raw: Raw): PresetSearch => compact({ ...parsePropertySearch(raw), assetId: text(raw, "assetId"), template: text(raw, "template") });
+export const parsePresetSearch = (raw: Raw): PresetSearch => compact({ ...parsePropertySearch(raw), assetId: text(raw, "assetId"), template: text(raw, "template"), issueId: text(raw, "issueId") });
 /** `?edit=1`: la ficha de un trabajo se abre ya en edición («Añadir detalles»). */
-export const parseEditSearch = (raw: Raw): { edit?: true } => (raw["edit"] === true || raw["edit"] === 1 || raw["edit"] === "1" ? { edit: true } : {});
+export const parseEditSearch = (raw: Raw): { edit?: true } => compact({ edit: flag(raw, "edit") });

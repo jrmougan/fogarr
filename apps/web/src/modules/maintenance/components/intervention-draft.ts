@@ -65,7 +65,9 @@ const fields = (draft: InterventionDraft) => ({
   durationMinutes: draft.minutes.trim() === "" ? null : Number(draft.minutes),
 });
 
-export function interventionCreateInput(draft: InterventionDraft, cost: CostInput | undefined): CreateInterventionInput {
+/** Una visita de una incidencia (`issueId`) hereda su vivienda y su elemento: no se envían. */
+export function interventionCreateInput(draft: InterventionDraft, cost: CostInput | undefined, issueId?: string): CreateInterventionInput {
+  if (issueId) return { ...fields(draft), issueId, ...(cost ? { cost } : {}) };
   return { ...fields(draft), ...(draft.propertyId ? { propertyId: draft.propertyId } : {}), ...(draft.assetId ? { assetId: draft.assetId } : {}), ...(cost ? { cost } : {}) };
 }
 

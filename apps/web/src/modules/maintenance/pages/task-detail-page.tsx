@@ -114,7 +114,7 @@ function TaskDetail({ household, task, onRemoved }: { household: HouseholdView; 
           <DataRow label={t("maintenance.form.assignee")}>{assigneeText(task)}</DataRow>
           <DataRow label={t("maintenance.form.minutes")}>{task.estimatedMinutes ? t("maintenance.tasks.minutes", { minutes: task.estimatedMinutes }) : null}</DataRow>
           <DataRow label={t("maintenance.form.professional")}>{task.requiresProfessional ? t("maintenance.common.yes") : null}</DataRow>
-          <DataRow label={t("maintenance.work.contact")}>{task.contact ? <ContactLine householdId={household.id} contact={task.contact} /> : null}</DataRow>
+          <DataRow label={t("maintenance.work.contact")}>{task.contact ? <ContactLine household={household} contact={task.contact} /> : null}</DataRow>
           <DataRow label={t("maintenance.form.instructions")}>{task.description}</DataRow>
         </dl>
       </Card>

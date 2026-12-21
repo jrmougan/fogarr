@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { COST_NOT_LINKED_REASONS, costSchema, pageOf, reminderCreateInputSchema, reminderRecurrenceSchema, reminderRotationInputSchema, reminderSchema } from "@fogarr/core/contract";
 import { openEnum } from "@fogarr/core/lib/open-enum";
-import { idSchema, interventionSchema, MAX_TASK_ASSIGNEES, optionalText, plainDateSchema, taskSummarySchema, text } from "../domain/types";
+import { idSchema, billSchema, contractSummarySchema, interventionSchema, issueSchema, issueSummarySchema, MAINTENANCE_ISSUE_SEVERITIES, MAX_TASK_ASSIGNEES, optionalText, plainDateSchema, taskSummarySchema, text } from "../domain/types";
 
 // Esquemas de «Mantenimiento» que llevan dentro uno del contrato del núcleo: `domain/` no puede
 // importarlo. El resto está en `domain/types.ts`.
@@ -20,6 +20,14 @@ export type InterventionList = z.infer<typeof interventionListOutputSchema>;
  */
 export const completeTaskOutputSchema = z.object({ intervention: interventionSchema, task: taskSummarySchema, expenseNotCreated: openEnum(COST_NOT_LINKED_REASONS).nullable() });
 export type CompleteTaskOutput = z.infer<typeof completeTaskOutputSchema>;
+
+/** Una incidencia resuelta, con el trabajo que la resolvió si se registró. */
+export const resolveIssueOutputSchema = z.object({ issue: issueSchema, intervention: interventionDetailSchema.nullable() });
+export type ResolveIssueOutput = z.infer<typeof resolveIssueOutputSchema>;
+
+/** Un recibo con su coste completo (`<CostBadge>`); `null` sin permiso de costes. */
+export const billDetailSchema = billSchema.extend({ cost: costSchema.nullable() });
+export type BillDetail = z.infer<typeof billDetailSchema>;
 
 // ---------------------------------------------------------------------------------------
 // Tareas del hogar (RF-MAN-61 a RF-MAN-65): rutinas del núcleo
@@ -70,6 +78,12 @@ export const overviewSchema = z.object({
   chores: block(choreSchema),
   /** Garantías que terminan dentro de los días del ajuste, de elementos sin retirar. */
   expiringWarranties: block(z.object({ id: z.string(), assetId: z.string(), assetName: z.string(), endDate: z.string() })),
+  /** @since 37 Las más graves primero; `null` sin `maintenance.issue.read`. */
+  openIssues: block(issueSummarySchema)
+    .extend({ bySeverity: z.array(z.object({ severity: openEnum(MAINTENANCE_ISSUE_SEVERITIES), count: z.number().int() })) })
+    .nullable(),
+  /** @since 37 Activos con la renovación pasada o en los próximos 60 días; `null` sin `maintenance.contract.read`. */
+  expiringContracts: block(contractSummarySchema).nullable(),
   counts: z.object({ properties: z.number().int(), assets: z.number().int(), tasks: z.number().int() }),
 });
 export type Overview = z.infer<typeof overviewSchema>;

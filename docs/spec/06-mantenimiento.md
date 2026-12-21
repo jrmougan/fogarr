@@ -725,7 +725,7 @@ model MaintenanceContract {
   amountCents       Int?                         // CHECK >= 0
   /// Elemento cubierto (contratos de mantenimiento).
   coveredAssetId    String?
-  /// Campos por tipo, validados con zod: { cups, contractedPowerKw, tariff, insuredBuildingCents, insuredContentsCents, assistancePhone, ... }
+  /// Campos por tipo, validados con zod: { cups, contractedPowerW, tariff, insuredBuildingCents, insuredContentsCents, assistancePhone, ... }
   details           Json     @default("{}")
   status            MaintenanceContractStatus @default(ACTIVE)
   endedOn           DateTime? @db.Date
@@ -848,7 +848,7 @@ La API es **el contrato** que consumen por igual la web y la aplicación (`05-cl
 
 - **Definición**: `maintenanceContract` en `packages/modules/maintenance/src/contract/index.ts`, con oRPC en modo *contract-first* y los esquemas zod de `domain/types.ts` del mismo paquete. `packages/api` lo compone en `contract.maintenance`.
 - **Implementación**: `apps/server/src/modules/maintenance/api/router.ts`, con manejadores de una línea que llaman al servicio. `@/core/http` aplica la cadena común (actor por cookie, credencial de dispositivo o clave de API; versión de cliente; hogar; módulo activo; permiso; límite de peticiones; idempotencia; errores). Desaparece `defineRoute`.
-- **Metadatos** de cada procedimiento: `module: "maintenance"`, `permission` (columna de la tabla), `since` la revisión en que se publicó la ruta (36 en la primera parte; `properties.list`, 1) y `offline: true` **solo en `tasks.complete` e `issues.create`** (apartado 6.4) y en `tasks.addSuppliesToList`, que no se encola: lo lleva para que `Idempotency-Key` cubra el reintento (`02-arquitectura-modular.md` §6.15); en los demás está ausente.
+- **Metadatos** de cada procedimiento: `module: "maintenance"`, `permission` (columna de la tabla), `since` la revisión en que se publicó la ruta (36 en la primera parte, 37 en la segunda; `properties.list`, 1) y `offline: true` **solo en `tasks.complete` e `issues.create`** (apartado 6.4) y en `tasks.addSuppliesToList`, que no se encola: lo lleva para que `Idempotency-Key` cubra el reintento (`02-arquitectura-modular.md` §6.15); en los demás está ausente.
 - **Entrada**: un solo objeto zod con parámetros de ruta, de consulta y cuerpo; todas incluyen `householdId`.
 - **Salida**: el recurso **directamente**, sin envoltorio; las colecciones, `{ "items": [...], "nextCursor": "..." | null }` (`pageOf(schema)`); las acciones sin resultado, 204. Los enumerados de salida (`status`, `severity`, `kind`, `priority`…) se declaran con `openEnum([...])` y todo `switch` de los clientes sobre ellos tiene rama por defecto.
 - Los importes viajan como enteros en céntimos, las fechas civiles como `"YYYY-MM-DD"` y los instantes en ISO 8601 UTC. La cabecera `Idempotency-Key` la atiende la cadena de guardas en los dos procedimientos `offline: true`; en los demás se ignora (`05-clientes-y-api.md`, apartado 6.4).
@@ -902,7 +902,7 @@ Las rutas cuelgan de `/api/v1/households/{householdId}/maintenance`. El nombre d
 | `issues.create` (`offline`) | `POST /issues` | `maintenance.issue.create` | `createIssueSchema` (admite `id` generado en el cliente y `attachmentIds`; sin `propertyId`, la vivienda por defecto) | Incidencia |
 | `issues.get` | `GET /issues/{issueId}` | `maintenance.issue.read` | — | Incidencia con comentarios e intervenciones |
 | `issues.update` | `PATCH /issues/{issueId}` | `maintenance.issue.update` o `maintenance.issue.updateOwn` (el contrato declara `updateOwn`, el menos exigente; el servicio decide con `canOnResource`) | `updateIssueSchema` | Incidencia |
-| `issues.setStatus` | `POST /issues/{issueId}/status` | `maintenance.issue.update` | `{ status, waitingFor? }` | Incidencia o 409 `INVALID_ISSUE_TRANSITION` |
+| `issues.setStatus` | `POST /issues/{issueId}/status` | `maintenance.issue.updateOwn` (como `issues.update`; sin `maintenance.issue.update`, solo descartar una propia) | `{ status, waitingFor? }`; a `RESOLVED` se llega con `issues.resolve` | Incidencia o 409 `INVALID_ISSUE_TRANSITION` |
 | `issues.resolve` | `POST /issues/{issueId}/resolve` | `maintenance.issue.update` | `{ resolvedOn, resolution?, intervention?: createInterventionSchema }` | `{ issue, intervention? }` |
 | `issues.addComment` | `POST /issues/{issueId}/comments` | `maintenance.issue.create` | `{ body }` | Comentario |
 | `issues.remove` | `DELETE /issues/{issueId}` | `maintenance.issue.delete` | — | Borrado |
@@ -916,13 +916,14 @@ Las rutas cuelgan de `/api/v1/households/{householdId}/maintenance`. El nombre d
 | `contracts.create` | `POST /contracts` | `maintenance.contract.create` | `createContractSchema` | Contrato |
 | `contracts.get` | `GET /contracts/{contractId}` | `maintenance.contract.read` | — | Contrato con recibos recientes y coste anual |
 | `contracts.update` | `PATCH /contracts/{contractId}` | `maintenance.contract.update` | `updateContractSchema` | Contrato |
-| `contracts.renew` | `POST /contracts/{contractId}/renew` | `maintenance.contract.update` | `{ newRenewalDate?, amountCents? }` | Contrato |
+| `contracts.renew` | `POST /contracts/{contractId}/renew` | `maintenance.contract.update` | `{ currentRenewalDate, newRenewalDate?, amountCents? }` | Contrato, o 409 `CONTRACT_RENEWAL_CHANGED` si otra persona la cambió |
 | `contracts.end` | `POST /contracts/{contractId}/end` | `maintenance.contract.update` | `{ endedOn }` | Contrato |
+| `contracts.reopen` | `POST /contracts/{contractId}/reopen` | `maintenance.contract.update` | — | Contrato: deshace la baja y recupera sus avisos |
 | `contracts.remove` | `DELETE /contracts/{contractId}` | `maintenance.contract.delete` | — | Borrado |
 | `bills.list` · `bills.create` | `GET` · `POST /contracts/{contractId}/bills` | `maintenance.contract.read` / `maintenance.contract.update` | `createBillSchema` (admite `cost` y `attachmentIds`) | Recibos / Recibo |
 | `bills.get` | `GET /bills/{billId}` | `maintenance.contract.read` | — | Recibo con su `contractId` (la usa la ruta de redirección del apartado 8.1) |
 | `bills.update` · `bills.remove` | `PATCH` · `DELETE /bills/{billId}` | `maintenance.contract.update` | `updateBillSchema` | Recibo / borrado |
-| `reports.costs` | `GET /reports/costs` | `maintenance.intervention.read` | `propertyId?`, `groupBy=asset\|category\|year\|property`, `from?`, `to?`, `format=json\|csv` | Totales (`format=csv` devuelve `text/csv`; solo lo usa la web) |
+| `reports.costs` | `GET /reports/costs` | `maintenance.intervention.readCosts` | `propertyId?`, `groupBy=asset\|category\|year\|property` (`asset`), `from?`, `to?` | Totales; el CSV lo genera la web con esta respuesta |
 
 «Borrado» es `{ id, deleted: true }`, como en el resto de la API. En los cuerpos, los adjuntos se envían por rol: `photoAttachmentIds` e `invoiceAttachmentIds` (en una garantía, `attachmentIds`).
 
@@ -1447,6 +1448,7 @@ Nombre `maintenance.<entidad>.<verboEnPasado>`; el esquema zod de cada payload v
 | `maintenance.issue.updated` | `{ issueId, status }` | sí | Edición o cambio de estado, con `changes` |
 | `maintenance.issue.resolved` | `{ issueId, resolvedOn, interventionId? }` | sí | Incidencia resuelta |
 | `maintenance.issue.reopened` | `{ issueId }` | sí | Reapertura |
+| `maintenance.issue.deleted` | `{ issueId }` | sí | Borrado |
 | `maintenance.issue.commented` | `{ issueId, commentId }` | no | Comentario nuevo |
 | `maintenance.intervention.recorded` | `{ interventionId, kind, assetId?, taskId?, issueId?, contactId?, performedOn }` | sí | Intervención creada por cualquier vía |
 | `maintenance.intervention.updated` | `{ interventionId }` | sí | Edición |
@@ -1455,6 +1457,8 @@ Nombre `maintenance.<entidad>.<verboEnPasado>`; el esquema zod de cada payload v
 | `maintenance.contract.updated` | `{ contractId }` | sí | Edición, con `changes` (sirve de histórico de condiciones en v1) |
 | `maintenance.contract.renewed` | `{ contractId, previousRenewalDate, renewalDate }` | sí | Renovación |
 | `maintenance.contract.ended` | `{ contractId, endedOn }` | sí | Baja |
+| `maintenance.contract.deleted` | `{ contractId }` | sí | Borrado |
+| `maintenance.contractBill.updated`, `.deleted` | `{ billId, contractId }` | sí | Edición y borrado de un recibo |
 | `maintenance.contractBill.recorded` | `{ billId, contractId, issuedOn }` | sí | Recibo registrado |
 
 Además, tras cada escritura se publica en tiempo real (`realtime.publish`) en el tema `maintenance.property.<propertyId>` un mensaje `{ entityType, entityId, action }` para refrescar listas abiertas en otros dispositivos. Los clientes lo reciben con `useLiveTopic` de `@fogarr/core/client` dentro de los *hooks* del módulo (la web, con `EventSource`; la aplicación, solo en primer plano) e invalidan las consultas afectadas.

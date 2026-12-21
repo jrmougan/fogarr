@@ -73,7 +73,7 @@ describe("RF-NUC-62 (web): navegación construida desde los módulos activos", (
   it("en escritorio la barra lateral lleva todas las entradas, primarias y secundarias; en móvil las secundarias van a «Más»", () => {
     // Sin ruta en la web, una entrada secundaria no se pinta.
     expect(navigation.every((item) => item.placement === "primary")).toBe(true);
-    // Las que tienen pantalla hoy: las de Gastos y, de Mantenimiento, inventario, tareas y tareas del hogar.
+    // Las que tienen pantalla hoy: las de Gastos y, de Mantenimiento, inventario, incidencias, contratos, tareas y tareas del hogar.
     const real = moduleNavigation(webRegistry.descriptors);
     expect(real.filter((item) => item.placement === "secondary").map((item) => item.id)).toEqual([
       "expenses.balances",
@@ -82,10 +82,12 @@ describe("RF-NUC-62 (web): navegación construida desde los módulos activos", (
       "expenses.categories",
       "expenses.settings",
       "maintenance.assets",
+      "maintenance.issues",
+      "maintenance.contracts",
       "maintenance.tasks",
       "maintenance.chores",
     ]);
-    expect(navigationLayout(visibleNavigation(household(), real)).more.map((item) => item.id)).toEqual(["expenses.balances", "expenses.budgets", "expenses.recurring", "expenses.categories", "expenses.settings", "vehicles.list", "maintenance.home", "maintenance.assets", "maintenance.tasks", "maintenance.chores"]);
+    expect(navigationLayout(visibleNavigation(household(), real)).more.map((item) => item.id)).toEqual(["expenses.balances", "expenses.budgets", "expenses.recurring", "expenses.categories", "expenses.settings", "vehicles.list", "maintenance.home", "maintenance.assets", "maintenance.issues", "maintenance.contracts", "maintenance.tasks", "maintenance.chores"]);
     // Con su ruta, sale en su sitio por `order` (aquí se le presta una ruta existente).
     const withSecondary = moduleNavigation(webRegistry.descriptors, { "expenses.balances": "/h/$householdId/settings" });
     const layout = navigationLayout(visibleNavigation(household(), withSecondary));

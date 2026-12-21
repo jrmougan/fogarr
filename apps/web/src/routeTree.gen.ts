@@ -52,6 +52,7 @@ import { Route as AppHHouseholdIdListsListIdRouteImport } from './routes/_app/h/
 import { Route as AppHHouseholdIdListsArchivedRouteImport } from './routes/_app/h/$householdId/lists/archived'
 import { Route as AppHHouseholdIdMaintenanceIndexRouteImport } from './routes/_app/h/$householdId/maintenance/index'
 import { Route as AppHHouseholdIdMaintenanceHistoryRouteImport } from './routes/_app/h/$householdId/maintenance/history'
+import { Route as AppHHouseholdIdMaintenanceReportsRouteImport } from './routes/_app/h/$householdId/maintenance/reports'
 import { Route as AppHHouseholdIdMaintenanceSettingsRouteImport } from './routes/_app/h/$householdId/maintenance/settings'
 import { Route as AppHHouseholdIdMaintenanceTemplatesRouteImport } from './routes/_app/h/$householdId/maintenance/templates'
 import { Route as AppHHouseholdIdPetsIndexRouteImport } from './routes/_app/h/$householdId/pets/index'
@@ -75,8 +76,13 @@ import { Route as AppHHouseholdIdMaintenanceAssetsNewRouteImport } from './route
 import { Route as AppHHouseholdIdMaintenanceChoresIndexRouteImport } from './routes/_app/h/$householdId/maintenance/chores/index'
 import { Route as AppHHouseholdIdMaintenanceChoresChoreIdRouteImport } from './routes/_app/h/$householdId/maintenance/chores/$choreId'
 import { Route as AppHHouseholdIdMaintenanceChoresNewRouteImport } from './routes/_app/h/$householdId/maintenance/chores/new'
+import { Route as AppHHouseholdIdMaintenanceContactsContactIdRouteImport } from './routes/_app/h/$householdId/maintenance/contacts/$contactId'
+import { Route as AppHHouseholdIdMaintenanceContractsIndexRouteImport } from './routes/_app/h/$householdId/maintenance/contracts/index'
+import { Route as AppHHouseholdIdMaintenanceContractsNewRouteImport } from './routes/_app/h/$householdId/maintenance/contracts/new'
 import { Route as AppHHouseholdIdMaintenanceInterventionsInterventionIdRouteImport } from './routes/_app/h/$householdId/maintenance/interventions/$interventionId'
 import { Route as AppHHouseholdIdMaintenanceInterventionsNewRouteImport } from './routes/_app/h/$householdId/maintenance/interventions/new'
+import { Route as AppHHouseholdIdMaintenanceIssuesIndexRouteImport } from './routes/_app/h/$householdId/maintenance/issues/index'
+import { Route as AppHHouseholdIdMaintenanceIssuesNewRouteImport } from './routes/_app/h/$householdId/maintenance/issues/new'
 import { Route as AppHHouseholdIdMaintenancePropertiesIndexRouteImport } from './routes/_app/h/$householdId/maintenance/properties/index'
 import { Route as AppHHouseholdIdMaintenancePropertiesPropertyIdRouteImport } from './routes/_app/h/$householdId/maintenance/properties/$propertyId'
 import { Route as AppHHouseholdIdMaintenanceTasksIndexRouteImport } from './routes/_app/h/$householdId/maintenance/tasks/index'
@@ -85,7 +91,12 @@ import { Route as AppHHouseholdIdRemindersReminderIdEditRouteImport } from './ro
 import { Route as AppHHouseholdIdExpensesRecurringSeriesIdRecreateRouteImport } from './routes/_app/h/$householdId/expenses/recurring/$seriesId/recreate'
 import { Route as AppHHouseholdIdMaintenanceAssetsAssetIdIndexRouteImport } from './routes/_app/h/$householdId/maintenance/assets/$assetId/index'
 import { Route as AppHHouseholdIdMaintenanceAssetsAssetIdEditRouteImport } from './routes/_app/h/$householdId/maintenance/assets/$assetId/edit'
+import { Route as AppHHouseholdIdMaintenanceContractsContractIdIndexRouteImport } from './routes/_app/h/$householdId/maintenance/contracts/$contractId/index'
+import { Route as AppHHouseholdIdMaintenanceContractsContractIdEditRouteImport } from './routes/_app/h/$householdId/maintenance/contracts/$contractId/edit'
+import { Route as AppHHouseholdIdMaintenanceGoContractBillBillIdRouteImport } from './routes/_app/h/$householdId/maintenance/go/contractBill/$billId'
 import { Route as AppHHouseholdIdMaintenanceGoWarrantyWarrantyIdRouteImport } from './routes/_app/h/$householdId/maintenance/go/warranty/$warrantyId'
+import { Route as AppHHouseholdIdMaintenanceIssuesIssueIdIndexRouteImport } from './routes/_app/h/$householdId/maintenance/issues/$issueId/index'
+import { Route as AppHHouseholdIdMaintenanceIssuesIssueIdEditRouteImport } from './routes/_app/h/$householdId/maintenance/issues/$issueId/edit'
 import { Route as AppHHouseholdIdMaintenanceTasksTaskIdIndexRouteImport } from './routes/_app/h/$householdId/maintenance/tasks/$taskId/index'
 import { Route as AppHHouseholdIdMaintenanceTasksTaskIdEditRouteImport } from './routes/_app/h/$householdId/maintenance/tasks/$taskId/edit'
 
@@ -328,6 +339,12 @@ const AppHHouseholdIdMaintenanceHistoryRoute =
     path: '/history',
     getParentRoute: () => AppHHouseholdIdMaintenanceRouteRoute,
   } as any)
+const AppHHouseholdIdMaintenanceReportsRoute =
+  AppHHouseholdIdMaintenanceReportsRouteImport.update({
+    id: '/reports',
+    path: '/reports',
+    getParentRoute: () => AppHHouseholdIdMaintenanceRouteRoute,
+  } as any)
 const AppHHouseholdIdMaintenanceSettingsRoute =
   AppHHouseholdIdMaintenanceSettingsRouteImport.update({
     id: '/settings',
@@ -466,6 +483,24 @@ const AppHHouseholdIdMaintenanceChoresNewRoute =
     path: '/chores/new',
     getParentRoute: () => AppHHouseholdIdMaintenanceRouteRoute,
   } as any)
+const AppHHouseholdIdMaintenanceContactsContactIdRoute =
+  AppHHouseholdIdMaintenanceContactsContactIdRouteImport.update({
+    id: '/contacts/$contactId',
+    path: '/contacts/$contactId',
+    getParentRoute: () => AppHHouseholdIdMaintenanceRouteRoute,
+  } as any)
+const AppHHouseholdIdMaintenanceContractsIndexRoute =
+  AppHHouseholdIdMaintenanceContractsIndexRouteImport.update({
+    id: '/contracts/',
+    path: '/contracts/',
+    getParentRoute: () => AppHHouseholdIdMaintenanceRouteRoute,
+  } as any)
+const AppHHouseholdIdMaintenanceContractsNewRoute =
+  AppHHouseholdIdMaintenanceContractsNewRouteImport.update({
+    id: '/contracts/new',
+    path: '/contracts/new',
+    getParentRoute: () => AppHHouseholdIdMaintenanceRouteRoute,
+  } as any)
 const AppHHouseholdIdMaintenanceInterventionsInterventionIdRoute =
   AppHHouseholdIdMaintenanceInterventionsInterventionIdRouteImport.update({
     id: '/interventions/$interventionId',
@@ -476,6 +511,18 @@ const AppHHouseholdIdMaintenanceInterventionsNewRoute =
   AppHHouseholdIdMaintenanceInterventionsNewRouteImport.update({
     id: '/interventions/new',
     path: '/interventions/new',
+    getParentRoute: () => AppHHouseholdIdMaintenanceRouteRoute,
+  } as any)
+const AppHHouseholdIdMaintenanceIssuesIndexRoute =
+  AppHHouseholdIdMaintenanceIssuesIndexRouteImport.update({
+    id: '/issues/',
+    path: '/issues/',
+    getParentRoute: () => AppHHouseholdIdMaintenanceRouteRoute,
+  } as any)
+const AppHHouseholdIdMaintenanceIssuesNewRoute =
+  AppHHouseholdIdMaintenanceIssuesNewRouteImport.update({
+    id: '/issues/new',
+    path: '/issues/new',
     getParentRoute: () => AppHHouseholdIdMaintenanceRouteRoute,
   } as any)
 const AppHHouseholdIdMaintenancePropertiesIndexRoute =
@@ -526,10 +573,40 @@ const AppHHouseholdIdMaintenanceAssetsAssetIdEditRoute =
     path: '/assets/$assetId/edit',
     getParentRoute: () => AppHHouseholdIdMaintenanceRouteRoute,
   } as any)
+const AppHHouseholdIdMaintenanceContractsContractIdIndexRoute =
+  AppHHouseholdIdMaintenanceContractsContractIdIndexRouteImport.update({
+    id: '/contracts/$contractId/',
+    path: '/contracts/$contractId/',
+    getParentRoute: () => AppHHouseholdIdMaintenanceRouteRoute,
+  } as any)
+const AppHHouseholdIdMaintenanceContractsContractIdEditRoute =
+  AppHHouseholdIdMaintenanceContractsContractIdEditRouteImport.update({
+    id: '/contracts/$contractId/edit',
+    path: '/contracts/$contractId/edit',
+    getParentRoute: () => AppHHouseholdIdMaintenanceRouteRoute,
+  } as any)
+const AppHHouseholdIdMaintenanceGoContractBillBillIdRoute =
+  AppHHouseholdIdMaintenanceGoContractBillBillIdRouteImport.update({
+    id: '/go/contractBill/$billId',
+    path: '/go/contractBill/$billId',
+    getParentRoute: () => AppHHouseholdIdMaintenanceRouteRoute,
+  } as any)
 const AppHHouseholdIdMaintenanceGoWarrantyWarrantyIdRoute =
   AppHHouseholdIdMaintenanceGoWarrantyWarrantyIdRouteImport.update({
     id: '/go/warranty/$warrantyId',
     path: '/go/warranty/$warrantyId',
+    getParentRoute: () => AppHHouseholdIdMaintenanceRouteRoute,
+  } as any)
+const AppHHouseholdIdMaintenanceIssuesIssueIdIndexRoute =
+  AppHHouseholdIdMaintenanceIssuesIssueIdIndexRouteImport.update({
+    id: '/issues/$issueId/',
+    path: '/issues/$issueId/',
+    getParentRoute: () => AppHHouseholdIdMaintenanceRouteRoute,
+  } as any)
+const AppHHouseholdIdMaintenanceIssuesIssueIdEditRoute =
+  AppHHouseholdIdMaintenanceIssuesIssueIdEditRouteImport.update({
+    id: '/issues/$issueId/edit',
+    path: '/issues/$issueId/edit',
     getParentRoute: () => AppHHouseholdIdMaintenanceRouteRoute,
   } as any)
 const AppHHouseholdIdMaintenanceTasksTaskIdIndexRoute =
@@ -583,6 +660,7 @@ export interface FileRoutesByFullPath {
   '/h/$householdId/lists/$listId': typeof AppHHouseholdIdListsListIdRoute
   '/h/$householdId/lists/archived': typeof AppHHouseholdIdListsArchivedRoute
   '/h/$householdId/maintenance/history': typeof AppHHouseholdIdMaintenanceHistoryRoute
+  '/h/$householdId/maintenance/reports': typeof AppHHouseholdIdMaintenanceReportsRoute
   '/h/$householdId/maintenance/settings': typeof AppHHouseholdIdMaintenanceSettingsRoute
   '/h/$householdId/maintenance/templates': typeof AppHHouseholdIdMaintenanceTemplatesRoute
   '/h/$householdId/reminders/new': typeof AppHHouseholdIdRemindersNewRoute
@@ -606,8 +684,11 @@ export interface FileRoutesByFullPath {
   '/h/$householdId/maintenance/assets/new': typeof AppHHouseholdIdMaintenanceAssetsNewRoute
   '/h/$householdId/maintenance/chores/$choreId': typeof AppHHouseholdIdMaintenanceChoresChoreIdRoute
   '/h/$householdId/maintenance/chores/new': typeof AppHHouseholdIdMaintenanceChoresNewRoute
+  '/h/$householdId/maintenance/contacts/$contactId': typeof AppHHouseholdIdMaintenanceContactsContactIdRoute
+  '/h/$householdId/maintenance/contracts/new': typeof AppHHouseholdIdMaintenanceContractsNewRoute
   '/h/$householdId/maintenance/interventions/$interventionId': typeof AppHHouseholdIdMaintenanceInterventionsInterventionIdRoute
   '/h/$householdId/maintenance/interventions/new': typeof AppHHouseholdIdMaintenanceInterventionsNewRoute
+  '/h/$householdId/maintenance/issues/new': typeof AppHHouseholdIdMaintenanceIssuesNewRoute
   '/h/$householdId/maintenance/properties/$propertyId': typeof AppHHouseholdIdMaintenancePropertiesPropertyIdRoute
   '/h/$householdId/maintenance/tasks/new': typeof AppHHouseholdIdMaintenanceTasksNewRoute
   '/h/$householdId/reminders/$reminderId/edit': typeof AppHHouseholdIdRemindersReminderIdEditRoute
@@ -616,13 +697,20 @@ export interface FileRoutesByFullPath {
   '/h/$householdId/expenses/settlements/': typeof AppHHouseholdIdExpensesSettlementsIndexRoute
   '/h/$householdId/maintenance/assets/': typeof AppHHouseholdIdMaintenanceAssetsIndexRoute
   '/h/$householdId/maintenance/chores/': typeof AppHHouseholdIdMaintenanceChoresIndexRoute
+  '/h/$householdId/maintenance/contracts/': typeof AppHHouseholdIdMaintenanceContractsIndexRoute
+  '/h/$householdId/maintenance/issues/': typeof AppHHouseholdIdMaintenanceIssuesIndexRoute
   '/h/$householdId/maintenance/properties/': typeof AppHHouseholdIdMaintenancePropertiesIndexRoute
   '/h/$householdId/maintenance/tasks/': typeof AppHHouseholdIdMaintenanceTasksIndexRoute
   '/h/$householdId/expenses/recurring/$seriesId/recreate': typeof AppHHouseholdIdExpensesRecurringSeriesIdRecreateRoute
   '/h/$householdId/maintenance/assets/$assetId/edit': typeof AppHHouseholdIdMaintenanceAssetsAssetIdEditRoute
+  '/h/$householdId/maintenance/contracts/$contractId/edit': typeof AppHHouseholdIdMaintenanceContractsContractIdEditRoute
+  '/h/$householdId/maintenance/go/contractBill/$billId': typeof AppHHouseholdIdMaintenanceGoContractBillBillIdRoute
   '/h/$householdId/maintenance/go/warranty/$warrantyId': typeof AppHHouseholdIdMaintenanceGoWarrantyWarrantyIdRoute
+  '/h/$householdId/maintenance/issues/$issueId/edit': typeof AppHHouseholdIdMaintenanceIssuesIssueIdEditRoute
   '/h/$householdId/maintenance/tasks/$taskId/edit': typeof AppHHouseholdIdMaintenanceTasksTaskIdEditRoute
   '/h/$householdId/maintenance/assets/$assetId/': typeof AppHHouseholdIdMaintenanceAssetsAssetIdIndexRoute
+  '/h/$householdId/maintenance/contracts/$contractId/': typeof AppHHouseholdIdMaintenanceContractsContractIdIndexRoute
+  '/h/$householdId/maintenance/issues/$issueId/': typeof AppHHouseholdIdMaintenanceIssuesIssueIdIndexRoute
   '/h/$householdId/maintenance/tasks/$taskId/': typeof AppHHouseholdIdMaintenanceTasksTaskIdIndexRoute
 }
 export interface FileRoutesByTo {
@@ -655,6 +743,7 @@ export interface FileRoutesByTo {
   '/h/$householdId/lists/$listId': typeof AppHHouseholdIdListsListIdRoute
   '/h/$householdId/lists/archived': typeof AppHHouseholdIdListsArchivedRoute
   '/h/$householdId/maintenance/history': typeof AppHHouseholdIdMaintenanceHistoryRoute
+  '/h/$householdId/maintenance/reports': typeof AppHHouseholdIdMaintenanceReportsRoute
   '/h/$householdId/maintenance/settings': typeof AppHHouseholdIdMaintenanceSettingsRoute
   '/h/$householdId/maintenance/templates': typeof AppHHouseholdIdMaintenanceTemplatesRoute
   '/h/$householdId/reminders/new': typeof AppHHouseholdIdRemindersNewRoute
@@ -678,8 +767,11 @@ export interface FileRoutesByTo {
   '/h/$householdId/maintenance/assets/new': typeof AppHHouseholdIdMaintenanceAssetsNewRoute
   '/h/$householdId/maintenance/chores/$choreId': typeof AppHHouseholdIdMaintenanceChoresChoreIdRoute
   '/h/$householdId/maintenance/chores/new': typeof AppHHouseholdIdMaintenanceChoresNewRoute
+  '/h/$householdId/maintenance/contacts/$contactId': typeof AppHHouseholdIdMaintenanceContactsContactIdRoute
+  '/h/$householdId/maintenance/contracts/new': typeof AppHHouseholdIdMaintenanceContractsNewRoute
   '/h/$householdId/maintenance/interventions/$interventionId': typeof AppHHouseholdIdMaintenanceInterventionsInterventionIdRoute
   '/h/$householdId/maintenance/interventions/new': typeof AppHHouseholdIdMaintenanceInterventionsNewRoute
+  '/h/$householdId/maintenance/issues/new': typeof AppHHouseholdIdMaintenanceIssuesNewRoute
   '/h/$householdId/maintenance/properties/$propertyId': typeof AppHHouseholdIdMaintenancePropertiesPropertyIdRoute
   '/h/$householdId/maintenance/tasks/new': typeof AppHHouseholdIdMaintenanceTasksNewRoute
   '/h/$householdId/reminders/$reminderId/edit': typeof AppHHouseholdIdRemindersReminderIdEditRoute
@@ -688,13 +780,20 @@ export interface FileRoutesByTo {
   '/h/$householdId/expenses/settlements': typeof AppHHouseholdIdExpensesSettlementsIndexRoute
   '/h/$householdId/maintenance/assets': typeof AppHHouseholdIdMaintenanceAssetsIndexRoute
   '/h/$householdId/maintenance/chores': typeof AppHHouseholdIdMaintenanceChoresIndexRoute
+  '/h/$householdId/maintenance/contracts': typeof AppHHouseholdIdMaintenanceContractsIndexRoute
+  '/h/$householdId/maintenance/issues': typeof AppHHouseholdIdMaintenanceIssuesIndexRoute
   '/h/$householdId/maintenance/properties': typeof AppHHouseholdIdMaintenancePropertiesIndexRoute
   '/h/$householdId/maintenance/tasks': typeof AppHHouseholdIdMaintenanceTasksIndexRoute
   '/h/$householdId/expenses/recurring/$seriesId/recreate': typeof AppHHouseholdIdExpensesRecurringSeriesIdRecreateRoute
   '/h/$householdId/maintenance/assets/$assetId/edit': typeof AppHHouseholdIdMaintenanceAssetsAssetIdEditRoute
+  '/h/$householdId/maintenance/contracts/$contractId/edit': typeof AppHHouseholdIdMaintenanceContractsContractIdEditRoute
+  '/h/$householdId/maintenance/go/contractBill/$billId': typeof AppHHouseholdIdMaintenanceGoContractBillBillIdRoute
   '/h/$householdId/maintenance/go/warranty/$warrantyId': typeof AppHHouseholdIdMaintenanceGoWarrantyWarrantyIdRoute
+  '/h/$householdId/maintenance/issues/$issueId/edit': typeof AppHHouseholdIdMaintenanceIssuesIssueIdEditRoute
   '/h/$householdId/maintenance/tasks/$taskId/edit': typeof AppHHouseholdIdMaintenanceTasksTaskIdEditRoute
   '/h/$householdId/maintenance/assets/$assetId': typeof AppHHouseholdIdMaintenanceAssetsAssetIdIndexRoute
+  '/h/$householdId/maintenance/contracts/$contractId': typeof AppHHouseholdIdMaintenanceContractsContractIdIndexRoute
+  '/h/$householdId/maintenance/issues/$issueId': typeof AppHHouseholdIdMaintenanceIssuesIssueIdIndexRoute
   '/h/$householdId/maintenance/tasks/$taskId': typeof AppHHouseholdIdMaintenanceTasksTaskIdIndexRoute
 }
 export interface FileRoutesById {
@@ -737,6 +836,7 @@ export interface FileRoutesById {
   '/_app/h/$householdId/lists/$listId': typeof AppHHouseholdIdListsListIdRoute
   '/_app/h/$householdId/lists/archived': typeof AppHHouseholdIdListsArchivedRoute
   '/_app/h/$householdId/maintenance/history': typeof AppHHouseholdIdMaintenanceHistoryRoute
+  '/_app/h/$householdId/maintenance/reports': typeof AppHHouseholdIdMaintenanceReportsRoute
   '/_app/h/$householdId/maintenance/settings': typeof AppHHouseholdIdMaintenanceSettingsRoute
   '/_app/h/$householdId/maintenance/templates': typeof AppHHouseholdIdMaintenanceTemplatesRoute
   '/_app/h/$householdId/reminders/new': typeof AppHHouseholdIdRemindersNewRoute
@@ -760,8 +860,11 @@ export interface FileRoutesById {
   '/_app/h/$householdId/maintenance/assets/new': typeof AppHHouseholdIdMaintenanceAssetsNewRoute
   '/_app/h/$householdId/maintenance/chores/$choreId': typeof AppHHouseholdIdMaintenanceChoresChoreIdRoute
   '/_app/h/$householdId/maintenance/chores/new': typeof AppHHouseholdIdMaintenanceChoresNewRoute
+  '/_app/h/$householdId/maintenance/contacts/$contactId': typeof AppHHouseholdIdMaintenanceContactsContactIdRoute
+  '/_app/h/$householdId/maintenance/contracts/new': typeof AppHHouseholdIdMaintenanceContractsNewRoute
   '/_app/h/$householdId/maintenance/interventions/$interventionId': typeof AppHHouseholdIdMaintenanceInterventionsInterventionIdRoute
   '/_app/h/$householdId/maintenance/interventions/new': typeof AppHHouseholdIdMaintenanceInterventionsNewRoute
+  '/_app/h/$householdId/maintenance/issues/new': typeof AppHHouseholdIdMaintenanceIssuesNewRoute
   '/_app/h/$householdId/maintenance/properties/$propertyId': typeof AppHHouseholdIdMaintenancePropertiesPropertyIdRoute
   '/_app/h/$householdId/maintenance/tasks/new': typeof AppHHouseholdIdMaintenanceTasksNewRoute
   '/_app/h/$householdId/reminders/$reminderId/edit': typeof AppHHouseholdIdRemindersReminderIdEditRoute
@@ -770,13 +873,20 @@ export interface FileRoutesById {
   '/_app/h/$householdId/expenses/settlements/': typeof AppHHouseholdIdExpensesSettlementsIndexRoute
   '/_app/h/$householdId/maintenance/assets/': typeof AppHHouseholdIdMaintenanceAssetsIndexRoute
   '/_app/h/$householdId/maintenance/chores/': typeof AppHHouseholdIdMaintenanceChoresIndexRoute
+  '/_app/h/$householdId/maintenance/contracts/': typeof AppHHouseholdIdMaintenanceContractsIndexRoute
+  '/_app/h/$householdId/maintenance/issues/': typeof AppHHouseholdIdMaintenanceIssuesIndexRoute
   '/_app/h/$householdId/maintenance/properties/': typeof AppHHouseholdIdMaintenancePropertiesIndexRoute
   '/_app/h/$householdId/maintenance/tasks/': typeof AppHHouseholdIdMaintenanceTasksIndexRoute
   '/_app/h/$householdId/expenses/recurring/$seriesId/recreate': typeof AppHHouseholdIdExpensesRecurringSeriesIdRecreateRoute
   '/_app/h/$householdId/maintenance/assets/$assetId/edit': typeof AppHHouseholdIdMaintenanceAssetsAssetIdEditRoute
+  '/_app/h/$householdId/maintenance/contracts/$contractId/edit': typeof AppHHouseholdIdMaintenanceContractsContractIdEditRoute
+  '/_app/h/$householdId/maintenance/go/contractBill/$billId': typeof AppHHouseholdIdMaintenanceGoContractBillBillIdRoute
   '/_app/h/$householdId/maintenance/go/warranty/$warrantyId': typeof AppHHouseholdIdMaintenanceGoWarrantyWarrantyIdRoute
+  '/_app/h/$householdId/maintenance/issues/$issueId/edit': typeof AppHHouseholdIdMaintenanceIssuesIssueIdEditRoute
   '/_app/h/$householdId/maintenance/tasks/$taskId/edit': typeof AppHHouseholdIdMaintenanceTasksTaskIdEditRoute
   '/_app/h/$householdId/maintenance/assets/$assetId/': typeof AppHHouseholdIdMaintenanceAssetsAssetIdIndexRoute
+  '/_app/h/$householdId/maintenance/contracts/$contractId/': typeof AppHHouseholdIdMaintenanceContractsContractIdIndexRoute
+  '/_app/h/$householdId/maintenance/issues/$issueId/': typeof AppHHouseholdIdMaintenanceIssuesIssueIdIndexRoute
   '/_app/h/$householdId/maintenance/tasks/$taskId/': typeof AppHHouseholdIdMaintenanceTasksTaskIdIndexRoute
 }
 export interface FileRouteTypes {
@@ -819,6 +929,7 @@ export interface FileRouteTypes {
     | '/h/$householdId/lists/$listId'
     | '/h/$householdId/lists/archived'
     | '/h/$householdId/maintenance/history'
+    | '/h/$householdId/maintenance/reports'
     | '/h/$householdId/maintenance/settings'
     | '/h/$householdId/maintenance/templates'
     | '/h/$householdId/reminders/new'
@@ -842,8 +953,11 @@ export interface FileRouteTypes {
     | '/h/$householdId/maintenance/assets/new'
     | '/h/$householdId/maintenance/chores/$choreId'
     | '/h/$householdId/maintenance/chores/new'
+    | '/h/$householdId/maintenance/contacts/$contactId'
+    | '/h/$householdId/maintenance/contracts/new'
     | '/h/$householdId/maintenance/interventions/$interventionId'
     | '/h/$householdId/maintenance/interventions/new'
+    | '/h/$householdId/maintenance/issues/new'
     | '/h/$householdId/maintenance/properties/$propertyId'
     | '/h/$householdId/maintenance/tasks/new'
     | '/h/$householdId/reminders/$reminderId/edit'
@@ -852,13 +966,20 @@ export interface FileRouteTypes {
     | '/h/$householdId/expenses/settlements/'
     | '/h/$householdId/maintenance/assets/'
     | '/h/$householdId/maintenance/chores/'
+    | '/h/$householdId/maintenance/contracts/'
+    | '/h/$householdId/maintenance/issues/'
     | '/h/$householdId/maintenance/properties/'
     | '/h/$householdId/maintenance/tasks/'
     | '/h/$householdId/expenses/recurring/$seriesId/recreate'
     | '/h/$householdId/maintenance/assets/$assetId/edit'
+    | '/h/$householdId/maintenance/contracts/$contractId/edit'
+    | '/h/$householdId/maintenance/go/contractBill/$billId'
     | '/h/$householdId/maintenance/go/warranty/$warrantyId'
+    | '/h/$householdId/maintenance/issues/$issueId/edit'
     | '/h/$householdId/maintenance/tasks/$taskId/edit'
     | '/h/$householdId/maintenance/assets/$assetId/'
+    | '/h/$householdId/maintenance/contracts/$contractId/'
+    | '/h/$householdId/maintenance/issues/$issueId/'
     | '/h/$householdId/maintenance/tasks/$taskId/'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -891,6 +1012,7 @@ export interface FileRouteTypes {
     | '/h/$householdId/lists/$listId'
     | '/h/$householdId/lists/archived'
     | '/h/$householdId/maintenance/history'
+    | '/h/$householdId/maintenance/reports'
     | '/h/$householdId/maintenance/settings'
     | '/h/$householdId/maintenance/templates'
     | '/h/$householdId/reminders/new'
@@ -914,8 +1036,11 @@ export interface FileRouteTypes {
     | '/h/$householdId/maintenance/assets/new'
     | '/h/$householdId/maintenance/chores/$choreId'
     | '/h/$householdId/maintenance/chores/new'
+    | '/h/$householdId/maintenance/contacts/$contactId'
+    | '/h/$householdId/maintenance/contracts/new'
     | '/h/$householdId/maintenance/interventions/$interventionId'
     | '/h/$householdId/maintenance/interventions/new'
+    | '/h/$householdId/maintenance/issues/new'
     | '/h/$householdId/maintenance/properties/$propertyId'
     | '/h/$householdId/maintenance/tasks/new'
     | '/h/$householdId/reminders/$reminderId/edit'
@@ -924,13 +1049,20 @@ export interface FileRouteTypes {
     | '/h/$householdId/expenses/settlements'
     | '/h/$householdId/maintenance/assets'
     | '/h/$householdId/maintenance/chores'
+    | '/h/$householdId/maintenance/contracts'
+    | '/h/$householdId/maintenance/issues'
     | '/h/$householdId/maintenance/properties'
     | '/h/$householdId/maintenance/tasks'
     | '/h/$householdId/expenses/recurring/$seriesId/recreate'
     | '/h/$householdId/maintenance/assets/$assetId/edit'
+    | '/h/$householdId/maintenance/contracts/$contractId/edit'
+    | '/h/$householdId/maintenance/go/contractBill/$billId'
     | '/h/$householdId/maintenance/go/warranty/$warrantyId'
+    | '/h/$householdId/maintenance/issues/$issueId/edit'
     | '/h/$householdId/maintenance/tasks/$taskId/edit'
     | '/h/$householdId/maintenance/assets/$assetId'
+    | '/h/$householdId/maintenance/contracts/$contractId'
+    | '/h/$householdId/maintenance/issues/$issueId'
     | '/h/$householdId/maintenance/tasks/$taskId'
   id:
     | '__root__'
@@ -972,6 +1104,7 @@ export interface FileRouteTypes {
     | '/_app/h/$householdId/lists/$listId'
     | '/_app/h/$householdId/lists/archived'
     | '/_app/h/$householdId/maintenance/history'
+    | '/_app/h/$householdId/maintenance/reports'
     | '/_app/h/$householdId/maintenance/settings'
     | '/_app/h/$householdId/maintenance/templates'
     | '/_app/h/$householdId/reminders/new'
@@ -995,8 +1128,11 @@ export interface FileRouteTypes {
     | '/_app/h/$householdId/maintenance/assets/new'
     | '/_app/h/$householdId/maintenance/chores/$choreId'
     | '/_app/h/$householdId/maintenance/chores/new'
+    | '/_app/h/$householdId/maintenance/contacts/$contactId'
+    | '/_app/h/$householdId/maintenance/contracts/new'
     | '/_app/h/$householdId/maintenance/interventions/$interventionId'
     | '/_app/h/$householdId/maintenance/interventions/new'
+    | '/_app/h/$householdId/maintenance/issues/new'
     | '/_app/h/$householdId/maintenance/properties/$propertyId'
     | '/_app/h/$householdId/maintenance/tasks/new'
     | '/_app/h/$householdId/reminders/$reminderId/edit'
@@ -1005,13 +1141,20 @@ export interface FileRouteTypes {
     | '/_app/h/$householdId/expenses/settlements/'
     | '/_app/h/$householdId/maintenance/assets/'
     | '/_app/h/$householdId/maintenance/chores/'
+    | '/_app/h/$householdId/maintenance/contracts/'
+    | '/_app/h/$householdId/maintenance/issues/'
     | '/_app/h/$householdId/maintenance/properties/'
     | '/_app/h/$householdId/maintenance/tasks/'
     | '/_app/h/$householdId/expenses/recurring/$seriesId/recreate'
     | '/_app/h/$householdId/maintenance/assets/$assetId/edit'
+    | '/_app/h/$householdId/maintenance/contracts/$contractId/edit'
+    | '/_app/h/$householdId/maintenance/go/contractBill/$billId'
     | '/_app/h/$householdId/maintenance/go/warranty/$warrantyId'
+    | '/_app/h/$householdId/maintenance/issues/$issueId/edit'
     | '/_app/h/$householdId/maintenance/tasks/$taskId/edit'
     | '/_app/h/$householdId/maintenance/assets/$assetId/'
+    | '/_app/h/$householdId/maintenance/contracts/$contractId/'
+    | '/_app/h/$householdId/maintenance/issues/$issueId/'
     | '/_app/h/$householdId/maintenance/tasks/$taskId/'
   fileRoutesById: FileRoutesById
 }
@@ -1328,6 +1471,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppHHouseholdIdMaintenanceHistoryRouteImport
       parentRoute: typeof AppHHouseholdIdMaintenanceRouteRoute
     }
+    '/_app/h/$householdId/maintenance/reports': {
+      id: '/_app/h/$householdId/maintenance/reports'
+      path: '/reports'
+      fullPath: '/h/$householdId/maintenance/reports'
+      preLoaderRoute: typeof AppHHouseholdIdMaintenanceReportsRouteImport
+      parentRoute: typeof AppHHouseholdIdMaintenanceRouteRoute
+    }
     '/_app/h/$householdId/maintenance/settings': {
       id: '/_app/h/$householdId/maintenance/settings'
       path: '/settings'
@@ -1489,6 +1639,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppHHouseholdIdMaintenanceChoresNewRouteImport
       parentRoute: typeof AppHHouseholdIdMaintenanceRouteRoute
     }
+    '/_app/h/$householdId/maintenance/contacts/$contactId': {
+      id: '/_app/h/$householdId/maintenance/contacts/$contactId'
+      path: '/contacts/$contactId'
+      fullPath: '/h/$householdId/maintenance/contacts/$contactId'
+      preLoaderRoute: typeof AppHHouseholdIdMaintenanceContactsContactIdRouteImport
+      parentRoute: typeof AppHHouseholdIdMaintenanceRouteRoute
+    }
+    '/_app/h/$householdId/maintenance/contracts/': {
+      id: '/_app/h/$householdId/maintenance/contracts/'
+      path: '/contracts'
+      fullPath: '/h/$householdId/maintenance/contracts/'
+      preLoaderRoute: typeof AppHHouseholdIdMaintenanceContractsIndexRouteImport
+      parentRoute: typeof AppHHouseholdIdMaintenanceRouteRoute
+    }
+    '/_app/h/$householdId/maintenance/contracts/new': {
+      id: '/_app/h/$householdId/maintenance/contracts/new'
+      path: '/contracts/new'
+      fullPath: '/h/$householdId/maintenance/contracts/new'
+      preLoaderRoute: typeof AppHHouseholdIdMaintenanceContractsNewRouteImport
+      parentRoute: typeof AppHHouseholdIdMaintenanceRouteRoute
+    }
     '/_app/h/$householdId/maintenance/interventions/$interventionId': {
       id: '/_app/h/$householdId/maintenance/interventions/$interventionId'
       path: '/interventions/$interventionId'
@@ -1501,6 +1672,20 @@ declare module '@tanstack/react-router' {
       path: '/interventions/new'
       fullPath: '/h/$householdId/maintenance/interventions/new'
       preLoaderRoute: typeof AppHHouseholdIdMaintenanceInterventionsNewRouteImport
+      parentRoute: typeof AppHHouseholdIdMaintenanceRouteRoute
+    }
+    '/_app/h/$householdId/maintenance/issues/': {
+      id: '/_app/h/$householdId/maintenance/issues/'
+      path: '/issues'
+      fullPath: '/h/$householdId/maintenance/issues/'
+      preLoaderRoute: typeof AppHHouseholdIdMaintenanceIssuesIndexRouteImport
+      parentRoute: typeof AppHHouseholdIdMaintenanceRouteRoute
+    }
+    '/_app/h/$householdId/maintenance/issues/new': {
+      id: '/_app/h/$householdId/maintenance/issues/new'
+      path: '/issues/new'
+      fullPath: '/h/$householdId/maintenance/issues/new'
+      preLoaderRoute: typeof AppHHouseholdIdMaintenanceIssuesNewRouteImport
       parentRoute: typeof AppHHouseholdIdMaintenanceRouteRoute
     }
     '/_app/h/$householdId/maintenance/properties/': {
@@ -1559,11 +1744,46 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppHHouseholdIdMaintenanceAssetsAssetIdEditRouteImport
       parentRoute: typeof AppHHouseholdIdMaintenanceRouteRoute
     }
+    '/_app/h/$householdId/maintenance/contracts/$contractId/': {
+      id: '/_app/h/$householdId/maintenance/contracts/$contractId/'
+      path: '/contracts/$contractId'
+      fullPath: '/h/$householdId/maintenance/contracts/$contractId/'
+      preLoaderRoute: typeof AppHHouseholdIdMaintenanceContractsContractIdIndexRouteImport
+      parentRoute: typeof AppHHouseholdIdMaintenanceRouteRoute
+    }
+    '/_app/h/$householdId/maintenance/contracts/$contractId/edit': {
+      id: '/_app/h/$householdId/maintenance/contracts/$contractId/edit'
+      path: '/contracts/$contractId/edit'
+      fullPath: '/h/$householdId/maintenance/contracts/$contractId/edit'
+      preLoaderRoute: typeof AppHHouseholdIdMaintenanceContractsContractIdEditRouteImport
+      parentRoute: typeof AppHHouseholdIdMaintenanceRouteRoute
+    }
+    '/_app/h/$householdId/maintenance/go/contractBill/$billId': {
+      id: '/_app/h/$householdId/maintenance/go/contractBill/$billId'
+      path: '/go/contractBill/$billId'
+      fullPath: '/h/$householdId/maintenance/go/contractBill/$billId'
+      preLoaderRoute: typeof AppHHouseholdIdMaintenanceGoContractBillBillIdRouteImport
+      parentRoute: typeof AppHHouseholdIdMaintenanceRouteRoute
+    }
     '/_app/h/$householdId/maintenance/go/warranty/$warrantyId': {
       id: '/_app/h/$householdId/maintenance/go/warranty/$warrantyId'
       path: '/go/warranty/$warrantyId'
       fullPath: '/h/$householdId/maintenance/go/warranty/$warrantyId'
       preLoaderRoute: typeof AppHHouseholdIdMaintenanceGoWarrantyWarrantyIdRouteImport
+      parentRoute: typeof AppHHouseholdIdMaintenanceRouteRoute
+    }
+    '/_app/h/$householdId/maintenance/issues/$issueId/': {
+      id: '/_app/h/$householdId/maintenance/issues/$issueId/'
+      path: '/issues/$issueId'
+      fullPath: '/h/$householdId/maintenance/issues/$issueId/'
+      preLoaderRoute: typeof AppHHouseholdIdMaintenanceIssuesIssueIdIndexRouteImport
+      parentRoute: typeof AppHHouseholdIdMaintenanceRouteRoute
+    }
+    '/_app/h/$householdId/maintenance/issues/$issueId/edit': {
+      id: '/_app/h/$householdId/maintenance/issues/$issueId/edit'
+      path: '/issues/$issueId/edit'
+      fullPath: '/h/$householdId/maintenance/issues/$issueId/edit'
+      preLoaderRoute: typeof AppHHouseholdIdMaintenanceIssuesIssueIdEditRouteImport
       parentRoute: typeof AppHHouseholdIdMaintenanceRouteRoute
     }
     '/_app/h/$householdId/maintenance/tasks/$taskId/': {
@@ -1676,24 +1896,35 @@ const AppHHouseholdIdListsRouteRouteWithChildren =
 
 interface AppHHouseholdIdMaintenanceRouteRouteChildren {
   AppHHouseholdIdMaintenanceHistoryRoute: typeof AppHHouseholdIdMaintenanceHistoryRoute
+  AppHHouseholdIdMaintenanceReportsRoute: typeof AppHHouseholdIdMaintenanceReportsRoute
   AppHHouseholdIdMaintenanceSettingsRoute: typeof AppHHouseholdIdMaintenanceSettingsRoute
   AppHHouseholdIdMaintenanceTemplatesRoute: typeof AppHHouseholdIdMaintenanceTemplatesRoute
   AppHHouseholdIdMaintenanceIndexRoute: typeof AppHHouseholdIdMaintenanceIndexRoute
   AppHHouseholdIdMaintenanceAssetsNewRoute: typeof AppHHouseholdIdMaintenanceAssetsNewRoute
   AppHHouseholdIdMaintenanceChoresChoreIdRoute: typeof AppHHouseholdIdMaintenanceChoresChoreIdRoute
   AppHHouseholdIdMaintenanceChoresNewRoute: typeof AppHHouseholdIdMaintenanceChoresNewRoute
+  AppHHouseholdIdMaintenanceContactsContactIdRoute: typeof AppHHouseholdIdMaintenanceContactsContactIdRoute
+  AppHHouseholdIdMaintenanceContractsNewRoute: typeof AppHHouseholdIdMaintenanceContractsNewRoute
   AppHHouseholdIdMaintenanceInterventionsInterventionIdRoute: typeof AppHHouseholdIdMaintenanceInterventionsInterventionIdRoute
   AppHHouseholdIdMaintenanceInterventionsNewRoute: typeof AppHHouseholdIdMaintenanceInterventionsNewRoute
+  AppHHouseholdIdMaintenanceIssuesNewRoute: typeof AppHHouseholdIdMaintenanceIssuesNewRoute
   AppHHouseholdIdMaintenancePropertiesPropertyIdRoute: typeof AppHHouseholdIdMaintenancePropertiesPropertyIdRoute
   AppHHouseholdIdMaintenanceTasksNewRoute: typeof AppHHouseholdIdMaintenanceTasksNewRoute
   AppHHouseholdIdMaintenanceAssetsIndexRoute: typeof AppHHouseholdIdMaintenanceAssetsIndexRoute
   AppHHouseholdIdMaintenanceChoresIndexRoute: typeof AppHHouseholdIdMaintenanceChoresIndexRoute
+  AppHHouseholdIdMaintenanceContractsIndexRoute: typeof AppHHouseholdIdMaintenanceContractsIndexRoute
+  AppHHouseholdIdMaintenanceIssuesIndexRoute: typeof AppHHouseholdIdMaintenanceIssuesIndexRoute
   AppHHouseholdIdMaintenancePropertiesIndexRoute: typeof AppHHouseholdIdMaintenancePropertiesIndexRoute
   AppHHouseholdIdMaintenanceTasksIndexRoute: typeof AppHHouseholdIdMaintenanceTasksIndexRoute
   AppHHouseholdIdMaintenanceAssetsAssetIdEditRoute: typeof AppHHouseholdIdMaintenanceAssetsAssetIdEditRoute
+  AppHHouseholdIdMaintenanceContractsContractIdEditRoute: typeof AppHHouseholdIdMaintenanceContractsContractIdEditRoute
+  AppHHouseholdIdMaintenanceGoContractBillBillIdRoute: typeof AppHHouseholdIdMaintenanceGoContractBillBillIdRoute
   AppHHouseholdIdMaintenanceGoWarrantyWarrantyIdRoute: typeof AppHHouseholdIdMaintenanceGoWarrantyWarrantyIdRoute
+  AppHHouseholdIdMaintenanceIssuesIssueIdEditRoute: typeof AppHHouseholdIdMaintenanceIssuesIssueIdEditRoute
   AppHHouseholdIdMaintenanceTasksTaskIdEditRoute: typeof AppHHouseholdIdMaintenanceTasksTaskIdEditRoute
   AppHHouseholdIdMaintenanceAssetsAssetIdIndexRoute: typeof AppHHouseholdIdMaintenanceAssetsAssetIdIndexRoute
+  AppHHouseholdIdMaintenanceContractsContractIdIndexRoute: typeof AppHHouseholdIdMaintenanceContractsContractIdIndexRoute
+  AppHHouseholdIdMaintenanceIssuesIssueIdIndexRoute: typeof AppHHouseholdIdMaintenanceIssuesIssueIdIndexRoute
   AppHHouseholdIdMaintenanceTasksTaskIdIndexRoute: typeof AppHHouseholdIdMaintenanceTasksTaskIdIndexRoute
 }
 
@@ -1701,6 +1932,8 @@ const AppHHouseholdIdMaintenanceRouteRouteChildren: AppHHouseholdIdMaintenanceRo
   {
     AppHHouseholdIdMaintenanceHistoryRoute:
       AppHHouseholdIdMaintenanceHistoryRoute,
+    AppHHouseholdIdMaintenanceReportsRoute:
+      AppHHouseholdIdMaintenanceReportsRoute,
     AppHHouseholdIdMaintenanceSettingsRoute:
       AppHHouseholdIdMaintenanceSettingsRoute,
     AppHHouseholdIdMaintenanceTemplatesRoute:
@@ -1712,10 +1945,16 @@ const AppHHouseholdIdMaintenanceRouteRouteChildren: AppHHouseholdIdMaintenanceRo
       AppHHouseholdIdMaintenanceChoresChoreIdRoute,
     AppHHouseholdIdMaintenanceChoresNewRoute:
       AppHHouseholdIdMaintenanceChoresNewRoute,
+    AppHHouseholdIdMaintenanceContactsContactIdRoute:
+      AppHHouseholdIdMaintenanceContactsContactIdRoute,
+    AppHHouseholdIdMaintenanceContractsNewRoute:
+      AppHHouseholdIdMaintenanceContractsNewRoute,
     AppHHouseholdIdMaintenanceInterventionsInterventionIdRoute:
       AppHHouseholdIdMaintenanceInterventionsInterventionIdRoute,
     AppHHouseholdIdMaintenanceInterventionsNewRoute:
       AppHHouseholdIdMaintenanceInterventionsNewRoute,
+    AppHHouseholdIdMaintenanceIssuesNewRoute:
+      AppHHouseholdIdMaintenanceIssuesNewRoute,
     AppHHouseholdIdMaintenancePropertiesPropertyIdRoute:
       AppHHouseholdIdMaintenancePropertiesPropertyIdRoute,
     AppHHouseholdIdMaintenanceTasksNewRoute:
@@ -1724,18 +1963,32 @@ const AppHHouseholdIdMaintenanceRouteRouteChildren: AppHHouseholdIdMaintenanceRo
       AppHHouseholdIdMaintenanceAssetsIndexRoute,
     AppHHouseholdIdMaintenanceChoresIndexRoute:
       AppHHouseholdIdMaintenanceChoresIndexRoute,
+    AppHHouseholdIdMaintenanceContractsIndexRoute:
+      AppHHouseholdIdMaintenanceContractsIndexRoute,
+    AppHHouseholdIdMaintenanceIssuesIndexRoute:
+      AppHHouseholdIdMaintenanceIssuesIndexRoute,
     AppHHouseholdIdMaintenancePropertiesIndexRoute:
       AppHHouseholdIdMaintenancePropertiesIndexRoute,
     AppHHouseholdIdMaintenanceTasksIndexRoute:
       AppHHouseholdIdMaintenanceTasksIndexRoute,
     AppHHouseholdIdMaintenanceAssetsAssetIdEditRoute:
       AppHHouseholdIdMaintenanceAssetsAssetIdEditRoute,
+    AppHHouseholdIdMaintenanceContractsContractIdEditRoute:
+      AppHHouseholdIdMaintenanceContractsContractIdEditRoute,
+    AppHHouseholdIdMaintenanceGoContractBillBillIdRoute:
+      AppHHouseholdIdMaintenanceGoContractBillBillIdRoute,
     AppHHouseholdIdMaintenanceGoWarrantyWarrantyIdRoute:
       AppHHouseholdIdMaintenanceGoWarrantyWarrantyIdRoute,
+    AppHHouseholdIdMaintenanceIssuesIssueIdEditRoute:
+      AppHHouseholdIdMaintenanceIssuesIssueIdEditRoute,
     AppHHouseholdIdMaintenanceTasksTaskIdEditRoute:
       AppHHouseholdIdMaintenanceTasksTaskIdEditRoute,
     AppHHouseholdIdMaintenanceAssetsAssetIdIndexRoute:
       AppHHouseholdIdMaintenanceAssetsAssetIdIndexRoute,
+    AppHHouseholdIdMaintenanceContractsContractIdIndexRoute:
+      AppHHouseholdIdMaintenanceContractsContractIdIndexRoute,
+    AppHHouseholdIdMaintenanceIssuesIssueIdIndexRoute:
+      AppHHouseholdIdMaintenanceIssuesIssueIdIndexRoute,
     AppHHouseholdIdMaintenanceTasksTaskIdIndexRoute:
       AppHHouseholdIdMaintenanceTasksTaskIdIndexRoute,
   }

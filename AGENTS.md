@@ -309,7 +309,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   `defineMcpTool`); el núcleo añade `householdId` e `idempotencyKey`, valida (claves desconocidas,
   error), comprueba hogar, módulo (`MODULE_DISABLED`) y permiso, aplica la idempotencia con la ruta
   `mcp.<herramienta>` y añade `…Formatted` a cada `…Cents`. Las altas exigen `idempotencyKey`.
-  Existen 8 del núcleo (3 de ellas de recordatorios: `core/mcp/reminder-tools.ts`; `core_find_contact`, de `@/core/contacts`; y `core_list_calendar`, `core/mcp/calendar-tools.ts`), 15 de Gastos, 9 de Listas y 9 de Mantenimiento; las de los demás módulos nacen con ellos.
+  Existen 8 del núcleo (3 de ellas de recordatorios: `core/mcp/reminder-tools.ts`; `core_find_contact`, de `@/core/contacts`; y `core_list_calendar`, `core/mcp/calendar-tools.ts`), 15 de Gastos, 9 de Listas y 12 de Mantenimiento; las de los demás módulos nacen con ellos.
   `bootstrap().mcpToolNames` las enumera y cada `mcp*.int.test.ts` falla si queda alguna sin
   ejecutar. Faltan: la de búsqueda (sin servicio), recursos y
   plantillas (RF-NUC-146) y OAuth (RF-NUC-150). Importes en céntimos, no en euros; sus
@@ -645,25 +645,30 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   llevan nombres, teléfonos ni títulos. De momento lo usa solo Mantenimiento. Faltan: la aplicación (pantallas,
   componentes y PDF, RF-NUC-173), la búsqueda global y que los usen Vehículos y Mascotas. Sus decisiones
   conservadoras están confirmadas en la propuesta.
-- **Mantenimiento** (`maintenance`, API revisión 36, migración `maintenance/0003`;
-  `docs/cambios/2026-12-20-modulo-mantenimiento.md`): en el servidor, la web y MCP existen
-  viviendas y estancias, inventario, garantías, plantillas, tareas, intervenciones con coste y
-  «Tareas del hogar». La fecha de una tarea la gobierna el módulo (`nextDueDate`, la prevista;
-  `seriesDate`, la teórica, que posponer no mueve; `occurrenceSeq`) y cada ocurrencia es un
-  recordatorio del núcleo SIN repetición; el turno es solo del núcleo. Completar es una
-  transacción en este orden: UPDATE condicional de la tarea → intervención y coste →
-  `reminders.complete` → `upsert` del siguiente; marcarlo desde el núcleo llega por
+- **Mantenimiento** (`maintenance`, API revisiones 36 y 37, migraciones `maintenance/0003` y
+  `0004`; `docs/cambios/2026-12-20-modulo-mantenimiento.md` y
+  `2026-12-21-mantenimiento-incidencias-y-contratos.md`): en el servidor, la web y MCP existen
+  viviendas y estancias, inventario, garantías, plantillas, tareas, intervenciones con coste,
+  «Tareas del hogar», incidencias (con su cita y sus avisos), contratos y recibos, informe de
+  costes e historial de un contacto. La fecha de una tarea la gobierna el módulo (`nextDueDate`,
+  la prevista; `seriesDate`, la teórica, que posponer no mueve; `occurrenceSeq`) y cada
+  ocurrencia es un recordatorio del núcleo SIN repetición; el turno es solo del núcleo.
+  Completar es una transacción en este orden: UPDATE condicional de la tarea → intervención y
+  coste → `reminders.complete` → `upsert` del siguiente; marcarlo desde el núcleo llega por
   `core.reminder.completed` (se ignora `origin: "MODULE"`). `maintenance.reminders.reconcile`
-  (03:35) repara lo que falte. «Tareas del hogar» (`chore`, RF-MAN-61 a 65) NO tiene tabla: es una
-  serie de recordatorios que se repite, y se marca con `core.reminders.*`. Los importes van a `null`
-  sin `maintenance.intervention.readCosts`. Faltan: incidencias, contratos, recibos, informe de
-  costes e historial de un contacto (segunda parte), «Deshacer» al completar (el núcleo no reabre
-  recordatorios), la búsqueda y TODA la aplicación (los *hooks* existen; `tasks.complete` es
-  `offline`). La respuesta de completar se guarda, así que no lleva el coste entero, y un trabajo
-  hecho va a la agenda con `done: true` (fuera de «Próximamente»). Orden de bloqueo: tareas
-  (`lockTasks`) → series del núcleo; varias propuestas aceptadas a la vez, `lockListTargets` antes.
-  «Tareas del hogar» las crean, editan y quitan solo `OWNER` y `ADMIN` (`maintenance.chore.manage`);
-  marcarlas, cualquiera que las vea. Sus decisiones están confirmadas (2026-12-21) en la propuesta.
+  (03:35) repara lo que falte. «Tareas del hogar» (`chore`, RF-MAN-61 a 65) NO tiene tabla: es
+  una serie de recordatorios que se repite, y se marca con `core.reminders.*`. Los importes van
+  a `null` sin `maintenance.intervention.readCosts`. Una incidencia se cierra con
+  `issues.resolve`, que registra el trabajo y su coste en la misma transacción; un recibo es el
+  origen de su coste y NO crea gasto si no se pide. Lo que declare `readPermission` en su
+  `EntityDef` (contratos, incidencias) solo sale en recordatorios, agenda, avisos y actividad de quien
+  tiene ese permiso (`unreadableEntities` de `@/core/document-access`). Faltan: «Deshacer» al
+  completar (el núcleo no reabre recordatorios), la búsqueda y TODA la aplicación (los *hooks*
+  existen; `tasks.complete` es `offline`). La respuesta de completar se guarda, así que no lleva
+  el coste entero, y un trabajo hecho va a la agenda con `done: true` (fuera de «Próximamente»).
+  Orden de bloqueo: tareas (`lockTasks`) → series del núcleo; varias propuestas aceptadas a la
+  vez, `lockListTargets` antes. Sus decisiones conservadoras están por confirmar en las dos
+  propuestas.
 - **Servicios del núcleo decididos el 2026-12-20 y SIN implementar** (solo especificación, fase
   6a): ninguno; las propuestas a listas ya existen (apartado «Propuestas a listas»). Un
   módulo no crea sus propios contactos, documentos ni turnos:
@@ -771,7 +776,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   decisiones de sus propuestas están confirmadas, salvo dos que siguen abiertas
   (`docs/spec/99-preguntas-abiertas.md`): cámara del sistema o propia, y qué enseña el widget
   de Listas.
-- Trazabilidad: `pnpm spec:check` da 225 de 451, con la primera parte de Mantenimiento, las propuestas a listas (RF-NUC-170 y 171, RF-LIS-36) y la agenda (RF-NUC-105 descartado) (102 del núcleo, cuyos 59 requisitos MVP
+- Trazabilidad: `pnpm spec:check` da 237 de 451, con Mantenimiento, las propuestas a listas (RF-NUC-170 y 171, RF-LIS-36) y la agenda (RF-NUC-105 descartado) (102 del núcleo, cuyos 59 requisitos MVP
   tienen ya alguna prueba; los 53 MVP de Gastos y los 18 MVP de Listas, migración desde
   killbill incluida, 2 v1 de Listas en la aplicación, RF-LIS-17 y 18, en parte, y 2 v1 de
   Gastos: RF-GAS-57 y, en parte, RF-GAS-75 en la aplicación, sin «Editar» en «Pendientes»).

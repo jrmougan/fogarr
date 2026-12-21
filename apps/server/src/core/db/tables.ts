@@ -95,6 +95,10 @@ export const TABLE_SCOPES = {
   maintenance_task_assignee: "tenant",
   maintenance_task_template: "catalog",
   maintenance_intervention: "tenant",
+  maintenance_issue: "tenant",
+  maintenance_issue_comment: "tenant",
+  maintenance_contract: "tenant",
+  maintenance_contract_bill: "tenant",
 } as const satisfies { [T in keyof DB]: ExpectedScope<T> };
 
 export type TableName = keyof DB;

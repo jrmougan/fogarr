@@ -1,7 +1,7 @@
 import type { ActivityEntry, ActivityListInput, Page } from "@fogarr/core/contract";
 import { isModuleId, type ModuleId } from "@fogarr/core/kernel";
 import { instantFromDb, keysetPage, toPage } from "@/core/db";
-import { deletedReadableDocumentIds, whereDocumentActivityVisible } from "@/core/document-access";
+import { deletedReadableDocumentIds, unreadableEntities, whereDocumentActivityVisible } from "@/core/document-access";
 import type { HouseholdContext } from "@/core/kernel";
 import { textParamsOf } from "@/core/notifications";
 import { requirePermission } from "@/core/permissions";
@@ -61,6 +61,11 @@ export async function listActivity(ctx: HouseholdContext, input: ActivityListInp
   if (input.refModule !== undefined) query = query.where("refModule", "=", input.refModule);
   if (input.refType !== undefined) query = query.where("refType", "=", input.refType);
   if (input.refId !== undefined) query = query.where("refId", "=", input.refId);
+  // Lo de una entidad con permiso de lectura propio (un contrato), también si lo anotó el núcleo
+  // (marcar su recordatorio deja su título), solo para quien lo tiene.
+  for (const { moduleId, entityType } of unreadableEntities(ctx)) {
+    query = query.where((eb) => eb.or([eb("refModule", "is", null), eb("refModule", "<>", moduleId), eb("refType", "is", null), eb("refType", "<>", entityType)]));
+  }
   for (const hidden of options.hiddenModules) {
     query = query
       .where("event", "not like", `${hidden}.%`)
