@@ -5,7 +5,7 @@ import { usePet, usePets } from "@fogarr/module-pets/client/use-pets";
 import type { VetVisitDetail } from "@fogarr/module-pets/client/use-visit-form";
 import { useCancelVisit, useRemoveVisit, useUpdateVisit, useVisit } from "@fogarr/module-pets/client/use-visits";
 import type { PetDetail } from "@fogarr/module-pets/domain/types";
-import { CostBadge, InternalLink } from "@/core/components";
+import { CostBadge, documentsLostWith, InternalLink } from "@/core/components";
 import { can, type HouseholdView } from "@/core/household";
 import { Button, Card, ConfirmDialog, SelectField } from "@/ui";
 import { RemoveRecord } from "../components/cost";
@@ -219,6 +219,8 @@ function Detail({ household, pet, visit, onSaved, onClose }: VisitDetailProps & 
           title={t("pets.visits.removeTitle")}
           description={t("pets.visits.removeHint")}
           linked={visit.cost?.status === "LINKED"}
+          documentCount={visit.documentCount}
+          expenseDocumentCount={documentsLostWith(visit.cost)}
           pending={remove.isPending}
           error={remove.error}
           onRemove={(options) => remove.mutate({ householdId: household.id, visitId: visit.id, ...options }, { onSuccess: () => onClose(pet.id) })}

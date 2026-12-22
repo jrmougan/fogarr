@@ -7,6 +7,7 @@ import { addToPlainDate, type PlainDate } from "@fogarr/core/lib/dates";
 import { createId } from "@fogarr/core/lib/ids";
 import { assertContact } from "@/core/contacts";
 import { keysetPage, toPage, type TenantDb } from "@/core/db";
+import { removeDocumentsFor } from "@/core/documents";
 import { emit } from "@/core/events";
 import type { Translate } from "@/core/i18n";
 import type { HouseholdContext } from "@/core/kernel";
@@ -286,6 +287,7 @@ export async function removePolicy(ctx: HouseholdContext, input: In["insurancePo
     await dropCost(ctx, tx, "insurancePolicy", row.id, input.deleteExpense);
     await unlinkAll(ctx, tx, ref);
     await tx.deleteFrom("vehicles_insurance_policy").where("id", "=", row.id).execute();
+    await removeDocumentsFor(ctx, ref, { tx });
     await emit(ctx, "vehicles.insurancePolicy.deleted", { vehicleId: vehicle.id, policyId: row.id }, { tx, ref, summaryParams: { vehicle: vehicle.name } });
     await cancelForFrom(source, ref);
     await reviveLast(ctx, tx, vehicle, before);

@@ -99,7 +99,7 @@ export const expensesTools: readonly McpTool[] = [
   defineMcpTool({
     name: "expenses_delete_expense",
     title: "Borrar un gasto",
-    description: `Borra un gasto con su reparto y su desglose, y corrige los saldos. No se puede deshacer. Los gastos de otra persona exigen el rol MEMBER o superior. Borrar una ocurrencia no termina su serie recurrente. Si origin no es null, el coste sigue en el módulo del que viene, ya sin gasto. Si allocation no es null, su coste desaparece de donde estaba imputado: dilo antes de borrar. ${CONFIRM}`,
+    description: `Borra un gasto con su reparto y su desglose, y corrige los saldos. No se puede deshacer. Los gastos de otra persona exigen el rol MEMBER o superior. Borrar una ocurrencia no termina su serie recurrente. Si origin no es null, el coste sigue en el módulo del que viene, ya sin gasto. Si allocation no es null, su coste desaparece de donde estaba imputado: dilo antes de borrar. Si documentCount es mayor que 0, esos documentos del archivador se borran con él: di cuántos. ${CONFIRM}`,
     access: "destructive",
     permission: "expenses.expense.deleteOwn",
     input: z.object({ expenseId: expenseIdSchema }),

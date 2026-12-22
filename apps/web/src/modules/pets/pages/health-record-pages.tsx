@@ -142,7 +142,7 @@ function DewormingDetail({ household, pet, record, onSaved, onClose }: DetailPro
   );
 }
 
-function RecordActions({ record, title, onEdit, pending, error, onRemove }: { record: { canUpdate: boolean; canDelete: boolean; carePlanId: string | null }; title: string; onEdit(): void; pending: boolean; error: unknown; onRemove(): void }) {
+function RecordActions({ record, title, onEdit, pending, error, onRemove }: { record: { canUpdate: boolean; canDelete: boolean; carePlanId: string | null; documentCount?: number }; title: string; onEdit(): void; pending: boolean; error: unknown; onRemove(): void }) {
   const t = useTranslations();
   return (
     <>
@@ -151,7 +151,7 @@ function RecordActions({ record, title, onEdit, pending, error, onRemove }: { re
           {t("pets.common.edit")}
         </Button>
       ) : null}
-      {record.canDelete ? <RemoveRecord title={title} {...(record.carePlanId ? { description: t("pets.carePlans.recordRemoveHint") } : {})} pending={pending} error={error} onRemove={onRemove} /> : null}
+      {record.canDelete ? <RemoveRecord title={title} documentCount={record.documentCount ?? 0} {...(record.carePlanId ? { description: t("pets.carePlans.recordRemoveHint") } : {})} pending={pending} error={error} onRemove={onRemove} /> : null}
     </>
   );
 }

@@ -1,7 +1,7 @@
 {
   "info": {
     "title": "fogarr API",
-    "version": "1.41",
+    "version": "1.42",
     "description": "API REST de fogarr. Dentro de /api/v1 solo hay cambios aditivos; `x-api-revision` es la revisión del contrato.",
     "license": {
       "name": "AGPL-3.0-or-later"
@@ -30370,6 +30370,11 @@
                                   },
                                   "splitSummary": {
                                     "type": "string"
+                                  },
+                                  "documentCount": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 9007199254740991
                                   }
                                 },
                                 "required": [
@@ -32987,6 +32992,11 @@
                             },
                             "splitSummary": {
                               "type": "string"
+                            },
+                            "documentCount": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
                             }
                           },
                           "required": [
@@ -56299,6 +56309,11 @@
                                 "type": "null"
                               }
                             ]
+                          },
+                          "documentCount": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
                           }
                         },
                         "required": [
@@ -57589,6 +57604,11 @@
                           "type": "null"
                         }
                       ]
+                    },
+                    "documentCount": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
                     }
                   },
                   "required": [
@@ -58994,6 +59014,11 @@
                           "type": "null"
                         }
                       ]
+                    },
+                    "documentCount": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
                     }
                   },
                   "required": [
@@ -60087,6 +60112,11 @@
                           "type": "null"
                         }
                       ]
+                    },
+                    "documentCount": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
                     }
                   },
                   "required": [
@@ -62105,6 +62135,11 @@
                           "type": "null"
                         }
                       ]
+                    },
+                    "documentCount": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
                     }
                   },
                   "required": [
@@ -115864,6 +115899,11 @@
                           },
                           "canDelete": {
                             "type": "boolean"
+                          },
+                          "documentCount": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
                           }
                         },
                         "required": [
@@ -115888,7 +115928,8 @@
                           "createdAt",
                           "updatedAt",
                           "canUpdate",
-                          "canDelete"
+                          "canDelete",
+                          "documentCount"
                         ]
                       }
                     },
@@ -116763,6 +116804,11 @@
                     },
                     "canDelete": {
                       "type": "boolean"
+                    },
+                    "documentCount": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
                     }
                   },
                   "required": [
@@ -116787,7 +116833,8 @@
                     "createdAt",
                     "updatedAt",
                     "canUpdate",
-                    "canDelete"
+                    "canDelete",
+                    "documentCount"
                   ]
                 }
               }
@@ -117529,6 +117576,11 @@
                     },
                     "canDelete": {
                       "type": "boolean"
+                    },
+                    "documentCount": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
                     }
                   },
                   "required": [
@@ -117553,7 +117605,8 @@
                     "createdAt",
                     "updatedAt",
                     "canUpdate",
-                    "canDelete"
+                    "canDelete",
+                    "documentCount"
                   ]
                 }
               }
@@ -118412,6 +118465,11 @@
                     },
                     "canDelete": {
                       "type": "boolean"
+                    },
+                    "documentCount": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
                     }
                   },
                   "required": [
@@ -118436,7 +118494,8 @@
                     "createdAt",
                     "updatedAt",
                     "canUpdate",
-                    "canDelete"
+                    "canDelete",
+                    "documentCount"
                   ]
                 }
               }
@@ -132604,6 +132663,11 @@
                           },
                           "canDelete": {
                             "type": "boolean"
+                          },
+                          "documentCount": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
                           }
                         },
                         "required": [
@@ -132631,7 +132695,8 @@
                           "createdAt",
                           "updatedAt",
                           "canUpdate",
-                          "canDelete"
+                          "canDelete",
+                          "documentCount"
                         ]
                       }
                     },
@@ -133571,6 +133636,11 @@
                     "canDelete": {
                       "type": "boolean"
                     },
+                    "documentCount": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
                     "cost": {
                       "anyOf": [
                         {
@@ -133677,6 +133747,11 @@
                                     },
                                     "splitSummary": {
                                       "type": "string"
+                                    },
+                                    "documentCount": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
                                     }
                                   },
                                   "required": [
@@ -133791,6 +133866,7 @@
                     "updatedAt",
                     "canUpdate",
                     "canDelete",
+                    "documentCount",
                     "cost",
                     "records"
                   ]
@@ -134553,6 +134629,11 @@
                     "canDelete": {
                       "type": "boolean"
                     },
+                    "documentCount": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
                     "cost": {
                       "anyOf": [
                         {
@@ -134659,6 +134740,11 @@
                                     },
                                     "splitSummary": {
                                       "type": "string"
+                                    },
+                                    "documentCount": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
                                     }
                                   },
                                   "required": [
@@ -134773,6 +134859,7 @@
                     "updatedAt",
                     "canUpdate",
                     "canDelete",
+                    "documentCount",
                     "cost",
                     "records"
                   ]
@@ -135690,6 +135777,11 @@
                     "canDelete": {
                       "type": "boolean"
                     },
+                    "documentCount": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
                     "cost": {
                       "anyOf": [
                         {
@@ -135796,6 +135888,11 @@
                                     },
                                     "splitSummary": {
                                       "type": "string"
+                                    },
+                                    "documentCount": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
                                     }
                                   },
                                   "required": [
@@ -135910,6 +136007,7 @@
                     "updatedAt",
                     "canUpdate",
                     "canDelete",
+                    "documentCount",
                     "cost",
                     "records"
                   ]
@@ -137625,6 +137723,11 @@
                     "canDelete": {
                       "type": "boolean"
                     },
+                    "documentCount": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
                     "cost": {
                       "anyOf": [
                         {
@@ -137731,6 +137834,11 @@
                                     },
                                     "splitSummary": {
                                       "type": "string"
+                                    },
+                                    "documentCount": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
                                     }
                                   },
                                   "required": [
@@ -137845,6 +137953,7 @@
                     "updatedAt",
                     "canUpdate",
                     "canDelete",
+                    "documentCount",
                     "cost",
                     "records"
                   ]
@@ -138732,6 +138841,11 @@
                     "canDelete": {
                       "type": "boolean"
                     },
+                    "documentCount": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
                     "cost": {
                       "anyOf": [
                         {
@@ -138838,6 +138952,11 @@
                                     },
                                     "splitSummary": {
                                       "type": "string"
+                                    },
+                                    "documentCount": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
                                     }
                                   },
                                   "required": [
@@ -138952,6 +139071,7 @@
                     "updatedAt",
                     "canUpdate",
                     "canDelete",
+                    "documentCount",
                     "cost",
                     "records"
                   ]
@@ -150785,6 +150905,11 @@
                     "canRemove": {
                       "type": "boolean"
                     },
+                    "expenseDocumentCount": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
                     "averageConsumption": {
                       "type": "array",
                       "items": {
@@ -152839,6 +152964,11 @@
                     },
                     "canRemove": {
                       "type": "boolean"
+                    },
+                    "expenseDocumentCount": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
                     },
                     "averageConsumption": {
                       "type": "array",
@@ -155180,6 +155310,11 @@
                     },
                     "canRemove": {
                       "type": "boolean"
+                    },
+                    "expenseDocumentCount": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
                     },
                     "averageConsumption": {
                       "type": "array",
@@ -157836,6 +157971,11 @@
                     "canRemove": {
                       "type": "boolean"
                     },
+                    "expenseDocumentCount": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
                     "averageConsumption": {
                       "type": "array",
                       "items": {
@@ -159859,6 +159999,11 @@
                     "canRemove": {
                       "type": "boolean"
                     },
+                    "expenseDocumentCount": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
                     "averageConsumption": {
                       "type": "array",
                       "items": {
@@ -161845,6 +161990,11 @@
                     },
                     "canRemove": {
                       "type": "boolean"
+                    },
+                    "expenseDocumentCount": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
                     },
                     "averageConsumption": {
                       "type": "array",
@@ -168080,6 +168230,11 @@
                                     },
                                     "splitSummary": {
                                       "type": "string"
+                                    },
+                                    "documentCount": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
                                     }
                                   },
                                   "required": [
@@ -169089,6 +169244,11 @@
                                     },
                                     "splitSummary": {
                                       "type": "string"
+                                    },
+                                    "documentCount": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
                                     }
                                   },
                                   "required": [
@@ -176474,6 +176634,11 @@
                                     },
                                     "splitSummary": {
                                       "type": "string"
+                                    },
+                                    "documentCount": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
                                     }
                                   },
                                   "required": [
@@ -177508,6 +177673,11 @@
                                     },
                                     "splitSummary": {
                                       "type": "string"
+                                    },
+                                    "documentCount": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
                                     }
                                   },
                                   "required": [
@@ -178599,6 +178769,11 @@
                                     },
                                     "splitSummary": {
                                       "type": "string"
+                                    },
+                                    "documentCount": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
                                     }
                                   },
                                   "required": [
@@ -181349,6 +181524,11 @@
                                     },
                                     "splitSummary": {
                                       "type": "string"
+                                    },
+                                    "documentCount": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
                                     }
                                   },
                                   "required": [
@@ -182335,6 +182515,11 @@
                                     },
                                     "splitSummary": {
                                       "type": "string"
+                                    },
+                                    "documentCount": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
                                     }
                                   },
                                   "required": [
@@ -183349,6 +183534,11 @@
                                     },
                                     "splitSummary": {
                                       "type": "string"
+                                    },
+                                    "documentCount": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
                                     }
                                   },
                                   "required": [
@@ -186320,6 +186510,11 @@
                                     },
                                     "splitSummary": {
                                       "type": "string"
+                                    },
+                                    "documentCount": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
                                     }
                                   },
                                   "required": [
@@ -187367,6 +187562,11 @@
                                     },
                                     "splitSummary": {
                                       "type": "string"
+                                    },
+                                    "documentCount": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
                                     }
                                   },
                                   "required": [
@@ -188511,6 +188711,11 @@
                                     },
                                     "splitSummary": {
                                       "type": "string"
+                                    },
+                                    "documentCount": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
                                     }
                                   },
                                   "required": [
@@ -190495,6 +190700,11 @@
                                     },
                                     "splitSummary": {
                                       "type": "string"
+                                    },
+                                    "documentCount": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
                                     }
                                   },
                                   "required": [
@@ -197072,6 +197282,11 @@
                                     },
                                     "splitSummary": {
                                       "type": "string"
+                                    },
+                                    "documentCount": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
                                     }
                                   },
                                   "required": [
@@ -198075,6 +198290,11 @@
                                     },
                                     "splitSummary": {
                                       "type": "string"
+                                    },
+                                    "documentCount": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
                                     }
                                   },
                                   "required": [
@@ -198972,6 +199192,11 @@
                                     },
                                     "splitSummary": {
                                       "type": "string"
+                                    },
+                                    "documentCount": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
                                     }
                                   },
                                   "required": [
@@ -200688,6 +200913,11 @@
                                     },
                                     "splitSummary": {
                                       "type": "string"
+                                    },
+                                    "documentCount": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
                                     }
                                   },
                                   "required": [
@@ -202564,6 +202794,11 @@
                                     },
                                     "splitSummary": {
                                       "type": "string"
+                                    },
+                                    "documentCount": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
                                     }
                                   },
                                   "required": [
@@ -203464,6 +203699,11 @@
                                     },
                                     "splitSummary": {
                                       "type": "string"
+                                    },
+                                    "documentCount": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
                                     }
                                   },
                                   "required": [
@@ -204497,6 +204737,11 @@
                                     },
                                     "splitSummary": {
                                       "type": "string"
+                                    },
+                                    "documentCount": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
                                     }
                                   },
                                   "required": [
@@ -206250,6 +206495,11 @@
                                     },
                                     "splitSummary": {
                                       "type": "string"
+                                    },
+                                    "documentCount": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
                                     }
                                   },
                                   "required": [
@@ -207747,6 +207997,11 @@
                                     },
                                     "splitSummary": {
                                       "type": "string"
+                                    },
+                                    "documentCount": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
                                     }
                                   },
                                   "required": [
@@ -208540,6 +208795,11 @@
                                     },
                                     "splitSummary": {
                                       "type": "string"
+                                    },
+                                    "documentCount": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
                                     }
                                   },
                                   "required": [
@@ -209378,6 +209638,11 @@
                                     },
                                     "splitSummary": {
                                       "type": "string"
+                                    },
+                                    "documentCount": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
                                     }
                                   },
                                   "required": [
@@ -259572,6 +259837,11 @@
                                     },
                                     "splitSummary": {
                                       "type": "string"
+                                    },
+                                    "documentCount": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
                                     }
                                   },
                                   "required": [
@@ -260530,6 +260800,11 @@
                                     },
                                     "splitSummary": {
                                       "type": "string"
+                                    },
+                                    "documentCount": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
                                     }
                                   },
                                   "required": [
@@ -261592,6 +261867,11 @@
                                     },
                                     "splitSummary": {
                                       "type": "string"
+                                    },
+                                    "documentCount": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
                                     }
                                   },
                                   "required": [
@@ -270085,6 +270365,11 @@
                                             },
                                             "splitSummary": {
                                               "type": "string"
+                                            },
+                                            "documentCount": {
+                                              "type": "integer",
+                                              "minimum": 0,
+                                              "maximum": 9007199254740991
                                             }
                                           },
                                           "required": [
@@ -272631,6 +272916,11 @@
                       "minimum": -9007199254740991,
                       "maximum": 9007199254740991
                     },
+                    "expenseDocumentCount": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
                     "byYear": {
                       "anyOf": [
                         {
@@ -273652,6 +273942,11 @@
                     "billCount": {
                       "type": "integer",
                       "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "expenseDocumentCount": {
+                      "type": "integer",
+                      "minimum": 0,
                       "maximum": 9007199254740991
                     },
                     "byYear": {
@@ -274873,6 +275168,11 @@
                     "billCount": {
                       "type": "integer",
                       "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "expenseDocumentCount": {
+                      "type": "integer",
+                      "minimum": 0,
                       "maximum": 9007199254740991
                     },
                     "byYear": {
@@ -276591,6 +276891,11 @@
                       "minimum": -9007199254740991,
                       "maximum": 9007199254740991
                     },
+                    "expenseDocumentCount": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
                     "byYear": {
                       "anyOf": [
                         {
@@ -277682,6 +277987,11 @@
                       "minimum": -9007199254740991,
                       "maximum": 9007199254740991
                     },
+                    "expenseDocumentCount": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
                     "byYear": {
                       "anyOf": [
                         {
@@ -278703,6 +279013,11 @@
                     "billCount": {
                       "type": "integer",
                       "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "expenseDocumentCount": {
+                      "type": "integer",
+                      "minimum": 0,
                       "maximum": 9007199254740991
                     },
                     "byYear": {
@@ -280296,6 +280611,11 @@
                                     },
                                     "splitSummary": {
                                       "type": "string"
+                                    },
+                                    "documentCount": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
                                     }
                                   },
                                   "required": [
@@ -281089,6 +281409,11 @@
                                     },
                                     "splitSummary": {
                                       "type": "string"
+                                    },
+                                    "documentCount": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
                                     }
                                   },
                                   "required": [
@@ -281975,6 +282300,11 @@
                                     },
                                     "splitSummary": {
                                       "type": "string"
+                                    },
+                                    "documentCount": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
                                     }
                                   },
                                   "required": [
@@ -285179,5 +285509,5 @@
       }
     }
   },
-  "x-api-revision": 41
+  "x-api-revision": 42
 }

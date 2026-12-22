@@ -105,13 +105,17 @@ describe("visitas", () => {
   it("RF-MAS-115 (web): al borrar una visita con gasto pregunta también por él", async () => {
     const onClose = vi.fn();
     let removed: unknown;
-    const linked = visitCost({ status: "LINKED", link: { moduleId: "expenses", entityType: "expense", entityId: "e1", href: "/h/h1/expenses/e1", editHref: null, splitSummary: "A partes iguales" } as never });
-    const server = fakeServer({ "GET /pets/visits/vi1": () => Response.json(visit({ cost: linked })), "DELETE /pets/visits/vi1": (_url, body) => ((removed = body), Response.json({ ok: true })) });
+    const linked = visitCost({ status: "LINKED", link: { moduleId: "expenses", entityType: "expense", entityId: "e1", href: "/h/h1/expenses/e1", editHref: null, splitSummary: "A partes iguales", documentCount: 2 } as never });
+    const server = fakeServer({ "GET /pets/visits/vi1": () => Response.json(visit({ cost: linked, documentCount: 1 })), "DELETE /pets/visits/vi1": (_url, body) => ((removed = body), Response.json({ ok: true })) });
     await renderWithApp(show(household(), { onClose }), { fetch: server.fetch });
     expect((await screen.findByTestId("cost-badge")).dataset.status).toBe("LINKED");
     await click("record-remove");
     const dialog = (await screen.findByText("¿Borrar esta visita?")).closest("dialog") as HTMLElement;
+    // Los documentos que se van: los suyos siempre; los del gasto, solo si se borra.
+    expect(within(dialog).getByTestId("record-documents-warning").textContent).toContain("1 documento");
+    expect(within(dialog).getByTestId("expense-documents-warning").textContent).toContain("2 documentos");
     fireEvent.click(within(dialog).getByRole("checkbox", { hidden: true }));
+    expect(within(dialog).queryByTestId("expense-documents-warning")).toBeNull();
     fireEvent.click(within(dialog).getByRole("button", { name: "Borrar", hidden: true }));
     await waitFor(() => expect(onClose).toHaveBeenCalledWith("p1"));
     expect(removed).toEqual({ deleteExpense: false });

@@ -8,7 +8,7 @@ import type { Translate } from "@/core/i18n";
 import type { HouseholdContext } from "@/core/kernel";
 import { requirePermission } from "@/core/permissions";
 import { cancelForFrom } from "@/core/reminders";
-import { releaseAttachments, removeDocumentsOf, setAttachments } from "./attachment-links";
+import { documentCounts, releaseAttachments, removeDocumentsOf, setAttachments } from "./attachment-links";
 import { refreshCarePlans } from "./care-plan-refresh";
 import { canDeleteRecord, changedFields, contactRefs, doneDay, isCurrent, lockCurrentPet, lockPet, refOf, requireDeleteRecord, sourceOf, todayOf, type PetRow } from "./common";
 import type { In, Out } from "./contract-types";
@@ -38,7 +38,7 @@ const LATEST_FIRST = [
 async function toVisits(ctx: HouseholdContext, rows: readonly VisitRow[]): Promise<VetVisit[]> {
   if (rows.length === 0) return [];
   const refs = rows.map((row) => refOf("vetVisit", row.id));
-  const [pets, contact, plan, weights, documents, invoices] = await Promise.all([
+  const [pets, contact, plan, weights, documents, invoices, papers] = await Promise.all([
     ctx.db.selectFrom("pets_pet").select(["id", "name"]).where("id", "in", [...new Set(rows.map((row) => row.petId))]).execute(),
     contactRefs(ctx, rows.map((row) => row.contactId)),
     planNames(ctx.db, rows.map((row) => row.carePlanId)),
@@ -46,6 +46,7 @@ async function toVisits(ctx: HouseholdContext, rows: readonly VisitRow[]): Promi
     attachmentIdsOf(ctx, refs, "document"),
     // Una factura dice lo que costó: sin permiso para ver costes, no se enseña.
     attachmentIdsOf(ctx, ctx.can("pets.cost.read") ? refs : [], "invoice"),
+    documentCounts(ctx, "vetVisit", rows),
   ]);
   return rows.map((row) => ({
     id: row.id,
@@ -73,6 +74,7 @@ async function toVisits(ctx: HouseholdContext, rows: readonly VisitRow[]): Promi
     updatedAt: row.updatedAt.toISOString(),
     canUpdate: ctx.can("pets.health.update"),
     canDelete: canDeleteRecord(ctx, row.createdByMemberId),
+    documentCount: papers(row.id),
   }));
 }
 

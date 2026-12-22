@@ -109,7 +109,7 @@ function RefuelView({ household, vehicle, refuel, onEdit, onRemoved }: { househo
           </Button>
         ) : null}
         {writable && refuel.canDelete ? (
-          <RemoveRecord title={t("vehicles.refuels.removeTitle")} description={t("vehicles.refuels.removeBody")} linked={refuel.cost?.status === "LINKED"} pending={remove.isPending} error={remove.error} onRemove={(options) => remove.mutate({ ...target, ...options }, { onSuccess: onRemoved })} />
+          <RemoveRecord title={t("vehicles.refuels.removeTitle")} description={t("vehicles.refuels.removeBody")} cost={refuel.cost} pending={remove.isPending} error={remove.error} onRemove={(options) => remove.mutate({ ...target, ...options }, { onSuccess: onRemoved })} />
         ) : null}
       </div>
     </>

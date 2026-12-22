@@ -811,6 +811,8 @@ export const contractSchema = contractSummarySchema.extend({
   /** Los 12 últimos. */
   recentBills: z.array(billSchema),
   billCount: z.number().int(),
+  /** @since 41 Documentos del archivador que tienen los gastos de sus recibos: se van con los que se borren al borrarlo. Solo para quien puede borrarlo. */
+  expenseDocumentCount: z.number().int().min(0).optional(),
   /** Coste y consumo por año del recibo (`issuedOn`), del más reciente al más antiguo; `null` sin permiso de costes. */
   byYear: z.array(z.object({ year: z.number().int(), totalCents: z.number().int(), consumptionMilli: z.number().int().nullable(), consumptionUnit: openEnum(CONSUMPTION_UNITS).nullable() })).nullable(),
   createdByMemberId: z.string().nullable(),

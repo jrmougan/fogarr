@@ -682,6 +682,8 @@
       "addToExpensesHint": "Crea un gasto con este importe y el reparto del hogar. Con importe 0 no se crea",
       "settling": "El hogar está saldando cuentas: el coste se guarda, pero no irá a Gastos",
       "settledWarning": "El gasto de este coste ya se ha liquidado. Si cambias el importe, la fecha o quién pagó, cambiará un saldo que ya estaba saldado",
+      "expenseDocumentsWarning": "{count, plural, one {El gasto tiene # documento en el archivador, que se borrará con él} other {El gasto tiene # documentos en el archivador, que se borrarán con él}}",
+      "expensesDocumentsWarning": "{count, plural, one {Uno de esos gastos tiene # documento en el archivador: si el gasto se borra, se borra con él} other {Esos gastos tienen # documentos en el archivador: los de cada gasto que se borre se borran con él}}",
       "locked": {
         "SETTLING": "El hogar está saldando cuentas: no se pueden cambiar el importe, la fecha ni quién pagó, porque este coste ya tiene un gasto. El resto sí se puede guardar",
         "FORBIDDEN": "No tienes permiso para cambiar el gasto de este coste. Pide el cambio a quien lo añadió o a quien administra el hogar. El resto sí se puede guardar"

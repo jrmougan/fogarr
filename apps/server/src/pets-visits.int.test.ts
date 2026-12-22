@@ -210,6 +210,10 @@ describe.skipIf(!integrationDatabaseAvailable())("mascotas: visitas y costes (Po
     const file = async (entityType: string, entityId: string) =>
       (await ok(h.ana, "POST", `/api/v1/households/${home.id}/documents`, { title: "Papel A", kind: "pets.labResult", subject: { moduleId: "pets", entityType, entityId }, expiresOn: day(15) })).id;
     const [ofVisit, ofVaccination, ofPet] = [await file("vetVisit", visit.id), await file("vaccination", vaccination.id), await file("pet", petId)];
+    // Se dice antes cuántos son, y solo a quien puede borrarla.
+    expect((await ok(h.ana, "GET", home.P(`/visits/${visit.id}`))).documentCount).toBe(1);
+    expect((await ok(h.eva, "GET", home.P(`/visits/${visit.id}`))).documentCount).toBe(0);
+    expect((await ok(h.ana, "GET", home.P(`/vaccinations?petId=${petId}`))).items).toMatchObject([{ documentCount: 1 }]);
     await ok(h.ana, "DELETE", home.P(`/visits/${visit.id}`));
     await ok(h.ana, "DELETE", home.P(`/vaccinations/${vaccination.id}`));
     const left = await integrationDb().selectFrom("core_document").select("id").where("id", "in", [ofVisit, ofVaccination, ofPet]).execute();

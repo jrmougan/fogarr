@@ -4,7 +4,7 @@ import { checkCostField, useCostField, type CostFieldState } from "@fogarr/core/
 import type { Cost } from "@fogarr/core/contract";
 import type { PlainDate } from "@fogarr/core/lib/dates";
 import type { CostInput } from "@fogarr/module-pets/domain/types";
-import { CostField } from "@/core/components";
+import { CostField, documentsLostWith, ExpenseDocumentsNotice } from "@/core/components";
 import { can, type HouseholdView } from "@/core/household";
 import { Button, CheckboxField, ConfirmDialog } from "@/ui";
 import { ErrorNote, useFormat, usePetsConfig } from "./shared";
@@ -18,6 +18,8 @@ export interface CostSectionState {
   offered: boolean;
   /** Se quita un coste que tiene un gasto: se borran los dos. */
   dropsExpense: boolean;
+  /** Los documentos que se irían con ese gasto. */
+  documentCount: number;
   /** Primer problema, ya traducido; con él no se guarda. */
   problem: string | null;
   /** Lo que se envía: `undefined`, nada que decir; `null`, quitar el que había. */
@@ -64,6 +66,7 @@ export function useCostSection({ household, today, recordDate, cost }: { househo
     on,
     setOn,
     offered,
+    documentCount: documentsLostWith(cost),
     dropsExpense: offered && !on && cost?.status === "LINKED",
     problem: offered && on ? (found ? t(`core.costs.problem.${found}`) : output ? null : t("common.loading")) : null,
     output: !offered ? undefined : on ? (same ? undefined : sent) : cost ? null : undefined,
@@ -79,12 +82,13 @@ export function CostSection({ cost, label }: { cost: CostSectionState; label?: s
       <CheckboxField label={label ?? t("pets.common.addCost")} checked={cost.on} disabled={cost.field.locked !== null} onChange={(event) => cost.setOn(event.target.checked)} data-testid="pets-cost-toggle" />
       {cost.on ? <CostField field={cost.field} /> : null}
       {cost.dropsExpense ? <p className="text-sm text-muted">{t("pets.common.dropsExpense")}</p> : null}
+      {cost.dropsExpense ? <ExpenseDocumentsNotice count={cost.documentCount} /> : null}
     </div>
   );
 }
 
 /** «Borrar» un registro, con su confirmación; si su coste tiene gasto, pregunta si se borra también (RF-MAS-115). */
-export function RemoveRecord({ title, description, linked = false, pending, error, onRemove }: { title: string; description?: string; linked?: boolean; pending: boolean; error: unknown; onRemove(options: { deleteExpense?: boolean }): void }) {
+export function RemoveRecord({ title, description, linked = false, documentCount = 0, expenseDocumentCount, pending, error, onRemove }: { title: string; description?: string; linked?: boolean; documentCount?: number; expenseDocumentCount?: number; pending: boolean; error: unknown; onRemove(options: { deleteExpense?: boolean }): void }) {
   const t = useTranslations();
   const [open, setOpen] = useState(false);
   const [deleteExpense, setDeleteExpense] = useState(true);
@@ -96,6 +100,12 @@ export function RemoveRecord({ title, description, linked = false, pending, erro
       <ConfirmDialog open={open} title={title} confirmLabel={t("pets.common.remove")} cancelLabel={t("common.cancel")} danger pending={pending} onConfirm={() => onRemove(linked ? { deleteExpense } : {})} onCancel={() => setOpen(false)}>
         {description ? <p>{description}</p> : null}
         {linked ? <CheckboxField label={t("pets.common.deleteExpense")} description={t("pets.common.deleteExpenseHint")} checked={deleteExpense} onChange={(event) => setDeleteExpense(event.target.checked)} /> : null}
+        {documentCount > 0 ? (
+          <p role="note" className="rounded-card border border-primary p-3 text-sm" data-testid="record-documents-warning">
+            {t("pets.common.documentsWarning", { count: documentCount })}
+          </p>
+        ) : null}
+        {linked && deleteExpense ? <ExpenseDocumentsNotice count={expenseDocumentCount} /> : null}
         <ErrorNote error={error} />
       </ConfirmDialog>
     </>

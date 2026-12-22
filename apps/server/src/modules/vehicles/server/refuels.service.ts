@@ -14,6 +14,7 @@ import type { PageQuery } from "@fogarr/core/contract";
 import { entityRefKey } from "@fogarr/core/kernel";
 import { link, listFor, listForMany } from "@/core/attachments";
 import { keysetPage, toPage, type TenantDb } from "@/core/db";
+import { removeDocumentsFor } from "@/core/documents";
 import { emit } from "@/core/events";
 import type { Translate } from "@/core/i18n";
 import type { HouseholdContext } from "@/core/kernel";
@@ -323,6 +324,7 @@ export async function removeRefuel(ctx: HouseholdContext, input: { householdId?:
     await releaseAttachments(ctx, tx, [refOf("refuel", row.id)]);
     await setDerivedReading(source, vehicle.id, { sourceType: "refuel", sourceId: row.id, source: "REFUEL", date: row.refuelDate, km: null });
     await tx.deleteFrom("vehicles_refuel").where("id", "=", row.id).execute();
+    await removeDocumentsFor(ctx, refOf("refuel", row.id), { tx });
     await announce(ctx, tx, "deleted", vehicle, row.id);
     await refreshVehicle(source, vehicle.id);
   });

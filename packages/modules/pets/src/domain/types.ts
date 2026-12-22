@@ -91,6 +91,8 @@ export type Deleted = z.infer<typeof deletedSchema>;
 export const removeCostableSchema = z.object({ deleteExpense: queryBoolean.optional() });
 
 /** Quién lo creó y qué puede hacer con él quien mira. */
+/** Los documentos del archivador que se borran con el registro, los pueda leer o no quien mira; 0 si no puede borrarlo. */
+const removable = { documentCount: z.number().int() };
 const audit = { createdByMemberId: z.string().nullable(), createdAt: z.string(), updatedAt: z.string(), canUpdate: z.boolean(), canDelete: z.boolean() };
 export const petIdFilterSchema = z.object({ petId: idSchema.optional() });
 
@@ -315,6 +317,7 @@ export const vaccinationSchema = z.object({
   administeredBy: z.string().nullable(),
   photoAttachmentIds: z.array(z.string()),
   ...healthRecord,
+  ...removable,
 });
 export type Vaccination = z.infer<typeof vaccinationSchema>;
 const vaccinationFields = {
@@ -484,6 +487,7 @@ export const vetVisitSchema = z.object({
   documentAttachmentIds: z.array(z.string()),
   invoiceAttachmentIds: z.array(z.string()),
   ...audit,
+  ...removable,
 });
 export type VetVisit = z.infer<typeof vetVisitSchema>;
 const visitFields = {

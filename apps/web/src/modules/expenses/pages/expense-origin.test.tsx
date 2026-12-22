@@ -55,12 +55,12 @@ function expense(origin: ExpenseOrigin | null): Expense {
   } as Expense;
 }
 
-function fakeServer(origin: ExpenseOrigin | null = null) {
+function fakeServer(origin: ExpenseOrigin | null = null, documentCount?: number) {
   const lists: URLSearchParams[] = [];
   const module = (id: string, name: string, enabled: boolean) => ({ id, name, enabled, allowed: true, icon: "Box", version: 1 });
   const fetch = async (request: Request): Promise<Response> => {
     const url = new URL(request.url);
-    if (url.pathname === `${BASE}/expenses/expenses/e1`) return Response.json(expense(origin));
+    if (url.pathname === `${BASE}/expenses/expenses/e1`) return Response.json({ ...expense(origin), ...(documentCount === undefined ? {} : { documentCount }) });
     if (url.pathname === `${BASE}/expenses/expenses`) {
       lists.push(url.searchParams);
       return Response.json({ items: [expense(origin)], nextCursor: null, summary: { count: 1, totalCents: 4200 } });
@@ -91,9 +91,9 @@ function inRouter(page: () => React.ReactElement) {
   return { router, ui: <RouterProvider router={router as never} /> };
 }
 
-async function detail(origin: ExpenseOrigin | null) {
+async function detail(origin: ExpenseOrigin | null, documentCount?: number) {
   const { router, ui } = inRouter(() => <ExpenseDetailPage household={household} registry={registry} expenseId="e1" onRemoved={() => undefined} />);
-  const view = await renderWithApp(ui, { fetch: fakeServer(origin).fetch });
+  const view = await renderWithApp(ui, { fetch: fakeServer(origin, documentCount).fetch });
   await screen.findByTestId("expense-detail");
   return { router, view };
 }
@@ -134,6 +134,16 @@ describe("procedencia en el detalle del gasto", () => {
     await detail(null);
     expect(screen.queryByTestId("expense-origin")).toBeNull();
     expect(screen.queryByTestId("expense-origin-note")).toBeNull();
+  });
+
+  it("RF-GAS-05 CA7 (web): antes de borrarlo dice cuántos documentos se irán con él; sin ninguno, nada", async () => {
+    const { view } = await detail(null, 1);
+    await userEvent.click(screen.getByTestId("expense-delete"));
+    expect(screen.getByTestId("expense-documents-warning").textContent).toBe("El gasto tiene 1 documento en el archivador, que se borrará con él");
+    view.unmount();
+    await detail(null, 0);
+    await userEvent.click(screen.getByTestId("expense-delete"));
+    expect(screen.queryByTestId("expense-documents-warning")).toBeNull();
   });
 });
 

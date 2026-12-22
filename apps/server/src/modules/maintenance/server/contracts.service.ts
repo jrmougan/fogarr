@@ -6,7 +6,7 @@ import { DEFAULT_PAGE_LIMIT } from "@fogarr/core/contract";
 import { ConflictError } from "@fogarr/core/kernel";
 import { createId } from "@fogarr/core/lib/ids";
 import { assertContact } from "@/core/contacts";
-import { lockCostSource, removeCost } from "@/core/costs";
+import { countExpenseDocuments, lockCostSource, removeCost } from "@/core/costs";
 import { jsonb, toPage, type TenantDb } from "@/core/db";
 import { removeDocumentsFor } from "@/core/documents";
 import { emit } from "@/core/events";
@@ -74,11 +74,7 @@ export async function getContract(ctx: HouseholdContext, input: { contractId: st
   const covered = row.coveredAssetId === null ? undefined : await ctx.db.selectFrom("maintenance_asset").select("name").where("id", "=", row.coveredAssetId).executeTakeFirst();
   let recent = billQuery(ctx.db).where("contractId", "=", row.id).limit(RECENT_BILLS);
   for (const { column, direction } of LATEST_BILLS_FIRST) recent = recent.orderBy(column, direction);
-  const { count } = await ctx.db
-    .selectFrom("maintenance_contract_bill")
-    .select((eb) => eb.cast<number>(eb.fn.countAll(), "int4").as("count"))
-    .where("contractId", "=", row.id)
-    .executeTakeFirstOrThrow();
+  const bills = await ctx.db.selectFrom("maintenance_contract_bill").select("id").where("contractId", "=", row.id).execute();
   return {
     ...summary,
     contractNumber: row.contractNumber,
@@ -93,7 +89,8 @@ export async function getContract(ctx: HouseholdContext, input: { contractId: st
     details: detailsOfKind(row.kind, row.details),
     notes: row.notes,
     recentBills: await toBills(ctx, await recent.execute()),
-    billCount: count,
+    billCount: bills.length,
+    ...(ctx.can("maintenance.contract.delete") ? { expenseDocumentCount: await countExpenseDocuments(ctx.db, "maintenance", { entityType: "contractBill", sourceIds: bills.map((bill) => bill.id) }) } : {}),
     byYear: await billsByYear(ctx, row.id),
     createdByMemberId: row.createdByMemberId,
     createdAt: row.createdAt.toISOString(),
@@ -328,7 +325,7 @@ export async function removeContract(ctx: HouseholdContext, input: In["remove"],
     for (const ref of refs) await lockCostSource(tx, ref);
     for (const ref of refs) await removeCost(inTx, ref, input.deleteExpense === undefined ? {} : { deleteExpense: input.deleteExpense });
     await releaseAttachments(ctx, tx, [...refs, contractRef(row.id)]);
-    await removeDocumentsFor(ctx, contractRef(row.id), { tx });
+    await removeDocumentsFor(ctx, [...refs, contractRef(row.id)], { tx });
     await cancelForFrom(sourceOf(ctx, tx), contractRef(row.id));
     await tx.deleteFrom("maintenance_contract").where("id", "=", row.id).execute();
     // Una sola línea en la actividad: la del contrato.

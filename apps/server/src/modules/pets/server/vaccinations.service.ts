@@ -6,7 +6,7 @@ import { emit } from "@/core/events";
 import type { Translate } from "@/core/i18n";
 import type { HouseholdContext } from "@/core/kernel";
 import { requirePermission } from "@/core/permissions";
-import { releaseAttachments, removeDocumentsOf, setAttachments } from "./attachment-links";
+import { documentCounts, releaseAttachments, removeDocumentsOf, setAttachments } from "./attachment-links";
 import { refreshCarePlans } from "./care-plan-refresh";
 import { canDeleteRecord, changedFields, contactRefs, doneDay, lockCurrentPet, lockPet, refOf, requireDeleteRecord, sourceOf, type PetRow } from "./common";
 import type { In, Out } from "./contract-types";
@@ -25,10 +25,11 @@ const LATEST_FIRST = [
 ] as const;
 
 async function toVaccinations(ctx: HouseholdContext, rows: readonly VaccinationRow[]): Promise<Vaccination[]> {
-  const [contact, plan, photos] = await Promise.all([
+  const [contact, plan, photos, papers] = await Promise.all([
     contactRefs(ctx, rows.map((row) => row.contactId)),
     planNames(ctx.db, rows.map((row) => row.carePlanId)),
     attachmentIdsOf(ctx, rows.map((row) => refOf("vaccination", row.id)), "photo"),
+    documentCounts(ctx, "vaccination", rows),
   ]);
   return rows.map((row) => ({
     id: row.id,
@@ -53,6 +54,7 @@ async function toVaccinations(ctx: HouseholdContext, rows: readonly VaccinationR
     updatedAt: row.updatedAt.toISOString(),
     canUpdate: ctx.can("pets.health.update"),
     canDelete: canDeleteRecord(ctx, row.createdByMemberId),
+    documentCount: papers(row.id),
   }));
 }
 

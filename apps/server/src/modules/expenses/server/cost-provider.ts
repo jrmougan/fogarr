@@ -1,6 +1,7 @@
 import { COST_EXPENSE_FIXED, NotFoundError, PolicyError, type EntityRef } from "@fogarr/core/kernel";
 import type { TenantDb } from "@/core/db";
 import { getAttachment } from "@/core/attachments";
+import { countDocumentsOf } from "@/core/documents";
 import type { Translate } from "@/core/i18n";
 import type { CostProvider, HouseholdContext } from "@/core/kernel";
 import { requirePermission } from "@/core/permissions";
@@ -151,13 +152,15 @@ export const costProvider: CostProvider = {
     const rows = await findExpensesWithSplits(ctx.db, providerRefIds);
     if (rows.length === 0) return [];
     const members = new Map((await loadMembers(ctx.db)).map((member) => [member.id, member]));
-    const settledAt = await lastSettledAt(ctx.db);
+    const [settledAt, documents] = [await lastSettledAt(ctx.db), await countDocumentsOf(ctx.db, { moduleId: "expenses", entityType: "expense" }, rows.map((row) => row.id))];
     return rows.map((row) => ({
       providerRefId: row.id,
       href: `/expenses/${row.id}`,
       editHref: canEditExpense(ctx, row) ? `/expenses/${row.id}/edit` : null,
       settled: isSettled(row, settledAt),
       splitSummary: splitSummary(row, members, t),
+      // Con la misma condición que `remove`: si el gasto se fuera a conservar, sus documentos también.
+      documentCount: canRemoveExpense(ctx, row) && !isSettled(row, settledAt) ? (documents.get(row.id) ?? 0) : 0,
     }));
   },
 };

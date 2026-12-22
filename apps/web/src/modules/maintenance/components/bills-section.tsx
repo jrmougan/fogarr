@@ -5,7 +5,7 @@ import type { Attachment, Cost } from "@fogarr/core/contract";
 import { useBill, useBills, useCreateBill, useRemoveBill, useUpdateBill } from "@fogarr/module-maintenance/client/use-contracts";
 import type { BillDetail } from "@fogarr/module-maintenance/contract";
 import { CONSUMPTION_UNITS, type Bill, type Contract } from "@fogarr/module-maintenance/domain/types";
-import { CostBadge, CostField, TextAreaField, useToday } from "@/core/components";
+import { CostBadge, CostField, TextAreaField, useToday, documentsLostWith, ExpenseDocumentsNotice } from "@/core/components";
 import { can, type HouseholdView } from "@/core/household";
 import { Button, Card, CheckboxField, ConfirmDialog, Icon, SelectField, TextField } from "@/ui";
 import { billCreateInput, billDraftError, billToDraft, billUpdateInput, consumptionUnitFor, newBillDraft, type BillDraft, type BillDraftError } from "./contract-draft";
@@ -143,6 +143,7 @@ function BillPanel({ household, contract, bill, writable, onClose }: { household
       >
         <p>{t("maintenance.bills.removeBody")}</p>
         {linked ? <CheckboxField label={t("maintenance.work.deleteExpense")} description={t("maintenance.work.deleteExpenseHint")} checked={deleteExpense} onChange={(event) => setDeleteExpense(event.target.checked)} /> : null}
+        {linked && deleteExpense ? <ExpenseDocumentsNotice count={documentsLostWith(bill.cost)} /> : null}
         <ErrorNote error={remove.error} />
       </ConfirmDialog>
     </div>

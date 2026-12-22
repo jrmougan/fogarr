@@ -152,7 +152,7 @@ function InspectionView({ household, vehicle, inspection, notice, onEdit, onRemo
           <RemoveRecord
             title={t("vehicles.inspections.removeTitle", { date: date(inspection.inspectionDate) })}
             description={t("vehicles.inspections.removeBody")}
-            linked={inspection.cost?.status === "LINKED"}
+            cost={inspection.cost}
             pending={remove.isPending}
             error={remove.error}
             onRemove={(options) => remove.mutate({ ...target, ...options }, { onSuccess: onRemoved })}

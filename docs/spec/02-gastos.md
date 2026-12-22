@@ -123,6 +123,7 @@ Borra el gasto con sus partes, líneas, vínculos de etiquetas y su asiento; el 
 - CA4 (v1, con RF-GAS-57): si el gasto procede de otro módulo se notifica al núcleo de costes (§8.1). Si está imputado, su coste desaparece con él (RF-NUC-174). Hasta entonces ningún gasto tiene procedencia.
 - CA5: con la misma condición que RF-GAS-04 CA6, la confirmación del borrado avisa de que cambiará un saldo ya liquidado. (NUEVO, 2026-12-10)
 - CA6: si el gasto vino de una importación de CSV (tiene `importFingerprint`), su huella queda en una lápida `DELETED` de `expenses_import_tombstone` del mismo hogar, en la misma transacción que el borrado: reimportar el mismo extracto no lo vuelve a crear salvo que se incluya de forma explícita (RF-GAS-53 CA2). Un gasto sin huella no deja lápida. (NUEVO, 2026-12-11; killbill lo volvía a crear)
+- CA7: los documentos del archivador que tenga (RF-NUC-167) se borran con él en la misma transacción, con sus recordatorios; sus ficheros siguen el camino del CA2. Vale igual cuando lo borra el registro del que procede, su vehículo o su contrato. Antes de confirmar, la web dice cuántos son, sin sus títulos: quien borra puede no tener permiso para leerlos. (NUEVO, 2026-12-22)
 
 **RF-GAS-06 · Ver un gasto · MVP**
 Detalle con importe, fecha, pagador, «Añadido por» si difiere, parte de cada persona, estrategia, etiquetas, desglose del ticket con resumen «Común / Solo X», imagen del ticket, procedencia («Viene de: …»; v1, con RF-GAS-57) y actividad.

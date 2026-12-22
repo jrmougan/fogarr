@@ -5,6 +5,7 @@ import { isPlainDate } from "@fogarr/core/lib/dates";
 import { createId } from "@fogarr/core/lib/ids";
 import { listFor } from "@/core/attachments";
 import { keysetPage, sumInt, toPage, type DB, type TenantDb } from "@/core/db";
+import { countDocumentsOf } from "@/core/documents";
 import { emit } from "@/core/events";
 import type { Translate } from "@/core/i18n";
 import type { CostProvider, CostRecord, CostSharedFields, HouseholdContext } from "@/core/kernel";
@@ -285,7 +286,7 @@ async function toCosts(ctx: HouseholdContext, rows: readonly CostRow[], t: Trans
       categoryHint: row.categoryHint,
       paidByMemberId: row.paidByMemberId,
       status: row.status,
-      link: link ? { href: absolute(link.href), editHref: link.editHref === null ? null : absolute(link.editHref), settled: link.settled, splitSummary: link.splitSummary } : null,
+      link: link ? { href: absolute(link.href), editHref: link.editHref === null ? null : absolute(link.editHref), settled: link.settled, splitSummary: link.splitSummary, documentCount: link.documentCount } : null,
       createdAt: row.createdAt.toISOString(),
       updatedAt: row.updatedAt.toISOString(),
     };
@@ -683,4 +684,20 @@ export async function linkCosts(ctx: HouseholdContext, input: CostLinkInput): Pr
   }
   if (allRejected()) throw firstError;
   return { linked, failed, remaining };
+}
+
+/**
+ * Documentos que tienen los gastos enlazados a los costes de un módulo, por su sujeto o por sus
+ * registros: los que se irían con esos gastos al borrarlos. Solo el número (RF-GAS-05 CA7).
+ */
+export async function countExpenseDocuments(db: TenantDb, moduleId: string, of: { subject: EntityRef } | { entityType: string; sourceIds: readonly string[] }): Promise<number> {
+  if (!(await activeProvider(db))) return 0;
+  let query = db.selectFrom("core_cost").select("providerRefId").where("sourceModule", "=", moduleId).where("status", "=", "LINKED").where("providerRefId", "is not", null);
+  if ("subject" in of) query = query.where("subjectModule", "=", of.subject.moduleId).where("subjectType", "=", of.subject.entityType).where("subjectId", "=", of.subject.entityId);
+  else if (of.sourceIds.length === 0) return 0;
+  else query = query.where("sourceType", "=", of.entityType).where("sourceId", "in", of.sourceIds);
+  const ids = (await query.execute()).flatMap(({ providerRefId }) => (providerRefId === null ? [] : [providerRefId]));
+  let total = 0;
+  for (const count of (await countDocumentsOf(db, { moduleId: COST_PROVIDER.moduleId, entityType: COST_PROVIDER_ENTITY }, ids)).values()) total += count;
+  return total;
 }

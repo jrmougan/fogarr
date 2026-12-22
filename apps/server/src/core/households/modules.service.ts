@@ -1,5 +1,6 @@
 import type { HouseholdModule, ModuleSetInput } from "@fogarr/core/contract";
 import { isModuleAllowed, NotFoundError, PolicyError } from "@fogarr/core/kernel";
+import { syncCostCopies } from "@/core/costs";
 import { emit } from "@/core/events";
 import type { HouseholdContext } from "@/core/kernel";
 import { requirePermission } from "@/core/permissions";
@@ -53,6 +54,9 @@ export async function setModuleEnabled(
     } else {
       await trx.updateTable("core_household_module").set({ enabled: input.enabled, ...stamp }).where("moduleId", "=", descriptor.id).execute();
     }
+    // Lo que se editó en Gastos mientras tanto (RF-NUC-128): antes que nada, porque bloquea registros
+    // del módulo y estos van siempre antes que los recordatorios.
+    if (input.enabled) await syncCostCopies(trx, descriptor.id);
     // En la misma transacción que el cambio (RF-NUC-57): si se deshace, no hay evento.
     // Desactivado, sus recordatorios quedan en pausa por sí solos; al volver no se avisa de lo
     // que tocaba mientras tanto (RF-NUC-57, RF-NUC-86).

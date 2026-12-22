@@ -2,8 +2,9 @@ import { entityRefKey, type EntityRef } from "@fogarr/core/kernel";
 import type { AttachmentRole } from "@fogarr/core/lib/attachments";
 import { link, listForMany, unlink } from "@/core/attachments";
 import type { TenantDb } from "@/core/db";
-import { removeDocumentsFor } from "@/core/documents";
+import { countDocumentsOf, removeDocumentsFor } from "@/core/documents";
 import type { HouseholdContext } from "@/core/kernel";
+import { canDeleteRecord, type PetsEntity } from "./common";
 
 // Adjuntos de los registros (docs/spec/04-mascotas.md, apartado 8.2): el cuerpo lleva el conjunto COMPLETO de cada papel.
 
@@ -40,6 +41,13 @@ export async function setAttachments(ctx: HouseholdContext, tx: TenantDb, ref: E
  */
 export async function removeDocumentsOf(ctx: HouseholdContext, tx: TenantDb, refs: readonly EntityRef[]): Promise<void> {
   for (const ref of refs) await removeDocumentsFor(ctx, ref, { tx });
+}
+
+/** Los documentos del archivador que se irían al borrar cada registro: se dice antes, sin títulos y solo a quien puede borrarlo. */
+export async function documentCounts(ctx: HouseholdContext, entityType: PetsEntity, rows: ReadonlyArray<{ id: string; createdByMemberId: string | null }>): Promise<(id: string) => number> {
+  const removable = rows.filter((row) => canDeleteRecord(ctx, row.createdByMemberId)).map((row) => row.id);
+  const counts = await countDocumentsOf(ctx.db, { moduleId: "pets", entityType }, removable);
+  return (id) => counts.get(id) ?? 0;
 }
 
 /** Suelta todos los adjuntos de unas entidades, antes de borrarlas. */

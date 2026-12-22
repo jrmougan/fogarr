@@ -568,6 +568,7 @@ export interface ServerModuleManifest {
     search?: () => Promise<SearchProvider>;
     costs?: () => Promise<CostProvider>;          // solo `expenses`
     costTargets?: () => Promise<CostTargetProvider>;      // si alguna entidad declara costAllocationPermission (apartado 6.8)
+    costCopies?: () => Promise<CostCopies>;       // si guarda el importe de sus costes: una por entidad costable (apartado 6.8, regla 10)
     mcp?: () => Promise<readonly McpTool[]>;      // herramientas MCP, declaradas con defineMcpTool
     export?: () => Promise<HouseholdExporter>;    // exportación del hogar (obligatorio; `tableExporter` de `@/core/export`)
     sync?: () => Promise<SyncProvider>;           // solo módulos con offline.level = "replica"
@@ -593,8 +594,8 @@ const manifest: ServerModuleManifest = {
   tables: ["vehicles_vehicle", "vehicles_odometer_reading", "vehicles_service_record"],
   router: () => import("./api/router").then((m) => m.vehiclesRouter),
   resolvers: { vehicle: () => import("./server/resolvers").then((m) => m.resolveVehicles) },
-  consumes: [{ event: "core.cost.updated", handler: () => import("./server/on-cost-updated").then((m) => m.onCostUpdated) }],
-  providers: { calendar: () => import("./server/calendar").then((m) => m.calendarProvider) },
+  consumes: [{ event: "core.cost.updated", handler: () => import("@/core/costs").then((m) => m.followCostUpdated("vehicles")) }],
+  providers: { costCopies: () => import("./server/cost-copies").then((m) => m.vehiclesCostCopies), calendar: () => import("./server/calendar").then((m) => m.calendarProvider) },
 };
 export default manifest;
 ```
@@ -1090,6 +1091,7 @@ Reglas:
 7. **El proveedor rechaza la creación**: si `CostProvider.create` lanza `PolicyError` (p. ej. `HOUSEHOLD_NOT_WRITABLE` en un hogar `SETTLING` o `ARCHIVED`) o `ForbiddenError` (el miembro no puede crear gastos), `recordCost` **no falla**: guarda el coste como `UNLINKED`, devuelve `Cost` con `warning: { code: "COST_NOT_LINKED", reason: "POLICY" | "FORBIDDEN" }`, y el módulo de origen sigue adelante (la intervención o el repostaje se guardan). La interfaz muestra el aviso junto al `<CostBadge />` y el coste puede enlazarse después con «Pasar a Gastos». Cualquier otro error del proveedor (validación, fallo inesperado) **sí** se propaga y revierte la operación del módulo de origen.
 8. **El gasto enlazado no admite el cambio**: un coste enlazado y su gasto nunca dicen importes distintos. Si Gastos rechaza el nuevo importe, fecha o pagador, `updateCost` (y `recordCost` sobre un coste enlazado) lanza `COST_LOCKED_SETTLING`, `_ARCHIVED`, `_FORBIDDEN`, `_SPLIT` o `_ZERO` (409, `COST_LOCKED_ERRORS`) y no se guarda nada, tampoco la operación del módulo, que **no debe capturar el error**. Lo que no toca esos tres datos se guarda siempre. Excepción: con Gastos desactivado, el coste se guarda, pasa a `UNLINKED` y lleva `warning` con `reason: "INACTIVE"`.
 9. **Imputar un gasto ya creado** (RF-NUC-174): el coste nace con `source` = el propio gasto (`expenses`, `expense`, id) y `subject` = la entidad elegida, ya `LINKED`; `isAllocatedCost(cost)` lo distingue. Lo escriben solo `allocateCost` y `deallocateCost`, y le valen las reglas 3 y 8. Vive lo que su gasto: `syncFromProvider` con `deleted` lo borra, aunque el módulo de la entidad esté desactivado, así que nunca queda `DETACHED`. Bloqueos: clave del origen → gasto → hogar → clave del destino → coste. Emite, además de `recorded` y `removed`, `core.cost.allocated` y `core.cost.deallocated`, que sí se auditan.
+10. **La copia del importe del módulo**: un registro que guarda su importe lo declara en `providers.costCopies` (leerlo, con bloqueo o sin él, y escribirlo). El núcleo lo iguala con `core_cost` en tres momentos: al recibir `core.cost.updated` (`followCostUpdated(moduleId)`), al reactivar el módulo en un hogar (dentro de esa transacción, antes de `onEnable`) y cada día (`core.costs.sync`), por un módulo retirado que vuelve o una entrega fallida. Bloquea el registro y después lee el coste, así que no pisa un cambio posterior del módulo; no toca `updatedAt` ni la fecha.
 
 Para que una entidad admita gastos imputados, su módulo:
 
@@ -1200,7 +1202,7 @@ listDocumentsFor(ctx, ref: EntityRef): Promise<Document[]>
 listExpiringDocuments(ctx, opts: { moduleId: ModuleId; before: string }): Promise<Document[]>   // de todas las entidades del módulo; sin archivados
 archiveDocumentsFor(ctx, ref: EntityRef, opts?: { tx?: TenantDb }): Promise<void>               // al archivar la entidad
 restoreDocumentsFor(ctx, ref: EntityRef, opts?: { tx?: TenantDb }): Promise<void>               // al recuperarla: solo los que archivó la anterior
-removeDocumentsFor(ctx, ref: EntityRef, opts?: { tx?: TenantDb }): Promise<void>                // al borrarla
+removeDocumentsFor(ctx, refs: EntityRef | EntityRef[], opts?: { tx?: TenantDb }): Promise<void> // al borrarla, con lo que se va en cascada; después de bloquear sus filas y sus costes
 ```
 
 - El módulo declara sus tipos en `descriptor.documentKinds`; los del núcleo valen para todos. No guarda identificadores de documentos ni tiene tablas propias.

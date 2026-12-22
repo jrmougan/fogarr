@@ -402,6 +402,11 @@ export const expenseSchema = z.object({
   origin: expenseOriginSchema.nullable().optional(),
   /** @since 38 A qué entidad de otro módulo se ha imputado desde Gastos (RF-NUC-174), o nulo. Nunca a la vez que `origin`. */
   allocation: expenseAllocationSchema.nullable().optional(),
+  /**
+   * @since 41 Cuántos documentos del archivador tiene: se borran con él (RF-GAS-05 CA7). Cuenta
+   * también los que quien mira no puede leer. Solo al leer UN gasto.
+   */
+  documentCount: z.number().int().min(0).optional(),
 });
 export type Expense = z.infer<typeof expenseSchema>;
 

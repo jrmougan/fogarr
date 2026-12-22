@@ -43,7 +43,7 @@ export const householdDetail = (view: HouseholdView = household(), { expenses = 
 
 export const settings = (overrides: Partial<PetsSettings> = {}): PetsSettings => ({ ...PETS_DEFAULT_SETTINGS, ...overrides });
 
-const audit = { createdByMemberId: "m1", createdAt: "2026-12-01T10:00:00.000Z", updatedAt: "2026-12-01T10:00:00.000Z", canUpdate: true, canDelete: true };
+const audit = { createdByMemberId: "m1", createdAt: "2026-12-01T10:00:00.000Z", updatedAt: "2026-12-01T10:00:00.000Z", canUpdate: true, canDelete: true, documentCount: 0 };
 
 export const contact = (overrides: Partial<ContactRef> = {}): ContactRef => ({ id: "c1", name: "Clínica Sol", phone: "600 111 222", phoneAlt: null, emergencyPhone: null, archived: false, ...overrides });
 

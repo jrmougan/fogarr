@@ -646,24 +646,54 @@ export async function removeDocument(ctx: HouseholdContext, documentId: string):
 // Las tres toman la clave de las series de recordatorios, haya documentos o no: se llaman cuando el
 // módulo ya ha bloqueado TODAS las filas suyas que vaya a tocar.
 
-/** Lee y bloquea los documentos de una entidad, incluidos los que se estuvieran creando. */
-async function lockFor(tx: TenantDb, ref: EntityRef): Promise<DocumentRow[]> {
+/** Lee y bloquea los documentos de unas entidades, incluidos los que se estuvieran creando. */
+async function lockFor(tx: TenantDb, refs: readonly EntityRef[]): Promise<DocumentRow[]> {
+  if (refs.length === 0) return [];
   await lockSeries(tx);
-  return tx
+  const wanted = new Map<string, EntityRef[]>();
+  for (const ref of refs) {
+    const key = `${ref.moduleId}.${ref.entityType}`;
+    wanted.set(key, [...(wanted.get(key) ?? []), ref]);
+  }
+  const rows: DocumentRow[] = [];
+  for (const [first, ...rest] of wanted.values()) {
+    if (!first) continue;
+    rows.push(
+      ...(await tx
+        .selectFrom("core_document")
+        .select(COLUMNS)
+        .where("subjectModule", "=", first.moduleId)
+        .where("subjectType", "=", first.entityType)
+        .where("subjectId", "in", [first, ...rest].map((ref) => ref.entityId))
+        .orderBy("id")
+        .forUpdate()
+        .execute()),
+    );
+  }
+  return rows;
+}
+
+/**
+ * Cuántos documentos tiene cada entidad (de un mismo tipo), los pueda leer o no quien pregunta: para
+ * avisar antes de borrarla sin decir cuáles son. Las que no tienen ninguno no salen.
+ */
+export async function countDocumentsOf(db: TenantDb, { moduleId, entityType }: Pick<EntityRef, "moduleId" | "entityType">, ids: readonly string[]): Promise<Map<string, number>> {
+  if (ids.length === 0) return new Map();
+  const rows = await db
     .selectFrom("core_document")
-    .select(COLUMNS)
-    .where("subjectModule", "=", ref.moduleId)
-    .where("subjectType", "=", ref.entityType)
-    .where("subjectId", "=", ref.entityId)
-    .orderBy("id")
-    .forUpdate()
+    .select(["subjectId", (eb) => eb.cast<number>(eb.fn.countAll(), "int4").as("count")])
+    .where("subjectModule", "=", moduleId)
+    .where("subjectType", "=", entityType)
+    .where("subjectId", "in", ids)
+    .groupBy("subjectId")
     .execute();
+  return new Map(rows.map((row) => [String(row.subjectId), row.count]));
 }
 
 /** El módulo archiva su entidad: archiva sus documentos con `archivedWithSubject` y cancela sus avisos. */
 export async function archiveDocumentsFor(ctx: HouseholdContext, ref: EntityRef, opts: { tx?: TenantDb } = {}): Promise<void> {
   await (opts.tx ?? ctx.db).transaction(async (tx) => {
-    const rows = (await lockFor(tx, ref)).filter((row) => row.archivedAt === null);
+    const rows = (await lockFor(tx, [ref])).filter((row) => row.archivedAt === null);
     if (rows.length === 0) return;
     const ids = rows.map((row) => row.id);
     await tx.updateTable("core_document").set({ archivedAt: ctx.now, archivedWithSubject: true, updatedAt: ctx.now }).where("id", "in", ids).execute();
@@ -674,7 +704,7 @@ export async function archiveDocumentsFor(ctx: HouseholdContext, ref: EntityRef,
 /** El módulo recupera su entidad: vuelven SOLO los que archivó `archiveDocumentsFor`, con su aviso. */
 export async function restoreDocumentsFor(ctx: HouseholdContext, ref: EntityRef, opts: { tx?: TenantDb } = {}): Promise<void> {
   await (opts.tx ?? ctx.db).transaction(async (tx) => {
-    const rows = (await lockFor(tx, ref)).filter((row) => row.archivedWithSubject);
+    const rows = (await lockFor(tx, [ref])).filter((row) => row.archivedWithSubject);
     if (rows.length === 0) return;
     await tx
       .updateTable("core_document")
@@ -688,9 +718,11 @@ export async function restoreDocumentsFor(ctx: HouseholdContext, ref: EntityRef,
 /**
  * El módulo borra su entidad: borra sus documentos, sus enlaces y sus recordatorios. En la MISMA
  * transacción que borra la fila, y con esa fila ya bloqueada: así ninguno que se cree a la vez queda sin dueño.
+ * Lo que se va con ella en cascada (los registros de un vehículo, los recibos de un contrato) va en `refs`.
+ * Toda entidad `attachable` que se pueda borrar la llama: lo recorre `documents-subjects.int.test.ts`.
  */
-export async function removeDocumentsFor(ctx: HouseholdContext, ref: EntityRef, opts: { tx?: TenantDb } = {}): Promise<void> {
+export async function removeDocumentsFor(ctx: HouseholdContext, refs: EntityRef | readonly EntityRef[], opts: { tx?: TenantDb } = {}): Promise<void> {
   await (opts.tx ?? ctx.db).transaction(async (tx) => {
-    await deleteRows(ctx, tx, await lockFor(tx, ref));
+    await deleteRows(ctx, tx, await lockFor(tx, "entityId" in refs ? [refs] : refs));
   });
 }

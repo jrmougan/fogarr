@@ -39,7 +39,7 @@ const manifest: ServerModuleManifest = {
     { event: "core.reminder.completed", handler: () => import("./server/reminder-events").then((m) => m.onReminderCompleted) },
     { event: "core.reminder.skipped", handler: () => import("./server/reminder-events").then((m) => m.onReminderSkipped) },
     // El importe se editó en Gastos: la copia de trabajo de la intervención o del recibo lo sigue (apartado 8.5).
-    { event: "core.cost.updated", handler: () => import("./server/cost-events").then((m) => m.onCostUpdated) },
+    { event: "core.cost.updated", handler: () => import("@/core/costs").then((m) => m.followCostUpdated("maintenance")) },
     // Quien se va deja de estar asignado a sus tareas y a sus incidencias (RF-MAN-31).
     { event: "core.member.left", handler: () => import("./server/member-events").then((m) => m.onMemberLeft) },
   ],
@@ -53,6 +53,7 @@ const manifest: ServerModuleManifest = {
   ],
   providers: {
     calendar: () => import("./server/calendar").then((m) => m.maintenanceCalendar),
+    costCopies: () => import("./server/cost-copies").then((m) => m.maintenanceCostCopies),
     costTargets: () => import("./server/cost-targets").then((m) => m.maintenanceCostTargets),
     contactUsage: () => import("./server/contact-usage").then((m) => m.maintenanceContactUsage),
     export: () => import("./server/export").then((m) => m.maintenanceExporter),

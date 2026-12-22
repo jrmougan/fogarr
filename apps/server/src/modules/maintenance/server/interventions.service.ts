@@ -7,6 +7,7 @@ import { listFor, unlink } from "@/core/attachments";
 import { assertContact } from "@/core/contacts";
 import { recordCost, removeCost, updateCost } from "@/core/costs";
 import { keysetPage, sumInt, toPage, type TenantDb } from "@/core/db";
+import { removeDocumentsFor } from "@/core/documents";
 import { emit } from "@/core/events";
 import type { Translate } from "@/core/i18n";
 import type { HouseholdContext } from "@/core/kernel";
@@ -214,6 +215,7 @@ export async function removeIntervention(ctx: HouseholdContext, input: { interve
     // Sin enlaces, los ficheros los recoge la purga.
     for (const attachment of await listFor(inTx, ref)) await unlink(inTx, attachment.id, ref);
     await tx.deleteFrom("maintenance_intervention").where("id", "=", row.id).execute();
+    await removeDocumentsFor(ctx, ref, { tx });
     await emit(ctx, "maintenance.intervention.deleted", { interventionId: row.id }, { tx, ref, summaryParams: { title: row.title } });
   });
   return { id: input.interventionId, deleted: true };

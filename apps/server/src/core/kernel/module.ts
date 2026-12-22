@@ -198,7 +198,7 @@ export interface CostProvider {
     ctx: HouseholdContext,
     providerRefIds: string[],
     t: Translate,
-  ): Promise<Array<{ providerRefId: string; href: string; editHref: string | null; settled: boolean; splitSummary: string }>>;
+  ): Promise<Array<{ providerRefId: string; href: string; editHref: string | null; settled: boolean; splitSummary: string; /** Documentos que se irían con él si lo borrara este miembro; 0 si `remove` lo conservaría. */ documentCount: number }>>;
 }
 
 /**
@@ -386,6 +386,16 @@ export interface HouseholdExporter {
   summary?(ctx: HouseholdContext): Promise<{ hasMonetaryData: boolean }>;
 }
 
+/** Dónde guarda un módulo la copia del importe del coste de un tipo de registro (RF-NUC-128). */
+export interface CostCopy {
+  /** Importe guardado de esos registros; con `lock`, bloqueados hasta el final de la transacción. */
+  read(db: TenantDb, ids: readonly string[], options: { lock: boolean }): Promise<Array<{ id: string; amountCents: number | null }>>;
+  /** Pone el importe, y lo que dependa de él, en un registro ya bloqueado. Sin tocar `updatedAt`. */
+  write(tx: TenantDb, id: string, amountCents: number): Promise<void>;
+}
+/** Una por cada `entities[].type` con `costable: true`. */
+export type CostCopies = Readonly<Record<string, CostCopy>>;
+
 /** Una entidad tal como la ve el miembro que sincroniza, con el esquema de salida del contrato. */
 export interface SyncEntity {
   entityType: string;
@@ -450,6 +460,8 @@ export interface ServerModuleManifest {
     costs?: () => Promise<CostProvider>;
     /** Si alguna entidad del módulo admite gastos imputados (RF-NUC-174). */
     costTargets?: () => Promise<CostTargetProvider>;
+    /** Si el módulo registra costes y guarda su importe. Lo iguala el núcleo; exige consumir `core.cost.updated` con `followCostUpdated`. */
+    costCopies?: () => Promise<CostCopies>;
     /** Herramientas MCP del módulo (RF-NUC-144). */
     mcp?: () => Promise<readonly McpTool[]>;
     export?: () => Promise<HouseholdExporter>;

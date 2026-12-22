@@ -6,7 +6,7 @@ Dentro de `/api/v1` solo se admiten cambios aditivos (`docs/arquitectura/05-clie
 
 Cola de escrituras de la aplicación (`docs/cambios/2026-12-10-app-adjuntos-y-cola.md`). El contrato no cambia: `createApiClient` acepta un contexto por llamada (`ApiCallContext { idempotencyKey? }`) que envía `Idempotency-Key` solo en esa petición; exporta `IDEMPOTENCY_KEY_HEADER`, `IDEMPOTENT_REPLAYED_HEADER` e `isOfflineProcedure(path)`. Sin contexto, el cliente se comporta igual que antes.
 
-## Revisión 41 (sin publicar)
+## Revisión 42 (sin publicar)
 
 Módulo Mascotas, primera parte (`docs/cambios/2026-12-20-modulo-mascotas.md`; `docs/spec/04-mascotas.md` §5). Rutas bajo `H/pets`; un id de otro hogar responde 404; borrar devuelve `{ id, deleted: true }`.
 
@@ -16,7 +16,15 @@ Módulo Mascotas, primera parte (`docs/cambios/2026-12-20-modulo-mascotas.md`; `
 - Nuevos `medications.*` (con `pause`, `resume` y `finish`; 409 `PET_MEDICATION_NOT_ACTIVE`) y `medicationDoses.*`.
 - Nuevos `visits.*` (con `complete` y `cancel`; 409 `PET_VISIT_ALREADY_COMPLETED`; `COST_LOCKED_*` al cambiar o borrar lo que lleva coste).
 - Nuevos `careTasks.*`, `careLogs.create` · `remove`, `today.get` y `upcoming.list`.
+- Las visitas y las vacunas llevan `documentCount`: los documentos del archivador que se borran con ellas (0 a quien no puede borrarlas).
 - `medicationDoses.create` y `careLogs.create` son `offline: true` y de intención: responden 200 con la marca que haya; `alreadyLogged` dice si era de otra petición. Un `id` de cliente reutilizado con otra toma u ocurrencia, 409 `CONFLICT` (`data.reason = "log-id-reused"`).
+
+## Revisión 41 (sin publicar)
+
+Documentos de un gasto (`docs/cambios/2026-12-22-documentos-huerfanos-e-importes.md`; RF-GAS-05 CA7).
+
+- `expenses.expenses.get` y las escrituras que devuelven UN gasto ganan `documentCount`: los documentos del archivador que se borran con él, los pueda leer o no quien mira.
+- El enlace al gasto de un coste (`link` de `core.costs.*` y de los registros de los módulos) gana `documentCount` (0 si el gasto se conservaría al borrar su registro); `vehicles.vehicles.get` y `maintenance.contracts.get`, para quien puede borrarlos, `expenseDocumentCount`, la suma de los de sus registros.
 
 ## Revisión 40 (sin publicar)
 

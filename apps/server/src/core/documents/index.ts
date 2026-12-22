@@ -3,6 +3,7 @@
 export { configureDocuments, documentsConfig, type DocumentsConfig } from "./config";
 export {
   archiveDocumentsFor,
+  countDocumentsOf,
   createDocument,
   getDocument,
   listDocuments,

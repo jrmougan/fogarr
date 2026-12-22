@@ -216,7 +216,8 @@
         "yearsMonths": "{years, plural, one {# año} other {# años}} y {months, plural, one {# mes} other {# meses}}",
         "approxYears": "≈ {years, plural, one {# año} other {# años}}",
         "approxMonths": "≈ {months, plural, =0 {menos de un mes} one {# mes} other {# meses}}"
-      }
+      },
+      "documentsWarning": "{count, plural, one {Tiene # documento en el archivador, que se borrará también} other {Tiene # documentos en el archivador, que se borrarán también}}"
     },
     "due": {
       "title": "Próximos cuidados",

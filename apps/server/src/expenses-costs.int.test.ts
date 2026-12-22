@@ -324,8 +324,8 @@ describe.skipIf(!integrationDatabaseAvailable())("gastos: proveedor de costes (P
       expect(seen).toHaveLength(2);
       expect(seen).toEqual(
         expect.arrayContaining([
-          { providerRefId: one.providerRefId, href: `/expenses/${one.providerRefId}`, editHref: null, settled: false, splitSummary: "A partes iguales entre 4" },
-          { providerRefId: two.providerRefId, href: `/expenses/${two.providerRefId}`, editHref: `/expenses/${two.providerRefId}/edit`, settled: false, splitSummary: "A partes iguales entre 4" },
+          { providerRefId: one.providerRefId, href: `/expenses/${one.providerRefId}`, editHref: null, settled: false, splitSummary: "A partes iguales entre 4", documentCount: 0 },
+          { providerRefId: two.providerRefId, href: `/expenses/${two.providerRefId}`, editHref: `/expenses/${two.providerRefId}/edit`, settled: false, splitSummary: "A partes iguales entre 4", documentCount: 0 },
         ]),
       );
       await settled(home);
