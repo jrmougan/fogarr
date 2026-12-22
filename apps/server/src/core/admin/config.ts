@@ -31,6 +31,8 @@ export interface AdminConfig {
     | "FOGARR_PUSH_CONTENT"
     | "FOGARR_DEVICE_PAIRING"
   >;
+  /** Emisor del SSO configurado, o `null`: un vínculo con otro ya no sirve para entrar. */
+  ssoIssuer: string | null;
   /** Nombres de los proveedores de lectura de tickets configurados. Ni direcciones ni claves. */
   ocrProviders: readonly string[];
   /** Cola de trabajos: pedir una copia y saber si el proceso la tiene en marcha. */

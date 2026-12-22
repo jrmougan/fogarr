@@ -292,6 +292,21 @@ describe.skipIf(!mysqlAvailable())("import-killbill: MySQL de killbill → Postg
     expect(again.anomalies.map((item) => item.code)).not.toContain("A-STALE");
   });
 
+  it("RF-NUC-18 (reimportar): quién administra lo decide fogarr; reimportar ni devuelve ni quita la administración", async () => {
+    const db = integrationDb();
+    const admins = async () => (await db.selectFrom("core_user").select("id").where("isInstanceAdmin", "=", true).orderBy("id").execute()).map(({ id }) => id);
+    const before = await admins();
+    expect(before).toContain("u_ana");
+    const setAdmins = async (ids: string[]) => {
+      await db.updateTable("core_user").set({ isInstanceAdmin: false }).execute();
+      await db.updateTable("core_user").set({ isInstanceAdmin: true }).where("id", "in", ids).execute();
+    };
+    await setAdmins(["u_bea"]);
+    expect((await importWith()).exitCode).toBe(EXIT.OK);
+    expect(await admins()).toEqual(["u_bea"]);
+    await setAdmins(before);
+  });
+
   describe("fase 6: tickets a adjuntos (apartado 6) y V-6", () => {
     const seriesId = () => receiptAttachmentId(RECEIPT_JPEG, "c_pisokb");
     const pngId = () => receiptAttachmentId(RECEIPT_PNG, "c_pisokb");

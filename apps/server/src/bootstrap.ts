@@ -273,6 +273,7 @@ export async function bootstrap(registry: ModuleRegistry, env: Env): Promise<Boo
       FOGARR_PUSH_CONTENT: env.FOGARR_PUSH_CONTENT,
       FOGARR_DEVICE_PAIRING: env.FOGARR_DEVICE_PAIRING,
     },
+    ssoIssuer: authEnv.oidc?.issuer ?? null,
     ocrProviders: ocr.providers.map(({ id }) => id),
     jobs: { enqueue: (job, payload) => runner.enqueue(job, payload), status: () => runner.status() },
     startedAt: new Date(),

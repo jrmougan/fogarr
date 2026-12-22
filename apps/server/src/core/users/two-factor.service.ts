@@ -9,7 +9,7 @@ import type {
   TwoFactorStartInput,
   TwoFactorStartOutput,
 } from "@fogarr/core/contract";
-import { DeniedError, ForbiddenError, PolicyError, RateLimitedError } from "@fogarr/core/kernel";
+import { DeniedError, ForbiddenError, PolicyError, RateLimitedError, UnauthorizedError } from "@fogarr/core/kernel";
 import { createId } from "@fogarr/core/lib/ids";
 import { accountIdOf, SSO_PROVIDER_ID, type TwoFactorCrypto } from "@/core/auth";
 import { jsonb, type DB } from "@/core/db";
@@ -185,6 +185,8 @@ export async function confirmTwoFactor(
       }
       const step = crypto.matchTotpStep(await crypto.decryptSecret(row.secret), input.code, now);
       if (step === null) throw invalidCode();
+
+      if ((await lockUser(trx, userId))?.disabledAt !== null) throw new UnauthorizedError("La cuenta está desactivada");
 
       const recovery = crypto.newRecoveryCodes(userId);
       await trx

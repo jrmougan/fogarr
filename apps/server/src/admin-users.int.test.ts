@@ -478,6 +478,44 @@ describe.skipIf(!integrationDatabaseAvailable())("administración de cuentas (Po
     for (const options of attempts) expect((await me(options)).status).toBe(401);
   });
 
+  it("RF-NUC-18 (carreras): lo creado con la desactivación ya en marcha se corta también", async () => {
+    const admin = await createAdmin();
+    const ana = await createUser("Ana");
+    // Con la cuenta retenida, la desactivación espera y la sesión se abre seguro mientras tanto. La clave
+    // espera también a la cuenta: nace antes, y se revoca, o ya no nace.
+    const { disabling, creating, cookie } = await db()
+      .transaction()
+      .execute(async (trx) => {
+        await trx.selectFrom("core_user").select("id").where("id", "=", ana.id).forNoKeyUpdate().execute();
+        const disabling = patch(admin, ana.id, { disabled: true });
+        const creating = call("POST", "/api/v1/me/api-keys", { name: "carrera" }, { cookie: ana.cookie });
+        return { disabling, creating, cookie: await openSession(ana.email) };
+      });
+    ok(await disabling);
+    const key = await creating;
+    const attempts: CallOptions[] = [{ cookie }, ...(key.status === 201 ? [{ bearer: String(key.json?.["key"]) }] : [])];
+    for (const options of attempts) expect((await me(options)).status).toBe(401);
+    ok(await patch(admin, ana.id, { disabled: false }));
+    for (const options of attempts) expect((await me(options)).status).toBe(401);
+  });
+
+  it("RF-NUC-18 (invitaciones): las que creó dejan de servir al desactivarla, y no reviven al reactivarla", async () => {
+    const admin = await createAdmin();
+    const ana = await createUser("Ana");
+    const householdId = String(ok(await call("POST", "/api/v1/households", { name: "Casa", type: "HOME" }, { cookie: ana.cookie }), 201)["id"]);
+    const created = ok(await call("POST", `/api/v1/households/${householdId}/invites`, { role: "ADMIN", expiresAt: new Date(Date.now() + 86_400_000).toISOString() }, { cookie: ana.cookie }), 201);
+    const token = String(created["token"]);
+    const register = () => call("POST", "/api/v1/register", { name: "Otra Ana", email: `otra-${createId()}@admin.test`, password: PASSWORD, inviteToken: token });
+    ok(await patch(admin, ana.id, { disabled: true }));
+    expectCode(await register(), 403, "INVITE_REQUIRED");
+    // Aunque la fila no se hubiera revocado, quien la creó ya no puede invitar.
+    await db().updateTable("core_household_invite").set({ revokedAt: null }).where("householdId", "=", householdId).execute();
+    expectCode(await register(), 403, "INVITE_REQUIRED");
+    ok(await patch(admin, ana.id, { disabled: false }));
+    expectCode(await register(), 403, "INVITE_REQUIRED");
+    expect(await db().selectFrom("core_member").select("userId").where("householdId", "=", householdId).execute()).toEqual([{ userId: ana.id }]);
+  });
+
   // ------------------------------------------------------------------ Administradores
 
   it("RF-NUC-18 (administradores): conceder y retirar; nadie se desactiva a sí mismo ni deja la instancia sin administrador", async () => {
@@ -495,10 +533,17 @@ describe.skipIf(!integrationDatabaseAvailable())("administración de cuentas (Po
     expectCode(await patch(admin, admin.id, { isInstanceAdmin: false }), 409, "LAST_ADMIN");
     ok(await patch(admin, ana.id, { disabled: false }));
     // Ni quien aún no tiene con qué entrar: su enlace puede caducar.
-    const { password } = await integrationDb().selectFrom("core_account").select("password").where("userId", "=", ana.id).executeTakeFirstOrThrow();
-    await integrationDb().updateTable("core_account").set({ password: null }).where("userId", "=", ana.id).execute();
+    const { password } = await db().selectFrom("core_account").select("password").where("userId", "=", ana.id).executeTakeFirstOrThrow();
+    await db().updateTable("core_account").set({ password: null }).where("userId", "=", ana.id).execute();
     expectCode(await patch(admin, admin.id, { isInstanceAdmin: false }), 409, "LAST_ADMIN");
-    await integrationDb().updateTable("core_account").set({ password }).where("userId", "=", ana.id).execute();
+    await db().updateTable("core_account").set({ password }).where("userId", "=", ana.id).execute();
+    // Un vínculo de SSO sin ese SSO configurado tampoco es una forma de entrar.
+    const linkId = createId();
+    await db().updateTable("core_account").set({ password: null }).where("userId", "=", ana.id).execute();
+    await db().insertInto("core_account").values({ id: linkId, userId: ana.id, accountId: "https://retirado.test#ana", providerId: "oidc" }).execute();
+    expectCode(await patch(admin, admin.id, { isInstanceAdmin: false }), 409, "LAST_ADMIN");
+    await db().deleteFrom("core_account").where("id", "=", linkId).execute();
+    await db().updateTable("core_account").set({ password }).where("userId", "=", ana.id).execute();
     // Con otra activa, sí puede dejarlo, y pierde el acceso en la siguiente petición.
     ok(await patch(admin, admin.id, { isInstanceAdmin: false }));
     expect((await call("GET", ADMIN_USERS, undefined, { cookie: admin.cookie })).status).toBe(404);

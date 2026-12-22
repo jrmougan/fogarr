@@ -1,5 +1,5 @@
 import type { ChangePasswordInput, ChangePasswordOutput } from "@fogarr/core/contract";
-import { DeniedError, ForbiddenError, RateLimitedError } from "@fogarr/core/kernel";
+import { DeniedError, ForbiddenError, RateLimitedError, UnauthorizedError } from "@fogarr/core/kernel";
 import { revokeUserApiKeys } from "@/core/api-keys";
 import { getRootDb } from "@/core/db/root";
 import { revokeUserDevices } from "@/core/devices";
@@ -71,7 +71,8 @@ export async function changePassword(actor: Actor, input: ChangePasswordInput, o
 
   const passwordHash = await options.hashPassword(input.newPassword);
   return root.transaction().execute(async (trx) => {
-    await lockUser(trx, userId);
+    // Desactivada mientras se calculaba el hash: no queda una contraseña nueva para cuando se reactive.
+    if ((await lockUser(trx, userId))?.disabledAt !== null) throw new UnauthorizedError("La cuenta está desactivada");
     await trx.updateTable("core_account").set({ password: passwordHash, updatedAt: now }).where("id", "=", account.id).execute();
     const closed = await trx
       .deleteFrom("core_session")

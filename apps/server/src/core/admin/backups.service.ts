@@ -10,6 +10,7 @@ import { defineJob } from "@/core/jobs";
 import { logger } from "@/core/kernel";
 import { consumeRateLimit, type RateLimitRule } from "@/core/rate-limit";
 import { adminConfig, type AdminCall } from "./config";
+import { isWorkerAlive } from "./status.service";
 
 // `/admin/backups` (docs/spec/01-nucleo.md, RF-NUC-133). La petición solo ENCOLA; la copia la hace
 // quien ejecute los trabajos, que puede ser otro proceso (`fogarr worker`). Sin descarga ni borrado:
@@ -75,8 +76,9 @@ export async function requestBackup(call: AdminCall): Promise<{ requestedAt: str
       if (!lock.rows[0]?.taken || (await readPending(call.now, trx))) throw inProgress();
       await writeInstanceSetting(trx, BACKUP_REQUEST_SETTING, { requestedAt }, call.now);
       await recordAdminEvent(trx, { kind: "admin.backupRequested", userId: byUserId, byUserId, ip: call.clientIp, now: call.now });
-      // `null`: la cola se ha parado, o sigue ahí una petición anterior que nadie ha ejecutado.
-      if ((await jobs.enqueue(MANUAL_BACKUP_JOB)) === null) throw workerUnavailable();
+      // `null`: la cola se ha parado o ya hay una. Si el trabajador da señales, está con ella (esperó
+      // turno y su marca caducó); si no, es una petición anterior que nadie ha ejecutado.
+      if ((await jobs.enqueue(MANUAL_BACKUP_JOB)) === null) throw (await isWorkerAlive(call.now)) ? inProgress() : workerUnavailable();
     });
   return { requestedAt };
 }

@@ -10,7 +10,7 @@ import { readInstanceSetting, requireInstanceAdmin, writeInstanceSetting } from 
 import { defineJob } from "@/core/jobs";
 import { logger } from "@/core/kernel";
 import { adminConfig, type AdminCall } from "./config";
-import { statusChecks, type StatusFacts } from "./status-checks";
+import { HEARTBEAT_STALE_MS, statusChecks, type StatusFacts } from "./status-checks";
 
 // `/admin/status` (docs/spec/01-nucleo.md, RF-NUC-05): recoge los hechos; qué significan lo decide
 // `./status-checks`. No llama a ningún servicio externo y solo ve el entorno que nombra `AdminConfig`.
@@ -26,6 +26,12 @@ async function measure<T, F>(what: string, read: () => Promise<T>, fallback: F):
     logger.warn({ what, err: error instanceof Error ? error.message : String(error) }, "estado del sistema: no se ha podido medir");
     return fallback;
   }
+}
+
+/** Hay un trabajador, en este proceso o en otro, que ha dado señales hace poco. */
+export async function isWorkerAlive(now: Date): Promise<boolean> {
+  const heartbeat = await readHeartbeat();
+  return heartbeat !== null && now.getTime() - heartbeat.at.getTime() <= HEARTBEAT_STALE_MS;
 }
 
 async function readHeartbeat(): Promise<StatusFacts["heartbeat"]> {

@@ -129,8 +129,11 @@ async function loadTable(db: AnyDb, table: PlannedTable, rows: readonly Row[], p
   const toInsert: Row[] = [];
   for (const part of chunks(rows)) {
     const existing = new Map((await db.selectFrom(table).selectAll().where("id", "in", part.map((row) => row.id)).execute()).map((row) => [String(row["id"]), row]));
-    for (const row of part) {
-      const current = existing.get(row.id);
+    for (const planned of part) {
+      const current = existing.get(planned.id);
+      // Quién administra se decide en fogarr en cuanto la cuenta existe (RF-NUC-18): reimportar no
+      // devuelve ni quita la administración.
+      const row = table === "core_user" && current ? { ...planned, isInstanceAdmin: current["isInstanceAdmin"] } : planned;
       if (!current) {
         toInsert.push(row);
       } else if (differs(row, current)) {

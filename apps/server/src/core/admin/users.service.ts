@@ -8,6 +8,7 @@ import { getRootDb } from "@/core/db/root";
 import { deletePendingPairings, revokeUserDevices } from "@/core/devices";
 import { insertOwnedHousehold } from "@/core/households";
 import { recordAdminEvent, requireInstanceAdmin, type AdminEventKind } from "@/core/instance";
+import { revokeUserInvites } from "@/core/invites";
 import { ADMIN_PASSWORD_LINK_RULE, consumeRateLimit } from "@/core/rate-limit";
 import { deletePasswordResets, deletePendingChallenges, insertUser, issuePasswordReset, lockUser, PASSWORD_RESET_TTL_MS, passwordResetLink, removeTwoFactor } from "@/core/users";
 import { adminConfig, type AdminCall } from "./config";
@@ -15,7 +16,7 @@ import { canSignIn, readAdminUser, readAdminUsers, userNotFound } from "./users-
 import { adminTransaction, notifyAccountOwner } from "./users-write";
 
 // Cuentas de la instancia (docs/spec/01-nucleo.md, RF-NUC-18). Orden de bloqueo: administradores →
-// segundo factor → cuenta → sesiones, enlaces, emparejamientos, dispositivos y claves. Ningún
+// segundo factor → cuenta → sesiones, enlaces, emparejamientos, invitaciones, dispositivos y claves. Ningún
 // enlace ni su token sale de aquí más que en la respuesta que lo entrega.
 
 type Trx = Transaction<DB>;
@@ -116,6 +117,7 @@ async function cutAccess(trx: Trx, userId: string, call: AdminCall): Promise<Rev
   await deletePasswordResets(trx, userId);
   await deletePendingChallenges(trx, userId);
   await deletePendingPairings(trx, userId);
+  await revokeUserInvites(trx, userId, call.now);
   const devices = await revokeUserDevices(trx, userId, options);
   const apiKeys = await revokeUserApiKeys(trx, userId, options);
   return { sessions: sessions.length, devices, apiKeys };
@@ -133,7 +135,7 @@ async function assertAnotherAdmin(trx: Trx, userId: string): Promise<void> {
     .where("disabledAt", "is", null)
     .where("isGuest", "=", false)
     .where("id", "!=", userId)
-    .where(canSignIn)
+    .where((eb) => canSignIn(eb, adminConfig().ssoIssuer))
     .limit(1)
     .executeTakeFirst();
   if (!other) throw new PolicyError("LAST_ADMIN", "Tiene que quedar al menos un administrador activo");

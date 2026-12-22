@@ -1,19 +1,25 @@
 import { sql, type ExpressionBuilder, type Kysely } from "kysely";
 import type { AdminUser, AdminUserListInput } from "@fogarr/core/contract";
 import { NotFoundError } from "@fogarr/core/kernel";
-import { SSO_PROVIDER_ID } from "@/core/auth";
+import { accountIdOf, SSO_PROVIDER_ID } from "@/core/auth";
 import { instantFromDb, keysetPage, toPage, type DB } from "@/core/db";
+import { adminConfig } from "./config";
 
 export const userNotFound = () => new NotFoundError("Usuario no encontrado");
 
-/** La cuenta ya tiene con qué entrar: contraseña fijada o vínculo de SSO. */
-export function canSignIn(eb: ExpressionBuilder<DB, "core_user">) {
+/** La cuenta ya tiene con qué entrar: contraseña fijada o vínculo con el SSO configurado HOY. */
+export function canSignIn(eb: ExpressionBuilder<DB, "core_user">, ssoIssuer: string | null) {
   return eb.exists(
     eb
       .selectFrom("core_account as a")
       .select("a.id")
       .whereRef("a.userId", "=", "core_user.id")
-      .where((or) => or.or([or("a.password", "is not", null), or("a.providerId", "=", SSO_PROVIDER_ID)])),
+      .where((or) => 
+        or.or([
+          or("a.password", "is not", null),
+          ...(ssoIssuer === null ? [] : [or.and([or("a.providerId", "=", SSO_PROVIDER_ID), sql<boolean>`starts_with("a"."accountId", ${accountIdOf(ssoIssuer, "")})`])]),
+        ]),
+      ),
   );
 }
 
@@ -33,7 +39,7 @@ function userQuery(db: Kysely<DB>, now: Date) {
     ])
     .select((eb) => [
       eb.exists(eb.selectFrom("core_two_factor as f").select("f.id").whereRef("f.userId", "=", "core_user.id").where("f.verified", "=", true)).as("hasFactor"),
-      canSignIn(eb).as("canSignIn"),
+      canSignIn(eb, adminConfig().ssoIssuer).as("canSignIn"),
       eb
         .selectFrom("core_member as m")
         .innerJoin("core_household as h", "h.id", "m.householdId")

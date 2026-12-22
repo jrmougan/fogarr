@@ -14,4 +14,4 @@ export {
   type InviteRequestOptions,
   type ResolvedInvite,
 } from "./claim.service";
-export { createInvite, listInvites, revokeInvite } from "./invites.service";
+export { createInvite, listInvites, revokeInvite, revokeUserInvites } from "./invites.service";

@@ -234,7 +234,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   `requireInstanceAdmin`: sesión web de un administrador activo; a lo demás, el 404 de una ruta
   desconocida ANTES de leer el cuerpo (`core/http/handler.ts`). Lo que decide quién administra va
   detrás de `lockInstanceAdmins`. Cada acción escribe `recordAdminEvent` en su transacción. Desactivar
-  cierra sesiones, dispositivos y claves de API; una vía de acceso nueva se añade a esa purga. El estado
+  cierra sesiones, dispositivos, claves de API e invitaciones creadas; una vía de acceso nueva se añade a esa purga (`cutAccess`). El estado
   devuelve motivos de `STATUS_REASON_LEVELS`; sus textos (`core.admin.status.reasons`) dicen qué hacer.
   Nada de `core/admin` lee contenido de un hogar, y del entorno solo ve lo que nombra `AdminConfig`.
   Faltan: el correo, la pantalla del historial de seguridad y borrar cuentas. Sus decisiones visibles
