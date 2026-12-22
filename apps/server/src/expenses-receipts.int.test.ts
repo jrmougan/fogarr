@@ -1505,6 +1505,38 @@ describe.skipIf(!integrationDatabaseAvailable())("gastos: ticket y OCR (PostgreS
       expect(await rowOf(gone.expenseId)).toEqual(settled);
     });
 
+    it("RF-GAS-75 (CA7): al reactivar el módulo se reanudan las lecturas que esperaban, también una interrumpida a medias, y se avisa una vez a quien hizo la foto", async () => {
+      const home = await newHome("Reactivar: lecturas");
+      const waiting = await queued(home, "En cola");
+      const interrupted = await queued(home, "A medias");
+      const done = await queued(home, "Ya leída");
+      const deliveries = await deliveriesOf(home, "expenses.receiptScan.requested");
+      const requests = await requestsOf(home);
+      const requestOf = (item: { expenseId: string }) => String(requests.find((row) => row.expenseId === item.expenseId)?.id);
+      const isFor = (row: { payload: unknown }, item: { expenseId: string }) => (row.payload as { requestId: string }).requestId === requestOf(item);
+      // Se lee solo la tercera; las otras dos se quedan sin entregar.
+      await integrationDb().deleteFrom("core_event_outbox").where("id", "in", deliveries.filter((row) => !isFor(row, done)).map((row) => row.id)).execute();
+      expect(await runEvent(home, "expenses.receiptScan.requested")).toBe(1);
+      await integrationDb().updateTable("expenses_receipt_scan_request").set({ status: "READING", claimedAt: new Date(Date.now() - 600_000), attempts: 1 }).where("id", "=", requestOf(interrupted)).execute();
+      hits.length = 0;
+      await toggle(home, false);
+      await toggle(home, true);
+
+      expect((await deliveriesOf(home, "expenses.receiptScan.requested")).map((row) => (row.payload as { requestId: string }).requestId).sort()).toEqual([requestOf(waiting), requestOf(interrupted)].sort());
+      // La lectura no ocurre en la petición que activa el módulo.
+      expect(hits).toHaveLength(0);
+      expect(await runEvent(home, "expenses.receiptScan.requested")).toBe(2);
+      expect(hits).toHaveLength(2);
+      expect((await requestsOf(home)).map((row) => row.status)).toEqual(["DONE", "DONE", "DONE"]);
+      const notices = await integrationDb().selectFrom("core_notification").select(["recipientMemberId", "refId"]).where("householdId", "=", home.id).where("type", "=", "expenses.receiptScan.ready").execute();
+      expect(notices.map((row) => row.refId).sort()).toEqual([waiting, interrupted, done].map((item) => item.expenseId).sort());
+      expect(new Set(notices.map((row) => row.recipientMemberId))).toEqual(new Set([home.m.carlos]));
+
+      await toggle(home, false);
+      await toggle(home, true);
+      expect(await deliveriesOf(home, "expenses.receiptScan.requested")).toEqual([]);
+    });
+
     it("RF-GAS-32 (CA3, a la vez): el borrado de una foto que se entrega mientras se reactiva el módulo no se pierde", async () => {
       const home = await newHome("Reactivar a la vez");
       const make = async (description: string) => {

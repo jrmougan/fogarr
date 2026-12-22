@@ -544,6 +544,7 @@ Figuraba como futuro; la arquitectura de clientes lo convierte en requisito (`05
 - CA4: el gasto conserva la fecha civil elegida al crearlo, no la del envío.
 - CA5: editar y borrar gastos, declarar, confirmar, rechazar o cancelar liquidaciones y gestionar presupuestos, categorías y etiquetas exigen conexión.
 - CA6: la web no encola: sin conexión conserva el formulario y permite reintentar (RF-GAS-21 CA2).
+- CA7: una lectura que esperaba cuando se desactivó el módulo se reanuda al reactivarlo, con las reglas y los avisos de CA2. Si entretanto se borró la foto, se cierra sin leer. (NUEVO, 2026-12-22)
 
 **Futuro (sin detalle en esta pasada)**
 - RF-GAS-70 Multimoneda con tipo de cambio por gasto.
