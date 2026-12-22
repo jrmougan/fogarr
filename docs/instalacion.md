@@ -287,6 +287,7 @@ El motivo de que no arranque suele estar en la última (la base de datos) o en l
 | `POSTGRES_PASSWORD tiene caracteres que no valen` | Usa solo letras y cifras: la orden del apartado 2 da una válida |
 | `password authentication failed` | Has cambiado `POSTGRES_PASSWORD` después del primer arranque. Vuelve a poner la anterior. No uses `down -v`, que borra todos los datos |
 | `port is already allocated` | Otro programa usa ese puerto. Pon otro en `FOGARR_PORT` (y en `FOGARR_URL`, en el caso C). Con Caddy, los puertos 80 y 443 tienen que estar libres |
+| `ports are not available` justo después de cambiar `.env` o actualizar | Docker aún no ha soltado el puerto: `docker compose stop` y repite `docker compose up -d --wait` |
 | La página no carga desde otro equipo | Falta `FOGARR_BIND=0.0.0.0` (caso C; también si dejó de cargar al actualizar), o el dominio o los puertos no llegan a esta máquina (caso A) |
 | Con Caddy, `ERR_SSL_PROTOCOL_ERROR` u otro error de certificado | El motivo está en `docker compose logs caddy`, en las líneas con `"error"`: casi siempre, que el dominio aún no apunta aquí o que el puerto 80 está cerrado |
 | Entras y vuelve a pedir la contraseña | Estás en `http://` sin `FOGARR_INSECURE_COOKIES=true` (caso C) |

@@ -51,13 +51,13 @@ cosas: descargar `docker-compose.yml` y `.env.example` en vez de clonar, `FOGARR
 
 ## Tareas
 
-- [ ] Contrato, revisión 43 y *hooks*
-- [ ] Código de instalación y mensajes de arranque, con pruebas
-- [ ] Primeros pasos en el servidor, con pruebas de integración
-- [ ] Asistente y tarjeta en la web, con pruebas y e2e
-- [ ] Compose, `.env.example` y guía, con cada orden ejecutada
-- [ ] Revisión independiente siguiendo la guía desde cero
-- [ ] `docs/spec`, `03-tenancy-y-seguridad.md`, `AGENTS.md`, README y `CHANGELOG.md`
+- [x] Contrato, revisión 43 y *hooks*
+- [x] Código de instalación y mensajes de arranque, con pruebas
+- [x] Primeros pasos en el servidor, con pruebas de integración
+- [x] Asistente y tarjeta en la web, con pruebas y e2e
+- [x] Compose, `.env.example` y guía, con cada orden ejecutada
+- [x] Revisión independiente siguiendo la guía desde cero
+- [x] `docs/spec`, `03-tenancy-y-seguridad.md`, `AGENTS.md`, README y `CHANGELOG.md`
 
 ## Verificación
 
