@@ -61,6 +61,7 @@ test("RF-MAS-20, RF-MAS-30, RF-MAS-31, RF-MAS-51 y RF-MAS-110 (web): de la prime
     await form.locator("input[required]").nth(0).fill("Vacuna A");
     await form.locator("input[required]").nth(1).fill("1");
     await form.locator("select").nth(1).selectOption("YEAR");
+    await form.getByText("Fecha, avisos y notas").click();
     await form.getByLabel(/^Próxima fecha a mano/).fill(day(0));
     await expectNoOverflow(page);
     await save(page, "care-plan-form");
