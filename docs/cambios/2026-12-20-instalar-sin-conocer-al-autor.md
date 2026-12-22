@@ -1,6 +1,6 @@
 # Instalar fogarr sin conocer al autor
 
-- **Estado:** propuesto
+- **Estado:** aplicado (PR #97)
 
 ## Por qué
 
