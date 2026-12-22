@@ -51,18 +51,18 @@ programa, igual en todas las instalaciones, no quién administra esta.
 
 ## Decisiones por confirmar
 
-- [ ] El enlace de una cuenta nueva vale 24 horas; el de restablecer, 1 hora.
-- [ ] Nadie puede desactivar su propia cuenta; sí dejar de administrar si queda otra persona.
-- [ ] La persona afectada recibe un aviso por las cuatro acciones anteriores.
-- [ ] Desactivar una cuenta no la saca de sus hogares ni cambia sus gastos; quien administra ve en
+- El enlace de una cuenta nueva vale 24 horas; el de restablecer, 1 hora.
+- Nadie puede desactivar su propia cuenta; sí dejar de administrar si queda otra persona.
+- La persona afectada recibe un aviso por las cuatro acciones anteriores.
+- Desactivar una cuenta no la saca de sus hogares ni cambia sus gastos; quien administra ve en
       cuántos es la única propietaria, no en cuáles.
-- [ ] La lista de hogares enseña su nombre (también el de los personales, con su dueño).
-- [ ] Sin cuota por defecto. Al fijarla no se borra nada: solo se rechazan las subidas nuevas.
-- [ ] Pedir una copia desde la web no incluye los ficheros adjuntos.
-- [ ] Al desactivar una cuenta se anulan las invitaciones que había creado; reactivarla no las recupera.
-- [ ] Las copias pedidas a mano no se borran solas ni desde la web (como mucho, 6 por hora); el estado avisa
+- La lista de hogares enseña su nombre (también el de los personales, con su dueño).
+- Sin cuota por defecto. Al fijarla no se borra nada: solo se rechazan las subidas nuevas.
+- Pedir una copia desde la web no incluye los ficheros adjuntos.
+- Al desactivar una cuenta se anulan las invitaciones que había creado; reactivarla no las recupera.
+- Las copias pedidas a mano no se borran solas ni desde la web (como mucho, 6 por hora); el estado avisa
       si falta disco.
-- [ ] No se vuelve a pedir la contraseña para las acciones sensibles.
+- No se vuelve a pedir la contraseña para las acciones sensibles.
 
 ## Tareas
 
