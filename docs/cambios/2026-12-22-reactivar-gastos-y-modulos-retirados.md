@@ -1,6 +1,6 @@
 # Reactivar Gastos pone al día los tickets, y un módulo retirado recupera sus eventos
 
-- **Estado:** propuesto
+- **Estado:** aplicado (PR #92)
 
 ## Por qué
 
