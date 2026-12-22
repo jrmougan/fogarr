@@ -1,6 +1,6 @@
 # Borrar un registro se lleva sus documentos, y su importe no se queda atrás
 
-- **Estado:** propuesto
+- **Estado:** aplicado (PR #94)
 
 ## Por qué
 
