@@ -194,8 +194,17 @@ export async function startVehiclesHarness(prefix: string) {
     return rows.length;
   }
 
+  /**
+   * El trabajo de avisos recorre todos los hogares de la base, y cada prueba deja el suyo: quien lo
+   * pasa decenas de veces archiva antes los demás, que no son de su incumbencia.
+   */
+  async function onlyHome(home: Pick<Home, "id">): Promise<void> {
+    await integrationDb().updateTable("core_household").set({ status: "ARCHIVED" }).where("id", "<>", home.id).where("type", "=", "HOME").execute();
+  }
+
   const db = integrationDb;
   return {
+    onlyHome,
     app,
     t,
     ana,
