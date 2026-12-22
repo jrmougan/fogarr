@@ -49,3 +49,15 @@ for (const [kind, name] of Object.entries(NAMES)) {
     await expect(header.getByTestId("household-name")).toHaveText(name);
   });
 }
+
+test("RF-NUC-23, RNF-NUC-09: a 360 px el selector de hogares enseña entero un nombre largo sin espacios, sin desplazamiento horizontal", async ({ page, baseURL }) => {
+  const name = NAMES["sin espacios"];
+  await page.setViewportSize({ width: WIDTH, height: 740 });
+  await openHousehold(page, String(baseURL), name);
+  await page.goto("/households");
+  const shown = page.getByTestId("households-active").getByText(name).first();
+  await expect(shown).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(WIDTH);
+  // Se parte en varias líneas, no se recorta.
+  expect(await shown.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+});
