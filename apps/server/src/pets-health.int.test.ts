@@ -132,6 +132,36 @@ describe.skipIf(!integrationDatabaseAvailable())("mascotas: cartilla y pautas (P
     expect((await second.reminders()).filter(([status]) => status === "PENDING")).toEqual([["PENDING", day(5)]]);
   });
 
+  it("RF-NUC-175 y RF-MAS-31: completar el aviso de una pauta desde el núcleo no lo cierra: pide el registro, y guardarlo lo cierra", async () => {
+    const { home, petId, planId, vaccinate } = await setup({ nextDueDate: today });
+    const api = `/api/v1/households/${home.id}/reminders`;
+    const [open] = await h.reminders("carePlan", planId);
+    const url = `${api}/${open?.id}`;
+    const path = `/h/${home.id}/pets/care-plans/${planId}/record`;
+    expect((await ok(h.ana, "GET", url)).completionForm).toEqual({ path });
+    // Quien no puede registrar lo ve, pero sin formulario.
+    expect((await ok(h.eva, "GET", url)).completionForm).toEqual({ path: null });
+    const refused = await h.ana.send("POST", `${url}/complete`, {});
+    expect(refused.status).toBe(409);
+    expect(refused.json).toMatchObject({ code: "REMINDER_NEEDS_RECORD", data: { path } });
+    expect(refused.json.message).toContain("Sigue pendiente");
+    expect(await ok(h.ana, "GET", url)).toMatchObject({ status: "PENDING", completedAt: null });
+    expect((await h.outbox(home)).filter((row) => row.event === "core.reminder.completed")).toEqual([]);
+
+    await vaccinate(today);
+    expect(await ok(h.ana, "GET", url)).toMatchObject({ status: "DONE", completionForm: { path: null } });
+    // Ya hecho, completarlo devuelve lo mismo.
+    expect((await ok(h.ana, "POST", `${url}/complete`, {})).reminder.status).toBe("DONE");
+
+    // «Omitir» sigue igual, y las demás pautas también piden su registro.
+    for (const kind of ["DEWORMING_INTERNAL", "CHECKUP"]) {
+      const plan = await ok(h.ana, "POST", home.P("/care-plans"), { petId, kind, name: "Pauta D", intervalValue: 1, intervalUnit: "MONTH", nextDueDate: today });
+      const [reminder] = await h.reminders("carePlan", plan.id);
+      await fails(h.ana, "POST", `${api}/${reminder?.id}/complete`, {}, 409, "REMINDER_NEEDS_RECORD");
+      expect((await ok(h.ana, "POST", `${api}/${reminder?.id}/skip`, {})).reminder.status).toBe("SKIPPED");
+    }
+  });
+
   it("RF-MAS-31: un registro solo cumple una pauta de su tipo y de su mascota", async () => {
     const { home, petId, planId } = await setup();
     const kinds: Record<string, string> = {};

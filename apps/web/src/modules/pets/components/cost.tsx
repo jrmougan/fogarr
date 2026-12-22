@@ -37,7 +37,8 @@ export function useCostSection({ household, today, recordDate, cost, startsOn = 
   const { decimal } = useFormat(household);
   const { settings } = usePetsConfig(household.id);
   const base = useCostField({ householdId: household.id, today, cost, decimalSeparator: decimal });
-  const [on, setOn] = useState(Boolean(cost) || startsOn);
+  const [chosen, setOn] = useState<boolean | null>(null);
+  const on = chosen ?? (Boolean(cost) || startsOn);
   const [amount, setAmount] = useState<string | null>(null);
   const [date, setDate] = useState<string | null>(null);
   const [choice, setChoice] = useState<boolean | null>(null);
@@ -55,6 +56,8 @@ export function useCostSection({ household, today, recordDate, cost, startsOn = 
     problems,
     output,
     set: ({ date: nextDate, addToExpenses, amountText: nextAmount, ...patch }) => {
+      // Lo que se ha escrito no desaparece porque cambie `startsOn`.
+      setOn(true);
       if (nextAmount !== undefined) setAmount(nextAmount);
       if (nextDate !== undefined) setDate(nextDate);
       if (addToExpenses !== undefined) setChoice(addToExpenses);

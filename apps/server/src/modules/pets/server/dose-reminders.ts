@@ -27,7 +27,7 @@ export const keepsDoses = (pet: PetRow, medication: MedicationRow): boolean => i
 export const doseReminders = (db: TenantDb, medicationIds: readonly string[]) =>
   db
     .selectFrom("core_reminder")
-    .select(["id", "refId", "status", "dueAt", "dedupeKey", "completedAt", "completedByMemberId"])
+    .select(["id", "refId", "status", "dueAt", "dedupeKey", "completedAt", "updatedAt", "completedByMemberId"])
     .where("refModule", "=", "pets")
     .where("refType", "=", "medication")
     .where("refId", "in", medicationIds.length > 0 ? [...medicationIds] : [""])
@@ -206,7 +206,7 @@ export async function storeNext(tx: TenantDb, medication: MedicationRow, next: D
 }
 
 /** Cierra el recordatorio abierto de una toma recién marcada. */
-async function closeDose(source: PetsSource, pet: PetRow, medication: MedicationRow, reminder: DoseReminder, status: PetDoseStatus, timeZone: string): Promise<void> {
+async function closeDose(source: PetsSource, pet: PetRow, medication: MedicationRow, reminder: DoseReminder, status: PetDoseStatus, timeZone: string, doneAt?: Date): Promise<void> {
   const { now } = source;
   const slot = slotOfKey(medication.id, reminder.dedupeKey);
   if (reminder.status === "PENDING" && reminder.dueAt !== null && slot !== null && slot !== "next" && medication.status === "ACTIVE") {
@@ -219,7 +219,7 @@ async function closeDose(source: PetsSource, pet: PetRow, medication: Medication
       await upsertFrom(source, { ...inputOf(pet, medication, slot, next, await activeCarers(source.db, pet), timeZone), noticeSince: reminder.dueAt });
     }
   }
-  if (status === "GIVEN") await completeFrom(source, reminder.id);
+  if (status === "GIVEN") await completeFrom(source, reminder.id, { doneAt });
   else await skipFrom(source, reminder.id);
 }
 
@@ -252,9 +252,10 @@ async function earlierReminders(source: PetsSource, medication: MedicationRow, a
 
 /**
  * La toma de `at` acaba de quedar marcada (su fila ya está escrita): cierra todos sus recordatorios y deja
- * al día los demás, en la transacción de la marca. `closed`: si quien la cerró fue el núcleo.
+ * al día los demás, en la transacción de la marca. `doneAt`: cuándo se dio.
+ * `closed`: si quien la cerró fue el núcleo.
  */
-export async function closeDosesAt(source: PetsSource, pet: PetRow, medication: MedicationRow, at: Date, status: PetDoseStatus, timeZone: string, closed?: ClosedDose): Promise<void> {
+export async function closeDosesAt(source: PetsSource, pet: PetRow, medication: MedicationRow, at: Date, status: PetDoseStatus, timeZone: string, { doneAt, closed }: { doneAt?: Date; closed?: ClosedDose | undefined } = {}): Promise<void> {
   const { db: tx } = source;
   await lockSeries(tx);
   if (medication.status === "ACTIVE" && isCurrent(pet)) {
@@ -272,7 +273,7 @@ export async function closeDosesAt(source: PetsSource, pet: PetRow, medication: 
     }
   }
   for (const reminder of await doseReminders(tx, [medication.id]).where("status", "in", ["PENDING", "UNCONFIRMED"]).where("dueAt", "=", at).orderBy("id").execute()) {
-    await closeDose(source, pet, medication, reminder, status, timeZone);
+    await closeDose(source, pet, medication, reminder, status, timeZone, doneAt);
   }
   await settleDoses(source, pet, medication, timeZone, { closed });
 }

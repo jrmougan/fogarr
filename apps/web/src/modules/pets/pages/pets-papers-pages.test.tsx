@@ -142,7 +142,7 @@ describe("seguros", () => {
     await waitFor(() => expect(screen.getByTestId("cost-add-to-expenses")).toBeTruthy());
     await press("Guardar");
     await waitFor(() => expect(server.writes).toHaveLength(1));
-    expect(server.writes[0]).toEqual(["POST /pets/service-records", { kind: "INSURANCE_PREMIUM", title: "Seguro de Seguros Sol", startDate: TODAY, policyId: "po1", cost: { amountCents: 2_600, date: TODAY, paidByMemberId: "m1", createExpense: true } }]);
+    expect(server.writes[0]).toEqual(["POST /pets/service-records", { id: expect.any(String), kind: "INSURANCE_PREMIUM", title: "Seguro de Seguros Sol", startDate: TODAY, policyId: "po1", cost: { amountCents: 2_600, date: TODAY, paidByMemberId: "m1", createExpense: true } }]);
     expect((await screen.findByTestId("pets-saved")).textContent).toMatch(/^Guardado\. ./);
   });
 
@@ -179,17 +179,56 @@ describe("servicios y gasto", () => {
     expect(screen.queryByLabelText("Hasta")).toBeNull();
     await fill("Tipo", "BOARDING");
     expect(screen.getByLabelText<HTMLInputElement>("Nombre").value).toBe("Residencia");
-    await fill("Desde", daysFromToday(1));
     await fill(/^Importe/, "80");
-    await press("Guardar");
-    expect(await formError()).toContain("hoy o un día anterior");
+    // Pasar por una fecha futura no borra el importe ya escrito.
+    await fill("Desde", daysFromToday(1));
+    expect(screen.getByLabelText<HTMLInputElement>(/^Importe/).value).toBe("80");
     await fill("Desde", "2026-12-05");
     await fill("Hasta", "2026-12-01");
+    await press("Guardar");
     expect(await formError()).toContain("anterior al primero");
     await fill("Hasta", "2026-12-08");
     await press("Guardar");
     await waitFor(() => expect(server.writes).toHaveLength(1));
-    expect(server.writes[0]).toEqual(["POST /pets/service-records", { petId: "p1", kind: "BOARDING", title: "Residencia", startDate: "2026-12-05", endDate: "2026-12-08", cost: { amountCents: 8_000, date: "2026-12-05", paidByMemberId: "m1", createExpense: false } }]);
+    expect(server.writes[0]).toEqual(["POST /pets/service-records", { id: expect.any(String), petId: "p1", kind: "BOARDING", title: "Residencia", startDate: "2026-12-05", endDate: "2026-12-08", cost: { amountCents: 8_000, date: "2026-12-05", paidByMemberId: "m1", createExpense: false } }]);
+  });
+
+  it("RF-MAS-112 (web, reserva): con fecha futura no pide coste salvo que ya se haya pagado, y propone la fecha de hoy; reintentar lleva el mismo id", async () => {
+    let fails = true;
+    const server = fakeServer({ "POST /pets/service-records": () => (fails ? Response.error() : created(service())) });
+    await renderWithApp(tab(), { fetch: server.fetch });
+    await click("service-new");
+    await fill("Tipo", "BOARDING");
+    await fill("Desde", daysFromToday(1));
+    await fill("Tipo", "FEE");
+    await press("Guardar");
+    expect(await formError()).toContain("no pueden llevar una fecha futura");
+    await fill("Tipo", "BOARDING");
+    expect(screen.queryByLabelText(/^Importe/)).toBeNull();
+    expect(screen.getByTestId("service-booking-hint").textContent).toContain("Señal y resto");
+    await click("pets-cost-toggle");
+    await fill(/^Importe/, "30");
+    await press("Guardar");
+    await waitFor(() => expect(server.writes.length).toBeGreaterThan(0));
+    fails = false;
+    await screen.findByRole("alert");
+    await press("Guardar");
+    await waitFor(() => expect(server.writes.length).toBeGreaterThan(1));
+    const sent = server.writes.map(([, body]) => body as { id: string });
+    expect(sent.at(-1)).toMatchObject({ kind: "BOARDING", startDate: daysFromToday(1), cost: { amountCents: 3_000, date: daysFromToday(0) } });
+    expect(new Set(sent.map((body) => body.id)).size).toBe(1);
+  });
+
+  it("RF-MAS-112 (web, cancelar): conserva el gasto salvo que se diga que lo han devuelto, y la fila dice cómo está", async () => {
+    const booked = service({ startDate: daysFromToday(5), canCancel: true, cost: linkedCost() });
+    const server = fakeServer({ "GET /pets/service-records": () => page([booked, service({ id: "se2", cancelledOn: "2026-12-02" })]), "GET /pets/service-records/se1": () => Response.json(booked), "POST /pets/service-records/se1/cancel": () => Response.json({ ...booked, canCancel: false, cancelledOn: "2026-12-03" }) });
+    await renderWithApp(tab(household(), "se1"), { fetch: server.fetch });
+    await screen.findAllByTestId("service-booked");
+    expect(screen.getByTestId("service-cancelled").textContent).toBe("Cancelada");
+    await click("service-cancel");
+    expect(screen.getByTestId<HTMLInputElement>("service-refunded").checked).toBe(false);
+    fireEvent.click(within(dialog()).getByRole("button", { name: "Cancelar la reserva", hidden: true }));
+    await waitFor(() => expect(server.writes).toEqual([["POST /pets/service-records/se1/cancel", { refunded: false }]]));
   });
 
   it("RF-MAS-112 y RF-MAS-115 (web): `?record=` lo destaca con su gasto, y al borrarlo pregunta por él", async () => {

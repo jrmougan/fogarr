@@ -19,7 +19,7 @@ import { listPolicies, createPolicy, getPolicy, updatePolicy, removePolicy, rene
 import { listDiets, createDiet, getDiet, updateDiet, removeDiet } from "../server/diets.service";
 import { listSupplies, createSupply, getSupply, updateSupply, removeSupply, requestRestock } from "../server/supplies.service";
 import { listPurchases, createPurchase, getPurchase, removePurchase } from "../server/supply-purchases.service";
-import { listServices, createService, getService, updateService, removeService } from "../server/service-records.service";
+import { cancelService, listServices, createService, getService, updateService, removeService } from "../server/service-records.service";
 import { getCostSummary } from "../server/cost-summary.service";
 import { removePet } from "../server/pet-removal.service";
 import { getHealthRecord, getCareSheet } from "../server/printables.service";
@@ -154,6 +154,7 @@ export const petsRouter = api.pets.router({
     create: api.pets.serviceRecords.create.handler(({ input, context }) => createService(context.ctx, input, context.t)),
     get: api.pets.serviceRecords.get.handler(({ input, context }) => getService(context.ctx, input, context.t)),
     update: api.pets.serviceRecords.update.handler(({ input, context }) => updateService(context.ctx, input, context.t)),
+    cancel: api.pets.serviceRecords.cancel.handler(({ input, context }) => cancelService(context.ctx, input, context.t)),
     remove: api.pets.serviceRecords.remove.handler(({ input, context }) => removeService(context.ctx, input, context.t)),
   },
   costs: {

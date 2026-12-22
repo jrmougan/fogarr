@@ -122,7 +122,7 @@ describe("compras", () => {
     expect(screen.getByTestId("purchase-run-out").textContent).not.toBe(before);
     await press("Guardar la compra");
     expect((await screen.findByTestId("pets-saved")).textContent).toMatch(/^Guardado\. ./);
-    expect(server.writes).toEqual([["POST /pets/supply-purchases", { supplyId: "s1", purchasedOn: TODAY, packages: 2, cost: { amountCents: 9_100, date: TODAY, paidByMemberId: "m1", createExpense: true } }]]);
+    expect(server.writes).toEqual([["POST /pets/supply-purchases", { id: expect.any(String), supplyId: "s1", purchasedOn: TODAY, packages: 2, cost: { amountCents: 9_100, date: TODAY, paidByMemberId: "m1", createExpense: true } }]]);
   });
 
   it("RF-MAS-92 (a, web): el coste es opcional y una compra futura no se guarda", async () => {
@@ -135,7 +135,7 @@ describe("compras", () => {
     await fill("Fecha", TODAY);
     await press("Guardar la compra");
     await screen.findByTestId("pets-saved");
-    expect(server.writes).toEqual([["POST /pets/supply-purchases", { supplyId: "s1", purchasedOn: TODAY, packages: 1 }]]);
+    expect(server.writes).toEqual([["POST /pets/supply-purchases", { id: expect.any(String), supplyId: "s1", purchasedOn: TODAY, packages: 1 }]]);
   });
 
   it("RF-MAS-115 (web): al borrar una compra con gasto pregunta también por él", async () => {

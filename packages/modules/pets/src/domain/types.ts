@@ -871,7 +871,8 @@ export const supplyPurchaseSchema = z.object({
   ...removable,
 });
 export type SupplyPurchase = z.infer<typeof supplyPurchaseSchema>;
-export const createSupplyPurchaseSchema = z.object({ supplyId: idSchema, purchasedOn: plainDateSchema.optional(), packages: z.number().int().min(1).max(1000).optional(), notes: optionalText(2000), receiptAttachmentIds: attachmentIds, cost: costInputSchema.nullable().optional() });
+/** `id`: el del formulario, para repetir el envío sin duplicar. */
+export const createSupplyPurchaseSchema = z.object({ id: idSchema.optional(), supplyId: idSchema, purchasedOn: plainDateSchema.optional(), packages: z.number().int().min(1).max(1000).optional(), notes: optionalText(2000), receiptAttachmentIds: attachmentIds, cost: costInputSchema.nullable().optional() });
 export type CreateSupplyPurchaseInput = z.infer<typeof createSupplyPurchaseSchema>;
 
 // ---------------------------------------------------------------------------------------
@@ -887,6 +888,10 @@ export const serviceRecordSchema = z.object({
   title: z.string(),
   startDate: z.string(),
   endDate: z.string().nullable(),
+  /** Día en que se canceló la reserva. */
+  cancelledOn: z.string().nullable(),
+  /** Es una reserva que aún no ha empezado y puedo cancelarla. */
+  canCancel: z.boolean(),
   contactId: z.string().nullable(),
   contact: contactRefSchema.nullable(),
   notes: z.string().nullable(),
@@ -908,9 +913,14 @@ const serviceFields = {
 };
 export const updateServiceRecordSchema = z.object(serviceFields).partial();
 export type UpdateServiceRecordInput = z.infer<typeof updateServiceRecordSchema>;
-/** Con `petId`, de esa mascota; sin él, solo la prima de una póliza (`policyId`). */
-export const createServiceRecordSchema = updateServiceRecordSchema.extend({ petId: idSchema.optional(), policyId: idSchema.optional(), kind: serviceFields.kind, title: serviceFields.title });
+/**
+ * Con `petId`, de esa mascota; sin él, solo la prima de una póliza (`policyId`). `startDate` futura: una reserva; su
+ * coste lleva la fecha del PAGO, hoy si no se dice. `id`: el del formulario, para repetir el envío sin duplicar.
+ */
+export const createServiceRecordSchema = updateServiceRecordSchema.extend({ id: idSchema.optional(), petId: idSchema.optional(), policyId: idSchema.optional(), kind: serviceFields.kind, title: serviceFields.title });
 export type CreateServiceRecordInput = z.infer<typeof createServiceRecordSchema>;
+/** `refunded`: se devolvió lo pagado, así que se quitan el coste y su gasto. Sin él, se conservan. */
+export const cancelServiceRecordSchema = z.object({ refunded: z.boolean().optional() });
 export const serviceRecordListInputSchema = petIdFilterSchema.extend({ policyId: idSchema.optional() });
 
 // ---------------------------------------------------------------------------------------

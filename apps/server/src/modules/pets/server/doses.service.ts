@@ -1,7 +1,7 @@
 import { isPlannedDose, isSequential } from "@fogarr/module-pets/domain/medication-schedule";
 import type { MedicationDose } from "@fogarr/module-pets/domain/types";
 import type { PageQuery } from "@fogarr/core/contract";
-import { ForbiddenError } from "@fogarr/core/kernel";
+import { DoneAtRequiredError, ForbiddenError } from "@fogarr/core/kernel";
 import { createId, isClientId } from "@fogarr/core/lib/ids";
 import { keysetPage, toPage, type TenantDb } from "@/core/db";
 import { emitFrom } from "@/core/events";
@@ -73,8 +73,9 @@ export async function absorbDose(source: PetsSource, medication: MedicationRow, 
 }
 
 /** Lo que necesita `settleDoses` de una toma cerrada desde el núcleo. `key`: la que tenía, si se sabe; el cierre la deja libre. */
-const closedDose = (medication: MedicationRow, { dueAt, completedAt, dedupeKey }: DoseReminder, timeZone: string, key: string | null | undefined = dedupeKey): ClosedDose | undefined =>
-  dueAt && completedAt ? { slot: slotOfReminder(medication.id, key, dueAt, timeZone), dueAt, at: completedAt } : undefined;
+const closedDose = (medication: MedicationRow, { dueAt, updatedAt, status, dedupeKey }: DoseReminder, timeZone: string, key: string | null | undefined = dedupeKey): ClosedDose | undefined =>
+  // Cuándo se CERRÓ, no cuándo se dio (`completedAt`): de eso depende la que se saltó el núcleo.
+  dueAt && (status === "DONE" || status === "SKIPPED") ? { slot: slotOfReminder(medication.id, key, dueAt, timeZone), dueAt, at: updatedAt } : undefined;
 
 /**
  * Pone al día lo que pasó con un recordatorio desde el NÚCLEO, con la medicación bloqueada: si sigue cerrado y
@@ -99,7 +100,11 @@ export async function listDoses(ctx: HouseholdContext, input: In["medicationDose
   return toPage(rows, input as PageQuery, (row) => toDose(ctx, row));
 }
 
-export async function logDose(ctx: HouseholdContext, input: In["medicationDoses"]["create"], _t: Translate): Promise<Out["medicationDoses"]["create"]> {
+/**
+ * Marca una toma. De una SIN CONFIRMAR, «dada» sin decir cuándo es a su hora prevista, no a la de ahora
+ * (RF-MAS-46 f); con `asksTime` (MCP) hay que decirlo.
+ */
+export async function logDose(ctx: HouseholdContext, input: In["medicationDoses"]["create"], _t: Translate, { asksTime = false }: { asksTime?: boolean } = {}): Promise<Out["medicationDoses"]["create"]> {
   requirePermission(ctx, "pets.medication.logDose");
   if (input.id !== undefined && !isClientId(input.id)) throw invalid("id", "El identificador de cliente no es un cuid2");
   const at = input.scheduledAt == null ? null : new Date(input.scheduledAt);
@@ -117,6 +122,7 @@ export async function logDose(ctx: HouseholdContext, input: In["medicationDoses"
         return { ...toDose(ctx, own), alreadyLogged: false };
       }
     }
+    let isUnconfirmed = false;
     if (at !== null) {
       const known = await doseQuery(tx).where("medicationId", "=", medication.id).where("scheduledAt", "=", at).executeTakeFirst();
       if (known) return { ...toDose(ctx, known), alreadyLogged: true };
@@ -126,17 +132,24 @@ export async function logDose(ctx: HouseholdContext, input: In["medicationDoses"
       const elsewhere = reminders.find((row) => row.status === "DONE" || row.status === "SKIPPED");
       const absorbed = elsewhere && (await absorbDose(source, medication, elsewhere));
       if (elsewhere && absorbed) {
-        await closeDosesAt(source, pet, medication, at, absorbed.status, timezone, closedDose(medication, elsewhere, timezone));
+        await closeDosesAt(source, pet, medication, at, absorbed.status, timezone, { closed: closedDose(medication, elsewhere, timezone) });
         return { ...toDose(ctx, absorbed), alreadyLogged: true };
       }
+      isUnconfirmed = reminders.some((row) => row.status === "UNCONFIRMED");
       if (reminders.length === 0 && !isPlannedDose(medication, at, timezone)) throw invalid("scheduledAt", "No hay ninguna toma prevista a esa hora");
       if (at.getTime() - ctx.now.getTime() > MAX_AHEAD_MS) throw invalid("scheduledAt", "Falta más de un día para esa toma");
       if (medication.status === "ACTIVE" && (await earlierDose(source, medication, at, timezone)) === "WAITING") throw invalid("scheduledAt", "Antes toca otra toma que aún no ha llegado");
     }
-    const row = await insertDose(source, medication, { id: input.id, scheduledAt: at, status: input.status, loggedAt: doneAt(ctx, input.loggedAt), loggedByMemberId: ctx.member.id, notes: input.notes ?? null });
+    const late = at !== null && isUnconfirmed && input.status === "GIVEN";
+    if (late && input.loggedAt === undefined && asksTime) {
+      throw new DoneAtRequiredError("Nadie la marcó a su hora: hay que decir cuándo se dio", { field: "loggedAt", scheduledAt: at.toISOString() });
+    }
+    if (late && input.loggedAt !== undefined && at.getTime() - Date.parse(input.loggedAt) > MAX_AHEAD_MS) throw invalid("loggedAt", "Es más de un día antes de su hora");
+    const loggedAt = late && input.loggedAt === undefined ? at : doneAt(ctx, input.loggedAt);
+    const row = await insertDose(source, medication, { id: input.id, scheduledAt: at, status: input.status, loggedAt, loggedByMemberId: ctx.member.id, notes: input.notes ?? null });
     // La mascota está bloqueada y no había fila: solo puede chocar el identificador del cliente.
     if (!row) throw idReused();
-    if (at !== null) await closeDosesAt(source, pet, medication, at, row.status, timezone);
+    if (at !== null) await closeDosesAt(source, pet, medication, at, row.status, timezone, { doneAt: row.loggedAt });
     return { ...toDose(ctx, row), alreadyLogged: false };
   });
 }

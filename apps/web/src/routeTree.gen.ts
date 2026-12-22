@@ -132,6 +132,7 @@ import { Route as AppHHouseholdIdPetsPetIdDewormingsNewRouteImport } from './rou
 import { Route as AppHHouseholdIdPetsPetIdVaccinationsVaccinationIdRouteImport } from './routes/_app/h/$householdId/pets/$petId/vaccinations/$vaccinationId'
 import { Route as AppHHouseholdIdPetsPetIdVaccinationsImportRouteImport } from './routes/_app/h/$householdId/pets/$petId/vaccinations/import'
 import { Route as AppHHouseholdIdPetsPetIdVaccinationsNewRouteImport } from './routes/_app/h/$householdId/pets/$petId/vaccinations/new'
+import { Route as AppHHouseholdIdPetsCarePlansCarePlanIdRecordRouteImport } from './routes/_app/h/$householdId/pets/care-plans/$carePlanId/record'
 import { Route as AppHHouseholdIdPetsGoEntityTypeEntityIdRouteImport } from './routes/_app/h/$householdId/pets/go/$entityType/$entityId'
 import { Route as AppHHouseholdIdPetsMedicationsMedicationIdIndexRouteImport } from './routes/_app/h/$householdId/pets/medications/$medicationId/index'
 import { Route as AppHHouseholdIdPetsMedicationsMedicationIdEditRouteImport } from './routes/_app/h/$householdId/pets/medications/$medicationId/edit'
@@ -883,6 +884,12 @@ const AppHHouseholdIdPetsPetIdVaccinationsNewRoute =
     path: '/$petId/vaccinations/new',
     getParentRoute: () => AppHHouseholdIdPetsRouteRoute,
   } as any)
+const AppHHouseholdIdPetsCarePlansCarePlanIdRecordRoute =
+  AppHHouseholdIdPetsCarePlansCarePlanIdRecordRouteImport.update({
+    id: '/care-plans/$carePlanId/record',
+    path: '/care-plans/$carePlanId/record',
+    getParentRoute: () => AppHHouseholdIdPetsRouteRoute,
+  } as any)
 const AppHHouseholdIdPetsGoEntityTypeEntityIdRoute =
   AppHHouseholdIdPetsGoEntityTypeEntityIdRouteImport.update({
     id: '/go/$entityType/$entityId',
@@ -1197,6 +1204,7 @@ export interface FileRoutesByFullPath {
   '/h/$householdId/pets/$petId/vaccinations/$vaccinationId': typeof AppHHouseholdIdPetsPetIdVaccinationsVaccinationIdRoute
   '/h/$householdId/pets/$petId/vaccinations/import': typeof AppHHouseholdIdPetsPetIdVaccinationsImportRoute
   '/h/$householdId/pets/$petId/vaccinations/new': typeof AppHHouseholdIdPetsPetIdVaccinationsNewRoute
+  '/h/$householdId/pets/care-plans/$carePlanId/record': typeof AppHHouseholdIdPetsCarePlansCarePlanIdRecordRoute
   '/h/$householdId/pets/go/$entityType/$entityId': typeof AppHHouseholdIdPetsGoEntityTypeEntityIdRoute
   '/h/$householdId/pets/medications/$medicationId/edit': typeof AppHHouseholdIdPetsMedicationsMedicationIdEditRoute
   '/h/$householdId/vehicles/$vehicleId/fines/$fineId': typeof AppHHouseholdIdVehiclesVehicleIdFinesFineIdRoute
@@ -1345,6 +1353,7 @@ export interface FileRoutesByTo {
   '/h/$householdId/pets/$petId/vaccinations/$vaccinationId': typeof AppHHouseholdIdPetsPetIdVaccinationsVaccinationIdRoute
   '/h/$householdId/pets/$petId/vaccinations/import': typeof AppHHouseholdIdPetsPetIdVaccinationsImportRoute
   '/h/$householdId/pets/$petId/vaccinations/new': typeof AppHHouseholdIdPetsPetIdVaccinationsNewRoute
+  '/h/$householdId/pets/care-plans/$carePlanId/record': typeof AppHHouseholdIdPetsCarePlansCarePlanIdRecordRoute
   '/h/$householdId/pets/go/$entityType/$entityId': typeof AppHHouseholdIdPetsGoEntityTypeEntityIdRoute
   '/h/$householdId/pets/medications/$medicationId/edit': typeof AppHHouseholdIdPetsMedicationsMedicationIdEditRoute
   '/h/$householdId/vehicles/$vehicleId/fines/$fineId': typeof AppHHouseholdIdVehiclesVehicleIdFinesFineIdRoute
@@ -1503,6 +1512,7 @@ export interface FileRoutesById {
   '/_app/h/$householdId/pets/$petId/vaccinations/$vaccinationId': typeof AppHHouseholdIdPetsPetIdVaccinationsVaccinationIdRoute
   '/_app/h/$householdId/pets/$petId/vaccinations/import': typeof AppHHouseholdIdPetsPetIdVaccinationsImportRoute
   '/_app/h/$householdId/pets/$petId/vaccinations/new': typeof AppHHouseholdIdPetsPetIdVaccinationsNewRoute
+  '/_app/h/$householdId/pets/care-plans/$carePlanId/record': typeof AppHHouseholdIdPetsCarePlansCarePlanIdRecordRoute
   '/_app/h/$householdId/pets/go/$entityType/$entityId': typeof AppHHouseholdIdPetsGoEntityTypeEntityIdRoute
   '/_app/h/$householdId/pets/medications/$medicationId/edit': typeof AppHHouseholdIdPetsMedicationsMedicationIdEditRoute
   '/_app/h/$householdId/vehicles/$vehicleId/fines/$fineId': typeof AppHHouseholdIdVehiclesVehicleIdFinesFineIdRoute
@@ -1661,6 +1671,7 @@ export interface FileRouteTypes {
     | '/h/$householdId/pets/$petId/vaccinations/$vaccinationId'
     | '/h/$householdId/pets/$petId/vaccinations/import'
     | '/h/$householdId/pets/$petId/vaccinations/new'
+    | '/h/$householdId/pets/care-plans/$carePlanId/record'
     | '/h/$householdId/pets/go/$entityType/$entityId'
     | '/h/$householdId/pets/medications/$medicationId/edit'
     | '/h/$householdId/vehicles/$vehicleId/fines/$fineId'
@@ -1809,6 +1820,7 @@ export interface FileRouteTypes {
     | '/h/$householdId/pets/$petId/vaccinations/$vaccinationId'
     | '/h/$householdId/pets/$petId/vaccinations/import'
     | '/h/$householdId/pets/$petId/vaccinations/new'
+    | '/h/$householdId/pets/care-plans/$carePlanId/record'
     | '/h/$householdId/pets/go/$entityType/$entityId'
     | '/h/$householdId/pets/medications/$medicationId/edit'
     | '/h/$householdId/vehicles/$vehicleId/fines/$fineId'
@@ -1966,6 +1978,7 @@ export interface FileRouteTypes {
     | '/_app/h/$householdId/pets/$petId/vaccinations/$vaccinationId'
     | '/_app/h/$householdId/pets/$petId/vaccinations/import'
     | '/_app/h/$householdId/pets/$petId/vaccinations/new'
+    | '/_app/h/$householdId/pets/care-plans/$carePlanId/record'
     | '/_app/h/$householdId/pets/go/$entityType/$entityId'
     | '/_app/h/$householdId/pets/medications/$medicationId/edit'
     | '/_app/h/$householdId/vehicles/$vehicleId/fines/$fineId'
@@ -2877,6 +2890,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppHHouseholdIdPetsPetIdVaccinationsNewRouteImport
       parentRoute: typeof AppHHouseholdIdPetsRouteRoute
     }
+    '/_app/h/$householdId/pets/care-plans/$carePlanId/record': {
+      id: '/_app/h/$householdId/pets/care-plans/$carePlanId/record'
+      path: '/care-plans/$carePlanId/record'
+      fullPath: '/h/$householdId/pets/care-plans/$carePlanId/record'
+      preLoaderRoute: typeof AppHHouseholdIdPetsCarePlansCarePlanIdRecordRouteImport
+      parentRoute: typeof AppHHouseholdIdPetsRouteRoute
+    }
     '/_app/h/$householdId/pets/go/$entityType/$entityId': {
       id: '/_app/h/$householdId/pets/go/$entityType/$entityId'
       path: '/go/$entityType/$entityId'
@@ -3328,6 +3348,7 @@ interface AppHHouseholdIdPetsRouteRouteChildren {
   AppHHouseholdIdPetsPetIdVaccinationsVaccinationIdRoute: typeof AppHHouseholdIdPetsPetIdVaccinationsVaccinationIdRoute
   AppHHouseholdIdPetsPetIdVaccinationsImportRoute: typeof AppHHouseholdIdPetsPetIdVaccinationsImportRoute
   AppHHouseholdIdPetsPetIdVaccinationsNewRoute: typeof AppHHouseholdIdPetsPetIdVaccinationsNewRoute
+  AppHHouseholdIdPetsCarePlansCarePlanIdRecordRoute: typeof AppHHouseholdIdPetsCarePlansCarePlanIdRecordRoute
   AppHHouseholdIdPetsGoEntityTypeEntityIdRoute: typeof AppHHouseholdIdPetsGoEntityTypeEntityIdRoute
   AppHHouseholdIdPetsMedicationsMedicationIdEditRoute: typeof AppHHouseholdIdPetsMedicationsMedicationIdEditRoute
   AppHHouseholdIdPetsMedicationsMedicationIdIndexRoute: typeof AppHHouseholdIdPetsMedicationsMedicationIdIndexRoute
@@ -3381,6 +3402,8 @@ const AppHHouseholdIdPetsRouteRouteChildren: AppHHouseholdIdPetsRouteRouteChildr
       AppHHouseholdIdPetsPetIdVaccinationsImportRoute,
     AppHHouseholdIdPetsPetIdVaccinationsNewRoute:
       AppHHouseholdIdPetsPetIdVaccinationsNewRoute,
+    AppHHouseholdIdPetsCarePlansCarePlanIdRecordRoute:
+      AppHHouseholdIdPetsCarePlansCarePlanIdRecordRoute,
     AppHHouseholdIdPetsGoEntityTypeEntityIdRoute:
       AppHHouseholdIdPetsGoEntityTypeEntityIdRoute,
     AppHHouseholdIdPetsMedicationsMedicationIdEditRoute:

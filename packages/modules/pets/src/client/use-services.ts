@@ -36,6 +36,13 @@ export function useUpdateServiceRecord() {
   return useMutation(api.serviceRecords.update.mutationOptions({ onSuccess: invalidate }));
 }
 
+/** Cancela una reserva que aún no ha empezado. */
+export function useCancelServiceRecord() {
+  const api = usePetsApi();
+  const invalidate = useInvalidatePets();
+  return useMutation(api.serviceRecords.cancel.mutationOptions({ onSuccess: invalidate }));
+}
+
 export function useRemoveServiceRecord() {
   const api = usePetsApi();
   const invalidate = useInvalidatePets();

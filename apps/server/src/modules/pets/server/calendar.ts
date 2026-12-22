@@ -1,7 +1,8 @@
 import { CALENDAR_MAX_PROVIDER_ITEMS } from "@fogarr/core/kernel";
 import { addToPlainDate, isPlainDate, type PlainDate } from "@fogarr/core/lib/dates";
 import type { CalendarProvider, HouseholdContext } from "@/core/kernel";
-import { refOf } from "./common";
+import { RESERVABLE_SERVICE_KINDS } from "@fogarr/module-pets/domain/enums";
+import { refOf, todayOf } from "./common";
 import { readSettings } from "./read-settings";
 
 type Items = Awaited<ReturnType<CalendarProvider["list"]>>;
@@ -87,26 +88,31 @@ async function birthdays(ctx: HouseholdContext, range: Range): Promise<Items> {
 }
 
 /**
- * Estancias en residencia (RF-MAS-112), un elemento por día: la agenda no tiene rangos sin hora. Van como ya
- * ocurridas para que cada día que queda no llene «Próximamente».
+ * Servicios reservados y ya hechos (RF-MAS-112), sin los cancelados; una estancia, un elemento por día: la agenda no
+ * tiene rangos sin hora. Solo su primer día cuenta como pendiente, para que los demás no llenen «Próximamente».
  */
-async function boardingItems(ctx: HouseholdContext, range: Range): Promise<Items> {
-  const stays = await ctx.db
+async function serviceItems(ctx: HouseholdContext, range: Range): Promise<Items> {
+  const today = todayOf(ctx);
+  const services = await ctx.db
     .selectFrom("pets_service_record")
     .innerJoin("pets_pet", "pets_pet.id", "pets_service_record.petId")
-    .select(["pets_service_record.id", "pets_service_record.startDate", "pets_service_record.endDate", "pets_pet.name as pet"])
-    .where("pets_service_record.kind", "=", "BOARDING")
+    .select(["pets_service_record.id", "pets_service_record.kind", "pets_service_record.startDate", "pets_service_record.endDate", "pets_pet.name as pet"])
+    .where("pets_service_record.kind", "in", [...RESERVABLE_SERVICE_KINDS])
+    .where("pets_service_record.cancelledOn", "is", null)
     .where("pets_service_record.startDate", "<=", range.to)
     .where((eb) => eb.or([eb("pets_service_record.startDate", ">=", range.from), eb("pets_service_record.endDate", ">=", range.from)]))
+    // Lo reservado para una mascota que ya no está no se enseña.
+    .where((eb) => eb.or([eb("pets_service_record.startDate", "<=", today), eb("pets_pet.status", "in", ["ACTIVE", "LOST"])]))
     .orderBy("pets_service_record.startDate")
     .orderBy("pets_service_record.id")
     .limit(LIMIT)
     .execute();
   const items: Items = [];
-  for (const stay of stays) {
-    const last = stay.endDate ?? stay.startDate;
-    for (let date = stay.startDate < range.from ? (range.from as PlainDate) : stay.startDate; date <= last && date <= range.to && items.length < LIMIT; date = addToPlainDate(date, { days: 1 })) {
-      items.push({ id: `pets:serviceRecord:${stay.id}:${date}`, date, kind: "pets.boarding", titleKey: "pets.calendar.boarding", titleParams: { pet: stay.pet }, ref: refOf("serviceRecord", stay.id), done: true });
+  for (const { id, kind, startDate, endDate, pet } of services) {
+    const last = endDate ?? startDate;
+    for (let date = startDate < range.from ? (range.from as PlainDate) : startDate; date <= last && date <= range.to && items.length < LIMIT; date = addToPlainDate(date, { days: 1 })) {
+      const done = date !== startDate || date < today;
+      items.push({ id: `pets:serviceRecord:${id}:${date}`, date, kind: "pets.service", titleKey: `pets.calendar.service.${kind}`, titleParams: { pet }, ref: refOf("serviceRecord", id), ...(done ? { done } : {}) });
     }
   }
   return items;
@@ -116,7 +122,7 @@ async function boardingItems(ctx: HouseholdContext, range: Range): Promise<Items
 export const petsCalendar: CalendarProvider = {
   async list(ctx, range) {
     if (!ctx.can("pets.pet.read")) return [];
-    const items = (await Promise.all([ctx.can("pets.health.read") ? doneItems(ctx, range) : [], birthdays(ctx, range), ctx.can("pets.cost.read") ? boardingItems(ctx, range) : []])).flat();
+    const items = (await Promise.all([ctx.can("pets.health.read") ? doneItems(ctx, range) : [], birthdays(ctx, range), ctx.can("pets.cost.read") ? serviceItems(ctx, range) : []])).flat();
     return items.sort((a, b) => ((a.date ?? "") < (b.date ?? "") ? -1 : (a.date ?? "") > (b.date ?? "") ? 1 : 0));
   },
 };

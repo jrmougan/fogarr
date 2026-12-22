@@ -179,6 +179,19 @@ describe.skipIf(!integrationDatabaseAvailable())("mascotas: dieta y suministros 
     }
   });
 
+  it("RF-MAS-92 (reintento): el mismo id no duplica la compra ni su gasto, tampoco a la vez; con otros datos, 409", async () => {
+    const { supply, home, get } = await setup();
+    const food = await supply();
+    const url = home.P("/supply-purchases");
+    const body = { id: createId(), supplyId: food.id, purchasedOn: today, packages: 1, cost: { amountCents: 2_000 } };
+    const replies = await Promise.all([1, 2, 3].map(() => h.ana.send("POST", url, body)));
+    expect(replies.map((reply) => [reply.status, reply.json.id])).toEqual([1, 2, 3].map(() => [201, body.id]));
+    expect(await ok(h.ana, "POST", url, body)).toMatchObject({ id: body.id, cost: { amountCents: 2_000 } });
+    expect(await get(food.id)).toMatchObject({ estimatedRunOutDate: day(10) });
+    expect(await integrationDb().selectFrom("expenses_expense").select("id").where("householdId", "=", home.id).execute()).toHaveLength(1);
+    await fails(h.ana, "POST", url, { ...body, packages: 2 }, 409, "PET_RECORD_ALREADY_SAVED");
+  });
+
   it("RF-MAS-91 y RF-MAS-92 c: cambiar la regla mueve el aviso; en `MANUAL` o desactivado no hay; repetirlo no lo duplica", async () => {
     const { home, petId, supply, buy, patch } = await setup();
     const food = await supply();

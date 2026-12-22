@@ -1,5 +1,5 @@
-import type { PetServiceKind } from "@fogarr/module-pets/domain/enums";
-import type { ServiceRecord, UpdateServiceRecordInput } from "@fogarr/module-pets/domain/types";
+import { isReservable, type PetServiceKind } from "@fogarr/module-pets/domain/enums";
+import type { CostInput, ServiceRecord, UpdateServiceRecordInput } from "@fogarr/module-pets/domain/types";
 import type { Cost, PageQuery } from "@fogarr/core/contract";
 import type { PlainDate } from "@fogarr/core/lib/dates";
 import { createId } from "@fogarr/core/lib/ids";
@@ -11,15 +11,17 @@ import type { Translate } from "@/core/i18n";
 import type { HouseholdContext } from "@/core/kernel";
 import { requirePermission } from "@/core/permissions";
 import { releaseAttachments, removeDocumentsOf, setAttachments } from "./attachment-links";
-import { changedFields, contactRefs, doneDay, lockCurrentPet, lockPet, petQuery, refOf } from "./common";
+import { createOnce, isSamePayment } from "./client-id";
+import { changedFields, contactRefs, doneDay, lockCurrentPet, lockPet, petQuery, refOf, todayOf } from "./common";
 import type { In, Out } from "./contract-types";
 import { costForDetail, dropCost, syncCost, type CostOf } from "./cost-link";
-import { invalid, notFound } from "./errors";
+import { alreadySaved, invalid, notFound, serviceCancelled, serviceNotCancellable } from "./errors";
 import { attachmentIdsOf } from "./health-support";
 import { lockPolicy } from "./insurance-reminders";
 
 // Servicios y otros gastos (RF-MAS-112) y el pago de una prima (RF-MAS-72). El importe vive en `core_cost`:
-// se apunta a la mascota o, si la póliza cubre a varias, a la póliza.
+// se apunta a la mascota o, si la póliza cubre a varias, a la póliza. Lo que se reserva admite una fecha futura;
+// la fecha de su coste es siempre la del pago.
 
 const serviceQuery = (db: TenantDb) => db.selectFrom("pets_service_record").selectAll();
 type ServiceRow = Awaited<ReturnType<ReturnType<typeof serviceQuery>["executeTakeFirstOrThrow"]>>;
@@ -34,6 +36,7 @@ async function toServices(ctx: HouseholdContext, rows: readonly ServiceRow[]): P
   if (rows.length === 0) return [];
   const petIds = [...new Set(rows.flatMap((row) => row.petId ?? []))];
   const canManage = ctx.can("pets.supply.manage");
+  const today = todayOf(ctx);
   const [contact, receipts, pets, papers] = await Promise.all([
     contactRefs(ctx, rows.map((row) => row.contactId)),
     // Un ticket dice lo que costó.
@@ -50,6 +53,8 @@ async function toServices(ctx: HouseholdContext, rows: readonly ServiceRow[]): P
     title: row.title,
     startDate: row.startDate,
     endDate: row.endDate,
+    cancelledOn: row.cancelledOn,
+    canCancel: canManage && isCancellable(row, today),
     contactId: row.contactId,
     contact: contact(row.contactId),
     notes: row.notes,
@@ -62,6 +67,9 @@ async function toServices(ctx: HouseholdContext, rows: readonly ServiceRow[]): P
     documentCount: papers.get(row.id) ?? 0,
   }));
 }
+
+/** Una reserva se cancela hasta el día en que empieza, incluido. */
+const isCancellable = (row: Pick<ServiceRow, "kind" | "startDate" | "cancelledOn">, today: PlainDate) => row.cancelledOn === null && isReservable(row.kind) && row.startDate >= today;
 
 async function serviceOf(db: TenantDb, id: string): Promise<ServiceRow> {
   const row = await serviceQuery(db).where("id", "=", id).executeTakeFirst();
@@ -103,6 +111,21 @@ const assertEnd = (startDate: PlainDate, endDate: PlainDate | null) => {
   if (endDate !== null && endDate < startDate) throw invalid("endDate", "Termina antes de empezar");
 };
 
+/** Lo que se reserva empieza cuando se diga; lo demás se apunta cuando ya se ha pagado. */
+const startOf = (ctx: HouseholdContext, kind: PetServiceKind, startDate: PlainDate | undefined): PlainDate => (startDate !== undefined && isReservable(kind) ? startDate : doneDay(ctx, startDate, "startDate"));
+
+/** El coste lleva la fecha en que se PAGÓ, nunca futura: la dicha, la del servicio o, de una reserva, hoy. */
+const paidDay = (ctx: HouseholdContext, startDate: PlainDate): PlainDate => (startDate > todayOf(ctx) ? todayOf(ctx) : startDate);
+const paidCost = (ctx: HouseholdContext, cost: CostInput | null | undefined): CostInput | null | undefined => (cost?.date === undefined ? cost : { ...cost, date: doneDay(ctx, cost.date, "cost.date") });
+
+/** ¿Es `input` el alta que ya guardó `row`? Lo que no se envió no cuenta. */
+function isSameCreation(row: ServiceRow, input: In["serviceRecords"]["create"]): boolean {
+  if (row.kind !== input.kind || row.title !== input.title || row.policyId !== (input.policyId ?? null)) return false;
+  if (input.petId !== undefined && row.petId !== input.petId) return false;
+  if (input.startDate !== undefined && row.startDate !== input.startDate) return false;
+  return row.endDate === (input.endDate ?? null) && row.contactId === (input.contactId ?? null) && row.notes === (input.notes ?? null);
+}
+
 /** El gasto dice el tipo de servicio, no el título: es texto libre y en Gastos lo lee todo el hogar. */
 async function costOf(tx: TenantDb, row: Pick<ServiceRow, "id" | "petId" | "policyId">, kind: PetServiceKind, t: Translate): Promise<CostOf> {
   const service = t(`pets.serviceKind.${kind}`);
@@ -129,24 +152,33 @@ export async function createService(ctx: HouseholdContext, input: In["serviceRec
     requirePermission(ctx, "pets.insurance.read");
     if (input.kind !== "INSURANCE_PREMIUM") throw invalid("kind", "De una póliza solo se paga la prima");
   }
-  const startDate = doneDay(ctx, input.startDate, "startDate");
+  const startDate = startOf(ctx, input.kind, input.startDate);
+  const cost = paidCost(ctx, input.cost);
   const endDate = input.endDate ?? null;
   assertEnd(startDate, endDate);
-  return ctx.db.transaction(async (tx) => {
+  const find = async (db: TenantDb, id: string) => {
+    const row = await serviceQuery(db).where("id", "=", id).executeTakeFirst();
+    if (!row) return null;
+    const saved = await detail({ ...ctx, db }, id, t);
+    if (!isSameCreation(row, { ...input, ...(input.startDate === undefined ? {} : { startDate }) }) || !isSamePayment(ctx, saved, { ...input, cost })) throw alreadySaved();
+    return saved;
+  };
+  const create = async (tx: TenantDb) => {
     const inside = { ...ctx, db: tx };
     // El último recibo puede llegar después de que la mascota se haya ido: con póliza no se exige que siga en casa.
     const petId = policyId === undefined ? (await lockCurrentPet(tx, input.petId as string)).id : await lockPolicyPet(tx, policyId, input.petId);
     if (input.contactId) await assertContact(inside, input.contactId);
-    const row = { id: createId(), petId, policyId: policyId ?? null };
+    const row = { id: input.id ?? createId(), petId, policyId: policyId ?? null };
     await tx
       .insertInto("pets_service_record")
       .values({ ...row, kind: input.kind, title: input.title, startDate, endDate, contactId: input.contactId ?? null, notes: input.notes ?? null, createdByMemberId: ctx.member.id, createdAt: ctx.now, updatedAt: ctx.now })
       .execute();
     // Antes que el coste: su gasto nace ya con el ticket.
     await setAttachments(ctx, tx, refOf("serviceRecord", row.id), { receipt: input.receiptAttachmentIds });
-    const { cost } = await syncCost(ctx, tx, { of: await costOf(tx, row, input.kind, t), dateBefore: null, date: startDate, input: input.cost }, t);
-    return detail(inside, row.id, t, cost);
-  });
+    const written = await syncCost(ctx, tx, { of: await costOf(tx, row, input.kind, t), dateBefore: null, date: paidDay(ctx, startDate), input: cost }, t);
+    return detail(inside, row.id, t, written.cost);
+  };
+  return createOnce(ctx, { id: input.id, pkey: "pets_service_record_pkey", find, create });
 }
 
 /** El servicio, con su mascota o su póliza bloqueadas. */
@@ -166,14 +198,36 @@ export async function updateService(ctx: HouseholdContext, input: In["serviceRec
     const { householdId: _householdId, serviceRecordId: _id, cost, receiptAttachmentIds, ...fields } = input;
     const kind = fields.kind ?? row.kind;
     if (row.policyId !== null && kind !== "INSURANCE_PREMIUM") throw invalid("kind", "De una póliza solo se paga la prima");
-    const startDate = fields.startDate === undefined || fields.startDate === row.startDate ? row.startDate : doneDay(ctx, fields.startDate, "startDate");
-    assertEnd(startDate, fields.endDate === undefined ? row.endDate : fields.endDate);
+    const isSameDay = kind === row.kind && (fields.startDate === undefined || fields.startDate === row.startDate);
+    const startDate = isSameDay ? row.startDate : startOf(ctx, kind, fields.startDate ?? row.startDate);
+    const endDate = fields.endDate === undefined ? row.endDate : fields.endDate;
+    assertEnd(startDate, endDate);
+    if (row.cancelledOn !== null && (kind !== row.kind || startDate !== row.startDate || endDate !== row.endDate)) throw serviceCancelled();
     if (fields.contactId && fields.contactId !== row.contactId) await assertContact(inside, fields.contactId);
     const changes = changedFields(row, { ...fields, startDate });
     const files = await setAttachments(ctx, tx, refOf("serviceRecord", row.id), { receipt: receiptAttachmentIds });
     if (files || Object.keys(changes).length > 0) await tx.updateTable("pets_service_record").set({ ...changes, updatedAt: ctx.now }).where("id", "=", row.id).execute();
-    const written = await syncCost(ctx, tx, { of: await costOf(tx, row, kind, t), dateBefore: row.startDate, date: startDate, input: cost }, t);
+    // Mover una reserva no mueve el día en que se pagó; corregir el día de algo ya hecho, sí.
+    const isBooking = row.startDate > todayOf(ctx) || startDate > todayOf(ctx);
+    const date = paidDay(ctx, startDate);
+    const written = await syncCost(ctx, tx, { of: await costOf(tx, row, kind, t), dateBefore: isBooking ? date : row.startDate, date, input: paidCost(ctx, cost) }, t);
     return detail(inside, row.id, t, written.cost);
+  });
+}
+
+/** Cancela una reserva que aún no ha empezado: sale de la agenda y se queda en la lista. Repetirlo no cambia nada. */
+export async function cancelService(ctx: HouseholdContext, input: In["serviceRecords"]["cancel"], t: Translate): Promise<Out["serviceRecords"]["cancel"]> {
+  requirePermission(ctx, "pets.supply.manage");
+  if (input.refunded) requirePermission(ctx, "pets.cost.read");
+  return ctx.db.transaction(async (tx) => {
+    const row = await lockService(tx, input.serviceRecordId);
+    if (row.cancelledOn === null) {
+      const today = todayOf(ctx);
+      if (!isCancellable(row, today)) throw serviceNotCancellable();
+      await tx.updateTable("pets_service_record").set({ cancelledOn: today, updatedAt: ctx.now }).where("id", "=", row.id).execute();
+      if (input.refunded) await dropCost(ctx, tx, "serviceRecord", row.id, true);
+    }
+    return detail({ ...ctx, db: tx }, row.id, t);
   });
 }
 

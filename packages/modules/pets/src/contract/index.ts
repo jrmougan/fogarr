@@ -21,6 +21,7 @@ import {
   createInsurancePolicySchema,
   createMedicationSchema,
   createPetSchema,
+  cancelServiceRecordSchema,
   createServiceRecordSchema,
   createSupplyPurchaseSchema,
   createSupplySchema,
@@ -83,6 +84,10 @@ import {
 import { serviceRecordDetailSchema, supplyPurchaseDetailSchema, vetVisitDetailSchema } from "./schemas";
 
 const PET_MICROCHIP_DUPLICATED = { status: 409, message: "Ya hay otra mascota con ese microchip" } as const;
+const PET_SERVICE_CANCELLED = { status: 409, message: "Una reserva cancelada no cambia de tipo ni de fechas" } as const;
+const PET_SERVICE_NOT_CANCELLABLE = { status: 409, message: "Solo se cancela lo que aún no ha empezado" } as const;
+/** El `id` del formulario ya guardó un alta, con otros datos. */
+const PET_RECORD_ALREADY_SAVED = { status: 409, message: "Ya se guardó antes con otros datos" } as const;
 const PET_NOT_ACTIVE = { status: 409, message: "La mascota ya no está activa" } as const;
 const PET_MEDICATION_NOT_ACTIVE = { status: 409, message: "La medicación no admite ese cambio" } as const;
 const PET_VISIT_ALREADY_COMPLETED = { status: 409, message: "La visita ya no está programada" } as const;
@@ -556,7 +561,7 @@ export const petsContract = {
       .output(pageOf(supplyPurchaseSchema)),
     create: base
       .meta({ module: "pets", permission: "pets.supply.recordPurchase", since: 43 })
-      .errors({ PET_NOT_ACTIVE })
+      .errors({ PET_NOT_ACTIVE, PET_RECORD_ALREADY_SAVED })
       .route({ method: "POST", path: householdRoute("/pets/supply-purchases"), successStatus: 201, summary: "Registra una compra" })
       .input(householdParams.extend(createSupplyPurchaseSchema.shape))
       .output(supplyPurchaseDetailSchema),
@@ -580,7 +585,7 @@ export const petsContract = {
       .output(pageOf(serviceRecordSchema)),
     create: base
       .meta({ module: "pets", permission: "pets.supply.manage", since: 43 })
-      .errors({ PET_NOT_ACTIVE })
+      .errors({ PET_NOT_ACTIVE, PET_RECORD_ALREADY_SAVED })
       .route({ method: "POST", path: householdRoute("/pets/service-records"), successStatus: 201, summary: "Registra un servicio" })
       .input(householdParams.extend(createServiceRecordSchema.shape))
       .output(serviceRecordDetailSchema),
@@ -591,9 +596,15 @@ export const petsContract = {
       .output(serviceRecordDetailSchema),
     update: base
       .meta({ module: "pets", permission: "pets.supply.manage", since: 43 })
-      .errors({ ...COST_LOCKED_ERRORS })
+      .errors({ ...COST_LOCKED_ERRORS, PET_SERVICE_CANCELLED })
       .route({ method: "PATCH", path: householdRoute("/pets/service-records/{serviceRecordId}"), summary: "Cambia un servicio" })
       .input(householdParams.extend({ serviceRecordId: idSchema }).extend(updateServiceRecordSchema.shape))
+      .output(serviceRecordDetailSchema),
+    cancel: base
+      .meta({ module: "pets", permission: "pets.supply.manage", since: 43 })
+      .errors({ ...COST_LOCKED_ERRORS, PET_SERVICE_NOT_CANCELLABLE })
+      .route({ method: "POST", path: householdRoute("/pets/service-records/{serviceRecordId}/cancel"), summary: "Cancela una reserva que aún no ha empezado" })
+      .input(householdParams.extend({ serviceRecordId: idSchema }).extend(cancelServiceRecordSchema.shape))
       .output(serviceRecordDetailSchema),
     remove: base
       .meta({ module: "pets", permission: "pets.supply.manage", since: 43 })

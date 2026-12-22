@@ -624,6 +624,19 @@ describe("RF-NUC-169 (web): rutinas y tomas sin confirmar", () => {
     await waitFor(() => expect(server.unconfirmedReads.at(-1)).toBe("?status=UNCONFIRMED&assignee=m1"));
   });
 
+  it("RF-NUC-175: «Hecho» de lo que se cierra registrándolo abre su formulario sin tocar nada; sin permiso, solo se puede omitir o posponer", async () => {
+    const server = fakeServer([reminder("v", "Vacuna A", "2026-12-20", { completionForm: { path: "/h/h1/pets/care-plans/cp1/record" } }), reminder("w", "Vacuna B", "2026-12-20", { completionForm: { path: null } })]);
+    push.mockClear();
+    await renderWithApp(<RemindersPage household={household} />, { fetch: server.fetch });
+    await screen.findByText("Vacuna A");
+    expect(within(item("Vacuna A")).queryByTestId("reminder-done-other")).toBeNull();
+    expect(within(item("Vacuna B")).queryByTestId("reminder-done")).toBeNull();
+    expect(within(item("Vacuna B")).getByTestId("reminder-snooze")).toBeDefined();
+    await user.click(within(item("Vacuna A")).getByTestId("reminder-done"));
+    expect(push).toHaveBeenCalledWith("/h/h1/pets/care-plans/cp1/record");
+    expect(server.writes).toEqual([]);
+  });
+
   it("RF-NUC-169 (i): con `canComplete: false` no hay botones de marcar", async () => {
     const server = fakeServer([reminder("p", "Pasear", "2026-12-20", { canComplete: false, canUpdate: false, canDelete: false })], { unconfirmed: [take("u1", "2026-12-18T07:00:00.000Z", { canComplete: false })] });
     await renderWithApp(<RemindersPage household={household} />, { fetch: server.fetch });
@@ -644,8 +657,16 @@ describe("RF-NUC-169 (web): rutinas y tomas sin confirmar", () => {
     expect(Object.fromEntries(new URLSearchParams(server.unconfirmedReads[0]))).toMatchObject({ status: "UNCONFIRMED" });
     const first = within(section).getAllByRole("listitem")[0] as HTMLElement;
     expect(within(first).queryByTestId("upcoming-snooze")).toBeNull();
+    // Pregunta cuándo, con la hora prevista (las 8:00 de Madrid) ya puesta.
     await user.click(within(first).getByRole("button", { name: "Hecho: Pastilla" }));
+    expect((screen.getByLabelText("Día en que se hizo") as HTMLInputElement).value).toBe("2026-12-18");
+    const time = screen.getByLabelText("Hora en que se hizo") as HTMLInputElement;
+    expect(time.value).toBe("08:00");
+    expect(server.writes).toEqual([]);
+    fireEvent.change(time, { target: { value: "08:40" } });
+    await user.click(within(screen.getByRole("dialog", { hidden: true })).getByRole("button", { name: "Hecho", hidden: true }));
     await waitFor(() => expect(status().textContent).toBe("«Pastilla» hecho"));
+    expect(server.writes).toEqual([["POST /reminders/u1/complete", { doneAt: "2026-12-18T07:40:00.000Z" }]]);
     await waitFor(() => expect(within(screen.getByTestId("upcoming-unconfirmed")).getByRole("heading").textContent).toBe("Sin confirmar (1)"));
   });
 });

@@ -1422,6 +1422,7 @@ export interface PetsPet {
 }
 
 export interface PetsServiceRecord {
+  cancelledOn: string | null;
   contactId: string | null;
   createdAt: Generated<Timestamp>;
   createdByMemberId: string | null;

@@ -12,18 +12,21 @@ import { DateField } from "./fields";
 import { OutcomeNote } from "./mark-row";
 import { mayDo, useFormat } from "./shared";
 
-/** «Dada a otra hora» (RF-MAS-46 f): parte de la hora prevista, en la zona del hogar. */
-function RealTimeForm({ household, dose, name, onSave, onCancel }: { household: HouseholdView; dose: UnconfirmedDose; name: string; onSave(loggedAt: string): void; onCancel(): void }) {
+/** Como en el servidor: antes es que el día está mal puesto. */
+const MAX_EARLY_MS = 24 * 3_600_000;
+
+/** «Dada» de una toma que nadie marcó (RF-MAS-46 f): pregunta cuándo, proponiendo la hora prevista. */
+export function RealTimeForm({ household, scheduledAt, name, onSave, onCancel }: { household: HouseholdView; scheduledAt: string; name: string; onSave(loggedAt: string): void; onCancel(): void }) {
   const t = useTranslations();
   const today = useToday(household.timezone);
-  const scheduled = new Date(dose.scheduledAt);
+  const scheduled = new Date(scheduledAt);
   const [date, setDate] = useState(() => toPlainDate(scheduled, household.timezone));
   const [time, setTime] = useState(() => toPlainTime(scheduled, household.timezone));
   const [problem, setProblem] = useState<string | null>(null);
   return (
     <form
       className="flex flex-col gap-2"
-      aria-label={t("pets.doses.otherTimeOf", { name })}
+      aria-label={t("pets.doses.whenOf", { name })}
       noValidate
       data-testid="dose-real-time"
       onSubmit={(event) => {
@@ -31,9 +34,11 @@ function RealTimeForm({ household, dose, name, onSave, onCancel }: { household: 
         const at = date && time ? zonedInstant(date, time, household.timezone) : null;
         if (at === null) setProblem(t("pets.doses.problem.time"));
         else if (at.getTime() > Date.now()) setProblem(t("pets.doses.problem.future"));
+        else if (scheduled.getTime() - at.getTime() > MAX_EARLY_MS) setProblem(t("pets.doses.problem.early"));
         else onSave(at.toISOString());
       }}
     >
+      <p className="text-sm">{t("pets.doses.askTime")}</p>
       <DateField label={t("pets.doses.realDate")} value={date} max={today} required onChange={setDate} />
       <TextField label={t("pets.doses.realTime")} type="time" value={time} required onChange={(event) => setTime(event.target.value)} />
       {problem ? (
@@ -88,17 +93,14 @@ function UnconfirmedRow({ household, board, dose, settled, canMark }: { househol
           </Button>
         ) : null
       ) : correcting ? (
-        <RealTimeForm household={household} dose={dose} name={name} onSave={(loggedAt) => mark(true, loggedAt)} onCancel={() => setCorrecting(false)} />
+        <RealTimeForm household={household} scheduledAt={dose.scheduledAt} name={name} onSave={(loggedAt) => mark(true, loggedAt)} onCancel={() => setCorrecting(false)} />
       ) : (
         <div className="flex flex-wrap gap-2">
-          <Button disabled={sending} aria-label={t("pets.doses.givenOf", { name })} onClick={() => mark(true)} data-testid="dose-given">
+          <Button disabled={sending} aria-label={t("pets.doses.givenOf", { name })} onClick={() => setCorrecting(true)} data-testid="dose-given">
             {t("pets.doseStatus.GIVEN")}
           </Button>
           <Button variant="secondary" disabled={sending} aria-label={t("pets.doses.skippedOf", { name })} onClick={() => mark(false)} data-testid="dose-skipped">
             {t("pets.doseStatus.SKIPPED")}
-          </Button>
-          <Button variant="ghost" disabled={sending} aria-label={t("pets.doses.otherTimeOf", { name })} onClick={() => setCorrecting(true)} data-testid="dose-other-time">
-            {t("pets.doses.otherTime")}
           </Button>
         </div>
       )}

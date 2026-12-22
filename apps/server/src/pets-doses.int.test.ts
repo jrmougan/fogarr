@@ -308,6 +308,36 @@ describe.skipIf(!integrationDatabaseAvailable())("mascotas: tomas (PostgreSQL)",
     expect(await notices()).toEqual(["due 2027-01-11T08:00", "due 2027-01-11T20:00"]);
   });
 
+  it("RF-MAS-46 f y RF-NUC-169 j: una sin confirmar, sin decir cuándo, queda a su hora PREVISTA, se marque aquí o desde los recordatorios", async () => {
+    const own = await daily("2027-01-11T06:00:00Z", ["08:00"]);
+    for (const now of ["2027-01-11T07:00:00Z", "2027-01-12T07:00:00Z", "2027-01-13T07:00:00Z", "2027-01-14T07:00:00Z", "2027-01-15T07:00:00Z"]) await scan(now);
+    const now = "2027-01-15T10:00:00Z";
+    const late = (await h.reminders("medication", own.id)).filter((row) => row.status === "UNCONFIRMED").sort((a, b) => Number(a.dueAt) - Number(b.dueAt));
+    expect(late).toHaveLength(4);
+    const complete = async (id: string | undefined, doneAt?: string) => completeReminder(await h.contextOf(h.eva, home, at(now)), { reminderId: String(id), ...(doneAt ? { doneAt } : {}) }, { translate: h.t });
+
+    expect(await mark(now, own.id, "2027-01-11T07:00:00Z")).toMatchObject({ loggedAt: "2027-01-11T07:00:00.000Z" });
+    expect(await mark(now, own.id, "2027-01-12T07:00:00Z", { loggedAt: "2027-01-12T08:30:00Z" })).toMatchObject({ loggedAt: "2027-01-12T08:30:00.000Z" });
+    // Desde los recordatorios, también quien solo sabe «completar».
+    expect((await complete(late[2]?.id)).reminder).toMatchObject({ status: "DONE", completedAt: "2027-01-13T07:00:00.000Z", completedOn: "2027-01-13" });
+    for (const wrong of ["2027-01-15T10:30:00Z", "2027-01-12T07:00:00Z"]) expect(await status(complete(late[3]?.id, wrong))).toMatchObject({ code: "VALIDATION_ERROR" });
+    expect((await complete(late[3]?.id, "2027-01-14T09:15:00Z")).reminder).toMatchObject({ completedAt: "2027-01-14T09:15:00.000Z" });
+    await h.deliver(home, at(now));
+    expect((await rows(own.id)).map((row) => iso(row.loggedAt))).toEqual(["2027-01-11T07:00:00.000Z", "2027-01-12T08:30:00.000Z", "2027-01-13T07:00:00.000Z", "2027-01-14T09:15:00.000Z"]);
+    expect(await series(own.id, ["PENDING", "UNCONFIRMED"])).toEqual(["PENDING 2027-01-15T07:00:00.000Z"]);
+    expect(await status(mark(now, own.id, "2027-01-11T07:00:00Z", { loggedAt: "2027-01-09T07:00:00Z" }))).toBeNull();
+    // La pendiente también respeta la hora que se diga, y su siguiente no se pierde.
+    const [pending] = (await h.reminders("medication", own.id)).filter((row) => row.status === "PENDING");
+    expect((await complete(pending?.id, "2027-01-15T07:10:00Z")).reminder).toMatchObject({ completedAt: "2027-01-15T07:10:00.000Z" });
+    await h.deliver(home, at(now));
+    const [last] = (await rows(own.id)).slice(-1);
+    expect(iso(last?.loggedAt ?? null)).toBe("2027-01-15T07:10:00.000Z");
+    expect(await series(own.id, ["PENDING"])).toEqual(["PENDING 2027-01-16T07:00:00.000Z"]);
+    // Sin decirla, la de ahora, con un solo toque.
+    const other = await daily("2027-01-15T06:00:00Z", ["08:00"]);
+    expect(await mark(now, other.id, "2027-01-15T07:00:00Z")).toMatchObject({ loggedAt: "2027-01-15T10:00:00.000Z" });
+  });
+
   it("RF-MAS-46 h: deshacer una marca la devuelve a sin confirmar, sin aviso nuevo; la de otro no la deshace un LIMITED", async () => {
     const own = await daily("2027-01-11T05:00:00Z", ["08:00"]);
     const marked = await mark("2027-01-11T07:05:00Z", own.id, "2027-01-11T07:00:00Z");

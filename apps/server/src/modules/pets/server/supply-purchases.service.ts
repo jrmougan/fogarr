@@ -9,10 +9,11 @@ import type { Translate } from "@/core/i18n";
 import type { HouseholdContext } from "@/core/kernel";
 import { requirePermission } from "@/core/permissions";
 import { releaseAttachments, removeDocumentsOf, setAttachments } from "./attachment-links";
+import { createOnce, isSamePayment } from "./client-id";
 import { doneDay, isCurrent, refOf, sourceOf, type PetRow } from "./common";
 import type { In, Out } from "./contract-types";
 import { costForDetail, dropCost, syncCost, type CostOf } from "./cost-link";
-import { notFound, petNotActive } from "./errors";
+import { alreadySaved, notFound, petNotActive } from "./errors";
 import { attachmentIdsOf } from "./health-support";
 import { supplyOf } from "./supplies.service";
 import { declareRestock, lockSupply, recalculate, startCycle } from "./supply-reminders";
@@ -100,7 +101,21 @@ export async function createPurchase(ctx: HouseholdContext, input: In["supplyPur
   requirePermission(ctx, "pets.supply.recordPurchase");
   if (input.cost !== undefined) requirePermission(ctx, "pets.cost.read");
   const purchasedOn = doneDay(ctx, input.purchasedOn, "purchasedOn");
-  return ctx.db.transaction(async (tx) => {
+  const packages = input.packages ?? 1;
+  const find = async (db: TenantDb, id: string) => {
+    const row = await purchaseQuery(db).where("id", "=", id).executeTakeFirst();
+    if (!row) return null;
+    const saved = await detail({ ...ctx, db }, id, t);
+    const isSame =
+      row.supplyId === input.supplyId &&
+      row.packages === packages &&
+      (input.purchasedOn === undefined || row.purchasedOn === purchasedOn) &&
+      row.notes === (input.notes ?? null) &&
+      isSamePayment(ctx, saved, input);
+    if (!isSame) throw alreadySaved();
+    return saved;
+  };
+  const create = async (tx: TenantDb) => {
     const locked = await lockSupply(tx, input.supplyId);
     if (!locked) throw notFound("Suministro");
     const { supply, pets } = locked;
@@ -108,7 +123,7 @@ export async function createPurchase(ctx: HouseholdContext, input: In["supplyPur
     if (pet !== null && !isCurrent(pet)) throw petNotActive();
     const { id } = await tx
       .insertInto("pets_supply_purchase")
-      .values({ id: createId(), supplyId: supply.id, purchasedOn, packages: input.packages ?? 1, coverageDays: daysCovered(supply, input.packages ?? 1), notes: input.notes ?? null, createdByMemberId: ctx.member.id, createdAt: ctx.now, updatedAt: ctx.now })
+      .values({ id: input.id ?? createId(), supplyId: supply.id, purchasedOn, packages, coverageDays: daysCovered(supply, packages), notes: input.notes ?? null, createdByMemberId: ctx.member.id, createdAt: ctx.now, updatedAt: ctx.now })
       .returning("id")
       .executeTakeFirstOrThrow();
     const ref = refOf("supplyPurchase", id);
@@ -126,7 +141,8 @@ export async function createPurchase(ctx: HouseholdContext, input: In["supplyPur
       ...(pet === null ? { summaryKey: "pets.activity.sharedSupplyPurchase.recorded" } : { summaryParams: { pet: pet.name } }),
     });
     return detail({ ...ctx, db: tx }, id, t, cost);
-  });
+  };
+  return createOnce(ctx, { id: input.id, pkey: "pets_supply_purchase_pkey", find, create });
 }
 
 /** Borra una compra con su coste (RF-MAS-115): el suministro vuelve a acabarse cuando digan las demás. */

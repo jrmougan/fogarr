@@ -153,7 +153,7 @@ export const petsTools: readonly McpTool[] = [
   defineMcpTool({
     name: "pets_log_dose",
     title: "Marcar una toma",
-    description: `Marca una toma de una medicación como dada u omitida. Di a qué hora TOCABA (time): si no la sabes, pregúntala; las que faltan están en pets_get_pet (today); si su día (scheduledAt) no es hoy, di también la fecha (date). ${FIRST} ${NO_ADVICE}`,
+    description: `Marca una toma de una medicación como dada u omitida. Di a qué hora TOCABA (time): si no la sabes, pregúntala; las que faltan están en pets_get_pet (today); si su día (scheduledAt) no es hoy, di también la fecha (date). Si quedó sin confirmar (nadie la marcó a su hora) y se dio, pregunta CUÁNDO se dio y dilo en loggedAt: es obligatorio. La respuesta trae la hora apuntada en loggedAt. ${FIRST} ${NO_ADVICE}`,
     access: "write",
     idempotencyKey: "required",
     permission: "pets.medication.logDose",
@@ -163,7 +163,7 @@ export const petsTools: readonly McpTool[] = [
       if (unscheduled && time !== undefined) throw new ValidationError("Una toma de más no lleva la hora prevista (time)", { field: "time" });
       const loose = unscheduled === true || (medication.schedule === "AS_NEEDED" && time === undefined);
       const scheduledAt = loose ? null : await doseInstant(ctx, medication, date ?? todayOf(ctx), time);
-      return logDose(ctx, { ...input, id: run.clientId(), householdId: ctx.householdId, medicationId: medication.id, scheduledAt }, run.t);
+      return logDose(ctx, { ...input, id: run.clientId(), householdId: ctx.householdId, medicationId: medication.id, scheduledAt }, run.t, { asksTime: true });
     },
   }),
   defineMcpTool({
@@ -196,7 +196,7 @@ export const petsTools: readonly McpTool[] = [
     handler: async (ctx, { supply, pet: of, amountCents, paidByMemberId, createExpense, ...input }, run) => {
       const cost = costOf({ amountCents, paidByMemberId, createExpense });
       const { id: supplyId } = await findSupply(ctx, supply, of);
-      return createPurchase(ctx, { ...input, ...cost, householdId: ctx.householdId, supplyId }, run.t);
+      return createPurchase(ctx, { ...input, ...cost, id: run.clientId(), householdId: ctx.householdId, supplyId }, run.t);
     },
   }),
   defineMcpTool({

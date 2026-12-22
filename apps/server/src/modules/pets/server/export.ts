@@ -102,7 +102,7 @@ export const petsExporter = tableExporter({
       table: "pets_service_record",
       as: "serviceRecords",
       entity: "serviceRecord",
-      columns: ["id", "petId", "policyId", "kind", "title", "startDate", "endDate", "contactId", "notes", "createdByMemberId", "createdAt", "updatedAt"],
+      columns: ["id", "petId", "policyId", "kind", "title", "startDate", "endDate", "cancelledOn", "contactId", "notes", "createdByMemberId", "createdAt", "updatedAt"],
     }),
   ],
 });

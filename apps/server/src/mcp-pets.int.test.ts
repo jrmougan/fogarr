@@ -138,6 +138,30 @@ describe.skipIf(!integrationDatabaseAvailable())("servidor MCP: herramientas de 
     expect(sheet).toMatchObject({ medications: [{ id: ids.medicationId }], careTasks: [{ id: ids.careTaskId }], carePlans: [] });
   });
 
+  it("RF-MAS-46 f y RF-NUC-175 (MCP): de una toma sin confirmar hay que decir cuándo se dio, y una pauta no se marca sin su registro", async () => {
+    const { ana, client, ids } = await seeded();
+    const due = zonedInstant(day(-1), "08:00", TZ);
+    const own = { householdId: ana.householdId, refModule: "pets", title: "Aviso A", updatedAt: new Date() };
+    const doseReminder = createId();
+    await integrationDb().insertInto("core_reminder").values({ ...own, id: doseReminder, kind: "pets.medication.dose", dedupeKey: `pets:medication:${ids.medicationId}:08:00`, refType: "medication", refId: ids.medicationId, dueAt: due, status: "UNCONFIRMED", missedPolicy: "CONFIRM", overdueNotifyMinutes: 60 }).execute();
+    const asked = await client.call("pets_log_dose", dose());
+    expect(asked.code).toBe("DONE_AT_REQUIRED");
+    expect(JSON.stringify(asked)).toContain("Pregunta a la persona");
+    expect(JSON.stringify(asked)).toContain("loggedAt");
+    const fromCore = await client.call("core_complete_reminder", { reminderId: doseReminder });
+    expect(fromCore.code).toBe("DONE_AT_REQUIRED");
+    expect(JSON.stringify(fromCore)).toContain(due.toISOString());
+    const loggedAt = new Date(due.getTime() + 20 * 60_000).toISOString();
+    expect(await client.ok("pets_log_dose", dose({ loggedAt }))).toMatchObject({ loggedAt, alreadyLogged: false });
+
+    const planId = createId();
+    const planReminder = createId();
+    await integrationDb().insertInto("pets_care_plan").values({ id: planId, householdId: ana.householdId, petId: ids.petId, kind: "VACCINATION", name: "Pauta A", intervalValue: 1, intervalUnit: "YEAR", nextDueDate: today() }).execute();
+    await integrationDb().insertInto("core_reminder").values({ ...own, id: planReminder, kind: "pets.carePlan", refType: "carePlan", refId: planId, dueDate: today() }).execute();
+    expect((await client.call("core_complete_reminder", { reminderId: planReminder })).code).toBe("REMINDER_NEEDS_RECORD");
+    expect(await integrationDb().selectFrom("core_reminder").select("status").where("id", "=", planReminder).executeTakeFirstOrThrow()).toEqual({ status: "PENDING" });
+  });
+
   it("RF-MAS-124, RF-MAS-102 y RF-MAS-103 (MCP): marca una rutina por su título o apunta un cuidado suelto; con varias horas, pide cuál", async () => {
     const { ana, client, ids } = await seeded();
     const mark = (extra: Args = {}) => ({ routine: "paseo", date: day(-1), idempotencyKey: createId(), ...extra });

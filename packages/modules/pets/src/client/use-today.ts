@@ -33,6 +33,8 @@ interface Attempt {
   signature: string;
   id: string;
   idempotencyKey: string;
+  /** El primer toque: un reintento envía lo mismo. */
+  at: string;
 }
 
 const isNotFound = (error: unknown): boolean => typeof error === "object" && error !== null && (error as { status?: unknown }).status === 404;
@@ -81,14 +83,14 @@ export function useCareMarks(householdId: string, memberId: string): { marks: Ca
     const signature = JSON.stringify(input);
     const known = attempts.current.get(key);
     if (known?.signature === signature) return known;
-    const attempt = { signature, id: createId(), idempotencyKey: createId() };
+    const attempt = { signature, id: createId(), idempotencyKey: createId(), at: new Date().toISOString() };
     attempts.current.set(key, attempt);
     return attempt;
   }
 
   function log(key: string, input: LogDoseInput | LogCareInput, dose: UnconfirmedDose | null, call: (attempt: Attempt) => Promise<TodayLog & { status: string; alreadyLogged: boolean }>): Promise<boolean> {
     const attempt = attemptFor(key, input);
-    const own: TodayLog = { id: attempt.id, loggedAt: input.loggedAt ?? new Date().toISOString(), loggedByMemberId: memberId, notes: input.notes ?? null, canUndo: false };
+    const own: TodayLog = { id: attempt.id, loggedAt: input.loggedAt ?? attempt.at, loggedByMemberId: memberId, notes: input.notes ?? null, canUndo: false };
     return send(key, { result: { status: input.status, log: own }, dose, confirmedAt: null }, async () => {
       const { status, id, loggedAt, loggedByMemberId, notes, canUndo, alreadyLogged } = await call(attempt);
       attempts.current.delete(key);
@@ -103,7 +105,8 @@ export function useCareMarks(householdId: string, memberId: string): { marks: Ca
   return {
     marks,
     actions: {
-      logDose: (key, input, dose) => log(key, input, dose ?? null, ({ id, idempotencyKey }) => api.medicationDoses.create.call({ householdId, id, ...input }, { context: { idempotencyKey } })),
+      // Con la hora del primer toque: si entretanto ha quedado sin confirmar, el servidor no la apunta a la prevista.
+      logDose: (key, input, dose) => log(key, input, dose ?? null, ({ id, idempotencyKey, at }) => api.medicationDoses.create.call({ householdId, id, ...(input.status === "GIVEN" ? { loggedAt: at } : {}), ...input }, { context: { idempotencyKey } })),
       logCare: (key, input) => log(key, input, null, ({ id, idempotencyKey }) => api.careLogs.create.call({ householdId, id, ...input }, { context: { idempotencyKey } })),
       undo: (key, { kind, logId, dose }) =>
         send(key, { result: null, dose: dose ?? null, confirmedAt: null }, async () => {

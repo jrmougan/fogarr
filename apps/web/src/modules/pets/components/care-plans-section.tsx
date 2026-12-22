@@ -15,6 +15,14 @@ export const sortCarePlans = (plans: readonly CarePlan[]): CarePlan[] => {
   return [...plans].sort((a, b) => rank(a) - rank(b) || (a.nextDueDate ?? "").localeCompare(b.nextDueDate ?? "") || a.name.localeCompare(b.name));
 };
 
+/** Lo mismo, como ruta: a donde lleva «Hecho» en el recordatorio de la pauta (RF-NUC-175). */
+export function recordPlanPath(plan: Pick<CarePlan, "id" | "kind" | "petId">): string {
+  const id = encodeURIComponent(plan.id);
+  if (plan.kind === "VACCINATION") return `/pets/${plan.petId}/vaccinations/new?plan=${id}`;
+  if (plan.kind === "DEWORMING_INTERNAL" || plan.kind === "DEWORMING_EXTERNAL") return `/pets/${plan.petId}/dewormings/new?plan=${id}`;
+  return `/pets/visits/new?pet=${plan.petId}&plan=${id}&done=true`;
+}
+
 /** «Registrar»: el formulario del registro que cumple esa pauta, con ella ya elegida. */
 export function RecordPlanLink({ household, plan, className, children }: { household: HouseholdView; plan: Pick<CarePlan, "id" | "kind" | "petId" | "name">; className?: string; children?: ReactNode }) {
   const t = useTranslations();

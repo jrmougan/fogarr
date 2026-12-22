@@ -24,6 +24,9 @@ export const petNotActive = () => new PolicyError("PET_NOT_ACTIVE", "La mascota 
 export const medicationNotActive = () => new PolicyError("PET_MEDICATION_NOT_ACTIVE", "La medicación no admite ese cambio");
 export const visitAlreadyCompleted = () => new PolicyError("PET_VISIT_ALREADY_COMPLETED", "La visita ya no está programada");
 export const dietOverlap = () => new PolicyError("PET_DIET_OVERLAP", "Ya hay una dieta en esas fechas");
+export const serviceCancelled = () => new PolicyError("PET_SERVICE_CANCELLED", "Una reserva cancelada no cambia de tipo ni de fechas");
+export const serviceNotCancellable = () => new PolicyError("PET_SERVICE_NOT_CANCELLABLE", "Solo se cancela lo que aún no ha empezado");
+export const alreadySaved = () => new PolicyError("PET_RECORD_ALREADY_SAVED", "Ya se guardó antes con otros datos");
 export const confirmNameMismatch = () => new PetInputError("CONFIRM_NAME_MISMATCH", "El nombre escrito no es el de la mascota");
 export const idReused = () => new ConflictError("Ese identificador ya está en uso con otro contenido", { reason: "log-id-reused" });
 

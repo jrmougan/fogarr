@@ -82,6 +82,9 @@
       "PET_MEDICATION_NOT_ACTIVE": "Esta medicación no admite ese cambio",
       "PET_VISIT_ALREADY_COMPLETED": "Esta visita ya no está programada",
       "PET_DIET_OVERLAP": "Ya hay una dieta en esas fechas",
+      "PET_SERVICE_CANCELLED": "Una reserva cancelada no cambia de tipo ni de fechas. Apunta otra",
+      "PET_SERVICE_NOT_CANCELLABLE": "Ya ha empezado o ya está cancelada: solo se cancela lo que aún no ha empezado",
+      "PET_RECORD_ALREADY_SAVED": "Ya se guardó antes con otros datos: cancela, míralo en la lista y corrígelo allí",
       "CONFIRM_NAME_MISMATCH": "El nombre no coincide con el de la mascota"
     },
     "sex": {
@@ -314,7 +317,14 @@
       "vaccination": "Vacuna · {pet}",
       "deworming": "Desparasitación · {pet}",
       "birthday": "Cumpleaños de {pet}: {years, plural, one {# año} other {# años}}",
-      "boarding": "Residencia · {pet}"
+      "service": {
+        "GROOMING": "Peluquería · {pet}",
+        "BOARDING": "Residencia · {pet}",
+        "DAYCARE": "Guardería · {pet}",
+        "WALKING": "Paseador · {pet}",
+        "TRAINING": "Adiestramiento · {pet}",
+        "OTHER": "Servicio · {pet}"
+      }
     },
     "cost": {
       "vetVisit": "Veterinario · {pet}",
@@ -371,17 +381,18 @@
       "unconfirmedTitle": "Tomas sin confirmar",
       "unconfirmedCount": "{count, plural, =0 {Ya no queda ninguna toma sin confirmar} one {# toma sin confirmar} other {# tomas sin confirmar}}",
       "unconfirmedShort": "Sin confirmar: {count}",
-      "unconfirmedHint": "Nadie las marcó a su hora. Marca cada una: no caducan solas. «Dada» apunta la hora de ahora; si fue antes, usa «Dada a otra hora».",
+      "unconfirmedHint": "Nadie las marcó a su hora. Marca cada una: no caducan solas. «Dada» te pregunta a qué hora fue.",
       "givenOf": "Dada: {name}",
       "skippedOf": "Omitida: {name}",
-      "otherTime": "Dada a otra hora",
-      "otherTimeOf": "Dada a otra hora: {name}",
+      "whenOf": "Cuándo se dio: {name}",
+      "askTime": "¿A qué hora se dio? Te proponemos la prevista.",
       "realDate": "Día en que se dio",
       "realTime": "Hora en que se dio",
       "saveRealTime": "Guardar como dada",
       "problem": {
         "time": "Elige el día y la hora",
-        "future": "La hora no puede ser posterior a la de ahora"
+        "future": "La hora no puede ser posterior a la de ahora",
+        "early": "Es más de un día antes de su hora: revisa el día"
       },
       "todayTitle": "Tomas de hoy",
       "todayEmpty": "Hoy no hay más tomas previstas",
@@ -1126,9 +1137,21 @@
       "addReceipt": "Añadir ticket",
       "close": "Cerrar",
       "removeTitle": "¿Borrar «{title}»?",
+      "booked": "Reservado",
+      "cancelled": "Cancelada",
+      "cancelledOn": "Cancelada el",
+      "paid": "Ya he pagado algo (añadir coste)",
+      "bookingHint": "Es una reserva: saldrá en la agenda. Su gasto se crea con la fecha en que pagas, no con la de la reserva. Si aún no has pagado, déjalo sin marcar y añádelo cuando pagues.",
+      "depositHint": "¿Señal y resto? Apunta aquí la señal. Cuando pagues el resto, crea un gasto en Gastos e impútalo a la mascota: los dos cuentan en su total.",
+      "cancel": "Cancelar la reserva",
+      "cancelTitle": "¿Cancelar «{title}»?",
+      "cancelBody": "Desaparece de la agenda y se queda en esta lista como cancelada.",
+      "cancelKeep": "No, mantenerla",
+      "refunded": "Me han devuelto lo pagado",
+      "refundedHint": "Quita el coste y borra su gasto. Sin marcar, el gasto se conserva",
       "error": {
         "title": "Escribe un nombre",
-        "startDate": "La fecha tiene que ser hoy o un día anterior",
+        "startDate": "Elige la fecha. Una tasa, una prima o un accesorio no pueden llevar una fecha futura",
         "endDate": "El último día no puede ser anterior al primero"
       }
     },

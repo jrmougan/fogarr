@@ -2,16 +2,16 @@ import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { useTranslations } from "use-intl";
 import type { ServiceRecordDetail } from "@fogarr/module-pets/client/use-service-form";
-import { useRemoveServiceRecord, useServiceRecord, useServiceRecords, useUpdateServiceRecord } from "@fogarr/module-pets/client/use-services";
+import { useCancelServiceRecord, useRemoveServiceRecord, useServiceRecord, useServiceRecords, useUpdateServiceRecord } from "@fogarr/module-pets/client/use-services";
 import type { ServiceRecord } from "@fogarr/module-pets/domain/types";
-import { CostBadge, documentsLostWith } from "@/core/components";
+import { CostBadge, documentsLostWith, ExpenseDocumentsNotice, useToday } from "@/core/components";
 import { can, type HouseholdView } from "@/core/household";
-import { Button, Icon } from "@/ui";
+import { Button, CheckboxField, ConfirmDialog, Icon } from "@/ui";
 import { RemoveRecord } from "./cost";
 import { LinkedFiles } from "./files";
 import { SavedNotice } from "./saved-notice";
 import { ServiceForm, type ServiceOwner } from "./service-form";
-import { actionLinkClass, Badge, ContactLine, DataRow, Loaded, PagedList, useEnumLabel, useFormat } from "./shared";
+import { actionLinkClass, Badge, ContactLine, DataRow, ErrorNote, Loaded, PagedList, useEnumLabel, useFormat } from "./shared";
 
 const scrollToDetail = (element: HTMLElement | null) => element?.scrollIntoView?.({ block: "nearest" });
 
@@ -19,6 +19,43 @@ const scrollToDetail = (element: HTMLElement | null) => element?.scrollIntoView?
 function useDatesText(household: HouseholdView): (record: Pick<ServiceRecord, "startDate" | "endDate">) => string {
   const { date } = useFormat(household);
   return ({ startDate, endDate }) => (endDate && endDate !== startDate ? `${date(startDate)} – ${date(endDate)}` : date(startDate));
+}
+
+/** «Reservado» o «Cancelada», si no es algo ya hecho. */
+function BookingBadge({ household, record }: { household: HouseholdView; record: Pick<ServiceRecord, "startDate" | "cancelledOn"> }) {
+  const t = useTranslations();
+  const today = useToday(household.timezone);
+  if (record.cancelledOn !== null) return <Badge data-testid="service-cancelled">{t("pets.services.cancelled")}</Badge>;
+  return record.startDate > today ? <Badge data-testid="service-booked">{t("pets.services.booked")}</Badge> : null;
+}
+
+/** «Cancelar la reserva»: el gasto de lo ya pagado se conserva salvo que se diga que lo han devuelto. */
+function CancelBooking({ household, record }: { household: HouseholdView; record: ServiceRecordDetail }) {
+  const t = useTranslations();
+  const cancel = useCancelServiceRecord();
+  const [open, setOpen] = useState(false);
+  const [refunded, setRefunded] = useState(false);
+  return (
+    <>
+      <Button variant="secondary" onClick={() => setOpen(true)} data-testid="service-cancel">
+        {t("pets.services.cancel")}
+      </Button>
+      <ConfirmDialog
+        open={open}
+        title={t("pets.services.cancelTitle", { title: record.title })}
+        confirmLabel={t("pets.services.cancel")}
+        cancelLabel={t("pets.services.cancelKeep")}
+        pending={cancel.isPending}
+        onConfirm={() => cancel.mutate({ householdId: household.id, serviceRecordId: record.id, ...(record.cost ? { refunded } : {}) }, { onSuccess: () => setOpen(false) })}
+        onCancel={() => setOpen(false)}
+      >
+        <p>{t("pets.services.cancelBody")}</p>
+        {record.cost ? <CheckboxField label={t("pets.services.refunded")} description={t("pets.services.refundedHint")} checked={refunded} onChange={(event) => setRefunded(event.target.checked)} data-testid="service-refunded" /> : null}
+        {refunded && record.cost?.status === "LINKED" ? <ExpenseDocumentsNotice count={documentsLostWith(record.cost)} /> : null}
+        <ErrorNote error={cancel.error} />
+      </ConfirmDialog>
+    </>
+  );
 }
 
 function Detail({ household, owner, record, onEdit, onClose }: { household: HouseholdView; owner: ServiceOwner; record: ServiceRecordDetail; onEdit(): void; onClose(): void }) {
@@ -33,9 +70,11 @@ function Detail({ household, owner, record, onEdit, onClose }: { household: Hous
       <p className="flex flex-wrap items-center gap-2">
         <strong className="break-words">{record.title}</strong>
         <Badge>{label("serviceKind", record.kind)}</Badge>
+        <BookingBadge household={household} record={record} />
       </p>
       <dl className="flex flex-col gap-2">
         <DataRow label={t("pets.common.date")}>{datesText(record)}</DataRow>
+        <DataRow label={t("pets.services.cancelledOn")}>{record.cancelledOn ? datesText({ startDate: record.cancelledOn, endDate: null }) : null}</DataRow>
         <DataRow label={t("pets.services.contact")}>{record.contact ? <ContactLine household={household} contact={record.contact} /> : null}</DataRow>
         <DataRow label={t("pets.common.notes")}>{record.notes}</DataRow>
       </dl>
@@ -53,6 +92,7 @@ function Detail({ household, owner, record, onEdit, onClose }: { household: Hous
             {t("pets.common.edit")}
           </Button>
         ) : null}
+        {record.canCancel ? <CancelBooking household={household} record={record} /> : null}
         {record.canDelete ? <RemoveRecord title={t("pets.services.removeTitle", { title: record.title })} linked={record.cost?.status === "LINKED"} documentCount={record.documentCount} expenseDocumentCount={documentsLostWith(record.cost)} pending={remove.isPending} error={remove.error} onRemove={(options) => remove.mutate({ ...target, ...options }, { onSuccess: onClose })} /> : null}
         <Button variant="ghost" onClick={onClose} data-testid="service-close">
           {t("pets.services.close")}
@@ -145,7 +185,10 @@ export function ServicesSection({ household, owner, canAdd, record, onRecord }: 
                 className="flex min-h-11 w-full flex-col rounded-card border border-border bg-surface p-3 text-left text-sm focus-visible:outline-2 focus-visible:outline-primary aria-expanded:border-primary"
                 data-testid="service-row"
               >
-                <span className="font-medium break-words">{item.title}</span>
+                <span className="flex flex-wrap items-center gap-2 font-medium break-words">
+                  {item.title}
+                  <BookingBadge household={household} record={item} />
+                </span>
                 <span className="text-muted">{[datesText(item), item.title === label("serviceKind", item.kind) ? null : label("serviceKind", item.kind)].filter(Boolean).join(" · ")}</span>
               </button>
             </li>

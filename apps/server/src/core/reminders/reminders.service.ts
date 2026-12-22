@@ -19,7 +19,7 @@ import {
   MANUAL_REMINDER_KIND,
   MODULE_IDS,
   NotFoundError,
-  PolicyError,
+  DoneAtRequiredError, PolicyError,
   reminderDueOn,
   REMINDER_NOTICE_TIME,
   roleAtLeast,
@@ -27,13 +27,14 @@ import {
   type ReminderDue,
   reminderDueStart,
 } from "@fogarr/core/kernel";
-import { addToPlainDate, isPlainDate, startOfDayUtc, todayIn, zonedInstant } from "@fogarr/core/lib/dates";
+import { addToPlainDate, isPlainDate, startOfDayUtc, todayIn, toPlainDate, zonedInstant } from "@fogarr/core/lib/dates";
 import { followingAssignee, type RotationEligibility } from "@fogarr/core/lib/rotation";
 import { instantFromDb, keysetPage, type TenantDb } from "@/core/db";
 import type { HouseholdContext } from "@/core/kernel";
 import { readableDocumentIds, readableDocumentsAmong, unreadableEntities } from "@/core/document-access";
 import { notifyFrom, pathOf } from "@/core/notifications";
 import { requirePermission } from "@/core/permissions";
+import { completionFormOf, completionPathOf } from "./completion-form";
 import { ReminderError } from "./config";
 import { assertFuture, type PortOptions } from "./port";
 import { assertRotationFields, deleteRotation, eligibilityOf, insertRotation, loadRotation, loadRotations, updateRotation, type RotationFields, type RotationRecord } from "./rotation-store";
@@ -135,6 +136,7 @@ function toReminder(ctx: HouseholdContext, record: ReminderRecord, { translate }
   const mine = isManual(record) && ownsOrManages(ctx, record);
   const dueOn = reminderDueOn(due, timezone);
   const turn = record.rotationId === null ? undefined : presentation.rotations.get(record.rotationId);
+  const form = completionFormOf(record);
   const readOnly = isModuleRoutine(record) && presentation.readOnlyModules.has((record.ref as { moduleId: string }).moduleId);
   return {
     id: record.id,
@@ -176,6 +178,7 @@ function toReminder(ctx: HouseholdContext, record: ReminderRecord, { translate }
     showInCalendar: record.showInCalendar,
     overdueNotifyMinutes: record.overdueNotifyMinutes,
     canComplete: open && ctx.can("core.reminder.complete") && !readOnly,
+    completionForm: form ? { path: open ? completionPathOf(ctx, form, record) : null } : null,
     canUpdate: pending && mine && ctx.can("core.reminder.update"),
     canDelete: mine && ctx.can("core.reminder.delete"),
     createdAt: record.createdAt.toISOString(),
@@ -420,11 +423,35 @@ type Closed = { reminder: ReminderRecord; next: ReminderRecord | null };
 interface CloseCall {
   kind: "complete" | "skip";
   completedOn?: string | undefined;
+  /** Cuándo se dio de verdad una TOMA; sin él, ahora o, si estaba sin confirmar, a su hora prevista. */
+  doneAt?: Date | undefined;
+  /** Con ella, hay que decir `doneAt`: quien llama no puede enseñar la hora prevista (MCP). */
+  asksDoneAt?: boolean | undefined;
   origin?: ReminderCloseOrigin | undefined;
   /** Zona del hogar, si ya se conoce. */
   timeZone?: string | undefined;
   /** Sobre la fila bloqueada: 404 si no se ve, 403 si no se puede marcar. */
   check: (tx: TenantDb, record: ReminderRecord | null) => Promise<ReminderRecord>;
+  /** Ya abierto y a punto de completarse: 409 si solo lo cierra un registro de su módulo (RF-NUC-175). */
+  beforeComplete?: ((record: ReminderRecord) => void) | undefined;
+}
+
+/** Margen entre el reloj de un dispositivo y el del servidor. */
+const CLOCK_SKEW_MS = 5 * 60_000;
+/** Una toma se da, como mucho, un día antes de su hora. */
+const MAX_EARLY_MS = 24 * 3_600_000;
+
+/** Cuándo se dio una toma: la hora que se diga o, sin decirla, la prevista (RF-NUC-169 j). La que dice un módulo ya la ha comprobado él. */
+function doneAtOf(current: ReminderRecord, call: CloseCall, now: Date): Date {
+  const dueAt = current.dueAt ?? now;
+  if (call.doneAt === undefined) {
+    if (call.asksDoneAt) throw new DoneAtRequiredError("Nadie la marcó a su hora: hay que decir cuándo se hizo", { field: "doneAt", dueAt: dueAt.toISOString() });
+    return dueAt;
+  }
+  if (call.origin === "MODULE") return call.doneAt;
+  if (call.doneAt.getTime() > now.getTime() + CLOCK_SKEW_MS) throw new ValidationError("La hora no puede ser posterior a la de ahora", { field: "doneAt" });
+  if (call.doneAt.getTime() < dueAt.getTime() - MAX_EARLY_MS) throw new ValidationError("Es más de un día antes de su hora", { field: "doneAt" });
+  return call.doneAt.getTime() > now.getTime() ? now : call.doneAt;
 }
 
 /**
@@ -444,6 +471,13 @@ async function closeIn(db: TenantDb, source: Omit<ReminderSource, "db">, reminde
     const current = await call.check(tx, await lockReminder(tx, { id: reminderId }));
     if (call.kind === "complete" && current.status === "DONE") return { reminder: current, next: await pendingOfSeries(tx, current.seriesId) };
     if (current.status !== "PENDING" && current.status !== "UNCONFIRMED") throw notPending();
+    if (call.kind === "complete") call.beforeComplete?.(current);
+    // Solo una toma lleva hora: callarlo en las demás guardaría algo distinto de lo dicho.
+    if (call.doneAt !== undefined && current.missedPolicy !== "CONFIRM") throw new ValidationError("Solo una toma lleva la hora a la que se hizo: usa completedOn", { field: "doneAt" });
+    if (call.kind === "complete" && (current.status === "UNCONFIRMED" || call.doneAt !== undefined)) {
+      const doneAt = doneAtOf(current, call, source.now);
+      return closeReminder({ ...source, db: tx }, current, { kind: "complete", on: toPlainDate(doneAt, timeZone), at: doneAt }, timeZone, { origin: call.origin });
+    }
     const on = call.kind === "skip" ? today : completedOn > today ? today : completedOn;
     // Una rutina marcada tarde, cuando ya empezó la siguiente: la siguiente es esa (la vigente),
     // como si la hubiera omitido el trabajo, y no la de mañana (RF-NUC-169 c).
@@ -477,6 +511,15 @@ const checkFor =
     return record;
   };
 
+/** RF-NUC-175: se queda como estaba y el error dice qué hacer, también a un cliente que no conozca el código. */
+function assertCompletable(ctx: HouseholdContext, record: ReminderRecord): void {
+  const form = completionFormOf(record);
+  if (!form) return;
+  throw new PolicyError("REMINDER_NEEDS_RECORD", "Este recordatorio no se marca sin más: se cierra solo al registrar lo que se hizo. Sigue pendiente; regístralo desde su ficha en la web de fogarr", {
+    path: completionPathOf(ctx, form, record),
+  });
+}
+
 interface MarkOptions extends PortOptions {
   /** Por las rutas del núcleo (API y MCP): `origin: "USER"` y la regla de RF-NUC-169 i. */
   fromCore?: boolean | undefined;
@@ -484,18 +527,18 @@ interface MarkOptions extends PortOptions {
 
 /**
  * Completa un recordatorio (RF-NUC-83), también una toma sin confirmar. Es de INTENCIÓN: completar
- * uno ya hecho devuelve lo mismo, sin crear otro siguiente.
+ * uno ya hecho devuelve lo mismo, sin crear otro siguiente. Desde el núcleo, el que solo cierra un registro de su
+ * módulo responde 409 `REMINDER_NEEDS_RECORD` y sigue pendiente (RF-NUC-175).
  */
-export async function complete(ctx: HouseholdContext, reminderId: string, options: MarkOptions & { completedOn?: string | undefined } = {}): Promise<Closed> {
+export async function complete(ctx: HouseholdContext, reminderId: string, options: MarkOptions & { completedOn?: string | undefined; doneAt?: Date | undefined; asksDoneAt?: boolean | undefined } = {}): Promise<Closed> {
   requirePermission(ctx, "core.reminder.complete");
-  const { timezone } = ctx.household;
-  const today = todayIn(timezone, ctx.now);
-  const { completedOn = today } = options;
-  if (!isValidCompletionDate(completedOn, today)) throw new ValidationError("No se puede dar por hecho en una fecha futura", { field: "completedOn" });
   return closeIn(options.tx ?? ctx.db, actorOf(ctx), reminderId, {
     kind: "complete",
-    completedOn,
-    timeZone: timezone,
+    completedOn: options.completedOn,
+    doneAt: options.doneAt,
+    asksDoneAt: options.asksDoneAt,
+    timeZone: ctx.household.timezone,
+    beforeComplete: options.fromCore ? (record) => assertCompletable(ctx, record) : undefined,
     origin: options.fromCore ? "USER" : "MODULE",
     check: checkFor(ctx, options.fromCore === true),
   });
@@ -522,9 +565,9 @@ const checkFromModule = async (_tx: TenantDb, record: ReminderRecord | null): Pr
 };
 
 /** Como `complete`, sin contexto de hogar (RF-NUC-169 h). Lo que cierra lleva `origin: "MODULE"`. */
-export async function completeFrom(source: ReminderSource, reminderId: string, options: { completedOn?: string | undefined } = {}): Promise<Closed> {
+export async function completeFrom(source: ReminderSource, reminderId: string, options: { completedOn?: string | undefined; doneAt?: Date | undefined } = {}): Promise<Closed> {
   const { db, ...rest } = source;
-  return closeIn(db, rest, reminderId, { kind: "complete", completedOn: options.completedOn, origin: "MODULE", check: checkFromModule });
+  return closeIn(db, rest, reminderId, { kind: "complete", completedOn: options.completedOn, doneAt: options.doneAt, origin: "MODULE", check: checkFromModule });
 }
 
 /** Como `skip`, sin contexto de hogar. Lo que cierra lleva `origin: "MODULE"`. */
@@ -549,8 +592,9 @@ async function toClosed(ctx: HouseholdContext, { reminder, next }: Closed, optio
   return { reminder: shown as Reminder, next: following ?? null };
 }
 
-export async function completeReminder(ctx: HouseholdContext, input: ReminderCompleteInput & { reminderId: string }, options: ReminderTextOptions): Promise<ReminderClosed> {
-  return toClosed(ctx, await complete(ctx, input.reminderId, { completedOn: input.completedOn, fromCore: true }), options);
+export async function completeReminder(ctx: HouseholdContext, input: ReminderCompleteInput & { reminderId: string }, options: ReminderTextOptions & { asksDoneAt?: boolean | undefined }): Promise<ReminderClosed> {
+  const { completedOn, doneAt } = input;
+  return toClosed(ctx, await complete(ctx, input.reminderId, { completedOn, doneAt: optionalInstant(doneAt), asksDoneAt: options.asksDoneAt, fromCore: true }), options);
 }
 
 export async function skipReminder(ctx: HouseholdContext, reminderId: string, options: ReminderTextOptions): Promise<ReminderClosed> {

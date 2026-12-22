@@ -160,7 +160,8 @@ interface FormOptions {
 export function vaccinationForm({ today, pet, plans, vaccination, planId, doneOn }: FormOptions & { vaccination?: Vaccination | undefined }, typed: Partial<VaccinationDraft> = {}) {
   const base = vaccination ? vaccinationToDraft(vaccination) : newVaccinationDraft(doneOn ?? today, usualVet(pet));
   const asked = plans.find((plan) => plan.id === planId && fits(plan, VACCINATION_KINDS)) ?? null;
-  const proposed = vaccination ? null : typed.name === undefined && asked ? asked : matchingPlan(plans, VACCINATION_KINDS, typed.name);
+  // La pedida se queda aunque se escriba otro nombre (el del producto): si no, su aviso no se cerraría.
+  const proposed = vaccination ? null : asked ? asked : matchingPlan(plans, VACCINATION_KINDS, typed.name);
   const carePlanId = typed.carePlanId === undefined ? (vaccination ? base.carePlanId : (proposed?.id ?? null)) : typed.carePlanId;
   const plan = plans.find((item) => item.id === carePlanId) ?? null;
   const draft: VaccinationDraft = { ...base, ...(vaccination ? {} : { name: plan?.name ?? "" }), ...typed, carePlanId };

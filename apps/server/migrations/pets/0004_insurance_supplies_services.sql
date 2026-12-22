@@ -196,6 +196,8 @@ CREATE TABLE "pets_service_record" (
     "startDate" DATE NOT NULL,
     -- Fin de una estancia.
     "endDate" DATE,
+    -- Día en que se canceló la reserva.
+    "cancelledOn" DATE,
     "contactId" TEXT,
     "notes" TEXT,
     "createdByMemberId" TEXT,

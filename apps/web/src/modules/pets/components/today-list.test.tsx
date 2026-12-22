@@ -203,8 +203,10 @@ describe("tomas sin confirmar", () => {
     // Van antes que lo de hoy.
     expect(screen.getByTestId("unconfirmed-doses").compareDocumentPosition(screen.getByTestId("today-list")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     await userEvent.click(within(rows[0] as HTMLElement).getByRole("button", { name: /^Dada: Pastilla A, Nube, / }));
+    // Propone la hora prevista: guardar tal cual la apunta a esa hora, no a la de ahora.
+    await userEvent.click(within(rows[0] as HTMLElement).getByRole("button", { name: "Guardar como dada" }));
     expect(await screen.findByText("2 tomas sin confirmar")).toBeTruthy();
-    expect(server.writes).toEqual([[POST_DOSE, { id: expect.any(String), medicationId: "me1", scheduledAt: three[0]?.scheduledAt, status: "GIVEN" }]]);
+    expect(server.writes).toEqual([[POST_DOSE, { id: expect.any(String), medicationId: "me1", scheduledAt: three[0]?.scheduledAt, status: "GIVEN", loggedAt: three[0]?.scheduledAt }]]);
     // La marcada sigue a la vista, para poder deshacerla.
     const settled = screen.getAllByTestId("unconfirmed-dose")[0] as HTMLElement;
     expect(within(settled).getByTestId("mark-log").textContent).toContain("Dada por Ana");
@@ -215,7 +217,7 @@ describe("tomas sin confirmar", () => {
     const [first] = three;
     const server = fakeServer({ ...members, "GET /pets/today": () => Response.json(todayView({ unconfirmedDoses: three.slice(0, 1) })), [POST_DOSE]: () => Response.json(doseLog({ scheduledAt: first?.scheduledAt })) });
     await renderWithApp(<TodayPanel household={household({ timezone: "America/New_York" })} />, { fetch: server.fetch });
-    await userEvent.click(await screen.findByRole("button", { name: /^Dada a otra hora/ }));
+    await userEvent.click(await screen.findByRole("button", { name: /^Dada: / }));
     const time = screen.getByLabelText("Hora en que se dio") as HTMLInputElement;
     // Las 20:00 de Madrid son las 14:00 en Nueva York: la hora es la del hogar.
     expect(time.value).toBe("14:00");

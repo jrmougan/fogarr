@@ -24,7 +24,7 @@ animal, lo que caduca una vez al año y los papeles que se enseñan a otra perso
 
 Lo marcado «futuro» en la especificación, la búsqueda global (el núcleo no la tiene) y la aplicación.
 
-## Decisiones conservadoras (por confirmar)
+## Decisiones conservadoras (confirmadas el 2026-12-22, con la 15 cambiada)
 
 1. **Borrar una mascota conserva sus gastos** en Gastos, salvo que se marque «Borrar también sus gastos»; los ya
    liquidados no se borran nunca. Sus registros se borran con ella; una póliza que cubre a otras se conserva.
@@ -48,11 +48,25 @@ Lo marcado «futuro» en la especificación, la búsqueda global (el núcleo no 
     suministro entero, no.
 14. **Borrar una póliza** borra sus pagos compartidos y conserva sus gastos; los pagos de una sola mascota
     siguen en su ficha.
-15. **Un servicio no puede empezar en el futuro**: una residencia reservada se apunta cuando empieza.
+15. **Un servicio reservado** se apunta al reservar, con su fecha futura, y su gasto lleva la fecha del pago.
 16. **El gasto** lleva el tipo de servicio o «Suministros» y la mascota, no el producto ni el título.
 17. **Omitir el aviso** de reponer no propone la compra en ese momento (la propone el repaso), y el de una
     póliza no la renueva.
 18. **Cancelar «Añadir a la lista»** tras un fallo retira la propuesta, que no vuelve hasta la compra siguiente.
+
+## Cambios pedidos el 2026-12-22
+
+Toma sin confirmar a su hora prevista (RF-MAS-46 f, RF-NUC-169 j), «Hecho» que abre el registro (RF-NUC-175,
+mecanismo del núcleo), servicios reservados (RF-MAS-112) y altas de compra y servicio repetibles. Al hacerlos
+se ha decidido, **por confirmar**:
+
+19. **Un cliente que solo sabe completar** recibe 409 `REMINDER_NEEDS_RECORD`, con un texto que dice qué hacer, y
+    el recordatorio sigue pendiente.
+20. **Señal y resto**: el servicio lleva un solo pago, la señal; el resto se apunta en Gastos y se imputa a la mascota.
+21. **Cancelar una reserva** conserva el gasto salvo que se marque «Me han devuelto lo pagado». Se puede hasta el
+    día en que empieza, y no se deshace: se apunta otra.
+22. **Una reserva** sale en la agenda, pero no manda aviso. Todos los servicios reservables salen, no solo la residencia.
+23. **Solo las pautas** piden registro; una cita o una revisión se siguen marcando como hasta ahora.
 
 ## Tareas
 

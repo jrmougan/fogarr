@@ -50,6 +50,9 @@ export const PET_RESTOCK_MODES = ["ESTIMATED", "FIXED_INTERVAL", "MANUAL"] as co
 export type PetRestockMode = (typeof PET_RESTOCK_MODES)[number];
 export const PET_SERVICE_KINDS = ["GROOMING", "BOARDING", "DAYCARE", "WALKING", "TRAINING", "INSURANCE_PREMIUM", "FEE", "ACCESSORY", "OTHER"] as const;
 export type PetServiceKind = (typeof PET_SERVICE_KINDS)[number];
+/** Lo que se reserva: admite una fecha futura y sale en la agenda. Lo demás se apunta cuando se paga. */
+export const RESERVABLE_SERVICE_KINDS = ["GROOMING", "BOARDING", "DAYCARE", "WALKING", "TRAINING", "OTHER"] as const satisfies readonly PetServiceKind[];
+export const isReservable = (kind: PetServiceKind): boolean => (RESERVABLE_SERVICE_KINDS as readonly PetServiceKind[]).includes(kind);
 
 // Vistas: no son columnas.
 

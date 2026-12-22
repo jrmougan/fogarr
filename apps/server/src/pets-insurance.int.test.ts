@@ -218,14 +218,15 @@ describe.skipIf(!integrationDatabaseAvailable())("mascotas: seguros y servicios 
     expect(await integrationDb().selectFrom("expenses_expense").select("id").where("id", "=", expense?.id ?? "").executeTakeFirst()).toBeUndefined();
   });
 
-  it("RF-MAS-112: un servicio es de una mascota de casa, no empieza en el futuro y solo lo escribe quien puede", async () => {
+  it("RF-MAS-112: un servicio es de una mascota de casa, no se paga en el futuro y solo lo escribe quien puede", async () => {
     const { home, petId, service } = await setup();
     const other = await setup();
     const url = home.P("/service-records");
     const base = { kind: "GROOMING", title: "Servicio A" };
     await fails(h.ana, "POST", url, base, 422);
     await fails(h.ana, "POST", url, { ...base, petId: other.petId }, 404);
-    await fails(h.ana, "POST", url, { ...base, petId, startDate: day(2) }, 422);
+    for (const kind of ["FEE", "ACCESSORY", "INSURANCE_PREMIUM"]) await fails(h.ana, "POST", url, { ...base, kind, petId, startDate: day(2) }, 422);
+    await fails(h.ana, "POST", url, { ...base, petId, startDate: day(2), cost: { amountCents: 100, date: day(2) } }, 422);
     await fails(h.ana, "POST", url, { ...base, petId, startDate: today, endDate: day(-1) }, 422);
     await fails(h.eva, "POST", url, { ...base, petId }, 403);
     await fails(h.eva, "GET", url, {}, 403);
@@ -241,8 +242,67 @@ describe.skipIf(!integrationDatabaseAvailable())("mascotas: seguros y servicios 
     const agenda = `${api("/calendar")}?from=${day(-1)}&to=${day(5)}`;
     const items = (await ok(h.ana, "GET", agenda)).items;
     expect(items.map((item: { date: string }) => item.date)).toEqual([day(-1), today, day(1)]);
-    expect(items[0]).toMatchObject({ kind: "pets.boarding", title: "Residencia · Nube", allDay: true, amount: null });
+    expect(items[0]).toMatchObject({ kind: "pets.service", done: true, title: "Residencia · Nube", allDay: true, amount: null });
     expect((await ok(h.eva, "GET", agenda)).items).toEqual([]);
+  });
+
+  it("RF-MAS-112 (reserva): se apunta al reservar, su gasto lleva la fecha del pago y moverla no lo mueve", async () => {
+    const { home, petId, service, api } = await setup();
+    const stay = await service({ kind: "BOARDING", startDate: day(10), endDate: day(12), cost: { amountCents: 9_000 } });
+    expect(stay).toMatchObject({ startDate: day(10), canCancel: true, cancelledOn: null, cost: { amountCents: 9_000, date: today } });
+    expect(await expenseOf(stay.id)).toMatchObject({ amountCents: 9_000, date: today });
+    const agenda = async () => (await ok(h.ana, "GET", `${api("/calendar")}?from=${today}&to=${day(40)}`)).items.map((item: { date: string; title: string; done?: boolean }) => [item.date, item.title, item.done === true]);
+    // Solo el primer día cuenta como pendiente en «Próximamente».
+    expect(await agenda()).toEqual([[day(10), "Residencia · Nube", false], [day(11), "Residencia · Nube", true], [day(12), "Residencia · Nube", true]]);
+    const url = home.P(`/service-records/${stay.id}`);
+    await ok(h.ana, "PATCH", url, { startDate: day(20), endDate: day(21) });
+    expect(await expenseOf(stay.id)).toMatchObject({ date: today });
+    await fails(h.ana, "PATCH", url, { kind: "FEE" }, 422);
+
+    // Sin pagar no hay coste; se añade al pagar.
+    const later = await service({ startDate: day(5) });
+    expect(later.cost).toBeNull();
+    await ok(h.ana, "PATCH", home.P(`/service-records/${later.id}`), { cost: { amountCents: 3_000, date: day(-1) } });
+    expect(await expenseOf(later.id)).toMatchObject({ amountCents: 3_000, date: day(-1), description: "Peluquería · Nube" });
+    // Lo reservado para quien ya no está no sale.
+    await setStatus(home, petId, "DECEASED");
+    expect(await agenda()).toEqual([]);
+  });
+
+  it("RF-MAS-112 (cancelar): sale de la agenda, conserva el gasto salvo que se haya devuelto, y no se repite ni se deshace", async () => {
+    const { home, service, api } = await setup();
+    const [kept, refunded, started] = [await service({ startDate: day(3), cost: { amountCents: 500 } }), await service({ startDate: today, cost: { amountCents: 700 } }), await service({ startDate: day(-1), endDate: day(3), kind: "BOARDING" })];
+    const cancel = (id: string) => home.P(`/service-records/${id}/cancel`);
+    await fails(h.eva, "POST", cancel(kept.id), {}, 403);
+    await fails(h.ana, "POST", cancel(started.id), {}, 409, "PET_SERVICE_NOT_CANCELLABLE");
+    await fails(h.ana, "POST", (await setup()).home.P(`/service-records/${kept.id}/cancel`), {}, 404);
+    expect(await ok(h.ana, "POST", cancel(kept.id), {})).toMatchObject({ cancelledOn: today, canCancel: false, cost: { amountCents: 500 } });
+    expect(await expenseOf(kept.id)).toMatchObject({ amountCents: 500 });
+    // Repetirla no cambia nada, tampoco el gasto.
+    expect(await ok(h.ana, "POST", cancel(kept.id), { refunded: true })).toMatchObject({ cost: { amountCents: 500 } });
+    const expense = await expenseOf(refunded.id);
+    expect(await ok(h.ana, "POST", cancel(refunded.id), { refunded: true })).toMatchObject({ cancelledOn: today, cost: null });
+    expect(await integrationDb().selectFrom("expenses_expense").select("id").where("id", "=", expense?.id ?? "").executeTakeFirst()).toBeUndefined();
+    await fails(h.ana, "PATCH", home.P(`/service-records/${kept.id}`), { startDate: day(4) }, 409, "PET_SERVICE_CANCELLED");
+    expect(await ok(h.ana, "PATCH", home.P(`/service-records/${kept.id}`), { notes: "Nota" })).toMatchObject({ notes: "Nota", cancelledOn: today });
+    const items = (await ok(h.ana, "GET", `${api("/calendar")}?from=${day(-2)}&to=${day(9)}`)).items;
+    expect(new Set(items.map((item: { ref: { entityId: string } }) => item.ref.entityId))).toEqual(new Set([started.id]));
+  });
+
+  it("RF-MAS-112 (reintento): el mismo id no duplica el servicio ni su gasto, tampoco a la vez; con otros datos, 409", async () => {
+    const { home, petId, service } = await setup();
+    const id = createId();
+    const body = { id, petId, kind: "GROOMING", title: "Servicio A", startDate: today, cost: { amountCents: 800 } };
+    const url = home.P("/service-records");
+    const replies = await Promise.all([1, 2, 3].map(() => h.ana.send("POST", url, body)));
+    expect(replies.map((reply) => [reply.status, reply.json.id])).toEqual([[201, id], [201, id], [201, id]]);
+    expect(await service(body)).toMatchObject({ id, cost: { amountCents: 800 } });
+    expect(await integrationDb().selectFrom("expenses_expense").select("id").where("householdId", "=", home.id).execute()).toHaveLength(1);
+    const receipt = await h.ana.upload(home);
+    for (const change of [{ title: "Otro" }, { cost: { amountCents: 900 } }, { cost: undefined }, { cost: { amountCents: 800, paidByMemberId: home.berta } }, { cost: { amountCents: 800, date: day(-1) } }, { receiptAttachmentIds: [receipt] }]) await fails(h.ana, "POST", url, { ...body, ...change }, 409, "PET_RECORD_ALREADY_SAVED");
+    const other = await setup();
+    await fails(h.ana, "POST", other.home.P("/service-records"), { ...body, petId: other.petId }, 409, "PET_RECORD_ALREADY_SAVED");
+    await fails(h.ana, "POST", url, { ...body, id: "No vale" }, 422);
   });
 
   it("RF-MAS-72: el pago de la prima se apunta a la única mascota que cubre o, si son varias, a la póliza", async () => {

@@ -38,6 +38,8 @@ export const service = (overrides: Partial<ServiceRecordDetail> = {}): ServiceRe
   title: "Peluquería",
   startDate: "2026-12-01",
   endDate: null,
+  cancelledOn: null,
+  canCancel: false,
   contactId: null,
   contact: null,
   notes: null,

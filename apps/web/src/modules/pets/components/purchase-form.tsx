@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { useTranslations } from "use-intl";
 import type { Attachment } from "@fogarr/core/contract";
+import { createId } from "@fogarr/core/lib/ids";
 import { isPlainDate } from "@fogarr/core/lib/dates";
 import { runOutWithPurchase, type SupplyPurchaseDetail } from "@fogarr/module-pets/client/use-supply-form";
 import { parseWhole } from "@fogarr/module-pets/client/supply-amounts";
@@ -24,6 +25,8 @@ export function PurchaseForm({ household, supply, onSaved, onCancel }: { househo
   const [notes, setNotes] = useState("");
   const [receipts, setReceipts] = useState<readonly Attachment[]>([]);
   const [tried, setTried] = useState(false);
+  // Reintentar tras un corte no apunta otra compra ni otro gasto.
+  const [clientId] = useState(createId);
   const create = useCreateSupplyPurchase();
   const packages = parseWhole(packagesText, 1, 1_000);
   const usual = supply.usualPriceCents || null;
@@ -40,6 +43,7 @@ export function PurchaseForm({ household, supply, onSaved, onCancel }: { househo
     create.mutate(
       {
         householdId: household.id,
+        id: clientId,
         supplyId: supply.id,
         purchasedOn,
         packages,

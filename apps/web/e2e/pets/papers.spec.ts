@@ -58,6 +58,30 @@ test("RF-MAS-24, RF-MAS-70, RF-MAS-72, RF-MAS-23, RF-MAS-122 y RF-MAS-09 (web): 
     await expect(page.getByText("90,50").first()).toBeVisible();
   });
 
+  await test.step("RF-MAS-112: una residencia reservada sale en la agenda y, cancelada, ya no", async () => {
+    await page.goto(`${dog}?tab=costs`);
+    await page.getByTestId("service-new").click();
+    const form = page.getByTestId("service-form");
+    await form.locator("select").first().selectOption("BOARDING");
+    await form.getByLabel("Desde").fill(day(3));
+    await expect(form.getByTestId("service-booking-hint")).toBeVisible();
+    await expectNoOverflow(page);
+    await form.locator('button[type="submit"]').click();
+    await expect(form).toHaveCount(0);
+    await expect(page.getByTestId("service-booked")).toBeVisible();
+    const booking = page.getByText("Residencia · Nube");
+    await page.goto(home);
+    await expect(booking).toHaveCount(1);
+    await booking.click();
+    await page.getByTestId("service-cancel").click();
+    await page.locator("dialog[open]").getByRole("button", { name: "Cancelar la reserva" }).click();
+    await expect(page.getByTestId("service-cancelled").first()).toBeVisible();
+    await expectNoOverflow(page);
+    await page.goto(home);
+    await expect(page.getByTestId("upcoming-list").or(page.getByText("Próximamente")).first()).toBeVisible();
+    await expect(booking).toHaveCount(0);
+  });
+
   await test.step("RF-MAS-23 y RF-MAS-122: en papel sale solo la hoja, sin costes", async () => {
     for (const path of ["health-record", "care-sheet"]) {
       await page.goto(`${dog}/${path}`);

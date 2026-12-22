@@ -380,7 +380,10 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   `seriesId` y solo una está pendiente. El trabajo `core.reminders.scan` (cada 5 minutos,
   hogares `ACTIVE` y `SETTLING`) avisa con `notifyFrom` (`core.reminder.due`) y avanza
   `noticedUntil` en la misma transacción: repetirlo no duplica. Web: `/h/{id}/reminders`, alta y
-  edición de los manuales y widget «Próximamente». Hoy los declaran Mantenimiento, Vehículos y Mascotas. Una entidad con `privateReminderTitles` en su descriptor no
+  edición de los manuales y widget «Próximamente». Hoy los declaran Mantenimiento, Vehículos y Mascotas. Un tipo declarado en `EntityDef.reminderForms`
+  (RF-NUC-175; las pautas de Mascotas) no se completa desde el núcleo: 409 `REMINDER_NEEDS_RECORD` y sigue
+  pendiente; «Hecho» abre el formulario de `completionForm.path` y lo cierra el módulo al guardar. Una toma
+  sin confirmar queda a su hora prevista salvo `doneAt`, así que `completedAt` no siempre es cuándo se marcó. Una entidad con `privateReminderTitles` en su descriptor no
   deja el título de sus recordatorios en la actividad. Faltan: la pantalla y la cola en la aplicación
   (`reminders.complete` ya es `offline`), resumen semanal, correo, preferencias,
   horas de silencio. Sus decisiones están cerradas en la propuesta.
@@ -735,6 +738,8 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   sanitarias (`templateSet = "none"`): nadie las ha revisado y no se inventan. Ni la actividad ni los
   eventos llevan medicamentos, diagnósticos ni productos. Cuándo se acaba un suministro lo dice
   `domain/supply-forecast.ts`; `pets.supply.forecast` (04:00) avisa y propone la compra, una vez por ciclo.
+  Un servicio reservado lleva fecha futura y su coste, la del pago; se cancela con `cancelledOn`, sin borrarlo. Las altas
+  de compra y servicio pasan por `createOnce` (`client-id.ts`): repetirlas no duplica.
   Todo coste pasa por `cost-link.ts`. Borrar un registro que admita documentos llama a `removeDocumentsOf`.
   Una hoja con `data-print-sheet` se imprime sola, sin la carcasa. Faltan: la búsqueda y TODA la aplicación (los *hooks* existen;
   `medicationDoses.create` y `careLogs.create` son `offline`).
@@ -845,7 +850,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   decisiones de sus propuestas están confirmadas, salvo dos que siguen abiertas
   (`docs/spec/99-preguntas-abiertas.md`): cámara del sistema o propia, y qué enseña el widget
   de Listas.
-- Trazabilidad: `pnpm spec:check` da 345 de 452, con «Imputar a» (RF-NUC-174), Mantenimiento, Vehículos (46 de 56, sus 23 MVP incluidos), Mascotas (61 de 73, sus 39 MVP incluidos), las propuestas a listas (RF-NUC-170 y 171, RF-LIS-36) y la agenda (RF-NUC-105 descartado) (103 del núcleo, cuyos 59 requisitos MVP
+- Trazabilidad: `pnpm spec:check` da 346 de 453, con «Imputar a» (RF-NUC-174), Mantenimiento, Vehículos (46 de 56, sus 23 MVP incluidos), Mascotas (61 de 73, sus 39 MVP incluidos), las propuestas a listas (RF-NUC-170 y 171, RF-LIS-36) y la agenda (RF-NUC-105 descartado) (104 del núcleo, cuyos 59 requisitos MVP
   tienen ya alguna prueba; los 53 MVP de Gastos y los 18 MVP de Listas, migración desde
   killbill incluida, 2 v1 de Listas en la aplicación, RF-LIS-17 y 18, en parte, y 2 v1 de
   Gastos: RF-GAS-57 y, en parte, RF-GAS-75 en la aplicación, sin «Editar» en «Pendientes»).

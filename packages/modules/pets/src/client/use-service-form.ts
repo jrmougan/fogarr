@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { isPlainDate, type PlainDate } from "@fogarr/core/lib/dates";
 import { isKnownValue } from "@fogarr/core/lib/open-enum";
-import { PET_SERVICE_KINDS, type PetServiceKind } from "../domain/enums";
+import { isReservable, PET_SERVICE_KINDS, type PetServiceKind } from "../domain/enums";
 import type { CostInput, CreateServiceRecordInput, ServiceRecord, UpdateServiceRecordInput } from "../domain/types";
 import { changedValues, presentValues, textOrNull } from "./form-values";
 
@@ -33,8 +33,8 @@ const serviceToDraft = (record: ServiceRecord): ServiceDraft => ({
 
 export function serviceProblem(draft: ServiceDraft, today: PlainDate, savedDate?: string): ServiceProblem | null {
   if (draft.title.trim() === "") return "title";
-  // Es algo que ya se ha contratado o pagado: el último día sí puede estar por llegar.
-  if (!isPlainDate(draft.startDate) || (draft.startDate > today && draft.startDate !== savedDate)) return "startDate";
+  // Lo que se reserva puede estar por llegar; una tasa, una prima o un accesorio se apuntan al pagarlos.
+  if (!isPlainDate(draft.startDate) || (draft.startDate > today && !isReservable(draft.kind) && draft.startDate !== savedDate)) return "startDate";
   return draft.endDate === "" || (isPlainDate(draft.endDate) && draft.endDate >= draft.startDate) ? null : "endDate";
 }
 
@@ -48,7 +48,7 @@ const fields = (draft: ServiceDraft) => ({
 });
 
 /** `owner`: la mascota o la póliza que se paga. */
-export function serviceCreateInput(draft: ServiceDraft, owner: { petId?: string; policyId?: string }, cost?: CostInput | null): CreateServiceRecordInput {
+export function serviceCreateInput(draft: ServiceDraft, owner: { id?: string; petId?: string; policyId?: string }, cost?: CostInput | null): CreateServiceRecordInput {
   const all = fields(draft);
   return { ...presentValues(all), kind: all.kind, title: all.title, ...owner, ...(cost ? { cost } : {}) };
 }
@@ -63,5 +63,5 @@ export function useServiceForm({ today, record, kind, kindTitle }: { today: Plai
   const [typed, setTyped] = useState<Partial<ServiceDraft>>({});
   const base = record ? serviceToDraft(record) : { kind, title: kindTitle(typed.kind ?? kind), startDate: today, endDate: "", contactId: null, notes: "" };
   const draft: ServiceDraft = { ...base, ...typed };
-  return { draft, problem: serviceProblem(draft, today, record?.startDate), showsEnd: WITH_END.includes(draft.kind) || draft.endDate !== "", set: (patch: Partial<ServiceDraft>) => setTyped((current) => ({ ...current, ...patch })) };
+  return { draft, isBooking: isPlainDate(draft.startDate) && draft.startDate > today, canBook: isReservable(draft.kind), problem: serviceProblem(draft, today, record?.startDate), showsEnd: WITH_END.includes(draft.kind) || draft.endDate !== "", set: (patch: Partial<ServiceDraft>) => setTyped((current) => ({ ...current, ...patch })) };
 }
