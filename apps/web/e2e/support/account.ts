@@ -8,6 +8,9 @@ export const ADMIN = {
   household: "Casa de Ana",
 };
 
+/** Código de instalación del servidor de estas pruebas (`FOGARR_SETUP_TOKEN`; solo de prueba). */
+export const SETUP_TOKEN = "e2e-codigo-de-instalacion";
+
 /** Sesión del administrador que deja `auth.setup.ts` para el resto de pruebas. */
 export const ADMIN_STATE = path.resolve(import.meta.dirname, "../../test-results/.auth/admin.json");
 

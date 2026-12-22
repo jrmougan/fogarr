@@ -38,11 +38,16 @@ export const PASSWORD_HELP = [
   "[fogarr] La contraseña de DATABASE_URL no es la del usuario de la base de datos.",
   "[fogarr] PostgreSQL solo usa POSTGRES_PASSWORD la primera vez que crea su volumen: si la has",
   "[fogarr] cambiado en .env después de un primer arranque, el volumen conserva la anterior.",
-  "[fogarr]   - Instalación nueva, sin datos:  docker compose down -v && docker compose up -d",
-  "[fogarr]     (borra los volúmenes, también la base de datos)",
   "[fogarr]   - Con datos que conservar: vuelve a poner la contraseña anterior en .env, o cámbiala en",
   "[fogarr]     PostgreSQL:  docker compose exec db psql -U fogarr -c \"ALTER USER fogarr PASSWORD '<nueva>'\"",
+  "[fogarr]     y después:   docker compose up -d",
+  "[fogarr]   - SOLO en una instalación nueva, sin nada que perder:  docker compose down -v && docker compose up -d",
+  "[fogarr]     ATENCIÓN: `down -v` BORRA PARA SIEMPRE todos los datos (base de datos, adjuntos y copias)",
 ].join("\n");
+
+const DATABASE_HELP =
+  "[fogarr] Revisa el usuario y el nombre de la base de datos en DATABASE_URL (postgresql://usuario:contraseña@host:5432/bd): " +
+  "los dos tienen que existir ya en PostgreSQL. Con el docker-compose.yml de fogarr no hay que tocarlos.";
 
 /** Espera a PostgreSQL. Separado de la migración: una migración rota NO se reintenta. */
 export async function dbWaitCommand(attempts = 30, delayMs = 2000): Promise<number> {
@@ -55,14 +60,17 @@ export async function dbWaitCommand(attempts = 30, delayMs = 2000): Promise<numb
       // Una contraseña o una base de datos incorrectas no se arreglan esperando.
       if (/password authentication failed|database ".*" does not exist|role ".*" does not exist/.test(reason)) {
         console.error(`[fogarr] PostgreSQL rechaza la conexión: ${reason}`);
-        if (/password authentication failed/.test(reason)) console.error(PASSWORD_HELP);
+        console.error(/password authentication failed/.test(reason) ? PASSWORD_HELP : DATABASE_HELP);
         return 1;
       }
       log(`PostgreSQL aún no está listo (${attempt}/${attempts}): ${reason}`);
       await new Promise((resolve) => setTimeout(resolve, delayMs));
     }
   }
-  console.error("[fogarr] PostgreSQL no responde. ¿Está arrancado? ¿DATABASE_URL es correcta?");
+  console.error(
+    "[fogarr] PostgreSQL no responde. Mira si está arrancado (docker compose ps) y qué dice (docker compose logs db). " +
+      "Si usas tu propio PostgreSQL, comprueba el host y el puerto de DATABASE_URL.",
+  );
   return 1;
 }
 
@@ -96,8 +104,8 @@ export async function preMigrateCommand(env: Record<string, string | undefined> 
   if (plan.action === "abort") {
     console.error(
       `[fogarr] La base de datos fue migrada por fogarr ${plan.storedVersion} y esta imagen es la ${SERVER_VERSION}. ` +
-        "No se puede volver a una versión anterior sobre los mismos datos: usa una imagen igual o más nueva, " +
-        "o restaura una copia anterior a la actualización.",
+        `No se puede volver a una versión anterior sobre los mismos datos: usa la imagen ${plan.storedVersion} o una más nueva (FOGARR_IMAGE), ` +
+        "o restaura con `fogarr restore` una copia anterior a la actualización.",
     );
     return 1;
   }
@@ -126,7 +134,7 @@ export async function preMigrateCommand(env: Record<string, string | undefined> 
   } catch (error) {
     console.error(
       `[fogarr] No se pudo hacer el volcado previo a la migración (${error instanceof Error ? error.message : error}). ` +
-        "No se migra sin copia. Comprueba el espacio y los permisos de /data/backups.",
+        `No se migra sin copia y no se ha cambiado nada. Comprueba el espacio libre y los permisos de ${directory} y repite: docker compose up -d`,
     );
     return 1;
   }

@@ -4,7 +4,7 @@ import { cn } from "./cn";
 const controlClass =
   "min-h-11 w-full rounded-card border border-border bg-background px-3 text-base text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-50";
 
-function FieldFrame({ id, label, hint, children }: { id: string; label: string; hint?: string | undefined; children: ReactNode }) {
+function FieldFrame({ id, label, hint, error, children }: { id: string; label: string; hint?: string | undefined; error?: string | undefined; children: ReactNode }) {
   return (
     <div className="flex flex-col gap-1">
       <label htmlFor={id} className="text-sm font-medium">
@@ -16,6 +16,11 @@ function FieldFrame({ id, label, hint, children }: { id: string; label: string; 
           {hint}
         </p>
       ) : null}
+      {error ? (
+        <p id={`${id}-error`} role="alert" className="text-sm text-danger">
+          {error}
+        </p>
+      ) : null}
     </div>
   );
 }
@@ -23,14 +28,17 @@ function FieldFrame({ id, label, hint, children }: { id: string; label: string; 
 export interface TextFieldProps extends Omit<ComponentProps<"input">, "id"> {
   label: string;
   hint?: string;
+  /** Error de este campo: se pinta debajo, sin quitar la ayuda, y lo marca como no válido. */
+  error?: string | undefined;
 }
 
 /** Campo de texto con su etiqueta. La validación es la nativa del navegador (`required`, `minLength`…). */
-export function TextField({ label, hint, className, ...props }: TextFieldProps) {
+export function TextField({ label, hint, error, className, ...props }: TextFieldProps) {
   const id = useId();
+  const describedBy = [hint ? `${id}-hint` : null, error ? `${id}-error` : null].filter(Boolean).join(" ");
   return (
-    <FieldFrame id={id} label={label} hint={hint}>
-      <input id={id} aria-describedby={hint ? `${id}-hint` : undefined} className={cn(controlClass, className)} {...props} />
+    <FieldFrame id={id} label={label} hint={hint} error={error}>
+      <input id={id} aria-describedby={describedBy || undefined} aria-invalid={error ? true : undefined} className={cn(controlClass, className)} {...props} />
     </FieldFrame>
   );
 }

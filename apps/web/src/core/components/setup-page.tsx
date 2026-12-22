@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useTranslations } from "use-intl";
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "@fogarr/core/contract";
 import { DEFAULT_LOCALE, LOCALES, type Locale } from "@fogarr/core/i18n";
@@ -13,6 +13,7 @@ import { browserTimeZone, FALLBACK_CURRENCIES, localeName, supportedValues } fro
 
 const TOTAL_STEPS = 4;
 interface SetupForm {
+  setupToken: string;
   name: string;
   email: string;
   password: string;
@@ -79,18 +80,29 @@ function SummaryRow({ label, children }: { label: string; children: ReactNode })
 
 /**
  * Asistente de instalación (RF-NUC-02): cuenta → hogar → módulos → resumen. Nada se envía
- * hasta el último paso, que crea todo en una sola petición y deja la sesión abierta.
+ * hasta el último paso, que crea todo en una sola petición y deja la sesión abierta. Si el
+ * servidor tiene código de instalación (RF-NUC-03), se pide en el primer paso; uno incorrecto
+ * devuelve a él sin perder lo rellenado.
  */
-export function SetupPage({ descriptors }: { descriptors: readonly ModuleDescriptor[] }) {
+export function SetupPage({ descriptors, tokenRequired }: { descriptors: readonly ModuleDescriptor[]; tokenRequired: boolean }) {
   const t = useTranslations();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const available = descriptors.filter((descriptor) => isModuleAllowed(descriptor, "HOME"));
   const [step, setStep] = useState(1);
+  // También con un código añadido al servidor después de abrir esta página: lo dice su 403.
+  const [askToken, setAskToken] = useState(tokenRequired);
+  const [tokenRejected, setTokenRejected] = useState(false);
+  const tokenField = useRef<HTMLInputElement>(null);
+  // Al volver desde el resumen, el foco va a lo que hay que corregir.
+  useEffect(() => {
+    if (tokenRejected && step === 1) tokenField.current?.focus();
+  }, [tokenRejected, step]);
   const [form, setForm] = useState<SetupForm>(() => {
     const zones = supportedValues("timeZone", ["UTC"]);
     const zone = browserTimeZone();
     return {
+      setupToken: "",
       name: "",
       email: "",
       password: "",
@@ -111,10 +123,17 @@ export function SetupPage({ descriptors }: { descriptors: readonly ModuleDescrip
         markSetupDone({ queryClient, api });
         await navigate({ to: "/h/$householdId", params: { householdId: output.householdId }, replace: true });
       },
+      onError: (error) => {
+        if (errorCode(error) !== "SETUP_TOKEN_REQUIRED") return;
+        setAskToken(true);
+        setTokenRejected(true);
+        setStep(1);
+      },
     }),
   );
   const alreadyDone = run.isError && (errorCode(run.error) === "SETUP_ALREADY_DONE" || errorStatus(run.error) === 404);
-  const errorKey = !run.isError
+  // El del código se enseña junto a su campo, en el primer paso.
+  const errorKey = !run.isError || errorCode(run.error) === "SETUP_TOKEN_REQUIRED"
     ? null
     : alreadyDone
       ? "core.setup.alreadyDone"
@@ -131,6 +150,7 @@ export function SetupPage({ descriptors }: { descriptors: readonly ModuleDescrip
       password: form.password,
       household: { name: form.householdName.trim(), timezone: form.timezone, currency: form.currency, locale: form.locale },
       modules: form.modules,
+      ...(askToken ? { setupToken: form.setupToken.trim() } : {}),
     });
   }
 
@@ -151,6 +171,25 @@ export function SetupPage({ descriptors }: { descriptors: readonly ModuleDescrip
 
       {step === 1 ? (
         <Step title={t("core.setup.accountTitle")} intro={t("core.setup.accountIntro")} onSubmit={next} submitLabel={t("core.setup.next")}>
+          {askToken ? (
+            <TextField
+              label={t("core.setup.token")}
+              name="setupToken"
+              autoComplete="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              required
+              maxLength={256}
+              hint={t("core.setup.tokenHint")}
+              error={tokenRejected ? t("errors.SETUP_TOKEN_REQUIRED") : undefined}
+              ref={tokenField}
+              value={form.setupToken}
+              onChange={(event) => {
+                setTokenRejected(false);
+                set("setupToken", event.target.value);
+              }}
+            />
+          ) : null}
           <TextField
             label={t("core.setup.name")}
             name="name"

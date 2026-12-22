@@ -1,5 +1,5 @@
 import type { QueryClient } from "@tanstack/react-query";
-import type { Me } from "@fogarr/core/contract";
+import type { Me, SetupStatus } from "@fogarr/core/contract";
 import { errorStatus, SESSION_PROBE, type ApiQueryUtils } from "@/core/api";
 
 /** Lo que estas funciones necesitan del contexto del enrutador. */
@@ -30,14 +30,14 @@ export async function loadSession(context: SessionContext): Promise<Session | nu
 
 /**
  * ¿Falta completar el asistente de instalación? (RF-NUC-02). Una instalación completada no
- * vuelve atrás: la respuesta `false` se recuerda mientras dure la página.
+ * vuelve atrás: la respuesta `false` se recuerda mientras dure la página. `tokenRequired`: el
+ * asistente pide además el código de instalación (RF-NUC-03).
  */
-export async function loadSetupRequired(context: SessionContext): Promise<boolean> {
+export async function loadSetupStatus(context: SessionContext): Promise<SetupStatus> {
   const options = context.api.core.setup.status.queryOptions({ input: {} });
   const cached = context.queryClient.getQueryData(options.queryKey);
-  if (cached && !cached.required) return false;
-  const status = await context.queryClient.fetchQuery({ ...options, staleTime: 0 });
-  return status.required;
+  if (cached && !cached.required) return cached;
+  return context.queryClient.fetchQuery({ ...options, staleTime: 0 });
 }
 
 /** Tras completar el asistente: ya no hace falta, y hay una sesión nueva que leer. */

@@ -382,6 +382,7 @@ Toda la configuración es por **variables de entorno**, validadas con zod en `ap
 | `FOGARR_DEFAULT_LOCALE` | no | `es` | `es` \| `gl` \| `en` |
 | `FOGARR_DEFAULT_TIMEZONE` | no | `Europe/Madrid` | Zona por defecto de hogares nuevos |
 | `FOGARR_DEFAULT_CURRENCY` | no | `EUR` | |
+| `FOGARR_SETUP_TOKEN` | no | — | Código de instalación (RF-NUC-03), de 16 a 256 caracteres: sin él, `/setup` no crea la cuenta administradora. Recomendado si el servidor se ve desde Internet; sin efecto una vez completado el asistente. Admite `_FILE` |
 | `FOGARR_REGISTRATION` | no | `invite` | `invite` \| `open` \| `closed` |
 | `FOGARR_MAX_MEMBERS` | no | `20` | Tope de miembros por hogar |
 | `FOGARR_MAX_UPLOAD_MB` | no | `15` | |
@@ -412,6 +413,8 @@ Toda la configuración es por **variables de entorno**, validadas con zod en `ap
 | Variable de Compose | Por defecto | Para qué |
 |---|---|---|
 | `POSTGRES_PASSWORD` | — (obligatoria) | Contraseña del usuario `fogarr` de PostgreSQL. Compose la mete en `DATABASE_URL`. PostgreSQL la fija **solo al crear el volumen**: por eso el servicio `db` se niega a arrancar con el valor de ejemplo, y `fogarr db-wait` explica qué hacer si la contraseña no coincide con la del volumen |
+| `FOGARR_BIND` | `127.0.0.1` | Dirección de la máquina en la que se publica el puerto. Por defecto, solo la propia máquina (Docker publica los puertos por delante de `ufw`); `0.0.0.0` lo abre a la red |
+| `FOGARR_DOMAIN` | — | Dominio que sirve Caddy con `docker-compose.https.yml` (obligatoria solo con ese fichero) |
 | `FOGARR_PORT` | `3000` | Puerto publicado en la máquina (el proceso sigue escuchando en `PORT`) |
 | `FOGARR_MEM_LIMIT` | `512m` | `mem_limit` del contenedor `app` (`01-stack.md`, apartado 6) |
 | `FOGARR_IMAGE` | `fogarr:local` | Imagen publicada que se usa en lugar de compilar desde el repositorio |
@@ -465,7 +468,7 @@ services:
   app:
     image: ghcr.io/OWNER/fogarr:1
     restart: unless-stopped
-    ports: ["3000:3000"]
+    ports: ["${FOGARR_BIND:-127.0.0.1}:3000:3000"]
     environment:
       FOGARR_URL: ${FOGARR_URL}
       FOGARR_SECRET: ${FOGARR_SECRET}
@@ -485,8 +488,8 @@ volumes: { fogarr_data: {}, fogarr_db: {} }
 
 - `.env` mínimo: `FOGARR_URL`, `FOGARR_SECRET`, `POSTGRES_PASSWORD`.
 - La imagen contiene el servidor compilado (`apps/server/dist`), **un único árbol** de dependencias de producción y los estáticos de la web (`apps/web/dist` en `/app/public`); la aplicación móvil no forma parte de ella. No lleva pnpm, `tsx`, código fuente ni dependencias de desarrollo. Imagen multi-arquitectura (`amd64`, `arm64`), usuario no root (uid 1001), volumen nombrado `/data` con propietario correcto (lección del `EACCES` de killbill). Construcción, presupuesto de tamaño (≤ 350 MB, el CI falla por encima de 450 MB) y objetivos de memoria: `01-stack.md`, apartado 6.
-- **Requisitos mínimos**: se publican en `docs/instalacion/` a partir de mediciones reales en una Raspberry Pi 4 o un NAS equivalente, antes de la primera versión pública.
-- El proxy inverso y el TLS son responsabilidad del usuario; `docs/instalacion/` trae ejemplos para Caddy, Traefik y Nginx Proxy Manager. **HTTPS es lo recomendado y es obligatorio fuera de casa**: la aplicación móvil solo acepta `http://` hacia redes locales. La web funciona también por `http://` en una red local (con `FOGARR_INSECURE_COOKIES=true`): ninguna de sus funciones exige un contexto seguro. Para usar la aplicación fuera de casa, el servidor debe ser alcanzable desde el móvil (dominio público con TLS, o VPN tipo WireGuard/Tailscale); `docs/instalacion/` lo explica.
+- **Requisitos mínimos**: se publican en [`docs/instalacion.md`](../instalacion.md) a partir de mediciones reales en una Raspberry Pi 4 o un NAS equivalente, antes de la primera versión pública.
+- El proxy inverso y el TLS son responsabilidad del usuario; [`docs/instalacion.md`](../instalacion.md) trae Caddy ya preparado (`docker-compose.https.yml`), un ejemplo de Nginx y lo que debe cumplir cualquier otro (entre otras cosas, no registrar accesos: `/i/{token}` lleva el token en la URL y se repite en el *referer*). **HTTPS es lo recomendado y es obligatorio fuera de casa**: la aplicación móvil solo acepta `http://` hacia redes locales. La web funciona también por `http://` en una red local (con `FOGARR_INSECURE_COOKIES=true`): ninguna de sus funciones exige un contexto seguro. Para usar la aplicación fuera de casa, el servidor debe ser alcanzable desde el móvil (dominio público con TLS, o VPN tipo WireGuard/Tailscale).
 - El proxy inverso debe dejar pasar la cabecera `Authorization`, las respuestas en *streaming* (SSE) y cuerpos de hasta `FOGARR_MAX_UPLOAD_MB`.
 - **La aplicación móvil no se instala con el servidor**: se descarga de App Store, Google Play o GitHub Releases y se empareja desde `/account/devices` (código QR). El final de `/setup` lo indica.
 - **La web va dentro de la imagen**: no hay un segundo contenedor ni un servidor web aparte; el proceso de Node sirve los estáticos y devuelve `index.html` para las rutas de la SPA. Quien ponga delante un proxy con caché no debe cachear `index.html`.

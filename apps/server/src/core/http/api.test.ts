@@ -54,6 +54,7 @@ function makeDeps(overrides: Partial<HttpDeps> = {}): HttpDeps {
     descriptors,
     config: getPublicConfig({ FOGARR_INSTANCE_NAME: "Casa de pruebas" }),
     publicUrl: "http://fogarr.test",
+    setupToken: null,
     now: () => TEST_NOW,
     ...overrides,
   };
@@ -174,7 +175,9 @@ describe("GET /api/v1/households/{householdId}/modules", () => {
 
 describe("GET /api/v1/households/{householdId}", () => {
   it("devuelve el hogar, el miembro y sus permisos efectivos", async () => {
-    const { client } = await setup(asUser);
+    // El detalle lee el estado de los primeros pasos: hace falta un cliente que responda.
+    const db = tenantDb(createRecordingDb().db, "house_1");
+    const { client } = await setup({ ...asUser, loadHouseholdContext: async () => makeLoadedContext(descriptors, { db }) });
     const household = await client.core.households.get({ householdId: "house_1" });
     expect(household.member).toEqual({ id: "member_1", displayName: "Ana", role: "MEMBER" });
     expect(household.attachmentUsage).toEqual({ usedBytes: 2048, quotaBytes: null });

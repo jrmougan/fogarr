@@ -12,6 +12,13 @@ sección **Migración**.
 
 ### Añadido
 
+- Guía de instalación (`docs/instalacion.md`): instalar, HTTPS, copias, actualizar, volver atrás,
+  restaurar y problemas frecuentes. `docker-compose.https.yml` añade Caddy con certificado automático.
+- Código de instalación (`FOGARR_SETUP_TOKEN`): en un servidor visible desde Internet, solo quien lo
+  sepa puede crear la cuenta administradora. Requiere la API revisión 43.
+- «Primeros pasos» en el panel tras instalar o unirse a un hogar por invitación: invitar y emparejar
+  el móvil. Se marcan solos y la tarjeta se puede quitar para siempre.
+- Los errores de configuración al arrancar salen todos en español, con la variable y lo que admite.
 - «Imputar a…» en el detalle de un gasto: un gasto que ya existe (el ticket de una pieza, por
   ejemplo) se asocia a una vivienda, a un elemento de Mantenimiento o a un vehículo, sale en su ficha y suma en el
   informe de costes. Se puede cambiar o quitar sin borrar el gasto; si se borra el gasto, desaparece
@@ -171,6 +178,12 @@ sección **Migración**.
 
 ### Cambiado
 
+- El puerto de `docker-compose.yml` solo se abre en la propia máquina. **Migración**: si entras por la
+  dirección IP del servidor, o tu proxy inverso está en otra máquina o contenedor, añade
+  `FOGARR_BIND=0.0.0.0` a `.env`.
+- El servidor no arranca con una `FOGARR_URL` con ruta, una moneda por defecto que no sean tres letras
+  mayúsculas, una zona horaria por defecto que no exista o una contraseña de PostgreSQL que parta su
+  dirección. **Migración**: si no arranca tras actualizar, el registro dice qué variable corregir.
 - La aplicación exige un servidor con la revisión 7 de la API o posterior (la del
   emparejamiento de dispositivos).
 - Gastos: la paleta de colores de categoría es ahora la de killbill y el registro de iconos

@@ -257,6 +257,8 @@
       "accountIntro": "Esta cuenta será la administradora de la instalación",
       "name": "Nombre",
       "passwordHint": "Al menos {min} caracteres",
+      "token": "Código de instalación",
+      "tokenHint": "Es el valor de FOGARR_SETUP_TOKEN en el fichero .env del servidor",
       "householdTitle": "Tu hogar",
       "householdIntro": "El primer hogar compartido. Además tendrás un hogar personal solo para ti",
       "householdName": "Nombre del hogar",
@@ -272,7 +274,7 @@
       "summaryModules": "Módulos activos",
       "summaryNoModules": "Ninguno",
       "appTitle": "La aplicación para el móvil",
-      "appBody": "Instala la aplicación de fogarr desde App Store, Google Play o el APK de GitHub Releases y emparéjala con esta instalación desde «Cuenta → Dispositivos» (/account/devices)",
+      "appBody": "Cuando se publique, podrás instalar la aplicación de fogarr desde App Store, Google Play o el APK de GitHub Releases y emparejarla con esta instalación desde «Cuenta → Dispositivos» (/account/devices). Hasta entonces, usa fogarr desde el navegador",
       "pushTitle": "Notificaciones push",
       "pushBody": "La única llamada saliente activa por defecto es el servicio push de Expo, que recibe avisos con contenido genérico. Se desactiva con FOGARR_PUSH=off",
       "finish": "Crear la instalación",
@@ -739,7 +741,17 @@
     },
     "widget": {
       "activity": "Actividad reciente",
+      "firstSteps": "Primeros pasos",
       "upcoming": "Próximamente"
+    },
+    "firstSteps": {
+      "done": "Hecho",
+      "dismiss": "No volver a mostrar",
+      "dismissError": "No se ha podido quitar esta tarjeta. Inténtalo de nuevo",
+      "invite": "Invita a quien vive contigo",
+      "inviteHint": "Crea un enlace de invitación y envíaselo",
+      "pairDevice": "Empareja tu móvil",
+      "pairDeviceHint": "La aplicación todavía no está en las tiendas. Cuando la tengas instalada, emparéjala desde aquí"
     },
     "reminders": {
       "title": "Recordatorios",

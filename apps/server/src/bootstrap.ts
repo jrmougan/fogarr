@@ -206,6 +206,7 @@ export async function bootstrap(registry: ModuleRegistry, env: Env): Promise<Boo
       moduleLifecycle: (moduleId) => registry.get(moduleId)?.lifecycle,
       config,
       publicUrl: authEnv.publicUrl,
+      setupToken: env.FOGARR_SETUP_TOKEN ?? null,
       now: () => new Date(),
     },
     routers,

@@ -26,6 +26,7 @@ implementar algo, lee su especificación.
 | Qué entra en el MVP, RLS, licencia | `docs/decisiones/0008-decisiones-de-alcance.md` (en parte modificado por `0014`) |
 | Núcleo amplio y módulos finos, orden de las fases y cuándo se apaga killbill | `docs/decisiones/0014-nucleo-amplio-y-hoja-de-ruta.md` |
 | Cómo se encajan los agentes (MCP) y cómo declara sus herramientas un módulo | `docs/arquitectura/05-clientes-y-api.md`, apartado 2.6 |
+| Cómo se instala, actualiza y restaura (para quien no programa) | `docs/instalacion.md` |
 | Cómo se emite y se entrega un evento, y qué garantiza el bus | `docs/decisiones/0010-bus-de-eventos.md` |
 
 Si el código y la documentación se contradicen, se corrige uno de los dos en el mismo cambio.
@@ -208,6 +209,16 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   mismos pasos que el canje (`core/invites/claim.service.ts`). Faltan:
   verificar el correo y sesiones activas. `resolveActor` acepta `Authorization: Bearer` con un *token* de acceso de
   dispositivo (`fgd_a_…`) o con una clave de API (`fgr_…`); cualquier otro, 401.
+- **Instalación** (RF-NUC-01, 03 y 04, API revisión 43; `docs/instalacion.md`,
+  `docs/cambios/2026-12-20-instalar-sin-conocer-al-autor.md`): la guía es para quien no programa; quien
+  cambie una orden, una variable o un mensaje de arranque la actualiza, y toda orden que lleve se ha
+  ejecutado tal cual. Compose publica el puerto solo en la propia máquina (`FOGARR_BIND`) y
+  `docker-compose.https.yml` añade Caddy, sin registro de accesos. `FOGARR_SETUP_TOKEN` es opcional.
+  «Primeros pasos» (`@/core/first-steps`) guarda su estado en `core_member.preferences` y solo lo abren
+  el asistente y `admitMember`. Faltan: publicar la imagen (la guía compila en local; la propuesta dice
+  qué cambia), el paso de las notificaciones, los enlaces a las tiendas, la tarjeta en la aplicación
+  y medir los requisitos en una Raspberry Pi. Nadie ha probado un certificado real de Let's Encrypt. Sus
+  decisiones están PENDIENTES de confirmar en la propuesta.
 - **Segundo factor y SSO** (RF-NUC-15 y 16, API revisión 28;
   `docs/cambios/2026-12-20-segundo-factor-y-sso.md`): TOTP opcional; el plugin `twoFactor` de
   Better Auth solo lleva el segundo paso (`core/auth/two-factor`) y la gestión es propia
@@ -781,7 +792,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   `fogarr_theme` en el navegador, aplicado por `public/theme.js`). Faltan: las entradas
   `secondary` de las pantallas que aún no existen (se pintan solas cuando su ruta se añade a
   `SECONDARY_ROUTES`; hoy solo las de Gastos: saldos, presupuestos, recurrentes, categorías y ajustes; el historial de pagos se abre desde las pestañas de Gastos), «Actividad» en «Más» (no hay pantalla; la
-  actividad solo se ve en el widget), el widget «Primeros pasos», la
+  actividad solo se ve en el widget), la
   búsqueda de la cabecera, personalizar el panel (v1) y guardar el tema en la cuenta. Los
   widgets de los módulos siguen siendo marcadores, salvo «Saldo», «Pagos por confirmar», «Últimos gastos» y «Listas». El acceso por módulo (RF-NUC-36) es v1:
   hoy un módulo solo se oculta a un miembro por los permisos de su rol. La web **no** es
@@ -862,7 +873,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   decisiones de sus propuestas están confirmadas, salvo dos que siguen abiertas
   (`docs/spec/99-preguntas-abiertas.md`): cámara del sistema o propia, y qué enseña el widget
   de Listas.
-- Trazabilidad: `pnpm spec:check` da 352 de 453, con «Imputar a» (RF-NUC-174), Mantenimiento, Vehículos (46 de 56, sus 23 MVP incluidos), Mascotas (61 de 73, sus 39 MVP incluidos), las propuestas a listas (RF-NUC-170 y 171, RF-LIS-36) y la agenda (RF-NUC-105 descartado) (110 del núcleo, cuyos 59 requisitos MVP
+- Trazabilidad: `pnpm spec:check` da 353 de 453, con «Primeros pasos» y el código de instalación, «Imputar a» (RF-NUC-174), Mantenimiento, Vehículos (46 de 56, sus 23 MVP incluidos), Mascotas (61 de 73, sus 39 MVP incluidos), las propuestas a listas (RF-NUC-170 y 171, RF-LIS-36) y la agenda (RF-NUC-105 descartado) (111 del núcleo, cuyos 59 requisitos MVP
   tienen ya alguna prueba; los 53 MVP de Gastos y los 18 MVP de Listas, migración desde
   killbill incluida, 2 v1 de Listas en la aplicación, RF-LIS-17 y 18, en parte, y 2 v1 de
   Gastos: RF-GAS-57 y, en parte, RF-GAS-75 en la aplicación, sin «Editar» en «Pendientes»).

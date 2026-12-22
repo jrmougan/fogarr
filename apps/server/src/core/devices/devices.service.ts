@@ -490,6 +490,12 @@ export async function listDevices(actor: Actor): Promise<{ items: Device[]; next
   };
 }
 
+/** ¿Tiene esta persona algún dispositivo sin desvincular? */
+export async function hasDevices(userId: string): Promise<boolean> {
+  const row = await getRootDb().selectFrom("core_device").select("id").where("userId", "=", userId).where("revokedAt", "is", null).limit(1).executeTakeFirst();
+  return row !== undefined;
+}
+
 /**
  * Desvincula uno de MIS dispositivos (`contract.core.devices.remove`). El de otra persona
  * no existe (404). Repetirlo sobre uno ya desvinculado no cambia nada.

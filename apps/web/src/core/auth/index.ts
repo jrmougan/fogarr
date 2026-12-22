@@ -15,7 +15,7 @@ export {
   confirmSession,
   defaultHouseholdId,
   loadSession,
-  loadSetupRequired,
+  loadSetupStatus,
   markSetupDone,
   resetSession,
   safeRedirect,

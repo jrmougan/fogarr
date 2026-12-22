@@ -1,0 +1,296 @@
+# Instalar y mantener fogarr
+
+Para instalar fogarr en un NAS, un mini-PC, una Raspberry Pi o un VPS. No hace falta saber
+programar: basta con abrir una terminal en la máquina (por SSH, por ejemplo) y copiar las órdenes,
+siempre **desde la carpeta de fogarr**.
+
+1. [Qué necesitas](#1-qué-necesitas)
+2. [Instalar](#2-instalar)
+3. [Desde dónde vas a entrar](#3-desde-dónde-vas-a-entrar)
+4. [Arrancar y crear tu cuenta](#4-arrancar-y-crear-tu-cuenta)
+5. [Emparejar el móvil](#5-emparejar-el-móvil)
+6. [Copias de seguridad](#6-copias-de-seguridad)
+7. [Actualizar](#7-actualizar) · [Volver atrás](#8-volver-atrás) · [Restaurar](#9-restaurar-una-copia)
+8. [Problemas frecuentes](#10-problemas-frecuentes)
+
+## 1. Qué necesitas
+
+- Una máquina encendida siempre, con Linux de 64 bits (`amd64` o `arm64`).
+- [Docker](https://docs.docker.com/engine/install/) con Compose 2.24 o posterior. Compruébalo con
+  `docker compose version`.
+- `git` y `openssl`.
+- 10 GB de disco libres (casi todo es para compilar), más lo que ocupen tus fotos y documentos.
+- 2 GB de memoria. fogarr usa menos de 512 MB; el resto es para la base de datos y, sobre todo,
+  para compilar la imagen, porque **todavía no hay una publicada**.
+
+## 2. Instalar
+
+```bash
+git clone https://github.com/jrmougan/fogarr.git fogarr
+cd fogarr
+cp .env.example .env
+chmod 600 .env
+```
+
+`.env` guarda toda la configuración. Estas dos órdenes generan los secretos y los escriben en él:
+
+```bash
+sed -i "s|^FOGARR_SECRET=.*|FOGARR_SECRET=$(openssl rand -base64 48)|" .env
+sed -i "s|^POSTGRES_PASSWORD=.*|POSTGRES_PASSWORD=$(openssl rand -hex 24)|" .env
+```
+
+Hazlo **una sola vez, antes del primer arranque**, y guarda una copia de `.env` en un sitio seguro.
+La contraseña de la base de datos no cambia después aunque la cambies aquí, y cambiar
+`FOGARR_SECRET` cierra las sesiones e invalida la verificación en dos pasos.
+
+## 3. Desde dónde vas a entrar
+
+Falta la dirección. Abre `.env` con un editor (`nano .env`) y sigue **uno** de estos tres casos.
+
+### A. Con un dominio, desde cualquier sitio (recomendado)
+
+El dominio tiene que apuntar ya a esta máquina, y los puertos 80 y 443 llegar a ella (en casa,
+abiertos en el router). El proyecto trae Caddy, que consigue y renueva solo el certificado HTTPS.
+Cambia `FOGARR_URL` y añade las demás líneas:
+
+```bash
+FOGARR_URL=https://casa.midominio.org
+FOGARR_DOMAIN=casa.midominio.org
+COMPOSE_FILE=docker-compose.yml:docker-compose.https.yml
+```
+
+Añade también un **código de instalación**. Sin él, hasta que crees tu cuenta, cualquiera que
+encuentre la dirección podría crearla antes que tú y quedarse como administrador:
+
+```bash
+echo "FOGARR_SETUP_TOKEN=$(openssl rand -hex 16)" >> .env
+```
+
+### B. Con un proxy inverso que ya tienes
+
+Para Traefik, Nginx Proxy Manager, el de Synology o el tuyo. En `.env`:
+
+```bash
+FOGARR_URL=https://casa.midominio.org
+FOGARR_TRUST_PROXY=true
+```
+
+y el código de instalación del caso A. El proxy tiene que enviar el tráfico a
+`http://127.0.0.1:3000`. Si está en otra máquina o en un contenedor, desde ahí no llegará: añade
+`FOGARR_BIND=0.0.0.0` y apúntalo a la dirección IP de esta máquina.
+
+Además, el proxy debe:
+
+- **sustituir** la cabecera `X-Forwarded-For` por la dirección real de quien llama, no añadirse a la
+  que llegue: de ella dependen los límites de intentos de contraseña;
+- admitir subidas de 20 MB;
+- **no guardar el registro de accesos** de este dominio. Los enlaces de invitación
+  (`/i/<código>`) llevan su código en la dirección, y quien lea ese registro podría usar uno que
+  siga activo. Aparece también en la columna *referer* de otras peticiones: no basta con excluir `/i/`.
+
+En Nginx:
+
+```nginx
+server {
+  listen 443 ssl;
+  server_name casa.midominio.org;
+  ssl_certificate     /ruta/a/fullchain.pem;
+  ssl_certificate_key /ruta/a/privkey.pem;
+  access_log off;
+  client_max_body_size 20m;
+  location / {
+    proxy_pass http://127.0.0.1:3000;
+    proxy_http_version 1.1;
+    proxy_buffering off;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-For $remote_addr;
+  }
+}
+```
+
+### C. Solo dentro de casa, sin HTTPS
+
+Para probarlo o no salir de tu red. Usa la dirección IP de la máquina (`hostname -I` la muestra):
+
+```bash
+FOGARR_URL=http://192.168.1.50:3000
+FOGARR_BIND=0.0.0.0
+FOGARR_INSECURE_COOKIES=true
+```
+
+La contraseña viaja sin cifrar por tu red. **No abras este puerto en el router**, ni uses este caso
+en un VPS: Docker publica los puertos sin pasar por el cortafuegos `ufw`. Para entrar desde fuera
+sin dominio, una VPN como Tailscale o WireGuard es la alternativa.
+
+## 4. Arrancar y crear tu cuenta
+
+```bash
+docker compose up -d --build --wait
+```
+
+La primera vez compila la imagen y puede tardar varios minutos; en una Raspberry Pi, bastante más.
+Termina cuando fogarr ya responde. Si acaba en error, mira
+[Problemas frecuentes](#10-problemas-frecuentes).
+
+Abre la dirección de `FOGARR_URL` en el navegador. Verás el asistente: tu cuenta (que será la
+administradora), tu hogar y los módulos que quieras. Si pusiste un código de instalación, te lo pide
+en el primer paso; para verlo:
+
+```bash
+grep FOGARR_SETUP_TOKEN .env
+```
+
+El asistente solo funciona una vez. Después, invita a los demás desde «Ajustes → Invitaciones» del
+hogar: se crea un enlace que les envías tú, porque fogarr no manda correos.
+
+## 5. Emparejar el móvil
+
+**La aplicación todavía no está en las tiendas**; hoy solo la puede usar quien la compile
+([`apps/mobile`](../apps/mobile)). Mientras tanto, la web funciona en el navegador del móvil.
+
+Con la aplicación instalada: en la web, «Cuenta → Dispositivos → Añadir dispositivo», y escanea el
+código QR con ella. El móvil tiene que poder abrir la misma `FOGARR_URL`; fuera de tu red local, la
+aplicación solo acepta `https://`.
+
+## 6. Copias de seguridad
+
+Cada noche a las 03:00 (hora UTC, salvo que pongas `TZ=Europe/Madrid` en `.env`) fogarr guarda una
+copia de la base de datos y conserva las 7 últimas. Pero **está en la misma máquina y no incluye
+fotos ni documentos**. Haz tú una completa de vez en cuando:
+
+```bash
+docker compose exec app fogarr backup --with-attachments
+```
+
+y sácala, con todas las demás, a la carpeta `copias`:
+
+```bash
+mkdir -p copias
+docker compose cp app:/data/backups/. copias/
+```
+
+Llévate esa carpeta **y el fichero `.env`** a otro equipo o a un disco externo (con `rsync` o
+`restic`, por ejemplo). Llevan los datos de todos los hogares sin cifrar: guárdalos en un sitio
+privado. Las copias hechas a mano no se borran solas; para borrar una,
+`docker compose exec app rm /data/backups/<fichero>`.
+
+## 7. Actualizar
+
+Apunta antes la versión que tienes, por si quieres volver, y haz una copia:
+
+```bash
+git rev-parse --short HEAD
+docker compose exec app fogarr backup --with-attachments
+```
+
+Mira en [`CHANGELOG.md`](../CHANGELOG.md) si hay una sección «Migración» y actualiza:
+
+```bash
+git pull
+docker compose up -d --build --wait
+docker image prune -f --filter label=org.opencontainers.image.title=fogarr
+```
+
+Los datos se adaptan solos al arrancar. Si hay cambios en la base de datos, antes se guarda un
+volcado `pre-migrate-…`. La última orden borra las imágenes viejas de fogarr, que ocupan sitio;
+no toca datos ni otros programas.
+
+## 8. Volver atrás
+
+Usa la versión que apuntaste (aquí, `1a2b3c4`):
+
+```bash
+docker compose stop app
+git checkout 1a2b3c4
+docker compose build app
+```
+
+Si la actualización cambió la base de datos, la versión anterior no sabe leerla: hay que devolverla a
+como estaba. **Se pierde lo que se haya apuntado desde que actualizaste.** Busca el volcado
+`pre-migrate-…` más reciente:
+
+```bash
+docker compose run --rm --no-deps --entrypoint ls app -l /data/backups
+docker compose run --rm --no-deps --entrypoint fogarr app restore /data/backups/<fichero>
+```
+
+Si no hay ninguno de la fecha en que actualizaste, no hubo cambios y puedes saltarte ese paso.
+Arranca:
+
+```bash
+docker compose up -d --wait
+```
+
+Para volver a la última versión más adelante, `git checkout main` y sigue el apartado 7.
+
+## 9. Restaurar una copia
+
+Sustituye **todo** lo que haya por lo que tenía la copia. La orden comprueba el fichero, explica qué
+va a borrar y pide confirmación. Con fogarr en marcha en la misma máquina:
+
+```bash
+docker compose stop app
+docker compose run --rm --no-deps --entrypoint ls app -l /data/backups
+docker compose run --rm --no-deps --entrypoint fogarr app restore /data/backups/<fichero>
+docker compose up -d --wait
+```
+
+Si acaba en `.tar`, incluye fotos y documentos; si acaba en `.sql.gz`, solo la base de datos.
+
+**En una máquina nueva**: sigue los apartados 1 y 2, pero en lugar de generar los secretos copia tu
+`.env` de siempre. Arranca (apartado 4) **sin completar el asistente** y mete la copia, que aquí está
+en `copias/fogarr-manual.tar`:
+
+```bash
+docker compose stop app
+docker compose run --rm -T --no-deps --entrypoint sh app -c 'umask 077; mkdir -p /data/backups; cat > /data/backups/copia.tar' < copias/fogarr-manual.tar
+docker compose run --rm --no-deps --entrypoint fogarr app restore /data/backups/copia.tar
+docker compose up -d --wait
+```
+
+Con una copia `.sql.gz`, cambia también la extensión de `copia.tar`. Practícalo una vez antes de
+necesitarlo.
+
+## 10. Problemas frecuentes
+
+Lo primero, siempre: qué está en marcha y qué dice.
+
+```bash
+docker compose ps -a
+docker compose logs --tail 50 app
+docker compose logs --tail 20 db
+```
+
+| Qué ves | Qué hacer |
+|---|---|
+| `Configuración no válida:` y una lista | Cada línea nombra la variable de `.env` que hay que corregir. Corrígela y repite `docker compose up -d --wait` |
+| `POSTGRES_PASSWORD sigue con el valor de ejemplo` | Te falta el apartado 2 |
+| `password authentication failed` | Has cambiado `POSTGRES_PASSWORD` después del primer arranque. Vuelve a poner la anterior |
+| `port is already allocated` | Otro programa usa ese puerto. Pon otro en `FOGARR_PORT` (y en `FOGARR_URL`, en el caso C). Con Caddy, los puertos 80 y 443 tienen que estar libres |
+| La página no carga desde otro equipo | Falta `FOGARR_BIND=0.0.0.0` (caso C), o el dominio o los puertos no llegan a esta máquina (caso A) |
+| Con Caddy, error de certificado | `docker compose logs caddy` dice por qué: casi siempre, que el dominio aún no apunta aquí o que el puerto 80 está cerrado |
+| Entras y vuelve a pedir la contraseña | Estás en `http://` sin `FOGARR_INSECURE_COOKIES=true` (caso C) |
+| Todo lo que guardas da error de permiso | Abres fogarr en una dirección distinta de `FOGARR_URL`. Tienen que ser idénticas, puerto incluido |
+| `Demasiados intentos` | Espera cinco minutos |
+| `no conoce` una migración | La versión instalada es anterior a los datos: apartado 8 |
+| La compilación se corta sin explicación o con `Killed` | Falta memoria: cierra otros programas o añade memoria de intercambio |
+
+**Alguien ha olvidado su contraseña.** fogarr no envía correos. Esta orden imprime un enlace de un
+solo uso, válido una hora, que le das tú:
+
+```bash
+docker compose exec app fogarr user reset-password ana@ejemplo.org
+```
+
+**Alguien ha perdido el móvil y los códigos de la verificación en dos pasos:**
+
+```bash
+docker compose exec app fogarr user disable-2fa ana@ejemplo.org
+```
+
+**Quitar fogarr.** Con esto se para, sin perder nada: `docker compose down`. Si añades `-v`, se
+**borran también todos los datos y las copias** que no hayas sacado.
+
+El resto de opciones (idioma, lectura de tickets, entrar con un proveedor externo, avisos al móvil)
+están explicadas en [`.env.example`](../.env.example). Tras cambiar `.env`, repite
+`docker compose up -d --wait`.

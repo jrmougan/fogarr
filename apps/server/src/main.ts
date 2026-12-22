@@ -3,11 +3,23 @@
 // (02-arquitectura-modular.md, apartado 2.1). Es el único fichero que se ejecuta al cargarse.
 import { serve } from "@hono/node-server";
 import { settleTwoFactorFailures } from "@/core/auth";
-import { EnvError, getEnv, SERVER_VERSION } from "@/core/config";
+import { EnvError, getEnv, openSetupWarning, SERVER_VERSION, type Env } from "@/core/config";
 import { createShutdown, logger } from "@/core/kernel";
+import { getSetupStatus } from "@/core/setup";
 import { registry } from "@/modules/registry";
 import { createApp } from "./app";
 import { bootstrap } from "./bootstrap";
+
+/** Asistente abierto a cualquiera (RF-NUC-03): solo avisa; si no se puede comprobar, el servidor sigue. */
+async function warnAboutOpenSetup(env: Env): Promise<void> {
+  try {
+    const { required } = await getSetupStatus(env.FOGARR_SETUP_TOKEN ?? null);
+    const warning = openSetupWarning(env, required);
+    if (warning) logger.warn(warning);
+  } catch (error) {
+    logger.warn({ err: error }, "no se ha podido comprobar si el asistente de instalación está completado");
+  }
+}
 
 async function main(): Promise<void> {
   // Si falta algo obligatorio o un secreto es de ejemplo, el proceso no arranca.
@@ -20,6 +32,7 @@ async function main(): Promise<void> {
       { port: info.port, version: SERVER_VERSION, web: deps.env.webDir ?? "no se sirve (desarrollo: Vite)" },
       "servidor de fogarr a la escucha",
     );
+    void warnAboutOpenSetup(env);
   });
   // La cola arranca DESPUÉS del HTTP y nunca lo tumba: si no puede arrancar, lo registra y lo
   // reintenta. Con `FOGARR_WORKER=off` este proceso solo encola; ejecuta `fogarr worker`.

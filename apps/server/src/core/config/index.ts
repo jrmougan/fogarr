@@ -17,6 +17,7 @@ export {
   ocrConfig,
   oidcAutoRegisterWarning,
   OCR_PROVIDERS,
+  openSetupWarning,
   publicConfigOf,
   Secret,
   toAuthEnv,

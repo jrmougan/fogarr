@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { ADMIN, ADMIN_STATE } from "./support/account";
+import { ADMIN, ADMIN_STATE, SETUP_TOKEN } from "./support/account";
 
 // Primer recorrido, antes que ninguna otra prueba y contra una base de datos VACÍA y
 // migrada: instalación vacía → asistente → dentro del hogar → salir → entrar. Deja guardada
@@ -26,7 +26,7 @@ test("RF-NUC-02 y RF-NUC-11: instalación vacía → asistente → dentro del ho
     if (pathname.startsWith("/api/auth/")) authRequests.push(`${response.request().method()} ${pathname} ${response.status()}`);
   });
 
-  const status = (await (await request.get("/api/v1/setup")).json()) as { required: boolean };
+  const status = (await (await request.get("/api/v1/setup")).json()) as { required: boolean; tokenRequired?: boolean };
   if (!status.required) {
     // En CI la base de datos es siempre nueva: si ya hay usuarios, algo está mal.
     expect(process.env["CI"], "la base de datos de e2e no está vacía").toBeFalsy();
@@ -47,8 +47,12 @@ test("RF-NUC-02 y RF-NUC-11: instalación vacía → asistente → dentro del ho
       }
     });
 
+    const wrongToken = "codigo-que-no-es-el-bueno";
+    expect(status.tokenRequired).toBe(true);
+
     await test.step("RF-NUC-02 (a): cuenta, hogar, módulos y resumen", async () => {
       await expect(page.getByTestId("setup-progress")).toHaveText("Paso 1 de 4");
+      await page.getByLabel("Código de instalación").fill(wrongToken);
       await page.getByLabel("Nombre").fill(ADMIN.name);
       await page.getByLabel("Correo electrónico").fill(ADMIN.email);
       // Una contraseña de menos de 10 caracteres no deja avanzar.
@@ -79,6 +83,7 @@ test("RF-NUC-02 y RF-NUC-11: instalación vacía → asistente → dentro del ho
       await expect(summary).toContainText(ADMIN.household);
       await expect(summary).not.toContainText("Mascotas");
       await expect(summary).not.toContainText(ADMIN.password);
+      await expect(page.getByTestId("setup")).not.toContainText(wrongToken);
     });
 
     await test.step("RF-NUC-02 (g): el resumen explica la aplicación y la llamada saliente de Expo", async () => {
@@ -86,6 +91,29 @@ test("RF-NUC-02 y RF-NUC-11: instalación vacía → asistente → dentro del ho
       await expect(page.getByText(/\/account\/devices/)).toBeVisible();
       await expect(page.getByText(/servicio push de Expo/)).toBeVisible();
       await expect(page.getByText(/FOGARR_PUSH=off/)).toBeVisible();
+    });
+
+    await test.step("RF-NUC-03: con un código incorrecto vuelve al primer paso, con el error junto al código y sin perder nada", async () => {
+      await page.getByRole("button", { name: "Crear la instalación" }).click();
+      await expect(page.getByTestId("setup-progress")).toHaveText("Paso 1 de 4");
+      await expect(page.getByRole("alert")).toHaveText("El código de instalación no es correcto");
+      const code = page.getByLabel("Código de instalación");
+      await expect(code).toBeFocused();
+      await expect(code).toHaveValue(wrongToken);
+      await expect(page.getByLabel("Nombre")).toHaveValue(ADMIN.name);
+      await expect(page.getByLabel("Correo electrónico")).toHaveValue(ADMIN.email);
+      await expect(page.getByLabel("Contraseña")).toHaveValue(ADMIN.password);
+      // El servidor no ha creado nada.
+      expect(await (await request.get("/api/v1/setup")).json()).toMatchObject({ required: true });
+
+      await code.fill(SETUP_TOKEN);
+      await expect(page.getByRole("alert")).toHaveCount(0);
+      await page.getByRole("button", { name: "Siguiente" }).click();
+      await expect(page.getByLabel("Nombre del hogar")).toHaveValue(ADMIN.household);
+      await page.getByRole("button", { name: "Siguiente" }).click();
+      await expect(page.getByRole("checkbox", { name: /Mascotas/ })).not.toBeChecked();
+      await page.getByRole("button", { name: "Siguiente" }).click();
+      await expect(page.getByTestId("setup-summary")).toContainText(ADMIN.email);
     });
 
     await test.step("RF-NUC-02 (b): al terminar, dentro del hogar y con la sesión abierta", async () => {
@@ -97,6 +125,14 @@ test("RF-NUC-02 y RF-NUC-11: instalación vacía → asistente → dentro del ho
       const nav = page.getByRole("navigation");
       await expect(nav.locator(`a[href="${householdUrl}/expenses"]`)).toBeVisible();
       await expect(nav.locator(`a[href="${householdUrl}/pets"]`)).toHaveCount(0);
+    });
+
+    await test.step("RF-NUC-04 (sin notificaciones): tras el asistente, el panel empieza por «Primeros pasos»", async () => {
+      await expect(page.locator("[data-widget]").first()).toHaveAttribute("data-widget", "core.firstSteps");
+      const card = page.locator('[data-widget="core.firstSteps"]');
+      await expect(card.getByRole("heading", { name: "Primeros pasos" })).toBeVisible();
+      await expect(card.getByRole("link", { name: "Invita a quien vive contigo" })).toHaveAttribute("href", `${householdUrl}/settings/invites`);
+      await expect(card.getByRole("link", { name: "Empareja tu móvil" })).toHaveAttribute("href", "/account/devices");
     });
 
     await test.step("RF-NUC-02 (d): con un usuario creado, /setup muestra «no encontrado»", async () => {

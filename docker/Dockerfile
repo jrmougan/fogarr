@@ -109,6 +109,9 @@ RUN rm -f dist/meta.json
 COPY --chmod=755 docker/entrypoint.sh /usr/local/bin/entrypoint.sh
 COPY --chmod=755 docker/fogarr /usr/local/bin/fogarr
 
+# Para limpiar solo las imágenes viejas de fogarr (docs/instalacion.md, apartado 7).
+LABEL org.opencontainers.image.title="fogarr"
+
 USER fogarr
 VOLUME ["/data"]
 EXPOSE 3000

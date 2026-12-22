@@ -43,6 +43,7 @@ async function makeApp(overrides: Partial<RuntimeEnv> = {}, dbUp = true) {
         descriptors,
         config: getPublicConfig({}),
         publicUrl: "http://fogarr.test",
+        setupToken: null,
         now: () => new Date(),
       },
       {},

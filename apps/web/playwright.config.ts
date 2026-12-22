@@ -1,6 +1,6 @@
 import path from "node:path";
 import { defineConfig, devices } from "@playwright/test";
-import { ADMIN_STATE } from "./e2e/support/account";
+import { ADMIN_STATE, SETUP_TOKEN } from "./e2e/support/account";
 
 // Pruebas de extremo a extremo de la web contra el SERVIDOR REAL compilado, que sirve la
 // web compilada (lo mismo que hace la imagen). Requiere `pnpm build` antes: lo hace
@@ -49,6 +49,8 @@ export const SERVER_ENV = {
   // Avisos push apagados: estas pruebas corren con el trabajador en el servidor y no deben
   // llamar nunca al servicio push de Expo (ningún dispositivo de aquí registra un token).
   FOGARR_PUSH: "off",
+  // Código de instalación (RF-NUC-03): lo pide el asistente que recorre `auth.setup.ts`.
+  FOGARR_SETUP_TOKEN: SETUP_TOKEN,
   // Valores solo para estas pruebas.
   FOGARR_SECRET: "e2e-0123456789abcdef0123456789abcdef0123456789",
   DATABASE_URL: process.env["DATABASE_URL"] ?? "postgresql://fogarr:e2e-only-0123456789@127.0.0.1:5432/fogarr_e2e",

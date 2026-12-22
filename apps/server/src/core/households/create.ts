@@ -3,6 +3,7 @@ import type { HouseholdType, MemberRole, ModuleDescriptor, ModuleId } from "@fog
 import { createId } from "@fogarr/core/lib/ids";
 import { tenantDb, type DB } from "@/core/db";
 import { emitFrom } from "@/core/events";
+import { FIRST_STEPS_OPEN } from "@/core/first-steps";
 import type { Actor, ModuleLifecycle } from "@/core/kernel";
 import { buildHouseholdContext } from "./context";
 
@@ -35,6 +36,8 @@ export interface NewOwnedHousehold extends ModuleSetup {
   actor: Actor;
   /** Si se indica, se emite además `core.member.joined` para el propietario con esa vía. */
   via?: "setup";
+  /** Su propietario empieza con la tarjeta «Primeros pasos» abierta (RF-NUC-04). Solo el asistente. */
+  firstSteps?: boolean;
   now: Date;
 }
 
@@ -59,6 +62,7 @@ export async function insertOwnedHousehold(trx: Transaction<DB>, household: NewO
       userId: owner.userId,
       displayName: owner.displayName,
       role: "OWNER",
+      ...(household.firstSteps ? { preferences: FIRST_STEPS_OPEN } : {}),
       joinedAt: now,
       createdAt: now,
       updatedAt: now,

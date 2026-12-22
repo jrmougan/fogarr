@@ -8,6 +8,7 @@ export {
   createPairing,
   deletePendingPairings,
   exchangeToken,
+  hasDevices,
   listDevices,
   removeCurrentDevice,
   removeDevice,
