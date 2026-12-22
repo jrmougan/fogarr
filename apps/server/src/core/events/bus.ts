@@ -29,6 +29,11 @@ import { logger, type Actor, type EventDelivery, type EventHandler, type Househo
 //    trabajo; su fallo no afecta a quien emitió ni a los demás suscriptores.
 //  - SI LA COLA NO ESTÁ EN MARCHA, las filas esperan en `core_event_outbox` y se entregan
 //    cuando vuelve (trabajo `core.events.dispatch`, cada minuto).
+//  - SI EL MÓDULO ESTÁ RETIRADO DE LA INSTANCIA (`FOGARR_DISABLED_MODULES`), sus filas esperan
+//    igual y se entregan cuando vuelve: ningún hogar se entera de que vuelve, así que no hay
+//    `lifecycle.onEnable` que ponga al día lo perdido. Donde es el HOGAR quien lo tiene
+//    desactivado, la entrega se descarta: al módulo le toca ponerse al día (su `onEnable` o su
+//    trabajo diario).
 //  - Lo que NO falla en silencio: un evento no declarado o un payload que no cumple su
 //    esquema lanzan, y la escritura que lo emitía se deshace.
 
@@ -53,7 +58,7 @@ export interface EventsConfig {
   subscribers?: readonly EventSubscriber[];
   /** Encola un trabajo. `null` si la cola no está en marcha. */
   enqueue?: (job: string, payload: Record<string, unknown>) => Promise<string | null>;
-  /** Módulos retirados de la instancia: sus suscripciones no se ejecutan. */
+  /** Módulos retirados de la instancia: sus entregas esperan a que vuelvan. */
   disabledModules?: readonly ModuleId[];
   /**
    * Esperas de los pases de entrega que siguen a un `emit` con suscriptores. Hay varios
@@ -234,21 +239,33 @@ function deliveryDataOf(value: unknown): DeliveryData {
 }
 
 /**
- * Ejecuta un suscriptor. Se salta la entrega si el módulo consumidor está retirado de la
- * instancia o no está activo en ese hogar (RF-NUC-58), o si el hogar ya no existe.
+ * Ejecuta un suscriptor. Se salta la entrega si el módulo consumidor no está activo en ese hogar
+ * (RF-NUC-58) o si el hogar ya no existe. Si está retirado de la instancia, la devuelve a
+ * `core_event_outbox`: es un trabajo que ya estaba en la cola cuando se retiró.
  */
 async function runSubscriber(subscriber: EventSubscriber, data: DeliveryData, now: Date): Promise<void> {
-  if (current.disabledModules.includes(subscriber.consumer)) return;
   const db = tenantDb(getRootDb(), data.householdId);
-  const row = await db.selectFrom("core_household_module").select("enabled").where("moduleId", "=", subscriber.consumer).executeTakeFirst();
+  // `FOR SHARE`: si el módulo se está activando ahora, espera a que termine. Su preparación
+  // (`lifecycle.onEnable`) puede haber mirado ya los datos sin ver esta escritura, y saltarse la
+  // entrega la perdería.
+  const row = await db.selectFrom("core_household_module").select("enabled").where("moduleId", "=", subscriber.consumer).forShare().executeTakeFirst();
   if (!row?.enabled) return;
+  const actorKind = ACTOR_KINDS.find((kind) => kind === data.actorKind) ?? "system";
+  if (current.disabledModules.includes(subscriber.consumer)) {
+    await db
+      .insertInto("core_event_outbox")
+      .values({ id: data.deliveryId, event: data.event, consumer: subscriber.consumer, payload: jsonb(data.payload), actorMemberId: data.actorMemberId, actorKind, occurredAt: new Date(data.occurredAt), createdAt: now })
+      .onConflict((conflict) => conflict.column("id").doNothing())
+      .execute();
+    return;
+  }
   const handler = await subscriber.handler();
   const delivery: EventDelivery = {
     id: data.deliveryId,
     event: data.event,
     householdId: data.householdId,
     payload: data.payload,
-    actor: { kind: ACTOR_KINDS.find((kind) => kind === data.actorKind) ?? "system", memberId: data.actorMemberId },
+    actor: { kind: actorKind, memberId: data.actorMemberId },
     occurredAt: new Date(data.occurredAt),
     db,
     now,
@@ -275,7 +292,8 @@ const BATCH = 100;
  * Un pase de entrega: toma un lote de filas confirmadas de `core_event_outbox` (las de
  * transacciones abiertas o deshechas no se ven), encola el trabajo de cada una y las borra.
  * Varios procesos pueden pasar a la vez: cada uno se salta las filas que otro tiene
- * bloqueadas. Lee todos los hogares: usa el Kysely sin acotar.
+ * bloqueadas. Las de un módulo retirado de la instancia ni se miran: se quedan esperando. Lee
+ * todos los hogares: usa el Kysely sin acotar.
  */
 export async function dispatchPendingEvents(now: Date = new Date()): Promise<DispatchResult> {
   const config = current;
@@ -285,6 +303,7 @@ export async function dispatchPendingEvents(now: Date = new Date()): Promise<Dis
       const rows = await trx
         .selectFrom("core_event_outbox")
         .selectAll()
+        .$if(config.disabledModules.length > 0, (query) => query.where("consumer", "not in", [...config.disabledModules]))
         .orderBy("createdAt", "asc")
         .orderBy("id", "asc")
         .limit(BATCH)

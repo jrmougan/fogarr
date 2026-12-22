@@ -376,13 +376,15 @@ export async function openStream(ctx: HouseholdContext, attachmentId: string, va
 }
 
 /**
- * ¿El adjunto ya no está vivo en ESTE hogar (borrado, purgado o de otro hogar)? Para los
- * suscriptores de `core.attachment.deleted`, que no tienen `HouseholdContext`: un módulo no
- * lee `core_attachment` (02-arquitectura-modular.md, apartado 4.5, regla 2) y lo pregunta aquí.
+ * De estos adjuntos, los que ya no existen en el hogar: borrados o purgados. Para un suscriptor o la
+ * preparación de un módulo, que no leen `core_attachment`.
  */
-export async function isAttachmentGone(source: { db: TenantDb }, attachmentId: string): Promise<boolean> {
-  const row = await source.db.selectFrom("core_attachment").select("id").where("id", "=", attachmentId).where("deletedAt", "is", null).executeTakeFirst();
-  return row === undefined;
+export async function goneAttachments(source: { db: TenantDb }, attachmentIds: readonly string[]): Promise<Set<string>> {
+  if (attachmentIds.length === 0) return new Set();
+  const alive = await source.db.selectFrom("core_attachment").select("id").where("id", "in", [...attachmentIds]).where("deletedAt", "is", null).execute();
+  const gone = new Set(attachmentIds);
+  for (const { id } of alive) gone.delete(id);
+  return gone;
 }
 
 /**

@@ -70,6 +70,10 @@ const manifest: ServerModuleManifest = {
     mcp: () => import("./mcp/tools").then((m) => m.expensesTools),
     export: () => import("./server/export").then((m) => m.expensesExporter),
   },
+  // Al reactivarlo: fotos borradas y lecturas que esperaban mientras estaba desactivado (RF-GAS-32 CA3, RF-GAS-75 CA7).
+  lifecycle: {
+    onEnable: () => import("./server/lifecycle").then((m) => m.prepareExpenses),
+  },
   // TODO(expenses): el resto de `consumes`, el trabajo `expenses.receiptScans.purge` (hoy la respuesta
   // original de un escaneo se anula al leer otro ticket en el mismo hogar, `purgeRawResponses`
   // de `server/receipt-scans.service.ts`) y los demás `providers` (calendar, search)

@@ -305,6 +305,7 @@ Con `FOGARR_OCR_PROVIDER=none` (valor por defecto) el botón de escaneo se susti
 Alta y edición comparten componente, mensajes, confirmación, reintento y cálculo (killbill divergía en siete puntos, kb03 §11.8).
 - CA1: sustituir el ticket en edición enlaza el nuevo adjunto y desenlaza el anterior.
 - CA2: quitar el ticket no borra las líneas salvo que el usuario lo pida.
+- CA3: borrar en el núcleo la foto de un ticket la suelta de su gasto (§9, `core.attachment.deleted`). Si el módulo estaba desactivado, se hace al reactivarlo; reactivarlo otra vez no cambia nada. (NUEVO, 2026-12-22)
 
 **RF-GAS-33 · Consulta del desglose · MVP**
 Lectura de líneas en céntimos, ordenadas por posición, con sus asignados. Permitida a cualquier miembro con lectura, incluidos invitados y hogares archivados (kb03 §5.3).
@@ -543,6 +544,7 @@ Figuraba como futuro; la arquitectura de clientes lo convierte en requisito (`05
 - CA4: el gasto conserva la fecha civil elegida al crearlo, no la del envío.
 - CA5: editar y borrar gastos, declarar, confirmar, rechazar o cancelar liquidaciones y gestionar presupuestos, categorías y etiquetas exigen conexión.
 - CA6: la web no encola: sin conexión conserva el formulario y permite reintentar (RF-GAS-21 CA2).
+- CA7: una lectura que esperaba cuando se desactivó el módulo se reanuda al reactivarlo, con las reglas y los avisos de CA2. Si entretanto se borró la foto, se cierra sin leer. (NUEVO, 2026-12-22)
 
 **Futuro (sin detalle en esta pasada)**
 - RF-GAS-70 Multimoneda con tipo de cambio por gasto.

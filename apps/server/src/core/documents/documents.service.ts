@@ -22,7 +22,7 @@ import { canReadDocument, canReadModuleEntity, documentDeletionChanges, document
 import { emit } from "@/core/events";
 import type { HouseholdContext } from "@/core/kernel";
 import { requirePermission } from "@/core/permissions";
-import { cancelDocumentExpiry, upsertDocumentExpiry, type ReminderSource } from "@/core/reminders";
+import { cancelDocumentExpiry, lockSeries, upsertDocumentExpiry, type ReminderSource } from "@/core/reminders";
 import { documentsConfig } from "./config";
 
 // Archivador de documentos del hogar (docs/spec/01-nucleo.md, RF-NUC-75, RF-NUC-76 y
@@ -36,6 +36,12 @@ import { documentsConfig } from "./config";
 //  - Con `expiresOn` (y sin archivar) lleva el recordatorio `core.document.expiry`, en la MISMA
 //    transacción que guarda el documento, que antes bloquea su fila.
 //  - Ni el evento ni la actividad llevan el título (decisión 1 de la propuesta).
+//
+// BLOQUEOS: emisor nuevo (al crear) → series de recordatorios (`lockSeries`) → documentos. La clave
+// de las series va ANTES que ninguna fila de documento: quien borra una entidad ya la tiene cuando
+// llega a sus documentos, porque antes cancela otros recordatorios. Es de todo el hogar, así que
+// sirve también para que crear un documento de una entidad y borrar esa entidad vayan uno detrás de
+// otro. Quien borra toma la fila de su entidad antes que la clave; aquí la entidad solo se lee.
 
 const COLUMNS = [
   "id",
@@ -200,8 +206,9 @@ const readable = (ctx: HouseholdContext, db: TenantDb = ctx.db) =>
     .select(COLUMNS)
     .where((eb) => whereDocumentReadable(eb, ctx));
 
-/** Lee (y, con `tx`, bloquea) un documento que el miembro puede leer; si no, 404. */
+/** Lee (y, con `tx`, bloquea, detrás de las series de recordatorios) un documento que el miembro puede leer; si no, 404. */
 async function findReadable(ctx: HouseholdContext, documentId: string, tx?: TenantDb): Promise<DocumentRow> {
+  if (tx) await lockSeries(tx);
   const query = (tx ?? ctx.db).selectFrom("core_document").select(COLUMNS).where("id", "=", documentId);
   const row = tx ? await query.forUpdate().executeTakeFirst() : await query.executeTakeFirst();
   if (!row || !canRead(ctx, row)) throw notFound();
@@ -484,6 +491,12 @@ export async function createDocument(ctx: HouseholdContext, input: DocumentCreat
   const id = createId();
   await ctx.db.transaction(async (tx) => {
     if (input.issuerContactId !== undefined) await assertContact(tx, input.issuerContactId);
+    if (subject) {
+      // Otra vez, ya con la clave: si la entidad se acaba de borrar, 404; si se borra ahora, quien la
+      // borra espera en `removeDocumentsFor` y encuentra este documento.
+      await lockSeries(tx);
+      await assertSubject({ ...ctx, db: tx }, subject);
+    }
     const row = {
       id,
       title: input.title,
@@ -629,22 +642,28 @@ export async function removeDocument(ctx: HouseholdContext, documentId: string):
 }
 
 // ----- Para los módulos (sin `core.document.*`: ya han comprobado su permiso) ------------
+//
+// Las tres toman la clave de las series de recordatorios, haya documentos o no: se llaman cuando el
+// módulo ya ha bloqueado TODAS las filas suyas que vaya a tocar.
 
-/** Lee y bloquea los documentos de una entidad. */
-const lockFor = (tx: TenantDb, ref: EntityRef) =>
-  tx
+/** Lee y bloquea los documentos de una entidad, incluidos los que se estuvieran creando. */
+async function lockFor(tx: TenantDb, ref: EntityRef): Promise<DocumentRow[]> {
+  await lockSeries(tx);
+  return tx
     .selectFrom("core_document")
     .select(COLUMNS)
     .where("subjectModule", "=", ref.moduleId)
     .where("subjectType", "=", ref.entityType)
     .where("subjectId", "=", ref.entityId)
     .orderBy("id")
-    .forUpdate();
+    .forUpdate()
+    .execute();
+}
 
 /** El módulo archiva su entidad: archiva sus documentos con `archivedWithSubject` y cancela sus avisos. */
 export async function archiveDocumentsFor(ctx: HouseholdContext, ref: EntityRef, opts: { tx?: TenantDb } = {}): Promise<void> {
   await (opts.tx ?? ctx.db).transaction(async (tx) => {
-    const rows = (await lockFor(tx, ref).execute()).filter((row) => row.archivedAt === null);
+    const rows = (await lockFor(tx, ref)).filter((row) => row.archivedAt === null);
     if (rows.length === 0) return;
     const ids = rows.map((row) => row.id);
     await tx.updateTable("core_document").set({ archivedAt: ctx.now, archivedWithSubject: true, updatedAt: ctx.now }).where("id", "in", ids).execute();
@@ -655,7 +674,7 @@ export async function archiveDocumentsFor(ctx: HouseholdContext, ref: EntityRef,
 /** El módulo recupera su entidad: vuelven SOLO los que archivó `archiveDocumentsFor`, con su aviso. */
 export async function restoreDocumentsFor(ctx: HouseholdContext, ref: EntityRef, opts: { tx?: TenantDb } = {}): Promise<void> {
   await (opts.tx ?? ctx.db).transaction(async (tx) => {
-    const rows = (await lockFor(tx, ref).execute()).filter((row) => row.archivedWithSubject);
+    const rows = (await lockFor(tx, ref)).filter((row) => row.archivedWithSubject);
     if (rows.length === 0) return;
     await tx
       .updateTable("core_document")
@@ -666,9 +685,12 @@ export async function restoreDocumentsFor(ctx: HouseholdContext, ref: EntityRef,
   });
 }
 
-/** El módulo borra su entidad: borra sus documentos, sus enlaces y sus recordatorios. */
+/**
+ * El módulo borra su entidad: borra sus documentos, sus enlaces y sus recordatorios. En la MISMA
+ * transacción que borra la fila, y con esa fila ya bloqueada: así ninguno que se cree a la vez queda sin dueño.
+ */
 export async function removeDocumentsFor(ctx: HouseholdContext, ref: EntityRef, opts: { tx?: TenantDb } = {}): Promise<void> {
   await (opts.tx ?? ctx.db).transaction(async (tx) => {
-    await deleteRows(ctx, tx, await lockFor(tx, ref).execute());
+    await deleteRows(ctx, tx, await lockFor(tx, ref));
   });
 }

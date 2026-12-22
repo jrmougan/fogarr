@@ -8,7 +8,7 @@ import { isModuleAllowed, type ModuleDescriptor, type ModuleId } from "@fogarr/c
 import { api, errorCode, errorStatus } from "@/core/api";
 import { markSetupDone } from "@/core/auth";
 import { getLocale } from "@/core/i18n";
-import { Button, Card, CheckboxField, SelectField, TextField } from "@/ui";
+import { Button, Card, CheckboxField, ProgressBar, SelectField, TextField } from "@/ui";
 import { browserTimeZone, FALLBACK_CURRENCIES, localeName, supportedValues } from "./intl-options";
 
 const TOTAL_STEPS = 4;
@@ -146,7 +146,7 @@ export function SetupPage({ descriptors }: { descriptors: readonly ModuleDescrip
         <p className="text-sm text-muted" data-testid="setup-progress">
           {progressLabel}
         </p>
-        <progress className="h-2 w-full accent-primary" value={step} max={TOTAL_STEPS} aria-label={progressLabel} />
+        <ProgressBar value={step} max={TOTAL_STEPS} aria-label={progressLabel} />
       </header>
 
       {step === 1 ? (
