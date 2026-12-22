@@ -10,7 +10,7 @@ import { createId } from "@fogarr/core/lib/ids";
 import { purgeAttachments } from "@/core/attachments";
 import { configureOcr, loadEnv, ocrConfig, Secret, toOcrEnv, type OcrEnv } from "@/core/config";
 import { logger } from "@/core/kernel";
-import { integrationDatabaseAvailable, integrationDb, useFreshDatabase, type FreshDatabase } from "@/core/testing/integration";
+import { holdInTransaction, integrationDatabaseAvailable, integrationDb, useFreshDatabase, waitForLockWaiters, type FreshDatabase } from "@/core/testing/integration";
 import { seedExpenses } from "@/modules/expenses/seed";
 import { registry } from "@/modules/registry";
 import { createApp } from "./app";
@@ -1444,6 +1444,126 @@ describe.skipIf(!integrationDatabaseAvailable())("gastos: ticket y OCR (PostgreS
       expect((await rowOf(expenseId)).receiptAttachmentId).toBe(attachmentId);
       expect(await runEvent(home, "core.attachment.deleted")).toBe(1);
       expect((await rowOf(expenseId)).receiptAttachmentId).toBeNull();
+    });
+
+    // ---------------------------------------------------------------- Con el módulo desactivado
+
+    const toggle = async (home: Home, enabled: boolean) => {
+      const reply = await ana.send("PUT", H(home.id, "/modules/expenses"), { enabled });
+      expect(reply.status, reply.text).toBe(200);
+    };
+    const requestsOf = (home: Home) =>
+      integrationDb().selectFrom("expenses_receipt_scan_request").select(["id", "expenseId", "status", "skipReason", "updatedAt"]).where("householdId", "=", home.id).orderBy("createdAt").orderBy("id").execute();
+    /** Un gasto de Carlos con la foto puesta por la cola: queda una lectura pendiente y su entrega. */
+    async function queued(home: Home, description: string): Promise<{ expenseId: string; attachmentId: string }> {
+      const created = await carlos.send("POST", home.E("/expenses"), { id: createId(), description, amountCents: 1425 });
+      expect(created.status, created.text).toBe(201);
+      const expenseId = String(created.json?.["id"]);
+      const attachmentId = await upload(carlos, home);
+      expect((await carlos.send("PUT", home.E(`/expenses/${expenseId}/receipt`), { attachmentId, replacesAttachmentId: null, scanInBackground: true })).status).toBe(200);
+      return { expenseId, attachmentId };
+    }
+
+    it("RF-GAS-32 (CA3), RF-GAS-07: al reactivar el módulo se sueltan los tickets cuya foto se borró mientras estaba desactivado, una sola vez; el desglose y las fotos vivas no se tocan", async () => {
+      const home = await newHome("Reactivar: fotos");
+      const other = await newHome("Reactivar: otro hogar");
+      const make = async (where: Home, description: string, lines?: unknown[]) => {
+        const attachmentId = await upload(ana, where);
+        const reply = await ana.send("POST", where.E("/expenses"), { description, amountCents: 500, receipt: { attachmentId, ...(lines ? { lines } : {}) } });
+        expect(reply.status, reply.text).toBe(201);
+        return { expenseId: String(reply.json?.["id"]), attachmentId };
+      };
+      const gone = await make(home, "Foto borrada");
+      const itemizedOne = await make(home, "Foto borrada y líneas", [line("Algo", 500)]);
+      const purged = await make(home, "Foto ya purgada");
+      const alive = await make(home, "Foto viva");
+      const foreign = await make(other, "De otro hogar");
+      const unread = await queued(home, "Sin leer y borrada");
+      await toggle(home, false);
+      for (const item of [gone, itemizedOne, purged, unread]) expect((await removeAttachment(ana, home, item.attachmentId)).status).toBeLessThan(300);
+      expect((await removeAttachment(ana, other, foreign.attachmentId)).status).toBeLessThan(300);
+      // El bus no entrega nada a un módulo desactivado, y no lo repite.
+      expect(await runEvent(home, "core.attachment.deleted")).toBe(4);
+      expect(await runEvent(home, "expenses.receiptScan.requested")).toBe(1);
+      await integrationDb().deleteFrom("core_attachment_link").where("attachmentId", "=", purged.attachmentId).execute();
+      await integrationDb().deleteFrom("core_attachment").where("id", "=", purged.attachmentId).execute();
+      expect((await rowOf(gone.expenseId)).receiptAttachmentId).toBe(gone.attachmentId);
+      const untouched = await rowOf(alive.expenseId);
+
+      await toggle(home, true);
+      expect(await Promise.all([gone, itemizedOne, purged, unread].map(async (item) => (await rowOf(item.expenseId)).receiptAttachmentId))).toEqual([null, null, null, null]);
+      expect(await rowOf(alive.expenseId)).toEqual(untouched);
+      expect((await rowOf(foreign.expenseId)).receiptAttachmentId).toBe(foreign.attachmentId);
+      expect(await ids(home, "?hasReceipt=true")).toEqual([itemizedOne.expenseId, alive.expenseId].sort());
+      expect(linesOf((await ana.get(home.E(`/expenses/${itemizedOne.expenseId}`))).json).map((item) => item.description)).toEqual(["Algo"]);
+      expect(await requestsOf(home)).toMatchObject([{ expenseId: unread.expenseId, status: "SKIPPED", skipReason: "ATTACHMENT_MISSING" }]);
+      expect(await deliveriesOf(home, "expenses.receiptScan.requested")).toEqual([]);
+
+      const settled = await rowOf(gone.expenseId);
+      await toggle(home, false);
+      await toggle(home, true);
+      expect(await rowOf(gone.expenseId)).toEqual(settled);
+    });
+
+    it("RF-GAS-75 (CA7): al reactivar el módulo se reanudan las lecturas que esperaban, también una interrumpida a medias, y se avisa una vez a quien hizo la foto", async () => {
+      const home = await newHome("Reactivar: lecturas");
+      const waiting = await queued(home, "En cola");
+      const interrupted = await queued(home, "A medias");
+      const done = await queued(home, "Ya leída");
+      const deliveries = await deliveriesOf(home, "expenses.receiptScan.requested");
+      const requests = await requestsOf(home);
+      const requestOf = (item: { expenseId: string }) => String(requests.find((row) => row.expenseId === item.expenseId)?.id);
+      const isFor = (row: { payload: unknown }, item: { expenseId: string }) => (row.payload as { requestId: string }).requestId === requestOf(item);
+      // Se lee solo la tercera; las otras dos se quedan sin entregar.
+      await integrationDb().deleteFrom("core_event_outbox").where("id", "in", deliveries.filter((row) => !isFor(row, done)).map((row) => row.id)).execute();
+      expect(await runEvent(home, "expenses.receiptScan.requested")).toBe(1);
+      await integrationDb().updateTable("expenses_receipt_scan_request").set({ status: "READING", claimedAt: new Date(Date.now() - 600_000), attempts: 1 }).where("id", "=", requestOf(interrupted)).execute();
+      hits.length = 0;
+      await toggle(home, false);
+      await toggle(home, true);
+
+      expect((await deliveriesOf(home, "expenses.receiptScan.requested")).map((row) => (row.payload as { requestId: string }).requestId).sort()).toEqual([requestOf(waiting), requestOf(interrupted)].sort());
+      // La lectura no ocurre en la petición que activa el módulo.
+      expect(hits).toHaveLength(0);
+      expect(await runEvent(home, "expenses.receiptScan.requested")).toBe(2);
+      expect(hits).toHaveLength(2);
+      expect((await requestsOf(home)).map((row) => row.status)).toEqual(["DONE", "DONE", "DONE"]);
+      const notices = await integrationDb().selectFrom("core_notification").select(["recipientMemberId", "refId"]).where("householdId", "=", home.id).where("type", "=", "expenses.receiptScan.ready").execute();
+      expect(notices.map((row) => row.refId).sort()).toEqual([waiting, interrupted, done].map((item) => item.expenseId).sort());
+      expect(new Set(notices.map((row) => row.recipientMemberId))).toEqual(new Set([home.m.carlos]));
+
+      await toggle(home, false);
+      await toggle(home, true);
+      expect(await deliveriesOf(home, "expenses.receiptScan.requested")).toEqual([]);
+    });
+
+    it("RF-GAS-32 (CA3, a la vez): el borrado de una foto que se entrega mientras se reactiva el módulo no se pierde", async () => {
+      const home = await newHome("Reactivar a la vez");
+      const make = async (description: string) => {
+        const attachmentId = await upload(ana, home);
+        const reply = await ana.send("POST", home.E("/expenses"), { description, amountCents: 500, receipt: { attachmentId } });
+        return { attachmentId, expenseId: String(reply.json?.["id"]) };
+      };
+      const first = await make("Borrada con el módulo desactivado");
+      const second = await make("Borrada mientras se activa");
+      await toggle(home, false);
+      expect((await removeAttachment(ana, home, first.attachmentId)).status).toBeLessThan(300);
+      expect(await runEvent(home, "core.attachment.deleted")).toBe(1);
+      // La activación ya ha mirado qué fotos faltan y espera a soltar la primera.
+      const held = await holdInTransaction((trx) => trx.selectFrom("expenses_expense").select("id").where("id", "=", first.expenseId).forUpdate().execute());
+      const running: Array<Promise<unknown>> = [];
+      try {
+        running.push(toggle(home, true));
+        await waitForLockWaiters(1);
+        expect((await removeAttachment(ana, home, second.attachmentId)).status).toBeLessThan(300);
+        const delivering = runEvent(home, "core.attachment.deleted");
+        running.push(delivering);
+        await Promise.race([delivering, waitForLockWaiters(2)]);
+      } finally {
+        await held.release();
+      }
+      await Promise.all(running);
+      expect([await rowOf(first.expenseId), await rowOf(second.expenseId)]).toMatchObject([{ receiptAttachmentId: null }, { receiptAttachmentId: null }]);
     });
   });
 });

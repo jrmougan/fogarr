@@ -105,7 +105,7 @@ export async function updateProperty(ctx: HouseholdContext, input: In["update"],
   return getProperty(ctx, input, t);
 }
 
-/** Los avisos de lo que cuelga de una vivienda, tras archivarla o recuperarla. */
+/** Los avisos de lo que cuelga de una vivienda, tras archivarla o recuperarla. Antes que sus documentos, que toman ya las series del núcleo. */
 async function syncReminders(ctx: HouseholdContext, tx: TenantDb, propertyId: string): Promise<void> {
   const source = sourceOf(ctx, tx);
   // Las filas, antes que las series del núcleo, que ya toma la sincronización de las tareas.
@@ -139,8 +139,8 @@ export async function archiveProperty(ctx: HouseholdContext, input: In["archive"
       await moveDefault(ctx, tx, next.id);
     }
     await tx.updateTable("maintenance_property").set({ archivedAt: ctx.now, isDefault: false, updatedAt: ctx.now }).where("id", "=", row.id).execute();
-    await archiveDocumentsFor(ctx, propertyRef(row.id), { tx });
     await syncReminders(ctx, tx, row.id);
+    await archiveDocumentsFor(ctx, propertyRef(row.id), { tx });
     await announce(ctx, tx, "maintenance.property.archived", row);
   });
   return getProperty(ctx, input, t);
@@ -155,8 +155,8 @@ export async function unarchiveProperty(ctx: HouseholdContext, input: In["unarch
     if (row.archivedAt === null) return;
     const current = await tx.selectFrom("maintenance_property").select("id").where("isDefault", "=", true).where("archivedAt", "is", null).executeTakeFirst();
     await tx.updateTable("maintenance_property").set({ archivedAt: null, isDefault: !current, updatedAt: ctx.now }).where("id", "=", row.id).execute();
-    await restoreDocumentsFor(ctx, propertyRef(row.id), { tx });
     await syncReminders(ctx, tx, row.id);
+    await restoreDocumentsFor(ctx, propertyRef(row.id), { tx });
     await announce(ctx, tx, "maintenance.property.updated", row, { summaryKey: "maintenance.activity.property.unarchived" });
   });
   return getProperty(ctx, input, t);

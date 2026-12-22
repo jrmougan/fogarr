@@ -50,7 +50,7 @@ export { REMINDERS_SCAN_JOB, remindersScanJob, scanReminders } from "./scan";
 export { reminderPauses, type ReminderPause } from "./pauses";
 export { discardMissedNotices, unassignMember, type ReminderRecord, type ReminderSource } from "./store";
 
-// Solo para `@/core/rotations`: las filas de los turnos y el orden de bloqueo de las series.
+// Solo para `@/core/rotations` (y `lockSeries`, para `@/core/documents`): las filas de los turnos y el orden de bloqueo de las series.
 export { householdTimezone, lockSeries, reassignRotationReminders } from "./store";
 export {
   assertRotationFields,

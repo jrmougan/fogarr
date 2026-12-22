@@ -1,6 +1,6 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
-import type { EventDef } from "@fogarr/core/kernel";
+import type { EventDef, ModuleId } from "@fogarr/core/kernel";
 import { tenantDb } from "@/core/db";
 import { getPool, getRootDb } from "@/core/db/root";
 import { createJobRunner, type JobRunner } from "@/core/jobs";
@@ -53,13 +53,14 @@ describe.skipIf(!integrationDatabaseAvailable())("bus de eventos (PostgreSQL y p
   const logs: Array<{ level: string; payload: object; message: string }> = [];
 
   /** Configura el bus con estos suscriptores y, si se pide, arranca una cola real para ellos. */
-  async function configure(subscribers: EventSubscriber[], options: { queue: boolean }): Promise<void> {
+  async function configure(subscribers: EventSubscriber[], options: { queue: boolean; disabledModules?: ModuleId[] }): Promise<void> {
     configureEvents({
       events: EVENTS,
       subscribers,
       // Sin cola en marcha, encolar devuelve `null` (lo mismo que `jobs.enqueue`).
       enqueue: async (job, payload) => (runner ? runner.enqueue(job, payload) : null),
       kickDelaysMs: [],
+      disabledModules: options.disabledModules ?? [],
     });
     if (options.queue) await startQueue(subscribers);
   }
@@ -291,6 +292,50 @@ describe.skipIf(!integrationDatabaseAvailable())("bus de eventos (PostgreSQL y p
     expect((await activityOf(home)).map((row) => row.refId)).toEqual(["lista_1"]);
     expect((await activityOf(other)).map((row) => row.refId)).toEqual(["lista_2"]);
   });
+
+  it("RF-NUC-55, RF-NUC-58 (módulo retirado de la instancia): sus entregas esperan, también la que ya estaba en la cola, y salen una vez cuando el módulo vuelve; las de los demás no se detienen", async () => {
+    await households();
+    const seen: Array<[string, string]> = [];
+    const received: EventDelivery[] = [];
+    const subscriber = (consumer: ModuleId, mode: "job" | "inline"): EventSubscriber => ({
+      consumer,
+      event: "lists.list.created",
+      mode,
+      handler: async () => async (delivery) => {
+        seen.push([consumer, (delivery.payload as { listId: string }).listId]);
+        received.push(delivery);
+      },
+    });
+    const subscribers = [subscriber("expenses", "job"), subscriber("lists", "inline")];
+    await configure(subscribers, { queue: false, disabledModules: ["expenses"] });
+    await renameAndEmit(home, "Uno", { listId: "lista_1" });
+    // `other` tiene Gastos desactivado: al volver el módulo, esa entrega se descarta como siempre.
+    await getRootDb().updateTable("core_household_module").set({ enabled: false }).where("householdId", "=", other.householdId).where("moduleId", "=", "expenses").execute();
+    await renameAndEmit(other, "Otro", { listId: "lista_2" });
+    expect(await dispatchPendingEvents()).toEqual({ dispatched: 2, queueDown: false, more: false });
+    expect(seen.map(([consumer]) => consumer)).toEqual(["lists", "lists"]);
+    expect((await outboxOf(home)).map((row) => row.consumer)).toEqual(["expenses"]);
+
+    // Un trabajo encolado antes de retirarlo: vuelve a la tabla con la misma entrega, aunque se repita.
+    const [queued] = eventJobs(subscribers);
+    const data = { deliveryId: "entrega_antigua", householdId: home.householdId, event: "lists.list.created", payload: { listId: "lista_0" }, actorKind: "user", actorMemberId: home.memberId, occurredAt: "2026-12-01T10:00:00.000Z" };
+    const run = { id: "prueba", attempt: 1, signal: new AbortController().signal, now: new Date() };
+    for (let times = 0; times < 2; times += 1) await (await queued!.handler())(data, run);
+    await (await queued!.handler())({ ...data, deliveryId: "entrega_de_otro", householdId: other.householdId, actorMemberId: other.memberId }, run);
+    expect((await outboxOf(home)).map((row) => row.id)).toContain("entrega_antigua");
+    expect(await outboxOf(home)).toHaveLength(2);
+    expect(seen).toHaveLength(2);
+
+    seen.length = 0;
+    received.length = 0;
+    await configure(subscribers, { queue: true });
+    await drainPendingEvents();
+    await until(() => seen.length === 2, 15_000, "las entregas que esperaban");
+    await sleep(700);
+    expect(seen.map(([, listId]) => listId).sort()).toEqual(["lista_0", "lista_1"]);
+    expect(received.find((delivery) => delivery.id === "entrega_antigua")).toMatchObject({ actor: { kind: "user", memberId: home.memberId }, occurredAt: new Date("2026-12-01T10:00:00.000Z") });
+    expect([...(await outboxOf(home)), ...(await outboxOf(other))]).toEqual([]);
+  }, 40_000);
 
   it("RF-NUC-110: un payload que no cumple su esquema (un campo de más) o un evento sin declarar lanzan, deshacen la escritura y no enseñan los valores", async () => {
     await households();

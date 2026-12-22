@@ -4,7 +4,7 @@
 export {
   copyToHousehold,
   getAttachment,
-  isAttachmentGone,
+  goneAttachments,
   link,
   listFor,
   listForMany,

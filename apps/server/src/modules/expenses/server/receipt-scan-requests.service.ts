@@ -77,6 +77,16 @@ export async function requestBackgroundScan(ctx: HouseholdContext, tx: TenantDb,
   if (inserted) await emit(ctx, SCAN_REQUESTED_EVENT, { requestId: inserted.id }, { tx });
 }
 
+/**
+ * Al activar el módulo (RF-GAS-75 CA7): vuelve a pedir las lecturas sin terminar, cuya entrega el bus
+ * descartó mientras estaba desactivado. No lee nada aquí: lo hace el trabajo, con sus reglas de
+ * siempre. Si la entrega original seguía viva, la segunda encuentra la petición cerrada.
+ */
+export async function resumeScanRequests(ctx: HouseholdContext): Promise<void> {
+  const waiting = await ctx.db.selectFrom("expenses_receipt_scan_request").select("id").where("status", "in", ["PENDING", "READING"]).orderBy("createdAt").orderBy("id").execute();
+  for (const { id } of waiting) await emit(ctx, SCAN_REQUESTED_EVENT, { requestId: id });
+}
+
 // ---------------------------------------------------------------------------------------
 // 2. Atenderla (trabajo de la cola)
 

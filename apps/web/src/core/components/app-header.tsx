@@ -29,20 +29,21 @@ export function AppHeader({ children }: { children?: ReactNode }) {
       <Link to="/" className="text-lg font-bold text-primary">
         {t("core.brand.name")}
       </Link>
-      <div className="flex items-center gap-1">
+      <div className="flex min-w-0 items-center gap-1">
         {children}
         <Link
           to="/account"
           aria-label={t("core.account.open")}
           title={t("core.account.open")}
-          className="flex min-h-11 items-center gap-2 rounded-card px-3 text-sm text-muted hover:bg-surface hover:text-text"
+          className="flex min-h-11 shrink-0 items-center gap-2 rounded-card px-3 text-sm text-muted hover:bg-surface hover:text-text"
           data-testid="nav-account"
         >
           <Icon name="CircleUser" />
         </Link>
-        <Button variant="ghost" onClick={() => void leave()} disabled={leaving}>
+        {/* Por debajo de 640 px, solo el icono: el texto le quitaría el sitio al nombre del hogar. */}
+        <Button variant="ghost" className="shrink-0 px-3 sm:px-4" title={t("core.auth.signOut")} onClick={() => void leave()} disabled={leaving}>
           <Icon name="LogOut" />
-          {t("core.auth.signOut")}
+          <span className="sr-only sm:not-sr-only">{t("core.auth.signOut")}</span>
         </Button>
       </div>
     </header>

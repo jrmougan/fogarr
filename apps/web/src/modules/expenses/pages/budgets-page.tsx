@@ -9,7 +9,7 @@ import { formatAmountInput, parseAmount } from "@fogarr/module-expenses/domain/s
 import type { Category } from "@fogarr/module-expenses/domain/types";
 import { errorText } from "@/core/api";
 import { can, type HouseholdView } from "@/core/household";
-import { Button, Card, cn, ConfirmDialog, TextField } from "@/ui";
+import { Button, Card, cn, ConfirmDialog, ProgressBar, TextField, type ProgressTone } from "@/ui";
 import { ExpensesTabs } from "../components/expenses-tabs";
 import { useMoney } from "../components/use-money";
 
@@ -17,7 +17,7 @@ const KNOWN_STATUSES: readonly string[] = BUDGET_STATUSES;
 // El semáforo no depende solo del color: cada estado lleva además su símbolo y su texto.
 const STATUS_MARK: Record<string, string> = { OK: "✓", WARNING: "!", OVER: "✕" };
 const STATUS_TEXT: Record<string, string> = { OK: "text-success", WARNING: "text-primary", OVER: "text-danger" };
-const STATUS_BAR: Record<string, string> = { OK: "accent-success", WARNING: "accent-primary", OVER: "accent-danger" };
+const STATUS_BAR: Record<string, ProgressTone> = { OK: "success", WARNING: "primary", OVER: "danger" };
 
 /** Límite mensual de una categoría: un importe y «Guardar». */
 function BudgetForm({ label, initialCents, hint, pending, error, onSubmit, onCancel }: { label: string; initialCents: number | null; hint: string; pending: boolean; error: unknown; onSubmit(amountCents: number): void; onCancel(): void }) {
@@ -165,7 +165,7 @@ export function BudgetsPage({ household, month, onMonth }: { household: Househol
                         {t("expenses.budgets.percent", { percent: item.percentage })}
                       </span>
                     </div>
-                    <progress className={cn("h-3 w-full", status ? STATUS_BAR[status] : "accent-primary")} value={barPercent} max={100} aria-label={t("expenses.budgets.progressOf", { name })} />
+                    <ProgressBar className="h-3" tone={status ? STATUS_BAR[status] : "primary"} value={barPercent} max={100} aria-label={t("expenses.budgets.progressOf", { name })} />
                     <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
                       <span className="tabular-nums" data-testid="budget-spent">
                         {t("expenses.budgets.spentOf", { spent: money(item.spentCents, currency), limit: money(item.budget.amountCents, currency) })}

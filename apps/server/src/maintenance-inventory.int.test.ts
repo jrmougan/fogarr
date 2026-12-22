@@ -9,10 +9,11 @@ import { hashPassword } from "@/core/auth";
 import { loadEnv } from "@/core/config";
 import { loadHouseholdContext } from "@/core/households";
 import type { HouseholdContext } from "@/core/kernel";
-import { holdInTransaction, integrationDatabaseAvailable, integrationDb, useFreshDatabase, waitForLockWaiters, type FreshDatabase } from "@/core/testing/integration";
+import { holdHouseholdKey, holdInTransaction, integrationDatabaseAvailable, integrationDb, useFreshDatabase, waitForLockWaiters, type FreshDatabase } from "@/core/testing/integration";
 import { SYSTEM_TEMPLATES } from "@fogarr/module-maintenance/domain/system-templates";
 import { seedMaintenance } from "@/modules/maintenance/seed";
 import { createDefaultProperty } from "@/modules/maintenance/server/default-property";
+import { onMemberLeft } from "@/modules/maintenance/server/member-events";
 import { usableAsset, usableProperty } from "@/modules/maintenance/server/property-refs";
 import { expiringWarranties, syncWarrantyReminders } from "@/modules/maintenance/server/warranty-reminders";
 import { registry } from "@/modules/registry";
@@ -616,6 +617,127 @@ describe.skipIf(!integrationDatabaseAvailable())("mantenimiento: inventario (Pos
     expect([await archivedOf(deed), await archivedOf(manual)]).toEqual([false, false]);
     await home.ok(ana, "DELETE", `/properties/${other}`);
     expect((await home.call(ana, "GET", `/documents/${deed}`)).status).toBe(404);
+  });
+
+  describe("RF-NUC-167 (e, a la vez): un documento nunca se queda sin su entidad", () => {
+    const documentsOf = (id: string) => integrationDb().selectFrom("core_document").select("id").where("subjectId", "=", id).execute();
+    async function start() {
+      const home = await newHome();
+      const property = String((await home.ok(ana, "POST", "/properties", { name: "Pueblo" }))["id"]);
+      const create = (body: Json) => home.call(ana, "POST", "/documents", { title: "Escritura", kind: "deed", expiresOn: inDays(90), subject: { moduleId: "maintenance", entityType: "property", entityId: property }, ...body });
+      return { home, property, create };
+    }
+
+    it("si la entidad se borra mientras se crea, la creación responde 404", async () => {
+      const { home, property, create } = await start();
+      const contactId = await home.contact();
+      // La creación ya ha comprobado la vivienda y espera a su emisor.
+      const held = await holdInTransaction((trx) => trx.selectFrom("core_contact").select("id").where("id", "=", contactId).forUpdate().execute());
+      const creating = create({ issuerContactId: contactId });
+      try {
+        await waitForLockWaiters(1);
+        await home.ok(ana, "DELETE", `/properties/${property}`);
+      } finally {
+        await held.release();
+      }
+      expect((await creating).status).toBe(404);
+      expect(await documentsOf(property)).toEqual([]);
+    });
+
+    it("si ya se está creando, el borrado de la entidad lo espera y se lo lleva", async () => {
+      const { home, property, create } = await start();
+      const file = await home.upload(ana);
+      const held = await holdInTransaction((trx) => trx.selectFrom("core_attachment").select("id").where("id", "=", file).forUpdate().execute());
+      const replies: Array<Promise<Reply>> = [];
+      try {
+        // El documento está escrito, sin confirmar, y espera a enlazar su fichero.
+        replies.push(create({ attachmentIds: [file] }));
+        await waitForLockWaiters(1);
+        const removing = home.call(ana, "DELETE", `/maintenance/properties/${property}`);
+        replies.push(removing);
+        await Promise.race([removing, waitForLockWaiters(2)]);
+      } finally {
+        await held.release();
+      }
+      const [created, removed] = await Promise.all(replies);
+      expect(removed?.status, removed?.text).toBe(200);
+      // Creado y borrado enseguida: al volver a leerlo para la respuesta puede no estar ya.
+      expect([201, 404]).toContain(created?.status);
+      expect(await documentsOf(property)).toEqual([]);
+      expect(await integrationDb().selectFrom("core_reminder").select("id").where("householdId", "=", home.id).where("refType", "=", "document").where("status", "=", "PENDING").execute()).toEqual([]);
+      expect(await integrationDb().selectFrom("core_attachment_link").select("id").where("attachmentId", "=", file).execute()).toEqual([]);
+    });
+
+    it.each(["PATCH", "DELETE"])("borrar un elemento con tareas a la vez que se cambia o se borra uno de sus documentos (%s) no los bloquea entre sí", async (method) => {
+      const home = await newHome();
+      const asset = String((await home.asset())["id"]);
+      await home.task({ assetId: asset });
+      const document = await home.call(ana, "POST", "/documents", { title: "Manual", kind: "manual", expiresOn: inDays(90), subject: { moduleId: "maintenance", entityType: "asset", entityId: asset } });
+      expect(document.status, document.text).toBe(201);
+      const held = await holdHouseholdKey(home.id, "core.reminder");
+      const replies: Array<Promise<Reply>> = [];
+      try {
+        // Los dos esperan la clave de los recordatorios; el borrado del elemento, primero.
+        replies.push(home.call(ana, "DELETE", `/maintenance/assets/${asset}`));
+        await waitForLockWaiters(1);
+        replies.push(home.call(ana, method, `/documents/${String(document.json["id"])}`, method === "PATCH" ? { expiresOn: inDays(120) } : {}));
+        await waitForLockWaiters(2);
+      } finally {
+        await held.release();
+      }
+      const [removed, changed] = await Promise.all(replies);
+      expect(removed?.status, removed?.text).toBe(200);
+      expect(changed?.status, changed?.text).toBe(404);
+      expect(await documentsOf(asset)).toEqual([]);
+    });
+
+    /** Carlos sale: el evento de su baja, ejecutado aquí como lo haría el trabajo. */
+    async function carlosLeaves(home: Home): Promise<{ id: string; deliver: () => Promise<void> }> {
+      const { id } = await integrationDb().selectFrom("core_member").select("id").where("householdId", "=", home.id).where("userId", "=", carlos.id).executeTakeFirstOrThrow();
+      const { db } = await home.ctx();
+      const deliver = async () => {
+        await integrationDb().updateTable("core_member").set({ status: "LEFT", leftAt: new Date() }).where("id", "=", id).execute();
+        await onMemberLeft({ id: createId(), event: "core.member.left", payload: { memberId: id }, actor: { kind: "system", memberId: null }, occurredAt: new Date(), householdId: home.id, db, now: new Date() });
+      };
+      return { id, deliver };
+    }
+    /** Lanza primero la petición y después la baja, las dos esperando a la clave de los recordatorios. */
+    async function cross(home: Home, request: () => Promise<Reply>, deliver: () => Promise<void>): Promise<Reply> {
+      const held = await holdHouseholdKey(home.id, "core.reminder");
+      const running: [Promise<Reply>, Promise<void>?] = [request()];
+      try {
+        await waitForLockWaiters(1);
+        running[1] = deliver();
+        await waitForLockWaiters(2);
+      } finally {
+        await held.release();
+      }
+      const [reply] = await Promise.all(running);
+      return reply;
+    }
+
+    it.each(["archive", "unarchive"])("archivar o recuperar una vivienda (%s) no se bloquea con la baja de quien tiene una de sus tareas", async (action) => {
+      const { home, property } = await start();
+      if (action === "unarchive") await home.ok(ana, "POST", `/properties/${property}/archive`);
+      const task = await home.task({ propertyId: property, assigneeMode: "FIXED" });
+      const { id: memberId, deliver } = await carlosLeaves(home);
+      await integrationDb().insertInto("maintenance_task_assignee").values({ id: createId(), householdId: home.id, taskId: task, memberId }).execute();
+      const reply = await cross(home, () => home.call(ana, "POST", `/maintenance/properties/${property}/${action}`), deliver);
+      // Recuperarla antes de que se procese la baja se rechaza (422): la tarea aún es de quien ha salido.
+      expect(reply.status, reply.text).toBe(action === "archive" ? 200 : 422);
+      expect(await integrationDb().selectFrom("maintenance_task_assignee").select("memberId").where("taskId", "=", task).execute()).toEqual([]);
+    });
+
+    it("recuperar un elemento retirado y moverlo no se bloquea con la baja de quien tiene una de sus incidencias", async () => {
+      const { home, property } = await start();
+      const asset = String((await home.asset())["id"]);
+      const { id: memberId, deliver } = await carlosLeaves(home);
+      const issue = await home.ok(ana, "POST", "/issues", { title: "Gotea", assetId: asset, assignedToMemberId: memberId, appointmentAt: new Date(Date.now() + 5 * 86_400_000).toISOString() });
+      await home.ok(ana, "POST", `/assets/${asset}/retire`, { retiredOn: today() });
+      const reply = await cross(home, () => home.call(ana, "PATCH", `/maintenance/assets/${asset}`, { status: "IN_USE", propertyId: property }), deliver);
+      expect(reply.status, reply.text).toBe(200);
+      expect(await integrationDb().selectFrom("maintenance_issue").select(["propertyId", "assignedToMemberId"]).where("id", "=", String(issue["id"])).execute()).toEqual([{ propertyId: property, assignedToMemberId: null }]);
+    });
   });
 
   // -------------------------------------------------------------- Contactos, permisos, hogares
