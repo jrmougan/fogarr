@@ -21,7 +21,7 @@ async function secondaryIn(page: Page, testId: string): Promise<string[]> {
 const EXPENSES_SECONDARY = ["expenses.balances", "expenses.budgets", "expenses.recurring", "expenses.categories", "expenses.settings"];
 
 /** Las de Mantenimiento con pantalla: inventario, tareas y tareas del hogar. */
-const PETS_SECONDARY = ["pets.care", "pets.settings"];
+const PETS_SECONDARY = ["pets.care", "pets.supplies", "pets.insurance", "pets.settings"];
 const VEHICLES_SECONDARY = ["vehicles.settings"];
 const MAINTENANCE_SECONDARY = ["maintenance.assets", "maintenance.issues", "maintenance.contracts", "maintenance.tasks", "maintenance.chores"];
 

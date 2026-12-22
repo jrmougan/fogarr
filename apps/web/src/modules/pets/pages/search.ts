@@ -19,7 +19,7 @@ function compact<T extends object>(value: T): { [K in keyof T]?: Exclude<T[K], u
 
 export interface PetSearch {
   tab?: PetTab;
-  /** Pauta y registro de los enlaces del servidor: se abren en su pantalla. */
+  /** Pauta y registro de los enlaces del servidor: se abren en su pantalla; en «Costes», el servicio destacado. */
   carePlan?: string;
   record?: string;
   /** Aviso de guardado y, si el coste no llegó a Gastos, por qué. */
@@ -27,6 +27,13 @@ export interface PetSearch {
   reason?: string;
 }
 export const parsePetSearch = (raw: Raw): PetSearch => compact({ tab: oneOf(raw, "tab", PET_TABS), carePlan: text(raw, "carePlan"), record: text(raw, "record"), saved: flag(raw, "saved"), reason: text(raw, "reason") });
+
+export interface InsuranceSearch {
+  /** Póliza abierta y, dentro, el pago destacado. */
+  policy?: string;
+  record?: string;
+}
+export const parseInsuranceSearch = (raw: Raw): InsuranceSearch => compact({ policy: text(raw, "policy"), record: text(raw, "record") });
 
 /** La pauta que se cumple y la visita en la que se hizo. */
 export interface NewRecordSearch {

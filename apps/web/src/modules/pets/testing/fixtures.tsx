@@ -43,7 +43,7 @@ export const householdDetail = (view: HouseholdView = household(), { expenses = 
 
 export const settings = (overrides: Partial<PetsSettings> = {}): PetsSettings => ({ ...PETS_DEFAULT_SETTINGS, ...overrides });
 
-const audit = { createdByMemberId: "m1", createdAt: "2026-12-01T10:00:00.000Z", updatedAt: "2026-12-01T10:00:00.000Z", canUpdate: true, canDelete: true, documentCount: 0 };
+const audit = { createdByMemberId: "m1", createdAt: "2026-12-01T10:00:00.000Z", updatedAt: "2026-12-01T10:00:00.000Z", canUpdate: true, canDelete: true, documentCount: 0, expenseDocumentCount: 0 };
 
 export const contact = (overrides: Partial<ContactRef> = {}): ContactRef => ({ id: "c1", name: "Clínica Sol", phone: "600 111 222", phoneAlt: null, emergencyPhone: null, archived: false, ...overrides });
 
@@ -307,8 +307,15 @@ export function fakeServer(replies: Record<string, Reply> = {}) {
     "GET /pets/medication-doses": () => page([]),
     "GET /pets/visits": () => page([]),
     "GET /pets/care-tasks": () => page([]),
+    "GET /pets/diets": () => page([]),
+    "GET /pets/supplies": () => page([]),
+    "GET /pets/supply-purchases": () => page([]),
+    "GET /list-proposals": () => page([], { targets: [], canDecide: false }),
     "GET /pets/today": () => Response.json(todayView()),
     "GET /pets/upcoming": () => Response.json({ items: [] }),
+    "GET /pets/insurance-policies": () => page([]),
+    "GET /pets/service-records": () => page([]),
+    "GET /pets/costs/summary": () => Response.json({ currency: "EUR", from: null, to: null, totalCents: 0, pets: [], sharedCents: 0, otherCents: 0 }),
     "GET /members": () => page([member("m1", "Ana", true), member("m2", "Bea")]),
     "GET /attachments": () => page([]),
     "GET /contacts": () => page([]),

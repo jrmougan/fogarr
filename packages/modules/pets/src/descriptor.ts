@@ -8,10 +8,13 @@ import {
   carePlanEventSchema,
   careTaskEventSchema,
   dewormingEventSchema,
+  insurancePolicyEventSchema,
   medicationDoseEventSchema,
   medicationEventSchema,
+  petDeletedEventSchema,
   petEventSchema,
   petStatusEventSchema,
+  supplyPurchaseEventSchema,
   vaccinationEventSchema,
   visitEventSchema,
   weightEventSchema,
@@ -44,6 +47,8 @@ export const petsDescriptor: ModuleDescriptor = {
   navigation: [
     { id: "pets.home", labelKey: "pets.nav.home", icon: "PawPrint", href: "/pets", placement: "primary", order: 30, permission: "pets.pet.read" },
     { id: "pets.care", labelKey: "pets.nav.care", icon: "Footprints", href: "/pets/care", placement: "secondary", order: 31, permission: "pets.care.read" },
+    { id: "pets.supplies", labelKey: "pets.nav.supplies", icon: "ShoppingCart", href: "/pets/supplies", placement: "secondary", order: 32, permission: "pets.supply.read" },
+    { id: "pets.insurance", labelKey: "pets.nav.insurance", icon: "ShieldCheck", href: "/pets/insurance", placement: "secondary", order: 33, permission: "pets.insurance.read" },
     { id: "pets.settings", labelKey: "pets.nav.settings", icon: "Settings", href: "/pets/settings", placement: "secondary", order: 34, permission: "pets.settings.manage", clients: ["web"] },
   ],
   // Contactos y documentos son del núcleo (`core.contact.*`, `core.document.*`).
@@ -80,6 +85,11 @@ export const petsDescriptor: ModuleDescriptor = {
     child("vaccination", "Syringe", { attachable: true }),
     child("deworming", "Bug", {}),
     child("careTask", "Footprints", { remindable: true, readPermission: "pets.care.read" }),
+    child("insurancePolicy", "ShieldCheck", { attachable: true, remindable: true, readPermission: "pets.insurance.read", href: (id) => `/pets/insurance/${id}` }),
+    child("supply", "ShoppingCart", { remindable: true, readPermission: "pets.supply.read", privateReminderTitles: false, href: (id) => `/pets/supplies/${id}` }),
+    // Su ticket dice lo que costó: quien no ve costes no abre sus ficheros.
+    child("supplyPurchase", "Receipt", { attachable: true, costable: true, costReceiptRoles: ["receipt", "invoice"], readPermission: "pets.cost.read", href: (id) => `/pets/supply-purchases/${id}` }),
+    child("serviceRecord", "Receipt", { attachable: true, costable: true, costReceiptRoles: ["receipt", "invoice"], readPermission: "pets.cost.read", href: (id) => `/pets/service-records/${id}` }),
   ],
   // Apartado 4.11. La póliza lleva su permiso: un `LIMITED` no la ve.
   documentKinds: [
@@ -91,6 +101,7 @@ export const petsDescriptor: ModuleDescriptor = {
     { name: "pets.pet.created", schema: petEventSchema, audit: true },
     { name: "pets.pet.updated", schema: petEventSchema, audit: true },
     { name: "pets.pet.statusChanged", schema: petStatusEventSchema, audit: true },
+    { name: "pets.pet.deleted", schema: petDeletedEventSchema, audit: true },
     { name: "pets.weight.recorded", schema: weightEventSchema, audit: false },
     { name: "pets.carePlan.created", schema: carePlanEventSchema, audit: true },
     { name: "pets.carePlan.updated", schema: carePlanEventSchema, audit: true },
@@ -111,6 +122,9 @@ export const petsDescriptor: ModuleDescriptor = {
     { name: "pets.vetVisit.updated", schema: visitEventSchema, audit: true },
     { name: "pets.vetVisit.cancelled", schema: visitEventSchema, audit: true },
     { name: "pets.vetVisit.deleted", schema: visitEventSchema, audit: true },
+    { name: "pets.insurancePolicy.created", schema: insurancePolicyEventSchema, audit: true },
+    { name: "pets.insurancePolicy.updated", schema: insurancePolicyEventSchema, audit: true },
+    { name: "pets.supplyPurchase.recorded", schema: supplyPurchaseEventSchema, audit: true },
     { name: "pets.careTask.created", schema: careTaskEventSchema, audit: true },
     { name: "pets.careTask.updated", schema: careTaskEventSchema, audit: true },
     { name: "pets.careTask.deleted", schema: careTaskEventSchema, audit: true },

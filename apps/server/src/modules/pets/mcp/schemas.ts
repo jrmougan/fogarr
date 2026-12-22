@@ -2,6 +2,7 @@ import { z } from "zod";
 import {
   costInputSchema,
   createDewormingSchema,
+  createSupplyPurchaseSchema,
   createVaccinationSchema,
   createVisitSchema,
   createWeightSchema,
@@ -21,6 +22,7 @@ const weight = createWeightSchema.shape;
 const vaccination = createVaccinationSchema.shape;
 const deworming = createDewormingSchema.shape;
 const visit = createVisitSchema.shape;
+const purchase = createSupplyPurchaseSchema.shape;
 const dose = logDoseSchema.shape;
 const care = logCareSchema.shape;
 const cost = costInputSchema.shape;
@@ -34,6 +36,13 @@ const weightKg = z.number().min(0.001).max(MAX_WEIGHT_GRAMS / 1000);
 const carePlanId = idSchema.optional().describe("La pauta preventiva que cumple (carePlans de pets_get_pet): su próxima fecha se cuenta desde este registro. No la elijas por tu cuenta si hay dudas.");
 const vet = z.string().trim().min(1).max(120).optional().describe("Nombre de la clínica. Enlaza el contacto que coincida; si hay varios, falla y devuelve los candidatos (repite con vetContactId), y si no hay ninguno, lo crea en la agenda.");
 const vetContactId = idSchema.optional().describe("La clínica, si ya conoces su id (core_find_contact). No lo envíes junto con vet.");
+
+/** El coste, plano: `costOf` de `tools.ts` lo vuelve a juntar. */
+const paid = {
+  amountCents: cost.amountCents.optional().describe("Lo que costó, en céntimos ENTEROS: 45,00 € = 4500."),
+  paidByMemberId: cost.paidByMemberId.describe("Quién lo ha pagado (core_get_household). Por defecto, la persona en cuyo nombre actúas. Solo con amountCents."),
+  createExpense: cost.createExpense.describe("false: no crear el gasto en Gastos. Por defecto, lo que digan los ajustes del hogar. Solo con amountCents."),
+};
 
 export const recordWeightInput = z.object({
   pet,
@@ -80,9 +89,16 @@ export const recordVisitInput = z.object({
   weightKg: weightKg.optional().describe("Lo que pesó en la visita, en KILOGRAMOS."),
   followUpDate: visit.followUpDate.describe("Volver el…, AAAA-MM-DD, si lo dijo el veterinario: fogarr avisará."),
   carePlanId,
-  amountCents: cost.amountCents.optional().describe("Lo que costó, en céntimos ENTEROS: 45,00 € = 4500."),
-  paidByMemberId: cost.paidByMemberId.describe("Quién lo ha pagado (core_get_household). Por defecto, la persona en cuyo nombre actúas. Solo con amountCents."),
-  createExpense: cost.createExpense.describe("false: no crear el gasto en Gastos. Por defecto, lo que digan los ajustes del hogar. Solo con amountCents."),
+  ...paid,
+});
+
+export const recordSupplyPurchaseInput = z.object({
+  supply: named("Suministro (pienso, arena…): su nombre o su id. Tiene que existir ya en fogarr. Si coincide más de uno, falla y devuelve los candidatos."),
+  pet: onlyOf,
+  purchasedOn: purchase.purchasedOn.describe("Cuándo se compró, AAAA-MM-DD, nunca futura. Por defecto, hoy."),
+  packages: purchase.packages.describe("Cuántos ENVASES, no kilos ni unidades. Por defecto, 1."),
+  notes: purchase.notes,
+  ...paid,
 });
 
 const when = {

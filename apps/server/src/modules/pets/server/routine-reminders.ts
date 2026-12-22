@@ -29,9 +29,9 @@ export const routineReminders = (db: TenantDb, careTaskIds: readonly string[]) =
     .where("status", "<>", "CANCELLED");
 export type RoutineReminder = Awaited<ReturnType<ReturnType<typeof routineReminders>["execute"]>>[number];
 
-/** ¿Queda alguna mascota en casa? Una rutina de todas vale mientras la haya. */
-export async function hasCurrentPets(db: TenantDb): Promise<boolean> {
-  return (await db.selectFrom("pets_pet").select("id").where("status", "in", ["ACTIVE", "LOST"]).limit(1).executeTakeFirst()) !== undefined;
+/** ¿Queda alguna mascota en casa, sin contar `exceptId`? Una rutina o un suministro de todas valen mientras la haya. */
+export async function hasCurrentPets(db: TenantDb, exceptId = ""): Promise<boolean> {
+  return (await db.selectFrom("pets_pet").select("id").where("status", "in", ["ACTIVE", "LOST"]).where("id", "<>", exceptId).limit(1).executeTakeFirst()) !== undefined;
 }
 
 /** Asignados fijos que siguen en el hogar, por rutina. */

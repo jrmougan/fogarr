@@ -5,7 +5,7 @@ import type { HouseholdView } from "@/core/household";
 import { Button } from "@/ui";
 import { CarePlansSection } from "./care-plans-section";
 import { MedicationSection } from "./medication-section";
-import { mayWrite } from "./shared";
+import { actionLinkClass, mayWrite } from "./shared";
 import { Timeline } from "./timeline";
 
 /** Pestaña «Salud»: apuntar algo, las pautas, la medicación y la cartilla. */
@@ -36,8 +36,16 @@ export function HealthTab({ household, pet }: { household: HouseholdView; pet: P
               + {t("pets.visits.recordDone")}
             </Link>
           </Button>
+          <Button asChild variant="secondary">
+            <Link to="/h/$householdId/pets/$petId/vaccinations/import" params={params} data-testid="health-import">
+              {t("pets.bulk.open")}
+            </Link>
+          </Button>
         </div>
       ) : null}
+      <Link to="/h/$householdId/pets/$petId/health-record" params={params} className={actionLinkClass} data-testid="health-print">
+        {t("pets.print.openHealthRecord")}
+      </Link>
       <CarePlansSection household={household} pet={pet} />
       <MedicationSection household={household} pet={pet} />
       <Timeline household={household} pet={pet} />

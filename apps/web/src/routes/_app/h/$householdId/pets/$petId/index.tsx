@@ -17,7 +17,8 @@ function PetRoute() {
   const { petId } = Route.useParams();
   const { tab = "summary", record, saved, reason } = Route.useSearch();
   const navigate = Route.useNavigate();
-  if (record) {
+  // En «Costes», el registro es un servicio: se destaca en la propia ficha.
+  if (record && tab !== "costs") {
     const params = { householdId: household.id, petId };
     return (
       <RecordRedirectPage
@@ -32,5 +33,5 @@ function PetRoute() {
       />
     );
   }
-  return <PetDetailPage household={household} petId={petId} tab={tab} saved={saved === true} reason={reason} onTab={(next) => void navigate({ search: next === "summary" ? {} : { tab: next }, replace: true })} />;
+  return <PetDetailPage household={household} petId={petId} tab={tab} saved={saved === true} reason={reason} record={record} onTab={(next) => void navigate({ search: next === "summary" ? {} : { tab: next }, replace: true })} onRecord={(next) => void navigate({ search: { tab: "costs", ...(next ? { record: next } : {}) }, replace: true, resetScroll: false })} />;
 }

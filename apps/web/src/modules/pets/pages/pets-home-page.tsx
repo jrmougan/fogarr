@@ -5,6 +5,7 @@ import { useUpcomingCare } from "@fogarr/module-pets/client/use-upcoming";
 import { can, type HouseholdView } from "@/core/household";
 import { Button, Card, Icon } from "@/ui";
 import { CareLogButton } from "../components/care-log-form";
+import { CostSummaryCard } from "../components/cost-summary-card";
 import { DueRow } from "../components/due";
 import { PetsPage } from "../components/page";
 import { PetCard } from "../components/pet-card";
@@ -107,6 +108,7 @@ export function PetsHomePage({ household, search, onFormer }: { household: House
                 </ul>
               </section>
               <UpcomingCard household={household} />
+              {can(household, "pets.cost.read") ? <CostSummaryCard household={household} /> : null}
             </>
           )
         }

@@ -62,6 +62,7 @@ const EQUIVALENT: Record<string, string> = {
   pets_record_vet_visit: "pets.visits.create",
   pets_log_dose: "pets.medicationDoses.create",
   pets_log_care: "pets.careLogs.create",
+  pets_record_supply_purchase: "pets.supplyPurchases.create",
   pets_get_cost_summary: "pets.pets.costs",
   vehicles_list_vehicles: "vehicles.vehicles.list",
   vehicles_get_vehicle: "vehicles.vehicles.get",

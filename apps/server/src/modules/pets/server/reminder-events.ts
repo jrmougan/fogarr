@@ -6,8 +6,10 @@ import { absorbRoutine } from "./care-logs.service";
 import { timezoneOf, type PetsSource } from "./common";
 import { settleDoses } from "./dose-reminders";
 import { absorbClosedDose } from "./doses.service";
+import { onPolicyReminder } from "./insurance-reminders";
 import { parseRoutineKey, REMINDER } from "./reminder-keys";
 import { routineReminders, settleRoutine } from "./routine-reminders";
+import { onSupplyReminder } from "./supply-reminders";
 
 // Una toma o una rutina se marcó u omitió desde el NÚCLEO (apartados 8.5 y 9.2), o nadie marcó una toma. La
 // entrega puede repetirse, llegar tarde o desordenada: por eso no se cree lo que dice el evento, sino el
@@ -57,6 +59,8 @@ const onClosed: EventHandler = async (delivery) => {
   if (payload.origin !== "USER" || ref?.moduleId !== "pets") return;
   if (payload.kind === REMINDER.dose) await within(delivery, (source) => onDose(source, { ...payload, ref }, true));
   else if (payload.kind === REMINDER.routine) await within(delivery, (source) => onRoutine(source, { ...payload, ref }));
+  else if (payload.kind === REMINDER.policy) await within(delivery, (source) => onPolicyReminder(source, ref.entityId, payload.reminderId));
+  else if (payload.kind === REMINDER.supply) await within(delivery, (source) => onSupplyReminder(source, ref.entityId, payload.reminderId));
 };
 
 export const onReminderCompleted: EventHandler = onClosed;

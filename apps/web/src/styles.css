@@ -83,3 +83,17 @@ body {
   font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   min-height: 100dvh;
 }
+
+/* Una página con `data-print-sheet` imprime SOLO esa hoja: ni cabecera, ni navegación, ni avisos. */
+@media print {
+  body:has([data-print-sheet]) *:not(:has([data-print-sheet]), [data-print-sheet], [data-print-sheet] *) {
+    display: none;
+  }
+  body:has([data-print-sheet]),
+  body *:has([data-print-sheet]) {
+    display: block;
+    margin: 0;
+    padding: 0;
+    background: none;
+  }
+}

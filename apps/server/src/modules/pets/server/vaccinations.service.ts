@@ -15,7 +15,7 @@ import { assertLinks, attachmentIdsOf, planChange, planNames, sent } from "./hea
 
 // Vacunas puestas (RF-MAS-20). Cumplen su pauta por ser la última, no por el orden en que se apuntan.
 
-const vaccinationQuery = (db: TenantDb) => db.selectFrom("pets_vaccination").selectAll();
+export const vaccinationQuery = (db: TenantDb) => db.selectFrom("pets_vaccination").selectAll();
 type VaccinationRow = Awaited<ReturnType<ReturnType<typeof vaccinationQuery>["executeTakeFirstOrThrow"]>>;
 
 const LATEST_FIRST = [
@@ -24,7 +24,7 @@ const LATEST_FIRST = [
   { column: "id", direction: "desc" },
 ] as const;
 
-async function toVaccinations(ctx: HouseholdContext, rows: readonly VaccinationRow[]): Promise<Vaccination[]> {
+export async function toVaccinations(ctx: HouseholdContext, rows: readonly VaccinationRow[]): Promise<Vaccination[]> {
   const [contact, plan, photos, papers] = await Promise.all([
     contactRefs(ctx, rows.map((row) => row.contactId)),
     planNames(ctx.db, rows.map((row) => row.carePlanId)),
@@ -78,7 +78,7 @@ export async function getVaccination(ctx: HouseholdContext, input: In["vaccinati
   return view(ctx, input.vaccinationId);
 }
 
-const announce = (ctx: HouseholdContext, tx: TenantDb, event: "recorded" | "updated" | "deleted", pet: PetRow, vaccinationId: string, carePlanId: string | null, nextDueDate?: string | null) =>
+export const announceVaccination = (ctx: HouseholdContext, tx: TenantDb, event: "recorded" | "updated" | "deleted", pet: PetRow, vaccinationId: string, carePlanId: string | null, nextDueDate?: string | null) =>
   emit(
     ctx,
     `pets.vaccination.${event}`,
@@ -86,7 +86,7 @@ const announce = (ctx: HouseholdContext, tx: TenantDb, event: "recorded" | "upda
     { tx, ref: refOf("vaccination", vaccinationId), summaryParams: { pet: pet.name } },
   );
 
-const assertValidity = (validUntil: string | null, doneOn: string) => {
+export const assertValidity = (validUntil: string | null, doneOn: string) => {
   if (validUntil !== null && validUntil < doneOn) throw invalid("validUntilDate", "La validez termina antes de ponerla");
 };
 
@@ -123,7 +123,7 @@ export async function createVaccination(ctx: HouseholdContext, input: In["vaccin
       .execute();
     await setAttachments(ctx, tx, refOf("vaccination", id), { photo: input.photoAttachmentIds });
     const next = links.carePlanId === null ? null : (await refreshCarePlans(sourceOf(ctx, tx), pet, planChange(null, links.carePlanId, administeredOn))).get(links.carePlanId);
-    await announce(ctx, tx, "recorded", pet, id, links.carePlanId, next);
+    await announceVaccination(ctx, tx, "recorded", pet, id, links.carePlanId, next);
     return view(inside, id);
   });
 }
@@ -157,7 +157,7 @@ export async function updateVaccination(ctx: HouseholdContext, input: In["vaccin
     if (photos || targetsChanged || Object.keys(changes).length > 0) {
       await tx.updateTable("pets_vaccination").set({ ...changes, ...(targetsChanged ? { targets } : {}), updatedAt: ctx.now }).where("id", "=", row.id).execute();
       const next = await refreshCarePlans(sourceOf(ctx, tx), pet, planChange(row.carePlanId, wanted.carePlanId, wanted.administeredOn));
-      await announce(ctx, tx, "updated", pet, row.id, wanted.carePlanId, next.get(wanted.carePlanId ?? ""));
+      await announceVaccination(ctx, tx, "updated", pet, row.id, wanted.carePlanId, next.get(wanted.carePlanId ?? ""));
     }
     return view(inside, row.id);
   });
@@ -174,7 +174,7 @@ export async function removeVaccination(ctx: HouseholdContext, input: In["vaccin
     await removeDocumentsOf(ctx, tx, [refOf("vaccination", row.id)]);
     await tx.deleteFrom("pets_vaccination").where("id", "=", row.id).execute();
     await refreshCarePlans(sourceOf(ctx, tx), pet, planChange(row.carePlanId, null, row.administeredOn));
-    await announce(ctx, tx, "deleted", pet, row.id, row.carePlanId);
+    await announceVaccination(ctx, tx, "deleted", pet, row.id, row.carePlanId);
   });
   return { id: input.vaccinationId, deleted: true };
 }

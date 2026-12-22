@@ -1,6 +1,6 @@
-// Entidad de origen DE PRUEBA para las propuestas a listas (RF-NUC-170 y RF-NUC-171). Todavía
-// ningún módulo propone: aquí Mascotas declara un tipo `supply` («suministro») que resuelve y
-// exporta lo que la prueba registre, sin tocar el módulo. Como `./costable`.
+// Entidad de origen DE PRUEBA para las propuestas a listas (RF-NUC-170 y RF-NUC-171). El
+// `supply` («suministro») de Mascotas resuelve y exporta aquí lo que la prueba registre, sin filas
+// del módulo. Como `./costable`.
 import type { EntityRef } from "@fogarr/core/kernel";
 import type { EntityResolver, ServerModuleManifest } from "@/core/kernel";
 
@@ -30,7 +30,7 @@ export function withListProposerTestEntity(manifests: readonly ServerModuleManif
     const supply = { type: "supply", labelKey: "pets.entity.pet", icon: "Package", attachable: false, remindable: false, costable: false, href: (id: string) => `/pets/supplies/${id}` };
     return {
       ...manifest,
-      descriptor: { ...manifest.descriptor, entities: [...manifest.descriptor.entities, supply] },
+      descriptor: { ...manifest.descriptor, entities: [...manifest.descriptor.entities.filter((entity) => entity.type !== "supply"), supply] },
       resolvers: { ...manifest.resolvers, supply: async () => supplyResolver },
       providers: {
         ...manifest.providers,

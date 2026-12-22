@@ -12,7 +12,7 @@ import { startVehiclesHarness, type Home, type Reply, type VehiclesHarness } fro
 
 const today = todayIn("Europe/Madrid", new Date());
 /** Entidades que no guardan copia: su importe vive solo en `core_cost` (RF-MAS-110), así que no hay nada que igualar. */
-const NO_COPY = ["pets.vetVisit"];
+const NO_COPY = ["pets.serviceRecord", "pets.supplyPurchase", "pets.vetVisit"];
 
 interface Case {
   path(run: Run): Promise<string>;

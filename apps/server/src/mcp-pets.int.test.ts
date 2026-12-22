@@ -24,7 +24,7 @@ const day = (days: number) => addToPlainDate(today(), { days });
 const dose = (extra: Args = {}) => ({ medication: "Pastilla A", date: day(-1), time: "08:00", status: "GIVEN", idempotencyKey: createId(), ...extra });
 
 /** Argumentos válidos de CADA herramienta (sin `householdId`). Una nueva sin entrada aquí hace fallar las baterías. */
-const VALID_ARGS: Record<string, (ids: { petId: string; medicationId: string; careTaskId: string }) => Args> = {
+const VALID_ARGS: Record<string, (ids: { petId: string; medicationId: string; careTaskId: string; supplyId: string }) => Args> = {
   pets_list_pets: () => ({}),
   pets_get_pet: ({ petId }) => ({ pet: petId }),
   pets_list_upcoming_care: ({ petId }) => ({ pet: petId }),
@@ -34,6 +34,7 @@ const VALID_ARGS: Record<string, (ids: { petId: string; medicationId: string; ca
   pets_record_vet_visit: ({ petId }) => ({ pet: petId, idempotencyKey: createId() }),
   pets_log_dose: ({ medicationId }) => dose({ medication: medicationId }),
   pets_log_care: ({ careTaskId }) => ({ routine: careTaskId, date: day(-1), idempotencyKey: createId() }),
+  pets_record_supply_purchase: ({ supplyId }) => ({ supply: supplyId, idempotencyKey: createId() }),
   pets_get_cost_summary: ({ petId }) => ({ pet: petId }),
 };
 const LIMITED_TOOLS = ["pets_list_pets", "pets_get_pet", "pets_list_upcoming_care", "pets_record_weight", "pets_log_dose", "pets_log_care"];
@@ -82,11 +83,12 @@ describe.skipIf(!integrationDatabaseAvailable())("servidor MCP: herramientas de 
   const seeded = async () => {
     const ana = await mcp.household({ modules: ["expenses", "pets"] });
     const { householdId } = ana;
-    const ids = { petId: createId(), medicationId: createId(), careTaskId: createId() };
+    const ids = { petId: createId(), medicationId: createId(), careTaskId: createId(), supplyId: createId() };
     const createdAt = new Date(Date.now() - 10 * 86_400_000);
     await integrationDb().insertInto("pets_pet").values({ id: ids.petId, householdId, name: "Nube", speciesKey: "dog" }).execute();
     await integrationDb().insertInto("pets_medication").values({ id: ids.medicationId, householdId, petId: ids.petId, name: "Pastilla A", schedule: "DAILY_TIMES", timesOfDay: ["08:00"], startDate: day(-10), createdAt }).execute();
     await integrationDb().insertInto("pets_care_task").values({ id: ids.careTaskId, householdId, petId: ids.petId, kind: "WALK", title: "Paseo", daysOfWeek: [1, 2, 3, 4, 5, 6, 7], timesOfDay: ["08:00"], createdAt }).execute();
+    await integrationDb().insertInto("pets_supply").values({ id: ids.supplyId, householdId, petId: ids.petId, name: "Pienso A", category: "FOOD", packageQuantity: 12_000, packageUnit: "GRAM", dailyConsumption: 300, restockMode: "ESTIMATED", createdAt }).execute();
     return { ana, client: await as(ana), ids };
   };
   const contact = async (householdId: string, name: string, kinds = ["vetClinic"]) => {
@@ -96,7 +98,7 @@ describe.skipIf(!integrationDatabaseAvailable())("servidor MCP: herramientas de 
   };
   const contacts = async (householdId: string) => (await integrationDb().selectFrom("core_contact").select("name").where("householdId", "=", householdId).orderBy("name").execute()).map((row) => row.name);
 
-  const TABLES = ["pets_pet", "pets_weight_entry", "pets_vaccination", "pets_deworming", "pets_vet_visit", "pets_medication", "pets_medication_dose", "pets_care_task", "pets_care_log", "core_cost", "core_contact", "core_reminder", "core_activity"] as const;
+  const TABLES = ["pets_pet", "pets_weight_entry", "pets_vaccination", "pets_deworming", "pets_vet_visit", "pets_medication", "pets_medication_dose", "pets_care_task", "pets_care_log", "pets_supply", "pets_supply_purchase", "core_cost", "core_contact", "core_reminder", "core_activity"] as const;
   /** Todo lo que una escritura del módulo podría dejar, de TODA la base de datos. */
   const dump = async () => Object.fromEntries(await Promise.all(TABLES.map(async (table) => [table, await integrationDb().selectFrom(table).selectAll().orderBy("id").execute()] as const)));
 
@@ -187,6 +189,29 @@ describe.skipIf(!integrationDatabaseAvailable())("servidor MCP: herramientas de 
     expect((await client.ok("pets_list_upcoming_care", { pet: "Nube", days: 120 })).items).toMatchObject([{ title: "Pauta B" }]);
   });
 
+  it("RF-MAS-124, RF-MAS-92 y RF-MAS-111 (MCP): una compra se apunta por el nombre del suministro, crea su gasto y no se repite", async () => {
+    const { ana, client, ids } = await seeded();
+    const buy = (extra: Args = {}) => ({ supply: "pienso a", idempotencyKey: createId(), ...extra });
+    const once = buy({ packages: 2, amountCents: 5_990 });
+    const purchase = await client.ok("pets_record_supply_purchase", once);
+    expect(purchase).toMatchObject({ supplyId: ids.supplyId, supplyName: "Pienso A", petId: ids.petId, purchasedOn: today(), packages: 2, cost: { amountCents: 5_990, status: "LINKED" } });
+    expect(await client.ok("pets_record_supply_purchase", once)).toMatchObject({ id: purchase.id });
+    const supply = () => integrationDb().selectFrom("pets_supply").select(["lastPurchasedOn", "estimatedRunOutDate"]).where("id", "=", ids.supplyId).executeTakeFirst();
+    expect(await supply()).toEqual({ lastPurchasedOn: today(), estimatedRunOutDate: day(80) });
+    expect(await integrationDb().selectFrom("expenses_expense").select("amountCents").where("householdId", "=", ana.householdId).execute()).toEqual([{ amountCents: 5_990 }]);
+
+    const other = createId();
+    await integrationDb().insertInto("pets_supply").values({ id: other, householdId: ana.householdId, name: "Pienso B", category: "FOOD", packageUnit: "GRAM", restockMode: "MANUAL" }).execute();
+    const before = await dump();
+    const many = await client.call("pets_record_supply_purchase", buy({ supply: "pienso" }));
+    expect(many.code).toBe("VALIDATION_ERROR");
+    for (const id of [ids.supplyId, other]) expect(JSON.stringify(many)).toContain(id);
+    expect((await client.call("pets_record_supply_purchase", buy({ supply: "Arena" }))).code).toBe("NOT_FOUND");
+    expect((await client.call("pets_record_supply_purchase", buy({ createExpense: false }))).code).toBe("VALIDATION_ERROR");
+    expect((await client.call("pets_record_supply_purchase", buy({ purchasedOn: day(5) }))).code).toBe("VALIDATION_ERROR");
+    expect(await dump()).toEqual(before);
+  });
+
   it("RF-MAS-124 y RNF-MAS-02 (MCP): LIMITED lee, pesa y marca; lo demás, FORBIDDEN y sin dejar nada, tampoco la clínica", async () => {
     const { ana, ids } = await seeded();
     const limited = await as(await mcp.join(ana.householdId, "LIMITED", "Nora"));
@@ -215,7 +240,7 @@ describe.skipIf(!integrationDatabaseAvailable())("servidor MCP: herramientas de 
   it("RF-NUC-147: cada herramienta registrada de Mascotas se ha ejecutado de verdad en este fichero", async () => {
     const { client, ids } = await seeded();
     for (const name of toolNames()) await client.ok(name, argsOf(name, ids));
-    expect(toolNames()).toHaveLength(10);
+    expect(toolNames()).toHaveLength(11);
     expect(toolNames().filter((name) => !mcp.succeeded.has(name))).toEqual([]);
   });
 });

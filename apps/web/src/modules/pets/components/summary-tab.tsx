@@ -77,6 +77,9 @@ export function SummaryTab({ household, pet }: { household: HouseholdView; pet: 
           </dl>
         </Card>
       ) : null}
+      <Link to="/h/$householdId/pets/$petId/care-sheet" params={params} className={actionLinkClass} data-testid="summary-care-sheet">
+        {t("pets.print.openCareSheet")}
+      </Link>
       {can(household, "pets.health.read") ? (
         <Link to="/h/$householdId/pets/$petId" params={params} search={{ tab: "health" }} className={actionLinkClass}>
           {t("pets.detail.seeHealth")}

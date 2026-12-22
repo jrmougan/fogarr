@@ -69,5 +69,40 @@ export const petsExporter = tableExporter({
     }),
     exportTable({ table: "pets_care_task_assignee", as: "careTaskAssignees", columns: ["id", "careTaskId", "memberId", "createdAt", "updatedAt"] }),
     exportTable({ table: "pets_care_log", as: "careLogs", columns: ["id", "petId", "careTaskId", "kind", "title", "forDate", "slot", "status", "loggedAt", "loggedByMemberId", "notes", "undoneAt", "createdAt", "updatedAt"] }),
+    exportTable({
+      table: "pets_insurance_policy",
+      as: "insurancePolicies",
+      entity: "insurancePolicy",
+      columns: ["id", "insurerName", "insurerContactId", "policyNumber", "type", "startDate", "renewalDate", "premiumCents", "paymentFrequency", "coverageLimitCents", "deductibleCents", "claimsPhone", "autoRenews", "status", "notes", "createdByMemberId", "createdAt", "updatedAt"],
+    }),
+    exportTable({
+      table: "pets_insurance_policy_pet",
+      as: "insurancePolicyPets",
+      columns: ["id", "policyId", "petId", "createdAt", "updatedAt"],
+    }),
+    exportTable({
+      table: "pets_diet",
+      as: "diets",
+      columns: ["id", "petId", "foodName", "brand", "foodType", "dailyAmountGrams", "mealsPerDay", "mealTimes", "supplyId", "startDate", "endDate", "notes", "createdByMemberId", "createdAt", "updatedAt"],
+    }),
+    exportTable({
+      table: "pets_supply",
+      as: "supplies",
+      entity: "supply",
+      columns: ["id", "petId", "name", "brand", "category", "packageQuantity", "packageUnit", "dailyConsumption", "restockMode", "restockIntervalDays", "leadDays", "lastPurchasedOn", "estimatedRunOutDate", "usualPriceCents", "shopContactId", "isActive", "createdByMemberId", "createdAt", "updatedAt"],
+      omit: { restockRequestedAt: "estado interno de la propuesta de compra" },
+    }),
+    exportTable({
+      table: "pets_supply_purchase",
+      as: "supplyPurchases",
+      entity: "supplyPurchase",
+      columns: ["id", "supplyId", "purchasedOn", "packages", "coverageDays", "notes", "createdByMemberId", "createdAt", "updatedAt"],
+    }),
+    exportTable({
+      table: "pets_service_record",
+      as: "serviceRecords",
+      entity: "serviceRecord",
+      columns: ["id", "petId", "policyId", "kind", "title", "startDate", "endDate", "contactId", "notes", "createdByMemberId", "createdAt", "updatedAt"],
+    }),
   ],
 });

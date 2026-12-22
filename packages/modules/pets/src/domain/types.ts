@@ -11,12 +11,20 @@ import {
   PET_COST_ORIGINS,
   PET_DEWORMING_TYPES,
   PET_DOSE_STATUSES,
+  PET_FOOD_TYPES,
+  PET_INSURANCE_TYPES,
   PET_INTERVAL_UNITS,
   PET_MEDICATION_SCHEDULES,
   PET_MEDICATION_STATUSES,
+  PET_PAYMENT_FREQUENCIES,
+  PET_POLICY_STATUSES,
+  PET_RESTOCK_MODES,
   PET_ROTATION_MODES,
+  PET_SERVICE_KINDS,
   PET_SEXES,
   PET_STATUSES,
+  PET_SUPPLY_CATEGORIES,
+  PET_SUPPLY_UNITS,
   PET_VISIT_REASONS,
   PET_VISIT_STATUSES,
   TIMELINE_KINDS,
@@ -178,6 +186,9 @@ export const petDetailSchema = petSchema.extend({
   passportDocumentId: z.string().nullable(),
   healthBookletDocumentId: z.string().nullable(),
   ...audit,
+  ...removable,
+  /** Los de los gastos que se borrarían si se pide. */
+  expenseDocumentCount: z.number().int(),
 });
 export type PetDetail = z.infer<typeof petDetailSchema>;
 
@@ -674,6 +685,273 @@ export type PetCosts = z.infer<typeof petCostsSchema>;
 export const locatedEntitySchema = z.object({ petId: z.string().nullable(), path: z.string() });
 
 // ---------------------------------------------------------------------------------------
+// Borrado definitivo (RF-MAS-09), copia de pautas (RF-MAS-35) y carga de historial (RF-MAS-24)
+
+export const removePetSchema = z.object({
+  /** El nombre de la mascota, tal cual. */
+  confirmName: z.string().max(120),
+  /** Sin él o con `false`, los gastos que creó se conservan en Gastos; `true` los borra, salvo los ya liquidados. */
+  deleteExpenses: z.boolean().optional(),
+});
+export type RemovePetInput = z.infer<typeof removePetSchema>;
+
+export const copyCarePlansSchema = z.object({ petId: idSchema, carePlanIds: z.array(idSchema).min(1).max(50) });
+export type CopyCarePlansInput = z.infer<typeof copyCarePlansSchema>;
+
+export const MAX_BULK_VACCINATIONS = 100;
+export const bulkVaccinationsSchema = z.object({
+  petId: idSchema,
+  items: z.array(z.object({ administeredOn: plainDateSchema, name: text(120), productName: optionalText(120), batchNumber: optionalText(60), validUntilDate: optionalDate, carePlanId: optionalId })).min(1).max(MAX_BULK_VACCINATIONS),
+});
+export type BulkVaccinationsInput = z.infer<typeof bulkVaccinationsSchema>;
+
+// ---------------------------------------------------------------------------------------
+// Seguros (RF-MAS-70 a RF-MAS-72)
+
+export const insurancePolicySchema = z.object({
+  id: z.string(),
+  insurerName: z.string(),
+  insurerContactId: z.string().nullable(),
+  insurerContact: contactRefSchema.nullable(),
+  policyNumber: z.string().nullable(),
+  type: openEnum(PET_INSURANCE_TYPES),
+  startDate: z.string().nullable(),
+  renewalDate: z.string().nullable(),
+  /** Informativa: lo pagado es un servicio de tipo `INSURANCE_PREMIUM`. `null` sin `pets.cost.read`. */
+  premiumCents: z.number().int().nullable(),
+  paymentFrequency: openEnum(PET_PAYMENT_FREQUENCIES).nullable(),
+  coverageLimitCents: z.number().int().nullable(),
+  deductibleCents: z.number().int().nullable(),
+  claimsPhone: z.string().nullable(),
+  autoRenews: z.boolean(),
+  status: openEnum(PET_POLICY_STATUSES),
+  notes: z.string().nullable(),
+  pets: z.array(z.object({ id: z.string(), name: z.string() })),
+  /** Condiciones y recibos: nunca pasan a Gastos. */
+  documentAttachmentIds: z.array(z.string()),
+  ...audit,
+  ...removable,
+});
+export type InsurancePolicy = z.infer<typeof insurancePolicySchema>;
+const policyFields = {
+  insurerName: text(120),
+  insurerContactId: optionalId,
+  policyNumber: optionalText(80),
+  type: z.enum(PET_INSURANCE_TYPES),
+  petIds: z.array(idSchema).min(1).max(MAX_ACTIVE_PETS),
+  startDate: optionalDate,
+  renewalDate: optionalDate,
+  premiumCents: centsSchema.nullable(),
+  paymentFrequency: z.enum(PET_PAYMENT_FREQUENCIES).nullable(),
+  coverageLimitCents: centsSchema.nullable(),
+  deductibleCents: centsSchema.nullable(),
+  claimsPhone: optionalText(40),
+  autoRenews: z.boolean(),
+  status: z.enum(PET_POLICY_STATUSES),
+  notes: optionalText(2000),
+  documentAttachmentIds: attachmentIds,
+};
+export const updateInsurancePolicySchema = z.object(policyFields).partial();
+export type UpdateInsurancePolicyInput = z.infer<typeof updateInsurancePolicySchema>;
+export const createInsurancePolicySchema = updateInsurancePolicySchema.extend({ insurerName: policyFields.insurerName, type: policyFields.type, petIds: policyFields.petIds });
+export type CreateInsurancePolicyInput = z.infer<typeof createInsurancePolicySchema>;
+/** Renovada: sin fecha, un año más tarde que la que tenía. */
+export const renewInsurancePolicySchema = z.object({ renewalDate: plainDateSchema.optional() });
+export const insurancePolicyListInputSchema = petIdFilterSchema.extend({ status: z.enum(PET_POLICY_STATUSES).optional() });
+
+// ---------------------------------------------------------------------------------------
+// Dieta (RF-MAS-90)
+
+export const dietSchema = z.object({
+  id: z.string(),
+  petId: z.string(),
+  foodName: z.string(),
+  brand: z.string().nullable(),
+  foodType: openEnum(PET_FOOD_TYPES),
+  dailyAmountGrams: z.number().int().nullable(),
+  mealsPerDay: z.number().int().nullable(),
+  mealTimes: z.array(z.string()),
+  supplyId: z.string().nullable(),
+  supplyName: z.string().nullable(),
+  startDate: z.string(),
+  /** `null`: la vigente. */
+  endDate: z.string().nullable(),
+  notes: z.string().nullable(),
+  ...audit,
+});
+export type Diet = z.infer<typeof dietSchema>;
+const dietFields = {
+  foodName: text(120),
+  brand: optionalText(80),
+  foodType: z.enum(PET_FOOD_TYPES),
+  dailyAmountGrams: z.number().int().min(1).max(100_000).nullable(),
+  mealsPerDay: z.number().int().min(1).max(24).nullable(),
+  mealTimes: uniqueTimes(12),
+  supplyId: optionalId,
+  startDate: plainDateSchema,
+  endDate: optionalDate,
+  notes: optionalText(2000),
+};
+export const updateDietSchema = z.object(dietFields).partial();
+export type UpdateDietInput = z.infer<typeof updateDietSchema>;
+/** Crear una cierra la vigente el día antes de que empiece la nueva. */
+export const createDietSchema = updateDietSchema.omit({ endDate: true }).extend({ petId: idSchema, foodName: dietFields.foodName, foodType: dietFields.foodType });
+export type CreateDietInput = z.infer<typeof createDietSchema>;
+
+// ---------------------------------------------------------------------------------------
+// Suministros y compras (RF-MAS-91 a RF-MAS-93)
+
+export const supplySchema = z.object({
+  id: z.string(),
+  /** `null`: de todas las mascotas. */
+  petId: z.string().nullable(),
+  petName: z.string().nullable(),
+  name: z.string(),
+  brand: z.string().nullable(),
+  category: openEnum(PET_SUPPLY_CATEGORIES),
+  packageQuantity: z.number().int().nullable(),
+  packageUnit: openEnum(PET_SUPPLY_UNITS),
+  dailyConsumption: z.number().int().nullable(),
+  restockMode: openEnum(PET_RESTOCK_MODES),
+  restockIntervalDays: z.number().int().nullable(),
+  leadDays: z.number().int(),
+  lastPurchasedOn: z.string().nullable(),
+  estimatedRunOutDate: z.string().nullable(),
+  /** El día del aviso: el agotamiento menos `leadDays`. */
+  restockOn: z.string().nullable(),
+  /** `null` sin `pets.cost.read`. */
+  usualPriceCents: z.number().int().nullable(),
+  shopContactId: z.string().nullable(),
+  shopContact: contactRefSchema.nullable(),
+  isActive: z.boolean(),
+  /** Propuesta a la lista de la compra que espera respuesta (RF-MAS-93). */
+  pendingProposalId: z.string().nullable(),
+  /** Listas está activo: se puede «Añadir a la lista». */
+  canRequestRestock: z.boolean(),
+  ...audit,
+  ...removable,
+  /** Los de los gastos que se borrarían si se pide. */
+  expenseDocumentCount: z.number().int(),
+});
+export type Supply = z.infer<typeof supplySchema>;
+const supplyFields = {
+  petId: optionalId,
+  name: text(120),
+  brand: optionalText(80),
+  category: z.enum(PET_SUPPLY_CATEGORIES),
+  packageQuantity: z.number().int().min(1).max(100_000_000).nullable(),
+  packageUnit: z.enum(PET_SUPPLY_UNITS),
+  dailyConsumption: z.number().int().min(1).max(10_000_000).nullable(),
+  restockMode: z.enum(PET_RESTOCK_MODES),
+  restockIntervalDays: z.number().int().min(1).max(3650).nullable(),
+  leadDays: z.number().int().min(0).max(365),
+  usualPriceCents: centsSchema.nullable(),
+  shopContactId: optionalId,
+  isActive: z.boolean(),
+};
+export const updateSupplySchema = z.object(supplyFields).partial();
+export type UpdateSupplyInput = z.infer<typeof updateSupplySchema>;
+export const createSupplySchema = updateSupplySchema.omit({ isActive: true }).extend({ name: supplyFields.name, category: supplyFields.category, restockMode: supplyFields.restockMode, packageUnit: supplyFields.packageUnit });
+export type CreateSupplyInput = z.infer<typeof createSupplySchema>;
+export const supplyListInputSchema = petIdFilterSchema.extend({ includeInactive: queryBoolean.optional() });
+/** Sin Listas activo, `available: false`. El cliente acepta después la propuesta con `core.listProposals.accept`. */
+/** `created`: la propuesta es de esta petición; si no, ya esperaba respuesta. */
+export const restockRequestedSchema = z.object({ available: z.boolean(), proposalId: z.string().nullable(), created: z.boolean() });
+
+export const supplyPurchaseSchema = z.object({
+  id: z.string(),
+  supplyId: z.string(),
+  supplyName: z.string(),
+  petId: z.string().nullable(),
+  purchasedOn: z.string(),
+  packages: z.number().int(),
+  notes: z.string().nullable(),
+  receiptAttachmentIds: z.array(z.string()),
+  ...audit,
+  ...removable,
+});
+export type SupplyPurchase = z.infer<typeof supplyPurchaseSchema>;
+export const createSupplyPurchaseSchema = z.object({ supplyId: idSchema, purchasedOn: plainDateSchema.optional(), packages: z.number().int().min(1).max(1000).optional(), notes: optionalText(2000), receiptAttachmentIds: attachmentIds, cost: costInputSchema.nullable().optional() });
+export type CreateSupplyPurchaseInput = z.infer<typeof createSupplyPurchaseSchema>;
+
+// ---------------------------------------------------------------------------------------
+// Servicios y otros gastos (RF-MAS-72 y RF-MAS-112)
+
+export const serviceRecordSchema = z.object({
+  id: z.string(),
+  /** `null`: la prima de una póliza de varias mascotas, o una mascota borrada. */
+  petId: z.string().nullable(),
+  petName: z.string().nullable(),
+  policyId: z.string().nullable(),
+  kind: openEnum(PET_SERVICE_KINDS),
+  title: z.string(),
+  startDate: z.string(),
+  endDate: z.string().nullable(),
+  contactId: z.string().nullable(),
+  contact: contactRefSchema.nullable(),
+  notes: z.string().nullable(),
+  receiptAttachmentIds: z.array(z.string()),
+  ...audit,
+  ...removable,
+});
+export type ServiceRecord = z.infer<typeof serviceRecordSchema>;
+const serviceFields = {
+  kind: z.enum(PET_SERVICE_KINDS),
+  title: text(120),
+  startDate: plainDateSchema,
+  endDate: optionalDate,
+  contactId: optionalId,
+  notes: optionalText(2000),
+  receiptAttachmentIds: attachmentIds,
+  /** `null` quita el coste y su gasto. */
+  cost: costInputSchema.nullable(),
+};
+export const updateServiceRecordSchema = z.object(serviceFields).partial();
+export type UpdateServiceRecordInput = z.infer<typeof updateServiceRecordSchema>;
+/** Con `petId`, de esa mascota; sin él, solo la prima de una póliza (`policyId`). */
+export const createServiceRecordSchema = updateServiceRecordSchema.extend({ petId: idSchema.optional(), policyId: idSchema.optional(), kind: serviceFields.kind, title: serviceFields.title });
+export type CreateServiceRecordInput = z.infer<typeof createServiceRecordSchema>;
+export const serviceRecordListInputSchema = petIdFilterSchema.extend({ policyId: idSchema.optional() });
+
+// ---------------------------------------------------------------------------------------
+// Resumen de gasto del módulo (RF-MAS-114) e imprimibles (RF-MAS-23 y RF-MAS-122)
+
+export const costSummarySchema = z.object({
+  currency: z.string(),
+  from: z.string().nullable(),
+  to: z.string().nullable(),
+  totalCents: z.number().int(),
+  /** Por mascota, la que más gasta primero. No se prorratea lo compartido. */
+  pets: z.array(z.object({ petId: z.string(), petName: z.string(), amountCents: z.number().int() })),
+  /** Suministros y pólizas sin mascota única. */
+  sharedCents: z.number().int(),
+  /** Mascotas y suministros ya borrados. */
+  otherCents: z.number().int(),
+});
+export type CostSummary = z.infer<typeof costSummarySchema>;
+
+/** Cartilla imprimible: identificación, vacunas, desparasitaciones y tratamientos vigentes. Sin costes. */
+export const healthRecordSchema = z.object({
+  pet: petDetailSchema,
+  vaccinations: z.array(vaccinationSchema),
+  dewormings: z.array(dewormingSchema),
+  medications: z.array(medicationSchema),
+  /** Hay más registros de los que caben. */
+  truncated: z.boolean(),
+});
+export type HealthRecord = z.infer<typeof healthRecordSchema>;
+
+/** Ficha para quien la cuida unos días. Sin costes; la medicación, solo con `pets.health.read`, y el seguro, con `pets.insurance.read`. */
+export const careSheetSchema = z.object({
+  pet: petDetailSchema,
+  diet: dietSchema.nullable(),
+  careTasks: z.array(careTaskSchema),
+  medications: z.array(medicationSchema),
+  insurance: z.array(z.object({ insurerName: z.string(), policyNumber: z.string().nullable(), claimsPhone: z.string().nullable() })),
+});
+export type CareSheet = z.infer<typeof careSheetSchema>;
+
+// ---------------------------------------------------------------------------------------
 // Eventos (apartado 9.1). Solo identificadores y fechas: ni nombres, ni productos, ni diagnósticos.
 
 const petRef = { petId: z.string() };
@@ -688,3 +966,6 @@ export const medicationDoseEventSchema = z.object({ ...petRef, medicationId: z.s
 export const visitEventSchema = z.object({ ...petRef, visitId: z.string(), visitDate: z.string() });
 export const careTaskEventSchema = z.object({ careTaskId: z.string(), petId: z.string().optional() });
 export const careLogEventSchema = z.object({ careLogId: z.string(), careTaskId: z.string().optional(), petId: z.string().optional(), status: z.enum(PET_CARE_LOG_STATUSES) });
+export const insurancePolicyEventSchema = z.object({ policyId: z.string(), petIds: z.array(z.string()) });
+export const supplyPurchaseEventSchema = z.object({ supplyId: z.string(), purchaseId: z.string(), petId: z.string().optional() });
+export const petDeletedEventSchema = z.object(petRef);

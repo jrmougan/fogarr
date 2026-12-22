@@ -8,6 +8,7 @@ import { careTaskQuery, type CareTaskRow } from "../server/routine-reminders";
 import { isCurrent, petQuery } from "../server/common";
 import { doseReminders, medicationQuery, type MedicationRow } from "../server/dose-reminders";
 import { notFound } from "../server/errors";
+import { supplyQuery, type SupplyRow } from "../server/supply-reminders";
 
 // Un agente conoce las cosas por su nombre: aquí se encuentra de cuál habla. Nunca se elige por él entre
 // varias.
@@ -69,6 +70,21 @@ export async function findRoutine(ctx: HouseholdContext, given: string, pet: str
     name: (row) => row.title,
     usable: (row) => row.isActive,
     describe: (row) => ({ id: row.id, title: row.title, pet: row.petId === null ? null : names.get(row.petId), timesOfDay: row.timesOfDay }),
+  });
+}
+
+/** El suministro por su id o su nombre. Con `pet`, los de ella y los de todas. Los desactivados, solo por id. */
+export async function findSupply(ctx: HouseholdContext, given: string, pet: string | undefined): Promise<SupplyRow> {
+  const petId = pet === undefined ? null : await findPet(ctx, pet);
+  const names = await petNames(ctx);
+  const rows = (await supplyQuery(ctx.db).orderBy("name").orderBy("id").execute()).filter((row) => petId === null || row.petId === null || row.petId === petId);
+  return pick(rows, given, {
+    field: "supply",
+    what: "Suministro",
+    many: "Hay varios suministros que coinciden: repite con el id de uno",
+    name: (row) => row.name,
+    usable: (row) => row.isActive,
+    describe: (row) => ({ id: row.id, name: row.name, brand: row.brand, pet: row.petId === null ? null : names.get(row.petId) }),
   });
 }
 

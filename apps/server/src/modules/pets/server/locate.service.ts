@@ -14,5 +14,5 @@ export async function locateEntity(ctx: HouseholdContext, input: In["entities"][
   if (!isChild(entityType) || !canReadChild(ctx, entityType)) throw notFound("Registro");
   const [found] = await findChildren(ctx.db, entityType, [entityId]);
   if (!found) throw notFound("Registro");
-  return { petId: found.petId, path: PATHS[entityType](found.petId, found.id) };
+  return { petId: found.petId, path: found.path ?? PATHS[entityType](found.petId, found.id) };
 }

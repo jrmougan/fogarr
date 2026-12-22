@@ -6,10 +6,11 @@ import type { PetDetail } from "@fogarr/module-pets/domain/types";
 import { AllocatedCosts, InternalLink } from "@/core/components";
 import type { HouseholdView } from "@/core/household";
 import { Card } from "@/ui";
-import { EmptyState, Loaded, PagedList, useEnumLabel, useFormat } from "./shared";
+import { ServicesSection } from "./services-section";
+import { EmptyState, Loaded, mayWrite, PagedList, useEnumLabel, useFormat } from "./shared";
 
 /** Proporción de un origen, decorativa: el importe va al lado. */
-function ShareBar({ ratio }: { ratio: number }) {
+export function ShareBar({ ratio }: { ratio: number }) {
   return (
     <svg viewBox="0 0 100 4" preserveAspectRatio="none" aria-hidden="true" className="h-1.5 w-full">
       <rect x={0} y={0} width={100} height={4} className="fill-border" />
@@ -37,8 +38,8 @@ function CostRow({ household, cost }: { household: HouseholdView; cost: Cost }) 
   );
 }
 
-/** Pestaña «Costes» (RF-MAS-113): los totales y el desglose son los del servidor. */
-export function CostsTab({ household, pet }: { household: HouseholdView; pet: PetDetail }) {
+/** Pestaña «Costes» (RF-MAS-112 y 113): los totales y el desglose son los del servidor. `record`: el servicio abierto. */
+export function CostsTab({ household, pet, record, onRecord }: { household: HouseholdView; pet: PetDetail; record?: string | undefined; onRecord(recordId: string | undefined): void }) {
   const t = useTranslations();
   const label = useEnumLabel();
   const { money } = useFormat(household);
@@ -87,6 +88,7 @@ export function CostsTab({ household, pet }: { household: HouseholdView; pet: Pe
           </>
         )}
       </Loaded>
+      <ServicesSection household={household} owner={{ petId: pet.id }} canAdd={mayWrite(household, pet, "pets.supply.manage")} record={record} onRecord={onRecord} />
       <AllocatedCosts household={household} subject={subject} />
       <section className="flex flex-col gap-2">
         <h2 className="text-base font-semibold">{t("pets.costs.records")}</h2>

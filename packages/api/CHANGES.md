@@ -6,6 +6,16 @@ Dentro de `/api/v1` solo se admiten cambios aditivos (`docs/arquitectura/05-clie
 
 Cola de escrituras de la aplicación (`docs/cambios/2026-12-10-app-adjuntos-y-cola.md`). El contrato no cambia: `createApiClient` acepta un contexto por llamada (`ApiCallContext { idempotencyKey? }`) que envía `Idempotency-Key` solo en esa petición; exporta `IDEMPOTENCY_KEY_HEADER`, `IDEMPOTENT_REPLAYED_HEADER` e `isOfflineProcedure(path)`. Sin contexto, el cliente se comporta igual que antes.
 
+## Revisión 43 (sin publicar)
+
+Módulo Mascotas, segunda parte (`docs/cambios/2026-12-22-mascotas-seguros-y-suministros.md`; `docs/spec/04-mascotas.md` §5). Rutas bajo `H/pets`.
+
+- Nuevos `insurancePolicies.*` (con `renew`), `diets.*` (409 `PET_DIET_OVERLAP`), `supplies.*` (con `requestRestock`), `supplyPurchases.*`, `serviceRecords.*` y `costs.summary`. `COST_LOCKED_*` al cambiar o borrar lo que lleva coste.
+- Nuevo `pets.remove`: borrado definitivo, con `confirmName` y `deleteExpenses` (por defecto `false`: los gastos se conservan). Error: 422 `CONFIRM_NAME_MISMATCH`.
+- Nuevos `pets.healthRecord` y `pets.careSheet` (imprimibles), `carePlans.copy` y `vaccinations.createMany`.
+- Lo que se puede borrar lleva `documentCount` y, si arrastra gastos de varios registros (mascota y suministro), `expenseDocumentCount`.
+- `pets.costs` desglosa también suministros, servicios y seguro; `upcoming.list` trae renovaciones (`INSURANCE`) y reposiciones (`RESTOCK`).
+
 ## Revisión 42 (sin publicar)
 
 Módulo Mascotas, primera parte (`docs/cambios/2026-12-20-modulo-mascotas.md`; `docs/spec/04-mascotas.md` §5). Rutas bajo `H/pets`; un id de otro hogar responde 404; borrar devuelve `{ id, deleted: true }`.
