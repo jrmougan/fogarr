@@ -1724,6 +1724,7 @@
     "PAYLOAD_TOO_LARGE": "El fichero es demasiado grande",
     "UNSUPPORTED_FILE_TYPE": "Ese tipo de fichero no se admite. Sube una imagen (JPEG, PNG o WebP) o un PDF",
     "SETUP_ALREADY_DONE": "La instalación ya se ha completado",
+    "SETUP_TOKEN_REQUIRED": "El código de instalación no es correcto",
     "HOUSEHOLD_NOT_WRITABLE": "El hogar no admite este cambio en su estado actual (archivado o saldando cuentas)",
     "INVALID_TRANSITION": "Ese cambio de estado no es posible",
     "POLICY_NOT_ALLOWED": "Este tipo de hogar no lo permite",

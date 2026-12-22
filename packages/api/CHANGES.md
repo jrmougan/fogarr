@@ -6,6 +6,14 @@ Dentro de `/api/v1` solo se admiten cambios aditivos (`docs/arquitectura/05-clie
 
 Cola de escrituras de la aplicación (`docs/cambios/2026-12-10-app-adjuntos-y-cola.md`). El contrato no cambia: `createApiClient` acepta un contexto por llamada (`ApiCallContext { idempotencyKey? }`) que envía `Idempotency-Key` solo en esa petición; exporta `IDEMPOTENCY_KEY_HEADER`, `IDEMPOTENT_REPLAYED_HEADER` e `isOfflineProcedure(path)`. Sin contexto, el cliente se comporta igual que antes.
 
+## Revisión 45 (sin publicar)
+
+Instalación (`docs/cambios/2026-12-20-instalar-sin-conocer-al-autor.md`; RF-NUC-03 y RF-NUC-04).
+
+- `core.setup.status` gana `tokenRequired` (solo mientras `required`) y `core.setup.run`, `setupToken` y el error 403 `SETUP_TOKEN_REQUIRED`.
+- Nuevos `core.firstSteps.get` (`GET H/first-steps`) y `core.firstSteps.close` (`POST H/first-steps/close`): `{ open, steps: [{ id, done }] }`.
+- `core.households.get` gana `firstSteps`: si mi tarjeta de primeros pasos sigue abierta.
+
 ## Revisión 44 (sin publicar)
 
 Administración de la instancia (`docs/cambios/2026-12-20-administracion-de-la-instancia.md`; RF-NUC-05, 18, 22, 67, 68, 77 y 133). Todo lo de `/admin` exige la sesión WEB de un administrador activo; a cualquier otra credencial, o sin ninguna, responde el mismo 404 que una ruta desconocida.

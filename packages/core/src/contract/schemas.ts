@@ -103,8 +103,22 @@ export const householdDetailSchema = z.object({
   permissions: z.array(z.string()),
   /** @since 43 Espacio de los adjuntos sin borrar y cuota que vale para el hogar; `null`, sin límite (RF-NUC-77). */
   attachmentUsage: z.object({ usedBytes: z.number().int(), quotaBytes: z.number().int().nullable() }).optional(),
+  /** @since 43 ¿Tengo abierta en este hogar la tarjeta «Primeros pasos» (RF-NUC-04)? */
+  firstSteps: z.boolean().optional(),
 });
 export type HouseholdDetail = z.infer<typeof householdDetailSchema>;
+
+/** Primeros pasos que existen hoy (RF-NUC-04); el de las notificaciones llegará con la aplicación publicada. */
+export const FIRST_STEPS = ["invite", "pairDevice"] as const;
+export type FirstStepId = (typeof FIRST_STEPS)[number];
+
+/** `firstSteps.get` y `firstSteps.close`: los pasos que me tocan a MÍ en este hogar, en orden. */
+export const firstStepsSchema = z.object({
+  /** `false`: la tarjeta está cerrada (o nunca se abrió) y no vuelve a aparecer. */
+  open: z.boolean(),
+  steps: z.array(z.object({ id: openEnum(FIRST_STEPS), done: z.boolean() })),
+});
+export type FirstSteps = z.infer<typeof firstStepsSchema>;
 
 /** Longitud de la contraseña (03-tenancy-y-seguridad.md, 5.1): mínimo 10, sin reglas de composición. */
 export const PASSWORD_MIN_LENGTH = 10;
@@ -119,7 +133,11 @@ export const emailSchema = z
   .pipe(z.email());
 
 /** `GET /api/v1/setup`: solo dice si falta completar el asistente; nunca cuántos usuarios hay. */
-export const setupStatusSchema = z.object({ required: z.boolean() });
+export const setupStatusSchema = z.object({
+  required: z.boolean(),
+  /** @since 43 El asistente pide el código de instalación (`FOGARR_SETUP_TOKEN`, RF-NUC-03). Solo viene mientras `required`. */
+  tokenRequired: z.boolean().optional(),
+});
 export type SetupStatus = z.infer<typeof setupStatusSchema>;
 
 /** `POST /api/v1/setup`: cuenta del administrador, su primer hogar y los módulos a activar. */
@@ -143,6 +161,8 @@ export const setupRunInputSchema = z.object({
   }),
   /** Módulos del hogar `HOME`; si se omite, los que cada descriptor activa por defecto. */
   modules: z.array(z.enum(MODULE_IDS)).max(MODULE_IDS.length).optional(),
+  /** @since 43 Código de instalación (RF-NUC-03): obligatorio si `setup.status` da `tokenRequired`. */
+  setupToken: z.string().trim().max(256).optional(),
 });
 export type SetupRunInput = z.infer<typeof setupRunInputSchema>;
 
