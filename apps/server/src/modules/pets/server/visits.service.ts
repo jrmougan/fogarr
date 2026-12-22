@@ -8,7 +8,7 @@ import type { Translate } from "@/core/i18n";
 import type { HouseholdContext } from "@/core/kernel";
 import { requirePermission } from "@/core/permissions";
 import { cancelForFrom } from "@/core/reminders";
-import { releaseAttachments, setAttachments } from "./attachment-links";
+import { releaseAttachments, removeDocumentsOf, setAttachments } from "./attachment-links";
 import { refreshCarePlans } from "./care-plan-refresh";
 import { canDeleteRecord, changedFields, contactRefs, doneDay, isCurrent, lockCurrentPet, lockPet, refOf, requireDeleteRecord, sourceOf, todayOf, type PetRow } from "./common";
 import type { In, Out } from "./contract-types";
@@ -298,6 +298,7 @@ export async function removeVisit(ctx: HouseholdContext, input: In["visits"]["re
     await setVisitWeight(ctx, tx, pet, row, null);
     await dropVisitCost(ctx, tx, row.id, input.deleteExpense === undefined ? undefined : String(input.deleteExpense) === "true");
     await releaseAttachments(ctx, tx, [ref]);
+    await removeDocumentsOf(ctx, tx, [ref]);
     await tx.deleteFrom("pets_vet_visit").where("id", "=", row.id).execute();
     const source = sourceOf(ctx, tx);
     if (row.status === "COMPLETED") await refreshCarePlans(source, pet, planChange(row.carePlanId, null, row.visitDate));

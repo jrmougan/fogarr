@@ -283,13 +283,13 @@ export async function setPetStatus(ctx: HouseholdContext, input: In["pets"]["set
       .executeTakeFirstOrThrow();
     const ref = refOf("pet", row.id);
     if (before && !after) {
-      await archiveDocumentsFor(ctx, ref, { tx });
       await stopPet(sourceOf(ctx, tx), row.id);
+      await archiveDocumentsFor(ctx, ref, { tx });
     }
     if (after && !before) {
-      await restoreDocumentsFor(ctx, ref, { tx });
       // Lo suyo sigue desactivado; las rutinas de todas, calladas si era la última, vuelven a avisar.
       await refreshPet(sourceOf(ctx, tx), row.id);
+      await restoreDocumentsFor(ctx, ref, { tx });
     }
     if (!same) await emit(ctx, "pets.pet.statusChanged", { petId: row.id, from: row.status, to: next.status }, { tx, ref, summaryParams: { pet: next.name } });
     return detail(inside, next, t);

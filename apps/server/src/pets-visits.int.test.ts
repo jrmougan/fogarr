@@ -203,6 +203,19 @@ describe.skipIf(!integrationDatabaseAvailable())("mascotas: visitas y costes (Po
     expect([await h.costOf("vetVisit", kept.id), await h.costOf("vetVisit", gone.id)]).toEqual([undefined, undefined]);
   });
 
+  it("RF-NUC-167 (al borrar su registro): borrar una visita o una vacuna se lleva sus documentos del archivador", async () => {
+    const { home, petId, done } = await setup();
+    const visit = await done({});
+    const vaccination = await ok(h.ana, "POST", home.P("/vaccinations"), { petId, name: "Vacuna A", administeredOn: today });
+    const file = async (entityType: string, entityId: string) =>
+      (await ok(h.ana, "POST", `/api/v1/households/${home.id}/documents`, { title: "Papel A", kind: "pets.labResult", subject: { moduleId: "pets", entityType, entityId }, expiresOn: day(15) })).id;
+    const [ofVisit, ofVaccination, ofPet] = [await file("vetVisit", visit.id), await file("vaccination", vaccination.id), await file("pet", petId)];
+    await ok(h.ana, "DELETE", home.P(`/visits/${visit.id}`));
+    await ok(h.ana, "DELETE", home.P(`/vaccinations/${vaccination.id}`));
+    const left = await integrationDb().selectFrom("core_document").select("id").where("id", "in", [ofVisit, ofVaccination, ofPet]).execute();
+    expect(left).toEqual([{ id: ofPet }]);
+  });
+
   it("RF-MAS-110 (permisos): sin `pets.cost.read` el coste no se ve ni se escribe", async () => {
     const { home, petId, done } = await setup();
     const visit = await done({ cost: { amountCents: 500 } });

@@ -6,7 +6,7 @@ import { emit } from "@/core/events";
 import type { Translate } from "@/core/i18n";
 import type { HouseholdContext } from "@/core/kernel";
 import { requirePermission } from "@/core/permissions";
-import { releaseAttachments, setAttachments } from "./attachment-links";
+import { releaseAttachments, removeDocumentsOf, setAttachments } from "./attachment-links";
 import { refreshCarePlans } from "./care-plan-refresh";
 import { canDeleteRecord, changedFields, contactRefs, doneDay, lockCurrentPet, lockPet, refOf, requireDeleteRecord, sourceOf, type PetRow } from "./common";
 import type { In, Out } from "./contract-types";
@@ -169,6 +169,7 @@ export async function removeVaccination(ctx: HouseholdContext, input: In["vaccin
     const row = await vaccinationOf(tx, input.vaccinationId);
     requireDeleteRecord(ctx, row.createdByMemberId);
     await releaseAttachments(ctx, tx, [refOf("vaccination", row.id)]);
+    await removeDocumentsOf(ctx, tx, [refOf("vaccination", row.id)]);
     await tx.deleteFrom("pets_vaccination").where("id", "=", row.id).execute();
     await refreshCarePlans(sourceOf(ctx, tx), pet, planChange(row.carePlanId, null, row.administeredOn));
     await announce(ctx, tx, "deleted", pet, row.id, row.carePlanId);

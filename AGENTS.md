@@ -405,10 +405,10 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   recoge cada minuto lo pendiente; con la cola parada, espera en la tabla). Los suscriptores
   (`manifest.consumes`) reciben un `EventDelivery`, no un `HouseholdContext`, y no se
   ejecutan donde su módulo no está activo. Consumen Listas, Mantenimiento,
-  Vehículos y Gastos, este su propio
+  Vehículos, Mascotas y Gastos, este su propio
   `expenses.receiptScan.requested` y `core.attachment.deleted` (suelta el ticket borrado de
   su gasto). Lo que un módulo desactivado en el hogar no recibe se descarta: Listas y Gastos se
-  ponen al día en su `onEnable`, y Mantenimiento y Vehículos, en parte, en su trabajo diario (no el
+  ponen al día en su `onEnable`, y Mantenimiento, Vehículos y Mascotas, en parte, en su trabajo diario (no el
   importe de un gasto editado entretanto); las
   entregas de uno retirado de la instancia esperan en la tabla a que vuelva. Emiten
   las escrituras del núcleo de hogares, miembros, invitaciones, módulos y el borrado de
@@ -714,7 +714,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   `docs/cambios/2026-12-20-modulo-mascotas.md`): en el servidor, la web y MCP existen fichas, pesos, pautas,
   vacunas, desparasitaciones, medicación y tomas, visitas con coste, rutinas, «Hoy», próximos cuidados y
   ajustes. Orden de bloqueo: contactos → mascota (`lockPet`) → rutina → registros → costes → hogar →
-  series. Marcar (`doses.service.ts`, `care-logs.service.ts`) es de INTENCIÓN: vale la primera marca, y el
+  series → documentos. Marcar (`doses.service.ts`, `care-logs.service.ts`) es de INTENCIÓN: vale la primera marca, y el
   segundo recibe la fila del primero con `alreadyLogged`; antes de escribir se mira si alguien la cerró ya
   desde los recordatorios. Deshacer una toma antes de su
   hora la deja pendiente y vuelve a avisar; después, sin confirmar. Una rutina desmarcada conserva su fila con `undoneAt`, para que un evento

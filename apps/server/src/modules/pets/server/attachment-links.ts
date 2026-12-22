@@ -2,6 +2,7 @@ import { entityRefKey, type EntityRef } from "@fogarr/core/kernel";
 import type { AttachmentRole } from "@fogarr/core/lib/attachments";
 import { link, listForMany, unlink } from "@/core/attachments";
 import type { TenantDb } from "@/core/db";
+import { removeDocumentsFor } from "@/core/documents";
 import type { HouseholdContext } from "@/core/kernel";
 
 // Adjuntos de los registros (docs/spec/04-mascotas.md, apartado 8.2): el cuerpo lleva el conjunto COMPLETO de cada papel.
@@ -31,6 +32,14 @@ export async function setAttachments(ctx: HouseholdContext, tx: TenantDb, ref: E
     }
   }
   return changed;
+}
+
+/**
+ * Borra del archivador los documentos de unas entidades, en la transacción que las borra. Toma la clave de
+ * las series de recordatorios: detrás de todas las filas del módulo y de los costes.
+ */
+export async function removeDocumentsOf(ctx: HouseholdContext, tx: TenantDb, refs: readonly EntityRef[]): Promise<void> {
+  for (const ref of refs) await removeDocumentsFor(ctx, ref, { tx });
 }
 
 /** Suelta todos los adjuntos de unas entidades, antes de borrarlas. */
