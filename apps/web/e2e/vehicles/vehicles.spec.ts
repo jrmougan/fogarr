@@ -108,6 +108,24 @@ test("RF-VEH-03, RF-VEH-08, RF-VEH-10, RF-VEH-39 y RF-VEH-41 (web): del garaje v
     await expectNoOverflow(page);
   });
 
+  await test.step("RF-NUC-174: un gasto suelto se imputa al vehículo, sale en su ficha y suma en sus costes", async () => {
+    await page.goto(`${home}/expenses`);
+    const created = await page.request.post(`/api/v1/households/${home.slice("/h/".length)}/expenses/expenses`, { headers: { origin: new URL(page.url()).origin }, data: { description: "Alfombrillas", amountCents: 3450 } });
+    expect(created.status()).toBe(201);
+    await page.goto(`${home}/expenses/${((await created.json()) as { id: string }).id}`);
+    await page.getByTestId("expense-allocate").click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByTestId("allocation-target").filter({ hasText: "León" }).click();
+    await expect(dialog).toBeHidden();
+    await page.getByTestId("expense-allocation").getByRole("link", { name: "León" }).click();
+    await expect(page).toHaveURL(new RegExp(`${car}$`));
+    await expect(page.getByTestId("allocated-total")).toContainText("34,50");
+    await expectNoOverflow(page);
+    await page.getByTestId("vehicle-tab-costs").click();
+    await expect(page.getByTestId("costs-total")).toContainText("150,53");
+    await expect(page.locator('[data-testid="costs-category"][data-category="ALLOCATED"]')).toContainText("Gastos imputados");
+  });
+
   expect(problems).toEqual([]);
 });
 

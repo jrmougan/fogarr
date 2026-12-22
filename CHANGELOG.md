@@ -13,7 +13,7 @@ sección **Migración**.
 ### Añadido
 
 - «Imputar a…» en el detalle de un gasto: un gasto que ya existe (el ticket de una pieza, por
-  ejemplo) se asocia a una vivienda o a un elemento de Mantenimiento, sale en su ficha y suma en el
+  ejemplo) se asocia a una vivienda, a un elemento de Mantenimiento o a un vehículo, sale en su ficha y suma en el
   informe de costes. Se puede cambiar o quitar sin borrar el gasto; si se borra el gasto, desaparece
   también de allí. El ticket no lo ve quien solo ve Mantenimiento. También por MCP. Requiere la API
   revisión 38.

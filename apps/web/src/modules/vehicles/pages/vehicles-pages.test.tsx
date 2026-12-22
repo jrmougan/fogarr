@@ -195,6 +195,16 @@ describe("ficha", () => {
     expect(await screen.findByText("Ana (principal), Bea")).toBeTruthy();
   });
 
+  it("RF-NUC-174 (web): el resumen lista los gastos imputados al vehículo con su total", async () => {
+    const cost = { id: "c1", source: { moduleId: "expenses", entityType: "expense", entityId: "e1" }, subject: { moduleId: "vehicles", entityType: "vehicle", entityId: "v1" }, amountCents: 3_450, currency: "EUR", date: "2026-11-20", description: "Alfombrillas", categoryHint: null, paidByMemberId: "m2", status: "LINKED", link: null, createdAt: "", updatedAt: "" };
+    const server = fakeServer({ "GET /costs": () => Response.json({ items: [cost], nextCursor: null, summary: { count: 1, totalCents: 3_450, linkableCount: 0 } }) });
+    await renderWithApp(detail(), { fetch: server.fetch });
+    expect((await screen.findByTestId("allocated-cost")).textContent).toContain("Alfombrillas");
+    expect(screen.getByTestId("allocated-total").textContent).toContain("34,50");
+    const read = server.reads.find((item) => item.startsWith("GET /costs?"));
+    for (const part of ["subjectType=vehicle", "subjectId=v1", "sourceModule=expenses"]) expect(read).toContain(part);
+  });
+
   it("RF-VEH-08 (permisos, web): quien solo consulta no ve acciones", async () => {
     const server = fakeServer();
     await renderWithApp(detail(without("vehicles.log.create", "vehicles.vehicle.update")), { fetch: server.fetch });

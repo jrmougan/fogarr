@@ -22,6 +22,7 @@ Existen, en el servidor y la web: garaje y ficha, conductores, cuentakilómetros
 - **Kilómetros acumulados**: con un cambio de cuentakilómetros, lo que marca el vehículo deja de servir para restar. Todo cálculo pasa por `odometerScale` (`src/domain/odometer-rules.ts`).
 - **Nada derivado se guarda a mano**: `refreshVehicle` (servidor, `refresh.ts`) recalcula al final de cada escritura los kilómetros actuales, la última vez de cada plan y sus recordatorios. El consumo se calcula al leer.
 - **Un plan** guarda su punto de partida (`baseline*`) aparte de la última vez (`lastDone*`, derivada): borrar una intervención vuelve atrás sola.
+- **Gastos imputados** (RF-NUC-174): un gasto suelto de Gastos suma en los costes del vehículo, categoría `ALLOCATED`.
 - Contactos, documentos, costes y recordatorios son del núcleo: aquí solo hay enlaces.
 
 ## Pendiente

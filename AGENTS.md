@@ -455,8 +455,8 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   `COST_LOCKED_*` impide el cambio y revierte la operación del módulo, que no lo captura (solo con
   Gastos desactivado se guarda y se desenlaza). Un módulo con entidades `costable` declara
   `costs.readPermission` en su descriptor, aporta su resolutor y dice en `costReceiptRoles` qué
-  adjuntos son la factura o el ticket: los únicos que pasan al gasto. Solo
-  Mantenimiento origina costes. Web: `<CostField />` y
+  adjuntos son la factura o el ticket: los únicos que pasan al gasto. Los
+  originan Mantenimiento y Vehículos. Web: `<CostField />` y
   `<CostBadge />`, «Viene de» en el detalle del gasto y filtro
   «Vinculado a». Faltan: los componentes de la aplicación, la pantalla con el total y «Pasar a Gastos»
   en bloque por entidad (existen la ruta y `useLinkCosts`) y la interfaz de `costCategoryMap`.
@@ -468,8 +468,8 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   ese permiso, aporta `providers.costTargets` y llama a `removeAllocationsFor` al borrar la entidad:
   si lo olvida, el gasto sigue diciendo que está imputado a algo que no existe. Borrar el gasto borra
   ese coste (`syncFromProvider`), aunque el módulo esté desactivado; el que registró un módulo queda
-  `DETACHED`. Hoy, las viviendas y los elementos de Mantenimiento, no los contratos. Faltan:
-  Vehículos, Mascotas y la aplicación (los *hooks* existen); repartir un gasto entre varias entidades
+  `DETACHED`. Hoy, las viviendas y los elementos de Mantenimiento, no los contratos, y los vehículos. Faltan:
+  Mascotas y la aplicación (los *hooks* existen); repartir un gasto entre varias entidades
   está fuera. Sus decisiones están confirmadas (2026-12-22) en la propuesta.
 - **Propuestas a listas** (`@/core/list-proposals`, API revisión 34, migración `core/0019`;
   `docs/cambios/2026-12-20-propuestas-a-listas.md`; RF-NUC-170, 171 y RF-LIS-36): un módulo llama a
@@ -681,7 +681,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   vez, `lockListTargets` antes. «Tareas del hogar» las crean, editan y quitan solo `OWNER` y `ADMIN`
   (`maintenance.chore.manage`); marcarlas, cualquiera que las vea. Sus decisiones están confirmadas
   (2026-12-21) en las dos propuestas.
-- **Vehículos** (`vehicles`, API revisión 38, migración `vehicles/0003`;
+- **Vehículos** (`vehicles`, API revisión 39, migración `vehicles/0003`;
   `docs/cambios/2026-12-20-modulo-vehiculos.md`): en el servidor, la web y MCP existen garaje, ficha,
   conductores, cuentakilómetros, repostajes con consumo, planes, intervenciones, ITV, seguros y costes
   por categoría. TODA escritura acaba en `refreshVehicle` (`server/refresh.ts`): recalcula los
@@ -693,7 +693,8 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   consumo no se guarda y se calcula con TODOS los repostajes de esa energía, aunque se pagine. Orden de
   bloqueo: contactos → vehículo (`lockVehicle`) → registros. Un plan vencido no manda aviso propio: su
   recordatorio pasa a hoy o a mañana. Sus decisiones conservadoras están por confirmar (en la
-  propuesta). Faltan: averías, impuesto, multas, otros costes, coste total de propiedad, historial
+  propuesta). Admite gastos imputados (`server/cost-targets.ts`): suman una vez en los costes, categoría
+  `ALLOCATED`; el borrado definitivo, cuando exista, tiene que llamar a `removeAllocationsFor`. Faltan: averías, impuesto, multas, otros costes, coste total de propiedad, historial
   unificado, CSV, plantillas, borrado definitivo (segunda parte), la búsqueda y TODA la aplicación
   (los *hooks* existen).
 - **Servicios del núcleo decididos el 2026-12-20 y SIN implementar** (solo especificación, fase

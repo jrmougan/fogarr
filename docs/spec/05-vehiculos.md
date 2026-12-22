@@ -177,7 +177,7 @@ Convenciones de los criterios de aceptación: «422 `CÓDIGO`» significa respue
 |---|---|---|---|
 | RF-VEH-39 | **Gasto asociado.** Todo registro con importe (repostaje, intervención, inspección, póliza, impuesto pagado, multa pagada, otro coste) llama a `costs.recordCost` con `source` = el registro y `subject` = el vehículo. Los formularios usan `<CostField />` y, tras guardar, `<CostBadge />` | MVP | (a) Con Gastos activo y la casilla marcada se crea un gasto con el reparto predeterminado del hogar y `categoryHint = "vehicle"`; el registro muestra «Ajustar reparto». (b) Con Gastos inactivo el coste queda `UNLINKED` y los totales funcionan igual. (c) Editar el importe en el registro actualiza el coste (y el gasto enlazado); si el gasto no admite el cambio, se impide con un mensaje y el registro tampoco se guarda (RF-NUC-128). (d) Editar el importe del gasto en Gastos actualiza el importe del registro (evento `core.cost.updated`). (e) Borrar el gasto en Gastos deja el registro con su importe y la insignia «Sin gasto» (`core.cost.detached`). (f) Borrar el registro llama a `removeCost` |
 | RF-VEH-40 | **Coste total de propiedad.** Por vehículo: suma de todos los costes desde la compra, más la depreciación (precio de compra menos precio de venta o valor estimado actual), con coste por kilómetro y coste por mes (apartado 3.14) | v1 | (a) Sin precio de compra, el TCO se muestra como «costes de uso» y se indica que falta la compra. (b) El coste por kilómetro usa los kilómetros recorridos desde la compra (`currentOdometerKm − purchaseOdometerKm`); sin ambos datos no se muestra. (c) Las cifras coinciden al céntimo con la suma de los registros listados debajo |
-| RF-VEH-41 | **Desglose de costes.** Por categoría (`FUEL`, `SERVICE`, `REPAIR`, `TYRES`, `INSPECTION`, `INSURANCE`, `TAX`, `FINE`, `OTHER`), por mes y por año, con rango de fechas | MVP (lista y totales por categoría) · v1 (gráficas) | (a) Cada categoría es navegable hasta sus registros. (b) El rango por defecto son los últimos 12 meses |
+| RF-VEH-41 | **Desglose de costes.** Por categoría (`FUEL`, `SERVICE`, `REPAIR`, `TYRES`, `INSPECTION`, `INSURANCE`, `TAX`, `FINE`, `OTHER` y `ALLOCATED`, los gastos imputados desde Gastos), por mes y por año, con rango de fechas | MVP (lista y totales por categoría) · v1 (gráficas) | (a) Cada categoría es navegable hasta sus registros. (b) El rango por defecto son los últimos 12 meses. (c) Un gasto imputado al vehículo (RF-NUC-174) cuenta una sola vez, en la fecha del gasto; el gasto que creó un registro no se puede imputar. Si se borra el gasto, desaparece del vehículo |
 | RF-VEH-42 | **Comparar vehículos.** Tabla con el coste por kilómetro, coste anual y consumo medio de todos los vehículos del hogar | futuro | — |
 | RF-VEH-43 | **Exportar.** Descargar en CSV los repostajes y los costes de un vehículo. El módulo implementa además `providers.export` para la exportación completa del hogar | v1 | (a) El CSV usa `;` como separador, coma decimal y UTF-8 con BOM, como la exportación de Gastos. (b) La exportación del hogar incluye un JSON con todas las tablas del módulo; los contactos y los documentos van en la parte del núcleo (`core.json`) |
 
@@ -186,7 +186,7 @@ Convenciones de los criterios de aceptación: «422 `CÓDIGO`» significa respue
 | ID | Requisito | Prioridad |
 |---|---|---|
 | RF-VEH-44 | Rellenar el repostaje fotografiando el ticket de la gasolinera (requiere que el OCR sea un servicio del núcleo; apartado 11, n.º 2) | futuro |
-| RF-VEH-45 | Convertir en repostaje un gasto ya creado en Gastos («este gasto de gasolinera es del León»): requiere una operación del núcleo para adoptar un gasto existente como coste (apartado 11, n.º 3) | futuro |
+| RF-VEH-45 | Convertir en repostaje un gasto ya creado en Gastos, con sus litros y kilómetros (apartado 11, n.º 3). Imputarlo al vehículo como coste sí se puede («este gasto de gasolinera es del León», RF-NUC-174): suma en sus costes, pero no crea un repostaje ni cuenta en el consumo. Si el repostaje ya está apuntado con su importe, imputar además otro gasto por lo mismo lo contaría dos veces: son dos gastos distintos | futuro |
 | RF-VEH-46 | Permiso de conducir por miembro: clases, caducidad con recordatorio, saldo de puntos | futuro |
 | RF-VEH-47 | Reserva del vehículo entre miembros («el sábado me llevo el coche») | futuro |
 | RF-VEH-48 | *Descartado (2026-12-21).* Importar historial desde otras aplicaciones: no hay ninguno que traer | futuro |
@@ -250,7 +250,7 @@ Valores iniciales para uso particular, **a validar contra la normativa vigente a
 
 ### 3.14 Regla de negocio: coste total de propiedad (`domain/tco.ts`)
 
-- **Costes de uso** = suma de `amountCents` de repostajes, intervenciones, inspecciones, pólizas, impuestos pagados, multas pagadas y otros costes del vehículo en el rango, agrupados por categoría. Criterio de caja: cada coste cuenta en su fecha (la prima anual, en la fecha de inicio de la póliza).
+- **Costes de uso** = suma de `amountCents` de repostajes, intervenciones, inspecciones, pólizas, impuestos pagados, multas pagadas y otros costes del vehículo, más los gastos que se le han imputado (RF-NUC-174), en el rango, agrupados por categoría. Criterio de caja: cada coste cuenta en su fecha (la prima anual, en la fecha de inicio de la póliza).
 - **Depreciación** = `purchasePriceCents − salePriceCents` si está vendido; `purchasePriceCents − estimatedValueCents` si hay valor estimado; no se calcula en otro caso.
 - **TCO** = depreciación + costes de uso desde `purchaseDate`.
 - **Coste por kilómetro** = TCO / (`currentOdometerKm − purchaseOdometerKm`). **Coste por mes** = TCO / meses completos de propiedad (mínimo 1).
@@ -791,7 +791,7 @@ Reglas comunes a todos los procedimientos de la tabla:
 
 - **Nombre**: `contract.vehicles.<recurso>.<acción>` (prefijo `contract.vehicles.` omitido en la tabla), con las acciones estándar `list`, `get`, `create`, `update`, `remove` más las específicas. Es también el `operationId` de OpenAPI y la clave de consulta.
 - **Ruta**: cuelga de `/api/v1/households/{householdId}/vehicles` (prefijo omitido). El recurso principal es `/vehicles`; los registros de un vehículo se anidan bajo `/vehicles/{vehicleId}/…` para que el servidor pueda comprobar la coherencia de `vehicleId` (RNF-VEH-04). Los recursos del módulo que no son de un vehículo (`/overview`, `/settings`, `/service-templates`, `/entities`) son hermanos de `/vehicles`, así que no chocan con `{vehicleId}`.
-- **Metadatos**: `module: "vehicles"`, el permiso de la tabla, `since: 38` (`vehicles.list`, 1) y `offline: false`, salvo los marcados «`offline`» en la tabla, que son `offline: true` (nivel `queue`; apartado 6): `odometerReadings.create`, `refuels.create`, `issues.create` y los dos `addAttachment`. Cualquier procedimiento o campo opcional que se añada después de publicar la primera versión llevará su `since` y se anotará en `packages/api/CHANGES.md`.
+- **Metadatos**: `module: "vehicles"`, el permiso de la tabla, `since: 39` (`vehicles.list`, 1) y `offline: false`, salvo los marcados «`offline`» en la tabla, que son `offline: true` (nivel `queue`; apartado 6): `odometerReadings.create`, `refuels.create`, `issues.create` y los dos `addAttachment`. Cualquier procedimiento o campo opcional que se añada después de publicar la primera versión llevará su `since` y se anotará en `packages/api/CHANGES.md`.
 - **Entrada**: un único objeto zod con `householdId`, los parámetros de ruta, los de consulta y el cuerpo.
 - **Salida**: el recurso **directamente**, sin envoltorio; las colecciones, `{ items, nextCursor }` (`pageOf(schema)`), paginadas por cursor con orden `(fecha DESC, id DESC)`; los borrados, `{ id, deleted: true }`. Importes en céntimos, fechas civiles `"YYYY-MM-DD"`.
 - **Enumerados de salida abiertos**: `type`, `fuelType`, `energyKind`, `status`, `severity`, `result`, `coverage`, `kind`, `source` y los avisos se declaran con `openEnum([...])`; los clientes tratan un valor desconocido con una rama por defecto («no disponible en esta versión»).
@@ -1091,8 +1091,9 @@ Vehículos no importa de ningún otro módulo. Todo pasa por el núcleo.
 - **Sincronización inversa**: el manejador de `core.cost.updated` actualiza `amountCents` del registro de origen (y **no** su fecha: la fecha del repostaje es un dato del dominio, la del gasto puede diferir). El de `core.cost.detached` no cambia el importe; la insignia pasa a «Sin gasto» con la acción «Pasar a Gastos» del núcleo.
 - `cost-link.ts` no captura los errores `COST_LOCKED_*` (RF-NUC-128): deshacen también el registro. El contrato del módulo los declara.
 - Con Gastos desactivado todo funciona igual; los costes quedan `UNLINKED`.
+- **Gastos imputados (RF-NUC-174)**: la entidad `vehicle` declara `costAllocationPermission: "vehicles.record.create"` y `providers.costTargets` ofrece los vehículos sin archivar (los vendidos, no), por nombre, matrícula, marca o modelo. La ficha los lista en «Resumen» con `<AllocatedCosts />` y suman en los costes (RF-VEH-41) con los del núcleo. Archivar el vehículo los conserva; al borrarlo (RF-VEH-05) se llama a `removeAllocationsFor`.
 - Borrar un registro llama a `removeCost(source)`; el núcleo decide qué pasa con un gasto ya liquidado.
-- Los totales y el TCO se calculan con las copias `amountCents` del módulo; un test de integración verifica que coinciden con `costs.sumCostsBySubject` para el mismo vehículo.
+- Los totales y el TCO se calculan con las copias `amountCents` del módulo y los gastos imputados, que da el núcleo; un test de integración verifica que coinciden con `costs.sumCostsBySubject` para el mismo vehículo.
 
 ### 8.2 Recordatorios (`@/core/reminders`)
 
@@ -1301,7 +1302,7 @@ Todas resueltas: el 2026-12-20 y, la n.º 13, el 2026-12-21. Se conservan con su
 
 1. **Alcance del MVP.** *Resuelta (2026-12-20).* El MVP es ficha, cuentakilómetros, repostajes con consumo, planes e intervenciones, ITV, seguro, documentos, conductores y gasto asociado. Impuesto, multas, averías, otros costes, TCO completo y plantillas quedan en v1.
 2. **Repostaje fotografiando el ticket.** *Resuelta (2026-12-20).* No en v1: el OCR sigue siendo del módulo de Gastos y RF-VEH-44 queda en futuro. La foto del ticket solo se adjunta.
-3. **¿Por dónde entra un repostaje?** *Resuelta (2026-12-20).* Solo por Vehículos, que genera el gasto. Convertir en repostaje un gasto ya creado queda en futuro (RF-VEH-45).
+3. **¿Por dónde entra un repostaje?** *Resuelta (2026-12-20).* Solo por Vehículos, que genera el gasto. Convertir en repostaje un gasto ya creado queda en futuro (RF-VEH-45); imputarlo al vehículo se puede (RF-NUC-174).
 4. **Precio de compra.** *Resuelta (2026-12-20).* Es solo un dato de la ficha para el TCO; no crea gasto.
 5. **Multas.** *Resuelta (2026-12-20).* No se añaden a Gastos por defecto (configurable) y las ve todo el que tenga acceso al módulo.
 6. **Reglas de ITV.** *Resuelta (2026-12-20).* La próxima ITV se sugiere y se puede editar. Sigue pendiente validar la tabla del apartado 3.13 con la normativa vigente antes de publicar.

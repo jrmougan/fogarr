@@ -21,19 +21,19 @@ hay importador, se da de alta a mano o por MCP.
 ## Alcance
 
 - **Esquema**: `vehicles/0003_logs_service_obligations` (ocho tablas). Ninguna migración del núcleo.
-- **Contrato** (revisión 38): `overview`, `settings`, `entities.locate`, `vehicles`, `drivers`,
+- **Contrato** (revisión 39): `overview`, `settings`, `entities.locate`, `vehicles`, `drivers`,
   `odometerReadings`, `refuels`, `consumption`, `servicePlans`, `serviceRecords`, `inspections`,
   `insurancePolicies` y `costs`.
 - **Servidor**: recordatorios, costes, contactos, documentos, agenda, exportación, avisos y actividad,
   todos del núcleo; trabajo `vehicles.reminders.sync`; 7 herramientas MCP.
 - **Web**: las pantallas del apartado 6 de lo anterior.
+- **«Imputar a»** (`RF-NUC-174`): un gasto suelto suma en el vehículo.
 
 ## Fuera de alcance
 
 - **Segunda parte (otro PR)**: averías (`RF-VEH-18`, `19`), impuesto (`25`), multas (`27`, `28`), otros
   costes (`29`), coste total de propiedad (`40`), historial unificado, «Papeles» completa (`31`), CSV
   (`43`), plantillas de plan (`15`), aviso de lectura antigua (`07c`) y borrado definitivo (`05`).
-- «Imputar a» un vehículo un gasto ya creado: es común a tres módulos y va en su propio cambio.
 - Búsqueda global: el núcleo no tiene ese servicio.
 - La aplicación: la hace el mantenedor; los *hooks* ya existen.
 
@@ -75,8 +75,7 @@ hay importador, se da de alta a mano o por MCP.
 
 - [x] Contrato, dominio y migración.
 - [x] Servidor, MCP y exportación con pruebas.
-- [x] Web y prueba de extremo a extremo.
-- [x] Revisión independiente.
+- [x] Web, prueba de extremo a extremo y revisión independiente.
 - [x] `docs/spec` en el mismo cambio.
 
 ## Verificación

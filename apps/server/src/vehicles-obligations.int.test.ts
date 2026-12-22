@@ -324,6 +324,60 @@ describe.skipIf(!integrationDatabaseAvailable())("vehículos: ITV y seguros (Pos
     expect(ok(await h.ana.send("GET", url(`/service-records/${service.id}`)))).toMatchObject({ amountCents: 12_000, cost: { amountCents: 12_000 } });
   });
 
+  it("RF-NUC-174 y RF-VEH-41: un gasto imputado al vehículo suma una vez en su año y su mes, sigue al gasto y desaparece con él", async () => {
+    const core = (rest: string) => `/api/v1/households/${home.id}${rest}`;
+    ok(await h.ana.send("POST", url("/service-records"), { title: "Embrague", kind: "REPAIR", amountCents: 61_003, serviceDate: day(-20) }), 201);
+    const spend = async (description: string, amountCents: number, date: PlainDate): Promise<string> => ok(await h.ana.send("POST", core("/expenses/expenses"), { description, amountCents, date }), 201).id;
+    const [mats, old] = [await spend("Alfombrillas", 3_450, day(-5)), await spend("Baca", 9_900, day(-500))];
+    const subject = { moduleId: "vehicles", entityType: "vehicle", entityId: car } as const;
+    const allocate = (user: User, expenseId: string, entityId = car) => user.send("POST", core("/costs/allocate"), { expenseId, subject: { ...subject, entityId } });
+    for (const id of [mats, mats, old]) ok(await allocate(h.ana, id));
+
+    const costs = async (query = "") => ok(await h.ana.send("GET", url(`/costs${query}`)));
+    const year = await costs();
+    expect(year.totalCents).toBe(61_003 + 3_450);
+    expect(year.categories).toEqual([{ category: "REPAIR", totalCents: 61_003, count: 1 }, { category: "ALLOCATED", totalCents: 3_450, count: 1 }]);
+    expect(year.months.reduce((sum: number, month: { totalCents: number }) => sum + month.totalCents, 0)).toBe(year.totalCents);
+    expect(year.entries[0]).toEqual({ entityType: "expense", entityId: mats, category: "ALLOCATED", date: day(-5), title: "Alfombrillas", amountCents: 3_450, path: `/expenses/${mats}` });
+    expect((await costs("?all=true")).totalCents).toBe(61_003 + 3_450 + 9_900);
+    expect((await costs(`?from=${day(-500)}&to=${day(-500)}`)).totalCents).toBe(9_900);
+    const ctx = await h.contextOf(h.ana, home);
+    expect((await sumCostsBySubject(ctx, subject)).totalCents).toBe(61_003 + 3_450 + 9_900);
+    expect((await sumCostsBySubject(ctx, subject, { from: year.from })).totalCents).toBe(year.totalCents);
+
+    // El gasto de un registro ya tiene origen: no se puede contar otra vez.
+    const linked = await integrationDb().selectFrom("expenses_expense").select("id").where("householdId", "=", home.id).where("originModule", "=", "vehicles").executeTakeFirstOrThrow();
+    expect(await allocate(h.ana, linked.id)).toMatchObject({ status: 409, json: { code: "EXPENSE_HAS_ORIGIN" } });
+
+    ok(await h.ana.send("PATCH", core(`/expenses/expenses/${mats}`), { amountCents: 4_000, date: day(-6) }));
+    await h.deliver(home);
+    expect((await costs()).entries[0]).toMatchObject({ amountCents: 4_000, date: day(-6) });
+    ok(await h.ana.send("DELETE", core(`/expenses/expenses/${mats}`)));
+    await h.deliver(home);
+    expect((await costs()).totalCents).toBe(61_003);
+  });
+
+  it("RF-NUC-174 (vehículos): se ofrecen los del garaje por nombre, matrícula o modelo, no los archivados ni los de otro hogar; `LIMITED` no imputa", async () => {
+    const core = (rest: string) => `/api/v1/households/${home.id}${rest}`;
+    const moto = await h.newVehicle(home, { name: "Moto", type: "MOTORCYCLE", make: "Honda", model: "Niña", plate: "1234 BCD" });
+    const foreign = await h.newVehicle(await h.newHome());
+    const targets = async (user: User, q = "") =>
+      ok(await user.send("GET", core(`/costs/targets?q=${encodeURIComponent(q)}`))).items.flatMap((item: { ref: { moduleId: string; entityId: string } }) => (item.ref.moduleId === "vehicles" ? [item.ref.entityId] : []));
+    expect(await targets(h.ana)).toEqual([car, moto]);
+    for (const q of ["1234bcd", "34 BC", "honda", "nina"]) expect(await targets(h.carlos, q), q).toEqual([moto]);
+    expect(await targets(h.eva)).toEqual([]);
+
+    const { id: expenseId } = ok(await h.eva.send("POST", core("/expenses/expenses"), { description: "Casco", amountCents: 5_000 }), 201);
+    const allocate = (user: User, entityId: string) => user.send("POST", core("/costs/allocate"), { expenseId, subject: { moduleId: "vehicles", entityType: "vehicle", entityId } });
+    expect((await allocate(h.eva, moto)).status).toBe(403);
+    expect((await allocate(h.ana, foreign)).status).toBe(404);
+    ok(await allocate(h.ana, moto));
+    ok(await h.ana.send("POST", home.V(`/vehicles/${moto}/archive`), { reason: "SOLD" }));
+    expect(await targets(h.ana)).toEqual([car]);
+    // Vendido, lo que ya se le imputó sigue en su historial.
+    expect(ok(await h.ana.send("GET", url("/costs", moto))).totalCents).toBe(5_000);
+  });
+
   it("RNF-VEH-03 (ITV y seguros): lo de otro hogar o de otro vehículo es 404 en todas las rutas", async () => {
     const [i, p] = [await inspect({ validUntilDate: day(90) }), await insure()];
     const sibling = await h.newVehicle(home, { name: "Moto", type: "MOTORCYCLE" });
