@@ -112,6 +112,14 @@ export function readRefuelDraft(draft: RefuelDraft, vehicle: RefuelVehicle | und
   return { energyKind, energies, unit: energyKind && energyUnit(energyKind), chargeKind, amounts, calculated, fromHomePrice, isHomeCharge: chargeKind === "HOME", problem };
 }
 
+/** Al editar, la tarifa doméstica no se propone hasta que se toca lo que cuesta: cambiar las notas no pone un importe. */
+function pricingFor(draft: RefuelDraft, refuel: Refuel | undefined, vehicle: RefuelVehicle | undefined, decimal: string): RefuelVehicle | undefined {
+  if (!refuel || !vehicle) return vehicle;
+  const original = refuelToDraft(refuel, decimal);
+  const same = (["energyKind", "chargeKind", "quantity", "unitPrice", "amount"] as const).every((key) => draft[key] === original[key]);
+  return same ? { ...vehicle, homeElectricityPriceMillis: null } : vehicle;
+}
+
 /** ¿Se propone «Añadir a Gastos»? La recarga en casa ya está en la factura de la luz (RF-VEH-12 b). */
 export const refuelExpenseByDefault = (settings: Pick<VehiclesSettings, "createExpenseByDefault">, isHomeCharge: boolean): boolean => (isHomeCharge ? settings.createExpenseByDefault.homeCharge : settings.createExpenseByDefault.refuel);
 
@@ -140,7 +148,7 @@ export function refuelCreateInput(draft: RefuelDraft, vehicle: RefuelVehicle | u
 /** Solo lo que cambia. Cantidad, precio e importe van juntos: los tres cuadran entre sí. */
 export function refuelUpdateInput(draft: RefuelDraft, refuel: Refuel, vehicle: RefuelVehicle | undefined, decimal: string): UpdateRefuelInput {
   const before = { ...refuelValues(refuelToDraft(refuel, decimal), vehicle), quantityMilli: refuel.quantityMilli, unitPriceMillis: refuel.unitPriceMillis, amountCents: refuel.amountCents, odometerKm: refuel.odometerKm } as Record<string, unknown>;
-  const after = refuelValues(draft, vehicle);
+  const after = refuelValues(draft, pricingFor(draft, refuel, vehicle, decimal));
   const { quantityMilli, unitPriceMillis, amountCents } = after;
   // Un vehículo que ya no lleva cuentakilómetros no borra los que se apuntaron.
   if (vehicle?.tracksOdometer === false) after.odometerKm = refuel.odometerKm;
@@ -175,7 +183,7 @@ export function useRefuelForm({ vehicle, settings, today, refuel, decimalSeparat
   // Un identificador por apertura: reintentar el alta no la duplica (RF-VEH-08 e).
   const [id] = useState(createId);
   const [draft, setDraft] = useState<RefuelDraft>(() => (refuel ? refuelToDraft(refuel, decimalSeparator) : newRefuelDraft(today)));
-  const reading = readRefuelDraft(draft, vehicle);
+  const reading = readRefuelDraft(draft, pricingFor(draft, refuel, vehicle, decimalSeparator));
   return {
     ...reading,
     id,

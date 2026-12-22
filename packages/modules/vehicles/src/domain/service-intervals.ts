@@ -33,8 +33,8 @@ export interface PlanDue {
   status: DueStatus;
 }
 
-/** Más allá no se estima: con un uso mínimo, la fecha no diría nada. */
-const MAX_ESTIMATE_DAYS = 36_500;
+/** Diez años: más allá no se estima, porque con un uso mínimo la fecha no diría nada. */
+const MAX_ESTIMATE_DAYS = 3650;
 
 export function planDue(plan: PlanInput, context: DueContext): PlanDue {
   const { today, current, usage, dueSoonKm, dueSoonDays } = context;

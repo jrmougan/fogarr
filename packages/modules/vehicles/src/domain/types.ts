@@ -668,7 +668,7 @@ export const costBreakdownSchema = z.object({
   truncated: z.boolean(),
 });
 export type CostBreakdown = z.infer<typeof costBreakdownSchema>;
-/** Sin fechas, los últimos 12 meses; `all=true`, todo el historial. */
+/** Sin fechas, los últimos 12 meses hasta hoy; `all=true`, todo el historial. */
 export const costBreakdownInputSchema = rangeInputSchema.extend({ all: queryBoolean.optional() });
 
 export const locatedEntitySchema = z.object({ vehicleId: z.string(), path: z.string() });

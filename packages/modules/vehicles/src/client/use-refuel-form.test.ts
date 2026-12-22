@@ -68,6 +68,13 @@ describe("formulario de repostaje", () => {
     expect(refuelUpdateInput({ ...original, notes: "x" }, saved, { ...car, tracksOdometer: false }, ",")).toEqual({ notes: "x" });
   });
 
+  it("RF-VEH-12 (edición): cambiar solo las notas de una recarga en casa sin importe no le pone la tarifa", () => {
+    const home: Refuel = { ...saved, energyKind: "ELECTRICITY", chargeKind: "HOME", quantityMilli: 40_000, unitPriceMillis: null, amountCents: null };
+    const original = refuelToDraft(home, ",");
+    expect(refuelUpdateInput({ ...original, notes: "x" }, home, plugin, ",")).toEqual({ notes: "x" });
+    expect(refuelUpdateInput({ ...original, quantity: "20" }, home, plugin, ",")).toEqual({ quantityMilli: 20_000, unitPriceMillis: 150, amountCents: 300 });
+  });
+
   it("RF-VEH-08 (edición): un precio que no sale de los otros dos se conserva a la vista", () => {
     const rounded = { ...saved, unitPriceMillis: 1_460 };
     const original = refuelToDraft(rounded, ",");

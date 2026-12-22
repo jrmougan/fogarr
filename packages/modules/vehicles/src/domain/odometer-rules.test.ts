@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { currentOdometer, estimateUsage, findOdometerConflict, isOdometerJump, odometerAt, odometerScale, type OdometerPoint } from "./odometer-rules";
+import { assumedKm, currentOdometer, estimateUsage, findOdometerConflict, isOdometerJump, odometerAt, odometerScale, type OdometerPoint } from "./odometer-rules";
 
 const point = (id: string, date: string, km: number, previousFinalKm: number | null = null): OdometerPoint => ({ id, date, km, previousFinalKm });
 
@@ -53,6 +53,21 @@ describe("cambio de cuentakilómetros", () => {
     const twice = odometerScale([...points, point("y", "2026-04-01", 50_000, 1000)]);
     expect(twice.toTotal(50_100, "2026-05-01")).toBe(101_400);
     expect(twice.toCurrentShown(101_400)).toBe(50_100);
+  });
+
+  it("RF-VEH-50: el día del cambio queda el cuentakilómetros nuevo, también con otra lectura igual que el viejo", () => {
+    const change = point("x", "2026-03-01", 0, 80_000);
+    const repair = point("r", "2026-03-01", 80_000);
+    for (const day of [[change, repair], [repair, change]]) {
+      expect(currentOdometer(day)?.id).toBe("x");
+      expect(assumedKm(day, "2026-04-01")).toBe(0);
+    }
+  });
+
+  it("RF-VEH-50: unos kilómetros que quedaron en el cuentakilómetros viejo no los enseña el nuevo", () => {
+    const scale = odometerScale([point("x", "2026-03-01", 0, 80_000)]);
+    expect(scale.toCurrentShown(75_000)).toBeNull();
+    expect(scale.toCurrentShown(80_000)).toBe(0);
   });
 
   it("RF-VEH-50: sin el cambio, las lecturas siguientes ya no encajan", () => {

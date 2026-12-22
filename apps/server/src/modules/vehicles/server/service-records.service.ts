@@ -119,11 +119,12 @@ async function requirePlans(db: TenantDb, vehicleId: string, ids: readonly strin
 
 /**
  * Kilómetros con los que queda. Si cumple un plan por kilómetros y no los trae, los que marcaba el
- * vehículo ese día: sin ellos el plan dejaría de vencer. Supuestos, no crean lectura.
+ * vehículo ese día: sin ellos el plan dejaría de vencer. Supuestos, no crean lectura. `ownReadingId`: la
+ * suya, que no cuenta, porque si se quita es que estaba mal.
  */
-async function kmOf(tx: TenantDb, vehicle: VehicleRow, date: PlainDate, km: number | null, plans: ReadonlyArray<{ intervalKm: number | null }>): Promise<number | null> {
+async function kmOf(tx: TenantDb, vehicle: VehicleRow, date: PlainDate, km: number | null, plans: ReadonlyArray<{ intervalKm: number | null }>, ownReadingId?: string): Promise<number | null> {
   if (km !== null || !vehicle.tracksOdometer || !plans.some((plan) => plan.intervalKm !== null)) return km;
-  const assumed = assumedKm(await odometerPoints(tx, vehicle.id), date);
+  const assumed = assumedKm((await odometerPoints(tx, vehicle.id)).filter((point) => point.id !== ownReadingId), date);
   if (assumed === null) throw invalid("odometerKm", "Indica los kilómetros: el plan que cumple va por kilómetros");
   return assumed;
 }
@@ -219,7 +220,7 @@ export async function updateServiceRecord(ctx: HouseholdContext, input: In["serv
     const wanted = {
       kind: input.kind ?? row.kind,
       serviceDate,
-      odometerKm: await kmOf(tx, vehicle, serviceDate, statedKm, plans),
+      odometerKm: await kmOf(tx, vehicle, serviceDate, statedKm, plans, reading?.id),
       title: input.title ?? row.title,
       workshopContactId: input.workshopContactId === undefined ? row.workshopContactId : input.workshopContactId,
       isSelfService: input.isSelfService ?? row.isSelfService,

@@ -319,6 +319,14 @@ describe.skipIf(!integrationDatabaseAvailable())("vehículos: planes e intervenc
     expect(seen.every(([, count]) => count === 1)).toBe(true);
   });
 
+  it("RF-VEH-16 y RF-VEH-17: quitar unos kilómetros mal escritos deja los que marcaba ese día, no los mismos", async () => {
+    await read(60_000, day(-20));
+    const { id } = await plan({ intervalKm: 15_000, baselineDate: day(-300), baselineOdometerKm: 45_000 });
+    const { id: done } = await record({ servicePlanIds: [id], odometerKm: 600_000, serviceDate: day(-5) });
+    ok(await h.ana.send("PATCH", url(`/service-records/${done}`), { odometerKm: null }));
+    expect(await planNow(id)).toMatchObject({ lastDoneOdometerKm: 60_000, nextDueOdometerKm: 75_000 });
+  });
+
   it("RF-VEH-14 (kilómetros añadidos después): la última vez sin kilómetros cuenta con los de ese día", async () => {
     await read(50_000, day(-200));
     const { id } = await plan({ intervalMonths: 12, baselineDate: day(-300) });

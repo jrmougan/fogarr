@@ -38,6 +38,9 @@ describe("vencimiento de un plan", () => {
     expect(due).toMatchObject({ estimatedKmDueDate: "2026-09-09", effectiveDueDate: "2026-09-09" });
     const slow = planDue(plan, at("2026-06-01", 65_000, { usage: { km: 1, days: 365, source: "DECLARED" } }));
     expect(slow).toMatchObject({ estimatedKmDueDate: null, effectiveDueDate: "2027-03-01" });
+    // Más allá de diez años no hay fecha.
+    const inDays = (days: number) => planDue(plan, at("2026-06-01", 65_000, { usage: { km: 10_000, days, source: "DECLARED" } })).estimatedKmDueDate;
+    expect([inDays(3650), inDays(3651)]).toEqual(["2036-05-29", null]);
   });
 
   it("RF-VEH-07b b: solo por kilómetros y sin uso estimado, faltan kilómetros pero no hay fecha", () => {

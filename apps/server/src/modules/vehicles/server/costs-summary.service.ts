@@ -23,7 +23,8 @@ export async function getCosts(ctx: HouseholdContext, input: In["costs"]["get"],
   const { id: vehicleId } = await readVehicle(ctx, input.vehicleId);
   const today = todayOf(ctx);
   const from = input.all ? null : (input.from ?? (input.to === undefined ? addToPlainDate(today, { years: -1, days: 1 }) : null));
-  const to = input.all ? null : (input.to ?? null);
+  // Sin fechas, hasta hoy: el seguro ya renovado cuenta cuando empiece.
+  const to = input.all ? null : (input.to ?? (input.from === undefined ? today : null));
   if (from !== null && to !== null && from > to) throw invalid("to", "El periodo termina antes de empezar");
 
   const { db } = ctx;

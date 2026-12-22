@@ -24,8 +24,8 @@ interface OdometerChange {
 export interface OdometerScale {
   /** Kilómetros acumulados de lo que marcaba un día. */
   toTotal(km: number, date: PlainDate): number;
-  /** Lo que marca el cuentakilómetros ACTUAL con esos kilómetros acumulados. */
-  toCurrentShown(totalKm: number): number;
+  /** Lo que marca el cuentakilómetros ACTUAL con esos kilómetros acumulados; `null` si quedaron en uno anterior. */
+  toCurrentShown(totalKm: number): number | null;
 }
 
 const byDate = (a: { date: PlainDate }, b: { date: PlainDate }) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
@@ -40,7 +40,10 @@ export function odometerScale(points: readonly OdometerPoint[]): OdometerScale {
     date > change.date || (date === change.date && Math.abs(km - change.newKm) <= Math.abs(km - change.finalKm));
   return {
     toTotal: (km, date) => changes.reduce((total, change) => (after(change, km, date) ? total + change.finalKm - change.newKm : total), km),
-    toCurrentShown: (totalKm) => changes.reduce((shown, change) => shown - change.finalKm + change.newKm, totalKm),
+    toCurrentShown: (totalKm) => {
+      const shown = changes.reduce((km, change) => km - change.finalKm + change.newKm, totalKm);
+      return shown < 0 ? null : shown;
+    },
   };
 }
 
@@ -97,13 +100,19 @@ export function isOdometerJump(points: readonly OdometerPoint[], candidateId: st
   return previous !== null && total - previous.total > ODOMETER_JUMP_KM_PER_DAY * Math.max(1, daysBetween(previous.date, candidate.date));
 }
 
-/** La lectura vigente un día: la última hasta entonces y, ese día, la de más kilómetros acumulados. */
+/** La lectura vigente un día: la última hasta entonces y, ese día, la de más kilómetros acumulados; si empatan, el cambio de cuentakilómetros, que es el que queda puesto. */
 export function odometerAt(points: readonly OdometerPoint[], date: PlainDate): OdometerPoint | null {
   const scale = odometerScale(points);
   let best: OdometerPoint | null = null;
   for (const point of points) {
     if (point.date > date) continue;
-    if (!best || point.date > best.date || (point.date === best.date && scale.toTotal(point.km, point.date) >= scale.toTotal(best.km, best.date))) best = point;
+    if (!best || point.date > best.date) {
+      best = point;
+      continue;
+    }
+    if (point.date < best.date) continue;
+    const ahead = scale.toTotal(point.km, point.date) - scale.toTotal(best.km, best.date);
+    if (ahead > 0 || (ahead === 0 && best.previousFinalKm == null)) best = point;
   }
   return best;
 }

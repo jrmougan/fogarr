@@ -307,6 +307,7 @@ describe.skipIf(!integrationDatabaseAvailable())("vehículos: ITV y seguros (Pos
     ok(await h.ana.send("POST", url("/service-records"), { title: "Antigua", amountCents: 1_000, serviceDate: day(-500) }), 201);
     ok(await h.ana.send("PATCH", url(`/service-records/${service.id}`), { amountCents: 10_001 }));
     const costs = ok(await h.ana.send("GET", url("/costs")));
+    expect(costs.to).toBe(today);
     expect(costs.totalCents).toBe(40_000 + 4_575 + 61_003 + 10_001);
     expect(Object.fromEntries(costs.categories.map((item: { category: string; totalCents: number }) => [item.category, item.totalCents]))).toEqual({ INSURANCE: 40_000, INSPECTION: 4_575, REPAIR: 61_003, SERVICE: 10_001 });
     const subject = { moduleId: "vehicles", entityType: "vehicle", entityId: car } as const;
@@ -322,6 +323,13 @@ describe.skipIf(!integrationDatabaseAvailable())("vehículos: ITV y seguros (Pos
     ok(await h.ana.send("PATCH", `/api/v1/households/${home.id}/expenses/expenses/${cost?.providerRefId}`, { amountCents: 12_000 }));
     await h.deliver(home);
     expect(ok(await h.ana.send("GET", url(`/service-records/${service.id}`)))).toMatchObject({ amountCents: 12_000, cost: { amountCents: 12_000 } });
+  });
+
+  it("RF-VEH-41 b: el seguro renovado que aún no ha empezado no cuenta en los últimos 12 meses", async () => {
+    const policy = await insure({ amountCents: 40_000 });
+    ok(await h.ana.send("POST", url(`/insurance-policies/${policy.id}/renew`), { amountCents: 41_500 }), 201);
+    expect(ok(await h.ana.send("GET", url("/costs"))).totalCents).toBe(40_000);
+    expect(ok(await h.ana.send("GET", url("/costs?all=true"))).totalCents).toBe(81_500);
   });
 
   it("RF-NUC-174 y RF-VEH-41: un gasto imputado al vehículo suma una vez en su año y su mes, sigue al gasto y desaparece con él", async () => {
