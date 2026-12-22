@@ -1,8 +1,35 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Descriptor del módulo «Vehículos»: la parte compartida de su contrato. Solo datos;
 // lo importan el servidor, la web y la aplicación. Especificación: docs/spec/05-vehiculos.md.
-import { z } from "zod";
-import type { ModuleDescriptor } from "@fogarr/core/kernel";
+import type { EntityDef, ModuleDescriptor } from "@fogarr/core/kernel";
+import { VEHICLES_DEFAULT_SETTINGS, vehiclesSettingsSchema } from "./domain/settings";
+import {
+  inspectionEventSchema,
+  inspectionRecordedEventSchema,
+  odometerReadingEventSchema,
+  policyEventSchema,
+  policyRenewedEventSchema,
+  refuelEventSchema,
+  refuelRecordedEventSchema,
+  servicePlanEventSchema,
+  serviceRecordEventSchema,
+  serviceRecordRecordedEventSchema,
+  vehicleArchivedEventSchema,
+  vehicleEventSchema,
+} from "./domain/types";
+
+/** Un registro de un vehículo: con adjuntos y con coste, salvo que se diga otra cosa. */
+const child = (type: string, icon: string, options: Partial<EntityDef>): EntityDef => ({
+  type,
+  labelKey: `vehicles.entity.${type}`,
+  icon,
+  attachable: true,
+  remindable: false,
+  costable: true,
+  readPermission: "vehicles.vehicle.read",
+  href: (id) => `/vehicles/go/${type}/${id}`,
+  ...options,
+});
 
 export const vehiclesDescriptor: ModuleDescriptor = {
   id: "vehicles",
@@ -32,18 +59,49 @@ export const vehiclesDescriptor: ModuleDescriptor = {
     { key: "vehicles.data.export", labelKey: "vehicles.perm.dataExport", minRole: "MEMBER" },
     { key: "vehicles.settings.manage", labelKey: "vehicles.perm.settingsManage", minRole: "ADMIN" },
   ],
-  // TODO(vehicles): resto de entidades (`/vehicles/go/{entityType}/{entityId}`) del apartado 4.4.
+  // Apartado 4.4. Los registros no tienen ruta propia sin conocer su vehículo: `/vehicles/go/…` la busca.
   entities: [
-    { type: "vehicle", labelKey: "vehicles.entity.vehicle", icon: "Car", attachable: true, remindable: true, costable: false, href: (id) => `/vehicles/${id}` },
-    { type: "refuel", labelKey: "vehicles.entity.refuel", icon: "Fuel", attachable: true, remindable: false, costable: true, costReceiptRoles: ["receipt"], href: (id) => `/vehicles/go/refuel/${id}` },
-    { type: "serviceRecord", labelKey: "vehicles.entity.serviceRecord", icon: "Wrench", attachable: true, remindable: false, costable: true, costReceiptRoles: ["invoice"], href: (id) => `/vehicles/go/serviceRecord/${id}` },
+    { type: "vehicle", labelKey: "vehicles.entity.vehicle", icon: "Car", attachable: true, remindable: true, costable: false, costAllocationPermission: "vehicles.record.create", readPermission: "vehicles.vehicle.read", href: (id) => `/vehicles/${id}` },
+    child("refuel", "Fuel", { costReceiptRoles: ["receipt"] }),
+    child("servicePlan", "CalendarClock", { attachable: false, remindable: true, costable: false }),
+    child("serviceRecord", "Wrench", { costReceiptRoles: ["invoice"] }),
+    // El informe y la póliza llevan datos personales: no pasan al gasto.
+    child("inspection", "ClipboardCheck", { remindable: true }),
+    child("insurancePolicy", "ShieldCheck", { remindable: true }),
   ],
-  // TODO(vehicles): resto de eventos del apartado 9.1 y ajustes del apartado 4.3.
+  // Para lo demás valen los tipos del núcleo (póliza, factura, garantía…).
+  documentKinds: [
+    { key: "vehicles.registrationCertificate", labelKey: "vehicles.document.registrationCertificate" },
+    { key: "vehicles.technicalSheet", labelKey: "vehicles.document.technicalSheet" },
+    { key: "vehicles.insuranceReceipt", labelKey: "vehicles.document.insuranceReceipt" },
+    { key: "vehicles.inspectionReport", labelKey: "vehicles.document.inspectionReport" },
+  ],
+  // Apartado 9.1. Sin nombres, matrículas ni importes.
   events: [
-    { name: "vehicles.vehicle.created", schema: z.object({ vehicleId: z.string() }), audit: true },
-    { name: "vehicles.vehicle.updated", schema: z.object({ vehicleId: z.string() }), audit: true },
+    { name: "vehicles.vehicle.created", schema: vehicleEventSchema, audit: true },
+    { name: "vehicles.vehicle.updated", schema: vehicleEventSchema, audit: true },
+    { name: "vehicles.vehicle.archived", schema: vehicleArchivedEventSchema, audit: true },
+    { name: "vehicles.vehicle.restored", schema: vehicleEventSchema, audit: true },
+    { name: "vehicles.odometerReading.recorded", schema: odometerReadingEventSchema, audit: false },
+    { name: "vehicles.refuel.recorded", schema: refuelRecordedEventSchema, audit: true },
+    { name: "vehicles.refuel.updated", schema: refuelEventSchema, audit: true },
+    { name: "vehicles.refuel.deleted", schema: refuelEventSchema, audit: true },
+    { name: "vehicles.servicePlan.created", schema: servicePlanEventSchema, audit: true },
+    { name: "vehicles.servicePlan.updated", schema: servicePlanEventSchema, audit: true },
+    { name: "vehicles.servicePlan.deleted", schema: servicePlanEventSchema, audit: true },
+    { name: "vehicles.serviceRecord.recorded", schema: serviceRecordRecordedEventSchema, audit: true },
+    { name: "vehicles.serviceRecord.updated", schema: serviceRecordEventSchema, audit: true },
+    { name: "vehicles.serviceRecord.deleted", schema: serviceRecordEventSchema, audit: true },
+    { name: "vehicles.inspection.recorded", schema: inspectionRecordedEventSchema, audit: true },
+    { name: "vehicles.inspection.updated", schema: inspectionEventSchema, audit: true },
+    { name: "vehicles.inspection.deleted", schema: inspectionEventSchema, audit: true },
+    { name: "vehicles.insurancePolicy.created", schema: policyEventSchema, audit: true },
+    { name: "vehicles.insurancePolicy.updated", schema: policyEventSchema, audit: true },
+    { name: "vehicles.insurancePolicy.renewed", schema: policyRenewedEventSchema, audit: true },
+    { name: "vehicles.insurancePolicy.deleted", schema: policyEventSchema, audit: true },
   ],
   dashboard: [{ id: "vehicles.upcoming", order: 40, size: "wide", permission: "vehicles.vehicle.read" }],
+  settings: { schema: vehiclesSettingsSchema, defaults: VEHICLES_DEFAULT_SETTINGS },
   costs: { readPermission: "vehicles.vehicle.read" },
   offline: { level: "queue" },
 };

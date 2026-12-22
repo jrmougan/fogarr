@@ -117,11 +117,25 @@ export type Timestamp = ColumnType<Date, Date | string, Date | string>;
 
 export type VehiclesArchiveReason = "OTHER" | "SCRAPPED" | "SOLD";
 
+export type VehiclesChargeKind = "HOME" | "PUBLIC_AC" | "PUBLIC_DC";
+
+export type VehiclesEnergyKind = "CNG" | "DIESEL" | "ELECTRICITY" | "GASOLINE" | "HYDROGEN" | "LPG";
+
 export type VehiclesFuelType = "CNG_BIFUEL" | "DIESEL" | "ELECTRIC" | "GASOLINE" | "HYBRID_DIESEL" | "HYBRID_GASOLINE" | "HYDROGEN" | "LPG_BIFUEL" | "NONE" | "OTHER" | "PLUGIN_HYBRID_DIESEL" | "PLUGIN_HYBRID_GASOLINE";
 
 export type VehiclesInspectionDateSource = "FROM_INSPECTION" | "MANUAL" | "SUGGESTED";
 
+export type VehiclesInspectionResult = "FAVORABLE" | "FAVORABLE_WITH_DEFECTS" | "NEGATIVE" | "UNFAVORABLE";
+
+export type VehiclesInsuranceCoverage = "COMPREHENSIVE" | "COMPREHENSIVE_EXCESS" | "OTHER" | "THIRD_PARTY" | "THIRD_PARTY_PLUS";
+
+export type VehiclesOdometerSource = "INSPECTION" | "ISSUE" | "MANUAL" | "PURCHASE" | "REFUEL" | "REPLACEMENT" | "SALE" | "SERVICE";
+
 export type VehiclesOwnershipKind = "COMPANY" | "FINANCED" | "LEASED" | "OWNED";
+
+export type VehiclesPaymentFrequency = "ANNUAL" | "MONTHLY" | "QUARTERLY" | "SEMIANNUAL";
+
+export type VehiclesServiceKind = "BODYWORK" | "MAINTENANCE" | "OTHER" | "REPAIR" | "TYRES";
 
 export type VehiclesVehicleType = "BICYCLE" | "CAR" | "EBIKE" | "KICK_SCOOTER" | "MOPED" | "MOTORCYCLE" | "MOTORHOME" | "OTHER" | "TRAILER" | "VAN";
 
@@ -1186,6 +1200,145 @@ export interface PetsPet {
   updatedAt: Generated<Timestamp>;
 }
 
+export interface VehiclesDriver {
+  createdAt: Generated<Timestamp>;
+  householdId: string;
+  id: string;
+  isPrimary: Generated<boolean>;
+  memberId: string;
+  updatedAt: Generated<Timestamp>;
+  vehicleId: string;
+}
+
+export interface VehiclesInspection {
+  amountCents: number | null;
+  createdAt: Generated<Timestamp>;
+  createdByMemberId: string | null;
+  defects: string | null;
+  householdId: string;
+  id: string;
+  inspectionDate: string;
+  odometerKm: number | null;
+  recheckByDate: string | null;
+  reportNumber: string | null;
+  result: VehiclesInspectionResult;
+  stationContactId: string | null;
+  updatedAt: Generated<Timestamp>;
+  validUntilDate: string | null;
+  vehicleId: string;
+}
+
+export interface VehiclesInsurancePolicy {
+  amountCents: number | null;
+  assistanceContactId: string | null;
+  autoRenews: Generated<boolean>;
+  coverage: Generated<VehiclesInsuranceCoverage>;
+  createdAt: Generated<Timestamp>;
+  createdByMemberId: string | null;
+  endDate: string;
+  excessCents: number | null;
+  householdId: string;
+  id: string;
+  insurerContactId: string | null;
+  notes: string | null;
+  paymentFrequency: Generated<VehiclesPaymentFrequency>;
+  policyholderMemberId: string | null;
+  policyNumber: string | null;
+  previousPolicyId: string | null;
+  startDate: string;
+  updatedAt: Generated<Timestamp>;
+  vehicleId: string;
+}
+
+export interface VehiclesOdometerReading {
+  clientInputHash: string | null;
+  createdAt: Generated<Timestamp>;
+  createdByMemberId: string | null;
+  householdId: string;
+  id: string;
+  note: string | null;
+  odometerKm: number;
+  previousFinalKm: number | null;
+  readingDate: string;
+  source: Generated<VehiclesOdometerSource>;
+  sourceId: string | null;
+  sourceType: string | null;
+  updatedAt: Generated<Timestamp>;
+  vehicleId: string;
+}
+
+export interface VehiclesRefuel {
+  amountCents: number | null;
+  chargeKind: VehiclesChargeKind | null;
+  clientInputHash: string | null;
+  createdAt: Generated<Timestamp>;
+  createdByMemberId: string | null;
+  energyKind: VehiclesEnergyKind;
+  householdId: string;
+  id: string;
+  isFullTank: Generated<boolean>;
+  missedPrevious: Generated<boolean>;
+  notes: string | null;
+  odometerKm: number | null;
+  quantityMilli: number;
+  refuelDate: string;
+  station: string | null;
+  unitPriceMillis: number | null;
+  updatedAt: Generated<Timestamp>;
+  vehicleId: string;
+}
+
+export interface VehiclesServicePlan {
+  baselineDate: string;
+  baselineOdometerKm: number | null;
+  createdAt: Generated<Timestamp>;
+  createdByMemberId: string | null;
+  cycleNumber: Generated<number>;
+  householdId: string;
+  id: string;
+  intervalKm: number | null;
+  intervalMonths: number | null;
+  isActive: Generated<boolean>;
+  isBaselineEstimated: Generated<boolean>;
+  lastDoneDate: string;
+  lastDoneOdometerKm: number | null;
+  notes: string | null;
+  reminderDueDate: string | null;
+  title: string;
+  updatedAt: Generated<Timestamp>;
+  vehicleId: string;
+}
+
+export interface VehiclesServiceRecord {
+  amountCents: number | null;
+  createdAt: Generated<Timestamp>;
+  createdByMemberId: string | null;
+  description: string | null;
+  householdId: string;
+  id: string;
+  isSelfService: Generated<boolean>;
+  kind: Generated<VehiclesServiceKind>;
+  needsReview: Generated<boolean>;
+  odometerKm: number | null;
+  serviceDate: string;
+  sourceReminderId: string | null;
+  title: string;
+  updatedAt: Generated<Timestamp>;
+  vehicleId: string;
+  warrantyUntilDate: string | null;
+  warrantyUntilKm: number | null;
+  workshopContactId: string | null;
+}
+
+export interface VehiclesServiceRecordPlan {
+  createdAt: Generated<Timestamp>;
+  householdId: string;
+  id: string;
+  servicePlanId: string;
+  serviceRecordId: string;
+  updatedAt: Generated<Timestamp>;
+}
+
 export interface VehiclesVehicle {
   archivedAt: Timestamp | null;
   archiveReason: VehiclesArchiveReason | null;
@@ -1307,5 +1460,13 @@ export interface DB {
   maintenance_task_template: MaintenanceTaskTemplate;
   maintenance_warranty: MaintenanceWarranty;
   pets_pet: PetsPet;
+  vehicles_driver: VehiclesDriver;
+  vehicles_inspection: VehiclesInspection;
+  vehicles_insurance_policy: VehiclesInsurancePolicy;
+  vehicles_odometer_reading: VehiclesOdometerReading;
+  vehicles_refuel: VehiclesRefuel;
+  vehicles_service_plan: VehiclesServicePlan;
+  vehicles_service_record: VehiclesServiceRecord;
+  vehicles_service_record_plan: VehiclesServiceRecordPlan;
   vehicles_vehicle: VehiclesVehicle;
 }

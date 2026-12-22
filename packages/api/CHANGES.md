@@ -6,6 +6,18 @@ Dentro de `/api/v1` solo se admiten cambios aditivos (`docs/arquitectura/05-clie
 
 Cola de escrituras de la aplicación (`docs/cambios/2026-12-10-app-adjuntos-y-cola.md`). El contrato no cambia: `createApiClient` acepta un contexto por llamada (`ApiCallContext { idempotencyKey? }`) que envía `Idempotency-Key` solo en esa petición; exporta `IDEMPOTENCY_KEY_HEADER`, `IDEMPOTENT_REPLAYED_HEADER` e `isOfflineProcedure(path)`. Sin contexto, el cliente se comporta igual que antes.
 
+## Revisión 39 (sin publicar)
+
+Módulo Vehículos, primera parte (`docs/cambios/2026-12-20-modulo-vehiculos.md`; `docs/spec/05-vehiculos.md` §5). Rutas bajo `H/vehicles`; un id de otro hogar, o de otro vehículo, responde 404; borrar devuelve `{ id, deleted: true }`.
+
+- `vehicles.vehicles.list` gana `archived` y `mine`, y cada vehículo, secciones, conductores, foto, fecha de la última lectura, `status` y `nextDue`.
+- Nuevos `vehicles.create` · `get` · `update` · `archive` · `restore` y `drivers.replace`. Errores: 409 `VEHICLE_PLATE_TAKEN`, `VEHICLE_ARCHIVED`, `SECTION_DISABLED`.
+- Nuevos `odometerReadings.*` (`create`, `offline: true`; `replaceOdometer`, cambio de cuentakilómetros). Errores: 422 `ODOMETER_INCONSISTENT` (`data`: `readingDate`, `odometerKm`, `relation`), 409 `READING_IS_DERIVED`.
+- Nuevos `refuels.*` (`create` y `addAttachment`, `offline: true`; `create` no lleva el coste entero sino `expenseNotCreated`) y `consumption.get`. Errores: 422 `REFUEL_AMOUNTS_MISMATCH`, `ENERGY_NOT_ALLOWED`.
+- Nuevos `servicePlans.*` (422 `PLAN_REQUIRES_ODOMETER`), `serviceRecords.*`, `inspections.*` e `insurancePolicies.*` (con `renew`). `COST_LOCKED_*` al editar o borrar lo que lleva coste.
+- Las altas que admiten `id` de cliente responden 409 `CONFLICT` (`data.reason = "log-id-reused"`) si se reutiliza con otros datos.
+- Nuevos `overview.get`, `settings.get` · `update`, `entities.locate` y `costs.get`.
+
 ## Revisión 38 (sin publicar)
 
 Imputar un gasto ya creado a una entidad de un módulo (`docs/cambios/2026-12-20-imputar-gasto.md`; RF-NUC-174).

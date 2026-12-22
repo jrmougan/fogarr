@@ -142,12 +142,16 @@ describe.skipIf(!integrationDatabaseAvailable())("trabajos del núcleo (bootstra
       ["event.expenses.receiptScan.requested.expenses", undefined],
       ["event.core.attachment.deleted.expenses", undefined],
       ["event.core.member.left.lists", undefined],
+      ["event.core.reminder.completed.vehicles", undefined],
+      ["event.core.cost.updated.vehicles", undefined],
+      ["event.core.member.left.vehicles", undefined],
       ["event.core.reminder.completed.maintenance", undefined],
       ["event.core.reminder.skipped.maintenance", undefined],
       ["event.core.cost.updated.maintenance", undefined],
       ["event.core.member.left.maintenance", undefined],
       // De los módulos: Gastos materializa sus series recurrentes cada hora (RF-GAS-51).
       ["expenses.recurring.materialize", "5 * * * *"],
+      ["vehicles.reminders.sync", "30 4 * * *"],
       // Y Mantenimiento rehace los recordatorios que falten o sobren.
       ["maintenance.reminders.reconcile", "35 3 * * *"],
     ]);
@@ -161,7 +165,7 @@ describe.skipIf(!integrationDatabaseAvailable())("trabajos del núcleo (bootstra
     if (!first) throw new Error("no hay módulos");
     const moduleJob = { name: `${first.descriptor.id}.demo.tick`, cron: "*/10 * * * *", handler: async () => async () => {} };
     const withModuleJob = await bootstrap({ ...registry, manifests: [{ ...first, jobs: [moduleJob] }, ...rest] }, env());
-    expect(withModuleJob.jobs.jobs.map((job) => job.name)).toEqual(["core.attachments.purge", "core.maintenance.cleanup", "core.events.dispatch", "core.export.run", "core.reminders.scan", "core.sync.prune", "core.backup.run", "core.notifications.deliver", "core.notifications.receipts", "core.notifications.testPush", "event.expenses.receiptScan.requested.expenses", "event.core.attachment.deleted.expenses", "event.core.member.left.lists", "event.core.reminder.completed.maintenance", "event.core.reminder.skipped.maintenance", "event.core.cost.updated.maintenance", "event.core.member.left.maintenance", moduleJob.name, "maintenance.reminders.reconcile"]);
+    expect(withModuleJob.jobs.jobs.map((job) => job.name)).toEqual(["core.attachments.purge", "core.maintenance.cleanup", "core.events.dispatch", "core.export.run", "core.reminders.scan", "core.sync.prune", "core.backup.run", "core.notifications.deliver", "core.notifications.receipts", "core.notifications.testPush", "event.expenses.receiptScan.requested.expenses", "event.core.attachment.deleted.expenses", "event.core.member.left.lists", "event.core.reminder.completed.vehicles", "event.core.cost.updated.vehicles", "event.core.member.left.vehicles", "event.core.reminder.completed.maintenance", "event.core.reminder.skipped.maintenance", "event.core.cost.updated.maintenance", "event.core.member.left.maintenance", moduleJob.name, "vehicles.reminders.sync", "maintenance.reminders.reconcile"]);
 
     // Y una suscripción a un evento es un trabajo más: `event.<evento>.<módulo>`.
     const subscription = { event: "core.member.left", handler: async () => async () => {} };

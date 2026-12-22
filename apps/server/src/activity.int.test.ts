@@ -269,7 +269,7 @@ describe.skipIf(!integrationDatabaseAvailable())("eventos del núcleo y activida
     // Las entregas pendientes son solo las de los suscriptores (Listas y
     // Mantenimiento consumen `core.member.left`, RF-LIS-15 CA5 y RF-MAN-31) y tampoco llevan secretos.
     const outbox = await integrationDb().selectFrom("core_event_outbox").selectAll().execute();
-    expect(new Set(outbox.map((row) => `${row.event}:${row.consumer}`))).toEqual(new Set(outbox.length > 0 ? ["core.member.left:lists", "core.member.left:maintenance"] : []));
+    expect(new Set(outbox.map((row) => `${row.event}:${row.consumer}`))).toEqual(new Set(outbox.length > 0 ? ["core.member.left:lists", "core.member.left:maintenance", "core.member.left:vehicles"] : []));
     for (const secret of secrets) expect(JSON.stringify(outbox)).not.toContain(secret);
     expect(JSON.stringify(outbox)).not.toContain("@fogarr.test");
   });

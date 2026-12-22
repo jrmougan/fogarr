@@ -9,7 +9,7 @@ import { recordCost, removeAllocationsFor, updateCost } from "@/core/costs";
 import { costLockKey, costSubjectLockKey } from "@/core/costs/config";
 import { loadHouseholdContext } from "@/core/households";
 import { defineRegistry, type HouseholdContext } from "@/core/kernel";
-import { registerCostSource, withAllocatableTestEntity, withCostableTestEntity } from "@/core/testing/costable";
+import { registerCostSource, withCostableTestEntity } from "@/core/testing/costable";
 import { holdHouseholdKey, integrationDatabaseAvailable, integrationDb, useFreshDatabase, waitForLockWaiters, type FreshDatabase } from "@/core/testing/integration";
 import { createMcpHarness, type McpPerson } from "@/core/testing/mcp";
 import { seedExpenses } from "@/modules/expenses/seed";
@@ -19,11 +19,11 @@ import { bootstrap, type Bootstrapped } from "./bootstrap";
 
 // «Imputar a» (docs/spec/01-nucleo.md, RF-NUC-174; docs/cambios/2026-12-20-imputar-gasto.md) contra
 // PostgreSQL REAL, por la API y con Gastos de verdad. Destinos: las viviendas y los elementos
-// de Mantenimiento y un módulo DE MENTIRA (`withAllocatableTestEntity`: los vehículos admiten gastos).
+// de Mantenimiento y los vehículos.
 
 const COST_EVENTS = ["recorded", "updated", "removed", "detached", "allocated", "deallocated"].map((verb) => `core.cost.${verb}`);
 const testRegistry = defineRegistry(
-  withAllocatableTestEntity(withCostableTestEntity([...registry.manifests])).map((manifest) =>
+  withCostableTestEntity([...registry.manifests]).map((manifest) =>
     manifest.descriptor.id === "vehicles" ? { ...manifest, consumes: COST_EVENTS.map((event) => ({ event, handler: async () => async () => undefined })) } : manifest,
   ),
 );
@@ -117,7 +117,7 @@ describe.skipIf(!integrationDatabaseAvailable())("imputar un gasto a una entidad
     expect((await ok<ExpenseListOutput>(ana, "GET", "/expenses/expenses")).items).toHaveLength(1);
   });
 
-  it("RF-NUC-174 CA1 (módulo de mentira): vale igual para la entidad de otro módulo, sin código de Gastos ni del núcleo", async () => {
+  it("RF-NUC-174 CA1 (otro módulo): vale igual para la entidad de otro módulo, sin código de Gastos ni del núcleo", async () => {
     const { ana, car, expense } = await scene();
     expect((await allocate(ana, expense.id, car)).status).toBe(200);
     expect((await getExpense(ana, expense.id)).allocation).toMatchObject({ ...car, title: "León" });

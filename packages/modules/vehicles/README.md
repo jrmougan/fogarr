@@ -1,6 +1,6 @@
 # Módulo «Vehículos» (`vehicles`)
 
-Garaje, repostajes, mantenimiento, ITV, seguro e impuestos.
+Garaje, repostajes, mantenimiento, ITV y seguro; averías, impuesto y multas, pendientes.
 
 - **Especificación**: [`docs/spec/05-vehiculos.md`](../../../docs/spec/05-vehiculos.md)
 - **Contrato de módulo y límites de importación**: [`docs/arquitectura/02-arquitectura-modular.md`](../../../docs/arquitectura/02-arquitectura-modular.md)
@@ -10,27 +10,23 @@ Garaje, repostajes, mantenimiento, ITV, seguro e impuestos.
 | Parte | Ruta | La usan |
 |---|---|---|
 | Descriptor, dominio, contrato, *hooks* y textos (este paquete, `@fogarr/module-vehicles`) | `packages/modules/vehicles/src/` | Servidor, web y aplicación |
-| Manifiesto de servidor, servicios, API, MCP y datos iniciales | `apps/server/src/modules/vehicles/` | Solo el servidor |
+| Manifiesto de servidor, servicios, API y MCP | `apps/server/src/modules/vehicles/` | Solo el servidor |
 | Interfaz web (páginas, componentes, widgets) | `apps/web/src/modules/vehicles/` | Solo la web |
 | Aplicación (manifiesto, pantallas, componentes, widgets) | `apps/mobile/src/modules/vehicles/` | Solo la aplicación |
 | Tablas (migraciones SQL) | `apps/server/migrations/vehicles/` | Solo el servidor |
 
-## Estado actual (esqueleto)
+## Estado actual
 
-- Descriptor real: identidad, navegación, permisos, entidades, eventos, widgets y nivel sin conexión.
-- Una ruta de ejemplo en el contrato (`contract.vehicles.vehicles.list`), implementada en el servidor y consumida por el *hook* `useVehicles`.
-- Una regla pura con sus tests en `src/domain/plate.ts`.
-- Una pantalla provisional en la web y otra en la aplicación.
-- Esquema inicial mínimo (`apps/server/migrations/vehicles/0001_init.sql`), con su repositorio Kysely en `apps/server/src/modules/vehicles/server/*.repo.ts`; el resto de tablas está marcado como `TODO` en esa migración.
+Existen, en el servidor y la web: garaje y ficha, conductores, cuentakilómetros, repostajes con consumo, planes de mantenimiento, intervenciones, ITV, seguros, costes por categoría y ajustes; y 7 herramientas MCP.
 
-## Siguientes pasos
+- **Kilómetros acumulados**: con un cambio de cuentakilómetros, lo que marca el vehículo deja de servir para restar. Todo cálculo pasa por `odometerScale` (`src/domain/odometer-rules.ts`).
+- **Nada derivado se guarda a mano**: `refreshVehicle` (servidor, `refresh.ts`) recalcula al final de cada escritura los kilómetros actuales, la última vez de cada plan y sus recordatorios. El consumo se calcula al leer.
+- **Un plan** guarda su punto de partida (`baseline*`) aparte de la última vez (`lastDone*`, derivada): borrar una intervención vuelve atrás sola.
+- **Gastos imputados** (RF-NUC-174): un gasto suelto de Gastos suma en los costes del vehículo, categoría `ALLOCATED`.
+- Contactos, documentos, costes y recordatorios son del núcleo: aquí solo hay enlaces.
 
-El orden de trabajo es siempre: dominio con tests → esquemas y contrato → servicios y API con pruebas de integración → *hooks* compartidos → pantallas web → pantallas de la aplicación → herramientas MCP.
+## Pendiente
 
-1. Reglas puras de la especificación en `src/domain/` con sus tests: consumo, vencimiento de planes, sugerencia de ITV (perfil `ES`) y coste total de propiedad.
-2. Completar el descriptor (11 entidades, eventos, ajustes) y el contrato del apartado 5, incluida `entities.locate`.
-3. Completar el esquema: conductores, lecturas, repostajes, planes, intervenciones, averías, ITV, pólizas, impuestos, multas, otros costes y documentos. Cada bloque de tablas es una migración nueva: crear `apps/server/migrations/vehicles/NNNN_<descripcion>.sql` (SQL plano, con sus `CHECK`, índices y claves ajenas compuestas `(householdId, <id>)`), aplicarla con `pnpm db:migrate`, regenerar los tipos con `pnpm db:types`, clasificar cada tabla en `apps/server/src/core/db/tables.ts` y declararla en `tables` del manifiesto de servidor.
-4. Servicios con recordatorios, adjuntos y costes del núcleo; proveedores de calendario y búsqueda. Cada tabla nueva se añade a `server/export.ts` (`providers.export`), que ya existe.
-5. Pantallas web y de la aplicación (repostaje en menos de 20 segundos) y el widget `vehicles.upcoming`.
-
-Un módulo no se da por terminado solo con la web: contrato + servidor + web + pantallas de la aplicación marcadas `web + app` + textos en `es`.
+- Averías, impuesto, multas, otros costes, coste total de propiedad, historial unificado, «Papeles» completa, CSV, plantillas de plan, aviso de lectura antigua y borrado definitivo (`docs/cambios/2026-12-20-modulo-vehiculos.md`).
+- La aplicación: su pantalla sigue siendo «Abrir en la web». Los *hooks* de `src/client/` ya existen; `odometerReadings.create`, `refuels.create` y `refuels.addAttachment` son `offline` y admiten la cola.
+- La búsqueda global: depende del núcleo.

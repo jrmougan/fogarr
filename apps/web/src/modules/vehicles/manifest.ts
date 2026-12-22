@@ -3,12 +3,10 @@
 import { vehiclesDescriptor } from "@fogarr/module-vehicles/descriptor";
 import type { WebModuleManifest } from "@/core/household";
 
-const load = () => import("./widgets/placeholder-widget").then((m) => m.VehiclesPlaceholderWidget);
-
 const manifest: WebModuleManifest = {
   descriptor: vehiclesDescriptor,
   widgets: {
-    "vehicles.upcoming": load,
+    "vehicles.upcoming": () => import("./widgets/upcoming-widget").then((m) => m.VehiclesUpcomingWidget),
   },
   messages: {
     es: () => import("@fogarr/module-vehicles/i18n/es.json"),

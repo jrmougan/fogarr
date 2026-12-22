@@ -13,10 +13,15 @@ sección **Migración**.
 ### Añadido
 
 - «Imputar a…» en el detalle de un gasto: un gasto que ya existe (el ticket de una pieza, por
-  ejemplo) se asocia a una vivienda o a un elemento de Mantenimiento, sale en su ficha y suma en el
+  ejemplo) se asocia a una vivienda, a un elemento de Mantenimiento o a un vehículo, sale en su ficha y suma en el
   informe de costes. Se puede cambiar o quitar sin borrar el gasto; si se borra el gasto, desaparece
   también de allí. El ticket no lo ve quien solo ve Mantenimiento. También por MCP. Requiere la API
   revisión 38.
+- Módulo Vehículos: garaje y ficha de cada vehículo con sus conductores, cuentakilómetros,
+  repostajes y recargas con su consumo, plan de mantenimiento por kilómetros y por tiempo, trabajos
+  de taller, ITV y seguro con avisos antes de que venzan, y lo que cuesta cada vehículo por
+  categoría. Los importes se añaden a Gastos salvo que se desmarque. Los asistentes de IA pueden
+  apuntar repostajes, lecturas y trabajos. Requiere la API revisión 39.
 - Agenda de contactos del hogar («Más» → «Contactos»): el veterinario, el taller o el fontanero,
   con sus teléfonos, correo, web y horario, para todo el hogar; se buscan sin preocuparse de
   tildes, se filtran por tipo y se archivan. La ficha dice dónde se usa cada contacto, y borrarlo

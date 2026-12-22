@@ -422,8 +422,11 @@ describe.skipIf(!integrationDatabaseAvailable())("recordatorios (PostgreSQL)", (
       const ctx = await contextOf(ana, home.id, at("2027-05-01T10:00:00Z"));
       const open = await upsert(ctx, itv({ leadTimes: [] }));
       const assigned = await upsert(ctx, itv({ dedupeKey: "vehicles.itv:asignado", leadTimes: [], assigneeMemberIds: [home.carlos, abuelo, bertaMember] }));
-      // Su único asignado pierde el acceso al módulo: no se avisa a nadie, tampoco al resto.
-      const orphan = await upsert(ctx, itv({ dedupeKey: "vehicles.itv:sin-acceso", leadTimes: [], assigneeMemberIds: [home.eva] }));
+      // Su único asignado pierde el acceso al módulo: no se avisa a nadie, tampoco al resto. Si la
+      // entidad declara `readPermission` (un vehículo), se avisa a quien sí puede verla.
+      const orphan = await upsert(ctx, itv({ ref: { moduleId: "maintenance", entityType: "task", entityId: "caldera" }, kind: "maintenance.task", dedupeKey: "maintenance.task:sin-acceso", leadTimes: [], assigneeMemberIds: [home.eva] }));
+      const unassignable = await upsert(ctx, itv({ dedupeKey: "vehicles.itv:sin-acceso", leadTimes: [], assigneeMemberIds: [home.eva] }));
+      await setAccess(home.id, home.eva, "maintenance", "NONE");
       await setAccess(home.id, home.eva, "vehicles", "NONE");
       // Una baja hecha directamente en la base de datos: el asignado sigue escrito y aun así no recibe nada.
       await integrationDb().updateTable("core_member").set({ status: "REMOVED", leftAt: new Date() }).where("id", "=", bertaMember).execute();
@@ -432,6 +435,7 @@ describe.skipIf(!integrationDatabaseAvailable())("recordatorios (PostgreSQL)", (
       expect(await recipientsOf(home.id, open.id)).toEqual([home.ownerMember, home.dani, home.carlos].sort());
       expect(await recipientsOf(home.id, assigned.id)).toEqual([home.carlos]);
       expect(await recipientsOf(home.id, orphan.id)).toEqual([]);
+      expect(await recipientsOf(home.id, unassignable.id)).toEqual([home.ownerMember, home.dani, home.carlos].sort());
     });
 
     it("RF-NUC-82 (manuales): uno sin asignados avisa a TODOS los miembros activos con cuenta, incluido quien lo creó y quien no tiene acceso a algún módulo", async () => {

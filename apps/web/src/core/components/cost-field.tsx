@@ -5,27 +5,32 @@ import { CheckboxField, SelectField, TextField } from "@/ui";
 /**
  * Campo de coste de cualquier entidad `costable` (RF-NUC-125): importe, fecha, pagador y la
  * casilla «Añadir a Gastos». El estado lo lleva `useCostField`, que crea el formulario del
- * módulo: `field.output` es lo que envía al guardar (`null` si no es válido).
+ * módulo: `field.output` es lo que envía al guardar (`null` si no es válido). `optionsOnly`: el
+ * importe y la fecha ya son campos del formulario y aquí solo van el pagador y la casilla.
  */
-export function CostField({ field }: { field: CostFieldState }) {
+export function CostField({ field, optionsOnly = false }: { field: CostFieldState; optionsOnly?: boolean }) {
   const t = useTranslations();
   const { values, problems } = field;
   if (!field.currency) return <p className="text-sm text-muted">{t("common.loading")}</p>;
   const invalid = (problem: CostFieldProblem | undefined) => (problem ? { hint: t(`core.costs.problem.${problem}`), "aria-invalid": true as const } : {});
   return (
     <div className="flex flex-col gap-3" data-testid="cost-field">
-      <TextField
-        label={t("core.costs.amount", { currency: field.currency })}
-        value={values.amountText}
-        onChange={(event) => field.set({ amountText: event.target.value })}
-        disabled={field.locked !== null}
-        inputMode="decimal"
-        autoComplete="off"
-        required
-        // Vacío todavía no es un error: no se puede guardar, pero no se riñe antes de teclear.
-        {...invalid(values.amountText.trim() === "" ? undefined : problems.amount)}
-      />
-      <TextField label={t("core.costs.date")} type="date" disabled={field.locked !== null} value={values.date} onChange={(event) => field.set({ date: event.target.value })} required {...invalid(problems.date)} />
+      {optionsOnly ? null : (
+        <>
+          <TextField
+            label={t("core.costs.amount", { currency: field.currency })}
+            value={values.amountText}
+            onChange={(event) => field.set({ amountText: event.target.value })}
+            disabled={field.locked !== null}
+            inputMode="decimal"
+            autoComplete="off"
+            required
+            // Vacío todavía no es un error: no se puede guardar, pero no se riñe antes de teclear.
+            {...invalid(values.amountText.trim() === "" ? undefined : problems.amount)}
+          />
+          <TextField label={t("core.costs.date")} type="date" disabled={field.locked !== null} value={values.date} onChange={(event) => field.set({ date: event.target.value })} required {...invalid(problems.date)} />
+        </>
+      )}
       <SelectField
         label={t("core.costs.paidBy")}
         disabled={field.locked !== null}
