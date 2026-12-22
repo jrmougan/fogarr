@@ -35,14 +35,18 @@ el PR 87:
   reactivándolo en cada hogar.
 - Una caducidad para las entregas que esperan: son pocas filas, con identificadores y, en
   las de costes, un importe sin nombre, y se van con su hogar.
-- Mantenimiento y Vehículos no recuperan el importe de un gasto editado con el módulo desactivado en
-  el hogar: ya pasaba antes.
+- Mantenimiento y Vehículos no recuperaban el importe de un gasto editado con el módulo desactivado
+  en el hogar: resuelto en `2026-12-22-documentos-huerfanos-e-importes.md`.
 
-## Decisiones conservadoras (por confirmar)
+## Decisiones conservadoras
 
-1. **Las lecturas se reanudan, no se cierran**: quien hizo la foto recibe «Ticket listo para
+1. **PENDIENTE DE CONFIRMAR. Las lecturas se reanudan, no se cierran**: quien hizo la foto recibe «Ticket listo para
    revisar» aunque hayan pasado semanas.
-2. **Las entregas de un módulo retirado se guardan sin límite de tiempo.**
+2. **Las entregas de un módulo retirado se guardan sin límite de tiempo.** Confirmada por el
+   usuario (2026-12-22).
+3. **En pantallas de menos de 640 px, «Cerrar sesión» es solo un icono.** Confirmada (2026-12-22).
+4. **Un nombre de hogar largo se recorta en la cabecera y ocupa varias líneas en el selector.**
+   Confirmada (2026-12-22).
 
 ## Tareas
 

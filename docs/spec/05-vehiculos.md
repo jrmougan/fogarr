@@ -1094,7 +1094,7 @@ Vehículos no importa de ningún otro módulo. Todo pasa por el núcleo.
 - `categoryHint` siempre `"vehicle"`; Gastos decide a qué categoría lo lleva (en una instancia migrada de killbill, la de sistema `transport`).
 - `paidByMemberId` y `createExpense` salen de `<CostField />`. Los adjuntos no se pasan: los deduce el núcleo, que enlaza al gasto solo los del registro con rol `receipt` o `invoice` (`costReceiptRoles` de cada entidad `costable`), así que se enlazan al registro antes de llamar a `recordCost`.
 - La escritura del registro y `recordCost` ocurren en `cost-link.ts`. `recordCost` es idempotente por `source`, así que un reintento no duplica.
-- **Sincronización inversa**: el manejador de `core.cost.updated` actualiza `amountCents` del registro de origen (y **no** su fecha: la fecha del repostaje es un dato del dominio, la del gasto puede diferir). El de `core.cost.detached` no cambia el importe; la insignia pasa a «Sin gasto» con la acción «Pasar a Gastos» del núcleo.
+- **Sincronización inversa**: el núcleo (`providers.costCopies`, al recibir `core.cost.updated`, al reactivar el módulo y cada día) actualiza `amountCents` del registro de origen (y **no** su fecha: la fecha del repostaje es un dato del dominio, la del gasto puede diferir). El de `core.cost.detached` no cambia el importe; la insignia pasa a «Sin gasto» con la acción «Pasar a Gastos» del núcleo.
 - `cost-link.ts` no captura los errores `COST_LOCKED_*` (RF-NUC-128): deshacen también el registro. El contrato del módulo los declara.
 - Con Gastos desactivado todo funciona igual; los costes quedan `UNLINKED`.
 - **Gastos imputados (RF-NUC-174)**: la entidad `vehicle` declara `costAllocationPermission: "vehicles.record.create"` y `providers.costTargets` ofrece los vehículos sin archivar (los vendidos, no), por nombre, matrícula, marca o modelo. La ficha los lista en «Resumen» con `<AllocatedCosts />` y suman en los costes (RF-VEH-41) con los del núcleo. Archivar el vehículo los conserva; al borrarlo (RF-VEH-05) se llama a `removeAllocationsFor`.
@@ -1249,7 +1249,7 @@ Los documentos y los contactos emiten los eventos del núcleo (`core.document.*`
 
 | Evento | Manejador | Efecto (idempotente) |
 |---|---|---|
-| `core.cost.updated` | `server/cost-events.ts` | Si `source.moduleId = "vehicles"`, copia `amountCents` al registro de origen |
+| `core.cost.updated` | `followCostUpdated` de `@/core/costs`, con `server/cost-copies.ts` | Si `source.moduleId = "vehicles"`, copia `amountCents` al registro de origen |
 | `core.reminder.completed` | `server/reminder-events.ts` | Si `refModule = "vehicles"` y `origin` no es `MODULE`: para `vehicles.service`, si el plan sigue en el mismo ciclo, crea la intervención mínima (`needsReview`, única por `sourceReminderId`) y cumple el plan; para `vehicles.itv`, `vehicles.insurance` y `vehicles.tax`, si el dato no se ha actualizado ya, envía `vehicles.reminder.needsDetails` |
 | `core.member.left` | `server/member-events.ts` | Quita al miembro de `vehicles_driver` y reasigna el principal |
 
