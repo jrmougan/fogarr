@@ -109,9 +109,31 @@ export type MaintenanceWarrantyKind = "EXTENDED" | "INSTALLER" | "LEGAL" | "MANU
 
 export type Numeric = ColumnType<string, number | string, number | string>;
 
+export type PetsCareAssignment = "ANYONE" | "FIXED" | "ROTATION";
+
+export type PetsCareLogStatus = "DONE" | "SKIPPED";
+
+export type PetsCarePlanKind = "CHECKUP" | "DEWORMING_EXTERNAL" | "DEWORMING_INTERNAL" | "OTHER" | "VACCINATION";
+
+export type PetsCareTaskKind = "FEEDING" | "GROOMING" | "LITTER" | "OTHER" | "PLAY" | "WALK";
+
+export type PetsDewormingType = "BOTH" | "EXTERNAL" | "INTERNAL";
+
+export type PetsDoseStatus = "GIVEN" | "SKIPPED";
+
+export type PetsIntervalUnit = "DAY" | "MONTH" | "WEEK" | "YEAR";
+
+export type PetsMedicationSchedule = "AS_NEEDED" | "DAILY_TIMES" | "EVERY_N_DAYS" | "EVERY_N_HOURS";
+
+export type PetsMedicationStatus = "ACTIVE" | "CANCELLED" | "COMPLETED" | "PAUSED";
+
 export type PetsSex = "FEMALE" | "MALE" | "UNKNOWN";
 
 export type PetsStatus = "ACTIVE" | "DECEASED" | "LOST" | "REHOMED";
+
+export type PetsVisitReason = "CHECKUP" | "DENTAL" | "EMERGENCY" | "FOLLOW_UP" | "ILLNESS" | "OTHER" | "SURGERY" | "VACCINATION";
+
+export type PetsVisitStatus = "CANCELLED" | "COMPLETED" | "SCHEDULED";
 
 export type Timestamp = ColumnType<Date, Date | string, Date | string>;
 
@@ -1176,6 +1198,129 @@ export interface MaintenanceWarranty {
   updatedAt: Generated<Timestamp>;
 }
 
+export interface PetsCareLog {
+  careTaskId: string | null;
+  createdAt: Generated<Timestamp>;
+  forDate: string;
+  householdId: string;
+  id: string;
+  kind: PetsCareTaskKind;
+  loggedAt: Timestamp;
+  loggedByMemberId: string | null;
+  notes: string | null;
+  petId: string | null;
+  slot: string | null;
+  status: PetsCareLogStatus;
+  title: string | null;
+  updatedAt: Generated<Timestamp>;
+}
+
+export interface PetsCarePlan {
+  baselineDoneOn: string | null;
+  createdAt: Generated<Timestamp>;
+  createdByMemberId: string | null;
+  householdId: string;
+  id: string;
+  intervalUnit: PetsIntervalUnit;
+  intervalValue: number;
+  isActive: Generated<boolean>;
+  isRequired: Generated<boolean>;
+  kind: PetsCarePlanKind;
+  lastDoneOn: string | null;
+  leadTimeDays: Generated<number[]>;
+  manualDueDate: string | null;
+  name: string;
+  nextDueDate: string | null;
+  notes: string | null;
+  petId: string;
+  templateKey: string | null;
+  updatedAt: Generated<Timestamp>;
+}
+
+export interface PetsCareTask {
+  assignment: Generated<PetsCareAssignment>;
+  createdAt: Generated<Timestamp>;
+  createdByMemberId: string | null;
+  daysOfWeek: number[];
+  householdId: string;
+  id: string;
+  isActive: Generated<boolean>;
+  kind: PetsCareTaskKind;
+  notifyAfterMinutes: number | null;
+  petId: string | null;
+  showInCalendar: Generated<boolean>;
+  timesOfDay: string[];
+  title: string;
+  updatedAt: Generated<Timestamp>;
+}
+
+export interface PetsCareTaskAssignee {
+  careTaskId: string;
+  createdAt: Generated<Timestamp>;
+  householdId: string;
+  id: string;
+  memberId: string;
+  updatedAt: Generated<Timestamp>;
+}
+
+export interface PetsDeworming {
+  administeredOn: string;
+  carePlanId: string | null;
+  contactId: string | null;
+  createdAt: Generated<Timestamp>;
+  createdByMemberId: string | null;
+  form: string | null;
+  householdId: string;
+  id: string;
+  notes: string | null;
+  petId: string;
+  productName: string | null;
+  protectedUntilDate: string | null;
+  type: PetsDewormingType;
+  updatedAt: Generated<Timestamp>;
+  visitId: string | null;
+  weightGrams: number | null;
+}
+
+export interface PetsMedication {
+  createdAt: Generated<Timestamp>;
+  createdByMemberId: string | null;
+  dose: string | null;
+  endDate: string | null;
+  firstDoseAt: Timestamp | null;
+  householdId: string;
+  id: string;
+  instructions: string | null;
+  intervalDays: number | null;
+  intervalHours: number | null;
+  name: string;
+  nextDoseAt: Timestamp | null;
+  petId: string;
+  reason: string | null;
+  route: string | null;
+  schedule: PetsMedicationSchedule;
+  startDate: string;
+  status: Generated<PetsMedicationStatus>;
+  timesOfDay: Generated<string[]>;
+  updatedAt: Generated<Timestamp>;
+  visitId: string | null;
+  withFood: boolean | null;
+}
+
+export interface PetsMedicationDose {
+  createdAt: Generated<Timestamp>;
+  householdId: string;
+  id: string;
+  loggedAt: Timestamp;
+  loggedByMemberId: string | null;
+  medicationId: string;
+  notes: string | null;
+  petId: string;
+  scheduledAt: Timestamp | null;
+  status: PetsDoseStatus;
+  updatedAt: Generated<Timestamp>;
+}
+
 export interface PetsPet {
   allergies: string | null;
   archivedAt: Timestamp | null;
@@ -1197,6 +1342,7 @@ export interface PetsPet {
   notes: string | null;
   passportNumber: string | null;
   primaryCarerMemberId: string | null;
+  primaryVetContactId: string | null;
   registryName: string | null;
   registryNumber: string | null;
   sex: Generated<PetsSex>;
@@ -1206,6 +1352,60 @@ export interface PetsPet {
   statusDate: string | null;
   targetWeightGrams: number | null;
   updatedAt: Generated<Timestamp>;
+}
+
+export interface PetsVaccination {
+  administeredBy: string | null;
+  administeredOn: string;
+  batchNumber: string | null;
+  carePlanId: string | null;
+  contactId: string | null;
+  createdAt: Generated<Timestamp>;
+  createdByMemberId: string | null;
+  householdId: string;
+  id: string;
+  manufacturer: string | null;
+  name: string;
+  notes: string | null;
+  petId: string;
+  productName: string | null;
+  targets: Generated<string[]>;
+  updatedAt: Generated<Timestamp>;
+  validUntilDate: string | null;
+  visitId: string | null;
+}
+
+export interface PetsVetVisit {
+  carePlanId: string | null;
+  contactId: string | null;
+  createdAt: Generated<Timestamp>;
+  createdByMemberId: string | null;
+  diagnosis: string | null;
+  followUpDate: string | null;
+  householdId: string;
+  id: string;
+  notes: string | null;
+  petId: string;
+  reason: PetsVisitReason;
+  reasonText: string | null;
+  startsAt: Timestamp | null;
+  status: PetsVisitStatus;
+  updatedAt: Generated<Timestamp>;
+  vetName: string | null;
+  visitDate: string;
+}
+
+export interface PetsWeightEntry {
+  createdAt: Generated<Timestamp>;
+  householdId: string;
+  id: string;
+  measuredOn: string;
+  notes: string | null;
+  petId: string;
+  recordedByMemberId: string | null;
+  updatedAt: Generated<Timestamp>;
+  visitId: string | null;
+  weightGrams: number;
 }
 
 export interface VehiclesDriver {
@@ -1541,7 +1741,17 @@ export interface DB {
   maintenance_task_assignee: MaintenanceTaskAssignee;
   maintenance_task_template: MaintenanceTaskTemplate;
   maintenance_warranty: MaintenanceWarranty;
+  pets_care_log: PetsCareLog;
+  pets_care_plan: PetsCarePlan;
+  pets_care_task: PetsCareTask;
+  pets_care_task_assignee: PetsCareTaskAssignee;
+  pets_deworming: PetsDeworming;
+  pets_medication: PetsMedication;
+  pets_medication_dose: PetsMedicationDose;
   pets_pet: PetsPet;
+  pets_vaccination: PetsVaccination;
+  pets_vet_visit: PetsVetVisit;
+  pets_weight_entry: PetsWeightEntry;
   vehicles_driver: VehiclesDriver;
   vehicles_fine: VehiclesFine;
   vehicles_inspection: VehiclesInspection;

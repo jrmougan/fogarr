@@ -1,8 +1,34 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Descriptor del módulo «Mascotas»: la parte compartida de su contrato. Solo datos;
 // lo importan el servidor, la web y la aplicación. Especificación: docs/spec/04-mascotas.md.
-import { z } from "zod";
-import type { ModuleDescriptor } from "@fogarr/core/kernel";
+import type { EntityDef, ModuleDescriptor } from "@fogarr/core/kernel";
+import { PETS_DEFAULT_SETTINGS, petsSettingsSchema } from "./domain/settings";
+import {
+  careLogEventSchema,
+  carePlanEventSchema,
+  careTaskEventSchema,
+  dewormingEventSchema,
+  medicationDoseEventSchema,
+  medicationEventSchema,
+  petEventSchema,
+  petStatusEventSchema,
+  vaccinationEventSchema,
+  visitEventSchema,
+  weightEventSchema,
+} from "./domain/types";
+
+/** Un registro de una mascota: datos de salud, salvo que se diga otra cosa. */
+const child = (type: string, icon: string, options: Partial<EntityDef>): EntityDef => ({
+  type,
+  labelKey: `pets.entity.${type}`,
+  icon,
+  attachable: false,
+  remindable: false,
+  costable: false,
+  readPermission: "pets.health.read",
+  href: (id) => `/pets/go/${type}/${id}`,
+  ...options,
+});
 
 export const petsDescriptor: ModuleDescriptor = {
   id: "pets",
@@ -14,10 +40,10 @@ export const petsDescriptor: ModuleDescriptor = {
   // En un hogar personal o en un grupo se puede activar, pero nace desactivado (RF-NUC-60).
   allowedHouseholdTypes: ["HOME", "PERSONAL", "GROUP"],
   routes: { basePath: "/pets", apiBasePath: "/pets" },
-  // TODO(pets): entradas secundarias (cuidados, suministros, seguros, ajustes)
-  // de docs/spec/04-mascotas.md, apartado 6, y permisos restantes del apartado 7.
   navigation: [
     { id: "pets.home", labelKey: "pets.nav.home", icon: "PawPrint", href: "/pets", placement: "primary", order: 30, permission: "pets.pet.read" },
+    { id: "pets.care", labelKey: "pets.nav.care", icon: "Footprints", href: "/pets/care", placement: "secondary", order: 31, permission: "pets.care.read" },
+    { id: "pets.settings", labelKey: "pets.nav.settings", icon: "Settings", href: "/pets/settings", placement: "secondary", order: 34, permission: "pets.settings.manage", clients: ["web"] },
   ],
   // Contactos y documentos son del núcleo (`core.contact.*`, `core.document.*`).
   permissions: [
@@ -40,21 +66,60 @@ export const petsDescriptor: ModuleDescriptor = {
     { key: "pets.supply.manage", labelKey: "pets.perm.supplyManage", minRole: "MEMBER" },
     { key: "pets.supply.recordPurchase", labelKey: "pets.perm.supplyRecordPurchase", minRole: "MEMBER" },
     { key: "pets.cost.read", labelKey: "pets.perm.costRead", minRole: "MEMBER" },
+    { key: "pets.settings.manage", labelKey: "pets.perm.settingsManage", minRole: "ADMIN" },
   ],
-  // TODO(pets): resto de entidades del apartado 5.4 (medication, carePlan, vaccination…).
+  // Apartado 5.4. Los registros no tienen ruta propia sin conocer su mascota: `/pets/go/…` la busca.
+  // `readPermission`: sin él no salen en recordatorios, agenda, avisos, actividad ni archivador.
   entities: [
-    { type: "pet", labelKey: "pets.entity.pet", icon: "PawPrint", attachable: true, remindable: false, costable: false, href: (id) => `/pets/${id}` },
-    { type: "vetVisit", labelKey: "pets.entity.vetVisit", icon: "Stethoscope", attachable: true, remindable: true, costable: true, costReceiptRoles: ["invoice"], href: (id) => `/pets/visits/${id}` },
+    { type: "pet", labelKey: "pets.entity.pet", icon: "PawPrint", attachable: true, remindable: false, costable: false, costAllocationPermission: "pets.supply.manage", readPermission: "pets.pet.read", href: (id) => `/pets/${id}` },
+    // Al gasto pasa SOLO la factura; nunca un informe ni una analítica.
+    child("vetVisit", "Stethoscope", { attachable: true, remindable: true, costable: true, costReceiptRoles: ["invoice"], href: (id) => `/pets/visits/${id}` }),
+    child("medication", "Pill", { remindable: true, href: (id) => `/pets/medications/${id}` }),
+    child("carePlan", "CalendarClock", { remindable: true }),
+    child("vaccination", "Syringe", { attachable: true }),
+    child("deworming", "Bug", {}),
+    child("careTask", "Footprints", { remindable: true, readPermission: "pets.care.read" }),
   ],
-  // TODO(pets): resto de eventos del apartado 9.1.
+  // Apartado 4.11. La póliza lleva su permiso: un `LIMITED` no la ve.
+  documentKinds: [
+    ...["passport", "healthBooklet", "microchipCertificate", "registration", "pedigree", "adoptionContract", "license", "labResult", "prescription"].map((kind) => ({ key: `pets.${kind}`, labelKey: `pets.document.${kind}` })),
+    { key: "pets.insurancePolicy", labelKey: "pets.document.insurancePolicy", permission: "pets.insurance.read" },
+  ],
+  // Apartado 9.1. Sin nombres de personas, diagnósticos, productos ni importes.
   events: [
-    { name: "pets.pet.created", schema: z.object({ petId: z.string() }), audit: true },
-    { name: "pets.pet.updated", schema: z.object({ petId: z.string() }), audit: true },
+    { name: "pets.pet.created", schema: petEventSchema, audit: true },
+    { name: "pets.pet.updated", schema: petEventSchema, audit: true },
+    { name: "pets.pet.statusChanged", schema: petStatusEventSchema, audit: true },
+    { name: "pets.weight.recorded", schema: weightEventSchema, audit: false },
+    { name: "pets.carePlan.created", schema: carePlanEventSchema, audit: true },
+    { name: "pets.carePlan.updated", schema: carePlanEventSchema, audit: true },
+    { name: "pets.carePlan.deleted", schema: carePlanEventSchema, audit: true },
+    { name: "pets.vaccination.recorded", schema: vaccinationEventSchema, audit: true },
+    { name: "pets.vaccination.updated", schema: vaccinationEventSchema, audit: true },
+    { name: "pets.vaccination.deleted", schema: vaccinationEventSchema, audit: true },
+    { name: "pets.deworming.recorded", schema: dewormingEventSchema, audit: true },
+    { name: "pets.deworming.updated", schema: dewormingEventSchema, audit: true },
+    { name: "pets.deworming.deleted", schema: dewormingEventSchema, audit: true },
+    { name: "pets.medication.started", schema: medicationEventSchema, audit: true },
+    { name: "pets.medication.updated", schema: medicationEventSchema, audit: true },
+    { name: "pets.medication.finished", schema: medicationEventSchema, audit: true },
+    { name: "pets.medication.deleted", schema: medicationEventSchema, audit: true },
+    { name: "pets.medicationDose.logged", schema: medicationDoseEventSchema, audit: false },
+    { name: "pets.vetVisit.scheduled", schema: visitEventSchema, audit: true },
+    { name: "pets.vetVisit.completed", schema: visitEventSchema, audit: true },
+    { name: "pets.vetVisit.updated", schema: visitEventSchema, audit: true },
+    { name: "pets.vetVisit.cancelled", schema: visitEventSchema, audit: true },
+    { name: "pets.vetVisit.deleted", schema: visitEventSchema, audit: true },
+    { name: "pets.careTask.created", schema: careTaskEventSchema, audit: true },
+    { name: "pets.careTask.updated", schema: careTaskEventSchema, audit: true },
+    { name: "pets.careTask.deleted", schema: careTaskEventSchema, audit: true },
+    { name: "pets.careLog.recorded", schema: careLogEventSchema, audit: false },
   ],
   dashboard: [
     { id: "pets.today", order: 30, size: "wide", permission: "pets.care.read" },
     { id: "pets.upcoming", order: 31, size: "small", permission: "pets.pet.read" },
   ],
+  settings: { schema: petsSettingsSchema, defaults: PETS_DEFAULT_SETTINGS },
   costs: { readPermission: "pets.cost.read" },
   offline: { level: "queue" },
 };

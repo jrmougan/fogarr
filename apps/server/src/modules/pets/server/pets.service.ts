@@ -1,29 +1,9 @@
-import type { Page, PageQuery } from "@fogarr/core/contract";
-import type { Pet } from "@fogarr/module-pets/domain/types";
-import { toPage } from "@/core/db";
+import type { Translate } from "@/core/i18n";
 import type { HouseholdContext } from "@/core/kernel";
-import { findPets } from "./pets.repo";
-
-// Servicios del módulo: funciones públicas `(ctx, input) → resultado` que devuelven los
-// tipos de salida del contrato (`domain/types.ts`), nunca filas de la base de datos. No conocen
-// `Request`, cookies ni cabeceras. Toda escritura empieza por `requirePermission(ctx, …)`.
-//
-// TODO(pets): resto de servicios de docs/spec/04-mascotas.md.
-
-function toPet(row: Awaited<ReturnType<typeof findPets>>[number]): Pet {
-  return {
-    id: row.id,
-    name: row.name,
-    speciesKey: row.speciesKey,
-    breed: row.breed,
-    sex: row.sex,
-    status: row.status,
-    birthDate: row.birthDate,
-    isBirthDateApproximate: row.isBirthDateApproximate,
-  };
-}
-
-export async function listPets(ctx: HouseholdContext, input: PageQuery): Promise<Page<Pet>> {
-  const rows = await findPets(ctx.db, input);
-  return toPage(rows, input, toPet);
-}
+import type { In, Out } from "./contract-types";
+const todo = () => new Error("Mascotas: pendiente");
+export async function listPets(_ctx: HouseholdContext, _input: In["pets"]["list"], _t: Translate): Promise<Out["pets"]["list"]> { throw todo(); }
+export async function createPet(_ctx: HouseholdContext, _input: In["pets"]["create"], _t: Translate): Promise<Out["pets"]["create"]> { throw todo(); }
+export async function getPet(_ctx: HouseholdContext, _input: In["pets"]["get"], _t: Translate): Promise<Out["pets"]["get"]> { throw todo(); }
+export async function updatePet(_ctx: HouseholdContext, _input: In["pets"]["update"], _t: Translate): Promise<Out["pets"]["update"]> { throw todo(); }
+export async function setPetStatus(_ctx: HouseholdContext, _input: In["pets"]["setStatus"], _t: Translate): Promise<Out["pets"]["setStatus"]> { throw todo(); }

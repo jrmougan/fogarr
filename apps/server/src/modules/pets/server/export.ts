@@ -12,7 +12,7 @@ export const petsExporter = tableExporter({
       columns: [
         "id", "name", "speciesKey", "speciesCustom", "breed", "sex", "isNeutered", "birthDate", "isBirthDateApproximate", "arrivalDate",
         "description", "status", "statusDate", "microchipNumber", "microchipDate", "microchipLocation", "passportNumber", "registryName",
-        "registryNumber", "allergies", "chronicConditions", "notes", "targetWeightGrams", "primaryCarerMemberId", "archivedAt",
+        "registryNumber", "allergies", "chronicConditions", "notes", "targetWeightGrams", "primaryCarerMemberId", "primaryVetContactId", "archivedAt",
         "createdByMemberId", "createdAt", "updatedAt",
       ],
     }),

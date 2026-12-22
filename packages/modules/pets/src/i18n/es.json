@@ -5,7 +5,9 @@
       "description": "Fichas, cartilla sanitaria, medicación y cuidados de tus mascotas"
     },
     "nav": {
-      "home": "Mascotas"
+      "home": "Mascotas",
+      "care": "Cuidados",
+      "settings": "Ajustes de Mascotas"
     },
     "perm": {
       "petRead": "Ver mascotas",
@@ -26,11 +28,17 @@
       "supplyRead": "Ver suministros",
       "supplyManage": "Gestionar suministros",
       "supplyRecordPurchase": "Registrar compras de suministros",
-      "costRead": "Ver costes"
+      "costRead": "Ver costes",
+      "settingsManage": "Cambiar los ajustes de Mascotas"
     },
     "entity": {
       "pet": "Mascota",
-      "vetVisit": "Visita al veterinario"
+      "vetVisit": "Visita al veterinario",
+      "medication": "Medicación",
+      "carePlan": "Pauta preventiva",
+      "vaccination": "Vacuna",
+      "deworming": "Desparasitación",
+      "careTask": "Rutina"
     },
     "widget": {
       "today": "Mascotas hoy",
@@ -39,6 +47,36 @@
     "placeholder": {
       "title": "Mascotas",
       "empty": "Todavía no hay nada que mostrar aquí"
+    },
+    "document": {
+      "passport": "Pasaporte",
+      "healthBooklet": "Cartilla sanitaria",
+      "microchipCertificate": "Certificado de microchip",
+      "registration": "Inscripción en registro o censo",
+      "insurancePolicy": "Póliza de seguro",
+      "pedigree": "Pedigrí",
+      "adoptionContract": "Contrato de adopción o compra",
+      "license": "Licencia",
+      "labResult": "Analítica",
+      "prescription": "Receta"
+    },
+    "species": {
+      "dog": "Perro",
+      "cat": "Gato",
+      "rabbit": "Conejo",
+      "ferret": "Hurón",
+      "rodent": "Roedor",
+      "bird": "Ave",
+      "fish": "Pez",
+      "reptile": "Reptil",
+      "horse": "Caballo",
+      "other": "Otra"
+    },
+    "errors": {
+      "PET_MICROCHIP_DUPLICATED": "Ya hay otra mascota con ese microchip",
+      "PET_NOT_ACTIVE": "Esta mascota ya no está activa: no admite cuidados nuevos",
+      "PET_MEDICATION_NOT_ACTIVE": "Esta medicación no admite ese cambio",
+      "PET_VISIT_ALREADY_COMPLETED": "Esta visita ya no está programada"
     }
   }
 }

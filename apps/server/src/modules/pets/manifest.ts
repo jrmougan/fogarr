@@ -2,20 +2,55 @@
 // Manifiesto de servidor del módulo «Mascotas». Especificación: docs/spec/04-mascotas.md.
 // No ejecuta nada al importarse: son datos y referencias perezosas.
 import { petsDescriptor } from "@fogarr/module-pets/descriptor";
+import { defineJob } from "@/core/jobs";
 import type { ServerModuleManifest } from "@/core/kernel";
 
 const manifest: ServerModuleManifest = {
   descriptor: petsDescriptor,
-  // Esquema inicial mínimo: el resto de tablas está pendiente (TODO) en la especificación del módulo.
-  tables: ["pets_pet"],
+  tables: [
+    "pets_pet",
+    "pets_weight_entry",
+    "pets_care_plan",
+    "pets_vaccination",
+    "pets_deworming",
+    "pets_medication",
+    "pets_medication_dose",
+    "pets_vet_visit",
+    "pets_care_task",
+    "pets_care_task_assignee",
+    "pets_care_log",
+  ],
   router: () => import("./api/router").then((m) => m.petsRouter),
   resolvers: {
     pet: () => import("./server/resolvers").then((m) => m.resolvePets),
-    vetVisit: () => import("./server/resolvers").then((m) => m.resolveNothingYet),
+    vetVisit: () => import("./server/resolvers").then((m) => m.resolveVisits),
+    medication: () => import("./server/resolvers").then((m) => m.resolveMedications),
+    carePlan: () => import("./server/resolvers").then((m) => m.resolveCarePlans),
+    vaccination: () => import("./server/resolvers").then((m) => m.resolveVaccinations),
+    deworming: () => import("./server/resolvers").then((m) => m.resolveDewormings),
+    careTask: () => import("./server/resolvers").then((m) => m.resolveCareTasks),
   },
-  providers: { export: () => import("./server/export").then((m) => m.petsExporter) },
-  // TODO(pets): `consumes`, `jobs`, `providers` (calendar, search, mcp) y `lifecycle`
-  // de docs/spec/04-mascotas.md, apartado 5.4.
+  consumes: [
+    // Marcar u omitir desde el núcleo una toma o una rutina deja aquí su registro (apartado 9.2).
+    { event: "core.reminder.completed", handler: () => import("./server/reminder-events").then((m) => m.onReminderCompleted) },
+    { event: "core.reminder.skipped", handler: () => import("./server/reminder-events").then((m) => m.onReminderSkipped) },
+    // Una toma sin confirmar de una pauta de una en una crea la siguiente (RF-MAS-46 g).
+    { event: "core.reminder.unconfirmed", handler: () => import("./server/reminder-events").then((m) => m.onReminderUnconfirmed) },
+    // Quien se va deja de ser responsable (RF-MAS-105).
+    { event: "core.member.left", handler: () => import("./server/member-events").then((m) => m.onMemberLeft) },
+  ],
+  jobs: [
+    // Cierra los tratamientos terminados y repasa todos los recordatorios (apartado 9.3).
+    defineJob({ name: "pets.medication.sweep", cron: "30 3 * * *", handler: () => import("./server/sweep.job").then((m) => m.sweepMedications) }),
+  ],
+  providers: {
+    calendar: () => import("./server/calendar").then((m) => m.petsCalendar),
+    contactUsage: () => import("./server/contact-usage").then((m) => m.petsContactUsage),
+    costTargets: () => import("./server/cost-targets").then((m) => m.petsCostTargets),
+    export: () => import("./server/export").then((m) => m.petsExporter),
+    mcp: () => import("./mcp/tools").then((m) => m.petsTools),
+  },
+  // TODO(pets): `providers.search` cuando exista el servicio de búsqueda del núcleo (RF-MAS-123).
 };
 
 export default manifest;
