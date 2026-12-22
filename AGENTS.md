@@ -403,9 +403,13 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   un trabajo `event.<evento>.<módulo>` (al menos una vez, sin orden; `core.events.dispatch`
   recoge cada minuto lo pendiente; con la cola parada, espera en la tabla). Los suscriptores
   (`manifest.consumes`) reciben un `EventDelivery`, no un `HouseholdContext`, y no se
-  ejecutan donde su módulo no está activo. Solo consume Gastos: su propio
+  ejecutan donde su módulo no está activo. Consumen Listas, Mantenimiento,
+  Vehículos y Gastos, este su propio
   `expenses.receiptScan.requested` y `core.attachment.deleted` (suelta el ticket borrado de
-  su gasto; si Gastos está desactivado al borrarlo, el puntero se queda). Emiten
+  su gasto). Lo que un módulo desactivado en el hogar no recibe se descarta: Listas y Gastos se
+  ponen al día en su `onEnable`, y Mantenimiento y Vehículos, en parte, en su trabajo diario (no el
+  importe de un gasto editado entretanto); las
+  entregas de uno retirado de la instancia esperan en la tabla a que vuelva. Emiten
   las escrituras del núcleo de hogares, miembros, invitaciones, módulos y el borrado de
   adjuntos. `core_activity` es de solo inserción para `ctx.db` y solo se lee con
   `core.activity.list` (`GET …/activity`). Un módulo con entidades que no ve todo el hogar declara
