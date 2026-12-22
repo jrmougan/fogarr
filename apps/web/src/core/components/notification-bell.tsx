@@ -19,7 +19,7 @@ export function NotificationBell({ householdId }: { householdId: string }) {
       params={{ householdId }}
       aria-label={label}
       title={label}
-      className="flex min-h-11 items-center rounded-card px-3 text-sm text-muted hover:bg-surface hover:text-text data-[status=active]:text-primary"
+      className="flex min-h-11 shrink-0 items-center rounded-card px-3 text-sm text-muted hover:bg-surface hover:text-text data-[status=active]:text-primary"
       data-testid="nav-notifications"
     >
       <span className="relative flex">

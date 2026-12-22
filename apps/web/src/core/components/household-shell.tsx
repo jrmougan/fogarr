@@ -62,11 +62,13 @@ export function HouseholdShell({
           to="/households"
           aria-label={t("core.household.switch")}
           title={t("core.household.switch")}
-          className="flex min-h-11 items-center gap-2 rounded-card px-3 text-sm text-muted hover:bg-surface hover:text-text"
+          className="flex min-h-11 min-w-0 items-center gap-2 rounded-card px-3 text-sm text-muted hover:bg-surface hover:text-text"
         >
-          {household.icon ? <span aria-hidden="true">{household.icon}</span> : null}
-          <span data-testid="household-name">{household.name}</span>
-          <Icon name="ArrowLeftRight" />
+          {household.icon ? <span aria-hidden="true" className="shrink-0">{household.icon}</span> : null}
+          <span className="min-w-0 truncate" title={household.name} data-testid="household-name">
+            {household.name}
+          </span>
+          <Icon name="ArrowLeftRight" className="shrink-0" />
         </Link>
         <NotificationBell householdId={household.id} />
       </AppHeader>
