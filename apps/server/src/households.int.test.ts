@@ -568,6 +568,7 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
       // La subida de verdad es `multipart`: la prueba de abajo la repite con un fichero real.
       "core.attachments.upload": { title: "Intruso" },
       "core.attachments.remove": {},
+      "core.firstSteps.close": {},
       "core.exports.create": {},
       "core.notifications.markRead": { ids: [notificationA] },
       // «Pasar a Gastos» un coste REAL de Casa A.
