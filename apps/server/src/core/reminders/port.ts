@@ -63,8 +63,8 @@ export type ReminderInput = {
   /** Solo con `dueAt`: aviso si sigue sin marcar pasado ese margen; obligatorio con `CONFIRM`. */
   overdueNotifyMinutes?: number | undefined;
   /**
-   * Solo al crearlo: cuentan los avisos posteriores a ese instante, aunque ya hayan pasado (por
-   * defecto, ahora). El módulo que crea él mismo la ocurrencia siguiente conserva así su aviso.
+   * Solo al crearlo o moverlo de fecha: cuentan los avisos posteriores a ese instante, aunque ya
+   * hayan pasado (por defecto, ahora). El módulo que crea él mismo la ocurrencia siguiente conserva así su aviso.
    */
   noticeSince?: Date | undefined;
   /** Un módulo usa siempre `titleKey`: cada destinatario lo lee en su idioma. */
@@ -135,7 +135,7 @@ export async function upsertFrom(source: ReminderSource, input: ReminderInput): 
       // Volver a declarar una serie con la fecha de una ocurrencia ya cerrada no la hace
       // retroceder: la que está pendiente es posterior.
       if (current.seriesId && !sameDue(dueOf(current), fields.due) && (await isClosedInSeries(tx, current.seriesId, fields.due))) fields.due = dueOf(current);
-      return applyFields(tx, current, fields, { timeZone, now, kind: input.kind, ref: input.ref });
+      return applyFields(tx, current, fields, { timeZone, now, noticedSince: input.noticeSince, kind: input.kind, ref: input.ref });
     }
     if (current) {
       // Ya hecho u omitido. Con la misma fecha no hay nada que declarar: volver a hacerlo (un
@@ -224,7 +224,7 @@ export async function cancelByKeyFrom(source: ReminderSource, dedupeKey: string,
   });
 }
 
-/** Como `reopen`, sin contexto de hogar. */
+/** Como `reopen`, sin contexto de hogar. Una toma cuya hora no ha llegado queda retirada: quien llama la vuelve a declarar. */
 export async function reopenFrom(source: ReminderSource, reminderId: string, options: { check?: (record: ReminderRecord) => void } = {}): Promise<ReminderRecord> {
   return source.db.transaction(async (tx) => {
     await lockSeries(tx);

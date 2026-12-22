@@ -96,6 +96,8 @@ export const SECONDARY_ROUTES: Readonly<Record<string, HouseholdRoute>> = {
   "expenses.recurring": "/h/$householdId/expenses/recurring",
   "expenses.categories": "/h/$householdId/expenses/categories",
   "expenses.settings": "/h/$householdId/expenses/settings",
+  "pets.care": "/h/$householdId/pets/care",
+  "pets.settings": "/h/$householdId/pets/settings",
   "vehicles.settings": "/h/$householdId/vehicles/settings",
   "maintenance.assets": "/h/$householdId/maintenance/assets",
   "maintenance.tasks": "/h/$householdId/maintenance/tasks",

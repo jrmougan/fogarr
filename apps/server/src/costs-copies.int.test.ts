@@ -11,8 +11,8 @@ import { startVehiclesHarness, type Home, type Reply, type VehiclesHarness } fro
 // su coste, contra PostgreSQL REAL. Recorre TODAS las entidades `costable` de los descriptores.
 
 const today = todayIn("Europe/Madrid", new Date());
-/** Entidades declaradas cuyo módulo aún no registra costes. Al construirlas, declaran su copia. */
-const NOT_BUILT = ["pets.vetVisit"];
+/** Entidades que no guardan copia: su importe vive solo en `core_cost` (RF-MAS-110), así que no hay nada que igualar. */
+const NO_COPY = ["pets.vetVisit"];
 
 interface Case {
   path(run: Run): Promise<string>;
@@ -57,8 +57,13 @@ describe("RF-NUC-128: copias del importe", () => {
   it("toda entidad que admite costes declara dónde guarda su copia, y tiene su caso en esta prueba", async () => {
     const costable = registry.descriptors.flatMap(({ id, entities }) => entities.filter((entity) => entity.costable).map((entity) => `${id}.${entity.type}`));
     const declared = await Promise.all(registry.manifests.map(async ({ descriptor, providers }) => Object.keys((await providers?.costCopies?.()) ?? {}).map((type) => `${descriptor.id}.${type}`)));
-    expect([...declared.flat(), ...NOT_BUILT].sort()).toEqual(costable.sort());
+    expect([...declared.flat(), ...NO_COPY].sort()).toEqual(costable.sort());
     expect(Object.keys(CASES).sort()).toEqual(declared.flat().sort());
+  });
+
+  it("las de Mascotas no tienen de verdad ninguna columna de importe", () => {
+    expect(NO_COPY.map((key) => key.split(".")[0])).toEqual(NO_COPY.map(() => "pets"));
+    expect(registry.manifests.find(({ descriptor }) => descriptor.id === "pets")?.providers?.costCopies).toBeUndefined();
   });
 
   it("quien declara copias sigue también `core.cost.updated`", () => {

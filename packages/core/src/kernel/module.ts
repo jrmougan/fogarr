@@ -112,6 +112,11 @@ export interface EntityDef {
    * basta el acceso de lectura al módulo.
    */
   readPermission?: string;
+  /**
+   * El título de sus recordatorios es un dato delicado (un medicamento, una vacuna): al cerrarlos, la
+   * actividad dice solo de qué tipo de entidad era (RNF-MAS-08).
+   */
+  privateReminderTitles?: boolean;
   /** Ruta relativa a /h/[householdId], p. ej. `/vehicles/${id}`. */
   href: (entityId: string) => string;
 }

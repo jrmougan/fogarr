@@ -678,6 +678,23 @@ describe.skipIf(!integrationDatabaseAvailable())("turnos y rutinas (PostgreSQL)"
       await cancelFor(later, vehicle());
       expect((await rowsOf(h.id)).map((row) => row.status).sort()).toEqual(["CANCELLED", "CANCELLED"]);
     });
+
+    it("RF-NUC-169 (ñ, antes de su hora) y RF-NUC-87: deshacer una toma adelantada retira el cierre; declararla otra vez mueve a ella la pendiente, con su aviso y sin duplicarla", async () => {
+      const h = await home();
+      const early = await contextOf(ana, h.id, at("2027-05-20T06:00:00Z"));
+      const dose = await upsert(early, toma());
+      const { next } = await complete(early, dose.id);
+      expect(next?.dueAt).toEqual(at("2027-05-21T08:00:00Z"));
+      expect(await reopen(early, dose.id)).toMatchObject({ status: "CANCELLED", completedAt: expect.any(Date) });
+      expect(await upsert(early, toma())).toMatchObject({ id: next?.id, status: "PENDING", dueAt: at("2027-05-20T08:00:00Z") });
+      expect((await rowsOf(h.id)).filter((row) => row.status === "PENDING")).toHaveLength(1);
+      // Movida a una hora que ya pasó, su aviso solo cuenta si se pide.
+      const late = await contextOf(ana, h.id, at("2027-05-22T09:00:00Z"));
+      await upsert(late, toma({ dueAt: at("2027-05-22T08:00:00Z"), noticeSince: at("2027-05-22T07:00:00Z") }));
+      expect((await rowOf(next?.id ?? "")).noticedUntil).toEqual(at("2027-05-22T07:00:00Z"));
+      await upsert(late, toma({ dueAt: at("2027-05-22T08:30:00Z") }));
+      expect((await rowOf(next?.id ?? "")).noticedUntil).toEqual(at("2027-05-22T09:00:00Z"));
+    });
   });
 
   // ------------------------------------------------------------------ Regresiones

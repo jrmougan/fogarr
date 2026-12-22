@@ -13,8 +13,8 @@ import { startVehiclesHarness, type Home, type Reply, type VehiclesHarness } fro
 const today = todayIn("Europe/Madrid", new Date());
 const day = (days: number) => addToPlainDate(today, { days });
 
-/** Entidades declaradas cuyo módulo aún no deja crearlas ni borrarlas. Al construirlas, pasan a `CASES`. */
-const NOT_BUILT = ["pets.pet", "pets.vetVisit"];
+/** Entidades que su módulo aún no deja borrar. Al construirlo, pasan a `CASES`. */
+const NOT_BUILT = ["pets.pet"];
 
 interface Case {
   /** Crea la entidad (y de quién cuelgue) y devuelve su id y las rutas que la borran, por separado. */
@@ -41,7 +41,18 @@ const simple = (path: string, body: Record<string, unknown>): Case => ({
   },
 });
 
+/** Un registro de una mascota. */
+const ofPet = (path: string, body: Record<string, unknown>): Case => ({
+  async create(run) {
+    const petId = await run.post("/pets/pets", { name: "Nube", speciesKey: "dog" });
+    const id = await run.post(path, { petId, ...body });
+    return { id, removedBy: [[`${path}/${id}`]] };
+  },
+});
+
 const CASES: Record<string, Case> = {
+  "pets.vetVisit": ofPet("/pets/visits", { status: "COMPLETED", visitDate: today }),
+  "pets.vaccination": ofPet("/pets/vaccinations", { name: "Vacuna A", administeredOn: today }),
   "vehicles.vehicle": {
     async create(run) {
       const id = await run.car();

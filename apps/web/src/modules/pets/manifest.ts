@@ -3,13 +3,11 @@
 import { petsDescriptor } from "@fogarr/module-pets/descriptor";
 import type { WebModuleManifest } from "@/core/household";
 
-const load = () => import("./widgets/placeholder-widget").then((m) => m.PetsPlaceholderWidget);
-
 const manifest: WebModuleManifest = {
   descriptor: petsDescriptor,
   widgets: {
-    "pets.today": load,
-    "pets.upcoming": load,
+    "pets.today": () => import("./widgets/today-widget").then((m) => m.PetsTodayWidget),
+    "pets.upcoming": () => import("./widgets/upcoming-widget").then((m) => m.PetsUpcomingWidget),
   },
   messages: {
     es: () => import("@fogarr/module-pets/i18n/es.json"),

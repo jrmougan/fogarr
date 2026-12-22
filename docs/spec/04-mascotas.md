@@ -125,7 +125,7 @@ Nota de contexto (no normativa del producto): en España la identificación de p
 | RF-MAS-43 | Pausar, reanudar y finalizar | MVP | (a) Pausar o finalizar cancela las tomas que aún no han llegado a su hora; las que ya habían llegado y nadie marcó quedan sin confirmar (RF-MAS-46). (b) Pasada `endDate` un trabajo cambia el estado a `COMPLETED`, con el mismo efecto. (c) El historial de tomas se conserva |
 | RF-MAS-44 | Cumplimiento del tratamiento | v1 | La ficha de la medicación muestra tomas dadas / previstas, las omitidas y, aparte, las sin confirmar, que no cuentan como dadas ni como omitidas |
 | RF-MAS-45 | Existencias del medicamento y aviso de reposición | futuro | Unidades restantes descontadas por toma |
-| RF-MAS-46 | Tomas sin confirmar | MVP | (a) Una toma que nadie marca **no se omite sola**: cuando llega la hora de la siguiente toma prevista de esa medicación pasa a «Sin confirmar» (RF-NUC-169 j). La última de un tratamiento, cuando habría llegado la siguiente. (b) Sigue visible, sin caducar, en «Hoy» (arriba, sea del día que sea), en la ficha de la medicación y en el widget, hasta que alguien la marca «Dada» u «Omitida». (c) Si se acumulan varias, cada una aparece por separado con su día y su hora, de la más antigua a la más reciente, y con el total; se marcan una a una y marcar una no cambia las demás ni la siguiente prevista. (d) Al quedar sin confirmar se envía **un** aviso por toma, a los mismos destinatarios que el de su hora, y no se repite: tres tomas sin confirmar son tres avisos. (e) Marcarla antes de que llegue la siguiente evita ese aviso. (f) Al marcarla como dada se puede corregir la hora real (`loggedAt`). (g) En las pautas por intervalo, la posterior se crea a la hora prevista más el intervalo y avisa a su hora; marcar después la que quedó sin confirmar no la mueve. (h) Deshacer la marca de una toma programada la devuelve a sin confirmar, sin aviso nuevo. (i) Pausar o finalizar la medicación las conserva; borrar la medicación, o que la mascota deje de estar activa, las retira |
+| RF-MAS-46 | Tomas sin confirmar | MVP | (a) Una toma que nadie marca **no se omite sola**: cuando llega la hora de la siguiente toma prevista de esa medicación pasa a «Sin confirmar» (RF-NUC-169 j). La última de un tratamiento, cuando habría llegado la siguiente. (b) Sigue visible, sin caducar, en «Hoy» (arriba, sea del día que sea), en la ficha de la medicación y en el widget, hasta que alguien la marca «Dada» u «Omitida». (c) Si se acumulan varias, cada una aparece por separado con su día y su hora, de la más antigua a la más reciente, y con el total; se marcan una a una y marcar una no cambia las demás ni la siguiente prevista. (d) Al quedar sin confirmar se envía **un** aviso por toma, a los mismos destinatarios que el de su hora, y no se repite: tres tomas sin confirmar son tres avisos. (e) Marcarla antes de que llegue la siguiente evita ese aviso. (f) Al marcarla como dada se puede corregir la hora real (`loggedAt`). (g) En las pautas por intervalo, la posterior se crea a la hora prevista más el intervalo y avisa a su hora; marcar después la que quedó sin confirmar no la mueve. (h) Deshacer la marca de una toma programada la devuelve a sin confirmar, sin aviso nuevo; si su hora aún no ha llegado, vuelve a estar pendiente y avisa a su hora. (i) Pausar o finalizar la medicación las conserva; borrar la medicación, o que la mascota deje de estar activa, las retira |
 
 ### 3.5 Visitas al veterinario
 
@@ -181,7 +181,7 @@ El módulo no tiene motor propio de repeticiones ni de turnos: cada hora de una 
 |---|---|---|---|
 | RF-MAS-100 | Definir rutinas de cuidado | MVP | (a) Campos: título, tipo (comida, paseo, arenero o limpieza, cepillado, juego, otro), mascota o «todas», días de la semana, horas del día, aviso si no se marca (RF-MAS-104) y «Mostrar en el calendario». (b) Al menos una hora y un día. (c) Cada hora crea una serie de recordatorios del núcleo (`dedupeKey = pets:care:<taskId>:<HH:mm>`); cambiar los días, las horas o los asignados actualiza las series y cancela las de las horas que desaparecen (`cancelByKey`), sin duplicar ninguna. (d) Las ocurrencias sin marcar no se acumulan: al llegar la siguiente, la anterior queda omitida sola. (e) Desactivada por defecto, «Mostrar en el calendario» decide rutina a rutina si sale en la agenda y en «Próximamente». (f) Desactivar o borrar la rutina cancela sus series; borrarla elimina también su rotación y conserva el registro de lo hecho |
 | RF-MAS-101 | Asignación fija, por turnos o libre | MVP | (a) `FIXED`: uno o varios miembros. (b) `ROTATION`: lista ordenada de miembros que rota por día o por semana desde una fecha de anclaje. Es una rotación del núcleo (RF-NUC-168) cuya dueña es la rutina y que comparten todas sus horas; a quién le toca sale de la fecha, es igual en cualquier dispositivo y no depende de si se hizo la vez anterior. (c) `ANYONE`: sin asignado. (d) Se pueden asignar miembros sin cuenta (no reciben avisos) |
-| RF-MAS-102 | Vista «Hoy» con marcado de un toque | MVP | (a) Lista las ocurrencias de hoy de todas las mascotas con hora, responsable y estado. (b) Marcar crea una fila de registro con quién y cuándo y completa el recordatorio de esa ocurrencia en la misma transacción (`complete` con `tx`); desmarcar borra la fila (solo el autor o `MEMBER`+) pero no reabre el recordatorio: esa ocurrencia vuelve a verse sin marcar y ya no avisa. (c) Marcado simultáneo por dos miembros → una sola fila (unicidad `careTaskId + forDate + slot`). (d) El cambio se propaga a los demás dispositivos en menos de 2 s (tiempo real; en la aplicación, solo con la pantalla en primer plano) o en el siguiente sondeo. (e) Completar el recordatorio desde el núcleo crea la misma fila, una sola vez. (f) En la aplicación se puede marcar sin conexión: `careLogs.create` se encola con su `Idempotency-Key`; si al enviarse ya la había marcado otro miembro, no se duplica, se informa de quién y cuándo, y la operación sale de la cola sin quedar como fallida |
+| RF-MAS-102 | Vista «Hoy» con marcado de un toque | MVP | (a) Lista las ocurrencias de hoy de todas las mascotas con hora, responsable y estado. (b) Marcar crea una fila de registro con quién y cuándo y completa el recordatorio de esa ocurrencia en la misma transacción (`complete` con `tx`); desmarcar retira la marca (solo el autor o `MEMBER`+; la fila se conserva con `undoneAt`, y un evento atrasado no la devuelve) pero no reabre el recordatorio: esa ocurrencia vuelve a verse sin marcar y ya no avisa. (c) Marcado simultáneo por dos miembros → una sola fila (unicidad `careTaskId + forDate + slot`). (d) El cambio se propaga a los demás dispositivos en menos de 2 s (tiempo real; en la aplicación, solo con la pantalla en primer plano) o en el siguiente sondeo. (e) Completar el recordatorio desde el núcleo crea la misma fila, una sola vez. (f) En la aplicación se puede marcar sin conexión: `careLogs.create` se encola con su `Idempotency-Key`; si al enviarse ya la había marcado otro miembro, no se duplica, se informa de quién y cuándo, y la operación sale de la cola sin quedar como fallida |
 | RF-MAS-103 | Registro de cuidado puntual | MVP | «Paseo extra», «Baño»: registro sin rutina, con hora y nota |
 | RF-MAS-104 | Aviso de rutina pendiente | v1 | (a) Las rutinas son recordatorios del núcleo sin antelaciones y ocultos por defecto del calendario: avisan una vez a su hora (RF-NUC-169 f), sin «sigue pendiente». (b) Si la rutina tiene `notifyAfterMinutes`, el núcleo avisa al responsable (o a todos si es libre) cuando pasa ese margen sin marcar, una sola vez por ocurrencia (`overdueNotifyMinutes`, RF-NUC-169). (c) Marcarla antes evita el aviso. (d) Cambiar el margen vale desde la ocurrencia pendiente. El módulo no tiene trabajo ni notificación propios para esto |
 | RF-MAS-105 | Reasignación cuando un miembro sale del hogar | v1 | (a) En las rutinas por turnos lo resuelve el núcleo: sale de la rotación y, si era su turno, pasa al siguiente (RF-NUC-168). (b) En las de asignación fija, al consumir `core.member.left` el módulo lo retira; una rutina `FIXED` sin asignados pasa a `ANYONE`, se actualizan sus series y se notifica a los administradores |
@@ -197,7 +197,7 @@ El módulo no tiene motor propio de repeticiones ni de turnos: cada hora de una 
 | RF-MAS-112 | Servicios y otros gastos | v1 | (a) Registro de peluquería, residencia (con fecha de inicio y fin), guardería, paseador, adiestramiento, prima de seguro, tasas, accesorios, otro. (b) Coste con `source = serviceRecord` |
 | RF-MAS-113 | Total de gasto por mascota | MVP | (a) La ficha muestra el total del año en curso y de los últimos 12 meses con `sumCostsBySubject`. (b) Desglose por tipo de origen (veterinario, suministros, servicios, seguro). (c) Los importes coinciden al céntimo con los de Gastos cuando hay gasto enlazado |
 | RF-MAS-114 | Resumen de gasto del módulo | v1 | Total por mascota y bloque «Compartidos» (suministros y pólizas sin mascota única); no se prorratea entre mascotas |
-| RF-MAS-115 | Borrado con coste | MVP | Borrar una visita, compra o servicio llama a `removeCost`; si el gasto enlazado existe, se pregunta si borrarlo también (nunca si está liquidado) |
+| RF-MAS-115 | Borrado con coste | MVP | Borrar una visita, compra o servicio llama a `removeCost`; si el gasto enlazado existe, se pregunta si borrarlo también (nunca si está liquidado). Sus documentos del archivador se borran con el registro (RF-NUC-167 e), y antes se dice cuántos son, sin títulos; también los del gasto, si se borra |
 | RF-MAS-116 | Imputar a una mascota un gasto ya existente en Gastos (p. ej. creado fotografiando el ticket de la tienda de animales) | v1 (con el módulo) | El mecanismo existe en el núcleo (RF-NUC-174). El módulo declara `costAllocationPermission` en `pet`, aporta `providers.costTargets` y llama a `removeAllocationsFor` al borrar la mascota. El importe suma en los gastos de la mascota |
 | RF-MAS-117 | Prorrateo de costes compartidos entre mascotas | futuro | |
 
@@ -305,7 +305,9 @@ Todos son tipos enumerados de PostgreSQL con nombre `pets_<nombre>`.
 | `intervalUnit` | `PetIntervalUnit` | |
 | `isRequired` | `Boolean` | Por defecto `false`. Informativo (RF-MAS-33) |
 | `lastDoneOn` | `DateTime? @db.Date` | |
-| `nextDueDate` | `DateTime? @db.Date` | Calculada; editable a mano |
+| `nextDueDate` | `DateTime? @db.Date` | Calculada desde los registros enlazados, `baselineDoneOn` y `manualDueDate` |
+| `baselineDoneOn` | `DateTime? @db.Date` | Última vez dicha a mano, antes de haber registros |
+| `manualDueDate` | `DateTime? @db.Date` | Próxima fecha puesta a mano: manda hasta el siguiente registro |
 | `leadTimeDays` | `Int[]` | Por defecto `[14, 3]`; se traduce a minutos al llamar a recordatorios |
 | `isActive` | `Boolean` | Por defecto `true` |
 | `notes` | `String?` | |
@@ -475,20 +477,20 @@ Compra: `supplyId` (`Cascade`), `purchasedOn`, `packages Int` (`CHECK >= 1`), `n
 | `daysOfWeek` | `Int[]` | ISO 1–7 (lunes = 1); no vacío |
 | `timesOfDay` | `String[]` | `"HH:mm"`; no vacío. Cada hora es un `slot` y una serie de recordatorios del núcleo |
 | `assignment` | `PetCareAssignment` | En `ROTATION`, los miembros, el orden, el periodo y la fecha de anclaje están en la rotación del núcleo |
-| `notifyAfterMinutes` | `Int?` | `NULL` = sin aviso. Se pasa a los recordatorios como `overdueNotifyMinutes` |
+| `notifyAfterMinutes` | `Int?` | `NULL` = sin aviso; mínimo 5. Se pasa a los recordatorios como `overdueNotifyMinutes` |
 | `showInCalendar` | `Boolean` | Por defecto `false`. Se pasa a los recordatorios |
 | `isActive` | `Boolean` | |
 | `createdByMemberId` | `String?` | |
 
 `PetCareTaskAssignee` → `pets_care_task_assignee`: `householdId`, `careTaskId` (`Cascade`), `memberId` (`Member`, `Cascade`); única `(careTaskId, memberId)`. Solo para la asignación `FIXED`.
 
-`PetCareLog` → `pets_care_log`: `petId?`, `careTaskId?` (`SetNull`), `kind`, `forDate @db.Date`, `slot String?` (`"HH:mm"`), `status` (`PetCareLogStatus`), `loggedAt`, `loggedByMemberId?`, `notes?`. Única `(careTaskId, forDate, slot)`. Índice: `(householdId, forDate)`.
+`PetCareLog` → `pets_care_log`: `petId?`, `careTaskId?` (`SetNull`), `kind`, `forDate @db.Date`, `slot String?` (`"HH:mm"`), `status` (`PetCareLogStatus`), `loggedAt`, `loggedByMemberId?`, `notes?` y `title?` (el de la rutina, para que lo hecho se entienda si se borra). `undoneAt?`: se desmarcó; no se muestra ni cuenta. Única `(careTaskId, forDate, slot)`. Índice: `(householdId, forDate)`.
 
 Los turnos viven en `core_rotation` y `core_rotation_member`, con la rutina como dueña (`refModule = "pets"`, `refType = "careTask"`) y modo `DAY` o `WEEK`. La regla es la de `@fogarr/core/lib/rotation` (RF-NUC-168); el módulo no tiene otra. Una ocurrencia omitida a propósito se guarda como `SKIPPED`; la que nadie marcó no deja fila.
 
 ### 4.17 Ajustes del módulo (`core_household_module.settings`)
 
-El esquema vive en `packages/modules/pets/src/domain/types.ts` y se declara en `descriptor.settings`.
+El esquema vive en `packages/modules/pets/src/domain/settings.ts` y se declara en `descriptor.settings`.
 
 ```ts
 export const petsSettingsSchema = z.object({
@@ -498,6 +500,7 @@ export const petsSettingsSchema = z.object({
   weightUnit: z.enum(["kg", "lb"]).default("kg"),       // solo presentación; se guarda en gramos
   birthdayReminders: z.boolean().default(true),
   defaultLeadTimeDays: z.array(z.number().int().min(0)).default([14, 3]),
+  createExpenseByDefault: z.boolean().default(true),     // «Añadir a Gastos» viene marcado al registrar un coste
 });
 ```
 
@@ -510,9 +513,9 @@ La API es **el contrato que consumen la web y la aplicación** (`05-clientes-y-a
 Reglas comunes a todos los procedimientos de la tabla:
 
 - **Ruta**: relativa a `/api/v1/households/{householdId}/pets`, con la forma normativa `/<recurso-plural>[/{id}[/<acción>]]`. La colección de mascotas es, por tanto, `/api/v1/households/{householdId}/pets/pets` (como `/vehicles/vehicles` en el ejemplo normativo). Los recursos hijos **no se anidan** bajo la mascota: se listan con `?petId=` y se crean con `petId` en el cuerpo; así toda entidad se puede leer solo con su identificador, que es lo que necesitan los enlaces de recordatorios y notificaciones (apartado 5.4).
-- **Metadatos**: `module: "pets"`, el permiso indicado, `since: 1` y **`offline: false`** en todos menos `medicationDoses.create` y `careLogs.create`, que son **`offline: true`** (el módulo es de nivel `queue`; apartado 6.2). Lo que se añada tras la primera publicación llevará su `since` y se usará en la aplicación tras `useServerSupports(...)`.
+- **Metadatos**: `module: "pets"`, el permiso indicado, su `since` (`pets.list`, 1; lo demás, 42) y **`offline: false`** en todos menos `medicationDoses.create` y `careLogs.create`, que son **`offline: true`** (el módulo es de nivel `queue`; apartado 6.2). Lo que se añada tras la primera publicación llevará su `since` y se usará en la aplicación tras `useServerSupports(...)`.
 - **Entrada**: un único objeto zod con `householdId`, los parámetros de ruta, los de consulta y el cuerpo.
-- **Salida**: el recurso **directamente**, sin envoltorio; las colecciones, `{ items, nextCursor }` (`pageOf(schema)`, cursor y `limit` ≤ 100); los borrados y las acciones sin resultado, 204. Las creaciones responden 201.
+- **Salida**: el recurso **directamente**, sin envoltorio; las colecciones, `{ items, nextCursor }` (`pageOf(schema)`, cursor y `limit` ≤ 100); los borrados, 200 con `{ id, deleted: true }`. Las creaciones responden 201, salvo las dos operaciones de marcado, que fijan un estado y responden 200 con la marca que haya y `alreadyLogged`.
 - **Enumerados de salida abiertos** (`openEnum`): todos los del apartado 4.1. Los catálogos de sistema (especies, plantillas de pautas) devuelven la clave estable y además `name` ya traducido, para aplicaciones más antiguas que el servidor.
 - **Errores**: formato de oRPC (`{ defined, code, status, message, data }`) con `message` en el idioma del usuario. Además de los comunes, el módulo declara con `.errors()`: `PET_MICROCHIP_DUPLICATED` (409), `PET_NOT_ACTIVE` (409, escribir cuidados en una mascota no activa, salvo las dos operaciones de marcado: apartado 6.2), `PET_MEDICATION_NOT_ACTIVE` (409, pausar, reanudar o finalizar una medicación que no lo admite), `PET_VISIT_ALREADY_COMPLETED` (409), `PET_DIET_OVERLAP` (409). Los clientes los traducen con `errors.<CODE>`.
 - **Ficheros**: ningún procedimiento recibe ficheros. Las fotos y los ficheros se suben antes por la ruta de adjuntos del núcleo y aquí viaja `attachmentIds`. Los documentos y los contactos se leen y se escriben con las rutas del núcleo (`documents.*` y `contacts.*`).
@@ -522,7 +525,7 @@ Acciones estándar: `list`, `get`, `create`, `update` (`PATCH`), `remove` (`DELE
 
 | Procedimientos (`contract.pets.…`) | Método y ruta | Permiso | Descripción |
 |---|---|---|---|
-| `pets.list` · `pets.create` | `GET /pets` · `POST /pets` | `pets.pet.read` · `pets.pet.create` | Lista (`?status=`) y alta |
+| `pets.list` · `pets.create` | `GET /pets` · `POST /pets` | `pets.pet.read` · `pets.pet.create` | Lista (`?scope=`: `CURRENT`, las de casa, también perdidas; `FORMER`; `ALL`) y alta |
 | `pets.get` · `pets.update` · `pets.remove` | `GET` · `PATCH` · `DELETE /pets/{petId}` | `pets.pet.read` · `pets.pet.update` · `pets.pet.delete` | Ficha con resumen (próximos cuidados, último peso, totales si hay permiso) |
 | `pets.setStatus` | `PUT /pets/{petId}/status` | `pets.pet.update` | Cambio de estado (RF-MAS-07) |
 | `pets.timeline` | `GET /pets/{petId}/timeline` | `pets.health.read` | Cartilla cronológica (`?types=&cursor=`) |
@@ -536,7 +539,7 @@ Acciones estándar: `list`, `get`, `create`, `update` (`PATCH`), `remove` (`DELE
 | `dewormings.*` (CRUD) | `/dewormings` (`?petId=`) | ídem | Desparasitaciones |
 | `medications.*` (CRUD) | `/medications` (`?petId=&status=`) | ídem | Medicación |
 | `medications.pause` · `medications.resume` · `medications.finish` | `POST /medications/{medicationId}/pause` · `/resume` · `/finish` | `pets.health.update` | Ciclo de vida |
-| `medicationDoses.create` · `medicationDoses.remove` | `POST /medication-doses` · `DELETE /medication-doses/{doseId}` | `pets.medication.logDose` | Registrar o deshacer toma. Cuerpo: `{ id?, medicationId, scheduledAt?, status, loggedAt?, notes? }`. `create` es `offline: true` y acepta `Idempotency-Key`. Es una operación de intención (fija el estado, no lo alterna): si ya existe la toma, 200 con la fila existente. Con `scheduledAt`, cierra en la misma transacción el recordatorio de esa toma, esté pendiente o sin confirmar; `remove` lo devuelve a sin confirmar (`reopen`, RF-MAS-46) |
+| `medicationDoses.create` · `medicationDoses.remove` | `POST /medication-doses` · `DELETE /medication-doses/{doseId}` | `pets.medication.logDose` | Registrar o deshacer toma. Cuerpo: `{ id?, medicationId, scheduledAt?, status, loggedAt?, notes? }`. `create` es `offline: true` y acepta `Idempotency-Key`. Es una operación de intención (fija el estado, no lo alterna): si ya existe la toma, 200 con la fila existente. Con `scheduledAt`, cierra en la misma transacción el recordatorio de esa toma, esté pendiente o sin confirmar; `remove` lo devuelve a sin confirmar o, antes de su hora, a pendiente (`reopen`, RF-MAS-46) |
 | `visits.*` (CRUD) | `/visits` (`?petId=&status=`) | `pets.health.*` | Visitas; el cuerpo admite `cost` (entrada de `<CostField />`), `weightGrams` y `attachmentIds` |
 | `visits.complete` · `visits.cancel` | `POST /visits/{visitId}/complete` · `/cancel` | `pets.health.update` | |
 | `diets.list` · `diets.create` · `diets.update` | `GET /diets?petId=` · `POST /diets` · `PATCH /diets/{dietId}` | `pets.pet.read` · `pets.supply.manage` | Dieta |
@@ -551,7 +554,9 @@ Acciones estándar: `list`, `get`, `create`, `update` (`PATCH`), `remove` (`DELE
 | `upcoming.list` | `GET /upcoming?days=&petId=` | `pets.pet.read` | Próximos cuidados del hogar. Fuente del widget «Próximos cuidados» |
 | `costs.summary` | `GET /costs/summary?from=&to=` | `pets.cost.read` | Resumen del módulo (RF-MAS-114) |
 
-Los ajustes del módulo se leen y escriben por la ruta del núcleo de módulos (permiso `pets.settings.manage`).
+Además: `settings.get` · `settings.update` (`GET` · `PATCH /settings`; `pets.pet.read` · `pets.settings.manage`, `ADMIN`), que cambian solo lo enviado, y `entities.locate` (`GET /entities/{entityType}/{entityId}`), que dice qué pantalla muestra un registro del que solo se conoce la referencia: la usan los enlaces `/pets/go/…`.
+
+Reutilizar en una marca el `id` de cliente de otra toma u ocurrencia responde 409 `CONFLICT` (`data.reason = "log-id-reused"`).
 
 ### 5.2 Servicios (`apps/server/src/modules/pets/server/`)
 
@@ -609,14 +614,16 @@ El módulo se define en cuatro sitios (`02-arquitectura-modular.md`, apartado 3)
 | `pet` | sí | no | no (es sujeto de costes) | `/pets/{id}` |
 | `vetVisit` | sí | sí | sí | `/pets/visits/{id}` |
 | `medication` | no | sí | no | `/pets/medications/{id}` |
-| `carePlan` | no | sí | no | `/pets/care-plans/{id}` |
-| `vaccination` | sí | no | no | `/pets/vaccinations/{id}` |
-| `deworming` | no | no | no | `/pets/dewormings/{id}` |
-| `careTask` | no | sí | no | `/pets/care-tasks/{id}` |
+| `carePlan` | no | sí | no | `/pets/go/carePlan/{id}` |
+| `vaccination` | sí | no | no | `/pets/go/vaccination/{id}` |
+| `deworming` | no | no | no | `/pets/go/deworming/{id}` |
+| `careTask` | no | sí | no | `/pets/go/careTask/{id}` |
 | `insurancePolicy` | sí | sí | no (sujeto) | `/pets/insurance/{id}` |
 | `supply` | no | sí | no (sujeto) | `/pets/supplies/{id}` |
 | `supplyPurchase` | sí | no | sí | `/pets/supply-purchases/{id}` |
 | `serviceRecord` | sí | no | sí | `/pets/service-records/{id}` |
+
+Las de salud (`vetVisit`, `medication`, `carePlan`, `vaccination`, `deworming`) declaran `readPermission: "pets.health.read"`; `careTask`, `pets.care.read`, y `pet`, `pets.pet.read` y `costAllocationPermission: "pets.supply.manage"`. Sin él, sus recordatorios, avisos, agenda, actividad y adjuntos no se ven. `vetVisit` declara `costReceiptRoles: ["invoice"]`: al gasto pasa solo la factura, nunca un informe.
 
 `insurancePolicy` declara `readPermission: "pets.insurance.read"`: sin él no se ven la póliza, sus adjuntos ni su recordatorio de renovación.
 
@@ -670,7 +677,7 @@ Las rutas cuelgan de `/h/{householdId}/pets` y son **idénticas en la web y en l
 | Ruta | Pantalla | Clientes | Contenido |
 |---|---|---|---|
 | `/pets` | Inicio del módulo | web + app | Bloque **Hoy** (primero, las tomas sin confirmar de cualquier día; después, rutinas y tomas con casilla grande, hora y avatar del responsable), tarjetas de mascotas (foto, edad, distintivos de pendiente o vencido), acceso a «Próximos cuidados». Estado vacío con «Añadir tu primera mascota» |
-| `/pets/new` | Alta | web + app | Paso 1: foto, nombre, especie, nacimiento. Paso 2 (opcional): identificación. Paso 3 (opcional): pautas sugeridas desmarcables con la fecha de la última vez |
+| `/pets/new` | Alta | web + app | Paso 1: foto, nombre, especie, nacimiento. Paso 2 (opcional): identificación. Paso 3 (opcional): pautas propias con la fecha de la última vez; sin conjunto de plantillas revisado no se sugiere ninguna |
 | `/pets/{petId}` | Ficha | web + app | Cabecera (foto, nombre, edad, peso, alergias, botón de llamar al veterinario) y pestañas deslizables (`?tab=`): **Resumen** (pendientes, medicación activa, rutinas), **Salud** (cartilla cronológica, pautas, botón «+» con vacuna, desparasitación, visita, medicación, peso), **Cuidados** (rutinas, dieta, suministros), **Papeles** (`<DocumentList subject={mascota}>` del núcleo y seguro), **Gastos** (totales, desglose, lista de costes con `<CostBadge />`) |
 | `/pets/{petId}/edit` | Edición | web + app | Formulario por secciones plegables. El borrado definitivo (RF-MAS-09) solo se ofrece en la web |
 | `/pets/{petId}/weights` | Peso | web + app | Gráfica y lista; alta en hoja inferior |
@@ -690,12 +697,12 @@ Las pantallas de visita y de medicación dejan de colgar de `/pets/{petId}/…` 
 
 | Ruta | Lleva a |
 |---|---|
-| `/pets/care-plans/{id}` | `/pets/{petId}?tab=health&carePlan={id}` (pauta destacada, con «Registrar» que abre el formulario precargado) |
-| `/pets/vaccinations/{id}` · `/pets/dewormings/{id}` | `/pets/{petId}?tab=health&record={id}` |
+| `/pets/go/carePlan/{id}` | `/pets/{petId}?tab=health&carePlan={id}` (pauta destacada, con «Registrar» que abre el formulario precargado) |
+| `/pets/go/vaccination/{id}` · `/pets/go/deworming/{id}` | `/pets/{petId}?tab=health&record={id}` |
 | `/pets/insurance/{id}` | `/pets/insurance?policy={id}` |
 | `/pets/supplies/{id}` · `/pets/supply-purchases/{id}` | `/pets/supplies?supply={id}` |
 | `/pets/service-records/{id}` | `/pets/{petId}?tab=costs&record={id}` (o la póliza, si el registro no tiene mascota) |
-| `/pets/care-tasks/{id}` | `/pets?careTask={id}` («Hoy», con la rutina destacada) |
+| `/pets/go/careTask/{id}` | `/pets?careTask={id}` («Hoy», con la rutina destacada) |
 
 Navegación del descriptor: una entrada `primary` (`pets.home`, icono `PawPrint`, `href: "/pets"`, `order: 30`; barra inferior en la web móvil y pestaña en la aplicación) y entradas `secondary` para cuidados, suministros, seguros y ajustes (esta última con `clients: ["web"]`). La agenda de contactos (`/h/{id}/contacts`) y el archivador (`/h/{id}/documents`) son pantallas del núcleo: la ficha enlaza a ellas.
 
@@ -795,7 +802,7 @@ Siempre `upsert` con `dedupeKey`; `ref` apunta a la entidad indicada. Asignados:
 | `kind` | Entidad (`refType`) | `dedupeKey` | Fecha | Recurrencia | Antelaciones por defecto |
 |---|---|---|---|---|---|
 | `pets.carePlan` | `carePlan` | `pets:carePlan:<id>` | `dueDate = nextDueDate` | Ninguna: el módulo crea el siguiente al registrar | 14 y 3 días |
-| `pets.medication.dose` | `medication` | `pets:medication:<id>:<HH:mm>` o `pets:medication:<id>:next` | `dueAt` | `DAY` cada 1, `anchor: "DUE"`, `until = endDate` en horas fijas; ninguna en pautas por intervalo. Siempre `missedPolicy: "CONFIRM"` | A la hora (`[0]`); `overdueNotifyMinutes` = minutos hasta la siguiente toma prevista de la medicación (con una sola hora al día, 1440; por intervalo, el intervalo) |
+| `pets.medication.dose` | `medication` | `pets:medication:<id>:<HH:mm>` o `pets:medication:<id>:next` | `dueAt` | `DAY` cada 1, `anchor: "DUE"`, `until = endDate` en horas fijas; ninguna en pautas por intervalo. Siempre `missedPolicy: "CONFIRM"` | A la hora (`[0]`); `overdueNotifyMinutes` = minutos hasta la siguiente toma prevista de la medicación (con una sola hora al día, 1440; por intervalo, el intervalo, con una semana como máximo, el tope del núcleo) |
 | `pets.vetVisit` | `vetVisit` | `pets:vetVisit:<id>` | `dueAt` o `dueDate` | — | 1 día (y 2 h si hay hora) |
 | `pets.vetVisit.followUp` | `vetVisit` | `pets:vetVisit:<id>:followUp` | `dueDate` | — | 7 y 1 días |
 | `pets.care.routine` | `careTask` | `pets:care:<taskId>:<HH:mm>` | `dueAt` = siguiente día que toca, a esa hora local | `WEEK` cada 1 con `weekdays`, `anchor: "DUE"`, `missedPolicy: "SKIP"` | Ninguna (`[]`); `overdueNotifyMinutes = notifyAfterMinutes` y `showInCalendar` según la rutina (por defecto `false`) |
@@ -838,14 +845,14 @@ Lo futuro ya está en el calendario por ser recordatorio. El proveedor `calendar
 
   | Aviso | Título (`full`) | Cuerpo (`full`) | Destino |
   |---|---|---|---|
-  | Recordatorio `pets.carePlan` | «{mascota}: {pauta}» | «Toca el {fecha}» / «Venció el {fecha}» | `/pets/care-plans/{id}` |
+  | Recordatorio `pets.carePlan` | «{mascota}: {pauta}» | «Toca el {fecha}» / «Venció el {fecha}» | `/pets/go/carePlan/{id}` |
   | Recordatorio `pets.medication.dose` | «{mascota}: {medicamento}» | «Toma de las {hora} · {dosis}» | `/pets/medications/{id}` |
   | Recordatorio `pets.medication.dose` (sin confirmar, uno por toma) | «{mascota}: {medicamento} sin confirmar» | «¿Se dio la toma del {fecha} a las {hora}?» | `/pets/medications/{id}` |
   | Recordatorio `pets.vetVisit` | «{mascota}: veterinario» | «{fecha y hora} · {clínica}» | `/pets/visits/{id}` |
   | Recordatorio `pets.vetVisit.followUp` | «{mascota}: revisión pendiente» | «Volver el {fecha}» | `/pets/visits/{id}` |
   | Recordatorio `pets.insurance.renewal` | «Seguro {aseguradora}» | «Se renueva el {fecha}» | `/pets/insurance/{id}` |
   | Recordatorio `pets.supply.restock` | «{suministro}» | «A {mascota} le quedan unos {n} días» | `/pets/supplies/{id}` |
-  | Recordatorio `pets.care.routine` (pasado el margen) | «{mascota}: {rutina}» | «Sin marcar desde las {hora}» | `/pets/care-tasks/{id}` |
+  | Recordatorio `pets.care.routine` (pasado el margen) | «{mascota}: {rutina}» | «Sin marcar desde las {hora}» | `/pets/go/careTask/{id}` |
   | `pets.care.unassigned` | «Rutina sin responsable» | «{rutina} ha quedado sin asignar» | `/pets/care` |
   | `pets.medication.finished` | «{mascota}: {medicamento}» | «El tratamiento ha terminado» | `/pets/medications/{id}` |
 
@@ -880,17 +887,19 @@ Todos llevan `householdId` implícito en el contexto. Se declaran en `descriptor
 
 | Evento | Payload | `audit` |
 |---|---|---|
-| `pets.pet.created` · `pets.pet.updated` · `pets.pet.deleted` | `{ petId }` (+ `changes` en `updated`) | sí |
+| `pets.pet.created` · `pets.pet.updated` · `pets.pet.deleted` | `{ petId }` (sin los valores cambiados) | sí |
 | `pets.pet.statusChanged` | `{ petId, from, to }` | sí |
 | `pets.weight.recorded` | `{ petId, weightEntryId, weightGrams, measuredOn }` | no |
 | `pets.vaccination.recorded` | `{ petId, vaccinationId, carePlanId?, nextDueDate? }` | sí |
 | `pets.deworming.recorded` | `{ petId, dewormingId, carePlanId?, nextDueDate? }` | sí |
-| `pets.carePlan.created` · `pets.carePlan.updated` | `{ petId, carePlanId }` | sí |
-| `pets.medication.started` · `pets.medication.finished` | `{ petId, medicationId }` | sí |
+| `pets.carePlan.created` · `.updated` · `.deleted` | `{ petId, carePlanId }` | sí |
+| `pets.vaccination.updated` · `.deleted`, `pets.deworming.updated` · `.deleted` | los de su alta | sí |
+| `pets.medication.started` · `.updated` · `.finished` · `.deleted` | `{ petId, medicationId }` | sí |
 | `pets.medicationDose.logged` | `{ petId, medicationId, doseId, status }` | no |
-| `pets.vetVisit.scheduled` · `pets.vetVisit.completed` · `pets.vetVisit.cancelled` | `{ petId, visitId, visitDate }` | sí |
+| `pets.vetVisit.scheduled` · `.completed` · `.updated` · `.cancelled` · `.deleted` | `{ petId, visitId, visitDate }` | sí |
 | `pets.insurancePolicy.created` · `pets.insurancePolicy.updated` | `{ policyId, petIds }` | sí |
 | `pets.supplyPurchase.recorded` | `{ supplyId, purchaseId, petId? }` | sí |
+| `pets.careTask.created` · `.updated` · `.deleted` | `{ careTaskId, petId? }` | sí |
 | `pets.careLog.recorded` | `{ careLogId, careTaskId?, petId?, status }` | no |
 
 ### 9.2 Consumidos
@@ -913,7 +922,7 @@ Declarados en `jobs` del manifiesto de servidor. Las rutinas no tienen trabajo p
 
 | Trabajo | Cron | Hace |
 |---|---|---|
-| `pets.medication.sweep` | diario 03:30 | Pasa a `COMPLETED` las medicaciones con `endDate` vencida; las tomas ya llegadas y sin marcar quedan sin confirmar (RF-MAS-43) |
+| `pets.medication.sweep` | diario 03:30 | Pasa a `COMPLETED` las medicaciones con `endDate` vencida; las tomas ya llegadas y sin marcar quedan sin confirmar (RF-MAS-43). Repasa además los recordatorios de todas las mascotas y rutinas, y absorbe lo marcado desde el núcleo mientras el módulo estaba desactivado |
 | `pets.supply.forecast` | diario 04:00 | Recalcula `estimatedRunOutDate` y repara recordatorios que falten (red de seguridad) |
 
 ## 10. Requisitos no funcionales
@@ -952,7 +961,7 @@ Declarados en `jobs` del manifiesto de servidor. Las rutinas no tienen trabajo p
 8. **Plantillas de pautas.** *Resuelta (2026-12-20):* sin plantillas hasta que alguien las revise: `templateSet` vale `"none"` por defecto (RF-MAS-32 y RF-MAS-34). Texto original: ¿Quieres un conjunto inicial `es` (perro, gato, hurón, conejo) revisado por ti o por un veterinario antes de publicarlo, o empezar con `templateSet = "none"` y que cada hogar cree las suyas? Las plantillas son sugerencias, pero al ser un proyecto público conviene decidir quién responde de su contenido.
 9. **Visibilidad de costes y seguros** para el rol `LIMITED`. *Resuelta (2026-12-20):* se ocultan, también los documentos de tipo póliza.
 10. **Ficha para cuidadores con enlace público.** *Resuelta (2026-12-20):* futuro (RF-MAS-126); se comparte impresa o en PDF. Texto original: un enlace sin cuenta para una residencia o un canguro: está como futuro por sus implicaciones de seguridad. ¿Es una necesidad real a corto plazo?
-11. **Especies.** ¿Qué animales hay hoy en tu hogar? Sirve para priorizar plantillas, iconos y tipos de rutina (el arenero o el paseo no aplican a todas).
+11. **Especies.** *Resuelta (2026-12-20):* un perro. Su flujo (paseos, comidas, cartilla, pastillas) va primero en pantallas, iconos y tipos de rutina, y el arenero no se propone a un perro; las demás especies conservan todo. Sin plantillas sanitarias (n.º 8). Texto original: ¿Qué animales hay hoy en tu hogar? Sirve para priorizar plantillas, iconos y tipos de rutina (el arenero o el paseo no aplican a todas).
 12. **Ubicación del documento.** Resuelta: la revisión 2 de `02-arquitectura-modular.md` fija `docs/spec/`.
 13. **Marcar sin conexión.** *Resuelta (2026-12-20):* sí, se encolan las dos operaciones de marcado y se acepta descubrir después que otro ya lo marcó (apartado 6.2). Texto original: La arquitectura deja Mascotas en nivel `cache`: sin cobertura se consulta, pero no se marca «le he dado la pastilla» ni «ya ha comido». ¿Basta para v1, o quieres subir a nivel `queue` las dos operaciones de marcado (tomas y rutinas), aceptando que al recuperar la conexión puedas descubrir que otro miembro ya lo había marcado?
 14. **Qué queda solo en la web.** *Resuelta (2026-12-20):* las cinco, solo en la web. Texto original: Se propone que cartilla imprimible, ficha para cuidadores, carga de historial en bloque, ajustes del módulo y borrado definitivo sean `solo web`. ¿Alguna debe estar también en la aplicación (por ejemplo, compartir la ficha para cuidadores desde el teléfono)?
