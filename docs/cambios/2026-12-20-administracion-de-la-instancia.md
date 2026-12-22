@@ -1,6 +1,6 @@
 # Administrar la instalación desde la web (`/admin`)
 
-- **Estado:** propuesto
+- **Estado:** aplicado (PR #96)
 
 ## Por qué
 
@@ -66,11 +66,11 @@ programa, igual en todas las instalaciones, no quién administra esta.
 
 ## Tareas
 
-- [ ] Contrato, guarda y migración.
-- [ ] Usuarios y dispositivos, con la revocación y el rechazo del inicio de sesión.
-- [ ] Estado, copias, hogares, ajustes y cuota.
-- [ ] Web `/admin/{status,users,households,backups,settings}`.
-- [ ] Revisión de seguridad independiente.
+- [x] Contrato, guarda y migración.
+- [x] Usuarios y dispositivos, con la revocación y el rechazo del inicio de sesión.
+- [x] Estado, copias, hogares, ajustes y cuota.
+- [x] Web `/admin/{status,users,households,backups,settings}`.
+- [x] Revisión de seguridad independiente.
 
 ## Verificación
 
