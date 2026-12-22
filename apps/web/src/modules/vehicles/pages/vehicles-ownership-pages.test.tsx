@@ -192,24 +192,47 @@ describe("plantillas", () => {
 describe("borrado definitivo", () => {
   const edit = (home = household(), onRemoved = nothing) => <VehicleEditPage household={home} vehicleId="v1" onDone={nothing} onRemoved={onRemoved} />;
 
-  it("RF-VEH-05 (web): hay que escribir el nombre; con Gastos se decide qué pasa con los suyos", async () => {
+  it("RF-VEH-05 (web): hay que escribir el nombre; con Gastos, los suyos se conservan salvo que se marque", async () => {
     const home = household({ modules: ["vehicles", "expenses"] });
     const server = fakeServer({ [`DELETE ${V1}`]: () => Response.json({ id: "v1", deleted: true }) });
     const onRemoved = vi.fn();
-    await renderWithApp(edit(home, onRemoved), { fetch: server.fetch });
+    const view = await renderWithApp(edit(home, onRemoved), { fetch: server.fetch });
     await userEvent.click(await screen.findByTestId("vehicle-remove"));
     const dialog = screen.getAllByRole("dialog", { hidden: true }).find((item) => item.textContent?.includes("para siempre")) as HTMLElement;
     const confirm = within(dialog).getByRole<HTMLButtonElement>("button", { name: "Borrar para siempre", hidden: true });
     expect(confirm.disabled).toBe(true);
-    expect(dialog.textContent).toContain("salvo los ya liquidados");
+    const expenses = within(dialog).getByLabelText<HTMLInputElement>(/^Borrar también sus gastos/);
+    expect(expenses.checked).toBe(false);
+    expect(dialog.textContent).toContain("sus gastos se quedan en Gastos y los saldos no cambian. Si la marcas, se borran y cambian los saldos entre miembros");
     expect(dialog.textContent).toContain("imputado a mano no se borran");
     fireEvent.change(within(dialog).getByLabelText(/^Escribe «León»/), { target: { value: "leon" } });
     expect(confirm.disabled).toBe(true);
     fireEvent.change(within(dialog).getByLabelText(/^Escribe «León»/), { target: { value: " León " } });
-    await userEvent.click(within(dialog).getByLabelText(/^Borrar también sus gastos/));
-    await userEvent.click(confirm);
-    await waitFor(() => expect(onRemoved).toHaveBeenCalled());
+    // Cancelar olvida la casilla: al volver a abrir sale otra vez sin marcar.
+    await userEvent.click(expenses);
+    expect(expenses.checked).toBe(true);
+    expect(dialog.textContent).toContain("cambian los saldos entre miembros. Los ya liquidados se conservan");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Cancelar", hidden: true }));
+    await userEvent.click(screen.getByTestId("vehicle-remove"));
+    const send = async (mark: boolean) => {
+      const again = screen.getAllByRole("dialog", { hidden: true }).find((item) => item.textContent?.includes("para siempre")) as HTMLElement;
+      const box = within(again).getByLabelText<HTMLInputElement>(/^Borrar también sus gastos/);
+      expect(box.checked).toBe(false);
+      if (mark) await userEvent.click(box);
+      fireEvent.change(within(again).getByLabelText(/^Escribe «León»/), { target: { value: "León" } });
+      await userEvent.click(within(again).getByRole("button", { name: "Borrar para siempre", hidden: true }));
+    };
+    await send(false);
+    await waitFor(() => expect(onRemoved).toHaveBeenCalledTimes(1));
     expect(server.writes).toEqual([[`DELETE ${V1}`, { confirmName: "León", deleteExpenses: false }]]);
+    view.unmount();
+
+    const marked = fakeServer({ [`DELETE ${V1}`]: () => Response.json({ id: "v1", deleted: true }) });
+    await renderWithApp(edit(home, onRemoved), { fetch: marked.fetch });
+    await userEvent.click(await screen.findByTestId("vehicle-remove"));
+    await send(true);
+    await waitFor(() => expect(onRemoved).toHaveBeenCalledTimes(2));
+    expect(marked.writes).toEqual([[`DELETE ${V1}`, { confirmName: "León", deleteExpenses: true }]]);
   });
 
   it("RF-VEH-05 (web, quién): solo con `canRemove`; también un vehículo archivado, y el error se lee", async () => {

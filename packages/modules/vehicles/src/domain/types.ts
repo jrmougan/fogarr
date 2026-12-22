@@ -840,7 +840,7 @@ export const costBreakdownInputSchema = rangeInputSchema.extend({ all: queryBool
 /** Borrado definitivo (RF-VEH-05): hay que escribir su nombre. */
 export const removeVehicleSchema = z.object({
   confirmName: z.string().max(200),
-  /** `false` conserva en Gastos los gastos que creó. Los ya liquidados se conservan siempre. */
+  /** Sin él o con `false`, los gastos que creó se conservan en Gastos; `true` los borra, salvo los ya liquidados. */
   deleteExpenses: z.boolean().optional(),
 });
 

@@ -11,7 +11,7 @@ Cola de escrituras de la aplicación (`docs/cambios/2026-12-10-app-adjuntos-y-co
 Módulo Vehículos, segunda parte (`docs/cambios/2026-12-22-vehiculos-averias-multas-y-coste-total.md`; `docs/spec/05-vehiculos.md` §5). Rutas bajo `H/vehicles`.
 
 - Nuevos `issues.*` (`create` y `addAttachment`, `offline: true`), `taxPayments.*` y `fines.*` (con `pay`), `otherCosts.*`, `papers.get`, `timeline.list`, `tco.get`, `serviceTemplates.list` y `exports.download` (CSV). Errores: 409 `TAX_YEAR_EXISTS`.
-- Nuevo `vehicles.remove`: borrado definitivo, con `confirmName` y `deleteExpenses`. Error: 422 `CONFIRM_NAME_MISMATCH`.
+- Nuevo `vehicles.remove`: borrado definitivo, con `confirmName` y `deleteExpenses` (por defecto `false`: los gastos se conservan). Error: 422 `CONFIRM_NAME_MISMATCH`.
 - `vehicles.create` admite `plans`; el vehículo gana `openIssueCount` y su ficha, `openIssues` y `canRemove`; `overview.get`, `openIssues`. Las intervenciones admiten `issueId` y ganan `issue`.
 - La póliza gana `paidOn`, opcional al crear, renovar y editar (por defecto, hoy; 422 si es futura): es la fecha de su coste, que antes era `startDate`. El gasto ya no se queda sin crear si la póliza empieza después.
 - Ajustes: `odometerNudgeDays` y las antelaciones y gastos por defecto de impuesto, multas y otros costes.

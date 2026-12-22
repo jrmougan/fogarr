@@ -66,6 +66,10 @@ describe.skipIf(!integrationDatabaseAvailable())("vehículos: borrado definitivo
 
   const expenses = () => db().selectFrom("expenses_expense").select(["id", "amountCents", "originId"]).where("householdId", "=", home.id).orderBy("amountCents").execute();
 
+  /** Saldo de cada miembro, en céntimos y siempre en el mismo orden. */
+  const balances = async (): Promise<number[]> =>
+    (ok(await h.ana.send("GET", H("/expenses/balances"))).members as Array<{ memberId: string; balanceCents: number }>).sort((a, b) => (a.memberId < b.memberId ? -1 : 1)).map((row) => row.balanceCents);
+
   /** Lo que queda en cada tabla que nombre el vehículo o algo suyo. */
   async function leftovers({ car, ids, document }: { car: string; ids: string[]; document: string }) {
     const left: Record<string, number> = {};
@@ -88,7 +92,7 @@ describe.skipIf(!integrationDatabaseAvailable())("vehículos: borrado definitivo
     expect(Object.keys(await leftovers(gone)).sort()).toEqual([...TABLES, "core_attachment_link", "core_cost", "core_document", "core_reminder"].sort());
     expect(await expenses()).toHaveLength(12);
 
-    expect(ok(await remove(gone.car))).toEqual({ id: gone.car, deleted: true });
+    expect(ok(await remove(gone.car, { deleteExpenses: true }))).toEqual({ id: gone.car, deleted: true });
     expect(await leftovers(gone)).toEqual({});
     expect(await leftovers(stays)).toEqual(before);
     expect((await expenses()).every((row) => row.originId !== null && stays.ids.includes(row.originId))).toBe(true);
@@ -101,23 +105,31 @@ describe.skipIf(!integrationDatabaseAvailable())("vehículos: borrado definitivo
     expect((await remove(gone.car)).status).toBe(404);
   });
 
-  it("RF-VEH-05 a (gastos): los liquidados se quedan, sin procedencia; los demás se borran", async () => {
+  it("RF-VEH-05 a (gastos): con `deleteExpenses`, los liquidados se quedan, sin procedencia; los demás se borran y cambian los saldos", async () => {
     const car = await h.newVehicle(home);
     await post(car, "/other-costs", { description: "Antes de liquidar", amountCents: 1_000 });
     ok(await h.ana.send("POST", H("/expenses/settlements"), { fromMemberId: home.carlos, toMemberId: home.ana, amountCents: 100 }), 201);
     await post(car, "/other-costs", { description: "Después", amountCents: 2_000 });
-    ok(await remove(car));
+    const before = await balances();
+    ok(await remove(car, { deleteExpenses: true }));
+    expect(await balances()).not.toEqual(before);
     expect(await expenses()).toEqual([{ id: expect.any(String), amountCents: 1_000, originId: null }]);
     expect(await db().selectFrom("core_cost").select("id").where("householdId", "=", home.id).execute()).toEqual([]);
   });
 
-  it("RF-VEH-05 a (gastos): si se pide conservarlos, se quedan todos sin procedencia", async () => {
-    const car = await h.newVehicle(home);
-    await post(car, "/other-costs", { description: "Peaje", amountCents: 1_000 });
-    await post(car, "/other-costs", { description: "Alfombrillas", amountCents: 2_000 });
-    ok(await remove(car, { deleteExpenses: false }));
-    expect((await expenses()).map((row) => [row.amountCents, row.originId])).toEqual([[1_000, null], [2_000, null]]);
-    expect(await db().selectFrom("core_cost").select("id").where("householdId", "=", home.id).execute()).toEqual([]);
+  it("RF-VEH-05 a (gastos): por defecto se quedan todos, sin procedencia, y los saldos no cambian", async () => {
+    for (const body of [{}, { deleteExpenses: false }]) {
+      home = await h.newHome();
+      const car = await h.newVehicle(home);
+      await post(car, "/other-costs", { description: "Peaje", amountCents: 1_000 });
+      await post(car, "/other-costs", { description: "Alfombrillas", amountCents: 2_000 });
+      const before = await balances();
+      expect(before.some((cents) => cents !== 0)).toBe(true);
+      ok(await remove(car, body));
+      expect((await expenses()).map((row) => [row.amountCents, row.originId])).toEqual([[1_000, null], [2_000, null]]);
+      expect(await balances()).toEqual(before);
+      expect(await db().selectFrom("core_cost").select("id").where("householdId", "=", home.id).execute()).toEqual([]);
+    }
   });
 
   it("RF-VEH-05 a, RF-NUC-174: un gasto imputado se queda en Gastos, sin imputar, y se puede imputar a otro", async () => {
@@ -167,8 +179,8 @@ describe.skipIf(!integrationDatabaseAvailable())("vehículos: borrado definitivo
     const full = await fullCar();
     const linked = (await expenses()).map((row) => row.id);
     const replies = await Promise.all([
-      remove(full.car),
-      remove(full.car),
+      remove(full.car, { deleteExpenses: true }),
+      remove(full.car, { deleteExpenses: true }),
       ...linked.map((id, index) => h.ana.send("PATCH", H(`/expenses/expenses/${id}`), { amountCents: 5_000 + index })),
       ...Array.from({ length: 4 }, (_, index) => h.ana.send("POST", home.V(`/vehicles/${full.car}/other-costs`), { description: `Peaje ${index}`, amountCents: 100 })),
       h.eva.send("POST", home.V(`/vehicles/${full.car}/issues`), { title: "Ruido" }),

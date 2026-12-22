@@ -12,7 +12,7 @@ export function RemoveVehicleSection({ household, vehicle, onRemoved }: { househ
   const remove = useRemoveVehicle();
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
-  const [deleteExpenses, setDeleteExpenses] = useState(true);
+  const [deleteExpenses, setDeleteExpenses] = useState(false);
   if (!vehicle.canRemove || !mayDo(household, "vehicles.vehicle.delete")) return null;
   const withExpenses = household.modules.includes("expenses");
   return (
@@ -33,6 +33,7 @@ export function RemoveVehicleSection({ household, vehicle, onRemoved }: { househ
         onCancel={() => {
           setOpen(false);
           setName("");
+          setDeleteExpenses(false);
           remove.reset();
         }}
         onConfirm={() => remove.mutate({ householdId: household.id, vehicleId: vehicle.id, confirmName: name.trim(), ...(withExpenses ? { deleteExpenses } : {}) }, { onSuccess: onRemoved })}

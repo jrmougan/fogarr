@@ -1151,8 +1151,8 @@
       "confirm": "¿Borrar «{name}» para siempre?",
       "lost": "Se pierden sus repostajes, lecturas, mantenimientos, averías, inspecciones, seguros, impuestos, multas, otros costes, documentos y avisos. No se puede deshacer.",
       "deleteExpenses": "Borrar también sus gastos",
-      "deleteExpensesHint": "Se borran los gastos que salieron de este vehículo, salvo los ya liquidados, que se quedan en Gastos",
-      "keepExpensesHint": "Todos sus gastos se quedan en Gastos, sin el enlace al vehículo",
+      "deleteExpensesHint": "Se borran de Gastos los que salieron de este vehículo y cambian los saldos entre miembros. Los ya liquidados se conservan",
+      "keepExpensesHint": "Si no la marcas, sus gastos se quedan en Gastos y los saldos no cambian. Si la marcas, se borran y cambian los saldos entre miembros",
       "allocated": "Los gastos que le habíais imputado a mano no se borran: solo dejan de estar imputados.",
       "typeName": "Escribe «{name}» para confirmarlo"
     },

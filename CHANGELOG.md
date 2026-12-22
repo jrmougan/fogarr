@@ -25,7 +25,8 @@ sección **Migración**.
 - Vehículos: averías con fotos y su reparación, impuesto de circulación, multas con aviso antes de que
   acabe el pronto pago y otros costes (peajes, aparcamiento…); lo que cuesta de verdad cada vehículo,
   por kilómetro y por mes, con gráficas y descarga en CSV; historial y papeles en un solo sitio;
-  mantenimientos habituales al dar de alta un vehículo, y borrado definitivo. El seguro se añade a
+  mantenimientos habituales al dar de alta un vehículo, y borrado definitivo, que conserva
+  sus gastos salvo que se pida lo contrario. El seguro se añade a
   Gastos en la fecha en que se paga, aunque empiece después. Requiere la API revisión 40.
 - Al imputar un gasto, la web avisa si el destino ya tiene un registro con el mismo importe y una fecha
   cercana, por si se está contando dos veces. Deja seguir igualmente.

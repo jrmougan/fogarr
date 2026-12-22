@@ -387,8 +387,8 @@ const REMINDABLE: readonly VehiclesEntity[] = ["vehicle", "servicePlan", "inspec
 
 /**
  * Borrado definitivo (RF-VEH-05), también de uno archivado. Se va con todo lo suyo: registros, costes
- * con sus gastos (salvo los liquidados o si se pide conservarlos), documentos, avisos y enlaces de
- * ficheros. Los gastos imputados se quedan en Gastos, sin imputar.
+ * (sus gastos se quedan en Gastos salvo que se pida borrarlos, y los liquidados siempre), documentos,
+ * avisos y enlaces de ficheros. Los gastos imputados se quedan en Gastos, sin imputar.
  */
 export async function removeVehicle(ctx: HouseholdContext, input: In["vehicles"]["remove"], t: Translate): Promise<Out["vehicles"]["remove"]> {
   requirePermission(ctx, "vehicles.vehicle.delete");
@@ -403,7 +403,7 @@ export async function removeVehicle(ctx: HouseholdContext, input: In["vehicles"]
     costs.sort((a, b) => (entityRefKey(a) < entityRefKey(b) ? -1 : 1));
     // Todos los orígenes antes que ningún gasto: quien esté editando uno en Gastos toma primero el suyo.
     for (const source of costs) await lockCostSource(tx, source);
-    for (const source of costs) await removeCost(inside, source, input.deleteExpenses === undefined ? {} : { deleteExpense: input.deleteExpenses });
+    for (const source of costs) await removeCost(inside, source, { deleteExpense: input.deleteExpenses === true });
     await removeAllocationsFor(ctx, ref, { tx });
     await removeDocumentsFor(ctx, ref, { tx });
 

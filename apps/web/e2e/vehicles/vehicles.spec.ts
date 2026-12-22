@@ -391,18 +391,27 @@ test("RF-VEH-05, RF-VEH-15, RF-VEH-18, RF-VEH-19, RF-VEH-25, RF-VEH-27 a 29 y RF
     await expect(page.getByTestId("timeline-item")).toHaveCount(5);
   });
 
-  await test.step("RF-VEH-05: borrar exige escribir el nombre; el gasto imputado a mano se conserva", async () => {
+  await test.step("RF-VEH-05: borrar exige escribir el nombre; por defecto sus gastos se conservan", async () => {
+    const expenses = async () => {
+      const reply = await page.request.get(`/api/v1/households/${home.slice("/h/".length)}/expenses/expenses`);
+      return ((await reply.json()) as { items: { description: string }[] }).items.map((item) => item.description).sort();
+    };
+    const before = await expenses();
+    // El imputado a mano y, además, los que creó el vehículo.
+    expect(before).toContain("Parking");
+    expect(before.length).toBeGreaterThan(1);
     await page.goto(`${car}/edit`);
     await page.getByTestId("vehicle-remove").click();
     const dialog = page.getByRole("dialog");
     const confirm = dialog.getByRole("button", { name: "Borrar para siempre", exact: true });
     await expect(confirm).toBeDisabled();
+    await expect(dialog.getByLabel("Borrar también sus gastos")).not.toBeChecked();
+    await expect(dialog).toContainText("cambian los saldos entre miembros");
     await dialog.getByLabel("Escribe «Berlingo» para confirmarlo").fill("Berlingo");
     await expectNoOverflow(page);
     await confirm.click();
     await expect(page.getByTestId("garage-empty")).toBeVisible();
-    const left = await page.request.get(`/api/v1/households/${home.slice("/h/".length)}/expenses/expenses`);
-    expect(((await left.json()) as { items: { description: string }[] }).items.map((item) => item.description)).toEqual(["Parking"]);
+    expect(await expenses()).toEqual(before);
     await page.goto(car);
     await expect(page.getByTestId("vehicle-header")).toHaveCount(0);
   });

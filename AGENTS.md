@@ -701,8 +701,9 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   cuando se pagan. Las periodicidades de la ITV son las del Real Decreto 920/2017 (§3.13). Admite gastos
   imputados (`server/cost-targets.ts`): suman una vez, categoría `ALLOCATED`. El borrado
   (`removeVehicle`) recorre `CHILD_TABLES`: una tabla nueva con registros se añade ahí. La entidad
-  `odometer` tiene el id del vehículo: solo es el destino del aviso de lectura antigua. Las decisiones de
-  la primera parte están confirmadas (2026-12-22); las de la segunda, por confirmar. Faltan: la
+  `odometer` tiene el id del vehículo: solo es el destino del aviso de lectura antigua. Al borrarlo, sus
+  gastos se conservan salvo `deleteExpenses: true`. Las decisiones de las dos propuestas están
+  confirmadas (2026-12-22). Faltan: la
   búsqueda y TODA la aplicación (los *hooks* existen; `issues.create` y `.addAttachment` son `offline`).
 - **Servicios del núcleo decididos el 2026-12-20 y SIN implementar** (solo especificación, fase
   6a): ninguno; las propuestas a listas ya existen (apartado «Propuestas a listas»). Un

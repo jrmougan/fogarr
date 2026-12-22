@@ -33,7 +33,9 @@ fecha de pago del seguro y el aviso de un posible duplicado al imputar un gasto.
 - Pagos fraccionados del seguro y prorrateo por meses (`RF-VEH-51`).
 - La aplicación: la hace el mantenedor; los *hooks* y la lógica de los formularios ya existen.
 
-## Decisiones conservadoras (por confirmar)
+## Decisiones confirmadas (2026-12-22)
+
+El usuario las ha confirmado todas; la 6, con el cambio de conservar los gastos por defecto.
 
 1. **El seguro cuenta entero en el mes en que se paga**, igual que su gasto, aunque cubra el año
    siguiente. Las pólizas ya guardadas conservan como fecha de pago la de inicio. En el coste total
@@ -45,9 +47,10 @@ fecha de pago del seguro y el aviso de un posible duplicado al imputar un gasto.
 4. **Impuesto y multas** solo cuentan como coste cuando se pagan. Pagar el impuesto deja apuntado el
    del año siguiente con el mismo importe como estimación, salvo que ese año ya haya pasado.
 5. **Una multa** no va a Gastos salvo que se marque.
-6. **Borrar un vehículo para siempre** pide escribir su nombre; lo hacen `OWNER` y `ADMIN`. Los gastos
-   ya liquidados y los que solo se le habían imputado se conservan; el resto se borra salvo que se
-   desmarque.
+6. **Borrar un vehículo para siempre** pide escribir su nombre; lo hacen `OWNER` y `ADMIN`. Por
+   defecto sus gastos se conservan en Gastos y los saldos no cambian: «Borrar también sus gastos» sale
+   desmarcada, también en la API, y avisa de que marcarla cambia los saldos entre miembros. Ni marcada
+   borra los ya liquidados ni los que solo se le habían imputado.
 7. **Dado de baja como chatarra** sin precio de venta, el vehículo vale 0 en el coste total.
 8. **Una avería** avisa a quien conduce y a `OWNER` y `ADMIN`; registrar su reparación la cierra.
 9. **El aviso de lectura antigua** llega al conductor principal, como mucho cada 60 días.
