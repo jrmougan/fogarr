@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AppRouteRouteImport } from './routes/_app/route'
 import { Route as AppAccountRouteRouteImport } from './routes/_app/account/route'
+import { Route as AppAdminRouteRouteImport } from './routes/_app/admin/route'
 import { Route as AppPairRouteImport } from './routes/_app/pair'
 import { Route as PublicLoginRouteImport } from './routes/_public/login'
 import { Route as PublicRegisterRouteImport } from './routes/_public/register'
@@ -21,10 +22,17 @@ import { Route as AppAccountIndexRouteImport } from './routes/_app/account/index
 import { Route as AppAccountApiKeysRouteImport } from './routes/_app/account/api-keys'
 import { Route as AppAccountDevicesRouteImport } from './routes/_app/account/devices'
 import { Route as AppAccountSecurityRouteImport } from './routes/_app/account/security'
+import { Route as AppAdminIndexRouteImport } from './routes/_app/admin/index'
+import { Route as AppAdminBackupsRouteImport } from './routes/_app/admin/backups'
+import { Route as AppAdminHouseholdsRouteImport } from './routes/_app/admin/households'
+import { Route as AppAdminSettingsRouteImport } from './routes/_app/admin/settings'
+import { Route as AppAdminStatusRouteImport } from './routes/_app/admin/status'
 import { Route as AppHHouseholdIdRouteRouteImport } from './routes/_app/h/$householdId/route'
 import { Route as AppHouseholdsIndexRouteImport } from './routes/_app/households/index'
 import { Route as AppHouseholdsNewRouteImport } from './routes/_app/households/new'
 import { Route as PublicITokenRouteImport } from './routes/_public/i.$token'
+import { Route as AppAdminUsersIndexRouteImport } from './routes/_app/admin/users/index'
+import { Route as AppAdminUsersUserIdRouteImport } from './routes/_app/admin/users/$userId'
 import { Route as AppHHouseholdIdIndexRouteImport } from './routes/_app/h/$householdId/index'
 import { Route as AppHHouseholdIdCalendarRouteImport } from './routes/_app/h/$householdId/calendar'
 import { Route as AppHHouseholdIdExpensesRouteRouteImport } from './routes/_app/h/$householdId/expenses/route'
@@ -180,6 +188,11 @@ const AppAccountRouteRoute = AppAccountRouteRouteImport.update({
   path: '/account',
   getParentRoute: () => AppRouteRoute,
 } as any)
+const AppAdminRouteRoute = AppAdminRouteRouteImport.update({
+  id: '/admin',
+  path: '/admin',
+  getParentRoute: () => AppRouteRoute,
+} as any)
 const AppPairRoute = AppPairRouteImport.update({
   id: '/pair',
   path: '/pair',
@@ -225,6 +238,31 @@ const AppAccountSecurityRoute = AppAccountSecurityRouteImport.update({
   path: '/security',
   getParentRoute: () => AppAccountRouteRoute,
 } as any)
+const AppAdminIndexRoute = AppAdminIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AppAdminRouteRoute,
+} as any)
+const AppAdminBackupsRoute = AppAdminBackupsRouteImport.update({
+  id: '/backups',
+  path: '/backups',
+  getParentRoute: () => AppAdminRouteRoute,
+} as any)
+const AppAdminHouseholdsRoute = AppAdminHouseholdsRouteImport.update({
+  id: '/households',
+  path: '/households',
+  getParentRoute: () => AppAdminRouteRoute,
+} as any)
+const AppAdminSettingsRoute = AppAdminSettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
+  getParentRoute: () => AppAdminRouteRoute,
+} as any)
+const AppAdminStatusRoute = AppAdminStatusRouteImport.update({
+  id: '/status',
+  path: '/status',
+  getParentRoute: () => AppAdminRouteRoute,
+} as any)
 const AppHHouseholdIdRouteRoute = AppHHouseholdIdRouteRouteImport.update({
   id: '/h/$householdId',
   path: '/h/$householdId',
@@ -244,6 +282,16 @@ const PublicITokenRoute = PublicITokenRouteImport.update({
   id: '/_public/i/$token',
   path: '/i/$token',
   getParentRoute: () => rootRouteImport,
+} as any)
+const AppAdminUsersIndexRoute = AppAdminUsersIndexRouteImport.update({
+  id: '/users/',
+  path: '/users/',
+  getParentRoute: () => AppAdminRouteRoute,
+} as any)
+const AppAdminUsersUserIdRoute = AppAdminUsersUserIdRouteImport.update({
+  id: '/users/$userId',
+  path: '/users/$userId',
+  getParentRoute: () => AppAdminRouteRoute,
 } as any)
 const AppHHouseholdIdIndexRoute = AppHHouseholdIdIndexRouteImport.update({
   id: '/',
@@ -1088,6 +1136,7 @@ const AppHHouseholdIdVehiclesVehicleIdInsurancePolicyIdRenewRoute =
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/account': typeof AppAccountRouteRouteWithChildren
+  '/admin': typeof AppAdminRouteRouteWithChildren
   '/pair': typeof AppPairRoute
   '/login': typeof PublicLoginRoute
   '/register': typeof PublicRegisterRoute
@@ -1097,9 +1146,14 @@ export interface FileRoutesByFullPath {
   '/account/api-keys': typeof AppAccountApiKeysRoute
   '/account/devices': typeof AppAccountDevicesRoute
   '/account/security': typeof AppAccountSecurityRoute
+  '/admin/backups': typeof AppAdminBackupsRoute
+  '/admin/households': typeof AppAdminHouseholdsRoute
+  '/admin/settings': typeof AppAdminSettingsRoute
+  '/admin/status': typeof AppAdminStatusRoute
   '/households/new': typeof AppHouseholdsNewRoute
   '/i/$token': typeof PublicITokenRoute
   '/account/': typeof AppAccountIndexRoute
+  '/admin/': typeof AppAdminIndexRoute
   '/households/': typeof AppHouseholdsIndexRoute
   '/h/$householdId/expenses': typeof AppHHouseholdIdExpensesRouteRouteWithChildren
   '/h/$householdId/lists': typeof AppHHouseholdIdListsRouteRouteWithChildren
@@ -1107,8 +1161,10 @@ export interface FileRoutesByFullPath {
   '/h/$householdId/pets': typeof AppHHouseholdIdPetsRouteRouteWithChildren
   '/h/$householdId/settings': typeof AppHHouseholdIdSettingsRouteRouteWithChildren
   '/h/$householdId/vehicles': typeof AppHHouseholdIdVehiclesRouteRouteWithChildren
+  '/admin/users/$userId': typeof AppAdminUsersUserIdRoute
   '/h/$householdId/calendar': typeof AppHHouseholdIdCalendarRoute
   '/h/$householdId/notifications': typeof AppHHouseholdIdNotificationsRoute
+  '/admin/users/': typeof AppAdminUsersIndexRoute
   '/h/$householdId/': typeof AppHHouseholdIdIndexRoute
   '/h/$householdId/contacts/$contactId': typeof AppHHouseholdIdContactsContactIdRoute
   '/h/$householdId/expenses/analytics': typeof AppHHouseholdIdExpensesAnalyticsRoute
@@ -1252,12 +1308,19 @@ export interface FileRoutesByTo {
   '/account/api-keys': typeof AppAccountApiKeysRoute
   '/account/devices': typeof AppAccountDevicesRoute
   '/account/security': typeof AppAccountSecurityRoute
+  '/admin/backups': typeof AppAdminBackupsRoute
+  '/admin/households': typeof AppAdminHouseholdsRoute
+  '/admin/settings': typeof AppAdminSettingsRoute
+  '/admin/status': typeof AppAdminStatusRoute
   '/households/new': typeof AppHouseholdsNewRoute
   '/i/$token': typeof PublicITokenRoute
   '/account': typeof AppAccountIndexRoute
+  '/admin': typeof AppAdminIndexRoute
   '/households': typeof AppHouseholdsIndexRoute
+  '/admin/users/$userId': typeof AppAdminUsersUserIdRoute
   '/h/$householdId/calendar': typeof AppHHouseholdIdCalendarRoute
   '/h/$householdId/notifications': typeof AppHHouseholdIdNotificationsRoute
+  '/admin/users': typeof AppAdminUsersIndexRoute
   '/h/$householdId': typeof AppHHouseholdIdIndexRoute
   '/h/$householdId/contacts/$contactId': typeof AppHHouseholdIdContactsContactIdRoute
   '/h/$householdId/expenses/analytics': typeof AppHHouseholdIdExpensesAnalyticsRoute
@@ -1396,6 +1459,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/_app': typeof AppRouteRouteWithChildren
   '/_app/account': typeof AppAccountRouteRouteWithChildren
+  '/_app/admin': typeof AppAdminRouteRouteWithChildren
   '/_app/pair': typeof AppPairRoute
   '/_public/login': typeof PublicLoginRoute
   '/_public/register': typeof PublicRegisterRoute
@@ -1405,9 +1469,14 @@ export interface FileRoutesById {
   '/_app/account/api-keys': typeof AppAccountApiKeysRoute
   '/_app/account/devices': typeof AppAccountDevicesRoute
   '/_app/account/security': typeof AppAccountSecurityRoute
+  '/_app/admin/backups': typeof AppAdminBackupsRoute
+  '/_app/admin/households': typeof AppAdminHouseholdsRoute
+  '/_app/admin/settings': typeof AppAdminSettingsRoute
+  '/_app/admin/status': typeof AppAdminStatusRoute
   '/_app/households/new': typeof AppHouseholdsNewRoute
   '/_public/i/$token': typeof PublicITokenRoute
   '/_app/account/': typeof AppAccountIndexRoute
+  '/_app/admin/': typeof AppAdminIndexRoute
   '/_app/households/': typeof AppHouseholdsIndexRoute
   '/_app/h/$householdId/expenses': typeof AppHHouseholdIdExpensesRouteRouteWithChildren
   '/_app/h/$householdId/lists': typeof AppHHouseholdIdListsRouteRouteWithChildren
@@ -1415,8 +1484,10 @@ export interface FileRoutesById {
   '/_app/h/$householdId/pets': typeof AppHHouseholdIdPetsRouteRouteWithChildren
   '/_app/h/$householdId/settings': typeof AppHHouseholdIdSettingsRouteRouteWithChildren
   '/_app/h/$householdId/vehicles': typeof AppHHouseholdIdVehiclesRouteRouteWithChildren
+  '/_app/admin/users/$userId': typeof AppAdminUsersUserIdRoute
   '/_app/h/$householdId/calendar': typeof AppHHouseholdIdCalendarRoute
   '/_app/h/$householdId/notifications': typeof AppHHouseholdIdNotificationsRoute
+  '/_app/admin/users/': typeof AppAdminUsersIndexRoute
   '/_app/h/$householdId/': typeof AppHHouseholdIdIndexRoute
   '/_app/h/$householdId/contacts/$contactId': typeof AppHHouseholdIdContactsContactIdRoute
   '/_app/h/$householdId/expenses/analytics': typeof AppHHouseholdIdExpensesAnalyticsRoute
@@ -1555,6 +1626,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/account'
+    | '/admin'
     | '/pair'
     | '/login'
     | '/register'
@@ -1564,9 +1636,14 @@ export interface FileRouteTypes {
     | '/account/api-keys'
     | '/account/devices'
     | '/account/security'
+    | '/admin/backups'
+    | '/admin/households'
+    | '/admin/settings'
+    | '/admin/status'
     | '/households/new'
     | '/i/$token'
     | '/account/'
+    | '/admin/'
     | '/households/'
     | '/h/$householdId/expenses'
     | '/h/$householdId/lists'
@@ -1574,8 +1651,10 @@ export interface FileRouteTypes {
     | '/h/$householdId/pets'
     | '/h/$householdId/settings'
     | '/h/$householdId/vehicles'
+    | '/admin/users/$userId'
     | '/h/$householdId/calendar'
     | '/h/$householdId/notifications'
+    | '/admin/users/'
     | '/h/$householdId/'
     | '/h/$householdId/contacts/$contactId'
     | '/h/$householdId/expenses/analytics'
@@ -1719,12 +1798,19 @@ export interface FileRouteTypes {
     | '/account/api-keys'
     | '/account/devices'
     | '/account/security'
+    | '/admin/backups'
+    | '/admin/households'
+    | '/admin/settings'
+    | '/admin/status'
     | '/households/new'
     | '/i/$token'
     | '/account'
+    | '/admin'
     | '/households'
+    | '/admin/users/$userId'
     | '/h/$householdId/calendar'
     | '/h/$householdId/notifications'
+    | '/admin/users'
     | '/h/$householdId'
     | '/h/$householdId/contacts/$contactId'
     | '/h/$householdId/expenses/analytics'
@@ -1862,6 +1948,7 @@ export interface FileRouteTypes {
     | '/'
     | '/_app'
     | '/_app/account'
+    | '/_app/admin'
     | '/_app/pair'
     | '/_public/login'
     | '/_public/register'
@@ -1871,9 +1958,14 @@ export interface FileRouteTypes {
     | '/_app/account/api-keys'
     | '/_app/account/devices'
     | '/_app/account/security'
+    | '/_app/admin/backups'
+    | '/_app/admin/households'
+    | '/_app/admin/settings'
+    | '/_app/admin/status'
     | '/_app/households/new'
     | '/_public/i/$token'
     | '/_app/account/'
+    | '/_app/admin/'
     | '/_app/households/'
     | '/_app/h/$householdId/expenses'
     | '/_app/h/$householdId/lists'
@@ -1881,8 +1973,10 @@ export interface FileRouteTypes {
     | '/_app/h/$householdId/pets'
     | '/_app/h/$householdId/settings'
     | '/_app/h/$householdId/vehicles'
+    | '/_app/admin/users/$userId'
     | '/_app/h/$householdId/calendar'
     | '/_app/h/$householdId/notifications'
+    | '/_app/admin/users/'
     | '/_app/h/$householdId/'
     | '/_app/h/$householdId/contacts/$contactId'
     | '/_app/h/$householdId/expenses/analytics'
@@ -2050,6 +2144,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppAccountRouteRouteImport
       parentRoute: typeof AppRouteRoute
     }
+    '/_app/admin': {
+      id: '/_app/admin'
+      path: '/admin'
+      fullPath: '/admin'
+      preLoaderRoute: typeof AppAdminRouteRouteImport
+      parentRoute: typeof AppRouteRoute
+    }
     '/_app/pair': {
       id: '/_app/pair'
       path: '/pair'
@@ -2113,6 +2214,41 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppAccountSecurityRouteImport
       parentRoute: typeof AppAccountRouteRoute
     }
+    '/_app/admin/': {
+      id: '/_app/admin/'
+      path: '/'
+      fullPath: '/admin/'
+      preLoaderRoute: typeof AppAdminIndexRouteImport
+      parentRoute: typeof AppAdminRouteRoute
+    }
+    '/_app/admin/backups': {
+      id: '/_app/admin/backups'
+      path: '/backups'
+      fullPath: '/admin/backups'
+      preLoaderRoute: typeof AppAdminBackupsRouteImport
+      parentRoute: typeof AppAdminRouteRoute
+    }
+    '/_app/admin/households': {
+      id: '/_app/admin/households'
+      path: '/households'
+      fullPath: '/admin/households'
+      preLoaderRoute: typeof AppAdminHouseholdsRouteImport
+      parentRoute: typeof AppAdminRouteRoute
+    }
+    '/_app/admin/settings': {
+      id: '/_app/admin/settings'
+      path: '/settings'
+      fullPath: '/admin/settings'
+      preLoaderRoute: typeof AppAdminSettingsRouteImport
+      parentRoute: typeof AppAdminRouteRoute
+    }
+    '/_app/admin/status': {
+      id: '/_app/admin/status'
+      path: '/status'
+      fullPath: '/admin/status'
+      preLoaderRoute: typeof AppAdminStatusRouteImport
+      parentRoute: typeof AppAdminRouteRoute
+    }
     '/_app/h/$householdId': {
       id: '/_app/h/$householdId'
       path: '/h/$householdId'
@@ -2140,6 +2276,20 @@ declare module '@tanstack/react-router' {
       fullPath: '/i/$token'
       preLoaderRoute: typeof PublicITokenRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/_app/admin/users/': {
+      id: '/_app/admin/users/'
+      path: '/users'
+      fullPath: '/admin/users/'
+      preLoaderRoute: typeof AppAdminUsersIndexRouteImport
+      parentRoute: typeof AppAdminRouteRoute
+    }
+    '/_app/admin/users/$userId': {
+      id: '/_app/admin/users/$userId'
+      path: '/users/$userId'
+      fullPath: '/admin/users/$userId'
+      preLoaderRoute: typeof AppAdminUsersUserIdRouteImport
+      parentRoute: typeof AppAdminRouteRoute
     }
     '/_app/h/$householdId/': {
       id: '/_app/h/$householdId/'
@@ -3142,6 +3292,30 @@ const AppAccountRouteRouteWithChildren = AppAccountRouteRoute._addFileChildren(
   AppAccountRouteRouteChildren,
 )
 
+interface AppAdminRouteRouteChildren {
+  AppAdminBackupsRoute: typeof AppAdminBackupsRoute
+  AppAdminHouseholdsRoute: typeof AppAdminHouseholdsRoute
+  AppAdminSettingsRoute: typeof AppAdminSettingsRoute
+  AppAdminStatusRoute: typeof AppAdminStatusRoute
+  AppAdminIndexRoute: typeof AppAdminIndexRoute
+  AppAdminUsersUserIdRoute: typeof AppAdminUsersUserIdRoute
+  AppAdminUsersIndexRoute: typeof AppAdminUsersIndexRoute
+}
+
+const AppAdminRouteRouteChildren: AppAdminRouteRouteChildren = {
+  AppAdminBackupsRoute: AppAdminBackupsRoute,
+  AppAdminHouseholdsRoute: AppAdminHouseholdsRoute,
+  AppAdminSettingsRoute: AppAdminSettingsRoute,
+  AppAdminStatusRoute: AppAdminStatusRoute,
+  AppAdminIndexRoute: AppAdminIndexRoute,
+  AppAdminUsersUserIdRoute: AppAdminUsersUserIdRoute,
+  AppAdminUsersIndexRoute: AppAdminUsersIndexRoute,
+}
+
+const AppAdminRouteRouteWithChildren = AppAdminRouteRoute._addFileChildren(
+  AppAdminRouteRouteChildren,
+)
+
 interface AppHHouseholdIdExpensesRouteRouteChildren {
   AppHHouseholdIdExpensesAnalyticsRoute: typeof AppHHouseholdIdExpensesAnalyticsRoute
   AppHHouseholdIdExpensesBalancesRoute: typeof AppHHouseholdIdExpensesBalancesRoute
@@ -3604,6 +3778,7 @@ const AppHHouseholdIdRouteRouteWithChildren =
 
 interface AppRouteRouteChildren {
   AppAccountRouteRoute: typeof AppAccountRouteRouteWithChildren
+  AppAdminRouteRoute: typeof AppAdminRouteRouteWithChildren
   AppPairRoute: typeof AppPairRoute
   AppHHouseholdIdRouteRoute: typeof AppHHouseholdIdRouteRouteWithChildren
   AppHouseholdsNewRoute: typeof AppHouseholdsNewRoute
@@ -3612,6 +3787,7 @@ interface AppRouteRouteChildren {
 
 const AppRouteRouteChildren: AppRouteRouteChildren = {
   AppAccountRouteRoute: AppAccountRouteRouteWithChildren,
+  AppAdminRouteRoute: AppAdminRouteRouteWithChildren,
   AppPairRoute: AppPairRoute,
   AppHHouseholdIdRouteRoute: AppHHouseholdIdRouteRouteWithChildren,
   AppHouseholdsNewRoute: AppHouseholdsNewRoute,

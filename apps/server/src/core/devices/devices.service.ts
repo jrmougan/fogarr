@@ -117,11 +117,32 @@ async function revokeWhere(
 
 /**
  * Desvincula TODOS los dispositivos de un usuario dentro de la transacción de quien llama
- * (cambio y restablecimiento de contraseña; desactivación y borrado de la cuenta cuando
- * existan). Devuelve cuántos estaban vivos.
+ * (cambio y restablecimiento de contraseña, desactivación de la cuenta). Devuelve cuántos estaban vivos.
  */
 export async function revokeUserDevices(trx: Trx, userId: string, options: { reason: DeviceRevokedReason; now: Date; ip: string | null }): Promise<number> {
   return (await revokeWhere(trx, { userId }, options)).length;
+}
+
+/**
+ * Desvincula UN dispositivo de ese usuario en la transacción de quien llama. `null` si no es suyo;
+ * `revoked: false` si ya estaba desvinculado, y entonces no cambia nada.
+ */
+export async function revokeUserDevice(
+  trx: Trx,
+  target: { userId: string; deviceId: string },
+  options: { reason: DeviceRevokedReason; now: Date; ip: string | null },
+): Promise<{ name: string; revoked: boolean } | null> {
+  const own = await trx.selectFrom("core_device").select("name").where("id", "=", target.deviceId).where("userId", "=", target.userId).forUpdate().executeTakeFirst();
+  if (!own) return null;
+  return { name: own.name, revoked: (await revokeWhere(trx, target, options)).length > 0 };
+}
+
+/**
+ * Anula los códigos de emparejamiento sin canjear de un usuario. Va ANTES de `revokeUserDevices`:
+ * espera a un canje a medias, y así el dispositivo que acaba de nacer también queda revocado.
+ */
+export async function deletePendingPairings(trx: Trx, userId: string): Promise<void> {
+  await trx.deleteFrom("core_device_pairing").where("userId", "=", userId).where("consumedAt", "is", null).execute();
 }
 
 // ------------------------------------------------------------------ Códigos de emparejamiento
@@ -478,9 +499,8 @@ export async function removeDevice(actor: Actor, deviceId: string, options: { no
   await getRootDb()
     .transaction()
     .execute(async (trx) => {
-      const own = await trx.selectFrom("core_device").select("id").where("id", "=", deviceId).where("userId", "=", userId).forUpdate().executeTakeFirst();
+      const own = await revokeUserDevice(trx, { userId, deviceId }, { reason: "USER", now: options.now, ip: options.clientIp });
       if (!own) throw new NotFoundError("Dispositivo no encontrado");
-      await revokeWhere(trx, { userId, deviceId }, { reason: "USER", now: options.now, ip: options.clientIp });
     });
   return { id: deviceId, revoked: true };
 }

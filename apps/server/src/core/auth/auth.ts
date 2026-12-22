@@ -4,6 +4,7 @@ import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "@fogarr/core/contract"
 import type { AuthEnv } from "@/core/config";
 import { getPool, getRootDb } from "@/core/db/root";
 import { logger } from "@/core/kernel";
+import { rejectDisabledAccount } from "./disabled-account";
 import { createSsoHandler, type ProvisionSsoAccount } from "./oidc";
 import { createPasswordVerifier, hashPassword } from "./passwords";
 import { SESSION_COOKIE, type WebSession } from "./resolve-actor";
@@ -90,7 +91,7 @@ export function createAuth(env: AuthEnv, sso: Pick<BetterAuthOptions, "plugins" 
     },
     account: { accountLinking: { enabled: false }, ...sso.account, modelName: "core_account" },
     plugins: [...twoFactorPlugins(createTwoFactorCrypto(env)), ...(sso.plugins ?? [])],
-    ...(sso.databaseHooks ? { databaseHooks: sso.databaseHooks } : {}),
+    databaseHooks: { ...sso.databaseHooks, session: { create: { before: rejectDisabledAccount } } },
     ...(sso.onAPIError ? { onAPIError: sso.onAPIError } : {}),
     verification: { modelName: "core_verification" },
     advanced: {

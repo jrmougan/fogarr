@@ -1,12 +1,13 @@
 import { useRouter } from "@tanstack/react-router";
 import { useState, type FormEvent } from "react";
-import { useTranslations } from "use-intl";
+import { useLocale, useTranslations } from "use-intl";
 import { useHousehold, useUpdateHousehold } from "@fogarr/core/client";
 import type { HouseholdDetail } from "@fogarr/core/contract";
 import { LOCALES, type Locale } from "@fogarr/core/i18n";
 import { errorText } from "@/core/api";
 import { can, type HouseholdView } from "@/core/household";
 import { Button, Card, SelectField, TextField } from "@/ui";
+import { formatBytes } from "./format-bytes";
 import { localeName, timeZoneOptions } from "./intl-options";
 
 function GeneralForm({ household, detail }: { household: HouseholdView; detail: HouseholdDetail }) {
@@ -69,10 +70,31 @@ function GeneralForm({ household, detail }: { household: HouseholdView; detail: 
   );
 }
 
-/** Datos del hogar (RF-NUC-24). Sin `core.household.update` se ven, pero no se editan. */
+/** Lo que ocupan los adjuntos del hogar y su límite (RF-NUC-77). */
+function StorageCard({ usage }: { usage: NonNullable<HouseholdDetail["attachmentUsage"]> }) {
+  const t = useTranslations();
+  const locale = useLocale();
+  const used = formatBytes(locale, usage.usedBytes);
+  return (
+    <Card title={t("core.settings.storageTitle")}>
+      <p data-testid="settings-storage">
+        {usage.quotaBytes === null ? t("core.settings.storageNoLimit", { used }) : t("core.settings.storageOf", { used, quota: formatBytes(locale, usage.quotaBytes) })}
+      </p>
+      <p className="text-sm text-muted">{t("core.settings.storageHint")}</p>
+      {usage.quotaBytes !== null && usage.usedBytes >= usage.quotaBytes ? <p className="text-sm text-danger">{t("core.settings.storageFull")}</p> : null}
+    </Card>
+  );
+}
+
+/** Datos del hogar (RF-NUC-24) y espacio usado. Sin `core.household.update` se ven, pero no se editan. */
 export function SettingsGeneralPage({ household }: { household: HouseholdView }) {
   const t = useTranslations();
   const { data } = useHousehold(household.id);
   if (!data) return <p className="text-sm text-muted">{t("common.loading")}</p>;
-  return <GeneralForm household={household} detail={data} />;
+  return (
+    <div className="flex flex-col gap-4">
+      <GeneralForm household={household} detail={data} />
+      {data.attachmentUsage ? <StorageCard usage={data.attachmentUsage} /> : null}
+    </div>
+  );
 }

@@ -1,11 +1,14 @@
 import type { PasswordResetCompleteInput, PasswordResetCompleteOutput } from "@fogarr/core/contract";
+import type { Transaction } from "kysely";
 import { DeniedError, RateLimitedError } from "@fogarr/core/kernel";
 import { createId } from "@fogarr/core/lib/ids";
+import type { DB } from "@/core/db";
 import { getRootDb } from "@/core/db/root";
 import { revokeUserApiKeys } from "@/core/api-keys";
 import { revokeUserDevices } from "@/core/devices";
 import { clientKey, consumeRateLimit, PASSWORD_RESET_RULE } from "@/core/rate-limit";
 import { deletePendingChallenges } from "./two-factor.service";
+import { lockUser } from "./lock-user";
 import { generateResetToken, lookupResetIdentifier, RESET_IDENTIFIER_LIKE, resetIdentifierOf } from "./reset-token";
 
 /** Un enlace de restablecimiento caduca en 1 hora (RF-NUC-13). */
@@ -19,6 +22,8 @@ export interface CreatedPasswordReset {
   expiresAt: Date;
   /** La cuenta tiene segundo factor: el enlace no lo quita y se seguirá pidiendo al entrar. */
   twoFactorEnabled: boolean;
+  /** La cuenta está desactivada: el enlace no valdrá mientras lo siga estando. */
+  disabled: boolean;
 }
 
 /** Enlace completo para un token: `<FOGARR_URL>/reset-password#token=<token>`. */
@@ -26,33 +31,46 @@ export function passwordResetLink(publicUrl: string, token: string): string {
   return `${publicUrl.replace(/\/+$/, "")}${PASSWORD_RESET_PATH}#token=${token}`;
 }
 
+/** Anula los enlaces de restablecimiento sin usar de una cuenta. */
+export async function deletePasswordResets(trx: Transaction<DB>, userId: string): Promise<void> {
+  await trx.deleteFrom("core_verification").where("value", "=", userId).where("identifier", "like", RESET_IDENTIFIER_LIKE).execute();
+}
+
 /**
- * Crea un enlace de restablecimiento de un solo uso para la cuenta de ese correo, o `null`
- * si no existe. Lo llama SOLO quien ya tiene acceso al servidor (`fogarr user
- * reset-password`): no hay ruta HTTP que lo exponga. TODO(core/mail): envío por correo y
- * «he olvidado la contraseña» cuando haya SMTP; TODO(core/admin): `/admin/users`.
+ * Crea un enlace de un solo uso para fijar la contraseña de una cuenta, en la transacción de quien
+ * llama, que ya la tiene bloqueada (`lockUser`) y ha comprobado que puede tenerlo.
  *
  * Se guarda el sha256 del token, nunca el token. Un enlace nuevo anula los anteriores del
  * mismo usuario: solo vale el último.
  */
-export async function createPasswordReset(email: string, options: { now: Date }): Promise<CreatedPasswordReset | null> {
-  const normalized = email.trim().toLowerCase();
+export async function issuePasswordReset(trx: Transaction<DB>, userId: string, options: { now: Date; ttlMs: number }): Promise<{ token: string; expiresAt: Date }> {
   const { now } = options;
   const token = generateResetToken();
-  const expiresAt = new Date(now.getTime() + PASSWORD_RESET_TTL_MS);
-  const created = await getRootDb()
+  const expiresAt = new Date(now.getTime() + options.ttlMs);
+  await deletePasswordResets(trx, userId);
+  await trx
+    .insertInto("core_verification")
+    .values({ id: createId(), identifier: resetIdentifierOf(token), value: userId, expiresAt, createdAt: now, updatedAt: now })
+    .execute();
+  return { token, expiresAt };
+}
+
+/**
+ * Crea un enlace de restablecimiento para la cuenta de ese correo, o `null` si no existe. Lo llama
+ * SOLO quien ya tiene acceso al servidor (`fogarr user reset-password`); desde la web lo genera un
+ * administrador (`@/core/admin`). TODO(core/mail): envío por correo y «he olvidado la contraseña»
+ * cuando haya SMTP.
+ */
+export async function createPasswordReset(email: string, options: { now: Date }): Promise<CreatedPasswordReset | null> {
+  const normalized = email.trim().toLowerCase();
+  return getRootDb()
     .transaction()
     .execute(async (trx) => {
-      const user = await trx.selectFrom("core_user").select(["id", "twoFactorEnabled"]).where("email", "=", normalized).where("isGuest", "=", false).executeTakeFirst();
+      const user = await trx.selectFrom("core_user").select(["id", "twoFactorEnabled", "disabledAt"]).where("email", "=", normalized).where("isGuest", "=", false).forNoKeyUpdate().executeTakeFirst();
       if (!user) return null;
-      await trx.deleteFrom("core_verification").where("value", "=", user.id).where("identifier", "like", RESET_IDENTIFIER_LIKE).execute();
-      await trx
-        .insertInto("core_verification")
-        .values({ id: createId(), identifier: resetIdentifierOf(token), value: user.id, expiresAt, createdAt: now, updatedAt: now })
-        .execute();
-      return user;
+      const link = await issuePasswordReset(trx, user.id, { now: options.now, ttlMs: PASSWORD_RESET_TTL_MS });
+      return { ...link, twoFactorEnabled: user.twoFactorEnabled, disabled: user.disabledAt !== null };
     });
-  return created ? { token, expiresAt, twoFactorEnabled: created.twoFactorEnabled } : null;
 }
 
 export interface CompletePasswordResetOptions {
@@ -75,7 +93,7 @@ const invalidLink = () => new DeniedError("RESET_LINK_INVALID", "El enlace no es
  *  - Cierra TODAS las sesiones del usuario, desvincula TODOS sus dispositivos y revoca
  *    TODAS sus claves de API (`PASSWORD_RESET`) y anula sus demás enlaces. No abre sesión.
  *  - Borra los inicios de sesión a medias, pero NO desactiva el segundo factor (RF-NUC-15).
- *  - No reactiva una cuenta desactivada (`disabledAt` no se toca).
+ *  - Con la cuenta desactivada ningún enlace vale (RF-NUC-18), y desactivarla los anula.
  */
 export async function completePasswordReset(input: PasswordResetCompleteInput, options: CompletePasswordResetOptions): Promise<PasswordResetCompleteOutput> {
   const { now } = options;
@@ -89,12 +107,15 @@ export async function completePasswordReset(input: PasswordResetCompleteInput, o
   await getRootDb()
     .transaction()
     .execute(async (trx) => {
-      const link = await trx.deleteFrom("core_verification").where("identifier", "=", identifier).returning(["value", "expiresAt"]).executeTakeFirst();
+      // La cuenta se bloquea ANTES de gastar el enlace, el orden de quien la desactiva: al revés se
+      // bloquearían entre sí.
+      const pending = await trx.selectFrom("core_verification").select("value").where("identifier", "=", identifier).executeTakeFirst();
+      const user = pending && (await lockUser(trx, pending.value));
+      if (!user || user.isGuest || user.disabledAt !== null) throw invalidLink();
+      const userId = user.id;
+      const link = await trx.deleteFrom("core_verification").where("identifier", "=", identifier).returning("expiresAt").executeTakeFirst();
       // Caducado: el error deshace la transacción y la fila queda como estaba (igual de inútil).
       if (!link || link.expiresAt.getTime() <= now.getTime()) throw invalidLink();
-      const userId = link.value;
-      const user = await trx.selectFrom("core_user").select("id").where("id", "=", userId).where("isGuest", "=", false).executeTakeFirst();
-      if (!user) throw invalidLink();
       const updated = await trx
         .updateTable("core_account")
         .set({ password: passwordHash, updatedAt: now })
@@ -113,7 +134,7 @@ export async function completePasswordReset(input: PasswordResetCompleteInput, o
       await deletePendingChallenges(trx, userId);
       await revokeUserDevices(trx, userId, { reason: "PASSWORD_RESET", now, ip: options.clientIp });
       await revokeUserApiKeys(trx, userId, { reason: "PASSWORD_RESET", now, ip: options.clientIp });
-      await trx.deleteFrom("core_verification").where("value", "=", userId).where("identifier", "like", RESET_IDENTIFIER_LIKE).execute();
+      await deletePasswordResets(trx, userId);
     });
   return { reset: true };
 }

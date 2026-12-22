@@ -133,6 +133,9 @@ describe.skipIf(!integrationDatabaseAvailable())("trabajos del núcleo (bootstra
       // Importes que un módulo desactivado o retirado no recibió (RF-NUC-128).
       ["core.costs.sync", "15 4 * * *"],
       ["core.backup.run", "0 3 * * *"],
+      // Administración (RF-NUC-05 y RF-NUC-133): latido del trabajador y copia a petición.
+      ["core.worker.heartbeat", "* * * * *"],
+      ["core.backup.manual", undefined],
       // Avisos push (RF-NUC-91; FOGARR_PUSH=expo por defecto): entrega, recibos y aviso de prueba.
       ["core.notifications.deliver", "* * * * *"],
       ["core.notifications.receipts", "*/15 * * * *"],
@@ -174,7 +177,7 @@ describe.skipIf(!integrationDatabaseAvailable())("trabajos del núcleo (bootstra
     if (!first) throw new Error("no hay módulos");
     const moduleJob = { name: `${first.descriptor.id}.demo.tick`, cron: "*/10 * * * *", handler: async () => async () => {} };
     const withModuleJob = await bootstrap({ ...registry, manifests: [{ ...first, jobs: [moduleJob] }, ...rest] }, env());
-    expect(withModuleJob.jobs.jobs.map((job) => job.name)).toEqual(["core.attachments.purge", "core.maintenance.cleanup", "core.events.dispatch", "core.export.run", "core.reminders.scan", "core.sync.prune", "core.costs.sync", "core.backup.run", "core.notifications.deliver", "core.notifications.receipts", "core.notifications.testPush", "event.expenses.receiptScan.requested.expenses", "event.core.attachment.deleted.expenses", "event.core.member.left.lists", "event.core.reminder.completed.pets", "event.core.reminder.skipped.pets", "event.core.reminder.unconfirmed.pets", "event.core.member.left.pets", "event.core.reminder.completed.vehicles", "event.core.cost.updated.vehicles", "event.core.member.left.vehicles", "event.core.reminder.completed.maintenance", "event.core.reminder.skipped.maintenance", "event.core.cost.updated.maintenance", "event.core.member.left.maintenance", moduleJob.name, "pets.medication.sweep", "pets.supply.forecast", "vehicles.reminders.sync", "vehicles.odometer.nudge", "maintenance.reminders.reconcile"]);
+    expect(withModuleJob.jobs.jobs.map((job) => job.name)).toEqual(["core.attachments.purge", "core.maintenance.cleanup", "core.events.dispatch", "core.export.run", "core.reminders.scan", "core.sync.prune", "core.costs.sync", "core.backup.run", "core.worker.heartbeat", "core.backup.manual", "core.notifications.deliver", "core.notifications.receipts", "core.notifications.testPush", "event.expenses.receiptScan.requested.expenses", "event.core.attachment.deleted.expenses", "event.core.member.left.lists", "event.core.reminder.completed.pets", "event.core.reminder.skipped.pets", "event.core.reminder.unconfirmed.pets", "event.core.member.left.pets", "event.core.reminder.completed.vehicles", "event.core.cost.updated.vehicles", "event.core.member.left.vehicles", "event.core.reminder.completed.maintenance", "event.core.reminder.skipped.maintenance", "event.core.cost.updated.maintenance", "event.core.member.left.maintenance", moduleJob.name, "pets.medication.sweep", "pets.supply.forecast", "vehicles.reminders.sync", "vehicles.odometer.nudge", "maintenance.reminders.reconcile"]);
 
     // Y una suscripción a un evento es un trabajo más: `event.<evento>.<módulo>`.
     const subscription = { event: "core.member.left", handler: async () => async () => {} };

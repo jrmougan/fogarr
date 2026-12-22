@@ -40,4 +40,4 @@ Dependencias que arrastra (todas ya publicadas con la antigüedad mínima; ningu
 
 ## 4. Lo que queda fuera
 
-Panel `/admin/backups` y lanzar una copia desde la web (RF-NUC-133), aviso por correo del fallo y aviso en `/admin/status` (parte de RF-NUC-130), exportación por hogar (RF-NUC-134), copias cifradas o fuera de la máquina, y el aviso de arranque cuando el servidor PostgreSQL es más nuevo que el cliente de la imagen (`03-tenancy-y-seguridad.md`, 8.4).
+Aviso por correo del fallo (parte de RF-NUC-130; el panel `/admin/backups` y el aviso en `/admin/status` existen desde `docs/cambios/2026-12-20-administracion-de-la-instancia.md`), exportación por hogar (RF-NUC-134), copias cifradas o fuera de la máquina, y el aviso de arranque cuando el servidor PostgreSQL es más nuevo que el cliente de la imagen (`03-tenancy-y-seguridad.md`, 8.4).

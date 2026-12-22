@@ -1,18 +1,202 @@
+import type { Transaction } from "kysely";
 import type { AdminPasswordLink, AdminUser, AdminUserCreated, AdminUserCreateInput, AdminUserListInput, AdminUserUpdateInput, AdminUserUpdateOutput } from "@fogarr/core/contract";
-import type { AdminCall } from "./config";
+import { FIRST_PASSWORD_TTL_MS, initialModules, PolicyError, RateLimitedError, type ModuleId } from "@fogarr/core/kernel";
+import { createId } from "@fogarr/core/lib/ids";
+import { revokeUserApiKeys } from "@/core/api-keys";
+import { instantFromDb, type DB } from "@/core/db";
+import { getRootDb } from "@/core/db/root";
+import { deletePendingPairings, revokeUserDevices } from "@/core/devices";
+import { insertOwnedHousehold } from "@/core/households";
+import { recordAdminEvent, requireInstanceAdmin, type AdminEventKind } from "@/core/instance";
+import { ADMIN_PASSWORD_LINK_RULE, consumeRateLimit } from "@/core/rate-limit";
+import { deletePasswordResets, deletePendingChallenges, insertUser, issuePasswordReset, lockUser, PASSWORD_RESET_TTL_MS, passwordResetLink, removeTwoFactor } from "@/core/users";
+import { adminConfig, type AdminCall } from "./config";
+import { canSignIn, readAdminUser, readAdminUsers, userNotFound } from "./users-read";
+import { adminTransaction, notifyAccountOwner } from "./users-write";
 
-export async function listAdminUsers(_call: AdminCall, _input: AdminUserListInput): Promise<{ items: AdminUser[]; nextCursor: string | null }> {
-  throw new Error("pendiente");
+// Cuentas de la instancia (docs/spec/01-nucleo.md, RF-NUC-18). Orden de bloqueo: administradores →
+// segundo factor → cuenta → sesiones, enlaces, emparejamientos, dispositivos y claves. Ningún
+// enlace ni su token sale de aquí más que en la respuesta que lo entrega.
+
+type Trx = Transaction<DB>;
+type Revoked = AdminUserUpdateOutput["revoked"];
+
+const NOTHING_REVOKED: Revoked = { sessions: 0, devices: 0, apiKeys: 0 };
+const UNIQUE_VIOLATION = "23505";
+const EMAIL_INDEX = "core_user_email_key";
+
+const emailTaken = () => new PolicyError("EMAIL_TAKEN", "Ya hay una cuenta con ese correo");
+const userDisabled = () => new PolicyError("USER_DISABLED", "La cuenta está desactivada");
+
+async function limitLinks(byUserId: string, now: Date): Promise<void> {
+  const verdict = await consumeRateLimit(`admin-password-link:${byUserId}`, ADMIN_PASSWORD_LINK_RULE, now);
+  if (!verdict.allowed) throw new RateLimitedError("Demasiados intentos", { retryAfterSeconds: verdict.retryAfterSeconds });
 }
-export async function getAdminUser(_call: AdminCall, _userId: string): Promise<AdminUser> {
-  throw new Error("pendiente");
+
+const toLink = (created: { token: string; expiresAt: Date }): AdminPasswordLink => ({
+  url: passwordResetLink(adminConfig().publicUrl, created.token),
+  expiresAt: instantFromDb(created.expiresAt),
+});
+
+export async function listAdminUsers(call: AdminCall, input: AdminUserListInput): Promise<{ items: AdminUser[]; nextCursor: string | null }> {
+  const byUserId = await requireInstanceAdmin(call.actor);
+  return readAdminUsers(getRootDb(), input, { byUserId, now: call.now });
 }
-export async function createAdminUser(_call: AdminCall, _input: AdminUserCreateInput): Promise<AdminUserCreated> {
-  throw new Error("pendiente");
+
+export async function getAdminUser(call: AdminCall, userId: string): Promise<AdminUser> {
+  const byUserId = await requireInstanceAdmin(call.actor);
+  return readAdminUser(getRootDb(), userId, { byUserId, now: call.now });
 }
-export async function updateAdminUser(_call: AdminCall, _userId: string, _input: AdminUserUpdateInput): Promise<AdminUserUpdateOutput> {
-  throw new Error("pendiente");
+
+/**
+ * Crea una cuenta sin contraseña, con su hogar `PERSONAL` como en el registro, y el enlace de un
+ * solo uso para fijarla. Todo o nada. Aquí sí se dice que el correo ya tiene cuenta: quien
+ * administra las ve todas.
+ */
+export async function createAdminUser(call: AdminCall, input: AdminUserCreateInput): Promise<AdminUserCreated> {
+  const byUserId = await requireInstanceAdmin(call.actor);
+  const { now } = call;
+  await limitLinks(byUserId, now);
+  const { defaults, descriptors, lifecycle, personalHouseholdName, ...config } = adminConfig();
+  const disabledModules = config.disabledModules as readonly ModuleId[];
+  const userId = createId();
+  const locale = input.locale ?? defaults.locale;
+  try {
+    return await adminTransaction(byUserId, async (trx) => {
+      if (await trx.selectFrom("core_user").select("id").where("email", "=", input.email).executeTakeFirst()) throw emailTaken();
+      await insertUser(trx, { userId, name: input.name, email: input.email, locale, isInstanceAdmin: false, now });
+      await insertOwnedHousehold(trx, {
+        id: createId(),
+        name: personalHouseholdName,
+        type: "PERSONAL",
+        timezone: defaults.timezone,
+        currency: defaults.currency,
+        locale,
+        modules: initialModules(descriptors, "PERSONAL", disabledModules),
+        owner: { userId, displayName: input.name },
+        actor: { kind: "user", userId, deviceId: null },
+        descriptors,
+        disabledModules,
+        lifecycle,
+        now,
+      });
+      const link = await issuePasswordReset(trx, userId, { now, ttlMs: FIRST_PASSWORD_TTL_MS });
+      await recordAdminEvent(trx, { kind: "admin.userCreated", userId, byUserId, ip: call.clientIp, now });
+      return { user: await readAdminUser(trx, userId, { byUserId, now }), link: toLink(link) };
+    });
+  } catch (error) {
+    const { code, constraint } = (error ?? {}) as { code?: unknown; constraint?: unknown };
+    // Un registro con el mismo correo, a la vez.
+    if (code === UNIQUE_VIOLATION && constraint === EMAIL_INDEX) throw emailTaken();
+    throw error;
+  }
 }
-export async function createAdminResetLink(_call: AdminCall, _userId: string): Promise<AdminPasswordLink> {
-  throw new Error("pendiente");
+
+/** Enlace de un solo uso: 24 horas si la cuenta aún no tiene con qué entrar; si no, 1 hora. Anula los anteriores. */
+export async function createAdminResetLink(call: AdminCall, userId: string): Promise<AdminPasswordLink> {
+  const byUserId = await requireInstanceAdmin(call.actor);
+  const { now } = call;
+  await limitLinks(byUserId, now);
+  return adminTransaction(byUserId, async (trx) => {
+    const target = await lockUser(trx, userId);
+    if (!target || target.isGuest) throw userNotFound();
+    if (target.disabledAt !== null) throw userDisabled();
+    const { pendingPassword } = await readAdminUser(trx, userId, { byUserId, now });
+    const link = await issuePasswordReset(trx, userId, { now, ttlMs: pendingPassword ? FIRST_PASSWORD_TTL_MS : PASSWORD_RESET_TTL_MS });
+    await recordAdminEvent(trx, { kind: "admin.resetLinkCreated", userId, byUserId, ip: call.clientIp, now });
+    await notifyAccountOwner(trx, "adminPasswordLink", { userId, byUserId, now });
+    return toLink(link);
+  });
+}
+
+/** Corta TODO con lo que una cuenta entra o podría volver a entrar, salvo su contraseña y su segundo factor. */
+async function cutAccess(trx: Trx, userId: string, call: AdminCall): Promise<Revoked> {
+  const options = { reason: "USER_DISABLED", now: call.now, ip: call.clientIp } as const;
+  const sessions = await trx.deleteFrom("core_session").where("userId", "=", userId).returning("id").execute();
+  await deletePasswordResets(trx, userId);
+  await deletePendingChallenges(trx, userId);
+  await deletePendingPairings(trx, userId);
+  const devices = await revokeUserDevices(trx, userId, options);
+  const apiKeys = await revokeUserApiKeys(trx, userId, options);
+  return { sessions: sessions.length, devices, apiKeys };
+}
+
+/**
+ * 409 si, sin esa cuenta, no queda ningún administrador activo que ya tenga con qué entrar: quien aún no
+ * ha usado su enlace no cuenta, porque puede caducar. Con el bloqueo de administradores tomado.
+ */
+async function assertAnotherAdmin(trx: Trx, userId: string): Promise<void> {
+  const other = await trx
+    .selectFrom("core_user")
+    .select("id")
+    .where("isInstanceAdmin", "=", true)
+    .where("disabledAt", "is", null)
+    .where("isGuest", "=", false)
+    .where("id", "!=", userId)
+    .where(canSignIn)
+    .limit(1)
+    .executeTakeFirst();
+  if (!other) throw new PolicyError("LAST_ADMIN", "Tiene que quedar al menos un administrador activo");
+}
+
+/**
+ * Aplica UN cambio. Repetirlo cuando ya está hecho no cambia, anota ni avisa de nada. Desactivar no
+ * toca los hogares de la persona ni sus datos. Reactivar vuelve a cortar los accesos: algo creado
+ * justo mientras se desactivaba no puede revivir.
+ */
+export async function updateAdminUser(call: AdminCall, userId: string, input: AdminUserUpdateInput): Promise<AdminUserUpdateOutput> {
+  const byUserId = await requireInstanceAdmin(call.actor);
+  const { now } = call;
+  return adminTransaction(byUserId, async (trx) => {
+    const record = (kind: AdminEventKind) => recordAdminEvent(trx, { kind, userId, byUserId, ip: call.clientIp, now });
+    const finish = async (revoked: Revoked = NOTHING_REVOKED) => ({ user: await readAdminUser(trx, userId, { byUserId, now }), revoked });
+
+    if (input.removeTwoFactor) {
+      // Sin bloquear antes la cuenta: el segundo factor se bloquea primero.
+      await readAdminUser(trx, userId, { byUserId, now });
+      const { wasEnabled, closedSessions } = await removeTwoFactor(trx, userId, { by: "admin", ip: call.clientIp, now });
+      if (!wasEnabled) return finish();
+      await record("admin.twoFactorRemoved");
+      await notifyAccountOwner(trx, "adminTwoFactorRemoved", { userId, byUserId, now });
+      return finish({ ...NOTHING_REVOKED, sessions: closedSessions });
+    }
+
+    const target = await lockUser(trx, userId);
+    if (!target || target.isGuest) throw userNotFound();
+    const isDisabled = target.disabledAt !== null;
+    const update = (values: { disabledAt: Date | null } | { isInstanceAdmin: boolean }) =>
+      trx.updateTable("core_user").set({ ...values, updatedAt: now }).where("id", "=", userId).execute();
+
+    if (input.disabled === true) {
+      if (userId === byUserId) throw new PolicyError("CANNOT_DISABLE_SELF", "No puedes desactivar tu propia cuenta");
+      if (isDisabled) return finish();
+      if (target.isInstanceAdmin) await assertAnotherAdmin(trx, userId);
+      await update({ disabledAt: now });
+      const revoked = await cutAccess(trx, userId, call);
+      await record("admin.userDisabled");
+      return finish(revoked);
+    }
+    if (input.disabled === false) {
+      if (!isDisabled) return finish();
+      const revoked = await cutAccess(trx, userId, call);
+      await update({ disabledAt: null });
+      await record("admin.userEnabled");
+      await notifyAccountOwner(trx, "adminAccountEnabled", { userId, byUserId, now });
+      return finish(revoked);
+    }
+    if (input.isInstanceAdmin === true) {
+      if (isDisabled) throw userDisabled();
+      if (target.isInstanceAdmin) return finish();
+      await update({ isInstanceAdmin: true });
+      await record("admin.adminGranted");
+      return finish();
+    }
+    if (input.isInstanceAdmin === false) {
+      if (!target.isInstanceAdmin) return finish();
+      await assertAnotherAdmin(trx, userId);
+      await update({ isInstanceAdmin: false });
+      await record("admin.adminRevoked");
+    }
+    return finish();
+  });
 }

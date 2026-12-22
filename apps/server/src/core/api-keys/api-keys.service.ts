@@ -72,7 +72,7 @@ async function revokeWhere(trx: Trx, filter: { userId: string; apiKeyId?: string
 
 /**
  * Revoca TODAS las claves de un usuario dentro de la transacción de quien llama (cambio y
- * restablecimiento de contraseña). Devuelve cuántas estaban sin revocar.
+ * restablecimiento de contraseña, desactivación de la cuenta). Devuelve cuántas estaban sin revocar.
  */
 export async function revokeUserApiKeys(trx: Trx, userId: string, options: RevokeOptions): Promise<number> {
   return (await revokeWhere(trx, { userId }, options)).length;

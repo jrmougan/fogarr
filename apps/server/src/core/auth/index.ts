@@ -13,6 +13,7 @@ export {
   TWO_FACTOR_FAILURE_RETENTION_MS,
   type TwoFactorCrypto,
 } from "./two-factor";
+export { settleLastSeen, withLastSeen } from "./last-seen";
 export { hashPassword, isLegacyBcryptHash } from "./passwords";
 export {
   API_KEY_PREFIX,

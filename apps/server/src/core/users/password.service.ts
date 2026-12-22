@@ -5,7 +5,8 @@ import { getRootDb } from "@/core/db/root";
 import { revokeUserDevices } from "@/core/devices";
 import { isWebSession, type Actor } from "@/core/kernel";
 import { consumeRateLimit, PASSWORD_CHANGE_RULE } from "@/core/rate-limit";
-import { RESET_IDENTIFIER_LIKE } from "./reset-token";
+import { lockUser } from "./lock-user";
+import { deletePasswordResets } from "./password-reset.service";
 import { deletePendingChallenges } from "./two-factor.service";
 
 export interface ChangePasswordOptions {
@@ -70,6 +71,7 @@ export async function changePassword(actor: Actor, input: ChangePasswordInput, o
 
   const passwordHash = await options.hashPassword(input.newPassword);
   return root.transaction().execute(async (trx) => {
+    await lockUser(trx, userId);
     await trx.updateTable("core_account").set({ password: passwordHash, updatedAt: now }).where("id", "=", account.id).execute();
     const closed = await trx
       .deleteFrom("core_session")
@@ -77,7 +79,7 @@ export async function changePassword(actor: Actor, input: ChangePasswordInput, o
       .where("id", "!=", sessionId)
       .returning("id")
       .execute();
-    await trx.deleteFrom("core_verification").where("value", "=", userId).where("identifier", "like", RESET_IDENTIFIER_LIKE).execute();
+    await deletePasswordResets(trx, userId);
     await deletePendingChallenges(trx, userId);
     const revokedDevices = input.revokeDevices === false ? 0 : await revokeUserDevices(trx, userId, { reason: "PASSWORD_CHANGED", now, ip: options.clientIp });
     const revokedApiKeys = await revokeUserApiKeys(trx, userId, { reason: "PASSWORD_CHANGED", now, ip: options.clientIp });

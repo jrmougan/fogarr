@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createApiClient } from "@fogarr/api/client";
 import { descriptors } from "@fogarr/api/descriptors";
 import versionedOpenApi from "@fogarr/api/openapi.json";
@@ -22,6 +22,12 @@ import { createHttpPieces } from "./hono";
 // (`createApp`) en memoria, con el manejador real (contrato → guardas → servicio), dobles
 // de autenticación y de contexto de hogar, y el cliente tipado compartido
 // (`@fogarr/api/client`) hablando con ella por `fetch`.
+
+// El detalle del hogar suma sus adjuntos y lee los ajustes de la instancia: aquí no hay base de datos.
+vi.mock("@/core/attachments", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/core/attachments")>()),
+  attachmentUsageOf: async () => ({ usedBytes: 2048, quotaBytes: null }),
+}));
 
 const translator = await createTranslatorFactory(moduleMessages);
 const silent = { info: () => {}, warn: () => {}, error: () => {} };
@@ -171,6 +177,7 @@ describe("GET /api/v1/households/{householdId}", () => {
     const { client } = await setup(asUser);
     const household = await client.core.households.get({ householdId: "house_1" });
     expect(household.member).toEqual({ id: "member_1", displayName: "Ana", role: "MEMBER" });
+    expect(household.attachmentUsage).toEqual({ usedBytes: 2048, quotaBytes: null });
     expect(household.permissions).toContain("core.household.read");
     expect(household.permissions).not.toContain("core.household.delete");
     expect(household.permissions.some((key) => key.startsWith("expenses."))).toBe(true);

@@ -10,9 +10,11 @@ import type {
 } from "@fogarr/core/contract";
 import {
   buildPermissionIndex,
+  canCreateHouseholds,
   canTransitionStatus,
   effectivePermissions,
   FeatureDisabledError,
+  ForbiddenError,
   initialModules,
   isModuleAllowed,
   NotFoundError,
@@ -23,8 +25,10 @@ import {
 } from "@fogarr/core/kernel";
 import type { Locale } from "@fogarr/core/i18n";
 import { createId } from "@fogarr/core/lib/ids";
+import { attachmentUsageOf } from "@/core/attachments";
 import { getRootDb } from "@/core/db/root";
 import { emit } from "@/core/events";
+import { isActiveInstanceAdmin, readInstancePolicies } from "@/core/instance";
 import type { Actor, HouseholdContext } from "@/core/kernel";
 import { requirePermission } from "@/core/permissions";
 import { discardMissedNotices } from "@/core/reminders";
@@ -64,11 +68,11 @@ export function listHouseholdModules(
 }
 
 /** Hogar, miembro actual, módulos y permisos efectivos (`contract.core.households.get`). */
-export function getHouseholdDetail(
+export async function getHouseholdDetail(
   ctx: HouseholdContext,
   source: HouseholdContextSource,
   options: ModuleListingOptions,
-): HouseholdDetail {
+): Promise<HouseholdDetail> {
   const subject = permissionSubjectOf(source, options.descriptors, options.disabledModules);
   return {
     id: ctx.household.id,
@@ -82,6 +86,7 @@ export function getHouseholdDetail(
     member: { id: ctx.member.id, displayName: ctx.member.displayName, role: ctx.member.role },
     modules: listHouseholdModules(ctx, source, options).items,
     permissions: effectivePermissions(buildPermissionIndex(options.descriptors), subject),
+    attachmentUsage: await attachmentUsageOf(ctx.db),
   };
 }
 
@@ -127,7 +132,8 @@ export interface CreateHouseholdOptions extends ModuleSetup {
  * reservado (hogares efímeros aplazados sin fecha): 403 `FEATURE_DISABLED`, valga lo que
  * valga `FOGARR_EPHEMERAL_ENABLED`.
  *
- * TODO(core/households): `householdCreation = adminOnly` (RF-NUC-22, v1).
+ * Con el ajuste `householdCreation = adminOnly`, 403 a quien no administre la instancia, venga con la
+ * credencial que venga (RF-NUC-22). El hogar personal no pasa por aquí.
  */
 export async function createHousehold(
   actor: Actor,
@@ -136,6 +142,10 @@ export async function createHousehold(
 ): Promise<HouseholdSummary> {
   const userId = actor.userId;
   if (!userId) throw new NotFoundError("Usuario no encontrado");
+  const { householdCreation } = await readInstancePolicies();
+  if (!canCreateHouseholds(householdCreation, await isActiveInstanceAdmin(userId))) {
+    throw new ForbiddenError("En esta instancia solo crean hogares sus administradores");
+  }
   if (input.type === "EPHEMERAL") throw new FeatureDisabledError("Los hogares efímeros no están disponibles");
   const timezone = input.timezone ?? options.defaults.timezone;
   if (!isTimeZone(timezone)) throw new ValidationError("Zona horaria no válida", { field: "timezone" });

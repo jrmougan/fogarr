@@ -17,7 +17,7 @@ import {
   type BackupKind,
 } from "./format";
 
-/** Clave de `core_instance_setting` con el resultado de la última copia (la leerá `/admin/backups`). */
+/** Clave de `core_instance_setting` con el resultado de la última copia. La leen `/admin/backups` y `/admin/status` (RF-NUC-133, RF-NUC-05). */
 export const LAST_BACKUP_SETTING = "lastBackup";
 
 export interface LastBackup {
@@ -28,7 +28,7 @@ export interface LastBackup {
   /** Nombre del fichero (sin ruta), si la copia terminó. */
   file?: string;
   sizeBytes?: number;
-  /** Motivo del fallo. Nunca lleva la cadena de conexión. */
+  /** Motivo del fallo, sin la cadena de conexión pero quizá con la dirección o el usuario: hacia fuera sale por `publicBackupError`. */
   error?: string;
 }
 

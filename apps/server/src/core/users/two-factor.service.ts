@@ -16,6 +16,7 @@ import { jsonb, type DB } from "@/core/db";
 import { getRootDb } from "@/core/db/root";
 import { isWebSession, type Actor } from "@/core/kernel";
 import { consumeRateLimit, TWO_FACTOR_MANAGE_RULE } from "@/core/rate-limit";
+import { lockUser } from "./lock-user";
 
 // Gestión del segundo factor (RF-NUC-15). El segundo PASO del inicio de sesión no está aquí:
 // lo lleva el plugin de Better Auth (`@/core/auth`), que lee las filas que escribe este servicio.
@@ -261,31 +262,32 @@ export async function regenerateRecoveryCodes(actor: Actor, input: TwoFactorProo
 }
 
 /**
- * Quita el segundo factor de una cuenta sin pedir nada (`fogarr user disable-2fa`): es la salida
- * de quien ha perdido el teléfono Y los códigos. Solo lo llama quien ya tiene acceso al servidor;
- * no hay ruta HTTP que lo exponga. Cierra TODAS las sesiones web. `null` si no existe la cuenta;
- * `wasEnabled: false` si no lo tenía, y entonces no cierra ni anota nada.
+ * Quita el segundo factor de una cuenta sin pedir nada, en la transacción de quien llama, y cierra
+ * TODAS sus sesiones web. `wasEnabled: false` si no lo tenía, y entonces no cierra ni anota nada.
+ * Bloquea la fila del segundo factor antes que la de la cuenta, como confirmarlo o quitarlo.
+ */
+export async function removeTwoFactor(trx: Trx, userId: string, options: { by: "cli" | "admin"; ip: string | null; now: Date }): Promise<{ wasEnabled: boolean; closedSessions: number }> {
+  const { now } = options;
+  const removed = await trx.deleteFrom("core_two_factor").where("userId", "=", userId).returning("verified").executeTakeFirst();
+  const user = await lockUser(trx, userId);
+  // Cualquiera de las dos marcas cuenta: si discreparan, esto es lo que lo arregla.
+  if (!user?.twoFactorEnabled && !removed?.verified) return { wasEnabled: false, closedSessions: 0 };
+  await trx.updateTable("core_user").set({ twoFactorEnabled: false, updatedAt: now }).where("id", "=", userId).execute();
+  const closed = await trx.deleteFrom("core_session").where("userId", "=", userId).returning("id").execute();
+  await deletePendingChallenges(trx, userId);
+  await recordEvent(trx, { userId, kind: "twoFactor.disabled", ip: options.ip, detail: { by: options.by }, now });
+  return { wasEnabled: true, closedSessions: closed.length };
+}
+
+/**
+ * `fogarr user disable-2fa`: la salida de quien ha perdido el teléfono Y los códigos. Desde la web
+ * lo hace un administrador (`@/core/admin`). `null` si no existe la cuenta.
  */
 export async function disableTwoFactorByEmail(email: string, options: { now: Date }): Promise<{ wasEnabled: boolean; closedSessions: number } | null> {
-  const { now } = options;
   return getRootDb()
     .transaction()
     .execute(async (trx) => {
-      const user = await trx
-        .selectFrom("core_user")
-        .select(["id", "twoFactorEnabled"])
-        .where("email", "=", email.trim().toLowerCase())
-        .where("isGuest", "=", false)
-        .executeTakeFirst();
-      if (!user) return null;
-      const userId = user.id;
-      const removed = await trx.deleteFrom("core_two_factor").where("userId", "=", userId).returning("verified").executeTakeFirst();
-      // Cualquiera de las dos marcas cuenta: si discreparan, esta orden es la que lo arregla.
-      if (!user.twoFactorEnabled && !removed?.verified) return { wasEnabled: false, closedSessions: 0 };
-      await trx.updateTable("core_user").set({ twoFactorEnabled: false, updatedAt: now }).where("id", "=", userId).execute();
-      const closed = await trx.deleteFrom("core_session").where("userId", "=", userId).returning("id").execute();
-      await deletePendingChallenges(trx, userId);
-      await recordEvent(trx, { userId, kind: "twoFactor.disabled", ip: null, detail: { by: "cli" }, now });
-      return { wasEnabled: true, closedSessions: closed.length };
+      const user = await trx.selectFrom("core_user").select("id").where("email", "=", email.trim().toLowerCase()).where("isGuest", "=", false).executeTakeFirst();
+      return user ? removeTwoFactor(trx, user.id, { by: "cli", ip: null, now: options.now }) : null;
     });
 }

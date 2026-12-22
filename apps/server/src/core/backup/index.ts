@@ -13,6 +13,8 @@ export {
   type BackupResult,
   type LastBackup,
 } from "./backup.service";
+export { readBackupDirectory, type BackupDirectoryContent, type BackupFile } from "./files";
+export { publicBackupError } from "./public-error";
 export { BackupError, dumpDatabase, ensureBackupDirectory, verifyDump, type DumpOptions } from "./dump";
 export {
   ARCHIVE_ATTACHMENTS_DIR,

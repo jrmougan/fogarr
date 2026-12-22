@@ -45,6 +45,10 @@ async function resetPassword(argv: string[]): Promise<number> {
     console.log(`  ${passwordResetLink(publicUrl, created.token)}`);
     console.log("");
     console.log("Entrégalo por un canal privado. Al usarlo se cierran todas las sesiones de esa cuenta.");
+    if (created.disabled) {
+      console.log("");
+      console.log("Esta cuenta está desactivada y el enlace no funcionará. Reactívala en /admin/users y genera otro.");
+    }
     if (created.twoFactorEnabled) {
       console.log("");
       console.log("Esta cuenta tiene segundo factor: se le seguirá pidiendo un código al entrar. Si lo ha perdido,");

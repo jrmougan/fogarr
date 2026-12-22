@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { useTranslations } from "use-intl";
+import { AdminLink } from "./admin-link";
 import { AppHeader } from "./app-header";
 import { OfflineBanner } from "./offline-banner";
 
@@ -18,7 +19,10 @@ export function AccountLayout({ children }: { children: ReactNode }) {
       <OfflineBanner />
       <AppHeader />
       <main className="mx-auto flex w-full max-w-xl flex-col gap-4 p-4" data-testid="account">
-        <h1 className="text-xl font-bold">{t("core.account.title")}</h1>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h1 className="text-xl font-bold">{t("core.account.title")}</h1>
+          <AdminLink showText testId="account-admin" />
+        </div>
         <nav aria-label={t("core.account.sections")}>
           <ul className="flex gap-1 overflow-x-auto">
             <li>

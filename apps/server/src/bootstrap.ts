@@ -8,7 +8,7 @@ import { configureActivity } from "@/core/activity";
 import { configureAdmin, manualBackupJob, workerHeartbeatJob } from "@/core/admin";
 import { configureCalendar } from "@/core/calendar";
 import { attachmentsPurgeJob, configureAttachments, LocalStorage } from "@/core/attachments";
-import { createAuthHttpHandler, createAuthService, createResolveActor } from "@/core/auth";
+import { createAuthHttpHandler, createAuthService, createResolveActor, settleLastSeen, withLastSeen } from "@/core/auth";
 import { backupJob } from "@/core/backup";
 import { disconnectRootDb, getPool, pingDb } from "@/core/db/root";
 import { resolveDeviceAccess } from "@/core/devices";
@@ -180,13 +180,14 @@ export async function bootstrap(registry: ModuleRegistry, env: Env): Promise<Boo
     ),
   );
   // Lo comparten la API y MCP: las mismas credenciales, límites y contexto de hogar.
-  const resolveActor = createResolveActor({
+  // Anota además el último acceso de la cuenta (RF-NUC-18), sin que la petición lo espere.
+  const resolveActor = withLastSeen(createResolveActor({
     getSession: auth.getSession,
     resolveDevice: (token, clientIp) => resolveDeviceAccess(token, { now: new Date(), clientIp }),
     resolveApiKey: (token, clientIp) => resolveApiKeyAccess(token, { now: new Date(), clientIp }),
     countApiKeyRequest: (apiKeyId) => consumeRateLimit(`api-key:${apiKeyId}`, API_KEY_REQUEST_RULE, new Date()),
     countBearerFailure: (clientIp) => consumeRateLimit(`bearer-failure:${clientKey(clientIp)}`, BEARER_FAILURE_RULE, new Date()),
-  });
+  }));
   const loadContext = (actor: Actor, householdId: string, now: Date) =>
     loadHouseholdContext(actor, householdId, { now, descriptors: registry.descriptors, disabledModules: config.disabledModules });
   // Agenda (RF-NUC-100 a RF-NUC-104): los `providers.calendar` de los manifiestos.
@@ -329,6 +330,11 @@ export async function bootstrap(registry: ModuleRegistry, env: Env): Promise<Boo
         await runner.stop();
       },
     },
-    db: { close: disconnectRootDb },
+    db: {
+      close: async () => {
+        await settleLastSeen();
+        await disconnectRootDb();
+      },
+    },
   };
 }

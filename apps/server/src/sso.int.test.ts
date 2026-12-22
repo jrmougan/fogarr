@@ -592,4 +592,22 @@ describe.skipIf(!integrationDatabaseAvailable())("SSO por OIDC (PostgreSQL)", ()
     for (let attempt = 0; attempt <= 20; attempt += 1) last = (await call("GET", "/api/auth/callback/oidc?code=a&state=b", undefined, { ip })).location ?? "";
     expect(last).toBe(`${ORIGIN}/login?ssoError=rate_limited`);
   });
+
+  // ------------------------------------------------------------------ Cuenta desactivada
+
+  it("RF-NUC-16, RF-NUC-18 (cuenta desactivada): la vuelta del proveedor no abre sesión, y un vínculo empezado antes no se completa", async () => {
+    const { id } = await linkedUser("apagada@fogarr.test", "apagada");
+    const pendingId = await insertUser("a-medias@fogarr.test");
+    provider.setIdentity(identityOf("a-medias", "a-medias@fogarr.test"));
+    const begun = await begin({ link: true, cookie: await openSession("a-medias@fogarr.test") });
+    const back = await visit(begun.url);
+    await db().updateTable("core_user").set({ disabledAt: new Date() }).where("id", "in", [id, pendingId]).execute();
+    await db().deleteFrom("core_session").where("userId", "in", [id, pendingId]).execute();
+
+    expect(await sso(identityOf("apagada", "apagada@fogarr.test"))).toMatchObject({ error: "failed", session: null });
+    const linked = await call("GET", back, undefined, { cookie: begun.cookie });
+    expect(sessionOf(linked.setCookies)).toBeNull();
+    expect((await ssoAccounts()).filter((account) => account.userId === pendingId)).toEqual([]);
+    expect(await db().selectFrom("core_session").select("id").where("userId", "in", [id, pendingId]).execute()).toEqual([]);
+  });
 });

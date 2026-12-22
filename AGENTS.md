@@ -206,8 +206,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   (`core/users/accounts.ts`), responde igual exista o no el correo y no abre sesión; con una
   invitación, une la cuenta nueva al hogar en la misma transacción y consume el uso, con los
   mismos pasos que el canje (`core/invites/claim.service.ts`). Faltan:
-  verificar el correo, sesiones activas y desactivar usuarios (la columna existe y `resolveActor` la respeta, pero nadie la
-  escribe). `resolveActor` acepta `Authorization: Bearer` con un *token* de acceso de
+  verificar el correo y sesiones activas. `resolveActor` acepta `Authorization: Bearer` con un *token* de acceso de
   dispositivo (`fgd_a_…`) o con una clave de API (`fgr_…`); cualquier otro, 401.
 - **Segundo factor y SSO** (RF-NUC-15 y 16, API revisión 28;
   `docs/cambios/2026-12-20-segundo-factor-y-sso.md`): TOTP opcional; el plugin `twoFactor` de
@@ -224,11 +223,22 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   `docs/cambios/2026-12-20-aviso-codigos-fallidos.md`), sin que la respuesta lo espere. Un aviso
   `core.account.…` enlaza fuera del hogar (`/account/…`) y su push es siempre genérico.
   Cambiar `FOGARR_SECRET` invalida los segundos factores. Las pruebas usan un proveedor FALSO
-  (`apps/web/e2e/support/fake-oidc-server.mjs`): NADIE ha probado uno real. Faltan: quitarlo
-  desde `/admin/users`, aceptar una invitación creando la cuenta por SSO, cerrar la sesión del
+  (`apps/web/e2e/support/fake-oidc-server.mjs`): NADIE ha probado uno real. Faltan: aceptar una invitación creando la cuenta por SSO, cerrar la sesión del
   proveedor y la pantalla del historial de seguridad. Sus decisiones están
   confirmadas en la propuesta: el código se pide siempre, también tras el SSO, sin «confiar en
   este navegador».
+- **Administración de la instancia** (`/admin`, solo web; `@/core/admin` y `@/core/instance`, API revisión
+  43, migración `core/0021`; `docs/cambios/2026-12-20-administracion-de-la-instancia.md`): estado,
+  usuarios y sus dispositivos, hogares con su cuota, copias y ajustes (`householdCreation`,
+  `defaultAttachmentQuotaMb`). Toda ruta lleva `meta({ admin: true })` y todo servicio empieza por
+  `requireInstanceAdmin`: sesión web de un administrador activo; a lo demás, el 404 de una ruta
+  desconocida ANTES de leer el cuerpo (`core/http/handler.ts`). Lo que decide quién administra va
+  detrás de `lockInstanceAdmins`. Cada acción escribe `recordAdminEvent` en su transacción. Desactivar
+  cierra sesiones, dispositivos y claves de API; una vía de acceso nueva se añade a esa purga. El estado
+  devuelve motivos de `STATUS_REASON_LEVELS`; sus textos (`core.admin.status.reasons`) dicen qué hacer.
+  Nada de `core/admin` lee contenido de un hogar, y del entorno solo ve lo que nombra `AdminConfig`.
+  Faltan: el correo, la pantalla del historial de seguridad y borrar cuentas. Sus decisiones visibles
+  están por confirmar en la propuesta.
 - **Claves de API** (`@/core/api-keys`, API revisión 11; web: `/account/api-keys`;
   `docs/decisiones/0011-claves-de-api-propias.md`): implementación PROPIA (tabla
   `core_api_key`), sin el plugin `@better-auth/api-key`, que sigue en el catálogo sin
@@ -240,7 +250,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   él. Límite de 120 peticiones por minuto y clave, común a la API y a MCP (`resolveActor`). Al
   crear una, la web enseña también la configuración para un cliente MCP, con la clave dentro.
   Faltan: claves de solo lectura (v1), la marca «mediante API» en una página de
-  actividad y la revocación al desactivar o borrar la cuenta (no existen). Sus diez
+  actividad y la revocación al borrar la cuenta (no existe). Sus diez
   decisiones conservadoras están confirmadas (`0011`, apartado 3).
 - **Resolver entidades** (`@/core/entities`, `entities.resolve`, RF-NUC-164): existe en el
   servidor con su *hook* (`useResolvedEntities`); lo usa el widget «Actividad reciente» de la web. Del
@@ -254,8 +264,8 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   y al restablecerla se desvinculan. Con cabecera `Authorization` la cookie se ignora; crear
   códigos y cambiar la contraseña exigen sesión web (`isWebSession`). La APLICACIÓN ya
   empareja (apartado «Aplicación» más abajo). Faltan: la pantalla del historial de
-  seguridad (`core_security_event` se escribe y no se lee), los correos, el aviso al
-  usuario cuando se detecta reutilización y la revocación por el administrador. Sus
+  seguridad (`core_security_event` se escribe y no se lee), los correos y el aviso al
+  usuario cuando se detecta reutilización. Sus
   decisiones están confirmadas (lista en
   `docs/cambios/2026-12-09-dispositivos-y-emparejamiento.md`), salvo la de la reutilización,
   que cambia: habrá aviso al dueño (RF-NUC-172, sin construir).
@@ -263,9 +273,9 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   cambio de contraseña (`core.me.changePassword`: sesión web, contraseña actual, límite por
   usuario; cierra las demás sesiones) y el restablecimiento con un enlace de un solo uso
   (`core.passwordReset.complete`), todo en `core/users/` y sin abrir rutas de Better Auth
-  (API revisión 5; web: `/account`, `/account/security`, `/reset-password`). El enlace SOLO
-  lo genera `fogarr user reset-password <correo>`: NO se envía por correo, no hay «he
-  olvidado la contraseña» ni `/admin/users`. Su token va en el fragmento de la URL y la
+  (API revisión 5; web: `/account`, `/account/security`, `/reset-password`). El enlace lo
+  generan `/admin/users` o `fogarr user reset-password <correo>`: NO se envía por correo ni hay «he
+  olvidado la contraseña». Su token va en el fragmento de la URL y la
   base de datos guarda el sha256 en `core_verification`. Faltan también: cambiar el correo,
   sesiones
   activas (RF-NUC-14), el idioma de las notificaciones, borrar la cuenta y el resto de
@@ -433,7 +443,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   desarrollo hay que fijar `FOGARR_DATA_DIR` a una carpeta escribible). Consumidores:
   la imagen de perfil (`me.update` con `imageAttachmentId`, en el hogar personal) y el
   ticket de un gasto (rol `receipt`). La purga la hace el trabajo `core.attachments.purge`.
-  Faltan: la cuota por hogar (v1), las
+  La cuota (RF-NUC-77) se comprueba al insertar, con el hogar bloqueado. Faltan: las
   rutas HTTP `link`/`unlink`, `<AttachmentGallery>`, HEIC y el progreso de la subida en la
   web; la aplicación sube por la cola (apartado «Aplicación») (de los eventos solo existe `core.attachment.deleted`). La subida NO va en flujo al disco: el cuerpo
   entero (acotado por `bodyLimit`, `FOGARR_MAX_UPLOAD_MB` + 1 MiB) pasa por memoria.
@@ -507,7 +517,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   copias. `FOGARR_WORKER=inline` ejecuta en el servidor; con `off`, `fogarr worker`. Si la
   cola no arranca, el servidor sigue atendiendo HTTP y lo reintenta cada 30 s. Trabajos:
   `core.attachments.purge` (04:30), `core.maintenance.cleanup` (cada hora, minuto 17),
-  `core.events.dispatch` y `core.export.run` (cada minuto), `core.reminders.scan` (cada 5 minutos), `core.costs.sync` (04:15) y `core.backup.run` (`FOGARR_BACKUP_CRON`). Los de los módulos se declaran en
+  `core.events.dispatch`, `core.export.run` y `core.worker.heartbeat` (cada minuto), `core.backup.manual` (al pedirla en `/admin/backups`), `core.reminders.scan` (cada 5 minutos), `core.costs.sync` (04:15) y `core.backup.run` (`FOGARR_BACKUP_CRON`). Los de los módulos se declaran en
   `manifest.jobs` (hoy, `expenses.recurring.materialize`, cada hora en el minuto 5). Los
   datos de un trabajo no llevan secretos ni se registran. Un trabajo de hogar recorre los
   hogares con `forEachHousehold(moduleId, { now }, fn)`: solo los `ACTIVE` con el módulo
@@ -517,9 +527,8 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   confirmada el 2026-12-18). Falta ver el estado de la cola fuera del registro.
 - **Copias** (`@/core/backup`): copia automática con retención, `fogarr backup
   [--with-attachments]`, `fogarr restore <fichero> [--yes] [--overwrite]` y volcado previo
-  a migrar (se conservan 3). Faltan: `/admin/backups`, el aviso por correo o en
-  `/admin/status` cuando falla o está desactivada (hoy solo el registro y
-  `core_instance_setting.lastBackup`). Las pruebas de
+  a migrar (se conservan 3). `/admin/backups` las lista y pide una (`core.backup.manual`, en la
+  cola); si falla o está desactivada lo dice `/admin/status`. Falta el aviso por correo. Las pruebas de
   integración de copias necesitan `pg_dump` y `psql` 18 en el `PATH`: sin ellos se saltan
   en local y fallan en CI.
 - **Exportación de un hogar** (`@/core/export`, API revisión 30; web: `/h/{id}/settings/export`;

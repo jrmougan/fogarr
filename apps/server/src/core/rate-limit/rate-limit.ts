@@ -40,6 +40,11 @@ export const REGISTER_RULE: RateLimitRule = { limit: 10, windowMs: 10 * 60_000 }
 export const PASSWORD_CHANGE_RULE: RateLimitRule = { limit: 5, windowMs: 15 * 60_000 };
 /** Canje de un enlace de restablecimiento: 10 por IP en 10 minutos (RNF-NUC-02). */
 export const PASSWORD_RESET_RULE: RateLimitRule = { limit: 10, windowMs: 10 * 60_000 };
+/**
+ * Enlaces de contraseña que genera un ADMINISTRADOR (cuentas nuevas y restablecimientos): 20 en 10
+ * minutos entre los dos (RF-NUC-18). Frena lo que se puede hacer con una sesión robada.
+ */
+export const ADMIN_PASSWORD_LINK_RULE: RateLimitRule = { limit: 20, windowMs: 10 * 60_000 };
 /** Segundo paso del inicio de sesión: 10 códigos por IP en 5 minutos, además de 5 por intento y del bloqueo de la cuenta (RF-NUC-15). */
 export const TWO_FACTOR_VERIFY_RULE: RateLimitRule = { limit: 10, windowMs: 5 * 60_000 };
 /**
@@ -53,8 +58,8 @@ export const TWO_FACTOR_MANAGE_RULE: RateLimitRule = { limit: 10, windowMs: 15 *
 /** Empezar un inicio de sesión o un vínculo por SSO, y volver del proveedor: 20 de cada por IP en 5 minutos. */
 export const SSO_RULE: RateLimitRule = { limit: 20, windowMs: 5 * 60_000 };
 /**
- * Subida de adjuntos: 30 por minuto y USUARIO (docs/spec/01-nucleo.md, RF-NUC-70). Es lo que
- * acota cuánto disco puede llenar una cuenta mientras no exista la cuota por hogar (RF-NUC-77, v1).
+ * Subida de adjuntos: 30 por minuto y USUARIO (docs/spec/01-nucleo.md, RF-NUC-70). Acota,
+ * además de la cuota del hogar (RF-NUC-77, opcional), lo que puede escribir una cuenta en el disco.
  */
 export const ATTACHMENT_UPLOAD_RULE: RateLimitRule = { limit: 30, windowMs: 60_000 };
 /** Subidas de los invitados (`GUEST`): 50 al día por HOGAR, entre todos (03-tenancy-y-seguridad.md, apartado 7.7). */

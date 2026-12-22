@@ -36,6 +36,7 @@ import { attachmentsConfig } from "./config";
 import { detectAcceptedType } from "./detect";
 import { assertAttachable, canSeeEntity, isDocumentRef } from "./entities";
 import { ImageRejectedError, normalizeImage } from "./normalize";
+import { insertWithinQuota } from "./quota";
 import { storageKeyFor, thumbKeyOf, type StorageDriver } from "./storage";
 
 // Servicio de adjuntos del núcleo (docs/spec/01-nucleo.md, apartado 3.8; firmas de
@@ -116,6 +117,7 @@ export interface UploadOptions {
  *     los PDF se guardan tal cual.
  *  5. El fichero se escribe en el área temporal del almacén y solo se coloca en su sitio
  *     cuando está completo; si algo falla, no queda nada en disco.
+ *  6. Cuota del hogar (RF-NUC-77), con el tamaño del fichero ya normalizado: 413 `QUOTA_EXCEEDED`.
  *
  * El adjunto nace sin enlaces: lo enlaza después el servicio que lo usa (`link`).
  *
@@ -176,7 +178,7 @@ export async function upload(ctx: HouseholdContext, file: File, options: UploadO
     }
 
     const attachment = toAttachment(row);
-    await ctx.db.insertInto("core_attachment").values(row).execute();
+    await insertWithinQuota(ctx.db, row);
     stored.length = 0; // guardado: ya no hay nada que deshacer
     return attachment;
   } catch (error) {
@@ -471,7 +473,7 @@ export async function remove(ctx: HouseholdContext, attachmentId: string): Promi
  * Copia un adjunto a OTRO hogar del mismo actor (RF-NUC-78): única operación del núcleo que
  * recibe dos contextos. Crea en el destino un adjunto nuevo (otro `id`, copia del fichero y
  * de la miniatura, mismo `sha256`, sin enlaces) y no toca el de origen: cada hogar sigue
- * siendo dueño de sus ficheros.
+ * siendo dueño de sus ficheros. Cuenta para la cuota del destino (RF-NUC-77).
  */
 export async function copyToHousehold(source: HouseholdContext, target: HouseholdContext, attachmentId: string): Promise<Attachment> {
   if (!source.actor.userId || source.actor.kind !== target.actor.kind || source.actor.userId !== target.actor.userId) {
@@ -492,7 +494,7 @@ export async function copyToHousehold(source: HouseholdContext, target: Househol
       stored.push(thumbKeyOf(storageKey));
     }
     const row: AttachmentRow = { ...original, id, storageKey, uploadedByMemberId: target.member.id, createdAt: target.now };
-    await target.db.insertInto("core_attachment").values(row).execute();
+    await insertWithinQuota(target.db, row);
     return toAttachment(row);
   } catch (error) {
     await removeFromStorage(storage, stored);
