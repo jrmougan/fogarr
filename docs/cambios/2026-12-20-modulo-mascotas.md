@@ -1,6 +1,6 @@
 # Módulo Mascotas: ficha, cartilla, medicación, visitas y rutinas (primera parte)
 
-- **Estado:** propuesto
+- **Estado:** aplicado (PR #93)
 
 ## Por qué
 
