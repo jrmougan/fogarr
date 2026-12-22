@@ -10,6 +10,7 @@ export {
   sumAllocatedCosts,
 } from "./allocations.service";
 export { configureCosts, type CostsConfig } from "./config";
+export { followCostUpdated, syncCostCopies, syncCostCopiesJob } from "./copies";
 export {
   getCostFor,
   linkCosts,

@@ -8,13 +8,13 @@ import { createId } from "@fogarr/core/lib/ids";
 import type { InferContractRouterOutputs } from "@orpc/contract";
 import type { maintenanceContract } from "@fogarr/module-maintenance/contract";
 import type { Asset, Intervention, Property, Task } from "@fogarr/module-maintenance/domain/types";
+import { followCostUpdated } from "@/core/costs";
 import { loadEnv } from "@/core/config";
 import { tenantDb } from "@/core/db";
 import type { ExportSink } from "@/core/kernel";
 import { integrationDatabaseAvailable, integrationDb, useFreshDatabase, type FreshDatabase } from "@/core/testing/integration";
 import { createMcpHarness, type McpPerson } from "@/core/testing/mcp";
 import { seedExpenses } from "@/modules/expenses/seed";
-import { onCostUpdated } from "@/modules/maintenance/server/cost-events";
 import { registry } from "@/modules/registry";
 import { createApp } from "./app";
 import { bootstrap, type Bootstrapped } from "./bootstrap";
@@ -102,7 +102,7 @@ describe.skipIf(!integrationDatabaseAvailable())("mantenimiento: intervenciones 
     (await integrationDb().selectFrom("core_activity").selectAll().where("householdId", "=", homeId).where("event", "like", "maintenance.intervention.%").orderBy("createdAt").execute());
   /** Entrega de `core.cost.updated` tal como la haría el bus: la cola no está en marcha. */
   const deliverCost = (homeId: string, interventionId: string, amountCents: number) =>
-    onCostUpdated({
+    followCostUpdated("maintenance")({
       id: "entrega",
       event: "core.cost.updated",
       householdId: homeId,
