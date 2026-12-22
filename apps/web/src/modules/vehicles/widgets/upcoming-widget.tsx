@@ -6,11 +6,13 @@ import { WidgetError, WidgetLoading } from "@/core/components";
 import { toHouseholdView, type WidgetProps } from "@/core/household";
 import { Button, Card, Icon } from "@/ui";
 import { DueRow } from "../components/due";
+import { OpenIssueList } from "../components/open-issues";
 import { actionLinkClass, mayDo } from "../components/shared";
 
 const WIDGET_SIZE = 5;
+const WIDGET_ISSUES = 3;
 
-/** Widget «Vehículos» del panel (RF-VEH-37): lo que vence y acceso rápido a «Repostaje». */
+/** Widget «Vehículos» del panel (RF-VEH-37): lo que vence, las averías abiertas y acceso rápido a «Repostaje». */
 export function VehiclesUpcomingWidget({ householdId, title }: WidgetProps) {
   const t = useTranslations();
   const household = useHousehold(householdId);
@@ -27,7 +29,7 @@ export function VehiclesUpcomingWidget({ householdId, title }: WidgetProps) {
       />
     );
   const view = toHouseholdView(household.data);
-  const { upcoming, vehicleCount, suggestedVehicleId } = overview.data;
+  const { upcoming, openIssues, vehicleCount, suggestedVehicleId } = overview.data;
   if (vehicleCount === 0) {
     return (
       <Card title={title}>
@@ -56,6 +58,12 @@ export function VehiclesUpcomingWidget({ householdId, title }: WidgetProps) {
           ))}
         </ul>
       )}
+      {openIssues.length > 0 ? (
+        <section className="flex flex-col gap-2">
+          <h3 className="text-sm font-semibold">{t("vehicles.garage.openIssues", { count: openIssues.length })}</h3>
+          <OpenIssueList householdId={householdId} issues={openIssues.slice(0, WIDGET_ISSUES)} testId="widget-vehicles-issues" />
+        </section>
+      ) : null}
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         {suggestedVehicleId && mayDo(view, "vehicles.log.create") ? (
           <Button asChild variant="secondary">

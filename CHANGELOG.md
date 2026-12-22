@@ -22,6 +22,13 @@ sección **Migración**.
   de taller, ITV y seguro con avisos antes de que venzan, y lo que cuesta cada vehículo por
   categoría. Los importes se añaden a Gastos salvo que se desmarque. Los asistentes de IA pueden
   apuntar repostajes, lecturas y trabajos. Requiere la API revisión 39.
+- Vehículos: averías con fotos y su reparación, impuesto de circulación, multas con aviso antes de que
+  acabe el pronto pago y otros costes (peajes, aparcamiento…); lo que cuesta de verdad cada vehículo,
+  por kilómetro y por mes, con gráficas y descarga en CSV; historial y papeles en un solo sitio;
+  mantenimientos habituales al dar de alta un vehículo, y borrado definitivo. El seguro se añade a
+  Gastos en la fecha en que se paga, aunque empiece después. Requiere la API revisión 40.
+- Al imputar un gasto, la web avisa si el destino ya tiene un registro con el mismo importe y una fecha
+  cercana, por si se está contando dos veces. Deja seguir igualmente.
 - Agenda de contactos del hogar («Más» → «Contactos»): el veterinario, el taller o el fontanero,
   con sus teléfonos, correo, web y horario, para todo el hogar; se buscan sin preocuparse de
   tildes, se filtran por tipo y se archivan. La ficha dice dónde se usa cada contacto, y borrarlo

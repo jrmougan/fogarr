@@ -10,8 +10,10 @@ import { ArchiveSection } from "../components/archive-section";
 import { DriversField } from "../components/drivers-field";
 import { FormActions, Section } from "../components/fields";
 import { ReadOnlyNote, VehiclesPage } from "../components/page";
+import { TemplatePlansSection } from "../components/plan-templates";
+import { RemoveVehicleSection } from "../components/remove-vehicle-section";
 import { ErrorNote, Loaded, mayDo, mayWrite, useFormat, useVehiclesConfig } from "../components/shared";
-import { CurrentOdometerField, IdentityFields, InspectionFields, NameField, NotesField, PhotoField, QuickFactFields, SectionFields, TechnicalFields, TypeField, useVehicleProblem } from "../components/vehicle-fields";
+import { CurrentOdometerField, IdentityFields, InspectionFields, NameField, NotesField, PhotoField, QuickFactFields, SectionFields, TaxFields, TechnicalFields, TypeField, useVehicleProblem } from "../components/vehicle-fields";
 
 /** Alta (flujo B): con tipo y nombre basta; lo demás, plegado. */
 export function VehicleNewPage({ household, onSaved, onCancel }: { household: HouseholdView; onSaved(vehicleId: string): void; onCancel(): void }) {
@@ -49,6 +51,7 @@ export function VehicleNewPage({ household, onSaved, onCancel }: { household: Ho
             <InspectionFields form={form} profile={profile} inspectionName={inspectionName} />
             <DriversField householdId={household.id} value={form.draft.drivers} onChange={(drivers) => form.set({ drivers })} />
           </Section>
+          <TemplatePlansSection form={form} />
           <FormActions problem={tried ? problemText(form.problem) : null} error={create.error} pending={create.isPending} label={t("vehicles.form.create")} onCancel={onCancel} />
         </form>
       )}
@@ -79,7 +82,7 @@ function DriversCard({ household, vehicle }: { household: HouseholdView; vehicle
   );
 }
 
-function EditForm({ household, vehicle, onDone }: { household: HouseholdView; vehicle: VehicleDetail; onDone(): void }) {
+function EditForm({ household, vehicle, onDone, onRemoved }: { household: HouseholdView; vehicle: VehicleDetail; onDone(): void; onRemoved(): void }) {
   const t = useTranslations();
   const today = useToday(household.timezone);
   const { decimal } = useFormat();
@@ -106,6 +109,7 @@ function EditForm({ household, vehicle, onDone }: { household: HouseholdView; ve
           <PhotoField form={form} household={household} />
           <IdentityFields form={form} full />
           <InspectionFields form={form} profile={profile} inspectionName={inspectionName} exemption />
+          <TaxFields form={form} profile={profile} />
         </Card>
         <Section title={t("vehicles.form.technical")}>
           <TechnicalFields form={form} householdId={household.id} />
@@ -115,7 +119,7 @@ function EditForm({ household, vehicle, onDone }: { household: HouseholdView; ve
         </Section>
         <Section title={t("vehicles.form.sections")} testId="vehicle-sections">
           <TypeField form={form} />
-          <SectionFields form={form} inspectionName={inspectionName} />
+          <SectionFields form={form} profile={profile} inspectionName={inspectionName} />
         </Section>
         <Card>
           <NotesField form={form} />
@@ -124,12 +128,13 @@ function EditForm({ household, vehicle, onDone }: { household: HouseholdView; ve
       </form>
       <DriversCard household={household} vehicle={vehicle} />
       {mayDo(household, "vehicles.vehicle.archive") ? <ArchiveSection household={household} vehicle={vehicle} onArchived={onDone} /> : null}
+      <RemoveVehicleSection household={household} vehicle={vehicle} onRemoved={onRemoved} />
     </>
   );
 }
 
-/** Edición de la ficha, conductores y archivado. */
-export function VehicleEditPage({ household, vehicleId, onDone }: { household: HouseholdView; vehicleId: string; onDone(): void }) {
+/** Edición de la ficha, conductores, archivado y borrado. */
+export function VehicleEditPage({ household, vehicleId, onDone, onRemoved }: { household: HouseholdView; vehicleId: string; onDone(): void; onRemoved(): void }) {
   const t = useTranslations();
   const vehicle = useVehicle(household.id, vehicleId);
   return (
@@ -137,7 +142,7 @@ export function VehicleEditPage({ household, vehicleId, onDone }: { household: H
       <Loaded query={vehicle} notFound={t("vehicles.common.missing")}>
         {(data) =>
           mayWrite(household, data, "vehicles.vehicle.update") ? (
-            <EditForm key={data.id} household={household} vehicle={data} onDone={onDone} />
+            <EditForm key={data.id} household={household} vehicle={data} onDone={onDone} onRemoved={onRemoved} />
           ) : (
             <Card>
               <ReadOnlyNote />

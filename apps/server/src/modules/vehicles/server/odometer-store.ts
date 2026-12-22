@@ -41,7 +41,7 @@ export async function checkReading(tx: TenantDb, vehicleId: string, readingId: s
 
 export interface DerivedReading {
   /** El registro del que sale. Las de la ficha usan `purchase` y `sale` con el id del vehículo. */
-  sourceType: "refuel" | "serviceRecord" | "inspection" | "purchase" | "sale";
+  sourceType: "refuel" | "serviceRecord" | "inspection" | "issue" | "purchase" | "sale";
   sourceId: string;
   source: VehicleOdometerSource;
   date: PlainDate;

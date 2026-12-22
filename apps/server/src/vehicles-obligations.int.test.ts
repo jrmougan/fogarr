@@ -78,7 +78,8 @@ describe.skipIf(!integrationDatabaseAvailable())("vehículos: ITV y seguros (Pos
     const station = await h.newContact(home, "ITV Norte", ["inspectionStation"]);
     const report = await attach();
     const saved = await inspect({ odometerKm: 80_000, stationContactId: station, reportNumber: "A-1", documentAttachmentIds: [report], amountCents: 4_500 });
-    const validUntil = later(today, { years: 2 });
+    // Se pasa diez días antes de que venza: la validez se suma al vencimiento (RF-VEH-20 e).
+    const validUntil = later(day(10), { years: 2 });
     expect(saved).toMatchObject({ validUntilDate: validUntil, recheckByDate: null, isPendingRecheck: false, stationContact: { name: "ITV Norte" }, documentAttachmentIds: [report], cost: { description: "ITV · León", amountCents: 4_500, date: today, status: "LINKED" } });
     expect(await next()).toEqual([validUntil, "FROM_INSPECTION"]);
     expect((await h.reminders("vehicle", car)).map((row) => [row.dueDate, row.status, row.completedOn])).toEqual([[day(10), "DONE", today], [validUntil, "PENDING", null]]);
@@ -176,6 +177,11 @@ describe.skipIf(!integrationDatabaseAvailable())("vehículos: ITV y seguros (Pos
     const ctx = await h.contextOf(h.ana, home);
     expect((await loadPendingRecheck(ctx, car))?.id).toBe(failed.id);
 
+    // Suspender otra vez no alarga el plazo: corre desde la primera (art. 11.2).
+    const again = await inspect({ result: "NEGATIVE", inspectionDate: day(-3) });
+    expect(again.recheckByDate).toBe(recheckBy);
+    ok(await h.ana.send("DELETE", url(`/inspections/${again.id}`)));
+
     const passed = await inspect({ inspectionDate: day(-1), validUntilDate: day(600) });
     expect(await loadPendingRecheck(ctx, car)).toBeNull();
     expect(ok(await h.ana.send("GET", url("/inspections"))).items.map((item: { id: string; isPendingRecheck: boolean }) => [item.id, item.isPendingRecheck])).toEqual([[passed.id, false], [failed.id, false]]);
@@ -225,10 +231,10 @@ describe.skipIf(!integrationDatabaseAvailable())("vehículos: ITV y seguros (Pos
 
   // ------------------------------------------------------------------ Seguros
 
-  it("RF-VEH-23: avisa 45, 30 y 7 días antes al tomador y pasa la prima a Gastos en la fecha de inicio", async () => {
+  it("RF-VEH-23: avisa 45, 30 y 7 días antes al tomador y pasa la prima a Gastos en la fecha de pago, que por defecto es hoy", async () => {
     const assistance = await h.newContact(home, "Grúas", ["roadsideAssistance"]);
     const policy = await insure({ endDate: day(50), policyNumber: "SECRETO-9", coverage: "COMPREHENSIVE_EXCESS", excessCents: 30_000, amountCents: 42_000, paymentFrequency: "SEMIANNUAL", policyholderMemberId: home.berta, assistanceContactId: assistance });
-    expect(policy).toMatchObject({ isCurrent: true, insurerContact: { name: "Mutua" }, assistanceContact: { name: "Grúas" }, amountDeltaCents: null, warnings: [], cost: { description: "Seguro Mutua · León", date: day(-300), amountCents: 42_000, status: "LINKED" } });
+    expect(policy).toMatchObject({ isCurrent: true, insurerContact: { name: "Mutua" }, assistanceContact: { name: "Grúas" }, amountDeltaCents: null, warnings: [], cost: { description: "Seguro Mutua · León", date: day(0), amountCents: 42_000, status: "LINKED" } });
     expect(await h.reminders("insurancePolicy", policy.id)).toMatchObject([{ kind: "vehicles.insurance", dueDate: day(50), titleKey: "vehicles.reminder.insuranceOf", assignees: [home.berta] }]);
     expect(JSON.stringify([await h.reminders("insurancePolicy", policy.id), await h.activity(home, "vehicles.insurancePolicy.created")])).not.toContain("SECRETO-9");
     expect(await noticeDays(50)).toEqual([5, 20, 43, 50]);
@@ -277,12 +283,19 @@ describe.skipIf(!integrationDatabaseAvailable())("vehículos: ITV y seguros (Pos
     }
   });
 
-  it("RF-VEH-24 (periodo futuro): Gastos no admite gastos futuros, así que la póliza se guarda con su coste sin gasto y se avisa", async () => {
-    const policy = await insure({ amountCents: 40_000 });
-    const renewed = ok(await h.ana.send("POST", url(`/insurance-policies/${policy.id}/renew`), { amountCents: 41_000 }), 201);
-    expect(renewed).toMatchObject({ startDate: day(65), isCurrent: false, cost: { status: "UNLINKED", amountCents: 41_000, warning: { code: "COST_NOT_LINKED" } } });
-    ok(await h.ana.send("PATCH", url(`/insurance-policies/${renewed.id}`), { amountCents: 41_500, cost: { createExpense: true } }));
-    expect(await h.costOf("insurancePolicy", renewed.id)).toMatchObject({ status: "UNLINKED", amountCents: 41_500 });
+  it("RF-VEH-23 c, RF-VEH-24 (periodo futuro) y RF-VEH-41 b: el gasto se crea al renovar, con la fecha de pago, aunque la póliza empiece después, y cuenta en ese mes", async () => {
+    const policy = await insure({ amountCents: 40_000, paidOn: day(-300) });
+    expect(policy).toMatchObject({ paidOn: day(-300), cost: { date: day(-300) } });
+    const renew = (body: Record<string, unknown>) => h.ana.send("POST", url(`/insurance-policies/${policy.id}/renew`), body);
+    expect((await renew({ amountCents: 41_000, paidOn: day(2) })).status).toBe(422);
+    const renewed = ok(await renew({ amountCents: 41_000 }), 201);
+    expect(renewed).toMatchObject({ startDate: day(65), isCurrent: false, paidOn: today, cost: { status: "LINKED", amountCents: 41_000, date: today } });
+    const costs = async () => ok(await h.ana.send("GET", url("/costs")));
+    expect(await costs()).toMatchObject({ totalCents: 81_000, categories: [{ category: "INSURANCE", totalCents: 81_000, count: 2 }] });
+    // Cambiar la vigencia no mueve el gasto; cambiar la fecha de pago, sí. Sin prima no hay fecha.
+    expect(ok(await h.ana.send("PATCH", url(`/insurance-policies/${renewed.id}`), { startDate: day(66) }))).toMatchObject({ paidOn: today, cost: { date: today } });
+    expect(ok(await h.ana.send("PATCH", url(`/insurance-policies/${renewed.id}`), { paidOn: day(-2) }))).toMatchObject({ paidOn: day(-2), cost: { status: "LINKED", date: day(-2) } });
+    expect(ok(await h.ana.send("PATCH", url(`/insurance-policies/${renewed.id}`), { amountCents: null }))).toMatchObject({ amountCents: null, paidOn: null, cost: null });
   });
 
   it("RF-VEH-35 (seguro): marcar el aviso pide los datos, salvo si ya hay relevo", async () => {
@@ -323,13 +336,6 @@ describe.skipIf(!integrationDatabaseAvailable())("vehículos: ITV y seguros (Pos
     ok(await h.ana.send("PATCH", `/api/v1/households/${home.id}/expenses/expenses/${cost?.providerRefId}`, { amountCents: 12_000 }));
     await h.deliver(home);
     expect(ok(await h.ana.send("GET", url(`/service-records/${service.id}`)))).toMatchObject({ amountCents: 12_000, cost: { amountCents: 12_000 } });
-  });
-
-  it("RF-VEH-41 b: el seguro renovado que aún no ha empezado no cuenta en los últimos 12 meses", async () => {
-    const policy = await insure({ amountCents: 40_000 });
-    ok(await h.ana.send("POST", url(`/insurance-policies/${policy.id}/renew`), { amountCents: 41_500 }), 201);
-    expect(ok(await h.ana.send("GET", url("/costs"))).totalCents).toBe(40_000);
-    expect(ok(await h.ana.send("GET", url("/costs?all=true"))).totalCents).toBe(81_500);
   });
 
   it("RF-NUC-174 y RF-VEH-41: un gasto imputado al vehículo suma una vez en su año y su mes, sigue al gasto y desaparece con él", async () => {
@@ -427,5 +433,26 @@ describe.skipIf(!integrationDatabaseAvailable())("vehículos: ITV y seguros (Pos
     ok(await h.carlos.send("DELETE", url(`/insurance-policies/${own.id}`)));
     ok(await h.berta.send("DELETE", url(`/insurance-policies/${p.id}`)));
     expect(await open("insurancePolicy", p.id)).toHaveLength(0);
+  });
+
+  it("RF-VEH-38: la agenda enseña lo ya hecho, con enlace a su registro, y nada sale dos veces", async () => {
+    await setNext(day(20));
+    const record = ok(await h.ana.send("POST", url("/service-records"), { title: "Embrague", serviceDate: day(-3), amountCents: 5_000 }), 201);
+    const passed = await inspect({ result: "UNFAVORABLE", inspectionDate: day(-2) });
+    const agenda = async (user: User) => ok(await user.send("GET", `/api/v1/households/${home.id}/calendar?from=${day(-10)}&to=${day(90)}`));
+    const { items, errors } = await agenda(h.ana);
+    expect(errors).toEqual([]);
+    const own = items.filter((item: { ref: { moduleId: string } | null }) => item.ref?.moduleId === "vehicles");
+    expect(new Set(own.map((item: { id: string }) => item.id)).size).toBe(own.length);
+    expect(own.map((item: { date: string; done?: boolean; ref: { entityId: string } }) => [item.date, item.done ?? false, item.ref.entityId])).toEqual([
+      [day(-3), true, record.id],
+      [day(-2), true, passed.id],
+      [day(20), false, car],
+      [passed.recheckByDate, false, passed.id],
+    ]);
+    expect(own[0].path).toContain(record.id);
+    // En otro hogar de la misma persona, nada.
+    const other = await h.newHome();
+    expect(ok(await h.ana.send("GET", `/api/v1/households/${other.id}/calendar?from=${day(-10)}&to=${day(90)}`)).items).toEqual([]);
   });
 });

@@ -1,9 +1,14 @@
+import { useState } from "react";
 import { useTranslations } from "use-intl";
 import { useConsumption } from "@fogarr/module-vehicles/client/use-refuels";
 import type { Consumption } from "@fogarr/module-vehicles/domain/types";
-import { Card } from "@/ui";
+import { useToday } from "@/core/components";
+import type { HouseholdView } from "@/core/household";
+import { Card, SelectField } from "@/ui";
+import { CONSUMPTION_PERIODS, consumptionRange, type ConsumptionPeriod } from "./consumption-period";
 import { LineChart } from "./line-chart";
-import { DataRow, Loaded, useEnumLabel, useFormat, useVehiclesConfig } from "./shared";
+import { MoneyOverTime } from "./money-over-time";
+import { DataRow, EmptyState, Loaded, useEnumLabel, useFormat, useVehiclesConfig } from "./shared";
 
 type EnergyConsumption = Consumption["energies"][number];
 
@@ -66,33 +71,57 @@ function EnergyBlock({ energy, currency, showName, format }: { energy: EnergyCon
   );
 }
 
-/** Consumo por energía, de lleno a lleno (RF-VEH-10); con dos, el coste sumado es la cifra comparable. */
-export function ConsumptionSection({ householdId, vehicleId }: { householdId: string; vehicleId: string }) {
+/** Consumo por energía y periodo, de lleno a lleno (RF-VEH-10 y 11); con dos, el coste sumado es la cifra comparable. */
+export function ConsumptionSection({ household, vehicleId }: { household: HouseholdView; vehicleId: string }) {
   const t = useTranslations();
   const { money } = useFormat();
-  const { settings } = useVehiclesConfig(householdId);
-  const query = useConsumption(householdId, vehicleId);
+  const { settings } = useVehiclesConfig(household.id);
+  const today = useToday(household.timezone);
+  const [period, setPeriod] = useState<ConsumptionPeriod>("year");
+  const query = useConsumption(household.id, vehicleId, consumptionRange(period, today));
   return (
-    <Loaded query={query}>
-      {(data) =>
-        data.energies.length === 0 ? null : (
-          <Card title={t("vehicles.consumption.title")}>
-            {data.energies.length > 1 ? (
-              <>
-                {data.combinedCostCentsPer100Km === null ? null : (
-                  <p className="text-lg font-semibold tabular-nums" data-testid="consumption-combined">
-                    {t("vehicles.consumption.per100", { amount: money(data.combinedCostCentsPer100Km, data.currency) })}
-                  </p>
-                )}
-                <p className="text-sm text-muted">{t("vehicles.consumption.twoEnergies")}</p>
-              </>
-            ) : null}
-            {data.energies.map((energy) => (
-              <EnergyBlock key={energy.energyKind} energy={energy} currency={data.currency} showName={data.energies.length > 1} format={settings.consumptionFormat} />
-            ))}
-          </Card>
-        )
-      }
-    </Loaded>
+    <section className="flex flex-col gap-4">
+      <SelectField
+        label={t("vehicles.consumption.period")}
+        value={period}
+        options={CONSUMPTION_PERIODS.map((value) => ({ value, label: t(`vehicles.consumption.periods.${value}`) }))}
+        onChange={(event) => setPeriod(CONSUMPTION_PERIODS.find((value) => value === event.target.value) ?? "year")}
+      />
+      <Loaded query={query}>
+        {(data) =>
+          data.energies.length === 0 ? (
+            <EmptyState text={t("vehicles.consumption.emptyPeriod")} testId="consumption-empty" />
+          ) : (
+            <>
+              <Card title={t("vehicles.consumption.title")}>
+                {data.energies.length > 1 ? (
+                  <>
+                    {data.combinedCostCentsPer100Km === null ? null : (
+                      <p className="text-lg font-semibold tabular-nums" data-testid="consumption-combined">
+                        {t("vehicles.consumption.per100", { amount: money(data.combinedCostCentsPer100Km, data.currency) })}
+                      </p>
+                    )}
+                    <p className="text-sm text-muted">{t("vehicles.consumption.twoEnergies")}</p>
+                  </>
+                ) : null}
+                {data.energies.map((energy) => (
+                  <EnergyBlock key={energy.energyKind} energy={energy} currency={data.currency} showName={data.energies.length > 1} format={settings.consumptionFormat} />
+                ))}
+              </Card>
+              <MoneyOverTime
+                key={period}
+                household={household}
+                title={t("vehicles.consumption.spending")}
+                months={data.months.map(({ month, amountCents }) => ({ key: month, cents: amountCents }))}
+                from={data.from}
+                to={data.to}
+                currency={data.currency}
+                testId="consumption-months"
+              />
+            </>
+          )
+        }
+      </Loaded>
+    </section>
   );
 }

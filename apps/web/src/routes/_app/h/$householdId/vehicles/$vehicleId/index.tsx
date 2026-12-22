@@ -13,5 +13,13 @@ function VehicleRoute() {
   const { vehicleId } = Route.useParams();
   const { tab = "summary" } = Route.useSearch();
   const navigate = Route.useNavigate();
-  return <VehicleDetailPage household={household} vehicleId={vehicleId} tab={tab} onTab={(next) => void navigate({ search: next === "summary" ? {} : { tab: next }, replace: true })} />;
+  return (
+    <VehicleDetailPage
+      household={household}
+      vehicleId={vehicleId}
+      tab={tab}
+      onTab={(next) => void navigate({ search: next === "summary" ? {} : { tab: next }, replace: true })}
+      onRemoved={() => void navigate({ to: "/h/$householdId/vehicles", params: { householdId: household.id }, search: { garage: true }, replace: true })}
+    />
+  );
 }

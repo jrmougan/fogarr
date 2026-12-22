@@ -17,9 +17,9 @@ const WORKSHOP_KINDS = ["workshop", "tyreShop", "dealer"] as const;
 
 /**
  * Una intervención (RF-VEH-16) y los planes que cumple (RF-VEH-17). Con `planId`, la de «Hecho» de ese
- * plan (flujo C).
+ * plan (flujo C); con `issue`, la reparación de esa avería, que queda resuelta (RF-VEH-19).
  */
-export function ServiceRecordForm({ household, vehicle, plans, planId, record, onSaved, onCancel }: { household: HouseholdView; vehicle: VehicleDetail; plans: readonly ServicePlan[]; planId?: string | undefined; record?: ServiceRecordDetail; onSaved(saved: ServiceRecordDetail): void; onCancel(): void }) {
+export function ServiceRecordForm({ household, vehicle, plans, planId, issue, record, onSaved, onCancel }: { household: HouseholdView; vehicle: VehicleDetail; plans: readonly ServicePlan[]; planId?: string | undefined; issue?: { id: string; title: string } | undefined; record?: ServiceRecordDetail; onSaved(saved: ServiceRecordDetail): void; onCancel(): void }) {
   const t = useTranslations();
   const today = useToday(household.timezone);
   const { decimal } = useFormat();
@@ -27,7 +27,7 @@ export function ServiceRecordForm({ household, vehicle, plans, planId, record, o
   const create = useCreateServiceRecord();
   const update = useUpdateServiceRecord();
   const mutation = record ? update : create;
-  const form = useServiceRecordForm({ today, plans, planId, record, decimal });
+  const form = useServiceRecordForm({ today, plans, planId, issue, record, decimal });
   const { draft } = form;
   const cost = useRecordCost({ household, amountText: draft.amount, date: draft.serviceDate, cost: record?.cost, createByDefault: settings.createExpenseByDefault.serviceRecord });
   const [invoices, setInvoices] = useState<readonly Attachment[]>([]);
@@ -43,7 +43,7 @@ export function ServiceRecordForm({ household, vehicle, plans, planId, record, o
     const target = { householdId: household.id, vehicleId: vehicle.id };
     if (!record) {
       const files = { ...(invoices.length > 0 ? { invoiceAttachmentIds: invoices.map((file) => file.id) } : {}), ...(photos.length > 0 ? { photoAttachmentIds: photos.map((file) => file.id) } : {}) };
-      create.mutate({ ...target, ...serviceRecordCreateInput(draft, cost.options), ...files }, { onSuccess: onSaved });
+      create.mutate({ ...target, ...serviceRecordCreateInput(draft, cost.options), ...(issue ? { issueId: issue.id } : {}), ...files }, { onSuccess: onSaved });
       return;
     }
     const changes = serviceRecordUpdateInput(draft, record, cost.options);
@@ -53,6 +53,11 @@ export function ServiceRecordForm({ household, vehicle, plans, planId, record, o
 
   return (
     <form className="flex flex-col gap-4" onSubmit={submit} noValidate data-testid="service-record-form">
+      {issue ? (
+        <p role="note" className="rounded-card border border-primary p-3 text-sm" data-testid="service-record-issue">
+          {t("vehicles.issues.repairNote", { title: issue.title })}
+        </p>
+      ) : null}
       {form.plans.length > 0 ? (
         <Card>
           <fieldset className="flex min-w-0 flex-col gap-2" data-testid="service-record-plans">

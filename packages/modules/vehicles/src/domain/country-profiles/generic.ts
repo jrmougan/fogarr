@@ -7,5 +7,6 @@ export const genericProfile: CountryProfile = {
   isUsualPlate: () => true,
   suggestInspection: () => null,
   recheckMonths: null,
+  reducedFine: null,
   suggestEnvironmentalLabel: () => null,
 };

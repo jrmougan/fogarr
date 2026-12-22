@@ -75,13 +75,14 @@ export const serviceRecordToDraft = (record: ServiceRecordDetail, decimal = ",")
   servicePlanIds: record.plans.map((plan) => plan.id),
 });
 
-export function newServiceRecordDraft(today: PlainDate, plans: readonly PlanOption[], planId?: string): ServiceRecordDraft {
-  const servicePlanIds = suggestedPlanIds(plans, planId);
+/** Con `issue`, la reparación de esa avería (RF-VEH-19): no da por hecho ningún mantenimiento. */
+export function newServiceRecordDraft(today: PlainDate, plans: readonly PlanOption[], planId?: string, issue?: { title: string }): ServiceRecordDraft {
+  const servicePlanIds = issue ? [] : suggestedPlanIds(plans, planId);
   return {
-    kind: "MAINTENANCE",
+    kind: issue ? "REPAIR" : "MAINTENANCE",
     serviceDate: today,
     odometer: "",
-    title: titleFromPlans(offeredPlans(plans, servicePlanIds, planId), servicePlanIds),
+    title: issue ? issue.title : titleFromPlans(offeredPlans(plans, servicePlanIds, planId), servicePlanIds),
     workshopContactId: null,
     isSelfService: false,
     description: "",
@@ -147,12 +148,12 @@ export interface ServiceRecordForm {
   problem: ServiceRecordProblem | null;
 }
 
-/** `planId`: el plan cuyo «Hecho» se ha pulsado. Con `record`, edita. */
-export function useServiceRecordForm({ today, plans, planId, record, decimal }: { today: PlainDate; plans: readonly ServicePlan[]; planId?: string | undefined; record?: ServiceRecordDetail | undefined; decimal?: string | undefined }): ServiceRecordForm {
-  const [draft, setDraft] = useState(() => (record ? serviceRecordToDraft(record, decimal) : newServiceRecordDraft(today, plans, planId)));
+/** `planId`: el plan cuyo «Hecho» se ha pulsado; `issue`: la avería que se repara. Con `record`, edita. */
+export function useServiceRecordForm({ today, plans, planId, issue, record, decimal }: { today: PlainDate; plans: readonly ServicePlan[]; planId?: string | undefined; issue?: { title: string } | undefined; record?: ServiceRecordDetail | undefined; decimal?: string | undefined }): ServiceRecordForm {
+  const [draft, setDraft] = useState(() => (record ? serviceRecordToDraft(record, decimal) : newServiceRecordDraft(today, plans, planId, issue)));
   const [initialPlanIds] = useState(draft.servicePlanIds);
   // En un alta, el título sigue a los planes marcados hasta que se escribe otro.
-  const [followsPlans, setFollowsPlans] = useState(!record);
+  const [followsPlans, setFollowsPlans] = useState(!record && !issue);
   const offered = offeredPlans(plans, [...initialPlanIds, ...draft.servicePlanIds], planId);
   return {
     draft,

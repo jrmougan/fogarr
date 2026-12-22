@@ -9,14 +9,16 @@ export type ConsumptionFormat = (typeof CONSUMPTION_FORMATS)[number];
 const DAY = 1_440;
 const leadTimes = z.array(z.number().int().min(0).max(527_040).multipleOf(DAY)).max(5);
 /** Registros con importe: si pasan a Gastos por defecto (`<CostField>`, desmarcable en cada uno). */
-const createExpense = z.object({ refuel: z.boolean(), homeCharge: z.boolean(), serviceRecord: z.boolean(), inspection: z.boolean(), insurancePolicy: z.boolean() });
-const leadTimesByKind = z.object({ itv: leadTimes, insurance: leadTimes, service: leadTimes });
+const createExpense = z.object({ refuel: z.boolean(), homeCharge: z.boolean(), serviceRecord: z.boolean(), inspection: z.boolean(), insurancePolicy: z.boolean(), taxPayment: z.boolean(), fine: z.boolean(), otherCost: z.boolean() });
+const leadTimesByKind = z.object({ itv: leadTimes, insurance: leadTimes, service: leadTimes, tax: leadTimes, fine: leadTimes });
 
 export const vehiclesSettingsSchema = z.object({
   countryProfile: z.enum(COUNTRY_PROFILES),
   consumptionFormat: z.enum(CONSUMPTION_FORMATS),
   dueSoonKm: z.number().int().min(0).max(10_000),
   dueSoonDays: z.number().int().min(0).max(180),
+  /** Días sin lecturas para pedir una (RF-VEH-07c); 0, nunca. */
+  odometerNudgeDays: z.number().int().min(0).max(365),
   /** Minutos de antelación, en días enteros. */
   leadTimes: leadTimesByKind,
   createExpenseByDefault: createExpense,
@@ -32,8 +34,9 @@ export const VEHICLES_DEFAULT_SETTINGS: VehiclesSettings = {
   consumptionFormat: "PER_100_KM",
   dueSoonKm: 1_000,
   dueSoonDays: 30,
-  leadTimes: { itv: [30 * DAY, 7 * DAY, DAY], insurance: [45 * DAY, 30 * DAY, 7 * DAY], service: [14 * DAY, 3 * DAY] },
-  createExpenseByDefault: { refuel: true, homeCharge: false, serviceRecord: true, inspection: true, insurancePolicy: true },
+  odometerNudgeDays: 60,
+  leadTimes: { itv: [30 * DAY, 7 * DAY, DAY], insurance: [45 * DAY, 30 * DAY, 7 * DAY], service: [14 * DAY, 3 * DAY], tax: [14 * DAY, 3 * DAY], fine: [5 * DAY, DAY] },
+  createExpenseByDefault: { refuel: true, homeCharge: false, serviceRecord: true, inspection: true, insurancePolicy: true, taxPayment: true, fine: false, otherCost: true },
 };
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);

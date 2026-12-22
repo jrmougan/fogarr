@@ -122,7 +122,7 @@ describe("alta y edición", () => {
   it("RF-VEH-02 b y RF-VEH-32 (web): activa una sección y guarda los conductores aparte", async () => {
     const onDone = vi.fn();
     const server = fakeServer({ [`GET ${V1}`]: () => Response.json(vehicle({ hasInsurance: false })), [`PATCH ${V1}`]: () => Response.json({ ...vehicle(), warnings: [] }), [`PUT ${V1}/drivers`]: () => Response.json(vehicle()) });
-    await renderWithApp(<VehicleEditPage household={household()} vehicleId="v1" onDone={onDone} />, { fetch: server.fetch });
+    await renderWithApp(<VehicleEditPage household={household()} vehicleId="v1" onDone={onDone} onRemoved={nothing} />, { fetch: server.fetch });
     const drivers = within(await screen.findByTestId("vehicle-drivers"));
     fireEvent.click(await drivers.findByLabelText("Ana"));
     fireEvent.click(drivers.getByLabelText("Bea"));
@@ -137,7 +137,7 @@ describe("alta y edición", () => {
 
   it("RF-VEH-04 (web): archivar envía motivo, fecha, precio y kilómetros; archivado, solo se consulta y se recupera", async () => {
     const server = fakeServer({ [`POST ${V1}/archive`]: () => Response.json(vehicle()), [`POST ${V1}/restore`]: () => Response.json(vehicle()) });
-    const first = await renderWithApp(<VehicleEditPage household={household()} vehicleId="v1" onDone={nothing} />, { fetch: server.fetch });
+    const first = await renderWithApp(<VehicleEditPage household={household()} vehicleId="v1" onDone={nothing} onRemoved={nothing} />, { fetch: server.fetch });
     await userEvent.click(await screen.findByTestId("vehicle-archive"));
     await fill(/Precio de venta/, "9500");
     await fill("Kilómetros finales", "62.000");
@@ -145,7 +145,7 @@ describe("alta y edición", () => {
     await waitFor(() => expect(server.writes[0]).toEqual([`POST ${V1}/archive`, { reason: "SOLD", disposalDate: TODAY, salePriceCents: 950_000, finalOdometerKm: 62_000 }]));
     first.unmount();
     const archived = fakeServer({ [`GET ${V1}`]: () => Response.json(vehicle({ archivedAt: "2026-12-01T10:00:00.000Z", archiveReason: "SOLD" })), [`POST ${V1}/restore`]: () => Response.json(vehicle()) });
-    await renderWithApp(<VehicleDetailPage household={household()} vehicleId="v1" tab="summary" onTab={nothing} />, { fetch: archived.fetch });
+    await renderWithApp(<VehicleDetailPage household={household()} vehicleId="v1" tab="summary" onTab={nothing} onRemoved={nothing} />, { fetch: archived.fetch });
     await userEvent.click(await screen.findByTestId("vehicle-restore"));
     for (const id of ["vehicle-refuel", "vehicle-edit", "vehicle-update-km", "inspection-confirm"]) expect(screen.queryByTestId(id), id).toBeNull();
     await waitFor(() => expect(archived.writes.map(([key]) => key)).toEqual([`POST ${V1}/restore`]));
@@ -153,7 +153,7 @@ describe("alta y edición", () => {
 });
 
 describe("ficha", () => {
-  const detail = (home = household()) => <VehicleDetailPage household={home} vehicleId="v1" tab="summary" onTab={nothing} />;
+  const detail = (home = household()) => <VehicleDetailPage household={home} vehicleId="v1" tab="summary" onTab={nothing} onRemoved={nothing} />;
 
   it("RF-VEH-20 a y b (web): la fecha sugerida se confirma o se corrige; hasta entonces no se guarda", async () => {
     const server = fakeServer({ [`GET ${V1}`]: () => Response.json(vehicle({ suggestedInspectionDate: "2027-05-10" })), [`PATCH ${V1}`]: () => Response.json({ ...vehicle(), warnings: [] }) });

@@ -1,5 +1,5 @@
 import { useTranslations } from "use-intl";
-import { QUICK_FACT_KEYS, VEHICLE_SECTION_KEYS, type VehicleDraftField, type VehicleFormState } from "@fogarr/module-vehicles/client/use-vehicle-form";
+import { QUICK_FACT_KEYS, VEHICLE_SECTION_KEYS, type VehicleDraftField, type VehicleFormState, type VehicleProblem } from "@fogarr/module-vehicles/client/use-vehicle-form";
 import type { CountryProfile } from "@fogarr/module-vehicles/domain/country-profiles/types";
 import { energiesFor } from "@fogarr/module-vehicles/domain/energy";
 import { VEHICLE_FUEL_TYPES, VEHICLE_OWNERSHIP_KINDS, VEHICLE_TYPES } from "@fogarr/module-vehicles/domain/types";
@@ -37,7 +37,7 @@ export function TypeField({ form }: GroupProps) {
 }
 
 /** Un campo de texto del borrador, con su etiqueta `vehicles.form.<campo>`. */
-function DraftText({ form, field, ...props }: GroupProps & { field: Exclude<VehicleDraftField, "type" | "fuelType" | "isInspectionExempt" | "ownershipKind" | "photoAttachmentId">; hint?: string } & Pick<TextFieldProps, "inputMode" | "maxLength" | "required" | "autoCapitalize">) {
+function DraftText({ form, field, ...props }: GroupProps & { field: Exclude<VehicleDraftField, "type" | "fuelType" | "isInspectionExempt" | "isTaxExempt" | "ownershipKind" | "photoAttachmentId">; hint?: string } & Pick<TextFieldProps, "inputMode" | "maxLength" | "required" | "autoCapitalize">) {
   const t = useTranslations();
   return <TextField label={t(`vehicles.form.${field}`)} value={form.draft[field]} autoComplete="off" onChange={(event) => form.set({ [field]: event.target.value })} {...props} />;
 }
@@ -107,6 +107,13 @@ export function InspectionFields({ form, profile, inspectionName, exemption = fa
   );
 }
 
+/** Exención del impuesto de circulación, con el nombre que tiene en el país. */
+export function TaxFields({ form, profile }: GroupProps & { profile: CountryProfile }) {
+  const t = useTranslations();
+  if (!form.sections.hasTax) return null;
+  return <CheckboxField label={t("vehicles.form.taxExempt", { tax: t(`vehicles.profile.${profile.key}.taxName`) })} checked={form.draft.isTaxExempt} onChange={(event) => form.set({ isTaxExempt: event.target.checked })} />;
+}
+
 /** Distintivo ambiental, solo si el país lo tiene (RF-VEH-26 a y b). */
 function LabelField({ form, profile }: GroupProps & { profile: CountryProfile }) {
   const t = useTranslations();
@@ -155,6 +162,8 @@ export function TechnicalFields({ form, householdId }: GroupProps & { householdI
       <DateField label={t("vehicles.form.purchaseDate")} value={form.draft.purchaseDate} onChange={(purchaseDate) => form.set({ purchaseDate })} />
       <AmountField householdId={householdId} label={t("vehicles.form.purchasePrice")} hint={t("vehicles.form.purchasePriceHint")} value={form.draft.purchasePrice} onChange={(purchasePrice) => form.set({ purchasePrice })} />
       {form.sections.tracksOdometer ? <OdometerField label={t("vehicles.form.purchaseOdometer")} hint={t("vehicles.form.purchaseOdometerHint")} value={form.draft.purchaseOdometer} onChange={(purchaseOdometer) => form.set({ purchaseOdometer })} /> : null}
+      <AmountField householdId={householdId} label={t("vehicles.form.estimatedValue")} hint={t("vehicles.form.estimatedValueHint")} value={form.draft.estimatedValue} onChange={(estimatedValue) => form.set({ estimatedValue })} />
+      <DateField label={t("vehicles.form.estimatedValueDate")} value={form.draft.estimatedValueDate} onChange={(estimatedValueDate) => form.set({ estimatedValueDate })} />
     </>
   );
 }
@@ -174,13 +183,13 @@ export function QuickFactFields({ form }: GroupProps) {
 }
 
 /** Qué se lleva de este vehículo (RF-VEH-02 b). */
-export function SectionFields({ form, inspectionName }: GroupProps & { inspectionName: string }) {
+export function SectionFields({ form, profile, inspectionName }: GroupProps & { profile: CountryProfile; inspectionName: string }) {
   const t = useTranslations();
   return (
     <>
       <p className="text-sm text-muted">{t("vehicles.form.sectionsHint")}</p>
       {VEHICLE_SECTION_KEYS.map((key) => (
-        <CheckboxField key={key} label={key === "hasInspection" ? inspectionName : t(`vehicles.form.section.${key}`)} checked={form.sections[key]} onChange={(event) => form.setSection(key, event.target.checked)} />
+        <CheckboxField key={key} label={key === "hasInspection" ? inspectionName : key === "hasTax" ? t(`vehicles.profile.${profile.key}.taxName`) : t(`vehicles.form.section.${key}`)} checked={form.sections[key]} onChange={(event) => form.setSection(key, event.target.checked)} />
       ))}
     </>
   );
@@ -209,7 +218,7 @@ export function NotesField({ form }: GroupProps) {
 }
 
 /** «Revisa «Potencia»…», para el pie del formulario; `null` sin problemas. */
-export function useVehicleProblem(inspectionName: string): (field: VehicleDraftField | null) => string | null {
+export function useVehicleProblem(inspectionName: string): (field: VehicleProblem | null) => string | null {
   const t = useTranslations();
-  return (field) => (field === null ? null : field === "name" ? t("vehicles.form.nameMissing") : t("vehicles.common.invalidField", { field: t(`vehicles.form.${field}`, { inspection: inspectionName }) }));
+  return (field) => (field === null ? null : field === "name" ? t("vehicles.form.nameMissing") : field === "plans" || field === "plansOdometer" ? t(`vehicles.templates.error.${field}`) : t("vehicles.common.invalidField", { field: t(`vehicles.form.${field}`, { inspection: inspectionName }) }));
 }

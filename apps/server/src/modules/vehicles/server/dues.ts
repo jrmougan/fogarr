@@ -43,11 +43,13 @@ export async function loadDues(ctx: HouseholdContext, vehicles: readonly Vehicle
   const ids = vehicles.map((vehicle) => vehicle.id);
   const today = todayOf(ctx);
   const settings = known ?? (await readSettings(db));
-  const [readings, plans, inspections, policies, documents] = await Promise.all([
+  const [readings, plans, inspections, policies, taxes, fines, documents] = await Promise.all([
     db.selectFrom("vehicles_odometer_reading").select(["id", "vehicleId", "readingDate", "odometerKm", "previousFinalKm"]).where("vehicleId", "in", ids).orderBy("readingDate").orderBy("id").execute(),
     planQuery(db).where("vehicleId", "in", ids).orderBy("title").orderBy("id").execute(),
     db.selectFrom("vehicles_inspection").select(["id", "vehicleId", "inspectionDate", "result", "recheckByDate", "createdAt"]).where("vehicleId", "in", ids).execute(),
     db.selectFrom("vehicles_insurance_policy").select(["id", "vehicleId", "startDate", "endDate"]).where("vehicleId", "in", ids).execute(),
+    db.selectFrom("vehicles_tax_payment").select(["id", "vehicleId", "year", "dueDate"]).where("vehicleId", "in", ids).where("paidOn", "is", null).where("dueDate", "is not", null).execute(),
+    db.selectFrom("vehicles_fine").select(["id", "vehicleId", "reducedUntilDate"]).where("vehicleId", "in", ids).where("status", "=", "PENDING").where("reducedUntilDate", ">=", today).execute(),
     listExpiringDocuments(ctx, { moduleId: "vehicles", before: documentsUntil ? addToPlainDate(documentsUntil, { days: 1 }) : addToPlainDate(today, { days: settings.dueSoonDays + 1 }) }),
   ]);
   const group = <T extends { vehicleId: string }>(rows: readonly T[]) => {
@@ -55,7 +57,7 @@ export async function loadDues(ctx: HouseholdContext, vehicles: readonly Vehicle
     for (const row of rows) map.get(row.vehicleId)?.push(row);
     return (id: string) => map.get(id) ?? [];
   };
-  const [readingsOf, plansOf, inspectionsOf, policiesOf] = [group(readings), group(plans), group(inspections), group(policies)];
+  const [readingsOf, plansOf, inspectionsOf, policiesOf, taxesOf, finesOf] = [group(readings), group(plans), group(inspections), group(policies), group(taxes), group(fines)];
   const profile = countryProfile(settings.countryProfile).key;
 
   for (const vehicle of vehicles) {
@@ -79,6 +81,15 @@ export async function loadDues(ctx: HouseholdContext, vehicles: readonly Vehicle
       }
       const policy = vehicle.hasInsurance ? lastPolicy(policiesOf(vehicle.id)) : null;
       if (policy) add({ id: `insurance:${policy.id}`, kind: "INSURANCE", title: t("vehicles.entity.insurancePolicy"), dueDate: policy.endDate, path: PATHS.insurancePolicy(vehicle.id, policy.id) }, dateDueStatus(policy.endDate, today, settings.dueSoonDays));
+      if (vehicle.hasTax && !vehicle.isTaxExempt) {
+        for (const tax of taxesOf(vehicle.id)) {
+          if (tax.dueDate !== null) add({ id: `tax:${tax.id}`, kind: "TAX", title: t(`vehicles.due.taxOf.${profile}`, { year: String(tax.year) }), dueDate: tax.dueDate, path: PATHS.taxPayment(vehicle.id, tax.id) }, dateDueStatus(tax.dueDate, today, settings.dueSoonDays));
+        }
+      }
+      // Pasado el pronto pago ya no hay nada que vigilar: la multa sigue pendiente en su lista.
+      for (const fine of finesOf(vehicle.id)) {
+        if (fine.reducedUntilDate !== null) add({ id: `fine:${fine.id}`, kind: "FINE", title: t("vehicles.due.fine"), dueDate: fine.reducedUntilDate, path: PATHS.fine(vehicle.id, fine.id) }, dateDueStatus(fine.reducedUntilDate, today, settings.dueSoonDays));
+      }
       for (const plan of plansOf(vehicle.id)) {
         if (!plan.isActive) continue;
         const due = duesOfPlan(plan, measure);

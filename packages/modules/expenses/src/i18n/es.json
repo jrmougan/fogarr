@@ -304,6 +304,11 @@
       "more": "Puede haber más: escribe parte del nombre para encontrarlos",
       "note": "Si cambias la descripción, el importe, la fecha o quién pagó, cambiará también el coste imputado",
       "deleteNote": "Está imputado a «{title}»: al borrarlo, su importe deja de contar allí",
+      "similarTitle": "Puede que este gasto ya esté contado",
+      "similarBody": "«{title}» ya tiene {count, plural, one {un registro} other {# registros}} con el mismo importe y una fecha cercana. Si es el mismo pago, contaría dos veces:",
+      "similarItem": "{title} · {amount} · {date}",
+      "similarContinue": "Imputar de todos modos",
+      "similarBack": "Elegir otro",
       "removeTitle": "¿Dejar de imputar este gasto?",
       "removeBody": "El gasto no se borra: solo deja de contar en los costes de «{title}»"
     },

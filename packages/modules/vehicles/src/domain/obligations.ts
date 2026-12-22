@@ -1,4 +1,4 @@
-import type { PlainDate } from "@fogarr/core/lib/dates";
+import { addToPlainDate, type PlainDate } from "@fogarr/core/lib/dates";
 import type { VehicleInspectionResult } from "./enums";
 
 // ITV y seguro: qué registro cuenta hoy (docs/spec/05-vehiculos.md, RF-VEH-20 a RF-VEH-24). Se deduce
@@ -26,6 +26,13 @@ export function pendingRecheck<T extends InspectionFacts>(inspections: readonly 
   const latest = latestInspection(inspections);
   return latest !== null && !isFavorable(latest.result) ? latest : null;
 }
+
+/**
+ * Último día para repetir una no favorable: `months` desde la PRIMERA de la serie, así que suspender otra
+ * vez dentro del plazo no lo alarga (RD 920/2017, art. 11.2 y 11.3). Agotado, la inspección es completa y
+ * empieza otro (11.4). `pendingUntil`: el plazo de la que estaba sin superar.
+ */
+export const recheckDeadline = (on: PlainDate, months: number, pendingUntil: PlainDate | null): PlainDate => (pendingUntil !== null && pendingUntil > on ? pendingUntil : addToPlainDate(on, { months }));
 
 export interface PolicyFacts {
   id: string;

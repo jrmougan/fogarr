@@ -14,12 +14,13 @@ import { canDeleteRecord, canUpdateRecord, contactRefs, readVehicle, refOf, requ
 import type { In, Out } from "./contract-types";
 import { costForDetail, dropCost, syncCost } from "./cost-link";
 import { invalid, notFound, sectionDisabled } from "./errors";
+import { moveResolution, requireIssue, resolveIssue } from "./issues.service";
 import { odometerPoints, setDerivedReading } from "./odometer-store";
 import { attachmentIdsOf, changedFields, doneDay, unlinkAll, type RemoveOptions } from "./record-support";
 import { refreshVehicle } from "./refresh";
 import { readSettings } from "./read-settings";
 
-// Intervenciones (RF-VEH-16 y RF-VEH-17). La «última vez» de los planes que cumplen la deduce
+// Intervenciones (RF-VEH-16, RF-VEH-17 y RF-VEH-19). La «última vez» de los planes que cumplen la deduce
 // `refreshVehicle` de lo que haya: aquí solo se guarda qué planes cumple cada una.
 
 const recordQuery = (db: TenantDb) => db.selectFrom("vehicles_service_record").selectAll();
@@ -35,10 +36,12 @@ const LATEST_FIRST = [
 async function toRecords(ctx: HouseholdContext, vehicle: VehicleRow, rows: readonly RecordRow[]): Promise<ServiceRecord[]> {
   if (rows.length === 0) return [];
   const refs = rows.map((row) => refOf("serviceRecord", row.id));
-  const [contact, invoices, photos, plans] = await Promise.all([
+  const issueIds = [...new Set(rows.flatMap((row) => (row.issueId === null ? [] : [row.issueId])))];
+  const [contact, invoices, photos, issues, plans] = await Promise.all([
     contactRefs(ctx, rows.map((row) => row.workshopContactId)),
     attachmentIdsOf(ctx, refs, "invoice"),
     attachmentIdsOf(ctx, refs, "photo"),
+    issueIds.length === 0 ? [] : ctx.db.selectFrom("vehicles_issue").select(["id", "title"]).where("id", "in", issueIds).execute(),
     ctx.db
       .selectFrom("vehicles_service_record_plan")
       .innerJoin("vehicles_service_plan", "vehicles_service_plan.id", "vehicles_service_record_plan.servicePlanId")
@@ -58,6 +61,7 @@ async function toRecords(ctx: HouseholdContext, vehicle: VehicleRow, rows: reado
       serviceDate: row.serviceDate,
       odometerKm: row.odometerKm,
       title: row.title,
+      issue: issues.find((issue) => issue.id === row.issueId) ?? null,
       workshopContactId: row.workshopContactId,
       workshopContact: contact(row.workshopContactId),
       isSelfService: row.isSelfService,
@@ -151,11 +155,13 @@ export async function createServiceRecord(ctx: HouseholdContext, input: In["serv
     if (sentKm !== null && !vehicle.tracksOdometer) throw sectionDisabled();
     const serviceDate = doneDay(ctx, input.serviceDate, "serviceDate");
     const plans = await requirePlans(tx, vehicle.id, input.servicePlanIds ?? []);
+    const issue = input.issueId ? await requireIssue(tx, vehicle.id, input.issueId) : null;
     const record = {
-      kind: input.kind ?? "MAINTENANCE",
+      kind: input.kind ?? (issue ? "REPAIR" : "MAINTENANCE"),
       serviceDate,
       odometerKm: await kmOf(tx, vehicle, serviceDate, sentKm, plans),
       title: input.title,
+      issueId: issue?.id ?? null,
       workshopContactId: input.workshopContactId ?? null,
       isSelfService: input.isSelfService ?? false,
       description: input.description ?? null,
@@ -195,12 +201,16 @@ export async function createServiceRecord(ctx: HouseholdContext, input: In["serv
       { vehicleId: vehicle.id, serviceRecordId: id, kind: record.kind, servicePlanIds: plans.map((plan) => plan.id) },
       { tx, ref, summaryParams: { title: record.title, vehicle: vehicle.name } },
     );
+    if (issue) await resolveIssue(ctx, tx, vehicle, issue, serviceDate);
     await refreshVehicle(source, vehicle.id);
     return detail(inTx, vehicle.id, id, t, cost, warnings);
   });
 }
 
-/** Cambia una intervención. Editarla, aunque no cambie nada, la da por revisada («pendiente de completar»). */
+/**
+ * Cambia una intervención. Editarla, aunque no cambie nada, la da por revisada («pendiente de
+ * completar»). Enlazarla a otra avería la resuelve; si ya era la suya, una que se reabrió sigue abierta.
+ */
 export async function updateServiceRecord(ctx: HouseholdContext, input: In["serviceRecords"]["update"], t: Translate): Promise<Out["serviceRecords"]["update"]> {
   requirePermission(ctx, "vehicles.record.update");
   return ctx.db.transaction(async (tx) => {
@@ -213,6 +223,8 @@ export async function updateServiceRecord(ctx: HouseholdContext, input: In["serv
 
     const linked = (await tx.selectFrom("vehicles_service_record_plan").select("servicePlanId").where("serviceRecordId", "=", row.id).execute()).map((item) => item.servicePlanId);
     const plans = await requirePlans(tx, vehicle.id, input.servicePlanIds ?? linked);
+    const issueId = input.issueId === undefined ? row.issueId : input.issueId;
+    const issue = issueId === null ? null : await requireIssue(tx, vehicle.id, issueId);
     const serviceDate = input.serviceDate === undefined ? row.serviceDate : doneDay(ctx, input.serviceDate, "serviceDate");
     // Solo son de verdad los kilómetros que alguien ha dicho: los supuestos no tienen lectura.
     const reading = await tx.selectFrom("vehicles_odometer_reading").select("id").where("sourceType", "=", "serviceRecord").where("sourceId", "=", row.id).executeTakeFirst();
@@ -222,6 +234,7 @@ export async function updateServiceRecord(ctx: HouseholdContext, input: In["serv
       serviceDate,
       odometerKm: await kmOf(tx, vehicle, serviceDate, statedKm, plans, reading?.id),
       title: input.title ?? row.title,
+      issueId,
       workshopContactId: input.workshopContactId === undefined ? row.workshopContactId : input.workshopContactId,
       isSelfService: input.isSelfService ?? row.isSelfService,
       description: input.description === undefined ? row.description : input.description,
@@ -259,12 +272,14 @@ export async function updateServiceRecord(ctx: HouseholdContext, input: In["serv
     if (Object.keys(changes).length > 0 || plansChanged || filesChanged || cost) {
       await emit(ctx, "vehicles.serviceRecord.updated", { vehicleId: vehicle.id, serviceRecordId: row.id }, { tx, ref, summaryParams: { title: wanted.title, vehicle: vehicle.name } });
     }
+    if (issue && issue.id !== row.issueId) await resolveIssue(ctx, tx, vehicle, issue, serviceDate);
+    else if (issue && serviceDate !== row.serviceDate) await moveResolution(ctx, tx, issue, row.serviceDate, serviceDate);
     await refreshVehicle(source, vehicle.id);
     return detail(inTx, vehicle.id, row.id, t, cost, warnings);
   });
 }
 
-/** Borra una intervención, su lectura y su coste. Los planes que cumplió vuelven a la vez anterior (RF-VEH-17 b). */
+/** Borra una intervención, su lectura y su coste. La avería que arregló no se reabre; los planes que cumplió vuelven a la vez anterior (RF-VEH-17 b). */
 export async function removeServiceRecord(ctx: HouseholdContext, input: In["serviceRecords"]["remove"] & RemoveOptions, _t: Translate): Promise<Out["serviceRecords"]["remove"]> {
   requirePermission(ctx, "vehicles.record.delete");
   await ctx.db.transaction(async (tx) => {

@@ -6,6 +6,7 @@ import { AttachmentImage } from "@/core/components";
 import type { HouseholdView } from "@/core/household";
 import { cn, Icon } from "@/ui";
 import { DueStatusBadge } from "./due";
+import { OpenIssuesBadge } from "./open-issues";
 import { backClass, Badge, useEnumLabel, useFormat } from "./shared";
 import type { VehicleTab } from "./tabs";
 
@@ -78,6 +79,7 @@ export function VehicleHeader({ household, vehicle, action }: { household: House
         ) : null}
         <p className="mt-1 flex flex-wrap gap-2">
           {vehicle.archivedAt ? <Badge data-testid="vehicle-archived">{t("vehicles.common.archived")}</Badge> : vehicle.status === "OK" ? null : <DueStatusBadge status={vehicle.status} />}
+          <OpenIssuesBadge count={vehicle.openIssueCount} />
         </p>
       </div>
       {action}

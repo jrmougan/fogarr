@@ -97,7 +97,7 @@ async function assertEntities(ctx: HouseholdContext, source: EntityRef, subject:
 }
 
 /** Visibilidad de los costes imputados a unas entidades: 404 si alguna no se ve; 403 sin el permiso del módulo. */
-async function requireSubjects(ctx: HouseholdContext, subjects: readonly EntityRef[]): Promise<void> {
+export async function requireSubjects(ctx: HouseholdContext, subjects: readonly EntityRef[]): Promise<void> {
   const groups = new Map<string, [EntityRef, ...EntityRef[]]>();
   for (const subject of subjects) {
     const key = `${subject.moduleId}:${subject.entityType}`;

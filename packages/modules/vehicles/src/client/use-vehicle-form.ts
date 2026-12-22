@@ -2,6 +2,7 @@ import { useState } from "react";
 import { isPlainDate, type PlainDate } from "@fogarr/core/lib/dates";
 import { countryProfile } from "../domain/country-profiles/index";
 import { normalizePlate } from "../domain/plate";
+import { serviceTemplatesFor, type ServiceTemplate } from "../domain/service-templates";
 import {
   MAX_UNIT_PRICE_MILLIS,
   VEHICLE_FUEL_TYPES,
@@ -23,13 +24,20 @@ import { centsText, parseCents, parseInteger, parseKm, parseThousandths, thousan
 // Lógica del formulario de la ficha (RF-VEH-01, 02, 20 y 26), sin interfaz: la usan la web y la
 // aplicación. Las secciones y el combustible siguen al tipo hasta que se tocan.
 
-export const VEHICLE_SECTION_KEYS = ["tracksOdometer", "tracksEnergy", "hasInspection", "hasInsurance"] as const;
+export const VEHICLE_SECTION_KEYS = ["tracksOdometer", "tracksEnergy", "hasInspection", "hasInsurance", "hasTax"] as const;
 export type VehicleSectionKey = (typeof VEHICLE_SECTION_KEYS)[number];
 export const QUICK_FACT_KEYS = ["tyreSizeFront", "tyreSizeRear", "tyrePressureFront", "tyrePressureRear", "oilSpec", "notes"] as const;
 
 /** Campos de texto que se guardan tal cual; vacíos, `null`. */
 const TEXT_KEYS = ["make", "model", "trim", "color", "notes"] as const;
-const DATE_KEYS = ["firstRegistrationDate", "nextInspectionDate", "purchaseDate"] as const;
+const DATE_KEYS = ["firstRegistrationDate", "nextInspectionDate", "purchaseDate", "estimatedValueDate"] as const;
+
+/** Una plantilla de mantenimiento elegida en el alta (RF-VEH-15). Sin tocar un intervalo, vale el de la plantilla. */
+export interface PlanChoice {
+  title: string;
+  intervalKm?: string;
+  intervalMonths?: string;
+}
 
 export interface VehicleDraft extends Record<(typeof TEXT_KEYS)[number] | (typeof DATE_KEYS)[number], string> {
   type: VehicleType;
@@ -52,9 +60,12 @@ export interface VehicleDraft extends Record<(typeof TEXT_KEYS)[number] | (typeo
   homeElectricityPrice: string;
   estimatedAnnualKm: string;
   isInspectionExempt: boolean;
+  isTaxExempt: boolean;
   ownershipKind: VehicleOwnershipKind;
   purchasePrice: string;
   purchaseOdometer: string;
+  /** Cuánto vale ahora: con el precio de compra da la depreciación (RF-VEH-40). */
+  estimatedValue: string;
   quickFacts: Record<(typeof QUICK_FACT_KEYS)[number], string>;
   /** En litros. */
   oilCapacity: string;
@@ -62,8 +73,12 @@ export interface VehicleDraft extends Record<(typeof TEXT_KEYS)[number] | (typeo
   /** Solo en el alta: la lectura de hoy y los conductores. */
   currentOdometer: string;
   drivers: readonly VehicleDriver[];
+  /** Solo en el alta: los mantenimientos elegidos, por la clave de su plantilla. */
+  plans: Readonly<Record<string, PlanChoice>>;
 }
-export type VehicleDraftField = Exclude<keyof VehicleDraft, "sections" | "quickFacts" | "drivers">;
+export type VehicleDraftField = Exclude<keyof VehicleDraft, "sections" | "quickFacts" | "drivers" | "plans">;
+/** `plans`: un intervalo no vale; `plansOdometer`: van por kilómetros y no se sabe cuántos lleva. */
+export type VehicleProblem = VehicleDraftField | "plans" | "plansOdometer";
 
 const EMPTY_FACTS: VehicleDraft["quickFacts"] = { tyreSizeFront: "", tyreSizeRear: "", tyrePressureFront: "", tyrePressureRear: "", oilSpec: "", notes: "" };
 
@@ -80,6 +95,7 @@ export const newVehicleDraft = (type: VehicleType = "CAR"): VehicleDraft => ({
   firstRegistrationDate: "",
   nextInspectionDate: "",
   purchaseDate: "",
+  estimatedValueDate: "",
   fuelType: null,
   sections: {},
   modelYear: "",
@@ -92,14 +108,17 @@ export const newVehicleDraft = (type: VehicleType = "CAR"): VehicleDraft => ({
   homeElectricityPrice: "",
   estimatedAnnualKm: "",
   isInspectionExempt: false,
+  isTaxExempt: false,
   ownershipKind: "OWNED",
   purchasePrice: "",
   purchaseOdometer: "",
+  estimatedValue: "",
   quickFacts: EMPTY_FACTS,
   oilCapacity: "",
   photoAttachmentId: null,
   currentOdometer: "",
   drivers: [],
+  plans: {},
 });
 
 const intText = (value: number | null) => (value === null ? "" : String(value));
@@ -119,6 +138,7 @@ export function vehicleToDraft(vehicle: VehicleDetail, decimal: string): Vehicle
     firstRegistrationDate: vehicle.firstRegistrationDate ?? "",
     nextInspectionDate: vehicle.nextInspectionDate ?? "",
     purchaseDate: vehicle.purchaseDate ?? "",
+    estimatedValueDate: vehicle.estimatedValueDate ?? "",
     fuelType: VEHICLE_FUEL_TYPES.find((fuel) => fuel === vehicle.fuelType) ?? "OTHER",
     sections: Object.fromEntries(VEHICLE_SECTION_KEYS.map((key) => [key, vehicle[key]])),
     modelYear: intText(vehicle.modelYear),
@@ -131,9 +151,11 @@ export function vehicleToDraft(vehicle: VehicleDetail, decimal: string): Vehicle
     homeElectricityPrice: thousandthsText(vehicle.homeElectricityPriceMillis, decimal),
     estimatedAnnualKm: intText(vehicle.estimatedAnnualKm),
     isInspectionExempt: vehicle.isInspectionExempt,
+    isTaxExempt: vehicle.isTaxExempt,
     ownershipKind: VEHICLE_OWNERSHIP_KINDS.find((kind) => kind === vehicle.ownershipKind) ?? "OWNED",
     purchasePrice: centsText(vehicle.purchasePriceCents, decimal),
     purchaseOdometer: intText(vehicle.purchaseOdometerKm),
+    estimatedValue: centsText(vehicle.estimatedValueCents, decimal),
     quickFacts: Object.fromEntries(QUICK_FACT_KEYS.map((key) => [key, facts?.[key] ?? ""])) as VehicleDraft["quickFacts"],
     oilCapacity: thousandthsText(facts?.oilCapacityMl, decimal),
     photoAttachmentId: vehicle.photoAttachmentId,
@@ -148,6 +170,38 @@ export const draftSections = (draft: Pick<VehicleDraft, "type" | "sections">): R
 };
 export const draftFuelType = (draft: Pick<VehicleDraft, "type" | "fuelType">): VehicleFuelType => draft.fuelType ?? typeDefaults(draft.type).fuelType;
 
+export interface PlanDraftChoice {
+  template: ServiceTemplate;
+  selected: boolean;
+  intervalKm: string;
+  intervalMonths: string;
+}
+/** Las plantillas de ese vehículo con lo elegido encima: al cambiar de tipo o de energía se ofrecen otras. */
+export function draftPlans(draft: Pick<VehicleDraft, "type" | "fuelType" | "sections" | "plans">): PlanDraftChoice[] {
+  return serviceTemplatesFor({ type: draft.type, fuelType: draftFuelType(draft), tracksOdometer: draftSections(draft).tracksOdometer }).map((template) => {
+    const choice = draft.plans[template.key];
+    return { template, selected: choice !== undefined, intervalKm: choice?.intervalKm ?? intText(template.intervalKm), intervalMonths: choice?.intervalMonths ?? intText(template.intervalMonths) };
+  });
+}
+
+const MAX_INTERVAL_KM = 1_000_000;
+/** Los planes elegidos, y si alguno no vale. */
+function readPlans(draft: VehicleDraft): { plans: NonNullable<CreateVehicleInput["plans"]>; problem: "plans" | "plansOdometer" | null } {
+  const { tracksOdometer } = draftSections(draft);
+  let problem: "plans" | "plansOdometer" | null = null;
+  const plans = draftPlans(draft).flatMap(({ template, selected, ...texts }) => {
+    if (!selected) return [];
+    const byKm = tracksOdometer && texts.intervalKm.trim() !== "";
+    const intervalKm = byKm ? parseKm(texts.intervalKm, MAX_INTERVAL_KM) || null : null;
+    const intervalMonths = parseInteger(texts.intervalMonths, 1, 600);
+    if ((byKm && intervalKm === null) || (texts.intervalMonths.trim() !== "" && intervalMonths === null) || (intervalKm === null && intervalMonths === null)) problem = "plans";
+    return [{ title: draft.plans[template.key]?.title ?? template.key, intervalKm, intervalMonths }];
+  });
+  // Un plan por kilómetros cuenta desde los que lleva: sin saberlos, el servidor lo rechaza (RF-VEH-13 b).
+  if (problem === null && plans.some((plan) => plan.intervalKm !== null) && parseKm(draft.currentOdometer) === null) problem = "plansOdometer";
+  return { plans, problem };
+}
+
 const NUMBERS: ReadonlyArray<[VehicleDraftField, keyof UpdateVehicleInput, (text: string) => number | null]> = [
   ["modelYear", "modelYear", (text) => parseInteger(text, 1_880, 2_200)],
   ["displacementCc", "displacementCc", (text) => parseInteger(text, 1, 100_000)],
@@ -159,6 +213,7 @@ const NUMBERS: ReadonlyArray<[VehicleDraftField, keyof UpdateVehicleInput, (text
   ["estimatedAnnualKm", "estimatedAnnualKm", (text) => parseKm(text, 1_000_000)],
   ["purchasePrice", "purchasePriceCents", (text) => parseCents(text)],
   ["purchaseOdometer", "purchaseOdometerKm", (text) => parseKm(text)],
+  ["estimatedValue", "estimatedValueCents", (text) => parseCents(text)],
 ];
 
 const line = (text: string): string | null => text.trim() || null;
@@ -173,6 +228,7 @@ function readVehicleDraft(draft: VehicleDraft): { values: UpdateVehicleInput; pr
     fuelType: draftFuelType(draft),
     environmentalLabel: line(draft.environmentalLabel),
     isInspectionExempt: draft.isInspectionExempt,
+    isTaxExempt: draft.isTaxExempt,
     ownershipKind: draft.ownershipKind,
     photoAttachmentId: draft.photoAttachmentId,
     ...draftSections(draft),
@@ -203,19 +259,21 @@ function readVehicleDraft(draft: VehicleDraft): { values: UpdateVehicleInput; pr
   if (draft.currentOdometer.trim() !== "" && parseKm(draft.currentOdometer) === null) problem ??= "currentOdometer";
   return { values: values as UpdateVehicleInput, problem };
 }
-export const vehicleDraftProblem = (draft: VehicleDraft): VehicleDraftField | null => readVehicleDraft(draft).problem;
+export const vehicleDraftProblem = (draft: VehicleDraft): VehicleProblem | null => readVehicleDraft(draft).problem ?? readPlans(draft).problem;
 
 /** El alta: lo que tiene valor; las secciones, solo si se apartan de las del tipo. */
 export function vehicleCreateInput(draft: VehicleDraft): CreateVehicleInput {
   const defaults: VehicleSections = typeDefaults(draft.type);
   const isDefaultSection = (key: string, value: unknown) => VEHICLE_SECTION_KEYS.some((section) => section === key && defaults[section] === value);
   const currentOdometerKm = draftSections(draft).tracksOdometer ? parseKm(draft.currentOdometer) : null;
+  const { plans } = readPlans(draft);
   return {
     ...Object.fromEntries(Object.entries(readVehicleDraft(draft).values).filter(([key, value]) => value !== null && value !== false && !isDefaultSection(key, value))),
     // `false` también cuenta en una sección que el tipo trae activada.
     ...Object.fromEntries(Object.entries(draftSections(draft)).filter(([key, value]) => !isDefaultSection(key, value))),
     ...(currentOdometerKm === null ? {} : { currentOdometerKm }),
     ...(draft.drivers.length > 0 ? { drivers: [...draft.drivers] } : {}),
+    ...(plans.length > 0 ? { plans } : {}),
   } as CreateVehicleInput;
 }
 
@@ -258,6 +316,14 @@ export function useVehicleForm({ vehicle, profileKey, today, decimalSeparator }:
     set: (patch: Partial<VehicleDraft>) => setDraft((current) => ({ ...current, ...patch })),
     setSection: (key: VehicleSectionKey, on: boolean) => setDraft((current) => ({ ...current, sections: { ...current.sections, [key]: on } })),
     setFact: (key: (typeof QUICK_FACT_KEYS)[number], value: string) => setDraft((current) => ({ ...current, quickFacts: { ...current.quickFacts, [key]: value } })),
+    /** Elige o quita un mantenimiento sugerido, con su nombre ya traducido. */
+    togglePlan: (key: string, title: string, on: boolean) => setDraft((current) => ({ ...current, plans: on ? { ...current.plans, [key]: { title } } : Object.fromEntries(Object.entries(current.plans).filter(([other]) => other !== key)) })),
+    setPlanInterval: (key: string, patch: Partial<Pick<PlanChoice, "intervalKm" | "intervalMonths">>) =>
+      setDraft((current) => {
+        const choice = current.plans[key];
+        return choice ? { ...current, plans: { ...current.plans, [key]: { ...choice, ...patch } } } : current;
+      }),
+    plans: draftPlans(draft),
     sections: draftSections(draft),
     fuelType: draftFuelType(draft),
     hasPlate: typeDefaults(draft.type).hasPlate || draft.plate !== "",

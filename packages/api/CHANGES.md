@@ -6,6 +6,17 @@ Dentro de `/api/v1` solo se admiten cambios aditivos (`docs/arquitectura/05-clie
 
 Cola de escrituras de la aplicación (`docs/cambios/2026-12-10-app-adjuntos-y-cola.md`). El contrato no cambia: `createApiClient` acepta un contexto por llamada (`ApiCallContext { idempotencyKey? }`) que envía `Idempotency-Key` solo en esa petición; exporta `IDEMPOTENCY_KEY_HEADER`, `IDEMPOTENT_REPLAYED_HEADER` e `isOfflineProcedure(path)`. Sin contexto, el cliente se comporta igual que antes.
 
+## Revisión 40 (sin publicar)
+
+Módulo Vehículos, segunda parte (`docs/cambios/2026-12-22-vehiculos-averias-multas-y-coste-total.md`; `docs/spec/05-vehiculos.md` §5). Rutas bajo `H/vehicles`.
+
+- Nuevos `issues.*` (`create` y `addAttachment`, `offline: true`), `taxPayments.*` y `fines.*` (con `pay`), `otherCosts.*`, `papers.get`, `timeline.list`, `tco.get`, `serviceTemplates.list` y `exports.download` (CSV). Errores: 409 `TAX_YEAR_EXISTS`.
+- Nuevo `vehicles.remove`: borrado definitivo, con `confirmName` y `deleteExpenses`. Error: 422 `CONFIRM_NAME_MISMATCH`.
+- `vehicles.create` admite `plans`; el vehículo gana `openIssueCount` y su ficha, `openIssues` y `canRemove`; `overview.get`, `openIssues`. Las intervenciones admiten `issueId` y ganan `issue`.
+- La póliza gana `paidOn`, opcional al crear, renovar y editar (por defecto, hoy; 422 si es futura): es la fecha de su coste, que antes era `startDate`. El gasto ya no se queda sin crear si la póliza empieza después.
+- Ajustes: `odometerNudgeDays` y las antelaciones y gastos por defecto de impuesto, multas y otros costes.
+- Nuevo `core.costs.similar` — `GET H/costs/similar?subjectModule&subjectType&subjectId&amountCents&date`: registros propios de una entidad con ese importe y fecha a tres días o menos (RF-NUC-174).
+
 ## Revisión 39 (sin publicar)
 
 Módulo Vehículos, primera parte (`docs/cambios/2026-12-20-modulo-vehiculos.md`; `docs/spec/05-vehiculos.md` §5). Rutas bajo `H/vehicles`; un id de otro hogar, o de otro vehículo, responde 404; borrar devuelve `{ id, deleted: true }`.

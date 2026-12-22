@@ -261,7 +261,7 @@ test("RF-VEH-04, RF-VEH-21, RF-VEH-22, RF-VEH-23 y RF-VEH-24 (web): ITV, seguro 
     const premium = form.getByLabel(/^Prima de todo el periodo/);
     await expect(premium).toHaveValue("");
     await premium.fill("350");
-    await expect(form.getByTestId("policy-deferred")).toBeVisible();
+    await expect(form.getByLabel(/^Fecha de pago/)).not.toHaveValue("");
     await expectNoOverflow(page);
     await form.getByRole("button", { name: "Renovar", exact: true }).click();
     await expect(page.getByTestId("policy-state")).toHaveText("Aún no ha empezado");
@@ -285,6 +285,126 @@ test("RF-VEH-04, RF-VEH-21, RF-VEH-22, RF-VEH-23 y RF-VEH-24 (web): ITV, seguro 
     await page.getByTestId("vehicle-restore").click();
     await expect(page.getByTestId("vehicle-actions")).toBeVisible();
     await expectNoOverflow(page);
+  });
+
+  expect(problems).toEqual([]);
+});
+
+test("RF-VEH-05, RF-VEH-15, RF-VEH-18, RF-VEH-19, RF-VEH-25, RF-VEH-27 a 29 y RF-VEH-40 (web): avería reparada, multa, impuesto y aparcamiento suman en el coste total, y se borra para siempre", async ({ page }, testInfo) => {
+  const problems: string[] = [];
+  watch(page, problems);
+  await narrow(page);
+  const home = await createHome(page, `Coste ${testInfo.project.name} ${testInfo.retry}`);
+  const car = await addCar(page, home, "Berlingo");
+  const origin = new URL(page.url()).origin;
+
+  await test.step("RF-VEH-18: una avería que impide circular se ve en la ficha y en el garaje", async () => {
+    await page.goto(`${car}/issues/new`);
+    const form = page.getByTestId("issue-form");
+    await form.getByLabel("Qué le pasa").fill("No arranca");
+    await form.getByLabel("Gravedad").selectOption("IMMOBILIZED");
+    await expectNoOverflow(page);
+    await save(page, "issue-form");
+    await expect(page.getByTestId("issue-page")).toContainText("No arranca");
+    await expectNoOverflow(page);
+    await page.goto(`${home}/vehicles`);
+    await expect(page.getByTestId("open-issues-badge")).toBeVisible();
+    await expectNoOverflow(page);
+  });
+
+  await test.step("RF-VEH-19: registrar la reparación la resuelve", async () => {
+    await page.goto(`${car}/issues`);
+    await page.getByTestId("issue-item").getByRole("link").first().click();
+    await page.getByTestId("issue-repair").click();
+    const form = page.getByTestId("service-record-form");
+    await expect(form.getByLabel("Qué se ha hecho")).toHaveValue("No arranca");
+    await form.getByLabel(/^Importe/).fill("90");
+    await save(page, "service-record-form");
+    await page.getByTestId("service-record-issue-link").click();
+    await expect(page.getByTestId("issue-status")).toHaveText("Resuelta");
+    await expectNoOverflow(page);
+  });
+
+  await test.step("RF-VEH-27 y RF-VEH-28: la multa se paga con el pronto pago y no va a Gastos salvo que se marque", async () => {
+    await page.goto(`${car}/fines/new`);
+    const form = page.getByTestId("fine-form");
+    await form.getByLabel("Motivo").fill("Zona azul");
+    await form.getByLabel(/^Importe completo/).fill("80");
+    await form.getByLabel("Fecha de la notificación").fill(day(0));
+    await expect(form.getByLabel(/^Importe con pronto pago/)).toHaveValue(/^40/);
+    await expectNoOverflow(page);
+    await save(page, "fine-form");
+    await page.getByTestId("fine-pay").click();
+    const pay = page.getByTestId("payment-form");
+    await expect(pay.getByLabel(/^Importe pagado/)).toHaveValue(/^40/);
+    await expect(pay.getByTestId("cost-add-to-expenses")).not.toBeChecked();
+    await expectNoOverflow(page);
+    await pay.locator('button[type="submit"]').click();
+    await expect(page.getByTestId("fine-status")).toHaveText("Pagada");
+  });
+
+  await test.step("RF-VEH-25: pagar el impuesto deja apuntado el del año que viene", async () => {
+    await page.goto(`${car}/taxes/new`);
+    const form = page.getByTestId("tax-form");
+    await form.getByLabel("Ya está pagado").check();
+    await form.getByLabel(/^Importe/).fill("60");
+    await expectNoOverflow(page);
+    await save(page, "tax-form");
+    await expect(page.getByTestId("tax-page")).toContainText("60,00");
+    await page.goto(`${car}/taxes`);
+    await expect(page.getByTestId("tax-item")).toHaveCount(2);
+    await expectNoOverflow(page);
+  });
+
+  await test.step("RF-VEH-29 y RF-VEH-40: el coste total suma cada cosa una vez, y sin multas baja lo suyo", async () => {
+    const other = await page.request.post(`/api/v1${car.replace("/h/", "/households/").replace("/vehicles/", "/vehicles/vehicles/")}/other-costs`, { headers: { origin }, data: { kind: "PARKING", description: "Aeropuerto", amountCents: 1_250, costDate: day(0) } });
+    expect(other.status()).toBe(201);
+    await page.goto(`${car}/costs`);
+    await expect(page.getByTestId("tco-total")).toContainText("202,50");
+    await expect(page.getByTestId("tco-missing")).toBeVisible();
+    await expectNoOverflow(page);
+    await page.getByLabel("Contar las multas").uncheck();
+    await expect(page.getByTestId("tco-total")).toContainText("162,50");
+  });
+
+  await test.step("RF-NUC-174 CA11: imputar un gasto igual a uno que ya tiene avisa y deja seguir", async () => {
+    const created = await page.request.post(`/api/v1/households/${home.slice("/h/".length)}/expenses/expenses`, { headers: { origin }, data: { description: "Parking", amountCents: 1_250 } });
+    expect(created.status()).toBe(201);
+    await page.goto(`${home}/expenses/${((await created.json()) as { id: string }).id}`);
+    await page.getByTestId("expense-allocate").click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByTestId("allocation-target").filter({ hasText: "Berlingo" }).click();
+    await expect(dialog.getByTestId("allocation-similar")).toContainText("Aeropuerto");
+    await expectNoOverflow(page);
+    await dialog.getByRole("button", { name: "Imputar de todos modos" }).click();
+    await expect(dialog).toBeHidden();
+    await expect(page.getByTestId("expense-allocation")).toContainText("Berlingo");
+  });
+
+  await test.step("RF-VEH-31 y el historial: todo lo apuntado, sin desbordarse", async () => {
+    await page.goto(car);
+    for (const tab of ["history", "papers", "costs", "maintenance"]) {
+      await page.getByTestId(`vehicle-tab-${tab}`).click();
+      await expectNoOverflow(page);
+    }
+    await page.getByTestId("vehicle-tab-history").click();
+    await expect(page.getByTestId("timeline-item")).toHaveCount(5);
+  });
+
+  await test.step("RF-VEH-05: borrar exige escribir el nombre; el gasto imputado a mano se conserva", async () => {
+    await page.goto(`${car}/edit`);
+    await page.getByTestId("vehicle-remove").click();
+    const dialog = page.getByRole("dialog");
+    const confirm = dialog.getByRole("button", { name: "Borrar para siempre", exact: true });
+    await expect(confirm).toBeDisabled();
+    await dialog.getByLabel("Escribe «Berlingo» para confirmarlo").fill("Berlingo");
+    await expectNoOverflow(page);
+    await confirm.click();
+    await expect(page.getByTestId("garage-empty")).toBeVisible();
+    const left = await page.request.get(`/api/v1/households/${home.slice("/h/".length)}/expenses/expenses`);
+    expect(((await left.json()) as { items: { description: string }[] }).items.map((item) => item.description)).toEqual(["Parking"]);
+    await page.goto(car);
+    await expect(page.getByTestId("vehicle-header")).toHaveCount(0);
   });
 
   expect(problems).toEqual([]);

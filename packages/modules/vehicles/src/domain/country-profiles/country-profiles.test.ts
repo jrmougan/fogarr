@@ -21,6 +21,23 @@ describe("perfil de país", () => {
     expect(suggest("CAR", "2023-05-10", "2024-01-01", "2024-01-01")).toBe("2027-05-10");
   });
 
+  it("RF-VEH-20 e: pasarla en los 30 días anteriores al vencimiento conserva la fecha; antes, o si es la primera, cuenta desde ese día", () => {
+    const after = (lastInspectionDate: string, previousValidUntil: string | null, firstRegistrationDate = "2016-05-10") => es.suggestInspection({ type: "CAR", firstRegistrationDate, lastInspectionDate, previousValidUntil, today: lastInspectionDate });
+    expect(after("2022-04-10", "2022-05-10")).toBe("2024-05-10");
+    expect(after("2022-04-09", "2022-05-10")).toBe("2024-04-09");
+    expect(after("2022-05-11", "2022-05-10")).toBe("2024-05-11");
+    // La validez nueva empieza el día en que cumple diez años: ya es anual.
+    expect(after("2026-04-20", "2026-05-10")).toBe("2027-05-10");
+    expect(after("2024-05-01", "2024-05-10", "2020-05-10")).toBe("2026-05-01");
+  });
+
+  it("RF-VEH-20: ciclomotores, motos y furgonetas según el artículo 6.1; un remolque no tiene sugerencia", () => {
+    expect([suggest("MOPED", "2025-03-01", "2026-01-01"), suggest("MOTORCYCLE", "2025-03-01", "2026-01-01"), suggest("VAN", "2025-03-01", "2026-01-01"), suggest("MOTORHOME", "2025-03-01", "2026-01-01")]).toEqual(["2028-03-01", "2029-03-01", "2027-03-01", "2029-03-01"]);
+    const van = (inspected: string) => suggest("VAN", "2016-03-01", inspected, inspected);
+    expect([van("2018-03-01"), van("2022-03-01"), van("2025-03-01"), van("2026-03-01")]).toEqual(["2020-03-01", "2023-03-01", "2026-03-01", "2026-09-01"]);
+    expect(suggest("TRAILER", "2020-03-01", "2026-01-01")).toBeNull();
+  });
+
   it("RF-VEH-20 c: con perfil genérico, sin matriculación o en una bicicleta no hay sugerencia", () => {
     expect(countryProfile("GENERIC").suggestInspection({ type: "CAR", firstRegistrationDate: "2020-01-01", lastInspectionDate: null, today: "2026-01-01" })).toBeNull();
     expect(suggest("CAR", null, "2026-01-01")).toBeNull();

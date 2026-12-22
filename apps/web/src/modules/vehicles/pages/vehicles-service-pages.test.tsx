@@ -288,7 +288,7 @@ describe("seguro", () => {
     expect(nextPeriod({ startDate: "2026-01-01", endDate: "2026-01-10" })).toEqual({ startDate: "2026-01-11", endDate: "2026-01-20" });
   });
 
-  it("RF-VEH-24 y RF-VEH-39 (web): la que empieza más adelante se guarda sin gasto y lo dice; una ya renovada no se renueva otra vez", async () => {
+  it("RF-VEH-24 y RF-VEH-39 (web): la que empieza más adelante pide la fecha de pago, hoy por defecto, y crea el gasto; una ya renovada no se renueva otra vez", async () => {
     const current = policyDetail();
     const server = fakeServer({
       "GET ": () => Response.json(householdDetail(household(), { expenses: true })),
@@ -298,9 +298,8 @@ describe("seguro", () => {
     });
     const { unmount } = await renderWithApp(<PolicyRenewPage household={household()} vehicleId="v1" policyId="k1" onSaved={nothing} onCancel={nothing} />, { fetch: server.fetch });
     await fill(/^Prima/, "350");
-    expect(await screen.findByTestId("policy-deferred")).toBeTruthy();
     await userEvent.click(await button("Renovar"));
-    await waitFor(() => expect(server.writes[0]?.[1]).toMatchObject({ cost: { createExpense: false } }));
+    await waitFor(() => expect(server.writes[0]?.[1]).toMatchObject({ paidOn: TODAY, cost: { createExpense: true } }));
     unmount();
     await renderWithApp(<PolicyPage household={household()} vehicleId="v1" policyId="k1" editing={false} onEditing={nothing} onRemoved={nothing} />, { fetch: server.fetch });
     expect((await screen.findByTestId("policy-renewed")).getAttribute("href")).toBe("/h/h1/vehicles/v1/insurance/k2");

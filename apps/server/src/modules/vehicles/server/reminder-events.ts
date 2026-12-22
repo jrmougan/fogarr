@@ -76,19 +76,28 @@ async function recordMinimal(delivery: Closing, payload: Completed): Promise<voi
   });
 }
 
-type Missing = { vehicle: VehicleRow; what: "inspection" | "insurance"; ref: EntityRef };
+const PARENTS: Record<string, "vehicles_inspection" | "vehicles_tax_payment" | "vehicles_fine"> = { [REMINDER.recheck]: "vehicles_inspection", [REMINDER.tax]: "vehicles_tax_payment", [REMINDER.fine]: "vehicles_fine" };
+type Missing = { vehicle: VehicleRow; what: "inspection" | "insurance" | "tax" | "fine"; ref: EntityRef };
 
 /** Lo que sigue sin registrar, o `null` si ya se registró, se cambió la fecha o ya no hace falta. */
 async function missingDetails(tx: TenantDb, { kind, ref, dedupeKey }: Completed): Promise<Missing | null> {
   const id = ref?.entityId;
   if (id === undefined) return null;
-  const parent = kind === REMINDER.recheck ? "vehicles_inspection" : "vehicles_insurance_policy";
+  const parent = PARENTS[kind] ?? "vehicles_insurance_policy";
   const vehicleId = kind === REMINDER.itv ? id : (await tx.selectFrom(parent).select("vehicleId").where("id", "=", id).executeTakeFirst())?.vehicleId;
   const vehicle = vehicleId === undefined ? undefined : await tx.selectFrom("vehicles_vehicle").selectAll().where("id", "=", vehicleId).executeTakeFirst();
   if (!vehicle || vehicle.archivedAt !== null) return null;
   if (kind === REMINDER.insurance) {
     const policies = await tx.selectFrom("vehicles_insurance_policy").select(["id", "startDate", "endDate"]).where("vehicleId", "=", vehicle.id).execute();
     return vehicle.hasInsurance && lastPolicy(policies)?.id === id ? { vehicle, what: "insurance", ref: refOf("insurancePolicy", id) } : null;
+  }
+  if (kind === REMINDER.tax) {
+    const pending = await tx.selectFrom("vehicles_tax_payment").select("id").where("id", "=", id).where("paidOn", "is", null).executeTakeFirst();
+    return pending && vehicle.hasTax && !vehicle.isTaxExempt ? { vehicle, what: "tax", ref: refOf("taxPayment", id) } : null;
+  }
+  if (kind === REMINDER.fine) {
+    const pending = await tx.selectFrom("vehicles_fine").select("id").where("id", "=", id).where("status", "=", "PENDING").executeTakeFirst();
+    return pending ? { vehicle, what: "fine", ref: refOf("fine", id) } : null;
   }
   if (!vehicle.hasInspection || vehicle.isInspectionExempt) return null;
   if (kind === REMINDER.itv) {
@@ -98,7 +107,7 @@ async function missingDetails(tx: TenantDb, { kind, ref, dedupeKey }: Completed)
   return pendingRecheck(inspections)?.id === id ? { vehicle, what: "inspection", ref: refOf("inspection", id) } : null;
 }
 
-/** De una ITV o un seguro no se puede inventar el resultado: se le piden los datos a quien lo marcó. */
+/** De una ITV, un seguro, un impuesto o una multa no se puede inventar el resultado: se le piden los datos a quien lo marcó. */
 async function askForDetails({ householdId, db, now }: EventDelivery, payload: Completed): Promise<void> {
   const memberId = payload.completedByMemberId;
   if (!memberId) return;
@@ -121,7 +130,7 @@ async function askForDetails({ householdId, db, now }: EventDelivery, payload: C
   });
 }
 
-const ASKS: readonly string[] = [REMINDER.itv, REMINDER.recheck, REMINDER.insurance];
+const ASKS: readonly string[] = [REMINDER.itv, REMINDER.recheck, REMINDER.insurance, REMINDER.tax, REMINDER.fine];
 
 export const onReminderCompleted: EventHandler = async (delivery) => {
   const payload = delivery.payload as Completed;

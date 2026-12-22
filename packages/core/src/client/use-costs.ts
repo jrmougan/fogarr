@@ -1,8 +1,8 @@
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient, type QueryKey } from "@tanstack/react-query";
 import { useState } from "react";
-import type { Cost, Member } from "../contract/schemas";
+import type { Cost, Member, SimilarCost } from "../contract/schemas";
 import { COST_PROVIDER } from "../kernel/cost-policy";
-import { MODULE_IDS, type ModuleId } from "../kernel/entity-ref";
+import { isModuleId, MODULE_IDS, type EntityRef, type ModuleId } from "../kernel/entity-ref";
 import { checkCostField, costFieldLock, expenseOffer, initialCostValues, type CostFieldOutput, type CostFieldProblems, type CostFieldValues } from "../lib/cost-field";
 import type { PlainDate } from "../lib/dates";
 import { useApiContext } from "./api-provider";
@@ -110,6 +110,25 @@ export function useCostTargets(householdId: string, q: string, options: { enable
   const api = useCoreApi();
   const text = q.trim();
   return useQuery(api.costs.targets.queryOptions({ input: { householdId, ...(text ? { q: text } : {}) }, enabled: options.enabled ?? true, placeholderData: keepPreviousData }));
+}
+
+/**
+ * Registros del destino que podrían ser el mismo gasto (`contract.core.costs.similar`, RF-NUC-174),
+ * para avisar antes de imputarlo. Si no se puede saber (también con un servidor anterior), ninguno:
+ * el aviso nunca impide imputar.
+ */
+export function useFindSimilarCosts(householdId: string): (subject: EntityRef, expense: { amountCents: number; date: PlainDate }) => Promise<SimilarCost[]> {
+  const api = useCoreApi();
+  const queryClient = useQueryClient();
+  return async ({ moduleId, entityType, entityId }, { amountCents, date }) => {
+    if (!isModuleId(moduleId)) return [];
+    const input = { householdId, subjectModule: moduleId, subjectType: entityType, subjectId: entityId, amountCents, date };
+    try {
+      return (await queryClient.fetchQuery({ ...api.costs.similar.queryOptions({ input }), retry: false })).items;
+    } catch {
+      return [];
+    }
+  };
 }
 
 /** «Imputar a» o cambiar a qué (`contract.core.costs.allocate`). Con `expectedSubject`, no pisa el cambio de otra persona. */

@@ -1,9 +1,10 @@
 import { Link } from "@tanstack/react-router";
 import { useTranslations } from "use-intl";
+import { useIssue } from "@fogarr/module-vehicles/client/use-issues";
 import { useServicePlans } from "@fogarr/module-vehicles/client/use-service-plans";
 import { useRemoveServiceRecord, useServiceRecord, useServiceRecords, useUpdateServiceRecord } from "@fogarr/module-vehicles/client/use-service-records";
 import type { ServiceRecordDetail } from "@fogarr/module-vehicles/contract";
-import type { VehicleDetail } from "@fogarr/module-vehicles/domain/types";
+import type { Issue, ServicePlan, VehicleDetail } from "@fogarr/module-vehicles/domain/types";
 import { CostBadge } from "@/core/components";
 import type { HouseholdView } from "@/core/household";
 import { Button, Card } from "@/ui";
@@ -49,28 +50,39 @@ export function ServiceRecordsPage({ household, vehicleId }: { household: Househ
   );
 }
 
-/** Alta; con `planId`, la de «Hecho» de ese plan (flujo C). */
-export function ServiceRecordNewPage({ household, vehicleId, planId, onSaved, onCancel }: { household: HouseholdView; vehicleId: string; planId?: string | undefined; onSaved(serviceRecordId: string): void; onCancel(): void }) {
+/** Alta; con `planId`, la de «Hecho» de ese plan (flujo C); con `issueId`, la reparación de esa avería (flujo E). */
+export function ServiceRecordNewPage({ household, vehicleId, planId, issueId, onSaved, onCancel }: { household: HouseholdView; vehicleId: string; planId?: string | undefined; issueId?: string | undefined; onSaved(serviceRecordId: string): void; onCancel(): void }) {
   const t = useTranslations();
   const plans = useServicePlans(household.id, vehicleId);
+  const issue = useIssue(household.id, vehicleId, issueId ?? "", { enabled: issueId !== undefined });
+  const form = (vehicle: VehicleDetail, items: readonly ServicePlan[], repaired?: Issue) => (
+    <ServiceRecordForm
+      household={household}
+      vehicle={vehicle}
+      plans={items}
+      planId={planId}
+      issue={repaired}
+      onSaved={(saved) => {
+        keepNotice(saved);
+        onSaved(saved.id);
+      }}
+      onCancel={onCancel}
+    />
+  );
   return (
-    <VehicleScreen household={household} vehicleId={vehicleId} title={t("vehicles.records.new")} testId="service-record-new-page">
+    <VehicleScreen household={household} vehicleId={vehicleId} title={t(issueId === undefined ? "vehicles.records.new" : "vehicles.issues.repair")} testId="service-record-new-page">
       {(vehicle) => (
         <Writable household={household} vehicle={vehicle} permission="vehicles.record.create">
           <Loaded query={plans}>
-            {({ items }) => (
-              <ServiceRecordForm
-                household={household}
-                vehicle={vehicle}
-                plans={items}
-                planId={planId}
-                onSaved={(saved) => {
-                  keepNotice(saved);
-                  onSaved(saved.id);
-                }}
-                onCancel={onCancel}
-              />
-            )}
+            {({ items }) =>
+              issueId === undefined ? (
+                form(vehicle, items)
+              ) : (
+                <Loaded query={issue} notFound={t("vehicles.issues.missing")}>
+                  {(repaired) => form(vehicle, items, repaired)}
+                </Loaded>
+              )
+            }
           </Loaded>
         </Writable>
       )}
@@ -122,6 +134,13 @@ function ServiceRecordView({ household, vehicle, record, notice, onEdit, onRemov
           <DataRow label={t("vehicles.records.field.kind")}>{label("serviceKind", record.kind)}</DataRow>
           <DataRow label={t("vehicles.common.km")}>{record.odometerKm === null ? null : km(record.odometerKm)}</DataRow>
           <DataRow label={t("vehicles.records.field.workshop")}>{record.isSelfService ? t("vehicles.records.selfService") : record.workshopContact ? <ContactLine household={household} contact={record.workshopContact} /> : null}</DataRow>
+          <DataRow label={t("vehicles.issues.repairOf")}>
+            {record.issue ? (
+              <Link to="/h/$householdId/vehicles/$vehicleId/issues/$issueId" params={{ householdId: household.id, vehicleId: vehicle.id, issueId: record.issue.id }} className={linkClass} data-testid="service-record-issue-link">
+                {record.issue.title}
+              </Link>
+            ) : null}
+          </DataRow>
           <DataRow label={t("vehicles.records.field.plans")}>
             {record.plans.length > 0 ? (
               <span className="flex flex-wrap gap-x-3" data-testid="service-record-fulfilled">

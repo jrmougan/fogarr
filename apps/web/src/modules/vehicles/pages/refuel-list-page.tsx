@@ -85,7 +85,7 @@ export function RefuelListPage({ household, vehicleId, search }: { household: Ho
         {() => (
           <>
             {search.saved ? <SavedRefuel householdId={household.id} vehicleId={vehicleId} search={search} refuelId={search.saved} /> : null}
-            {items.length > 0 ? <ConsumptionSection householdId={household.id} vehicleId={vehicleId} /> : null}
+            {items.length > 0 ? <ConsumptionSection household={household} vehicleId={vehicleId} /> : null}
             <PagedList query={refuels} isEmpty={items.length === 0} empty={<EmptyState text={t("vehicles.refuels.empty")} testId="refuels-empty" />}>
               <ul className="flex flex-col gap-2">
                 {items.map((refuel) => (

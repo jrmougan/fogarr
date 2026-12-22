@@ -6,11 +6,12 @@ import type { Vehicle } from "@fogarr/module-vehicles/domain/types";
 import type { HouseholdView } from "@/core/household";
 import { Button, Card, Icon } from "@/ui";
 import { DueRow, DueStatusBadge } from "../components/due";
+import { OpenIssueList, OpenIssuesBadge } from "../components/open-issues";
 import { VehiclePhoto, VehiclesPage, vehicleSubtitle } from "../components/page";
 import { actionLinkClass, Badge, EmptyState, Loaded, mayDo, mayWrite, useEnumLabel, useFormat } from "../components/shared";
 import { GARAGE_VIEWS, type GarageSearch, type GarageView } from "./search";
 
-/** Vencimientos que enseña la banda de arriba. */
+/** Vencimientos, y averías, que enseña la banda de arriba. */
 const BAND_SIZE = 3;
 
 function VehicleCard({ household, vehicle }: { household: HouseholdView; vehicle: Vehicle }) {
@@ -32,6 +33,7 @@ function VehicleCard({ household, vehicle }: { household: HouseholdView; vehicle
             {vehicle.archivedAt ? <Badge>{t("vehicles.common.archived")}</Badge> : null}
             {vehicle.overdueCount > 0 ? <DueStatusBadge status="OVERDUE" count={vehicle.overdueCount} /> : null}
             {vehicle.dueSoonCount > 0 ? <DueStatusBadge status="DUE_SOON" count={vehicle.dueSoonCount} /> : null}
+            <OpenIssuesBadge count={vehicle.openIssueCount} />
           </p>
         </div>
       </div>
@@ -44,7 +46,7 @@ function VehicleCard({ household, vehicle }: { household: HouseholdView; vehicle
   );
 }
 
-/** Garaje (RF-VEH-03): los vehículos, con lo que tienen vencido o cerca, y lo próximo de todos. */
+/** Garaje (RF-VEH-03): los vehículos, con lo que tienen vencido o cerca, y lo próximo y las averías de todos. */
 export function GaragePage({ household, search, onView, onOnly }: { household: HouseholdView; search: GarageSearch; onView(view: GarageView | undefined): void; onOnly(vehicleId: string): void }) {
   const t = useTranslations();
   const { view } = search;
@@ -59,6 +61,7 @@ export function GaragePage({ household, search, onView, onOnly }: { household: H
   }, [only]);
   const suggested = overview.data?.suggestedVehicleId;
   const upcoming = overview.data?.upcoming.slice(0, BAND_SIZE) ?? [];
+  const issues = overview.data?.openIssues.slice(0, BAND_SIZE) ?? [];
   const create = mayDo(household, "vehicles.vehicle.create");
   const addLink = (
     <Button asChild variant="secondary">
@@ -94,6 +97,11 @@ export function GaragePage({ household, search, onView, onOnly }: { household: H
               <DueRow key={due.id} householdId={household.id} due={due} showVehicle />
             ))}
           </ul>
+        </Card>
+      ) : null}
+      {issues.length > 0 && view !== "archived" ? (
+        <Card title={t("vehicles.garage.issues")}>
+          <OpenIssueList householdId={household.id} issues={issues} testId="garage-issues" />
         </Card>
       ) : null}
       <fieldset className="flex flex-wrap gap-1">

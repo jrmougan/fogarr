@@ -28,6 +28,7 @@ function ReadingForm({
   vehicle,
   reading,
   replacement = false,
+  focusOnOpen = false,
   pending,
   error,
   label,
@@ -38,6 +39,7 @@ function ReadingForm({
   vehicle: VehicleDetail;
   reading?: OdometerReading;
   replacement?: boolean;
+  focusOnOpen?: boolean;
   pending: boolean;
   error: unknown;
   label?: string;
@@ -63,7 +65,7 @@ function ReadingForm({
   return (
     <form className="flex flex-col gap-3" onSubmit={submit} noValidate data-testid={replacement ? "replacement-form" : "reading-form"}>
       {replacement ? <OdometerField label={t("vehicles.odometer.previousFinal")} vehicle={reading ? undefined : vehicle} value={previous} onChange={setPrevious} required /> : null}
-      <OdometerField label={t(replacement ? "vehicles.odometer.newStart" : "vehicles.common.km")} vehicle={reading || replacement ? undefined : vehicle} value={odometer} onChange={setOdometer} required />
+      <OdometerField label={t(replacement ? "vehicles.odometer.newStart" : "vehicles.common.km")} vehicle={reading || replacement ? undefined : vehicle} value={odometer} onChange={setOdometer} required focusOnOpen={focusOnOpen} />
       <DateField label={t("vehicles.common.date")} value={date} max={today} onChange={setDate} required />
       <TextField label={t("vehicles.odometer.note")} value={note} maxLength={200} onChange={(event) => setNote(event.target.value)} />
       <FormActions problem={tried ? problem : null} error={error} pending={pending} {...(label ? { label } : {})} {...(onCancel ? { onCancel } : {})} />
@@ -71,7 +73,7 @@ function ReadingForm({
   );
 }
 
-function NewReading({ household, vehicle }: { household: HouseholdView; vehicle: VehicleDetail }) {
+function NewReading({ household, vehicle, adding }: { household: HouseholdView; vehicle: VehicleDetail; adding: boolean }) {
   const t = useTranslations();
   const create = useCreateReading();
   // El mismo identificador hasta que se guarda: reintentar no duplica la lectura.
@@ -82,6 +84,7 @@ function NewReading({ household, vehicle }: { household: HouseholdView; vehicle:
         key={id}
         household={household}
         vehicle={vehicle}
+        focusOnOpen={adding && !create.isSuccess}
         pending={create.isPending}
         error={create.error}
         onSubmit={({ odometerKm, readingDate, note }) => create.mutate({ householdId: household.id, vehicleId: vehicle.id, id, odometerKm, readingDate, ...(note ? { note } : {}) }, { onSuccess: () => setId(createId()) })}
@@ -167,14 +170,16 @@ function ReadingRow({ household, vehicle, reading }: { household: HouseholdView;
   );
 }
 
-function Odometer({ household, vehicle }: { household: HouseholdView; vehicle: VehicleDetail }) {
+function Odometer({ household, vehicle, adding }: { household: HouseholdView; vehicle: VehicleDetail; adding: boolean }) {
   const t = useTranslations();
   const { km, date, locale } = useFormat();
   const readings = useOdometerReadings(household.id, vehicle.id);
   const items = (readings.data?.pages ?? []).flatMap((page) => page.items);
   const { usage } = vehicle;
+  const form = vehicle.tracksOdometer && mayWrite(household, vehicle, "vehicles.log.create") ? <NewReading household={household} vehicle={vehicle} adding={adding} /> : null;
   return (
     <>
+      {adding ? form : null}
       <Card>
         <p className="text-2xl font-bold tabular-nums" data-testid="odometer-current">
           {vehicle.currentOdometerKm === null ? t("vehicles.odometer.none") : km(vehicle.currentOdometerKm)}
@@ -192,7 +197,7 @@ function Odometer({ household, vehicle }: { household: HouseholdView; vehicle: V
           testId="odometer-chart"
         />
       </Card>
-      {vehicle.tracksOdometer && mayWrite(household, vehicle, "vehicles.log.create") ? <NewReading household={household} vehicle={vehicle} /> : null}
+      {adding ? null : form}
       <PagedList query={readings} isEmpty={items.length === 0} empty={<EmptyState text={t("vehicles.odometer.empty")} />}>
         <ul className="flex flex-col gap-2">
           {items.map((reading) => (
@@ -205,14 +210,14 @@ function Odometer({ household, vehicle }: { household: HouseholdView; vehicle: V
   );
 }
 
-/** Cuentakilómetros: lecturas, gráfica y uso estimado (RF-VEH-07, 07b y 50). */
-export function OdometerPage({ household, vehicleId }: { household: HouseholdView; vehicleId: string }) {
+/** Cuentakilómetros: lecturas, gráfica y uso estimado (RF-VEH-07, 07b y 50). Con `adding`, el formulario va lo primero (07c b). */
+export function OdometerPage({ household, vehicleId, adding = false }: { household: HouseholdView; vehicleId: string; adding?: boolean }) {
   const t = useTranslations();
   const vehicle = useVehicle(household.id, vehicleId);
   return (
     <VehiclesPage household={household} title={t("vehicles.odometer.title")} back={{ vehicleId, name: vehicle.data?.name }} testId="odometer-page">
       <Loaded query={vehicle} notFound={t("vehicles.common.missing")}>
-        {(data) => <Odometer household={household} vehicle={data} />}
+        {(data) => <Odometer household={household} vehicle={data} adding={adding} />}
       </Loaded>
     </VehiclesPage>
   );

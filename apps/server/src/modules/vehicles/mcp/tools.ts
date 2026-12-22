@@ -7,13 +7,35 @@ import { requirePermission } from "@/core/permissions";
 import { todayOf, vehicleQuery } from "../server/common";
 import { getCosts } from "../server/costs-summary.service";
 import { byUrgency, loadDues } from "../server/dues";
+import { createFine, listFines, payFine } from "../server/fines.service";
+import { createInspection } from "../server/inspections.service";
+import { createPolicy } from "../server/insurance.service";
+import { createIssue } from "../server/issues.service";
 import { createReading } from "../server/odometer.service";
+import { createOtherCost } from "../server/other-costs.service";
 import { createRefuel } from "../server/refuels.service";
 import { listPlans } from "../server/service-plans.service";
 import { createServiceRecord } from "../server/service-records.service";
+import { createTax, findTaxOfYear, payTax } from "../server/taxes.service";
+import { getTco } from "../server/tco.service";
 import { getVehicle, listVehicles } from "../server/vehicles.service";
-import { findVehicle, findWorkshop } from "./lookup";
-import { addReadingInput, addRefuelInput, addServiceRecordInput, costsInput, upcomingInput, vehicle } from "./schemas";
+import { findVehicle, withContact } from "./lookup";
+import {
+  addFineInput,
+  addInspectionInput,
+  addOtherCostInput,
+  addPolicyInput,
+  addReadingInput,
+  addRefuelInput,
+  addServiceRecordInput,
+  costsInput,
+  listFinesInput,
+  payFineInput,
+  payTaxInput,
+  reportIssueInput,
+  upcomingInput,
+  vehicle,
+} from "./schemas";
 
 // Herramientas MCP de Vehículos (docs/spec/05-vehiculos.md, apartado 5.2). Cada una llama a los MISMOS
 // servicios que las rutas de `api/router.ts`; hogar, módulo, permiso, idempotencia y errores los pone
@@ -48,7 +70,7 @@ export const vehiclesTools: readonly McpTool[] = [
   defineMcpTool({
     name: "vehicles_list_upcoming",
     title: "Próximos vencimientos",
-    description: `Lo vencido y lo que vence en los próximos días: ITV o inspección, seguro, mantenimientos por kilómetros o por tiempo y documentos. isEstimated: la fecha sale del uso del vehículo, no es exacta. Un mantenimiento por kilómetros sin fecha estimada solo sale si ya está vencido o cerca. ${UNTRUSTED}`,
+    description: `Lo vencido y lo que vence en los próximos días: ITV o inspección, seguro, impuesto, pronto pago de una multa, mantenimientos por kilómetros o por tiempo y documentos. isEstimated: la fecha sale del uso del vehículo, no es exacta. Un mantenimiento por kilómetros sin fecha estimada solo sale si ya está vencido o cerca. ${UNTRUSTED}`,
     access: "read",
     permission: "vehicles.vehicle.read",
     input: upcomingInput,
@@ -96,23 +118,115 @@ export const vehiclesTools: readonly McpTool[] = [
     idempotencyKey: "required",
     permission: "vehicles.record.create",
     input: addServiceRecordInput,
-    handler: async (ctx, { vehicle: given, workshop, ...input }, run) => {
-      if (workshop !== undefined && input.workshopContactId !== undefined) throw new ValidationError("Envía workshop o workshopContactId, no los dos", { field: "workshop" });
+    handler: async (ctx, { vehicle: given, workshop, workshopContactId, ...input }, run) => {
       const vehicleId = await findVehicle(ctx, given);
-      if (workshop === undefined) return createServiceRecord(ctx, { ...input, householdId: ctx.householdId, vehicleId }, run.t);
-      return ctx.db.transaction(async (tx) => {
-        const own = { ...ctx, db: tx };
-        return createServiceRecord(own, { ...input, householdId: ctx.householdId, vehicleId, workshopContactId: await findWorkshop(own, workshop) }, run.t);
+      return withContact(ctx, "workshop", { name: workshop, id: workshopContactId }, (own, contactId) => createServiceRecord(own, { ...input, householdId: ctx.householdId, vehicleId, workshopContactId: contactId }, run.t));
+    },
+  }),
+  defineMcpTool({
+    name: "vehicles_add_inspection",
+    title: "Apuntar una ITV",
+    description: `Apunta una inspección técnica (ITV) ya pasada. Una favorable cambia la próxima fecha del vehículo; con una que no lo es, fogarr avisa para repetirla. ${CONFIRM_COST}`,
+    access: "write",
+    idempotencyKey: "required",
+    permission: "vehicles.record.create",
+    input: addInspectionInput,
+    handler: async (ctx, { vehicle: given, station, stationContactId, ...input }, run) => {
+      const vehicleId = await findVehicle(ctx, given);
+      return withContact(ctx, "station", { name: station, id: stationContactId }, (own, contactId) => createInspection(own, { ...input, householdId: ctx.householdId, vehicleId, stationContactId: contactId }, run.t));
+    },
+  }),
+  defineMcpTool({
+    name: "vehicles_add_insurance_policy",
+    title: "Apuntar un seguro",
+    description: `Apunta una póliza de seguro. fogarr avisa antes de que termine. warnings con POLICY_OVERLAP: hay otra que cubre parte de las mismas fechas. ${CONFIRM_COST}`,
+    access: "write",
+    idempotencyKey: "required",
+    permission: "vehicles.record.create",
+    input: addPolicyInput,
+    handler: async (ctx, { vehicle: given, insurer, insurerContactId, ...input }, run) => {
+      const vehicleId = await findVehicle(ctx, given);
+      return withContact(ctx, "insurer", { name: insurer, id: insurerContactId }, (own, contactId) => {
+        if (contactId === undefined) throw new ValidationError("Falta la aseguradora: envía insurer o insurerContactId", { field: "insurer" });
+        return createPolicy(own, { ...input, householdId: ctx.householdId, vehicleId, insurerContactId: contactId }, run.t);
       });
     },
   }),
   defineMcpTool({
+    name: "vehicles_report_issue",
+    title: "Avisar de una avería",
+    description: "Apunta una avería o algo que no va bien en un vehículo y avisa a sus conductores. Mira antes en vehicles_get_vehicle (openIssues) si ya está apuntada. Para algo ya arreglado, vehicles_add_service_record.",
+    access: "write",
+    idempotencyKey: "required",
+    permission: "vehicles.log.create",
+    input: reportIssueInput,
+    handler: async (ctx, { vehicle: given, ...input }, run) => {
+      const id = run.clientId();
+      return createIssue(ctx, { ...input, householdId: ctx.householdId, vehicleId: await findVehicle(ctx, given), ...(id ? { id } : {}) }, run.t);
+    },
+  }),
+  defineMcpTool({
+    name: "vehicles_pay_tax",
+    title: "Marcar el impuesto como pagado",
+    description: `Marca como pagado el impuesto de circulación de un año y, si ese año no estaba apuntado, lo apunta. Deja pendiente el del año siguiente (next). Si ya estaba pagado no cambia nada: compara el importe y la fecha de la respuesta. ${CONFIRM_COST}`,
+    access: "write",
+    permission: "vehicles.record.update",
+    input: payTaxInput,
+    handler: async (ctx, { vehicle: given, year, paidOn, ...input }, run) => {
+      const own = { householdId: ctx.householdId, vehicleId: await findVehicle(ctx, given) };
+      const known = await findTaxOfYear(ctx, own.vehicleId, year);
+      return known === null ? createTax(ctx, { ...own, ...input, year, paidOn: paidOn ?? todayOf(ctx) }, run.t) : payTax(ctx, { ...own, ...input, taxPaymentId: known, paidOn }, run.t);
+    },
+  }),
+  defineMcpTool({
+    name: "vehicles_list_fines",
+    title: "Listar multas",
+    description: `Las multas de un vehículo, de la más reciente a la más antigua (hasta 100). status: PENDING, PAID (con amountCents y paidOn), APPEALED (recurrida) o CANCELLED (anulada). ${UNTRUSTED}`,
+    access: "read",
+    permission: "vehicles.vehicle.read",
+    input: listFinesInput,
+    handler: async (ctx, input, run) => listFines(ctx, { householdId: ctx.householdId, vehicleId: await findVehicle(ctx, input.vehicle), limit: 100 }, run.t),
+  }),
+  defineMcpTool({
+    name: "vehicles_add_fine",
+    title: "Apuntar una multa",
+    description: "Apunta una multa pendiente. No la paga ni crea ningún gasto: para eso, vehicles_pay_fine. Mira antes con vehicles_list_fines si ya está.",
+    access: "write",
+    idempotencyKey: "required",
+    permission: "vehicles.record.create",
+    input: addFineInput,
+    handler: async (ctx, { vehicle: given, ...input }, run) => createFine(ctx, { ...input, householdId: ctx.householdId, vehicleId: await findVehicle(ctx, given) }, run.t),
+  }),
+  defineMcpTool({
+    name: "vehicles_pay_fine",
+    title: "Marcar una multa como pagada",
+    description: "Marca una multa como pagada y registra su coste; no hace ningún pago. Di antes a la persona el importe, y quién paga si va a Gastos, y espera a que lo confirme. Si ya estaba pagada no cambia nada: compara el importe y la fecha de la respuesta.",
+    access: "write",
+    permission: "vehicles.record.update",
+    input: payFineInput,
+    handler: async (ctx, { vehicle: given, ...input }, run) => payFine(ctx, { ...input, householdId: ctx.householdId, vehicleId: await findVehicle(ctx, given) }, run.t),
+  }),
+  defineMcpTool({
+    name: "vehicles_add_other_cost",
+    title: "Apuntar otro coste",
+    description: "Apunta algo pagado por un vehículo que no es repostaje, taller, ITV, seguro, impuesto ni multa: aparcamiento, peaje, lavado, accesorio… Di antes a la persona el importe y quién paga, y espera a que lo confirme: puede crear un gasto.",
+    access: "write",
+    idempotencyKey: "required",
+    permission: "vehicles.record.create",
+    input: addOtherCostInput,
+    handler: async (ctx, { vehicle: given, ...input }, run) => createOtherCost(ctx, { ...input, householdId: ctx.householdId, vehicleId: await findVehicle(ctx, given) }, run.t),
+  }),
+  defineMcpTool({
     name: "vehicles_get_costs_summary",
     title: "Costes de un vehículo",
-    description: `Lo gastado en un vehículo por categoría (FUEL, SERVICE, REPAIR, TYRES, INSPECTION, INSURANCE; ALLOCATED son gastos de Gastos imputados al vehículo) y por mes, con sus registros (entries). Un seguro cuenta entero en su fecha de inicio. truncated=true: hay más registros de los que caben, pero los totales están completos. ${UNTRUSTED}`,
+    description: `Lo gastado en un vehículo por categoría (FUEL, SERVICE, REPAIR, TYRES, INSPECTION, INSURANCE, TAX, FINE, OTHER; ALLOCATED son gastos de Gastos imputados al vehículo) y por mes, con sus registros (entries). El seguro, el impuesto y las multas cuentan el día en que se pagan. truncated=true: hay más registros de los que caben, pero los totales están completos. tco es otra cuenta: el coste total de propiedad desde que se compró, con lo que ha perdido de valor (depreciationCents, null si no se sabe), por kilómetro en milésimas de moneda (324 = 0,324) y por mes. ${UNTRUSTED}`,
     access: "read",
     permission: "vehicles.vehicle.read",
     input: costsInput,
-    handler: async (ctx, { vehicle: given, ...input }, run) => getCosts(ctx, { ...input, householdId: ctx.householdId, vehicleId: await findVehicle(ctx, given) }, run.t),
+    handler: async (ctx, { vehicle: given, ...input }, run) => {
+      const own = { householdId: ctx.householdId, vehicleId: await findVehicle(ctx, given) };
+      const [costs, tco] = await Promise.all([getCosts(ctx, { ...input, ...own }, run.t), getTco(ctx, own, run.t)]);
+      return { ...costs, tco };
+    },
   }),
 ];

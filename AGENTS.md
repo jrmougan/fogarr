@@ -309,7 +309,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   `defineMcpTool`); el núcleo añade `householdId` e `idempotencyKey`, valida (claves desconocidas,
   error), comprueba hogar, módulo (`MODULE_DISABLED`) y permiso, aplica la idempotencia con la ruta
   `mcp.<herramienta>` y añade `…Formatted` a cada `…Cents`. Las altas exigen `idempotencyKey`.
-  Existen 11 del núcleo (3 de ellas de recordatorios: `core/mcp/reminder-tools.ts`; 3 de imputar gastos, `core/mcp/cost-tools.ts`; `core_find_contact`, de `@/core/contacts`; y `core_list_calendar`, `core/mcp/calendar-tools.ts`), 15 de Gastos, 9 de Listas, 12 de Mantenimiento y 7 de Vehículos; las de los demás módulos nacen con ellos.
+  Existen 11 del núcleo (3 de ellas de recordatorios: `core/mcp/reminder-tools.ts`; 3 de imputar gastos, `core/mcp/cost-tools.ts`; `core_find_contact`, de `@/core/contacts`; y `core_list_calendar`, `core/mcp/calendar-tools.ts`), 15 de Gastos, 9 de Listas, 12 de Mantenimiento y 15 de Vehículos; las de los demás módulos nacen con ellos.
   `bootstrap().mcpToolNames` las enumera y cada `mcp*.int.test.ts` falla si queda alguna sin
   ejecutar. Faltan: la de búsqueda (sin servicio), recursos y
   plantillas (RF-NUC-146) y OAuth (RF-NUC-150). Importes en céntimos, no en euros; sus
@@ -470,7 +470,8 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   ese coste (`syncFromProvider`), aunque el módulo esté desactivado; el que registró un módulo queda
   `DETACHED`. Hoy, las viviendas y los elementos de Mantenimiento, no los contratos, y los vehículos. Faltan:
   Mascotas y la aplicación (los *hooks* existen); repartir un gasto entre varias entidades
-  está fuera. Sus decisiones están confirmadas (2026-12-22) en la propuesta.
+  está fuera. Al imputar, la web avisa sin bloquear si el destino ya tiene un
+  registro propio del mismo importe a tres días o menos (`costs.similar`, API revisión 40). Sus decisiones están confirmadas (2026-12-22) en la propuesta.
 - **Propuestas a listas** (`@/core/list-proposals`, API revisión 34, migración `core/0019`;
   `docs/cambios/2026-12-20-propuestas-a-listas.md`; RF-NUC-170, 171 y RF-LIS-36): un módulo llama a
   `propose` (con `accept` si una persona pulsa «Añadir a la lista»), `proposeFrom` (trabajos) o
@@ -681,10 +682,12 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   vez, `lockListTargets` antes. «Tareas del hogar» las crean, editan y quitan solo `OWNER` y `ADMIN`
   (`maintenance.chore.manage`); marcarlas, cualquiera que las vea. Sus decisiones están confirmadas
   (2026-12-21) en las dos propuestas.
-- **Vehículos** (`vehicles`, API revisión 39, migración `vehicles/0003`;
-  `docs/cambios/2026-12-20-modulo-vehiculos.md`): en el servidor, la web y MCP existen garaje, ficha,
-  conductores, cuentakilómetros, repostajes con consumo, planes, intervenciones, ITV, seguros y costes
-  por categoría. TODA escritura acaba en `refreshVehicle` (`server/refresh.ts`): recalcula los
+- **Vehículos** (`vehicles`, API revisiones 39 y 40, migraciones `vehicles/0003` y
+  `0004`; `docs/cambios/2026-12-20-modulo-vehiculos.md` y
+  `2026-12-22-vehiculos-averias-multas-y-coste-total.md`): en el servidor, la web y MCP existen garaje, ficha,
+  conductores, cuentakilómetros, repostajes con consumo, planes con plantillas, intervenciones,
+  averías, ITV, seguros, impuesto, multas, otros costes, costes por categoría, coste total de propiedad,
+  historial, papeles, CSV (solo exportar) y borrado definitivo. TODA escritura acaba en `refreshVehicle` (`server/refresh.ts`): recalcula los
   kilómetros actuales, la última vez de cada plan (`lastDone*`, derivada de sus intervenciones o de
   `baseline*`) y declara, completa o cancela los recordatorios del vehículo; `vehicles.reminders.sync`
   (04:30) lo repasa. Ningún cálculo resta lo que marca el cuentakilómetros: pasa por `odometerScale`
@@ -692,11 +695,15 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   Las lecturas de otros registros son derivadas (`setDerivedReading`) y se cambian en su origen. El
   consumo no se guarda y se calcula con TODOS los repostajes de esa energía, aunque se pagine. Orden de
   bloqueo: contactos → vehículo (`lockVehicle`) → registros. Un plan vencido no manda aviso propio: su
-  recordatorio pasa a hoy o a mañana. Sus decisiones conservadoras están por confirmar (en la
-  propuesta). Admite gastos imputados (`server/cost-targets.ts`): suman una vez en los costes, categoría
-  `ALLOCATED`; el borrado definitivo, cuando exista, tiene que llamar a `removeAllocationsFor`. Faltan: averías, impuesto, multas, otros costes, coste total de propiedad, historial
-  unificado, CSV, plantillas, borrado definitivo (segunda parte), la búsqueda y TODA la aplicación
-  (los *hooks* existen).
+  recordatorio pasa a hoy o a mañana. Lo que cuesta
+  cada registro se lee SOLO en `server/cost-entries.ts`: desglose, coste total y CSV salen de ahí. Un
+  seguro cuenta en su fecha de pago (`paidOn`, la de su gasto), no en la de inicio; impuesto y multas,
+  cuando se pagan. Las periodicidades de la ITV son las del Real Decreto 920/2017 (§3.13). Admite gastos
+  imputados (`server/cost-targets.ts`): suman una vez, categoría `ALLOCATED`. El borrado
+  (`removeVehicle`) recorre `CHILD_TABLES`: una tabla nueva con registros se añade ahí. La entidad
+  `odometer` tiene el id del vehículo: solo es el destino del aviso de lectura antigua. Las decisiones de
+  la primera parte están confirmadas (2026-12-22); las de la segunda, por confirmar. Faltan: la
+  búsqueda y TODA la aplicación (los *hooks* existen; `issues.create` y `.addAttachment` son `offline`).
 - **Servicios del núcleo decididos el 2026-12-20 y SIN implementar** (solo especificación, fase
   6a): ninguno; las propuestas a listas ya existen (apartado «Propuestas a listas»). Un
   módulo no crea sus propios contactos, documentos ni turnos:
@@ -804,7 +811,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   decisiones de sus propuestas están confirmadas, salvo dos que siguen abiertas
   (`docs/spec/99-preguntas-abiertas.md`): cámara del sistema o propia, y qué enseña el widget
   de Listas.
-- Trazabilidad: `pnpm spec:check` da 272 de 452, con «Imputar a» (RF-NUC-174), Mantenimiento, Vehículos (34 de 56, sus 23 MVP incluidos), las propuestas a listas (RF-NUC-170 y 171, RF-LIS-36) y la agenda (RF-NUC-105 descartado) (103 del núcleo, cuyos 59 requisitos MVP
+- Trazabilidad: `pnpm spec:check` da 284 de 452, con «Imputar a» (RF-NUC-174), Mantenimiento, Vehículos (46 de 56, sus 23 MVP incluidos), las propuestas a listas (RF-NUC-170 y 171, RF-LIS-36) y la agenda (RF-NUC-105 descartado) (103 del núcleo, cuyos 59 requisitos MVP
   tienen ya alguna prueba; los 53 MVP de Gastos y los 18 MVP de Listas, migración desde
   killbill incluida, 2 v1 de Listas en la aplicación, RF-LIS-17 y 18, en parte, y 2 v1 de
   Gastos: RF-GAS-57 y, en parte, RF-GAS-75 en la aplicación, sin «Editar» en «Pendientes»).

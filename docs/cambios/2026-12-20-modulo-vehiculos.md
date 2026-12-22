@@ -37,7 +37,9 @@ hay importador, se da de alta a mano o por MCP.
 - Búsqueda global: el núcleo no tiene ese servicio.
 - La aplicación: la hace el mantenedor; los *hooks* ya existen.
 
-## Decisiones conservadoras (por confirmar)
+## Decisiones confirmadas (2026-12-22)
+
+El usuario las confirmó todas salvo la 12, que cambió.
 
 1. **Todo lo que lleva importe crea su gasto por defecto** (repostajes, intervenciones, ITV y seguro),
    con una casilla para no hacerlo, como los recibos de Mantenimiento. La recarga en casa, no: ya
@@ -58,8 +60,8 @@ hay importador, se da de alta a mano o por MCP.
 10. **No se apunta nada con fecha futura.** Un alta no pone conductores; sin principal, lo es el primero.
 11. **Corregir un repostaje**: cambiar la cantidad o el importe rehace el precio, y cambiar el precio, el
     importe. Quitar el ticket del repostaje no lo quita del gasto.
-12. **Un seguro que empieza en el futuro** (lo normal al renovar) se guarda con su prima, pero sin
-    gasto: Gastos no admite fechas futuras. Hay que pulsar «Pasar a Gastos» cuando empiece.
+12. **Sustituida.** Al contratar o renovar un seguro se pide la **fecha de pago** (por defecto, hoy) y el
+    gasto se crea entonces con esa fecha, aunque la póliza empiece después (segunda parte).
 13. **Registrar una ITV favorable** fija la próxima fecha, aunque hubiera otra a mano, salvo que su
     validez ya haya caducado. Una fecha a mano ya pasada se ve vencida, pero no avisa.
 14. **Renovar dos veces la misma póliza** no se permite (409); borrada la renovación, sí.
@@ -67,7 +69,7 @@ hay importador, se da de alta a mano o por MCP.
 
 ## Límites conocidos
 
-- Las reglas de periodicidad de la ITV (§3.13) son orientativas y siguen sin contrastar con la norma.
+- Las reglas de periodicidad de la ITV (§3.13) son orientativas; se contrastan en la segunda parte.
 - El coste de un vehículo cuadra con sus gastos salvo que alguien cambie la fecha del gasto en Gastos.
 - Con dos energías, la cifra comparable es el coste por 100 km de las dos juntas.
 

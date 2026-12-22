@@ -546,6 +546,9 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
       "core.sync.pull": () => "?scope=lists",
       "core.attachments.list": () => `?refModule=core&refType=member&refId=${members.ana}`,
       "core.costs.list": () => `?subjectModule=vehicles&subjectType=vehicle&subjectId=${costsA.vehicle}`,
+      "core.costs.similar": () => `?subjectModule=vehicles&subjectType=vehicle&subjectId=${costsA.vehicle}&amountCents=100&date=2026-12-01`,
+      "vehicles.serviceTemplates.list": () => "?type=CAR",
+      "vehicles.exports.download": () => "?kind=costs",
       "core.calendar.list": () => "?from=2026-01-01&to=2026-12-31&includeOverdue=true",
     };
 

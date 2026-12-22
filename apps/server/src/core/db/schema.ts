@@ -121,6 +121,8 @@ export type VehiclesChargeKind = "HOME" | "PUBLIC_AC" | "PUBLIC_DC";
 
 export type VehiclesEnergyKind = "CNG" | "DIESEL" | "ELECTRICITY" | "GASOLINE" | "HYDROGEN" | "LPG";
 
+export type VehiclesFineStatus = "APPEALED" | "CANCELLED" | "PAID" | "PENDING";
+
 export type VehiclesFuelType = "CNG_BIFUEL" | "DIESEL" | "ELECTRIC" | "GASOLINE" | "HYBRID_DIESEL" | "HYBRID_GASOLINE" | "HYDROGEN" | "LPG_BIFUEL" | "NONE" | "OTHER" | "PLUGIN_HYBRID_DIESEL" | "PLUGIN_HYBRID_GASOLINE";
 
 export type VehiclesInspectionDateSource = "FROM_INSPECTION" | "MANUAL" | "SUGGESTED";
@@ -129,7 +131,13 @@ export type VehiclesInspectionResult = "FAVORABLE" | "FAVORABLE_WITH_DEFECTS" | 
 
 export type VehiclesInsuranceCoverage = "COMPREHENSIVE" | "COMPREHENSIVE_EXCESS" | "OTHER" | "THIRD_PARTY" | "THIRD_PARTY_PLUS";
 
+export type VehiclesIssueSeverity = "HIGH" | "IMMOBILIZED" | "LOW" | "MEDIUM";
+
+export type VehiclesIssueStatus = "DISMISSED" | "IN_PROGRESS" | "OPEN" | "RESOLVED";
+
 export type VehiclesOdometerSource = "INSPECTION" | "ISSUE" | "MANUAL" | "PURCHASE" | "REFUEL" | "REPLACEMENT" | "SALE" | "SERVICE";
+
+export type VehiclesOtherCostKind = "ACCESSORY" | "FINANCING" | "OTHER" | "PARKING" | "RENTAL" | "ROADSIDE" | "TOLL" | "WASH";
 
 export type VehiclesOwnershipKind = "COMPANY" | "FINANCED" | "LEASED" | "OWNED";
 
@@ -1210,6 +1218,30 @@ export interface VehiclesDriver {
   vehicleId: string;
 }
 
+export interface VehiclesFine {
+  amountCents: number | null;
+  authority: string | null;
+  createdAt: Generated<Timestamp>;
+  createdByMemberId: string | null;
+  description: string;
+  driverMemberId: string | null;
+  fullAmountCents: number;
+  householdId: string;
+  id: string;
+  location: string | null;
+  notes: string | null;
+  notifiedOn: string | null;
+  offenseDate: string;
+  paidOn: string | null;
+  pointsDeducted: Generated<number>;
+  reducedAmountCents: number | null;
+  reducedUntilDate: string | null;
+  referenceNumber: string | null;
+  status: Generated<VehiclesFineStatus>;
+  updatedAt: Generated<Timestamp>;
+  vehicleId: string;
+}
+
 export interface VehiclesInspection {
   amountCents: number | null;
   createdAt: Generated<Timestamp>;
@@ -1241,11 +1273,29 @@ export interface VehiclesInsurancePolicy {
   id: string;
   insurerContactId: string | null;
   notes: string | null;
+  paidOn: string | null;
   paymentFrequency: Generated<VehiclesPaymentFrequency>;
   policyholderMemberId: string | null;
   policyNumber: string | null;
   previousPolicyId: string | null;
   startDate: string;
+  updatedAt: Generated<Timestamp>;
+  vehicleId: string;
+}
+
+export interface VehiclesIssue {
+  clientInputHash: string | null;
+  createdAt: Generated<Timestamp>;
+  createdByMemberId: string | null;
+  description: string | null;
+  householdId: string;
+  id: string;
+  occurredDate: string;
+  odometerKm: number | null;
+  resolvedDate: string | null;
+  severity: Generated<VehiclesIssueSeverity>;
+  status: Generated<VehiclesIssueStatus>;
+  title: string;
   updatedAt: Generated<Timestamp>;
   vehicleId: string;
 }
@@ -1263,6 +1313,20 @@ export interface VehiclesOdometerReading {
   source: Generated<VehiclesOdometerSource>;
   sourceId: string | null;
   sourceType: string | null;
+  updatedAt: Generated<Timestamp>;
+  vehicleId: string;
+}
+
+export interface VehiclesOtherCost {
+  amountCents: number;
+  costDate: string;
+  createdAt: Generated<Timestamp>;
+  createdByMemberId: string | null;
+  description: string;
+  householdId: string;
+  id: string;
+  kind: Generated<VehiclesOtherCostKind>;
+  odometerKm: number | null;
   updatedAt: Generated<Timestamp>;
   vehicleId: string;
 }
@@ -1317,6 +1381,7 @@ export interface VehiclesServiceRecord {
   householdId: string;
   id: string;
   isSelfService: Generated<boolean>;
+  issueId: string | null;
   kind: Generated<VehiclesServiceKind>;
   needsReview: Generated<boolean>;
   odometerKm: number | null;
@@ -1337,6 +1402,23 @@ export interface VehiclesServiceRecordPlan {
   servicePlanId: string;
   serviceRecordId: string;
   updatedAt: Generated<Timestamp>;
+}
+
+export interface VehiclesTaxPayment {
+  amountCents: number | null;
+  createdAt: Generated<Timestamp>;
+  createdByMemberId: string | null;
+  dueDate: string | null;
+  householdId: string;
+  id: string;
+  isAmountEstimated: Generated<boolean>;
+  municipality: string | null;
+  notes: string | null;
+  paidOn: string | null;
+  taxKey: Generated<string>;
+  updatedAt: Generated<Timestamp>;
+  vehicleId: string;
+  year: number;
 }
 
 export interface VehiclesVehicle {
@@ -1461,12 +1543,16 @@ export interface DB {
   maintenance_warranty: MaintenanceWarranty;
   pets_pet: PetsPet;
   vehicles_driver: VehiclesDriver;
+  vehicles_fine: VehiclesFine;
   vehicles_inspection: VehiclesInspection;
   vehicles_insurance_policy: VehiclesInsurancePolicy;
+  vehicles_issue: VehiclesIssue;
   vehicles_odometer_reading: VehiclesOdometerReading;
+  vehicles_other_cost: VehiclesOtherCost;
   vehicles_refuel: VehiclesRefuel;
   vehicles_service_plan: VehiclesServicePlan;
   vehicles_service_record: VehiclesServiceRecord;
   vehicles_service_record_plan: VehiclesServiceRecordPlan;
+  vehicles_tax_payment: VehiclesTaxPayment;
   vehicles_vehicle: VehiclesVehicle;
 }

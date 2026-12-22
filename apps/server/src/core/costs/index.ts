@@ -5,6 +5,7 @@ export {
   allocationsOf,
   deallocateCost,
   listCostTargets,
+  similarCosts,
   removeAllocationsFor,
   sumAllocatedCosts,
 } from "./allocations.service";

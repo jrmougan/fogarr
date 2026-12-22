@@ -9,7 +9,7 @@ import { refOf } from "./common";
 // Única pieza que habla con `@/core/costs` (apartado 8.1). El vehículo es siempre a quien se imputa.
 // Los errores `COST_LOCKED_*` no se capturan: deshacen también el registro.
 
-export type CostableEntity = "refuel" | "serviceRecord" | "inspection" | "insurancePolicy";
+export type CostableEntity = "refuel" | "serviceRecord" | "inspection" | "insurancePolicy" | "taxPayment" | "fine" | "otherCost";
 
 export interface CostState {
   entity: CostableEntity;

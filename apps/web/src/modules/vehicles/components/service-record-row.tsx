@@ -27,6 +27,7 @@ export function ServiceRecordRow({ householdId, record }: { householdId: string;
       <p className="text-sm break-words text-muted">
         <time dateTime={record.serviceDate}>{date(record.serviceDate)}</time> · {details.join(" · ")}
       </p>
+      {record.issue ? <p className="text-sm break-words text-muted">{t("vehicles.issues.fixes", { title: record.issue.title })}</p> : null}
       {record.needsReview ? (
         <p>
           <Badge tone="primary" data-testid="needs-review">

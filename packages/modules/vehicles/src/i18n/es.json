@@ -25,11 +25,16 @@
     },
     "entity": {
       "vehicle": "Vehículo",
+      "odometer": "Cuentakilómetros",
       "refuel": "Repostaje",
       "serviceRecord": "Intervención",
       "servicePlan": "Mantenimiento periódico",
       "inspection": "Inspección",
-      "insurancePolicy": "Seguro"
+      "insurancePolicy": "Seguro",
+      "issue": "Avería",
+      "taxPayment": "Impuesto de circulación",
+      "fine": "Multa",
+      "otherCost": "Otro coste"
     },
     "widget": {
       "upcoming": "Próximos vencimientos",
@@ -52,12 +57,14 @@
           "C": "C",
           "B": "B",
           "NONE": "Sin distintivo"
-        }
+        },
+        "taxName": "Impuesto de circulación (IVTM)"
       },
       "GENERIC": {
         "name": "Otro país",
         "inspectionName": "Inspección",
-        "recheckName": "Repetir la inspección"
+        "recheckName": "Repetir la inspección",
+        "taxName": "Impuesto de circulación"
       }
     },
     "refuel": {
@@ -76,7 +83,12 @@
       "insurance": "Vence el seguro de {vehicle}",
       "insuranceOf": "Vence el seguro de {vehicle} ({insurer})",
       "service": "{plan} · {vehicle}",
-      "serviceKm": "{plan} · {vehicle}, a los {km, number} km"
+      "serviceKm": "{plan} · {vehicle}, a los {km, number} km",
+      "tax": {
+        "ES": "IVTM {year} de {vehicle}",
+        "GENERIC": "Impuesto {year} de {vehicle}"
+      },
+      "fine": "Fin del pronto pago de una multa de {vehicle}"
     },
     "calendar": {
       "serviceRecord": "{title} · {vehicle}",
@@ -94,7 +106,23 @@
         "insurance": {
           "title": "Anota el seguro de {vehicle}",
           "body": "Has marcado el recordatorio como hecho. Renueva la póliza para que fogarr avise del próximo vencimiento."
+        },
+        "tax": {
+          "title": "Anota el impuesto de {vehicle}",
+          "body": "Has marcado el recordatorio como hecho. Apunta cuánto se pagó para que fogarr avise el año que viene."
+        },
+        "fine": {
+          "title": "Anota el pago de la multa de {vehicle}",
+          "body": "Has marcado el recordatorio como hecho. Apunta cuánto se pagó o cambia su estado."
         }
+      },
+      "issueReported": {
+        "title": "Avería en {vehicle}",
+        "body": "{member} ha avisado: {title}"
+      },
+      "odometerStale": {
+        "title": "Actualiza los kilómetros de {vehicle}",
+        "body": "Hace más de {days, number} días que no hay una lectura"
       }
     },
     "cost": {
@@ -106,14 +134,21 @@
         "GENERIC": "Inspección · {vehicle}"
       },
       "insurance": "Seguro · {vehicle}",
-      "insuranceOf": "Seguro {insurer} · {vehicle}"
+      "insuranceOf": "Seguro {insurer} · {vehicle}",
+      "taxPayment": {
+        "ES": "IVTM {year} · {vehicle}",
+        "GENERIC": "Impuesto {year} · {vehicle}"
+      },
+      "fine": "Multa · {vehicle}",
+      "otherCost": "{title} · {vehicle}"
     },
     "activity": {
       "vehicle": {
         "created": "Se añadió «{name}»",
         "updated": "Se editó «{name}»",
         "archived": "Se archivó «{name}»",
-        "restored": "Se recuperó «{name}»"
+        "restored": "Se recuperó «{name}»",
+        "deleted": "Se borró «{name}» para siempre"
       },
       "refuel": {
         "recorded": "Se anotó un repostaje de «{vehicle}»",
@@ -140,6 +175,29 @@
         "updated": "Se editó el seguro de «{vehicle}»",
         "renewed": "Se renovó el seguro de «{vehicle}»",
         "deleted": "Se borró una póliza de «{vehicle}»"
+      },
+      "issue": {
+        "reported": "Se avisó de una avería de «{vehicle}»: «{title}»",
+        "updated": "Se editó la avería «{title}» de «{vehicle}»",
+        "statusChanged": "Cambió el estado de la avería «{title}» de «{vehicle}»",
+        "deleted": "Se borró la avería «{title}» de «{vehicle}»"
+      },
+      "taxPayment": {
+        "created": "Se apuntó el impuesto de {year} de «{vehicle}»",
+        "updated": "Se editó el impuesto de {year} de «{vehicle}»",
+        "paid": "Se pagó el impuesto de {year} de «{vehicle}»",
+        "deleted": "Se borró el impuesto de {year} de «{vehicle}»"
+      },
+      "fine": {
+        "recorded": "Se apuntó una multa de «{vehicle}»",
+        "updated": "Se editó una multa de «{vehicle}»",
+        "statusChanged": "Cambió el estado de una multa de «{vehicle}»",
+        "deleted": "Se borró una multa de «{vehicle}»"
+      },
+      "otherCost": {
+        "recorded": "Se apuntó «{title}» en «{vehicle}»",
+        "updated": "Se editó «{title}» de «{vehicle}»",
+        "deleted": "Se borró «{title}» de «{vehicle}»"
       }
     },
     "errors": {
@@ -150,7 +208,9 @@
       "ODOMETER_INCONSISTENT": "Los kilómetros no encajan con otra lectura",
       "REFUEL_AMOUNTS_MISMATCH": "La cantidad, el precio y el importe no cuadran",
       "ENERGY_NOT_ALLOWED": "Este vehículo no usa esa energía",
-      "PLAN_REQUIRES_ODOMETER": "Indica los kilómetros de la última vez o anota antes una lectura"
+      "PLAN_REQUIRES_ODOMETER": "Indica los kilómetros de la última vez o anota antes una lectura",
+      "TAX_YEAR_EXISTS": "Ya está apuntado el impuesto de ese año",
+      "CONFIRM_NAME_MISMATCH": "El nombre no coincide con el del vehículo"
     },
     "common": {
       "other": "Otro",
@@ -200,7 +260,12 @@
       "estimated": "Hacia el {date}, según el uso",
       "remaining": "faltan {km}",
       "exceeded": "pasado por {km}",
-      "atKm": "a los {km}"
+      "atKm": "a los {km}",
+      "taxOf": {
+        "ES": "IVTM {year}",
+        "GENERIC": "Impuesto {year}"
+      },
+      "fine": "Pronto pago de una multa"
     },
     "files": {
       "takePhoto": "Hacer foto",
@@ -426,7 +491,6 @@
       "deltaSame": "Lo mismo que el periodo anterior",
       "documents": "Documentos de la póliza",
       "addDocument": "Añadir documento",
-      "deferred": "La póliza empieza más adelante: se guarda sin crear el gasto. Cuando empiece podrás pasarla a Gastos desde su ficha.",
       "nobody": "Sin indicar",
       "yes": "Sí",
       "no": "No",
@@ -439,6 +503,8 @@
         "endDate": "Termina el",
         "endHint": "El último día que cubre.",
         "premium": "Prima de todo el periodo",
+        "paidOn": "Fecha de pago",
+        "paidOnHint": "Es la fecha del gasto, aunque la póliza empiece más adelante.",
         "paymentFrequency": "Forma de pago",
         "autoRenews": "Se renueva sola",
         "policyholder": "Tomador",
@@ -452,7 +518,8 @@
         "startDate": "Elige cuándo empieza",
         "endDate": "Tiene que terminar después de empezar",
         "excess": "Escribe la franquicia con dos decimales como máximo",
-        "amount": "Escribe una prima de 0 o más, con dos decimales como máximo"
+        "amount": "Escribe una prima de 0 o más, con dos decimales como máximo",
+        "paidOn": "Elige cuándo la pagas: hoy o un día anterior"
       },
       "removeTitle": "¿Borrar esta póliza?",
       "removeBody": "Se borran también su coste y su aviso."
@@ -464,7 +531,8 @@
         "year": "Últimos 12 meses",
         "thisYear": "Este año",
         "lastYear": "El año pasado",
-        "all": "Todo"
+        "all": "Todo",
+        "owned": "Desde la compra"
       },
       "total": "Total",
       "byCategory": "Por categoría",
@@ -472,13 +540,27 @@
       "month": "Mes",
       "amount": "Importe",
       "records": "{count, plural, one {# registro} other {# registros}}",
-      "empty": "No hay costes en este periodo. Salen solos de los repostajes, las intervenciones, las inspecciones y los seguros que tengan importe.",
-      "truncated": "Solo se enseñan los registros más recientes; los totales los cuentan todos."
+      "empty": "No hay costes en este periodo. Salen solos de lo que apuntes con importe: repostajes, taller, inspecciones, seguro, impuesto, multas y otros costes.",
+      "truncated": "Solo se enseñan los registros más recientes; los totales los cuentan todos.",
+      "overTime": "Evolución",
+      "groupBy": "Agrupar por",
+      "year": "Año",
+      "chartMonth": "{title}: gráfica de barras por mes; las cifras están en la tabla de debajo",
+      "chartYear": "{title}: gráfica de barras por año; las cifras están en la tabla de debajo",
+      "export": {
+        "title": "Descargar en CSV",
+        "hint": "Se abre con cualquier hoja de cálculo. Lleva todo el historial del vehículo",
+        "costs": "Costes",
+        "refuels": "Repostajes y recargas"
+      }
     },
     "papers": {
       "seeInspections": "Ver las inspecciones",
       "seeInsurance": "Ver el seguro",
-      "noPolicy": "Sin una póliza vigente"
+      "noPolicy": "Sin una póliza vigente",
+      "pinned": "A mano",
+      "origin": "Ficheros: {origin}",
+      "noFiles": "Sin ficheros"
     },
     "serviceKind": {
       "MAINTENANCE": "Mantenimiento",
@@ -588,7 +670,11 @@
       "archiveConfirm": "¿Archivar «{name}»?",
       "archiveReason": "Motivo",
       "salePrice": "Precio de venta",
-      "finalOdometer": "Kilómetros finales"
+      "finalOdometer": "Kilómetros finales",
+      "estimatedValue": "Valor actual estimado",
+      "estimatedValueHint": "Con el precio de compra, sirve para saber cuánto ha perdido de valor",
+      "estimatedValueDate": "Fecha de esa valoración",
+      "taxExempt": "No tiene que pagarlo: {tax}"
     },
     "detail": {
       "facts": "Datos útiles",
@@ -597,7 +683,8 @@
         "summary": "Resumen",
         "maintenance": "Mantenimiento",
         "costs": "Costes",
-        "papers": "Papeles"
+        "papers": "Papeles",
+        "history": "Historial"
       },
       "archivedNote": "Está archivado: su historial se puede consultar, pero no cambiar, y no avisa de nada",
       "restore": "Recuperar",
@@ -617,7 +704,8 @@
       "primary": "{name} (principal)",
       "liters": "{value} litros",
       "oilCapacity": "Capacidad de aceite",
-      "complete": "Editar los datos"
+      "complete": "Editar los datos",
+      "valueOn": "{value} ({date})"
     },
     "garage": {
       "title": "Garaje",
@@ -632,7 +720,9 @@
         "all": "Añade el primer vehículo para llevar sus repostajes, su mantenimiento, la inspección y el seguro",
         "mine": "No figuras como conductor de ningún vehículo",
         "archived": "Aquí quedan los vehículos vendidos o dados de baja, con su historial"
-      }
+      },
+      "issues": "Averías sin resolver",
+      "openIssues": "{count, plural, one {# avería abierta} other {# averías abiertas}}"
     },
     "refuels": {
       "title": "Repostajes",
@@ -716,7 +806,16 @@
       "chart": "Consumo de cada tramo ({energy})",
       "table": "Ver los tramos en una tabla",
       "distance": "Distancia",
-      "twoEnergies": "Cada energía se calcula sobre todos los kilómetros recorridos. Para comparar, mira el coste sumado"
+      "twoEnergies": "Cada energía se calcula sobre todos los kilómetros recorridos. Para comparar, mira el coste sumado",
+      "period": "Periodo",
+      "periods": {
+        "quarter": "Últimos 3 meses",
+        "year": "Últimos 12 meses",
+        "thisYear": "Este año",
+        "all": "Todo"
+      },
+      "emptyPeriod": "Sin consumo que calcular en este periodo: hacen falta dos depósitos llenos con sus kilómetros",
+      "spending": "Gasto en energía"
     },
     "settings": {
       "title": "Ajustes de Vehículos",
@@ -734,7 +833,9 @@
       "leads": {
         "itv": "Avisos: {inspection}",
         "insurance": "Avisos: seguro",
-        "service": "Avisos: mantenimiento"
+        "service": "Avisos: mantenimiento",
+        "tax": "Avisos: {tax}",
+        "fine": "Avisos: multas"
       },
       "leadsHint": "Con cuánta antelación se avisa. Vale para los avisos futuros",
       "expenses": "Añadir a Gastos",
@@ -743,13 +844,328 @@
         "refuel": "Repostajes y recargas",
         "homeCharge": "Recargas en casa",
         "serviceRecord": "Taller y mantenimiento",
-        "insurancePolicy": "Seguro"
+        "insurancePolicy": "Seguro",
+        "fine": "Multas",
+        "otherCost": "Otros costes"
       },
       "error": {
         "km": "Escribe un número de 0 a 10.000 kilómetros",
-        "days": "Escribe un número de 0 a 180 días"
+        "days": "Escribe un número de 0 a 180 días",
+        "nudge": "Escribe un número de 0 a 365 días"
       },
-      "saved": "Ajustes guardados"
+      "saved": "Ajustes guardados",
+      "nudge": "Días sin lectura de kilómetros para pedir una",
+      "nudgeHint": "Se avisa al conductor principal si hay mantenimientos por kilómetros. Con 0 no se avisa"
+    },
+    "serviceTemplate": {
+      "engineOil": "Aceite y filtro de aceite",
+      "airFilter": "Filtro de aire",
+      "cabinFilter": "Filtro del habitáculo",
+      "fuelFilter": "Filtro de combustible",
+      "sparkPlugs": "Bujías",
+      "timingBelt": "Correa de distribución",
+      "brakeFluid": "Líquido de frenos",
+      "brakePads": "Pastillas y discos de freno",
+      "coolant": "Refrigerante",
+      "tyres": "Neumáticos",
+      "battery": "Batería de 12 V",
+      "airConditioning": "Aire acondicionado",
+      "driveChain": "Engrasar y tensar la cadena",
+      "bikeService": "Revisión general",
+      "bikeChain": "Cadena",
+      "bikeBrakes": "Frenos",
+      "wheelBearings": "Rodamientos y luces"
+    },
+    "issueSeverity": {
+      "LOW": "Leve",
+      "MEDIUM": "Media",
+      "HIGH": "Grave",
+      "IMMOBILIZED": "No puede circular"
+    },
+    "issueStatus": {
+      "OPEN": "Abierta",
+      "IN_PROGRESS": "En reparación",
+      "RESOLVED": "Resuelta",
+      "DISMISSED": "Descartada"
+    },
+    "fineStatus": {
+      "PENDING": "Pendiente",
+      "PAID": "Pagada",
+      "APPEALED": "Recurrida",
+      "CANCELLED": "Anulada"
+    },
+    "otherCostKind": {
+      "PARKING": "Aparcamiento",
+      "TOLL": "Peaje",
+      "WASH": "Lavado",
+      "ACCESSORY": "Accesorio",
+      "FINANCING": "Financiación",
+      "RENTAL": "Alquiler",
+      "ROADSIDE": "Asistencia en carretera",
+      "OTHER": "Otro"
+    },
+    "issues": {
+      "title": "Averías",
+      "new": "Apuntar avería",
+      "edit": "Editar la avería",
+      "seeAll": "Ver todas las averías",
+      "noneOpen": "No hay ninguna avería sin resolver",
+      "empty": "Apunta lo que falla en cuanto lo notes: fogarr avisa a quienes conducen el vehículo y a quienes administran el hogar.",
+      "missing": "Esa avería ya no existe",
+      "closed": "Cerradas",
+      "resolvedOn": "Resuelta el {date}",
+      "notifies": "Al guardarla se avisa a quienes conducen el vehículo y a quienes administran el hogar",
+      "cannotDrive": "El vehículo no puede circular hasta que se arregle",
+      "photos": "Fotos",
+      "repairs": "Reparaciones",
+      "repair": "Registrar reparación",
+      "repairNote": "Al guardar, la avería «{title}» queda resuelta con la fecha de esta reparación",
+      "repairOf": "Avería que arregla",
+      "fixes": "Arregla: {title}",
+      "action": {
+        "IN_PROGRESS": "Está en reparación",
+        "RESOLVED": "Marcar como resuelta",
+        "DISMISSED": "Descartar",
+        "REOPEN": "Reabrir"
+      },
+      "resolveTitle": "¿Ya está resuelta?",
+      "resolveBody": "Si alguien la ha reparado, usa mejor «Registrar reparación»: guarda también el taller y el coste.",
+      "dismissTitle": "¿Descartar «{title}»?",
+      "dismissBody": "Para lo que al final no era una avería. Deja de aparecer entre las pendientes y se puede reabrir.",
+      "field": {
+        "title": "Qué le pasa",
+        "severity": "Gravedad",
+        "occurredDate": "Desde cuándo",
+        "description": "Detalles",
+        "resolvedDate": "Resuelta el día"
+      },
+      "error": {
+        "title": "Escribe qué le pasa",
+        "occurredDate": "Elige una fecha que no sea futura",
+        "odometer": "Escribe los kilómetros sin decimales",
+        "resolvedDate": "Elige una fecha entre la de la avería y hoy"
+      },
+      "removeTitle": "¿Borrar la avería «{title}»?",
+      "removeBody": "Se borra también su lectura de kilómetros. Sus reparaciones se conservan."
+    },
+    "payment": {
+      "paidOn": "Fecha del pago",
+      "amount": "Importe pagado",
+      "error": {
+        "paidOn": "Elige la fecha del pago; no puede ser futura",
+        "amount": "Escribe el importe pagado, de 0 o más y con dos decimales como máximo"
+      },
+      "reopen": "Volver a pendiente",
+      "reopenBody": "Se borran la fecha del pago y su coste y, si lo tiene, también su gasto."
+    },
+    "taxes": {
+      "new": "Apuntar un año",
+      "newTitle": "Apuntar el impuesto de un año",
+      "edit": "Editar el impuesto",
+      "see": "Ver el impuesto",
+      "none": "Sin apuntar",
+      "exempt": "Este vehículo está exento del impuesto",
+      "empty": "Apunta el impuesto con su fecha límite y fogarr avisará a tiempo. Al pagarlo queda preparado el del año siguiente.",
+      "missing": "Ese impuesto ya no está apuntado",
+      "status": {
+        "paid": "Pagado",
+        "pending": "Pendiente",
+        "late": "Fuera de plazo"
+      },
+      "summaryDue": "El de {year} está pendiente: se puede pagar hasta el {date}",
+      "summaryPending": "El de {year} está pendiente",
+      "summaryPaid": "El de {year} está pagado",
+      "paidOn": "Pagado el {date}",
+      "until": "Hasta el {date}",
+      "noDueDate": "Sin fecha límite",
+      "estimated": "{amount} (estimado)",
+      "estimatedHint": "Copiado del año anterior: compruébalo en el recibo",
+      "pay": "Marcar como pagado",
+      "payTitle": "Pago del impuesto de {year}",
+      "nextCreated": "Queda apuntado como pendiente el de {year}",
+      "nextOpen": "Ver el de {year}",
+      "reopenTitle": "¿Devolver a pendiente el impuesto de {year}?",
+      "receipts": "Justificantes",
+      "addReceipt": "Añadir justificante",
+      "field": {
+        "year": "Año",
+        "expected": "Importe previsto",
+        "dueDate": "Último día para pagar",
+        "dueDateHint": "El fin del periodo voluntario: fogarr avisa unos días antes",
+        "isPaid": "Ya está pagado",
+        "municipality": "Municipio"
+      },
+      "error": {
+        "year": "Escribe un año entre 1950 y 2199",
+        "amount": "Escribe un importe de 0 o más, con dos decimales como máximo",
+        "dueDate": "Elige una fecha válida",
+        "paidOn": "Elige la fecha del pago; no puede ser futura"
+      },
+      "removeTitle": "¿Borrar el impuesto de {year}?",
+      "removeBody": "Se borran también su aviso y su coste."
+    },
+    "fines": {
+      "title": "Multas",
+      "new": "Apuntar multa",
+      "edit": "Editar la multa",
+      "see": "Ver las multas",
+      "pendingCount": "{count, plural, =0 {Ninguna pendiente} one {# pendiente} other {# pendientes}}",
+      "empty": "Apunta aquí las multas para no perder el plazo de pronto pago.",
+      "missing": "Esa multa ya no existe",
+      "reduced": "{amount} si se paga hasta el {date}",
+      "reducedUntil": "Pronto pago hasta el {date}",
+      "reducedExpired": "El plazo de pronto pago ya ha terminado",
+      "pay": "Marcar como pagada",
+      "payTitle": "Pago de la multa",
+      "payReduced": "Con el descuento por pronto pago",
+      "payFull": "Importe completo",
+      "action": {
+        "APPEALED": "La he recurrido",
+        "CANCELLED": "La han anulado"
+      },
+      "reopenTitle": "¿Devolver la multa a pendiente?",
+      "cancelTitle": "¿Marcar la multa como anulada?",
+      "cancelBody": "Deja de avisar. Se puede volver a poner como pendiente.",
+      "notice": "Notificación",
+      "addNotice": "Añadir la notificación",
+      "field": {
+        "description": "Motivo",
+        "offenseDate": "Fecha de la infracción",
+        "fullAmount": "Importe completo",
+        "notifiedOn": "Fecha de la notificación",
+        "notifiedHint": "Con ella se propone el plazo de pronto pago",
+        "reducedAmount": "Importe con pronto pago",
+        "reducedUntilDate": "Último día de pronto pago",
+        "reducedHint": "Propuesta según lo habitual: compruébala en la notificación",
+        "authority": "Organismo",
+        "referenceNumber": "Número de expediente",
+        "location": "Lugar",
+        "points": "Puntos que quita",
+        "driver": "Quién conducía",
+        "driverHint": "Recibirá los avisos; si no se indica, le llegan a todos"
+      },
+      "more": "Más datos",
+      "error": {
+        "description": "Escribe el motivo de la multa",
+        "offenseDate": "Elige una fecha que no sea futura",
+        "fullAmount": "Escribe el importe completo, de 0 o más y con dos decimales como máximo",
+        "notifiedOn": "La notificación tiene que estar entre la infracción y hoy",
+        "reducedAmount": "El importe con pronto pago no puede superar el completo",
+        "reducedUntilDate": "Indica hasta cuándo vale el pronto pago: no puede acabar antes de la notificación",
+        "points": "Escribe los puntos, de 0 a 12",
+        "paidOn": "La fecha del pago tiene que estar entre la infracción y hoy",
+        "paidAmount": "Escribe el importe pagado, de 0 o más y con dos decimales como máximo"
+      },
+      "removeTitle": "¿Borrar la multa «{description}»?",
+      "removeBody": "Se borran también su aviso y su coste."
+    },
+    "otherCosts": {
+      "title": "Otros costes",
+      "new": "Apuntar coste",
+      "edit": "Editar el coste",
+      "see": "Ver los otros costes",
+      "summary": "Aparcamiento, peajes, lavados, accesorios…",
+      "empty": "Para lo que no es repostaje ni taller: aparcamiento, peajes, lavados, accesorios… Cuenta en los costes del vehículo.",
+      "missing": "Ese coste ya no existe",
+      "receipts": "Justificantes",
+      "addReceipt": "Añadir justificante",
+      "field": {
+        "kind": "Tipo",
+        "description": "Descripción",
+        "costDate": "Fecha",
+        "odometerHint": "Solo como dato: no cambia el cuentakilómetros"
+      },
+      "error": {
+        "description": "Escribe una descripción",
+        "costDate": "Elige una fecha que no sea futura",
+        "amount": "Escribe un importe de 0 o más, con dos decimales como máximo",
+        "odometer": "Escribe los kilómetros sin decimales"
+      },
+      "removeTitle": "¿Borrar «{description}»?",
+      "removeBody": "Se borra también de los costes del vehículo."
+    },
+    "csv": {
+      "date": "Fecha",
+      "energy": "Energía",
+      "quantity": "Cantidad",
+      "unit": "Unidad",
+      "unitPrice": "Precio por unidad",
+      "amount": "Importe",
+      "currency": "Moneda",
+      "odometerKm": "Kilómetros",
+      "fullTank": "Depósito lleno",
+      "missedPrevious": "Falta el anterior",
+      "chargeKind": "Tipo de recarga",
+      "station": "Estación",
+      "notes": "Notas",
+      "category": "Categoría",
+      "title": "Concepto",
+      "yes": "Sí",
+      "no": "No"
+    },
+    "tco": {
+      "title": "Coste total de propiedad",
+      "usageTitle": "Costes de uso",
+      "between": "Del {from} al {to}",
+      "untilDay": "Todo lo apuntado, hasta el {to}",
+      "perKm": "Por kilómetro",
+      "perKmValue": "{amount} por km",
+      "perMonth": "Por mes",
+      "distance": "Kilómetros recorridos",
+      "made": "De qué se compone",
+      "depreciation": "Depreciación (compra menos valor)",
+      "appreciation": "Ha ganado valor",
+      "usage": "Solo los costes de uso",
+      "missingTitle": "Para tener la cifra completa falta:",
+      "missing": {
+        "price": "El precio de compra, para contar lo que ha perdido de valor",
+        "value": "Cuánto vale ahora (o por cuánto se vendió)",
+        "date": "La fecha de compra, para contar desde ese día",
+        "distance": "Lecturas del cuentakilómetros, para el coste por kilómetro"
+      },
+      "includeFines": "Contar las multas",
+      "records": "Ver los registros que suma"
+    },
+    "timeline": {
+      "filter": "Qué se ve",
+      "all": "Todo",
+      "empty": "Aquí se irá viendo todo lo que apuntes del vehículo",
+      "emptyKind": "No hay nada de este tipo",
+      "kind": {
+        "REFUEL": "Repostaje o recarga",
+        "SERVICE": "Taller y mantenimiento",
+        "INSPECTION": "Inspección",
+        "INSURANCE": "Seguro",
+        "TAX": "Impuesto",
+        "FINE": "Multa",
+        "OTHER_COST": "Otro coste",
+        "ISSUE": "Avería",
+        "ODOMETER": "Lectura de kilómetros"
+      }
+    },
+    "remove": {
+      "title": "Borrar para siempre",
+      "hint": "Se borra con todo su historial y no se puede recuperar",
+      "hintArchive": "Se borra con todo su historial y no se puede recuperar. Si lo has vendido o dado de baja, archívalo: así conservas lo apuntado",
+      "action": "Borrar para siempre",
+      "confirm": "¿Borrar «{name}» para siempre?",
+      "lost": "Se pierden sus repostajes, lecturas, mantenimientos, averías, inspecciones, seguros, impuestos, multas, otros costes, documentos y avisos. No se puede deshacer.",
+      "deleteExpenses": "Borrar también sus gastos",
+      "deleteExpensesHint": "Se borran los gastos que salieron de este vehículo, salvo los ya liquidados, que se quedan en Gastos",
+      "keepExpensesHint": "Todos sus gastos se quedan en Gastos, sin el enlace al vehículo",
+      "allocated": "Los gastos que le habíais imputado a mano no se borran: solo dejan de estar imputados.",
+      "typeName": "Escribe «{name}» para confirmarlo"
+    },
+    "templates": {
+      "title": "Mantenimiento sugerido (opcional)",
+      "hint": "Intervalos orientativos: mira los del manual y cámbialos si hace falta. Se empieza a contar desde hoy",
+      "pick": "Empezar por uno habitual",
+      "pickHint": "Rellena el nombre y unos intervalos orientativos, que puedes cambiar antes de guardar",
+      "custom": "Escribirlo a mano",
+      "error": {
+        "plans": "Revisa el mantenimiento sugerido: cada uno necesita sus kilómetros, sus meses o las dos cosas",
+        "plansOdometer": "Escribe los kilómetros actuales (en «Completar ahora») o deja solo los meses en el mantenimiento sugerido"
+      }
     }
   }
 }

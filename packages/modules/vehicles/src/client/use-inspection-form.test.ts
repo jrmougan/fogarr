@@ -3,7 +3,7 @@ import type { InspectionDetail } from "../contract/schemas";
 import { inspectionCreateInput, inspectionProblem, inspectionToDraft, inspectionUpdateInput, newInspectionDraft, proposedDates, type InspectionDraft } from "./use-inspection-form";
 
 const TODAY = "2026-12-21";
-const CAR = { type: "CAR", firstRegistrationDate: "2020-05-10" };
+const CAR = { type: "CAR", firstRegistrationDate: "2020-05-10", nextInspectionDate: null };
 const draft = (patch: Partial<InspectionDraft> = {}): InspectionDraft => ({ ...newInspectionDraft(TODAY), ...patch });
 const inspection: InspectionDetail = {
   id: "i1",
@@ -34,6 +34,11 @@ describe("formulario de una inspección", () => {
     expect(proposedDates("ES", CAR, "2026-12-21", TODAY).validUntilDate).toBe("2028-12-21");
     expect(proposedDates("ES", { ...CAR, firstRegistrationDate: null }, TODAY, TODAY).validUntilDate).toBe("");
     expect(proposedDates("GENERIC", CAR, TODAY, TODAY)).toEqual({ validUntilDate: "", recheckByDate: "" });
+    // Suspender otra vez no alarga el plazo, que corre desde la primera (art. 11.2); agotado, empieza otro.
+    const pendingRecheck = { inspectionDate: "2026-11-02", recheckByDate: "2027-01-02" };
+    expect(proposedDates("ES", { ...CAR, pendingRecheck }, "2026-12-17", TODAY).recheckByDate).toBe("2027-01-02");
+    expect(proposedDates("ES", { ...CAR, pendingRecheck }, "2027-01-02", TODAY).recheckByDate).toBe("2027-03-02");
+    expect(proposedDates("ES", { ...CAR, pendingRecheck }, "2026-10-01", TODAY).recheckByDate).toBe("2026-12-01");
     expect(proposedDates("ES", CAR, "", TODAY)).toEqual({ validUntilDate: "", recheckByDate: "" });
   });
 

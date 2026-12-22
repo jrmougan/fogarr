@@ -4,9 +4,15 @@
 import type { EntityDef, ModuleDescriptor } from "@fogarr/core/kernel";
 import { VEHICLES_DEFAULT_SETTINGS, vehiclesSettingsSchema } from "./domain/settings";
 import {
+  fineEventSchema,
+  fineStatusEventSchema,
   inspectionEventSchema,
   inspectionRecordedEventSchema,
+  issueEventSchema,
+  issueReportedEventSchema,
+  issueStatusEventSchema,
   odometerReadingEventSchema,
+  otherCostEventSchema,
   policyEventSchema,
   policyRenewedEventSchema,
   refuelEventSchema,
@@ -14,7 +20,9 @@ import {
   servicePlanEventSchema,
   serviceRecordEventSchema,
   serviceRecordRecordedEventSchema,
+  taxPaymentEventSchema,
   vehicleArchivedEventSchema,
+  vehicleDeletedEventSchema,
   vehicleEventSchema,
 } from "./domain/types";
 
@@ -62,12 +70,19 @@ export const vehiclesDescriptor: ModuleDescriptor = {
   // Apartado 4.4. Los registros no tienen ruta propia sin conocer su vehículo: `/vehicles/go/…` la busca.
   entities: [
     { type: "vehicle", labelKey: "vehicles.entity.vehicle", icon: "Car", attachable: true, remindable: true, costable: false, costAllocationPermission: "vehicles.record.create", readPermission: "vehicles.vehicle.read", href: (id) => `/vehicles/${id}` },
+    // Su id es el del vehículo: lleva el aviso de lectura antigua directo al formulario (RF-VEH-07c b).
+    child("odometer", "Gauge", { attachable: false, costable: false, href: (id) => `/vehicles/${id}/odometer?new=1` }),
     child("refuel", "Fuel", { costReceiptRoles: ["receipt"] }),
     child("servicePlan", "CalendarClock", { attachable: false, remindable: true, costable: false }),
     child("serviceRecord", "Wrench", { costReceiptRoles: ["invoice"] }),
     // El informe y la póliza llevan datos personales: no pasan al gasto.
     child("inspection", "ClipboardCheck", { remindable: true }),
     child("insurancePolicy", "ShieldCheck", { remindable: true }),
+    child("issue", "TriangleAlert", { costable: false }),
+    child("taxPayment", "Landmark", { remindable: true, costReceiptRoles: ["receipt"] }),
+    // La notificación de una multa lleva datos personales: no pasa al gasto.
+    child("fine", "Siren", { remindable: true }),
+    child("otherCost", "Receipt", { costReceiptRoles: ["receipt"] }),
   ],
   // Para lo demás valen los tipos del núcleo (póliza, factura, garantía…).
   documentKinds: [
@@ -76,12 +91,13 @@ export const vehiclesDescriptor: ModuleDescriptor = {
     { key: "vehicles.insuranceReceipt", labelKey: "vehicles.document.insuranceReceipt" },
     { key: "vehicles.inspectionReport", labelKey: "vehicles.document.inspectionReport" },
   ],
-  // Apartado 9.1. Sin nombres, matrículas ni importes.
+  // Apartado 9.1. Sin nombres de personas, matrículas ni importes; borrar un vehículo dice cuál era.
   events: [
     { name: "vehicles.vehicle.created", schema: vehicleEventSchema, audit: true },
     { name: "vehicles.vehicle.updated", schema: vehicleEventSchema, audit: true },
     { name: "vehicles.vehicle.archived", schema: vehicleArchivedEventSchema, audit: true },
     { name: "vehicles.vehicle.restored", schema: vehicleEventSchema, audit: true },
+    { name: "vehicles.vehicle.deleted", schema: vehicleDeletedEventSchema, audit: true },
     { name: "vehicles.odometerReading.recorded", schema: odometerReadingEventSchema, audit: false },
     { name: "vehicles.refuel.recorded", schema: refuelRecordedEventSchema, audit: true },
     { name: "vehicles.refuel.updated", schema: refuelEventSchema, audit: true },
@@ -99,6 +115,21 @@ export const vehiclesDescriptor: ModuleDescriptor = {
     { name: "vehicles.insurancePolicy.updated", schema: policyEventSchema, audit: true },
     { name: "vehicles.insurancePolicy.renewed", schema: policyRenewedEventSchema, audit: true },
     { name: "vehicles.insurancePolicy.deleted", schema: policyEventSchema, audit: true },
+    { name: "vehicles.issue.reported", schema: issueReportedEventSchema, audit: true },
+    { name: "vehicles.issue.updated", schema: issueEventSchema, audit: true },
+    { name: "vehicles.issue.statusChanged", schema: issueStatusEventSchema, audit: true },
+    { name: "vehicles.issue.deleted", schema: issueEventSchema, audit: true },
+    { name: "vehicles.taxPayment.created", schema: taxPaymentEventSchema, audit: true },
+    { name: "vehicles.taxPayment.updated", schema: taxPaymentEventSchema, audit: true },
+    { name: "vehicles.taxPayment.paid", schema: taxPaymentEventSchema, audit: true },
+    { name: "vehicles.taxPayment.deleted", schema: taxPaymentEventSchema, audit: true },
+    { name: "vehicles.fine.recorded", schema: fineEventSchema, audit: true },
+    { name: "vehicles.fine.updated", schema: fineEventSchema, audit: true },
+    { name: "vehicles.fine.statusChanged", schema: fineStatusEventSchema, audit: true },
+    { name: "vehicles.fine.deleted", schema: fineEventSchema, audit: true },
+    { name: "vehicles.otherCost.recorded", schema: otherCostEventSchema, audit: true },
+    { name: "vehicles.otherCost.updated", schema: otherCostEventSchema, audit: true },
+    { name: "vehicles.otherCost.deleted", schema: otherCostEventSchema, audit: true },
   ],
   dashboard: [{ id: "vehicles.upcoming", order: 40, size: "wide", permission: "vehicles.vehicle.read" }],
   settings: { schema: vehiclesSettingsSchema, defaults: VEHICLES_DEFAULT_SETTINGS },

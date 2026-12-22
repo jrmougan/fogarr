@@ -18,6 +18,8 @@ export interface PolicyDraft {
   endDate: string;
   /** Prima de todo el periodo. */
   amount: string;
+  /** Cuándo se paga: la fecha del gasto, aunque la póliza empiece después. Solo cuenta con prima. */
+  paidOn: string;
   paymentFrequency: VehiclePaymentFrequency;
   autoRenews: boolean;
   policyholderMemberId: string | null;
@@ -45,6 +47,7 @@ export const newPolicyDraft = (today: PlainDate): PolicyDraft => ({
   startDate: today,
   endDate: yearFrom(today),
   amount: "",
+  paidOn: today,
   paymentFrequency: "ANNUAL",
   autoRenews: true,
   policyholderMemberId: null,
@@ -52,7 +55,7 @@ export const newPolicyDraft = (today: PlainDate): PolicyDraft => ({
   notes: "",
 });
 
-export const policyToDraft = (policy: InsurancePolicy, decimal: string): PolicyDraft => ({
+export const policyToDraft = (policy: InsurancePolicy, decimal: string, today: PlainDate): PolicyDraft => ({
   insurerContactId: policy.insurerContactId,
   policyNumber: policy.policyNumber ?? "",
   coverage: isKnownValue(VEHICLE_INSURANCE_COVERAGES, policy.coverage) ? policy.coverage : "OTHER",
@@ -60,6 +63,7 @@ export const policyToDraft = (policy: InsurancePolicy, decimal: string): PolicyD
   startDate: policy.startDate,
   endDate: policy.endDate,
   amount: centsText(policy.amountCents, decimal),
+  paidOn: policy.paidOn ?? today,
   paymentFrequency: isKnownValue(VEHICLE_PAYMENT_FREQUENCIES, policy.paymentFrequency) ? policy.paymentFrequency : "ANNUAL",
   autoRenews: policy.autoRenews,
   policyholderMemberId: policy.policyholderMemberId,
@@ -67,18 +71,20 @@ export const policyToDraft = (policy: InsurancePolicy, decimal: string): PolicyD
   notes: policy.notes ?? "",
 });
 
-/** Todo se copia salvo la prima, que hay que escribir. */
-export const renewalDraft = (policy: InsurancePolicy, decimal: string): PolicyDraft => ({ ...policyToDraft(policy, decimal), ...nextPeriod(policy), amount: "" });
+/** Todo se copia salvo la prima, que hay que escribir, y su fecha de pago, que es hoy. */
+export const renewalDraft = (policy: InsurancePolicy, decimal: string, today: PlainDate): PolicyDraft => ({ ...policyToDraft(policy, decimal, today), ...nextPeriod(policy), amount: "", paidOn: today });
 
-export type PolicyProblem = "insurer" | "startDate" | "endDate" | "excess" | "amount";
+export type PolicyProblem = "insurer" | "startDate" | "endDate" | "excess" | "amount" | "paidOn";
 
 /** `needsInsurer`: obligatoria al crear; una guardada puede haberla perdido con su contacto. */
-export function policyProblem(draft: PolicyDraft, needsInsurer: boolean): PolicyProblem | null {
+export function policyProblem(draft: PolicyDraft, needsInsurer: boolean, today: PlainDate, savedPaidOn?: string | null): PolicyProblem | null {
   if (needsInsurer && draft.insurerContactId === null) return "insurer";
   if (!isPlainDate(draft.startDate)) return "startDate";
   if (!isPlainDate(draft.endDate) || draft.endDate < draft.startDate) return "endDate";
   if (!isAmountText(draft.excess)) return "excess";
-  return isAmountText(draft.amount) ? null : "amount";
+  if (!isAmountText(draft.amount)) return "amount";
+  if (draft.amount.trim() === "" || draft.paidOn === savedPaidOn) return null;
+  return isPlainDate(draft.paidOn) && draft.paidOn <= today ? null : "paidOn";
 }
 
 const fields = (draft: PolicyDraft) => ({
@@ -87,6 +93,7 @@ const fields = (draft: PolicyDraft) => ({
   excessCents: draft.excess.trim() === "" ? null : parseCents(draft.excess),
   startDate: draft.startDate,
   endDate: draft.endDate,
+  ...(draft.amount.trim() === "" ? {} : { paidOn: draft.paidOn }),
   paymentFrequency: draft.paymentFrequency,
   autoRenews: draft.autoRenews,
   policyholderMemberId: draft.policyholderMemberId,
@@ -98,8 +105,8 @@ const fields = (draft: PolicyDraft) => ({
 export const policyCreateInput = (draft: PolicyDraft, insurerContactId: string, cost?: CostOptions): CreatePolicyInput => ({ insurerContactId, ...fields(draft), ...costInput(draft.amount, cost) });
 
 /** Solo lo que cambia. */
-export function policyUpdateInput(draft: PolicyDraft, policy: PolicyDetail, decimal: string, cost?: CostOptions): UpdatePolicyInput {
-  const original = policyToDraft(policy, decimal);
+export function policyUpdateInput(draft: PolicyDraft, policy: PolicyDetail, decimal: string, today: PlainDate, cost?: CostOptions): UpdatePolicyInput {
+  const original = policyToDraft(policy, decimal, today);
   return {
     ...changedFields({ insurerContactId: draft.insurerContactId, ...fields(draft) }, { insurerContactId: original.insurerContactId, ...fields(original) }),
     ...costInput(draft.amount, cost, policy.amountCents),

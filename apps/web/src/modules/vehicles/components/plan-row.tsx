@@ -108,7 +108,7 @@ export function PlanRow({ household, vehicle, plan, highlighted = false }: { hou
         <p className="text-sm" data-testid="plan-needs-readings">
           {t("vehicles.plans.needsReadings")}{" "}
           {mayWrite(household, vehicle, "vehicles.log.create") ? (
-            <Link to="/h/$householdId/vehicles/$vehicleId/odometer" params={params} className={linkClass}>
+            <Link to="/h/$householdId/vehicles/$vehicleId/odometer" params={params} search={{ new: true }} className={linkClass}>
               {t("vehicles.plans.addReading")}
             </Link>
           ) : null}

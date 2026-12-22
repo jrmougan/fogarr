@@ -44,6 +44,13 @@ export function useRestoreVehicle() {
   return useMutation(api.vehicles.restore.mutationOptions({ onSuccess: invalidate }));
 }
 
+/** Borrado definitivo; pide el nombre (RF-VEH-05). */
+export function useRemoveVehicle() {
+  const api = useVehiclesApi();
+  const invalidate = useInvalidateVehicles();
+  return useMutation(api.vehicles.remove.mutationOptions({ onSuccess: invalidate }));
+}
+
 /** Conductores habituales y cuál es el principal (RF-VEH-32). */
 export function useReplaceDrivers() {
   const api = useVehiclesApi();

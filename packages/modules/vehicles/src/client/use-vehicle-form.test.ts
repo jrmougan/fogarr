@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { createVehicleSchema, updateVehicleSchema, type VehicleDetail } from "../domain/types";
-import { draftSections, newVehicleDraft, setPrimaryDriver, toggleDriver, vehicleCreateInput, vehicleDraftProblem, vehicleDraftSuggestions, vehicleDraftWarnings, vehicleToDraft, vehicleUpdateInput, type VehicleDraft } from "./use-vehicle-form";
+import { draftPlans, draftSections, newVehicleDraft, setPrimaryDriver, toggleDriver, vehicleCreateInput, vehicleDraftProblem, vehicleDraftSuggestions, vehicleDraftWarnings, vehicleToDraft, vehicleUpdateInput, type VehicleDraft } from "./use-vehicle-form";
 
 const TODAY = "2026-12-22";
 const draft = (patch: Partial<VehicleDraft> = {}): VehicleDraft => ({ ...newVehicleDraft(), name: "León", ...patch });
 const saved = {
   id: "v1", type: "CAR", name: "León", make: "Seat", model: null, trim: null, modelYear: 2023, plate: "1234BCD", vin: null, fuelType: "GASOLINE", firstRegistrationDate: "2023-05-10", nextInspectionDate: null, environmentalLabel: "C", color: null,
   displacementCc: null, powerKw: 110, fiscalHorsepower: 11.64, tankCapacityMl: 50_000, batteryCapacityWh: null, homeElectricityPriceMillis: null, quickFacts: { tyreSizeFront: "205/55 R16", oilCapacityMl: 4_300 }, estimatedAnnualKm: 12_000,
-  isInspectionExempt: false, ownershipKind: "OWNED", purchaseDate: null, purchasePriceCents: 1_850_050, purchaseOdometerKm: null, notes: null, photoAttachmentId: null, drivers: [], tracksOdometer: true, tracksEnergy: true, hasInspection: true, hasInsurance: true, hasTax: true,
+  isInspectionExempt: false, ownershipKind: "OWNED", purchaseDate: null, purchasePriceCents: 1_850_050, purchaseOdometerKm: null, estimatedValueCents: null, estimatedValueDate: null, isTaxExempt: false, notes: null, photoAttachmentId: null, drivers: [], tracksOdometer: true, tracksEnergy: true, hasInspection: true, hasInsurance: true, hasTax: true,
 } as unknown as VehicleDetail;
 
 describe("formulario de la ficha", () => {
@@ -27,7 +27,7 @@ describe("formulario de la ficha", () => {
 
   it("RF-VEH-02 a y b: las secciones y el combustible siguen al tipo hasta que se tocan", () => {
     expect(vehicleCreateInput(draft({ type: "BICYCLE" }))).toEqual({ type: "BICYCLE", name: "León", fuelType: "NONE", ownershipKind: "OWNED" });
-    expect(draftSections(draft({ type: "BICYCLE" }))).toEqual({ tracksOdometer: false, tracksEnergy: false, hasInspection: false, hasInsurance: false });
+    expect(draftSections(draft({ type: "BICYCLE" }))).toEqual({ tracksOdometer: false, tracksEnergy: false, hasInspection: false, hasInsurance: false, hasTax: false });
     expect(vehicleCreateInput(draft({ type: "EBIKE", sections: { hasInsurance: true } }))).toMatchObject({ fuelType: "ELECTRIC", hasInsurance: true });
     expect(vehicleCreateInput(draft({ sections: { hasInspection: false } }))).toMatchObject({ hasInspection: false });
     expect(vehicleCreateInput(draft({ type: "BICYCLE", currentOdometer: "10" }))).not.toHaveProperty("currentOdometerKm");
@@ -57,6 +57,35 @@ describe("formulario de la ficha", () => {
     expect(vehicleDraftWarnings({ plate: "AA-123-ZZ", vin: "VSSZZZ5FZORO12345" }, "ES")).toEqual(["PLATE_FORMAT_UNUSUAL", "VIN_SUSPICIOUS"]);
     expect(vehicleDraftWarnings({ plate: "AA-123-ZZ", vin: "ABC-1" }, "GENERIC")).toEqual([]);
     expect(vehicleDraftWarnings({ plate: "1234 bcd", vin: "" }, "ES")).toEqual([]);
+  });
+
+  it("RF-VEH-15 a y b (alta): se eligen las plantillas y se cambian sus intervalos; un eléctrico no ofrece aceite", () => {
+    const keys = (patch: Partial<VehicleDraft>) => draftPlans(draft(patch)).map(({ template }) => template.key);
+    expect(keys({})).toContain("engineOil");
+    for (const key of ["engineOil", "sparkPlugs", "timingBelt"]) expect(keys({ fuelType: "ELECTRIC" })).not.toContain(key);
+    const chosen = draft({ currentOdometer: "61200", plans: { engineOil: { title: "Aceite", intervalKm: "10.000" }, brakeFluid: { title: "Líquido de frenos" } } });
+    expect(vehicleDraftProblem(chosen)).toBeNull();
+    const input = vehicleCreateInput(chosen);
+    expect(input.plans).toEqual([{ title: "Aceite", intervalKm: 10_000, intervalMonths: 12 }, { title: "Líquido de frenos", intervalKm: null, intervalMonths: 24 }]);
+    expect(createVehicleSchema.safeParse(input).success).toBe(true);
+    // Al cambiar a eléctrico deja de ofrecerse, y no viaja aunque estuviera elegido.
+    expect(vehicleCreateInput({ ...chosen, fuelType: "ELECTRIC" }).plans?.map((plan) => plan.title)).toEqual(["Líquido de frenos"]);
+    expect(vehicleCreateInput(draft())).not.toHaveProperty("plans");
+  });
+
+  it("RF-VEH-15 b y RF-VEH-13 (alta): un plan necesita algún intervalo y, si va por kilómetros, los actuales", () => {
+    const oil = (choice: object, patch: Partial<VehicleDraft> = {}) => draft({ plans: { engineOil: { title: "Aceite", ...choice } }, ...patch });
+    expect(vehicleDraftProblem(oil({}))).toBe("plansOdometer");
+    expect(vehicleDraftProblem(oil({ intervalKm: "" }))).toBeNull();
+    expect(vehicleDraftProblem(oil({ intervalKm: "", intervalMonths: "" }))).toBe("plans");
+    expect(vehicleDraftProblem(oil({ intervalMonths: "0" }, { currentOdometer: "10" }))).toBe("plans");
+    // Sin cuentakilómetros, solo por tiempo.
+    expect(vehicleCreateInput(oil({}, { sections: { tracksOdometer: false } })).plans).toEqual([{ title: "Aceite", intervalKm: null, intervalMonths: 12 }]);
+  });
+
+  it("RF-VEH-25 (exención) y RF-VEH-40 (valor actual): se editan en la ficha", () => {
+    const original = vehicleToDraft(saved, ",");
+    expect(vehicleUpdateInput({ ...original, isTaxExempt: true, estimatedValue: "9000", estimatedValueDate: "2026-12-01", sections: { ...original.sections, hasTax: false } }, original)).toEqual({ isTaxExempt: true, estimatedValueCents: 900_000, estimatedValueDate: "2026-12-01", hasTax: false });
   });
 
   it("RF-VEH-32: siempre hay un conductor principal", () => {

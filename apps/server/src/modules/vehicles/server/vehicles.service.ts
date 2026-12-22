@@ -11,28 +11,33 @@ import { addToPlainDate } from "@fogarr/core/lib/dates";
 import { createId } from "@fogarr/core/lib/ids";
 import { listForMany } from "@/core/attachments";
 import { instantFromDb, jsonb, toPage, type TenantDb } from "@/core/db";
-import { archiveDocumentsFor, restoreDocumentsFor } from "@/core/documents";
+import { listCostsBySubject, lockCostSource, removeAllocationsFor, removeCost } from "@/core/costs";
+import { archiveDocumentsFor, removeDocumentsFor, restoreDocumentsFor } from "@/core/documents";
 import { emit } from "@/core/events";
 import type { Translate } from "@/core/i18n";
 import type { HouseholdContext } from "@/core/kernel";
 import { requirePermission } from "@/core/permissions";
-import { setAttachments } from "./attachment-links";
-import { lockVehicle, readVehicle, refOf, sourceOf, todayOf, vehicleQuery, writableVehicle, type VehicleRow } from "./common";
+import { cancelForFrom } from "@/core/reminders";
+import { releaseAttachments, setAttachments } from "./attachment-links";
+import { inBatches } from "./batches";
+import { lockVehicle, readVehicle, refOf, sourceOf, todayOf, vehicleQuery, writableVehicle, type VehicleRow, type VehiclesEntity } from "./common";
 import { averagesSince, loadEnergyLogs } from "./consumption";
 import type { In, Out } from "./contract-types";
 import { loadDrivers, setDrivers } from "./drivers";
 import { loadDues, type VehicleDues } from "./dues";
-import { invalid, isUniqueViolation, plateTaken, sectionDisabled } from "./errors";
+import { confirmNameMismatch, invalid, isUniqueViolation, plateTaken, sectionDisabled } from "./errors";
 import { loadPendingRecheck } from "./inspections.service";
 import { loadCurrentPolicies } from "./insurance.service";
+import { loadOpenIssues, openIssueRows } from "./issues.service";
 import { pastDay } from "./log-input";
 import { insertReading } from "./odometer.service";
 import { setDerivedReading } from "./odometer-store";
 import { reviveInspection } from "./record-support";
 import { refreshVehicle } from "./refresh";
 import { readSettings } from "./read-settings";
+import { insertPlan } from "./service-plans.service";
 
-// Ficha, garaje y conductores (RF-VEH-01 a RF-VEH-04, RF-VEH-20, RF-VEH-32 y RF-VEH-33).
+// Ficha, garaje y conductores (RF-VEH-01 a RF-VEH-05, RF-VEH-15, RF-VEH-20, RF-VEH-32 y RF-VEH-33).
 
 // ---------------------------------------------------------------------------------------
 // Lecturas
@@ -40,14 +45,23 @@ import { readSettings } from "./read-settings";
 interface Loaded {
   drivers: Map<string, VehicleDriver[]>;
   dues: Map<string, VehicleDues>;
+  openIssues: Map<string, number>;
   photo(vehicleId: string): string | null;
 }
 
 /** Lo que acompaña a cada vehículo, con una lectura por tabla sean los que sean (RNF-VEH-02). */
 async function load(ctx: HouseholdContext, rows: readonly VehicleRow[], t: Translate, settings?: VehiclesSettings): Promise<Loaded> {
   const ids = rows.map((row) => row.id);
-  const [drivers, dues, photos] = await Promise.all([loadDrivers(ctx.db, ids), loadDues(ctx, rows, t, settings), listForMany(ctx, ids.map((id) => refOf("vehicle", id)), "avatar")]);
-  return { drivers, dues, photo: (id) => photos.get(entityRefKey(refOf("vehicle", id)))?.[0]?.id ?? null };
+  const active = rows.filter((row) => row.archivedAt === null).map((row) => row.id);
+  const [drivers, dues, photos, issues] = await Promise.all([
+    loadDrivers(ctx.db, ids),
+    loadDues(ctx, rows, t, settings),
+    listForMany(ctx, ids.map((id) => refOf("vehicle", id)), "avatar"),
+    openIssueRows(ctx.db, active),
+  ]);
+  const openIssues = new Map<string, number>();
+  for (const { vehicleId } of issues) openIssues.set(vehicleId, (openIssues.get(vehicleId) ?? 0) + 1);
+  return { drivers, dues, openIssues, photo: (id) => photos.get(entityRefKey(refOf("vehicle", id)))?.[0]?.id ?? null };
 }
 
 function toVehicle(ctx: HouseholdContext, row: VehicleRow, loaded: Loaded): Vehicle {
@@ -77,6 +91,7 @@ function toVehicle(ctx: HouseholdContext, row: VehicleRow, loaded: Loaded): Vehi
     status: dues?.status ?? "OK",
     overdueCount: dues?.overdueCount ?? 0,
     dueSoonCount: dues?.dueSoonCount ?? 0,
+    openIssueCount: loaded.openIssues.get(row.id) ?? 0,
     nextDue: dues?.items[0] ?? null,
   };
 }
@@ -117,12 +132,13 @@ export async function getVehicle(ctx: HouseholdContext, input: { householdId?: s
   const row = await readVehicle(ctx, input.vehicleId);
   const settings = await readSettings(ctx.db);
   const inspected = row.hasInspection && !row.isInspectionExempt;
-  const [loaded, currentPolicies, pendingRecheck, suggestedInspectionDate, logs] = await Promise.all([
+  const [loaded, currentPolicies, pendingRecheck, suggestedInspectionDate, logs, openIssues] = await Promise.all([
     load(ctx, [row], t, settings),
     row.hasInsurance ? loadCurrentPolicies(ctx, row.id) : [],
     inspected ? loadPendingRecheck(ctx, row.id) : null,
     suggestedInspection(ctx, row, settings),
     row.tracksEnergy ? loadEnergyLogs(ctx.db, row.id) : [],
+    loadOpenIssues(ctx, row),
   ]);
   const dues = loaded.dues.get(row.id);
   const usage = dues?.measure.usage ?? null;
@@ -163,6 +179,8 @@ export async function getVehicle(ctx: HouseholdContext, input: { householdId?: s
     suggestedInspectionDate,
     pendingRecheck,
     averageConsumption: averagesSince(logs, addToPlainDate(todayOf(ctx), { years: -1, days: 1 })),
+    openIssues,
+    canRemove: ctx.can("vehicles.vehicle.delete"),
   };
 }
 
@@ -223,6 +241,7 @@ const announce = (ctx: HouseholdContext, tx: TenantDb, event: "created" | "updat
 /** Alta (RF-VEH-01): con tipo y nombre vale; las secciones y el combustible salen del tipo salvo que se envíen. */
 export async function createVehicle(ctx: HouseholdContext, input: In["vehicles"]["create"], t: Translate): Promise<Out["vehicles"]["create"]> {
   requirePermission(ctx, "vehicles.vehicle.create");
+  if (input.plans?.length) requirePermission(ctx, "vehicles.record.create");
   const id = createId();
   const warnings = await withUniquePlate(() => ctx.db.transaction((tx) => insertVehicle(ctx, tx, id, input)));
   return { ...(await getVehicle(ctx, { vehicleId: id }, t)), warnings };
@@ -259,6 +278,8 @@ async function insertVehicle(ctx: HouseholdContext, tx: TenantDb, id: string, in
     if (!row.tracksOdometer) throw sectionDisabled();
     warnings.push(...(await insertReading(source, id, { readingDate: todayOf(ctx), odometerKm: input.currentOdometerKm })));
   }
+  // Después de las lecturas: un plan por kilómetros parte de ellas.
+  for (const plan of input.plans ?? []) await insertPlan(ctx, tx, row, plan);
   await refreshVehicle(source, id);
   return unique(warnings);
 }
@@ -348,6 +369,57 @@ export async function restoreVehicle(ctx: HouseholdContext, input: In["vehicles"
     }),
   );
   return getVehicle(ctx, input, t);
+}
+
+/** Tablas de registros que se van con el vehículo y el tipo de cada una. */
+const CHILD_TABLES = {
+  refuel: "vehicles_refuel",
+  servicePlan: "vehicles_service_plan",
+  serviceRecord: "vehicles_service_record",
+  inspection: "vehicles_inspection",
+  insurancePolicy: "vehicles_insurance_policy",
+  issue: "vehicles_issue",
+  taxPayment: "vehicles_tax_payment",
+  fine: "vehicles_fine",
+  otherCost: "vehicles_other_cost",
+} as const satisfies Record<Exclude<VehiclesEntity, "vehicle" | "odometer">, string>;
+const REMINDABLE: readonly VehiclesEntity[] = ["vehicle", "servicePlan", "inspection", "insurancePolicy", "taxPayment", "fine"];
+
+/**
+ * Borrado definitivo (RF-VEH-05), también de uno archivado. Se va con todo lo suyo: registros, costes
+ * con sus gastos (salvo los liquidados o si se pide conservarlos), documentos, avisos y enlaces de
+ * ficheros. Los gastos imputados se quedan en Gastos, sin imputar.
+ */
+export async function removeVehicle(ctx: HouseholdContext, input: In["vehicles"]["remove"], t: Translate): Promise<Out["vehicles"]["remove"]> {
+  requirePermission(ctx, "vehicles.vehicle.delete");
+  await ctx.db.transaction(async (tx) => {
+    const inside = { ...ctx, db: tx };
+    const vehicle = await lockVehicle(tx, input.vehicleId);
+    if (input.confirmName.trim() !== vehicle.name.trim()) throw confirmNameMismatch();
+    const ref = refOf("vehicle", vehicle.id);
+
+    // Los que registró el módulo; los imputados desde Gastos tienen otro origen.
+    const costs = (await listCostsBySubject(inside, ref, undefined, t)).flatMap(({ source }) => (source.moduleId === "vehicles" ? [refOf(source.entityType as VehiclesEntity, source.entityId)] : []));
+    costs.sort((a, b) => (entityRefKey(a) < entityRefKey(b) ? -1 : 1));
+    // Todos los orígenes antes que ningún gasto: quien esté editando uno en Gastos toma primero el suyo.
+    for (const source of costs) await lockCostSource(tx, source);
+    for (const source of costs) await removeCost(inside, source, input.deleteExpenses === undefined ? {} : { deleteExpense: input.deleteExpenses });
+    await removeAllocationsFor(ctx, ref, { tx });
+    await removeDocumentsFor(ctx, ref, { tx });
+
+    const refs = [ref];
+    for (const [type, table] of Object.entries(CHILD_TABLES) as Array<[keyof typeof CHILD_TABLES, (typeof CHILD_TABLES)[keyof typeof CHILD_TABLES]]>) {
+      const rows = await tx.selectFrom(table).select("id").where("vehicleId", "=", vehicle.id).orderBy("id").execute();
+      refs.push(...rows.map((row) => refOf(type, row.id)));
+    }
+    await inBatches(refs, (batch) => releaseAttachments(ctx, tx, batch));
+    // Las claves ajenas se llevan los registros.
+    await tx.deleteFrom("vehicles_vehicle").where("id", "=", vehicle.id).execute();
+    const source = sourceOf(ctx, tx);
+    for (const item of refs) if ((REMINDABLE as readonly string[]).includes(item.entityType)) await cancelForFrom(source, item);
+    await emit(ctx, "vehicles.vehicle.deleted", { vehicleId: vehicle.id, name: vehicle.name }, { tx, ref, summaryParams: { name: vehicle.name } });
+  });
+  return { id: input.vehicleId, deleted: true };
 }
 
 /** Sustituye los conductores habituales (RF-VEH-32); sus recordatorios pasan a los nuevos. */

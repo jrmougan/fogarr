@@ -17,7 +17,7 @@ import { canDeleteRecord, canUpdateRecord, contactRefs, readVehicle, refOf, requ
 import type { In, Out } from "./contract-types";
 import { costForDetail, dropCost, syncCost } from "./cost-link";
 import { invalid, notFound } from "./errors";
-import { attachmentIdsOf, changedFields, revive, unlinkAll, type RemoveOptions } from "./record-support";
+import { attachmentIdsOf, changedFields, doneDay, revive, unlinkAll, type RemoveOptions } from "./record-support";
 import { insuranceKey, refreshVehicle, REMINDER } from "./refresh";
 import { readSettings } from "./read-settings";
 
@@ -57,6 +57,7 @@ async function toPolicies(ctx: HouseholdContext, vehicle: VehicleRow, rows: read
       startDate: row.startDate,
       endDate: row.endDate,
       amountCents: row.amountCents,
+      paidOn: row.paidOn,
       paymentFrequency: row.paymentFrequency,
       autoRenews: row.autoRenews,
       policyholderMemberId: row.policyholderMemberId,
@@ -113,7 +114,7 @@ export async function loadCurrentPolicies(ctx: HouseholdContext, vehicleId: stri
 
 type Terms = Pick<
   PolicyRow,
-  "insurerContactId" | "policyNumber" | "coverage" | "excessCents" | "startDate" | "endDate" | "amountCents" | "paymentFrequency" | "autoRenews" | "policyholderMemberId" | "assistanceContactId" | "notes"
+  "insurerContactId" | "policyNumber" | "coverage" | "excessCents" | "startDate" | "endDate" | "amountCents" | "paidOn" | "paymentFrequency" | "autoRenews" | "policyholderMemberId" | "assistanceContactId" | "notes"
 >;
 
 const isActiveMember = async (tx: TenantDb, memberId: string) => (await tx.selectFrom("core_member").select("id").where("id", "=", memberId).where("status", "=", "ACTIVE").executeTakeFirst()) !== undefined;
@@ -144,51 +145,46 @@ async function costDescription(tx: TenantDb, t: Translate, vehicle: VehicleRow, 
   return insurer ? t("vehicles.cost.insuranceOf", { insurer: insurer.name.slice(0, 120), vehicle: vehicle.name }) : t("vehicles.cost.insurance", { vehicle: vehicle.name });
 }
 
-/**
- * El coste de la prima, en la fecha de inicio. Gastos no admite gastos futuros (como mucho, mañana) y su
- * rechazo desharía la póliza: la de un periodo que aún no ha empezado se queda sin gasto, con el
- * mismo aviso que cualquier coste que no llega a Gastos, y se pasa cuando empiece.
- */
+/** El coste de la prima, en la fecha en que se paga: la póliza puede empezar después (RF-VEH-23 c). */
 async function syncPremium(ctx: HouseholdContext, tx: TenantDb, vehicle: VehicleRow, id: string, terms: Terms, before: Terms | null, options: CostOptions | undefined, t: Translate): Promise<Cost | null> {
-  const byDefault = (await readSettings(tx)).createExpenseByDefault.insurancePolicy;
-  const future = terms.startDate > addToPlainDate(todayOf(ctx), { days: 1 });
-  const born = before === null || before.amountCents === null;
-  const asked = options?.createExpense ?? (born && byDefault);
-  const cost = await syncCost(
+  return syncCost(
     ctx,
     tx,
     {
       entity: "insurancePolicy",
       id,
       vehicleId: vehicle.id,
-      before: before && { amountCents: before.amountCents, date: before.startDate, description: await costDescription(tx, t, vehicle, before.insurerContactId) },
+      before: before && { amountCents: before.amountCents, date: before.paidOn ?? todayOf(ctx), description: await costDescription(tx, t, vehicle, before.insurerContactId) },
       amountCents: terms.amountCents,
-      date: terms.startDate,
+      date: terms.paidOn ?? todayOf(ctx),
       description: await costDescription(tx, t, vehicle, terms.insurerContactId),
-      options: future ? { ...options, createExpense: false } : options,
-      createExpenseByDefault: byDefault,
+      options,
+      createExpenseByDefault: (await readSettings(tx)).createExpenseByDefault.insurancePolicy,
     },
     t,
   );
-  return cost && future && asked && cost.status === "UNLINKED" && cost.amountCents > 0 ? { ...cost, warning: { code: "COST_NOT_LINKED", reason: "POLICY" } } : cost;
 }
 
 type PolicyInput = In["insurancePolicies"]["update"];
-/** Lo enviado sobre lo que había. */
-const merge = (input: Partial<PolicyInput>, base: Terms): Terms => ({
-  insurerContactId: input.insurerContactId === undefined ? base.insurerContactId : input.insurerContactId,
-  policyNumber: input.policyNumber === undefined ? base.policyNumber : input.policyNumber,
-  coverage: input.coverage ?? base.coverage,
-  excessCents: input.excessCents === undefined ? base.excessCents : input.excessCents,
-  startDate: input.startDate ?? base.startDate,
-  endDate: input.endDate ?? base.endDate,
-  amountCents: input.amountCents === undefined ? base.amountCents : input.amountCents,
-  paymentFrequency: input.paymentFrequency ?? base.paymentFrequency,
-  autoRenews: input.autoRenews ?? base.autoRenews,
-  policyholderMemberId: input.policyholderMemberId === undefined ? base.policyholderMemberId : input.policyholderMemberId,
-  assistanceContactId: input.assistanceContactId === undefined ? base.assistanceContactId : input.assistanceContactId,
-  notes: input.notes === undefined ? base.notes : input.notes,
-});
+/** Lo enviado sobre lo que había. La fecha de pago solo existe con prima, y si no se dice es `today`. */
+const merge = (ctx: HouseholdContext, input: Partial<PolicyInput>, base: Terms): Terms => {
+  const amountCents = input.amountCents === undefined ? base.amountCents : input.amountCents;
+  return {
+    insurerContactId: input.insurerContactId === undefined ? base.insurerContactId : input.insurerContactId,
+    policyNumber: input.policyNumber === undefined ? base.policyNumber : input.policyNumber,
+    coverage: input.coverage ?? base.coverage,
+    excessCents: input.excessCents === undefined ? base.excessCents : input.excessCents,
+    startDate: input.startDate ?? base.startDate,
+    endDate: input.endDate ?? base.endDate,
+    amountCents,
+    paidOn: amountCents === null ? null : input.paidOn && input.paidOn !== base.paidOn ? doneDay(ctx, input.paidOn, "paidOn") : (base.paidOn ?? todayOf(ctx)),
+    paymentFrequency: input.paymentFrequency ?? base.paymentFrequency,
+    autoRenews: input.autoRenews ?? base.autoRenews,
+    policyholderMemberId: input.policyholderMemberId === undefined ? base.policyholderMemberId : input.policyholderMemberId,
+    assistanceContactId: input.assistanceContactId === undefined ? base.assistanceContactId : input.assistanceContactId,
+    notes: input.notes === undefined ? base.notes : input.notes,
+  };
+};
 
 /** Inserta una póliza, sea nueva o la renovación de `previous`. */
 async function insertPolicy(ctx: HouseholdContext, tx: TenantDb, vehicle: VehicleRow, terms: Terms, input: Pick<PolicyInput, "documentAttachmentIds" | "cost">, previous: PolicyRow | null, t: Translate): Promise<Out["insurancePolicies"]["create"]> {
@@ -214,8 +210,8 @@ export async function createPolicy(ctx: HouseholdContext, input: In["insurancePo
   return ctx.db.transaction(async (tx) => {
     const vehicle = await writableVehicle(tx, input.vehicleId, "hasInsurance");
     const { insurerContactId, startDate, endDate } = input;
-    const blank: Terms = { insurerContactId, startDate, endDate, policyNumber: null, coverage: "THIRD_PARTY", excessCents: null, amountCents: null, paymentFrequency: "ANNUAL", autoRenews: true, policyholderMemberId: null, assistanceContactId: null, notes: null };
-    return insertPolicy(ctx, tx, vehicle, merge(input, blank), input, null, t);
+    const blank: Terms = { insurerContactId, startDate, endDate, policyNumber: null, coverage: "THIRD_PARTY", excessCents: null, amountCents: null, paidOn: null, paymentFrequency: "ANNUAL", autoRenews: true, policyholderMemberId: null, assistanceContactId: null, notes: null };
+    return insertPolicy(ctx, tx, vehicle, merge(ctx, input, blank), input, null, t);
   });
 }
 
@@ -243,8 +239,8 @@ export async function renewPolicy(ctx: HouseholdContext, input: In["insurancePol
     const startDate = input.startDate ?? addToPlainDate(previous.endDate, { days: 1 });
     // El tomador que ya no está en el hogar no pasa a la nueva.
     const holder = previous.policyholderMemberId !== null && (await isActiveMember(tx, previous.policyholderMemberId)) ? previous.policyholderMemberId : null;
-    const base: Terms = { ...merge({}, previous), startDate, endDate: sameLengthEnd(previous, startDate), amountCents: null, policyholderMemberId: holder };
-    return insertPolicy(ctx, tx, vehicle, merge(input, base), input, previous, t);
+    const base: Terms = { ...merge(ctx, {}, previous), startDate, endDate: sameLengthEnd(previous, startDate), amountCents: null, paidOn: null, policyholderMemberId: holder };
+    return insertPolicy(ctx, tx, vehicle, merge(ctx, input, base), input, previous, t);
   });
 }
 
@@ -261,7 +257,7 @@ export async function updatePolicy(ctx: HouseholdContext, input: In["insurancePo
   return ctx.db.transaction(async (tx) => {
     const vehicle = await writableVehicle(tx, input.vehicleId);
     const row = await policyOf(tx, vehicle.id, input.policyId);
-    const terms = merge(input, row);
+    const terms = merge(ctx, input, row);
     await checkTerms(ctx, tx, terms, row);
     const before = await policyFacts(tx, vehicle.id);
     const ref = refOf("insurancePolicy", row.id);
