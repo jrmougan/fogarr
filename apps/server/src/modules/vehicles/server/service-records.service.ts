@@ -5,6 +5,7 @@ import type { PlainDate } from "@fogarr/core/lib/dates";
 import { createId } from "@fogarr/core/lib/ids";
 import { assertContact } from "@/core/contacts";
 import { keysetPage, toPage, type TenantDb } from "@/core/db";
+import { removeDocumentsFor } from "@/core/documents";
 import { emit } from "@/core/events";
 import type { Translate } from "@/core/i18n";
 import type { HouseholdContext } from "@/core/kernel";
@@ -292,6 +293,7 @@ export async function removeServiceRecord(ctx: HouseholdContext, input: In["serv
     await unlinkAll(ctx, tx, ref);
     await setDerivedReading(source, vehicle.id, { sourceType: "serviceRecord", sourceId: row.id, source: "SERVICE", date: row.serviceDate, km: null });
     await tx.deleteFrom("vehicles_service_record").where("id", "=", row.id).execute();
+    await removeDocumentsFor(ctx, ref, { tx });
     await emit(ctx, "vehicles.serviceRecord.deleted", { vehicleId: vehicle.id, serviceRecordId: row.id }, { tx, ref, summaryParams: { title: row.title, vehicle: vehicle.name } });
     await refreshVehicle(source, vehicle.id);
   });

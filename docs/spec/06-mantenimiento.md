@@ -1386,7 +1386,7 @@ Con `FOGARR_PUSH=off` no hay push: los avisos siguen en la bandeja (web y aplica
 Reglas:
 
 1. Los formularios usan `<CostField />` del núcleo y las fichas `<CostBadge />` con «Ajustar reparto» (ambos existen en la web y en la aplicación; su lógica está en `useCostField` de `@fogarr/core/client`). El enlace «Ajustar reparto» es una ruta de Gastos válida en los dos clientes. El módulo no pinta nada del reparto.
-2. `MaintenanceIntervention.costCents` y `MaintenanceContractBill.amountCents` son **copias de trabajo** para informes y listados. La fuente de verdad es `core_cost` y, si hay gasto enlazado, el gasto. El módulo consume `core.cost.updated` (actualiza la copia) y `core.cost.detached` (conserva la copia; el coste sigue contando aunque el gasto se haya borrado).
+2. `MaintenanceIntervention.costCents` y `MaintenanceContractBill.amountCents` son **copias de trabajo** para informes y listados. La fuente de verdad es `core_cost` y, si hay gasto enlazado, el gasto. El módulo consume `core.cost.updated` (actualiza la copia; el núcleo la iguala también al reactivar el módulo y cada día, `providers.costCopies`) y `core.cost.detached` (conserva la copia; el coste sigue contando aunque el gasto se haya borrado).
 3. Los totales por elemento, vivienda y año se calculan con consultas propias sobre esas copias (un solo `GROUP BY`), no con una llamada a `sumCostsBySubject` por elemento. Un test de integración verifica que ambos caminos dan el mismo total.
 4. Borrar una intervención o un recibo llama a `removeCost`; el parámetro `deleteExpense` lo decide el usuario en el diálogo de confirmación y el núcleo no borra gastos liquidados.
 5. El precio de compra de un elemento (`purchasePriceCents`) es un dato de la ficha y **no** genera coste ni gasto: la compra normalmente ya está en Gastos. Queda fuera de los totales de mantenimiento y se muestra aparte como «Coste de adquisición».
@@ -1469,7 +1469,7 @@ Además, tras cada escritura se publica en tiempo real (`realtime.publish`) en e
 |---|---|---|---|
 | `core.reminder.completed` | `server/on-reminder-completed.ts` | Si `kind = "maintenance.task"`: cierra la ocurrencia, crea la intervención y programa la siguiente (8.3, regla 3). Otros `kind`: nada | Restricción única `(taskId, taskOccurrenceSeq)` y `updateMany` condicional |
 | `core.reminder.skipped` | `server/on-reminder-skipped.ts` | Si `kind = "maintenance.task"`: salta la ocurrencia | `updateMany` condicional por `occurrenceSeq` |
-| `core.cost.updated` | `server/on-cost-updated.ts` | Actualiza `costCents` / `amountCents` de la intervención o el recibo de origen | Escritura del valor recibido (repetible) |
+| `core.cost.updated` | `followCostUpdated` de `@/core/costs`, con `server/cost-copies.ts` | Actualiza `costCents` / `amountCents` de la intervención o el recibo de origen | Copia el importe actual del coste (repetible) |
 | `core.cost.detached` | `server/on-cost-detached.ts` | Conserva el importe; emite actividad informativa | Sin efecto si ya se procesó |
 | `core.member.left` | `server/on-member-left.ts` | Quita al miembro de las asignaciones fijas de tareas y de las incidencias abiertas, resincroniza recordatorios y notifica si una tarea queda sin asignados. Los turnos los ajusta el núcleo (RF-NUC-168) | Borrados y actualizaciones repetibles |
 | `core.module.enabled` | `lifecycle.onEnable` (no por suscripción; también al crear el hogar, como la lista «Compra» de RF-LIS-06) | Crea la vivienda por defecto si no existe | `ensureDefaultProperty` comprueba antes de crear |

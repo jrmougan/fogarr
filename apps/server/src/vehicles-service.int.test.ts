@@ -304,6 +304,7 @@ describe.skipIf(!integrationDatabaseAvailable())("vehículos: planes e intervenc
     expect((await reminders(id))[0]?.dueDate).toBe(day(30));
     const seen: Array<[number, number]> = [];
     let total = 0;
+    await h.onlyHome(home);
     for (let offset = 1; offset <= 36; offset += 1) {
       const now = zonedInstant(day(offset), "09:05", TZ);
       await refreshHousehold(h.source(home, zonedInstant(day(offset), "04:30", TZ)));

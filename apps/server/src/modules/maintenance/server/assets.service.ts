@@ -341,11 +341,12 @@ export async function removeAsset(ctx: HouseholdContext, input: In["remove"], _t
     const row = await lockAsset(tx, input.assetId);
     if (await hasHistory(tx, row.id)) throw assetHasHistory();
     const warranties = await tx.selectFrom("maintenance_warranty").select("id").where("assetId", "=", row.id).orderBy("id").execute();
+    // Los gastos imputados a él se quedan en Gastos (RF-NUC-174). Antes que nada que tome las series
+    // de recordatorios: borrar un gasto toma el coste y después las series de sus documentos.
+    await removeAllocationsFor(ctx, assetRef(row.id), { tx });
     await releaseTasksOfAsset(ctx, tx, row.id);
     await releaseWarranties(ctx, tx, warranties.map((warranty) => warranty.id));
     await removeDocumentsFor(ctx, assetRef(row.id), { tx });
-    // Los gastos imputados a él se quedan en Gastos (RF-NUC-174).
-    await removeAllocationsFor(ctx, assetRef(row.id), { tx });
     await releaseAttachments(ctx, tx, [assetRef(row.id)]);
     await tx.deleteFrom("maintenance_asset").where("id", "=", row.id).execute();
     await announce(ctx, tx, "deleted", row);

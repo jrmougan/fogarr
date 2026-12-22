@@ -8,7 +8,7 @@ import { useIssue } from "@fogarr/module-maintenance/client/use-issues";
 import { useProperties } from "@fogarr/module-maintenance/client/use-properties";
 import type { InterventionDetail } from "@fogarr/module-maintenance/contract";
 import { MAINTENANCE_INTERVENTION_KINDS } from "@fogarr/module-maintenance/domain/types";
-import { CostBadge } from "@/core/components";
+import { CostBadge, documentsLostWith, ExpenseDocumentsNotice } from "@/core/components";
 import type { HouseholdView } from "@/core/household";
 import { Button, Card, CheckboxField, ConfirmDialog } from "@/ui";
 import { LinkedFiles } from "../components/files";
@@ -155,6 +155,7 @@ function InterventionView({ household, intervention, warning, onEdit, onRemoved 
       >
         <p>{t("maintenance.work.removeBody")}</p>
         {linked ? <CheckboxField label={t("maintenance.work.deleteExpense")} description={t("maintenance.work.deleteExpenseHint")} checked={deleteExpense} onChange={(event) => setDeleteExpense(event.target.checked)} /> : null}
+        {linked && deleteExpense ? <ExpenseDocumentsNotice count={documentsLostWith(intervention.cost)} /> : null}
         <ErrorNote error={remove.error} />
       </ConfirmDialog>
     </>

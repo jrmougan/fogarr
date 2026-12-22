@@ -407,8 +407,8 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   Vehículos y Gastos, este su propio
   `expenses.receiptScan.requested` y `core.attachment.deleted` (suelta el ticket borrado de
   su gasto). Lo que un módulo desactivado en el hogar no recibe se descarta: Listas y Gastos se
-  ponen al día en su `onEnable`, y Mantenimiento y Vehículos, en parte, en su trabajo diario (no el
-  importe de un gasto editado entretanto); las
+  ponen al día en su `onEnable`; el importe de un gasto editado entretanto, el núcleo
+  (apartado «Costes»), y lo demás de Mantenimiento y Vehículos, en parte, su trabajo diario; las
   entregas de uno retirado de la instancia esperan en la tabla a que vuelva. Emiten
   las escrituras del núcleo de hogares, miembros, invitaciones, módulos y el borrado de
   adjuntos. `core_activity` es de solo inserción para `ctx.db` y solo se lee con
@@ -459,7 +459,11 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   `COST_LOCKED_*` impide el cambio y revierte la operación del módulo, que no lo captura (solo con
   Gastos desactivado se guarda y se desenlaza). Un módulo con entidades `costable` declara
   `costs.readPermission` en su descriptor, aporta su resolutor y dice en `costReceiptRoles` qué
-  adjuntos son la factura o el ticket: los únicos que pasan al gasto. Los
+  adjuntos son la factura o el ticket: los únicos que pasan al gasto. El importe que el
+  módulo guarda en su registro es una copia: declara dónde en `providers.costCopies`, sigue
+  `core.cost.updated` con `followCostUpdated` y el núcleo la iguala además al reactivar el módulo y
+  cada día (`core.costs.sync`: módulos retirados que vuelven y entregas fallidas), siempre con el
+  registro bloqueado antes de leer el coste (`costs-copies.int.test.ts` recorre las entidades `costable`). Los
   originan Mantenimiento y Vehículos. Web: `<CostField />` y
   `<CostBadge />`, «Viene de» en el detalle del gasto y filtro
   «Vinculado a». Faltan: los componentes de la aplicación, la pantalla con el total y «Pasar a Gastos»
@@ -499,7 +503,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   copias. `FOGARR_WORKER=inline` ejecuta en el servidor; con `off`, `fogarr worker`. Si la
   cola no arranca, el servidor sigue atendiendo HTTP y lo reintenta cada 30 s. Trabajos:
   `core.attachments.purge` (04:30), `core.maintenance.cleanup` (cada hora, minuto 17),
-  `core.events.dispatch` y `core.export.run` (cada minuto), `core.reminders.scan` (cada 5 minutos) y `core.backup.run` (`FOGARR_BACKUP_CRON`). Los de los módulos se declaran en
+  `core.events.dispatch` y `core.export.run` (cada minuto), `core.reminders.scan` (cada 5 minutos), `core.costs.sync` (04:15) y `core.backup.run` (`FOGARR_BACKUP_CRON`). Los de los módulos se declaran en
   `manifest.jobs` (hoy, `expenses.recurring.materialize`, cada hora en el minuto 5). Los
   datos de un trabajo no llevan secretos ni se registran. Un trabajo de hogar recorre los
   hogares con `forEachHousehold(moduleId, { now }, fn)`: solo los `ACTIVE` con el módulo
@@ -653,7 +657,12 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   contacto con `<papel>ContactId` (FK compuesta `ON DELETE SET NULL`), lo valida con `assertContact`
   y declara `providers.contactUsage`; declara sus tipos de documento en `descriptor.documentKinds`
   y `EntityDef.readPermission`, y archiva o borra los documentos de su entidad con
-  `archiveDocumentsFor`/`restoreDocumentsFor`/`removeDocumentsFor` en su transacción. Quién lee un
+  `archiveDocumentsFor`/`restoreDocumentsFor`/`removeDocumentsFor` en su transacción, cuando ya tiene
+  bloqueadas TODAS sus filas y los costes (toma las series de recordatorios), también los de los
+  registros que se van en cascada. `documents-subjects.int.test.ts` recorre las entidades
+  `attachable` y falla si una no tiene su caso. Borrar un gasto borra sus documentos, y la web avisa
+  antes de cuántos son (`documentCount`, API revisión 41); los huérfanos anteriores no se han
+  tocado (`docs/cambios/2026-12-22-documentos-huerfanos-e-importes.md`, con decisiones por confirmar). Quién lee un
   documento lo decide SOLO `@/core/document-access` (`core.document.read` + acceso al módulo +
   `readPermission` de la entidad + `permission` del tipo); lo aplican adjuntos, recordatorios
   (`core.document.expiry`, 30 y 7 días antes), bandeja y actividad. Ni la actividad ni los eventos
@@ -725,8 +734,8 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
 - Web: el idioma se elige en `/login` y en `/account` (`User.locale` → `fogarr_locale` →
   navegador); `gl` y `en` están a medias y recurren a `es`, así que del navegador solo se
   adopta un idioma traducido por completo, y el idioma por defecto de la instancia no
-  entra en la resolución (`meta` no lo expone). Sin recarga automática cuando falla la
-  carga de un fragmento tras una actualización; un único bloque de JavaScript inicial de
+  entra en la resolución (`meta` no lo expone). Si falla la carga de un
+  fragmento de ruta tras una actualización, el enrutador recarga la página UNA vez por fragmento; un único bloque de JavaScript inicial de
   unos 740 kB (221 kB con gzip) sin trocear por biblioteca.
 - **Navegación, panel y tema de la web** (`docs/cambios/2026-12-09-panel-y-navegacion-web.md`):
   existen la navegación generada (barra lateral desde 1024 px; por debajo, barra inferior

@@ -21,6 +21,8 @@ export type {
   JobHandler,
   JobRun,
   ListTargetProvider,
+  CostCopies,
+  CostCopy,
   CostTargetProvider,
   McpTool,
   McpToolRun,

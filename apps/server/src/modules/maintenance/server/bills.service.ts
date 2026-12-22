@@ -3,6 +3,7 @@ import type { maintenanceContract } from "@fogarr/module-maintenance/contract";
 import { createId } from "@fogarr/core/lib/ids";
 import { getCostFor, recordCost, removeCost, updateCost } from "@/core/costs";
 import { keysetPage, toPage, type TenantDb } from "@/core/db";
+import { removeDocumentsFor } from "@/core/documents";
 import { emit } from "@/core/events";
 import type { Translate } from "@/core/i18n";
 import type { HouseholdContext } from "@/core/kernel";
@@ -158,6 +159,7 @@ export async function removeBill(ctx: HouseholdContext, input: In["remove"], _t:
     await removeCost({ ...ctx, db: tx }, ref, input.deleteExpense === undefined ? {} : { deleteExpense: input.deleteExpense });
     await releaseAttachments(ctx, tx, [ref]);
     await tx.deleteFrom("maintenance_contract_bill").where("id", "=", row.id).execute();
+    await removeDocumentsFor(ctx, ref, { tx });
     await emit(ctx, "maintenance.contractBill.deleted", { billId: row.id, contractId: row.contractId }, { tx, ref });
   });
   return { id: input.billId, deleted: true };

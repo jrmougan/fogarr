@@ -4,6 +4,7 @@ import type { Cost, PageQuery } from "@fogarr/core/contract";
 import type { PlainDate } from "@fogarr/core/lib/dates";
 import { createId } from "@fogarr/core/lib/ids";
 import { keysetPage, toPage, type TenantDb } from "@/core/db";
+import { removeDocumentsFor } from "@/core/documents";
 import { emit } from "@/core/events";
 import type { Translate } from "@/core/i18n";
 import type { HouseholdContext } from "@/core/kernel";
@@ -244,6 +245,7 @@ export async function removeFine(ctx: HouseholdContext, input: In["fines"]["remo
     await dropCost(ctx, tx, "fine", row.id, input.deleteExpense);
     await unlinkAll(ctx, tx, ref);
     await tx.deleteFrom("vehicles_fine").where("id", "=", row.id).execute();
+    await removeDocumentsFor(ctx, ref, { tx });
     await emit(ctx, "vehicles.fine.deleted", { vehicleId: vehicle.id, fineId: row.id }, { tx, ...eventOptions(vehicle, row.id) });
     await cancelForFrom(source, ref);
     await refreshVehicle(source, vehicle.id);

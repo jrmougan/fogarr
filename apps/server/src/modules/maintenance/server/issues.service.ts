@@ -7,6 +7,7 @@ import { canTransitionIssue, isUnresolvedIssue, nextIssueStatuses, UNRESOLVED_IS
 import type { Issue, IssueComment, IssueListInput, IssueSummary, MaintenanceIssueStatus } from "@fogarr/module-maintenance/domain/types";
 import { assertContact } from "@/core/contacts";
 import { keysetPage, toPage, type KeysetOrder, type TenantDb } from "@/core/db";
+import { removeDocumentsFor } from "@/core/documents";
 import { emit, type ActivityChanges } from "@/core/events";
 import type { Translate } from "@/core/i18n";
 import type { HouseholdContext } from "@/core/kernel";
@@ -363,6 +364,7 @@ export async function removeIssue(ctx: HouseholdContext, input: In["remove"], _t
     const row = await lockIssue(tx, input.issueId);
     await releaseAttachments(ctx, tx, [issueRef(row.id)]);
     await tx.deleteFrom("maintenance_issue").where("id", "=", row.id).execute();
+    await removeDocumentsFor(ctx, issueRef(row.id), { tx });
     await cancelForFrom(sourceOf(ctx, tx), issueRef(row.id));
     await emit(ctx, "maintenance.issue.deleted", { issueId: row.id }, { tx, ref: issueRef(row.id), summaryParams: { title: row.title } });
   });

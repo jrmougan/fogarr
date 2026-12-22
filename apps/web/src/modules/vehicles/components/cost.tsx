@@ -3,7 +3,7 @@ import { useTranslations } from "use-intl";
 import { checkCostField, useCostField, type CostFieldState } from "@fogarr/core/client";
 import type { Cost } from "@fogarr/core/contract";
 import type { CostOptions } from "@fogarr/module-vehicles/domain/types";
-import { CostField, useToday } from "@/core/components";
+import { CostField, useToday, documentsLostWith, ExpenseDocumentsNotice } from "@/core/components";
 import type { HouseholdView } from "@/core/household";
 import { Button, CheckboxField, ConfirmDialog } from "@/ui";
 import { ErrorNote, useFormat } from "./shared";
@@ -14,6 +14,8 @@ export interface RecordCostState {
   active: boolean;
   /** Se vacía el importe de un registro cuyo coste tiene un gasto: se borran los dos. */
   dropsExpense: boolean;
+  /** Documentos de ese gasto, que se irían con él. */
+  documentCount?: number | undefined;
   /** Primer problema, ya traducido; con él no se guarda. */
   problem: string | null;
   /** Lo que se envía en `cost`; `undefined` si no hay nada que decir. */
@@ -57,6 +59,7 @@ export function useRecordCost({ household, amountText, date, cost, createByDefau
     field,
     active,
     dropsExpense: !active && cost?.status === "LINKED",
+    documentCount: documentsLostWith(cost),
     problem: active && found ? t(`core.costs.problem.${found}`) : null,
     options: active && Object.keys(options).length > 0 ? options : undefined,
   };
@@ -65,15 +68,23 @@ export function useRecordCost({ household, amountText, date, cost, createByDefau
 /** Pagador y «Añadir a Gastos», en cuanto hay importe. */
 export function RecordCost({ cost }: { cost: RecordCostState }) {
   const t = useTranslations();
-  if (cost.dropsExpense) return <p className="text-sm text-muted">{t("vehicles.common.dropsExpense")}</p>;
+  if (cost.dropsExpense) {
+    return (
+      <>
+        <p className="text-sm text-muted">{t("vehicles.common.dropsExpense")}</p>
+        <ExpenseDocumentsNotice count={cost.documentCount} />
+      </>
+    );
+  }
   return cost.active ? <CostField field={cost.field} optionsOnly /> : null;
 }
 
 /** «Borrar» un registro, con su confirmación; si su coste tiene gasto, pregunta si se borra también. */
-export function RemoveRecord({ title, description, linked = false, pending, error, onRemove }: { title: string; description?: string; linked?: boolean; pending: boolean; error: unknown; onRemove(options: { deleteExpense?: boolean }): void }) {
+export function RemoveRecord({ title, description, cost, pending, error, onRemove }: { title: string; description?: string; cost?: Cost | null; pending: boolean; error: unknown; onRemove(options: { deleteExpense?: boolean }): void }) {
   const t = useTranslations();
   const [open, setOpen] = useState(false);
   const [deleteExpense, setDeleteExpense] = useState(true);
+  const linked = cost?.status === "LINKED";
   return (
     <>
       <Button variant="danger" className="self-start" onClick={() => setOpen(true)} data-testid="record-remove">
@@ -82,6 +93,7 @@ export function RemoveRecord({ title, description, linked = false, pending, erro
       <ConfirmDialog open={open} title={title} confirmLabel={t("vehicles.common.remove")} cancelLabel={t("common.cancel")} danger pending={pending} onConfirm={() => onRemove(linked ? { deleteExpense } : {})} onCancel={() => setOpen(false)}>
         {description ? <p>{description}</p> : null}
         {linked ? <CheckboxField label={t("vehicles.common.deleteExpense")} description={t("vehicles.common.deleteExpenseHint")} checked={deleteExpense} onChange={(event) => setDeleteExpense(event.target.checked)} /> : null}
+        {linked && deleteExpense ? <ExpenseDocumentsNotice count={documentsLostWith(cost)} /> : null}
         <ErrorNote error={error} />
       </ConfirmDialog>
     </>

@@ -53,6 +53,7 @@ describe.skipIf(!integrationDatabaseAvailable())("vehículos: ITV y seguros (Pos
 
   /** Días (desde hoy) en los que llega algún aviso, pasando el trabajo diario y el de avisos dos veces cada día. */
   async function noticeDays(until: number): Promise<number[]> {
+    await h.onlyHome(home);
     ok(await h.ana.send("PUT", url("/drivers"), { drivers: [{ memberId: home.ana }] }));
     const days: number[] = [];
     let total = 0;

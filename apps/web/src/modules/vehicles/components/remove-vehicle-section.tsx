@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useTranslations } from "use-intl";
 import { useRemoveVehicle } from "@fogarr/module-vehicles/client/use-vehicles";
 import type { VehicleDetail } from "@fogarr/module-vehicles/domain/types";
+import { ExpenseDocumentsNotice } from "@/core/components";
 import type { HouseholdView } from "@/core/household";
 import { Button, CheckboxField, ConfirmDialog, TextField } from "@/ui";
 import { ErrorNote, mayDo } from "./shared";
@@ -42,6 +43,7 @@ export function RemoveVehicleSection({ household, vehicle, onRemoved }: { househ
         {withExpenses ? (
           <>
             <CheckboxField label={t("vehicles.remove.deleteExpenses")} description={t(deleteExpenses ? "vehicles.remove.deleteExpensesHint" : "vehicles.remove.keepExpensesHint")} checked={deleteExpenses} onChange={(event) => setDeleteExpenses(event.target.checked)} />
+            {deleteExpenses ? <ExpenseDocumentsNotice several count={vehicle.expenseDocumentCount} /> : null}
             <p>{t("vehicles.remove.allocated")}</p>
           </>
         ) : null}

@@ -40,7 +40,7 @@ const manifest: ServerModuleManifest = {
     // Marcar el recordatorio desde el núcleo: deja una intervención mínima o pide los datos (apartado 9.2).
     { event: "core.reminder.completed", handler: () => import("./server/reminder-events").then((m) => m.onReminderCompleted) },
     // El importe se editó en Gastos: la copia del registro lo sigue (apartado 8.1).
-    { event: "core.cost.updated", handler: () => import("./server/cost-events").then((m) => m.onCostUpdated) },
+    { event: "core.cost.updated", handler: () => import("@/core/costs").then((m) => m.followCostUpdated("vehicles")) },
     // Quien se va deja de ser conductor (RF-VEH-32 c).
     { event: "core.member.left", handler: () => import("./server/member-events").then((m) => m.onMemberLeft) },
   ],
@@ -53,6 +53,7 @@ const manifest: ServerModuleManifest = {
   providers: {
     calendar: () => import("./server/calendar").then((m) => m.vehiclesCalendar),
     contactUsage: () => import("./server/contact-usage").then((m) => m.vehiclesContactUsage),
+    costCopies: () => import("./server/cost-copies").then((m) => m.vehiclesCostCopies),
     costTargets: () => import("./server/cost-targets").then((m) => m.vehiclesCostTargets),
     export: () => import("./server/export").then((m) => m.vehiclesExporter),
     mcp: () => import("./mcp/tools").then((m) => m.vehiclesTools),

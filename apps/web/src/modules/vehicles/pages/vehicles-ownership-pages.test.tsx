@@ -236,6 +236,13 @@ describe("borrado definitivo", () => {
   });
 
   it("RF-VEH-05 (web, quién): solo con `canRemove`; también un vehículo archivado, y el error se lee", async () => {
+    const papers = await renderWithApp(edit(household({ modules: ["vehicles", "expenses"] })), { fetch: fakeServer({ [`GET ${V1}`]: () => Response.json(vehicle({ expenseDocumentCount: 3 })) }).fetch });
+    await userEvent.click(await screen.findByTestId("vehicle-remove"));
+    // Los documentos de sus gastos solo se van si se borran los gastos (RF-GAS-05 CA7).
+    expect(screen.queryByTestId("expense-documents-warning")).toBeNull();
+    await userEvent.click(await screen.findByLabelText(/Borrar también sus gastos/));
+    expect(screen.getByTestId("expense-documents-warning").textContent).toContain("3 documentos");
+    papers.unmount();
     const cannot = await renderWithApp(edit(), { fetch: fakeServer({ [`GET ${V1}`]: () => Response.json(vehicle({ canRemove: false })) }).fetch });
     await screen.findByTestId("vehicle-form");
     expect(screen.queryByTestId("vehicle-remove")).toBeNull();

@@ -112,7 +112,7 @@ function OtherCostView({ household, vehicle, record, notice, onEdit, onRemoved }
           <RemoveRecord
             title={t("vehicles.otherCosts.removeTitle", { description: record.description })}
             description={t("vehicles.otherCosts.removeBody")}
-            linked={record.cost?.status === "LINKED"}
+            cost={record.cost}
             pending={remove.isPending}
             error={remove.error}
             onRemove={(options) => remove.mutate({ ...target, ...options }, { onSuccess: onRemoved })}

@@ -185,7 +185,7 @@ function PolicyView({ household, vehicle, policy, notice, onEdit, onRemoved }: {
           <RemoveRecord
             title={t("vehicles.insurance.removeTitle")}
             description={`${t("vehicles.insurance.period", { from: date(policy.startDate), to: date(policy.endDate) })}. ${t("vehicles.insurance.removeBody")}`}
-            linked={policy.cost?.status === "LINKED"}
+            cost={policy.cost}
             pending={remove.isPending}
             error={remove.error}
             onRemove={(options) => remove.mutate({ ...target, ...options }, { onSuccess: onRemoved })}

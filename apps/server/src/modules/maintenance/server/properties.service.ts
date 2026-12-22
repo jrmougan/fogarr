@@ -183,8 +183,9 @@ export async function removeProperty(ctx: HouseholdContext, input: In["remove"],
     const row = await lockProperty(tx, input.propertyId);
     if (!(await toProperties(tx, [row], t))[0]?.isEmpty) throw propertyNotEmpty();
     if (row.isDefault) throw defaultPropertyRequired();
-    await removeDocumentsFor(ctx, propertyRef(row.id), { tx });
+    // Los costes, antes que las series de recordatorios que toman los documentos: el orden de borrar un gasto.
     await removeAllocationsFor(ctx, propertyRef(row.id), { tx });
+    await removeDocumentsFor(ctx, propertyRef(row.id), { tx });
     await releaseAttachments(ctx, tx, [propertyRef(row.id)]);
     await tx.deleteFrom("maintenance_property").where("id", "=", row.id).execute();
     await announce(ctx, tx, "maintenance.property.deleted", row);

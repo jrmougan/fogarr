@@ -7,7 +7,7 @@ import { useInvalidateMaintenance } from "@fogarr/module-maintenance/client/use-
 import { nextRenewalDate } from "@fogarr/module-maintenance/domain/contracts";
 import { MAINTENANCE_BILLING_PERIODS, MAINTENANCE_CONTRACT_KINDS, type Contract } from "@fogarr/module-maintenance/domain/types";
 import { errorStatus } from "@/core/api";
-import { telHref, useToday } from "@/core/components";
+import { telHref, useToday, ExpenseDocumentsNotice } from "@/core/components";
 import { can, type HouseholdView } from "@/core/household";
 import { Button, Card, CheckboxField, ConfirmDialog, TextField } from "@/ui";
 import { BillsSection } from "../components/bills-section";
@@ -224,6 +224,7 @@ function ContractDetail({ household, contract, onRemoved }: { household: Househo
       >
         <p>{t("maintenance.contracts.removeBody", { count: contract.billCount })}</p>
         {contract.billCount > 0 ? <CheckboxField label={t("maintenance.contracts.deleteExpenses")} description={t("maintenance.work.deleteExpenseHint")} checked={deleteExpense} onChange={(event) => setDeleteExpense(event.target.checked)} /> : null}
+        {contract.billCount > 0 && deleteExpense ? <ExpenseDocumentsNotice several count={contract.expenseDocumentCount} /> : null}
         <ErrorNote error={remove.error} />
       </ConfirmDialog>
     </>

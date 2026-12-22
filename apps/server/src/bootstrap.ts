@@ -13,7 +13,7 @@ import { disconnectRootDb, getPool, pingDb } from "@/core/db/root";
 import { resolveDeviceAccess } from "@/core/devices";
 import { configureContacts, configureContactUsageResolver } from "@/core/contacts";
 import { configureDocuments } from "@/core/documents";
-import { configureCosts } from "@/core/costs";
+import { configureCosts, syncCostCopiesJob } from "@/core/costs";
 import { configureEntities, resolveEntities } from "@/core/entities";
 import { configureEvents, eventJobs, eventsDispatchJob, moduleEvents, stopEventDispatch, subscribersOf } from "@/core/events";
 import { loadHouseholdContext } from "@/core/households";
@@ -63,6 +63,8 @@ export function coreJobs(env: Pick<Env, "FOGARR_BACKUP_CRON" | "FOGARR_BACKUP_KE
     remindersScanJob,
     // Registro de cambios de la sincronización: 90 días y compactación (RF-NUC-161).
     syncPruneJob,
+    // Importes de los registros de los módulos, igualados con sus costes (RF-NUC-128).
+    syncCostCopiesJob,
     backupJob({
       cron: env.FOGARR_BACKUP_CRON === "off" ? null : env.FOGARR_BACKUP_CRON,
       keep: env.FOGARR_BACKUP_KEEP,
@@ -129,6 +131,7 @@ export async function bootstrap(registry: ModuleRegistry, env: Env): Promise<Boo
     descriptors: registry.descriptors,
     resolver: (moduleId, entityType) => registry.get(moduleId)?.resolvers[entityType],
     targets: (moduleId) => registry.get(moduleId)?.providers?.costTargets,
+    copies: (moduleId) => registry.manifests.find(({ descriptor }) => descriptor.id === moduleId)?.providers?.costCopies,
     provider: costsManifest?.providers?.costs ? { moduleId: costsManifest.descriptor.id, load: costsManifest.providers.costs } : null,
     disabledModules: config.disabledModules,
   });

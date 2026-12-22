@@ -6,6 +6,13 @@ Dentro de `/api/v1` solo se admiten cambios aditivos (`docs/arquitectura/05-clie
 
 Cola de escrituras de la aplicación (`docs/cambios/2026-12-10-app-adjuntos-y-cola.md`). El contrato no cambia: `createApiClient` acepta un contexto por llamada (`ApiCallContext { idempotencyKey? }`) que envía `Idempotency-Key` solo en esa petición; exporta `IDEMPOTENCY_KEY_HEADER`, `IDEMPOTENT_REPLAYED_HEADER` e `isOfflineProcedure(path)`. Sin contexto, el cliente se comporta igual que antes.
 
+## Revisión 41 (sin publicar)
+
+Documentos de un gasto (`docs/cambios/2026-12-22-documentos-huerfanos-e-importes.md`; RF-GAS-05 CA7).
+
+- `expenses.expenses.get` y las escrituras que devuelven UN gasto ganan `documentCount`: los documentos del archivador que se borran con él, los pueda leer o no quien mira.
+- El enlace al gasto de un coste (`link` de `core.costs.*` y de los registros de los módulos) gana `documentCount` (0 si el gasto se conservaría al borrar su registro); `vehicles.vehicles.get` y `maintenance.contracts.get`, para quien puede borrarlos, `expenseDocumentCount`, la suma de los de sus registros.
+
 ## Revisión 40 (sin publicar)
 
 Módulo Vehículos, segunda parte (`docs/cambios/2026-12-22-vehiculos-averias-multas-y-coste-total.md`; `docs/spec/05-vehiculos.md` §5). Rutas bajo `H/vehicles`.

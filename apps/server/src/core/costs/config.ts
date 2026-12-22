@@ -1,5 +1,5 @@
 import type { EntityRef, ModuleDescriptor, ModuleId } from "@fogarr/core/kernel";
-import type { CostProvider, CostTargetProvider, EntityResolver } from "@/core/kernel";
+import type { CostCopies, CostProvider, CostTargetProvider, EntityResolver } from "@/core/kernel";
 
 // Lo que el servicio de costes necesita del arranque. El núcleo no importa módulos:
 // `src/bootstrap.ts` le entrega los descriptores, los resolutores y el proveedor del registro.
@@ -9,6 +9,8 @@ export interface CostsConfig {
   resolver(moduleId: ModuleId, entityType: string): (() => Promise<EntityResolver>) | undefined;
   /** `providers.costTargets` de un módulo: a qué se le puede imputar un gasto (RF-NUC-174). */
   targets(moduleId: ModuleId): (() => Promise<CostTargetProvider>) | undefined;
+  /** `providers.costCopies` de un módulo: dónde guarda el importe de sus costes (RF-NUC-128). */
+  copies(moduleId: string): (() => Promise<CostCopies>) | undefined;
   /** El módulo que aporta `providers.costs` (solo Gastos). `null`: ninguno en esta instancia. */
   provider: { moduleId: ModuleId; load: () => Promise<CostProvider> } | null;
   /** Módulos retirados de la instancia: un proveedor retirado no se invoca. */

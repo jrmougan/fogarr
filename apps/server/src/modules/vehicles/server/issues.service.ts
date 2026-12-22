@@ -4,6 +4,7 @@ import type { PageQuery } from "@fogarr/core/contract";
 import type { PlainDate } from "@fogarr/core/lib/dates";
 import { link, listFor } from "@/core/attachments";
 import { keysetPage, toPage, type TenantDb } from "@/core/db";
+import { removeDocumentsFor } from "@/core/documents";
 import { emit } from "@/core/events";
 import type { Translate } from "@/core/i18n";
 import type { HouseholdContext } from "@/core/kernel";
@@ -244,6 +245,7 @@ export async function removeIssue(ctx: HouseholdContext, input: In["issues"]["re
     await releaseAttachments(ctx, tx, [refOf("issue", row.id)]);
     await setDerivedReading(source, vehicle.id, readingOf(row.id, row.occurredDate, null));
     await tx.deleteFrom("vehicles_issue").where("id", "=", row.id).execute();
+    await removeDocumentsFor(ctx, refOf("issue", row.id), { tx });
     await announce(ctx, tx, "deleted", vehicle, row);
     await refreshVehicle(source, vehicle.id);
   });
