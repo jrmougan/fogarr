@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { createHome } from "../support/nav";
+import { paintedColor } from "../support/pixels";
 
 // Presupuestos y gastos recurrentes de extremo a extremo en la web. Hogar NUEVO por prueba y
 // proyecto (`chromium`, escritorio; `mobile`, Pixel 7). Necesita las categorías de sistema
@@ -83,6 +84,45 @@ test("RF-GAS-48, RF-GAS-49 (web): fijar un presupuesto, ver cómo avanza al aña
     await expect(page.getByTestId("unbudgeted-list").locator(`[data-category="${CATEGORY}"]`)).toContainText(/85,00\s€/);
   });
 
+  expect(problems).toEqual([]);
+});
+
+// Los valores de `@fogarr/core/tokens`: `OK` verde, `WARNING` ámbar, `OVER` rojo y el fondo de la barra.
+const BAR_COLORS = {
+  light: { OK: "rgb(21, 128, 61)", WARNING: "rgb(180, 83, 9)", OVER: "rgb(185, 28, 28)", track: "rgb(231, 229, 228)" },
+  dark: { OK: "rgb(74, 222, 128)", WARNING: "rgb(245, 158, 11)", OVER: "rgb(248, 113, 113)", track: "rgb(68, 64, 60)" },
+} as const;
+
+test("RF-GAS-48 (web, semáforo): la barra se PINTA verde por debajo del 80 %, ámbar desde el 80 % y roja por encima del 100 %, en claro y en oscuro", async ({ page }, testInfo) => {
+  const problems: string[] = [];
+  watchCsp(page, problems);
+  const home = await createHome(page, `Semáforo ${testInfo.project.name} ${testInfo.retry}`);
+  const api = `/api/v1/households/${home.slice("/h/".length)}/expenses`;
+  const headers = { origin: new URL(page.url()).origin };
+  const { items: categories } = (await (await page.request.get(`${api}/categories`)).json()) as { items: { id: string; name: string }[] };
+  const cases = [
+    { status: "OK", amountCents: 5000 },
+    { status: "WARNING", amountCents: 9000 },
+    { status: "OVER", amountCents: 15000 },
+  ] as const;
+  for (const [index, { amountCents }] of cases.entries()) {
+    const categoryId = categories[index]?.id;
+    const budgeted = await page.request.put(`${api}/budgets/${categoryId}`, { headers, data: { amountCents: 10000 } });
+    expect(budgeted.status()).toBe(200);
+    const spent = await page.request.post(`${api}/expenses`, { headers, data: { description: "Compra", amountCents, categoryId } });
+    expect(spent.status()).toBe(201);
+  }
+
+  for (const theme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme: theme });
+    await page.goto(`${home}/expenses/budgets`);
+    for (const { status } of cases) {
+      const bar = page.getByTestId("budgets-list").locator(`[data-status="${status}"]`).getByRole("progressbar");
+      expect(await paintedColor(bar, 0.25), `${theme}, ${status}: relleno`).toBe(BAR_COLORS[theme][status]);
+      // Lo que falta para el límite se ve como fondo; superado, la barra está llena.
+      expect(await paintedColor(bar, 0.95), `${theme}, ${status}: resto`).toBe(BAR_COLORS[theme][status === "OVER" ? "OVER" : "track"]);
+    }
+  }
   expect(problems).toEqual([]);
 });
 
