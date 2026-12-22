@@ -1,0 +1,9 @@
+// API pública de `@/core/admin`: administración de la instancia (`/admin`; docs/spec/01-nucleo.md,
+// RF-NUC-05, 18, 67, 68 y 133). Nada de aquí lee el contenido de un hogar.
+export { configureAdmin, type AdminCall, type AdminConfig } from "./config";
+export { createAdminUser, createAdminResetLink, getAdminUser, listAdminUsers, updateAdminUser } from "./users.service";
+export { listAdminDevices, revokeAdminDevice } from "./devices.service";
+export { listAdminHouseholds, updateAdminHousehold } from "./households.service";
+export { getInstanceSettings, setInstanceSettings } from "./settings.service";
+export { listAdminBackups, manualBackupJob, requestBackup } from "./backups.service";
+export { getInstanceStatus, workerHeartbeatJob } from "./status.service";

@@ -38,6 +38,7 @@ const runtime = {
 function makeDeps(overrides: Partial<HttpDeps> = {}): HttpDeps {
   return {
     resolveActor: async () => null,
+    isInstanceAdmin: async () => false,
     auth: { hashPassword: async () => "hash", signIn: async () => [], getSession: async () => null, verifyPassword: async () => false, twoFactor: createTwoFactorCrypto({ secret: "s", recoveryCodeKey: "r" }), ssoIssuer: null },
     loadHouseholdContext: async (_actor, householdId) => {
       if (householdId !== "house_1") throw new NotFoundError("Hogar no encontrado");
@@ -252,5 +253,47 @@ describe("otros", () => {
     expect(clientApiRevision("mobile/1.6.0 (ios; build 57; api 14)")).toBe(14);
     expect(clientApiRevision("web/0.1.0")).toBeNull();
     expect(clientApiRevision(null)).toBeNull();
+  });
+});
+
+describe("administración de la instancia (RF-NUC-67)", () => {
+  const web = makeActor();
+  const ask = (path: string, init: RequestInit = {}) => new Request(`http://fogarr.test/api/v1${path}`, init);
+  const post = (body: string) => ({ method: "POST", headers: { "content-type": "application/json" }, body });
+
+  it("RF-NUC-67 (sin descubrir): a quien no administra, a un dispositivo, a una clave de API y sin sesión, `/admin` no existe: ni con la entrada mal formada", async () => {
+    const actors: Array<[string, () => Promise<Actor | null>]> = [
+      ["sin sesión", async () => null],
+      ["dispositivo de un administrador", async () => ({ ...web, deviceId: "device_1" })],
+      ["clave de API de un administrador", async () => ({ ...web, kind: "api", apiKey: { id: "key_1", householdId: null } }) as Actor],
+    ];
+    for (const [name, resolveActor] of actors) {
+      const { handle } = await setup({ resolveActor, isInstanceAdmin: async () => true });
+      expect((await handle(ask("/admin/status"))).status, name).toBe(404);
+    }
+    const { handle } = await setup({ resolveActor: async () => web, isInstanceAdmin: async () => false });
+    for (const request of [ask("/admin/users"), ask("/admin/users?limit=nada"), ask("/admin/users", post("{esto no es JSON")), ask("/admin/users", post("{}")), ask("/admin/backups", post("{}"))]) {
+      expect((await handle(request)).status).toBe(404);
+    }
+  });
+
+  it("RF-NUC-67 (credencial): con cabecera Authorization no se consulta la credencial ni aunque la cookie sea de un administrador", async () => {
+    let asked = 0;
+    const { handle } = await setup({
+      resolveActor: async () => {
+        asked += 1;
+        return web;
+      },
+      isInstanceAdmin: async () => true,
+    });
+    expect((await handle(ask("/admin/status", { headers: { authorization: "Bearer fgr_x" } }))).status).toBe(404);
+    expect(asked).toBe(0);
+  });
+
+  it("RF-NUC-67: a un administrador sí le valida la entrada, y la respuesta no se guarda en ninguna caché", async () => {
+    const { handle } = await setup({ resolveActor: async () => web, isInstanceAdmin: async () => true });
+    const response = await handle(ask("/admin/users", post(JSON.stringify({ name: "" }))));
+    expect(response.status).toBe(400);
+    expect(response.headers.get("cache-control")).toBe("private, no-store");
   });
 });

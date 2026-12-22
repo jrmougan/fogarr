@@ -2,7 +2,7 @@ import { OpenAPIHandler } from "@orpc/openapi/fetch";
 import { onError, ORPCError, type AnyRouter } from "@orpc/server";
 import openapi from "@fogarr/api/openapi.json";
 import type { ModuleId } from "@fogarr/core/kernel";
-import type { ModuleRouter } from "@/core/kernel";
+import { isWebSession, type ModuleRouter } from "@/core/kernel";
 import type { HttpDeps, InitialContext, RequestContext } from "./api";
 import { coreRouter } from "./core-router";
 
@@ -25,6 +25,13 @@ export interface ApiHandler {
     request: Request,
     options: ApiHandleOptions,
   ): Promise<{ matched: true; response: Response } | { matched: false; response: undefined }>;
+}
+
+/** ¿Es la sesión web de un administrador activo? Con cabecera `Authorization` no hay sesión web que valga. */
+async function isAdminRequest(deps: HttpDeps, { request, clientIp }: ApiHandleOptions["context"]): Promise<boolean> {
+  if (request.headers.has("authorization")) return false;
+  const actor = await deps.resolveActor(request.headers, clientIp);
+  return actor !== null && isWebSession(actor) && (await deps.isInstanceAdmin(actor.userId));
 }
 
 /**
@@ -52,7 +59,13 @@ export function createApiHandler(deps: HttpDeps, moduleRouters: ModuleRouters, l
       if (request.method === "GET" && new URL(request.url).pathname === `${prefix}/openapi.json`) {
         return { matched: true, response: Response.json(openapi, { headers: { "Cache-Control": "no-cache" } }) };
       }
+      // `/admin` no existe para quien no administra: se decide ANTES de que oRPC lea la petición,
+      // así que un cuerpo mal formado tampoco lo delata, y quien monta la API responde lo mismo
+      // que a cualquier ruta desconocida. La cadena de guardas lo repite (`meta.admin`).
+      const isAdminRoute = new URL(request.url).pathname.startsWith(`${prefix}/admin/`);
+      if (isAdminRoute && !(await isAdminRequest(deps, context))) return { matched: false, response: undefined };
       const result = await handler.handle(request, { prefix, context: { ...context, deps } });
+      if (result.matched && isAdminRoute) result.response.headers.set("Cache-Control", "private, no-store");
       return result.matched ? { matched: true, response: result.response } : { matched: false, response: undefined };
     },
   };

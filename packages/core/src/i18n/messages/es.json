@@ -579,6 +579,22 @@
         "genericBody": "Tienes un aviso nuevo",
         "testTitle": "fogarr",
         "testBody": "Aviso de prueba: las notificaciones de este dispositivo funcionan"
+      },
+      "adminPasswordLink": {
+        "title": "Enlace para cambiar tu contraseña",
+        "body": "Quien administra esta instalación ha creado un enlace para fijar una contraseña nueva en tu cuenta. Si no lo has pedido, habla con esa persona"
+      },
+      "adminTwoFactorRemoved": {
+        "title": "Verificación en dos pasos quitada",
+        "body": "Quien administra esta instalación ha quitado la verificación en dos pasos de tu cuenta. Puedes volver a activarla en «Cuenta → Seguridad»"
+      },
+      "adminDeviceRevoked": {
+        "title": "Dispositivo desvinculado",
+        "body": "Quien administra esta instalación ha desvinculado «{device}» de tu cuenta"
+      },
+      "adminAccountEnabled": {
+        "title": "Tu cuenta vuelve a estar activa",
+        "body": "Se habían cerrado tus sesiones y desvinculado tus dispositivos y claves de API: tendrás que vincularlos otra vez"
       }
     },
     "activity": {
@@ -1367,6 +1383,13 @@
     "PROPOSAL_ALREADY_DECIDED": "Alguien ya ha añadido o descartado esta propuesta",
     "LIST_NOT_FOUND": "Esa lista no existe o no la puedes ver",
     "ITEM_LIMIT_REACHED": "La lista ya tiene el máximo de elementos",
+    "EMAIL_TAKEN": "Ya hay una cuenta con ese correo",
+    "LAST_ADMIN": "Tiene que quedar al menos una persona que administre la instalación",
+    "USER_DISABLED": "La cuenta está desactivada. Reactívala antes",
+    "CANNOT_DISABLE_SELF": "No puedes desactivar tu propia cuenta",
+    "BACKUP_IN_PROGRESS": "Ya se está haciendo una copia",
+    "WORKER_UNAVAILABLE": "No se puede hacer la copia: la cola de trabajos no está en marcha. Míralo en «Estado»",
+    "QUOTA_EXCEEDED": "El hogar no tiene espacio para este fichero. Borra alguno o pide más a quien administra el servidor",
     "unknown": "Ha ocurrido un error inesperado"
   }
 }

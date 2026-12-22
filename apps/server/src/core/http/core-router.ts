@@ -1,4 +1,21 @@
 import { listActivity } from "@/core/activity";
+import {
+  createAdminResetLink,
+  createAdminUser,
+  getAdminUser,
+  getInstanceSettings,
+  getInstanceStatus,
+  listAdminBackups,
+  listAdminDevices,
+  listAdminHouseholds,
+  listAdminUsers,
+  requestBackup,
+  revokeAdminDevice,
+  setInstanceSettings,
+  updateAdminHousehold,
+  updateAdminUser,
+  type AdminCall,
+} from "@/core/admin";
 import { createApiKey, listApiKeys, removeApiKey } from "@/core/api-keys";
 import { contentHeaders, listFor, openStream, remove as removeAttachment, upload } from "@/core/attachments";
 import { getServerMeta } from "@/core/config";
@@ -88,6 +105,13 @@ const twoFactorOptions = ({ deps, clientIp }: { deps: HttpDeps; clientIp: string
   crypto: deps.auth.twoFactor,
   verifyPassword: deps.auth.verifyPassword,
   hashPassword: deps.auth.hashPassword,
+  clientIp,
+  now: deps.now(),
+});
+
+/** Quién pide una operación de administración. La guarda ya ha respondido 404 a quien no administra; cada servicio lo repite. */
+const adminCall = ({ deps, actor, clientIp }: { deps: HttpDeps; actor: Actor | null; clientIp: string | null }): AdminCall => ({
+  actor: requiredActor(actor),
   clientIp,
   now: deps.now(),
 });
@@ -391,5 +415,32 @@ export const coreRouter = api.core.router({
         reload: () => reload(context),
       }),
     ),
+  },  adminUsers: {
+    list: api.core.adminUsers.list.handler(({ input, context }) => listAdminUsers(adminCall(context), input)),
+    get: api.core.adminUsers.get.handler(({ input, context }) => getAdminUser(adminCall(context), input.userId)),
+    create: api.core.adminUsers.create.handler(({ input, context }) => createAdminUser(adminCall(context), input)),
+    update: api.core.adminUsers.update.handler(({ input: { userId, ...change }, context }) => updateAdminUser(adminCall(context), userId, change)),
+    createResetLink: api.core.adminUsers.createResetLink.handler(({ input, context }) => createAdminResetLink(adminCall(context), input.userId)),
+  },
+  adminDevices: {
+    list: api.core.adminDevices.list.handler(({ input, context }) => listAdminDevices(adminCall(context), input.userId)),
+    revoke: api.core.adminDevices.revoke.handler(({ input, context }) => revokeAdminDevice(adminCall(context), input.userId, input.deviceId)),
+  },
+  adminHouseholds: {
+    list: api.core.adminHouseholds.list.handler(({ input, context }) => listAdminHouseholds(adminCall(context), input)),
+    update: api.core.adminHouseholds.update.handler(({ input: { targetHouseholdId, ...change }, context }) =>
+      updateAdminHousehold(adminCall(context), targetHouseholdId, change),
+    ),
+  },
+  adminSettings: {
+    get: api.core.adminSettings.get.handler(({ context }) => getInstanceSettings(adminCall(context))),
+    set: api.core.adminSettings.set.handler(({ input, context }) => setInstanceSettings(adminCall(context), input)),
+  },
+  adminBackups: {
+    list: api.core.adminBackups.list.handler(({ context }) => listAdminBackups(adminCall(context))),
+    run: api.core.adminBackups.run.handler(({ context }) => requestBackup(adminCall(context))),
+  },
+  adminStatus: {
+    get: api.core.adminStatus.get.handler(({ context }) => getInstanceStatus(adminCall(context))),
   },
 });

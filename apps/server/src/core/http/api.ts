@@ -7,7 +7,7 @@ import { InvalidCredentialError, type AuthService, type ResolveActor } from "@/c
 import type { PublicConfig } from "@/core/config";
 import type { LoadedHouseholdContext } from "@/core/households";
 import { pickLocale, type TranslatorFactory } from "@/core/i18n";
-import { logger, type Actor, type HouseholdContext, type ModuleLifecycle } from "@/core/kernel";
+import { isWebSession, logger, type Actor, type HouseholdContext, type ModuleLifecycle } from "@/core/kernel";
 import { domainErrorMessage } from "./error-message";
 import { IDEMPOTENT_REPLAYED_HEADER, readIdempotencyKey, requestFingerprint, runIdempotent } from "./idempotency";
 
@@ -18,6 +18,8 @@ export interface HttpDeps {
   /** Lo que el asistente de instalación y la cuenta (contraseña) necesitan de la autenticación. */
   auth: Pick<AuthService, "hashPassword" | "signIn" | "getSession" | "verifyPassword" | "twoFactor" | "ssoIssuer">;
   loadHouseholdContext(actor: Actor, householdId: string, now: Date): Promise<LoadedHouseholdContext>;
+  /** ¿Administra la instancia, y está activa su cuenta? Leído de la base de datos en cada petición. */
+  isInstanceAdmin(userId: string): Promise<boolean>;
   /** Traductor del servidor por idioma (`@/core/i18n`). */
   translator: TranslatorFactory;
   descriptors: readonly ModuleDescriptor[];
@@ -78,7 +80,7 @@ const base = implement(contract).$context<InitialContext>();
  * `api`: el contrato completo con la cadena ÚNICA de guardas que aplica a toda ruta a
  * partir de sus metadatos (05-clientes-y-api.md, apartado 2.3). Ningún módulo la reimplementa:
  *
- *   actor → versión del cliente → contexto de hogar → módulo activo → permiso
+ *   versión del cliente → actor → [administración] → contexto de hogar → módulo activo → permiso
  *   → [límite de peticiones] → idempotencia → manejador → traducción de errores
  *
  * La comprobación de `Origin` (CSRF) de las peticiones con credenciales ambientales va
@@ -118,13 +120,17 @@ const guarded = base.use(async ({ context, next, procedure, path }, input) => {
     actor = await deps.resolveActor(request, context.responseHeaders, context.clientIp);
   } catch (error) {
     if (!(error instanceof InvalidCredentialError)) throw error;
-    if (!meta.public) {
+    if (!meta.public && !meta.admin) {
       if (error.reason === "rate-limited") context.responseHeaders.set("Retry-After", String(error.retryAfterSeconds));
       if (error.reason === "rate-limited") throw fail("RATE_LIMITED", 429, { retryAfterSeconds: error.retryAfterSeconds });
       throw error.reason === "revoked" ? fail("DEVICE_REVOKED", 401) : fail("UNAUTHORIZED", 401);
     }
     actor = null;
   }
+  //    Administración de la instancia: solo la sesión web de un administrador activo. Con
+  //    cualquier otra cosa (sin sesión, dispositivo, clave de API) la ruta NO EXISTE: 404 antes
+  //    de mirar la entrada, para que ni un error de validación diga lo contrario (RF-NUC-67).
+  if (meta.admin && !(actor && isWebSession(actor) && (await deps.isInstanceAdmin(actor.userId)))) throw fail("NOT_FOUND", 404);
   if (!actor && !meta.public) throw fail("UNAUTHORIZED", 401);
   //    Clave de API limitada a un hogar: fuera de él solo lee quién es y sus hogares.
   if (actor?.apiKey && actor.apiKey.householdId !== null && !meta.public && householdIdOf(input) === null && !SCOPED_API_KEY_ACCOUNT_ROUTES.includes(path.join("."))) {

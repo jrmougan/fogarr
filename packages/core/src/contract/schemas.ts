@@ -101,6 +101,8 @@ export const householdDetailSchema = z.object({
   }),
   modules: z.array(householdModuleSchema),
   permissions: z.array(z.string()),
+  /** @since 43 Espacio de los adjuntos sin borrar y cuota que vale para el hogar; `null`, sin límite (RF-NUC-77). */
+  attachmentUsage: z.object({ usedBytes: z.number().int(), quotaBytes: z.number().int().nullable() }).optional(),
 });
 export type HouseholdDetail = z.infer<typeof householdDetailSchema>;
 
@@ -166,6 +168,8 @@ export const meSchema = z.object({
   imageAttachment: z.object({ householdId: z.string(), attachmentId: z.string() }).nullable().optional(),
   locale: z.string().nullable(),
   isInstanceAdmin: z.boolean(),
+  /** @since 43 ¿Puede crear hogares? (`householdCreation`, RF-NUC-22). */
+  canCreateHouseholds: z.boolean().optional(),
   /** Por antigüedad del hogar, el más antiguo primero. */
   households: z.array(
     z.object({
