@@ -39,8 +39,8 @@ export function useRemoveRefuel() {
   return useMutation(api.refuels.remove.mutationOptions({ onSuccess: invalidate }));
 }
 
-/** Consumo por energía (RF-VEH-10). */
-export function useConsumption(householdId: string, vehicleId: string, options: { enabled?: boolean } = {}) {
+/** Consumo por energía (RF-VEH-10); sin fechas, todo el historial (RF-VEH-11 a). */
+export function useConsumption(householdId: string, vehicleId: string, range: { from?: string; to?: string } = {}, options: { enabled?: boolean } = {}) {
   const api = useVehiclesApi();
-  return useQuery(api.consumption.get.queryOptions({ input: { householdId, vehicleId }, ...(options.enabled === undefined ? {} : { enabled: options.enabled }) }));
+  return useQuery(api.consumption.get.queryOptions({ input: { householdId, vehicleId, ...range }, ...(options.enabled === undefined ? {} : { enabled: options.enabled }) }));
 }

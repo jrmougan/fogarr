@@ -52,6 +52,9 @@ elemento «sin gasto»).
    los que se le han imputado.
 8. La actividad cuelga del gasto y nombra el módulo, no la entidad, que puede no verla quien la lee.
 
+9. **Aviso de posible duplicado** (añadido el 2026-12-22, `RF-NUC-174` CA11): si el destino ya tiene un
+   registro propio con el mismo importe a tres días o menos, la web avisa y deja seguir.
+
 ## Fuera de alcance
 
 - **Repartir un gasto entre varias entidades.**

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isPlainDate } from "../lib/dates";
 import { pageOf, pageQuerySchema } from "./pagination";
 import { MODULE_IDS } from "../kernel/entity-ref";
 import { LIST_PROPOSAL_QUANTITY_MAX, LIST_PROPOSAL_STATUSES, LIST_PROPOSAL_TEXT_MAX, listProposalSchema } from "../kernel/list-proposals";
@@ -1057,6 +1058,23 @@ export const costTargetListInputSchema = z.object({
   limit: z.coerce.number().int().min(1).max(COST_TARGETS_MAX).optional(),
 });
 export type CostTargetListInput = z.infer<typeof costTargetListInputSchema>;
+
+/** Días de diferencia, por cada lado, con los que un coste del mismo importe puede ser el mismo gasto. */
+export const SIMILAR_COST_DAYS = 3;
+
+/**
+ * `costs.similar`: antes de imputar un gasto, los costes PROPIOS del destino con el mismo importe y
+ * una fecha cercana (RF-NUC-174). Solo para avisar: imputarlo sigue permitido.
+ */
+export const costSimilarInputSchema = costListInputSchema.pick({ subjectModule: true, subjectType: true, subjectId: true }).extend({
+  amountCents: z.coerce.number().int().min(0).max(2_147_483_647),
+  date: z.string().refine(isPlainDate),
+});
+export type CostSimilarInput = z.infer<typeof costSimilarInputSchema>;
+
+/** El registro del módulo, no su gasto. */
+export const similarCostSchema = z.object({ source: resolvedEntitySchema, amountCents: z.number().int(), currency: z.string(), date: z.string() });
+export type SimilarCost = z.infer<typeof similarCostSchema>;
 
 /** `costs.allocate`. `expectedSubject`: a qué estaba imputado cuando se leyó (`null`, a nada); si ya no es así, 409. */
 export const costAllocateInputSchema = z.object({

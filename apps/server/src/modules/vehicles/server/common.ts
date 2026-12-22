@@ -29,7 +29,7 @@ export const sourceOf = (ctx: HouseholdContext, tx: TenantDb): VehiclesSource =>
 /** «Hoy» en la zona horaria del hogar. */
 export const todayOf = (ctx: HouseholdContext): PlainDate => todayIn(ctx.household.timezone, ctx.now);
 
-export type VehiclesEntity = "vehicle" | "refuel" | "servicePlan" | "serviceRecord" | "inspection" | "insurancePolicy";
+export type VehiclesEntity = "vehicle" | "odometer" | "refuel" | "servicePlan" | "serviceRecord" | "inspection" | "insurancePolicy" | "issue" | "taxPayment" | "fine" | "otherCost";
 export const refOf = (entityType: VehiclesEntity, entityId: string): EntityRef => ({ moduleId: "vehicles", entityType, entityId });
 
 /** Contactos enlazados de un listado, en UNA consulta. Vacío sin `core.contact.read`. */
@@ -53,18 +53,23 @@ export async function contactRefs(ctx: HouseholdContext, ids: ReadonlyArray<stri
 export const vehicleQuery = (db: TenantDb) => db.selectFrom("vehicles_vehicle").selectAll();
 export type VehicleRow = Awaited<ReturnType<ReturnType<typeof vehicleQuery>["executeTakeFirstOrThrow"]>>;
 
+/** Como `lockVehicle`, para un trabajo que recorre varios: `undefined` si se ha borrado mientras tanto. */
+export async function lockIfExists(tx: TenantDb, vehicleId: string): Promise<VehicleRow | undefined> {
+  await tx.selectFrom("core_contact").select("id").orderBy("id").forKeyShare().execute();
+  return vehicleQuery(tx).where("id", "=", vehicleId).forUpdate().executeTakeFirst();
+}
+
 /**
  * Bloquea el vehículo. Antes sujeta los contactos: borrar uno lo bloquea y después vacía su enlace en
  * los registros que lo usan; sin sujetarlos, las dos transacciones se esperarían una a otra.
  */
 export async function lockVehicle(tx: TenantDb, vehicleId: string): Promise<VehicleRow> {
-  await tx.selectFrom("core_contact").select("id").orderBy("id").forKeyShare().execute();
-  const row = await vehicleQuery(tx).where("id", "=", vehicleId).forUpdate().executeTakeFirst();
+  const row = await lockIfExists(tx, vehicleId);
   if (!row) throw notFound("Vehículo");
   return row;
 }
 
-export type Section = "tracksOdometer" | "tracksEnergy" | "hasInspection" | "hasInsurance";
+export type Section = "tracksOdometer" | "tracksEnergy" | "hasInspection" | "hasInsurance" | "hasTax";
 
 /** Bloqueado y listo para apuntar algo: sin archivar y, con `section`, llevando ese dato. */
 export async function writableVehicle(tx: TenantDb, vehicleId: string, section?: Section): Promise<VehicleRow> {
@@ -85,13 +90,13 @@ export async function readVehicle(ctx: HouseholdContext, vehicleId: string): Pro
 // Permisos por registro (apartado 7)
 
 type Owned = { createdByMemberId: string | null };
-/** Repostajes y lecturas: los propios con `manageOwn`; los de otros, con `manage`. */
+/** Repostajes, lecturas y averías: los propios con `manageOwn`; los de otros, con `manage`. */
 export const canManageLog = (ctx: HouseholdContext, row: Owned): boolean =>
   ctx.can("vehicles.log.manage") || (ctx.can("vehicles.log.manageOwn") && row.createdByMemberId === ctx.member.id);
 export function requireManageLog(ctx: HouseholdContext, row: Owned): void {
   if (!canManageLog(ctx, row)) throw new ForbiddenError("Solo puedes cambiar lo que has apuntado tú");
 }
-/** Planes, intervenciones, ITV y pólizas: borra el suyo un `MEMBER`; el de otro, `ADMIN`. */
+/** Planes, intervenciones, ITV, pólizas, impuestos, multas y otros costes: borra el suyo un `MEMBER`; el de otro, `ADMIN`. */
 export const canDeleteRecord = (ctx: HouseholdContext, row: Owned): boolean => 
   ctx.can("vehicles.record.delete") && (roleAtLeast(ctx.member.role, "ADMIN") || row.createdByMemberId === ctx.member.id);
 export function requireDeleteRecord(ctx: HouseholdContext, row: Owned): void {

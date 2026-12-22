@@ -46,7 +46,9 @@ import {
   costListInputSchema,
   costSchema,
   costSummarySchema,
+  costSimilarInputSchema,
   costTargetListInputSchema,
+  similarCostSchema,
   recoveryCodesOutputSchema,
   ssoUnlinkInputSchema,
   ssoUnlinkOutputSchema,
@@ -625,6 +627,11 @@ export const coreContract = {
       .route({ method: "GET", path: householdRoute("/costs/targets"), summary: "Entidades a las que el miembro puede imputar un gasto" })
       .input(householdParams.extend(costTargetListInputSchema.shape))
       .output(pageOf(resolvedEntitySchema)),
+    similar: base
+      .meta({ module: "core", permission: "core.household.read", since: 40 })
+      .route({ method: "GET", path: householdRoute("/costs/similar"), summary: "Registros de una entidad con el mismo importe y fecha cercana: el gasto podría estar ya contado" })
+      .input(householdParams.extend(costSimilarInputSchema.shape))
+      .output(z.object({ items: z.array(similarCostSchema) })),
     allocate: base
       .meta({ module: "core", permission: "core.household.read", since: 38 })
       .errors(COST_ALLOCATION_ERRORS)

@@ -28,16 +28,29 @@ export const VEHICLE_INSURANCE_COVERAGES = ["THIRD_PARTY", "THIRD_PARTY_PLUS", "
 export type VehicleInsuranceCoverage = (typeof VEHICLE_INSURANCE_COVERAGES)[number];
 export const VEHICLE_PAYMENT_FREQUENCIES = ["ANNUAL", "SEMIANNUAL", "QUARTERLY", "MONTHLY"] as const;
 export type VehiclePaymentFrequency = (typeof VEHICLE_PAYMENT_FREQUENCIES)[number];
+export const VEHICLE_ISSUE_SEVERITIES = ["LOW", "MEDIUM", "HIGH", "IMMOBILIZED"] as const;
+export type VehicleIssueSeverity = (typeof VEHICLE_ISSUE_SEVERITIES)[number];
+export const VEHICLE_ISSUE_STATUSES = ["OPEN", "IN_PROGRESS", "RESOLVED", "DISMISSED"] as const;
+export type VehicleIssueStatus = (typeof VEHICLE_ISSUE_STATUSES)[number];
+/** Sigue pendiente de arreglar. */
+export const isOpenIssue = (status: string): boolean => status === "OPEN" || status === "IN_PROGRESS";
+export const VEHICLE_FINE_STATUSES = ["PENDING", "PAID", "APPEALED", "CANCELLED"] as const;
+export type VehicleFineStatus = (typeof VEHICLE_FINE_STATUSES)[number];
+export const VEHICLE_OTHER_COST_KINDS = ["PARKING", "TOLL", "WASH", "ACCESSORY", "FINANCING", "RENTAL", "ROADSIDE", "OTHER"] as const;
+export type VehicleOtherCostKind = (typeof VEHICLE_OTHER_COST_KINDS)[number];
 
 /** Estado calculado de un vencimiento, de menos a más urgente. */
 export const DUE_STATUSES = ["OK", "DUE_SOON", "OVERDUE"] as const;
 export type DueStatus = (typeof DUE_STATUSES)[number];
 /** Qué vence. */
-export const DUE_KINDS = ["INSPECTION", "INSPECTION_RECHECK", "INSURANCE", "SERVICE", "DOCUMENT"] as const;
+export const DUE_KINDS = ["INSPECTION", "INSPECTION_RECHECK", "INSURANCE", "SERVICE", "DOCUMENT", "TAX", "FINE"] as const;
 export type DueKind = (typeof DUE_KINDS)[number];
 /** Categorías del desglose de costes (RF-VEH-41). */
 export const VEHICLE_COST_CATEGORIES = ["FUEL", "SERVICE", "REPAIR", "TYRES", "INSPECTION", "INSURANCE", "TAX", "FINE", "OTHER", "ALLOCATED"] as const;
 export type VehicleCostCategory = (typeof VEHICLE_COST_CATEGORIES)[number];
+/** Qué es cada entrada del historial unificado. */
+export const TIMELINE_KINDS = ["REFUEL", "SERVICE", "INSPECTION", "INSURANCE", "TAX", "FINE", "OTHER_COST", "ISSUE", "ODOMETER"] as const;
+export type TimelineKind = (typeof TIMELINE_KINDS)[number];
 /** Avisos que no impiden guardar. */
 export const VEHICLE_WARNINGS = ["ODOMETER_JUMP", "VIN_SUSPICIOUS", "PLATE_FORMAT_UNUSUAL", "POLICY_OVERLAP"] as const;
 export type VehicleWarning = (typeof VEHICLE_WARNINGS)[number];

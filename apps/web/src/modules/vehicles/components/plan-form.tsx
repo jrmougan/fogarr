@@ -6,7 +6,9 @@ import { TextAreaField, useToday } from "@/core/components";
 import type { HouseholdView } from "@/core/household";
 import { Card, CheckboxField, TextField } from "@/ui";
 import { DateField, FormActions, OdometerField } from "./fields";
+import { kmText } from "@fogarr/module-vehicles/client/use-service-record-form";
 import { newPlanDraft, planCreateInput, planProblem, planToDraft, planUpdateInput, type PlanDraft, type PlanProblem } from "./plan-draft";
+import { TemplatePicker } from "./plan-templates";
 
 /** Alta y edición de un plan (RF-VEH-13). */
 export function PlanForm({ household, vehicle, plan, onSaved, onCancel }: { household: HouseholdView; vehicle: VehicleDetail; plan?: ServicePlan; onSaved(planId: string): void; onCancel(): void }) {
@@ -16,6 +18,7 @@ export function PlanForm({ household, vehicle, plan, onSaved, onCancel }: { hous
   const update = useUpdateServicePlan();
   const mutation = plan ? update : create;
   const [draft, setDraft] = useState<PlanDraft>(() => (plan ? planToDraft(plan) : newPlanDraft()));
+  const [template, setTemplate] = useState("");
   const [problem, setProblem] = useState<PlanProblem | null>(null);
   const set = (patch: Partial<PlanDraft>) => {
     setProblem(null);
@@ -42,6 +45,17 @@ export function PlanForm({ household, vehicle, plan, onSaved, onCancel }: { hous
 
   return (
     <form className="flex flex-col gap-4" onSubmit={submit} noValidate data-testid="plan-form">
+      {plan ? null : (
+        <TemplatePicker
+          householdId={household.id}
+          vehicle={vehicle}
+          value={template}
+          onPick={(picked) => {
+            setTemplate(picked?.key ?? "");
+            set({ title: picked?.name ?? "", intervalKm: kmText(picked?.intervalKm ?? null), intervalMonths: kmText(picked?.intervalMonths ?? null) });
+          }}
+        />
+      )}
       <Card>
         <TextField label={t("vehicles.plans.field.title")} value={draft.title} maxLength={80} required onChange={(event) => set({ title: event.target.value })} />
         {byKm ? <OdometerField label={t("vehicles.plans.field.intervalKm")} value={draft.intervalKm} onChange={(intervalKm) => set({ intervalKm })} /> : null}

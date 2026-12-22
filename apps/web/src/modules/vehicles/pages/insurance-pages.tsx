@@ -151,6 +151,7 @@ function PolicyView({ household, vehicle, policy, notice, onEdit, onRemoved }: {
           <DataRow label={t("vehicles.insurance.field.premium")}>
             {policy.amountCents !== null && currency ? [money(policy.amountCents, currency), policy.amountDeltaCents === null ? null : deltaText(policy.amountDeltaCents)].filter(Boolean).join(" · ") : null}
           </DataRow>
+          <DataRow label={t("vehicles.insurance.field.paidOn")}>{policy.paidOn ? day(policy.paidOn) : null}</DataRow>
           <DataRow label={t("vehicles.insurance.field.paymentFrequency")}>{label("paymentFrequency", policy.paymentFrequency)}</DataRow>
           <DataRow label={t("vehicles.insurance.field.autoRenews")}>{t(policy.autoRenews ? "vehicles.insurance.yes" : "vehicles.insurance.no")}</DataRow>
           <DataRow label={t("vehicles.insurance.field.policyholder")}>{policy.policyholderMemberId ? memberName(policy.policyholderMemberId) : null}</DataRow>

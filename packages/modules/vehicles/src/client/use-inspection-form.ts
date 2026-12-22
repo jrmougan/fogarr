@@ -1,10 +1,10 @@
 import { useState } from "react";
-import { addToPlainDate, isPlainDate, type PlainDate } from "@fogarr/core/lib/dates";
+import { isPlainDate, type PlainDate } from "@fogarr/core/lib/dates";
 import { isKnownValue } from "@fogarr/core/lib/open-enum";
 import type { InspectionDetail } from "../contract/schemas";
 import { countryProfile } from "../domain/country-profiles/index";
-import { isFavorable } from "../domain/obligations";
-import { VEHICLE_INSPECTION_RESULTS, type CostOptions, type CreateInspectionInput, type UpdateInspectionInput, type VehicleDetail, type VehicleInspectionResult } from "../domain/types";
+import { isFavorable, recheckDeadline } from "../domain/obligations";
+import { VEHICLE_INSPECTION_RESULTS, type CostOptions, type CreateInspectionInput, type Inspection, type UpdateInspectionInput, type VehicleDetail, type VehicleInspectionResult } from "../domain/types";
 import { centsText, parseKm } from "./number-text";
 import { changedFields, costInput, isAmountText, isKmText, kmText } from "./use-service-record-form";
 
@@ -26,17 +26,18 @@ export interface InspectionDraft {
   amount: string;
 }
 
-type VehicleFacts = Pick<VehicleDetail, "type" | "firstRegistrationDate">;
+type VehicleFacts = Pick<VehicleDetail, "type" | "firstRegistrationDate" | "nextInspectionDate"> & { pendingRecheck?: Pick<Inspection, "inspectionDate" | "recheckByDate"> | null };
 
 /** «Válida hasta» y plazo para repetirla que propone el perfil; vacío si no hay regla o faltan datos. */
 export function proposedDates(profile: string, vehicle: VehicleFacts, inspectionDate: string, today: PlainDate): { validUntilDate: string; recheckByDate: string } {
   if (!isPlainDate(inspectionDate)) return { validUntilDate: "", recheckByDate: "" };
   const rules = countryProfile(profile);
-  const validUntil = rules.suggestInspection({ type: vehicle.type, firstRegistrationDate: vehicle.firstRegistrationDate, lastInspectionDate: inspectionDate, today });
+  const validUntil = rules.suggestInspection({ type: vehicle.type, firstRegistrationDate: vehicle.firstRegistrationDate, lastInspectionDate: inspectionDate, previousValidUntil: vehicle.nextInspectionDate, today });
+  const pending = vehicle.pendingRecheck && vehicle.pendingRecheck.inspectionDate <= inspectionDate ? vehicle.pendingRecheck.recheckByDate : null;
   return {
     // Apuntada antes de la primera matriculación, la propuesta podría no ser posterior: no se propone.
     validUntilDate: validUntil !== null && validUntil > inspectionDate ? validUntil : "",
-    recheckByDate: rules.recheckMonths === null ? "" : addToPlainDate(inspectionDate, { months: rules.recheckMonths }),
+    recheckByDate: rules.recheckMonths === null ? "" : recheckDeadline(inspectionDate, rules.recheckMonths, pending),
   };
 }
 
@@ -112,7 +113,8 @@ export interface InspectionForm {
 export function useInspectionForm({ today, profile, vehicle, inspection, decimal }: { today: PlainDate; profile: string; vehicle: VehicleFacts; inspection?: InspectionDetail | undefined; decimal?: string | undefined }): InspectionForm {
   const [typed, setTyped] = useState(() => (inspection ? inspectionToDraft(inspection, decimal) : newInspectionDraft(today)));
   const [touched, setTouched] = useState(() => ({ validUntilDate: inspection !== undefined && isFavorable(inspection.result), recheckByDate: inspection !== undefined && !isFavorable(inspection.result) }));
-  const proposed = proposedDates(profile, vehicle, typed.inspectionDate, today);
+  // Al editar, la próxima fecha de la ficha es la que dio ESTA inspección, no la que vencía.
+  const proposed = proposedDates(profile, inspection ? { ...vehicle, nextInspectionDate: null, pendingRecheck: null } : vehicle, typed.inspectionDate, today);
   const draft: InspectionDraft = {
     ...typed,
     ...(touched.validUntilDate ? {} : { validUntilDate: proposed.validUntilDate }),

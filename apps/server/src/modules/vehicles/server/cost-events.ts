@@ -4,7 +4,7 @@ import type { EntityRef } from "@fogarr/core/kernel";
 import type { TenantDb } from "@/core/db";
 import type { EventHandler } from "@/core/kernel";
 
-const TABLES = { refuel: "vehicles_refuel", serviceRecord: "vehicles_service_record", inspection: "vehicles_inspection", insurancePolicy: "vehicles_insurance_policy" } as const;
+const TABLES = { refuel: "vehicles_refuel", serviceRecord: "vehicles_service_record", inspection: "vehicles_inspection", insurancePolicy: "vehicles_insurance_policy", taxPayment: "vehicles_tax_payment", fine: "vehicles_fine", otherCost: "vehicles_other_cost" } as const;
 type Costable = keyof typeof TABLES;
 const isCostable = (type: string): type is Costable => type in TABLES;
 

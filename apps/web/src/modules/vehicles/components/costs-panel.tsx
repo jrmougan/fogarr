@@ -1,28 +1,32 @@
 import { useTranslations } from "use-intl";
-import { formatPlainDate } from "@fogarr/core/lib/dates";
 import { useVehicleCosts } from "@fogarr/module-vehicles/client/use-costs";
+import type { VehicleDetail } from "@fogarr/module-vehicles/domain/types";
 import { InternalLink, useToday } from "@/core/components";
 import type { HouseholdView } from "@/core/household";
 import { Card, SelectField } from "@/ui";
+import { ShareBar } from "./bar-chart";
 import { costRange, COST_PERIODS, type CostPeriod } from "./cost-period";
+import { CsvLinks } from "./csv-links";
+import { MoneyOverTime } from "./money-over-time";
 import { EmptyState, Loaded, useEnumLabel, useFormat } from "./shared";
+import { TcoCard } from "./tco-card";
 
 /**
- * Desglose de costes de un vehículo (RF-VEH-41): total del periodo, cada categoría con sus registros y
- * los meses. Las sumas son las del servidor.
+ * Costes de un vehículo (RF-VEH-40, 41 y 43): total del periodo, cada categoría con sus registros, los
+ * meses, el coste total de propiedad y la descarga. Las sumas son las del servidor.
  */
-export function CostsPanel({ household, vehicleId, period, onPeriod }: { household: HouseholdView; vehicleId: string; period: CostPeriod; onPeriod(period: CostPeriod): void }) {
+export function CostsPanel({ household, vehicle, period, onPeriod }: { household: HouseholdView; vehicle: VehicleDetail; period: CostPeriod; onPeriod(period: CostPeriod): void }) {
   const t = useTranslations();
   const label = useEnumLabel();
   const today = useToday(household.timezone);
-  const { date, locale, money } = useFormat();
-  const costs = useVehicleCosts(household.id, vehicleId, costRange(period, today));
+  const { date, money } = useFormat();
+  const costs = useVehicleCosts(household.id, vehicle.id, costRange(period, today, vehicle));
   return (
     <div className="flex flex-col gap-4" data-testid="vehicle-costs">
       <SelectField
         label={t("vehicles.costs.period")}
         value={period}
-        options={COST_PERIODS.map((value) => ({ value, label: t(`vehicles.costs.periods.${value}`) }))}
+        options={COST_PERIODS.filter((value) => value !== "owned" || vehicle.purchaseDate !== null).map((value) => ({ value, label: t(`vehicles.costs.periods.${value}`) }))}
         onChange={(event) => onPeriod(COST_PERIODS.find((value) => value === event.target.value) ?? "year")}
       />
       <Loaded query={costs}>
@@ -47,6 +51,7 @@ export function CostsPanel({ household, vehicleId, period, onPeriod }: { househo
                       <span className="min-w-0 flex-1 font-medium">{label("costCategory", category)}</span>
                       <span className="text-muted">{t("vehicles.costs.records", { count })}</span>
                       <span className="font-semibold tabular-nums">{money(totalCents, data.currency)}</span>
+                      <ShareBar ratio={totalCents / data.totalCents} />
                     </summary>
                     <ul className="flex flex-col px-4 pb-3">
                       {data.entries
@@ -67,34 +72,22 @@ export function CostsPanel({ household, vehicleId, period, onPeriod }: { househo
                 ))}
                 {data.truncated ? <p className="text-sm text-muted">{t("vehicles.costs.truncated")}</p> : null}
               </section>
-              <Card title={t("vehicles.costs.byMonth")}>
-                <table className="w-full text-sm" data-testid="costs-months">
-                  <thead>
-                    <tr className="text-left text-muted">
-                      <th scope="col" className="py-1 font-medium">
-                        {t("vehicles.costs.month")}
-                      </th>
-                      <th scope="col" className="py-1 text-right font-medium">
-                        {t("vehicles.costs.amount")}
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {data.months.toReversed().map(({ month, totalCents }) => (
-                      <tr key={month} className="border-t border-border">
-                        <th scope="row" className="py-1 text-left font-normal">
-                          {formatPlainDate(`${month}-01`, locale, { month: "long", year: "numeric" })}
-                        </th>
-                        <td className="py-1 text-right tabular-nums">{money(totalCents, data.currency)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </Card>
+              <MoneyOverTime
+                key={period}
+                household={household}
+                title={t("vehicles.costs.overTime")}
+                months={data.months.map(({ month, totalCents }) => ({ key: month, cents: totalCents }))}
+                from={data.from}
+                to={data.to}
+                currency={data.currency}
+                testId="costs-months"
+              />
             </>
           )
         }
       </Loaded>
+      <TcoCard household={household} vehicle={vehicle} onRecords={() => onPeriod(vehicle.purchaseDate === null ? "all" : "owned")} />
+      <CsvLinks household={household} vehicle={vehicle} />
     </div>
   );
 }

@@ -7,7 +7,7 @@ import type { EntityRef } from "@fogarr/core/kernel";
 import { addToPlainDate, todayIn, zonedInstant, type PlainDate } from "@fogarr/core/lib/dates";
 import type { TenantDb } from "@/core/db";
 import { cancelByKeyFrom, completeFrom, pendingOfType, upsertFrom, type ReminderInput, type ReminderRecord } from "@/core/reminders";
-import { lockVehicle, refOf, type VehicleRow, type VehiclesSource } from "./common";
+import { lockIfExists, refOf, type VehicleRow, type VehiclesSource } from "./common";
 import { odometerPoints, storeCurrentOdometer } from "./odometer-store";
 import { readSettings } from "./read-settings";
 
@@ -18,11 +18,13 @@ import { readSettings } from "./read-settings";
 //
 // La llama toda escritura del módulo, al final y con el vehículo bloqueado, y el trabajo diario.
 
-export const REMINDER = { itv: "vehicles.itv", recheck: "vehicles.itvRecheck", insurance: "vehicles.insurance", service: "vehicles.service" } as const;
+export const REMINDER = { itv: "vehicles.itv", recheck: "vehicles.itvRecheck", insurance: "vehicles.insurance", service: "vehicles.service", tax: "vehicles.tax", fine: "vehicles.fine" } as const;
 
 export const itvKey = (vehicleId: string, date: PlainDate) => `vehicles:itv:${vehicleId}:${date}`;
 export const recheckKey = (inspectionId: string) => `vehicles:itvRecheck:${inspectionId}`;
 export const insuranceKey = (policyId: string) => `vehicles:insurance:${policyId}`;
+export const taxKey = (taxPaymentId: string) => `vehicles:tax:${taxPaymentId}`;
+export const fineKey = (fineId: string) => `vehicles:fine:${fineId}`;
 export const serviceKey = (planId: string, cycleNumber: number) => `vehicles:service:${planId}:${cycleNumber}`;
 export function parseServiceKey(dedupeKey: string | null | undefined): { planId: string; cycleNumber: number } | null {
   const match = /^vehicles:service:([^:]+):(\d+)$/.exec(dedupeKey ?? "");
@@ -78,7 +80,7 @@ export async function refreshVehicle(source: VehiclesSource, vehicleId: string):
   const { timezone } = await tx.selectFrom("core_household").select("timezone").executeTakeFirstOrThrow();
   const settings = await readSettings(tx);
   const today = todayIn(timezone, now);
-  const [storedPlans, inspections, policies, drivers] = await Promise.all([
+  const [storedPlans, inspections, policies, taxes, fines, drivers] = await Promise.all([
     planQuery(tx).where("vehicleId", "=", vehicleId).orderBy("id").execute(),
     tx.selectFrom("vehicles_inspection").select(["id", "inspectionDate", "result", "recheckByDate", "createdAt"]).where("vehicleId", "=", vehicleId).orderBy("id").execute(),
     tx
@@ -87,6 +89,14 @@ export async function refreshVehicle(source: VehiclesSource, vehicleId: string):
       .select(["vehicles_insurance_policy.id", "vehicles_insurance_policy.startDate", "vehicles_insurance_policy.endDate", "vehicles_insurance_policy.policyholderMemberId", "vehicles_insurance_policy.createdAt", "core_contact.name as insurer"])
       .where("vehicles_insurance_policy.vehicleId", "=", vehicleId)
       .orderBy("vehicles_insurance_policy.id")
+      .execute(),
+    tx.selectFrom("vehicles_tax_payment").select(["id", "year", "dueDate", "paidOn"]).where("vehicleId", "=", vehicleId).orderBy("id").execute(),
+    tx
+      .selectFrom("vehicles_fine")
+      .leftJoin("core_member", (join) => join.onRef("core_member.id", "=", "vehicles_fine.driverMemberId").on("core_member.status", "=", "ACTIVE"))
+      .select(["vehicles_fine.id", "vehicles_fine.status", "vehicles_fine.reducedUntilDate", "vehicles_fine.paidOn", "core_member.id as driverId"])
+      .where("vehicles_fine.vehicleId", "=", vehicleId)
+      .orderBy("vehicles_fine.id")
       .execute(),
     activeDrivers(tx, vehicleId),
   ]);
@@ -141,6 +151,37 @@ export async function refreshVehicle(source: VehiclesSource, vehicleId: string):
     });
   }
 
+  // El impuesto y la multa son de una vez: cada uno tiene su clave y se cierra al pagarlo.
+  if (active && vehicle.hasTax && !vehicle.isTaxExempt) {
+    for (const tax of taxes) {
+      if (tax.paidOn !== null || tax.dueDate === null) continue;
+      wanted.push({
+        ref: refOf("taxPayment", tax.id),
+        kind: REMINDER.tax,
+        dedupeKey: taxKey(tax.id),
+        titleKey: `vehicles.reminder.tax.${profile}`,
+        titleParams: { vehicle: vehicle.name, year: tax.year },
+        dueDate: tax.dueDate,
+        leadTimes: settings.leadTimes.tax,
+        assigneeMemberIds: drivers,
+      });
+    }
+  }
+  for (const fine of active ? fines : []) {
+    // Pasado el pronto pago ya no hay nada que recordar: lo mismo que enseña `dues.ts`.
+    if (fine.status !== "PENDING" || fine.reducedUntilDate === null || fine.reducedUntilDate < today) continue;
+    wanted.push({
+      ref: refOf("fine", fine.id),
+      kind: REMINDER.fine,
+      dedupeKey: fineKey(fine.id),
+      titleKey: "vehicles.reminder.fine",
+      titleParams: { vehicle: vehicle.name },
+      dueDate: fine.reducedUntilDate,
+      leadTimes: settings.leadTimes.fine,
+      assigneeMemberIds: fine.driverId === null ? drivers : [fine.driverId],
+    });
+  }
+
   const measure = measureVehicle(vehicle, points, settings, today);
   if (active && plans.length > 0) {
     // Uno ya hecho u omitido desde el núcleo no vuelve a avisar hasta el ciclo siguiente (apartado 9.2).
@@ -180,6 +221,7 @@ export async function refreshVehicle(source: VehiclesSource, vehicleId: string):
   const byPlan = new Map(plans.map((plan) => [plan.id, plan]));
   const byInspection = new Map(inspections.map((inspection) => [inspection.id, inspection]));
   const byPolicy = new Map(policies.map((policy) => [policy.id, policy]));
+  const paidOn = new Map([...taxes, ...fines].map((row) => [row.id, row.paidOn]));
   const isNew = (row: { createdAt: Date }) => row.createdAt.getTime() === now.getTime();
   // Lo que pedía se completa solo si lo cumple un registro de AHORA. Corregir uno que ya contaba cambia
   // la fecha pendiente, pero nadie ha hecho lo siguiente: el anterior sobra y se cancela.
@@ -190,6 +232,7 @@ export async function refreshVehicle(source: VehiclesSource, vehicleId: string):
     if (reminder.kind === REMINDER.itv) return favorable && isNew(favorable) && vehicle.nextInspectionSource === "FROM_INSPECTION" && (reminder.dueDate === null || vehicle.nextInspectionDate === null || vehicle.nextInspectionDate > reminder.dueDate) ? favorable.inspectionDate : null;
     if (reminder.kind === REMINDER.recheck) return favorable && isNew(favorable) && byInspection.has(id) && favorable.inspectionDate >= (byInspection.get(id)?.inspectionDate ?? "9") ? favorable.inspectionDate : null;
     if (reminder.kind === REMINDER.insurance) return last && isNew(last) && last.id !== id && byPolicy.has(id) ? today : null;
+    if (reminder.kind === REMINDER.tax || reminder.kind === REMINDER.fine) return paidOn.get(id) ?? null;
     return null;
   };
   await declare(source, { wanted, settled, today }, [
@@ -197,6 +240,8 @@ export async function refreshVehicle(source: VehiclesSource, vehicleId: string):
     ...plans.map((plan) => refOf("servicePlan", plan.id)),
     ...inspections.map((inspection) => refOf("inspection", inspection.id)),
     ...policies.map((policy) => refOf("insurancePolicy", policy.id)),
+    ...taxes.map((tax) => refOf("taxPayment", tax.id)),
+    ...fines.map((fine) => refOf("fine", fine.id)),
   ]);
 }
 
@@ -264,8 +309,7 @@ export async function refreshHousehold(source: VehiclesSource): Promise<void> {
   for (const { id } of vehicles) {
     try {
       await source.db.transaction(async (tx) => {
-        await lockVehicle(tx, id);
-        await refreshVehicle({ ...source, db: tx }, id);
+        if (await lockIfExists(tx, id)) await refreshVehicle({ ...source, db: tx }, id);
       });
     } catch (error) {
       errors.push(error);

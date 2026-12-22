@@ -12,5 +12,13 @@ function VehicleEditRoute() {
   const { household } = Route.useRouteContext();
   const { vehicleId } = Route.useParams();
   const navigate = Route.useNavigate();
-  return <VehicleEditPage key={vehicleId} household={household} vehicleId={vehicleId} onDone={() => void navigate({ to: "/h/$householdId/vehicles/$vehicleId", params: { householdId: household.id, vehicleId } })} />;
+  return (
+    <VehicleEditPage
+      key={vehicleId}
+      household={household}
+      vehicleId={vehicleId}
+      onDone={() => void navigate({ to: "/h/$householdId/vehicles/$vehicleId", params: { householdId: household.id, vehicleId } })}
+      onRemoved={() => void navigate({ to: "/h/$householdId/vehicles", params: { householdId: household.id }, search: { garage: true }, replace: true })}
+    />
+  );
 }

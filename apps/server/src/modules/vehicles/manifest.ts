@@ -17,15 +17,24 @@ const manifest: ServerModuleManifest = {
     "vehicles_service_record_plan",
     "vehicles_inspection",
     "vehicles_insurance_policy",
+    "vehicles_issue",
+    "vehicles_tax_payment",
+    "vehicles_fine",
+    "vehicles_other_cost",
   ],
   router: () => import("./api/router").then((m) => m.vehiclesRouter),
   resolvers: {
     vehicle: () => import("./server/resolvers").then((m) => m.resolveVehicles),
+    odometer: () => import("./server/resolvers").then((m) => m.resolveOdometers),
     refuel: () => import("./server/resolvers").then((m) => m.resolveRefuels),
     servicePlan: () => import("./server/resolvers").then((m) => m.resolveServicePlans),
     serviceRecord: () => import("./server/resolvers").then((m) => m.resolveServiceRecords),
     inspection: () => import("./server/resolvers").then((m) => m.resolveInspections),
     insurancePolicy: () => import("./server/resolvers").then((m) => m.resolvePolicies),
+    issue: () => import("./server/resolvers").then((m) => m.resolveIssues),
+    taxPayment: () => import("./server/resolvers").then((m) => m.resolveTaxPayments),
+    fine: () => import("./server/resolvers").then((m) => m.resolveFines),
+    otherCost: () => import("./server/resolvers").then((m) => m.resolveOtherCosts),
   },
   consumes: [
     // Marcar el recordatorio desde el núcleo: deja una intervención mínima o pide los datos (apartado 9.2).
@@ -38,6 +47,8 @@ const manifest: ServerModuleManifest = {
   jobs: [
     // Pone al día vencimientos y recordatorios (apartado 9.3): idempotente, sin cambios no escribe nada.
     defineJob({ name: "vehicles.reminders.sync", cron: "30 4 * * *", handler: () => import("./server/sync.job").then((m) => m.syncReminders) }),
+    // Pide una lectura de kilómetros si hace mucho que no hay ninguna (RF-VEH-07c).
+    defineJob({ name: "vehicles.odometer.nudge", cron: "0 9 * * 1", handler: () => import("./server/nudge.job").then((m) => m.nudgeOdometer) }),
   ],
   providers: {
     calendar: () => import("./server/calendar").then((m) => m.vehiclesCalendar),

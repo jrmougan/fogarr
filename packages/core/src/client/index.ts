@@ -14,7 +14,7 @@ export {
 } from "./use-account";
 export { useApiKeys, useCreateApiKey, useRemoveApiKey } from "./use-api-keys";
 export { attachmentContentPath, useAttachments, useRemoveAttachment, useUploadAttachment, type AttachmentEntityRef } from "./use-attachments";
-export { useAllocateExpense, useCostField, useCosts, useCostTargets, useDeallocateExpense, useExpenseOffer, useInvalidateCostProvider, useInvalidateCosts, useInvalidateCostTargets, useLinkCosts, type CostFieldOptions, type CostFieldState, type CostSubject } from "./use-costs";
+export { useAllocateExpense, useCostField, useCosts, useCostTargets, useDeallocateExpense, useExpenseOffer, useFindSimilarCosts, useInvalidateCostProvider, useInvalidateCosts, useInvalidateCostTargets, useLinkCosts, type CostFieldOptions, type CostFieldState, type CostSubject } from "./use-costs";
 export { canAllocateTo, checkCostField, isLinkableCost, type CostFieldOutput, type CostFieldProblem, type CostFieldValues } from "../lib/cost-field";
 export {
   useContact,

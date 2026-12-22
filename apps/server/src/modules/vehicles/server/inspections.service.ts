@@ -1,9 +1,9 @@
 import { countryProfile, type CountryProfile } from "@fogarr/module-vehicles/domain/country-profiles/index";
-import { isFavorable, latestFavorable, pendingRecheck, type InspectionFacts } from "@fogarr/module-vehicles/domain/obligations";
+import { isFavorable, latestFavorable, pendingRecheck, recheckDeadline, type InspectionFacts } from "@fogarr/module-vehicles/domain/obligations";
 import { daysBetween } from "@fogarr/module-vehicles/domain/odometer-rules";
 import type { Inspection, VehicleInspectionResult, VehicleWarning } from "@fogarr/module-vehicles/domain/types";
 import type { Cost, PageQuery } from "@fogarr/core/contract";
-import { addToPlainDate, type PlainDate } from "@fogarr/core/lib/dates";
+import { type PlainDate } from "@fogarr/core/lib/dates";
 import { createId } from "@fogarr/core/lib/ids";
 import { assertContact } from "@/core/contacts";
 import { keysetPage, toPage, type TenantDb } from "@/core/db";
@@ -116,7 +116,7 @@ interface OutcomeInput {
  * Resultado y la fecha que le toca: «válida hasta» si es favorable; la de repetirla, si no. La que no
  * se envía la propone el perfil de país, y una propuesta sin corregir sigue a la fecha de inspección.
  */
-function outcomeOf(ctx: HouseholdContext, vehicle: VehicleRow, profile: CountryProfile, input: OutcomeInput, inspectionDate: PlainDate, row: InspectionRow | null): Outcome {
+function outcomeOf(ctx: HouseholdContext, vehicle: VehicleRow, profile: CountryProfile, input: OutcomeInput, inspectionDate: PlainDate, row: InspectionRow | null, previousValidUntil: PlainDate | null, others: readonly Facts[]): Outcome {
   const result = input.result ?? row?.result;
   if (result === undefined) throw invalid("result", "Falta el resultado");
   const favorable = isFavorable(result);
@@ -124,16 +124,31 @@ function outcomeOf(ctx: HouseholdContext, vehicle: VehicleRow, profile: CountryP
   if (!favorable && input.validUntilDate) throw invalid("validUntilDate", "Una inspección no favorable no tiene validez");
   const propose = (on: PlainDate): PlainDate | null =>
     favorable
-      ? profile.suggestInspection({ type: vehicle.type, firstRegistrationDate: vehicle.firstRegistrationDate, lastInspectionDate: on, today: todayOf(ctx) })
+      ? profile.suggestInspection({ type: vehicle.type, firstRegistrationDate: vehicle.firstRegistrationDate, lastInspectionDate: on, previousValidUntil, today: todayOf(ctx) })
       : profile.recheckMonths === null
         ? null
-        : addToPlainDate(on, { months: profile.recheckMonths });
+        : recheckDeadline(on, profile.recheckMonths, pendingRecheck(others.filter((other) => other.inspectionDate <= on))?.recheckByDate ?? null);
   const sent = favorable ? input.validUntilDate : input.recheckByDate;
   const stored = favorable ? row?.validUntilDate : row?.recheckByDate;
   const kept = row !== null && isFavorable(row.result) === favorable && stored !== undefined && stored !== propose(row.inspectionDate);
   const date = sent !== undefined ? sent : kept ? stored : propose(inspectionDate);
   if (date !== null && date < inspectionDate) throw invalid(favorable ? "validUntilDate" : "recheckByDate", "La fecha es anterior a la inspección");
   return { inspectionDate, result, validUntilDate: favorable ? date : null, recheckByDate: favorable ? null : date };
+}
+
+/** Hasta cuándo valía la favorable anterior a ésta. */
+async function validBefore(tx: TenantDb, row: InspectionRow): Promise<PlainDate | null> {
+  const previous = await tx
+    .selectFrom("vehicles_inspection")
+    .select("validUntilDate")
+    .where("vehicleId", "=", row.vehicleId)
+    .where("inspectionDate", "<", row.inspectionDate)
+    .where("validUntilDate", "is not", null)
+    .orderBy("inspectionDate", "desc")
+    .orderBy("id", "desc")
+    .limit(1)
+    .executeTakeFirst();
+  return previous?.validUntilDate ?? null;
 }
 
 /** Pasarla con más antelación no da por cumplida una fecha de la ficha (solo si no se sabe la nueva). */
@@ -204,9 +219,9 @@ export async function createInspection(ctx: HouseholdContext, input: In["inspect
     if (odometerKm !== null && !vehicle.tracksOdometer) throw sectionDisabled();
     const settings = await readSettings(tx);
     const profile = countryProfile(settings.countryProfile);
-    const outcome = outcomeOf(ctx, vehicle, profile, input, doneDay(ctx, input.inspectionDate, "inspectionDate"), null);
-    if (input.stationContactId) await assertContact(inTx, input.stationContactId);
     const before = await factsOf(tx, vehicle.id);
+    const outcome = outcomeOf(ctx, vehicle, profile, input, doneDay(ctx, input.inspectionDate, "inspectionDate"), null, vehicle.nextInspectionDate, before);
+    if (input.stationContactId) await assertContact(inTx, input.stationContactId);
 
     const id = createId();
     const ref = refOf("inspection", id);
@@ -264,8 +279,9 @@ export async function updateInspection(ctx: HouseholdContext, input: In["inspect
     const settings = await readSettings(tx);
     const profile = countryProfile(settings.countryProfile);
     const inspectionDate = input.inspectionDate === undefined ? row.inspectionDate : doneDay(ctx, input.inspectionDate, "inspectionDate");
+    const before = await factsOf(tx, vehicle.id);
     const wanted = {
-      ...outcomeOf(ctx, vehicle, profile, input, inspectionDate, row),
+      ...outcomeOf(ctx, vehicle, profile, input, inspectionDate, row, await validBefore(tx, row), before.filter((other) => other.id !== row.id && (other.inspectionDate < row.inspectionDate || other.createdAt < row.createdAt))),
       stationContactId: input.stationContactId === undefined ? row.stationContactId : input.stationContactId,
       reportNumber: input.reportNumber === undefined ? row.reportNumber : input.reportNumber,
       odometerKm: input.odometerKm === undefined ? row.odometerKm : input.odometerKm,
@@ -273,7 +289,6 @@ export async function updateInspection(ctx: HouseholdContext, input: In["inspect
       amountCents: input.amountCents === undefined ? row.amountCents : input.amountCents,
     };
     if (wanted.stationContactId !== null && wanted.stationContactId !== row.stationContactId) await assertContact(inTx, wanted.stationContactId);
-    const before = await factsOf(tx, vehicle.id);
 
     const ref = refOf("inspection", row.id);
     const source = sourceOf(ctx, tx);

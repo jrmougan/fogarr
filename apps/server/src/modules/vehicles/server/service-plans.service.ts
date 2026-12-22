@@ -1,5 +1,5 @@
 import { assumedKm, currentOdometer, odometerScale } from "@fogarr/module-vehicles/domain/odometer-rules";
-import type { ServicePlan } from "@fogarr/module-vehicles/domain/types";
+import type { CreateVehicleInput, ServicePlan } from "@fogarr/module-vehicles/domain/types";
 import type { PlainDate } from "@fogarr/core/lib/dates";
 import { createId } from "@fogarr/core/lib/ids";
 import type { TenantDb } from "@/core/db";
@@ -110,33 +110,40 @@ const requireInterval = (intervalKm: number | null, intervalMonths: number | nul
   if (intervalKm === null && intervalMonths === null) throw invalid("intervalMonths", "Indica cada cuántos kilómetros o cada cuántos meses");
 };
 
+type PlanInput = NonNullable<CreateVehicleInput["plans"]>[number];
+/** Un plan nuevo del vehículo, ya bloqueado y con sus lecturas escritas. Falta `refreshVehicle`. */
+export async function insertPlan(ctx: HouseholdContext, tx: TenantDb, vehicle: VehicleRow, input: PlanInput): Promise<string> {
+  const intervalKm = input.intervalKm ?? null;
+  const intervalMonths = input.intervalMonths ?? null;
+  requireInterval(intervalKm, intervalMonths);
+  const baseline = await resolveBaseline(ctx, tx, vehicle, { intervalKm, baselineDate: input.baselineDate, baselineOdometerKm: input.baselineOdometerKm });
+  const id = createId();
+  await tx
+    .insertInto("vehicles_service_plan")
+    .values({
+      id,
+      vehicleId: vehicle.id,
+      title: input.title,
+      intervalKm,
+      intervalMonths,
+      ...baseline,
+      lastDoneDate: baseline.baselineDate,
+      lastDoneOdometerKm: baseline.baselineOdometerKm,
+      notes: input.notes ?? null,
+      createdByMemberId: ctx.member.id,
+      createdAt: ctx.now,
+      updatedAt: ctx.now,
+    })
+    .execute();
+  await emit(ctx, "vehicles.servicePlan.created", { vehicleId: vehicle.id, servicePlanId: id }, { tx, ref: refOf("servicePlan", id), summaryParams: { title: input.title, vehicle: vehicle.name } });
+  return id;
+}
+
 export async function createPlan(ctx: HouseholdContext, input: In["servicePlans"]["create"], _t: Translate): Promise<Out["servicePlans"]["create"]> {
   requirePermission(ctx, "vehicles.record.create");
   return ctx.db.transaction(async (tx) => {
     const vehicle = await writableVehicle(tx, input.vehicleId);
-    const intervalKm = input.intervalKm ?? null;
-    const intervalMonths = input.intervalMonths ?? null;
-    requireInterval(intervalKm, intervalMonths);
-    const baseline = await resolveBaseline(ctx, tx, vehicle, { intervalKm, baselineDate: input.baselineDate, baselineOdometerKm: input.baselineOdometerKm });
-    const id = createId();
-    await tx
-      .insertInto("vehicles_service_plan")
-      .values({
-        id,
-        vehicleId: vehicle.id,
-        title: input.title,
-        intervalKm,
-        intervalMonths,
-        ...baseline,
-        lastDoneDate: baseline.baselineDate,
-        lastDoneOdometerKm: baseline.baselineOdometerKm,
-        notes: input.notes ?? null,
-        createdByMemberId: ctx.member.id,
-        createdAt: ctx.now,
-        updatedAt: ctx.now,
-      })
-      .execute();
-    await emit(ctx, "vehicles.servicePlan.created", { vehicleId: vehicle.id, servicePlanId: id }, { tx, ref: refOf("servicePlan", id), summaryParams: { title: input.title, vehicle: vehicle.name } });
+    const id = await insertPlan(ctx, tx, vehicle, input);
     await refreshVehicle(sourceOf(ctx, tx), vehicle.id);
     return planView(ctx, tx, vehicle.id, id);
   });

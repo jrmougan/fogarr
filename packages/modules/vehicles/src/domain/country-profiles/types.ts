@@ -11,6 +11,8 @@ export interface CountryProfile {
   suggestInspection(input: InspectionSuggestionInput): PlainDate | null;
   /** Meses para repetir una inspección no favorable; `null`, a mano. */
   recheckMonths: number | null;
+  /** Pronto pago de una multa: días naturales desde la notificación y qué parte se paga. `null`, sin propuesta. */
+  reducedFine: { days: number; percent: number } | null;
   /** Distintivo orientativo (RF-VEH-26b). */
   suggestEnvironmentalLabel(input: { fuelType: string; firstRegistrationDate: PlainDate | null }): string | null;
 }
@@ -20,5 +22,7 @@ export interface InspectionSuggestionInput {
   firstRegistrationDate: PlainDate | null;
   /** Última inspección favorable, si la hay. */
   lastInspectionDate: PlainDate | null;
+  /** Hasta cuándo valía la anterior a ésa, si se sabe: pasarla poco antes no pierde días. */
+  previousValidUntil?: PlainDate | null | undefined;
   today: PlainDate;
 }

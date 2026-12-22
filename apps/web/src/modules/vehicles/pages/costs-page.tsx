@@ -9,7 +9,7 @@ export function VehicleCostsPage({ household, vehicleId, period, onPeriod }: { h
   const t = useTranslations();
   return (
     <VehicleScreen household={household} vehicleId={vehicleId} tab="costs" title={t("vehicles.costs.title")} testId="costs-page">
-      {() => <CostsPanel household={household} vehicleId={vehicleId} period={period} onPeriod={onPeriod} />}
+      {(vehicle) => <CostsPanel household={household} vehicle={vehicle} period={period} onPeriod={onPeriod} />}
     </VehicleScreen>
   );
 }

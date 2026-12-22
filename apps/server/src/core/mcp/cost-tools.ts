@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { costTargetListInputSchema } from "@fogarr/core/contract";
 import { MODULE_IDS } from "@fogarr/core/kernel";
-import { allocateCost, deallocateCost, listCostTargets } from "@/core/costs";
+import { allocateCost, deallocateCost, listCostTargets, similarCosts } from "@/core/costs";
 import type { McpTool } from "@/core/kernel";
 import { defineMcpTool } from "./define";
 
@@ -28,7 +28,7 @@ export const costTools: readonly McpTool[] = [
   defineMcpTool({
     name: "core_allocate_expense",
     title: "Imputar un gasto",
-    description: `Imputa un gasto ya creado a una vivienda o un elemento suyo, un vehículo o una mascota: cuenta en sus costes. Un gasto se imputa a uno solo: si ya lo estaba (allocation en expenses_get_expense), lo cambia. No cambia el importe, el reparto ni los saldos. No vale para un gasto con origin. ${CONFIRM}`,
+    description: `Imputa un gasto ya creado a una vivienda o un elemento suyo, un vehículo o una mascota: cuenta en sus costes. Un gasto se imputa a uno solo: si ya lo estaba (allocation en expenses_get_expense), lo cambia. No cambia el importe, el reparto ni los saldos. No vale para un gasto con origin. Si possibleDuplicates trae algo, el destino ya tiene un registro propio con ese importe y una fecha cercana: díselo a la persona, porque puede estar contado dos veces, y ofrécele deshacerlo con core_deallocate_expense. ${CONFIRM}`,
     access: "write",
     permission: "core.household.read",
     input: z.object({
@@ -41,7 +41,13 @@ export const costTools: readonly McpTool[] = [
         })
         .describe("A qué se imputa: el ref de core_list_cost_targets."),
     }),
-    handler: (ctx, input, run) => allocateCost(ctx, input, run.t),
+    handler: async (ctx, input, run) => {
+      const cost = await allocateCost(ctx, input, run.t);
+      const { moduleId: subjectModule, entityType: subjectType, entityId: subjectId } = input.subject;
+      // Ya está imputado: si no se puede mirar, se responde igual, sin aviso (CA11).
+      const similar = await similarCosts(ctx, { subjectModule, subjectType, subjectId, amountCents: cost.amountCents, date: cost.date }).catch(() => ({ items: [] }));
+      return { ...cost, possibleDuplicates: similar.items };
+    },
   }),
   defineMcpTool({
     name: "core_deallocate_expense",

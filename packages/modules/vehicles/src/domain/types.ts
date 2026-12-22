@@ -4,15 +4,20 @@ import { openEnum } from "@fogarr/core/lib/open-enum";
 import {
   DUE_KINDS,
   DUE_STATUSES,
+  TIMELINE_KINDS,
   VEHICLE_ARCHIVE_REASONS,
   VEHICLE_CHARGE_KINDS,
   VEHICLE_COST_CATEGORIES,
   VEHICLE_ENERGY_KINDS,
+  VEHICLE_FINE_STATUSES,
   VEHICLE_FUEL_TYPES,
   VEHICLE_INSPECTION_DATE_SOURCES,
   VEHICLE_INSPECTION_RESULTS,
   VEHICLE_INSURANCE_COVERAGES,
+  VEHICLE_ISSUE_SEVERITIES,
+  VEHICLE_ISSUE_STATUSES,
   VEHICLE_ODOMETER_SOURCES,
+  VEHICLE_OTHER_COST_KINDS,
   VEHICLE_OWNERSHIP_KINDS,
   VEHICLE_PAYMENT_FREQUENCIES,
   VEHICLE_SERVICE_KINDS,
@@ -37,6 +42,7 @@ export const MAX_UNIT_PRICE_MILLIS = 1_000_000;
 export const MAX_ATTACHMENTS = 20;
 export const MAX_DRIVERS = 50;
 export const MAX_PLANS_PER_RECORD = 50;
+export const MAX_INITIAL_PLANS = 30;
 /** Entradas del desglose de costes que viajan de una vez. */
 export const MAX_COST_ENTRIES = 1_000;
 
@@ -165,6 +171,8 @@ export const vehicleSchema = z.object({
   dueSoonCount: z.number().int(),
   /** @since 39 El vencimiento más urgente. */
   nextDue: dueItemSchema.nullable(),
+  /** @since 40 Averías sin resolver. */
+  openIssueCount: z.number().int(),
 });
 export type Vehicle = z.infer<typeof vehicleSchema>;
 
@@ -225,6 +233,18 @@ const vehicleFields = {
 };
 const driversInput = z.array(z.object({ memberId: idSchema, isPrimary: z.boolean().optional() })).max(MAX_DRIVERS);
 
+/** Lo editable de un plan de mantenimiento. */
+const planFields = {
+  /** Uno de los dos, o los dos: vence lo que ocurra antes. */
+  intervalKm: positiveInt(1_000_000).nullable().optional(),
+  intervalMonths: positiveInt(600).nullable().optional(),
+  /** Punto de partida. Sin él, hoy y los kilómetros actuales, como estimación. */
+  baselineDate: plainDateSchema.optional(),
+  baselineOdometerKm: optionalKm,
+  notes: optionalText(2_000),
+};
+export const createServicePlanSchema = z.object({ title: text(80), ...planFields });
+
 export const createVehicleSchema = z.object({
   type: z.enum(VEHICLE_TYPES),
   name: text(60),
@@ -232,6 +252,8 @@ export const createVehicleSchema = z.object({
   /** Lectura de hoy. */
   currentOdometerKm: kmSchema.optional(),
   drivers: driversInput.optional(),
+  /** @since 40 Planes elegidos entre las plantillas (`serviceTemplates.list`), con sus intervalos (RF-VEH-15). */
+  plans: z.array(createServicePlanSchema).max(MAX_INITIAL_PLANS).optional(),
 });
 export type CreateVehicleInput = z.infer<typeof createVehicleSchema>;
 
@@ -425,16 +447,6 @@ export const servicePlanSchema = z.object({
 });
 export type ServicePlan = z.infer<typeof servicePlanSchema>;
 
-const planFields = {
-  /** Uno de los dos, o los dos: vence lo que ocurra antes. */
-  intervalKm: positiveInt(1_000_000).nullable().optional(),
-  intervalMonths: positiveInt(600).nullable().optional(),
-  /** Punto de partida. Sin él, hoy y los kilómetros actuales, como estimación. */
-  baselineDate: plainDateSchema.optional(),
-  baselineOdometerKm: optionalKm,
-  notes: optionalText(2_000),
-};
-export const createServicePlanSchema = z.object({ title: text(80), ...planFields });
 export const updateServicePlanSchema = z.object({ title: text(80).optional(), isActive: z.boolean().optional(), ...planFields });
 
 // ---------------------------------------------------------------------------------------
@@ -449,6 +461,8 @@ export const serviceRecordSchema = z.object({
   title: z.string(),
   workshopContactId: z.string().nullable(),
   workshopContact: contactRefSchema.nullable(),
+  /** @since 40 La avería que arregla (RF-VEH-19). */
+  issue: z.object({ id: z.string(), title: z.string() }).nullable(),
   isSelfService: z.boolean(),
   description: z.string().nullable(),
   amountCents: z.number().int().nullable(),
@@ -474,6 +488,8 @@ const serviceRecordFields = {
   amountCents: optionalCents,
   warrantyUntilDate: optionalDate,
   warrantyUntilKm: optionalKm,
+  /** @since 40 La avería que arregla: al enlazarla queda resuelta. `null` la suelta. */
+  issueId: idSchema.nullable().optional(),
   /** El conjunto completo de los planes que cumple. */
   servicePlanIds: z.array(idSchema).max(MAX_PLANS_PER_RECORD).optional(),
   invoiceAttachmentIds: attachmentIds,
@@ -545,6 +561,8 @@ export const insurancePolicySchema = z.object({
   endDate: z.string(),
   /** Prima total del periodo. */
   amountCents: z.number().int().nullable(),
+  /** @since 40 Cuándo se paga la prima: la fecha de su coste y de su gasto. `null`, sin prima. */
+  paidOn: z.string().nullable(),
   paymentFrequency: openEnum(VEHICLE_PAYMENT_FREQUENCIES),
   autoRenews: z.boolean(),
   policyholderMemberId: z.string().nullable(),
@@ -566,6 +584,8 @@ const policyFields = {
   coverage: z.enum(VEHICLE_INSURANCE_COVERAGES).optional(),
   excessCents: optionalCents,
   amountCents: optionalCents,
+  /** Con prima y sin fecha, hoy. No puede ser futura: Gastos no admite gastos futuros. */
+  paidOn: plainDateSchema.optional(),
   paymentFrequency: z.enum(VEHICLE_PAYMENT_FREQUENCIES).optional(),
   autoRenews: z.boolean().optional(),
   policyholderMemberId: idSchema.nullable().optional(),
@@ -581,6 +601,146 @@ export type UpdatePolicyInput = z.infer<typeof updatePolicySchema>;
 /** Lo que no se envía se copia de la anterior; las fechas, el periodo siguiente (RF-VEH-24). La prima no se copia. */
 export const renewPolicySchema = z.object({ insurerContactId: idSchema.optional(), startDate: plainDateSchema.optional(), endDate: plainDateSchema.optional(), ...policyFields });
 export type RenewPolicyInput = z.infer<typeof renewPolicySchema>;
+
+// ---------------------------------------------------------------------------------------
+// Plantillas de plan y averías
+
+export const serviceTemplateSchema = z.object({ key: z.string(), /** Ya traducido. */ name: z.string(), intervalKm: z.number().int().nullable(), intervalMonths: z.number().int().nullable() });
+export type ServiceTemplateView = z.infer<typeof serviceTemplateSchema>;
+/** `tracksOdometer`: por defecto, lo habitual en ese tipo. */
+export const serviceTemplateInputSchema = z.object({ type: z.enum(VEHICLE_TYPES), fuelType: z.enum(VEHICLE_FUEL_TYPES).optional(), tracksOdometer: queryBoolean.optional() });
+
+export const issueSchema = z.object({
+  id: z.string(),
+  vehicleId: z.string(),
+  title: z.string(),
+  description: z.string().nullable(),
+  occurredDate: z.string(),
+  odometerKm: z.number().int().nullable(),
+  severity: openEnum(VEHICLE_ISSUE_SEVERITIES),
+  status: openEnum(VEHICLE_ISSUE_STATUSES),
+  resolvedDate: z.string().nullable(),
+  /** Reparaciones enlazadas, la más reciente primero (RF-VEH-19 a). */
+  repairs: z.array(z.object({ id: z.string(), title: z.string(), serviceDate: z.string(), amountCents: z.number().int().nullable() })),
+  photoAttachmentIds: z.array(z.string()),
+  ...audit,
+});
+export type Issue = z.infer<typeof issueSchema>;
+export const issueWrittenSchema = issueSchema.extend({ warnings });
+const issueFields = { description: optionalText(5_000), occurredDate: plainDateSchema.optional(), odometerKm: optionalKm, severity: z.enum(VEHICLE_ISSUE_SEVERITIES).optional(), photoAttachmentIds: attachmentIds };
+export const createIssueSchema = z.object({ /** Generado en el cliente (cuid2): repetir el alta no la duplica. */ id: idSchema.optional(), title: text(120), ...issueFields });
+export type CreateIssueInput = z.infer<typeof createIssueSchema>;
+/** `status`, el valor que se quiere, nunca una alternancia. Al resolverla sin fecha, hoy. */
+export const updateIssueSchema = z.object({ title: text(120).optional(), status: z.enum(VEHICLE_ISSUE_STATUSES).optional(), resolvedDate: plainDateSchema.optional(), ...issueFields });
+export type UpdateIssueInput = z.infer<typeof updateIssueSchema>;
+/** `open=true`: solo las que siguen sin resolver. */
+export const issueListInputSchema = z.object({ open: queryBoolean.optional() });
+
+// ---------------------------------------------------------------------------------------
+// Impuesto, multas y otros costes
+
+export const taxPaymentSchema = z.object({
+  id: z.string(),
+  vehicleId: z.string(),
+  year: z.number().int(),
+  /** Pagado, el importe de verdad; pendiente, el que se espera. */
+  amountCents: z.number().int().nullable(),
+  /** Copiado del año anterior: aún no lo ha confirmado nadie. */
+  isAmountEstimated: z.boolean(),
+  /** Fin del periodo voluntario. */
+  dueDate: z.string().nullable(),
+  /** `null`: pendiente. */
+  paidOn: z.string().nullable(),
+  municipality: z.string().nullable(),
+  notes: z.string().nullable(),
+  receiptAttachmentIds: z.array(z.string()),
+  ...audit,
+});
+export type TaxPayment = z.infer<typeof taxPaymentSchema>;
+const taxFields = { amountCents: optionalCents, dueDate: optionalDate, municipality: optionalText(80), notes: optionalText(2_000), receiptAttachmentIds: attachmentIds, cost: costOptionsSchema.optional() };
+const taxYear = z.number().int().min(1950).max(2199);
+/** Con `paidOn` nace pagado, como al llamar a `pay`. */
+export const createTaxPaymentSchema = z.object({ year: taxYear, paidOn: plainDateSchema.optional(), ...taxFields });
+export type CreateTaxPaymentInput = z.infer<typeof createTaxPaymentSchema>;
+/** `paidOn: null` lo devuelve a pendiente y borra su coste; una fecha solo corrige la de uno ya pagado. */
+export const updateTaxPaymentSchema = z.object({ year: taxYear.optional(), paidOn: optionalDate, ...taxFields });
+export type UpdateTaxPaymentInput = z.infer<typeof updateTaxPaymentSchema>;
+/** Sin importe, el que tuviera apuntado; sin fecha, hoy. */
+export const payTaxSchema = z.object({ amountCents: centsSchema.optional(), paidOn: plainDateSchema.optional(), receiptAttachmentIds: attachmentIds, cost: costOptionsSchema.optional() });
+
+export const fineSchema = z.object({
+  id: z.string(),
+  vehicleId: z.string(),
+  offenseDate: z.string(),
+  notifiedOn: z.string().nullable(),
+  authority: z.string().nullable(),
+  referenceNumber: z.string().nullable(),
+  description: z.string(),
+  location: z.string().nullable(),
+  /** Importe nominal. */
+  fullAmountCents: z.number().int(),
+  reducedAmountCents: z.number().int().nullable(),
+  /** Último día del pronto pago. */
+  reducedUntilDate: z.string().nullable(),
+  pointsDeducted: z.number().int(),
+  driverMemberId: z.string().nullable(),
+  status: openEnum(VEHICLE_FINE_STATUSES),
+  paidOn: z.string().nullable(),
+  /** Lo que se pagó; `null` si no está pagada. */
+  amountCents: z.number().int().nullable(),
+  notes: z.string().nullable(),
+  documentAttachmentIds: z.array(z.string()),
+  ...audit,
+});
+export type Fine = z.infer<typeof fineSchema>;
+const fineFields = {
+  notifiedOn: optionalDate,
+  authority: optionalText(80),
+  referenceNumber: optionalText(60),
+  location: optionalText(120),
+  reducedAmountCents: optionalCents,
+  reducedUntilDate: optionalDate,
+  pointsDeducted: z.number().int().min(0).max(12).optional(),
+  driverMemberId: idSchema.nullable().optional(),
+  notes: optionalText(5_000),
+  documentAttachmentIds: attachmentIds,
+};
+export const createFineSchema = z.object({ offenseDate: plainDateSchema.optional(), description: text(200), fullAmountCents: centsSchema, ...fineFields });
+export type CreateFineInput = z.infer<typeof createFineSchema>;
+/** `PAID` solo llega con `fines.pay`. Otro estado en una pagada borra su pago y su coste. */
+export const updateFineSchema = z.object({
+  offenseDate: plainDateSchema.optional(),
+  description: text(200).optional(),
+  fullAmountCents: centsSchema.optional(),
+  status: z.enum(["PENDING", "APPEALED", "CANCELLED"]).optional(),
+  /** Solo en una pagada: corrige el pago. */
+  paidOn: plainDateSchema.optional(),
+  amountCents: centsSchema.optional(),
+  cost: costOptionsSchema.optional(),
+  ...fineFields,
+});
+export type UpdateFineInput = z.infer<typeof updateFineSchema>;
+/** Sin fecha, hoy; sin importe, el reducido si ese día aún vale y, si no, el nominal. */
+export const payFineSchema = z.object({ amountCents: centsSchema.optional(), paidOn: plainDateSchema.optional(), cost: costOptionsSchema.optional() });
+
+export const otherCostSchema = z.object({
+  id: z.string(),
+  vehicleId: z.string(),
+  kind: openEnum(VEHICLE_OTHER_COST_KINDS),
+  costDate: z.string(),
+  description: z.string(),
+  amountCents: z.number().int(),
+  /** Solo un dato: no crea lectura. */
+  odometerKm: z.number().int().nullable(),
+  receiptAttachmentIds: z.array(z.string()),
+  ...audit,
+});
+export type OtherCost = z.infer<typeof otherCostSchema>;
+const otherCostFields = { kind: z.enum(VEHICLE_OTHER_COST_KINDS).optional(), costDate: plainDateSchema.optional(), odometerKm: optionalKm, receiptAttachmentIds: attachmentIds, cost: costOptionsSchema.optional() };
+export const createOtherCostSchema = z.object({ description: text(200), amountCents: centsSchema, ...otherCostFields });
+export type CreateOtherCostInput = z.infer<typeof createOtherCostSchema>;
+export const updateOtherCostSchema = z.object({ description: text(200).optional(), amountCents: centsSchema.optional(), ...otherCostFields });
+export type UpdateOtherCostInput = z.infer<typeof updateOtherCostSchema>;
 
 // ---------------------------------------------------------------------------------------
 // Ficha completa, resumen y costes
@@ -624,6 +784,10 @@ export const vehicleDetailSchema = vehicleSchema.extend({
   suggestedInspectionDate: z.string().nullable(),
   /** Inspección no favorable por superar. */
   pendingRecheck: inspectionSchema.nullable(),
+  /** @since 40 Averías sin resolver, de la más grave a la menos. */
+  openIssues: z.array(issueSchema),
+  /** @since 40 Quien mira puede borrarlo para siempre (RF-VEH-05). */
+  canRemove: z.boolean(),
   /** Consumo medio de los últimos 12 meses, por energía. */
   averageConsumption: z.array(z.object({ energyKind: openEnum(VEHICLE_ENERGY_KINDS), averageMilliPer100Km: z.number().int() })),
 });
@@ -639,6 +803,8 @@ export const vehiclesOverviewSchema = z.object({
   vehicleCount: z.number().int(),
   /** El que se preselecciona al repostar (RF-VEH-08 d). */
   suggestedVehicleId: z.string().nullable(),
+  /** @since 40 Averías sin resolver, de la más grave a la menos; como mucho 20. */
+  openIssues: z.array(z.object({ id: z.string(), vehicleId: z.string(), vehicleName: z.string(), title: z.string(), severity: openEnum(VEHICLE_ISSUE_SEVERITIES), status: openEnum(VEHICLE_ISSUE_STATUSES), path: z.string() })),
 });
 export type VehiclesOverview = z.infer<typeof vehiclesOverviewSchema>;
 
@@ -671,6 +837,63 @@ export type CostBreakdown = z.infer<typeof costBreakdownSchema>;
 /** Sin fechas, los últimos 12 meses hasta hoy; `all=true`, todo el historial. */
 export const costBreakdownInputSchema = rangeInputSchema.extend({ all: queryBoolean.optional() });
 
+/** Borrado definitivo (RF-VEH-05): hay que escribir su nombre. */
+export const removeVehicleSchema = z.object({
+  confirmName: z.string().max(200),
+  /** Sin él o con `false`, los gastos que creó se conservan en Gastos; `true` los borra, salvo los ya liquidados. */
+  deleteExpenses: z.boolean().optional(),
+});
+
+/** Coste total de propiedad (RF-VEH-40; `domain/tco.ts`). */
+export const tcoInputSchema = z.object({ /** Por defecto, sí (RF-VEH-28 b). */ includeFines: queryBoolean.optional() });
+export const tcoSchema = z.object({
+  /** Día de la compra: desde él se suma. `null`: no se sabe y se suma todo. */
+  from: z.string().nullable(),
+  /** Hoy, o el día de la venta o la baja. */
+  to: z.string(),
+  currency: z.string(),
+  purchasePriceCents: z.number().int().nullable(),
+  /** El de venta o el estimado, según `depreciationBasis`. */
+  currentValueCents: z.number().int().nullable(),
+  depreciationBasis: openEnum(["SALE", "ESTIMATE"]).nullable(),
+  /** `null`: falta el precio de compra o cuánto vale ahora, y el total son solo costes de uso. Negativa si ha ganado valor. */
+  depreciationCents: z.number().int().nullable(),
+  /** Suma exacta de `categories` y de los registros de `costs.get` en el mismo periodo. */
+  usageCents: z.number().int(),
+  totalCents: z.number().int(),
+  categories: z.array(z.object({ category: openEnum(VEHICLE_COST_CATEGORIES), totalCents: z.number().int(), count: z.number().int() })),
+  distanceKm: z.number().int().nullable(),
+  months: z.number().int().nullable(),
+  /** Milésimas de moneda por kilómetro: 0,324 €/km → 324. */
+  costMillisPerKm: z.number().int().nullable(),
+  costCentsPerMonth: z.number().int().nullable(),
+});
+export type VehicleTco = z.infer<typeof tcoSchema>;
+
+/** Historial unificado (apartado 5), del más reciente al más antiguo. */
+export const timelineItemSchema = z.object({
+  kind: openEnum(TIMELINE_KINDS),
+  id: z.string(),
+  /** Infracción, pago o vencimiento, según lo que sea; un impuesto pendiente no sale hasta que se paga. */
+  date: z.string(),
+  /** Ya traducido. */
+  title: z.string(),
+  subtitle: z.string().nullable(),
+  amountCents: z.number().int().nullable(),
+  odometerKm: z.number().int().nullable(),
+  path: z.string(),
+});
+export type TimelineItem = z.infer<typeof timelineItemSchema>;
+export const timelineInputSchema = z.object({ kind: z.enum(TIMELINE_KINDS).optional() });
+
+export const EXPORT_CSV_MIME = "text/csv;charset=utf-8";
+export const exportVehicleInputSchema = z.object({ kind: z.enum(["refuels", "costs"]) });
+/** El fichero, siempre como descarga y sin caché. */
+export const exportVehicleOutputSchema = z.object({
+  headers: z.object({ "content-disposition": z.string(), "cache-control": z.literal("no-store"), "x-content-type-options": z.literal("nosniff") }),
+  body: z.file().mime([EXPORT_CSV_MIME]),
+});
+
 export const locatedEntitySchema = z.object({ vehicleId: z.string(), path: z.string() });
 
 // ---------------------------------------------------------------------------------------
@@ -689,3 +912,11 @@ export const inspectionRecordedEventSchema = z.object({ ...vehicleRef, inspectio
 export const inspectionEventSchema = z.object({ ...vehicleRef, inspectionId: z.string() });
 export const policyEventSchema = z.object({ ...vehicleRef, policyId: z.string() });
 export const policyRenewedEventSchema = z.object({ ...vehicleRef, policyId: z.string(), previousPolicyId: z.string() });
+export const vehicleDeletedEventSchema = z.object({ ...vehicleRef, name: z.string() });
+export const issueReportedEventSchema = z.object({ ...vehicleRef, issueId: z.string(), severity: z.enum(VEHICLE_ISSUE_SEVERITIES) });
+export const issueStatusEventSchema = z.object({ ...vehicleRef, issueId: z.string(), from: z.enum(VEHICLE_ISSUE_STATUSES), to: z.enum(VEHICLE_ISSUE_STATUSES) });
+export const issueEventSchema = z.object({ ...vehicleRef, issueId: z.string() });
+export const taxPaymentEventSchema = z.object({ ...vehicleRef, taxPaymentId: z.string(), year: z.number().int() });
+export const fineEventSchema = z.object({ ...vehicleRef, fineId: z.string() });
+export const fineStatusEventSchema = z.object({ ...vehicleRef, fineId: z.string(), from: z.enum(VEHICLE_FINE_STATUSES), to: z.enum(VEHICLE_FINE_STATUSES) });
+export const otherCostEventSchema = z.object({ ...vehicleRef, otherCostId: z.string(), kind: z.enum(VEHICLE_OTHER_COST_KINDS) });

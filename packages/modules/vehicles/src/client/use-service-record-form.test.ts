@@ -19,7 +19,7 @@ const record: ServiceRecordDetail = {
   odometerKm: 74_200,
   title: "Cambio de aceite",
   workshopContactId: "c1",
-  workshopContact: null,
+  workshopContact: null, issue: null,
   isSelfService: false,
   description: null,
   amountCents: 18_050,
@@ -39,6 +39,10 @@ const record: ServiceRecordDetail = {
 };
 
 describe("formulario de una intervención", () => {
+  it("RF-VEH-19 (formulario): la reparación de una avería nace como REPAIR, con su título y sin planes marcados", () => {
+    expect(newServiceRecordDraft(TODAY, PLANS, undefined, { title: "Faro fundido" })).toMatchObject({ kind: "REPAIR", title: "Faro fundido", servicePlanIds: [] });
+  });
+
   it("RF-VEH-17: se marcan solos el plan pulsado y los que vencen o han vencido; no los pausados", () => {
     const draft = newServiceRecordDraft(TODAY, PLANS, "oil");
     expect(draft.servicePlanIds).toEqual(["brakes", "filter", "oil"]);

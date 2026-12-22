@@ -11,37 +11,62 @@ import {
   consumptionSchema,
   costBreakdownInputSchema,
   costBreakdownSchema,
+  createFineSchema,
   createInspectionSchema,
+  createIssueSchema,
   createOdometerReadingSchema,
+  createOtherCostSchema,
   createPolicySchema,
   createRefuelSchema,
   createServicePlanSchema,
   createServiceRecordSchema,
+  createTaxPaymentSchema,
   createVehicleSchema,
   deletedSchema,
+  exportVehicleInputSchema,
+  exportVehicleOutputSchema,
+  fineSchema,
   idSchema,
   inspectionSchema,
   insurancePolicySchema,
+  issueListInputSchema,
+  issueSchema,
+  issueWrittenSchema,
   locatedEntitySchema,
   odometerConflictDataSchema,
   odometerReadingSchema,
   odometerReadingWrittenSchema,
+  otherCostSchema,
+  payFineSchema,
+  payTaxSchema,
   rangeInputSchema,
   refuelListInputSchema,
   refuelSchema,
   removeCostableSchema,
+  removeVehicleSchema,
   renewPolicySchema,
   replaceDriversSchema,
   replaceOdometerSchema,
   servicePlanSchema,
   serviceRecordListInputSchema,
   serviceRecordSchema,
+  serviceTemplateInputSchema,
+  serviceTemplateSchema,
+  taxPaymentSchema,
+  tcoInputSchema,
+  tcoSchema,
+  timelineInputSchema,
+  timelineItemSchema,
+  updateFineSchema,
   updateInspectionSchema,
+  updateIssueSchema,
   updateOdometerReadingSchema,
+  updateOtherCostSchema,
   updatePolicySchema,
   updateRefuelSchema,
   updateServicePlanSchema,
   updateServiceRecordSchema,
+  updateTaxPaymentSchema,
   updateVehicleSchema,
   vehicleDetailSchema,
   vehicleListInputSchema,
@@ -49,7 +74,18 @@ import {
   vehicleWrittenSchema,
   vehiclesOverviewSchema,
 } from "../domain/types";
-import { inspectionDetailSchema, policyDetailSchema, refuelDetailSchema, refuelWrittenSchema, serviceRecordDetailSchema } from "./schemas";
+import {
+  fineDetailSchema,
+  inspectionDetailSchema,
+  otherCostDetailSchema,
+  papersSchema,
+  policyDetailSchema,
+  refuelDetailSchema,
+  refuelWrittenSchema,
+  serviceRecordDetailSchema,
+  taxPaidSchema,
+  taxPaymentDetailSchema,
+} from "./schemas";
 
 export * from "./schemas";
 
@@ -59,6 +95,10 @@ const refuelParams = vehicleParams.extend({ refuelId: idSchema });
 const planParams = vehicleParams.extend({ servicePlanId: idSchema });
 const recordParams = vehicleParams.extend({ serviceRecordId: idSchema });
 const inspectionParams = vehicleParams.extend({ inspectionId: idSchema });
+const issueParams = vehicleParams.extend({ issueId: idSchema });
+const taxParams = vehicleParams.extend({ taxPaymentId: idSchema });
+const fineParams = vehicleParams.extend({ fineId: idSchema });
+const otherCostParams = vehicleParams.extend({ otherCostId: idSchema });
 const policyParams = vehicleParams.extend({ policyId: idSchema });
 
 const conflict = (message: string) => ({ status: 409, message }) as const;
@@ -74,6 +114,9 @@ const REFUEL_AMOUNTS_MISMATCH = invalid("La cantidad por el precio no da ese imp
 const ENERGY_NOT_ALLOWED = invalid("Ese vehículo no usa esa energía");
 /** Un plan por kilómetros necesita saber cuántos lleva. */
 const PLAN_REQUIRES_ODOMETER = invalid("Falta saber cuántos kilómetros lleva");
+const CONFIRM_NAME_MISMATCH = invalid("El nombre escrito no es el del vehículo");
+/** Ya hay un registro de ese impuesto y año. */
+const TAX_YEAR_EXISTS = conflict("Ya está apuntado el impuesto de ese año");
 
 const LOG_ERRORS = { VEHICLE_ARCHIVED, SECTION_DISABLED, ODOMETER_INCONSISTENT } as const;
 
@@ -112,7 +155,7 @@ export const vehiclesContract = {
       .output(pageOf(vehicleSchema)),
     create: base
       .meta({ module: "vehicles", permission: "vehicles.vehicle.create", since: 39 })
-      .errors({ VEHICLE_PLATE_TAKEN, SECTION_DISABLED, ODOMETER_INCONSISTENT })
+      .errors({ VEHICLE_PLATE_TAKEN, SECTION_DISABLED, ODOMETER_INCONSISTENT, PLAN_REQUIRES_ODOMETER })
       .route({ method: "POST", path: householdRoute("/vehicles/vehicles"), successStatus: 201, summary: "Da de alta un vehículo" })
       .input(householdParams.extend(createVehicleSchema.shape))
       .output(vehicleWrittenSchema),
@@ -139,6 +182,12 @@ export const vehiclesContract = {
       .route({ method: "POST", path: householdRoute("/vehicles/vehicles/{vehicleId}/restore"), summary: "Recupera un vehículo archivado y sus avisos" })
       .input(vehicleParams)
       .output(vehicleDetailSchema),
+    remove: base
+      .meta({ module: "vehicles", permission: "vehicles.vehicle.delete", since: 40 })
+      .errors({ CONFIRM_NAME_MISMATCH })
+      .route({ method: "DELETE", path: householdRoute("/vehicles/vehicles/{vehicleId}"), summary: "Borra un vehículo con todo lo suyo. No se puede deshacer" })
+      .input(vehicleParams.extend(removeVehicleSchema.shape))
+      .output(deletedSchema),
   },
   drivers: {
     replace: base
@@ -342,6 +391,181 @@ export const vehiclesContract = {
       .route({ method: "POST", path: householdRoute("/vehicles/vehicles/{vehicleId}/insurance-policies/{policyId}/renew"), successStatus: 201, summary: "Crea la póliza del periodo siguiente a partir de esta" })
       .input(policyParams.extend(renewPolicySchema.shape))
       .output(policyDetailSchema),
+  },
+  serviceTemplates: {
+    list: base
+      .meta({ module: "vehicles", permission: "vehicles.vehicle.read", since: 40 })
+      .route({ method: "GET", path: householdRoute("/vehicles/service-templates"), summary: "Mantenimientos habituales de un tipo de vehículo, con intervalos orientativos" })
+      .input(householdParams.extend(serviceTemplateInputSchema.shape))
+      .output(z.object({ items: z.array(serviceTemplateSchema) })),
+  },
+  issues: {
+    list: base
+      .meta({ module: "vehicles", permission: "vehicles.vehicle.read", since: 40 })
+      .route({ method: "GET", path: householdRoute("/vehicles/vehicles/{vehicleId}/issues"), summary: "Averías: primero las que siguen sin resolver" })
+      .input(vehicleParams.extend(pageQuerySchema.shape).extend(issueListInputSchema.shape))
+      .output(pageOf(issueSchema)),
+    create: base
+      .meta({ module: "vehicles", permission: "vehicles.log.create", since: 40, offline: true })
+      .errors({ ...LOG_ERRORS })
+      .route({ method: "POST", path: householdRoute("/vehicles/vehicles/{vehicleId}/issues"), successStatus: 201, summary: "Apunta una avería y avisa (acepta un id de cliente)" })
+      .input(vehicleParams.extend(createIssueSchema.shape))
+      .output(issueWrittenSchema),
+    get: base
+      .meta({ module: "vehicles", permission: "vehicles.vehicle.read", since: 40 })
+      .route({ method: "GET", path: householdRoute("/vehicles/vehicles/{vehicleId}/issues/{issueId}"), summary: "Una avería, con sus reparaciones" })
+      .input(issueParams)
+      .output(issueSchema),
+    update: base
+      .meta({ module: "vehicles", permission: "vehicles.log.manageOwn", since: 40 })
+      .errors({ ...LOG_ERRORS })
+      .route({ method: "PATCH", path: householdRoute("/vehicles/vehicles/{vehicleId}/issues/{issueId}"), summary: "Cambia una avería o su estado" })
+      .input(issueParams.extend(updateIssueSchema.shape))
+      .output(issueWrittenSchema),
+    remove: base
+      .meta({ module: "vehicles", permission: "vehicles.log.manageOwn", since: 40 })
+      .errors({ ...LOG_ERRORS })
+      .route({ method: "DELETE", path: householdRoute("/vehicles/vehicles/{vehicleId}/issues/{issueId}"), summary: "Borra una avería y su lectura; sus reparaciones se conservan" })
+      .input(issueParams)
+      .output(deletedSchema),
+    addAttachment: base
+      .meta({ module: "vehicles", permission: "vehicles.log.manageOwn", since: 40, offline: true })
+      .errors({ VEHICLE_ARCHIVED })
+      .route({ method: "POST", path: householdRoute("/vehicles/vehicles/{vehicleId}/issues/{issueId}/attachments"), summary: "Enlaza una foto ya subida" })
+      .input(issueParams.extend(addAttachmentSchema.shape))
+      .output(issueSchema),
+  },
+  taxPayments: {
+    list: base
+      .meta({ module: "vehicles", permission: "vehicles.vehicle.read", since: 40 })
+      .route({ method: "GET", path: householdRoute("/vehicles/vehicles/{vehicleId}/tax-payments"), summary: "Impuesto de circulación, del año más reciente al más antiguo" })
+      .input(vehicleParams.extend(pageQuerySchema.shape))
+      .output(pageOf(taxPaymentSchema)),
+    create: base
+      .meta({ module: "vehicles", permission: "vehicles.record.create", since: 40 })
+      .errors({ VEHICLE_ARCHIVED, SECTION_DISABLED, TAX_YEAR_EXISTS })
+      .route({ method: "POST", path: householdRoute("/vehicles/vehicles/{vehicleId}/tax-payments"), successStatus: 201, summary: "Apunta el impuesto de un año" })
+      .input(vehicleParams.extend(createTaxPaymentSchema.shape))
+      .output(taxPaidSchema),
+    get: base
+      .meta({ module: "vehicles", permission: "vehicles.vehicle.read", since: 40 })
+      .route({ method: "GET", path: householdRoute("/vehicles/vehicles/{vehicleId}/tax-payments/{taxPaymentId}"), summary: "El impuesto de un año, con su coste" })
+      .input(taxParams)
+      .output(taxPaymentDetailSchema),
+    update: base
+      .meta({ module: "vehicles", permission: "vehicles.record.update", since: 40 })
+      .errors({ VEHICLE_ARCHIVED, TAX_YEAR_EXISTS, ...COST_LOCKED_ERRORS })
+      .route({ method: "PATCH", path: householdRoute("/vehicles/vehicles/{vehicleId}/tax-payments/{taxPaymentId}"), summary: "Cambia el impuesto de un año o lo devuelve a pendiente" })
+      .input(taxParams.extend(updateTaxPaymentSchema.shape))
+      .output(taxPaymentDetailSchema),
+    remove: base
+      .meta({ module: "vehicles", permission: "vehicles.record.delete", since: 40 })
+      .errors({ VEHICLE_ARCHIVED, ...COST_LOCKED_ERRORS })
+      .route({ method: "DELETE", path: householdRoute("/vehicles/vehicles/{vehicleId}/tax-payments/{taxPaymentId}"), summary: "Borra el impuesto de un año, su aviso y su coste" })
+      .input(taxParams.extend(removeCostableSchema.shape))
+      .output(deletedSchema),
+    pay: base
+      .meta({ module: "vehicles", permission: "vehicles.record.update", since: 40 })
+      .errors({ VEHICLE_ARCHIVED })
+      .route({ method: "POST", path: householdRoute("/vehicles/vehicles/{vehicleId}/tax-payments/{taxPaymentId}/pay"), summary: "Lo marca como pagado y deja pendiente el del año siguiente. Repetirlo no cambia nada" })
+      .input(taxParams.extend(payTaxSchema.shape))
+      .output(taxPaidSchema),
+  },
+  fines: {
+    list: base
+      .meta({ module: "vehicles", permission: "vehicles.vehicle.read", since: 40 })
+      .route({ method: "GET", path: householdRoute("/vehicles/vehicles/{vehicleId}/fines"), summary: "Multas, de la más reciente a la más antigua" })
+      .input(vehicleParams.extend(pageQuerySchema.shape))
+      .output(pageOf(fineSchema)),
+    create: base
+      .meta({ module: "vehicles", permission: "vehicles.record.create", since: 40 })
+      .errors({ VEHICLE_ARCHIVED })
+      .route({ method: "POST", path: householdRoute("/vehicles/vehicles/{vehicleId}/fines"), successStatus: 201, summary: "Apunta una multa pendiente" })
+      .input(vehicleParams.extend(createFineSchema.shape))
+      .output(fineDetailSchema),
+    get: base
+      .meta({ module: "vehicles", permission: "vehicles.vehicle.read", since: 40 })
+      .route({ method: "GET", path: householdRoute("/vehicles/vehicles/{vehicleId}/fines/{fineId}"), summary: "Una multa, con su coste" })
+      .input(fineParams)
+      .output(fineDetailSchema),
+    update: base
+      .meta({ module: "vehicles", permission: "vehicles.record.update", since: 40 })
+      .errors({ VEHICLE_ARCHIVED, ...COST_LOCKED_ERRORS })
+      .route({ method: "PATCH", path: householdRoute("/vehicles/vehicles/{vehicleId}/fines/{fineId}"), summary: "Cambia una multa o su estado" })
+      .input(fineParams.extend(updateFineSchema.shape))
+      .output(fineDetailSchema),
+    remove: base
+      .meta({ module: "vehicles", permission: "vehicles.record.delete", since: 40 })
+      .errors({ VEHICLE_ARCHIVED, ...COST_LOCKED_ERRORS })
+      .route({ method: "DELETE", path: householdRoute("/vehicles/vehicles/{vehicleId}/fines/{fineId}"), summary: "Borra una multa, su aviso y su coste" })
+      .input(fineParams.extend(removeCostableSchema.shape))
+      .output(deletedSchema),
+    pay: base
+      .meta({ module: "vehicles", permission: "vehicles.record.update", since: 40 })
+      .errors({ VEHICLE_ARCHIVED })
+      .route({ method: "POST", path: householdRoute("/vehicles/vehicles/{vehicleId}/fines/{fineId}/pay"), summary: "La marca como pagada y registra su coste. Repetirlo no cambia nada" })
+      .input(fineParams.extend(payFineSchema.shape))
+      .output(fineDetailSchema),
+  },
+  otherCosts: {
+    list: base
+      .meta({ module: "vehicles", permission: "vehicles.vehicle.read", since: 40 })
+      .route({ method: "GET", path: householdRoute("/vehicles/vehicles/{vehicleId}/other-costs"), summary: "Otros costes, del más reciente al más antiguo" })
+      .input(vehicleParams.extend(pageQuerySchema.shape))
+      .output(pageOf(otherCostSchema)),
+    create: base
+      .meta({ module: "vehicles", permission: "vehicles.record.create", since: 40 })
+      .errors({ VEHICLE_ARCHIVED })
+      .route({ method: "POST", path: householdRoute("/vehicles/vehicles/{vehicleId}/other-costs"), successStatus: 201, summary: "Apunta un aparcamiento, un peaje, un lavado…" })
+      .input(vehicleParams.extend(createOtherCostSchema.shape))
+      .output(otherCostDetailSchema),
+    get: base
+      .meta({ module: "vehicles", permission: "vehicles.vehicle.read", since: 40 })
+      .route({ method: "GET", path: householdRoute("/vehicles/vehicles/{vehicleId}/other-costs/{otherCostId}"), summary: "Un coste, con su gasto" })
+      .input(otherCostParams)
+      .output(otherCostDetailSchema),
+    update: base
+      .meta({ module: "vehicles", permission: "vehicles.record.update", since: 40 })
+      .errors({ VEHICLE_ARCHIVED, ...COST_LOCKED_ERRORS })
+      .route({ method: "PATCH", path: householdRoute("/vehicles/vehicles/{vehicleId}/other-costs/{otherCostId}"), summary: "Cambia un coste" })
+      .input(otherCostParams.extend(updateOtherCostSchema.shape))
+      .output(otherCostDetailSchema),
+    remove: base
+      .meta({ module: "vehicles", permission: "vehicles.record.delete", since: 40 })
+      .errors({ VEHICLE_ARCHIVED, ...COST_LOCKED_ERRORS })
+      .route({ method: "DELETE", path: householdRoute("/vehicles/vehicles/{vehicleId}/other-costs/{otherCostId}"), summary: "Borra un coste y su gasto" })
+      .input(otherCostParams.extend(removeCostableSchema.shape))
+      .output(deletedSchema),
+  },
+  papers: {
+    get: base
+      .meta({ module: "vehicles", permission: "vehicles.vehicle.read", since: 40 })
+      .route({ method: "GET", path: householdRoute("/vehicles/vehicles/{vehicleId}/papers"), summary: "Documentos del vehículo y ficheros de sus registros" })
+      .input(vehicleParams)
+      .output(papersSchema),
+  },
+  timeline: {
+    list: base
+      .meta({ module: "vehicles", permission: "vehicles.vehicle.read", since: 40 })
+      .route({ method: "GET", path: householdRoute("/vehicles/vehicles/{vehicleId}/timeline"), summary: "Historial unificado, del más reciente al más antiguo" })
+      .input(vehicleParams.extend(pageQuerySchema.shape).extend(timelineInputSchema.shape))
+      .output(pageOf(timelineItemSchema)),
+  },
+  tco: {
+    get: base
+      .meta({ module: "vehicles", permission: "vehicles.vehicle.read", since: 40 })
+      .route({ method: "GET", path: householdRoute("/vehicles/vehicles/{vehicleId}/tco"), summary: "Coste total de propiedad" })
+      .input(vehicleParams.extend(tcoInputSchema.shape))
+      .output(tcoSchema),
+  },
+  // El metadato lleva el permiso de lectura porque exportar vale también en un hogar archivado; el
+  // servicio exige `vehicles.data.export`.
+  exports: {
+    download: base
+      .meta({ module: "vehicles", permission: "vehicles.vehicle.read", since: 40 })
+      .route({ method: "GET", path: householdRoute("/vehicles/vehicles/{vehicleId}/export.csv"), outputStructure: "detailed", summary: "Repostajes o costes de un vehículo en CSV" })
+      .input(vehicleParams.extend(exportVehicleInputSchema.shape))
+      .output(exportVehicleOutputSchema),
   },
   costs: {
     get: base

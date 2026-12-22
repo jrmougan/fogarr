@@ -27,8 +27,8 @@ export function AmountField({ householdId, label, hint, value, onChange, require
   );
 }
 
-export function DateField({ label, hint, value, onChange, min, max, required = false }: { label: string; hint?: string | undefined; value: string; onChange(date: string): void; min?: string; max?: string; required?: boolean }) {
-  return <TextField label={label} type="date" value={value} required={required} onChange={(event) => onChange(event.target.value)} {...(min ? { min } : {})} {...(max ? { max } : {})} {...(hint ? { hint } : {})} />;
+export function DateField({ label, hint, value, onChange, min, max, required = false, disabled = false }: { label: string; hint?: string | undefined; value: string; onChange(date: string): void; min?: string; max?: string; required?: boolean; disabled?: boolean }) {
+  return <TextField label={label} type="date" value={value} required={required} disabled={disabled} onChange={(event) => onChange(event.target.value)} {...(min ? { min } : {})} {...(max ? { max } : {})} {...(hint ? { hint } : {})} />;
 }
 
 /** Kilómetros del cuentakilómetros, con la última lectura como referencia (flujo A). */

@@ -59,6 +59,14 @@ const EQUIVALENT: Record<string, string> = {
   vehicles_add_refuel: "vehicles.refuels.create",
   vehicles_add_odometer_reading: "vehicles.odometerReadings.create",
   vehicles_add_service_record: "vehicles.serviceRecords.create",
+  vehicles_add_inspection: "vehicles.inspections.create",
+  vehicles_add_insurance_policy: "vehicles.insurancePolicies.create",
+  vehicles_report_issue: "vehicles.issues.create",
+  vehicles_pay_tax: "vehicles.taxPayments.pay",
+  vehicles_list_fines: "vehicles.fines.list",
+  vehicles_add_fine: "vehicles.fines.create",
+  vehicles_pay_fine: "vehicles.fines.pay",
+  vehicles_add_other_cost: "vehicles.otherCosts.create",
   vehicles_get_costs_summary: "vehicles.costs.get",
 };
 

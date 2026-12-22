@@ -10,8 +10,8 @@ import { parseInteger } from "../components/numbers";
 import { ReadOnlyNote, VehiclesPage } from "../components/page";
 import { ErrorNote, Loaded, mayDo } from "../components/shared";
 
-const LEADS = ["itv", "insurance", "service"] as const;
-const RECORDS = ["refuel", "homeCharge", "serviceRecord", "inspection", "insurancePolicy"] as const;
+const LEADS = ["itv", "insurance", "service", "tax", "fine"] as const;
+const RECORDS = ["refuel", "homeCharge", "serviceRecord", "inspection", "insurancePolicy", "taxPayment", "fine", "otherCost"] as const;
 
 function SettingsForm({ household, settings }: { household: HouseholdView; settings: VehiclesSettings }) {
   const t = useTranslations();
@@ -20,7 +20,8 @@ function SettingsForm({ household, settings }: { household: HouseholdView; setti
   const [draft, setDraft] = useState(settings);
   const [km, setKm] = useState(String(settings.dueSoonKm));
   const [days, setDays] = useState(String(settings.dueSoonDays));
-  const [problem, setProblem] = useState<"km" | "days" | null>(null);
+  const [nudge, setNudge] = useState(String(settings.odometerNudgeDays));
+  const [problem, setProblem] = useState<"km" | "days" | "nudge" | null>(null);
   const set = (patch: Partial<VehiclesSettings>) => {
     update.reset();
     setDraft((current) => ({ ...current, ...patch }));
@@ -31,12 +32,14 @@ function SettingsForm({ household, settings }: { household: HouseholdView; setti
     if (update.isPending) return;
     const dueSoonKm = parseInteger(km, 0, 10_000);
     const dueSoonDays = parseInteger(days, 0, 180);
-    setProblem(dueSoonKm === null ? "km" : dueSoonDays === null ? "days" : null);
-    if (dueSoonKm === null || dueSoonDays === null) return;
-    update.mutate({ householdId: household.id, ...draft, dueSoonKm, dueSoonDays }, { onSuccess: setSaved });
+    const odometerNudgeDays = parseInteger(nudge, 0, 365);
+    setProblem(dueSoonKm === null ? "km" : dueSoonDays === null ? "days" : odometerNudgeDays === null ? "nudge" : null);
+    if (dueSoonKm === null || dueSoonDays === null || odometerNudgeDays === null) return;
+    update.mutate({ householdId: household.id, ...draft, dueSoonKm, dueSoonDays, odometerNudgeDays }, { onSuccess: setSaved });
   }
 
   const inspection = t(`vehicles.profile.${draft.countryProfile}.inspectionName`);
+  const tax = t(`vehicles.profile.${draft.countryProfile}.taxName`);
   return (
     <form className="flex flex-col gap-4" onSubmit={submit} noValidate data-testid="vehicles-settings-form">
       <Card>
@@ -59,12 +62,15 @@ function SettingsForm({ household, settings }: { household: HouseholdView; setti
         <TextField label={t("vehicles.settings.soonKm")} type="number" inputMode="numeric" min={0} max={10_000} value={km} onChange={(event) => setKm(event.target.value)} />
         <TextField label={t("vehicles.settings.soonDays")} type="number" inputMode="numeric" min={0} max={180} value={days} onChange={(event) => setDays(event.target.value)} />
       </Card>
+      <Card>
+        <TextField label={t("vehicles.settings.nudge")} hint={t("vehicles.settings.nudgeHint")} type="number" inputMode="numeric" min={0} max={365} value={nudge} onChange={(event) => setNudge(event.target.value)} />
+      </Card>
       {LEADS.map((key) => (
         <Card key={key}>
           <LeadTimesField
             value={draft.leadTimes[key]}
             saved={saved.leadTimes[key]}
-            legend={t(`vehicles.settings.leads.${key}`, { inspection })}
+            legend={t(`vehicles.settings.leads.${key}`, { inspection, tax })}
             hint={t("vehicles.settings.leadsHint")}
             onChange={(minutes) => set({ leadTimes: { ...draft.leadTimes, [key]: minutes } })}
           />
@@ -75,7 +81,7 @@ function SettingsForm({ household, settings }: { household: HouseholdView; setti
         {RECORDS.map((key) => (
           <CheckboxField
             key={key}
-            label={key === "inspection" ? inspection : t(`vehicles.settings.expense.${key}`)}
+            label={key === "inspection" ? inspection : key === "taxPayment" ? tax : t(`vehicles.settings.expense.${key}`)}
             checked={draft.createExpenseByDefault[key]}
             onChange={(event) => set({ createExpenseByDefault: { ...draft.createExpenseByDefault, [key]: event.target.checked } })}
           />

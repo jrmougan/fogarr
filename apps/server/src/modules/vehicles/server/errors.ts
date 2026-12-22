@@ -29,6 +29,8 @@ export const odometerInconsistent = (data: OdometerConflictData) => new VehicleI
 export const refuelAmountsMismatch = () => new VehicleInputError("REFUEL_AMOUNTS_MISMATCH", "La cantidad por el precio no da ese importe");
 export const energyNotAllowed = () => new VehicleInputError("ENERGY_NOT_ALLOWED", "Ese vehículo no usa esa energía");
 export const planRequiresOdometer = () => new VehicleInputError("PLAN_REQUIRES_ODOMETER", "Falta saber cuántos kilómetros lleva");
+export const confirmNameMismatch = () => new VehicleInputError("CONFIRM_NAME_MISMATCH", "El nombre escrito no es el del vehículo");
+export const taxYearExists = () => new PolicyError("TAX_YEAR_EXISTS", "Ya está apuntado el impuesto de ese año");
 
 /** ¿Es una violación de unicidad de PostgreSQL (23505)? Opcionalmente, de una restricción concreta. */
 export function isUniqueViolation(error: unknown, constraint?: string): boolean {

@@ -1,5 +1,5 @@
 import type { EventHandler } from "@/core/kernel";
-import { lockVehicle, type VehiclesSource } from "./common";
+import { lockIfExists, type VehiclesSource } from "./common";
 import { refreshVehicle } from "./refresh";
 
 /**
@@ -10,7 +10,7 @@ async function releaseDriver(source: VehiclesSource, memberId: string): Promise<
   const driven = await source.db.selectFrom("vehicles_driver").select("vehicleId").where("memberId", "=", memberId).orderBy("vehicleId").execute();
   for (const { vehicleId } of driven) {
     await source.db.transaction(async (tx) => {
-      await lockVehicle(tx, vehicleId);
+      if (!(await lockIfExists(tx, vehicleId))) return;
       const removed = await tx.deleteFrom("vehicles_driver").where("vehicleId", "=", vehicleId).where("memberId", "=", memberId).returning("isPrimary").executeTakeFirst();
       if (!removed) return;
       if (removed.isPrimary) {

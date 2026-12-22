@@ -26,27 +26,42 @@ export async function findVehicle(ctx: HouseholdContext, given: string): Promise
   return (found[0] as (typeof found)[number]).id;
 }
 
-const WORKSHOP_KINDS: readonly string[] = ["workshop", "tyreShop", "dealer"];
+/** Para qué se busca un contacto: los tipos que valen (el primero, el del que se crea) y el campo por el que se elige entre varios. */
+const CONTACT_USES = {
+  workshop: { kinds: ["workshop", "tyreShop", "dealer"], idField: "workshopContactId", many: "Hay varios talleres que coinciden: repite con el workshopContactId de uno" },
+  station: { kinds: ["inspectionStation"], idField: "stationContactId", many: "Hay varias estaciones que coinciden: repite con el stationContactId de una" },
+  insurer: { kinds: ["insurer"], idField: "insurerContactId", many: "Hay varias aseguradoras que coinciden: repite con el insurerContactId de una" },
+} as const;
+export type ContactUse = keyof typeof CONTACT_USES;
 const MAX_CANDIDATES = 10;
 
 /**
- * El taller por su nombre. Uno que coincida entero gana a los que solo lo contienen; con varios,
+ * Un contacto por su nombre. Uno que coincida entero gana a los que solo lo contienen; con varios,
  * devuelve los candidatos, y sin ninguno lo crea. Dentro de la transacción del registro: si éste
  * falla, no queda un contacto suelto.
  */
-export async function findWorkshop(ctx: HouseholdContext, name: string): Promise<string> {
-  await ctx.db.lockKey("vehicles.workshopByName");
+async function findContact(ctx: HouseholdContext, use: ContactUse, name: string): Promise<string> {
+  const { kinds, many } = CONTACT_USES[use];
+  await ctx.db.lockKey(`vehicles.${use}ByName`);
   const { items } = await listContacts(ctx, { q: name, limit: 100 });
   const wanted = normalizeText(name);
   const exact = items.filter((contact) => normalizeText(contact.name) === wanted);
-  const workshops = items.filter((contact) => contact.kinds.some((kind) => WORKSHOP_KINDS.includes(kind)));
-  const found = exact.length > 0 ? exact : workshops;
+  const ofKind = items.filter((contact) => contact.kinds.some((kind) => (kinds as readonly string[]).includes(kind)));
+  const found = exact.length > 0 ? exact : ofKind;
   if (found.length === 1) return (found[0] as (typeof found)[number]).id;
   if (found.length > 1) {
-    throw new ValidationError("Hay varios talleres que coinciden: repite con el workshopContactId de uno", {
-      field: "workshop",
-      candidates: found.slice(0, MAX_CANDIDATES).map(({ id, name: own, address, phone }) => ({ id, name: own, address, phone })),
-    });
+    throw new ValidationError(many, { field: use, candidates: found.slice(0, MAX_CANDIDATES).map(({ id, name: own, address, phone }) => ({ id, name: own, address, phone })) });
   }
-  return (await createContact(ctx, { name, kinds: ["workshop"] })).id;
+  return (await createContact(ctx, { name, kinds: [kinds[0]] })).id;
+}
+
+/** Ejecuta `write` con el id del contacto que se ha dado por su nombre o por su id, en una transacción. `undefined`: ninguno. */
+export async function withContact<T>(ctx: HouseholdContext, use: ContactUse, given: { name: string | undefined; id: string | undefined }, write: (ctx: HouseholdContext, contactId: string | undefined) => Promise<T>): Promise<T> {
+  const { name, id } = given;
+  if (name === undefined) return write(ctx, id);
+  if (id !== undefined) throw new ValidationError(`Envía ${use} o ${CONTACT_USES[use].idField}, no los dos`, { field: use });
+  return ctx.db.transaction(async (tx) => {
+    const inside = { ...ctx, db: tx };
+    return write(inside, await findContact(inside, use, name));
+  });
 }

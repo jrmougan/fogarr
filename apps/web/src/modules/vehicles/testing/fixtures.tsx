@@ -3,7 +3,7 @@ import { addToPlainDate, todayIn } from "@fogarr/core/lib/dates";
 import type { InspectionDetail, PolicyDetail, RefuelDetail, ServiceRecordDetail } from "@fogarr/module-vehicles/contract";
 import { vehiclesDescriptor } from "@fogarr/module-vehicles/descriptor";
 import { VEHICLES_DEFAULT_SETTINGS, type VehiclesSettings } from "@fogarr/module-vehicles/domain/settings";
-import type { Consumption, ContactRef, CostBreakdown, DueItem, Inspection, InsurancePolicy, OdometerReading, Refuel, ServicePlan, ServiceRecord, VehicleDetail, VehiclesOverview } from "@fogarr/module-vehicles/domain/types";
+import type { Consumption, ContactRef, CostBreakdown, DueItem, Inspection, InsurancePolicy, OdometerReading, Refuel, ServicePlan, ServiceRecord, VehicleDetail, VehiclesOverview, VehicleTco } from "@fogarr/module-vehicles/domain/types";
 import type { HouseholdView } from "@/core/household";
 
 // Datos y servidor falso de las pruebas de las pantallas de Vehículos: contesta según el contrato y
@@ -65,6 +65,7 @@ export const vehicle = (overrides: Partial<VehicleDetail> = {}): VehicleDetail =
   isMine: false,
   status: "OK",
   overdueCount: 0,
+  openIssueCount: 0,
   dueSoonCount: 0,
   nextDue: null,
   trim: null,
@@ -102,6 +103,8 @@ export const vehicle = (overrides: Partial<VehicleDetail> = {}): VehicleDetail =
   suggestedInspectionDate: null,
   pendingRecheck: null,
   averageConsumption: [],
+  openIssues: [],
+  canRemove: true,
   ...overrides,
 });
 
@@ -196,6 +199,7 @@ export const serviceRecord = (overrides: Partial<ServiceRecord> = {}): ServiceRe
   warrantyUntilKm: null,
   needsReview: false,
   plans: [],
+  issue: null,
   invoiceAttachmentIds: [],
   photoAttachmentIds: [],
   ...audit,
@@ -234,6 +238,7 @@ export const policy = (overrides: Partial<InsurancePolicy> = {}): InsurancePolic
   startDate: daysFromToday(-100),
   endDate: daysFromToday(265),
   amountCents: 32_000,
+  paidOn: daysFromToday(-100),
   paymentFrequency: "ANNUAL",
   autoRenews: true,
   policyholderMemberId: null,
@@ -251,12 +256,30 @@ export const policyDetail = (overrides: Partial<PolicyDetail> = {}): PolicyDetai
 
 export const costBreakdown = (overrides: Partial<CostBreakdown> = {}): CostBreakdown => ({ from: daysFromToday(-365), to: TODAY, currency: "EUR", totalCents: 0, categories: [], months: [], entries: [], truncated: false, ...overrides });
 
-export const overview = (overrides: Partial<VehiclesOverview> = {}): VehiclesOverview => ({ upcoming: [], vehicleCount: 1, suggestedVehicleId: "v1", ...overrides });
+export const overview = (overrides: Partial<VehiclesOverview> = {}): VehiclesOverview => ({ upcoming: [], openIssues: [], vehicleCount: 1, suggestedVehicleId: "v1", ...overrides });
 
 export const page = (items: unknown[], extra: Record<string, unknown> = {}) => Response.json({ items, nextCursor: null, ...extra });
 export const conflict = (code: string, data?: unknown, status = 409) => Response.json({ defined: true, code, status, message: code, ...(data ? { data } : {}) }, { status });
 
 const member = (id: string, displayName: string, isSelf = false) => ({ id, displayName, role: "MEMBER", status: "ACTIVE", hasAccount: true, isSelf, joinedAt: "2026-01-01T00:00:00.000Z", leftAt: null });
+
+export const tco = (overrides: Partial<VehicleTco> = {}): VehicleTco => ({
+  from: null,
+  to: TODAY,
+  currency: "EUR",
+  purchasePriceCents: null,
+  currentValueCents: null,
+  depreciationBasis: null,
+  depreciationCents: null,
+  usageCents: 0,
+  totalCents: 0,
+  categories: [],
+  distanceKm: null,
+  months: 12,
+  costMillisPerKm: null,
+  costCentsPerMonth: null,
+  ...overrides,
+});
 
 type Reply = (url: URL, body: unknown) => Response;
 /** Las respuestas dadas (`"GET /vehicles/vehicles/v1"`) mandan sobre las de por defecto. */
@@ -277,6 +300,13 @@ export function fakeServer(replies: Record<string, Reply> = {}) {
     "GET /vehicles/vehicles/v1/inspections": () => page([]),
     "GET /vehicles/vehicles/v1/insurance-policies": () => page([]),
     "GET /vehicles/vehicles/v1/costs": () => Response.json(costBreakdown()),
+    "GET /vehicles/vehicles/v1/tco": () => Response.json(tco()),
+    "GET /vehicles/vehicles/v1/papers": () => Response.json({ pinned: [], documents: [], records: [] }),
+    "GET /vehicles/vehicles/v1/timeline": () => page([]),
+    "GET /vehicles/vehicles/v1/issues": () => page([]),
+    "GET /vehicles/vehicles/v1/tax-payments": () => page([]),
+    "GET /vehicles/vehicles/v1/fines": () => page([]),
+    "GET /vehicles/vehicles/v1/other-costs": () => page([]),
     "GET /members": () => page([member("m1", "Ana", true), member("m2", "Bea")]),
     "GET /attachments": () => page([]),
     "GET /contacts": () => page([]),

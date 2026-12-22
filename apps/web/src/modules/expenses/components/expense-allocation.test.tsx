@@ -24,6 +24,7 @@ interface Options {
   permissions?: string[];
   modules?: string[];
   targets?: (q: string) => Response;
+  similar?: () => Response | Promise<Response>;
   write?: () => Response | Promise<Response>;
 }
 
@@ -64,6 +65,7 @@ async function show(options: Options = {}) {
       ];
       return options.targets?.(url.searchParams.get("q") ?? "") ?? Response.json({ items, nextCursor: null });
     }
+    if (path === "/costs/similar") return (await options.similar?.()) ?? Response.json({ items: [] });
     if (path === "/costs/allocate" || path === "/costs/deallocate") {
       writes.push([path, await request.json()]);
       return (await options.write?.()) ?? Response.json({ expenseId: "e1" });
@@ -123,6 +125,39 @@ describe("imputar un gasto desde su detalle", () => {
     answer(Response.json({ id: "c1" }));
     await waitFor(() => expect(screen.queryByTestId("allocation-targets")).toBeNull());
     expect(writes).toHaveLength(1);
+  });
+
+  it("RF-NUC-174 CA11: si el destino tiene un registro con el mismo importe y fecha cercana, avisa y deja seguir o elegir otro", async () => {
+    const source = { ref: { moduleId: "maintenance", entityType: "intervention", entityId: "i1" }, title: "Cambio de junta", icon: "Wrench", href: "/h/h1/maintenance/interventions/i1" };
+    const { writes } = await show({ similar: () => Response.json({ items: [{ source, amountCents: 1_200, currency: "EUR", date: "2026-11-30" }] }) });
+    await userEvent.click(await screen.findByTestId("expense-allocate"));
+    fireEvent.click(await target("Caldera"));
+    const notice = await screen.findByTestId("allocation-similar");
+    expect(notice.textContent).toMatch(/«Caldera» ya tiene un registro.*Cambio de junta · 12,00.€ · 30 nov 2026/);
+    expect(writes).toEqual([]);
+    fireEvent.click(screen.getByTestId("allocation-similar-back"));
+    fireEvent.click(await target("Caldera"));
+    await screen.findByTestId("allocation-similar");
+    fireEvent.click(screen.getByRole("button", { name: "Imputar de todos modos", hidden: true }));
+    await waitFor(() => expect(writes).toEqual([["/costs/allocate", { expenseId: "e1", subject: BOILER, expectedSubject: null }]]));
+  });
+
+  it("RF-NUC-174 CA11: si la comprobación falla se imputa igual", async () => {
+    const failing = await show({ similar: () => Response.json({}, { status: 500 }) });
+    await userEvent.click(await screen.findByTestId("expense-allocate"));
+    fireEvent.click(await target("Caldera"));
+    await waitFor(() => expect(failing.writes).toHaveLength(1));
+  });
+
+  it("RF-NUC-174 CA11: cerrar el diálogo mientras se comprueba no imputa nada", async () => {
+    let answer: (response: Response) => void = () => undefined;
+    const { writes } = await show({ similar: () => new Promise<Response>((resolve) => (answer = resolve)) });
+    await userEvent.click(await screen.findByTestId("expense-allocate"));
+    fireEvent.click(await target("Caldera"));
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar", hidden: true }));
+    answer(Response.json({ items: [] }));
+    await settle();
+    expect(writes).toEqual([]);
   });
 
   it("RF-NUC-174: busca, y distingue sin resultados, sin destinos y error con reintento", async () => {

@@ -10,7 +10,7 @@ import { Button, TextField } from "@/ui";
 const PAGE = 20;
 
 /** Buscador y lista de lo que admite gastos imputados, agrupada por módulo y tipo. Elegir uno lo envía. */
-export function AllocationTargets({ householdId, registry, current, disabled, onChoose }: { householdId: string; registry: WebRegistry; current: EntityRef | null; disabled: boolean; onChoose(subject: EntityRef): void }) {
+export function AllocationTargets({ householdId, registry, current, disabled, onChoose }: { householdId: string; registry: WebRegistry; current: EntityRef | null; disabled: boolean; onChoose(subject: EntityRef, title: string): void }) {
   const t = useTranslations();
   const [query, setQuery] = useState("");
   const q = useDeferredValue(query.trim());
@@ -54,7 +54,7 @@ export function AllocationTargets({ householdId, registry, current, disabled, on
                         type="button"
                         className="flex min-h-11 w-full flex-col items-start justify-center rounded-card px-3 py-2 text-left hover:bg-background focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-60"
                         disabled={disabled || isCurrent}
-                        onClick={() => onChoose(ref)}
+                        onClick={() => onChoose(ref, item.title)}
                         data-testid="allocation-target"
                       >
                         <span className="font-medium break-words">{item.title}</span>

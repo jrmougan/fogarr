@@ -2,7 +2,6 @@ import { useState, type FormEvent } from "react";
 import { useTranslations } from "use-intl";
 import { useMembers } from "@fogarr/core/client";
 import type { Attachment } from "@fogarr/core/contract";
-import { addToPlainDate } from "@fogarr/core/lib/dates";
 import { useCreateInsurancePolicy, useRenewInsurancePolicy, useUpdateInsurancePolicy } from "@fogarr/module-vehicles/client/use-insurance";
 import type { PolicyDetail } from "@fogarr/module-vehicles/contract";
 import { VEHICLE_INSURANCE_COVERAGES, VEHICLE_PAYMENT_FREQUENCIES, type VehicleDetail } from "@fogarr/module-vehicles/domain/types";
@@ -39,15 +38,13 @@ export function PolicyForm({ household, vehicle, policy, renews, onSaved, onCanc
   const update = useUpdateInsurancePolicy();
   const mutation = policy ? update : renews ? renew : create;
   const members = useMembers(household.id, { includeInactive: true }).data?.items ?? [];
-  const [draft, setDraft] = useState<PolicyDraft>(() => (policy ? policyToDraft(policy, decimal) : renews ? renewalDraft(renews, decimal) : newPolicyDraft(today)));
+  const [draft, setDraft] = useState<PolicyDraft>(() => (policy ? policyToDraft(policy, decimal, today) : renews ? renewalDraft(renews, decimal, today) : newPolicyDraft(today)));
   // En un alta, el fin sigue al inicio hasta que se escribe otro.
   const [followsStart, setFollowsStart] = useState(!policy && !renews);
   const [documents, setDocuments] = useState<readonly Attachment[]>([]);
   const [shown, setShown] = useState(false);
-  // Un gasto no puede tener fecha futura: una póliza que aún no empieza se guarda sin él.
-  const startsLater = draft.startDate > addToPlainDate(today, { days: 1 });
-  const cost = useRecordCost({ household, amountText: draft.amount, date: draft.startDate, cost: policy?.cost, createByDefault: settings.createExpenseByDefault.insurancePolicy && !startsLater });
-  const found = policyProblem(draft, !policy);
+  const cost = useRecordCost({ household, amountText: draft.amount, date: draft.paidOn, cost: policy?.cost, createByDefault: settings.createExpenseByDefault.insurancePolicy });
+  const found = policyProblem(draft, !policy, today, policy?.paidOn);
   const problem = found ? t(`vehicles.insurance.error.${found}`) : cost.problem;
   const amountCents = parseCents(draft.amount);
   const set = (patch: Partial<PolicyDraft>) => setDraft((current) => ({ ...current, ...patch }));
@@ -59,7 +56,7 @@ export function PolicyForm({ household, vehicle, policy, renews, onSaved, onCanc
     if (problem !== null) return;
     const target = { householdId: household.id, vehicleId: vehicle.id };
     if (policy) {
-      const changes = policyUpdateInput(draft, policy, decimal, cost.options);
+      const changes = policyUpdateInput(draft, policy, decimal, today, cost.options);
       if (Object.keys(changes).length === 0) onCancel();
       else update.mutate({ ...target, policyId: policy.id, ...changes }, { onSuccess: onSaved });
       return;
@@ -114,12 +111,10 @@ export function PolicyForm({ household, vehicle, policy, renews, onSaved, onCanc
           options={VEHICLE_PAYMENT_FREQUENCIES.map((value) => ({ value, label: t(`vehicles.paymentFrequency.${value}`) }))}
           onChange={(event) => set({ paymentFrequency: VEHICLE_PAYMENT_FREQUENCIES.find((value) => value === event.target.value) ?? "ANNUAL" })}
         />
-        <RecordCost cost={cost} />
-        {startsLater && cost.active && cost.field.offersExpense ? (
-          <p role="note" className="text-sm text-muted" data-testid="policy-deferred">
-            {t("vehicles.insurance.deferred")}
-          </p>
+        {cost.active ? (
+          <DateField label={t("vehicles.insurance.field.paidOn")} hint={t("vehicles.insurance.field.paidOnHint")} value={draft.paidOn} max={today} required disabled={cost.field.locked !== null} onChange={(paidOn) => set({ paidOn })} />
         ) : null}
+        <RecordCost cost={cost} />
         <CheckboxField label={t("vehicles.insurance.field.autoRenews")} checked={draft.autoRenews} onChange={(event) => set({ autoRenews: event.target.checked })} />
       </Card>
       <Card>

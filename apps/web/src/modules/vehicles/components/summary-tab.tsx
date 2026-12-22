@@ -10,6 +10,7 @@ import type { HouseholdView } from "@/core/household";
 import { Button, Card } from "@/ui";
 import { DueRow } from "./due";
 import { DateField } from "./fields";
+import { IssueSection } from "./issue-section";
 import { thousandthsText } from "./numbers";
 import { actionLinkClass, ContactLine, DataRow, ErrorNote, linkClass, mayWrite, useCurrency, useEnumLabel, useFormat, useMemberName, useVehiclesConfig } from "./shared";
 
@@ -45,7 +46,7 @@ function InspectionDateCard({ household, vehicle, inspectionName }: { household:
   );
 }
 
-/** Pestaña «Resumen»: lo que vence, el seguro vigente, el consumo, el uso, los conductores y los datos. */
+/** Pestaña «Resumen»: lo que vence, las averías abiertas, el seguro vigente, el consumo, el uso, los conductores y los datos. */
 export function SummaryTab({ household, vehicle }: { household: HouseholdView; vehicle: VehicleDetail }) {
   const t = useTranslations();
   const label = useEnumLabel();
@@ -81,6 +82,7 @@ export function SummaryTab({ household, vehicle }: { household: HouseholdView; v
           )}
         </Card>
       )}
+      <IssueSection household={household} vehicle={vehicle} />
       {asksInspection ? <InspectionDateCard key={vehicle.suggestedInspectionDate} household={household} vehicle={vehicle} inspectionName={inspectionName} /> : null}
       {vehicle.currentPolicies.map((policy) => (
         <Card key={policy.id} title={t("vehicles.detail.policy")}>
@@ -157,6 +159,9 @@ export function SummaryTab({ household, vehicle }: { household: HouseholdView; v
           <DataRow label={t("vehicles.form.ownershipKind")}>{vehicle.ownershipKind === "OWNED" ? null : label("ownership", vehicle.ownershipKind)}</DataRow>
           <DataRow label={t("vehicles.form.purchaseDate")}>{vehicle.purchaseDate ? date(vehicle.purchaseDate) : null}</DataRow>
           <DataRow label={t("vehicles.form.purchasePrice")}>{vehicle.purchasePriceCents !== null && currency ? money(vehicle.purchasePriceCents, currency) : null}</DataRow>
+          <DataRow label={t("vehicles.form.estimatedValue")}>
+            {vehicle.estimatedValueCents !== null && currency ? (vehicle.estimatedValueDate ? t("vehicles.detail.valueOn", { value: money(vehicle.estimatedValueCents, currency), date: date(vehicle.estimatedValueDate) }) : money(vehicle.estimatedValueCents, currency)) : null}
+          </DataRow>
           <DataRow label={t("vehicles.common.notes")}>{vehicle.notes}</DataRow>
         </dl>
         {mayWrite(household, vehicle, "vehicles.vehicle.update") ? (

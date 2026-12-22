@@ -124,6 +124,25 @@ describe.skipIf(!integrationDatabaseAvailable())("imputar un gasto a una entidad
     expect((await costsOf(ana, car)).json.summary).toMatchObject({ count: 1, totalCents: 8_000 });
   });
 
+  it("RF-NUC-174 CA11: avisa de los registros propios del destino con el mismo importe a tres días o menos, sin bloquear ni enseñar lo que no se puede ver", async () => {
+    const { ana, boiler, oven, car, expense } = await scene();
+    const similar = (who: McpPerson, subject: EntityRef, date = "2026-12-10", amountCents = 8_000) =>
+      api<{ items: Array<{ source: { title: string; href: string }; date: string }> }>(who, "GET", `/costs/similar?subjectModule=${subject.moduleId}&subjectType=${subject.entityType}&subjectId=${subject.entityId}&amountCents=${amountCents}&date=${date}`);
+    await ok(ana, "POST", `/vehicles/vehicles/${car.entityId}/inspections`, { result: "FAVORABLE", inspectionDate: "2026-12-07", amountCents: 8_000, cost: { createExpense: false } });
+    expect((await similar(ana, car)).json.items).toMatchObject([{ date: "2026-12-07", source: { href: expect.stringContaining("/inspections/") } }]);
+    for (const reply of [await similar(ana, car, "2026-12-11"), await similar(ana, car, "2026-12-10", 8_001), await similar(ana, boiler)]) expect(reply.json.items).toEqual([]);
+    expect((await allocate(ana, expense.id, car, null)).status).toBe(200);
+    // Un gasto imputado no es un registro propio.
+    expect((await similar(ana, car)).json.items).toHaveLength(1);
+
+    await ok(ana, "POST", "/maintenance/interventions", { assetId: oven.entityId, title: "Resistencia", performedOn: "2026-12-13", cost: { amountCents: 8_000, createExpense: false } });
+    expect((await similar(ana, oven)).json.items).toMatchObject([{ date: "2026-12-13", source: { title: "Resistencia" } }]);
+    const eva = await mcp.household({ modules: MODULES });
+    expect((await similar(eva, car)).status).toBe(404);
+    const guest = await mcp.join(ana.householdId, "LIMITED", "Eva");
+    expect((await similar(guest, oven)).status).toBe(403);
+  });
+
   it("RF-NUC-174 CA2: un gasto se imputa como mucho a una entidad; se cambia y se quita sin tocar el gasto, y repetir no hace nada", async () => {
     const { ana, boiler, car, expense } = await scene();
     const first = await allocate(ana, expense.id, boiler, null);

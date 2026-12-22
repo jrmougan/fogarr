@@ -1,9 +1,9 @@
 import { addToPlainDate, type PlainDate } from "@fogarr/core/lib/dates";
 import type { CountryProfile, InspectionSuggestionInput } from "./types";
 
-// Perfil de España. Periodicidades de ITV para uso particular (docs/spec/05-vehiculos.md, apartado
-// 3.13), ORIENTATIVAS y pendientes de contrastar con la normativa: la fecha que manda es la que
-// confirma la persona o la del informe.
+// Perfil de España. Periodicidades de ITV para uso particular: Real Decreto 920/2017, artículo 6.1 y 6.5
+// (BOE-A-2017-12841; docs/spec/05-vehiculos.md, apartado 3.13). ORIENTATIVAS: la fecha que manda es la
+// que confirma la persona o la del informe.
 
 interface Rule {
   firstYears: number;
@@ -11,28 +11,38 @@ interface Rule {
   steps: ReadonlyArray<{ fromYears: number; months: number }>;
 }
 const every2Years = (firstYears: number): Rule => ({ firstYears, steps: [{ fromYears: 0, months: 24 }] });
+// M1; una autocaravana lo es.
 const CAR: Rule = { firstYears: 4, steps: [{ fromYears: 10, months: 12 }, { fromYears: 0, months: 24 }] };
 const RULES: Readonly<Record<string, Rule>> = {
   CAR,
   MOTORHOME: CAR,
+  // Resto de la categoría L.
   MOTORCYCLE: every2Years(4),
+  // L1e.
   MOPED: every2Years(3),
+  // N1, también los vehículos mixtos (6.3).
   VAN: { firstYears: 2, steps: [{ fromYears: 10, months: 6 }, { fromYears: 6, months: 12 }, { fromYears: 0, months: 24 }] },
-  TRAILER: every2Years(6),
 };
+// Sin regla, a propósito: un remolque puede ser una caravana (exenta seis años y luego cada dos), uno
+// de carga de más de 750 kg (cada año desde el primero) o uno ligero, y el tipo no lo distingue.
 
-/** La siguiente a una inspección hecha ese día, según la edad que tenía entonces. */
+/** Pasarla en los treinta días naturales anteriores al vencimiento conserva la fecha (6.5). */
+const EARLY_DAYS = 30;
+
+/** La siguiente a una inspección hecha ese día, según la edad que tenía entonces. El día justo del aniversario cuenta ya como la edad mayor: avisa antes, nunca después. */
 function nextAfter(rule: Rule, registered: PlainDate, inspected: PlainDate): PlainDate {
   const step = rule.steps.find(({ fromYears }) => inspected >= addToPlainDate(registered, { years: fromYears }));
   return addToPlainDate(inspected, { months: step?.months ?? 24 });
 }
 
-function suggestInspection({ type, firstRegistrationDate, lastInspectionDate, today }: InspectionSuggestionInput): PlainDate | null {
+function suggestInspection({ type, firstRegistrationDate, lastInspectionDate, previousValidUntil = null, today }: InspectionSuggestionInput): PlainDate | null {
   const rule = RULES[type];
   if (!rule || firstRegistrationDate === null) return null;
   if (lastInspectionDate !== null && lastInspectionDate >= firstRegistrationDate) {
     const first = addToPlainDate(firstRegistrationDate, { years: rule.firstYears });
-    const next = nextAfter(rule, firstRegistrationDate, lastInspectionDate);
+    // La norma habla del vencimiento de una inspección ANTERIOR: la primera cuenta desde que se pasa.
+    const early = previousValidUntil !== null && previousValidUntil > first && lastInspectionDate <= previousValidUntil && lastInspectionDate >= addToPlainDate(previousValidUntil, { days: -EARLY_DAYS });
+    const next = nextAfter(rule, firstRegistrationDate, early ? previousValidUntil : lastInspectionDate);
     // Una inspección voluntaria antes de la primera obligatoria no la adelanta.
     return next < first ? first : next;
   }
@@ -61,5 +71,6 @@ export const spainProfile: CountryProfile = {
   isUsualPlate: (plate) => PLATES.some((pattern) => pattern.test(plate)),
   suggestInspection,
   recheckMonths: 2,
+  reducedFine: { days: 20, percent: 50 },
   suggestEnvironmentalLabel,
 };

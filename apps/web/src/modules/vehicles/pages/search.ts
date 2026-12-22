@@ -27,6 +27,9 @@ export const parseGarageSearch = (raw: Raw): GarageSearch => compact({ garage: f
 
 export const parseVehicleSearch = (raw: Raw): { tab?: VehicleTab } => compact({ tab: oneOf(raw, "tab", VEHICLE_TABS) });
 
+/** `new`: directo al formulario de lectura (RF-VEH-07c b). */
+export const parseOdometerSearch = (raw: Raw): { new?: true } => compact({ new: flag(raw, "new") });
+
 /** Lo que solo dice la respuesta del alta: el repostaje recién guardado, su aviso y por qué no hay gasto. */
 export interface RefuelsSearch {
   saved?: string;
