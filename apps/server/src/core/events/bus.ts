@@ -240,7 +240,10 @@ function deliveryDataOf(value: unknown): DeliveryData {
 async function runSubscriber(subscriber: EventSubscriber, data: DeliveryData, now: Date): Promise<void> {
   if (current.disabledModules.includes(subscriber.consumer)) return;
   const db = tenantDb(getRootDb(), data.householdId);
-  const row = await db.selectFrom("core_household_module").select("enabled").where("moduleId", "=", subscriber.consumer).executeTakeFirst();
+  // `FOR SHARE`: si el módulo se está activando ahora, espera a que termine. Su preparación
+  // (`lifecycle.onEnable`) puede haber mirado ya los datos sin ver esta escritura, y saltarse la
+  // entrega la perdería.
+  const row = await db.selectFrom("core_household_module").select("enabled").where("moduleId", "=", subscriber.consumer).forShare().executeTakeFirst();
   if (!row?.enabled) return;
   const handler = await subscriber.handler();
   const delivery: EventDelivery = {

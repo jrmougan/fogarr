@@ -305,6 +305,7 @@ Con `FOGARR_OCR_PROVIDER=none` (valor por defecto) el botón de escaneo se susti
 Alta y edición comparten componente, mensajes, confirmación, reintento y cálculo (killbill divergía en siete puntos, kb03 §11.8).
 - CA1: sustituir el ticket en edición enlaza el nuevo adjunto y desenlaza el anterior.
 - CA2: quitar el ticket no borra las líneas salvo que el usuario lo pida.
+- CA3: borrar en el núcleo la foto de un ticket la suelta de su gasto (§9, `core.attachment.deleted`). Si el módulo estaba desactivado, se hace al reactivarlo; reactivarlo otra vez no cambia nada. (NUEVO, 2026-12-22)
 
 **RF-GAS-33 · Consulta del desglose · MVP**
 Lectura de líneas en céntimos, ordenadas por posición, con sus asignados. Permitida a cualquier miembro con lectura, incluidos invitados y hogares archivados (kb03 §5.3).
