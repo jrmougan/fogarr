@@ -226,12 +226,12 @@ export async function updateAsset(ctx: HouseholdContext, input: In["update"], t:
     if (reviving) {
       // Vuelve a estar en uso: ya no está «sustituido por» otro.
       await tx.updateTable("maintenance_asset").set({ replacesAssetId: null, updatedAt: ctx.now }).where("replacesAssetId", "=", row.id).execute();
-      await restoreDocumentsFor(ctx, assetRef(row.id), { tx });
     }
     await setAttachments(ctx, tx, assetRef(row.id), { photo: input.photoAttachmentIds, invoice: input.invoiceAttachmentIds });
-    // Las incidencias se bloquean antes que las series de recordatorios, que ya toman las tareas.
+    // Las incidencias se bloquean antes que las series de recordatorios, que ya toman las tareas y los documentos.
     const movedIssues = moving ? await moveIssuesOfAsset(ctx, tx, row.id, propertyId) : [];
     if (moving) await moveTasksOfAsset(ctx, tx, row.id, propertyId);
+    if (reviving) await restoreDocumentsFor(ctx, assetRef(row.id), { tx });
     // El título del aviso lleva el nombre; mover o recuperar el elemento puede crearlo o quitarlo.
     if (moving || reviving || next.name !== row.name) await syncWarrantyReminders(sourceOf(ctx, tx), [row.id]);
     // Una vivienda archivada callaba sus citas; la nueva, no.
