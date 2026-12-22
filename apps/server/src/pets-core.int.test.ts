@@ -121,6 +121,28 @@ describe.skipIf(!integrationDatabaseAvailable())("mascotas: fichas (PostgreSQL)"
     expect((await get(home, petId)).weightGrams).toBe(10_500);
   });
 
+  it("RF-MAS-80, RF-MAS-81 y RF-MAS-82 (sin capturar la foto en el cliente): los papeles son del archivador, la póliza no la ve un LIMITED, avisan 30 y 7 días antes y la ficha enlaza pasaporte y cartilla", async () => {
+    const home = await h.newHome();
+    const petId = await h.newPet(home);
+    const D = `/api/v1/households/${home.id}/documents`;
+    const add = (kind: string, extra: Record<string, unknown> = {}) =>
+      ok(h.ana, "POST", D, { title: `Papel ${kind}`, kind, subject: { moduleId: "pets", entityType: "pet", entityId: petId }, ...extra });
+    const passport = await add("pets.passport", { expiresOn: day(60), attachmentIds: [await h.ana.upload(home), await h.ana.upload(home)] });
+    const booklet = await add("pets.healthBooklet");
+    const policy = await add("pets.insurancePolicy", { expiresOn: day(60) });
+    for (const kind of ["pets.microchipCertificate", "pets.registration", "pets.pedigree", "pets.adoptionContract", "pets.license", "pets.labResult", "pets.prescription", "other"]) await add(kind);
+    const seen = async (user: User) => (await ok(user, "GET", `${D}?limit=100`)).items.map((item: { id: string }) => item.id);
+    expect(await seen(h.ana)).toHaveLength(11);
+    expect(await seen(h.eva)).toHaveLength(10);
+    await fails(h.eva, "GET", `${D}/${policy.id}`, undefined, 404);
+
+    expect(await get(home, petId, h.eva)).toMatchObject({ passportDocumentId: passport.id, healthBookletDocumentId: booklet.id });
+    const expiry = async () => integrationDb().selectFrom("core_reminder").select(["status", "dueDate", "leadTimes"]).where("householdId", "=", home.id).where("kind", "=", "core.document.expiry").where("refId", "=", passport.id).where("status", "=", "PENDING").execute();
+    expect(await expiry()).toEqual([{ status: "PENDING", dueDate: day(60), leadTimes: [43_200, 10_080] }]);
+    await ok(h.ana, "PATCH", `${D}/${passport.id}`, { expiresOn: null });
+    expect(await expiry()).toEqual([]);
+  });
+
   it("RF-MAS-07: fallecida deja de avisar, se cierra lo suyo y se archivan sus documentos; al volver solo vuelven los documentos", async () => {
     const home = await h.newHome();
     const petId = await h.newPet(home);

@@ -15,22 +15,8 @@ Fichas, cartilla sanitaria, medicación y cuidados de tus mascotas.
 | Aplicación (manifiesto, pantallas, componentes, widgets) | `apps/mobile/src/modules/pets/` | Solo la aplicación |
 | Tablas (migraciones SQL) | `apps/server/migrations/pets/` | Solo el servidor |
 
-## Estado actual (esqueleto)
+## Estado actual
 
-- Descriptor real: identidad, navegación, permisos, entidades, eventos, widgets y nivel sin conexión.
-- Una ruta de ejemplo en el contrato (`contract.pets.pets.list`), implementada en el servidor y consumida por el *hook* `usePets`.
-- Una regla pura con sus tests en `src/domain/age.ts`.
-- Una pantalla provisional en la web y otra en la aplicación.
-- Esquema inicial mínimo (`apps/server/migrations/pets/0001_init.sql`), con su repositorio Kysely en `apps/server/src/modules/pets/server/*.repo.ts`; el resto de tablas está marcado como `TODO` en esa migración.
-
-## Siguientes pasos
-
-El orden de trabajo es siempre: dominio con tests → esquemas y contrato → servicios y API con pruebas de integración → *hooks* compartidos → pantallas web → pantallas de la aplicación → herramientas MCP.
-
-1. Completar el descriptor (entidades, eventos, navegación secundaria, ajustes) según los apartados 5.4, 6, 7 y 9 de la especificación.
-2. Reglas puras de pautas preventivas y medicación en `src/domain/` con sus tests.
-3. Completar el esquema: peso, pautas, vacunas, desparasitaciones, medicación, visitas, contactos, documentos, seguros, suministros y rutinas. Cada bloque de tablas es una migración nueva: crear `apps/server/migrations/pets/NNNN_<descripcion>.sql` (SQL plano, con sus `CHECK`, índices y claves ajenas compuestas `(householdId, <id>)`), aplicarla con `pnpm db:migrate`, regenerar los tipos con `pnpm db:types`, clasificar cada tabla en `apps/server/src/core/db/tables.ts` y declararla en `tables` del manifiesto de servidor.
-4. Servicios con recordatorios, adjuntos y costes del núcleo; proveedores de calendario y búsqueda. Cada tabla nueva se añade a `server/export.ts` (`providers.export`), que ya existe.
-5. Pantallas web y de la aplicación, y los widgets `pets.today` y `pets.upcoming`.
-
-Un módulo no se da por terminado solo con la web: contrato + servidor + web + pantallas de la aplicación marcadas `web + app` + textos en `es`.
+- En el servidor, la web y MCP: fichas, pesos, pautas preventivas, vacunas, desparasitaciones, medicación con sus tomas, visitas con coste, rutinas con turnos, «Hoy», próximos cuidados y ajustes (`docs/cambios/2026-12-20-modulo-mascotas.md`).
+- Reglas puras en `src/domain/`: `care-plan-schedule.ts` (próxima fecha de una pauta), `medication-schedule.ts` (tomas) y `care-schedule.ts` (rutinas).
+- Faltan: seguros, dieta, suministros, servicios, borrado definitivo e imprimibles (segunda parte); la búsqueda global; y todas las pantallas de la aplicación, cuyos *hooks* ya existen en `src/client/`.

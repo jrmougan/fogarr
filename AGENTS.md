@@ -380,7 +380,8 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   `seriesId` y solo una está pendiente. El trabajo `core.reminders.scan` (cada 5 minutos,
   hogares `ACTIVE` y `SETTLING`) avisa con `notifyFrom` (`core.reminder.due`) y avanza
   `noticedUntil` en la misma transacción: repetirlo no duplica. Web: `/h/{id}/reminders`, alta y
-  edición de los manuales y widget «Próximamente». Hoy los declaran Mantenimiento y Vehículos. Faltan: la pantalla y la cola en la aplicación
+  edición de los manuales y widget «Próximamente». Hoy los declaran Mantenimiento, Vehículos y Mascotas. Una entidad con `privateReminderTitles` en su descriptor no
+  deja el título de sus recordatorios en la actividad. Faltan: la pantalla y la cola en la aplicación
   (`reminders.complete` ya es `offline`), resumen semanal, correo, preferencias,
   horas de silencio. Sus decisiones están cerradas en la propuesta.
 - **Turnos y rutinas** (`@/core/rotations`, RF-NUC-168 y 169, API revisión 33, migración
@@ -391,7 +392,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   bloqueo: hogar → `lockSeries` → filas. `missedPolicy`: `KEEP` (lo de siempre), `SKIP` (el trabajo
   la omite al llegar la siguiente, `origin: "SYSTEM"`) y `CONFIRM` (solo módulos: queda
   `UNCONFIRMED` con UN aviso, `reminder:<id>:<vencimiento>:unconfirmed`). La baja de un miembro lo
-  saca de los turnos y, si no queda nadie, avisa a `OWNER` y `ADMIN`. De los módulos, solo Mantenimiento. Web: «Por turnos», días de la semana y opciones de rutina en
+  saca de los turnos y, si no queda nadie, avisa a `OWNER` y `ADMIN`. De los módulos, Mantenimiento y Mascotas. Web: «Por turnos», días de la semana y opciones de rutina en
   el formulario, «Sin confirmar (N)» en `/reminders` y «Próximamente». Faltan: la aplicación
   (pantalla y cola), intercambiar turnos, ausencias y herramientas MCP con turnos. Rutinas y tomas avisan siempre a su
   hora. Sus decisiones están confirmadas en la propuesta.
@@ -437,7 +438,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   como mucho; solo los recordatorios `PENDING` con `showInCalendar` (las tomas `UNCONFIRMED` las
   enseñan `/reminders` y «Próximamente», que las pone delante de la agenda) y uno por turnos es uno
   más, con su asignado del turno. «Solo lo mío» deja SOLO lo asignado al miembro. Declaran
-  proveedor Mantenimiento y Vehículos (sus trabajos hechos). «Próximamente» lee de la agenda. La
+  proveedor Mantenimiento, Vehículos (sus trabajos hechos) y Mascotas (lo hecho y los cumpleaños). «Próximamente» lee de la agenda. La
   suscripción ICS (RF-NUC-105) está DESCARTADA (decisión del usuario del 2026-12-21: la agenda vive
   dentro de fogarr y avisa por push); `core/0020_drop_calendar_feed` borra `core_calendar_feed`,
   que nadie usaba. Faltan: la pantalla de la aplicación (contrato listo: `useCalendar`). Sus
@@ -456,7 +457,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   Gastos desactivado se guarda y se desenlaza). Un módulo con entidades `costable` declara
   `costs.readPermission` en su descriptor, aporta su resolutor y dice en `costReceiptRoles` qué
   adjuntos son la factura o el ticket: los únicos que pasan al gasto. Los
-  originan Mantenimiento y Vehículos. Web: `<CostField />` y
+  originan Mantenimiento, Vehículos y Mascotas. Web: `<CostField />` y
   `<CostBadge />`, «Viene de» en el detalle del gasto y filtro
   «Vinculado a». Faltan: los componentes de la aplicación, la pantalla con el total y «Pasar a Gastos»
   en bloque por entidad (existen la ruta y `useLinkCosts`) y la interfaz de `costCategoryMap`.
@@ -468,8 +469,8 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   ese permiso, aporta `providers.costTargets` y llama a `removeAllocationsFor` al borrar la entidad:
   si lo olvida, el gasto sigue diciendo que está imputado a algo que no existe. Borrar el gasto borra
   ese coste (`syncFromProvider`), aunque el módulo esté desactivado; el que registró un módulo queda
-  `DETACHED`. Hoy, las viviendas y los elementos de Mantenimiento, no los contratos, y los vehículos. Faltan:
-  Mascotas y la aplicación (los *hooks* existen); repartir un gasto entre varias entidades
+  `DETACHED`. Hoy, las viviendas y los elementos de Mantenimiento, no los contratos, los vehículos y las mascotas. Faltan:
+  la aplicación (los *hooks* existen); repartir un gasto entre varias entidades
   está fuera. Al imputar, la web avisa sin bloquear si el destino ya tiene un
   registro propio del mismo importe a tres días o menos (`costs.similar`, API revisión 40). Sus decisiones están confirmadas (2026-12-22) en la propuesta.
 - **Propuestas a listas** (`@/core/list-proposals`, API revisión 34, migración `core/0019`;
@@ -654,7 +655,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   `readPermission` de la entidad + `permission` del tipo); lo aplican adjuntos, recordatorios
   (`core.document.expiry`, 30 y 7 días antes), bandeja y actividad. Ni la actividad ni los eventos
   llevan nombres, teléfonos ni títulos. Lo usan Mantenimiento y Vehículos. Faltan: la aplicación (pantallas,
-  componentes y PDF, RF-NUC-173), la búsqueda global y que los use Mascotas. Sus decisiones
+  componentes y PDF, RF-NUC-173), y la búsqueda global. Sus decisiones
   conservadoras están confirmadas en la propuesta.
 - **Mantenimiento** (`maintenance`, API revisiones 36 y 37, migraciones `maintenance/0003` y
   `0004`; `docs/cambios/2026-12-20-modulo-mantenimiento.md` y
@@ -705,6 +706,21 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   gastos se conservan salvo `deleteExpenses: true`. Las decisiones de las dos propuestas están
   confirmadas (2026-12-22). Faltan: la
   búsqueda y TODA la aplicación (los *hooks* existen; `issues.create` y `.addAttachment` son `offline`).
+- **Mascotas** (`pets`, API revisión 41, migración `pets/0003`;
+  `docs/cambios/2026-12-20-modulo-mascotas.md`): en el servidor, la web y MCP existen fichas, pesos, pautas,
+  vacunas, desparasitaciones, medicación y tomas, visitas con coste, rutinas, «Hoy», próximos cuidados y
+  ajustes. Orden de bloqueo: contactos → mascota (`lockPet`) → rutina → registros → costes → hogar →
+  series. Marcar (`doses.service.ts`, `care-logs.service.ts`) es de INTENCIÓN: vale la primera marca, y el
+  segundo recibe la fila del primero con `alreadyLogged`; antes de escribir se mira si alguien la cerró ya
+  desde los recordatorios. Una rutina desmarcada conserva su fila con `undoneAt`, para que un evento
+  atrasado no la devuelva: quien lea `pets_care_log` filtra por ella. Una toma sin confirmar NO tiene fila:
+  es un recordatorio `UNCONFIRMED`. Los recordatorios los declaran SOLO `health-reminders.ts` y
+  `care-reminders.ts` (claves en `reminder-keys.ts`); `pets.medication.sweep` (03:30) lo repasa todo. La
+  próxima fecha de una pauta sale siempre de sus registros (`care-plan-refresh.ts`). Sin plantillas
+  sanitarias (`templateSet = "none"`): nadie las ha revisado y no se inventan. Ni la actividad ni los
+  eventos llevan medicamentos, diagnósticos ni productos. Faltan: seguros, dieta, suministros, servicios,
+  borrado definitivo e imprimibles (segunda parte), la búsqueda y TODA la aplicación (los *hooks* existen;
+  `medicationDoses.create` y `careLogs.create` son `offline`).
 - **Servicios del núcleo decididos el 2026-12-20 y SIN implementar** (solo especificación, fase
   6a): ninguno; las propuestas a listas ya existen (apartado «Propuestas a listas»). Un
   módulo no crea sus propios contactos, documentos ni turnos:

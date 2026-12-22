@@ -39,7 +39,7 @@ async function addDog(page: Page, home: string, name: string): Promise<string> {
   await form.locator("select").first().selectOption("dog");
   await expectNoOverflow(page);
   await form.getByTestId("pet-save-now").click();
-  await expect(page).toHaveURL(new RegExp(`${home}/pets/(?!new$)[0-9a-z]+$`));
+  await expect(page).toHaveURL(new RegExp(`${home}/pets/(?!new$)[0-9a-z]+(\\?saved=true)?$`));
   await expect(page.getByTestId("pet-header")).toContainText(name);
   await expectNoOverflow(page);
   return new URL(page.url()).pathname;
@@ -91,6 +91,8 @@ test("RF-MAS-20, RF-MAS-30, RF-MAS-31, RF-MAS-51 y RF-MAS-110 (web): de la prime
     await expect(form.getByTestId("cost-add-to-expenses")).toBeChecked();
     await expectNoOverflow(page);
     await save(page, "visit-form");
+    await expect(page.getByTestId("pet-header")).toBeVisible();
+    await page.locator('[data-testid="timeline-item"]').filter({ hasText: "Visita" }).getByRole("link").click();
     await expect(page.getByTestId("cost-amount")).toContainText("48,50");
     await expectNoOverflow(page);
     await page.getByTestId("cost-badge").getByRole("link", { name: "Ver gasto" }).click();

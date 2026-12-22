@@ -37,14 +37,14 @@ export function useDueText(household: Pick<HouseholdView, "id" | "timezone">): (
 export function DueRow({ household, due, showPet = false }: { household: Pick<HouseholdView, "id" | "timezone">; due: UpcomingItem; showPet?: boolean }) {
   const text = useDueText(household);
   return (
-    <li className="flex items-start gap-3" data-testid="due-row" data-due={due.id} data-status={due.status}>
-      <div className="min-w-0 flex-1">
+    <li className="flex flex-wrap items-start gap-x-3" data-testid="due-row" data-due={due.id} data-status={due.status}>
+      <div className="min-w-48 flex-1">
         <InternalLink href={`/h/${household.id}${due.path}`} className="inline-flex min-h-11 items-center text-sm font-medium break-words hover:underline">
           {showPet && due.petName ? `${due.title} · ${due.petName}` : due.title}
         </InternalLink>
         <p className="text-sm text-muted">{text(due)}</p>
       </div>
-      <span className="flex flex-wrap justify-end gap-1">
+      <span className="flex flex-wrap gap-1 py-1">
         {due.isRequired ? <RequiredBadge /> : null}
         <DueStatusBadge status={due.status} />
       </span>

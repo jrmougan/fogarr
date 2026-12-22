@@ -58,6 +58,25 @@ el núcleo llega por evento (`origin = "USER"`) y crea la misma fila una sola ve
    actividad. La actividad nunca lleva el diagnóstico, el producto ni el nombre del medicamento.
 9. **Sin plantillas de pautas**: la pantalla no propone ninguna vacuna ni periodicidad.
 
+10. **Marcar por adelantado**: una toma, como mucho 24 horas antes y no mientras quede otra anterior por
+    llegar en la misma serie. Deshacer una toma adelantada la deja «sin confirmar» aunque no sea su hora.
+11. **Un tratamiento terminado** solo admite cambios de texto; su última toma aún puede quedar sin confirmar.
+12. **Deshacer es un botón aparte**: tocar otra vez una casilla marcada no la desmarca.
+13. **«Dada» en una toma sin confirmar** apunta la hora actual; si se dio antes, «Dada a otra hora».
+14. **Borrar el único registro de una pauta** le devuelve la próxima fecha que tenía, como puesta a mano.
+15. **Dar por hecha antes de su día una cita futura** la guarda con la fecha de hoy.
+16. **La revisión («volver el…») sale de «Próximos cuidados»** al cerrar su aviso, no al programar otra visita.
+17. **El peso apuntado en una visita** se cambia y se borra desde ella.
+18. **Al completar un recordatorio de una toma, una pauta, una visita o una rutina**, la actividad dice solo de
+    qué tipo era: `privateReminderTitles`, opción nueva del descriptor que aplica el núcleo.
+
+## Límites
+
+- «Hoy» sondea: sin tiempo real, lo que marca otra persona tarda hasta 30 segundos en verse.
+- El archivador ofrece también el tipo «Póliza» del núcleo, que ve cualquiera con acceso al módulo; el de
+  Mascotas exige `pets.insurance.read`.
+- No se ha probado el cron real de la cola, solo el manejador.
+
 ## Tareas
 
 - [ ] Contrato, dominio y migración.
