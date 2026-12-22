@@ -3,6 +3,7 @@ import { onError, ORPCError, type AnyRouter } from "@orpc/server";
 import openapi from "@fogarr/api/openapi.json";
 import type { ModuleId } from "@fogarr/core/kernel";
 import { isWebSession, type ModuleRouter } from "@/core/kernel";
+import { InvalidCredentialError } from "@/core/auth";
 import type { HttpDeps, InitialContext, RequestContext } from "./api";
 import { coreRouter } from "./core-router";
 
@@ -28,10 +29,16 @@ export interface ApiHandler {
 }
 
 /** ¿Es la sesión web de un administrador activo? Con cabecera `Authorization` no hay sesión web que valga. */
-async function isAdminRequest(deps: HttpDeps, { request, clientIp }: ApiHandleOptions["context"]): Promise<boolean> {
+async function isAdminRequest(deps: HttpDeps, { request, responseHeaders, clientIp }: RequestContext): Promise<boolean> {
   if (request.headers.has("authorization")) return false;
-  const actor = await deps.resolveActor(request.headers, clientIp);
-  return actor !== null && isWebSession(actor) && (await deps.isInstanceAdmin(actor.userId));
+  try {
+    // Con `responseHeaders`: si la sesión se renueva aquí, su cookie nueva no se pierde.
+    const actor = await deps.resolveActor(request, responseHeaders, clientIp);
+    return actor !== null && isWebSession(actor) && (await deps.isInstanceAdmin(actor.userId));
+  } catch (error) {
+    if (error instanceof InvalidCredentialError) return false;
+    throw error;
+  }
 }
 
 /**
