@@ -51,7 +51,8 @@ Falta la dirección. Abre `.env` con un editor (`nano .env`) y sigue **uno** de 
 
 El dominio tiene que apuntar ya a esta máquina, y los puertos 80 y 443 llegar a ella (en casa,
 abiertos en el router). El proyecto trae Caddy, que consigue y renueva solo el certificado HTTPS.
-Cambia `FOGARR_URL` y añade las demás líneas:
+Cambia `FOGARR_URL` y añade las demás líneas (el mismo dominio en las dos primeras; en la segunda, sin
+`https://`). Si antes usabas el caso C, borra `FOGARR_BIND` y `FOGARR_INSECURE_COOKIES`:
 
 ```bash
 FOGARR_URL=https://casa.midominio.org
@@ -129,16 +130,19 @@ docker compose up -d --build --wait
 ```
 
 La primera vez compila la imagen y puede tardar varios minutos; en una Raspberry Pi, bastante más.
-Termina cuando fogarr ya responde. Si acaba en error, mira
-[Problemas frecuentes](#10-problemas-frecuentes).
+Termina cuando fogarr ya responde. Si acaba en `container … is unhealthy` u otro error, el motivo está
+en los registros: mira [Problemas frecuentes](#10-problemas-frecuentes). En el caso A, el certificado
+puede tardar un minuto más.
 
 Abre la dirección de `FOGARR_URL` en el navegador. Verás el asistente: tu cuenta (que será la
 administradora), tu hogar y los módulos que quieras. Si pusiste un código de instalación, te lo pide
 en el primer paso; para verlo:
 
 ```bash
-grep FOGARR_SETUP_TOKEN .env
+grep '^FOGARR_SETUP_TOKEN=' .env
 ```
+
+Copia solo lo que va detrás del `=`.
 
 El asistente solo funciona una vez. Después, invita a los demás desde «Ajustes → Invitaciones» del
 hogar: se crea un enlace que les envías tú, porque fogarr no manda correos.
@@ -183,21 +187,30 @@ git rev-parse --short HEAD
 docker compose exec app fogarr backup --with-attachments
 ```
 
-Mira en [`CHANGELOG.md`](../CHANGELOG.md) si hay una sección «Migración» y actualiza:
+Descarga la versión nueva y, **antes de seguir**, lee los avisos de «Migración», que dicen si hay que
+cambiar algo en `.env`:
 
 ```bash
 git pull
+grep -n -A3 'Migración' CHANGELOG.md
+```
+
+Haz lo que digan los que no hubieras aplicado ya, y actualiza:
+
+```bash
 docker compose up -d --build --wait
 docker image prune -f --filter label=org.opencontainers.image.title=fogarr
 ```
 
 Los datos se adaptan solos al arrancar. Si hay cambios en la base de datos, antes se guarda un
 volcado `pre-migrate-…`. La última orden borra las imágenes viejas de fogarr, que ocupan sitio;
-no toca datos ni otros programas.
+no toca datos ni otros programas. Lo que Docker guarda para compilar más rápido también crece; si te
+falta disco, `docker builder prune` lo borra (el de todos tus programas, no solo el de fogarr).
 
 ## 8. Volver atrás
 
-Usa la versión que apuntaste (aquí, `1a2b3c4`):
+Abre antes esta guía en GitHub: en tu carpeta, la versión anterior puede no tenerla. Usa la versión que
+apuntaste (aquí, `1a2b3c4`) y no sigas hasta que la compilación acabe sin errores:
 
 ```bash
 docker compose stop app
@@ -226,7 +239,9 @@ Para volver a la última versión más adelante, `git checkout main` y sigue el 
 ## 9. Restaurar una copia
 
 Sustituye **todo** lo que haya por lo que tenía la copia. La orden comprueba el fichero, explica qué
-va a borrar y pide confirmación. Con fogarr en marcha en la misma máquina:
+va a borrar y pide confirmación: escribe exactamente lo que pida, `fogarr` si ya hay datos o `s` si la
+instalación está vacía. **Tiene que acabar en `Restauración terminada`**; si dice `No se ha restaurado
+nada`, repítela. Con fogarr en marcha en la misma máquina:
 
 ```bash
 docker compose stop app
@@ -236,14 +251,16 @@ docker compose up -d --wait
 ```
 
 Si acaba en `.tar`, incluye fotos y documentos; si acaba en `.sql.gz`, solo la base de datos.
+Las fotos que había antes no se borran: quedan apartadas en `/data/attachments.antes-de-restaurar-…`.
 
 **En una máquina nueva**: sigue los apartados 1 y 2, pero en lugar de generar los secretos copia tu
-`.env` de siempre. Arranca (apartado 4) **sin completar el asistente** y mete la copia, que aquí está
-en `copias/fogarr-manual.tar`:
+`.env` de siempre. Si la dirección cambia, corrige `FOGARR_URL`. Arranca (apartado 4) **sin completar el
+asistente**, pon tu copia en la carpeta `copias` y métela, con su nombre en lugar de `<fichero>`:
 
 ```bash
+ls copias
 docker compose stop app
-docker compose run --rm -T --no-deps --entrypoint sh app -c 'umask 077; mkdir -p /data/backups; cat > /data/backups/copia.tar' < copias/fogarr-manual.tar
+docker compose run --rm -T --no-deps --entrypoint sh app -c 'umask 077; mkdir -p /data/backups; cat > /data/backups/copia.tar' < copias/<fichero>
 docker compose run --rm --no-deps --entrypoint fogarr app restore /data/backups/copia.tar
 docker compose up -d --wait
 ```
@@ -261,22 +278,26 @@ docker compose logs --tail 50 app
 docker compose logs --tail 20 db
 ```
 
+El motivo de que no arranque suele estar en la última (la base de datos) o en la anterior (fogarr).
+
 | Qué ves | Qué hacer |
 |---|---|
 | `Configuración no válida:` y una lista | Cada línea nombra la variable de `.env` que hay que corregir. Corrígela y repite `docker compose up -d --wait` |
 | `POSTGRES_PASSWORD sigue con el valor de ejemplo` | Te falta el apartado 2 |
-| `password authentication failed` | Has cambiado `POSTGRES_PASSWORD` después del primer arranque. Vuelve a poner la anterior |
+| `POSTGRES_PASSWORD tiene caracteres que no valen` | Usa solo letras y cifras: la orden del apartado 2 da una válida |
+| `password authentication failed` | Has cambiado `POSTGRES_PASSWORD` después del primer arranque. Vuelve a poner la anterior. No uses `down -v`, que borra todos los datos |
 | `port is already allocated` | Otro programa usa ese puerto. Pon otro en `FOGARR_PORT` (y en `FOGARR_URL`, en el caso C). Con Caddy, los puertos 80 y 443 tienen que estar libres |
-| La página no carga desde otro equipo | Falta `FOGARR_BIND=0.0.0.0` (caso C), o el dominio o los puertos no llegan a esta máquina (caso A) |
-| Con Caddy, error de certificado | `docker compose logs caddy` dice por qué: casi siempre, que el dominio aún no apunta aquí o que el puerto 80 está cerrado |
+| La página no carga desde otro equipo | Falta `FOGARR_BIND=0.0.0.0` (caso C; también si dejó de cargar al actualizar), o el dominio o los puertos no llegan a esta máquina (caso A) |
+| Con Caddy, `ERR_SSL_PROTOCOL_ERROR` u otro error de certificado | El motivo está en `docker compose logs caddy`, en las líneas con `"error"`: casi siempre, que el dominio aún no apunta aquí o que el puerto 80 está cerrado |
 | Entras y vuelve a pedir la contraseña | Estás en `http://` sin `FOGARR_INSECURE_COOKIES=true` (caso C) |
-| Todo lo que guardas da error de permiso | Abres fogarr en una dirección distinta de `FOGARR_URL`. Tienen que ser idénticas, puerto incluido |
+| `Found orphan containers`, o Caddy sigue en marcha tras dejar el caso A | `docker compose up -d --wait --remove-orphans` |
+| `No se pudo conectar con el servidor` al entrar, o `No tienes permiso` al guardar | Abres fogarr en una dirección distinta de `FOGARR_URL`. Tienen que ser idénticas, puerto incluido |
 | `Demasiados intentos` | Espera cinco minutos |
 | `no conoce` una migración | La versión instalada es anterior a los datos: apartado 8 |
 | La compilación se corta sin explicación o con `Killed` | Falta memoria: cierra otros programas o añade memoria de intercambio |
 
 **Alguien ha olvidado su contraseña.** fogarr no envía correos. Esta orden imprime un enlace de un
-solo uso, válido una hora, que le das tú:
+solo uso, válido una hora, que le das tú. Al usarlo se desvinculan sus móviles y sus claves de API:
 
 ```bash
 docker compose exec app fogarr user reset-password ana@ejemplo.org

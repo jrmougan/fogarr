@@ -44,3 +44,9 @@ export function restoreConfirmation(input: { hasData: boolean; yes: boolean; ove
   if (interactive) return { action: "ask", expect: "yes" };
   return { action: "refuse", reason: "no hay terminal para confirmar: repite con --yes" };
 }
+
+/** ¿Vale lo que se ha escrito? Sin datos, «s», «si» o «sí»; con datos, SOLO el nombre exacto de la base de datos. */
+export function isRestoreConfirmed(expect: "yes" | "database-name", answer: string, databaseName: string): boolean {
+  const typed = answer.trim();
+  return expect === "database-name" ? typed === databaseName : ["s", "si", "sí"].includes(typed.normalize("NFC").toLowerCase());
+}
