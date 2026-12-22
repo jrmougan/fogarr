@@ -12,9 +12,9 @@ const background = (page: Page) => page.evaluate(() => getComputedStyle(document
 test.describe("con el sistema en oscuro", () => {
   test.use({ colorScheme: "dark" });
 
-  test("RF-NUC-69 (tema): sigue al sistema, el conmutador manual manda y persiste al recargar, sin scripts en línea", async ({ page }) => {
+  test("RF-NUC-69 (tema): sigue al sistema, el conmutador manual manda y persiste al recargar, sin scripts en línea", async ({ page, context }) => {
     const problems: string[] = [];
-    page.on("console", (message) => {
+    context.on("console", (message) => {
       if (message.type() === "error" && /content security policy/i.test(message.text())) problems.push(message.text());
     });
     const html = page.locator("html");
@@ -47,12 +47,16 @@ test.describe("con el sistema en oscuro", () => {
     });
 
     await test.step("lo aplica /theme.js antes de que cargue la aplicación: sin su JavaScript ya está en claro", async () => {
-      await page.route("**/assets/**", (route) => route.abort());
-      await page.goto("/account", { waitUntil: "domcontentloaded" });
-      await expect(html).toHaveAttribute("data-theme", "light");
-      expect(await page.locator('head script[src="/theme.js"]').count()).toBe(1);
-      expect(await page.locator("script:not([src])").count()).toBe(0);
-      await page.unroute("**/assets/**");
+      // En una pestaña nueva, donde la aplicación nunca ha arrancado. En la de antes puede estar
+      // cargando aún los fragmentos de /households: si se cortan, TanStack Router recarga la
+      // página (`lazyRouteComponent`) y esa recarga anula la navegación de la prueba.
+      const bare = await context.newPage();
+      await bare.route("**/assets/**", (route) => route.abort());
+      await bare.goto("/account", { waitUntil: "domcontentloaded" });
+      await expect(bare.locator("html")).toHaveAttribute("data-theme", "light");
+      expect(await bare.locator('head script[src="/theme.js"]').count()).toBe(1);
+      expect(await bare.locator("script:not([src])").count()).toBe(0);
+      await bare.close();
     });
 
     await test.step("elegir «Oscuro» con el sistema en claro también manda; «Según el sistema» devuelve el control", async () => {
