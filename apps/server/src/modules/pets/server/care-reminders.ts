@@ -7,14 +7,25 @@ import { careTaskQuery, careTaskRef, hasCurrentPets, routineReminders, settleRou
 // Los avisos de los cuidados de una mascota: sus tomas (`dose-reminders.ts`) y sus rutinas
 // (`routine-reminders.ts`).
 
+/**
+ * Bloquea lo que pueden tocar los avisos de una mascota: sus medicaciones, sus rutinas y las de todas. Antes de
+ * pedir el turno de los recordatorios (`lockSeries`): marcar una rutina de todas bloquea primero la rutina y
+ * después pide ese turno, y al revés se esperarían el uno al otro.
+ */
+export async function lockCare(tx: TenantDb, petId: string): Promise<void> {
+  await tx.selectFrom("pets_medication").select("id").where("petId", "=", petId).orderBy("id").forUpdate().execute();
+  await tx.selectFrom("pets_care_task").select("id").where((eb) => eb.or([eb("petId", "=", petId), eb("petId", "is", null)])).orderBy("id").forUpdate().execute();
+}
+
 /** Declara los avisos de las tomas y de las rutinas PROPIAS de una mascota en casa (las de todas las mascotas no son de ninguna). */
 export async function syncCareReminders(source: PetsSource, pet: PetRow): Promise<void> {
   const { db: tx } = source;
+  await lockCare(tx, pet.id);
   const timeZone = await timezoneOf(tx);
-  for (const medication of await medicationQuery(tx).where("petId", "=", pet.id).where("status", "in", ["ACTIVE", "PAUSED"]).orderBy("id").forUpdate().execute()) {
+  for (const medication of await medicationQuery(tx).where("petId", "=", pet.id).where("status", "in", ["ACTIVE", "PAUSED"]).orderBy("id").execute()) {
     await settleDoses(source, pet, medication, timeZone);
   }
-  for (const task of await careTaskQuery(tx).where("petId", "=", pet.id).orderBy("id").forUpdate().execute()) await settleRoutine(source, task, pet, timeZone);
+  for (const task of await careTaskQuery(tx).where("petId", "=", pet.id).orderBy("id").execute()) await settleRoutine(source, task, pet, timeZone);
   await wakeShared(source, timeZone);
 }
 
@@ -38,9 +49,10 @@ export async function settleShared(source: PetsSource, timeZone: string, ids?: r
 /** Cancela sus medicaciones, desactiva sus rutinas y retira sus avisos, también las tomas sin confirmar. */
 export async function stopCare(source: PetsSource, petId: string): Promise<void> {
   const { db: tx, now } = source;
-  const medications = await tx.selectFrom("pets_medication").select("id").where("petId", "=", petId).orderBy("id").forUpdate().execute();
+  await lockCare(tx, petId);
+  const medications = await tx.selectFrom("pets_medication").select("id").where("petId", "=", petId).orderBy("id").execute();
   await tx.updateTable("pets_medication").set({ status: "CANCELLED", nextDoseAt: null, updatedAt: now }).where("petId", "=", petId).where("status", "in", ["ACTIVE", "PAUSED"]).execute();
-  const tasks = await tx.selectFrom("pets_care_task").select("id").where("petId", "=", petId).orderBy("id").forUpdate().execute();
+  const tasks = await tx.selectFrom("pets_care_task").select("id").where("petId", "=", petId).orderBy("id").execute();
   await tx.updateTable("pets_care_task").set({ isActive: false, updatedAt: now }).where("petId", "=", petId).where("isActive", "=", true).execute();
   for (const { id } of medications) await cancelForFrom(source, refOf("medication", id));
   for (const { id } of tasks) await cancelForFrom(source, careTaskRef(id));

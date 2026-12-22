@@ -41,48 +41,43 @@ el núcleo llega por evento (`origin = "USER"`) y crea la misma fila una sola ve
 
 ## Decisiones conservadoras (por confirmar)
 
-1. **Una mascota perdida sigue siendo de casa**: conserva sus avisos y admite registros. Solo «fallecida» y
-   «cedida» la pasan a «Anteriores» y lo detienen todo.
-2. **Borrar el registro que cumplió una pauta** devuelve la pauta a la vez anterior. Una próxima fecha puesta
-   a mano manda hasta el siguiente registro.
-3. **Marcar una pauta como hecha desde los recordatorios** no crea una vacuna ni mueve la pauta: sigue
-   vencida en la ficha hasta que se registra, sin más avisos.
-4. **Una toma sin confirmar espera como mucho una semana** para avisar, aunque la siguiente esté más lejos
-   (es el margen máximo del núcleo).
+1. **Una mascota perdida sigue siendo de casa**: conserva avisos y admite registros. «Fallecida» y «cedida»
+   lo detienen todo.
+2. **Borrar el registro que cumplió una pauta** la devuelve a la vez anterior. Una fecha puesta a mano manda
+   hasta el siguiente registro.
+3. **Marcar una pauta desde los recordatorios** no crea una vacuna: sigue vencida en la ficha, sin más avisos.
+4. **Una toma sin confirmar** avisa como mucho a la semana, aunque la siguiente esté más lejos.
 5. **Dos horas de una medicación** se separan al menos 5 minutos.
-6. **«Cada N horas»** con N divisor de 24 (de 2 en adelante) va a horas fijas del reloj; con otro N cuenta
-   horas transcurridas, también cuando cambia la hora.
-7. **Cambiar el horario o pausar** no toca lo marcado ni lo que falta por confirmar; reanudar empieza en la
-   siguiente toma prevista, sin recuperar las de la pausa.
-8. **Los datos de salud exigen permiso**: sin `pets.health.read` no salen en recordatorios, agenda, avisos ni
-   actividad. La actividad nunca lleva el diagnóstico, el producto ni el nombre del medicamento.
-9. **Sin plantillas de pautas**: la pantalla no propone ninguna vacuna ni periodicidad.
-
-10. **Marcar por adelantado**: una toma, como mucho 24 horas antes y no mientras quede otra anterior por
-    llegar en la misma serie. Deshacer una toma adelantada la deja «sin confirmar» aunque no sea su hora.
-11. **Un tratamiento terminado** solo admite cambios de texto; su última toma aún puede quedar sin confirmar.
+6. **«Cada N horas»**, con N divisor de 24, va a horas fijas; con otro N cuenta horas transcurridas.
+7. **Cambiar el horario o pausar** no toca lo marcado ni lo pendiente de confirmar; lo de la pausa no se
+   recupera. Si una hora nueva de hoy va a pedir otra toma, el formulario lo avisa.
+8. **Sin `pets.health.read`** los datos de salud no salen en recordatorios, agenda, avisos ni actividad. La
+   actividad nunca lleva el diagnóstico, el producto ni el medicamento (`privateReminderTitles`, opción nueva
+   del núcleo).
+9. **Sin plantillas de pautas**: no se propone ninguna vacuna ni periodicidad.
+10. **Una toma se marca** como mucho 24 horas antes, y no si queda otra anterior por llegar. Deshacerla antes de
+    su hora la deja pendiente y avisa a su hora; después, sin confirmar.
+11. **Un tratamiento terminado** solo admite cambios de texto.
 12. **Deshacer es un botón aparte**: tocar otra vez una casilla marcada no la desmarca.
-13. **«Dada» en una toma sin confirmar** apunta la hora actual; si se dio antes, «Dada a otra hora».
-14. **Borrar el único registro de una pauta** le devuelve la próxima fecha que tenía, como puesta a mano.
-15. **Dar por hecha antes de su día una cita futura** la guarda con la fecha de hoy.
-16. **La revisión («volver el…») sale de «Próximos cuidados»** al cerrar su aviso, no al programar otra visita.
-17. **El peso apuntado en una visita** se cambia y se borra desde ella.
-18. **Al completar un recordatorio de una toma, una pauta, una visita o una rutina**, la actividad dice solo de
-    qué tipo era: `privateReminderTitles`, opción nueva del descriptor que aplica el núcleo.
+13. **«Dada» en una toma sin confirmar** apunta la hora actual; hay «Dada a otra hora».
+14. **Dar por hecha antes de su día una cita** la guarda con la fecha de hoy.
+15. **La revisión («volver el…»)** sale de «Próximos cuidados» al cerrar su aviso, no al programar otra visita.
+16. **El peso de una visita** se cambia y se borra desde ella.
 
 ## Límites
 
-- «Hoy» sondea: sin tiempo real, lo que marca otra persona tarda hasta 30 segundos en verse.
-- El archivador ofrece también el tipo «Póliza» del núcleo, que ve cualquiera con acceso al módulo; el de
-  Mascotas exige `pets.insurance.read`.
-- No se ha probado el cron real de la cola, solo el manejador.
+- Sin tiempo real, lo que marca otra persona tarda hasta 30 segundos en verse.
+- El tipo de documento «Póliza» del núcleo lo ve cualquiera con acceso al módulo.
+- `LIMITED` no ve la factura en la visita, pero la ruta de adjuntos del núcleo se la da si la pide (como en
+  Vehículos).
+- De dos pausas seguidas sin que corra el trabajo solo se reconoce la última.
 
 ## Tareas
 
-- [ ] Contrato, dominio y migración.
-- [ ] Servidor, MCP y exportación con pruebas.
-- [ ] Web, prueba de extremo a extremo y revisión independiente.
-- [ ] `docs/spec` en el mismo cambio.
+- [x] Contrato, dominio y migración.
+- [x] Servidor, MCP y exportación con pruebas.
+- [x] Web, prueba de extremo a extremo y revisión independiente.
+- [x] `docs/spec` en el mismo cambio.
 
 ## Verificación
 

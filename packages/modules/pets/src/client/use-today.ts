@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useRef, useState } from "react";
+import { toPlainDate } from "@fogarr/core/lib/dates";
 import { createId } from "@fogarr/core/lib/ids";
 import type { LogCareInput, LogDoseInput, TodayItem, UnconfirmedDose } from "../domain/types";
 import { usePetsApi } from "./api";
@@ -131,10 +132,16 @@ export interface RowActions {
   undoDose(dose: UnconfirmedDose, logId: string): Promise<boolean>;
 }
 
-export function rowActions(actions: CareActions, date: string): RowActions {
+/** La toma de una fila que no es de `date`. Marcada, el servidor deja de mandarla: se guarda para seguir enseñándola y poder deshacerla. */
+function doseOfAnotherDay({ kind, medicationId, petId, petName, scheduledAt, title, detail }: TodayItem, date: string, timeZone: string): UnconfirmedDose | undefined {
+  if (kind !== "DOSE" || medicationId === null || petId === null || scheduledAt === null || toPlainDate(new Date(scheduledAt), timeZone) === date) return undefined;
+  return { medicationId, medicationName: title, dose: detail, petId, petName: petName ?? "", scheduledAt };
+}
+
+export function rowActions(actions: CareActions, date: string, timeZone: string): RowActions {
   return {
     markItem: (item, done) => {
-      if (item.kind === "DOSE") return item.medicationId === null ? Promise.resolve(false) : actions.logDose(itemKey(item), { medicationId: item.medicationId, scheduledAt: item.scheduledAt, status: done ? "GIVEN" : "SKIPPED" });
+      if (item.kind === "DOSE") return item.medicationId === null ? Promise.resolve(false) : actions.logDose(itemKey(item), { medicationId: item.medicationId, scheduledAt: item.scheduledAt, status: done ? "GIVEN" : "SKIPPED" }, doseOfAnotherDay(item, date, timeZone));
       if (item.careTaskId === null) return Promise.resolve(false);
       return actions.logCare(itemKey(item), { careTaskId: item.careTaskId, forDate: date, slot: item.time, status: done ? "DONE" : "SKIPPED" });
     },
@@ -153,22 +160,22 @@ export interface TodayBoard extends CareActions, RowActions {
 const polled = { staleTime: 0, refetchInterval: TODAY_POLL_MS, refetchOnWindowFocus: true } as const;
 
 /** Rutinas y tomas de hoy y todas las tomas sin confirmar. Con `petId`, las de una mascota y las de todas. */
-export function useToday(householdId: string, { memberId, petId, enabled }: { memberId: string; petId?: string; enabled?: boolean }) {
+export function useToday(householdId: string, { memberId, timeZone, petId, enabled }: { memberId: string; timeZone: string; petId?: string; enabled?: boolean }) {
   const api = usePetsApi();
   // Sin fecha: «hoy» lo decide el servidor en la zona del hogar, también si la pestaña sigue abierta mañana.
   const query = useQuery(api.today.get.queryOptions({ input: { householdId, ...(petId ? { petId } : {}) }, ...polled, ...(enabled === undefined ? {} : { enabled }) }));
   const { marks, actions } = useCareMarks(householdId, memberId);
-  const board: TodayBoard | null = query.data ? { view: applyMarks(query.data, marks, query.dataUpdatedAt), ...actions, ...rowActions(actions, query.data.date) } : null;
+  const board: TodayBoard | null = query.data ? { view: applyMarks(query.data, marks, query.dataUpdatedAt), ...actions, ...rowActions(actions, query.data.date, timeZone) } : null;
   return { query, board };
 }
 
 /** Lo mismo con una sola medicación: su ficha, con las tomas de hoy y las sin confirmar. `today`: en la zona del hogar. */
-export function useMedicationToday(householdId: string, medicationId: string, { memberId, today }: { memberId: string; today: string }) {
+export function useMedicationToday(householdId: string, medicationId: string, { memberId, timeZone, today }: { memberId: string; timeZone: string; today: string }) {
   const api = usePetsApi();
   const query = useQuery(api.medications.get.queryOptions({ input: { householdId, medicationId }, ...polled }));
   const { marks, actions } = useCareMarks(householdId, memberId);
   const board: TodayBoard | null = query.data
-    ? { view: applyMarks({ date: today, items: query.data.today, unconfirmedDoses: query.data.unconfirmedDoses }, marks, query.dataUpdatedAt), ...actions, ...rowActions(actions, today) }
+    ? { view: applyMarks({ date: today, items: query.data.today, unconfirmedDoses: query.data.unconfirmedDoses }, marks, query.dataUpdatedAt), ...actions, ...rowActions(actions, today, timeZone) }
     : null;
   return { query, board };
 }

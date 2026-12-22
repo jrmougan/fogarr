@@ -86,7 +86,10 @@ export function LinkedFiles({
           label={label}
           disabled={ids.length >= MAX_ATTACHMENTS}
           onUploaded={async (file) => {
-            await onAdd([...ids, file.id]);
+            // Otra persona puede haber añadido uno mientras se subía: se parte de lo que hay AHORA, porque lo que no va se suelta.
+            const { data, isError } = await list.refetch();
+            if (!data || isError) throw new Error("attachments: no se ha podido releer la lista");
+            await onAdd([...data.items.map((item) => item.id), file.id]);
             await list.refetch();
           }}
         />

@@ -19,6 +19,7 @@ import type { In, Out } from "./contract-types";
 import { invalid, isUniqueViolation, microchipDuplicated } from "./errors";
 import { readSettings } from "./read-settings";
 import { REMINDER } from "./reminder-keys";
+import { lockCare } from "./care-reminders";
 import { refreshPet, stopPet } from "./reminders-sync";
 import { loadUpcoming } from "./upcoming.service";
 import { latestWeights } from "./weights.service";
@@ -268,6 +269,8 @@ export async function setPetStatus(ctx: HouseholdContext, input: In["pets"]["set
     // Antes que la mascota, como un alta: volver a casa cuenta para el máximo.
     await tx.lockKey("pets.pet");
     const row = await lockPet(tx, input.petId);
+    // Archivar o recuperar sus documentos ya toma el turno de los recordatorios: las rutinas van antes.
+    await lockCare(tx, row.id);
     const same = row.status === input.status;
     if (same && (input.statusDate === undefined || input.statusDate === row.statusDate)) return detail(inside, row, t);
     const [before, after] = [isCurrent(row), isCurrent(input)];

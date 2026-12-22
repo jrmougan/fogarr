@@ -2,6 +2,7 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { zonedInstant } from "@fogarr/core/lib/dates";
+import { formatReminderDay } from "@/core/components";
 import { TODAY_POLL_MS } from "@fogarr/module-pets/client/use-today";
 import type { Today } from "@fogarr/module-pets/domain/types";
 import { renderWithApp } from "@/testing/render";
@@ -41,6 +42,31 @@ describe("«Hoy»", () => {
     expect(walk.getByText("Sin marcar")).toBeTruthy();
     expect((await row("Pastilla A")).getByRole("checkbox", { name: "Dada: Pastilla A, Nube, 20:00" })).toBeTruthy();
     expect(screen.getByTestId("today-summary").textContent).toBe("Quedan 2 cosas por marcar");
+  });
+
+  it("RF-MAS-102 y RF-MAS-46 (de otro día, web): la toma de anoche sin marcar dice su día y, marcada, sigue a la vista para deshacerla", async () => {
+    const yesterday = daysFromToday(-1);
+    const night = { ...dose, id: "dose:me1:y", time: "22:00", scheduledAt: at("22:00", yesterday), status: "LATE" };
+    let current = todayView({ items: [night, dose] });
+    const server = fakeServer({
+      ...members,
+      "GET /pets/today": () => Response.json(current),
+      [POST_DOSE]: () => {
+        // Ya marcada, no es de hoy: deja de venir.
+        current = todayView({ items: [dose] });
+        return Response.json(doseLog({ scheduledAt: night.scheduledAt }));
+      },
+    });
+    await renderWithApp(<TodayPanel household={household()} max={5} />, { fetch: server.fetch });
+    const [first, second] = await screen.findAllByTestId("today-row");
+    const day = formatReminderDay(yesterday, "es");
+    expect(first?.textContent).toContain(`${day}, 22:00 · Pastilla A`);
+    expect(second?.textContent).toMatch(/^20:00 · Pastilla A/);
+    await userEvent.click(within(first as HTMLElement).getByRole("checkbox", { name: `Dada: Pastilla A, Nube, ${day}, 22:00` }));
+    expect(server.writes[0]?.[1]).toMatchObject({ medicationId: "me1", scheduledAt: night.scheduledAt, status: "GIVEN" });
+    expect(await screen.findByRole("button", { name: `Deshacer: Pastilla A, Nube, ${day}, 22:00` })).toBeTruthy();
+    await waitFor(() => expect(screen.getAllByTestId("today-row")).toHaveLength(1));
+    expect(screen.getByTestId("unconfirmed-dose").getAttribute("data-settled")).toBe("GIVEN");
   });
 
   it("RF-MAS-102 (b): marcar se ve al momento, viaja con su `id` y su clave, y se puede deshacer", async () => {

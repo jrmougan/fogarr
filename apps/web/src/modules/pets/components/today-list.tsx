@@ -1,16 +1,18 @@
 import { useTranslations } from "use-intl";
+import { toPlainDate } from "@fogarr/core/lib/dates";
 import { itemKey, pendingItems } from "@fogarr/module-pets/client/care-marks";
 import { useToday, type TodayBoard } from "@fogarr/module-pets/client/use-today";
 import type { TodayItem } from "@fogarr/module-pets/domain/types";
 import type { HouseholdView } from "@/core/household";
 import { MarkRow } from "./mark-row";
-import { Loaded, mayDo, useMemberName } from "./shared";
+import { Loaded, mayDo, useFormat, useMemberName } from "./shared";
 import { UnconfirmedDoses } from "./unconfirmed-doses";
 
 /** Rutinas y tomas de hoy, por hora (RF-MAS-102). `careTaskId`: la rutina que se destaca. */
 export function TodayList({ household, board, items = board.view.items, showPet = true, careTaskId }: { household: HouseholdView; board: TodayBoard; items?: readonly TodayItem[]; showPet?: boolean; careTaskId?: string | undefined }) {
   const t = useTranslations();
   const memberName = useMemberName(household.id);
+  const { dateTime } = useFormat(household);
   // La primera hora de la rutina que sigue sin marcar; si no queda ninguna, la primera.
   const own = careTaskId === undefined ? [] : items.filter((item) => item.careTaskId === careTaskId);
   const highlighted = (own.find((item) => item.log === null) ?? own[0])?.id;
@@ -19,6 +21,9 @@ export function TodayList({ household, board, items = board.view.items, showPet 
       {items.map((item) => {
         const isDose = item.kind === "DOSE";
         const key = itemKey(item);
+        // Una toma de otro día que sigue sin marcar lleva también su día.
+        const isOtherDay = item.scheduledAt !== null && toPlainDate(new Date(item.scheduledAt), household.timezone) !== board.view.date;
+        const time = isOtherDay ? dateTime(item.scheduledAt as string) : item.time;
         const pet = item.petName ?? t("pets.care.allPets");
         const who = item.assigneeMemberIds.length > 0 ? t("pets.today.assigned", { names: item.assigneeMemberIds.map(memberName).join(", ") }) : item.kind === "ROUTINE" ? t("pets.today.anyone") : null;
         return (
@@ -27,8 +32,8 @@ export function TodayList({ household, board, items = board.view.items, showPet 
             household={household}
             isDose={isDose}
             title={item.title}
-            name={t("pets.today.rowName", { title: item.title, pet, time: item.time })}
-            time={item.time}
+            name={t("pets.today.rowName", { title: item.title, pet, time })}
+            time={time}
             facts={[showPet ? pet : null, item.detail, who].filter(Boolean).join(" · ")}
             status={item.status}
             log={item.log}
@@ -51,7 +56,7 @@ export function TodayList({ household, board, items = board.view.items, showPet 
  */
 export function TodayPanel({ household, petId, careTaskId, max }: { household: HouseholdView; petId?: string; careTaskId?: string | undefined; max?: number }) {
   const t = useTranslations();
-  const { query, board } = useToday(household.id, { memberId: household.member.id, ...(petId ? { petId } : {}) });
+  const { query, board } = useToday(household.id, { memberId: household.member.id, timeZone: household.timezone, ...(petId ? { petId } : {}) });
   return (
     <Loaded query={query}>
       {() => {

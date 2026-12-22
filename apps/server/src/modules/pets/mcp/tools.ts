@@ -145,7 +145,7 @@ export const petsTools: readonly McpTool[] = [
   defineMcpTool({
     name: "pets_log_dose",
     title: "Marcar una toma",
-    description: `Marca una toma de una medicación como dada u omitida. Di a qué hora TOCABA (time): si no la sabes, pregúntala; las que faltan están en pets_get_pet (today). ${FIRST} ${NO_ADVICE}`,
+    description: `Marca una toma de una medicación como dada u omitida. Di a qué hora TOCABA (time): si no la sabes, pregúntala; las que faltan están en pets_get_pet (today); si su día (scheduledAt) no es hoy, di también la fecha (date). ${FIRST} ${NO_ADVICE}`,
     access: "write",
     idempotencyKey: "required",
     permission: "pets.medication.logDose",

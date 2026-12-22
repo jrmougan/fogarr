@@ -1,16 +1,19 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { LogDoseInput, MedicationDetail } from "@fogarr/module-pets/domain/types";
 import { createId } from "@fogarr/core/lib/ids";
+import { loadHouseholdContext, setHouseholdStatus, setModuleEnabled } from "@/core/households";
 import { completeReminder, scanReminders, skipReminder } from "@/core/reminders";
 import { integrationDatabaseAvailable, integrationDb } from "@/core/testing/integration";
 import { settleDoses } from "@/modules/pets/server/dose-reminders";
 import { listDoses, logDose, undoDose } from "@/modules/pets/server/doses.service";
 import { stopCare, syncCareReminders } from "@/modules/pets/server/care-reminders";
 import { createMedication, finishMedication, getMedication, pauseMedication, removeMedication, resumeMedication, updateMedication } from "@/modules/pets/server/medications.service";
+import { setPetStatus } from "@/modules/pets/server/pets.service";
 import { sweepMedications } from "@/modules/pets/server/sweep.job";
 import { getToday } from "@/modules/pets/server/today.service";
 import { lockPet, timezoneOf } from "@/modules/pets/server/common";
 import { lockMedication } from "@/modules/pets/server/care-reminders";
+import { registry } from "@/modules/registry";
 import { startPetsHarness, type Home, type PetsHarness, type User } from "./pets.harness";
 
 // Medicación: avisos, marcas, tomas sin confirmar y cambios de pauta (docs/spec/04-mascotas.md, apartados 3.4 y
@@ -441,6 +444,169 @@ describe.skipIf(!integrationDatabaseAvailable())("mascotas: tomas (PostgreSQL)",
     await undo("2027-01-12T08:05:00Z", late.id);
     expect(await series(other.id)).toEqual([]);
     expect(await rows(other.id)).toEqual([]);
+  });
+
+  // ------------------------------------------------------------------ Tomas que no se pueden perder
+
+  const setPets = async (now: string, enabled: boolean) => {
+    const load = () => loadHouseholdContext({ kind: "user", userId: h.ana.id, deviceId: null }, home.id, { descriptors: registry.descriptors, disabledModules: [], now: at(now) });
+    const { ctx, source } = await load();
+    await setModuleEnabled(ctx, { moduleId: "pets", enabled }, { descriptors: registry.descriptors, disabledModules: [], translate: h.t, lifecycle: undefined, source, reload: load });
+  };
+  /** Pasa el trabajo y entrega los eventos hasta que no queda nada por hacer. */
+  const catchUp = async (now: string) => {
+    for (let step = 0; step < 40; step += 1) {
+      await scan(now);
+      if ((await h.deliver(home, at(now))) === 0) return;
+    }
+    throw new Error("el trabajo no termina");
+  };
+  const every10 = () => create("2027-01-11T09:00:00Z", { schedule: "EVERY_N_HOURS", intervalHours: 10, firstDoseTime: "12:00" });
+
+  it("RF-MAS-102 a y RF-MAS-46 (de otro día): la de anoche sin marcar se ve hoy la primera, en «Hoy» y en la ficha, y se puede marcar", async () => {
+    const own = await daily("2027-01-11T12:00:00Z", ["09:30", "22:00"]);
+    await scan("2027-01-11T21:01:00Z");
+    const lines = (items: { scheduledAt: string | null; status: string }[]) => items.map((item) => `${item.scheduledAt} ${item.status}`);
+    const expected = ["2027-01-11T21:00:00.000Z LATE", "2027-01-12T08:30:00.000Z PENDING", "2027-01-12T21:00:00.000Z PENDING"];
+    expect(lines((await today("2027-01-12T08:00:00Z")).items)).toEqual(expected);
+    expect(lines((await detail("2027-01-12T08:00:00Z", own.id)).today)).toEqual(expected);
+    // Es de hoy: mirando otro día no sale.
+    const tomorrow = await getToday(await h.contextOf(h.ana, home, at("2027-01-12T08:00:00Z")), { householdId: home.id, date: "2027-01-13" } as Parameters<typeof getToday>[1], h.t);
+    expect(lines(tomorrow.items)).toEqual(["2027-01-13T08:30:00.000Z PENDING", "2027-01-13T21:00:00.000Z PENDING"]);
+    await mark("2027-01-12T08:05:00Z", own.id, "2027-01-11T21:00:00Z");
+    expect(lines((await today("2027-01-12T08:06:00Z")).items)).toEqual(expected.slice(1));
+  });
+
+  it("RF-MAS-102 a y RF-MAS-43 b: cada 7 días se sigue viendo toda la semana, también la última de un tratamiento terminado", async () => {
+    const weekly = await create("2027-01-11T09:00:00Z", { schedule: "EVERY_N_DAYS", intervalDays: 7, firstDoseTime: "12:00" });
+    const last = await create("2027-01-11T09:00:00Z", { schedule: "EVERY_N_DAYS", intervalDays: 7, firstDoseTime: "13:00", endDate: "2027-01-12" });
+    await scan("2027-01-11T12:01:00Z");
+    await sweep("2027-01-13T02:30:00Z");
+    expect(await detail("2027-01-15T10:00:00Z", last.id)).toMatchObject({ status: "COMPLETED", today: [{ scheduledAt: "2027-01-11T12:00:00.000Z", status: "LATE" }] });
+    expect((await today("2027-01-15T10:00:00Z")).items.map((item) => `${item.medicationId} ${item.time} ${item.status}`)).toEqual([`${weekly.id} 12:00 LATE`, `${last.id} 13:00 LATE`]);
+    await mark("2027-01-15T10:01:00Z", last.id, "2027-01-11T12:00:00Z");
+    expect((await today("2027-01-15T10:02:00Z")).items.map((item) => item.medicationId)).toEqual([weekly.id]);
+  });
+
+  it("RF-NUC-169 m y RF-MAS-46 (parada): marcar la de hoy tras días sin trabajo deja sin confirmar también las intermedias", async () => {
+    const own = await daily("2027-01-10T09:00:00Z", ["08:00"]);
+    await mark("2027-01-13T07:05:00Z", own.id, "2027-01-13T07:00:00Z");
+    const expected = ["UNCONFIRMED 2027-01-11T07:00:00.000Z", "UNCONFIRMED 2027-01-12T07:00:00.000Z", "DONE 2027-01-13T07:00:00.000Z", "PENDING 2027-01-14T07:00:00.000Z"];
+    expect(await series(own.id)).toEqual(expected);
+    await catchUp("2027-01-13T07:10:00Z");
+    expect(await series(own.id)).toEqual(expected);
+    expect(await notices()).toEqual([]);
+    // De una en una, igual; y no se salta una que aún no ha llegado.
+    const ten = await every10();
+    expect(await status(mark("2027-01-11T12:00:00Z", ten.id, "2027-01-12T07:00:00Z"))).toMatchObject({ data: { field: "scheduledAt" } });
+    await mark("2027-01-12T08:00:00Z", ten.id, "2027-01-12T07:00:00Z");
+    expect(await series(ten.id)).toEqual(["UNCONFIRMED 2027-01-11T11:00:00.000Z", "UNCONFIRMED 2027-01-11T21:00:00.000Z", "DONE 2027-01-12T07:00:00.000Z", "PENDING 2027-01-12T17:00:00.000Z"]);
+  });
+
+  it("RF-NUC-169 m y RF-MAS-46 g: con el módulo desactivado, una pauta de una en una salta a la vigente al volver, sin avisar de lo que pasó", async () => {
+    const own = await every10();
+    await setPets("2027-01-11T20:00:00Z", false);
+    await setPets("2027-01-21T10:00:00Z", true);
+    await catchUp("2027-01-21T10:05:00Z");
+    await sweep("2027-01-21T10:06:00Z");
+    // 11 ene 12:00 + 24 × 10 h = 21 ene 12:00; la anterior, a las 02:00, aún está en su margen.
+    expect(await series(own.id)).toEqual(["UNCONFIRMED 2027-01-11T11:00:00.000Z", "PENDING 2027-01-21T01:00:00.000Z"]);
+    expect(await notices()).toEqual([]);
+    await catchUp("2027-01-21T11:05:00Z");
+    expect((await notices()).sort()).toEqual(["due 2027-01-21T12:00", "unconfirmed 2027-01-21T02:00"]);
+  });
+
+  it("RF-NUC-169 m y RF-MAS-46 g: lo mismo con el hogar archivado; en cambio, una parada del servidor las crea todas", async () => {
+    const own = await every10();
+    await setHouseholdStatus(await h.contextOf(h.ana, home, at("2027-01-11T20:00:00Z")), { status: "ARCHIVED" });
+    await setHouseholdStatus(await h.contextOf(h.ana, home, at("2027-01-14T10:00:00Z")), { status: "ACTIVE" });
+    await catchUp("2027-01-14T10:05:00Z");
+    expect(await series(own.id)).toEqual(["UNCONFIRMED 2027-01-11T11:00:00.000Z", "PENDING 2027-01-14T09:00:00.000Z"]);
+    // Parada del 14 al 16, ya sin pausa.
+    await catchUp("2027-01-16T00:00:00Z");
+    expect(await series(own.id)).toEqual([
+      "UNCONFIRMED 2027-01-11T11:00:00.000Z",
+      ...["2027-01-14T09", "2027-01-14T19", "2027-01-15T05"].map((hour) => `UNCONFIRMED ${hour}:00:00.000Z`),
+      "PENDING 2027-01-15T15:00:00.000Z",
+    ]);
+  });
+
+  it("RF-MAS-42 b y c: completada tarde desde los recordatorios y vista aquí antes que su evento, la siguiente no se pierde y avisa", async () => {
+    const own = await daily("2027-01-10T09:00:00Z", ["08:00"]);
+    const [first] = await h.reminders("medication", own.id);
+    await completeReminder(await h.contextOf(h.eva, home, at("2027-01-12T07:02:00Z")), { reminderId: String(first?.id) }, { translate: h.t });
+    expect(await mark("2027-01-12T07:03:00Z", own.id, "2027-01-11T07:00:00Z")).toMatchObject({ alreadyLogged: true, loggedByMemberId: home.eva });
+    const expected = ["DONE 2027-01-11T07:00:00.000Z", "PENDING 2027-01-12T07:00:00.000Z"];
+    expect(await series(own.id)).toEqual(expected);
+    await h.deliver(home, at("2027-01-12T07:04:00Z"));
+    expect(await series(own.id)).toEqual(expected);
+    await scan("2027-01-12T07:05:00Z");
+    expect(await notices()).toEqual(["due 2027-01-12T08:00"]);
+  });
+
+  it("RNF-MAS-12 (repaso): completada tarde desde los recordatorios sin que llegue su evento, el repaso recupera la siguiente", async () => {
+    const own = await daily("2027-01-10T09:00:00Z", ["08:00"]);
+    const [first] = await h.reminders("medication", own.id);
+    await completeReminder(await h.contextOf(h.eva, home, at("2027-01-12T07:02:00Z")), { reminderId: String(first?.id) }, { translate: h.t });
+    await integrationDb().deleteFrom("core_event_outbox").where("householdId", "=", home.id).execute();
+    await sweep("2027-01-13T02:30:00Z");
+    expect(await series(own.id)).toEqual(["DONE 2027-01-11T07:00:00.000Z", "PENDING 2027-01-12T07:00:00.000Z"]);
+    expect(await rows(own.id)).toHaveLength(1);
+  });
+
+  it("RF-MAS-46 h y RF-MAS-07: deshecha cuando la mascota ya no está, el repaso no la devuelve; lo que se dio antes, sí se apunta", async () => {
+    const own = await daily("2027-01-11T05:00:00Z", ["08:00", "20:00"], { endDate: "2027-01-11" });
+    const marked = await mark("2027-01-11T07:05:00Z", own.id, "2027-01-11T07:00:00Z");
+    const night = (await h.reminders("medication", own.id)).find((row) => row.status === "PENDING");
+    await completeReminder(await h.contextOf(h.eva, home, at("2027-01-11T19:03:00Z")), { reminderId: String(night?.id) }, { translate: h.t });
+    await act(finishMedication, "2027-01-11T19:04:00Z", own.id);
+    await setPetStatus(await h.contextOf(h.ana, home, at("2027-01-11T19:05:00Z")), { householdId: home.id, petId: pet, status: "DECEASED" }, h.t);
+    await undo("2027-01-11T19:06:00Z", marked.id);
+    await integrationDb().deleteFrom("core_event_outbox").where("householdId", "=", home.id).execute();
+    await sweep("2027-01-12T02:30:00Z");
+    expect(await rows(own.id)).toMatchObject([{ scheduledAt: at("2027-01-11T19:00:00Z"), loggedByMemberId: home.eva }]);
+    expect(await series(own.id, ["PENDING", "UNCONFIRMED"])).toEqual([]);
+  });
+
+  it("RF-MAS-46 h (antes de su hora): deshacer un toque adelantado la deja pendiente y avisa a su hora, una sola vez y con una sola siguiente", async () => {
+    const own = await daily("2027-01-11T05:00:00Z", ["20:00"]);
+    const marked = await mark("2027-01-11T10:00:00Z", own.id, "2027-01-11T19:00:00Z");
+    expect(await series(own.id)).toEqual(["DONE 2027-01-11T19:00:00.000Z", "PENDING 2027-01-12T19:00:00.000Z"]);
+    await undo("2027-01-11T10:01:00Z", marked.id);
+    expect(await series(own.id)).toEqual(["PENDING 2027-01-11T19:00:00.000Z"]);
+    expect((await today("2027-01-11T10:02:00Z")).items).toMatchObject([{ status: "PENDING", log: null }]);
+    await h.deliver(home, at("2027-01-11T10:03:00Z"));
+    await sweep("2027-01-11T10:04:00Z");
+    for (const now of ["2027-01-11T10:05:00Z", "2027-01-11T19:01:00Z", "2027-01-11T19:06:00Z"]) await scan(now);
+    expect(await notices()).toEqual(["due 2027-01-11T20:00"]);
+    await mark("2027-01-11T19:10:00Z", own.id, "2027-01-11T19:00:00Z");
+    expect(await series(own.id)).toEqual(["DONE 2027-01-11T19:00:00.000Z", "PENDING 2027-01-12T19:00:00.000Z"]);
+    await scan("2027-01-12T19:01:00Z");
+    expect(await notices()).toEqual(["due 2027-01-11T20:00", "due 2027-01-12T20:00"]);
+  });
+
+  it("RF-MAS-46 h (antes de su hora): también de una en una, en la última de un tratamiento y completada desde los recordatorios", async () => {
+    const ten = await every10();
+    const early = await mark("2027-01-11T10:00:00Z", ten.id, "2027-01-11T11:00:00Z");
+    await undo("2027-01-11T10:01:00Z", early.id);
+    expect(await series(ten.id)).toEqual(["PENDING 2027-01-11T11:00:00.000Z"]);
+    expect(await detail("2027-01-11T10:02:00Z", ten.id)).toMatchObject({ nextDoseAt: "2027-01-11T11:00:00.000Z" });
+    const last = await daily("2027-01-11T09:00:00Z", ["13:00"], { endDate: "2027-01-11" });
+    const [only] = await h.reminders("medication", last.id);
+    await completeReminder(await h.contextOf(h.carlos, home, at("2027-01-11T10:03:00Z")), { reminderId: String(only?.id) }, { translate: h.t });
+    const seen = await mark("2027-01-11T10:04:00Z", last.id, "2027-01-11T12:00:00Z");
+    await undo("2027-01-11T10:05:00Z", seen.id);
+    await h.deliver(home, at("2027-01-11T10:06:00Z"));
+    expect(await series(last.id)).toEqual(["PENDING 2027-01-11T12:00:00.000Z"]);
+    expect(await rows(last.id)).toEqual([]);
+    await scan("2027-01-11T12:01:00Z");
+    expect((await notices()).sort()).toEqual(["due 2027-01-11T12:00", "due 2027-01-11T13:00"]);
+    // En pausa no vuelve a avisar.
+    const other = await daily("2027-01-11T09:00:00Z", ["20:00"]);
+    const ahead = await mark("2027-01-11T13:00:00Z", other.id, "2027-01-11T19:00:00Z");
+    await act(pauseMedication, "2027-01-11T13:01:00Z", other.id);
+    await undo("2027-01-11T13:02:00Z", ahead.id);
+    expect(await series(other.id)).toEqual([]);
   });
 
   // ------------------------------------------------------------------ Cambio de hora

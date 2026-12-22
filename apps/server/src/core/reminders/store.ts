@@ -315,6 +315,9 @@ async function reload(tx: TenantDb, id: string): Promise<ReminderRecord> {
   return record as ReminderRecord;
 }
 
+/** Desde cuándo cuentan los avisos de una ocurrencia nueva o movida: ahora o, si es anterior, `noticedSince`. */
+const noticedFrom = ({ now, noticedSince }: { now: Date; noticedSince?: Date | undefined }): Date => (noticedSince !== undefined && noticedSince.getTime() < now.getTime() ? noticedSince : now);
+
 /**
  * Inserta un recordatorio pendiente. `noticedUntil = now`: las antelaciones ya pasadas no avisan.
  * Con `noticedSince` (anterior a `now`), sí cuentan los avisos posteriores a ese instante: la
@@ -329,7 +332,7 @@ export async function insertReminder(
 ): Promise<ReminderRecord> {
   const series = fields.recurrence === null ? null : (origin.series ?? { seriesId: id, ...reminderAnchorOf(fields.due, context.timeZone) });
   const routine = routineOf(fields);
-  const noticedUntil = context.noticedSince !== undefined && context.noticedSince.getTime() < context.now.getTime() ? context.noticedSince : context.now;
+  const noticedUntil = noticedFrom(context);
   const assignees = await assigneesFor(tx, fields, origin.ref, context.timeZone);
   await tx
     .insertInto("core_reminder")
@@ -372,7 +375,7 @@ const headingKey = (heading: { title?: string | null | undefined; titleKey?: str
  * cambios no escribe nada. Cambiar la fecha reinicia los avisos y quita el aplazamiento;
  * cambiar la fecha o el ritmo de la repetición (no su final) vuelve a anclar la serie.
  */
-export async function applyFields(tx: TenantDb, current: ReminderRecord, fields: ReminderFields, context: { timeZone: string; now: Date; kind?: string; ref?: EntityRef }): Promise<ReminderRecord> {
+export async function applyFields(tx: TenantDb, current: ReminderRecord, fields: ReminderFields, context: { timeZone: string; now: Date; noticedSince?: Date | undefined; kind?: string; ref?: EntityRef }): Promise<ReminderRecord> {
   const reopened = current.status === "CANCELLED";
   const dueChanged = !sameDue(dueOf(current), fields.due);
   const routine = routineOf(fields);
@@ -415,7 +418,7 @@ export async function applyFields(tx: TenantDb, current: ReminderRecord, fields:
           }
         : {}),
       ...(dueChanged || reopened ? { snoozedUntil: null } : {}),
-      ...(dueChanged || reopened || (leadTimesChanged && !owed) ? { noticedUntil: context.now } : {}),
+      ...(dueChanged || reopened ? { noticedUntil: noticedFrom(context) } : leadTimesChanged && !owed ? { noticedUntil: context.now } : {}),
       ...(reopened ? { status: "PENDING" as const, completedAt: null, completedByMemberId: null } : {}),
       updatedAt: context.now,
     })
@@ -612,12 +615,17 @@ export async function markUnconfirmed(
 /**
  * Deshace la marca de una toma (`reopen`, RF-NUC-169 ñ): una ocurrencia `CONFIRM` hecha u omitida
  * vuelve a SIN CONFIRMAR, sin aviso nuevo. No toca la siguiente ni el turno. Bloqueada.
+ *
+ * Si su hora aún no ha llegado no puede estar «sin confirmar» (no avisaría a su hora): su cierre se
+ * retira, como si no hubiera existido, y el módulo vuelve a declararla con su clave, que mueve a ella
+ * la pendiente de la serie. Con turno no: ya pasó al siguiente y volver a declararla se lo daría a otro.
  */
 export async function reopenRecord(tx: TenantDb, current: ReminderRecord, now: Date): Promise<ReminderRecord> {
   if (current.missedPolicy !== "CONFIRM" || (current.status !== "DONE" && current.status !== "SKIPPED")) throw new Error("reopenRecord: solo una toma hecha u omitida");
+  const isEarly = current.rotationId === null && current.dueAt !== null && current.dueAt.getTime() > now.getTime();
   await tx
     .updateTable("core_reminder")
-    .set({ status: "UNCONFIRMED", completedAt: null, completedOn: null, completedByMemberId: null, noticedUntil: now, updatedAt: now })
+    .set({ status: isEarly ? "CANCELLED" : "UNCONFIRMED", completedAt: isEarly ? now : null, completedOn: null, completedByMemberId: null, noticedUntil: now, updatedAt: now })
     .where("id", "=", current.id)
     .execute();
   return reload(tx, current.id);

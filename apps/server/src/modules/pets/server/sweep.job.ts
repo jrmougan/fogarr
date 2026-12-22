@@ -2,12 +2,11 @@ import { toPlainDate, todayIn, toPlainTime, zonedInstant } from "@fogarr/core/li
 import { forEachHousehold, type HouseholdJobScope } from "@/core/jobs";
 import { logger, type JobHandler } from "@/core/kernel";
 import { notifyFrom } from "@/core/notifications";
-import { lockSeries } from "@/core/reminders";
 import { lockCareTask, lockMedication, settleShared } from "./care-reminders";
 import { refOf, type PetsSource } from "./common";
 import { activeCarers } from "./declare-reminder";
-import { doseReminders, medicationQuery } from "./dose-reminders";
-import { absorbDose } from "./doses.service";
+import { doseReminders } from "./dose-reminders";
+import { absorbClosedDose } from "./doses.service";
 import { emitMedication } from "./medications.service";
 import { releaseDeparted } from "./member-events";
 import { absorbRoutine } from "./care-logs.service";
@@ -88,18 +87,15 @@ async function finishExpired(source: PetsSource, medicationId: string, today: st
 
 /** Lo marcado u omitido desde el núcleo cuyo evento no llegó (el módulo se desactivó antes de procesarlo). */
 async function absorbClosed({ db, now, household }: HouseholdJobScope, inside: (work: (source: PetsSource) => Promise<void>) => Promise<void>): Promise<void> {
-  // De una toma basta su estado: desmarcarla la devuelve a sin confirmar, así que cerrada y sin fila es que falta.
-  const medications = await medicationQuery(db).where("status", "<>", "CANCELLED").execute();
+  // De una toma basta su estado: desmarcarla deshace también el cierre, así que cerrada y sin fila es que falta.
+  const medications = await db.selectFrom("pets_medication").select("id").execute();
   const closed = await doseReminders(db, medications.map((row) => row.id)).where("status", "in", ["DONE", "SKIPPED"]).execute();
   const rows = closed.length === 0 ? [] : await db.selectFrom("pets_medication_dose").select(["medicationId", "scheduledAt"]).where("scheduledAt", "is not", null).execute();
   const known = new Set(rows.map((row) => `${row.medicationId}|${row.scheduledAt?.getTime()}`));
   for (const missing of closed.filter((row) => !known.has(`${row.refId}|${row.dueAt?.getTime()}`))) {
     await inside(async (source) => {
       const locked = await lockMedication(source.db, missing.refId as string);
-      if (!locked) return;
-      await lockSeries(source.db);
-      const reminder = await doseReminders(source.db, [locked.medication.id]).where("id", "=", missing.id).executeTakeFirst();
-      if (reminder) await absorbDose(source, locked.medication, reminder);
+      if (locked) await absorbClosedDose(source, locked, missing.id, household.timezone);
     });
   }
 

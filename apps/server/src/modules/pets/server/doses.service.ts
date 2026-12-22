@@ -1,4 +1,4 @@
-import { isPlannedDose } from "@fogarr/module-pets/domain/medication-schedule";
+import { isPlannedDose, isSequential } from "@fogarr/module-pets/domain/medication-schedule";
 import type { MedicationDose } from "@fogarr/module-pets/domain/types";
 import type { PageQuery } from "@fogarr/core/contract";
 import { ForbiddenError } from "@fogarr/core/kernel";
@@ -8,11 +8,11 @@ import { emitFrom } from "@/core/events";
 import type { Translate } from "@/core/i18n";
 import type { HouseholdContext } from "@/core/kernel";
 import { requirePermission } from "@/core/permissions";
-import { lockSeries, reopenFrom } from "@/core/reminders";
+import { cancelForFrom, lockSeries, reopenFrom } from "@/core/reminders";
 import { lockMedication } from "./care-reminders";
-import { canUndoLog, doneAt, refOf, sourceOf, type PetsSource } from "./common";
+import { canUndoLog, doneAt, refOf, sourceOf, type PetRow, type PetsSource } from "./common";
 import type { In, Out } from "./contract-types";
-import { closeDosesAt, doseReminders, earlierDose, keepsDoses, type DoseReminder, type MedicationRow } from "./dose-reminders";
+import { closeDosesAt, doseReminders, earlierDose, keepsDoses, settleDoses, slotOfReminder, storeNext, type ClosedDose, type DoseReminder, type MedicationRow } from "./dose-reminders";
 import { idReused, invalid, notFound } from "./errors";
 
 // Marcar tomas (RF-MAS-42 y RF-MAS-46). Es una operación de INTENCIÓN: vale la primera marca. La fila de la
@@ -72,6 +72,21 @@ export async function absorbDose(source: PetsSource, medication: MedicationRow, 
   );
 }
 
+/** Lo que necesita `settleDoses` de una toma cerrada desde el núcleo. `key`: la que tenía, si se sabe; el cierre la deja libre. */
+const closedDose = (medication: MedicationRow, { dueAt, completedAt, dedupeKey }: DoseReminder, timeZone: string, key: string | null | undefined = dedupeKey): ClosedDose | undefined =>
+  dueAt && completedAt ? { slot: slotOfReminder(medication.id, key, dueAt, timeZone), dueAt, at: completedAt } : undefined;
+
+/**
+ * Pone al día lo que pasó con un recordatorio desde el NÚCLEO, con la medicación bloqueada: si sigue cerrado y
+ * nadie había escrito su fila, la escribe y recupera la toma que el núcleo se saltó al cerrarla tarde. También
+ * de una mascota que ya no está: lo dado, dado queda.
+ */
+export async function absorbClosedDose(source: PetsSource, { pet, medication }: { pet: PetRow; medication: MedicationRow }, reminderId: string, timeZone: string, key?: string): Promise<void> {
+  await lockSeries(source.db);
+  const reminder = await doseReminders(source.db, [medication.id]).where("id", "=", reminderId).executeTakeFirst();
+  if (reminder && (await absorbDose(source, medication, reminder))) await settleDoses(source, pet, medication, timeZone, { closed: closedDose(medication, reminder, timeZone, key) });
+}
+
 export async function listDoses(ctx: HouseholdContext, input: In["medicationDoses"]["list"], _t: Translate): Promise<Out["medicationDoses"]["list"]> {
   requirePermission(ctx, "pets.health.read");
   const medication = await ctx.db.selectFrom("pets_medication").select("id").where("id", "=", input.medicationId).executeTakeFirst();
@@ -108,10 +123,10 @@ export async function logDose(ctx: HouseholdContext, input: In["medicationDoses"
       await lockSeries(tx);
       const reminders = await doseReminders(tx, [medication.id]).where("dueAt", "=", at).orderBy("id").execute();
       // Otra persona la marcó desde los recordatorios y su evento aún no ha llegado: la suya es la primera.
-      const elsewhere = keepsDoses(pet, medication) ? reminders.find((row) => row.status === "DONE" || row.status === "SKIPPED") : undefined;
+      const elsewhere = reminders.find((row) => row.status === "DONE" || row.status === "SKIPPED");
       const absorbed = elsewhere && (await absorbDose(source, medication, elsewhere));
-      if (absorbed) {
-        await closeDosesAt(source, pet, medication, at, absorbed.status, timezone);
+      if (elsewhere && absorbed) {
+        await closeDosesAt(source, pet, medication, at, absorbed.status, timezone, closedDose(medication, elsewhere, timezone));
         return { ...toDose(ctx, absorbed), alreadyLogged: true };
       }
       if (reminders.length === 0 && !isPlannedDose(medication, at, timezone)) throw invalid("scheduledAt", "No hay ninguna toma prevista a esa hora");
@@ -135,11 +150,20 @@ export async function undoDose(ctx: HouseholdContext, input: In["medicationDoses
     if (!locked || !row) throw notFound("Toma");
     if (!canUndoLog(ctx, "pets.medication.logDose", row.loggedByMemberId)) throw new ForbiddenError("Solo puedes deshacer lo que has marcado tú");
     await tx.deleteFrom("pets_medication_dose").where("id", "=", row.id).execute();
-    if (row.scheduledAt !== null && keepsDoses(locked.pet, locked.medication)) {
+    if (row.scheduledAt !== null) {
+      const { pet, medication } = locked;
       const source = sourceOf(ctx, tx);
       await lockSeries(tx);
       const closed = await doseReminders(tx, [row.medicationId]).where("status", "in", ["DONE", "SKIPPED"]).where("dueAt", "=", row.scheduledAt).orderBy("id").execute();
+      // Siempre se deshace el cierre: si siguiera cerrado sin su fila, el repaso la volvería a escribir.
       for (const { id } of closed) await reopenFrom(source, id);
+      if (!keepsDoses(pet, medication)) await cancelForFrom(source, refOf("medication", medication.id));
+      else if (row.scheduledAt.getTime() > ctx.now.getTime()) {
+        // Su hora aún no ha llegado: vuelve a ser la próxima, y avisará.
+        const back = medication.status === "ACTIVE" && isSequential(medication, ctx.household.timezone) && isPlannedDose(medication, row.scheduledAt, ctx.household.timezone);
+        if (back) await storeNext(tx, medication, row.scheduledAt);
+        await settleDoses(source, pet, back ? { ...medication, nextDoseAt: row.scheduledAt } : medication, ctx.household.timezone);
+      }
     }
     return { id: row.id, deleted: true as const };
   });

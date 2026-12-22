@@ -4,7 +4,7 @@ import { useCreateMedication, useUpdateMedication } from "@fogarr/module-pets/cl
 import { medicationCreateInput, MAX_INTERVAL_DAYS, MAX_INTERVAL_HOURS, previewSchedule, useMedicationForm, type MedicationDraft } from "@fogarr/module-pets/client/use-medication-form";
 import { useVisits } from "@fogarr/module-pets/client/use-visits";
 import { MIN_DOSE_GAP_MINUTES } from "@fogarr/module-pets/domain/medication-schedule";
-import { PET_MEDICATION_SCHEDULES, type Medication, type MedicationDetail, type Pet } from "@fogarr/module-pets/domain/types";
+import { PET_MEDICATION_SCHEDULES, type MedicationDetail, type Pet } from "@fogarr/module-pets/domain/types";
 import { TextAreaField, useToday } from "@/core/components";
 import type { HouseholdView } from "@/core/household";
 import { Card, SelectField, TextField } from "@/ui";
@@ -35,7 +35,7 @@ function SchedulePreviewNote({ household, draft }: { household: HouseholdView; d
 }
 
 /** Alta y edición de una medicación (RF-MAS-40). La dosis es lo que escriba quien la apunta. */
-export function MedicationForm({ household, pets, petId: initialPet, visitId, medication, onSaved, onCancel }: { household: HouseholdView; pets: readonly Pet[]; petId?: string | undefined; visitId?: string | undefined; medication?: Medication; onSaved(medicationId: string): void; onCancel(): void }) {
+export function MedicationForm({ household, pets, petId: initialPet, visitId, medication, onSaved, onCancel }: { household: HouseholdView; pets: readonly Pet[]; petId?: string | undefined; visitId?: string | undefined; medication?: MedicationDetail; onSaved(medicationId: string): void; onCancel(): void }) {
   const t = useTranslations();
   const label = useEnumLabel();
   const today = useToday(household.timezone);
@@ -78,6 +78,11 @@ export function MedicationForm({ household, pets, petId: initialPet, visitId, me
       {medication ? (
         <p className="rounded-card border border-border p-3 text-sm" data-testid="medication-edit-note">
           {t(form.scheduleChanged ? "pets.medications.editNoteChanged" : "pets.medications.editNote")}
+          {form.asksAgainToday ? (
+            <span className="mt-2 block font-medium" data-testid="medication-again-today">
+              {t("pets.medications.againToday")}
+            </span>
+          ) : null}
         </p>
       ) : null}
       <Card>

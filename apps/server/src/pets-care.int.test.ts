@@ -2,11 +2,12 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { CareTask, LogCareInput } from "@fogarr/module-pets/domain/types";
 import { MAX_CARE_TASKS } from "@fogarr/module-pets/domain/care-schedule";
 import { createId } from "@fogarr/core/lib/ids";
-import { completeReminder, scanReminders, skipReminder } from "@/core/reminders";
+import { completeReminder, lockSeries, scanReminders, skipReminder } from "@/core/reminders";
 import { integrationDatabaseAvailable, integrationDb } from "@/core/testing/integration";
 import { logCare, undoCare } from "@/modules/pets/server/care-logs.service";
-import { stopCare } from "@/modules/pets/server/care-reminders";
+import { lockCareTask, stopCare } from "@/modules/pets/server/care-reminders";
 import { createCareTask, getCareTask, listCareTasks, removeCareTask, updateCareTask } from "@/modules/pets/server/care-tasks.service";
+import { refreshPet, stopPet } from "@/modules/pets/server/reminders-sync";
 import { sweepMedications } from "@/modules/pets/server/sweep.job";
 import { getToday } from "@/modules/pets/server/today.service";
 import { startPetsHarness, type Home, type PetsHarness, type User } from "./pets.harness";
@@ -350,7 +351,7 @@ describe.skipIf(!integrationDatabaseAvailable())("mascotas: rutinas (PostgreSQL)
     const source = h.source(home, at("2027-01-04T06:10:00Z"));
     await source.db.transaction((tx) => stopCare({ ...source, db: tx }, pet));
     expect(await series(own.id, ["PENDING"])).toEqual([]);
-    expect(await series(shared.id, ["PENDING"])).toEqual([]);
+    expect(await series(own.id, ["PENDING"])).toEqual([]);
     expect((await today("2027-01-04T06:11:00Z")).items).toEqual([]);
     expect(await failure(create("2027-01-04T06:12:00Z"))).toMatchObject({ code: "PET_NOT_ACTIVE" });
     // Con otra mascota en casa, las de todas vuelven.
@@ -415,6 +416,37 @@ describe.skipIf(!integrationDatabaseAvailable())("mascotas: rutinas (PostgreSQL)
     expect(await logs()).toHaveLength(1);
     await remove("2027-01-04T07:08:00Z", own.id);
     expect(await logs()).toMatchObject([{ careTaskId: null, title: "Paseo", loggedByMemberId: home.berta }]);
+  });
+
+  it("RF-MAS-102 y RF-MAS-104: completada tarde desde los recordatorios y vista aquí antes que su evento, la siguiente no se pierde", async () => {
+    const own = await create("2027-01-04T06:00:00Z");
+    const [first] = await pending(own.id);
+    // Las 08:02 del día siguiente, sin que haya pasado el trabajo: el núcleo salta a la del 6.
+    await completeReminder(await h.contextOf(h.eva, home, at("2027-01-05T07:02:00Z")), { reminderId: String(first?.id) }, { translate: h.t });
+    expect(await log("2027-01-05T07:03:00Z", { careTaskId: own.id, forDate: "2027-01-04", slot: "08:00" })).toMatchObject({ alreadyLogged: true, loggedByMemberId: home.eva });
+    expect(await series(own.id)).toEqual(["DONE 2027-01-04T07:00:00.000Z", "PENDING 2027-01-05T07:00:00.000Z"]);
+  });
+
+  it("RNF-MAS-03 (rutinas de todas): marcar una mientras se ponen al día o se retiran los avisos de una mascota no se interbloquea", async () => {
+    const shared = await create("2027-01-04T06:00:00Z", { petId: null });
+    const own = await create("2027-01-04T06:00:00Z", { title: "Comida" });
+    const now = at("2027-01-04T07:01:00Z");
+    const source = h.source(home, now);
+    // Quien marca tiene ya la rutina y aún no ha pedido el turno de los recordatorios.
+    // Con la última mascota se callan las de todas; con la primera, vuelven a avisar.
+    for (const [status, work] of [["DECEASED", stopPet], ["ACTIVE", refreshPet]] as const) {
+      await integrationDb().updateTable("pets_pet").set({ status }).where("id", "=", pet).execute();
+      let other: Promise<void> | undefined;
+      await source.db.transaction(async (tx) => {
+        await lockCareTask(tx, shared.id);
+        other = source.db.transaction((inner) => work({ ...source, db: inner }, pet));
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        await lockSeries(tx);
+      });
+      await other;
+      expect(await series(shared.id, ["PENDING"])).toHaveLength(status === "ACTIVE" ? 1 : 0);
+    }
+    expect(await series(own.id, ["PENDING"])).toEqual([]);
   });
 
   it("RNF-MAS-08 (rutinas): la actividad de las rutinas lleva el nombre de la mascota, nunca su título ni las notas de quien la marca", async () => {

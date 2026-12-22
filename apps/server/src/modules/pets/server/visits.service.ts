@@ -44,7 +44,8 @@ async function toVisits(ctx: HouseholdContext, rows: readonly VisitRow[]): Promi
     planNames(ctx.db, rows.map((row) => row.carePlanId)),
     ctx.db.selectFrom("pets_weight_entry").select(["visitId", "weightGrams"]).where("visitId", "in", rows.map((row) => row.id)).execute(),
     attachmentIdsOf(ctx, refs, "document"),
-    attachmentIdsOf(ctx, refs, "invoice"),
+    // Una factura dice lo que costó: sin permiso para ver costes, no se enseña.
+    attachmentIdsOf(ctx, ctx.can("pets.cost.read") ? refs : [], "invoice"),
   ]);
   return rows.map((row) => ({
     id: row.id,

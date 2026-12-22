@@ -3,7 +3,7 @@ import type { HouseholdContext } from "@/core/kernel";
 import { requirePermission } from "@/core/permissions";
 import { todayOf } from "./common";
 import type { In, Out } from "./contract-types";
-import { careOfDay, dosesOfDay, petsById, unconfirmedDoses } from "./day";
+import { careOfDay, dosesOfDay, petsById, sortItems, unconfirmedDoses } from "./day";
 import { notFound } from "./errors";
 
 /** «Hoy» (RF-MAS-102): rutinas y tomas de un día, y todas las tomas sin confirmar. Lo de salud, solo a quien puede leerlo. */
@@ -19,5 +19,5 @@ export async function getToday(ctx: HouseholdContext, input: In["today"]["get"],
     health ? dosesOfDay(ctx, { date, petId }, pets) : [],
     health ? unconfirmedDoses(ctx.db, { petId }) : [],
   ]);
-  return { date, items: [...doses, ...care].sort((a, b) => a.time.localeCompare(b.time)), unconfirmedDoses: unconfirmed };
+  return { date, items: sortItems([...doses, ...care], date, ctx.household.timezone), unconfirmedDoses: unconfirmed };
 }

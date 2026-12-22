@@ -1,7 +1,7 @@
 import { useState } from "react";
-import { addToPlainDate, isPlainDate, toPlainTime, todayIn, zonedInstant, type PlainDate } from "@fogarr/core/lib/dates";
+import { addToPlainDate, isPlainDate, toPlainDate, toPlainTime, todayIn, zonedInstant, type PlainDate } from "@fogarr/core/lib/dates";
 import { isKnownValue } from "@fogarr/core/lib/open-enum";
-import { PET_MEDICATION_SCHEDULES, type CreateMedicationInput, type Medication, type PetMedicationSchedule, type UpdateMedicationInput } from "../domain/types";
+import { PET_MEDICATION_SCHEDULES, type CreateMedicationInput, type Medication, type MedicationDetail, type PetMedicationSchedule, type UpdateMedicationInput } from "../domain/types";
 import { dosesOn, fixedTimes, followingDose, hasCloseTimes, MAX_DOSE_TIMES, nextSequentialDose, type MedicationPlan } from "../domain/medication-schedule";
 
 // Formulario de una medicación (RF-MAS-40) sin interfaz, común a la web y la aplicación. La dosis es un texto:
@@ -184,10 +184,27 @@ export function previewSchedule(draft: MedicationDraft, now: Date, timeZone: str
   return { times: fixedTimes(plan, timeZone), next: nextDoses(plan, now, timeZone, PREVIEW_DOSES) };
 }
 
+/**
+ * ¿Pedirá hoy la pauta nueva otra toma, habiendo ya una marcada hoy? Cambiar las horas no descuenta lo ya
+ * dado: la hora nueva que aún no ha llegado avisará. `medication`: su ficha, que trae las tomas de hoy.
+ */
+export function asksAgainToday(draft: MedicationDraft, original: MedicationDraft, medication: Pick<MedicationDetail, "today">, now: Date, timeZone: string): boolean {
+  if (!changesSchedule(draft, original)) return false;
+  const today = todayIn(timeZone, now);
+  const isToday = (instant: string) => toPlainDate(new Date(instant), timeZone) === today;
+  if (!medication.today.some((item) => item.log !== null && item.scheduledAt !== null && isToday(item.scheduledAt))) return false;
+  const [plan, before] = [draftPlan(draft, timeZone), draftPlan(original, timeZone)];
+  if (plan === null || plan.schedule === "AS_NEEDED") return false;
+  // Una hora que ya estaba en la pauta anterior no es nueva.
+  const known = new Set(before === null || before.schedule === "AS_NEEDED" ? [] : dosesOn(before, today, timeZone).map((at) => at.getTime()));
+  return dosesOn(plan, today, timeZone).some((at) => at.getTime() > now.getTime() && !known.has(at.getTime()));
+}
+
 /** Estado del formulario. Con `medication`, edita. */
-export function useMedicationForm({ today, timeZone, medication, visitId = null }: { today: PlainDate; timeZone: string; medication?: Medication | undefined; visitId?: string | null }) {
+export function useMedicationForm({ today, timeZone, medication, visitId = null }: { today: PlainDate; timeZone: string; medication?: MedicationDetail | undefined; visitId?: string | null }) {
   const [original] = useState(() => (medication ? medicationToDraft(medication, timeZone) : newMedicationDraft(today, visitId)));
   const [draft, setDraft] = useState(original);
+  const [now] = useState(() => new Date());
   const set = (patch: Partial<MedicationDraft>) => setDraft((current) => ({ ...current, ...patch }));
   return {
     draft,
@@ -198,6 +215,7 @@ export function useMedicationForm({ today, timeZone, medication, visitId = null 
     canAddTime: draft.times.length < MAX_DOSE_TIMES,
     problem: medicationProblem(draft),
     scheduleChanged: medication !== undefined && changesSchedule(draft, original),
+    asksAgainToday: medication !== undefined && asksAgainToday(draft, original, medication, now, timeZone),
     /** Solo al editar. */
     changes: () => medicationUpdateInput(draft, original),
   };

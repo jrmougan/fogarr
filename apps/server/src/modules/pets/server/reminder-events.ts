@@ -4,8 +4,8 @@ import { lockSeries } from "@/core/reminders";
 import { lockCareTask, lockMedication } from "./care-reminders";
 import { absorbRoutine } from "./care-logs.service";
 import { timezoneOf, type PetsSource } from "./common";
-import { doseReminders, keepsDoses, settleDoses, slotOfReminder } from "./dose-reminders";
-import { absorbDose } from "./doses.service";
+import { settleDoses } from "./dose-reminders";
+import { absorbClosedDose } from "./doses.service";
 import { parseRoutineKey, REMINDER } from "./reminder-keys";
 import { routineReminders, settleRoutine } from "./routine-reminders";
 
@@ -29,15 +29,10 @@ const within = (delivery: EventDelivery, work: (source: PetsSource) => Promise<v
 async function onDose(source: PetsSource, payload: ReminderPayload & { ref: EntityRef }, closed: boolean): Promise<void> {
   const { db: tx } = source;
   const locked = await lockMedication(tx, payload.ref.entityId);
-  if (!locked || !keepsDoses(locked.pet, locked.medication)) return;
-  const { pet, medication } = locked;
+  if (!locked) return;
   const timeZone = await timezoneOf(tx);
-  await lockSeries(tx);
-  const reminder = closed ? await doseReminders(tx, [medication.id]).where("id", "=", payload.reminderId).executeTakeFirst() : undefined;
-  if (closed && (!reminder || !(await absorbDose(source, medication, reminder)))) return;
-  await settleDoses(source, pet, medication, timeZone, {
-    closed: reminder?.dueAt && reminder.completedAt ? { slot: slotOfReminder(medication.id, payload.dedupeKey, reminder.dueAt, timeZone), dueAt: reminder.dueAt, at: reminder.completedAt } : undefined,
-  });
+  if (closed) await absorbClosedDose(source, locked, payload.reminderId, timeZone, payload.dedupeKey);
+  else await settleDoses(source, locked.pet, locked.medication, timeZone);
 }
 
 async function onRoutine(source: PetsSource, payload: ReminderPayload & { ref: EntityRef }): Promise<void> {

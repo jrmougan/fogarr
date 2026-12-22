@@ -3,7 +3,7 @@ import { fixedTimes, followingDose, isPlannedDose, nextFixedDose, nextSequential
 import type { PetDoseStatus } from "@fogarr/module-pets/domain/enums";
 import { toPlainDate, toPlainTime, zonedInstant } from "@fogarr/core/lib/dates";
 import type { TenantDb } from "@/core/db";
-import { cancelByKeyFrom, completeFrom, lockSeries, skipFrom, syncFrom, upsertFrom, type ReminderInput } from "@/core/reminders";
+import { cancelByKeyFrom, completeFrom, lockSeries, reminderPauses, skipFrom, syncFrom, upsertFrom, type ReminderInput, type ReminderPause } from "@/core/reminders";
 import { isCurrent, refOf, type PetRow, type PetsSource } from "./common";
 import { activeCarers } from "./declare-reminder";
 import { doseKey, REMINDER } from "./reminder-keys";
@@ -76,12 +76,46 @@ function nextFree(plan: MedicationPlan, slot: string, from: Date, taken: Readonl
   return at;
 }
 
+/** La siguiente prevista tras `at`, marcada o no. `slot`: como en `inputOf`. */
+const following = (plan: MedicationPlan, slot: string | null, at: Date, timeZone: string): Date | null =>
+  slot === null ? followingDose(plan, at, timeZone) : nextFixedDose(plan, slot, after(at), timeZone);
+
+/** ¿Tocaba y venció en una pausa? Entonces no se crea (RF-NUC-169 m); las de una parada del servidor, sí. */
+const fellInPause = (plan: MedicationPlan, at: Date, pauses: readonly ReminderPause[], timeZone: string): boolean =>
+  pauses.some(({ from, to }) => ms(at) >= ms(from) && ms(at) + unconfirmedAfterMinutes(plan, null, timeZone) * 60_000 <= ms(to));
+
+/** Las previstas entre dos tomas (sin ellas) que nadie ha marcado ni cerrado. */
+async function freeBetween(tx: TenantDb, medication: MedicationRow, slot: string | null, from: Date, to: Date, timeZone: string): Promise<Date[]> {
+  const taken = await takenDoses(tx, medication.id, from);
+  const pauses = slot === null ? await reminderPauses(tx, "pets") : [];
+  const free: Date[] = [];
+  for (let at = following(medication, slot, from, timeZone); at !== null && ms(at) < ms(to); at = following(medication, slot, at, timeZone)) {
+    if (!taken.has(ms(at)) && !fellInPause(medication, at, pauses, timeZone)) free.push(at);
+  }
+  return free;
+}
+
+/** Deja sin confirmar, sin aviso, tomas ya llegadas que aún no tenían recordatorio. Usa la clave de su serie: después hay que declarar la vigente. */
+async function leaveUnconfirmed(source: PetsSource, pet: PetRow, medication: MedicationRow, slot: string | null, doses: readonly Date[], carers: readonly string[], timeZone: string): Promise<void> {
+  for (const at of doses) {
+    await upsertFrom(source, inputOf(pet, medication, slot, at, carers, timeZone));
+    await cancelByKeyFrom(source, doseKey(medication.id, slot ?? "next"));
+  }
+}
+
+/** Una toma cerrada desde el NÚCLEO: su hora en la serie, su vencimiento y cuándo se cerró. */
+export interface ClosedDose {
+  slot: string;
+  dueAt: Date;
+  at: Date;
+}
+
 export interface SettleDosesOptions {
   /**
    * La que acaba de cerrarse desde el NÚCLEO. Marcada tarde, cuando ya había llegado la siguiente de su
    * serie, el núcleo salta a la posterior: aquí se recupera la que se habría perdido.
    */
-  closed?: { slot: string; dueAt: Date; at: Date } | undefined;
+  closed?: ClosedDose | undefined;
 }
 
 /** Deja los avisos de una medicación como deben estar. */
@@ -116,11 +150,15 @@ export async function settleDoses(source: PetsSource, pet: PetRow, medication: M
   if (times === null) {
     let next = medication.nextDoseAt ?? nextSequentialDose(medication, now, timeZone);
     let since: Date | undefined;
-    // Una a una desde la última prevista, sin saltarse ninguna aunque ya haya pasado (RF-MAS-46 g).
-    while (next !== null && taken.has(ms(next))) {
+    const pauses = next !== null && ms(next) <= ms(now) ? await reminderPauses(tx, "pets") : [];
+    // Una a una desde la última prevista, sin saltarse ninguna aunque ya haya pasado (RF-MAS-46 g), salvo las
+    // de una pausa: tras ella se sigue con la vigente.
+    while (next !== null && (taken.has(ms(next)) || fellInPause(medication, next, pauses, timeZone))) {
       since = next;
       next = followingDose(medication, next, timeZone);
     }
+    // Lo que tocaba avisar en una pausa se da por descartado (RF-NUC-86).
+    for (const { to } of pauses) if (since !== undefined && ms(since) < ms(to)) since = to;
     const current = pendingOf("next");
     // Cambió la pauta con una sin marcar: se queda sin confirmar, no se mueve.
     if (hasArrived(current) && next?.getTime() !== ms(current.dueAt)) await cancelByKeyFrom(source, doseKey(medication.id, "next"));
@@ -133,6 +171,7 @@ export async function settleDoses(source: PetsSource, pet: PetRow, medication: M
   for (const slot of times) {
     const current = pendingOf(slot);
     let due: Date | null = null;
+    let since: Date | undefined;
     if (hasArrived(current)) {
       // La que ya ha llegado y nadie ha marcado sigue siendo la pendiente: la deja sin confirmar el núcleo.
       if (isPlannedDose(medication, current.dueAt, timeZone)) due = current.dueAt;
@@ -143,18 +182,25 @@ export async function settleDoses(source: PetsSource, pet: PetRow, medication: M
         else await cancelByKeyFrom(source, doseKey(medication.id, slot));
       }
     } else if (options.closed?.slot === slot) {
-      const lost = nextFree(medication, slot, after(options.closed.dueAt), taken, timeZone);
-      if (lost !== null && ms(lost) <= ms(options.closed.at)) due = lost;
+      const { dueAt, at } = options.closed;
+      const lost = await freeBetween(tx, medication, slot, dueAt, after(at), timeZone);
+      const [first] = lost;
+      // Vuelve a ser la pendiente, con su aviso; las posteriores las crea el núcleo. Si ya hay una posterior
+      // cerrada, la serie no puede retroceder: se quedan sin confirmar.
+      if (first !== undefined && ![...taken.keys()].some((key) => key > ms(first) && toPlainTime(new Date(key), timeZone) === slot)) {
+        due = first;
+        since = dueAt;
+      } else await leaveUnconfirmed(source, pet, medication, slot, lost, carers, timeZone);
     }
     due ??= nextFree(medication, slot, now, taken, timeZone);
-    if (due !== null) inputs.push(inputOf(pet, medication, slot, due, carers, timeZone));
+    if (due !== null) inputs.push({ ...inputOf(pet, medication, slot, due, carers, timeZone), noticeSince: since });
   }
   await syncFrom(source, ref, inputs);
   await storeNext(tx, medication, null);
 }
 
 /** `nextDoseAt` solo la llevan las pautas de una en una. No es una edición: no cambia `updatedAt`. */
-async function storeNext(tx: TenantDb, medication: MedicationRow, next: Date | null): Promise<void> {
+export async function storeNext(tx: TenantDb, medication: MedicationRow, next: Date | null): Promise<void> {
   if (medication.nextDoseAt?.getTime() === next?.getTime()) return;
   await tx.updateTable("pets_medication").set({ nextDoseAt: next }).where("id", "=", medication.id).execute();
 }
@@ -180,13 +226,17 @@ async function closeDose(source: PetsSource, pet: PetRow, medication: Medication
 export type EarlierDose = "NONE" | "ARRIVED" | "WAITING";
 
 /**
- * ¿Queda pendiente en la misma serie una toma anterior a `at`? Si aún no ha llegado (`WAITING`), `at` no se
+ * ¿Queda sin marcar en la misma serie una toma anterior a `at`? Si aún no ha llegado (`WAITING`), `at` no se
  * puede marcar: su serie la daría por hecha. Si ya llegó, `closeDosesAt` la deja sin confirmar.
  */
 export async function earlierDose(source: PetsSource, medication: MedicationRow, at: Date, timeZone: string): Promise<EarlierDose> {
   const earlier = await earlierReminders(source, medication, at, timeZone);
   if (earlier.length === 0) return "NONE";
-  return earlier.some(({ dueAt }) => ms(dueAt) > ms(source.now)) ? "WAITING" : "ARRIVED";
+  for (const { slot, dueAt } of earlier) {
+    const doses = [dueAt, ...(await freeBetween(source.db, medication, slot === "next" ? null : slot, dueAt, at, timeZone))];
+    if (doses.some((dose) => ms(dose) > ms(source.now))) return "WAITING";
+  }
+  return "ARRIVED";
 }
 
 async function earlierReminders(source: PetsSource, medication: MedicationRow, at: Date, timeZone: string): Promise<{ slot: string; dueAt: Date }[]> {
@@ -202,25 +252,29 @@ async function earlierReminders(source: PetsSource, medication: MedicationRow, a
 
 /**
  * La toma de `at` acaba de quedar marcada (su fila ya está escrita): cierra todos sus recordatorios y deja
- * al día los demás, en la transacción de la marca.
+ * al día los demás, en la transacción de la marca. `closed`: si quien la cerró fue el núcleo.
  */
-export async function closeDosesAt(source: PetsSource, pet: PetRow, medication: MedicationRow, at: Date, status: PetDoseStatus, timeZone: string): Promise<void> {
+export async function closeDosesAt(source: PetsSource, pet: PetRow, medication: MedicationRow, at: Date, status: PetDoseStatus, timeZone: string, closed?: ClosedDose): Promise<void> {
   const { db: tx } = source;
   await lockSeries(tx);
   if (medication.status === "ACTIVE" && isCurrent(pet)) {
-    // Marcada por adelantado, con la anterior de su serie sin marcar: esa queda ya sin confirmar y la
-    // marcada pasa a ser la vigente, que se cierra. Si no, el núcleo la crearía y avisaría de algo hecho.
+    // Marcada con la anterior de su serie sin marcar (por adelantado, o tras una parada del trabajo): esa y
+    // las que hubiera entre las dos quedan ya sin confirmar (RF-NUC-169 m) y la marcada pasa a ser la
+    // vigente, que se cierra. Si no, el núcleo la crearía y avisaría de algo hecho.
     const earlier = await earlierReminders(source, medication, at, timeZone);
     const carers = earlier.length > 0 ? await activeCarers(tx, pet) : [];
-    for (const { slot } of earlier) {
-      await cancelByKeyFrom(source, doseKey(medication.id, slot));
-      await upsertFrom(source, inputOf(pet, medication, slot === "next" ? null : slot, at, carers, timeZone));
+    for (const { slot: key, dueAt } of earlier) {
+      const slot = key === "next" ? null : key;
+      const between = await freeBetween(tx, medication, slot, dueAt, at, timeZone);
+      await cancelByKeyFrom(source, doseKey(medication.id, key));
+      await leaveUnconfirmed(source, pet, medication, slot, between, carers, timeZone);
+      await upsertFrom(source, inputOf(pet, medication, slot, at, carers, timeZone));
     }
   }
   for (const reminder of await doseReminders(tx, [medication.id]).where("status", "in", ["PENDING", "UNCONFIRMED"]).where("dueAt", "=", at).orderBy("id").execute()) {
     await closeDose(source, pet, medication, reminder, status, timeZone);
   }
-  await settleDoses(source, pet, medication, timeZone);
+  await settleDoses(source, pet, medication, timeZone, { closed });
 }
 
 /** La hora de su serie: la de la clave o, si el cierre ya la dejó libre, la de su vencimiento. */

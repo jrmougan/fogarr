@@ -202,7 +202,7 @@ export function MedicationPage({ household, medicationId, onRemoved }: { househo
   const t = useTranslations();
   const label = useEnumLabel();
   const today = useToday(household.timezone);
-  const { query, board } = useMedicationToday(household.id, medicationId, { memberId: household.member.id, today });
+  const { query, board } = useMedicationToday(household.id, medicationId, { memberId: household.member.id, timeZone: household.timezone, today });
   const medication = query.data;
   const editable = medication?.canUpdate && mayDo(household, "pets.health.update");
   return (

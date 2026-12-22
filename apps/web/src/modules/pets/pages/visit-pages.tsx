@@ -6,7 +6,7 @@ import type { VetVisitDetail } from "@fogarr/module-pets/client/use-visit-form";
 import { useCancelVisit, useRemoveVisit, useUpdateVisit, useVisit } from "@fogarr/module-pets/client/use-visits";
 import type { PetDetail } from "@fogarr/module-pets/domain/types";
 import { CostBadge, InternalLink } from "@/core/components";
-import type { HouseholdView } from "@/core/household";
+import { can, type HouseholdView } from "@/core/household";
 import { Button, Card, ConfirmDialog, SelectField } from "@/ui";
 import { RemoveRecord } from "../components/cost";
 import { LinkedFiles } from "../components/files";
@@ -93,7 +93,7 @@ function CancelVisit({ household, visit, onDone }: { household: HouseholdView; v
   );
 }
 
-/** Factura y demás papeles, por separado: solo la factura acompaña al gasto (RF-MAS-52). */
+/** Factura y demás papeles, por separado: solo la factura acompaña al gasto (RF-MAS-110). */
 function VisitFiles({ household, visit }: { household: HouseholdView; visit: VetVisitDetail }) {
   const t = useTranslations();
   const update = useUpdateVisit();
@@ -101,10 +101,12 @@ function VisitFiles({ household, visit }: { household: HouseholdView; visit: Vet
   const target = { householdId: household.id, visitId: visit.id };
   return (
     <>
+      {can(household, "pets.cost.read") ? (
       <Card title={t("pets.visits.invoice")}>
         <p className="text-sm text-muted">{t("pets.visits.invoiceHint")}</p>
         <LinkedFiles household={household} entity={entity} fileRole="invoice" label={t("pets.visits.addInvoice")} writable={visit.canUpdate} onAdd={(invoiceAttachmentIds) => update.mutateAsync({ ...target, invoiceAttachmentIds })} />
       </Card>
+      ) : null}
       <Card title={t("pets.visits.documents")}>
         <p className="text-sm text-muted">{t("pets.visits.documentsHint")}</p>
         <LinkedFiles household={household} entity={entity} fileRole="document" label={t("pets.visits.addDocument")} writable={visit.canUpdate} onAdd={(documentAttachmentIds) => update.mutateAsync({ ...target, documentAttachmentIds })} />

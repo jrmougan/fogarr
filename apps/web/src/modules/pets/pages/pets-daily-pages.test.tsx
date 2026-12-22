@@ -131,6 +131,20 @@ describe("medicación", () => {
     expect(server.writes).toEqual([["PATCH /pets/medications/me1", { endDate: daysFromToday(3) }]]);
   });
 
+  it("RF-MAS-41 (web, edición con una toma ya marcada hoy): avisa de que la hora nueva de hoy también pedirá una toma, sin impedir guardar", async () => {
+    const onDone = vi.fn();
+    const taken = todayItem({ kind: "DOSE", medicationId: "me1", careTaskId: null, time: "00:00", scheduledAt: at("00:00"), status: "DONE", log: { id: "do1", loggedAt: at("00:00"), loggedByMemberId: "m1", notes: null, canUndo: true } });
+    const detail = medicationDetail({ schedule: "DAILY_TIMES", timesOfDay: ["00:00"], startDate: TODAY, today: [taken] });
+    const server = fakeServer({ "GET /pets/medications/me1": () => Response.json(detail), "PATCH /pets/medications/me1": () => Response.json(detail) });
+    await renderWithApp(<MedicationEditPage household={household()} medicationId="me1" onDone={onDone} />, { fetch: server.fetch });
+    await screen.findByTestId("medication-edit-note");
+    expect(screen.queryByTestId("medication-again-today")).toBeNull();
+    await fill("Hora 1", "23:59");
+    expect(screen.getByTestId("medication-again-today").textContent).toContain("Hoy ya hay una toma marcada");
+    await save();
+    await waitFor(() => expect(onDone).toHaveBeenCalled());
+  });
+
   it("RF-MAS-43 (web): pausar explica qué pasa antes de hacerlo; en pausa se ofrece reanudar", async () => {
     let status = "ACTIVE";
     const server = fakeServer({

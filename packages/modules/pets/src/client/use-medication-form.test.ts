@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { Medication } from "../domain/types";
-import { changesSchedule, medicationCreateInput, medicationProblem, medicationToDraft, medicationUpdateInput, newMedicationDraft, previewSchedule, type MedicationDraft } from "./use-medication-form";
+import type { Medication, TodayItem } from "../domain/types";
+import { asksAgainToday, changesSchedule, medicationCreateInput, medicationProblem, medicationToDraft, medicationUpdateInput, newMedicationDraft, previewSchedule, type MedicationDraft } from "./use-medication-form";
 
 const ZONE = "Europe/Madrid";
 const draft = (overrides: Partial<MedicationDraft> = {}): MedicationDraft => ({ ...newMedicationDraft("2026-12-22"), name: "Pastilla A", times: ["20:00", "08:00"], ...overrides });
@@ -66,5 +66,22 @@ describe("formulario de una medicación", () => {
     expect(changesSchedule(daily, original)).toBe(true);
     expect(medicationUpdateInput(daily, original)).toEqual({ schedule: "DAILY_TIMES", timesOfDay: ["09:00"], intervalHours: null, intervalDays: null, startDate: "2026-12-20", firstDoseTime: null });
     expect(medicationUpdateInput({ ...original, endDate: "2026-12-30" }, original)).toEqual({ endDate: "2026-12-30" });
+  });
+
+  it("RF-MAS-41 (edición con una toma ya marcada hoy): avisa solo si una hora nueva de hoy aún no ha llegado", () => {
+    const item = (scheduledAt: string, log: TodayItem["log"]) => ({ scheduledAt, log }) as TodayItem;
+    const log = { id: "do1", loggedAt: "2026-12-22T07:05:00.000Z", loggedByMemberId: "m1", notes: null, canUndo: true };
+    const marked = { today: [item("2026-12-22T07:00:00.000Z", log)] };
+    const original = draft({ times: ["08:00", "20:00"] });
+    // Son las 11:00 en Madrid.
+    const asks = (times: string[], detail = marked) => asksAgainToday({ ...original, times }, original, detail, NOW, ZONE);
+    expect(asks(["12:00", "20:00"])).toBe(true);
+    expect(asks(["08:00", "20:00"])).toBe(false);
+    // Ya ha pasado, o ya estaba en la pauta.
+    expect(asks(["10:00", "20:00"])).toBe(false);
+    expect(asks(["20:00"])).toBe(false);
+    // Nada marcado hoy: ni la de ayer ni la que sigue pendiente cuentan.
+    expect(asks(["12:00"], { today: [item("2026-12-21T19:00:00.000Z", log), item("2026-12-22T07:00:00.000Z", null)] })).toBe(false);
+    expect(asksAgainToday({ ...original, schedule: "AS_NEEDED" }, original, marked, NOW, ZONE)).toBe(false);
   });
 });

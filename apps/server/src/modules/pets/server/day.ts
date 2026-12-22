@@ -7,8 +7,9 @@ import type { TenantDb } from "@/core/db";
 import type { Translate } from "@/core/i18n";
 import type { HouseholdContext } from "@/core/kernel";
 import { eligibilityOf, loadRotations } from "@/core/reminders";
-import { canUndoLog, carersOf, isCurrent, petQuery, type PetRow } from "./common";
+import { canUndoLog, carersOf, isCurrent, petQuery, todayOf, type PetRow } from "./common";
 import { doseReminders, medicationQuery, type MedicationRow } from "./dose-reminders";
+import { REMINDER } from "./reminder-keys";
 import { careTaskQuery, careTaskRef, fixedAssignees, routineReminders } from "./routine-reminders";
 
 // «Hoy» (RF-MAS-102 y RF-MAS-46): lo de un día, marcado o no. Lo pendiente sale de los recordatorios (y, lo
@@ -17,7 +18,14 @@ import { careTaskQuery, careTaskRef, fixedAssignees, routineReminders } from "./
 // número de mascotas.
 
 const NO_LOG = { log: null } as const;
-const byTime = (a: TodayItem, b: TodayItem): number => a.time.localeCompare(b.time) || (a.scheduledAt ?? "").localeCompare(b.scheduledAt ?? "") || a.id.localeCompare(b.id);
+const byClock = (a: TodayItem, b: TodayItem): number => a.time.localeCompare(b.time) || (a.scheduledAt ?? "").localeCompare(b.scheduledAt ?? "") || a.id.localeCompare(b.id);
+
+/** Por hora y, antes, las tomas que siguen pendientes de días anteriores, de la más antigua a la más reciente. */
+export function sortItems(items: TodayItem[], date: PlainDate, timeZone: string): TodayItem[] {
+  const dayStart = startOfDayUtc(date, timeZone).getTime();
+  const earlier = (item: TodayItem): number => (item.scheduledAt === null ? dayStart : Math.min(Date.parse(item.scheduledAt), dayStart));
+  return items.sort((a, b) => earlier(a) - earlier(b) || byClock(a, b));
+}
 
 const range = (date: PlainDate, timeZone: string): [Date, Date] => [startOfDayUtc(date, timeZone), startOfDayUtc(addToPlainDate(date, { days: 1 }), timeZone)];
 
@@ -27,7 +35,11 @@ interface Scope {
   medicationId?: string | undefined;
 }
 
-/** Las tomas de un día, sin las que están sin confirmar (van aparte, sea cual sea su día). */
+/**
+ * Las tomas de un día, sin las que están sin confirmar (van aparte, sea cual sea su día). Las de HOY llevan
+ * también las de días anteriores que siguen esperando a que alguien las marque (la de anoche, por la mañana):
+ * hasta que se cumple su margen no están sin confirmar, y sin esto no se verían en ningún sitio.
+ */
 export async function dosesOfDay(ctx: HouseholdContext, { date, petId, medicationId }: Scope, pets: ReadonlyMap<string, PetRow>): Promise<TodayItem[]> {
   const { db, now } = ctx;
   const { timezone } = ctx.household;
@@ -44,15 +56,20 @@ export async function dosesOfDay(ctx: HouseholdContext, { date, petId, medicatio
     )
     .orderBy("id")
     .execute();
-  const loggedIn = [...new Set(rows.map((row) => row.medicationId))];
+  let waiting = db.selectFrom("core_reminder").select("refId").where("refModule", "=", "pets").where("refType", "=", "medication").where("kind", "=", REMINDER.dose).where("status", "=", "PENDING").where("dueAt", "<", from);
+  if (medicationId !== undefined) waiting = waiting.where("refId", "=", medicationId);
+  const isToday = date === todayOf(ctx);
+  const overdueIn = isToday ? (await waiting.execute()).flatMap((row) => row.refId ?? []) : [];
+  // De estas se miran todas, también las terminadas hace días: su última toma puede tener una semana de margen.
+  const shownIn = [...new Set([...rows.map((row) => row.medicationId), ...overdueIn])];
 
-  let wanted = medicationQuery(db).where((eb) => eb.or([eb("status", "in", ["ACTIVE", "COMPLETED"]), ...(loggedIn.length > 0 ? [eb("id", "in", loggedIn)] : [])]));
+  let wanted = medicationQuery(db).where((eb) => eb.or([eb("status", "in", ["ACTIVE", "COMPLETED"]), ...(shownIn.length > 0 ? [eb("id", "in", shownIn)] : [])]));
   if (medicationId !== undefined) wanted = wanted.where("id", "=", medicationId);
   if (petId !== undefined) wanted = wanted.where("petId", "=", petId);
   // De una terminada solo puede quedar su última toma, recién llegada: no hace falta mirar las antiguas.
   const recent = addToPlainDate(date, { days: -1 });
-  const medications = (await wanted.where((eb) => eb.or([eb("status", "<>", "COMPLETED"), eb("endDate", ">=", recent), ...(loggedIn.length > 0 ? [eb("id", "in", loggedIn)] : [])])).orderBy("id").execute()).filter((row) => pets.has(row.petId));
-  const reminders = await doseReminders(db, medications.map((row) => row.id)).where("dueAt", ">=", from).where("dueAt", "<", to).execute();
+  const medications = (await wanted.where((eb) => eb.or([eb("status", "<>", "COMPLETED"), eb("endDate", ">=", recent), ...(shownIn.length > 0 ? [eb("id", "in", shownIn)] : [])])).orderBy("id").execute()).filter((row) => pets.has(row.petId));
+  const reminders = await doseReminders(db, medications.map((row) => row.id)).where("dueAt", "<", to).where((eb) => eb.or([eb("dueAt", ">=", from), ...(isToday ? [eb("status", "=", "PENDING")] : [])])).execute();
   const carerIds = [...new Set([...pets.values()].flatMap(carersOf))];
   const activeCarers = new Set(carerIds.length === 0 ? [] : (await db.selectFrom("core_member").select("id").where("id", "in", carerIds).where("status", "=", "ACTIVE").execute()).map((row) => row.id));
 
@@ -96,7 +113,7 @@ export async function dosesOfDay(ctx: HouseholdContext, { date, petId, medicatio
       if (at.getTime() > now.getTime() && !seen.has(at.getTime())) items.push({ ...itemOf(medication, at, true, doseId(at)), status: "PENDING", ...NO_LOG });
     }
   }
-  return items.sort(byTime);
+  return sortItems(items, date, timezone);
 }
 
 /** Las rutinas de un día y los cuidados sueltos. */
@@ -178,7 +195,7 @@ export async function careOfDay(ctx: HouseholdContext, { date, petId }: Scope, p
       });
     }
   }
-  return items.sort(byTime);
+  return items.sort(byClock);
 }
 
 /** Las tomas que nadie ha marcado, de cualquier día y de la más antigua a la más reciente (RF-MAS-46 b y c). */

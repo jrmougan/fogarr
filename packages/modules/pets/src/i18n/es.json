@@ -441,7 +441,8 @@
         "body": "Da por terminado el tratamiento: no habrá más tomas ni avisos. Las tomas cuya hora ya había llegado y nadie marcó quedan sin confirmar, y el historial se conserva."
       },
       "removeTitle": "¿Borrar «{name}»?",
-      "removeBody": "Se borran también todas sus tomas, marcadas y sin confirmar, y sus avisos. No se puede deshacer. Si el tratamiento ha terminado, es mejor finalizarlo: el historial se conserva."
+      "removeBody": "Se borran también todas sus tomas, marcadas y sin confirmar, y sus avisos. No se puede deshacer. Si el tratamiento ha terminado, es mejor finalizarlo: el historial se conserva.",
+      "againToday": "Hoy ya hay una toma marcada. La hora nueva de hoy que aún no ha llegado también pedirá una toma."
     },
     "care": {
       "pageTitle": "Rutinas y turnos",

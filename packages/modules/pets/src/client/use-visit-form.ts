@@ -70,7 +70,7 @@ export function visitProblem(draft: VisitDraft, mode: VisitMode, unit: PetWeight
   if (draft.startTime !== "" && !/^([01]\d|2[0-3]):[0-5]\d$/.test(draft.startTime)) return "startTime";
   if (mode === "SCHEDULED") return null;
   if (draft.weight.trim() !== "" && parseWeight(draft.weight, unit) === null) return "weight";
-  return draft.followUpDate === "" || (isPlainDate(draft.followUpDate) && draft.followUpDate > draft.visitDate) ? null : "followUpDate";
+  return draft.followUpDate === "" || (isPlainDate(draft.followUpDate) && draft.followUpDate >= draft.visitDate) ? null : "followUpDate";
 }
 
 const plannedFields = (draft: VisitDraft) => ({
