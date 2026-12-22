@@ -440,6 +440,14 @@ export const refOf = (record: Pick<ReminderRecord, "id" | "ref">): EntityRef => 
 export const titleParam = (record: Pick<ReminderRecord, "title" | "titleKey" | "titleParams">): string | { i18n: string; params: Record<string, string | number> } =>
   record.titleKey === null ? (record.title ?? "") : { i18n: record.titleKey, params: record.titleParams };
 
+/** Lo que queda en la actividad al cerrarlo: ni «DNI de Ana» ni el nombre de un medicamento (`privateReminderTitles`). */
+function activityTitle(record: ReminderRecord): ReturnType<typeof titleParam> {
+  if (record.kind === DOCUMENT_EXPIRY_REMINDER_KIND) return { i18n: "core.documents.expiry.activityTitle", params: {} };
+  const { ref } = record;
+  const entity = ref && remindersConfig().descriptors?.find((module) => module.id === ref.moduleId)?.entities.find((item) => item.type === ref.entityType);
+  return entity?.privateReminderTitles ? { i18n: entity.labelKey, params: {} } : titleParam(record);
+}
+
 /** ¿Se cerró ya en esta serie una ocurrencia con ese vencimiento? */
 export async function isClosedInSeries(db: TenantDb, seriesId: string, due: ReminderDue): Promise<boolean> {
   const query = db.selectFrom("core_reminder").select("id").where("seriesId", "=", seriesId).where("status", "in", ["DONE", "SKIPPED", "UNCONFIRMED"]);
@@ -563,8 +571,7 @@ export async function closeReminder(
       ...(next ? { nextReminderId: next.id } : {}),
       ...(options.origin ? { origin: options.origin } : {}),
     },
-    // El de la caducidad de un documento no deja su título en la actividad (puede ser «DNI de Ana»).
-    { ref: refOf(current), summaryParams: { title: current.kind === DOCUMENT_EXPIRY_REMINDER_KIND ? { i18n: "core.documents.expiry.activityTitle", params: {} } : titleParam(current) } },
+    { ref: refOf(current), summaryParams: { title: activityTitle(current) } },
   );
   return { reminder: await reload(tx, current.id), next };
 }

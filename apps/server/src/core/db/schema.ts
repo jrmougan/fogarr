@@ -1212,6 +1212,7 @@ export interface PetsCareLog {
   slot: string | null;
   status: PetsCareLogStatus;
   title: string | null;
+  undoneAt: Timestamp | null;
   updatedAt: Generated<Timestamp>;
 }
 

@@ -16,5 +16,58 @@ export const petsExporter = tableExporter({
         "createdByMemberId", "createdAt", "updatedAt",
       ],
     }),
+    exportTable({ table: "pets_weight_entry", as: "weights", columns: ["id", "petId", "measuredOn", "weightGrams", "visitId", "notes", "recordedByMemberId", "createdAt", "updatedAt"] }),
+    exportTable({
+      table: "pets_care_plan",
+      as: "carePlans",
+      entity: "carePlan",
+      columns: [
+        "id", "petId", "kind", "name", "templateKey", "intervalValue", "intervalUnit", "isRequired", "baselineDoneOn", "manualDueDate", "lastDoneOn", "nextDueDate",
+        "leadTimeDays", "isActive", "notes", "createdByMemberId", "createdAt", "updatedAt",
+      ],
+    }),
+    exportTable({
+      table: "pets_vaccination",
+      as: "vaccinations",
+      entity: "vaccination",
+      columns: [
+        "id", "petId", "administeredOn", "name", "targets", "productName", "manufacturer", "batchNumber", "validUntilDate", "carePlanId", "visitId", "contactId",
+        "administeredBy", "notes", "createdByMemberId", "createdAt", "updatedAt",
+      ],
+    }),
+    exportTable({
+      table: "pets_deworming",
+      as: "dewormings",
+      entity: "deworming",
+      columns: ["id", "petId", "administeredOn", "type", "productName", "form", "weightGrams", "protectedUntilDate", "carePlanId", "visitId", "contactId", "notes", "createdByMemberId", "createdAt", "updatedAt"],
+    }),
+    exportTable({
+      table: "pets_vet_visit",
+      as: "vetVisits",
+      entity: "vetVisit",
+      columns: [
+        "id", "petId", "status", "visitDate", "startsAt", "reason", "reasonText", "contactId", "vetName", "diagnosis", "notes", "followUpDate", "carePlanId",
+        "createdByMemberId", "createdAt", "updatedAt",
+      ],
+    }),
+    exportTable({
+      table: "pets_medication",
+      as: "medications",
+      entity: "medication",
+      columns: [
+        "id", "petId", "name", "reason", "dose", "route", "schedule", "timesOfDay", "intervalHours", "intervalDays", "startDate", "firstDoseAt", "endDate", "withFood",
+        "instructions", "status", "visitId", "createdByMemberId", "createdAt", "updatedAt",
+      ],
+      omit: { nextDoseAt: "copia interna de la hora del próximo recordatorio" },
+    }),
+    exportTable({ table: "pets_medication_dose", as: "medicationDoses", columns: ["id", "petId", "medicationId", "scheduledAt", "status", "loggedAt", "loggedByMemberId", "notes", "createdAt", "updatedAt"] }),
+    exportTable({
+      table: "pets_care_task",
+      as: "careTasks",
+      entity: "careTask",
+      columns: ["id", "petId", "kind", "title", "daysOfWeek", "timesOfDay", "assignment", "notifyAfterMinutes", "showInCalendar", "isActive", "createdByMemberId", "createdAt", "updatedAt"],
+    }),
+    exportTable({ table: "pets_care_task_assignee", as: "careTaskAssignees", columns: ["id", "careTaskId", "memberId", "createdAt", "updatedAt"] }),
+    exportTable({ table: "pets_care_log", as: "careLogs", columns: ["id", "petId", "careTaskId", "kind", "title", "forDate", "slot", "status", "loggedAt", "loggedByMemberId", "notes", "undoneAt", "createdAt", "updatedAt"] }),
   ],
 });

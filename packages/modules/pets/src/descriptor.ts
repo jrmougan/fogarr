@@ -26,6 +26,7 @@ const child = (type: string, icon: string, options: Partial<EntityDef>): EntityD
   remindable: false,
   costable: false,
   readPermission: "pets.health.read",
+  privateReminderTitles: true,
   href: (id) => `/pets/go/${type}/${id}`,
   ...options,
 });

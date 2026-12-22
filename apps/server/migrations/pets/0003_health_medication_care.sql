@@ -355,6 +355,8 @@ CREATE TABLE "pets_care_log" (
     "loggedAt" TIMESTAMPTZ(3) NOT NULL,
     "loggedByMemberId" TEXT,
     "notes" TEXT,
+    -- Desmarcada: la fila se queda para que un evento atrasado del recordatorio no la vuelva a marcar.
+    "undoneAt" TIMESTAMPTZ(3),
     "createdAt" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 

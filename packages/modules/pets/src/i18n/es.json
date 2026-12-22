@@ -42,11 +42,9 @@
     },
     "widget": {
       "today": "Mascotas hoy",
-      "upcoming": "Próximos cuidados"
-    },
-    "placeholder": {
-      "title": "Mascotas",
-      "empty": "Todavía no hay nada que mostrar aquí"
+      "upcoming": "Próximos cuidados",
+      "open": "Abrir Mascotas",
+      "upcomingEmpty": "Nada vencido ni en los próximos 7 días"
     },
     "document": {
       "passport": "Pasaporte",
@@ -77,6 +75,736 @@
       "PET_NOT_ACTIVE": "Esta mascota ya no está activa: no admite cuidados nuevos",
       "PET_MEDICATION_NOT_ACTIVE": "Esta medicación no admite ese cambio",
       "PET_VISIT_ALREADY_COMPLETED": "Esta visita ya no está programada"
+    },
+    "sex": {
+      "MALE": "Macho",
+      "FEMALE": "Hembra",
+      "UNKNOWN": "Sin indicar"
+    },
+    "petStatus": {
+      "ACTIVE": "En casa",
+      "DECEASED": "Fallecida",
+      "REHOMED": "Cedida",
+      "LOST": "Perdida"
+    },
+    "intervalUnit": {
+      "DAY": "Días",
+      "WEEK": "Semanas",
+      "MONTH": "Meses",
+      "YEAR": "Años"
+    },
+    "carePlanKind": {
+      "VACCINATION": "Vacuna",
+      "DEWORMING_INTERNAL": "Desparasitación interna",
+      "DEWORMING_EXTERNAL": "Desparasitación externa",
+      "CHECKUP": "Revisión",
+      "OTHER": "Otro"
+    },
+    "dewormingType": {
+      "INTERNAL": "Interna",
+      "EXTERNAL": "Externa",
+      "BOTH": "Interna y externa"
+    },
+    "medicationSchedule": {
+      "DAILY_TIMES": "A horas fijas cada día",
+      "EVERY_N_HOURS": "Cada varias horas",
+      "EVERY_N_DAYS": "Cada varios días",
+      "AS_NEEDED": "Solo si hace falta"
+    },
+    "medicationStatus": {
+      "ACTIVE": "En curso",
+      "PAUSED": "En pausa",
+      "COMPLETED": "Terminada",
+      "CANCELLED": "Cancelada"
+    },
+    "doseStatus": {
+      "GIVEN": "Dada",
+      "SKIPPED": "Omitida"
+    },
+    "visitStatus": {
+      "SCHEDULED": "Programada",
+      "COMPLETED": "Hecha",
+      "CANCELLED": "Cancelada"
+    },
+    "visitReason": {
+      "CHECKUP": "Revisión",
+      "VACCINATION": "Vacunación",
+      "ILLNESS": "Enfermedad",
+      "EMERGENCY": "Urgencia",
+      "SURGERY": "Cirugía",
+      "DENTAL": "Dental",
+      "FOLLOW_UP": "Seguimiento",
+      "OTHER": "Otro motivo"
+    },
+    "careTaskKind": {
+      "WALK": "Paseo",
+      "FEEDING": "Comida",
+      "GROOMING": "Cepillado",
+      "PLAY": "Juego",
+      "LITTER": "Arenero o limpieza",
+      "OTHER": "Otro"
+    },
+    "careAssignment": {
+      "FIXED": "Siempre las mismas personas",
+      "ROTATION": "Por turnos",
+      "ANYONE": "Cualquiera"
+    },
+    "careLogStatus": {
+      "DONE": "Hecho",
+      "SKIPPED": "Omitido"
+    },
+    "rotationMode": {
+      "DAY": "Cada día",
+      "WEEK": "Cada semana"
+    },
+    "upcomingKind": {
+      "CARE_PLAN": "Pauta",
+      "VISIT": "Visita",
+      "FOLLOW_UP": "Seguimiento",
+      "DOCUMENT": "Documento",
+      "INSURANCE": "Seguro",
+      "RESTOCK": "Reposición"
+    },
+    "dueStatus": {
+      "OVERDUE": "Vencido",
+      "DUE_SOON": "Próximo",
+      "OK": "Al día"
+    },
+    "timelineKind": {
+      "VACCINATION": "Vacuna",
+      "DEWORMING": "Desparasitación",
+      "VISIT": "Visita",
+      "MEDICATION": "Medicación"
+    },
+    "todayStatus": {
+      "PENDING": "Pendiente",
+      "LATE": "Sin marcar",
+      "UNCONFIRMED": "Sin confirmar",
+      "DONE": "Hecho",
+      "SKIPPED": "Omitido"
+    },
+    "costOrigin": {
+      "VET": "Veterinario",
+      "SUPPLY": "Suministros",
+      "SERVICE": "Servicios",
+      "INSURANCE": "Seguro",
+      "ALLOCATED": "Gastos imputados"
+    },
+    "common": {
+      "other": "Otro",
+      "more": "Ver más",
+      "edit": "Editar",
+      "remove": "Borrar",
+      "notes": "Notas",
+      "date": "Fecha",
+      "call": "Llamar al {phone}",
+      "callTo": "Llamar a {name}: {phone}",
+      "readOnly": "No puedes hacer cambios aquí: el hogar está archivado, la mascota ya no está o tu rol no lo permite",
+      "invalidWeight": "Escribe un peso mayor que 0, con tres decimales como máximo",
+      "addCost": "Añadir coste",
+      "dropsExpense": "Al guardar se borra también su gasto",
+      "deleteExpense": "Borrar también su gasto",
+      "deleteExpenseHint": "Si lo dejas, el gasto sigue en Gastos por su cuenta",
+      "missing": "Esta mascota ya no existe",
+      "recordMissing": "Este registro ya no existe. Puede que alguien lo haya borrado",
+      "saved": "Guardado",
+      "none": "Sin indicar",
+      "checkRules": "Comprueba la normativa de tu comunidad o pregunta a tu veterinario",
+      "age": {
+        "years": "{years, plural, one {# año} other {# años}}",
+        "months": "{months, plural, =0 {Menos de un mes} one {# mes} other {# meses}}",
+        "yearsMonths": "{years, plural, one {# año} other {# años}} y {months, plural, one {# mes} other {# meses}}",
+        "approxYears": "≈ {years, plural, one {# año} other {# años}}",
+        "approxMonths": "≈ {months, plural, =0 {menos de un mes} one {# mes} other {# meses}}"
+      }
+    },
+    "due": {
+      "title": "Próximos cuidados",
+      "empty": "No hay nada pendiente",
+      "required": "Obligatoria en tu zona",
+      "on": "Vence el {date}",
+      "since": "Venció el {date}",
+      "overdueCount": "Vencidos: {count}"
+    },
+    "files": {
+      "takePhoto": "Hacer foto",
+      "removeOf": "Quitar {name}"
+    },
+    "activity": {
+      "pet": {
+        "created": "Se añadió a «{pet}»",
+        "updated": "Se editó la ficha de «{pet}»",
+        "statusChanged": "Cambió el estado de «{pet}»"
+      },
+      "carePlan": {
+        "created": "Se añadió una pauta de «{pet}»",
+        "updated": "Se cambió una pauta de «{pet}»",
+        "deleted": "Se quitó una pauta de «{pet}»"
+      },
+      "vaccination": {
+        "recorded": "Se registró una vacuna de «{pet}»",
+        "updated": "Se editó una vacuna de «{pet}»",
+        "deleted": "Se borró una vacuna de «{pet}»"
+      },
+      "deworming": {
+        "recorded": "Se registró una desparasitación de «{pet}»",
+        "updated": "Se editó una desparasitación de «{pet}»",
+        "deleted": "Se borró una desparasitación de «{pet}»"
+      },
+      "vetVisit": {
+        "scheduled": "Se programó una visita al veterinario de «{pet}»",
+        "completed": "Se registró una visita al veterinario de «{pet}»",
+        "updated": "Se editó una visita al veterinario de «{pet}»",
+        "cancelled": "Se canceló una visita al veterinario de «{pet}»",
+        "deleted": "Se borró una visita al veterinario de «{pet}»"
+      },
+      "medication": {
+        "started": "Se añadió una medicación a «{pet}»",
+        "updated": "Se cambió una medicación de «{pet}»",
+        "finished": "Terminó una medicación de «{pet}»",
+        "deleted": "Se borró una medicación de «{pet}»"
+      },
+      "careTask": {
+        "created": "Se añadió una rutina a «{pet}»",
+        "updated": "Se cambió una rutina de «{pet}»",
+        "deleted": "Se borró una rutina de «{pet}»"
+      },
+      "sharedCareTask": {
+        "created": "Se añadió una rutina de todas las mascotas",
+        "updated": "Se cambió una rutina de todas las mascotas",
+        "deleted": "Se borró una rutina de todas las mascotas"
+      }
+    },
+    "reminder": {
+      "carePlan": "{pet}: {plan}",
+      "visit": "{pet}: visita al veterinario",
+      "followUp": "{pet}: volver al veterinario",
+      "dose": "{pet}: {medication}",
+      "routine": "{pet}: {routine}",
+      "sharedRoutine": "{routine}"
+    },
+    "calendar": {
+      "vetVisit": "Veterinario · {pet}",
+      "vaccination": "Vacuna · {pet}",
+      "deworming": "Desparasitación · {pet}",
+      "birthday": "Cumpleaños de {pet}: {years, plural, one {# año} other {# años}}"
+    },
+    "cost": {
+      "vetVisit": "Veterinario · {pet}"
+    },
+    "upcoming": {
+      "visit": "Visita al veterinario",
+      "followUp": "Volver al veterinario"
+    },
+    "dewormingTitle": {
+      "INTERNAL": "Desparasitación interna",
+      "EXTERNAL": "Desparasitación externa",
+      "BOTH": "Desparasitación interna y externa"
+    },
+    "today": {
+      "title": "Hoy",
+      "empty": "Hoy no toca nada",
+      "allDone": "Todo hecho por hoy",
+      "left": "{count, plural, one {Queda # cosa por marcar} other {Quedan # cosas por marcar}}",
+      "hidden": "{count, plural, one {Y # más} other {Y # más}}",
+      "stale": "No se ha podido actualizar: puede que alguien haya marcado algo que aquí no se ve",
+      "notToday": "Esa rutina no toca hoy",
+      "openRoutine": "Ver la rutina",
+      "assigned": "Le toca a {names}",
+      "anyone": "Cualquiera",
+      "rowName": "{title}, {pet}, {time}",
+      "checkDose": "Dada: {name}",
+      "checkCare": "Hecho: {name}",
+      "skip": "Omitir",
+      "skipOf": "Omitir: {name}",
+      "undo": "Deshacer",
+      "undoOf": "Deshacer: {name}",
+      "notSaved": "No se ha guardado. {reason}",
+      "at": "a las {time}",
+      "onDay": "el {dateTime}",
+      "log": {
+        "doseGiven": "{who, select, none {Dada} other {Dada por {name}}} {when}",
+        "doseSkipped": "{who, select, none {Omitida} other {Omitida por {name}}} {when}",
+        "careDone": "{who, select, none {Hecho} other {Hecho por {name}}} {when}",
+        "careSkipped": "{who, select, none {Omitido} other {Omitido por {name}}} {when}"
+      },
+      "already": {
+        "doseGiven": "{who, select, none {Ya estaba dada} self {Ya la habías dado tú} other {Ya la dio {name}}} {when}",
+        "doseSkipped": "{who, select, none {Ya estaba omitida} self {Ya la habías omitido tú} other {Ya la omitió {name}}} {when}",
+        "careDone": "{who, select, none {Ya estaba hecho} self {Ya lo habías hecho tú} other {Ya lo hizo {name}}} {when}",
+        "careSkipped": "{who, select, none {Ya estaba omitido} self {Ya lo habías omitido tú} other {Ya lo omitió {name}}} {when}"
+      }
+    },
+    "doses": {
+      "unconfirmedTitle": "Tomas sin confirmar",
+      "unconfirmedCount": "{count, plural, =0 {Ya no queda ninguna toma sin confirmar} one {# toma sin confirmar} other {# tomas sin confirmar}}",
+      "unconfirmedShort": "Sin confirmar: {count}",
+      "unconfirmedHint": "Nadie las marcó a su hora. Marca cada una: no caducan solas. «Dada» apunta la hora de ahora; si fue antes, usa «Dada a otra hora».",
+      "givenOf": "Dada: {name}",
+      "skippedOf": "Omitida: {name}",
+      "otherTime": "Dada a otra hora",
+      "otherTimeOf": "Dada a otra hora: {name}",
+      "realDate": "Día en que se dio",
+      "realTime": "Hora en que se dio",
+      "saveRealTime": "Guardar como dada",
+      "problem": {
+        "time": "Elige el día y la hora",
+        "future": "La hora no puede ser posterior a la de ahora"
+      },
+      "todayTitle": "Tomas de hoy",
+      "todayEmpty": "Hoy no hay más tomas previstas",
+      "logNow": "Apuntar una toma",
+      "logLoose": "Apuntar una toma fuera de la pauta",
+      "history": "Historial de tomas",
+      "historyEmpty": "Todavía no se ha marcado ninguna toma",
+      "scheduledFor": "Prevista: {when}",
+      "loose": "Fuera de la pauta",
+      "adherence": "Cumplimiento",
+      "adherenceGiven": "Dadas: {given} de {planned} previstas",
+      "adherenceRest": "Omitidas: {skipped} · Sin confirmar: {unconfirmed}"
+    },
+    "medications": {
+      "title": "Medicación",
+      "new": "Nueva medicación",
+      "edit": "Editar medicación",
+      "empty": "Apunta aquí un tratamiento y fogarr avisará a la hora de cada toma",
+      "noneOpen": "No hay ninguna medicación en curso",
+      "past": "Anteriores ({count})",
+      "next": "Próxima toma: {when}",
+      "nextLabel": "Próxima toma",
+      "disclaimer": "La dosis y la pauta son las que escribas tú, según te haya indicado tu veterinario. fogarr no calcula dosis ni sustituye al veterinario.",
+      "editNote": "Lo que ya está marcado y las tomas sin confirmar se conservan.",
+      "editNoteChanged": "Has cambiado la pauta: se aplicará a las tomas que aún no han llegado. Lo que ya está marcado y las tomas sin confirmar se conservan.",
+      "choosePet": "Elige una mascota…",
+      "name": "Medicamento o tratamiento",
+      "dose": "Dosis",
+      "doseHint": "Texto libre: lo que ponga la receta",
+      "whenTitle": "Cuándo",
+      "scheduleLabel": "Pauta",
+      "times": "Horas de cada toma",
+      "everyHours": "Cada cuántas horas",
+      "everyDays": "Cada cuántos días",
+      "startDate": "Primer día",
+      "firstDoseTime": "Hora de la primera toma",
+      "firstDoseHint": "Las demás se cuentan desde ella",
+      "endDate": "Último día (opcional)",
+      "endDateHint": "Ese día incluido. Sin fecha, sigue hasta que la finalices",
+      "endLabel": "Último día",
+      "noEnd": "Sin fecha de fin",
+      "previewTitle": "Próximas tomas previstas",
+      "previewNone": "Con estas fechas ya no queda ninguna toma",
+      "previewHint": "Son horas del hogar. fogarr avisará a cada una.",
+      "asNeededHint": "Sin avisos: apunta cada toma cuando la des.",
+      "detailsTitle": "Más detalles (opcional)",
+      "route": "Vía",
+      "routeHint": "Oral, tópica, ótica…",
+      "withFood": "Con comida",
+      "food": {
+        "yes": "Con comida",
+        "no": "Sin comida"
+      },
+      "reason": "Motivo",
+      "instructions": "Instrucciones",
+      "visit": "Visita en la que se recetó",
+      "openVisit": "Ver la visita en la que se recetó",
+      "planTitle": "Pauta",
+      "schedule": {
+        "daily": "Cada día a las {times}",
+        "hours": "{count, plural, one {Cada hora} other {Cada # horas}}",
+        "days": "{count, plural, one {Cada día} other {Cada # días}}"
+      },
+      "problem": {
+        "pet": "Elige para qué mascota es",
+        "name": "Escribe el nombre del medicamento o del tratamiento",
+        "times": "Elige al menos una hora",
+        "timesRepeated": "Hay una hora repetida",
+        "timesClose": "Entre dos tomas tiene que haber al menos {minutes} minutos",
+        "intervalHours": "Escribe cada cuántas horas, de 1 a {hours}",
+        "intervalDays": "Escribe cada cuántos días, de 1 a {days}",
+        "firstDoseTime": "Elige la hora de la primera toma",
+        "startDate": "Elige el primer día",
+        "endDate": "El último día no puede ser anterior al primero"
+      },
+      "pause": {
+        "action": "Pausar",
+        "title": "¿Pausar «{name}»?",
+        "body": "No habrá avisos ni tomas nuevas hasta que la reanudes. Las tomas cuya hora ya había llegado y nadie marcó quedan sin confirmar, y el historial se conserva."
+      },
+      "resume": {
+        "action": "Reanudar",
+        "title": "¿Reanudar «{name}»?",
+        "body": "Vuelve a avisar desde la próxima toma prevista. Las que habrían tocado durante la pausa no se recuperan."
+      },
+      "finish": {
+        "action": "Finalizar",
+        "title": "¿Finalizar «{name}»?",
+        "body": "Da por terminado el tratamiento: no habrá más tomas ni avisos. Las tomas cuya hora ya había llegado y nadie marcó quedan sin confirmar, y el historial se conserva."
+      },
+      "removeTitle": "¿Borrar «{name}»?",
+      "removeBody": "Se borran también todas sus tomas, marcadas y sin confirmar, y sus avisos. No se puede deshacer. Si el tratamiento ha terminado, es mejor finalizarlo: el historial se conserva."
+    },
+    "care": {
+      "pageTitle": "Rutinas y turnos",
+      "routines": "Rutinas",
+      "new": "Nueva rutina",
+      "empty": "Todavía no hay rutinas. Crea una para el paseo o la comida y decide quién se encarga.",
+      "openAll": "Rutinas y turnos de la semana",
+      "missing": "Esta rutina ya no existe",
+      "allPets": "Todas las mascotas",
+      "inactive": "Desactivada",
+      "inCalendar": "En el calendario",
+      "active": "Rutina activa",
+      "activeHint": "Si la desactivas, deja de salir en «Hoy» y de avisar. Lo ya hecho se conserva.",
+      "removeTitle": "¿Borrar la rutina «{title}»?",
+      "removeBody": "Se borran sus avisos y sus turnos. Lo que ya se ha hecho se conserva.",
+      "ideas": "Qué hay que hacer",
+      "kind": "Tipo",
+      "title": "Nombre",
+      "pet": "Para quién",
+      "whenTitle": "Cuándo",
+      "times": "A qué horas",
+      "timesHint": "Cada hora se marca por separado",
+      "timeNumber": "Hora {number}",
+      "addTime": "Añadir otra hora",
+      "removeTime": "Quitar la hora {number}",
+      "when": "{days} a las {times}",
+      "days": {
+        "all": "Todos los días",
+        "weekdays": "De lunes a viernes",
+        "weekend": "Sábados y domingos"
+      },
+      "whoTitle": "Quién",
+      "assignment": "Quién se encarga",
+      "assignees": "Personas",
+      "rotationMode": "Cuándo cambia el turno",
+      "anchorHint": "Ese día (o esa semana) le toca a la primera persona de la lista. El turno avanza aunque alguien no lo haga.",
+      "turnsPreview": "Próximos turnos",
+      "turnDay": "{date}: {name}",
+      "turnWeek": "Semana del {date}: {name}",
+      "turns": "Por turnos: {names}. Hoy, {current}",
+      "turnsOf": "Por turnos: {names}",
+      "noticesTitle": "Avisos",
+      "noticesHint": "Se avisa una vez, a su hora. Si nadie la marca, se omite sola al llegar la siguiente.",
+      "notifyAfter": "Avisar otra vez si sigue sin marcar tras (minutos, opcional)",
+      "notifyAfterHint": "Un único aviso más, a quien le toque o a todos si es de cualquiera",
+      "showInCalendar": "Mostrar en el calendario",
+      "showInCalendarHint": "Sale en la agenda y en «Próximamente». Siempre está en «Hoy».",
+      "problem": {
+        "title": "Escribe un nombre",
+        "days": "Elige al menos un día",
+        "times": "Elige al menos una hora",
+        "timesRepeated": "Hay una hora repetida",
+        "assignees": "Elige al menos a una persona, o deja que lo haga cualquiera",
+        "rotation": "Añade al menos a una persona al turno",
+        "rotationAnchor": "Elige desde qué día se cuenta el turno",
+        "notifyAfter": "Escribe los minutos, de {min} a {max}"
+      },
+      "weekTitle": "Reparto de la semana",
+      "weekOf": "Del {from} al {to}",
+      "weekEmpty": "Esta semana no toca ninguna rutina",
+      "previousWeek": "Semana anterior",
+      "nextWeek": "Semana siguiente",
+      "thisWeek": "Esta semana",
+      "todayIs": "Hoy, {date}",
+      "logExtra": "Apuntar otro cuidado",
+      "logTitle": "Qué se ha hecho (opcional)",
+      "logTitleHint": "Por ejemplo: paseo extra, baño…",
+      "logTime": "Hora",
+      "logSaved": "Apuntado"
+    },
+    "list": {
+      "title": "Tus mascotas",
+      "add": "Añadir mascota",
+      "addFirst": "Añadir tu primera mascota",
+      "empty": "Aquí verás lo que toca hoy, la cartilla, la medicación y las rutinas de tus mascotas",
+      "missingIdentification": "Falta la identificación",
+      "showFormer": "Ver anteriores",
+      "hideFormer": "Ocultar anteriores",
+      "noFormer": "No hay mascotas anteriores"
+    },
+    "notification": {
+      "careUnassigned": {
+        "title": "Rutina sin responsable",
+        "body": "{routine} ha quedado sin asignar"
+      },
+      "medicationFinished": {
+        "title": "{pet}: {medication}",
+        "body": "El tratamiento ha terminado"
+      }
+    },
+    "tabs": {
+      "summary": "Resumen",
+      "health": "Salud",
+      "care": "Cuidados",
+      "papers": "Papeles",
+      "costs": "Costes"
+    },
+    "detail": {
+      "tabs": "Apartados de la ficha",
+      "edit": "Editar los datos",
+      "alerts": "Alergias y enfermedades crónicas",
+      "weightOn": "{weight} · {date}",
+      "statusOn": "{status} · {date}",
+      "missingIdentification": "Falta apuntar su identificación",
+      "addIdentification": "Añadir el microchip",
+      "formerNote": "Su historia se conserva y se puede consultar, pero ya no admite cuidados nuevos",
+      "activeMedications": "Medicación en curso",
+      "data": "Datos",
+      "seeHealth": "Ver su salud",
+      "papersHint": "Pasaporte, cartilla, seguro y demás papeles. Los de una visita están en la propia visita"
+    },
+    "form": {
+      "newTitle": "Añadir mascota",
+      "editTitle": "Editar los datos",
+      "step": "Paso {step} de {total}: {title}",
+      "stepTitle": {
+        "1": "quién es",
+        "2": "identificación",
+        "3": "pautas"
+      },
+      "optionalStep": "Todo es opcional: puedes completarlo más adelante",
+      "next": "Siguiente",
+      "back": "Atrás",
+      "saveNow": "Guardar ya y completar después",
+      "plansHint": "Lo que se repite cada cierto tiempo, con la periodicidad que te haya dicho tu veterinario. Fogarr no propone ninguna: puedes añadir las tuyas ahora o más adelante",
+      "keepPlan": "Añadir esta pauta",
+      "createdButPlans": "La mascota ya está guardada, pero alguna pauta no. Vuelve a guardar para reintentarlo",
+      "photo": "Foto",
+      "choosePhoto": "Elegir foto",
+      "removePhoto": "Quitar la foto",
+      "name": "Nombre",
+      "species": "Especie",
+      "speciesCustom": "¿Qué animal es?",
+      "breed": "Raza",
+      "sex": "Sexo",
+      "neutered": "¿Está castrada o esterilizada?",
+      "neuteredValue": {
+        "yes": "Sí",
+        "no": "No"
+      },
+      "birthDate": "Fecha de nacimiento",
+      "isBirthDateApproximate": "Es aproximada",
+      "approximateHint": "La edad se enseñará con «≈»",
+      "arrivalDate": "Llegó a casa el",
+      "description": "Descripción",
+      "identification": "Identificación",
+      "microchipNumber": "Número de microchip",
+      "microchipHint": "Suele tener 15 cifras; puedes escribirlo con espacios",
+      "microchipDate": "Fecha de implantación",
+      "microchipLocation": "Dónde lo lleva",
+      "passportNumber": "Número de pasaporte",
+      "registryName": "Registro o censo",
+      "registryNumber": "Número de registro",
+      "health": "Salud",
+      "healthHint": "Se enseñan destacadas en la cabecera de la ficha",
+      "allergies": "Alergias",
+      "chronicConditions": "Enfermedades crónicas",
+      "people": "Quién se ocupa",
+      "primaryCarer": "Responsable",
+      "primaryCarerHint": "Recibe los avisos de sus pautas y sus visitas",
+      "everyone": "Todo el hogar",
+      "primaryVet": "Veterinario habitual",
+      "notes": "Notas",
+      "error": {
+        "name": "Escribe su nombre",
+        "speciesCustom": "Di qué animal es",
+        "birthDate": "La fecha de nacimiento no puede ser futura",
+        "arrivalDate": "La fecha de llegada no puede ser futura",
+        "microchipDate": "La fecha de implantación no puede ser futura",
+        "microchipNumber": "El microchip tiene entre 9 y 20 letras o cifras"
+      },
+      "statusTitle": "Su situación",
+      "statusAction": {
+        "ACTIVE": "Está en casa",
+        "LOST": "Se ha perdido",
+        "REHOMED": "Se ha cedido",
+        "DECEASED": "Ha fallecido"
+      },
+      "statusConfirm": {
+        "ACTIVE": "¿{name} está en casa?",
+        "LOST": "¿Marcar a {name} como perdida?",
+        "REHOMED": "¿{name} se ha ido a otro hogar?",
+        "DECEASED": "¿Registrar el fallecimiento de {name}?"
+      },
+      "statusEffects": {
+        "ACTIVE": "Vuelve a la lista de mascotas de casa y recupera los documentos que se archivaron. Sus pautas, su medicación y sus rutinas no se reactivan solas: podrás revisarlas",
+        "LOST": "Sigue en la lista, con un distintivo, y sus avisos y rutinas continúan",
+        "REHOMED": "Se detienen sus avisos, sus pautas, su medicación y sus rutinas, y se archivan sus documentos. Pasa a «Anteriores» y su historia se conserva",
+        "DECEASED": "Se detienen sus avisos, sus pautas, su medicación y sus rutinas, y se archivan sus documentos. Pasa a «Anteriores» y su historia se conserva"
+      }
+    },
+    "weights": {
+      "title": "Peso",
+      "none": "Sin pesajes todavía",
+      "see": "Ver los pesajes",
+      "seeAndAdd": "Ver y apuntar pesajes",
+      "new": "Apuntar peso",
+      "weight": "Peso",
+      "change": "Variación",
+      "tableOf": "Pesajes de {name}",
+      "chartOf": "Evolución del peso de {name}. Los mismos datos están en la tabla",
+      "empty": "Todavía no hay ningún pesaje. El primero que apuntes aparecerá aquí",
+      "removeOf": "Borrar el pesaje del {date}",
+      "error": {
+        "weight": "Escribe un peso mayor que 0, con tres decimales como máximo",
+        "measuredOn": "La fecha no puede ser futura"
+      }
+    },
+    "carePlans": {
+      "title": "Pautas preventivas",
+      "new": "Nueva pauta",
+      "empty": "No hay ninguna pauta. Añade las que te haya dicho tu veterinario y fogarr te avisará a tiempo",
+      "kind": "Tipo",
+      "name": "Nombre",
+      "interval": "Cada",
+      "unit": "Periodo",
+      "every": {
+        "DAY": "{count, plural, one {Cada día} other {Cada # días}}",
+        "WEEK": "{count, plural, one {Cada semana} other {Cada # semanas}}",
+        "MONTH": "{count, plural, one {Cada mes} other {Cada # meses}}",
+        "YEAR": "{count, plural, one {Cada año} other {Cada # años}}"
+      },
+      "baselineDoneOn": "Última vez",
+      "baselineHint": "Si ya se hizo y no quieres apuntar el registro",
+      "next": "Próxima: {date}",
+      "noNext": "Sin próxima fecha: no avisará hasta que apuntes una vez o pongas la fecha",
+      "isRequired": "Obligatoria en tu zona",
+      "more": "Fecha, avisos y notas",
+      "manualDueDate": "Próxima fecha a mano",
+      "manualHint": "Manda hasta el siguiente registro. Vacía, se calcula sola",
+      "manualOn": "Sí, hasta el siguiente registro",
+      "leads": "Avisar antes",
+      "lastDone": "Última vez",
+      "inactive": "Desactivada",
+      "deactivate": "Desactivar",
+      "activate": "Reactivar",
+      "record": "Registrar",
+      "recordOf": "Registrar: {name}",
+      "fulfills": "Pauta que cumple",
+      "noPlan": "Ninguna",
+      "removeTitle": "¿Borrar la pauta «{name}»?",
+      "removeHint": "Dejará de avisar. Los registros que la cumplieron se conservan",
+      "recordRemoveHint": "Su pauta volverá a la fecha que tenía antes",
+      "error": {
+        "name": "Escribe el nombre de la pauta",
+        "interval": "Escribe cada cuánto: un número entre 1 y 999",
+        "baselineDoneOn": "La última vez no puede ser futura",
+        "nextDueDate": "La próxima fecha no es válida"
+      }
+    },
+    "vaccinations": {
+      "new": "Registrar vacuna",
+      "short": "Vacuna",
+      "name": "Vacuna",
+      "validUntilDate": "Válida hasta",
+      "validHint": "La que figure en la cartilla. Si la pones, manda sobre la periodicidad",
+      "more": "Más datos de la cartilla",
+      "targets": "Protege frente a",
+      "targetsHint": "Separado por comas",
+      "productName": "Producto",
+      "manufacturer": "Laboratorio",
+      "batchNumber": "Lote",
+      "administeredBy": "Quién la puso",
+      "photos": "Fotos",
+      "addPhoto": "Añadir foto",
+      "removeTitle": "¿Borrar esta vacuna?",
+      "error": {
+        "name": "Escribe el nombre de la vacuna",
+        "administeredOn": "La fecha no puede ser futura",
+        "validUntilDate": "«Válida hasta» no puede ser anterior a la fecha",
+        "targets": "Como mucho 20 elementos de 60 letras, separados por comas"
+      }
+    },
+    "dewormings": {
+      "new": "Registrar desparasitación",
+      "short": "Desparasitación",
+      "type": "Tipo",
+      "productName": "Producto",
+      "protectedUntilDate": "Protege hasta",
+      "protectedHint": "Si la pones, manda sobre la periodicidad",
+      "more": "Más datos",
+      "form": "Formato",
+      "formHint": "Por ejemplo: pastilla, pipeta o collar",
+      "weight": "Peso que tenía",
+      "removeTitle": "¿Borrar esta desparasitación?",
+      "error": {
+        "administeredOn": "La fecha no puede ser futura",
+        "protectedUntilDate": "«Protege hasta» no puede ser anterior a la fecha",
+        "weight": "Escribe un peso mayor que 0, con tres decimales como máximo"
+      }
+    },
+    "visits": {
+      "plan": "Programar visita",
+      "recordDone": "Registrar visita hecha",
+      "see": "Ver la visita",
+      "noPets": "No hay ninguna mascota en casa",
+      "choosePet": "Elige una mascota",
+      "time": "Hora",
+      "timeHint": "Con hora, avisa también dos horas antes",
+      "reason": "Motivo",
+      "reasonText": "Detalle del motivo",
+      "clinic": "Clínica",
+      "vetName": "Veterinario que la atiende",
+      "outcome": "Qué pasó",
+      "diagnosis": "Diagnóstico y tratamiento",
+      "weight": "Peso en la consulta",
+      "followUpDate": "Volver a revisión el",
+      "followUpHint": "Te avisaremos antes de ese día",
+      "planFollowUp": "Programar el seguimiento",
+      "costAndFiles": "Coste y papeles",
+      "invoice": "Factura",
+      "invoiceHint": "Es lo único que pasa a Gastos: quien vea el gasto verá la factura",
+      "addInvoice": "Añadir factura",
+      "documents": "Informes y otros papeles",
+      "documentsHint": "Se quedan en la visita: no pasan a Gastos",
+      "addDocument": "Añadir papel",
+      "records": "Lo que se registró en esta visita",
+      "markDone": "Dar por hecha",
+      "cancel": "Cancelar la visita",
+      "cancelTitle": "¿Cancelar esta visita?",
+      "cancelHint": "Dejará de avisar. Seguirá en su historial como cancelada",
+      "keep": "No cancelar",
+      "removeTitle": "¿Borrar esta visita?",
+      "removeHint": "Las vacunas, desparasitaciones y medicaciones que se registraron en ella se conservan",
+      "error": {
+        "doneDate": "Una visita hecha no puede tener una fecha futura",
+        "plannedDate": "Elige el día de la cita, de hoy en adelante",
+        "startTime": "La hora no es válida",
+        "weight": "Escribe un peso mayor que 0, con tres decimales como máximo",
+        "followUpDate": "La revisión tiene que ser posterior a la visita"
+      }
+    },
+    "timeline": {
+      "title": "Cartilla",
+      "filter": "Filtrar por tipo",
+      "empty": "Todavía no hay nada apuntado. Las vacunas, desparasitaciones, visitas y medicaciones irán apareciendo aquí",
+      "emptyFilter": "No hay nada de ese tipo",
+      "files": "{count, plural, one {# fichero} other {# ficheros}}"
+    },
+    "costs": {
+      "yearToDate": "Este año",
+      "last12Months": "Últimos 12 meses",
+      "total": "Desde siempre",
+      "byOrigin": "Por origen",
+      "records": "Registros con coste",
+      "empty": "Ningún registro tiene coste todavía",
+      "inExpenses": "En Gastos"
+    },
+    "settings": {
+      "weightUnit": "Unidad de peso",
+      "unit": {
+        "kg": "Kilogramos",
+        "lb": "Libras"
+      },
+      "identification": "Avisar si falta la identificación",
+      "identificationHint": "En estas especies, la ficha recuerda que falta apuntar el microchip. No impide nada",
+      "regionNote": "Nota sobre tu zona",
+      "regionNoteHint": "Lo que quieras recordar sobre las normas de donde vivís. Se enseña junto a las pautas",
+      "leads": "Avisos de las pautas nuevas",
+      "leadsHint": "Cada pauta puede cambiarlos",
+      "birthdays": "Avisar de los cumpleaños",
+      "createExpense": "Proponer «Añadir a Gastos»",
+      "createExpenseHint": "La casilla sale marcada al apuntar un coste. Siempre se puede desmarcar"
     }
   }
 }
