@@ -17,6 +17,7 @@ export { ContactPicker, type ContactPickerProps } from "./contact-picker";
 export { ContactsPage } from "./contacts-page";
 export { CostBadge } from "./cost-badge";
 export { CostField } from "./cost-field";
+export { documentsLostWith, ExpenseDocumentsNotice } from "./expense-documents-notice";
 export { CORE_WIDGETS } from "./core-widgets";
 export { telHref } from "./contact-draft";
 export { DashboardPage } from "./dashboard-page";

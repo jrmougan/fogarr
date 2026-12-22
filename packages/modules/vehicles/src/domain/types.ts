@@ -788,6 +788,8 @@ export const vehicleDetailSchema = vehicleSchema.extend({
   openIssues: z.array(issueSchema),
   /** @since 40 Quien mira puede borrarlo para siempre (RF-VEH-05). */
   canRemove: z.boolean(),
+  /** @since 41 Documentos del archivador que tienen los gastos de este vehículo: se van con los que se borren al borrarlo. Solo con `canRemove`. */
+  expenseDocumentCount: z.number().int().min(0).optional(),
   /** Consumo medio de los últimos 12 meses, por energía. */
   averageConsumption: z.array(z.object({ energyKind: openEnum(VEHICLE_ENERGY_KINDS), averageMilliPer100Km: z.number().int() })),
 });

@@ -19,6 +19,7 @@ import type { Expense, ExpenseAllocation, ExpenseCreateInput, ExpenseListInput, 
 import { getAttachment, link, listFor, unlink } from "@/core/attachments";
 import { allocationsOf, syncFromProvider } from "@/core/costs";
 import { instantFromDb, toPage, type TenantDb } from "@/core/db";
+import { countDocumentsOf, removeDocumentsFor } from "@/core/documents";
 import { resolveEntities } from "@/core/entities";
 import { emit, type ActivityChanges } from "@/core/events";
 import type { Translate } from "@/core/i18n";
@@ -179,6 +180,8 @@ async function toExpenseDetail(ctx: HouseholdContext, db: TenantDb, row: Expense
   expense.pendingReceiptReview = await pendingReviewFor(ctx, db, row);
   // ¿Editarlo o borrarlo movería un saldo ya liquidado? (RF-GAS-04 CA6, RF-GAS-05 CA5).
   if (ctx.can("expenses.settlement.read")) expense.affectsSettledBalance = await coveredBySettlement(db, row);
+  // Se borran con él: quien vaya a borrarlo debe saber cuántos (RF-GAS-05 CA7).
+  expense.documentCount = (await countDocumentsOf(db, expenseRef(row.id), [row.id])).get(row.id) ?? 0;
   return expense;
 }
 
@@ -727,7 +730,8 @@ export async function setExpenseReceipt(ctx: HouseholdContext, input: ReceiptSet
  * se vuelve a crear. Un gasto importado de un CSV deja su huella en una lápida `DELETED`
  * (CA6): reimportar el mismo extracto no lo vuelve a crear salvo que se pida de forma explícita.
  * En la misma transacción, el coste de otro módulo del que procediera queda `DETACHED` (CA4) y el
- * de haberlo imputado se borra (RF-NUC-174).
+ * de haberlo imputado se borra (RF-NUC-174). Sus documentos del archivador se van con él (CA7),
+ * también cuando lo borra otro módulo con su registro.
  */
 export async function removeExpense(ctx: HouseholdContext, input: { expenseId: string }): Promise<{ id: string }> {
   requirePermission(ctx, "expenses.expense.deleteOwn");
@@ -766,6 +770,8 @@ export async function removeExpense(ctx: HouseholdContext, input: { expenseId: s
       { tx, ref: expenseRef(row.id), summaryParams: { description: row.description }, ...(balanceChange ? { changes: { balanceByMember: balanceChange } } : {}) },
     );
     await syncFromProvider(inTx, row.id, origin ?? expenseRef(row.id), { deleted: true });
+    // Lo último: toma las series de recordatorios, y van siempre después del coste.
+    await removeDocumentsFor(inTx, expenseRef(row.id));
     return { id: row.id };
   });
 }

@@ -86,7 +86,7 @@ const provider: CostProvider = {
   },
   async describe(_ctx, ids) {
     fake.calls.push({ name: "describe", args: ids });
-    return ids.map((id) => ({ providerRefId: id, href: `/expenses/${id}`, editHref: `/expenses/${id}/edit`, settled: fake.settled, splitSummary: "A partes iguales" }));
+    return ids.map((id) => ({ providerRefId: id, href: `/expenses/${id}`, editHref: `/expenses/${id}/edit`, settled: fake.settled, splitSummary: "A partes iguales", documentCount: 0 }));
   },
 };
 
@@ -203,7 +203,7 @@ describe.skipIf(!integrationDatabaseAvailable())("costes de los módulos (Postgr
     const cost = await recordCost(ctx, data, t);
     const [expense] = await expensesOf(home);
     expect(cost).toMatchObject({ status: "LINKED", amountCents: 5000, currency: "EUR", description: "Repostaje", categoryHint: "vehicle", paidByMemberId: home.memberId, source: data.source, subject: home.vehicle });
-    expect(cost.link).toEqual({ href: `/h/${home.householdId}/expenses/${expense?.id}`, editHref: `/h/${home.householdId}/expenses/${expense?.id}/edit`, settled: false, splitSummary: "A partes iguales" });
+    expect(cost.link).toEqual({ href: `/h/${home.householdId}/expenses/${expense?.id}`, editHref: `/h/${home.householdId}/expenses/${expense?.id}/edit`, settled: false, splitSummary: "A partes iguales", documentCount: 0 });
     expect(cost).not.toHaveProperty("warning");
     expect(expense).toMatchObject({ amountCents: 5000, paidByMemberId: home.memberId });
     expect(callsOf("create")).toMatchObject([{ args: { attachmentIds: [], cost: { id: cost.id } } }]);

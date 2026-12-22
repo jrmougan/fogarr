@@ -177,7 +177,7 @@ function ServiceRecordView({ household, vehicle, record, notice, onEdit, onRemov
           <RemoveRecord
             title={t("vehicles.records.removeTitle", { title: record.title })}
             description={t("vehicles.records.removeBody")}
-            linked={record.cost?.status === "LINKED"}
+            cost={record.cost}
             pending={remove.isPending}
             error={remove.error}
             onRemove={(options) => remove.mutate({ ...target, ...options }, { onSuccess: onRemoved })}

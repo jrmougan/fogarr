@@ -188,7 +188,7 @@ describe("historial y trabajos", () => {
   });
 
   it("RF-MAN-41 (d) (web): al borrar un trabajo con gasto se elige si se borra también", async () => {
-    const cost = { id: "k1", source: { moduleId: "maintenance", entityType: "intervention", entityId: "i1" }, subject: { moduleId: "maintenance", entityType: "intervention", entityId: "i1" }, amountCents: 8_000, currency: "EUR", date: "2026-05-12", description: "x", categoryHint: null, paidByMemberId: "m1", status: "LINKED", link: { href: "/h/h1/expenses/e1", editHref: null, settled: false, splitSummary: "A medias" }, createdAt: "2026-05-12T10:00:00.000Z", updatedAt: "2026-05-12T10:00:00.000Z" };
+    const cost = { id: "k1", source: { moduleId: "maintenance", entityType: "intervention", entityId: "i1" }, subject: { moduleId: "maintenance", entityType: "intervention", entityId: "i1" }, amountCents: 8_000, currency: "EUR", date: "2026-05-12", description: "x", categoryHint: null, paidByMemberId: "m1", status: "LINKED", link: { href: "/h/h1/expenses/e1", editHref: null, settled: false, splitSummary: "A medias", documentCount: 2 }, createdAt: "2026-05-12T10:00:00.000Z", updatedAt: "2026-05-12T10:00:00.000Z" };
     const onRemoved = vi.fn();
     const server = fakeServer({
       "GET /maintenance/interventions/i1": () => Response.json(intervention({ costCents: 8_000 }) && { ...intervention({ costCents: 8_000 }), cost }),
@@ -197,7 +197,10 @@ describe("historial y trabajos", () => {
     await renderWithApp(<InterventionPage household={household()} interventionId="i1" editing={false} onEditing={nothing} onRemoved={onRemoved} />, { fetch: server.fetch });
     expect((await screen.findByTestId("cost-badge")).textContent).toContain("Ver gasto");
     await userEvent.click(screen.getByTestId("intervention-remove"));
+    // Con el gasto se irían sus documentos (RF-GAS-05 CA7); si se conserva, no.
+    expect((await screen.findByTestId("expense-documents-warning")).textContent).toContain("2 documentos");
     await userEvent.click(await screen.findByLabelText(/Borrar también su gasto/));
+    expect(screen.queryByTestId("expense-documents-warning")).toBeNull();
     const [, confirm] = await screen.findAllByRole("button", { name: "Borrar", hidden: true });
     await userEvent.click(confirm as HTMLElement);
     await waitFor(() => expect(onRemoved).toHaveBeenCalled());

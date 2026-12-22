@@ -15,6 +15,7 @@ export {
   linkCosts,
   listCosts,
   listCostsBySubject,
+  countExpenseDocuments,
   lockCostSource,
   recordCost,
   removeCost,

@@ -4,7 +4,7 @@ import { useTranslations } from "use-intl";
 import { usePayTax, useRemoveTaxPayment, useTaxPayment, useTaxPayments, useUpdateTaxPayment } from "@fogarr/module-vehicles/client/use-taxes";
 import type { TaxPaymentDetail } from "@fogarr/module-vehicles/contract";
 import type { VehicleDetail } from "@fogarr/module-vehicles/domain/types";
-import { CostBadge, useToday } from "@/core/components";
+import { CostBadge, useToday, documentsLostWith } from "@/core/components";
 import type { HouseholdView } from "@/core/household";
 import { Button, Card } from "@/ui";
 import { RemoveRecord } from "../components/cost";
@@ -191,6 +191,7 @@ function TaxView({ household, vehicle, tax, notice, showNotice, onEdit, onRemove
             title={t("vehicles.taxes.reopenTitle", { year })}
             pending={reopen.isPending}
             error={reopen.error}
+            documentCount={documentsLostWith(tax.cost)}
             onReopen={(close) =>
               reopen.mutate(
                 { ...target, paidOn: null },
@@ -208,7 +209,7 @@ function TaxView({ household, vehicle, tax, notice, showNotice, onEdit, onRemove
           <RemoveRecord
             title={t("vehicles.taxes.removeTitle", { year })}
             description={t("vehicles.taxes.removeBody")}
-            linked={tax.cost?.status === "LINKED"}
+            cost={tax.cost}
             pending={remove.isPending}
             error={remove.error}
             onRemove={(options) => remove.mutate({ ...target, ...options }, { onSuccess: onRemoved })}

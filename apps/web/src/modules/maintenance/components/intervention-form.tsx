@@ -6,7 +6,7 @@ import { useCreateIntervention, useUpdateIntervention } from "@fogarr/module-mai
 import type { InterventionDetail } from "@fogarr/module-maintenance/contract";
 import { assetCategory } from "@fogarr/module-maintenance/domain/catalogs";
 import type { Issue, Property } from "@fogarr/module-maintenance/domain/types";
-import { ContactPicker, TextAreaField, useToday } from "@/core/components";
+import { ContactPicker, TextAreaField, useToday, documentsLostWith, ExpenseDocumentsNotice } from "@/core/components";
 import { can, type HouseholdView } from "@/core/household";
 import { Card, CheckboxField, SelectField, TextField } from "@/ui";
 import { CostSection, useCostSection } from "./cost-section";
@@ -133,6 +133,7 @@ export function InterventionForm({
         <Card>
           <CostSection cost={cost} label={t(savedCost ? "maintenance.work.hasCost" : "maintenance.work.addCost")} />
           {savedCost?.status === "LINKED" && !cost.on ? <CheckboxField label={t("maintenance.work.deleteExpense")} description={t("maintenance.work.deleteExpenseHint")} checked={deleteExpense} onChange={(event) => setDeleteExpense(event.target.checked)} /> : null}
+        {savedCost?.status === "LINKED" && !cost.on && deleteExpense ? <ExpenseDocumentsNotice count={documentsLostWith(savedCost)} /> : null}
         </Card>
       ) : null}
       <FormActions problem={problem ? t(`maintenance.work.error.${problem}`) : null} error={mutation.error} pending={mutation.isPending} onCancel={onCancel} />

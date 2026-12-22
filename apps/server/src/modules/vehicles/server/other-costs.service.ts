@@ -2,6 +2,7 @@ import type { OtherCost } from "@fogarr/module-vehicles/domain/types";
 import { COST_DESCRIPTION_MAX, type Cost, type PageQuery } from "@fogarr/core/contract";
 import { createId } from "@fogarr/core/lib/ids";
 import { keysetPage, toPage, type TenantDb } from "@/core/db";
+import { removeDocumentsFor } from "@/core/documents";
 import { emit } from "@/core/events";
 import type { Translate } from "@/core/i18n";
 import type { HouseholdContext } from "@/core/kernel";
@@ -157,6 +158,7 @@ export async function removeOtherCost(ctx: HouseholdContext, input: In["otherCos
     await dropCost(ctx, tx, "otherCost", row.id, input.deleteExpense);
     await unlinkAll(ctx, tx, refOf("otherCost", row.id));
     await tx.deleteFrom("vehicles_other_cost").where("id", "=", row.id).execute();
+    await removeDocumentsFor(ctx, refOf("otherCost", row.id), { tx });
     const { payload, options } = eventOf(vehicle, row.id, row);
     await emit(ctx, "vehicles.otherCost.deleted", payload, { tx, ...options });
     await refreshVehicle(sourceOf(ctx, tx), vehicle.id);

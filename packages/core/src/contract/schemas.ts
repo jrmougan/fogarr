@@ -1000,6 +1000,8 @@ export const costSchema = z.object({
       /** Ya liquidado: cambiar el importe cambia un saldo saldado. */
       settled: z.boolean(),
       splitSummary: z.string(),
+      /** @since 41 Documentos del archivador que se irían con ese gasto si quien mira lo borrara con su registro; 0 si el gasto se conservaría. */
+      documentCount: z.number().int().min(0).optional(),
     })
     .nullable(),
   /** Solo en la respuesta de la escritura que no pudo enlazarlo (RF-NUC-129). */

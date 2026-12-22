@@ -6,6 +6,7 @@ import { useCategories } from "@fogarr/module-expenses/client/use-categories";
 import { useExpense, useRemoveExpense } from "@fogarr/module-expenses/client/use-expenses";
 import { groupLinesByAssignees } from "@fogarr/module-expenses/domain/receipt";
 import { formatQuantityInput } from "@fogarr/module-expenses/domain/receipt-draft";
+import { ExpenseDocumentsNotice } from "@/core/components";
 import { errorText } from "@/core/api";
 import { attachmentUrl } from "@/core/attachments";
 import { can, type HouseholdView, type WebRegistry } from "@/core/household";
@@ -284,6 +285,7 @@ export function ExpenseDetailPage({ household, registry, expenseId, onRemoved }:
         {data.origin ? <p data-testid="expense-origin-delete-note">{t("expenses.detail.originDeleteNote")}</p> : null}
         {data.allocation ? <p data-testid="expense-allocation-delete-note">{t("expenses.allocation.deleteNote", { title: allocatedTo })}</p> : null}
         {data.affectsSettledBalance ? <SettledBalanceNotice action="delete" /> : null}
+        <ExpenseDocumentsNotice count={data.documentCount} />
         {remove.isError ? (
           <p role="alert" className="text-danger">
             {errorText(remove.error) ?? t("core.server.unreachable")}

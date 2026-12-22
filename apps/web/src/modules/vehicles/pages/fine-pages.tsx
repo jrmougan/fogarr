@@ -5,7 +5,7 @@ import { useFine, useFines, usePayFine, useRemoveFine, useUpdateFine } from "@fo
 import type { FineDetail } from "@fogarr/module-vehicles/contract";
 import { fineAmountOn } from "@fogarr/module-vehicles/domain/fines";
 import type { VehicleDetail } from "@fogarr/module-vehicles/domain/types";
-import { CostBadge, useToday } from "@/core/components";
+import { CostBadge, useToday, documentsLostWith } from "@/core/components";
 import type { HouseholdView } from "@/core/household";
 import { Button, Card, ConfirmDialog } from "@/ui";
 import { RemoveRecord } from "../components/cost";
@@ -169,7 +169,7 @@ function FineView({ household, vehicle, fine, notice, showNotice, onEdit, onRemo
               {t("vehicles.payment.reopen")}
             </Button>
           ) : null}
-          {fine.status === "PAID" ? <ReopenPayment title={t("vehicles.fines.reopenTitle")} pending={status.isPending} error={status.error} onReopen={(close) => change("PENDING", close)} /> : null}
+          {fine.status === "PAID" ? <ReopenPayment title={t("vehicles.fines.reopenTitle")} documentCount={documentsLostWith(fine.cost)} pending={status.isPending} error={status.error} onReopen={(close) => change("PENDING", close)} /> : null}
         </div>
       ) : null}
       {fine.status === "PAID" || cancelling ? null : <ErrorNote error={status.error} />}
@@ -225,7 +225,7 @@ function FineView({ household, vehicle, fine, notice, showNotice, onEdit, onRemo
           <RemoveRecord
             title={t("vehicles.fines.removeTitle", { description: fine.description })}
             description={t("vehicles.fines.removeBody")}
-            linked={fine.cost?.status === "LINKED"}
+            cost={fine.cost}
             pending={remove.isPending}
             error={remove.error}
             onRemove={(options) => remove.mutate({ ...target, ...options }, { onSuccess: onRemoved })}

@@ -11,7 +11,7 @@ import { addToPlainDate } from "@fogarr/core/lib/dates";
 import { createId } from "@fogarr/core/lib/ids";
 import { listForMany } from "@/core/attachments";
 import { instantFromDb, jsonb, toPage, type TenantDb } from "@/core/db";
-import { listCostsBySubject, lockCostSource, removeAllocationsFor, removeCost } from "@/core/costs";
+import { countExpenseDocuments, listCostsBySubject, lockCostSource, removeAllocationsFor, removeCost } from "@/core/costs";
 import { archiveDocumentsFor, removeDocumentsFor, restoreDocumentsFor } from "@/core/documents";
 import { emit } from "@/core/events";
 import type { Translate } from "@/core/i18n";
@@ -181,6 +181,7 @@ export async function getVehicle(ctx: HouseholdContext, input: { householdId?: s
     averageConsumption: averagesSince(logs, addToPlainDate(todayOf(ctx), { years: -1, days: 1 })),
     openIssues,
     canRemove: ctx.can("vehicles.vehicle.delete"),
+    ...(ctx.can("vehicles.vehicle.delete") ? { expenseDocumentCount: await countExpenseDocuments(ctx.db, "vehicles", { subject: refOf("vehicle", row.id) }) } : {}),
   };
 }
 
@@ -403,9 +404,10 @@ export async function removeVehicle(ctx: HouseholdContext, input: In["vehicles"]
     costs.sort((a, b) => (entityRefKey(a) < entityRefKey(b) ? -1 : 1));
     // Todos los orígenes antes que ningún gasto: quien esté editando uno en Gastos toma primero el suyo.
     for (const source of costs) await lockCostSource(tx, source);
-    for (const source of costs) await removeCost(inside, source, { deleteExpense: input.deleteExpenses === true });
+    // Las imputaciones, antes: borrar un gasto toma al final las series de recordatorios (sus documentos),
+    // y quien borre a la vez uno imputado tiene ya su coste cuando las pide.
     await removeAllocationsFor(ctx, ref, { tx });
-    await removeDocumentsFor(ctx, ref, { tx });
+    for (const source of costs) await removeCost(inside, source, { deleteExpense: input.deleteExpenses === true });
 
     const refs = [ref];
     for (const [type, table] of Object.entries(CHILD_TABLES) as Array<[keyof typeof CHILD_TABLES, (typeof CHILD_TABLES)[keyof typeof CHILD_TABLES]]>) {
@@ -415,6 +417,7 @@ export async function removeVehicle(ctx: HouseholdContext, input: In["vehicles"]
     await inBatches(refs, (batch) => releaseAttachments(ctx, tx, batch));
     // Las claves ajenas se llevan los registros.
     await tx.deleteFrom("vehicles_vehicle").where("id", "=", vehicle.id).execute();
+    await inBatches(refs, (batch) => removeDocumentsFor(ctx, batch, { tx }));
     const source = sourceOf(ctx, tx);
     for (const item of refs) if ((REMINDABLE as readonly string[]).includes(item.entityType)) await cancelForFrom(source, item);
     await emit(ctx, "vehicles.vehicle.deleted", { vehicleId: vehicle.id, name: vehicle.name }, { tx, ref, summaryParams: { name: vehicle.name } });
