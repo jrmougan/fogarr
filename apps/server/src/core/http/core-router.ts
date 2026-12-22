@@ -3,7 +3,7 @@ import { createApiKey, listApiKeys, removeApiKey } from "@/core/api-keys";
 import { contentHeaders, listFor, openStream, remove as removeAttachment, upload } from "@/core/attachments";
 import { getServerMeta } from "@/core/config";
 import { contactUsages, createContact, getContact, listContacts, removeContact, updateContact } from "@/core/contacts";
-import { linkCosts, listCosts } from "@/core/costs";
+import { allocateCost, deallocateCost, linkCosts, listCosts, listCostTargets } from "@/core/costs";
 import { resolveEntities } from "@/core/entities";
 import { clearPushToken, clientInfoOf, createPairing, exchangeToken, listDevices, removeCurrentDevice, removeDevice, setPushToken } from "@/core/devices";
 import { createDocument, getDocument, listDocuments, removeDocument, updateDocument } from "@/core/documents";
@@ -319,6 +319,9 @@ export const coreRouter = api.core.router({
   costs: {
     list: api.core.costs.list.handler(({ input, context }) => listCosts(context.ctx, input, context.t)),
     link: api.core.costs.link.handler(({ input, context }) => linkCosts(context.ctx, input)),
+    targets: api.core.costs.targets.handler(({ input, context }) => listCostTargets(context.ctx, input)),
+    allocate: api.core.costs.allocate.handler(({ input, context }) => allocateCost(context.ctx, input, context.t)),
+    deallocate: api.core.costs.deallocate.handler(({ input, context }) => deallocateCost(context.ctx, input)),
   },
   listProposals: {
     list: api.core.listProposals.list.handler(({ input, context }) => listProposals(context.ctx, input)),

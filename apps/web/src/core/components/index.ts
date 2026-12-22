@@ -4,6 +4,7 @@ export { AccountDevicesPage } from "./account-devices-page";
 export { AccountLayout } from "./account-layout";
 export { AccountProfilePage } from "./account-profile-page";
 export { AccountSecurityPage } from "./account-security-page";
+export { AllocatedCosts, type AllocatedCostsProps } from "./allocated-costs";
 export { AppProviders } from "./app-providers";
 export { AttachmentGallery, AttachmentGrid, type AttachmentGalleryProps, type AttachmentGridProps } from "./attachment-gallery";
 export { AttachmentImage, type AttachmentImageProps } from "./attachment-image";

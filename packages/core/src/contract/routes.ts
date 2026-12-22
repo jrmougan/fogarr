@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { base, householdParams, householdRoute } from "./base";
 import { pageOf } from "./pagination";
+import { COST_ALLOCATION_ERRORS } from "../kernel/cost-policy";
 import {
   archiveEntrySchema,
   contactCreateInputSchema,
@@ -33,6 +34,8 @@ import {
   calendarListOutputSchema,
   changePasswordInputSchema,
   changePasswordOutputSchema,
+  costAllocateInputSchema,
+  costDeallocateInputSchema,
   costLinkInputSchema,
   costLinkOutputSchema,
   listProposalAcceptInputSchema,
@@ -43,6 +46,7 @@ import {
   costListInputSchema,
   costSchema,
   costSummarySchema,
+  costTargetListInputSchema,
   recoveryCodesOutputSchema,
   ssoUnlinkInputSchema,
   ssoUnlinkOutputSchema,
@@ -600,7 +604,7 @@ export const coreContract = {
   },
   // Costes de los módulos (RF-NUC-125 a RF-NUC-129). Registrarlos, cambiarlos y borrarlos es
   // cosa del módulo de origen (`@/core/costs` en el servidor): aquí no hay rutas de escritura
-  // salvo «Pasar a Gastos». El permiso de ver los costes de un módulo lo declara su
+  // salvo «Pasar a Gastos» e «Imputar a». El permiso de ver los costes de un módulo lo declara su
   // descriptor (`costs.readPermission`) y el de crear el gasto lo decide el proveedor.
   costs: {
     list: base
@@ -614,6 +618,25 @@ export const coreContract = {
       .route({ method: "POST", path: householdRoute("/costs/link"), summary: "«Pasar a Gastos»: crea y enlaza el gasto de unos costes" })
       .input(householdParams.extend(costLinkInputSchema.shape))
       .output(costLinkOutputSchema),
+    // Imputar un gasto ya creado a una entidad (RF-NUC-174). Hacen falta poder editar el gasto y
+    // registrar costes en el destino: los dos los comprueba el servicio.
+    targets: base
+      .meta({ module: "core", permission: "core.household.read", since: 38 })
+      .route({ method: "GET", path: householdRoute("/costs/targets"), summary: "Entidades a las que el miembro puede imputar un gasto" })
+      .input(householdParams.extend(costTargetListInputSchema.shape))
+      .output(pageOf(resolvedEntitySchema)),
+    allocate: base
+      .meta({ module: "core", permission: "core.household.read", since: 38 })
+      .errors(COST_ALLOCATION_ERRORS)
+      .route({ method: "POST", path: householdRoute("/costs/allocate"), summary: "«Imputar a»: asocia un gasto ya creado a una entidad, o cambia a cuál" })
+      .input(householdParams.extend(costAllocateInputSchema.shape))
+      .output(costSchema),
+    deallocate: base
+      .meta({ module: "core", permission: "core.household.read", since: 38 })
+      .errors(COST_ALLOCATION_ERRORS)
+      .route({ method: "POST", path: householdRoute("/costs/deallocate"), summary: "Deja de imputar un gasto, sin borrarlo" })
+      .input(householdParams.extend(costDeallocateInputSchema.shape))
+      .output(z.object({ expenseId: z.string() })),
   },
   // Propuestas a listas (RF-NUC-170 y RF-NUC-171; RF-LIS-36). Proponer es cosa del módulo de
   // origen (`@/core/list-proposals` en el servidor): aquí solo se ven, se confirman y se

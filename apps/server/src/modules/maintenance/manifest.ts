@@ -53,6 +53,7 @@ const manifest: ServerModuleManifest = {
   ],
   providers: {
     calendar: () => import("./server/calendar").then((m) => m.maintenanceCalendar),
+    costTargets: () => import("./server/cost-targets").then((m) => m.maintenanceCostTargets),
     contactUsage: () => import("./server/contact-usage").then((m) => m.maintenanceContactUsage),
     export: () => import("./server/export").then((m) => m.maintenanceExporter),
     mcp: () => import("./mcp/tools").then((m) => m.maintenanceTools),

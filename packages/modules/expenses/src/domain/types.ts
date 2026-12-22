@@ -339,6 +339,13 @@ export const expenseOriginSchema = z.object({
 });
 export type ExpenseOrigin = z.infer<typeof expenseOriginSchema>;
 
+/**
+ * A qué está imputado un gasto (RF-NUC-174). Todo menos el módulo falta si quien mira no puede ver
+ * la entidad: ni su nombre ni su identificador.
+ */
+export const expenseAllocationSchema = expenseOriginSchema.partial({ entityType: true, entityId: true });
+export type ExpenseAllocation = z.infer<typeof expenseAllocationSchema>;
+
 /** Gasto tal como lo devuelve la API: importes en céntimos y fecha civil. */
 export const expenseSchema = z.object({
   id: z.string(),
@@ -393,6 +400,8 @@ export const expenseSchema = z.object({
    * Gastos. `title`, `icon` y `href` (ruta completa) solo si quien mira puede ver esa entidad.
    */
   origin: expenseOriginSchema.nullable().optional(),
+  /** @since 38 A qué entidad de otro módulo se ha imputado desde Gastos (RF-NUC-174), o nulo. Nunca a la vez que `origin`. */
+  allocation: expenseAllocationSchema.nullable().optional(),
 });
 export type Expense = z.infer<typeof expenseSchema>;
 

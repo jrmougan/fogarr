@@ -1,8 +1,8 @@
-import { useInfiniteQuery, useMutation, useQueryClient, type QueryKey } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient, type QueryKey } from "@tanstack/react-query";
 import { useState } from "react";
 import type { Cost, Member } from "../contract/schemas";
 import { COST_PROVIDER } from "../kernel/cost-policy";
-import type { ModuleId } from "../kernel/entity-ref";
+import { MODULE_IDS, type ModuleId } from "../kernel/entity-ref";
 import { checkCostField, costFieldLock, expenseOffer, initialCostValues, type CostFieldOutput, type CostFieldProblems, type CostFieldValues } from "../lib/cost-field";
 import type { PlainDate } from "../lib/dates";
 import { useApiContext } from "./api-provider";
@@ -20,7 +20,7 @@ export interface CostSubject {
  * Costes imputados a una entidad, del más reciente al más antiguo, paginados por cursor
  * (`contract.core.costs.list`, revisión 29). Cada página trae el total del filtro COMPLETO.
  */
-export function useCosts(householdId: string, subject: CostSubject, range: { from?: PlainDate | undefined; to?: PlainDate | undefined } = {}) {
+export function useCosts(householdId: string, subject: CostSubject, range: { from?: PlainDate | undefined; to?: PlainDate | undefined; sourceModule?: ModuleId | undefined } = {}) {
   const api = useCoreApi();
   return useInfiniteQuery(
     api.costs.list.infiniteOptions({
@@ -31,6 +31,8 @@ export function useCosts(householdId: string, subject: CostSubject, range: { fro
         subjectId: subject.entityId,
         ...(range.from ? { from: range.from } : {}),
         ...(range.to ? { to: range.to } : {}),
+        // `expenses`: solo los de gastos imputados desde Gastos (RF-NUC-174).
+        ...(range.sourceModule ? { sourceModule: range.sourceModule } : {}),
         ...(cursor ? { cursor } : {}),
       }),
       initialPageParam: undefined,
@@ -75,6 +77,54 @@ export function useLinkCosts() {
       },
     }),
   );
+}
+
+/**
+ * Caduca lo leído de los módulos cuyas entidades admiten gastos imputados, que cuentan su importe
+ * (RF-NUC-174). La llama también Gastos: editar o borrar un gasto imputado cambia esos totales.
+ */
+export function useInvalidateCostTargets(): () => Promise<void> {
+  const { utils } = useApiContext();
+  const queryClient = useQueryClient();
+  return async () => {
+    // El destino anterior puede ser de otro módulo: se caducan todos los demás.
+    const modules = MODULE_IDS.flatMap((id) => (id === COST_PROVIDER.moduleId ? [] : ((utils[id] as { key(): QueryKey } | undefined) ?? [])));
+    await Promise.all(modules.map((slice) => queryClient.invalidateQueries({ queryKey: slice.key() })));
+  };
+}
+
+/** Lo que cambia al imputar un gasto o dejar de imputarlo: costes, gastos, actividad y lo leído de los módulos de destino. */
+function useInvalidateAllocations(): () => Promise<void> {
+  const queryClient = useQueryClient();
+  const api = useCoreApi();
+  const invalidateCosts = useInvalidateCosts();
+  const invalidateProvider = useInvalidateCostProvider();
+  const invalidateTargets = useInvalidateCostTargets();
+  return async () => {
+    await Promise.all([invalidateCosts(), invalidateProvider(), invalidateTargets(), queryClient.invalidateQueries({ queryKey: api.activity.key() })]);
+  };
+}
+
+/** A qué se puede imputar un gasto (`contract.core.costs.targets`, RF-NUC-174). Solo lo que el miembro ve y donde puede registrar costes. */
+export function useCostTargets(householdId: string, q: string, options: { enabled?: boolean } = {}) {
+  const api = useCoreApi();
+  const text = q.trim();
+  return useQuery(api.costs.targets.queryOptions({ input: { householdId, ...(text ? { q: text } : {}) }, enabled: options.enabled ?? true, placeholderData: keepPreviousData }));
+}
+
+/** «Imputar a» o cambiar a qué (`contract.core.costs.allocate`). Con `expectedSubject`, no pisa el cambio de otra persona. */
+export function useAllocateExpense() {
+  const api = useCoreApi();
+  const invalidate = useInvalidateAllocations();
+  // También al fallar: un 409 dice que lo que se ve está atrasado.
+  return useMutation(api.costs.allocate.mutationOptions({ onSettled: invalidate }));
+}
+
+/** Deja de imputar un gasto, sin borrarlo (`contract.core.costs.deallocate`). */
+export function useDeallocateExpense() {
+  const api = useCoreApi();
+  const invalidate = useInvalidateAllocations();
+  return useMutation(api.costs.deallocate.mutationOptions({ onSettled: invalidate }));
 }
 
 /** ¿Ofrece el hogar llevar costes a Gastos al miembro actual? (`expenseOffer`). */

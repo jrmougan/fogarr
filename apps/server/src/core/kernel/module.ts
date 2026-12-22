@@ -169,6 +169,12 @@ export interface CostProvider {
    * `attachmentIds`: solo la factura o el ticket (`EntityDef.costReceiptRoles`).
    */
   create(ctx: HouseholdContext, cost: CostRecord, attachmentIds: string[]): Promise<{ providerRefId: string; existed: boolean }>;
+  /**
+   * Bloquea un gasto ya creado para imputarlo o dejar de imputarlo (RF-NUC-174) y lo devuelve. Con las
+   * reglas de editarlo: 404 si no existe en el hogar, `ForbiddenError` o `PolicyError` si el
+   * miembro no puede editar ESE gasto ahora. No lo cambia.
+   */
+  claim(ctx: HouseholdContext, providerRefId: string): Promise<CostSharedFields & { currency: string; origin: EntityRef | null }>;
   /** Cambia en el gasto SOLO los campos de `changes`: lo demás puede haberse retocado en él. */
   update(ctx: HouseholdContext, providerRefId: string, changes: Partial<CostSharedFields>): Promise<void>;
   /**
@@ -229,6 +235,16 @@ export interface ListTargetProvider {
   lockTargets(ctx: HouseholdContext, listIds: ReadonlyArray<string | undefined>): Promise<void>;
   /** ¿Ve el miembro estos elementos? Devuelve los identificadores visibles (los demás, ni existen para él). */
   visibleItems(ctx: HouseholdContext, itemIds: readonly string[]): Promise<Set<string>>;
+}
+
+/**
+ * Entidades del módulo a las que se puede imputar un gasto ya creado (RF-NUC-174). Obligatorio si
+ * alguna declara `costAllocationPermission`. El núcleo solo lo llama si el miembro tiene ese permiso
+ * y el de ver costes, y resuelve después lo devuelto con el resolutor del módulo.
+ */
+export interface CostTargetProvider {
+  /** Ids que casan con el texto (vacío: todas), en el orden en que se ofrecen; sin las retiradas o archivadas. */
+  search(ctx: HouseholdContext, input: { entityType: string; query: string; limit: number }): Promise<string[]>;
 }
 
 export interface CostRecord {
@@ -432,6 +448,8 @@ export interface ServerModuleManifest {
     search?: () => Promise<SearchProvider>;
     /** Solo `expenses`. */
     costs?: () => Promise<CostProvider>;
+    /** Si alguna entidad del módulo admite gastos imputados (RF-NUC-174). */
+    costTargets?: () => Promise<CostTargetProvider>;
     /** Herramientas MCP del módulo (RF-NUC-144). */
     mcp?: () => Promise<readonly McpTool[]>;
     export?: () => Promise<HouseholdExporter>;

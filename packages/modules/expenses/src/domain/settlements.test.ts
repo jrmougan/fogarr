@@ -286,7 +286,9 @@ describe("RF-GAS-34, RF-GAS-35, RF-GAS-36: el libro cuadra tras cualquier secuen
     for (let size = 1; size <= 7; size += 1) {
       for (let seed = 1; seed <= 6; seed += 1) simulate(seed * 100 + size, size, 250);
     }
-  });
+    // Plazo propio: son 42 simulaciones de 250 pasos (1,5 s a solas) y, con la máquina del CI
+    // cargada, pasó de los 5 s por defecto. Las semillas son fijas: tarde lo que tarde, el resultado es el mismo.
+  }, 30_000);
 
   it("es determinista: la misma semilla da los mismos saldos y el mismo plan en cada paso", () => {
     expect(simulate(4242, 5, 120)).toEqual(simulate(4242, 5, 120));

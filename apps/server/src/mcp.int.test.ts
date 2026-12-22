@@ -6,6 +6,7 @@ import type { Reminder, ReminderClosed } from "@fogarr/core/contract";
 import { addToPlainDate, todayIn } from "@fogarr/core/lib/dates";
 import { createId } from "@fogarr/core/lib/ids";
 import { loadEnv, SERVER_VERSION } from "@/core/config";
+import { costTools } from "@/core/mcp";
 import { integrationDatabaseAvailable, integrationDb, useFreshDatabase, type FreshDatabase } from "@/core/testing/integration";
 import { createMcpHarness } from "@/core/testing/mcp";
 import { registry } from "@/modules/registry";
@@ -321,8 +322,8 @@ describe.skipIf(!integrationDatabaseAvailable())("servidor MCP: protocolo y núc
   });
 
   it("RF-NUC-147: cada herramienta registrada del núcleo se ha ejecutado de verdad en este fichero", () => {
-    // `core_list_calendar` necesita proveedores de agenda falsos (`calendar.int.test.ts`); `core_find_contact`, `mcp-contacts.int.test.ts`.
-    const core = deps.mcpToolNames.filter((name) => name.startsWith("core_") && name !== "core_list_calendar" && name !== "core_find_contact");
+    // `core_list_calendar` necesita proveedores de agenda falsos (`calendar.int.test.ts`); `core_find_contact`, `mcp-contacts.int.test.ts`; las de imputar gastos, `cost-allocations.int.test.ts`.
+    const core = deps.mcpToolNames.filter((name) => name.startsWith("core_") && name !== "core_list_calendar" && name !== "core_find_contact" && !costTools.some((tool) => tool.name === name));
     expect(core.filter((name) => !mcp.succeeded.has(name))).toEqual([]);
   });
 });

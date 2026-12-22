@@ -861,6 +861,8 @@ export const costReportSchema = z.object({
       label: z.string(),
       interventionsCents: z.number().int(),
       billsCents: z.number().int(),
+      /** @since 38 Gastos imputados a los elementos desde Gastos (RF-NUC-174). */
+      allocatedCents: z.number().int().optional(),
       totalCents: z.number().int(),
     }),
   ),

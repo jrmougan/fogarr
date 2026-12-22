@@ -1018,6 +1018,8 @@ export const costListInputSchema = pageQuerySchema.extend({
   subjectId: z.string().min(1).max(64),
   from: z.string().optional(),
   to: z.string().optional(),
+  /** @since 38 Solo los que origina este módulo; `expenses`: los de gastos imputados (RF-NUC-174). */
+  sourceModule: z.enum(MODULE_IDS).optional(),
 });
 export type CostListInput = z.infer<typeof costListInputSchema>;
 
@@ -1045,6 +1047,28 @@ export const costLinkOutputSchema = z.object({
   remaining: z.number().int(),
 });
 export type CostLinkOutput = z.infer<typeof costLinkOutputSchema>;
+
+export const COST_TARGETS_MAX = 50;
+
+/** `costs.targets`: a qué se puede imputar un gasto (RF-NUC-174). */
+export const costTargetListInputSchema = z.object({
+  q: z.string().trim().max(100).optional(),
+  /** Por tipo de entidad; por defecto, 20. */
+  limit: z.coerce.number().int().min(1).max(COST_TARGETS_MAX).optional(),
+});
+export type CostTargetListInput = z.infer<typeof costTargetListInputSchema>;
+
+/** `costs.allocate`. `expectedSubject`: a qué estaba imputado cuando se leyó (`null`, a nada); si ya no es así, 409. */
+export const costAllocateInputSchema = z.object({
+  expenseId: z.string().min(1).max(64),
+  subject: entityRefSchema,
+  expectedSubject: entityRefSchema.nullable().optional(),
+});
+export type CostAllocateInput = z.infer<typeof costAllocateInputSchema>;
+
+/** `costs.deallocate`. `expenseId`: el del gasto, aunque ya se haya borrado (`source.entityId` del coste). */
+export const costDeallocateInputSchema = costAllocateInputSchema.pick({ expenseId: true, expectedSubject: true });
+export type CostDeallocateInput = z.infer<typeof costDeallocateInputSchema>;
 
 // ---------------------------------------------------------------------------------------
 // Propuestas a listas (RF-NUC-170 y RF-NUC-171; RF-LIS-36).

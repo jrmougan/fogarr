@@ -8,6 +8,7 @@ import { warrantyStatus } from "@fogarr/module-maintenance/domain/warranty";
 import { listForMany } from "@/core/attachments";
 import { assertContact } from "@/core/contacts";
 import { jsonb, toPage, type TenantDb } from "@/core/db";
+import { removeAllocationsFor } from "@/core/costs";
 import { archiveDocumentsFor, removeDocumentsFor, restoreDocumentsFor } from "@/core/documents";
 import { emit } from "@/core/events";
 import type { Translate } from "@/core/i18n";
@@ -343,6 +344,8 @@ export async function removeAsset(ctx: HouseholdContext, input: In["remove"], _t
     await releaseTasksOfAsset(ctx, tx, row.id);
     await releaseWarranties(ctx, tx, warranties.map((warranty) => warranty.id));
     await removeDocumentsFor(ctx, assetRef(row.id), { tx });
+    // Los gastos imputados a él se quedan en Gastos (RF-NUC-174).
+    await removeAllocationsFor(ctx, assetRef(row.id), { tx });
     await releaseAttachments(ctx, tx, [assetRef(row.id)]);
     await tx.deleteFrom("maintenance_asset").where("id", "=", row.id).execute();
     await announce(ctx, tx, "deleted", row);

@@ -71,7 +71,7 @@ Ninguna abierta: MA-1 y MA-6 se resolvieron el 2026-12-21 (grupo 12).
 ## 8. Mascotas (`04-mascotas.md` §11) · fase 6d
 
 - **MS-1** · **B** (n.º 11) ¿Qué animales hay hoy en tu hogar? Prioriza plantillas, iconos y tipos de rutina. *Sin valor por defecto.*
-- **VE-2** (mascotas) · **C** (n.º 2) ¿Se podrá imputar a una mascota un gasto ya creado en Gastos, como el ticket fotografiado de la tienda de animales? Para Vehículos ya está respondida: no. *No en v1: el coste se apunta en Mascotas y genera el gasto.*
+- **VE-2** (mascotas) · **C** (n.º 2) ¿Se podrá imputar a una mascota un gasto ya creado en Gastos, como el ticket fotografiado de la tienda de animales? Para Vehículos ya está respondida: no. *Resuelta (2026-12-21): sí; «Imputar a», desde el detalle del gasto, una mascota, un vehículo, una vivienda o un elemento suyo, con un mecanismo común (RF-NUC-174).*
 
 ## 9. Arquitectura y pila (`05-clientes-y-api.md` §9; `01-stack.md` §6 y §7)
 
@@ -219,7 +219,7 @@ Respuestas del usuario, con su fecha. El detalle y las consecuencias de cada una
 | Código | Pregunta | Respuesta |
 |---|---|---|
 | VE-1 | Corte del MVP del módulo | El propuesto |
-| VE-2 (vehículos) | Ticket de gasolinera o gasto ya creado | OCR, no en v1; el repostaje solo entra por Vehículos. Para Mascotas sigue abierta (grupo 8) |
+| VE-2 (vehículos) | Ticket de gasolinera o gasto ya creado | OCR, no en v1; el repostaje solo entra por Vehículos. Imputar a un vehículo un gasto ya creado, sí (RF-NUC-174, 2026-12-21) |
 | VE-3 | Apuntar sin cobertura | **(cambia)** Repostaje, lectura y avería, en cola (`05` §6) |
 | VE-4 | Próxima ITV | Sugerencia editable |
 | VE-5 | Vehículos en el hogar personal o solo para conductores | No |

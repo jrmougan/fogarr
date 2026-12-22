@@ -1,44 +1,23 @@
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { useTranslations } from "use-intl";
-import { useHousehold, useMembers } from "@fogarr/core/client";
+import { useMembers } from "@fogarr/core/client";
 import { useCategories } from "@fogarr/module-expenses/client/use-categories";
 import { useExpense, useRemoveExpense } from "@fogarr/module-expenses/client/use-expenses";
 import { groupLinesByAssignees } from "@fogarr/module-expenses/domain/receipt";
 import { formatQuantityInput } from "@fogarr/module-expenses/domain/receipt-draft";
-import type { ExpenseOrigin } from "@fogarr/module-expenses/domain/types";
 import { errorText } from "@/core/api";
 import { attachmentUrl } from "@/core/attachments";
-import { InternalLink } from "@/core/components";
-import { can, type HouseholdView } from "@/core/household";
+import { can, type HouseholdView, type WebRegistry } from "@/core/household";
 import { Button, Card, ConfirmDialog } from "@/ui";
 import { ColorDot } from "../components/color-dot";
 import { EntityActivity } from "../components/entity-activity";
+import { ExpenseAllocationRow } from "../components/expense-allocation";
+import { OriginValue, useOriginTitle } from "../components/origin-value";
 import { SettledBalanceNotice } from "../components/settled-balance-notice";
 import { SettlingNotice } from "../components/settling-notice";
 import { useMoney } from "../components/use-money";
 import { useRecurrenceLabel } from "../components/use-recurrence-label";
-
-/**
- * Procedencia de un gasto que nació de un coste de otro módulo (RF-GAS-57). El título y la
- * ruta los resuelve el servidor solo si quien mira puede ver la entidad; si no, el nombre del módulo.
- */
-function OriginValue({ householdId, origin }: { householdId: string; origin: ExpenseOrigin }) {
-  const info = useHousehold(householdId);
-  const title = origin.title ?? info.data?.modules.find((module) => module.id === origin.moduleId)?.name ?? origin.moduleId;
-  return (
-    <>
-      {origin.href ? (
-        <InternalLink href={origin.href} className="text-primary hover:underline">
-          {title}
-        </InternalLink>
-      ) : (
-        title
-      )}
-      {origin.subtitle ? <span className="text-muted"> · {origin.subtitle}</span> : null}
-    </>
-  );
-}
 
 /**
  * Detalle de un gasto (RF-GAS-06): importe, fecha, categoría, quién pagó, la parte de cada
@@ -46,7 +25,7 @@ function OriginValue({ householdId, origin }: { householdId: string; origin: Exp
  * y el resumen «Común / Solo X»), con «Editar» y «Eliminar» según los permisos (que solo
  * ocultan los botones: decide el servidor).
  */
-export function ExpenseDetailPage({ household, expenseId, onRemoved }: { household: HouseholdView; expenseId: string; onRemoved(): void }) {
+export function ExpenseDetailPage({ household, registry, expenseId, onRemoved }: { household: HouseholdView; registry: WebRegistry; expenseId: string; onRemoved(): void }) {
   const t = useTranslations();
   const { money, date, decimal } = useMoney();
   const ruleLabel = useRecurrenceLabel();
@@ -54,6 +33,7 @@ export function ExpenseDetailPage({ household, expenseId, onRemoved }: { househo
   const members = useMembers(household.id, { includeInactive: true });
   const categories = useCategories(household.id);
   const remove = useRemoveExpense();
+  const allocatedTo = useOriginTitle(household.id, expense.data?.allocation);
   const [confirming, setConfirming] = useState(false);
   const params = { householdId: household.id };
 
@@ -186,9 +166,15 @@ export function ExpenseDetailPage({ household, expenseId, onRemoved }: { househo
             </>
           ) : null}
         </dl>
+        <ExpenseAllocationRow household={household} registry={registry} expense={data} canEdit={canEdit} />
         {data.origin && (canEdit || canRemove) ? (
           <p className="text-sm text-muted" data-testid="expense-origin-note">
             {t("expenses.detail.originNote")}
+          </p>
+        ) : null}
+        {data.allocation && (canEdit || canRemove) ? (
+          <p className="text-sm text-muted" data-testid="expense-allocation-note">
+            {t("expenses.allocation.note")}
           </p>
         ) : null}
       </Card>
@@ -296,6 +282,7 @@ export function ExpenseDetailPage({ household, expenseId, onRemoved }: { househo
       >
         <p>{t("expenses.detail.deleteBody", { description: data.description })}</p>
         {data.origin ? <p data-testid="expense-origin-delete-note">{t("expenses.detail.originDeleteNote")}</p> : null}
+        {data.allocation ? <p data-testid="expense-allocation-delete-note">{t("expenses.allocation.deleteNote", { title: allocatedTo })}</p> : null}
         {data.affectsSettledBalance ? <SettledBalanceNotice action="delete" /> : null}
         {remove.isError ? (
           <p role="alert" className="text-danger">

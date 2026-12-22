@@ -52,7 +52,7 @@ export const expensesTools: readonly McpTool[] = [
       from: dateSchema.optional().describe("Desde esta fecha, incluida (AAAA-MM-DD)."),
       to: dateSchema.optional().describe("Hasta esta fecha, incluida (AAAA-MM-DD)."),
       hasReceipt: z.boolean().optional().describe("true: solo con ticket (imagen o desglose); false: solo sin él."),
-      originModule: idSchema.optional().describe("Solo los que vienen de un coste de este módulo: pets, vehicles o maintenance."),
+      originModule: idSchema.optional().describe("Solo los que vienen de un registro de este módulo o se le han imputado: pets, vehicles o maintenance."),
       includeSettlements: z.boolean().optional().describe("true: añade en settlements los pagos entre miembros de las mismas fechas."),
       cursor: cursorSchema,
       limit: limitSchema,
@@ -71,7 +71,7 @@ export const expensesTools: readonly McpTool[] = [
   defineMcpTool({
     name: "expenses_get_expense",
     title: "Ver un gasto",
-    description: `Un gasto con las partes de cada miembro, sus etiquetas, el desglose del ticket y su recurrencia. Guarda su updatedAt para editarlo sin pisar cambios ajenos. affectsSettledBalance=true avisa de que cambiarlo mueve un saldo ya liquidado. Si origin no es null, el gasto viene de otro módulo (un repostaje, una factura): dilo. ${UNTRUSTED}`,
+    description: `Un gasto con las partes de cada miembro, sus etiquetas, el desglose del ticket y su recurrencia. Guarda su updatedAt para editarlo sin pisar cambios ajenos. affectsSettledBalance=true avisa de que cambiarlo mueve un saldo ya liquidado. Si origin no es null, el gasto viene de otro módulo (un repostaje, una factura): dilo. allocation dice a qué está imputado (core_allocate_expense). ${UNTRUSTED}`,
     access: "read",
     permission: "expenses.expense.read",
     input: z.object({ expenseId: expenseIdSchema }),
@@ -99,7 +99,7 @@ export const expensesTools: readonly McpTool[] = [
   defineMcpTool({
     name: "expenses_delete_expense",
     title: "Borrar un gasto",
-    description: `Borra un gasto con su reparto y su desglose, y corrige los saldos. No se puede deshacer. Los gastos de otra persona exigen el rol MEMBER o superior. Borrar una ocurrencia no termina su serie recurrente. Si origin no es null, el coste sigue en el módulo del que viene, ya sin gasto. ${CONFIRM}`,
+    description: `Borra un gasto con su reparto y su desglose, y corrige los saldos. No se puede deshacer. Los gastos de otra persona exigen el rol MEMBER o superior. Borrar una ocurrencia no termina su serie recurrente. Si origin no es null, el coste sigue en el módulo del que viene, ya sin gasto. Si allocation no es null, su coste desaparece de donde estaba imputado: dilo antes de borrar. ${CONFIRM}`,
     access: "destructive",
     permission: "expenses.expense.deleteOwn",
     input: z.object({ expenseId: expenseIdSchema }),

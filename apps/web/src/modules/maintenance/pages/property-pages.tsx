@@ -4,7 +4,7 @@ import { useTranslations } from "use-intl";
 import { useArchiveProperty, useProperties, useProperty, useRemoveProperty, useSetDefaultProperty, useUnarchiveProperty } from "@fogarr/module-maintenance/client/use-properties";
 import { useTaskTemplates } from "@fogarr/module-maintenance/client/use-tasks";
 import { MAINTENANCE_PROPERTY_KINDS, MAINTENANCE_PROPERTY_TENURES, type Property } from "@fogarr/module-maintenance/domain/types";
-import { DocumentList } from "@/core/components";
+import { AllocatedCosts, DocumentList } from "@/core/components";
 import { can, type HouseholdView, type WebRegistry } from "@/core/household";
 import { Button, Card, CheckboxField, ConfirmDialog, Icon, SelectField } from "@/ui";
 import { ChildPage, TabbedPage } from "../components/page";
@@ -147,6 +147,7 @@ function PropertyDetail({ household, registry, property, onRemoved }: { househol
       </div>
       <ErrorNote error={setDefault.error ?? unarchive.error} />
       <RoomsSection household={household} property={property} />
+      {can(household, "maintenance.intervention.readCosts") ? <AllocatedCosts household={household} subject={{ moduleId: "maintenance", entityType: "property", entityId: property.id }} /> : null}
       {can(household, "core.document.read") ? <DocumentList household={household} subject={{ moduleId: "maintenance", entityType: "property", entityId: property.id }} descriptors={registry.descriptors} /> : null}
       <ConfirmDialog
         open={dialog === "archive"}
@@ -178,7 +179,7 @@ function PropertyDetail({ household, registry, property, onRemoved }: { househol
   );
 }
 
-/** Ficha de una vivienda (`/properties/{propertyId}`, RF-MAN-03 y 04): datos, estancias y documentos. */
+/** Ficha de una vivienda (`/properties/{propertyId}`, RF-MAN-03 y 04): datos, estancias, gastos imputados (RF-NUC-174) y documentos. */
 export function PropertyDetailPage({ household, registry, propertyId, onRemoved }: { household: HouseholdView; registry: WebRegistry; propertyId: string; onRemoved(): void }) {
   const t = useTranslations();
   const property = useProperty(household.id, propertyId);

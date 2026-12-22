@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkCostField, expenseOffer, initialCostValues, isLinkableCost, parseCostAmount, type CostHousehold } from "./cost-field";
+import { canAllocateTo, checkCostField, expenseOffer, initialCostValues, isLinkableCost, parseCostAmount, type CostHousehold } from "./cost-field";
 
 const TODAY = "2026-12-20";
 const household = (overrides: Partial<CostHousehold> = {}): CostHousehold => ({
@@ -21,6 +21,16 @@ describe("reglas del campo de coste", () => {
     expect(expenseOffer(household({ status: "SETTLING" }))).toBe("settling");
     expect(expenseOffer(household({ status: "SETTLING", permissions: [] }))).toBe("none");
     expect(expenseOffer(undefined)).toBe("none");
+  });
+
+  it("RF-NUC-174: «Imputar a» solo se ofrece con el hogar y el módulo activos, y con permiso para ver y registrar sus costes", () => {
+    const pets = { id: "pets", costs: { readPermission: "pets.cost.read" }, entities: [{}, { costAllocationPermission: "pets.log.create" }] };
+    const home = (over: Partial<CostHousehold> = {}) => household({ modules: [{ id: "pets", enabled: true }], permissions: ["pets.cost.read", "pets.log.create"], ...over });
+    expect(canAllocateTo(home(), pets)).toBe(true);
+    expect(canAllocateTo(undefined, pets)).toBe(false);
+    for (const over of [{ status: "SETTLING" }, { status: "ARCHIVED" }, { modules: [{ id: "pets", enabled: false }] }, { permissions: ["pets.cost.read"] }, { permissions: ["pets.log.create"] }]) expect(canAllocateTo(home(over), pets), JSON.stringify(over)).toBe(false);
+    expect(canAllocateTo(home(), { ...pets, entities: [{}] })).toBe(false);
+    expect(canAllocateTo(home(), { id: "pets", entities: pets.entities })).toBe(false);
   });
 
   it("RF-NUC-125: un coste nuevo parte de hoy, del miembro actual y de la casilla marcada", () => {

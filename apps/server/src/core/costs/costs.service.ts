@@ -1,6 +1,6 @@
 import type { Selectable } from "kysely";
 import { COST_DESCRIPTION_MAX, COST_LINK_MAX, type Cost, type CostLinkInput, type CostLinkOutput, type CostListInput, type CostSummary, type CostWarningReason, type Page } from "@fogarr/core/contract";
-import { COST_EXPENSE_FIXED, COST_LOCKED_ERRORS, COST_PROVIDER, entityRefKey, ForbiddenError, isDomainError, isModuleId, NotFoundError, PolicyError, ValidationError, type CostLockedCode, type EntityRef } from "@fogarr/core/kernel";
+import { COST_EXPENSE_FIXED, COST_LOCKED_ERRORS, COST_PROVIDER, COST_PROVIDER_ENTITY, entityRefKey, ForbiddenError, isAllocatedCost, isDomainError, isModuleId, NotFoundError, PolicyError, ValidationError, type CostLockedCode, type EntityRef } from "@fogarr/core/kernel";
 import { isPlainDate } from "@fogarr/core/lib/dates";
 import { createId } from "@fogarr/core/lib/ids";
 import { listFor } from "@/core/attachments";
@@ -45,7 +45,7 @@ export type CostPatch = Partial<Pick<RecordCostInput, "amountCents" | "date" | "
 export type CostRange = { from?: string | undefined; to?: string | undefined };
 export type ProviderChange = Partial<CostSharedFields> | { deleted: true };
 
-type CostRow = Selectable<DB["core_cost"]>;
+export type CostRow = Selectable<DB["core_cost"]>;
 /** Lo que se puede cambiar de un coste ya registrado. */
 type CostFields = Pick<CostRow, "amountCents" | "date" | "description" | "categoryHint" | "paidByMemberId" | "subjectModule" | "subjectType" | "subjectId">;
 
@@ -73,7 +73,7 @@ function assertRange(range: CostRange): void {
   if (range.to !== undefined) assertDate(range.to, "to");
 }
 
-const entityDefOf = (ref: Pick<EntityRef, "moduleId" | "entityType">) =>
+export const entityDefOf = (ref: Pick<EntityRef, "moduleId" | "entityType">) =>
   costsConfig().descriptors.find((descriptor) => descriptor.id === ref.moduleId)?.entities.find((entity) => entity.type === ref.entityType);
 
 /**
@@ -81,7 +81,7 @@ const entityDefOf = (ref: Pick<EntityRef, "moduleId" | "entityType">) =>
  * con `ctx.db`: una entidad de otro hogar no se resuelve, igual que una inexistente. Todas las
  * referencias son del mismo módulo y tipo.
  */
-async function allResolve(ctx: HouseholdContext, refs: readonly [EntityRef, ...EntityRef[]]): Promise<boolean> {
+export async function allResolve(ctx: HouseholdContext, refs: readonly [EntityRef, ...EntityRef[]]): Promise<boolean> {
   const { moduleId, entityType } = refs[0];
   if (!isModuleId(moduleId) || !ctx.canAccessModule(moduleId) || !entityDefOf(refs[0])) return false;
   const load = costsConfig().resolver(moduleId, entityType);
@@ -119,7 +119,7 @@ async function requireSubjects(ctx: HouseholdContext, subjects: readonly EntityR
  * `FOR UPDATE` (como explica `lockActiveMembers` de Gastos) y espera. Va antes de leer miembros
  * y de insertar, cuya clave ajena bloquearía el hogar después de los miembros.
  */
-async function lockHousehold(tx: TenantDb): Promise<void> {
+export async function lockHousehold(tx: TenantDb): Promise<void> {
   await tx.selectFrom("core_household").select("id").forKeyShare().execute();
 }
 
@@ -131,20 +131,24 @@ async function assertActiveMember(tx: TenantDb, memberId: string): Promise<void>
 // ---------------------------------------------------------------------------------------
 // Filas
 
-const sourceOf = (row: CostRow) => ({ moduleId: row.sourceModule, entityType: row.sourceType, entityId: row.sourceId }) as EntityRef;
-const subjectOf = (row: CostRow) => ({ moduleId: row.subjectModule, entityType: row.subjectType, entityId: row.subjectId }) as EntityRef;
+/** El origen de un coste nacido de imputar un gasto ya creado (RF-NUC-174): el propio gasto. */
+export const expenseSource = (expenseId: string): EntityRef => ({ moduleId: COST_PROVIDER.moduleId, entityType: COST_PROVIDER_ENTITY, entityId: expenseId });
 
-async function findBySource(db: TenantDb, source: EntityRef): Promise<CostRow | undefined> {
-  return db
+const sourceOf = (row: CostRow) => ({ moduleId: row.sourceModule, entityType: row.sourceType, entityId: row.sourceId }) as EntityRef;
+export const subjectOf = (row: CostRow) => ({ moduleId: row.subjectModule, entityType: row.subjectType, entityId: row.subjectId }) as EntityRef;
+
+/** `lock` bloquea la fila: solo con el gasto y el hogar ya bloqueados. Hace falta si puede ser de un gasto imputado, que se borra con su entidad sin la clave del origen. */
+export async function findBySource(db: TenantDb, source: EntityRef, { lock = false } = {}): Promise<CostRow | undefined> {
+  const query = db
     .selectFrom("core_cost")
     .selectAll()
     .where("sourceModule", "=", source.moduleId)
     .where("sourceType", "=", source.entityType)
-    .where("sourceId", "=", source.entityId)
-    .executeTakeFirst();
+    .where("sourceId", "=", source.entityId);
+  return (lock ? query.forUpdate() : query).executeTakeFirst();
 }
 
-function bySubject(db: TenantDb, subject: EntityRef, range: CostRange = {}) {
+function bySubject(db: TenantDb, subject: EntityRef, range: CostRange = {}, sourceModule?: string) {
   let query = db
     .selectFrom("core_cost")
     .where("subjectModule", "=", subject.moduleId)
@@ -152,6 +156,7 @@ function bySubject(db: TenantDb, subject: EntityRef, range: CostRange = {}) {
     .where("subjectId", "=", subject.entityId);
   if (range.from !== undefined) query = query.where("date", ">=", range.from);
   if (range.to !== undefined) query = query.where("date", "<=", range.to);
+  if (sourceModule !== undefined) query = query.where("sourceModule", "=", sourceModule);
   return query;
 }
 
@@ -163,12 +168,25 @@ async function write(ctx: HouseholdContext, row: CostRow, changes: Partial<CostF
 
 const UNLINK = { status: "UNLINKED", providerModule: null, providerRefId: null } as const;
 
-async function emitCost(ctx: HouseholdContext, name: "core.cost.recorded" | "core.cost.updated" | "core.cost.removed" | "core.cost.detached", row: CostRow, origin: "MODULE" | "PROVIDER"): Promise<void> {
+export async function emitCost(ctx: HouseholdContext, name: "core.cost.recorded" | "core.cost.updated" | "core.cost.removed" | "core.cost.detached", row: CostRow, origin: "MODULE" | "PROVIDER"): Promise<void> {
   await emit(ctx, name, { costId: row.id, source: sourceOf(row), subject: subjectOf(row), amountCents: row.amountCents, origin });
 }
 
+/** Actividad de imputar o dejar de imputar (RF-NUC-174): cuelga del gasto y nombra solo el módulo. */
+export async function announceAllocation(ctx: HouseholdContext, event: "core.cost.allocated" | "core.cost.deallocated", row: CostRow): Promise<void> {
+  const source = expenseSource(row.sourceId);
+  const subject = subjectOf(row);
+  const nameKey = costsConfig().descriptors.find((descriptor) => descriptor.id === subject.moduleId)?.nameKey ?? subject.moduleId;
+  await emit(ctx, event, { costId: row.id, source, subject }, { tx: ctx.db, ref: source, summaryParams: { description: row.description, module: { i18n: nameKey } } });
+}
+
+export async function dropCost(ctx: HouseholdContext, row: CostRow, origin: "MODULE" | "PROVIDER"): Promise<void> {
+  await ctx.db.deleteFrom("core_cost").where("id", "=", row.id).execute();
+  await emitCost(ctx, "core.cost.removed", row, origin);
+}
+
 /** Abre (o se une a) la transacción y toma la clave del origen: lo primero de toda escritura. */
-function writing<T>(ctx: HouseholdContext, source: EntityRef, run: (ctx: HouseholdContext) => Promise<T>): Promise<T> {
+export function writing<T>(ctx: HouseholdContext, source: EntityRef, run: (ctx: HouseholdContext) => Promise<T>): Promise<T> {
   return ctx.db.transaction(async (tx) => {
     await lockCostSource(tx, source);
     return run({ ...ctx, db: tx });
@@ -183,7 +201,7 @@ export async function lockCostSource(tx: TenantDb, source: EntityRef): Promise<v
 // ---------------------------------------------------------------------------------------
 // Proveedor
 
-interface ActiveProvider {
+export interface ActiveProvider {
   moduleId: string;
   provider: CostProvider;
 }
@@ -192,7 +210,7 @@ interface ActiveProvider {
  * El proveedor, si está activo en el hogar AHORA (leído en la transacción). Que el miembro no
  * tenga acceso a Gastos no lo hace inactivo: eso lo rechaza el proveedor (`FORBIDDEN`).
  */
-async function activeProvider(db: TenantDb): Promise<ActiveProvider | null> {
+export async function activeProvider(db: TenantDb): Promise<ActiveProvider | null> {
   const { provider, disabledModules } = costsConfig();
   if (!provider || disabledModules.includes(provider.moduleId)) return null;
   const row = await db.selectFrom("core_household_module").select("enabled").where("moduleId", "=", provider.moduleId).executeTakeFirst();
@@ -274,7 +292,7 @@ async function toCosts(ctx: HouseholdContext, rows: readonly CostRow[], t: Trans
   });
 }
 
-async function toCost(ctx: HouseholdContext, row: CostRow, t: Translate, reason?: CostWarningReason): Promise<Cost> {
+export async function toCost(ctx: HouseholdContext, row: CostRow, t: Translate, reason?: CostWarningReason): Promise<Cost> {
   const [cost] = await toCosts(ctx, [row], t);
   return { ...(cost as Cost), ...(reason ? { warning: { code: "COST_NOT_LINKED" as const, reason } } : {}) };
 }
@@ -475,8 +493,11 @@ export async function removeCost(ctx: HouseholdContext, source: EntityRef, optio
 /**
  * Sincronización inversa (RF-NUC-128): Gastos avisa de que un gasto ha cambiado o se ha borrado.
  * Se llama DENTRO de su transacción (`ctx.db`) y con `lockCostSource` del origen tomado antes de
- * bloquear el gasto. La descripción del gasto no se copia al coste. Si no hay coste, o nada
- * cambia de valor (el eco de una escritura del propio módulo), no hace nada.
+ * bloquear el gasto. La descripción del gasto no se copia al coste, salvo en uno nacido de imputar
+ * ese gasto, que no tiene otra (RF-NUC-174). Al borrar el gasto, el coste que registró un módulo
+ * queda sin gasto (`DETACHED`); el de haberlo imputado se borra con él, aunque el módulo de la
+ * entidad esté desactivado. Si no hay coste, o nada cambia de valor (el eco de una escritura del
+ * propio módulo), no hace nada.
  *
  * Un coste que se desenlazó al cambiarlo con Gastos desactivado conserva su gasto (mismo origen). Si alguien corrige después el gasto, manda la corrección: el coste toma sus valores y
  * vuelve a estar enlazado. Si no, «Pasar a Gastos» pisaría más tarde lo corregido.
@@ -486,8 +507,14 @@ export async function syncFromProvider(ctx: HouseholdContext, providerRefId: str
   if (!provider) return;
   await ctx.db.transaction(async (tx) => {
     const txCtx = { ...ctx, db: tx };
-    const row = await findBySource(tx, source);
+    const allocated = isAllocatedCost({ source });
+    const row = await findBySource(tx, source, { lock: allocated });
     if (!row || row.status === "DETACHED") return;
+    if (allocated && "deleted" in change) {
+      await dropCost(txCtx, row, "PROVIDER");
+      await announceAllocation(txCtx, "core.cost.deallocated", row);
+      return;
+    }
     if (row.status === "LINKED" && (row.providerModule !== provider.moduleId || row.providerRefId !== providerRefId)) return;
     if ("deleted" in change) {
       await emitCost(txCtx, "core.cost.detached", await write(txCtx, row, { ...UNLINK, status: "DETACHED" }), "PROVIDER");
@@ -497,6 +524,7 @@ export async function syncFromProvider(ctx: HouseholdContext, providerRefId: str
     if (change.amountCents !== undefined && change.amountCents !== row.amountCents) changes.amountCents = change.amountCents;
     if (change.date !== undefined && change.date !== row.date) changes.date = change.date;
     if (change.paidByMemberId !== undefined && change.paidByMemberId !== row.paidByMemberId) changes.paidByMemberId = change.paidByMemberId;
+    if (allocated && change.description !== undefined && change.description !== row.description) changes.description = change.description;
     if (Object.keys(changes).length === 0) return;
     await emitCost(txCtx, "core.cost.updated", await write(txCtx, row, changes), "PROVIDER");
   });
@@ -522,9 +550,9 @@ export async function sumCostsBySubject(ctx: HouseholdContext, subject: EntityRe
   return { totalCents, count };
 }
 
-async function summaryOf(db: TenantDb, subject: EntityRef, range: CostRange = {}): Promise<CostSummary> {
+async function summaryOf(db: TenantDb, subject: EntityRef, range: CostRange = {}, sourceModule?: string): Promise<CostSummary> {
   assertRange(range);
-  return bySubject(db, subject, range)
+  return bySubject(db, subject, range, sourceModule)
     .select((eb) => [
       eb.fn.countAll<number>().as("count"),
       sumInt(eb, "amountCents").as("totalCents"),
@@ -542,8 +570,8 @@ export async function listCosts(ctx: HouseholdContext, input: CostListInput, t: 
   const subject: EntityRef = { moduleId: input.subjectModule, entityType: input.subjectType, entityId: input.subjectId };
   await requireSubjects(ctx, [subject]);
   const range = { from: input.from, to: input.to };
-  const summary = await summaryOf(ctx.db, subject, range);
-  const rows = await keysetPage(bySubject(ctx.db, subject, range).selectAll(), {
+  const summary = await summaryOf(ctx.db, subject, range, input.sourceModule);
+  const rows = await keysetPage(bySubject(ctx.db, subject, range, input.sourceModule).selectAll(), {
     table: "core_cost",
     orderBy: [
       { column: "date", direction: "desc" },
@@ -561,14 +589,15 @@ type LinkOutcome = { kind: "linked" } | { kind: "gone" } | { kind: "failed"; rea
 async function linkOne(ctx: HouseholdContext, candidate: CostRow): Promise<LinkOutcome> {
   try {
     return await writing(ctx, sourceOf(candidate), async (ctx): Promise<LinkOutcome> => {
-      // Se relee con el origen bloqueado: otra petición ha podido enlazarlo, cambiarlo o borrarlo.
-      const row = await ctx.db.selectFrom("core_cost").selectAll().where("id", "=", candidate.id).executeTakeFirst();
+      await lockHousehold(ctx.db);
+      // Se relee bloqueado: otra petición ha podido enlazarlo, cambiarlo o borrarlo. La clave del
+      // origen no basta: borrar una entidad quita sus gastos imputados sin tomarla (RF-NUC-174).
+      const row = await ctx.db.selectFrom("core_cost").selectAll().where("id", "=", candidate.id).forUpdate().executeTakeFirst();
       if (!row) return { kind: "gone" };
       if (row.status === "LINKED") return { kind: "linked" };
       if (row.amountCents === 0) return { kind: "failed", reason: "INVALID", error: invalid("amountCents", "Un coste de 0 € no tiene gasto") };
       const active = await activeProvider(ctx.db);
       if (!active) throw providerInactive();
-      await lockHousehold(ctx.db);
       const outcome = await linkRow(ctx, active, row);
       if ("rejection" in outcome) return { kind: "failed", ...outcome.rejection };
       await emitCost(ctx, "core.cost.updated", outcome.row, "MODULE");
@@ -580,7 +609,7 @@ async function linkOne(ctx: HouseholdContext, candidate: CostRow): Promise<LinkO
   }
 }
 
-const providerInactive = () => new PolicyError("COST_PROVIDER_INACTIVE", "Gastos no está activo en este hogar");
+export const providerInactive = () => new PolicyError("COST_PROVIDER_INACTIVE", "Gastos no está activo en este hogar");
 /** Gastos rechazará TODOS: lo impide el hogar o el permiso general, no un gasto concreto. */
 const rejectsEverything = (ctx: HouseholdContext) => ctx.household.status !== "ACTIVE" || !ctx.can(COST_PROVIDER.createPermission);
 const isRejected = (reason: string) => reason === "POLICY" || reason === "FORBIDDEN";

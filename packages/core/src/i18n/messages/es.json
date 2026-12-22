@@ -623,6 +623,10 @@
       "document": {
         "created": "Se añadió un documento al archivador",
         "deleted": "Se borró un documento del archivador"
+      },
+      "cost": {
+        "allocated": "Se imputó el gasto «{description}» a {module}",
+        "deallocated": "El gasto «{description}» dejó de estar imputado a {module}"
       }
     },
     "apiKeys": {
@@ -687,6 +691,10 @@
       "detached": "Su gasto se borró en Gastos",
       "toExpenses": "Pasar a Gastos",
       "linked": "Añadido a Gastos",
+      "allocated": {
+        "title": "Gastos imputados",
+        "more": "Ver más"
+      },
       "notLinked": "No se ha podido añadir a Gastos",
       "reason": {
         "POLICY": "El hogar no admite gastos en su estado actual",
@@ -1332,6 +1340,8 @@
     "API_KEY_LIMIT": "Has alcanzado el máximo de claves de API. Revoca alguna para crear otra",
     "EXPORT_IN_PROGRESS": "Ya se está preparando una exportación de este hogar",
     "COST_PROVIDER_INACTIVE": "Gastos no está activo en este hogar",
+    "EXPENSE_HAS_ORIGIN": "Este gasto ya viene de un registro de otro módulo. Cambia ese registro",
+    "COST_ALLOCATION_CONFLICT": "Alguien ha cambiado a la vez a qué está imputado este gasto. Míralo de nuevo antes de cambiarlo",
     "COST_LOCKED_SETTLING": "No se ha guardado: el hogar está saldando cuentas y el gasto de este coste no se puede cambiar. Vuelve a intentarlo cuando el hogar esté activo, o deja el importe, la fecha y quién pagó como estaban",
     "COST_LOCKED_ARCHIVED": "No se ha guardado: el hogar está archivado y el gasto de este coste no se puede cambiar. Reactiva antes el hogar",
     "COST_LOCKED_FORBIDDEN": "No se ha guardado: no tienes permiso para cambiar el gasto de este coste. Pide el cambio a quien lo añadió o a quien administra el hogar, o deja el importe, la fecha y quién pagó como estaban",

@@ -6,6 +6,22 @@
 export const COST_PROVIDER = { moduleId: "expenses", createPermission: "expenses.expense.create" } as const;
 
 /**
+ * El tipo de entidad del gasto. Es el ORIGEN de un coste nacido al imputar un gasto ya creado
+ * (RF-NUC-174): el gasto no viene de ningún registro del módulo, el coste viene del gasto.
+ */
+export const COST_PROVIDER_ENTITY = "expense";
+
+/** ¿Nació este coste de imputar un gasto ya creado? */
+export const isAllocatedCost = (cost: { source: { moduleId: string } }): boolean => cost.source.moduleId === COST_PROVIDER.moduleId;
+
+/** Errores propios de imputar un gasto (RF-NUC-174), con la forma de `.errors()` del contrato. */
+export const COST_ALLOCATION_ERRORS = {
+  COST_PROVIDER_INACTIVE: { status: 409, message: "Gastos no está activo en este hogar" },
+  EXPENSE_HAS_ORIGIN: { status: 409, message: "El gasto ya viene de un registro de otro módulo: cámbialo allí" },
+  COST_ALLOCATION_CONFLICT: { status: 409, message: "Alguien ha cambiado a qué está imputado el gasto" },
+} as const;
+
+/**
  * Código del `PolicyError` con el que el proveedor dice que ESE gasto no admite el cambio (por
  * ejemplo, un reparto que ya no se puede recalcular).
  */

@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { addToPlainDate } from "@fogarr/core/lib/dates";
 import { webRegistry } from "@/modules/registry";
 import { renderWithApp } from "@/testing/render";
-import { asset, bill, conflict, contract, daysFromToday, fakeServer, household, intervention, issue, overview, page, task, TODAY, without } from "../testing/fixtures";
+import { asset, bill, conflict, contract, daysFromToday, fakeServer, household, intervention, issue, overview, page, property, task, TODAY, without } from "../testing/fixtures";
 import { OpenIssuesWidget } from "../widgets/open-issues-widget";
 import { AssetDetailPage } from "./asset-detail-page";
 import { BillRedirectPage } from "./bill-redirect-page";
@@ -18,6 +18,7 @@ import { IssueDetailPage } from "./issue-detail-page";
 import { IssueEditPage, IssueNewPage } from "./issue-form-pages";
 import { IssueListPage } from "./issue-list-page";
 import { MaintenanceHomePage } from "./maintenance-home-page";
+import { PropertyDetailPage } from "./property-pages";
 import { TaskNewPage } from "./task-form-page";
 
 // Incidencias, contratos, recibos e informe, con los componentes, los hooks y los textos de verdad.
@@ -365,15 +366,15 @@ describe("contratos", () => {
 });
 
 describe("informe, historiales, inicio y widget", () => {
-  const REPORT = { currency: "EUR", rows: [{ key: "a1", label: "=Caldera", interventionsCents: 8_550, billsCents: 0, totalCents: 8_550 }, { key: null, label: "Sin elemento", interventionsCents: 0, billsCents: 5_230, totalCents: 5_230 }], totalCents: 13_780 };
+  const REPORT = { currency: "EUR", rows: [{ key: "a1", label: "=Caldera", interventionsCents: 8_550, billsCents: 0, allocatedCents: 1_200, totalCents: 9_750 }, { key: null, label: "Sin elemento", interventionsCents: 0, billsCents: 5_230, totalCents: 5_230 }], totalCents: 14_980 };
 
-  it("RF-MAN-42 (web): agrupa por lo pedido y exporta a CSV lo que se ve", async () => {
+  it("RF-MAN-42, RF-NUC-174 (web): agrupa por lo pedido y exporta a CSV lo que se ve", async () => {
     const create = vi.fn((_blob: Blob) => "blob:x");
     vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: create, revokeObjectURL: nothing }));
     const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(nothing);
     const server = fakeServer({ "GET /maintenance/reports/costs": () => Response.json(REPORT) });
     await renderWithApp(<CostReportPage household={household()} search={{ from: "2026-01-01" }} onSearch={nothing} />, { fetch: server.fetch });
-    expect((await screen.findByTestId("report-total")).textContent).toContain("137,80");
+    expect((await screen.findByTestId("report-total")).textContent).toContain("149,80");
     expect(server.reads.some((read) => read.startsWith("GET /maintenance/reports/costs") && read.includes("groupBy=asset") && read.includes("from=2026-01-01"))).toBe(true);
     await userEvent.click(screen.getByTestId("report-csv"));
     const bytes = await new Promise<string>((resolve) => {
@@ -381,7 +382,10 @@ describe("informe, historiales, inicio y widget", () => {
       reader.onload = () => resolve(String(reader.result));
       reader.readAsText(create.mock.calls[0]?.[0] as Blob);
     });
-    expect(bytes).toContain("'=Caldera;85,50;0,00;85,50\r\n");
+    // Un servidor anterior no manda lo imputado: cuenta como cero.
+    expect(bytes).toContain("Sin elemento;0,00;52,30;0,00;52,30");
+    expect(within(screen.getByTestId("report-table")).getByRole("columnheader", { name: "Gastos imputados" })).toBeTruthy();
+    expect(bytes).toContain("'=Caldera;85,50;0,00;12,00;97,50\r\n");
     expect(click).toHaveBeenCalledOnce();
     click.mockRestore();
     vi.unstubAllGlobals();
@@ -415,6 +419,44 @@ describe("informe, historiales, inicio y widget", () => {
     expect(await screen.findByTestId("issue-item")).toBeTruthy();
     expect(screen.getByTestId("intervention-item")).toBeTruthy();
     expect(screen.getByTestId("asset-issue-new").getAttribute("href")).toBe("/h/h1/maintenance/issues/new?assetId=a1");
+  });
+
+  it("RF-NUC-174: la ficha de una vivienda enseña sus gastos imputados, solo a quien puede ver los costes", async () => {
+    const costs = vi.fn(() =>
+      page(
+        [{ id: "c1", source: { moduleId: "expenses", entityType: "expense", entityId: "e1" }, subject: { moduleId: "maintenance", entityType: "property", entityId: "p1" }, amountCents: 1_200, currency: "EUR", date: "2026-05-12", description: "Derrama", categoryHint: null, paidByMemberId: "m2", status: "LINKED", link: null, createdAt: "", updatedAt: "" }],
+        { summary: { count: 1, totalCents: 1_200, linkableCount: 0 } },
+      ),
+    );
+    const server = fakeServer({ "GET /maintenance/properties/p1": () => Response.json(property()), "GET /costs": costs });
+    const view = (home = household()) => <PropertyDetailPage household={home} registry={webRegistry} propertyId="p1" onRemoved={nothing} />;
+    const first = await renderWithApp(view(), { fetch: server.fetch });
+    expect((await screen.findByTestId("allocated-cost")).textContent).toContain("Derrama");
+    expect(server.reads.some((read) => read.includes("/costs?") && read.includes("subjectType=property") && read.includes("sourceModule=expenses"))).toBe(true);
+    first.unmount();
+    costs.mockClear();
+    await renderWithApp(view(without("maintenance.intervention.readCosts")), { fetch: server.fetch });
+    await screen.findByRole("heading", { name: /Casa/ });
+    expect(costs).not.toHaveBeenCalled();
+  });
+
+  it("RF-NUC-174: el Resumen de un elemento enseña sus gastos imputados, solo a quien puede ver los costes", async () => {
+    const costs = vi.fn(() =>
+      page(
+        [{ id: "c1", source: { moduleId: "expenses", entityType: "expense", entityId: "e1" }, subject: { moduleId: "maintenance", entityType: "asset", entityId: "a1" }, amountCents: 1_200, currency: "EUR", date: "2026-05-12", description: "Junta", categoryHint: null, paidByMemberId: "m2", status: "LINKED", link: null, createdAt: "", updatedAt: "" }],
+        { summary: { count: 1, totalCents: 1_200, linkableCount: 0 } },
+      ),
+    );
+    const server = fakeServer({ "GET /maintenance/assets/a1": () => Response.json(asset()), "GET /costs": costs });
+    const view = (home = household()) => <AssetDetailPage household={home} registry={webRegistry} assetId="a1" tab="summary" onTab={nothing} onOpen={nothing} onRemoved={nothing} />;
+    const first = await renderWithApp(view(), { fetch: server.fetch });
+    expect((await screen.findByTestId("allocated-cost")).textContent).toContain("Junta");
+    first.unmount();
+    costs.mockClear();
+    await renderWithApp(view(without("maintenance.intervention.readCosts")), { fetch: server.fetch });
+    await screen.findByRole("heading", { name: "Caldera" });
+    expect(screen.queryByTestId("allocated-costs")).toBeNull();
+    expect(costs).not.toHaveBeenCalled();
   });
 
   it("RF-MAN-49 (a) (web): el inicio enseña incidencias y contratos que vencen; sin permiso (null), nada", async () => {

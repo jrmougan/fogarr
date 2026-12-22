@@ -14,12 +14,12 @@ function Report({ report, groupBy, range }: { report: CostReport; groupBy: CostR
   const { money } = useFormat();
   const amount = (cents: number) => money(cents, report.currency);
   if (report.rows.length === 0) return <EmptyState text={t("maintenance.reports.empty")} testId="report-empty" />;
-  const heads = [t("maintenance.reports.interventions"), t("maintenance.reports.bills"), t("maintenance.reports.total")];
+  const heads = [t("maintenance.reports.interventions"), t("maintenance.reports.bills"), t("maintenance.reports.allocated"), t("maintenance.reports.total")];
   const group = t(`maintenance.reports.group.${groupBy}`);
 
   function exportCsv(): void {
     const header = [group, ...heads.map((head) => `${head} (${report.currency})`)];
-    const rows = report.rows.map((row) => ({ label: row.label, cents: [row.interventionsCents, row.billsCents, row.totalCents] }));
+    const rows = report.rows.map((row) => ({ label: row.label, cents: [row.interventionsCents, row.billsCents, row.allocatedCents ?? 0, row.totalCents] }));
     downloadCsv(`${["mantenimiento", groupBy, range].filter(Boolean).join("-")}.csv`, toCsv(header, rows));
   }
 
@@ -57,6 +57,7 @@ function Report({ report, groupBy, range }: { report: CostReport; groupBy: CostR
                 </th>
                 <td className="py-2 pl-3 text-right tabular-nums">{amount(row.interventionsCents)}</td>
                 <td className="py-2 pl-3 text-right tabular-nums">{amount(row.billsCents)}</td>
+                <td className="py-2 pl-3 text-right tabular-nums">{amount(row.allocatedCents ?? 0)}</td>
                 <td className="py-2 pl-3 text-right font-medium tabular-nums">{amount(row.totalCents)}</td>
               </tr>
             ))}

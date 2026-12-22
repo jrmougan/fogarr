@@ -84,7 +84,7 @@ describe("registro de módulos del servidor", () => {
     expect(providers.map((manifest) => manifest.descriptor.id)).toEqual([COST_PROVIDER.moduleId]);
     expect(providers[0]?.descriptor.permissions.map((permission) => permission.key)).toContain(COST_PROVIDER.createPermission);
     const provider = await providers[0]?.providers?.costs?.();
-    for (const method of ["create", "update", "remove", "release", "describe"] as const) expect(typeof provider?.[method], method).toBe("function");
+    for (const method of ["create", "claim", "update", "remove", "release", "describe"] as const) expect(typeof provider?.[method], method).toBe("function");
   });
 });
 
@@ -164,6 +164,8 @@ describe("validateManifests", () => {
     ]);
     expect(problems.join("\n")).toContain("providers.sync");
     expect(problems.join("\n")).toContain("providers.costs");
+    const costTargets = async () => ({ search: async () => [] });
+    expect(validateManifests([manifest({ descriptor: makeDescriptor("pets"), providers: { export: exporter, costTargets } })]).join("\n")).toContain("providers.costTargets");
     expect(() => defineRegistry([manifest({ jobs: [{ name: "x", handler: async () => async () => {} }] })])).toThrow();
   });
 });

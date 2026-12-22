@@ -15,9 +15,9 @@ import {
   type ReceiptLine,
 } from "@fogarr/module-expenses/domain/receipt";
 import { defaultSplit, MAX_AMOUNT_CENTS, type SplitPart } from "@fogarr/module-expenses/domain/splits";
-import type { Expense, ExpenseCreateInput, ExpenseListInput, ExpenseListOutput, ExpenseOrigin, ExpenseUpdateInput, ReceiptInput, ReceiptLineOutput, ReceiptSetInput } from "@fogarr/module-expenses/domain/types";
+import type { Expense, ExpenseAllocation, ExpenseCreateInput, ExpenseListInput, ExpenseListOutput, ExpenseOrigin, ExpenseUpdateInput, ReceiptInput, ReceiptLineOutput, ReceiptSetInput } from "@fogarr/module-expenses/domain/types";
 import { getAttachment, link, listFor, unlink } from "@/core/attachments";
-import { syncFromProvider } from "@/core/costs";
+import { allocationsOf, syncFromProvider } from "@/core/costs";
 import { instantFromDb, toPage, type TenantDb } from "@/core/db";
 import { resolveEntities } from "@/core/entities";
 import { emit, type ActivityChanges } from "@/core/events";
@@ -77,7 +77,19 @@ async function loadOrigins(ctx: HouseholdContext, rows: readonly ExpenseRow[]): 
   return origins;
 }
 
-function toExpense(row: ExpenseRow, members: readonly HouseholdMember[], t: Translate, origins: ReadonlyMap<string, ExpenseOrigin>): Expense {
+/**
+ * A qué está imputado cada gasto (RF-NUC-174), por id de gasto. De una entidad que el miembro no ve
+ * solo sale el módulo: ni título ni identificador.
+ */
+async function loadAllocations(ctx: HouseholdContext, rows: readonly ExpenseRow[]): Promise<Map<string, ExpenseAllocation>> {
+  const subjects = await allocationsOf(ctx.db, rows.map((row) => row.id));
+  if (subjects.size === 0) return new Map();
+  const items = ctx.can("core.household.read") ? (await resolveEntities(ctx, { refs: [...subjects.values()] })).items : [];
+  const seen = new Map(items.map(({ ref, title, subtitle, icon, href }) => [entityRefKey(ref as EntityRef), { ...ref, title, icon, href, ...(subtitle === undefined ? {} : { subtitle }) }]));
+  return new Map([...subjects].map(([id, subject]) => [id, seen.get(entityRefKey(subject)) ?? { moduleId: subject.moduleId }]));
+}
+
+function toExpense(row: ExpenseRow, members: readonly HouseholdMember[], t: Translate, origins: ReadonlyMap<string, ExpenseOrigin>, allocations: ReadonlyMap<string, ExpenseAllocation>): Expense {
   const origin = originOf(row);
   const byId = new Map(members.map((member) => [member.id, member]));
   const position = new Map(members.map((member, index) => [member.id, index]));
@@ -103,6 +115,7 @@ function toExpense(row: ExpenseRow, members: readonly HouseholdMember[], t: Tran
     seriesId: row.seriesId,
     occurrenceDate: row.occurrenceDate,
     origin: origin === null ? null : (origins.get(entityRefKey(origin)) ?? { ...origin }),
+    allocation: allocations.get(row.id) ?? null,
     createdAt: instantFromDb(row.createdAt),
     updatedAt: instantFromDb(row.updatedAt),
   };
@@ -153,7 +166,8 @@ async function coveredBySettlement(db: TenantDb, row: ExpenseRow): Promise<boole
  */
 async function toExpenseDetail(ctx: HouseholdContext, db: TenantDb, row: ExpenseRow, members: readonly HouseholdMember[], t: Translate): Promise<Expense> {
   // Con `db`: dentro de una escritura, el resolutor debe usar su misma transacción.
-  const expense = toExpense(row, members, t, await loadOrigins({ ...ctx, db }, [row]));
+  const inDb = { ...ctx, db };
+  const expense = toExpense(row, members, t, await loadOrigins(inDb, [row]), await loadAllocations(inDb, [row]));
   expense.receiptLines = await loadReceiptLines(db, row.id, members);
   if (roleAtLeast(ctx.member.role, "ADMIN")) {
     const scan = await db.selectFrom("expenses_receipt_scan").select(["id", "status", "provider", "model"]).where("expenseId", "=", row.id).orderBy("createdAt", "desc").limit(1).executeTakeFirst();
@@ -188,7 +202,8 @@ export async function listExpenses(ctx: HouseholdContext, input: ExpenseListInpu
   const [rows, summary, members] = await Promise.all([findExpenses(ctx.db, filters, input), summarizeExpenses(ctx.db, filters), loadMembers(ctx.db)]);
   const pageRows = toPage(rows, input, (row) => row);
   const origins = await loadOrigins(ctx, pageRows.items);
-  const page = { items: pageRows.items.map((row) => toExpense(row, members, t, origins)), nextCursor: pageRows.nextCursor };
+  const allocations = await loadAllocations(ctx, pageRows.items);
+  const page = { items: pageRows.items.map((row) => toExpense(row, members, t, origins, allocations)), nextCursor: pageRows.nextCursor };
   const output: ExpenseListOutput = { ...page, summary: { count: summary.count, totalCents: summary.totalCents } };
   if (input.include === "settlements") output.settlements = await timelineSettlements(ctx, filters, input.cursor, page);
   return output;
@@ -652,9 +667,10 @@ export async function updateExpense(ctx: HouseholdContext, input: ExpenseUpdateI
       await publishExpenseLedger(tx, { id: row.id, amountCents, date, paidByMemberId, splits: parts ?? stored }, ctx.now);
       await emit(ctx, "expenses.expense.updated", { expenseId: row.id }, { tx, ref: expenseRef(row.id), summaryParams: { description }, changes });
       const origin = originOf(row);
-      if (origin && (amountCents !== row.amountCents || date !== row.date || paidByMemberId !== row.paidByMemberId)) {
-        await syncFromProvider(inTx, row.id, origin, { amountCents, date, paidByMemberId });
-      }
+      const shared = amountCents !== row.amountCents || date !== row.date || paidByMemberId !== row.paidByMemberId;
+      if (origin && shared) await syncFromProvider(inTx, row.id, origin, { amountCents, date, paidByMemberId });
+      // Sin procedencia, el coste que puede haber es el de haberlo imputado (RF-NUC-174).
+      if (!origin && (shared || description !== row.description)) await syncFromProvider(inTx, row.id, expenseRef(row.id), { amountCents, date, paidByMemberId, description });
     }
     // La serie cambia aparte del gasto: terminarla no toca sus ocurrencias (ni esta).
     if (recurrenceAction && "end" in recurrenceAction) await endSeriesIn(ctx, tx, recurrenceAction.end);
@@ -710,7 +726,8 @@ export async function setExpenseReceipt(ctx: HouseholdContext, input: ReceiptSet
  * Borrar una ocurrencia de una serie no toca la serie (CA3): su fecha ya está reclamada y no
  * se vuelve a crear. Un gasto importado de un CSV deja su huella en una lápida `DELETED`
  * (CA6): reimportar el mismo extracto no lo vuelve a crear salvo que se pida de forma explícita.
- * El coste de otro módulo del que procediera queda `DETACHED` en la misma transacción (CA4).
+ * En la misma transacción, el coste de otro módulo del que procediera queda `DETACHED` (CA4) y el
+ * de haberlo imputado se borra (RF-NUC-174).
  */
 export async function removeExpense(ctx: HouseholdContext, input: { expenseId: string }): Promise<{ id: string }> {
   requirePermission(ctx, "expenses.expense.deleteOwn");
@@ -748,7 +765,7 @@ export async function removeExpense(ctx: HouseholdContext, input: { expenseId: s
       { expenseId: row.id, amountCents: row.amountCents, ...(origin ? { origin } : {}) },
       { tx, ref: expenseRef(row.id), summaryParams: { description: row.description }, ...(balanceChange ? { changes: { balanceByMember: balanceChange } } : {}) },
     );
-    if (origin) await syncFromProvider(inTx, row.id, origin, { deleted: true });
+    await syncFromProvider(inTx, row.id, origin ?? expenseRef(row.id), { deleted: true });
     return { id: row.id };
   });
 }

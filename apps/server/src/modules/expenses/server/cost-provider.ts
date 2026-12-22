@@ -1,4 +1,4 @@
-import { COST_EXPENSE_FIXED, PolicyError, type EntityRef } from "@fogarr/core/kernel";
+import { COST_EXPENSE_FIXED, NotFoundError, PolicyError, type EntityRef } from "@fogarr/core/kernel";
 import type { TenantDb } from "@/core/db";
 import { getAttachment } from "@/core/attachments";
 import type { Translate } from "@/core/i18n";
@@ -6,7 +6,7 @@ import type { CostProvider, HouseholdContext } from "@/core/kernel";
 import { requirePermission } from "@/core/permissions";
 import { loadEffectiveCategories } from "./categories.service";
 import { ExpenseInputError, requireActiveHousehold } from "./errors";
-import { findExpense, findExpenseIdByOrigin, findExpensesWithSplits, type ExpenseRow } from "./expenses.repo";
+import { findExpense, findExpenseIdByOrigin, findExpensesWithSplits, originOf, type ExpenseRow } from "./expenses.repo";
 import { canEditExpense, canRemoveExpense, createExpense, removeExpense, splitSummary, updateExpense } from "./expenses.service";
 import { lockExpenseAndOrigin } from "./locks";
 import { loadMembers } from "./members";
@@ -90,6 +90,16 @@ export const costProvider: CostProvider = {
       { origin: source, attachmentIds },
     );
     return { providerRefId: expense.id, existed: false };
+  },
+
+  async claim(ctx, providerRefId) {
+    requirePermission(ctx, "expenses.expense.updateOwn");
+    requireActiveHousehold(ctx);
+    const row = (await lockExpenseAndOrigin(ctx.db, providerRefId)) && (await findExpense(ctx.db, providerRefId));
+    if (!row) throw new NotFoundError("Gasto no encontrado");
+    if (row.createdByMemberId !== ctx.member.id) requirePermission(ctx, "expenses.expense.update");
+    const { amountCents, currency, date, description, paidByMemberId } = row;
+    return { amountCents, currency, date, description, paidByMemberId, origin: originOf(row) };
   },
 
   async update(ctx, providerRefId, changes) {

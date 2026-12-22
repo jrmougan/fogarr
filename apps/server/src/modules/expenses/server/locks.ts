@@ -36,8 +36,9 @@ export async function lockActiveMembers(tx: TenantDb): Promise<void> {
 }
 
 /**
- * Bloquea un gasto para cambiarlo o borrarlo y, si procede de un coste de otro módulo
- * (RF-GAS-57), antes la clave de su ORIGEN. Orden único con el servicio de costes del núcleo:
+ * Bloquea un gasto para cambiarlo o borrarlo y, antes, la clave de su ORIGEN: la entidad de otro
+ * módulo de la que procede (RF-GAS-57) o, si no procede de ninguna, el propio gasto, que es el origen
+ * de su coste si se ha imputado a una entidad (RF-NUC-174). Orden único con el servicio de costes del núcleo:
  *
  *   clave del origen → gasto → hogar y miembros → coste
  *
@@ -52,6 +53,6 @@ export async function lockActiveMembers(tx: TenantDb): Promise<void> {
  */
 export async function lockExpenseAndOrigin(tx: TenantDb, expenseId: string): ReturnType<typeof lockExpense> {
   const origin = await findExpenseOrigin(tx, expenseId);
-  if (origin) await lockCostSource(tx, origin);
+  await lockCostSource(tx, origin ?? { moduleId: "expenses", entityType: "expense", entityId: expenseId });
   return lockExpense(tx, expenseId);
 }

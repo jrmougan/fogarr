@@ -21,6 +21,7 @@ export type {
   JobHandler,
   JobRun,
   ListTargetProvider,
+  CostTargetProvider,
   McpTool,
   McpToolRun,
   ModuleLifecycle,

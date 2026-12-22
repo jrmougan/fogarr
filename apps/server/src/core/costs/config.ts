@@ -1,5 +1,5 @@
 import type { EntityRef, ModuleDescriptor, ModuleId } from "@fogarr/core/kernel";
-import type { CostProvider, EntityResolver } from "@/core/kernel";
+import type { CostProvider, CostTargetProvider, EntityResolver } from "@/core/kernel";
 
 // Lo que el servicio de costes necesita del arranque. El núcleo no importa módulos:
 // `src/bootstrap.ts` le entrega los descriptores, los resolutores y el proveedor del registro.
@@ -7,6 +7,8 @@ import type { CostProvider, EntityResolver } from "@/core/kernel";
 export interface CostsConfig {
   descriptors: readonly ModuleDescriptor[];
   resolver(moduleId: ModuleId, entityType: string): (() => Promise<EntityResolver>) | undefined;
+  /** `providers.costTargets` de un módulo: a qué se le puede imputar un gasto (RF-NUC-174). */
+  targets(moduleId: ModuleId): (() => Promise<CostTargetProvider>) | undefined;
   /** El módulo que aporta `providers.costs` (solo Gastos). `null`: ninguno en esta instancia. */
   provider: { moduleId: ModuleId; load: () => Promise<CostProvider> } | null;
   /** Módulos retirados de la instancia: un proveedor retirado no se invoca. */
@@ -27,3 +29,6 @@ export function costsConfig(): CostsConfig {
 
 /** Clave de bloqueo de un origen (`TenantDb.lockKey` la combina con el hogar). */
 export const costLockKey = (source: EntityRef) => `core.cost:${source.moduleId}:${source.entityType}:${source.entityId}`;
+
+/** Clave de una entidad de destino: serializa imputarle un gasto con borrarla (RF-NUC-174). */
+export const costSubjectLockKey = (subject: EntityRef) => `core.costSubject:${subject.moduleId}:${subject.entityType}:${subject.entityId}`;

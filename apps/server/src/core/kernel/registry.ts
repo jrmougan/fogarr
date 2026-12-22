@@ -57,6 +57,9 @@ export function validateManifests(
       problems.push(`${id}: el nivel "replica" exige providers.sync`);
     }
     if (!manifest.providers?.export) problems.push(`${id}: falta providers.export (RF-NUC-134)`);
+    if (manifest.descriptor.entities.some((entity) => entity.costAllocationPermission !== undefined) !== (manifest.providers?.costTargets !== undefined)) {
+      problems.push(`${id}: costAllocationPermission y providers.costTargets van juntos (RF-NUC-174)`);
+    }
     if (manifest.providers?.costs && id !== "expenses") {
       problems.push(`${id}: solo "expenses" puede aportar providers.costs`);
     }
