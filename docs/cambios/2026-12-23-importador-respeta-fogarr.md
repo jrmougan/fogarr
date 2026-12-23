@@ -1,6 +1,6 @@
 # Repetir la importación de killbill respeta los miembros y el perfil cambiados en fogarr
 
-- **Estado:** propuesto
+- **Estado:** aplicado (PR #102)
 
 ## Por qué
 
