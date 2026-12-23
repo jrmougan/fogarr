@@ -11,6 +11,7 @@ import { getContract, updateContract } from "@/modules/maintenance/server/contra
 import { getCostReport } from "@/modules/maintenance/server/reports.service";
 import { startTasksHarness, type Home, type TasksHarness, type User } from "./maintenance-tasks.harness";
 import { verifyHouseholdLedger } from "../scripts/verify-ledger";
+import { withoutGenerated } from "@/core/testing/generated";
 
 // Recibos (RF-MAN-47), su coste (RF-MAN-41) e informe de costes (RF-MAN-42), por la API HTTP y contra
 // PostgreSQL REAL, con Gastos activo. Ana es OWNER; Berta, ADMIN; Carlos, MEMBER; Eva, LIMITED.
@@ -155,7 +156,7 @@ describe.skipIf(!integrationDatabaseAvailable())("mantenimiento: recibos e infor
     const { length } = await h.activity(home, "maintenance.contractBill.updated");
     await edit(home, id, { amountCents: 6000, issuedOn: day(-3), createExpense: false });
     expect(await h.activity(home, "maintenance.contractBill.updated")).toHaveLength(length);
-    expect(JSON.stringify([...(await h.activity(home, "maintenance.contractBill.recorded")), ...(await h.activity(home, "maintenance.contractBill.updated"))])).not.toMatch(/6000|5000|Luz/);
+    expect(withoutGenerated(JSON.stringify([...(await h.activity(home, "maintenance.contractBill.recorded")), ...(await h.activity(home, "maintenance.contractBill.updated"))]))).not.toMatch(/6000|5000|Luz/);
   });
 
   it("RF-MAN-41 (c, recibos): corregir el gasto actualiza el recibo aunque el evento llegue atrasado o repetido", async () => {

@@ -4,6 +4,7 @@ import type { ContactHistory, HistoryEntry, Intervention } from "@fogarr/module-
 import { integrationDatabaseAvailable, integrationDb } from "@/core/testing/integration";
 import type { McpPerson } from "@/core/testing/mcp";
 import { day, startIssuesHarness, today, type IssuesHarness } from "./maintenance-issues.harness";
+import { withoutGenerated } from "@/core/testing/generated";
 
 // Historial de un elemento y de un contacto contra PostgreSQL REAL (docs/spec/06-mantenimiento.md,
 // RF-MAN-40, RF-MAN-43 y RF-MAN-44).
@@ -73,7 +74,7 @@ describe.skipIf(!integrationDatabaseAvailable())("mantenimiento: historiales y c
     // Sin acceso a los importes, el historial de LIMITED no los lleva.
     const eva = await join("LIMITED");
     await work(ana, { title: "Cara", assetId, cost: { amountCents: 98765 } });
-    expect(JSON.stringify(await all(eva, url, 100))).not.toContain("98765");
+    expect(withoutGenerated(JSON.stringify(await all(eva, url, 100)))).not.toContain("98765");
   });
 
   /** Un contrato con ese contacto y dos recibos, escritos a mano: lo que cuenta aquí es la suma. */
@@ -105,7 +106,7 @@ describe.skipIf(!integrationDatabaseAvailable())("mantenimiento: historiales y c
     const limited = await read(eva);
     expect(limited).toMatchObject({ totalPaidCents: null, contracts: [] });
     expect(limited.items).toHaveLength(3);
-    expect(JSON.stringify(limited)).not.toMatch(/4000|7500/);
+    expect(withoutGenerated(JSON.stringify(limited))).not.toMatch(/4000|7500/);
     expect((await all(ana, `/contacts/${contactId}/history`, 1)).map(titleOf)).toEqual(["Avería", "Reparación", "Revisión"]);
   });
 

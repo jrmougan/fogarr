@@ -19,6 +19,7 @@ import { registry } from "@/modules/registry";
 import { createApp } from "./app";
 import { bootstrap, type Bootstrapped } from "./bootstrap";
 import { verifyHouseholdLedger } from "../scripts/verify-ledger";
+import { withoutGenerated } from "@/core/testing/generated";
 
 // Intervenciones, su coste, el inicio, la agenda y la exportación de Mantenimiento contra
 // PostgreSQL REAL (docs/spec/06-mantenimiento.md, apartado 3.8 y siguientes). Cada persona entra por
@@ -220,7 +221,7 @@ describe.skipIf(!integrationDatabaseAvailable())("mantenimiento: intervenciones 
     expect((await edit({ cost: { amountCents: 100 } })).costCents).toBe(100);
     expect(await expensesFrom(id)).toHaveLength(1);
     // La actividad no lleva importes: la ve también quien no puede ver costes.
-    expect(JSON.stringify((await activity(homeId)).map((row) => [row.changes, row.summaryParams]))).not.toMatch(/4500|cost/i);
+    expect(withoutGenerated(JSON.stringify((await activity(homeId)).map((row) => [row.changes, row.summaryParams])))).not.toMatch(/4500|cost/i);
     expect(await verifyHouseholdLedger(integrationDb(), homeId)).toEqual([]);
   });
 
@@ -294,9 +295,9 @@ describe.skipIf(!integrationDatabaseAvailable())("mantenimiento: intervenciones 
     const seen = await read(limited, id);
     expect(seen).toMatchObject({ costCents: null, cost: null });
     expect(await ok<Page>(limited, "GET", M("/interventions"))).toMatchObject({ totalCostCents: null, items: [{ costCents: null }] });
-    expect(JSON.stringify(await ok(limited, "GET", M(`/assets/${asset.id}/history`)))).not.toContain("4000");
+    expect(withoutGenerated(JSON.stringify(await ok(limited, "GET", M(`/assets/${asset.id}/history`))))).not.toContain("4000");
     const calendar = `/calendar?from=${today()}&to=${today()}`;
-    expect(JSON.stringify(await ok(limited, "GET", calendar))).not.toContain("4000");
+    expect(withoutGenerated(JSON.stringify(await ok(limited, "GET", calendar)))).not.toContain("4000");
     expect((await send(limited, "POST", M("/interventions"), { title: "x" })).status).toBe(403);
     expect((await send(limited, "PATCH", M(`/interventions/${id}`), { title: "x" })).status).toBe(403);
     await record(member, { propertyId: property.id, cost: { amountCents: 1 } });

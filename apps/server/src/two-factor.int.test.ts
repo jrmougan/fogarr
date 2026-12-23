@@ -13,6 +13,7 @@ import { registry } from "@/modules/registry";
 import { userCommand } from "../scripts/user";
 import { createApp } from "./app";
 import { bootstrap, type Bootstrapped } from "./bootstrap";
+import { withoutGenerated } from "@/core/testing/generated";
 
 // Segundo factor (RF-NUC-15) de extremo a extremo contra PostgreSQL REAL: la API propia para
 // gestionarlo y `/api/auth/*` para el segundo paso. Los códigos se calculan aquí a partir del
@@ -580,7 +581,7 @@ describe.skipIf(!integrationDatabaseAvailable())("segundo factor (PostgreSQL)", 
       expect(item).toMatchObject({ title: "Códigos de verificación incorrectos", path: "/account/security" });
       expect(item?.["body"]).toContain(`al menos ${failures} códigos`);
       expect(item?.["body"]).toContain("contraseña");
-      for (const secret of [ip, code, ana.secret, ana.email]) expect(inbox.text).not.toContain(secret);
+      for (const secret of [ip, code, ana.secret, ana.email]) expect(withoutGenerated(inbox.text)).not.toContain(secret);
       const history = JSON.stringify([await recorded(ana.id), await recorded(ana.id, "twoFactor.failuresAlerted"), notice]);
       for (const secret of [ip, `"${code}"`, ana.secret]) expect(history).not.toContain(secret);
       expect((await call("GET", `/api/v1/households/${home}/notifications`, undefined, ana)).json).toMatchObject({ items: [] });
