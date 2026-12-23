@@ -1,7 +1,8 @@
 import type { Me } from "@fogarr/core/contract";
-import { NotFoundError } from "@fogarr/core/kernel";
+import { canCreateHouseholds, NotFoundError } from "@fogarr/core/kernel";
 import { isSingleEmoji } from "@fogarr/core/lib/text";
 import { getRootDb } from "@/core/db/root";
+import { isActiveInstanceAdmin, readInstancePolicies } from "@/core/instance";
 import type { Actor } from "@/core/kernel";
 
 /**
@@ -31,7 +32,10 @@ export async function getMe(actor: Actor): Promise<Me> {
     .orderBy("h.id", "asc")
     .execute();
   const { image, ...rest } = user;
-  return { ...rest, ...(await avatarOf(actor.userId, image)), households };
+  // Con una clave limitada a un hogar no se crean otros, diga lo que diga la instancia (RF-NUC-22).
+  const { householdCreation } = await readInstancePolicies(root);
+  const mayCreate = scope === null && canCreateHouseholds(householdCreation, await isActiveInstanceAdmin(actor.userId, root));
+  return { ...rest, ...(await avatarOf(actor.userId, image)), households, canCreateHouseholds: mayCreate };
 }
 
 /**

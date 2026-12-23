@@ -75,10 +75,16 @@ export async function openBackup(file: string, options: { dataDir: string; tar?:
  * en un entero hasta 2043) y no es fijo: restaurar dos veces la misma copia tiene que superar
  * también los cursores entregados entre las dos. Una copia anterior a `core/0014_sync` no tiene la
  * columna del suelo: la pone esa migración, ya con la revisión nueva.
+ *
+ * Además quita la marca de «copia pedida» (`backupRequest`): una copia pedida desde `/admin/backups`
+ * se vuelca con la suya puesta y, recién restaurada, parecería seguir en marcha.
  */
 export const RESET_SYNC_AFTER_RESTORE = `
 DO $fogarr$
 BEGIN
+  IF to_regclass('public.core_instance_setting') IS NOT NULL THEN
+    DELETE FROM "public"."core_instance_setting" WHERE "key" = 'backupRequest';
+  END IF;
   IF to_regclass('public.core_sync_change') IS NULL THEN RETURN; END IF;
   DELETE FROM "public"."core_sync_change";
   UPDATE "public"."core_household" SET "syncRevision" =

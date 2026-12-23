@@ -78,9 +78,9 @@ function InviteEntry() {
 
 /**
  * Selector de hogares (RF-NUC-23): los hogares en los que el usuario es miembro activo,
- * con los archivados aparte, la entrada para crear uno y «Tengo una invitación».
+ * con los archivados aparte, la entrada para crear uno (si la instalación se lo permite, RF-NUC-22) y «Tengo una invitación».
  */
-export function HouseholdsPage() {
+export function HouseholdsPage({ canCreate }: { canCreate: boolean }) {
   const t = useTranslations();
   const { data, isPending, isError, refetch } = useHouseholds();
   const items = data?.items ?? [];
@@ -106,12 +106,14 @@ export function HouseholdsPage() {
         ) : null}
         <HouseholdList title={t("core.household.activeSection")} items={items.filter((household) => household.status !== "ARCHIVED")} testId="households-active" />
         <HouseholdList title={t("core.household.archivedSection")} items={items.filter((household) => household.status === "ARCHIVED")} testId="households-archived" />
-        <Button asChild className="self-start">
-          <Link to="/households/new">
-            <Icon name="Plus" />
-            {t("core.household.create")}
-          </Link>
-        </Button>
+        {canCreate ? (
+          <Button asChild className="self-start">
+            <Link to="/households/new">
+              <Icon name="Plus" />
+              {t("core.household.create")}
+            </Link>
+          </Button>
+        ) : null}
         <InviteEntry />
       </main>
     </div>

@@ -5,6 +5,7 @@ import { z } from "zod";
 import { getRootDb } from "@/core/db/root";
 import { logger } from "@/core/kernel";
 import type { Auth } from "../auth";
+import { canAccountSignIn } from "../session-create";
 import { discover, type OidcDiscovery } from "./discovery";
 import { fetchJson, OIDC_TIMEOUT_MS } from "./http";
 import { accountIdOf, verifiedProfile } from "./identity";
@@ -121,7 +122,8 @@ async function buildInstance(deps: SsoHandlerDeps, timeoutMs: number): Promise<A
     databaseHooks: {
       account: {
         create: {
-          before: withoutTokens,
+          // Un vínculo empezado antes de desactivar la cuenta tampoco se completa después (RF-NUC-18).
+          before: async (account) => ((await canAccountSignIn(account.userId)) ? withoutTokens() : false),
           after: async (account) => {
             if (account.providerId !== SSO_PROVIDER_ID) return;
             await getRootDb().insertInto("core_security_event").values({ id: createId(), userId: account.userId, kind: "sso.linked" }).execute();

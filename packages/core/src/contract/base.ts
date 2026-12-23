@@ -11,6 +11,11 @@ export interface RouteMeta {
   permission?: string;
   /** Sin autenticación (solo meta, health y emparejamiento). */
   public?: boolean;
+  /**
+   * Administración de la instancia: exige una SESIÓN WEB de un administrador activo. A cualquier
+   * otro le responde 404, como una ruta que no existe (RF-NUC-67).
+   */
+  admin?: boolean;
   /** Revisión de la API en la que apareció. */
   since: number;
   /** La aplicación puede encolarla sin conexión. */

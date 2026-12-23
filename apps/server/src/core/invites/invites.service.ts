@@ -12,8 +12,9 @@ import {
   type MemberRole,
   type MemberStatus,
 } from "@fogarr/core/kernel";
+import type { Transaction } from "kysely";
 import { createId } from "@fogarr/core/lib/ids";
-import { instantFromDb } from "@/core/db";
+import { instantFromDb, type DB } from "@/core/db";
 import { emit } from "@/core/events";
 import type { HouseholdContext } from "@/core/kernel";
 import { householdNotWritable, requirePermission } from "@/core/permissions";
@@ -58,22 +59,24 @@ export interface InviteCreator {
   displayName: string;
   role: MemberRole;
   status: MemberStatus;
+  /** Su cuenta está desactivada (RF-NUC-18). Sin decir, no lo está. */
+  accountDisabled?: boolean;
 }
 
 /**
  * Estado de una invitación (RF-NUC-46). Además de revocada, caducada o agotada, una
  * invitación deja de valer si quien la creó ya no podría crearla (salió, fue expulsado o
- * perdió el rol): así nunca concede un rol superior al que tiene HOY su autor. Se muestra
+ * perdió el rol, o tiene la cuenta desactivada): así nunca concede un rol superior al que tiene HOY su autor. Se muestra
  * como `REVOKED`.
  */
 export function inviteStatusOf(
   invite: { revokedAt: Date | null; expiresAt: Date; usedCount: number; maxUses: number; role: MemberRole },
-  creator: Pick<InviteCreator, "role" | "status"> | null,
+  creator: Pick<InviteCreator, "role" | "status" | "accountDisabled"> | null,
   now: Date,
 ): InviteStatus {
   const status = evaluateInvite(invite, now);
   if (status !== "VALID") return status;
-  const entitled = creator !== null && creator.status === "ACTIVE" && canInviteWithRole(creator.role, invite.role);
+  const entitled = creator !== null && creator.status === "ACTIVE" && !creator.accountDisabled && canInviteWithRole(creator.role, invite.role);
   return entitled ? "VALID" : "REVOKED";
 }
 
@@ -171,6 +174,19 @@ export async function createInvite(ctx: HouseholdContext, input: InviteCreateInp
   });
   const creator: InviteCreator = { displayName: ctx.member.displayName, role: ctx.member.role, status: "ACTIVE" };
   return { ...toInvite(row, creator, ctx.now), token };
+}
+
+/**
+ * Revoca las invitaciones vivas que creó una cuenta, en todos sus hogares: es parte de desactivarla
+ * (RF-NUC-18). Con un enlace suyo guardado, volvería a entrar con otro correo.
+ */
+export async function revokeUserInvites(trx: Transaction<DB>, userId: string, now: Date): Promise<void> {
+  await trx
+    .updateTable("core_household_invite")
+    .set({ revokedAt: now, updatedAt: now })
+    .where("revokedAt", "is", null)
+    .where("createdByMemberId", "in", (eb) => eb.selectFrom("core_member").select("id").where("userId", "=", userId))
+    .execute();
 }
 
 /**

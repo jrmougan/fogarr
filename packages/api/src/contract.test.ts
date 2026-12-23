@@ -110,6 +110,19 @@ describe("contrato", () => {
     },
   );
 
+  it("RF-NUC-67 (administración): `/admin/…` y `meta.admin` van siempre juntos, en rutas del núcleo que no son públicas, ni de hogar, ni offline", () => {
+    const admin = procedures.filter((procedure) => procedure.meta.admin || procedure.path?.startsWith("/admin"));
+    expect(admin.length).toBeGreaterThan(0);
+    for (const procedure of admin) {
+      expect(procedure.meta.admin, procedure.name).toBe(true);
+      expect(procedure.path, procedure.name).toMatch(/^\/admin\//);
+      expect(procedure.name).toMatch(/^core\.admin[A-Z]/);
+      expect(procedure.meta.public ?? false, procedure.name).toBe(false);
+      expect(procedure.meta.offline ?? false, procedure.name).toBe(false);
+      expect(procedure.path, procedure.name).not.toContain("{householdId}");
+    }
+  });
+
   it("no hay dos procedimientos con el mismo método y ruta", () => {
     const keys = procedures.map((procedure) => `${procedure.method} ${procedure.path}`);
     expect(new Set(keys).size).toBe(keys.length);
@@ -159,6 +172,8 @@ describe("procedimientos offline e idempotencia", () => {
     "core.devices.createPairing",
     "core.devices.token",
     "core.apiKeys.create",
+    "core.adminUsers.create",
+    "core.adminUsers.createResetLink",
   ];
 
   it("RF-NUC-160 (qué puede ser offline): todo procedimiento `offline: true` es una escritura de hogar con permiso, nunca pública ni de lectura", () => {

@@ -6,10 +6,12 @@ import { compareVersions } from "@/core/config";
  * Clases de copia:
  * - `auto`: la del trabajo `core.backup.run` (`fogarr-<versión>-<fecha>.sql.gz`). Es la única
  *   que rota con `FOGARR_BACKUP_KEEP`.
+ * - `web`: la que se pide en `/admin/backups` (`fogarr-web-…`). Se conservan las `WEB_BACKUP_KEEP`
+ *   últimas; las que se pidieron allí antes de tener nombre propio son `manual` y no se borran.
  * - `manual`: la de `fogarr backup` (`fogarr-manual-…`). La rotación nunca la borra.
  * - `pre-migrate`: el volcado previo a las migraciones (`pre-migrate-<versiónAnterior>-…`).
  */
-export type BackupKind = "auto" | "manual" | "pre-migrate";
+export type BackupKind = "auto" | "web" | "manual" | "pre-migrate";
 export type BackupExtension = "sql.gz" | "tar";
 
 /** Volcados previos a migrar que se conservan (docs/spec/01-nucleo.md, RF-NUC-132). */
@@ -22,9 +24,9 @@ export const PARTIAL_SUFFIX = ".partial";
 export const ARCHIVE_DUMP_NAME = "database.sql.gz";
 export const ARCHIVE_ATTACHMENTS_DIR = "attachments";
 
-const PREFIX: Record<BackupKind, string> = { auto: "fogarr-", manual: "fogarr-manual-", "pre-migrate": "pre-migrate-" };
+const PREFIX: Record<BackupKind, string> = { auto: "fogarr-", web: "fogarr-web-", manual: "fogarr-manual-", "pre-migrate": "pre-migrate-" };
 const VERSION = String.raw`\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?`;
-const NAME_PATTERN = new RegExp(String.raw`^(fogarr-manual-|fogarr-|pre-migrate-)(${VERSION})-(\d{8}-\d{6})\.(sql\.gz|tar)$`);
+const NAME_PATTERN = new RegExp(String.raw`^(fogarr-web-|fogarr-manual-|fogarr-|pre-migrate-)(${VERSION})-(\d{8}-\d{6})\.(sql\.gz|tar)$`);
 
 /** `AAAAMMDD-HHMMSS` en UTC: ordena igual como texto que como instante. */
 export function backupStamp(now: Date): string {
@@ -100,7 +102,7 @@ export function parseBackupHeader(line: string): BackupHeader | null {
     ) {
       return null;
     }
-    const kind: BackupKind = value.kind === "auto" || value.kind === "pre-migrate" ? value.kind : "manual";
+    const kind: BackupKind = value.kind === "auto" || value.kind === "web" || value.kind === "pre-migrate" ? value.kind : "manual";
     return { format: value.format, kind, version: value.version, createdAt: value.createdAt, migrations: value.migrations };
   } catch {
     return null;

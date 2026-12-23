@@ -5,8 +5,9 @@ import { useTranslations } from "use-intl";
 import { api } from "@/core/api";
 import { resetSession, signOut } from "@/core/auth";
 import { Button, Icon } from "@/ui";
+import { AdminLink } from "./admin-link";
 
-/** Cabecera de la zona autenticada: marca, lo que aporte cada pantalla, «Mi cuenta» y «Cerrar sesión». */
+/** Cabecera de la zona autenticada: marca, lo que aporte cada pantalla, «Administración», «Mi cuenta» y «Cerrar sesión». */
 export function AppHeader({ children }: { children?: ReactNode }) {
   const t = useTranslations();
   const navigate = useNavigate();
@@ -31,6 +32,8 @@ export function AppHeader({ children }: { children?: ReactNode }) {
       </Link>
       <div className="flex min-w-0 items-center gap-1">
         {children}
+        {/* En móvil no cabe junto al nombre del hogar: se llega desde «Mi cuenta». */}
+        <AdminLink className="hidden sm:flex" testId="nav-admin" />
         <Link
           to="/account"
           aria-label={t("core.account.open")}

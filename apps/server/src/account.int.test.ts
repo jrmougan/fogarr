@@ -266,7 +266,9 @@ describe.skipIf(!integrationDatabaseAvailable())("cuenta: perfil y contraseña (
       expect(mixed.status).toBe(200);
       expect(mixed.json).toMatchObject({ id: ana.id, name: "Ana Dos", email: ana.email, isInstanceAdmin: false });
       const after = await userRow(ana.id);
-      expect({ ...after, name: before.name, updatedAt: before.updatedAt }).toEqual(before);
+      // `lastSeenAt` lo anota el servidor al usar la cuenta (RF-NUC-18), no la petición.
+      expect(after.lastSeenAt?.getTime() ?? 0).toBeLessThanOrEqual(Date.now());
+      expect({ ...after, name: before.name, updatedAt: before.updatedAt, lastSeenAt: before.lastSeenAt }).toEqual(before);
       expect(await hashOf(ana.id)).toBe(passwordHash);
 
       // Una cuenta desactivada no se reactiva a sí misma: ni siquiera llega al perfil.
@@ -623,15 +625,15 @@ describe.skipIf(!integrationDatabaseAvailable())("cuenta: perfil y contraseña (
       expect((await complete({ token, password: NEW_PASSWORD })).status).toBe(200);
     });
 
-    it("RF-NUC-13 (restablecer por CLI; sin correo): restablecer no reactiva una cuenta desactivada ni da privilegios, y una contraseña bcrypt heredada queda en scrypt", async () => {
+    it("RF-NUC-13 (restablecer por CLI; sin correo): un enlace de una cuenta desactivada no vale ni la reactiva, y una contraseña bcrypt heredada queda en scrypt", async () => {
       const off = await createUser("Desactivada");
       const disabledAt = new Date("2026-01-01T00:00:00.000Z");
       await integrationDb().updateTable("core_user").set({ disabledAt }).where("id", "=", off.id).execute();
-      expect((await complete({ token: await resetLink(off.email), password: NEW_PASSWORD })).status).toBe(200);
+      const refused = await complete({ token: await resetLink(off.email), password: NEW_PASSWORD });
+      expect(refused.status).toBe(403);
+      expect(refused.json).toMatchObject({ code: "RESET_LINK_INVALID" });
       expect(await userRow(off.id)).toMatchObject({ disabledAt, isInstanceAdmin: false });
-      const signedIn = await signIn(off.email, NEW_PASSWORD);
-      const cookie = signedIn.setCookies.find((value) => value.startsWith(`${SESSION}=`))?.split(";")[0];
-      if (cookie) expect((await me(cookie)).status).toBe(401);
+      expect(await hashOf(off.id)).toBe(passwordHash);
 
       const legacy = await bcrypt.hash(PASSWORD, 4);
       const old = await createUser("Heredada", { hash: legacy });

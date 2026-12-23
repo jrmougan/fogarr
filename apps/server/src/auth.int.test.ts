@@ -418,13 +418,15 @@ describe.skipIf(!integrationDatabaseAvailable())("autenticación web (PostgreSQL
       expect(sessionCookieOf((await me(cookie)).setCookies)).toBeUndefined();
     });
 
-    it("una cuenta desactivada no inicia sesión de forma útil: su cookie recibe 401", async () => {
+    it("RF-NUC-18 (inicio de sesión): una cuenta desactivada recibe lo mismo que una contraseña incorrecta, sin cookie", async () => {
       const account = await integrationDb().selectFrom("core_account").select("password").where("password", "is not", null).executeTakeFirstOrThrow();
       const hash = account.password;
       await insertUser("desactivada@fogarr.test", hash, { disabledAt: new Date() });
       const response = await signIn("desactivada@fogarr.test", PASSWORD);
-      const cookie = sessionCookieOf(response.setCookies);
-      if (cookie) expect((await me(cookieHeader(cookie))).status).toBe(401);
+      const wrong = await signIn("desactivada@fogarr.test", "no-es-la-contraseña");
+      expect([response.status, response.json, response.setCookies]).toEqual([wrong.status, wrong.json, wrong.setCookies]);
+      expect(response.status).toBe(401);
+      expect(response.setCookies).toEqual([]);
     });
 
     it("una contraseña heredada de killbill (bcrypt) sigue valiendo y se re-hashea a scrypt al entrar", async () => {

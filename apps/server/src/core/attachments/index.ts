@@ -29,6 +29,7 @@ export {
   type ImportedAttachmentRow,
   type StoredImportedImage,
 } from "./import";
+export { attachmentUsageOf, type AttachmentUsage } from "./quota";
 export { MAX_INPUT_PIXELS } from "./normalize";
 export {
   attachmentsPurgeJob,

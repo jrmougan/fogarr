@@ -144,7 +144,7 @@ Además, por cada hogar se insertan las filas de `core_household_module` según 
 | `id` | `core_user.id` | Igual |
 | `name` | `name` | Igual |
 | `email` | `email` | En minúsculas y sin espacios. Colisión tras normalizar → bloqueante `B-EMAIL-DUP`. Un usuario sin correo (posible en invitados) no recibe cuenta de credenciales ni puede entrar: aviso `A-NO-EMAIL` |
-| `isAdmin` | `isInstanceAdmin` | Igual |
+| `isAdmin` | `isInstanceAdmin` | Igual al crear la cuenta. Reimportar no la cambia: desde entonces lo decide `/admin/users` (RF-NUC-18) |
 | `isGuest`, `upgradedAt`, `createdAt` | ídem | Igual |
 | `avatar` | `core_member.avatar` de **cada** miembro del usuario | El emoji vive en el miembro; `core_user.image` queda a `NULL`. Un avatar que no es un emoji (ruta de imagen en `/uploads`) **no se migra**: el miembro queda sin avatar y se anota `A-AVATAR-IMAGE`; pasarlo a adjunto queda con la fase 6 (8.7) |
 | `password` | `core_account.password` | Apartado 7 |

@@ -151,6 +151,7 @@ export interface CoreEntities {
 }
 
 export async function writeCore(scope: HouseholdExportScope, document: JsonDocument, entities: CoreEntities): Promise<AttachmentFile[]> {
+  // `attachmentQuotaMb` no sale: es un ajuste de quien administra esta instancia, no del hogar.
   const household = await scope.db
     .selectFrom("core_household")
     .select(["id", "name", "type", "status", "timezone", "currency", "locale", "icon", "archivedAt", "createdAt", "updatedAt"])

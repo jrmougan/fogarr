@@ -24,7 +24,7 @@ export const API_KEY_NAME_MAX_LENGTH = 60;
 export const API_KEY_MAX_ACTIVE = 25;
 
 /** Por qué quedó revocada una clave (`core_api_key.revokedReason`). */
-export const API_KEY_REVOKED_REASONS = ["USER", "PASSWORD_CHANGED", "PASSWORD_RESET", "MEMBER_LEFT"] as const;
+export const API_KEY_REVOKED_REASONS = ["USER", "PASSWORD_CHANGED", "PASSWORD_RESET", "MEMBER_LEFT", "USER_DISABLED"] as const;
 export type ApiKeyRevokedReason = (typeof API_KEY_REVOKED_REASONS)[number];
 
 const DAY_MS = 24 * 60 * 60_000;

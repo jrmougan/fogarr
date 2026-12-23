@@ -40,7 +40,7 @@ No se usa la inserción transaccional de pg-boss (`send` con el cliente de la tr
 5. **La actividad no guarda nombres de personas.** `summaryParams` lleva `{ member: <id> }` o `{ i18n: <clave> }` y se resuelve al leer. Un miembro anonimizado al expulsarlo (RF-NUC-38) aparece como «Antiguo miembro» también en el historial. La alternativa (congelar el nombre) deshace la anonimización. Los cambios de ajustes (`changes`) sí guardan valores: el nombre del hogar, su zona horaria.
 6. **«Solo inserción» se exige en el cliente acotado** (`ctx.db` rechaza `update`, `delete` y `on conflict do update` sobre `core_activity`) y en que no existe ninguna ruta ni función de escritura. No hay disparador en PostgreSQL: bloquearía el borrado en cascada del hogar, el `SET NULL` de `actorMemberId` y la retención (RF-NUC-114). Un módulo sigue pudiendo **insertar** con `ctx.db`; no hay regla de lint que lo impida.
 7. **Crear un hogar por la API emite `core.household.created` pero no `core.member.joined`**: el `via` del evento (`setup`, `invite`, `managed`, `claim`, `guest`) no tiene valor para «creador». El asistente sí lo emite, con `setup`.
-8. **Una entrega que agota los reintentos se queda `failed` en la cola**, sin aviso: no hay `/admin/status` ni correo.
+8. **Una entrega que agota los reintentos se queda `failed` en la cola**, sin aviso: `/admin/status` no las enseña y no hay correo.
 
 ## 4. Lo que queda fuera
 

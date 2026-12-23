@@ -1,4 +1,23 @@
 import { listActivity } from "@/core/activity";
+import {
+  createAdminResetLink,
+  createAdminUser,
+  getAdminUser,
+  getInstanceSettings,
+  getInstanceStatus,
+  listAdminBackups,
+  listAdminDevices,
+  listAdminHouseholds,
+  listAdminUsers,
+  requestBackup,
+  revokeAdminDevice,
+  setInstanceSettings,
+  updateAdminHousehold,
+  updateAdminUser,
+  type AdminCall,
+  confirmAdmin,
+  type ConfirmableCall,
+} from "@/core/admin";
 import { createApiKey, listApiKeys, removeApiKey } from "@/core/api-keys";
 import { contentHeaders, listFor, openStream, remove as removeAttachment, upload } from "@/core/attachments";
 import { getServerMeta } from "@/core/config";
@@ -90,6 +109,19 @@ const twoFactorOptions = ({ deps, clientIp }: { deps: HttpDeps; clientIp: string
   hashPassword: deps.auth.hashPassword,
   clientIp,
   now: deps.now(),
+});
+
+/** Quién pide una operación de administración. La guarda ya ha respondido 404 a quien no administra; cada servicio lo repite. */
+const adminCall = ({ deps, actor, clientIp }: { deps: HttpDeps; actor: Actor | null; clientIp: string | null }): AdminCall => ({
+  actor: requiredActor(actor),
+  clientIp,
+  now: deps.now(),
+});
+
+/** Lo mismo para una acción que exige confirmación reciente, que es de UNA sesión. */
+const confirmableCall = async (context: { deps: HttpDeps; actor: Actor | null; clientIp: string | null; request: Request }): Promise<ConfirmableCall> => ({
+  ...adminCall(context),
+  sessionId: (await context.deps.auth.getSession(context.request.headers))?.sessionId ?? null,
 });
 
 /** Implementación de las rutas del núcleo. Un manejador no contiene lógica: llama a un servicio. */
@@ -391,5 +423,36 @@ export const coreRouter = api.core.router({
         reload: () => reload(context),
       }),
     ),
+  },
+  adminConfirmation: {
+    confirm: api.core.adminConfirmation.confirm.handler(async ({ input, context }) => confirmAdmin(await confirmableCall(context), input, context.deps.auth.verifyPassword)),
+  },
+  adminUsers: {
+    list: api.core.adminUsers.list.handler(({ input, context }) => listAdminUsers(adminCall(context), input)),
+    get: api.core.adminUsers.get.handler(({ input, context }) => getAdminUser(adminCall(context), input.userId)),
+    create: api.core.adminUsers.create.handler(async ({ input, context }) => createAdminUser(await confirmableCall(context), input)),
+    update: api.core.adminUsers.update.handler(async ({ input: { userId, ...change }, context }) => updateAdminUser(await confirmableCall(context), userId, change)),
+    createResetLink: api.core.adminUsers.createResetLink.handler(async ({ input, context }) => createAdminResetLink(await confirmableCall(context), input.userId)),
+  },
+  adminDevices: {
+    list: api.core.adminDevices.list.handler(({ input, context }) => listAdminDevices(adminCall(context), input.userId)),
+    revoke: api.core.adminDevices.revoke.handler(async ({ input, context }) => revokeAdminDevice(await confirmableCall(context), input.userId, input.deviceId)),
+  },
+  adminHouseholds: {
+    list: api.core.adminHouseholds.list.handler(({ input, context }) => listAdminHouseholds(adminCall(context), input)),
+    update: api.core.adminHouseholds.update.handler(({ input: { targetHouseholdId, ...change }, context }) =>
+      updateAdminHousehold(adminCall(context), targetHouseholdId, change),
+    ),
+  },
+  adminSettings: {
+    get: api.core.adminSettings.get.handler(({ context }) => getInstanceSettings(adminCall(context))),
+    set: api.core.adminSettings.set.handler(({ input, context }) => setInstanceSettings(adminCall(context), input)),
+  },
+  adminBackups: {
+    list: api.core.adminBackups.list.handler(({ context }) => listAdminBackups(adminCall(context))),
+    run: api.core.adminBackups.run.handler(({ context }) => requestBackup(adminCall(context))),
+  },
+  adminStatus: {
+    get: api.core.adminStatus.get.handler(({ context }) => getInstanceStatus(adminCall(context))),
   },
 });

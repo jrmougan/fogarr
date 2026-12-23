@@ -592,4 +592,74 @@ describe.skipIf(!integrationDatabaseAvailable())("SSO por OIDC (PostgreSQL)", ()
     for (let attempt = 0; attempt <= 20; attempt += 1) last = (await call("GET", "/api/auth/callback/oidc?code=a&state=b", undefined, { ip })).location ?? "";
     expect(last).toBe(`${ORIGIN}/login?ssoError=rate_limited`);
   });
+
+  // ------------------------------------------------------------------ Administrar sin contraseña
+
+  it("RF-NUC-16, RF-NUC-18 (confirmar sin contraseña): quien administra y solo entra por SSO confirma volviendo a entrar; a quien tiene contraseña, entrar por SSO no le vale", async () => {
+    const { id } = await linkedUser("solo-sso@fogarr.test", "solo-sso");
+    const target = await insertUser("destino@fogarr.test");
+    await db().updateTable("core_user").set({ isInstanceAdmin: true }).where("id", "=", id).execute();
+    const enter = async () => (await sso(identityOf("solo-sso", "solo-sso@fogarr.test"))).session ?? "";
+    const link = (cookie: string) => call("POST", `/api/v1/admin/users/${target}/reset-link`, undefined, { cookie });
+    const rejected = async (cookie: string, method: string) => expect((await link(cookie)).json).toMatchObject({ code: "CONFIRMATION_REQUIRED", data: { method } });
+
+    await rejected(await enter(), "password");
+    await db().deleteFrom("core_account").where("userId", "=", id).where("providerId", "=", "credential").execute();
+    const cookie = await enter();
+    expect((await link(cookie)).status).toBe(201);
+    // Pasados los 10 minutos, ninguna contraseña le sirve: solo volver a entrar.
+    await db().updateTable("core_session").set({ adminConfirmedAt: new Date(Date.now() - 10 * 60_000) }).where("userId", "=", id).execute();
+    await rejected(cookie, "signIn");
+    const confirmed = await call("POST", "/api/v1/admin/confirmation", { password: PASSWORD }, { cookie });
+    expect([confirmed.status, confirmed.json?.["code"]]).toEqual([403, "CONFIRMATION_REQUIRED"]);
+    expect((await link(await enter())).status).toBe(201);
+    await rejected(cookie, "signIn");
+    // Como lo hace la web: pide la dirección del proveedor, cierra la sesión de ahora y se va. La vuelta sigue valiendo.
+    const again = await begin({ cookie });
+    const out = await call("POST", "/api/auth/sign-out", {}, { cookie });
+    expect(out.status).toBe(200);
+    const removed = out.setCookies.map((value) => value.split("=")[0]);
+    const kept = again.cookie.split("; ").filter((part) => !removed.includes(part.split("=")[0])).join("; ");
+    const back = await call("GET", await visit(again.url), undefined, { cookie: kept });
+    expect((await link(sessionOf(back.setCookies) ?? "")).status).toBe(201);
+    expect((await link(cookie)).status).toBe(404);
+    // RF-NUC-18 (último administrador): con el SSO configurado, su vínculo es una forma de entrar; uno de otro emisor, no.
+    const others = await db().selectFrom("core_user").select("id").where("isInstanceAdmin", "=", true).where("id", "!=", id).execute();
+    await db().updateTable("core_user").set({ isInstanceAdmin: false }).where("id", "in", others.map((row) => row.id)).execute();
+    await db().updateTable("core_user").set({ isInstanceAdmin: true }).where("id", "=", target).execute();
+    const boss = await openSession("destino@fogarr.test");
+    expect((await call("POST", "/api/v1/admin/confirmation", { password: PASSWORD }, { cookie: boss })).status).toBe(200);
+    const retire = async () => (await call("PATCH", `/api/v1/admin/users/${target}`, { isInstanceAdmin: false }, { cookie: boss })).json;
+    const { accountId } = await db().selectFrom("core_account").select("accountId").where("userId", "=", id).where("providerId", "=", "oidc").executeTakeFirstOrThrow();
+    const relink = (value: string) => db().updateTable("core_account").set({ accountId: value }).where("userId", "=", id).where("providerId", "=", "oidc").execute();
+    await relink("https://otro.test#solo-sso");
+    expect(await retire()).toMatchObject({ code: "LAST_ADMIN" });
+    await relink(accountId);
+    expect(await retire()).toMatchObject({ user: { isInstanceAdmin: false } });
+    await db().updateTable("core_user").set({ isInstanceAdmin: true }).where("id", "in", others.map((row) => row.id)).execute();
+    // Quien aún no administra no trae la confirmación de antes.
+    await db().updateTable("core_user").set({ isInstanceAdmin: false }).where("id", "=", id).execute();
+    const plain = await enter();
+    await db().updateTable("core_user").set({ isInstanceAdmin: true }).where("id", "=", id).execute();
+    await rejected(plain, "signIn");
+    await db().updateTable("core_user").set({ isInstanceAdmin: false }).where("id", "=", id).execute();
+  });
+
+  // ------------------------------------------------------------------ Cuenta desactivada
+
+  it("RF-NUC-16, RF-NUC-18 (cuenta desactivada): la vuelta del proveedor no abre sesión, y un vínculo empezado antes no se completa", async () => {
+    const { id } = await linkedUser("apagada@fogarr.test", "apagada");
+    const pendingId = await insertUser("a-medias@fogarr.test");
+    provider.setIdentity(identityOf("a-medias", "a-medias@fogarr.test"));
+    const begun = await begin({ link: true, cookie: await openSession("a-medias@fogarr.test") });
+    const back = await visit(begun.url);
+    await db().updateTable("core_user").set({ disabledAt: new Date() }).where("id", "in", [id, pendingId]).execute();
+    await db().deleteFrom("core_session").where("userId", "in", [id, pendingId]).execute();
+
+    expect(await sso(identityOf("apagada", "apagada@fogarr.test"))).toMatchObject({ error: "failed", session: null });
+    const linked = await call("GET", back, undefined, { cookie: begun.cookie });
+    expect(sessionOf(linked.setCookies)).toBeNull();
+    expect((await ssoAccounts()).filter((account) => account.userId === pendingId)).toEqual([]);
+    expect(await db().selectFrom("core_session").select("id").where("userId", "in", [id, pendingId]).execute()).toEqual([]);
+  });
 });

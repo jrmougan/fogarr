@@ -70,10 +70,11 @@ export async function resolveInvite(token: string, now: Date, db: Kysely<DB> = g
   if (!household) return null;
   const creator = row.createdByMemberId
     ? ((await db
-        .selectFrom("core_member")
-        .select(["displayName", "role", "status"])
-        .where("householdId", "=", row.householdId)
-        .where("id", "=", row.createdByMemberId)
+        .selectFrom("core_member as m")
+        .leftJoin("core_user as u", "u.id", "m.userId")
+        .select((eb) => ["m.displayName", "m.role", "m.status", eb("u.disabledAt", "is not", null).$castTo<boolean>().as("accountDisabled")])
+        .where("m.householdId", "=", row.householdId)
+        .where("m.id", "=", row.createdByMemberId)
         .executeTakeFirst()) ?? null)
     : null;
 

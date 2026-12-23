@@ -53,7 +53,9 @@
       "haveInvite": "Tengo una invitación",
       "inviteField": "Enlace o código de la invitación",
       "inviteOpen": "Abrir invitación",
-      "inviteMalformed": "Eso no parece un enlace de invitación. Pega el enlace completo que te han enviado"
+      "inviteMalformed": "Eso no parece un enlace de invitación. Pega el enlace completo que te han enviado",
+      "createNotAllowed": "En esta instalación solo quien la administra puede crear hogares. Pídeselo a esa persona; después podrá invitarte",
+      "backToHouseholds": "Volver a tus hogares"
     },
     "member": {
       "former": "Antiguo miembro",
@@ -316,7 +318,12 @@
       "leaveConfirm": "¿Salir de {name}?",
       "personalNotice": "El hogar personal no se puede archivar ni abandonar",
       "invites": "Invitaciones",
-      "export": "Exportación"
+      "export": "Exportación",
+      "storageTitle": "Espacio usado",
+      "storageOf": "{used} de {quota}",
+      "storageNoLimit": "{used}, sin límite",
+      "storageHint": "Lo que ocupan las fotos, los tickets y los documentos de este hogar",
+      "storageFull": "No queda espacio: para subir más ficheros hay que borrar alguno o pedir más a quien administra el servidor"
     },
     "export": {
       "title": "Exportar el hogar",
@@ -465,7 +472,7 @@
       "resetSaving": "Guardando…",
       "resetDone": "Contraseña guardada. Ya puedes iniciar sesión con ella",
       "resetHelpTitle": "¿Has olvidado la contraseña?",
-      "resetHelp": "Este servidor no envía correos. Pide a quien lo administra un enlace para fijar una contraseña nueva: se genera en el servidor con la orden",
+      "resetHelp": "Este servidor no envía correos. Pide a quien lo administra un enlace para fijar una contraseña nueva. Si quien ha perdido el acceso es esa persona, el enlace se genera en el servidor con la orden",
       "resetHelpAfter": "El enlace sirve una sola vez y caduca en una hora",
       "backToSignIn": "Volver a iniciar sesión",
       "devices": "Dispositivos",
@@ -579,6 +586,22 @@
         "genericBody": "Tienes un aviso nuevo",
         "testTitle": "fogarr",
         "testBody": "Aviso de prueba: las notificaciones de este dispositivo funcionan"
+      },
+      "adminPasswordLink": {
+        "title": "Enlace para cambiar tu contraseña",
+        "body": "Quien administra esta instalación ha creado un enlace para fijar una contraseña nueva en tu cuenta. Si no lo has pedido, habla con esa persona"
+      },
+      "adminTwoFactorRemoved": {
+        "title": "Verificación en dos pasos quitada",
+        "body": "Quien administra esta instalación ha quitado la verificación en dos pasos de tu cuenta. Puedes volver a activarla en «Cuenta → Seguridad»"
+      },
+      "adminDeviceRevoked": {
+        "title": "Dispositivo desvinculado",
+        "body": "Quien administra esta instalación ha desvinculado «{device}» de tu cuenta"
+      },
+      "adminAccountEnabled": {
+        "title": "Tu cuenta vuelve a estar activa",
+        "body": "Se habían cerrado tus sesiones y desvinculado tus dispositivos y claves de API: tendrás que vincularlos otra vez"
       }
     },
     "activity": {
@@ -1300,6 +1323,382 @@
         "confirm": "Borrar documento",
         "body": "Se borra el documento y su aviso de caducidad. Sus ficheros se eliminan salvo que estén enlazados a otra ficha."
       }
+    },
+    "admin": {
+      "title": "Administración",
+      "open": "Administración",
+      "sections": "Secciones de administración",
+      "tabs": {
+        "status": "Estado",
+        "users": "Usuarios",
+        "households": "Hogares",
+        "backups": "Copias",
+        "settings": "Ajustes"
+      },
+      "loadMore": "Ver más",
+      "loadingMore": "Cargando…",
+      "quota": {
+        "label": "Cuota de adjuntos, en MB",
+        "invalid": "Escribe un número entero de MB, a partir de 1 y hasta {max}, o deja el campo vacío"
+      },
+      "confirm": {
+        "title": "Confirma que eres tú",
+        "body": "Esta acción es delicada: escribe tu contraseña para seguir. Durante 10 minutos no se vuelve a pedir en este navegador",
+        "password": "Tu contraseña",
+        "submit": "Confirmar",
+        "signInBody": "Esta acción es delicada y tu cuenta no tiene contraseña: entra con SSO. Vuelve a entrar para confirmar que eres tú y, a la vuelta, repite la acción: durante los 10 minutos siguientes no se vuelve a pedir",
+        "signIn": "Volver a entrar",
+        "signInFailed": "No se ha podido llegar al proveedor de SSO. Tu sesión sigue abierta: inténtalo dentro de un momento"
+      },
+      "link": {
+        "titleNew": "Cuenta creada: {name}",
+        "titleReset": "Enlace para {name}",
+        "once": "Copia el enlace ahora: es la única vez que se muestra. Si lo pierdes, genera otro",
+        "deliver": "fogarr no envía correo. Haz llegar este enlace a {name} por un canal de confianza, como un mensaje privado o en persona: quien lo tenga puede fijar la contraseña de la cuenta",
+        "expires": "Sirve una sola vez y caduca el {date}",
+        "field": "Enlace de un solo uso",
+        "copy": "Copiar enlace",
+        "copied": "Enlace copiado",
+        "copyFailed": "No se ha podido copiar. Selecciona el enlace y cópialo a mano",
+        "done": "Ya lo he copiado"
+      },
+      "status": {
+        "summaryProblems": "{count, plural, one {# cosa que revisar} other {# cosas que revisar}}",
+        "summaryOk": "Todo en orden",
+        "checkedAt": "Comprobado el {date}",
+        "refresh": "Volver a comprobar",
+        "refreshing": "Comprobando…",
+        "problems": "Por revisar",
+        "rest": "Lo demás",
+        "whatToDo": "Qué hacer",
+        "levels": {
+          "ok": "Bien",
+          "info": "Información",
+          "warning": "Conviene revisarlo",
+          "error": "No funciona",
+          "unknown": "Sin clasificar"
+        },
+        "storage": {
+          "title": "Espacio",
+          "free": "Libre en el disco",
+          "freeOf": "{free} de {total}",
+          "attachments": "Ficheros adjuntos",
+          "backups": "Copias de seguridad",
+          "database": "Base de datos",
+          "unknown": "No se ha podido medir"
+        },
+        "checks": {
+          "worker": "Tareas en segundo plano",
+          "backup": "Copia de seguridad",
+          "disk": "Espacio en disco",
+          "https": "Conexión cifrada",
+          "push": "Avisos en el móvil",
+          "pairing": "Aplicación móvil",
+          "ocr": "Lectura de tickets",
+          "mail": "Correo",
+          "version": "Versión",
+          "unknown": "Otra comprobación"
+        },
+        "reasons": {
+          "workerOk": {
+            "title": "Las tareas en segundo plano funcionan",
+            "body": "Se encargan de los recordatorios, los gastos recurrentes, los avisos y las copias. Última señal: {lastSeenAt}"
+          },
+          "workerStarting": {
+            "title": "El servidor acaba de arrancar",
+            "body": "Las tareas en segundo plano todavía no han dado señales. Es normal durante el primer par de minutos",
+            "action": "Espera un par de minutos y vuelve a comprobar"
+          },
+          "workerDown": {
+            "title": "Las tareas en segundo plano están paradas",
+            "body": "No se envían recordatorios ni avisos, no se crean los gastos recurrentes y no se hacen copias. Última señal: {lastSeenAt}",
+            "action": "En la máquina donde está instalado fogarr, reinícialo con <code>docker compose restart app</code>. Si a los dos minutos sigue igual, mira qué dice <code>docker compose logs app</code>"
+          },
+          "workerSeparateDown": {
+            "title": "El trabajador aparte está parado",
+            "body": "Este servidor deja las tareas en segundo plano a otro contenedor (<code>FOGARR_WORKER=off</code>) y ese contenedor no da señales: no hay recordatorios, avisos, gastos recurrentes ni copias. Última señal: {lastSeenAt}",
+            "action": "Arranca el contenedor que ejecuta <code>fogarr worker</code> y mira sus registros. Si no querías uno aparte, pon <code>FOGARR_WORKER=inline</code> en <code>.env</code>. Después aplica el cambio con <code>docker compose up -d</code>"
+          },
+          "workerVersionMismatch": {
+            "title": "El trabajador aparte es de otra versión",
+            "body": "El servidor es la versión {serverVersion} y el trabajador, la {workerVersion}. Con versiones distintas, algunas tareas pueden fallar",
+            "action": "Actualiza el contenedor de <code>fogarr worker</code> a la misma imagen que el servidor y reinícialo"
+          },
+          "backupOk": {
+            "title": "La última copia se hizo bien",
+            "body": "Se hizo el {lastBackupAt} y ocupa {sizeBytes}. No incluye los ficheros adjuntos"
+          },
+          "backupFailed": {
+            "title": "La última copia ha fallado",
+            "body": "Falló el {failedAt}. El servidor dice: {error}",
+            "action": "Comprueba que queda espacio en el disco y mira el detalle con <code>docker compose logs app</code>. Cuando lo arregles, haz una copia desde «Copias» para confirmarlo"
+          },
+          "backupOff": {
+            "title": "Las copias automáticas están desactivadas",
+            "body": "Si se estropea el disco o alguien borra algo por error, no habrá de dónde recuperarlo (<code>FOGARR_BACKUP_CRON=off</code>)",
+            "action": "En <code>.env</code>, quita esa línea para volver a la copia de cada noche, o pon la hora que quieras, por ejemplo <code>FOGARR_BACKUP_CRON=0 3 * * *</code>. Después aplica el cambio con <code>docker compose up -d</code>"
+          },
+          "backupNever": {
+            "title": "Todavía no se ha hecho ninguna copia",
+            "body": "La copia automática está programada, pero aún no se ha ejecutado",
+            "action": "Haz una ahora desde «Copias» para comprobar que funciona, o espera a la hora programada"
+          },
+          "backupStale": {
+            "title": "La última copia es demasiado antigua",
+            "body": "Se hizo el {lastBackupAt}, y según lo programado ya tendría que haber otra",
+            "action": "Haz una ahora desde «Copias». Si no se completa, mira <code>docker compose logs app</code>"
+          },
+          "backupMissing": {
+            "title": "Falta el fichero de la última copia",
+            "body": "<code>{file}</code> ya no está en la carpeta de copias",
+            "action": "Si no lo has movido a propósito, haz otra copia ahora desde «Copias» y comprueba que el volumen <code>fogarr_data</code> sigue montado en <code>/data</code>"
+          },
+          "diskOk": {
+            "title": "Hay espacio libre",
+            "body": "Quedan {freeBytes} de {totalBytes}"
+          },
+          "diskLow": {
+            "title": "Queda poco espacio en el disco",
+            "body": "Quedan {freeBytes} de {totalBytes}. Si se llena, no se podrán subir ficheros ni hacer copias",
+            "action": "Libera espacio en la máquina o amplía el disco. En «Copias» y «Hogares» puedes ver qué ocupa más"
+          },
+          "diskCritical": {
+            "title": "El disco está casi lleno",
+            "body": "Quedan {freeBytes} de {totalBytes}. fogarr puede dejar de guardar datos en cualquier momento",
+            "action": "Libera espacio cuanto antes. Suele ayudar llevarse las copias antiguas a otra máquina y borrar las imágenes de Docker que ya no se usan con <code>docker image prune</code>"
+          },
+          "diskUnknown": {
+            "title": "No se ha podido medir el espacio",
+            "body": "El servidor no puede leer su carpeta de datos, donde guarda los adjuntos y las copias",
+            "action": "Comprueba que el volumen <code>fogarr_data</code> está montado en <code>/data</code> y, si has cambiado <code>FOGARR_DATA_DIR</code>, que esa carpeta existe y el servidor puede escribir en ella"
+          },
+          "httpsOk": {
+            "title": "La conexión va cifrada",
+            "body": "La dirección del servidor empieza por <code>https://</code>"
+          },
+          "httpLocal": {
+            "title": "Solo se usa en esta misma máquina",
+            "body": "La dirección es <code>http://</code> local, así que nada viaja por la red. Sirve para probar",
+            "action": "Antes de que entren otras personas o la aplicación móvil, pon fogarr detrás de un proxy con HTTPS y escribe esa dirección en <code>FOGARR_URL</code>, en <code>.env</code>"
+          },
+          "httpInsecure": {
+            "title": "La conexión no va cifrada",
+            "body": "La dirección empieza por <code>http://</code>: cualquiera en la misma red puede ver las contraseñas y los datos",
+            "action": "Pon delante un proxy con HTTPS (Caddy, Traefik o Nginx) y cambia <code>FOGARR_URL</code> en <code>.env</code> a la dirección <code>https://</code>. Si tenías <code>FOGARR_INSECURE_COOKIES=true</code>, quítalo. Después aplica el cambio con <code>docker compose up -d</code>"
+          },
+          "pushGeneric": {
+            "title": "Avisos activados, sin contenido",
+            "body": "Pasan por los servicios de Expo, Google y Apple, que solo ven un texto genérico como «Tienes un aviso nuevo»"
+          },
+          "pushFull": {
+            "title": "Avisos activados, con el texto completo",
+            "body": "El texto real de cada aviso, con nombres e importes, pasa por los servicios de Expo, Google y Apple (<code>FOGARR_PUSH_CONTENT=full</code>)",
+            "action": "Si prefieres que no vean el contenido, pon <code>FOGARR_PUSH_CONTENT=generic</code> en <code>.env</code>. Después aplica el cambio con <code>docker compose up -d</code>"
+          },
+          "pushOff": {
+            "title": "Avisos en el móvil desactivados",
+            "body": "La aplicación funciona, pero no avisa si está cerrada (<code>FOGARR_PUSH=off</code>). Los avisos se siguen viendo dentro de fogarr",
+            "action": "Si los quieres, pon <code>FOGARR_PUSH=expo</code> en <code>.env</code>: pasarán por los servicios de Expo, Google y Apple. Después aplica el cambio con <code>docker compose up -d</code>"
+          },
+          "pairingOn": {
+            "title": "Se pueden vincular móviles",
+            "body": "Cada persona vincula el suyo desde «Mi cuenta → Dispositivos»"
+          },
+          "pairingOff": {
+            "title": "No se pueden vincular móviles nuevos",
+            "body": "Está desactivado en la configuración (<code>FOGARR_DEVICE_PAIRING=off</code>)",
+            "action": "Si alguien quiere usar la aplicación móvil, pon <code>FOGARR_DEVICE_PAIRING=on</code> en <code>.env</code>. Después aplica el cambio con <code>docker compose up -d</code>"
+          },
+          "ocrOn": {
+            "title": "Lectura de tickets configurada",
+            "body": "Proveedor: {providers}. Aquí solo se comprueba que está configurado, no que la clave funcione: para saberlo, lee un ticket desde Gastos"
+          },
+          "ocrOff": {
+            "title": "Lectura de tickets sin configurar",
+            "body": "Se pueden guardar fotos de los tickets, pero el importe y las líneas hay que escribirlos a mano",
+            "action": "Si la quieres, pon en <code>.env</code> <code>FOGARR_OCR_PROVIDER=gemini</code> y tu clave en <code>FOGARR_GEMINI_API_KEY</code>. También valen <code>openrouter</code> (con <code>FOGARR_OPENROUTER_API_KEY</code>) y <code>openai-compatible</code> (con <code>FOGARR_OCR_BASE_URL</code> y <code>FOGARR_OCR_MODEL</code>). La foto del ticket se envía a ese proveedor. Después aplica el cambio con <code>docker compose up -d</code>"
+          },
+          "mailUnavailable": {
+            "title": "fogarr no envía correo",
+            "body": "Las invitaciones y los enlaces de contraseña no llegan solos a nadie",
+            "action": "No hay nada que configurar: copia cada enlace y hazlo llegar tú a la persona"
+          },
+          "versionInstalled": {
+            "title": "Versión {version}",
+            "body": "Revisión de la API: {apiRevision}. fogarr no comprueba si hay una versión más nueva"
+          },
+          "unknown": {
+            "title": "Resultado que esta página no conoce",
+            "body": "El servidor ha devuelto «{reason}»",
+            "action": "Recarga la página. Si sigue igual, mira <code>docker compose logs app</code>"
+          }
+        },
+        "never": "ninguna todavía"
+      },
+      "users": {
+        "search": "Buscar por nombre o correo",
+        "searchSubmit": "Buscar",
+        "clear": "Quitar la búsqueda",
+        "list": "Cuentas",
+        "empty": "No hay ninguna cuenta que coincida",
+        "create": "Crear cuenta",
+        "createTitle": "Crear una cuenta",
+        "createIntro": "Al crearla tendrás un enlace para que la persona elija su contraseña. Tú no la verás",
+        "name": "Nombre",
+        "email": "Correo electrónico",
+        "creating": "Creando…",
+        "back": "Todas las cuentas",
+        "active": "Activa",
+        "disabled": "Desactivada",
+        "admin": "Administra",
+        "pending": "Sin contraseña todavía",
+        "you": "Eres tú",
+        "lastSeen": "Última vez: {date}",
+        "neverSeen": "No ha entrado todavía",
+        "noEmail": "Sin correo",
+        "dataTitle": "Datos",
+        "createdAt": "Cuenta creada",
+        "lastSeenLabel": "Última vez",
+        "disabledAt": "Desactivada desde",
+        "twoFactor": "Verificación en dos pasos",
+        "twoFactorOn": "Activada",
+        "twoFactorOff": "Desactivada",
+        "households": "Hogares compartidos",
+        "devices": "Dispositivos vinculados",
+        "apiKeys": "Claves de API",
+        "accessTitle": "Acceso",
+        "linkAction": "Generar enlace de contraseña",
+        "linkHint": "Para quien ha olvidado la contraseña o no ha llegado a fijarla",
+        "linkConfirmTitle": "¿Generar un enlace para {name}?",
+        "linkConfirmBody": "Con él se fija una contraseña nueva. Los enlaces anteriores dejan de servir. La contraseña actual sigue valiendo hasta que se use",
+        "linkConfirm": "Generar enlace",
+        "willNotify": "{name} recibirá un aviso en fogarr",
+        "remove2fa": "Quitar la verificación en dos pasos",
+        "remove2faHint": "Para quien ha perdido el móvil y los códigos de recuperación",
+        "remove2faTitle": "¿Quitar la verificación en dos pasos de {name}?",
+        "remove2faBody": "La cuenta quedará protegida solo por la contraseña hasta que vuelva a activarla. Asegúrate antes de que quien te lo pide es de verdad esa persona",
+        "remove2faConfirm": "Quitar",
+        "roleTitle": "Administración de la instalación",
+        "grant": "Dar administración",
+        "grantHint": "Podrá hacer todo lo que se ve en estas páginas, también con tu cuenta",
+        "grantTitle": "¿Dar la administración a {name}?",
+        "grantBody": "Podrá crear y desactivar cuentas, generar enlaces de contraseña, cambiar los ajustes y quitarte a ti la administración. No podrá ver lo que hay dentro de los hogares de los demás",
+        "revoke": "Quitar administración",
+        "revokeTitle": "¿Quitar la administración a {name}?",
+        "revokeBody": "Dejará de ver estas páginas al momento. Su cuenta y sus hogares no cambian",
+        "revokeSelfTitle": "¿Dejar de administrar?",
+        "revokeSelfBody": "Dejarás de ver estas páginas al momento, y solo otra persona que administre podrá devolverte el acceso. Tu cuenta y tus hogares no cambian",
+        "statusTitle": "Estado de la cuenta",
+        "selfDisable": "No puedes desactivar tu propia cuenta. Si hace falta, tiene que hacerlo otra persona que administre",
+        "disable": "Desactivar la cuenta",
+        "disableHint": "No podrá entrar hasta que la reactives. No se borra nada",
+        "disableTitle": "¿Desactivar la cuenta de {name}?",
+        "disableSessions": "Se cerrará su sesión en todos los navegadores y no podrá volver a entrar",
+        "disableDevices": "{count, plural, =0 {No tiene dispositivos vinculados} one {Se desvinculará # dispositivo} other {Se desvincularán # dispositivos}}",
+        "disableKeys": "{count, plural, =0 {No tiene claves de API} one {Se anulará # clave de API} other {Se anularán # claves de API}}",
+        "disableKeeps": "Seguirá figurando en sus hogares y no se borra nada: ni sus gastos, ni sus listas, ni sus ficheros",
+        "disableSoleOwner": "{count, plural, one {En # hogar compartido es la única persona propietaria: mientras siga desactivada, nadie podrá hacer allí lo que solo puede hacer quien es propietario} other {En # hogares compartidos es la única persona propietaria: mientras siga desactivada, nadie podrá hacer allí lo que solo puede hacer quien es propietario}}",
+        "disableConfirm": "Desactivar",
+        "enable": "Reactivar la cuenta",
+        "enableHint": "Está desactivada: no puede entrar",
+        "enableTitle": "¿Reactivar la cuenta de {name}?",
+        "enableBody": "Podrá volver a entrar con su contraseña. Los dispositivos y las claves de API que tenía no se recuperan: tendrá que vincularlos y crearlas otra vez",
+        "enableConfirm": "Reactivar",
+        "disabledFirst": "La cuenta está desactivada: reactívala para generar un enlace o dar la administración",
+        "doneDisabled": "Cuenta desactivada. {sessions, plural, =0 {No tenía sesiones abiertas} one {Se ha cerrado # sesión} other {Se han cerrado # sesiones}} · {devices, plural, =0 {ningún dispositivo desvinculado} one {# dispositivo desvinculado} other {# dispositivos desvinculados}} · {apiKeys, plural, =0 {ninguna clave de API anulada} one {# clave de API anulada} other {# claves de API anuladas}}",
+        "doneEnabled": "Cuenta reactivada",
+        "doneGranted": "Ahora también administra la instalación",
+        "doneRevoked": "Ya no administra la instalación",
+        "done2fa": "Verificación en dos pasos quitada",
+        "devicesTitle": "Dispositivos",
+        "devicesEmpty": "No tiene ningún dispositivo vinculado",
+        "deviceRevokeBody": "La aplicación de ese dispositivo dejará de funcionar al momento y borrará los datos que guarda. Los demás dispositivos no cambian",
+        "enableBodyPending": "Todavía no había fijado su contraseña y su enlace ya no sirve: después de reactivarla, genera otro",
+        "remove2faSessions": "Se cerrará su sesión en todos los navegadores y tendrá que volver a entrar"
+      },
+      "households": {
+        "privacy": "Aquí ves cuántos hogares hay y cuánto ocupan. No se puede ver lo que hay dentro: ni gastos, ni listas, ni ficheros",
+        "list": "Hogares",
+        "empty": "Todavía no hay ningún hogar",
+        "personalOf": "Personal de {name}",
+        "typeUnknown": "Otro tipo",
+        "statuses": {
+          "ACTIVE": "Activo",
+          "SETTLING": "Saldando cuentas",
+          "ARCHIVED": "Archivado",
+          "unknown": "Otro estado"
+        },
+        "created": "Creado el {date}",
+        "used": "Espacio usado: {size}",
+        "quotaOwn": "Cuota propia: {size}",
+        "quotaDefault": "Cuota de la instalación: {size}",
+        "quotaNone": "Sin límite de espacio",
+        "quotaInherited": "Usa la cuota de la instalación",
+        "editQuota": "Cambiar cuota",
+        "editQuotaOf": "Cambiar la cuota de {name}",
+        "quotaHint": "Vacío, vale la de la instalación. Si ya ocupa más, no se borra nada: solo se rechazan las subidas nuevas",
+        "saved": "Cuota guardada"
+      },
+      "backups": {
+        "notAttachments": "Las copias automáticas y las que pidas aquí llevan la base de datos, pero no los ficheros adjuntos (fotos, tickets y documentos), y se guardan en la misma máquina que fogarr. Si se estropea el disco, se pierden las dos cosas: copia de vez en cuando el volumen <code>fogarr_data</code> a otro sitio",
+        "lastTitle": "Última copia",
+        "lastNever": "Todavía no se ha hecho ninguna",
+        "lastOk": "Hecha el {date}, sin problemas",
+        "lastFailed": "Falló el {date}",
+        "lastError": "El servidor dice: {error}",
+        "lastErrorHint": "El detalle está en <code>docker compose logs app</code>",
+        "scheduleTitle": "Automática",
+        "scheduleDaily": "Todos los días a las {time} ({timezone})",
+        "scheduleCron": "Programada con <code>{cron}</code> ({timezone})",
+        "scheduleOff": "Desactivada. Se cambia con la variable <code>FOGARR_BACKUP_CRON</code>",
+        "keep": "{count, plural, one {Se conserva solo la última copia automática} other {Se conservan las # últimas copias automáticas}}",
+        "run": "Hacer una copia ahora",
+        "webKeep": "{count, plural, one {Se guarda solo la última copia que pidas aquí} other {Se guardan las # últimas copias que pidas aquí}}: cuando una nueva termina bien, se borra la más antigua de ellas. Las automáticas, las de antes de actualizar y las hechas desde la consola no se tocan",
+        "requesting": "Pidiendo la copia…",
+        "pending": "Haciendo la copia… Puedes salir de esta página: seguirá en marcha",
+        "slow": "La copia está tardando más de lo normal. Mira en «Estado» si las tareas en segundo plano funcionan",
+        "refresh": "Volver a mirar",
+        "listTitle": "Copias guardadas",
+        "empty": "No hay ninguna copia guardada",
+        "kinds": {
+          "auto": "Automática",
+          "web": "Pedida desde aquí",
+          "manual": "Manual",
+          "preMigrate": "Antes de actualizar",
+          "unknown": "Otra"
+        },
+        "summary": "{kind} · {size} · versión {version}",
+        "withAttachments": "Con ficheros adjuntos",
+        "noDownload": "Desde aquí no se pueden descargar: cada copia lleva los datos de todos los hogares. Están en el servidor, en la carpeta de copias (<code>/data/backups</code> en la instalación con Docker)",
+        "restoreTitle": "Restaurar una copia",
+        "restoreBody": "Se hace en la consola del servidor, con fogarr parado, porque sustituye todos los datos actuales por los de la copia. Con la más reciente serían estas órdenes; la segunda explica qué va a borrar y pide confirmación",
+        "restoreBodyEmpty": "Se hace en la consola del servidor, con fogarr parado, porque sustituye todos los datos actuales por los de la copia",
+        "restoreDocs": "Ver la guía de copias y restauración (se abre en otra pestaña)"
+      },
+      "settings": {
+        "householdCreation": "Quién puede crear hogares",
+        "anyUser": "Cualquier persona con cuenta",
+        "adminOnly": "Solo quien administra la instalación",
+        "creationHint": "Los hogares que ya existen no cambian, y cada persona conserva su hogar personal",
+        "unknown": "Elige una opción",
+        "defaultQuota": "Cuota de adjuntos por hogar, en MB",
+        "defaultQuotaHint": "Vale para los hogares sin cuota propia. Vacío, sin límite. Al fijarla no se borra nada: solo se rechazan las subidas nuevas",
+        "saved": "Ajustes guardados",
+        "saving": "Guardando…",
+        "environmentTitle": "Lo que se cambia en el servidor",
+        "environmentIntro": "Estos valores se fijan con variables de entorno. Para cambiarlos, edita el fichero <code>.env</code> de la instalación y reinicia fogarr con <code>docker compose up -d</code>",
+        "instanceName": "Nombre de la instalación",
+        "registration": "Quién puede crear una cuenta",
+        "registrationValues": {
+          "invite": "Solo con invitación",
+          "open": "Cualquiera",
+          "closed": "Nadie: las crea quien administra"
+        },
+        "maxMembers": "Personas por hogar, como mucho",
+        "maxUpload": "Tamaño máximo de cada fichero",
+        "disabledModules": "Módulos retirados",
+        "noDisabledModules": "Ninguno"
+      }
     }
   },
   "common": {
@@ -1367,6 +1766,14 @@
     "PROPOSAL_ALREADY_DECIDED": "Alguien ya ha añadido o descartado esta propuesta",
     "LIST_NOT_FOUND": "Esa lista no existe o no la puedes ver",
     "ITEM_LIMIT_REACHED": "La lista ya tiene el máximo de elementos",
+    "EMAIL_TAKEN": "Ya hay una cuenta con ese correo",
+    "CONFIRMATION_REQUIRED": "Antes hay que confirmar que eres tú",
+    "LAST_ADMIN": "Tiene que quedar al menos una persona que administre la instalación",
+    "USER_DISABLED": "La cuenta está desactivada. Reactívala antes",
+    "CANNOT_DISABLE_SELF": "No puedes desactivar tu propia cuenta",
+    "BACKUP_IN_PROGRESS": "Ya se está haciendo una copia",
+    "WORKER_UNAVAILABLE": "No se puede hacer la copia: la cola de trabajos no está en marcha. Míralo en «Estado»",
+    "QUOTA_EXCEEDED": "El hogar no tiene espacio para este fichero. Borra alguno o pide más a quien administra el servidor",
     "unknown": "Ha ocurrido un error inesperado"
   }
 }

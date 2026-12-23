@@ -65,7 +65,8 @@ describe("registro de módulos del servidor", () => {
       expect(Object.keys(router)).toEqual(Object.keys(contract[manifest.descriptor.id]));
       for (const load of Object.values(manifest.resolvers)) expect(typeof (await load())).toBe("function");
     }
-  });
+    // Es la primera que importa el código de todos los módulos: en el CI roza los 5 s por defecto y crece con cada uno.
+  }, 30_000);
 
   it("RF-NUC-134: todo módulo trae su exportador y decide sobre cada una de sus tablas; omitir una exige el motivo", async () => {
     for (const manifest of registry.manifests) {

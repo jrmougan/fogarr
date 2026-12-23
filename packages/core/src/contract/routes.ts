@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { adminContract } from "./admin";
 import { base, householdParams, householdRoute } from "./base";
 import { pageOf } from "./pagination";
 import { COST_ALLOCATION_ERRORS } from "../kernel/cost-policy";
@@ -544,6 +545,7 @@ export const coreContract = {
       .meta({ module: "core", permission: "core.attachment.upload", since: 6, offline: true })
       .errors({
         PAYLOAD_TOO_LARGE: { status: 413, message: "El fichero es demasiado grande" },
+        QUOTA_EXCEEDED: { status: 413, message: "El hogar no tiene espacio para este fichero" },
         UNSUPPORTED_FILE_TYPE: { status: 422, message: "Tipo de fichero no admitido" },
       })
       .route({
@@ -819,6 +821,8 @@ export const coreContract = {
       .input(householdParams.extend(calendarListInputSchema.shape))
       .output(calendarListOutputSchema),
   },
+  // Administración de la instancia (`/admin`, solo web): `./admin.ts`.
+  ...adminContract,
 };
 
 export type CoreContract = typeof coreContract;

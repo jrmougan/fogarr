@@ -92,6 +92,12 @@ export class PayloadTooLargeError extends DomainError {
   readonly code = "PAYLOAD_TOO_LARGE";
 }
 
+/** La subida haría superar la cuota de adjuntos del hogar (docs/spec/01-nucleo.md, RF-NUC-77). */
+export class QuotaExceededError extends DomainError {
+  readonly status = 413;
+  readonly code = "QUOTA_EXCEEDED";
+}
+
 /**
  * El contenido del fichero no es de un tipo admitido, digan lo que digan su extensión y su
  * `Content-Type` (docs/spec/01-nucleo.md, RF-NUC-70).

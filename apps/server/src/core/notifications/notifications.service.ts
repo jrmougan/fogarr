@@ -1,7 +1,8 @@
+import type { Kysely } from "kysely";
 import type { Notification, NotificationListInput, NotificationMarkReadInput, NotificationMarkReadOutput, Page } from "@fogarr/core/contract";
 import { MODULE_IDS, NotFoundError, isModuleId, type EntityRef, type ModuleDescriptor, type ModuleId } from "@fogarr/core/kernel";
 import { createId } from "@fogarr/core/lib/ids";
-import { instantFromDb, jsonb, keysetPage, tenantDb, toPage, type TenantDb } from "@/core/db";
+import { instantFromDb, jsonb, keysetPage, tenantDb, toPage, type DB, type TenantDb } from "@/core/db";
 import { getRootDb } from "@/core/db/root";
 import { entityReadersFrom, readableDocumentIds, unreadableEntities } from "@/core/document-access";
 import type { HouseholdContext } from "@/core/kernel";
@@ -72,6 +73,11 @@ export interface NotifySource {
   /** Miembro autor de la acción: no recibe su propio aviso con `recipients: "all"`. */
   actorMemberId: string | null;
   now: Date;
+  /**
+   * La misma transacción, sin acotar. La pasa quien avisa con filas de la cuenta BLOQUEADAS: pedir otra
+   * conexión con ellas retenidas puede dejar el `Pool` sin salida si las demás las están esperando.
+   */
+  rootDb?: Kysely<DB>;
 }
 
 export interface NotificationsConfig {
@@ -195,13 +201,13 @@ export async function notifyFrom(source: NotifySource, input: NotifyInput): Prom
 
   // Canal `PUSH`: solo quien tiene algún dispositivo vivo con *token* push queda pendiente de
   // entrega. Los dispositivos son del usuario (tabla global): se leen sin acotar, fuera de la
-  // transacción de quien avisa (no la bloquean ni dependen de ella).
+  // transacción de quien avisa salvo que la dé (`source.rootDb`).
   const userOf = new Map(members.map((member) => [member.id, member.userId]));
   const withPush = new Set<string>();
   if (input.push !== false && isPushActive()) {
     const userIds = [...new Set(recipients.map((id) => userOf.get(id)).filter((id): id is string => typeof id === "string"))];
     if (userIds.length > 0) {
-      const devices = await getRootDb()
+      const devices = await (source.rootDb ?? getRootDb())
         .selectFrom("core_device")
         .select("userId")
         .distinct()

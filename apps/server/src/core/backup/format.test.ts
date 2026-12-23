@@ -19,6 +19,7 @@ describe("nombres de las copias", () => {
   it("automática, manual y previa a migrar, con la fecha en UTC", () => {
     const now = new Date("2026-12-08T04:05:06Z");
     expect(backupFileName("auto", "0.2.0", now)).toBe("fogarr-0.2.0-20261208-040506.sql.gz");
+    expect(backupFileName("web", "0.2.0", now)).toBe("fogarr-web-0.2.0-20261208-040506.sql.gz");
     expect(backupFileName("manual", "0.2.0", now)).toBe("fogarr-manual-0.2.0-20261208-040506.sql.gz");
     expect(backupFileName("manual", "0.2.0", now, "tar")).toBe("fogarr-manual-0.2.0-20261208-040506.tar");
     expect(backupFileName("pre-migrate", "0.1.0-rc.1", now)).toBe("pre-migrate-0.1.0-rc.1-20261208-040506.sql.gz");
@@ -26,6 +27,7 @@ describe("nombres de las copias", () => {
 
   it("reconoce cada clase y nada más: un fichero a medias no es una copia", () => {
     expect(parseBackupFileName("fogarr-0.2.0-20261208-040506.sql.gz")).toMatchObject({ kind: "auto", version: "0.2.0" });
+    expect(parseBackupFileName("fogarr-web-0.2.0-20261208-040506.sql.gz")).toMatchObject({ kind: "web", version: "0.2.0" });
     expect(parseBackupFileName("fogarr-manual-0.2.0-20261208-040506.tar")).toMatchObject({ kind: "manual", extension: "tar" });
     expect(parseBackupFileName("pre-migrate-0.1.0-20261208-040506.sql.gz")).toMatchObject({ kind: "pre-migrate" });
     for (const name of [

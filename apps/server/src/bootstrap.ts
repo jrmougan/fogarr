@@ -5,9 +5,10 @@ import type { JobDef } from "@/core/kernel";
 import { configureOcr, insecureUrlWarning, oidcAutoRegisterWarning, publicConfigOf, SERVER_VERSION, toAuthEnv, toOcrEnv, toRuntimeEnv, type Env } from "@/core/config";
 import { resolveApiKeyAccess } from "@/core/api-keys";
 import { configureActivity } from "@/core/activity";
+import { configureAdmin, manualBackupJob, workerHeartbeatJob } from "@/core/admin";
 import { configureCalendar } from "@/core/calendar";
 import { attachmentsPurgeJob, configureAttachments, LocalStorage } from "@/core/attachments";
-import { createAuthHttpHandler, createAuthService, createResolveActor } from "@/core/auth";
+import { createAuthHttpHandler, createAuthService, createResolveActor, settleLastSeen, withLastSeen } from "@/core/auth";
 import { backupJob } from "@/core/backup";
 import { disconnectRootDb, getPool, pingDb } from "@/core/db/root";
 import { resolveDeviceAccess } from "@/core/devices";
@@ -21,6 +22,7 @@ import { configureExports, exportRunJob, ExportStorage } from "@/core/export";
 import { configureListProposals } from "@/core/list-proposals";
 import { createApiHandler, createHealthHandler, createHttpPieces, type ModuleRouters } from "@/core/http";
 import { createTranslatorFactory, loadMessages, lookupMessage } from "@/core/i18n";
+import { isActiveInstanceAdmin } from "@/core/instance";
 import { configureHouseholdJobs, createJobRunner, type JobRunner } from "@/core/jobs";
 import { logger, type Actor, type ModuleRegistry } from "@/core/kernel";
 import { maintenanceCleanupJob } from "@/core/maintenance";
@@ -70,6 +72,9 @@ export function coreJobs(env: Pick<Env, "FOGARR_BACKUP_CRON" | "FOGARR_BACKUP_KE
       keep: env.FOGARR_BACKUP_KEEP,
       dataDir: env.FOGARR_DATA_DIR,
     }),
+    // Administración (RF-NUC-05 y RF-NUC-133): señal de vida del trabajador y copia a petición.
+    workerHeartbeatJob,
+    manualBackupJob({ dataDir: env.FOGARR_DATA_DIR }),
     // Avisos push (RF-NUC-91): solo con FOGARR_PUSH=expo.
     ...pushJobs(env.FOGARR_PUSH),
   ];
@@ -109,7 +114,8 @@ export async function bootstrap(registry: ModuleRegistry, env: Env): Promise<Boo
 
   // Lectura de tickets (Gastos): proveedores, tiempos y límites del entorno ya validado. El
   // núcleo solo guarda la configuración; los proveedores viven en el módulo.
-  configureOcr(toOcrEnv(env));
+  const ocr = toOcrEnv(env);
+  configureOcr(ocr);
 
   // Notificaciones: rutas de destino de las entidades y comprobación de que las claves que
   // se pasan a `notify()` tienen texto en `es` (la fuente de verdad).
@@ -174,13 +180,14 @@ export async function bootstrap(registry: ModuleRegistry, env: Env): Promise<Boo
     ),
   );
   // Lo comparten la API y MCP: las mismas credenciales, límites y contexto de hogar.
-  const resolveActor = createResolveActor({
+  // Anota además el último acceso de la cuenta (RF-NUC-18), sin que la petición lo espere.
+  const resolveActor = withLastSeen(createResolveActor({
     getSession: auth.getSession,
     resolveDevice: (token, clientIp) => resolveDeviceAccess(token, { now: new Date(), clientIp }),
     resolveApiKey: (token, clientIp) => resolveApiKeyAccess(token, { now: new Date(), clientIp }),
     countApiKeyRequest: (apiKeyId) => consumeRateLimit(`api-key:${apiKeyId}`, API_KEY_REQUEST_RULE, new Date()),
     countBearerFailure: (clientIp) => consumeRateLimit(`bearer-failure:${clientKey(clientIp)}`, BEARER_FAILURE_RULE, new Date()),
-  });
+  }));
   const loadContext = (actor: Actor, householdId: string, now: Date) =>
     loadHouseholdContext(actor, householdId, { now, descriptors: registry.descriptors, disabledModules: config.disabledModules });
   // Agenda (RF-NUC-100 a RF-NUC-104): los `providers.calendar` de los manifiestos.
@@ -192,6 +199,7 @@ export async function bootstrap(registry: ModuleRegistry, env: Env): Promise<Boo
     {
       resolveActor,
       auth,
+      isInstanceAdmin: (userId) => isActiveInstanceAdmin(userId),
       loadHouseholdContext: loadContext,
       translator,
       descriptors: registry.descriptors,
@@ -242,6 +250,33 @@ export async function bootstrap(registry: ModuleRegistry, env: Env): Promise<Boo
     subscribers,
     enqueue: (job, payload) => runner.enqueue(job, payload),
     disabledModules: config.disabledModules,
+  });
+  // Administración de la instancia (`/admin`): del entorno, solo lo que nombra `AdminConfig`.
+  configureAdmin({
+    publicUrl: authEnv.publicUrl,
+    descriptors: registry.descriptors,
+    disabledModules: config.disabledModules,
+    lifecycle: (moduleId) => registry.manifests.find(({ descriptor }) => descriptor.id === moduleId)?.lifecycle,
+    personalHouseholdName: translator(config.defaultLocale)("core.household.personal"),
+    defaults: { timezone: config.defaultTimezone, currency: config.defaultCurrency, locale: config.defaultLocale },
+    env: {
+      FOGARR_URL: env.FOGARR_URL,
+      FOGARR_INSTANCE_NAME: env.FOGARR_INSTANCE_NAME,
+      FOGARR_REGISTRATION: env.FOGARR_REGISTRATION,
+      FOGARR_MAX_MEMBERS: env.FOGARR_MAX_MEMBERS,
+      FOGARR_MAX_UPLOAD_MB: env.FOGARR_MAX_UPLOAD_MB,
+      FOGARR_DATA_DIR: env.FOGARR_DATA_DIR,
+      FOGARR_WORKER: env.FOGARR_WORKER,
+      FOGARR_BACKUP_CRON: env.FOGARR_BACKUP_CRON,
+      FOGARR_BACKUP_KEEP: env.FOGARR_BACKUP_KEEP,
+      FOGARR_PUSH: env.FOGARR_PUSH,
+      FOGARR_PUSH_CONTENT: env.FOGARR_PUSH_CONTENT,
+      FOGARR_DEVICE_PAIRING: env.FOGARR_DEVICE_PAIRING,
+    },
+    ssoIssuer: authEnv.oidc?.issuer ?? null,
+    ocrProviders: ocr.providers.map(({ id }) => id),
+    jobs: { enqueue: (job, payload) => runner.enqueue(job, payload), status: () => runner.status() },
+    startedAt: new Date(),
   });
   // Exportación de un hogar (RF-NUC-134): la genera la cola, nunca la petición.
   configureExports({
@@ -296,6 +331,11 @@ export async function bootstrap(registry: ModuleRegistry, env: Env): Promise<Boo
         await runner.stop();
       },
     },
-    db: { close: disconnectRootDb },
+    db: {
+      close: async () => {
+        await settleLastSeen();
+        await disconnectRootDb();
+      },
+    },
   };
 }

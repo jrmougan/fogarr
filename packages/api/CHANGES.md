@@ -6,6 +6,18 @@ Dentro de `/api/v1` solo se admiten cambios aditivos (`docs/arquitectura/05-clie
 
 Cola de escrituras de la aplicación (`docs/cambios/2026-12-10-app-adjuntos-y-cola.md`). El contrato no cambia: `createApiClient` acepta un contexto por llamada (`ApiCallContext { idempotencyKey? }`) que envía `Idempotency-Key` solo en esa petición; exporta `IDEMPOTENCY_KEY_HEADER`, `IDEMPOTENT_REPLAYED_HEADER` e `isOfflineProcedure(path)`. Sin contexto, el cliente se comporta igual que antes.
 
+## Revisión 44 (sin publicar)
+
+Administración de la instancia (`docs/cambios/2026-12-20-administracion-de-la-instancia.md`; RF-NUC-05, 18, 22, 67, 68, 77 y 133). Todo lo de `/admin` exige la sesión WEB de un administrador activo; a cualquier otra credencial, o sin ninguna, responde el mismo 404 que una ruta desconocida.
+
+- Nuevos `core.adminUsers.list` · `get` · `create` (409 `EMAIL_TAKEN`) · `update` (un cambio por petición; 409 `LAST_ADMIN`, `USER_DISABLED`, `CANNOT_DISABLE_SELF`) · `createResetLink` (409 `USER_DISABLED`).
+- Nuevo `core.adminConfirmation.confirm` (403 `PASSWORD_INCORRECT`). `adminUsers.create` · `update` · `createResetLink` y `adminDevices.revoke` responden 403 `CONFIRMATION_REQUIRED` (`data: { method: "password" | "signIn" }`) sin una confirmación de los últimos 10 minutos en esa sesión.
+- Nuevos `core.adminDevices.list` · `revoke`, `core.adminHouseholds.list` · `update` y `core.adminSettings.get` · `set`.
+- Nuevos `core.adminBackups.list` · `run` (202; 409 `BACKUP_IN_PROGRESS`, `WORKER_UNAVAILABLE`) y `core.adminStatus.get`.
+- `core.adminBackups.list` dice cuántas se conservan (`keep`, las automáticas; `webKeep`, las pedidas aquí, `kind: "web"`).
+- `core.me.get` gana `canCreateHouseholds`; `core.households.get`, `attachmentUsage`.
+- `core.households.create` responde 403 a quien no administra si `householdCreation` es `adminOnly`; `core.attachments.upload`, 413 `QUOTA_EXCEEDED` si el fichero no cabe en la cuota del hogar.
+
 ## Revisión 43 (sin publicar)
 
 Módulo Mascotas, segunda parte (`docs/cambios/2026-12-22-mascotas-seguros-y-suministros.md`; `docs/spec/04-mascotas.md` §5). Rutas bajo `H/pets`.

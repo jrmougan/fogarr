@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { chmod, mkdir, readdir, rename, rm, stat } from "node:fs/promises";
 import path from "node:path";
+import { WEB_BACKUP_KEEP } from "@fogarr/core/kernel";
 import { getDatabaseUrl, SERVER_VERSION } from "@/core/config";
 import { jsonb } from "@/core/db";
 import { getRootDb } from "@/core/db/root";
@@ -17,7 +18,7 @@ import {
   type BackupKind,
 } from "./format";
 
-/** Clave de `core_instance_setting` con el resultado de la última copia (la leerá `/admin/backups`). */
+/** Clave de `core_instance_setting` con el resultado de la última copia. La leen `/admin/backups` y `/admin/status` (RF-NUC-133, RF-NUC-05). */
 export const LAST_BACKUP_SETTING = "lastBackup";
 
 export interface LastBackup {
@@ -28,7 +29,7 @@ export interface LastBackup {
   /** Nombre del fichero (sin ruta), si la copia terminó. */
   file?: string;
   sizeBytes?: number;
-  /** Motivo del fallo. Nunca lleva la cadena de conexión. */
+  /** Motivo del fallo, sin la cadena de conexión pero quizá con la dirección o el usuario: hacia fuera sale por `publicBackupError`. */
   error?: string;
 }
 
@@ -37,13 +38,13 @@ export function backupDirectoryOf(dataDir: string): string {
 }
 
 export interface BackupOptions {
-  kind: "auto" | "manual";
+  kind: "auto" | "web" | "manual";
   /** `FOGARR_DATA_DIR`. Las copias van a `<dataDir>/backups`. */
   dataDir: string;
   now: Date;
   /** Además del volcado, los ficheros de los adjuntos: produce un `.tar`. */
   withAttachments?: boolean;
-  /** Copias automáticas que se conservan (`FOGARR_BACKUP_KEEP`). Solo se aplica a `kind: "auto"`. */
+  /** Copias automáticas que se conservan (`FOGARR_BACKUP_KEEP`). Solo se aplica a `kind: "auto"`; de las `web`, siempre `WEB_BACKUP_KEEP`. */
   keep?: number;
   signal?: AbortSignal | undefined;
   /** Ejecutables, para las pruebas. */
@@ -55,7 +56,7 @@ export interface BackupResult {
   path: string;
   file: string;
   sizeBytes: number;
-  /** Copias automáticas antiguas borradas por la retención. */
+  /** Copias antiguas de la MISMA clase borradas por la retención. */
   rotated: string[];
 }
 
@@ -88,12 +89,23 @@ export async function readLastBackup(): Promise<LastBackup | null> {
 
 /**
  * Borra las copias de una clase que sobran y devuelve sus nombres. Solo se llama DESPUÉS de
- * una copia correcta: si el volcado falla no se borra ninguna copia anterior.
+ * una copia correcta: si el volcado falla no se borra ninguna copia anterior. `fresh`, la recién
+ * hecha, no se borra nunca, aunque el reloj haya retrocedido y su nombre parezca el más antiguo.
  */
-export async function rotateBackups(directory: string, kind: BackupKind, keep: number): Promise<string[]> {
-  const expired = expiredBackups(await readdir(directory), kind, keep);
+export async function rotateBackups(directory: string, kind: BackupKind, keep: number, fresh?: string): Promise<string[]> {
+  const expired = expiredBackups(await readdir(directory), kind, keep).filter((name) => name !== fresh);
   for (const name of expired) await rm(path.join(directory, name), { force: true });
   return expired;
+}
+
+/** No poder borrar una antigua no convierte en fallida la copia que se acaba de hacer: se registra y se reintenta con la siguiente. */
+async function rotateOrWarn(directory: string, kind: BackupKind, keep: number, fresh: string): Promise<string[]> {
+  try {
+    return await rotateBackups(directory, kind, keep, fresh);
+  } catch (error) {
+    logger.error({ kind, err: error instanceof Error ? error.message : String(error) }, "la copia está hecha, pero no se han podido borrar las antiguas");
+    return [];
+  }
 }
 
 /** Empaqueta el volcado y la carpeta de adjuntos en un `.tar` (600), escrito como `.partial`. */
@@ -139,7 +151,9 @@ export async function runBackup(options: BackupOptions): Promise<BackupResult> {
       ? await archiveWithAttachments(options, directory, header, fileName)
       : (await dumpDatabase({ directory, fileName, header, databaseUrl: databaseUrl(), signal: options.signal, pgDump: options.pgDump })).path;
     const sizeBytes = (await stat(target)).size;
-    const rotated = options.kind === "auto" ? await rotateBackups(directory, "auto", options.keep ?? 7) : [];
+    // Las de la consola no rotan nunca, y cada clase solo borra de las suyas.
+    const keep = { auto: options.keep ?? 7, web: WEB_BACKUP_KEEP, manual: null }[options.kind];
+    const rotated = keep === null ? [] : await rotateOrWarn(directory, options.kind, keep, fileName);
     await recordLastBackup({ status: "ok", kind: options.kind, at, file: fileName, sizeBytes });
     logger.info({ kind: options.kind, file: fileName, sizeBytes, rotated: rotated.length }, "copia de seguridad hecha");
     return { path: target, file: fileName, sizeBytes, rotated };

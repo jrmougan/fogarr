@@ -386,6 +386,7 @@ export interface CoreEventOutbox {
 
 export interface CoreHousehold {
   archivedAt: Timestamp | null;
+  attachmentQuotaMb: number | null;
   createdAt: Generated<Timestamp>;
   createdByUserId: string | null;
   currency: Generated<string>;
@@ -631,6 +632,7 @@ export interface CoreSecurityEvent {
 }
 
 export interface CoreSession {
+  adminConfirmedAt: Timestamp | null;
   createdAt: Generated<Timestamp>;
   expiresAt: Timestamp;
   id: string;
