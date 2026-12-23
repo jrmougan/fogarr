@@ -167,7 +167,7 @@ describe("RF-NUC-111 (web): página de actividad", () => {
   it("RF-NUC-111: vacía lo dice; si falla, se reintenta", async () => {
     const server = fakeServer((_params, call) => (call === 1 ? null : { items: [], nextCursor: null }));
     await renderWithApp(<Page />, { fetch: server.fetch });
-    expect((await screen.findByRole("alert")).textContent).toBe("No se ha podido cargar la actividad");
+    expect((await screen.findByRole("alert")).textContent).toBe("El servidor ha tenido un problema y no ha podido responder. Espera un momento y vuelve a probar");
     await user.click(screen.getByRole("button", { name: "Reintentar" }));
     expect((await screen.findByTestId("activity-page-empty")).textContent).toBe("Todavía no hay actividad");
   });

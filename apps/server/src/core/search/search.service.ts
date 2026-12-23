@@ -146,8 +146,8 @@ function runSource(ctx: HouseholdContext, source: Source, query: SearchQuery, ty
     })
     .catch((error: unknown): Outcome => {
       if (error instanceof SourceTimeoutError || errorCode(error) === STATEMENT_TIMEOUT) return { source, error: "TIMEOUT" };
-      // El mensaje puede llevar lo buscado o datos del hogar: solo la clase y el código del error.
-      logger.warn({ source: source.id, error: error instanceof Error ? error.name : typeof error, sqlState: errorCode(error) }, "fallo en una fuente de la búsqueda");
+      // El registro lo sanea (`describeError`): nunca lo buscado.
+      logger.warn({ source: source.id, err: error }, "fallo en una fuente de la búsqueda");
       return { source, error: "FAILED" };
     })
     .finally(() => clearTimeout(timer));

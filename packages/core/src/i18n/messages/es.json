@@ -1116,12 +1116,10 @@
       },
       "empty": "Todavía no hay actividad",
       "emptyFiltered": "No hay actividad con estos filtros",
-      "loadError": "No se ha podido cargar la actividad",
       "loadMore": "Cargar más",
       "timeline": {
         "title": "Historial de cambios",
         "empty": "No hay cambios anotados",
-        "loadError": "No se ha podido cargar el historial",
         "change": "{label}: {from} → {to}",
         "changed": "{label}: ha cambiado",
         "noValue": "sin valor"
@@ -1139,7 +1137,6 @@
       "count": "{count, plural, one {# resultado} other {# resultados}}",
       "empty": "Sin resultados",
       "emptyPartial": "Sin resultados en lo que se ha podido consultar",
-      "error": "No se ha podido buscar",
       "partial": "No se ha podido buscar en {names}",
       "otherSource": "otra sección",
       "first": "{label} ({count, plural, one {solo el primero} other {solo los # primeros}})",

@@ -5,7 +5,7 @@ import { useFormatter, useTranslations } from "use-intl";
 import { useHouseholdSearch } from "@fogarr/core/client";
 import type { SearchQueryOutput } from "@fogarr/core/contract";
 import { SEARCH_MAX_LENGTH, SEARCH_MIN_LENGTH, type ModuleDescriptor } from "@fogarr/core/kernel";
-import { errorStatus, errorText } from "@/core/api";
+import { errorStatus, failureText } from "@/core/api";
 import { can, type HouseholdView } from "@/core/household";
 import { Button, cn, Icon } from "@/ui";
 
@@ -91,8 +91,8 @@ function SearchPanel({
     if (tooShort) return t("core.search.tooShort", { min: SEARCH_MIN_LENGTH });
     if (search.isOffline) return t("core.search.offline");
     if (search.isWaiting) return t("core.search.waiting");
-    // Un 400 es algo que se puede corregir (solo signos, por ejemplo): lo explica el servidor.
-    if (search.isError) return (errorStatus(search.error) === 400 ? errorText(search.error) : null) ?? t("core.search.error");
+    // Un 400 (solo signos, por ejemplo) lo explica el servidor; lo demás, sin conexión o fallo suyo.
+    if (search.isError) return failureText(search.error, t);
     if (results > 0) return t("core.search.count", { count: results });
     return t(failed.length > 0 ? "core.search.emptyPartial" : "core.search.empty");
   }

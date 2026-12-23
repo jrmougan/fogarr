@@ -181,7 +181,7 @@ describe("RF-NUC-63 y RF-NUC-120 (web): buscador del hogar", () => {
     await open(fakeServer(() => new Response(null, { status: 500 })));
     await user.click(screen.getByTestId("nav-search"));
     await user.type(field(), "taller");
-    await waitFor(() => expect(status()).toBe("No se ha podido buscar"));
+    await waitFor(() => expect(status()).toBe("El servidor ha tenido un problema y no ha podido responder. Espera un momento y vuelve a probar"));
   });
 
   it("RF-NUC-121: sin conexión lo dice; ni «sin resultados» ni deja abrir lo de la búsqueda anterior", async () => {

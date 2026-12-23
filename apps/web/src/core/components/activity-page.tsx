@@ -2,6 +2,7 @@ import { useLocale, useTranslations } from "use-intl";
 import { useActivityPages, useMembers } from "@fogarr/core/client";
 import { isModuleId, type OwnerId } from "@fogarr/core/kernel";
 import { addToPlainDate, formatPlainDate, toPlainTime, type PlainDate } from "@fogarr/core/lib/dates";
+import { failureText } from "@/core/api";
 import type { HouseholdView, WebRegistry } from "@/core/household";
 import { Button, SelectField } from "@/ui";
 import { ActivityEntryRow } from "./activity-entry";
@@ -112,7 +113,7 @@ export function ActivityPage({
       {activity.isError ? (
         <>
           <p role="alert" className="text-sm text-danger">
-            {t("core.activityPage.loadError")}
+            {failureText(activity.error, t)}
           </p>
           <Button variant="secondary" className="self-start" onClick={() => void (activity.isFetchNextPageError ? activity.fetchNextPage() : activity.refetch())}>
             {t("common.retry")}

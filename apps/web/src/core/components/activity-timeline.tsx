@@ -2,6 +2,7 @@ import { useId, useState } from "react";
 import { useFormatter, useTranslations } from "use-intl";
 import { useActivityPages } from "@fogarr/core/client";
 import type { EntityRef } from "@fogarr/core/kernel";
+import { failureText } from "@/core/api";
 import { can, type HouseholdView } from "@/core/household";
 import { Button, cn, Icon } from "@/ui";
 import { ActivityEntryRow } from "./activity-entry";
@@ -45,7 +46,7 @@ function TimelineEntries({ household, entity }: ActivityTimelineProps) {
       {activity.isError ? (
         <>
           <p role="alert" className="text-sm text-danger">
-            {t("core.activityPage.timeline.loadError")}
+            {failureText(activity.error, t)}
           </p>
           <Button variant="secondary" className="self-start" onClick={() => void (activity.isFetchNextPageError ? activity.fetchNextPage() : activity.refetch())}>
             {t("common.retry")}
