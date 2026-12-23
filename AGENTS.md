@@ -228,17 +228,20 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   confirmadas en la propuesta: el código se pide siempre, también tras el SSO, sin «confiar en
   este navegador».
 - **Administración de la instancia** (`/admin`, solo web; `@/core/admin` y `@/core/instance`, API revisión
-  43, migración `core/0021`; `docs/cambios/2026-12-20-administracion-de-la-instancia.md`): estado,
+  44, migraciones `core/0021` y `0022`; `docs/cambios/2026-12-20-administracion-de-la-instancia.md`): estado,
   usuarios y sus dispositivos, hogares con su cuota, copias y ajustes (`householdCreation`,
   `defaultAttachmentQuotaMb`). Toda ruta lleva `meta({ admin: true })` y todo servicio empieza por
   `requireInstanceAdmin`: sesión web de un administrador activo; a lo demás, el 404 de una ruta
   desconocida ANTES de leer el cuerpo (`core/http/handler.ts`). Lo que decide quién administra va
-  detrás de `lockInstanceAdmins`. Cada acción escribe `recordAdminEvent` en su transacción. Desactivar
+  detrás de `lockInstanceAdmins`. Cada acción escribe `recordAdminEvent` en su transacción. Las delicadas (cuentas, enlaces, segundo
+  factor, dispositivos) empiezan en cambio por `requireConfirmedAdmin` y van en `confirmedTransaction`: contraseña
+  confirmada en ESA sesión hace menos de 10 minutos (`core_session.adminConfirmedAt`); sin contraseña
+  (solo SSO), volver a entrar (`core/auth/session-create.ts`). Quien cierre o cambie algo de una sesión la anula. Desactivar
   cierra sesiones, dispositivos, claves de API e invitaciones creadas; una vía de acceso nueva se añade a esa purga (`cutAccess`). El estado
   devuelve motivos de `STATUS_REASON_LEVELS`; sus textos (`core.admin.status.reasons`) dicen qué hacer.
   Nada de `core/admin` lee contenido de un hogar, y del entorno solo ve lo que nombra `AdminConfig`.
-  Faltan: el correo, la pantalla del historial de seguridad y borrar cuentas. Sus decisiones visibles
-  están por confirmar en la propuesta.
+  Faltan: el correo, la pantalla del historial de seguridad y borrar cuentas. Sus decisiones están confirmadas en la
+  propuesta, salvo dos.
 - **Claves de API** (`@/core/api-keys`, API revisión 11; web: `/account/api-keys`;
   `docs/decisiones/0011-claves-de-api-propias.md`): implementación PROPIA (tabla
   `core_api_key`), sin el plugin `@better-auth/api-key`, que sigue en el catálogo sin
@@ -528,7 +531,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
 - **Copias** (`@/core/backup`): copia automática con retención, `fogarr backup
   [--with-attachments]`, `fogarr restore <fichero> [--yes] [--overwrite]` y volcado previo
   a migrar (se conservan 3). `/admin/backups` las lista y pide una (`core.backup.manual`, en la
-  cola); si falla o está desactivada lo dice `/admin/status`. Falta el aviso por correo. Las pruebas de
+  cola; clase `web`, se conservan 5); si falla o está desactivada lo dice `/admin/status`. Falta el aviso por correo. Las pruebas de
   integración de copias necesitan `pg_dump` y `psql` 18 en el `PATH`: sin ellos se saltan
   en local y fallan en CI.
 - **Exportación de un hogar** (`@/core/export`, API revisión 30; web: `/h/{id}/settings/export`;
@@ -859,7 +862,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   decisiones de sus propuestas están confirmadas, salvo dos que siguen abiertas
   (`docs/spec/99-preguntas-abiertas.md`): cámara del sistema o propia, y qué enseña el widget
   de Listas.
-- Trazabilidad: `pnpm spec:check` da 346 de 453, con «Imputar a» (RF-NUC-174), Mantenimiento, Vehículos (46 de 56, sus 23 MVP incluidos), Mascotas (61 de 73, sus 39 MVP incluidos), las propuestas a listas (RF-NUC-170 y 171, RF-LIS-36) y la agenda (RF-NUC-105 descartado) (104 del núcleo, cuyos 59 requisitos MVP
+- Trazabilidad: `pnpm spec:check` da 352 de 453, con «Imputar a» (RF-NUC-174), Mantenimiento, Vehículos (46 de 56, sus 23 MVP incluidos), Mascotas (61 de 73, sus 39 MVP incluidos), las propuestas a listas (RF-NUC-170 y 171, RF-LIS-36) y la agenda (RF-NUC-105 descartado) (110 del núcleo, cuyos 59 requisitos MVP
   tienen ya alguna prueba; los 53 MVP de Gastos y los 18 MVP de Listas, migración desde
   killbill incluida, 2 v1 de Listas en la aplicación, RF-LIS-17 y 18, en parte, y 2 v1 de
   Gastos: RF-GAS-57 y, en parte, RF-GAS-75 en la aplicación, sin «Editar» en «Pendientes»).

@@ -293,3 +293,9 @@ export async function waitForLockWaiters(count: number, timeoutMs = 5_000): Prom
     await new Promise((resolve) => setTimeout(resolve, 50));
   }
 }
+
+/** Conexiones de la base de datos de la prueba que esperan un bloqueo: para provocar carreras de forma fiable. */
+export async function connectionsWaitingForLock(): Promise<number> {
+  const result = await sql<{ n: number }>`select count(*)::int as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`.execute(integrationDb());
+  return result.rows[0]?.n ?? 0;
+}

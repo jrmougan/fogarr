@@ -30,7 +30,13 @@ en el día a día (`docs/decisiones/0014`).
 - **Historial de seguridad**: cada acción deja una fila `admin.…` en la cuenta afectada con quién la
   hizo. Un enlace de contraseña, quitar el segundo factor, desvincular un dispositivo y reactivar
   avisan además a la persona, en su hogar personal.
-- **Copias**: la petición solo encola `core.backup.manual`. Sin descarga, borrado ni restauración.
+- **Confirmación** (`core/0022`, `core_session.adminConfirmedAt`): las acciones delicadas exigen haber
+  confirmado la contraseña en ESA sesión hace menos de 10 minutos (403 `CONFIRMATION_REQUIRED`; reglas en
+  RF-NUC-18). Se comprueba al empezar y dentro de la transacción.
+- **Sin contraseña (solo SSO)**: se confirma volviendo a entrar; la sesión nueva nace confirmada. A quien
+  tiene contraseña, entrar no le vale.
+- **Copias**: la petición solo encola `core.backup.manual`. Clase propia (`fogarr-web-…`), con las 5
+  últimas; las demás clases, y las pedidas antes como `fogarr-manual-…`, no se tocan.
 - **Estado**: cada comprobación da un motivo de una lista cerrada; el texto y qué hacer los pone la web.
   El trabajador se vigila con un latido (`core.worker.heartbeat`, cada minuto).
 
@@ -38,8 +44,7 @@ en el día a día (`docs/decisiones/0014`).
 
 - Correo (RF-NUC-92), pantalla del historial de seguridad, sesiones activas (RF-NUC-14), borrar
   cuentas, CLI `user create`/`set-admin`/`household` y la aplicación (`/admin` es solo web).
-- Comprobar que una clave de lectura de tickets funciona o que hay una versión nueva: serían
-  llamadas externas.
+- Comprobar claves de lectura de tickets o versiones nuevas: serían llamadas externas.
 
 ## Riesgo asumido
 
@@ -49,31 +54,36 @@ deja constancia y se avisa a la persona. El aviso no es una garantía: dentro de
 marcar como leído. `GET /api/v1/openapi.json` es público y enumera las rutas de `/admin`: describe el
 programa, igual en todas las instalaciones, no quién administra esta.
 
-## Decisiones por confirmar
+Volver a entrar por SSO vale lo que valga el proveedor: con su sesión abierta puede no pedir nada.
+Protege de una sesión robada, no de un ordenador desatendido; para eso está el segundo factor de
+fogarr, que se pide también tras el SSO. `prompt=login` no lo cumplen todos los proveedores.
 
+## Decisiones confirmadas (2026-12-22)
+
+- Las acciones delicadas piden la contraseña de quien administra, y de las copias pedidas desde la web se
+  conservan las 5 últimas.
+- Se asume que quien administra podría entrar en una cuenta ajena, con aviso y registro.
 - El enlace de una cuenta nueva vale 24 horas; el de restablecer, 1 hora.
 - Nadie puede desactivar su propia cuenta; sí dejar de administrar si queda otra persona.
-- La persona afectada recibe un aviso por las cuatro acciones anteriores.
 - Desactivar una cuenta no la saca de sus hogares ni cambia sus gastos; quien administra ve en
-      cuántos es la única propietaria, no en cuáles.
+  cuántos es la única propietaria, no en cuáles.
 - La lista de hogares enseña su nombre (también el de los personales, con su dueño).
 - Sin cuota por defecto. Al fijarla no se borra nada: solo se rechazan las subidas nuevas.
 - Pedir una copia desde la web no incluye los ficheros adjuntos.
 - Al desactivar una cuenta se anulan las invitaciones que había creado; reactivarla no las recupera.
-- Las copias pedidas a mano no se borran solas ni desde la web (como mucho, 6 por hora); el estado avisa
-      si falta disco.
-- No se vuelve a pedir la contraseña para las acciones sensibles.
+- Como mucho, 6 copias pedidas por hora; no se pueden borrar desde la web.
+
+## Decisiones por confirmar
+
+- La confirmación vale 10 minutos.
+- Quien administra y solo entra por SSO confirma volviendo a entrar.
 
 ## Tareas
 
-- [x] Contrato, guarda y migración.
-- [x] Usuarios y dispositivos, con la revocación y el rechazo del inicio de sesión.
-- [x] Estado, copias, hogares, ajustes y cuota.
-- [x] Web `/admin/{status,users,households,backups,settings}`.
-- [x] Revisión de seguridad independiente.
+- [x] Contrato, guarda, servicios y web.
+- [x] Contraseña antes de las acciones delicadas y retención de las copias pedidas.
+- [x] Revisión de seguridad independiente, también de lo anterior.
 
 ## Verificación
 
-- Integración por requisito, con dos administradores que se retiran a la vez y las tres credenciales
-  que no valen; e2e de crear una cuenta, usar su enlace y desactivarla.
-- `pnpm check`, `pnpm build`, `pnpm test:int` y `pnpm test:e2e`.
+- Integración por requisito (carreras y credenciales que no valen incluidas), componentes y e2e.

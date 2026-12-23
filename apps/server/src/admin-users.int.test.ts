@@ -1,12 +1,11 @@
 import { createHmac } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { sql } from "kysely";
 import { createId } from "@fogarr/core/lib/ids";
 import { hashPassword, settleLastSeen } from "@/core/auth";
 import { loadEnv } from "@/core/config";
 import { lockInstanceAdmins } from "@/core/instance";
 import { logger } from "@/core/kernel";
-import { integrationDatabaseAvailable, integrationDb, useFreshDatabase, type FreshDatabase } from "@/core/testing/integration";
+import { connectionsWaitingForLock, integrationDatabaseAvailable, integrationDb, useFreshDatabase, type FreshDatabase } from "@/core/testing/integration";
 import { createPasswordReset } from "@/core/users";
 import { registry } from "@/modules/registry";
 import { createApp } from "./app";
@@ -304,10 +303,7 @@ describe.skipIf(!integrationDatabaseAvailable())("administración de cuentas (Po
         await trx.selectFrom("core_user").select("id").where("id", "=", userId).forNoKeyUpdate().execute();
         reply = request();
         await vi.waitFor(
-          async () => {
-            const waiting = await sql<{ n: number }>`select count(*)::int as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`.execute(db());
-            expect(waiting.rows[0]?.n).toBeGreaterThan(0);
-          },
+          async () => expect(await connectionsWaitingForLock()).toBeGreaterThan(0),
           { timeout: 10_000, interval: 25 },
         );
         await change(trx);
