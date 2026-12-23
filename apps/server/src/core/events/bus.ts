@@ -331,7 +331,7 @@ export async function dispatchPendingEvents(now: Date = new Date()): Promise<Dis
             await runSubscriber(subscriber, data, now);
           } catch (error) {
             logger.error(
-              { event: row.event, consumer: row.consumer, deliveryId: row.id, err: error instanceof Error ? error.message : String(error) },
+              { event: row.event, consumer: row.consumer, deliveryId: row.id, err: error },
               "suscriptor en línea fallido: no se reintenta",
             );
           }
@@ -368,7 +368,7 @@ function schedule(mine: number, step: number): void {
   timer = setTimeout(() => {
     void drainPendingEvents()
       .catch((error: unknown) => {
-        logger.error({ err: error instanceof Error ? error.message : String(error) }, "no se han podido entregar los eventos pendientes: se reintentará");
+        logger.error({ err: error }, "no se han podido entregar los eventos pendientes: se reintentará");
       })
       .then(() => {
         if (mine === generation) schedule(mine, step + 1);

@@ -68,7 +68,7 @@ function schedule(mine: number, step: number): void {
     void settings
       .enqueue(PUSH_DELIVER_JOB, {})
       .catch((error: unknown) => {
-        logger.warn({ job: PUSH_DELIVER_JOB, err: error instanceof Error ? error.name : "Error" }, "no se ha podido encolar la entrega push: la hará el pase de cada minuto");
+        logger.warn({ job: PUSH_DELIVER_JOB, err: error }, "no se ha podido encolar la entrega push: la hará el pase de cada minuto");
       })
       .then(() => {
         if (mine === generation) schedule(mine, step + 1);

@@ -222,7 +222,7 @@ export async function contactUsages(ctx: HouseholdContext, contactId: string): P
   const failed = (moduleId: ModuleId | "core", step: "count" | "list", error: unknown) => {
     incomplete = true;
     // Ni el contacto ni sus datos: solo quién ha fallado y en qué paso.
-    logger.warn({ moduleId, step, err: error instanceof Error ? error.name : "Error" }, "usos de un contacto incompletos");
+    logger.warn({ moduleId, step, err: error }, "usos de un contacto incompletos");
   };
 
   const providers = await Promise.all(

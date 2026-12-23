@@ -60,7 +60,7 @@ function planOrFail(ctx: HouseholdContext, balances: Parameters<typeof paymentPl
     return paymentPlan(balances);
   } catch (error) {
     if (!(error instanceof LedgerError)) throw error;
-    logger.error({ householdId: ctx.household.id, reason: error.message }, "el libro mayor de Gastos no cuadra");
+    logger.error({ householdId: ctx.household.id, err: error }, "el libro mayor de Gastos no cuadra");
     throw new LedgerInconsistentError("El libro mayor del hogar no cuadra");
   }
 }

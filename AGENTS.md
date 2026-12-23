@@ -85,7 +85,7 @@ packages/core/          @fogarr/core    kernel, lib (dinero, fechas), contrato d
 packages/api/           @fogarr/api     contrato completo, descriptores, cliente tipado, openapi.json
 packages/modules/<id>/  @fogarr/module-<id>  descriptor, domain/, contract/, client/, i18n/
 docker/                 Dockerfile, arranque del contenedor y recorte de dependencias
-scripts/                api:generate, api:check, i18n:check, spec:check, image:check, check-raw-sql, prueba de las fronteras
+scripts/                api:generate, api:check, i18n:check, spec:check, image:check, check-raw-sql, check-logged-errors, prueba de las fronteras
 docs/spec/              especificación (normativa); docs/cambios/ propuestas de cambio (no normativas)
 .agents/skills/<name>/  procedimientos (Agent Skills); .claude/skills/<name> es un enlace a cada una
 ```
@@ -224,7 +224,8 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   decisiones están confirmadas (2026-12-23) en la propuesta.
 - **Errores inesperados** (RNF-NUC-11): se pasan ENTEROS al registro (`logger.error({ requestId, err })`) y
   `core/kernel/describe-error.ts` elige qué sale (tipo, código, tabla y restricción, campos de una validación, traza, y el
-  mensaje sin lo interpolado); un `err` que sea texto se registra tal cual, y varios trabajos aún pasan `error.message`. La
+  mensaje sin lo interpolado); un `err` que sea texto se registra tal cual, así que `pnpm lint` (`scripts/check-logged-errors.ts`) no
+  admite `error.message` en el servidor; queda una excepción, en `core/auth/http.ts`. La
   respuesta es siempre `errors.INTERNAL_SERVER_ERROR` con el `X-Request-Id`: la dan `createApiHandler` y
   `app.onError`. En la web, todo fallo se explica con `failureText(error, t)` de `@/core/api`.
 - **Segundo factor y SSO** (RF-NUC-15 y 16, API revisión 28;
@@ -929,6 +930,9 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   de killbill ha pasado todavía por ella. Reimportar respeta la contraseña cambiada en fogarr
   (`docs/cambios/2026-12-20-importador-respeta-contrasena.md`): en una fila `credential` de `core_account`,
   `updatedAt` significa «alguien cambió la contraseña»; quien escriba esa fila sin cambiarla no lo mueve.
+  También lo cambiado en fogarr de miembros y perfil, campo a campo (`fogarr-changes.ts`, con huellas en el estado
+  `import.killbill`; `docs/cambios/2026-12-23-importador-respeta-fogarr.md`): un campo nuevo que una persona pueda cambiar
+  en `core_user` o `core_member` y que escriba el importador se añade ahí.
   Faltan: los avatares con imagen,
   `lists_item_history` y la imagen `importer` publicada. Su prueba de integración necesita `FOGARR_TEST_KILLBILL_MYSQL_URL` (MySQL 8.0;
   en local se salta con un aviso, en CI falla). Sus decisiones conservadoras están

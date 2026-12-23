@@ -84,7 +84,7 @@ export async function requestExport(ctx: HouseholdContext): Promise<HouseholdExp
     for (const { storageKey } of replaced) if (storageKey) await storage.delete(storageKey);
     await enqueue(EXPORT_JOB);
   } catch (error) {
-    logger.warn({ exportId: result.id, err: error instanceof Error ? error.message : String(error) }, "exportación pedida, pero sin encolar o sin borrar la anterior");
+    logger.warn({ exportId: result.id, err: error }, "exportación pedida, pero sin encolar o sin borrar la anterior");
   }
   return result;
 }

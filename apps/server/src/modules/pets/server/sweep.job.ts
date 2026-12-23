@@ -30,7 +30,7 @@ export const sweepMedications: JobHandler = async (_payload, run) => {
         await work();
       } catch (error) {
         failures.push(error);
-        logger.error({ job: "pets.medication.sweep", householdId: scope.householdId, err: error instanceof Error ? error.message : String(error) }, "repaso de mascotas fallido");
+        logger.error({ job: "pets.medication.sweep", householdId: scope.householdId, err: error }, "repaso de mascotas fallido");
       }
     };
     await sweepHousehold(scope, attempt);

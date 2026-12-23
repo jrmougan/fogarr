@@ -37,6 +37,11 @@ ellos en el mismo cambio.
    anteriores a que se anoten. Detalle en `07`, apartado 7, y en
    [`docs/cambios/2026-12-20-importador-respeta-contrasena.md`](../cambios/2026-12-20-importador-respeta-contrasena.md).
 
+9. **Miembros y perfil al repetir la importación** (decisión del mantenedor, 2026-12-23): manda lo
+   cambiado en fogarr, campo a campo, y lo no tocado sigue llegando. La señal es una huella de lo
+   importado, dentro del estado de la importación; no hace falta ninguna tabla. Detalle en `07`, 8.3, y en
+   [`docs/cambios/2026-12-23-importador-respeta-fogarr.md`](../cambios/2026-12-23-importador-respeta-fogarr.md).
+
 ## 3. Contradicciones encontradas y cómo se resolvieron
 
 | Dónde | Contradicción | Resolución |

@@ -518,7 +518,7 @@ Catálogo de §5.6. Las herramientas llaman a los servicios del módulo, exigen 
 **RF-GAS-59 · Migración desde killbill · MVP**
 `fogarr import-killbill` migra los datos de gastos según el anexo C.
 - CA1: para cada espacio, el saldo de cada miembro en fogarr coincide al céntimo con el de killbill y la suma es cero; si no, la importación se revierte.
-- CA2: relanzar la importación no duplica nada ni pisa la contraseña que una persona haya cambiado en fogarr (anexo C, apartado 7).
+- CA2: relanzar la importación no duplica nada ni pisa lo que se haya cambiado en fogarr de la contraseña (anexo C, apartado 7), los miembros y sus papeles, y el perfil (anexo C, 8.3).
 - CA3: `--dry-run` informa de partes negativas, gastos cuyas partes no suman el importe, categorías personales en gastos compartidos, etiquetas duplicadas, liquidaciones de 0 € y tickets sin fichero, sin escribir.
 - CA4: un gasto migrado se puede editar y su primer recálculo no mueve saldos que nadie ha tocado: solo queda `ITEMIZED` si el reparto por líneas reproduce sus partes de killbill (si no, `CUSTOM` con aviso en el informe), y los identificadores migrados que un cliente puede enviar caben en los del contrato (anexo C, 3.1 y 4.5).
 - CA5: la foto de cada ticket de killbill se copia a un adjunto del núcleo con rol `receipt`, normalizada como cualquier subida. Las instancias de una serie que comparten foto comparten adjunto. Relanzar no duplica adjuntos ni enlaces y completa los ficheros que falten. Cada gasto con ticket queda enlazado o figura como ausente en el informe (V-6; anexo C, apartado 6).

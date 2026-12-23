@@ -19,7 +19,7 @@ export const forecastSupplies: JobHandler = async (_payload, run) => {
         await db.transaction((tx) => reviewSupply({ householdId, db: tx, actor, now }, id, today));
       } catch (error) {
         failures += 1;
-        logger.error({ job: "pets.supply.forecast", householdId, supplyId: id, err: error instanceof Error ? error.message : String(error) }, "repaso de un suministro fallido");
+        logger.error({ job: "pets.supply.forecast", householdId, supplyId: id, err: error }, "repaso de un suministro fallido");
       }
     }
     if (failures > 0) throw new Error(`${failures} repasos de suministros fallidos`);

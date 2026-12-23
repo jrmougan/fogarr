@@ -269,11 +269,16 @@ export interface TargetFacts {
   systemCategories: Map<string, string>;
   /** Correo normalizado → `id` de los usuarios que ya existen en fogarr. */
   existingEmails: Map<string, string>;
+  /** `<householdId>|<userId>` → `id` de los miembros con cuenta que ya existen en fogarr. */
+  existingMembers: Map<string, string>;
   /** ¿Hay dispositivos emparejados en la instancia? (A-DEVICES-PAIRED) */
   devicesPaired: boolean;
   /** Estado de una importación anterior (`core_instance_setting` `import.killbill`). */
   previousState: ImportState | null;
 }
+
+/** Campo → huella de lo importado, o la marca de que ya es de fogarr. */
+export type FieldBaseline = Record<string, string>;
 
 /** Lo que se guarda en `core_instance_setting` (`import.killbill`) al confirmar. */
 export interface ImportState {
@@ -283,6 +288,11 @@ export interface ImportState {
   counts: Record<string, number>;
   /** Identificadores importados por tabla de destino (para detectar filas obsoletas, A-STALE). */
   ids: Record<string, string[]>;
+  /**
+   * Huella, por tabla, fila y campo, de lo que la última importación dejó en lo que una persona puede
+   * cambiar en fogarr (`fogarr-changes.ts`). No está en lo importado antes del 2026-12-23.
+   */
+  baseline?: Partial<Record<string, Record<string, FieldBaseline>>>;
   sealed?: boolean;
   sealedAt?: string;
 }

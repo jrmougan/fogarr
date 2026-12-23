@@ -16,7 +16,7 @@
     "dev:mobile": "pnpm --filter @fogarr/mobile dev",
     "build": "pnpm --filter @fogarr/web build && pnpm --filter @fogarr/server build",
     "start": "FOGARR_WEB_DIR=apps/web/dist node --env-file-if-exists=apps/server/.env apps/server/dist/main.js",
-    "lint": "oxlint && tsx scripts/check-raw-sql.ts",
+    "lint": "oxlint && tsx scripts/check-raw-sql.ts && tsx scripts/check-logged-errors.ts",
     "lint:boundaries": "depcruise -c .dependency-cruiser.cjs --ts-config apps/server/tsconfig.json apps/server/src apps/server/scripts && depcruise -c .dependency-cruiser.cjs --ts-config apps/web/tsconfig.json apps/web/src && depcruise -c .dependency-cruiser.cjs --ts-config apps/mobile/tsconfig.json apps/mobile/src && depcruise -c .dependency-cruiser.cjs --ts-config tsconfig.base.json packages scripts && tsx scripts/check-boundary-rules.ts",
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",

@@ -112,7 +112,7 @@ export async function advanceRoutines(scope: HouseholdJobScope, activeModules: r
       }
     } catch (error) {
       failed += 1;
-      logger.error({ job, householdId: scope.householdId, reminderId: row.id, err: error instanceof Error ? error.message : String(error) }, "rutina de recordatorio fallida");
+      logger.error({ job, householdId: scope.householdId, reminderId: row.id, err: error }, "rutina de recordatorio fallida");
     }
   }
   return { changed, failed };

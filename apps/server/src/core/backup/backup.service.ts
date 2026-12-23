@@ -103,7 +103,7 @@ async function rotateOrWarn(directory: string, kind: BackupKind, keep: number, f
   try {
     return await rotateBackups(directory, kind, keep, fresh);
   } catch (error) {
-    logger.error({ kind, err: error instanceof Error ? error.message : String(error) }, "la copia está hecha, pero no se han podido borrar las antiguas");
+    logger.error({ kind, err: error }, "la copia está hecha, pero no se han podido borrar las antiguas");
     return [];
   }
 }
@@ -159,7 +159,7 @@ export async function runBackup(options: BackupOptions): Promise<BackupResult> {
     return { path: target, file: fileName, sizeBytes, rotated };
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
-    logger.error({ kind: options.kind, err: reason }, "la copia de seguridad ha fallado: no se ha borrado ninguna copia anterior");
+    logger.error({ kind: options.kind, err: error }, "la copia de seguridad ha fallado: no se ha borrado ninguna copia anterior");
     // Dejar constancia no debe tapar el error original (la base de datos puede ser la causa).
     await recordLastBackup({ status: "failed", kind: options.kind, at, error: reason }).catch(() => {});
     throw error;
