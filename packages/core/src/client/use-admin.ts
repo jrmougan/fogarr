@@ -1,11 +1,21 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCoreApi } from "./use-api-slice";
 
-// Administración de la instancia (`contract.core.admin…`, revisión 43; solo la web, con sesión de
+// Administración de la instancia (`contract.core.admin…`, revisión 44; solo la web, con sesión de
 // quien administra). A cualquier otra persona, la API le responde 404 en todas.
 
 /** Cada cuánto se vuelve a pedir la lista de copias mientras se hace una. */
 export const ADMIN_BACKUP_POLL_MS = 3_000;
+
+/**
+ * Confirma con la contraseña a quien administra. Las acciones delicadas responden 403
+ * `CONFIRMATION_REQUIRED` sin una confirmación reciente en esta sesión. Quien la usa llama a
+ * `reset()` al terminar: la contraseña no se queda en la caché de mutaciones.
+ */
+export function useConfirmAdmin() {
+  const api = useCoreApi();
+  return useMutation(api.adminConfirmation.confirm.mutationOptions({ gcTime: 0 }));
+}
 
 /** Cuentas de la instancia, por nombre. `q` busca en el nombre y el correo. */
 export function useAdminUsers(q: string) {

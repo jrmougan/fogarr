@@ -5,7 +5,7 @@ import { HOUSEHOLD_STATUSES, HOUSEHOLD_TYPES } from "../kernel/roles";
 import { openEnum } from "../lib/open-enum";
 import { base } from "./base";
 import { pageOf, pageQuerySchema } from "./pagination";
-import { emailSchema, SETUP_LOCALES } from "./schemas";
+import { emailSchema, PASSWORD_MAX_LENGTH, SETUP_LOCALES } from "./schemas";
 
 // Administración de la instancia (docs/spec/01-nucleo.md, apartado 5.4; RF-NUC-05, 18, 67, 68 y
 // 133). Toda ruta lleva `meta({ admin: true })`: la cadena de guardas exige una SESIÓN WEB de un
@@ -14,6 +14,13 @@ import { emailSchema, SETUP_LOCALES } from "./schemas";
 
 const idParam = z.string().min(1).max(64);
 const userParams = z.object({ userId: idParam });
+
+/** Confirma quién administra con SU contraseña. */
+export const adminConfirmationInputSchema = z.object({ password: z.string().min(1).max(PASSWORD_MAX_LENGTH) });
+export type AdminConfirmationInput = z.infer<typeof adminConfirmationInputSchema>;
+
+export const adminConfirmationOutputSchema = z.object({ confirmedUntil: z.string() });
+export type AdminConfirmationOutput = z.infer<typeof adminConfirmationOutputSchema>;
 
 export const adminUserSchema = z.object({
   id: z.string(),
@@ -153,6 +160,8 @@ export const adminBackupsSchema = z.object({
   timezone: z.string(),
   /** Cuántas automáticas se conservan. */
   keep: z.number().int(),
+  /** Cuántas de las pedidas desde `/admin/backups` (`kind: "web"`) se conservan. */
+  webKeep: z.number().int(),
   /** Resultado del último intento, también si falló; `null` si no ha habido ninguno. */
   last: z.object({ ok: z.boolean(), kind: openEnum(BACKUP_KINDS), at: z.string(), error: z.string().nullable() }).nullable(),
   /** Una copia pedida desde aquí y sin terminar. */
@@ -186,9 +195,23 @@ export type InstanceStatus = z.infer<typeof instanceStatusSchema>;
 const LAST_ADMIN = { status: 409, message: "Tiene que quedar al menos un administrador activo" } as const;
 const USER_DISABLED = { status: 409, message: "La cuenta está desactivada" } as const;
 
-const SINCE = 43;
+/**
+ * Acción delicada sin una confirmación reciente en esta sesión. `data.method`: `password` (se confirma
+ * con `adminConfirmation.confirm`) o `signIn` (la cuenta no tiene contraseña: se confirma volviendo a entrar).
+ */
+const CONFIRMATION_REQUIRED = { status: 403, message: "Hay que confirmar quién eres" } as const;
+
+const SINCE = 44;
 
 export const adminContract = {
+  adminConfirmation: {
+    confirm: base
+      .meta({ admin: true, since: SINCE })
+      .errors({ CONFIRMATION_REQUIRED, PASSWORD_INCORRECT: { status: 403, message: "La contraseña no es correcta" } })
+      .route({ method: "POST", path: "/admin/confirmation", summary: "Confirma con la contraseña a quien administra: abre las acciones delicadas durante 10 minutos, solo en esta sesión" })
+      .input(adminConfirmationInputSchema)
+      .output(adminConfirmationOutputSchema),
+  },
   adminUsers: {
     list: base
       .meta({ admin: true, since: SINCE })
@@ -202,19 +225,19 @@ export const adminContract = {
       .output(adminUserSchema),
     create: base
       .meta({ admin: true, since: SINCE })
-      .errors({ EMAIL_TAKEN: { status: 409, message: "Ya hay una cuenta con ese correo" } })
+      .errors({ CONFIRMATION_REQUIRED, EMAIL_TAKEN: { status: 409, message: "Ya hay una cuenta con ese correo" } })
       .route({ method: "POST", path: "/admin/users", successStatus: 201, summary: "Crea una cuenta y devuelve UNA vez el enlace para fijar su contraseña" })
       .input(adminUserCreateInputSchema)
       .output(adminUserCreatedSchema),
     update: base
       .meta({ admin: true, since: SINCE })
-      .errors({ LAST_ADMIN, USER_DISABLED, CANNOT_DISABLE_SELF: { status: 409, message: "No puedes desactivar tu propia cuenta" } })
+      .errors({ CONFIRMATION_REQUIRED, LAST_ADMIN, USER_DISABLED, CANNOT_DISABLE_SELF: { status: 409, message: "No puedes desactivar tu propia cuenta" } })
       .route({ method: "PATCH", path: "/admin/users/{userId}", summary: "Desactiva o reactiva una cuenta, concede o retira la administración, o quita su segundo factor" })
       .input(userParams.and(adminUserUpdateInputSchema))
       .output(adminUserUpdateOutputSchema),
     createResetLink: base
       .meta({ admin: true, since: SINCE })
-      .errors({ USER_DISABLED })
+      .errors({ CONFIRMATION_REQUIRED, USER_DISABLED })
       .route({ method: "POST", path: "/admin/users/{userId}/reset-link", successStatus: 201, summary: "Genera un enlace de un solo uso para fijar la contraseña; se devuelve UNA vez" })
       .input(userParams)
       .output(adminPasswordLinkSchema),
@@ -227,6 +250,7 @@ export const adminContract = {
       .output(pageOf(adminDeviceSchema)),
     revoke: base
       .meta({ admin: true, since: SINCE })
+      .errors({ CONFIRMATION_REQUIRED })
       .route({ method: "DELETE", path: "/admin/users/{userId}/devices/{deviceId}", summary: "Desvincula un dispositivo de una cuenta" })
       .input(userParams.extend({ deviceId: idParam }))
       .output(z.object({ id: z.string(), revoked: z.literal(true) })),

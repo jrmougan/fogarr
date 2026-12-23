@@ -4,7 +4,7 @@ import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "@fogarr/core/contract"
 import type { AuthEnv } from "@/core/config";
 import { getPool, getRootDb } from "@/core/db/root";
 import { logger } from "@/core/kernel";
-import { rejectDisabledAccount } from "./disabled-account";
+import { beforeSessionCreate } from "./session-create";
 import { createSsoHandler, type ProvisionSsoAccount } from "./oidc";
 import { createPasswordVerifier, hashPassword } from "./passwords";
 import { SESSION_COOKIE, type WebSession } from "./resolve-actor";
@@ -88,10 +88,12 @@ export function createAuth(env: AuthEnv, sso: Pick<BetterAuthOptions, "plugins" 
       // Sin caché en cookie: cada petición consulta `core_session`, así que cerrar o borrar
       // una sesión la invalida de inmediato.
       cookieCache: { enabled: false },
+      // Columna propia que solo escribe `beforeSessionCreate` por aquí. Nunca se acepta como entrada.
+      additionalFields: { adminConfirmedAt: { type: "date", required: false, input: false } },
     },
     account: { accountLinking: { enabled: false }, ...sso.account, modelName: "core_account" },
     plugins: [...twoFactorPlugins(createTwoFactorCrypto(env)), ...(sso.plugins ?? [])],
-    databaseHooks: { ...sso.databaseHooks, session: { create: { before: rejectDisabledAccount } } },
+    databaseHooks: { ...sso.databaseHooks, session: { create: { before: beforeSessionCreate } } },
     ...(sso.onAPIError ? { onAPIError: sso.onAPIError } : {}),
     verification: { modelName: "core_verification" },
     advanced: {

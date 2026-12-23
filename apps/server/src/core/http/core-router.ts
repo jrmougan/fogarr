@@ -15,6 +15,8 @@ import {
   updateAdminHousehold,
   updateAdminUser,
   type AdminCall,
+  confirmAdmin,
+  type ConfirmableCall,
 } from "@/core/admin";
 import { createApiKey, listApiKeys, removeApiKey } from "@/core/api-keys";
 import { contentHeaders, listFor, openStream, remove as removeAttachment, upload } from "@/core/attachments";
@@ -114,6 +116,12 @@ const adminCall = ({ deps, actor, clientIp }: { deps: HttpDeps; actor: Actor | n
   actor: requiredActor(actor),
   clientIp,
   now: deps.now(),
+});
+
+/** Lo mismo para una acción que exige confirmación reciente, que es de UNA sesión. */
+const confirmableCall = async (context: { deps: HttpDeps; actor: Actor | null; clientIp: string | null; request: Request }): Promise<ConfirmableCall> => ({
+  ...adminCall(context),
+  sessionId: (await context.deps.auth.getSession(context.request.headers))?.sessionId ?? null,
 });
 
 /** Implementación de las rutas del núcleo. Un manejador no contiene lógica: llama a un servicio. */
@@ -415,16 +423,20 @@ export const coreRouter = api.core.router({
         reload: () => reload(context),
       }),
     ),
-  },  adminUsers: {
+  },
+  adminConfirmation: {
+    confirm: api.core.adminConfirmation.confirm.handler(async ({ input, context }) => confirmAdmin(await confirmableCall(context), input, context.deps.auth.verifyPassword)),
+  },
+  adminUsers: {
     list: api.core.adminUsers.list.handler(({ input, context }) => listAdminUsers(adminCall(context), input)),
     get: api.core.adminUsers.get.handler(({ input, context }) => getAdminUser(adminCall(context), input.userId)),
-    create: api.core.adminUsers.create.handler(({ input, context }) => createAdminUser(adminCall(context), input)),
-    update: api.core.adminUsers.update.handler(({ input: { userId, ...change }, context }) => updateAdminUser(adminCall(context), userId, change)),
-    createResetLink: api.core.adminUsers.createResetLink.handler(({ input, context }) => createAdminResetLink(adminCall(context), input.userId)),
+    create: api.core.adminUsers.create.handler(async ({ input, context }) => createAdminUser(await confirmableCall(context), input)),
+    update: api.core.adminUsers.update.handler(async ({ input: { userId, ...change }, context }) => updateAdminUser(await confirmableCall(context), userId, change)),
+    createResetLink: api.core.adminUsers.createResetLink.handler(async ({ input, context }) => createAdminResetLink(await confirmableCall(context), input.userId)),
   },
   adminDevices: {
     list: api.core.adminDevices.list.handler(({ input, context }) => listAdminDevices(adminCall(context), input.userId)),
-    revoke: api.core.adminDevices.revoke.handler(({ input, context }) => revokeAdminDevice(adminCall(context), input.userId, input.deviceId)),
+    revoke: api.core.adminDevices.revoke.handler(async ({ input, context }) => revokeAdminDevice(await confirmableCall(context), input.userId, input.deviceId)),
   },
   adminHouseholds: {
     list: api.core.adminHouseholds.list.handler(({ input, context }) => listAdminHouseholds(adminCall(context), input)),

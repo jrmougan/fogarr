@@ -24,6 +24,15 @@ export function effectiveQuotaBytes(householdQuotaMb: number | null, defaultQuot
 /** Un enlace para fijar la PRIMERA contraseña de una cuenta creada por el administrador: 24 horas. */
 export const FIRST_PASSWORD_TTL_MS = 24 * 60 * 60_000;
 
+/** Lo que vale confirmar la contraseña antes de una acción delicada de `/admin`, solo en esa sesión: 10 minutos. */
+export const ADMIN_CONFIRMATION_TTL_MS = 10 * 60_000;
+
+/** Cómo se confirma: con la contraseña o, en una cuenta que no tiene (solo SSO), volviendo a entrar. */
+export type AdminConfirmationMethod = "password" | "signIn";
+
+/** Copias pedidas desde `/admin/backups` que se conservan (RF-NUC-133). */
+export const WEB_BACKUP_KEEP = 5;
+
 /** Lo que comprueba `/admin/status`, en el orden en que se enseña. */
 export const STATUS_CHECK_IDS = ["worker", "backup", "disk", "https", "push", "pairing", "ocr", "mail", "version"] as const;
 export type StatusCheckId = (typeof STATUS_CHECK_IDS)[number];
@@ -87,5 +96,5 @@ export const STATUS_REASON_LEVELS = {
 export type StatusReason = keyof typeof STATUS_REASON_LEVELS;
 export const STATUS_REASONS = Object.keys(STATUS_REASON_LEVELS) as [StatusReason, ...StatusReason[]];
 
-/** Clases de copia que lista `/admin/backups`. */
-export const BACKUP_KINDS = ["auto", "manual", "pre-migrate"] as const;
+/** Clases de copia que lista `/admin/backups`: la programada, la pedida allí, la de la consola y la previa a migrar. */
+export const BACKUP_KINDS = ["auto", "web", "manual", "pre-migrate"] as const;

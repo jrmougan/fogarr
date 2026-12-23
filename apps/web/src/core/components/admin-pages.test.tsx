@@ -1,9 +1,10 @@
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
-import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useEffect, type ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { AdminBackups, AdminDevice, AdminHousehold, AdminUser, InstanceSettings } from "@fogarr/core/contract";
+import { startSso } from "@/core/auth";
 import { webRegistry } from "@/modules/registry";
 import { renderWithApp } from "@/testing/render";
 import { AdminBackupsPage, dailyTime } from "./admin-backups-page";
@@ -22,6 +23,7 @@ vi.mock("@tanstack/react-router", () => ({
   useNavigate: () => router.navigate,
   useRouteContext: () => false,
 }));
+vi.mock("@/core/auth", async (original) => ({ ...(await original<typeof import("@/core/auth")>()), startSso: vi.fn(async () => ({ ok: true })) }));
 beforeEach(() => vi.clearAllMocks());
 
 const URL_ONCE = "https://casa.test/reset-password#token=secreto-de-un-solo-uso";
@@ -176,6 +178,66 @@ describe("RF-NUC-18 (web): usuarios", () => {
     await waitFor(() => expect(cached()).not.toContain("secreto-de-un-solo-uso"));
   });
 
+  it("quitar el segundo factor dice qué pasa, manda solo ese cambio y lo confirma", async () => {
+    const bodies = await showUser();
+    await press("Quitar la verificación en dos pasos");
+    expect(dialog().getByText("¿Quitar la verificación en dos pasos de Leo?")).toBeDefined();
+    expect(document.body.textContent).toContain("Se cerrará su sesión en todos los navegadores");
+    expect(document.body.textContent).toContain("Leo recibirá un aviso en fogarr");
+    expect(bodies).toEqual([]);
+    await press("Quitar");
+    await waitFor(() => expect(bodies).toEqual([{ removeTwoFactor: true }]));
+    await waitFor(() => expect(screen.getByTestId("admin-user-done").textContent).not.toBe(""));
+  });
+
+  it("si falta confirmar, pide la contraseña, repite la acción sola y no deja la contraseña en ninguna caché", async () => {
+    let confirmed = false;
+    const sent: unknown[] = [];
+    let created = 0;
+    await show(<AdminUsersPage />, async (request, path) => {
+      if (path === "/admin/confirmation") {
+        const body = (await request.json()) as { password: string };
+        sent.push(body);
+        if (body.password !== "mi-contraseña-secreta") return failure(403, "PASSWORD_INCORRECT", "La contraseña actual no es correcta");
+        confirmed = true;
+        return Response.json({ confirmedUntil: "2026-12-23T10:10:00.000Z" });
+      }
+      if (request.method !== "POST") return Response.json({ items: [USER], nextCursor: null });
+      if (!confirmed) return Response.json({ defined: true, code: "CONFIRMATION_REQUIRED", status: 403, message: "Antes hay que confirmar que eres tú", data: { method: "password" } }, { status: 403 });
+      created += 1;
+      return Response.json({ user: USER, link: { url: URL_ONCE, expiresAt: "2026-12-24T10:00:00.000Z" } }, { status: 201 });
+    });
+    await press("Crear cuenta");
+    await userEvent.type(screen.getByLabelText("Nombre"), "Leo");
+    await userEvent.type(screen.getByLabelText("Correo electrónico"), "leo@fogarr.test");
+    await press("Crear cuenta");
+    // Sin `showModal`, jsdom no da el foco a los campos de un diálogo: se cambia su valor.
+    const write = async (value: string) => fireEvent.change(await screen.findByLabelText("Tu contraseña"), { target: { value } });
+    expect(screen.queryByTestId("admin-user-form-error")).toBeNull();
+    await write("otra");
+    await press("Confirmar");
+    expect((await screen.findByTestId("admin-confirm-error")).textContent).toContain("no es correcta");
+    expect(created).toBe(0);
+    await write("mi-contraseña-secreta");
+    await press("Confirmar");
+    expect(((await screen.findByTestId("admin-password-link-value")) as HTMLInputElement).value).toBe(URL_ONCE);
+    expect(created).toBe(1);
+    expect(sent).toHaveLength(2);
+    await waitFor(() => expect(cached()).not.toContain("mi-contraseña-secreta"));
+  });
+
+  it("quien no tiene contraseña confirma volviendo a entrar por SSO, y vuelve a la misma página", async () => {
+    await showUser({}, () => Response.json({ defined: true, code: "CONFIRMATION_REQUIRED", status: 403, message: "x", data: { method: "signIn" } }, { status: 403 }));
+    await press("Desactivar la cuenta");
+    await userEvent.click(screen.getByRole("button", { name: "Desactivar", hidden: true }));
+    expect((await screen.findByTestId("admin-confirm-sign-in")).textContent).toContain("tu cuenta no tiene contraseña");
+    expect(screen.queryByLabelText("Tu contraseña")).toBeNull();
+    vi.mocked(startSso).mockResolvedValueOnce({ ok: false, reason: "ssoUnavailable" });
+    await press("Volver a entrar");
+    expect(startSso).toHaveBeenCalledWith(window.location.pathname);
+    expect((await screen.findByRole("alert", { hidden: true })).textContent).toContain("Tu sesión sigue abierta");
+  });
+
   it("enseña los dispositivos y confirma antes de desvincular", async () => {
     await showUser();
     await userEvent.click(await screen.findByRole("button", { name: "Desvincular Móvil de Leo" }));
@@ -266,6 +328,7 @@ describe("RF-NUC-133 (web): copias", () => {
     schedule: "0 3 * * *",
     timezone: "Europe/Madrid",
     keep: 7,
+    webKeep: 5,
     last: { ok: true, kind: "auto", at: "2026-12-22T03:00:00.000Z", error: null },
     pending: null,
   };
@@ -274,6 +337,7 @@ describe("RF-NUC-133 (web): copias", () => {
     await show(<AdminBackupsPage />, () => Response.json(BACKUPS));
     expect((await screen.findByTestId("admin-backup-schedule")).textContent).toBe("Todos los días a las 03:00 (Europe/Madrid)");
     expect(screen.getByTestId("admin-backup-notice").textContent).toContain("no los ficheros adjuntos");
+    expect(screen.getByTestId("admin-backup-keep").textContent).toContain("Se guardan las 5 últimas copias que pidas aquí: cuando una nueva termina bien, se borra la más antigua de ellas");
     expect(screen.getByTestId("admin-backup-restore").textContent).toContain("restore /data/backups/fogarr-0.1.0-20261222.sql.gz");
     expect(document.querySelector("a[download]")).toBeNull();
     expect(screen.getByRole("link", { name: /guía de copias/ }).getAttribute("rel")).toBe("noreferrer");
@@ -296,7 +360,7 @@ describe("RF-NUC-133 (web): copias", () => {
       await user.click(await screen.findByRole("button", { name: "Hacer una copia ahora" }));
       await waitFor(() => expect(screen.getByTestId("admin-backup-pending").textContent).toContain("Haciendo la copia"));
       expect(screen.queryByRole("button", { name: "Hacer una copia ahora" })).toBeNull();
-      backups = { ...backups, pending: null, last: { ok: false, kind: "manual", at: "2026-12-22T10:01:00.000Z", error: "sin espacio" } };
+      backups = { ...backups, pending: null, last: { ok: false, kind: "web", at: "2026-12-22T10:01:00.000Z", error: "sin espacio" } };
       await act(() => vi.advanceTimersByTimeAsync(3_500));
       await waitFor(() => expect(screen.getByTestId("admin-backup-last").getAttribute("data-ok")).toBe("false"));
       expect(screen.getByText("El servidor dice: sin espacio")).toBeDefined();

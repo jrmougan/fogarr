@@ -74,6 +74,8 @@ export async function changePassword(actor: Actor, input: ChangePasswordInput, o
     // Desactivada mientras se calculaba el hash: no queda una contraseña nueva para cuando se reactive.
     if ((await lockUser(trx, userId))?.disabledAt !== null) throw new UnauthorizedError("La cuenta está desactivada");
     await trx.updateTable("core_account").set({ password: passwordHash, updatedAt: now }).where("id", "=", account.id).execute();
+    // La sesión que sigue viva pierde la confirmación de `/admin`: se hizo con la contraseña anterior.
+    await trx.updateTable("core_session").set({ adminConfirmedAt: null }).where("id", "=", sessionId).execute();
     const closed = await trx
       .deleteFrom("core_session")
       .where("userId", "=", userId)

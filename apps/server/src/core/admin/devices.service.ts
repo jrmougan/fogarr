@@ -4,9 +4,10 @@ import { instantFromDb } from "@/core/db";
 import { getRootDb } from "@/core/db/root";
 import { revokeUserDevice } from "@/core/devices";
 import { recordAdminEvent, requireInstanceAdmin } from "@/core/instance";
-import type { AdminCall } from "./config";
+import type { AdminCall, ConfirmableCall } from "./config";
+import { confirmedTransaction, requireConfirmedAdmin } from "./confirmation.service";
 import { userNotFound } from "./users-read";
-import { adminTransaction, notifyAccountOwner } from "./users-write";
+import { notifyAccountOwner } from "./users-write";
 
 /** Dispositivos vinculados de una cuenta, el más reciente primero. Ni IP ni *tokens*. */
 export async function listAdminDevices(call: AdminCall, userId: string): Promise<{ items: AdminDevice[]; nextCursor: null }> {
@@ -26,10 +27,10 @@ export async function listAdminDevices(call: AdminCall, userId: string): Promise
 }
 
 /** Desvincula un dispositivo de ESA cuenta. Repetirlo no cambia, anota ni avisa de nada. */
-export async function revokeAdminDevice(call: AdminCall, userId: string, deviceId: string): Promise<{ id: string; revoked: true }> {
-  const byUserId = await requireInstanceAdmin(call.actor);
+export async function revokeAdminDevice(call: ConfirmableCall, userId: string, deviceId: string): Promise<{ id: string; revoked: true }> {
+  const byUserId = await requireConfirmedAdmin(call);
   const { now, clientIp } = call;
-  await adminTransaction(byUserId, async (trx) => {
+  await confirmedTransaction(call, byUserId, async (trx) => {
     const device = await revokeUserDevice(trx, { userId, deviceId }, { reason: "ADMIN", now, ip: clientIp });
     if (!device) throw new NotFoundError("Dispositivo no encontrado");
     if (!device.revoked) return;

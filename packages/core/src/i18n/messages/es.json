@@ -1341,6 +1341,15 @@
         "label": "Cuota de adjuntos, en MB",
         "invalid": "Escribe un número entero de MB, a partir de 1 y hasta {max}, o deja el campo vacío"
       },
+      "confirm": {
+        "title": "Confirma que eres tú",
+        "body": "Esta acción es delicada: escribe tu contraseña para seguir. Durante 10 minutos no se vuelve a pedir en este navegador",
+        "password": "Tu contraseña",
+        "submit": "Confirmar",
+        "signInBody": "Esta acción es delicada y tu cuenta no tiene contraseña: entra con SSO. Vuelve a entrar para confirmar que eres tú y repite la acción: durante los 10 minutos siguientes no se vuelve a pedir",
+        "signIn": "Volver a entrar",
+        "signInFailed": "No se ha podido llegar al proveedor de SSO. Tu sesión sigue abierta: inténtalo dentro de un momento"
+      },
       "link": {
         "titleNew": "Cuenta creada: {name}",
         "titleReset": "Enlace para {name}",
@@ -1644,6 +1653,7 @@
         "scheduleOff": "Desactivada. Se cambia con la variable <code>FOGARR_BACKUP_CRON</code>",
         "keep": "{count, plural, one {Se conserva solo la última copia automática} other {Se conservan las # últimas copias automáticas}}",
         "run": "Hacer una copia ahora",
+        "webKeep": "{count, plural, one {Se guarda solo la última copia que pidas aquí} other {Se guardan las # últimas copias que pidas aquí}}: cuando una nueva termina bien, se borra la más antigua de ellas. Las automáticas, las de antes de actualizar y las hechas desde la consola no se tocan",
         "requesting": "Pidiendo la copia…",
         "pending": "Haciendo la copia… Puedes salir de esta página: seguirá en marcha",
         "slow": "La copia está tardando más de lo normal. Mira en «Estado» si las tareas en segundo plano funcionan",
@@ -1652,6 +1662,7 @@
         "empty": "No hay ninguna copia guardada",
         "kinds": {
           "auto": "Automática",
+          "web": "Pedida desde aquí",
           "manual": "Manual",
           "preMigrate": "Antes de actualizar",
           "unknown": "Otra"
@@ -1756,6 +1767,7 @@
     "LIST_NOT_FOUND": "Esa lista no existe o no la puedes ver",
     "ITEM_LIMIT_REACHED": "La lista ya tiene el máximo de elementos",
     "EMAIL_TAKEN": "Ya hay una cuenta con ese correo",
+    "CONFIRMATION_REQUIRED": "Antes hay que confirmar que eres tú",
     "LAST_ADMIN": "Tiene que quedar al menos una persona que administre la instalación",
     "USER_DISABLED": "La cuenta está desactivada. Reactívala antes",
     "CANNOT_DISABLE_SELF": "No puedes desactivar tu propia cuenta",

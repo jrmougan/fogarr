@@ -632,6 +632,7 @@ export interface CoreSecurityEvent {
 }
 
 export interface CoreSession {
+  adminConfirmedAt: Timestamp | null;
   createdAt: Generated<Timestamp>;
   expiresAt: Timestamp;
   id: string;

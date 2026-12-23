@@ -5,6 +5,7 @@ import { useAdminDevices, useAdminUser, useCreateAdminResetLink, useRevokeAdminD
 import type { AdminDevice, AdminPasswordLink, AdminUser, AdminUserUpdateInput } from "@fogarr/core/contract";
 import { isDevicePlatform } from "@fogarr/core/kernel";
 import { Button, Card, ConfirmDialog, Icon } from "@/ui";
+import { AdminConfirmDialog, needsConfirmation } from "./admin-confirm-dialog";
 import { ErrorNote, Fact, QueryNote } from "./admin-parts";
 import { AdminPasswordLinkCard } from "./admin-password-link-card";
 import { AdminUserBadges } from "./admin-users-page";
@@ -116,6 +117,9 @@ function DevicesCard({ user }: { user: AdminUser }) {
     setTarget(null);
     revoke.reset();
   };
+  const remove = () => {
+    if (target) revoke.mutate({ userId: user.id, deviceId: target.id }, { onSuccess: close });
+  };
   return (
     <Card title={t("core.admin.users.devicesTitle")}>
       {query.data && !query.isError ? null : <QueryNote query={query} />}
@@ -139,21 +143,20 @@ function DevicesCard({ user }: { user: AdminUser }) {
         ))}
       </ul>
       <ConfirmDialog
-        open={target !== null}
+        open={target !== null && !needsConfirmation(revoke.error)}
         title={t("core.devices.revokeTitle", { name: target?.name ?? "" })}
         confirmLabel={t("core.devices.revoke")}
         cancelLabel={t("common.cancel")}
         danger
         pending={revoke.isPending}
         onCancel={close}
-        onConfirm={() => {
-          if (target) revoke.mutate({ userId: user.id, deviceId: target.id }, { onSuccess: close });
-        }}
+        onConfirm={remove}
       >
         <p>{t("core.admin.users.deviceRevokeBody")}</p>
         {user.isSelf ? null : <p>{t("core.admin.users.willNotify", { name: user.name })}</p>}
         {revoke.isError ? <ErrorNote error={revoke.error} /> : null}
       </ConfirmDialog>
+      <AdminConfirmDialog error={revoke.error} onConfirmed={remove} onCancel={close} />
     </Card>
   );
 }
@@ -283,7 +286,7 @@ function UserDetail({ user }: { user: AdminUser }) {
         )}
       </Card>
       <ConfirmDialog
-        open={action !== null}
+        open={action !== null && !needsConfirmation(failure.error)}
         title={confirmation.title}
         confirmLabel={confirmation.confirm}
         cancelLabel={t("common.cancel")}
@@ -295,6 +298,7 @@ function UserDetail({ user }: { user: AdminUser }) {
         {confirmation.body}
         {failure.isError ? <ErrorNote error={failure.error} testId="admin-user-error" /> : null}
       </ConfirmDialog>
+      <AdminConfirmDialog error={failure.error} onConfirmed={confirm} onCancel={close} />
     </>
   );
 }

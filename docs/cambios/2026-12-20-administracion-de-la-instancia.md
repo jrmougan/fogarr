@@ -19,7 +19,7 @@ en el día a día (`docs/decisiones/0014`).
 - **Guarda.** `meta({ admin: true })`: sesión web de un administrador activo, leído de la base de
   datos en cada petición. A lo demás (sin sesión, dispositivo, clave de API, no administrador), el
   404 de una ruta desconocida, ANTES de leer el cuerpo. Cada servicio lo repite.
-- **Contrato** (revisión 43): `adminUsers`, `adminDevices`, `adminHouseholds`, `adminSettings`,
+- **Contrato** (revisión 44): `adminUsers`, `adminDevices`, `adminHouseholds`, `adminSettings`,
   `adminBackups` y `adminStatus` (`packages/core/src/contract/admin.ts`).
 - **Esquema** (`core/0021`): `core_household.attachmentQuotaMb`.
 - **Desactivar** cierra sesiones, dispositivos, claves de API, enlaces pendientes e invitaciones en la misma

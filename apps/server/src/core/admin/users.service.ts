@@ -11,9 +11,10 @@ import { recordAdminEvent, requireInstanceAdmin, type AdminEventKind } from "@/c
 import { revokeUserInvites } from "@/core/invites";
 import { ADMIN_PASSWORD_LINK_RULE, consumeRateLimit } from "@/core/rate-limit";
 import { deletePasswordResets, deletePendingChallenges, insertUser, issuePasswordReset, lockUser, PASSWORD_RESET_TTL_MS, passwordResetLink, removeTwoFactor } from "@/core/users";
-import { adminConfig, type AdminCall } from "./config";
+import { adminConfig, type AdminCall, type ConfirmableCall } from "./config";
+import { confirmedTransaction, requireConfirmedAdmin } from "./confirmation.service";
 import { canSignIn, readAdminUser, readAdminUsers, userNotFound } from "./users-read";
-import { adminTransaction, notifyAccountOwner } from "./users-write";
+import { notifyAccountOwner } from "./users-write";
 
 // Cuentas de la instancia (docs/spec/01-nucleo.md, RF-NUC-18). Orden de bloqueo: administradores →
 // segundo factor → cuenta → sesiones, enlaces, emparejamientos, invitaciones, dispositivos y claves. Ningún
@@ -54,8 +55,8 @@ export async function getAdminUser(call: AdminCall, userId: string): Promise<Adm
  * solo uso para fijarla. Todo o nada. Aquí sí se dice que el correo ya tiene cuenta: quien
  * administra las ve todas.
  */
-export async function createAdminUser(call: AdminCall, input: AdminUserCreateInput): Promise<AdminUserCreated> {
-  const byUserId = await requireInstanceAdmin(call.actor);
+export async function createAdminUser(call: ConfirmableCall, input: AdminUserCreateInput): Promise<AdminUserCreated> {
+  const byUserId = await requireConfirmedAdmin(call);
   const { now } = call;
   await limitLinks(byUserId, now);
   const { defaults, descriptors, lifecycle, personalHouseholdName, ...config } = adminConfig();
@@ -63,7 +64,7 @@ export async function createAdminUser(call: AdminCall, input: AdminUserCreateInp
   const userId = createId();
   const locale = input.locale ?? defaults.locale;
   try {
-    return await adminTransaction(byUserId, async (trx) => {
+    return await confirmedTransaction(call, byUserId, async (trx) => {
       if (await trx.selectFrom("core_user").select("id").where("email", "=", input.email).executeTakeFirst()) throw emailTaken();
       await insertUser(trx, { userId, name: input.name, email: input.email, locale, isInstanceAdmin: false, now });
       await insertOwnedHousehold(trx, {
@@ -94,11 +95,11 @@ export async function createAdminUser(call: AdminCall, input: AdminUserCreateInp
 }
 
 /** Enlace de un solo uso: 24 horas si la cuenta aún no tiene con qué entrar; si no, 1 hora. Anula los anteriores. */
-export async function createAdminResetLink(call: AdminCall, userId: string): Promise<AdminPasswordLink> {
-  const byUserId = await requireInstanceAdmin(call.actor);
+export async function createAdminResetLink(call: ConfirmableCall, userId: string): Promise<AdminPasswordLink> {
+  const byUserId = await requireConfirmedAdmin(call);
   const { now } = call;
   await limitLinks(byUserId, now);
-  return adminTransaction(byUserId, async (trx) => {
+  return confirmedTransaction(call, byUserId, async (trx) => {
     const target = await lockUser(trx, userId);
     if (!target || target.isGuest) throw userNotFound();
     if (target.disabledAt !== null) throw userDisabled();
@@ -146,10 +147,10 @@ async function assertAnotherAdmin(trx: Trx, userId: string): Promise<void> {
  * toca los hogares de la persona ni sus datos. Reactivar vuelve a cortar los accesos: algo creado
  * justo mientras se desactivaba no puede revivir.
  */
-export async function updateAdminUser(call: AdminCall, userId: string, input: AdminUserUpdateInput): Promise<AdminUserUpdateOutput> {
-  const byUserId = await requireInstanceAdmin(call.actor);
+export async function updateAdminUser(call: ConfirmableCall, userId: string, input: AdminUserUpdateInput): Promise<AdminUserUpdateOutput> {
+  const byUserId = await requireConfirmedAdmin(call);
   const { now } = call;
-  return adminTransaction(byUserId, async (trx) => {
+  return confirmedTransaction(call, byUserId, async (trx) => {
     const record = (kind: AdminEventKind) => recordAdminEvent(trx, { kind, userId, byUserId, ip: call.clientIp, now });
     const finish = async (revoked: Revoked = NOTHING_REVOKED) => ({ user: await readAdminUser(trx, userId, { byUserId, now }), revoked });
 
@@ -197,6 +198,8 @@ export async function updateAdminUser(call: AdminCall, userId: string, input: Ad
       if (!target.isInstanceAdmin) return finish();
       await assertAnotherAdmin(trx, userId);
       await update({ isInstanceAdmin: false });
+      // Si vuelve a administrar en la misma sesión, tendrá que confirmar otra vez.
+      await trx.updateTable("core_session").set({ adminConfirmedAt: null }).where("userId", "=", userId).execute();
       await record("admin.adminRevoked");
     }
     return finish();

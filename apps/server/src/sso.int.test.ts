@@ -593,6 +593,35 @@ describe.skipIf(!integrationDatabaseAvailable())("SSO por OIDC (PostgreSQL)", ()
     expect(last).toBe(`${ORIGIN}/login?ssoError=rate_limited`);
   });
 
+  // ------------------------------------------------------------------ Administrar sin contraseña
+
+  it("RF-NUC-16, RF-NUC-18 (confirmar sin contraseña): quien administra y solo entra por SSO confirma volviendo a entrar; a quien tiene contraseña, entrar por SSO no le vale", async () => {
+    const { id } = await linkedUser("solo-sso@fogarr.test", "solo-sso");
+    const target = await insertUser("destino@fogarr.test");
+    await db().updateTable("core_user").set({ isInstanceAdmin: true }).where("id", "=", id).execute();
+    const enter = async () => (await sso(identityOf("solo-sso", "solo-sso@fogarr.test"))).session ?? "";
+    const link = (cookie: string) => call("POST", `/api/v1/admin/users/${target}/reset-link`, undefined, { cookie });
+    const rejected = async (cookie: string, method: string) => expect((await link(cookie)).json).toMatchObject({ code: "CONFIRMATION_REQUIRED", data: { method } });
+
+    await rejected(await enter(), "password");
+    await db().deleteFrom("core_account").where("userId", "=", id).where("providerId", "=", "credential").execute();
+    const cookie = await enter();
+    expect((await link(cookie)).status).toBe(201);
+    // Pasados los 10 minutos, ninguna contraseña le sirve: solo volver a entrar.
+    await db().updateTable("core_session").set({ adminConfirmedAt: new Date(Date.now() - 10 * 60_000) }).where("userId", "=", id).execute();
+    await rejected(cookie, "signIn");
+    const confirmed = await call("POST", "/api/v1/admin/confirmation", { password: PASSWORD }, { cookie });
+    expect([confirmed.status, confirmed.json?.["code"]]).toEqual([403, "CONFIRMATION_REQUIRED"]);
+    expect((await link(await enter())).status).toBe(201);
+    await rejected(cookie, "signIn");
+    // Quien aún no administra no trae la confirmación de antes.
+    await db().updateTable("core_user").set({ isInstanceAdmin: false }).where("id", "=", id).execute();
+    const plain = await enter();
+    await db().updateTable("core_user").set({ isInstanceAdmin: true }).where("id", "=", id).execute();
+    await rejected(plain, "signIn");
+    await db().updateTable("core_user").set({ isInstanceAdmin: false }).where("id", "=", id).execute();
+  });
+
   // ------------------------------------------------------------------ Cuenta desactivada
 
   it("RF-NUC-16, RF-NUC-18 (cuenta desactivada): la vuelta del proveedor no abre sesión, y un vínculo empezado antes no se completa", async () => {

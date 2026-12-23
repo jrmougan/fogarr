@@ -1,5 +1,6 @@
 import { createHmac } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { sql } from "kysely";
 import { createId } from "@fogarr/core/lib/ids";
 import { hashPassword, settleLastSeen } from "@/core/auth";
 import { loadEnv } from "@/core/config";
@@ -20,8 +21,10 @@ const NEW_PASSWORD = "otra-contraseña-distinta";
 const SESSION = "__Secure-fogarr_session";
 const HOUR = 60 * 60_000;
 const ADMIN_USERS = "/api/v1/admin/users";
+const CONFIRMATION = "/api/v1/admin/confirmation";
 
 type Json = Record<string, unknown>;
+type Trx = Parameters<Parameters<ReturnType<ReturnType<typeof integrationDb>["transaction"]>["execute"]>[0]>[0];
 interface Reply {
   status: number;
   json: Json | null;
@@ -120,7 +123,14 @@ describe.skipIf(!integrationDatabaseAvailable())("administración de cuentas (Po
     await db().insertInto("core_member").values({ id: createId(), householdId, userId: id, displayName: name, role: "OWNER" }).execute();
     return { id, name, email, householdId, cookie: await openSession(email) };
   }
-  const createAdmin = (name = "Admin") => createUser(name, { isInstanceAdmin: true });
+  /** Administradora que acaba de confirmar su contraseña: lo que hacen las demás pruebas empieza ahí. */
+  async function createAdmin(name = "Admin"): Promise<User> {
+    const admin = await createUser(name, { isInstanceAdmin: true });
+    await setConfirmedAt(admin.id, new Date());
+    return admin;
+  }
+  const setConfirmedAt = (userId: string, adminConfirmedAt: Date | null) => db().updateTable("core_session").set({ adminConfirmedAt }).where("userId", "=", userId).execute();
+  const confirm = (cookie: string, password = PASSWORD) => call("POST", CONFIRMATION, { password }, { cookie });
   /** Deja a esas personas como únicas administradoras. */
   const onlyAdmins = (...admins: User[]) =>
     db().updateTable("core_user").set({ isInstanceAdmin: false }).where("id", "not in", admins.map(({ id }) => id)).execute();
@@ -139,7 +149,7 @@ describe.skipIf(!integrationDatabaseAvailable())("administración de cuentas (Po
   async function pairingCode(user: User): Promise<string> {
     return String(ok(await call("POST", "/api/v1/devices/pairings", {}, { cookie: user.cookie }), 201)["code"]);
   }
-  const redeem = (code: string) => call("POST", "/api/v1/devices/token", { grant: "pairing_code", code, device: { name: "Pixel", platform: "ANDROID", appVersion: "1.0.0", apiRevision: 43 } });
+  const redeem = (code: string) => call("POST", "/api/v1/devices/token", { grant: "pairing_code", code, device: { name: "Pixel", platform: "ANDROID", appVersion: "1.0.0", apiRevision: 44 } });
   const refresh = (refreshToken: string) => call("POST", "/api/v1/devices/token", { grant: "refresh_token", refreshToken });
   async function pair(user: User) {
     return ok(await redeem(await pairingCode(user))) as { deviceId: string; accessToken: string; refreshToken: string };
@@ -182,6 +192,7 @@ describe.skipIf(!integrationDatabaseAvailable())("administración de cuentas (Po
       ["POST", `${ADMIN_USERS}/${ana.id}/reset-link`],
       ["GET", `${ADMIN_USERS}/${admin.id}/devices`],
       ["DELETE", `${ADMIN_USERS}/${admin.id}/devices/${device.deviceId}`],
+      ["POST", CONFIRMATION, { password: PASSWORD }],
     ];
     for (const [who, options] of callers) {
       const unknown = await call("GET", "/api/v1/esto-no-existe", undefined, options);
@@ -197,6 +208,134 @@ describe.skipIf(!integrationDatabaseAvailable())("administración de cuentas (Po
     ok(await call("GET", ADMIN_USERS, undefined, { cookie: admin.cookie }));
     await db().updateTable("core_user").set({ isInstanceAdmin: false }).where("id", "=", admin.id).execute();
     expect((await call("GET", ADMIN_USERS, undefined, { cookie: admin.cookie })).status).toBe(404);
+  });
+
+  // ------------------------------------------------------------------ Confirmar con la contraseña
+
+  it("RF-NUC-18 (confirmar): cada acción delicada pide la contraseña; vale 10 minutos y solo en esa sesión; ver no la pide", async () => {
+    const admin = await createAdmin();
+    await setConfirmedAt(admin.id, null);
+    const other = await openSession(admin.email);
+    const ana = await createUser("Ana");
+    const device = await pair(ana);
+    const user = `${ADMIN_USERS}/${ana.id}`;
+    const email = `nueva-${(counter += 1)}@admin.test`;
+    const actions: Array<[string, string, unknown, number]> = [
+      ["POST", ADMIN_USERS, { name: "Nueva", email }, 201],
+      ["POST", `${user}/reset-link`, undefined, 201],
+      ["PATCH", user, { removeTwoFactor: true }, 200],
+      ["PATCH", user, { isInstanceAdmin: true }, 200],
+      ["PATCH", user, { isInstanceAdmin: false }, 200],
+      ["DELETE", `${user}/devices/${device.deviceId}`, undefined, 200],
+      ["PATCH", user, { disabled: true }, 200],
+      ["PATCH", user, { disabled: false }, 200],
+    ];
+    const allRejected = async (cookie: string) => {
+      for (const [method, path, body] of actions) {
+        const reply = await call(method, path, body, { cookie });
+        expectCode(reply, 403, "CONFIRMATION_REQUIRED");
+        expect(reply.json?.["data"], `${method} ${path}`).toEqual({ method: "password" });
+      }
+    };
+    await allRejected(admin.cookie);
+    // Ni cambia nada, ni gasta el límite de enlaces, ni dice si la cuenta existe.
+    expect(await kindsOf(ana.id)).toEqual([]);
+    expect(await userRow(ana.id)).toMatchObject({ disabledAt: null, isInstanceAdmin: false });
+    expect((await me({ bearer: device.accessToken })).status).toBe(200);
+    expect(await db().selectFrom("core_rate_limit").select("key").where("key", "=", `admin-password-link:${admin.id}`).execute()).toEqual([]);
+    expectCode(await patch(admin, "no-existe", { disabled: true }), 403, "CONFIRMATION_REQUIRED");
+    for (const path of [ADMIN_USERS, user, `${user}/devices`]) ok(await call("GET", path, undefined, { cookie: admin.cookie }));
+
+    const before = Date.now();
+    const until = new Date(String(ok(await confirm(admin.cookie))["confirmedUntil"])).getTime();
+    expect(until).toBeGreaterThanOrEqual(before + 10 * 60_000);
+    expect(until).toBeLessThanOrEqual(Date.now() + 10 * 60_000);
+    // La otra sesión de la misma persona sigue sin confirmar.
+    await allRejected(other);
+    for (const [method, path, body, status] of actions) ok(await call(method, path, body, { cookie: admin.cookie }), status);
+
+    await setConfirmedAt(admin.id, new Date(Date.now() - 10 * 60_000));
+    await allRejected(admin.cookie);
+    await setConfirmedAt(admin.id, new Date(Date.now() - 9 * 60_000));
+    ok(await resetLink(admin, ana.id), 201);
+  });
+
+  it("RF-NUC-18 (confirmar): una contraseña mala no confirma y queda anotada; 5 intentos en 15 minutos, aciertos incluidos", async () => {
+    const admin = await createAdmin();
+    await setConfirmedAt(admin.id, null);
+    const ana = await createUser("Ana");
+    for (let attempt = 0; attempt < 4; attempt += 1) expectCode(await confirm(admin.cookie, "no-es-esta-contraseña"), 403, "PASSWORD_INCORRECT");
+    expect(await adminEvents(admin.id)).toMatchObject(Array.from({ length: 4 }, () => ({ kind: "admin.confirmationFailed", detail: { byUserId: admin.id } })));
+    expectCode(await resetLink(admin, ana.id), 403, "CONFIRMATION_REQUIRED");
+    ok(await confirm(admin.cookie));
+    const limited = await confirm(await openSession(admin.email));
+    expectCode(limited, 429, "RATE_LIMITED");
+    // El límite no deshace lo ya confirmado.
+    ok(await resetLink(admin, ana.id), 201);
+  });
+
+  it("RF-NUC-18 (confirmar): salir, cambiar la contraseña y dejar de administrar anulan la confirmación", async () => {
+    const boss = await createAdmin("Jefa");
+    const admin = await createAdmin();
+    const ana = await createUser("Ana");
+    // Dejar de administrar, aunque se recupere enseguida.
+    ok(await patch(boss, admin.id, { isInstanceAdmin: false }));
+    ok(await patch(boss, admin.id, { isInstanceAdmin: true }));
+    expectCode(await resetLink(admin, ana.id), 403, "CONFIRMATION_REQUIRED");
+    // Cambiar la contraseña: la sesión sigue, la confirmación no.
+    ok(await confirm(admin.cookie));
+    ok(await call("POST", "/api/v1/me/password", { currentPassword: PASSWORD, newPassword: NEW_PASSWORD }, { cookie: admin.cookie }));
+    expectCode(await resetLink(admin, ana.id), 403, "CONFIRMATION_REQUIRED");
+    expectCode(await confirm(admin.cookie, PASSWORD), 403, "PASSWORD_INCORRECT");
+    ok(await confirm(admin.cookie, NEW_PASSWORD));
+    ok(await resetLink(admin, ana.id), 201);
+    // Salir y volver a entrar con la contraseña: hay que confirmar otra vez.
+    ok(await call("POST", "/api/auth/sign-out", {}, { cookie: admin.cookie }));
+    expect((await resetLink(admin, ana.id)).status).toBe(404);
+    expectCode(await call("POST", `${ADMIN_USERS}/${ana.id}/reset-link`, undefined, { cookie: await openSession(admin.email, NEW_PASSWORD) }), 403, "CONFIRMATION_REQUIRED");
+  });
+
+  /** Ejecuta `request` con la cuenta bloqueada, aplica `change` cuando ya la está esperando y la suelta. */
+  async function whileWaiting(userId: string, request: () => Promise<Reply>, change: (trx: Trx) => Promise<unknown>): Promise<Reply> {
+    let reply: Promise<Reply> | undefined;
+    await db()
+      .transaction()
+      .execute(async (trx) => {
+        await trx.selectFrom("core_user").select("id").where("id", "=", userId).forNoKeyUpdate().execute();
+        reply = request();
+        await vi.waitFor(
+          async () => {
+            const waiting = await sql<{ n: number }>`select count(*)::int as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`.execute(db());
+            expect(waiting.rows[0]?.n).toBeGreaterThan(0);
+          },
+          { timeout: 10_000, interval: 25 },
+        );
+        await change(trx);
+      });
+    return reply as Promise<Reply>;
+  }
+
+  it("RF-NUC-18 (confirmar, carrera): si la contraseña cambia mientras se comprueba, la anterior no confirma", async () => {
+    const admin = await createAdmin();
+    await setConfirmedAt(admin.id, null);
+    const password = await hashPassword(NEW_PASSWORD);
+    const reply = await whileWaiting(admin.id, () => confirm(admin.cookie), (trx) => trx.updateTable("core_account").set({ password }).where("userId", "=", admin.id).execute());
+    expectCode(reply, 403, "PASSWORD_INCORRECT");
+    expectCode(await resetLink(admin, admin.id), 403, "CONFIRMATION_REQUIRED");
+  });
+
+  it("RF-NUC-13, RF-NUC-15, RF-NUC-18 (carreras): desactivada a mitad, ni se cambia la contraseña ni se activa el segundo factor", async () => {
+    const disable = (id: string) => (trx: Trx) => trx.updateTable("core_user").set({ disabledAt: new Date() }).where("id", "=", id).execute();
+    const ana = await createUser("Ana");
+    const changed = await whileWaiting(ana.id, () => call("POST", "/api/v1/me/password", { currentPassword: PASSWORD, newPassword: NEW_PASSWORD }, { cookie: ana.cookie }), disable(ana.id));
+    expect(changed.status, changed.text).toBe(401);
+    expect((await db().selectFrom("core_account").select("password").where("userId", "=", ana.id).executeTakeFirstOrThrow()).password).toBe(passwordHash);
+
+    const berta = await createUser("Berta");
+    const secret = String(ok(await call("POST", "/api/v1/me/two-factor", { password: PASSWORD }, { cookie: berta.cookie }), 201)["secret"]);
+    const activated = await whileWaiting(berta.id, () => call("POST", "/api/v1/me/two-factor/confirm", { code: codeFor(secret) }, { cookie: berta.cookie }), disable(berta.id));
+    expect(activated.status, activated.text).toBe(401);
+    expect((await userRow(berta.id)).twoFactorEnabled).toBe(false);
   });
 
   // ------------------------------------------------------------------ Lista
@@ -553,6 +692,7 @@ describe.skipIf(!integrationDatabaseAvailable())("administración de cuentas (Po
 
     const again = { ...ana, cookie: await openSession(ana.email) };
     for (const body of [{}, { disabled: true, isInstanceAdmin: true }, { removeTwoFactor: false }]) expect((await patch(again, admin.id, body)).status).toBe(400);
+    ok(await confirm(again.cookie));
     const guest = createId();
     await db().insertInto("core_user").values({ id: guest, name: "Invitada", isGuest: true }).execute();
     expect((await patch(again, guest, { isInstanceAdmin: true })).status).toBe(404);

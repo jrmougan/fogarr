@@ -14,7 +14,8 @@ export type AdminEventKind =
   | "admin.deviceRevoked"
   | "admin.householdQuotaSet"
   | "admin.settingsChanged"
-  | "admin.backupRequested";
+  | "admin.backupRequested"
+  | "admin.confirmationFailed";
 
 /**
  * Anota una acción de administración, en la MISMA transacción que la hace. La fila es de la cuenta

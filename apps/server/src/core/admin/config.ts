@@ -58,3 +58,9 @@ export interface AdminCall {
   clientIp: string | null;
   now: Date;
 }
+
+/** Quien pide una acción que exige confirmación reciente: hace falta saber en qué sesión. */
+export interface ConfirmableCall extends AdminCall {
+  /** `core_session.id` de la petición; `null` si ya no existe. */
+  sessionId: string | null;
+}

@@ -5,7 +5,7 @@ import { z } from "zod";
 import { getRootDb } from "@/core/db/root";
 import { logger } from "@/core/kernel";
 import type { Auth } from "../auth";
-import { canAccountSignIn } from "../disabled-account";
+import { canAccountSignIn } from "../session-create";
 import { discover, type OidcDiscovery } from "./discovery";
 import { fetchJson, OIDC_TIMEOUT_MS } from "./http";
 import { accountIdOf, verifiedProfile } from "./identity";

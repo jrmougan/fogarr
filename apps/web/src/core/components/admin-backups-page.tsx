@@ -12,7 +12,7 @@ export const BACKUP_POLL_LIMIT_MS = 10 * 60_000;
 const DOCS_URL = "https://github.com/jrmougan/fogarr#instalar-el-servidor-con-docker";
 
 function kindKey(kind: string): string {
-  const known: Record<string, string> = { auto: "auto", manual: "manual", "pre-migrate": "preMigrate" };
+  const known: Record<string, string> = { auto: "auto", web: "web", manual: "manual", "pre-migrate": "preMigrate" };
   return `core.admin.backups.kinds.${known[kind] ?? "unknown"}`;
 }
 
@@ -103,6 +103,9 @@ export function AdminBackupsPage() {
             {t(run.isPending ? "core.admin.backups.requesting" : "core.admin.backups.run")}
           </Button>
         ) : null}
+        <p className="text-sm text-muted" data-testid="admin-backup-keep">
+          {t("core.admin.backups.webKeep", { count: data.webKeep })}
+        </p>
         <output className="text-sm font-medium empty:hidden" data-testid="admin-backup-pending">
           {pendingSince === null ? null : t(isSlow ? "core.admin.backups.slow" : "core.admin.backups.pending")}
         </output>

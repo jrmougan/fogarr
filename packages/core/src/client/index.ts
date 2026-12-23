@@ -20,6 +20,7 @@ export {
   useAdminSettings,
   useAdminUser,
   useAdminUsers,
+  useConfirmAdmin,
   useCreateAdminResetLink,
   useCreateAdminUser,
   useInstanceStatus,

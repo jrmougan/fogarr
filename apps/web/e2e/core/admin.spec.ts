@@ -1,16 +1,23 @@
 import { expect, test } from "@playwright/test";
+import { ADMIN } from "../support/account";
 import { fillSignIn, ownPage } from "../support/person";
+import { createAuthenticator } from "../support/totp";
 
-// Administración de la instancia con la sesión de la administradora y una persona NUEVA, que se
+// Administración de la instancia con la administradora (en la primera prueba, en una sesión propia: la
+// confirmación con la contraseña es de cada sesión y las demás pruebas comparten la suya) y una persona NUEVA, que se
 // crea aquí mismo. No cambia ningún ajuste global (`adminOnly`, cuota por defecto): las demás
 // pruebas corren a la vez; eso lo cubren las pruebas de componentes.
 
-test("RF-NUC-18 (crear, desactivar y reactivar), RF-NUC-67 (guarda de /admin): crear una cuenta → usar su enlace → desactivarla → reactivarla", async ({ page, browser }, testInfo) => {
+test("RF-NUC-18 (crear, desactivar y reactivar), RF-NUC-15 (quitar el segundo factor), RF-NUC-67 (guarda de /admin): crear una cuenta → usar su enlace → quitarle el segundo factor → desactivarla → reactivarla", async ({ browser, baseURL }, testInfo) => {
   const problems: string[] = [];
   const unique = `${testInfo.project.name}${testInfo.retry}${Date.now().toString(36)}`;
   const person = { name: `Nora ${unique}`, email: `nora-${unique}@fogarr.test`, password: "e2e-contraseña-de-nora" };
   const own = await ownPage(browser, `203.0.113.${(testInfo.project.name === "mobile" ? 160 : 150) + testInfo.retry}`, problems);
+  const page = await ownPage(browser, `203.0.113.${(testInfo.project.name === "mobile" ? 180 : 170) + testInfo.retry}`, problems);
   let link = "";
+  await page.goto("/login");
+  await fillSignIn(page, ADMIN.email, ADMIN.password);
+  await expect(page.getByTestId("dashboard")).toBeVisible();
 
   await test.step("RF-NUC-67: se llega desde la cabecera en escritorio y desde «Mi cuenta» en móvil", async () => {
     await page.goto("/account");
@@ -28,6 +35,14 @@ test("RF-NUC-18 (crear, desactivar y reactivar), RF-NUC-67 (guarda de /admin): c
     await form.getByLabel("Nombre", { exact: true }).fill(person.name);
     await form.getByLabel("Correo electrónico").fill(person.email);
     await form.getByRole("button", { name: "Crear cuenta" }).click();
+    // La primera acción delicada pide la contraseña; con la buena, sigue sola. Las demás ya no la piden.
+    const confirm = page.getByRole("dialog", { name: "Confirma que eres tú" });
+    await confirm.getByLabel("Tu contraseña").fill("no-es-esta-contraseña");
+    await confirm.getByLabel("Tu contraseña").press("Enter");
+    await expect(confirm.getByTestId("admin-confirm-error")).toContainText("no es correcta");
+    await confirm.getByLabel("Tu contraseña").fill(ADMIN.password);
+    await confirm.getByLabel("Tu contraseña").press("Enter");
+    await expect(confirm).toHaveCount(0);
     link = await page.getByTestId("admin-password-link-value").inputValue();
     expect(link).toContain("/reset-password#token=");
     await expect(page.getByTestId("admin-password-link")).toContainText("fogarr no envía correo");
@@ -74,6 +89,28 @@ test("RF-NUC-18 (crear, desactivar y reactivar), RF-NUC-67 (guarda de /admin): c
     expect((await own.request.get("/api/v1/admin/users")).status()).toBe(404);
   });
 
+  await test.step("RF-NUC-15, RF-NUC-18 (quitar el segundo factor): pierde el móvil, se lo quitan y entra solo con la contraseña", async () => {
+    const headers = { origin: String(baseURL) };
+    const started = await own.request.post("/api/v1/me/two-factor", { headers, data: { password: person.password } });
+    expect(started.status()).toBe(201);
+    const { secret } = (await started.json()) as { secret: string };
+    expect((await own.request.post("/api/v1/me/two-factor/confirm", { headers, data: { code: await createAuthenticator(secret).next() } })).status()).toBe(200);
+
+    await page.reload();
+    await page.getByRole("button", { name: "Quitar la verificación en dos pasos" }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toContainText(`${person.name} recibirá un aviso en fogarr`);
+    await dialog.getByRole("button", { name: "Quitar", exact: true }).click();
+    await expect(page.getByTestId("admin-user-done")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Quitar la verificación en dos pasos" })).toHaveCount(0);
+
+    await own.goto("/account");
+    await expect(own).toHaveURL(/\/login\?redirect=/);
+    await fillSignIn(own, person.email, person.password);
+    await expect(own.getByTestId("account")).toBeVisible();
+    await expect(own.getByTestId("second-factor")).toHaveCount(0);
+  });
+
   await test.step("RF-NUC-18 (desactivar): su sesión queda fuera y no puede volver a entrar", async () => {
     await page.reload();
     await page.getByRole("button", { name: "Desactivar la cuenta" }).click();
@@ -100,6 +137,7 @@ test("RF-NUC-18 (crear, desactivar y reactivar), RF-NUC-67 (guarda de /admin): c
 
   expect(problems).toEqual([]);
   await own.context().close();
+  await page.context().close();
 });
 
 test("RF-NUC-05 (estado), RF-NUC-133 (lista de copias), RF-NUC-68 y RF-NUC-77 (cuota de un hogar): estado, copias y cuota, sin desbordar la pantalla", async ({ page, baseURL }, testInfo) => {
@@ -126,6 +164,7 @@ test("RF-NUC-05 (estado), RF-NUC-133 (lista de copias), RF-NUC-68 y RF-NUC-77 (c
     await page.getByRole("link", { name: "Copias", exact: true }).click();
     await expect(page.getByTestId("admin-backup-schedule")).toContainText("Todos los días a las 03:00");
     await expect(page.getByTestId("admin-backup-notice")).toContainText("no los ficheros adjuntos");
+    await expect(page.getByTestId("admin-backup-keep")).toContainText("Se guardan las 5 últimas copias que pidas aquí");
     await expect(page.locator("a[download]")).toHaveCount(0);
     await fits();
   });

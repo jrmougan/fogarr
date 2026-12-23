@@ -1,6 +1,6 @@
 import { sql, type Kysely } from "kysely";
 import type { AdminBackups } from "@fogarr/core/contract";
-import { PolicyError, RateLimitedError } from "@fogarr/core/kernel";
+import { PolicyError, RateLimitedError, WEB_BACKUP_KEEP } from "@fogarr/core/kernel";
 import { backupDirectoryOf, publicBackupError, readBackupDirectory, readLastBackup, runBackup } from "@/core/backup";
 import { getDatabaseUrl } from "@/core/config";
 import type { DB } from "@/core/db";
@@ -21,7 +21,7 @@ const MANUAL_BACKUP_JOB = "core.backup.manual";
 const BACKUP_REQUEST_SETTING = "backupRequest";
 /** Plazo del trabajo. Pasado, una petición sin terminar deja de contar: su proceso murió. */
 const BACKUP_TIMEOUT_MS = 60 * 60_000;
-/** 6 copias por hora en toda la instancia: cada una vuelca la base de datos y ninguna rota. */
+/** 6 copias por hora en toda la instancia: cada una vuelca la base de datos entera. */
 const BACKUP_REQUEST_RULE: RateLimitRule = { limit: 6, windowMs: 60 * 60_000, capRejected: true };
 /** Bloqueo consultivo de la petición. Número arbitrario y fijo. */
 const BACKUP_REQUEST_LOCK_KEY = "7203541960022";
@@ -47,6 +47,7 @@ export async function listAdminBackups(call: AdminCall): Promise<AdminBackups> {
     // La misma con la que la cola lee las expresiones cron (`TZ`).
     timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     keep: env.FOGARR_BACKUP_KEEP,
+    webKeep: WEB_BACKUP_KEEP,
     last: last && { ok: last.status === "ok", kind: last.kind, at: last.at, error: last.error ? publicBackupError(last.error, getDatabaseUrl()) : null },
     pending: await readPending(call.now),
   };
@@ -93,7 +94,8 @@ async function clearBackupRequest(): Promise<void> {
 }
 
 /**
- * Trabajo `core.backup.manual`: la copia que pide un administrador (RF-NUC-133). Sin reintentos: si
+ * Trabajo `core.backup.manual`: la copia que pide un administrador (RF-NUC-133), de clase `web`: al
+ * terminar bien, borra las que pasen de las 5 últimas pedidas aquí. Sin reintentos: si
  * falla, se ve en `/admin/backups` y quien la quiera la vuelve a pedir.
  */
 export function manualBackupJob(config: { dataDir: string }) {
@@ -104,7 +106,7 @@ export function manualBackupJob(config: { dataDir: string }) {
     expireInSeconds: BACKUP_TIMEOUT_MS / 1000,
     handler: async () => async (_payload, run) => {
       try {
-        await runBackup({ kind: "manual", dataDir: config.dataDir, now: run.now, signal: run.signal });
+        await runBackup({ kind: "web", dataDir: config.dataDir, now: run.now, signal: run.signal });
       } finally {
         // Sin quitar, la marca caduca sola en una hora: no debe tapar el resultado de la copia.
         await clearBackupRequest().catch((error: unknown) => {

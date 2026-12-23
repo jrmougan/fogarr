@@ -1,7 +1,7 @@
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { STATUS_CHECK_IDS } from "@fogarr/core/kernel";
 import { createId } from "@fogarr/core/lib/ids";
 import { copyToHousehold } from "@/core/attachments";
@@ -426,7 +426,7 @@ describe.skipIf(!integrationDatabaseAvailable())("administración de la instanci
     });
 
     it("RF-NUC-133: sin ninguna copia, la lista sale vacía con su programación; con ellas, solo el nombre del fichero, nunca la ruta", async () => {
-      expect((await admin("GET", "/backups")).json).toEqual({ items: [], schedule: "0 3 * * *", timezone: expect.any(String), keep: 7, last: null, pending: null });
+      expect((await admin("GET", "/backups")).json).toEqual({ items: [], schedule: "0 3 * * *", timezone: expect.any(String), keep: 7, webKeep: 5, last: null, pending: null });
       mkdirSync(backupsDir());
       writeFileSync(path.join(backupsDir(), "fogarr-0.1.0-20261201-030000.sql.gz"), "abc");
       writeFileSync(path.join(backupsDir(), "fogarr-0.1.0-20261202-030000.sql.gz.partial"), "abc");
@@ -493,7 +493,7 @@ describe.skipIf(!integrationDatabaseAvailable())("administración de la instanci
       expect(await finished()).toBe("failed");
       expect(await jobStates(JOB)).toEqual(["failed"]);
       const listed = await admin("GET", "/backups");
-      expect(listed.json).toMatchObject({ items: [], pending: null, last: { ok: false, kind: "manual" } });
+      expect(listed.json).toMatchObject({ items: [], pending: null, last: { ok: false, kind: "web" } });
       const error = String(field<Record<string, unknown>>(listed, "last")["error"]);
       expect(error).toContain("pg_dump terminó con código 1");
       expect(error).not.toContain("\n");
@@ -506,18 +506,40 @@ describe.skipIf(!integrationDatabaseAvailable())("administración de la instanci
       }
     });
 
-    it("RF-NUC-133: el trabajador hace la copia manual, sale en la lista y se puede pedir otra", async () => {
+    it("RF-NUC-133: el trabajador hace la copia, sale en la lista y se puede pedir otra", async () => {
       fakePgDump('echo "CREATE TABLE a();"');
       await deps.jobs.start();
       expect((await request()).status).toBe(202);
       expect(await finished()).toBe("completed");
       const { json } = await admin("GET", "/backups");
-      expect(json).toMatchObject({ pending: null, last: { ok: true, kind: "manual", error: null } });
-      expect(json?.["items"]).toEqual([expect.objectContaining({ kind: "manual", version: SERVER_VERSION, includesAttachments: false, file: (await readLastBackup())?.file })]);
+      expect(json).toMatchObject({ pending: null, last: { ok: true, kind: "web", error: null } });
+      expect(json?.["items"]).toEqual([expect.objectContaining({ kind: "web", version: SERVER_VERSION, includesAttachments: false, file: (await readLastBackup())?.file })]);
       const status = await admin("GET", "/status");
       expect(checkOf(status, "backup")).toMatchObject({ level: "ok", reason: "backupOk" });
       expect((await request()).status).toBe(202);
       await finished();
+    });
+
+    it("RF-NUC-133 (retención): se conservan las 5 últimas pedidas aquí; si la nueva falla no se borra ninguna, y las demás clases no se tocan nunca", async () => {
+      const old = (prefix: string, day: number, extension = "sql.gz") => `${prefix}0.1.0-202612${String(day).padStart(2, "0")}-120000.${extension}`;
+      const others = [1, 2, 3, 4, 5, 6, 7, 8].flatMap((day) => [old("fogarr-", day), old("fogarr-manual-", day), old("fogarr-manual-", day, "tar"), old("pre-migrate-", day)]);
+      const web = [1, 2, 3, 4, 5].map((day) => old("fogarr-web-", day));
+      mkdirSync(backupsDir());
+      for (const file of [...others, ...web, "notas.txt"]) writeFileSync(path.join(backupsDir(), file), "copia");
+      const all = [...others, ...web, "notas.txt"].sort();
+
+      fakePgDump("exit 1");
+      await deps.jobs.start();
+      expect((await request()).status).toBe(202);
+      expect(await finished()).toBe("failed");
+      expect(readdirSync(backupsDir()).sort()).toEqual(all);
+
+      fakePgDump('echo "CREATE TABLE a();"');
+      expect((await request()).status).toBe(202);
+      await vi.waitFor(async () => expect(await readLastBackup()).toMatchObject({ status: "ok", kind: "web" }), { timeout: 20_000, interval: 100 });
+      const file = (await readLastBackup())?.file ?? "";
+      expect(file).toMatch(/^fogarr-web-/);
+      expect(readdirSync(backupsDir()).sort()).toEqual([...others, ...web.slice(1), file, "notas.txt"].sort());
     });
 
     it.skipIf(!postgresClientAvailable())("RF-NUC-133 (pg_dump de verdad): la copia pedida es un volcado completo", async () => {
@@ -525,7 +547,7 @@ describe.skipIf(!integrationDatabaseAvailable())("administración de la instanci
       expect((await request()).status).toBe(202);
       expect(await finished()).toBe("completed");
       const file = (await readLastBackup())?.file ?? "";
-      expect(await verifyDump(path.join(backupsDir(), file))).toMatchObject({ kind: "manual", version: SERVER_VERSION });
+      expect(await verifyDump(path.join(backupsDir(), file))).toMatchObject({ kind: "web", version: SERVER_VERSION });
     });
   });
 

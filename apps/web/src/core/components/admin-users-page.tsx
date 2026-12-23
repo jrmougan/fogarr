@@ -4,6 +4,7 @@ import { useFormatter, useTranslations } from "use-intl";
 import { useAdminUsers, useCreateAdminUser } from "@fogarr/core/client";
 import type { AdminUser, AdminUserCreated } from "@fogarr/core/contract";
 import { Button, Card, Icon, TextField } from "@/ui";
+import { AdminConfirmDialog, needsConfirmation } from "./admin-confirm-dialog";
 import { Badge, ErrorNote, LoadMore, QueryNote } from "./admin-parts";
 import { AdminPasswordLinkCard } from "./admin-password-link-card";
 
@@ -13,8 +14,8 @@ function CreateUserForm({ onCreated, onCancel }: { onCreated(created: AdminUserC
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
 
-  function submit(event: FormEvent<HTMLFormElement>): void {
-    event.preventDefault();
+  function submit(event?: FormEvent<HTMLFormElement>): void {
+    event?.preventDefault();
     if (create.isPending) return;
     create.mutate(
       { name: name.trim(), email: email.trim() },
@@ -33,7 +34,7 @@ function CreateUserForm({ onCreated, onCancel }: { onCreated(created: AdminUserC
         <p className="text-sm text-muted">{t("core.admin.users.createIntro")}</p>
         <TextField label={t("core.admin.users.name")} name="admin-user-name" autoComplete="off" required maxLength={60} value={name} onChange={(event) => setName(event.target.value)} />
         <TextField label={t("core.admin.users.email")} name="admin-user-email" type="email" autoComplete="off" required value={email} onChange={(event) => setEmail(event.target.value)} />
-        {create.isError ? <ErrorNote error={create.error} testId="admin-user-form-error" /> : null}
+        {create.isError && !needsConfirmation(create.error) ? <ErrorNote error={create.error} testId="admin-user-form-error" /> : null}
         <div className="flex flex-wrap gap-3">
           <Button type="submit" disabled={create.isPending || name.trim() === "" || email.trim() === ""}>
             {t(create.isPending ? "core.admin.users.creating" : "core.admin.users.create")}
@@ -43,6 +44,7 @@ function CreateUserForm({ onCreated, onCancel }: { onCreated(created: AdminUserC
           </Button>
         </div>
       </form>
+      <AdminConfirmDialog error={create.error} onConfirmed={submit} onCancel={() => create.reset()} />
     </Card>
   );
 }

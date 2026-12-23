@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { chmod, mkdir, readdir, rename, rm, stat } from "node:fs/promises";
 import path from "node:path";
+import { WEB_BACKUP_KEEP } from "@fogarr/core/kernel";
 import { getDatabaseUrl, SERVER_VERSION } from "@/core/config";
 import { jsonb } from "@/core/db";
 import { getRootDb } from "@/core/db/root";
@@ -37,13 +38,13 @@ export function backupDirectoryOf(dataDir: string): string {
 }
 
 export interface BackupOptions {
-  kind: "auto" | "manual";
+  kind: "auto" | "web" | "manual";
   /** `FOGARR_DATA_DIR`. Las copias van a `<dataDir>/backups`. */
   dataDir: string;
   now: Date;
   /** Además del volcado, los ficheros de los adjuntos: produce un `.tar`. */
   withAttachments?: boolean;
-  /** Copias automáticas que se conservan (`FOGARR_BACKUP_KEEP`). Solo se aplica a `kind: "auto"`. */
+  /** Copias automáticas que se conservan (`FOGARR_BACKUP_KEEP`). Solo se aplica a `kind: "auto"`; de las `web`, siempre `WEB_BACKUP_KEEP`. */
   keep?: number;
   signal?: AbortSignal | undefined;
   /** Ejecutables, para las pruebas. */
@@ -55,7 +56,7 @@ export interface BackupResult {
   path: string;
   file: string;
   sizeBytes: number;
-  /** Copias automáticas antiguas borradas por la retención. */
+  /** Copias antiguas de la MISMA clase borradas por la retención. */
   rotated: string[];
 }
 
@@ -139,7 +140,9 @@ export async function runBackup(options: BackupOptions): Promise<BackupResult> {
       ? await archiveWithAttachments(options, directory, header, fileName)
       : (await dumpDatabase({ directory, fileName, header, databaseUrl: databaseUrl(), signal: options.signal, pgDump: options.pgDump })).path;
     const sizeBytes = (await stat(target)).size;
-    const rotated = options.kind === "auto" ? await rotateBackups(directory, "auto", options.keep ?? 7) : [];
+    // Las de la consola no rotan nunca, y cada clase solo borra de las suyas.
+    const keep = { auto: options.keep ?? 7, web: WEB_BACKUP_KEEP, manual: null }[options.kind];
+    const rotated = keep === null ? [] : await rotateBackups(directory, options.kind, keep);
     await recordLastBackup({ status: "ok", kind: options.kind, at, file: fileName, sizeBytes });
     logger.info({ kind: options.kind, file: fileName, sizeBytes, rotated: rotated.length }, "copia de seguridad hecha");
     return { path: target, file: fileName, sizeBytes, rotated };
