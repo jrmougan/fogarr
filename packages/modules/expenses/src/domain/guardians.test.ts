@@ -90,8 +90,8 @@ describe("tutores económicos", () => {
       for (const row of rows) result[row.guardianMemberId] = (result[row.guardianMemberId] ?? 0) + row.amountCents;
       return Object.fromEntries(Object.entries(result).filter(([, cents]) => cents !== 0).sort());
     };
-    const settle = (editedId: string | null = null) => {
-      const { adjusted, opened } = transfersForChange({ dependentMemberId: "n", guardianIds: guardians, stored: rows, contributions: new Map([...causes].reverse()), editedId, balanceCents: own(), pendingOutCents });
+    const settle = (editedId: string | null = null, contributionsChanged = true) => {
+      const { adjusted, opened } = transfersForChange({ dependentMemberId: "n", guardianIds: guardians, stored: rows, contributions: new Map([...causes].reverse()), contributionsChanged, editedId, balanceCents: own(), pendingOutCents });
       for (const { debtId, guardianMemberId, amountCents } of adjusted) rows.push({ ...(rows.find((row) => row.debtId === debtId) as StoredTransfer), opens: false, guardianMemberId, amountCents });
       for (const { transfers, ...origin } of opened) {
         debts += 1;
@@ -105,11 +105,11 @@ describe("tutores económicos", () => {
       credit: () => sum([...causes.values()].map((cents) => Math.max(0, cents))) + sum(payments.values()),
       name: (...ids: string[]) => {
         guardians = ids;
-        settle();
+        settle(null, false);
       },
       declare: (cents: number) => {
         pendingOutCents = cents;
-        settle();
+        settle(null, false);
       },
       /** Pone o cambia lo que un gasto le aporta; nulo, se borra. */
       set: (id: string, cents: number | null) => {
@@ -240,6 +240,30 @@ describe("tutores económicos", () => {
     expect([voided.own(), voided.owes()]).toEqual([0, { Dani: 1000 }]);
   });
 
+  it("RF-GAS-19 CA4: tras corregir una errata, cambiar o quitar los tutores no mueve lo ya asumido, y deshacer otra edición tampoco", () => {
+    const corrected = () => {
+      const home = scenario();
+      home.set("E1", -1000);
+      home.set("E2", -1000);
+      home.set("Z", 2000);
+      home.name("Ana");
+      home.set("Z", 0);
+      home.set("Z", 1000);
+      expect([home.own(), home.owes()]).toEqual([0, { Ana: 1000 }]);
+      return home;
+    };
+    for (const next of [["Carlos"], []]) {
+      const home = corrected();
+      home.name(...next);
+      expect([home.own(), home.owes()]).toEqual([0, { Ana: 1000 }]);
+    }
+    const home = corrected();
+    home.set("Y", 1000);
+    home.set("Y", 400);
+    home.set("Y", 1000);
+    expect([home.own(), home.owes()]).toEqual([1000, { Ana: 1000 }]);
+  });
+
   it("RF-GAS-19 CA4: al azar, deshacer una edición deja los mismos saldos, el menor no debe ni se le debe más de lo que ha puesto", () => {
     let seed = 77;
     const random = (max: number) => {
@@ -255,7 +279,11 @@ describe("tutores económicos", () => {
       let guardians: string[] = [];
       for (let step = 0; step < 25; step += 1) {
         const kind = random(10);
-        if (kind === 0) home.name(...(guardians = sets[random(4)] as string[]));
+        if (kind === 0) {
+          const before = home.owes();
+          home.name(...(guardians = sets[random(4)] as string[]));
+          for (const [id, cents] of Object.entries(before)) expect(home.owes()[id]).toBeGreaterThanOrEqual(cents);
+        }
         else if (kind === 1) home.declare(random(2) ? random(500) : 0);
         else if (kind === 2) home.pay(`p${random(3)}`, random(3) ? random(1500) : null);
         else if (kind === 3) home.receive(`r${step}`, random(1500));

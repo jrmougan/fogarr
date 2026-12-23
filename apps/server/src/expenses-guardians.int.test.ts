@@ -443,6 +443,27 @@ describe.skipIf(!integrationDatabaseAvailable())("gastos: tutores económicos (P
     }
   });
 
+  it("RF-GAS-19 CA4: tras corregir una errata, cambiar o quitar los tutores no mueve lo ya asumido, esté pagado o no", async () => {
+    for (const [how, next, settled] of [["Carlos", "carlos", false], ["Carlos, ya pagado", "carlos", true], ["nadie", null, false]] as const) {
+      const home = await newHome(`Errata y ${how}`);
+      const { nico, eva, ana: anaId, dani: daniId, carlos: carlosId } = home.m;
+      await spend(home, daniId, { [nico]: 1000 });
+      await spend(home, daniId, { [nico]: 1000 });
+      const advanced = await spend(home, nico, { [eva]: 2000 });
+      await guard(home, nico, [anaId]);
+      await edit(home, advanced.id, { paidByMemberId: daniId });
+      expect(await shownOf(home), how).toMatchObject({ [nico]: 0, [anaId]: -2000 });
+      await edit(home, advanced.id, { paidByMemberId: nico, amountCents: 1000, split: custom({ [eva]: 1000 }) });
+      expect(await shownOf(home), how).toMatchObject({ [nico]: 0, [anaId]: -1000 });
+      if (settled) await paid(home, anaId, daniId, 1000, dani);
+      const before = await shownOf(home);
+      await guard(home, nico, next ? [home.m[next]] : []);
+      expect(await shownOf(home), how).toEqual(before);
+      expect(before[carlosId], how).toBe(0);
+      await sound(home);
+    }
+  });
+
   it("RF-GAS-19 CA4: borrar un gasto devuelve lo asumido por él a quien lo asumió, aunque fuera al anular un pago", async () => {
     const home = await newHome("A cada uno");
     const first = await spend(home, home.m.carlos, { [home.m.nico]: 1000 });

@@ -68,7 +68,7 @@ export async function setGuardians(ctx: HouseholdContext, input: MemberGuardians
       // Antes que la clave (`GUARDIAN_DEBT_LOCK`).
       await accountIds(tx, [dependent.id, ...after], ctx.now);
     }
-    await settleGuardianDebts(tx, [dependent.id], ctx.now);
+    await settleGuardianDebts(tx, [dependent.id], ctx.now, { contributionsChanged: false });
     if (before.join() !== after.join()) {
       await emit(
         ctx,
@@ -163,7 +163,7 @@ function storedTransfers(tx: TenantDb, memberId: string): Promise<StoredTransfer
  * Va dentro de la transacción del cambio y DESPUÉS de sus escrituras. No hace nada por quien no tiene tutores ni
  * los tuvo: con el hogar bloqueado nadie se los pone mientras tanto.
  */
-async function settleGuardianDebts(tx: TenantDb, memberIds: readonly string[], now: Date, editedId: string | null = null): Promise<GuardianTransfer[]> {
+async function settleGuardianDebts(tx: TenantDb, memberIds: readonly string[], now: Date, { contributionsChanged, editedId = null }: { contributionsChanged: boolean; editedId?: string | null }): Promise<GuardianTransfer[]> {
   if (memberIds.length === 0) return [];
   const date = await householdToday(tx, now);
   const guardians = await loadGuardians(tx, await loadMembers(tx));
@@ -182,6 +182,7 @@ async function settleGuardianDebts(tx: TenantDb, memberIds: readonly string[], n
       guardianIds: guardians.get(dependentMemberId) ?? [],
       stored,
       contributions: await contributionsOf(tx, dependentMemberId),
+      contributionsChanged,
       editedId,
       balanceCents: balances.get(dependentMemberId) ?? 0,
       pendingOutCents: await declaredCents(tx, dependentMemberId),
@@ -215,16 +216,16 @@ export async function rebalanceGuardians(tx: TenantDb, expenseId: string, before
   const [previous, next] = [ledgerShape(before), after && ledgerShape(after)];
   const change = ledgerContributionChange(previous, next);
   if (!change) return null;
-  const transfers = await settleGuardianDebts(tx, Object.keys(change.to), now, after && expenseId);
+  const transfers = await settleGuardianDebts(tx, Object.keys(change.to), now, { contributionsChanged: true, editedId: after && expenseId });
   return transfers.length === 0 ? change : ledgerContributionChange(previous, next, transfers.flatMap(guardianTransferEntries));
 }
 
 /**
  * Tras confirmar, anular, cancelar o rechazar un pago, o bajar su importe, con su asiento ya publicado: cambia el
- * saldo de los dos, o deja sin declarar algo que quien iba a pagar quizá debe.
+ * saldo de los dos (`ledgerChanged`), o deja sin declarar algo que quien iba a pagar quizá debe.
  */
-export async function rebalancePayment(tx: TenantDb, payment: { fromMemberId: string; toMemberId: string }, now: Date): Promise<void> {
-  await settleGuardianDebts(tx, [payment.fromMemberId, payment.toMemberId], now);
+export async function rebalancePayment(tx: TenantDb, payment: { fromMemberId: string; toMemberId: string }, ledgerChanged: boolean, now: Date): Promise<void> {
+  await settleGuardianDebts(tx, [payment.fromMemberId, payment.toMemberId], now, { contributionsChanged: ledgerChanged });
 }
 
 // ---------------------------------------------------------------------------------------

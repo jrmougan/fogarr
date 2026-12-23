@@ -182,6 +182,11 @@ export interface DebtChange {
    * (negativo: le cuesta), del más reciente al más antiguo. Lo borrado o anulado no está.
    */
   contributions: ReadonlyMap<string, number>;
+  /**
+   * Si acaba de cambiar algo de `contributions`. Si no (cambiar de tutores, retirar un pago declarado), lo ya asumido no
+   * se mira siquiera: es de quien lo asumió.
+   */
+  contributionsChanged: boolean;
   /** El gasto que se acaba de editar; nulo en lo demás. */
   editedId: string | null;
   /** Su saldo en el libro ya con el cambio y antes de los traspasos nuevos, y lo que tiene declarado por confirmar. */
@@ -240,14 +245,22 @@ function remainingDebts(debts: readonly AssumedDebt[], contributions: ReadonlyMa
     let alive = sizeOf(above(support, contributions.get(debt.supportId) ?? 0));
     if (debt.triggerId !== null) {
       // Solo cuenta lo que el gasto que la sostiene mantiene vivo.
-      const trigger = above(freeRanges(triggers.get(debt.triggerId) ?? [], debt.triggerCents, alive, Infinity), contributions.get(debt.triggerId) ?? 0);
-      alive = sizeOf(trigger);
+      const trigger = freeRanges(triggers.get(debt.triggerId) ?? [], debt.triggerCents, alive, Infinity);
+      alive = sizeOf(above(trigger, contributions.get(debt.triggerId) ?? 0));
       occupy(triggers, debt.triggerId, trigger);
     }
     left.set(debt, alive);
     occupy(supports, debt.supportId, support);
     used.set(debt.supportId, (used.get(debt.supportId) ?? 0) + alive);
   }
+  return { left, used };
+}
+
+/** Lo mismo, sin recalcular nada. */
+function currentDebts(debts: readonly AssumedDebt[]): ReturnType<typeof remainingDebts> {
+  const left = new Map(debts.map((debt) => [debt, total(debt.current.values())]));
+  const used = new Map<string, number>();
+  for (const [debt, cents] of left) used.set(debt.supportId, (used.get(debt.supportId) ?? 0) + cents);
   return { left, used };
 }
 
@@ -269,7 +282,7 @@ function remainingDebts(debts: readonly AssumedDebt[], contributions: ReadonlyMa
 export function transfersForChange(change: DebtChange): DebtTransfers {
   const { dependentMemberId, guardianIds, contributions, editedId, balanceCents, pendingOutCents } = change;
   const debts = readDebts(change.stored);
-  const { left, used } = remainingDebts(debts, contributions);
+  const { left, used } = change.contributionsChanged ? remainingDebts(debts, contributions) : currentDebts(debts);
 
   // El reparto entre tutores depende solo de cuánto queda de la deuda, en la proporción con que se asumió.
   const adjusted = debts.flatMap((debt) => {
