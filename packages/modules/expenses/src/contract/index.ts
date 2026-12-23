@@ -28,6 +28,8 @@ import {
   expenseListInputSchema,
   expenseListOutputSchema,
   expenseSchema,
+  expenseShareInputSchema,
+  expenseShareOutputSchema,
   expensesSettingsOutputSchema,
   expensesSettingsSetInputSchema,
   expenseUpdateInputSchema,
@@ -35,6 +37,7 @@ import {
   importPreviewInputSchema,
   importPreviewResultSchema,
   importResultSchema,
+  memberGuardiansSetInputSchema,
   memberProfileListSchema,
   memberProfileSchema,
   memberProfileSetInputSchema,
@@ -185,6 +188,22 @@ export const expensesContract = {
       .route({ method: "PUT", path: householdRoute("/expenses/expenses/{expenseId}/receipt"), summary: "Pone o sustituye la imagen del ticket de un gasto" })
       .input(expenseParams.extend(receiptSetInputSchema.shape))
       .output(expenseSchema),
+    // Mueve el gasto del hogar PERSONAL a otro del mismo usuario, en una transacción (RF-GAS-08). El
+    // servicio exige además `expenses.expense.create` en el destino. Irreversible: repetirla, 409 con
+    // `data: { targetHouseholdId, expenseId }`, que dice dónde está.
+    share: base
+      .meta({ module: "expenses", permission: "expenses.expense.update", since: 50 })
+      .errors({
+        ...EXPENSE_INPUT_ERRORS,
+        EXPENSE_CONFLICT,
+        EXPENSE_ALREADY_SHARED: { status: 409, message: "El gasto ya está en un hogar compartido" },
+        EXPENSE_HAS_DOCUMENTS: { status: 409, message: "El gasto tiene documentos en el archivador" },
+        CATEGORY_REQUIRED: unprocessable("Su categoría no existe en el hogar de destino: hay que elegir una"),
+        SHARE_TARGET_INVALID: unprocessable("A ese hogar no se puede pasar este gasto"),
+      })
+      .route({ method: "POST", path: householdRoute("/expenses/expenses/{expenseId}/share"), summary: "Pasa un gasto personal a un hogar compartido" })
+      .input(expenseParams.extend(expenseShareInputSchema.shape))
+      .output(expenseShareOutputSchema),
     receiptLines: base
       .meta({ module: "expenses", permission: "expenses.expense.read", since: 14 })
       .route({ method: "GET", path: householdRoute("/expenses/expenses/{expenseId}/receipt-lines"), summary: "Desglose del ticket de un gasto, por posición, con sus asignados" })
@@ -470,6 +489,16 @@ export const expensesContract = {
       .meta({ module: "expenses", permission: "expenses.settings.manage", since: 12 })
       .route({ method: "PUT", path: householdRoute("/expenses/member-profiles/{memberId}"), summary: "Cambia el perfil de reparto de un miembro" })
       .input(memberParams.extend(memberProfileSetInputSchema.shape))
+      .output(memberProfileSchema),
+    // Solo cambia los gastos nuevos; lo que el miembro ya debiera se suma a sus tutores al calcular los saldos, sin tocar el libro (RF-GAS-19).
+    setGuardians: base
+      .meta({ module: "expenses", permission: "expenses.settings.manage", since: 50 })
+      .errors({
+        DEPENDENT_HAS_ACCOUNT: unprocessable("Solo puede tener tutores un miembro sin cuenta"),
+        GUARDIAN_INVALID: unprocessable("Un tutor debe ser un miembro activo del hogar con cuenta"),
+      })
+      .route({ method: "PUT", path: householdRoute("/expenses/member-profiles/{memberId}/guardians"), summary: "Fija los tutores que responden de la parte de un miembro sin cuenta" })
+      .input(memberParams.extend(memberGuardiansSetInputSchema.shape))
       .output(memberProfileSchema),
   },
   settings: {

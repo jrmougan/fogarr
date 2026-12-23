@@ -501,3 +501,16 @@ export async function copyToHousehold(source: HouseholdContext, target: Househol
     throw error;
   }
 }
+
+/**
+ * Retira del almacén los ficheros de una copia de `copyToHousehold` cuya transacción NO se confirmó: su
+ * fila se deshizo sola, pero los ficheros no. Se llama DESPUÉS de la reversión, con el contexto de
+ * destino sin transacción. Si la fila existe (se confirmó y lo que falló fue la respuesta), no toca nada.
+ */
+export async function discardUnsavedCopy(target: HouseholdContext, copy: Pick<Attachment, "id" | "mimeType">): Promise<void> {
+  const saved = await target.db.selectFrom("core_attachment").select("id").where("id", "=", copy.id).executeTakeFirst();
+  if (saved) return;
+  const { storage } = attachmentsConfig();
+  const storageKey = storageKeyFor(target.householdId, copy.id, copy.mimeType === PDF_TYPE ? "pdf" : "webp", target.now);
+  await removeFromStorage(storage, copy.mimeType === PDF_TYPE ? [storageKey] : [storageKey, thumbKeyOf(storageKey)]);
+}

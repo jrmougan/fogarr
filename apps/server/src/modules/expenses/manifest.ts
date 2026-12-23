@@ -28,6 +28,9 @@ const manifest: ServerModuleManifest = {
     "expenses_recurring_series",
     "expenses_recurring_split",
     "expenses_import_tombstone",
+    "expenses_member_guardian",
+    "expenses_split_charge",
+    "expenses_shared_expense",
   ],
   router: () => import("./api/router").then((m) => m.expensesRouter),
   resolvers: {

@@ -808,6 +808,14 @@ export interface ExpensesLedgerTransaction {
   updatedAt: Generated<Timestamp>;
 }
 
+export interface ExpensesMemberGuardian {
+  createdAt: Generated<Timestamp>;
+  dependentMemberId: string;
+  guardianMemberId: string;
+  householdId: string;
+  id: string;
+}
+
 export interface ExpensesMemberProfile {
   createdAt: Generated<Timestamp>;
   defaultShares: Generated<number>;
@@ -920,12 +928,22 @@ export interface ExpensesSettlement {
   id: string;
   method: Generated<ExpensesSettlementMethod>;
   note: string | null;
+  origin: Generated<string>;
   rejectionReason: string | null;
   resolvedAt: Timestamp | null;
   resolvedByMemberId: string | null;
   status: Generated<ExpensesSettlementStatus>;
   toMemberId: string;
   updatedAt: Generated<Timestamp>;
+}
+
+export interface ExpensesSharedExpense {
+  createdAt: Generated<Timestamp>;
+  expenseId: string;
+  householdId: string;
+  id: string;
+  targetExpenseId: string;
+  targetHouseholdId: string;
 }
 
 export interface ExpensesSplit {
@@ -937,6 +955,16 @@ export interface ExpensesSplit {
   inputValue: number | null;
   memberId: string;
   updatedAt: Generated<Timestamp>;
+}
+
+export interface ExpensesSplitCharge {
+  amountCents: number;
+  createdAt: Generated<Timestamp>;
+  dependentMemberId: string;
+  expenseId: string;
+  guardianMemberId: string;
+  householdId: string;
+  id: string;
 }
 
 export interface ExpensesTag {
@@ -1855,6 +1883,7 @@ export interface DB {
   expenses_ledger_account: ExpensesLedgerAccount;
   expenses_ledger_entry: ExpensesLedgerEntry;
   expenses_ledger_transaction: ExpensesLedgerTransaction;
+  expenses_member_guardian: ExpensesMemberGuardian;
   expenses_member_profile: ExpensesMemberProfile;
   expenses_receipt_line_assignee: ExpensesReceiptLineAssignee;
   expenses_receipt_line_item: ExpensesReceiptLineItem;
@@ -1863,7 +1892,9 @@ export interface DB {
   expenses_recurring_series: ExpensesRecurringSeries;
   expenses_recurring_split: ExpensesRecurringSplit;
   expenses_settlement: ExpensesSettlement;
+  expenses_shared_expense: ExpensesSharedExpense;
   expenses_split: ExpensesSplit;
+  expenses_split_charge: ExpensesSplitCharge;
   expenses_tag: ExpensesTag;
   lists_item: ListsItem;
   lists_list: ListsList;

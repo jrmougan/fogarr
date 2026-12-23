@@ -135,6 +135,12 @@
       "RECEIPT_CONFLICT": "El gasto ya tiene otra foto del ticket: alguien la cambió mientras tanto. Descarta esta o cámbiala desde el detalle.",
       "RECEIPT_EXPENSE_MISSING": "El gasto de esta foto no está en el servidor (¿se envió el gasto?). Envía antes el gasto y reintenta.",
       "RECEIPT_TARGET_INVALID": "No se sabe a qué gasto va esta foto. Descártala y hazla desde el detalle del gasto.",
+      "EXPENSE_ALREADY_SHARED": "Este gasto ya está en un hogar compartido",
+      "EXPENSE_HAS_DOCUMENTS": "Este gasto tiene documentos en el archivador. Muévelos o bórralos antes de pasarlo a otro hogar",
+      "CATEGORY_REQUIRED": "Su categoría no existe en ese hogar. Elige una de las suyas",
+      "SHARE_TARGET_INVALID": "A ese hogar no se puede pasar este gasto",
+      "DEPENDENT_HAS_ACCOUNT": "Solo puede tener tutores alguien sin cuenta en fogarr",
+      "GUARDIAN_INVALID": "Un tutor tiene que estar en el hogar y tener cuenta en fogarr",
       "LEDGER_INCONSISTENT": "Los saldos del hogar no cuadran y no se puede calcular quién paga a quién. Avisa al administrador del servidor."
     },
     "activity": {
@@ -153,7 +159,8 @@
         "note": "Nota",
         "rejectionReason": "Motivo del rechazo",
         "every": "Se repite cada",
-        "unit": "Periodo"
+        "unit": "Periodo",
+        "guardians": "Tutores"
       },
       "unit": {
         "WEEK": "Semanas",
@@ -164,13 +171,18 @@
         "created": "Se registró el gasto «{description}»",
         "updated": "Se editó el gasto «{description}»",
         "deleted": "Se eliminó el gasto «{description}»",
-        "recurred": "Se creó el gasto recurrente «{description}»"
+        "recurred": "Se creó el gasto recurrente «{description}»",
+        "shared": "Se pasó el gasto «{description}» a otro hogar"
+      },
+      "memberProfile": {
+        "guardiansChanged": "Se cambiaron los tutores de {member}"
       },
       "category": {
         "deleted": "Se borró la categoría «{name}» y sus gastos pasaron a «{target}»"
       },
       "settlement": {
         "requested": "Se registró un pago de {from} a {to}",
+        "proposed": "Al saldar cuentas se propuso un pago de {from} a {to}",
         "updated": "Se cambió el pago pendiente de {from} a {to}",
         "confirmed": "Se confirmó el pago de {from} a {to}",
         "rejected": "Se rechazó el pago de {from} a {to}",
@@ -431,6 +443,10 @@
       "settlementRejected": {
         "title": "Pago rechazado",
         "body": "{name} ha rechazado tu pago de {amount}"
+      },
+      "settlementProposed": {
+        "title": "Toca saldar cuentas",
+        "body": "Debes {amount} a {name} en {household}"
       },
       "receiptScanReady": {
         "title": "Ticket listo para revisar",
