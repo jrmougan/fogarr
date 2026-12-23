@@ -20,6 +20,13 @@ export class AnomalyLog {
     if (detail && entry.details.length < MAX_DETAILS) entry.details.push(detail);
   }
 
+  /** Como `add`, para un `id` con varios detalles (varios campos de la misma fila). */
+  addAll(code: string, id: string, detail: AnomalyDetail): void {
+    const entry = this.byCode.get(code);
+    if (!entry?.seen.has(id)) this.add(code, id, detail);
+    else if (entry.details.length < MAX_DETAILS) entry.details.push(detail);
+  }
+
   has(code: string): boolean {
     return this.byCode.has(code);
   }

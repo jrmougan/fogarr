@@ -5,6 +5,7 @@ import { analyzeReceipts, type FileAnalysis } from "./files";
 import type { ImportOptions } from "./options";
 import { buildPlan, LOAD_ORDER, type ImportPlan, type PlanInfo, type SourceCount } from "./plan";
 import { runPreflight } from "./preflight";
+import type { KeptField } from "./fogarr-changes";
 import { FREE_SPACE_FACTOR, receiptJobs, reportedReceiptExpenses, type ReceiptCopyResult, type ReceiptTarget } from "./receipts";
 import { UnknownSourceVersionError } from "./source";
 import type { BalanceRow, ImportTarget, LoadResult, VerificationResult } from "./target";
@@ -80,6 +81,8 @@ function manualActions(plan: ImportPlan, anomalies: readonly Anomaly[], keptPass
   if (ids("A-EPHEMERAL-ARCHIVED").length > 0) actions.push(`Revisar los espacios efímeros migrados como GROUP archivados: ${ids("A-EPHEMERAL-ARCHIVED").join(", ")}.`);
   if (ids("A-EMPTY-SPACE").length > 0) actions.push(`Revisar los hogares sin miembros activos: ${ids("A-EMPTY-SPACE").join(", ")}.`);
   if (ids("A-OWNER-PROMOTED").length > 0) actions.push(`Confirmar los propietarios ascendidos: ${ids("A-OWNER-PROMOTED").join(", ")}.`);
+  if (ids("A-OWNER-KEPT").length > 0) actions.push(`Decidir quién es propietario: lo son estos miembros porque su hogar se quedaba sin ninguno al juntar lo de fogarr y lo de killbill: ${ids("A-OWNER-KEPT").join(", ")}.`);
+  if (ids("A-KEPT-UNSURE").length > 0) actions.push(`Revisar a mano los datos conservados sin saber si se cambiaron en fogarr: ${ids("A-KEPT-UNSURE").join(", ")}.`);
   // Quien ya se puso una contraseña en fogarr no necesita el enlace.
   const withoutPassword = ids("A-NO-PASSWORD").filter((id) => !keptPasswords.includes(id));
   if (withoutPassword.length > 0) actions.push(`Generar enlaces de restablecimiento (fogarr user reset-password) para: ${withoutPassword.join(", ")}.`);
@@ -103,6 +106,17 @@ function addToAnomaly(anomalies: Anomaly[], code: string, ids: readonly string[]
   }
   for (const id of ids) if (!entry.ids.includes(id)) entry.ids.push(id);
   entry.count = entry.ids.length;
+}
+
+/** Papel y estado de miembro, perfil y, aparte, lo que se conserva sin saber si alguien lo cambió. */
+function addKeptFields(anomalies: Anomaly[], kept: readonly KeptField[]): void {
+  const log = new AnomalyLog();
+  for (const { id, field, householdId, known, fogarr, killbill } of kept) {
+    const detail = { id, field, household: householdId, known, ...(fogarr === undefined || killbill === undefined ? {} : { fogarr, killbill }) };
+    log.addAll(field === "role" || field === "status" ? "A-MEMBER-KEPT" : "A-PROFILE-KEPT", id, detail);
+    if (!known) log.addAll("A-KEPT-UNSURE", id, detail);
+  }
+  anomalies.push(...log.list());
 }
 
 export async function runImport(options: ImportOptions, deps: RunDeps): Promise<ImportReport> {
@@ -162,6 +176,14 @@ export async function runImport(options: ImportOptions, deps: RunDeps): Promise<
   const files = options.skipUploads ? analyzeReceipts(plan.info.receipts, null) : analyzeReceipts(plan.info.receipts, options.uploads);
   const anomalies: Anomaly[] = [...preflight, ...plan.anomalies, ...files.anomalies];
   if (facts.devicesPaired) anomalies.push({ code: "A-DEVICES-PAIRED", severity: "warning", count: plan.households.size, ids: [...plan.households.keys()] });
+  // Quien entró en el hogar por fogarr y ahora está también en killbill: son dos filas de la misma
+  // persona y la herramienta no las une (como B-TARGET-USER con las cuentas).
+  const clashes = new AnomalyLog();
+  for (const row of plan.tables.core_member) {
+    const existing = facts.existingMembers.get(`${String(row["householdId"])}|${String(row["userId"])}`);
+    if (existing !== undefined && existing !== row.id) clashes.add("B-TARGET-MEMBER", row.id, { household: String(row["householdId"]), fogarr: existing });
+  }
+  anomalies.push(...clashes.list());
   const stale = staleRows(facts.previousState?.ids, plan);
   if (stale) anomalies.push(stale);
   // Fase 6, antes de escribir nada: espacio libre para los adjuntos (apartado 6, «Volumen»).
@@ -193,6 +215,8 @@ export async function runImport(options: ImportOptions, deps: RunDeps): Promise<
 
   const { keptPasswords } = result.load;
   addToAnomaly(anomalies, "A-PASSWORD-KEPT", keptPasswords);
+  addKeptFields(anomalies, result.load.keptFields);
+  addToAnomaly(anomalies, "A-OWNER-KEPT", result.load.keptOwners);
   anomalies.sort(byGravity);
   const common: Partial<ImportReport> = {
     source,

@@ -120,8 +120,17 @@ A los demás les llega la de killbill. Quien entrara en fogarr con una versión 
 fogarr y sale en el informe. Si esa persona no puede entrar, genera un enlace con
 `fogarr user reset-password <correo>`.
 
-Mientras dura la importación, también en simulación, cambiar la contraseña y algunos inicios de
-sesión esperan a que termine.
+Lo mismo con los miembros y el perfil: a quien expulsaste en fogarr no se le devuelve el acceso, y no se
+pisan el papel, el nombre ni el emoji cambiados en fogarr. El informe lo enumera en «Se conserva lo de
+fogarr». Revisa a mano lo que salga como `A-KEPT-UNSURE` (no se puede saber si se cambió en fogarr) y
+decide quién es propietario si sale `A-OWNER-KEPT`.
+
+Lo demás del hogar sí vuelve a como está en killbill: su nombre, su estado, las categorías y las listas.
+**Una lista que hicieras privada en fogarr vuelve a verla todo el hogar.** Si en un hogar importado
+apuntaste gastos en fogarr, o artículos en una lista importada, la importación no se confirma (V-1 o V-4).
+
+Mientras dura la importación, también en simulación, cambiar la contraseña, el perfil o los miembros y
+algunos inicios de sesión esperan a que termine.
 
 No uses `--finalize` en un ensayo.
 

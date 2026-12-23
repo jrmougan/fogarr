@@ -28,7 +28,7 @@ import { registry } from "@/modules/registry";
 import { createApp } from "../../src/app";
 import { bootstrap, type Bootstrapped } from "../../src/bootstrap";
 import { killbillEqualShares } from "./balances";
-import { RECEIPT_BROKEN, RECEIPT_JPEG, RECEIPT_PNG, TEST_NOW, TEST_PASSWORD, TEST_PASSWORD_HASH, testDataset, type RawDataset } from "./fixtures/dataset";
+import { RECEIPT_BROKEN, RECEIPT_JPEG, RECEIPT_PNG, TEST_NOW, TEST_PASSWORD, TEST_PASSWORD_HASH, expense, membership, split, testDataset, withKillbillLedger, type RawDataset, type RawRow } from "./fixtures/dataset";
 import { receiptAttachmentId } from "./files";
 import { importKillbillCommand } from "./index";
 import { parseImportOptions } from "./options";
@@ -36,7 +36,7 @@ import { createReceiptTarget } from "./receipts";
 import { runImport, type ImportReport } from "./run";
 import { createMysqlSource } from "./source";
 import { createPostgresTarget } from "./target";
-import { EXIT } from "./types";
+import { EXIT, type ImportState } from "./types";
 import { verifyLedger } from "../verify-ledger";
 
 const MYSQL_URL = process.env["FOGARR_TEST_KILLBILL_MYSQL_URL"];
@@ -643,6 +643,193 @@ describe.skipIf(!mysqlAvailable())("import-killbill: MySQL de killbill → Postg
         expect(text).not.toContain(before.password as string);
         expect(text).not.toMatch(/@example\.test/i);
       }
+    });
+  });
+
+  describe("repetir la importación y lo cambiado en fogarr (apartado 8.3)", () => {
+    let ip = 0;
+    let killbill: RawDataset = data;
+    const request = (method: string, url: string, cookie: string, body: unknown = {}) =>
+      app.request(url, { method, headers: { "content-type": "application/json", origin: ORIGIN, "x-forwarded-for": `198.18.0.${(ip += 1)}`, cookie }, ...(method === "GET" ? {} : { body: JSON.stringify(body) }) });
+    /** Sesión de alguien, con la contraseña que le han dejado las pruebas anteriores. */
+    async function sessionOf(name: string): Promise<string> {
+      const password = { ana: TEST_PASSWORD, carl: "killbill-tercera-1", hugo: "fogarr-de-hugo-1", dani: "killbill-tercera-1" }[name];
+      const response = await request("POST", "/api/auth/sign-in/email", "", { email: `${name}@example.test`, password });
+      expect(response.status, name).toBe(200);
+      return response.headers.getSetCookie().find((value) => value.startsWith(`${SESSION}=`))?.split(";")[0] ?? "";
+    }
+    async function ok(response: Response | Promise<Response>): Promise<void> {
+      const { status } = await response;
+      expect([200, 201, 204]).toContain(status);
+    }
+    /** Cambia killbill: `tables` sustituye tablas enteras y el libro mayor se rehace con ellas. */
+    async function changeKillbill(change: (current: RawDataset) => RawDataset, users: Record<string, { name?: string; avatar?: string }> = {}): Promise<void> {
+      killbill = withKillbillLedger(change(killbill));
+      const admin = await mysql.createConnection({ uri: MYSQL_URL as string, allowPublicKeyRetrieval: true });
+      try {
+        await admin.query(`USE \`${dbName}\``);
+        await admin.query("SET FOREIGN_KEY_CHECKS = 0");
+        for (const table of ["Membership", "Expense", "Split", "Account", "LedgerTransaction", "LedgerEntry"]) {
+          await admin.query("DELETE FROM ??", [table]);
+          for (const row of killbill[table] ?? []) await admin.query("INSERT INTO ?? SET ?", [table, row]);
+        }
+        for (const [id, values] of Object.entries(users)) await admin.query("UPDATE User SET ? WHERE id = ?", [values, id]);
+      } finally {
+        await admin.end();
+      }
+    }
+    const memberships = (changes: Record<string, RawRow>, added: RawRow[] = []) => (current: RawDataset): RawDataset => ({
+      ...current,
+      Membership: [...(current["Membership"] ?? []).map((row) => ({ ...row, ...changes[String(row["id"])] })), ...added],
+    });
+    async function reimport(): Promise<ImportReport> {
+      const report = await importWith();
+      expect(report.exitCode, JSON.stringify(report.verification?.checks)).toBe(EXIT.OK);
+      expect(report.verification?.checks.every((check) => check.ok)).toBe(true);
+      expect((await verifyLedger(integrationDb())).reports).toEqual([]);
+      return report;
+    }
+    /** Repite sin que nada haya cambiado: no escribe nada (las contraseñas re-hasheadas, aparte). */
+    async function reimportAgain(before: ImportReport): Promise<void> {
+      const again = await reimport();
+      const { core_account: _, ...tables } = again.load?.tables ?? {};
+      expect(Object.entries(tables).filter(([, load]) => load.created + load.updated + load.replaced > 0)).toEqual([]);
+      expect(again.load?.keptFields).toEqual(before.load?.keptFields);
+      expect(again.load?.keptOwners).toEqual(before.load?.keptOwners);
+    }
+    const member = (id: string) => integrationDb().selectFrom("core_member").selectAll().where("id", "=", id).executeTakeFirstOrThrow();
+    const account = (id: string) => integrationDb().selectFrom("core_user").select(["name", "image", "locale"]).where("id", "=", id).executeTakeFirstOrThrow();
+    const kept = (report: ImportReport) => (report.load?.keptFields ?? []).map((item) => `${item.id}.${item.field}${item.known ? "" : "?"}`).sort();
+
+    it("RF-GAS-59 CA2 (perfil): se conserva campo a campo lo cambiado en fogarr, y lo demás sigue llegando de killbill", async () => {
+      const carl = await sessionOf("carl");
+      await ok(request("PATCH", "/api/v1/me", carl, { name: "Carlitos", image: "🐙", locale: "gl" }));
+      await ok(request("PATCH", "/api/v1/households/c_pisokb/members/mp_carl", carl, { displayName: "Carlos P." }));
+      await ok(request("POST", "/api/v1/households/c_pisokb/first-steps/close", carl));
+      for (const [name, avatar] of [["Carlos Segundo", "🦉"], ["Carlos Tercero", "🐢"]] as const) {
+        await changeKillbill((current) => current, { u_carl: { name, avatar }, u_dani: { name: `Dani de ${name}` } });
+        const report = await reimport();
+        expect(await account("u_carl")).toEqual({ name: "Carlitos", image: "🐙", locale: "gl" });
+        // El emoji de ese mismo miembro, y su nombre en los demás hogares, no los había tocado.
+        expect(await member("mp_carl")).toMatchObject({ displayName: "Carlos P.", avatar, preferences: { firstSteps: "closed" } });
+        expect(await member("mv_carl")).toMatchObject({ displayName: name, avatar });
+        expect(await account("u_dani")).toMatchObject({ name: `Dani de ${name}` });
+        expect(await member("mp_dani")).toMatchObject({ displayName: `Dani de ${name}` });
+        expect(kept(report)).toEqual(["mp_carl.displayName", "u_carl.image", "u_carl.locale", "u_carl.name"]);
+        expect(report.anomalies.find((item) => item.code === "A-PROFILE-KEPT")?.ids).toEqual(["u_carl", "mp_carl"]);
+        await reimportAgain(report);
+      }
+    });
+
+    it("un pago confirmado en fogarr y pendiente en killbill no se deshace en silencio: V-1 detiene la importación y no se escribe nada", async () => {
+      const db = integrationDb();
+      const settlement = () => db.selectFrom("expenses_settlement").select(["status", "updatedAt", "resolvedAt", "resolvedByMemberId"]).where("id", "=", "st_pend").executeTakeFirstOrThrow();
+      const posted = () => db.selectFrom("expenses_ledger_transaction").select("id").where("settlementId", "=", "st_pend").execute();
+      const before = await settlement();
+      await ok(request("POST", "/api/v1/households/c_pareja/expenses/settlements/st_pend/confirm", await sessionOf("ana")));
+      expect(await posted()).toHaveLength(1);
+      const report = await importWith();
+      expect(report.exitCode).toBe(EXIT.VERIFICATION_FAILED);
+      expect(report.verification?.checks.filter((check) => !check.ok).map((check) => check.code)).toEqual(["V-1"]);
+      expect((await settlement()).status).toBe("CONFIRMED");
+      expect(await posted()).toHaveLength(1);
+      await db.deleteFrom("expenses_ledger_transaction").where("settlementId", "=", "st_pend").execute();
+      await db.updateTable("expenses_settlement").set(before).where("id", "=", "st_pend").execute();
+    });
+
+    it("RF-GAS-59 CA2 (miembros): ni la expulsión ni el papel de fogarr se deshacen, y un gasto nuevo con el expulsado cuadra sin reactivarlo", async () => {
+      const carl = await sessionOf("carl");
+      const dani = await sessionOf("dani");
+      await ok(request("DELETE", "/api/v1/households/c_pisokb/members/mp_dani", carl));
+      await ok(request("PATCH", "/api/v1/households/c_pisokb/members/mp_ana", carl, { role: "MEMBER" }));
+      const expelled = await member("mp_dani");
+      expect(expelled.status).toBe("REMOVED");
+      // Mientras, en killbill: un gasto nuevo con Dani, que allí asciende; vuelve Fran, entra Hugo y se va Bea.
+      await changeKillbill((current) => {
+        const next = memberships(
+          { mp_dani: { role: "ADMIN" }, mp_fran: { status: "ACTIVE", leftAt: null }, mb_1: { status: "LEFT", leftAt: "2026-12-01 10:00:00.000" } },
+          [membership("mp_hugo", "c_pisokb", "u_hugo", "MEMBER", "2026-12-02 10:00:00")],
+        )(current);
+        return {
+          ...next,
+          Expense: [...(next["Expense"] ?? []), expense("e_nuevo", 3001, "u_dani", "c_pisokb", "2026-12-03 12:00:00")],
+          Split: [...(next["Split"] ?? []), split("e_nuevo", "u_ana", 1001), split("e_nuevo", "u_carl", 1000), split("e_nuevo", "u_dani", 1000)],
+        };
+      });
+      const daniBefore = (await importWith(["--skip-uploads", "--dry-run"])).balances.find((row) => row.memberId === "mp_dani");
+      expect(await integrationDb().selectFrom("expenses_expense").select("id").where("id", "=", "e_nuevo").execute()).toEqual([]);
+
+      const report = await reimport();
+      expect(await member("mp_dani")).toMatchObject({ status: "REMOVED", leftAt: expelled.leftAt });
+      expect((await request("GET", "/api/v1/households/c_pisokb", dani)).status).toBe(404);
+      expect(await member("mp_ana")).toMatchObject({ role: "MEMBER", status: "ACTIVE" });
+      // A quien nadie ha tocado en fogarr le llega lo de killbill: el regreso, el alta y la baja.
+      expect(await member("mp_fran")).toMatchObject({ status: "ACTIVE", leftAt: null });
+      expect(await member("mp_hugo")).toMatchObject({ status: "ACTIVE", role: "MEMBER" });
+      expect(await member("mb_1")).toMatchObject({ status: "LEFT", leftAt: new Date("2026-12-01T10:00:00.000Z") });
+      // Al quedarse Ana sola, el gasto antiguo sin partes deja de mover saldo y su asiento se retira.
+      expect(report.load?.ledger).toMatchObject({ transactionsCreated: 1, transactionsReplaced: 0, transactionsRemoved: 1 });
+      // El papel de Dani tampoco lo había tocado nadie: llega, sin devolverle el acceso.
+      expect((await member("mp_dani")).role).toBe("ADMIN");
+      expect(await integrationDb().selectFrom("expenses_split").select(["memberId", "amountCents"]).where("expenseId", "=", "e_nuevo").orderBy("memberId").execute()).toEqual([
+        { memberId: "mp_ana", amountCents: 1001 },
+        { memberId: "mp_carl", amountCents: 1000 },
+        { memberId: "mp_dani", amountCents: 1000 },
+      ]);
+      const balance = report.balances.find((row) => row.memberId === "mp_dani");
+      expect(balance).toMatchObject({ ok: true, targetLedger: balance?.sourceFormula, targetFormula: balance?.sourceFormula });
+      expect(balance).toEqual(daniBefore);
+
+      const roles = report.anomalies.find((item) => item.code === "A-MEMBER-KEPT");
+      expect(roles?.ids).toEqual(["mp_ana", "mp_dani"]);
+      expect(roles?.details).toEqual([
+        { id: "mp_ana", field: "role", household: "c_pisokb", known: true, fogarr: "MEMBER", killbill: "ADMIN" },
+        { id: "mp_dani", field: "status", household: "c_pisokb", known: true, fogarr: "REMOVED", killbill: "ACTIVE" },
+      ]);
+      expect(report.anomalies.map((item) => item.code)).not.toContain("A-KEPT-UNSURE");
+      await reimportAgain(report);
+    });
+
+    it("RF-GAS-59 CA2 · RF-NUC-35: la baja del propietario en killbill espera si en fogarr no queda otro, y llega cuando lo hay", async () => {
+      // En killbill Ana es ahora la propietaria y Carlos se va; en fogarr alguien dejó a Ana de MEMBER.
+      await changeKillbill(memberships({ mp_ana: { role: "OWNER" }, mp_carl: { status: "LEFT", leftAt: "2026-12-04 10:00:00.000" } }));
+      const report = await reimport();
+      expect(report.load?.keptOwners).toEqual(["mp_carl"]);
+      expect(report.anomalies.find((item) => item.code === "A-OWNER-KEPT")?.ids).toEqual(["mp_carl"]);
+      expect(await member("mp_carl")).toMatchObject({ role: "OWNER", status: "ACTIVE", leftAt: null });
+      expect(await member("mp_ana")).toMatchObject({ role: "MEMBER" });
+      await reimportAgain(report);
+
+      await ok(request("PATCH", "/api/v1/households/c_pisokb/members/mp_ana", await sessionOf("carl"), { role: "OWNER" }));
+      const next = await reimport();
+      expect(next.load?.keptOwners).toEqual([]);
+      expect(await member("mp_carl")).toMatchObject({ status: "LEFT", leftAt: new Date("2026-12-04T10:00:00.000Z") });
+      expect(await member("mp_ana")).toMatchObject({ role: "OWNER", status: "ACTIVE" });
+      await reimportAgain(next);
+    });
+
+    it("RF-GAS-59 CA2 (importado con una versión anterior, sin huellas): llega lo de killbill a las filas que nadie ha escrito en fogarr; en las demás se conserva lo de fogarr y se avisa", async () => {
+      const db = integrationDb();
+      const state = await db.selectFrom("core_instance_setting").select("value").where("key", "=", "import.killbill").executeTakeFirstOrThrow();
+      const { baseline, ...old } = state.value as unknown as ImportState;
+      expect(Object.keys(baseline?.["core_member"] ?? {})).toContain("mp_dani");
+      expect(JSON.stringify(baseline)).not.toMatch(/Carl|Dani|OWNER/);
+      await db.updateTable("core_instance_setting").set({ value: JSON.stringify(old) }).where("key", "=", "import.killbill").execute();
+      // Hugo cambió su idioma en fogarr, no su nombre: la fila está escrita y del nombre no consta nada.
+      await ok(request("PATCH", "/api/v1/me", await sessionOf("hugo"), { locale: "en" }));
+      await changeKillbill((current) => current, { u_hugo: { name: "Hugo Nuevo" }, u_fran: { name: "Fran Nueva" } });
+
+      const report = await reimport();
+      expect(await account("u_fran")).toMatchObject({ name: "Fran Nueva" });
+      expect(await member("mp_fran")).toMatchObject({ displayName: "Fran Nueva" });
+      expect(await account("u_hugo")).toMatchObject({ name: "Hugo", locale: "en" });
+      // Su miembro no lo había escrito nadie.
+      expect(await member("mp_hugo")).toMatchObject({ displayName: "Hugo Nuevo" });
+      expect(await member("mp_dani")).toMatchObject({ status: "REMOVED" });
+      expect(kept(report)).toEqual(["mp_carl.displayName?", "mp_dani.status?", "u_carl.image", "u_carl.locale", "u_carl.name?", "u_hugo.locale", "u_hugo.name?"]);
+      expect(report.anomalies.find((item) => item.code === "A-KEPT-UNSURE")?.ids).toEqual(["u_carl", "u_hugo", "mp_carl", "mp_dani"]);
+      // La duda no se resuelve sola: la pasada siguiente dice lo mismo.
+      await reimportAgain(report);
     });
   });
 

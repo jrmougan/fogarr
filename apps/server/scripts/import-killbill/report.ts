@@ -46,7 +46,7 @@ export function renderReportMarkdown(report: ImportReport): string {
     const updated = Object.values(report.load.tables).reduce((total, load) => total + load.updated, 0);
     lines.push("", `**${created} filas creadas, ${updated} actualizadas.** Módulos activados: ${report.load.modulesCreated}. Entradas de actividad: ${report.load.activityCreated}.`);
     const ledger = report.load.ledger;
-    lines.push(`Libro mayor regenerado: ${ledger.accountsCreated} cuentas nuevas; asientos ${ledger.transactionsCreated} nuevos, ${ledger.transactionsReplaced} sustituidos, ${ledger.transactionsUnchanged} sin cambios.`);
+    lines.push(`Libro mayor regenerado: ${ledger.accountsCreated} cuentas nuevas; asientos ${ledger.transactionsCreated} nuevos, ${ledger.transactionsReplaced} sustituidos, ${ledger.transactionsRemoved} retirados, ${ledger.transactionsUnchanged} sin cambios.`);
     if (report.load.syncReset > 0) lines.push(`Sincronización reiniciada en ${report.load.syncReset} hogares (A-DEVICES-PAIRED).`);
   }
   if (Object.keys(report.created).length > 0) {
@@ -116,6 +116,7 @@ export function renderReportMarkdown(report: ImportReport): string {
     lines.push(`- Con contraseña en killbill: ${report.users.withPassword}`, `- Sin contraseña en killbill: ${report.users.withoutPassword}`, `- Invitados: ${report.users.guests}`);
     lines.push(`- Conservan su contraseña de fogarr: ${keptPasswords.length}${keptPasswords.length > 0 ? ` (${keptPasswords.join(", ")})` : ""}`);
     if (keptPasswords.length > 0) lines.push("", "Entran con la contraseña de fogarr, no con la de killbill: la cambiaron o se la pusieron aquí, o entraron con una versión anterior de fogarr que no permite saberlo (A-PASSWORD-KEPT).");
+    lines.push(...keptFieldLines(report));
   }
 
   // 8. Acciones manuales.
@@ -135,6 +136,22 @@ export function renderReportMarkdown(report: ImportReport): string {
 
   lines.push("", "## Pendiente en esta versión de la herramienta", "", ...report.pending.map((item) => `- ${item}`), "");
   return lines.join("\n");
+}
+
+const FIELD_LABEL: Readonly<Record<string, string>> = { name: "nombre de la cuenta", image: "imagen", locale: "idioma", displayName: "nombre en el hogar", avatar: "emoji", color: "color" };
+
+/** Lo que se queda como está en fogarr (8.3): por ids, sin nombres. */
+function keptFieldLines(report: ImportReport): string[] {
+  const { keptFields = [], keptOwners = [] } = report.load ?? {};
+  if (keptFields.length + keptOwners.length === 0) return [];
+  const unsure = (known: boolean) => (known ? "" : " (no se puede saber si se cambió en fogarr)");
+  const lines = ["", "### Se conserva lo de fogarr", ""];
+  for (const item of keptFields.filter(({ fogarr }) => fogarr !== undefined)) lines.push(`- Miembro ${item.id} de ${item.householdId}: ${item.field === "role" ? "papel" : "estado"} ${item.fogarr}, en killbill ${item.killbill}${unsure(item.known)}`);
+  const profiles = new Map<string, string[]>();
+  for (const item of keptFields.filter(({ fogarr }) => fogarr === undefined)) profiles.set(item.id, [...(profiles.get(item.id) ?? []), `${FIELD_LABEL[item.field] ?? item.field}${unsure(item.known)}`]);
+  for (const [id, fields] of profiles) lines.push(`- Perfil de ${id}: ${fields.join(", ")}`);
+  for (const id of keptOwners) lines.push(`- Miembro ${id}: es propietario porque su hogar se quedaba sin ninguno`);
+  return lines;
 }
 
 /** Escribe el informe y devuelve la carpeta. La consola solo muestra agregados y códigos. */

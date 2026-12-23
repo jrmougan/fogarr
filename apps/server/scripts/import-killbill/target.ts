@@ -9,6 +9,7 @@ import { jsonb } from "@/core/db";
 import { getRootDb } from "@/core/db/root";
 import type { DB } from "@/core/db/schema";
 import { resetSyncLog } from "@/core/sync";
+import { keepOwners, mergeRow, type KeptField, type Merged, type ProtectedTable } from "./fogarr-changes";
 import { CHILD_TABLES, LOAD_ORDER, type ImportPlan, type PlannedTable, type Row } from "./plan";
 import { normalizeEmail } from "./preflight";
 import type { ImportState, SourceSnapshot, TargetFacts } from "./types";
@@ -30,11 +31,15 @@ export interface LoadResult {
   modulesCreated: number;
   /** Entradas «Datos importados desde killbill» de `core_activity` creadas (una por hogar). */
   activityCreated: number;
-  ledger: { accountsCreated: number; transactionsCreated: number; transactionsReplaced: number; transactionsUnchanged: number };
+  ledger: { accountsCreated: number; transactionsCreated: number; transactionsReplaced: number; transactionsUnchanged: number; /** Retirados: su gasto ya no mueve saldo. */ transactionsRemoved: number };
   /** Hogares con el estado de sincronización reiniciado (A-DEVICES-PAIRED). */
   syncReset: number;
   /** Usuarios cuya contraseña de fogarr se ha conservado (`core_user.id`, apartado 7). */
   keptPasswords: string[];
+  /** Datos de la cuenta y del miembro que se quedan como están en fogarr (apartado 8.3). */
+  keptFields: KeptField[];
+  /** Miembros que son `OWNER` porque sin ellos su hogar se quedaba sin ninguno. */
+  keptOwners: string[];
 }
 
 export interface VerificationCheck {
@@ -76,7 +81,11 @@ export interface ImportTarget {
 
 type Db = Kysely<DB>;
 type AnyDb = Kysely<Record<string, Record<string, unknown>>>;
+type Baseline = NonNullable<ImportState["baseline"]>;
 class Rollback extends Error {}
+
+/** Hogares sin nadie activo en killbill (4.3). */
+const emptyInSource = (plan: ImportPlan) => new Set(plan.anomalies.find((item) => item.code === "A-EMPTY-SPACE")?.ids ?? []);
 
 /** Valor comparable: instantes en ISO, listas y objetos en JSON. */
 function comparable(value: unknown): string {
@@ -171,8 +180,27 @@ async function fogarrPasswords(db: Db, plan: ImportPlan): Promise<Set<string>> {
   return new Set(own.map((row) => row.userId));
 }
 
+/**
+ * Filas de `core_user` o `core_member` con lo cambiado en fogarr puesto encima (`mergeRow`). Las
+ * bloquea: nadie las cambia entre esta lectura y el final de la transacción. Orden de bloqueo:
+ * cuentas → hogares → miembros, como al cambiar el perfil o un miembro.
+ */
+async function respectFogarr(db: Db, table: ProtectedTable, plan: ImportPlan, previous: ImportState | null, result: LoadResult, baseline: Baseline): Promise<Row[]> {
+  const rows = plan.tables[table];
+  const read = (column: string, ids: readonly string[]) =>
+    selectIn(ids, (part) => (db as unknown as AnyDb).selectFrom(table).selectAll().where(column, "in", part).orderBy("id").forNoKeyUpdate().execute());
+  // De los hogares, todos sus miembros: también los que solo existen en fogarr pueden ser OWNER.
+  const existing = table === "core_member" ? await read("householdId", [...plan.households.keys()]) : await read("id", rows.map((row) => row.id));
+  const current = new Map(existing.map((row) => [String(row["id"]), row]));
+  const merged = new Map<string, Merged>(rows.map((row) => [row.id, mergeRow(table, row, current.get(row.id), previous)]));
+  if (table === "core_member") result.keptOwners = keepOwners(merged, existing, rows, emptyInSource(plan));
+  result.keptFields.push(...[...merged.values()].flatMap((item) => item.kept));
+  baseline[table] = { ...previous?.baseline?.[table], ...Object.fromEntries([...merged].map(([id, item]) => [id, item.baseline])) };
+  return [...merged.values()].map((item) => item.row);
+}
+
 async function loadLedger(db: Db, plan: ImportPlan, now: Date): Promise<LoadResult["ledger"]> {
-  const result = { accountsCreated: 0, transactionsCreated: 0, transactionsReplaced: 0, transactionsUnchanged: 0 };
+  const result = { accountsCreated: 0, transactionsCreated: 0, transactionsReplaced: 0, transactionsUnchanged: 0, transactionsRemoved: 0 };
   // Cuentas: la que ya exista para el miembro se reutiliza (única por (householdId, memberId)).
   const accountOf = new Map<string, string>();
   const memberIds = plan.ledger.accounts.map((account) => account.memberId);
@@ -217,6 +245,14 @@ async function loadLedger(db: Db, plan: ImportPlan, now: Date): Promise<LoadResu
     }
     insert.push(tx);
   }
+  // Asiento de un gasto del plan que ya no mueve saldo (sin partes, de un hogar en el que solo queda
+  // quien lo pagó): se retira, o el libro no cuadraría. Los de liquidaciones NO: uno que sobra es un pago
+  // confirmado o anulado en fogarr, y V-1 detiene la importación en vez de deshacerlo en silencio.
+  const plannedKeys = new Set(plan.ledger.transactions.map((tx) => `${tx.householdId}|${tx.dedupeKey}`));
+  const posted = await selectIn(plan.tables.expenses_expense.map((row) => row.id), (part) => db.selectFrom("expenses_ledger_transaction").select(["id", "householdId", "dedupeKey"]).where("expenseId", "in", part).execute());
+  const stale = posted.filter((tx) => !plannedKeys.has(`${tx.householdId}|${tx.dedupeKey}`)).map((tx) => tx.id);
+  replace.push(...stale);
+  result.transactionsRemoved = stale.length;
   for (const part of chunks(replace)) await db.deleteFrom("expenses_ledger_transaction").where("id", "in", part).execute();
   for (const part of chunks(insert)) {
     await db
@@ -235,11 +271,16 @@ async function loadLedger(db: Db, plan: ImportPlan, now: Date): Promise<LoadResu
   return result;
 }
 
-async function load(db: Db, plan: ImportPlan, options: { resetSync: boolean }, now: Date): Promise<LoadResult> {
-  const result: LoadResult = { tables: {}, modulesCreated: 0, activityCreated: 0, ledger: { accountsCreated: 0, transactionsCreated: 0, transactionsReplaced: 0, transactionsUnchanged: 0 }, syncReset: 0, keptPasswords: [] };
+async function load(db: Db, plan: ImportPlan, options: { resetSync: boolean }, now: Date, baseline: Baseline): Promise<LoadResult> {
+  const result: LoadResult = { tables: {}, modulesCreated: 0, activityCreated: 0, ledger: { accountsCreated: 0, transactionsCreated: 0, transactionsReplaced: 0, transactionsUnchanged: 0, transactionsRemoved: 0 }, syncReset: 0, keptPasswords: [], keptFields: [], keptOwners: [] };
+  // Dos importaciones a la vez: la segunda espera y parte de las huellas que deje la primera.
+  await sql`select pg_advisory_xact_lock(hashtext(${STATE_KEY}))`.execute(db);
+  const previous = await readState(db);
   const any = db as unknown as AnyDb;
   for (const table of LOAD_ORDER) {
     let rows = plan.tables[table];
+    if (table === "core_household") await selectIn([...plan.households.keys()], (part) => db.selectFrom("core_household").select("id").where("id", "in", part).orderBy("id").forNoKeyUpdate().execute());
+    if (table === "core_user" || table === "core_member") rows = await respectFogarr(db, table, plan, previous, result, baseline);
     if (table === "core_account") {
       const kept = await fogarrPasswords(db, plan);
       rows = rows.filter((row) => !kept.has(String(row["userId"])));
@@ -443,10 +484,12 @@ async function verify(db: Db, snapshot: SourceSnapshot, plan: ImportPlan, option
     const parts = splitsByExpense.get(expense.id) ?? [];
     if (parts.length > 0 && sumCents(parts.map((part) => part.amountCents)) !== expense.amountCents) integrity.push(`Σ partes ≠ importe en ${expense.id}`);
   }
-  const emptySpaces = new Set(plan.anomalies.find((item) => item.code === "A-EMPTY-SPACE")?.ids ?? []);
+  const emptySpaces = emptyInSource(plan);
   for (const householdId of households) {
-    if (emptySpaces.has(householdId)) continue;
-    if (!members.some((member) => member.householdId === householdId && member.role === "OWNER" && member.status === "ACTIVE")) integrity.push(`hogar sin OWNER: ${householdId}`);
+    const active = members.filter((member) => member.householdId === householdId && member.status === "ACTIVE");
+    // Sin nadie activo no hay a quién darle el hogar (`keepOwners`); vacío en killbill, 4.3.
+    if (active.length === 0 || emptySpaces.has(householdId)) continue;
+    if (!active.some((member) => member.role === "OWNER")) integrity.push(`hogar sin OWNER: ${householdId}`);
   }
   if (integrity.length === 0) pass("V-5");
   else fail("V-5", integrity.slice(0, 20).join("; "));
@@ -475,17 +518,19 @@ export function createPostgresTarget(db: Db = getRootDb()): ImportTarget {
       const existingEmails = new Map<string, string>();
       for (const row of await db.selectFrom("core_user").select(["id", "email"]).where("email", "is not", null).execute()) existingEmails.set(normalizeEmail(String(row.email)), row.id);
       const device = await db.selectFrom("core_device").select("id").limit(1).executeTakeFirst();
-      return { systemCategories, existingEmails, devicesPaired: device !== undefined, previousState: await readState(db) };
+      const existingMembers = new Map((await db.selectFrom("core_member").select(["id", "householdId", "userId"]).where("userId", "is not", null).execute()).map((row) => [`${row.householdId}|${row.userId}`, row.id]));
+      return { systemCategories, existingEmails, existingMembers, devicesPaired: device !== undefined, previousState: await readState(db) };
     },
     async withTransaction(work) {
       let value: unknown;
       const now = new Date();
+      const baseline: Baseline = {};
       try {
         await db.transaction().execute(async (trx) => {
           const result = await work({
-            load: (plan, options) => load(trx, plan, options, now),
+            load: (plan, options) => load(trx, plan, options, now, baseline),
             verify: (snapshot, plan, options) => verify(trx, snapshot, plan, options),
-            recordState: (state) => writeState(trx, state),
+            recordState: (state) => writeState(trx, { ...state, baseline }),
           });
           value = result.value;
           // Lanzar dentro de `execute` revierte la transacción.
