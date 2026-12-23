@@ -1,6 +1,6 @@
 # Actividad visible y búsqueda en el hogar
 
-- **Estado:** propuesto
+- **Estado:** aplicado (PR #98)
 
 ## Por qué
 
@@ -43,13 +43,16 @@ añade la segunda, sin que ninguna diga nada de lo que esa persona no puede abri
 1. Los recordatorios de salud (un medicamento, una vacuna) y los de suministros de mascotas no
    salen en la búsqueda.
 2. De un contacto se busca el nombre y la persona de contacto, no el teléfono ni el correo.
-3. Se busca lo vivo: ni listas, contactos o documentos archivados ni elementos ya marcados.
+3. Se busca lo vivo: ni lo archivado (listas, contactos, documentos, vehículos), ni los elementos
+   ya marcados, ni las mascotas que ya no están, ni lo retirado, terminado o cerrado de Mantenimiento.
 4. Se buscan palabras completas o a medias, todas ellas y en cualquier orden.
 5. De un cambio en un texto largo o en algo sin nombre propio (una categoría, un contacto) el
    historial dice que cambió, sin el antes y el después.
 6. La actividad de los documentos de un módulo desactivado no se ve hasta reactivarlo; la del
    resto del módulo, sí.
 7. Se puede buscar en un hogar archivado; en él no salen los recordatorios, que están en pausa.
+8. La lupa va en la cabecera también en el móvil: en pantallas estrechas, el nombre del hogar y los
+   botones pasan a una segunda línea, bajo la marca, también con nombres cortos.
 
 ## Tareas
 
