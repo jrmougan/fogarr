@@ -1,4 +1,4 @@
-import { ConflictError, ForbiddenError, NotFoundError, PolicyError, type EntityRef } from "@fogarr/core/kernel";
+import { ConflictError, ForbiddenError, NotFoundError, PolicyError } from "@fogarr/core/kernel";
 import type { Page } from "@fogarr/core/contract";
 import { isPlainDate, todayIn } from "@fogarr/core/lib/dates";
 import { createId, isClientId } from "@fogarr/core/lib/ids";

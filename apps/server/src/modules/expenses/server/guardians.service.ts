@@ -227,7 +227,9 @@ export async function rebalanceGuardians(tx: TenantDb, expenseId: string, before
  * saldo de los dos (`ledgerChanged`), o deja sin declarar algo que quien iba a pagar quizá debe.
  */
 export async function rebalancePayment(tx: TenantDb, payment: { fromMemberId: string; toMemberId: string }, ledgerChanged: boolean, now: Date): Promise<void> {
-  await settleGuardianDebts(tx, [payment.fromMemberId, payment.toMemberId], now, { contributionsChanged: ledgerChanged });
+  // Un pago solo cuenta como aportación de quien lo cobra (`contributionsOf`): a quien paga no se le recalcula lo asumido.
+  await settleGuardianDebts(tx, [payment.fromMemberId], now, { contributionsChanged: false });
+  await settleGuardianDebts(tx, [payment.toMemberId], now, { contributionsChanged: ledgerChanged });
 }
 
 // ---------------------------------------------------------------------------------------
