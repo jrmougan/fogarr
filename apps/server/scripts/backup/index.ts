@@ -16,7 +16,7 @@ import {
 } from "@/core/backup";
 import { loadInstalledMigrations, runMigrations } from "../migrate";
 import { postMigrateCommand } from "../startup";
-import { restoreConfirmation, targetHasData, type RestoreTarget } from "./plan";
+import { isRestoreConfirmed, restoreConfirmation, targetHasData, type RestoreTarget } from "./plan";
 
 const BACKUP_USAGE = `Uso: fogarr backup [--with-attachments]
 
@@ -166,14 +166,13 @@ export async function restoreCommand(argv: string[]): Promise<number> {
     }
     if (confirmation.action === "ask") {
       const prompt = createInterface({ input: process.stdin, output: process.stdout });
-      const expected = confirmation.expect === "database-name" ? databaseName : "s";
       const answer = await prompt.question(
         confirmation.expect === "database-name"
           ? `Para confirmar, escribe el nombre de la base de datos (${databaseName}): `
           : "¿Restaurar? Escribe «s» para confirmar: ",
       );
       prompt.close();
-      if (answer.trim() !== expected) {
+      if (!isRestoreConfirmed(confirmation.expect, answer, databaseName)) {
         console.error("[fogarr] No se ha restaurado nada: confirmación no recibida.");
         return 3;
       }

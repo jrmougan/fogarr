@@ -8,6 +8,8 @@ export type WidgetLoader = () => Promise<ComponentType<WidgetProps>>;
 /** Widget del núcleo: la misma declaración que la de un módulo, con su componente. */
 export interface CoreWidget extends DashboardWidgetDef {
   load: WidgetLoader;
+  /** Condición propia, además del permiso: si no se cumple, no hay ni hueco. Sin ella, siempre. */
+  visible?: (household: HouseholdView) => boolean;
 }
 
 /** Widget que el panel va a pintar: declaración, propietario y componente (carga perezosa). */
@@ -45,7 +47,7 @@ export function dashboardWidgets(household: HouseholdView, registry: WebRegistry
       });
     });
   const fromCore = core
-    .filter((widget) => forWeb(widget) && can(household, widget.permission))
+    .filter((widget) => forWeb(widget) && can(household, widget.permission) && (widget.visible?.(household) ?? true))
     .map((widget): DashboardWidget => ({ id: widget.id, owner: "core", order: widget.order, size: widget.size, titleKey: widgetTitleKey("core", widget.id), load: widget.load }));
   return [...fromModules, ...fromCore].sort((a, b) => a.order - b.order);
 }

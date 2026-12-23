@@ -329,7 +329,7 @@ El criterio de salida de la fase 0 (`05-clientes-y-api.md`, apartado 8.1) pedía
 
 - El montón de V8 se limita con `NODE_OPTIONS=--max-old-space-size=256` (valor por defecto de la imagen, modificable) y `docker-compose.yml` recomienda `mem_limit: 512m` para `app`. `sharp` se configura con `sharp.concurrency(1)` y sin caché para que el normalizado de imágenes no dispare la memoria nativa.
 - Imagen multi-arquitectura (`linux/amd64`, `linux/arm64`). El CI construye las dos, mide el tamaño de las dos y arranca de verdad la de amd64; arm64 pesa más y bajo emulación solo se mide.
-- **Requisitos mínimos publicados**: antes de la primera versión pública se mide en una Raspberry Pi 4 (confirmado el 2026-12-20) y las cifras reales se publican en `docs/instalacion/` como requisitos mínimos. Objetivo de diseño: funcionar con holgura en 2 GB de RAM junto a PostgreSQL. Si la medición real no bajase de unos 400 MB de RAM, se reabre la discusión de `0002` (apartado 3.6).
+- **Requisitos mínimos publicados**: antes de la primera versión pública se mide en una Raspberry Pi 4 (confirmado el 2026-12-20) y las cifras reales se publican en `docs/instalacion.md` como requisitos mínimos. Objetivo de diseño: funcionar con holgura en 2 GB de RAM junto a PostgreSQL. Si la medición real no bajase de unos 400 MB de RAM, se reabre la discusión de `0002` (apartado 3.6).
 
 ## 7. Política de actualizaciones
 

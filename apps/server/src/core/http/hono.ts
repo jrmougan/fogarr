@@ -28,9 +28,9 @@ export interface HttpPiecesOptions {
  */
 export function createHttpPieces({ env, logger, translator, defaultLocale }: HttpPiecesOptions) {
   /** Error con el formato nativo de la API (05-clientes-y-api.md, apartado 2.2, regla 5). */
-  const apiError = (c: Context, code: string, status: 403 | 404 | 413) => {
+  const apiError = (c: Context, code: string, status: 403 | 404 | 413, params?: Record<string, string>) => {
     const locale = pickLocale({ acceptLanguage: c.req.header("accept-language"), fallback: defaultLocale });
-    return c.json({ defined: false, code, status, message: translator(locale)(`errors.${code}`) }, status);
+    return c.json({ defined: false, code, status, message: translator(locale)(`errors.${code}`, params) }, status);
   };
 
   const requestLogger: MiddlewareHandler = async (c, next) => {
@@ -60,13 +60,22 @@ export function createHttpPieces({ env, logger, translator, defaultLocale }: Htt
     c.res.headers.set("X-Fogarr-Api-Revision", String(API_REVISION));
   };
 
+  /**
+   * Rechazo de la protección CSRF. Con una cabecera `Origin` ajena, lo habitual no es un ataque sino
+   * haber abierto fogarr por otra dirección (la IP en vez del dominio): dice cuál es la buena. Otra
+   * web no puede leer esta respuesta: no hay CORS.
+   */
+  const rejectOrigin = (c: Context, reason: "origin" | "content-type") => {
+    logger.warn({ reason, path: c.req.path }, "petición rechazada por la protección CSRF");
+    return reason === "origin" && c.req.header("origin") !== undefined
+      ? apiError(c, "WRONG_ADDRESS", 403, { url: env.publicOrigin })
+      : apiError(c, "FORBIDDEN", 403);
+  };
+
   /** CSRF de las peticiones con cookie (03-tenancy-y-seguridad.md, 5.1). No lee el cuerpo. */
   const csrfGuard: MiddlewareHandler = async (c, next) => {
     const verdict = checkCsrf(c.req.raw, env.publicOrigin);
-    if (!verdict.ok) {
-      logger.warn({ reason: verdict.reason, path: c.req.path }, "petición rechazada por la protección CSRF");
-      return apiError(c, "FORBIDDEN", 403);
-    }
+    if (!verdict.ok) return rejectOrigin(c, verdict.reason);
     return next();
   };
 
@@ -77,10 +86,7 @@ export function createHttpPieces({ env, logger, translator, defaultLocale }: Htt
    */
   const authCsrfGuard: MiddlewareHandler = async (c, next) => {
     const verdict = checkCsrf(c.req.raw, env.publicOrigin, { always: true });
-    if (!verdict.ok) {
-      logger.warn({ reason: verdict.reason, path: c.req.path }, "petición rechazada por la protección CSRF");
-      return apiError(c, "FORBIDDEN", 403);
-    }
+    if (!verdict.ok) return rejectOrigin(c, verdict.reason);
     return next();
   };
 

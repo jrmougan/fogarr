@@ -44,6 +44,14 @@ export function errorText(error: unknown): string | null {
 }
 
 /**
+ * El aviso de que fogarr está abierto en otra dirección que la suya (`WRONG_ADDRESS`), con la buena;
+ * `null` si el error es otro. Para las páginas que traducen ellas sus errores: les puede pasar a todas.
+ */
+export function wrongAddressText(error: unknown): string | null {
+  return errorCode(error) === "WRONG_ADDRESS" ? errorText(error) : null;
+}
+
+/**
  * Dirección (del mismo origen) de una ruta de descarga del contrato, para el `href` de un
  * enlace: el navegador manda la cookie de sesión. No es un `fetch`.
  */

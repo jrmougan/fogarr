@@ -83,6 +83,18 @@ test("RF-NUC-45 (clase MEMBER), RF-NUC-46, RF-NUC-47 (vista previa), RF-NUC-48 (
     await expect(visitor.getByTestId("household-name")).toHaveText(household);
   });
 
+  await test.step("RF-NUC-04 (sin notificaciones): quien se une ve «Primeros pasos», sin invitar si su rol no puede; al descartarla no vuelve", async () => {
+    const card = visitor.locator('[data-widget="core.firstSteps"]');
+    await expect(card.getByRole("link", { name: "Empareja tu móvil" })).toHaveAttribute("href", "/account/devices");
+    await expect(card.locator("[data-step]")).toHaveCount(1);
+    await card.getByRole("button", { name: "No volver a mostrar" }).click();
+    await expect(card).toHaveCount(0);
+    await expect(visitor.locator('[data-widget="core.upcoming"]')).toBeVisible();
+    await visitor.reload();
+    await expect(visitor.locator('[data-widget="core.upcoming"]')).toBeVisible();
+    await expect(card).toHaveCount(0);
+  });
+
   await test.step("RF-NUC-10 (política invite): entra con el rol de la invitación y nada más", async () => {
     await visitor.goto(`${home}/settings/members`);
     const me = visitor.getByTestId("members-active").locator(`[data-member="${guest.name}"]`);
@@ -166,6 +178,8 @@ test("RF-NUC-45 (clase MEMBER), RF-NUC-46, RF-NUC-47 (vista previa), RF-NUC-48 (
     await visitor.getByRole("button", { name: "Unirme al hogar" }).click();
     await expect(visitor).toHaveURL(new RegExp(`${secondHome}$`));
     await expect(visitor.getByTestId("household-name")).toHaveText(second);
+    // RF-NUC-04 (sin notificaciones): descartarla es por hogar; en el nuevo vuelve a salir.
+    await expect(visitor.locator('[data-widget="core.firstSteps"]').getByRole("heading", { name: "Primeros pasos" })).toBeVisible();
   });
   await context.close();
 

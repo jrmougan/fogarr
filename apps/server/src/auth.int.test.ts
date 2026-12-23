@@ -1,7 +1,7 @@
 import bcrypt from "bcryptjs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createId } from "@fogarr/core/lib/ids";
-import { loadEnv } from "@/core/config";
+import { loadEnv, setupCodeOf } from "@/core/config";
 import { integrationDatabaseAvailable, integrationDb, useFreshDatabase, type FreshDatabase } from "@/core/testing/integration";
 import { registry } from "@/modules/registry";
 import { createApp } from "./app";
@@ -118,10 +118,10 @@ describe.skipIf(!integrationDatabaseAvailable())("autenticación web (PostgreSQL
   // ------------------------------------------------------------------ Asistente
 
   describe("asistente de instalación", () => {
-    it("RF-NUC-02 (e): en una instalación vacía, GET /api/v1/setup solo dice que hace falta", async () => {
+    it("RF-NUC-02 (e): en una instalación vacía, GET /api/v1/setup solo dice que hace falta y que no pide código", async () => {
       const status = await call("GET", "/api/v1/setup");
       expect(status.status).toBe(200);
-      expect(status.json).toEqual({ required: true });
+      expect(status.json).toEqual({ required: true, tokenRequired: false });
     });
 
     it("sin usuarios, ninguna ruta con datos responde y nadie puede iniciar sesión", async () => {
@@ -155,6 +155,93 @@ describe.skipIf(!integrationDatabaseAvailable())("autenticación web (PostgreSQL
       const forged = await call("POST", "/api/v1/setup", setupBody(), { cookie: "fogarr_session=x", origin: "https://otra.web" });
       expect(forged.status).toBe(403);
       expect(await users()).toEqual([]);
+    });
+
+    // Con `FOGARR_SETUP_TOKEN`: el mismo servidor y la misma base de datos, todavía sin usuarios.
+    describe("código de instalación", () => {
+      const CODE = "codigo-de-instalacion-1234";
+      let guarded: ReturnType<typeof createApp>;
+      beforeAll(async () => {
+        guarded = createApp(await bootstrap(registry, env({ FOGARR_SETUP_TOKEN: ` ${CODE} ` })));
+      });
+      const badZone = { household: { name: "Casa", timezone: "Marte/Olimpo", currency: "EUR", locale: "es" } };
+
+      it("RF-NUC-03: con la variable, el estado dice que hace falta el código, sin decir cuál; meta no lo menciona", async () => {
+        const status = await call("GET", "/api/v1/setup", undefined, { server: guarded });
+        expect(status.json).toEqual({ required: true, tokenRequired: true });
+        const meta = await call("GET", "/api/v1/meta", undefined, { server: guarded });
+        expect(meta.status).toBe(200);
+        expect(meta.text).not.toMatch(new RegExp(`${CODE}|setup`, "i"));
+      });
+
+      it("RF-NUC-03: sin código, vacío o con uno malo, el mismo 403 SETUP_TOKEN_REQUIRED, antes de mirar el resto y sin crear nada", async () => {
+        const attempts = [{}, { setupToken: "" }, { setupToken: "otro-codigo-cualquiera" }, { setupToken: `${CODE}x` }, { setupToken: CODE.toUpperCase() }, badZone];
+        const replies = [];
+        for (const extra of attempts) replies.push(await call("POST", "/api/v1/setup", setupBody(extra), { server: guarded }));
+        for (const reply of replies) {
+          expect(reply.status).toBe(403);
+          expect(reply.json).toMatchObject({ code: "SETUP_TOKEN_REQUIRED", status: 403 });
+          expect(reply.text).toBe(replies[0]?.text);
+          expect(reply.text).not.toContain(CODE);
+          expect(reply.setCookies).toEqual([]);
+        }
+        expect(await users()).toEqual([]);
+      });
+
+      it("RF-NUC-03: cada código fallido cuenta para el límite: el undécimo intento recibe 429 aunque sea el bueno", async () => {
+        const ip = freshIp();
+        for (let attempt = 1; attempt <= 10; attempt += 1) {
+          expect((await call("POST", "/api/v1/setup", setupBody({ setupToken: `malo-${attempt}` }), { ip, server: guarded })).status, `intento ${attempt}`).toBe(403);
+        }
+        const blocked = await call("POST", "/api/v1/setup", setupBody({ setupToken: CODE }), { ip, server: guarded });
+        expect(blocked.status).toBe(429);
+        expect(await users()).toEqual([]);
+      });
+
+      it("RF-NUC-03: con el código bueno, también con espacios alrededor, el asistente sigue adelante; sin la variable, un código de más se ignora", async () => {
+        // La zona inválida se comprueba después del código: 422 demuestra que lo ha pasado sin gastar la instalación.
+        expect((await call("POST", "/api/v1/setup", setupBody({ ...badZone, setupToken: ` ${CODE} ` }), { server: guarded })).status).toBe(422);
+        expect((await call("POST", "/api/v1/setup", setupBody({ ...badZone, setupToken: "lo-que-sea" }))).status).toBe(422);
+      });
+
+      const check = (setupToken: string, options: CallOptions = {}) => call("POST", "/api/v1/setup/code", { setupToken }, { server: guarded, ...options });
+
+      it("RF-NUC-03: el código se comprueba en el primer paso, sin crear nada y sin repetirlo en la respuesta", async () => {
+        const good = await check(` ${CODE} `);
+        expect([good.status, good.json]).toEqual([200, { valid: true }]);
+        const bad = await check("otro-codigo-cualquiera");
+        expect([bad.status, bad.json?.["code"]]).toEqual([403, "SETUP_TOKEN_REQUIRED"]);
+        expect((await check("lo-que-sea", { server: app })).json).toEqual({ valid: true });
+        expect(await users()).toEqual([]);
+      });
+
+      it("RF-NUC-03: comprobar códigos y completar el asistente gastan el mismo límite", async () => {
+        const ip = freshIp();
+        for (let attempt = 1; attempt <= 5; attempt += 1) {
+          expect((await check(`malo-${attempt}`, { ip })).status).toBe(403);
+          expect((await call("POST", "/api/v1/setup", setupBody({ setupToken: `malo-${attempt}` }), { ip, server: guarded })).status).toBe(403);
+        }
+        expect((await check(CODE, { ip })).status).toBe(429);
+      });
+
+      it("RF-NUC-03: con una dirección pública y sin la variable, vale el código que genera el servidor, igual tras reiniciar; no sale en ninguna respuesta", async () => {
+        const url = "http://203.0.113.7:3000";
+        const publicEnv = env({ FOGARR_URL: url });
+        const code = setupCodeOf(publicEnv)?.secret.reveal() ?? "";
+        const boot = async () => createApp(await bootstrap(registry, env({ FOGARR_URL: url })));
+        for (const server of [await boot(), await boot()]) {
+          const options = { server, origin: url };
+          const status = await call("GET", "/api/v1/setup", undefined, options);
+          expect(status.json).toEqual({ required: true, tokenRequired: true });
+          const refused = await call("POST", "/api/v1/setup", setupBody(), options);
+          expect(refused.status).toBe(403);
+          const meta = await call("GET", "/api/v1/meta", undefined, options);
+          const accepted = await check(code, options);
+          expect(accepted.json).toEqual({ valid: true });
+          for (const reply of [status, refused, meta, accepted]) expect(reply.text).not.toContain(code);
+        }
+        expect(await users()).toEqual([]);
+      });
     });
 
     let adminCookie = "";
@@ -251,6 +338,15 @@ describe.skipIf(!integrationDatabaseAvailable())("autenticación web (PostgreSQL
 
     it("RF-NUC-02 (e): después, GET /api/v1/setup sigue devolviendo solo { required }", async () => {
       expect((await call("GET", "/api/v1/setup")).json).toEqual({ required: false });
+    });
+
+    it("RF-NUC-03: completado el asistente, la variable no cambia nada: el estado sigue siendo { required: false } y el envío, 404 con código o sin él", async () => {
+      const server = createApp(await bootstrap(registry, env({ FOGARR_SETUP_TOKEN: "codigo-de-instalacion-1234" })));
+      expect((await call("GET", "/api/v1/setup", undefined, { server })).json).toEqual({ required: false });
+      for (const setupToken of [undefined, "malo", "codigo-de-instalacion-1234"]) {
+        expect((await call("POST", "/api/v1/setup", setupBody({ setupToken }), { server })).status).toBe(404);
+        expect((await call("POST", "/api/v1/setup/code", { setupToken: setupToken ?? "" }, { server })).status).toBe(404);
+      }
     });
   });
 
@@ -460,7 +556,7 @@ describe.skipIf(!integrationDatabaseAvailable())("autenticación web (PostgreSQL
       const subdomain = await call("POST", "/api/auth/sign-in/email", credentials, { origin: "https://fogarr.test.otra.web" });
       for (const response of [foreign, missing, subdomain]) {
         expect(response.status).toBe(403);
-        expect(response.json).toMatchObject({ code: "FORBIDDEN" });
+        expect(response.json).toMatchObject({ code: response === missing ? "FORBIDDEN" : "WRONG_ADDRESS" });
         expect(response.setCookies).toEqual([]);
       }
       // Sin `Origin` (navegadores antiguos) vale `Sec-Fetch-Site: same-origin`; `cross-site`, no.
@@ -493,7 +589,7 @@ describe.skipIf(!integrationDatabaseAvailable())("autenticación web (PostgreSQL
       const cookie = await openSession();
       const forged = await call("POST", "/api/v1/setup", setupBody(), { cookie, origin: "https://otra.web" });
       expect(forged.status).toBe(403);
-      expect(forged.json).toMatchObject({ code: "FORBIDDEN" });
+      expect(forged.json).toMatchObject({ code: "WRONG_ADDRESS" });
     });
 
     it("de Better Auth solo existen el inicio y el cierre de sesión: registro, restablecimiento, OAuth y el resto responden 404", async () => {

@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { inspect } from "node:util";
-import { deriveSecret, EnvError, expandFileVariables, getPublicConfig, insecureUrlWarning, loadEnv, oidcAutoRegisterWarning, Secret, toAuthEnv, toOcrEnv } from "./env";
+import { deriveSecret, EnvError, envSchema, expandFileVariables, getPublicConfig, insecureUrlWarning, isLocalUrl, loadEnv, oidcAutoRegisterWarning, Secret, setupCodeNotice, setupCodeOf, toAuthEnv, toOcrEnv } from "./env";
 
 const valid = {
   FOGARR_URL: "https://fogarr.midominio.test",
@@ -174,6 +174,193 @@ describe("RF-NUC-01 (validación): el entorno se valida al arrancar", () => {
     });
     expect(env.PORT).toBe(3000);
     expect(env.FOGARR_REGISTRATION).toBe("invite");
+  });
+});
+
+/** Problemas con los que `loadEnv` rechaza el entorno válido más `extra` (vacío si lo acepta). */
+function problemsWith(extra: Record<string, string | undefined>, readFile?: (path: string) => string): string[] {
+  try {
+    loadEnv({ ...valid, ...extra }, readFile);
+    return [];
+  } catch (error) {
+    expect(error).toBeInstanceOf(EnvError);
+    return (error as EnvError).problems;
+  }
+}
+
+describe("RF-NUC-01 (mensajes): cada problema va en español, con la variable y lo que vale", () => {
+  it("RF-NUC-01 (mensajes): enumerados, números, moneda y zona horaria", () => {
+    const cases: Array<[string, string, string]> = [
+      ["FOGARR_REGISTRATION", "abierto", "debe ser uno de estos valores: invite, open, closed"],
+      ["FOGARR_TRUST_PROXY", "yes", "debe ser uno de estos valores: true, false"],
+      ["FOGARR_DEFAULT_LOCALE", "fr", "debe ser uno de estos valores: es, gl, en"],
+      ["PORT", "x", "debe ser un número entero entre 1 y 65535"],
+      ["PORT", "0.5", "debe ser un número entero entre 1 y 65535"],
+      ["PORT", "70000", "debe ser un número entero entre 1 y 65535"],
+      ["FOGARR_ACTIVITY_RETENTION_DAYS", "0", "debe ser un número entero, 1 o mayor"],
+      ["FOGARR_INSTANCE_NAME", "x".repeat(61), "debe tener 60 caracteres como máximo"],
+      ["FOGARR_INSTANCE_NAME", "", "no puede estar vacía"],
+      ["FOGARR_DEFAULT_CURRENCY", "EURO", "debe ser el código de una moneda, tres letras mayúsculas, p. ej. EUR"],
+      ["FOGARR_DEFAULT_CURRENCY", "eur", "debe ser el código de una moneda, tres letras mayúsculas, p. ej. EUR"],
+      ["FOGARR_DEFAULT_TIMEZONE", "Madrid", "debe ser una zona horaria IANA, p. ej. Europe/Madrid"],
+      ["FOGARR_DEFAULT_TIMEZONE", "+01:00", "debe ser una zona horaria IANA, p. ej. Europe/Madrid"],
+    ];
+    for (const [name, value, message] of cases) expect(problemsWith({ [name]: value }), `${name}=${value}`).toEqual([`${name}: ${message}`]);
+  });
+
+  it("RF-NUC-01 (mensajes): ninguna variable, con un valor absurdo, responde en inglés", () => {
+    for (const name of Object.keys(envSchema.shape)) {
+      for (const value of ["", "\u0000?", "-1", "x".repeat(5000)]) {
+        for (const problem of problemsWith({ [name]: value })) {
+          expect(problem, name).toMatch(/^[A-Z_]+: /);
+          expect(problem, name).not.toMatch(/invalid|expected|too (small|big)|received|must be/i);
+        }
+      }
+    }
+  });
+
+  it("RF-NUC-01 (mensajes): lista todos los problemas a la vez, también los que dependen de varias variables, y ninguno inventado", () => {
+    const problems = problemsWith(
+      { FOGARR_URL: "casa", FOGARR_SECRET: undefined, FOGARR_SECRET_FILE: "/no/existe", PORT: "x", FOGARR_OCR_PROVIDER: "gemini", FOGARR_OIDC_ISSUER: "https://id.test", FOGARR_OIDC_CLIENT_ID: "a" },
+      () => {
+        throw new Error("ENOENT");
+      },
+    );
+    expect(problems.map((problem) => problem.split(":")[0]).sort()).toEqual(["FOGARR_GEMINI_API_KEY", "FOGARR_OIDC_CLIENT_SECRET", "FOGARR_SECRET_FILE", "FOGARR_URL", "PORT"]);
+  });
+
+  it("RF-NUC-01 (contraseña que rompe la URL): nombra POSTGRES_PASSWORD y cómo generar otra, sin repetir la contraseña", () => {
+    // Las que empiezan por cifras dejan una URL válida que apunta a otro sitio.
+    for (const password of ["clave/partida", "clave#partida", "clave?partida", "clave%partida", "clave%", "12/partida", "12#partida", "12?partida", "a@b/partida", "12/a%zz"]) {
+      const problems = problemsWith({ DATABASE_URL: `postgresql://fogarr:${password}@db:5432/fogarr` });
+      expect(problems, password).toHaveLength(1);
+      expect(problems[0], password).toMatch(/^DATABASE_URL: no se puede leer como URL.*POSTGRES_PASSWORD.*openssl rand -hex 24/);
+      expect(problems[0], password).not.toMatch(/partida|zz/);
+    }
+    expect(problemsWith({ DATABASE_URL: "mysql://fogarr:partida@db/fogarr" })).toEqual(["DATABASE_URL: debe empezar por postgresql:// (postgresql://usuario:contraseña@host:5432/bd)"]);
+  });
+
+  it("RF-NUC-01 (contraseña que rompe la URL): acepta las URL que sí valen", () => {
+    for (const url of [
+      "postgresql://fogarr:con%2Fbarra@db:5432/fogarr",
+      "postgres://fogarr:a@b:c!$&*()@db/fogarr",
+      "postgresql://db/fogarr?user=fogarr&sslmode=require",
+      "postgresql:///fogarr?host=/var/run/postgresql",
+      "postgresql://fogarr@/fogarr?host=/var/run/postgresql",
+      "postgresql://fogarr:clave@[::1]:5432/fogarr",
+    ]) {
+      expect(problemsWith({ DATABASE_URL: url }), url).toEqual([]);
+    }
+  });
+
+  it("RF-NUC-01 (dirección pública): http o https, en la raíz; la barra final se admite", () => {
+    for (const url of ["casa.midominio.test", "localhost:3000", "ftp://casa.midominio.test", "https://"]) expect(problemsWith({ FOGARR_URL: url }).join(), url).toMatch(/^FOGARR_URL: debe ser la URL pública.*empieza por https:\/\/ o http:\/\//);
+    for (const url of ["https://midominio.test/fogarr", "https://midominio.test/?a=1", "https://midominio.test/?", "https://midominio.test#x"]) {
+      expect(problemsWith({ FOGARR_URL: url }).join(), url).toMatch(/^FOGARR_URL: no puede llevar ruta, consulta ni fragmento/);
+    }
+    const credentials = problemsWith({ FOGARR_URL: "https://ana:secreta@midominio.test" }).join();
+    expect(credentials).toContain("no puede llevar usuario ni contraseña");
+    expect(credentials).not.toContain("secreta");
+    for (const url of ["https://midominio.test", "https://midominio.test/", " https://MiDominio.test/ "]) {
+      expect(toAuthEnv(loadEnv({ ...valid, FOGARR_URL: url })), url).toMatchObject({ publicUrl: "https://midominio.test", publicOrigin: "https://midominio.test" });
+    }
+  });
+});
+
+describe("RF-NUC-03: FOGARR_SETUP_TOKEN", () => {
+  const CODE = "codigo-de-instalacion-1234";
+
+  it("RF-NUC-03: es opcional; vacía cuenta como no definida y se recortan los espacios", () => {
+    for (const value of [undefined, "", "   "]) expect(loadEnv({ ...valid, FOGARR_SETUP_TOKEN: value }).FOGARR_SETUP_TOKEN).toBeUndefined();
+    expect(loadEnv({ ...valid, FOGARR_SETUP_TOKEN: `  ${CODE} ` }).FOGARR_SETUP_TOKEN?.reveal()).toBe(CODE);
+  });
+
+  it("RF-NUC-03: de 16 a 256 caracteres y no de ejemplo, sin repetir el valor en el mensaje", () => {
+    for (const value of ["corto-123456789", "x".repeat(257)]) {
+      expect(problemsWith({ FOGARR_SETUP_TOKEN: value })).toEqual(["FOGARR_SETUP_TOKEN: debe tener entre 16 y 256 caracteres (openssl rand -hex 16)"]);
+    }
+    expect(problemsWith({ FOGARR_SETUP_TOKEN: "CAMBIA-ESTO-por-otro" })).toEqual(["FOGARR_SETUP_TOKEN: es un valor de ejemplo: genera uno con `openssl rand -hex 16`"]);
+    for (const length of [16, 256]) expect(problemsWith({ FOGARR_SETUP_TOKEN: "x".repeat(length) })).toEqual([]);
+  });
+
+  it("RF-NUC-03: admite _FILE; un fichero vacío no arranca, porque dejaría el asistente abierto", () => {
+    expect(loadEnv({ ...valid, FOGARR_SETUP_TOKEN_FILE: "/run/secrets/setup" }, () => `${CODE}\n`).FOGARR_SETUP_TOKEN?.reveal()).toBe(CODE);
+    expect(problemsWith({ FOGARR_SETUP_TOKEN_FILE: "/run/secrets/setup" }, () => "\n").join()).toMatch(/^FOGARR_SETUP_TOKEN_FILE: el fichero está vacío/);
+  });
+
+  it("RF-NUC-03: el código no sale al serializar ni al inspeccionar el entorno", () => {
+    const env = loadEnv({ ...valid, FOGARR_SETUP_TOKEN: CODE });
+    expect(JSON.stringify(env) + inspect(env, { depth: 5 })).not.toContain(CODE);
+  });
+
+  it.each([
+    "http://localhost:3000",
+    "http://127.0.0.1",
+    "http://0x7f.1",
+    "http://10.0.0.4",
+    "http://172.16.0.1",
+    "http://172.31.255.1",
+    "http://192.168.1.20:3000",
+    "https://192.168.1.20",
+    "http://169.254.3.4",
+    "http://[::1]:3000",
+    "http://[fd12:3456::1]",
+    "http://[fe80::1]",
+    "http://nas:3000",
+    "http://NAS.local",
+    "http://nas.lan.",
+    "https://casa.home.arpa",
+  ])("RF-NUC-03: %s es local y no pide código", (url) => {
+    expect(isLocalUrl(url)).toBe(true);
+    expect(setupCodeOf(loadEnv({ ...valid, FOGARR_URL: url }))).toBeNull();
+  });
+
+  it.each([
+    "https://casa.midominio.org",
+    "http://casa.midominio.org",
+    "http://203.0.113.7:3000",
+    "http://172.32.0.1",
+    "http://172.15.0.1",
+    "http://192.169.1.1",
+    "http://11.0.0.1",
+    // Tailscale en un VPS: el puerto queda abierto también en su dirección pública.
+    "http://100.100.1.2:3000",
+    "http://vps.tailnet.ts.net",
+    "http://[2001:db8::1]:3000",
+    "http://[::ffff:192.168.1.1]",
+    "http://192.168.1.1.nip.io",
+    "http://localhost.midominio.org",
+  ])("RF-NUC-03: %s no es local: sin la variable, el servidor pone un código", (url) => {
+    expect(isLocalUrl(url)).toBe(false);
+    const code = setupCodeOf(loadEnv({ ...valid, FOGARR_URL: url }));
+    expect(code?.generated).toBe(true);
+    expect(code?.secret.reveal()).toMatch(/^[0-9a-hjkmnp-tv-z]{4}(-[0-9a-hjkmnp-tv-z]{4}){3}$/);
+  });
+
+  it("RF-NUC-03: el código generado es el mismo en cada arranque, cambia con FOGARR_SECRET y no lo contiene", () => {
+    const publicUrl = { ...valid, FOGARR_URL: "https://casa.midominio.org" };
+    const codeWith = (secret: string) => setupCodeOf(loadEnv({ ...publicUrl, FOGARR_SECRET: secret }))?.secret.reveal();
+    expect(codeWith("a".repeat(40))).toBe(codeWith("a".repeat(40)));
+    expect(codeWith("a".repeat(40))).not.toBe(codeWith("b".repeat(40)));
+    expect(inspect(setupCodeOf(loadEnv(publicUrl)), { depth: 5 })).toContain("[secreto]");
+  });
+
+  it("RF-NUC-03: FOGARR_SETUP_TOKEN manda sobre el generado, también con una dirección local", () => {
+    for (const url of ["https://casa.midominio.org", "http://192.168.1.20:3000"]) {
+      const code = setupCodeOf(loadEnv({ ...valid, FOGARR_URL: url, FOGARR_SETUP_TOKEN: CODE }));
+      expect([code?.generated, code?.secret.reveal()]).toEqual([false, CODE]);
+    }
+  });
+
+  it("RF-NUC-03: el registro enseña el código generado, con lo que busca la orden de la guía, y nunca el de la variable", () => {
+    const env = loadEnv({ ...valid, FOGARR_URL: "https://casa.midominio.org" });
+    const generated = setupCodeOf(env);
+    if (!generated) throw new Error("falta el código");
+    expect(setupCodeNotice(env, generated)).toContain(`Código de instalación: ${generated.secret.reveal()} `);
+    expect(setupCodeNotice(env, generated)).toContain("https://casa.midominio.org/setup");
+    const own = setupCodeNotice(env, { secret: new Secret(CODE), generated: false });
+    expect(own).toContain("Código de instalación: es el valor de FOGARR_SETUP_TOKEN");
+    expect(own).not.toContain(CODE);
   });
 });
 

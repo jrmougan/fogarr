@@ -3,17 +3,30 @@
 // Todo lo demás, incluida la sesión actual (`GET /api/v1/me`) y la gestión del segundo
 // factor, va por el cliente del contrato.
 import { createAuthClient } from "better-auth/react";
+import { wrongAddressText } from "@/core/api";
 
 const authClient = createAuthClient({ baseURL: window.location.origin, basePath: "/api/auth" });
 
-export type SignInResult = { ok: true } | { ok: false; reason: "invalid" | "twoFactor" | "rateLimited" | "unavailable" };
+/** `message`: el aviso del servidor, ya traducido, si fogarr está abierto en una dirección que no es la suya. */
+interface Failed<Reason extends string> {
+  ok: false;
+  reason: Reason;
+  message?: string;
+}
+
+function unavailable(error: unknown): Failed<"unavailable"> {
+  const message = wrongAddressText(error);
+  return { ok: false, reason: "unavailable", ...(message ? { message } : {}) };
+}
+
+export type SignInResult = { ok: true } | Failed<"invalid" | "twoFactor" | "rateLimited" | "unavailable">;
 
 /** `expired`: el reto ha caducado o ha agotado sus intentos; hay que volver a empezar. `retry`: no se ha gastado el código. */
 export type SecondFactorResult = { ok: true } | { ok: false; reason: "invalidCode" | "expired" | "retry" | "rateLimited" | "unavailable" };
 export type SecondFactorKind = "totp" | "recovery";
 
 /** Con `ok`, el navegador ya va camino del proveedor. `ssoUnavailable`: el proveedor no responde. */
-export type SsoStartResult = { ok: true } | { ok: false; reason: "ssoUnavailable" | "rateLimited" | "unavailable" };
+export type SsoStartResult = { ok: true } | Failed<"ssoUnavailable" | "rateLimited" | "unavailable">;
 
 /**
  * Inicia sesión: el servidor fija la cookie `HttpOnly`; aquí nunca se ve ni se guarda nada.
@@ -26,7 +39,7 @@ export async function signIn(email: string, password: string): Promise<SignInRes
     if (error.status === 429) return { ok: false, reason: "rateLimited" };
     // 401 (credenciales) y 400 (correo mal formado): el mismo mensaje genérico.
     if (error.status === 401 || error.status === 400) return { ok: false, reason: "invalid" };
-    return { ok: false, reason: "unavailable" };
+    return unavailable(error);
   } catch {
     return { ok: false, reason: "unavailable" };
   }
@@ -55,7 +68,9 @@ const leaveTo = (url: string): void => window.location.assign(url);
 async function goToProvider(path: string, body: Record<string, string>, leave: (url: string) => void): Promise<SsoStartResult> {
   try {
     const { data, error } = await authClient.$fetch<{ url?: unknown }>(path, { method: "POST", body });
-    if (error) return { ok: false, reason: error.status === 503 ? "ssoUnavailable" : error.status === 429 ? "rateLimited" : "unavailable" };
+    if (error?.status === 503) return { ok: false, reason: "ssoUnavailable" };
+    if (error?.status === 429) return { ok: false, reason: "rateLimited" };
+    if (error) return unavailable(error);
     const url = data?.url;
     if (typeof url !== "string" || !/^https?:\/\//i.test(url) || !URL.canParse(url)) return { ok: false, reason: "unavailable" };
     leave(url);

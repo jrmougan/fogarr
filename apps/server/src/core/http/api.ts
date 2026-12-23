@@ -4,7 +4,7 @@ import { MIN_CLIENT_REVISION } from "@fogarr/api/revision";
 import type { RouteMeta } from "@fogarr/core/contract";
 import { isDomainError, type ModuleDescriptor, type ModuleId } from "@fogarr/core/kernel";
 import { InvalidCredentialError, type AuthService, type ResolveActor } from "@/core/auth";
-import type { PublicConfig } from "@/core/config";
+import type { PublicConfig, Secret } from "@/core/config";
 import type { LoadedHouseholdContext } from "@/core/households";
 import { pickLocale, type TranslatorFactory } from "@/core/i18n";
 import { isWebSession, logger, type Actor, type HouseholdContext, type ModuleLifecycle } from "@/core/kernel";
@@ -28,6 +28,8 @@ export interface HttpDeps {
   config: PublicConfig;
   /** `FOGARR_URL` sin barra final: la dirección que el código QR dice a la aplicación. */
   publicUrl: string;
+  /** `FOGARR_SETUP_TOKEN`, o `null`. Fuera de `config`, que es lo que puede ser público. */
+  setupToken: Secret | null;
   now(): Date;
 }
 

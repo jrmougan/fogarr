@@ -51,6 +51,8 @@ export function LoginPage({ redirectTo, secondStep = false, ssoError = null }: L
   const meta = useServerMeta();
   const [step, setStep] = useState<"credentials" | "code">(secondStep ? "code" : "credentials");
   const [failure, setFailure] = useState<Failure | null>(null);
+  /** Texto del servidor que sustituye al del motivo (dirección equivocada). */
+  const [failureText, setFailureText] = useState<string | null>(null);
   const [providerError, setProviderError] = useState(ssoError);
 
   /** Con la cookie ya puesta por el servidor: comprueba que se ha guardado y entra. */
@@ -62,9 +64,14 @@ export function LoginPage({ redirectTo, secondStep = false, ssoError = null }: L
     await navigate({ href: redirectTo ?? "/", replace: true });
   }
 
-  function restart(reason: Failure | null): void {
+  function fail(reason: Failure | null, text: string | null = null): void {
     setFailure(reason);
+    setFailureText(text);
     setProviderError(null);
+  }
+
+  function restart(reason: Failure | null): void {
+    fail(reason);
     setStep("credentials");
   }
 
@@ -82,14 +89,11 @@ export function LoginPage({ redirectTo, secondStep = false, ssoError = null }: L
         <SecondFactorStep onVerified={enter} onRestart={restart} />
       ) : (
         <CredentialsStep
-          message={failure ? t(FAILURE_KEYS[failure]) : providerError ? t(`core.sso.errors.${providerError}`) : null}
+          message={failure ? (failureText ?? t(FAILURE_KEYS[failure])) : providerError ? t(`core.sso.errors.${providerError}`) : null}
           sso={meta.data?.features.oidc === true}
           openRegistration={meta.data?.features.registration === "open"}
           redirectTo={redirectTo}
-          onFailure={(reason) => {
-            setProviderError(null);
-            setFailure(reason);
-          }}
+          onFailure={fail}
           onSecondFactor={() => setStep("code")}
           onSignedIn={enter}
         />
@@ -105,7 +109,7 @@ interface CredentialsStepProps {
   sso: boolean;
   openRegistration: boolean;
   redirectTo: string | null;
-  onFailure(reason: Failure | null): void;
+  onFailure(reason: Failure | null, text?: string): void;
   onSecondFactor(): void;
   onSignedIn(): Promise<void>;
 }
@@ -127,7 +131,7 @@ function CredentialsStep({ message, sso, openRegistration, redirectTo, onFailure
     } else {
       setPassword("");
       if (result.reason === "twoFactor") onSecondFactor();
-      else onFailure(result.reason);
+      else onFailure(result.reason, result.message);
     }
     setPending(null);
   }
@@ -137,7 +141,7 @@ function CredentialsStep({ message, sso, openRegistration, redirectTo, onFailure
     setPending("sso");
     onFailure(null);
     const result = await startSso(redirectTo ?? "/");
-    if (!result.ok) onFailure(result.reason);
+    if (!result.ok) onFailure(result.reason, result.message);
     // También al irse: si se vuelve con «Atrás», el navegador puede enseñar esta misma página.
     setPending(null);
   }

@@ -56,6 +56,7 @@ export {
   useRequestHouseholdExport,
 } from "./use-household-export";
 export { isOwnDecision, useAcceptListProposal, useDismissListProposal, useListProposals, type AcceptListProposalResult } from "./use-list-proposals";
+export { useCloseFirstSteps, useFirstSteps } from "./use-first-steps";
 export { NOTIFICATION_POLL_MS, useMarkNotificationsRead, useNotifications, useUnreadNotificationCount } from "./use-notifications";
 export {
   useCompleteReminder,

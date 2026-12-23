@@ -1,0 +1,35 @@
+# HTTPS con Caddy en la misma máquina, para un servidor con dominio propio (docs/instalacion.md).
+# Caddy pide y renueva solo el certificado (Let's Encrypt). Se activa en `.env`:
+#   COMPOSE_FILE=docker-compose.yml:docker-compose.https.yml
+#   FOGARR_DOMAIN=casa.midominio.org
+#   FOGARR_URL=https://casa.midominio.org
+# El dominio tiene que apuntar ya a esta máquina, y los puertos 80 y 443 llegar a ella.
+# ¿Ya tienes un proxy inverso (Traefik, Nginx Proxy Manager, Synology…)? No uses este fichero.
+services:
+  app:
+    # Desde fuera solo se entra por Caddy: el puerto directo, sin cifrar, queda en esta máquina diga lo
+    # que diga FOGARR_BIND. `!override` SUSTITUYE la lista de docker-compose.yml (Compose 2.24.4).
+    ports: !override
+      - "127.0.0.1:${FOGARR_PORT:-3000}:3000"
+    environment:
+      # Caddy sustituye X-Forwarded-For por la IP real: los límites de intentos cuentan por persona.
+      FOGARR_TRUST_PROXY: "true"
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    # Sin registro de accesos (el de por defecto): las invitaciones llevan su código en la URL.
+    command: ["caddy", "reverse-proxy", "--from", "${FOGARR_DOMAIN:?define FOGARR_DOMAIN en .env (p. ej. casa.midominio.org)}", "--to", "app:3000"]
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      app:
+        condition: service_healthy
+
+volumes:
+  caddy_data: {}
+  caddy_config: {}

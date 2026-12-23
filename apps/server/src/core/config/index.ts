@@ -11,6 +11,7 @@ export {
   getEnv,
   getPublicConfig,
   insecureUrlWarning,
+  isLocalUrl,
   isCronExpression,
   isOcrBaseUrl,
   loadEnv,
@@ -19,6 +20,8 @@ export {
   OCR_PROVIDERS,
   publicConfigOf,
   Secret,
+  setupCodeNotice,
+  setupCodeOf,
   toAuthEnv,
   toOcrEnv,
   toRuntimeEnv,
@@ -31,6 +34,7 @@ export {
   type RateSetting,
   type PublicConfig,
   type RuntimeEnv,
+  type SetupCode,
 } from "./env";
 export { getServerMeta } from "./meta";
 export { compareVersions, SERVER_VERSION } from "./version";

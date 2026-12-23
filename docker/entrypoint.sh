@@ -25,7 +25,8 @@ fogarr pre-migrate
 #     aplicada ha cambiado.
 if ! fogarr migrate; then
   log "La migración ha fallado. El servidor no arranca."
-  log "Si había datos, el volcado previo está en ${FOGARR_DATA_DIR:-/data}/backups (pre-migrate-*.sql.gz)."
+  log "Los datos siguen en la base de datos; si había migraciones pendientes, hay además un volcado previo en ${FOGARR_DATA_DIR:-/data}/backups (pre-migrate-*.sql.gz)."
+  log "Para volver a la versión anterior: docs/instalacion.md, apartado «Volver atrás»."
   exit 1
 fi
 fogarr post-migrate

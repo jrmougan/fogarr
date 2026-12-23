@@ -10,37 +10,15 @@ fogarr son dos piezas:
   VPS. Es un solo contenedor que sirve la API y la web. Tus datos viven ahí.
 - **La aplicación móvil** nativa para **Android e iOS**, que se conecta a tu servidor.
 
-> **Estado: esqueleto en construcción.** Este repositorio contiene la estructura
-> ejecutable (monorepo, esquema inicial, contrato de la API, registro de módulos, web y
-> aplicación con pantallas provisionales), pero todavía **no hay funcionalidad de
-> usuario** más allá de instalar y entrar. No es utilizable aún para llevar una casa.
+> **Estado: en desarrollo, sin ninguna versión publicada.** La web ya cubre Gastos, Listas,
+> Mascotas, Vehículos y Mantenimiento, además de recordatorios, agenda, contactos, documentos y
+> copias de seguridad. Lo que conviene saber antes de instalarlo:
 >
-> Lo que **falta** respecto a la arquitectura, para que nadie lo dé por hecho:
->
-> - **Autenticación**: solo la de la web con correo y contraseña (asistente de
->   instalación, inicio y cierre de sesión, registro por invitación, perfil y cambio de
->   contraseña). El servidor no envía correo: una contraseña olvidada se restablece con un
->   enlace que se genera en el servidor (más abajo). Faltan el emparejamiento de
->   dispositivos y las claves de API.
->   Dentro, la web sigue enseñando pantallas provisionales, sin datos.
-> - **Servicios del núcleo**: existen los adjuntos (subida segura y descarga con control
->   de acceso; solo los usa la imagen de perfil). No existen
->   sincronización ni tiempo real. El servidor MCP para asistentes de IA existe (`/api/mcp`),
->   con herramientas de Gastos, Listas y recordatorios. El trabajador en segundo plano existe: purga los
->   adjuntos borrados, limpia sesiones y registros caducados y hace la copia de seguridad
->   diaria.
-> - **Base de datos**: el esquema es un subconjunto (el núcleo y una tabla o dos por
->   módulo, no los modelos completos de las especificaciones).
-> - **Web**: solo la carcasa: portada, navegación generada desde los módulos, panel con
->   widgets provisionales y una pantalla provisional por módulo. El gallego y el inglés
->   están a medias: lo que falta se muestra en español. (La web no funcionará sin conexión, por diseño: eso lo hace la
->   aplicación móvil.)
-> - **Aplicación móvil**: solo la carcasa, con la cola de escrituras sin conexión y la
->   subida de fotos (hoy, la imagen de perfil). No hay lectura sin conexión ni
->   sincronización.
-> - **Migración desde killbill**: la herramienta valida y planifica, pero no carga datos.
-> - **Imagen Docker**: pesa 279 MB sin comprimir en `linux/arm64`; el objetivo es 350 MB
->   y el límite 450 MB. En `linux/amd64`, con el SDK de MCP, pesa 301 MB. Las cifras de memoria en una Raspberry Pi están sin medir.
+> - No hay imagen de Docker publicada: se compila en tu máquina al instalar.
+> - La aplicación móvil no está en las tiendas; tiene Listas y Gastos, y el resto se abre en la web.
+> - El servidor no envía correo: las invitaciones y los enlaces para cambiar la contraseña se
+>   entregan a mano.
+> - Los avisos al móvil y la lectura de tickets no se han probado todavía con servicios reales.
 
 ## Módulos
 
@@ -58,42 +36,26 @@ en [`docs/spec/01-nucleo.md`](docs/spec/01-nucleo.md), y la visión general en
 
 ## Instalar el servidor con Docker
 
-Necesitas Docker con Compose. Dos ficheros y un comando:
+**Sigue la guía: [`docs/instalacion.md`](docs/instalacion.md).** Explica paso a paso cómo instalar,
+entrar con HTTPS, hacer copias, actualizar, volver atrás y restaurar, y qué hacer cuando algo falla.
+
+En resumen, con Docker y Compose:
 
 ```bash
-git clone <URL-de-este-repositorio> fogarr && cd fogarr
+git clone https://github.com/jrmougan/fogarr.git fogarr && cd fogarr
 cp .env.example .env
 # Edita .env ANTES de arrancar: FOGARR_URL, FOGARR_SECRET (openssl rand -base64 48)
-# y POSTGRES_PASSWORD (openssl rand -hex 24)
-docker compose up -d --build
+# y POSTGRES_PASSWORD (openssl rand -hex 24). Con los valores de ejemplo no arranca nada.
+docker compose up -d --build --wait
 ```
 
-El servidor queda en `http://localhost:3000` (puerto configurable con `FOGARR_PORT`): la
-web en `/` y la API en `/api/v1`, las dos servidas por el mismo proceso. Al arrancar valida
-la configuración, aplica las migraciones de la base de datos y ejecuta las semillas.
-Compruébalo con:
-
-```bash
-curl http://localhost:3000/api/health    # {"status":"ok","version":"…","db":"ok"}
-curl http://localhost:3000/api/v1/meta   # identidad y versión de la API
-```
-
-**Edita `.env` antes del primer arranque.** Con los valores de ejemplo no arranca nada: ni
-la aplicación ni la base de datos (PostgreSQL fija la contraseña solo al crear su volumen).
-Si cambias `POSTGRES_PASSWORD` después de que la base de datos se haya creado, la
-aplicación se queda fuera («password authentication failed») y sus registros
-(`docker compose logs app`) explican las dos salidas: volver a poner la contraseña
-anterior o, en una instalación nueva sin datos, `docker compose down -v && docker compose up -d`
-(borra los volúmenes).
-
-El contenedor de la aplicación está pensado para funcionar con 512 MB de memoria
-(`mem_limit` en `docker-compose.yml`, ajustable con `FOGARR_MEM_LIMIT`).
-
-Para usarlo fuera de casa hace falta HTTPS (un proxy inverso como Caddy o Traefik) o una
-VPN. La aplicación móvil solo acepta `http://` hacia redes locales y hacia direcciones IP
-de VPN de malla como Tailscale (rango `100.64.0.0/10`); con un nombre `*.ts.net` exige
-HTTPS (`tailscale cert`). Todavía no hay imagen publicada; `--build` la compila desde el
-código (unos 229 MB sin comprimir).
+El puerto 3000 (`FOGARR_PORT`) se abre a toda la red, sin cifrar: en un VPS, pon HTTPS antes de usarlo. Con
+`docker-compose.https.yml`, o `FOGARR_BIND=127.0.0.1` si ya tienes un proxy, solo se entra por HTTPS. Si
+`FOGARR_URL` no es una dirección de tu red, `/setup` pide un código que está en `docker compose logs app`.
+Una vez dentro, quien administra la instalación ve en «Administración» si algo falla (también las copias),
+crea cuentas, genera enlaces de contraseña y pide copias; restaurar una se hace en la terminal.
+`GET /api/health` dice si el servidor está bien, y `GET /api/v1/meta`, qué versión de la API ofrece.
+El contenedor está pensado para funcionar con 512 MB de memoria (`FOGARR_MEM_LIMIT`).
 
 **Servicios de terceros.** El servidor no llama a ningún servicio externo que no
 configures, con una excepción prevista: las notificaciones push de la aplicación móvil
@@ -103,30 +65,6 @@ tercero sin garantía ni acuerdo de nivel de servicio que las entrega a Google y
 genéricos («Gastos · Tienes un aviso nuevo») y un identificador opaco; con
 `FOGARR_PUSH_CONTENT=full`, el texto real. Hasta que exista la aplicación publicada (con su
 proyecto de Expo, FCM y APNs) ningún móvil recibe avisos push.
-
-**Contraseña olvidada.** El servidor no envía correo. Quien administra la instalación
-genera en el servidor un enlace de un solo uso, válido una hora, y se lo entrega a esa
-persona (también vale para recuperar la cuenta del propio administrador):
-
-```bash
-docker compose exec app fogarr user reset-password ana@ejemplo.org
-```
-
-La orden no pide ni muestra ninguna contraseña: imprime el enlace
-(`…/reset-password#token=…`), con el que se fija una nueva en la web. Al usarlo se cierran
-todas las sesiones de esa cuenta; un enlace nuevo anula los anteriores.
-
-**Verificación en dos pasos.** Cada persona puede activarla en «Cuenta → Seguridad» con una
-aplicación de autenticación (TOTP). Al activarla recibe diez códigos de recuperación de un
-solo uso. Quien pierda el móvil y los códigos necesita que se la quites en el servidor
-(cierra todas sus sesiones; la contraseña no cambia):
-
-```bash
-docker compose exec app fogarr user disable-2fa ana@ejemplo.org
-```
-
-Si cambias `FOGARR_SECRET`, los segundos factores ya activados dejan de funcionar y hay que
-quitarlos con esa misma orden.
 
 **Entrar con un proveedor externo (SSO, opcional).** fogarr admite un proveedor OpenID
 Connect, como Authelia, Authentik o Keycloak. Crea en él un cliente confidencial con el flujo
@@ -151,36 +89,6 @@ no la tiene es rechazado, salvo con `FOGARR_OIDC_AUTO_REGISTER=true` **y**
 `FOGARR_REGISTRATION=open`, que crean la cuenta en el primer acceso. Solo se ha probado con un
 proveedor simulado, todavía con ninguno real.
 
-**Copias de seguridad**: todo el estado está en la base de datos (volumen `fogarr_db`) y
-en los adjuntos (volumen `fogarr_data`).
-
-- **Automática.** Cada noche a las 03:00 (`FOGARR_BACKUP_CRON`, en la zona horaria de
-  `TZ`; UTC si no se define) el servidor vuelca la base de datos en
-  `/data/backups/fogarr-<versión>-<fecha>.sql.gz` y conserva las 7 últimas
-  (`FOGARR_BACKUP_KEEP`). No incluye los adjuntos, y está en la misma máquina: copia el
-  volumen `fogarr_data` a otro sitio. Si la copia falla, hoy solo se ve en los registros
-  del contenedor (`docker compose logs app`).
-- **A mano**, con o sin adjuntos (estas no se borran solas):
-
-  ```bash
-  docker compose exec app fogarr backup --with-attachments
-  ```
-
-- **Antes de cada actualización** con cambios en la base de datos, el arranque hace un
-  volcado `pre-migrate-<versión anterior>-<fecha>.sql.gz` (se conservan 3).
-- **Restaurar**, con el servidor parado. La orden dice qué copia es, sobre qué base de
-  datos y qué va a borrar, y pide confirmación; si algo falla, la base de datos queda como
-  estaba. No admite copias de una versión posterior a la de la imagen:
-
-  ```bash
-  docker compose stop app
-  docker compose run --rm --no-deps --entrypoint fogarr app restore /data/backups/<fichero>
-  docker compose up -d app
-  ```
-
-Una copia contiene los datos de **todos** los hogares, sin cifrar: guárdala en un sitio
-privado.
-
 ## Aplicación móvil
 
 Vive en [`apps/mobile`](apps/mobile) (Expo SDK 58, un solo código para Android e iOS).
@@ -194,7 +102,7 @@ pnpm dev:mobile
 ```
 
 Al abrirla pide la dirección de tu servidor, comprueba que es un fogarr compatible y
-muestra el hogar de muestra con una pestaña por módulo.
+te pide emparejarla con tu cuenta.
 
 ## Desarrollo
 
@@ -270,11 +178,9 @@ Las preguntas de producto todavía sin decidir están reunidas en
 
 ## Migrar desde killbill
 
-fogarr sustituye a killbill y traerá una herramienta de migración de datos
-(`fogarr import-killbill`, con modo de simulación `--dry-run`). Hoy solo existe su
-esqueleto: todavía **no migra datos**. killbill no se apagará al terminar la web, sino
-cuando la aplicación móvil tenga Listas y Gastos; hasta entonces solo habrá migraciones de
-ensayo. El plan completo está en
+fogarr sustituye a killbill y trae una herramienta de migración (`fogarr import-killbill`, con modo de
+simulación `--dry-run`), que por ahora solo se usa para ensayos: la guía es
+[`docs/ensayo-migracion-killbill.md`](docs/ensayo-migracion-killbill.md). El plan completo está en
 [`docs/spec/07-migracion-desde-killbill.md`](docs/spec/07-migracion-desde-killbill.md).
 
 ## Licencia

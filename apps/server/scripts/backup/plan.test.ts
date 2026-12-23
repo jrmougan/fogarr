@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { restoreConfirmation, targetHasData } from "./plan";
+import { isRestoreConfirmed, restoreConfirmation, targetHasData } from "./plan";
 
 describe("¿hay datos que perder en el destino de una restauración?", () => {
   it("una base vacía o recién migrada no tiene datos; con usuarios u hogares, sí", () => {
@@ -36,5 +36,12 @@ describe("RF-NUC-131 (confirmación): fogarr restore no pisa datos sin confirmac
     expect(restoreConfirmation({ ...base, hasData: true, interactive: true })).toEqual({ action: "ask", expect: "database-name" });
     // Con --yes no se pregunta aunque haya terminal: sin --overwrite se rechaza.
     expect(restoreConfirmation({ ...base, hasData: true, yes: true, interactive: true }).action).toBe("refuse");
+  });
+
+  it("en el terminal: sin datos vale «s», «si» o «sí»; con datos, solo el nombre exacto de la base de datos", () => {
+    for (const answer of ["s", "S", " si ", "sí", "SÍ"]) expect(isRestoreConfirmed("yes", answer, "fogarr"), answer).toBe(true);
+    for (const answer of ["", "n", "no", "fogarr"]) expect(isRestoreConfirmed("yes", answer, "fogarr"), answer).toBe(false);
+    expect(isRestoreConfirmed("database-name", "fogarr", "fogarr")).toBe(true);
+    for (const answer of ["", "s", "sí", "Fogarr"]) expect(isRestoreConfirmed("database-name", answer, "fogarr"), answer).toBe(false);
   });
 });

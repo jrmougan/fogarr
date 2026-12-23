@@ -1059,7 +1059,7 @@ describe.skipIf(!integrationDatabaseAvailable())("invitaciones y registro (Postg
         ];
         for (const reply of replies) {
           expect(reply.status, origin).toBe(403);
-          expect(reply.json).toMatchObject({ code: "FORBIDDEN" });
+          expect(reply.json).toMatchObject({ code: "WRONG_ADDRESS" });
         }
       }
       // Sin `Origin` y sin `Sec-Fetch-Site: same-origin`, tampoco.

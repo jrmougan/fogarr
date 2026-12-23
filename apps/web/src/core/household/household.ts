@@ -25,6 +25,8 @@ export interface HouseholdView {
   modules: readonly string[];
   /** Permisos efectivos del miembro. Solo sirven para ocultar controles. */
   permissions: readonly string[];
+  /** ¿Tengo abierta en este hogar la tarjeta «Primeros pasos» (RF-NUC-04)? */
+  firstSteps?: boolean;
 }
 
 /** Contexto del enrutador: lo crea `src/router.ts` y lo reciben las guardas de las rutas. */
@@ -91,6 +93,7 @@ export function toHouseholdView(detail: HouseholdDetail, hasModule: (moduleId: s
     member: detail.member,
     modules: detail.modules.filter((module) => module.enabled && hasModule(module.id)).map((module) => module.id),
     permissions: detail.permissions,
+    firstSteps: detail.firstSteps ?? false,
   };
 }
 

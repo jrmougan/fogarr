@@ -12,6 +12,15 @@ sección **Migración**.
 
 ### Añadido
 
+- Guía de instalación (`docs/instalacion.md`): instalar, HTTPS, copias, actualizar, volver atrás,
+  restaurar y problemas frecuentes. `docker-compose.https.yml` añade Caddy con certificado automático.
+- Código de instalación: en un servidor con una dirección pública, el asistente pide un código que solo
+  ve quien lo instala (`docker compose logs app`), para que nadie cree antes la cuenta administradora.
+  Con una dirección de casa no lo pide. `FOGARR_SETUP_TOKEN` permite elegirlo. Requiere la API revisión 45.
+- Si abres fogarr en una dirección que no es la suya, al entrar o guardar te dice cuál es la correcta.
+- «Primeros pasos» en el panel tras instalar o unirse a un hogar por invitación: invitar y emparejar
+  el móvil. Se marcan solos y la tarjeta se puede quitar para siempre.
+- Los errores de configuración al arrancar salen todos en español, con la variable y lo que admite.
 - «Imputar a…» en el detalle de un gasto: un gasto que ya existe (el ticket de una pieza, por
   ejemplo) se asocia a una vivienda, a un elemento de Mantenimiento o a un vehículo, sale en su ficha y suma en el
   informe de costes. Se puede cambiar o quitar sin borrar el gasto; si se borra el gasto, desaparece
@@ -171,6 +180,12 @@ sección **Migración**.
 
 ### Cambiado
 
+- `FOGARR_BIND` elige en qué dirección se abre el puerto de `docker-compose.yml`; por defecto, como hasta
+  ahora, en toda la red. **Migración**: no hay que cambiar nada. Si tienes un proxy inverso en la misma
+  máquina, conviene añadir `FOGARR_BIND=127.0.0.1` a `.env` para que no se pueda entrar sin pasar por él.
+- El servidor no arranca con una `FOGARR_URL` con ruta, una moneda por defecto que no sean tres letras
+  mayúsculas, una zona horaria por defecto que no exista o una contraseña de PostgreSQL que parta su
+  dirección. **Migración**: si no arranca tras actualizar, el registro dice qué variable corregir.
 - La aplicación exige un servidor con la revisión 7 de la API o posterior (la del
   emparejamiento de dispositivos).
 - Gastos: la paleta de colores de categoría es ahora la de killbill y el registro de iconos

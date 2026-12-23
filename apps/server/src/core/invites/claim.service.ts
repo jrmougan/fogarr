@@ -1,4 +1,4 @@
-import type { Kysely, Transaction } from "kysely";
+import { sql, type Kysely, type Transaction } from "kysely";
 import type { InviteClaim, InvitePreview } from "@fogarr/core/contract";
 import {
   canRejoin,
@@ -16,6 +16,7 @@ import { createId } from "@fogarr/core/lib/ids";
 import { tenantDb, type DB } from "@/core/db";
 import { getRootDb } from "@/core/db/root";
 import { emitFrom } from "@/core/events";
+import { FIRST_STEPS_OPEN, openedUnlessKnown } from "@/core/first-steps";
 import type { Actor } from "@/core/kernel";
 import { notifyFrom } from "@/core/notifications";
 import { clientKey, consumeRateLimit, INVITE_CLAIM_RULE, INVITE_PREVIEW_RULE } from "@/core/rate-limit";
@@ -188,6 +189,7 @@ export async function assertHouseholdHasRoom(admission: InviteAdmission): Promis
  * invitación. El uso se consume con un `UPDATE` condicional (`usedCount < maxUses`, sin
  * revocar, sin caducar): de dos uniones simultáneas del último uso gana una y la otra
  * recibe 409 `INVITE_EXHAUSTED`. `formerMemberId`: la fila que recupera quien vuelve (RF-NUC-40).
+ * Abre sus primeros pasos (RF-NUC-04), salvo que quien vuelve ya los tuviera, abiertos o cerrados.
  */
 export async function admitMember(admission: InviteAdmission, member: { userId: string; displayName: string; formerMemberId?: string }): Promise<void> {
   const { db, now, resolved } = admission;
@@ -206,11 +208,11 @@ export async function admitMember(admission: InviteAdmission, member: { userId: 
   // (RF-NUC-161), o recibiría identificadores de listas que ya eran privadas.
   const { syncRevision: syncFloorRevision } = await db.selectFrom("core_household").select("syncRevision").where("id", "=", admission.householdId).executeTakeFirstOrThrow();
   if (member.formerMemberId) {
-    await db.updateTable("core_member").set({ status: "ACTIVE", role, leftAt: null, syncFloorRevision, updatedAt: now }).where("id", "=", memberId).execute();
+    await db.updateTable("core_member").set((eb) => ({ status: "ACTIVE", role, leftAt: null, syncFloorRevision, preferences: openedUnlessKnown(sql`${eb.ref("preferences")}`), updatedAt: now })).where("id", "=", memberId).execute();
   } else {
     await db
       .insertInto("core_member")
-      .values({ id: memberId, userId: member.userId, displayName: member.displayName, role, syncFloorRevision, joinedAt: now, createdAt: now, updatedAt: now })
+      .values({ id: memberId, userId: member.userId, displayName: member.displayName, role, syncFloorRevision, preferences: FIRST_STEPS_OPEN, joinedAt: now, createdAt: now, updatedAt: now })
       .execute();
   }
   // En la transacción de la unión (canje y registro): quien se une es su propio actor.

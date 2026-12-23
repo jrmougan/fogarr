@@ -17,8 +17,11 @@ import { MODULE_IDS, type ModuleId } from "@fogarr/core/kernel";
  * Los secretos admiten la variante `<NOMBRE>_FILE` (secretos de Docker): la variable apunta
  * a un fichero cuyo contenido es el valor.
  *
- * TODO(core): el resto de variables (SMTP, OIDC) cuando existan sus servicios;
- * están documentadas, comentadas, en `.env.example`.
+ * Todo mensaje va en español, nombra la variable y dice qué valor vale: los que no son propios
+ * de una variable los pone `spanishIssue`. Nunca llevan el valor recibido, que puede ser un secreto.
+ *
+ * TODO(core): el resto de variables (SMTP) cuando existan sus servicios; están documentadas,
+ * comentadas, en `.env.example`.
  */
 const EXAMPLE_SECRETS = new Set(["", "change-me", "changeme", "cambia-esto", "secret", "password", "example"]);
 
@@ -27,25 +30,99 @@ function isExampleSecret(value: string): boolean {
   return EXAMPLE_SECRETS.has(normalized) || normalized.startsWith("cambia") || normalized.startsWith("change");
 }
 
-/** Contraseña de una URL `postgresql://usuario:contraseña@host/bd` (cadena vacía si no hay). */
-function databasePassword(url: string): string {
+/**
+ * Qué le pasa a `DATABASE_URL`, o `null`. Con Compose, `POSTGRES_PASSWORD` va dentro de la URL tal
+ * cual: un `/`, un `#` o un `?` la parte por la contraseña y a veces lo que queda SIGUE siendo una
+ * URL (`postgresql://fogarr:12/x@db:5432/fogarr` apunta al anfitrión `fogarr`), así que también se
+ * mira si el «@anfitrión/» ha quedado detrás.
+ */
+function databaseUrlProblem(value: string): string | null {
+  if (!/^postgres(ql)?:\/\//.test(value)) return "debe empezar por postgresql:// (postgresql://usuario:contraseña@host:5432/bd)";
+  let password: string | null = null;
   try {
-    return decodeURIComponent(new URL(url).password);
+    // `pg` admite una URL con usuario y sin anfitrión (socket); `URL`, no.
+    const url = new URL(value.replace("@/", "@localhost/"));
+    const split = /^[^:]+:\/\/[^/?#]*[/?#].*@[^/?#@]+\//.test(value);
+    if (!split) password = decodeURIComponent(url.password);
   } catch {
-    return "";
+    // No es una URL, o la contraseña lleva un `%` que no codifica nada.
   }
+  if (password === null) {
+    return (
+      "no se puede leer como URL. La causa habitual es una POSTGRES_PASSWORD con caracteres que no valen en una URL " +
+      "(/, #, ?, %…): pon una de solo letras y cifras, p. ej. la que da `openssl rand -hex 24`"
+    );
+  }
+  if (password !== "" && isExampleSecret(password)) {
+    return "la contraseña de PostgreSQL es un valor de ejemplo: cambia POSTGRES_PASSWORD (openssl rand -hex 24)";
+  }
+  return null;
 }
 
 /** Anfitrión de ejemplo de `.env.example`: una instancia no puede quedarse con él. */
 const EXAMPLE_HOSTS = new Set(["casa.ejemplo.org"]);
 
-function isExampleUrl(value: string): boolean {
+const PUBLIC_URL_HINT = "la URL pública del servidor, p. ej. https://fogarr.midominio.org";
+
+/**
+ * Qué le pasa a `FOGARR_URL`, o `null`. Solo un origen: la web, la API y las cookies cuelgan de la
+ * raíz, así que fogarr no se puede publicar bajo una ruta (`https://casa.org/fogarr`).
+ */
+function publicUrlProblem(value: string): string | null {
+  if (!/^https?:\/\//i.test(value) || !URL.canParse(value)) return `debe ser ${PUBLIC_URL_HINT}; empieza por https:// o http://`;
+  const url = new URL(value);
+  if (url.username || url.password) return "no puede llevar usuario ni contraseña: pon solo la dirección, p. ej. https://fogarr.midominio.org";
+  if (!/^\/+$/.test(url.pathname) || /[?#]/.test(value)) {
+    return "no puede llevar ruta, consulta ni fragmento: fogarr solo funciona en la raíz de un dominio o subdominio, p. ej. https://fogarr.midominio.org";
+  }
+  if (EXAMPLE_HOSTS.has(url.hostname.toLowerCase())) {
+    return "es la dirección de ejemplo: pon la URL con la que el navegador y la aplicación abrirán ESTE servidor";
+  }
+  return null;
+}
+
+/** Zona horaria IANA (`Europe/Madrid`); `Intl` admite además desplazamientos (`+01:00`), que no lo son. */
+function isIanaTimeZone(value: string): boolean {
+  if (/^[+-]/.test(value)) return false;
   try {
-    return EXAMPLE_HOSTS.has(new URL(value).hostname.toLowerCase());
+    new Intl.DateTimeFormat("en", { timeZone: value });
+    return true;
   } catch {
     return false;
   }
 }
+
+/** Comprobación con UN mensaje: el primero que se incumple. */
+const problemCheck = (problemOf: (value: string) => string | null) => (value: string, ctx: z.RefinementCtx) => {
+  const message = problemOf(value);
+  if (message !== null) ctx.addIssue({ code: "custom", message });
+};
+
+/** Número entero de un intervalo, con el mismo mensaje sea cual sea el fallo. */
+const integer = (min: number, max: number | null, unit = "un número entero") => {
+  const message = max === null ? `debe ser ${unit}, ${min} o mayor` : `debe ser ${unit} entre ${min} y ${max}`;
+  return z.coerce.number({ error: message }).int({ message }).min(min, { message }).max(max ?? Number.MAX_SAFE_INTEGER, { message });
+};
+
+/**
+ * Mensajes en español de lo que una variable no explica por su cuenta. Es el mapa de errores de
+ * `loadEnv`: una variable nueva no puede volver a responder en inglés.
+ */
+const spanishIssue: z.core.$ZodErrorMap = (issue) => {
+  switch (issue.code) {
+    case "invalid_value":
+      return `debe ser uno de estos valores: ${issue.values.map(String).join(", ")}`;
+    case "invalid_type":
+      return issue.input === undefined ? "falta" : "no tiene el formato esperado";
+    case "too_small":
+      if (issue.origin === "string" && issue.minimum === 1) return "no puede estar vacía";
+      return issue.origin === "string" ? `debe tener ${issue.minimum} caracteres como mínimo` : `debe ser ${issue.minimum} o mayor`;
+    case "too_big":
+      return issue.origin === "string" ? `debe tener ${issue.maximum} caracteres como máximo` : `debe ser ${issue.maximum} o menor`;
+    default:
+      return "no es un valor válido";
+  }
+};
 
 /**
  * Cadena obligatoria con mensaje propio cuando falta: sin esto zod responde en inglés
@@ -55,34 +132,48 @@ const required = (hint: string) =>
   z.string({ error: (issue) => (issue.input === undefined ? `falta: ${hint}` : `debe ser un texto: ${hint}`) });
 
 /** Variables que admiten `<NOMBRE>_FILE`. */
-export const FILE_VARIABLES = ["FOGARR_SECRET", "DATABASE_URL", "FOGARR_GEMINI_API_KEY", "FOGARR_OPENROUTER_API_KEY", "FOGARR_OCR_API_KEY", "FOGARR_OIDC_CLIENT_SECRET"] as const;
+export const FILE_VARIABLES = ["FOGARR_SECRET", "DATABASE_URL", "FOGARR_GEMINI_API_KEY", "FOGARR_OPENROUTER_API_KEY", "FOGARR_OCR_API_KEY", "FOGARR_OIDC_CLIENT_SECRET", "FOGARR_SETUP_TOKEN"] as const;
+
+type Source = Record<string, string | undefined>;
+
+interface FileVariables {
+  values: Source;
+  problems: string[];
+  /** Variables cuyo valor no se conoce por culpa de su `_FILE`: no se dice además que faltan. */
+  failed: Set<string>;
+}
+
+function readFileVariables(source: Source, readFile: (path: string) => string = (path) => readFileSync(path, "utf8")): FileVariables {
+  const values = { ...source };
+  const problems: string[] = [];
+  const failed = new Set<string>();
+  for (const name of FILE_VARIABLES) {
+    const path = source[`${name}_FILE`];
+    if (!path) continue;
+    if (source[name]) {
+      problems.push(`${name}: define ${name} o ${name}_FILE, no las dos`);
+      failed.add(name);
+      continue;
+    }
+    try {
+      values[name] = readFile(path).replace(/\r?\n$/, "");
+    } catch {
+      problems.push(`${name}_FILE: no se puede leer el fichero ${path}`);
+      failed.add(name);
+    }
+  }
+  return { values, problems, failed };
+}
 
 /**
  * Resuelve las variantes `<NOMBRE>_FILE`: devuelve una copia del entorno con el contenido
  * del fichero (sin el salto de línea final) en `<NOMBRE>`. Definir las dos a la vez, o
  * apuntar a un fichero ilegible, es un error de configuración.
  */
-export function expandFileVariables(
-  source: Record<string, string | undefined>,
-  readFile: (path: string) => string = (path) => readFileSync(path, "utf8"),
-): Record<string, string | undefined> {
-  const result = { ...source };
-  const problems: string[] = [];
-  for (const name of FILE_VARIABLES) {
-    const path = source[`${name}_FILE`];
-    if (!path) continue;
-    if (source[name]) {
-      problems.push(`${name}: define ${name} o ${name}_FILE, no las dos`);
-      continue;
-    }
-    try {
-      result[name] = readFile(path).replace(/\r?\n$/, "");
-    } catch {
-      problems.push(`${name}_FILE: no se puede leer el fichero ${path}`);
-    }
-  }
+export function expandFileVariables(source: Source, readFile?: (path: string) => string): Source {
+  const { values, problems } = readFileVariables(source, readFile);
   if (problems.length > 0) throw new EnvError(problems);
-  return result;
+  return values;
 }
 
 /** URL de la base de datos del proceso (`DATABASE_URL` o `DATABASE_URL_FILE`), sin validar el resto. */
@@ -201,35 +292,45 @@ const rateSetting = (fallback: string) =>
 
 export const envSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
-  PORT: z.coerce.number().int().min(1).max(65535).default(3000),
-  FOGARR_URL: required("la URL pública del servidor, p. ej. https://fogarr.midominio.org")
-    .pipe(z.url({ message: "debe ser la URL pública del servidor, p. ej. https://fogarr.midominio.org" }))
-    .refine((value) => !isExampleUrl(value), {
-      message:
-        "es la dirección de ejemplo: pon la URL con la que el navegador y la aplicación abrirán ESTE servidor",
-    }),
+  PORT: integer(1, 65535).default(3000),
+  // Queda como origen, sin barra final.
+  FOGARR_URL: required(PUBLIC_URL_HINT)
+    .trim()
+    .superRefine(problemCheck(publicUrlProblem))
+    .transform((value) => (URL.canParse(value) ? new URL(value).origin : value)),
   FOGARR_SECRET: required("un secreto aleatorio de al menos 32 caracteres (openssl rand -base64 48)")
     .min(32, { message: "mínimo 32 caracteres aleatorios (openssl rand -base64 48)" })
     .refine((value) => !isExampleSecret(value), {
       message: "es un valor de ejemplo: genera uno con `openssl rand -base64 48`",
     }),
-  DATABASE_URL: required("la URL de PostgreSQL, postgresql://usuario:contraseña@host:5432/bd")
-    .regex(/^postgres(ql)?:\/\//, { message: "debe empezar por postgresql://" })
-    .refine((value) => !isExampleSecret(databasePassword(value)) || databasePassword(value) === "", {
-      message:
-        "la contraseña de PostgreSQL es un valor de ejemplo: cambia POSTGRES_PASSWORD (openssl rand -hex 24)",
-    }),
+  DATABASE_URL: required("la URL de PostgreSQL, postgresql://usuario:contraseña@host:5432/bd").superRefine(
+    problemCheck(databaseUrlProblem),
+  ),
+  // Código que pide `/setup` (RF-NUC-03). SECRETO: es un `Secret` desde aquí.
+  FOGARR_SETUP_TOKEN: optionalText
+    .superRefine((value, ctx) => {
+      if (value === undefined) return;
+      if (value.length < 16 || value.length > 256) ctx.addIssue({ code: "custom", message: "debe tener entre 16 y 256 caracteres (openssl rand -hex 16)" });
+      else if (isExampleSecret(value)) ctx.addIssue({ code: "custom", message: "es un valor de ejemplo: genera uno con `openssl rand -hex 16`" });
+    })
+    .transform((value) => (value === undefined ? undefined : new Secret(value))),
   FOGARR_INSTANCE_NAME: z.string().min(1).max(60).default("fogarr"),
   FOGARR_DATA_DIR: z.string().default("/data"),
   // Carpeta con la web compilada (`apps/web/dist`). Vacío = el servidor no sirve la web
   // (desarrollo: la sirve Vite). La imagen la fija a /app/public.
   FOGARR_WEB_DIR: z.string().default(""),
   FOGARR_DEFAULT_LOCALE: z.enum(LOCALES).default(DEFAULT_LOCALE),
-  FOGARR_DEFAULT_TIMEZONE: z.string().default("Europe/Madrid"),
-  FOGARR_DEFAULT_CURRENCY: z.string().length(3).default("EUR"),
+  FOGARR_DEFAULT_TIMEZONE: z
+    .string()
+    .default("Europe/Madrid")
+    .refine(isIanaTimeZone, { message: "debe ser una zona horaria IANA, p. ej. Europe/Madrid" }),
+  FOGARR_DEFAULT_CURRENCY: z
+    .string()
+    .default("EUR")
+    .refine((value) => /^[A-Z]{3}$/.test(value), { message: "debe ser el código de una moneda, tres letras mayúsculas, p. ej. EUR" }),
   FOGARR_REGISTRATION: z.enum(["invite", "open", "closed"]).default("invite"),
-  FOGARR_MAX_MEMBERS: z.coerce.number().int().min(1).max(200).default(20),
-  FOGARR_MAX_UPLOAD_MB: z.coerce.number().int().min(1).max(200).default(15),
+  FOGARR_MAX_MEMBERS: integer(1, 200).default(20),
+  FOGARR_MAX_UPLOAD_MB: integer(1, 200).default(15),
   FOGARR_DISABLED_MODULES: moduleList,
   FOGARR_EPHEMERAL_ENABLED: flag(false),
   FOGARR_WORKER: z.enum(["inline", "off"]).default("inline"),
@@ -251,12 +352,7 @@ export const envSchema = z.object({
   FOGARR_OCR_API_KEY: optionalText,
   FOGARR_OCR_MODEL: modelName(),
   FOGARR_OCR_IMAGE_FORMAT: optionalText.pipe(z.enum(["webp", "jpeg"], { error: "debe ser `webp` o `jpeg`" }).optional()),
-  FOGARR_OCR_TIMEOUT_MS: z.coerce
-    .number({ error: "debe ser un número de milisegundos entre 1000 y 55000" })
-    .int({ message: "debe ser un número de milisegundos entre 1000 y 55000" })
-    .min(1000, { message: "debe ser un número de milisegundos entre 1000 y 55000" })
-    .max(55_000, { message: "debe ser un número de milisegundos entre 1000 y 55000" })
-    .default(30_000),
+  FOGARR_OCR_TIMEOUT_MS: integer(1000, 55_000, "un número de milisegundos").default(30_000),
   FOGARR_OCR_USER_LIMIT: rateSetting("10/5m"),
   FOGARR_OCR_HOUSEHOLD_LIMIT: rateSetting("100/24h"),
   FOGARR_DEVICE_PAIRING: z.enum(["on", "off"]).default("on"),
@@ -276,13 +372,8 @@ export const envSchema = z.object({
     .refine((value) => value === "off" || isCronExpression(value), {
       message: "debe ser una expresión cron de cinco campos (p. ej. `0 3 * * *`) u `off`",
     }),
-  FOGARR_BACKUP_KEEP: z.coerce
-    .number({ error: "debe ser un número entero entre 1 y 365" })
-    .int({ message: "debe ser un número entero entre 1 y 365" })
-    .min(1, { message: "debe ser un número entero entre 1 y 365" })
-    .max(365, { message: "debe ser un número entero entre 1 y 365" })
-    .default(7),
-  FOGARR_ACTIVITY_RETENTION_DAYS: z.coerce.number().int().min(1).default(730),
+  FOGARR_BACKUP_KEEP: integer(1, 365).default(7),
+  FOGARR_ACTIVITY_RETENTION_DAYS: integer(1, null).default(730),
   FOGARR_LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"]).default("info"),
 });
 
@@ -295,29 +386,47 @@ export class EnvError extends Error {
   }
 }
 
-/** Valida un conjunto de variables. Función pura: la usan `getEnv()` y los tests. */
-export function loadEnv(
-  source: Record<string, string | undefined>,
-  readFile?: (path: string) => string,
-): Env {
-  const result = envSchema.safeParse(expandFileVariables(source, readFile));
+/** Lo que ocupa el sitio de una variable obligatoria que está mal, para poder revisar el resto. */
+const STAND_INS: Source = { FOGARR_URL: "http://fogarr.invalid", FOGARR_SECRET: "x".repeat(32), DATABASE_URL: "postgresql://fogarr.invalid/fogarr" };
+
+/**
+ * Valida un conjunto de variables. Función pura: la usan `getEnv()` y los tests. Junta TODOS los
+ * problemas: con una variable mal, lo que depende de varias (OCR, SSO) se revisa igualmente.
+ */
+export function loadEnv(source: Source, readFile?: (path: string) => string): Env {
+  const { values, problems, failed } = readFileVariables(source, readFile);
+  // Un fichero vacío dejaría el asistente abierto a quien creía haberlo protegido.
+  if (source["FOGARR_SETUP_TOKEN_FILE"] && !failed.has("FOGARR_SETUP_TOKEN") && !values["FOGARR_SETUP_TOKEN"]?.trim()) {
+    problems.push("FOGARR_SETUP_TOKEN_FILE: el fichero está vacío; escribe en él el código de instalación (openssl rand -hex 16)");
+  }
+  let result = envSchema.safeParse(values, { error: spanishIssue });
   if (!result.success) {
-    throw new EnvError(
-      result.error.issues.map((issue) => `${issue.path.join(".") || "(entorno)"}: ${issue.message}`),
-    );
+    const invalid = new Set<string>();
+    for (const issue of result.error.issues) {
+      const name = String(issue.path[0] ?? "(entorno)");
+      if (!failed.has(name)) problems.push(`${name}: ${issue.message}`);
+      invalid.add(name);
+    }
+    for (const name of invalid) failed.add(name);
+    const rest = { ...values };
+    for (const name of failed) rest[name] = STAND_INS[name];
+    result = envSchema.safeParse(rest, { error: spanishIssue });
   }
-  const env = result.data;
-  if (env.NODE_ENV === "production" && env.FOGARR_INSECURE_COOKIES && env.FOGARR_URL.startsWith("https://")) {
-    throw new EnvError(["FOGARR_INSECURE_COOKIES: no tiene sentido con una FOGARR_URL https"]);
-  }
-  const ocrProblems = ocrConfigProblems(env);
-  if (ocrProblems.length > 0) throw new EnvError(ocrProblems);
   // Better Auth la lee por su cuenta y la prefiere a `secret`: con ella, las cookies y los
   // secretos TOTP dejarían de depender de FOGARR_SECRET.
-  if (source["BETTER_AUTH_SECRETS"]) throw new EnvError(["BETTER_AUTH_SECRETS: fogarr no la admite; quítala del entorno y usa FOGARR_SECRET"]);
-  const oidcProblems = oidcConfigProblems(env);
-  if (oidcProblems.length > 0) throw new EnvError(oidcProblems);
-  return env;
+  if (source["BETTER_AUTH_SECRETS"]) problems.push("BETTER_AUTH_SECRETS: fogarr no la admite; quítala del entorno y usa FOGARR_SECRET");
+  if (result.success) problems.push(...combinedProblems(result.data).filter((problem) => !failed.has(problem.split(":")[0] ?? "")));
+  if (problems.length > 0 || !result.success) throw new EnvError([...new Set(problems)]);
+  return result.data;
+}
+
+/** Lo que depende de más de una variable. */
+function combinedProblems(env: Env): string[] {
+  const cookies =
+    env.NODE_ENV === "production" && env.FOGARR_INSECURE_COOKIES && env.FOGARR_URL.startsWith("https://")
+      ? ["FOGARR_INSECURE_COOKIES: no tiene sentido con una FOGARR_URL https; quítala"]
+      : [];
+  return [...cookies, ...ocrConfigProblems(env), ...oidcConfigProblems(env)];
 }
 
 type OidcVariables = Pick<Env, "FOGARR_OIDC_ISSUER" | "FOGARR_OIDC_CLIENT_ID" | "FOGARR_OIDC_CLIENT_SECRET" | "FOGARR_OIDC_AUTO_REGISTER" | "FOGARR_INSECURE_COOKIES">;
@@ -516,7 +625,7 @@ export function oidcAutoRegisterWarning(env: Pick<Env, "FOGARR_OIDC_AUTO_REGISTE
  * Clave separada por propósito, derivada de `FOGARR_SECRET` con HKDF-SHA256
  * (03-tenancy-y-seguridad.md, apartado 6): el secreto maestro nunca se usa directamente.
  */
-export function deriveSecret(secret: string, purpose: "auth" | "guest" | "settings" | "pairing" | "recovery-codes"): string {
+export function deriveSecret(secret: string, purpose: "auth" | "guest" | "settings" | "pairing" | "recovery-codes" | "setup-code"): string {
   return Buffer.from(hkdfSync("sha256", secret, "fogarr", `fogarr:${purpose}`, 32)).toString("base64url");
 }
 
@@ -564,6 +673,65 @@ export function insecureUrlWarning(env: Pick<Env, "FOGARR_URL" | "FOGARR_INSECUR
     "FOGARR_URL es http:// y la cookie de sesión lleva Secure: los navegadores la descartarán y no se podrá " +
     "iniciar sesión. Usa HTTPS o, solo en una red local, define FOGARR_INSECURE_COOKIES=true"
   );
+}
+
+/** Nombres que solo existen dentro de una red: reservados, o de uso habitual en routers domésticos. */
+const LOCAL_SUFFIXES = [".localhost", ".local", ".lan", ".home", ".home.arpa", ".internal", ".test"];
+
+/**
+ * ¿`FOGARR_URL` es de esta máquina o de una red privada? Decide si el asistente pide código
+ * (RF-NUC-03). El rango de Tailscale (100.64.0.0/10) NO cuenta: una máquina con esa dirección suele
+ * ser un VPS, y Docker abre el puerto también en su dirección pública. Ante la duda, no es local.
+ */
+export function isLocalUrl(publicUrl: string): boolean {
+  // `URL` ya normaliza las formas raras de una IPv4 (`0x7f.1`, `2130706433`).
+  const host = new URL(publicUrl).hostname.toLowerCase().replace(/\.$/, "");
+  if (host.startsWith("[")) {
+    // Bucle local, direcciones únicas locales (fc00::/7) y de enlace local (fe80::/10).
+    return host === "[::1]" || /^\[(f[cd][0-9a-f]{2}|fe[89ab][0-9a-f]):/.test(host);
+  }
+  const v4 = /^(\d+)\.(\d+)\.\d+\.\d+$/.exec(host);
+  if (v4) {
+    const [a, b] = [Number(v4[1]), Number(v4[2])];
+    return a === 127 || a === 10 || (a === 192 && b === 168) || (a === 172 && b >= 16 && b <= 31) || (a === 169 && b === 254);
+  }
+  // Un nombre sin puntos (`http://nas:3000`) solo se resuelve dentro de la red.
+  return !host.includes(".") || LOCAL_SUFFIXES.some((suffix) => host.endsWith(suffix));
+}
+
+/** Sin letras que se confundan entre sí (base32 de Crockford). */
+const CODE_ALPHABET = "0123456789abcdefghjkmnpqrstvwxyz";
+
+export interface SetupCode {
+  secret: Secret;
+  /** Lo ha puesto el servidor: solo entonces se escribe en su registro (`setupCodeNotice`). */
+  generated: boolean;
+}
+
+/**
+ * Código que pide `/setup` (RF-NUC-03): `FOGARR_SETUP_TOKEN` o, si falta y `FOGARR_URL` no es local,
+ * uno propio de 80 bits; `null`, el asistente no lo pide. El propio se deriva de `FOGARR_SECRET`:
+ * es el mismo en cada arranque y en cada réplica sin guardarlo en ningún sitio, y no revela el secreto.
+ */
+export function setupCodeOf(env: Pick<Env, "FOGARR_URL" | "FOGARR_SECRET" | "FOGARR_SETUP_TOKEN">): SetupCode | null {
+  if (env.FOGARR_SETUP_TOKEN) return { secret: env.FOGARR_SETUP_TOKEN, generated: false };
+  if (isLocalUrl(env.FOGARR_URL)) return null;
+  const bytes = Buffer.from(deriveSecret(env.FOGARR_SECRET, "setup-code"), "base64url");
+  // 256 es múltiplo de 32: el resto no favorece a ninguna letra.
+  const letters = Array.from(bytes.subarray(0, 16), (byte) => CODE_ALPHABET[byte % CODE_ALPHABET.length]).join("");
+  return { secret: new Secret(letters.replace(/(.{4})(?=.)/g, "$1-")), generated: true };
+}
+
+/**
+ * Línea del registro que dice cuál es el código mientras el asistente está sin completar. ÚNICA
+ * excepción a «no se registran secretos» (03-tenancy-y-seguridad.md, apartado 5.1): quien instala no
+ * tiene otro sitio donde leer el que ha generado el servidor. El que puso él no se escribe nunca.
+ */
+export function setupCodeNotice(env: Pick<Env, "FOGARR_URL">, code: SetupCode): string {
+  const page = `${env.FOGARR_URL}/setup`;
+  return code.generated
+    ? `Código de instalación: ${code.secret.reveal()} (te lo pide ${page} para crear la cuenta administradora)`
+    : `Código de instalación: es el valor de FOGARR_SETUP_TOKEN (te lo pide ${page} para crear la cuenta administradora)`;
 }
 
 export function toRuntimeEnv(env: Env): RuntimeEnv {

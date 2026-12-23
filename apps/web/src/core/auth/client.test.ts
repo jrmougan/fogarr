@@ -32,6 +32,15 @@ describe("cliente de /api/auth", () => {
     expect(await signIn("ana@fogarr.test", "x")).toEqual({ ok: true });
   });
 
+  it("RF-NUC-11: en una dirección que no es la de fogarr, el motivo trae el aviso del servidor con la correcta", async () => {
+    server(403, { code: "WRONG_ADDRESS", status: 403, message: "Ábrelo en https://casa.fogarr.test" });
+    const wrong = { ok: false, reason: "unavailable", message: "Ábrelo en https://casa.fogarr.test" };
+    expect(await signIn("ana@fogarr.test", "x")).toEqual(wrong);
+    expect(await startSso("/", vi.fn())).toEqual(wrong);
+    server(403, { code: "FORBIDDEN", status: 403, message: "No" });
+    expect(await signIn("ana@fogarr.test", "x")).toEqual({ ok: false, reason: "unavailable" });
+  });
+
   it("RF-NUC-15 (segundo paso): cada clase de código va a su ruta, y solo con el código", async () => {
     const sent = server(200, { token: "t", user: {} });
     expect(await verifySecondFactor("123 456", "totp")).toEqual({ ok: true });

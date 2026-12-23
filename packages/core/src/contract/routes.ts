@@ -112,6 +112,9 @@ import {
   reminderUpdateInputSchema,
   registerOutputSchema,
   serverMetaSchema,
+  firstStepsSchema,
+  setupCheckCodeInputSchema,
+  setupCheckCodeOutputSchema,
   setupRunInputSchema,
   setupRunOutputSchema,
   setupStatusSchema,
@@ -184,9 +187,19 @@ export const coreContract = {
       .route({ method: "GET", path: "/setup", summary: "¿Falta completar el asistente de instalación?" })
       .input(z.object({}))
       .output(setupStatusSchema),
+    // Comprueba el código en el primer paso, sin crear nada; cuenta para el mismo límite que `run`.
+    checkCode: base
+      .meta({ public: true, since: 45 })
+      .errors({ SETUP_TOKEN_REQUIRED: { status: 403, message: "Hace falta el código de instalación" } })
+      .route({ method: "POST", path: "/setup/code", summary: "Comprueba el código de instalación" })
+      .input(setupCheckCodeInputSchema)
+      .output(setupCheckCodeOutputSchema),
     run: base
       .meta({ public: true, since: 2 })
-      .errors({ SETUP_ALREADY_DONE: { status: 409, message: "La instalación ya se ha completado" } })
+      .errors({
+        SETUP_ALREADY_DONE: { status: 409, message: "La instalación ya se ha completado" },
+        SETUP_TOKEN_REQUIRED: { status: 403, message: "Hace falta el código de instalación" },
+      })
       .route({
         method: "POST",
         path: "/setup",
@@ -409,6 +422,20 @@ export const coreContract = {
       .route({ method: "POST", path: householdRoute("/status"), summary: "Cambia el estado del hogar: activo, saldando cuentas o archivado" })
       .input(householdParams.extend(householdSetStatusInputSchema.shape))
       .output(householdDetailSchema),
+  },
+  // Tarjeta «Primeros pasos» de MI miembro en el hogar (RF-NUC-04). Cerrarla es una preferencia
+  // propia: vale con ser miembro, también con el hogar archivado, y repetirla es inocuo.
+  firstSteps: {
+    get: base
+      .meta({ module: "core", permission: "core.household.read", since: 45 })
+      .route({ method: "GET", path: householdRoute("/first-steps"), summary: "Mis primeros pasos en el hogar y cuáles están hechos" })
+      .input(householdParams)
+      .output(firstStepsSchema),
+    close: base
+      .meta({ module: "core", permission: "core.household.read", since: 45 })
+      .route({ method: "POST", path: householdRoute("/first-steps/close"), summary: "Cierra para siempre mi tarjeta de primeros pasos en este hogar" })
+      .input(householdParams)
+      .output(firstStepsSchema),
   },
   members: {
     list: base

@@ -1144,9 +1144,11 @@ describe.skipIf(!integrationDatabaseAvailable())("adjuntos (PostgreSQL y disco)"
         ["borrado desde otra web", await request("DELETE", H(casaA, `/attachments/${victim}`), { cookie: ana.cookie, origin: "https://atacante.example" })],
         ["borrado sin origen", await request("DELETE", H(casaA, `/attachments/${victim}`), { cookie: ana.cookie, origin: null })],
       ];
+      // Con un `Origin` ajeno, el error dice la dirección correcta; en los demás casos, no.
+      const foreign = new Set(["formulario multipart de otra web", "origen parecido", "origen http del mismo anfitrión", "origen `null` (iframe aislado)", "borrado desde otra web"]);
       for (const [label, reply] of attempts) {
         expect(reply.status, label).toBe(403);
-        expect(reply.json, label).toMatchObject({ code: "FORBIDDEN" });
+        expect(reply.json, label).toMatchObject({ code: foreign.has(label) ? "WRONG_ADDRESS" : "FORBIDDEN" });
       }
       expect(await footprint()).toBe(before);
       expect((await rowOf(victim)).deletedAt).toBeNull();

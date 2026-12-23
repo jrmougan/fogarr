@@ -13,6 +13,8 @@
 .env.*
 !.env.example
 data
+# Copias de seguridad sacadas del contenedor (docs/instalacion.md).
+copias
 docs
 # La aplicación móvil no forma parte de la imagen: solo su package.json, que el
 # lockfile del workspace necesita para instalar con --frozen-lockfile.

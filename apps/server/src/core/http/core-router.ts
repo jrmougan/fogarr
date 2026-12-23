@@ -26,6 +26,7 @@ import { allocateCost, deallocateCost, linkCosts, listCosts, listCostTargets, si
 import { resolveEntities } from "@/core/entities";
 import { clearPushToken, clientInfoOf, createPairing, exchangeToken, listDevices, removeCurrentDevice, removeDevice, setPushToken } from "@/core/devices";
 import { createDocument, getDocument, listDocuments, removeDocument, updateDocument } from "@/core/documents";
+import { closeFirstSteps, getFirstSteps, isFirstStepsOpen } from "@/core/first-steps";
 import { getCurrentExport, openExport, requestExport } from "@/core/export";
 import {
   createHousehold,
@@ -50,7 +51,7 @@ import { countUnreadNotifications, getNotification, householdsWithUnread, listNo
 import { listCalendar } from "@/core/calendar";
 import { completeReminder, createReminder, getReminder, listReminders, removeReminder, skipReminder, snoozeReminder, updateReminder } from "@/core/reminders";
 import { pullChanges } from "@/core/sync";
-import { completeSetup, getSetupStatus } from "@/core/setup";
+import { checkSetupCode, completeSetup, getSetupStatus } from "@/core/setup";
 import {
   changePassword,
   completePasswordReset,
@@ -97,9 +98,12 @@ function reload(context: HandlerContext): Promise<LoadedHouseholdContext> {
   return context.deps.loadHouseholdContext(requiredActor(context.actor), ctx.householdId, context.deps.now());
 }
 
+async function detailOf(context: HandlerContext, { ctx, source }: LoadedHouseholdContext) {
+  return { ...(await getHouseholdDetail(ctx, source, listing(context))), firstSteps: await isFirstStepsOpen(ctx) };
+}
+
 async function freshDetail(context: HandlerContext) {
-  const { ctx, source } = await reload(context);
-  return getHouseholdDetail(ctx, source, listing(context));
+  return detailOf(context, await reload(context));
 }
 
 /** Lo que necesita gestionar el segundo factor (RF-NUC-15). */
@@ -130,7 +134,10 @@ export const coreRouter = api.core.router({
     get: api.core.meta.get.handler(({ context }) => getServerMeta(context.deps.config)),
   },
   setup: {
-    status: api.core.setup.status.handler(() => getSetupStatus()),
+    status: api.core.setup.status.handler(({ context }) => getSetupStatus(context.deps.setupToken)),
+    checkCode: api.core.setup.checkCode.handler(({ input, context }) =>
+      checkSetupCode(input.setupToken, { setupToken: context.deps.setupToken, clientIp: context.clientIp, now: context.deps.now() }),
+    ),
     run: api.core.setup.run.handler(async ({ input, context }) => {
       const { deps } = context;
       const { output, setCookies } = await completeSetup(input, {
@@ -141,6 +148,7 @@ export const coreRouter = api.core.router({
         signIn: deps.auth.signIn,
         personalHouseholdName: context.t("core.household.personal"),
         clientIp: context.clientIp,
+        setupToken: deps.setupToken,
         now: deps.now(),
       });
       for (const cookie of setCookies) context.responseHeaders.append("set-cookie", cookie);
@@ -256,10 +264,7 @@ export const coreRouter = api.core.router({
         now: context.deps.now(),
       });
     }),
-    get: api.core.households.get.handler(({ context }) => {
-      const { ctx, source } = required(context.household);
-      return getHouseholdDetail(ctx, source, listing(context));
-    }),
+    get: api.core.households.get.handler(({ context }) => detailOf(context, required(context.household))),
     update: api.core.households.update.handler(async ({ input, context }) => {
       await updateHousehold(context.ctx, input);
       return freshDetail(context);
@@ -268,6 +273,10 @@ export const coreRouter = api.core.router({
       await setHouseholdStatus(context.ctx, input);
       return freshDetail(context);
     }),
+  },
+  firstSteps: {
+    get: api.core.firstSteps.get.handler(({ context }) => getFirstSteps(context.ctx, { pairingEnabled: context.deps.config.devicePairing })),
+    close: api.core.firstSteps.close.handler(({ context }) => closeFirstSteps(context.ctx, { pairingEnabled: context.deps.config.devicePairing })),
   },
   members: {
     list: api.core.members.list.handler(({ input, context }) => listMembers(context.ctx, input)),

@@ -3,7 +3,7 @@ import { useState, type FormEvent } from "react";
 import { useTranslations } from "use-intl";
 import { useRegister } from "@fogarr/core/client";
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "@fogarr/core/contract";
-import { api, errorCode, errorStatus, errorText } from "@/core/api";
+import { api, errorCode, errorStatus, errorText, wrongAddressText } from "@/core/api";
 import { confirmSession, signIn } from "@/core/auth";
 import { getLocale } from "@/core/i18n";
 import { Button, TextField } from "@/ui";
@@ -69,7 +69,7 @@ export function RegisterForm({ inviteToken, onSignedIn }: { inviteToken?: string
           ? t("errors.VALIDATION_ERROR")
           : ["REGISTRATION_CLOSED", "INVITE_REQUIRED", "HOUSEHOLD_FULL"].includes(errorCode(register.error) ?? "")
             ? errorText(register.error)
-            : t("core.server.unreachable");
+            : (wrongAddressText(register.error) ?? t("core.server.unreachable"));
 
   return (
     <form className="flex flex-col gap-4" onSubmit={(event) => void submit(event)} data-testid="register-form">

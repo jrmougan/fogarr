@@ -43,6 +43,9 @@ test-results/
 # datos locales del servidor (adjuntos, copias)
 /data/
 
+# copias de seguridad sacadas del contenedor (docs/instalacion.md)
+/copias/
+
 # varios
 .DS_Store
 *.pem

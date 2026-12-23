@@ -2,7 +2,7 @@ import { useState, type FormEvent } from "react";
 import { useTranslations } from "use-intl";
 import { useAccountSecurity, useChangePassword } from "@fogarr/core/client";
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, type SsoError } from "@fogarr/core/contract";
-import { errorCode, errorStatus, errorText } from "@/core/api";
+import { errorCode, errorStatus, errorText, wrongAddressText } from "@/core/api";
 import { Button, Card, CheckboxField, TextField } from "@/ui";
 import { SsoCard } from "./sso-card";
 import { TwoFactorCard } from "./two-factor-card";
@@ -80,7 +80,7 @@ function PasswordCard() {
           ? t("errors.VALIDATION_ERROR")
           : errorCode(change.error) === "PASSWORD_INCORRECT"
             ? errorText(change.error)
-            : t("core.server.unreachable");
+            : (wrongAddressText(change.error) ?? t("core.server.unreachable"));
 
   return (
     <Card title={t("core.account.passwordTitle")}>

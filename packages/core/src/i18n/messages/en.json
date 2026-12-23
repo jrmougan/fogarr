@@ -48,6 +48,7 @@
     },
     "widget": {
       "activity": "Recent activity",
+      "firstSteps": "First steps",
       "upcoming": "Coming up"
     },
     "dashboard": {

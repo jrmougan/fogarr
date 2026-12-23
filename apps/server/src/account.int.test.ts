@@ -696,7 +696,7 @@ describe.skipIf(!integrationDatabaseAvailable())("cuenta: perfil y contraseña (
       for (const origin of ["https://otra.web", "https://fogarr.test.otra.web", "null", null]) {
         for (const reply of [await patchMe(ana, { name: "Desde fuera", locale: "en" }, { origin }), await change(ana, password, { origin })]) {
           expect(reply.status, String(origin)).toBe(403);
-          expect(reply.json).toMatchObject({ code: "FORBIDDEN" });
+          expect(reply.json).toMatchObject({ code: origin === null ? "FORBIDDEN" : "WRONG_ADDRESS" });
         }
       }
       // Un formulario de otra web (`text/plain` o `x-www-form-urlencoded`) con la cookie, tampoco.

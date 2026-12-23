@@ -257,6 +257,9 @@
       "accountIntro": "Esta cuenta será la administradora de la instalación",
       "name": "Nombre",
       "passwordHint": "Al menos {min} caracteres",
+      "token": "Código de instalación",
+      "tokenHint": "Demuestra que el servidor es tuyo. Para verlo, ejecuta esta orden en la máquina donde está instalado, en la carpeta de fogarr. Si pusiste FOGARR_SETUP_TOKEN en .env, es ese valor",
+      "checkingToken": "Comprobando…",
       "householdTitle": "Tu hogar",
       "householdIntro": "El primer hogar compartido. Además tendrás un hogar personal solo para ti",
       "householdName": "Nombre del hogar",
@@ -272,7 +275,7 @@
       "summaryModules": "Módulos activos",
       "summaryNoModules": "Ninguno",
       "appTitle": "La aplicación para el móvil",
-      "appBody": "Instala la aplicación de fogarr desde App Store, Google Play o el APK de GitHub Releases y emparéjala con esta instalación desde «Cuenta → Dispositivos» (/account/devices)",
+      "appBody": "Cuando se publique, podrás instalar la aplicación de fogarr desde App Store, Google Play o el APK de GitHub Releases y emparejarla con esta instalación desde «Cuenta → Dispositivos» (/account/devices). Hasta entonces, usa fogarr desde el navegador",
       "pushTitle": "Notificaciones push",
       "pushBody": "La única llamada saliente activa por defecto es el servicio push de Expo, que recibe avisos con contenido genérico. Se desactiva con FOGARR_PUSH=off",
       "finish": "Crear la instalación",
@@ -739,7 +742,17 @@
     },
     "widget": {
       "activity": "Actividad reciente",
+      "firstSteps": "Primeros pasos",
       "upcoming": "Próximamente"
+    },
+    "firstSteps": {
+      "done": "Hecho",
+      "dismiss": "No volver a mostrar",
+      "dismissError": "No se ha podido quitar esta tarjeta. Inténtalo de nuevo",
+      "invite": "Invita a quien vive contigo",
+      "inviteHint": "Crea un enlace de invitación y envíaselo",
+      "pairDevice": "Empareja tu móvil",
+      "pairDeviceHint": "La aplicación todavía no está en las tiendas. Cuando la tengas instalada, emparéjala desde aquí"
     },
     "reminders": {
       "title": "Recordatorios",
@@ -1724,6 +1737,8 @@
     "PAYLOAD_TOO_LARGE": "El fichero es demasiado grande",
     "UNSUPPORTED_FILE_TYPE": "Ese tipo de fichero no se admite. Sube una imagen (JPEG, PNG o WebP) o un PDF",
     "SETUP_ALREADY_DONE": "La instalación ya se ha completado",
+    "WRONG_ADDRESS": "Has abierto fogarr en una dirección distinta de la suya, y así no se puede entrar ni guardar cambios. Ábrelo en {url}",
+    "SETUP_TOKEN_REQUIRED": "El código de instalación no es correcto",
     "HOUSEHOLD_NOT_WRITABLE": "El hogar no admite este cambio en su estado actual (archivado o saldando cuentas)",
     "INVALID_TRANSITION": "Ese cambio de estado no es posible",
     "POLICY_NOT_ALLOWED": "Este tipo de hogar no lo permite",

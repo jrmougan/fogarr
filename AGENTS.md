@@ -26,6 +26,7 @@ implementar algo, lee su especificación.
 | Qué entra en el MVP, RLS, licencia | `docs/decisiones/0008-decisiones-de-alcance.md` (en parte modificado por `0014`) |
 | Núcleo amplio y módulos finos, orden de las fases y cuándo se apaga killbill | `docs/decisiones/0014-nucleo-amplio-y-hoja-de-ruta.md` |
 | Cómo se encajan los agentes (MCP) y cómo declara sus herramientas un módulo | `docs/arquitectura/05-clientes-y-api.md`, apartado 2.6 |
+| Cómo se instala, actualiza y restaura (para quien no programa) | `docs/instalacion.md` |
 | Cómo se emite y se entrega un evento, y qué garantiza el bus | `docs/decisiones/0010-bus-de-eventos.md` |
 
 Si el código y la documentación se contradicen, se corrige uno de los dos en el mismo cambio.
@@ -178,7 +179,8 @@ desarrollo SÍ valida el entorno al arrancar: necesita `DATABASE_URL`, `FOGARR_U
    en una transacción lleva `-- fogarr:no-transaction` en la primera línea. Los `id` los
    genera el servidor con `createId()` y `updatedAt` se fija a mano en cada actualización.
 10. **Nada de `console.log`** fuera de `scripts/` (registro con `logger` de `@/core/kernel`).
-    Nunca se registran importes con nombres, tokens ni secretos.
+    Nunca se registran importes con nombres, tokens ni secretos (única excepción: el código de
+    instalación que genera el servidor, `03-tenancy-y-seguridad.md`, apartado 5.1).
 11. **El servidor no contiene interfaz**: ni React, ni JSX, ni ficheros `.tsx`. `hono` solo
     se importa desde `src/main.ts`, `src/app.ts` y `src/core/http/`; toda ruta de negocio
     es un procedimiento del contrato, nunca una ruta de Hono suelta.
@@ -208,6 +210,18 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   mismos pasos que el canje (`core/invites/claim.service.ts`). Faltan:
   verificar el correo y sesiones activas. `resolveActor` acepta `Authorization: Bearer` con un *token* de acceso de
   dispositivo (`fgd_a_…`) o con una clave de API (`fgr_…`); cualquier otro, 401.
+- **Instalación** (RF-NUC-01, 03 y 04, API revisión 45; `docs/instalacion.md`,
+  `docs/cambios/2026-12-20-instalar-sin-conocer-al-autor.md`): la guía es para quien no programa; quien
+  cambie una orden, una variable o un mensaje de arranque la actualiza, y toda orden que lleve se ha
+  ejecutado tal cual. Compose publica el puerto en toda la red (`FOGARR_BIND`) y
+  `docker-compose.https.yml` añade Caddy, sin registro de accesos, y lo limita a 127.0.0.1. El código de
+  instalación lo pide `/setup` si `FOGARR_URL` no es local (`isLocalUrl`): `FOGARR_SETUP_TOKEN` o uno derivado de
+  `FOGARR_SECRET` (`setupCodeOf`), que `main.ts` escribe en el registro: es la ÚNICA excepción a no registrar secretos.
+  «Primeros pasos» (`@/core/first-steps`) guarda su estado en `core_member.preferences` y solo lo abren
+  el asistente y `admitMember`. Faltan: publicar la imagen (la guía compila en local; la propuesta dice
+  qué cambia), el paso de las notificaciones, los enlaces a las tiendas, la tarjeta en la aplicación
+  y medir los requisitos en una Raspberry Pi. Nadie ha probado un certificado real de Let's Encrypt. Sus
+  decisiones están confirmadas (2026-12-23) en la propuesta.
 - **Segundo factor y SSO** (RF-NUC-15 y 16, API revisión 28;
   `docs/cambios/2026-12-20-segundo-factor-y-sso.md`): TOTP opcional; el plugin `twoFactor` de
   Better Auth solo lleva el segundo paso (`core/auth/two-factor`) y la gestión es propia
@@ -781,7 +795,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   `fogarr_theme` en el navegador, aplicado por `public/theme.js`). Faltan: las entradas
   `secondary` de las pantallas que aún no existen (se pintan solas cuando su ruta se añade a
   `SECONDARY_ROUTES`; hoy solo las de Gastos: saldos, presupuestos, recurrentes, categorías y ajustes; el historial de pagos se abre desde las pestañas de Gastos), «Actividad» en «Más» (no hay pantalla; la
-  actividad solo se ve en el widget), el widget «Primeros pasos», la
+  actividad solo se ve en el widget), la
   búsqueda de la cabecera, personalizar el panel (v1) y guardar el tema en la cuenta. Los
   widgets de los módulos siguen siendo marcadores, salvo «Saldo», «Pagos por confirmar», «Últimos gastos» y «Listas». El acceso por módulo (RF-NUC-36) es v1:
   hoy un módulo solo se oculta a un miembro por los permisos de su rol. La web **no** es
@@ -862,7 +876,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   decisiones de sus propuestas están confirmadas, salvo dos que siguen abiertas
   (`docs/spec/99-preguntas-abiertas.md`): cámara del sistema o propia, y qué enseña el widget
   de Listas.
-- Trazabilidad: `pnpm spec:check` da 352 de 453, con «Imputar a» (RF-NUC-174), Mantenimiento, Vehículos (46 de 56, sus 23 MVP incluidos), Mascotas (61 de 73, sus 39 MVP incluidos), las propuestas a listas (RF-NUC-170 y 171, RF-LIS-36) y la agenda (RF-NUC-105 descartado) (110 del núcleo, cuyos 59 requisitos MVP
+- Trazabilidad: `pnpm spec:check` da 354 de 453, con «Primeros pasos» y el código de instalación, «Imputar a» (RF-NUC-174), Mantenimiento, Vehículos (46 de 56, sus 23 MVP incluidos), Mascotas (61 de 73, sus 39 MVP incluidos), las propuestas a listas (RF-NUC-170 y 171, RF-LIS-36) y la agenda (RF-NUC-105 descartado) (112 del núcleo, cuyos 59 requisitos MVP
   tienen ya alguna prueba; los 53 MVP de Gastos y los 18 MVP de Listas, migración desde
   killbill incluida, 2 v1 de Listas en la aplicación, RF-LIS-17 y 18, en parte, y 2 v1 de
   Gastos: RF-GAS-57 y, en parte, RF-GAS-75 en la aplicación, sin «Editar» en «Pendientes»).

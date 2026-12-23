@@ -13,6 +13,6 @@ export const Route = createFileRoute("/_public/setup")({
 });
 
 function SetupRoute() {
-  const { registry } = Route.useRouteContext();
-  return <SetupPage descriptors={registry.descriptors} />;
+  const { registry, setupTokenRequired } = Route.useRouteContext();
+  return <SetupPage descriptors={registry.descriptors} tokenRequired={setupTokenRequired} />;
 }

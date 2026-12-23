@@ -23,6 +23,9 @@ export interface FetchHandler {
  * claves de API no la llevan).
  */
 export const WEB_ONLY_API_ROUTES: readonly string[] = [
+  // El asistente crea la cuenta administradora: otra web no puede completarlo desde un navegador de la red.
+  "/api/v1/setup",
+  "/api/v1/setup/code",
   "/api/v1/register",
   "/api/v1/invites/preview",
   "/api/v1/invites/claim",
