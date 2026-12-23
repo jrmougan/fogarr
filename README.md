@@ -50,6 +50,8 @@ docker compose up -d --build --wait
 ```
 
 El puerto 3000 (`FOGARR_PORT`) solo se abre en la propia máquina, salvo con `FOGARR_BIND=0.0.0.0`.
+Una vez dentro, quien administra la instalación ve en «Administración» si algo falla (también las copias),
+crea cuentas, genera enlaces de contraseña y pide copias; restaurar una se hace en la terminal.
 `GET /api/health` dice si el servidor está bien, y `GET /api/v1/meta`, qué versión de la API ofrece.
 El contenedor está pensado para funcionar con 512 MB de memoria (`FOGARR_MEM_LIMIT`).
 

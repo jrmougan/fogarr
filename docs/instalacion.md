@@ -158,25 +158,36 @@ aplicación solo acepta `https://`.
 
 ## 6. Copias de seguridad
 
-Cada noche a las 03:00 (hora UTC, salvo que pongas `TZ=Europe/Madrid` en `.env`) fogarr guarda una
-copia de la base de datos y conserva las 7 últimas. Pero **está en la misma máquina y no incluye
-fotos ni documentos**. Haz tú una completa de vez en cuando:
+Hay tres maneras de tener una copia, y **solo la última incluye las fotos y los documentos**:
+
+| Copia | Qué lleva | Cuántas se guardan |
+|---|---|---|
+| La de cada noche, a las 03:00 (hora UTC, salvo que pongas `TZ=Europe/Madrid` en `.env`) | Base de datos | Las 7 últimas |
+| La que pides en la web: «Administración → Copias → Hacer una copia ahora» | Base de datos | Las 5 últimas |
+| La completa, con la orden de abajo | Base de datos, fotos y documentos | Todas, hasta que las borres |
+
+**Para copiar también las fotos y los documentos**, haz una completa de vez en cuando:
 
 ```bash
 docker compose exec app fogarr backup --with-attachments
 ```
 
-y sácala, con todas las demás, a la carpeta `copias`:
+Todas se quedan **en la misma máquina**: si se estropea el disco, se pierden con lo demás. Sácalas a
+la carpeta `copias`:
 
 ```bash
 mkdir -p copias
 docker compose cp app:/data/backups/. copias/
 ```
 
-Llévate esa carpeta **y el fichero `.env`** a otro equipo o a un disco externo (con `rsync` o
+y llévate esa carpeta **y el fichero `.env`** a otro equipo o a un disco externo (con `rsync` o
 `restic`, por ejemplo). Llevan los datos de todos los hogares sin cifrar: guárdalos en un sitio
-privado. Las copias hechas a mano no se borran solas; para borrar una,
+privado. Para borrar una copia completa que ya no quieras,
 `docker compose exec app rm /data/backups/<fichero>`.
+
+**Comprueba de vez en cuando que se hacen.** «Administración → Estado», que solo ve quien administra la
+instalación, dice si la última copia ha fallado, si es demasiado antigua o si queda poco disco, y qué
+hacer en cada caso. fogarr no te avisa por su cuenta: hay que entrar a mirarlo.
 
 ## 7. Actualizar
 
@@ -236,9 +247,11 @@ docker compose up -d --wait
 
 Para volver a la última versión más adelante, `git checkout main` y sigue el apartado 7.
 
+<!-- «Administración → Copias» enlaza a este título: si cambia, cambia también el enlace de la web. -->
 ## 9. Restaurar una copia
 
-Sustituye **todo** lo que haya por lo que tenía la copia. La orden comprueba el fichero, explica qué
+Se hace aquí, en la terminal; en la web no se puede. Sustituye **todo** lo que haya por lo que tenía la
+copia. La orden comprueba el fichero, explica qué
 va a borrar y pide confirmación: escribe exactamente lo que pida, `fogarr` si ya hay datos o `s` si la
 instalación está vacía. **Tiene que acabar en `Restauración terminada`**; si dice `No se ha restaurado
 nada`, repítela. Con fogarr en marcha en la misma máquina:
@@ -250,8 +263,10 @@ docker compose run --rm --no-deps --entrypoint fogarr app restore /data/backups/
 docker compose up -d --wait
 ```
 
-Si acaba en `.tar`, incluye fotos y documentos; si acaba en `.sql.gz`, solo la base de datos.
-Las fotos que había antes no se borran: quedan apartadas en `/data/attachments.antes-de-restaurar-…`.
+Si acaba en `.tar`, incluye fotos y documentos; las que había antes no se borran: quedan apartadas en
+`/data/attachments.antes-de-restaurar-…`. Si acaba en `.sql.gz`, como las de cada noche y las pedidas en
+la web, solo recupera la base de datos: las fotos de esta máquina se quedan como están y, en una
+máquina nueva, **faltarán**.
 
 **En una máquina nueva**: sigue los apartados 1 y 2, pero en lugar de generar los secretos copia tu
 `.env` de siempre. Si la dirección cambia, corrige `FOGARR_URL`. Arranca (apartado 4) **sin completar el
@@ -270,7 +285,8 @@ necesitarlo.
 
 ## 10. Problemas frecuentes
 
-Lo primero, siempre: qué está en marcha y qué dice.
+Si puedes entrar en la web, mira antes «Administración → Estado»: dice qué falla y qué hacer. Si no,
+empieza por ver qué está en marcha y qué dice.
 
 ```bash
 docker compose ps -a
@@ -297,16 +313,18 @@ El motivo de que no arranque suele estar en la última (la base de datos) o en l
 | `no conoce` una migración | La versión instalada es anterior a los datos: apartado 8 |
 | La compilación se corta sin explicación o con `Killed` | Falta memoria: cierra otros programas o añade memoria de intercambio |
 
-**Alguien ha olvidado su contraseña.** fogarr no envía correos. Esta orden imprime un enlace de un
-solo uso, válido una hora, que le das tú. Al usarlo se desvinculan sus móviles y sus claves de API:
+**Alguien ha olvidado su contraseña.** fogarr no envía correos. En «Administración → Usuarios», abre su
+cuenta y pulsa «Generar enlace de contraseña»: es de un solo uso, vale una hora y se lo das tú. Al usarlo
+se desvinculan sus móviles y sus claves de API.
+
+**Alguien ha perdido el móvil y los códigos de la verificación en dos pasos.** En la misma página,
+«Quitar la verificación en dos pasos». Asegúrate antes de que quien te lo pide es esa persona.
+
+**Quien no puede entrar eres tú**, y nadie más administra la instalación. Lo mismo, desde la terminal: la
+primera orden imprime el enlace para la contraseña y la segunda quita la verificación en dos pasos.
 
 ```bash
 docker compose exec app fogarr user reset-password ana@ejemplo.org
-```
-
-**Alguien ha perdido el móvil y los códigos de la verificación en dos pasos:**
-
-```bash
 docker compose exec app fogarr user disable-2fa ana@ejemplo.org
 ```
 
