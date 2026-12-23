@@ -5,7 +5,7 @@ import { hashPassword, settleLastSeen } from "@/core/auth";
 import { loadEnv } from "@/core/config";
 import { lockInstanceAdmins } from "@/core/instance";
 import { logger } from "@/core/kernel";
-import { connectionsWaitingForLock, integrationDatabaseAvailable, integrationDb, useFreshDatabase, type FreshDatabase } from "@/core/testing/integration";
+import { connectionsWaitingForLock, integrationDatabaseAvailable, integrationDb, useFreshDatabase, withSingleConnection, type FreshDatabase } from "@/core/testing/integration";
 import { createPasswordReset } from "@/core/users";
 import { registry } from "@/modules/registry";
 import { createApp } from "./app";
@@ -254,6 +254,9 @@ describe.skipIf(!integrationDatabaseAvailable())("administración de cuentas (Po
     for (const [method, path, body, status] of actions) ok(await call(method, path, body, { cookie: admin.cookie }), status);
 
     await setConfirmedAt(admin.id, new Date(Date.now() - 10 * 60_000));
+    await allRejected(admin.cookie);
+    // Ni una marca del futuro, si el reloj retrocede.
+    await setConfirmedAt(admin.id, new Date(Date.now() + 60 * 60_000));
     await allRejected(admin.cookie);
     await setConfirmedAt(admin.id, new Date(Date.now() - 9 * 60_000));
     ok(await resetLink(admin, ana.id), 201);
@@ -768,6 +771,21 @@ describe.skipIf(!integrationDatabaseAvailable())("administración de cuentas (Po
     const inbox = ok(await call("GET", `/api/v1/households/${ana.householdId}/notifications`, undefined, { cookie: ana.cookie })) as { items: Json[] };
     expect(String(inbox.items[0]?.["body"])).toContain("«Pixel»");
     expect((await call("GET", `${ADMIN_USERS}/no-existe/devices`, undefined, { cookie: admin.cookie })).status).toBe(404);
+  });
+
+  it("RF-NUC-18 (sin conexiones libres): ninguna acción pide una segunda conexión con la cuenta bloqueada", async () => {
+    const admin = await createAdmin();
+    const ana = await createUser("Ana");
+    const device = await pair(ana);
+    await enableTwoFactor(ana);
+    const replies = await withSingleConnection(async () => {
+      const done = [await call("DELETE", `${ADMIN_USERS}/${ana.id}/devices/${device.deviceId}`, undefined, { cookie: admin.cookie }), await resetLink(admin, ana.id)];
+      for (const body of [{ removeTwoFactor: true }, { isInstanceAdmin: true }, { isInstanceAdmin: false }, { disabled: true }, { disabled: false }]) done.push(await patch(admin, ana.id, body));
+      done.push(await call("POST", ADMIN_USERS, { name: "Nueva", email: `sola-${(counter += 1)}@admin.test` }, { cookie: admin.cookie }), await confirm(admin.cookie));
+      return done;
+    });
+    expect(replies.map(({ status }) => status)).toEqual([200, 201, 200, 200, 200, 200, 200, 201, 200]);
+    expect(await noticesOf(ana)).toHaveLength(4);
   });
 
   it("RF-NUC-18 (muchas a la vez): más cambios simultáneos que conexiones no se bloquean entre sí", async () => {

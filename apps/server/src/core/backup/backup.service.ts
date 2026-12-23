@@ -89,12 +89,23 @@ export async function readLastBackup(): Promise<LastBackup | null> {
 
 /**
  * Borra las copias de una clase que sobran y devuelve sus nombres. Solo se llama DESPUÉS de
- * una copia correcta: si el volcado falla no se borra ninguna copia anterior.
+ * una copia correcta: si el volcado falla no se borra ninguna copia anterior. `fresh`, la recién
+ * hecha, no se borra nunca, aunque el reloj haya retrocedido y su nombre parezca el más antiguo.
  */
-export async function rotateBackups(directory: string, kind: BackupKind, keep: number): Promise<string[]> {
-  const expired = expiredBackups(await readdir(directory), kind, keep);
+export async function rotateBackups(directory: string, kind: BackupKind, keep: number, fresh?: string): Promise<string[]> {
+  const expired = expiredBackups(await readdir(directory), kind, keep).filter((name) => name !== fresh);
   for (const name of expired) await rm(path.join(directory, name), { force: true });
   return expired;
+}
+
+/** No poder borrar una antigua no convierte en fallida la copia que se acaba de hacer: se registra y se reintenta con la siguiente. */
+async function rotateOrWarn(directory: string, kind: BackupKind, keep: number, fresh: string): Promise<string[]> {
+  try {
+    return await rotateBackups(directory, kind, keep, fresh);
+  } catch (error) {
+    logger.error({ kind, err: error instanceof Error ? error.message : String(error) }, "la copia está hecha, pero no se han podido borrar las antiguas");
+    return [];
+  }
 }
 
 /** Empaqueta el volcado y la carpeta de adjuntos en un `.tar` (600), escrito como `.partial`. */
@@ -142,7 +153,7 @@ export async function runBackup(options: BackupOptions): Promise<BackupResult> {
     const sizeBytes = (await stat(target)).size;
     // Las de la consola no rotan nunca, y cada clase solo borra de las suyas.
     const keep = { auto: options.keep ?? 7, web: WEB_BACKUP_KEEP, manual: null }[options.kind];
-    const rotated = keep === null ? [] : await rotateBackups(directory, options.kind, keep);
+    const rotated = keep === null ? [] : await rotateOrWarn(directory, options.kind, keep, fileName);
     await recordLastBackup({ status: "ok", kind: options.kind, at, file: fileName, sizeBytes });
     logger.info({ kind: options.kind, file: fileName, sizeBytes, rotated: rotated.length }, "copia de seguridad hecha");
     return { path: target, file: fileName, sizeBytes, rotated };

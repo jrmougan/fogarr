@@ -55,8 +55,9 @@ marcar como leído. `GET /api/v1/openapi.json` es público y enumera las rutas d
 programa, igual en todas las instalaciones, no quién administra esta.
 
 Volver a entrar por SSO vale lo que valga el proveedor: con su sesión abierta puede no pedir nada.
-Protege de una sesión robada, no de un ordenador desatendido; para eso está el segundo factor de
-fogarr, que se pide también tras el SSO. `prompt=login` no lo cumplen todos los proveedores.
+Protege de una sesión robada, no de un ordenador desatendido, y una cuenta sin contraseña no puede activar
+el segundo factor de fogarr. `prompt=login` no lo cumplen todos los proveedores. Pedir copias no exige
+confirmar: una sesión robada podría renovar las 5 de la web; las automáticas, no.
 
 ## Decisiones confirmadas (2026-12-22)
 
@@ -71,7 +72,7 @@ fogarr, que se pide también tras el SSO. `prompt=login` no lo cumplen todos los
 - Sin cuota por defecto. Al fijarla no se borra nada: solo se rechazan las subidas nuevas.
 - Pedir una copia desde la web no incluye los ficheros adjuntos.
 - Al desactivar una cuenta se anulan las invitaciones que había creado; reactivarla no las recupera.
-- Como mucho, 6 copias pedidas por hora; no se pueden borrar desde la web.
+- Como mucho, 6 copias por hora; no se borran desde la web.
 
 ## Decisiones por confirmar
 
@@ -81,8 +82,8 @@ fogarr, que se pide también tras el SSO. `prompt=login` no lo cumplen todos los
 ## Tareas
 
 - [x] Contrato, guarda, servicios y web.
-- [x] Contraseña antes de las acciones delicadas y retención de las copias pedidas.
-- [x] Revisión de seguridad independiente, también de lo anterior.
+- [x] Contraseña y retención de las copias pedidas.
+- [x] Dos revisiones de seguridad.
 
 ## Verificación
 

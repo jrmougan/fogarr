@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { useEffect, type ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { AdminBackups, AdminDevice, AdminHousehold, AdminUser, InstanceSettings } from "@fogarr/core/contract";
-import { startSso } from "@/core/auth";
+import { signOut, startSso } from "@/core/auth";
 import { webRegistry } from "@/modules/registry";
 import { renderWithApp } from "@/testing/render";
 import { AdminBackupsPage, dailyTime } from "./admin-backups-page";
@@ -23,7 +23,7 @@ vi.mock("@tanstack/react-router", () => ({
   useNavigate: () => router.navigate,
   useRouteContext: () => false,
 }));
-vi.mock("@/core/auth", async (original) => ({ ...(await original<typeof import("@/core/auth")>()), startSso: vi.fn(async () => ({ ok: true })) }));
+vi.mock("@/core/auth", async (original) => ({ ...(await original<typeof import("@/core/auth")>()), startSso: vi.fn(async () => ({ ok: true })), signOut: vi.fn(async () => true) }));
 beforeEach(() => vi.clearAllMocks());
 
 const URL_ONCE = "https://casa.test/reset-password#token=secreto-de-un-solo-uso";
@@ -234,7 +234,9 @@ describe("RF-NUC-18 (web): usuarios", () => {
     expect(screen.queryByLabelText("Tu contraseña")).toBeNull();
     vi.mocked(startSso).mockResolvedValueOnce({ ok: false, reason: "ssoUnavailable" });
     await press("Volver a entrar");
-    expect(startSso).toHaveBeenCalledWith(window.location.pathname);
+    expect(startSso).toHaveBeenCalledWith(window.location.pathname, expect.any(Function));
+    // Con el proveedor caído, la sesión no se cierra.
+    expect(signOut).not.toHaveBeenCalled();
     expect((await screen.findByRole("alert", { hidden: true })).textContent).toContain("Tu sesión sigue abierta");
   });
 

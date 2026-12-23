@@ -28,10 +28,12 @@ async function confirmationRequired(userId: string, db: Kysely<DB>): Promise<Den
 
 async function assertConfirmed(call: ConfirmableCall, userId: string, db: Kysely<DB>): Promise<void> {
   const oldest = new Date(call.now.getTime() - ADMIN_CONFIRMATION_TTL_MS);
+  // Una marca del futuro (el reloj ha retrocedido) no vale más de lo que tardan en desfasarse dos réplicas.
+  const newest = new Date(call.now.getTime() + 60_000);
   const session =
     call.sessionId === null
       ? undefined
-      : await db.selectFrom("core_session").select("id").where("id", "=", call.sessionId).where("userId", "=", userId).where("adminConfirmedAt", ">", oldest).executeTakeFirst();
+      : await db.selectFrom("core_session").select("id").where("id", "=", call.sessionId).where("userId", "=", userId).where("adminConfirmedAt", ">", oldest).where("adminConfirmedAt", "<", newest).executeTakeFirst();
   if (!session) throw await confirmationRequired(userId, db);
 }
 

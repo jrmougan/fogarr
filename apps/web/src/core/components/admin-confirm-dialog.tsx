@@ -3,7 +3,7 @@ import { useTranslations } from "use-intl";
 import { useConfirmAdmin } from "@fogarr/core/client";
 import { PASSWORD_MAX_LENGTH } from "@fogarr/core/contract";
 import { errorCode } from "@/core/api";
-import { startSso } from "@/core/auth";
+import { signOut, startSso } from "@/core/auth";
 import { ConfirmDialog, TextField } from "@/ui";
 import { ErrorNote } from "./admin-parts";
 
@@ -49,7 +49,9 @@ export function AdminConfirmDialog({ error, onConfirmed, onCancel }: { error: un
   async function signInAgain(): Promise<void> {
     setLeaving(true);
     setSsoFailed(false);
-    const result = await startSso(window.location.pathname);
+    // La sesión de ahora se cierra cuando el proveedor ya ha respondido: ni queda abierta sin que nadie la
+    // use, ni un proveedor caído deja fuera a quien administra.
+    const result = await startSso(window.location.pathname, (url) => void signOut().finally(() => window.location.assign(url)));
     if (!result.ok) setSsoFailed(true);
     // También al irse: si se vuelve con «Atrás», el navegador puede enseñar esta misma página.
     setLeaving(false);

@@ -469,6 +469,18 @@ describe.skipIf(!integrationDatabaseAvailable())("administración de la instanci
       expect((await admin("GET", "/backups")).json?.["pending"]).toBeNull();
     });
 
+    it("RF-NUC-133: con la marca caducada y el trabajador vivo, la que sigue en la cola cuenta como en marcha", async () => {
+      await deps.jobs.start({ work: false });
+      expect(await deps.jobs.enqueue(JOB)).toEqual(expect.any(String));
+      const value = JSON.stringify({ at: new Date().toISOString(), version: SERVER_VERSION });
+      const saved = await setting("workerHeartbeat");
+      await integrationDb().insertInto("core_instance_setting").values({ key: "workerHeartbeat", value, updatedAt: new Date() }).onConflict((conflict) => conflict.column("key").doUpdateSet({ value })).execute();
+      expect((await request()).json).toMatchObject({ code: "BACKUP_IN_PROGRESS" });
+      expect(await setting("backupRequest")).toBeNull();
+      if (saved === null) await integrationDb().deleteFrom("core_instance_setting").where("key", "=", "workerHeartbeat").execute();
+      else await integrationDb().updateTable("core_instance_setting").set({ value: JSON.stringify(saved) }).where("key", "=", "workerHeartbeat").execute();
+    });
+
     it("RF-NUC-133: como mucho 6 copias por hora en la instancia", async () => {
       await deps.jobs.start({ work: false });
       const hour = 60 * 60_000;
@@ -523,7 +535,8 @@ describe.skipIf(!integrationDatabaseAvailable())("administración de la instanci
     it("RF-NUC-133 (retención): se conservan las 5 últimas pedidas aquí; si la nueva falla no se borra ninguna, y las demás clases no se tocan nunca", async () => {
       const old = (prefix: string, day: number, extension = "sql.gz") => `${prefix}0.1.0-202612${String(day).padStart(2, "0")}-120000.${extension}`;
       const others = [1, 2, 3, 4, 5, 6, 7, 8].flatMap((day) => [old("fogarr-", day), old("fogarr-manual-", day), old("fogarr-manual-", day, "tar"), old("pre-migrate-", day)]);
-      const web = [1, 2, 3, 4, 5].map((day) => old("fogarr-web-", day));
+      // Siete, dos de más: así se nota si se borrara algo cuando la copia falla.
+      const web = [1, 2, 3, 4, 5, 6, 7].map((day) => old("fogarr-web-", day));
       mkdirSync(backupsDir());
       for (const file of [...others, ...web, "notas.txt"]) writeFileSync(path.join(backupsDir(), file), "copia");
       const all = [...others, ...web, "notas.txt"].sort();
@@ -539,7 +552,7 @@ describe.skipIf(!integrationDatabaseAvailable())("administración de la instanci
       await vi.waitFor(async () => expect(await readLastBackup()).toMatchObject({ status: "ok", kind: "web" }), { timeout: 20_000, interval: 100 });
       const file = (await readLastBackup())?.file ?? "";
       expect(file).toMatch(/^fogarr-web-/);
-      expect(readdirSync(backupsDir()).sort()).toEqual([...others, ...web.slice(1), file, "notas.txt"].sort());
+      expect(readdirSync(backupsDir()).sort()).toEqual([...others, ...web.slice(3), file, "notas.txt"].sort());
     });
 
     it.skipIf(!postgresClientAvailable())("RF-NUC-133 (pg_dump de verdad): la copia pedida es un volcado completo", async () => {

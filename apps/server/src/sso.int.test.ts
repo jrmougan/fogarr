@@ -614,6 +614,29 @@ describe.skipIf(!integrationDatabaseAvailable())("SSO por OIDC (PostgreSQL)", ()
     expect([confirmed.status, confirmed.json?.["code"]]).toEqual([403, "CONFIRMATION_REQUIRED"]);
     expect((await link(await enter())).status).toBe(201);
     await rejected(cookie, "signIn");
+    // Como lo hace la web: pide la dirección del proveedor, cierra la sesión de ahora y se va. La vuelta sigue valiendo.
+    const again = await begin({ cookie });
+    const out = await call("POST", "/api/auth/sign-out", {}, { cookie });
+    expect(out.status).toBe(200);
+    const removed = out.setCookies.map((value) => value.split("=")[0]);
+    const kept = again.cookie.split("; ").filter((part) => !removed.includes(part.split("=")[0])).join("; ");
+    const back = await call("GET", await visit(again.url), undefined, { cookie: kept });
+    expect((await link(sessionOf(back.setCookies) ?? "")).status).toBe(201);
+    expect((await link(cookie)).status).toBe(404);
+    // RF-NUC-18 (último administrador): con el SSO configurado, su vínculo es una forma de entrar; uno de otro emisor, no.
+    const others = await db().selectFrom("core_user").select("id").where("isInstanceAdmin", "=", true).where("id", "!=", id).execute();
+    await db().updateTable("core_user").set({ isInstanceAdmin: false }).where("id", "in", others.map((row) => row.id)).execute();
+    await db().updateTable("core_user").set({ isInstanceAdmin: true }).where("id", "=", target).execute();
+    const boss = await openSession("destino@fogarr.test");
+    expect((await call("POST", "/api/v1/admin/confirmation", { password: PASSWORD }, { cookie: boss })).status).toBe(200);
+    const retire = async () => (await call("PATCH", `/api/v1/admin/users/${target}`, { isInstanceAdmin: false }, { cookie: boss })).json;
+    const { accountId } = await db().selectFrom("core_account").select("accountId").where("userId", "=", id).where("providerId", "=", "oidc").executeTakeFirstOrThrow();
+    const relink = (value: string) => db().updateTable("core_account").set({ accountId: value }).where("userId", "=", id).where("providerId", "=", "oidc").execute();
+    await relink("https://otro.test#solo-sso");
+    expect(await retire()).toMatchObject({ code: "LAST_ADMIN" });
+    await relink(accountId);
+    expect(await retire()).toMatchObject({ user: { isInstanceAdmin: false } });
+    await db().updateTable("core_user").set({ isInstanceAdmin: true }).where("id", "in", others.map((row) => row.id)).execute();
     // Quien aún no administra no trae la confirmación de antes.
     await db().updateTable("core_user").set({ isInstanceAdmin: false }).where("id", "=", id).execute();
     const plain = await enter();

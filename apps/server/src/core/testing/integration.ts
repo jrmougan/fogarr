@@ -299,3 +299,14 @@ export async function connectionsWaitingForLock(): Promise<number> {
   const result = await sql<{ n: number }>`select count(*)::int as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`.execute(integrationDb());
   return result.rows[0]?.n ?? 0;
 }
+
+/** Ejecuta `run` con todo el `Pool` ocupado menos una conexión: lo que pida dos a la vez no termina. */
+export async function withSingleConnection<T>(run: () => Promise<T>): Promise<T> {
+  const pool = getPool();
+  const held = await Promise.all(Array.from({ length: pool.options.max - 1 }, () => pool.connect()));
+  try {
+    return await run();
+  } finally {
+    for (const client of held) client.release();
+  }
+}

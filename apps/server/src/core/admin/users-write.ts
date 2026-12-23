@@ -11,9 +11,9 @@ let queue: Promise<unknown> = Promise.resolve();
  * Transacción de una escritura sobre cuentas: empieza por el bloqueo de administradores, que vuelve
  * a comprobar que quien la pide lo sigue siendo.
  *
- * En este proceso van de una en una: cada una retiene una conexión y `notifyFrom` pide otra; varias
- * esperando el bloqueo agotarían el `Pool` y se bloquearían entre sí. Entre réplicas las ordena el
- * bloqueo de la base de datos.
+ * En este proceso van de una en una: varias esperando el bloqueo ocuparían el `Pool` entero. Entre
+ * réplicas las ordena el bloqueo de la base de datos. `change` consulta SOLO con `trx`: pedir otra
+ * conexión con la cuenta bloqueada colgaría el servidor si las demás están esperando esa cuenta.
  */
 export function adminTransaction<T>(byUserId: string, change: (trx: Transaction<DB>) => Promise<T>): Promise<T> {
   const result = queue.then(() =>
@@ -54,7 +54,7 @@ export async function notifyAccountOwner(
     return;
   }
   await notifyFrom(
-    { householdId: personal.householdId, db: tenantDb(trx, personal.householdId), actorMemberId: null, now },
+    { householdId: personal.householdId, db: tenantDb(trx, personal.householdId), actorMemberId: null, now, rootDb: trx },
     {
       type: `core.account.${notice}`,
       recipients: [personal.memberId],

@@ -1346,7 +1346,7 @@
         "body": "Esta acción es delicada: escribe tu contraseña para seguir. Durante 10 minutos no se vuelve a pedir en este navegador",
         "password": "Tu contraseña",
         "submit": "Confirmar",
-        "signInBody": "Esta acción es delicada y tu cuenta no tiene contraseña: entra con SSO. Vuelve a entrar para confirmar que eres tú y repite la acción: durante los 10 minutos siguientes no se vuelve a pedir",
+        "signInBody": "Esta acción es delicada y tu cuenta no tiene contraseña: entra con SSO. Vuelve a entrar para confirmar que eres tú y, a la vuelta, repite la acción: durante los 10 minutos siguientes no se vuelve a pedir",
         "signIn": "Volver a entrar",
         "signInFailed": "No se ha podido llegar al proveedor de SSO. Tu sesión sigue abierta: inténtalo dentro de un momento"
       },
