@@ -1,6 +1,6 @@
 # Repetir la importación de killbill respeta las listas, el hogar y las categorías cambiados en fogarr
 
-- **Estado:** propuesto
+- **Estado:** aplicado (PR #105)
 
 ## Por qué
 
