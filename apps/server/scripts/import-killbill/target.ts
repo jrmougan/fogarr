@@ -4,6 +4,7 @@
 import { sumCents } from "@fogarr/core/lib/money";
 import { directBalances } from "@fogarr/module-expenses/domain/ledger";
 import { sql, type Kysely } from "kysely";
+import { isLegacyBcryptHash } from "@/core/auth";
 import { jsonb } from "@/core/db";
 import { getRootDb } from "@/core/db/root";
 import type { DB } from "@/core/db/schema";
@@ -32,6 +33,8 @@ export interface LoadResult {
   ledger: { accountsCreated: number; transactionsCreated: number; transactionsReplaced: number; transactionsUnchanged: number };
   /** Hogares con el estado de sincronización reiniciado (A-DEVICES-PAIRED). */
   syncReset: number;
+  /** Usuarios cuya contraseña de fogarr se ha conservado (`core_user.id`, apartado 7). */
+  keptPasswords: string[];
 }
 
 export interface VerificationCheck {
@@ -150,6 +153,24 @@ async function loadTable(db: AnyDb, table: PlannedTable, rows: readonly Row[], p
   return result;
 }
 
+/**
+ * Usuarios del plan cuya contraseña es de fogarr y no se toca (apartado 7). La importación deja
+ * `cred_<userId>` con `updatedAt = createdAt`; cambiarla o restablecerla mueve `updatedAt`, y el
+ * re-hash a scrypt al entrar no (`@/core/auth`). Un hash bcrypt solo puede venir de killbill, y una
+ * fila con otro `id`, solo de fogarr (primera contraseña con un enlace). Ante la duda, se conserva.
+ * Bloquea al usuario y después su credencial, como `lockUser`: nadie cambia su contraseña, ni
+ * estrena la primera, entre esta lectura y el final de la transacción.
+ */
+async function fogarrPasswords(db: Db, plan: ImportPlan): Promise<Set<string>> {
+  const userIds = plan.tables.core_user.map((row) => row.id);
+  await selectIn(userIds, (part) => db.selectFrom("core_user").select("id").where("id", "in", part).orderBy("id").forNoKeyUpdate().execute());
+  const rows = await selectIn(userIds, (part) =>
+    db.selectFrom("core_account").select(["id", "userId", "password", "createdAt", "updatedAt"]).where("providerId", "=", "credential").where("userId", "in", part).orderBy("id").forUpdate().execute(),
+  );
+  const own = rows.filter((row) => row.id !== `cred_${row.userId}` || (row.password !== null && !isLegacyBcryptHash(row.password) && row.updatedAt.getTime() !== row.createdAt.getTime()));
+  return new Set(own.map((row) => row.userId));
+}
+
 async function loadLedger(db: Db, plan: ImportPlan, now: Date): Promise<LoadResult["ledger"]> {
   const result = { accountsCreated: 0, transactionsCreated: 0, transactionsReplaced: 0, transactionsUnchanged: 0 };
   // Cuentas: la que ya exista para el miembro se reutiliza (única por (householdId, memberId)).
@@ -215,10 +236,16 @@ async function loadLedger(db: Db, plan: ImportPlan, now: Date): Promise<LoadResu
 }
 
 async function load(db: Db, plan: ImportPlan, options: { resetSync: boolean }, now: Date): Promise<LoadResult> {
-  const result: LoadResult = { tables: {}, modulesCreated: 0, activityCreated: 0, ledger: { accountsCreated: 0, transactionsCreated: 0, transactionsReplaced: 0, transactionsUnchanged: 0 }, syncReset: 0 };
+  const result: LoadResult = { tables: {}, modulesCreated: 0, activityCreated: 0, ledger: { accountsCreated: 0, transactionsCreated: 0, transactionsReplaced: 0, transactionsUnchanged: 0 }, syncReset: 0, keptPasswords: [] };
   const any = db as unknown as AnyDb;
   for (const table of LOAD_ORDER) {
-    result.tables[table] = await loadTable(any, table, plan.tables[table], plan);
+    let rows = plan.tables[table];
+    if (table === "core_account") {
+      const kept = await fogarrPasswords(db, plan);
+      rows = rows.filter((row) => !kept.has(String(row["userId"])));
+      result.keptPasswords = [...kept].sort();
+    }
+    result.tables[table] = await loadTable(any, table, rows, plan);
     if (table === "core_household") {
       // Módulos por defecto de cada hogar: los que ya existan no se tocan.
       for (const part of chunks(plan.modules)) {
@@ -348,12 +375,14 @@ async function verify(db: Db, snapshot: SourceSnapshot, plan: ImportPlan, option
 
   // --- V-3: recuentos (origen = migradas + omitidas) y filas del plan presentes en destino.
   const countErrors: string[] = [];
+  const kept = await fogarrPasswords(db, plan);
   for (const [table, count] of Object.entries(plan.sourceCounts)) {
     const omitted = Object.values(count.omitted).reduce((total, n) => total + n, 0);
     if (count.source !== count.migrated + omitted) countErrors.push(`${table}: ${count.source} ≠ ${count.migrated} + ${omitted}`);
   }
   for (const table of LOAD_ORDER) {
-    const ids = plan.tables[table].map((row) => row.id);
+    // Una contraseña conservada puede estar en una fila con otro `id`: la comprueba V-7.
+    const ids = plan.tables[table].filter((row) => table !== "core_account" || !kept.has(String(row["userId"]))).map((row) => row.id);
     const found = (await selectIn(ids, (part) => (db as unknown as AnyDb).selectFrom(table).select("id").where("id", "in", part).execute())).length;
     if (found !== ids.length) countErrors.push(`${table}: ${found} de ${ids.length} filas en destino`);
   }
@@ -422,12 +451,19 @@ async function verify(db: Db, snapshot: SourceSnapshot, plan: ImportPlan, option
   if (integrity.length === 0) pass("V-5");
   else fail("V-5", integrity.slice(0, 20).join("; "));
 
-  // --- V-7: acceso.
-  const withHash = plan.info.usersWithPassword;
+  // --- V-7: acceso. Quien tiene contraseña en killbill tiene una credencial, y solo una; quien no,
+  // solo si se la puso en fogarr. Si no se ha conservado, es la de killbill.
+  const hashes = new Map(plan.tables.core_account.map((row) => [String(row["userId"]), row["password"]]));
   const userIds = plan.tables.core_user.map((row) => row.id);
-  const credentials = (await selectIn(userIds, (part) => db.selectFrom("core_account").select("id").where("providerId", "=", "credential").where("userId", "in", part).execute())).length;
-  if (credentials === withHash) pass("V-7", `${credentials} cuentas de credenciales`);
-  else fail("V-7", `${withHash} usuarios con hash y ${credentials} cuentas de credenciales`);
+  const credentials = new Map<string, Array<string | null>>();
+  for (const row of await selectIn(userIds, (part) => db.selectFrom("core_account").select(["userId", "password"]).where("providerId", "=", "credential").where("userId", "in", part).execute())) credentials.set(row.userId, [...(credentials.get(row.userId) ?? []), row.password]);
+  const wrong = userIds.filter((id) => {
+    const found = credentials.get(id) ?? [];
+    if (kept.has(id)) return found.length !== 1;
+    return hashes.has(id) ? found.length !== 1 || found[0] !== hashes.get(id) : found.length > 0;
+  });
+  if (wrong.length === 0) pass("V-7", `${credentials.size} cuentas de credenciales${kept.size > 0 ? `, ${kept.size} con la contraseña de fogarr` : ""}`);
+  else fail("V-7", `cuentas de credenciales que faltan, sobran o no llevan la contraseña de killbill: ${wrong.join(", ")}`);
 
   return { ok: checks.every((check) => check.ok), checks, balances, checksums };
 }

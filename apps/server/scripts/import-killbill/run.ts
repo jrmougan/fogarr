@@ -39,7 +39,8 @@ export interface ImportReport {
   files: FileAnalysis | null;
   /** Fase 6: copia de los tickets a adjuntos (solo en una importación real con --uploads). */
   receiptCopy: ReceiptCopyResult | null;
-  users: { withPassword: number; withoutPassword: number; guests: number } | null;
+  /** `withPassword` y `withoutPassword`: en killbill. `keptPasswords`: ids que conservan la de fogarr. */
+  users: { withPassword: number; withoutPassword: number; guests: number; keptPasswords: string[] } | null;
   info: PlanInfo | null;
   manualActions: string[];
   committed: boolean;
@@ -71,7 +72,7 @@ export function staleRows(previous: Record<string, string[]> | undefined, plan: 
   return log.list()[0] ?? null;
 }
 
-function manualActions(plan: ImportPlan, anomalies: readonly Anomaly[]): string[] {
+function manualActions(plan: ImportPlan, anomalies: readonly Anomaly[], keptPasswords: readonly string[]): string[] {
   const actions: string[] = [];
   const ids = (code: string) => anomalies.find((item) => item.code === code)?.ids ?? [];
   const shared = [...plan.households.entries()].filter(([, type]) => type !== "PERSONAL").length;
@@ -79,7 +80,9 @@ function manualActions(plan: ImportPlan, anomalies: readonly Anomaly[]): string[
   if (ids("A-EPHEMERAL-ARCHIVED").length > 0) actions.push(`Revisar los espacios efímeros migrados como GROUP archivados: ${ids("A-EPHEMERAL-ARCHIVED").join(", ")}.`);
   if (ids("A-EMPTY-SPACE").length > 0) actions.push(`Revisar los hogares sin miembros activos: ${ids("A-EMPTY-SPACE").join(", ")}.`);
   if (ids("A-OWNER-PROMOTED").length > 0) actions.push(`Confirmar los propietarios ascendidos: ${ids("A-OWNER-PROMOTED").join(", ")}.`);
-  if (ids("A-NO-PASSWORD").length > 0) actions.push(`Generar enlaces de restablecimiento (fogarr user reset-password) para: ${ids("A-NO-PASSWORD").join(", ")}.`);
+  // Quien ya se puso una contraseña en fogarr no necesita el enlace.
+  const withoutPassword = ids("A-NO-PASSWORD").filter((id) => !keptPasswords.includes(id));
+  if (withoutPassword.length > 0) actions.push(`Generar enlaces de restablecimiento (fogarr user reset-password) para: ${withoutPassword.join(", ")}.`);
   if (ids("A-CATEGORY-STYLE").length > 0) actions.push(`Elegir icono y color válidos para las categorías: ${ids("A-CATEGORY-STYLE").join(", ")}.`);
   if (plan.info.indefiniteBudgets.length > 0) actions.push(`Revisar los presupuestos que quedan como regla indefinida (${plan.info.indefiniteBudgets.length}).`);
   actions.push("Cada usuario debe instalar la aplicación y emparejar su móvil desde /account/devices.");
@@ -188,6 +191,9 @@ export async function runImport(options: ImportOptions, deps: RunDeps): Promise<
     return { commit, value: { load, verification, committed: commit } };
   });
 
+  const { keptPasswords } = result.load;
+  addToAnomaly(anomalies, "A-PASSWORD-KEPT", keptPasswords);
+  anomalies.sort(byGravity);
   const common: Partial<ImportReport> = {
     source,
     sourceCounts: plan.sourceCounts,
@@ -197,9 +203,9 @@ export async function runImport(options: ImportOptions, deps: RunDeps): Promise<
     verification: result.verification,
     balances: result.verification.balances,
     files,
-    users: { withPassword: plan.info.usersWithPassword, withoutPassword: plan.info.usersWithoutPassword, guests: plan.info.guests },
+    users: { withPassword: plan.info.usersWithPassword, withoutPassword: plan.info.usersWithoutPassword, guests: plan.info.guests, keptPasswords },
     info: plan.info,
-    manualActions: manualActions(plan, anomalies),
+    manualActions: manualActions(plan, anomalies, keptPasswords),
     committed: result.committed,
   };
   if (!result.verification.ok) return finish(EXIT.VERIFICATION_FAILED, common);

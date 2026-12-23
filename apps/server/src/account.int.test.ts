@@ -131,6 +131,11 @@ describe.skipIf(!integrationDatabaseAvailable())("cuenta: perfil y contraseña (
   const userRow = (id: string) => integrationDb().selectFrom("core_user").selectAll().where("id", "=", id).executeTakeFirstOrThrow();
   const hashOf = async (id: string) =>
     (await integrationDb().selectFrom("core_account").select("password").where("userId", "=", id).where("providerId", "=", "credential").executeTakeFirstOrThrow()).password;
+  /** ¿Dice la fila que alguien ha cambiado la contraseña? De ello depende `fogarr import-killbill` (07, apartado 7). */
+  const passwordMarkedChanged = async (id: string) => {
+    const row = await integrationDb().selectFrom("core_account").select(["createdAt", "updatedAt"]).where("userId", "=", id).where("providerId", "=", "credential").executeTakeFirstOrThrow();
+    return row.updatedAt.getTime() !== row.createdAt.getTime();
+  };
   const sessionCount = async (id: string) => (await integrationDb().selectFrom("core_session").select("id").where("userId", "=", id).execute()).length;
   const verifications = () => integrationDb().selectFrom("core_verification").selectAll().execute();
   const sha256 = (value: string) => createHash("sha256").update(value, "utf8").digest("hex");
@@ -445,8 +450,10 @@ describe.skipIf(!integrationDatabaseAvailable())("cuenta: perfil y contraseña (
 
       expect((await change(ana, { currentPassword: "no-es-la-contraseña", newPassword: NEW_PASSWORD })).status).toBe(403);
       expect(await hashOf(ana.id)).toBe(legacy);
+      expect(await passwordMarkedChanged(ana.id)).toBe(false);
       const reply = await change(ana, { currentPassword: PASSWORD, newPassword: NEW_PASSWORD });
       expect(reply.status, reply.text).toBe(200);
+      expect(await passwordMarkedChanged(ana.id)).toBe(true);
       const hash = String(await hashOf(ana.id));
       expect(isLegacyBcryptHash(hash)).toBe(false);
       expect((await signIn(ana.email, PASSWORD)).status).toBe(401);
@@ -638,7 +645,10 @@ describe.skipIf(!integrationDatabaseAvailable())("cuenta: perfil y contraseña (
       const legacy = await bcrypt.hash(PASSWORD, 4);
       const old = await createUser("Heredada", { hash: legacy });
       await integrationDb().updateTable("core_account").set({ password: legacy }).where("userId", "=", old.id).execute();
-      expect((await complete({ token: await resetLink(old.email), password: NEW_PASSWORD })).status).toBe(200);
+      const link = await resetLink(old.email);
+      expect(await passwordMarkedChanged(old.id)).toBe(false);
+      expect((await complete({ token: link, password: NEW_PASSWORD })).status).toBe(200);
+      expect(await passwordMarkedChanged(old.id)).toBe(true);
       expect(isLegacyBcryptHash(String(await hashOf(old.id)))).toBe(false);
       expect((await signIn(old.email, PASSWORD)).status).toBe(401);
       await openSession(old.email, NEW_PASSWORD);
@@ -647,6 +657,8 @@ describe.skipIf(!integrationDatabaseAvailable())("cuenta: perfil y contraseña (
       const bare = await createUser("Sin");
       await integrationDb().deleteFrom("core_account").where("userId", "=", bare.id).execute();
       expect((await complete({ token: await resetLink(bare.email), password: NEW_PASSWORD })).status).toBe(200);
+      // Nace aquí: su `id` no es el de una fila importada (`cred_<userId>`).
+      expect((await integrationDb().selectFrom("core_account").select("id").where("userId", "=", bare.id).executeTakeFirstOrThrow()).id).not.toBe(`cred_${bare.id}`);
       await openSession(bare.email, NEW_PASSWORD);
     });
 

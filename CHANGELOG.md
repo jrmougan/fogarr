@@ -180,6 +180,9 @@ sección **Migración**.
 
 ### Cambiado
 
+- Repetir la importación de killbill ya no pisa la contraseña que alguien haya cambiado, restablecido o
+  puesto por primera vez en fogarr, y el informe dice de quién se ha conservado. Quien entrara en fogarr
+  con una versión anterior conserva también la suya: ya no se puede saber si la cambió.
 - `FOGARR_BIND` elige en qué dirección se abre el puerto de `docker-compose.yml`; por defecto, como hasta
   ahora, en toda la red. **Migración**: no hay que cambiar nada. Si tienes un proxy inverso en la misma
   máquina, conviene añadir `FOGARR_BIND=127.0.0.1` a `.env` para que no se pueda entrar sin pasar por él.

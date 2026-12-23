@@ -672,7 +672,7 @@ interface ReceiptFakeOptions {
   v6Ok?: boolean;
 }
 
-function fakes(snapshot: SourceSnapshot, options: { verificationOk?: boolean; sealed?: boolean; readError?: Error; receipts?: ReceiptFakeOptions } = {}) {
+function fakes(snapshot: SourceSnapshot, options: { verificationOk?: boolean; sealed?: boolean; readError?: Error; keptPasswords?: string[]; receipts?: ReceiptFakeOptions } = {}) {
   const log: string[] = [];
   let sealed = options.sealed ?? false;
   const source: ImportSource = {
@@ -693,7 +693,7 @@ function fakes(snapshot: SourceSnapshot, options: { verificationOk?: boolean; se
       const result = await work({
         async load() {
           log.push("load");
-          return { tables: { expenses_expense: { created: 1, updated: 0, unchanged: 0, replaced: 0 } }, modulesCreated: 0, activityCreated: 0, ledger: { accountsCreated: 0, transactionsCreated: 0, transactionsReplaced: 0, transactionsUnchanged: 0 }, syncReset: 0 };
+          return { keptPasswords: options.keptPasswords ?? [], tables: { expenses_expense: { created: 1, updated: 0, unchanged: 0, replaced: 0 } }, modulesCreated: 0, activityCreated: 0, ledger: { accountsCreated: 0, transactionsCreated: 0, transactionsReplaced: 0, transactionsUnchanged: 0 }, syncReset: 0 };
         },
         async verify() {
           log.push("verify");
@@ -744,6 +744,19 @@ describe("runImport (8.2 y 8.3)", () => {
     const report = await runImport(parseImportOptions(args), deps);
     expect(log).toEqual(["read", "begin", "load", "verify", "recordState", "commit"]);
     expect(report).toMatchObject({ mode: "import", committed: true, exitCode: EXIT.OK });
+  });
+
+  it("RF-GAS-59 CA2 (contraseñas): el informe dice cuántas se han conservado y de quién, y no pide un enlace para quien ya tiene una", async () => {
+    const kept = await runImport(parseImportOptions(args), fakes(snapshotOf(), { keptPasswords: ["u_bea", "u_hugo"] }).deps);
+    expect(anomaly(kept, "A-PASSWORD-KEPT")).toMatchObject({ severity: "warning", count: 2, ids: ["u_bea", "u_hugo"] });
+    expect(renderReportMarkdown(kept)).toContain("- Conservan su contraseña de fogarr: 2 (u_bea, u_hugo)");
+    expect(consoleSummary(kept).join("\n")).toContain("A-PASSWORD-KEPT (2)");
+    expect(kept.manualActions.join("\n")).not.toContain("reset-password");
+
+    const none = await runImport(parseImportOptions(args), fakes(snapshotOf()).deps);
+    expect(codes(none.anomalies)).not.toContain("A-PASSWORD-KEPT");
+    expect(renderReportMarkdown(none)).toContain("- Conservan su contraseña de fogarr: 0");
+    expect(none.manualActions.join("\n")).toContain("reset-password) para: u_hugo");
   });
 
   it("con bloqueantes no abre la transacción (código 1)", async () => {

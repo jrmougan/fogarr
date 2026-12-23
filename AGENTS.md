@@ -906,7 +906,10 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   sin `HouseholdContext`), un enlace `receipt` por gasto (la serie comparte adjunto), el
   puntero `receiptAttachmentId` (la carga no lo toca al reimportar), `B-DISK-SPACE` y V-6;
   un error de disco o V-6 en rojo salen con código 4 y relanzar continúa. Ningún ticket REAL
-  de killbill ha pasado todavía por ella. Faltan: los avatares con imagen,
+  de killbill ha pasado todavía por ella. Reimportar respeta la contraseña cambiada en fogarr
+  (`docs/cambios/2026-12-20-importador-respeta-contrasena.md`): en una fila `credential` de `core_account`,
+  `updatedAt` significa «alguien cambió la contraseña»; quien escriba esa fila sin cambiarla no lo mueve.
+  Faltan: los avatares con imagen,
   `lists_item_history` y la imagen `importer` publicada. Su prueba de integración necesita `FOGARR_TEST_KILLBILL_MYSQL_URL` (MySQL 8.0;
   en local se salta con un aviso, en CI falla). Sus decisiones conservadoras están
   confirmadas (`0013`, apartado 2).
