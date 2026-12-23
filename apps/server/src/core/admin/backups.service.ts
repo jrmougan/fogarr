@@ -110,7 +110,7 @@ export function manualBackupJob(config: { dataDir: string }) {
       } finally {
         // Sin quitar, la marca caduca sola en una hora: no debe tapar el resultado de la copia.
         await clearBackupRequest().catch((error: unknown) => {
-          logger.error({ err: error instanceof Error ? error.message : String(error) }, "no se ha podido quitar la marca de la copia pedida");
+          logger.error({ err: error }, "no se ha podido quitar la marca de la copia pedida");
         });
       }
     },

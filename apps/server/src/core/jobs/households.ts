@@ -100,7 +100,7 @@ async function visitHouseholds(
       await fn({ householdId: household.id, household, db: tenantDb(root, household.id), actor: { kind: "system", memberId: null }, now: options.now });
     } catch (error) {
       result.failed += 1;
-      logger.error({ owner: label, householdId: household.id, err: error instanceof Error ? error.message : String(error) }, "trabajo de hogar fallido");
+      logger.error({ owner: label, householdId: household.id, err: error }, "trabajo de hogar fallido");
     }
   }
   if (result.failed > 0) throw new Error(`${label}: el trabajo falló en ${result.failed} de ${result.visited} hogares`);

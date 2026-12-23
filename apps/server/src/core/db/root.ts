@@ -22,7 +22,7 @@ export function createDatabase(connectionString: string): DatabaseHandle {
   const pool = new pg.Pool({ connectionString, types: pgTypes });
   // Sin este manejador, un error en una conexión OCIOSA (PostgreSQL reiniciado) tumbaría el
   // proceso. El pool descarta la conexión y abre otra en la siguiente consulta.
-  pool.on("error", (error) => logger.warn({ err: error.message }, "conexión ociosa de PostgreSQL descartada"));
+  pool.on("error", (error) => logger.warn({ err: error }, "conexión ociosa de PostgreSQL descartada"));
   return { pool, db: new Kysely<DB>({ dialect: new PostgresDialect({ pool }) }) };
 }
 

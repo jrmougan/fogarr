@@ -135,7 +135,7 @@ async function scanHousehold(scope: HouseholdJobScope): Promise<number> {
       if (await notifyReminder(scope, row.id)) notified += 1;
     } catch (error) {
       failed += 1;
-      logger.error({ job: REMINDERS_SCAN_JOB, householdId: scope.householdId, reminderId: row.id, err: error instanceof Error ? error.message : String(error) }, "aviso de recordatorio fallido");
+      logger.error({ job: REMINDERS_SCAN_JOB, householdId: scope.householdId, reminderId: row.id, err: error }, "aviso de recordatorio fallido");
     }
   }
   if (failed > 0) throw new Error(`${failed} recordatorios sin avisar`);

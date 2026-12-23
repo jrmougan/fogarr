@@ -84,7 +84,7 @@ export async function purgeAttachments(now: Date, options: { batchSize?: number 
         });
         result[kind] += removed;
       } catch (error) {
-        logger.error({ err: error instanceof Error ? error.message : String(error), attachmentId: row.id }, "no se ha podido purgar un adjunto");
+        logger.error({ err: error, attachmentId: row.id }, "no se ha podido purgar un adjunto");
       }
     }
   }

@@ -23,7 +23,7 @@ async function measure<T, F>(what: string, read: () => Promise<T>, fallback: F):
   try {
     return await read();
   } catch (error) {
-    logger.warn({ what, err: error instanceof Error ? error.message : String(error) }, "estado del sistema: no se ha podido medir");
+    logger.warn({ what, err: error }, "estado del sistema: no se ha podido medir");
     return fallback;
   }
 }

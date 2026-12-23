@@ -121,7 +121,7 @@ describe.skipIf(!integrationDatabaseAvailable())("cola de trabajos (pg-boss sobr
       ["warn", "trabajo fallido: se reintentará"],
       ["error", "trabajo fallido: reintentos agotados"],
     ]);
-    expect(failures[2]?.payload).toMatchObject({ job: "test.retry.always", attempt: 3, err: "fallo provocado" });
+    expect(failures[2]?.payload).toMatchObject({ job: "test.retry.always", attempt: 3, err: expect.objectContaining({ message: "fallo provocado" }) });
 
     // Los datos del trabajo no se registran: ni enteros ni en parte.
     expect(JSON.stringify(logs)).not.toContain("NO-DEBE-SALIR");
@@ -266,7 +266,7 @@ describe.skipIf(!integrationDatabaseAvailable())("cola de trabajos (pg-boss sobr
     expect(await runner.enqueue("test.start.retry")).toBeNull();
     const failure = logs.find((line) => line.level === "error");
     expect(failure?.message).toMatch(/la cola de trabajos no ha podido arrancar/);
-    expect(failure?.payload).toMatchObject({ err: expect.stringContaining("ECONNREFUSED") });
+    expect(failure?.payload).toMatchObject({ err: expect.objectContaining({ message: expect.stringContaining("ECONNREFUSED") }) });
 
     broken = false;
     await until(() => runner.status() === "running", 10_000, "la cola arranca al volver la base de datos");

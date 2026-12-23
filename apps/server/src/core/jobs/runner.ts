@@ -67,8 +67,6 @@ export interface JobRunnerOptions {
 
 export const JOBS_SCHEMA = "pgboss";
 
-const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
-
 export function createJobRunner(options: JobRunnerOptions): JobRunner {
   const jobs = validateJobs(options.jobs);
   const { logger } = options;
@@ -123,9 +121,9 @@ export function createJobRunner(options: JobRunnerOptions): JobRunner {
             await handler(job.data, { id: job.id, attempt, signal: job.signal, now: now() });
             logger.info({ job: def.name, jobId: job.id, attempt, ms: Date.now() - startedAt }, "trabajo terminado");
           } catch (error) {
-            // Solo el mensaje del error: ni los datos del trabajo ni el objeto entero.
+            // Ni los datos del trabajo ni el error tal cual: `logger` solo deja salir lo que elige `describeError`.
             const final = job.retryCount >= job.retryLimit;
-            const payload = { job: def.name, jobId: job.id, attempt, err: messageOf(error) };
+            const payload = { job: def.name, jobId: job.id, attempt, err: error };
             if (final) logger.error(payload, "trabajo fallido: reintentos agotados");
             else logger.warn(payload, "trabajo fallido: se reintentará");
             throw error;
@@ -162,7 +160,7 @@ export function createJobRunner(options: JobRunnerOptions): JobRunner {
     });
     // Sin este manejador, un error de fondo de pg-boss (la base de datos reiniciada) sería
     // un `error` sin oyente y tumbaría el proceso.
-    instance.on("error", (error) => logger.error({ err: messageOf(error) }, "error de la cola de trabajos"));
+    instance.on("error", (error) => logger.error({ err: error }, "error de la cola de trabajos"));
     instance.on("warning", (warning) => logger.warn({ warning: warning.message }, "aviso de la cola de trabajos"));
     try {
       await instance.start();
@@ -196,7 +194,7 @@ export function createJobRunner(options: JobRunnerOptions): JobRunner {
       }
       status = "failed";
       logger.error(
-        { err: messageOf(error), retryInSeconds: Math.round(startRetryMs / 1000) },
+        { err: error, retryInSeconds: Math.round(startRetryMs / 1000) },
         "la cola de trabajos no ha podido arrancar: el servidor sigue sin trabajos en segundo plano y se reintentará",
       );
       retryTimer = setTimeout(() => {

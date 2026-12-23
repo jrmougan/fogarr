@@ -150,7 +150,7 @@ async function process(item: Claim, run: Pick<JobRun, "now" | "signal">): Promis
     } catch (error) {
       await storage.discard(temporary.path);
       if (error instanceof ModuleExportError && item.attempts >= EXPORT_MAX_ATTEMPTS && !run.signal.aborted) {
-        logger.error({ exportId: item.id, moduleId: error.moduleId, err: error.message }, "módulo fuera de la exportación");
+        logger.error({ exportId: item.id, moduleId: error.moduleId, err: error }, "módulo fuera de la exportación");
         skip.add(error.moduleId);
         continue;
       }
@@ -169,7 +169,7 @@ function keepAlive(item: Claim): () => void {
       .where("status", "=", "RUNNING")
       .where("attempts", "=", item.attempts)
       .execute()
-      .catch((error: unknown) => logger.warn({ exportId: item.id, err: error instanceof Error ? error.message : String(error) }, "latido de la exportación perdido"));
+      .catch((error: unknown) => logger.warn({ exportId: item.id, err: error }, "latido de la exportación perdido"));
   }, HEARTBEAT_MS);
   timer.unref();
   return () => clearInterval(timer);
@@ -191,7 +191,7 @@ export async function runExports(run: Pick<JobRun, "now" | "signal">): Promise<b
   try {
     await process(item, run);
   } catch (error) {
-    logger.error({ exportId: item.id, attempt: item.attempts, err: error instanceof Error ? error.message : String(error) }, "exportación de hogar fallida");
+    logger.error({ exportId: item.id, attempt: item.attempts, err: error }, "exportación de hogar fallida");
     if (isNoSpace(error)) await fail(item, "NO_SPACE", run.now);
     else if (item.attempts >= EXPORT_MAX_ATTEMPTS && !run.signal.aborted) await fail(item, "INTERNAL", run.now);
     // El siguiente pase lo reintenta.
