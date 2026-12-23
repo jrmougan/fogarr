@@ -1,4 +1,4 @@
-import { balancesForPlan, type Guardianship } from "@fogarr/module-expenses/domain/guardians";
+import { balancesForPlan } from "@fogarr/module-expenses/domain/guardians";
 import { LedgerError, paymentPlan } from "@fogarr/module-expenses/domain/ledger";
 import { pendingTotals, projectedBalance } from "@fogarr/module-expenses/domain/settlements";
 import { showsInBalances } from "@fogarr/module-expenses/domain/policy";
@@ -6,6 +6,7 @@ import type { Balances } from "@fogarr/module-expenses/domain/types";
 import { sumInt, type TenantDb } from "@/core/db";
 import { logger, type HouseholdContext } from "@/core/kernel";
 import { LedgerInconsistentError } from "./errors";
+import { assumedDebts } from "./guardians.service";
 import { ledgerBalances } from "./ledger";
 import { loadGuardians, loadMembers } from "./members";
 
@@ -29,10 +30,8 @@ export async function getBalances(ctx: HouseholdContext): Promise<Balances> {
 }
 
 /**
- * Los saldos y el plan, dentro de una transacción de quien llama. Con tutores (RF-GAS-19) los dos saldos son
- * los que se ENSEÑAN: lo que un miembro debiera de antes de tenerlos figura ya en ellos (`balancesForPlan`),
- * así que pueden no coincidir con el libro, que no cambia. El libro a secas lo leen `verify-ledger`, la
- * evolución del saldo de la analítica y el rastro `balanceByMember` de cada gasto.
+ * Los saldos y el plan, dentro de una transacción de quien llama. `balanceCents` es siempre el del libro. Solo el
+ * proyectado pasa a los tutores (RF-GAS-19) lo que un miembro quedaría debiendo al confirmarse lo pendiente.
  */
 export async function loadBalances(tx: TenantDb): Promise<Pick<Balances, "members" | "plan">> {
   // En secuencia: una transacción es una sola conexión.
@@ -47,16 +46,15 @@ export async function loadBalances(tx: TenantDb): Promise<Pick<Balances, "member
     .groupBy(["guardianMemberId", "dependentMemberId"])
     .execute();
 
-  const booked = members.map((member) => ({ memberId: member.id, balanceCents: ledger.get(member.id) ?? 0 }));
-  const shown = balancesForPlan(booked, guardians);
-  const projected = balancesForPlan(booked.map(({ memberId, balanceCents }) => ({ memberId, balanceCents: projectedBalance(balanceCents, totals.get(memberId)) })), guardians);
+  const transfers = await assumedDebts(tx);
+  const projected = balancesForPlan(members.map((member) => ({ memberId: member.id, balanceCents: projectedBalance(ledger.get(member.id) ?? 0, totals.get(member.id)) })), guardians);
 
   const rows = members
     .map((member, index) => {
       const own = totals.get(member.id);
       return {
         member,
-        balanceCents: shown[index]?.balanceCents ?? 0,
+        balanceCents: ledger.get(member.id) ?? 0,
         pendingOutCents: own?.pendingOutCents ?? 0,
         pendingInCents: own?.pendingInCents ?? 0,
         projectedCents: projected[index]?.balanceCents ?? 0,
@@ -69,8 +67,8 @@ export async function loadBalances(tx: TenantDb): Promise<Pick<Balances, "member
     .map(({ member, ...amounts }) => {
       const guardianMemberIds = guardians.get(member.id);
       const assumed = members.flatMap((dependent) => {
-        const amountCents = charges.find((charge) => charge.guardianMemberId === member.id && charge.dependentMemberId === dependent.id)?.amountCents ?? 0;
-        const carriedCents = carriedBy(member.id, dependent.id, booked, guardians);
+        const by = (rows: typeof charges) => rows.find((row) => row.guardianMemberId === member.id && row.dependentMemberId === dependent.id)?.amountCents ?? 0;
+        const [amountCents, carriedCents] = [by(charges), Math.max(by(transfers), 0)];
         return amountCents > 0 || carriedCents > 0 ? [{ memberId: dependent.id, amountCents, carriedCents }] : [];
       });
       return {
@@ -85,14 +83,6 @@ export async function loadBalances(tx: TenantDb): Promise<Pick<Balances, "member
     });
   // El orden canónico de `rows` hace que el plan sea el mismo para todos los miembros.
   return { members: rows, plan: planOrFail(tx.householdId, rows.map((row) => ({ memberId: row.memberId, balanceCents: row.projectedCents }))) };
-}
-
-/** Lo que `balancesForPlan` le suma a un tutor por la deuda anterior de UN miembro. */
-function carriedBy(guardianId: string, dependentId: string, booked: ReadonlyArray<{ memberId: string; balanceCents: number }>, guardians: Guardianship): number {
-  const ids = guardians.get(dependentId);
-  if (!ids?.includes(guardianId)) return 0;
-  const of = (balances: typeof booked) => balances.find((balance) => balance.memberId === guardianId)?.balanceCents ?? 0;
-  return of(booked) - of(balancesForPlan(booked, new Map([[dependentId, ids]])));
 }
 
 /** `paymentPlan` solo falla si los saldos no suman cero: libro corrupto, error explícito. */

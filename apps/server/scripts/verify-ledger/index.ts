@@ -1,5 +1,5 @@
 // `fogarr verify-ledger`: regenera el libro mayor de Gastos desde las partes de los gastos, lo
-// cargado a los tutores y las liquidaciones y lo compara con el guardado, SIN escribir nada (docs/spec/02-gastos.md,
+// cargado o traspasado a los tutores y las liquidaciones y lo compara con el guardado, SIN escribir nada (docs/spec/02-gastos.md,
 // §4.4; docs/cambios/2026-12-11-invariantes-contables-en-la-base-de-datos.md). Los
 // disparadores de la migración `expenses/0010` impiden descuadrar el libro desde entonces;
 // esta orden revisa también lo escrito antes, o lo que se haya tocado a mano.
@@ -15,8 +15,8 @@ import { compareLedger, type LedgerDifference, type LedgerTransaction } from "./
 
 const USAGE = `Uso: fogarr verify-ledger [--household <id>]…
 
-  Regenera el libro mayor de Gastos de cada hogar desde las partes de sus gastos y sus
-  liquidaciones y lo compara con el guardado. No escribe nada.
+  Regenera el libro mayor de Gastos de cada hogar desde las partes de sus gastos, sus
+  liquidaciones y la deuda asumida por los tutores, y lo compara con el guardado. No escribe nada.
 
   --household <id>   Solo ese hogar (se puede repetir). Por defecto, todos.
 
@@ -52,9 +52,10 @@ export async function verifyHouseholdLedger(db: Kysely<DB>, householdId: string)
       const splits = await trx.selectFrom("expenses_split").select(["expenseId", "memberId", "amountCents"]).where("householdId", "=", householdId).execute();
       const charges = await trx.selectFrom("expenses_split_charge").select(["expenseId", "dependentMemberId", "guardianMemberId", "amountCents"]).where("householdId", "=", householdId).execute();
       const settlements = await trx.selectFrom("expenses_settlement").select(["id", "fromMemberId", "toMemberId", "amountCents", "date", "status"]).where("householdId", "=", householdId).execute();
+      const transfers = await trx.selectFrom("expenses_guardian_transfer").select(["id", "dependentMemberId", "guardianMemberId", "amountCents", "date"]).where("householdId", "=", householdId).execute();
       const transactions = await trx
         .selectFrom("expenses_ledger_transaction")
-        .select(["id", "kind", "dedupeKey", "amountCents", "postedDate", "expenseId", "settlementId"])
+        .select(["id", "kind", "dedupeKey", "amountCents", "postedDate", "expenseId", "settlementId", "guardianTransferId"])
         .where("householdId", "=", householdId)
         .execute();
       const entries = await trx
@@ -71,6 +72,7 @@ export async function verifyHouseholdLedger(db: Kysely<DB>, householdId: string)
       return compareLedger({
         expenses: expenses.map((expense) => ({ ...expense, splits: splitsOf.get(expense.id) ?? [], charges: chargesOf.get(expense.id) ?? [] })),
         settlements,
+        transfers,
         transactions: transactions.map((transaction): LedgerTransaction => ({ ...transaction, entries: entriesOf.get(transaction.id) ?? [] })),
       });
     });
@@ -83,6 +85,7 @@ async function householdsToVerify(db: Kysely<DB>, requested: readonly string[]):
     .selectFrom("expenses_expense")
     .select("householdId")
     .union(db.selectFrom("expenses_settlement").select("householdId"))
+    .union(db.selectFrom("expenses_guardian_transfer").select("householdId"))
     .union(db.selectFrom("expenses_ledger_transaction").select("householdId"))
     .orderBy("householdId")
     .execute();

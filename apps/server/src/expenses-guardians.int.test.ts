@@ -5,15 +5,17 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { MemberRole } from "@fogarr/core/kernel";
 import { addToPlainDate, todayIn } from "@fogarr/core/lib/dates";
 import { createId } from "@fogarr/core/lib/ids";
-import { balancesForPlan, chargesFor, type SplitCharge } from "@fogarr/module-expenses/domain/guardians";
+import { chargesFor, type SplitCharge } from "@fogarr/module-expenses/domain/guardians";
 import { directBalances } from "@fogarr/module-expenses/domain/ledger";
-import type { Balances, Expense, MemberProfile } from "@fogarr/module-expenses/domain/types";
+import type { Balances, Expense, MemberProfile, Settlement } from "@fogarr/module-expenses/domain/types";
 import { createAccountHarness, ORIGIN, type Person } from "@/core/account/testing";
 import { settleLastSeen } from "@/core/auth";
 import { loadEnv } from "@/core/config";
 import { tenantDb } from "@/core/db";
 import { holdInTransaction, integrationDatabaseAvailable, integrationDb, useFreshDatabase, waitForLockWaiters, type FreshDatabase } from "@/core/testing/integration";
 import { seedExpenses } from "@/modules/expenses/seed";
+import { proposeClosingPayments } from "@/modules/expenses/server/closing.service";
+import { onMembershipChanged } from "@/modules/expenses/server/guardians.service";
 import { materializeHousehold } from "@/modules/expenses/server/recurring.service";
 import { registry } from "@/modules/registry";
 import { verifyHouseholdLedger } from "../scripts/verify-ledger";
@@ -170,28 +172,197 @@ describe.skipIf(!integrationDatabaseAvailable())("gastos: tutores económicos (P
     await sound(home);
   });
 
-  it("RF-GAS-19 CA2: la deuda anterior sale a nombre de los tutores en saldos y plan sin tocar el libro, y vuelve al quitarlos", async () => {
-    const home = await newHome("CA2");
+  const pay = async (home: Home, fromMemberId: string, toMemberId: string, amountCents: number) => (await h.as(ana).ok("POST", home.E("/settlements"), { fromMemberId, toMemberId, amountCents })).json as Settlement;
+  const resolve = (home: Home, id: string, verb: "confirm" | "reject" | "void", person: Person) => h.as(person).ok("POST", home.E(`/settlements/${id}/${verb}`), {});
+  /** Pago ya cobrado: lo declara Ana y lo confirma quien cobra. */
+  async function paid(home: Home, fromMemberId: string, toMemberId: string, amountCents: number, receiver: Person): Promise<string> {
+    const settlement = await pay(home, fromMemberId, toMemberId, amountCents);
+    if (settlement.status === "PENDING") await resolve(home, settlement.id, "confirm", receiver);
+    return settlement.id;
+  }
+  /** Entrega al módulo los avisos de altas y bajas del hogar, como hace la cola. */
+  async function deliver(home: Home, memberId: string, occurredAt = new Date()): Promise<void> {
+    await onMembershipChanged({ id: createId(), event: "core.member.left", householdId: home.id, payload: { memberId, reason: "LEFT" }, actor: { kind: "system", memberId: null }, occurredAt, db: tenantDb(db(), home.id), now: new Date() });
+  }
+  const guardianRows = async (home: Home) => (await db().selectFrom("expenses_member_guardian").select(["dependentMemberId", "guardianMemberId"]).where("householdId", "=", home.id).execute()).map((row) => [row.dependentMemberId, row.guardianMemberId]);
+  const transfersOf = async (home: Home) => (await db().selectFrom("expenses_guardian_transfer").select(["dependentMemberId", "guardianMemberId", "amountCents"]).where("householdId", "=", home.id).orderBy("createdAt").execute()).map((row) => [row.dependentMemberId, row.guardianMemberId, row.amountCents]);
+  async function propose(home: Home): Promise<number> {
+    await h.as(ana).ok("POST", H(home.id, "/status"), { status: "SETTLING" });
+    return proposeClosingPayments({ householdId: home.id, db: tenantDb(db(), home.id), now: new Date() });
+  }
+
+  it("RF-GAS-19 CA4: la deuda anterior la asumen los tutores al nombrarlos, con su asiento; pagarla la salda y quitarlos no la devuelve", async () => {
+    const home = await newHome("CA4");
     await spend(home, home.m.carlos, { [home.m.nico]: 1001 });
     expect(await planOf(home)).toEqual([[home.m.nico, home.m.carlos, 1001]]);
-    const before = await ledgerOf(home);
-
     await guard(home, home.m.nico, [home.m.ana, home.m.dani]);
-    expect(await ledgerOf(home)).toEqual(before);
     const view = await balancesOf(home);
     expect(view.plan).toEqual([{ fromMemberId: home.m.ana, toMemberId: home.m.carlos, amountCents: 501 }, { fromMemberId: home.m.dani, toMemberId: home.m.carlos, amountCents: 500 }]);
     expect(await shownOf(home)).toMatchObject({ [home.m.nico]: 0, [home.m.ana]: -501, [home.m.dani]: -500, [home.m.carlos]: 1001 });
     expect(view.members.find((row) => row.memberId === home.m.ana)?.assumed).toEqual([{ memberId: home.m.nico, amountCents: 0, carriedCents: 501 }]);
+    // La evolución del saldo sale del mismo libro.
+    const trend = (await h.as(ana).ok("GET", home.E(`/analytics/summary?memberId=${home.m.ana}`))).json;
+    expect(JSON.stringify(trend)).toContain("-501");
 
-    // Lo pendiente de un tutor descuenta de su parte del plan; confirmado, la salda.
-    const payment = (await h.as(ana).ok("POST", home.E("/settlements"), { toMemberId: home.m.carlos, amountCents: 501 })).json;
+    const payment = await pay(home, home.m.ana, home.m.carlos, 501);
     expect(await planOf(home)).toEqual([[home.m.dani, home.m.carlos, 500]]);
     expect(await shownOf(home)).toMatchObject({ [home.m.ana]: -501 });
-    await h.as(carlos).ok("POST", home.E(`/settlements/${payment.id}/confirm`), {});
-    expect(await shownOf(home)).toMatchObject({ [home.m.ana]: 0, [home.m.dani]: -500, [home.m.carlos]: 500 });
+    await resolve(home, payment.id, "confirm", carlos);
+    await paid(home, home.m.dani, home.m.carlos, 500, carlos);
+    for (const ids of [[], [home.m.eva], [home.m.ana, home.m.eva], []]) {
+      await guard(home, home.m.nico, ids);
+      expect(await planOf(home)).toEqual([]);
+    }
+    expect(await shownOf(home)).toMatchObject({ [home.m.nico]: 0, [home.m.ana]: 0, [home.m.dani]: 0, [home.m.carlos]: 0 });
+    expect(await transfersOf(home)).toHaveLength(2);
+    await sound(home);
+  });
 
-    expect((await guard(home, home.m.nico, [])).guardianMemberIds).toEqual([]);
-    expect(await shownOf(home)).toMatchObject({ [home.m.nico]: -1001, [home.m.ana]: 501, [home.m.carlos]: 500 });
+  it("RF-GAS-19 CA4: pagada la deuda, añadir, cambiar o quitar tutores no reclama nada; lo que el menor pague después es suyo", async () => {
+    const home = await newHome("Secuencia A");
+    await spend(home, home.m.carlos, { [home.m.nico]: 1000 });
+    await guard(home, home.m.nico, [home.m.ana]);
+    await paid(home, home.m.ana, home.m.carlos, 1000, carlos);
+    for (const ids of [[home.m.ana, home.m.dani], [home.m.dani], [], [home.m.ana]]) {
+      await guard(home, home.m.nico, ids);
+      expect(await planOf(home)).toEqual([]);
+    }
+    await spend(home, home.m.nico, { [home.m.carlos]: 600 });
+    expect(await planOf(home)).toEqual([[home.m.carlos, home.m.nico, 600]]);
+    await sound(home);
+  });
+
+  it("RF-GAS-19 CA4 y CA5: pagada la deuda, dar de baja a un tutor o al menor y cerrar no genera ningún pago; sin pagar, sigue siendo de los tutores", async () => {
+    for (const leaver of ["dani", "nico"] as const) {
+      const home = await newHome(`Secuencia B ${leaver}`);
+      await spend(home, home.m.carlos, { [home.m.nico]: 1000 });
+      await guard(home, home.m.nico, [home.m.ana, home.m.dani]);
+      await paid(home, home.m.ana, home.m.carlos, 500, carlos);
+      await paid(home, home.m.dani, home.m.carlos, 500, carlos);
+      await leave(home, home.m[leaver]);
+      await deliver(home, home.m[leaver]);
+      expect(await planOf(home)).toEqual([]);
+      expect(await propose(home)).toBe(0);
+      await sound(home);
+    }
+    const home = await newHome("Sin pagar");
+    await spend(home, home.m.carlos, { [home.m.nico]: 1000 });
+    await guard(home, home.m.nico, [home.m.ana]);
+    await leave(home, home.m.nico);
+    expect(await planOf(home)).toEqual([[home.m.ana, home.m.carlos, 1000]]);
+    await sound(home);
+  });
+
+  it("RF-GAS-19 CA4: de lo que el menor tiene declarado se asume solo lo que falta; al bajarlo, rechazarlo, cancelarlo o anularlo, el resto", async () => {
+    const home = await newHome("Declarado");
+    await spend(home, home.m.carlos, { [home.m.nico]: 1000 });
+    const payment = await pay(home, home.m.nico, home.m.carlos, 700);
+    await guard(home, home.m.nico, [home.m.ana]);
+    expect(await shownOf(home)).toMatchObject({ [home.m.nico]: -700, [home.m.ana]: -300 });
+    expect(await planOf(home)).toEqual([[home.m.ana, home.m.carlos, 300]]);
+    await h.as(ana).ok("PATCH", home.E(`/settlements/${payment.id}`), { amountCents: 600 });
+    expect(await shownOf(home)).toMatchObject({ [home.m.nico]: -600, [home.m.ana]: -400 });
+    await resolve(home, payment.id, "reject", carlos);
+    expect(await shownOf(home)).toMatchObject({ [home.m.nico]: 0, [home.m.ana]: -1000 });
+    // Lo que el menor paga de verdad, después de asumirse, se le debe a él; anularlo lo deja como estaba.
+    const real = await paid(home, home.m.nico, home.m.carlos, 1000, carlos);
+    expect(await planOf(home)).toEqual([[home.m.ana, home.m.nico, 1000]]);
+    await resolve(home, real, "void", carlos);
+    expect(await planOf(home)).toEqual([[home.m.ana, home.m.carlos, 1000]]);
+    await sound(home);
+  });
+
+  it("RF-GAS-19 CA4: si el menor cobra de más lo asumen sus tutores, y al anular ese cobro lo recuperan", async () => {
+    const home = await newHome("Cobro de más");
+    await guard(home, home.m.nico, [home.m.ana, home.m.dani]);
+    await spend(home, home.m.nico, { [home.m.carlos]: 500 });
+    const received = await pay(home, home.m.carlos, home.m.nico, 800);
+    expect(received.status).toBe("CONFIRMED");
+    expect(await shownOf(home)).toMatchObject({ [home.m.nico]: 0, [home.m.ana]: -150, [home.m.dani]: -150, [home.m.carlos]: 300 });
+    await resolve(home, received.id, "void", ana);
+    expect(await shownOf(home)).toMatchObject({ [home.m.nico]: 500, [home.m.ana]: 0, [home.m.dani]: 0, [home.m.carlos]: -500 });
+    await sound(home);
+  });
+
+  it("RF-GAS-19 CA4: corregir o borrar un gasto anterior a los tutores les devuelve lo asumido de más, también a quien ya no lo es o salió, y queda en el rastro", async () => {
+    const home = await newHome("Devolver");
+    const old = await spend(home, home.m.carlos, { [home.m.nico]: 1000 });
+    await guard(home, home.m.nico, [home.m.ana, home.m.dani]);
+    await edit(home, old.id, { amountCents: 600 });
+    expect(await shownOf(home)).toMatchObject({ [home.m.nico]: 0, [home.m.ana]: -300, [home.m.dani]: -300, [home.m.carlos]: 600 });
+    // El saldo de Nico no cambia (debe 400 menos y los devuelve): no sale en el rastro.
+    const [updated] = await activityOf(home, "expenses.expense.updated");
+    expect(updated?.["changes"].balanceByMember).toEqual({ from: { [home.m.carlos]: 1000, [home.m.ana]: 0, [home.m.dani]: 0 }, to: { [home.m.carlos]: 600, [home.m.ana]: 200, [home.m.dani]: 200 } });
+    // Sube otra vez, ya con otra tutora: lo nuevo es suyo. Y se borra todo, con Dani fuera del hogar.
+    await guard(home, home.m.nico, [home.m.eva]);
+    await edit(home, old.id, { amountCents: 900 });
+    expect(await shownOf(home)).toMatchObject({ [home.m.nico]: 0, [home.m.ana]: -300, [home.m.dani]: -300, [home.m.eva]: -300 });
+    await leave(home, home.m.dani);
+    await deliver(home, home.m.dani);
+    await guard(home, home.m.nico, []);
+    await h.as(ana).ok("DELETE", home.E(`/expenses/${old.id}`));
+    expect([...(await ledgerOf(home)).values()].every((cents) => cents === 0)).toBe(true);
+    expect(await planOf(home)).toEqual([]);
+    await sound(home);
+  });
+
+  it("RF-GAS-19 CA4: borrar el gasto ya pagado por la tutora se lo devuelve a ella, no al menor", async () => {
+    const home = await newHome("Borrar pagado");
+    const old = await spend(home, home.m.carlos, { [home.m.nico]: 1000 });
+    await guard(home, home.m.nico, [home.m.ana]);
+    await paid(home, home.m.ana, home.m.carlos, 1000, carlos);
+    expect(((await h.as(ana).ok("GET", home.E(`/expenses/${old.id}`))).json as Expense).affectsSettledBalance).toBe(true);
+    await h.as(ana).ok("DELETE", home.E(`/expenses/${old.id}`));
+    expect(await planOf(home)).toEqual([[home.m.carlos, home.m.ana, 1000]]);
+    await sound(home);
+  });
+
+  it("RF-GAS-19 CA4: si se borra lo que el menor había adelantado, lo que queda debiendo lo asumen sus tutores", async () => {
+    const home = await newHome("Adelanto borrado");
+    const credit = await spend(home, home.m.nico, { [home.m.carlos]: 800 });
+    await spend(home, home.m.carlos, { [home.m.nico]: 500 });
+    await guard(home, home.m.nico, [home.m.ana]);
+    expect(await transfersOf(home)).toEqual([]);
+    await h.as(ana).ok("DELETE", home.E(`/expenses/${credit.id}`));
+    expect(await transfersOf(home)).toEqual([[home.m.nico, home.m.ana, 500]]);
+    expect(await planOf(home)).toEqual([[home.m.ana, home.m.carlos, 500]]);
+    await sound(home);
+  });
+
+  it("RF-GAS-19 CA4: dos cobros del menor confirmados a la vez dejan asumido justo lo que falta", async () => {
+    const home = await newHome("A la vez");
+    await guard(home, home.m.nico, [home.m.ana]);
+    await spend(home, home.m.nico, { [home.m.carlos]: 500 });
+    await Promise.all(Array.from({ length: 6 }, () => pay(home, home.m.carlos, home.m.nico, 300)));
+    expect(await shownOf(home)).toMatchObject({ [home.m.nico]: 0, [home.m.ana]: -1300, [home.m.carlos]: 1300 });
+    await sound(home);
+  });
+
+  it("RF-GAS-19 CA5: quien sale o gana cuenta pierde la tutela aunque vuelva; un aviso atrasado no quita la que se fijó después", async () => {
+    const home = await newHome("Vuelve");
+    await guard(home, home.m.nico, [home.m.dani]);
+    await guard(home, home.m.lola, [home.m.dani, home.m.ana]);
+    const status = (value: "LEFT" | "ACTIVE") => db().updateTable("core_member").set({ status: value }).where("id", "=", home.m.dani).execute();
+    const left = new Date();
+    await status("LEFT");
+    await status("ACTIVE");
+    await deliver(home, home.m.dani, left);
+    expect(await guardianRows(home)).toEqual([[home.m.lola, home.m.ana]]);
+    expect(chargedOf(await spend(home, home.m.carlos, { [home.m.nico]: 100 }), home.m.nico)).toBeUndefined();
+    await guard(home, home.m.nico, [home.m.dani]);
+    await deliver(home, home.m.dani, left);
+    expect(await guardianRows(home)).toContainEqual([home.m.nico, home.m.dani]);
+
+    // Los avisos llegan por el bus: la baja y la unión dejan su entrega para Gastos.
+    await leave(home, home.m.dani);
+    const outbox = await db().selectFrom("core_event_outbox").select("event").where("householdId", "=", home.id).where("consumer", "=", "expenses").execute();
+    expect(outbox.map((row) => row.event)).toContain("core.member.left");
+
+    // Con el módulo desactivado no llegan: al activarlo se repasa.
+    await h.as(ana).ok("PUT", H(home.id, "/modules/expenses"), { enabled: false });
+    await leave(home, home.m.lola);
+    await h.as(ana).ok("PUT", H(home.id, "/modules/expenses"), { enabled: true });
+    expect(await guardianRows(home)).toEqual([]);
     await sound(home);
   });
 
@@ -273,7 +444,7 @@ describe.skipIf(!integrationDatabaseAvailable())("gastos: tutores económicos (P
     await sound(home);
   });
 
-  it("RF-GAS-19: un menor que pasa a tener cuenta responde de lo nuevo y de lo que debía; lo cargado se queda como estaba", async () => {
+  it("RF-GAS-19: un menor que pasa a tener cuenta responde de lo nuevo; lo cargado y lo asumido se quedan como estaban", async () => {
     const home = await newHome("Con cuenta");
     await spend(home, home.m.carlos, { [home.m.nico]: 300 });
     await guard(home, home.m.nico, [home.m.ana]);
@@ -281,7 +452,7 @@ describe.skipIf(!integrationDatabaseAvailable())("gastos: tutores económicos (P
     expect(await shownOf(home)).toMatchObject({ [home.m.nico]: 0, [home.m.ana]: -1300 });
     const nico = await h.createPerson("Nico");
     await db().updateTable("core_member").set({ userId: nico.id }).where("id", "=", home.m.nico).execute();
-    expect(await shownOf(home)).toMatchObject({ [home.m.nico]: -300, [home.m.ana]: -1000 });
+    expect(await shownOf(home)).toMatchObject({ [home.m.nico]: 0, [home.m.ana]: -1300 });
     expect(chargedOf(await spend(home, home.m.carlos, { [home.m.nico]: 50 }), home.m.nico)).toBeUndefined();
     expect(chargedOf(await edit(home, old.id, { amountCents: 1200 }), home.m.nico)).toEqual([{ memberId: home.m.ana, amountCents: 1200 }]);
     expect((await h.as(ana).ok("GET", home.E(`/member-profiles/${home.m.nico}`))).json.guardianMemberIds).toEqual([]);
@@ -430,17 +601,19 @@ describe.skipIf(!integrationDatabaseAvailable())("gastos: tutores económicos (P
     const pick = <T>(items: readonly T[]): T => items[random(items.length)] as T;
 
     const done = new Set<string>();
-    for (let sequence = 0; sequence < 3; sequence += 1) {
+    for (let sequence = 0; sequence < 4; sequence += 1) {
       const home = await newHome(`Secuencia ${sequence}`);
       const people = Object.values(home.m);
       const adults = [home.m.ana, home.m.dani, home.m.carlos, home.m.eva];
       const kids = [home.m.nico, home.m.lola];
       // Modelo propio, sin leer los cargos de la base de datos.
       let guardians = new Map<string, string[]>();
+      const gone = new Set<string>();
+      const present = (ids: readonly string[]) => ids.filter((id) => !gone.has(id));
       const expenses = new Map<string, { amountCents: number; paidByMemberId: string; parts: Record<string, number>; used: Map<string, string[]> }>();
       const settlements = new Map<string, { fromMemberId: string; toMemberId: string; amountCents: number; status: string }>();
       const randomParts = () => {
-        const chosen = people.filter(() => random(2) === 0);
+        const chosen = present(people).filter(() => random(2) === 0);
         return Object.fromEntries((chosen.length > 0 ? chosen : [home.m.nico]).map((memberId) => [memberId, 1 + random(2000)]));
       };
       const chargesOf = (expense: { parts: Record<string, number>; used: Map<string, string[]> }): SplitCharge[] =>
@@ -453,21 +626,22 @@ describe.skipIf(!integrationDatabaseAvailable())("gastos: tutores económicos (P
           }),
         );
 
-      for (let step = 0; step < 45; step += 1) {
-        const action = pick(["create", "create", "create", "edit", "edit", "amount", "remove", "guardians", "guardians", "settle", "resolve", "void"]);
+      for (let step = 0; step < 60; step += 1) {
+        const action = pick(["create", "create", "create", "edit", "edit", "amount", "remove", "guardians", "guardians", "settle", "settle", "resolve", "resolve", "void", "leave"]);
         const expenseId = expenses.size > 0 ? pick([...expenses.keys()]) : undefined;
         const current = expenseId === undefined ? undefined : expenses.get(expenseId);
         if (action === "create") {
           const parts = randomParts();
-          const paidByMemberId = pick(people);
+          const paidByMemberId = pick(present(people));
           const created = await spend(home, paidByMemberId, parts);
           expenses.set(created.id, { amountCents: sum(parts), paidByMemberId, parts, used: usedBy(parts) });
         } else if (action === "edit" && expenseId && current) {
           const parts = randomParts();
-          const paidByMemberId = pick(people);
+          const paidByMemberId = pick(present(people));
           await edit(home, expenseId, { amountCents: sum(parts), paidByMemberId, split: custom(parts) });
           expenses.set(expenseId, { amountCents: sum(parts), paidByMemberId, parts, used: usedBy(parts, current) });
         } else if (action === "amount" && expenseId && current) {
+          if (Object.keys(current.parts).some((memberId) => gone.has(memberId))) continue;
           // Solo el importe: se reaplica la estrategia guardada; las partes las dice la respuesta.
           const amountCents = current.amountCents + 1 + random(500);
           const edited = await edit(home, expenseId, { amountCents, split: { strategy: "EQUAL", participants: Object.keys(current.parts).map((memberId) => ({ memberId })) } });
@@ -475,16 +649,27 @@ describe.skipIf(!integrationDatabaseAvailable())("gastos: tutores económicos (P
         } else if (action === "remove" && expenseId) {
           await h.as(ana).ok("DELETE", home.E(`/expenses/${expenseId}`));
           expenses.delete(expenseId);
+        } else if (action === "leave") {
+          // Una baja por secuencia, a mitad: un tutor posible o un niño.
+          if (step < 25 || gone.size > 0) continue;
+          const memberId = pick([home.m.dani, home.m.eva, home.m.lola]);
+          await leave(home, memberId);
+          await deliver(home, memberId);
+          gone.add(memberId);
+          guardians = new Map([...guardians].flatMap(([kid, ids]) => {
+            const rest = ids.filter((id) => id !== memberId);
+            return kid === memberId || rest.length === 0 ? [] : [[kid, rest] as const];
+          }));
         } else if (action === "guardians") {
-          const kid = pick(kids);
-          const ids = adults.filter(() => random(2) === 0);
+          const kid = pick(present(kids));
+          const ids = present(adults).filter(() => random(2) === 0);
           await guard(home, kid, ids);
           guardians = new Map(guardians);
           if (ids.length > 0) guardians.set(kid, ids);
           else guardians.delete(kid);
         } else if (action === "settle") {
-          const fromMemberId = pick(adults);
-          const toMemberId = pick(adults.filter((memberId) => memberId !== fromMemberId));
+          const fromMemberId = pick(people);
+          const toMemberId = pick(people.filter((memberId) => memberId !== fromMemberId));
           const amountCents = 1 + random(1500);
           const settlement = (await h.as(ana).ok("POST", home.E("/settlements"), { fromMemberId, toMemberId, amountCents })).json;
           settlements.set(settlement.id, { fromMemberId, toMemberId, amountCents, status: settlement.status });
@@ -492,8 +677,9 @@ describe.skipIf(!integrationDatabaseAvailable())("gastos: tutores económicos (P
           const wanted = action === "resolve" ? "PENDING" : action === "void" ? "CONFIRMED" : null;
           const found = [...settlements].find(([, settlement]) => settlement.status === wanted);
           if (!found) continue;
-          const receiver = [ana, dani, carlos, eva][adults.indexOf(found[1].toMemberId)] as Person;
-          const verb = action === "void" ? "void" : random(4) === 0 ? "reject" : "confirm";
+          // Quien no tiene cuenta o ha salido no puede: lo resuelve la administradora.
+          const receiver = (gone.has(found[1].toMemberId) ? undefined : [ana, dani, carlos, eva][adults.indexOf(found[1].toMemberId)]) ?? ana;
+          const verb = action === "void" ? "void" : random(3) === 0 ? "reject" : "confirm";
           await h.as(verb === "void" ? ana : receiver).ok("POST", home.E(`/settlements/${found[0]}/${verb}`), {});
           found[1].status = verb === "void" ? "VOIDED" : verb === "reject" ? "REJECTED" : "CONFIRMED";
         }
@@ -506,16 +692,25 @@ describe.skipIf(!integrationDatabaseAvailable())("gastos: tutores económicos (P
         );
         const ledger = await ledgerOf(home);
         expect([...ledger.values()].reduce((total, cents) => total + cents, 0), where).toBe(0);
-        for (const memberId of people) expect(ledger.get(memberId) ?? 0, `${where}: libro de ${memberId}`).toBe(expected.get(memberId) ?? 0);
+        const transfers = await db().selectFrom("expenses_guardian_transfer").select(["dependentMemberId", "guardianMemberId", "amountCents"]).where("householdId", "=", home.id).execute();
+        const moved = (memberId: string) => transfers.reduce((total, row) => total + (row.dependentMemberId === memberId ? row.amountCents : row.guardianMemberId === memberId ? -row.amountCents : 0), 0);
+        for (const memberId of people) expect(ledger.get(memberId) ?? 0, `${where}: libro de ${memberId}`).toBe((expected.get(memberId) ?? 0) + moved(memberId));
         expect(await verifyHouseholdLedger(db(), home.id), where).toEqual([]);
+        const total = (status: string, side: "fromMemberId" | "toMemberId", memberId: string) => [...settlements.values()].filter((row) => row.status === status && row[side] === memberId).reduce((cents, row) => cents + row.amountCents, 0);
+        for (const kid of kids) {
+          const balance = ledger.get(kid) ?? 0;
+          if (guardians.has(kid)) expect(balance + total("PENDING", "fromMemberId", kid), `${where}: un menor con tutores solo debe lo que tiene declarado`).toBeGreaterThanOrEqual(0);
+          const put = [...expenses.values()].filter((expense) => expense.paidByMemberId === kid).reduce((cents, expense) => cents + expense.amountCents, 0) + total("CONFIRMED", "fromMemberId", kid);
+          expect(balance, `${where}: a un menor no se le debe más de lo que ha puesto`).toBeLessThanOrEqual(put);
+          expect(moved(kid), `${where}: nunca se devuelve más de lo asumido`).toBeGreaterThanOrEqual(0);
+        }
         const view = await balancesOf(home);
-        const shown = balancesForPlan(people.map((memberId) => ({ memberId, balanceCents: expected.get(memberId) ?? 0 })), guardians);
-        expect(view.members.map((row) => ({ memberId: row.memberId, balanceCents: row.balanceCents })), where).toEqual(shown);
-        expect(view.members.reduce((total, row) => total + row.projectedCents, 0), where).toBe(0);
+        for (const row of view.members) expect(row.balanceCents, where).toBe(ledger.get(row.memberId) ?? 0);
+        expect(view.members.reduce((cents, row) => cents + row.projectedCents, 0), where).toBe(0);
         expect(view.plan.some((payment) => guardians.has(payment.fromMemberId)), `${where}: ningún menor con tutores debe`).toBe(false);
       }
     }
     // La semilla recorre todas las operaciones.
-    expect([...done].sort()).toEqual(["amount", "create", "edit", "guardians", "remove", "resolve", "settle", "void"]);
-  }, 60_000);
+    expect([...done].sort()).toEqual(["amount", "create", "edit", "guardians", "leave", "remove", "resolve", "settle", "void"]);
+  }, 120_000);
 });

@@ -336,7 +336,7 @@
       "chooseCategory": "Elige una categoría",
       "origin": "Este gasto viene de un coste de otro módulo. El coste se conserva en tu hogar personal, pero se queda sin gasto.",
       "allocation": "Está imputado a «{title}»: su importe dejará de contar allí.",
-      "seriesMoves": "Es el primero de una serie: los próximos gastos se crearán en el hogar nuevo. Los que ya se han creado se quedan en el personal.",
+      "seriesMoves": "Es el primero de una serie: los próximos se crearán en el hogar nuevo, con el concepto y el importe de este. Los que ya se han creado se quedan en el personal.",
       "seriesStays": "La serie de la que forma parte se queda en tu hogar personal: solo pasa este gasto.",
       "submit": "Pasar el gasto",
       "doneTitle": "El gasto ya está en «{name}»",
@@ -348,7 +348,7 @@
     "guardians": {
       "title": "Tutores",
       "hint": "Si alguien no tiene cuenta en fogarr, por ejemplo un niño, elige quién paga su parte: sus tutores, a partes iguales.",
-      "effects": "Los gastos ya apuntados no cambian. Lo que ya debiera se suma a lo que deben sus tutores.",
+      "effects": "Los gastos ya apuntados no cambian. Lo que ya debiera pasa ahora a sus tutores, y será de ellos aunque luego los cambies.",
       "of": "Tutores de {name}",
       "none": "Sin tutores: su parte queda como deuda suya",
       "save": "Guardar tutores de {name}",
@@ -358,7 +358,7 @@
       "charged": "{count, plural, one {La paga {names}} other {La pagan {names}}}",
       "chargedItem": "{name} ({amount})",
       "assumed": "Por {name}: {amount} en partes de todos los gastos hasta hoy, ya pagados o no",
-      "carried": "Por {name}: {amount} que ya debía antes de tener tutores"
+      "carried": "Por {name}: {amount} que ya debía y pasó a su cargo, pagados o no"
     },
     "allocation": {
       "label": "Imputado a",
@@ -491,6 +491,10 @@
       "settlementProposalUpdated": {
         "title": "Pago propuesto cambiado",
         "body": "Para saldar cuentas, {from} paga ahora {amount} a {to}"
+      },
+      "settlementProposalRejected": {
+        "title": "Pago propuesto rechazado",
+        "body": "{name} ha rechazado el pago de {amount} propuesto al saldar cuentas. La deuda sigue pendiente."
       },
       "receiptScanReady": {
         "title": "Ticket listo para revisar",

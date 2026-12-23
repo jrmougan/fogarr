@@ -238,6 +238,77 @@ describe.skipIf(!integrationDatabaseAvailable())("gastos: pasar a un hogar compa
     await assertLedgers(s.mine, s.ana);
   });
 
+  it("RF-GAS-08 CA4, RF-GAS-01 CA6: reenviar el alta de un gasto ya pasado no crea otro: 409 con dónde está, también si coincide con el paso", async () => {
+    const s = await scene();
+    const body = { id: createId(), description: "Compra", amountCents: 1001 };
+    await newExpense(s.mine, body);
+    const { expense } = await shared(s.mine, body.id, s.ana);
+    const where = { status: 409, json: { code: "EXPENSE_ALREADY_SHARED", data: { targetHouseholdId: s.ana.householdId, expenseId: expense.id } } };
+    expect(await api(s.mine, "POST", "/expenses/expenses", body)).toMatchObject(where);
+    expect(await countIn(s.mine)).toBe(0);
+    // Si la fila vuelve por otra vía (reimportar de killbill), pasarla otra vez tampoco la duplica.
+    await integrationDb().deleteFrom("expenses_shared_expense").where("expenseId", "=", body.id).execute();
+    await newExpense(s.mine, body);
+    await integrationDb().insertInto("expenses_shared_expense").values({ id: createId(), householdId: s.mine.householdId, expenseId: body.id, targetHouseholdId: s.ana.householdId, targetExpenseId: expense.id }).execute();
+    expect(await share(s.mine, body.id, s.ana)).toMatchObject(where);
+    expect(await countIn(s.bea)).toBe(1);
+
+    for (let round = 0; round < 6; round += 1) {
+      const again = { ...body, id: createId() };
+      await newExpense(s.mine, again);
+      const before = await countIn(s.bea);
+      const [moved, ...resent] = await Promise.all([share(s.mine, again.id, s.ana), ...[1, 2, 3].map(() => api(s.mine, "POST", "/expenses/expenses", again))]);
+      expect(moved?.status).toBe(200);
+      for (const reply of resent) expect(reply.status === 201 || reply.json.code === "EXPENSE_ALREADY_SHARED", reply.text).toBe(true);
+      expect((await getExpense(s.mine, again.id)).status).toBe(404);
+      expect(await countIn(s.bea)).toBe(before + 1);
+    }
+  });
+
+  it("RF-GAS-08 CA4 (a la vez): un alta que ya había comprobado el id espera al paso en marcha y no crea otro gasto", async () => {
+    const s = await scene();
+    const body = { id: createId(), description: "Compra", amountCents: 1001 };
+    // El primer envío, aún sin confirmar: el segundo no lo ve y se queda esperando en la clave primaria.
+    const db = integrationDb();
+    const category = await categoryId(s.mine, "other");
+    const held = await holdInTransaction(async (trx) => {
+      await trx.insertInto("expenses_expense").values({ id: body.id, householdId: s.mine.householdId, description: "Compra", descriptionSearch: "compra", amountCents: 1001, currency: "EUR", date: today(), categoryId: category, paidByMemberId: s.mine.memberId, createdByMemberId: s.mine.memberId, splitStrategy: "EQUAL" }).execute();
+      await trx.deleteFrom("expenses_expense").where("id", "=", body.id).execute();
+      await trx.insertInto("expenses_shared_expense").values({ id: createId(), householdId: s.mine.householdId, expenseId: body.id, targetHouseholdId: s.ana.householdId, targetExpenseId: "destino" }).execute();
+    });
+    const pending = api(s.mine, "POST", "/expenses/expenses", body);
+    await waitForLockWaiters(1);
+    await held.release();
+    expect(await pending).toMatchObject({ status: 409, json: { code: "EXPENSE_ALREADY_SHARED" } });
+    expect(await db.selectFrom("expenses_expense").select("id").where("householdId", "=", s.mine.householdId).execute()).toEqual([]);
+  });
+
+  it("RF-GAS-08 CA9 (a la vez): si borran el hogar de destino o dan de baja a quien lo pasa, 404 y nada cambia", async () => {
+    for (const change of ["delete", "leave", "remove"] as const) {
+      const s = await scene();
+      const own = await newExpense(s.mine, { receipt: { attachmentId: await upload(s.mine) } });
+      const held = await holdInTransaction(async (trx) => {
+        await trx.selectFrom("core_household").select("id").where("id", "=", s.bea.householdId).forUpdate().execute();
+        if (change === "delete") await trx.deleteFrom("core_household").where("id", "=", s.bea.householdId).execute();
+        else await trx.updateTable("core_member").set({ status: change === "leave" ? "LEFT" : "REMOVED", leftAt: new Date() }).where("id", "=", s.ana.memberId).execute();
+      });
+      const pending = share(s.mine, own.id, s.ana);
+      await waitForLockWaiters(1);
+      await held.release();
+      const reply = await pending;
+      expect([reply.status, reply.json.code], change).toEqual([404, "NOT_FOUND"]);
+      await assertUntouched(s, own.id);
+    }
+  });
+
+  it("RF-GAS-08, RF-NUC-141: una clave de API de solo lectura no pasa gastos", async () => {
+    const s = await scene();
+    const own = await newExpense(s.mine);
+    await integrationDb().updateTable("core_api_key").set({ readOnly: true }).where("userId", "=", s.mine.userId).execute();
+    expect(await share(s.mine, own.id, s.ana)).toMatchObject({ status: 403, json: { code: "API_KEY_READ_ONLY" } });
+    await assertUntouched(s, own.id);
+  });
+
   it("RF-GAS-08: si el gasto cambió desde que se vio, 409 EXPENSE_CONFLICT", async () => {
     const s = await scene();
     const own = await newExpense(s.mine);
@@ -302,7 +373,10 @@ describe.skipIf(!integrationDatabaseAvailable())("gastos: pasar a un hogar compa
 
   it("RF-GAS-08 CA6, CA8: copia solo el ticket; otro miembro del destino no ve nada más del hogar personal", async () => {
     const s = await scene();
-    const attachmentId = await upload(s.mine);
+    const form = new FormData();
+    form.set("file", new File([new Uint8Array(photo)], "psicologo-ana.jpg", { type: "image/jpeg" }));
+    form.set("title", "Sesión con la psicóloga");
+    const attachmentId = (await ok<{ id: string }>(s.mine, "POST", "/attachments", form)).id;
     const own = await newExpense(s.mine, { description: "Nombre viejo privado", receipt: { attachmentId } });
     await ok(s.mine, "PATCH", `/expenses/expenses/${own.id}`, { description: "Horno nuevo" });
     const { expense } = await shared(s.mine, own.id, s.ana);
@@ -317,6 +391,11 @@ describe.skipIf(!integrationDatabaseAvailable())("gastos: pasar a un hogar compa
     expect(filesOf(s.bea)).toHaveLength(2);
     expect((await file(s.bea, attachmentId)).status).toBe(404);
 
+    // El nombre del fichero y el título tampoco pasan: ni al enseñarlo ni al descargarlo.
+    expect(await integrationDb().selectFrom("core_attachment").select(["originalName", "title"]).where("id", "=", copy).execute()).toEqual([{ originalName: "ticket.webp", title: null }]);
+    const download = await file(s.bea, copy);
+    expect([download.status, download.headers.get("content-disposition")]).toEqual([200, "inline; filename=\"ticket.webp\"; filename*=UTF-8''ticket.webp"]);
+
     const seen = [
       (await getExpense(s.bea, expense.id)).text,
       (await api(s.bea, "GET", "/activity?limit=100")).text,
@@ -327,7 +406,7 @@ describe.skipIf(!integrationDatabaseAvailable())("gastos: pasar a un hogar compa
       JSON.stringify(await integrationDb().selectFrom("core_event_outbox").selectAll().where("householdId", "=", s.bea.householdId).execute()),
     ].join("\n");
     expect(seen).toContain("Horno nuevo");
-    for (const secret of ["viejo", s.mine.householdId, s.mine.memberId, own.id, attachmentId, "Personal de Ana", "expense.shared"]) expect(seen, secret).not.toContain(secret);
+    for (const secret of ["viejo", "sicolog", "sicólog", s.mine.householdId, s.mine.memberId, own.id, attachmentId, "Personal de Ana", "expense.shared"]) expect(seen, secret).not.toContain(secret);
     // El rastro solo está en el hogar personal, y como «pasado», no como borrado.
     const events = (await integrationDb().selectFrom("core_activity").select("event").where("householdId", "=", s.mine.householdId).where("event", "like", "expenses.%").execute()).map((row) => row.event).sort();
     expect(events).toEqual(["expenses.expense.created", "expenses.expense.shared", "expenses.expense.updated"]);
@@ -386,21 +465,23 @@ describe.skipIf(!integrationDatabaseAvailable())("gastos: pasar a un hogar compa
       return (await materializeHousehold({ householdId: who.householdId, household, db: tenantDb(integrationDb(), who.householdId), actor: { kind: "system", memberId: null }, now: new Date() })).created;
     }
 
-    it("RF-GAS-08 CA5: la primera ocurrencia se lleva la serie; la próxima es futura y las ya creadas se quedan", async () => {
+    it("RF-GAS-08 CA5: la primera ocurrencia se lleva la serie, con lo que se ve en el gasto; la próxima es futura y las ya creadas se quedan", async () => {
       const s = await scene();
       const start = daysAgo(15);
-      const own = await newExpense(s.mine, { description: "Internet", amountCents: 1001, date: start, recurrence: { unit: "WEEK", every: 1 } });
+      const own = await newExpense(s.mine, { description: "Terapia de Ana", notes: "Consulta privada", amountCents: 1001, date: start, recurrence: { unit: "WEEK", every: 1 } });
       expect(await materialize(s.mine)).toBe(2);
-      // Editar el gasto no toca la serie: al mudarse conserva SU importe.
-      await ok(s.mine, "PATCH", `/expenses/expenses/${own.id}`, { amountCents: 2000 });
+      // Editar el gasto no toca la serie de origen, que conserva los textos quitados: no deben llegar al destino.
+      await ok(s.mine, "PATCH", `/expenses/expenses/${own.id}`, { description: "Internet", notes: null, amountCents: 2000 });
       const split = { strategy: "CUSTOM", participants: [{ memberId: s.ana.memberId, value: 500 }, { memberId: s.bea.memberId, value: 1500 }] };
       const { expense } = await shared(s.mine, own.id, s.ana, { split, paidByMemberId: s.bea.memberId });
 
       expect(await seriesOf(s.mine)).toMatchObject([{ status: "ENDED" }]);
       const [moved, ...rest] = await seriesOf(s.ana);
       expect(rest).toEqual([]);
-      expect(moved).toMatchObject({ status: "ACTIVE", unit: "WEEK", amountCents: 1001, description: "Internet", startDate: start, nextRunDate: addToPlainDate(start, { weeks: 3 }), paidByMemberId: s.bea.memberId, allParticipants: false, createdByMemberId: s.ana.memberId });
-      expect(moved?.splits.reduce((sum, part) => sum + (part.amountCents ?? 0), 0)).toBe(1001);
+      expect(moved).toMatchObject({ status: "ACTIVE", unit: "WEEK", amountCents: 2000, description: "Internet", notes: null, startDate: start, nextRunDate: addToPlainDate(start, { weeks: 3 }), paidByMemberId: s.bea.memberId, allParticipants: false, createdByMemberId: s.ana.memberId });
+      expect(moved?.splits.reduce((sum, part) => sum + (part.amountCents ?? 0), 0)).toBe(2000);
+      const seen = (await api(s.bea, "GET", "/expenses/recurring")).text + (await api(s.bea, "GET", "/activity?limit=100")).text;
+      for (const secret of ["Terapia", "Consulta"]) expect(seen).not.toContain(secret);
       expect(expense).toMatchObject({ seriesId: moved?.id, occurrenceDate: start, recurrence: { status: "ACTIVE" } });
       expect(await materialize(s.ana)).toBe(0);
       expect(await materialize(s.mine)).toBe(0);
@@ -463,7 +544,7 @@ describe.skipIf(!integrationDatabaseAvailable())("gastos: pasar a un hogar compa
           settling = !settling;
           await ok(s.bea, "POST", "/status", { status: settling ? "SETTLING" : "ACTIVE" });
           if (settling) {
-            await proposeClosingPayments({ ...context, now: new Date() });
+            await proposeClosingPayments({ ...context, now: new Date() }, new Date());
             expect((await ok<{ plan: unknown[] }>(s.bea, "GET", "/expenses/balances")).plan, trace).toEqual([]);
           }
         } else if (action === 4 || action === 5) {

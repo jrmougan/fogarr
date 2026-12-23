@@ -1,9 +1,9 @@
 // Comparación pura de `fogarr verify-ledger` (docs/spec/02-gastos.md, §4.4 y RF-GAS-34): a
-// partir de los gastos con sus partes, sus cargos a tutores y de las liquidaciones de UN hogar, regenera el libro
+// partir de los gastos con sus partes y sus cargos a tutores, de las liquidaciones y de los traspasos a tutores de UN hogar, regenera el libro
 // mayor que debería existir con las mismas funciones del dominio que usa el servidor al
 // publicar, y lo compara con el libro guardado. Sin acceso a datos: lo prueba
 // `compare.test.ts`; quien lee la base de datos es `index.ts`.
-import type { SplitCharge } from "@fogarr/module-expenses/domain/guardians";
+import { guardianTransferDedupeKey, guardianTransferEntries, type GuardianTransfer, type SplitCharge } from "@fogarr/module-expenses/domain/guardians";
 import { expenseDedupeKey, expenseLedgerEntries, LedgerError, type LedgerEntry } from "@fogarr/module-expenses/domain/ledger";
 import { settlementDedupeKey, settlementLedgerEntries, type SettlementStatus } from "@fogarr/module-expenses/domain/settlements";
 
@@ -26,7 +26,13 @@ export interface LedgerSettlement {
   status: SettlementStatus;
 }
 
-export type LedgerKind = "EXPENSE" | "SETTLEMENT" | "SETTLEMENT_VOID";
+/** Deuda que un tutor asumió, o que se le devolvió (RF-GAS-19 CA4). */
+export interface LedgerGuardianTransfer extends GuardianTransfer {
+  id: string;
+  date: string;
+}
+
+export type LedgerKind = "EXPENSE" | "SETTLEMENT" | "SETTLEMENT_VOID" | "GUARDIAN_TRANSFER";
 
 export interface LedgerTransaction {
   id: string;
@@ -36,6 +42,7 @@ export interface LedgerTransaction {
   postedDate: string;
   expenseId: string | null;
   settlementId: string | null;
+  guardianTransferId: string | null;
   entries: readonly LedgerEntry[];
 }
 
@@ -91,7 +98,7 @@ function chargeProblems(expense: LedgerExpense): Map<string, string> {
 }
 
 /** Asientos esperados por clave; `null` = gasto con partes que no suman (no se puede regenerar). */
-function expectedLedger(expenses: readonly LedgerExpense[], settlements: readonly LedgerSettlement[], differences: LedgerDifference[]): Map<string, ExpectedTransaction | null> {
+function expectedLedger(expenses: readonly LedgerExpense[], settlements: readonly LedgerSettlement[], transfers: readonly LedgerGuardianTransfer[], differences: LedgerDifference[]): Map<string, ExpectedTransaction | null> {
   const expected = new Map<string, ExpectedTransaction | null>();
   for (const expense of expenses) {
     const problems = chargeProblems(expense);
@@ -112,7 +119,7 @@ function expectedLedger(expenses: readonly LedgerExpense[], settlements: readonl
     if (entries.length === 0 && problems.size === 0) continue;
     const dedupeKey = expenseDedupeKey(expense.id);
     const unknown = new Set(charges.filter((charge) => problems.has(charge.dependentMemberId)).flatMap((charge) => [charge.dependentMemberId, charge.guardianMemberId]));
-    expected.set(dedupeKey, { kind: "EXPENSE", dedupeKey, amountCents: expense.amountCents, postedDate: expense.date, expenseId: expense.id, settlementId: null, entries, unknown });
+    expected.set(dedupeKey, { kind: "EXPENSE", dedupeKey, amountCents: expense.amountCents, postedDate: expense.date, expenseId: expense.id, settlementId: null, guardianTransferId: null, entries, unknown });
   }
   for (const settlement of settlements) {
     // Toda CONFIRMED tiene su confirmación; toda VOIDED, además, su anulación (§4.4, invariante 3).
@@ -126,9 +133,23 @@ function expectedLedger(expenses: readonly LedgerExpense[], settlements: readonl
         postedDate: settlement.date,
         expenseId: null,
         settlementId: settlement.id,
+        guardianTransferId: null,
         entries: settlementLedgerEntries(settlement, kind),
       });
     }
+  }
+  for (const transfer of transfers) {
+    const dedupeKey = guardianTransferDedupeKey(transfer.id);
+    expected.set(dedupeKey, {
+      kind: "GUARDIAN_TRANSFER",
+      dedupeKey,
+      amountCents: Math.abs(transfer.amountCents),
+      postedDate: transfer.date,
+      expenseId: null,
+      settlementId: null,
+      guardianTransferId: transfer.id,
+      entries: guardianTransferEntries(transfer),
+    });
   }
   return expected;
 }
@@ -137,16 +158,17 @@ function expectedLedger(expenses: readonly LedgerExpense[], settlements: readonl
 const knownEntries = (entries: readonly LedgerEntry[], wanted: ExpectedTransaction) => entries.filter((entry) => !wanted.unknown?.has(entry.memberId));
 
 /**
- * Diferencias entre el libro guardado de un hogar y el regenerado desde sus gastos y
- * liquidaciones, ordenadas por clave. Vacío = el libro cuadra y es el que debe ser.
+ * Diferencias entre el libro guardado de un hogar y el regenerado desde sus gastos,
+ * liquidaciones y traspasos a tutores, ordenadas por clave. Vacío = el libro cuadra y es el que debe ser.
  */
 export function compareLedger(input: {
   expenses: readonly LedgerExpense[];
   settlements: readonly LedgerSettlement[];
+  transfers?: readonly LedgerGuardianTransfer[];
   transactions: readonly LedgerTransaction[];
 }): LedgerDifference[] {
   const differences: LedgerDifference[] = [];
-  const expected = expectedLedger(input.expenses, input.settlements, differences);
+  const expected = expectedLedger(input.expenses, input.settlements, input.transfers ?? [], differences);
 
   const seen = new Set<string>();
   for (const actual of input.transactions) {
@@ -165,7 +187,7 @@ export function compareLedger(input: {
     if (actual.kind !== wanted.kind) mismatches.push(`tipo ${actual.kind} ≠ ${wanted.kind}`);
     if (actual.amountCents !== wanted.amountCents) mismatches.push(`importe ${actual.amountCents} ≠ ${wanted.amountCents}`);
     if (actual.postedDate !== wanted.postedDate) mismatches.push(`fecha ${actual.postedDate} ≠ ${wanted.postedDate}`);
-    if (actual.expenseId !== wanted.expenseId || actual.settlementId !== wanted.settlementId) mismatches.push("origen distinto");
+    if (actual.expenseId !== wanted.expenseId || actual.settlementId !== wanted.settlementId || actual.guardianTransferId !== wanted.guardianTransferId) mismatches.push("origen distinto");
     const actualEntries = describeEntries(knownEntries(actual.entries, wanted));
     const wantedEntries = describeEntries(knownEntries(wanted.entries, wanted));
     if (actualEntries !== wantedEntries) mismatches.push(`entradas [${actualEntries}] ≠ [${wantedEntries}]`);

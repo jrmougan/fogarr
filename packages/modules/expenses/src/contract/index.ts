@@ -144,6 +144,8 @@ const SETTLEMENT_NOT_CONFIRMED = { status: 409, message: "Solo se puede anular u
 /** La liquidación cambió desde la versión que el cliente vio (`expectedUpdatedAt`; revisión 21). */
 const SETTLEMENT_CONFLICT = { status: 409, message: "La liquidación ha cambiado desde que se cargó" } as const;
 const EXPENSE_CONFLICT = { status: 409, message: "El gasto ha cambiado desde que se cargó" } as const;
+/** Con `data: { targetHouseholdId, expenseId }`, que dice dónde está (revisión 50). */
+const EXPENSE_ALREADY_SHARED = { status: 409, message: "El gasto ya está en un hogar compartido" } as const;
 const RECEIPT_CONFLICT = { status: 409, message: "El gasto ya tiene otra imagen de ticket" } as const;
 
 export const expensesContract = {
@@ -156,7 +158,7 @@ export const expensesContract = {
       .output(expenseListOutputSchema),
     create: base
       .meta({ module: "expenses", permission: "expenses.expense.create", since: 12, offline: true })
-      .errors({ ...EXPENSE_INPUT_ERRORS, NOT_AVAILABLE_IN_EPHEMERAL })
+      .errors({ ...EXPENSE_INPUT_ERRORS, NOT_AVAILABLE_IN_EPHEMERAL, EXPENSE_ALREADY_SHARED })
       .route({ method: "POST", path: householdRoute("/expenses/expenses"), successStatus: 201, summary: "Registra un gasto con su reparto" })
       .input(householdParams.extend(expenseCreateInputSchema.shape))
       .output(expenseSchema),
@@ -196,7 +198,7 @@ export const expensesContract = {
       .errors({
         ...EXPENSE_INPUT_ERRORS,
         EXPENSE_CONFLICT,
-        EXPENSE_ALREADY_SHARED: { status: 409, message: "El gasto ya está en un hogar compartido" },
+        EXPENSE_ALREADY_SHARED,
         EXPENSE_HAS_DOCUMENTS: { status: 409, message: "El gasto tiene documentos en el archivador" },
         CATEGORY_REQUIRED: unprocessable("Su categoría no existe en el hogar de destino: hay que elegir una"),
         SHARE_TARGET_INVALID: unprocessable("A ese hogar no se puede pasar este gasto"),

@@ -202,6 +202,76 @@ describe.skipIf(!integrationDatabaseAvailable())("gastos: cerrar para liquidar (
     }
   });
 
+  it("RF-GAS-42 CA6: un pago consume lo propuesto a esa pareja, entero o en parte, y la deuda nunca se invierte", async () => {
+    const h = await home();
+    const [from, to] = [h.carlos.memberId, h.bea.memberId];
+    await owe(h, from, to, 1000);
+    await owe(h, h.dani.memberId, to, 300);
+    await close(h);
+    // Segundo cierre con deuda nueva: dos propuestas de la misma pareja.
+    await setStatus(h, "ACTIVE");
+    await owe(h, from, to, 500);
+    await close(h);
+    const before = (await settlements(h)).find((item) => item.amountCents === 1000) as Settlement;
+    const inboxes = async () => (await notices(h.carlos)).length + (await notices(h.ana)).length;
+    const seen = await inboxes();
+    const mine = async () => (await payments(h)).filter((row) => row[0] === from).map((row) => row[2]);
+    const projected = async () => (await balances(h)).members.map((row) => row.projectedCents);
+    const zeros = [0, 0, 0, 0];
+
+    const first = await ok<Settlement>(h.carlos, "POST", "/expenses/settlements", { toMemberId: to, amountCents: 600 });
+    expect(await mine()).toEqual([600, 500, 400]);
+    expect(await projected()).toEqual(zeros);
+    const reduced = (await settlements(h)).find((item) => item.id === before.id) as Settlement;
+    expect(reduced).toMatchObject({ amountCents: 400, status: "PENDING", origin: "CLOSING" });
+    // Quien cobra no confirma un importe que no ha visto.
+    expect((await api(h.bea, "POST", `/expenses/settlements/${before.id}/confirm`, { expectedUpdatedAt: before.updatedAt })).json.code).toBe("SETTLEMENT_CONFLICT");
+    expect((await api(h.bea, "GET", "/activity?limit=100")).text).toContain("Se cambió el pago pendiente de Carlos a Bea");
+
+    // Corregirlo al alza consume lo que sube: la primera entera y 100 de la segunda.
+    await ok(h.carlos, "PATCH", `/expenses/settlements/${first.id}`, { amountCents: 1100 });
+    expect(await mine()).toEqual([1100, 400]);
+    expect((await settlements(h)).find((item) => item.id === before.id)?.status).toBe("CANCELLED");
+    expect(await projected()).toEqual(zeros);
+    // A la baja o rechazado no las revive: la deuda vuelve al plan.
+    await ok(h.carlos, "PATCH", `/expenses/settlements/${first.id}`, { amountCents: 1000 });
+    expect((await balances(h)).plan).toEqual([{ fromMemberId: from, toMemberId: to, amountCents: 100 }]);
+    await ok(h.bea, "POST", `/expenses/settlements/${first.id}/reject`, {});
+    expect(await mine()).toEqual([400]);
+    expect((await balances(h)).plan).toEqual([{ fromMemberId: from, toMemberId: to, amountCents: 1100 }]);
+    // Ni un aviso de más a quien paga: solo el del rechazo.
+    expect(await inboxes()).toBe(seen + 1);
+
+    // «Me han pagado» de más: consume lo que queda y el resto es saldo a favor.
+    await ok(h.bea, "POST", "/expenses/settlements", { fromMemberId: from, toMemberId: to, amountCents: 1600 });
+    expect(await payments(h)).toEqual([[h.dani.memberId, to, 300]]);
+    await verify(h);
+  });
+
+  it("RF-GAS-42 CA6 (a la vez): varios pagos parciales simultáneos consumen la propuesta sin perder nada ni interbloquearse", async () => {
+    const h = await home();
+    const [from, to] = [h.carlos.memberId, h.bea.memberId];
+    await owe(h, from, to, 1000);
+    await close(h);
+    await setStatus(h, "ACTIVE");
+    await owe(h, from, to, 1000);
+    await close(h);
+    const pay = () => api(h.carlos, "POST", "/expenses/settlements", { toMemberId: to, amountCents: 300 });
+    expect((await Promise.all([pay(), pay(), pay(), pay(), pay()])).map((reply) => reply.status)).toEqual([201, 201, 201, 201, 201]);
+    expect((await payments(h)).reduce((sum, row) => sum + Number(row[2]), 0)).toBe(2000);
+    expect((await balances(h)).members.every((row) => row.projectedCents === 0)).toBe(true);
+  });
+
+  it("RF-GAS-42 CA4, RF-GAS-38 CA3: al rechazar una propuesta el aviso no habla de «tu pago»", async () => {
+    const h = await home();
+    await owe(h, h.carlos.memberId, h.bea.memberId, 2000);
+    await close(h);
+    await ok(h.bea, "POST", `/expenses/settlements/${(await settlements(h))[0]?.id}/reject`, {});
+    const notice = (await notices(h.carlos)).find((item) => item.type === "expenses.settlement.rejected");
+    expect(notice?.title).toBe("Pago propuesto rechazado");
+    expect(notice?.body.replace(/\s/g, " ")).toBe("Bea ha rechazado el pago de 20,00 € propuesto al saldar cuentas. La deuda sigue pendiente.");
+  });
+
   it("RF-GAS-42 (a la vez): el cierre espera a la escritura en curso y cuenta con ella", async () => {
     const h = await home();
     await owe(h, h.carlos.memberId, h.bea.memberId, 900);
@@ -278,6 +348,16 @@ describe.skipIf(!integrationDatabaseAvailable())("gastos: cerrar para liquidar (
     expect(await payments(h)).toEqual([[h.carlos.memberId, h.bea.memberId, 2000]]);
     await deliver(row);
     expect(await payments(h)).toHaveLength(1);
+    // Rechazada, ni apagar y encender Gastos ni repetir la entrega la resucitan.
+    await ok(h.bea, "POST", `/expenses/settlements/${(await settlements(h))[0]?.id}/reject`, {});
+    await ok(h.ana, "PUT", "/modules/expenses", { enabled: false });
+    await ok(h.ana, "PUT", "/modules/expenses", { enabled: true });
+    await deliver(row);
+    expect(await payments(h)).toEqual([]);
+    // Otro cierre sí vuelve a proponer.
+    await setStatus(h, "ACTIVE");
+    await close(h);
+    expect(await payments(h)).toEqual([[h.carlos.memberId, h.bea.memberId, 2000]]);
   });
 
   it("RF-GAS-42: sin deudas, archivado o en otro hogar no hace nada", async () => {

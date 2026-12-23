@@ -82,7 +82,7 @@ export const expensesExporter = tableExporter({
     exportTable({
       table: "expenses_ledger_transaction",
       as: "ledgerTransactions",
-      columns: ["id", "kind", "amountCents", "postedDate", "expenseId", "settlementId", "attribution", "createdAt", "updatedAt"],
+      columns: ["id", "kind", "amountCents", "postedDate", "expenseId", "settlementId", "guardianTransferId", "attribution", "createdAt", "updatedAt"],
       omit: { dedupeKey: "clave interna que evita asientos repetidos" },
     }),
     exportTable({ table: "expenses_ledger_entry", as: "ledgerEntries", columns: ["id", "transactionId", "accountId", "amountCents", "createdAt"] }),

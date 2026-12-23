@@ -1,5 +1,6 @@
 import { createId } from "@fogarr/core/lib/ids";
 import { expenseDedupeKey, expenseLedgerEntries, type LedgerEntry } from "@fogarr/module-expenses/domain/ledger";
+import { guardianTransferDedupeKey, guardianTransferEntries, type GuardianTransfer } from "@fogarr/module-expenses/domain/guardians";
 import { settlementDedupeKey, settlementLedgerEntries } from "@fogarr/module-expenses/domain/settlements";
 import { sumInt, type TenantDb } from "@/core/db";
 import type { ExpenseShares } from "./expenses.repo";
@@ -92,7 +93,7 @@ export async function publishNewExpenseLedgers(tx: TenantDb, expenses: readonly 
 
 async function insertTransaction(
   tx: TenantDb,
-  transaction: { kind: "EXPENSE" | "SETTLEMENT" | "SETTLEMENT_VOID"; dedupeKey: string; amountCents: number; postedDate: string; expenseId?: string; settlementId?: string },
+  transaction: { kind: "EXPENSE" | "SETTLEMENT" | "SETTLEMENT_VOID" | "GUARDIAN_TRANSFER"; dedupeKey: string; amountCents: number; postedDate: string; expenseId?: string; settlementId?: string; guardianTransferId?: string },
   entries: readonly LedgerEntry[],
   now: Date,
 ): Promise<void> {
@@ -138,6 +139,18 @@ export async function publishSettlementLedger(
     settlementLedgerEntries(settlement, kind),
     now,
   );
+}
+
+/**
+ * Escribe un traspaso de deuda entre un miembro y uno de sus tutores (RF-GAS-19 CA4): la fila y su asiento,
+ * `guardian-transfer:<id>`. ÚNICO sitio que los escribe; ni se editan ni se borran.
+ */
+export async function publishGuardianTransfer(tx: TenantDb, transfer: GuardianTransfer & { date: string; expenseId: string | null }, now: Date): Promise<void> {
+  const { dependentMemberId, guardianMemberId, amountCents, date, expenseId } = transfer;
+  const entries = guardianTransferEntries(transfer);
+  const id = createId();
+  await tx.insertInto("expenses_guardian_transfer").values({ id, dependentMemberId, guardianMemberId, amountCents, date, expenseId, createdAt: now }).execute();
+  await insertTransaction(tx, { kind: "GUARDIAN_TRANSFER", dedupeKey: guardianTransferDedupeKey(id), amountCents: Math.abs(amountCents), postedDate: date, guardianTransferId: id }, entries, now);
 }
 
 /** Saldo de cada miembro con cuenta en el libro: la suma de sus entradas, agregada en la base de datos. */

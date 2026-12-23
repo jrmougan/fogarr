@@ -28,16 +28,18 @@ interface ClosingSource {
  * entregas van de una en una. Lo ya pendiente se descuenta: repetirlo no propone nada nuevo.
  *
  * `closedAt` es cuándo se cerró. Si ya hay propuestas de ese cierre no crea más, aunque desde entonces
- * alguien haya rechazado o cancelado alguna: una entrega repetida no debe resucitarla.
+ * alguien haya rechazado o cancelado alguna: ni una entrega repetida ni reactivar el módulo deben resucitarla.
+ * Sin `closedAt` (al reactivar el módulo) no hay de dónde leer cuándo se cerró: basta con que exista una
+ * propuesta de cualquier cierre para no crear ninguna. En un segundo cierre hecho con Gastos desactivado no se
+ * propone nada; el plan sigue a la vista en los saldos y cada pago se registra a mano.
  */
 export async function proposeClosingPayments(source: ClosingSource, closedAt?: Date): Promise<number> {
   return source.db.transaction(async (tx) => {
     const household = await tx.selectFrom("core_household").select(["name", "status", "currency", "locale", "timezone"]).forUpdate().executeTakeFirst();
     if (household?.status !== "SETTLING") return 0;
-    if (closedAt) {
-      const done = await tx.selectFrom("expenses_settlement").select("id").where("origin", "=", "CLOSING").where("createdAt", ">=", closedAt).limit(1).executeTakeFirst();
-      if (done) return 0;
-    }
+    let earlier = tx.selectFrom("expenses_settlement").select("id").where("origin", "=", "CLOSING");
+    if (closedAt) earlier = earlier.where("createdAt", ">=", closedAt);
+    if (await earlier.limit(1).executeTakeFirst()) return 0;
 
     // El mismo plan que enseña la pantalla de saldos: descuenta lo pendiente y pone lo de cada menor en sus tutores.
     const { plan } = await loadBalances(tx);

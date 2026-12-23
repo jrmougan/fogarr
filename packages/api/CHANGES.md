@@ -11,6 +11,7 @@ Cola de escrituras de la aplicación (`docs/cambios/2026-12-10-app-adjuntos-y-co
 Gastos, dinero entre personas (`docs/cambios/2026-12-20-gastos-dinero-entre-personas.md`; RF-GAS-08, 19 y 42).
 
 - Nuevo `expenses.expenses.share` (`POST …/expenses/expenses/{expenseId}/share`): pasa un gasto del hogar personal a otro del mismo usuario. 409 `EXPENSE_ALREADY_SHARED` (con `data.targetHouseholdId` y `data.expenseId`), `EXPENSE_HAS_DOCUMENTS` y `EXPENSE_CONFLICT`; 422 `CATEGORY_REQUIRED` y `SHARE_TARGET_INVALID`.
+- `expenses.expenses.create`: reenviar con su `id` un gasto que ya se pasó a otro hogar responde 409 `EXPENSE_ALREADY_SHARED`, con los mismos `data`; antes de existir `share`, ese caso no se daba.
 - Nuevo `expenses.memberProfiles.setGuardians` (`PUT …/expenses/member-profiles/{memberId}/guardians`; 422 `DEPENDENT_HAS_ACCOUNT`, `GUARDIAN_INVALID`). Los perfiles de reparto ganan `guardianMemberIds`.
 - Las partes de un gasto ganan `chargedTo`; los saldos, `guardianMemberIds` y `assumed`; los pagos, `origin` (`DECLARED`, `CLOSING`).
 

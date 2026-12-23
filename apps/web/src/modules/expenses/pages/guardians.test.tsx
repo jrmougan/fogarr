@@ -108,7 +108,7 @@ describe("tutores", () => {
     expect(plain(within(await row("Nico")).getByTestId("balance-state").textContent)).toBe("A cargo de Ana y Dani · Sin cuenta");
     expect(plain(within(await row("Ana")).getByTestId("balance-assumed").textContent)).toBe("Por Nico: 120,00 € en partes de todos los gastos hasta hoy, ya pagados o no");
     const dani = await row("Dani");
-    expect(plain(within(dani).getByTestId("balance-carried").textContent)).toBe("Por Nico: 2,50 € que ya debía antes de tener tutores");
+    expect(plain(within(dani).getByTestId("balance-carried").textContent)).toBe("Por Nico: 2,50 € que ya debía y pasó a su cargo, pagados o no");
     // Quien ya no está en los saldos también tiene nombre.
     await waitFor(() => expect(within(dani).getByTestId("balance-assumed").textContent).toContain("Por Exa"));
   });

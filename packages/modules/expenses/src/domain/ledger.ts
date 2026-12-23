@@ -98,11 +98,12 @@ type ExpenseForLedger = Parameters<typeof expenseLedgerEntries>[0];
  * el delta de su saldo es `to − from`. Quien no aparecía, o deja de aparecer, cuenta como 0.
  * `after` nulo es un borrado (todo pasa a 0). Sin cambios, `null`. Claves en orden
  * alfabético, para que el rastro sea determinista. Solo identificadores y céntimos: nunca
- * nombres (va a la actividad del hogar).
+ * nombres (va a la actividad del hogar). `transfers`: entradas de los traspasos a tutores que el cambio
+ * obligó a escribir (RF-GAS-19 CA4); se suman a la aportación de después.
  */
-export function ledgerContributionChange(before: ExpenseForLedger, after: ExpenseForLedger | null): { from: Record<string, number>; to: Record<string, number> } | null {
+export function ledgerContributionChange(before: ExpenseForLedger, after: ExpenseForLedger | null, transfers: readonly LedgerEntry[] = []): { from: Record<string, number>; to: Record<string, number> } | null {
   const previous = new Map(expenseLedgerEntries(before).map((entry) => [entry.memberId, entry.amountCents]));
-  const next = new Map(after === null ? [] : expenseLedgerEntries(after).map((entry) => [entry.memberId, entry.amountCents]));
+  const next = balancesFromEntries([...(after === null ? [] : expenseLedgerEntries(after)), ...transfers]);
   const members = [...new Set([...previous.keys(), ...next.keys()])].filter((memberId) => (previous.get(memberId) ?? 0) !== (next.get(memberId) ?? 0)).sort();
   if (members.length === 0) return null;
   return {

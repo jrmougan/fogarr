@@ -43,13 +43,14 @@ Saldar cuentas:
 
 11. fogarr propone pagos; nadie los da por hechos: los confirma quien cobra. Descuentan lo ya pendiente.
 12. Volver a «Activo» no cancela las propuestas.
-13. Registrar a mano un pago igual al propuesto (mismas personas e importe) lo sustituye.
+13. Registrar a mano un pago descuenta lo propuesto entre esas dos personas.
 14. Pasar un gasto que arrastra su serie exige poder gestionar series en el destino.
 
 ## Fuera de alcance
 
 La aplicación; correo y preferencias de avisos; repartir lo del menor a partes desiguales; herramientas MCP que
-pasen gastos o cambien tutores; devolver un gasto al hogar personal.
+pasen gastos o cambien tutores; devolver un gasto al hogar personal. Reimportar de killbill
+después de compartir: puede devolver el gasto al hogar personal, porque el importador no mira el rastro.
 
 ## Tareas
 

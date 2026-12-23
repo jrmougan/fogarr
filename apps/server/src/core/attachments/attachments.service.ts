@@ -474,8 +474,11 @@ export async function remove(ctx: HouseholdContext, attachmentId: string): Promi
  * recibe dos contextos. Crea en el destino un adjunto nuevo (otro `id`, copia del fichero y
  * de la miniatura, mismo `sha256`, sin enlaces) y no toca el de origen: cada hogar sigue
  * siendo dueño de sus ficheros. Cuenta para la cuota del destino (RF-NUC-77).
+ *
+ * `rename`: nombre, sin extensión, con el que llega la copia, ya sin título. Para no enseñar en el destino
+ * lo que alguien escribió en el nombre del fichero («psicologo-ana.jpg»). Sin él, conserva los dos.
  */
-export async function copyToHousehold(source: HouseholdContext, target: HouseholdContext, attachmentId: string): Promise<Attachment> {
+export async function copyToHousehold(source: HouseholdContext, target: HouseholdContext, attachmentId: string, options: { rename?: string } = {}): Promise<Attachment> {
   if (!source.actor.userId || source.actor.kind !== target.actor.kind || source.actor.userId !== target.actor.userId) {
     throw new ForbiddenError("Los dos hogares deben ser del mismo actor");
   }
@@ -493,7 +496,7 @@ export async function copyToHousehold(source: HouseholdContext, target: Househol
       await storage.copy(thumbKeyOf(original.storageKey), thumbKeyOf(storageKey));
       stored.push(thumbKeyOf(storageKey));
     }
-    const row: AttachmentRow = { ...original, id, storageKey, uploadedByMemberId: target.member.id, createdAt: target.now };
+    const row: AttachmentRow = { ...original, id, storageKey, uploadedByMemberId: target.member.id, createdAt: target.now, ...(options.rename === undefined ? {} : { originalName: downloadFileName(options.rename, mimeType), title: null }) };
     await insertWithinQuota(target.db, row);
     return toAttachment(row);
   } catch (error) {

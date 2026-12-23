@@ -98,6 +98,8 @@ describe("RF-GAS-34 CA6: rastro del cambio de saldo al editar o borrar un gasto"
     const expense = { amountCents: 1000, paidByMemberId: "a", splits: split({ b: 1000 }) };
     expect(ledgerContributionChange(expense, null)).toEqual({ from: { a: 1000, b: -1000 }, to: { a: 0, b: 0 } });
     expect(ledgerContributionChange(expense, { ...expense })).toBeNull();
+    // Lo devuelto a un tutor en la misma edición (RF-GAS-19 CA4): «b» queda como estaba y no aparece.
+    expect(ledgerContributionChange(expense, null, [{ memberId: "b", amountCents: -1000 }, { memberId: "g", amountCents: 1000 }])).toEqual({ from: { a: 1000, g: 0 }, to: { a: 0, g: 1000 } });
     // Un gasto personal (sin entradas) no deja rastro ni al borrarlo.
     expect(ledgerContributionChange({ amountCents: 500, paidByMemberId: "a", splits: split({ a: 500 }) }, null)).toBeNull();
   });
