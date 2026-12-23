@@ -50,7 +50,7 @@ export async function purgeHouseholdFiles(run: Pick<JobRun, "now" | "signal">): 
       result.finished += 1;
     } catch (error) {
       result.failed += 1;
-      logger.error({ householdId, err: error instanceof Error ? error.message : String(error) }, "no se han podido borrar los ficheros de un hogar borrado");
+      logger.error({ householdId, err: error }, "no se han podido borrar los ficheros de un hogar borrado");
     }
   }
   return result;
@@ -73,6 +73,6 @@ export async function requestFilePurge(): Promise<void> {
   try {
     await householdRemovalConfig().enqueue(PURGE_FILES_JOB);
   } catch (error) {
-    logger.warn({ job: PURGE_FILES_JOB, err: error instanceof Error ? error.message : String(error) }, "no se ha podido encolar el borrado de ficheros: lo hará el pase de cada hora");
+    logger.warn({ job: PURGE_FILES_JOB, err: error }, "no se ha podido encolar el borrado de ficheros: lo hará el pase de cada hora");
   }
 }
