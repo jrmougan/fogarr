@@ -12,8 +12,14 @@ export interface Actor {
    * Presente si la llamada llega con una clave de API (`kind = "api"`). `householdId` es el
    * hogar al que está limitada, o `null` si vale para todos los del usuario: cualquier otro
    * hogar responde 404 (`loadHouseholdContext`) y las rutas de cuenta, 403 (`@/core/http`).
+   * `readOnly`: solo lee (RF-NUC-141).
    */
-  apiKey?: { id: string; householdId: string | null };
+  apiKey?: { id: string; householdId: string | null; readOnly: boolean };
+}
+
+/** ¿Llega con una clave de API que solo lee? Falla en cerrado: una clave que no diga que escribe, no escribe. */
+export function isReadOnlyActor(actor: Actor): boolean {
+  return actor.apiKey !== undefined && actor.apiKey.readOnly !== false;
 }
 
 /**

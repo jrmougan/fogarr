@@ -1,5 +1,19 @@
 import { z } from "zod";
 import { adminContract } from "./admin";
+import {
+  accountRemovalCheckSchema,
+  accountRemoveInputSchema,
+  accountRemoveOutputSchema,
+  householdRemoveInputSchema,
+  householdRemoveOutputSchema,
+  householdSetTypeInputSchema,
+  householdTransferInputSchema,
+  securityEventListInputSchema,
+  securityEventSchema,
+  sessionRemoveOthersOutputSchema,
+  sessionRemoveOutputSchema,
+  sessionSchema,
+} from "./account";
 import { base, householdParams, householdRoute } from "./base";
 import { pageOf } from "./pagination";
 import { COST_ALLOCATION_ERRORS } from "../kernel/cost-policy";
@@ -130,8 +144,7 @@ import {
  * a extremo (un procedimiento del contrato sin implementar no compila en el servidor).
  *
  * TODO(core): añadir, al implementar cada servicio, el resto de procedimientos de
- * docs/spec/01-nucleo.md, apartado 5: `me.remove`, `households.setType/remove/
- * transferOwnership`, `members.leaveCheck/…ModuleAccess/setPreferences`,
+ * docs/spec/01-nucleo.md, apartado 5: `members.leaveCheck/…ModuleAccess/setPreferences`,
  * `modules.…Settings`, `attachments.link/unlink`, `calendar`,
  * `notificationPreferences`, `sync`, `realtime`.
  */
@@ -146,6 +159,10 @@ const HOUSEHOLD_FULL = { status: 409, message: "El hogar ha alcanzado el máximo
 
 /** `FOGARR_DEVICE_PAIRING=off` (RF-NUC-153). */
 const PASSWORD_INCORRECT = { status: 403, message: "La contraseña actual no es correcta" } as const;
+/** Hay que demostrar quién eres (RF-NUC-17 y RF-NUC-28). `data`: `confirmationRequiredDataSchema`. */
+const CONFIRMATION_REQUIRED = { status: 403, message: "Hay que confirmar quién eres" } as const;
+/** Una invitación para una ficha que ya tiene cuenta (RF-NUC-33). */
+const MEMBER_ALREADY_CLAIMED = { status: 409, message: "Ese miembro ya tiene una cuenta" } as const;
 const PASSWORD_NOT_SET = { status: 409, message: "Esta cuenta no tiene contraseña" } as const;
 const TWO_FACTOR_CODE_INVALID = { status: 403, message: "El código no es correcto o ya se ha usado" } as const;
 const TWO_FACTOR_NOT_ENABLED = { status: 409, message: "El segundo factor no está activo" } as const;
@@ -237,6 +254,50 @@ export const coreContract = {
       .route({ method: "GET", path: "/me/security", summary: "Estado de la seguridad de mi cuenta: contraseña, segundo factor y SSO" })
       .input(z.object({}))
       .output(accountSecuritySchema),
+    // Exige SESIÓN WEB. Historial de seguridad de mi cuenta, lo más reciente primero (RF-NUC-156).
+    securityEvents: base
+      .meta({ since: 47 })
+      .route({ method: "GET", path: "/me/security-events", summary: "Historial de seguridad de mi cuenta" })
+      .input(securityEventListInputSchema)
+      .output(pageOf(securityEventSchema)),
+    removalCheck: base
+      .meta({ since: 47 })
+      .route({ method: "GET", path: "/me/removal-check", summary: "Qué pasaría al borrar mi cuenta y qué lo impide; no cambia nada" })
+      .input(z.object({}))
+      .output(accountRemovalCheckSchema),
+    // Exige SESIÓN WEB y la contraseña (o, sin ella, haber entrado hace poco). No se deshace.
+    remove: base
+      .meta({ since: 47 })
+      .errors({
+        PASSWORD_INCORRECT,
+        CONFIRMATION_REQUIRED,
+        // `data`: `{ households: [{ id, name }] }`.
+        SOLE_OWNER: { status: 409, message: "Eres la única persona propietaria de algún hogar" },
+        LAST_ADMIN: { status: 409, message: "Tiene que quedar al menos una persona que administre la instalación" },
+      })
+      .route({ method: "DELETE", path: "/me", summary: "Borra mi cuenta y mi hogar personal; en los hogares compartidos queda mi ficha, sin cuenta" })
+      .input(accountRemoveInputSchema)
+      .output(accountRemoveOutputSchema),
+  },
+  // Sesiones web abiertas de mi cuenta (RF-NUC-14). Exigen SESIÓN WEB; los dispositivos van en `devices`.
+  sessions: {
+    list: base
+      .meta({ since: 47 })
+      .route({ method: "GET", path: "/me/sessions", summary: "Mis sesiones web abiertas" })
+      .input(z.object({}))
+      .output(pageOf(sessionSchema)),
+    // La de otra persona, o la propia que hace la petición: 404 y 409.
+    remove: base
+      .meta({ since: 47 })
+      .errors({ CURRENT_SESSION: { status: 409, message: "Esta es la sesión que estás usando: cierra la sesión" } })
+      .route({ method: "DELETE", path: "/me/sessions/{sessionId}", summary: "Cierra otra de mis sesiones; su siguiente petición recibe 401" })
+      .input(z.object({ sessionId: z.string().min(1).max(64) }))
+      .output(sessionRemoveOutputSchema),
+    removeOthers: base
+      .meta({ since: 47 })
+      .route({ method: "POST", path: "/me/sessions/revoke-others", summary: "Cierra todas mis sesiones menos esta" })
+      .input(z.object({}))
+      .output(sessionRemoveOthersOutputSchema),
   },
   // Segundo factor TOTP (RF-NUC-15). Todas exigen SESIÓN WEB: ni un dispositivo ni una clave
   // de API lo gestionan. El segundo paso del inicio de sesión NO va aquí: es de `/api/auth/*`.
@@ -424,6 +485,30 @@ export const coreContract = {
       .route({ method: "POST", path: householdRoute("/status"), summary: "Cambia el estado del hogar: activo, saldando cuentas o archivado" })
       .input(householdParams.extend(householdSetStatusInputSchema.shape))
       .output(householdDetailSchema),
+    setType: base
+      .meta({ module: "core", permission: "core.household.archive", since: 47 })
+      .errors({ INVALID_TYPE_CHANGE: { status: 409, message: "Un grupo puede pasar a hogar; ningún otro cambio es posible" } })
+      .route({ method: "POST", path: householdRoute("/type"), summary: "Convierte un grupo en hogar; no activa ningún módulo" })
+      .input(householdParams.extend(householdSetTypeInputSchema.shape))
+      .output(householdDetailSchema),
+    transferOwnership: base
+      .meta({ module: "core", permission: "core.household.transferOwnership", since: 47 })
+      .errors({ POLICY_NOT_ALLOWED, PASSWORD_INCORRECT, CONFIRMATION_REQUIRED })
+      .route({ method: "POST", path: householdRoute("/transfer-ownership"), summary: "Pasa la propiedad a otro miembro con cuenta, con la contraseña y sesión web; quien la cede queda como ADMIN" })
+      .input(householdParams.extend(householdTransferInputSchema.shape))
+      .output(householdDetailSchema),
+    // Exige SESIÓN WEB, el nombre escrito y la contraseña. Vale también archivado. No se deshace.
+    remove: base
+      .meta({ module: "core", permission: "core.household.delete", since: 47 })
+      .errors({
+        POLICY_NOT_ALLOWED,
+        PASSWORD_INCORRECT,
+        CONFIRMATION_REQUIRED,
+        CONFIRM_NAME_MISMATCH: { status: 422, message: "El nombre escrito no es el del hogar" },
+      })
+      .route({ method: "DELETE", path: householdRoute(""), summary: "Borra el hogar con todos sus datos y ficheros" })
+      .input(householdParams.extend(householdRemoveInputSchema.shape))
+      .output(householdRemoveOutputSchema),
   },
   // Tarjeta «Primeros pasos» de MI miembro en el hogar (RF-NUC-04). Cerrarla es una preferencia
   // propia: vale con ser miembro, también con el hogar archivado, y repetirla es inocuo.
@@ -481,7 +566,7 @@ export const coreContract = {
       .output(pageOf(inviteSchema)),
     create: base
       .meta({ module: "core", permission: "core.member.invite", since: 4 })
-      .errors({ POLICY_NOT_ALLOWED })
+      .errors({ POLICY_NOT_ALLOWED, MEMBER_ALREADY_CLAIMED })
       .route({
         method: "POST",
         path: householdRoute("/invites"),
@@ -510,6 +595,9 @@ export const coreContract = {
         INVITE_EXHAUSTED: { status: 409, message: "La invitación ya se ha usado" },
         INVITE_CLOSED: { status: 409, message: "El hogar ya no admite nuevos miembros" },
         MEMBER_REMOVED: { status: 409, message: "Hace falta una invitación nueva" },
+        MEMBER_ALREADY_CLAIMED,
+        // Quien la abre ya tuvo su propia ficha en el hogar: no se juntan dos (RF-NUC-33).
+        CLAIM_HAS_MEMBERSHIP: { status: 409, message: "Ya tienes una ficha en este hogar" },
         HOUSEHOLD_FULL,
       })
       .route({ method: "POST", path: "/invites/claim", summary: "Canjea una invitación: une al usuario de la sesión al hogar" })

@@ -7,6 +7,8 @@ export const commonErrors = {
   UNAUTHORIZED: { status: 401, message: "No autenticado" },
   DEVICE_REVOKED: { status: 401, message: "Dispositivo desvinculado" },
   FORBIDDEN: { status: 403, message: "Sin permiso" },
+  /** Escritura con una clave de API de solo lectura (RF-NUC-141): vale para toda ruta. */
+  API_KEY_READ_ONLY: { status: 403, message: "Esta clave de API solo permite leer" },
   NOT_FOUND: { status: 404, message: "No encontrado" },
   CONFLICT: { status: 409, message: "Conflicto" },
   /** Escritura en un hogar archivado (docs/spec/01-nucleo.md, RF-NUC-25): vale para toda ruta de hogar. */

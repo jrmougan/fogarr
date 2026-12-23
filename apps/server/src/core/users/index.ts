@@ -1,5 +1,5 @@
 // API pública de `@/core/users`: cuenta del usuario (docs/spec/01-nucleo.md, apartado 5.1).
-// La administración de cuentas ajenas está en `@/core/admin`. TODO(core/users): `me.remove`.
+// La administración de cuentas ajenas está en `@/core/admin`. Borrar la propia, en `@/core/account`.
 export { insertUser, insertUserAccount, type NewUser, type NewUserAccount } from "./accounts";
 export { lockUser } from "./lock-user";
 export { getMe } from "./me.service";

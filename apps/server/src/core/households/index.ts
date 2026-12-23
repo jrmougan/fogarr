@@ -20,11 +20,14 @@ export {
   type ModuleListingOptions,
 } from "./households.service";
 export { isTimeZone } from "./household-row";
+export { setHouseholdType, transferOwnership } from "./lifecycle.service";
 export {
+  applyDeparture,
   createManagedMember,
   listMembers,
   removeMember,
   updateMember,
+  type Departure,
   type MemberLimits,
   type RemoveMemberOptions,
 } from "./members.service";

@@ -1,3 +1,4 @@
+import type { Transaction } from "kysely";
 import { revokeHouseholdApiKeys } from "@/core/api-keys";
 import type { Member, MemberCreateInput, MemberRemoveOutput, MemberUpdateInput, Page } from "@fogarr/core/contract";
 import {
@@ -11,10 +12,10 @@ import {
   type MemberStatus,
 } from "@fogarr/core/kernel";
 import { createId } from "@fogarr/core/lib/ids";
-import { instantFromDb, type TenantDb } from "@/core/db";
-import { emit } from "@/core/events";
+import { instantFromDb, type DB, type TenantDb } from "@/core/db";
+import { emit, emitFrom, type EventSource } from "@/core/events";
 import type { HouseholdContext } from "@/core/kernel";
-import { requirePermission, requireWritable } from "@/core/permissions";
+import { requirePermission, requireWritable, requirePerson, requireWritingActor } from "@/core/permissions";
 import { leaveRotations, unassignMember } from "@/core/reminders";
 import { inHouseholdTransaction } from "./household-row";
 
@@ -71,16 +72,18 @@ async function activeMember(db: TenantDb, memberId: string): Promise<MemberRow> 
   return row;
 }
 
-async function countActive(db: TenantDb, role?: MemberRole): Promise<number> {
-  let query = db.selectFrom("core_member").select("id").where("status", "=", "ACTIVE");
-  if (role) query = query.where("role", "=", role);
-  return (await query.execute()).length;
+async function countActive(db: TenantDb): Promise<number> {
+  return (await db.selectFrom("core_member").select("id").where("status", "=", "ACTIVE").execute()).length;
 }
 
 /** Siempre queda al menos un `OWNER` activo (RF-NUC-35). Se llama con el hogar bloqueado. */
-async function assertNotLastOwner(db: TenantDb, target: MemberRow): Promise<void> {
+async function assertNotLastOwner(tx: { db: TenantDb; global: Transaction<DB> }, target: MemberRow): Promise<void> {
   if (target.role !== "OWNER") return;
-  if ((await countActive(db, "OWNER")) <= 1) throw new PolicyError("LAST_OWNER", "El hogar no puede quedarse sin propietario");
+  const others = await tx.db.selectFrom("core_member").select("userId").where("status", "=", "ACTIVE").where("role", "=", "OWNER").where("id", "!=", target.id).execute();
+  const userIds = others.flatMap((owner) => owner.userId ?? []);
+  // Uno con la cuenta desactivada no puede entrar: el hogar quedaría en manos de nadie. Bloqueadas, por si la desactivan a la vez.
+  const enabled = userIds.length === 0 ? [] : await tx.global.selectFrom("core_user").select("id").where("id", "in", userIds).where("disabledAt", "is", null).orderBy("id").forShare().execute();
+  if (enabled.length === 0) throw new PolicyError("LAST_OWNER", "El hogar no puede quedarse sin propietario");
 }
 
 export interface MemberLimits {
@@ -143,6 +146,7 @@ export async function updateMember(
     const target = await activeMember(tx.db, input.memberId);
     const role = input.role ?? target.role;
     if (role !== target.role) {
+      if (role === "OWNER") requirePerson(ctx.actor);
       const verdict = checkRoleChange({
         actorRole: ctx.member.role,
         self,
@@ -152,7 +156,7 @@ export async function updateMember(
       });
       if (verdict === "forbidden") throw new ForbiddenError("Sin permiso para ese cambio de rol", { permission: "core.member.manage" });
       if (verdict === "policy") throw new PolicyError("POLICY_NOT_ALLOWED", "Un miembro sin cuenta solo puede ser MEMBER o LIMITED");
-      await assertNotLastOwner(tx.db, target);
+      await assertNotLastOwner(tx, target);
     }
     const displayName = input.displayName ?? target.displayName;
     await tx.db.updateTable("core_member").set({ displayName, role, updatedAt: ctx.now }).where("id", "=", target.id).execute();
@@ -175,6 +179,52 @@ export async function updateMember(
   });
 }
 
+/** Una baja ya decidida. */
+export interface Departure {
+  member: { id: string; userId: string | null };
+  reason: "LEFT" | "REMOVED" | "ACCOUNT_DELETED";
+  /** Nombre con el que queda; sin decirlo, el que tenía. */
+  displayName?: string;
+  source: Pick<EventSource, "householdId" | "actor" | "now">;
+  /** Quien la hace, si es miembro. */
+  actorMemberId: string | null;
+}
+
+/**
+ * Efectos de TODA baja (RF-NUC-39): salir, expulsar y borrar la cuenta (RF-NUC-17). Va en la
+ * transacción de quien llama, que ya tiene el hogar bloqueado y ha comprobado que puede irse. La fila
+ * se conserva: sus gastos, saldos y registros no cambian.
+ */
+export async function applyDeparture(tx: { db: TenantDb; global: Transaction<DB> }, departure: Departure): Promise<void> {
+  const { member, reason, source } = departure;
+  const { now, householdId } = source;
+  await tx.db
+    .updateTable("core_member")
+    .set({
+      status: reason === "REMOVED" ? "REMOVED" : "LEFT",
+      leftAt: now,
+      updatedAt: now,
+      ...(departure.displayName === undefined ? {} : { displayName: departure.displayName }),
+      // Sin cuenta detrás: nadie puede volver a ocupar esta fila (RF-NUC-17 y RF-NUC-33).
+      ...(reason === "ACCOUNT_DELETED" ? { userId: null } : {}),
+    })
+    .where("id", "=", member.id)
+    .execute();
+  await emitFrom(
+    { ...source, db: tx.db },
+    "core.member.left",
+    { memberId: member.id, reason },
+    { ref: memberRef(member.id), summaryParams: { name: { member: member.id }, reason } },
+  );
+  // Sus claves de API limitadas a este hogar quedan revocadas en la misma transacción.
+  if (member.userId !== null) await revokeHouseholdApiKeys(tx.global, { userId: member.userId, householdId }, { now, ip: null });
+  // Deja de estar asignado a los recordatorios pendientes.
+  await unassignMember(tx.db, member.id);
+  // Sale de los turnos (RF-NUC-168 g); si alguno se queda sin nadie, avisa a OWNER y ADMIN.
+  await leaveRotations(tx.db, member.id, { now, actorMemberId: departure.actorMemberId });
+  // TODO(core/households): borrar sus preferencias (RF-NUC-39).
+}
+
 export interface RemoveMemberOptions {
   /** Nombre con el que queda un miembro anonimizado, ya traducido («Antiguo miembro»). */
   anonymousName: string;
@@ -192,6 +242,8 @@ export async function removeMember(
 ): Promise<MemberRemoveOutput> {
   const self = input.memberId === ctx.member.id;
   if (self) {
+    // Salir vale también en un hogar archivado, pero no con una clave de solo lectura (RF-NUC-141).
+    requireWritingActor(ctx.actor);
     requirePermission(ctx, "core.household.read");
     if (ctx.household.type === "PERSONAL") throw new PolicyError("POLICY_NOT_ALLOWED", "No se puede salir del hogar personal");
   } else {
@@ -204,30 +256,17 @@ export async function removeMember(
     if (!self && !canRemoveMember(ctx.member.role, target.role)) {
       throw new ForbiddenError("Sin permiso para expulsar a ese miembro", { permission: "core.member.manage" });
     }
-    await assertNotLastOwner(tx.db, target);
+    await assertNotLastOwner(tx, target);
     const status = self ? "LEFT" : "REMOVED";
     // Solo se anonimiza a quien no tiene cuenta; la respuesta dice si se aplicó DE VERDAD.
     const anonymized = !self && input.anonymize === true && target.userId === null;
-    await tx.db
-      .updateTable("core_member")
-      .set({ status, leftAt: ctx.now, updatedAt: ctx.now, ...(anonymized ? { displayName: options.anonymousName } : {}) })
-      .where("id", "=", target.id)
-      .execute();
-    await emit(
-      ctx,
-      "core.member.left",
-      { memberId: target.id, reason: status },
-      { tx: tx.db, ref: memberRef(target.id), summaryParams: { name: { member: target.id }, reason: status } },
-    );
-    // Efectos de la baja (RF-NUC-39): sus claves de API limitadas a este hogar quedan
-    // revocadas en la misma transacción.
-    if (target.userId !== null) await revokeHouseholdApiKeys(tx.global, { userId: target.userId, householdId: ctx.householdId }, { now: ctx.now, ip: null });
-    // Deja de estar asignado a los recordatorios pendientes.
-    await unassignMember(tx.db, target.id);
-    // Sale de los turnos (RF-NUC-168 g); si alguno se queda sin nadie, avisa a OWNER y ADMIN.
-    await leaveRotations(tx.db, target.id, { now: ctx.now, actorMemberId: ctx.member.id });
-    // TODO(core/households): los efectos que dependen de piezas sin construir (RF-NUC-39):
-    // borrar sus preferencias.
+    await applyDeparture(tx, {
+      member: target,
+      reason: status,
+      ...(anonymized ? { displayName: options.anonymousName } : {}),
+      source: { householdId: ctx.householdId, actor: { kind: ctx.actor.kind, memberId: ctx.member.id }, now: ctx.now },
+      actorMemberId: ctx.member.id,
+    });
     return { id: target.id, status, anonymized };
   });
 }

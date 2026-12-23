@@ -14,6 +14,6 @@ export const Route = createFileRoute("/_public/login")({
 });
 
 function LoginRoute() {
-  const { redirect: redirectTo, twoFactor, ssoError } = Route.useSearch();
-  return <LoginPage redirectTo={redirectTo ?? null} secondStep={twoFactor === 1} ssoError={ssoError ?? null} />;
+  const { redirect: redirectTo, twoFactor, ssoError, accountDeleted } = Route.useSearch();
+  return <LoginPage redirectTo={redirectTo ?? null} secondStep={twoFactor === 1} ssoError={ssoError ?? null} accountDeleted={accountDeleted === 1} />;
 }

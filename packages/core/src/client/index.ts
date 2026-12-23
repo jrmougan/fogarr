@@ -2,12 +2,18 @@
 export { ApiProvider, useApiContext, type ApiContextValue, type ApiProviderProps } from "./api-provider";
 export { useApiSlice, useCoreApi, type ApiSlice } from "./use-api-slice";
 export {
+  useAccountRemovalCheck,
   useAccountSecurity,
   useChangePassword,
   useCompletePasswordReset,
   useConfirmTwoFactor,
   useDisableTwoFactor,
   useRegenerateRecoveryCodes,
+  useRemoveAccount,
+  useRemoveOtherSessions,
+  useRemoveSession,
+  useSecurityEvents,
+  useSessions,
   useStartTwoFactor,
   useUnlinkSso,
   useUpdateMe,
@@ -87,10 +93,13 @@ export {
   useInvites,
   useMembers,
   useRegister,
+  useRemoveHousehold,
   useRemoveMember,
   useRevokeInvite,
   useSetHouseholdStatus,
+  useSetHouseholdType,
   useSetModule,
+  useTransferOwnership,
   useUpdateHousehold,
   useUpdateMember,
 } from "./use-households";

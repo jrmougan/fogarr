@@ -12,7 +12,7 @@ import {
 } from "@fogarr/core/kernel";
 import { tenantDb, type TenantDb } from "@/core/db";
 import { getRootDb } from "@/core/db/root";
-import type { Actor, HouseholdContext } from "@/core/kernel";
+import { isReadOnlyActor, type Actor, type HouseholdContext } from "@/core/kernel";
 import { createCan, createDenial, createPermissionIndex } from "@/core/permissions";
 
 /** Filas ya leídas de la base de datos con las que se construye el contexto. */
@@ -62,6 +62,7 @@ export function permissionSubjectOf(
   source: HouseholdContextSource,
   descriptors: readonly ModuleDescriptor[],
   disabledModules: readonly ModuleId[],
+  actor: Actor,
 ): PermissionSubject {
   const moduleAccess: Partial<Record<ModuleId, ModuleAccess>> = {};
   for (const row of source.moduleAccess) {
@@ -72,12 +73,13 @@ export function permissionSubjectOf(
     householdStatus: source.household.status,
     enabledModules: enabledModulesOf(source, descriptors, disabledModules),
     moduleAccess,
+    readOnly: isReadOnlyActor(actor),
   };
 }
 
 /** Construye el `HouseholdContext` a partir de filas ya leídas. Función pura (probada sin BD). */
 export function buildHouseholdContext(source: HouseholdContextSource, options: BuildContextOptions): HouseholdContext {
-  const subject = permissionSubjectOf(source, options.descriptors, options.disabledModules);
+  const subject = permissionSubjectOf(source, options.descriptors, options.disabledModules, options.actor);
   const index = createPermissionIndex(options.descriptors);
   return {
     householdId: source.household.id,

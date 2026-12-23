@@ -8,7 +8,7 @@ import { createMcpCatalog } from "./tools";
 // `/api/mcp` sin base de datos: qué se lee del cuerpo y cuándo, y qué sale de un fallo interno.
 
 const MAX = 3000; // para /api/v1; en MCP, 4000
-const actor: Actor = { userId: "persona", kind: "api", apiKey: { id: "clave", householdId: "hogar" } } as Actor;
+const actor: Actor = { userId: "persona", kind: "api", apiKey: { id: "clave", householdId: "hogar", readOnly: false } } as Actor;
 const LIST = JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" });
 
 async function setup() {

@@ -39,6 +39,8 @@ export interface LoginPageProps {
   /** Vuelta del SSO con el segundo factor activo: solo falta el código. */
   secondStep?: boolean;
   ssoError?: SsoError | null;
+  /** Se acaba de borrar la cuenta (RF-NUC-17). */
+  accountDeleted?: boolean;
 }
 
 /**
@@ -46,7 +48,7 @@ export interface LoginPageProps {
  * tiene activo, el código del segundo factor (RF-NUC-15) en esta misma página. El error de
  * las credenciales es siempre el mismo mensaje genérico: no dice si el correo existe.
  */
-export function LoginPage({ redirectTo, secondStep = false, ssoError = null }: LoginPageProps) {
+export function LoginPage({ redirectTo, secondStep = false, ssoError = null, accountDeleted = false }: LoginPageProps) {
   const t = useTranslations();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -87,6 +89,11 @@ export function LoginPage({ redirectTo, secondStep = false, ssoError = null }: L
           </p>
         ) : null}
       </header>
+      {accountDeleted ? (
+        <output className="rounded-card border border-border bg-surface p-3 text-sm" data-testid="account-deleted">
+          {t("core.account.removal.done")}
+        </output>
+      ) : null}
       {step === "code" ? (
         <SecondFactorStep onVerified={enter} onRestart={restart} />
       ) : (

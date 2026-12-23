@@ -17,6 +17,7 @@ import { configureDocuments } from "@/core/documents";
 import { configureCosts, syncCostCopiesJob } from "@/core/costs";
 import { configureEntities, resolveEntities } from "@/core/entities";
 import { configureEvents, eventJobs, eventsDispatchJob, moduleEvents, stopEventDispatch, subscribersOf } from "@/core/events";
+import { configureHouseholdRemoval, householdFilesPurgeJob } from "@/core/household-removal";
 import { loadHouseholdContext } from "@/core/households";
 import { configureExports, exportRunJob, ExportStorage } from "@/core/export";
 import { configureListProposals } from "@/core/list-proposals";
@@ -62,6 +63,8 @@ export function coreJobs(env: Pick<Env, "FOGARR_ACTIVITY_RETENTION_DAYS" | "FOGA
     maintenanceCleanupJob,
     eventsDispatchJob,
     exportRunJob,
+    // Ficheros de los hogares borrados (RF-NUC-28).
+    householdFilesPurgeJob,
     // Avisos de los recordatorios (RF-NUC-81).
     remindersScanJob,
     // Registro de cambios de la sincronización: 90 días y compactación (RF-NUC-161).
@@ -108,8 +111,9 @@ export async function bootstrap(registry: ModuleRegistry, env: Env): Promise<Boo
 
   // Adjuntos: almacén en disco bajo `FOGARR_DATA_DIR` y entidades de los módulos. Crear el
   // almacén no toca el disco: las carpetas se crean con la primera subida.
+  const attachmentStorage = new LocalStorage(env.FOGARR_DATA_DIR);
   configureAttachments({
-    storage: new LocalStorage(env.FOGARR_DATA_DIR),
+    storage: attachmentStorage,
     maxUploadBytes: env.FOGARR_MAX_UPLOAD_MB * 1024 * 1024,
     descriptors: registry.descriptors,
     resolver: (moduleId, entityType) => registry.get(moduleId)?.resolvers[entityType],
@@ -288,14 +292,17 @@ export async function bootstrap(registry: ModuleRegistry, env: Env): Promise<Boo
     startedAt: new Date(),
   });
   // Exportación de un hogar (RF-NUC-134): la genera la cola, nunca la petición.
+  const exportStorage = new ExportStorage(env.FOGARR_DATA_DIR);
   configureExports({
-    storage: new ExportStorage(env.FOGARR_DATA_DIR),
+    storage: exportStorage,
     modules: registry.manifests.map(({ descriptor, providers }) => {
       if (!providers?.export) throw new Error(`${descriptor.id}: falta providers.export`);
       return { id: descriptor.id, exporter: providers.export };
     }),
     enqueue: (job) => runner.enqueue(job),
   });
+  // Ficheros de un hogar borrado (RF-NUC-28): los borra la cola, después de confirmar.
+  configureHouseholdRemoval({ attachments: attachmentStorage, exports: exportStorage, enqueue: (job) => runner.enqueue(job) });
   // Canal push (RF-NUC-91): con `FOGARR_PUSH=expo`, el servicio push de Expo (dirección fija en
   // el código); con `off`, ningún proveedor y ninguna llamada externa. La entrega va SIEMPRE
   // por la cola, nunca dentro de una petición.

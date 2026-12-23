@@ -1,5 +1,6 @@
 import type { ChangePasswordInput, ChangePasswordOutput } from "@fogarr/core/contract";
 import { DeniedError, ForbiddenError, RateLimitedError, UnauthorizedError } from "@fogarr/core/kernel";
+import { createId } from "@fogarr/core/lib/ids";
 import { revokeUserApiKeys } from "@/core/api-keys";
 import { getRootDb } from "@/core/db/root";
 import { revokeUserDevices } from "@/core/devices";
@@ -44,6 +45,8 @@ let fillerHash: Promise<string> | null = null;
  *  - TODAS las claves de API de la cuenta quedan revocadas (`PASSWORD_CHANGED`) en la misma
  *    transacción, sin casilla: quien conocía la contraseña pudo crear una.
  *
+ *  - Queda en el historial de seguridad (`password.changed`, RF-NUC-156).
+ *
  *  - Borra los inicios de sesión a medias (segundo paso pendiente, RF-NUC-15), abiertos con la
  *    contraseña anterior. El segundo factor NO se desactiva.
  *
@@ -82,6 +85,7 @@ export async function changePassword(actor: Actor, input: ChangePasswordInput, o
       .where("id", "!=", sessionId)
       .returning("id")
       .execute();
+    await trx.insertInto("core_security_event").values({ id: createId(), userId, kind: "password.changed", ip: options.clientIp, createdAt: now }).execute();
     await deletePasswordResets(trx, userId);
     await deletePendingChallenges(trx, userId);
     const revokedDevices = input.revokeDevices === false ? 0 : await revokeUserDevices(trx, userId, { reason: "PASSWORD_CHANGED", now, ip: options.clientIp });

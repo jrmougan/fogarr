@@ -67,6 +67,30 @@ export function useSetHouseholdStatus() {
   return useMutation(api.households.setStatus.mutationOptions({ onSuccess: invalidate }));
 }
 
+/** Convierte un grupo en hogar (`contract.core.households.setType`). */
+export function useSetHouseholdType() {
+  const api = useCoreApi();
+  const invalidate = useInvalidateCore();
+  return useMutation(api.households.setType.mutationOptions({ onSuccess: invalidate }));
+}
+
+/** Pasa la propiedad a otro miembro (`contract.core.households.transferOwnership`): yo quedo como `ADMIN`. Lleva la contraseña: `gcTime: 0`. */
+export function useTransferOwnership() {
+  const api = useCoreApi();
+  const invalidate = useInvalidateCore();
+  return useMutation(api.households.transferOwnership.mutationOptions({ gcTime: 0, onSuccess: invalidate }));
+}
+
+/**
+ * Borra el hogar (`contract.core.households.remove`). La entrada lleva la contraseña: con `gcTime: 0`
+ * no se queda en la caché de mutaciones. No relee nada: quien la usa sale del hogar y vacía la caché,
+ * o las consultas de la pantalla abierta responderían 404.
+ */
+export function useRemoveHousehold() {
+  const api = useCoreApi();
+  return useMutation(api.households.remove.mutationOptions({ gcTime: 0 }));
+}
+
 /** Añade un miembro sin cuenta (`contract.core.members.create`). */
 export function useCreateMember() {
   const api = useCoreApi();

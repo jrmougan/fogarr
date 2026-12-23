@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
+import type { AnyContractProcedure } from "@orpc/contract";
+import { contract } from "@fogarr/api/contract";
 import { createApiClient } from "@fogarr/api/client";
 import { descriptors } from "@fogarr/api/descriptors";
 import versionedOpenApi from "@fogarr/api/openapi.json";
@@ -13,7 +15,7 @@ import { createRecordingDb, makeActor, makeLoadedContext, TEST_NOW } from "@/cor
 import { moduleMessages } from "@/modules/messages";
 import { registry } from "@/modules/registry";
 import { createApp } from "@/app";
-import { clientApiRevision, type HttpDeps } from "./api";
+import { clientApiRevision, READ_ONLY_API_KEY_ROUTES, type HttpDeps } from "./api";
 import { createApiHandler } from "./handler";
 import { createHealthHandler } from "./health";
 import { createHttpPieces } from "./hono";
@@ -275,7 +277,7 @@ describe("administración de la instancia (RF-NUC-67)", () => {
     const actors: Array<[string, () => Promise<Actor | null>]> = [
       ["sin sesión", async () => null],
       ["dispositivo de un administrador", async () => ({ ...web, deviceId: "device_1" })],
-      ["clave de API de un administrador", async () => ({ ...web, kind: "api", apiKey: { id: "key_1", householdId: null } }) as Actor],
+      ["clave de API de un administrador", async () => ({ ...web, kind: "api", apiKey: { id: "key_1", householdId: null, readOnly: false } }) as Actor],
     ];
     for (const [name, resolveActor] of actors) {
       const { handle } = await setup({ resolveActor, isInstanceAdmin: async () => true });
@@ -305,5 +307,49 @@ describe("administración de la instancia (RF-NUC-67)", () => {
     const response = await handle(ask("/admin/users", post(JSON.stringify({ name: "" }))));
     expect(response.status).toBe(400);
     expect(response.headers.get("cache-control")).toBe("private, no-store");
+  });
+});
+
+describe("claves de API de solo lectura (RF-NUC-141)", () => {
+  interface Route {
+    name: string;
+    method: string;
+    path: string;
+    admin: boolean;
+  }
+  const isProcedure = (value: unknown): value is AnyContractProcedure => typeof value === "object" && value !== null && "~orpc" in value;
+  function routesOf(node: unknown, trail: string[] = []): Route[] {
+    if (isProcedure(node)) {
+      const { route, meta } = node["~orpc"];
+      return [{ name: trail.join("."), method: route.method ?? "POST", path: route.path ?? "", admin: (meta as { admin?: boolean }).admin === true }];
+    }
+    if (typeof node !== "object" || node === null) return [];
+    return Object.entries(node).flatMap(([key, child]) => routesOf(child, [...trail, key]));
+  }
+  const writes = routesOf(contract).filter((route) => route.method !== "GET");
+  const ask = (route: Route) => {
+    const path = route.path.replace("{householdId}", "house_1").replaceAll(/\{\w+\}/g, "id_de_prueba");
+    return new Request(`http://fogarr.test/api/v1${path}`, { method: route.method, headers: { "content-type": "application/json", origin: "http://fogarr.test" }, ...(route.method === "DELETE" ? {} : { body: "{}" }) });
+  };
+  const withKey = (readOnly: unknown) => ({ resolveActor: async () => ({ ...makeActor(), kind: "api", apiKey: { id: "key_1", householdId: null, readOnly } }) as Actor });
+
+  it("RF-NUC-141 (barrera por método): de TODO el contrato, lo que no es GET responde 403 API_KEY_READ_ONLY, salvo la lista cerrada; un valor desconocido también cierra", async () => {
+    expect(writes.length).toBeGreaterThan(150);
+    for (const readOnly of [true, undefined]) {
+      const { handle } = await setup(withKey(readOnly));
+      for (const route of writes) {
+        if (READ_ONLY_API_KEY_ROUTES.includes(route.name)) continue;
+        const response = await handle(ask(route));
+        const body = (await response.json()) as { code?: string };
+        // `/admin` no existe para ninguna clave.
+        expect({ name: route.name, status: response.status, code: body.code }).toEqual({ name: route.name, status: route.admin ? 404 : 403, code: route.admin ? "NOT_FOUND" : "API_KEY_READ_ONLY" });
+      }
+    }
+  });
+
+  it("RF-NUC-141 (excepciones): la lista cerrada nombra rutas que existen y ninguna escribe", () => {
+    expect(READ_ONLY_API_KEY_ROUTES).toEqual(["core.entities.resolve", "core.invites.preview"]);
+    for (const name of READ_ONLY_API_KEY_ROUTES) expect(writes.map((route) => route.name)).toContain(name);
+    expect(READ_ONLY_API_KEY_ROUTES).not.toContain("core.notifications.markRead");
   });
 });

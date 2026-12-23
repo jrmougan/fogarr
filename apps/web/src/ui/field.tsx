@@ -84,6 +84,49 @@ export function CheckboxField({ label, description, className, ...props }: Check
   );
 }
 
+export interface RadioGroupFieldProps<Value extends string> {
+  legend: string;
+  name: string;
+  value: Value;
+  options: ReadonlyArray<{ value: Value; label: string; description?: string }>;
+  disabled?: boolean;
+  onChange(value: Value): void;
+}
+
+/** Elección entre pocas opciones, cada una con su explicación a la vista. */
+export function RadioGroupField<Value extends string>({ legend, name, value, options, disabled, onChange }: RadioGroupFieldProps<Value>) {
+  const id = useId();
+  return (
+    <fieldset className="flex flex-col gap-2" disabled={disabled}>
+      <legend className="mb-2 text-sm font-medium">{legend}</legend>
+      {options.map((option) => (
+        <label key={option.value} className="flex min-h-11 cursor-pointer items-start gap-3 rounded-card border border-border p-3 has-checked:border-primary">
+          <input
+            type="radio"
+            name={name}
+            value={option.value}
+            checked={option.value === value}
+            onChange={() => onChange(option.value)}
+            className="mt-1 size-4 accent-primary"
+            aria-labelledby={`${id}-${option.value}`}
+            aria-describedby={option.description ? `${id}-${option.value}-hint` : undefined}
+          />
+          <span className="flex flex-col">
+            <span id={`${id}-${option.value}`} className="text-sm font-medium">
+              {option.label}
+            </span>
+            {option.description ? (
+              <span id={`${id}-${option.value}-hint`} className="text-sm text-muted">
+                {option.description}
+              </span>
+            ) : null}
+          </span>
+        </label>
+      ))}
+    </fieldset>
+  );
+}
+
 export interface SwitchFieldProps extends Omit<ComponentProps<"input">, "id" | "type" | "role"> {
   label: string;
   description?: string;

@@ -4,6 +4,7 @@ import {
   evaluateInvite,
   ForbiddenError,
   householdPolicy,
+  isClaimableMember,
   isValidInviteExpiry,
   NotFoundError,
   PolicyError,
@@ -14,7 +15,7 @@ import {
 } from "@fogarr/core/kernel";
 import type { Transaction } from "kysely";
 import { createId } from "@fogarr/core/lib/ids";
-import { instantFromDb, type DB } from "@/core/db";
+import { instantFromDb, type DB, type TenantDb } from "@/core/db";
 import { emit } from "@/core/events";
 import type { HouseholdContext } from "@/core/kernel";
 import { householdNotWritable, requirePermission } from "@/core/permissions";
@@ -37,6 +38,7 @@ const INVITE_COLUMNS = [
   "revokedAt",
   "createdByMemberId",
   "createdAt",
+  "claimMemberId",
 ] as const;
 
 interface InviteRow {
@@ -50,6 +52,13 @@ interface InviteRow {
   revokedAt: Date | null;
   createdByMemberId: string | null;
   createdAt: Date;
+  claimMemberId: string | null;
+}
+
+/** El miembro cuya ficha ocupará quien canjee la invitación (RF-NUC-33). */
+interface ClaimTarget {
+  displayName: string;
+  claimable: boolean;
 }
 
 const inviteRef = (inviteId: string) => ({ moduleId: "core", entityType: "invite", entityId: inviteId }) as const;
@@ -80,7 +89,8 @@ export function inviteStatusOf(
   return entitled ? "VALID" : "REVOKED";
 }
 
-function toInvite(row: InviteRow, creator: InviteCreator | null, now: Date): Invite {
+function toInvite(row: InviteRow, creator: InviteCreator | null, claim: ClaimTarget | null, now: Date): Invite {
+  const status = inviteStatusOf(row, creator, now);
   return {
     id: row.id,
     tokenPrefix: row.tokenPrefix,
@@ -89,18 +99,29 @@ function toInvite(row: InviteRow, creator: InviteCreator | null, now: Date): Inv
     maxUses: row.maxUses,
     usedCount: row.usedCount,
     expiresAt: instantFromDb(row.expiresAt),
-    status: inviteStatusOf(row, creator, now),
+    // La ficha ya tiene cuenta o su miembro ha salido: el enlace no sirve.
+    status: status === "VALID" && row.claimMemberId !== null && !claim?.claimable ? "REVOKED" : status,
     createdBy: creator && row.createdByMemberId ? { memberId: row.createdByMemberId, displayName: creator.displayName } : null,
     createdAt: instantFromDb(row.createdAt),
     revokedAt: instantFromDb(row.revokedAt),
+    claimMember: row.claimMemberId !== null && claim ? { memberId: row.claimMemberId, displayName: claim.displayName } : null,
   };
 }
 
-async function creatorsOf(ctx: HouseholdContext, rows: readonly InviteRow[]): Promise<Map<string, InviteCreator>> {
-  const ids = [...new Set(rows.map((row) => row.createdByMemberId).filter((id): id is string => id !== null))];
-  if (ids.length === 0) return new Map();
-  const members = await ctx.db.selectFrom("core_member").select(["id", "displayName", "role", "status"]).where("id", "in", ids).execute();
-  return new Map(members.map((member) => [member.id, member]));
+type InvitePeople = (row: InviteRow) => { creator: InviteCreator | null; claim: ClaimTarget | null };
+
+/** Los miembros que nombran unas invitaciones: quién las creó y a quién vinculan. */
+async function peopleOf(ctx: HouseholdContext, rows: readonly InviteRow[]): Promise<InvitePeople> {
+  const ids = [...new Set(rows.flatMap((row) => [row.createdByMemberId, row.claimMemberId]).filter((id): id is string => id !== null))];
+  const members = ids.length === 0 ? [] : await ctx.db.selectFrom("core_member").select(["id", "displayName", "role", "status", "userId"]).where("id", "in", ids).execute();
+  const byId = new Map(members.map((member) => [member.id, member]));
+  return (row) => {
+    const claimed = byId.get(row.claimMemberId ?? "");
+    return {
+      creator: byId.get(row.createdByMemberId ?? "") ?? null,
+      claim: claimed ? { displayName: claimed.displayName, claimable: isClaimableMember({ status: claimed.status, hasAccount: claimed.userId !== null }) } : null,
+    };
+  };
 }
 
 /**
@@ -110,11 +131,37 @@ async function creatorsOf(ctx: HouseholdContext, rows: readonly InviteRow[]): Pr
 export async function listInvites(ctx: HouseholdContext): Promise<Page<Invite>> {
   requirePermission(ctx, "core.member.invite", { evenArchived: true });
   const rows = await ctx.db.selectFrom("core_household_invite").select(INVITE_COLUMNS).orderBy("createdAt", "desc").orderBy("id", "desc").execute();
-  const creators = await creatorsOf(ctx, rows);
+  const people = await peopleOf(ctx, rows);
   return {
-    items: rows.map((row) => toInvite(row, (row.createdByMemberId && creators.get(row.createdByMemberId)) || null, ctx.now)),
+    items: rows.map((row) => toInvite(row, people(row).creator, people(row).claim, ctx.now)),
     nextCursor: null,
   };
+}
+
+/**
+ * La ficha que va a ocupar quien canjee el enlace. Bloquea el hogar, como el canje, las bajas y las
+ * altas: el miembro no puede salir ni recibir una cuenta mientras se crea. Revoca sus enlaces vivos.
+ */
+async function prepareClaim(ctx: HouseholdContext, tx: TenantDb, memberId: string): Promise<{ role: MemberRole; displayName: string }> {
+  const household = await tx.selectFrom("core_household").select("status").forUpdate().executeTakeFirst();
+  if (!household) throw new NotFoundError("Hogar no encontrado");
+  if (household.status !== "ACTIVE") throw householdNotWritable();
+  const member = await tx.selectFrom("core_member").select(["displayName", "role", "status", "userId"]).where("id", "=", memberId).executeTakeFirst();
+  if (!member || member.status !== "ACTIVE") throw new NotFoundError("Miembro no encontrado");
+  if (!isClaimableMember({ status: member.status, hasAccount: member.userId !== null })) throw new PolicyError("MEMBER_ALREADY_CLAIMED", "Ese miembro ya tiene una cuenta");
+  const replaced = await tx
+    .updateTable("core_household_invite")
+    .set({ revokedAt: ctx.now, updatedAt: ctx.now })
+    .where("claimMemberId", "=", memberId)
+    .where("revokedAt", "is", null)
+    .whereRef("usedCount", "<", "maxUses")
+    .returning(["id", "kind", "role", "expiresAt"])
+    .execute();
+  for (const invite of replaced) {
+    if (invite.expiresAt.getTime() <= ctx.now.getTime()) continue;
+    await emit(ctx, "core.invite.revoked", { inviteId: invite.id, kind: invite.kind, role: invite.role }, { tx, ref: inviteRef(invite.id), summaryParams: roleParam(invite.role) });
+  }
+  return { role: member.role, displayName: member.displayName };
 }
 
 /**
@@ -123,16 +170,27 @@ export async function listInvites(ctx: HouseholdContext): Promise<Page<Invite>> 
  * invita pueda conceder (`ADMIN`, solo un `OWNER`; `OWNER`, nadie). Devuelve el token en
  * claro: es la única vez que existe fuera de quien lo recibe.
  *
- * TODO(core/invites): clase `GUEST` (hogares efímeros, aplazados), `claimMemberId`
- * (RF-NUC-33, v1) y envío por correo con `sentToEmail` (RF-NUC-49, v1).
+ * Con `claimMemberId` (RF-NUC-33) el enlace vincula a la ficha de un miembro sin cuenta: exige además
+ * `core.member.createManaged`, es de un solo uso, concede el rol que esa ficha ya tiene y revoca el
+ * enlace anterior de la misma ficha.
+ *
+ * TODO(core/invites): clase `GUEST` (hogares efímeros, aplazados) y envío por correo con
+ * `sentToEmail` (RF-NUC-49, v1).
  * Emite `core.invite.created` (sin el token ni su prefijo) en la misma transacción.
  */
 export async function createInvite(ctx: HouseholdContext, input: InviteCreateInput): Promise<InviteCreated> {
   requirePermission(ctx, "core.member.invite");
+  const { claimMemberId } = input;
+  if (claimMemberId !== undefined) requirePermission(ctx, "core.member.createManaged");
   if (!householdPolicy(ctx.household.type).allowsInvites || ctx.household.type === "EPHEMERAL") {
     throw new PolicyError("POLICY_NOT_ALLOWED", "Este tipo de hogar no admite invitaciones");
   }
   if (ctx.household.status !== "ACTIVE") throw householdNotWritable();
+  if (claimMemberId !== undefined) {
+    for (const field of ["role", "maxUses"] as const) {
+      if (input[field] !== undefined) throw new ValidationError("Una invitación para un miembro sin cuenta es de un solo uso y con el rol que ya tiene", { field });
+    }
+  }
   const role = input.role ?? "MEMBER";
   if (!canInviteWithRole(ctx.member.role, role)) {
     throw new ForbiddenError("Sin permiso para invitar con ese rol", { permission: "core.member.invite" });
@@ -153,8 +211,15 @@ export async function createInvite(ctx: HouseholdContext, input: InviteCreateInp
     revokedAt: null,
     createdByMemberId: ctx.member.id,
     createdAt: ctx.now,
+    claimMemberId: claimMemberId ?? null,
   };
+  let claim: ClaimTarget | null = null;
   await ctx.db.transaction(async (tx) => {
+    if (claimMemberId !== undefined) {
+      const member = await prepareClaim(ctx, tx, claimMemberId);
+      row.role = member.role;
+      claim = { displayName: member.displayName, claimable: true };
+    }
     await tx
       .insertInto("core_household_invite")
       .values({
@@ -166,6 +231,7 @@ export async function createInvite(ctx: HouseholdContext, input: InviteCreateInp
         maxUses: row.maxUses,
         expiresAt: row.expiresAt,
         createdByMemberId: row.createdByMemberId,
+        claimMemberId: row.claimMemberId,
         createdAt: ctx.now,
         updatedAt: ctx.now,
       })
@@ -173,7 +239,7 @@ export async function createInvite(ctx: HouseholdContext, input: InviteCreateInp
     await emit(ctx, "core.invite.created", { inviteId: row.id, kind: row.kind, role: row.role }, { tx, ref: inviteRef(row.id), summaryParams: roleParam(row.role) });
   });
   const creator: InviteCreator = { displayName: ctx.member.displayName, role: ctx.member.role, status: "ACTIVE" };
-  return { ...toInvite(row, creator, ctx.now), token };
+  return { ...toInvite(row, creator, claim, ctx.now), token };
 }
 
 /**
@@ -202,9 +268,8 @@ export async function revokeInvite(ctx: HouseholdContext, input: { inviteId: str
   if (!canInviteWithRole(ctx.member.role, row.role)) {
     throw new ForbiddenError("Sin permiso para revocar esa invitación", { permission: "core.member.invite" });
   }
-  const creators = await creatorsOf(ctx, [row]);
-  const creator = (row.createdByMemberId && creators.get(row.createdByMemberId)) || null;
-  if (row.revokedAt !== null) return toInvite(row, creator, ctx.now);
+  const { creator, claim } = (await peopleOf(ctx, [row]))(row);
+  if (row.revokedAt !== null) return toInvite(row, creator, claim, ctx.now);
   await ctx.db.transaction(async (tx) => {
     const updated = await tx
       .updateTable("core_household_invite")
@@ -216,5 +281,5 @@ export async function revokeInvite(ctx: HouseholdContext, input: { inviteId: str
     if (updated.numUpdatedRows !== 1n) return;
     await emit(ctx, "core.invite.revoked", { inviteId: row.id, kind: row.kind, role: row.role }, { tx, ref: inviteRef(row.id), summaryParams: roleParam(row.role) });
   });
-  return toInvite({ ...row, revokedAt: ctx.now }, creator, ctx.now);
+  return toInvite({ ...row, revokedAt: ctx.now }, creator, claim, ctx.now);
 }

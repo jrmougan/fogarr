@@ -1,4 +1,4 @@
-import type { Transaction } from "kysely";
+import type { Kysely, Transaction } from "kysely";
 import type { AdminPasswordLink, AdminUser, AdminUserCreated, AdminUserCreateInput, AdminUserListInput, AdminUserUpdateInput, AdminUserUpdateOutput } from "@fogarr/core/contract";
 import { FIRST_PASSWORD_TTL_MS, initialModules, PolicyError, RateLimitedError, type ModuleId } from "@fogarr/core/kernel";
 import { createId } from "@fogarr/core/lib/ids";
@@ -125,11 +125,11 @@ async function cutAccess(trx: Trx, userId: string, call: AdminCall): Promise<Rev
 }
 
 /**
- * 409 si, sin esa cuenta, no queda ningún administrador activo que ya tenga con qué entrar: quien aún no
- * ha usado su enlace no cuenta, porque puede caducar. Con el bloqueo de administradores tomado.
+ * ¿Queda, sin esa cuenta, algún administrador activo que ya tenga con qué entrar? Quien aún no ha usado
+ * su enlace no cuenta, porque puede caducar.
  */
-async function assertAnotherAdmin(trx: Trx, userId: string): Promise<void> {
-  const other = await trx
+export async function hasAnotherAdmin(db: Kysely<DB>, userId: string): Promise<boolean> {
+  const other = await db
     .selectFrom("core_user")
     .select("id")
     .where("isInstanceAdmin", "=", true)
@@ -139,7 +139,15 @@ async function assertAnotherAdmin(trx: Trx, userId: string): Promise<void> {
     .where((eb) => canSignIn(eb, adminConfig().ssoIssuer))
     .limit(1)
     .executeTakeFirst();
-  if (!other) throw new PolicyError("LAST_ADMIN", "Tiene que quedar al menos un administrador activo");
+  return other !== undefined;
+}
+
+/**
+ * 409 si, sin esa cuenta, no queda quien administre la instancia. Con el bloqueo de administradores tomado.
+ * También lo usa quien borra su propia cuenta (`@/core/account`).
+ */
+export async function assertAnotherAdmin(trx: Trx, userId: string): Promise<void> {
+  if (!(await hasAnotherAdmin(trx, userId))) throw new PolicyError("LAST_ADMIN", "Tiene que quedar al menos un administrador activo");
 }
 
 /**

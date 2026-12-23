@@ -92,6 +92,7 @@ const invalidLink = () => new DeniedError("RESET_LINK_INVALID", "El enlace no es
  *    (403 `RESET_LINK_INVALID`), tras calcular igualmente el hash de la contraseña.
  *  - Cierra TODAS las sesiones del usuario, desvincula TODOS sus dispositivos y revoca
  *    TODAS sus claves de API (`PASSWORD_RESET`) y anula sus demás enlaces. No abre sesión.
+ *  - Queda en el historial de seguridad (`password.reset`, RF-NUC-156).
  *  - Borra los inicios de sesión a medias, pero NO desactiva el segundo factor (RF-NUC-15).
  *  - Con la cuenta desactivada ningún enlace vale (RF-NUC-18), y desactivarla los anula.
  */
@@ -130,6 +131,7 @@ export async function completePasswordReset(input: PasswordResetCompleteInput, o
           .values({ id: createId(), userId, accountId: userId, providerId: "credential", password: passwordHash, createdAt: now, updatedAt: now })
           .execute();
       }
+      await trx.insertInto("core_security_event").values({ id: createId(), userId, kind: "password.reset", ip: options.clientIp, createdAt: now }).execute();
       await trx.deleteFrom("core_session").where("userId", "=", userId).execute();
       await deletePendingChallenges(trx, userId);
       await revokeUserDevices(trx, userId, { reason: "PASSWORD_RESET", now, ip: options.clientIp });

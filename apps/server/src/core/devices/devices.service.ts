@@ -18,9 +18,10 @@ import {
   type DeviceRevokedReason,
 } from "@fogarr/core/kernel";
 import { createId } from "@fogarr/core/lib/ids";
-import { instantFromDb, jsonb, type DB } from "@/core/db";
+import { instantFromDb, jsonb, tenantDb, type DB } from "@/core/db";
 import { getRootDb } from "@/core/db/root";
-import { isWebSession, type Actor } from "@/core/kernel";
+import { isWebSession, logger, type Actor } from "@/core/kernel";
+import { notifyFrom } from "@/core/notifications";
 import {
   clientKey,
   consumeRateLimit,
@@ -113,6 +114,68 @@ async function revokeWhere(
     });
   }
   return revoked.map((device) => device.id);
+}
+
+/**
+ * Bloquea el hogar `PERSONAL` del dueño ANTES que su dispositivo si el *token* presentado ya no es el
+ * vigente: el aviso de reutilización lo referencia, y borrar la cuenta bloquea en ese orden (hogar →
+ * dispositivo). Al revés se bloquearían entre sí.
+ */
+async function lockHomeOfRetiredToken(trx: Trx, hash: string): Promise<void> {
+  const owner =
+    (await trx.selectFrom("core_device").select("userId").where("prevRefreshTokenHash", "=", hash).executeTakeFirst()) ??
+    (await trx.selectFrom("core_device_refresh_history as h").innerJoin("core_device as d", "d.id", "h.deviceId").select("d.userId").where("h.tokenHash", "=", hash).executeTakeFirst());
+  if (!owner) return;
+  await trx
+    .selectFrom("core_household")
+    .select("id")
+    .where("type", "=", "PERSONAL")
+    .where("id", "in", (eb) => eb.selectFrom("core_member").select("householdId").where("userId", "=", owner.userId).where("status", "=", "ACTIVE"))
+    .orderBy("id")
+    .forKeyShare()
+    .execute();
+}
+
+/**
+ * Avisa a su dueño de que se ha presentado un *token* ya usado (RF-NUC-172), en la transacción que
+ * desvincula el dispositivo. Va a su hogar `PERSONAL`, donde no hay nadie más, y sin *token* ni IP.
+ * Nunca impide desvincular: sin hogar personal, o si el aviso falla, solo se registra.
+ */
+async function notifyTokenReused(trx: Trx, device: { id: string; userId: string }, now: Date): Promise<void> {
+  const personal = await trx
+    .selectFrom("core_member as m")
+    .innerJoin("core_household as h", "h.id", "m.householdId")
+    .innerJoin("core_device as d", "d.userId", "m.userId")
+    .select(["m.id as memberId", "m.householdId", "d.name as deviceName"])
+    .where("m.userId", "=", device.userId)
+    .where("d.id", "=", device.id)
+    .where("m.status", "=", "ACTIVE")
+    .where("h.type", "=", "PERSONAL")
+    .executeTakeFirst();
+  if (!personal) {
+    logger.warn({ userId: device.userId }, "credencial de dispositivo reutilizada: la cuenta no tiene hogar personal donde avisar");
+    return;
+  }
+  const db = tenantDb(trx, personal.householdId);
+  try {
+    // Con punto de retorno: un error de SQL dejaría inservible la transacción que revoca.
+    await db.savepoint(() =>
+      notifyFrom(
+        { householdId: personal.householdId, db, actorMemberId: null, now, rootDb: trx },
+        {
+          type: "core.account.deviceTokenReused",
+          recipients: [personal.memberId],
+          titleKey: "core.notifications.deviceTokenReused.title",
+          bodyKey: "core.notifications.deviceTokenReused.body",
+          params: { device: personal.deviceName },
+          ref: { moduleId: "core", entityType: "account", entityId: "security" },
+          dedupeKey: `core.account.deviceTokenReused:${device.id}`,
+        },
+      ),
+    );
+  } catch (err) {
+    logger.error({ err, userId: device.userId }, "no se ha podido avisar de una credencial de dispositivo reutilizada");
+  }
 }
 
 /**
@@ -336,13 +399,13 @@ type RefreshOutcome = { kind: "ok"; credentials: DeviceCredentials } | { kind: "
  *  - El anterior, dentro de esos 60 segundos: se emite otro par nuevo (el de la respuesta
  *    perdida deja de valer). La ventana no se alarga.
  *  - El anterior fuera de plazo, o cualquiera más antiguo (`core_device_refresh_history`):
- *    es una reutilización; el dispositivo queda revocado (`REUSE_DETECTED`).
+ *    es una reutilización; el dispositivo queda revocado (`REUSE_DETECTED`) y se avisa a su dueño
+ *    en la misma transacción (RF-NUC-172).
  *  - Uno desconocido: 401 `UNAUTHORIZED`. Un dispositivo revocado, de una cuenta desactivada
  *    o con 90 días sin uso: 401 `DEVICE_REVOKED`.
  *
  * La fila del dispositivo se bloquea (`FOR UPDATE`): dos renovaciones simultáneas se ponen
  * en fila. Las revocaciones se CONFIRMAN antes de responder el error.
- * TODO(core/notifications): avisar al usuario de la reutilización cuando haya notificaciones.
  */
 async function refreshDevice(refreshToken: string, options: TokenOptions): Promise<DeviceCredentials> {
   const { now, clientIp, client } = options;
@@ -353,6 +416,7 @@ async function refreshDevice(refreshToken: string, options: TokenOptions): Promi
   const outcome = await getRootDb()
     .transaction()
     .execute(async (trx): Promise<RefreshOutcome> => {
+      await lockHomeOfRetiredToken(trx, hash);
       const device = await trx
         .selectFrom("core_device")
         .select(["id", "userId", "refreshTokenHash", "prevRefreshTokenHash", "prevRefreshValidUntil", "revokedAt", "lastSeenAt", "createdAt"])
@@ -369,13 +433,16 @@ async function refreshDevice(refreshToken: string, options: TokenOptions): Promi
           .where("h.tokenHash", "=", hash)
           .executeTakeFirst();
         if (!retired) return { kind: "unknown" };
-        await revokeWhere(trx, { userId: retired.userId, deviceId: retired.id }, { reason: "REUSE_DETECTED", now, ip: clientIp });
+        const revoked = await revokeWhere(trx, { userId: retired.userId, deviceId: retired.id }, { reason: "REUSE_DETECTED", now, ip: clientIp });
+        // Ya estaba desvinculado: ni se anota ni se avisa otra vez.
+        if (revoked.length > 0) await notifyTokenReused(trx, retired, now);
         return { kind: "revoked" };
       }
       if (device.revokedAt !== null) return { kind: "revoked" };
 
       const revoke = async (reason: DeviceRevokedReason): Promise<RefreshOutcome> => {
         await revokeWhere(trx, { userId: device.userId, deviceId: device.id }, { reason, now, ip: clientIp });
+        if (reason === "REUSE_DETECTED") await notifyTokenReused(trx, device, now);
         return { kind: "revoked" };
       };
       const user = await trx.selectFrom("core_user").select(USER_COLUMNS).where("id", "=", device.userId).executeTakeFirst();

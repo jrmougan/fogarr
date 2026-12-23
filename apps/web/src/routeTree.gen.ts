@@ -20,7 +20,9 @@ import { Route as PublicResetPasswordRouteImport } from './routes/_public/reset-
 import { Route as PublicSetupRouteImport } from './routes/_public/setup'
 import { Route as AppAccountIndexRouteImport } from './routes/_app/account/index'
 import { Route as AppAccountApiKeysRouteImport } from './routes/_app/account/api-keys'
+import { Route as AppAccountDeleteRouteImport } from './routes/_app/account/delete'
 import { Route as AppAccountDevicesRouteImport } from './routes/_app/account/devices'
+import { Route as AppAccountHistoryRouteImport } from './routes/_app/account/history'
 import { Route as AppAccountSecurityRouteImport } from './routes/_app/account/security'
 import { Route as AppAdminIndexRouteImport } from './routes/_app/admin/index'
 import { Route as AppAdminBackupsRouteImport } from './routes/_app/admin/backups'
@@ -229,9 +231,19 @@ const AppAccountApiKeysRoute = AppAccountApiKeysRouteImport.update({
   path: '/api-keys',
   getParentRoute: () => AppAccountRouteRoute,
 } as any)
+const AppAccountDeleteRoute = AppAccountDeleteRouteImport.update({
+  id: '/delete',
+  path: '/delete',
+  getParentRoute: () => AppAccountRouteRoute,
+} as any)
 const AppAccountDevicesRoute = AppAccountDevicesRouteImport.update({
   id: '/devices',
   path: '/devices',
+  getParentRoute: () => AppAccountRouteRoute,
+} as any)
+const AppAccountHistoryRoute = AppAccountHistoryRouteImport.update({
+  id: '/history',
+  path: '/history',
   getParentRoute: () => AppAccountRouteRoute,
 } as any)
 const AppAccountSecurityRoute = AppAccountSecurityRouteImport.update({
@@ -1150,7 +1162,9 @@ export interface FileRoutesByFullPath {
   '/setup': typeof PublicSetupRoute
   '/h/$householdId': typeof AppHHouseholdIdRouteRouteWithChildren
   '/account/api-keys': typeof AppAccountApiKeysRoute
+  '/account/delete': typeof AppAccountDeleteRoute
   '/account/devices': typeof AppAccountDevicesRoute
+  '/account/history': typeof AppAccountHistoryRoute
   '/account/security': typeof AppAccountSecurityRoute
   '/admin/backups': typeof AppAdminBackupsRoute
   '/admin/households': typeof AppAdminHouseholdsRoute
@@ -1313,7 +1327,9 @@ export interface FileRoutesByTo {
   '/reset-password': typeof PublicResetPasswordRoute
   '/setup': typeof PublicSetupRoute
   '/account/api-keys': typeof AppAccountApiKeysRoute
+  '/account/delete': typeof AppAccountDeleteRoute
   '/account/devices': typeof AppAccountDevicesRoute
+  '/account/history': typeof AppAccountHistoryRoute
   '/account/security': typeof AppAccountSecurityRoute
   '/admin/backups': typeof AppAdminBackupsRoute
   '/admin/households': typeof AppAdminHouseholdsRoute
@@ -1475,7 +1491,9 @@ export interface FileRoutesById {
   '/_public/setup': typeof PublicSetupRoute
   '/_app/h/$householdId': typeof AppHHouseholdIdRouteRouteWithChildren
   '/_app/account/api-keys': typeof AppAccountApiKeysRoute
+  '/_app/account/delete': typeof AppAccountDeleteRoute
   '/_app/account/devices': typeof AppAccountDevicesRoute
+  '/_app/account/history': typeof AppAccountHistoryRoute
   '/_app/account/security': typeof AppAccountSecurityRoute
   '/_app/admin/backups': typeof AppAdminBackupsRoute
   '/_app/admin/households': typeof AppAdminHouseholdsRoute
@@ -1643,7 +1661,9 @@ export interface FileRouteTypes {
     | '/setup'
     | '/h/$householdId'
     | '/account/api-keys'
+    | '/account/delete'
     | '/account/devices'
+    | '/account/history'
     | '/account/security'
     | '/admin/backups'
     | '/admin/households'
@@ -1806,7 +1826,9 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/setup'
     | '/account/api-keys'
+    | '/account/delete'
     | '/account/devices'
+    | '/account/history'
     | '/account/security'
     | '/admin/backups'
     | '/admin/households'
@@ -1967,7 +1989,9 @@ export interface FileRouteTypes {
     | '/_public/setup'
     | '/_app/h/$householdId'
     | '/_app/account/api-keys'
+    | '/_app/account/delete'
     | '/_app/account/devices'
+    | '/_app/account/history'
     | '/_app/account/security'
     | '/_app/admin/backups'
     | '/_app/admin/households'
@@ -2212,11 +2236,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppAccountApiKeysRouteImport
       parentRoute: typeof AppAccountRouteRoute
     }
+    '/_app/account/delete': {
+      id: '/_app/account/delete'
+      path: '/delete'
+      fullPath: '/account/delete'
+      preLoaderRoute: typeof AppAccountDeleteRouteImport
+      parentRoute: typeof AppAccountRouteRoute
+    }
     '/_app/account/devices': {
       id: '/_app/account/devices'
       path: '/devices'
       fullPath: '/account/devices'
       preLoaderRoute: typeof AppAccountDevicesRouteImport
+      parentRoute: typeof AppAccountRouteRoute
+    }
+    '/_app/account/history': {
+      id: '/_app/account/history'
+      path: '/history'
+      fullPath: '/account/history'
+      preLoaderRoute: typeof AppAccountHistoryRouteImport
       parentRoute: typeof AppAccountRouteRoute
     }
     '/_app/account/security': {
@@ -3295,14 +3333,18 @@ declare module '@tanstack/react-router' {
 
 interface AppAccountRouteRouteChildren {
   AppAccountApiKeysRoute: typeof AppAccountApiKeysRoute
+  AppAccountDeleteRoute: typeof AppAccountDeleteRoute
   AppAccountDevicesRoute: typeof AppAccountDevicesRoute
+  AppAccountHistoryRoute: typeof AppAccountHistoryRoute
   AppAccountSecurityRoute: typeof AppAccountSecurityRoute
   AppAccountIndexRoute: typeof AppAccountIndexRoute
 }
 
 const AppAccountRouteRouteChildren: AppAccountRouteRouteChildren = {
   AppAccountApiKeysRoute: AppAccountApiKeysRoute,
+  AppAccountDeleteRoute: AppAccountDeleteRoute,
   AppAccountDevicesRoute: AppAccountDevicesRoute,
+  AppAccountHistoryRoute: AppAccountHistoryRoute,
   AppAccountSecurityRoute: AppAccountSecurityRoute,
   AppAccountIndexRoute: AppAccountIndexRoute,
 }

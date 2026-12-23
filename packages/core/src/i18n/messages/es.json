@@ -85,7 +85,15 @@
       "removeOf": "Expulsar a {name}",
       "removeTitle": "¿Expulsar a {name}?",
       "removeBody": "Dejará de tener acceso al hogar. Lo que haya registrado se conserva con su nombre",
-      "anonymize": "Sustituir su nombre por «Antiguo miembro»"
+      "anonymize": "Sustituir su nombre por «Antiguo miembro»",
+      "claim": "Dar acceso con una cuenta",
+      "claimOf": "Dar acceso con una cuenta a {name}",
+      "claimTitle": "Dar acceso a {name}",
+      "claimBody": "Crea un enlace para que {name} entre con su propia cuenta. Quien lo abra y lo acepte pasará a SER {name} en este hogar: verá sus gastos y saldos y se quedará con sus tareas",
+      "claimWarning": "Envíaselo solo a {name}. Sirve una vez, y si ya había otro enlace para {name}, deja de valer",
+      "claimCreate": "Crear enlace",
+      "claimOnce": "Copia el enlace ahora: no se volverá a mostrar. Envíaselo solo a {name}; si se lo mandas a otra persona por error, revócalo en «Invitaciones»",
+      "claimDone": "Ya lo he copiado"
     },
     "module": {
       "enabled": "Activo",
@@ -329,7 +337,34 @@
       "storageOf": "{used} de {quota}",
       "storageNoLimit": "{used}, sin límite",
       "storageHint": "Lo que ocupan las fotos, los tickets y los documentos de este hogar",
-      "storageFull": "No queda espacio: para subir más ficheros hay que borrar alguno o pedir más a quien administra el servidor"
+      "storageFull": "No queda espacio: para subir más ficheros hay que borrar alguno o pedir más a quien administra el servidor",
+      "ownershipKept": "Reabre el hogar para poder pasar la propiedad a otra persona",
+      "convertTitle": "Convertir en hogar",
+      "convertBody": "Este hogar es de tipo «Grupo». Si vivís juntos, conviértelo en hogar (tipo «Casa»): podrás activar también Mantenimiento y Vehículos. No cambia nada de lo que ya hay, y no se puede volver a grupo",
+      "convert": "Convertir en hogar",
+      "convertConfirm": "¿Convertir {name} en hogar?",
+      "converted": "Ya es un hogar de tipo «Casa». Activa en «Módulos» los que quieras usar",
+      "transferTitle": "Pasar la propiedad",
+      "transferBody": "La otra persona pasa a ser propietaria del hogar y tú quedas como administrador",
+      "transferNobody": "No hay ningún otro miembro con cuenta a quien pasársela. Invita antes a esa persona",
+      "transferTo": "Nueva persona propietaria",
+      "transferChoose": "Elige a una persona",
+      "transfer": "Pasar la propiedad",
+      "transferConfirm": "¿Pasar la propiedad de {name} a {member}?",
+      "transferConfirmBody": "{member} podrá archivar y borrar el hogar y decidir quién lo administra. Tú quedas como administrador, y solo {member} podrá devolverte la propiedad",
+      "transferred": "{member} tiene ahora la propiedad del hogar. Tú quedas como administrador",
+      "deleteTitle": "Borrar el hogar",
+      "deleteBody": "Se borra todo lo que hay en él, para todos sus miembros: gastos, saldos, listas, documentos y fotos. Es inmediato y no se puede recuperar desde la aplicación",
+      "deleteExport": "Si quieres conservar algo, expórtalo y descarga el ZIP ANTES de borrar: la exportación desaparece con el hogar",
+      "deleteExportLink": "Exportar el hogar",
+      "deletePeople": "{count, plural, =0 {Nadie más tiene acceso a este hogar} one {# persona más perderá el acceso y sus datos de este hogar} other {# personas más perderán el acceso y sus datos de este hogar}}",
+      "deleteOpen": "Borrar el hogar…",
+      "deleteConfirm": "¿Borrar {name} para siempre?",
+      "deleteName": "Escribe el nombre del hogar",
+      "deleteNameHint": "Para confirmar, escribe: {name}",
+      "deleteSubmit": "Borrar para siempre",
+      "deleteBackups": "Las copias de seguridad de quien administra la instalación pueden conservarlo hasta que se sustituyan por otras más nuevas",
+      "transferArchived": "Reabre el hogar para poder pasar la propiedad a otra persona"
     },
     "export": {
       "title": "Exportar el hogar",
@@ -418,9 +453,16 @@
         "revoked": "Esta invitación se ha revocado. Pide un enlace nuevo a quien te invitó",
         "expired": "Esta invitación ha caducado. Pide un enlace nuevo a quien te invitó",
         "exhausted": "Esta invitación ya se ha usado. Pide un enlace nuevo a quien te invitó",
-        "closed": "Este hogar ya no admite miembros nuevos"
+        "closed": "Este hogar ya no admite miembros nuevos",
+        "claimed": "Este enlace era para la ficha de una persona que ya tiene cuenta o que ya no está en el hogar. Si es tu cuenta, inicia sesión; si no, pide otra invitación"
       },
-      "registerJoins": "Al crear la cuenta te unes al hogar que te invita. Tendrás además un hogar personal, solo para ti"
+      "registerJoins": "Al crear la cuenta te unes al hogar que te invita. Tendrás además un hogar personal, solo para ti",
+      "claimFor": "Para vincular a {name}",
+      "claimUnknown": "esa persona",
+      "claimTakeover": "Vas a ocupar la ficha de {name}: su saldo, sus gastos y sus tareas pasarán a ser tuyos. Si no eres {name}, no sigas",
+      "claimJoin": "Soy {name}, unirme",
+      "claimAnonymous": "Este enlace es para una persona concreta que ya figura en el hogar. Quien lo use ocupará su ficha: su saldo, sus gastos y sus tareas pasarán a ser suyos. Si no te lo han enviado a ti, no sigas",
+      "claimRegisterJoins": "Al crear la cuenta ocupas la ficha de esa persona en el hogar que te invita. Tendrás además un hogar personal, solo para ti"
     },
     "attachments": {
       "choose": "Subir un fichero",
@@ -486,7 +528,120 @@
       "revokeDevicesHint": "La aplicación del móvil tendrá que volver a vincularse. Desmárcalo solo si estás seguro de que nadie más conoce tu contraseña",
       "devicesRevoked": "{count, plural, =0 {No había dispositivos vinculados} one {Se ha desvinculado # dispositivo} other {Se han desvinculado # dispositivos}}",
       "apiKeys": "Claves de API",
-      "apiKeysRevoked": "{count, plural, one {Se ha revocado # clave de API} other {Se han revocado # claves de API}}"
+      "apiKeysRevoked": "{count, plural, one {Se ha revocado # clave de API} other {Se han revocado # claves de API}}",
+      "history": {
+        "tab": "Historial",
+        "title": "Historial de seguridad",
+        "intro": "Lo que ha pasado con el acceso a tu cuenta, de lo más reciente a lo más antiguo. Si ves algo que no reconoces, cambia la contraseña y cierra las demás sesiones",
+        "goToSecurity": "Ir a Seguridad",
+        "empty": "Todavía no hay nada en el historial",
+        "ip": "Desde la dirección {ip}",
+        "byAdmin": "Lo hizo quien administra la instalación",
+        "unknown": "Cambio en la seguridad de tu cuenta",
+        "kinds": {
+          "device_paired": "Dispositivo vinculado",
+          "device_revoked": "Dispositivo desvinculado",
+          "device_reuseDetected": "Se ha usado una copia antigua de la credencial de un dispositivo",
+          "apiKey_created": "Clave de API creada",
+          "apiKey_revoked": "Clave de API revocada",
+          "session_revoked": "Sesión cerrada",
+          "password_changed": "Contraseña cambiada",
+          "password_reset": "Contraseña nueva fijada con un enlace",
+          "identity_confirmationFailed": "Contraseña incorrecta al confirmar un borrado",
+          "household_deleted": "Hogar borrado",
+          "twoFactor_enabled": "Verificación en dos pasos activada",
+          "twoFactor_disabled": "Verificación en dos pasos desactivada",
+          "twoFactor_recoveryCodeUsed": "Código de recuperación usado para entrar",
+          "twoFactor_recoveryCodesRegenerated": "Códigos de recuperación nuevos generados",
+          "twoFactor_codeFailed": "Código de verificación incorrecto al entrar",
+          "twoFactor_failuresAlerted": "Aviso enviado por varios códigos incorrectos",
+          "sso_linked": "Cuenta vinculada con el SSO",
+          "sso_unlinked": "Cuenta desvinculada del SSO",
+          "admin_userCreated": "Cuenta creada",
+          "admin_userDisabled": "Cuenta desactivada",
+          "admin_userEnabled": "Cuenta activada de nuevo",
+          "admin_adminGranted": "Permiso para administrar la instalación concedido",
+          "admin_adminRevoked": "Permiso para administrar la instalación retirado",
+          "admin_resetLinkCreated": "Enlace para fijar una contraseña nueva generado",
+          "admin_twoFactorRemoved": "Verificación en dos pasos quitada desde la administración",
+          "admin_deviceRevoked": "Dispositivo desvinculado desde la administración",
+          "admin_householdQuotaSet": "Espacio de un hogar cambiado desde la administración",
+          "admin_settingsChanged": "Ajustes de la instalación cambiados",
+          "admin_backupRequested": "Copia de seguridad pedida",
+          "admin_confirmationFailed": "Contraseña incorrecta al confirmar una acción de administración"
+        },
+        "reasons": {
+          "PASSWORD_CHANGED": "Al cambiar la contraseña",
+          "PASSWORD_RESET": "Al fijar una contraseña nueva con un enlace",
+          "MEMBER_LEFT": "Al salir del hogar al que estaba limitada",
+          "HOUSEHOLD_DELETED": "Al borrarse el hogar al que estaba limitada",
+          "USER_DISABLED": "Al desactivarse la cuenta",
+          "REUSE_DETECTED": "Por seguridad: alguien usó una copia antigua de su credencial",
+          "EXPIRED": "Por llevar mucho tiempo sin usarse"
+        }
+      },
+      "sessions": {
+        "title": "Sesiones abiertas",
+        "intro": "Los navegadores en los que has entrado con tu cuenta. Los móviles y tabletas con la aplicación están en «Dispositivos»",
+        "goToDevices": "Ver los dispositivos",
+        "browserOn": "{browser} en {os}",
+        "unknown": "Navegador desconocido",
+        "current": "Esta sesión",
+        "opened": "Abierta el {date}",
+        "lastSeen": "Última actividad: {date}",
+        "close": "Cerrar",
+        "closeOf": "Cerrar la sesión de {name}, abierta el {date}",
+        "closeTitle": "¿Cerrar la sesión de {name}?",
+        "closeBody": "En ese navegador habrá que volver a entrar. Si no reconoces la sesión, cambia también la contraseña",
+        "closed": "Sesión cerrada",
+        "closeOthers": "Cerrar todas las demás",
+        "closeOthersTitle": "¿Cerrar todas las demás sesiones?",
+        "closeOthersBody": "Solo seguirá abierta la de este navegador. Los dispositivos vinculados y las claves de API no cambian",
+        "closedOthers": "{count, plural, =0 {No había más sesiones abiertas} one {Se ha cerrado # sesión} other {Se han cerrado # sesiones}}"
+      },
+      "removal": {
+        "title": "Borrar mi cuenta",
+        "entry": "Borra tu cuenta y tu hogar personal. Antes de hacer nada verás qué se borra y qué queda",
+        "open": "Ver cómo borrar mi cuenta",
+        "back": "Volver a Seguridad",
+        "irreversible": "Borrar la cuenta es inmediato y no se puede deshacer. Nadie podrá recuperarla desde fogarr",
+        "deletedTitle": "Qué se borra",
+        "deletedPersonal": "Tu hogar personal, con todo lo que hay dentro: gastos, listas, documentos y fotos",
+        "deletedAccess": "Tu acceso: la contraseña y todas las sesiones abiertas",
+        "deletedDevices": "Los dispositivos vinculados y las claves de API, que dejan de funcionar",
+        "keptTitle": "Qué queda",
+        "keptShared": "En {households}: tu ficha, ya sin cuenta. Los gastos y los saldos no cambian: si debes o te deben algo, ahí sigue",
+        "keptLists": "Tus listas privadas de esos hogares se archivan: nadie más podrá verlas, y tú tampoco",
+        "keptNoShared": "No compartes ningún hogar: no queda nada tuyo a la vista de otras personas",
+        "keptBackups": "Las copias de seguridad de quien administra la instalación pueden conservar tus datos hasta que se sustituyan por otras más nuevas",
+        "exportTitle": "Guarda antes lo tuyo",
+        "exportBody": "Puedes llevarte tu hogar personal en un fichero ZIP. Descárgalo ANTES de borrar la cuenta: la exportación se borra con el hogar",
+        "exportLink": "Exportar mi hogar personal",
+        "blockedTitle": "Todavía no puedes borrar tu cuenta",
+        "blockedOwner": "Eres la única persona propietaria de estos hogares. Decide antes qué pasa con cada uno",
+        "blockerTransfer": "Pásale la propiedad a otra persona o borra el hogar",
+        "blockerDelete": "No hay nadie más con cuenta a quien pasárselo: invita a alguien o borra el hogar",
+        "blockerOpen": "Decidir qué hacer con {name}",
+        "blockedAdmin": "Eres la única persona que administra esta instalación. Antes tienes que dar ese permiso a otra cuenta",
+        "blockedAdminLink": "Ir a las cuentas",
+        "nameLegend": "Con qué nombre quedas en los hogares compartidos",
+        "nameKeep": "Conservar mi nombre",
+        "nameKeepHint": "Quienes comparten hogar contigo seguirán viendo quién pagó o hizo cada cosa",
+        "nameAnonymize": "Aparecer como «Antiguo miembro»",
+        "nameAnonymizeHint": "Tu nombre desaparece también de lo ya apuntado: costará más saber de quién era cada gasto. Los textos que alguien haya escrito a mano con tu nombre no cambian",
+        "confirmTitle": "Confirma que quieres borrarla",
+        "understood": "Entiendo que no se puede deshacer",
+        "submit": "Borrar mi cuenta para siempre",
+        "deleting": "Borrando la cuenta…",
+        "done": "Tu cuenta se ha borrado."
+      },
+      "identity": {
+        "password": "Tu contraseña",
+        "recent": "Acabas de entrar con SSO: no hace falta nada más para confirmar que eres tú",
+        "signInBody": "Tu cuenta no tiene contraseña: entra con SSO. Para confirmar que eres tú, vuelve a entrar. Regresarás a esta página y tendrás 10 minutos para terminar",
+        "signIn": "Volver a entrar",
+        "signInFailed": "No se ha podido llegar al proveedor de SSO. Tu sesión sigue abierta: inténtalo dentro de un momento"
+      }
     },
     "devices": {
       "intro": "Los móviles y tabletas en los que has vinculado la aplicación de fogarr con tu cuenta. Desvincula los que ya no uses o no reconozcas",
@@ -608,6 +763,14 @@
       "adminAccountEnabled": {
         "title": "Tu cuenta vuelve a estar activa",
         "body": "Se habían cerrado tus sesiones y desvinculado tus dispositivos y claves de API: tendrás que vincularlos otra vez"
+      },
+      "deviceTokenReused": {
+        "title": "Hemos desvinculado «{device}» por seguridad",
+        "body": "Alguien ha usado una copia antigua de su credencial. Puede ser un fallo del móvil o que otra persona la haya copiado. Si no reconoces lo que ha pasado, cambia tu contraseña; después, vuelve a vincular el dispositivo"
+      },
+      "householdDeleted": {
+        "title": "Se ha borrado el hogar «{household}»",
+        "body": "Lo ha borrado quien era su propietario. Ya no se puede abrir ni recuperar"
       }
     },
     "activity": {
@@ -703,7 +866,14 @@
       "revoke": "Revocar",
       "revokeOf": "Revocar {name}",
       "revokeTitle": "¿Revocar «{name}»?",
-      "revokeBody": "Lo que use esta clave dejará de funcionar al momento. No se puede deshacer"
+      "revokeBody": "Lo que use esta clave dejará de funcionar al momento. No se puede deshacer",
+      "access": "Qué puede hacer",
+      "accessWrite": "Leer y escribir",
+      "accessRead": "Solo leer",
+      "accessWriteHint": "Puede ver y cambiar lo mismo que tú: por ejemplo, consultar los gastos y también apuntar uno nuevo. No se puede cambiar después",
+      "accessReadHint": "Puede ver lo mismo que tú, sin cambiar nada: por ejemplo, consultar los gastos, pero no apuntar uno. No se puede cambiar después",
+      "readOnly": "Solo lectura",
+      "mcpHintReadOnly": "Pega esta configuración en tu cliente MCP. Lleva la clave dentro: guárdala igual que la clave. El asistente podrá ver lo mismo que tú, pero no cambiar nada"
     },
     "theme": {
       "title": "Apariencia",
@@ -1854,6 +2024,13 @@
     "BACKUP_IN_PROGRESS": "Ya se está haciendo una copia",
     "WORKER_UNAVAILABLE": "No se puede hacer la copia: la cola de trabajos no está en marcha. Míralo en «Estado»",
     "QUOTA_EXCEEDED": "El hogar no tiene espacio para este fichero. Borra alguno o pide más a quien administra el servidor",
+    "API_KEY_READ_ONLY": "Esta clave de API solo permite leer",
+    "SOLE_OWNER": "Eres la única persona propietaria de algún hogar. Pasa la propiedad a otra persona o borra ese hogar antes",
+    "CURRENT_SESSION": "Esta es la sesión que estás usando. Ciérrala desde «Cerrar sesión»",
+    "INVALID_TYPE_CHANGE": "Solo un grupo se puede convertir en hogar",
+    "CONFIRM_NAME_MISMATCH": "El nombre no coincide con el del hogar",
+    "MEMBER_ALREADY_CLAIMED": "Ese miembro ya tiene cuenta o ya no está en el hogar",
+    "CLAIM_HAS_MEMBERSHIP": "Ya tuviste tu propia ficha en este hogar, así que no puedes ocupar otra. Pide una invitación normal",
     "unknown": "Ha ocurrido un error inesperado"
   }
 }

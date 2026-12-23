@@ -6,9 +6,8 @@ import { canInviteWithRole, INVITE_DEFAULT_DAYS, INVITE_MAX_USES, INVITE_ROLES, 
 import { failureText } from "@/core/api";
 import type { HouseholdView } from "@/core/household";
 import { Button, Card, ConfirmDialog, SelectField, TextField } from "@/ui";
-
-const DAY_OPTIONS = [1, 7, 30] as const;
-const DAY_MS = 24 * 60 * 60 * 1000;
+import { INVITE_DAY_OPTIONS, inviteExpiry, inviteUrl } from "./claim-member-dialog";
+import { InviteLinkField } from "./invite-link-field";
 
 /**
  * ¿Ve este miembro la sección de invitaciones? Por rol y no por el permiso efectivo: con el
@@ -31,8 +30,8 @@ function CreateInviteForm({ household, onCreated }: { household: HouseholdView; 
     event.preventDefault();
     if (create.isPending) return;
     create.mutate(
-      { householdId: household.id, role, expiresAt: new Date(Date.now() + days * DAY_MS).toISOString(), maxUses: Number(maxUses) },
-      { onSuccess: (invite) => onCreated(`${window.location.origin}/i/${invite.token}`) },
+      { householdId: household.id, role, expiresAt: inviteExpiry(days), maxUses: Number(maxUses) },
+      { onSuccess: (invite) => onCreated(inviteUrl(invite.token)) },
     );
   }
 
@@ -49,7 +48,7 @@ function CreateInviteForm({ household, onCreated }: { household: HouseholdView; 
           label={t("core.invite.expiresIn")}
           value={String(days)}
           onChange={(event) => setDays(Number(event.target.value))}
-          options={DAY_OPTIONS.map((count) => ({ value: String(count), label: t("core.invite.days", { count }) }))}
+          options={INVITE_DAY_OPTIONS.map((count) => ({ value: String(count), label: t("core.invite.days", { count }) }))}
         />
         <TextField
           label={t("core.invite.maxUses")}
@@ -78,25 +77,10 @@ function CreateInviteForm({ household, onCreated }: { household: HouseholdView; 
 /** El enlace recién creado: es la única vez que se ve el token. TODO(RF-NUC-49): enviarlo por correo. */
 function CreatedLink({ link }: { link: string }) {
   const t = useTranslations();
-  const [copied, setCopied] = useState(false);
-  async function copy(): Promise<void> {
-    try {
-      await navigator.clipboard.writeText(link);
-      setCopied(true);
-    } catch {
-      setCopied(false); // sin permiso de portapapeles: el campo se puede seleccionar a mano
-    }
-  }
   return (
     <Card title={t("core.invite.linkTitle")}>
       <p className="text-sm text-muted">{t("core.invite.linkOnce")}</p>
-      <TextField label={t("core.invite.link")} value={link} readOnly onFocus={(event) => event.target.select()} data-testid="invite-link" />
-      <div className="flex items-center gap-3">
-        <Button variant="secondary" onClick={() => void copy()}>
-          {t("core.invite.copy")}
-        </Button>
-        <output className="text-sm text-muted">{copied ? t("core.invite.copied") : ""}</output>
-      </div>
+      <InviteLinkField link={link} />
     </Card>
   );
 }
@@ -141,6 +125,11 @@ export function SettingsInvitesPage({ household }: { household: HouseholdView })
                 <span className="font-medium">
                   <code>{invite.tokenPrefix}…</code> · {t(`core.invite.status.${invite.status}`)}
                 </span>
+                {invite.claimMember ? (
+                  <span className="text-sm font-medium" data-testid="invite-claim-for">
+                    {t("core.invite.claimFor", { name: invite.claimMember.displayName })}
+                  </span>
+                ) : null}
                 <span className="text-sm text-muted">
                   {t("core.invite.summary", {
                     role: t(`core.member.roles.${invite.role}`),

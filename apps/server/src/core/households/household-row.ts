@@ -1,11 +1,11 @@
 import type { Transaction, Updateable } from "kysely";
-import type { HouseholdStatus, HouseholdType } from "@fogarr/core/kernel";
+import { NotFoundError, type HouseholdStatus, type HouseholdType } from "@fogarr/core/kernel";
 import { tenantDb, type DB, type TenantDb } from "@/core/db";
 import { getRootDb } from "@/core/db/root";
 import type { HouseholdContext } from "@/core/kernel";
 
 /** Columnas de `core_household` que un servicio del núcleo puede cambiar. */
-export type HouseholdPatch = Pick<Updateable<DB["core_household"]>, "name" | "timezone" | "locale" | "icon" | "status" | "archivedAt" | "lastArchivedAt" | "lastReopenedAt">;
+export type HouseholdPatch = Pick<Updateable<DB["core_household"]>, "name" | "type" | "timezone" | "locale" | "icon" | "status" | "archivedAt" | "lastArchivedAt" | "lastReopenedAt">;
 
 /** Transacción de un hogar: sus tablas con el cliente acotado y su fila de `core_household`. */
 export interface HouseholdTx {
@@ -14,7 +14,8 @@ export interface HouseholdTx {
   /**
    * Bloquea la fila del hogar (`SELECT … FOR UPDATE`) y la devuelve como está AHORA. Quien
    * cuenta miembros o propietarios antes de escribir la llama primero: dos peticiones
-   * simultáneas sobre el mismo hogar se ejecutan una detrás de otra (RF-NUC-31, RF-NUC-35).
+   * simultáneas sobre el mismo hogar se ejecutan una detrás de otra (RF-NUC-31, RF-NUC-35). 404 si
+   * se ha borrado mientras tanto (RF-NUC-28).
    */
   lock(): Promise<{ status: HouseholdStatus; type: HouseholdType; archivedAt: Date | null }>;
   /** Actualiza la fila del hogar (y su `updatedAt`). */
@@ -40,7 +41,7 @@ export async function inHouseholdTransaction<T>(ctx: HouseholdContext, run: (tx:
       run({
         db: tenantDb(trx, id),
         global: trx,
-        lock: () => trx.selectFrom("core_household").select(["status", "type", "archivedAt"]).where("id", "=", id).forUpdate().executeTakeFirstOrThrow(),
+        lock: () => trx.selectFrom("core_household").select(["status", "type", "archivedAt"]).where("id", "=", id).forUpdate().executeTakeFirstOrThrow(() => new NotFoundError("Hogar no encontrado")),
         update: async (patch) => {
           await trx.updateTable("core_household").set({ ...patch, updatedAt: ctx.now }).where("id", "=", id).execute();
         },

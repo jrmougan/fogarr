@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canRemoveMember, checkRoleChange, type RoleChange } from "./member-policy";
+import { canRemoveMember, checkRoleChange, isClaimableMember, type RoleChange } from "./member-policy";
 import { MEMBER_ROLES } from "./roles";
 
 const change = (overrides: Partial<RoleChange>): RoleChange => ({
@@ -65,6 +65,16 @@ describe("canRemoveMember", () => {
     expect(canRemoveMember("ADMIN", "OWNER")).toBe(false);
     for (const actor of ["MEMBER", "LIMITED", "GUEST"] as const) {
       for (const target of MEMBER_ROLES) expect(canRemoveMember(actor, target)).toBe(false);
+    }
+  });
+});
+
+describe("isClaimableMember", () => {
+  it("RF-NUC-33: solo la ficha de un miembro activo sin cuenta; la de quien borró la suya, nunca", () => {
+    expect(isClaimableMember({ status: "ACTIVE", hasAccount: false })).toBe(true);
+    expect(isClaimableMember({ status: "ACTIVE", hasAccount: true })).toBe(false);
+    for (const status of ["LEFT", "REMOVED"] as const) {
+      expect(isClaimableMember({ status, hasAccount: false })).toBe(false);
     }
   });
 });

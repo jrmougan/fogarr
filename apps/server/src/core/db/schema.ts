@@ -225,6 +225,7 @@ export interface CoreApiKey {
   lastUsedAt: Timestamp | null;
   name: string;
   prefix: string;
+  readOnly: Generated<boolean>;
   revokedAt: Timestamp | null;
   revokedReason: string | null;
   scopeHouseholdId: string | null;
@@ -448,6 +449,11 @@ export interface CoreHouseholdModule {
   settings: Generated<Json>;
 }
 
+export interface CoreHouseholdRemoval {
+  removedAt: Timestamp;
+  removedHouseholdId: string;
+}
+
 export interface CoreIdempotencyKey {
   actorUserId: string | null;
   createdAt: Generated<Timestamp>;
@@ -639,6 +645,7 @@ export interface CoreSession {
   expiresAt: Timestamp;
   id: string;
   ipAddress: string | null;
+  lastSeenAt: Timestamp | null;
   token: string;
   updatedAt: Generated<Timestamp>;
   userAgent: string | null;
@@ -1814,6 +1821,7 @@ export interface DB {
   core_household_export: CoreHouseholdExport;
   core_household_invite: CoreHouseholdInvite;
   core_household_module: CoreHouseholdModule;
+  core_household_removal: CoreHouseholdRemoval;
   core_idempotency_key: CoreIdempotencyKey;
   core_instance_setting: CoreInstanceSetting;
   core_list_proposal: CoreListProposal;

@@ -7,6 +7,7 @@ import { ASSIGNABLE_ROLES, canRemoveMember, checkRoleChange, type AssignableRole
 import { failureText } from "@/core/api";
 import { can, type HouseholdView } from "@/core/household";
 import { Button, Card, CheckboxField, ConfirmDialog, SelectField, TextField } from "@/ui";
+import { canClaimFor, ClaimMemberDialog } from "./claim-member-dialog";
 
 /** Roles que este miembro puede dar a `member` (las mismas reglas que aplica el servidor). */
 function assignableRoles(household: HouseholdView, member: Member): AssignableRole[] {
@@ -24,7 +25,7 @@ function assignableRoles(household: HouseholdView, member: Member): AssignableRo
   );
 }
 
-function MemberRow({ household, member, onRemove }: { household: HouseholdView; member: Member; onRemove(member: Member): void }) {
+function MemberRow({ household, member, onRemove, onClaim }: { household: HouseholdView; member: Member; onRemove(member: Member): void; onClaim(member: Member): void }) {
   const t = useTranslations();
   const router = useRouter();
   const update = useUpdateMember();
@@ -65,6 +66,11 @@ function MemberRow({ household, member, onRemove }: { household: HouseholdView; 
           }
           options={[member.role, ...roles].map((role) => ({ value: role, label: t(`core.member.roles.${role}`) }))}
         />
+      ) : null}
+      {canClaimFor(household, member) ? (
+        <Button variant="secondary" onClick={() => onClaim(member)} aria-label={t("core.member.claimOf", { name: member.displayName })}>
+          {t("core.member.claim")}
+        </Button>
       ) : null}
       {removable ? (
         <Button variant="secondary" onClick={() => onRemove(member)} aria-label={t("core.member.removeOf", { name: member.displayName })}>
@@ -131,7 +137,7 @@ function AddMemberForm({ household }: { household: HouseholdView }) {
 
 /**
  * Miembros del hogar (RF-NUC-30): lista, cambio de rol (RF-NUC-34), alta de miembros sin
- * cuenta (RF-NUC-32) y expulsión (RF-NUC-38). Los controles se ocultan según los permisos;
+ * cuenta (RF-NUC-32), darles una (RF-NUC-33) y expulsión (RF-NUC-38). Los controles se ocultan según los permisos;
  * quien decide es el servidor.
  */
 export function SettingsMembersPage({ household }: { household: HouseholdView }) {
@@ -140,6 +146,7 @@ export function SettingsMembersPage({ household }: { household: HouseholdView })
   const { data, isPending } = useMembers(household.id, { includeInactive: manage });
   const remove = useRemoveMember();
   const [target, setTarget] = useState<Member | null>(null);
+  const [claiming, setClaiming] = useState<Member | null>(null);
   const [anonymize, setAnonymize] = useState(false);
   const active = (data?.items ?? []).filter((member) => member.status === "ACTIVE");
   const former = (data?.items ?? []).filter((member) => member.status !== "ACTIVE");
@@ -156,7 +163,7 @@ export function SettingsMembersPage({ household }: { household: HouseholdView })
       {isPending ? <p className="text-sm text-muted">{t("common.loading")}</p> : null}
       <ul className="flex flex-col gap-2" data-testid="members-active">
         {active.map((member) => (
-          <MemberRow key={member.id} household={household} member={member} onRemove={setTarget} />
+          <MemberRow key={member.id} household={household} member={member} onRemove={setTarget} onClaim={setClaiming} />
         ))}
       </ul>
       {writable ? <MyNameForm household={household} /> : null}
@@ -166,11 +173,12 @@ export function SettingsMembersPage({ household }: { household: HouseholdView })
           <h2 className="text-sm font-semibold text-muted">{t("core.member.formerSection")}</h2>
           <ul className="flex flex-col gap-2" data-testid="members-former">
             {former.map((member) => (
-              <MemberRow key={member.id} household={household} member={member} onRemove={setTarget} />
+              <MemberRow key={member.id} household={household} member={member} onRemove={setTarget} onClaim={setClaiming} />
             ))}
           </ul>
         </section>
       ) : null}
+      <ClaimMemberDialog household={household} member={claiming} onClose={() => setClaiming(null)} />
       <ConfirmDialog
         open={target !== null}
         title={t("core.member.removeTitle", { name: target?.displayName ?? "" })}

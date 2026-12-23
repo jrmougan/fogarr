@@ -207,8 +207,8 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   usa el de Better Auth: crea el usuario por el mismo camino que el asistente
   (`core/users/accounts.ts`), responde igual exista o no el correo y no abre sesión; con una
   invitación, une la cuenta nueva al hogar en la misma transacción y consume el uso, con los
-  mismos pasos que el canje (`core/invites/claim.service.ts`). Faltan:
-  verificar el correo y sesiones activas. `resolveActor` acepta `Authorization: Bearer` con un *token* de acceso de
+  mismos pasos que el canje (`core/invites/claim.service.ts`). Falta
+  verificar el correo. `resolveActor` acepta `Authorization: Bearer` con un *token* de acceso de
   dispositivo (`fgd_a_…`) o con una clave de API (`fgr_…`); cualquier otro, 401.
 - **Instalación** (RF-NUC-01, 03 y 04, API revisión 45; `docs/instalacion.md`,
   `docs/cambios/2026-12-20-instalar-sin-conocer-al-autor.md`): la guía es para quien no programa; quien
@@ -243,7 +243,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   `core.account.…` enlaza fuera del hogar (`/account/…`) y su push es siempre genérico.
   Cambiar `FOGARR_SECRET` invalida los segundos factores. Las pruebas usan un proveedor FALSO
   (`apps/web/e2e/support/fake-oidc-server.mjs`): NADIE ha probado uno real. Faltan: aceptar una invitación creando la cuenta por SSO, cerrar la sesión del
-  proveedor y la pantalla del historial de seguridad. Sus decisiones están
+  proveedor. Sus decisiones están
   confirmadas en la propuesta: el código se pide siempre, también tras el SSO, sin «confiar en
   este navegador».
 - **Administración de la instancia** (`/admin`, solo web; `@/core/admin` y `@/core/instance`, API revisión
@@ -259,7 +259,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   cierra sesiones, dispositivos, claves de API e invitaciones creadas; una vía de acceso nueva se añade a esa purga (`cutAccess`). El estado
   devuelve motivos de `STATUS_REASON_LEVELS`; sus textos (`core.admin.status.reasons`) dicen qué hacer.
   Nada de `core/admin` lee contenido de un hogar, y del entorno solo ve lo que nombra `AdminConfig`.
-  Faltan: el correo, la pantalla del historial de seguridad y borrar cuentas. Sus decisiones están confirmadas en la
+  Faltan: el correo y borrar cuentas ajenas. Sus decisiones están confirmadas en la
   propuesta, salvo dos.
 - **Claves de API** (`@/core/api-keys`, API revisión 11; web: `/account/api-keys`;
   `docs/decisiones/0011-claves-de-api-propias.md`): implementación PROPIA (tabla
@@ -271,7 +271,10 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   web. Cambiar o restablecer la contraseña revoca todas; salir de un hogar, las limitadas a
   él. Límite de 120 peticiones por minuto y clave, común a la API y a MCP (`resolveActor`). Al
   crear una, la web enseña también la configuración para un cliente MCP, con la clave dentro.
-  Faltan: claves de solo lectura (v1) y la revocación al borrar la cuenta (no existe). Sus diez
+  Las de solo lectura (RF-NUC-141, `readOnly`) tienen dos barreras: la guarda HTTP rechaza todo lo que no
+  sea GET salvo una lista cerrada, y `denial` todo permiso que no acabe en `.read`; un servicio que
+  escriba con un permiso `.read` llama además a `requireWritingActor`. Falta la marca «mediante API» en una
+  página de actividad. Sus diez
   decisiones conservadoras están confirmadas (`0011`, apartado 3).
 - **Resolver entidades** (`@/core/entities`, `entities.resolve`, RF-NUC-164): existe en el
   servidor con su *hook* (`useResolvedEntities`); lo usa el widget «Actividad reciente» de la web. Del
@@ -284,12 +287,10 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   guardados solo como sha256; lista y revocación propias; al cambiar la contraseña (casilla)
   y al restablecerla se desvinculan. Con cabecera `Authorization` la cookie se ignora; crear
   códigos y cambiar la contraseña exigen sesión web (`isWebSession`). La APLICACIÓN ya
-  empareja (apartado «Aplicación» más abajo). Faltan: la pantalla del historial de
-  seguridad (`core_security_event` se escribe y no se lee), los correos y el aviso al
-  usuario cuando se detecta reutilización. Sus
+  empareja (apartado «Aplicación» más abajo). La reutilización avisa a su dueño en su
+  hogar personal, en la transacción que revoca (RF-NUC-172). Faltan los correos. Sus
   decisiones están confirmadas (lista en
-  `docs/cambios/2026-12-09-dispositivos-y-emparejamiento.md`), salvo la de la reutilización,
-  que cambia: habrá aviso al dueño (RF-NUC-172, sin construir).
+  `docs/cambios/2026-12-09-dispositivos-y-emparejamiento.md`).
 - **Cuenta**: existen el perfil (`core.me.update`: nombre, avatar de UN emoji o de una imagen e idioma), el
   cambio de contraseña (`core.me.changePassword`: sesión web, contraseña actual, límite por
   usuario; cierra las demás sesiones) y el restablecimiento con un enlace de un solo uso
@@ -298,15 +299,26 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   generan `/admin/users` o `fogarr user reset-password <correo>`: NO se envía por correo ni hay «he
   olvidado la contraseña». Su token va en el fragmento de la URL y la
   base de datos guarda el sha256 en `core_verification`. Faltan también: cambiar el correo,
-  sesiones
-  activas (RF-NUC-14), el idioma de las notificaciones, borrar la cuenta y el resto de
-  secciones de `/account`.
+  el idioma de las notificaciones y el resto de secciones de `/account`.
+- **Sesiones, historial, borrar la cuenta o un hogar** (API revisión 47, migración `core/0025`;
+  `docs/cambios/2026-12-20-cuenta-y-ciclo-de-vida-del-hogar.md`): `@/core/account` (sesiones web,
+  historial de seguridad propio, `me.remove`) y `@/core/household-removal` (`households.remove`). Lo que no se
+  deshace pide la contraseña en la PROPIA petición (`confirmIdentity` de `@/core/identity`, repetida con
+  `recheck(trx)` tras bloquear la cuenta); no usa ni abre la ventana de `/admin`. Toda baja de un miembro pasa por
+  `applyDeparture` (`core/households`). La cabecera de `account/removal.service.ts` dice qué se hace con cada
+  columna que apunta a la persona: una columna nueva con un `userId` se añade ahí, y toda tabla de hogar
+  nueva lleva su FK directa a `core_household` con `ON DELETE CASCADE`: lo exigen
+  `account-removal.int.test.ts` y `household-removal-tables.int.test.ts`. Los ficheros de un hogar borrado los quita
+  `core.household.purgeFiles` a partir de `core_household_removal`. Una clase nueva de `core_security_event` se añade a
+  `SECURITY_EVENT_KINDS` con su texto. Faltan: la aplicación (enlazar a `/account/delete`) y separar una cuenta
+  de un miembro ya vinculado. Sus decisiones están confirmadas (2026-12-23) en la propuesta, salvo que borrar un hogar tendrá 7 días para
+  arrepentirse (otra propuesta, sin construir).
 - **Hogares, miembros y módulos por hogar**: existen (API revisión 3 y web: `/households`,
   `/h/{id}/settings`). El estado «Saldando cuentas» (`SETTLING`, API revisión 23;
   `docs/cambios/2026-12-10-hogar-saldando-cuentas.md`) lo fija y lo quita el `OWNER` en la zona
   de peligro de los ajustes de la WEB (la aplicación solo lo muestra); no crea liquidaciones
   («cerrar para liquidar», RF-GAS-42, es v1); sus decisiones están confirmadas en
-  la propuesta. Faltan: transferir la propiedad, cambiar la moneda o el tipo, borrar un hogar, acceso por módulo,
+  la propuesta. Transferir la propiedad y pasar de `GROUP` a `HOME` están en `lifecycle.service.ts`. Faltan: cambiar la moneda, acceso por módulo,
   avatar y color de miembro, el correo de los miembros para `ADMIN`, los avisos al salir y
   el resto de efectos de una baja (las claves de API limitadas al hogar se revocan y deja de
   estar asignado a los recordatorios pendientes). Las escrituras
@@ -316,8 +328,9 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   (`/h/preview`) ya no existe ni en la web ni en la aplicación.
 - **Invitaciones y registro**: existen (API revisión 4; web: `/h/{id}/settings/invites`,
   `/i/{token}`, `/register` y «Tengo una invitación»). El token solo se guarda como sha256
-  y el enlace se copia a mano: NO se envía por correo (RF-NUC-49). Faltan también: vincular
-  una cuenta a un miembro sin cuenta (`claimMemberId`, RF-NUC-33), la clase `GUEST`, la bienvenida tras unirse y
+  y el enlace se copia a mano: NO se envía por correo (RF-NUC-49). Una con
+  `claimMemberId` (RF-NUC-33) da la ficha de un miembro ACTIVO sin cuenta a quien la canjee, con el rol que tenga
+  la ficha; nunca la de quien salió o borró su cuenta. Faltan también: la clase `GUEST` y
   aceptar invitaciones desde la aplicación. `/i/{token}` lleva el token en la URL de la web:
   un proxy inverso que registre rutas lo verá (el servidor solo registra `/api/*`).
 - Servicios del núcleo sin implementar: tiempo real y el límite de peticiones GENERAL (ningún requisito del MVP lo define;
@@ -377,7 +390,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   60 s y al volver a la ventana, sin tiempo real), bandeja en `/h/{id}/notifications` y
   punto en el selector de hogares. Retención de 90 días en `core.maintenance.cleanup`.
   Avisos del núcleo que se emiten: «nuevo miembro» a `OWNER` y `ADMIN` al unirse alguien por
-  invitación (RF-NUC-48), los de los recordatorios (`core.reminder.due`) y, a quien
+  invitación (RF-NUC-48), los de los recordatorios (`core.reminder.due`), los de la cuenta (`core.account.…`) y, a quien
   pidió una exportación, que está lista o ha fallado (RF-NUC-134). De los módulos, Gastos (liquidaciones y «Ticket listo para
   revisar» / «No se ha podido leer el ticket», éstos también por push, y «Gasto recurrente sin
   crear»). Faltan: correo
@@ -547,7 +560,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   él al arrancar: `fogarr migrate` no lo conoce, `db:types` lo excluye y no entra en las
   copias. `FOGARR_WORKER=inline` ejecuta en el servidor; con `off`, `fogarr worker`. Si la
   cola no arranca, el servidor sigue atendiendo HTTP y lo reintenta cada 30 s. Trabajos:
-  `core.attachments.purge` (04:30), `core.maintenance.cleanup` (cada hora, minuto 17),
+  `core.attachments.purge` (04:30), `core.maintenance.cleanup` (cada hora, minuto 17), `core.household.purgeFiles` (al borrar un hogar y cada hora),
   `core.events.dispatch`, `core.export.run` y `core.worker.heartbeat` (cada minuto), `core.backup.manual` (al pedirla en `/admin/backups`), `core.reminders.scan` (cada 5 minutos), `core.costs.sync` (04:15), `core.activity.prune` (05:10) y `core.backup.run` (`FOGARR_BACKUP_CRON`). Los de los módulos se declaran en
   `manifest.jobs` (hoy, `expenses.recurring.materialize`, cada hora en el minuto 5). Los
   datos de un trabajo no llevan secretos ni se registran. Un trabajo de hogar recorre los
@@ -888,7 +901,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   decisiones de sus propuestas están confirmadas, salvo dos que siguen abiertas
   (`docs/spec/99-preguntas-abiertas.md`): cámara del sistema o propia, y qué enseña el widget
   de Listas.
-- Trazabilidad: `pnpm spec:check` da 364 de 453, con «Primeros pasos» y el código de instalación, «Imputar a» (RF-NUC-174), Mantenimiento, Vehículos (46 de 56, sus 23 MVP incluidos), Mascotas (62 de 73, sus 39 MVP incluidos), las propuestas a listas (RF-NUC-170 y 171, RF-LIS-36) y la agenda (RF-NUC-105 descartado) (118 del núcleo, con la actividad y la búsqueda, cuyos 59 requisitos MVP
+- Trazabilidad: `pnpm spec:check` da 371 de 453, con la cuenta y el ciclo de vida del hogar (RF-NUC-14, 17, 26, 28, 33, 141 y 172), con «Primeros pasos» y el código de instalación, «Imputar a» (RF-NUC-174), Mantenimiento, Vehículos (46 de 56, sus 23 MVP incluidos), Mascotas (62 de 73, sus 39 MVP incluidos), las propuestas a listas (RF-NUC-170 y 171, RF-LIS-36) y la agenda (RF-NUC-105 descartado) (125 del núcleo, con la actividad y la búsqueda, cuyos 59 requisitos MVP
   tienen ya alguna prueba; los 53 MVP de Gastos y los 18 MVP de Listas, migración desde
   killbill incluida, 2 v1 de Listas en la aplicación, RF-LIS-17 y 18, en parte, y 2 v1 de
   Gastos: RF-GAS-57 y, en parte, RF-GAS-75 en la aplicación, sin «Editar» en «Pendientes»).

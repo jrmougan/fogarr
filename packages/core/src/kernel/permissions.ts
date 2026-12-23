@@ -64,6 +64,8 @@ export interface PermissionSubject {
   enabledModules: ReadonlySet<ModuleId>;
   /** Filas de `core_member_module_access` del miembro; la ausencia de fila no restringe. */
   moduleAccess?: Partial<Record<ModuleId, ModuleAccess>>;
+  /** La petición llega con una clave de API de solo lectura (RF-NUC-141): solo valen los permisos `*.read`. */
+  readOnly?: boolean;
 }
 
 /** Índice clave → definición con los permisos del núcleo y de los descriptores dados. */
@@ -94,14 +96,15 @@ export const ARCHIVED_WRITE_PERMISSIONS: readonly string[] = [
 /**
  * Por qué se deniega un permiso. `archived` significa que el miembro SÍ tiene rol suficiente
  * y lo único que lo impide es que el hogar está archivado: la API responde entonces 409
- * `HOUSEHOLD_NOT_WRITABLE` en lugar de 403.
+ * `HOUSEHOLD_NOT_WRITABLE` en lugar de 403. `readOnly`: lo tendría, pero la clave de API solo lee
+ * (403 `API_KEY_READ_ONLY`).
  */
-export type PermissionDenial = "unknown" | "module" | "access" | "role" | "archived";
+export type PermissionDenial = "unknown" | "module" | "access" | "role" | "readOnly" | "archived";
 
 /**
  * Evaluación pura de un permiso, en el orden de 02-arquitectura-modular.md, apartado 6.2:
  * (1) módulo propietario activo; (2) acceso por miembro y módulo; (3) rol del miembro >= rol
- * mínimo; (4) estado del hogar. Devuelve `null` si se concede. Una clave desconocida se
+ * mínimo; (4) clave de API de solo lectura; (5) estado del hogar. Devuelve `null` si se concede. Una clave desconocida se
  * deniega siempre. El estado va el último para no decirle «hogar archivado» a quien de todos
  * modos no tendría permiso.
  *
@@ -124,6 +127,7 @@ export function permissionDenial(
     if (access === "READ" && !isReadPermission(key)) return "access";
   }
   if (!roleAtLeast(subject.role, definition.minRole)) return "role";
+  if (subject.readOnly && !isReadPermission(key)) return "readOnly";
   if (subject.householdStatus === "ARCHIVED" && !isReadPermission(key) && !ARCHIVED_WRITE_PERMISSIONS.includes(key)) {
     return "archived";
   }

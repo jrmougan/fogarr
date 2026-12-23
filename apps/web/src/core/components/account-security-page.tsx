@@ -1,19 +1,31 @@
-import { useState, type FormEvent } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useTranslations } from "use-intl";
 import { useAccountSecurity, useChangePassword } from "@fogarr/core/client";
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, type SsoError } from "@fogarr/core/contract";
-import { errorCode, errorStatus, errorText, failureText } from "@/core/api";
+import { api, errorCode, errorStatus, errorText, failureText } from "@/core/api";
 import { Button, Card, CheckboxField, TextField } from "@/ui";
+import { SessionsCard } from "./sessions-card";
 import { SsoCard } from "./sso-card";
 import { TwoFactorCard } from "./two-factor-card";
 
 /**
  * Seguridad de la cuenta (`/account/security`): la contraseña (RF-NUC-13), la verificación en
- * dos pasos (RF-NUC-15) y, si la instalación tiene proveedor, el SSO (RF-NUC-16).
+ * dos pasos (RF-NUC-15), si la instalación tiene proveedor el SSO (RF-NUC-16), las sesiones abiertas
+ * (RF-NUC-14) y la entrada para borrar la cuenta (RF-NUC-17).
  */
 export function AccountSecurityPage({ ssoError }: { ssoError: SsoError | null }) {
   const t = useTranslations();
   const { data, isPending, isError, error } = useAccountSecurity();
+  const queryClient = useQueryClient();
+  const twoFactorOn = data?.twoFactor.enabled;
+  // Activar el segundo factor cierra las demás sesiones: la lista de abajo se vuelve a leer.
+  const wasOn = useRef(twoFactorOn);
+  useEffect(() => {
+    if (wasOn.current === false && twoFactorOn) void queryClient.invalidateQueries({ queryKey: api.core.sessions.key() });
+    wasOn.current = twoFactorOn;
+  }, [queryClient, twoFactorOn]);
   return (
     <div className="flex flex-col gap-4">
       {/* Una cuenta creada con SSO no tiene contraseña que cambiar. */}
@@ -26,6 +38,13 @@ export function AccountSecurityPage({ ssoError }: { ssoError: SsoError | null })
       ) : null}
       {data ? <TwoFactorCard security={data} /> : null}
       {data?.sso.available ? <SsoCard security={data} ssoError={ssoError} /> : null}
+      <SessionsCard />
+      <Card title={t("core.account.removal.title")}>
+        <p className="text-sm text-muted">{t("core.account.removal.entry")}</p>
+        <Link to="/account/delete" className="flex min-h-11 items-center self-start text-sm text-danger underline" data-testid="account-delete-open">
+          {t("core.account.removal.open")}
+        </Link>
+      </Card>
     </div>
   );
 }
@@ -39,6 +58,7 @@ export function AccountSecurityPage({ ssoError }: { ssoError: SsoError | null })
 function PasswordCard() {
   const t = useTranslations();
   const change = useChangePassword();
+  const queryClient = useQueryClient();
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
   const [repeat, setRepeat] = useState("");
@@ -58,6 +78,7 @@ function PasswordCard() {
     if (next !== repeat) return;
     try {
       const result = await change.mutateAsync({ currentPassword: current, newPassword: next, revokeDevices });
+      void queryClient.invalidateQueries({ queryKey: api.core.sessions.key() });
       setClosed(result.revokedSessions);
       // Solo se menciona si de verdad se ha desvinculado alguno.
       setDevices(result.revokedDevices ? result.revokedDevices : null);

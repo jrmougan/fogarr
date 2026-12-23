@@ -20,6 +20,8 @@ export interface StorageDriver {
   stat(key: string): Promise<{ sizeBytes: number } | null>;
   /** Borra el fichero. Borrar uno que no existe no es un error. */
   delete(key: string): Promise<void>;
+  /** Borra TODO lo de un hogar que ya no existe. Repetirlo no es un error. */
+  deleteHousehold(householdId: string): Promise<void>;
   /** Copia un fichero del almacén a otra clave. */
   copy(fromKey: string, toKey: string): Promise<void>;
   /** Ruta nueva y única en el área temporal del almacén, donde escribir antes de `put`. */
@@ -40,6 +42,9 @@ export interface StorageDriver {
  * separa rutas ni forma `..`.
  */
 const KEY_PATTERN = /^[a-z0-9_]{8,64}\/\d{4}\/(0[1-9]|1[0-2])\/[a-z0-9_]{8,64}(\.thumb)?\.(webp|pdf)$/;
+
+/** El hogar de una clave. Sin puntos ni barras: no puede ser `.tmp` ni salir de la raíz. */
+const HOUSEHOLD_PATTERN = /^[a-z0-9_]{8,64}$/;
 
 export class StorageKeyError extends Error {
   constructor(key: string) {
@@ -122,6 +127,12 @@ export class LocalStorage implements StorageDriver {
 
   async delete(key: string): Promise<void> {
     await rm(this.resolve(key), { force: true });
+  }
+
+  async deleteHousehold(householdId: string): Promise<void> {
+    if (!HOUSEHOLD_PATTERN.test(householdId)) throw new StorageKeyError(householdId);
+    // `rm` no sigue enlaces simbólicos: si la carpeta o algo de dentro lo es, quita el enlace.
+    await rm(path.join(this.root, householdId), { recursive: true, force: true, maxRetries: 3 });
   }
 
   async copy(fromKey: string, toKey: string): Promise<void> {
