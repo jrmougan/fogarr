@@ -34,7 +34,7 @@ export const securityEventSchema = z.object({
   ip: z.string().nullable(),
   /** Lo hizo otra persona, que administra la instancia. No se dice quién. */
   byAdmin: z.boolean(),
-  /** Nombre del dispositivo o de la clave de API, si aún existe. */
+  /** Nombre del dispositivo o de la clave de API, si aún existe, o del hogar que borré. */
   subject: z.string().nullable(),
   /** Por qué, si se sabe (`PASSWORD_CHANGED`, `USER`…). */
   reason: z.string().nullable(),

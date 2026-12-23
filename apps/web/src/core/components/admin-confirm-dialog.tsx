@@ -3,9 +3,9 @@ import { useTranslations } from "use-intl";
 import { useConfirmAdmin } from "@fogarr/core/client";
 import { PASSWORD_MAX_LENGTH } from "@fogarr/core/contract";
 import { errorCode } from "@/core/api";
-import { signOut, startSso } from "@/core/auth";
 import { ConfirmDialog, TextField } from "@/ui";
 import { ErrorNote } from "./admin-parts";
+import { useSignInAgain } from "./use-sign-in-again";
 
 /** ¿Pide el servidor confirmar antes quién eres? No es un fallo que enseñar: lo resuelve el diálogo. */
 export function needsConfirmation(error: unknown): boolean {
@@ -21,13 +21,12 @@ export function AdminConfirmDialog({ error, onConfirmed, onCancel }: { error: un
   const t = useTranslations();
   const confirm = useConfirmAdmin();
   const [password, setPassword] = useState("");
-  const [leaving, setLeaving] = useState(false);
-  const [ssoFailed, setSsoFailed] = useState(false);
+  const signInAgain = useSignInAgain();
   const bySignIn = (error as { data?: { method?: unknown } } | null)?.data?.method === "signIn";
 
   function clear(): void {
     setPassword("");
-    setSsoFailed(false);
+    signInAgain.reset();
     confirm.reset();
   }
 
@@ -46,26 +45,15 @@ export function AdminConfirmDialog({ error, onConfirmed, onCancel }: { error: un
     );
   }
 
-  async function signInAgain(): Promise<void> {
-    setLeaving(true);
-    setSsoFailed(false);
-    // La sesión de ahora se cierra cuando el proveedor ya ha respondido: ni queda abierta sin que nadie la
-    // use, ni un proveedor caído deja fuera a quien administra.
-    const result = await startSso(window.location.pathname, (url) => void signOut().finally(() => window.location.assign(url)));
-    if (!result.ok) setSsoFailed(true);
-    // También al irse: si se vuelve con «Atrás», el navegador puede enseñar esta misma página.
-    setLeaving(false);
-  }
-
   return (
     <ConfirmDialog
       open={needsConfirmation(error)}
       title={t("core.admin.confirm.title")}
       confirmLabel={t(bySignIn ? "core.admin.confirm.signIn" : "core.admin.confirm.submit")}
       cancelLabel={t("common.cancel")}
-      pending={confirm.isPending || leaving}
+      pending={confirm.isPending || signInAgain.leaving}
       confirmDisabled={!bySignIn && password === ""}
-      onConfirm={bySignIn ? () => void signInAgain() : submit}
+      onConfirm={bySignIn ? () => void signInAgain.start() : submit}
       onCancel={() => {
         clear();
         onCancel();
@@ -74,7 +62,7 @@ export function AdminConfirmDialog({ error, onConfirmed, onCancel }: { error: un
       {bySignIn ? (
         <>
           <p data-testid="admin-confirm-sign-in">{t("core.admin.confirm.signInBody")}</p>
-          {ssoFailed ? (
+          {signInAgain.failed ? (
             <p role="alert" className="text-danger">
               {t("core.admin.confirm.signInFailed")}
             </p>

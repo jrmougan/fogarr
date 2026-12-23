@@ -15,6 +15,11 @@ describe("parámetros de /login", () => {
     expect(ssoErrorSearch({})).toEqual({});
   });
 
+  it("RF-NUC-17 (web): `accountDeleted=1` avisa de que la cuenta se ha borrado; otro valor se descarta", () => {
+    expect(loginSearch({ accountDeleted: 1 })).toEqual({ accountDeleted: 1 });
+    for (const accountDeleted of [0, "si", true, undefined]) expect(loginSearch({ accountDeleted })).toEqual({});
+  });
+
   it("descarta un destino externo y cualquier otro parámetro", () => {
     expect(loginSearch({ redirect: "https://otra.web/", error: "x" })).toEqual({});
   });

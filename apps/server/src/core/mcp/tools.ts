@@ -4,7 +4,8 @@ import type { Locale } from "@fogarr/core/i18n";
 import type { LoadedHouseholdContext } from "@/core/households";
 import { domainErrorMessage, requestFingerprint, runIdempotent } from "@/core/http";
 import { pickLocale, type TranslatorFactory } from "@/core/i18n";
-import type { Actor, McpTool } from "@/core/kernel";
+import { isReadOnlyActor, type Actor, type McpTool } from "@/core/kernel";
+import { apiKeyReadOnly } from "@/core/permissions";
 import { coreTools, NO_INPUT, type CoreTool } from "./core-tools";
 import { deterministicId, idempotencyKeySchema, validateMcpTools } from "./define";
 import { withReadableMoney } from "./money";
@@ -100,6 +101,9 @@ function toolEntry(moduleId: ModuleId | "core", tool: McpTool): CatalogEntry {
   return { name: tool.name, moduleId, tool, input: { open, scoped }, listed: { open: listedTool(tool, open, hints), scoped: listedTool(tool, scoped, hints) } };
 }
 
+/** Las de `CoreTool` son todas de lectura; las demás lo declaran (RF-NUC-141). */
+const onlyReads = (entry: CatalogEntry) => (entry.tool ? entry.tool.access === "read" : entry.core !== undefined);
+
 const textResult = (value: unknown, isError = false): McpToolResult => ({ content: [{ type: "text", text: JSON.stringify(value) }], ...(isError ? { isError } : {}) });
 
 /**
@@ -132,6 +136,8 @@ export function createMcpCatalog(deps: McpDeps, moduleTools: ReadonlyArray<{ mod
     const startedAt = performance.now();
     let outcome = "ok";
     try {
+      // Lo primero, y por lo que HACE la herramienta: hay escrituras cuyo permiso acaba en `.read`.
+      if (isReadOnlyActor(actor) && !onlyReads(entry)) throw apiKeyReadOnly();
       const parsed = (scope === null ? entry.input.open : entry.input.scoped).safeParse(args ?? {});
       if (!parsed.success) {
         const issues = parsed.error.issues.slice(0, 10).map((issue) => ({ path: issue.path.join("."), message: issue.message }));
@@ -152,6 +158,7 @@ export function createMcpCatalog(deps: McpDeps, moduleTools: ReadonlyArray<{ mod
         const permission = entry.tool?.permission ?? entry.core?.permission;
         const denial = permission ? household.ctx.denial(permission) : null;
         if (denial === "archived") throw new PolicyError("HOUSEHOLD_NOT_WRITABLE", "El hogar está archivado");
+        if (denial === "readOnly") throw apiKeyReadOnly();
         if (denial !== null) throw new ForbiddenError("Sin permiso", { permission });
       }
       const t = deps.translator(locale);
@@ -189,9 +196,10 @@ export function createMcpCatalog(deps: McpDeps, moduleTools: ReadonlyArray<{ mod
     names: entries.map((entry) => entry.name),
     async list(actor) {
       const scope = actor.apiKey?.householdId ?? null;
-      if (scope === null) return entries.map((entry) => entry.listed.open);
+      const offered = isReadOnlyActor(actor) ? entries.filter(onlyReads) : entries;
+      if (scope === null) return offered.map((entry) => entry.listed.open);
       const { ctx } = await deps.loadHouseholdContext(actor, scope, deps.now());
-      return entries.filter((entry) => entry.moduleId === "core" || ctx.canAccessModule(entry.moduleId)).map((entry) => entry.listed.scoped);
+      return offered.filter((entry) => entry.moduleId === "core" || ctx.canAccessModule(entry.moduleId)).map((entry) => entry.listed.scoped);
     },
     async call(name, args, call) {
       const entry = byName.get(name);

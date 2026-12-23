@@ -79,7 +79,7 @@ export interface ResolveActorDeps {
    * `@/core/api-keys`). No dice por qué falla: mal formada, desconocida, revocada, caducada
    * o de una cuenta desactivada son el mismo 401.
    */
-  resolveApiKey(token: string, clientIp: string | null): Promise<{ ok: true; userId: string; apiKeyId: string; householdId: string | null } | { ok: false }>;
+  resolveApiKey(token: string, clientIp: string | null): Promise<{ ok: true; userId: string; apiKeyId: string; householdId: string | null; readOnly: boolean } | { ok: false }>;
   /** Anota una petición de una clave de API válida y dice si cabe en su límite por minuto (RF-NUC-148). */
   countApiKeyRequest(apiKeyId: string): Promise<{ allowed: boolean; retryAfterSeconds: number }>;
   /**
@@ -120,7 +120,7 @@ export function createResolveActor(deps: ResolveActorDeps): ResolveActor {
         if (!key.ok) return bearerFailure("invalid", clientIp);
         const quota = await deps.countApiKeyRequest(key.apiKeyId);
         if (!quota.allowed) throw new InvalidCredentialError("rate-limited", quota.retryAfterSeconds);
-        return { kind: "api", userId: key.userId, deviceId: null, apiKey: { id: key.apiKeyId, householdId: key.householdId } };
+        return { kind: "api", userId: key.userId, deviceId: null, apiKey: { id: key.apiKeyId, householdId: key.householdId, readOnly: key.readOnly } };
       }
       case "device": {
         const device = await deps.resolveDevice(credential.token, clientIp);

@@ -268,7 +268,7 @@ describe.skipIf(!integrationDatabaseAvailable())("claves de API personales (Post
       const items = list.json?.["items"] as Array<Record<string, unknown>>;
       // La más reciente primero.
       expect(items.map((item) => item["name"])).toEqual(["De la casa", "Abierta"]);
-      expect(Object.keys(items[0] ?? {}).sort()).toEqual(["createdAt", "expired", "expiresAt", "household", "id", "lastUsedAt", "name", "prefix"]);
+      expect(Object.keys(items[0] ?? {}).sort()).toEqual(["createdAt", "expired", "expiresAt", "household", "id", "lastUsedAt", "name", "prefix", "readOnly"]);
       expect(items[0]).toMatchObject({ id: scoped.id, prefix: scoped.prefix, household: { id: casa, name: "Casa de Ana" }, lastUsedAt: null, expired: false });
       expect(items[1]).toMatchObject({ id: open.id, household: null });
       for (const created of [open, scoped]) {

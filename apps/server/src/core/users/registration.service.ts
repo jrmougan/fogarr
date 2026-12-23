@@ -104,7 +104,7 @@ export async function register(input: RegisterInput, options: RegisterOptions): 
       });
   } catch (error) {
     // Un enlace que no sirve responde siempre lo mismo, sin decir por qué.
-    if (error instanceof NotFoundError || (error instanceof PolicyError && error.code.startsWith("INVITE_"))) throw inviteRequired();
+    if (error instanceof NotFoundError || (error instanceof PolicyError && (error.code.startsWith("INVITE_") || error.code === "MEMBER_ALREADY_CLAIMED"))) throw inviteRequired();
     // Dos registros simultáneos con el mismo correo (sin compartir hogar): el segundo choca
     // con el índice único, se deshace entero y recibe la respuesta de un correo existente.
     if ((error as { code?: unknown } | null)?.code !== UNIQUE_VIOLATION) throw error;

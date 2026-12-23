@@ -9,6 +9,8 @@ import { Readable } from "node:stream";
 
 /** El guion bajo lo llevan los identificadores que da la importación de killbill (`p_<userId>`). */
 const KEY_PATTERN = /^[a-z0-9_]{8,64}\/[a-z0-9_]{8,64}\.zip$/;
+/** Un hogar, sin puntos ni barras: no puede ser `.tmp` ni salir de la raíz. */
+const HOUSEHOLD_PATTERN = /^[a-z0-9_]{8,64}$/;
 const TEMPORARY_DIRECTORY = ".tmp";
 
 const isMissing = (error: unknown) => typeof error === "object" && error !== null && "code" in error && error.code === "ENOENT";
@@ -87,6 +89,12 @@ export class ExportStorage {
 
   async delete(key: string): Promise<void> {
     await rm(this.#resolve(key), { force: true });
+  }
+
+  /** Borra todas las exportaciones de un hogar que ya no existe. `rm` no sigue enlaces simbólicos: quita el enlace. */
+  async deleteHousehold(householdId: string): Promise<void> {
+    if (!HOUSEHOLD_PATTERN.test(householdId)) throw new Error("Hogar no válido");
+    await rm(path.join(this.root, householdId), { recursive: true, force: true, maxRetries: 3 });
   }
 
   async discard(temporaryPath: string): Promise<void> {

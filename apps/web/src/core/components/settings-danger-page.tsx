@@ -5,6 +5,7 @@ import { useRemoveMember, useSetHouseholdStatus } from "@fogarr/core/client";
 import { failureText } from "@/core/api";
 import { can, type HouseholdView } from "@/core/household";
 import { Button, Card, ConfirmDialog } from "@/ui";
+import { ConvertHouseholdCard, DeleteHouseholdCard, TransferOwnershipCard } from "./household-ownership-cards";
 
 type Action = "archive" | "settle" | "resume" | "leave";
 
@@ -19,7 +20,9 @@ const CONFIRM = {
 /**
  * Zona de peligro: el estado del hogar (RF-NUC-25, solo quien tiene `core.household.archive`):
  * pasar a «saldando cuentas» (`SETTLING`) y volver a activo, archivar y reabrir; y salir de
- * él (RF-NUC-37). El hogar personal no admite ninguna. Todo, salvo reabrir, pide confirmación.
+ * él (RF-NUC-37). Solo quien es propietario: convertir un grupo en hogar (RF-NUC-26), pasar la
+ * propiedad (RF-NUC-35) y borrarlo, también archivado (RF-NUC-28). El hogar personal no admite
+ * ninguna. Todo, salvo reabrir, pide confirmación.
  */
 export function SettingsDangerPage({ household }: { household: HouseholdView }) {
   const t = useTranslations();
@@ -28,6 +31,8 @@ export function SettingsDangerPage({ household }: { household: HouseholdView }) 
   const setStatus = useSetHouseholdStatus();
   const leave = useRemoveMember();
   const [action, setAction] = useState<Action | null>(null);
+  const [message, setMessage] = useState("");
+  const owner = can(household, "core.household.delete");
   const archived = household.status === "ARCHIVED";
   const settling = household.status === "SETTLING";
   const failure = setStatus.error ?? leave.error;
@@ -59,6 +64,10 @@ export function SettingsDangerPage({ household }: { household: HouseholdView }) 
 
   return (
     <div className="flex flex-col gap-3" data-testid="settings-danger">
+      {/* Siempre montado: un lector de pantalla anuncia el cambio. */}
+      <output className="text-sm empty:hidden" data-testid="settings-danger-message">
+        {message}
+      </output>
       {failure ? (
         <p role="alert" className="text-sm text-danger">
           {failureText(failure, t)}
@@ -98,12 +107,15 @@ export function SettingsDangerPage({ household }: { household: HouseholdView }) 
           </>
         )
       ) : null}
+      {household.type === "GROUP" && !archived && can(household, "core.household.archive") ? <ConvertHouseholdCard household={household} onDone={setMessage} /> : null}
+      {owner ? <TransferOwnershipCard household={household} onDone={setMessage} /> : null}
       <Card title={t("core.settings.leaveTitle")}>
         <p className="text-sm text-muted">{t("core.settings.leaveBody")}</p>
         <Button variant="danger" className="self-start" disabled={leave.isPending} onClick={() => setAction("leave")}>
           {t("core.settings.leave")}
         </Button>
       </Card>
+      {owner ? <DeleteHouseholdCard household={household} /> : null}
       <ConfirmDialog
         open={action !== null}
         title={t(dialog.title, { name: household.name })}

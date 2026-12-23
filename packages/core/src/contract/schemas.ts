@@ -340,7 +340,7 @@ export const inviteSchema = z.object({
   createdBy: z.object({ memberId: z.string(), displayName: z.string() }).nullable(),
   createdAt: z.string(),
   revokedAt: z.string().nullable(),
-  /** Miembro sin cuenta cuya ficha ocupará quien la canjee (RF-NUC-33). @since 45 */
+  /** Miembro sin cuenta cuya ficha ocupará quien la canjee (RF-NUC-33). @since 47 */
   claimMember: z.object({ memberId: z.string(), displayName: z.string() }).nullable(),
 });
 export type Invite = z.infer<typeof inviteSchema>;
@@ -354,7 +354,7 @@ export const inviteCreateInputSchema = z.object({
   maxUses: z.number().int().min(1).max(INVITE_MAX_USES).optional(),
   /**
    * Vincular a un miembro sin cuenta (RF-NUC-33): quien la canjee ocupa su ficha. Es de un solo uso y
-   * concede el rol que ese miembro ya tiene: con ella no se admiten ni `role` ni `maxUses` (422). @since 45
+   * concede el rol que ese miembro ya tiene: con ella no se admiten ni `role` ni `maxUses` (422). @since 47
    */
   claimMemberId: z.string().min(1).max(64).optional(),
 });
@@ -388,10 +388,10 @@ export const invitePreviewSchema = z.object({
   householdId: z.string().optional(),
   /**
    * El enlace vincula a la ficha de alguien que ya está en el hogar (RF-NUC-33). Viaja también SIN
-   * sesión, para avisar antes de crear la cuenta; el nombre, solo con ella. @since 45
+   * sesión, para avisar antes de crear la cuenta; el nombre, solo con ella. @since 47
    */
   claim: z.boolean().optional(),
-  /** De quién es la ficha. Solo con sesión y enlace válido. @since 45 */
+  /** De quién es la ficha. Solo con sesión y enlace válido. @since 47 */
   claimMember: z.object({ displayName: z.string() }).optional(),
 });
 export type InvitePreview = z.infer<typeof invitePreviewSchema>;
@@ -924,7 +924,7 @@ export const apiKeySchema = z.object({
   expiresAt: z.string(),
   /** Ya ha caducado: sigue en la lista hasta que se borra, pero no autentica. */
   expired: z.boolean(),
-  /** Solo lee: toda escritura responde 403 `API_KEY_READ_ONLY` (RF-NUC-141). @since 45 */
+  /** Solo lee: toda escritura responde 403 `API_KEY_READ_ONLY` (RF-NUC-141). @since 47 */
   readOnly: z.boolean(),
 });
 export type ApiKey = z.infer<typeof apiKeySchema>;
@@ -934,7 +934,7 @@ export const apiKeyCreateInputSchema = z.object({
   name: z.string().trim().min(1).max(API_KEY_NAME_MAX_LENGTH),
   expiresInDays: z.union([z.literal(API_KEY_EXPIRY_DAYS[0]), z.literal(API_KEY_EXPIRY_DAYS[1]), z.literal(API_KEY_EXPIRY_DAYS[2])]).optional(),
   householdId: z.string().min(1).max(64).optional(),
-  /** Por defecto `false`. No se puede cambiar después. @since 45 */
+  /** Por defecto `false`. No se puede cambiar después. @since 47 */
   readOnly: z.boolean().optional(),
 });
 export type ApiKeyCreateInput = z.infer<typeof apiKeyCreateInputSchema>;

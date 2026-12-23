@@ -10,6 +10,7 @@ export {
   type SignInResult,
   type SsoStartResult,
 } from "./client";
+export { leaveWithFreshPage } from "./leave";
 export { loginSearch, ssoErrorSearch, type LoginSearch } from "./search";
 export {
   confirmSession,

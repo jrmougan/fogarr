@@ -32,7 +32,7 @@ describe("readCredential", () => {
 
 describe("resolveActor", () => {
   type DeviceResult = { ok: true; userId: string; deviceId: string } | { ok: false; reason: "invalid" | "revoked" };
-  type ApiKeyResult = { ok: true; userId: string; apiKeyId: string; householdId: string | null } | { ok: false };
+  type ApiKeyResult = { ok: true; userId: string; apiKeyId: string; householdId: string | null; readOnly: boolean } | { ok: false };
   const sessions = (
     session: WebSession | null,
     device: DeviceResult = { ok: false, reason: "invalid" },
@@ -72,7 +72,7 @@ describe("resolveActor", () => {
   const valid: WebSession = { sessionId: "session_1", userId: "user_1", disabled: false, setCookies: [] };
 
   it("RF-NUC-148: una clave válida gasta su cupo por clave; agotado, 429 con la espera y sin contar como fallo de Bearer", async () => {
-    const { resolve, failures } = sessions(null, undefined, undefined, { ok: true, userId: "user_1", apiKeyId: "key_1", householdId: null }, 1);
+    const { resolve, failures } = sessions(null, undefined, undefined, { ok: true, userId: "user_1", apiKeyId: "key_1", householdId: null, readOnly: false }, 1);
     await expect(resolve(request({ authorization: "Bearer fgr_abc" }))).resolves.toMatchObject({ kind: "api", userId: "user_1" });
     await expect(resolve(request({ authorization: "Bearer fgr_abc" }))).rejects.toMatchObject({ reason: "rate-limited", retryAfterSeconds: 17 });
     expect(failures).toHaveLength(0);
@@ -139,13 +139,13 @@ describe("resolveActor", () => {
   });
 
   it("RF-NUC-140 (resolveActor): una clave de API válida resuelve a un actor `api` con el usuario de la clave, su identificador y su hogar, sin `deviceId` y sin mirar la cookie de otra persona", async () => {
-    const key = { ok: true, userId: "user_1", apiKeyId: "key_1", householdId: "house_1" } as const;
+    const key = { ok: true, userId: "user_1", apiKeyId: "key_1", householdId: "house_1", readOnly: true } as const;
     const { resolve, calls, deviceCalls, failures } = sessions({ ...valid, userId: "otra_persona" }, undefined, undefined, key);
     await expect(resolve(request({ authorization: "Bearer fgr_abc", cookie: "fogarr_session=tok.firma" }), undefined, "10.0.0.2")).resolves.toEqual({
       kind: "api",
       userId: "user_1",
       deviceId: null,
-      apiKey: { id: "key_1", householdId: "house_1" },
+      apiKey: { id: "key_1", householdId: "house_1", readOnly: true },
     });
     expect(calls).toHaveLength(0);
     expect(deviceCalls).toHaveLength(0);

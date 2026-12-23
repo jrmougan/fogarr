@@ -7,6 +7,8 @@ export interface LoginSearch {
   /** Vuelta del SSO con el segundo factor activo: la página se abre en el segundo paso. */
   twoFactor?: 1;
   ssoError?: SsoError;
+  /** Se acaba de borrar la cuenta (RF-NUC-17): la página lo dice. */
+  accountDeleted?: 1;
 }
 
 /** `?ssoError=` (RF-NUC-16): un valor fuera de la lista cerrada se trata como el genérico. */
@@ -21,5 +23,6 @@ export function loginSearch(search: Record<string, unknown>): LoginSearch {
   const target = safeRedirect(search["redirect"]);
   // El enrutador interpreta `1` como número; escrito entre comillas llega como texto.
   const twoFactor = String(search["twoFactor"]) === "1";
-  return { ...(target ? { redirect: target } : {}), ...(twoFactor ? { twoFactor: 1 } : {}), ...ssoErrorSearch(search) };
+  const accountDeleted = String(search["accountDeleted"]) === "1";
+  return { ...(target ? { redirect: target } : {}), ...(twoFactor ? { twoFactor: 1 } : {}), ...(accountDeleted ? { accountDeleted: 1 } : {}), ...ssoErrorSearch(search) };
 }

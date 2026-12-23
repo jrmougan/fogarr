@@ -1,0 +1,120 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { holdInTransaction, integrationDatabaseAvailable, integrationDb, waitForLockWaiters } from "@/core/testing/integration";
+import { H, startHouseholdServer, type HouseholdServer, type Person } from "./household.harness";
+
+describe.skipIf(!integrationDatabaseAvailable())("tipo y propiedad de un hogar (HTTP y PostgreSQL)", () => {
+  let server: HouseholdServer;
+  let olga: Person;
+  let adela: Person;
+  let mario: Person;
+  let ajeno: Person;
+  let id = "";
+  const members: Record<string, string> = {};
+
+  const setType = (user: Person, type: string, household = id) => user.send("POST", H(household, "/type"), { type });
+  const transfer = (user: Person, memberId: string, household = id) => user.send("POST", H(household, "/transfer-ownership"), { memberId });
+  const roles = async (household = id) =>
+    Object.fromEntries((await integrationDb().selectFrom("core_member").select(["displayName", "role"]).where("householdId", "=", household).execute()).map((row) => [row.displayName, row.role]));
+
+  beforeAll(async () => {
+    server = await startHouseholdServer("fogarr_hh_life");
+    [olga, adela, mario, ajeno] = [await server.person("Olga"), await server.person("Adela"), await server.person("Mario"), await server.person("Ajeno")];
+  });
+  afterAll(() => server?.stop());
+  beforeEach(async () => {
+    id = await server.household(olga, "Piso", "GROUP");
+    members["Olga"] = (await server.memberOf(id, olga))?.id ?? "";
+    members["Adela"] = await server.join(id, adela, "ADMIN");
+    members["Mario"] = await server.join(id, mario, "MEMBER");
+    members["Peque"] = await server.join(id, null, "MEMBER");
+  });
+
+  it("RF-NUC-26: un grupo pasa a hogar; los módulos de HOME quedan disponibles pero sin activar, y queda anotado", async () => {
+    const before = await integrationDb().selectFrom("core_household_module").select(["moduleId", "enabled"]).where("householdId", "=", id).orderBy("moduleId").execute();
+    const reply = await setType(olga, "HOME");
+    expect(reply.status, reply.text).toBe(200);
+    expect(reply.json).toMatchObject({ id, type: "HOME" });
+    const modules = reply.json["modules"] as Array<{ id: string; enabled: boolean; allowed: boolean }>;
+    for (const moduleId of ["vehicles", "maintenance"]) expect(modules.find((item) => item.id === moduleId)).toMatchObject({ allowed: true, enabled: false });
+    expect(await integrationDb().selectFrom("core_household_module").select(["moduleId", "enabled"]).where("householdId", "=", id).orderBy("moduleId").execute()).toEqual(before);
+    expect((await olga.send("PUT", H(id, "/modules/vehicles"), { enabled: true })).status).toBeLessThan(500);
+    expect(await server.activity(id, "core.household.typeChanged")).toHaveLength(1);
+  });
+
+  it("RF-NUC-26: cualquier otro cambio, 409 INVALID_TYPE_CHANGE; archivado, 409; sin ser OWNER, 403, y ajeno, 404", async () => {
+    for (const type of ["GROUP", "PERSONAL", "EPHEMERAL"]) {
+      const reply = await setType(olga, type);
+      expect([reply.status, reply.code], type).toEqual([409, "INVALID_TYPE_CHANGE"]);
+    }
+    expect((await setType(olga, "HOME", olga.personal)).code).toBe("INVALID_TYPE_CHANGE");
+    for (const [user, status] of [[adela, 403], [mario, 403], [ajeno, 404]] as const) expect((await setType(user, "HOME")).status, user.name).toBe(status);
+    await olga.send("POST", H(id, "/status"), { status: "ARCHIVED" });
+    const archived = await setType(olga, "HOME");
+    expect([archived.status, archived.code]).toEqual([409, "HOUSEHOLD_NOT_WRITABLE"]);
+    await olga.send("POST", H(id, "/status"), { status: "ACTIVE" });
+    // Dos a la vez: una cambia y la otra se encuentra ya un hogar.
+    expect((await Promise.all([setType(olga, "HOME"), setType(olga, "HOME")])).map((reply) => reply.status).sort()).toEqual([200, 409]);
+    expect((await setType(olga, "GROUP")).code).toBe("INVALID_TYPE_CHANGE");
+    expect(await server.activity(id, "core.household.typeChanged")).toHaveLength(1);
+  });
+
+  it("RF-NUC-35 (transferir): el destino queda como OWNER y quien cede como ADMIN, con su actividad; los demás no cambian", async () => {
+    const reply = await transfer(olga, members["Mario"] ?? "");
+    expect(reply.status, reply.text).toBe(200);
+    expect(reply.json["member"]).toMatchObject({ id: members["Olga"], role: "ADMIN" });
+    expect(await roles()).toEqual({ Olga: "ADMIN", Adela: "ADMIN", Mario: "OWNER", Peque: "MEMBER" });
+    expect(await server.activity(id, "core.member.roleChanged")).toHaveLength(2);
+    // Ya no manda quien la cedió.
+    expect((await transfer(olga, members["Adela"] ?? "")).status).toBe(403);
+
+    // Con dos propietarios, cede solo quien la pasa.
+    expect((await mario.send("PATCH", H(id, `/members/${members["Adela"]}`), { role: "OWNER" })).status).toBe(200);
+    expect((await transfer(mario, members["Olga"] ?? "")).status).toBe(200);
+    expect(await roles()).toEqual({ Olga: "OWNER", Adela: "OWNER", Mario: "ADMIN", Peque: "MEMBER" });
+    // A quien ya es OWNER: solo deja de serlo quien cede.
+    expect((await transfer(adela, members["Olga"] ?? "")).status).toBe(200);
+    expect(await roles()).toEqual({ Olga: "OWNER", Adela: "ADMIN", Mario: "ADMIN", Peque: "MEMBER" });
+  });
+
+  it("RF-NUC-35 (transferir): no a uno mismo, ni a quien no tiene cuenta, la tiene desactivada, ha salido o es de otro hogar", async () => {
+    const other = await server.household(ajeno, "Otra", "GROUP");
+    const foreign = (await server.memberOf(other, ajeno))?.id ?? "";
+    for (const [memberId, status, code] of [
+      [members["Olga"], 409, "POLICY_NOT_ALLOWED"],
+      [members["Peque"], 409, "POLICY_NOT_ALLOWED"],
+      [foreign, 404, "NOT_FOUND"],
+      ["no-existe", 404, "NOT_FOUND"],
+    ] as const) {
+      const reply = await transfer(olga, memberId ?? "");
+      expect([reply.status, reply.code], memberId).toEqual([status, code]);
+    }
+    await integrationDb().updateTable("core_user").set({ disabledAt: new Date() }).where("id", "=", mario.id).execute();
+    const disabled = await transfer(olga, members["Mario"] ?? "");
+    await integrationDb().updateTable("core_user").set({ disabledAt: null }).where("id", "=", mario.id).execute();
+    expect([disabled.status, disabled.code]).toEqual([409, "POLICY_NOT_ALLOWED"]);
+    await adela.send("DELETE", H(id, `/members/${members["Adela"]}`));
+    expect((await transfer(olga, members["Adela"] ?? "")).status).toBe(404);
+    const personal = await transfer(olga, members["Mario"] ?? "", olga.personal);
+    expect([personal.status, personal.code]).toEqual([409, "POLICY_NOT_ALLOWED"]);
+    for (const [user, status] of [[mario, 403], [ajeno, 404]] as const) expect((await transfer(user, members["Mario"] ?? "")).status, user.name).toBe(status);
+    expect((await roles())["Olga"]).toBe("OWNER");
+  });
+
+  it("RF-NUC-35 (carreras): dos transferencias a la vez dejan un solo OWNER, y no se cede a quien se está yendo", async () => {
+    const replies = await Promise.all([transfer(olga, members["Adela"] ?? ""), transfer(olga, members["Mario"] ?? "")]);
+    expect(replies.map((reply) => reply.status).sort()).toEqual([200, 403]);
+    expect(Object.values(await roles()).filter((role) => role === "OWNER")).toHaveLength(1);
+
+    const second = await server.household(olga, "Otro piso", "GROUP");
+    const leaving = await server.join(second, mario, "MEMBER");
+    const held = await holdInTransaction(async (trx) => {
+      await trx.selectFrom("core_household").select("id").where("id", "=", second).forUpdate().execute();
+      await trx.updateTable("core_member").set({ status: "LEFT", leftAt: new Date() }).where("id", "=", leaving).execute();
+    });
+    const pending = transfer(olga, leaving, second);
+    await waitForLockWaiters(1);
+    await held.release();
+    expect((await pending).status).toBe(404);
+    expect((await server.memberOf(second, olga))?.role).toBe("OWNER");
+  });
+});

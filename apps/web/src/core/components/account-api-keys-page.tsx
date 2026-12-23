@@ -5,6 +5,7 @@ import type { ApiKey, ApiKeyCreated } from "@fogarr/core/contract";
 import { API_KEY_DEFAULT_EXPIRY_DAYS, API_KEY_EXPIRY_DAYS, API_KEY_NAME_MAX_LENGTH, type ApiKeyExpiryDays } from "@fogarr/core/kernel";
 import { failureText } from "@/core/api";
 import { Button, Card, ConfirmDialog, SelectField, TextField } from "@/ui";
+import { Badge } from "./admin-parts";
 
 const ALL_HOUSEHOLDS = "";
 
@@ -14,13 +15,14 @@ function CreateApiKeyForm({ onCreated }: { onCreated(created: ApiKeyCreated): vo
   const households = useHouseholds();
   const [name, setName] = useState("");
   const [days, setDays] = useState<ApiKeyExpiryDays>(API_KEY_DEFAULT_EXPIRY_DAYS);
+  const [readOnly, setReadOnly] = useState(false);
   const [householdId, setHouseholdId] = useState(ALL_HOUSEHOLDS);
 
   function submit(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
     if (create.isPending) return;
     create.mutate(
-      { name, expiresInDays: days, ...(householdId === ALL_HOUSEHOLDS ? {} : { householdId }) },
+      { name, expiresInDays: days, readOnly, ...(householdId === ALL_HOUSEHOLDS ? {} : { householdId }) },
       {
         onSuccess: (created) => {
           setName("");
@@ -57,6 +59,17 @@ function CreateApiKeyForm({ onCreated }: { onCreated(created: ApiKeyCreated): vo
           value={householdId}
           onChange={(event) => setHouseholdId(event.target.value)}
           options={[{ value: ALL_HOUSEHOLDS, label: t("core.apiKeys.scopeAll") }, ...(households.data?.items ?? []).map((household) => ({ value: household.id, label: household.name }))]}
+        />
+        <SelectField
+          label={t("core.apiKeys.access")}
+          hint={t(readOnly ? "core.apiKeys.accessReadHint" : "core.apiKeys.accessWriteHint")}
+          name="api-key-access"
+          value={readOnly ? "read" : "write"}
+          onChange={(event) => setReadOnly(event.target.value === "read")}
+          options={[
+            { value: "write", label: t("core.apiKeys.accessWrite") },
+            { value: "read", label: t("core.apiKeys.accessRead") },
+          ]}
         />
         {create.isError ? (
           <p role="alert" className="text-sm text-danger" data-testid="api-key-create-error">
@@ -112,7 +125,7 @@ function CreatedKey({ created, onDone }: { created: ApiKeyCreated; onDone(): voi
           <h3 id="mcp-config-title" className="text-sm font-semibold">
             {t("core.apiKeys.mcpTitle")}
           </h3>
-          <p className="text-sm text-muted">{t("core.apiKeys.mcpHint")}</p>
+          <p className="text-sm text-muted">{t(created.readOnly ? "core.apiKeys.mcpHintReadOnly" : "core.apiKeys.mcpHint")}</p>
           <pre className="whitespace-pre-wrap break-all rounded-card border border-border p-3 text-xs" aria-labelledby="mcp-config-title" data-testid="api-key-mcp-config">
             {config}
           </pre>
@@ -141,9 +154,12 @@ function ApiKeyItem({ apiKey, onRevoke }: { apiKey: ApiKey; onRevoke(apiKey: Api
   return (
     <li className="flex flex-wrap items-center gap-3 rounded-card border border-border p-3" data-api-key={apiKey.id} data-expired={apiKey.expired}>
       <span className="flex flex-1 flex-col">
-        <span className="font-medium">
-          {apiKey.name} · <code>{apiKey.prefix}…</code>
-          {apiKey.expired ? ` · ${t("core.apiKeys.expired")}` : ""}
+        <span className="flex flex-wrap items-center gap-2 font-medium">
+          <span>
+            {apiKey.name} · <code>{apiKey.prefix}…</code>
+            {apiKey.expired ? ` · ${t("core.apiKeys.expired")}` : ""}
+          </span>
+          {apiKey.readOnly ? <Badge>{t("core.apiKeys.readOnly")}</Badge> : null}
         </span>
         <span className="text-sm text-muted">{apiKey.household ? t("core.apiKeys.scopeOf", { household: apiKey.household.name }) : t("core.apiKeys.scopeAll")}</span>
         <span className="text-sm text-muted">
@@ -163,8 +179,8 @@ function ApiKeyItem({ apiKey, onRevoke }: { apiKey: ApiKey; onRevoke(apiKey: Api
 }
 
 /**
- * Claves de API de la cuenta (RF-NUC-140, `/account/api-keys`): crear una (nombre, caducidad
- * y hogar opcional), verla UNA vez (con la configuración para un cliente MCP), la lista de las
+ * Claves de API de la cuenta (RF-NUC-140, `/account/api-keys`): crear una (nombre, caducidad,
+ * hogar opcional y si solo lee, RF-NUC-141), verla UNA vez (con la configuración para un cliente MCP), la lista de las
  * activas y revocar cada una.
  */
 export function AccountApiKeysPage() {

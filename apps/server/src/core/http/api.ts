@@ -7,7 +7,7 @@ import { InvalidCredentialError, type AuthService, type ResolveActor } from "@/c
 import type { PublicConfig, Secret } from "@/core/config";
 import type { LoadedHouseholdContext } from "@/core/households";
 import { pickLocale, type TranslatorFactory } from "@/core/i18n";
-import { isWebSession, type Actor, type HouseholdContext, type ModuleLifecycle } from "@/core/kernel";
+import { isReadOnlyActor, isWebSession, type Actor, type HouseholdContext, type ModuleLifecycle } from "@/core/kernel";
 import { domainErrorMessage } from "./error-message";
 import { IDEMPOTENT_REPLAYED_HEADER, readIdempotencyKey, requestFingerprint, runIdempotent } from "./idempotency";
 
@@ -78,13 +78,23 @@ const NO_HOUSEHOLD_CONTEXT = new Proxy({} as HouseholdContext, {
  */
 export const SCOPED_API_KEY_ACCOUNT_ROUTES: readonly string[] = ["core.me.get", "core.households.list"];
 
+/**
+ * Procedimientos que NO son GET y aun así solo leen: los únicos que admite una clave de API de solo
+ * lectura (RF-NUC-141). Lista cerrada: una ruta nueva queda fuera hasta que alguien la justifique aquí.
+ *  - `entities.resolve`: traduce referencias a nombres; es POST porque lleva una lista.
+ *  - `invites.preview`: dice qué es un enlace; es POST para que el token no vaya en la URL.
+ * Fuera a propósito: `notifications.markRead` (marca, aunque su permiso acabe en `.read`),
+ * `imports.preview` (parte de un alta), `receipts.scan` (guarda la lectura y gasta cuota).
+ */
+export const READ_ONLY_API_KEY_ROUTES: readonly string[] = ["core.entities.resolve", "core.invites.preview"];
+
 const base = implement(contract).$context<InitialContext>();
 
 /**
  * `api`: el contrato completo con la cadena ÚNICA de guardas que aplica a toda ruta a
  * partir de sus metadatos (05-clientes-y-api.md, apartado 2.3). Ningún módulo la reimplementa:
  *
- *   versión del cliente → actor → [administración] → contexto de hogar → módulo activo → permiso
+ *   versión del cliente → actor → [administración] → [clave de solo lectura] → contexto de hogar → módulo activo → permiso
  *   → [límite de peticiones] → idempotencia → manejador → traducción de errores
  *
  * La comprobación de `Origin` (CSRF) de las peticiones con credenciales ambientales va
@@ -140,6 +150,11 @@ const guarded = base.use(async ({ context, next, procedure, path }, input) => {
   if (actor?.apiKey && actor.apiKey.householdId !== null && !meta.public && householdIdOf(input) === null && !SCOPED_API_KEY_ACCOUNT_ROUTES.includes(path.join("."))) {
     throw fail("FORBIDDEN", 403);
   }
+  //    Clave de solo lectura: se mira el MÉTODO, no el permiso (hay escrituras propias sin permiso, o
+  //    con uno `.read`). `requirePermission` es la segunda barrera.
+  if (actor && isReadOnlyActor(actor) && procedure["~orpc"].route.method !== "GET" && !READ_ONLY_API_KEY_ROUTES.includes(path.join("."))) {
+    throw fail("API_KEY_READ_ONLY", 403);
+  }
 
   try {
     // 3. Contexto de hogar: pertenencia leída de la BD en cada petición (404 si no es miembro).
@@ -159,6 +174,7 @@ const guarded = base.use(async ({ context, next, procedure, path }, input) => {
     if (household && meta.permission) {
       const denial = household.ctx.denial(meta.permission);
       if (denial === "archived") throw fail("HOUSEHOLD_NOT_WRITABLE", 409);
+      if (denial === "readOnly") throw fail("API_KEY_READ_ONLY", 403);
       if (denial !== null) throw fail("FORBIDDEN", 403, { permission: meta.permission });
     }
 

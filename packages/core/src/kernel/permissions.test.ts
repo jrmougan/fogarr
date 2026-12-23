@@ -129,4 +129,16 @@ describe("permissionDenial", () => {
     expect(permissionDenial(index, subject({ moduleAccess: { vehicles: "READ" } }), "vehicles.vehicle.update")).toBe("access");
     expect(permissionDenial(index, subject({ role: "LIMITED" }), "vehicles.vehicle.update")).toBe("role");
   });
+
+  it("RF-NUC-141 (permisos): con una clave de solo lectura solo quedan los `.read`, y falta de rol se sigue llamando falta de rol", () => {
+    const owner = subject({ role: "OWNER", readOnly: true });
+    expect(permissionDenial(index, owner, "vehicles.vehicle.read")).toBeNull();
+    expect(permissionDenial(index, owner, "vehicles.vehicle.update")).toBe("readOnly");
+    expect(permissionDenial(index, subject({ role: "LIMITED", readOnly: true }), "vehicles.vehicle.update")).toBe("role");
+    // Tampoco las escrituras que un hogar archivado sí admite.
+    for (const key of ARCHIVED_WRITE_PERMISSIONS) expect(permissionDenial(index, { ...owner, householdStatus: "ARCHIVED" }, key), key).toBe("readOnly");
+    const keys = effectivePermissions(index, owner);
+    expect(keys.length).toBeGreaterThan(0);
+    expect(keys.filter((key) => !key.endsWith(".read"))).toEqual([]);
+  });
 });

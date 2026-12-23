@@ -560,6 +560,9 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
     const validBodies: Record<string, unknown> = {
       "core.households.update": { name: "Tomada" },
       "core.households.setStatus": { status: "ARCHIVED" },
+      "core.households.setType": { type: "HOME" },
+      "core.households.transferOwnership": { memberId: "cualquiera" },
+      "core.households.remove": { confirmName: "Casa A", password: PASSWORD },
       "core.members.create": { displayName: "Intruso" },
       "core.members.update": { displayName: "Intruso", role: "LIMITED" },
       "core.members.remove": { anonymize: true },

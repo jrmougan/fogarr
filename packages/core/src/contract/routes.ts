@@ -256,18 +256,18 @@ export const coreContract = {
       .output(accountSecuritySchema),
     // Exige SESIÓN WEB. Historial de seguridad de mi cuenta, lo más reciente primero (RF-NUC-156).
     securityEvents: base
-      .meta({ since: 45 })
+      .meta({ since: 47 })
       .route({ method: "GET", path: "/me/security-events", summary: "Historial de seguridad de mi cuenta" })
       .input(securityEventListInputSchema)
       .output(pageOf(securityEventSchema)),
     removalCheck: base
-      .meta({ since: 45 })
+      .meta({ since: 47 })
       .route({ method: "GET", path: "/me/removal-check", summary: "Qué pasaría al borrar mi cuenta y qué lo impide; no cambia nada" })
       .input(z.object({}))
       .output(accountRemovalCheckSchema),
     // Exige SESIÓN WEB y la contraseña (o, sin ella, haber entrado hace poco). No se deshace.
     remove: base
-      .meta({ since: 45 })
+      .meta({ since: 47 })
       .errors({
         PASSWORD_INCORRECT,
         CONFIRMATION_REQUIRED,
@@ -282,19 +282,19 @@ export const coreContract = {
   // Sesiones web abiertas de mi cuenta (RF-NUC-14). Exigen SESIÓN WEB; los dispositivos van en `devices`.
   sessions: {
     list: base
-      .meta({ since: 45 })
+      .meta({ since: 47 })
       .route({ method: "GET", path: "/me/sessions", summary: "Mis sesiones web abiertas" })
       .input(z.object({}))
       .output(pageOf(sessionSchema)),
     // La de otra persona, o la propia que hace la petición: 404 y 409.
     remove: base
-      .meta({ since: 45 })
+      .meta({ since: 47 })
       .errors({ CURRENT_SESSION: { status: 409, message: "Esta es la sesión que estás usando: cierra la sesión" } })
       .route({ method: "DELETE", path: "/me/sessions/{sessionId}", summary: "Cierra otra de mis sesiones; su siguiente petición recibe 401" })
       .input(z.object({ sessionId: z.string().min(1).max(64) }))
       .output(sessionRemoveOutputSchema),
     removeOthers: base
-      .meta({ since: 45 })
+      .meta({ since: 47 })
       .route({ method: "POST", path: "/me/sessions/revoke-others", summary: "Cierra todas mis sesiones menos esta" })
       .input(z.object({}))
       .output(sessionRemoveOthersOutputSchema),
@@ -486,20 +486,20 @@ export const coreContract = {
       .input(householdParams.extend(householdSetStatusInputSchema.shape))
       .output(householdDetailSchema),
     setType: base
-      .meta({ module: "core", permission: "core.household.archive", since: 45 })
+      .meta({ module: "core", permission: "core.household.archive", since: 47 })
       .errors({ INVALID_TYPE_CHANGE: { status: 409, message: "Un grupo puede pasar a hogar; ningún otro cambio es posible" } })
       .route({ method: "POST", path: householdRoute("/type"), summary: "Convierte un grupo en hogar; no activa ningún módulo" })
       .input(householdParams.extend(householdSetTypeInputSchema.shape))
       .output(householdDetailSchema),
     transferOwnership: base
-      .meta({ module: "core", permission: "core.household.transferOwnership", since: 45 })
+      .meta({ module: "core", permission: "core.household.transferOwnership", since: 47 })
       .errors({ POLICY_NOT_ALLOWED })
       .route({ method: "POST", path: householdRoute("/transfer-ownership"), summary: "Pasa la propiedad a otro miembro con cuenta; quien la cede queda como ADMIN" })
       .input(householdParams.extend(householdTransferInputSchema.shape))
       .output(householdDetailSchema),
     // Exige SESIÓN WEB, el nombre escrito y la contraseña. Vale también archivado. No se deshace.
     remove: base
-      .meta({ module: "core", permission: "core.household.delete", since: 45 })
+      .meta({ module: "core", permission: "core.household.delete", since: 47 })
       .errors({
         POLICY_NOT_ALLOWED,
         PASSWORD_INCORRECT,

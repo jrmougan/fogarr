@@ -6,7 +6,7 @@ import { instantFromDb, jsonb, keysetPage, tenantDb, toPage, type DB, type Tenan
 import { getRootDb } from "@/core/db/root";
 import { entityReadersFrom, readableDocumentIds, unreadableEntities } from "@/core/document-access";
 import type { HouseholdContext } from "@/core/kernel";
-import { requirePermission } from "@/core/permissions";
+import { requirePermission, requireWritingActor } from "@/core/permissions";
 import { isPushActive, kickPushDelivery } from "./push/state";
 
 // Notificaciones, canal `IN_APP` (docs/spec/01-nucleo.md, apartado 3.10; 02-arquitectura-modular.md,
@@ -432,6 +432,8 @@ export async function countUnreadNotifications(ctx: HouseholdContext): Promise<{
  * marca ninguna. Repetirlo es inocuo: una ya leída conserva su `readAt`.
  */
 export async function markNotificationsRead(ctx: HouseholdContext, input: NotificationMarkReadInput): Promise<NotificationMarkReadOutput> {
+  // El permiso acaba en `read`, pero esto escribe: una clave de solo lectura no puede (RF-NUC-141).
+  requireWritingActor(ctx.actor);
   requirePermission(ctx, "core.notification.read");
   return ctx.db.transaction(async (tx) => {
     let ids: string[];

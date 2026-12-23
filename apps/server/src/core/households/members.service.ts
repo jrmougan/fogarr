@@ -15,7 +15,7 @@ import { createId } from "@fogarr/core/lib/ids";
 import { instantFromDb, type DB, type TenantDb } from "@/core/db";
 import { emit, emitFrom, type EventSource } from "@/core/events";
 import type { HouseholdContext } from "@/core/kernel";
-import { requirePermission, requireWritable } from "@/core/permissions";
+import { requirePermission, requireWritable, requireWritingActor } from "@/core/permissions";
 import { leaveRotations, unassignMember } from "@/core/reminders";
 import { inHouseholdTransaction } from "./household-row";
 
@@ -239,6 +239,8 @@ export async function removeMember(
 ): Promise<MemberRemoveOutput> {
   const self = input.memberId === ctx.member.id;
   if (self) {
+    // Salir vale también en un hogar archivado, pero no con una clave de solo lectura (RF-NUC-141).
+    requireWritingActor(ctx.actor);
     requirePermission(ctx, "core.household.read");
     if (ctx.household.type === "PERSONAL") throw new PolicyError("POLICY_NOT_ALLOWED", "No se puede salir del hogar personal");
   } else {

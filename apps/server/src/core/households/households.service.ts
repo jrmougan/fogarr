@@ -73,7 +73,7 @@ export async function getHouseholdDetail(
   source: HouseholdContextSource,
   options: ModuleListingOptions,
 ): Promise<HouseholdDetail> {
-  const subject = permissionSubjectOf(source, options.descriptors, options.disabledModules);
+  const subject = permissionSubjectOf(source, options.descriptors, options.disabledModules, ctx.actor);
   return {
     id: ctx.household.id,
     name: ctx.household.name,

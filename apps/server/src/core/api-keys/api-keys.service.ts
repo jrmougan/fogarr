@@ -155,6 +155,7 @@ export interface ApiKeyRequestOptions {
  *  - Limitada a un hogar solo si el usuario es miembro ACTIVO de él; si no, 404, igual que
  *    un hogar que no existe.
  *  - Caduca siempre: 30, 90 (por defecto) o 365 días.
+ *  - De solo lectura (`readOnly`, RF-NUC-141) si se pide; no se puede cambiar después.
  *  - Se guarda el sha256; la clave en claro solo existe en esta respuesta.
  */
 export async function createApiKey(actor: Actor, input: ApiKeyCreateInput, options: ApiKeyRequestOptions): Promise<ApiKeyCreated> {
@@ -167,6 +168,7 @@ export async function createApiKey(actor: Actor, input: ApiKeyCreateInput, optio
   const id = createId();
   const expiresAt = apiKeyExpiresAt(now, input.expiresInDays);
   const householdId = input.householdId ?? null;
+  const readOnly = input.readOnly ?? false;
   const householdName = await getRootDb()
     .transaction()
     .execute(async (trx) => {
@@ -193,13 +195,13 @@ export async function createApiKey(actor: Actor, input: ApiKeyCreateInput, optio
       if (alive.length >= API_KEY_MAX_ACTIVE) throw new PolicyError("API_KEY_LIMIT", "Has alcanzado el máximo de claves de API", { max: API_KEY_MAX_ACTIVE });
       await trx
         .insertInto("core_api_key")
-        .values({ id, userId, name: input.name, prefix: key.prefix, keyHash: key.hash, scopeHouseholdId: householdId, expiresAt, createdAt: now, updatedAt: now })
+        .values({ id, userId, name: input.name, prefix: key.prefix, keyHash: key.hash, scopeHouseholdId: householdId, readOnly, expiresAt, createdAt: now, updatedAt: now })
         .execute();
       await recordEvent(trx, { userId, kind: "apiKey.created", apiKeyId: id, ip: options.clientIp, now });
       return name;
     });
   return {
-    ...toApiKey({ id, name: input.name, prefix: key.prefix, scopeHouseholdId: householdId, createdAt: now, lastUsedAt: null, expiresAt, householdName }, now),
+    ...toApiKey({ id, name: input.name, prefix: key.prefix, scopeHouseholdId: householdId, readOnly, createdAt: now, lastUsedAt: null, expiresAt, householdName }, now),
     key: key.value,
   };
 }
@@ -222,7 +224,7 @@ export async function removeApiKey(actor: Actor, apiKeyId: string, options: ApiK
 
 // ------------------------------------------------------------------ Validación por petición
 
-export type ApiKeyAccess = { ok: true; userId: string; apiKeyId: string; householdId: string | null } | { ok: false };
+export type ApiKeyAccess = { ok: true; userId: string; apiKeyId: string; householdId: string | null; readOnly: boolean } | { ok: false };
 
 /**
  * Valida una clave EN CADA PETICIÓN contra `core_api_key` (lo llama `resolveActor`): no hay
@@ -238,7 +240,7 @@ export async function resolveApiKeyAccess(token: string, options: ApiKeyRequestO
   const key = await root
     .selectFrom("core_api_key as k")
     .innerJoin("core_user as u", "u.id", "k.userId")
-    .select(["k.id", "k.userId", "k.keyHash", "k.scopeHouseholdId", "k.expiresAt", "k.revokedAt", "k.lastUsedAt", "u.disabledAt", "u.isGuest"])
+    .select(["k.id", "k.userId", "k.keyHash", "k.scopeHouseholdId", "k.expiresAt", "k.revokedAt", "k.lastUsedAt", "k.readOnly", "u.disabledAt", "u.isGuest"])
     .where("k.keyHash", "=", hash)
     .executeTakeFirst();
   if (!key || !sameHash(key.keyHash, hash)) return { ok: false };
@@ -247,7 +249,7 @@ export async function resolveApiKeyAccess(token: string, options: ApiKeyRequestO
   if (key.lastUsedAt === null || key.lastUsedAt.getTime() + LAST_USED_THROTTLE_MS <= now.getTime()) {
     await root.updateTable("core_api_key").set({ lastUsedAt: now, lastIp: clientIp }).where("id", "=", key.id).where("revokedAt", "is", null).execute();
   }
-  return { ok: true, userId: key.userId, apiKeyId: key.id, householdId: key.scopeHouseholdId };
+  return { ok: true, userId: key.userId, apiKeyId: key.id, householdId: key.scopeHouseholdId, readOnly: key.readOnly };
 }
 
 // ------------------------------------------------------------------ Limpieza

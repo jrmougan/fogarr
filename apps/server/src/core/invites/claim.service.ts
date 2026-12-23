@@ -4,6 +4,7 @@ import {
   canRejoin,
   ForbiddenError,
   householdPolicy,
+  isClaimableMember,
   isInviteRole,
   NotFoundError,
   PolicyError,
@@ -28,8 +29,11 @@ import { lookupHashOf, sameHash } from "./token";
 // sin acotar y cada consulta lleva a mano el hash del token o el `householdId` de la
 // invitación ya resuelta; las escrituras del canje van por el cliente acotado a ese hogar.
 
-/** Por qué un enlace no sirve, en el orden de RF-NUC-47; `closed`: el hogar ya no admite miembros. */
-export type ResolvedInviteStatus = "valid" | "revoked" | "expired" | "exhausted" | "closed";
+/**
+ * Por qué un enlace no sirve, en el orden de RF-NUC-47; `closed`: el hogar ya no admite miembros;
+ * `claimed`: la ficha que vinculaba ya tiene cuenta o su miembro ha salido (RF-NUC-33).
+ */
+export type ResolvedInviteStatus = "valid" | "revoked" | "expired" | "exhausted" | "closed" | "claimed";
 
 export interface ResolvedInvite {
   status: ResolvedInviteStatus;
@@ -45,6 +49,8 @@ export interface ResolvedInvite {
   };
   household: { id: string; name: string; type: HouseholdType; status: HouseholdStatus };
   creator: InviteCreator | null;
+  /** La ficha que ocupará quien la canjee (RF-NUC-33); `null` en una invitación normal. */
+  claim: { memberId: string; displayName: string } | null;
 }
 
 const STATUS_BY_STATE = { VALID: "valid", REVOKED: "revoked", EXPIRED: "expired", EXHAUSTED: "exhausted" } as const;
@@ -62,7 +68,7 @@ export async function resolveInvite(token: string, now: Date, db: Kysely<DB> = g
   if (hash === null) return null;
   const row = await db
     .selectFrom("core_household_invite")
-    .select(["id", "householdId", "tokenHash", "kind", "role", "maxUses", "usedCount", "expiresAt", "revokedAt", "createdByMemberId", "createdAt"])
+    .select(["id", "householdId", "tokenHash", "kind", "role", "maxUses", "usedCount", "expiresAt", "revokedAt", "createdByMemberId", "createdAt", "claimMemberId"])
     .where("tokenHash", "=", hash)
     .executeTakeFirst();
   if (!row || !sameHash(row.tokenHash, hash) || row.kind !== "MEMBER") return null;
@@ -83,8 +89,18 @@ export async function resolveInvite(token: string, now: Date, db: Kysely<DB> = g
   // Un enlace que por sí mismo valdría no sirve si el hogar ya no admite miembros nuevos.
   if (status === "valid" && (household.status !== "ACTIVE" || !householdPolicy(household.type).allowsInvites)) status = "closed";
 
-  const { id, householdId, role, maxUses, usedCount, expiresAt, revokedAt, createdAt } = row;
-  return { status, invite: { id, householdId, role, maxUses, usedCount, expiresAt, revokedAt, createdAt }, household, creator };
+  let role = row.role;
+  let claim: ResolvedInvite["claim"] = null;
+  if (row.claimMemberId !== null) {
+    const member = await db.selectFrom("core_member").select(["displayName", "role", "status", "userId"]).where("householdId", "=", row.householdId).where("id", "=", row.claimMemberId).executeTakeFirst();
+    // El rol que la ficha tiene HOY, no el de cuando se creó el enlace; nunca más que `MEMBER`.
+    role = member?.role === "LIMITED" ? "LIMITED" : "MEMBER";
+    claim = { memberId: row.claimMemberId, displayName: member?.displayName ?? "" };
+    if (status === "valid" && !(member && isClaimableMember({ status: member.status, hasAccount: member.userId !== null }))) status = "claimed";
+  }
+
+  const { id, householdId, maxUses, usedCount, expiresAt, revokedAt, createdAt } = row;
+  return { status, invite: { id, householdId, role, maxUses, usedCount, expiresAt, revokedAt, createdAt }, household, creator, claim };
 }
 
 async function consume(scope: string, rule: typeof INVITE_CLAIM_RULE, clientIp: string | null, now: Date): Promise<void> {
@@ -108,6 +124,8 @@ export async function previewInvite(token: string, actor: Actor | null, options:
   const resolved = await resolveInvite(token, options.now);
   if (!resolved) throw new NotFoundError("Invitación no encontrada");
   const preview: InvitePreview = { status: resolved.status };
+  // También sin sesión: hay que avisar antes de crear la cuenta. De quién es la ficha, solo con ella.
+  if (resolved.claim) preview.claim = true;
   if (!actor?.userId) return preview;
 
   const membership = await getRootDb()
@@ -125,6 +143,7 @@ export async function previewInvite(token: string, actor: Actor | null, options:
     preview.role = resolved.invite.role;
     if (resolved.creator) preview.invitedBy = resolved.creator.displayName;
   }
+  if (resolved.claim && resolved.status === "valid") preview.claimMember = { displayName: resolved.claim.displayName };
   return preview;
 }
 
@@ -133,6 +152,7 @@ const REJECTIONS: Record<Exclude<ResolvedInviteStatus, "valid">, [code: string, 
   expired: ["INVITE_EXPIRED", "La invitación ha caducado"],
   exhausted: ["INVITE_EXHAUSTED", "La invitación ya se ha usado"],
   closed: ["INVITE_CLOSED", "El hogar ya no admite nuevos miembros"],
+  claimed: ["MEMBER_ALREADY_CLAIMED", "Ese miembro ya tiene una cuenta"],
 };
 
 export interface ClaimInviteOptions extends InviteRequestOptions {
@@ -160,7 +180,8 @@ export async function openInviteAdmission(trx: Transaction<DB>, token: string, o
   const found = await resolveInvite(token, options.now, trx);
   if (!found) return null;
   const householdId = found.household.id;
-  await trx.selectFrom("core_household").select("id").where("id", "=", householdId).forUpdate().executeTakeFirstOrThrow();
+  // El hogar puede haberse borrado entretanto (RF-NUC-28).
+  if (!(await trx.selectFrom("core_household").select("id").where("id", "=", householdId).forUpdate().executeTakeFirst())) return null;
   const resolved = await resolveInvite(token, options.now, trx);
   if (!resolved) return null;
   return { householdId, resolved, db: tenantDb(trx, householdId), trx, now: options.now, maxMembers: options.maxMembers };
@@ -177,8 +198,9 @@ export function assertInviteUsable(admission: InviteAdmission): void {
   if (!isInviteRole(invite.role)) throw new NotFoundError("Invitación no encontrada");
 }
 
-/** Queda sitio para un miembro activo más (RF-NUC-31); si no, 409 `HOUSEHOLD_FULL`. */
+/** Queda sitio para un miembro activo más (RF-NUC-31); si no, 409 `HOUSEHOLD_FULL`. Quien ocupa una ficha no suma. */
 export async function assertHouseholdHasRoom(admission: InviteAdmission): Promise<void> {
+  if (admission.resolved.claim) return;
   const cap = householdPolicy(admission.resolved.household.type).maxActiveMembers ?? admission.maxMembers;
   const active = await admission.db.selectFrom("core_member").select("id").where("status", "=", "ACTIVE").execute();
   if (active.length >= cap) throw new PolicyError("HOUSEHOLD_FULL", "El hogar ha alcanzado el máximo de miembros");
@@ -190,10 +212,14 @@ export async function assertHouseholdHasRoom(admission: InviteAdmission): Promis
  * revocar, sin caducar): de dos uniones simultáneas del último uso gana una y la otra
  * recibe 409 `INVITE_EXHAUSTED`. `formerMemberId`: la fila que recupera quien vuelve (RF-NUC-40).
  * Abre sus primeros pasos (RF-NUC-04), salvo que quien vuelve ya los tuviera, abiertos o cerrados.
+ *
+ * Si la invitación vincula a un miembro sin cuenta (RF-NUC-33), ocupa su ficha tal como está: mismo
+ * `id`, nombre, rol, `joinedAt` y todo lo que ya colgaba de ella.
  */
 export async function admitMember(admission: InviteAdmission, member: { userId: string; displayName: string; formerMemberId?: string }): Promise<void> {
   const { db, now, resolved } = admission;
   const { role } = resolved.invite;
+  const { claim } = resolved;
   const consumed = await db
     .updateTable("core_household_invite")
     .set((eb) => ({ usedCount: eb("usedCount", "+", 1), updatedAt: now }))
@@ -203,11 +229,20 @@ export async function admitMember(admission: InviteAdmission, member: { userId: 
     .where("expiresAt", ">", now)
     .executeTakeFirst();
   if (consumed.numUpdatedRows !== 1n) throw new PolicyError(...REJECTIONS.exhausted);
-  const memberId = member.formerMemberId ?? createId();
+  const memberId = claim?.memberId ?? member.formerMemberId ?? createId();
   // Con el hogar ya bloqueado, la revisión es exacta: lo anotado antes de entrar no se le entrega
   // (RF-NUC-161), o recibiría identificadores de listas que ya eran privadas.
   const { syncRevision: syncFloorRevision } = await db.selectFrom("core_household").select("syncRevision").where("id", "=", admission.householdId).executeTakeFirstOrThrow();
-  if (member.formerMemberId) {
+  if (claim) {
+    const linked = await db
+      .updateTable("core_member")
+      .set((eb) => ({ userId: member.userId, syncFloorRevision, preferences: openedUnlessKnown(sql`${eb.ref("preferences")}`), updatedAt: now }))
+      .where("id", "=", memberId)
+      .where("userId", "is", null)
+      .where("status", "=", "ACTIVE")
+      .executeTakeFirst();
+    if (linked.numUpdatedRows !== 1n) throw new PolicyError(...REJECTIONS.claimed);
+  } else if (member.formerMemberId) {
     await db.updateTable("core_member").set((eb) => ({ status: "ACTIVE", role, leftAt: null, syncFloorRevision, preferences: openedUnlessKnown(sql`${eb.ref("preferences")}`), updatedAt: now })).where("id", "=", memberId).execute();
   } else {
     await db
@@ -219,7 +254,7 @@ export async function admitMember(admission: InviteAdmission, member: { userId: 
   await emitFrom(
     { householdId: admission.householdId, db, actor: { kind: "user", memberId }, now },
     "core.member.joined",
-    { memberId, role, via: "invite" },
+    { memberId, role, via: claim ? "claim" : "invite" },
     { ref: { moduleId: "core", entityType: "member", entityId: memberId }, summaryParams: { name: { member: memberId } } },
   );
   // Aviso a quienes administran el hogar (RF-NUC-48), en la misma transacción: si la unión
@@ -270,6 +305,8 @@ export async function claimInvite(token: string, actor: Actor, options: ClaimInv
       if (existing?.status === "ACTIVE") return { householdId, alreadyMember: true };
 
       assertInviteUsable(admission);
+      // Quien salió ya tiene su ficha y su historial en este hogar: no se funde con la de otra persona.
+      if (existing && admission.resolved.claim) throw new PolicyError("CLAIM_HAS_MEMBERSHIP", "Ya tienes una ficha en este hogar");
       if (existing && !canRejoin({ status: existing.status, leftAt: existing.leftAt }, admission.resolved.invite)) {
         throw new PolicyError("MEMBER_REMOVED", "Hace falta una invitación creada después de la expulsión");
       }
