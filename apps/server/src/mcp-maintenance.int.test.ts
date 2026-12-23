@@ -13,6 +13,7 @@ import { seedExpenses } from "@/modules/expenses/seed";
 import { registry } from "@/modules/registry";
 import { createApp } from "./app";
 import { bootstrap, type Bootstrapped } from "./bootstrap";
+import { withoutGenerated } from "@/core/testing/generated";
 
 // Herramientas MCP de Mantenimiento (docs/spec/06-mantenimiento.md, RF-MAN-52, RF-MAN-65) de
 // extremo a extremo contra PostgreSQL REAL, con el cliente del SDK.
@@ -192,7 +193,7 @@ describe.skipIf(!integrationDatabaseAvailable())("servidor MCP: herramientas de 
     const before = await dump();
     for (const name of toolNames().filter((tool) => !READS.includes(tool) && !LIMITED_WRITES.includes(tool))) expect((await limited.call(name, argsOf(name, ids))).code, name).toBe("FORBIDDEN");
     expect((await limited.call("maintenance_complete_task", { taskId: ids.taskId, occurrenceSeq: 0, cost: { amountCents: 1 } })).code).toBe("FORBIDDEN");
-    for (const name of READS) expect(JSON.stringify(await limited.ok(name, argsOf(name, ids))), name).not.toContain("7777");
+    for (const name of READS) expect(withoutGenerated(JSON.stringify(await limited.ok(name, argsOf(name, ids)))), name).not.toContain("7777");
     expect(await dump()).toEqual(before);
     await limited.ok("maintenance_complete_task", { taskId: ids.taskId, occurrenceSeq: 0 });
   });

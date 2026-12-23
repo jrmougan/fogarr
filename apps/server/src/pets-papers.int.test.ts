@@ -3,6 +3,7 @@ import { addToPlainDate, todayIn } from "@fogarr/core/lib/dates";
 import { integrationDatabaseAvailable, integrationDb } from "@/core/testing/integration";
 import { refreshPet } from "@/modules/pets/server/reminders-sync";
 import { startPetsHarness, type Home, type PetsHarness, type User } from "./pets.harness";
+import { withoutGenerated } from "@/core/testing/generated";
 
 // Imprimibles, copia de pautas y carga en bloque contra PostgreSQL REAL (docs/spec/04-mascotas.md, apartados
 // 3.3, 3.4 y 3.11). Cada prueba trabaja en un hogar nuevo.
@@ -113,7 +114,7 @@ describe.skipIf(!integrationDatabaseAvailable())("mascotas: papeles y cargas (Po
     const record = await ok(h.eva, "GET", home.P(`/pets/${petId}/health-record`));
     expect(record).toMatchObject({ pet: { id: petId, name: "Nube" }, vaccinations: [{ name: "Vacuna A" }], dewormings: [{ type: "EXTERNAL" }], truncated: false });
     expect(record.medications.map((item: { name: string }) => item.name)).toEqual(["Pastilla A"]);
-    expect(JSON.stringify(await ok(h.ana, "GET", home.P(`/pets/${petId}/health-record`)))).not.toContain("98765");
+    expect(withoutGenerated(JSON.stringify(await ok(h.ana, "GET", home.P(`/pets/${petId}/health-record`))))).not.toContain("98765");
     await fails(h.ana, "GET", (await h.newHome()).P(`/pets/${petId}/health-record`), {}, 404);
   });
 
@@ -131,7 +132,7 @@ describe.skipIf(!integrationDatabaseAvailable())("mascotas: papeles y cargas (Po
     const sheet = await ok(h.ana, "GET", url);
     expect(sheet).toMatchObject({ pet: { id: petId }, diet: { foodName: "Pienso A" }, medications: [{ name: "Pastilla A" }], insurance: [{ insurerName: "Aseguradora A", policyNumber: "A-1", claimsPhone: "600000000" }] });
     expect(sheet.careTasks.map((task: { title: string }) => task.title).sort()).toEqual(["Agua", "Paseo"]);
-    expect(JSON.stringify(sheet)).not.toContain("98765");
+    expect(withoutGenerated(JSON.stringify(sheet))).not.toContain("98765");
     // LIMITED ve la salud pero no el seguro.
     expect(await ok(h.eva, "GET", url)).toMatchObject({ medications: [{ name: "Pastilla A" }], insurance: [] });
     // Sin `pets.health.read` no sale la medicación.

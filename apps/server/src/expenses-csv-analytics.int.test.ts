@@ -17,6 +17,7 @@ import { registry } from "@/modules/registry";
 import { createApp } from "./app";
 import { bootstrap, type Bootstrapped } from "./bootstrap";
 import { verifyHouseholdLedger } from "../scripts/verify-ledger";
+import { withoutGenerated } from "@/core/testing/generated";
 
 // Importación de CSV bancario, exportación CSV y analítica de extremo a extremo contra
 // PostgreSQL REAL (docs/spec/02-gastos.md, apartado 3.8): el arranque de verdad (`bootstrap` +
@@ -395,7 +396,7 @@ describe.skipIf(!integrationDatabaseAvailable())("gastos: importación, exportac
       expect(entries).toHaveLength(1);
       expect(JSON.stringify(entries[0])).toContain("3");
       expect(JSON.stringify(entries)).not.toContain("MERCADO");
-      expect(JSON.stringify(entries)).not.toContain("4510");
+      expect(withoutGenerated(JSON.stringify(entries))).not.toContain("4510");
       // Una importación no deja una entrada de actividad por gasto.
       expect((await activity(home.id)).filter((entry) => entry["event"] === "expenses.expense.created")).toHaveLength(0);
     });
@@ -691,9 +692,9 @@ describe.skipIf(!integrationDatabaseAvailable())("gastos: importación, exportac
       });
       expect(failed?.status).toBe(422);
       expect(failed?.text).not.toContain(secret);
-      expect(failed?.text).not.toContain("987654");
+      expect(withoutGenerated(failed?.text ?? "")).not.toContain("987654");
       expect(output).not.toContain(secret);
-      expect(output).not.toContain("987654");
+      expect(withoutGenerated(output)).not.toContain("987654");
       expect(output).not.toContain("987_654");
     });
 

@@ -16,14 +16,22 @@ import { createHttpPieces } from "./hono";
 // Un error inesperado, de punta a punta: la aplicación Hono real y el registro real (pino con sus
 // opciones), para ver qué sale por cada lado. Los datos sensibles van dentro del error.
 
-const SENSITIVE = ["ana@casa.test", "Ana García", "48,20", "4820", "fgr_clave", "s3creta"];
+/**
+ * Un importe con más cifras seguidas que la hora en milisegundos (13) y que cualquier tramo de un UUID (12):
+ * no puede salir por casualidad dentro de ellos. «4820», sí.
+ */
+const AMOUNT_CENTS = 4_820_482_048_204_820;
+const AMOUNT_UNITS = "48204820482048";
+const AMOUNT = `${AMOUNT_UNITS},20`;
+
+const SENSITIVE = ["ana@casa.test", "Ana García", AMOUNT_UNITS, String(AMOUNT_CENTS), "fgr_clave", "s3creta"];
 const translator = await createTranslatorFactory(moduleMessages);
 const runtime = { port: 3000, webDir: null, worker: "off" as const, maxRequestBytes: 1024 * 1024, isHttps: false, publicOrigin: "http://fogarr.test", trustProxy: false };
 
 function sensitiveError(): Error {
-  return Object.assign(new Error("no se pudo guardar a «Ana García» (ana@casa.test) con fgr_clave: 48,20 €"), {
+  return Object.assign(new Error(`no se pudo guardar a «Ana García» (ana@casa.test) con fgr_clave: ${AMOUNT} €`), {
     detail: "Key (email)=(ana@casa.test) already exists.",
-    parameters: ["Ana García", 4820],
+    parameters: ["Ana García", AMOUNT_CENTS],
     request: { headers: { cookie: "s3creta" } },
   });
 }

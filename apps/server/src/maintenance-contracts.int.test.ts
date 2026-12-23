@@ -10,6 +10,7 @@ import { expiringContractsBlock, syncContractReminders } from "@/modules/mainten
 import { reconcileHousehold } from "@/modules/maintenance/server/reconcile.job";
 import { moduleMessages } from "@/modules/messages";
 import { startTasksHarness, type Home, type TasksHarness, type User } from "./maintenance-tasks.harness";
+import { withoutGenerated } from "@/core/testing/generated";
 
 // Contratos de Mantenimiento (RF-MAN-45, RF-MAN-46 y lo suyo de RF-MAN-02, 43 y 54) por la API HTTP,
 // contra PostgreSQL REAL. Ana es OWNER; Berta, ADMIN; Carlos, MEMBER; Eva, LIMITED.
@@ -390,7 +391,7 @@ describe.skipIf(!integrationDatabaseAvailable())("mantenimiento: contratos (Post
     const contracts = page.items.filter((item) => item.event.startsWith("maintenance.contract."));
     expect(contracts.map((item) => item.summary)).toEqual(["Se borró un contrato", "Se recuperó un contrato dado de baja", "Se dio de baja un contrato", "Se editó un contrato", "Se añadió un contrato"]);
     expect(contracts[3]?.changes).toEqual({ kind: { from: "ELECTRICITY", to: "GAS" }, renewalDate: { from: day(90), to: day(91) } });
-    expect(JSON.stringify(page)).not.toMatch(/secret|123456|654321/i);
+    expect(withoutGenerated(JSON.stringify(page))).not.toMatch(/secret|123456|654321/i);
     // Marcar u omitir su recordatorio lo anota el núcleo, con el título: tampoco le llega.
     for (const action of ["complete", "skip"]) {
       const reminded = await create(home, { name: "Póliza Secreta", renewalDate: day(90) });

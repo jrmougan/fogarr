@@ -7,6 +7,7 @@ import { integrationDatabaseAvailable, integrationDb } from "@/core/testing/inte
 import { syncAppointments } from "@/modules/maintenance/server/issue-records";
 import { onMemberLeft } from "@/modules/maintenance/server/member-events";
 import { at, day, startIssuesHarness, today, type IssuesHarness } from "./maintenance-issues.harness";
+import { withoutGenerated } from "@/core/testing/generated";
 
 // Incidencias de Mantenimiento contra PostgreSQL REAL (docs/spec/06-mantenimiento.md, apartado 3.6).
 
@@ -105,7 +106,7 @@ describe.skipIf(!integrationDatabaseAvailable())("mantenimiento: incidencias (Po
     expect(rows.map((row) => row.event.split(".").at(-1))).toEqual(["reported", "updated", "updated", "resolved", "reopened"]);
     expect(rows[1]?.changes).toEqual({ severity: { from: "NORMAL", to: "HIGH" }, description: { from: null, to: null } });
     expect(rows[2]?.changes).toEqual({ status: { from: "OPEN", to: "WAITING" } });
-    expect(JSON.stringify(rows)).not.toMatch(/secreto|7777|8888/);
+    expect(withoutGenerated(JSON.stringify(rows))).not.toMatch(/secreto|7777|8888/);
   });
 
   it("RF-MAN-33, RF-MAN-34 (permisos): LIMITED abre, edita y descarta las suyas sin repartir trabajo ni ver importes; las de otros, 403", async () => {
@@ -277,7 +278,7 @@ describe.skipIf(!integrationDatabaseAvailable())("mantenimiento: incidencias (Po
     const links = async () => (await integrationDb().selectFrom("core_attachment_link").select(["role", "attachmentId"]).where("refId", "=", id).execute()).map((row) => `${row.role}:${row.attachmentId}`).sort();
     expect(await links()).toEqual([`document:${quote}`, `photo:${photo}`]);
     expect(await h.read(ana, id)).toMatchObject({ estimatedCostCents: 12345, attachmentCount: 2 });
-    expect(JSON.stringify(await h.read(eva, id))).not.toContain("12345");
+    expect(withoutGenerated(JSON.stringify(await h.read(eva, id)))).not.toContain("12345");
     await h.ok(ana, "PATCH", I(id), { documentAttachmentIds: [] });
     expect(await links()).toEqual([`photo:${photo}`]);
     expect(await h.ok(ana, "PATCH", I(id), { estimatedCostCents: null })).toMatchObject({ estimatedCostCents: null });

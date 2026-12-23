@@ -3,6 +3,14 @@ import { describe, expect, it } from "vitest";
 import { describeError, sanitizeMessage } from "./describe-error";
 import { loggerOptions } from "./logger";
 
+/**
+ * Un importe con más cifras seguidas que la hora en milisegundos (13) y que cualquier tramo de un UUID (12):
+ * no puede salir por casualidad dentro de ellos. «4820», sí.
+ */
+const AMOUNT_CENTS = 4_820_482_048_204_820;
+const AMOUNT_UNITS = "48204820482048";
+const AMOUNT = `${AMOUNT_UNITS},20`;
+
 /** Una línea del registro, tal como sale del proceso con la configuración real. */
 function logged(error: unknown): string {
   const lines: string[] = [];
@@ -17,12 +25,12 @@ function databaseError(): Error {
     severity: "ERROR",
     code: "23505",
     detail: "Key (email)=(ana@casa.test) already exists.",
-    where: "COPY core_user, line 1: Ana García 48,20 €",
+    where: `COPY core_user, line 1: Ana García ${AMOUNT} €`,
     schema: "public",
     table: "core_user",
     constraint: "core_user_email_key",
     routine: "_bt_check_unique",
-    parameters: ["ana@casa.test", "Ana García", 4820],
+    parameters: ["ana@casa.test", "Ana García", AMOUNT_CENTS],
     query: "insert into core_user values ('ana@casa.test')",
   });
 }
@@ -31,20 +39,20 @@ describe("describeError: qué se registra de un error inesperado", () => {
   it("RNF-NUC-11: de PostgreSQL salen el código, la tabla y la restricción; nunca los valores de la fila", () => {
     const line = logged(databaseError());
     expect(JSON.parse(line).err).toMatchObject({ type: "DatabaseError", code: "23505", db: { table: "core_user", constraint: "core_user_email_key" } });
-    for (const datum of ["ana@", "casa.test", "Ana", "García", "4820", "48,20", "insert into"]) expect(line).not.toContain(datum);
+    for (const datum of ["ana@", "casa.test", "Ana", "García", String(AMOUNT_CENTS), AMOUNT_UNITS, "insert into"]) expect(line).not.toContain(datum);
   });
 
   it("RNF-NUC-11: de una validación salen el campo y la clase de fallo, no el valor ni el objeto", () => {
     const error = Object.assign(new Error("Output validation failed"), {
       issues: [
-        { code: "invalid_type", path: ["items", 3, "amountCents"], message: "esperaba número, llegó «Ana 48,20»", input: "Ana 48,20" },
+        { code: "invalid_type", path: ["items", 3, "amountCents"], message: `esperaba número, llegó «Ana ${AMOUNT}»`, input: `Ana ${AMOUNT}` },
         { code: "custom", path: ["byMember", "Ana García"], message: "x" },
       ],
-      data: { name: "Ana", amountCents: 4820 },
+      data: { name: "Ana", amountCents: AMOUNT_CENTS },
     });
     const line = logged(error);
     expect(JSON.parse(line).err.issues).toEqual(["items.#.amountCents invalid_type", "byMember.[…] custom"]);
-    for (const datum of ["Ana", "48"]) expect(line).not.toContain(datum);
+    for (const datum of ["Ana", AMOUNT_UNITS, String(AMOUNT_CENTS)]) expect(line).not.toContain(datum);
   });
 
   it("RNF-NUC-11: la traza se conserva y no arrastra el mensaje, ni aunque una línea suya imite una posición", () => {

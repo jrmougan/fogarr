@@ -12,6 +12,7 @@ import { registry } from "@/modules/registry";
 import { createApp } from "./app";
 import { bootstrap, type Bootstrapped } from "./bootstrap";
 import { verifyHouseholdLedger } from "../scripts/verify-ledger";
+import { withoutGenerated } from "@/core/testing/generated";
 
 // Liquidaciones de extremo a extremo contra PostgreSQL REAL (docs/spec/02-gastos.md, apartados
 // 3.4 y 3.5, y lo que de 3.1 dependía de ellas): el arranque de verdad (`bootstrap` +
@@ -541,7 +542,7 @@ describe.skipIf(!integrationDatabaseAvailable())("gastos: liquidaciones, saldos 
       const reply = await ana.get(home.E("/balances"));
       expect(reply.status, reply.text).toBe(500);
       expect(reply.json).toMatchObject({ code: "LEDGER_INCONSISTENT", message: expect.stringContaining("no cuadran") });
-      expect(reply.text).not.toContain("1001");
+      expect(withoutGenerated(reply.text)).not.toContain("1001");
     });
   });
 

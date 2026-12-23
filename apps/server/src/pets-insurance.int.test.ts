@@ -4,6 +4,7 @@ import { createId } from "@fogarr/core/lib/ids";
 import { integrationDatabaseAvailable, integrationDb } from "@/core/testing/integration";
 import { lockPolicy, syncPoliciesOf } from "@/modules/pets/server/insurance-reminders";
 import { startPetsHarness, type Home, type PetsHarness, type User } from "./pets.harness";
+import { withoutGenerated } from "@/core/testing/generated";
 
 // Seguros, servicios y resumen de gasto contra PostgreSQL REAL (docs/spec/04-mascotas.md, apartados 3.7 y
 // 3.10). Cada prueba trabaja en un hogar nuevo.
@@ -75,7 +76,7 @@ describe.skipIf(!integrationDatabaseAvailable())("mascotas: seguros y servicios 
 
     const activity = await h.activity(home, "pets.insurancePolicy.created");
     expect(activity).toHaveLength(1);
-    expect(JSON.stringify([activity, await h.activity(home, "pets.insurancePolicy.updated")])).not.toMatch(/Aseguradora A|A-1|600000000|20000/);
+    expect(withoutGenerated(JSON.stringify([activity, await h.activity(home, "pets.insurancePolicy.updated")]))).not.toMatch(/Aseguradora A|A-1|600000000|20000/);
   });
 
   it("RF-MAS-70: las mascotas, el contacto y las fechas se validan, y una de otro hogar no existe", async () => {

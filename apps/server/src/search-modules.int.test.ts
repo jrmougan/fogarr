@@ -13,6 +13,7 @@ import { seedExpenses, systemCategoryId } from "@/modules/expenses/seed";
 import { registry } from "@/modules/registry";
 import { createApp } from "./app";
 import { bootstrap, type Bootstrapped } from "./bootstrap";
+import { withoutGenerated } from "@/core/testing/generated";
 
 // `providers.search` de los módulos instalados (RF-NUC-120 a RF-NUC-122, RF-GAS-62, RF-LIS-30,
 // RF-MAN-51, RF-MAS-123 y 05-vehiculos.md, 8.5) contra PostgreSQL REAL y por la API. Lo que hace el
@@ -150,7 +151,7 @@ describe.skipIf(!integrationDatabaseAvailable())("búsqueda del hogar: los módu
     const response = await app.request(`/api/v1/households/${person.householdId}/search?${new URLSearchParams({ q })}`, { headers: { authorization: `Bearer ${person.key}`, origin: ORIGIN } });
     const body = await response.text();
     expect(response.status, body).toBe(200);
-    expect(body).not.toMatch(/9[.,]?876[.,]?54|Cents/);
+    expect(withoutGenerated(body)).not.toMatch(/9[.,]?876[.,]?54|Cents/);
     const output = JSON.parse(body) as SearchQueryOutput;
     expect(output.errors).toEqual([]);
     return output.groups;

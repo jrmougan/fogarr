@@ -3,6 +3,7 @@ import { addToPlainDate, todayIn, type PlainDate } from "@fogarr/core/lib/dates"
 import { createId } from "@fogarr/core/lib/ids";
 import { integrationDatabaseAvailable, integrationDb } from "@/core/testing/integration";
 import { startVehiclesHarness, type Home, type Reply, type User, type VehiclesHarness } from "./vehicles.harness";
+import { withoutGenerated } from "@/core/testing/generated";
 
 // Impuesto, multas y otros costes de Vehículos, de extremo a extremo y contra PostgreSQL REAL
 // (docs/spec/05-vehiculos.md, RF-VEH-25, 27, 28, 29, 34 y 39).
@@ -341,11 +342,11 @@ describe.skipIf(!integrationDatabaseAvailable())("vehículos: impuesto, multas y
     const fine = await addFine({ description: "Alcoholemia", referenceNumber: "EXP-777", authority: "DGT", reducedUntilDate: day(8) });
     ok(await payFine(fine.id, { amountCents: 98_765, cost: { createExpense: true } }));
     const db = integrationDb();
-    const written = JSON.stringify([
+    const written = withoutGenerated(JSON.stringify([
       await db.selectFrom("core_activity").selectAll().where("householdId", "=", home.id).where("event", "like", "vehicles.%").execute(),
       await h.reminders("fine", fine.id),
       await db.selectFrom("core_notification").selectAll().where("householdId", "=", home.id).execute(),
-    ]);
+    ]));
     for (const secret of ["Alcoholemia", "EXP-777", "DGT", "98765"]) expect(written).not.toContain(secret);
     expect((await expenses())[0]?.description).toBe("Multa · León");
   });

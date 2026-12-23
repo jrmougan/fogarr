@@ -15,6 +15,7 @@ import { seedExpenses } from "@/modules/expenses/seed";
 import { registry } from "@/modules/registry";
 import { createApp } from "./app";
 import { bootstrap, type Bootstrapped } from "./bootstrap";
+import { withoutGenerated } from "@/core/testing/generated";
 
 // Ticket y OCR de extremo a extremo contra PostgreSQL REAL (docs/spec/02-gastos.md, apartado
 // 3.3): el arranque de verdad (`bootstrap` + `createApp`) en memoria, sobre una base de datos
@@ -745,7 +746,7 @@ describe.skipIf(!integrationDatabaseAvailable())("gastos: ticket y OCR (PostgreS
       expect(log).toContain("Incorrect API key provided: [clave]");
       // …sin la clave, sin la imagen y sin nada del ticket.
       for (const secret of [OCR_KEY, OCR_KEY.slice(3), photo.toString("base64").slice(0, 60), "FARMACIA", "TRATAMIENTO", "CONFIDENCIAL", "37.45", "3745", "muchas", providerUrl]) {
-        expect(log, `registro: ${secret}`).not.toContain(secret);
+        expect(withoutGenerated(log), `registro: ${secret}`).not.toContain(secret);
       }
       // Ninguna respuesta de la API lleva la clave ni la URL del proveedor.
       for (const reply of replies) {
