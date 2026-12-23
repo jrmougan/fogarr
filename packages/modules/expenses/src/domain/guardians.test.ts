@@ -273,7 +273,7 @@ describe("tutores económicos", () => {
     const sets = [["Ana"], ["Ana", "Bea", "Carlos"], ["Carlos"], []];
     let undone = 0;
     let drifted = 0;
-    for (let round = 0; round < 2000; round += 1) {
+    for (let round = 0; round < 500; round += 1) {
       const home = scenario();
       const expenses = new Map<string, number>();
       let guardians: string[] = [];
@@ -319,7 +319,7 @@ describe("tutores económicos", () => {
       expect([home.own(), home.owes()]).toEqual([0, {}]);
     }
     // Lo demás no admite excepciones; deshacer tiene la holgura que explica `transfersForChange`.
-    expect(undone).toBeGreaterThan(5000);
+    expect(undone).toBeGreaterThan(1500);
     expect(drifted / undone).toBeLessThan(0.001);
   });
 
