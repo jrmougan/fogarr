@@ -2,8 +2,10 @@
 // 6.5; docs/cambios/2026-12-09-notificaciones-en-la-web.md) y canal `PUSH` (`./push`;
 // docs/cambios/2026-12-10-app-notificaciones-y-push.md). Los módulos solo usan `notify`.
 export {
+  cancelPendingEmail,
   configureNotifications,
   countUnreadNotifications,
+  EMAIL_WAIT_MS,
   getNotification,
   householdsWithUnread,
   listNotifications,
@@ -40,7 +42,6 @@ export {
   PushHttpError,
   requestTestPush,
   sendTestPush,
-  stopPushKicks,
   type FetchLike,
   type PushMessage,
   type PushProvider,
@@ -48,3 +49,8 @@ export {
   type PushSettings,
   type PushTicket,
 } from "./push";
+export { deliverPendingEmail, EMAIL_DELIVER_JOB, EMAIL_MAX_ATTEMPTS, emailJobs, emailRetryDelayMs, type DeliverEmailResult } from "./email";
+// La parada del proceso cancela los de todos los canales.
+export { stopKicks as stopPushKicks } from "./kick";
+export { reminderNoticePrefix } from "./email/reminders";
+export { getNotificationPreferences, setNotificationPreferences } from "./preferences.service";

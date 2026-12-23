@@ -45,7 +45,7 @@ test("RF-NUC-18 (crear, desactivar y reactivar), RF-NUC-15 (quitar el segundo fa
     await expect(confirm).toHaveCount(0);
     link = await page.getByTestId("admin-password-link-value").inputValue();
     expect(link).toContain("/reset-password#token=");
-    await expect(page.getByTestId("admin-password-link")).toContainText("fogarr no envía correo");
+    await expect(page.getByTestId("admin-password-link")).toContainText("fogarr no envía este enlace");
     await page.getByRole("button", { name: "Ya lo he copiado" }).click();
     await expect(page.getByTestId("admin-password-link")).toHaveCount(0);
 

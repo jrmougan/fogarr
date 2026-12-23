@@ -17,6 +17,7 @@ import {
   updateAdminUser,
   type AdminCall,
   confirmAdmin,
+  sendTestMail,
   type ConfirmableCall,
 } from "@/core/admin";
 import { createApiKey, listApiKeys, removeApiKey } from "@/core/api-keys";
@@ -51,7 +52,7 @@ import type { IdentityCall } from "@/core/identity";
 import { claimInvite, createInvite, listInvites, previewInvite, revokeInvite } from "@/core/invites";
 import { acceptProposal, dismissProposal, listProposals } from "@/core/list-proposals";
 import type { Actor } from "@/core/kernel";
-import { countUnreadNotifications, getNotification, householdsWithUnread, listNotifications, markNotificationsRead, requestTestPush } from "@/core/notifications";
+import { countUnreadNotifications, getNotification, getNotificationPreferences, householdsWithUnread, listNotifications, markNotificationsRead, requestTestPush, setNotificationPreferences } from "@/core/notifications";
 import { listCalendar } from "@/core/calendar";
 import { completeReminder, createReminder, getReminder, listReminders, removeReminder, skipReminder, snoozeReminder, updateReminder } from "@/core/reminders";
 import { pullChanges } from "@/core/sync";
@@ -60,6 +61,7 @@ import { checkSetupCode, completeSetup, getSetupStatus } from "@/core/setup";
 import {
   changePassword,
   completePasswordReset,
+  requestPasswordReset,
   confirmTwoFactor,
   disableTwoFactor,
   getAccountSecurity,
@@ -235,6 +237,14 @@ export const coreRouter = api.core.router({
   passwordReset: {
     complete: api.core.passwordReset.complete.handler(({ input, context }) =>
       completePasswordReset(input, { hashPassword: context.deps.auth.hashPassword, clientIp: context.clientIp, now: context.deps.now() }),
+    ),
+    request: api.core.passwordReset.request.handler(({ input, context }) => requestPasswordReset(input, { clientIp: context.clientIp, now: context.deps.now() })),
+  },
+  notificationPreferences: {
+    get: api.core.notificationPreferences.get.handler(({ context }) => getNotificationPreferences(requiredActor(context.actor), { translate: context.t })),
+    // `householdId` va en la entrada: la guarda ya ha comprobado que es uno de MIS hogares.
+    set: api.core.notificationPreferences.set.handler(({ input, context }) =>
+      setNotificationPreferences(requiredActor(context.actor), context.ctx, input, { translate: context.t }),
     ),
   },
   devices: {
@@ -498,6 +508,9 @@ export const coreRouter = api.core.router({
   adminSettings: {
     get: api.core.adminSettings.get.handler(({ context }) => getInstanceSettings(adminCall(context))),
     set: api.core.adminSettings.set.handler(({ input, context }) => setInstanceSettings(adminCall(context), input)),
+  },
+  adminMail: {
+    test: api.core.adminMail.test.handler(({ context }) => sendTestMail(adminCall(context))),
   },
   adminBackups: {
     list: api.core.adminBackups.list.handler(({ context }) => listAdminBackups(adminCall(context))),

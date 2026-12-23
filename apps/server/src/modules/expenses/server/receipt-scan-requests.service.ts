@@ -6,7 +6,7 @@ import { openStreamForJob } from "@/core/attachments";
 import { instantFromDb, type TenantDb } from "@/core/db";
 import { emit, type EventSource } from "@/core/events";
 import { logger, type EventDelivery, type EventHandler, type HouseholdContext } from "@/core/kernel";
-import { notifyFrom } from "@/core/notifications";
+import { cancelPendingEmail, notifyFrom } from "@/core/notifications";
 import { requirePermission } from "@/core/permissions";
 import { loadEffectiveCategories } from "./categories.service";
 import { lockExpense } from "./expenses.repo";
@@ -279,7 +279,14 @@ export async function pendingReviewFor(ctx: HouseholdContext, db: TenantDb, expe
 
 /** Cierra la revisión de esa lectura (se guardó el gasto con ella). Dentro de la transacción del guardado. */
 export async function closeReview(tx: TenantDb, scanId: string, now: Date): Promise<void> {
-  await tx.updateTable("expenses_receipt_scan_request").set({ reviewedAt: now, updatedAt: now }).where("scanId", "=", scanId).where("reviewedAt", "is", null).execute();
+  const closed = await tx
+    .updateTable("expenses_receipt_scan_request")
+    .set({ reviewedAt: now, updatedAt: now })
+    .where("scanId", "=", scanId)
+    .where("reviewedAt", "is", null)
+    .returning("expenseId")
+    .execute();
+  for (const { expenseId } of closed) await cancelPendingEmail(tx, { types: ["expenses.receiptScan.ready"], ref: reviewRef(expenseId) });
 }
 
 /**
@@ -295,6 +302,6 @@ export async function dismissReview(ctx: HouseholdContext, input: { scanId: stri
     .where("requestedByMemberId", "=", ctx.member.id)
     .executeTakeFirst();
   if (!request) throw new NotFoundError("Lectura no encontrada");
-  if (request.reviewedAt === null) await closeReview(ctx.db, input.scanId, ctx.now);
+  if (request.reviewedAt === null) await ctx.db.transaction((tx) => closeReview(tx, input.scanId, ctx.now));
   return { id: input.scanId };
 }

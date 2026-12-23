@@ -102,7 +102,7 @@ describe("RF-NUC-18 (web): usuarios", () => {
     await userEvent.type(screen.getByLabelText("Correo electrónico"), "leo@fogarr.test");
     await press("Crear cuenta");
     expect(((await screen.findByTestId("admin-password-link-value")) as HTMLInputElement).value).toBe(URL_ONCE);
-    expect(screen.getByTestId("admin-password-link").textContent).toContain("fogarr no envía correo");
+    expect(screen.getByTestId("admin-password-link").textContent).toContain("fogarr no envía este enlace");
     await waitFor(() => expect(cached()).not.toContain("secreto-de-un-solo-uso"));
     await press("Ya lo he copiado");
     expect(screen.queryByTestId("admin-password-link")).toBeNull();

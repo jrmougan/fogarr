@@ -2,23 +2,28 @@ import type { Invite, InviteCreated, InviteCreateInput, Page } from "@fogarr/cor
 import {
   canInviteWithRole,
   evaluateInvite,
+  FeatureDisabledError,
   ForbiddenError,
   householdPolicy,
   isClaimableMember,
   isValidInviteExpiry,
   NotFoundError,
   PolicyError,
+  RateLimitedError,
   ValidationError,
   type InviteStatus,
   type MemberRole,
   type MemberStatus,
 } from "@fogarr/core/kernel";
 import type { Transaction } from "kysely";
+import { toPlainDate } from "@fogarr/core/lib/dates";
 import { createId } from "@fogarr/core/lib/ids";
 import { instantFromDb, type DB, type TenantDb } from "@/core/db";
 import { emit } from "@/core/events";
-import type { HouseholdContext } from "@/core/kernel";
+import { logger, type HouseholdContext } from "@/core/kernel";
+import { isMailActive, MailError, mailSettings, mailTranslator, nameForStranger, sendMail, webUrl } from "@/core/mail";
 import { householdNotWritable, requirePermission } from "@/core/permissions";
+import { consumeRateLimit, INVITE_MAIL_RULE } from "@/core/rate-limit";
 import { generateInviteToken } from "./token";
 
 // Invitaciones de un hogar, vistas por quien las gestiona (docs/spec/01-nucleo.md, RF-NUC-45
@@ -39,6 +44,7 @@ const INVITE_COLUMNS = [
   "createdByMemberId",
   "createdAt",
   "claimMemberId",
+  "sentToEmail",
 ] as const;
 
 interface InviteRow {
@@ -53,6 +59,7 @@ interface InviteRow {
   createdByMemberId: string | null;
   createdAt: Date;
   claimMemberId: string | null;
+  sentToEmail: string | null;
 }
 
 /** El miembro cuya ficha ocupará quien canjee la invitación (RF-NUC-33). */
@@ -105,6 +112,7 @@ function toInvite(row: InviteRow, creator: InviteCreator | null, claim: ClaimTar
     createdAt: instantFromDb(row.createdAt),
     revokedAt: instantFromDb(row.revokedAt),
     claimMember: row.claimMemberId !== null && claim ? { memberId: row.claimMemberId, displayName: claim.displayName } : null,
+    sentToEmail: row.sentToEmail,
   };
 }
 
@@ -174,8 +182,10 @@ async function prepareClaim(ctx: HouseholdContext, tx: TenantDb, memberId: strin
  * `core.member.createManaged`, es de un solo uso, concede el rol que esa ficha ya tiene y revoca el
  * enlace anterior de la misma ficha.
  *
- * TODO(core/invites): clase `GUEST` (hogares efímeros, aplazados) y envío por correo con
- * `sentToEmail` (RF-NUC-49, v1).
+ * Con `email`, además lo envía (RF-NUC-49), con la invitación ya confirmada: si el correo no sale, el
+ * enlace existe igual y la respuesta lo dice (`emailSent: false`).
+ *
+ * TODO(core/invites): clase `GUEST` (hogares efímeros, aplazados).
  * Emite `core.invite.created` (sin el token ni su prefijo) en la misma transacción.
  */
 export async function createInvite(ctx: HouseholdContext, input: InviteCreateInput): Promise<InviteCreated> {
@@ -199,6 +209,11 @@ export async function createInvite(ctx: HouseholdContext, input: InviteCreateInp
   if (!isValidInviteExpiry(expiresAt, ctx.now)) {
     throw new ValidationError("La caducidad debe ser futura y como mucho a 30 días", { field: "expiresAt" });
   }
+  if (input.email !== undefined) {
+    if (!isMailActive()) throw new FeatureDisabledError("Esta instancia no envía correo");
+    const verdict = await consumeRateLimit(`invite-mail:${ctx.actor.userId ?? ctx.member.id}`, INVITE_MAIL_RULE, ctx.now);
+    if (!verdict.allowed) throw new RateLimitedError("Demasiadas invitaciones por correo", { retryAfterSeconds: verdict.retryAfterSeconds });
+  }
   const { token, hash, prefix } = generateInviteToken();
   const row: InviteRow = {
     id: createId(),
@@ -212,6 +227,7 @@ export async function createInvite(ctx: HouseholdContext, input: InviteCreateInp
     createdByMemberId: ctx.member.id,
     createdAt: ctx.now,
     claimMemberId: claimMemberId ?? null,
+    sentToEmail: null,
   };
   let claim: ClaimTarget | null = null;
   await ctx.db.transaction(async (tx) => {
@@ -239,7 +255,54 @@ export async function createInvite(ctx: HouseholdContext, input: InviteCreateInp
     await emit(ctx, "core.invite.created", { inviteId: row.id, kind: row.kind, role: row.role }, { tx, ref: inviteRef(row.id), summaryParams: roleParam(row.role) });
   });
   const creator: InviteCreator = { displayName: ctx.member.displayName, role: ctx.member.role, status: "ACTIVE" };
-  return { ...toInvite(row, creator, claim, ctx.now), token };
+  const created = { ...toInvite(row, creator, claim, ctx.now), token };
+  if (input.email === undefined) return created;
+  const emailSent = await mailInvite(ctx, { token, expiresAt, to: input.email });
+  if (!emailSent) return { ...created, emailSent };
+  // Solo informativo: que no se pueda anotar no cambia que la invitación existe y ha salido.
+  await ctx.db
+    .updateTable("core_household_invite")
+    .set({ sentToEmail: input.email })
+    .where("id", "=", row.id)
+    .execute()
+    .catch((err: unknown) => logger.error({ err }, "no se ha podido anotar que una invitación se ha enviado"));
+  return { ...created, sentToEmail: input.email, emailSent };
+}
+
+/** Quien crea la invitación espera la respuesta. */
+const INVITE_MAIL_TIMEOUT_MS = 20_000;
+
+/**
+ * Envía el enlace, en el idioma del hogar. Nunca lanza. Quien lo recibe puede no conocer esta
+ * instancia: los nombres que parezcan una dirección no viajan (`nameForStranger`).
+ */
+async function mailInvite(ctx: HouseholdContext, invite: { token: string; expiresAt: Date; to: string }): Promise<boolean> {
+  try {
+    const { locale, t } = mailTranslator(ctx.household.locale);
+    const instance = mailSettings().instanceName;
+    const name = nameForStranger(ctx.member.displayName);
+    const household = nameForStranger(ctx.household.name);
+    const text = (key: string, params: Record<string, string | number> = {}) => t(`core.mail.invite.${key}`, { instance, ...params });
+    // El día en que caduca en la zona del hogar; el traductor escribe las fechas en UTC.
+    const date = Date.parse(toPlainDate(invite.expiresAt, ctx.household.timezone));
+    await sendMail({
+      to: invite.to,
+      locale,
+      signal: AbortSignal.timeout(INVITE_MAIL_TIMEOUT_MS),
+      content: {
+        subject: text("subject"),
+        title: text("title"),
+        paragraphs: [name !== null && household !== null ? text("body", { name, household }) : text("bodyUnnamed"), text("expires", { date })],
+        action: { label: text("action"), url: webUrl(`/i/${invite.token}`) },
+        footer: [text("footer")],
+      },
+    });
+    return true;
+  } catch (err) {
+    // De un `MailError` ya ha dejado constancia `sendMail`.
+    if (!(err instanceof MailError)) logger.error({ err }, "no se ha podido enviar una invitación por correo");
+    return false;
+  }
 }
 
 /**

@@ -1,13 +1,20 @@
 import { useState, type FormEvent } from "react";
 import { useFormatter, useTranslations } from "use-intl";
-import { useCreateInvite, useInvites, useRevokeInvite } from "@fogarr/core/client";
+import { useCreateInvite, useInvites, useRevokeInvite, useServerMeta } from "@fogarr/core/client";
 import type { Invite } from "@fogarr/core/contract";
 import { canInviteWithRole, INVITE_DEFAULT_DAYS, INVITE_MAX_USES, INVITE_ROLES, type MemberRole } from "@fogarr/core/kernel";
-import { failureText } from "@/core/api";
+import { failureText, retryAfterMinutes } from "@/core/api";
 import type { HouseholdView } from "@/core/household";
 import { Button, Card, ConfirmDialog, SelectField, TextField } from "@/ui";
 import { INVITE_DAY_OPTIONS, inviteExpiry, inviteUrl } from "./claim-member-dialog";
 import { InviteLinkField } from "./invite-link-field";
+
+/** Lo que se enseña una sola vez tras crear; `email`, si se pidió enviarla. */
+interface CreatedInvite {
+  link: string;
+  email: string | null;
+  sent: boolean;
+}
 
 /**
  * ¿Ve este miembro la sección de invitaciones? Por rol y no por el permiso efectivo: con el
@@ -18,23 +25,33 @@ export function canSeeInvites(household: HouseholdView): boolean {
   return household.type !== "PERSONAL" && canInviteWithRole(household.member.role as MemberRole, "MEMBER");
 }
 
-function CreateInviteForm({ household, onCreated }: { household: HouseholdView; onCreated(link: string): void }) {
+function CreateInviteForm({ household, onCreated }: { household: HouseholdView; onCreated(invite: CreatedInvite): void }) {
   const t = useTranslations();
   const create = useCreateInvite();
+  const meta = useServerMeta();
+  const mail = meta.data?.features.mail === true;
   const roles = INVITE_ROLES.filter((role) => canInviteWithRole(household.member.role as MemberRole, role));
   const [role, setRole] = useState<(typeof INVITE_ROLES)[number]>("MEMBER");
   const [days, setDays] = useState<number>(INVITE_DEFAULT_DAYS);
   const [maxUses, setMaxUses] = useState("1");
+  const [email, setEmail] = useState("");
 
   function submit(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
     if (create.isPending) return;
+    const to = mail ? email.trim() : "";
     create.mutate(
-      { householdId: household.id, role, expiresAt: inviteExpiry(days), maxUses: Number(maxUses) },
-      { onSuccess: (invite) => onCreated(inviteUrl(invite.token)) },
+      { householdId: household.id, role, expiresAt: inviteExpiry(days), maxUses: Number(maxUses), ...(to ? { email: to } : {}) },
+      {
+        onSuccess: (invite) => {
+          setEmail("");
+          onCreated({ link: inviteUrl(invite.token), email: to || null, sent: invite.emailSent === true });
+        },
+      },
     );
   }
 
+  const wait = retryAfterMinutes(create.error);
   return (
     <Card title={t("core.invite.createTitle")}>
       <form className="flex flex-col gap-3" onSubmit={submit} data-testid="invite-create">
@@ -61,9 +78,22 @@ function CreateInviteForm({ household, onCreated }: { household: HouseholdView; 
           value={maxUses}
           onChange={(event) => setMaxUses(event.target.value)}
         />
+        {mail ? (
+          <TextField
+            label={t("core.invite.email")}
+            hint={t("core.invite.emailHint")}
+            type="email"
+            inputMode="email"
+            autoComplete="off"
+            autoCapitalize="none"
+            spellCheck={false}
+            value={email}
+            onChange={(event) => setEmail(event.target.value)}
+          />
+        ) : null}
         {create.isError ? (
           <p role="alert" className="text-sm text-danger">
-            {failureText(create.error, t)}
+            {wait !== null && create.variables?.email ? t("core.invite.emailWait", { minutes: wait }) : failureText(create.error, t)}
           </p>
         ) : null}
         <Button type="submit" className="self-start" disabled={create.isPending}>
@@ -74,11 +104,16 @@ function CreateInviteForm({ household, onCreated }: { household: HouseholdView; 
   );
 }
 
-/** El enlace recién creado: es la única vez que se ve el token. TODO(RF-NUC-49): enviarlo por correo. */
-function CreatedLink({ link }: { link: string }) {
+/** El enlace recién creado, se haya enviado o no (RF-NUC-49): es la única vez que se ve el token. */
+function CreatedLink({ link, email, sent }: CreatedInvite) {
   const t = useTranslations();
   return (
     <Card title={t("core.invite.linkTitle")}>
+      {email ? (
+        <p role={sent ? "status" : "alert"} className={sent ? "text-sm font-medium" : "text-sm text-danger"} data-testid="invite-email">
+          {sent ? t("core.invite.emailSent", { email }) : t("core.invite.emailFailed")}
+        </p>
+      ) : null}
       <p className="text-sm text-muted">{t("core.invite.linkOnce")}</p>
       <InviteLinkField link={link} />
     </Card>
@@ -87,14 +122,14 @@ function CreatedLink({ link }: { link: string }) {
 
 /**
  * Invitaciones del hogar (RF-NUC-45 y RF-NUC-46): crear un enlace, que se copia y se envía
- * a mano, ver las creadas y revocarlas. El token solo se ve al crear.
+ * a mano o por correo (RF-NUC-49), ver las creadas y revocarlas. El token solo se ve al crear.
  */
 export function SettingsInvitesPage({ household }: { household: HouseholdView }) {
   const t = useTranslations();
   const format = useFormatter();
   const { data, isPending, isError, error } = useInvites(household.id);
   const revoke = useRevokeInvite();
-  const [link, setLink] = useState<string | null>(null);
+  const [created, setCreated] = useState<CreatedInvite | null>(null);
   const [target, setTarget] = useState<Invite | null>(null);
   const archived = household.status !== "ACTIVE";
   const items = data?.items ?? [];
@@ -107,8 +142,8 @@ export function SettingsInvitesPage({ household }: { household: HouseholdView })
   return (
     <div className="flex flex-col gap-4" data-testid="settings-invites">
       <p className="text-sm text-muted">{t(archived ? "core.invite.archivedNotice" : "core.invite.intro")}</p>
-      {archived ? null : <CreateInviteForm household={household} onCreated={setLink} />}
-      {link ? <CreatedLink key={link} link={link} /> : null}
+      {archived ? null : <CreateInviteForm household={household} onCreated={setCreated} />}
+      {created ? <CreatedLink key={created.link} {...created} /> : null}
       <section className="flex flex-col gap-2">
         <h2 className="text-sm font-semibold text-muted">{t("core.invite.listTitle")}</h2>
         {isPending ? <p className="text-sm text-muted">{t("common.loading")}</p> : null}
@@ -139,6 +174,7 @@ export function SettingsInvitesPage({ household }: { household: HouseholdView })
                   })}
                 </span>
                 {invite.createdBy ? <span className="text-sm text-muted">{t("core.invite.createdBy", { name: invite.createdBy.displayName })}</span> : null}
+                {invite.sentToEmail ? <span className="text-sm wrap-anywhere text-muted">{t("core.invite.emailSent", { email: invite.sentToEmail })}</span> : null}
               </span>
               {invite.status === "VALID" && canInviteWithRole(household.member.role as MemberRole, invite.role) ? (
                 <Button variant="secondary" onClick={() => setTarget(invite)} aria-label={t("core.invite.revokeOf", { prefix: invite.tokenPrefix })}>

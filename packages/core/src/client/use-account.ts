@@ -24,6 +24,12 @@ export function useCompletePasswordReset() {
   return useMutation(api.passwordReset.complete.mutationOptions());
 }
 
+/** «He olvidado la contraseña» (`contract.core.passwordReset.request`): la respuesta no dice si la cuenta existe. */
+export function useRequestPasswordReset() {
+  const api = useCoreApi();
+  return useMutation(api.passwordReset.request.mutationOptions({ gcTime: 0 }));
+}
+
 /** Qué protege mi cuenta (`contract.core.me.security`). Solo con sesión web. */
 export function useAccountSecurity() {
   const api = useCoreApi();

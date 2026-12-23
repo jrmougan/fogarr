@@ -1,7 +1,8 @@
 import { useFormatter, useLocale, useTranslations } from "use-intl";
-import { useInstanceStatus } from "@fogarr/core/client";
-import { isKnownValue, type InstanceStatus } from "@fogarr/core/contract";
+import { useInstanceStatus, useSendTestMail } from "@fogarr/core/client";
+import { isKnownValue, MAIL_ERROR_CODES, type InstanceStatus } from "@fogarr/core/contract";
 import { STATUS_CHECK_IDS, STATUS_LEVELS, STATUS_REASONS } from "@fogarr/core/kernel";
+import { retryAfterMinutes } from "@/core/api";
 import { Button, Card, cn, Icon } from "@/ui";
 import { ErrorNote, Fact, QueryNote, RichText } from "./admin-parts";
 import { formatBytes } from "./format-bytes";
@@ -11,14 +12,21 @@ type Check = InstanceStatus["checks"][number];
 const LEVEL_ICONS = { ok: "CircleCheck", info: "Info", warning: "TriangleAlert", error: "CircleX", unknown: "CircleAlert" } as const;
 const LEVEL_CLASSES = { ok: "text-success", info: "text-muted", warning: "text-primary", error: "text-danger", unknown: "text-muted" } as const;
 
+/** Por qué no sale el correo; un código de un servidor más nuevo se explica como un error inesperado. */
+function useMailErrorText(): (code: unknown) => string {
+  const t = useTranslations();
+  return (code) => t(`core.admin.status.mailErrors.${typeof code === "string" && isKnownValue(MAIL_ERROR_CODES, code) ? code : "UNEXPECTED"}`);
+}
+
 /** Instantes y tamaños de `params`, legibles. Lo que falte tiene un texto: un mensaje nunca se queda sin su valor. */
 function useReasonValues(): (check: Check) => Record<string, string | number> {
   const t = useTranslations();
   const format = useFormatter();
   const locale = useLocale();
+  const mailError = useMailErrorText();
   return (check) => {
     const values: Record<string, string | number> = { reason: check.reason };
-    for (const name of ["failedAt", "error", "file", "providers", "version", "apiRevision", "workerVersion", "serverVersion", "freeBytes", "totalBytes", "sizeBytes"]) values[name] = "—";
+    for (const name of ["failedAt", "sentAt", "error", "file", "providers", "version", "apiRevision", "workerVersion", "serverVersion", "freeBytes", "totalBytes", "sizeBytes"]) values[name] = "—";
     for (const name of ["lastSeenAt", "lastBackupAt"]) values[name] = t("core.admin.status.never");
     for (const [name, value] of Object.entries(check.params)) {
       if (name.endsWith("At") && !Number.isNaN(new Date(value).getTime())) values[name] = format.dateTime(new Date(value), { dateStyle: "medium", timeStyle: "short" });
@@ -26,6 +34,7 @@ function useReasonValues(): (check: Check) => Record<string, string | number> {
       // Como texto: una revisión o una versión numérica no lleva separador de miles.
       else if (value !== "") values[name] = String(value);
     }
+    if (check.reason === "mailFailing") values["error"] = mailError(check.params["code"]);
     return values;
   };
 }
@@ -82,6 +91,38 @@ function StorageCard({ storage }: { storage: InstanceStatus["storage"] }) {
   );
 }
 
+/** Envío de prueba (RF-NUC-05): siempre a la dirección de quien lo pide. */
+function MailTestCard() {
+  const t = useTranslations();
+  const test = useSendTestMail();
+  const mailError = useMailErrorText();
+  const { data } = test;
+  const wait = retryAfterMinutes(test.error);
+  return (
+    <Card title={t("core.admin.status.mailTest.title")}>
+      <p className="text-sm text-muted">{t("core.admin.status.mailTest.intro")}</p>
+      <Button variant="secondary" className="self-start" disabled={test.isPending} onClick={() => test.mutate({})} data-testid="admin-mail-test">
+        {t(test.isPending ? "core.admin.status.mailTest.sending" : "core.admin.status.mailTest.send")}
+      </Button>
+      <output className="text-sm wrap-anywhere" data-testid="admin-mail-test-sent">
+        {data?.sent ? t("core.admin.status.mailTest.sent", { to: data.to }) : ""}
+      </output>
+      {data && !data.sent ? (
+        <p role="alert" className="text-sm wrap-anywhere text-danger" data-testid="admin-mail-test-failed">
+          {t("core.admin.status.mailTest.failed", { to: data.to, error: mailError(data.error) })}
+        </p>
+      ) : null}
+      {wait !== null ? (
+        <p role="alert" className="text-sm text-danger">
+          {t("core.admin.status.mailTest.wait", { minutes: wait })}
+        </p>
+      ) : test.isError ? (
+        <ErrorNote error={test.error} />
+      ) : null}
+    </Card>
+  );
+}
+
 function CheckList({ title, checks }: { title: string; checks: readonly Check[] }) {
   if (checks.length === 0) return null;
   return (
@@ -89,7 +130,7 @@ function CheckList({ title, checks }: { title: string; checks: readonly Check[] 
       <h2 className="text-sm font-semibold text-muted">{title}</h2>
       <ul className="flex flex-col gap-2">
         {checks.map((check) => (
-          <CheckItem key={check.id} check={check} />
+          <CheckItem key={`${check.id}:${check.reason}`} check={check} />
         ))}
       </ul>
     </section>
@@ -105,6 +146,7 @@ export function AdminStatusPage() {
   if (!data) return <QueryNote query={query} />;
   // Lo peor, arriba. Un nivel que esta web no conoce no cuenta como problema, pero se ve.
   const problems = [...data.checks.filter((check) => check.level === "error"), ...data.checks.filter((check) => check.level === "warning")];
+  const sendsMail = data.checks.some((check) => check.id === "mail" && check.reason !== "mailUnavailable");
   const rest = data.checks.filter((check) => !problems.includes(check));
   return (
     <div className="flex flex-col gap-4" data-testid="admin-status">
@@ -122,6 +164,7 @@ export function AdminStatusPage() {
       </div>
       {query.isError ? <ErrorNote error={query.error} /> : null}
       <CheckList title={t("core.admin.status.problems")} checks={problems} />
+      {sendsMail ? <MailTestCard /> : null}
       <CheckList title={t("core.admin.status.rest")} checks={rest} />
       <StorageCard storage={data.storage} />
     </div>

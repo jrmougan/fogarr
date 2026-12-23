@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useFormatter, useTranslations } from "use-intl";
 import { householdExportPath, isExportInProgress, useHouseholdExport, useRequestHouseholdExport } from "@fogarr/core/client";
 import type { HouseholdExport } from "@fogarr/core/contract";
-import { apiUrl, errorCode, failureText } from "@/core/api";
+import { apiUrl, errorCode, failureText, retryAfterMinutes } from "@/core/api";
 import type { HouseholdView, WebRegistry } from "@/core/household";
 import { Button, Card, ConfirmDialog } from "@/ui";
 
@@ -29,12 +29,6 @@ function headlineKey(current: HouseholdExport | null) {
 
 function failureKey(code: string | null) {
   return code === "NO_SPACE" || code === "NOT_ALLOWED" ? (`core.export.failure.${code}` as const) : "core.export.failure.other";
-}
-
-/** Espera que pide un 429, en segundos, o `null`. */
-function retryAfterSeconds(error: unknown): number | null {
-  const seconds = (error as { data?: { retryAfterSeconds?: unknown } | null } | null)?.data?.retryAfterSeconds;
-  return typeof seconds === "number" ? seconds : null;
 }
 
 /** La exportación lista: su descarga o, si la pidió otra persona, de quién es. */
@@ -105,8 +99,8 @@ export function SettingsExportPage({ household, registry }: { household: Househo
   }
 
   function requestError(): string {
-    const wait = errorCode(request.error) === "RATE_LIMITED" ? retryAfterSeconds(request.error) : null;
-    if (wait !== null) return t("core.export.rateLimited", { minutes: Math.max(1, Math.ceil(wait / 60)) });
+    const minutes = retryAfterMinutes(request.error);
+    if (minutes !== null) return t("core.export.rateLimited", { minutes });
     return failureText(request.error, t);
   }
 

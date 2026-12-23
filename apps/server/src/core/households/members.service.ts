@@ -222,7 +222,8 @@ export async function applyDeparture(tx: { db: TenantDb; global: Transaction<DB>
   await unassignMember(tx.db, member.id);
   // Sale de los turnos (RF-NUC-168 g); si alguno se queda sin nadie, avisa a OWNER y ADMIN.
   await leaveRotations(tx.db, member.id, { now, actorMemberId: departure.actorMemberId });
-  // TODO(core/households): borrar sus preferencias (RF-NUC-39).
+  // Si vuelve, empieza con los avisos por defecto.
+  if (member.userId !== null) await tx.db.deleteFrom("core_notification_preference").where("userId", "=", member.userId).execute();
 }
 
 export interface RemoveMemberOptions {

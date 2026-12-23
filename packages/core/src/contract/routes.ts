@@ -115,6 +115,11 @@ import {
   pairingCreateInputSchema,
   passwordResetCompleteInputSchema,
   passwordResetCompleteOutputSchema,
+  passwordResetRequestInputSchema,
+  passwordResetRequestOutputSchema,
+  householdNotificationPreferencesSchema,
+  notificationPreferencesSchema,
+  notificationPreferencesSetInputSchema,
   pushTokenInputSchema,
   pushTokenOutputSchema,
   registerInputSchema,
@@ -146,7 +151,7 @@ import {
  * TODO(core): añadir, al implementar cada servicio, el resto de procedimientos de
  * docs/spec/01-nucleo.md, apartado 5: `members.leaveCheck/…ModuleAccess/setPreferences`,
  * `modules.…Settings`, `attachments.link/unlink`, `calendar`,
- * `notificationPreferences`, `sync`, `realtime`.
+ * `sync`, `realtime`.
  */
 
 /** El tipo de hogar no admite la operación (RF-NUC-20). */
@@ -355,6 +360,26 @@ export const coreContract = {
       })
       .input(passwordResetCompleteInputSchema)
       .output(passwordResetCompleteOutputSchema),
+    // Pública. Responde lo mismo, y sin esperar a nada que dependa de ello, exista o no la cuenta.
+    request: base
+      .meta({ public: true, since: 49 })
+      .errors({ FEATURE_DISABLED })
+      .route({ method: "POST", path: "/password-reset/request", successStatus: 202, summary: "«He olvidado la contraseña»: envía un enlace por correo si la cuenta existe; la respuesta no lo dice" })
+      .input(passwordResetRequestInputSchema)
+      .output(passwordResetRequestOutputSchema),
+  },
+  // Mis preferencias de avisos (RF-NUC-94). Sesión web o dispositivo; con una clave de API, solo leer.
+  notificationPreferences: {
+    get: base
+      .meta({ since: 49 })
+      .route({ method: "GET", path: "/me/notification-preferences", summary: "Mis preferencias de avisos, por hogar" })
+      .input(z.object({}))
+      .output(notificationPreferencesSchema),
+    set: base
+      .meta({ since: 49 })
+      .route({ method: "PUT", path: "/me/notification-preferences", summary: "Cambia mis preferencias de avisos en un hogar" })
+      .input(notificationPreferencesSetInputSchema)
+      .output(householdNotificationPreferencesSchema),
   },
   devices: {
     // Exige SESIÓN WEB (ni dispositivo ni clave de API): un dispositivo no empareja otros.
@@ -566,7 +591,7 @@ export const coreContract = {
       .output(pageOf(inviteSchema)),
     create: base
       .meta({ module: "core", permission: "core.member.invite", since: 4 })
-      .errors({ POLICY_NOT_ALLOWED, MEMBER_ALREADY_CLAIMED })
+      .errors({ POLICY_NOT_ALLOWED, MEMBER_ALREADY_CLAIMED, FEATURE_DISABLED })
       .route({
         method: "POST",
         path: householdRoute("/invites"),

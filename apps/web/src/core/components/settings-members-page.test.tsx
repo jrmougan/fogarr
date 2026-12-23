@@ -75,7 +75,7 @@ describe("dar una cuenta a un miembro que no la tiene", () => {
   });
 
   it("RF-NUC-33 (web): en «Invitaciones» se distingue para quién es", async () => {
-    await renderWithApp(<SettingsInvitesPage household={base} />, { fetch: () => Response.json({ items: [invite], nextCursor: null }) });
+    await renderWithApp(<SettingsInvitesPage household={base} />, { fetch: (request) => Response.json(new URL(request.url).pathname === "/api/v1/meta" ? { features: {} } : { items: [invite], nextCursor: null }) });
     expect((await screen.findByTestId("invite-claim-for")).textContent).toBe("Para vincular a Abuela");
   });
 });

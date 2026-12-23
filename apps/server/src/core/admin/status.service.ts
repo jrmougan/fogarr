@@ -9,6 +9,7 @@ import { getRootDb } from "@/core/db/root";
 import { readInstanceSetting, requireInstanceAdmin, writeInstanceSetting } from "@/core/instance";
 import { defineJob } from "@/core/jobs";
 import { logger } from "@/core/kernel";
+import { isMailActive, mailSettings, readMailState } from "@/core/mail";
 import { adminConfig, type AdminCall } from "./config";
 import { HEARTBEAT_STALE_MS, statusChecks, type StatusFacts } from "./status-checks";
 
@@ -64,13 +65,14 @@ async function databaseBytes(): Promise<number> {
 export async function getInstanceStatus(call: AdminCall): Promise<InstanceStatus> {
   await requireInstanceAdmin(call.actor);
   const { env, ocrProviders, startedAt } = adminConfig();
-  const [heartbeat, last, directory, disk, attachments, database] = await Promise.all([
+  const [heartbeat, last, directory, disk, attachments, database, mail] = await Promise.all([
     measure("latido del trabajador", readHeartbeat, null),
     measure("última copia", readLastBackup, null),
     measure("carpeta de copias", () => readBackupDirectory(backupDirectoryOf(env.FOGARR_DATA_DIR)), null),
     measure("disco", () => readDisk(env.FOGARR_DATA_DIR), null),
     measure("adjuntos", attachmentBytes, 0),
     measure("base de datos", databaseBytes, 0),
+    isMailActive() ? measure("correo", readMailState, { sentAt: null, failure: null }) : null,
   ]);
   const checks = statusChecks({
     now: call.now,
@@ -95,6 +97,7 @@ export async function getInstanceStatus(call: AdminCall): Promise<InstanceStatus
     push: env.FOGARR_PUSH === "off" ? "off" : env.FOGARR_PUSH_CONTENT,
     pairing: env.FOGARR_DEVICE_PAIRING === "on",
     ocrProviders,
+    mail: mail && { ...mail, insecure: mailSettings().insecure },
   });
   return {
     checkedAt: call.now.toISOString(),

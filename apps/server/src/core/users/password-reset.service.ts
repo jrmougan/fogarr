@@ -1,5 +1,5 @@
 import type { PasswordResetCompleteInput, PasswordResetCompleteOutput } from "@fogarr/core/contract";
-import type { Transaction } from "kysely";
+import type { Kysely, Transaction } from "kysely";
 import { DeniedError, RateLimitedError } from "@fogarr/core/kernel";
 import { createId } from "@fogarr/core/lib/ids";
 import type { DB } from "@/core/db";
@@ -36,18 +36,24 @@ export async function deletePasswordResets(trx: Transaction<DB>, userId: string)
   await trx.deleteFrom("core_verification").where("value", "=", userId).where("identifier", "like", RESET_IDENTIFIER_LIKE).execute();
 }
 
+/** Anula UN enlace. */
+export async function deletePasswordReset(db: Kysely<DB>, token: string): Promise<void> {
+  await db.deleteFrom("core_verification").where("identifier", "=", resetIdentifierOf(token)).execute();
+}
+
 /**
  * Crea un enlace de un solo uso para fijar la contraseña de una cuenta, en la transacción de quien
  * llama, que ya la tiene bloqueada (`lockUser`) y ha comprobado que puede tenerlo.
  *
  * Se guarda el sha256 del token, nunca el token. Un enlace nuevo anula los anteriores del
- * mismo usuario: solo vale el último.
+ * mismo usuario: solo vale el último. Con `keepOthers`, no
+ * («he olvidado la contraseña»).
  */
-export async function issuePasswordReset(trx: Transaction<DB>, userId: string, options: { now: Date; ttlMs: number }): Promise<{ token: string; expiresAt: Date }> {
+export async function issuePasswordReset(trx: Transaction<DB>, userId: string, options: { now: Date; ttlMs: number; keepOthers?: boolean }): Promise<{ token: string; expiresAt: Date }> {
   const { now } = options;
   const token = generateResetToken();
   const expiresAt = new Date(now.getTime() + options.ttlMs);
-  await deletePasswordResets(trx, userId);
+  if (!options.keepOthers) await deletePasswordResets(trx, userId);
   await trx
     .insertInto("core_verification")
     .values({ id: createId(), identifier: resetIdentifierOf(token), value: userId, expiresAt, createdAt: now, updatedAt: now })
@@ -58,8 +64,7 @@ export async function issuePasswordReset(trx: Transaction<DB>, userId: string, o
 /**
  * Crea un enlace de restablecimiento para la cuenta de ese correo, o `null` si no existe. Lo llama
  * SOLO quien ya tiene acceso al servidor (`fogarr user reset-password`); desde la web lo genera un
- * administrador (`@/core/admin`). TODO(core/mail): envío por correo y «he olvidado la contraseña»
- * cuando haya SMTP.
+ * administrador (`@/core/admin`) y, por correo, `./password-reset-request.service`.
  */
 export async function createPasswordReset(email: string, options: { now: Date }): Promise<CreatedPasswordReset | null> {
   const normalized = email.trim().toLowerCase();

@@ -55,6 +55,13 @@ export function errorText(error: unknown): string | null {
   return typeof message === "string" && message.length > 0 ? message : null;
 }
 
+/** Minutos que pide esperar un 429 (`data.retryAfterSeconds`), o `null` si el error es otro o no lo dice. */
+export function retryAfterMinutes(error: unknown): number | null {
+  if (errorStatus(error) !== 429) return null;
+  const seconds = (error as { data?: { retryAfterSeconds?: unknown } | null }).data?.retryAfterSeconds;
+  return typeof seconds === "number" ? Math.max(1, Math.ceil(seconds / 60)) : null;
+}
+
 /**
  * Qué decir de un fallo cualquiera: el texto del servidor si lo hay; si no, distingue «el servidor ha
  * fallado» (ha respondido un 5xx) de «no hay conexión» (no ha respondido nadie).

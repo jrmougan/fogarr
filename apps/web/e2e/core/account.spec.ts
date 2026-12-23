@@ -25,7 +25,7 @@ async function signIn(page: Page, email: string, password: string): Promise<void
   await page.getByRole("button", { name: "Entrar", exact: true }).click();
 }
 
-test("RF-NUC-12 (nombre e idioma en la web), RF-NUC-13 (cambiar y restablecer por CLI; sin correo ni dispositivos), RF-NUC-67 (perfil y seguridad de /account): nombre e idioma → contraseña → salir → entrar con la nueva → restablecer con el enlace", async ({ page, browser, baseURL }, testInfo) => {
+test("RF-NUC-12 (nombre e idioma en la web), RF-NUC-13 (cambiar y restablecer por CLI; sin dispositivos), RF-NUC-67 (perfil y seguridad de /account): nombre e idioma → contraseña → salir → entrar con la nueva → restablecer con el enlace", async ({ page, browser, baseURL }, testInfo) => {
   const problems: string[] = [];
   const authRequests: string[] = [];
   const origin = String(baseURL);
@@ -166,12 +166,9 @@ test("RF-NUC-12 (nombre e idioma en la web), RF-NUC-13 (cambiar y restablecer po
     await expect(own.getByTestId("dashboard")).toBeVisible();
   });
 
-  await test.step("RF-NUC-13 (restablecer por CLI): sin enlace, la página explica cómo conseguirlo y no pregunta ningún correo", async () => {
-    await other.goto("/login");
-    await other.getByRole("link", { name: "¿Has olvidado la contraseña?" }).click();
-    await expect(other).toHaveURL(/\/reset-password$/);
-    await expect(other.getByTestId("reset-help")).toBeVisible();
-    await expect(other.getByText("fogarr user reset-password")).toBeVisible();
+  await test.step("RF-NUC-13 (restablecer por CLI): sin enlace, la página no pide nada y lleva a pedirlo por correo", async () => {
+    await other.goto("/reset-password");
+    await expect(other.getByRole("link", { name: "Pedir un enlace por correo" })).toHaveAttribute("href", "/forgot-password");
     await expect(other.getByRole("textbox")).toHaveCount(0);
   });
 
@@ -203,6 +200,7 @@ test("RF-NUC-12 (nombre e idioma en la web), RF-NUC-13 (cambiar y restablecer po
     await again.getByTestId("reset-form").getByLabel("Repite la contraseña nueva").fill("e2e-una-cuarta-contraseña");
     await again.getByTestId("reset-form").getByRole("button", { name: "Guardar la contraseña" }).click();
     await expect(again.getByTestId("reset-error")).toContainText("El enlace no es válido o ha caducado");
+    await expect(again.getByRole("link", { name: "Pedir un enlace por correo" })).toBeVisible();
     await reused.close();
 
     await other.getByRole("link", { name: "Volver a iniciar sesión" }).click();

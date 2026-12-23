@@ -8,7 +8,7 @@ import { removeDocumentsFor } from "@/core/documents";
 import { emit } from "@/core/events";
 import type { Translate } from "@/core/i18n";
 import type { HouseholdContext } from "@/core/kernel";
-import { notify } from "@/core/notifications";
+import { cancelPendingEmail, notify } from "@/core/notifications";
 import { requirePermission } from "@/core/permissions";
 import { releaseAttachments, setAttachments } from "./attachment-links";
 import { canManageLog, lockVehicle, readVehicle, refOf, requireManageLog, sourceOf, todayOf, writableVehicle, type VehicleRow } from "./common";
@@ -115,10 +115,16 @@ export async function loadOpenIssues(ctx: HouseholdContext, vehicle: VehicleRow)
 const announce = (ctx: HouseholdContext, tx: TenantDb, event: "updated" | "deleted", vehicle: VehicleRow, issue: { id: string; title: string }) =>
   emit(ctx, `vehicles.issue.${event}`, { vehicleId: vehicle.id, issueId: issue.id }, { tx, ref: refOf("issue", issue.id), summaryParams: { title: issue.title, vehicle: vehicle.name } });
 
-const announceStatus = (ctx: HouseholdContext, tx: TenantDb, vehicle: VehicleRow, issue: { id: string; title: string }, from: VehicleIssueStatus, to: VehicleIssueStatus) =>
-  emit(ctx, "vehicles.issue.statusChanged", { vehicleId: vehicle.id, issueId: issue.id, from, to }, { tx, ref: refOf("issue", issue.id), summaryParams: { title: issue.title, vehicle: vehicle.name }, changes: { status: { from, to } } });
+/** Anota el cambio de estado y, resuelta, retira lo que se avisó y aún no ha salido por correo. */
+async function announceStatus(ctx: HouseholdContext, tx: TenantDb, vehicle: VehicleRow, issue: { id: string; title: string }, from: VehicleIssueStatus, to: VehicleIssueStatus): Promise<void> {
+  if (to === "RESOLVED") await forgetReported(tx, issue.id);
+  await emit(ctx, "vehicles.issue.statusChanged", { vehicleId: vehicle.id, issueId: issue.id, from, to }, { tx, ref: refOf("issue", issue.id), summaryParams: { title: issue.title, vehicle: vehicle.name }, changes: { status: { from, to } } });
+}
 
 const readingOf = (issueId: string, date: PlainDate, km: number | null) => ({ sourceType: "issue", sourceId: issueId, source: "ISSUE", date, km }) as const;
+
+/** Resuelta o borrada: que alguien la apuntó ya no hace falta por correo. */
+const forgetReported = (tx: TenantDb, issueId: string): Promise<void> => cancelPendingEmail(tx, { types: ["vehicles.issue.reported"], ref: refOf("issue", issueId) });
 
 /** A quien conduce el vehículo y a quien administra el hogar, salvo a quien la apunta (RF-VEH-18 a). */
 async function notifyReported(ctx: HouseholdContext, tx: TenantDb, vehicle: VehicleRow, issue: { id: string; title: string }): Promise<void> {
@@ -244,6 +250,7 @@ export async function removeIssue(ctx: HouseholdContext, input: In["issues"]["re
     const source = sourceOf(ctx, tx);
     await releaseAttachments(ctx, tx, [refOf("issue", row.id)]);
     await setDerivedReading(source, vehicle.id, readingOf(row.id, row.occurredDate, null));
+    await forgetReported(tx, row.id);
     await tx.deleteFrom("vehicles_issue").where("id", "=", row.id).execute();
     await removeDocumentsFor(ctx, refOf("issue", row.id), { tx });
     await announce(ctx, tx, "deleted", vehicle, row);

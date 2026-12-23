@@ -10,11 +10,12 @@ import {
   type ReminderNotice,
 } from "@fogarr/core/kernel";
 import { addToPlainDate, startOfDayUtc, toPlainDate, todayIn } from "@fogarr/core/lib/dates";
+import type { TenantDb } from "@/core/db";
 import { documentReadersFrom, entityReadersFrom, documentsOfActiveModules } from "@/core/document-access";
 import { emitFrom } from "@/core/events";
 import { defineJob, forEachCoreHousehold, type HouseholdJobScope } from "@/core/jobs";
 import { logger } from "@/core/kernel";
-import { notifyFrom } from "@/core/notifications";
+import { notifyFrom, reminderNoticePrefix } from "@/core/notifications";
 import { remindersConfig } from "./config";
 import { advanceRoutines, wallClock } from "./routines";
 import { activeReminderModules, baseQuery, dueOf, lockReminder, lockSeries, refOf, titleParam, type ReminderRecord } from "./store";
@@ -41,6 +42,23 @@ const noticeInput = (record: Pick<ReminderRecord, "dueDate" | "dueAt" | "leadTim
   missedPolicy: record.missedPolicy,
   overdueNotifyMinutes: record.overdueNotifyMinutes,
 });
+
+/**
+ * De un recordatorio solo se escribe por correo cuando ya está vencido, y UNA vez por vencimiento
+ * (RF-NUC-92). Ni el aviso previo, ni el de su hora, ni las rutinas y tomas, que tienen los suyos.
+ */
+async function isFirstOverdueMail(tx: TenantDb, record: ReminderRecord, notice: ReminderNotice, timeZone: string): Promise<boolean> {
+  const due = dueOf(record);
+  if (record.missedPolicy !== "KEEP" || notice.reason === "DUE" || !isReminderOverdue(due, timeZone, notice.at)) return false;
+  const mailed = await tx
+    .selectFrom("core_notification")
+    .select("id")
+    .where("dedupeKey", "like", `${reminderNoticePrefix(record.id, due)}%`)
+    .where("emailStatus", "in", ["PENDING", "SENT"])
+    .limit(1)
+    .executeTakeFirst();
+  return mailed === undefined;
+}
 
 /** Avisa de un recordatorio si sigue tocando. La fila bloqueada decide: otra réplica espera y ya no encuentra aviso. */
 async function notifyReminder(scope: HouseholdJobScope, reminderId: string): Promise<boolean> {
@@ -81,6 +99,7 @@ async function notifyReminder(scope: HouseholdJobScope, reminderId: string): Pro
         params: { title: titleParam(record), due: wallClock(due, timezone) },
         ref: refOf(record),
         dedupeKey: reminderNoticeKey(record.id, due, notice),
+        email: await isFirstOverdueMail(tx, record, notice, timezone),
       },
     );
     await emitFrom(

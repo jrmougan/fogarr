@@ -21,7 +21,11 @@ const FACTS: StatusFacts = {
   push: "generic",
   pairing: true,
   ocrProviders: ["gemini"],
+  mail: null,
 };
+const mail = (change: Partial<NonNullable<StatusFacts["mail"]>>): Partial<StatusFacts> => ({ mail: { sentAt: null, failure: null, insecure: false, ...change } });
+const SENT_AT = "2026-12-22T11:00:00.000Z";
+const FAILURE = { at: "2026-12-22T11:30:00.000Z", code: "AUTH" } as const;
 const lastOk = FACTS.backup.last as NonNullable<StatusFacts["backup"]["last"]>;
 const failed = { ...lastOk, ok: false, file: null, sizeBytes: null, error: "se rompió" };
 const backup = (change: Partial<StatusFacts["backup"]>): Partial<StatusFacts> => ({ backup: { ...FACTS.backup, ...change } });
@@ -64,7 +68,11 @@ const CASES: Array<[StatusCheckId, StatusReason, string, Partial<StatusFacts>, R
   ["pairing", "pairingOff", "apagado", { pairing: false }, {}],
   ["ocr", "ocrOn", "dos proveedores", { ocrProviders: ["gemini", "openrouter"] }, { providers: "gemini, openrouter" }],
   ["ocr", "ocrOff", "ninguno", { ocrProviders: [] }, {}],
-  ["mail", "mailUnavailable", "siempre", {}, {}],
+  ["mail", "mailUnavailable", "sin SMTP", {}, {}],
+  ["mail", "mailUntested", "sin ningún envío", mail({}), {}],
+  ["mail", "mailOk", "el último salió", mail({ sentAt: SENT_AT }), { sentAt: SENT_AT }],
+  ["mail", "mailFailing", "el último falló, aunque antes salieran", mail({ sentAt: SENT_AT, failure: FAILURE }), { failedAt: FAILURE.at, code: "AUTH" }],
+  ["mail", "mailInsecure", "sin cifrar", mail({ insecure: true }), {}],
   ["version", "versionInstalled", "siempre", {}, { version: "1.2.3", apiRevision: 43 }],
 ];
 
@@ -76,6 +84,15 @@ describe("statusChecks", () => {
   it("RF-NUC-05: todos los motivos tienen su caso y las comprobaciones salen en su orden", () => {
     expect([...new Set(CASES.map(([, reason]) => reason))].sort()).toEqual([...STATUS_REASONS].sort());
     expect(statusChecks(FACTS).map((check) => check.id)).toEqual([...STATUS_CHECK_IDS]);
+  });
+});
+
+describe("statusChecks: correo sin cifrar", () => {
+  it("RF-NUC-05: se avisa además de cómo va, no en su lugar", () => {
+    const reasons = (change: Partial<StatusFacts>) => statusChecks({ ...FACTS, ...change }).filter((check) => check.id === "mail").map((check) => check.reason);
+    expect(reasons(mail({ insecure: true, sentAt: SENT_AT }))).toEqual(["mailInsecure", "mailOk"]);
+    expect(reasons(mail({ insecure: true, failure: FAILURE }))).toEqual(["mailInsecure", "mailFailing"]);
+    expect(reasons(mail({ sentAt: SENT_AT }))).toEqual(["mailOk"]);
   });
 });
 
