@@ -307,7 +307,7 @@ export const coreRouter = api.core.router({
       return freshDetail(context);
     }),
     transferOwnership: api.core.households.transferOwnership.handler(async ({ input, context }) => {
-      await transferOwnership(context.ctx, input);
+      await transferOwnership(context.ctx, input, await identityCall(context));
       return freshDetail(context);
     }),
     remove: api.core.households.remove.handler(async ({ input, context }) => removeHousehold(context.ctx, input, await identityCall(context))),

@@ -74,11 +74,11 @@ export function useSetHouseholdType() {
   return useMutation(api.households.setType.mutationOptions({ onSuccess: invalidate }));
 }
 
-/** Pasa la propiedad a otro miembro (`contract.core.households.transferOwnership`): yo quedo como `ADMIN`. */
+/** Pasa la propiedad a otro miembro (`contract.core.households.transferOwnership`): yo quedo como `ADMIN`. Lleva la contraseña: `gcTime: 0`. */
 export function useTransferOwnership() {
   const api = useCoreApi();
   const invalidate = useInvalidateCore();
-  return useMutation(api.households.transferOwnership.mutationOptions({ onSuccess: invalidate }));
+  return useMutation(api.households.transferOwnership.mutationOptions({ gcTime: 0, onSuccess: invalidate }));
 }
 
 /**

@@ -311,7 +311,8 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   `account-removal.int.test.ts` y `household-removal-tables.int.test.ts`. Los ficheros de un hogar borrado los quita
   `core.household.purgeFiles` a partir de `core_household_removal`. Una clase nueva de `core_security_event` se añade a
   `SECURITY_EVENT_KINDS` con su texto. Faltan: la aplicación (enlazar a `/account/delete`) y separar una cuenta
-  de un miembro ya vinculado. Sus decisiones están por confirmar en la propuesta.
+  de un miembro ya vinculado. Sus decisiones están confirmadas (2026-12-23) en la propuesta, salvo que borrar un hogar tendrá 7 días para
+  arrepentirse (otra propuesta, sin construir).
 - **Hogares, miembros y módulos por hogar**: existen (API revisión 3 y web: `/households`,
   `/h/{id}/settings`). El estado «Saldando cuentas» (`SETTLING`, API revisión 23;
   `docs/cambios/2026-12-10-hogar-saldando-cuentas.md`) lo fija y lo quita el `OWNER` en la zona
@@ -900,7 +901,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   decisiones de sus propuestas están confirmadas, salvo dos que siguen abiertas
   (`docs/spec/99-preguntas-abiertas.md`): cámara del sistema o propia, y qué enseña el widget
   de Listas.
-- Trazabilidad: `pnpm spec:check` da PEND, con la cuenta y el ciclo de vida del hogar (RF-NUC-14, 17, 26, 28, 33, 141 y 172), con «Primeros pasos» y el código de instalación, «Imputar a» (RF-NUC-174), Mantenimiento, Vehículos (46 de 56, sus 23 MVP incluidos), Mascotas (62 de 73, sus 39 MVP incluidos), las propuestas a listas (RF-NUC-170 y 171, RF-LIS-36) y la agenda (RF-NUC-105 descartado) (118 del núcleo, con la actividad y la búsqueda, cuyos 59 requisitos MVP
+- Trazabilidad: `pnpm spec:check` da 371 de 453, con la cuenta y el ciclo de vida del hogar (RF-NUC-14, 17, 26, 28, 33, 141 y 172), con «Primeros pasos» y el código de instalación, «Imputar a» (RF-NUC-174), Mantenimiento, Vehículos (46 de 56, sus 23 MVP incluidos), Mascotas (62 de 73, sus 39 MVP incluidos), las propuestas a listas (RF-NUC-170 y 171, RF-LIS-36) y la agenda (RF-NUC-105 descartado) (125 del núcleo, con la actividad y la búsqueda, cuyos 59 requisitos MVP
   tienen ya alguna prueba; los 53 MVP de Gastos y los 18 MVP de Listas, migración desde
   killbill incluida, 2 v1 de Listas en la aplicación, RF-LIS-17 y 18, en parte, y 2 v1 de
   Gastos: RF-GAS-57 y, en parte, RF-GAS-75 en la aplicación, sin «Editar» en «Pendientes»).

@@ -81,7 +81,8 @@ export const accountRemoveOutputSchema = z.object({ removed: z.literal(true) });
 export const householdSetTypeInputSchema = z.object({ type: z.enum(["PERSONAL", "HOME", "GROUP", "EPHEMERAL"]) });
 export type HouseholdSetTypeInput = z.infer<typeof householdSetTypeInputSchema>;
 
-export const householdTransferInputSchema = z.object({ memberId: z.string().min(1).max(64) });
+/** `households.transferOwnership`. Sin `password` solo en una cuenta que no tiene. */
+export const householdTransferInputSchema = z.object({ memberId: z.string().min(1).max(64), password: passwordField.optional() });
 export type HouseholdTransferInput = z.infer<typeof householdTransferInputSchema>;
 
 /** `households.remove`. `confirmName`: el nombre del hogar, escrito a mano. */

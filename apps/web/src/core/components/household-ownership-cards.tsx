@@ -62,12 +62,16 @@ export function ConvertHouseholdCard({ household, onDone }: CardProps) {
   );
 }
 
-/** Pasar la propiedad a otro miembro activo con cuenta (RF-NUC-35). */
+/** Pasar la propiedad a otro miembro activo con cuenta (RF-NUC-35): como borrar el hogar, pide quién eres. */
 export function TransferOwnershipCard({ household, onDone }: CardProps) {
   const t = useTranslations();
   const router = useRouter();
   const members = useMembers(household.id);
+  const errorTextOf = useSecurityErrorText();
+  const proof = useIdentityProof();
   const transfer = useTransferOwnership();
+  const { pending, run } = useOneShot();
+  const [failure, setFailure] = useState<string | null>(null);
   const [memberId, setMemberId] = useState("");
   const [open, setOpen] = useState(false);
   const candidates = (members.data?.items ?? []).filter((member) => member.status === "ACTIVE" && member.hasAccount && !member.isSelf);
@@ -76,7 +80,29 @@ export function TransferOwnershipCard({ household, onDone }: CardProps) {
 
   function close(): void {
     setOpen(false);
-    transfer.reset();
+    setFailure(null);
+    proof.setPassword("");
+  }
+
+  function start(): void {
+    // «Has entrado hace poco» caduca mientras la página está abierta.
+    void proof.check.refetch();
+    setOpen(true);
+  }
+
+  async function submit(event?: FormEvent): Promise<void> {
+    event?.preventDefault();
+    if (pending || !target || !proof.ready) return;
+    setFailure(null);
+    const result = await run(transfer, { householdId: household.id, memberId: target.id, ...proof.input });
+    if (result.ok) {
+      close();
+      onDone(t("core.settings.transferred", { member: target.displayName }));
+      void router.invalidate();
+      return;
+    }
+    setFailure(errorTextOf(result.error));
+    proof.failed(result.error);
   }
 
   let body;
@@ -100,7 +126,7 @@ export function TransferOwnershipCard({ household, onDone }: CardProps) {
           onChange={(event) => setMemberId(event.target.value)}
           options={[{ value: "", label: t("core.settings.transferChoose") }, ...candidates.map((member) => ({ value: member.id, label: member.displayName }))]}
         />
-        <Button variant="danger" className="self-start" disabled={!target} onClick={() => setOpen(true)} data-testid="household-transfer">
+        <Button variant="danger" className="self-start" disabled={!target} onClick={start} data-testid="household-transfer">
           {t("core.settings.transfer")}
         </Button>
       </>
@@ -117,24 +143,20 @@ export function TransferOwnershipCard({ household, onDone }: CardProps) {
         confirmLabel={t("core.settings.transfer")}
         cancelLabel={t("common.cancel")}
         danger
-        pending={transfer.isPending}
+        pending={pending}
+        confirmDisabled={!proof.ready}
         onCancel={close}
-        onConfirm={() => {
-          if (!target) return;
-          transfer.mutate(
-            { householdId: household.id, memberId: target.id },
-            {
-              onSuccess: () => {
-                close();
-                onDone(t("core.settings.transferred", { member: target.displayName }));
-                void router.invalidate();
-              },
-            },
-          );
-        }}
+        onConfirm={() => void submit()}
       >
         <p>{t("core.settings.transferConfirmBody", { member: target?.displayName ?? "" })}</p>
-        {transfer.isError ? <ErrorNote error={transfer.error} /> : null}
+        <form className="flex flex-col gap-3 text-text" onSubmit={(event) => void submit(event)} data-testid="household-transfer-form">
+          {proof.check.data ? <IdentityProofField proof={proof} disabled={pending} /> : <QueryNote query={proof.check} />}
+          {failure ? (
+            <p role="alert" className="text-danger" data-testid="household-transfer-error">
+              {failure}
+            </p>
+          ) : null}
+        </form>
       </ConfirmDialog>
     </Card>
   );

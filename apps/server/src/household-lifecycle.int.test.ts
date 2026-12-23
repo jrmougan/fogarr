@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { holdInTransaction, integrationDatabaseAvailable, integrationDb, waitForLockWaiters } from "@/core/testing/integration";
-import { H, startHouseholdServer, type HouseholdServer, type Person } from "./household.harness";
+import { H, PASSWORD, startHouseholdServer, type HouseholdServer, type Person } from "./household.harness";
 
 describe.skipIf(!integrationDatabaseAvailable())("tipo y propiedad de un hogar (HTTP y PostgreSQL)", () => {
   let server: HouseholdServer;
@@ -12,7 +12,11 @@ describe.skipIf(!integrationDatabaseAvailable())("tipo y propiedad de un hogar (
   const members: Record<string, string> = {};
 
   const setType = (user: Person, type: string, household = id) => user.send("POST", H(household, "/type"), { type });
-  const transfer = (user: Person, memberId: string, household = id) => user.send("POST", H(household, "/transfer-ownership"), { memberId });
+  /** Con la contraseña y el límite de intentos a cero: lo suyo tiene su prueba. */
+  const transfer = async (user: Person, memberId: string, household = id) => {
+    await server.forgetRateLimits();
+    return user.send("POST", H(household, "/transfer-ownership"), { memberId, password: PASSWORD });
+  };
   const roles = async (household = id) =>
     Object.fromEntries((await integrationDb().selectFrom("core_member").select(["displayName", "role"]).where("householdId", "=", household).execute()).map((row) => [row.displayName, row.role]));
 
@@ -100,6 +104,41 @@ describe.skipIf(!integrationDatabaseAvailable())("tipo y propiedad de un hogar (
     expect((await roles())["Olga"]).toBe("OWNER");
   });
 
+  it("RF-NUC-35 (contraseña): sin ella o con otra no se cede nada, los intentos se limitan y a quien no puede ceder ni se le mira", async () => {
+    await server.forgetRateLimits();
+    const target = members["Mario"] ?? "";
+    const send = (user: Person, body: object) => user.send("POST", H(id, "/transfer-ownership"), { memberId: target, ...body });
+    expect((await send(adela, { password: "mala-contraseña" })).status).toBe(403);
+    expect(await integrationDb().selectFrom("core_rate_limit").select("key").where("key", "like", "identity-confirmation:%").execute()).toEqual([]);
+    const missing = await send(olga, {});
+    expect([missing.status, missing.code]).toEqual([403, "CONFIRMATION_REQUIRED"]);
+    for (let attempt = 0; attempt < 5; attempt += 1) expect((await send(olga, { password: "mala-contraseña" })).code).toBe("PASSWORD_INCORRECT");
+    expect((await send(olga, { password: PASSWORD })).status).toBe(429);
+    expect(await roles()).toMatchObject({ Olga: "OWNER", Mario: "MEMBER" });
+    await server.forgetRateLimits();
+    expect((await send(olga, { password: PASSWORD })).status).toBe(200);
+  });
+
+  it("RF-NUC-35 (solo SSO): sin contraseña vale haber entrado hace menos de 10 minutos, y no si hace más", async () => {
+    const sso = await server.person("Sonia");
+    const own = await server.household(sso, "De Sonia", "GROUP");
+    const target = await server.join(own, mario, "MEMBER");
+    await integrationDb().updateTable("core_account").set({ providerId: "oidc", password: null }).where("userId", "=", sso.id).execute();
+    const send = () => sso.send("POST", H(own, "/transfer-ownership"), { memberId: target });
+    await integrationDb().updateTable("core_session").set({ createdAt: new Date(Date.now() - 11 * 60_000) }).where("userId", "=", sso.id).execute();
+    const old = await send();
+    expect([old.status, old.code]).toEqual([403, "CONFIRMATION_REQUIRED"]);
+    await integrationDb().updateTable("core_session").set({ createdAt: new Date() }).where("userId", "=", sso.id).execute();
+    expect((await send()).status).toBe(200);
+  });
+
+  it("RF-NUC-35 (cesiones cruzadas): dos personas que se ceden hogares distintos a la vez terminan las dos", async () => {
+    const other = await server.household(mario, "De Mario", "GROUP");
+    const back = await server.join(other, olga, "MEMBER");
+    const replies = await Promise.all([transfer(olga, members["Mario"] ?? ""), transfer(mario, back, other)]);
+    expect(replies.map((reply) => reply.status)).toEqual([200, 200]);
+  });
+
   it("RF-NUC-35 (cuenta desactivada): un propietario que no puede entrar no cuenta: el otro no puede irse ni dejar de serlo", async () => {
     await integrationDb().updateTable("core_member").set({ role: "OWNER" }).where("id", "=", members["Mario"] ?? "").execute();
     await integrationDb().updateTable("core_user").set({ disabledAt: new Date() }).where("id", "=", mario.id).execute();
@@ -120,7 +159,7 @@ describe.skipIf(!integrationDatabaseAvailable())("tipo y propiedad de un hogar (
     expect(key).toMatch(/^fgr_/);
     const authorization = `Bearer ${key}`;
     const target = members["Mario"] ?? "";
-    expect((await server.call("POST", H(id, "/transfer-ownership"), { memberId: target }, { authorization })).status).toBe(403);
+    expect((await server.call("POST", H(id, "/transfer-ownership"), { memberId: target, password: PASSWORD }, { authorization })).status).toBe(403);
     expect((await server.call("PATCH", H(id, `/members/${target}`), { role: "OWNER" }, { authorization })).status).toBe(403);
     // Lo demás que podía hacer con los roles, sigue pudiéndolo.
     expect((await server.call("PATCH", H(id, `/members/${target}`), { role: "ADMIN" }, { authorization })).status).toBe(200);

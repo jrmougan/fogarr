@@ -2,7 +2,8 @@ import type { HouseholdSetTypeInput, HouseholdTransferInput } from "@fogarr/core
 import { canChangeType, ForbiddenError, NotFoundError, PolicyError, type MemberRole } from "@fogarr/core/kernel";
 import { emit } from "@/core/events";
 import type { HouseholdContext } from "@/core/kernel";
-import { requirePermission, requirePerson, requireWritable } from "@/core/permissions";
+import { confirmIdentity, requireWebActor, type IdentityCall } from "@/core/identity";
+import { requirePermission, requireWritable } from "@/core/permissions";
 import { inHouseholdTransaction } from "./household-row";
 
 /**
@@ -30,13 +31,15 @@ const notAllowed = (message: string) => new PolicyError("POLICY_NOT_ALLOWED", me
  * `households.transferOwnership` (RF-NUC-35): el destino pasa a `OWNER` y quien la cede a `ADMIN`, en la
  * misma transacción. Los demás `OWNER`, si los hay, siguen igual. Todo se comprueba con el hogar
  * bloqueado: las bajas y los cambios de rol también lo bloquean, así que no se cede a quien se acaba de
- * ir ni cede quien ya no es `OWNER`.
+ * ir ni cede quien ya no es `OWNER`. Quien la recibe puede borrar el hogar, así que pide lo mismo que
+ * borrarlo: sesión web y demostrar quién eres.
  */
-export async function transferOwnership(ctx: HouseholdContext, input: HouseholdTransferInput): Promise<void> {
+export async function transferOwnership(ctx: HouseholdContext, input: HouseholdTransferInput, call: IdentityCall): Promise<void> {
   requirePermission(ctx, "core.household.transferOwnership");
-  requirePerson(ctx.actor);
+  requireWebActor(call.actor);
   if (ctx.household.type === "PERSONAL") throw notAllowed("El hogar personal no cambia de propietario");
   if (input.memberId === ctx.member.id) throw notAllowed("Ya eres quien tiene la propiedad");
+  const identity = await confirmIdentity(call, input.password);
   await inHouseholdTransaction(ctx, async (tx) => {
     await tx.lock();
     const members = await tx.db.selectFrom("core_member").select(["id", "role", "userId"]).where("id", "in", [ctx.member.id, input.memberId]).where("status", "=", "ACTIVE").execute();
@@ -45,8 +48,11 @@ export async function transferOwnership(ctx: HouseholdContext, input: HouseholdT
     const target = members.find((member) => member.id === input.memberId);
     if (!target) throw new NotFoundError("Miembro no encontrado");
     if (target.userId === null) throw notAllowed("La propiedad solo pasa a un miembro con cuenta");
-    // Bloqueada: una desactivación simultánea dejaría el hogar en manos de quien no puede entrar.
-    const account = await tx.global.selectFrom("core_user").select("disabledAt").where("id", "=", target.userId).forShare().executeTakeFirst();
+    // Las dos cuentas, siempre en el mismo orden: dos cesiones cruzadas no se bloquean entre sí. Una
+    // desactivación simultánea del destino dejaría el hogar en manos de quien no puede entrar.
+    const accounts = await tx.global.selectFrom("core_user").select(["id", "disabledAt"]).where("id", "in", [identity.userId, target.userId]).orderBy("id").forNoKeyUpdate().execute();
+    await identity.recheck(tx.global);
+    const account = accounts.find((user) => user.id === target.userId);
     if (!account || account.disabledAt !== null) throw notAllowed("La cuenta de ese miembro está desactivada");
 
     const change = async (memberId: string, from: MemberRole, to: MemberRole) => {

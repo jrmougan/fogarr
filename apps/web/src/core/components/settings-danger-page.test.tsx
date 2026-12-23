@@ -144,8 +144,15 @@ describe("tipo y propiedad", () => {
     await userEvent.click(screen.getByTestId("household-transfer"));
     const dialog = screen.getByRole("dialog");
     expect(dialog.textContent).toContain("solo Leo podrá devolverte la propiedad");
-    await userEvent.click(within(dialog).getByRole("button", { name: "Pasar la propiedad" }));
-    await waitFor(() => expect(sent).toEqual([{ route: "POST /households/h1/transfer-ownership", input: { memberId: "m2" } }]));
+    // Como borrar el hogar: sin la contraseña no se puede enviar, y tras un fallo no se queda escrita.
+    const submit = within(dialog).getByRole("button", { name: "Pasar la propiedad" }) as HTMLButtonElement;
+    const password = (await within(dialog).findByLabelText("Tu contraseña")) as HTMLInputElement;
+    expect(submit.disabled).toBe(true);
+    await userEvent.type(password, PASSWORD);
+    await userEvent.click(submit);
+    await waitFor(() => expect(sent).toEqual([{ route: "POST /households/h1/transfer-ownership", input: { memberId: "m2", password: PASSWORD } }]));
+    await screen.findByTestId("household-transfer-error");
+    expect(password.value).toBe("");
   });
 
   it("RF-NUC-35 (transferir, web): sin nadie más con cuenta, lleva a invitar", async () => {

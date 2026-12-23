@@ -493,8 +493,8 @@ export const coreContract = {
       .output(householdDetailSchema),
     transferOwnership: base
       .meta({ module: "core", permission: "core.household.transferOwnership", since: 47 })
-      .errors({ POLICY_NOT_ALLOWED })
-      .route({ method: "POST", path: householdRoute("/transfer-ownership"), summary: "Pasa la propiedad a otro miembro con cuenta; quien la cede queda como ADMIN" })
+      .errors({ POLICY_NOT_ALLOWED, PASSWORD_INCORRECT, CONFIRMATION_REQUIRED })
+      .route({ method: "POST", path: householdRoute("/transfer-ownership"), summary: "Pasa la propiedad a otro miembro con cuenta, con la contraseña y sesión web; quien la cede queda como ADMIN" })
       .input(householdParams.extend(householdTransferInputSchema.shape))
       .output(householdDetailSchema),
     // Exige SESIÓN WEB, el nombre escrito y la contraseña. Vale también archivado. No se deshace.

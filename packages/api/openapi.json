@@ -23029,7 +23029,7 @@
     "/households/{householdId}/transfer-ownership": {
       "post": {
         "operationId": "core.households.transferOwnership",
-        "summary": "Pasa la propiedad a otro miembro con cuenta; quien la cede queda como ADMIN",
+        "summary": "Pasa la propiedad a otro miembro con cuenta, con la contraseña y sesión web; quien la cede queda como ADMIN",
         "parameters": [
           {
             "name": "householdId",
@@ -23053,6 +23053,11 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 64
+                  },
+                  "password": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128
                   }
                 },
                 "required": [
@@ -23339,6 +23344,56 @@
                         "message": {
                           "type": "string",
                           "default": "Esta clave de API solo permite leer"
+                        },
+                        "data": {}
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "defined": {
+                          "const": true
+                        },
+                        "code": {
+                          "const": "PASSWORD_INCORRECT"
+                        },
+                        "status": {
+                          "const": 403
+                        },
+                        "message": {
+                          "type": "string",
+                          "default": "La contraseña actual no es correcta"
+                        },
+                        "data": {}
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "defined": {
+                          "const": true
+                        },
+                        "code": {
+                          "const": "CONFIRMATION_REQUIRED"
+                        },
+                        "status": {
+                          "const": 403
+                        },
+                        "message": {
+                          "type": "string",
+                          "default": "Hay que confirmar quién eres"
                         },
                         "data": {}
                       },
@@ -64914,6 +64969,31 @@
                         "message": {
                           "type": "string",
                           "default": "Sin permiso"
+                        },
+                        "data": {}
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "defined": {
+                          "const": true
+                        },
+                        "code": {
+                          "const": "API_KEY_READ_ONLY"
+                        },
+                        "status": {
+                          "const": 403
+                        },
+                        "message": {
+                          "type": "string",
+                          "default": "Esta clave de API solo permite leer"
                         },
                         "data": {}
                       },

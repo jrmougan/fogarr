@@ -38,22 +38,26 @@ acciones más destructivas de fogarr: han de ser difíciles de hacer sin querer 
   desde `/admin`.
 - Las copias de seguridad anteriores: siguen llevando lo borrado hasta que rotan.
 
-## Decisiones por confirmar
+## Decisiones confirmadas (2026-12-23)
 
 - No se borra la cuenta de la única persona propietaria de un hogar (tampoco si está sola en él o
   archivado, ni si la otra propietaria tiene la cuenta desactivada) ni la de quien administra en solitario.
 - Quien borra su cuenta elige: conservar su nombre (por defecto) o «Antiguo miembro». Si se registra
   otra vez, no recupera su ficha.
 - Sus listas privadas de hogares compartidos quedan archivadas y ocultas; no se borran.
-- Borrar un hogar es inmediato, sin plazo. Avisa a los demás en su hogar personal.
-- Borrar un hogar o la cuenta pide la contraseña cada vez; con solo SSO, haber entrado hace menos de 10 minutos.
-- Transferir la propiedad pide confirmar, no la contraseña; quien cede queda como administrador.
+- Borrar un hogar avisa a los demás en su hogar personal.
+- Borrar un hogar o la cuenta, o ceder la propiedad, pide la contraseña cada vez; con solo SSO, haber entrado hace menos de 10 minutos.
+- Quien cede la propiedad queda como administrador.
 - Una clave de API no puede dar la propiedad de un hogar.
 - La invitación de vínculo la crean `OWNER` y `ADMIN`, solo para fichas activas sin cuenta, y vale una vez.
   Sin sesión no se ve el nombre; un vínculo equivocado solo se arregla expulsando.
 - Las claves nuevas nacen con lectura y escritura. Una de solo lectura no marca avisos como leídos.
 - El historial dice que algo lo hizo «un administrador», sin quién ni desde dónde.
 - Convertir un grupo en hogar no activa módulos ni se deshace.
+
+## Cambia después
+
+- Borrar un hogar es aquí inmediato. Otra propuesta le pondrá 7 días para arrepentirse.
 
 ## Límites conocidos
 
