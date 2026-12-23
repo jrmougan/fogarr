@@ -6,6 +6,16 @@ Dentro de `/api/v1` solo se admiten cambios aditivos (`docs/arquitectura/05-clie
 
 Cola de escrituras de la aplicación (`docs/cambios/2026-12-10-app-adjuntos-y-cola.md`). El contrato no cambia: `createApiClient` acepta un contexto por llamada (`ApiCallContext { idempotencyKey? }`) que envía `Idempotency-Key` solo en esa petición; exporta `IDEMPOTENCY_KEY_HEADER`, `IDEMPOTENT_REPLAYED_HEADER` e `isOfflineProcedure(path)`. Sin contexto, el cliente se comporta igual que antes.
 
+## Revisión 47 (sin publicar)
+
+Cuenta, sesiones y ciclo de vida del hogar (`docs/cambios/2026-12-20-cuenta-y-ciclo-de-vida-del-hogar.md`; RF-NUC-14, 17, 26, 28, 33, 35, 141, 156 y 172).
+
+- Nuevos `core.sessions.list` · `remove` (409 `CURRENT_SESSION`) · `removeOthers` y `core.me.securityEvents`. Solo con sesión web.
+- Nuevos `core.me.removalCheck` y `core.me.remove` (403 `PASSWORD_INCORRECT`, `CONFIRMATION_REQUIRED`; 409 `SOLE_OWNER`, `LAST_ADMIN`). Solo con sesión web.
+- Nuevos `core.households.setType` (409 `INVALID_TYPE_CHANGE`), `transferOwnership` y `remove` (sesión web; 422 `CONFIRM_NAME_MISMATCH`; 403 `PASSWORD_INCORRECT`, `CONFIRMATION_REQUIRED`).
+- `core.apiKeys.create` admite `readOnly` y las claves lo devuelven. Toda escritura con una de ellas responde 403 `API_KEY_READ_ONLY`, nuevo error común.
+- `core.invites.create` admite `claimMemberId` (409 `MEMBER_ALREADY_CLAIMED`); las invitaciones devuelven `claimMember`. `invites.preview` gana `claim`, `claimMember` y el estado `claimed`; `invites.claim`, 409 `MEMBER_ALREADY_CLAIMED` y `CLAIM_HAS_MEMBERSHIP`.
+
 ## Revisión 46 (sin publicar)
 
 Actividad visible y búsqueda (`docs/cambios/2026-12-20-actividad-y-busqueda.md`; RF-NUC-111, 112 y 120 a 122).

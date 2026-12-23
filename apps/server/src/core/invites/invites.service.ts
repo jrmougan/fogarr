@@ -93,6 +93,7 @@ function toInvite(row: InviteRow, creator: InviteCreator | null, now: Date): Inv
     createdBy: creator && row.createdByMemberId ? { memberId: row.createdByMemberId, displayName: creator.displayName } : null,
     createdAt: instantFromDb(row.createdAt),
     revokedAt: instantFromDb(row.revokedAt),
+    claimMember: null,
   };
 }
 

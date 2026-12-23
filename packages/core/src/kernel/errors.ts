@@ -80,6 +80,12 @@ export class FeatureDisabledError extends DomainError {
   readonly code = "FEATURE_DISABLED";
 }
 
+/** Lo que se ha escrito para confirmar no es el nombre de lo que se va a borrar (RF-NUC-28). */
+export class ConfirmNameMismatchError extends DomainError {
+  readonly status = 422;
+  readonly code = "CONFIRM_NAME_MISMATCH";
+}
+
 /** Demasiados intentos (límite de peticiones). `data.retryAfterSeconds` dice cuánto esperar. */
 export class RateLimitedError extends DomainError {
   readonly status = 429;

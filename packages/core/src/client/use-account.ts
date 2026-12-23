@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCoreApi } from "./use-api-slice";
 
 /**
@@ -65,4 +65,54 @@ export function useRegenerateRecoveryCodes() {
 export function useUnlinkSso() {
   const api = useCoreApi();
   return useMutation(api.sso.unlink.mutationOptions({ onSuccess: useRefreshSecurity() }));
+}
+
+/** Mis sesiones web abiertas (`contract.core.sessions.list`). Solo con sesión web. */
+export function useSessions() {
+  const api = useCoreApi();
+  return useQuery(api.sessions.list.queryOptions({ input: {}, staleTime: 0 }));
+}
+
+/** Tras cerrar sesiones cambian la lista y el historial de seguridad. */
+function useRefreshSessions() {
+  const api = useCoreApi();
+  const queryClient = useQueryClient();
+  return () => Promise.all([queryClient.invalidateQueries({ queryKey: api.sessions.key() }), queryClient.invalidateQueries({ queryKey: api.me.securityEvents.key() })]);
+}
+
+/** Cierra otra de mis sesiones (`sessions.remove`). La que se está usando se cierra al salir. */
+export function useRemoveSession() {
+  const api = useCoreApi();
+  return useMutation(api.sessions.remove.mutationOptions({ onSuccess: useRefreshSessions() }));
+}
+
+/** Cierra todas mis sesiones menos esta (`sessions.removeOthers`). */
+export function useRemoveOtherSessions() {
+  const api = useCoreApi();
+  return useMutation(api.sessions.removeOthers.mutationOptions({ onSuccess: useRefreshSessions() }));
+}
+
+/** Historial de seguridad de mi cuenta, lo más reciente primero (`me.securityEvents`). */
+export function useSecurityEvents() {
+  const api = useCoreApi();
+  return useInfiniteQuery(
+    api.me.securityEvents.infiniteOptions({
+      input: (cursor: string | undefined) => (cursor ? { cursor } : {}),
+      initialPageParam: undefined,
+      getNextPageParam: (page) => page.nextCursor ?? undefined,
+      staleTime: 0,
+    }),
+  );
+}
+
+/** Qué pasaría al borrar mi cuenta y qué lo impide (`me.removalCheck`). */
+export function useAccountRemovalCheck() {
+  const api = useCoreApi();
+  return useQuery(api.me.removalCheck.queryOptions({ input: {}, staleTime: 0, gcTime: 0 }));
+}
+
+/** Borra mi cuenta (`me.remove`). La entrada lleva la contraseña: no se queda en la caché de mutaciones. */
+export function useRemoveAccount() {
+  const api = useCoreApi();
+  return useMutation(api.me.remove.mutationOptions({ gcTime: 0 }));
 }

@@ -13,6 +13,7 @@ export * from "./invite-policy";
 export * from "./device-policy";
 export * from "./api-key-policy";
 export * from "./instance-policy";
+export * from "./account-policy";
 export * from "./reminder-policy";
 export * from "./calendar-policy";
 export * from "./search-policy";

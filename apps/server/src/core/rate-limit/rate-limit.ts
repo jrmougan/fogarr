@@ -40,6 +40,8 @@ export const REGISTER_RULE: RateLimitRule = { limit: 10, windowMs: 10 * 60_000 }
 export const PASSWORD_CHANGE_RULE: RateLimitRule = { limit: 5, windowMs: 15 * 60_000 };
 /** Confirmar la contraseña antes de una acción delicada de `/admin`: 5 intentos por USUARIO en 15 minutos (RF-NUC-18). Insistir con una sesión robada no alarga la espera de su dueño. */
 export const ADMIN_CONFIRMATION_RULE: RateLimitRule = { limit: 5, windowMs: 15 * 60_000, capRejected: true };
+/** Escribir la contraseña para borrar la cuenta o un hogar: 5 intentos por USUARIO en 15 minutos, entre los dos (RF-NUC-17 y RF-NUC-28). */
+export const IDENTITY_CONFIRMATION_RULE: RateLimitRule = { limit: 5, windowMs: 15 * 60_000, capRejected: true };
 /** Canje de un enlace de restablecimiento: 10 por IP en 10 minutos (RNF-NUC-02). */
 export const PASSWORD_RESET_RULE: RateLimitRule = { limit: 10, windowMs: 10 * 60_000 };
 /**

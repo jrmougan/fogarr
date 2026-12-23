@@ -6,5 +6,6 @@ export * from "./pagination";
 export * from "../lib/open-enum";
 export * from "./schemas";
 export * from "./directory";
+export * from "./account";
 export * from "./routes";
 export * from "./admin";

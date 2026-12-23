@@ -95,13 +95,14 @@ function requireWebSession(actor: Actor): string {
   return actor.userId;
 }
 
-const KEY_COLUMNS = ["k.id", "k.name", "k.prefix", "k.scopeHouseholdId", "k.createdAt", "k.lastUsedAt", "k.expiresAt", "h.name as householdName"] as const;
+const KEY_COLUMNS = ["k.id", "k.name", "k.prefix", "k.scopeHouseholdId", "k.readOnly", "k.createdAt", "k.lastUsedAt", "k.expiresAt", "h.name as householdName"] as const;
 
 interface KeyRow {
   id: string;
   name: string;
   prefix: string;
   scopeHouseholdId: string | null;
+  readOnly: boolean;
   createdAt: Date;
   lastUsedAt: Date | null;
   expiresAt: Date;
@@ -118,6 +119,7 @@ function toApiKey(row: KeyRow, now: Date): ApiKey {
     lastUsedAt: instantFromDb(row.lastUsedAt),
     expiresAt: instantFromDb(row.expiresAt),
     expired: isApiKeyExpired(row.expiresAt, now),
+    readOnly: row.readOnly,
   };
 }
 

@@ -1,3 +1,4 @@
+import type { Transaction } from "kysely";
 import { revokeHouseholdApiKeys } from "@/core/api-keys";
 import type { Member, MemberCreateInput, MemberRemoveOutput, MemberUpdateInput, Page } from "@fogarr/core/contract";
 import {
@@ -11,8 +12,8 @@ import {
   type MemberStatus,
 } from "@fogarr/core/kernel";
 import { createId } from "@fogarr/core/lib/ids";
-import { instantFromDb, type TenantDb } from "@/core/db";
-import { emit } from "@/core/events";
+import { instantFromDb, type DB, type TenantDb } from "@/core/db";
+import { emit, emitFrom, type EventSource } from "@/core/events";
 import type { HouseholdContext } from "@/core/kernel";
 import { requirePermission, requireWritable } from "@/core/permissions";
 import { leaveRotations, unassignMember } from "@/core/reminders";
@@ -175,6 +176,52 @@ export async function updateMember(
   });
 }
 
+/** Una baja ya decidida. */
+export interface Departure {
+  member: { id: string; userId: string | null };
+  reason: "LEFT" | "REMOVED" | "ACCOUNT_DELETED";
+  /** Nombre con el que queda; sin decirlo, el que tenía. */
+  displayName?: string;
+  source: Pick<EventSource, "householdId" | "actor" | "now">;
+  /** Quien la hace, si es miembro. */
+  actorMemberId: string | null;
+}
+
+/**
+ * Efectos de TODA baja (RF-NUC-39): salir, expulsar y borrar la cuenta (RF-NUC-17). Va en la
+ * transacción de quien llama, que ya tiene el hogar bloqueado y ha comprobado que puede irse. La fila
+ * se conserva: sus gastos, saldos y registros no cambian.
+ */
+export async function applyDeparture(tx: { db: TenantDb; global: Transaction<DB> }, departure: Departure): Promise<void> {
+  const { member, reason, source } = departure;
+  const { now, householdId } = source;
+  await tx.db
+    .updateTable("core_member")
+    .set({
+      status: reason === "REMOVED" ? "REMOVED" : "LEFT",
+      leftAt: now,
+      updatedAt: now,
+      ...(departure.displayName === undefined ? {} : { displayName: departure.displayName }),
+      // Sin cuenta detrás: nadie puede volver a ocupar esta fila (RF-NUC-17 y RF-NUC-33).
+      ...(reason === "ACCOUNT_DELETED" ? { userId: null } : {}),
+    })
+    .where("id", "=", member.id)
+    .execute();
+  await emitFrom(
+    { ...source, db: tx.db },
+    "core.member.left",
+    { memberId: member.id, reason },
+    { ref: memberRef(member.id), summaryParams: { name: { member: member.id }, reason } },
+  );
+  // Sus claves de API limitadas a este hogar quedan revocadas en la misma transacción.
+  if (member.userId !== null) await revokeHouseholdApiKeys(tx.global, { userId: member.userId, householdId }, { now, ip: null });
+  // Deja de estar asignado a los recordatorios pendientes.
+  await unassignMember(tx.db, member.id);
+  // Sale de los turnos (RF-NUC-168 g); si alguno se queda sin nadie, avisa a OWNER y ADMIN.
+  await leaveRotations(tx.db, member.id, { now, actorMemberId: departure.actorMemberId });
+  // TODO(core/households): borrar sus preferencias (RF-NUC-39).
+}
+
 export interface RemoveMemberOptions {
   /** Nombre con el que queda un miembro anonimizado, ya traducido («Antiguo miembro»). */
   anonymousName: string;
@@ -208,26 +255,13 @@ export async function removeMember(
     const status = self ? "LEFT" : "REMOVED";
     // Solo se anonimiza a quien no tiene cuenta; la respuesta dice si se aplicó DE VERDAD.
     const anonymized = !self && input.anonymize === true && target.userId === null;
-    await tx.db
-      .updateTable("core_member")
-      .set({ status, leftAt: ctx.now, updatedAt: ctx.now, ...(anonymized ? { displayName: options.anonymousName } : {}) })
-      .where("id", "=", target.id)
-      .execute();
-    await emit(
-      ctx,
-      "core.member.left",
-      { memberId: target.id, reason: status },
-      { tx: tx.db, ref: memberRef(target.id), summaryParams: { name: { member: target.id }, reason: status } },
-    );
-    // Efectos de la baja (RF-NUC-39): sus claves de API limitadas a este hogar quedan
-    // revocadas en la misma transacción.
-    if (target.userId !== null) await revokeHouseholdApiKeys(tx.global, { userId: target.userId, householdId: ctx.householdId }, { now: ctx.now, ip: null });
-    // Deja de estar asignado a los recordatorios pendientes.
-    await unassignMember(tx.db, target.id);
-    // Sale de los turnos (RF-NUC-168 g); si alguno se queda sin nadie, avisa a OWNER y ADMIN.
-    await leaveRotations(tx.db, target.id, { now: ctx.now, actorMemberId: ctx.member.id });
-    // TODO(core/households): los efectos que dependen de piezas sin construir (RF-NUC-39):
-    // borrar sus preferencias.
+    await applyDeparture(tx, {
+      member: target,
+      reason: status,
+      ...(anonymized ? { displayName: options.anonymousName } : {}),
+      source: { householdId: ctx.householdId, actor: { kind: ctx.actor.kind, memberId: ctx.member.id }, now: ctx.now },
+      actorMemberId: ctx.member.id,
+    });
     return { id: target.id, status, anonymized };
   });
 }

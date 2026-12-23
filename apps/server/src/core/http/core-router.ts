@@ -1,3 +1,4 @@
+import { checkAccountRemoval, listSecurityEvents, listSessions, removeAccount, removeOtherSessions, removeSession, type SessionCall } from "@/core/account";
 import { listActivity } from "@/core/activity";
 import {
   createAdminResetLink,
@@ -28,6 +29,7 @@ import { clearPushToken, clientInfoOf, createPairing, exchangeToken, listDevices
 import { createDocument, getDocument, listDocuments, removeDocument, updateDocument } from "@/core/documents";
 import { closeFirstSteps, getFirstSteps, isFirstStepsOpen } from "@/core/first-steps";
 import { getCurrentExport, openExport, requestExport } from "@/core/export";
+import { removeHousehold } from "@/core/household-removal";
 import {
   createHousehold,
   createManagedMember,
@@ -37,12 +39,15 @@ import {
   listMyHouseholds,
   removeMember,
   setHouseholdStatus,
+  setHouseholdType,
   setModuleEnabled,
+  transferOwnership,
   updateHousehold,
   updateMember,
   type LoadedHouseholdContext,
   type ModuleListingOptions,
 } from "@/core/households";
+import type { IdentityCall } from "@/core/identity";
 import { claimInvite, createInvite, listInvites, previewInvite, revokeInvite } from "@/core/invites";
 import { acceptProposal, dismissProposal, listProposals } from "@/core/list-proposals";
 import type { Actor } from "@/core/kernel";
@@ -128,6 +133,20 @@ const confirmableCall = async (context: { deps: HttpDeps; actor: Actor | null; c
   sessionId: (await context.deps.auth.getSession(context.request.headers))?.sessionId ?? null,
 });
 
+/** Una petición sobre mi cuenta que necesita saber desde QUÉ sesión llega. */
+const sessionCall = async (context: { deps: HttpDeps; actor: Actor | null; clientIp: string | null; request: Request }): Promise<SessionCall> => ({
+  actor: requiredActor(context.actor),
+  sessionId: (await context.deps.auth.getSession(context.request.headers))?.sessionId ?? null,
+  clientIp: context.clientIp,
+  now: context.deps.now(),
+});
+
+/** Lo mismo para lo que exige demostrar quién eres (RF-NUC-17 y RF-NUC-28). */
+const identityCall = async (context: { deps: HttpDeps; actor: Actor | null; clientIp: string | null; request: Request }): Promise<IdentityCall> => ({
+  ...(await sessionCall(context)),
+  verifyPassword: context.deps.auth.verifyPassword,
+});
+
 /** Implementación de las rutas del núcleo. Un manejador no contiene lógica: llama a un servicio. */
 export const coreRouter = api.core.router({
   meta: {
@@ -181,6 +200,16 @@ export const coreRouter = api.core.router({
     security: api.core.me.security.handler(({ context }) =>
       getAccountSecurity(requiredActor(context.actor), { ssoIssuer: context.deps.auth.ssoIssuer }),
     ),
+    securityEvents: api.core.me.securityEvents.handler(({ input, context }) => listSecurityEvents(requiredActor(context.actor), input)),
+    removalCheck: api.core.me.removalCheck.handler(async ({ context }) => checkAccountRemoval(await identityCall(context))),
+    remove: api.core.me.remove.handler(async ({ input, context }) =>
+      removeAccount(await identityCall(context), input, { anonymousName: context.t("core.member.former") }),
+    ),
+  },
+  sessions: {
+    list: api.core.sessions.list.handler(async ({ context }) => listSessions(await sessionCall(context))),
+    remove: api.core.sessions.remove.handler(async ({ input, context }) => removeSession(await sessionCall(context), input.sessionId)),
+    removeOthers: api.core.sessions.removeOthers.handler(async ({ context }) => removeOtherSessions(await sessionCall(context))),
   },
   twoFactor: {
     start: api.core.twoFactor.start.handler(({ input, context }) => startTwoFactor(requiredActor(context.actor), input, twoFactorOptions(context))),
@@ -273,6 +302,15 @@ export const coreRouter = api.core.router({
       await setHouseholdStatus(context.ctx, input);
       return freshDetail(context);
     }),
+    setType: api.core.households.setType.handler(async ({ input, context }) => {
+      await setHouseholdType(context.ctx, input);
+      return freshDetail(context);
+    }),
+    transferOwnership: api.core.households.transferOwnership.handler(async ({ input, context }) => {
+      await transferOwnership(context.ctx, input);
+      return freshDetail(context);
+    }),
+    remove: api.core.households.remove.handler(async ({ input, context }) => removeHousehold(context.ctx, input, await identityCall(context))),
   },
   firstSteps: {
     get: api.core.firstSteps.get.handler(({ context }) => getFirstSteps(context.ctx, { pairingEnabled: context.deps.config.devicePairing })),

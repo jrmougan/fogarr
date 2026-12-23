@@ -608,6 +608,14 @@
       "adminAccountEnabled": {
         "title": "Tu cuenta vuelve a estar activa",
         "body": "Se habían cerrado tus sesiones y desvinculado tus dispositivos y claves de API: tendrás que vincularlos otra vez"
+      },
+      "deviceTokenReused": {
+        "title": "Hemos desvinculado «{device}» por seguridad",
+        "body": "Alguien ha usado una copia antigua de su credencial. Puede ser un fallo del móvil o que otra persona la haya copiado. Si no reconoces lo que ha pasado, cambia tu contraseña; después, vuelve a vincular el dispositivo"
+      },
+      "householdDeleted": {
+        "title": "Se ha borrado el hogar «{household}»",
+        "body": "Lo ha borrado quien era su propietario. Ya no se puede abrir ni recuperar"
       }
     },
     "activity": {
@@ -1854,6 +1862,13 @@
     "BACKUP_IN_PROGRESS": "Ya se está haciendo una copia",
     "WORKER_UNAVAILABLE": "No se puede hacer la copia: la cola de trabajos no está en marcha. Míralo en «Estado»",
     "QUOTA_EXCEEDED": "El hogar no tiene espacio para este fichero. Borra alguno o pide más a quien administra el servidor",
+    "API_KEY_READ_ONLY": "Esta clave de API solo permite leer",
+    "SOLE_OWNER": "Eres la única persona propietaria de algún hogar. Pasa la propiedad a otra persona o borra ese hogar antes",
+    "CURRENT_SESSION": "Esta es la sesión que estás usando. Ciérrala desde «Cerrar sesión»",
+    "INVALID_TYPE_CHANGE": "Solo un grupo se puede convertir en hogar",
+    "CONFIRM_NAME_MISMATCH": "El nombre no coincide con el del hogar",
+    "MEMBER_ALREADY_CLAIMED": "Ese miembro ya tiene una cuenta",
+    "CLAIM_HAS_MEMBERSHIP": "Ya tuviste tu propia ficha en este hogar, así que no puedes ocupar otra. Pide una invitación normal",
     "unknown": "Ha ocurrido un error inesperado"
   }
 }
