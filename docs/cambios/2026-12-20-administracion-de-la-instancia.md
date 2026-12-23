@@ -87,4 +87,4 @@ confirmar: una sesión robada podría renovar las 5 de la web; las automáticas,
 
 ## Verificación
 
-- Integración por requisito (carreras y credenciales que no valen incluidas), componentes y e2e.
+- Integración por requisito, componentes y e2e.
