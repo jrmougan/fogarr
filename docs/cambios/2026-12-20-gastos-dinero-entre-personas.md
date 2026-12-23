@@ -1,6 +1,6 @@
 # Gastos: dinero entre personas
 
-- **Estado:** propuesto
+- **Estado:** aplicado (PR #108)
 
 ## Por qué
 
@@ -57,11 +57,11 @@ después de compartir: puede devolver el gasto al hogar personal, porque el impo
 
 ## Tareas
 
-- [ ] Dominio, contrato, migración y transacción entre dos hogares.
-- [ ] Servidor: tutores, compartir y cerrar para liquidar; `verify-ledger`.
-- [ ] Web y e2e.
-- [ ] Revisión independiente de la contabilidad.
-- [ ] `docs/spec`, `AGENTS.md`.
+- [x] Dominio, contrato, migración y transacción entre dos hogares.
+- [x] Servidor: tutores, compartir y cerrar para liquidar; `verify-ledger`.
+- [x] Web y e2e.
+- [x] Revisión independiente de la contabilidad.
+- [x] `docs/spec`, `AGENTS.md`.
 
 ## Verificación
 
