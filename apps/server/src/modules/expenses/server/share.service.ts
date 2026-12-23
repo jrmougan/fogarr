@@ -82,7 +82,7 @@ export async function shareExpense(source: HouseholdContext, input: ExpenseShare
   } catch (error) {
     // La fila de la copia se ha deshecho con la transacción; su fichero, no.
     for (const copy of copies) {
-      await discardUnsavedCopy(target, copy).catch((failure: unknown) => logger.error({ err: failure, attachmentId: copy.id }, "no se ha podido retirar la copia de un ticket"));
+      await discardUnsavedCopy(target, copy).catch((cause: unknown) => logger.error({ err: cause, attachmentId: copy.id }, "no se ha podido retirar la copia de un ticket"));
     }
     throw error;
   }
