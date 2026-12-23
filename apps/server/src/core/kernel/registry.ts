@@ -34,6 +34,10 @@ export function validateManifests(
   for (const manifest of manifests) {
     const { id } = manifest.descriptor;
     for (const entity of manifest.descriptor.entities) {
+      for (const form of entity.reminderForms ?? []) {
+        if (!entity.remindable || !form.kind.startsWith(`${id}.`)) problems.push(`${id}: reminderForms de "${entity.type}" exige remindable y un kind del módulo: ${form.kind}`);
+        if (!manifest.descriptor.permissions.some((permission) => permission.key === form.permission)) problems.push(`${id}: permiso no declarado en reminderForms: ${form.permission}`);
+      }
       if (!manifest.resolvers[entity.type]) problems.push(`${id}: falta el resolutor de "${entity.type}"`);
     }
     for (const type of Object.keys(manifest.resolvers)) {

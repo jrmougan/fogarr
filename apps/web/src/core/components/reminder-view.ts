@@ -44,6 +44,11 @@ export function formatReminderDue(reminder: Pick<Reminder, "dueOn" | "dueAt">, l
   return reminder.dueAt === null ? formatReminderDay(reminder.dueOn, locale) : formatReminderInstant(reminder.dueAt, locale, timeZone);
 }
 
+/** ¿Se ofrece «Hecho»? No en lo que se cierra registrándolo si quien mira no puede registrarlo (RF-NUC-175). */
+export function canMarkDone(reminder: Pick<Reminder, "completionForm">): boolean {
+  return !reminder.completionForm || reminder.completionForm.path !== null;
+}
+
 /** Toma sin confirmar (RF-NUC-169 j): sigue ahí hasta que alguien la marca. */
 export function isUnconfirmed(reminder: Pick<Reminder, "status">): boolean {
   return reminder.status === "UNCONFIRMED";

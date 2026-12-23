@@ -25,7 +25,7 @@ const BY_NAME = [
   { column: "id", direction: "asc" },
 ] as const;
 
-async function toCarePlans(ctx: HouseholdContext, rows: readonly PlanRow[]): Promise<CarePlan[]> {
+export async function toCarePlans(ctx: HouseholdContext, rows: readonly PlanRow[]): Promise<CarePlan[]> {
   if (rows.length === 0) return [];
   const pets = await ctx.db.selectFrom("pets_pet").select(["id", "status"]).where("id", "in", [...new Set(rows.map((row) => row.petId))]).execute();
   const current = new Set(pets.filter(isCurrent).map((pet) => pet.id));
@@ -85,7 +85,7 @@ export async function getCarePlan(ctx: HouseholdContext, input: In["carePlans"][
 /** Sin repetir y de la más lejana a la más próxima. */
 const leadDays = (days: readonly number[]) => [...new Set(days)].sort((a, b) => b - a);
 
-const announce = (ctx: HouseholdContext, tx: TenantDb, event: "created" | "updated" | "deleted", pet: PetRow, carePlanId: string) =>
+export const announcePlan = (ctx: HouseholdContext, tx: TenantDb, event: "created" | "updated" | "deleted", pet: PetRow, carePlanId: string) =>
   emit(ctx, `pets.carePlan.${event}`, { petId: pet.id, carePlanId }, { tx, ref: refOf("carePlan", carePlanId), summaryParams: { pet: pet.name } });
 
 export async function createCarePlan(ctx: HouseholdContext, input: In["carePlans"]["create"], _t: Translate): Promise<Out["carePlans"]["create"]> {
@@ -116,7 +116,7 @@ export async function createCarePlan(ctx: HouseholdContext, input: In["carePlans
       })
       .execute();
     await refreshCarePlans(sourceOf(ctx, tx), pet);
-    await announce(ctx, tx, "created", pet, id);
+    await announcePlan(ctx, tx, "created", pet, id);
     return view({ ...ctx, db: tx }, id);
   });
 }
@@ -156,7 +156,7 @@ export async function updateCarePlan(ctx: HouseholdContext, input: In["carePlans
     if (Object.keys(changes).length > 0 || leadsChanged) {
       await tx.updateTable("pets_care_plan").set({ ...changes, ...(leadsChanged ? { leadTimeDays } : {}), updatedAt: ctx.now }).where("id", "=", row.id).execute();
       await refreshCarePlans(sourceOf(ctx, tx), pet, changes.isActive ? { reactivated: row.id } : {});
-      await announce(ctx, tx, "updated", pet, row.id);
+      await announcePlan(ctx, tx, "updated", pet, row.id);
     }
     return view({ ...ctx, db: tx }, row.id);
   });
@@ -170,7 +170,7 @@ export async function removeCarePlan(ctx: HouseholdContext, input: In["carePlans
     const row = await planOf(tx, input.carePlanId);
     requireDeleteRecord(ctx, row.createdByMemberId);
     await tx.deleteFrom("pets_care_plan").where("id", "=", row.id).execute();
-    await announce(ctx, tx, "deleted", pet, row.id);
+    await announcePlan(ctx, tx, "deleted", pet, row.id);
     await cancelForFrom(sourceOf(ctx, tx), refOf("carePlan", row.id));
   });
   return { id: input.carePlanId, deleted: true };

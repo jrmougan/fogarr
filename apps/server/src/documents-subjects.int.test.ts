@@ -13,9 +13,6 @@ import { startVehiclesHarness, type Home, type Reply, type VehiclesHarness } fro
 const today = todayIn("Europe/Madrid", new Date());
 const day = (days: number) => addToPlainDate(today, { days });
 
-/** Entidades que su módulo aún no deja borrar. Al construirlo, pasan a `CASES`. */
-const NOT_BUILT = ["pets.pet"];
-
 interface Case {
   /** Crea la entidad (y de quién cuelgue) y devuelve su id y las rutas que la borran, por separado. */
   create(run: Run): Promise<{ id: string; removedBy: Array<[url: string, body?: Record<string, unknown>]> }>;
@@ -41,16 +38,38 @@ const simple = (path: string, body: Record<string, unknown>): Case => ({
   },
 });
 
-/** Un registro de una mascota. */
+/** Un registro de una mascota: se va solo o con ella. */
 const ofPet = (path: string, body: Record<string, unknown>): Case => ({
   async create(run) {
     const petId = await run.post("/pets/pets", { name: "Nube", speciesKey: "dog" });
     const id = await run.post(path, { petId, ...body });
-    return { id, removedBy: [[`${path}/${id}`]] };
+    return { id, removedBy: [[`${path}/${id}`], [`/pets/pets/${petId}`, { confirmName: "Nube" }]] };
   },
 });
 
 const CASES: Record<string, Case> = {
+  "pets.pet": {
+    async create(run) {
+      const id = await run.post("/pets/pets", { name: "Nube", speciesKey: "dog" });
+      return { id, removedBy: [[`/pets/pets/${id}`, { confirmName: "Nube" }]] };
+    },
+  },
+  "pets.insurancePolicy": {
+    async create(run) {
+      const petId = await run.post("/pets/pets", { name: "Nube", speciesKey: "dog" });
+      const id = await run.post("/pets/insurance-policies", { insurerName: "Mutua", type: "HEALTH", petIds: [petId] });
+      return { id, removedBy: [[`/pets/insurance-policies/${id}`], [`/pets/pets/${petId}`, { confirmName: "Nube" }]] };
+    },
+  },
+  "pets.supplyPurchase": {
+    async create(run) {
+      const petId = await run.post("/pets/pets", { name: "Nube", speciesKey: "dog" });
+      const supply = await run.post("/pets/supplies", { petId, name: "Pienso", category: "FOOD", packageUnit: "GRAM", restockMode: "MANUAL" });
+      const id = await run.post("/pets/supply-purchases", { supplyId: supply });
+      return { id, removedBy: [[`/pets/supply-purchases/${id}`], [`/pets/supplies/${supply}`], [`/pets/pets/${petId}`, { confirmName: "Nube" }]] };
+    },
+  },
+  "pets.serviceRecord": ofPet("/pets/service-records", { kind: "GROOMING", title: "Peluquería" }),
   "pets.vetVisit": ofPet("/pets/visits", { status: "COMPLETED", visitDate: today }),
   "pets.vaccination": ofPet("/pets/vaccinations", { name: "Vacuna A", administeredOn: today }),
   "vehicles.vehicle": {
@@ -92,7 +111,7 @@ const CASES: Record<string, Case> = {
 describe("RF-NUC-167 (e): entidades con documentos", () => {
   it("todas las que admiten documentos tienen su caso en esta prueba", () => {
     const declared = registry.descriptors.flatMap(({ id, entities }) => entities.filter((entity) => entity.attachable).map((entity) => `${id}.${entity.type}`));
-    expect([...Object.keys(CASES), ...NOT_BUILT].sort()).toEqual(declared.sort());
+    expect(Object.keys(CASES).sort()).toEqual(declared.sort());
   });
 });
 

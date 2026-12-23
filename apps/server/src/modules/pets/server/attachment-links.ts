@@ -35,14 +35,6 @@ export async function setAttachments(ctx: HouseholdContext, tx: TenantDb, ref: E
   return changed;
 }
 
-/**
- * Borra del archivador los documentos de unas entidades, en la transacción que las borra. Toma la clave de
- * las series de recordatorios: detrás de todas las filas del módulo y de los costes.
- */
-export async function removeDocumentsOf(ctx: HouseholdContext, tx: TenantDb, refs: readonly EntityRef[]): Promise<void> {
-  for (const ref of refs) await removeDocumentsFor(ctx, ref, { tx });
-}
-
 /** Los documentos del archivador que se irían al borrar cada registro: se dice antes, sin títulos y solo a quien puede borrarlo. */
 export async function documentCounts(ctx: HouseholdContext, entityType: PetsEntity, rows: ReadonlyArray<{ id: string; createdByMemberId: string | null }>): Promise<(id: string) => number> {
   const removable = rows.filter((row) => canDeleteRecord(ctx, row.createdByMemberId)).map((row) => row.id);
@@ -50,9 +42,24 @@ export async function documentCounts(ctx: HouseholdContext, entityType: PetsEnti
   return (id) => counts.get(id) ?? 0;
 }
 
+/** La suma de los documentos de varios registros: los que se van a la vez. */
+export async function countDocumentsIn(db: TenantDb, groups: ReadonlyArray<readonly [PetsEntity, readonly string[]]>): Promise<number> {
+  let total = 0;
+  for (const [entityType, ids] of groups) for (const count of (await countDocumentsOf(db, { moduleId: "pets", entityType }, ids)).values()) total += count;
+  return total;
+}
+
 /** Suelta todos los adjuntos de unas entidades, antes de borrarlas. */
 export async function releaseAttachments(ctx: HouseholdContext, tx: TenantDb, refs: readonly EntityRef[]): Promise<void> {
   const inside = { ...ctx, db: tx };
   const linked = await listForMany(inside, refs);
   for (const ref of refs) for (const attachment of linked.get(entityRefKey(ref)) ?? []) await unlink(inside, attachment.id, ref);
+}
+
+/**
+ * Borra los documentos del archivador de unas entidades que se borran. Toma el turno de los recordatorios: va
+ * DESPUÉS de bloquear todas las filas del módulo que se vayan a tocar, las suyas incluidas, y los costes.
+ */
+export async function removeDocumentsOf(ctx: HouseholdContext, tx: TenantDb, refs: readonly EntityRef[]): Promise<void> {
+  for (const ref of refs) await removeDocumentsFor(ctx, ref, { tx });
 }

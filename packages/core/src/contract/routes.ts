@@ -146,6 +146,8 @@ const TWO_FACTOR_NOT_ENABLED = { status: 409, message: "El segundo factor no est
 const FEATURE_DISABLED = { status: 403, message: "Función no disponible" } as const;
 
 /** Ya está hecho, omitido o cancelado (RF-NUC-83). */
+/** Se completa registrando lo que se hizo (RF-NUC-175). `data`: `{ path }`, el formulario, o `null`. */
+const REMINDER_NEEDS_RECORD = { status: 409, message: "Este recordatorio se cierra al registrar lo que se hizo" } as const;
 const REMINDER_NOT_PENDING = { status: 409, message: "El recordatorio ya no está pendiente" } as const;
 /** Lo creó un módulo: se cambia desde su entidad (RF-NUC-84). */
 const REMINDER_NOT_MANUAL = { status: 409, message: "Este recordatorio se gestiona desde su módulo" } as const;
@@ -791,7 +793,7 @@ export const coreContract = {
     // devuelve lo mismo, y nunca crea un segundo siguiente.
     complete: base
       .meta({ module: "core", permission: "core.reminder.complete", since: 27, offline: true })
-      .errors({ REMINDER_NOT_PENDING })
+      .errors({ REMINDER_NOT_PENDING, REMINDER_NEEDS_RECORD })
       .route({ method: "POST", path: householdRoute("/reminders/{reminderId}/complete"), summary: "Marca un recordatorio como hecho; si se repite, crea el siguiente" })
       .input(reminderParams.extend(reminderCompleteInputSchema.shape))
       .output(reminderClosedSchema),

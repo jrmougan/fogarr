@@ -121,15 +121,31 @@ export type PetsDewormingType = "BOTH" | "EXTERNAL" | "INTERNAL";
 
 export type PetsDoseStatus = "GIVEN" | "SKIPPED";
 
+export type PetsFoodType = "DRY" | "HOMEMADE" | "MIXED" | "OTHER" | "RAW" | "WET";
+
+export type PetsInsuranceType = "COMBINED" | "HEALTH" | "LIABILITY" | "OTHER";
+
 export type PetsIntervalUnit = "DAY" | "MONTH" | "WEEK" | "YEAR";
 
 export type PetsMedicationSchedule = "AS_NEEDED" | "DAILY_TIMES" | "EVERY_N_DAYS" | "EVERY_N_HOURS";
 
 export type PetsMedicationStatus = "ACTIVE" | "CANCELLED" | "COMPLETED" | "PAUSED";
 
+export type PetsPaymentFrequency = "ANNUAL" | "MONTHLY" | "QUARTERLY" | "SEMIANNUAL";
+
+export type PetsPolicyStatus = "ACTIVE" | "CANCELLED" | "EXPIRED";
+
+export type PetsRestockMode = "ESTIMATED" | "FIXED_INTERVAL" | "MANUAL";
+
+export type PetsServiceKind = "ACCESSORY" | "BOARDING" | "DAYCARE" | "FEE" | "GROOMING" | "INSURANCE_PREMIUM" | "OTHER" | "TRAINING" | "WALKING";
+
 export type PetsSex = "FEMALE" | "MALE" | "UNKNOWN";
 
 export type PetsStatus = "ACTIVE" | "DECEASED" | "LOST" | "REHOMED";
+
+export type PetsSupplyCategory = "ANTIPARASITIC" | "FOOD" | "HYGIENE" | "LITTER" | "OTHER" | "TREATS";
+
+export type PetsSupplyUnit = "GRAM" | "MILLILITER" | "UNIT";
 
 export type PetsVisitReason = "CHECKUP" | "DENTAL" | "EMERGENCY" | "FOLLOW_UP" | "ILLNESS" | "OTHER" | "SURGERY" | "VACCINATION";
 
@@ -1283,6 +1299,56 @@ export interface PetsDeworming {
   weightGrams: number | null;
 }
 
+export interface PetsDiet {
+  brand: string | null;
+  createdAt: Generated<Timestamp>;
+  createdByMemberId: string | null;
+  dailyAmountGrams: number | null;
+  endDate: string | null;
+  foodName: string;
+  foodType: PetsFoodType;
+  householdId: string;
+  id: string;
+  mealsPerDay: number | null;
+  mealTimes: Generated<string[]>;
+  notes: string | null;
+  petId: string;
+  startDate: string;
+  supplyId: string | null;
+  updatedAt: Generated<Timestamp>;
+}
+
+export interface PetsInsurancePolicy {
+  autoRenews: Generated<boolean>;
+  claimsPhone: string | null;
+  coverageLimitCents: number | null;
+  createdAt: Generated<Timestamp>;
+  createdByMemberId: string | null;
+  deductibleCents: number | null;
+  householdId: string;
+  id: string;
+  insurerContactId: string | null;
+  insurerName: string;
+  notes: string | null;
+  paymentFrequency: PetsPaymentFrequency | null;
+  policyNumber: string | null;
+  premiumCents: number | null;
+  renewalDate: string | null;
+  startDate: string | null;
+  status: Generated<PetsPolicyStatus>;
+  type: PetsInsuranceType;
+  updatedAt: Generated<Timestamp>;
+}
+
+export interface PetsInsurancePolicyPet {
+  createdAt: Generated<Timestamp>;
+  householdId: string;
+  id: string;
+  petId: string;
+  policyId: string;
+  updatedAt: Generated<Timestamp>;
+}
+
 export interface PetsMedication {
   createdAt: Generated<Timestamp>;
   createdByMemberId: string | null;
@@ -1352,6 +1418,60 @@ export interface PetsPet {
   status: Generated<PetsStatus>;
   statusDate: string | null;
   targetWeightGrams: number | null;
+  updatedAt: Generated<Timestamp>;
+}
+
+export interface PetsServiceRecord {
+  cancelledOn: string | null;
+  contactId: string | null;
+  createdAt: Generated<Timestamp>;
+  createdByMemberId: string | null;
+  endDate: string | null;
+  householdId: string;
+  id: string;
+  kind: PetsServiceKind;
+  notes: string | null;
+  petId: string | null;
+  policyId: string | null;
+  startDate: string;
+  title: string;
+  updatedAt: Generated<Timestamp>;
+}
+
+export interface PetsSupply {
+  brand: string | null;
+  category: PetsSupplyCategory;
+  createdAt: Generated<Timestamp>;
+  createdByMemberId: string | null;
+  dailyConsumption: number | null;
+  estimatedRunOutDate: string | null;
+  householdId: string;
+  id: string;
+  isActive: Generated<boolean>;
+  lastPurchasedOn: string | null;
+  leadDays: Generated<number>;
+  name: string;
+  packageQuantity: number | null;
+  packageUnit: PetsSupplyUnit;
+  petId: string | null;
+  restockIntervalDays: number | null;
+  restockMode: PetsRestockMode;
+  restockRequestedAt: Timestamp | null;
+  shopContactId: string | null;
+  updatedAt: Generated<Timestamp>;
+  usualPriceCents: number | null;
+}
+
+export interface PetsSupplyPurchase {
+  coverageDays: number | null;
+  createdAt: Generated<Timestamp>;
+  createdByMemberId: string | null;
+  householdId: string;
+  id: string;
+  notes: string | null;
+  packages: Generated<number>;
+  purchasedOn: string;
+  supplyId: string;
   updatedAt: Generated<Timestamp>;
 }
 
@@ -1747,9 +1867,15 @@ export interface DB {
   pets_care_task: PetsCareTask;
   pets_care_task_assignee: PetsCareTaskAssignee;
   pets_deworming: PetsDeworming;
+  pets_diet: PetsDiet;
+  pets_insurance_policy: PetsInsurancePolicy;
+  pets_insurance_policy_pet: PetsInsurancePolicyPet;
   pets_medication: PetsMedication;
   pets_medication_dose: PetsMedicationDose;
   pets_pet: PetsPet;
+  pets_service_record: PetsServiceRecord;
+  pets_supply: PetsSupply;
+  pets_supply_purchase: PetsSupplyPurchase;
   pets_vaccination: PetsVaccination;
   pets_vet_visit: PetsVetVisit;
   pets_weight_entry: PetsWeightEntry;

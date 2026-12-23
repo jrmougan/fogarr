@@ -6,22 +6,36 @@ import { base, householdParams, householdRoute, pageOf, pageQuerySchema } from "
 import { COST_LOCKED_ERRORS } from "@fogarr/core/kernel";
 import { petsSettingsSchema, updateSettingsSchema } from "../domain/settings";
 import {
+  bulkVaccinationsSchema,
   careLoggedSchema,
   carePlanSchema,
   carePlanTemplateSchema,
+  careSheetSchema,
   careTaskSchema,
+  copyCarePlansSchema,
+  costSummarySchema,
   createCarePlanSchema,
   createCareTaskSchema,
   createDewormingSchema,
+  createDietSchema,
+  createInsurancePolicySchema,
   createMedicationSchema,
   createPetSchema,
+  cancelServiceRecordSchema,
+  createServiceRecordSchema,
+  createSupplyPurchaseSchema,
+  createSupplySchema,
   createVaccinationSchema,
   createVisitSchema,
   createWeightSchema,
   deletedSchema,
   dewormingSchema,
+  dietSchema,
   doseLoggedSchema,
+  healthRecordSchema,
   idSchema,
+  insurancePolicyListInputSchema,
+  insurancePolicySchema,
   locatedEntitySchema,
   logCareSchema,
   logDoseSchema,
@@ -36,7 +50,15 @@ import {
   petListInputSchema,
   petSchema,
   removeCostableSchema,
+  removePetSchema,
+  renewInsurancePolicySchema,
+  restockRequestedSchema,
+  serviceRecordListInputSchema,
+  serviceRecordSchema,
   setPetStatusSchema,
+  supplyListInputSchema,
+  supplyPurchaseSchema,
+  supplySchema,
   timelineInputSchema,
   timelineItemSchema,
   todayInputSchema,
@@ -46,8 +68,12 @@ import {
   updateCarePlanSchema,
   updateCareTaskSchema,
   updateDewormingSchema,
+  updateDietSchema,
+  updateInsurancePolicySchema,
   updateMedicationSchema,
   updatePetSchema,
+  updateServiceRecordSchema,
+  updateSupplySchema,
   updateVaccinationSchema,
   updateVisitSchema,
   vaccinationSchema,
@@ -55,12 +81,18 @@ import {
   visitListInputSchema,
   weightEntrySchema,
 } from "../domain/types";
-import { vetVisitDetailSchema } from "./schemas";
+import { serviceRecordDetailSchema, supplyPurchaseDetailSchema, vetVisitDetailSchema } from "./schemas";
 
 const PET_MICROCHIP_DUPLICATED = { status: 409, message: "Ya hay otra mascota con ese microchip" } as const;
+const PET_SERVICE_CANCELLED = { status: 409, message: "Una reserva cancelada no cambia de tipo ni de fechas" } as const;
+const PET_SERVICE_NOT_CANCELLABLE = { status: 409, message: "Solo se cancela lo que aún no ha empezado" } as const;
+/** El `id` del formulario ya guardó un alta, con otros datos. */
+const PET_RECORD_ALREADY_SAVED = { status: 409, message: "Ya se guardó antes con otros datos" } as const;
 const PET_NOT_ACTIVE = { status: 409, message: "La mascota ya no está activa" } as const;
 const PET_MEDICATION_NOT_ACTIVE = { status: 409, message: "La medicación no admite ese cambio" } as const;
 const PET_VISIT_ALREADY_COMPLETED = { status: 409, message: "La visita ya no está programada" } as const;
+const PET_DIET_OVERLAP = { status: 409, message: "Ya hay una dieta en esas fechas" } as const;
+const CONFIRM_NAME_MISMATCH = { status: 422, message: "El nombre escrito no es el de la mascota" } as const;
 
 const petParams = householdParams.extend({ petId: idSchema });
 
@@ -124,6 +156,22 @@ export const petsContract = {
       .route({ method: "GET", path: householdRoute("/pets/pets/{petId}/costs"), summary: "Lo gastado en una mascota y su desglose" })
       .input(petParams.extend(petCostsInputSchema.shape))
       .output(petCostsSchema),
+    remove: base
+      .meta({ module: "pets", permission: "pets.pet.delete", since: 43 })
+      .errors({ CONFIRM_NAME_MISMATCH, ...COST_LOCKED_ERRORS })
+      .route({ method: "DELETE", path: householdRoute("/pets/pets/{petId}"), summary: "Borra una mascota con todo lo suyo. No se puede deshacer" })
+      .input(petParams.extend(removePetSchema.shape))
+      .output(deletedSchema),
+    healthRecord: base
+      .meta({ module: "pets", permission: "pets.health.read", since: 43 })
+      .route({ method: "GET", path: householdRoute("/pets/pets/{petId}/health-record"), summary: "Cartilla para imprimir" })
+      .input(petParams)
+      .output(healthRecordSchema),
+    careSheet: base
+      .meta({ module: "pets", permission: "pets.pet.read", since: 43 })
+      .route({ method: "GET", path: householdRoute("/pets/pets/{petId}/care-sheet"), summary: "Ficha para quien la cuida unos días, sin costes" })
+      .input(petParams)
+      .output(careSheetSchema),
   },
   weights: {
     list: base
@@ -178,6 +226,12 @@ export const petsContract = {
       .route({ method: "DELETE", path: householdRoute("/pets/care-plans/{carePlanId}"), summary: "Borra una pauta y su aviso; los registros se conservan" })
       .input(householdParams.extend({ carePlanId: idSchema }))
       .output(deletedSchema),
+    copy: base
+      .meta({ module: "pets", permission: "pets.health.create", since: 43 })
+      .errors({ PET_NOT_ACTIVE })
+      .route({ method: "POST", path: householdRoute("/pets/care-plans/copy"), successStatus: 201, summary: "Copia pautas de otra mascota, sin fechas" })
+      .input(householdParams.extend(copyCarePlansSchema.shape))
+      .output(z.object({ items: z.array(carePlanSchema) })),
   },
   vaccinations: {
     list: base
@@ -206,6 +260,12 @@ export const petsContract = {
       .route({ method: "DELETE", path: householdRoute("/pets/vaccinations/{vaccinationId}"), summary: "Borra una vacuna: su pauta vuelve a la vez anterior" })
       .input(householdParams.extend({ vaccinationId: idSchema }))
       .output(deletedSchema),
+    createMany: base
+      .meta({ module: "pets", permission: "pets.health.create", since: 43 })
+      .errors({ PET_NOT_ACTIVE })
+      .route({ method: "POST", path: householdRoute("/pets/vaccinations/bulk"), successStatus: 201, summary: "Vuelca varias vacunas de una cartilla en papel" })
+      .input(householdParams.extend(bulkVaccinationsSchema.shape))
+      .output(z.object({ items: z.array(vaccinationSchema) })),
   },
   dewormings: {
     list: base
@@ -395,6 +455,170 @@ export const petsContract = {
       .route({ method: "GET", path: householdRoute("/pets/upcoming"), summary: "Próximos cuidados: lo vencido y lo que vence pronto" })
       .input(householdParams.extend(upcomingInputSchema.shape))
       .output(upcomingListSchema),
+  },
+  insurancePolicies: {
+    list: base
+      .meta({ module: "pets", permission: "pets.insurance.read", since: 43 })
+      .route({ method: "GET", path: householdRoute("/pets/insurance-policies"), summary: "Pólizas (con petId, las que cubren a una mascota)" })
+      .input(householdParams.extend(pageQuerySchema.shape).extend(insurancePolicyListInputSchema.shape))
+      .output(pageOf(insurancePolicySchema)),
+    create: base
+      .meta({ module: "pets", permission: "pets.insurance.manage", since: 43 })
+      .errors({ PET_NOT_ACTIVE })
+      .route({ method: "POST", path: householdRoute("/pets/insurance-policies"), successStatus: 201, summary: "Registra una póliza" })
+      .input(householdParams.extend(createInsurancePolicySchema.shape))
+      .output(insurancePolicySchema),
+    get: base
+      .meta({ module: "pets", permission: "pets.insurance.read", since: 43 })
+      .route({ method: "GET", path: householdRoute("/pets/insurance-policies/{policyId}"), summary: "Una póliza" })
+      .input(householdParams.extend({ policyId: idSchema }))
+      .output(insurancePolicySchema),
+    update: base
+      .meta({ module: "pets", permission: "pets.insurance.manage", since: 43 })
+      .route({ method: "PATCH", path: householdRoute("/pets/insurance-policies/{policyId}"), summary: "Cambia una póliza" })
+      .input(householdParams.extend({ policyId: idSchema }).extend(updateInsurancePolicySchema.shape))
+      .output(insurancePolicySchema),
+    remove: base
+      .meta({ module: "pets", permission: "pets.insurance.manage", since: 43 })
+      .route({ method: "DELETE", path: householdRoute("/pets/insurance-policies/{policyId}"), summary: "Borra una póliza" })
+      .input(householdParams.extend({ policyId: idSchema }))
+      .output(deletedSchema),
+    renew: base
+      .meta({ module: "pets", permission: "pets.insurance.manage", since: 43 })
+      .route({ method: "POST", path: householdRoute("/pets/insurance-policies/{policyId}/renew"), summary: "Anota que se ha renovado y mueve el aviso" })
+      .input(householdParams.extend({ policyId: idSchema }).extend(renewInsurancePolicySchema.shape))
+      .output(insurancePolicySchema),
+  },
+  diets: {
+    list: base
+      .meta({ module: "pets", permission: "pets.pet.read", since: 43 })
+      .route({ method: "GET", path: householdRoute("/pets/diets"), summary: "Dietas, la vigente primero" })
+      .input(householdParams.extend(pageQuerySchema.shape).extend(petIdFilterSchema.shape))
+      .output(pageOf(dietSchema)),
+    create: base
+      .meta({ module: "pets", permission: "pets.supply.manage", since: 43 })
+      .errors({ PET_NOT_ACTIVE, PET_DIET_OVERLAP })
+      .route({ method: "POST", path: householdRoute("/pets/diets"), successStatus: 201, summary: "Registra una dieta" })
+      .input(householdParams.extend(createDietSchema.shape))
+      .output(dietSchema),
+    get: base
+      .meta({ module: "pets", permission: "pets.pet.read", since: 43 })
+      .route({ method: "GET", path: householdRoute("/pets/diets/{dietId}"), summary: "Una dieta" })
+      .input(householdParams.extend({ dietId: idSchema }))
+      .output(dietSchema),
+    update: base
+      .meta({ module: "pets", permission: "pets.supply.manage", since: 43 })
+      .errors({ PET_DIET_OVERLAP })
+      .route({ method: "PATCH", path: householdRoute("/pets/diets/{dietId}"), summary: "Cambia una dieta" })
+      .input(householdParams.extend({ dietId: idSchema }).extend(updateDietSchema.shape))
+      .output(dietSchema),
+    remove: base
+      .meta({ module: "pets", permission: "pets.supply.manage", since: 43 })
+      .route({ method: "DELETE", path: householdRoute("/pets/diets/{dietId}"), summary: "Borra una dieta" })
+      .input(householdParams.extend({ dietId: idSchema }))
+      .output(deletedSchema),
+  },
+  supplies: {
+    list: base
+      .meta({ module: "pets", permission: "pets.supply.read", since: 43 })
+      .route({ method: "GET", path: householdRoute("/pets/supplies"), summary: "Suministros, el que antes se acaba primero (con petId, también los de todas)" })
+      .input(householdParams.extend(pageQuerySchema.shape).extend(supplyListInputSchema.shape))
+      .output(pageOf(supplySchema)),
+    create: base
+      .meta({ module: "pets", permission: "pets.supply.manage", since: 43 })
+      .errors({ PET_NOT_ACTIVE })
+      .route({ method: "POST", path: householdRoute("/pets/supplies"), successStatus: 201, summary: "Registra un suministro" })
+      .input(householdParams.extend(createSupplySchema.shape))
+      .output(supplySchema),
+    get: base
+      .meta({ module: "pets", permission: "pets.supply.read", since: 43 })
+      .route({ method: "GET", path: householdRoute("/pets/supplies/{supplyId}"), summary: "Un suministro" })
+      .input(householdParams.extend({ supplyId: idSchema }))
+      .output(supplySchema),
+    update: base
+      .meta({ module: "pets", permission: "pets.supply.manage", since: 43 })
+      .errors({ ...COST_LOCKED_ERRORS })
+      .route({ method: "PATCH", path: householdRoute("/pets/supplies/{supplyId}"), summary: "Cambia un suministro" })
+      .input(householdParams.extend({ supplyId: idSchema }).extend(updateSupplySchema.shape))
+      .output(supplySchema),
+    remove: base
+      .meta({ module: "pets", permission: "pets.supply.manage", since: 43 })
+      .errors({ ...COST_LOCKED_ERRORS })
+      .route({ method: "DELETE", path: householdRoute("/pets/supplies/{supplyId}"), summary: "Borra un suministro" })
+      .input(householdParams.extend({ supplyId: idSchema }).extend(removeCostableSchema.shape))
+      .output(deletedSchema),
+    requestRestock: base
+      .meta({ module: "pets", permission: "pets.supply.recordPurchase", since: 43 })
+      .route({ method: "POST", path: householdRoute("/pets/supplies/{supplyId}/request-restock"), summary: "Crea la propuesta a la lista de la compra o devuelve la pendiente" })
+      .input(householdParams.extend({ supplyId: idSchema }))
+      .output(restockRequestedSchema),
+  },
+  supplyPurchases: {
+    list: base
+      .meta({ module: "pets", permission: "pets.supply.read", since: 43 })
+      .route({ method: "GET", path: householdRoute("/pets/supply-purchases"), summary: "Compras de suministros, la última primero" })
+      .input(householdParams.extend(pageQuerySchema.shape).extend({ supplyId: idSchema.optional() }))
+      .output(pageOf(supplyPurchaseSchema)),
+    create: base
+      .meta({ module: "pets", permission: "pets.supply.recordPurchase", since: 43 })
+      .errors({ PET_NOT_ACTIVE, PET_RECORD_ALREADY_SAVED })
+      .route({ method: "POST", path: householdRoute("/pets/supply-purchases"), successStatus: 201, summary: "Registra una compra" })
+      .input(householdParams.extend(createSupplyPurchaseSchema.shape))
+      .output(supplyPurchaseDetailSchema),
+    get: base
+      .meta({ module: "pets", permission: "pets.supply.read", since: 43 })
+      .route({ method: "GET", path: householdRoute("/pets/supply-purchases/{purchaseId}"), summary: "Una compra" })
+      .input(householdParams.extend({ purchaseId: idSchema }))
+      .output(supplyPurchaseDetailSchema),
+    remove: base
+      .meta({ module: "pets", permission: "pets.supply.recordPurchase", since: 43 })
+      .errors({ ...COST_LOCKED_ERRORS })
+      .route({ method: "DELETE", path: householdRoute("/pets/supply-purchases/{purchaseId}"), summary: "Borra una compra" })
+      .input(householdParams.extend({ purchaseId: idSchema }).extend(removeCostableSchema.shape))
+      .output(deletedSchema),
+  },
+  serviceRecords: {
+    list: base
+      .meta({ module: "pets", permission: "pets.cost.read", since: 43 })
+      .route({ method: "GET", path: householdRoute("/pets/service-records"), summary: "Servicios y otros gastos, el último primero" })
+      .input(householdParams.extend(pageQuerySchema.shape).extend(serviceRecordListInputSchema.shape))
+      .output(pageOf(serviceRecordSchema)),
+    create: base
+      .meta({ module: "pets", permission: "pets.supply.manage", since: 43 })
+      .errors({ PET_NOT_ACTIVE, PET_RECORD_ALREADY_SAVED })
+      .route({ method: "POST", path: householdRoute("/pets/service-records"), successStatus: 201, summary: "Registra un servicio" })
+      .input(householdParams.extend(createServiceRecordSchema.shape))
+      .output(serviceRecordDetailSchema),
+    get: base
+      .meta({ module: "pets", permission: "pets.cost.read", since: 43 })
+      .route({ method: "GET", path: householdRoute("/pets/service-records/{serviceRecordId}"), summary: "Un servicio" })
+      .input(householdParams.extend({ serviceRecordId: idSchema }))
+      .output(serviceRecordDetailSchema),
+    update: base
+      .meta({ module: "pets", permission: "pets.supply.manage", since: 43 })
+      .errors({ ...COST_LOCKED_ERRORS, PET_SERVICE_CANCELLED })
+      .route({ method: "PATCH", path: householdRoute("/pets/service-records/{serviceRecordId}"), summary: "Cambia un servicio" })
+      .input(householdParams.extend({ serviceRecordId: idSchema }).extend(updateServiceRecordSchema.shape))
+      .output(serviceRecordDetailSchema),
+    cancel: base
+      .meta({ module: "pets", permission: "pets.supply.manage", since: 43 })
+      .errors({ ...COST_LOCKED_ERRORS, PET_SERVICE_NOT_CANCELLABLE })
+      .route({ method: "POST", path: householdRoute("/pets/service-records/{serviceRecordId}/cancel"), summary: "Cancela una reserva que aún no ha empezado" })
+      .input(householdParams.extend({ serviceRecordId: idSchema }).extend(cancelServiceRecordSchema.shape))
+      .output(serviceRecordDetailSchema),
+    remove: base
+      .meta({ module: "pets", permission: "pets.supply.manage", since: 43 })
+      .errors({ ...COST_LOCKED_ERRORS })
+      .route({ method: "DELETE", path: householdRoute("/pets/service-records/{serviceRecordId}"), summary: "Borra un servicio" })
+      .input(householdParams.extend({ serviceRecordId: idSchema }).extend(removeCostableSchema.shape))
+      .output(deletedSchema),
+  },
+  costs: {
+    summary: base
+      .meta({ module: "pets", permission: "pets.cost.read", since: 43 })
+      .route({ method: "GET", path: householdRoute("/pets/costs/summary"), summary: "Lo gastado por mascota y lo compartido" })
+      .input(householdParams.extend(petCostsInputSchema.shape))
+      .output(costSummarySchema),
   },
 };
 

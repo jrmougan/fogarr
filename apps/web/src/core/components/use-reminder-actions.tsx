@@ -1,8 +1,9 @@
+import { useRouter } from "@tanstack/react-router";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useLocale, useTranslations } from "use-intl";
 import { useCompleteReminder, useRemoveReminder, useSkipReminder, useSnoozeReminder } from "@fogarr/core/client";
 import type { Reminder, ReminderClosed } from "@fogarr/core/contract";
-import { addToPlainDate, isPlainDate, todayIn, type PlainDate } from "@fogarr/core/lib/dates";
+import { addToPlainDate, isPlainDate, todayIn, toPlainDate, toPlainTime, zonedInstant, type PlainDate } from "@fogarr/core/lib/dates";
 import { errorStatus, errorText } from "@/core/api";
 import type { HouseholdView } from "@/core/household";
 import { ConfirmDialog, SelectField, TextField } from "@/ui";
@@ -12,7 +13,10 @@ import { formatReminderDay, formatReminderDue, formatReminderInstant, isUnconfir
 const SNOOZE_DAYS = [1, 3, 7] as const;
 const CUSTOM = "custom";
 
-type DialogKind = "doneOther" | "skip" | "snooze" | "remove";
+/** Una toma se da, como mucho, un día antes de su hora: antes es que el día está mal puesto. */
+const MAX_EARLY_MS = 24 * 3_600_000;
+
+type DialogKind = "doneOther" | "doneAt" | "skip" | "snooze" | "remove";
 interface OpenDialog {
   kind: DialogKind;
   reminder: Reminder;
@@ -21,7 +25,10 @@ interface OpenDialog {
 
 export interface ReminderActions {
   busy: boolean;
-  /** Hecho hoy, sin preguntar. */
+  /**
+   * Hecho hoy, sin preguntar. Salvo una toma sin confirmar, que pregunta la hora proponiendo la prevista
+   * (RF-NUC-169 k), y lo que se cierra registrándolo, que abre su formulario (RF-NUC-175).
+   */
   complete(reminder: Reminder): void;
   /** Se repite: sin preguntar (viene otro). Si no, pide confirmación. */
   skip(reminder: Reminder): void;
@@ -41,12 +48,15 @@ export interface ReminderActions {
 export function useReminderActions(household: Pick<HouseholdView, "id" | "timezone">, onStale: () => void, onChanged?: () => void): ReminderActions {
   const t = useTranslations();
   const locale = useLocale();
+  const router = useRouter();
   const completeReminder = useCompleteReminder();
   const skipReminder = useSkipReminder();
   const snoozeReminder = useSnoozeReminder();
   const removeReminder = useRemoveReminder();
   const [dialog, setDialog] = useState<OpenDialog | null>(null);
   const [date, setDate] = useState("");
+  const [time, setTime] = useState("");
+  const [badDoneAt, setBadDoneAt] = useState(false);
   const [choice, setChoice] = useState("1");
   const [result, setResult] = useState<{ text: string; focus: boolean } | null>(null);
   const [failure, setFailure] = useState<{ error: unknown } | null>(null);
@@ -89,9 +99,9 @@ export function useReminderActions(household: Pick<HouseholdView, "id" | "timezo
     return t(`core.reminders.result.${kind}${last ? "Last" : ""}`, { title });
   }
 
-  function complete(reminder: Reminder, completedOn?: PlainDate): void {
+  function complete(reminder: Reminder, when: { completedOn?: PlainDate; doneAt?: string } = {}): void {
     start();
-    completeReminder.mutate({ ...idOf(reminder), ...(completedOn ? { completedOn } : {}) }, { onSuccess: (closed) => finish(closedText("done", reminder, closed), true), onError });
+    completeReminder.mutate({ ...idOf(reminder), ...when }, { onSuccess: (closed) => finish(closedText("done", reminder, closed), true), onError });
   }
 
   function runSkip(reminder: Reminder): void {
@@ -130,6 +140,24 @@ export function useReminderActions(household: Pick<HouseholdView, "id" | "timezo
     setDialog({ kind, reminder, today: day });
   }
 
+  function askDoneAt(reminder: Reminder, dueAt: string): void {
+    start();
+    setBadDoneAt(false);
+    setDate(toPlainDate(new Date(dueAt), household.timezone));
+    setTime(toPlainTime(new Date(dueAt), household.timezone));
+    setDialog({ kind: "doneAt", reminder, today: today() });
+  }
+
+  /** «Hecho»: lo que se cierra registrándolo abre su formulario y sigue pendiente hasta guardarlo. */
+  function markDone(reminder: Reminder): void {
+    const path = reminder.completionForm?.path;
+    if (path) router.history.push(path);
+    else if (isUnconfirmed(reminder) && reminder.dueAt) askDoneAt(reminder, reminder.dueAt);
+    // Con la hora del toque: si entretanto ha quedado sin confirmar, no se apunta a la prevista.
+    else if (reminder.missedPolicy === "CONFIRM" && reminder.dueAt && Date.parse(reminder.dueAt) <= Date.now()) complete(reminder, { doneAt: new Date().toISOString() });
+    else complete(reminder);
+  }
+
   function close(): void {
     setDialog(null);
     setFailure(null);
@@ -139,18 +167,25 @@ export function useReminderActions(household: Pick<HouseholdView, "id" | "timezo
   const title = dialog?.reminder.title ?? "";
   const tomorrow = dialog ? addToPlainDate(dialog.today, { days: 1 }) : "";
   const until = dialog && choice !== CUSTOM ? addToPlainDate(dialog.today, { days: Number(choice) }) : date;
-  const invalid = dialog !== null && ((kind === "doneOther" && (!isPlainDate(date) || date > dialog.today)) || (kind === "snooze" && (!isPlainDate(until) || until < tomorrow)));
+  const doneAt = kind === "doneAt" && isPlainDate(date) && time ? zonedInstant(date, time, household.timezone) : null;
+  const invalid = dialog !== null && ((kind === "doneAt" && doneAt === null) || (kind === "doneOther" && (!isPlainDate(date) || date > dialog.today)) || (kind === "snooze" && (!isPlainDate(until) || until < tomorrow)));
 
   function confirm(): void {
     if (!dialog || invalid) return;
-    if (dialog.kind === "doneOther") complete(dialog.reminder, date);
+    if (dialog.kind === "doneOther") complete(dialog.reminder, { completedOn: date });
+    else if (dialog.kind === "doneAt") {
+      if (!doneAt) return;
+      // Se mira al confirmar: con el diálogo abierto, la hora de ahora avanza.
+      if (doneAt.getTime() > Date.now() || doneAt.getTime() < Date.parse(dialog.reminder.dueAt ?? "") - MAX_EARLY_MS) setBadDoneAt(true);
+      else complete(dialog.reminder, { doneAt: doneAt.toISOString() });
+    }
     else if (dialog.kind === "skip") runSkip(dialog.reminder);
     else if (dialog.kind === "snooze") snooze(dialog.reminder, until);
     else runRemove(dialog.reminder);
   }
 
-  const TITLES: Record<DialogKind, string> = { doneOther: "doneTitle", skip: "skipTitle", snooze: "snoozeTitle", remove: "removeTitle" };
-  const LABELS: Record<DialogKind, string> = { doneOther: "done", skip: "skip", snooze: "snooze", remove: "remove" };
+  const TITLES: Record<DialogKind, string> = { doneOther: "doneTitle", doneAt: "doneAtTitle", skip: "skipTitle", snooze: "snoozeTitle", remove: "removeTitle" };
+  const LABELS: Record<DialogKind, string> = { doneOther: "done", doneAt: "done", skip: "skip", snooze: "snooze", remove: "remove" };
 
   const alert = failure ? (
     <p role="alert" className="text-sm text-danger" data-testid="reminder-error">
@@ -184,6 +219,18 @@ export function useReminderActions(household: Pick<HouseholdView, "id" | "timezo
         {dialog && kind === "doneOther" ? (
           <TextField label={t("core.reminders.dialog.doneDate")} type="date" value={date} max={dialog.today} required onChange={(event) => setDate(event.target.value)} />
         ) : null}
+        {dialog && kind === "doneAt" ? (
+          <>
+            <p>{t("core.reminders.dialog.doneAtBody")}</p>
+            <TextField label={t("core.reminders.dialog.doneDate")} type="date" value={date} max={dialog.today} required onChange={(event) => setDate(event.target.value)} />
+            <TextField label={t("core.reminders.dialog.doneAtTime")} type="time" value={time} required onChange={(event) => setTime(event.target.value)} />
+            {badDoneAt ? (
+              <p role="alert" className="text-sm text-danger">
+                {t("core.reminders.dialog.doneAtInvalid")}
+              </p>
+            ) : null}
+          </>
+        ) : null}
         {kind === "skip" ? <p>{t("core.reminders.dialog.skipBody")}</p> : null}
         {dialog && kind === "snooze" ? (
           <>
@@ -213,7 +260,7 @@ export function useReminderActions(household: Pick<HouseholdView, "id" | "timezo
 
   return {
     busy,
-    complete: (reminder) => complete(reminder),
+    complete: markDone,
     // Se repite, o es una sin confirmar (la siguiente ya existe): sin preguntar.
     skip: (reminder) => (reminder.recurrence || isUnconfirmed(reminder) ? runSkip(reminder) : open("skip", reminder)),
     snoozeTomorrow: (reminder) => snooze(reminder, addToPlainDate(today(), { days: 1 })),

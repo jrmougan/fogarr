@@ -10,25 +10,42 @@ const pets = (db: TenantDb, contactId: string) => db.selectFrom("pets_pet").wher
 const visits = (db: TenantDb, contactId: string) => db.selectFrom("pets_vet_visit").where("contactId", "=", contactId);
 const vaccinations = (db: TenantDb, contactId: string) => db.selectFrom("pets_vaccination").where("contactId", "=", contactId);
 const dewormings = (db: TenantDb, contactId: string) => db.selectFrom("pets_deworming").where("contactId", "=", contactId);
+const policies = (db: TenantDb, contactId: string) => db.selectFrom("pets_insurance_policy").where("insurerContactId", "=", contactId);
+const supplies = (db: TenantDb, contactId: string) => db.selectFrom("pets_supply").where("shopContactId", "=", contactId);
+const services = (db: TenantDb, contactId: string) => db.selectFrom("pets_service_record").where("contactId", "=", contactId);
 
 export const petsContactUsage: ContactUsageProvider = {
-  async count(ctx, contactId) {
+  async count({ db }, contactId) {
     const counts = await Promise.all([
-      pets(ctx.db, contactId).select((eb) => eb.cast<number>(eb.fn.countAll(), "int4").as("count")).executeTakeFirstOrThrow(),
-      visits(ctx.db, contactId).select((eb) => eb.cast<number>(eb.fn.countAll(), "int4").as("count")).executeTakeFirstOrThrow(),
-      vaccinations(ctx.db, contactId).select((eb) => eb.cast<number>(eb.fn.countAll(), "int4").as("count")).executeTakeFirstOrThrow(),
-      dewormings(ctx.db, contactId).select((eb) => eb.cast<number>(eb.fn.countAll(), "int4").as("count")).executeTakeFirstOrThrow(),
+      pets(db, contactId).select((eb) => eb.cast<number>(eb.fn.countAll(), "int4").as("count")).executeTakeFirstOrThrow(),
+      visits(db, contactId).select((eb) => eb.cast<number>(eb.fn.countAll(), "int4").as("count")).executeTakeFirstOrThrow(),
+      vaccinations(db, contactId).select((eb) => eb.cast<number>(eb.fn.countAll(), "int4").as("count")).executeTakeFirstOrThrow(),
+      dewormings(db, contactId).select((eb) => eb.cast<number>(eb.fn.countAll(), "int4").as("count")).executeTakeFirstOrThrow(),
+      policies(db, contactId).select((eb) => eb.cast<number>(eb.fn.countAll(), "int4").as("count")).executeTakeFirstOrThrow(),
+      supplies(db, contactId).select((eb) => eb.cast<number>(eb.fn.countAll(), "int4").as("count")).executeTakeFirstOrThrow(),
+      services(db, contactId).select((eb) => eb.cast<number>(eb.fn.countAll(), "int4").as("count")).executeTakeFirstOrThrow(),
     ]);
     return counts.reduce((sum, row) => sum + row.count, 0);
   },
-  async list(ctx, contactId, page) {
-    const [a, b, c, d] = await Promise.all([
-      pets(ctx.db, contactId).select("id").orderBy("name").orderBy("id").limit(page.limit).execute(),
-      visits(ctx.db, contactId).select("id").orderBy("visitDate", "desc").orderBy("id", "desc").limit(page.limit).execute(),
-      vaccinations(ctx.db, contactId).select("id").orderBy("administeredOn", "desc").orderBy("id", "desc").limit(page.limit).execute(),
-      dewormings(ctx.db, contactId).select("id").orderBy("administeredOn", "desc").orderBy("id", "desc").limit(page.limit).execute(),
+  async list({ db }, contactId, { limit }) {
+    const [ofPets, ofPolicies, ofSupplies, ofVisits, ofVaccinations, ofDewormings, ofServices] = await Promise.all([
+      pets(db, contactId).select("id").orderBy("name").orderBy("id").limit(limit).execute(),
+      policies(db, contactId).select("id").orderBy("insurerName").orderBy("id").limit(limit).execute(),
+      supplies(db, contactId).select("id").orderBy("name").orderBy("id").limit(limit).execute(),
+      visits(db, contactId).select("id").orderBy("visitDate", "desc").orderBy("id", "desc").limit(limit).execute(),
+      vaccinations(db, contactId).select("id").orderBy("administeredOn", "desc").orderBy("id", "desc").limit(limit).execute(),
+      dewormings(db, contactId).select("id").orderBy("administeredOn", "desc").orderBy("id", "desc").limit(limit).execute(),
+      services(db, contactId).select("id").orderBy("startDate", "desc").orderBy("id", "desc").limit(limit).execute(),
     ]);
-    const refs: EntityRef[] = [...a.map((row) => refOf("pet", row.id)), ...b.map((row) => refOf("vetVisit", row.id)), ...c.map((row) => refOf("vaccination", row.id)), ...d.map((row) => refOf("deworming", row.id))];
-    return refs.slice(0, page.limit);
+    const refs: EntityRef[] = [
+      ...ofPets.map((row) => refOf("pet", row.id)),
+      ...ofPolicies.map((row) => refOf("insurancePolicy", row.id)),
+      ...ofSupplies.map((row) => refOf("supply", row.id)),
+      ...ofVisits.map((row) => refOf("vetVisit", row.id)),
+      ...ofVaccinations.map((row) => refOf("vaccination", row.id)),
+      ...ofDewormings.map((row) => refOf("deworming", row.id)),
+      ...ofServices.map((row) => refOf("serviceRecord", row.id)),
+    ];
+    return refs.slice(0, limit);
   },
 };

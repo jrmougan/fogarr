@@ -9,12 +9,13 @@ import { useToday } from "@/core/components";
 import type { HouseholdView } from "@/core/household";
 import { Button, Card, Icon } from "@/ui";
 import { CarePlanBasics, NextDue } from "../components/care-plan-form";
-import { useIntervalText } from "../components/care-plans-section";
 import { FormActions, Section } from "../components/fields";
+import { useIntervalText } from "../components/interval-text";
 import { PetsPage, ReadOnlyNote } from "../components/page";
 import { AboutFields, BasicFields, HealthFields, IdentificationFields, PeopleFields, PhotoField } from "../components/pet-fields";
 import { PetScreen } from "../components/pet-screen";
 import { mayDo, useEnumLabel, usePetsConfig } from "../components/shared";
+import { RemovePetSection } from "../components/remove-pet-section";
 import { StatusSection } from "../components/status-section";
 
 const STEPS = [1, 2, 3] as const;
@@ -216,8 +217,8 @@ function EditForm({ household, pet, onSaved, onCancel }: { household: HouseholdV
   );
 }
 
-/** Edición de la ficha y, aparte, el cambio de estado. */
-export function PetEditPage({ household, petId, onSaved, onCancel, onStatus }: { household: HouseholdView; petId: string; onSaved(): void; onCancel(): void; onStatus(status: PetStatus): void }) {
+/** Edición de la ficha y, aparte, el cambio de estado y el borrado definitivo. */
+export function PetEditPage({ household, petId, onSaved, onCancel, onStatus, onRemoved }: { household: HouseholdView; petId: string; onSaved(): void; onCancel(): void; onStatus(status: PetStatus): void; onRemoved?(): void }) {
   const t = useTranslations();
   return (
     <PetScreen household={household} petId={petId} title={t("pets.form.editTitle")} testId="pet-edit-page">
@@ -226,6 +227,7 @@ export function PetEditPage({ household, petId, onSaved, onCancel, onStatus }: {
           <>
             <EditForm key={pet.id} household={household} pet={pet} onSaved={onSaved} onCancel={onCancel} />
             <StatusSection household={household} pet={pet} onChanged={onStatus} />
+            <RemovePetSection household={household} pet={pet} onRemoved={() => onRemoved?.()} />
           </>
         ) : (
           <ReadOnlyNote />

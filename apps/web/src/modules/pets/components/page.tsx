@@ -19,11 +19,11 @@ export function PetsPage({ household, title, back, action, testId, children }: {
   return (
     <div className="flex max-w-3xl flex-col gap-4" data-testid={testId}>
       {back === "home" ? (
-        <Link to="/h/$householdId/pets" params={{ householdId: household.id }} className={backClass}>
+        <Link to="/h/$householdId/pets" params={{ householdId: household.id }} className={cn(backClass, "print:hidden")}>
           ← {t("pets.nav.home")}
         </Link>
       ) : back ? (
-        <Link to="/h/$householdId/pets/$petId" params={{ householdId: household.id, petId: back.petId }} search={back.tab ? { tab: back.tab } : {}} className={backClass}>
+        <Link to="/h/$householdId/pets/$petId" params={{ householdId: household.id, petId: back.petId }} search={back.tab ? { tab: back.tab } : {}} className={cn(backClass, "print:hidden")}>
           ← {back.name ?? t("pets.entity.pet")}
         </Link>
       ) : null}

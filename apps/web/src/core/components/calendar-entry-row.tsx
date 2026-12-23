@@ -5,6 +5,7 @@ import { formatMoney } from "@fogarr/core/lib/money";
 import { Button, Icon } from "@/ui";
 import { sourceOf, type CalendarSourceInfo } from "./calendar-sources";
 import { ReminderTitle, useAssigneeText } from "./reminder-row";
+import { canMarkDone } from "./reminder-view";
 import type { ReminderActions } from "./use-reminder-actions";
 
 /**
@@ -107,10 +108,12 @@ export function CalendarEntryRow({
       </div>
       {acts && pendingReminder ? (
         <div className="flex flex-wrap gap-2">
-          <Button onClick={() => actions.run.complete(pendingReminder)} disabled={actions.run.busy} aria-label={t("core.reminders.action.doneOf", { title })} data-testid="calendar-done">
-            <Icon name="Check" />
-            {t("core.reminders.action.done")}
-          </Button>
+          {canMarkDone(pendingReminder) ? (
+            <Button onClick={() => actions.run.complete(pendingReminder)} disabled={actions.run.busy} aria-label={t("core.reminders.action.doneOf", { title })} data-testid="calendar-done">
+              <Icon name="Check" />
+              {t("core.reminders.action.done")}
+            </Button>
+          ) : null}
           <Button
             variant="secondary"
             onClick={() => actions.run.openDialog("snooze", pendingReminder)}

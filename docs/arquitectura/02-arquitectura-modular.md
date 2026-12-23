@@ -490,6 +490,7 @@ export interface EntityDef {
   costable: boolean;                    // puede originar costes («gasto asociado»)
   readPermission?: string;              // permiso del módulo para ver la entidad, sus adjuntos (archivador y descarga) y sus recordatorios (6.13);
                                         // sin él, basta el acceso de lectura al módulo
+  reminderForms?: readonly { kind: string; permission: string; href: (entityId: string) => string }[]; // recordatorios que solo cierra un registro (6.4)
   href: (entityId: string) => string;   // ruta relativa a /h/[householdId], p. ej. `/vehicles/${id}`.
                                         // Entidad hija sin ruta componible solo con su id: `/<moduleId>/go/<type>/${id}`
                                         // (convención única de redirección; véase «Entidades» en 6.11)
@@ -955,6 +956,8 @@ completeFrom(source, reminderId, opts?)   skipFrom(source, reminderId)      // s
 - `rotationId` vale también en un recordatorio **sin** `recurrence`: el módulo crea cada ocurrencia y el turno avanza igual al completar u omitir.
 - `core.reminder.completed` y `.skipped` ganan el campo opcional `origin: "MODULE" | "USER" | "SYSTEM"`: `MODULE` si lo cerró un servicio de módulo con estas funciones, `USER` si fue por las rutas del núcleo y `SYSTEM` en el salto automático. El módulo que cerró el recordatorio ignora `MODULE`, que es su propio eco.
 - Los módulos no programan rutinas con trabajos propios.
+
+**Recordatorios que se cierran con un registro** (RF-NUC-175). Si el `kind` está en `reminderForms` de su entidad, completarlo desde el núcleo (web, aplicación, MCP) responde 409 `REMINDER_NEEDS_RECORD` y no cambia nada. La web navega a `Reminder.completionForm.path`; el módulo guarda el registro y cierra el recordatorio en la misma transacción, con `complete` o `completeFrom`, que no pasan por esa comprobación.
 
 ### 6.5 Notificaciones — `@/core/notifications`
 

@@ -4,7 +4,7 @@ import { usePetsApi } from "./api";
 
 /**
  * Tras una escritura caduca lo leído del módulo y lo del núcleo que sale de él: recordatorios,
- * agenda, actividad, documentos, costes y los gastos enlazados.
+ * agenda, actividad, documentos, propuestas a listas, costes y los gastos enlazados.
  */
 export function useInvalidatePets(): () => Promise<void> {
   const api = usePetsApi();
@@ -19,6 +19,7 @@ export function useInvalidatePets(): () => Promise<void> {
       queryClient.invalidateQueries({ queryKey: core.calendar.key() }),
       queryClient.invalidateQueries({ queryKey: core.activity.key() }),
       queryClient.invalidateQueries({ queryKey: core.documents.key() }),
+      queryClient.invalidateQueries({ queryKey: core.listProposals.key() }),
       invalidateCosts(),
       invalidateExpenses(),
     ]);

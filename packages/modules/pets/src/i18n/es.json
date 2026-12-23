@@ -7,7 +7,9 @@
     "nav": {
       "home": "Mascotas",
       "care": "Cuidados",
-      "settings": "Ajustes de Mascotas"
+      "settings": "Ajustes de Mascotas",
+      "supplies": "Suministros",
+      "insurance": "Seguros"
     },
     "perm": {
       "petRead": "Ver mascotas",
@@ -38,7 +40,11 @@
       "carePlan": "Pauta preventiva",
       "vaccination": "Vacuna",
       "deworming": "Desparasitación",
-      "careTask": "Rutina"
+      "careTask": "Rutina",
+      "insurancePolicy": "Póliza",
+      "supply": "Suministro",
+      "supplyPurchase": "Compra",
+      "serviceRecord": "Servicio"
     },
     "widget": {
       "today": "Mascotas hoy",
@@ -74,7 +80,12 @@
       "PET_MICROCHIP_DUPLICATED": "Ya hay otra mascota con ese microchip",
       "PET_NOT_ACTIVE": "Esta mascota ya no está activa: no admite cuidados nuevos",
       "PET_MEDICATION_NOT_ACTIVE": "Esta medicación no admite ese cambio",
-      "PET_VISIT_ALREADY_COMPLETED": "Esta visita ya no está programada"
+      "PET_VISIT_ALREADY_COMPLETED": "Esta visita ya no está programada",
+      "PET_DIET_OVERLAP": "Ya hay una dieta en esas fechas",
+      "PET_SERVICE_CANCELLED": "Una reserva cancelada no cambia de tipo ni de fechas. Apunta otra",
+      "PET_SERVICE_NOT_CANCELLABLE": "Ya ha empezado o ya está cancelada: solo se cancela lo que aún no ha empezado",
+      "PET_RECORD_ALREADY_SAVED": "Ya se guardó antes con otros datos: cancela, míralo en la lista y corrígelo allí",
+      "CONFIRM_NAME_MISMATCH": "El nombre no coincide con el de la mascota"
     },
     "sex": {
       "MALE": "Macho",
@@ -235,7 +246,8 @@
       "pet": {
         "created": "Se añadió a «{pet}»",
         "updated": "Se editó la ficha de «{pet}»",
-        "statusChanged": "Cambió el estado de «{pet}»"
+        "statusChanged": "Cambió el estado de «{pet}»",
+        "deleted": "Se borró una mascota"
       },
       "carePlan": {
         "created": "Se añadió una pauta de «{pet}»",
@@ -274,6 +286,20 @@
         "created": "Se añadió una rutina de todas las mascotas",
         "updated": "Se cambió una rutina de todas las mascotas",
         "deleted": "Se borró una rutina de todas las mascotas"
+      },
+      "supplyPurchase": {
+        "recorded": "Se registró una compra para «{pet}»"
+      },
+      "sharedSupplyPurchase": {
+        "recorded": "Se registró una compra para todas las mascotas"
+      },
+      "insurancePolicy": {
+        "created": "Se añadió un seguro de «{pet}»",
+        "updated": "Se cambió un seguro de «{pet}»"
+      },
+      "sharedInsurancePolicy": {
+        "created": "Se añadió un seguro de varias mascotas",
+        "updated": "Se cambió un seguro de varias mascotas"
       }
     },
     "reminder": {
@@ -282,20 +308,35 @@
       "followUp": "{pet}: volver al veterinario",
       "dose": "{pet}: {medication}",
       "routine": "{pet}: {routine}",
-      "sharedRoutine": "{routine}"
+      "sharedRoutine": "{routine}",
+      "supply": "Reponer: {supply}",
+      "insurance": "Renovar el seguro: {insurer}"
     },
     "calendar": {
       "vetVisit": "Veterinario · {pet}",
       "vaccination": "Vacuna · {pet}",
       "deworming": "Desparasitación · {pet}",
-      "birthday": "Cumpleaños de {pet}: {years, plural, one {# año} other {# años}}"
+      "birthday": "Cumpleaños de {pet}: {years, plural, one {# año} other {# años}}",
+      "service": {
+        "GROOMING": "Peluquería · {pet}",
+        "BOARDING": "Residencia · {pet}",
+        "DAYCARE": "Guardería · {pet}",
+        "WALKING": "Paseador · {pet}",
+        "TRAINING": "Adiestramiento · {pet}",
+        "OTHER": "Servicio · {pet}"
+      }
     },
     "cost": {
-      "vetVisit": "Veterinario · {pet}"
+      "vetVisit": "Veterinario · {pet}",
+      "supplyPurchase": "Suministros · {pet}",
+      "sharedSupplyPurchase": "Suministros de las mascotas",
+      "service": "{service} · {pet}",
+      "sharedService": "{service} de las mascotas"
     },
     "upcoming": {
       "visit": "Visita al veterinario",
-      "followUp": "Volver al veterinario"
+      "followUp": "Volver al veterinario",
+      "insurance": "Renovar el seguro"
     },
     "dewormingTitle": {
       "INTERNAL": "Desparasitación interna",
@@ -340,17 +381,18 @@
       "unconfirmedTitle": "Tomas sin confirmar",
       "unconfirmedCount": "{count, plural, =0 {Ya no queda ninguna toma sin confirmar} one {# toma sin confirmar} other {# tomas sin confirmar}}",
       "unconfirmedShort": "Sin confirmar: {count}",
-      "unconfirmedHint": "Nadie las marcó a su hora. Marca cada una: no caducan solas. «Dada» apunta la hora de ahora; si fue antes, usa «Dada a otra hora».",
+      "unconfirmedHint": "Nadie las marcó a su hora. Marca cada una: no caducan solas. «Dada» te pregunta a qué hora fue.",
       "givenOf": "Dada: {name}",
       "skippedOf": "Omitida: {name}",
-      "otherTime": "Dada a otra hora",
-      "otherTimeOf": "Dada a otra hora: {name}",
+      "whenOf": "Cuándo se dio: {name}",
+      "askTime": "¿A qué hora se dio? Te proponemos la prevista.",
       "realDate": "Día en que se dio",
       "realTime": "Hora en que se dio",
       "saveRealTime": "Guardar como dada",
       "problem": {
         "time": "Elige el día y la hora",
-        "future": "La hora no puede ser posterior a la de ahora"
+        "future": "La hora no puede ser posterior a la de ahora",
+        "early": "Es más de un día antes de su hora: revisa el día"
       },
       "todayTitle": "Tomas de hoy",
       "todayEmpty": "Hoy no hay más tomas previstas",
@@ -692,6 +734,14 @@
         "interval": "Escribe cada cuánto: un número entre 1 y 999",
         "baselineDoneOn": "La última vez no puede ser futura",
         "nextDueDate": "La próxima fecha no es válida"
+      },
+      "copy": {
+        "action": "Copiar pautas de otra mascota",
+        "title": "Copiar pautas para {name}",
+        "confirm": "{count, plural, =0 {Copiar} one {Copiar # pauta} other {Copiar # pautas}}",
+        "hint": "Se copian sin fechas: no avisarán hasta que pongas en cada una la última vez o la próxima fecha. Comprueba que le sirven a esta mascota",
+        "from": "De quién",
+        "repeated": "{name} ya tiene una igual"
       }
     },
     "vaccinations": {
@@ -714,7 +764,8 @@
         "name": "Escribe el nombre de la vacuna",
         "administeredOn": "La fecha no puede ser futura",
         "validUntilDate": "«Válida hasta» no puede ser anterior a la fecha",
-        "targets": "Como mucho 20 elementos de 60 letras, separados por comas"
+        "targets": "Como mucho 20 elementos de 60 letras, separados por comas",
+        "pastDate": "Escribe la fecha en que se puso: hoy o un día anterior"
       }
     },
     "dewormings": {
@@ -807,6 +858,355 @@
       "birthdays": "Avisar de los cumpleaños",
       "createExpense": "Proponer «Añadir a Gastos»",
       "createExpenseHint": "La casilla sale marcada al apuntar un coste. Siempre se puede desmarcar"
+    },
+    "insuranceType": {
+      "LIABILITY": "Responsabilidad civil",
+      "HEALTH": "Salud",
+      "COMBINED": "Responsabilidad civil y salud",
+      "OTHER": "Otro"
+    },
+    "paymentFrequency": {
+      "MONTHLY": "Mensual",
+      "QUARTERLY": "Trimestral",
+      "SEMIANNUAL": "Semestral",
+      "ANNUAL": "Anual"
+    },
+    "policyStatus": {
+      "ACTIVE": "Vigente",
+      "EXPIRED": "Vencida",
+      "CANCELLED": "Cancelada"
+    },
+    "foodType": {
+      "DRY": "Pienso",
+      "WET": "Comida húmeda",
+      "RAW": "Cruda",
+      "HOMEMADE": "Casera",
+      "MIXED": "Mixta",
+      "OTHER": "Otra"
+    },
+    "supplyCategory": {
+      "FOOD": "Alimento",
+      "LITTER": "Arena",
+      "ANTIPARASITIC": "Antiparasitario",
+      "HYGIENE": "Higiene",
+      "TREATS": "Premios",
+      "OTHER": "Otro"
+    },
+    "supplyUnit": {
+      "GRAM": "Gramos",
+      "MILLILITER": "Mililitros",
+      "UNIT": "Unidades"
+    },
+    "restockMode": {
+      "ESTIMATED": "Según lo que consume",
+      "FIXED_INTERVAL": "Cada cierto tiempo",
+      "MANUAL": "Sin aviso"
+    },
+    "serviceKind": {
+      "GROOMING": "Peluquería",
+      "BOARDING": "Residencia",
+      "DAYCARE": "Guardería",
+      "WALKING": "Paseador",
+      "TRAINING": "Adiestramiento",
+      "INSURANCE_PREMIUM": "Prima del seguro",
+      "FEE": "Tasa",
+      "ACCESSORY": "Accesorio",
+      "OTHER": "Otro"
+    },
+    "supplies": {
+      "new": "Añadir suministro",
+      "edit": "Editar suministro",
+      "name": "Nombre",
+      "brand": "Marca",
+      "category": "Tipo",
+      "empty": "Todavía no hay suministros. Añade el pienso y te avisaremos antes de que se acabe.",
+      "openAll": "Ver todos los suministros",
+      "showInactive": "Ver también los desactivados",
+      "hideInactive": "Ocultar los desactivados",
+      "inactive": "Desactivado",
+      "units": "{count, plural, one {# unidad} other {# unidades}}",
+      "perDay": "{amount} al día",
+      "everyDays": "{count, plural, one {Cada día} other {Cada # días}}",
+      "runsOut": "Se acaba el {date}",
+      "ranOut": "Se acabó el {date}",
+      "noForecast": "Sin fecha: no avisa",
+      "noPurchase": "Apunta una compra para saber cuándo se acaba",
+      "due": "Toca comprarlo",
+      "lastPurchase": "Última compra: {date}",
+      "usualPriceIs": "Precio habitual: {price}",
+      "restockTitle": "Cuándo hay que comprarlo",
+      "mode": "Cómo se calcula",
+      "modeHint": {
+        "ESTIMATED": "Con lo que trae un envase y lo que se gasta al día",
+        "FIXED_INTERVAL": "Contando los días desde la última compra",
+        "MANUAL": "Solo se apuntan las compras: no hay fecha ni aviso"
+      },
+      "package": "Un envase trae",
+      "unit": "Unidad",
+      "packageUnit": {
+        "KILOGRAM": "Kilos",
+        "GRAM": "Gramos",
+        "LITER": "Litros",
+        "MILLILITER": "Mililitros",
+        "UNIT": "Unidades"
+      },
+      "daily": {
+        "KILOGRAM": "Gramos al día",
+        "GRAM": "Gramos al día",
+        "LITER": "Mililitros al día",
+        "MILLILITER": "Mililitros al día",
+        "UNIT": "Unidades al día"
+      },
+      "dailyHint": "Si es para varias mascotas, lo que gastan entre todas",
+      "intervalDays": "Cada cuántos días se compra",
+      "leadDays": "Avisar con antelación (días)",
+      "leadDaysHint": "0 avisa el mismo día",
+      "preview": "{count, plural, one {Un envase dura # día} other {Un envase dura # días}}. Si lo compras hoy, se acaba el {date}",
+      "shopTitle": "Dónde se compra",
+      "shop": "Tienda habitual",
+      "usualPrice": "Precio habitual",
+      "usualPriceHint": "El de un envase. Se propone al apuntar una compra",
+      "active": "Se sigue comprando",
+      "activeHint": "Si lo desmarcas, deja de avisar. Sus compras se conservan",
+      "removeTitle": "¿Borrar «{name}»?",
+      "removeHint": "Se borran también sus compras y sus avisos",
+      "removeExpenses": "Borrar también los gastos de sus compras",
+      "bought": "Comprado",
+      "purchaseOf": "Comprado: {name}",
+      "packages": "Envases",
+      "packagesCount": "{count, plural, one {# envase} other {# envases}}",
+      "willRunOut": "Se acabará el {date}",
+      "savePurchase": "Guardar la compra",
+      "costAndReceipt": "Coste y ticket",
+      "receipt": "Ticket",
+      "receiptHint": "Si añades el coste a Gastos, el ticket va con él",
+      "addReceipt": "Añadir ticket",
+      "history": "Compras",
+      "showHistory": "Ver compras",
+      "hideHistory": "Ocultar compras",
+      "noPurchases": "Todavía no hay compras",
+      "see": "Ver",
+      "hide": "Ocultar",
+      "removePurchaseTitle": "¿Borrar esta compra?",
+      "removePurchaseHint": "Se vuelve a calcular cuándo se acaba",
+      "addToList": "Añadir a la lista",
+      "addTitle": "Añadir a la lista de la compra",
+      "addConfirm": "Añadir",
+      "addText": "Qué comprar",
+      "addQuantity": "Cantidad (opcional)",
+      "addTarget": "Lista",
+      "noTargets": "No hay ninguna lista de la compra a la que puedas añadir",
+      "added": "Añadido a",
+      "pendingProposal": "Propuesto para la lista de la compra: falta que alguien lo confirme",
+      "alreadyDecided": "Otra persona ya ha respondido a esta propuesta. Mira la lista antes de volver a añadirlo.",
+      "listsOff": "Este hogar ya no usa las listas",
+      "problem": {
+        "name": "Escribe un nombre",
+        "package": "Escribe cuánto trae un envase. En kilos y litros, con tres decimales como máximo",
+        "daily": "Escribe cuánto se gasta al día, sin decimales",
+        "intervalDays": "Escribe cada cuántos días se compra, de 1 a 3650",
+        "leadDays": "Escribe los días de antelación, de 0 a 365",
+        "price": "El precio no es válido",
+        "purchasedOn": "La compra no puede tener una fecha futura",
+        "packages": "Escribe cuántos envases, de 1 a 1000"
+      },
+      "petFixed": "Ya tiene compras apuntadas. Para otra mascota, añade otro suministro"
+    },
+    "diets": {
+      "title": "Dieta",
+      "new": "Añadir dieta",
+      "change": "Cambiar de dieta",
+      "edit": "Editar dieta",
+      "empty": "Todavía no se ha apuntado lo que come",
+      "noCurrent": "Ahora no hay ninguna dieta vigente",
+      "foodName": "Alimento",
+      "foodType": "Tipo de alimento",
+      "amount": "Gramos al día",
+      "meals": "Comidas al día",
+      "mealsCount": "{count, plural, one {# comida} other {# comidas}}",
+      "portions": "Cantidad",
+      "times": "Horas de las comidas",
+      "supply": "Suministro con el que se da",
+      "startDate": "Desde",
+      "endDate": "Hasta",
+      "endDateHint": "Vacío: sigue con ella",
+      "dates": "Fechas",
+      "since": "Desde el {from}",
+      "between": "Del {from} al {to}",
+      "others": "Otras dietas ({count})",
+      "closes": "La dieta actual («{name}») terminará el {date}",
+      "removeTitle": "¿Borrar esta dieta?",
+      "removeHint": "Desaparece del historial. Para dejar de darla, pon la fecha en la que terminó",
+      "problem": {
+        "foodName": "Escribe qué come",
+        "amount": "Escribe los gramos al día, sin decimales",
+        "meals": "Escribe cuántas comidas, de 1 a 24",
+        "timesRepeated": "Hay una hora repetida",
+        "startDate": "Elige desde qué día",
+        "notAfterCurrent": "Tiene que empezar después que la actual («{name}»), que empezó el {date}. Para corregir esa, edítala",
+        "endDate": "No puede terminar antes de empezar"
+      }
+    },
+    "remove": {
+      "title": "Borrar para siempre",
+      "hint": "Se borra con todo su historial y no se puede recuperar",
+      "hintStatus": "Se borra con todo su historial y no se puede recuperar. Si ha fallecido o se ha cedido, cambia antes su situación: se detienen sus avisos y su historia se conserva",
+      "action": "Borrar para siempre",
+      "confirm": "¿Borrar a {name} para siempre?",
+      "lost": "Se pierden su ficha, sus vacunas, visitas, medicación, pesos, pautas, rutinas, dieta, suministros, servicios, documentos y avisos. Un seguro que cubre también a otra mascota se conserva. No se puede deshacer.",
+      "useStatus": "Si solo quieres que deje de avisar, cancela y cambia su situación a «Ha fallecido» o «Se ha cedido».",
+      "deleteExpenses": "Borrar también sus gastos",
+      "deleteExpensesHint": "Se borran de Gastos los que salieron de esta mascota y cambian los saldos entre miembros. Los ya liquidados se conservan",
+      "keepExpensesHint": "Si no la marcas, sus gastos se quedan en Gastos y los saldos no cambian. Si la marcas, se borran y cambian los saldos entre miembros; los ya liquidados se conservan siempre",
+      "allocated": "Los gastos que le habíais imputado a mano no se borran: solo dejan de estar imputados.",
+      "typeName": "Escribe «{name}» para confirmarlo"
+    },
+    "insurance": {
+      "new": "Añadir una póliza",
+      "empty": "Guarda aquí la póliza con el teléfono de siniestros y sus documentos: fogarr te avisará antes de que toque renovarla",
+      "emptyPet": "Ninguna póliza la cubre",
+      "missing": "Esa póliza ya no existe",
+      "seeAll": "Ver todos los seguros",
+      "seePolicy": "Ver la póliza",
+      "renewsOn": "Se renueva: {date}",
+      "due": "Ya ha llegado la fecha de renovación. Si se ha renovado, pulsa «Renovada»",
+      "callClaims": "Siniestros: {phone}",
+      "callClaimsOf": "Llamar a siniestros de {name}: {phone}",
+      "renewed": "Renovada",
+      "renewTitle": "¿Se ha renovado la póliza?",
+      "renewHint": "Se cambia la fecha de renovación y fogarr volverá a avisar antes de ese día. El pago se registra aparte.",
+      "nextRenewal": "Próxima renovación",
+      "yes": "Sí",
+      "no": "No",
+      "dates": "Fechas",
+      "amounts": "Importes",
+      "field": {
+        "insurerName": "Aseguradora",
+        "insurerContact": "Contacto de la aseguradora",
+        "type": "Tipo",
+        "pets": "A quién cubre",
+        "policyNumber": "Número de póliza",
+        "claimsPhone": "Teléfono de siniestros",
+        "startDate": "Empieza el",
+        "renewalDate": "Se renueva el",
+        "autoRenews": "Se renueva sola",
+        "cancelled": "Está cancelada",
+        "premium": "Importe de cada pago",
+        "paymentFrequency": "Cada cuánto se paga",
+        "coverageLimit": "Capital asegurado",
+        "deductible": "Franquicia"
+      },
+      "renewalHint": "Avisa antes de ese día",
+      "autoRenewsHint": "Sin marcar, la póliza se da por vencida al pasar su fecha",
+      "cancelledHint": "Deja de avisar. La póliza se conserva",
+      "premiumHint": "Es solo un dato: el gasto se crea al registrar cada pago",
+      "error": {
+        "insurerName": "Escribe la aseguradora",
+        "petIds": "Elige al menos una mascota",
+        "startDate": "La fecha de inicio no es válida",
+        "renewalDate": "La renovación no puede ser anterior al inicio",
+        "premium": "Escribe un importe de 0 o más, con dos decimales como máximo",
+        "coverageLimit": "Escribe un capital de 0 o más, con dos decimales como máximo",
+        "deductible": "Escribe una franquicia de 0 o más, con dos decimales como máximo"
+      },
+      "payments": "Pagos",
+      "noPayments": "Todavía no hay ningún pago registrado",
+      "pay": "Registrar el pago",
+      "payHint": "Se propone el importe apuntado en la póliza. Si cubre a varias mascotas, el pago va a «Compartidos»",
+      "paymentOf": "Seguro de {name}",
+      "documents": "Documentos",
+      "documentsHint": "Condiciones y recibos. No pasan a Gastos",
+      "addDocument": "Añadir documento",
+      "removeTitle": "¿Borrar esta póliza?",
+      "removeHint": "Deja de avisar y se quitan sus documentos. Los pagos de una sola mascota siguen en su ficha; los compartidos se borran con la póliza. Los gastos que ya están en Gastos se conservan"
+    },
+    "services": {
+      "title": "Servicios y otros gastos",
+      "add": "Añadir",
+      "new": "Nuevo servicio o gasto",
+      "edit": "Editar",
+      "empty": "Apunta aquí la peluquería, la residencia, las tasas y lo que no sea del veterinario",
+      "kind": "Tipo",
+      "name": "Nombre",
+      "startDate": "Desde",
+      "endDate": "Hasta",
+      "contact": "Quién lo hace",
+      "costAndReceipt": "Coste y ticket",
+      "receipt": "Ticket",
+      "receiptHint": "Pasa a Gastos con su importe: quien vea el gasto verá el ticket",
+      "addReceipt": "Añadir ticket",
+      "close": "Cerrar",
+      "removeTitle": "¿Borrar «{title}»?",
+      "booked": "Reservado",
+      "cancelled": "Cancelada",
+      "cancelledOn": "Cancelada el",
+      "paid": "Ya he pagado algo (añadir coste)",
+      "bookingHint": "Es una reserva: saldrá en la agenda. Su gasto se crea con la fecha en que pagas, no con la de la reserva. Si aún no has pagado, déjalo sin marcar y añádelo cuando pagues.",
+      "depositHint": "¿Señal y resto? Apunta aquí la señal. Cuando pagues el resto, crea un gasto en Gastos e impútalo a la mascota: los dos cuentan en su total.",
+      "cancel": "Cancelar la reserva",
+      "cancelTitle": "¿Cancelar «{title}»?",
+      "cancelBody": "Desaparece de la agenda y se queda en esta lista como cancelada.",
+      "cancelKeep": "No, mantenerla",
+      "refunded": "Me han devuelto lo pagado",
+      "refundedHint": "Quita el coste y borra su gasto. Sin marcar, el gasto se conserva",
+      "error": {
+        "title": "Escribe un nombre",
+        "startDate": "Elige la fecha. Una tasa, una prima o un accesorio no pueden llevar una fecha futura",
+        "endDate": "El último día no puede ser anterior al primero"
+      }
+    },
+    "costSummary": {
+      "title": "Gasto por mascota",
+      "period": "Periodo",
+      "total": "Total",
+      "empty": "No hay ningún gasto en este periodo",
+      "shared": "Compartidos",
+      "sharedHint": "Suministros y seguros de varias mascotas: no se reparten entre ellas",
+      "other": "De registros ya borrados",
+      "otherHint": "Mascotas y suministros que ya no existen"
+    },
+    "bulk": {
+      "open": "Pasar la cartilla en papel",
+      "title": "Pasar la cartilla en papel",
+      "hint": "Copia de la cartilla la fecha y el nombre de cada vacuna. Las filas en blanco no cuentan. No se avisa de fechas ya pasadas",
+      "row": "Vacuna {number}",
+      "optional": "{label} (opcional)",
+      "add": "Añadir otra fila",
+      "remove": "Quitar",
+      "removeRow": "Quitar la vacuna {number}",
+      "save": "{count, plural, =0 {Guardar} one {Guardar # vacuna} other {Guardar # vacunas}}",
+      "nothingSaved": "No se ha guardado ninguna: puedes corregirlo y volver a intentarlo",
+      "error": {
+        "empty": "Escribe al menos una vacuna",
+        "rows": "{count, plural, one {Hay una fila por corregir} other {Hay # filas por corregir}}. No se ha guardado ninguna"
+      }
+    },
+    "print": {
+      "openHealthRecord": "Imprimir la cartilla",
+      "openCareSheet": "Ficha para quien la cuide",
+      "print": "Imprimir",
+      "hint": "Para guardarla en PDF, elígelo como impresora en la ventana del navegador",
+      "healthRecord": "Cartilla",
+      "careSheet": "Ficha para quien la cuide",
+      "asOf": "{title} · {date}",
+      "none": "Nada apuntado",
+      "truncated": "Hay más registros de los que caben aquí: solo salen los más recientes",
+      "vaccinations": "Vacunas",
+      "dewormings": "Desparasitaciones",
+      "treatments": "Tratamientos en curso",
+      "from": "Desde el {from}",
+      "fromTo": "Del {from} al {to}",
+      "vets": "Veterinario",
+      "emergencyVet": "Urgencias",
+      "emergencyPhone": "urgencias {phone}",
+      "diet": "Comida",
+      "food": "Alimento",
+      "dailyAmount": "Cantidad al día",
+      "grams": "{grams, number} g",
+      "meals": "Comidas",
+      "mealsPerDay": "{count, plural, one {# comida al día} other {# comidas al día}}",
+      "policyNumber": "póliza {number}",
+      "claims": "siniestros {phone}"
     }
   }
 }

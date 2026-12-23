@@ -4,7 +4,9 @@ import { useTranslations } from "use-intl";
 import { useCarePlans } from "@fogarr/module-pets/client/use-care-plans";
 import type { CarePlan, PetDetail } from "@fogarr/module-pets/domain/types";
 import type { HouseholdView } from "@/core/household";
+import { CopyCarePlans } from "./copy-care-plans";
 import { DueStatusBadge, RequiredBadge } from "./due";
+import { useIntervalText } from "./interval-text";
 import { actionLinkClass, Badge, linkClass, mayWrite, PagedList, useEnumLabel, useFormat, usePetsConfig } from "./shared";
 
 /** Vencidas primero y, entre ellas, las obligatorias (RF-MAS-33 b); después, por fecha; sin fecha, al final. */
@@ -13,10 +15,12 @@ export const sortCarePlans = (plans: readonly CarePlan[]): CarePlan[] => {
   return [...plans].sort((a, b) => rank(a) - rank(b) || (a.nextDueDate ?? "").localeCompare(b.nextDueDate ?? "") || a.name.localeCompare(b.name));
 };
 
-/** «Cada 5 meses». */
-export function useIntervalText(): (plan: Pick<CarePlan, "intervalValue" | "intervalUnit">) => string {
-  const t = useTranslations();
-  return ({ intervalValue, intervalUnit }) => (t.has(`pets.carePlans.every.${intervalUnit}`) ? t(`pets.carePlans.every.${intervalUnit}`, { count: intervalValue }) : String(intervalValue));
+/** Lo mismo, como ruta: a donde lleva «Hecho» en el recordatorio de la pauta (RF-NUC-175). */
+export function recordPlanPath(plan: Pick<CarePlan, "id" | "kind" | "petId">): string {
+  const id = encodeURIComponent(plan.id);
+  if (plan.kind === "VACCINATION") return `/pets/${plan.petId}/vaccinations/new?plan=${id}`;
+  if (plan.kind === "DEWORMING_INTERNAL" || plan.kind === "DEWORMING_EXTERNAL") return `/pets/${plan.petId}/dewormings/new?plan=${id}`;
+  return `/pets/visits/new?pet=${plan.petId}&plan=${id}&done=true`;
 }
 
 /** «Registrar»: el formulario del registro que cumple esa pauta, con ella ya elegida. */
@@ -67,6 +71,7 @@ export function CarePlansSection({ household, pet }: { household: HouseholdView;
           </Link>
         ) : null}
       </header>
+      {plans.isSuccess && mayWrite(household, pet, "pets.health.create") ? <CopyCarePlans household={household} pet={pet} existing={items} /> : null}
       {settings.regionNote ? (
         <p className="rounded-card border border-border p-3 text-sm whitespace-pre-line" data-testid="region-note">
           {settings.regionNote}

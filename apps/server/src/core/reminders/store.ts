@@ -530,7 +530,7 @@ export interface CloseOptions {
 export async function closeReminder(
   source: ReminderSource,
   current: ReminderRecord,
-  closing: { kind: "complete" | "skip"; on: PlainDate },
+  closing: { kind: "complete" | "skip"; on: PlainDate; /** Cuándo se hizo, si no es ahora (una toma sin confirmar). */ at?: Date },
   timeZone: string,
   options: CloseOptions = {},
 ): Promise<{ reminder: ReminderRecord; next: ReminderRecord | null }> {
@@ -550,7 +550,7 @@ export async function closeReminder(
     .updateTable("core_reminder")
     .set({
       status: done ? "DONE" : "SKIPPED",
-      completedAt: now,
+      completedAt: closing.at ?? now,
       completedOn: done ? closing.on : null,
       completedByMemberId: actor.memberId,
       ...(occurrence ? { dedupeKey: null } : {}),

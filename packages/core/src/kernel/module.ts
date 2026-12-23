@@ -84,6 +84,20 @@ export interface PermissionDef {
   ownOnly?: boolean;
 }
 
+/**
+ * Un recordatorio que no se da por hecho sin más (RF-NUC-175): «Hecho» abre este formulario, y es el módulo
+ * quien cierra el recordatorio al guardar el registro. Completarlo desde el núcleo responde 409
+ * `REMINDER_NEEDS_RECORD`. Omitir y posponer siguen igual.
+ */
+export interface ReminderFormDef {
+  /** `kind` del recordatorio, p. ej. "pets.carePlan". */
+  kind: string;
+  /** Permiso del módulo para guardar ese registro. Sin él no se ofrece «Hecho». */
+  permission: string;
+  /** Ruta del formulario, relativa a /h/[householdId], a partir del id de la entidad. */
+  href: (entityId: string) => string;
+}
+
 export interface EntityDef {
   /** P. ej. "vehicle". */
   type: string;
@@ -117,6 +131,8 @@ export interface EntityDef {
    * actividad dice solo de qué tipo de entidad era (RNF-MAS-08).
    */
   privateReminderTitles?: boolean;
+  /** Recordatorios de esta entidad que solo se completan guardando un registro del módulo (RF-NUC-175). */
+  reminderForms?: readonly ReminderFormDef[];
   /** Ruta relativa a /h/[householdId], p. ej. `/vehicles/${id}`. */
   href: (entityId: string) => string;
 }

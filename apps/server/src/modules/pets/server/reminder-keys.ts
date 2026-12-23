@@ -7,11 +7,16 @@ export const REMINDER = {
   visit: "pets.vetVisit",
   followUp: "pets.vetVisit.followUp",
   routine: "pets.care.routine",
+  policy: "pets.insurance.renewal",
+  supply: "pets.supply.restock",
 } as const;
 
 export const carePlanKey = (carePlanId: string) => `pets:carePlan:${carePlanId}`;
 export const visitKey = (visitId: string) => `pets:vetVisit:${visitId}`;
 export const followUpKey = (visitId: string) => `pets:vetVisit:${visitId}:followUp`;
+export const policyKey = (policyId: string) => `pets:insurancePolicy:${policyId}`;
+/** También es la clave de su propuesta a la lista de la compra. */
+export const supplyKey = (supplyId: string) => `pets:supply:${supplyId}`;
 /** `slot`: la hora "HH:mm" de una serie de horas fijas, o `next` en una pauta de una en una. */
 export const doseKey = (medicationId: string, slot: string) => `pets:medication:${medicationId}:${slot}`;
 export const routineKey = (careTaskId: string, slot: string) => `pets:care:${careTaskId}:${slot}`;

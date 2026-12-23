@@ -90,6 +90,9 @@ describe("qué pauta cumple un registro", () => {
     const options = { today: TODAY, pet: pet(), plans };
     expect(vaccinationForm(options).draft).toMatchObject({ name: "Vacuna Á", carePlanId: "a", contactId: "c1" });
     expect(vaccinationForm({ ...options, planId: "b" }).draft).toMatchObject({ name: "Vacuna B", carePlanId: "b" });
+    // Abierta desde su aviso, el nombre del producto no la suelta; quitarla a mano, sí.
+    expect(vaccinationForm({ ...options, planId: "b" }, { name: "Producto X" }).draft).toMatchObject({ name: "Producto X", carePlanId: "b" });
+    expect(vaccinationForm({ ...options, planId: "b" }, { name: "Producto X", carePlanId: null }).draft.carePlanId).toBeNull();
     expect(vaccinationForm(options, { name: "Vacuna C" }).draft.carePlanId).toBeNull();
     expect(vaccinationForm(options, { name: "Vacuna B" }).draft.carePlanId).toBe("b");
     const loose = vaccinationForm(options, { name: "Vacuna B", carePlanId: null });

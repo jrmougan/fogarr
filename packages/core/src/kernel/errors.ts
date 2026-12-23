@@ -19,6 +19,12 @@ export class ValidationError extends DomainError {
   readonly code = "VALIDATION_ERROR";
 }
 
+/** Nadie marcó una toma a su hora: quien no puede preguntar con un formulario (MCP) tiene que decir cuándo se hizo (RF-NUC-169 j). */
+export class DoneAtRequiredError extends DomainError {
+  readonly status = 422;
+  readonly code = "DONE_AT_REQUIRED";
+}
+
 /** La credencial presentada no vale (p. ej. un *token* de refresco desconocido o caducado). */
 export class UnauthorizedError extends DomainError {
   readonly status = 401;

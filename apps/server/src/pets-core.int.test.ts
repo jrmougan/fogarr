@@ -335,7 +335,7 @@ describe.skipIf(!integrationDatabaseAvailable())("mascotas: fichas (PostgreSQL)"
       },
       entities: (type: string, ids: readonly string[]) => void (entities[type] ??= []).push(...ids),
     } as unknown as Parameters<typeof petsExporter.export>[1]);
-    expect(Object.keys(collections).sort()).toEqual(["careLogs", "carePlans", "careTaskAssignees", "careTasks", "dewormings", "medicationDoses", "medications", "pets", "vaccinations", "vetVisits", "weights"]);
+    expect(Object.keys(collections).sort()).toEqual(["careLogs", "carePlans", "careTaskAssignees", "careTasks", "dewormings", "diets", "insurancePolicies", "insurancePolicyPets", "medicationDoses", "medications", "pets", "serviceRecords", "supplies", "supplyPurchases", "vaccinations", "vetVisits", "weights"]);
     expect(collections["pets"]).toMatchObject([{ id: petId, name: "Nube" }]);
     expect(collections["carePlans"]).toMatchObject([{ id: plan.id, lastDoneOn: today, nextDueDate: addToPlainDate(today, { years: 1 }) }]);
     expect(collections["vetVisits"]).toMatchObject([{ id: visit.id, diagnosis: "Diagnóstico A", visitDate: today }]);

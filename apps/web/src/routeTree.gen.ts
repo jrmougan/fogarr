@@ -92,12 +92,21 @@ import { Route as AppHHouseholdIdMaintenancePropertiesPropertyIdRouteImport } fr
 import { Route as AppHHouseholdIdMaintenanceTasksIndexRouteImport } from './routes/_app/h/$householdId/maintenance/tasks/index'
 import { Route as AppHHouseholdIdMaintenanceTasksNewRouteImport } from './routes/_app/h/$householdId/maintenance/tasks/new'
 import { Route as AppHHouseholdIdPetsPetIdIndexRouteImport } from './routes/_app/h/$householdId/pets/$petId/index'
+import { Route as AppHHouseholdIdPetsPetIdCareSheetRouteImport } from './routes/_app/h/$householdId/pets/$petId/care-sheet'
 import { Route as AppHHouseholdIdPetsPetIdEditRouteImport } from './routes/_app/h/$householdId/pets/$petId/edit'
+import { Route as AppHHouseholdIdPetsPetIdHealthRecordRouteImport } from './routes/_app/h/$householdId/pets/$petId/health-record'
 import { Route as AppHHouseholdIdPetsPetIdWeightsRouteImport } from './routes/_app/h/$householdId/pets/$petId/weights'
 import { Route as AppHHouseholdIdPetsCareIndexRouteImport } from './routes/_app/h/$householdId/pets/care/index'
 import { Route as AppHHouseholdIdPetsCareCareTaskIdRouteImport } from './routes/_app/h/$householdId/pets/care/$careTaskId'
 import { Route as AppHHouseholdIdPetsCareNewRouteImport } from './routes/_app/h/$householdId/pets/care/new'
+import { Route as AppHHouseholdIdPetsInsuranceIndexRouteImport } from './routes/_app/h/$householdId/pets/insurance/index'
+import { Route as AppHHouseholdIdPetsInsurancePolicyIdRouteImport } from './routes/_app/h/$householdId/pets/insurance/$policyId'
+import { Route as AppHHouseholdIdPetsInsuranceNewRouteImport } from './routes/_app/h/$householdId/pets/insurance/new'
 import { Route as AppHHouseholdIdPetsMedicationsNewRouteImport } from './routes/_app/h/$householdId/pets/medications/new'
+import { Route as AppHHouseholdIdPetsServiceRecordsServiceRecordIdRouteImport } from './routes/_app/h/$householdId/pets/service-records/$serviceRecordId'
+import { Route as AppHHouseholdIdPetsSuppliesIndexRouteImport } from './routes/_app/h/$householdId/pets/supplies/index'
+import { Route as AppHHouseholdIdPetsSuppliesSupplyIdRouteImport } from './routes/_app/h/$householdId/pets/supplies/$supplyId'
+import { Route as AppHHouseholdIdPetsSupplyPurchasesPurchaseIdRouteImport } from './routes/_app/h/$householdId/pets/supply-purchases/$purchaseId'
 import { Route as AppHHouseholdIdPetsVisitsVisitIdRouteImport } from './routes/_app/h/$householdId/pets/visits/$visitId'
 import { Route as AppHHouseholdIdPetsVisitsNewRouteImport } from './routes/_app/h/$householdId/pets/visits/new'
 import { Route as AppHHouseholdIdRemindersReminderIdEditRouteImport } from './routes/_app/h/$householdId/reminders/$reminderId/edit'
@@ -121,7 +130,9 @@ import { Route as AppHHouseholdIdPetsPetIdCarePlansNewRouteImport } from './rout
 import { Route as AppHHouseholdIdPetsPetIdDewormingsDewormingIdRouteImport } from './routes/_app/h/$householdId/pets/$petId/dewormings/$dewormingId'
 import { Route as AppHHouseholdIdPetsPetIdDewormingsNewRouteImport } from './routes/_app/h/$householdId/pets/$petId/dewormings/new'
 import { Route as AppHHouseholdIdPetsPetIdVaccinationsVaccinationIdRouteImport } from './routes/_app/h/$householdId/pets/$petId/vaccinations/$vaccinationId'
+import { Route as AppHHouseholdIdPetsPetIdVaccinationsImportRouteImport } from './routes/_app/h/$householdId/pets/$petId/vaccinations/import'
 import { Route as AppHHouseholdIdPetsPetIdVaccinationsNewRouteImport } from './routes/_app/h/$householdId/pets/$petId/vaccinations/new'
+import { Route as AppHHouseholdIdPetsCarePlansCarePlanIdRecordRouteImport } from './routes/_app/h/$householdId/pets/care-plans/$carePlanId/record'
 import { Route as AppHHouseholdIdPetsGoEntityTypeEntityIdRouteImport } from './routes/_app/h/$householdId/pets/go/$entityType/$entityId'
 import { Route as AppHHouseholdIdPetsMedicationsMedicationIdIndexRouteImport } from './routes/_app/h/$householdId/pets/medications/$medicationId/index'
 import { Route as AppHHouseholdIdPetsMedicationsMedicationIdEditRouteImport } from './routes/_app/h/$householdId/pets/medications/$medicationId/edit'
@@ -633,10 +644,22 @@ const AppHHouseholdIdPetsPetIdIndexRoute =
     path: '/$petId/',
     getParentRoute: () => AppHHouseholdIdPetsRouteRoute,
   } as any)
+const AppHHouseholdIdPetsPetIdCareSheetRoute =
+  AppHHouseholdIdPetsPetIdCareSheetRouteImport.update({
+    id: '/$petId/care-sheet',
+    path: '/$petId/care-sheet',
+    getParentRoute: () => AppHHouseholdIdPetsRouteRoute,
+  } as any)
 const AppHHouseholdIdPetsPetIdEditRoute =
   AppHHouseholdIdPetsPetIdEditRouteImport.update({
     id: '/$petId/edit',
     path: '/$petId/edit',
+    getParentRoute: () => AppHHouseholdIdPetsRouteRoute,
+  } as any)
+const AppHHouseholdIdPetsPetIdHealthRecordRoute =
+  AppHHouseholdIdPetsPetIdHealthRecordRouteImport.update({
+    id: '/$petId/health-record',
+    path: '/$petId/health-record',
     getParentRoute: () => AppHHouseholdIdPetsRouteRoute,
   } as any)
 const AppHHouseholdIdPetsPetIdWeightsRoute =
@@ -663,10 +686,52 @@ const AppHHouseholdIdPetsCareNewRoute =
     path: '/care/new',
     getParentRoute: () => AppHHouseholdIdPetsRouteRoute,
   } as any)
+const AppHHouseholdIdPetsInsuranceIndexRoute =
+  AppHHouseholdIdPetsInsuranceIndexRouteImport.update({
+    id: '/insurance/',
+    path: '/insurance/',
+    getParentRoute: () => AppHHouseholdIdPetsRouteRoute,
+  } as any)
+const AppHHouseholdIdPetsInsurancePolicyIdRoute =
+  AppHHouseholdIdPetsInsurancePolicyIdRouteImport.update({
+    id: '/insurance/$policyId',
+    path: '/insurance/$policyId',
+    getParentRoute: () => AppHHouseholdIdPetsRouteRoute,
+  } as any)
+const AppHHouseholdIdPetsInsuranceNewRoute =
+  AppHHouseholdIdPetsInsuranceNewRouteImport.update({
+    id: '/insurance/new',
+    path: '/insurance/new',
+    getParentRoute: () => AppHHouseholdIdPetsRouteRoute,
+  } as any)
 const AppHHouseholdIdPetsMedicationsNewRoute =
   AppHHouseholdIdPetsMedicationsNewRouteImport.update({
     id: '/medications/new',
     path: '/medications/new',
+    getParentRoute: () => AppHHouseholdIdPetsRouteRoute,
+  } as any)
+const AppHHouseholdIdPetsServiceRecordsServiceRecordIdRoute =
+  AppHHouseholdIdPetsServiceRecordsServiceRecordIdRouteImport.update({
+    id: '/service-records/$serviceRecordId',
+    path: '/service-records/$serviceRecordId',
+    getParentRoute: () => AppHHouseholdIdPetsRouteRoute,
+  } as any)
+const AppHHouseholdIdPetsSuppliesIndexRoute =
+  AppHHouseholdIdPetsSuppliesIndexRouteImport.update({
+    id: '/supplies/',
+    path: '/supplies/',
+    getParentRoute: () => AppHHouseholdIdPetsRouteRoute,
+  } as any)
+const AppHHouseholdIdPetsSuppliesSupplyIdRoute =
+  AppHHouseholdIdPetsSuppliesSupplyIdRouteImport.update({
+    id: '/supplies/$supplyId',
+    path: '/supplies/$supplyId',
+    getParentRoute: () => AppHHouseholdIdPetsRouteRoute,
+  } as any)
+const AppHHouseholdIdPetsSupplyPurchasesPurchaseIdRoute =
+  AppHHouseholdIdPetsSupplyPurchasesPurchaseIdRouteImport.update({
+    id: '/supply-purchases/$purchaseId',
+    path: '/supply-purchases/$purchaseId',
     getParentRoute: () => AppHHouseholdIdPetsRouteRoute,
   } as any)
 const AppHHouseholdIdPetsVisitsVisitIdRoute =
@@ -807,10 +872,22 @@ const AppHHouseholdIdPetsPetIdVaccinationsVaccinationIdRoute =
     path: '/$petId/vaccinations/$vaccinationId',
     getParentRoute: () => AppHHouseholdIdPetsRouteRoute,
   } as any)
+const AppHHouseholdIdPetsPetIdVaccinationsImportRoute =
+  AppHHouseholdIdPetsPetIdVaccinationsImportRouteImport.update({
+    id: '/$petId/vaccinations/import',
+    path: '/$petId/vaccinations/import',
+    getParentRoute: () => AppHHouseholdIdPetsRouteRoute,
+  } as any)
 const AppHHouseholdIdPetsPetIdVaccinationsNewRoute =
   AppHHouseholdIdPetsPetIdVaccinationsNewRouteImport.update({
     id: '/$petId/vaccinations/new',
     path: '/$petId/vaccinations/new',
+    getParentRoute: () => AppHHouseholdIdPetsRouteRoute,
+  } as any)
+const AppHHouseholdIdPetsCarePlansCarePlanIdRecordRoute =
+  AppHHouseholdIdPetsCarePlansCarePlanIdRecordRouteImport.update({
+    id: '/care-plans/$carePlanId/record',
+    path: '/care-plans/$carePlanId/record',
     getParentRoute: () => AppHHouseholdIdPetsRouteRoute,
   } as any)
 const AppHHouseholdIdPetsGoEntityTypeEntityIdRoute =
@@ -1081,11 +1158,18 @@ export interface FileRoutesByFullPath {
   '/h/$householdId/maintenance/issues/new': typeof AppHHouseholdIdMaintenanceIssuesNewRoute
   '/h/$householdId/maintenance/properties/$propertyId': typeof AppHHouseholdIdMaintenancePropertiesPropertyIdRoute
   '/h/$householdId/maintenance/tasks/new': typeof AppHHouseholdIdMaintenanceTasksNewRoute
+  '/h/$householdId/pets/$petId/care-sheet': typeof AppHHouseholdIdPetsPetIdCareSheetRoute
   '/h/$householdId/pets/$petId/edit': typeof AppHHouseholdIdPetsPetIdEditRoute
+  '/h/$householdId/pets/$petId/health-record': typeof AppHHouseholdIdPetsPetIdHealthRecordRoute
   '/h/$householdId/pets/$petId/weights': typeof AppHHouseholdIdPetsPetIdWeightsRoute
   '/h/$householdId/pets/care/$careTaskId': typeof AppHHouseholdIdPetsCareCareTaskIdRoute
   '/h/$householdId/pets/care/new': typeof AppHHouseholdIdPetsCareNewRoute
+  '/h/$householdId/pets/insurance/$policyId': typeof AppHHouseholdIdPetsInsurancePolicyIdRoute
+  '/h/$householdId/pets/insurance/new': typeof AppHHouseholdIdPetsInsuranceNewRoute
   '/h/$householdId/pets/medications/new': typeof AppHHouseholdIdPetsMedicationsNewRoute
+  '/h/$householdId/pets/service-records/$serviceRecordId': typeof AppHHouseholdIdPetsServiceRecordsServiceRecordIdRoute
+  '/h/$householdId/pets/supplies/$supplyId': typeof AppHHouseholdIdPetsSuppliesSupplyIdRoute
+  '/h/$householdId/pets/supply-purchases/$purchaseId': typeof AppHHouseholdIdPetsSupplyPurchasesPurchaseIdRoute
   '/h/$householdId/pets/visits/$visitId': typeof AppHHouseholdIdPetsVisitsVisitIdRoute
   '/h/$householdId/pets/visits/new': typeof AppHHouseholdIdPetsVisitsNewRoute
   '/h/$householdId/reminders/$reminderId/edit': typeof AppHHouseholdIdRemindersReminderIdEditRoute
@@ -1103,6 +1187,8 @@ export interface FileRoutesByFullPath {
   '/h/$householdId/maintenance/tasks/': typeof AppHHouseholdIdMaintenanceTasksIndexRoute
   '/h/$householdId/pets/$petId/': typeof AppHHouseholdIdPetsPetIdIndexRoute
   '/h/$householdId/pets/care/': typeof AppHHouseholdIdPetsCareIndexRoute
+  '/h/$householdId/pets/insurance/': typeof AppHHouseholdIdPetsInsuranceIndexRoute
+  '/h/$householdId/pets/supplies/': typeof AppHHouseholdIdPetsSuppliesIndexRoute
   '/h/$householdId/vehicles/$vehicleId/': typeof AppHHouseholdIdVehiclesVehicleIdIndexRoute
   '/h/$householdId/expenses/recurring/$seriesId/recreate': typeof AppHHouseholdIdExpensesRecurringSeriesIdRecreateRoute
   '/h/$householdId/maintenance/assets/$assetId/edit': typeof AppHHouseholdIdMaintenanceAssetsAssetIdEditRoute
@@ -1116,7 +1202,9 @@ export interface FileRoutesByFullPath {
   '/h/$householdId/pets/$petId/dewormings/$dewormingId': typeof AppHHouseholdIdPetsPetIdDewormingsDewormingIdRoute
   '/h/$householdId/pets/$petId/dewormings/new': typeof AppHHouseholdIdPetsPetIdDewormingsNewRoute
   '/h/$householdId/pets/$petId/vaccinations/$vaccinationId': typeof AppHHouseholdIdPetsPetIdVaccinationsVaccinationIdRoute
+  '/h/$householdId/pets/$petId/vaccinations/import': typeof AppHHouseholdIdPetsPetIdVaccinationsImportRoute
   '/h/$householdId/pets/$petId/vaccinations/new': typeof AppHHouseholdIdPetsPetIdVaccinationsNewRoute
+  '/h/$householdId/pets/care-plans/$carePlanId/record': typeof AppHHouseholdIdPetsCarePlansCarePlanIdRecordRoute
   '/h/$householdId/pets/go/$entityType/$entityId': typeof AppHHouseholdIdPetsGoEntityTypeEntityIdRoute
   '/h/$householdId/pets/medications/$medicationId/edit': typeof AppHHouseholdIdPetsMedicationsMedicationIdEditRoute
   '/h/$householdId/vehicles/$vehicleId/fines/$fineId': typeof AppHHouseholdIdVehiclesVehicleIdFinesFineIdRoute
@@ -1219,11 +1307,18 @@ export interface FileRoutesByTo {
   '/h/$householdId/maintenance/issues/new': typeof AppHHouseholdIdMaintenanceIssuesNewRoute
   '/h/$householdId/maintenance/properties/$propertyId': typeof AppHHouseholdIdMaintenancePropertiesPropertyIdRoute
   '/h/$householdId/maintenance/tasks/new': typeof AppHHouseholdIdMaintenanceTasksNewRoute
+  '/h/$householdId/pets/$petId/care-sheet': typeof AppHHouseholdIdPetsPetIdCareSheetRoute
   '/h/$householdId/pets/$petId/edit': typeof AppHHouseholdIdPetsPetIdEditRoute
+  '/h/$householdId/pets/$petId/health-record': typeof AppHHouseholdIdPetsPetIdHealthRecordRoute
   '/h/$householdId/pets/$petId/weights': typeof AppHHouseholdIdPetsPetIdWeightsRoute
   '/h/$householdId/pets/care/$careTaskId': typeof AppHHouseholdIdPetsCareCareTaskIdRoute
   '/h/$householdId/pets/care/new': typeof AppHHouseholdIdPetsCareNewRoute
+  '/h/$householdId/pets/insurance/$policyId': typeof AppHHouseholdIdPetsInsurancePolicyIdRoute
+  '/h/$householdId/pets/insurance/new': typeof AppHHouseholdIdPetsInsuranceNewRoute
   '/h/$householdId/pets/medications/new': typeof AppHHouseholdIdPetsMedicationsNewRoute
+  '/h/$householdId/pets/service-records/$serviceRecordId': typeof AppHHouseholdIdPetsServiceRecordsServiceRecordIdRoute
+  '/h/$householdId/pets/supplies/$supplyId': typeof AppHHouseholdIdPetsSuppliesSupplyIdRoute
+  '/h/$householdId/pets/supply-purchases/$purchaseId': typeof AppHHouseholdIdPetsSupplyPurchasesPurchaseIdRoute
   '/h/$householdId/pets/visits/$visitId': typeof AppHHouseholdIdPetsVisitsVisitIdRoute
   '/h/$householdId/pets/visits/new': typeof AppHHouseholdIdPetsVisitsNewRoute
   '/h/$householdId/reminders/$reminderId/edit': typeof AppHHouseholdIdRemindersReminderIdEditRoute
@@ -1241,6 +1336,8 @@ export interface FileRoutesByTo {
   '/h/$householdId/maintenance/tasks': typeof AppHHouseholdIdMaintenanceTasksIndexRoute
   '/h/$householdId/pets/$petId': typeof AppHHouseholdIdPetsPetIdIndexRoute
   '/h/$householdId/pets/care': typeof AppHHouseholdIdPetsCareIndexRoute
+  '/h/$householdId/pets/insurance': typeof AppHHouseholdIdPetsInsuranceIndexRoute
+  '/h/$householdId/pets/supplies': typeof AppHHouseholdIdPetsSuppliesIndexRoute
   '/h/$householdId/vehicles/$vehicleId': typeof AppHHouseholdIdVehiclesVehicleIdIndexRoute
   '/h/$householdId/expenses/recurring/$seriesId/recreate': typeof AppHHouseholdIdExpensesRecurringSeriesIdRecreateRoute
   '/h/$householdId/maintenance/assets/$assetId/edit': typeof AppHHouseholdIdMaintenanceAssetsAssetIdEditRoute
@@ -1254,7 +1351,9 @@ export interface FileRoutesByTo {
   '/h/$householdId/pets/$petId/dewormings/$dewormingId': typeof AppHHouseholdIdPetsPetIdDewormingsDewormingIdRoute
   '/h/$householdId/pets/$petId/dewormings/new': typeof AppHHouseholdIdPetsPetIdDewormingsNewRoute
   '/h/$householdId/pets/$petId/vaccinations/$vaccinationId': typeof AppHHouseholdIdPetsPetIdVaccinationsVaccinationIdRoute
+  '/h/$householdId/pets/$petId/vaccinations/import': typeof AppHHouseholdIdPetsPetIdVaccinationsImportRoute
   '/h/$householdId/pets/$petId/vaccinations/new': typeof AppHHouseholdIdPetsPetIdVaccinationsNewRoute
+  '/h/$householdId/pets/care-plans/$carePlanId/record': typeof AppHHouseholdIdPetsCarePlansCarePlanIdRecordRoute
   '/h/$householdId/pets/go/$entityType/$entityId': typeof AppHHouseholdIdPetsGoEntityTypeEntityIdRoute
   '/h/$householdId/pets/medications/$medicationId/edit': typeof AppHHouseholdIdPetsMedicationsMedicationIdEditRoute
   '/h/$householdId/vehicles/$vehicleId/fines/$fineId': typeof AppHHouseholdIdVehiclesVehicleIdFinesFineIdRoute
@@ -1367,11 +1466,18 @@ export interface FileRoutesById {
   '/_app/h/$householdId/maintenance/issues/new': typeof AppHHouseholdIdMaintenanceIssuesNewRoute
   '/_app/h/$householdId/maintenance/properties/$propertyId': typeof AppHHouseholdIdMaintenancePropertiesPropertyIdRoute
   '/_app/h/$householdId/maintenance/tasks/new': typeof AppHHouseholdIdMaintenanceTasksNewRoute
+  '/_app/h/$householdId/pets/$petId/care-sheet': typeof AppHHouseholdIdPetsPetIdCareSheetRoute
   '/_app/h/$householdId/pets/$petId/edit': typeof AppHHouseholdIdPetsPetIdEditRoute
+  '/_app/h/$householdId/pets/$petId/health-record': typeof AppHHouseholdIdPetsPetIdHealthRecordRoute
   '/_app/h/$householdId/pets/$petId/weights': typeof AppHHouseholdIdPetsPetIdWeightsRoute
   '/_app/h/$householdId/pets/care/$careTaskId': typeof AppHHouseholdIdPetsCareCareTaskIdRoute
   '/_app/h/$householdId/pets/care/new': typeof AppHHouseholdIdPetsCareNewRoute
+  '/_app/h/$householdId/pets/insurance/$policyId': typeof AppHHouseholdIdPetsInsurancePolicyIdRoute
+  '/_app/h/$householdId/pets/insurance/new': typeof AppHHouseholdIdPetsInsuranceNewRoute
   '/_app/h/$householdId/pets/medications/new': typeof AppHHouseholdIdPetsMedicationsNewRoute
+  '/_app/h/$householdId/pets/service-records/$serviceRecordId': typeof AppHHouseholdIdPetsServiceRecordsServiceRecordIdRoute
+  '/_app/h/$householdId/pets/supplies/$supplyId': typeof AppHHouseholdIdPetsSuppliesSupplyIdRoute
+  '/_app/h/$householdId/pets/supply-purchases/$purchaseId': typeof AppHHouseholdIdPetsSupplyPurchasesPurchaseIdRoute
   '/_app/h/$householdId/pets/visits/$visitId': typeof AppHHouseholdIdPetsVisitsVisitIdRoute
   '/_app/h/$householdId/pets/visits/new': typeof AppHHouseholdIdPetsVisitsNewRoute
   '/_app/h/$householdId/reminders/$reminderId/edit': typeof AppHHouseholdIdRemindersReminderIdEditRoute
@@ -1389,6 +1495,8 @@ export interface FileRoutesById {
   '/_app/h/$householdId/maintenance/tasks/': typeof AppHHouseholdIdMaintenanceTasksIndexRoute
   '/_app/h/$householdId/pets/$petId/': typeof AppHHouseholdIdPetsPetIdIndexRoute
   '/_app/h/$householdId/pets/care/': typeof AppHHouseholdIdPetsCareIndexRoute
+  '/_app/h/$householdId/pets/insurance/': typeof AppHHouseholdIdPetsInsuranceIndexRoute
+  '/_app/h/$householdId/pets/supplies/': typeof AppHHouseholdIdPetsSuppliesIndexRoute
   '/_app/h/$householdId/vehicles/$vehicleId/': typeof AppHHouseholdIdVehiclesVehicleIdIndexRoute
   '/_app/h/$householdId/expenses/recurring/$seriesId/recreate': typeof AppHHouseholdIdExpensesRecurringSeriesIdRecreateRoute
   '/_app/h/$householdId/maintenance/assets/$assetId/edit': typeof AppHHouseholdIdMaintenanceAssetsAssetIdEditRoute
@@ -1402,7 +1510,9 @@ export interface FileRoutesById {
   '/_app/h/$householdId/pets/$petId/dewormings/$dewormingId': typeof AppHHouseholdIdPetsPetIdDewormingsDewormingIdRoute
   '/_app/h/$householdId/pets/$petId/dewormings/new': typeof AppHHouseholdIdPetsPetIdDewormingsNewRoute
   '/_app/h/$householdId/pets/$petId/vaccinations/$vaccinationId': typeof AppHHouseholdIdPetsPetIdVaccinationsVaccinationIdRoute
+  '/_app/h/$householdId/pets/$petId/vaccinations/import': typeof AppHHouseholdIdPetsPetIdVaccinationsImportRoute
   '/_app/h/$householdId/pets/$petId/vaccinations/new': typeof AppHHouseholdIdPetsPetIdVaccinationsNewRoute
+  '/_app/h/$householdId/pets/care-plans/$carePlanId/record': typeof AppHHouseholdIdPetsCarePlansCarePlanIdRecordRoute
   '/_app/h/$householdId/pets/go/$entityType/$entityId': typeof AppHHouseholdIdPetsGoEntityTypeEntityIdRoute
   '/_app/h/$householdId/pets/medications/$medicationId/edit': typeof AppHHouseholdIdPetsMedicationsMedicationIdEditRoute
   '/_app/h/$householdId/vehicles/$vehicleId/fines/$fineId': typeof AppHHouseholdIdVehiclesVehicleIdFinesFineIdRoute
@@ -1515,11 +1625,18 @@ export interface FileRouteTypes {
     | '/h/$householdId/maintenance/issues/new'
     | '/h/$householdId/maintenance/properties/$propertyId'
     | '/h/$householdId/maintenance/tasks/new'
+    | '/h/$householdId/pets/$petId/care-sheet'
     | '/h/$householdId/pets/$petId/edit'
+    | '/h/$householdId/pets/$petId/health-record'
     | '/h/$householdId/pets/$petId/weights'
     | '/h/$householdId/pets/care/$careTaskId'
     | '/h/$householdId/pets/care/new'
+    | '/h/$householdId/pets/insurance/$policyId'
+    | '/h/$householdId/pets/insurance/new'
     | '/h/$householdId/pets/medications/new'
+    | '/h/$householdId/pets/service-records/$serviceRecordId'
+    | '/h/$householdId/pets/supplies/$supplyId'
+    | '/h/$householdId/pets/supply-purchases/$purchaseId'
     | '/h/$householdId/pets/visits/$visitId'
     | '/h/$householdId/pets/visits/new'
     | '/h/$householdId/reminders/$reminderId/edit'
@@ -1537,6 +1654,8 @@ export interface FileRouteTypes {
     | '/h/$householdId/maintenance/tasks/'
     | '/h/$householdId/pets/$petId/'
     | '/h/$householdId/pets/care/'
+    | '/h/$householdId/pets/insurance/'
+    | '/h/$householdId/pets/supplies/'
     | '/h/$householdId/vehicles/$vehicleId/'
     | '/h/$householdId/expenses/recurring/$seriesId/recreate'
     | '/h/$householdId/maintenance/assets/$assetId/edit'
@@ -1550,7 +1669,9 @@ export interface FileRouteTypes {
     | '/h/$householdId/pets/$petId/dewormings/$dewormingId'
     | '/h/$householdId/pets/$petId/dewormings/new'
     | '/h/$householdId/pets/$petId/vaccinations/$vaccinationId'
+    | '/h/$householdId/pets/$petId/vaccinations/import'
     | '/h/$householdId/pets/$petId/vaccinations/new'
+    | '/h/$householdId/pets/care-plans/$carePlanId/record'
     | '/h/$householdId/pets/go/$entityType/$entityId'
     | '/h/$householdId/pets/medications/$medicationId/edit'
     | '/h/$householdId/vehicles/$vehicleId/fines/$fineId'
@@ -1653,11 +1774,18 @@ export interface FileRouteTypes {
     | '/h/$householdId/maintenance/issues/new'
     | '/h/$householdId/maintenance/properties/$propertyId'
     | '/h/$householdId/maintenance/tasks/new'
+    | '/h/$householdId/pets/$petId/care-sheet'
     | '/h/$householdId/pets/$petId/edit'
+    | '/h/$householdId/pets/$petId/health-record'
     | '/h/$householdId/pets/$petId/weights'
     | '/h/$householdId/pets/care/$careTaskId'
     | '/h/$householdId/pets/care/new'
+    | '/h/$householdId/pets/insurance/$policyId'
+    | '/h/$householdId/pets/insurance/new'
     | '/h/$householdId/pets/medications/new'
+    | '/h/$householdId/pets/service-records/$serviceRecordId'
+    | '/h/$householdId/pets/supplies/$supplyId'
+    | '/h/$householdId/pets/supply-purchases/$purchaseId'
     | '/h/$householdId/pets/visits/$visitId'
     | '/h/$householdId/pets/visits/new'
     | '/h/$householdId/reminders/$reminderId/edit'
@@ -1675,6 +1803,8 @@ export interface FileRouteTypes {
     | '/h/$householdId/maintenance/tasks'
     | '/h/$householdId/pets/$petId'
     | '/h/$householdId/pets/care'
+    | '/h/$householdId/pets/insurance'
+    | '/h/$householdId/pets/supplies'
     | '/h/$householdId/vehicles/$vehicleId'
     | '/h/$householdId/expenses/recurring/$seriesId/recreate'
     | '/h/$householdId/maintenance/assets/$assetId/edit'
@@ -1688,7 +1818,9 @@ export interface FileRouteTypes {
     | '/h/$householdId/pets/$petId/dewormings/$dewormingId'
     | '/h/$householdId/pets/$petId/dewormings/new'
     | '/h/$householdId/pets/$petId/vaccinations/$vaccinationId'
+    | '/h/$householdId/pets/$petId/vaccinations/import'
     | '/h/$householdId/pets/$petId/vaccinations/new'
+    | '/h/$householdId/pets/care-plans/$carePlanId/record'
     | '/h/$householdId/pets/go/$entityType/$entityId'
     | '/h/$householdId/pets/medications/$medicationId/edit'
     | '/h/$householdId/vehicles/$vehicleId/fines/$fineId'
@@ -1800,11 +1932,18 @@ export interface FileRouteTypes {
     | '/_app/h/$householdId/maintenance/issues/new'
     | '/_app/h/$householdId/maintenance/properties/$propertyId'
     | '/_app/h/$householdId/maintenance/tasks/new'
+    | '/_app/h/$householdId/pets/$petId/care-sheet'
     | '/_app/h/$householdId/pets/$petId/edit'
+    | '/_app/h/$householdId/pets/$petId/health-record'
     | '/_app/h/$householdId/pets/$petId/weights'
     | '/_app/h/$householdId/pets/care/$careTaskId'
     | '/_app/h/$householdId/pets/care/new'
+    | '/_app/h/$householdId/pets/insurance/$policyId'
+    | '/_app/h/$householdId/pets/insurance/new'
     | '/_app/h/$householdId/pets/medications/new'
+    | '/_app/h/$householdId/pets/service-records/$serviceRecordId'
+    | '/_app/h/$householdId/pets/supplies/$supplyId'
+    | '/_app/h/$householdId/pets/supply-purchases/$purchaseId'
     | '/_app/h/$householdId/pets/visits/$visitId'
     | '/_app/h/$householdId/pets/visits/new'
     | '/_app/h/$householdId/reminders/$reminderId/edit'
@@ -1822,6 +1961,8 @@ export interface FileRouteTypes {
     | '/_app/h/$householdId/maintenance/tasks/'
     | '/_app/h/$householdId/pets/$petId/'
     | '/_app/h/$householdId/pets/care/'
+    | '/_app/h/$householdId/pets/insurance/'
+    | '/_app/h/$householdId/pets/supplies/'
     | '/_app/h/$householdId/vehicles/$vehicleId/'
     | '/_app/h/$householdId/expenses/recurring/$seriesId/recreate'
     | '/_app/h/$householdId/maintenance/assets/$assetId/edit'
@@ -1835,7 +1976,9 @@ export interface FileRouteTypes {
     | '/_app/h/$householdId/pets/$petId/dewormings/$dewormingId'
     | '/_app/h/$householdId/pets/$petId/dewormings/new'
     | '/_app/h/$householdId/pets/$petId/vaccinations/$vaccinationId'
+    | '/_app/h/$householdId/pets/$petId/vaccinations/import'
     | '/_app/h/$householdId/pets/$petId/vaccinations/new'
+    | '/_app/h/$householdId/pets/care-plans/$carePlanId/record'
     | '/_app/h/$householdId/pets/go/$entityType/$entityId'
     | '/_app/h/$householdId/pets/medications/$medicationId/edit'
     | '/_app/h/$householdId/vehicles/$vehicleId/fines/$fineId'
@@ -2467,11 +2610,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppHHouseholdIdPetsPetIdIndexRouteImport
       parentRoute: typeof AppHHouseholdIdPetsRouteRoute
     }
+    '/_app/h/$householdId/pets/$petId/care-sheet': {
+      id: '/_app/h/$householdId/pets/$petId/care-sheet'
+      path: '/$petId/care-sheet'
+      fullPath: '/h/$householdId/pets/$petId/care-sheet'
+      preLoaderRoute: typeof AppHHouseholdIdPetsPetIdCareSheetRouteImport
+      parentRoute: typeof AppHHouseholdIdPetsRouteRoute
+    }
     '/_app/h/$householdId/pets/$petId/edit': {
       id: '/_app/h/$householdId/pets/$petId/edit'
       path: '/$petId/edit'
       fullPath: '/h/$householdId/pets/$petId/edit'
       preLoaderRoute: typeof AppHHouseholdIdPetsPetIdEditRouteImport
+      parentRoute: typeof AppHHouseholdIdPetsRouteRoute
+    }
+    '/_app/h/$householdId/pets/$petId/health-record': {
+      id: '/_app/h/$householdId/pets/$petId/health-record'
+      path: '/$petId/health-record'
+      fullPath: '/h/$householdId/pets/$petId/health-record'
+      preLoaderRoute: typeof AppHHouseholdIdPetsPetIdHealthRecordRouteImport
       parentRoute: typeof AppHHouseholdIdPetsRouteRoute
     }
     '/_app/h/$householdId/pets/$petId/weights': {
@@ -2502,11 +2659,60 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppHHouseholdIdPetsCareNewRouteImport
       parentRoute: typeof AppHHouseholdIdPetsRouteRoute
     }
+    '/_app/h/$householdId/pets/insurance/': {
+      id: '/_app/h/$householdId/pets/insurance/'
+      path: '/insurance'
+      fullPath: '/h/$householdId/pets/insurance/'
+      preLoaderRoute: typeof AppHHouseholdIdPetsInsuranceIndexRouteImport
+      parentRoute: typeof AppHHouseholdIdPetsRouteRoute
+    }
+    '/_app/h/$householdId/pets/insurance/$policyId': {
+      id: '/_app/h/$householdId/pets/insurance/$policyId'
+      path: '/insurance/$policyId'
+      fullPath: '/h/$householdId/pets/insurance/$policyId'
+      preLoaderRoute: typeof AppHHouseholdIdPetsInsurancePolicyIdRouteImport
+      parentRoute: typeof AppHHouseholdIdPetsRouteRoute
+    }
+    '/_app/h/$householdId/pets/insurance/new': {
+      id: '/_app/h/$householdId/pets/insurance/new'
+      path: '/insurance/new'
+      fullPath: '/h/$householdId/pets/insurance/new'
+      preLoaderRoute: typeof AppHHouseholdIdPetsInsuranceNewRouteImport
+      parentRoute: typeof AppHHouseholdIdPetsRouteRoute
+    }
     '/_app/h/$householdId/pets/medications/new': {
       id: '/_app/h/$householdId/pets/medications/new'
       path: '/medications/new'
       fullPath: '/h/$householdId/pets/medications/new'
       preLoaderRoute: typeof AppHHouseholdIdPetsMedicationsNewRouteImport
+      parentRoute: typeof AppHHouseholdIdPetsRouteRoute
+    }
+    '/_app/h/$householdId/pets/service-records/$serviceRecordId': {
+      id: '/_app/h/$householdId/pets/service-records/$serviceRecordId'
+      path: '/service-records/$serviceRecordId'
+      fullPath: '/h/$householdId/pets/service-records/$serviceRecordId'
+      preLoaderRoute: typeof AppHHouseholdIdPetsServiceRecordsServiceRecordIdRouteImport
+      parentRoute: typeof AppHHouseholdIdPetsRouteRoute
+    }
+    '/_app/h/$householdId/pets/supplies/': {
+      id: '/_app/h/$householdId/pets/supplies/'
+      path: '/supplies'
+      fullPath: '/h/$householdId/pets/supplies/'
+      preLoaderRoute: typeof AppHHouseholdIdPetsSuppliesIndexRouteImport
+      parentRoute: typeof AppHHouseholdIdPetsRouteRoute
+    }
+    '/_app/h/$householdId/pets/supplies/$supplyId': {
+      id: '/_app/h/$householdId/pets/supplies/$supplyId'
+      path: '/supplies/$supplyId'
+      fullPath: '/h/$householdId/pets/supplies/$supplyId'
+      preLoaderRoute: typeof AppHHouseholdIdPetsSuppliesSupplyIdRouteImport
+      parentRoute: typeof AppHHouseholdIdPetsRouteRoute
+    }
+    '/_app/h/$householdId/pets/supply-purchases/$purchaseId': {
+      id: '/_app/h/$householdId/pets/supply-purchases/$purchaseId'
+      path: '/supply-purchases/$purchaseId'
+      fullPath: '/h/$householdId/pets/supply-purchases/$purchaseId'
+      preLoaderRoute: typeof AppHHouseholdIdPetsSupplyPurchasesPurchaseIdRouteImport
       parentRoute: typeof AppHHouseholdIdPetsRouteRoute
     }
     '/_app/h/$householdId/pets/visits/$visitId': {
@@ -2670,11 +2876,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppHHouseholdIdPetsPetIdVaccinationsVaccinationIdRouteImport
       parentRoute: typeof AppHHouseholdIdPetsRouteRoute
     }
+    '/_app/h/$householdId/pets/$petId/vaccinations/import': {
+      id: '/_app/h/$householdId/pets/$petId/vaccinations/import'
+      path: '/$petId/vaccinations/import'
+      fullPath: '/h/$householdId/pets/$petId/vaccinations/import'
+      preLoaderRoute: typeof AppHHouseholdIdPetsPetIdVaccinationsImportRouteImport
+      parentRoute: typeof AppHHouseholdIdPetsRouteRoute
+    }
     '/_app/h/$householdId/pets/$petId/vaccinations/new': {
       id: '/_app/h/$householdId/pets/$petId/vaccinations/new'
       path: '/$petId/vaccinations/new'
       fullPath: '/h/$householdId/pets/$petId/vaccinations/new'
       preLoaderRoute: typeof AppHHouseholdIdPetsPetIdVaccinationsNewRouteImport
+      parentRoute: typeof AppHHouseholdIdPetsRouteRoute
+    }
+    '/_app/h/$householdId/pets/care-plans/$carePlanId/record': {
+      id: '/_app/h/$householdId/pets/care-plans/$carePlanId/record'
+      path: '/care-plans/$carePlanId/record'
+      fullPath: '/h/$householdId/pets/care-plans/$carePlanId/record'
+      preLoaderRoute: typeof AppHHouseholdIdPetsCarePlansCarePlanIdRecordRouteImport
       parentRoute: typeof AppHHouseholdIdPetsRouteRoute
     }
     '/_app/h/$householdId/pets/go/$entityType/$entityId': {
@@ -3103,21 +3323,32 @@ interface AppHHouseholdIdPetsRouteRouteChildren {
   AppHHouseholdIdPetsNewRoute: typeof AppHHouseholdIdPetsNewRoute
   AppHHouseholdIdPetsSettingsRoute: typeof AppHHouseholdIdPetsSettingsRoute
   AppHHouseholdIdPetsIndexRoute: typeof AppHHouseholdIdPetsIndexRoute
+  AppHHouseholdIdPetsPetIdCareSheetRoute: typeof AppHHouseholdIdPetsPetIdCareSheetRoute
   AppHHouseholdIdPetsPetIdEditRoute: typeof AppHHouseholdIdPetsPetIdEditRoute
+  AppHHouseholdIdPetsPetIdHealthRecordRoute: typeof AppHHouseholdIdPetsPetIdHealthRecordRoute
   AppHHouseholdIdPetsPetIdWeightsRoute: typeof AppHHouseholdIdPetsPetIdWeightsRoute
   AppHHouseholdIdPetsCareCareTaskIdRoute: typeof AppHHouseholdIdPetsCareCareTaskIdRoute
   AppHHouseholdIdPetsCareNewRoute: typeof AppHHouseholdIdPetsCareNewRoute
+  AppHHouseholdIdPetsInsurancePolicyIdRoute: typeof AppHHouseholdIdPetsInsurancePolicyIdRoute
+  AppHHouseholdIdPetsInsuranceNewRoute: typeof AppHHouseholdIdPetsInsuranceNewRoute
   AppHHouseholdIdPetsMedicationsNewRoute: typeof AppHHouseholdIdPetsMedicationsNewRoute
+  AppHHouseholdIdPetsServiceRecordsServiceRecordIdRoute: typeof AppHHouseholdIdPetsServiceRecordsServiceRecordIdRoute
+  AppHHouseholdIdPetsSuppliesSupplyIdRoute: typeof AppHHouseholdIdPetsSuppliesSupplyIdRoute
+  AppHHouseholdIdPetsSupplyPurchasesPurchaseIdRoute: typeof AppHHouseholdIdPetsSupplyPurchasesPurchaseIdRoute
   AppHHouseholdIdPetsVisitsVisitIdRoute: typeof AppHHouseholdIdPetsVisitsVisitIdRoute
   AppHHouseholdIdPetsVisitsNewRoute: typeof AppHHouseholdIdPetsVisitsNewRoute
   AppHHouseholdIdPetsPetIdIndexRoute: typeof AppHHouseholdIdPetsPetIdIndexRoute
   AppHHouseholdIdPetsCareIndexRoute: typeof AppHHouseholdIdPetsCareIndexRoute
+  AppHHouseholdIdPetsInsuranceIndexRoute: typeof AppHHouseholdIdPetsInsuranceIndexRoute
+  AppHHouseholdIdPetsSuppliesIndexRoute: typeof AppHHouseholdIdPetsSuppliesIndexRoute
   AppHHouseholdIdPetsPetIdCarePlansCarePlanIdRoute: typeof AppHHouseholdIdPetsPetIdCarePlansCarePlanIdRoute
   AppHHouseholdIdPetsPetIdCarePlansNewRoute: typeof AppHHouseholdIdPetsPetIdCarePlansNewRoute
   AppHHouseholdIdPetsPetIdDewormingsDewormingIdRoute: typeof AppHHouseholdIdPetsPetIdDewormingsDewormingIdRoute
   AppHHouseholdIdPetsPetIdDewormingsNewRoute: typeof AppHHouseholdIdPetsPetIdDewormingsNewRoute
   AppHHouseholdIdPetsPetIdVaccinationsVaccinationIdRoute: typeof AppHHouseholdIdPetsPetIdVaccinationsVaccinationIdRoute
+  AppHHouseholdIdPetsPetIdVaccinationsImportRoute: typeof AppHHouseholdIdPetsPetIdVaccinationsImportRoute
   AppHHouseholdIdPetsPetIdVaccinationsNewRoute: typeof AppHHouseholdIdPetsPetIdVaccinationsNewRoute
+  AppHHouseholdIdPetsCarePlansCarePlanIdRecordRoute: typeof AppHHouseholdIdPetsCarePlansCarePlanIdRecordRoute
   AppHHouseholdIdPetsGoEntityTypeEntityIdRoute: typeof AppHHouseholdIdPetsGoEntityTypeEntityIdRoute
   AppHHouseholdIdPetsMedicationsMedicationIdEditRoute: typeof AppHHouseholdIdPetsMedicationsMedicationIdEditRoute
   AppHHouseholdIdPetsMedicationsMedicationIdIndexRoute: typeof AppHHouseholdIdPetsMedicationsMedicationIdIndexRoute
@@ -3128,18 +3359,35 @@ const AppHHouseholdIdPetsRouteRouteChildren: AppHHouseholdIdPetsRouteRouteChildr
     AppHHouseholdIdPetsNewRoute: AppHHouseholdIdPetsNewRoute,
     AppHHouseholdIdPetsSettingsRoute: AppHHouseholdIdPetsSettingsRoute,
     AppHHouseholdIdPetsIndexRoute: AppHHouseholdIdPetsIndexRoute,
+    AppHHouseholdIdPetsPetIdCareSheetRoute:
+      AppHHouseholdIdPetsPetIdCareSheetRoute,
     AppHHouseholdIdPetsPetIdEditRoute: AppHHouseholdIdPetsPetIdEditRoute,
+    AppHHouseholdIdPetsPetIdHealthRecordRoute:
+      AppHHouseholdIdPetsPetIdHealthRecordRoute,
     AppHHouseholdIdPetsPetIdWeightsRoute: AppHHouseholdIdPetsPetIdWeightsRoute,
     AppHHouseholdIdPetsCareCareTaskIdRoute:
       AppHHouseholdIdPetsCareCareTaskIdRoute,
     AppHHouseholdIdPetsCareNewRoute: AppHHouseholdIdPetsCareNewRoute,
+    AppHHouseholdIdPetsInsurancePolicyIdRoute:
+      AppHHouseholdIdPetsInsurancePolicyIdRoute,
+    AppHHouseholdIdPetsInsuranceNewRoute: AppHHouseholdIdPetsInsuranceNewRoute,
     AppHHouseholdIdPetsMedicationsNewRoute:
       AppHHouseholdIdPetsMedicationsNewRoute,
+    AppHHouseholdIdPetsServiceRecordsServiceRecordIdRoute:
+      AppHHouseholdIdPetsServiceRecordsServiceRecordIdRoute,
+    AppHHouseholdIdPetsSuppliesSupplyIdRoute:
+      AppHHouseholdIdPetsSuppliesSupplyIdRoute,
+    AppHHouseholdIdPetsSupplyPurchasesPurchaseIdRoute:
+      AppHHouseholdIdPetsSupplyPurchasesPurchaseIdRoute,
     AppHHouseholdIdPetsVisitsVisitIdRoute:
       AppHHouseholdIdPetsVisitsVisitIdRoute,
     AppHHouseholdIdPetsVisitsNewRoute: AppHHouseholdIdPetsVisitsNewRoute,
     AppHHouseholdIdPetsPetIdIndexRoute: AppHHouseholdIdPetsPetIdIndexRoute,
     AppHHouseholdIdPetsCareIndexRoute: AppHHouseholdIdPetsCareIndexRoute,
+    AppHHouseholdIdPetsInsuranceIndexRoute:
+      AppHHouseholdIdPetsInsuranceIndexRoute,
+    AppHHouseholdIdPetsSuppliesIndexRoute:
+      AppHHouseholdIdPetsSuppliesIndexRoute,
     AppHHouseholdIdPetsPetIdCarePlansCarePlanIdRoute:
       AppHHouseholdIdPetsPetIdCarePlansCarePlanIdRoute,
     AppHHouseholdIdPetsPetIdCarePlansNewRoute:
@@ -3150,8 +3398,12 @@ const AppHHouseholdIdPetsRouteRouteChildren: AppHHouseholdIdPetsRouteRouteChildr
       AppHHouseholdIdPetsPetIdDewormingsNewRoute,
     AppHHouseholdIdPetsPetIdVaccinationsVaccinationIdRoute:
       AppHHouseholdIdPetsPetIdVaccinationsVaccinationIdRoute,
+    AppHHouseholdIdPetsPetIdVaccinationsImportRoute:
+      AppHHouseholdIdPetsPetIdVaccinationsImportRoute,
     AppHHouseholdIdPetsPetIdVaccinationsNewRoute:
       AppHHouseholdIdPetsPetIdVaccinationsNewRoute,
+    AppHHouseholdIdPetsCarePlansCarePlanIdRecordRoute:
+      AppHHouseholdIdPetsCarePlansCarePlanIdRecordRoute,
     AppHHouseholdIdPetsGoEntityTypeEntityIdRoute:
       AppHHouseholdIdPetsGoEntityTypeEntityIdRoute,
     AppHHouseholdIdPetsMedicationsMedicationIdEditRoute:

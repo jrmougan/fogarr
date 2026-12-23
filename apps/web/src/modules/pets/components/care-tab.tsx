@@ -7,10 +7,12 @@ import { can } from "@/core/household";
 import { Button, Card, Icon } from "@/ui";
 import { CareLogButton } from "./care-log-form";
 import { CareTaskRow } from "./care-task-row";
+import { DietSection } from "./diet-section";
+import { PetSuppliesSection } from "./pet-supplies-section";
 import { actionLinkClass, EmptyState, isCurrentPet, mayWrite, PagedList } from "./shared";
 import { TodayPanel } from "./today-list";
 
-/** Pestaña «Cuidados» de la ficha: lo de hoy de esta mascota y sus rutinas, también las de todas. */
+/** Pestaña «Cuidados» de la ficha: lo de hoy de esta mascota, sus rutinas (también las de todas), lo que come y sus suministros. */
 export function CareTab({ household, pet }: { household: HouseholdView; pet: PetDetail }) {
   const t = useTranslations();
   const allowed = can(household, "pets.care.read");
@@ -48,6 +50,8 @@ export function CareTab({ household, pet }: { household: HouseholdView; pet: Pet
           {t("pets.care.openAll")}
         </Link>
       </section>
+      <DietSection household={household} pet={pet} />
+      <PetSuppliesSection household={household} pet={pet} />
     </div>
   );
 }

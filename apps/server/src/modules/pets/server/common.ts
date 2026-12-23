@@ -33,7 +33,7 @@ export async function timezoneOf(db: TenantDb): Promise<string> {
   return (await db.selectFrom("core_household").select("timezone").executeTakeFirstOrThrow()).timezone;
 }
 
-export type PetsEntity = "pet" | "vetVisit" | "medication" | "carePlan" | "vaccination" | "deworming" | "careTask";
+export type PetsEntity = "pet" | "vetVisit" | "medication" | "carePlan" | "vaccination" | "deworming" | "careTask" | "insurancePolicy" | "supply" | "supplyPurchase" | "serviceRecord";
 export const refOf = (entityType: PetsEntity, entityId: string): EntityRef => ({ moduleId: "pets", entityType, entityId });
 
 /** Contactos enlazados de un listado, en UNA consulta. Vacío sin `core.contact.read`. */

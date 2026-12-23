@@ -1251,6 +1251,11 @@ export const reminderSchema = z.object({
   overdueNotifyMinutes: z.number().int().nullable().optional(),
   /** ¿Puedo marcarlo (hecho u omitido)? Un recordatorio de rutina de un módulo exige escritura en él (RF-NUC-169 i). */
   canComplete: z.boolean().optional(),
+  /**
+   * No se completa sin más (RF-NUC-175): hay que guardar un registro del módulo en el formulario de `path`,
+   * que lo cierra. `path: null`: no puedo registrarlo (o ya está cerrado). `null`: se completa como siempre. @since 43
+   */
+  completionForm: z.object({ path: z.string().nullable() }).nullable().optional(),
   /** ¿Puedo editarlo? Solo los manuales pendientes; por debajo de `ADMIN`, los propios o asignados. */
   canUpdate: z.boolean(),
   canDelete: z.boolean(),
@@ -1334,8 +1339,11 @@ export type ReminderUpdateInput = z.infer<typeof reminderUpdateInputSchema>;
 export const reminderRemoveOutputSchema = z.object({ id: z.string(), removed: z.literal(true) });
 export type ReminderRemoveOutput = z.infer<typeof reminderRemoveOutputSchema>;
 
-/** `reminders.complete`. Sin `completedOn`, hoy en la zona del hogar. */
-export const reminderCompleteInputSchema = z.object({ completedOn: reminderDate.optional() });
+/**
+ * `reminders.complete`. Sin `completedOn`, hoy en la zona del hogar. `doneAt` (@since 43): cuándo se dio de
+ * verdad una TOMA; sin él, ahora o, si estaba sin confirmar, a su hora prevista. En los demás recordatorios, 422.
+ */
+export const reminderCompleteInputSchema = z.object({ completedOn: reminderDate.optional(), doneAt: reminderInstant.optional() });
 export type ReminderCompleteInput = z.infer<typeof reminderCompleteInputSchema>;
 
 /** El recordatorio cerrado y, si se repite, el que lo sigue. */

@@ -34,6 +34,26 @@ export type PetCareLogStatus = (typeof PET_CARE_LOG_STATUSES)[number];
 export const PET_ROTATION_MODES = ["DAY", "WEEK"] as const;
 export type PetRotationMode = (typeof PET_ROTATION_MODES)[number];
 
+export const PET_INSURANCE_TYPES = ["LIABILITY", "HEALTH", "COMBINED", "OTHER"] as const;
+export type PetInsuranceType = (typeof PET_INSURANCE_TYPES)[number];
+export const PET_PAYMENT_FREQUENCIES = ["MONTHLY", "QUARTERLY", "SEMIANNUAL", "ANNUAL"] as const;
+export type PetPaymentFrequency = (typeof PET_PAYMENT_FREQUENCIES)[number];
+export const PET_POLICY_STATUSES = ["ACTIVE", "EXPIRED", "CANCELLED"] as const;
+export type PetPolicyStatus = (typeof PET_POLICY_STATUSES)[number];
+export const PET_FOOD_TYPES = ["DRY", "WET", "RAW", "HOMEMADE", "MIXED", "OTHER"] as const;
+export type PetFoodType = (typeof PET_FOOD_TYPES)[number];
+export const PET_SUPPLY_CATEGORIES = ["FOOD", "LITTER", "ANTIPARASITIC", "HYGIENE", "TREATS", "OTHER"] as const;
+export type PetSupplyCategory = (typeof PET_SUPPLY_CATEGORIES)[number];
+export const PET_SUPPLY_UNITS = ["GRAM", "MILLILITER", "UNIT"] as const;
+export type PetSupplyUnit = (typeof PET_SUPPLY_UNITS)[number];
+export const PET_RESTOCK_MODES = ["ESTIMATED", "FIXED_INTERVAL", "MANUAL"] as const;
+export type PetRestockMode = (typeof PET_RESTOCK_MODES)[number];
+export const PET_SERVICE_KINDS = ["GROOMING", "BOARDING", "DAYCARE", "WALKING", "TRAINING", "INSURANCE_PREMIUM", "FEE", "ACCESSORY", "OTHER"] as const;
+export type PetServiceKind = (typeof PET_SERVICE_KINDS)[number];
+/** Lo que se reserva: admite una fecha futura y sale en la agenda. Lo demás se apunta cuando se paga. */
+export const RESERVABLE_SERVICE_KINDS = ["GROOMING", "BOARDING", "DAYCARE", "WALKING", "TRAINING", "OTHER"] as const satisfies readonly PetServiceKind[];
+export const isReservable = (kind: PetServiceKind): boolean => (RESERVABLE_SERVICE_KINDS as readonly PetServiceKind[]).includes(kind);
+
 // Vistas: no son columnas.
 
 /** «Próximos cuidados» (RF-MAS-120). `INSURANCE` y `RESTOCK`, con los seguros y los suministros. */

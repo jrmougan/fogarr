@@ -12,7 +12,7 @@ import { documentCounts, releaseAttachments, removeDocumentsOf, setAttachments }
 import { refreshCarePlans } from "./care-plan-refresh";
 import { canDeleteRecord, changedFields, contactRefs, doneDay, isCurrent, lockCurrentPet, lockPet, refOf, requireDeleteRecord, sourceOf, todayOf, type PetRow } from "./common";
 import type { In, Out } from "./contract-types";
-import { costForDetail, dropVisitCost, syncVisitCost, type CostChange } from "./cost-link";
+import { costForDetail, dropCost, syncCost, type CostChange, type CostOf } from "./cost-link";
 import { closeReminder } from "./declare-reminder";
 import { invalid, notFound, visitAlreadyCompleted } from "./errors";
 import { declareFollowUp, declareVisit, visitQuery, type VisitRow } from "./health-reminders";
@@ -100,7 +100,7 @@ async function recordsOf(ctx: HouseholdContext, visitId: string, t: Translate): 
 
 async function detail(ctx: HouseholdContext, visitId: string, t: Translate, written: Cost | null = null): Promise<VetVisitDetail> {
   const row = await visitOf(ctx.db, visitId);
-  const [[visit], cost, records] = await Promise.all([toVisits(ctx, [row]), costForDetail(ctx, row.id, t, written), recordsOf(ctx, row.id, t)]);
+  const [[visit], cost, records] = await Promise.all([toVisits(ctx, [row]), costForDetail(ctx, "vetVisit", row.id, t, written), recordsOf(ctx, row.id, t)]);
   return { ...(visit as VetVisit), cost, records };
 }
 
@@ -192,13 +192,15 @@ export async function createVisit(ctx: HouseholdContext, input: In["visits"]["cr
       return detail(inside, visit.id, t);
     }
     await setVisitWeight(ctx, tx, pet, visit, input.weightGrams);
-    const { cost } = await syncVisitCost(ctx, tx, { pet, visitId: visit.id, dateBefore: null, date: visitDate, input: input.cost }, t);
+    const { cost } = await syncCost(ctx, tx, { of: visitCost(pet, visit.id, t), dateBefore: null, date: visitDate, input: input.cost }, t);
     await refreshCarePlans(sourceOf(ctx, tx), pet, planChange(null, visit.carePlanId, visitDate));
     if (visit.followUpDate !== null) await syncFollowUp(ctx, tx, pet, visit.id, visit.followUpDate);
     await announce(ctx, tx, "completed", pet, visit);
     return detail(inside, visit.id, t, cost);
   });
 }
+
+const visitCost = (pet: Pick<PetRow, "id" | "name">, id: string, t: Translate): CostOf => ({ type: "vetVisit", id, subject: refOf("pet", pet.id), description: t("pets.cost.vetVisit", { pet: pet.name }) });
 
 /** Guarda lo enviado. `completing`: además pasa de programada a hecha, siendo la misma visita. */
 async function save(ctx: HouseholdContext, tx: TenantDb, pet: PetRow, row: VisitRow, input: UpdateVisitInput, completing: boolean, t: Translate): Promise<Cost | null> {
@@ -239,7 +241,7 @@ async function save(ctx: HouseholdContext, tx: TenantDb, pet: PetRow, row: Visit
   let weighed = false;
   if (status === "COMPLETED") {
     weighed = await setVisitWeight(ctx, tx, pet, { id: row.id, visitDate }, input.weightGrams);
-    cost = await syncVisitCost(ctx, tx, { pet, visitId: row.id, dateBefore: row.visitDate, date: visitDate, input: input.cost }, t);
+    cost = await syncCost(ctx, tx, { of: visitCost(pet, row.id, t), dateBefore: row.visitDate, date: visitDate, input: input.cost }, t);
     // Una visita cumple su pauta solo cuando está hecha.
     if (fields) await refreshCarePlans(source, pet, planChange(completing ? null : row.carePlanId, wanted.carePlanId, visitDate));
     if (completing) await closeReminder(source, visitKey(row.id), visitDate);
@@ -298,7 +300,7 @@ export async function removeVisit(ctx: HouseholdContext, input: In["visits"]["re
     requireDeleteRecord(ctx, row.createdByMemberId);
     const ref = refOf("vetVisit", row.id);
     await setVisitWeight(ctx, tx, pet, row, null);
-    await dropVisitCost(ctx, tx, row.id, input.deleteExpense === undefined ? undefined : String(input.deleteExpense) === "true");
+    await dropCost(ctx, tx, "vetVisit", row.id, input.deleteExpense === undefined ? undefined : String(input.deleteExpense) === "true");
     await releaseAttachments(ctx, tx, [ref]);
     await removeDocumentsOf(ctx, tx, [ref]);
     await tx.deleteFrom("pets_vet_visit").where("id", "=", row.id).execute();

@@ -61,6 +61,8 @@ test("RF-MAS-20, RF-MAS-30, RF-MAS-31, RF-MAS-51 y RF-MAS-110 (web): de la prime
     await form.locator("input[required]").nth(0).fill("Vacuna A");
     await form.locator("input[required]").nth(1).fill("1");
     await form.locator("select").nth(1).selectOption("YEAR");
+    await form.getByText("Fecha, avisos y notas").click();
+    await form.getByLabel(/^Próxima fecha a mano/).fill(day(0));
     await expectNoOverflow(page);
     await save(page, "care-plan-form");
     await expect(form).toHaveCount(0);
@@ -68,8 +70,19 @@ test("RF-MAS-20, RF-MAS-30, RF-MAS-31, RF-MAS-51 y RF-MAS-110 (web): de la prime
     await expect(page.getByTestId("care-plan")).toContainText("Vacuna A");
   });
 
-  await test.step("RF-MAS-20 y RF-MAS-31: la vacuna de hoy mueve la próxima fecha un año", async () => {
-    await page.getByTestId("care-plan-record").click();
+  await test.step("RF-NUC-175 y RF-MAS-31: «Hecho» en Recordatorios abre la vacuna de hoy; cancelar lo deja pendiente", async () => {
+    await page.goto(`${home}/reminders`);
+    await page.getByTestId("reminder-done").click();
+    const form = page.getByTestId("vaccination-form");
+    await expect(form.locator('input[type="date"]').first()).toHaveValue(day(0));
+    await expectNoOverflow(page);
+    await form.getByRole("button", { name: "Cancelar" }).click();
+    await page.goto(`${home}/reminders`);
+    await expect(page.getByTestId("reminder-done")).toHaveCount(1);
+  });
+
+  await test.step("RF-MAS-20 y RF-MAS-31: la vacuna de hoy mueve la próxima fecha un año y cierra el recordatorio", async () => {
+    await page.getByTestId("reminder-done").click();
     const form = page.getByTestId("vaccination-form");
     await form.locator("input[required]").first().fill("Vacuna A");
     await expect(form.getByTestId("next-due")).toContainText(nextYear);

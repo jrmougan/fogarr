@@ -17,6 +17,6 @@ Fichas, cartilla sanitaria, medicación y cuidados de tus mascotas.
 
 ## Estado actual
 
-- En el servidor, la web y MCP: fichas, pesos, pautas preventivas, vacunas, desparasitaciones, medicación con sus tomas, visitas con coste, rutinas con turnos, «Hoy», próximos cuidados y ajustes (`docs/cambios/2026-12-20-modulo-mascotas.md`).
-- Reglas puras en `src/domain/`: `care-plan-schedule.ts` (próxima fecha de una pauta), `medication-schedule.ts` (tomas) y `care-schedule.ts` (rutinas).
-- Faltan: seguros, dieta, suministros, servicios, borrado definitivo e imprimibles (segunda parte); la búsqueda global; y todas las pantallas de la aplicación, cuyos *hooks* ya existen en `src/client/`.
+- En el servidor, la web y MCP: fichas, pesos, pautas preventivas, vacunas, desparasitaciones, medicación con sus tomas, visitas con coste, rutinas con turnos, «Hoy», próximos cuidados, ajustes, seguros, dieta, suministros, servicios, borrado definitivo e imprimibles (`docs/cambios/2026-12-20-modulo-mascotas.md` y `2026-12-22-mascotas-seguros-y-suministros.md`).
+- Reglas puras en `src/domain/`: `care-plan-schedule.ts` (próxima fecha de una pauta), `medication-schedule.ts` (tomas) y `care-schedule.ts` (rutinas) y `supply-forecast.ts` (cuándo se acaba un suministro).
+- Faltan: la búsqueda global; y todas las pantallas de la aplicación, cuyos *hooks* ya existen en `src/client/`.

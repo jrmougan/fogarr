@@ -22,6 +22,7 @@ function PetEditRoute() {
       onCancel={() => void navigate({ to, params })}
       // De vuelta en casa nada se reactiva solo: se abre «Salud», donde están sus pautas.
       onStatus={(status) => void navigate({ to, params, search: status === "ACTIVE" ? { tab: "health", saved: true } : { saved: true }, replace: true })}
+      onRemoved={() => void navigate({ to: "/h/$householdId/pets", params: { householdId: household.id }, replace: true })}
     />
   );
 }

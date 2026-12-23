@@ -6,7 +6,7 @@ import { REMINDER_UNITS } from "@fogarr/core/kernel";
 import { formatPlainDate, toPlainDate, type PlainDate } from "@fogarr/core/lib/dates";
 import type { HouseholdView } from "@/core/household";
 import { Button, Icon } from "@/ui";
-import { formatReminderDay, formatReminderDue, formatReminderInstant, isOverdue, isUnconfirmed, turnOf } from "./reminder-view";
+import { formatReminderDay, formatReminderDue, formatReminderInstant, canMarkDone, isOverdue, isUnconfirmed, turnOf } from "./reminder-view";
 import type { ReminderActions } from "./use-reminder-actions";
 
 const KNOWN_UNITS: readonly string[] = REMINDER_UNITS;
@@ -163,10 +163,12 @@ export function ReminderRow({
           <div className="flex flex-wrap gap-2">
             {completes ? (
               <>
-                <Button onClick={() => run.complete(reminder)} disabled={run.busy} aria-label={t("core.reminders.action.doneOf", { title })} data-testid="reminder-done">
-                  <Icon name="Check" />
-                  {t("core.reminders.action.done")}
-                </Button>
+                {canMarkDone(reminder) ? (
+                  <Button onClick={() => run.complete(reminder)} disabled={run.busy} aria-label={t("core.reminders.action.doneOf", { title })} data-testid="reminder-done">
+                    <Icon name="Check" />
+                    {t("core.reminders.action.done")}
+                  </Button>
+                ) : null}
                 <Button variant="secondary" onClick={() => run.openDialog("snooze", reminder)} disabled={run.busy} aria-label={t("core.reminders.action.snoozeOf", { title })} data-testid="reminder-snooze">
                   {t("core.reminders.action.snooze")}
                 </Button>
@@ -189,9 +191,12 @@ export function ReminderRow({
               <div className="flex flex-wrap gap-2">
                 {completes ? (
                   <>
-                    <Button variant="secondary" onClick={() => run.openDialog("doneOther", reminder)} disabled={run.busy} aria-label={t("core.reminders.action.doneOtherOf", { title })} data-testid="reminder-done-other">
-                      {t("core.reminders.action.doneOther")}
-                    </Button>
+                    {/* El formulario ya pide el día. */}
+                    {reminder.completionForm ? null : (
+                      <Button variant="secondary" onClick={() => run.openDialog("doneOther", reminder)} disabled={run.busy} aria-label={t("core.reminders.action.doneOtherOf", { title })} data-testid="reminder-done-other">
+                        {t("core.reminders.action.doneOther")}
+                      </Button>
+                    )}
                     <Button variant="secondary" onClick={() => run.skip(reminder)} disabled={run.busy} aria-label={t("core.reminders.action.skipOf", { title })} data-testid="reminder-skip">
                       {t("core.reminders.action.skip")}
                     </Button>

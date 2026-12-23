@@ -60,13 +60,14 @@ export const reminderTools: readonly McpTool[] = [
   defineMcpTool({
     name: "core_complete_reminder",
     title: "Marcar un recordatorio como hecho",
-    description: "Marca como hecho un recordatorio pendiente. Si se repite, crea el siguiente y lo devuelve en next. No se puede deshacer. Repetirla sobre uno ya hecho no cambia nada.",
+    description: "Marca como hecho un recordatorio pendiente. Si se repite, crea el siguiente y lo devuelve en next. No se puede deshacer. Repetirla sobre uno ya hecho no cambia nada. Algunos (una vacuna o una desparasitación que toca) no se marcan sin más: responde REMINDER_NEEDS_RECORD y siguen pendientes; registra lo que se hizo con la herramienta de su módulo y se cierran solos.",
     access: "write",
     permission: "core.reminder.complete",
     input: z.object({
       reminderId: z.string().min(1).max(64).describe("Id del recordatorio (core_list_reminders)."),
       completedOn: reminderCompleteInputSchema.shape.completedOn.describe("Día en que se hizo, AAAA-MM-DD; no puede ser futuro. Por defecto, hoy en la zona horaria del hogar."),
+      doneAt: reminderCompleteInputSchema.shape.doneAt.describe("Obligatorio en una toma sin confirmar (status UNCONFIRMED): cuándo se dio DE VERDAD, ISO 8601 con desfase horario. Pregúntaselo a la persona; su dueAt es solo la hora prevista. La respuesta lo devuelve en completedAt."),
     }),
-    handler: (ctx, input, run) => completeReminder(ctx, input, { translate: run.t }),
+    handler: (ctx, input, run) => completeReminder(ctx, input, { translate: run.t, asksDoneAt: true }),
   }),
 ];

@@ -15,6 +15,16 @@ import { listUpcoming } from "../server/upcoming.service";
 import { createVaccination, getVaccination, listVaccinations, removeVaccination, updateVaccination } from "../server/vaccinations.service";
 import { cancelVisit, completeVisit, createVisit, getVisit, listVisits, removeVisit, updateVisit } from "../server/visits.service";
 import { createWeight, listWeights, removeWeight } from "../server/weights.service";
+import { listPolicies, createPolicy, getPolicy, updatePolicy, removePolicy, renewPolicy } from "../server/insurance.service";
+import { listDiets, createDiet, getDiet, updateDiet, removeDiet } from "../server/diets.service";
+import { listSupplies, createSupply, getSupply, updateSupply, removeSupply, requestRestock } from "../server/supplies.service";
+import { listPurchases, createPurchase, getPurchase, removePurchase } from "../server/supply-purchases.service";
+import { cancelService, listServices, createService, getService, updateService, removeService } from "../server/service-records.service";
+import { getCostSummary } from "../server/cost-summary.service";
+import { removePet } from "../server/pet-removal.service";
+import { getHealthRecord, getCareSheet } from "../server/printables.service";
+import { copyCarePlans } from "../server/copy-care-plans.service";
+import { createVaccinations } from "../server/bulk-vaccinations.service";
 
 // Implementación del contrato del módulo. Un manejador no contiene lógica: llama a un servicio. Si falta
 // un procedimiento del contrato, este fichero no compila.
@@ -34,6 +44,9 @@ export const petsRouter = api.pets.router({
     setStatus: api.pets.pets.setStatus.handler(({ input, context }) => setPetStatus(context.ctx, input, context.t)),
     timeline: api.pets.pets.timeline.handler(({ input, context }) => listTimeline(context.ctx, input, context.t)),
     costs: api.pets.pets.costs.handler(({ input, context }) => getPetCosts(context.ctx, input, context.t)),
+    remove: api.pets.pets.remove.handler(({ input, context }) => removePet(context.ctx, input, context.t)),
+    healthRecord: api.pets.pets.healthRecord.handler(({ input, context }) => getHealthRecord(context.ctx, input, context.t)),
+    careSheet: api.pets.pets.careSheet.handler(({ input, context }) => getCareSheet(context.ctx, input, context.t)),
   },
   weights: {
     list: api.pets.weights.list.handler(({ input, context }) => listWeights(context.ctx, input, context.t)),
@@ -49,6 +62,7 @@ export const petsRouter = api.pets.router({
     get: api.pets.carePlans.get.handler(({ input, context }) => getCarePlan(context.ctx, input, context.t)),
     update: api.pets.carePlans.update.handler(({ input, context }) => updateCarePlan(context.ctx, input, context.t)),
     remove: api.pets.carePlans.remove.handler(({ input, context }) => removeCarePlan(context.ctx, input, context.t)),
+    copy: api.pets.carePlans.copy.handler(({ input, context }) => copyCarePlans(context.ctx, input, context.t)),
   },
   vaccinations: {
     list: api.pets.vaccinations.list.handler(({ input, context }) => listVaccinations(context.ctx, input, context.t)),
@@ -56,6 +70,7 @@ export const petsRouter = api.pets.router({
     get: api.pets.vaccinations.get.handler(({ input, context }) => getVaccination(context.ctx, input, context.t)),
     update: api.pets.vaccinations.update.handler(({ input, context }) => updateVaccination(context.ctx, input, context.t)),
     remove: api.pets.vaccinations.remove.handler(({ input, context }) => removeVaccination(context.ctx, input, context.t)),
+    createMany: api.pets.vaccinations.createMany.handler(({ input, context }) => createVaccinations(context.ctx, input, context.t)),
   },
   dewormings: {
     list: api.pets.dewormings.list.handler(({ input, context }) => listDewormings(context.ctx, input, context.t)),
@@ -104,5 +119,45 @@ export const petsRouter = api.pets.router({
   },
   upcoming: {
     list: api.pets.upcoming.list.handler(({ input, context }) => listUpcoming(context.ctx, input, context.t)),
+  },
+  insurancePolicies: {
+    list: api.pets.insurancePolicies.list.handler(({ input, context }) => listPolicies(context.ctx, input, context.t)),
+    create: api.pets.insurancePolicies.create.handler(({ input, context }) => createPolicy(context.ctx, input, context.t)),
+    get: api.pets.insurancePolicies.get.handler(({ input, context }) => getPolicy(context.ctx, input, context.t)),
+    update: api.pets.insurancePolicies.update.handler(({ input, context }) => updatePolicy(context.ctx, input, context.t)),
+    remove: api.pets.insurancePolicies.remove.handler(({ input, context }) => removePolicy(context.ctx, input, context.t)),
+    renew: api.pets.insurancePolicies.renew.handler(({ input, context }) => renewPolicy(context.ctx, input, context.t)),
+  },
+  diets: {
+    list: api.pets.diets.list.handler(({ input, context }) => listDiets(context.ctx, input, context.t)),
+    create: api.pets.diets.create.handler(({ input, context }) => createDiet(context.ctx, input, context.t)),
+    get: api.pets.diets.get.handler(({ input, context }) => getDiet(context.ctx, input, context.t)),
+    update: api.pets.diets.update.handler(({ input, context }) => updateDiet(context.ctx, input, context.t)),
+    remove: api.pets.diets.remove.handler(({ input, context }) => removeDiet(context.ctx, input, context.t)),
+  },
+  supplies: {
+    list: api.pets.supplies.list.handler(({ input, context }) => listSupplies(context.ctx, input, context.t)),
+    create: api.pets.supplies.create.handler(({ input, context }) => createSupply(context.ctx, input, context.t)),
+    get: api.pets.supplies.get.handler(({ input, context }) => getSupply(context.ctx, input, context.t)),
+    update: api.pets.supplies.update.handler(({ input, context }) => updateSupply(context.ctx, input, context.t)),
+    remove: api.pets.supplies.remove.handler(({ input, context }) => removeSupply(context.ctx, input, context.t)),
+    requestRestock: api.pets.supplies.requestRestock.handler(({ input, context }) => requestRestock(context.ctx, input, context.t)),
+  },
+  supplyPurchases: {
+    list: api.pets.supplyPurchases.list.handler(({ input, context }) => listPurchases(context.ctx, input, context.t)),
+    create: api.pets.supplyPurchases.create.handler(({ input, context }) => createPurchase(context.ctx, input, context.t)),
+    get: api.pets.supplyPurchases.get.handler(({ input, context }) => getPurchase(context.ctx, input, context.t)),
+    remove: api.pets.supplyPurchases.remove.handler(({ input, context }) => removePurchase(context.ctx, input, context.t)),
+  },
+  serviceRecords: {
+    list: api.pets.serviceRecords.list.handler(({ input, context }) => listServices(context.ctx, input, context.t)),
+    create: api.pets.serviceRecords.create.handler(({ input, context }) => createService(context.ctx, input, context.t)),
+    get: api.pets.serviceRecords.get.handler(({ input, context }) => getService(context.ctx, input, context.t)),
+    update: api.pets.serviceRecords.update.handler(({ input, context }) => updateService(context.ctx, input, context.t)),
+    cancel: api.pets.serviceRecords.cancel.handler(({ input, context }) => cancelService(context.ctx, input, context.t)),
+    remove: api.pets.serviceRecords.remove.handler(({ input, context }) => removeService(context.ctx, input, context.t)),
+  },
+  costs: {
+    summary: api.pets.costs.summary.handler(({ input, context }) => getCostSummary(context.ctx, input, context.t)),
   },
 });

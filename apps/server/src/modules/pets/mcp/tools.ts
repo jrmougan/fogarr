@@ -11,13 +11,14 @@ import { logDose } from "../server/doses.service";
 import { listMedications } from "../server/medications.service";
 import { getPetCosts } from "../server/pet-costs.service";
 import { getPet, listPets } from "../server/pets.service";
+import { createPurchase } from "../server/supply-purchases.service";
 import { getToday } from "../server/today.service";
 import { listUpcoming } from "../server/upcoming.service";
 import { createVaccination } from "../server/vaccinations.service";
 import { createVisit } from "../server/visits.service";
 import { createWeight } from "../server/weights.service";
-import { doseInstant, findMedication, findPet, findRoutine, withVet } from "./lookup";
-import { costsInput, logCareInput, logDoseInput, pet, recordDewormingInput, recordVaccinationInput, recordVisitInput, recordWeightInput, upcomingInput } from "./schemas";
+import { doseInstant, findMedication, findPet, findRoutine, findSupply, withVet } from "./lookup";
+import { costsInput, logCareInput, logDoseInput, pet, recordDewormingInput, recordSupplyPurchaseInput, recordVaccinationInput, recordVisitInput, recordWeightInput, upcomingInput } from "./schemas";
 
 // Herramientas MCP de Mascotas (docs/spec/04-mascotas.md, apartado 5.3; RF-MAS-124). Cada una llama a los
 // MISMOS servicios que las rutas de `api/router.ts`; hogar, módulo, permiso, idempotencia y errores los pone
@@ -28,6 +29,13 @@ const NO_ADVICE = "fogarr solo guarda lo que el hogar apunta: no des consejo vet
 const FIRST = "Si ya estaba marcada, no cambia nada y lo dice (alreadyLogged: true) con quién y cuándo (loggedByMemberId, loggedAt): cuéntaselo a la persona.";
 /** Un peso en kilos es exacto hasta el gramo. */
 const toGrams = (kg: number): number => Math.round(kg * 1000);
+
+/** El coste de una escritura, si lo hay. */
+function costOf({ amountCents, paidByMemberId, createExpense }: { amountCents?: number | undefined; paidByMemberId?: string | undefined; createExpense?: boolean | undefined }) {
+  if (amountCents !== undefined) return { cost: { amountCents, paidByMemberId, createExpense } };
+  if (paidByMemberId !== undefined || createExpense !== undefined) throw new ValidationError("Falta el importe (amountCents)", { field: "amountCents" });
+  return {};
+}
 
 export const petsTools: readonly McpTool[] = [
   defineMcpTool({
@@ -122,7 +130,7 @@ export const petsTools: readonly McpTool[] = [
     permission: "pets.health.create",
     input: recordVisitInput,
     handler: async (ctx, { pet: given, vet, vetContactId, visitDate, weightKg, amountCents, paidByMemberId, createExpense, ...input }, run) => {
-      if (amountCents === undefined && (paidByMemberId !== undefined || createExpense !== undefined)) throw new ValidationError("Falta el importe (amountCents)", { field: "amountCents" });
+      const cost = costOf({ amountCents, paidByMemberId, createExpense });
       const petId = await findPet(ctx, given);
       return withVet(ctx, { name: vet, id: vetContactId }, (own, contactId) =>
         createVisit(
@@ -135,7 +143,7 @@ export const petsTools: readonly McpTool[] = [
             status: "COMPLETED",
             visitDate: visitDate ?? todayOf(ctx),
             ...(weightKg === undefined ? {} : { weightGrams: toGrams(weightKg) }),
-            ...(amountCents === undefined ? {} : { cost: { amountCents, paidByMemberId, createExpense } }),
+            ...cost,
           },
           run.t,
         ),
@@ -145,7 +153,7 @@ export const petsTools: readonly McpTool[] = [
   defineMcpTool({
     name: "pets_log_dose",
     title: "Marcar una toma",
-    description: `Marca una toma de una medicación como dada u omitida. Di a qué hora TOCABA (time): si no la sabes, pregúntala; las que faltan están en pets_get_pet (today); si su día (scheduledAt) no es hoy, di también la fecha (date). ${FIRST} ${NO_ADVICE}`,
+    description: `Marca una toma de una medicación como dada u omitida. Di a qué hora TOCABA (time): si no la sabes, pregúntala; las que faltan están en pets_get_pet (today); si su día (scheduledAt) no es hoy, di también la fecha (date). Si quedó sin confirmar (nadie la marcó a su hora) y se dio, pregunta CUÁNDO se dio y dilo en loggedAt: es obligatorio. La respuesta trae la hora apuntada en loggedAt. ${FIRST} ${NO_ADVICE}`,
     access: "write",
     idempotencyKey: "required",
     permission: "pets.medication.logDose",
@@ -155,7 +163,7 @@ export const petsTools: readonly McpTool[] = [
       if (unscheduled && time !== undefined) throw new ValidationError("Una toma de más no lleva la hora prevista (time)", { field: "time" });
       const loose = unscheduled === true || (medication.schedule === "AS_NEEDED" && time === undefined);
       const scheduledAt = loose ? null : await doseInstant(ctx, medication, date ?? todayOf(ctx), time);
-      return logDose(ctx, { ...input, id: run.clientId(), householdId: ctx.householdId, medicationId: medication.id, scheduledAt }, run.t);
+      return logDose(ctx, { ...input, id: run.clientId(), householdId: ctx.householdId, medicationId: medication.id, scheduledAt }, run.t, { asksTime: true });
     },
   }),
   defineMcpTool({
@@ -175,6 +183,20 @@ export const petsTools: readonly McpTool[] = [
       const slot = time ?? (task.timesOfDay.length === 1 ? task.timesOfDay[0] : undefined);
       if (slot === undefined) throw new ValidationError("La rutina tiene varias horas: indica cuál (time)", { field: "time", candidates: task.timesOfDay });
       return logCare(ctx, { ...own, careTaskId: task.id, slot }, run.t);
+    },
+  }),
+  defineMcpTool({
+    name: "pets_record_supply_purchase",
+    title: "Apuntar una compra de un suministro",
+    description: `Apunta que se ha comprado un suministro de las mascotas (pienso, arena…): fogarr recalcula cuándo se acaba y retira su propuesta de la lista de la compra. Si lleva amountCents, di antes a la persona el importe y quién paga, y espera a que lo confirme: puede crear un gasto. ${UNTRUSTED}`,
+    access: "write",
+    idempotencyKey: "required",
+    permission: "pets.supply.recordPurchase",
+    input: recordSupplyPurchaseInput,
+    handler: async (ctx, { supply, pet: of, amountCents, paidByMemberId, createExpense, ...input }, run) => {
+      const cost = costOf({ amountCents, paidByMemberId, createExpense });
+      const { id: supplyId } = await findSupply(ctx, supply, of);
+      return createPurchase(ctx, { ...input, ...cost, id: run.clientId(), householdId: ctx.householdId, supplyId }, run.t);
     },
   }),
   defineMcpTool({

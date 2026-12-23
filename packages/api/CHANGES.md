@@ -6,6 +6,20 @@ Dentro de `/api/v1` solo se admiten cambios aditivos (`docs/arquitectura/05-clie
 
 Cola de escrituras de la aplicación (`docs/cambios/2026-12-10-app-adjuntos-y-cola.md`). El contrato no cambia: `createApiClient` acepta un contexto por llamada (`ApiCallContext { idempotencyKey? }`) que envía `Idempotency-Key` solo en esa petición; exporta `IDEMPOTENCY_KEY_HEADER`, `IDEMPOTENT_REPLAYED_HEADER` e `isOfflineProcedure(path)`. Sin contexto, el cliente se comporta igual que antes.
 
+## Revisión 43 (sin publicar)
+
+Módulo Mascotas, segunda parte (`docs/cambios/2026-12-22-mascotas-seguros-y-suministros.md`; `docs/spec/04-mascotas.md` §5). Rutas bajo `H/pets`.
+
+- Nuevos `insurancePolicies.*` (con `renew`), `diets.*` (409 `PET_DIET_OVERLAP`), `supplies.*` (con `requestRestock`), `supplyPurchases.*`, `serviceRecords.*` y `costs.summary`. `COST_LOCKED_*` al cambiar o borrar lo que lleva coste.
+- Nuevo `pets.remove`: borrado definitivo, con `confirmName` y `deleteExpenses` (por defecto `false`: los gastos se conservan). Error: 422 `CONFIRM_NAME_MISMATCH`.
+- Nuevos `pets.healthRecord` y `pets.careSheet` (imprimibles), `carePlans.copy` y `vaccinations.createMany`.
+- Lo que se puede borrar lleva `documentCount` y, si arrastra gastos de varios registros (mascota y suministro), `expenseDocumentCount`.
+- `supplyPurchases.create` y `serviceRecords.create` admiten el `id` del formulario: repetir el envío devuelve lo guardado; con otros datos, 409 `PET_RECORD_ALREADY_SAVED`.
+- `serviceRecords.*` admite reservas (`startDate` futura) y gana `cancel` (`{ refunded? }`), `cancelledOn` y `canCancel`. Errores: 409 `PET_SERVICE_NOT_CANCELLABLE`, `PET_SERVICE_CANCELLED`.
+- `core.reminders`: cada recordatorio gana `completionForm` (`{ path }` o `null`). `complete` de uno que lo lleva responde 409 `REMINDER_NEEDS_RECORD` (`data: { path }`) sin cambiar nada (RF-NUC-175). Hoy, solo las pautas de Mascotas, que son de la revisión 42.
+- `core.reminders.complete` admite `doneAt`, cuándo se dio una toma (422 en los demás). Sin él, una `UNCONFIRMED` queda a su hora prevista (antes, a la de ahora).
+- `pets.costs` desglosa también suministros, servicios y seguro; `upcoming.list` trae renovaciones (`INSURANCE`) y reposiciones (`RESTOCK`).
+
 ## Revisión 42 (sin publicar)
 
 Módulo Mascotas, primera parte (`docs/cambios/2026-12-20-modulo-mascotas.md`; `docs/spec/04-mascotas.md` §5). Rutas bajo `H/pets`; un id de otro hogar responde 404; borrar devuelve `{ id, deleted: true }`.

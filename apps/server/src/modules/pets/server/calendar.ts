@@ -1,7 +1,8 @@
 import { CALENDAR_MAX_PROVIDER_ITEMS } from "@fogarr/core/kernel";
-import { isPlainDate, type PlainDate } from "@fogarr/core/lib/dates";
+import { addToPlainDate, isPlainDate, type PlainDate } from "@fogarr/core/lib/dates";
 import type { CalendarProvider, HouseholdContext } from "@/core/kernel";
-import { refOf } from "./common";
+import { RESERVABLE_SERVICE_KINDS } from "@fogarr/module-pets/domain/enums";
+import { refOf, todayOf } from "./common";
 import { readSettings } from "./read-settings";
 
 type Items = Awaited<ReturnType<CalendarProvider["list"]>>;
@@ -86,11 +87,42 @@ async function birthdays(ctx: HouseholdContext, range: Range): Promise<Items> {
   return items;
 }
 
+/**
+ * Servicios reservados y ya hechos (RF-MAS-112), sin los cancelados; una estancia, un elemento por día: la agenda no
+ * tiene rangos sin hora. Solo su primer día cuenta como pendiente, para que los demás no llenen «Próximamente».
+ */
+async function serviceItems(ctx: HouseholdContext, range: Range): Promise<Items> {
+  const today = todayOf(ctx);
+  const services = await ctx.db
+    .selectFrom("pets_service_record")
+    .innerJoin("pets_pet", "pets_pet.id", "pets_service_record.petId")
+    .select(["pets_service_record.id", "pets_service_record.kind", "pets_service_record.startDate", "pets_service_record.endDate", "pets_pet.name as pet"])
+    .where("pets_service_record.kind", "in", [...RESERVABLE_SERVICE_KINDS])
+    .where("pets_service_record.cancelledOn", "is", null)
+    .where("pets_service_record.startDate", "<=", range.to)
+    .where((eb) => eb.or([eb("pets_service_record.startDate", ">=", range.from), eb("pets_service_record.endDate", ">=", range.from)]))
+    // Lo reservado para una mascota que ya no está no se enseña.
+    .where((eb) => eb.or([eb("pets_service_record.startDate", "<=", today), eb("pets_pet.status", "in", ["ACTIVE", "LOST"])]))
+    .orderBy("pets_service_record.startDate")
+    .orderBy("pets_service_record.id")
+    .limit(LIMIT)
+    .execute();
+  const items: Items = [];
+  for (const { id, kind, startDate, endDate, pet } of services) {
+    const last = endDate ?? startDate;
+    for (let date = startDate < range.from ? (range.from as PlainDate) : startDate; date <= last && date <= range.to && items.length < LIMIT; date = addToPlainDate(date, { days: 1 })) {
+      const done = date !== startDate || date < today;
+      items.push({ id: `pets:serviceRecord:${id}:${date}`, date, kind: "pets.service", titleKey: `pets.calendar.service.${kind}`, titleParams: { pet }, ref: refOf("serviceRecord", id), ...(done ? { done } : {}) });
+    }
+  }
+  return items;
+}
+
 /** Lo que Mascotas aporta a la agenda (apartado 8.4). Lo que vence y las citas ya salen solos: son recordatorios. */
 export const petsCalendar: CalendarProvider = {
   async list(ctx, range) {
     if (!ctx.can("pets.pet.read")) return [];
-    const items = (await Promise.all([ctx.can("pets.health.read") ? doneItems(ctx, range) : [], birthdays(ctx, range)])).flat();
+    const items = (await Promise.all([ctx.can("pets.health.read") ? doneItems(ctx, range) : [], birthdays(ctx, range), ctx.can("pets.cost.read") ? serviceItems(ctx, range) : []])).flat();
     return items.sort((a, b) => ((a.date ?? "") < (b.date ?? "") ? -1 : (a.date ?? "") > (b.date ?? "") ? 1 : 0));
   },
 };

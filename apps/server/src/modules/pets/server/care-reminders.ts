@@ -8,13 +8,14 @@ import { careTaskQuery, careTaskRef, hasCurrentPets, routineReminders, settleRou
 // (`routine-reminders.ts`).
 
 /**
- * Bloquea lo que pueden tocar los avisos de una mascota: sus medicaciones, sus rutinas y las de todas. Antes de
+ * Bloquea lo que pueden tocar los avisos de una mascota: sus medicaciones, sus rutinas, las de todas y sus pólizas. Antes de
  * pedir el turno de los recordatorios (`lockSeries`): marcar una rutina de todas bloquea primero la rutina y
  * después pide ese turno, y al revés se esperarían el uno al otro.
  */
 export async function lockCare(tx: TenantDb, petId: string): Promise<void> {
   await tx.selectFrom("pets_medication").select("id").where("petId", "=", petId).orderBy("id").forUpdate().execute();
   await tx.selectFrom("pets_care_task").select("id").where((eb) => eb.or([eb("petId", "=", petId), eb("petId", "is", null)])).orderBy("id").forUpdate().execute();
+  await tx.selectFrom("pets_insurance_policy").select("id").where("id", "in", (eb) => eb.selectFrom("pets_insurance_policy_pet").select("policyId").where("petId", "=", petId)).orderBy("id").forUpdate().execute();
 }
 
 /** Declara los avisos de las tomas y de las rutinas PROPIAS de una mascota en casa (las de todas las mascotas no son de ninguna). */

@@ -309,7 +309,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   `defineMcpTool`); el núcleo añade `householdId` e `idempotencyKey`, valida (claves desconocidas,
   error), comprueba hogar, módulo (`MODULE_DISABLED`) y permiso, aplica la idempotencia con la ruta
   `mcp.<herramienta>` y añade `…Formatted` a cada `…Cents`. Las altas exigen `idempotencyKey`.
-  Existen 11 del núcleo (3 de ellas de recordatorios: `core/mcp/reminder-tools.ts`; 3 de imputar gastos, `core/mcp/cost-tools.ts`; `core_find_contact`, de `@/core/contacts`; y `core_list_calendar`, `core/mcp/calendar-tools.ts`), 15 de Gastos, 9 de Listas, 12 de Mantenimiento y 15 de Vehículos; las de los demás módulos nacen con ellos.
+  Existen 11 del núcleo (3 de ellas de recordatorios: `core/mcp/reminder-tools.ts`; 3 de imputar gastos, `core/mcp/cost-tools.ts`; `core_find_contact`, de `@/core/contacts`; y `core_list_calendar`, `core/mcp/calendar-tools.ts`), 15 de Gastos, 9 de Listas, 12 de Mantenimiento, 15 de Vehículos y 11 de Mascotas; las de los demás módulos nacen con ellos.
   `bootstrap().mcpToolNames` las enumera y cada `mcp*.int.test.ts` falla si queda alguna sin
   ejecutar. Faltan: la de búsqueda (sin servicio), recursos y
   plantillas (RF-NUC-146) y OAuth (RF-NUC-150). Importes en céntimos, no en euros; sus
@@ -380,7 +380,10 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   `seriesId` y solo una está pendiente. El trabajo `core.reminders.scan` (cada 5 minutos,
   hogares `ACTIVE` y `SETTLING`) avisa con `notifyFrom` (`core.reminder.due`) y avanza
   `noticedUntil` en la misma transacción: repetirlo no duplica. Web: `/h/{id}/reminders`, alta y
-  edición de los manuales y widget «Próximamente». Hoy los declaran Mantenimiento, Vehículos y Mascotas. Una entidad con `privateReminderTitles` en su descriptor no
+  edición de los manuales y widget «Próximamente». Hoy los declaran Mantenimiento, Vehículos y Mascotas. Un tipo declarado en `EntityDef.reminderForms`
+  (RF-NUC-175; las pautas de Mascotas) no se completa desde el núcleo: 409 `REMINDER_NEEDS_RECORD` y sigue
+  pendiente; «Hecho» abre el formulario de `completionForm.path` y lo cierra el módulo al guardar. Una toma
+  sin confirmar queda a su hora prevista salvo `doneAt`, así que `completedAt` no siempre es cuándo se marcó. Una entidad con `privateReminderTitles` en su descriptor no
   deja el título de sus recordatorios en la actividad. Faltan: la pantalla y la cola en la aplicación
   (`reminders.complete` ya es `offline`), resumen semanal, correo, preferencias,
   horas de silencio. Sus decisiones están cerradas en la propuesta.
@@ -493,7 +496,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   («2 sacos») se separa en cantidad y unidad o va a la nota (`splitProposedQuantity`). Las
   pendientes se replican como `listProposal` del ámbito `lists` y salen en `core.json`. Web: franja
   «N propuestas» y diálogo en el índice y el detalle de Listas. Pruebas con una fuente de mentira
-  (`@/core/testing/list-proposer`, `pets.supply`): de verdad solo propone Mantenimiento (consumibles). Faltan: la
+  (`@/core/testing/list-proposer`, `pets.supply`): de verdad proponen Mantenimiento (consumibles) y Mascotas (suministros). Faltan: la
   aplicación (franja, confirmación y réplica local; los *hooks* existen), la ficha de origen de
   cada módulo y avisar al módulo cuando se marca el elemento. Sus decisiones conservadoras están
   confirmadas (2026-12-21) en la propuesta.
@@ -719,11 +722,12 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   gastos se conservan salvo `deleteExpenses: true`. Las decisiones de las dos propuestas están
   confirmadas (2026-12-22). Faltan: la
   búsqueda y TODA la aplicación (los *hooks* existen; `issues.create` y `.addAttachment` son `offline`).
-- **Mascotas** (`pets`, API revisión 42, migración `pets/0003`;
-  `docs/cambios/2026-12-20-modulo-mascotas.md`): en el servidor, la web y MCP existen fichas, pesos, pautas,
-  vacunas, desparasitaciones, medicación y tomas, visitas con coste, rutinas, «Hoy», próximos cuidados y
-  ajustes. Orden de bloqueo: contactos → mascota (`lockPet`) → rutina → registros → costes → hogar →
-  series → documentos. Marcar (`doses.service.ts`, `care-logs.service.ts`) es de INTENCIÓN: vale la primera marca, y el
+- **Mascotas** (`pets`, API revisiones 42 y 43, migraciones `pets/0003` y `0004`;
+  `docs/cambios/2026-12-20-modulo-mascotas.md` y `2026-12-22-mascotas-seguros-y-suministros.md`): en el servidor, la web y MCP existen fichas, pesos, pautas,
+  vacunas, desparasitaciones, medicación y tomas, visitas con coste, rutinas, «Hoy», próximos cuidados,
+  ajustes, seguros, dieta, suministros con sus compras, servicios, gasto por mascota, borrado definitivo e
+  imprimibles. Orden de bloqueo: contactos → mascota (`lockPet`) → rutina o suministro → registros → costes →
+  propuesta y hogar → series → documentos. Marcar (`doses.service.ts`, `care-logs.service.ts`) es de INTENCIÓN: vale la primera marca, y el
   segundo recibe la fila del primero con `alreadyLogged`; antes de escribir se mira si alguien la cerró ya
   desde los recordatorios. Deshacer una toma antes de su
   hora la deja pendiente y vuelve a avisar; después, sin confirmar. Una rutina desmarcada conserva su fila con `undoneAt`, para que un evento
@@ -732,8 +736,12 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   `care-reminders.ts` (claves en `reminder-keys.ts`); `pets.medication.sweep` (03:30) lo repasa todo. La
   próxima fecha de una pauta sale siempre de sus registros (`care-plan-refresh.ts`). Sin plantillas
   sanitarias (`templateSet = "none"`): nadie las ha revisado y no se inventan. Ni la actividad ni los
-  eventos llevan medicamentos, diagnósticos ni productos. Faltan: seguros, dieta, suministros, servicios,
-  borrado definitivo e imprimibles (segunda parte), la búsqueda y TODA la aplicación (los *hooks* existen;
+  eventos llevan medicamentos, diagnósticos ni productos. Cuándo se acaba un suministro lo dice
+  `domain/supply-forecast.ts`; `pets.supply.forecast` (04:00) avisa y propone la compra, una vez por ciclo.
+  Un servicio reservado lleva fecha futura y su coste, la del pago; se cancela con `cancelledOn`, sin borrarlo. Las altas
+  de compra y servicio pasan por `createOnce` (`client-id.ts`): repetirlas no duplica.
+  Todo coste pasa por `cost-link.ts`. Borrar un registro que admita documentos llama a `removeDocumentsOf`.
+  Una hoja con `data-print-sheet` se imprime sola, sin la carcasa. Faltan: la búsqueda y TODA la aplicación (los *hooks* existen;
   `medicationDoses.create` y `careLogs.create` son `offline`).
 - **Servicios del núcleo decididos el 2026-12-20 y SIN implementar** (solo especificación, fase
   6a): ninguno; las propuestas a listas ya existen (apartado «Propuestas a listas»). Un
@@ -842,7 +850,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   decisiones de sus propuestas están confirmadas, salvo dos que siguen abiertas
   (`docs/spec/99-preguntas-abiertas.md`): cámara del sistema o propia, y qué enseña el widget
   de Listas.
-- Trazabilidad: `pnpm spec:check` da 330 de 452, con «Imputar a» (RF-NUC-174), Mantenimiento, Vehículos (46 de 56, sus 23 MVP incluidos), Mascotas (46 de 73, sus 39 MVP incluidos), las propuestas a listas (RF-NUC-170 y 171, RF-LIS-36) y la agenda (RF-NUC-105 descartado) (103 del núcleo, cuyos 59 requisitos MVP
+- Trazabilidad: `pnpm spec:check` da 346 de 453, con «Imputar a» (RF-NUC-174), Mantenimiento, Vehículos (46 de 56, sus 23 MVP incluidos), Mascotas (61 de 73, sus 39 MVP incluidos), las propuestas a listas (RF-NUC-170 y 171, RF-LIS-36) y la agenda (RF-NUC-105 descartado) (104 del núcleo, cuyos 59 requisitos MVP
   tienen ya alguna prueba; los 53 MVP de Gastos y los 18 MVP de Listas, migración desde
   killbill incluida, 2 v1 de Listas en la aplicación, RF-LIS-17 y 18, en parte, y 2 v1 de
   Gastos: RF-GAS-57 y, en parte, RF-GAS-75 en la aplicación, sin «Editar» en «Pendientes»).

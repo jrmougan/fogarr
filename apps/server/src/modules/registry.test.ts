@@ -118,6 +118,15 @@ describe("validateManifests", () => {
     expect(problems.join("\n")).toContain("otro.trabajo");
   });
 
+  it("RF-NUC-175: un formulario de cierre exige una entidad con recordatorios, un tipo propio y un permiso declarado", () => {
+    const entity = { type: "pet", labelKey: "pets.entity.pet", icon: "PawPrint", href: () => "/pets", attachable: false, remindable: false, costable: false } as const;
+    const problems = validateManifests([
+      manifest({ descriptor: makeDescriptor("pets", { entities: [{ ...entity, reminderForms: [{ kind: "lists.otro", permission: "pets.nadie.create", href: () => "/pets" }] }] }), resolvers: { pet: async () => async () => ({}) } as never }),
+    ]).join("\n");
+    expect(problems).toContain("lists.otro");
+    expect(problems).toContain("pets.nadie.create");
+  });
+
   it("RF-NUC-55 (eventos consumidos): consumir un evento que nadie emite, o dos veces el mismo, es un problema; los del núcleo y los de otro módulo valen", () => {
     const handler = async () => async () => {};
     const emitter = manifest({

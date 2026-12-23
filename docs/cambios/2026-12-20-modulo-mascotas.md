@@ -39,13 +39,14 @@ fila con su clave única (`medicationId + scheduledAt`; `careTaskId + forDate + 
 recordatorio. Quien llega segundo recibe la fila del primero, con su autor, y no cambia nada. Marcar desde
 el núcleo llega por evento (`origin = "USER"`) y crea la misma fila una sola vez.
 
-## Decisiones conservadoras (por confirmar)
+## Decisiones conservadoras (confirmadas el 2026-12-22, con la 3 y la 13 cambiadas en el PR #95)
 
 1. **Una mascota perdida sigue siendo de casa**: conserva avisos y admite registros. «Fallecida» y «cedida»
    lo detienen todo.
 2. **Borrar el registro que cumplió una pauta** la devuelve a la vez anterior. Una fecha puesta a mano manda
    hasta el siguiente registro.
-3. **Marcar una pauta desde los recordatorios** no crea una vacuna: sigue vencida en la ficha, sin más avisos.
+3. **Marcar una pauta desde los recordatorios** abre el formulario del registro; hasta guardarlo sigue
+   pendiente (RF-NUC-175).
 4. **Una toma sin confirmar** avisa como mucho a la semana, aunque la siguiente esté más lejos.
 5. **Dos horas de una medicación** se separan al menos 5 minutos.
 6. **«Cada N horas»**, con N divisor de 24, va a horas fijas; con otro N cuenta horas transcurridas.
@@ -59,7 +60,7 @@ el núcleo llega por evento (`origin = "USER"`) y crea la misma fila una sola ve
     su hora la deja pendiente y avisa a su hora; después, sin confirmar.
 11. **Un tratamiento terminado** solo admite cambios de texto.
 12. **Deshacer es un botón aparte**: tocar otra vez una casilla marcada no la desmarca.
-13. **«Dada» en una toma sin confirmar** apunta la hora actual; hay «Dada a otra hora».
+13. **«Dada» en una toma sin confirmar** pregunta la hora y propone la prevista.
 14. **Dar por hecha antes de su día una cita** la guarda con la fecha de hoy.
 15. **La revisión («volver el…»)** sale de «Próximos cuidados» al cerrar su aviso, no al programar otra visita.
 16. **El peso de una visita** se cambia y se borra desde ella.

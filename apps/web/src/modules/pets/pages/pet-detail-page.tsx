@@ -5,8 +5,6 @@ import { useDeworming } from "@fogarr/module-pets/client/use-dewormings";
 import { usePet } from "@fogarr/module-pets/client/use-pets";
 import { useVaccination } from "@fogarr/module-pets/client/use-vaccinations";
 import type { PetDetail } from "@fogarr/module-pets/domain/types";
-import { COST_NOT_LINKED_REASONS } from "@fogarr/core/contract";
-import { isKnownValue } from "@fogarr/core/lib/open-enum";
 import { can, type HouseholdView } from "@/core/household";
 import { Button, Icon } from "@/ui";
 import { CareTab } from "../components/care-tab";
@@ -15,27 +13,27 @@ import { HealthTab } from "../components/health-tab";
 import { PetsPage } from "../components/page";
 import { PapersTab } from "../components/papers-tab";
 import { PetHeader } from "../components/pet-header";
+import { SavedNotice } from "../components/saved-notice";
 import { isCurrentPet, Loaded, mayDo } from "../components/shared";
 import { SummaryTab } from "../components/summary-tab";
 import { PET_TABS, type PetTab } from "../components/tabs";
+
+export { SavedNotice } from "../components/saved-notice";
 
 /** Lo que hace falta para ver cada pestaña; sin ello no se ofrece. */
 const TAB_PERMISSION: Partial<Record<PetTab, string>> = { health: "pets.health.read", care: "pets.care.read", papers: "core.document.read", costs: "pets.cost.read" };
 
 const showTab = (button: HTMLButtonElement | null) => button?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
 
-/** «Guardado», al volver de un formulario, y por qué el coste no llegó a Gastos. */
-export function SavedNotice({ reason }: { reason?: string | undefined }) {
-  const t = useTranslations();
-  return (
-    <output className="block rounded-card border border-primary p-3 text-sm" data-testid="pets-saved">
-      {t("pets.common.saved")}
-      {reason ? `. ${t(`core.costs.reason.${isKnownValue(COST_NOT_LINKED_REASONS, reason) ? reason : "unknown"}`)}` : null}
-    </output>
-  );
+interface TabProps {
+  tab: PetTab;
+  onTab(tab: PetTab): void;
+  /** Servicio abierto en «Costes» (`?record=`). */
+  record?: string | undefined;
+  onRecord?(recordId: string | undefined): void;
 }
 
-function Detail({ household, pet, tab, onTab }: { household: HouseholdView; pet: PetDetail; tab: PetTab; onTab(tab: PetTab): void }) {
+function Detail({ household, pet, tab, onTab, record, onRecord = () => undefined }: TabProps & { household: HouseholdView; pet: PetDetail }) {
   const t = useTranslations();
   const tabs = PET_TABS.filter((value) => TAB_PERMISSION[value] === undefined || can(household, TAB_PERMISSION[value]));
   const current = tabs.includes(tab) ? tab : "summary";
@@ -76,20 +74,20 @@ function Detail({ household, pet, tab, onTab }: { household: HouseholdView; pet:
       {current === "health" ? <HealthTab household={household} pet={pet} /> : null}
       {current === "care" ? <CareTab household={household} pet={pet} /> : null}
       {current === "papers" ? <PapersTab household={household} pet={pet} /> : null}
-      {current === "costs" ? <CostsTab household={household} pet={pet} /> : null}
+      {current === "costs" ? <CostsTab household={household} pet={pet} record={record} onRecord={onRecord} /> : null}
     </>
   );
 }
 
 /** Ficha de una mascota: Resumen, Salud, Cuidados, Papeles y Costes. */
-export function PetDetailPage({ household, petId, tab, saved = false, reason, onTab }: { household: HouseholdView; petId: string; tab: PetTab; saved?: boolean; reason?: string | undefined; onTab(tab: PetTab): void }) {
+export function PetDetailPage({ household, petId, saved = false, reason, ...tabs }: TabProps & { household: HouseholdView; petId: string; saved?: boolean; reason?: string | undefined }) {
   const t = useTranslations();
   const pet = usePet(household.id, petId);
   return (
     <PetsPage household={household} back="home" testId="pet-page">
       {saved ? <SavedNotice reason={reason} /> : null}
       <Loaded query={pet} notFound={t("pets.common.missing")}>
-        {(data) => <Detail key={data.id} household={household} pet={data} tab={tab} onTab={onTab} />}
+        {(data) => <Detail key={data.id} household={household} pet={data} {...tabs} />}
       </Loaded>
     </PetsPage>
   );

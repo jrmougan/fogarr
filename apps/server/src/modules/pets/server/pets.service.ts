@@ -20,7 +20,9 @@ import { invalid, isUniqueViolation, microchipDuplicated } from "./errors";
 import { readSettings } from "./read-settings";
 import { REMINDER } from "./reminder-keys";
 import { lockCare } from "./care-reminders";
+import { documentsLostWithPet } from "./pet-removal.service";
 import { refreshPet, stopPet } from "./reminders-sync";
+import { stopSuppliesOf } from "./supply-reminders";
 import { loadUpcoming } from "./upcoming.service";
 import { latestWeights } from "./weights.service";
 
@@ -41,7 +43,7 @@ async function load(ctx: HouseholdContext, rows: readonly PetRow[], t: Translate
   const ids = rows.map((row) => row.id);
   const [settings, weights, photos, items] = await Promise.all([readSettings(ctx.db), latestWeights(ctx.db, ids), listForMany(ctx, ids.map((id) => refOf("pet", id)), "avatar"), loadUpcoming(ctx, rows, t)]);
   const upcoming = new Map<string, UpcomingItem[]>(ids.map((id) => [id, []]));
-  for (const item of items) upcoming.get(item.petId ?? "")?.push(item);
+  for (const { item, petIds } of items) for (const id of petIds) upcoming.get(id)?.push(item);
   return { settings, weights, upcoming, photo: (id) => photos.get(entityRefKey(refOf("pet", id)))?.[0]?.id ?? null };
 }
 
@@ -106,11 +108,12 @@ async function activeMedications(ctx: HouseholdContext, petId: string): Promise<
 }
 
 async function detail(ctx: HouseholdContext, row: PetRow, t: Translate): Promise<PetDetail> {
-  const [loaded, vet, medications, documents] = await Promise.all([
+  const [loaded, vet, medications, documents, lost] = await Promise.all([
     load(ctx, [row], t),
     contactRefs(ctx, [row.primaryVetContactId]),
     activeMedications(ctx, row.id),
     ctx.can("core.document.read") ? listDocumentsFor(ctx, refOf("pet", row.id)) : [],
+    documentsLostWithPet(ctx, row.id),
   ]);
   const documentOf = (kind: string) => documents.find((document) => document.kind === kind)?.id ?? null;
   return {
@@ -138,8 +141,8 @@ async function detail(ctx: HouseholdContext, row: PetRow, t: Translate): Promise
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
     canUpdate: ctx.can("pets.pet.update"),
-    // TODO(pets): el borrado definitivo (RF-MAS-09) no existe todavía; no se ofrece.
-    canDelete: false,
+    canDelete: ctx.can("pets.pet.delete"),
+    ...lost,
   };
 }
 
@@ -283,6 +286,8 @@ export async function setPetStatus(ctx: HouseholdContext, input: In["pets"]["set
       .executeTakeFirstOrThrow();
     const ref = refOf("pet", row.id);
     if (before && !after) {
+      // Antes que nada que toque recordatorios: retirar una propuesta de compra bloquea el hogar.
+      await stopSuppliesOf(sourceOf(ctx, tx), row.id);
       await stopPet(sourceOf(ctx, tx), row.id);
       await archiveDocumentsFor(ctx, ref, { tx });
     }

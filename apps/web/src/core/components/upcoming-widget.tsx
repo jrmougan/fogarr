@@ -8,7 +8,7 @@ import { Button, Card, Icon } from "@/ui";
 import { formatEntryDay, formatEntryTime, useSourceName } from "./calendar-entry-row";
 import { CORE_CALENDAR_SOURCE } from "./calendar-sources";
 import { ReminderDueText, ReminderSnoozedText, ReminderTitle } from "./reminder-row";
-import { isUnconfirmed } from "./reminder-view";
+import { canMarkDone, isUnconfirmed } from "./reminder-view";
 import { useReminderActions } from "./use-reminder-actions";
 import { useToday } from "./use-today";
 import { WidgetError, WidgetLoading } from "./widget-frame";
@@ -134,10 +134,12 @@ function ReminderItem({
       </div>
       {markable ? (
         <div className="flex gap-2">
-          <Button variant="secondary" onClick={() => run.complete(reminder)} disabled={run.busy} aria-label={t("core.reminders.action.doneOf", { title: reminder.title })} data-testid="upcoming-done">
-            <Icon name="Check" />
-            {t("core.reminders.action.done")}
-          </Button>
+          {canMarkDone(reminder) ? (
+            <Button variant="secondary" onClick={() => run.complete(reminder)} disabled={run.busy} aria-label={t("core.reminders.action.doneOf", { title: reminder.title })} data-testid="upcoming-done">
+              <Icon name="Check" />
+              {t("core.reminders.action.done")}
+            </Button>
+          ) : null}
           {unconfirmedRow ? (
             <Button variant="ghost" onClick={() => run.skip(reminder)} disabled={run.busy} aria-label={t("core.reminders.action.skipOf", { title: reminder.title })} data-testid="upcoming-skip">
               {t("core.reminders.action.skip")}

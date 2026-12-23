@@ -19,6 +19,12 @@ const manifest: ServerModuleManifest = {
     "pets_care_task",
     "pets_care_task_assignee",
     "pets_care_log",
+    "pets_insurance_policy",
+    "pets_insurance_policy_pet",
+    "pets_diet",
+    "pets_supply",
+    "pets_supply_purchase",
+    "pets_service_record",
   ],
   router: () => import("./api/router").then((m) => m.petsRouter),
   resolvers: {
@@ -29,6 +35,10 @@ const manifest: ServerModuleManifest = {
     vaccination: () => import("./server/resolvers").then((m) => m.resolveVaccinations),
     deworming: () => import("./server/resolvers").then((m) => m.resolveDewormings),
     careTask: () => import("./server/resolvers").then((m) => m.resolveCareTasks),
+    insurancePolicy: () => import("./server/resolvers").then((m) => m.resolvePolicies),
+    supply: () => import("./server/resolvers").then((m) => m.resolveSupplies),
+    supplyPurchase: () => import("./server/resolvers").then((m) => m.resolvePurchases),
+    serviceRecord: () => import("./server/resolvers").then((m) => m.resolveServices),
   },
   consumes: [
     // Marcar u omitir desde el núcleo una toma o una rutina deja aquí su registro (apartado 9.2).
@@ -42,6 +52,8 @@ const manifest: ServerModuleManifest = {
   jobs: [
     // Cierra los tratamientos terminados y repasa todos los recordatorios (apartado 9.3).
     defineJob({ name: "pets.medication.sweep", cron: "30 3 * * *", handler: () => import("./server/sweep.job").then((m) => m.sweepMedications) }),
+    // Recalcula cuándo se acaba cada suministro, repone sus avisos y propone la compra al llegar su día (RF-MAS-93).
+    defineJob({ name: "pets.supply.forecast", cron: "0 4 * * *", handler: () => import("./server/supply-forecast.job").then((m) => m.forecastSupplies) }),
   ],
   providers: {
     calendar: () => import("./server/calendar").then((m) => m.petsCalendar),
