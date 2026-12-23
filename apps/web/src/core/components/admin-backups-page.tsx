@@ -9,7 +9,7 @@ import { formatBytes } from "./format-bytes";
 /** Pasado este rato con la misma copia en marcha, la página deja de preguntar sola. */
 export const BACKUP_POLL_LIMIT_MS = 10 * 60_000;
 
-const DOCS_URL = "https://github.com/jrmougan/fogarr#instalar-el-servidor-con-docker";
+const DOCS_URL = "https://github.com/jrmougan/fogarr/blob/main/docs/instalacion.md#9-restaurar-una-copia";
 
 function kindKey(kind: string): string {
   const known: Record<string, string> = { auto: "auto", web: "web", manual: "manual", "pre-migrate": "preMigrate" };
