@@ -61,7 +61,7 @@ async function inChunks<T>(ids: readonly string[], query: (part: string[]) => Pr
   return result;
 }
 
-export async function verifyChecksums(db: Kysely<DB>, snapshot: SourceSnapshot, plan: ImportPlan): Promise<ChecksumRow[]> {
+export async function verifyChecksums(db: Kysely<DB>, snapshot: SourceSnapshot, plan: ImportPlan, lists: { deleted: ReadonlySet<string>; ownCheck: ReadonlySet<string> }): Promise<ChecksumRow[]> {
   const rows: ChecksumRow[] = [];
   const planned = (table: keyof ImportPlan["tables"]) => new Map(plan.tables[table].map((row) => [row.id, row]));
 
@@ -176,20 +176,23 @@ export async function verifyChecksums(db: Kysely<DB>, snapshot: SourceSnapshot, 
   for (const split of await inChunks([...plannedSeries.keys()], (part) => db.selectFrom("expenses_recurring_split").select("householdId").where("seriesId", "in", part).execute())) addTo(targetRecurringSplits, split.householdId, 0);
   rows.push(compare("Partes de serie por hogar (recuento)", sourceRecurringSplits, targetRecurringSplits));
 
-  // --- Elementos de lista: recuento total y de marcados por lista.
-  const plannedLists = new Set(plan.tables.lists_list.map((row) => row.id));
+  // --- Elementos de lista: recuento total y de marcados por lista. Solo lo importado: ni los
+  // artículos añadidos en fogarr, ni los que ya no están en killbill (A-STALE), ni los borrados en
+  // fogarr. Los marcados, sin aquellos cuya marca es de fogarr (8.3).
+  const plannedItems = plan.tables.lists_item.map((row) => row.id).filter((id) => !lists.deleted.has(id));
+  const migratedLists = new Set(plan.tables.lists_list.map((row) => row.id));
   const sourceItems: Groups = new Map();
   for (const item of snapshot.listItems) {
-    if (!plannedLists.has(item.listId)) continue;
+    if (!migratedLists.has(item.listId) || lists.deleted.has(item.id)) continue;
     addTo(sourceItems, `${item.listId}|todos`, 0);
-    if (item.checked) addTo(sourceItems, `${item.listId}|marcados`, 0);
+    if (item.checked && !lists.ownCheck.has(item.id)) addTo(sourceItems, `${item.listId}|marcados`, 0);
   }
   const targetItems: Groups = new Map();
-  for (const item of await inChunks([...plannedLists], (part) => db.selectFrom("lists_item").select(["listId", "isChecked"]).where("listId", "in", part).execute())) {
+  for (const item of await inChunks(plannedItems, (part) => db.selectFrom("lists_item").select(["id", "listId", "isChecked"]).where("id", "in", part).execute())) {
     addTo(targetItems, `${item.listId}|todos`, 0);
-    if (item.isChecked) addTo(targetItems, `${item.listId}|marcados`, 0);
+    if (item.isChecked && !lists.ownCheck.has(item.id)) addTo(targetItems, `${item.listId}|marcados`, 0);
   }
-  rows.push(compare("Elementos de lista (todos y marcados)", sourceItems, targetItems));
+  rows.push(compare("Elementos de lista importados (todos y marcados)", sourceItems, targetItems));
 
   return rows;
 }

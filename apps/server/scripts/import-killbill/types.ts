@@ -271,6 +271,12 @@ export interface TargetFacts {
   existingEmails: Map<string, string>;
   /** `<householdId>|<userId>` → `id` de los miembros con cuenta que ya existen en fogarr. */
   existingMembers: Map<string, string>;
+  /** `id` → hogar de las listas que ya existen en fogarr. */
+  existingLists: Map<string, string>;
+  /** Hogares que ya existen en fogarr. */
+  existingHouseholds: Set<string>;
+  /** `<householdId>|<key>` → `id` de las categorías propias que ya existen en fogarr. */
+  existingCategories: Map<string, string>;
   /** ¿Hay dispositivos emparejados en la instancia? (A-DEVICES-PAIRED) */
   devicesPaired: boolean;
   /** Estado de una importación anterior (`core_instance_setting` `import.killbill`). */

@@ -370,8 +370,8 @@ Destino: `03-listas.md` §4.2, §4.3, §4.6 y §4.7.
 | `ShoppingList.id`, `name`, `description`, `sortOrder`, `createdAt`, `updatedAt` | ídem en `lists_list` | Igual |
 | `groupId` / `ownerId` | `householdId` | Regla 3.3 (incluidas sus violaciones del XOR): las listas personales van al hogar `PERSONAL` del usuario |
 | — | `type` | `SHOPPING` (killbill solo tiene listas de la compra) |
-| — | `visibility`, `ownerMemberId` | `HOUSEHOLD` y `NULL`, también en el hogar personal (tiene un solo miembro) |
-| — | `revision` | `0` |
+| — | `visibility`, `ownerMemberId` | `HOUSEHOLD` y `NULL`, también en el hogar personal (tiene un solo miembro). Solo al crear la lista: al repetir la importación no se tocan (8.3) |
+| — | `revision` | `0` al crearla; si repetir la importación cambia la lista o sus artículos, sube en uno |
 | `createdById` | `createdByMemberId` | Miembro de ese usuario en el hogar de la lista, o `NULL` |
 | `ShoppingListItem.id`, `listId`, `name`, `unit`, `note`, `checkedAt`, `sortOrder`, `createdAt`, `updatedAt` | ídem en **`lists_item`** | Igual |
 | — | `householdId` | El de su lista |
@@ -504,16 +504,39 @@ El volumen esperado (cientos o pocos miles de filas) cabe con holgura en una sol
 ### 8.3 Idempotencia y modo simulación
 
 - **Idempotente por identificador**: cada fila se escribe con `upsert` por `id`. Relanzar sobre el mismo origen no cambia nada; el informe lo dice («0 filas creadas, 0 actualizadas»). Excepción: a quien haya entrado en fogarr sin cambiar su contraseña se le vuelve a escribir el hash bcrypt de killbill y cuenta como actualizado; entra con la misma contraseña.
-- **Relanzar con un origen más reciente** (ensayo seguido de corte real): las filas existentes se actualizan con los valores del origen y se añaden las nuevas, salvo la contraseña cambiada en fogarr (apartado 7), quién administra (4.2) y lo cambiado en fogarr de miembros y perfil (punto siguiente), que no se tocan. Las filas importadas antes que ya no existen en el origen **no se borran**: se listan como aviso `A-STALE`. Para el corte definitivo se recomienda partir de una base de datos de fogarr vacía y evitar el caso.
-- **Miembros y perfil: manda lo hecho en fogarr** (decisión del mantenedor, 2026-12-23), campo a campo:
-  - Campos: nombre de la cuenta; y, en cada hogar, nombre, emoji, papel y estado con su fecha de baja. Lo que nadie ha tocado sigue llegando de killbill, también una baja o un alta. A quien se expulsó o salió en fogarr no se le devuelve el acceso; sus gastos nuevos de killbill se importan igual.
-  - La señal es una huella de lo que dejó la última importación, guardada en su estado (`import.killbill`, `baseline`). Si el campo no coincide con ella, se cambió en fogarr, y desde entonces es de fogarr aunque un día vuelva a coincidir. Un cambio deshecho antes de la siguiente importación no se ve: cuenta como no tocado.
-  - Imagen, idioma, color y preferencias («Primeros pasos») no existen en killbill: solo se escriben al crear la fila.
-  - Lo importado antes de guardar huellas: si la fila no se ha escrito en fogarr desde la última importación (`updatedAt`), llega lo de killbill. Si se ha escrito, o la última importación fue parcial, no se puede saber qué campo cambió: se conserva lo de fogarr y se avisa (`A-KEPT-UNSURE`).
-  - Un hogar no se queda sin `OWNER` por juntar las bajas y los papeles de los dos lados (RF-NUC-35): si no quedaría ninguno, quienes lo son en fogarr siguen siéndolo (`A-OWNER-KEPT`) hasta que haya otro. Si allí ya no lo era nadie, vale el papel de killbill de quien esté activo. A quien está de baja en fogarr no se le devuelve el acceso ni para esto: ese hogar se queda sin nadie activo.
-  - El correo no entra en esta regla: sigue llegando de killbill.
+- **Relanzar con un origen más reciente** (ensayo seguido de corte real): las filas existentes se actualizan con los valores del origen y se añaden las nuevas, salvo lo que manda fogarr (tabla del punto siguiente). Las filas importadas antes que ya no existen en el origen **no se borran**: se listan como aviso `A-STALE`. Para el corte definitivo se recomienda partir de una base de datos de fogarr vacía y evitar el caso.
+- **Qué manda en cada dato al repetir la importación** (decisiones del mantenedor, 2026-12-23). «Lo cambiado en fogarr» es campo a campo: lo que nadie ha tocado sigue llegando de killbill.
+
+| Dato | Qué manda | Detalle |
+|---|---|---|
+| Contraseña | La cambiada en fogarr | Apartado 7 |
+| Quién administra la instancia, cuenta desactivada, segundo factor, vínculo SSO | fogarr siempre | Una vez creada la cuenta, no se escriben (4.2) |
+| Correo de la cuenta | killbill siempre | |
+| Cuenta: nombre | Lo cambiado en fogarr | |
+| Cuenta: imagen e idioma; miembro: color y preferencias («Primeros pasos») | fogarr siempre | killbill no los tiene |
+| Miembro: nombre, emoji, papel, estado con su fecha de baja | Lo cambiado en fogarr | A quien se expulsó o salió en fogarr no se le devuelve el acceso; sus gastos nuevos de killbill se importan igual |
+| Hogar: nombre, tipo, estado con su fecha de archivado, zona horaria, idioma | Lo cambiado en fogarr | |
+| Hogar: icono, módulos activados, cuota de adjuntos | fogarr siempre | |
+| Categoría propia: nombre, emoji, icono, color, orden | Lo cambiado en fogarr | |
+| Categoría propia: archivada | fogarr siempre | |
+| Categoría borrada en fogarr | No vuelve | Salvo que la use un gasto, una serie o un presupuesto importado: `A-CATEGORY-RETURNED` |
+| Lista: **quién la ve** (privada o del hogar), archivada, icono, color | fogarr siempre | No se escribe nunca en una lista que ya existe, haya huella o no: en killbill no hay listas privadas |
+| Lista: nombre, descripción, orden | Lo cambiado en fogarr | |
+| Artículo: nombre, cantidad con su unidad, nota, pasillo, marca con quién y cuándo, orden | Lo cambiado en fogarr | |
+| Artículo: asignación | fogarr siempre | |
+| Lista o artículo borrado en fogarr | No vuelve | Con la lista se omiten sus artículos, también los añadidos después en killbill |
+| Lista o artículo añadido en fogarr | Se queda | |
+| Gastos, partes, líneas, liquidaciones, series, presupuestos y etiquetas | killbill siempre | Lo editado en fogarr se pisa. Un gasto o un pago hecho en fogarr en un hogar compartido importado detiene la importación (V-1) |
+| Fila borrada en killbill | Se queda en fogarr | `A-STALE` |
+
+- **Cómo se sabe que algo se cambió en fogarr**:
+  - La importación guarda en su estado (`import.killbill`, `baseline`) una huella de lo que deja en cada campo. Si el campo no coincide con ella, se cambió en fogarr, y desde entonces es de fogarr aunque un día vuelva a coincidir. Un cambio deshecho antes de la siguiente importación no se ve: cuenta como no tocado.
+  - Lo borrado se sabe por los identificadores importados (`ids`), que guardan todas las versiones y nunca se pierden, tampoco con dos importaciones a la vez: la segunda espera a la primera. Si hay hogares ya importados y falta ese estado, no se importa nada (`B-STATE-MISSING`): lo borrado volvería, también una lista que hubiera sido privada.
+  - Lo importado antes de guardar huellas: si la fila no se ha escrito en fogarr desde la última importación (`updatedAt`), llega lo de killbill. Si se ha escrito, o la última importación fue parcial, no se puede saber qué campo cambió: se conserva lo de fogarr y se avisa (`A-KEPT-UNSURE`). El orden de las listas se conserva siempre en ese caso, porque reordenarlas no mueve `updatedAt`.
+- **Un hogar no se queda sin `OWNER`** por juntar las bajas y los papeles de los dos lados (RF-NUC-35): si no quedaría ninguno, quienes lo son en fogarr siguen siéndolo (`A-OWNER-KEPT`) hasta que haya otro. Si allí ya no lo era nadie, vale el papel de killbill de quien esté activo. A quien está de baja en fogarr no se le devuelve el acceso ni para esto: ese hogar se queda sin nadie activo.
+- **Bajas que llegan de killbill**: como en cualquier baja, los artículos pendientes de esa persona quedan sin asignar y sus listas privadas, archivadas (`03-listas.md`, RF-LIS-15 CA4).
 - **Asientos**: el asiento de un gasto del origen que deja de mover saldo se retira. El de una liquidación no: si sobra, es un pago confirmado o anulado en fogarr, y V-1 detiene la importación.
-- **Instancia de destino no vacía**: se admite si no hay colisiones. Un usuario existente con el mismo correo y distinto `id` es bloqueante (`B-TARGET-USER`): la herramienta no fusiona identidades. Tampoco une a quien entró en un hogar importado por fogarr y después entra también en killbill: bloqueante `B-TARGET-MEMBER`. Recomendación: importar **antes** de pasar por `/setup`; el asistente queda desactivado porque ya habrá usuarios.
+- **Instancia de destino no vacía**: se admite si no hay colisiones. Un usuario existente con el mismo correo y distinto `id` es bloqueante (`B-TARGET-USER`): la herramienta no fusiona identidades. Tampoco une a quien entró en un hogar importado por fogarr y después entra también en killbill: bloqueante `B-TARGET-MEMBER`. Una lista que en killbill esté ahora en otro hogar (killbill no lo permite desde su interfaz) también detiene la importación: `B-LIST-MOVED`. Y una categoría importada que se borró en fogarr y se volvió a crear allí con la misma clave: `B-TARGET-CATEGORY`. Recomendación: importar **antes** de pasar por `/setup`; el asistente queda desactivado porque ya habrá usuarios.
 - **Sellado**: tras `--finalize`, la herramienta se niega a ejecutarse de nuevo en esa instancia, para que nadie sobrescriba por accidente datos ya modificados en fogarr.
 - **Modo simulación (`--dry-run`)**: ejecuta las fases 0 a 4 completas contra el PostgreSQL real, **incluida la verificación de saldos**, y termina siempre en `ROLLBACK`. En la fase 6 solo analiza (existencia, tipo, tamaño, espacio libre) sin escribir. Genera el mismo informe, marcado como simulación. Es la herramienta de ensayo: se repite hasta que salga limpio.
 - **Sin efectos secundarios**: no se llama a `emit`, no se crean notificaciones ni recordatorios, no se envía ningún aviso push (el trabajo `core.notifications.deliver` no se encola) y no se encolan trabajos. Los proveedores de costes y de calendario no se ven afectados.
@@ -529,7 +552,7 @@ Dos ficheros en `<report-dir>/<fecha>/`: `report.json` (para comparar ejecucione
 4. Sumas de control (8.6) lado a lado.
 5. **Saldos por hogar y miembro**: referencia de killbill, saldo en fogarr, diferencia.
 6. Ficheros: referenciados, migrados, ausentes, huérfanos, bytes de origen y de destino.
-7. Usuarios: con y sin contraseña en killbill, invitados, y los que conservan la contraseña de fogarr (recuento e identificadores). Debajo, qué se conserva de miembros y perfil, por identificador y campo, sin nombres (8.3).
+7. Usuarios: con y sin contraseña en killbill, invitados, y los que conservan la contraseña de fogarr (recuento e identificadores). Debajo, qué se conserva de fogarr, por identificador y campo, sin nombres; los artículos, contados por lista (8.3).
 8. Acciones manuales pendientes (invitaciones que reemitir, hogares que revisar —entre ellos los efímeros migrados como archivados—, usuarios que deben emparejar su móvil).
 9. Lo que no se migra por decisión del usuario (`0008`): liquidaciones de 0 € (`A-SETTLEMENT-ZERO`) y la condición de efímero de los espacios (`A-EPHEMERAL-ARCHIVED`).
 
@@ -552,9 +575,9 @@ Bloqueantes: detienen la importación con código `1`.
 | `B-FK` | Toda clave ajena contable (`paidById`, `Split.userId`, `fromUserId`, `toUserId`, `expenseId`) apunta a una fila existente |
 | `B-LEDGER-DRIFT` (P-07) | En el origen, el saldo por fórmula y el saldo del libro mayor coinciden para cada miembro (definiciones en 8.6). Si no coinciden, killbill ya está descuadrado: se corrige allí con su `scripts/reconcile-ledger.ts` o se relanza con `--accept-source-drift`, que toma **la fórmula** como referencia y deja las diferencias en el informe |
 
-Bloqueantes añadidos al implementar (2026-12-10): `B-AMOUNT-FORMAT` (un importe del origen no es un número entero de céntimos) y `B-ENUM` (un valor de enumerado que la herramienta no conoce). Añadido el 2026-12-11: `B-DISK-SPACE`, si no hay espacio libre para los tickets (apartado 6, «Volumen»). Solo se comprueba con `--uploads`. Añadido el 2026-12-23: `B-TARGET-MEMBER` (8.3).
+Bloqueantes añadidos al implementar (2026-12-10): `B-AMOUNT-FORMAT` (un importe del origen no es un número entero de céntimos) y `B-ENUM` (un valor de enumerado que la herramienta no conoce). Añadido el 2026-12-11: `B-DISK-SPACE`, si no hay espacio libre para los tickets (apartado 6, «Volumen»). Solo se comprueba con `--uploads`. Añadidos el 2026-12-23: `B-TARGET-MEMBER`, `B-LIST-MOVED`, `B-TARGET-CATEGORY` y `B-STATE-MISSING` (8.3).
 
-Avisos (no detienen): `A-AVATAR-IMAGE`, `A-NO-EMAIL`, `A-CATEGORY-STYLE`, `A-RECEIPT-TYPE` (añadidos al implementar: 4.2, 4.4 y 6), `A-MEMBER-SYNTH`, `A-XOR-BOTH`, `A-XOR-NONE`, `A-VISIBILITY`, `A-CROSS-REF`, `A-GUEST-ROLE`, `A-EPHEMERAL-ARCHIVED`, `A-EMPTY-SPACE`, `A-OWNER-PROMOTED`, `A-JOINEDAT-TIE`, `A-PERSONAL-PAYER`, `A-SPLIT-MATERIALIZED`, `A-STRATEGY-CHANGED`, `A-ITEMIZED-AS-CUSTOM` (4.5, regla 2), `A-OCCURRENCE-DUP`, `A-LINE-ASSIGNEE`, `A-SETTLEMENT-ZERO`, `A-BUDGET-SKIPPED`, `A-SERIES-NO-TEMPLATE`, `A-CATEGORY-MERGED`, `A-TAG-MERGED`, `A-POLICY` (reservado: ninguna regla de este documento lo produce), `A-FINGERPRINT`, `A-TRUNCATED`, `A-ITEM-QUANTITY`, `A-AISLE-UNKNOWN`, `A-RECEIPT-URL`, `A-RECEIPT-MISSING`, `A-NO-PASSWORD`, `A-PASSWORD-KEPT` (apartado 7), `A-MEMBER-KEPT`, `A-PROFILE-KEPT`, `A-KEPT-UNSURE`, `A-OWNER-KEPT` (8.3), `A-NUL`, `A-STALE`, `A-DEVICES-PAIRED`.
+Avisos (no detienen): `A-AVATAR-IMAGE`, `A-NO-EMAIL`, `A-CATEGORY-STYLE`, `A-RECEIPT-TYPE` (añadidos al implementar: 4.2, 4.4 y 6), `A-MEMBER-SYNTH`, `A-XOR-BOTH`, `A-XOR-NONE`, `A-VISIBILITY`, `A-CROSS-REF`, `A-GUEST-ROLE`, `A-EPHEMERAL-ARCHIVED`, `A-EMPTY-SPACE`, `A-OWNER-PROMOTED`, `A-JOINEDAT-TIE`, `A-PERSONAL-PAYER`, `A-SPLIT-MATERIALIZED`, `A-STRATEGY-CHANGED`, `A-ITEMIZED-AS-CUSTOM` (4.5, regla 2), `A-OCCURRENCE-DUP`, `A-LINE-ASSIGNEE`, `A-SETTLEMENT-ZERO`, `A-BUDGET-SKIPPED`, `A-SERIES-NO-TEMPLATE`, `A-CATEGORY-MERGED`, `A-TAG-MERGED`, `A-POLICY` (reservado: ninguna regla de este documento lo produce), `A-FINGERPRINT`, `A-TRUNCATED`, `A-ITEM-QUANTITY`, `A-AISLE-UNKNOWN`, `A-RECEIPT-URL`, `A-RECEIPT-MISSING`, `A-NO-PASSWORD`, `A-PASSWORD-KEPT` (apartado 7), `A-MEMBER-KEPT`, `A-PROFILE-KEPT`, `A-HOUSEHOLD-KEPT`, `A-CATEGORY-KEPT`, `A-LIST-KEPT`, `A-DELETED-KEPT`, `A-CATEGORY-RETURNED`, `A-KEPT-UNSURE`, `A-OWNER-KEPT` (8.3), `A-NUL`, `A-STALE`, `A-DEVICES-PAIRED`.
 
 El control previo calcula además, sin escribir, todo lo que la carga va a decidir por su cuenta, para que la simulación lo muestre: empates de `joinedAt` y su ajuste (4.3), estrategias inferidas que cambian (4.5), fusiones de etiquetas y de categorías por clave normalizada en **todos** los hogares (4.4, 4.12), liquidaciones de 0 € omitidas (4.8) y presupuestos que quedan como regla indefinida (4.10).
 
@@ -575,7 +598,7 @@ Condición: las cuatro son **idénticas** (enteros, diferencia exactamente 0), s
 
 **V-2 · Suma cero.** En cada hogar, Σ `S_destino_libro` de todos sus miembros = 0, y cada asiento individual suma 0.
 
-**V-3 · Recuentos.** Por tabla: filas de origen = filas migradas + filas omitidas, y cada omisión tiene un motivo de los apartados 4 y 5. Filas creadas por la herramienta (hogares personales, miembros personales y sintéticos, partes materializadas, clones) contadas aparte y justificadas una a una.
+**V-3 · Recuentos.** Por tabla: filas de origen = filas migradas + filas omitidas, y cada omisión tiene un motivo de los apartados 4 y 5. Filas creadas por la herramienta (hogares personales, miembros personales y sintéticos, partes materializadas, clones) contadas aparte y justificadas una a una. Lo borrado en fogarr (8.3) se cuenta aparte y tiene que seguir sin estar.
 
 **V-4 · Sumas de control**, calculadas en origen y en destino con el mismo criterio:
 
@@ -587,9 +610,9 @@ Condición: las cuatro son **idénticas** (enteros, diferencia exactamente 0), s
 | Σ `ReceiptLineItem.lineTotal` y recuento | Por gasto (se compara la huella del conjunto). Además: líneas con `assignedToId` en origen = filas de `expenses_receipt_line_assignee` + las anotadas en `A-LINE-ASSIGNEE` |
 | Σ `Budget.amount` (filas migradas), Σ `amountCents` de series y recuento de `expenses_recurring_split` | Por hogar. El importe de una serie con plantilla es el del gasto plantilla |
 | Huella de contenido | sha256 de las líneas `id|importe` ordenadas por `id`, por tabla contable. Detecta un importe cambiado aunque las sumas se compensen |
-| Elementos de lista | Recuento total y de marcados por lista |
+| Elementos de lista | Recuento total y de marcados por lista, solo de los importados: no cuentan los añadidos en fogarr, los borrados en fogarr ni los que ya no están en killbill. En los marcados no cuentan aquellos cuya marca es de fogarr (8.3) |
 
-**V-5 · Integridad de destino.** El orden canónico de los miembros de cada hogar en fogarr (`joinedAt`, `Member.id`) es el mismo que el de killbill (`joinedAt`, `userId`); ningún `(householdId, nameNormalized)` de etiqueta ni `(householdId, key)` de categoría se repite; toda columna `...MemberId` pertenece al hogar de su fila; toda categoría y etiqueta referenciada es de sistema o del mismo hogar; en todo gasto con partes, Σ partes = importe; todo hogar tiene al menos un `OWNER` activo, salvo el que no tiene a nadie activo en killbill o en fogarr; ningún modelo de módulo queda con `householdId` nulo.
+**V-5 · Integridad de destino.** El orden canónico de los miembros de cada hogar en fogarr (`joinedAt`, `Member.id`) es el mismo que el de killbill (`joinedAt`, `userId`); ningún `(householdId, nameNormalized)` de etiqueta ni `(householdId, key)` de categoría se repite; toda columna `...MemberId` pertenece al hogar de su fila; toda categoría y etiqueta referenciada es de sistema o del mismo hogar; en todo gasto con partes, Σ partes = importe; todo hogar tiene al menos un `OWNER` activo, salvo el que no tiene a nadie activo en killbill o en fogarr; ninguna lista que fuera privada antes de cargar deja de serlo ni cambia de dueño; ningún modelo de módulo queda con `householdId` nulo.
 
 **V-6 · Ficheros** (tras la fase 6): gastos con `receiptUrl` válido = enlaces `receipt` creados + ausentes informados; cada adjunto existe en disco con el tamaño registrado y su miniatura.
 

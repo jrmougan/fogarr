@@ -8,6 +8,7 @@ import { runPreflight } from "./preflight";
 import type { KeptField } from "./fogarr-changes";
 import { FREE_SPACE_FACTOR, receiptJobs, reportedReceiptExpenses, type ReceiptCopyResult, type ReceiptTarget } from "./receipts";
 import { UnknownSourceVersionError } from "./source";
+import { usedCategories } from "./fogarr-changes";
 import type { BalanceRow, ImportTarget, LoadResult, VerificationResult } from "./target";
 import { EXIT, type Anomaly, type ExitCode, type ImportSource, type SourceFingerprint } from "./types";
 
@@ -83,6 +84,7 @@ function manualActions(plan: ImportPlan, anomalies: readonly Anomaly[], keptPass
   if (ids("A-OWNER-PROMOTED").length > 0) actions.push(`Confirmar los propietarios ascendidos: ${ids("A-OWNER-PROMOTED").join(", ")}.`);
   if (ids("A-OWNER-KEPT").length > 0) actions.push(`Decidir quién es propietario: lo son estos miembros porque su hogar se quedaba sin ninguno al juntar lo de fogarr y lo de killbill: ${ids("A-OWNER-KEPT").join(", ")}.`);
   if (ids("A-KEPT-UNSURE").length > 0) actions.push(`Revisar a mano los datos conservados sin saber si se cambiaron en fogarr: ${ids("A-KEPT-UNSURE").join(", ")}.`);
+  if (ids("A-CATEGORY-RETURNED").length > 0) actions.push(`Categorías borradas en fogarr que han vuelto porque las usan gastos de killbill: ${ids("A-CATEGORY-RETURNED").join(", ")}.`);
   // Quien ya se puso una contraseña en fogarr no necesita el enlace.
   const withoutPassword = ids("A-NO-PASSWORD").filter((id) => !keptPasswords.includes(id));
   if (withoutPassword.length > 0) actions.push(`Generar enlaces de restablecimiento (fogarr user reset-password) para: ${withoutPassword.join(", ")}.`);
@@ -108,15 +110,27 @@ function addToAnomaly(anomalies: Anomaly[], code: string, ids: readonly string[]
   entry.count = entry.ids.length;
 }
 
-/** Papel y estado de miembro, perfil y, aparte, lo que se conserva sin saber si alguien lo cambió. */
-function addKeptFields(anomalies: Anomaly[], kept: readonly KeptField[]): void {
+const KEPT_CODE: Readonly<Record<KeptField["table"], string>> = {
+  core_user: "A-PROFILE-KEPT",
+  core_member: "A-PROFILE-KEPT",
+  core_household: "A-HOUSEHOLD-KEPT",
+  expenses_category: "A-CATEGORY-KEPT",
+  lists_list: "A-LIST-KEPT",
+  lists_item: "A-LIST-KEPT",
+};
+
+/** Lo que se queda como está en fogarr y, aparte, lo que se conserva sin saber si alguien lo cambió. Los artículos, por su lista. */
+function addKeptFields(anomalies: Anomaly[], load: LoadResult): void {
   const log = new AnomalyLog();
-  for (const { id, field, householdId, known, fogarr, killbill } of kept) {
-    const detail = { id, field, household: householdId, known, ...(fogarr === undefined || killbill === undefined ? {} : { fogarr, killbill }) };
-    log.addAll(field === "role" || field === "status" ? "A-MEMBER-KEPT" : "A-PROFILE-KEPT", id, detail);
-    if (!known) log.addAll("A-KEPT-UNSURE", id, detail);
+  for (const { table, id, listId, field, householdId, known, fogarr, killbill } of load.keptFields) {
+    const isMember = table === "core_member" && (field === "role" || field === "status");
+    const detail = { id, ...(listId === undefined ? {} : { list: listId }), field, household: householdId, known, ...(fogarr === undefined || killbill === undefined ? {} : { fogarr, killbill }) };
+    log.addAll(isMember ? "A-MEMBER-KEPT" : KEPT_CODE[table], listId ?? id, detail);
+    if (!known) log.addAll("A-KEPT-UNSURE", listId ?? id, detail);
   }
+  for (const { table, id, listId } of load.deletedInFogarr) log.addAll("A-DELETED-KEPT", listId ?? id, { id, table });
   anomalies.push(...log.list());
+  addToAnomaly(anomalies, "A-CATEGORY-RETURNED", load.returnedCategories);
 }
 
 export async function runImport(options: ImportOptions, deps: RunDeps): Promise<ImportReport> {
@@ -183,6 +197,21 @@ export async function runImport(options: ImportOptions, deps: RunDeps): Promise<
     const existing = facts.existingMembers.get(`${String(row["householdId"])}|${String(row["userId"])}`);
     if (existing !== undefined && existing !== row.id) clashes.add("B-TARGET-MEMBER", row.id, { household: String(row["householdId"]), fogarr: existing });
   }
+  // Una categoría borrada en fogarr y vuelta a crear allí ocupa la clave de la importada.
+  const used = usedCategories(plan.tables);
+  for (const row of plan.tables.expenses_category) {
+    const other = facts.existingCategories.get(`${String(row["householdId"])}|${String(row["key"])}`);
+    const staysDeleted = !used.has(row.id) && facts.previousState?.ids["expenses_category"]?.includes(row.id);
+    if (other !== undefined && other !== row.id && !staysDeleted) clashes.add("B-TARGET-CATEGORY", row.id, { household: String(row["householdId"]), fogarr: other });
+  }
+  // Sin el estado no se sabe qué se borró en fogarr, y volvería: también una lista que fue privada.
+  if (!facts.previousState) for (const id of plan.households.keys()) if (facts.existingHouseholds.has(id)) clashes.add("B-STATE-MISSING", id);
+  // killbill no mueve listas de lo personal a un grupo ni al revés. Si aun así ha pasado, seguirla
+  // enseñaría a otras personas lo que se le haya añadido en fogarr.
+  for (const row of plan.tables.lists_list) {
+    const home = facts.existingLists.get(row.id);
+    if (home !== undefined && home !== row["householdId"]) clashes.add("B-LIST-MOVED", row.id, { fogarr: home, killbill: String(row["householdId"]) });
+  }
   anomalies.push(...clashes.list());
   const stale = staleRows(facts.previousState?.ids, plan);
   if (stale) anomalies.push(stale);
@@ -215,7 +244,7 @@ export async function runImport(options: ImportOptions, deps: RunDeps): Promise<
 
   const { keptPasswords } = result.load;
   addToAnomaly(anomalies, "A-PASSWORD-KEPT", keptPasswords);
-  addKeptFields(anomalies, result.load.keptFields);
+  addKeptFields(anomalies, result.load);
   addToAnomaly(anomalies, "A-OWNER-KEPT", result.load.keptOwners);
   anomalies.sort(byGravity);
   const common: Partial<ImportReport> = {

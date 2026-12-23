@@ -669,7 +669,7 @@ describe.skipIf(!mysqlAvailable())("import-killbill: MySQL de killbill → Postg
       try {
         await admin.query(`USE \`${dbName}\``);
         await admin.query("SET FOREIGN_KEY_CHECKS = 0");
-        for (const table of ["Membership", "Expense", "Split", "Account", "LedgerTransaction", "LedgerEntry"]) {
+        for (const table of ["Couple", "Membership", "Category", "Expense", "Split", "Account", "LedgerTransaction", "LedgerEntry", "ShoppingList", "ShoppingListItem"]) {
           await admin.query("DELETE FROM ??", [table]);
           for (const row of killbill[table] ?? []) await admin.query("INSERT INTO ?? SET ?", [table, row]);
         }
@@ -829,6 +829,166 @@ describe.skipIf(!mysqlAvailable())("import-killbill: MySQL de killbill → Postg
       expect(kept(report)).toEqual(["mp_carl.displayName?", "mp_dani.status?", "u_carl.image", "u_carl.locale", "u_carl.name?", "u_hugo.locale", "u_hugo.name?"]);
       expect(report.anomalies.find((item) => item.code === "A-KEPT-UNSURE")?.ids).toEqual(["u_carl", "u_hugo", "mp_carl", "mp_dani"]);
       // La duda no se resuelve sola: la pasada siguiente dice lo mismo.
+      await reimportAgain(report);
+    });
+
+    // --------------------------------------------------------------- Listas, hogar y categorías
+    const HOME = "/api/v1/households/c_pisokb";
+    const LISTS = `${HOME}/lists/lists`;
+    const list = (id: string) => integrationDb().selectFrom("lists_list").selectAll().where("id", "=", id).executeTakeFirst();
+    const item = (id: string) => integrationDb().selectFrom("lists_item").selectAll().where("id", "=", id).executeTakeFirst();
+    const memberId = async (userId: string) => (await integrationDb().selectFrom("core_member").select("id").where("householdId", "=", "c_pisokb").where("userId", "=", userId).executeTakeFirstOrThrow()).id;
+    /** Cambia, añade y quita filas de una tabla de killbill por su `id`. */
+    const edit = (table: string, changes: Record<string, RawRow | null>, added: RawRow[] = []) => (current: RawDataset): RawDataset => ({
+      ...current,
+      [table]: [...(current[table] ?? []).filter((row) => changes[String(row["id"])] !== null).map((row) => ({ ...row, ...changes[String(row["id"])] })), ...added],
+    });
+    const kbItem = (id: string, listId: string, name: string): RawRow => ({ ...(killbill["ShoppingListItem"]?.find((row) => row["id"] === "it_1") as RawRow), id, listId, name });
+    /** Lo que ve alguien de esa lista: en el índice y abriéndola. */
+    async function sees(cookie: string, listId: string): Promise<{ index: boolean; status: number }> {
+      const index = (await (await request("GET", LISTS, cookie)).json()) as { items: Array<{ id: string }> };
+      return { index: index.items.some((row) => row.id === listId), status: (await request("GET", `${LISTS}/${listId}`, cookie)).status };
+    }
+    const HIDDEN = { index: false, status: 404 };
+
+    it("RF-GAS-59 CA2 · RF-LIS-02: una lista hecha privada en fogarr sigue privada al repetir la importación, y se conserva lo cambiado en ella y en sus artículos; lo demás llega", async () => {
+      const [ana, hugo] = [await sessionOf("ana"), await sessionOf("hugo")];
+      const anaId = await memberId("u_ana");
+      expect(await sees(hugo, "sl_compra")).toEqual({ index: true, status: 200 });
+      await ok(request("PATCH", `${LISTS}/sl_compra`, ana, { name: "Regalos", visibility: "PRIVATE" }));
+      await ok(request("POST", `${LISTS}/sl_compra/items/it_1/check`, ana));
+      await ok(request("POST", `${LISTS}/sl_compra/items/it_4/uncheck`, ana));
+      await ok(request("PATCH", `${LISTS}/sl_compra/items/it_2`, ana, { name: "Leche de avena" }));
+      await ok(request("PATCH", `${LISTS}/sl_compra/items/it_5`, ana, { assignedToMemberId: anaId }));
+      await ok(request("DELETE", `${LISTS}/sl_compra/items/it_3`, ana));
+      await ok(request("POST", `${LISTS}/sl_compra/items`, ana, { name: "Sorpresa para Hugo" }));
+      const before = await list("sl_compra");
+
+      for (const round of [1, 2]) {
+        await changeKillbill((current) =>
+          edit("ShoppingListItem", { it_1: { quantity: 9 + round }, it_2: { name: `Leche ${round}`, quantity: 5 + round }, it_3: { name: `Pollo ${round}` }, it_5: { note: `Nota ${round}` }, it_6: null }, [kbItem(`it_nuevo_${round}`, "sl_compra", "Nuevo")])(
+            edit("ShoppingList", { sl_compra: { name: `Compra ${round}`, description: `Descripción ${round}` } })(current),
+          ),
+        );
+        const report = await reimport();
+        expect(await sees(hugo, "sl_compra")).toEqual(HIDDEN);
+        expect(await list("sl_compra")).toMatchObject({ visibility: "PRIVATE", ownerMemberId: anaId, name: "Regalos", description: `Descripción ${round}` });
+        expect((await list("sl_compra"))?.revision).toBe((before?.revision ?? 0) + round);
+        expect(await item("it_1")).toMatchObject({ isChecked: true, checkedByMemberId: anaId, quantity: `${9 + round}.000` });
+        expect(await item("it_4")).toMatchObject({ isChecked: false, checkedByMemberId: null, checkedAt: null });
+        expect(await item("it_2")).toMatchObject({ name: "Leche de avena", quantity: `${5 + round}.000` });
+        expect(await item("it_5")).toMatchObject({ assignedToMemberId: anaId, note: `Nota ${round}` });
+        expect(await item("it_3")).toBeUndefined();
+        expect(await item(`it_nuevo_${round}`)).toMatchObject({ listId: "sl_compra", name: "Nuevo" });
+        // Lo borrado en killbill se queda y se avisa, como siempre (A-STALE); lo añadido en fogarr no estorba a V-4.
+        expect(await item("it_6")).toBeDefined();
+        expect(report.anomalies.find((entry) => entry.code === "A-STALE")?.ids).toContain("lists_item:it_6");
+        expect(report.anomalies.find((entry) => entry.code === "A-LIST-KEPT")?.ids).toEqual(["sl_compra"]);
+        expect(report.load?.deletedInFogarr).toEqual([{ table: "lists_item", id: "it_3", listId: "sl_compra" }]);
+        expect(JSON.stringify(report)).not.toMatch(/Regalos|Sorpresa|avena/);
+        await reimportAgain(report);
+        // Una importación parcial, con ese hogar y sin él, tampoco la enseña.
+        for (const household of ["c_pisokb", "c_pareja"]) {
+          expect((await importWith(["--skip-uploads", "--only-households", household])).exitCode).toBe(EXIT.OK);
+          expect(await sees(hugo, "sl_compra")).toEqual(HIDDEN);
+        }
+        expect((await list("sl_compra"))?.revision).toBe((before?.revision ?? 0) + round);
+      }
+
+      // Al contrario: vuelta a compartir en fogarr, la importación no la esconde.
+      await ok(request("PATCH", `${LISTS}/sl_compra`, ana, { visibility: "HOUSEHOLD" }));
+      await reimport();
+      expect(await sees(hugo, "sl_compra")).toEqual({ index: true, status: 200 });
+    });
+
+    it("RF-GAS-59 CA2 · RF-LIS-02 (sin huellas, o sin estado de la importación): la lista privada tampoco vuelve a verla el hogar, y sin estado no se importa nada", async () => {
+      const db = integrationDb();
+      const [ana, hugo] = [await sessionOf("ana"), await sessionOf("hugo")];
+      await ok(request("PATCH", `${LISTS}/sl_compra`, ana, { visibility: "PRIVATE" }));
+      const { value } = await db.selectFrom("core_instance_setting").select("value").where("key", "=", "import.killbill").executeTakeFirstOrThrow();
+      const { baseline: _, ...old } = value as unknown as ImportState;
+      await db.updateTable("core_instance_setting").set({ value: JSON.stringify(old) }).where("key", "=", "import.killbill").execute();
+      const report = await reimport();
+      expect(await sees(hugo, "sl_compra")).toEqual(HIDDEN);
+      expect(await item("it_2")).toMatchObject({ name: "Leche de avena" });
+      expect(await item("it_3")).toBeUndefined();
+      expect(report.anomalies.find((entry) => entry.code === "A-KEPT-UNSURE")?.ids).toContain("sl_compra");
+      const last = await db.selectFrom("core_instance_setting").selectAll().where("key", "=", "import.killbill").executeTakeFirstOrThrow();
+      await db.deleteFrom("core_instance_setting").where("key", "=", "import.killbill").execute();
+      const blocked = await importWith();
+      expect(blocked.exitCode).toBe(EXIT.BLOCKERS);
+      expect(blocked.anomalies.find((entry) => entry.code === "B-STATE-MISSING")?.ids).toContain("c_pisokb");
+      await db.insertInto("core_instance_setting").values({ ...last, value: JSON.stringify(last.value) }).execute();
+      expect(await sees(hugo, "sl_compra")).toEqual(HIDDEN);
+      await ok(request("PATCH", `${LISTS}/sl_compra`, ana, { visibility: "HOUSEHOLD" }));
+    });
+
+    it("RF-GAS-59 CA2: una lista borrada en fogarr no vuelve, ni sus artículos, ni los que se le añadan después en killbill; una archivada sigue archivada", async () => {
+      const ana = await sessionOf("ana");
+      const personal = (await integrationDb().selectFrom("lists_list").select("householdId").where("id", "=", "sl_ana").executeTakeFirstOrThrow()).householdId;
+      await ok(request("DELETE", `/api/v1/households/${personal}/lists/lists/sl_ana`, ana));
+      await ok(request("POST", `${LISTS}/sl_compra/archive`, ana));
+      await changeKillbill(edit("ShoppingListItem", {}, [kbItem("it_tarde", "sl_ana", "Tarde")]));
+      const report = await reimport();
+      expect(await list("sl_ana")).toBeUndefined();
+      for (const id of ["it_11", "it_tarde"]) expect(await item(id)).toBeUndefined();
+      expect((await list("sl_compra"))?.archivedAt).not.toBeNull();
+      expect(report.anomalies.find((entry) => entry.code === "A-DELETED-KEPT")?.ids).toContain("sl_ana");
+      await reimportAgain(report);
+      expect(await list("sl_ana")).toBeUndefined();
+      // Dos importaciones a la vez: la que leyó el estado antes que la otra no le borra los identificadores.
+      const target = createPostgresTarget();
+      const source = await createMysqlSource(sourceUrl);
+      try {
+        const stale = { ...target, facts: async () => { const facts = await target.facts(); return { ...facts, previousState: { ...(facts.previousState as ImportState), ids: {} } }; } };
+        const options = parseImportOptions(["--source", sourceUrl, "--report-dir", reportDir, "--skip-uploads"]);
+        expect((await runImport(options, { source, target: stale, receipts: createReceiptTarget(dataDir), modulesFor, fogarrVersion: "0.0.0-prueba", now: () => TEST_NOW })).exitCode).toBe(EXIT.OK);
+      } finally {
+        await source.close();
+      }
+      await reimport();
+      expect(await list("sl_ana")).toBeUndefined();
+      await ok(request("POST", `${LISTS}/sl_compra/restore`, ana));
+    });
+
+    it("RF-GAS-59 CA2: el nombre, el icono y el estado del hogar y el aspecto de sus categorías se conservan; una categoría borrada solo vuelve si la usa un gasto", async () => {
+      const db = integrationDb();
+      const ana = await sessionOf("ana");
+      const categoryOf = (id: string) => db.selectFrom("expenses_category").select(["name", "emoji", "archivedAt"]).where("id", "=", id).executeTakeFirst();
+      const spare = (killbill["Category"] ?? []).find((row) => row["id"] === "kc_clean") as RawRow;
+      await changeKillbill(edit("Category", {}, [{ ...spare, id: "kc_libre", key: "libre", label: "Libre", labelEn: "Libre" }]));
+      await reimport();
+      await ok(request("PATCH", HOME, ana, { name: "El piso", icon: "🏠" }));
+      await ok(request("PATCH", `${HOME}/expenses/categories/kc_clean`, ana, { name: "Limpieza a fondo", icon: "Utensils", hex: "#fb923c" }));
+      await ok(request("DELETE", `${HOME}/expenses/categories/kc_libre?reassignTo=kc_clean`, ana, { reassignTo: "kc_clean" }));
+      await ok(request("POST", `${HOME}/status`, ana, { status: "SETTLING" }));
+      await changeKillbill((current) => edit("Category", { kc_clean: { label: "Limpiar", emoji: "🧽" } })(edit("Couple", { c_pisokb: { name: "Piso nuevo" }, c_pareja: { name: "Casa nueva" } })(current)));
+      const report = await reimport();
+      const households = await db.selectFrom("core_household").select(["id", "name", "icon", "status"]).where("id", "in", ["c_pareja", "c_pisokb"]).orderBy("id").execute();
+      expect(households).toEqual([{ id: "c_pareja", name: "Casa nueva", icon: null, status: "ACTIVE" }, { id: "c_pisokb", name: "El piso", icon: "🏠", status: "SETTLING" }]);
+      expect(await categoryOf("kc_clean")).toMatchObject({ name: "Limpieza a fondo", emoji: "🧽" });
+      expect(await categoryOf("kc_libre")).toBeUndefined();
+      expect(report.anomalies.find((entry) => entry.code === "A-HOUSEHOLD-KEPT")?.ids).toEqual(["c_pisokb"]);
+      expect(report.anomalies.find((entry) => entry.code === "A-CATEGORY-KEPT")?.ids).toEqual(["kc_clean"]);
+      await reimportAgain(report);
+
+      // Un gasto de killbill la usa ahora: los gastos los manda killbill, y vuelve con él.
+      await changeKillbill(edit("Expense", { e_fran: { categoryId: "kc_libre" } }));
+      const returned = await reimport();
+      expect(await categoryOf("kc_libre")).toMatchObject({ name: "Libre" });
+      expect(returned.load?.returnedCategories).toEqual(["kc_libre"]);
+    });
+
+    it("RF-LIS-15 CA4: si la baja llega de killbill, sus artículos pendientes quedan sin asignar y sus listas privadas, archivadas", async () => {
+      const [ana, hugo] = [await sessionOf("ana"), await sessionOf("hugo")];
+      await ok(request("PATCH", `${LISTS}/sl_compra/items/it_7`, ana, { assignedToMemberId: await memberId("u_hugo") }));
+      const created = (await (await request("POST", LISTS, hugo, { name: "Cosas de Hugo", visibility: "PRIVATE" })).json()) as { id: string };
+      await changeKillbill(memberships({ mp_hugo: { status: "LEFT", leftAt: "2026-12-05 10:00:00.000" } }));
+      const report = await reimport();
+      expect(await member("mp_hugo")).toMatchObject({ status: "LEFT" });
+      expect(await item("it_7")).toMatchObject({ assignedToMemberId: null });
+      expect((await list(created.id))?.visibility).toBe("PRIVATE");
+      expect((await list(created.id))?.archivedAt).not.toBeNull();
       await reimportAgain(report);
     });
   });

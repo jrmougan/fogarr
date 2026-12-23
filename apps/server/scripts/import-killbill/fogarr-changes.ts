@@ -6,16 +6,36 @@ import { createHash } from "node:crypto";
 import type { Row } from "./plan";
 import type { FieldBaseline, ImportState } from "./types";
 
-export type ProtectedTable = "core_user" | "core_member";
+export const PROTECTED_TABLES = ["core_user", "core_household", "core_member", "expenses_category", "lists_list", "lists_item"] as const;
+export type ProtectedTable = (typeof PROTECTED_TABLES)[number];
+export const isProtected = (table: string): table is ProtectedTable => (PROTECTED_TABLES as readonly string[]).includes(table);
 
-/** Campo → columnas que forman su valor. El estado va con su fecha de baja: son un solo cambio. */
+/** Campo → columnas que forman su valor: las que van juntas son un solo cambio (estado y su fecha, cantidad y unidad). */
 const FIELDS: Readonly<Record<ProtectedTable, Readonly<Record<string, readonly string[]>>>> = {
   core_user: { name: ["name"] },
+  core_household: { name: ["name"], type: ["type"], status: ["status", "archivedAt"], timezone: ["timezone"], locale: ["locale"] },
   core_member: { displayName: ["displayName"], avatar: ["avatar"], role: ["role"], status: ["status", "leftAt"] },
+  expenses_category: { name: ["name"], emoji: ["emoji"], icon: ["icon"], hex: ["hex"], sortOrder: ["sortOrder"] },
+  lists_list: { name: ["name"], description: ["description"], sortOrder: ["sortOrder"] },
+  lists_item: { name: ["name"], quantity: ["quantity", "unit"], note: ["note"], aisleKey: ["aisleKey"], check: ["isChecked", "checkedByMemberId", "checkedAt"], sortOrder: ["sortOrder"] },
 };
-/** Columnas que killbill no tiene: si hay algo, solo puede ser de fogarr. No se escriben. */
-const FOGARR_ONLY: Readonly<Record<ProtectedTable, readonly string[]>> = { core_user: ["image", "locale"], core_member: ["color", "preferences"] };
-const REPORTED_FOGARR_ONLY = new Set(["image", "locale", "color"]);
+/**
+ * Columnas que killbill no tiene: si hay algo, solo puede ser de fogarr. No se escriben en una fila que
+ * ya existe, haya huella o no. La VISIBILIDAD de una lista está aquí a propósito (RF-LIS-02): en killbill
+ * no hay listas privadas, así que ninguna importación puede volver a enseñar una, ni ocultar la que
+ * alguien compartió de nuevo.
+ */
+const FOGARR_ONLY: Readonly<Record<ProtectedTable, readonly string[]>> = {
+  core_user: ["image", "locale"],
+  core_household: ["icon"],
+  core_member: ["color", "preferences"],
+  expenses_category: ["archivedAt"],
+  lists_list: ["visibility", "ownerMemberId", "archivedAt", "icon", "color", "dueDate", "revision", "createdByMemberId"],
+  lists_item: ["assignedToMemberId", "dueDate", "url", "estimatedPriceCents", "createdByMemberId", "listId"],
+};
+const UNREPORTED = new Set(["preferences", "ownerMemberId", "revision", "createdByMemberId", "listId"]);
+/** Campos que fogarr escribe sin mover `updatedAt` (`reorderLists`): sin huella, nunca se sabe. */
+const SILENT = new Set(["lists_list.sortOrder"]);
 
 /** Marcas que sustituyen a la huella cuando el campo ya es de fogarr. */
 const OWN = "fogarr";
@@ -29,6 +49,8 @@ export interface KeptField {
   table: ProtectedTable;
   id: string;
   householdId: string | null;
+  /** Solo de los artículos: su lista, por la que los agrupa el informe. */
+  listId?: string;
   field: string;
   /** ¿Consta que se cambió en fogarr? `false`: no se puede saber y se conserva por prudencia. */
   known: boolean;
@@ -54,7 +76,9 @@ function fingerprint(id: string, columns: readonly string[], row: Record<string,
  */
 function untouchedSince(previous: ImportState | null, table: ProtectedTable, current: Record<string, unknown>): boolean {
   if (!previous || !(current["updatedAt"] instanceof Date)) return false;
-  if ((previous.counts[table] ?? 0) < (previous.ids[table]?.length ?? Number.POSITIVE_INFINITY)) return false;
+  // De listas y categorías faltan filas en cuanto alguien las borra en killbill: la parcial se ve en los hogares.
+  const whole = table === "core_user" || table === "core_member" ? table : "core_household";
+  if ((previous.counts[whole] ?? 0) < (previous.ids[whole]?.length ?? Number.POSITIVE_INFINITY)) return false;
   return current["updatedAt"].getTime() + CLOCK_MARGIN_MS < Date.parse(previous.importedAt);
 }
 
@@ -69,7 +93,8 @@ export function mergeRow(table: ProtectedTable, planned: Row, current: Record<st
   const row: Row = { ...planned };
   const baseline: FieldBaseline = {};
   const kept: KeptField[] = [];
-  const householdId = table === "core_member" ? String(planned["householdId"]) : null;
+  const householdId = table === "core_user" ? null : table === "core_household" ? planned.id : String(planned["householdId"]);
+  const where = { table, id: planned.id, householdId, ...(table === "lists_item" ? { listId: String(planned["listId"]) } : {}) };
   const before = previous?.baseline?.[table]?.[planned.id];
   for (const [field, columns] of Object.entries(FIELDS[table])) {
     const incoming = fingerprint(planned.id, columns, planned);
@@ -80,18 +105,18 @@ export function mergeRow(table: ProtectedTable, planned: Row, current: Record<st
     let mark: string | null = null;
     if (last === OWN || last === UNSURE) mark = last;
     else if (last !== undefined) mark = actual === last ? null : OWN;
-    else if (actual !== incoming && !untouchedSince(previous, table, current)) mark = UNSURE;
+    else if (actual !== incoming && (SILENT.has(`${table}.${field}`) || !untouchedSince(previous, table, current))) mark = UNSURE;
     if (mark === null) continue;
     baseline[field] = mark;
     for (const column of columns) row[column] = current[column];
     if (actual === incoming) continue;
     const values = field === "role" || field === "status" ? { fogarr: text(current[field]), killbill: text(planned[field]) } : {};
-    kept.push({ table, id: planned.id, householdId, field, known: mark === OWN, ...values });
+    kept.push({ ...where, field, known: mark === OWN, ...values });
   }
   if (current) {
     for (const column of FOGARR_ONLY[table]) {
       delete row[column];
-      if (REPORTED_FOGARR_ONLY.has(column) && current[column] !== null) kept.push({ table, id: planned.id, householdId, field: column, known: true });
+      if (!UNREPORTED.has(column) && text(current[column]) !== text(planned[column])) kept.push({ ...where, field: column, known: true });
     }
     // La última escritura, de quien sea: conservar algo no cuenta como cambio.
     const [mine, theirs] = [current["updatedAt"], planned["updatedAt"]];
@@ -99,6 +124,24 @@ export function mergeRow(table: ProtectedTable, planned: Row, current: Record<st
   }
   return { row, baseline, kept };
 }
+
+/**
+ * Filas que se importaron y ya no están: alguien las borró en fogarr, y no vuelven. Basta con los
+ * identificadores, que guardan todas las versiones. Con una lista se van sus artículos, también los que
+ * se añadieron después en killbill. Una categoría que aún use algo de lo importado sí vuelve: los gastos
+ * los manda killbill y no pueden quedarse sin ella.
+ */
+export function deletedInFogarr(table: ProtectedTable, planned: readonly Row[], existing: ReadonlySet<string>, previous: ImportState | null, context: { lists?: ReadonlySet<string>; used?: ReadonlySet<string> } = {}): { deleted: Row[]; returned: string[] } {
+  if (table !== "lists_list" && table !== "lists_item" && table !== "expenses_category") return { deleted: [], returned: [] };
+  const imported = new Set([...(previous?.ids[table] ?? []), ...Object.keys(previous?.baseline?.[table] ?? {})]);
+  const gone = planned.filter((row) => !existing.has(row.id) && (imported.has(row.id) || context.lists?.has(String(row["listId"]))));
+  const returned = gone.filter((row) => context.used?.has(row.id)).map((row) => row.id);
+  return { deleted: gone.filter((row) => !returned.includes(row.id)), returned };
+}
+
+/** Categorías que usa algo de lo que se importa. */
+export const usedCategories = (tables: { expenses_expense: Row[]; expenses_recurring_series: Row[]; expenses_budget: Row[] }): Set<string> =>
+  new Set([...tables.expenses_expense, ...tables.expenses_recurring_series, ...tables.expenses_budget].map((row) => String(row["categoryId"])));
 
 const isActiveOwner = (row: Record<string, unknown>) => row["status"] === "ACTIVE" && row["role"] === "OWNER";
 

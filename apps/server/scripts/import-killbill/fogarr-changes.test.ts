@@ -1,6 +1,6 @@
 // Fusión campo a campo de lo cambiado en fogarr (docs/spec/07-migracion-desde-killbill.md, 8.3), sin bases de datos.
 import { describe, expect, it } from "vitest";
-import { keepOwners, mergeRow, type Merged } from "./fogarr-changes";
+import { deletedInFogarr, keepOwners, mergeRow, type Merged } from "./fogarr-changes";
 import type { Row } from "./plan";
 import type { ImportState } from "./types";
 
@@ -59,6 +59,46 @@ describe("mergeRow", () => {
     expect(keptOf(mergeRow("core_member", incoming, untouched, state(undefined, 1, ["m1", "m2"])))).toEqual(["displayName?"]);
     // Y la duda se recuerda.
     expect(keptOf(mergeRow("core_member", incoming, touched, after(incoming, touched, state(undefined))))).toEqual(["displayName?"]);
+  });
+});
+
+describe("listas, artículos y categorías", () => {
+  const list = (values: Partial<Row> = {}): Row => ({ id: "l1", householdId: "h1", name: "Compra", description: null, sortOrder: 1, visibility: "HOUSEHOLD", ownerMemberId: null, archivedAt: null, icon: null, color: null, dueDate: null, revision: 0, updatedAt: OLD, ...values });
+  const item = (values: Partial<Row> = {}): Row => ({ id: "i1", householdId: "h1", listId: "l1", name: "Leche", quantity: "2.000", unit: "l", note: null, aisleKey: null, isChecked: false, checkedByMemberId: null, checkedAt: null, assignedToMemberId: null, sortOrder: 1, updatedAt: OLD, ...values });
+
+  it("RF-LIS-02: la visibilidad, el dueño y la revisión de una lista que ya existe no se escriben nunca, con huella, sin ella o sin estado", () => {
+    const own = { visibility: "PRIVATE", ownerMemberId: "m1", revision: 7 };
+    for (const previous of [state({ lists_list: { l1: mergeRow("lists_list", list(), undefined, null).baseline } }), state(undefined), null]) {
+      // También con la fecha sin mover: no se decide por ella.
+      const { row, kept } = mergeRow("lists_list", list({ name: "Otra" }), list(own), previous);
+      for (const column of Object.keys(own)) expect(row).not.toHaveProperty(column);
+      expect(kept.map((entry) => entry.field)).toContain("visibility");
+    }
+    expect(mergeRow("lists_list", list(), undefined, null).row).toMatchObject({ visibility: "HOUSEHOLD" });
+  });
+
+  it("RF-GAS-59 CA2: cantidad y unidad van juntas, y la marca con quién y cuándo", () => {
+    const previous = state({ lists_item: { i1: mergeRow("lists_item", item(), undefined, null).baseline } });
+    const { row } = mergeRow("lists_item", item({ unit: "kg", isChecked: true, checkedByMemberId: "m2", checkedAt: LATER, note: "fría" }), item({ quantity: "3.000", updatedAt: LATER }), previous);
+    expect(row).toMatchObject({ quantity: "3.000", unit: "l", isChecked: true, checkedByMemberId: "m2", note: "fría" });
+  });
+
+  it("RF-GAS-59 CA2: el orden de las listas, sin huella, se conserva siempre: cambiarlo no mueve la fecha de la fila", () => {
+    const previous: ImportState = { ...state(undefined), counts: { core_household: 1 }, ids: { core_household: ["h1"] } };
+    const { row, kept } = mergeRow("lists_list", list({ name: "Otra", sortOrder: 1 }), list({ sortOrder: 3 }), previous);
+    expect(row).toMatchObject({ name: "Otra", sortOrder: 3 });
+    expect(kept).toMatchObject([{ field: "sortOrder", known: false }]);
+  });
+
+  it("RF-GAS-59 CA2: lo importado que ya no está se borró en fogarr; una categoría en uso vuelve", () => {
+    const previous: ImportState = { ...state(undefined), ids: { lists_item: ["i1"], expenses_category: ["c1", "c2"] } };
+    const ids = (rows: Row[]) => rows.map((row) => row.id);
+    expect(ids(deletedInFogarr("lists_item", [item(), item({ id: "nuevo" })], new Set(), previous).deleted)).toEqual(["i1"]);
+    expect(ids(deletedInFogarr("lists_item", [item({ id: "nuevo" })], new Set(), previous, { lists: new Set(["l1"]) }).deleted)).toEqual(["nuevo"]);
+    const { deleted, returned } = deletedInFogarr("expenses_category", [{ id: "c1" }, { id: "c2" }, { id: "c3" }], new Set(), previous, { used: new Set(["c2"]) });
+    expect([ids(deleted), returned]).toEqual([["c1"], ["c2"]]);
+    // Un miembro no entra en esto: su baja es un estado.
+    expect(deletedInFogarr("core_member", [member()], new Set(), state(undefined)).deleted).toEqual([]);
   });
 });
 
