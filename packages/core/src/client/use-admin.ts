@@ -170,6 +170,13 @@ export function useRunAdminBackup() {
   return useMutation(api.adminBackups.run.mutationOptions({ onSettled: () => queryClient.invalidateQueries({ queryKey: api.adminBackups.key() }) }));
 }
 
+/** Envía un correo de prueba a quien lo pide. Salga o no, el estado del correo cambia. */
+export function useSendTestMail() {
+  const api = useCoreApi();
+  const queryClient = useQueryClient();
+  return useMutation(api.adminMail.test.mutationOptions({ onSettled: () => void queryClient.invalidateQueries({ queryKey: api.adminStatus.key() }) }));
+}
+
 /** Estado del sistema. No se sondea: se vuelve a pedir a mano o al volver a la ventana. */
 export function useInstanceStatus() {
   const api = useCoreApi();

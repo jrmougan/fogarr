@@ -1,4 +1,4 @@
-import { useRouter } from "@tanstack/react-router";
+import { Link, useRouter } from "@tanstack/react-router";
 import type { MouseEvent } from "react";
 import { useFormatter, useTranslations } from "use-intl";
 import { useMarkNotificationsRead, useNotifications, useUnreadNotificationCount } from "@fogarr/core/client";
@@ -115,6 +115,12 @@ export function NotificationsPage({ household }: { household: HouseholdView }) {
           {t("core.notifications.loadMore")}
         </Button>
       ) : null}
+      <Button asChild variant="ghost" className="self-start">
+        <Link to="/account/notifications" data-testid="notifications-choose">
+          <Icon name="Settings" />
+          {t("core.notifications.choose")}
+        </Link>
+      </Button>
       <p className="text-xs text-muted">{t("core.notifications.retention")}</p>
     </div>
   );

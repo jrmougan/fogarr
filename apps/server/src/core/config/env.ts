@@ -19,9 +19,6 @@ import { MODULE_IDS, type ModuleId } from "@fogarr/core/kernel";
  *
  * Todo mensaje va en español, nombra la variable y dice qué valor vale: los que no son propios
  * de una variable los pone `spanishIssue`. Nunca llevan el valor recibido, que puede ser un secreto.
- *
- * TODO(core): el resto de variables (SMTP) cuando existan sus servicios; están documentadas,
- * comentadas, en `.env.example`.
  */
 const EXAMPLE_SECRETS = new Set(["", "change-me", "changeme", "cambia-esto", "secret", "password", "example"]);
 
@@ -132,7 +129,7 @@ const required = (hint: string) =>
   z.string({ error: (issue) => (issue.input === undefined ? `falta: ${hint}` : `debe ser un texto: ${hint}`) });
 
 /** Variables que admiten `<NOMBRE>_FILE`. */
-export const FILE_VARIABLES = ["FOGARR_SECRET", "DATABASE_URL", "FOGARR_GEMINI_API_KEY", "FOGARR_OPENROUTER_API_KEY", "FOGARR_OCR_API_KEY", "FOGARR_OIDC_CLIENT_SECRET", "FOGARR_SETUP_TOKEN"] as const;
+export const FILE_VARIABLES = ["FOGARR_SECRET", "DATABASE_URL", "FOGARR_GEMINI_API_KEY", "FOGARR_OPENROUTER_API_KEY", "FOGARR_OCR_API_KEY", "FOGARR_OIDC_CLIENT_SECRET", "FOGARR_SETUP_TOKEN", "FOGARR_SMTP_URL"] as const;
 
 type Source = Record<string, string | undefined>;
 
@@ -268,6 +265,38 @@ const modelName = (fallback?: string) =>
       message: "nombre de modelo no válido (letras, cifras y . _ - / :)",
     });
 
+const SMTP_URL_HINT = "debe tener la forma smtp://usuario:clave@servidor:587 o smtps://usuario:clave@servidor:465";
+
+/**
+ * Qué le pasa a `FOGARR_SMTP_URL`, o `null`. Sin ruta ni consulta: `nodemailer` leería de la consulta
+ * opciones como la que deja de comprobar el certificado. Los mensajes nunca llevan el valor.
+ */
+function smtpUrlProblem(value: string): string | null {
+  if (!/^smtps?:\/\//i.test(value) || !URL.canParse(value)) return SMTP_URL_HINT;
+  const url = new URL(value);
+  if (!url.hostname || !/^\/?$/.test(url.pathname) || /[?#]/.test(value)) {
+    return `${SMTP_URL_HINT}, sin ruta ni opciones detrás. Si la clave lleva /, #, ? o @, escríbelos como %2F, %23, %3F o %40`;
+  }
+  if ((url.username === "") !== (url.password === "")) return "lleva usuario o clave, pero no los dos";
+  try {
+    if (/[\r\n\0]/.test(decodeURIComponent(url.username) + decodeURIComponent(url.password))) return "el usuario o la clave llevan caracteres no válidos";
+  } catch {
+    return "el usuario o la clave llevan un % que no codifica nada: escríbelo como %25";
+  }
+  return null;
+}
+
+/** `nombre <correo>` o solo el correo. */
+const MAIL_FROM_PATTERN = /^(?:([^<>"\r\n]{1,80}?)\s*<([^<>\s]+)>|([^<>\s]+))$/;
+
+/** Remitente de `FOGARR_MAIL_FROM`, o `null` si no se entiende. */
+export function parseMailFrom(value: string): { name: string | null; address: string } | null {
+  const match = MAIL_FROM_PATTERN.exec(value.trim());
+  const address = match?.[2] ?? match?.[3];
+  if (!address || !z.email().safeParse(address).success) return null;
+  return { name: match?.[1]?.trim() || null, address };
+}
+
 /** Límite de uso `<n>/<ventana>`, con la ventana en s, m, h o d: `10/5m`, `100/24h`. */
 const RATE_PATTERN = /^(\d{1,6})\/(\d{1,4})([smhd])$/;
 const RATE_UNIT_MS = { s: 1000, m: 60_000, h: 3_600_000, d: 86_400_000 } as const;
@@ -358,6 +387,16 @@ export const envSchema = z.object({
   FOGARR_DEVICE_PAIRING: z.enum(["on", "off"]).default("on"),
   FOGARR_PUSH: z.enum(["expo", "off"]).default("expo"),
   FOGARR_PUSH_CONTENT: z.enum(["generic", "full"]).default("generic"),
+  // Correo opcional (RF-NUC-92). La URL lleva la clave: es un `Secret` desde aquí.
+  FOGARR_SMTP_URL: optionalText
+    .superRefine((value, ctx) => {
+      if (value !== undefined) problemCheck(smtpUrlProblem)(value, ctx);
+    })
+    .transform((value) => (value === undefined ? undefined : new Secret(value))),
+  FOGARR_SMTP_TLS: z.enum(["required", "off"]).default("required"),
+  FOGARR_MAIL_FROM: optionalText.refine((value) => value === undefined || parseMailFrom(value) !== null, {
+    message: "debe ser un correo o «nombre <correo>», p. ej. fogarr <fogarr@midominio.org>",
+  }),
   // SSO por OIDC (RF-NUC-16): las tres primeras, o ninguna (lo comprueba `loadEnv`).
   FOGARR_OIDC_ISSUER: optionalText,
   FOGARR_OIDC_CLIENT_ID: optionalText,
@@ -426,7 +465,43 @@ function combinedProblems(env: Env): string[] {
     env.NODE_ENV === "production" && env.FOGARR_INSECURE_COOKIES && env.FOGARR_URL.startsWith("https://")
       ? ["FOGARR_INSECURE_COOKIES: no tiene sentido con una FOGARR_URL https; quítala"]
       : [];
-  return [...cookies, ...ocrConfigProblems(env), ...oidcConfigProblems(env)];
+  return [...cookies, ...ocrConfigProblems(env), ...oidcConfigProblems(env), ...mailConfigProblems(env)];
+}
+
+type MailVariables = Pick<Env, "FOGARR_SMTP_URL" | "FOGARR_SMTP_TLS" | "FOGARR_MAIL_FROM">;
+
+function mailConfigProblems(env: MailVariables): string[] {
+  if (!env.FOGARR_SMTP_URL) return [];
+  const problems = env.FOGARR_MAIL_FROM ? [] : ["FOGARR_MAIL_FROM: falta; con FOGARR_SMTP_URL hay que decir quién envía, p. ej. fogarr <fogarr@midominio.org>"];
+  if (env.FOGARR_SMTP_TLS === "off" && /^smtps:/i.test(env.FOGARR_SMTP_URL.reveal())) {
+    problems.push("FOGARR_SMTP_TLS: off no tiene sentido con smtps://, que siempre va cifrado; quítala o usa smtp://");
+  }
+  return problems;
+}
+
+/** Lo que el envío de correo necesita del entorno. */
+export interface MailEnv {
+  host: string;
+  port: number;
+  /** `implicit`: TLS desde el principio (`smtps://`). `starttls`: exigido antes de nada. `off`: sin cifrar, a propósito. */
+  tls: "implicit" | "starttls" | "off";
+  auth: { user: string; password: Secret } | null;
+  from: { name: string | null; address: string };
+}
+
+/** `null`: sin `FOGARR_SMTP_URL` no hay correo. */
+export function toMailEnv(env: MailVariables): MailEnv | null {
+  const from = env.FOGARR_MAIL_FROM === undefined ? null : parseMailFrom(env.FOGARR_MAIL_FROM);
+  if (!env.FOGARR_SMTP_URL || !from) return null;
+  const url = new URL(env.FOGARR_SMTP_URL.reveal());
+  const implicit = url.protocol.toLowerCase() === "smtps:";
+  return {
+    host: url.hostname.replace(/^\[|\]$/g, ""),
+    port: url.port ? Number(url.port) : implicit ? 465 : 587,
+    tls: implicit ? "implicit" : env.FOGARR_SMTP_TLS === "off" ? "off" : "starttls",
+    auth: url.username ? { user: decodeURIComponent(url.username), password: new Secret(decodeURIComponent(url.password)) } : null,
+    from,
+  };
 }
 
 type OidcVariables = Pick<Env, "FOGARR_OIDC_ISSUER" | "FOGARR_OIDC_CLIENT_ID" | "FOGARR_OIDC_CLIENT_SECRET" | "FOGARR_OIDC_AUTO_REGISTER" | "FOGARR_INSECURE_COOKIES">;
@@ -769,6 +844,7 @@ type PublicEnv = Pick<
   | "FOGARR_MAX_MEMBERS"
   | "FOGARR_REGISTRATION"
   | "FOGARR_DEVICE_PAIRING"
+  | "FOGARR_SMTP_URL"
 >;
 
 /** Subconjunto de la configuración que no es secreto (lo que puede salir en `/api/v1/meta`). */
@@ -784,6 +860,8 @@ export function publicConfigOf(env: PublicEnv) {
     // Canal push (RF-NUC-91): `expo` envía por el servicio push de Expo; `off`, nada.
     push: env.FOGARR_PUSH,
     oidcEnabled: Boolean(env.FOGARR_OIDC_ISSUER),
+    /** ¿Envía correo esta instancia? (RF-NUC-92). */
+    mailEnabled: env.FOGARR_SMTP_URL !== undefined,
     defaultLocale: env.FOGARR_DEFAULT_LOCALE,
     /** Valores por defecto de un hogar nuevo. */
     defaultTimezone: env.FOGARR_DEFAULT_TIMEZONE,
@@ -819,6 +897,7 @@ export function getPublicConfig(source: Record<string, string | undefined> = pro
         FOGARR_MAX_MEMBERS: true,
         FOGARR_REGISTRATION: true,
         FOGARR_DEVICE_PAIRING: true,
+        FOGARR_SMTP_URL: true,
       })
       .parse(source),
   );

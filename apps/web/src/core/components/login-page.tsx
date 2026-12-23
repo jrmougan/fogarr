@@ -100,6 +100,7 @@ export function LoginPage({ redirectTo, secondStep = false, ssoError = null, acc
         <CredentialsStep
           message={failure ? (failureText ?? t(FAILURE_KEYS[failure])) : providerError ? t(`core.sso.errors.${providerError}`) : null}
           sso={meta.data?.features.oidc === true}
+          mail={meta.data?.features.mail === true}
           openRegistration={meta.data?.features.registration === "open"}
           redirectTo={redirectTo}
           onFailure={fail}
@@ -116,6 +117,7 @@ export function LoginPage({ redirectTo, secondStep = false, ssoError = null, acc
 interface CredentialsStepProps {
   message: string | null;
   sso: boolean;
+  mail: boolean;
   openRegistration: boolean;
   redirectTo: string | null;
   onFailure(reason: Failure | null, text?: string): void;
@@ -123,7 +125,7 @@ interface CredentialsStepProps {
   onSignedIn(): Promise<void>;
 }
 
-function CredentialsStep({ message, sso, openRegistration, redirectTo, onFailure, onSecondFactor, onSignedIn }: CredentialsStepProps) {
+function CredentialsStep({ message, sso, mail, openRegistration, redirectTo, onFailure, onSecondFactor, onSignedIn }: CredentialsStepProps) {
   const t = useTranslations();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -196,7 +198,7 @@ function CredentialsStep({ message, sso, openRegistration, redirectTo, onFailure
         </Button>
       ) : null}
       <Button asChild variant="ghost" className="self-start">
-        <Link to="/reset-password">{t("core.auth.forgotPassword")}</Link>
+        <Link to={mail ? "/forgot-password" : "/reset-password"}>{t("core.auth.forgotPassword")}</Link>
       </Button>
       {openRegistration ? (
         <Button asChild variant="ghost" className="self-start">

@@ -151,7 +151,7 @@ mismo: se repite en cada arranque hasta que crees la cuenta, y después ya no si
 datos y vuelves a empezar con el mismo `.env`, volverá a ser ese.)
 
 El asistente solo funciona una vez. Después, invita a los demás desde «Ajustes → Invitaciones» del
-hogar: se crea un enlace que les envías tú, porque fogarr no manda correos.
+hogar: se crea un enlace que les envías tú, o fogarr por ti si le configuras un correo (apartado 11).
 También puedes crearles tú la cuenta en «Administración → Usuarios». A «Administración», que solo ves tú, se
 entra desde el icono de la cabecera o desde «Mi cuenta».
 
@@ -329,7 +329,8 @@ El motivo de que no arranque suele estar en la última (la base de datos) o en l
 Para las dos cosas siguientes, la web te pide **tu** contraseña antes de seguir, salvo que la hayas
 confirmado hace menos de 10 minutos.
 
-**Alguien ha olvidado su contraseña.** fogarr no envía correos. En «Administración → Usuarios», abre su
+**Alguien ha olvidado su contraseña.** Con el correo configurado (apartado 11), puede pedir el enlace en
+la pantalla de entrada. Si no, en «Administración → Usuarios», abre su
 cuenta y pulsa «Generar enlace de contraseña»: es de un solo uso, vale una hora (24 si la cuenta aún
 no tenía contraseña) y se lo das tú. Al usarlo
 se desvinculan sus móviles y sus claves de API.
@@ -351,3 +352,27 @@ docker compose exec app fogarr user disable-2fa ana@ejemplo.org
 El resto de opciones (idioma, lectura de tickets, entrar con un proveedor externo, avisos al móvil)
 están explicadas en [`.env.example`](../.env.example). Tras cambiar `.env`, repite
 `docker compose up -d --wait`.
+
+## 11. Enviar correo (opcional)
+
+fogarr funciona entero sin correo: los avisos llegan a la bandeja y al móvil. Si le das uno, además
+permite pedir una contraseña nueva desde la pantalla de entrada, enviar las invitaciones y recibir por
+correo los recordatorios vencidos. Cada persona elige qué recibe en «Mi cuenta → Notificaciones».
+
+1. Busca en la ayuda de tu proveedor de correo el servidor SMTP, el puerto, el usuario y la contraseña.
+   Muchos no aceptan tu contraseña de siempre y te hacen crear una «contraseña de aplicación».
+2. Añade estas dos líneas a `.env`, con tus datos:
+
+   ```bash
+   FOGARR_SMTP_URL=smtp://usuario:clave@smtp.ejemplo.org:587
+   FOGARR_MAIL_FROM=fogarr <fogarr@ejemplo.org>
+   ```
+
+   Si el puerto es el 465, escribe `smtps://` en vez de `smtp://`. Si el usuario o la clave llevan `@`,
+   `/`, `#`, `?` o `%`, escríbelos como `%40`, `%2F`, `%23`, `%3F` o `%25`: un usuario que sea un correo
+   lleva siempre `%40`.
+3. Aplica el cambio con `docker compose up -d`.
+4. En «Administración → Estado», pulsa «Enviar correo de prueba». Si falla, ahí mismo dice por qué.
+
+La conexión va siempre cifrada. Si tu servidor de correo está en tu propia red y no sabe cifrar, añade
+`FOGARR_SMTP_TLS=off`; con uno de internet no lo hagas, porque cualquiera por el camino podría leer la clave.

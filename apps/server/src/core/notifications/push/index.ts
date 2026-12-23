@@ -23,4 +23,4 @@ export {
 export { createExpoPushProvider, EXPO_PUSH_BATCH_SIZE, EXPO_PUSH_RECEIPTS_URL, EXPO_PUSH_SEND_URL, EXPO_RECEIPTS_BATCH_SIZE, type ExpoPushProviderOptions } from "./expo";
 export { PushHttpError, type FetchLike } from "./http";
 export { DEVICE_NOT_REGISTERED, type PushMessage, type PushProvider, type PushReceipt, type PushTicket } from "./provider";
-export { configurePush, isPushActive, PUSH_DELIVER_JOB, PUSH_RECEIPTS_JOB, PUSH_TEST_JOB, pushSettings, stopPushKicks, type PushSettings } from "./state";
+export { configurePush, isPushActive, PUSH_DELIVER_JOB, PUSH_RECEIPTS_JOB, PUSH_TEST_JOB, pushSettings, type PushSettings } from "./state";

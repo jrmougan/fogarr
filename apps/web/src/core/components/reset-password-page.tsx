@@ -2,11 +2,12 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState, type FormEvent } from "react";
 import { useTranslations } from "use-intl";
-import { useCompletePasswordReset } from "@fogarr/core/client";
+import { useCompletePasswordReset, useServerMeta } from "@fogarr/core/client";
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "@fogarr/core/contract";
-import { api, errorCode, errorStatus, errorText, failureText } from "@/core/api";
+import { api, errorCode, errorStatus, failureText } from "@/core/api";
 import { resetSession } from "@/core/auth";
 import { Button, Card, TextField } from "@/ui";
+import { PasswordHelp } from "./password-help";
 
 /** Token del enlace `…/reset-password#token=…`, o `null` si el fragmento no lo lleva. */
 function tokenOf(hash: string): string | null {
@@ -14,16 +15,26 @@ function tokenOf(hash: string): string | null {
   return token && token.length <= 200 ? token : null;
 }
 
+function AskAgain() {
+  const t = useTranslations();
+  return (
+    <Button asChild variant="secondary" className="self-start">
+      <Link to="/forgot-password">{t("core.account.resetAskAgain")}</Link>
+    </Button>
+  );
+}
+
 /**
  * Restablecer la contraseña (RF-NUC-13). Con el enlace que genera quien administra el
  * servidor (`fogarr user reset-password <correo>`) se fija una contraseña nueva; sin enlace,
- * la página explica cómo conseguirlo. No pregunta ningún correo: no hay nada que enumerar.
- * TODO(core/mail): «he olvidado la contraseña» por correo cuando haya SMTP.
+ * la página explica cómo conseguirlo o, si la instancia envía correo, lleva a pedirlo.
  */
 export function ResetPasswordPage() {
   const t = useTranslations();
   const queryClient = useQueryClient();
   const reset = useCompletePasswordReset();
+  const meta = useServerMeta();
+  const mail = meta.data?.features.mail === true;
   const navigate = useNavigate();
   const hash = useLocation({ select: (location) => location.hash });
   // El token va en el FRAGMENTO, que el navegador no envía al servidor. Se guarda en memoria
@@ -57,6 +68,7 @@ export function ResetPasswordPage() {
     setDone(true);
   }
 
+  const expired = !mismatch && errorCode(reset.error) === "RESET_LINK_INVALID";
   const failure = mismatch
     ? t("core.account.passwordMismatch")
     : !reset.isError
@@ -65,8 +77,8 @@ export function ResetPasswordPage() {
         ? t("core.auth.tooManyAttempts")
         : errorStatus(reset.error) === 400 || errorStatus(reset.error) === 422
           ? t("errors.VALIDATION_ERROR")
-          : errorCode(reset.error) === "RESET_LINK_INVALID"
-            ? errorText(reset.error)
+          : expired && mail
+            ? t("core.account.resetLinkExpired")
             : failureText(reset.error, t);
 
   return (
@@ -113,6 +125,7 @@ export function ResetPasswordPage() {
                   {failure}
                 </p>
               ) : null}
+              {expired && mail ? <AskAgain /> : null}
               <Button type="submit" disabled={reset.isPending}>
                 {reset.isPending ? t("core.account.resetSaving") : t("core.account.resetSubmit")}
               </Button>
@@ -121,11 +134,16 @@ export function ResetPasswordPage() {
         ) : (
           <>
             <h1 className="text-xl font-bold">{t("core.account.resetHelpTitle")}</h1>
-            <p className="text-sm text-muted" data-testid="reset-help">
-              {t("core.account.resetHelp")}
-            </p>
-            <code className="rounded-card border border-border bg-background p-3 text-sm break-all">docker compose exec app fogarr user reset-password correo@ejemplo.org</code>
-            <p className="text-sm text-muted">{t("core.account.resetHelpAfter")}</p>
+            {meta.isPending ? (
+              <p className="text-sm text-muted">{t("common.loading")}</p>
+            ) : mail ? (
+              <>
+                <p className="text-sm text-muted">{t("core.account.resetByMail")}</p>
+                <AskAgain />
+              </>
+            ) : (
+              <PasswordHelp />
+            )}
           </>
         )}
         <Button asChild variant="ghost" className="self-start">

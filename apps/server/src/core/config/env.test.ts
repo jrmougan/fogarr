@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { inspect } from "node:util";
-import { deriveSecret, EnvError, envSchema, expandFileVariables, getPublicConfig, insecureUrlWarning, isLocalUrl, loadEnv, oidcAutoRegisterWarning, Secret, setupCodeNotice, setupCodeOf, toAuthEnv, toOcrEnv } from "./env";
+import { deriveSecret, EnvError, envSchema, expandFileVariables, getPublicConfig, insecureUrlWarning, isLocalUrl, loadEnv, oidcAutoRegisterWarning, Secret, setupCodeNotice, setupCodeOf, toAuthEnv, toMailEnv, toOcrEnv } from "./env";
 
 const valid = {
   FOGARR_URL: "https://fogarr.midominio.test",
@@ -552,5 +552,57 @@ describe("SSO por OIDC (FOGARR_OIDC_*)", () => {
       expect(toAuthEnv(env).oidc?.autoRegister, policy).toBe(policy === "open");
       expect(oidcAutoRegisterWarning(env) === null, policy).toBe(policy === "open");
     }
+  });
+});
+
+describe("correo", () => {
+  const FROM = "fogarr <fogarr@midominio.test>";
+  const mailOf = (extra: Record<string, string>) => toMailEnv(loadEnv({ ...valid, FOGARR_MAIL_FROM: FROM, ...extra }));
+  const problemsOf = (extra: Record<string, string>): string => {
+    try {
+      loadEnv({ ...valid, ...extra });
+    } catch (error) {
+      return (error as EnvError).problems.join("\n");
+    }
+    return "";
+  };
+
+  it("RF-NUC-92: sin FOGARR_SMTP_URL no hay correo, y no falta nada", () => {
+    const env = loadEnv(valid);
+    expect(toMailEnv(env)).toBeNull();
+    expect(getPublicConfig(valid).mailEnabled).toBe(false);
+  });
+
+  it("RF-NUC-92: exige TLS salvo que se diga lo contrario", () => {
+    expect(mailOf({ FOGARR_SMTP_URL: "smtp://ana:c%40la%2Fve@smtp.midominio.test" })).toMatchObject({ host: "smtp.midominio.test", port: 587, tls: "starttls", from: { name: "fogarr", address: "fogarr@midominio.test" } });
+    expect(mailOf({ FOGARR_SMTP_URL: "smtp://ana:c%40la%2Fve@smtp.midominio.test" })?.auth?.password.reveal()).toBe("c@la/ve");
+    expect(mailOf({ FOGARR_SMTP_URL: "smtps://smtp.midominio.test" })).toMatchObject({ port: 465, tls: "implicit", auth: null });
+    expect(mailOf({ FOGARR_SMTP_URL: "smtp://[::1]:25", FOGARR_SMTP_TLS: "off" })).toMatchObject({ host: "::1", port: 25, tls: "off" });
+    expect(problemsOf({ FOGARR_MAIL_FROM: FROM, FOGARR_SMTP_URL: "smtps://smtp.midominio.test", FOGARR_SMTP_TLS: "off" })).toContain("FOGARR_SMTP_TLS");
+  });
+
+  it("RF-NUC-92: una configuración a medias o con opciones ocultas no arranca, y el error no lleva la clave", () => {
+    expect(problemsOf({ FOGARR_SMTP_URL: "smtp://ana:supersecreta@smtp.midominio.test" })).toContain("FOGARR_MAIL_FROM: falta");
+    const bad = [
+      "http://ana:supersecreta@smtp.midominio.test",
+      "smtp://ana:supersecreta@smtp.midominio.test/?tls.rejectUnauthorized=false",
+      "smtp://ana:supersecreta@smtp.midominio.test#x",
+      "smtp://ana:supersecreta/x@smtp.midominio.test",
+      "smtp://ana:supersecreta%0d%0a@smtp.midominio.test",
+      "smtp://supersecreta@smtp.midominio.test",
+    ];
+    for (const url of bad) {
+      const problems = problemsOf({ FOGARR_MAIL_FROM: FROM, FOGARR_SMTP_URL: url });
+      expect(problems, url).toContain("FOGARR_SMTP_URL");
+      expect(problems).not.toContain("supersecreta");
+    }
+    for (const from of ["fogarr", "a@b.test, c@d.test", "x <a@b.test>\r\nBcc: c@d.test", 'x" <a@b.test>']) {
+      expect(problemsOf({ FOGARR_MAIL_FROM: from }), from).toContain("FOGARR_MAIL_FROM");
+    }
+  });
+
+  it("RF-NUC-92: la dirección del servidor de correo es un secreto", () => {
+    const env = loadEnv({ ...valid, FOGARR_MAIL_FROM: FROM, FOGARR_SMTP_URL: "smtp://ana:supersecreta@smtp.midominio.test" });
+    for (const text of [inspect(env), JSON.stringify(env), inspect(toMailEnv(env), { depth: 9 })]) expect(text).not.toContain("supersecreta");
   });
 });

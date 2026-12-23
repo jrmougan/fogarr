@@ -1,4 +1,4 @@
-import type { InstanceStatus } from "@fogarr/core/contract";
+import type { InstanceStatus, MailErrorCode } from "@fogarr/core/contract";
 import { BYTES_PER_MB, STATUS_CHECK_IDS, STATUS_REASON_LEVELS, type StatusCheckId, type StatusReason } from "@fogarr/core/kernel";
 
 // Qué dice `/admin/status` a partir de hechos ya recogidos (docs/spec/01-nucleo.md, RF-NUC-05).
@@ -36,6 +36,8 @@ export interface StatusFacts {
   pairing: boolean;
   /** Solo nombres. */
   ocrProviders: readonly string[];
+  /** `null`: sin `FOGARR_SMTP_URL`. */
+  mail: { sentAt: string | null; failure: { at: string; code: MailErrorCode } | null; insecure: boolean } | null;
 }
 
 type StatusCheck = InstanceStatus["checks"][number];
@@ -119,9 +121,21 @@ function httpsOutcome({ publicUrl }: StatusFacts): Outcome {
   return { reason: ["localhost", "127.0.0.1", "[::1]"].includes(hostname) ? "httpLocal" : "httpInsecure" };
 }
 
+/** Sin cifrar es un aviso APARTE: se puede estar enviando bien y que cualquiera lo lea por el camino. */
+function mailOutcomes({ mail }: StatusFacts): Outcome[] {
+  if (!mail) return [{ reason: "mailUnavailable" }];
+  const { sentAt, failure, insecure } = mail;
+  const last: Outcome = failure
+    ? { reason: "mailFailing", params: { failedAt: failure.at, code: failure.code } }
+    : sentAt
+      ? { reason: "mailOk", params: { sentAt } }
+      : { reason: "mailUntested" };
+  return insecure ? [{ reason: "mailInsecure" }, last] : [last];
+}
+
 const PUSH_REASONS = { off: "pushOff", generic: "pushGeneric", full: "pushFull" } as const;
 
-const OUTCOMES: Record<StatusCheckId, (facts: StatusFacts) => Outcome> = {
+const OUTCOMES: Record<StatusCheckId, (facts: StatusFacts) => Outcome | Outcome[]> = {
   worker: workerOutcome,
   backup: backupOutcome,
   disk: diskOutcome,
@@ -129,14 +143,13 @@ const OUTCOMES: Record<StatusCheckId, (facts: StatusFacts) => Outcome> = {
   push: ({ push }) => ({ reason: PUSH_REASONS[push] }),
   pairing: ({ pairing }) => ({ reason: pairing ? "pairingOn" : "pairingOff" }),
   ocr: ({ ocrProviders }) => (ocrProviders.length > 0 ? { reason: "ocrOn", params: { providers: ocrProviders.join(", ") } } : { reason: "ocrOff" }),
-  mail: () => ({ reason: "mailUnavailable" }),
+  mail: mailOutcomes,
   version: ({ serverVersion, apiRevision }) => ({ reason: "versionInstalled", params: { version: serverVersion, apiRevision } }),
 };
 
-/** Las comprobaciones, en el orden de `STATUS_CHECK_IDS` y con el nivel fijo de cada motivo. */
+/** Las comprobaciones, en el orden de `STATUS_CHECK_IDS` y con el nivel fijo de cada motivo. La del correo puede dar dos. */
 export function statusChecks(facts: StatusFacts): StatusCheck[] {
-  return STATUS_CHECK_IDS.map((id) => {
-    const { reason, params = {} } = OUTCOMES[id](facts);
-    return { id, level: STATUS_REASON_LEVELS[reason], reason, params };
-  });
+  return STATUS_CHECK_IDS.flatMap((id) =>
+    [OUTCOMES[id](facts)].flat().map(({ reason, params = {} }) => ({ id, level: STATUS_REASON_LEVELS[reason], reason, params })),
+  );
 }

@@ -1,6 +1,6 @@
 import type { Locale } from "@fogarr/core/i18n";
 import type { TranslatorFactory } from "@/core/i18n";
-import { logger } from "@/core/kernel";
+import { createKicker } from "../kick";
 import type { PushProvider } from "./provider";
 
 // Configuración del canal `PUSH` (docs/spec/01-nucleo.md, RF-NUC-91). Sin configurar, el canal
@@ -45,7 +45,7 @@ let settings: PushSettings = OFF;
 
 /** La llama `src/bootstrap.ts` (y las pruebas). Lo que no se indica vuelve a su valor apagado. */
 export function configurePush(next: Partial<PushSettings>): void {
-  stopPushKicks();
+  kicker.stop();
   settings = { ...OFF, kickDelaysMs: [500, 3_000, 15_000], ...next };
 }
 
@@ -58,36 +58,9 @@ export function isPushActive(): boolean {
   return settings.mode === "expo" && settings.provider !== null;
 }
 
-let timer: NodeJS.Timeout | undefined;
-let generation = 0;
-
-function schedule(mine: number, step: number): void {
-  const delay = settings.kickDelaysMs[step];
-  if (delay === undefined) return;
-  timer = setTimeout(() => {
-    void settings
-      .enqueue(PUSH_DELIVER_JOB, {})
-      .catch((error: unknown) => {
-        logger.warn({ job: PUSH_DELIVER_JOB, err: error }, "no se ha podido encolar la entrega push: la hará el pase de cada minuto");
-      })
-      .then(() => {
-        if (mine === generation) schedule(mine, step + 1);
-      });
-  }, delay);
-  timer.unref();
-}
+const kicker = createKicker({ job: PUSH_DELIVER_JOB, enqueue: (job) => settings.enqueue(job, {}), delaysMs: () => settings.kickDelaysMs });
 
 /** Pide a la cola un pase de entrega (varios, por si la transacción aún no se ha confirmado). */
 export function kickPushDelivery(): void {
-  if (!isPushActive()) return;
-  generation += 1;
-  clearTimeout(timer);
-  schedule(generation, 0);
-}
-
-/** Cancela los avisos programados (parada del proceso). Lo pendiente queda en la tabla. */
-export function stopPushKicks(): void {
-  generation += 1;
-  clearTimeout(timer);
-  timer = undefined;
+  if (isPushActive()) kicker.kick();
 }

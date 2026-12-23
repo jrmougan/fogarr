@@ -17,6 +17,10 @@ const OCR_PORT = Number(process.env["E2E_OCR_PORT"] ?? 3211);
 // Proveedor OIDC falso (`e2e/support/fake-oidc-server.mjs`): el SSO de estas pruebas.
 const OIDC_PORT = Number(process.env["E2E_OIDC_PORT"] ?? 3212);
 export const OIDC_ORIGIN = `http://127.0.0.1:${OIDC_PORT}`;
+// Servidor de correo falso (`e2e/support/fake-smtp-server.mjs`): guarda lo que recibe y lo enseña por HTTP.
+const SMTP_PORT = Number(process.env["E2E_SMTP_PORT"] ?? 3213);
+const SMTP_HTTP_PORT = Number(process.env["E2E_SMTP_HTTP_PORT"] ?? 3214);
+export const MAILS_ORIGIN = `http://127.0.0.1:${SMTP_HTTP_PORT}`;
 
 /**
  * Entorno del servidor de estas pruebas. Lo comparte `e2e/core/account.spec.ts`, que lanza
@@ -49,6 +53,10 @@ export const SERVER_ENV = {
   // Avisos push apagados: estas pruebas corren con el trabajador en el servidor y no deben
   // llamar nunca al servicio push de Expo (ningún dispositivo de aquí registra un token).
   FOGARR_PUSH: "off",
+  // Correo hacia el servidor falso, que no cifra. Ninguna prueba envía correo de verdad.
+  FOGARR_SMTP_URL: `smtp://127.0.0.1:${SMTP_PORT}`,
+  FOGARR_SMTP_TLS: "off",
+  FOGARR_MAIL_FROM: "fogarr <fogarr@fogarr.test>",
   // Código de instalación (RF-NUC-03): lo pide el asistente que recorre `auth.setup.ts`.
   FOGARR_SETUP_TOKEN: SETUP_TOKEN,
   // Valores solo para estas pruebas.
@@ -83,6 +91,13 @@ export default defineConfig({
       reuseExistingServer: !process.env["CI"],
       timeout: 10_000,
       env: { E2E_OIDC_PORT: String(OIDC_PORT) },
+    },
+    {
+      command: "node e2e/support/fake-smtp-server.mjs",
+      url: `${MAILS_ORIGIN}/health`,
+      reuseExistingServer: !process.env["CI"],
+      timeout: 10_000,
+      env: { E2E_SMTP_PORT: String(SMTP_PORT), E2E_SMTP_HTTP_PORT: String(SMTP_HTTP_PORT) },
     },
     {
       command: "node ../server/dist/main.js",

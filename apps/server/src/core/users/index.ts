@@ -15,6 +15,7 @@ export {
   type CompletePasswordResetOptions,
   type CreatedPasswordReset,
 } from "./password-reset.service";
+export { passwordResetMailJob, requestPasswordReset, settlePasswordResetRequests } from "./password-reset-request.service";
 export { updateMe } from "./profile.service";
 export { register, type RegisterOptions } from "./registration.service";
 export { createSsoProvisioner, unlinkSso, type SsoProvisionOptions, type UnlinkSsoOptions } from "./sso.service";

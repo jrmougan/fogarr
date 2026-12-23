@@ -14,6 +14,7 @@ import { Route as AppRouteRouteImport } from './routes/_app/route'
 import { Route as AppAccountRouteRouteImport } from './routes/_app/account/route'
 import { Route as AppAdminRouteRouteImport } from './routes/_app/admin/route'
 import { Route as AppPairRouteImport } from './routes/_app/pair'
+import { Route as PublicForgotPasswordRouteImport } from './routes/_public/forgot-password'
 import { Route as PublicLoginRouteImport } from './routes/_public/login'
 import { Route as PublicRegisterRouteImport } from './routes/_public/register'
 import { Route as PublicResetPasswordRouteImport } from './routes/_public/reset-password'
@@ -23,6 +24,7 @@ import { Route as AppAccountApiKeysRouteImport } from './routes/_app/account/api
 import { Route as AppAccountDeleteRouteImport } from './routes/_app/account/delete'
 import { Route as AppAccountDevicesRouteImport } from './routes/_app/account/devices'
 import { Route as AppAccountHistoryRouteImport } from './routes/_app/account/history'
+import { Route as AppAccountNotificationsRouteImport } from './routes/_app/account/notifications'
 import { Route as AppAccountSecurityRouteImport } from './routes/_app/account/security'
 import { Route as AppAdminIndexRouteImport } from './routes/_app/admin/index'
 import { Route as AppAdminBackupsRouteImport } from './routes/_app/admin/backups'
@@ -201,6 +203,11 @@ const AppPairRoute = AppPairRouteImport.update({
   path: '/pair',
   getParentRoute: () => AppRouteRoute,
 } as any)
+const PublicForgotPasswordRoute = PublicForgotPasswordRouteImport.update({
+  id: '/_public/forgot-password',
+  path: '/forgot-password',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const PublicLoginRoute = PublicLoginRouteImport.update({
   id: '/_public/login',
   path: '/login',
@@ -244,6 +251,11 @@ const AppAccountDevicesRoute = AppAccountDevicesRouteImport.update({
 const AppAccountHistoryRoute = AppAccountHistoryRouteImport.update({
   id: '/history',
   path: '/history',
+  getParentRoute: () => AppAccountRouteRoute,
+} as any)
+const AppAccountNotificationsRoute = AppAccountNotificationsRouteImport.update({
+  id: '/notifications',
+  path: '/notifications',
   getParentRoute: () => AppAccountRouteRoute,
 } as any)
 const AppAccountSecurityRoute = AppAccountSecurityRouteImport.update({
@@ -1156,6 +1168,7 @@ export interface FileRoutesByFullPath {
   '/account': typeof AppAccountRouteRouteWithChildren
   '/admin': typeof AppAdminRouteRouteWithChildren
   '/pair': typeof AppPairRoute
+  '/forgot-password': typeof PublicForgotPasswordRoute
   '/login': typeof PublicLoginRoute
   '/register': typeof PublicRegisterRoute
   '/reset-password': typeof PublicResetPasswordRoute
@@ -1165,6 +1178,7 @@ export interface FileRoutesByFullPath {
   '/account/delete': typeof AppAccountDeleteRoute
   '/account/devices': typeof AppAccountDevicesRoute
   '/account/history': typeof AppAccountHistoryRoute
+  '/account/notifications': typeof AppAccountNotificationsRoute
   '/account/security': typeof AppAccountSecurityRoute
   '/admin/backups': typeof AppAdminBackupsRoute
   '/admin/households': typeof AppAdminHouseholdsRoute
@@ -1322,6 +1336,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/pair': typeof AppPairRoute
+  '/forgot-password': typeof PublicForgotPasswordRoute
   '/login': typeof PublicLoginRoute
   '/register': typeof PublicRegisterRoute
   '/reset-password': typeof PublicResetPasswordRoute
@@ -1330,6 +1345,7 @@ export interface FileRoutesByTo {
   '/account/delete': typeof AppAccountDeleteRoute
   '/account/devices': typeof AppAccountDevicesRoute
   '/account/history': typeof AppAccountHistoryRoute
+  '/account/notifications': typeof AppAccountNotificationsRoute
   '/account/security': typeof AppAccountSecurityRoute
   '/admin/backups': typeof AppAdminBackupsRoute
   '/admin/households': typeof AppAdminHouseholdsRoute
@@ -1485,6 +1501,7 @@ export interface FileRoutesById {
   '/_app/account': typeof AppAccountRouteRouteWithChildren
   '/_app/admin': typeof AppAdminRouteRouteWithChildren
   '/_app/pair': typeof AppPairRoute
+  '/_public/forgot-password': typeof PublicForgotPasswordRoute
   '/_public/login': typeof PublicLoginRoute
   '/_public/register': typeof PublicRegisterRoute
   '/_public/reset-password': typeof PublicResetPasswordRoute
@@ -1494,6 +1511,7 @@ export interface FileRoutesById {
   '/_app/account/delete': typeof AppAccountDeleteRoute
   '/_app/account/devices': typeof AppAccountDevicesRoute
   '/_app/account/history': typeof AppAccountHistoryRoute
+  '/_app/account/notifications': typeof AppAccountNotificationsRoute
   '/_app/account/security': typeof AppAccountSecurityRoute
   '/_app/admin/backups': typeof AppAdminBackupsRoute
   '/_app/admin/households': typeof AppAdminHouseholdsRoute
@@ -1655,6 +1673,7 @@ export interface FileRouteTypes {
     | '/account'
     | '/admin'
     | '/pair'
+    | '/forgot-password'
     | '/login'
     | '/register'
     | '/reset-password'
@@ -1664,6 +1683,7 @@ export interface FileRouteTypes {
     | '/account/delete'
     | '/account/devices'
     | '/account/history'
+    | '/account/notifications'
     | '/account/security'
     | '/admin/backups'
     | '/admin/households'
@@ -1821,6 +1841,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/pair'
+    | '/forgot-password'
     | '/login'
     | '/register'
     | '/reset-password'
@@ -1829,6 +1850,7 @@ export interface FileRouteTypes {
     | '/account/delete'
     | '/account/devices'
     | '/account/history'
+    | '/account/notifications'
     | '/account/security'
     | '/admin/backups'
     | '/admin/households'
@@ -1983,6 +2005,7 @@ export interface FileRouteTypes {
     | '/_app/account'
     | '/_app/admin'
     | '/_app/pair'
+    | '/_public/forgot-password'
     | '/_public/login'
     | '/_public/register'
     | '/_public/reset-password'
@@ -1992,6 +2015,7 @@ export interface FileRouteTypes {
     | '/_app/account/delete'
     | '/_app/account/devices'
     | '/_app/account/history'
+    | '/_app/account/notifications'
     | '/_app/account/security'
     | '/_app/admin/backups'
     | '/_app/admin/households'
@@ -2150,6 +2174,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AppRouteRoute: typeof AppRouteRouteWithChildren
+  PublicForgotPasswordRoute: typeof PublicForgotPasswordRoute
   PublicLoginRoute: typeof PublicLoginRoute
   PublicRegisterRoute: typeof PublicRegisterRoute
   PublicResetPasswordRoute: typeof PublicResetPasswordRoute
@@ -2193,6 +2218,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/pair'
       preLoaderRoute: typeof AppPairRouteImport
       parentRoute: typeof AppRouteRoute
+    }
+    '/_public/forgot-password': {
+      id: '/_public/forgot-password'
+      path: '/forgot-password'
+      fullPath: '/forgot-password'
+      preLoaderRoute: typeof PublicForgotPasswordRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/_public/login': {
       id: '/_public/login'
@@ -2255,6 +2287,13 @@ declare module '@tanstack/react-router' {
       path: '/history'
       fullPath: '/account/history'
       preLoaderRoute: typeof AppAccountHistoryRouteImport
+      parentRoute: typeof AppAccountRouteRoute
+    }
+    '/_app/account/notifications': {
+      id: '/_app/account/notifications'
+      path: '/notifications'
+      fullPath: '/account/notifications'
+      preLoaderRoute: typeof AppAccountNotificationsRouteImport
       parentRoute: typeof AppAccountRouteRoute
     }
     '/_app/account/security': {
@@ -3336,6 +3375,7 @@ interface AppAccountRouteRouteChildren {
   AppAccountDeleteRoute: typeof AppAccountDeleteRoute
   AppAccountDevicesRoute: typeof AppAccountDevicesRoute
   AppAccountHistoryRoute: typeof AppAccountHistoryRoute
+  AppAccountNotificationsRoute: typeof AppAccountNotificationsRoute
   AppAccountSecurityRoute: typeof AppAccountSecurityRoute
   AppAccountIndexRoute: typeof AppAccountIndexRoute
 }
@@ -3345,6 +3385,7 @@ const AppAccountRouteRouteChildren: AppAccountRouteRouteChildren = {
   AppAccountDeleteRoute: AppAccountDeleteRoute,
   AppAccountDevicesRoute: AppAccountDevicesRoute,
   AppAccountHistoryRoute: AppAccountHistoryRoute,
+  AppAccountNotificationsRoute: AppAccountNotificationsRoute,
   AppAccountSecurityRoute: AppAccountSecurityRoute,
   AppAccountIndexRoute: AppAccountIndexRoute,
 }
@@ -3864,6 +3905,7 @@ const AppRouteRouteWithChildren = AppRouteRoute._addFileChildren(
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AppRouteRoute: AppRouteRouteWithChildren,
+  PublicForgotPasswordRoute: PublicForgotPasswordRoute,
   PublicLoginRoute: PublicLoginRoute,
   PublicRegisterRoute: PublicRegisterRoute,
   PublicResetPasswordRoute: PublicResetPasswordRoute,

@@ -522,6 +522,8 @@ export interface CoreNotification {
   bodyKey: string;
   createdAt: Generated<Timestamp>;
   dedupeKey: string | null;
+  emailAttempts: Generated<number>;
+  emailNextAttemptAt: Timestamp | null;
   emailStatus: Generated<CoreDeliveryStatus>;
   householdId: string;
   id: string;

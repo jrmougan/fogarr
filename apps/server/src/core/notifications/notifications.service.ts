@@ -7,7 +7,10 @@ import { getRootDb } from "@/core/db/root";
 import { entityReadersFrom, readableDocumentIds, unreadableEntities } from "@/core/document-access";
 import type { HouseholdContext } from "@/core/kernel";
 import { requirePermission, requireWritingActor } from "@/core/permissions";
+import { isMailActive } from "@/core/mail";
+import { kickEmailDelivery } from "./email/state";
 import { isPushActive, kickPushDelivery } from "./push/state";
+import { admits, isAccountNotice, ownerOf, type OptionalChannel } from "./scope";
 
 // Notificaciones, canal `IN_APP` (docs/spec/01-nucleo.md, apartado 3.10; 02-arquitectura-modular.md,
 // apartado 6.5). Una notificación es una fila de `core_notification` por destinatario:
@@ -24,8 +27,11 @@ import { isPushActive, kickPushDelivery } from "./push/state";
 // Canal `PUSH` (RF-NUC-91, `./push`): con `FOGARR_PUSH=expo`, la fila de un destinatario con
 // algún dispositivo con avisos activados nace con `pushStatus = PENDING` y la entrega el
 // trabajo `core.notifications.deliver`, nunca esta petición. Un tipo que solo va dentro de
-// fogarr lo pide con `push: false`. El canal `EMAIL` no existe
-// todavía: `emailStatus` queda en `SKIPPED` (su valor por defecto).
+// fogarr lo pide con `push: false`.
+//
+// Canal `EMAIL` (RF-NUC-92, `./email`): con `FOGARR_SMTP_URL`, `emailStatus = PENDING` y una espera
+// por si se lee antes. Lo que cada persona ha apagado (RF-NUC-94, `./scope`) se decide aquí y se
+// vuelve a mirar al entregar.
 
 export class NotificationError extends Error {
   constructor(message: string) {
@@ -63,6 +69,8 @@ export interface NotifyInput {
    * tenga un dispositivo con avisos activados. Por defecto, `true`.
    */
   push?: boolean;
+  /** `false`: nunca por correo. `push: false` lo implica: es «solo dentro de fogarr». Por defecto, `true`. */
+  email?: boolean;
 }
 
 /** Quién avisa, cuando no hay `HouseholdContext` (el canje de una invitación). */
@@ -88,6 +96,9 @@ export interface NotificationsConfig {
   hasMessage?: (key: string) => boolean;
 }
 
+/** Lo que se espera a que se lea o se resuelva antes de enviarlo por correo. */
+export const EMAIL_WAIT_MS = 15 * 60_000;
+
 let config: Required<Pick<NotificationsConfig, "descriptors" | "disabledModules">> & Pick<NotificationsConfig, "hasMessage"> = {
   descriptors: [],
   disabledModules: [],
@@ -102,16 +113,12 @@ export function configureNotifications(next: NotificationsConfig): void {
   };
 }
 
+export const notificationsConfig = () => config;
+
 const TYPE_PATTERN = /^[a-z]+(\.[A-Za-z][A-Za-z0-9]*)+$/;
 const KEY_PATTERN = /^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z0-9_]+)+$/;
 const MAX_TEXT_PARAM = 200;
 const MAX_DEDUPE_KEY = 200;
-
-/** Propietario de un tipo de aviso: su primer segmento (`expenses.settlement.requested` → `expenses`). */
-export const ownerOf = (type: string) => type.slice(0, type.indexOf("."));
-
-/** Avisos de la seguridad de la cuenta (`core.account.…`): su texto solo se lee en la bandeja. */
-export const isAccountNotice = (type: string) => type.startsWith("core.account.");
 
 /** Módulos de los que depende ver un aviso: el propietario del tipo y el de la entidad. */
 export function modulesOf(type: string, refModule: string | null | undefined): ModuleId[] {
@@ -199,25 +206,8 @@ export async function notifyFrom(source: NotifySource, input: NotifyInput): Prom
   }
   if (recipients.length === 0) return;
 
-  // Canal `PUSH`: solo quien tiene algún dispositivo vivo con *token* push queda pendiente de
-  // entrega. Los dispositivos son del usuario (tabla global): se leen sin acotar, fuera de la
-  // transacción de quien avisa salvo que la dé (`source.rootDb`).
-  const userOf = new Map(members.map((member) => [member.id, member.userId]));
-  const withPush = new Set<string>();
-  if (input.push !== false && isPushActive()) {
-    const userIds = [...new Set(recipients.map((id) => userOf.get(id)).filter((id): id is string => typeof id === "string"))];
-    if (userIds.length > 0) {
-      const devices = await (source.rootDb ?? getRootDb())
-        .selectFrom("core_device")
-        .select("userId")
-        .distinct()
-        .where("userId", "in", userIds)
-        .where("revokedAt", "is", null)
-        .where("pushToken", "is not", null)
-        .execute();
-      for (const device of devices) withPush.add(device.userId);
-    }
-  }
+  const channels = await channelsOf(source, input, members, recipients);
+  const emailNextAttemptAt = isAccountNotice(input.type) ? null : new Date(now.getTime() + EMAIL_WAIT_MS);
 
   // Sin duplicados (RF-NUC-96): el índice único parcial (hogar, destinatario, dedupeKey)
   // decide; dos llamadas simultáneas dejan una sola fila.
@@ -235,15 +225,83 @@ export async function notifyFrom(source: NotifySource, input: NotifyInput): Prom
         refType: input.ref?.entityType ?? null,
         refId: input.ref?.entityId ?? null,
         dedupeKey: input.dedupeKey ?? null,
-        pushStatus: withPush.has(userOf.get(recipientMemberId) ?? "") ? ("PENDING" as const) : ("SKIPPED" as const),
+        pushStatus: channels.push.has(recipientMemberId) ? ("PENDING" as const) : ("SKIPPED" as const),
+        ...(channels.email.has(recipientMemberId) ? { emailStatus: "PENDING" as const, emailNextAttemptAt } : { emailStatus: "SKIPPED" as const, emailNextAttemptAt: null }),
         createdAt: now,
       })),
     )
     .onConflict((conflict) => conflict.doNothing())
-    .returning("pushStatus")
+    .returning(["pushStatus", "emailStatus"])
     .execute();
   // Un duplicado (`dedupeKey`) no se inserta y tampoco se vuelve a enviar.
   if (inserted.some((row) => row.pushStatus === "PENDING")) kickPushDelivery();
+  if (emailNextAttemptAt === null && inserted.some((row) => row.emailStatus === "PENDING")) kickEmailDelivery();
+}
+
+/** Destinatarios a los que este aviso sale además por push y por correo: canal activo, medio al que enviarlo y sin haberlo apagado. */
+async function channelsOf(
+  source: NotifySource,
+  input: NotifyInput,
+  members: readonly { id: string; userId: string | null }[],
+  recipients: readonly string[],
+): Promise<{ push: Set<string>; email: Set<string> }> {
+  const none = { push: new Set<string>(), email: new Set<string>() };
+  const push = input.push !== false && isPushActive();
+  const email = input.push !== false && input.email !== false && isMailActive();
+  if (!push && !email) return none;
+  const wanted = new Set(recipients);
+  const accounts = members.flatMap((member) => (member.userId !== null && wanted.has(member.id) ? [{ memberId: member.id, userId: member.userId }] : []));
+  const preferences = await source.db
+    .selectFrom("core_notification_preference")
+    .select(["userId", "scope", "channel", "enabled"])
+    .where("userId", "in", accounts.map((account) => account.userId))
+    .execute();
+  const willing = (channel: OptionalChannel) => accounts.filter(({ userId }) => admits(preferences.filter((row) => row.userId === userId), input.type, channel));
+  const [forPush, forEmail] = [push ? willing("PUSH") : [], email ? willing("EMAIL") : []];
+
+  // Los dispositivos y las cuentas son del usuario (tablas globales): se leen sin acotar, fuera de
+  // la transacción de quien avisa salvo que la dé (`source.rootDb`).
+  const root = source.rootDb ?? getRootDb();
+  const devices =
+    forPush.length === 0
+      ? []
+      : await root
+          .selectFrom("core_device")
+          .select("userId")
+          .distinct()
+          .where("userId", "in", forPush.map((account) => account.userId))
+          .where("revokedAt", "is", null)
+          .where("pushToken", "is not", null)
+          .execute();
+  const mailboxes =
+    forEmail.length === 0
+      ? []
+      : await root
+          .selectFrom("core_user")
+          .select("id")
+          .where("id", "in", forEmail.map((account) => account.userId))
+          .where("disabledAt", "is", null)
+          .where("email", "is not", null)
+          .execute();
+  const pick = (from: typeof accounts, userIds: Set<string>) => new Set(from.filter((account) => userIds.has(account.userId)).map((account) => account.memberId));
+  return { push: pick(forPush, new Set(devices.map((device) => device.userId))), email: pick(forEmail, new Set(mailboxes.map((user) => user.id))) };
+}
+
+/**
+ * Lo que decía un aviso ya se ha resuelto: si aún esperaba para salir por correo, no sale. En la
+ * transacción de la escritura que lo resuelve y ANTES de crear otro aviso de lo mismo. La bandeja no
+ * cambia.
+ */
+export async function cancelPendingEmail(tx: TenantDb, { types, ref }: { types: readonly string[]; ref: EntityRef }): Promise<void> {
+  await tx
+    .updateTable("core_notification")
+    .set({ emailStatus: "SKIPPED", emailNextAttemptAt: null })
+    .where("emailStatus", "=", "PENDING")
+    .where("type", "in", [...types])
+    .where("refModule", "=", ref.moduleId)
+    .where("refType", "=", ref.entityType)
+    .where("refId", "=", ref.entityId)
+    .execute();
 }
 
 /**

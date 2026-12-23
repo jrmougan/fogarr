@@ -6,6 +6,16 @@ Dentro de `/api/v1` solo se admiten cambios aditivos (`docs/arquitectura/05-clie
 
 Cola de escrituras de la aplicación (`docs/cambios/2026-12-10-app-adjuntos-y-cola.md`). El contrato no cambia: `createApiClient` acepta un contexto por llamada (`ApiCallContext { idempotencyKey? }`) que envía `Idempotency-Key` solo en esa petición; exporta `IDEMPOTENCY_KEY_HEADER`, `IDEMPOTENT_REPLAYED_HEADER` e `isOfflineProcedure(path)`. Sin contexto, el cliente se comporta igual que antes.
 
+## Revisión 49 (sin publicar)
+
+Correo opcional y preferencias de avisos (`docs/cambios/2026-12-20-correo-y-preferencias.md`; RF-NUC-05, 13, 49, 92 y 94).
+
+- Nuevos `core.notificationPreferences.get` y `.set` (`GET` y `PUT /me/notification-preferences`): por hogar, silenciarlo y una fila por «Recordatorios» y módulo con sus canales `push` y `email`. `set` exige sesión web o dispositivo.
+- Nuevo `core.passwordReset.request` (`POST /password-reset/request`, pública, 202): responde lo mismo exista o no la cuenta; 403 `FEATURE_DISABLED` si la instancia no envía correo.
+- Nuevo `core.adminMail.test` (`POST /admin/mail/test`) y motivos `mailUntested`, `mailOk`, `mailFailing` y `mailInsecure` en `adminStatus.get`.
+- `core.invites.create` admite `email` y responde `emailSent`; cada invitación trae `sentToEmail`.
+- `core.meta.get` gana `features.mail`.
+
 ## Revisión 47 (sin publicar)
 
 Cuenta, sesiones y ciclo de vida del hogar (`docs/cambios/2026-12-20-cuenta-y-ciclo-de-vida-del-hogar.md`; RF-NUC-14, 17, 26, 28, 33, 35, 141, 156 y 172).

@@ -14,6 +14,7 @@ export {
   useRemoveSession,
   useSecurityEvents,
   useSessions,
+  useRequestPasswordReset,
   useStartTwoFactor,
   useUnlinkSso,
   useUpdateMe,
@@ -32,6 +33,7 @@ export {
   useInstanceStatus,
   useRevokeAdminDevice,
   useRunAdminBackup,
+  useSendTestMail,
   useSetAdminSettings,
   useUpdateAdminHousehold,
   useUpdateAdminUser,
@@ -65,6 +67,7 @@ export {
 export { isOwnDecision, useAcceptListProposal, useDismissListProposal, useListProposals, type AcceptListProposalResult } from "./use-list-proposals";
 export { useCloseFirstSteps, useFirstSteps } from "./use-first-steps";
 export { NOTIFICATION_POLL_MS, useMarkNotificationsRead, useNotifications, useUnreadNotificationCount } from "./use-notifications";
+export { applyPreferenceChange, useNotificationPreferences, useSetNotificationPreferences } from "./use-notification-preferences";
 export {
   useCompleteReminder,
   useCreateReminder,
