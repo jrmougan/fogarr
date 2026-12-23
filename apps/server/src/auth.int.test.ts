@@ -556,7 +556,7 @@ describe.skipIf(!integrationDatabaseAvailable())("autenticación web (PostgreSQL
       const subdomain = await call("POST", "/api/auth/sign-in/email", credentials, { origin: "https://fogarr.test.otra.web" });
       for (const response of [foreign, missing, subdomain]) {
         expect(response.status).toBe(403);
-        expect(response.json).toMatchObject({ code: "FORBIDDEN" });
+        expect(response.json).toMatchObject({ code: response === missing ? "FORBIDDEN" : "WRONG_ADDRESS" });
         expect(response.setCookies).toEqual([]);
       }
       // Sin `Origin` (navegadores antiguos) vale `Sec-Fetch-Site: same-origin`; `cross-site`, no.
@@ -589,7 +589,7 @@ describe.skipIf(!integrationDatabaseAvailable())("autenticación web (PostgreSQL
       const cookie = await openSession();
       const forged = await call("POST", "/api/v1/setup", setupBody(), { cookie, origin: "https://otra.web" });
       expect(forged.status).toBe(403);
-      expect(forged.json).toMatchObject({ code: "FORBIDDEN" });
+      expect(forged.json).toMatchObject({ code: "WRONG_ADDRESS" });
     });
 
     it("de Better Auth solo existen el inicio y el cierre de sesión: registro, restablecimiento, OAuth y el resto responden 404", async () => {

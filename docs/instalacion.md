@@ -49,8 +49,8 @@ Falta la dirección. Abre `.env` con un editor (`nano .env`) y sigue **uno** de 
 
 ### A. Con un dominio, desde cualquier sitio (recomendado)
 
-El dominio tiene que apuntar ya a esta máquina, y los puertos 80 y 443 llegar a ella (en casa,
-abiertos en el router). El proyecto trae Caddy, que consigue y renueva solo el certificado HTTPS.
+El dominio tiene que apuntar ya a esta máquina, y los puertos 80 y 443 llegar a ella: en casa,
+abiertos en el router; en un VPS, en el cortafuegos del proveedor. El proyecto trae Caddy, que consigue y renueva solo el certificado HTTPS.
 Cambia `FOGARR_URL` y añade las demás líneas (el mismo dominio en las dos primeras; en la segunda, sin
 `https://`). Si antes usabas el caso C, borra `FOGARR_INSECURE_COOKIES`:
 
@@ -139,18 +139,21 @@ puede tardar un minuto más.
 Abre la dirección de `FOGARR_URL` en el navegador. Verás el asistente: tu cuenta (que será la
 administradora), tu hogar y los módulos que quieras.
 
-En los casos A y B pide además un **código de instalación**, para que nadie que encuentre la dirección
-cree la cuenta antes que tú. Lo crea el servidor; esta orden lo enseña:
+En los casos A y B, y también si entras por una dirección de Tailscale, pide además un **código de
+instalación**, para que nadie que encuentre la dirección cree la cuenta antes que tú. Lo crea el servidor; esta orden lo enseña:
 
 ```bash
 docker compose logs app | grep "Código de instalación"
 ```
 
 Copia lo que va entre `Código de instalación:` y el paréntesis, con sus guiones. Si sale varias veces es el
-mismo: se repite en cada arranque hasta que crees la cuenta, y después ya no sirve.
+mismo: se repite en cada arranque hasta que crees la cuenta, y después ya no sirve. (Si algún día borras todos los
+datos y vuelves a empezar con el mismo `.env`, volverá a ser ese.)
 
 El asistente solo funciona una vez. Después, invita a los demás desde «Ajustes → Invitaciones» del
 hogar: se crea un enlace que les envías tú, porque fogarr no manda correos.
+También puedes crearles tú la cuenta en «Administración → Usuarios». A «Administración», que solo ves tú, se
+entra desde el icono de la cabecera o desde «Mi cuenta».
 
 ## 5. Emparejar el móvil
 
@@ -322,10 +325,12 @@ El motivo de que no arranque suele estar en la última (la base de datos) o en l
 | `no conoce` una migración | La versión instalada es anterior a los datos: apartado 8 |
 | La compilación se corta sin explicación o con `Killed` | Falta memoria: cierra otros programas o añade memoria de intercambio |
 
-Para las dos cosas siguientes, la web te pide **tu** contraseña antes de seguir.
+Para las dos cosas siguientes, la web te pide **tu** contraseña antes de seguir, salvo que la hayas
+confirmado hace menos de 10 minutos.
 
 **Alguien ha olvidado su contraseña.** fogarr no envía correos. En «Administración → Usuarios», abre su
-cuenta y pulsa «Generar enlace de contraseña»: es de un solo uso, vale una hora y se lo das tú. Al usarlo
+cuenta y pulsa «Generar enlace de contraseña»: es de un solo uso, vale una hora (24 si la cuenta aún
+no tenía contraseña) y se lo das tú. Al usarlo
 se desvinculan sus móviles y sus claves de API.
 
 **Alguien ha perdido el móvil y los códigos de la verificación en dos pasos.** En la misma página,

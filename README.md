@@ -102,7 +102,7 @@ pnpm dev:mobile
 ```
 
 Al abrirla pide la dirección de tu servidor, comprueba que es un fogarr compatible y
-muestra el hogar de muestra con una pestaña por módulo.
+te pide emparejarla con tu cuenta.
 
 ## Desarrollo
 
