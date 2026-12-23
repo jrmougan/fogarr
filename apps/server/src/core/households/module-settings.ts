@@ -15,7 +15,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
  * Ajustes guardados del módulo en este hogar, tal cual (`{}` si no se ha guardado nada o el
  * módulo no tiene fila). Quien llama los completa con sus valores por defecto.
  */
-export async function getModuleSettings(ctx: HouseholdContext, moduleId: ModuleId, db: TenantDb = ctx.db): Promise<Record<string, unknown>> {
+export async function getModuleSettings(ctx: Pick<HouseholdContext, "db">, moduleId: ModuleId, db: TenantDb = ctx.db): Promise<Record<string, unknown>> {
   const row = await db.selectFrom("core_household_module").select("settings").where("moduleId", "=", moduleId).executeTakeFirst();
   return isRecord(row?.settings) ? row.settings : {};
 }

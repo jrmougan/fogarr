@@ -15,14 +15,14 @@ import { getModuleSettings, setModuleSettings } from "@/core/households";
 import type { HouseholdContext } from "@/core/kernel";
 import { requirePermission } from "@/core/permissions";
 import { requireActiveHousehold } from "./errors";
-import { loadMembers, loadProfiles } from "./members";
+import { loadGuardians, loadMembers, loadProfiles } from "./members";
 
 /**
  * Ajustes de Gastos en el hogar (apartado 4.3), completados con los valores por defecto.
  * Lo guardado que no cumpla el esquema (de una versión futura, o tocado a mano) se ignora
  * campo a campo: nunca rompe el alta de un gasto.
  */
-export async function readSettings(ctx: HouseholdContext, db: TenantDb = ctx.db): Promise<ExpensesSettings> {
+export async function readSettings(ctx: Pick<HouseholdContext, "db">, db: TenantDb = ctx.db): Promise<ExpensesSettings> {
   const stored = await getModuleSettings(ctx, "expenses", db);
   const settings = { ...EXPENSES_DEFAULT_SETTINGS };
   for (const key of Object.keys(expensesSettingsSchema.shape) as Array<keyof ExpensesSettings>) {
@@ -56,9 +56,16 @@ export async function setSettings(ctx: HouseholdContext, input: ExpensesSettings
   });
 }
 
-/** Perfil de reparto de cada miembro activo, en orden canónico (RF-GAS-18). */
+/** Perfiles de los miembros activos, con sus tutores de hoy. Con `db`, dentro de una escritura. */
+export async function loadMemberProfiles(db: TenantDb): Promise<MemberProfile[]> {
+  const members = await loadMembers(db);
+  const guardians = await loadGuardians(db, members);
+  return (await loadProfiles(db, members)).map((profile) => ({ ...profile, guardianMemberIds: guardians.get(profile.memberId) ?? [] }));
+}
+
+/** Perfil de reparto de cada miembro activo, en orden canónico (RF-GAS-18), con sus tutores (RF-GAS-19). */
 export async function listMemberProfiles(ctx: HouseholdContext): Promise<Page<MemberProfile>> {
-  return { items: await loadProfiles(ctx.db, await loadMembers(ctx.db)), nextCursor: null };
+  return { items: await loadMemberProfiles(ctx.db), nextCursor: null };
 }
 
 export async function getMemberProfile(ctx: HouseholdContext, input: { memberId: string }): Promise<MemberProfile> {
@@ -72,11 +79,11 @@ export async function setMemberProfile(ctx: HouseholdContext, input: MemberProfi
   requirePermission(ctx, "expenses.settings.manage");
   requireActiveHousehold(ctx);
   return ctx.db.transaction(async (tx) => {
-    const current = (await loadProfiles(tx, await loadMembers(tx))).find((item) => item.memberId === input.memberId);
+    const current = (await loadMemberProfiles(tx)).find((item) => item.memberId === input.memberId);
     // Un miembro de otro hogar, uno que no existe y uno que ya salió dan la misma respuesta.
     if (!current) throw new NotFoundError("Miembro no encontrado");
     const next: MemberProfile = {
-      memberId: current.memberId,
+      ...current,
       includeInDefaultSplit: input.includeInDefaultSplit ?? current.includeInDefaultSplit,
       defaultShares: input.defaultShares ?? current.defaultShares,
     };

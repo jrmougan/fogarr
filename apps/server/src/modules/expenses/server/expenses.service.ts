@@ -2,6 +2,7 @@ import { ConflictError, entityRefKey, isDomainError, NotFoundError, PolicyError,
 import { isPlainDate, todayIn } from "@fogarr/core/lib/dates";
 import { createId, isClientId } from "@fogarr/core/lib/ids";
 import { DEFAULT_CATEGORY_KEY, searchText } from "@fogarr/module-expenses/domain/categories";
+import { guardiansForEdit } from "@fogarr/module-expenses/domain/guardians";
 import { ledgerContributionChange } from "@fogarr/module-expenses/domain/ledger";
 import { latestExpenseDate } from "@fogarr/module-expenses/domain/policy";
 import {
@@ -28,11 +29,11 @@ import { requirePermission } from "@/core/permissions";
 import { loadEffectiveCategories } from "./categories.service";
 import { creationFingerprint } from "./creation-fingerprint";
 import { ExpenseInputError, fromDomain, isUniqueViolation, requireActiveHousehold } from "./errors";
-import { findExpense, findExpenses, findReceiptLines, originOf, summarizeExpenses, writeSplits, writeTags, type ExpenseFilters, type ExpenseRow, type ReceiptLineRow } from "./expenses.repo";
+import { findExpense, findExpenses, findReceiptLines, insertShares, originOf, replaceShares, sharesOf, summarizeExpenses, writeTags, type ExpenseFilters, type ExpenseRow, type ExpenseShares, type ReceiptLineRow } from "./expenses.repo";
 import { publishExpenseLedger } from "./ledger";
 import { lockActiveMembers, lockExpenseAndOrigin } from "./locks";
 import { alreadyRecurring, createSeriesFromExpense, endSeriesIn, recurrenceOf, validRecurrence } from "./recurring.service";
-import { loadMembers, loadProfiles, type HouseholdMember } from "./members";
+import { loadGuardians, loadMembers, loadProfiles, type HouseholdMember } from "./members";
 import { readSettings } from "./settings.service";
 import { settlementsForTimeline } from "./settlements.service";
 import { closeReview, pendingReviewFor, requestBackgroundScan } from "./receipt-scan-requests.service";
@@ -94,6 +95,12 @@ function toExpense(row: ExpenseRow, members: readonly HouseholdMember[], t: Tran
   const origin = originOf(row);
   const byId = new Map(members.map((member) => [member.id, member]));
   const position = new Map(members.map((member, index) => [member.id, index]));
+  // Quién responde de una parte, si no es su titular (RF-GAS-19): los tutores que tenía en ESTE gasto.
+  const chargedTo = (memberId: string) =>
+    row.charges
+      .filter((charge) => charge.dependentMemberId === memberId)
+      .sort((a, b) => (position.get(a.guardianMemberId) ?? 0) - (position.get(b.guardianMemberId) ?? 0))
+      .map((charge) => ({ memberId: charge.guardianMemberId, amountCents: charge.amountCents }));
   return {
     id: row.id,
     description: row.description,
@@ -107,7 +114,10 @@ function toExpense(row: ExpenseRow, members: readonly HouseholdMember[], t: Tran
     // Siempre en orden canónico de miembros (RF-GAS-16).
     splits: [...row.splits]
       .sort((a, b) => (position.get(a.memberId) ?? 0) - (position.get(b.memberId) ?? 0))
-      .map((split) => ({ memberId: split.memberId, amountCents: split.amountCents, inputValue: split.inputValue })),
+      .map((split) => {
+        const charged = chargedTo(split.memberId);
+        return { memberId: split.memberId, amountCents: split.amountCents, inputValue: split.inputValue, ...(charged.length > 0 ? { chargedTo: charged } : {}) };
+      }),
     splitSummary: splitSummary(row, byId, t),
     notes: row.notes,
     tags: row.tags.map((tag) => ({ id: tag.id, name: tag.name, color: tag.color })),
@@ -142,14 +152,16 @@ async function loadReceiptLines(db: TenantDb, expenseId: string, members: readon
 
 /**
  * ¿Hay una liquidación CONFIRMED que ya contaba con este gasto? (RF-GAS-04 CA6, RF-GAS-05
- * CA5). Afectados: quien pagó y quien tiene parte. Basta una confirmada en la que uno de ellos
- * pague o cobre y que sea posterior al gasto, por alta (se confirmó después de registrarlo) o
+ * CA5). Afectados: quien pagó y quien responde de una parte (los tutores, si se les cargó).
+ * Basta una confirmada en la que uno de ellos pague o cobre y que sea posterior al gasto, por alta (se confirmó después de registrarlo) o
  * por fecha (su fecha es posterior a la del gasto). Solo avisa: editar o borrar sigue
  * permitido y el saldo se corrige solo. Criterio PENDIENTE DE CONFIRMAR
  * (docs/cambios/2026-12-10-gastos-editar-tras-liquidar.md).
  */
 async function coveredBySettlement(db: TenantDb, row: ExpenseRow): Promise<boolean> {
-  const affected = [...new Set([row.paidByMemberId, ...row.splits.map((split) => split.memberId)])];
+  const dependents = new Set(row.charges.map((charge) => charge.dependentMemberId));
+  const liable = row.splits.map((split) => split.memberId).filter((memberId) => !dependents.has(memberId));
+  const affected = [...new Set([row.paidByMemberId, ...liable, ...row.charges.map((charge) => charge.guardianMemberId)])];
   const found = await db
     .selectFrom("expenses_settlement")
     .select("id")
@@ -365,7 +377,7 @@ function validLines(receipt: ReceiptInput | undefined): ReceiptLine[] | null {
   return fromDomain(() => validateReceiptLines(lines));
 }
 
-async function reload(ctx: HouseholdContext, tx: TenantDb, expenseId: string, members: readonly HouseholdMember[], t: Translate): Promise<Expense> {
+export async function reloadExpense(ctx: HouseholdContext, tx: TenantDb, expenseId: string, members: readonly HouseholdMember[], t: Translate): Promise<Expense> {
   const row = await findExpense(tx, expenseId);
   if (!row) throw new Error("El gasto recién escrito no aparece");
   return toExpenseDetail(ctx, tx, row, members, t);
@@ -412,6 +424,11 @@ export interface ExpenseProvenance {
   attachmentIds: readonly string[];
 }
 
+/** Lo que solo puede pedir «pasar a compartido» (RF-GAS-08): la fecha ya se validó en el hogar de origen, cuya zona puede ir por delante. */
+export interface ExpenseCreateOptions {
+  keepDate?: boolean;
+}
+
 /**
  * Registra un gasto (RF-GAS-01): con solo descripción e importe vale, y el resto sale de los
  * valores por defecto (hoy en la zona del hogar, categoría `other`, paga quien registra,
@@ -423,7 +440,7 @@ export interface ExpenseProvenance {
  * (`lockActiveMembers`): una baja simultánea espera, y el gasto nunca queda a nombre de alguien
  * que salió a la vez.
  */
-export async function createExpense(ctx: HouseholdContext, input: ExpenseCreateInput, t: Translate, provenance?: ExpenseProvenance): Promise<Expense> {
+export async function createExpense(ctx: HouseholdContext, input: ExpenseCreateInput, t: Translate, provenance?: ExpenseProvenance, options: ExpenseCreateOptions = {}): Promise<Expense> {
   requirePermission(ctx, "expenses.expense.create");
   if (input.id !== undefined && !isClientId(input.id)) throw new ExpenseInputError("INVALID_ID", "El identificador de cliente no es un cuid2");
   const fingerprint = input.id === undefined ? null : creationFingerprint(input);
@@ -451,7 +468,7 @@ export async function createExpense(ctx: HouseholdContext, input: ExpenseCreateI
   requireActiveHousehold(ctx);
   const description = validDescription(input.description);
   const amountCents = validAmount(input.amountCents);
-  const date = input.date === undefined ? todayIn(ctx.household.timezone, ctx.now) : validDate(ctx, input.date);
+  const date = input.date === undefined ? todayIn(ctx.household.timezone, ctx.now) : options.keepDate ? plainDate(input.date) : validDate(ctx, input.date);
   const notes = validNotes(input.notes);
   const lines = validLines(input.receipt) ?? [];
   const recurrence = input.recurrence === undefined ? null : validRecurrence(ctx, input.recurrence);
@@ -474,6 +491,7 @@ export async function createExpense(ctx: HouseholdContext, input: ExpenseCreateI
         const computed = computeExpenseSplit(amountCents, split, active, lines);
         return { strategy: split.strategy, parts: computed };
       });
+      const shares = sharesOf(parts.parts, await loadGuardians(tx, members));
       // Los servicios de adjuntos usan `ctx.db`: con la transacción dentro, el enlace es
       // atómico con el alta.
       const inTx: HouseholdContext = { ...ctx, db: tx };
@@ -500,13 +518,13 @@ export async function createExpense(ctx: HouseholdContext, input: ExpenseCreateI
           updatedAt: ctx.now,
         })
         .execute();
-      await writeSplits(tx, id, parts.parts, ctx.now);
+      await insertShares(tx, [{ id, shares }], ctx.now);
       await writeTags(tx, id, tagIds, ctx.now);
       await writeReceiptLines(tx, id, lines, ctx.now);
       const attachmentIds = new Set([...(receiptAttachmentId ? [receiptAttachmentId] : []), ...(provenance?.attachmentIds ?? [])]);
       for (const attachmentId of attachmentIds) await link(inTx, attachmentId, expenseRef(id), "receipt");
       if (input.receipt?.scanId) await attachScan(ctx, tx, input.receipt.scanId, id);
-      await publishExpenseLedger(tx, { id, amountCents, date, paidByMemberId, splits: parts.parts }, ctx.now);
+      await publishExpenseLedger(tx, { id, amountCents, date, paidByMemberId, shares }, ctx.now);
       await emit(ctx, "expenses.expense.created", { expenseId: id, amountCents, paidByMemberId, ...(provenance ? { origin: provenance.origin } : {}) }, { tx, ref: expenseRef(id), summaryParams: { description } });
       if (recurrence) {
         await createSeriesFromExpense(
@@ -516,7 +534,7 @@ export async function createExpense(ctx: HouseholdContext, input: ExpenseCreateI
           recurrence,
         );
       }
-      return reload(ctx, tx, id, members, t);
+      return reloadExpense(ctx, tx, id, members, t);
     });
   } catch (error) {
     // Dos envíos simultáneos de la misma alta: el segundo choca con la clave primaria. Si es
@@ -554,6 +572,8 @@ export const canRemoveExpense = (ctx: HouseholdContext, row: Pick<ExpenseRow, "c
  *  - `receipt.lines` sustituye el desglose entero; un gasto `ITEMIZED` se recalcula desde sus
  *    líneas cuando cambian ellas o el importe (RF-GAS-17). `receipt.attachmentId` enlaza la
  *    imagen nueva y desenlaza la anterior (RF-GAS-32 CA1); quitarla no toca las líneas (CA2).
+ *  - Quien ya participaba conserva los tutores que tenía en este gasto, o ninguno; quien entra usa los
+ *    de hoy (RF-GAS-19 CA3). Si las partes no cambian, tampoco lo cargado.
  *  - `recurrence: null` termina la serie del gasto (RF-GAS-51 CA8); una regla convierte en
  *    recurrente un gasto que no lo es, con él como primera ocurrencia y su reparto tal cual.
  * La fila se bloquea: dos ediciones simultáneas se aplican una detrás de otra y el asiento
@@ -644,11 +664,17 @@ export async function updateExpense(ctx: HouseholdContext, input: ExpenseUpdateI
     // Del ticket solo se anota QUE cambió: ni líneas ni importes de producto van a la actividad.
     track("hasReceiptImage", row.receiptAttachmentId !== null, receiptAttachmentId !== null);
     if (linesChanged) changes["receiptLineCount"] = { from: previousLines.length, to: lines.length };
+    const splitsChanged = parts !== null && JSON.stringify(parts.map((part) => [part.memberId, part.amountCents, part.inputValue])) !== JSON.stringify(stored.map((part) => [part.memberId, part.amountCents, part.inputValue]));
+    const storedShares: ExpenseShares = { parts: stored, charges: row.charges };
+    const shares =
+      parts !== null && splitsChanged ? sharesOf(parts, guardiansForEdit(storedShares, await loadGuardians(tx, members), members.map((member) => member.id))) : storedShares;
     // Rastro del saldo (RF-GAS-34 CA6): lo que el gasto aportaba y aporta a cada miembro cuyo
     // saldo cambia, también cuando cambian las partes sin cambiar la estrategia. Ids y céntimos.
-    const balanceChange = ledgerContributionChange({ amountCents: row.amountCents, paidByMemberId: row.paidByMemberId, splits: stored }, { amountCents, paidByMemberId, splits: parts ?? stored });
+    const balanceChange = ledgerContributionChange(
+      { amountCents: row.amountCents, paidByMemberId: row.paidByMemberId, splits: stored, charges: row.charges },
+      { amountCents, paidByMemberId, splits: shares.parts, charges: shares.charges },
+    );
     if (balanceChange) changes["balanceByMember"] = balanceChange;
-    const splitsChanged = parts !== null && JSON.stringify(parts.map((part) => [part.memberId, part.amountCents, part.inputValue])) !== JSON.stringify(stored.map((part) => [part.memberId, part.amountCents, part.inputValue]));
     const tagsChanged = tagIds !== null && JSON.stringify([...tagIds].sort()) !== JSON.stringify(row.tags.map((tag) => tag.id).sort());
     const contentChanged = Object.keys(changes).length > 0 || splitsChanged || tagsChanged || attachmentChanged || scanId !== null || notes !== row.notes;
     if (!contentChanged && recurrenceAction === null) return toExpenseDetail(ctx, tx, row, members, t);
@@ -659,7 +685,7 @@ export async function updateExpense(ctx: HouseholdContext, input: ExpenseUpdateI
         .set({ description, descriptionSearch: searchText(description), amountCents, date, categoryId, paidByMemberId, splitStrategy: splitStrategy as typeof row.splitStrategy, notes, receiptAttachmentId, updatedAt: ctx.now })
         .where("id", "=", row.id)
         .execute();
-      if (parts !== null && splitsChanged) await writeSplits(tx, row.id, parts, ctx.now);
+      if (splitsChanged) await replaceShares(tx, row.id, shares, ctx.now);
       if (tagIds !== null && tagsChanged) await writeTags(tx, row.id, tagIds, ctx.now);
       if (linesChanged) await writeReceiptLines(tx, row.id, lines, ctx.now);
       if (attachmentChanged) {
@@ -667,7 +693,7 @@ export async function updateExpense(ctx: HouseholdContext, input: ExpenseUpdateI
         if (receiptAttachmentId) await link(inTx, receiptAttachmentId, expenseRef(row.id), "receipt");
       }
       if (scanId) await attachScan(ctx, tx, scanId, row.id);
-      await publishExpenseLedger(tx, { id: row.id, amountCents, date, paidByMemberId, splits: parts ?? stored }, ctx.now);
+      await publishExpenseLedger(tx, { id: row.id, amountCents, date, paidByMemberId, shares }, ctx.now);
       await emit(ctx, "expenses.expense.updated", { expenseId: row.id }, { tx, ref: expenseRef(row.id), summaryParams: { description }, changes });
       const origin = originOf(row);
       const shared = amountCents !== row.amountCents || date !== row.date || paidByMemberId !== row.paidByMemberId;
@@ -685,7 +711,7 @@ export async function updateExpense(ctx: HouseholdContext, input: ExpenseUpdateI
         recurrenceAction.create,
       );
     }
-    return reload(ctx, tx, row.id, members, t);
+    return reloadExpense(ctx, tx, row.id, members, t);
   });
 }
 
@@ -719,7 +745,7 @@ export async function setExpenseReceipt(ctx: HouseholdContext, input: ReceiptSet
     if (input.scanInBackground === true) await requestBackgroundScan(ctx, tx, row.id, attachmentId);
     const changes: ActivityChanges = row.receiptAttachmentId === null ? { hasReceiptImage: { from: false, to: true } } : {};
     await emit(ctx, "expenses.expense.updated", { expenseId: row.id }, { tx, ref: expenseRef(row.id), summaryParams: { description: row.description }, changes });
-    return reload(ctx, tx, row.id, members, t);
+    return reloadExpense(ctx, tx, row.id, members, t);
   });
 }
 
@@ -743,25 +769,8 @@ export async function removeExpense(ctx: HouseholdContext, input: { expenseId: s
     if (!row) throw new NotFoundError("Gasto no encontrado");
     if (row.createdByMemberId !== ctx.member.id) requirePermission(ctx, "expenses.expense.delete");
 
-    // Los servicios de adjuntos usan `ctx.db`: con la transacción dentro, el desenlace es
-    // atómico con el borrado.
-    const inTx: HouseholdContext = { ...ctx, db: tx };
-    for (const attachment of await listFor(inTx, expenseRef(row.id))) await unlink(inTx, attachment.id, expenseRef(row.id));
-    // Partes, vínculos de etiquetas, desglose, asiento y entradas caen en cascada con el
-    // gasto; la lectura de OCR de la que salió se conserva, ya sin gasto.
-    await tx.deleteFrom("expenses_expense").where("id", "=", row.id).execute();
-    // Lápida del gasto importado (RF-GAS-05 CA6, RF-GAS-53 CA2), en la misma transacción. Si
-    // ya hubiera una con esa huella (no debería: la importación no crea un gasto con una huella
-    // con lápida sin quitarla antes), se conserva la que había.
-    if (locked.importFingerprint) {
-      await tx
-        .insertInto("expenses_import_tombstone")
-        .values({ id: createId(), importFingerprint: locked.importFingerprint, movedExpenseId: null, reason: "DELETED", createdAt: ctx.now, updatedAt: ctx.now })
-        .onConflict((conflict) => conflict.columns(["householdId", "importFingerprint"]).doNothing())
-        .execute();
-    }
     // Rastro del saldo (RF-GAS-34 CA6): lo que el gasto aportaba a cada miembro pasa a 0.
-    const balanceChange = ledgerContributionChange({ amountCents: row.amountCents, paidByMemberId: row.paidByMemberId, splits: row.splits }, null);
+    const balanceChange = ledgerContributionChange({ amountCents: row.amountCents, paidByMemberId: row.paidByMemberId, splits: row.splits, charges: row.charges }, null);
     const origin = originOf(row);
     await emit(
       ctx,
@@ -769,9 +778,40 @@ export async function removeExpense(ctx: HouseholdContext, input: { expenseId: s
       { expenseId: row.id, amountCents: row.amountCents, ...(origin ? { origin } : {}) },
       { tx, ref: expenseRef(row.id), summaryParams: { description: row.description }, ...(balanceChange ? { changes: { balanceByMember: balanceChange } } : {}) },
     );
-    await syncFromProvider(inTx, row.id, origin ?? expenseRef(row.id), { deleted: true });
+    await eraseExpense(ctx, tx, row, locked.importFingerprint);
     // Lo último: toma las series de recordatorios, y van siempre después del coste.
-    await removeDocumentsFor(inTx, expenseRef(row.id));
+    await removeDocumentsFor({ ...ctx, db: tx }, expenseRef(row.id));
     return { id: row.id };
   });
+}
+
+/**
+ * Lo común a borrar un gasto (RF-GAS-05) y a pasarlo a otro hogar (RF-GAS-08), con la fila ya bloqueada
+ * (`lockExpenseAndOrigin`): enlaces de sus adjuntos, la fila con lo que cae en cascada, la lápida de su huella y
+ * su coste. El evento y los documentos del archivador son de quien llama.
+ */
+export async function eraseExpense(ctx: HouseholdContext, tx: TenantDb, row: ExpenseRow, importFingerprint: string | null, moved?: { movedExpenseId: string }): Promise<void> {
+  // Los servicios de adjuntos usan `ctx.db`: con la transacción dentro, el desenlace es
+  // atómico con el borrado.
+  const inTx: HouseholdContext = { ...ctx, db: tx };
+  for (const attachment of await listFor(inTx, expenseRef(row.id))) await unlink(inTx, attachment.id, expenseRef(row.id));
+  // Partes, cargos, vínculos de etiquetas, desglose, asiento y entradas caen en cascada con el
+  // gasto; la lectura de OCR de la que salió se conserva, ya sin gasto.
+  await tx.deleteFrom("expenses_expense").where("id", "=", row.id).execute();
+  // Lápida del gasto importado (RF-GAS-05 CA6, RF-GAS-08 CA7, RF-GAS-53 CA2), en la misma
+  // transacción. No debería haber ya una con esa huella (la importación no crea un gasto con una
+  // huella con lápida sin quitarla antes); si la hay, `MOVED` manda: no admite `includeDeleted`.
+  if (importFingerprint) {
+    const reason = moved ? ("MOVED" as const) : ("DELETED" as const);
+    const values = { movedExpenseId: moved?.movedExpenseId ?? null, reason, updatedAt: ctx.now };
+    await tx
+      .insertInto("expenses_import_tombstone")
+      .values({ id: createId(), importFingerprint, createdAt: ctx.now, ...values })
+      .onConflict((conflict) => {
+        const target = conflict.columns(["householdId", "importFingerprint"]);
+        return moved ? target.doUpdateSet(values) : target.doNothing();
+      })
+      .execute();
+  }
+  await syncFromProvider(inTx, row.id, originOf(row) ?? expenseRef(row.id), { deleted: true });
 }

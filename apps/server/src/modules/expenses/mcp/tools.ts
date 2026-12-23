@@ -108,7 +108,7 @@ export const expensesTools: readonly McpTool[] = [
   defineMcpTool({
     name: "expenses_get_balances",
     title: "Saldos y quién paga a quién",
-    description: "Saldo de cada miembro (positivo: le deben; negativo: debe), pagos pendientes de confirmar y el plan de pagos que deja a todos a cero, que ya descuenta esos pendientes. myDebts es lo que debe pagar la persona en cuyo nombre actúas.",
+    description: "Saldo de cada miembro (positivo: le deben; negativo: debe), pagos pendientes de confirmar y el plan de pagos que deja a todos a cero, que ya descuenta esos pendientes. myDebts es lo que debe pagar la persona en cuyo nombre actúas. De las partes de un miembro con guardianMemberIds responden esos tutores: ya está sumado a sus saldos, y assumed dice por quién y cuánto.",
     access: "read",
     permission: "expenses.balance.read",
     input: NO_INPUT,

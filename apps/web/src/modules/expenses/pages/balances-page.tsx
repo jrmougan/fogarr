@@ -1,17 +1,18 @@
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { useTranslations } from "use-intl";
+import { useMembers } from "@fogarr/core/client";
 import { useBalances } from "@fogarr/module-expenses/client/use-balances";
-import { usePendingSettlements } from "@fogarr/module-expenses/client/use-settlements";
+import { usePendingSettlements, useProposedTotals } from "@fogarr/module-expenses/client/use-settlements";
 import { balanceSentence } from "@fogarr/module-expenses/domain/balance-summary";
 import type { MemberBalance } from "@fogarr/module-expenses/domain/types";
 import { can, type HouseholdView } from "@/core/household";
 import { Button, Card, cn } from "@/ui";
-import { useBalanceText } from "../components/balance-text";
+import { useMemberBalanceText } from "../components/balance-text";
 import { ExpensesTabs } from "../components/expenses-tabs";
 import { SettlementActions } from "../components/settlement-actions";
 import { SettlementDialog, type SettlementDraft } from "../components/settlement-dialog";
-import { SettlementRow, useSettlementSentence } from "../components/settlement-row";
+import { ProposedHint, SettlementRow, useSettlementSentence } from "../components/settlement-row";
 import { useMoney } from "../components/use-money";
 
 /**
@@ -27,17 +28,21 @@ export function BalancesPage({ household }: { household: HouseholdView }) {
   const pending = usePendingSettlements(household.id, { enabled: seesSettlements });
   const [draft, setDraft] = useState<SettlementDraft | null>(null);
   const me = household.member.id;
-  const name = (memberId: string) => balances.data?.members.find((member) => member.memberId === memberId)?.displayName ?? "—";
+  const proposed = useProposedTotals(household.id, balances.data, { enabled: seesSettlements });
+  // Quien salió en paz no está en los saldos, pero un tutor pudo responder de sus partes.
+  const everyone = useMembers(household.id, { includeInactive: true });
+  const name = (memberId: string) =>
+    balances.data?.members.find((member) => member.memberId === memberId)?.displayName ?? everyone.data?.items.find((member) => member.id === memberId)?.displayName ?? "—";
   const sentence = useSettlementSentence(me, name);
   const declares = household.status !== "ARCHIVED" && can(household, "expenses.settlement.create");
   const manages = can(household, "expenses.settlement.manage");
 
-  const balanceText = useBalanceText();
+  const balanceText = useMemberBalanceText(name);
   // Lo pendiente de confirmar va junto al saldo: evita pagar dos veces (RF-GAS-35 CA4). La frase
   // la arma `balanceSentence` del paquete, la misma que usan los widgets.
   const stateOf = (member: MemberBalance) => {
     const extra = [...(member.status === "FORMER" ? [t("expenses.balances.former")] : []), ...(!member.hasAccount ? [t("core.member.noAccount")] : [])];
-    return balanceText(balanceSentence(member, "other"), balances.data?.currency ?? "EUR", extra);
+    return balanceText(member, balanceSentence(member, "other", proposed?.get(member.memberId)), balances.data?.currency ?? "EUR", extra);
   };
 
   return (
@@ -69,6 +74,15 @@ export function BalancesPage({ household }: { household: HouseholdView }) {
                     <span className="text-sm text-muted" data-testid="balance-state">
                       {stateOf(member)}
                     </span>
+                    {/* De quién responde como tutor (RF-GAS-19): ya está dentro de su saldo, no se suma aparte. */}
+                    {(member.assumed ?? []).flatMap((item) => [
+                      ...(item.amountCents > 0 ? [{ key: "assumed", amountCents: item.amountCents }] : []),
+                      ...(item.carriedCents > 0 ? [{ key: "carried", amountCents: item.carriedCents }] : []),
+                    ].map(({ key, amountCents }) => (
+                      <span key={`${item.memberId}:${key}`} className="text-xs text-muted" data-testid={`balance-${key}`}>
+                        {t(`expenses.guardians.${key}`, { name: name(item.memberId), amount: money(amountCents, balances.data.currency) })}
+                      </span>
+                    )))}
                   </span>
                   <span className={cn("font-semibold tabular-nums", member.balanceCents < 0 ? "text-danger" : "")} data-testid="balance-amount">
                     {money(member.balanceCents, balances.data.currency)}
@@ -81,7 +95,8 @@ export function BalancesPage({ household }: { household: HouseholdView }) {
           <Card title={t("expenses.balances.plan")}>
             {balances.data.plan.length === 0 ? (
               <p className="text-sm text-muted" data-testid="plan-empty">
-                {t("expenses.balances.planEmpty")}
+                {/* Sin plan puede haber deudas ya cubiertas por pagos pendientes, como los que se proponen al saldar cuentas. */}
+                {t(balances.data.members.some((member) => member.balanceCents !== 0) ? "expenses.balances.planCovered" : "expenses.balances.planEmpty")}
               </p>
             ) : (
               <ul className="flex flex-col gap-2" data-testid="payment-plan">
@@ -137,6 +152,7 @@ export function BalancesPage({ household }: { household: HouseholdView }) {
                 <ul className="flex flex-col gap-2" data-testid="pending-settlements">
                   {pending.data.items.map((settlement) => (
                     <SettlementRow key={settlement.id} householdId={household.id} settlement={settlement} sentence={sentence(settlement)}>
+                      <ProposedHint settlement={settlement} meId={me} name={name} />
                       <SettlementActions householdId={household.id} settlement={settlement} only={["confirm", "reject", "cancel"]} />
                     </SettlementRow>
                   ))}

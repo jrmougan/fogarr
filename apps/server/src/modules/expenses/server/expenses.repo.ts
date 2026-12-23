@@ -2,6 +2,7 @@ import type { ExpressionBuilder } from "kysely";
 import { jsonArrayFrom } from "kysely/helpers/postgres";
 import type { EntityRef } from "@fogarr/core/kernel";
 import { createId } from "@fogarr/core/lib/ids";
+import { chargesFor, type Guardianship, type SplitCharge } from "@fogarr/module-expenses/domain/guardians";
 import type { SplitPart } from "@fogarr/module-expenses/domain/splits";
 import { keysetPage, sumInt, type TenantDatabase, type TenantDb } from "@/core/db";
 import type { SearchQuery } from "@/core/kernel";
@@ -79,6 +80,12 @@ function selectExpenses(db: TenantDb) {
           .select(["expenses_split.memberId", "expenses_split.amountCents", "expenses_split.inputValue"])
           .whereRef("expenses_split.expenseId", "=", "expenses_expense.id"),
       ).as("splits"),
+      jsonArrayFrom(
+        eb
+          .selectFrom("expenses_split_charge")
+          .select(["expenses_split_charge.dependentMemberId", "expenses_split_charge.guardianMemberId", "expenses_split_charge.amountCents"])
+          .whereRef("expenses_split_charge.expenseId", "=", "expenses_expense.id"),
+      ).as("charges"),
       jsonArrayFrom(
         eb
           .selectFrom("expenses_expense_tag")
@@ -230,13 +237,38 @@ export function findReceiptLines(db: TenantDb, expenseId: string) {
 
 export type ReceiptLineRow = Awaited<ReturnType<typeof findReceiptLines>>[number];
 
-/** Sustituye las partes de un gasto. */
-export async function writeSplits(tx: TenantDb, expenseId: string, parts: readonly SplitPart[], now: Date): Promise<void> {
+/**
+ * Reparto completo de un gasto: la parte de cada uno y a quién se carga la de quien tiene tutores
+ * (RF-GAS-19). Van siempre juntos: escribir el reparto y publicar el asiento piden los dos.
+ */
+export interface ExpenseShares {
+  parts: readonly SplitPart[];
+  charges: readonly SplitCharge[];
+}
+
+/** Un reparto con los tutores dados: los de hoy (`loadGuardians`) o, al editar, los de `guardiansForEdit`. */
+export const sharesOf = (parts: readonly SplitPart[], guardians: Guardianship): ExpenseShares => ({ parts, charges: chargesFor(parts, guardians) });
+
+/** Filas por sentencia: muy por debajo del tope de parámetros de PostgreSQL. */
+const SHARE_ROWS = 2000;
+
+/** Escribe el reparto de gastos RECIÉN CREADOS. ÚNICO sitio del servidor que inserta partes y cargos. */
+export async function insertShares(tx: TenantDb, expenses: ReadonlyArray<{ id: string; shares: ExpenseShares }>, now: Date): Promise<void> {
+  const splits = expenses.flatMap(({ id: expenseId, shares }) =>
+    shares.parts.map((part) => ({ id: createId(), expenseId, memberId: part.memberId, amountCents: part.amountCents, inputValue: part.inputValue, createdAt: now, updatedAt: now })),
+  );
+  for (let start = 0; start < splits.length; start += SHARE_ROWS) await tx.insertInto("expenses_split").values(splits.slice(start, start + SHARE_ROWS)).execute();
+  const charges = expenses.flatMap(({ id: expenseId, shares }) =>
+    shares.charges.map((charge) => ({ id: createId(), expenseId, dependentMemberId: charge.dependentMemberId, guardianMemberId: charge.guardianMemberId, amountCents: charge.amountCents, createdAt: now })),
+  );
+  for (let start = 0; start < charges.length; start += SHARE_ROWS) await tx.insertInto("expenses_split_charge").values(charges.slice(start, start + SHARE_ROWS)).execute();
+}
+
+/** Sustituye el reparto de un gasto: partes y cargos. */
+export async function replaceShares(tx: TenantDb, expenseId: string, shares: ExpenseShares, now: Date): Promise<void> {
   await tx.deleteFrom("expenses_split").where("expenseId", "=", expenseId).execute();
-  await tx
-    .insertInto("expenses_split")
-    .values(parts.map((part) => ({ id: createId(), expenseId, memberId: part.memberId, amountCents: part.amountCents, inputValue: part.inputValue, createdAt: now, updatedAt: now })))
-    .execute();
+  await tx.deleteFrom("expenses_split_charge").where("expenseId", "=", expenseId).execute();
+  await insertShares(tx, [{ id: expenseId, shares }], now);
 }
 
 /** Sustituye las etiquetas de un gasto. */

@@ -734,20 +734,20 @@ describe.skipIf(!integrationDatabaseAvailable())("gastos: alta, reparto, libro m
       const profiles = await ana.get(E("/member-profiles"));
       expect(profiles.status).toBe(200);
       expect(profiles.json?.["items"]).toEqual([
-        { memberId: m.ana, includeInDefaultSplit: true, defaultShares: 1 },
-        { memberId: m.dani, includeInDefaultSplit: true, defaultShares: 1 },
-        { memberId: m.carlos, includeInDefaultSplit: true, defaultShares: 1 },
-        { memberId: m.eva, includeInDefaultSplit: true, defaultShares: 1 },
+        { memberId: m.ana, includeInDefaultSplit: true, defaultShares: 1, guardianMemberIds: [] },
+        { memberId: m.dani, includeInDefaultSplit: true, defaultShares: 1, guardianMemberIds: [] },
+        { memberId: m.carlos, includeInDefaultSplit: true, defaultShares: 1, guardianMemberIds: [] },
+        { memberId: m.eva, includeInDefaultSplit: true, defaultShares: 1, guardianMemberIds: [] },
         // Por defecto, un miembro sin cuenta no entra en el reparto.
-        { memberId: m.nico, includeInDefaultSplit: false, defaultShares: 1 },
+        { memberId: m.nico, includeInDefaultSplit: false, defaultShares: 1, guardianMemberIds: [] },
       ]);
       const old = await created(ana, { description: "Antes del cambio", amountCents: 1000 });
 
       // Nico entra con peso 1; Ana pesa 2; Eva y Carlos salen del reparto por defecto.
-      expect((await ana.send("PUT", E(`/member-profiles/${m.nico}`), { includeInDefaultSplit: true })).json).toEqual({ memberId: m.nico, includeInDefaultSplit: true, defaultShares: 1 });
+      expect((await ana.send("PUT", E(`/member-profiles/${m.nico}`), { includeInDefaultSplit: true })).json).toEqual({ memberId: m.nico, includeInDefaultSplit: true, defaultShares: 1, guardianMemberIds: [] });
       expect((await ana.send("PUT", E(`/member-profiles/${m.ana}`), { defaultShares: 2 })).status).toBe(200);
       for (const memberId of [m.eva, m.carlos]) expect((await dani.send("PUT", E(`/member-profiles/${memberId}`), { includeInDefaultSplit: false })).status).toBe(200);
-      expect((await ana.get(E(`/member-profiles/${m.ana}`))).json).toEqual({ memberId: m.ana, includeInDefaultSplit: true, defaultShares: 2 });
+      expect((await ana.get(E(`/member-profiles/${m.ana}`))).json).toEqual({ memberId: m.ana, includeInDefaultSplit: true, defaultShares: 2, guardianMemberIds: [] });
 
       // Con el ajuste en EQUAL los pesos no cuentan.
       expect((await ana.get(E("/settings"))).json).toMatchObject({ defaultSplitStrategy: "EQUAL" });

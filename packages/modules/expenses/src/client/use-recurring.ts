@@ -3,9 +3,9 @@ import { useExpensesApi } from "./api";
 import { useInvalidateExpenses } from "./use-expenses";
 
 /** Series de gastos recurrentes del hogar (`contract.expenses.recurring.list`, RF-GAS-51). */
-export function useRecurringSeries(householdId: string) {
+export function useRecurringSeries(householdId: string, options: { enabled?: boolean } = {}) {
   const api = useExpensesApi();
-  return useQuery(api.recurring.list.queryOptions({ input: { householdId } }));
+  return useQuery({ ...api.recurring.list.queryOptions({ input: { householdId } }), enabled: options.enabled ?? true });
 }
 
 /** Una serie con su contenido, su regla y su próxima fecha (`contract.expenses.recurring.get`). */

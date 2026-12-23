@@ -1,8 +1,9 @@
 // Comparación pura de `fogarr verify-ledger` (docs/spec/02-gastos.md, §4.4 y RF-GAS-34): a
-// partir de los gastos con sus partes y de las liquidaciones de UN hogar, regenera el libro
+// partir de los gastos con sus partes, sus cargos a tutores y de las liquidaciones de UN hogar, regenera el libro
 // mayor que debería existir con las mismas funciones del dominio que usa el servidor al
 // publicar, y lo compara con el libro guardado. Sin acceso a datos: lo prueba
 // `compare.test.ts`; quien lee la base de datos es `index.ts`.
+import type { SplitCharge } from "@fogarr/module-expenses/domain/guardians";
 import { expenseDedupeKey, expenseLedgerEntries, LedgerError, type LedgerEntry } from "@fogarr/module-expenses/domain/ledger";
 import { settlementDedupeKey, settlementLedgerEntries, type SettlementStatus } from "@fogarr/module-expenses/domain/settlements";
 
@@ -12,6 +13,8 @@ export interface LedgerExpense {
   date: string;
   paidByMemberId: string;
   splits: ReadonlyArray<{ memberId: string; amountCents: number }>;
+  /** A qué tutores se cargó la parte de cada miembro que los tenía (RF-GAS-19). */
+  charges?: readonly SplitCharge[];
 }
 
 export interface LedgerSettlement {
@@ -37,11 +40,16 @@ export interface LedgerTransaction {
 }
 
 /** Asiento esperado: lo que publicaría hoy el servidor. */
-type ExpectedTransaction = Omit<LedgerTransaction, "id">;
+interface ExpectedTransaction extends Omit<LedgerTransaction, "id"> {
+  /** Miembros cuya entrada no se puede saber porque un cargo está mal; las de los demás se comparan. */
+  unknown?: ReadonlySet<string>;
+}
 
 export type LedgerDifferenceCode =
   /** Σ partes ≠ importe (invariante 1): no se puede regenerar su asiento. */
   | "SPLIT_SUM"
+  /** Los cargos a los tutores de un miembro no valen: no suman su parte, no participa… (RF-GAS-19). */
+  | "CHARGE_INVALID"
   /** Σ entradas de un asiento guardado ≠ 0, o asiento sin entradas (invariante 2). */
   | "UNBALANCED"
   /** Falta un asiento que debería existir (invariante 3). */
@@ -65,13 +73,34 @@ const describeEntries = (entries: readonly LedgerEntry[]) =>
     .map((entry) => `${entry.memberId}:${entry.amountCents}`)
     .join(",");
 
+/** Qué falla en los cargos de un gasto, por el miembro cuya parte cargan. Vacío: están bien. */
+function chargeProblems(expense: LedgerExpense): Map<string, string> {
+  const problems = new Map<string, string>();
+  const charges = expense.charges ?? [];
+  for (const dependent of new Set(charges.map((charge) => charge.dependentMemberId))) {
+    const own = charges.filter((charge) => charge.dependentMemberId === dependent);
+    const part = expense.splits.find((split) => split.memberId === dependent);
+    const total = own.reduce((sum, charge) => sum + charge.amountCents, 0);
+    if (!part) problems.set(dependent, "no participa en el gasto");
+    else if (own.some((charge) => charge.amountCents < 0)) problems.set(dependent, "hay un cargo negativo");
+    else if (own.some((charge) => charge.guardianMemberId === dependent)) problems.set(dependent, "se carga a sí mismo");
+    else if (new Set(own.map((charge) => charge.guardianMemberId)).size !== own.length) problems.set(dependent, "hay cargos repetidos a un tutor");
+    else if (total !== part.amountCents) problems.set(dependent, `cargos ${total} ≠ parte ${part.amountCents}`);
+  }
+  return problems;
+}
+
 /** Asientos esperados por clave; `null` = gasto con partes que no suman (no se puede regenerar). */
 function expectedLedger(expenses: readonly LedgerExpense[], settlements: readonly LedgerSettlement[], differences: LedgerDifference[]): Map<string, ExpectedTransaction | null> {
   const expected = new Map<string, ExpectedTransaction | null>();
   for (const expense of expenses) {
+    const problems = chargeProblems(expense);
+    for (const [memberId, problem] of problems) differences.push({ code: "CHARGE_INVALID", key: expenseDedupeKey(expense.id), detail: `${memberId}: ${problem}` });
+    const charges = expense.charges ?? [];
     let entries: LedgerEntry[];
     try {
-      entries = expenseLedgerEntries(expense);
+      // Los cargos que no valen se apartan: no impiden regenerar el resto del asiento.
+      entries = expenseLedgerEntries({ ...expense, charges: charges.filter((charge) => !problems.has(charge.dependentMemberId)) });
     } catch (error) {
       if (!(error instanceof LedgerError)) throw error;
       const total = expense.splits.reduce((sum, split) => sum + split.amountCents, 0);
@@ -80,9 +109,10 @@ function expectedLedger(expenses: readonly LedgerExpense[], settlements: readonl
       expected.set(expenseDedupeKey(expense.id), null);
       continue;
     }
-    if (entries.length === 0) continue;
+    if (entries.length === 0 && problems.size === 0) continue;
     const dedupeKey = expenseDedupeKey(expense.id);
-    expected.set(dedupeKey, { kind: "EXPENSE", dedupeKey, amountCents: expense.amountCents, postedDate: expense.date, expenseId: expense.id, settlementId: null, entries });
+    const unknown = new Set(charges.filter((charge) => problems.has(charge.dependentMemberId)).flatMap((charge) => [charge.dependentMemberId, charge.guardianMemberId]));
+    expected.set(dedupeKey, { kind: "EXPENSE", dedupeKey, amountCents: expense.amountCents, postedDate: expense.date, expenseId: expense.id, settlementId: null, entries, unknown });
   }
   for (const settlement of settlements) {
     // Toda CONFIRMED tiene su confirmación; toda VOIDED, además, su anulación (§4.4, invariante 3).
@@ -102,6 +132,9 @@ function expectedLedger(expenses: readonly LedgerExpense[], settlements: readonl
   }
   return expected;
 }
+
+/** Las entradas que se pueden comparar: todas, salvo las de quien esté en un cargo que no vale. */
+const knownEntries = (entries: readonly LedgerEntry[], wanted: ExpectedTransaction) => entries.filter((entry) => !wanted.unknown?.has(entry.memberId));
 
 /**
  * Diferencias entre el libro guardado de un hogar y el regenerado desde sus gastos y
@@ -133,13 +166,13 @@ export function compareLedger(input: {
     if (actual.amountCents !== wanted.amountCents) mismatches.push(`importe ${actual.amountCents} ≠ ${wanted.amountCents}`);
     if (actual.postedDate !== wanted.postedDate) mismatches.push(`fecha ${actual.postedDate} ≠ ${wanted.postedDate}`);
     if (actual.expenseId !== wanted.expenseId || actual.settlementId !== wanted.settlementId) mismatches.push("origen distinto");
-    const actualEntries = describeEntries(actual.entries);
-    const wantedEntries = describeEntries(wanted.entries);
+    const actualEntries = describeEntries(knownEntries(actual.entries, wanted));
+    const wantedEntries = describeEntries(knownEntries(wanted.entries, wanted));
     if (actualEntries !== wantedEntries) mismatches.push(`entradas [${actualEntries}] ≠ [${wantedEntries}]`);
     if (mismatches.length > 0) differences.push({ code: "MISMATCH", key: actual.dedupeKey, detail: mismatches.join("; ") });
   }
   for (const [dedupeKey, wanted] of expected) {
-    if (wanted && !seen.has(dedupeKey)) differences.push({ code: "MISSING", key: dedupeKey, detail: `falta el asiento ${wanted.kind}` });
+    if (wanted && !seen.has(dedupeKey) && knownEntries(wanted.entries, wanted).length > 0) differences.push({ code: "MISSING", key: dedupeKey, detail: `falta el asiento ${wanted.kind}` });
   }
   return differences.sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : a.code < b.code ? -1 : a.code > b.code ? 1 : 0));
 }

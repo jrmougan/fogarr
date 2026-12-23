@@ -61,6 +61,44 @@ CREATE POLICY "expenses_split_charge_household_isolation" ON "expenses_split_cha
     USING ("householdId" = current_setting('fogarr.household_id', true))
     WITH CHECK ("householdId" = current_setting('fogarr.household_id', true));
 
+-- expenses_guardian_transfer
+-- Deuda que un miembro YA tenía y que asume un tutor (RF-GAS-19 CA4): queda escrita en el libro para que
+-- pagarla la salde de verdad, y cambiar después los tutores no la vuelva a reclamar. Positivo: el tutor la
+-- asume. Negativo: se le devuelve, porque se corrigió o borró un gasto de los que la formaban. No se edita ni
+-- se borra. `expenseId` dice qué gasto obligó a escribirlo, si fue uno; sin clave foránea: puede no existir ya.
+CREATE TABLE "expenses_guardian_transfer" (
+    "id" TEXT NOT NULL,
+    "householdId" TEXT NOT NULL,
+    "dependentMemberId" TEXT NOT NULL,
+    "guardianMemberId" TEXT NOT NULL,
+    "amountCents" INTEGER NOT NULL,
+    -- Fecha civil del hogar.
+    "date" DATE NOT NULL,
+    "expenseId" TEXT,
+    "createdAt" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "expenses_guardian_transfer_pkey" PRIMARY KEY ("id"),
+    CONSTRAINT "expenses_guardian_transfer_householdId_id_key" UNIQUE ("householdId", "id"),
+    CONSTRAINT "expenses_guardian_transfer_amount_check" CHECK ("amountCents" <> 0),
+    CONSTRAINT "expenses_guardian_transfer_distinct_check" CHECK ("dependentMemberId" <> "guardianMemberId")
+);
+CREATE INDEX "expenses_guardian_transfer_householdId_dependentMemberId_idx" ON "expenses_guardian_transfer" ("householdId", "dependentMemberId");
+CREATE INDEX "expenses_guardian_transfer_householdId_guardianMemberId_idx" ON "expenses_guardian_transfer" ("householdId", "guardianMemberId");
+ALTER TABLE "expenses_guardian_transfer" ADD CONSTRAINT "expenses_guardian_transfer_householdId_fkey" FOREIGN KEY ("householdId") REFERENCES "core_household" ("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "expenses_guardian_transfer" ADD CONSTRAINT "expenses_guardian_transfer_dependentMemberId_fkey" FOREIGN KEY ("householdId", "dependentMemberId") REFERENCES "core_member" ("householdId", "id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "expenses_guardian_transfer" ADD CONSTRAINT "expenses_guardian_transfer_guardianMemberId_fkey" FOREIGN KEY ("householdId", "guardianMemberId") REFERENCES "core_member" ("householdId", "id") ON DELETE RESTRICT ON UPDATE CASCADE;
+CREATE POLICY "expenses_guardian_transfer_household_isolation" ON "expenses_guardian_transfer"
+    USING ("householdId" = current_setting('fogarr.household_id', true))
+    WITH CHECK ("householdId" = current_setting('fogarr.household_id', true));
+
+-- Su asiento, `guardian-transfer:<id>`. El valor nuevo no se usa en esta migración (PostgreSQL no lo permite
+-- en la transacción que lo crea): el origen se exige por las columnas. Todo asiento tiene exactamente uno.
+ALTER TYPE "expenses_ledger_kind" ADD VALUE 'GUARDIAN_TRANSFER';
+ALTER TABLE "expenses_ledger_transaction" ADD COLUMN "guardianTransferId" TEXT;
+ALTER TABLE "expenses_ledger_transaction" ADD CONSTRAINT "expenses_ledger_transaction_one_origin_check" CHECK (num_nonnulls("expenseId", "settlementId", "guardianTransferId") = 1);
+CREATE INDEX "expenses_ledger_transaction_householdId_guardianTransferId_idx" ON "expenses_ledger_transaction" ("householdId", "guardianTransferId");
+ALTER TABLE "expenses_ledger_transaction" ADD CONSTRAINT "expenses_ledger_transaction_guardianTransferId_fkey" FOREIGN KEY ("householdId", "guardianTransferId") REFERENCES "expenses_guardian_transfer" ("householdId", "id") ON DELETE CASCADE ON UPDATE CASCADE;
+
 -- expenses_shared_expense
 -- Gasto que estuvo en este hogar (el personal) y se pasó a uno compartido: con él, repetir la
 -- operación responde 409 `EXPENSE_ALREADY_SHARED` y dice dónde está. Vale también para los gastos que no

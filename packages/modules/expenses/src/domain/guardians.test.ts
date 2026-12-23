@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { balancesForPlan, chargesFor, effectiveGuardians, guardiansForEdit } from "./guardians";
+import { balancesForPlan, chargesFor, debtTransfers, effectiveGuardians, guardiansForEdit, guardianTransferEntries, returnedTransfers } from "./guardians";
 import { balancesFromEntries, directBalances, expenseLedgerEntries, LedgerError, paymentPlan } from "./ledger";
 
 const member = (id: string, hasAccount: boolean, active = true) => ({ id, hasAccount, active });
@@ -66,6 +66,26 @@ describe("tutores económicos", () => {
     expect(plan).toEqual([{ fromMemberId: "A", toMemberId: "C", amountCents: 501 }, { fromMemberId: "B", toMemberId: "C", amountCents: 500 }]);
     const credit = [{ memberId: "A", balanceCents: -300 }, { memberId: "B", balanceCents: 0 }, { memberId: "n", balanceCents: 300 }];
     expect(balancesForPlan(credit, guardians)).toEqual(credit);
+  });
+
+  it("RF-GAS-19 CA4: los tutores asumen lo que el miembro debe, menos lo que ya ha declarado pagar; un saldo a favor no se toca", () => {
+    const debt = (balanceCents: number, pendingOutCents = 0) => debtTransfers({ memberId: "n", balanceCents, pendingOutCents }, ["A", "B"]).map((item) => item.amountCents);
+    expect(debt(-1001)).toEqual([501, 500]);
+    expect(debt(-1000, 400)).toEqual([300, 300]);
+    expect(debt(-1)).toEqual([1]);
+    expect(debt(-1000, 1000)).toEqual([]);
+    expect(debt(700)).toEqual([]);
+    expect(guardianTransferEntries({ dependentMemberId: "n", guardianMemberId: "A", amountCents: 501 })).toEqual([{ memberId: "n", amountCents: 501 }, { memberId: "A", amountCents: -501 }]);
+  });
+
+  it("RF-GAS-19 CA4: al corregir un gasto anterior se devuelve lo asumido de más, sin pasar de lo asumido ni de lo que le queda a favor", () => {
+    const assumed = [{ guardianMemberId: "A", amountCents: 501 }, { guardianMemberId: "B", amountCents: 500 }];
+    const back = (balanceCents: number, released: number) => returnedTransfers({ memberId: "n", balanceCents }, released, assumed).map((item) => item.amountCents);
+    expect(back(1001, 1001)).toEqual([-501, -500]);
+    expect(back(400, 400)).toEqual([-200, -200]);
+    expect(back(0, 400)).toEqual([]);
+    expect(back(5000, 5000)).toEqual([-501, -500]);
+    expect(back(600, 0)).toEqual([]);
   });
 
   it("RF-GAS-19 y RF-GAS-34 CA5: con tutores al azar, el libro coincide con la fórmula directa, suma cero y ningún tutelado sale como deudor", () => {

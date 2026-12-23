@@ -2,6 +2,7 @@ import { createId } from "@fogarr/core/lib/ids";
 import { expenseDedupeKey, expenseLedgerEntries, type LedgerEntry } from "@fogarr/module-expenses/domain/ledger";
 import { settlementDedupeKey, settlementLedgerEntries } from "@fogarr/module-expenses/domain/settlements";
 import { sumInt, type TenantDb } from "@/core/db";
+import type { ExpenseShares } from "./expenses.repo";
 
 // Libro mayor de partida doble (docs/spec/02-gastos.md, RF-GAS-34). Se escribe SIEMPRE en
 // la transacción del hecho que lo origina: si el asiento no cuadra, se revierte todo.
@@ -17,18 +18,27 @@ async function accountIds(tx: TenantDb, memberIds: readonly string[], now: Date)
   return new Map(rows.map((row) => [row.memberId, row.id]));
 }
 
+/** Un gasto tal como lo necesita el libro. `shares` trae partes y cargos: los de un menor salen a nombre de sus tutores. */
+export interface PostableExpense {
+  id: string;
+  amountCents: number;
+  date: string;
+  paidByMemberId: string;
+  shares: ExpenseShares;
+}
+
+const entriesOf = (expense: PostableExpense): LedgerEntry[] =>
+  expenseLedgerEntries({ amountCents: expense.amountCents, paidByMemberId: expense.paidByMemberId, splits: expense.shares.parts, charges: expense.shares.charges });
+
 /**
  * Publica (o vuelve a publicar) el asiento de un gasto. Idempotente por `dedupeKey`
  * (`expense:<id>`): sustituye las entradas anteriores. Si todas las entradas serían cero
  * (gasto personal, o quien paga se queda con todo) no deja transacción (invariante 3 del
- * apartado 4.4). `expenseLedgerEntries` lanza si las partes no suman el importe.
+ * apartado 4.4). `expenseLedgerEntries` lanza si las partes no suman el importe
+ * o los cargos a los tutores no suman la parte.
  */
-export async function publishExpenseLedger(
-  tx: TenantDb,
-  expense: { id: string; amountCents: number; date: string; paidByMemberId: string; splits: ReadonlyArray<{ memberId: string; amountCents: number }> },
-  now: Date,
-): Promise<void> {
-  const entries = expenseLedgerEntries(expense);
+export async function publishExpenseLedger(tx: TenantDb, expense: PostableExpense, now: Date): Promise<void> {
+  const entries = entriesOf(expense);
   const dedupeKey = expenseDedupeKey(expense.id);
   await tx.deleteFrom("expenses_ledger_transaction").where("dedupeKey", "=", dedupeKey).execute();
   if (entries.length === 0) return;
@@ -44,12 +54,8 @@ const BULK_CHUNK = 500;
  * mismas reglas que `publishExpenseLedger`, pero con las cuentas resueltas una sola vez y las
  * transacciones y entradas insertadas en bloque. No sustituye asientos anteriores.
  */
-export async function publishNewExpenseLedgers(
-  tx: TenantDb,
-  expenses: ReadonlyArray<{ id: string; amountCents: number; date: string; paidByMemberId: string; splits: ReadonlyArray<{ memberId: string; amountCents: number }> }>,
-  now: Date,
-): Promise<void> {
-  const prepared = expenses.map((expense) => ({ expense, entries: expenseLedgerEntries(expense), transactionId: createId() })).filter((item) => item.entries.length > 0);
+export async function publishNewExpenseLedgers(tx: TenantDb, expenses: readonly PostableExpense[], now: Date): Promise<void> {
+  const prepared = expenses.map((expense) => ({ expense, entries: entriesOf(expense), transactionId: createId() })).filter((item) => item.entries.length > 0);
   if (prepared.length === 0) return;
   const accounts = await accountIds(tx, [...new Set(prepared.flatMap((item) => item.entries.map((entry) => entry.memberId)))], now);
   for (let start = 0; start < prepared.length; start += BULK_CHUNK) {

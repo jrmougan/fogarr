@@ -21,9 +21,10 @@ import type { HouseholdContext } from "@/core/kernel";
 import { notifyFrom } from "@/core/notifications";
 import { requirePermission } from "@/core/permissions";
 import { fromDomain, isUniqueViolation, requireActiveHousehold, requireNotEphemeral } from "./errors";
-import { writeSplits, writeTags } from "./expenses.repo";
+import { insertShares, sharesOf, writeTags, type ExpenseShares } from "./expenses.repo";
 import { publishExpenseLedger } from "./ledger";
-import { loadMembers, loadProfiles } from "./members";
+import { lockActiveMembers } from "./locks";
+import { loadGuardians, loadMembers, loadProfiles, type HouseholdMember } from "./members";
 
 // Gastos recurrentes (docs/spec/02-gastos.md, RF-GAS-51). Una serie guarda el contenido de
 // cada ocurrencia y su regla; nace desde un gasto (que es su primera ocurrencia) y nunca se
@@ -170,7 +171,7 @@ export interface SeriesSource extends SeriesContent {
  * y `nextRunDate`, la primera que creará el trabajo. De un gasto «Por líneas» conserva la parte
  * de cada uno como importes fijos (`CUSTOM`).
  */
-async function insertSeries(
+export async function insertSeries(
   ctx: HouseholdContext,
   tx: TenantDb,
   content: SeriesContent,
@@ -304,8 +305,7 @@ export interface MaterializeResult {
  * los miembros vigentes HOY, con la estrategia de la serie; si no, las partes guardadas, al
  * céntimo, siempre que todos sigan siendo miembros: a quien ya salió no se le carga nada.
  */
-async function occurrenceParts(tx: TenantDb, series: SeriesRow): Promise<SplitPart[]> {
-  const members = await loadMembers(tx);
+async function occurrenceParts(tx: TenantDb, series: SeriesRow, members: readonly HouseholdMember[]): Promise<SplitPart[]> {
   const active = members.filter((member) => member.active).map((member) => member.id);
   if (!active.includes(series.paidByMemberId)) throw new SeriesFailure("PAYER_LEFT");
   try {
@@ -331,6 +331,16 @@ async function occurrenceParts(tx: TenantDb, series: SeriesRow): Promise<SplitPa
 }
 
 /**
+ * Reparto de una ocurrencia, con los tutores de HOY (RF-GAS-19): la serie guarda partes, no a quién se
+ * cargan. La pertenencia y los tutores quedan congelados hasta confirmar, como en un alta a mano.
+ */
+async function occurrenceShares(tx: TenantDb, series: SeriesRow): Promise<ExpenseShares> {
+  await lockActiveMembers(tx);
+  const members = await loadMembers(tx);
+  return sharesOf(await occurrenceParts(tx, series, members), await loadGuardians(tx, members));
+}
+
+/**
  * Crea UNA ocurrencia, en una transacción: reclama la fecha, escribe el gasto con sus partes,
  * sus etiquetas y su asiento, y emite el evento.
  *
@@ -347,7 +357,7 @@ async function materializeOccurrence(scope: HouseholdJobScope, seriesId: string,
       const series = await claim(tx).returning(SERIES_COLUMNS).executeTakeFirst();
       if (!series) return "skipped";
 
-      const parts = await occurrenceParts(tx, series);
+      const shares = await occurrenceShares(tx, series);
       const tagIds = series.tagIds.length === 0 ? [] : (await tx.selectFrom("expenses_tag").select("id").where("id", "in", series.tagIds).execute()).map((tag) => tag.id);
       const id = createId();
       await tx
@@ -372,10 +382,10 @@ async function materializeOccurrence(scope: HouseholdJobScope, seriesId: string,
           updatedAt: scope.now,
         })
         .execute();
-      await writeSplits(tx, id, parts, scope.now);
+      await insertShares(tx, [{ id, shares }], scope.now);
       await writeTags(tx, id, tagIds, scope.now);
       // Lanza si las partes no suman el importe: se revierte la ocurrencia entera (CA5).
-      await publishExpenseLedger(tx, { id, amountCents: series.amountCents, date: due, paidByMemberId: series.paidByMemberId, splits: parts }, scope.now);
+      await publishExpenseLedger(tx, { id, amountCents: series.amountCents, date: due, paidByMemberId: series.paidByMemberId, shares }, scope.now);
       const source = { ...scope, db: tx };
       await emitFrom(
         source,

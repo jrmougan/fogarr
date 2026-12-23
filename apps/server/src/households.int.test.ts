@@ -612,6 +612,7 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
       "expenses.expenses.create": { description: "Intruso", amountCents: 999 },
       "expenses.expenses.update": { description: "Intruso", amountCents: 1 },
       "expenses.expenses.remove": {},
+      "expenses.expenses.share": { targetHouseholdId: "destino" },
       // Poner el ticket con un adjunto REAL de Casa A (RF-GAS-75 CA2, `setReceipt`).
       get "expenses.expenses.setReceipt"() {
         return { attachmentId: attachmentA, replacesAttachmentId: null };
@@ -636,6 +637,7 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
       "expenses.tags.update": { name: "Intrusa" },
       "expenses.tags.remove": {},
       "expenses.memberProfiles.set": { includeInDefaultSplit: false, defaultShares: 9 },
+      "expenses.memberProfiles.setGuardians": { guardianMemberIds: [] },
       "expenses.settings.set": { defaultSplitStrategy: "SHARES", settlementMethods: ["CASH"] },
       // Liquidaciones: cuerpos que el receptor (Ana) o el deudor (Carlos) verían aceptados.
       get "expenses.settlements.create"() {

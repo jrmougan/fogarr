@@ -50,6 +50,7 @@ const COLUMNS = [
   "date",
   "method",
   "status",
+  "origin",
   "note",
   "rejectionReason",
   "createdByMemberId",
@@ -101,6 +102,7 @@ function toSettlement(ctx: HouseholdContext, row: SettlementRow, members: Readon
     date: row.date,
     method: row.method,
     status: row.status,
+    origin: row.origin,
     note: row.note,
     rejectionReason: row.rejectionReason,
     createdByMemberId: row.createdByMemberId,
@@ -191,7 +193,7 @@ function validMethod(value: string, enabled: readonly string[]): SettlementMetho
 }
 
 /** Sin método en la petición: `CASH` si el hogar lo tiene activo; si no, el primero que tenga. */
-function defaultMethod(enabled: readonly SettlementMethod[]): SettlementMethod {
+export function defaultMethod(enabled: readonly SettlementMethod[]): SettlementMethod {
   return enabled.includes(DEFAULT_SETTLEMENT_METHOD) ? DEFAULT_SETTLEMENT_METHOD : (enabled[0] ?? DEFAULT_SETTLEMENT_METHOD);
 }
 
@@ -209,8 +211,12 @@ function noticeParams(ctx: HouseholdContext, memberId: string, row: { amountCent
  * receptor no debe confirmar un importe que no ha visto (RF-GAS-39 CA4). Cada versión lleva
  * su propia clave de deduplicación (`…:requested:<updatedAt>`); la del alta sigue siendo
  * `…:requested`.
+ *
+ * Una propuesta de fogarr al saldar cuentas (`CLOSING`, RF-GAS-42) no la ha declarado nadie: al
+ * cambiarla se dice eso, sin «dice que te ha pagado», a las dos partes salvo a quien la cambia.
  */
 async function notifyRequested(ctx: HouseholdContext, tx: TenantDb, row: SettlementRow, edited = false): Promise<void> {
+  if (row.origin === "CLOSING") return notifyProposalChanged(ctx, tx, row);
   if (row.toMemberId === ctx.member.id) return;
   const key = edited ? "settlementUpdated" : "settlementRequested";
   await notify(
@@ -223,6 +229,23 @@ async function notifyRequested(ctx: HouseholdContext, tx: TenantDb, row: Settlem
       params: noticeParams(ctx, row.fromMemberId, row),
       ref: settlementRef(row.id),
       dedupeKey: edited ? `expenses.settlement:${row.id}:requested:${row.updatedAt.toISOString()}` : `expenses.settlement:${row.id}:requested`,
+    },
+    { tx },
+  );
+}
+
+async function notifyProposalChanged(ctx: HouseholdContext, tx: TenantDb, row: SettlementRow): Promise<void> {
+  const recipients = [row.fromMemberId, row.toMemberId].filter((memberId) => memberId !== ctx.member.id);
+  await notify(
+    ctx,
+    {
+      type: "expenses.settlement.proposed",
+      recipients,
+      titleKey: "expenses.notifications.settlementProposalUpdated.title",
+      bodyKey: "expenses.notifications.settlementProposalUpdated.body",
+      params: { ...summaryParams(row), amount: formatMoney(row.amountCents, row.currency, ctx.household.locale) },
+      ref: settlementRef(row.id),
+      dedupeKey: `expenses.settlement:${row.id}:proposed:${row.updatedAt.toISOString()}`,
     },
     { tx },
   );
@@ -354,6 +377,7 @@ async function insertSettlement(
   const actor = actorOf(ctx);
   if (!canCreateSettlement(actor, { fromMemberId, toMemberId })) requirePermission(ctx, "expenses.settlement.manage");
 
+  await replaceProposal(ctx, tx, { fromMemberId, toMemberId, amountCents });
   const enabled = (await readSettings(ctx, tx)).settlementMethods;
   const method = input.method === undefined ? defaultMethod(enabled) : validMethod(input.method, enabled);
   const status = initialSettlementStatus(actor, { fromMemberId, toMemberId, receiver: partyOf(members, toMemberId) });
@@ -390,6 +414,31 @@ async function insertSettlement(
     await notifyRequested(ctx, tx, row);
   }
   return toSettlement(ctx, row, members);
+}
+
+/**
+ * Quien registra a mano el pago que fogarr ya había propuesto al saldar cuentas (mismo deudor, receptor
+ * e importe) lo sustituye: la propuesta se cancela y la deuda no queda descontada dos veces (RF-GAS-42).
+ * La fila del hogar va antes de mirar: si se está cerrando ahora mismo, se espera a sus propuestas.
+ */
+async function replaceProposal(ctx: HouseholdContext, tx: TenantDb, payment: { fromMemberId: string; toMemberId: string; amountCents: number }): Promise<void> {
+  await tx.selectFrom("core_household").select("id").forKeyShare().execute();
+  const proposal = await tx
+    .selectFrom("expenses_settlement")
+    .select("id")
+    .where("origin", "=", "CLOSING")
+    .where("status", "=", "PENDING")
+    .where("fromMemberId", "=", payment.fromMemberId)
+    .where("toMemberId", "=", payment.toMemberId)
+    .where("amountCents", "=", payment.amountCents)
+    .orderBy("createdAt")
+    .orderBy("id")
+    .limit(1)
+    .forUpdate()
+    .executeTakeFirst();
+  if (!proposal) return;
+  await tx.updateTable("expenses_settlement").set({ status: "CANCELLED", resolvedByMemberId: ctx.member.id, resolvedAt: ctx.now, updatedAt: ctx.now }).where("id", "=", proposal.id).execute();
+  await emit(ctx, "expenses.settlement.cancelled", { settlementId: proposal.id }, { tx, ref: settlementRef(proposal.id), summaryParams: summaryParams(payment), changes: { status: { from: "PENDING", to: "CANCELLED" } } });
 }
 
 /**

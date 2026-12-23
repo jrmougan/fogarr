@@ -1,13 +1,16 @@
 import type { HouseholdContext } from "@/core/kernel";
+import { proposeClosingPayments } from "./closing.service";
 import { releaseMissedDeletions } from "./receipt-attachments.service";
 import { resumeScanRequests } from "./receipt-scan-requests.service";
 
 /**
  * `lifecycle.onEnable`: pone al día los tickets con lo que pasó mientras el módulo estaba
  * desactivado, en la transacción que lo activa. Idempotente; en un hogar nuevo no hay nada. Primero
- * las fotos borradas: las lecturas que esperaban por ellas ya no se reanudan.
+ * las fotos borradas: las lecturas que esperaban por ellas ya no se reanudan. Si el hogar empezó a saldar
+ * cuentas con el módulo desactivado, propone ahora los pagos (RF-GAS-42).
  */
 export async function prepareExpenses(ctx: HouseholdContext): Promise<void> {
   await releaseMissedDeletions(ctx);
   await resumeScanRequests(ctx);
+  if (ctx.household.status === "SETTLING") await proposeClosingPayments(ctx);
 }

@@ -14,8 +14,10 @@ import { requirePermission } from "@/core/permissions";
 import { consumeRateLimit } from "@/core/rate-limit";
 import { loadEffectiveCategories } from "./categories.service";
 import { ExpenseInputError, fromDomain, requireActiveHousehold } from "./errors";
+import { insertShares, sharesOf } from "./expenses.repo";
 import { publishNewExpenseLedgers } from "./ledger";
-import { loadMembers, loadProfiles } from "./members";
+import { lockActiveMembers } from "./locks";
+import { loadGuardians, loadMembers, loadProfiles } from "./members";
 import { readSettings } from "./settings.service";
 
 // Importación de CSV bancario (docs/spec/02-gastos.md, RF-GAS-53). El fichero se analiza en el
@@ -167,7 +169,10 @@ export async function importExpenses(ctx: HouseholdContext, input: ImportCreateI
       throw new ExpenseInputError("INVALID_CATEGORY", "La categoría no existe en este hogar");
     }
 
+    // Como en el alta: miembros y tutores no cambian hasta confirmar.
+    await lockActiveMembers(tx);
     const members = await loadMembers(tx);
+    const guardians = await loadGuardians(tx, members);
     const active = members.filter((member) => member.active).map((member) => member.id);
     const settings = await readSettings(ctx, tx);
     const profiles = await loadProfiles(tx, members);
@@ -200,8 +205,8 @@ export async function importExpenses(ctx: HouseholdContext, input: ImportCreateI
     const fresh = rows.flatMap((row, index) => {
       const importFingerprint = fingerprints[index] as string;
       if (known.has(importFingerprint) && !lifted.has(importFingerprint)) return [];
-      const parts = fromDomain(() => computeSplit(row.amountCents, split, active));
-      return [{ id: createId(), row, importFingerprint, parts }];
+      const shares = sharesOf(fromDomain(() => computeSplit(row.amountCents, split, active)), guardians);
+      return [{ id: createId(), row, importFingerprint, shares }];
     });
 
     const created: typeof fresh = [];
@@ -235,19 +240,10 @@ export async function importExpenses(ctx: HouseholdContext, input: ImportCreateI
       created.push(...chunk.filter((item) => ids.has(item.id)));
     }
 
-    for (let start = 0; start < created.length; start += CHUNK) {
-      await tx
-        .insertInto("expenses_split")
-        .values(
-          created
-            .slice(start, start + CHUNK)
-            .flatMap(({ id, parts }) => parts.map((part) => ({ id: createId(), expenseId: id, memberId: part.memberId, amountCents: part.amountCents, inputValue: part.inputValue, createdAt: ctx.now, updatedAt: ctx.now }))),
-        )
-        .execute();
-    }
+    await insertShares(tx, created, ctx.now);
     await publishNewExpenseLedgers(
       tx,
-      created.map(({ id, row, parts }) => ({ id, amountCents: row.amountCents, date: row.date, paidByMemberId, splits: parts })),
+      created.map(({ id, row, shares }) => ({ id, amountCents: row.amountCents, date: row.date, paidByMemberId, shares })),
       ctx.now,
     );
 

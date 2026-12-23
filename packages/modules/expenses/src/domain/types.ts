@@ -574,7 +574,7 @@ export const memberBalanceSchema = z.object({
   /**
    * @since 50 Por quién responde este miembro como tutor, ya incluido en `balanceCents`. Solo si hay algo.
    * `amountCents`: partes que se le han cargado en TODOS los gastos (no es lo que queda por pagar).
-   * `carriedCents`: lo que ese miembro debía por gastos anteriores a tener tutores y ahora le toca a este.
+   * `carriedCents`: lo que ese miembro ya debía y asumió este tutor. También es un total, no lo pendiente.
    */
   assumed: z.array(z.object({ memberId: z.string(), amountCents: z.number().int().min(0), carriedCents: z.number().int().min(0) })).optional(),
 });

@@ -30,6 +30,7 @@ const manifest: ServerModuleManifest = {
     "expenses_import_tombstone",
     "expenses_member_guardian",
     "expenses_split_charge",
+    "expenses_guardian_transfer",
     "expenses_shared_expense",
   ],
   router: () => import("./api/router").then((m) => m.expensesRouter),
@@ -65,6 +66,11 @@ const manifest: ServerModuleManifest = {
     {
       event: "core.attachment.deleted",
       handler: () => import("./server/receipt-attachments.service").then((m) => m.onAttachmentDeleted),
+    },
+    // El hogar pasa a «Saldando cuentas»: se proponen los pagos del plan completo (RF-GAS-42). Idempotente.
+    {
+      event: "core.household.statusChanged",
+      handler: () => import("./server/closing.service").then((m) => m.onHouseholdStatusChanged),
     },
   ],
   providers: {

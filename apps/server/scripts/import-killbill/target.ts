@@ -319,6 +319,9 @@ async function loadLedger(db: Db, plan: ImportPlan, now: Date): Promise<LoadResu
   const stale = posted.filter((tx) => !plannedKeys.has(`${tx.householdId}|${tx.dedupeKey}`)).map((tx) => tx.id);
   replace.push(...stale);
   result.transactionsRemoved = stale.length;
+  // killbill no tiene tutores: al reponer sus partes, lo cargado a un tutor al editar el gasto en fogarr ya no
+  // vale y dejaría el asiento sin cuadrar con sus cargos (RF-GAS-19).
+  for (const part of chunks(plan.tables.expenses_expense.map((row) => row.id))) await db.deleteFrom("expenses_split_charge").where("expenseId", "in", part).execute();
   for (const part of chunks(replace)) await db.deleteFrom("expenses_ledger_transaction").where("id", "in", part).execute();
   for (const part of chunks(insert)) {
     await db

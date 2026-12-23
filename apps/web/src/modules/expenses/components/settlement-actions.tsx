@@ -4,6 +4,7 @@ import { isSettlementConflict, useSettlementActions } from "@fogarr/module-expen
 import type { Settlement } from "@fogarr/module-expenses/domain/types";
 import { failureText } from "@/core/api";
 import { Button, ConfirmDialog, TextField } from "@/ui";
+import { isProposed } from "./settlement-row";
 
 type Asking = "reject" | "cancel" | "void" | null;
 
@@ -121,7 +122,7 @@ export function SettlementActions({ householdId, settlement, only, onEdit }: { h
           onCancel={close}
           onConfirm={confirmAsked}
         >
-          <p>{t(`expenses.settlements.ask.${asking}.body`)}</p>
+          <p>{t(asking === "reject" && isProposed(settlement) ? "expenses.settlements.closingRejectBody" : `expenses.settlements.ask.${asking}.body`)}</p>
           {asking === "reject" ? <TextField label={t("expenses.settlements.reason")} value={reason} maxLength={500} onChange={(event) => setReason(event.target.value)} /> : null}
           {asked?.isError ? (
             <p role="alert" className="text-danger">

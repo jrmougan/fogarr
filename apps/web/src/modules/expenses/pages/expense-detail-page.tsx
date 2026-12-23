@@ -1,4 +1,4 @@
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { useTranslations } from "use-intl";
 import { useMembers } from "@fogarr/core/client";
@@ -13,9 +13,11 @@ import { can, type HouseholdView, type WebRegistry } from "@/core/household";
 import { Button, Card, ConfirmDialog } from "@/ui";
 import { ColorDot } from "../components/color-dot";
 import { ExpenseAllocationRow } from "../components/expense-allocation";
+import { GuardianCharges } from "../components/guardian-charges";
 import { OriginValue, useOriginTitle } from "../components/origin-value";
 import { SettledBalanceNotice } from "../components/settled-balance-notice";
 import { SettlingNotice } from "../components/settling-notice";
+import { ShareExpense, SharedNotice, type SharedExpense } from "../components/share-expense";
 import { useMoney } from "../components/use-money";
 import { useRecurrenceLabel } from "../components/use-recurrence-label";
 
@@ -35,6 +37,9 @@ export function ExpenseDetailPage({ household, registry, expenseId, onRemoved }:
   const remove = useRemoveExpense();
   const allocatedTo = useOriginTitle(household.id, expense.data?.allocation);
   const [confirming, setConfirming] = useState(false);
+  const navigate = useNavigate();
+  // El gasto ya no está en este hogar (RF-GAS-08): se dice dónde está en vez de «no existe».
+  const [shared, setShared] = useState<(SharedExpense & { from: string }) | null>(null);
   const params = { householdId: household.id };
 
   const back = (
@@ -42,6 +47,15 @@ export function ExpenseDetailPage({ household, registry, expenseId, onRemoved }:
       ← {t("expenses.detail.back")}
     </Link>
   );
+  // La ruta es la misma al abrirlo allí: el aviso es solo del gasto que se pasó.
+  if (shared?.from === expenseId) {
+    return (
+      <div className="flex flex-col gap-4">
+        {back}
+        <SharedNotice shared={shared} />
+      </div>
+    );
+  }
   if (expense.isPending) return <p className="text-sm text-muted">{t("common.loading")}</p>;
   if (expense.isError || !expense.data) {
     return (
@@ -183,9 +197,10 @@ export function ExpenseDetailPage({ household, registry, expenseId, onRemoved }:
         <p className="text-sm text-muted">{data.splitSummary}</p>
         <ul className="flex flex-col gap-1" data-testid="expense-splits">
           {data.splits.map((split) => (
-            <li key={split.memberId} className="flex items-center justify-between gap-3 text-sm" data-member={name(split.memberId)}>
+            <li key={split.memberId} className="flex flex-wrap items-center justify-between gap-x-3 text-sm" data-member={name(split.memberId)}>
               <span>{name(split.memberId)}</span>
               <span className="tabular-nums">{money(split.amountCents, data.currency)}</span>
+              {split.chargedTo ? <GuardianCharges charges={split.chargedTo} currency={data.currency} name={name} /> : null}
             </li>
           ))}
         </ul>
@@ -256,6 +271,18 @@ export function ExpenseDetailPage({ household, registry, expenseId, onRemoved }:
             <Button variant="secondary" onClick={() => setConfirming(true)} data-testid="expense-delete">
               {t("expenses.detail.delete")}
             </Button>
+          ) : null}
+          {canEdit && household.type === "PERSONAL" ? (
+            <ShareExpense
+              householdId={household.id}
+              expense={data}
+              refetch={expense.refetch}
+              onShared={(result) => {
+                // Con algo que contar se queda aquí con el enlace; si no, se abre en su hogar nuevo.
+                if (result.already || result.discardedTags.length > 0) setShared({ ...result, from: expenseId });
+                else void navigate({ to: "/h/$householdId/expenses/$expenseId", params: { householdId: result.householdId, expenseId: result.expenseId } });
+              }}
+            />
           ) : null}
           {canEdit ? (
             <Button asChild>

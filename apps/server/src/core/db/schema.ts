@@ -39,7 +39,7 @@ export type CoreRotationMode = "DAY" | "OCCURRENCE" | "WEEK";
 
 export type CoreSyncOp = "DELETE" | "UPSERT";
 
-export type ExpensesLedgerKind = "EXPENSE" | "SETTLEMENT" | "SETTLEMENT_VOID";
+export type ExpensesLedgerKind = "EXPENSE" | "GUARDIAN_TRANSFER" | "SETTLEMENT" | "SETTLEMENT_VOID";
 
 export type ExpensesReceiptScanStatus = "EMPTY" | "FAILED" | "PARTIAL" | "SUCCEEDED";
 
@@ -767,6 +767,17 @@ export interface ExpensesExpenseTag {
   tagId: string;
 }
 
+export interface ExpensesGuardianTransfer {
+  amountCents: number;
+  createdAt: Generated<Timestamp>;
+  date: string;
+  dependentMemberId: string;
+  expenseId: string | null;
+  guardianMemberId: string;
+  householdId: string;
+  id: string;
+}
+
 export interface ExpensesImportTombstone {
   createdAt: Generated<Timestamp>;
   householdId: string;
@@ -800,6 +811,7 @@ export interface ExpensesLedgerTransaction {
   createdAt: Generated<Timestamp>;
   dedupeKey: string;
   expenseId: string | null;
+  guardianTransferId: string | null;
   householdId: string;
   id: string;
   kind: ExpensesLedgerKind;
@@ -1879,6 +1891,7 @@ export interface DB {
   expenses_category: ExpensesCategory;
   expenses_expense: ExpensesExpense;
   expenses_expense_tag: ExpensesExpenseTag;
+  expenses_guardian_transfer: ExpensesGuardianTransfer;
   expenses_import_tombstone: ExpensesImportTombstone;
   expenses_ledger_account: ExpensesLedgerAccount;
   expenses_ledger_entry: ExpensesLedgerEntry;

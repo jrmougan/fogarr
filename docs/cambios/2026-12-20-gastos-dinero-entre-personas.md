@@ -1,6 +1,6 @@
 # Gastos: dinero entre personas
 
-Estado: propuesto
+- **Estado:** propuesto
 
 ## Por qué
 
@@ -34,8 +34,8 @@ Tutores:
 7. Solo tiene tutores un miembro activo sin cuenta; solo lo es un miembro activo con cuenta. Los cambian
    `OWNER` y `ADMIN`.
 8. Lo cargado queda en cada gasto (`expenses_split_charge`). Editarlo conserva los tutores de entonces.
-9. Lo que el menor ya debía se suma a sus tutores al enseñar saldos y plan, sin tocar el libro. Lo que se le
-   debe a él sigue siendo suyo.
+9. Lo que el menor ya debía lo asumen sus tutores al nombrarlos, a partes iguales, con su asiento. Ya es de
+   ellos: cambiar o quitar tutores no lo mueve. Lo que se le debe a él sigue siendo suyo.
 10. Si un tutor sale, responden los demás; si no queda ninguno o el menor pasa a tener cuenta, los gastos
     nuevos vuelven a ser suyos.
 
@@ -43,6 +43,8 @@ Saldar cuentas:
 
 11. fogarr propone pagos; nadie los da por hechos: los confirma quien cobra. Descuentan lo ya pendiente.
 12. Volver a «Activo» no cancela las propuestas.
+13. Registrar a mano un pago igual al propuesto (mismas personas e importe) lo sustituye.
+14. Pasar un gasto que arrastra su serie exige poder gestionar series en el destino.
 
 ## Fuera de alcance
 

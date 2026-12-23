@@ -86,6 +86,7 @@ export const TABLE_SCOPES = {
   expenses_import_tombstone: "tenant",
   expenses_member_guardian: "tenant",
   expenses_split_charge: "tenant",
+  expenses_guardian_transfer: "tenant",
   expenses_shared_expense: "tenant",
   lists_list: "tenant",
   lists_item: "tenant",

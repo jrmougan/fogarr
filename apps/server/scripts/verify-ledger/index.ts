@@ -1,5 +1,5 @@
-// `fogarr verify-ledger`: regenera el libro mayor de Gastos desde las partes de los gastos y
-// las liquidaciones y lo compara con el guardado, SIN escribir nada (docs/spec/02-gastos.md,
+// `fogarr verify-ledger`: regenera el libro mayor de Gastos desde las partes de los gastos, lo
+// cargado a los tutores y las liquidaciones y lo compara con el guardado, SIN escribir nada (docs/spec/02-gastos.md,
 // §4.4; docs/cambios/2026-12-11-invariantes-contables-en-la-base-de-datos.md). Los
 // disparadores de la migración `expenses/0010` impiden descuadrar el libro desde entonces;
 // esta orden revisa también lo escrito antes, o lo que se haya tocado a mano.
@@ -20,8 +20,8 @@ const USAGE = `Uso: fogarr verify-ledger [--household <id>]…
 
   --household <id>   Solo ese hogar (se puede repetir). Por defecto, todos.
 
-  Diferencias: SPLIT_SUM (las partes no suman el importe), UNBALANCED (un asiento no suma
-  cero o no tiene entradas), MISSING (falta un asiento), UNEXPECTED (sobra un asiento) y
+  Diferencias: SPLIT_SUM (las partes no suman el importe), CHARGE_INVALID (lo cargado a los
+  tutores de un miembro no es su parte), UNBALANCED (un asiento no suma cero o no tiene entradas), MISSING (falta un asiento), UNEXPECTED (sobra un asiento) y
   MISMATCH (tipo, importe, fecha, origen o entradas distintos).
   Sale con 0 si todo cuadra y con 1 si hay alguna diferencia.`;
 
@@ -31,13 +31,12 @@ export interface HouseholdLedgerReport {
 }
 
 /** Agrupa filas por clave sin copiar la lista en cada fila (un hogar puede tener miles). */
-function groupBy<T extends { memberId: string; amountCents: number }>(rows: readonly T[], key: (row: T) => string): Map<string, Array<{ memberId: string; amountCents: number }>> {
-  const groups = new Map<string, Array<{ memberId: string; amountCents: number }>>();
+function groupBy<T>(rows: readonly T[], key: (row: T) => string): Map<string, T[]> {
+  const groups = new Map<string, T[]>();
   for (const row of rows) {
     const group = groups.get(key(row));
-    const item = { memberId: row.memberId, amountCents: row.amountCents };
-    if (group) group.push(item);
-    else groups.set(key(row), [item]);
+    if (group) group.push(row);
+    else groups.set(key(row), [row]);
   }
   return groups;
 }
@@ -51,6 +50,7 @@ export async function verifyHouseholdLedger(db: Kysely<DB>, householdId: string)
     .execute(async (trx) => {
       const expenses = await trx.selectFrom("expenses_expense").select(["id", "amountCents", "date", "paidByMemberId"]).where("householdId", "=", householdId).execute();
       const splits = await trx.selectFrom("expenses_split").select(["expenseId", "memberId", "amountCents"]).where("householdId", "=", householdId).execute();
+      const charges = await trx.selectFrom("expenses_split_charge").select(["expenseId", "dependentMemberId", "guardianMemberId", "amountCents"]).where("householdId", "=", householdId).execute();
       const settlements = await trx.selectFrom("expenses_settlement").select(["id", "fromMemberId", "toMemberId", "amountCents", "date", "status"]).where("householdId", "=", householdId).execute();
       const transactions = await trx
         .selectFrom("expenses_ledger_transaction")
@@ -65,10 +65,11 @@ export async function verifyHouseholdLedger(db: Kysely<DB>, householdId: string)
         .execute();
 
       const splitsOf = groupBy(splits, (split) => split.expenseId);
+      const chargesOf = groupBy(charges, (charge) => charge.expenseId);
       const entriesOf = groupBy(entries, (entry) => entry.transactionId);
 
       return compareLedger({
-        expenses: expenses.map((expense) => ({ ...expense, splits: splitsOf.get(expense.id) ?? [] })),
+        expenses: expenses.map((expense) => ({ ...expense, splits: splitsOf.get(expense.id) ?? [], charges: chargesOf.get(expense.id) ?? [] })),
         settlements,
         transactions: transactions.map((transaction): LedgerTransaction => ({ ...transaction, entries: entriesOf.get(transaction.id) ?? [] })),
       });

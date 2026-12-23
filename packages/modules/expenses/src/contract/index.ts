@@ -490,7 +490,7 @@ export const expensesContract = {
       .route({ method: "PUT", path: householdRoute("/expenses/member-profiles/{memberId}"), summary: "Cambia el perfil de reparto de un miembro" })
       .input(memberParams.extend(memberProfileSetInputSchema.shape))
       .output(memberProfileSchema),
-    // Solo cambia los gastos nuevos; lo que el miembro ya debiera se suma a sus tutores al calcular los saldos, sin tocar el libro (RF-GAS-19).
+    // Solo cambia los gastos nuevos; lo que el miembro ya debiera lo asumen sus tutores en ese momento, con su propio asiento (RF-GAS-19).
     setGuardians: base
       .meta({ module: "expenses", permission: "expenses.settings.manage", since: 50 })
       .errors({

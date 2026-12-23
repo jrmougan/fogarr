@@ -14,19 +14,21 @@ import { useSplitEditor } from "@fogarr/module-expenses/client/use-split-editor"
 import { useCreateTag, useTags } from "@fogarr/module-expenses/client/use-tags";
 import { DEFAULT_CATEGORY_KEY } from "@fogarr/module-expenses/domain/categories";
 import { checkExpenseDraft, DESCRIPTION_MAX, expenseCreateInput, expenseUpdateInput, NOTES_MAX } from "@fogarr/module-expenses/domain/expense-draft";
+import { guardianshipForDraft } from "@fogarr/module-expenses/domain/guardian-draft";
 import { latestExpenseDate } from "@fogarr/module-expenses/domain/policy";
 import { followsLinesAtStart, itemizesAfterAssigning, receiptSubmission } from "@fogarr/module-expenses/domain/receipt-draft";
-import { accountlessHint, defaultDraft, draftFromSplits, formatAmountInput, type SplitDraft } from "@fogarr/module-expenses/domain/split-draft";
+import { defaultDraft, draftFromSplits, formatAmountInput, type SplitDraft } from "@fogarr/module-expenses/domain/split-draft";
 import { recalculateExpenseSplit } from "@fogarr/module-expenses/domain/receipt";
-import { SplitError, type SplitPart, type SplitProfile } from "@fogarr/module-expenses/domain/splits";
+import { SplitError, type SplitPart } from "@fogarr/module-expenses/domain/splits";
 import { EXPENSE_RECURRING_UNITS, type ExpenseRecurringUnit } from "@fogarr/module-expenses/domain/recurring";
 import { recreateDraft, recurringRecreateInput } from "@fogarr/module-expenses/domain/recurring-draft";
-import { SUPPORTED_SPLIT_STRATEGIES, type Category, type Expense, type InputSplitStrategy, type ReceiptScan, type RecurringSeries, type Tag } from "@fogarr/module-expenses/domain/types";
+import { SUPPORTED_SPLIT_STRATEGIES, type Category, type Expense, type InputSplitStrategy, type MemberProfile, type ReceiptScan, type RecurringSeries, type Tag } from "@fogarr/module-expenses/domain/types";
 import { errorCode, failureText } from "@/core/api";
 import { can, type HouseholdView } from "@/core/household";
 import { Button, Card, cn, SelectField, TextField } from "@/ui";
 import { ColorDot } from "./color-dot";
 import { ReceiptSection } from "./receipt-section";
+import { SplitFields } from "./split-fields";
 import { useMoney } from "./use-money";
 import { useRecurrenceLabel } from "./use-recurrence-label";
 
@@ -34,7 +36,7 @@ interface FormData {
   members: Member[];
   categories: Category[];
   tags: Tag[];
-  profiles: SplitProfile[];
+  profiles: MemberProfile[];
   defaultStrategy: "EQUAL" | "SHARES";
   timezone: string;
   currency: string;
@@ -127,7 +129,7 @@ export function ExpenseForm(props: ExpenseFormProps) {
 
 function LoadedForm({ household, expense: openedExpense, replaces, onSaved, onReplaced, onCancel, onReload, data, storedScan = null }: ExpenseFormProps & { data: FormData }) {
   const t = useTranslations();
-  const { money, decimal } = useMoney();
+  const { decimal } = useMoney();
   const ruleLabel = useRecurrenceLabel();
   const create = useCreateExpense();
   const update = useUpdateExpense();
@@ -261,25 +263,18 @@ function LoadedForm({ household, expense: openedExpense, replaces, onSaved, onRe
       splitError = error instanceof SplitError ? error.code : "SPLIT_INVALID";
     }
   }
-  const partOf = (memberId: string) => parts?.find((part) => part.memberId === memberId)?.amountCents;
   const touch = () => {
     setSplitTouched(true);
     setSplitEdited(true);
   };
-  const valued = draft.strategy === "CUSTOM" || draft.strategy === "PERCENT" || draft.strategy === "SHARES";
   // Quienes participan en el gasto: a ellos, y solo a ellos, se les asignan líneas (RF-GAS-26 CA4).
   const participantIds = expense && !splitTouched ? expense.splits.map((split) => split.memberId) : draft.participants;
   const participants = allowedMembers.filter((member) => participantIds.includes(member.id));
-  // Participa alguien sin cuenta (un niño, sin tutores en el MVP): se desaconseja y se propone
-  // repartir por pesos entre los adultos o quitarlo, sin bloquear el guardado (RF-GAS-18 CA4).
-  const hint = personal
-    ? null
-    : accountlessHint(
-        participantIds,
-        allowedMembers.map((member) => ({ id: member.id, hasAccount: member.hasAccount, active: member.status === "ACTIVE" })),
-        parts,
-      );
-  const nameList = (ids: readonly string[]) => ids.map((id) => allowedMembers.find((member) => member.id === id)?.displayName ?? "").join(", ");
+  // Quién pagaría la parte de quien tiene tutores: al editar, los de entonces (RF-GAS-19 CA3).
+  const guardianship = useMemo(
+    () => guardianshipForDraft(data.members.map((member) => ({ id: member.id, hasAccount: member.hasAccount, active: member.status === "ACTIVE" })), data.profiles, expense?.splits),
+    [data.members, data.profiles, expense],
+  );
   const strategies: InputSplitStrategy[] = hasLines || draft.strategy === "ITEMIZED" ? [...SUPPORTED_SPLIT_STRATEGIES, "ITEMIZED"] : [...SUPPORTED_SPLIT_STRATEGIES];
   const linesValid = review.summary.inputs !== null;
   // Qué reparto se envía, con las mismas reglas que la aplicación: en el hogar personal, ninguno
@@ -368,15 +363,6 @@ function LoadedForm({ household, expense: openedExpense, replaces, onSaved, onRe
     );
   }
 
-  const remainingText = () => {
-    if (preview.remaining === null || preview.remaining === 0 || !splitTouched) return null;
-    if (draft.strategy === "CUSTOM") {
-      return preview.remaining > 0 ? t("expenses.form.missing", { amount: money(preview.remaining, data.currency) }) : t("expenses.form.over", { amount: money(-preview.remaining, data.currency) });
-    }
-    const points = Math.abs(preview.remaining) / 100;
-    return preview.remaining > 0 ? t("expenses.form.missingPercent", { percent: points }) : t("expenses.form.overPercent", { percent: points });
-  };
-  const remaining = remainingText();
   // Las etiquetas del gasto que ya no están en la lista (recién creadas en otra pestaña) no se pierden.
   const tagChoices = [...data.tags, ...(expense?.tags.filter((tag) => !data.tags.some((known) => known.id === tag.id)) ?? [])];
 
@@ -486,93 +472,19 @@ function LoadedForm({ household, expense: openedExpense, replaces, onSaved, onRe
       {/* En el hogar personal el gasto es entero de su dueño: no hay nada que repartir (RF-GAS-03). */}
       {household.type !== "PERSONAL" ? (
       <Card title={t("expenses.form.split")}>
-        <SelectField
-          label={t("expenses.form.strategy")}
-          value={draft.strategy}
-          onChange={(event) => {
-            touch();
-            editor.setStrategy(event.target.value as InputSplitStrategy);
-          }}
-          options={strategies.map((value) => ({ value, label: t(`expenses.strategy.${value}`) }))}
+        <SplitFields
+          editor={editor}
+          members={allowedMembers}
+          strategies={strategies}
+          participantIds={participantIds}
+          parts={parts}
+          error={amountCents === null ? null : splitError}
+          showRemaining={splitTouched}
+          guardianship={guardianship}
+          name={(memberId) => data.members.find((member) => member.id === memberId)?.displayName ?? t("expenses.detail.unknownMember")}
+          currency={data.currency}
+          onTouch={touch}
         />
-        <ul className="flex flex-col gap-2" data-testid="split-editor">
-          {allowedMembers.map((member) => {
-            const included = draft.participants.includes(member.id);
-            const part = partOf(member.id);
-            const label = member.status === "ACTIVE" ? member.displayName : t("expenses.form.formerMember", { name: member.displayName });
-            return (
-              <li key={member.id} className="flex flex-wrap items-center gap-3 rounded-card border border-border p-3" data-member={member.displayName}>
-                <label className="flex min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-3">
-                  <input
-                    type={draft.strategy === "EXCLUSIVE" ? "radio" : "checkbox"}
-                    name="split-participant"
-                    className="size-4 accent-primary"
-                    checked={included}
-                    onChange={(event) => {
-                      touch();
-                      const included = draft.strategy === "EXCLUSIVE" ? true : event.target.checked;
-                      editor.toggle(member.id, included);
-                    }}
-                  />
-                  <span className="truncate text-sm font-medium">{label}</span>
-                </label>
-                {valued && included ? (
-                  <input
-                    aria-label={t(`expenses.form.valueOf.${draft.strategy}`, { name: member.displayName })}
-                    className="min-h-11 w-24 rounded-card border border-border bg-background px-3 text-right text-base text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                    inputMode={draft.strategy === "SHARES" ? "numeric" : "decimal"}
-                    value={draft.values[member.id] ?? ""}
-                    onChange={(event) => {
-                      touch();
-                      editor.setValue(member.id, event.target.value);
-                    }}
-                  />
-                ) : null}
-                <span className="w-24 text-right text-sm tabular-nums text-muted" data-testid="split-part">
-                  {part === undefined ? "—" : money(part, data.currency)}
-                </span>
-              </li>
-            );
-          })}
-        </ul>
-        {hint ? (
-          <div role="note" className="flex flex-col gap-2 rounded-card border border-primary p-3" data-testid="split-accountless-hint">
-            <p className="text-sm">{t("expenses.form.accountlessHint", { count: hint.accountless.length, names: nameList(hint.accountless) })}</p>
-            <div className="flex flex-wrap gap-2">
-              <Button
-                variant="secondary"
-                data-testid="split-accountless-shares"
-                onClick={() => {
-                  touch();
-                  editor.shareAmong(hint.adults);
-                }}
-              >
-                {t("expenses.form.accountlessShares")}
-              </Button>
-              {hint.canExclude ? (
-                <Button
-                  variant="secondary"
-                  data-testid="split-accountless-exclude"
-                  onClick={() => {
-                    touch();
-                    editor.exclude(hint.accountless);
-                  }}
-                >
-                  {t("expenses.form.accountlessExclude", { names: nameList(hint.accountless) })}
-                </Button>
-              ) : null}
-            </div>
-          </div>
-        ) : null}
-        {remaining ? (
-          <p aria-live="polite" className="text-sm text-danger" data-testid="split-remaining">
-            {remaining}
-          </p>
-        ) : splitError && amountCents !== null ? (
-          <p aria-live="polite" className="text-sm text-danger" data-testid="split-error">
-            {t(`expenses.errors.${splitError}`)}
-          </p>
-        ) : null}
       </Card>
       ) : null}
 

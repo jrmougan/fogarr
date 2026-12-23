@@ -65,6 +65,44 @@ describe("verify-ledger: regenerar el libro y compararlo", () => {
     expect(wrongOrigin[0]?.detail).toBe("tipo SETTLEMENT ≠ EXPENSE; origen distinto");
   });
 
+  // m1 paga 1000; m2, sin cuenta, consume 600 a cargo de m3 y m4; m5 consume 400.
+  const guarded: LedgerExpense = {
+    ...lunch,
+    splits: [{ memberId: "m2", amountCents: 600 }, { memberId: "m5", amountCents: 400 }],
+    charges: [{ dependentMemberId: "m2", guardianMemberId: "m3", amountCents: 300 }, { dependentMemberId: "m2", guardianMemberId: "m4", amountCents: 300 }],
+  };
+  const guardedTx: LedgerTransaction = {
+    ...lunchTx,
+    entries: [{ memberId: "m1", amountCents: 1000 }, { memberId: "m3", amountCents: -300 }, { memberId: "m4", amountCents: -300 }, { memberId: "m5", amountCents: -400 }],
+  };
+  const codes = (expense: LedgerExpense, transactions: LedgerTransaction[]) => compareLedger({ expenses: [expense], settlements: [], transactions }).map((difference) => difference.code);
+
+  it("RF-GAS-19 CA3: el asiento se regenera con lo cargado a los tutores en ese gasto; a nombre del menor es MISMATCH", () => {
+    expect(codes(guarded, [guardedTx])).toEqual([]);
+    expect(codes(guarded, [{ ...lunchTx, entries: [{ memberId: "m1", amountCents: 1000 }, { memberId: "m2", amountCents: -600 }, { memberId: "m5", amountCents: -400 }] }])).toEqual(["MISMATCH"]);
+    expect(codes(guarded, [])).toEqual(["MISSING"]);
+  });
+
+  it("RF-GAS-19: unos cargos corruptos se señalan sin tumbar la orden", () => {
+    const [first, second] = guarded.charges as [NonNullable<LedgerExpense["charges"]>[number], NonNullable<LedgerExpense["charges"]>[number]];
+    const detail = (charges: LedgerExpense["charges"]) => compareLedger({ expenses: [{ ...guarded, charges: charges ?? [] }], settlements: [], transactions: [guardedTx] }).filter((difference) => difference.code === "CHARGE_INVALID").map((difference) => difference.detail);
+    expect(detail([first, { ...second, amountCents: 299 }])).toEqual(["m2: cargos 599 ≠ parte 600"]);
+    expect(detail([{ ...first, amountCents: -1 }, { ...second, amountCents: 601 }])).toEqual(["m2: hay un cargo negativo"]);
+    expect(detail([first, second, { dependentMemberId: "m9", guardianMemberId: "m3", amountCents: 5 }])).toEqual(["m9: no participa en el gasto"]);
+    expect(detail([first, first])).toEqual(["m2: hay cargos repetidos a un tutor"]);
+    expect(detail([first, { ...second, guardianMemberId: "m2" }])).toEqual(["m2: se carga a sí mismo"]);
+  });
+
+  it("RF-GAS-19: un cargo corrupto no tapa lo demás: partes, asiento descuadrado, fecha, entradas de otros y asiento que falta", () => {
+    const broken: LedgerExpense = { ...guarded, charges: [{ dependentMemberId: "m2", guardianMemberId: "m3", amountCents: 1 }, { dependentMemberId: "m2", guardianMemberId: "m4", amountCents: 1 }] };
+    expect(codes(broken, [guardedTx])).toEqual(["CHARGE_INVALID"]);
+    expect(codes(broken, [])).toEqual(["CHARGE_INVALID", "MISSING"]);
+    expect(codes(broken, [{ ...guardedTx, postedDate: "2026-02-01" }])).toEqual(["CHARGE_INVALID", "MISMATCH"]);
+    expect(codes(broken, [{ ...guardedTx, entries: guardedTx.entries.map((entry) => (entry.memberId === "m5" ? { ...entry, amountCents: -399 } : entry)) }])).toEqual(["CHARGE_INVALID", "MISMATCH", "UNBALANCED"]);
+    expect(codes(broken, [{ ...guardedTx, entries: guardedTx.entries.map((entry) => (entry.memberId === "m3" ? { ...entry, amountCents: -299 } : entry)) }])).toEqual(["CHARGE_INVALID", "UNBALANCED"]);
+    expect(codes({ ...broken, amountCents: 1001 }, [guardedTx])).toEqual(["CHARGE_INVALID", "SPLIT_SUM"]);
+  });
+
   it("RF-GAS-34 CA7: las opciones de la orden: --household repetible, --help y error de uso", () => {
     expect(parseVerifyLedgerArgs([])).toEqual({ households: [] });
     expect(parseVerifyLedgerArgs(["--household", "h1", "--household", "h2"])).toEqual({ households: ["h1", "h2"] });

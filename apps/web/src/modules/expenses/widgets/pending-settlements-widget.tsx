@@ -6,7 +6,7 @@ import { WidgetError, WidgetLoading } from "@/core/components";
 import type { WidgetProps } from "@/core/household";
 import { Card } from "@/ui";
 import { SettlementActions } from "../components/settlement-actions";
-import { useSettlementSentence } from "../components/settlement-row";
+import { ProposedHint, useSettlementSentence } from "../components/settlement-row";
 import { useMoney } from "../components/use-money";
 
 /**
@@ -46,6 +46,7 @@ export function PendingSettlementsWidget({ householdId, title }: WidgetProps) {
                 <span className="min-w-0">{sentence(settlement)}</span>
                 <span className="font-medium tabular-nums">{money(settlement.amountCents, settlement.currency)}</span>
               </Link>
+              <ProposedHint settlement={settlement} meId={me} name={name} />
               <SettlementActions householdId={householdId} settlement={settlement} only={["confirm", "reject"]} />
             </li>
           ))}

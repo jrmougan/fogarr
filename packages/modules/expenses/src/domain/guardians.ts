@@ -88,10 +88,9 @@ export function guardiansForEdit(
 }
 
 /**
- * Saldos que se ENSEÑAN y sobre los que se calcula el plan de pagos (RF-GAS-19 CA2): lo que un miembro con tutores deba
- * todavía por gastos anteriores a tenerlos lo ponen ellos a partes iguales, así que nunca sale como
- * deudor. Un saldo a su favor es suyo y no se toca. Conserva la suma y el orden, y no escribe nada en
- * el libro: si se le quitan los tutores, lo que quedara de esa deuda vuelve a ser suyo.
+ * Saldos PROYECTADOS sobre los que se calcula el plan (RF-GAS-19 CA2). Solo cuenta mientras hay pagos por
+ * confirmar a favor de un miembro con tutores: si al confirmarlos quedara debiendo, el plan ya lo pone a
+ * nombre de ellos. Lo que de verdad debe se pasa en el libro (`debtTransfers`). Conserva la suma y el orden.
  */
 export function balancesForPlan(balances: ReadonlyArray<{ memberId: string; balanceCents: number }>, guardians: Guardianship): Array<{ memberId: string; balanceCents: number }> {
   const next = balances.map((balance) => ({ ...balance }));
@@ -107,4 +106,56 @@ export function balancesForPlan(balances: ReadonlyArray<{ memberId: string; bala
     own.balanceCents = 0;
   }
   return next;
+}
+
+/** Deuda que cambia de manos entre un miembro y UN tutor. Positivo: el tutor la asume; negativo: se le devuelve. */
+export interface GuardianTransfer {
+  dependentMemberId: string;
+  guardianMemberId: string;
+  amountCents: number;
+}
+
+/**
+ * Lo que los tutores de un miembro asumen AHORA (RF-GAS-19 CA4): lo que debe en el libro, menos lo que ya
+ * ha declarado pagar y está por confirmar, a partes iguales. Sin deuda, nada. Un saldo a favor no se toca.
+ */
+export function debtTransfers(dependent: { memberId: string; balanceCents: number; pendingOutCents: number }, guardianIds: readonly string[]): GuardianTransfer[] {
+  const debt = -(dependent.balanceCents + dependent.pendingOutCents);
+  if (debt <= 0 || guardianIds.length === 0) return [];
+  return chargeAmong(debt, guardianIds)
+    .map((amountCents, index) => ({ dependentMemberId: dependent.memberId, guardianMemberId: guardianIds[index] as string, amountCents }))
+    .filter((transfer) => transfer.amountCents > 0);
+}
+
+/**
+ * Lo que se devuelve a los tutores al corregir o borrar un gasto anterior a ellos. `releasedCents` es cuánto baja
+ * la parte que el miembro tenía a su cargo en ese gasto; `balanceCents`, su saldo ya con el cambio. Se devuelve
+ * lo que le ha quedado a favor por esa bajada, sin pasar de lo asumido: así nadie le debe a él una deuda
+ * que nunca pagó. Se reparte en proporción a lo que asumió cada tutor, también quien ya no lo es.
+ */
+export function returnedTransfers(
+  dependent: { memberId: string; balanceCents: number },
+  releasedCents: number,
+  assumed: ReadonlyArray<{ guardianMemberId: string; amountCents: number }>,
+): GuardianTransfer[] {
+  const own = assumed.filter((item) => item.amountCents > 0);
+  const total = own.reduce((sum, item) => sum + item.amountCents, 0);
+  const cents = Math.min(releasedCents, dependent.balanceCents, total);
+  if (cents <= 0) return [];
+  return allocate(cents, own.map((item) => item.amountCents))
+    .map((amountCents, index) => ({ dependentMemberId: dependent.memberId, guardianMemberId: own[index]?.guardianMemberId as string, amountCents: -amountCents }))
+    .filter((transfer) => transfer.amountCents !== 0);
+}
+
+export const guardianTransferDedupeKey = (transferId: string): string => `guardian-transfer:${transferId}`;
+
+/** Asiento de un traspaso: el miembro deja de deber lo que pasa a deber su tutor. */
+export function guardianTransferEntries(transfer: GuardianTransfer): Array<{ memberId: string; amountCents: number }> {
+  if (!Number.isSafeInteger(transfer.amountCents) || transfer.amountCents === 0 || transfer.dependentMemberId === transfer.guardianMemberId) {
+    throw new RangeError("Un traspaso es un entero de céntimos distinto de cero entre dos miembros");
+  }
+  return [
+    { memberId: transfer.dependentMemberId, amountCents: transfer.amountCents },
+    { memberId: transfer.guardianMemberId, amountCents: -transfer.amountCents },
+  ];
 }

@@ -1,0 +1,521 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { MemberRole } from "@fogarr/core/kernel";
+import { addToPlainDate, todayIn } from "@fogarr/core/lib/dates";
+import { createId } from "@fogarr/core/lib/ids";
+import { balancesForPlan, chargesFor, type SplitCharge } from "@fogarr/module-expenses/domain/guardians";
+import { directBalances } from "@fogarr/module-expenses/domain/ledger";
+import type { Balances, Expense, MemberProfile } from "@fogarr/module-expenses/domain/types";
+import { createAccountHarness, ORIGIN, type Person } from "@/core/account/testing";
+import { settleLastSeen } from "@/core/auth";
+import { loadEnv } from "@/core/config";
+import { tenantDb } from "@/core/db";
+import { holdInTransaction, integrationDatabaseAvailable, integrationDb, useFreshDatabase, waitForLockWaiters, type FreshDatabase } from "@/core/testing/integration";
+import { seedExpenses } from "@/modules/expenses/seed";
+import { materializeHousehold } from "@/modules/expenses/server/recurring.service";
+import { registry } from "@/modules/registry";
+import { verifyHouseholdLedger } from "../scripts/verify-ledger";
+import { createApp } from "./app";
+import { bootstrap, type Bootstrapped } from "./bootstrap";
+
+// Tutores económicos (docs/spec/02-gastos.md, RF-GAS-19) de extremo a extremo contra PostgreSQL real.
+// Cada prueba trabaja en un hogar nuevo.
+
+const TZ = "Europe/Madrid";
+const today = () => todayIn(TZ, new Date());
+const H = (householdId: string, rest = "") => `/api/v1/households/${householdId}${rest}`;
+
+describe.skipIf(!integrationDatabaseAvailable())("gastos: tutores económicos (PostgreSQL)", () => {
+  let database: FreshDatabase;
+  let deps: Bootstrapped;
+  let app: ReturnType<typeof createApp>;
+  const dataDir = mkdtempSync(path.join(tmpdir(), "fogarr-guardians-"));
+  const h = createAccountHarness(() => app);
+  const db = () => integrationDb();
+  let ana: Person;
+  let dani: Person;
+  let carlos: Person;
+  let eva: Person;
+
+  beforeAll(async () => {
+    database = await useFreshDatabase("fogarr_guardians");
+    deps = await bootstrap(
+      registry,
+      loadEnv({ DATABASE_URL: database.url, FOGARR_URL: ORIGIN, FOGARR_SECRET: "int-0123456789abcdef0123456789abcdef0123456789", FOGARR_WORKER: "off", FOGARR_PUSH: "off", FOGARR_REGISTRATION: "open", FOGARR_TRUST_PROXY: "true", FOGARR_DATA_DIR: dataDir }),
+    );
+    app = createApp(deps);
+    await seedExpenses({ db: db() });
+    ana = await h.createPerson("Ana");
+    dani = await h.createPerson("Dani");
+    carlos = await h.createPerson("Carlos");
+    eva = await h.createPerson("Eva");
+  });
+  afterAll(async () => {
+    await settleLastSeen();
+    await deps?.jobs.stop();
+    await database?.drop();
+    rmSync(dataDir, { recursive: true, force: true });
+  });
+
+  interface Home {
+    id: string;
+    /** En orden canónico: Ana (OWNER), Dani (ADMIN), Carlos (MEMBER), Eva (LIMITED) y dos niños sin cuenta. */
+    m: { ana: string; dani: string; carlos: string; eva: string; nico: string; lola: string };
+    E(rest?: string): string;
+  }
+
+  let tick = 0;
+  async function join(householdId: string, displayName: string, role: MemberRole, person?: Person): Promise<string> {
+    const id = createId();
+    tick += 1;
+    await db().insertInto("core_member").values({ id, householdId, userId: person?.id ?? null, displayName, role, joinedAt: new Date(Date.UTC(2030, 0, 1, 0, 0, tick)) }).execute();
+    return id;
+  }
+  async function newHome(name: string): Promise<Home> {
+    const id = await h.createHousehold(ana, name);
+    return {
+      id,
+      m: {
+        ana: await h.memberId(id, ana),
+        dani: await join(id, "Dani", "ADMIN", dani),
+        carlos: await join(id, "Carlos", "MEMBER", carlos),
+        eva: await join(id, "Eva", "LIMITED", eva),
+        nico: await join(id, "Nico", "LIMITED"),
+        lola: await join(id, "Lola", "LIMITED"),
+      },
+      E: (rest = "") => H(id, `/expenses${rest}`),
+    };
+  }
+
+  const setGuardians = (home: Home, memberId: string, guardianMemberIds: string[], person: Person = ana) => h.as(person).send("PUT", home.E(`/member-profiles/${memberId}/guardians`), { guardianMemberIds });
+  async function guard(home: Home, memberId: string, guardianMemberIds: string[]): Promise<MemberProfile> {
+    const reply = await setGuardians(home, memberId, guardianMemberIds);
+    expect(reply.status, reply.text).toBe(200);
+    return reply.json as MemberProfile;
+  }
+  /** Reparto a medida: `{ miembro: céntimos }`. */
+  const custom = (parts: Record<string, number>) => ({ strategy: "CUSTOM", participants: Object.entries(parts).map(([memberId, value]) => ({ memberId, value })) });
+  const sum = (parts: Record<string, number>) => Object.values(parts).reduce((total, cents) => total + cents, 0);
+  async function spend(home: Home, paidByMemberId: string, parts: Record<string, number>, body: Record<string, unknown> = {}): Promise<Expense> {
+    return (await h.as(ana).ok("POST", home.E("/expenses"), { description: "Gasto", amountCents: sum(parts), paidByMemberId, split: custom(parts), ...body })).json;
+  }
+  const edit = async (home: Home, id: string, body: Record<string, unknown>): Promise<Expense> => (await h.as(ana).ok("PATCH", home.E(`/expenses/${id}`), body)).json;
+  const balancesOf = async (home: Home, person: Person = ana): Promise<Balances> => (await h.as(person).ok("GET", home.E("/balances"))).json;
+  const shownOf = async (home: Home) => Object.fromEntries((await balancesOf(home)).members.map((row) => [row.memberId, row.balanceCents]));
+  const planOf = async (home: Home) => (await balancesOf(home)).plan.map((payment) => [payment.fromMemberId, payment.toMemberId, payment.amountCents]);
+  const chargedOf = (expense: Expense, memberId: string) => expense.splits.find((split) => split.memberId === memberId)?.chargedTo;
+
+  /** Entradas del asiento de un gasto, por miembro; `null` si no tiene asiento. */
+  async function entriesOf(home: Home, expenseId: string): Promise<Record<string, number> | null> {
+    const rows = await db()
+      .selectFrom("expenses_ledger_entry as e")
+      .innerJoin("expenses_ledger_transaction as t", "t.id", "e.transactionId")
+      .innerJoin("expenses_ledger_account as a", "a.id", "e.accountId")
+      .select(["a.memberId", "e.amountCents"])
+      .where("t.householdId", "=", home.id)
+      .where("t.expenseId", "=", expenseId)
+      .execute();
+    return rows.length === 0 ? null : Object.fromEntries(rows.map((row) => [row.memberId, row.amountCents]));
+  }
+  async function ledgerOf(home: Home): Promise<Map<string, number>> {
+    const rows = await db().selectFrom("expenses_ledger_entry as e").innerJoin("expenses_ledger_account as a", "a.id", "e.accountId").select(["a.memberId", "e.amountCents"]).where("e.householdId", "=", home.id).execute();
+    const totals = new Map<string, number>();
+    for (const row of rows) totals.set(row.memberId, (totals.get(row.memberId) ?? 0) + row.amountCents);
+    return totals;
+  }
+  const activityOf = async (home: Home, event: string) =>
+    ((await h.as(ana).ok("GET", H(home.id, "/activity?limit=100"))).json.items as Array<Record<string, any>>).filter((entry) => entry["event"] === event); // oxlint-disable-line typescript/no-explicit-any
+  const sound = async (home: Home) => expect(await verifyHouseholdLedger(db(), home.id)).toEqual([]);
+  const leave = (home: Home, memberId: string) => h.as(ana).ok("DELETE", H(home.id, `/members/${memberId}`), {});
+
+  it("RF-GAS-19 CA1: un niño con dos tutores y parte de 1000 → en el asiento −500 cada tutor y el niño nada; su consumo sigue siendo suyo", async () => {
+    const home = await newHome("CA1");
+    const profile = await guard(home, home.m.nico, [home.m.dani, home.m.ana, home.m.dani]);
+    expect(profile).toMatchObject({ memberId: home.m.nico, guardianMemberIds: [home.m.ana, home.m.dani] });
+    const expense = await spend(home, home.m.carlos, { [home.m.nico]: 1000 });
+    expect(await entriesOf(home, expense.id)).toEqual({ [home.m.carlos]: 1000, [home.m.ana]: -500, [home.m.dani]: -500 });
+    expect(expense.splits).toEqual([{ memberId: home.m.nico, amountCents: 1000, inputValue: 1000, chargedTo: [{ memberId: home.m.ana, amountCents: 500 }, { memberId: home.m.dani, amountCents: 500 }] }]);
+    const listed = (await h.as(carlos).ok("GET", home.E("/expenses"))).json.items[0] as Expense;
+    expect(listed.splits).toEqual(expense.splits);
+
+    const view = await balancesOf(home);
+    const row = (memberId: string) => view.members.find((candidate) => candidate.memberId === memberId);
+    expect(row(home.m.nico)).toMatchObject({ balanceCents: 0, projectedCents: 0, guardianMemberIds: [home.m.ana, home.m.dani] });
+    expect(row(home.m.ana)).toMatchObject({ balanceCents: -500, assumed: [{ memberId: home.m.nico, amountCents: 500, carriedCents: 0 }] });
+    expect(row(home.m.carlos)).not.toHaveProperty("assumed");
+    expect(row(home.m.lola)).not.toHaveProperty("guardianMemberIds");
+    expect(view.myDebts).toEqual([{ fromMemberId: home.m.ana, toMemberId: home.m.carlos, amountCents: 500 }]);
+
+    // La analítica del niño cuenta su parte, y la de su tutora no.
+    const share = async (memberId: string) => (await h.as(ana).ok("GET", home.E(`/analytics/summary?memberId=${memberId}`))).json;
+    expect(JSON.stringify(await share(home.m.nico))).toContain('"shareCents":1000');
+    expect(JSON.stringify(await share(home.m.ana))).not.toContain('"shareCents":500');
+    // Sin tutores, la salida no lleva el campo.
+    expect(chargedOf(await spend(home, home.m.carlos, { [home.m.lola]: 100 }), home.m.lola)).toBeUndefined();
+    await sound(home);
+  });
+
+  it("RF-GAS-19 CA1: el céntimo suelto va al primer tutor; una parte de un céntimo deja al segundo a 0 y no cuenta en lo asumido", async () => {
+    const home = await newHome("Céntimos");
+    await guard(home, home.m.nico, [home.m.ana, home.m.dani]);
+    const odd = await spend(home, home.m.carlos, { [home.m.nico]: 1001 });
+    expect(await entriesOf(home, odd.id)).toEqual({ [home.m.carlos]: 1001, [home.m.ana]: -501, [home.m.dani]: -500 });
+    await h.as(ana).ok("DELETE", home.E(`/expenses/${odd.id}`));
+    const cent = await spend(home, home.m.carlos, { [home.m.nico]: 1 });
+    expect(chargedOf(cent, home.m.nico)).toEqual([{ memberId: home.m.ana, amountCents: 1 }, { memberId: home.m.dani, amountCents: 0 }]);
+    expect(await entriesOf(home, cent.id)).toEqual({ [home.m.carlos]: 1, [home.m.ana]: -1 });
+    expect((await balancesOf(home)).members.find((row) => row.memberId === home.m.dani)).not.toHaveProperty("assumed");
+    await sound(home);
+  });
+
+  it("RF-GAS-19 CA2: la deuda anterior sale a nombre de los tutores en saldos y plan sin tocar el libro, y vuelve al quitarlos", async () => {
+    const home = await newHome("CA2");
+    await spend(home, home.m.carlos, { [home.m.nico]: 1001 });
+    expect(await planOf(home)).toEqual([[home.m.nico, home.m.carlos, 1001]]);
+    const before = await ledgerOf(home);
+
+    await guard(home, home.m.nico, [home.m.ana, home.m.dani]);
+    expect(await ledgerOf(home)).toEqual(before);
+    const view = await balancesOf(home);
+    expect(view.plan).toEqual([{ fromMemberId: home.m.ana, toMemberId: home.m.carlos, amountCents: 501 }, { fromMemberId: home.m.dani, toMemberId: home.m.carlos, amountCents: 500 }]);
+    expect(await shownOf(home)).toMatchObject({ [home.m.nico]: 0, [home.m.ana]: -501, [home.m.dani]: -500, [home.m.carlos]: 1001 });
+    expect(view.members.find((row) => row.memberId === home.m.ana)?.assumed).toEqual([{ memberId: home.m.nico, amountCents: 0, carriedCents: 501 }]);
+
+    // Lo pendiente de un tutor descuenta de su parte del plan; confirmado, la salda.
+    const payment = (await h.as(ana).ok("POST", home.E("/settlements"), { toMemberId: home.m.carlos, amountCents: 501 })).json;
+    expect(await planOf(home)).toEqual([[home.m.dani, home.m.carlos, 500]]);
+    expect(await shownOf(home)).toMatchObject({ [home.m.ana]: -501 });
+    await h.as(carlos).ok("POST", home.E(`/settlements/${payment.id}/confirm`), {});
+    expect(await shownOf(home)).toMatchObject({ [home.m.ana]: 0, [home.m.dani]: -500, [home.m.carlos]: 500 });
+
+    expect((await guard(home, home.m.nico, [])).guardianMemberIds).toEqual([]);
+    expect(await shownOf(home)).toMatchObject({ [home.m.nico]: -1001, [home.m.ana]: 501, [home.m.carlos]: 500 });
+    await sound(home);
+  });
+
+  it("RF-GAS-19 CA2: lo que se le debe al menor sigue siendo suyo", async () => {
+    const home = await newHome("A favor");
+    await guard(home, home.m.nico, [home.m.ana]);
+    const paid = await spend(home, home.m.nico, { [home.m.nico]: 400, [home.m.carlos]: 600 });
+    // Puso 1000: se le deben; de su parte responde Ana.
+    expect(await entriesOf(home, paid.id)).toEqual({ [home.m.nico]: 1000, [home.m.ana]: -400, [home.m.carlos]: -600 });
+    expect(await shownOf(home)).toMatchObject({ [home.m.nico]: 1000, [home.m.ana]: -400, [home.m.carlos]: -600 });
+    await sound(home);
+  });
+
+  it("RF-GAS-19 CA1: si paga el único tutor no hay asiento, pero queda a quién se cargó", async () => {
+    const home = await newHome("Paga el tutor");
+    await guard(home, home.m.nico, [home.m.ana]);
+    const own = await spend(home, home.m.ana, { [home.m.nico]: 1000 });
+    expect(await entriesOf(home, own.id)).toBeNull();
+    expect(chargedOf(own, home.m.nico)).toEqual([{ memberId: home.m.ana, amountCents: 1000 }]);
+    // Con otro pagador aparece el asiento, a nombre de la tutora.
+    await edit(home, own.id, { paidByMemberId: home.m.carlos });
+    expect(await entriesOf(home, own.id)).toEqual({ [home.m.carlos]: 1000, [home.m.ana]: -1000 });
+    // Una tutora que además consume: su parte y la del niño, en una sola entrada.
+    const both = await spend(home, home.m.carlos, { [home.m.ana]: 300, [home.m.nico]: 700 });
+    expect(await entriesOf(home, both.id)).toEqual({ [home.m.carlos]: 1000, [home.m.ana]: -1000 });
+    await sound(home);
+  });
+
+  it("RF-GAS-19 CA3: cambiar o quitar tutores no toca los asientos anteriores; editar conserva los de entonces y quien entra usa los de ahora", async () => {
+    const home = await newHome("CA3");
+    const bare = await spend(home, home.m.carlos, { [home.m.nico]: 200 });
+    await guard(home, home.m.nico, [home.m.ana, home.m.dani]);
+    const old = await spend(home, home.m.carlos, { [home.m.nico]: 1000 });
+    const entries = await entriesOf(home, old.id);
+    await guard(home, home.m.nico, [home.m.dani]);
+    await guard(home, home.m.lola, [home.m.eva]);
+    expect(await entriesOf(home, old.id)).toEqual(entries);
+
+    // Descripción y pagador: ni las partes ni los cargos cambian.
+    const renamed = await edit(home, old.id, { description: "Otro nombre", paidByMemberId: home.m.eva });
+    expect(chargedOf(renamed, home.m.nico)).toEqual([{ memberId: home.m.ana, amountCents: 500 }, { memberId: home.m.dani, amountCents: 500 }]);
+    // Importe: los mismos tutores, con lo que toca ahora. Entra Lola con la suya.
+    const changed = await edit(home, old.id, { amountCents: 1501, split: custom({ [home.m.nico]: 901, [home.m.lola]: 600 }) });
+    expect(chargedOf(changed, home.m.nico)).toEqual([{ memberId: home.m.ana, amountCents: 451 }, { memberId: home.m.dani, amountCents: 450 }]);
+    expect(chargedOf(changed, home.m.lola)).toEqual([{ memberId: home.m.eva, amountCents: 600 }]);
+    expect(await entriesOf(home, old.id)).toEqual({ [home.m.eva]: 901, [home.m.ana]: -451, [home.m.dani]: -450 });
+    // El rastro del saldo nombra a quien de verdad responde, al editar y al borrar.
+    const [updated] = await activityOf(home, "expenses.expense.updated");
+    expect(updated?.["changes"].balanceByMember).toEqual({ from: { [home.m.eva]: 1000, [home.m.ana]: -500, [home.m.dani]: -500 }, to: { [home.m.eva]: 901, [home.m.ana]: -451, [home.m.dani]: -450 } });
+    await h.as(ana).ok("DELETE", home.E(`/expenses/${old.id}`));
+    const [deleted] = await activityOf(home, "expenses.expense.deleted");
+    expect(deleted?.["changes"].balanceByMember.from).toEqual({ [home.m.eva]: 901, [home.m.ana]: -451, [home.m.dani]: -450 });
+    expect(await db().selectFrom("expenses_split_charge").select("id").where("expenseId", "=", old.id).execute()).toEqual([]);
+
+    // El gasto de antes de tener tutores sigue siendo suyo aunque se edite.
+    expect(chargedOf(await edit(home, bare.id, { amountCents: 300 }), home.m.nico)).toBeUndefined();
+    expect(await entriesOf(home, bare.id)).toEqual({ [home.m.carlos]: 300, [home.m.nico]: -300 });
+    await sound(home);
+  });
+
+  it("RF-GAS-19: si un tutor sale responden los demás; sin ninguno, el menor; lo ya cargado al que salió se conserva también al editar", async () => {
+    const home = await newHome("Sale un tutor");
+    await guard(home, home.m.nico, [home.m.dani, home.m.eva]);
+    const old = await spend(home, home.m.carlos, { [home.m.nico]: 1000 });
+    await leave(home, home.m.dani);
+    expect(chargedOf(await spend(home, home.m.carlos, { [home.m.nico]: 100 }), home.m.nico)).toEqual([{ memberId: home.m.eva, amountCents: 100 }]);
+    expect(chargedOf(await edit(home, old.id, { amountCents: 2000 }), home.m.nico)).toEqual([{ memberId: home.m.dani, amountCents: 1000 }, { memberId: home.m.eva, amountCents: 1000 }]);
+    expect((await balancesOf(home)).members.find((row) => row.memberId === home.m.dani)).toMatchObject({ status: "FORMER", balanceCents: -1000 });
+    // Guardar otra vez a quien queda no es un cambio visible, pero olvida a quien salió: si volviera, no sería tutor.
+    const events = (await activityOf(home, "expenses.memberProfile.guardiansChanged")).length;
+    await guard(home, home.m.nico, [home.m.eva]);
+    expect((await activityOf(home, "expenses.memberProfile.guardiansChanged")).length).toBe(events);
+    expect((await db().selectFrom("expenses_member_guardian").select("guardianMemberId").where("householdId", "=", home.id).execute()).map((row) => row.guardianMemberId)).toEqual([home.m.eva]);
+
+    await leave(home, home.m.eva);
+    const last = await spend(home, home.m.carlos, { [home.m.nico]: 100 });
+    expect(chargedOf(last, home.m.nico)).toBeUndefined();
+    expect(await entriesOf(home, last.id)).toEqual({ [home.m.carlos]: 100, [home.m.nico]: -100 });
+    await sound(home);
+  });
+
+  it("RF-GAS-19: un menor que pasa a tener cuenta responde de lo nuevo y de lo que debía; lo cargado se queda como estaba", async () => {
+    const home = await newHome("Con cuenta");
+    await spend(home, home.m.carlos, { [home.m.nico]: 300 });
+    await guard(home, home.m.nico, [home.m.ana]);
+    const old = await spend(home, home.m.carlos, { [home.m.nico]: 1000 });
+    expect(await shownOf(home)).toMatchObject({ [home.m.nico]: 0, [home.m.ana]: -1300 });
+    const nico = await h.createPerson("Nico");
+    await db().updateTable("core_member").set({ userId: nico.id }).where("id", "=", home.m.nico).execute();
+    expect(await shownOf(home)).toMatchObject({ [home.m.nico]: -300, [home.m.ana]: -1000 });
+    expect(chargedOf(await spend(home, home.m.carlos, { [home.m.nico]: 50 }), home.m.nico)).toBeUndefined();
+    expect(chargedOf(await edit(home, old.id, { amountCents: 1200 }), home.m.nico)).toEqual([{ memberId: home.m.ana, amountCents: 1200 }]);
+    expect((await h.as(ana).ok("GET", home.E(`/member-profiles/${home.m.nico}`))).json.guardianMemberIds).toEqual([]);
+    expect(await setGuardians(home, home.m.nico, [home.m.ana])).toMatchObject({ status: 422, json: { code: "DEPENDENT_HAS_ACCOUNT" } });
+    await sound(home);
+  });
+
+  it("RF-GAS-19 y RF-GAS-26: en un reparto por líneas del ticket se carga la parte que salga de ellas, también al cambiarlas", async () => {
+    const home = await newHome("Por líneas");
+    await guard(home, home.m.nico, [home.m.ana, home.m.dani]);
+    const line = (description: string, totalCents: number, assigneeMemberIds: string[]) => ({ description, quantity: "1", unitPriceCents: totalCents, totalCents, assigneeMemberIds });
+    const split = { strategy: "ITEMIZED", participants: [{ memberId: home.m.carlos }, { memberId: home.m.nico }] };
+    const expense = (await h.as(ana).ok("POST", home.E("/expenses"), { description: "Súper", amountCents: 1000, paidByMemberId: home.m.carlos, split, receipt: { lines: [line("Pan", 299, [home.m.carlos]), line("Zumo", 701, [home.m.nico])] } })).json as Expense;
+    expect(await entriesOf(home, expense.id)).toEqual({ [home.m.carlos]: 701, [home.m.ana]: -351, [home.m.dani]: -350 });
+    const next = await edit(home, expense.id, { receipt: { lines: [line("Pan", 600, [home.m.carlos]), line("Zumo", 400, [home.m.nico])] } });
+    expect(chargedOf(next, home.m.nico)).toEqual([{ memberId: home.m.ana, amountCents: 200 }, { memberId: home.m.dani, amountCents: 200 }]);
+    expect(await entriesOf(home, expense.id)).toEqual({ [home.m.carlos]: 400, [home.m.ana]: -200, [home.m.dani]: -200 });
+    await sound(home);
+  });
+
+  it("RF-GAS-19, RF-GAS-51 y RF-GAS-53: las ocurrencias de una serie y los gastos importados usan los tutores del momento", async () => {
+    const home = await newHome("Series y CSV");
+    const start = addToPlainDate(today(), { days: -8 });
+    const first = await spend(home, home.m.carlos, { [home.m.nico]: 1000 }, { date: start, recurrence: { unit: "WEEK", every: 1 } });
+    expect(chargedOf(first, home.m.nico)).toBeUndefined();
+    await guard(home, home.m.nico, [home.m.ana, home.m.dani]);
+    const household = await db().selectFrom("core_household").select(["id", "type", "status", "timezone", "currency"]).where("id", "=", home.id).executeTakeFirstOrThrow();
+    expect(await materializeHousehold({ householdId: home.id, household, db: tenantDb(db(), home.id), actor: { kind: "system", memberId: null }, now: new Date() })).toEqual({ created: 1, failed: 0 });
+    const occurrence = await db().selectFrom("expenses_expense").select("id").where("householdId", "=", home.id).where("id", "<>", first.id).executeTakeFirstOrThrow();
+    expect(await entriesOf(home, occurrence.id)).toEqual({ [home.m.carlos]: 1000, [home.m.ana]: -500, [home.m.dani]: -500 });
+
+    await h.as(ana).ok("PUT", home.E(`/member-profiles/${home.m.nico}`), { includeInDefaultSplit: true });
+    for (const memberId of [home.m.dani, home.m.carlos, home.m.eva]) await h.as(ana).ok("PUT", home.E(`/member-profiles/${memberId}`), { includeInDefaultSplit: false });
+    await h.as(carlos).ok("POST", home.E("/imports"), { rows: [{ date: today(), amountCents: 1000, description: "Recibo A" }, { date: today(), amountCents: 501, description: "Recibo B" }] });
+    const imported = await db().selectFrom("expenses_expense").select(["id", "amountCents"]).where("householdId", "=", home.id).where("importFingerprint", "is not", null).orderBy("amountCents", "desc").execute();
+    // A medias entre Ana y Nico; la mitad de Nico, entre Ana y Dani.
+    expect(await entriesOf(home, imported[0]?.id ?? "")).toEqual({ [home.m.carlos]: 1000, [home.m.ana]: -750, [home.m.dani]: -250 });
+    expect(await entriesOf(home, imported[1]?.id ?? "")).toEqual({ [home.m.carlos]: 501, [home.m.ana]: -376, [home.m.dani]: -125 });
+    await sound(home);
+  });
+
+  it("RF-GAS-19 y RF-GAS-04 CA6: un pago ya confirmado de un tutor cuenta como saldo liquidado del gasto del menor", async () => {
+    const home = await newHome("Liquidado");
+    await guard(home, home.m.nico, [home.m.dani]);
+    const expense = await spend(home, home.m.carlos, { [home.m.nico]: 500 });
+    const covered = async () => ((await h.as(ana).ok("GET", home.E(`/expenses/${expense.id}`))).json as Expense).affectsSettledBalance;
+    expect(await covered()).toBe(false);
+    const payment = (await h.as(dani).ok("POST", home.E("/settlements"), { toMemberId: home.m.eva, amountCents: 100 })).json;
+    await h.as(eva).ok("POST", home.E(`/settlements/${payment.id}/confirm`), {});
+    expect(await covered()).toBe(true);
+  });
+
+  it("RF-GAS-19: los tutores los cambian OWNER y ADMIN; cada rechazo con su código, y el hogar o el miembro ajeno, 404", async () => {
+    const home = await newHome("Permisos");
+    const other = await newHome("Otro hogar");
+    for (const person of [carlos, eva]) expect((await setGuardians(home, home.m.nico, [home.m.ana], person)).status).toBe(403);
+    expect((await setGuardians(home, home.m.nico, [home.m.ana], dani)).status).toBe(200);
+    expect((await setGuardians(home, home.m.nico, [home.m.ana], await h.createPerson("Extra"))).status).toBe(404);
+    expect((await setGuardians(home, other.m.nico, [home.m.ana])).status).toBe(404);
+    expect((await setGuardians(home, createId(), [])).status).toBe(404);
+    expect(await setGuardians(home, home.m.carlos, [home.m.ana])).toMatchObject({ status: 422, json: { code: "DEPENDENT_HAS_ACCOUNT" } });
+    // Sin cuenta, él mismo, de otro hogar o inexistente: el mismo error, y nada cambia.
+    for (const guardian of [home.m.lola, home.m.nico, other.m.ana, createId()]) {
+      expect(await setGuardians(home, home.m.nico, [home.m.dani, guardian])).toMatchObject({ status: 422, json: { code: "GUARDIAN_INVALID" } });
+    }
+    await leave(home, home.m.eva);
+    expect(await setGuardians(home, home.m.nico, [home.m.eva])).toMatchObject({ status: 422, json: { code: "GUARDIAN_INVALID" } });
+    expect((await h.as(eva).get(home.E("/member-profiles"))).status).toBe(404);
+    await leave(home, home.m.lola);
+    expect((await setGuardians(home, home.m.lola, [home.m.ana])).status).toBe(404);
+    expect((await h.as(carlos).ok("GET", home.E(`/member-profiles/${home.m.nico}`))).json.guardianMemberIds).toEqual([home.m.ana]);
+    // Cambiar el peso no toca los tutores, y la respuesta los trae.
+    expect((await h.as(ana).ok("PUT", home.E(`/member-profiles/${home.m.nico}`), { defaultShares: 3 })).json).toMatchObject({ defaultShares: 3, guardianMemberIds: [home.m.ana] });
+
+    for (const status of ["SETTLING", "ARCHIVED"] as const) {
+      await db().updateTable("core_household").set({ status }).where("id", "=", home.id).execute();
+      expect(await setGuardians(home, home.m.nico, [])).toMatchObject({ status: 409, json: { code: "HOUSEHOLD_NOT_WRITABLE" } });
+      expect((await balancesOf(home)).members.find((row) => row.memberId === home.m.nico)?.guardianMemberIds).toEqual([home.m.ana]);
+    }
+  });
+
+  it("RF-GAS-19 y RF-NUC-112: el cambio queda en la actividad con los nombres; repetirlo no deja otra entrada", async () => {
+    const home = await newHome("Actividad");
+    await guard(home, home.m.nico, [home.m.ana]);
+    await guard(home, home.m.nico, [home.m.ana]);
+    await guard(home, home.m.nico, [home.m.dani, home.m.ana]);
+    const entries = await activityOf(home, "expenses.memberProfile.guardiansChanged");
+    expect(entries).toHaveLength(2);
+    expect(JSON.stringify(entries[0])).toContain("Se cambiaron los tutores de Nico");
+    expect(entries[0]).toMatchObject({ ref: { moduleId: "core", entityType: "member", entityId: home.m.nico }, details: [{ field: "guardians", label: "Tutores", from: "Ana", to: "Ana, Dani" }] });
+  });
+
+  it("RF-GAS-19: un cambio de tutores espera a un alta en curso, y el alta que llega después ve los nuevos", async () => {
+    const home = await newHome("Espera");
+    await guard(home, home.m.nico, [home.m.ana]);
+    // Un alta a medias: tiene el hogar y los miembros como los deja `lockActiveMembers`.
+    const held = await holdInTransaction(async (trx) => {
+      await trx.selectFrom("core_household").select("id").where("id", "=", home.id).forKeyShare().execute();
+    });
+    let done = false;
+    const change = guard(home, home.m.nico, [home.m.dani]).then((profile) => {
+      done = true;
+      return profile;
+    });
+    await waitForLockWaiters(1);
+    expect(done).toBe(false);
+    await held.release();
+    expect((await change).guardianMemberIds).toEqual([home.m.dani]);
+    expect(chargedOf(await spend(home, home.m.carlos, { [home.m.nico]: 10 }), home.m.nico)).toEqual([{ memberId: home.m.dani, amountCents: 10 }]);
+  });
+
+  it("RF-GAS-19: cambios de tutores a la vez que altas: cada gasto lleva un conjunto entero, nunca una mezcla, y los cambios tampoco se mezclan", async () => {
+    const home = await newHome("Carrera");
+    const sets = [[home.m.ana], [home.m.dani, home.m.carlos], [home.m.ana, home.m.eva], []];
+    const allowed = new Set(sets.map((ids) => ids.join()));
+    for (let round = 0; round < 6; round += 1) {
+      const changes = sets.map((ids) => guard(home, home.m.nico, ids));
+      const creations = Array.from({ length: 6 }, (_, index) => spend(home, home.m.carlos, { [home.m.nico]: 1000 + index, [home.m.ana]: 10 }));
+      const [profiles, expenses] = await Promise.all([Promise.all(changes), Promise.all(creations)]);
+      expect(profiles.map((profile) => profile.guardianMemberIds?.join())).toEqual(sets.map((ids) => ids.join()));
+      for (const expense of expenses) expect(allowed).toContain((chargedOf(expense, home.m.nico) ?? []).map((charge) => charge.memberId).join());
+      const stored = (await h.as(ana).ok("GET", home.E(`/member-profiles/${home.m.nico}`))).json.guardianMemberIds as string[];
+      expect(allowed).toContain(stored.join());
+    }
+    await sound(home);
+  });
+
+  it("RF-GAS-19: `verify-ledger` avisa de un cargo tocado a mano y sigue comparando el resto", async () => {
+    const home = await newHome("Corrupto");
+    await guard(home, home.m.nico, [home.m.ana, home.m.dani]);
+    const expense = await spend(home, home.m.carlos, { [home.m.nico]: 1000 });
+    await db().updateTable("expenses_split_charge").set({ amountCents: 1 }).where("expenseId", "=", expense.id).where("guardianMemberId", "=", home.m.ana).execute();
+    await db().updateTable("expenses_ledger_transaction").set({ postedDate: "2020-01-01" }).where("expenseId", "=", expense.id).execute();
+    expect((await verifyHouseholdLedger(db(), home.id)).map((difference) => [difference.code, difference.key])).toEqual([
+      ["CHARGE_INVALID", `expense:${expense.id}`],
+      ["MISMATCH", `expense:${expense.id}`],
+    ]);
+  });
+
+  it("RF-GAS-19 y RF-GAS-34 CA5: tras cada paso de secuencias al azar, el libro suma cero y coincide con la fórmula directa y con `verify-ledger`", async () => {
+    let seed = 20261223;
+    const random = (max: number) => {
+      seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff;
+      return (seed >> 8) % max;
+    };
+    const pick = <T>(items: readonly T[]): T => items[random(items.length)] as T;
+
+    const done = new Set<string>();
+    for (let sequence = 0; sequence < 3; sequence += 1) {
+      const home = await newHome(`Secuencia ${sequence}`);
+      const people = Object.values(home.m);
+      const adults = [home.m.ana, home.m.dani, home.m.carlos, home.m.eva];
+      const kids = [home.m.nico, home.m.lola];
+      // Modelo propio, sin leer los cargos de la base de datos.
+      let guardians = new Map<string, string[]>();
+      const expenses = new Map<string, { amountCents: number; paidByMemberId: string; parts: Record<string, number>; used: Map<string, string[]> }>();
+      const settlements = new Map<string, { fromMemberId: string; toMemberId: string; amountCents: number; status: string }>();
+      const randomParts = () => {
+        const chosen = people.filter(() => random(2) === 0);
+        return Object.fromEntries((chosen.length > 0 ? chosen : [home.m.nico]).map((memberId) => [memberId, 1 + random(2000)]));
+      };
+      const chargesOf = (expense: { parts: Record<string, number>; used: Map<string, string[]> }): SplitCharge[] =>
+        chargesFor(Object.entries(expense.parts).map(([memberId, amountCents]) => ({ memberId, amountCents })), expense.used);
+      const usedBy = (parts: Record<string, number>, previous?: { parts: Record<string, number>; used: Map<string, string[]> }) =>
+        new Map(
+          Object.keys(parts).flatMap((memberId) => {
+            const ids = previous && memberId in previous.parts ? previous.used.get(memberId) : guardians.get(memberId);
+            return ids?.length ? [[memberId, ids] as const] : [];
+          }),
+        );
+
+      for (let step = 0; step < 45; step += 1) {
+        const action = pick(["create", "create", "create", "edit", "edit", "amount", "remove", "guardians", "guardians", "settle", "resolve", "void"]);
+        const expenseId = expenses.size > 0 ? pick([...expenses.keys()]) : undefined;
+        const current = expenseId === undefined ? undefined : expenses.get(expenseId);
+        if (action === "create") {
+          const parts = randomParts();
+          const paidByMemberId = pick(people);
+          const created = await spend(home, paidByMemberId, parts);
+          expenses.set(created.id, { amountCents: sum(parts), paidByMemberId, parts, used: usedBy(parts) });
+        } else if (action === "edit" && expenseId && current) {
+          const parts = randomParts();
+          const paidByMemberId = pick(people);
+          await edit(home, expenseId, { amountCents: sum(parts), paidByMemberId, split: custom(parts) });
+          expenses.set(expenseId, { amountCents: sum(parts), paidByMemberId, parts, used: usedBy(parts, current) });
+        } else if (action === "amount" && expenseId && current) {
+          // Solo el importe: se reaplica la estrategia guardada; las partes las dice la respuesta.
+          const amountCents = current.amountCents + 1 + random(500);
+          const edited = await edit(home, expenseId, { amountCents, split: { strategy: "EQUAL", participants: Object.keys(current.parts).map((memberId) => ({ memberId })) } });
+          expenses.set(expenseId, { ...current, amountCents, parts: Object.fromEntries(edited.splits.map((split) => [split.memberId, split.amountCents])) });
+        } else if (action === "remove" && expenseId) {
+          await h.as(ana).ok("DELETE", home.E(`/expenses/${expenseId}`));
+          expenses.delete(expenseId);
+        } else if (action === "guardians") {
+          const kid = pick(kids);
+          const ids = adults.filter(() => random(2) === 0);
+          await guard(home, kid, ids);
+          guardians = new Map(guardians);
+          if (ids.length > 0) guardians.set(kid, ids);
+          else guardians.delete(kid);
+        } else if (action === "settle") {
+          const fromMemberId = pick(adults);
+          const toMemberId = pick(adults.filter((memberId) => memberId !== fromMemberId));
+          const amountCents = 1 + random(1500);
+          const settlement = (await h.as(ana).ok("POST", home.E("/settlements"), { fromMemberId, toMemberId, amountCents })).json;
+          settlements.set(settlement.id, { fromMemberId, toMemberId, amountCents, status: settlement.status });
+        } else {
+          const wanted = action === "resolve" ? "PENDING" : action === "void" ? "CONFIRMED" : null;
+          const found = [...settlements].find(([, settlement]) => settlement.status === wanted);
+          if (!found) continue;
+          const receiver = [ana, dani, carlos, eva][adults.indexOf(found[1].toMemberId)] as Person;
+          const verb = action === "void" ? "void" : random(4) === 0 ? "reject" : "confirm";
+          await h.as(verb === "void" ? ana : receiver).ok("POST", home.E(`/settlements/${found[0]}/${verb}`), {});
+          found[1].status = verb === "void" ? "VOIDED" : verb === "reject" ? "REJECTED" : "CONFIRMED";
+        }
+        done.add(action);
+
+        const where = `secuencia ${sequence}, paso ${step} (${action})`;
+        const expected = directBalances(
+          [...expenses.values()].map((expense) => ({ ...expense, splits: Object.entries(expense.parts).map(([memberId, amountCents]) => ({ memberId, amountCents })), charges: chargesOf(expense) })),
+          [...settlements.values()].filter((settlement) => settlement.status === "CONFIRMED"),
+        );
+        const ledger = await ledgerOf(home);
+        expect([...ledger.values()].reduce((total, cents) => total + cents, 0), where).toBe(0);
+        for (const memberId of people) expect(ledger.get(memberId) ?? 0, `${where}: libro de ${memberId}`).toBe(expected.get(memberId) ?? 0);
+        expect(await verifyHouseholdLedger(db(), home.id), where).toEqual([]);
+        const view = await balancesOf(home);
+        const shown = balancesForPlan(people.map((memberId) => ({ memberId, balanceCents: expected.get(memberId) ?? 0 })), guardians);
+        expect(view.members.map((row) => ({ memberId: row.memberId, balanceCents: row.balanceCents })), where).toEqual(shown);
+        expect(view.members.reduce((total, row) => total + row.projectedCents, 0), where).toBe(0);
+        expect(view.plan.some((payment) => guardians.has(payment.fromMemberId)), `${where}: ningún menor con tutores debe`).toBe(false);
+      }
+    }
+    // La semilla recorre todas las operaciones.
+    expect([...done].sort()).toEqual(["amount", "create", "edit", "guardians", "remove", "resolve", "settle", "void"]);
+  }, 60_000);
+});
