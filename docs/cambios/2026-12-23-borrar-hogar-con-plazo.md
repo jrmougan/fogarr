@@ -2,16 +2,20 @@
 
 - **Estado:** propuesto
 - **Fecha:** 2026-12-23
-- **Requisitos:** RF-NUC-17, RF-NUC-28, RF-NUC-35
 - **Clientes:** web. La aplicación, sin cambios.
 - **API:** revisión 50, solo cambios aditivos. **Migración:** `core/0031`.
 
-## Problema
+## Por qué
 
 Borrar un hogar era inmediato y sin vuelta atrás. Además, ceder la propiedad pide la contraseña, pero
 desde «Miembros» se llegaba a lo mismo sin ella: hacer propietaria a otra persona y dejar de serlo.
 
-## Qué cambia
+## RF afectados
+
+- RF-NUC-28 (borrar un hogar), RF-NUC-17 (borrar la cuenta) y RF-NUC-35 (propiedad): cambian.
+- RF-NUC-133 (restaurar) e importador de killbill: tienen en cuenta el plazo.
+
+## Alcance
 
 **Al confirmar, el hogar se cierra para todos.** Nadie lo ve ni entra, con ninguna credencial. Sus
 invitaciones dejan de valer. Los demás reciben un aviso con la fecha, en su hogar personal.
@@ -67,7 +71,7 @@ al reabrir un hogar archivado.
 - `/admin/households` sigue enseñando a la administración el nombre del hogar cerrado, con su fecha: ocupa disco
   y es suyo gestionarlo.
 
-## Fuera
+## Fuera de alcance
 
 - La aplicación: no enseña los hogares a la espera ni los recupera. Al recibir 404 borra su copia local
   y descarta los cambios de ese hogar que tuviera en cola; si se recupera, vuelve a aparecer.
