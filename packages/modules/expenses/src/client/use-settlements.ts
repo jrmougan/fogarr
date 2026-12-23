@@ -3,6 +3,7 @@ import { useExpensesApi } from "./api";
 import { proposedTotals } from "../domain/balance-summary";
 import type { PendingTotals } from "../domain/settlements";
 import type { Balances } from "../domain/types";
+import { SETTLING_POLL_MS } from "./use-balances";
 import { useInvalidateExpenses } from "./use-expenses";
 
 // Hooks sin interfaz de las liquidaciones (docs/spec/02-gastos.md, apartado 5.7): los usan
@@ -28,10 +29,10 @@ export function useSettlements(householdId: string, options: { status?: Settleme
   );
 }
 
-/** Pagos pendientes de confirmar del hogar (primera página; con `enabled: false` no se pide). */
-export function usePendingSettlements(householdId: string, options: { enabled?: boolean } = {}) {
+/** Pagos pendientes de confirmar del hogar (primera página; con `enabled: false` no se pide; con `poll` se refresca sola). */
+export function usePendingSettlements(householdId: string, options: { enabled?: boolean; poll?: boolean } = {}) {
   const api = useExpensesApi();
-  return useQuery({ ...api.settlements.list.queryOptions({ input: { householdId, status: ["PENDING"], limit: 100 } }), enabled: options.enabled ?? true });
+  return useQuery({ ...api.settlements.list.queryOptions({ input: { householdId, status: ["PENDING"], limit: 100 } }), enabled: options.enabled ?? true, refetchInterval: options.poll ? SETTLING_POLL_MS : false });
 }
 
 /**

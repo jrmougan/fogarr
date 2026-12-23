@@ -55,7 +55,8 @@ test("RF-GAS-42 (web): al saldar cuentas se proponen los pagos, cada uno lee lo 
     await page.goto(`${home}/expenses/balances`);
     await expect(page.getByTestId("expenses-settling-notice")).toContainText("fogarr propone los pagos");
     const pending = page.getByTestId("pending-settlements").locator("li");
-    await expect(pending).toHaveCount(1);
+    // Las crea un trabajo un momento después; la pantalla se refresca sola.
+    await expect(pending).toHaveCount(1, { timeout: 20_000 });
     await expect(pending).toHaveText(new RegExp(`${leo} te debe 20,00\\s€`));
     await expect(pending).not.toContainText("dice que");
     await expect(pending.getByTestId("settlement-proposed-hint")).toHaveText("Cuando recibas el dinero, confírmalo.");

@@ -23,9 +23,11 @@ import { useMoney } from "../components/use-money";
 export function BalancesPage({ household }: { household: HouseholdView }) {
   const t = useTranslations();
   const { money } = useMoney();
-  const balances = useBalances(household.id);
+  // fogarr propone los pagos un momento después de empezar a saldar cuentas: aparecen sin recargar.
+  const poll = household.status === "SETTLING";
+  const balances = useBalances(household.id, { poll });
   const seesSettlements = can(household, "expenses.settlement.read");
-  const pending = usePendingSettlements(household.id, { enabled: seesSettlements });
+  const pending = usePendingSettlements(household.id, { enabled: seesSettlements, poll });
   const [draft, setDraft] = useState<SettlementDraft | null>(null);
   const me = household.member.id;
   const proposed = useProposedTotals(household.id, balances.data, { enabled: seesSettlements });
