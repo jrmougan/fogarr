@@ -70,7 +70,14 @@ function PendingRemoval({ household, onRestored }: { household: HouseholdPending
         variant="secondary"
         disabled={restore.isPending}
         aria-label={t("core.household.restoreOf", { name: household.name })}
-        onClick={() => restore.mutate({ targetHouseholdId: household.id }, { onSuccess: () => onRestored(household.name) })}
+        onClick={() => {
+          // Con la promesa y no con el `onSuccess` de `mutate`: al refrescarse la lista esta fila desaparece, y entonces
+          // ese aviso no llega. Si falla, lo enseña `restore.isError`.
+          restore.mutateAsync({ targetHouseholdId: household.id }).then(
+            () => onRestored(household.name),
+            () => undefined,
+          );
+        }}
       >
         {t("core.household.restore")}
       </Button>
