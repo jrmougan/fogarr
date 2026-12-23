@@ -1,6 +1,6 @@
 import { createId } from "@fogarr/core/lib/ids";
 import { expenseDedupeKey, expenseLedgerEntries, type LedgerEntry } from "@fogarr/module-expenses/domain/ledger";
-import { guardianTransferDedupeKey, guardianTransferEntries, type GuardianTransfer } from "@fogarr/module-expenses/domain/guardians";
+import { guardianTransferDedupeKey, guardianTransferEntries, type GuardianTransfer, type StoredTransfer } from "@fogarr/module-expenses/domain/guardians";
 import { settlementDedupeKey, settlementLedgerEntries } from "@fogarr/module-expenses/domain/settlements";
 import { sumInt, type TenantDb } from "@/core/db";
 import type { ExpenseShares } from "./expenses.repo";
@@ -141,41 +141,41 @@ export async function publishSettlementLedger(
   );
 }
 
-/** De qué deuda es un traspaso, si la abre y qué gasto o pago la causó (el mismo en toda la deuda; puede no haberlo). */
-export interface TransferOrigin {
-  debtId: string;
-  opens: boolean;
-  /** Lo que esa causa aportaba al saldo del miembro al asumirse la deuda; sin causa, 0. */
-  contributionCents: number;
-  expenseId: string | null;
-  settlementId: string | null;
-}
+/** Lo que un traspaso lleva de la deuda de la que forma parte (`StoredTransfer`), igual en toda ella, y si la abre. */
+export type TransferOrigin = Omit<StoredTransfer, "guardianMemberId" | "amountCents">;
 
 /**
  * Escribe un traspaso de deuda entre un miembro y uno de sus tutores (RF-GAS-19 CA4): la fila y su asiento,
  * `guardian-transfer:<id>`. ÚNICO sitio que los escribe; ni se editan ni se borran.
  */
 export async function publishGuardianTransfer(tx: TenantDb, transfer: GuardianTransfer & TransferOrigin & { date: string }, now: Date): Promise<void> {
-  const { dependentMemberId, guardianMemberId, amountCents, date, debtId, opens, contributionCents, expenseId, settlementId } = transfer;
+  const { dependentMemberId, guardianMemberId, amountCents, date, debtId, opens, supportId, supportCents, triggerId, triggerCents } = transfer;
   const entries = guardianTransferEntries(transfer);
   const id = createId();
-  await tx.insertInto("expenses_guardian_transfer").values({ id, dependentMemberId, guardianMemberId, amountCents, date, debtId, opens, contributionCents, expenseId, settlementId, createdAt: now }).execute();
+  await tx.insertInto("expenses_guardian_transfer").values({ id, dependentMemberId, guardianMemberId, amountCents, date, debtId, opens, supportId, supportCents, triggerId, triggerCents, createdAt: now }).execute();
   await insertTransaction(tx, { kind: "GUARDIAN_TRANSFER", dedupeKey: guardianTransferDedupeKey(id), amountCents: Math.abs(amountCents), postedDate: date, guardianTransferId: id }, entries, now);
 }
 
-/** Lo que cada gasto aporta al saldo de un miembro, sin traspasos, del más reciente al más antiguo. Los que no le aportan nada no salen. */
-export async function expenseContributions(db: TenantDb, memberId: string): Promise<Array<{ expenseId: string; amountCents: number }>> {
-  return db
+/**
+ * Lo que cada gasto y cada pago confirmado que ha cobrado aportan hoy al saldo de un miembro, sin traspasos, del
+ * más reciente al más antiguo. Los gastos que no le aportan nada no salen.
+ */
+export async function contributionsOf(db: TenantDb, memberId: string): Promise<Map<string, number>> {
+  const expenses = await db
     .selectFrom("expenses_ledger_entry")
     .innerJoin("expenses_ledger_account", "expenses_ledger_account.id", "expenses_ledger_entry.accountId")
     .innerJoin("expenses_ledger_transaction", "expenses_ledger_transaction.id", "expenses_ledger_entry.transactionId")
     .innerJoin("expenses_expense", "expenses_expense.id", "expenses_ledger_transaction.expenseId")
-    .select(["expenses_expense.id as expenseId", "expenses_ledger_entry.amountCents"])
+    .select(["expenses_expense.id", "expenses_expense.date", "expenses_expense.createdAt", "expenses_ledger_entry.amountCents"])
     .where("expenses_ledger_account.memberId", "=", memberId)
-    .orderBy("expenses_expense.date", "desc")
-    .orderBy("expenses_expense.createdAt", "desc")
-    .orderBy("expenses_expense.id", "desc")
     .execute();
+  const received = await db.selectFrom("expenses_settlement").select(["id", "date", "createdAt", "amountCents"]).where("toMemberId", "=", memberId).where("status", "=", "CONFIRMED").execute();
+  const order = (left: string, right: string) => (left < right ? 1 : left > right ? -1 : 0);
+  return new Map(
+    [...expenses, ...received.map((payment) => ({ ...payment, amountCents: -payment.amountCents }))]
+      .sort((left, right) => order(left.date, right.date) || right.createdAt.getTime() - left.createdAt.getTime() || order(left.id, right.id))
+      .map(({ id, amountCents }) => [id, amountCents]),
+  );
 }
 
 /** Saldo de cada miembro con cuenta en el libro: la suma de sus entradas, agregada en la base de datos. */

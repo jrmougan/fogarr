@@ -421,7 +421,7 @@ async function insertSettlement(
   } else {
     await notifyRequested(ctx, tx, row);
   }
-  if (confirmed) await rebalancePayment(tx, row, "CONFIRMED", ctx.now);
+  if (confirmed) await rebalancePayment(tx, row, ctx.now);
   return toSettlement(ctx, row, members);
 }
 
@@ -508,7 +508,7 @@ export async function updateSettlement(ctx: HouseholdContext, input: SettlementU
     if (!fresh) throw new Error("La liquidación recién escrita no aparece");
     await notifyRequested(ctx, tx, fresh, true);
     // Bajar un pago por confirmar deja sin declarar parte de lo que se debe.
-    if (amountCents < row.amountCents) await rebalancePayment(tx, fresh, "UNDECLARED", ctx.now);
+    if (amountCents < row.amountCents) await rebalancePayment(tx, fresh, ctx.now);
     return toSettlement(ctx, fresh, members);
   });
 }
@@ -577,7 +577,7 @@ async function transition(
     await cancelPendingEmail(tx, { types: SETTLEMENT_NOTICES, ref: settlementRef(row.id) });
     await options.effect?.(tx, row);
     await emit(ctx, options.event, { settlementId: row.id }, { tx, ref: settlementRef(row.id), summaryParams: summaryParams(row), changes });
-    await rebalancePayment(tx, row, options.to === "CONFIRMED" || options.to === "VOIDED" ? options.to : "UNDECLARED", ctx.now);
+    await rebalancePayment(tx, row, ctx.now);
     return reload(ctx, tx, row.id, members);
   });
 }

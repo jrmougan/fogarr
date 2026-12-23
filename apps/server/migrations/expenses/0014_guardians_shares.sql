@@ -66,10 +66,11 @@ CREATE POLICY "expenses_split_charge_household_isolation" ON "expenses_split_cha
 -- pagarla la salde de verdad, y cambiar después los tutores no la vuelva a reclamar. Positivo: el tutor la
 -- asume. Negativo: se le devuelve, porque se corrigió o borró un gasto de los que la formaban. No se edita ni
 -- se borra. `debtId` agrupa los traspasos de una misma deuda (`opens`: los que la abrieron, que dan la
--- proporción entre tutores) y `expenseId` o `settlementId`, el gasto o el pago que la causó, el mismo en toda la
--- deuda, con lo que aportaba al saldo del miembro al asumirla (`contributionCents`): lo asumido depende solo de lo
--- que esa causa cuesta hoy (`transfersForChange`). Sin claves foráneas: la causa puede no existir ya. `seq` da el
--- orden en que se escribieron. CHECK: como mucho una causa.
+-- proporción entre tutores). `supportId` es el gasto, o el pago cobrado, del que sale, y `supportCents`, lo que
+-- aportaba al saldo del miembro al asumirla; `triggerId` y `triggerCents`, lo mismo del gasto suyo que al cambiar
+-- la dejó sin cubrir, si fue por eso. Con ellos se decide cuánto queda de ella hoy (`transfersForChange`). Sin
+-- claves foráneas: pueden no existir ya. `seq` da el orden en que se escribieron. CHECK: del gasto que la
+-- sostiene, un coste; del que la destapó, un saldo a favor o cero.
 CREATE TABLE "expenses_guardian_transfer" (
     "id" TEXT NOT NULL,
     "householdId" TEXT NOT NULL,
@@ -80,13 +81,15 @@ CREATE TABLE "expenses_guardian_transfer" (
     "date" DATE NOT NULL,
     "debtId" TEXT NOT NULL,
     "opens" BOOLEAN NOT NULL,
-    "contributionCents" INTEGER NOT NULL,
-    "expenseId" TEXT,
-    "settlementId" TEXT,
+    "supportId" TEXT NOT NULL,
+    "supportCents" INTEGER NOT NULL,
+    "triggerId" TEXT,
+    "triggerCents" INTEGER NOT NULL,
     "seq" INTEGER GENERATED ALWAYS AS IDENTITY,
     "createdAt" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
-    CONSTRAINT "expenses_guardian_transfer_cause_check" CHECK ("expenseId" IS NULL OR "settlementId" IS NULL),
+    CONSTRAINT "expenses_guardian_transfer_support_check" CHECK ("supportCents" < 0),
+    CONSTRAINT "expenses_guardian_transfer_trigger_check" CHECK ("triggerCents" >= 0 AND ("triggerId" IS NOT NULL OR "triggerCents" = 0)),
     CONSTRAINT "expenses_guardian_transfer_pkey" PRIMARY KEY ("id"),
     CONSTRAINT "expenses_guardian_transfer_householdId_id_key" UNIQUE ("householdId", "id"),
     CONSTRAINT "expenses_guardian_transfer_amount_check" CHECK ("amountCents" <> 0),

@@ -4,13 +4,10 @@ import { createId } from "@fogarr/core/lib/ids";
 import {
   canBeGuardian,
   canHaveGuardians,
-  costOf,
-  debtByExpense,
   guardianTransferEntries,
-  openDebt,
-  outstandingDebt,
   transfersForChange,
   type GuardianTransfer,
+  type StoredTransfer,
 } from "@fogarr/module-expenses/domain/guardians";
 import { ledgerContributionChange } from "@fogarr/module-expenses/domain/ledger";
 import type { MemberGuardiansSetInput, MemberProfile } from "@fogarr/module-expenses/domain/types";
@@ -20,7 +17,7 @@ import type { EventHandler, HouseholdContext } from "@/core/kernel";
 import { requirePermission } from "@/core/permissions";
 import { ExpenseInputError, requireActiveHousehold } from "./errors";
 import type { ExpenseShares } from "./expenses.repo";
-import { accountIds, expenseContributions, ledgerBalances, publishGuardianTransfer, type TransferOrigin } from "./ledger";
+import { accountIds, contributionsOf, ledgerBalances, publishGuardianTransfer, type TransferOrigin } from "./ledger";
 import { GUARDIAN_DEBT_LOCK } from "./locks";
 import { loadGuardians, loadMembers } from "./members";
 import { loadMemberProfiles } from "./settings.service";
@@ -66,7 +63,12 @@ export async function setGuardians(ctx: HouseholdContext, input: MemberGuardians
         .values(after.map((guardianMemberId) => ({ id: createId(), dependentMemberId: dependent.id, guardianMemberId, createdAt: ctx.now })))
         .execute();
     }
-    if (after.length > 0) await assumeDebt(ctx, tx, dependent.id, after);
+    if (after.length > 0) {
+      await cancelProposals(ctx, tx, dependent.id);
+      // Antes que la clave (`GUARDIAN_DEBT_LOCK`).
+      await accountIds(tx, [dependent.id, ...after], ctx.now);
+    }
+    await settleGuardianDebts(tx, [dependent.id], ctx.now);
     if (before.join() !== after.join()) {
       await emit(
         ctx,
@@ -108,10 +110,6 @@ export function assumedDebts(db: TenantDb, dependentIds?: readonly string[]) {
     .execute();
 }
 
-async function publishTransfers(tx: TenantDb, transfers: ReadonlyArray<GuardianTransfer & TransferOrigin>, date: string, now: Date): Promise<void> {
-  for (const transfer of transfers) await publishGuardianTransfer(tx, { ...transfer, date }, now);
-}
-
 /** Lo que un miembro ha declarado pagar y está por confirmar. Una propuesta de fogarr al saldar cuentas no la ha declarado nadie. */
 async function declaredCents(tx: TenantDb, memberId: string): Promise<number> {
   const row = await tx.selectFrom("expenses_settlement").select((eb) => sumInt(eb, "amountCents").as("cents")).where("fromMemberId", "=", memberId).where("status", "=", "PENDING").where("origin", "=", "DECLARED").executeTakeFirst();
@@ -119,10 +117,10 @@ async function declaredCents(tx: TenantDb, memberId: string): Promise<number> {
 }
 
 /**
- * Los tutores recién nombrados asumen lo que el miembro debe, una deuda por cada gasto del que viene. Las
- * propuestas que fogarr le hizo al saldar cuentas se cancelan: ya no las paga él. Con el hogar bloqueado en exclusiva.
+ * Al nombrarle tutores a un miembro se cancelan las propuestas que fogarr le hizo al saldar cuentas: ya no las paga
+ * él. Con el hogar bloqueado en exclusiva.
  */
-async function assumeDebt(ctx: HouseholdContext, tx: TenantDb, dependentMemberId: string, guardianIds: readonly string[]): Promise<void> {
+async function cancelProposals(ctx: HouseholdContext, tx: TenantDb, dependentMemberId: string): Promise<void> {
   const proposals = await tx
     .selectFrom("expenses_settlement")
     .select(["id", "fromMemberId", "toMemberId"])
@@ -147,110 +145,59 @@ async function assumeDebt(ctx: HouseholdContext, tx: TenantDb, dependentMemberId
       },
     );
   }
-
-  // Antes que la clave (`GUARDIAN_DEBT_LOCK`).
-  await accountIds(tx, [dependentMemberId, ...guardianIds], ctx.now);
-  await assumeOutstanding(tx, dependentMemberId, guardianIds, ctx.now);
-}
-
-/** Los tutores asumen lo que el miembro deba y no tenga declarado: una deuda por cada gasto del que viene, con lo que ese gasto le aporta. */
-async function assumeOutstanding(tx: TenantDb, dependentMemberId: string, guardianIds: readonly string[], now: Date): Promise<void> {
-  const date = await householdToday(tx, now);
-  await tx.lockKey(GUARDIAN_DEBT_LOCK);
-  const balances = await ledgerBalances(tx);
-  const debt = outstandingDebt({ balanceCents: balances.get(dependentMemberId) ?? 0, pendingOutCents: await declaredCents(tx, dependentMemberId) });
-  if (debt === 0) return;
-  // De cada gasto, lo que no se haya asumido ya.
-  const assumed = new Map<string | null, number>();
-  for (const row of await storedTransfers(tx, dependentMemberId)) assumed.set(row.cause, (assumed.get(row.cause) ?? 0) + row.amountCents);
-  const contributions = await expenseContributions(tx, dependentMemberId);
-  const contributionOf = new Map(contributions.map((item) => [item.expenseId, item.amountCents]));
-  const owed = contributions
-    .map(({ expenseId, amountCents }) => ({ expenseId, amountCents: costOf(amountCents) - (assumed.get(expenseId) ?? 0) }))
-    .filter((item) => item.amountCents > 0);
-  const transfers = debtByExpense(debt, owed).flatMap(({ expenseId, amountCents }) => {
-    const origin = { debtId: createId(), opens: true, contributionCents: expenseId === null ? 0 : (contributionOf.get(expenseId) ?? 0), expenseId, settlementId: null };
-    return openDebt(dependentMemberId, amountCents, guardianIds).map((transfer) => ({ ...transfer, ...origin }));
-  });
-  await publishTransfers(tx, transfers, date, now);
 }
 
 /** TODOS los traspasos de un miembro, en el orden en que se escribieron. */
-async function storedTransfers(tx: TenantDb, memberId: string) {
-  const rows = await tx
+function storedTransfers(tx: TenantDb, memberId: string): Promise<StoredTransfer[]> {
+  return tx
     .selectFrom("expenses_guardian_transfer")
-    .select(["debtId", "opens", "contributionCents", "expenseId", "settlementId", "guardianMemberId", "amountCents"])
+    .select(["debtId", "opens", "supportId", "supportCents", "triggerId", "triggerCents", "guardianMemberId", "amountCents"])
     .where("dependentMemberId", "=", memberId)
     .orderBy("seq")
     .execute();
-  return rows.map((row) => ({ ...row, cause: row.expenseId ?? row.settlementId }));
 }
 
 /**
- * Lo que cada gasto y cada pago cobrado aportan hoy al saldo de un miembro, sin traspasos, y todo lo que ha podido
- * deber: lo que le cuestan sus gastos y lo que ha cobrado.
+ * ÚNICO sitio que decide qué se traspasa (`transfersForChange`) y lo escribe, y responde lo escrito. `memberIds`:
+ * aquellos a los que ha cambiado el saldo, lo declarado o los tutores; `editedId`, el gasto, solo si se ha editado.
+ * Va dentro de la transacción del cambio y DESPUÉS de sus escrituras. No hace nada por quien no tiene tutores ni
+ * los tuvo: con el hogar bloqueado nadie se los pone mientras tanto.
  */
-async function contributionsOf(tx: TenantDb, memberId: string): Promise<{ contributions: Map<string, number>; obligationsCents: number }> {
-  const received = await tx.selectFrom("expenses_settlement").select(["id", "amountCents"]).where("toMemberId", "=", memberId).where("status", "=", "CONFIRMED").execute();
-  const contributions = new Map([
-    ...(await expenseContributions(tx, memberId)).map(({ expenseId, amountCents }) => [expenseId, amountCents] as const),
-    ...received.map(({ id, amountCents }) => [id, -amountCents] as const),
-  ]);
-  return { contributions, obligationsCents: [...contributions.values()].reduce((sum, cents) => sum + costOf(cents), 0) };
-}
-
-/** El gasto o el pago que cambia. */
-type Cause = { expenseId: string } | { settlementId: string };
-
-/** Quiénes de estos tienen tutores (los de hoy) o los tuvieron y les asumieron algo. */
-async function guardedAmong(tx: TenantDb, memberIds: readonly string[]): Promise<Array<{ memberId: string; guardianIds: readonly string[] }>> {
+async function settleGuardianDebts(tx: TenantDb, memberIds: readonly string[], now: Date, editedId: string | null = null): Promise<GuardianTransfer[]> {
   if (memberIds.length === 0) return [];
+  const date = await householdToday(tx, now);
   const guardians = await loadGuardians(tx, await loadMembers(tx));
   const known = new Set((await assumedDebts(tx, memberIds)).map((row) => row.dependentMemberId));
-  return memberIds.filter((memberId) => guardians.has(memberId) || known.has(memberId)).map((memberId) => ({ memberId, guardianIds: guardians.get(memberId) ?? [] }));
-}
-
-/**
- * Cambia lo asumido por los tutores de los miembros a los que un gasto o un pago cambia el saldo, según
- * `transfersForChange`, y devuelve lo que ha escrito. Va dentro de la transacción del cambio y DESPUÉS de sus
- * escrituras. No hace nada por quien no tiene tutores ni los tuvo: con el hogar bloqueado nadie se los pone mientras tanto.
- */
-async function applyChange(tx: TenantDb, cause: Cause, memberIds: readonly string[], now: Date): Promise<GuardianTransfer[]> {
-  const date = await householdToday(tx, now);
-  const affected = await guardedAmong(tx, memberIds);
+  const affected = memberIds.filter((memberId) => guardians.has(memberId) || known.has(memberId));
   if (affected.length === 0) return [];
 
   await tx.lockKey(GUARDIAN_DEBT_LOCK);
   // Un traspaso no cambia el saldo de otro miembro con tutores: un tutor tiene cuenta y ellos no.
   const balances = await ledgerBalances(tx);
-  const written: GuardianTransfer[] = [];
-  const causeId = "expenseId" in cause ? cause.expenseId : cause.settlementId;
-  for (const { memberId, guardianIds } of affected) {
-    const stored = await storedTransfers(tx, memberId);
-    const { contributions, obligationsCents } = await contributionsOf(tx, memberId);
+  const written: Array<GuardianTransfer & TransferOrigin> = [];
+  for (const dependentMemberId of affected) {
+    const stored = await storedTransfers(tx, dependentMemberId);
     const { adjusted, opened } = transfersForChange({
-      dependentMemberId: memberId,
-      guardianIds,
+      dependentMemberId,
+      guardianIds: guardians.get(dependentMemberId) ?? [],
       stored,
-      contributions,
-      balanceCents: balances.get(memberId) ?? 0,
-      pendingOutCents: await declaredCents(tx, memberId),
-      obligationsCents,
+      contributions: await contributionsOf(tx, dependentMemberId),
+      editedId,
+      balanceCents: balances.get(dependentMemberId) ?? 0,
+      pendingOutCents: await declaredCents(tx, dependentMemberId),
     });
-    // Un ajuste puede ser de una deuda con otra causa: conserva la suya.
-    const origins = new Map(stored.map(({ debtId, contributionCents, expenseId, settlementId }) => [debtId, { debtId, opens: false, contributionCents, expenseId, settlementId }]));
-    const origin = { debtId: createId(), opens: true, contributionCents: contributions.get(causeId) ?? 0, expenseId: null, settlementId: null, ...cause };
-    const transfers = [
-      ...adjusted.map((transfer) => {
-        const own = origins.get(transfer.debtId);
-        if (!own) throw new Error("El ajuste es de una deuda que no está guardada");
-        return { ...transfer, ...own };
-      }),
-      ...opened.map((transfer) => ({ ...transfer, ...origin })),
-    ];
-    await publishTransfers(tx, transfers, date, now);
-    written.push(...transfers);
+    const debts = new Map(stored.map(({ guardianMemberId: _guardian, amountCents: _amount, ...origin }) => [origin.debtId, origin]));
+    for (const transfer of adjusted) {
+      const origin = debts.get(transfer.debtId);
+      if (!origin) throw new Error("El ajuste es de una deuda que no está guardada");
+      written.push({ ...origin, ...transfer, opens: false });
+    }
+    for (const { transfers, ...origin } of opened) {
+      const debtId = createId();
+      written.push(...transfers.map((transfer) => ({ ...origin, ...transfer, debtId, opens: true })));
+    }
   }
+  for (const transfer of written) await publishGuardianTransfer(tx, { ...transfer, date }, now);
   return written;
 }
 
@@ -268,28 +215,16 @@ export async function rebalanceGuardians(tx: TenantDb, expenseId: string, before
   const [previous, next] = [ledgerShape(before), after && ledgerShape(after)];
   const change = ledgerContributionChange(previous, next);
   if (!change) return null;
-  const transfers = await applyChange(tx, { expenseId }, Object.keys(change.to), now);
+  const transfers = await settleGuardianDebts(tx, Object.keys(change.to), now, after && expenseId);
   return transfers.length === 0 ? change : ledgerContributionChange(previous, next, transfers.flatMap(guardianTransferEntries));
 }
 
 /**
- * Tras un cambio de un pago, con su asiento ya publicado. Confirmarlo baja el saldo de quien cobra; anularlo lo
- * repone y baja el de quien pagó; `UNDECLARED` (cancelarlo, rechazarlo o bajar su importe) deja sin declarar algo
- * que quien iba a pagar quizá debe.
+ * Tras confirmar, anular, cancelar o rechazar un pago, o bajar su importe, con su asiento ya publicado: cambia el
+ * saldo de los dos, o deja sin declarar algo que quien iba a pagar quizá debe.
  */
-export async function rebalancePayment(
-  tx: TenantDb,
-  payment: { id: string; fromMemberId: string; toMemberId: string },
-  change: "CONFIRMED" | "VOIDED" | "UNDECLARED",
-  now: Date,
-): Promise<void> {
-  const { id: settlementId, fromMemberId, toMemberId } = payment;
-  if (change !== "UNDECLARED") {
-    await applyChange(tx, { settlementId }, change === "VOIDED" ? [toMemberId, fromMemberId] : [toMemberId], now);
-    return;
-  }
-  await householdToday(tx, now);
-  for (const { memberId, guardianIds } of await guardedAmong(tx, [fromMemberId])) if (guardianIds.length > 0) await assumeOutstanding(tx, memberId, guardianIds, now);
+export async function rebalancePayment(tx: TenantDb, payment: { fromMemberId: string; toMemberId: string }, now: Date): Promise<void> {
+  await settleGuardianDebts(tx, [payment.fromMemberId, payment.toMemberId], now);
 }
 
 // ---------------------------------------------------------------------------------------

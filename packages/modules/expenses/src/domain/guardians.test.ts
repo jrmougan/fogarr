@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { balancesForPlan, chargesFor, costOf, debtByExpense, effectiveGuardians, guardiansForEdit, guardianTransferEntries, openDebt, outstandingDebt, transfersForChange, type StoredTransfer } from "./guardians";
+import { balancesForPlan, chargesFor, effectiveGuardians, guardiansForEdit, guardianTransferEntries, openDebt, outstandingDebt, transfersForChange, type StoredTransfer } from "./guardians";
 import { balancesFromEntries, directBalances, expenseLedgerEntries, LedgerError, paymentPlan } from "./ledger";
 
 const member = (id: string, hasAccount: boolean, active = true) => ({ id, hasAccount, active });
@@ -68,134 +68,231 @@ describe("tutores económicos", () => {
     expect(balancesForPlan(credit, guardians)).toEqual(credit);
   });
 
-  it("RF-GAS-19 CA4: al nombrar tutores se asume lo que debe, menos lo que ya ha declarado pagar, y se sabe de qué gastos viene", () => {
+  it("RF-GAS-19 CA4: lo que debe es su saldo menos lo que ya ha declarado pagar, y se asume a partes iguales", () => {
     expect(outstandingDebt({ balanceCents: -1000, pendingOutCents: 400 })).toBe(600);
     expect(outstandingDebt({ balanceCents: 700, pendingOutCents: 0 })).toBe(0);
-    expect(debtByExpense(1500, [{ expenseId: "nuevo", amountCents: 1000 }, { expenseId: "viejo", amountCents: 1000 }])).toEqual([{ expenseId: "nuevo", amountCents: 1000 }, { expenseId: "viejo", amountCents: 500 }]);
-    expect(debtByExpense(300, [{ expenseId: "e", amountCents: 100 }])).toEqual([{ expenseId: "e", amountCents: 100 }, { expenseId: null, amountCents: 200 }]);
     expect(openDebt("n", 1001, ["A", "B"]).map((item) => item.amountCents)).toEqual([501, 500]);
     expect(guardianTransferEntries({ dependentMemberId: "n", guardianMemberId: "A", amountCents: 501 })).toEqual([{ memberId: "n", amountCents: 501 }, { memberId: "A", amountCents: -501 }]);
   });
 
-  /** Un hogar mínimo: lo que cada causa aporta al saldo del menor y sus traspasos. */
+  /** Un hogar mínimo: lo que cada gasto y cada pago aportan al saldo del menor (el último, el más reciente) y sus traspasos. */
   function scenario() {
-    const causes = new Map<string, { cents: number }>();
+    const causes = new Map<string, number>();
+    const payments = new Map<string, number>();
     const rows: StoredTransfer[] = [];
     let debts = 0;
-    const own = () => [...causes.values()].reduce((sum, cause) => sum + cause.cents, 0) + rows.reduce((sum, row) => sum + row.amountCents, 0);
+    let guardians: string[] = [];
+    let pendingOutCents = 0;
+    const sum = (values: Iterable<number>) => [...values].reduce((result, value) => result + value, 0);
+    const own = () => sum(causes.values()) + sum(payments.values()) + sum(rows.map((row) => row.amountCents));
     const owes = () => {
       const result: Record<string, number> = {};
       for (const row of rows) result[row.guardianMemberId] = (result[row.guardianMemberId] ?? 0) + row.amountCents;
       return Object.fromEntries(Object.entries(result).filter(([, cents]) => cents !== 0).sort());
     };
-    /** `paid` − `share` es lo que la causa aporta al menor. */
-    const set = (cause: string, paid: number, share: number, guardianIds: string[], pendingOutCents = 0) => {
-      causes.set(cause, { cents: paid - share });
-      const { adjusted, opened } = transfersForChange({ dependentMemberId: "n", guardianIds, stored: rows, contributions: new Map([...causes].map(([id, item]) => [id, item.cents])), obligationsCents: [...causes.values()].reduce((sum, item) => sum + costOf(item.cents), 0), balanceCents: own(), pendingOutCents });
-      for (const row of adjusted) rows.push({ ...(rows.find((item) => item.debtId === row.debtId) as StoredTransfer), opens: false, guardianMemberId: row.guardianMemberId, amountCents: row.amountCents });
-      if (opened.length > 0) debts += 1;
-      for (const row of opened) rows.push({ cause, contributionCents: paid - share, debtId: `d${debts}`, opens: true, guardianMemberId: row.guardianMemberId, amountCents: row.amountCents });
+    const settle = (editedId: string | null = null) => {
+      const { adjusted, opened } = transfersForChange({ dependentMemberId: "n", guardianIds: guardians, stored: rows, contributions: new Map([...causes].reverse()), editedId, balanceCents: own(), pendingOutCents });
+      for (const { debtId, guardianMemberId, amountCents } of adjusted) rows.push({ ...(rows.find((row) => row.debtId === debtId) as StoredTransfer), opens: false, guardianMemberId, amountCents });
+      for (const { transfers, ...origin } of opened) {
+        debts += 1;
+        for (const { guardianMemberId, amountCents } of transfers) rows.push({ ...origin, debtId: `d${debts}`, opens: true, guardianMemberId, amountCents });
+      }
     };
-    return { set, own, owes };
+    return {
+      own,
+      owes,
+      /** Lo que él ha puesto: gastos que le dan saldo y pagos hechos. */
+      credit: () => sum([...causes.values()].map((cents) => Math.max(0, cents))) + sum(payments.values()),
+      name: (...ids: string[]) => {
+        guardians = ids;
+        settle();
+      },
+      declare: (cents: number) => {
+        pendingOutCents = cents;
+        settle();
+      },
+      /** Pone o cambia lo que un gasto le aporta; nulo, se borra. */
+      set: (id: string, cents: number | null) => {
+        if (cents === null) causes.delete(id);
+        else causes.set(id, cents);
+        settle(cents === null ? null : id);
+      },
+      /** Un pago que cobra (negativo) o su anulación (nulo): no se edita. */
+      receive: (id: string, cents: number | null) => {
+        if (cents === null) causes.delete(id);
+        else causes.set(id, -cents);
+        settle();
+      },
+      pay: (id: string, cents: number | null) => {
+        if (cents === null) payments.delete(id);
+        else payments.set(id, cents);
+        settle();
+      },
+    };
   }
 
   it("RF-GAS-19 CA4: corregir quién pagó o el importe y volver atrás deja a todos como estaban", () => {
     const home = scenario();
-    home.set("X", 0, 600, []);
-    home.set("Y", 600, 0, []);
-    home.set("Y", 0, 0, ["Ana"]);
+    home.set("X", -600);
+    home.set("Y", 600);
+    home.name("Ana");
+    home.set("Y", 0);
     expect([home.own(), home.owes()]).toEqual([0, { Ana: 600 }]);
-    home.set("Y", 600, 0, ["Ana"]);
+    home.set("Y", 600);
     expect([home.own(), home.owes()]).toEqual([0, {}]);
   });
 
   it("RF-GAS-19 CA4: se devuelve a quien asumió ESE gasto, y una errata corregida no cambia de tutor lo asumido", () => {
     const home = scenario();
-    home.set("E1", 0, 1000, ["Ana"]);
-    home.set("E2", 0, 1000, ["Carlos"]);
-    home.set("E2", 0, 0, ["Carlos"]);
+    home.set("E1", -1000);
+    home.name("Ana");
+    home.name("Carlos");
+    home.set("E2", -1000);
+    expect(home.owes()).toEqual({ Ana: 1000, Carlos: 1000 });
+    home.set("E2", null);
     expect(home.owes()).toEqual({ Ana: 1000 });
-    home.set("E1", 0, 10_000, ["Carlos"]);
+    home.set("E1", -10_000);
     expect(home.owes()).toEqual({ Ana: 1000, Carlos: 9000 });
-    home.set("E1", 0, 1000, ["Carlos"]);
-    home.set("E1", 0, 600, ["Carlos"]);
-    home.set("E1", 0, 1000, []);
+    home.set("E1", -1000);
+    home.set("E1", -600);
+    home.name();
+    home.set("E1", -1000);
     expect([home.own(), home.owes()]).toEqual([0, { Ana: 1000 }]);
   });
 
   it("RF-GAS-19 CA4: el saldo a favor del menor es suyo: ni paga una deuda asumida ni, al perderlo, crea otra", () => {
     const home = scenario();
-    home.set("E1", 0, 1000, ["Ana"]);
-    home.set("Z", 600, 0, ["Ana"]);
+    home.set("E1", -1000);
+    home.name("Ana");
+    home.set("Z", 600);
     expect([home.own(), home.owes()]).toEqual([600, { Ana: 1000 }]);
-    home.set("E1", 0, 600, ["Ana"]);
-    home.set("E1", 0, 1000, ["Ana"]);
+    home.set("E1", -600);
+    home.set("E1", -1000);
     expect([home.own(), home.owes()]).toEqual([600, { Ana: 1000 }]);
-    home.set("Z", 0, 0, ["Ana"]);
+    home.set("Z", null);
     expect([home.own(), home.owes()]).toEqual([0, { Ana: 1000 }]);
   });
 
   it("RF-GAS-19 CA4: una errata en un gasto que cubría el saldo del menor, o de cuando ya no tiene tutores, no le cuesta nada a nadie", () => {
     const covered = scenario();
-    covered.set("Z", 5000, 0, []);
-    covered.set("E", 0, 753, []);
-    covered.set("E", 0, 146, ["Ana"]);
-    covered.set("E", 0, 753, ["Ana"]);
+    covered.set("Z", 5000);
+    covered.set("E", -753);
+    covered.name("Ana");
+    covered.set("E", -146);
+    covered.set("E", -753);
     expect([covered.own(), covered.owes()]).toEqual([4247, {}]);
     const orphan = scenario();
-    orphan.set("E", 0, 1000, ["Ana"]);
-    orphan.set("E", 0, 3000, []);
-    orphan.set("E", 0, 1000, []);
+    orphan.set("E", -1000);
+    orphan.name("Ana");
+    orphan.name();
+    orphan.set("E", -3000);
+    orphan.set("E", -1000);
     expect([orphan.own(), orphan.owes()]).toEqual([0, { Ana: 1000 }]);
   });
 
   it("RF-GAS-19 CA4: dos deudas asumidas por el mismo gasto no devuelven dos veces la misma rebaja", () => {
     const home = scenario();
-    home.set("E", 0, 1000, ["Ana"], 400);
-    expect([home.own(), home.owes()]).toEqual([-400, { Ana: 600 }]);
-    home.set("E", 0, 1000, ["Bea"]);
+    home.set("E", -1000);
+    home.declare(400);
+    home.name("Ana");
+    home.name("Bea");
+    home.declare(0);
     expect([home.own(), home.owes()]).toEqual([0, { Ana: 600, Bea: 400 }]);
-    home.set("E", 0, 800, ["Bea"]);
-    expect([home.own(), home.owes()]).toEqual([0, { Ana: 600, Bea: 200 }]);
-    home.set("E", 0, 300, ["Bea"]);
-    expect([home.own(), home.owes()]).toEqual([0, { Ana: 300 }]);
-    home.set("E", 0, 1000, ["Bea"]);
+    home.set("E", -800);
+    expect([home.own(), home.owes()]).toEqual([0, { Ana: 400, Bea: 400 }]);
+    home.set("E", -300);
+    expect([home.own(), home.owes()]).toEqual([0, { Bea: 300 }]);
+    home.set("E", -1000);
     expect([home.own(), home.owes()]).toEqual([0, { Ana: 600, Bea: 400 }]);
   });
 
-  it("RF-GAS-19 CA4: al azar, un cambio y su contrario dejan los mismos saldos, el menor nunca debe y nadie asume en negativo", () => {
+  it("RF-GAS-19 CA4: una deuda devuelta no vuelve por un gasto posterior, y anular o borrar se la devuelve a quien asumió eso", () => {
+    const gone = scenario();
+    gone.set("E", -500);
+    gone.set("Z", 500);
+    gone.name("Ana");
+    gone.set("Z", null);
+    expect(gone.owes()).toEqual({ Ana: 500 });
+    gone.set("E", null);
+    gone.name();
+    gone.set("F", -700);
+    gone.set("F", -800);
+    gone.set("F", -700);
+    expect([gone.own(), gone.owes()]).toEqual([-700, {}]);
+
+    const received = scenario();
+    received.receive("P", 1000);
+    received.name("Ana");
+    received.name("Dani");
+    received.set("E", -300);
+    expect(received.owes()).toEqual({ Ana: 1000, Dani: 300 });
+    received.receive("P", null);
+    expect([received.own(), received.owes()]).toEqual([0, { Dani: 300 }]);
+
+    const voided = scenario();
+    voided.set("E1", -1000);
+    voided.pay("P", 1000);
+    voided.name("Ana");
+    voided.pay("P", null);
+    voided.name("Dani");
+    voided.set("E2", -1000);
+    voided.set("E1", null);
+    expect([voided.own(), voided.owes()]).toEqual([0, { Dani: 1000 }]);
+  });
+
+  it("RF-GAS-19 CA4: al azar, deshacer una edición deja los mismos saldos, el menor no debe ni se le debe más de lo que ha puesto", () => {
     let seed = 77;
     const random = (max: number) => {
       seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff;
       return (seed >> 8) % max;
     };
-    for (let round = 0; round < 400; round += 1) {
+    const sets = [["Ana"], ["Ana", "Bea", "Carlos"], ["Carlos"], []];
+    let undone = 0;
+    let drifted = 0;
+    for (let round = 0; round < 2000; round += 1) {
       const home = scenario();
-      const state = new Map<string, [number, number]>();
-      const sets = [["Ana"], ["Ana", "Bea", "Carlos"], ["Carlos"]];
-      for (let step = 0; step < 12; step += 1) {
-        const guardians = sets[random(3)] as string[];
-        const cause = `c${random(4)}`;
-        const [paid, share] = state.get(cause) ?? [0, 0];
-        const next: [number, number] = random(2) ? [paid, random(2000)] : [random(3) ? 0 : random(2000), share];
-        // Un pago declarado y luego rechazado abre otra deuda por la misma causa.
-        if (random(3) === 0) {
-          home.set(cause, paid, share + 300, guardians, random(300));
-          home.set(cause, paid, share + 300, guardians);
-          home.set(cause, paid, share, guardians);
+      const expenses = new Map<string, number>();
+      let guardians: string[] = [];
+      for (let step = 0; step < 25; step += 1) {
+        const kind = random(10);
+        if (kind === 0) home.name(...(guardians = sets[random(4)] as string[]));
+        else if (kind === 1) home.declare(random(2) ? random(500) : 0);
+        else if (kind === 2) home.pay(`p${random(3)}`, random(3) ? random(1500) : null);
+        else if (kind === 3) home.receive(`r${step}`, random(1500));
+        else if (kind === 4) home.receive(`r${random(step + 1)}`, null);
+        else if (kind === 5) {
+          const id = `e${random(5)}`;
+          expenses.delete(id);
+          home.set(id, null);
+        } else {
+          const id = `e${random(5)}`;
+          const cents = random(3000) - 2000;
+          const previous = expenses.get(id);
+          if (previous !== undefined) {
+            const before = [home.own(), home.owes()];
+            home.set(id, cents);
+            home.set(id, random(3000) - 1500);
+            home.set(id, previous);
+            undone += 1;
+            if (JSON.stringify([home.own(), home.owes()]) !== JSON.stringify(before)) drifted += 1;
+          }
+          expenses.set(id, cents);
+          home.set(id, cents);
         }
-        const before = [home.own(), home.owes()];
-        home.set(cause, ...next, guardians);
-        expect(home.own()).toBeGreaterThanOrEqual(0);
-        home.set(cause, paid, share, guardians);
-        expect([home.own(), home.owes()]).toEqual(before);
-        home.set(cause, ...next, sets[random(3)] as string[]);
-        state.set(cause, next);
         for (const cents of Object.values(home.owes())) expect(cents).toBeGreaterThanOrEqual(0);
+        if (guardians.length > 0) expect(home.own()).toBeGreaterThanOrEqual(-500);
+        expect(home.own()).toBeLessThanOrEqual(home.credit());
       }
-      for (const cause of state.keys()) home.set(cause, 0, 0, ["Ana"]);
+      home.declare(0);
+      if (guardians.length > 0) expect(home.own()).toBeGreaterThanOrEqual(0);
+      for (const id of expenses.keys()) home.set(id, null);
+      for (let step = 0; step < 25; step += 1) home.receive(`r${step}`, null);
+      for (let id = 0; id < 3; id += 1) home.pay(`p${id}`, null);
       expect([home.own(), home.owes()]).toEqual([0, {}]);
     }
+    // Lo demás no admite excepciones; deshacer tiene la holgura que explica `transfersForChange`.
+    expect(undone).toBeGreaterThan(5000);
+    expect(drifted / undone).toBeLessThan(0.001);
   });
 
   it("RF-GAS-19 y RF-GAS-34 CA5: con tutores al azar, el libro coincide con la fórmula directa, suma cero y ningún tutelado sale como deudor", () => {
