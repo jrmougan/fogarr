@@ -60,7 +60,7 @@ describe("invitación para ocupar la ficha de un miembro", () => {
   it("RF-NUC-33 (web): si alguien se adelanta al aceptar, lo dice", async () => {
     await show(NAMED, true, conflict("MEMBER_ALREADY_CLAIMED", "Ese miembro ya tiene una cuenta"));
     await userEvent.click(await screen.findByRole("button", { name: "Soy Abuela, unirme" }));
-    expect((await screen.findByTestId("invite-claim-error")).textContent).toContain("ya tiene cuenta en el hogar");
+    expect((await screen.findByTestId("invite-claim-error")).textContent).toContain("ya tiene cuenta o que ya no está en el hogar");
   });
 
   it("RF-NUC-33 (web): quien ya tuvo ficha propia recibe la explicación del servidor", async () => {
