@@ -14,7 +14,8 @@
       "reminders": "Recordatorios",
       "calendar": "Calendario",
       "contacts": "Contactos",
-      "documents": "Documentos"
+      "documents": "Documentos",
+      "activity": "Actividad"
     },
     "server": {
       "title": "Servidor",
@@ -116,6 +117,7 @@
       "reminderDelete": "Borrar recordatorios",
       "activityRead": "Ver la actividad",
       "calendarRead": "Ver el calendario",
+      "searchUse": "Buscar en el hogar",
       "notificationRead": "Ver mis notificaciones",
       "contactRead": "Ver la agenda de contactos",
       "contactCreate": "Añadir contactos",
@@ -609,6 +611,17 @@
       }
     },
     "activity": {
+      "field": {
+        "name": "Nombre",
+        "icon": "Icono",
+        "timezone": "Zona horaria",
+        "locale": "Idioma"
+      },
+      "locale": {
+        "es": "Español",
+        "gl": "Gallego",
+        "en": "Inglés"
+      },
       "fallback": "Actividad registrada",
       "status": {
         "ACTIVE": "activo",
@@ -1083,6 +1096,59 @@
         "unavailable": "El proveedor de SSO no responde. Prueba más tarde",
         "rate_limited": "Demasiados intentos con SSO. Espera unos minutos y vuelve a probar",
         "failed": "No se ha podido completar el acceso con SSO. Vuelve a probar y, si sigue fallando, avisa a quien administra el servidor"
+      }
+    },
+    "activityPage": {
+      "title": "Actividad",
+      "openAll": "Ver toda la actividad",
+      "system": "fogarr",
+      "viaApi": "mediante API",
+      "today": "Hoy",
+      "yesterday": "Ayer",
+      "filter": {
+        "module": "Módulo",
+        "allModules": "Todos los módulos",
+        "core": "Hogar",
+        "inactive": "{name} (desactivado)",
+        "member": "Persona",
+        "allMembers": "Todas las personas",
+        "clear": "Quitar filtros"
+      },
+      "empty": "Todavía no hay actividad",
+      "emptyFiltered": "No hay actividad con estos filtros",
+      "loadError": "No se ha podido cargar la actividad",
+      "loadMore": "Cargar más",
+      "timeline": {
+        "title": "Historial de cambios",
+        "empty": "No hay cambios anotados",
+        "loadError": "No se ha podido cargar el historial",
+        "change": "{label}: {from} → {to}",
+        "changed": "{label}: ha cambiado",
+        "noValue": "sin valor"
+      }
+    },
+    "search": {
+      "open": "Buscar",
+      "title": "Buscar en el hogar",
+      "close": "Cerrar",
+      "input": "Qué buscas",
+      "results": "Resultados",
+      "tooShort": "Escribe al menos {min} caracteres",
+      "waiting": "Buscando…",
+      "offline": "Sin conexión: no se puede buscar",
+      "count": "{count, plural, one {# resultado} other {# resultados}}",
+      "empty": "Sin resultados",
+      "emptyPartial": "Sin resultados en lo que se ha podido consultar",
+      "error": "No se ha podido buscar",
+      "partial": "No se ha podido buscar en {names}",
+      "otherSource": "otra sección",
+      "first": "{label} ({count, plural, one {solo el primero} other {solo los # primeros}})",
+      "more": "Ver más en {label}",
+      "group": {
+        "members": "Miembros",
+        "contacts": "Contactos",
+        "documents": "Documentos",
+        "reminders": "Recordatorios"
       }
     },
     "calendar": {

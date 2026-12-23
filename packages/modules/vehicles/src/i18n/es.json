@@ -143,6 +143,13 @@
       "otherCost": "{title} · {vehicle}"
     },
     "activity": {
+      "field": {
+        "name": "Nombre",
+        "type": "Tipo",
+        "fuelType": "Combustible",
+        "nextInspectionDate": "Próxima inspección técnica",
+        "status": "Estado"
+      },
       "vehicle": {
         "created": "Se añadió «{name}»",
         "updated": "Se editó «{name}»",

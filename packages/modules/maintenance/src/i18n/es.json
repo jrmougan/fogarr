@@ -369,6 +369,53 @@
       }
     },
     "activity": {
+      "field": {
+        "title": "Título",
+        "description": "Descripción",
+        "propertyId": "Vivienda",
+        "assetId": "Elemento",
+        "roomId": "Estancia",
+        "priority": "Prioridad",
+        "nextDueDate": "Fecha prevista",
+        "recurrenceEvery": "Se repite cada",
+        "recurrenceUnit": "Periodo",
+        "recurrenceAnchor": "La repetición cuenta desde",
+        "leadTimes": "Avisos previos",
+        "assigneeMode": "Quién la hace",
+        "assigneeMemberIds": "Personas asignadas",
+        "rotationMemberIds": "Orden de los turnos",
+        "estimatedMinutes": "Duración estimada (minutos)",
+        "requiresProfessional": "Necesita un profesional",
+        "contactId": "Contacto",
+        "supplyCount": "Consumibles",
+        "checklistCount": "Pasos",
+        "reason": "Motivo",
+        "kind": "Tipo",
+        "performedOn": "Fecha del trabajo",
+        "performedByMemberId": "Quién lo hizo",
+        "status": "Estado",
+        "severity": "Gravedad",
+        "assignedToMemberId": "Quién se encarga",
+        "appointmentAt": "Cita",
+        "isUnderWarranty": "En garantía",
+        "startDate": "Fecha de inicio",
+        "renewalDate": "Próxima renovación o vencimiento",
+        "autoRenews": "Se renueva solo",
+        "termMonths": "Duración de cada periodo (meses)",
+        "noticeDays": "Días de preaviso para cancelar",
+        "commitmentEndDate": "Fin de la permanencia",
+        "billingPeriod": "Se paga"
+      },
+      "unit": {
+        "DAY": "Días",
+        "WEEK": "Semanas",
+        "MONTH": "Meses",
+        "YEAR": "Años"
+      },
+      "anchor": {
+        "DUE": "La fecha prevista",
+        "COMPLETION": "El día en que se hace"
+      },
       "property": {
         "created": "Se añadió la vivienda «{name}»",
         "updated": "Se editó la vivienda «{name}»",

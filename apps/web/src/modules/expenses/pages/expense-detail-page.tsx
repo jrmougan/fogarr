@@ -6,13 +6,12 @@ import { useCategories } from "@fogarr/module-expenses/client/use-categories";
 import { useExpense, useRemoveExpense } from "@fogarr/module-expenses/client/use-expenses";
 import { groupLinesByAssignees } from "@fogarr/module-expenses/domain/receipt";
 import { formatQuantityInput } from "@fogarr/module-expenses/domain/receipt-draft";
-import { ExpenseDocumentsNotice } from "@/core/components";
+import { ActivityTimeline, ExpenseDocumentsNotice } from "@/core/components";
 import { failureText } from "@/core/api";
 import { attachmentUrl } from "@/core/attachments";
 import { can, type HouseholdView, type WebRegistry } from "@/core/household";
 import { Button, Card, ConfirmDialog } from "@/ui";
 import { ColorDot } from "../components/color-dot";
-import { EntityActivity } from "../components/entity-activity";
 import { ExpenseAllocationRow } from "../components/expense-allocation";
 import { OriginValue, useOriginTitle } from "../components/origin-value";
 import { SettledBalanceNotice } from "../components/settled-balance-notice";
@@ -249,7 +248,7 @@ export function ExpenseDetailPage({ household, registry, expenseId, onRemoved }:
         </Card>
       ) : null}
 
-      <EntityActivity householdId={household.id} entityType="expense" entityId={data.id} />
+      <ActivityTimeline household={household} entity={{ moduleId: "expenses", entityType: "expense", entityId: data.id }} />
 
       {canEdit || canRemove ? (
         <div className="flex flex-wrap justify-end gap-3">

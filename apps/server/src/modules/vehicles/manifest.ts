@@ -56,9 +56,9 @@ const manifest: ServerModuleManifest = {
     costCopies: () => import("./server/cost-copies").then((m) => m.vehiclesCostCopies),
     costTargets: () => import("./server/cost-targets").then((m) => m.vehiclesCostTargets),
     export: () => import("./server/export").then((m) => m.vehiclesExporter),
+    search: () => import("./server/search").then((m) => m.vehiclesSearch),
     mcp: () => import("./mcp/tools").then((m) => m.vehiclesTools),
   },
-  // TODO(vehicles): `providers.search` cuando exista el servicio de búsqueda del núcleo.
 };
 
 export default manifest;

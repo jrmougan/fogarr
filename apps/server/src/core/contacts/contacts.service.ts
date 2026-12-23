@@ -7,6 +7,7 @@ import { instantFromDb, keysetPage, type TenantDb } from "@/core/db";
 import { emit } from "@/core/events";
 import { logger, type HouseholdContext } from "@/core/kernel";
 import { requirePermission } from "@/core/permissions";
+import { matchesSearch, toSearchQuery } from "@/core/text-search";
 import { contactsConfig } from "./config";
 import { contactUsageResolver } from "./resolve";
 
@@ -52,11 +53,6 @@ export function contactSearchText(name: string, contactName: string | null): str
   return normalizeText(contactName ? `${name} ${contactName}` : name);
 }
 
-/** Escapa los comodines de `LIKE` (`%`, `_`) y la propia barra: el texto se busca literal. */
-function likePattern(text: string): string {
-  return `%${text.replace(/[\\%_]/g, (char) => `\\${char}`)}%`;
-}
-
 /** Sin repetidos, en el orden en que llegaron. */
 const uniqueKinds = (kinds: readonly string[]) => [...new Set(kinds)];
 
@@ -94,15 +90,15 @@ const refOf = (contactId: string): EntityRef => ({ moduleId: "core", entityType:
 
 /**
  * `contract.core.contacts.list`: por nombre sin distinguir mayúsculas ni tildes (`searchText`,
- * con el `id` de desempate), paginada por cursor. `q` busca una subcadena en el nombre y la
- * persona de contacto; `kind`, los que tienen ese tipo; los archivados, solo si se piden.
+ * con el `id` de desempate), paginada por cursor. `q` busca cada palabra en el nombre y la
+ * persona de contacto, igual que la búsqueda del hogar; `kind`, los que tienen ese tipo; los archivados, solo si se piden.
  */
 export async function listContacts(ctx: HouseholdContext, input: ContactListInput): Promise<Page<Contact>> {
   requirePermission(ctx, "core.contact.read");
   let query = selectContacts(ctx.db);
   if (!input.includeArchived) query = query.where("archivedAt", "is", null);
-  const text = input.q === undefined ? "" : normalizeText(input.q);
-  if (text.length > 0) query = query.where("searchText", "like", likePattern(text));
+  const text = toSearchQuery(input.q ?? "");
+  if (text.words.length > 0) query = query.where((eb) => matchesSearch(eb, { stored: ["searchText"] }, text));
   const kind: string | undefined = input.kind;
   if (kind !== undefined) query = query.where((eb) => eb(eb.val(kind), "=", eb.fn.any("kinds")));
   const rows = (await keysetPage(query, {

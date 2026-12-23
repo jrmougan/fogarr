@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCoreApi } from "@fogarr/core/client";
 import { createId } from "@fogarr/core/lib/ids";
 import type { ListItem, ListSnapshot } from "../domain/types";
 import { useListsApi } from "./api";
@@ -15,11 +16,14 @@ import { useListsApi } from "./api";
  */
 export const LIST_POLL_MS = 10_000;
 
-/** Caduca todo lo leído de Listas. */
+/** Caduca todo lo leído de Listas y la actividad, que anota sus cambios. */
 export function useInvalidateLists(): () => Promise<void> {
   const api = useListsApi();
   const queryClient = useQueryClient();
-  return () => queryClient.invalidateQueries({ queryKey: api.key() });
+  const core = useCoreApi();
+  return async () => {
+    await Promise.all([queryClient.invalidateQueries({ queryKey: api.key() }), queryClient.invalidateQueries({ queryKey: core.activity.key() })]);
+  };
 }
 
 /** Listas visibles del hogar con sus recuentos (`contract.lists.lists.list`). */

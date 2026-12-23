@@ -1,32 +1,30 @@
 import type { ActivityEntry, ActivityListInput, Page } from "@fogarr/core/contract";
-import { isModuleId, type ModuleId } from "@fogarr/core/kernel";
+import { isModuleId, type ModuleAccess } from "@fogarr/core/kernel";
 import { instantFromDb, keysetPage, toPage } from "@/core/db";
-import { deletedReadableDocumentIds, unreadableEntities, whereDocumentActivityVisible } from "@/core/document-access";
+import { activityReaderOf, deletedReadableDocumentIds, whereDocumentActivityVisible, whereEntityActivityVisible } from "@/core/document-access";
 import type { HouseholdContext } from "@/core/kernel";
 import { textParamsOf } from "@/core/notifications";
 import { requirePermission } from "@/core/permissions";
-import type { ActivityChanges } from "@/core/events";
+import { describeChanges, isRecord, memberIdsInChanges, publicChanges, type DetailContext } from "./details";
 import { loadActivityVisibility, whereActivityVisible } from "./visibility";
 
 // Lectura del registro de actividad (docs/spec/01-nucleo.md, apartado 3.12). La tabla solo
-// se lee aquí y solo se escribe desde el bus de eventos; no hay ninguna función que edite o
-// borre entradas. Todo va por el cliente acotado: una entrada de otro hogar no existe.
+// se lee aquí y solo se escribe desde el bus de eventos; nada edita entradas y solo las borra,
+// por antigüedad, el trabajo de `./prune`. Todo va por el cliente acotado: una entrada de otro hogar no existe.
 
 export interface ListActivityOptions {
   /** Traduce una clave i18n al idioma del lector (el servidor compone el resumen). */
   translate: (key: string, params?: Record<string, string | number>) => string;
-  /** Módulos cuyo acceso para este miembro es `NONE` (`core_member_module_access`): su actividad no se le enseña. */
-  hiddenModules: readonly ModuleId[];
+  /** Idioma del lector: importes y fechas del detalle de los cambios. */
+  locale: string;
+  /** Filas de `core_member_module_access` del miembro. Con `NONE`, la actividad de ese módulo no se le enseña. */
+  moduleAccess: ReadonlyArray<{ moduleId: string; access: ModuleAccess }>;
 }
 
 const COLUMNS = ["id", "actorMemberId", "actorKind", "event", "refModule", "refType", "refId", "summaryKey", "summaryParams", "changes", "createdAt"] as const;
 
 /** Propietario de un evento: su primer segmento (`expenses.expense.created` → `expenses`). */
 const ownerOf = (event: string) => event.slice(0, event.indexOf("."));
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 /** Lo guardado en `summaryParams` (`SummaryParam` por clave), leído sin fiarse de su forma. */
 function paramsOf(value: unknown): Record<string, unknown> {
@@ -42,8 +40,9 @@ function memberIdsOf(params: Record<string, unknown>): string[] {
  * (`contract.core.activity.list`). El resumen sale ya traducido al idioma del lector. No se
  * enseñan las entradas de un módulo al que el miembro no tiene acceso (`NONE`); las de un
  * módulo desactivado en el hogar SÍ se siguen viendo (RF-NUC-58). Tampoco, las de una entidad
- * que hoy no ve, como una lista que pasó a privada (`./visibility`), ni las de un documento que
- * no puede leer (`@/core/document-access`).
+ * que hoy no ve, como una lista que pasó a privada (`./visibility`), ni las de un documento o una
+ * entidad con permiso propio que no puede leer (`@/core/document-access`). Todo se filtra en la
+ * consulta: una página corta delataría que hay entradas ocultas.
  */
 export async function listActivity(ctx: HouseholdContext, input: ActivityListInput, options: ListActivityOptions): Promise<Page<ActivityEntry>> {
   requirePermission(ctx, "core.activity.read");
@@ -55,18 +54,15 @@ export async function listActivity(ctx: HouseholdContext, input: ActivityListInp
     .selectFrom("core_activity")
     .select(COLUMNS)
     .where((eb) => whereActivityVisible(eb, rules, ctx.member.id))
+    .where((eb) => whereEntityActivityVisible(eb, activityReaderOf(ctx, options.moduleAccess)))
     .where((eb) => whereDocumentActivityVisible(eb, ctx.db, ctx, deletedDocuments));
   if (input.module !== undefined) query = query.where("event", "like", `${input.module}.%`);
   if (input.member !== undefined) query = query.where("actorMemberId", "=", input.member);
   if (input.refModule !== undefined) query = query.where("refModule", "=", input.refModule);
   if (input.refType !== undefined) query = query.where("refType", "=", input.refType);
   if (input.refId !== undefined) query = query.where("refId", "=", input.refId);
-  // Lo de una entidad con permiso de lectura propio (un contrato), también si lo anotó el núcleo
-  // (marcar su recordatorio deja su título), solo para quien lo tiene.
-  for (const { moduleId, entityType } of unreadableEntities(ctx)) {
-    query = query.where((eb) => eb.or([eb("refModule", "is", null), eb("refModule", "<>", moduleId), eb("refType", "is", null), eb("refType", "<>", entityType)]));
-  }
-  for (const hidden of options.hiddenModules) {
+  const hiddenModules = options.moduleAccess.flatMap((row) => (row.access === "NONE" && isModuleId(row.moduleId) ? [row.moduleId] : []));
+  for (const hidden of hiddenModules) {
     query = query
       .where("event", "not like", `${hidden}.%`)
       .where((eb) => eb.or([eb("refModule", "is", null), eb("refModule", "<>", hidden)]));
@@ -80,11 +76,12 @@ export async function listActivity(ctx: HouseholdContext, input: ActivityListInp
     query: input,
   }).execute();
 
-  // Nombres ACTUALES de los miembros que aparecen (como actor o en el resumen), de una vez.
+  // Nombres ACTUALES de los miembros que aparecen (como actor, en el resumen o en los cambios), de una vez.
   const memberIds = new Set<string>();
   for (const row of rows) {
     if (row.actorMemberId) memberIds.add(row.actorMemberId);
     for (const id of memberIdsOf(paramsOf(row.summaryParams))) memberIds.add(id);
+    for (const id of memberIdsInChanges(row.event, row.changes)) memberIds.add(id);
   }
   const members =
     memberIds.size === 0
@@ -93,11 +90,14 @@ export async function listActivity(ctx: HouseholdContext, input: ActivityListInp
   const names = new Map(members.map((member) => [member.id, member.displayName]));
   const { translate } = options;
 
+  const memberName = (id: string) => names.get(id) ?? translate("core.member.former");
+  const detailContext: DetailContext = { translate, locale: options.locale, timeZone: ctx.household.timezone, currency: ctx.household.currency, memberName };
+
   const resolve = (param: unknown): string | number => {
     if (typeof param === "string" || typeof param === "number") return param;
     if (!isRecord(param)) return "";
     if (typeof param["i18n"] === "string") return translate(param["i18n"], textParamsOf(param["params"]));
-    if (typeof param["member"] === "string") return names.get(param["member"]) ?? translate("core.member.former");
+    if (typeof param["member"] === "string") return memberName(param["member"]);
     return "";
   };
 
@@ -115,7 +115,8 @@ export async function listActivity(ctx: HouseholdContext, input: ActivityListInp
       // Un evento sin texto (un módulo que aún no lo ha escrito) no enseña la clave cruda.
       summary: summary === row.summaryKey ? translate("core.activity.fallback") : summary,
       ref: row.refModule && row.refType && row.refId ? { moduleId: row.refModule, entityType: row.refType, entityId: row.refId } : null,
-      changes: isRecord(row.changes) ? (row.changes as ActivityChanges) : null,
+      changes: publicChanges(row.event, row.changes),
+      details: describeChanges(row.event, row.changes, detailContext),
       createdAt: instantFromDb(row.createdAt),
     };
   });

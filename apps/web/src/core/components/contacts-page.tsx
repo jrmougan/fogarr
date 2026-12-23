@@ -9,6 +9,7 @@ import { Button, CheckboxField, Icon, TextField } from "@/ui";
 import { CONTACT_KIND_GROUP_LIST, telHref } from "./contact-draft";
 import { ContactForm } from "./contact-form";
 import { GroupedSelectField } from "./textarea-field";
+import { useUrlText } from "./use-url-text";
 
 /** Nombre de un tipo de contacto; uno que esta web no conoce se pinta como «Otro» (enumerado abierto). */
 export function useContactKindLabel(): (kind: string) => string {
@@ -78,9 +79,20 @@ function ContactRow({ household, contact }: { household: HouseholdView; contact:
  * búsqueda sin distinguir mayúsculas ni tildes (la hace el servidor), filtro por tipo y, si se
  * piden, los archivados. «Nuevo contacto» solo con `core.contact.create`.
  */
-export function ContactsPage({ household, onOpen }: { household: HouseholdView; onOpen(contactId: string): void }) {
+export function ContactsPage({
+  household,
+  query: initialQuery = "",
+  onQuery,
+  onOpen,
+}: {
+  household: HouseholdView;
+  /** Texto buscado, de la URL (`?q=`). */
+  query?: string | undefined;
+  onQuery?: ((query: string) => void) | undefined;
+  onOpen(contactId: string): void;
+}) {
   const t = useTranslations();
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useUrlText(initialQuery, onQuery);
   const [kind, setKind] = useState<ContactKind | "">("");
   const [includeArchived, setIncludeArchived] = useState(false);
   const [creating, setCreating] = useState(false);

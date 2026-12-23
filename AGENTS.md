@@ -271,8 +271,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   web. Cambiar o restablecer la contraseña revoca todas; salir de un hogar, las limitadas a
   él. Límite de 120 peticiones por minuto y clave, común a la API y a MCP (`resolveActor`). Al
   crear una, la web enseña también la configuración para un cliente MCP, con la clave dentro.
-  Faltan: claves de solo lectura (v1), la marca «mediante API» en una página de
-  actividad y la revocación al borrar la cuenta (no existe). Sus diez
+  Faltan: claves de solo lectura (v1) y la revocación al borrar la cuenta (no existe). Sus diez
   decisiones conservadoras están confirmadas (`0011`, apartado 3).
 - **Resolver entidades** (`@/core/entities`, `entities.resolve`, RF-NUC-164): existe en el
   servidor con su *hook* (`useResolvedEntities`); lo usa el widget «Actividad reciente» de la web. Del
@@ -313,7 +312,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   estar asignado a los recordatorios pendientes). Las escrituras
   emiten ya sus eventos, pero nada reacciona a ellos. `meta.features.ephemeral` es siempre `false` y crear `EPHEMERAL`
   responde 403 aunque `FOGARR_EPHEMERAL_ENABLED` valga `true`. En la web el selector es una
-  página (no una hoja) y la cabecera no tiene búsqueda (la campana sí existe). El hogar de muestra
+  página (no una hoja) y la cabecera lleva búsqueda y campana. El hogar de muestra
   (`/h/preview`) ya no existe ni en la web ni en la aplicación.
 - **Invitaciones y registro**: existen (API revisión 4; web: `/h/{id}/settings/invites`,
   `/i/{token}`, `/register` y «Tengo una invitación»). El token solo se guarda como sha256
@@ -321,7 +320,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   una cuenta a un miembro sin cuenta (`claimMemberId`, RF-NUC-33), la clase `GUEST`, la bienvenida tras unirse y
   aceptar invitaciones desde la aplicación. `/i/{token}` lleva el token en la URL de la web:
   un proxy inverso que registre rutas lo verá (el servidor solo registra `/api/*`).
-- Servicios del núcleo sin implementar: tiempo real, búsqueda y el límite de peticiones GENERAL (ningún requisito del MVP lo define;
+- Servicios del núcleo sin implementar: tiempo real y el límite de peticiones GENERAL (ningún requisito del MVP lo define;
   `@/core/rate-limit` solo lo aplican hoy el inicio de sesión, el asistente, el registro, la
   vista previa y el canje de invitaciones, la cuenta, los dispositivos, la creación de
   claves de API, la subida de adjuntos y la lectura de tickets de Gastos). Todo 429 de la API
@@ -341,9 +340,9 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   `defineMcpTool`); el núcleo añade `householdId` e `idempotencyKey`, valida (claves desconocidas,
   error), comprueba hogar, módulo (`MODULE_DISABLED`) y permiso, aplica la idempotencia con la ruta
   `mcp.<herramienta>` y añade `…Formatted` a cada `…Cents`. Las altas exigen `idempotencyKey`.
-  Existen 11 del núcleo (3 de ellas de recordatorios: `core/mcp/reminder-tools.ts`; 3 de imputar gastos, `core/mcp/cost-tools.ts`; `core_find_contact`, de `@/core/contacts`; y `core_list_calendar`, `core/mcp/calendar-tools.ts`), 15 de Gastos, 9 de Listas, 12 de Mantenimiento, 15 de Vehículos y 11 de Mascotas; las de los demás módulos nacen con ellos.
+  Existen 12 del núcleo (`core_search`; 3 de recordatorios: `core/mcp/reminder-tools.ts`; 3 de imputar gastos, `core/mcp/cost-tools.ts`; `core_find_contact`, de `@/core/contacts`; y `core_list_calendar`, `core/mcp/calendar-tools.ts`), 15 de Gastos, 9 de Listas, 12 de Mantenimiento, 15 de Vehículos y 11 de Mascotas; las de los demás módulos nacen con ellos.
   `bootstrap().mcpToolNames` las enumera y cada `mcp*.int.test.ts` falla si queda alguna sin
-  ejecutar. Faltan: la de búsqueda (sin servicio), recursos y
+  ejecutar. Faltan: recursos y
   plantillas (RF-NUC-146) y OAuth (RF-NUC-150). Importes en céntimos, no en euros; sus
   decisiones están confirmadas en la propuesta.
 - **Idempotencia** (`apps/server/src/core/http/idempotency.ts`, API revisión 10;
@@ -450,13 +449,23 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   adjuntos. `core_activity` es de solo inserción para `ctx.db` y solo se lee con
   `core.activity.list` (`GET …/activity`). Un módulo con entidades que no ve todo el hogar declara
   `providers.visibility` y TODO lo que enseñe la actividad a alguien filtra en SQL con
-  `whereActivityVisible`; falla en cerrado (lo borrado siendo privado no reaparece). Faltan: TODA la web de la actividad (página,
-  widget «Actividad reciente», `<ActivityTimeline>`: hoy solo se ve por la API), la
-  retención (`FOGARR_ACTIVITY_RETENTION_DAYS` no la aplica nadie), las reacciones del
+  `whereActivityVisible`; falla en cerrado (lo borrado siendo privado no reaparece). `changes` llega
+  además como `details`, traducido (`core/activity/details.ts`): un campo nuevo se declara en
+  `core/activity/fields.ts` y se etiqueta en `<propietario>.activity.field.<campo>`. Web: `/h/{id}/activity`,
+  widget y `<ActivityTimeline household entity />` en las fichas. `core.activity.prune` borra lo que pasa de
+  `FOGARR_ACTIVITY_RETENTION_DAYS`: NADA que decida un comportamiento puede leerse de `core_activity` (la pausa
+  por archivado vive en `core_household.lastArchivedAt`/`lastReopenedAt`). Faltan: la aplicación, las reacciones del
   núcleo a sus eventos (efectos de una baja, avisos), los eventos de piezas sin construir
   (tipo y acceso por módulo), una vista de las
   entregas fallidas y un disparador que impida editar la tabla desde fuera del cliente
   acotado. Las ocho decisiones de `0010` (apartado 3) están confirmadas.
+- **Búsqueda** (`@/core/search`, RF-NUC-120 a 122, API revisión 46; `docs/cambios/2026-12-20-actividad-y-busqueda.md`):
+  sin índice ni extensiones. Cada módulo aporta `providers.search` (`server/search.ts`): decide sobre TODAS sus
+  entidades (`entities`), compara con `matchesSearch` (`@/core/text-search`) y filtra en la consulta lo que el miembro no ve. El
+  núcleo da 800 ms a cada fuente (transacción de solo lectura, cuatro a la vez en todo el proceso), pasa cada resultado por
+  `readPermission` y por su resolutor y cuenta `hasMore` después. Una entidad nueva necesita su caso en
+  `search-modules.int.test.ts`. Web: botón de la cabecera y `Ctrl/⌘+K`; MCP: `core_search`. Lo buscado no se
+  guarda ni se registra. Faltan: la aplicación y buscar en varios hogares (RF-NUC-123). Decisiones por confirmar en la propuesta.
 - **Adjuntos** (`@/core/attachments`, API revisión 6): existen la subida (`multipart`, tipo
   por contenido con `file-type`, imágenes recodificadas a WebP con `sharp` y miniatura), la
   descarga con control de acceso, la lista por entidad, el borrado lógico y, solo como
@@ -539,7 +548,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   copias. `FOGARR_WORKER=inline` ejecuta en el servidor; con `off`, `fogarr worker`. Si la
   cola no arranca, el servidor sigue atendiendo HTTP y lo reintenta cada 30 s. Trabajos:
   `core.attachments.purge` (04:30), `core.maintenance.cleanup` (cada hora, minuto 17),
-  `core.events.dispatch`, `core.export.run` y `core.worker.heartbeat` (cada minuto), `core.backup.manual` (al pedirla en `/admin/backups`), `core.reminders.scan` (cada 5 minutos), `core.costs.sync` (04:15) y `core.backup.run` (`FOGARR_BACKUP_CRON`). Los de los módulos se declaran en
+  `core.events.dispatch`, `core.export.run` y `core.worker.heartbeat` (cada minuto), `core.backup.manual` (al pedirla en `/admin/backups`), `core.reminders.scan` (cada 5 minutos), `core.costs.sync` (04:15), `core.activity.prune` (05:10) y `core.backup.run` (`FOGARR_BACKUP_CRON`). Los de los módulos se declaran en
   `manifest.jobs` (hoy, `expenses.recurring.materialize`, cada hora en el minuto 5). Los
   datos de un trabajo no llevan secretos ni se registran. Un trabajo de hogar recorre los
   hogares con `forEachHousehold(moduleId, { now }, fn)`: solo los `ACTIVE` con el módulo
@@ -702,7 +711,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   `readPermission` de la entidad + `permission` del tipo); lo aplican adjuntos, recordatorios
   (`core.document.expiry`, 30 y 7 días antes), bandeja y actividad. Ni la actividad ni los eventos
   llevan nombres, teléfonos ni títulos. Lo usan Mantenimiento y Vehículos. Faltan: la aplicación (pantallas,
-  componentes y PDF, RF-NUC-173), y la búsqueda global. Sus decisiones
+  componentes y PDF, RF-NUC-173). Sus decisiones
   conservadoras están confirmadas en la propuesta.
 - **Mantenimiento** (`maintenance`, API revisiones 36 y 37, migraciones `maintenance/0003` y
   `0004`; `docs/cambios/2026-12-20-modulo-mantenimiento.md` y
@@ -723,7 +732,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   sin él). Lo que declare `readPermission` en su
   `EntityDef` (contratos, incidencias) solo sale en recordatorios, agenda, avisos y actividad de quien
   tiene ese permiso (`unreadableEntities` de `@/core/document-access`). Faltan: «Deshacer» al
-  completar (el núcleo no reabre recordatorios), la búsqueda y TODA la aplicación (los *hooks*
+  completar (el núcleo no reabre recordatorios) y TODA la aplicación (los *hooks*
   existen; `tasks.complete` es `offline`). La respuesta de completar se guarda, así que no lleva
   el coste entero, y un trabajo hecho va a la agenda con `done: true` (fuera de «Próximamente»).
   Orden de bloqueo: tareas (`lockTasks`) → series del núcleo; varias propuestas aceptadas a la
@@ -751,8 +760,8 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   (`removeVehicle`) recorre `CHILD_TABLES`: una tabla nueva con registros se añade ahí. La entidad
   `odometer` tiene el id del vehículo: solo es el destino del aviso de lectura antigua. Al borrarlo, sus
   gastos se conservan salvo `deleteExpenses: true`. Las decisiones de las dos propuestas están
-  confirmadas (2026-12-22). Faltan: la
-  búsqueda y TODA la aplicación (los *hooks* existen; `issues.create` y `.addAttachment` son `offline`).
+  confirmadas (2026-12-22). Falta
+  TODA la aplicación (los *hooks* existen; `issues.create` y `.addAttachment` son `offline`).
 - **Mascotas** (`pets`, API revisiones 42 y 43, migraciones `pets/0003` y `0004`;
   `docs/cambios/2026-12-20-modulo-mascotas.md` y `2026-12-22-mascotas-seguros-y-suministros.md`): en el servidor, la web y MCP existen fichas, pesos, pautas,
   vacunas, desparasitaciones, medicación y tomas, visitas con coste, rutinas, «Hoy», próximos cuidados,
@@ -772,7 +781,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   Un servicio reservado lleva fecha futura y su coste, la del pago; se cancela con `cancelledOn`, sin borrarlo. Las altas
   de compra y servicio pasan por `createOnce` (`client-id.ts`): repetirlas no duplica.
   Todo coste pasa por `cost-link.ts`. Borrar un registro que admita documentos llama a `removeDocumentsOf`.
-  Una hoja con `data-print-sheet` se imprime sola, sin la carcasa. Faltan: la búsqueda y TODA la aplicación (los *hooks* existen;
+  Una hoja con `data-print-sheet` se imprime sola, sin la carcasa. Falta TODA la aplicación (los *hooks* existen;
   `medicationDoses.create` y `careLogs.create` son `offline`).
 - **Servicios del núcleo decididos el 2026-12-20 y SIN implementar** (solo especificación, fase
   6a): ninguno; las propuestas a listas ya existen (apartado «Propuestas a listas»). Un
@@ -799,9 +808,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   widget y el widget del núcleo «Actividad reciente», y el tema (sistema, claro u oscuro;
   `fogarr_theme` en el navegador, aplicado por `public/theme.js`). Faltan: las entradas
   `secondary` de las pantallas que aún no existen (se pintan solas cuando su ruta se añade a
-  `SECONDARY_ROUTES`; hoy solo las de Gastos: saldos, presupuestos, recurrentes, categorías y ajustes; el historial de pagos se abre desde las pestañas de Gastos), «Actividad» en «Más» (no hay pantalla; la
-  actividad solo se ve en el widget), la
-  búsqueda de la cabecera, personalizar el panel (v1) y guardar el tema en la cuenta. Los
+  `SECONDARY_ROUTES`; hoy solo las de Gastos: saldos, presupuestos, recurrentes, categorías y ajustes; el historial de pagos se abre desde las pestañas de Gastos), personalizar el panel (v1) y guardar el tema en la cuenta. Los
   widgets de los módulos siguen siendo marcadores, salvo «Saldo», «Pagos por confirmar», «Últimos gastos» y «Listas». El acceso por módulo (RF-NUC-36) es v1:
   hoy un módulo solo se oculta a un miembro por los permisos de su rol. La web **no** es
   instalable: se retiró `manifest.webmanifest` (RF-NUC-06).
@@ -881,7 +888,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   decisiones de sus propuestas están confirmadas, salvo dos que siguen abiertas
   (`docs/spec/99-preguntas-abiertas.md`): cámara del sistema o propia, y qué enseña el widget
   de Listas.
-- Trazabilidad: `pnpm spec:check` da 354 de 453, con «Primeros pasos» y el código de instalación, «Imputar a» (RF-NUC-174), Mantenimiento, Vehículos (46 de 56, sus 23 MVP incluidos), Mascotas (61 de 73, sus 39 MVP incluidos), las propuestas a listas (RF-NUC-170 y 171, RF-LIS-36) y la agenda (RF-NUC-105 descartado) (112 del núcleo, cuyos 59 requisitos MVP
+- Trazabilidad: `pnpm spec:check` da 364 de 453, con «Primeros pasos» y el código de instalación, «Imputar a» (RF-NUC-174), Mantenimiento, Vehículos (46 de 56, sus 23 MVP incluidos), Mascotas (62 de 73, sus 39 MVP incluidos), las propuestas a listas (RF-NUC-170 y 171, RF-LIS-36) y la agenda (RF-NUC-105 descartado) (118 del núcleo, con la actividad y la búsqueda, cuyos 59 requisitos MVP
   tienen ya alguna prueba; los 53 MVP de Gastos y los 18 MVP de Listas, migración desde
   killbill incluida, 2 v1 de Listas en la aplicación, RF-LIS-17 y 18, en parte, y 2 v1 de
   Gastos: RF-GAS-57 y, en parte, RF-GAS-75 en la aplicación, sin «Editar» en «Pendientes»).

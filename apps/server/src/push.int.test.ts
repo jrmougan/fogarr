@@ -363,7 +363,7 @@ describe.skipIf(!integrationDatabaseAvailable())("notificaciones push (PostgreSQ
     await (await deliverJob!.handler())({}, run);
     expect(sends()).toHaveLength(1);
 
-    const names = (push: "expo" | "off") => coreJobs({ FOGARR_BACKUP_CRON: "off", FOGARR_BACKUP_KEEP: 7, FOGARR_DATA_DIR: "/tmp", FOGARR_PUSH: push }).map((job) => job.name);
+    const names = (push: "expo" | "off") => coreJobs({ FOGARR_ACTIVITY_RETENTION_DAYS: 730, FOGARR_BACKUP_CRON: "off", FOGARR_BACKUP_KEEP: 7, FOGARR_DATA_DIR: "/tmp", FOGARR_PUSH: push }).map((job) => job.name);
     expect(names("expo")).toEqual(expect.arrayContaining(["core.notifications.deliver", "core.notifications.receipts", "core.notifications.testPush"]));
     expect(names("off").filter((name) => name.startsWith("core.notifications."))).toEqual([]);
   });

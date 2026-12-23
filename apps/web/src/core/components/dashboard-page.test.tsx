@@ -177,7 +177,9 @@ describe("RF-NUC-64 (a) (solo «Actividad reciente»): widget del núcleo", () =
         return Response.json({ items: [entry(1, member), entry(2, gone), entry(3, member), entry(4)], nextCursor: null });
       },
     });
-    const link = await screen.findAllByRole("link");
+    const list = await screen.findByTestId("activity-list");
+    const link = await within(list).findAllByRole("link");
+    expect(screen.getByRole("link", { name: "Ver toda la actividad" }).getAttribute("href")).toBe("/h/h1/activity");
     expect(link.map((item) => [item.textContent, item.getAttribute("href")])).toEqual([
       ["Entrada 1", "/h/h1/settings/members"],
       ["Entrada 3", "/h/h1/settings/members"],

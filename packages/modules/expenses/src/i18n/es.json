@@ -138,6 +138,28 @@
       "LEDGER_INCONSISTENT": "Los saldos del hogar no cuadran y no se puede calcular quién paga a quién. Avisa al administrador del servidor."
     },
     "activity": {
+      "field": {
+        "description": "Concepto",
+        "amountCents": "Importe",
+        "date": "Fecha",
+        "paidByMemberId": "Quién paga",
+        "categoryId": "Categoría",
+        "splitStrategy": "Forma de repartir",
+        "hasReceiptImage": "Foto del ticket",
+        "receiptLineCount": "Líneas del ticket",
+        "balanceByMember": "Lo que suma al saldo de {name}",
+        "status": "Estado",
+        "method": "Forma de pago",
+        "note": "Nota",
+        "rejectionReason": "Motivo del rechazo",
+        "every": "Se repite cada",
+        "unit": "Periodo"
+      },
+      "unit": {
+        "WEEK": "Semanas",
+        "MONTH": "Meses",
+        "YEAR": "Años"
+      },
       "expense": {
         "created": "Se registró el gasto «{description}»",
         "updated": "Se editó el gasto «{description}»",
@@ -282,7 +304,6 @@
       "deleteBody": "Se eliminará «{description}» con su reparto y los saldos se corregirán. No se puede deshacer.",
       "settledEditWarning": "Este gasto es anterior a un pago ya confirmado. Si lo cambias, cambiará un saldo que ya se había liquidado y alguien volverá a deber o a tener a favor.",
       "settledDeleteWarning": "Este gasto es anterior a un pago ya confirmado. Si lo eliminas, cambiará un saldo que ya se había liquidado y alguien volverá a deber o a tener a favor.",
-      "activity": "Actividad",
       "recurrence": "Se repite",
       "recurrenceNext": "{rule} · próximo: {date}",
       "recurrenceEnded": "Formaba parte de una serie que ya terminó",

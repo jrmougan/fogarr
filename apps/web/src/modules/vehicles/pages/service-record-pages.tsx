@@ -5,7 +5,7 @@ import { useServicePlans } from "@fogarr/module-vehicles/client/use-service-plan
 import { useRemoveServiceRecord, useServiceRecord, useServiceRecords, useUpdateServiceRecord } from "@fogarr/module-vehicles/client/use-service-records";
 import type { ServiceRecordDetail } from "@fogarr/module-vehicles/contract";
 import type { Issue, ServicePlan, VehicleDetail } from "@fogarr/module-vehicles/domain/types";
-import { CostBadge } from "@/core/components";
+import { ActivityTimeline, CostBadge } from "@/core/components";
 import type { HouseholdView } from "@/core/household";
 import { Button, Card } from "@/ui";
 import { RemoveRecord } from "../components/cost";
@@ -167,6 +167,7 @@ function ServiceRecordView({ household, vehicle, record, notice, onEdit, onRemov
         <LinkedFiles household={household} entity={entity} fileRole="photo" accept="image" label={t("vehicles.records.addPhoto")} writable={writable} onAdd={(photoAttachmentIds) => update.mutateAsync({ ...target, photoAttachmentIds })} />
         <ErrorNote error={update.error} />
       </section>
+      <ActivityTimeline household={household} entity={{ moduleId: "vehicles", entityType: "serviceRecord", entityId: record.id }} />
       <div className="flex flex-wrap gap-2">
         {writable ? (
           <Button variant="secondary" onClick={onEdit} data-testid="service-record-edit">

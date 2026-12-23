@@ -137,12 +137,37 @@ export interface CalendarProvider {
   list(ctx: HouseholdContext, range: { from: string; to: string }, options: { signal: AbortSignal }): Promise<CalendarItem[]>;
 }
 
+/** Lo buscado, ya preparado. Se compara con `matchesSearch` de `@/core/search`, nunca a mano. */
+export interface SearchQuery {
+  /** Minúsculas, sin tildes y con los espacios colapsados (`normalizeText`). */
+  text: string;
+  /** Las palabras de `text`: un resultado las contiene TODAS, en cualquier orden y campo. */
+  words: readonly string[];
+}
+
+export interface SearchHit {
+  ref: EntityRef;
+  title: string;
+  /** Sin importes ni datos delicados: de dónde es («Coche», «En la lista Compra»). */
+  subtitle?: string;
+}
+
+/**
+ * Búsqueda de un módulo (RF-NUC-120; 02-arquitectura-modular.md, 6.11). El núcleo solo la llama
+ * con el módulo activo y accesible, y vuelve a pasar cada resultado por `readPermission` y por el
+ * resolutor de su entidad: lo que ese no devuelve, no sale. Aun así, el proveedor filtra EN LA
+ * CONSULTA lo que el miembro no ve: si no, el límite se gastaría en resultados que se descartan.
+ */
 export interface SearchProvider {
-  search(
-    ctx: HouseholdContext,
-    query: string,
-    limit: number,
-  ): Promise<Array<{ ref: EntityRef; title: string; subtitle?: string }>>;
+  /** Decisión sobre CADA `entities[].type`: se busca, o por qué no (lo comprueba `registry.test.ts`). */
+  entities: Readonly<Record<string, "searched" | { omitted: string }>>;
+  /**
+   * Como mucho `limit` resultados, los mejores primero. `ctx.db` es una transacción de solo
+   * lectura con el plazo del núcleo: las consultas van una detrás de otra, no en paralelo.
+   */
+  search(ctx: HouseholdContext, query: SearchQuery, limit: number, options: { translate: Translate }): Promise<SearchHit[]>;
+  /** Pantalla del módulo con todos los resultados, relativa a `/h/{householdId}`. Sin ella no hay «Ver más». */
+  moreHref?(text: string): string;
 }
 
 /** Lo que un coste comparte con su gasto y se sincroniza en los dos sentidos. */

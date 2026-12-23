@@ -12,6 +12,13 @@ sección **Migración**.
 
 ### Añadido
 
+- Buscador en la cabecera del hogar (`Ctrl/⌘+K`): encuentra gastos (también por una línea del ticket),
+  listas, vehículos, mascotas, cosas de Mantenimiento, contactos, documentos y recordatorios, sin fijarse en
+  tildes ni mayúsculas, y solo lo que esa persona puede abrir. El texto de la lista de Gastos busca
+  ahora igual. También por MCP. Requiere la API revisión 46.
+- Página «Actividad» con filtros por módulo y miembro, e «Historial de cambios» en cada ficha, con el
+  antes y el después. Las entradas de más de `FOGARR_ACTIVITY_RETENTION_DAYS` días (730 por defecto) se borran
+  ahora cada noche.
 - Guía de instalación (`docs/instalacion.md`): instalar, HTTPS, copias, actualizar, volver atrás,
   restaurar y problemas frecuentes. `docker-compose.https.yml` añade Caddy con certificado automático.
 - Código de instalación: en un servidor con una dirección pública, el asistente pide un código que solo

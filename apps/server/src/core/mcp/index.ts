@@ -3,6 +3,7 @@
 export { defineMcpTool, validateMcpTools } from "./define";
 export { createMcpHandler, type McpHandler, type McpHandlerDeps } from "./handler";
 export { calendarTools } from "./calendar-tools";
+export { searchTools } from "./search-tools";
 export { costTools } from "./cost-tools";
 export { reminderTools } from "./reminder-tools";
 export { createMcpCatalog, type McpCatalog, type McpDeps } from "./tools";

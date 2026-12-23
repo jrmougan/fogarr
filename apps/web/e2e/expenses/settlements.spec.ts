@@ -294,7 +294,8 @@ test("RF-GAS-03, RF-GAS-06, RF-GAS-07 (web): `?household=personal` lleva al hoga
 
     await test.step("RF-GAS-06: el detalle enseña la actividad del gasto", async () => {
       await page.getByTestId("expenses-list").locator(`[data-expense="${description}"]`).getByRole("link").click();
-      await expect(page.getByTestId("entity-activity").locator("li")).toHaveCount(1);
+      await page.getByTestId("entity-timeline-toggle").click();
+      await expect(page.getByTestId("entity-activity").getByTestId("activity-entry")).toHaveCount(1);
     });
   });
 

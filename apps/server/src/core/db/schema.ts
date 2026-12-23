@@ -393,6 +393,8 @@ export interface CoreHousehold {
   expiresAt: Timestamp | null;
   icon: string | null;
   id: string;
+  lastArchivedAt: Timestamp | null;
+  lastReopenedAt: Timestamp | null;
   locale: Generated<string>;
   name: string;
   status: Generated<CoreHouseholdStatus>;

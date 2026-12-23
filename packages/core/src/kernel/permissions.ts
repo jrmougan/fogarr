@@ -28,6 +28,8 @@ export const CORE_PERMISSIONS: PermissionDef[] = [
   { key: "core.reminder.delete", labelKey: "core.perm.reminderDelete", minRole: "MEMBER" },
   { key: "core.activity.read", labelKey: "core.perm.activityRead", minRole: "LIMITED" },
   { key: "core.calendar.read", labelKey: "core.perm.calendarRead", minRole: "LIMITED" },
+  // Buscar solo enseña lo que el miembro ya puede abrir (RF-NUC-122).
+  { key: "core.search.use", labelKey: "core.perm.searchUse", minRole: "LIMITED" },
   // «Ver y marcar mis notificaciones»: la bandeja es propia; marcar como leída va con la
   // misma clave (acaba en `read`, así que vale también con el hogar archivado).
   // Agenda de contactos (RF-NUC-165) y archivador (RF-NUC-76). Borrar: por debajo de ADMIN,
@@ -85,6 +87,8 @@ export const ARCHIVED_WRITE_PERMISSIONS: readonly string[] = [
   "core.household.archive",
   "core.household.delete",
   "core.household.export",
+  // No escribe nada: su acción es `use`, no `read`.
+  "core.search.use",
 ];
 
 /**

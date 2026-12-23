@@ -4,7 +4,7 @@ import { useTranslations } from "use-intl";
 import { useArchiveProperty, useProperties, useProperty, useRemoveProperty, useSetDefaultProperty, useUnarchiveProperty } from "@fogarr/module-maintenance/client/use-properties";
 import { useTaskTemplates } from "@fogarr/module-maintenance/client/use-tasks";
 import { MAINTENANCE_PROPERTY_KINDS, MAINTENANCE_PROPERTY_TENURES, type Property } from "@fogarr/module-maintenance/domain/types";
-import { AllocatedCosts, DocumentList } from "@/core/components";
+import { ActivityTimeline, AllocatedCosts, DocumentList } from "@/core/components";
 import { can, type HouseholdView, type WebRegistry } from "@/core/household";
 import { Button, Card, CheckboxField, ConfirmDialog, Icon, SelectField } from "@/ui";
 import { ChildPage, TabbedPage } from "../components/page";
@@ -149,6 +149,7 @@ function PropertyDetail({ household, registry, property, onRemoved }: { househol
       <RoomsSection household={household} property={property} />
       {can(household, "maintenance.intervention.readCosts") ? <AllocatedCosts household={household} subject={{ moduleId: "maintenance", entityType: "property", entityId: property.id }} /> : null}
       {can(household, "core.document.read") ? <DocumentList household={household} subject={{ moduleId: "maintenance", entityType: "property", entityId: property.id }} descriptors={registry.descriptors} /> : null}
+      <ActivityTimeline household={household} entity={{ moduleId: "maintenance", entityType: "property", entityId: property.id }} />
       <ConfirmDialog
         open={dialog === "archive"}
         title={t("maintenance.properties.archiveTitle", { name: property.name })}

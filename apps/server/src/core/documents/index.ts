@@ -13,5 +13,6 @@ export {
   removeDocumentsFor,
   resolveDocuments,
   restoreDocumentsFor,
+  searchDocuments,
   updateDocument,
 } from "./documents.service";

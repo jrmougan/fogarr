@@ -4,6 +4,7 @@ import { useTranslations } from "use-intl";
 import { can, moduleNavigation, navigationLayout, visibleNavigation, type HouseholdView, type WebRegistry } from "@/core/household";
 import { Icon } from "@/ui";
 import { AppHeader } from "./app-header";
+import { HouseholdSearch } from "./household-search";
 import { MoreSheet } from "./more-sheet";
 import { NotificationBell } from "./notification-bell";
 import { OfflineBanner } from "./offline-banner";
@@ -18,16 +19,16 @@ const sheetLinkClass =
   "flex min-h-11 items-center gap-3 rounded-card px-3 text-sm text-text hover:bg-background data-[status=active]:font-medium data-[status=active]:text-primary";
 
 /**
- * Carcasa de un hogar: cabecera con el hogar abierto (que lleva al selector, RF-NUC-23) y la
- * campana de notificaciones (RF-NUC-63), el contenido de la ruta y la navegación GENERADA
+ * Carcasa de un hogar: cabecera con el hogar abierto (que lleva al selector, RF-NUC-23), el
+ * buscador y la campana de notificaciones (RF-NUC-63), el contenido de la ruta y la navegación GENERADA
  * desde el registro de módulos (RF-NUC-62; un módulo nuevo aparece aquí sin tocar este
  * fichero), en dos formas que elige la hoja de estilos, sin JavaScript:
  *
  * - escritorio (≥ 1024 px): barra lateral con «Inicio», todas las entradas, «Calendario»,
- *   «Recordatorios», «Contactos», «Documentos» y «Ajustes»;
+ *   «Recordatorios», «Contactos», «Documentos», «Actividad» y «Ajustes»;
  * - por debajo: barra inferior con «Inicio», hasta tres módulos y «Más», que abre una hoja
  *   con el resto de módulos, las entradas secundarias, «Calendario», «Recordatorios»,
- *   «Contactos», «Documentos» y «Ajustes».
+ *   «Contactos», «Documentos», «Actividad» y «Ajustes».
  *
  * Las dos se calculan con el hogar que la guarda de la ruta vuelve a pedir en cada
  * navegación: activar o desactivar un módulo las cambia en la siguiente.
@@ -47,6 +48,7 @@ export function HouseholdShell({
   const seesReminders = can(household, "core.calendar.read");
   const seesContacts = can(household, "core.contact.read");
   const seesDocuments = can(household, "core.document.read");
+  const seesActivity = can(household, "core.activity.read");
   const pathname = useLocation({ select: (location) => location.pathname });
   // La hoja «Más» recuerda en qué ruta se abrió: al navegar (también con «atrás») deja de
   // estar abierta sin necesidad de un efecto.
@@ -70,6 +72,7 @@ export function HouseholdShell({
           </span>
           <Icon name="ArrowLeftRight" className="shrink-0" />
         </Link>
+        <HouseholdSearch household={household} descriptors={registry.descriptors} />
         <NotificationBell householdId={household.id} />
       </AppHeader>
       {household.status === "ARCHIVED" ? (
@@ -129,6 +132,14 @@ export function HouseholdShell({
                 <Link to="/h/$householdId/documents" params={params} className={sideLinkClass} data-testid="nav-documents">
                   <Icon name="FileText" />
                   {t("core.nav.documents")}
+                </Link>
+              </li>
+            ) : null}
+            {seesActivity ? (
+              <li>
+                <Link to="/h/$householdId/activity" params={params} className={sideLinkClass} data-testid="nav-activity">
+                  <Icon name="History" />
+                  {t("core.nav.activity")}
                 </Link>
               </li>
             ) : null}
@@ -210,6 +221,14 @@ export function HouseholdShell({
               <Link to="/h/$householdId/documents" params={params} className={sheetLinkClass} onClick={closeMore} data-testid="more-documents">
                 <Icon name="FileText" />
                 {t("core.nav.documents")}
+              </Link>
+            </li>
+          ) : null}
+          {seesActivity ? (
+            <li>
+              <Link to="/h/$householdId/activity" params={params} className={sheetLinkClass} onClick={closeMore} data-testid="more-activity">
+                <Icon name="History" />
+                {t("core.nav.activity")}
               </Link>
             </li>
           ) : null}

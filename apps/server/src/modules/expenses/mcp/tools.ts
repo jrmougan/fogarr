@@ -45,7 +45,7 @@ export const expensesTools: readonly McpTool[] = [
     access: "read",
     permission: "expenses.expense.read",
     input: z.object({
-      q: z.string().min(1).max(200).optional().describe("Texto contenido en el concepto, sin distinguir mayúsculas ni acentos."),
+      q: z.string().min(1).max(200).optional().describe("Texto: encuentra los gastos con TODAS sus palabras, en el concepto o en una línea del ticket, sin distinguir mayúsculas ni acentos."),
       categoryIds: z.array(idSchema).min(1).max(50).optional().describe("Solo de alguna de estas categorías (expenses_list_categories)."),
       tagIds: z.array(idSchema).min(1).max(50).optional().describe("Solo con alguna de estas etiquetas (expenses_list_tags)."),
       paidByMemberId: idSchema.optional().describe("Solo los que pagó este miembro."),

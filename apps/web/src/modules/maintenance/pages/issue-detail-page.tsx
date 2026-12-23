@@ -6,6 +6,7 @@ import { useIssue, useRemoveIssue, useResolveIssue, useSetIssueStatus, useUpdate
 import { isUnresolvedIssue } from "@fogarr/module-maintenance/domain/issues";
 import { MAINTENANCE_ISSUE_STATUSES, type Issue, type MaintenanceIssueStatus } from "@fogarr/module-maintenance/domain/types";
 import { errorStatus } from "@/core/api";
+import { ActivityTimeline } from "@/core/components";
 import type { HouseholdView } from "@/core/household";
 import { Button, Card, ConfirmDialog, TextField } from "@/ui";
 import { LinkedFiles } from "../components/files";
@@ -138,6 +139,7 @@ function IssueDetail({ household, issue, onRemoved }: { household: HouseholdView
         </section>
       ) : null}
       <CommentsSection household={household} issue={issue} memberName={memberName} />
+      <ActivityTimeline household={household} entity={{ moduleId: "maintenance", entityType: "issue", entityId: issue.id }} />
       <footer className="flex flex-wrap items-center gap-x-4 gap-y-2">
         {editable ? (
           <Link to="/h/$householdId/maintenance/issues/$issueId/edit" params={{ ...params, issueId: issue.id }} className={actionLinkClass} data-testid="issue-edit">

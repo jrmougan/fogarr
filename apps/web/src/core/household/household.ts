@@ -23,6 +23,8 @@ export interface HouseholdView {
   member: { id: string; displayName: string; role: string };
   /** Módulos ACTIVOS en el hogar que además existen en esta web. */
   modules: readonly string[];
+  /** Módulos DESACTIVADOS que esta web conoce, con su nombre ya traducido: su actividad se sigue viendo (RF-NUC-111). */
+  inactiveModules?: ReadonlyArray<{ id: string; name: string }>;
   /** Permisos efectivos del miembro. Solo sirven para ocultar controles. */
   permissions: readonly string[];
   /** ¿Tengo abierta en este hogar la tarjeta «Primeros pasos» (RF-NUC-04)? */
@@ -92,6 +94,7 @@ export function toHouseholdView(detail: HouseholdDetail, hasModule: (moduleId: s
     timezone: detail.timezone,
     member: detail.member,
     modules: detail.modules.filter((module) => module.enabled && hasModule(module.id)).map((module) => module.id),
+    inactiveModules: detail.modules.filter((module) => !module.enabled && module.allowed && hasModule(module.id)).map(({ id, name }) => ({ id, name })),
     permissions: detail.permissions,
     firstSteps: detail.firstSteps ?? false,
   };

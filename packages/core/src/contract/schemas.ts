@@ -40,6 +40,7 @@ import {
   CALENDAR_PROVIDER_ERRORS,
   CALENDAR_SOURCES,
 } from "../kernel/calendar-policy";
+import { SEARCH_MAX_GROUP_ITEMS, SEARCH_MAX_LENGTH, SEARCH_MIN_LENGTH, SEARCH_PROVIDER_ERRORS } from "../kernel/search-policy";
 import {
   ATTACHMENT_ROLES,
   ATTACHMENT_STORED_TYPES,
@@ -828,6 +829,12 @@ export const activityEntrySchema = z.object({
   ref: z.object({ moduleId: z.string(), entityType: z.string(), entityId: z.string() }).nullable(),
   /** `{ campo: { from, to } }` cuando el emisor lo aporta. */
   changes: z.record(z.string(), z.object({ from: z.unknown(), to: z.unknown() })).nullable(),
+  /**
+   * Los cambios listos para pintar (RF-NUC-112): nombre del campo y sus valores ya traducidos y
+   * con formato. `from` y `to` a la vez `null`: el campo cambió, pero su valor no se enseña. Un
+   * campo que el servidor no sabe nombrar no sale. @since 46
+   */
+  details: z.array(z.object({ field: z.string(), label: z.string(), from: z.string().nullable(), to: z.string().nullable() })).optional(),
   createdAt: z.string(),
 });
 export type ActivityEntry = z.infer<typeof activityEntrySchema>;
@@ -1502,3 +1509,45 @@ export const calendarListOutputSchema = z.object({
   truncated: z.boolean(),
 });
 export type CalendarListOutput = z.infer<typeof calendarListOutputSchema>;
+
+// ---------------------------------------------------------------------------------------
+// Búsqueda en el hogar (RF-NUC-120 a RF-NUC-122). Sin índice aparte: cada módulo busca en lo suyo.
+
+/** `search.query`. `limit`: resultados por grupo (5 por defecto). Con menos de 2 caracteres, 400. */
+export const searchQueryInputSchema = z.object({
+  q: z.string().trim().min(SEARCH_MIN_LENGTH).max(SEARCH_MAX_LENGTH),
+  limit: z.coerce.number().int().min(1).max(SEARCH_MAX_GROUP_ITEMS).optional(),
+});
+export type SearchQueryInput = z.infer<typeof searchQueryInputSchema>;
+
+/** Un resultado: algo que quien busca puede abrir. `href` es completo (`/h/{householdId}/…`). */
+export const searchResultSchema = z.object({
+  ref: z.object({ moduleId: z.string(), entityType: z.string(), entityId: z.string() }),
+  title: z.string(),
+  subtitle: z.string().nullable(),
+  icon: z.string(),
+  href: z.string(),
+});
+export type SearchResult = z.infer<typeof searchResultSchema>;
+
+/**
+ * Resultados por grupo: uno por módulo y, del núcleo, uno por tipo (`core.contacts`,
+ * `core.documents`…). Un grupo sin resultados no sale. `hasMore`: hay más de los que caben;
+ * `moreHref`, la pantalla que los enseña todos, si existe. `errors`: a quién no dio tiempo a
+ * preguntar (800 ms) o falló; lo demás se sirve igual (RF-NUC-121).
+ */
+export const searchQueryOutputSchema = z.object({
+  groups: z.array(
+    z.object({
+      id: z.string(),
+      moduleId: z.string(),
+      label: z.string(),
+      icon: z.string(),
+      items: z.array(searchResultSchema),
+      hasMore: z.boolean(),
+      moreHref: z.string().nullable(),
+    }),
+  ),
+  errors: z.array(z.object({ id: z.string(), moduleId: z.string(), code: openEnum(SEARCH_PROVIDER_ERRORS) })),
+});
+export type SearchQueryOutput = z.infer<typeof searchQueryOutputSchema>;

@@ -17,6 +17,9 @@ export { AttachmentGallery, AttachmentGrid, type AttachmentGalleryProps, type At
 export { AttachmentImage, type AttachmentImageProps } from "./attachment-image";
 export { AttachmentUploader, type AttachmentUploaderProps } from "./attachment-uploader";
 export { CalendarPage } from "./calendar-page";
+export { ActivityPage } from "./activity-page";
+export { ActivityTimeline, type ActivityTimelineProps } from "./activity-timeline";
+export { parseActivitySearch, type ActivitySearch } from "./activity-view";
 export { ActivityWidget } from "./activity-widget";
 export { ContactDetailPage } from "./contact-detail-page";
 export { ContactForm, type ContactFormProps } from "./contact-form";
@@ -82,5 +85,6 @@ export { SetupPage } from "./setup-page";
 export { TextAreaField } from "./textarea-field";
 export { ThemeSelect } from "./theme-select";
 export { useReminderActions, type ReminderActions } from "./use-reminder-actions";
+export { parseTextSearch } from "./use-url-text";
 export { useToday } from "./use-today";
 export { WidgetBoundary, WidgetError, WidgetLoading } from "./widget-frame";

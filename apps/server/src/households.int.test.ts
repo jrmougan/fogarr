@@ -543,6 +543,7 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
 
     /** Parámetros de consulta VÁLIDOS de las lecturas que los exigen (apuntan a datos reales de Casa A). */
     const queries: Record<string, () => string> = {
+      "core.search.query": () => "?q=casa",
       "core.sync.pull": () => "?scope=lists",
       "core.attachments.list": () => `?refModule=core&refType=member&refId=${members.ana}`,
       "core.costs.list": () => `?subjectModule=vehicles&subjectType=vehicle&subjectId=${costsA.vehicle}`,
@@ -1478,7 +1479,7 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
       await berta.send("POST", H(casaB, "/status"), { status: "ARCHIVED" });
       const permissions = (await berta.get(H(casaB))).json?.["permissions"] as string[];
       expect(permissions.length).toBeGreaterThan(0);
-      expect(permissions.filter((key) => !key.endsWith(".read")).sort()).toEqual(["core.household.archive", "core.household.delete", "core.household.export"]);
+      expect(permissions.filter((key) => !key.endsWith(".read")).sort()).toEqual(["core.household.archive", "core.household.delete", "core.household.export", "core.search.use"]);
       await berta.send("POST", H(casaB, "/status"), { status: "ACTIVE" });
     });
   });

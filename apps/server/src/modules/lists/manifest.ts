@@ -15,15 +15,15 @@ const manifest: ServerModuleManifest = {
   },
   // RF-LIS-15 CA5: al salir un miembro, sus elementos pendientes quedan sin asignar.
   consumes: [{ event: "core.member.left", handler: () => import("./server/on-member-left").then((m) => m.onMemberLeft) }],
-  // TODO(lists): `consumes` de recordatorios, `jobs` (recurrencia,
-  // historial) y el resto de `providers` (search) de docs/spec/03-listas.md,
-  // apartado 8: todos son v1 o dependen de servicios del núcleo que aún no existen.
+  // TODO(lists): `consumes` de recordatorios y `jobs` (recurrencia, historial) de
+  // docs/spec/03-listas.md, apartado 8: todos son v1 o dependen de servicios del núcleo que aún no existen.
   providers: {
     sync: () => import("./server/sync").then((m) => m.listsSyncProvider),
     // RF-LIS-02: lo anotado de una lista que pasó a privada deja de verse en la actividad.
     visibility: () => import("./server/access").then((m) => m.listsVisibility),
     mcp: () => import("./mcp/tools").then((m) => m.listsTools),
     export: () => import("./server/export").then((m) => m.listsExporter),
+    search: () => import("./server/search").then((m) => m.listsSearch),
     // RF-LIS-36: destinos y alta de las propuestas de otros módulos (`@/core/list-proposals`).
     listTarget: () => import("./server/list-target").then((m) => m.listsListTarget),
   },

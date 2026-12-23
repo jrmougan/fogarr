@@ -10,6 +10,7 @@ import { deterministicId, idempotencyKeySchema, validateMcpTools } from "./defin
 import { withReadableMoney } from "./money";
 import { reminderTools } from "./reminder-tools";
 import { calendarTools } from "./calendar-tools";
+import { searchTools } from "./search-tools";
 import { costTools } from "./cost-tools";
 import { contactTools } from "@/core/contacts";
 
@@ -114,7 +115,7 @@ export function createMcpCatalog(deps: McpDeps, moduleTools: ReadonlyArray<{ mod
 
   const entries: CatalogEntry[] = [
     ...coreTools.map(coreEntry),
-    ...[...reminderTools, ...calendarTools, ...costTools].map((tool) => toolEntry("core", tool)),
+    ...[...reminderTools, ...calendarTools, ...costTools, ...searchTools].map((tool) => toolEntry("core", tool)),
     ...contactTools.map((tool) => toolEntry("core", tool)),
     ...moduleTools.filter(({ moduleId }) => !deps.disabledModules.includes(moduleId)).flatMap(({ moduleId, tools }) => tools.map((tool) => toolEntry(moduleId, tool))),
   ];

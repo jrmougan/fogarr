@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ActivityListInput } from "../contract/schemas";
 import { useCoreApi } from "./use-api-slice";
 
@@ -137,24 +137,39 @@ export function useRegister() {
   return useMutation(api.registration.register.mutationOptions());
 }
 
+export interface ActivityFilters {
+  module?: ActivityListInput["module"];
+  member?: string;
+  ref?: { moduleId: NonNullable<ActivityListInput["refModule"]>; entityType: string; entityId: string };
+  limit?: number;
+}
+
+const activityInput = (householdId: string, filters: ActivityFilters) => ({
+  householdId,
+  ...(filters.module ? { module: filters.module } : {}),
+  ...(filters.member ? { member: filters.member } : {}),
+  ...(filters.ref ? { refModule: filters.ref.moduleId, refType: filters.ref.entityType, refId: filters.ref.entityId } : {}),
+  ...(filters.limit ? { limit: filters.limit } : {}),
+});
+
 /**
  * Actividad del hogar, de la más reciente a la más antigua (`contract.core.activity.list`,
  * revisión 8). El resumen de cada entrada llega ya traducido.
  */
-export function useActivity(
-  householdId: string,
-  filters: { module?: ActivityListInput["module"]; member?: string; ref?: { moduleId: NonNullable<ActivityListInput["refModule"]>; entityType: string; entityId: string }; limit?: number } = {},
-) {
+export function useActivity(householdId: string, filters: ActivityFilters = {}) {
   const api = useCoreApi();
-  return useQuery(
-    api.activity.list.queryOptions({
-      input: {
-        householdId,
-        ...(filters.module ? { module: filters.module } : {}),
-        ...(filters.member ? { member: filters.member } : {}),
-        ...(filters.ref ? { refModule: filters.ref.moduleId, refType: filters.ref.entityType, refId: filters.ref.entityId } : {}),
-        ...(filters.limit ? { limit: filters.limit } : {}),
-      },
+  return useQuery(api.activity.list.queryOptions({ input: activityInput(householdId, filters) }));
+}
+
+/** Lo mismo, por páginas: la página de actividad (RF-NUC-111) y la cronología de una ficha (RF-NUC-112). */
+export function useActivityPages(householdId: string, filters: ActivityFilters = {}, options: { enabled?: boolean } = {}) {
+  const api = useCoreApi();
+  return useInfiniteQuery(
+    api.activity.list.infiniteOptions({
+      input: (cursor: string | undefined) => ({ ...activityInput(householdId, filters), ...(cursor ? { cursor } : {}) }),
+      initialPageParam: undefined as string | undefined,
+      getNextPageParam: (page) => page.nextCursor ?? undefined,
+      enabled: options.enabled ?? true,
     }),
   );
 }

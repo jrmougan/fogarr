@@ -87,7 +87,7 @@ export const petsDescriptor: ModuleDescriptor = {
     child("deworming", "Bug", {}),
     child("careTask", "Footprints", { remindable: true, readPermission: "pets.care.read" }),
     child("insurancePolicy", "ShieldCheck", { attachable: true, remindable: true, readPermission: "pets.insurance.read", href: (id) => `/pets/insurance/${id}` }),
-    child("supply", "ShoppingCart", { remindable: true, readPermission: "pets.supply.read", privateReminderTitles: false, href: (id) => `/pets/supplies/${id}` }),
+    child("supply", "ShoppingCart", { remindable: true, readPermission: "pets.supply.read", privateReminderTitles: false, searchableReminders: false, href: (id) => `/pets/supplies/${id}` }),
     // Su ticket dice lo que costó: quien no ve costes no abre sus ficheros.
     child("supplyPurchase", "Receipt", { attachable: true, costable: true, costReceiptRoles: ["receipt", "invoice"], readPermission: "pets.cost.read", href: (id) => `/pets/supply-purchases/${id}` }),
     child("serviceRecord", "Receipt", { attachable: true, costable: true, costReceiptRoles: ["receipt", "invoice"], readPermission: "pets.cost.read", href: (id) => `/pets/service-records/${id}` }),

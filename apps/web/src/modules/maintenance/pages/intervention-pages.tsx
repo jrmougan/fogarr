@@ -8,7 +8,7 @@ import { useIssue } from "@fogarr/module-maintenance/client/use-issues";
 import { useProperties } from "@fogarr/module-maintenance/client/use-properties";
 import type { InterventionDetail } from "@fogarr/module-maintenance/contract";
 import { MAINTENANCE_INTERVENTION_KINDS } from "@fogarr/module-maintenance/domain/types";
-import { CostBadge, documentsLostWith, ExpenseDocumentsNotice } from "@/core/components";
+import { ActivityTimeline, CostBadge, documentsLostWith, ExpenseDocumentsNotice } from "@/core/components";
 import type { HouseholdView } from "@/core/household";
 import { Button, Card, CheckboxField, ConfirmDialog } from "@/ui";
 import { LinkedFiles } from "../components/files";
@@ -131,6 +131,7 @@ function InterventionView({ household, intervention, warning, onEdit, onRemoved 
         <LinkedFiles household={household} entity={entity} fileRole="invoice" label={t("maintenance.files.addInvoice")} writable={writable} onAdd={(invoiceAttachmentIds) => update.mutateAsync({ ...target, invoiceAttachmentIds })} />
         <ErrorNote error={update.error} />
       </section>
+      <ActivityTimeline household={household} entity={{ moduleId: "maintenance", entityType: "intervention", entityId: intervention.id }} />
       <div className="flex flex-wrap gap-2">
         {writable ? (
           <Button variant="secondary" onClick={onEdit} data-testid="intervention-edit">

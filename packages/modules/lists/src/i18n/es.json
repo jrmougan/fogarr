@@ -42,6 +42,18 @@
       "INVALID_ID": "El identificador no es válido"
     },
     "activity": {
+      "field": {
+        "name": "Nombre",
+        "description": "Descripción",
+        "icon": "Icono",
+        "color": "Color",
+        "visibility": "Quién la ve"
+      },
+      "visibility": {
+        "HOUSEHOLD": "Todo el hogar",
+        "PRIVATE": "Solo su dueño",
+        "RESTRICTED": "Algunas personas"
+      },
       "list": {
         "created": "Se creó la lista «{name}»",
         "updated": "Se editó la lista «{name}»",

@@ -12,6 +12,7 @@ import { archiveEntryKey } from "./document-view";
 import { InternalLink } from "./internal-link";
 import { GroupedSelectField } from "./textarea-field";
 import { useToday } from "./use-today";
+import { useUrlText } from "./use-url-text";
 
 /** Entradas por página: con la entidad y el emisor de cada una caben en UNA llamada a `entities.resolve` (100). */
 const ARCHIVE_PAGE = 40;
@@ -117,6 +118,8 @@ export function DocumentsPage({
   registry,
   openId,
   initialModule = "",
+  query: initialQuery = "",
+  onQuery,
   onOpen,
 }: {
   household: HouseholdView;
@@ -124,6 +127,9 @@ export function DocumentsPage({
   openId?: string | undefined;
   /** Filtro de módulo con el que se abre (`?module=`), p. ej. desde las pestañas de un módulo. */
   initialModule?: "" | "core" | ModuleId;
+  /** Texto buscado, de la URL (`?q=`). */
+  query?: string | undefined;
+  onQuery?: ((query: string) => void) | undefined;
   onOpen(documentId: string | undefined): void;
 }) {
   const t = useTranslations();
@@ -131,7 +137,7 @@ export function DocumentsPage({
   const kindLabel = useDocumentKindLabel(registry.descriptors);
   const [module, setModule] = useState<"" | "core" | ModuleId>(initialModule);
   const [kind, setKind] = useState("");
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useUrlText(initialQuery, onQuery);
   const [expiringSoon, setExpiringSoon] = useState(false);
   const [includeArchived, setIncludeArchived] = useState(false);
   const [creating, setCreating] = useState(false);
