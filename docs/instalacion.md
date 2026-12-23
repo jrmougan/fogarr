@@ -190,6 +190,9 @@ y llévate esa carpeta **y el fichero `.env`** a otro equipo o a un disco extern
 privado. Para borrar una copia completa que ya no quieras,
 `docker compose exec app rm /data/backups/<fichero>`.
 
+Se distinguen por el nombre: las completas empiezan por `fogarr-manual-` y acaban en `.tar`; las pedidas en
+la web, por `fogarr-web-`.
+
 **Comprueba de vez en cuando que se hacen.** «Administración → Estado», que solo ve quien administra la
 instalación, dice si la última copia ha fallado, si es demasiado antigua o si queda poco disco, y qué
 hacer en cada caso. fogarr no te avisa por su cuenta: hay que entrar a mirarlo.
@@ -318,6 +321,8 @@ El motivo de que no arranque suele estar en la última (la base de datos) o en l
 | `Demasiados intentos` | Espera cinco minutos |
 | `no conoce` una migración | La versión instalada es anterior a los datos: apartado 8 |
 | La compilación se corta sin explicación o con `Killed` | Falta memoria: cierra otros programas o añade memoria de intercambio |
+
+Para las dos cosas siguientes, la web te pide **tu** contraseña antes de seguir.
 
 **Alguien ha olvidado su contraseña.** fogarr no envía correos. En «Administración → Usuarios», abre su
 cuenta y pulsa «Generar enlace de contraseña»: es de un solo uso, vale una hora y se lo das tú. Al usarlo
