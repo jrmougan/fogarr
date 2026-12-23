@@ -132,7 +132,8 @@ export async function listApiKeys(actor: Actor, options: { now: Date }): Promise
   const userId = requireWebSession(actor);
   const rows = await getRootDb()
     .selectFrom("core_api_key as k")
-    .leftJoin("core_household as h", "h.id", "k.scopeHouseholdId")
+    // El nombre de un hogar a la espera de borrarse no se enseña (RF-NUC-28); la clave sí, para poder revocarla.
+    .leftJoin("core_household as h", (join) => join.onRef("h.id", "=", "k.scopeHouseholdId").on("h.removalDueAt", "is", null))
     .select(KEY_COLUMNS)
     .where("k.userId", "=", userId)
     .where("k.revokedAt", "is", null)

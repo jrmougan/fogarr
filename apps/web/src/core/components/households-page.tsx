@@ -86,9 +86,9 @@ function PendingRemovals() {
   const items = data?.items ?? [];
   return (
     <>
-      <p role="status" className={restored === null ? "sr-only" : "text-sm"} data-testid="household-restored">
+      <output className={restored === null ? "sr-only" : "text-sm"} data-testid="household-restored">
         {restored === null ? "" : t("core.household.restored", { name: restored })}
-      </p>
+      </output>
       {isError ? (
         <div className="flex flex-col items-start gap-2">
           <p role="alert" className="text-sm text-danger">

@@ -64,6 +64,7 @@ describe.skipIf(!integrationDatabaseAvailable())("hogar a la espera de borrarse 
   it("RF-NUC-28 (plazo): nadie lo ve ni entra; solo su propietaria lo ve a la espera, y solo con sesión web", async () => {
     const key = String((await olga.send("POST", "/api/v1/me/api-keys", { name: "Guion" })).json["key"]);
     const authorization = `Bearer ${key}`;
+    expect((await adela.send("POST", "/api/v1/me/api-keys", { name: "Suya", householdId: id })).status).toBe(201);
     expect(await visited()).toBe(2);
     const { json } = await remove();
 
@@ -85,6 +86,9 @@ describe.skipIf(!integrationDatabaseAvailable())("hogar a la espera de borrarse 
     expect((await server.call("GET", REMOVALS)).status).toBe(401);
     expect((await olga.send("POST", "/api/v1/me/api-keys", { name: "Nueva", householdId: id })).status).toBe(404);
     expect(await visited()).toBe(0);
+    // Quien tiene una clave limitada a él puede revocarla, pero ya no ve cómo se llama.
+    const keys = (await adela.send("GET", "/api/v1/me/api-keys")).json["items"] as { household: unknown }[];
+    expect(keys.map((item) => item.household)).toEqual([{ id, name: "" }]);
     // No cambia de estado: ningún cliente publicado recibe uno que no conoce.
     expect(await household()).toMatchObject({ status: "ACTIVE", archivedAt: null });
   });
@@ -175,6 +179,18 @@ describe.skipIf(!integrationDatabaseAvailable())("hogar a la espera de borrarse 
     await waitForLockWaiters(1);
     await held.release();
     expect((await pending).status).toBe(404);
+  });
+
+  it("RF-NUC-28 (trabajos en marcha): uno que ya había empezado no visita el hogar que se cierra antes de su turno", async () => {
+    const other = await server.household(olga, "Otra");
+    const [first, second] = [id, other].sort() as [string, string];
+    const seen: string[] = [];
+    await forEachHousehold("expenses", { now: new Date() }, async ({ householdId }) => {
+      seen.push(householdId);
+      if (householdId === first) await db().updateTable("core_household").set({ removalRequestedAt: new Date(), removalDueAt: new Date(Date.now() + DAY) }).where("id", "=", second).execute();
+    });
+    expect(seen).toContain(first);
+    expect(seen).not.toContain(second);
   });
 
   it("RF-NUC-28 (eventos): lo que faltaba por entregar espera y se entrega si se recupera", async () => {

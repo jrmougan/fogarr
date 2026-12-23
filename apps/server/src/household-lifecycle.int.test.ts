@@ -182,6 +182,20 @@ describe.skipIf(!integrationDatabaseAvailable())("tipo y propiedad de un hogar (
     expect(await integrationDb().selectFrom("core_rate_limit").select("key").where("key", "like", "identity-confirmation:%").execute()).toEqual([]);
   });
 
+  it("RF-NUC-35 (bajas cruzadas): dos propietarios que expulsan a la vez a un tercero en dos hogares que comparten terminan los dos", async () => {
+    for (let round = 0; round < 6; round += 1) {
+      await server.forgetRateLimits();
+      const homes = [await server.household(olga, "Uno"), await server.household(olga, "Dos")];
+      const targets: string[] = [];
+      for (const home of homes) {
+        await server.join(home, adela, "OWNER");
+        targets.push(await server.join(home, mario, "OWNER"));
+      }
+      const replies = await Promise.all([olga, adela].map((user, index) => user.send("DELETE", H(homes[index] ?? "", `/members/${targets[index]}`), { password: PASSWORD })));
+      expect(replies.map((reply) => reply.status), `ronda ${round}`).toEqual([200, 200]);
+    }
+  });
+
   it("RF-NUC-35 (carreras): quien deja de ser propietario mientras se comprueba su contraseña ya no da la propiedad", async () => {
     const held = await holdInTransaction(async (trx) => {
       await trx.selectFrom("core_household").select("id").where("id", "=", id).forUpdate().execute();

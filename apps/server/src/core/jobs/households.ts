@@ -98,8 +98,10 @@ async function visitHouseholds(
   const result: ForEachHouseholdResult = { visited: 0, failed: 0 };
   for (const household of households) {
     if (options.signal?.aborted) break;
-    result.visited += 1;
     try {
+      // La lista se leyó al empezar: puede haberse cerrado para borrarse mientras se atendía a otros (RF-NUC-28).
+      if (!(await root.selectFrom("core_household").select("id").where("id", "=", household.id).where("removalDueAt", "is", null).executeTakeFirst())) continue;
+      result.visited += 1;
       await fn({ householdId: household.id, household, db: tenantDb(root, household.id), actor: { kind: "system", memberId: null }, now: options.now });
     } catch (error) {
       result.failed += 1;

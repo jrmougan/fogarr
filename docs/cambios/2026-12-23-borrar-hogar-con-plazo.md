@@ -59,6 +59,14 @@ al reabrir un hogar archivado.
 6. Del coordinador: la contraseña al dar la propiedad desde «Miembros», quitársela a otra persona o
    expulsarla. Dejar de ser propietario uno mismo no la pide. Una clave de API ya no puede hacerlo.
 
+## Límites conocidos
+
+- Un hogar guarda solo su última pausa. Si se reabre tras estar archivado y, antes del repaso nocturno de
+  Mascotas, se cierra y se recupera, las tomas de la primera pausa pueden volver como pendientes. Ya pasaba al
+  archivar y reabrir dos veces seguidas.
+- `/admin/households` sigue enseñando a la administración el nombre del hogar cerrado, con su fecha: ocupa disco
+  y es suyo gestionarlo.
+
 ## Fuera
 
 - La aplicación: no enseña los hogares a la espera ni los recupera. Al recibir 404 borra su copia local
@@ -70,7 +78,7 @@ al reabrir un hogar archivado.
 - [x] Migración, contrato y servidor.
 - [x] Web y textos.
 - [x] Pruebas de integración, unitarias y e2e.
-- [ ] Revisión de seguridad independiente.
+- [x] Revisión de seguridad independiente.
 
 ## Verificación
 

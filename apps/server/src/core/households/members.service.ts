@@ -202,8 +202,11 @@ async function confirmOwnership(ctx: HouseholdContext, tx: HouseholdTx, identity
   if (!identity) throw new ConflictError("El rol de ese miembro acaba de cambiar");
   const self = await tx.db.selectFrom("core_member").select("role").where("id", "=", ctx.member.id).where("status", "=", "ACTIVE").executeTakeFirst();
   if (self?.role !== "OWNER") throw new ForbiddenError("Sin permiso", { permission: "core.member.manage" });
-  // Las dos cuentas en el mismo orden que `transferOwnership`.
-  const ids = newOwner === null ? [identity.userId] : [identity.userId, newOwner];
+  // Todas las cuentas que mira la operación, también las que después comprueba `assertNotLastOwner`, de una
+  // vez y por `id`, como `transferOwnership`: en dos tandas, dos personas que quitan a la vez a un
+  // propietario en dos hogares que comparten se bloquearían entre sí.
+  const owners = await tx.db.selectFrom("core_member").select("userId").where("status", "=", "ACTIVE").where("role", "=", "OWNER").where("userId", "is not", null).execute();
+  const ids = [...new Set([identity.userId, newOwner, ...owners.map((owner) => owner.userId)])].filter((id): id is string => id !== null);
   const accounts = await tx.global.selectFrom("core_user").select(["id", "disabledAt"]).where("id", "in", ids).orderBy("id").forNoKeyUpdate().execute();
   await identity.recheck(tx.global);
   if (newOwner !== null && accounts.find((user) => user.id === newOwner)?.disabledAt !== null) throw new PolicyError("POLICY_NOT_ALLOWED", "La cuenta de ese miembro está desactivada");

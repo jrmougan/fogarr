@@ -898,6 +898,7 @@
       "listTitle": "Claves activas",
       "empty": "Todavía no has creado ninguna clave",
       "scopeOf": "Solo «{household}»",
+      "scopeClosed": "Solo un hogar que ahora está cerrado",
       "summary": "Creada el {created} · caduca el {expires}",
       "summaryExpired": "Creada el {created} · caducó el {expires}",
       "expired": "Caducada",
