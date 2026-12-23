@@ -2,7 +2,7 @@
 // las piezas que `main.ts` sirve. El núcleo no importa `@/modules/*`; lo recibe aquí
 // (02-arquitectura-modular.md, apartado 3.5). No abre conexiones ni puertos.
 import type { JobDef } from "@/core/kernel";
-import { configureOcr, insecureUrlWarning, oidcAutoRegisterWarning, publicConfigOf, SERVER_VERSION, toAuthEnv, toOcrEnv, toRuntimeEnv, type Env } from "@/core/config";
+import { configureOcr, insecureUrlWarning, oidcAutoRegisterWarning, publicConfigOf, SERVER_VERSION, setupCodeOf, toAuthEnv, toOcrEnv, toRuntimeEnv, type Env } from "@/core/config";
 import { resolveApiKeyAccess } from "@/core/api-keys";
 import { configureActivity } from "@/core/activity";
 import { configureAdmin, manualBackupJob, workerHeartbeatJob } from "@/core/admin";
@@ -206,7 +206,7 @@ export async function bootstrap(registry: ModuleRegistry, env: Env): Promise<Boo
       moduleLifecycle: (moduleId) => registry.get(moduleId)?.lifecycle,
       config,
       publicUrl: authEnv.publicUrl,
-      setupToken: env.FOGARR_SETUP_TOKEN ?? null,
+      setupToken: setupCodeOf(env)?.secret ?? null,
       now: () => new Date(),
     },
     routers,

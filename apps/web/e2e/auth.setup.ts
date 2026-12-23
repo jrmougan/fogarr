@@ -50,7 +50,7 @@ test("RF-NUC-02 y RF-NUC-11: instalación vacía → asistente → dentro del ho
     const wrongToken = "codigo-que-no-es-el-bueno";
     expect(status.tokenRequired).toBe(true);
 
-    await test.step("RF-NUC-02 (a): cuenta, hogar, módulos y resumen", async () => {
+    await test.step("RF-NUC-02 (a): cuenta", async () => {
       await expect(page.getByTestId("setup-progress")).toHaveText("Paso 1 de 4");
       await page.getByLabel("Código de instalación").fill(wrongToken);
       await page.getByLabel("Nombre").fill(ADMIN.name);
@@ -61,7 +61,26 @@ test("RF-NUC-02 y RF-NUC-11: instalación vacía → asistente → dentro del ho
       await expect(page.getByTestId("setup-progress")).toHaveText("Paso 1 de 4");
       await page.getByLabel("Contraseña").fill(ADMIN.password);
       await page.getByRole("button", { name: "Siguiente" }).click();
+    });
 
+    await test.step("RF-NUC-03: un código incorrecto no deja pasar del primer paso, con el error junto a él y sin perder nada", async () => {
+      await expect(page.getByRole("alert")).toHaveText("El código de instalación no es correcto");
+      await expect(page.getByTestId("setup-progress")).toHaveText("Paso 1 de 4");
+      await expect(page.getByText('docker compose logs app | grep "Código de instalación"')).toBeVisible();
+      const code = page.getByLabel("Código de instalación");
+      await expect(code).toBeFocused();
+      await expect(code).toHaveValue(wrongToken);
+      await expect(page.getByLabel("Nombre")).toHaveValue(ADMIN.name);
+      await expect(page.getByLabel("Correo electrónico")).toHaveValue(ADMIN.email);
+      await expect(page.getByLabel("Contraseña")).toHaveValue(ADMIN.password);
+      // El servidor no ha creado nada.
+      expect(await (await request.get("/api/v1/setup")).json()).toEqual({ required: true, tokenRequired: true });
+      await code.fill(SETUP_TOKEN);
+      await expect(page.getByRole("alert")).toHaveCount(0);
+      await page.getByRole("button", { name: "Siguiente" }).click();
+    });
+
+    await test.step("RF-NUC-02 (a): hogar, módulos y resumen", async () => {
       await expect(page.getByTestId("setup-progress")).toHaveText("Paso 2 de 4");
       await page.getByLabel("Nombre del hogar").fill(ADMIN.household);
       // La zona horaria viene detectada del navegador.
@@ -83,7 +102,7 @@ test("RF-NUC-02 y RF-NUC-11: instalación vacía → asistente → dentro del ho
       await expect(summary).toContainText(ADMIN.household);
       await expect(summary).not.toContainText("Mascotas");
       await expect(summary).not.toContainText(ADMIN.password);
-      await expect(page.getByTestId("setup")).not.toContainText(wrongToken);
+      await expect(page.getByTestId("setup")).not.toContainText(SETUP_TOKEN);
     });
 
     await test.step("RF-NUC-02 (g): el resumen explica la aplicación y la llamada saliente de Expo", async () => {
@@ -91,29 +110,6 @@ test("RF-NUC-02 y RF-NUC-11: instalación vacía → asistente → dentro del ho
       await expect(page.getByText(/\/account\/devices/)).toBeVisible();
       await expect(page.getByText(/servicio push de Expo/)).toBeVisible();
       await expect(page.getByText(/FOGARR_PUSH=off/)).toBeVisible();
-    });
-
-    await test.step("RF-NUC-03: con un código incorrecto vuelve al primer paso, con el error junto al código y sin perder nada", async () => {
-      await page.getByRole("button", { name: "Crear la instalación" }).click();
-      await expect(page.getByTestId("setup-progress")).toHaveText("Paso 1 de 4");
-      await expect(page.getByRole("alert")).toHaveText("El código de instalación no es correcto");
-      const code = page.getByLabel("Código de instalación");
-      await expect(code).toBeFocused();
-      await expect(code).toHaveValue(wrongToken);
-      await expect(page.getByLabel("Nombre")).toHaveValue(ADMIN.name);
-      await expect(page.getByLabel("Correo electrónico")).toHaveValue(ADMIN.email);
-      await expect(page.getByLabel("Contraseña")).toHaveValue(ADMIN.password);
-      // El servidor no ha creado nada.
-      expect(await (await request.get("/api/v1/setup")).json()).toMatchObject({ required: true });
-
-      await code.fill(SETUP_TOKEN);
-      await expect(page.getByRole("alert")).toHaveCount(0);
-      await page.getByRole("button", { name: "Siguiente" }).click();
-      await expect(page.getByLabel("Nombre del hogar")).toHaveValue(ADMIN.household);
-      await page.getByRole("button", { name: "Siguiente" }).click();
-      await expect(page.getByRole("checkbox", { name: /Mascotas/ })).not.toBeChecked();
-      await page.getByRole("button", { name: "Siguiente" }).click();
-      await expect(page.getByTestId("setup-summary")).toContainText(ADMIN.email);
     });
 
     await test.step("RF-NUC-02 (b): al terminar, dentro del hogar y con la sesión abierta", async () => {

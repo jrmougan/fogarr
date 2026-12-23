@@ -49,7 +49,9 @@ cp .env.example .env
 docker compose up -d --build --wait
 ```
 
-El puerto 3000 (`FOGARR_PORT`) solo se abre en la propia máquina, salvo con `FOGARR_BIND=0.0.0.0`.
+El puerto 3000 (`FOGARR_PORT`) se abre a toda la red, sin cifrar: en un VPS, pon HTTPS antes de usarlo. Con
+`docker-compose.https.yml`, o `FOGARR_BIND=127.0.0.1` si ya tienes un proxy, solo se entra por HTTPS. Si
+`FOGARR_URL` no es una dirección de tu red, `/setup` pide un código que está en `docker compose logs app`.
 Una vez dentro, quien administra la instalación ve en «Administración» si algo falla (también las copias),
 crea cuentas, genera enlaces de contraseña y pide copias; restaurar una se hace en la terminal.
 `GET /api/health` dice si el servidor está bien, y `GET /api/v1/meta`, qué versión de la API ofrece.

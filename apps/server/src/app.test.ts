@@ -135,12 +135,33 @@ describe("API: bordes", () => {
       });
     const forged = await post({ cookie: "fogarr_session=x", origin: "https://otra.web" });
     expect(forged.status).toBe(403);
-    expect(await forged.json()).toMatchObject({ code: "FORBIDDEN" });
-    expect((await post({ cookie: "fogarr_session=x" })).status).toBe(403);
+    // Lo habitual es haber abierto fogarr por otra dirección: el error dice cuál es la suya.
+    expect(await forged.json()).toEqual({
+      defined: false,
+      code: "WRONG_ADDRESS",
+      status: 403,
+      message: "Has abierto fogarr en una dirección distinta de la suya, y así no se puede entrar ni guardar cambios. Ábrelo en http://fogarr.test",
+    });
+    expect(forged.headers.get("access-control-allow-origin")).toBeNull();
+    const unknown = await post({ cookie: "fogarr_session=x" });
+    expect(unknown.status).toBe(403);
+    expect(await unknown.json()).toMatchObject({ code: "FORBIDDEN" });
+    expect(await (await post({ cookie: "fogarr_session=x", origin: "http://fogarr.test", "content-type": "text/plain" })).json()).toMatchObject({ code: "FORBIDDEN" });
     // Mismo origen: pasa la guarda y llega a la API (que hoy no reconoce ninguna sesión).
     expect((await post({ cookie: "fogarr_session=x", origin: "http://fogarr.test" })).status).not.toBe(403);
     // Con `Authorization` no hay credencial ambiental: exenta.
     expect((await post({ authorization: "Bearer x", origin: "https://otra.web" })).status).not.toBe(403);
+  });
+});
+
+describe("RF-NUC-02: el asistente solo se completa desde la propia web", () => {
+  it.each(["/api/v1/setup", "/api/v1/setup/code"])("POST %s exige el origen propio aunque no haya cookie", async (path) => {
+    const app = await makeApp();
+    const post = (headers: Record<string, string>) => app.request(path, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: "{}" });
+    expect(await (await post({ origin: "https://otra.web" })).json()).toMatchObject({ code: "WRONG_ADDRESS", status: 403 });
+    expect((await post({})).status).toBe(403);
+    // Con el origen propio pasa la guarda y llega a la API, que rechaza el cuerpo vacío.
+    expect((await post({ origin: "http://fogarr.test" })).status).toBe(400);
   });
 });
 

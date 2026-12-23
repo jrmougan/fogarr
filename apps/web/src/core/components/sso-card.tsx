@@ -32,7 +32,7 @@ export function SsoCard({ security, ssoError }: { security: AccountSecurity; sso
     setFailure(null);
     setUnlinked(false);
     const result = await startSsoLink();
-    if (!result.ok) setFailure(t(START_FAILURE_KEYS[result.reason]));
+    if (!result.ok) setFailure(result.message ?? t(START_FAILURE_KEYS[result.reason]));
     setLeaving(false);
   }
 

@@ -179,7 +179,8 @@ desarrollo SÍ valida el entorno al arrancar: necesita `DATABASE_URL`, `FOGARR_U
    en una transacción lleva `-- fogarr:no-transaction` en la primera línea. Los `id` los
    genera el servidor con `createId()` y `updatedAt` se fija a mano en cada actualización.
 10. **Nada de `console.log`** fuera de `scripts/` (registro con `logger` de `@/core/kernel`).
-    Nunca se registran importes con nombres, tokens ni secretos.
+    Nunca se registran importes con nombres, tokens ni secretos (única excepción: el código de
+    instalación que genera el servidor, `03-tenancy-y-seguridad.md`, apartado 5.1).
 11. **El servidor no contiene interfaz**: ni React, ni JSX, ni ficheros `.tsx`. `hono` solo
     se importa desde `src/main.ts`, `src/app.ts` y `src/core/http/`; toda ruta de negocio
     es un procedimiento del contrato, nunca una ruta de Hono suelta.
@@ -209,16 +210,18 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   mismos pasos que el canje (`core/invites/claim.service.ts`). Faltan:
   verificar el correo y sesiones activas. `resolveActor` acepta `Authorization: Bearer` con un *token* de acceso de
   dispositivo (`fgd_a_…`) o con una clave de API (`fgr_…`); cualquier otro, 401.
-- **Instalación** (RF-NUC-01, 03 y 04, API revisión 43; `docs/instalacion.md`,
+- **Instalación** (RF-NUC-01, 03 y 04, API revisión 45; `docs/instalacion.md`,
   `docs/cambios/2026-12-20-instalar-sin-conocer-al-autor.md`): la guía es para quien no programa; quien
   cambie una orden, una variable o un mensaje de arranque la actualiza, y toda orden que lleve se ha
-  ejecutado tal cual. Compose publica el puerto solo en la propia máquina (`FOGARR_BIND`) y
-  `docker-compose.https.yml` añade Caddy, sin registro de accesos. `FOGARR_SETUP_TOKEN` es opcional.
+  ejecutado tal cual. Compose publica el puerto en toda la red (`FOGARR_BIND`) y
+  `docker-compose.https.yml` añade Caddy, sin registro de accesos, y lo limita a 127.0.0.1. El código de
+  instalación lo pide `/setup` si `FOGARR_URL` no es local (`isLocalUrl`): `FOGARR_SETUP_TOKEN` o uno derivado de
+  `FOGARR_SECRET` (`setupCodeOf`), que `main.ts` escribe en el registro: es la ÚNICA excepción a no registrar secretos.
   «Primeros pasos» (`@/core/first-steps`) guarda su estado en `core_member.preferences` y solo lo abren
   el asistente y `admitMember`. Faltan: publicar la imagen (la guía compila en local; la propuesta dice
   qué cambia), el paso de las notificaciones, los enlaces a las tiendas, la tarjeta en la aplicación
   y medir los requisitos en una Raspberry Pi. Nadie ha probado un certificado real de Let's Encrypt. Sus
-  decisiones están PENDIENTES de confirmar en la propuesta.
+  decisiones están confirmadas (2026-12-23) en la propuesta.
 - **Segundo factor y SSO** (RF-NUC-15 y 16, API revisión 28;
   `docs/cambios/2026-12-20-segundo-factor-y-sso.md`): TOTP opcional; el plugin `twoFactor` de
   Better Auth solo lleva el segundo paso (`core/auth/two-factor`) y la gestión es propia

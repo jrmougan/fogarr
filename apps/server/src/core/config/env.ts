@@ -625,7 +625,7 @@ export function oidcAutoRegisterWarning(env: Pick<Env, "FOGARR_OIDC_AUTO_REGISTE
  * Clave separada por propósito, derivada de `FOGARR_SECRET` con HKDF-SHA256
  * (03-tenancy-y-seguridad.md, apartado 6): el secreto maestro nunca se usa directamente.
  */
-export function deriveSecret(secret: string, purpose: "auth" | "guest" | "settings" | "pairing" | "recovery-codes"): string {
+export function deriveSecret(secret: string, purpose: "auth" | "guest" | "settings" | "pairing" | "recovery-codes" | "setup-code"): string {
   return Buffer.from(hkdfSync("sha256", secret, "fogarr", `fogarr:${purpose}`, 32)).toString("base64url");
 }
 
@@ -675,16 +675,63 @@ export function insecureUrlWarning(env: Pick<Env, "FOGARR_URL" | "FOGARR_INSECUR
   );
 }
 
+/** Nombres que solo existen dentro de una red: reservados, o de uso habitual en routers domésticos. */
+const LOCAL_SUFFIXES = [".localhost", ".local", ".lan", ".home", ".home.arpa", ".internal", ".test"];
+
 /**
- * Aviso de arranque (RF-NUC-03): una dirección https con el asistente sin completar y sin código
- * de instalación. El primero que llegue se queda con la cuenta administradora.
+ * ¿`FOGARR_URL` es de esta máquina o de una red privada? Decide si el asistente pide código
+ * (RF-NUC-03). El rango de Tailscale (100.64.0.0/10) NO cuenta: una máquina con esa dirección suele
+ * ser un VPS, y Docker abre el puerto también en su dirección pública. Ante la duda, no es local.
  */
-export function openSetupWarning(env: Pick<Env, "FOGARR_URL" | "FOGARR_SETUP_TOKEN">, setupRequired: boolean): string | null {
-  if (!setupRequired || env.FOGARR_SETUP_TOKEN || !env.FOGARR_URL.startsWith("https://")) return null;
-  return (
-    `El asistente de instalación está sin completar y sin código: cualquiera que llegue a ${env.FOGARR_URL} puede crear la ` +
-    `cuenta administradora. Complétalo ya en ${env.FOGARR_URL}/setup o define FOGARR_SETUP_TOKEN (openssl rand -hex 16) y vuelve a arrancar`
-  );
+export function isLocalUrl(publicUrl: string): boolean {
+  // `URL` ya normaliza las formas raras de una IPv4 (`0x7f.1`, `2130706433`).
+  const host = new URL(publicUrl).hostname.toLowerCase().replace(/\.$/, "");
+  if (host.startsWith("[")) {
+    // Bucle local, direcciones únicas locales (fc00::/7) y de enlace local (fe80::/10).
+    return host === "[::1]" || /^\[(f[cd][0-9a-f]{2}|fe[89ab][0-9a-f]):/.test(host);
+  }
+  const v4 = /^(\d+)\.(\d+)\.\d+\.\d+$/.exec(host);
+  if (v4) {
+    const [a, b] = [Number(v4[1]), Number(v4[2])];
+    return a === 127 || a === 10 || (a === 192 && b === 168) || (a === 172 && b >= 16 && b <= 31) || (a === 169 && b === 254);
+  }
+  // Un nombre sin puntos (`http://nas:3000`) solo se resuelve dentro de la red.
+  return !host.includes(".") || LOCAL_SUFFIXES.some((suffix) => host.endsWith(suffix));
+}
+
+/** Sin letras que se confundan entre sí (base32 de Crockford). */
+const CODE_ALPHABET = "0123456789abcdefghjkmnpqrstvwxyz";
+
+export interface SetupCode {
+  secret: Secret;
+  /** Lo ha puesto el servidor: solo entonces se escribe en su registro (`setupCodeNotice`). */
+  generated: boolean;
+}
+
+/**
+ * Código que pide `/setup` (RF-NUC-03): `FOGARR_SETUP_TOKEN` o, si falta y `FOGARR_URL` no es local,
+ * uno propio de 80 bits; `null`, el asistente no lo pide. El propio se deriva de `FOGARR_SECRET`:
+ * es el mismo en cada arranque y en cada réplica sin guardarlo en ningún sitio, y no revela el secreto.
+ */
+export function setupCodeOf(env: Pick<Env, "FOGARR_URL" | "FOGARR_SECRET" | "FOGARR_SETUP_TOKEN">): SetupCode | null {
+  if (env.FOGARR_SETUP_TOKEN) return { secret: env.FOGARR_SETUP_TOKEN, generated: false };
+  if (isLocalUrl(env.FOGARR_URL)) return null;
+  const bytes = Buffer.from(deriveSecret(env.FOGARR_SECRET, "setup-code"), "base64url");
+  // 256 es múltiplo de 32: el resto no favorece a ninguna letra.
+  const letters = Array.from(bytes.subarray(0, 16), (byte) => CODE_ALPHABET[byte % CODE_ALPHABET.length]).join("");
+  return { secret: new Secret(letters.replace(/(.{4})(?=.)/g, "$1-")), generated: true };
+}
+
+/**
+ * Línea del registro que dice cuál es el código mientras el asistente está sin completar. ÚNICA
+ * excepción a «no se registran secretos» (03-tenancy-y-seguridad.md, apartado 5.1): quien instala no
+ * tiene otro sitio donde leer el que ha generado el servidor. El que puso él no se escribe nunca.
+ */
+export function setupCodeNotice(env: Pick<Env, "FOGARR_URL">, code: SetupCode): string {
+  const page = `${env.FOGARR_URL}/setup`;
+  return code.generated
+    ? `Código de instalación: ${code.secret.reveal()} (te lo pide ${page} para crear la cuenta administradora)`
+    : `Código de instalación: es el valor de FOGARR_SETUP_TOKEN (te lo pide ${page} para crear la cuenta administradora)`;
 }
 
 export function toRuntimeEnv(env: Env): RuntimeEnv {

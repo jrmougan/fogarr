@@ -7,6 +7,10 @@
 # ¿Ya tienes un proxy inverso (Traefik, Nginx Proxy Manager, Synology…)? No uses este fichero.
 services:
   app:
+    # Desde fuera solo se entra por Caddy: el puerto directo, sin cifrar, queda en esta máquina diga lo
+    # que diga FOGARR_BIND. `!override` SUSTITUYE la lista de docker-compose.yml (Compose 2.24.4).
+    ports: !override
+      - "127.0.0.1:${FOGARR_PORT:-3000}:3000"
     environment:
       # Caddy sustituye X-Forwarded-For por la IP real: los límites de intentos cuentan por persona.
       FOGARR_TRUST_PROXY: "true"

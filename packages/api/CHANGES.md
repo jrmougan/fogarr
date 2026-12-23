@@ -11,6 +11,8 @@ Cola de escrituras de la aplicación (`docs/cambios/2026-12-10-app-adjuntos-y-co
 Instalación (`docs/cambios/2026-12-20-instalar-sin-conocer-al-autor.md`; RF-NUC-03 y RF-NUC-04).
 
 - `core.setup.status` gana `tokenRequired` (solo mientras `required`) y `core.setup.run`, `setupToken` y el error 403 `SETUP_TOKEN_REQUIRED`.
+- Nuevo `core.setup.checkCode` (`POST /setup/code`): `{ setupToken }` → `{ valid: true }` o 403 `SETUP_TOKEN_REQUIRED`, sin crear nada; comparte el límite de intentos con `run`.
+- Una escritura de la web desde una dirección distinta de `FOGARR_URL` responde 403 `WRONG_ADDRESS` (antes, `FORBIDDEN`), con la dirección correcta en `message`. `POST /setup` exige también el origen propio.
 - Nuevos `core.firstSteps.get` (`GET H/first-steps`) y `core.firstSteps.close` (`POST H/first-steps/close`): `{ open, steps: [{ id, done }] }`.
 - `core.households.get` gana `firstSteps`: si mi tarjeta de primeros pasos sigue abierta.
 

@@ -16,7 +16,7 @@ siempre **desde la carpeta de fogarr**.
 ## 1. Qué necesitas
 
 - Una máquina encendida siempre, con Linux de 64 bits (`amd64` o `arm64`).
-- [Docker](https://docs.docker.com/engine/install/) con Compose 2.24 o posterior. Compruébalo con
+- [Docker](https://docs.docker.com/engine/install/) con Compose 2.24.4 o posterior. Compruébalo con
   `docker compose version`.
 - `git` y `openssl`.
 - 10 GB de disco libres (casi todo es para compilar), más lo que ocupen tus fotos y documentos.
@@ -52,7 +52,7 @@ Falta la dirección. Abre `.env` con un editor (`nano .env`) y sigue **uno** de 
 El dominio tiene que apuntar ya a esta máquina, y los puertos 80 y 443 llegar a ella (en casa,
 abiertos en el router). El proyecto trae Caddy, que consigue y renueva solo el certificado HTTPS.
 Cambia `FOGARR_URL` y añade las demás líneas (el mismo dominio en las dos primeras; en la segunda, sin
-`https://`). Si antes usabas el caso C, borra `FOGARR_BIND` y `FOGARR_INSECURE_COOKIES`:
+`https://`). Si antes usabas el caso C, borra `FOGARR_INSECURE_COOKIES`:
 
 ```bash
 FOGARR_URL=https://casa.midominio.org
@@ -60,12 +60,7 @@ FOGARR_DOMAIN=casa.midominio.org
 COMPOSE_FILE=docker-compose.yml:docker-compose.https.yml
 ```
 
-Añade también un **código de instalación**. Sin él, hasta que crees tu cuenta, cualquiera que
-encuentre la dirección podría crearla antes que tú y quedarse como administrador:
-
-```bash
-echo "FOGARR_SETUP_TOKEN=$(openssl rand -hex 16)" >> .env
-```
+Con esto solo se entra por HTTPS: el puerto 3000, que va sin cifrar, queda cerrado para los demás equipos.
 
 ### B. Con un proxy inverso que ya tienes
 
@@ -74,11 +69,15 @@ Para Traefik, Nginx Proxy Manager, el de Synology o el tuyo. En `.env`:
 ```bash
 FOGARR_URL=https://casa.midominio.org
 FOGARR_TRUST_PROXY=true
+FOGARR_BIND=127.0.0.1
 ```
 
-y el código de instalación del caso A. El proxy tiene que enviar el tráfico a
-`http://127.0.0.1:3000`. Si está en otra máquina o en un contenedor, desde ahí no llegará: añade
-`FOGARR_BIND=0.0.0.0` y apúntalo a la dirección IP de esta máquina.
+El proxy tiene que enviar el tráfico a `http://127.0.0.1:3000`. **No te dejes la última línea**: sin ella
+se puede entrar también por el puerto 3000 saltándose el proxy, sin cifrar.
+
+Si el proxy está en otra máquina o en un contenedor, desde ahí no llegará a `127.0.0.1`: quita esa línea,
+apúntalo a la dirección IP de esta máquina y no abras el puerto 3000 en el router. En un VPS, cierra ese
+puerto en el cortafuegos del proveedor; `ufw` no lo cierra, porque Docker abre los suyos por delante.
 
 Además, el proxy debe:
 
@@ -115,13 +114,16 @@ Para probarlo o no salir de tu red. Usa la dirección IP de la máquina (`hostna
 
 ```bash
 FOGARR_URL=http://192.168.1.50:3000
-FOGARR_BIND=0.0.0.0
 FOGARR_INSECURE_COOKIES=true
 ```
 
-La contraseña viaja sin cifrar por tu red. **No abras este puerto en el router**, ni uses este caso
-en un VPS: Docker publica los puertos sin pasar por el cortafuegos `ufw`. Para entrar desde fuera
-sin dominio, una VPN como Tailscale o WireGuard es la alternativa.
+Entra siempre por esa dirección: por otra, fogarr no deja iniciar sesión y dice cuál es la buena.
+
+La contraseña y los datos viajan **sin cifrar** por tu red. **No abras este puerto en el router.** Para
+entrar desde fuera sin dominio, una VPN como Tailscale o WireGuard es la alternativa.
+
+**En un VPS no uses este caso**: monta el HTTPS del caso A o B antes de arrancar. El puerto quedaría
+abierto a todo Internet, también con `ufw` activado, porque Docker abre los suyos por delante.
 
 ## 4. Arrancar y crear tu cuenta
 
@@ -135,14 +137,17 @@ en los registros: mira [Problemas frecuentes](#10-problemas-frecuentes). En el c
 puede tardar un minuto más.
 
 Abre la dirección de `FOGARR_URL` en el navegador. Verás el asistente: tu cuenta (que será la
-administradora), tu hogar y los módulos que quieras. Si pusiste un código de instalación, te lo pide
-en el primer paso; para verlo:
+administradora), tu hogar y los módulos que quieras.
+
+En los casos A y B pide además un **código de instalación**, para que nadie que encuentre la dirección
+cree la cuenta antes que tú. Lo crea el servidor; esta orden lo enseña:
 
 ```bash
-grep '^FOGARR_SETUP_TOKEN=' .env
+docker compose logs app | grep "Código de instalación"
 ```
 
-Copia solo lo que va detrás del `=`.
+Copia lo que va entre `Código de instalación:` y el paréntesis, con sus guiones. Si sale varias veces es el
+mismo: se repite en cada arranque hasta que crees la cuenta, y después ya no sirve.
 
 El asistente solo funciona una vez. Después, invita a los demás desde «Ajustes → Invitaciones» del
 hogar: se crea un enlace que les envías tú, porque fogarr no manda correos.
@@ -304,11 +309,12 @@ El motivo de que no arranque suele estar en la última (la base de datos) o en l
 | `password authentication failed` | Has cambiado `POSTGRES_PASSWORD` después del primer arranque. Vuelve a poner la anterior. No uses `down -v`, que borra todos los datos |
 | `port is already allocated` | Otro programa usa ese puerto. Pon otro en `FOGARR_PORT` (y en `FOGARR_URL`, en el caso C). Con Caddy, los puertos 80 y 443 tienen que estar libres |
 | `ports are not available` justo después de cambiar `.env` o actualizar | Docker aún no ha soltado el puerto: `docker compose stop` y repite `docker compose up -d --wait` |
-| La página no carga desde otro equipo | Falta `FOGARR_BIND=0.0.0.0` (caso C; también si dejó de cargar al actualizar), o el dominio o los puertos no llegan a esta máquina (caso A) |
+| La página no carga desde otro equipo | En el caso C, `.env` no debe tener `FOGARR_BIND=127.0.0.1` ni `COMPOSE_FILE`. En el A, el dominio o los puertos no llegan a esta máquina |
 | Con Caddy, `ERR_SSL_PROTOCOL_ERROR` u otro error de certificado | El motivo está en `docker compose logs caddy`, en las líneas con `"error"`: casi siempre, que el dominio aún no apunta aquí o que el puerto 80 está cerrado |
 | Entras y vuelve a pedir la contraseña | Estás en `http://` sin `FOGARR_INSECURE_COOKIES=true` (caso C) |
 | `Found orphan containers`, o Caddy sigue en marcha tras dejar el caso A | `docker compose up -d --wait --remove-orphans` |
-| `No se pudo conectar con el servidor` al entrar, o `No tienes permiso` al guardar | Abres fogarr en una dirección distinta de `FOGARR_URL`. Tienen que ser idénticas, puerto incluido |
+| `Has abierto fogarr en una dirección distinta de la suya` | Abre la que dice el mensaje. Si la buena es la que usabas tú, corrige `FOGARR_URL`, puerto incluido |
+| El asistente pide un código | Apartado 4. Si no sale nada, espera a que fogarr termine de arrancar o repite con `docker compose restart app` |
 | `Demasiados intentos` | Espera cinco minutos |
 | `no conoce` una migración | La versión instalada es anterior a los datos: apartado 8 |
 | La compilación se corta sin explicación o con `Killed` | Falta memoria: cierra otros programas o añade memoria de intercambio |

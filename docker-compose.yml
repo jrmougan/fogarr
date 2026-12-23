@@ -24,11 +24,11 @@ services:
     # Parada ordenada: el servidor espera hasta 15 s a los trabajos en curso (una copia de
     # seguridad a medias se descarta sin dejar fichero) antes de cerrar la base de datos.
     stop_grace_period: 40s
-    # Por defecto solo se puede entrar desde ESTA máquina: el tráfico va sin cifrar y Docker abre
-    # los puertos por delante del cortafuegos (ufw no los tapa). Para que entre el resto de la
-    # red (o un proxy inverso de otra máquina), FOGARR_BIND=0.0.0.0 en `.env`.
+    # Por defecto se puede entrar desde toda la red, SIN CIFRAR, y Docker abre los puertos por delante
+    # del cortafuegos (ufw no los tapa). Con un proxy inverso en esta misma máquina, pon
+    # FOGARR_BIND=127.0.0.1 en `.env`; docker-compose.https.yml ya lo limita él solo.
     ports:
-      - "${FOGARR_BIND:-127.0.0.1}:${FOGARR_PORT:-3000}:3000"
+      - "${FOGARR_BIND:-0.0.0.0}:${FOGARR_PORT:-3000}:3000"
     # Variables FOGARR_* opcionales. `required: false` solo evita el error por FICHERO
     # ausente: sin `.env` (o sin POSTGRES_PASSWORD en el entorno), Compose se detiene igual
     # en la variable obligatoria de más abajo con «define POSTGRES_PASSWORD en .env».

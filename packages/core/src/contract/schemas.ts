@@ -103,7 +103,7 @@ export const householdDetailSchema = z.object({
   permissions: z.array(z.string()),
   /** @since 43 Espacio de los adjuntos sin borrar y cuota que vale para el hogar; `null`, sin límite (RF-NUC-77). */
   attachmentUsage: z.object({ usedBytes: z.number().int(), quotaBytes: z.number().int().nullable() }).optional(),
-  /** @since 43 ¿Tengo abierta en este hogar la tarjeta «Primeros pasos» (RF-NUC-04)? */
+  /** @since 45 ¿Tengo abierta en este hogar la tarjeta «Primeros pasos» (RF-NUC-04)? */
   firstSteps: z.boolean().optional(),
 });
 export type HouseholdDetail = z.infer<typeof householdDetailSchema>;
@@ -135,7 +135,7 @@ export const emailSchema = z
 /** `GET /api/v1/setup`: solo dice si falta completar el asistente; nunca cuántos usuarios hay. */
 export const setupStatusSchema = z.object({
   required: z.boolean(),
-  /** @since 43 El asistente pide el código de instalación (`FOGARR_SETUP_TOKEN`, RF-NUC-03). Solo viene mientras `required`. */
+  /** @since 45 El asistente pide el código de instalación (RF-NUC-03). Solo viene mientras `required`. */
   tokenRequired: z.boolean().optional(),
 });
 export type SetupStatus = z.infer<typeof setupStatusSchema>;
@@ -161,9 +161,14 @@ export const setupRunInputSchema = z.object({
   }),
   /** Módulos del hogar `HOME`; si se omite, los que cada descriptor activa por defecto. */
   modules: z.array(z.enum(MODULE_IDS)).max(MODULE_IDS.length).optional(),
-  /** @since 43 Código de instalación (RF-NUC-03): obligatorio si `setup.status` da `tokenRequired`. */
+  /** @since 45 Código de instalación (RF-NUC-03): obligatorio si `setup.status` da `tokenRequired`. */
   setupToken: z.string().trim().max(256).optional(),
 });
+/** `POST /api/v1/setup/code`. @since 45 */
+export const setupCheckCodeInputSchema = z.object({ setupToken: z.string().trim().max(256) });
+/** Siempre `true`: un código que no vale es un 403 `SETUP_TOKEN_REQUIRED`. */
+export const setupCheckCodeOutputSchema = z.object({ valid: z.literal(true) });
+
 export type SetupRunInput = z.infer<typeof setupRunInputSchema>;
 
 export const setupRunOutputSchema = z.object({

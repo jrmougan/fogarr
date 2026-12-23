@@ -148,22 +148,20 @@ export async function runSetup(input: SetupRunInput, options: SetupOptions): Pro
   return ids;
 }
 
-export interface CompleteSetupOptions extends SetupOptions {
+export interface SetupAttempt {
   clientIp: string | null;
-  /** `FOGARR_SETUP_TOKEN` (RF-NUC-03), o `null` si el asistente no pide código. */
+  /** Código de instalación (`setupCodeOf`, RF-NUC-03), o `null` si el asistente no lo pide. */
   setupToken: Secret | null;
+  now: Date;
+}
+
+export interface CompleteSetupOptions extends SetupOptions, SetupAttempt {
   /** Abre la sesión del administrador recién creado y devuelve sus cabeceras `Set-Cookie`. */
   signIn(email: string, password: string): Promise<string[]>;
 }
 
-/**
- * Flujo completo de `POST /api/v1/setup`: 404 si ya hay usuarios, límite de intentos por
- * IP, código de instalación, creación en una transacción y, ya confirmada, apertura de la sesión.
- */
-export async function completeSetup(
-  input: SetupRunInput,
-  options: CompleteSetupOptions,
-): Promise<{ output: SetupRunOutput; setCookies: string[] }> {
+/** Puerta común del asistente: 404 si ya hay usuarios, límite de intentos por IP y código. */
+async function admitSetupAttempt(received: string | undefined, options: SetupAttempt): Promise<void> {
   // Primero el 404: una instalación ya completada no gasta contadores ni revela nada más.
   if (await hasUsers()) throw new NotFoundError("El asistente ya no está disponible");
   const verdict = await consumeRateLimit(`setup:${clientKey(options.clientIp)}`, SETUP_RULE, options.now);
@@ -171,9 +169,29 @@ export async function completeSetup(
     throw new RateLimitedError("Demasiados intentos", { retryAfterSeconds: verdict.retryAfterSeconds });
   }
   // Después de contar el intento: probar códigos gasta el límite. Sin código o con uno malo, lo mismo.
-  if (options.setupToken && !isSetupToken(options.setupToken, input.setupToken)) {
+  if (options.setupToken && !isSetupToken(options.setupToken, received)) {
     throw new DeniedError("SETUP_TOKEN_REQUIRED", "Hace falta el código de instalación");
   }
+}
+
+/**
+ * `POST /api/v1/setup/code` (RF-NUC-03): comprueba el código en el primer paso, sin crear nada. Gasta
+ * el MISMO contador que completar el asistente: no da más intentos para adivinarlo.
+ */
+export async function checkSetupCode(received: string, options: SetupAttempt): Promise<{ valid: true }> {
+  await admitSetupAttempt(received, options);
+  return { valid: true };
+}
+
+/**
+ * Flujo completo de `POST /api/v1/setup`: la puerta común, creación en una transacción y, ya
+ * confirmada, apertura de la sesión.
+ */
+export async function completeSetup(
+  input: SetupRunInput,
+  options: CompleteSetupOptions,
+): Promise<{ output: SetupRunOutput; setCookies: string[] }> {
+  await admitSetupAttempt(input.setupToken, options);
   const output = await runSetup(input, options);
   const setCookies = await options.signIn(input.email, input.password);
   return { output, setCookies };

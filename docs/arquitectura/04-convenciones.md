@@ -129,7 +129,7 @@ Servidor (`apps/server`):
 - **Transacciones**: `ctx.db.$transaction(async (tx) => ...)` en el servicio; los repositorios aceptan `tx`. Los eventos y las publicaciones en tiempo real se emiten **después** de confirmar. Las operaciones de conmutación (marcar un elemento, confirmar una liquidación, canjear una invitación o un código de emparejamiento) usan `updateMany` condicional, nunca leer-modificar-escribir.
 - **Idempotencia**: los procedimientos marcados `offline: true` (la subida de adjuntos lo es) aceptan la cabecera `Idempotency-Key`, que atiende la cadena de guardas de `@/core/http` sin código en el servicio (`05-clientes-y-api.md`, apartado 6.4), y un `id` generado por el cliente en las creaciones; su respuesta se guarda 30 días, así que no puede llevar secretos; los manejadores de eventos y trabajos son idempotentes por construcción (claves `dedupeKey`).
 - **Arranque y parada**: el proceso arranca en `src/main.ts` (entorno → `bootstrap` → HTTP → trabajador) y atiende `SIGTERM`/`SIGINT` cerrando el servidor HTTP, parando pg-boss con gracia y desconectando la base de datos. Nada se ejecuta al importar un módulo.
-- **Registro**: `pino` mediante `@/core/kernel/logger`; prohibido `console.log` fuera de `scripts/`. Nunca se registran importes con nombres, contenido de tickets, *tokens* ni secretos.
+- **Registro**: `pino` mediante `@/core/kernel/logger`; prohibido `console.log` fuera de `scripts/`. Nunca se registran importes con nombres, contenido de tickets, *tokens* ni secretos. Única excepción: el código de instalación que genera el servidor (`03-tenancy-y-seguridad.md`, apartado 5.1).
 
 Web (`apps/web`):
 

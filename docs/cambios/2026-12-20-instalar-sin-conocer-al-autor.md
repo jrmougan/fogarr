@@ -18,11 +18,13 @@ que llegue. `0014` pide que alguien con un NAS o un VPS lo haga siguiendo una gu
 ## Alcance
 
 - **Guía** `docs/instalacion.md`, enlazada desde el README.
-- **Compose**: puerto solo en la propia máquina (`FOGARR_BIND`), `docker-compose.https.yml` con Caddy,
-  y rechazo en la base de datos de contraseñas que no caben en una URL.
-- **Contrato** (revisión 43, aditivo): `setup.status`, `setup.run`, `firstSteps.*`, `households.get`.
-- **Servidor**: `FOGARR_SETUP_TOKEN` (y `_FILE`), comparada en tiempo constante después de contar el
-  intento; aviso al arrancar si falta con una dirección `https://` y sin completar el asistente.
+- **Compose**: `FOGARR_BIND` (por defecto, toda la red), `docker-compose.https.yml` con Caddy, que deja el
+  puerto directo solo en la propia máquina, y rechazo en la base de datos de contraseñas que no caben en una URL.
+- **Contrato** (revisión 45, aditivo): `setup.status`, `setup.checkCode`, `setup.run`, `firstSteps.*`, `households.get`.
+- **Servidor**: código de instalación, `FOGARR_SETUP_TOKEN` (y `_FILE`) o, si falta y `FOGARR_URL` no es
+  local, uno derivado de `FOGARR_SECRET` que se escribe en el registro; se compara en tiempo constante
+  después de contar el intento. Derivarlo evita guardarlo y hace que reiniciar no lo cambie.
+- **Dirección equivocada**: 403 `WRONG_ADDRESS` con la correcta, en vez de «No se pudo conectar».
 - **Primeros pasos**: estado en `core_member.preferences.firstSteps` (`open` o `closed`), que ya
   existía; sin migración. Lo abren el asistente (hogar `HOME`) y la unión por invitación.
 - **Web**: el código en el primer paso de `/setup` y la tarjeta «Primeros pasos» del panel.
@@ -33,14 +35,22 @@ que llegue. `0014` pide que alguien con un NAS o un VPS lo haga siguiendo una gu
 - `/admin`, el correo y el estado del sistema (RF-NUC-05).
 - La tarjeta en la aplicación móvil: el contrato y los *hooks* existen.
 
-## Decisiones (PENDIENTES DE CONFIRMAR por el usuario)
+## Decisiones (confirmadas por el usuario el 2026-12-23)
 
-1. **El puerto 3000 solo se abre en la propia máquina.** Para entrar desde la red sin proxy se añade
-   `FOGARR_BIND=0.0.0.0`.
-2. **El código de instalación es opcional**, de 16 caracteres como mínimo.
+1. **Se puede entrar desde toda la red por defecto** (`FOGARR_BIND=0.0.0.0`): quien ya entraba por la IP no
+   nota nada al actualizar. Con el HTTPS incluido, el puerto directo se cierra solo. (Se propuso lo
+   contrario: solo la propia máquina.)
+2. **El código de instalación lo genera el servidor** si `FOGARR_URL` no es local; en casa no se pide. (Se
+   propuso opcional.)
 3. **Los primeros pasos solo salen a quien instala o se une desde ahora**, y al cerrarlos no vuelven.
 4. **«Invitar» se marca al crear un enlace**, sin esperar a que alguien lo use.
 5. **No hay paso de notificaciones** hasta que haya una aplicación que pueda recibirlas.
+
+Por confirmar: una dirección de Tailscale (`100.64.0.0/10`) pide código, porque suele ser un VPS con el
+puerto abierto también en su dirección pública.
+
+**Riesgo asumido**: decide `FOGARR_URL`. Un VPS configurado con una dirección local (`http://localhost:3000`
+por un túnel) y el puerto abierto no pide código; la guía dice que en un VPS se monte antes el HTTPS.
 
 ## Al publicar la imagen
 
@@ -51,7 +61,7 @@ cosas: descargar `docker-compose.yml` y `.env.example` en vez de clonar, `FOGARR
 
 ## Tareas
 
-- [x] Contrato, revisión 43 y *hooks*
+- [x] Contrato, revisión 45 y *hooks*
 - [x] Código de instalación y mensajes de arranque, con pruebas
 - [x] Primeros pasos en el servidor, con pruebas de integración
 - [x] Asistente y tarjeta en la web, con pruebas y e2e

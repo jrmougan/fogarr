@@ -5,13 +5,16 @@ import { useTranslations } from "use-intl";
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "@fogarr/core/contract";
 import { DEFAULT_LOCALE, LOCALES, type Locale } from "@fogarr/core/i18n";
 import { isModuleAllowed, type ModuleDescriptor, type ModuleId } from "@fogarr/core/kernel";
-import { api, errorCode, errorStatus } from "@/core/api";
+import { api, errorCode, errorStatus, wrongAddressText } from "@/core/api";
 import { markSetupDone } from "@/core/auth";
 import { getLocale } from "@/core/i18n";
 import { Button, Card, CheckboxField, ProgressBar, SelectField, TextField } from "@/ui";
 import { browserTimeZone, FALLBACK_CURRENCIES, localeName, supportedValues } from "./intl-options";
 
 const TOTAL_STEPS = 4;
+/** La línea que escribe el servidor al arrancar (`setupCodeNotice`). No es un texto: es una orden. */
+const SHOW_TOKEN_COMMAND = 'docker compose logs app | grep "Código de instalación"';
+
 interface SetupForm {
   setupToken: string;
   name: string;
@@ -81,8 +84,8 @@ function SummaryRow({ label, children }: { label: string; children: ReactNode })
 /**
  * Asistente de instalación (RF-NUC-02): cuenta → hogar → módulos → resumen. Nada se envía
  * hasta el último paso, que crea todo en una sola petición y deja la sesión abierta. Si el
- * servidor tiene código de instalación (RF-NUC-03), se pide en el primer paso; uno incorrecto
- * devuelve a él sin perder lo rellenado.
+ * servidor pide código de instalación (RF-NUC-03), se comprueba al salir del primer paso; si deja de
+ * valer después, el último paso devuelve a él sin perder lo rellenado.
  */
 export function SetupPage({ descriptors, tokenRequired }: { descriptors: readonly ModuleDescriptor[]; tokenRequired: boolean }) {
   const t = useTranslations();
@@ -117,6 +120,19 @@ export function SetupPage({ descriptors, tokenRequired }: { descriptors: readonl
   const zones = [...new Set(["UTC", ...supportedValues("timeZone", ["UTC"])])];
   const currencies = supportedValues("currency", FALLBACK_CURRENCIES);
 
+  function rejectToken(): void {
+    setAskToken(true);
+    setTokenRejected(true);
+    setStep(1);
+  }
+  const check = useMutation(
+    api.core.setup.checkCode.mutationOptions({
+      onSuccess: () => setStep(2),
+      onError: (error) => {
+        if (errorCode(error) === "SETUP_TOKEN_REQUIRED") rejectToken();
+      },
+    }),
+  );
   const run = useMutation(
     api.core.setup.run.mutationOptions({
       onSuccess: async (output) => {
@@ -124,24 +140,41 @@ export function SetupPage({ descriptors, tokenRequired }: { descriptors: readonl
         await navigate({ to: "/h/$householdId", params: { householdId: output.householdId }, replace: true });
       },
       onError: (error) => {
-        if (errorCode(error) !== "SETUP_TOKEN_REQUIRED") return;
-        setAskToken(true);
-        setTokenRejected(true);
-        setStep(1);
+        if (errorCode(error) === "SETUP_TOKEN_REQUIRED") rejectToken();
       },
     }),
   );
-  const alreadyDone = run.isError && (errorCode(run.error) === "SETUP_ALREADY_DONE" || errorStatus(run.error) === 404);
+  const failure = step === 1 ? check.error : run.error;
+  const alreadyDone = failure !== null && (errorCode(failure) === "SETUP_ALREADY_DONE" || errorStatus(failure) === 404);
   // El del código se enseña junto a su campo, en el primer paso.
-  const errorKey = !run.isError || errorCode(run.error) === "SETUP_TOKEN_REQUIRED"
+  const errorKey = failure === null || errorCode(failure) === "SETUP_TOKEN_REQUIRED"
     ? null
     : alreadyDone
       ? "core.setup.alreadyDone"
-      : errorStatus(run.error) === 429
+      : errorStatus(failure) === 429
         ? "core.auth.tooManyAttempts"
-        : errorStatus(run.error) === 400 || errorStatus(run.error) === 422
+        : errorStatus(failure) === 400 || errorStatus(failure) === 422
           ? "errors.VALIDATION_ERROR"
           : "core.server.unreachable";
+
+  const problem = errorKey ? (
+    <>
+      <p role="alert" className="text-sm text-danger" data-testid="setup-error">
+        {wrongAddressText(failure) ?? t(errorKey)}
+      </p>
+      {alreadyDone ? (
+        <Button asChild variant="secondary">
+          <Link to="/login">{t("core.setup.goToSignIn")}</Link>
+        </Button>
+      ) : null}
+    </>
+  ) : null;
+
+  /** Con código, el primer paso no se deja atrás hasta que el servidor lo da por bueno. */
+  function finishAccount(): void {
+    if (askToken) check.mutate({ setupToken: form.setupToken.trim() });
+    else next();
+  }
 
   function finish(): void {
     run.mutate({
@@ -170,25 +203,28 @@ export function SetupPage({ descriptors, tokenRequired }: { descriptors: readonl
       </header>
 
       {step === 1 ? (
-        <Step title={t("core.setup.accountTitle")} intro={t("core.setup.accountIntro")} onSubmit={next} submitLabel={t("core.setup.next")}>
+        <Step title={t("core.setup.accountTitle")} intro={t("core.setup.accountIntro")} onSubmit={finishAccount} submitLabel={check.isPending ? t("core.setup.checkingToken") : t("core.setup.next")} pending={check.isPending}>
           {askToken ? (
-            <TextField
-              label={t("core.setup.token")}
-              name="setupToken"
-              autoComplete="off"
-              autoCapitalize="none"
-              spellCheck={false}
-              required
-              maxLength={256}
-              hint={t("core.setup.tokenHint")}
-              error={tokenRejected ? t("errors.SETUP_TOKEN_REQUIRED") : undefined}
-              ref={tokenField}
-              value={form.setupToken}
-              onChange={(event) => {
-                setTokenRejected(false);
-                set("setupToken", event.target.value);
-              }}
-            />
+            <div className="flex flex-col gap-2">
+              <TextField
+                label={t("core.setup.token")}
+                name="setupToken"
+                autoComplete="off"
+                autoCapitalize="none"
+                spellCheck={false}
+                required
+                maxLength={256}
+                hint={t("core.setup.tokenHint")}
+                error={tokenRejected ? t("errors.SETUP_TOKEN_REQUIRED") : undefined}
+                ref={tokenField}
+                value={form.setupToken}
+                onChange={(event) => {
+                  setTokenRejected(false);
+                  set("setupToken", event.target.value);
+                }}
+              />
+              <code className="rounded-card border border-border bg-background p-3 text-sm break-all">{SHOW_TOKEN_COMMAND}</code>
+            </div>
           ) : null}
           <TextField
             label={t("core.setup.name")}
@@ -224,6 +260,7 @@ export function SetupPage({ descriptors, tokenRequired }: { descriptors: readonl
             value={form.password}
             onChange={(event) => set("password", event.target.value)}
           />
+          {problem}
         </Step>
       ) : null}
 
@@ -325,16 +362,7 @@ export function SetupPage({ descriptors, tokenRequired }: { descriptors: readonl
             <h3 className="font-semibold">{t("core.setup.pushTitle")}</h3>
             <p className="text-muted">{t("core.setup.pushBody")}</p>
           </section>
-          {errorKey ? (
-            <p role="alert" className="text-sm text-danger" data-testid="setup-error">
-              {t(errorKey)}
-            </p>
-          ) : null}
-          {alreadyDone ? (
-            <Button asChild variant="secondary">
-              <Link to="/login">{t("core.setup.goToSignIn")}</Link>
-            </Button>
-          ) : null}
+          {problem}
         </Step>
       ) : null}
     </main>

@@ -216,3 +216,13 @@ test("RF-NUC-12 (nombre e idioma en la web), RF-NUC-13 (cambiar y restablecer po
   await context.close();
   await otherContext.close();
 });
+
+test("RF-NUC-11: por una dirección distinta de FOGARR_URL no se puede entrar, y la página dice cuál es la buena", async ({ browser, baseURL }) => {
+  const context = await browser.newContext({ storageState: SIGNED_OUT });
+  const page = await context.newPage();
+  // El mismo servidor por otro nombre: FOGARR_URL es 127.0.0.1.
+  await page.goto(`${String(baseURL).replace("127.0.0.1", "localhost")}/login`);
+  await signIn(page, "ana@fogarr.test", "da-igual-la-contraseña");
+  await expect(page.getByTestId("sign-in-error")).toContainText(`Ábrelo en ${baseURL}`);
+  await context.close();
+});

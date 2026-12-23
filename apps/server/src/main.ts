@@ -3,21 +3,25 @@
 // (02-arquitectura-modular.md, apartado 2.1). Es el único fichero que se ejecuta al cargarse.
 import { serve } from "@hono/node-server";
 import { settleTwoFactorFailures } from "@/core/auth";
-import { EnvError, getEnv, openSetupWarning, SERVER_VERSION, type Env } from "@/core/config";
+import { EnvError, getEnv, SERVER_VERSION, setupCodeNotice, setupCodeOf, type Env } from "@/core/config";
 import { createShutdown, logger } from "@/core/kernel";
 import { getSetupStatus } from "@/core/setup";
 import { registry } from "@/modules/registry";
 import { createApp } from "./app";
 import { bootstrap } from "./bootstrap";
 
-/** Asistente abierto a cualquiera (RF-NUC-03): solo avisa; si no se puede comprobar, el servidor sigue. */
-async function warnAboutOpenSetup(env: Env): Promise<void> {
+/**
+ * Mientras no haya cuentas, dice en cada arranque con qué código se completa el asistente (RF-NUC-03).
+ * Texto plano y no `logger`: tiene que poder leerse y copiarse con cualquier `FOGARR_LOG_LEVEL`.
+ */
+async function announceSetupCode(env: Env): Promise<void> {
+  const code = setupCodeOf(env);
+  if (!code) return;
   try {
-    const { required } = await getSetupStatus(env.FOGARR_SETUP_TOKEN ?? null);
-    const warning = openSetupWarning(env, required);
-    if (warning) logger.warn(warning);
+    const { required } = await getSetupStatus(code.secret);
+    if (required) process.stdout.write(`[fogarr] ${setupCodeNotice(env, code)}\n`);
   } catch (error) {
-    logger.warn({ err: error }, "no se ha podido comprobar si el asistente de instalación está completado");
+    logger.warn({ err: error }, "no se ha podido comprobar si el asistente está completado; si pide el código de instalación, reinicia el servidor para verlo aquí");
   }
 }
 
@@ -32,7 +36,7 @@ async function main(): Promise<void> {
       { port: info.port, version: SERVER_VERSION, web: deps.env.webDir ?? "no se sirve (desarrollo: Vite)" },
       "servidor de fogarr a la escucha",
     );
-    void warnAboutOpenSetup(env);
+    void announceSetupCode(env);
   });
   // La cola arranca DESPUÉS del HTTP y nunca lo tumba: si no puede arrancar, lo registra y lo
   // reintenta. Con `FOGARR_WORKER=off` este proceso solo encola; ejecuta `fogarr worker`.

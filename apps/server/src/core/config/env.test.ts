@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { inspect } from "node:util";
-import { deriveSecret, EnvError, envSchema, expandFileVariables, getPublicConfig, insecureUrlWarning, loadEnv, oidcAutoRegisterWarning, openSetupWarning, Secret, toAuthEnv, toOcrEnv } from "./env";
+import { deriveSecret, EnvError, envSchema, expandFileVariables, getPublicConfig, insecureUrlWarning, isLocalUrl, loadEnv, oidcAutoRegisterWarning, Secret, setupCodeNotice, setupCodeOf, toAuthEnv, toOcrEnv } from "./env";
 
 const valid = {
   FOGARR_URL: "https://fogarr.midominio.test",
@@ -293,15 +293,74 @@ describe("RF-NUC-03: FOGARR_SETUP_TOKEN", () => {
     expect(JSON.stringify(env) + inspect(env, { depth: 5 })).not.toContain(CODE);
   });
 
-  it("RF-NUC-03: avisa al arrancar solo con una dirección https, el asistente sin completar y sin código", () => {
-    const open = loadEnv(valid);
-    const warning = openSetupWarning(open, true);
-    expect(warning).toContain("cuenta administradora");
-    expect(warning).toContain("https://fogarr.midominio.test/setup");
-    expect(warning).toContain("FOGARR_SETUP_TOKEN");
-    expect(openSetupWarning(open, false)).toBeNull();
-    expect(openSetupWarning(loadEnv({ ...valid, FOGARR_SETUP_TOKEN: CODE }), true)).toBeNull();
-    expect(openSetupWarning(loadEnv({ ...valid, FOGARR_URL: "http://192.168.1.20:3000" }), true)).toBeNull();
+  it.each([
+    "http://localhost:3000",
+    "http://127.0.0.1",
+    "http://0x7f.1",
+    "http://10.0.0.4",
+    "http://172.16.0.1",
+    "http://172.31.255.1",
+    "http://192.168.1.20:3000",
+    "https://192.168.1.20",
+    "http://169.254.3.4",
+    "http://[::1]:3000",
+    "http://[fd12:3456::1]",
+    "http://[fe80::1]",
+    "http://nas:3000",
+    "http://NAS.local",
+    "http://nas.lan.",
+    "https://casa.home.arpa",
+  ])("RF-NUC-03: %s es local y no pide código", (url) => {
+    expect(isLocalUrl(url)).toBe(true);
+    expect(setupCodeOf(loadEnv({ ...valid, FOGARR_URL: url }))).toBeNull();
+  });
+
+  it.each([
+    "https://casa.midominio.org",
+    "http://casa.midominio.org",
+    "http://203.0.113.7:3000",
+    "http://172.32.0.1",
+    "http://172.15.0.1",
+    "http://192.169.1.1",
+    "http://11.0.0.1",
+    // Tailscale en un VPS: el puerto queda abierto también en su dirección pública.
+    "http://100.100.1.2:3000",
+    "http://vps.tailnet.ts.net",
+    "http://[2001:db8::1]:3000",
+    "http://[::ffff:192.168.1.1]",
+    "http://192.168.1.1.nip.io",
+    "http://localhost.midominio.org",
+  ])("RF-NUC-03: %s no es local: sin la variable, el servidor pone un código", (url) => {
+    expect(isLocalUrl(url)).toBe(false);
+    const code = setupCodeOf(loadEnv({ ...valid, FOGARR_URL: url }));
+    expect(code?.generated).toBe(true);
+    expect(code?.secret.reveal()).toMatch(/^[0-9a-hjkmnp-tv-z]{4}(-[0-9a-hjkmnp-tv-z]{4}){3}$/);
+  });
+
+  it("RF-NUC-03: el código generado es el mismo en cada arranque, cambia con FOGARR_SECRET y no lo contiene", () => {
+    const publicUrl = { ...valid, FOGARR_URL: "https://casa.midominio.org" };
+    const codeWith = (secret: string) => setupCodeOf(loadEnv({ ...publicUrl, FOGARR_SECRET: secret }))?.secret.reveal();
+    expect(codeWith("a".repeat(40))).toBe(codeWith("a".repeat(40)));
+    expect(codeWith("a".repeat(40))).not.toBe(codeWith("b".repeat(40)));
+    expect(inspect(setupCodeOf(loadEnv(publicUrl)), { depth: 5 })).toContain("[secreto]");
+  });
+
+  it("RF-NUC-03: FOGARR_SETUP_TOKEN manda sobre el generado, también con una dirección local", () => {
+    for (const url of ["https://casa.midominio.org", "http://192.168.1.20:3000"]) {
+      const code = setupCodeOf(loadEnv({ ...valid, FOGARR_URL: url, FOGARR_SETUP_TOKEN: CODE }));
+      expect([code?.generated, code?.secret.reveal()]).toEqual([false, CODE]);
+    }
+  });
+
+  it("RF-NUC-03: el registro enseña el código generado, con lo que busca la orden de la guía, y nunca el de la variable", () => {
+    const env = loadEnv({ ...valid, FOGARR_URL: "https://casa.midominio.org" });
+    const generated = setupCodeOf(env);
+    if (!generated) throw new Error("falta el código");
+    expect(setupCodeNotice(env, generated)).toContain(`Código de instalación: ${generated.secret.reveal()} `);
+    expect(setupCodeNotice(env, generated)).toContain("https://casa.midominio.org/setup");
+    const own = setupCodeNotice(env, { secret: new Secret(CODE), generated: false });
+    expect(own).toContain("Código de instalación: es el valor de FOGARR_SETUP_TOKEN");
+    expect(own).not.toContain(CODE);
   });
 });
 

@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCoreApi } from "./use-api-slice";
 
-/** Mis primeros pasos en el hogar (`contract.core.firstSteps.get`, revisión 43). */
+/** Mis primeros pasos en el hogar (`contract.core.firstSteps.get`, revisión 45). */
 export function useFirstSteps(householdId: string) {
   const api = useCoreApi();
   // Los pasos se completan fuera del panel (ajustes, cuenta, el móvil): se vuelven a leer al entrar.

@@ -14,8 +14,10 @@ sección **Migración**.
 
 - Guía de instalación (`docs/instalacion.md`): instalar, HTTPS, copias, actualizar, volver atrás,
   restaurar y problemas frecuentes. `docker-compose.https.yml` añade Caddy con certificado automático.
-- Código de instalación (`FOGARR_SETUP_TOKEN`): en un servidor visible desde Internet, solo quien lo
-  sepa puede crear la cuenta administradora. Requiere la API revisión 43.
+- Código de instalación: en un servidor con una dirección pública, el asistente pide un código que solo
+  ve quien lo instala (`docker compose logs app`), para que nadie cree antes la cuenta administradora.
+  Con una dirección de casa no lo pide. `FOGARR_SETUP_TOKEN` permite elegirlo. Requiere la API revisión 45.
+- Si abres fogarr en una dirección que no es la suya, al entrar o guardar te dice cuál es la correcta.
 - «Primeros pasos» en el panel tras instalar o unirse a un hogar por invitación: invitar y emparejar
   el móvil. Se marcan solos y la tarjeta se puede quitar para siempre.
 - Los errores de configuración al arrancar salen todos en español, con la variable y lo que admite.
@@ -178,9 +180,9 @@ sección **Migración**.
 
 ### Cambiado
 
-- El puerto de `docker-compose.yml` solo se abre en la propia máquina. **Migración**: si entras por la
-  dirección IP del servidor, o tu proxy inverso está en otra máquina o contenedor, añade
-  `FOGARR_BIND=0.0.0.0` a `.env`.
+- `FOGARR_BIND` elige en qué dirección se abre el puerto de `docker-compose.yml`; por defecto, como hasta
+  ahora, en toda la red. **Migración**: no hay que cambiar nada. Si tienes un proxy inverso en la misma
+  máquina, conviene añadir `FOGARR_BIND=127.0.0.1` a `.env` para que no se pueda entrar sin pasar por él.
 - El servidor no arranca con una `FOGARR_URL` con ruta, una moneda por defecto que no sean tres letras
   mayúsculas, una zona horaria por defecto que no exista o una contraseña de PostgreSQL que parta su
   dirección. **Migración**: si no arranca tras actualizar, el registro dice qué variable corregir.

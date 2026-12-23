@@ -51,7 +51,7 @@ import { countUnreadNotifications, getNotification, householdsWithUnread, listNo
 import { listCalendar } from "@/core/calendar";
 import { completeReminder, createReminder, getReminder, listReminders, removeReminder, skipReminder, snoozeReminder, updateReminder } from "@/core/reminders";
 import { pullChanges } from "@/core/sync";
-import { completeSetup, getSetupStatus } from "@/core/setup";
+import { checkSetupCode, completeSetup, getSetupStatus } from "@/core/setup";
 import {
   changePassword,
   completePasswordReset,
@@ -135,6 +135,9 @@ export const coreRouter = api.core.router({
   },
   setup: {
     status: api.core.setup.status.handler(({ context }) => getSetupStatus(context.deps.setupToken)),
+    checkCode: api.core.setup.checkCode.handler(({ input, context }) =>
+      checkSetupCode(input.setupToken, { setupToken: context.deps.setupToken, clientIp: context.clientIp, now: context.deps.now() }),
+    ),
     run: api.core.setup.run.handler(async ({ input, context }) => {
       const { deps } = context;
       const { output, setCookies } = await completeSetup(input, {
