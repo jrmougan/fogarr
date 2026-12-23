@@ -800,7 +800,7 @@ describe.skipIf(!mysqlAvailable())("import-killbill: MySQL de killbill → Postg
       expect(await member("mp_ana")).toMatchObject({ role: "MEMBER" });
       await reimportAgain(report);
 
-      await ok(request("PATCH", "/api/v1/households/c_pisokb/members/mp_ana", await sessionOf("carl"), { role: "OWNER" }));
+      await ok(request("PATCH", "/api/v1/households/c_pisokb/members/mp_ana", await sessionOf("carl"), { role: "OWNER", password: "killbill-tercera-1" }));
       const next = await reimport();
       expect(next.load?.keptOwners).toEqual([]);
       expect(await member("mp_carl")).toMatchObject({ status: "LEFT", leftAt: new Date("2026-12-04T10:00:00.000Z") });
