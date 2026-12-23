@@ -219,7 +219,7 @@ Existe en el servidor y en la web (revisión 50; `docs/cambios/2026-12-20-gastos
 - CA1: niño con tutores A y B, parte de 1000 → en el asiento A y B reciben −500 cada uno y el niño 0.
 - CA2: un miembro con tutores no aparece como deudor en el plan de pagos.
 - CA3: cada asiento guarda la atribución usada, de modo que cambiar los tutores no altera asientos anteriores (`expenses_split_charge`). Al editar un gasto, quien ya participaba conserva los tutores de entonces; quien entra, los de ahora.
-- CA4: lo que el miembro ya debiera lo asumen sus tutores al nombrarlos, a partes iguales, con un asiento propio (`expenses_guardian_transfer`); si había declarado un pago, se asume solo lo que falta. Los pagos y saldos anteriores no cambian, y cambiar después los tutores no vuelve a moverlo. Si se corrige o borra un gasto de los que formaban esa deuda, lo asumido de más se devuelve. Un saldo a su favor es siempre suyo.
+- CA4: lo que el miembro ya debiera lo asumen sus tutores al nombrarlos, a partes iguales, con un asiento propio (`expenses_guardian_transfer`); si había declarado un pago, se asume solo lo que falta. Los pagos y saldos anteriores no cambian, y cambiar después los tutores no vuelve a moverlo. Cada deuda asumida recuerda el gasto o el pago que la causó: corregirlo, borrarlo o anularlo devuelve lo asumido de más a quien lo asumió, y deshacer la corrección deja los mismos saldos. Al menor nunca se le debe más de lo que él ha puesto. Un saldo a su favor es siempre suyo.
 - CA5: un tutor que sale del hogar deja de contar para los gastos nuevos. Si no queda ninguno, o el miembro pasa a tener cuenta, vuelve a responder de su parte.
 - CA6: los saldos dicen de quién se responde y cuánto (`guardianMemberIds`, `assumed`), y el gasto, a quién se cargó cada parte (`chargedTo`).
 
@@ -745,7 +745,7 @@ Huella de importación: `sha256("<ámbito>|<dateISO>|<amountCents>|<descripción
 - `expenses_member_profile` (modelo `ExpenseMemberProfile`): `memberId` (único, `Cascade`), `includeInDefaultSplit` Boolean, `defaultShares` Int (≥ 1, por defecto 1). Se crea bajo demanda, al cambiar el perfil de un miembro; mientras no hay fila valen los valores por defecto de RF-GAS-18.
 - `expenses_member_guardian`: `dependentMemberId`, `guardianMemberId` (ambas `Restrict`). Único `(householdId, dependentMemberId, guardianMemberId)`; `CHECK` de que son distintos.
 - `expenses_split_charge`: `expenseId` (`Cascade`), `dependentMemberId`, `guardianMemberId` (ambas `Restrict`), `amountCents` ≥ 0. Lo que se cargó a cada tutor en ese gasto. Único `(householdId, expenseId, dependentMemberId, guardianMemberId)`.
-- `expenses_guardian_transfer`: `dependentMemberId`, `guardianMemberId` (ambas `Restrict`), `amountCents` ≠ 0 (positivo, el tutor asume deuda; negativo, se le devuelve), `date`, `expenseId?`. Su asiento es `guardian-transfer:<id>`, de tipo `GUARDIAN_TRANSFER`.
+- `expenses_guardian_transfer`: `dependentMemberId`, `guardianMemberId` (ambas `Restrict`), `amountCents` ≠ 0 (positivo, el tutor asume deuda; negativo, se le devuelve), `date`, `debtId`, `opens`, `contributionCents`, `expenseId?`, `settlementId?`, `seq`. Su asiento es `guardian-transfer:<id>`, de tipo `GUARDIAN_TRANSFER`.
 
 **`expenses_shared_expense`**: `expenseId` (el que tenía en el hogar personal), `targetHouseholdId`, `targetExpenseId`, sin claves foráneas porque son de otro hogar. Único `(householdId, expenseId)`. Rastro de RF-GAS-08.
 

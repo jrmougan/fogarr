@@ -24,12 +24,16 @@ export interface LedgerSettlement {
   amountCents: number;
   date: string;
   status: SettlementStatus;
+  /** `CLOSING`: lo propuso fogarr al saldar cuentas; nadie ha declarado haberlo pagado. */
+  origin?: string;
 }
 
 /** Deuda que un tutor asumió, o que se le devolvió (RF-GAS-19 CA4). */
 export interface LedgerGuardianTransfer extends GuardianTransfer {
   id: string;
   date: string;
+  /** Deuda de la que forma parte. */
+  debtId: string;
 }
 
 export type LedgerKind = "EXPENSE" | "SETTLEMENT" | "SETTLEMENT_VOID" | "GUARDIAN_TRANSFER";
@@ -64,12 +68,16 @@ export type LedgerDifferenceCode =
   /** Sobra un asiento: su origen no lo justifica (gasto de un solo implicado, liquidación no confirmada…). */
   | "UNEXPECTED"
   /** El asiento existe, pero su tipo, importe, fecha, origen o entradas no son los esperados. */
-  | "MISMATCH";
+  | "MISMATCH"
+  /** Un miembro con tutores debe más de lo que tiene declarado por confirmar: no se asumió su deuda (RF-GAS-19 CA4). */
+  | "GUARDED_DEBT"
+  /** De una deuda asumida se ha devuelto a un tutor más de lo que asumió (RF-GAS-19 CA4). */
+  | "TRANSFER_NEGATIVE";
 
 /** Una diferencia. Solo identificadores, claves y céntimos: nunca nombres ni descripciones. */
 export interface LedgerDifference {
   code: LedgerDifferenceCode;
-  /** `expense:<id>`, `settlement:<id>:confirm`… o, si no hay clave, el id del gasto. */
+  /** `expense:<id>`, `settlement:<id>:confirm`…; si no es de un asiento, `member:<id>` o `guardian-debt:<id>`. */
   key: string;
   detail: string;
 }
@@ -154,6 +162,30 @@ function expectedLedger(expenses: readonly LedgerExpense[], settlements: readonl
   return expected;
 }
 
+/** Lo que los tutores deberían haber asumido y no han asumido, y lo devuelto de más. */
+function guardianProblems(input: Parameters<typeof compareLedger>[0]): LedgerDifference[] {
+  const problems: LedgerDifference[] = [];
+  const add = (totals: Map<string, number>, key: string, cents: number) => totals.set(key, (totals.get(key) ?? 0) + cents);
+
+  const balances = new Map<string, number>();
+  for (const entry of input.transactions.flatMap((transaction) => transaction.entries)) add(balances, entry.memberId, entry.amountCents);
+  const declared = new Map<string, number>();
+  for (const settlement of input.settlements) if (settlement.status === "PENDING" && settlement.origin !== "CLOSING") add(declared, settlement.fromMemberId, settlement.amountCents);
+  for (const memberId of input.guardedMemberIds ?? []) {
+    const [balance, pending] = [balances.get(memberId) ?? 0, declared.get(memberId) ?? 0];
+    if (balance + pending < 0) problems.push({ code: "GUARDED_DEBT", key: `member:${memberId}`, detail: `saldo ${balance} con ${pending} declarado` });
+  }
+
+  const debts = new Map<string, Map<string, number>>();
+  for (const transfer of input.transfers ?? []) {
+    const own = debts.get(transfer.debtId) ?? new Map<string, number>();
+    add(own, transfer.guardianMemberId, transfer.amountCents);
+    debts.set(transfer.debtId, own);
+  }
+  for (const [debtId, own] of debts) for (const [memberId, cents] of own) if (cents < 0) problems.push({ code: "TRANSFER_NEGATIVE", key: `guardian-debt:${debtId}`, detail: `${memberId}: neto ${cents}` });
+  return problems;
+}
+
 /** Las entradas que se pueden comparar: todas, salvo las de quien esté en un cargo que no vale. */
 const knownEntries = (entries: readonly LedgerEntry[], wanted: ExpectedTransaction) => entries.filter((entry) => !wanted.unknown?.has(entry.memberId));
 
@@ -165,9 +197,11 @@ export function compareLedger(input: {
   expenses: readonly LedgerExpense[];
   settlements: readonly LedgerSettlement[];
   transfers?: readonly LedgerGuardianTransfer[];
+  /** Miembros con tutores que cuentan hoy. */
+  guardedMemberIds?: readonly string[];
   transactions: readonly LedgerTransaction[];
 }): LedgerDifference[] {
-  const differences: LedgerDifference[] = [];
+  const differences: LedgerDifference[] = guardianProblems(input);
   const expected = expectedLedger(input.expenses, input.settlements, input.transfers ?? [], differences);
 
   const seen = new Set<string>();

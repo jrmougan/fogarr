@@ -65,7 +65,11 @@ CREATE POLICY "expenses_split_charge_household_isolation" ON "expenses_split_cha
 -- Deuda que un miembro YA tenía y que asume un tutor (RF-GAS-19 CA4): queda escrita en el libro para que
 -- pagarla la salde de verdad, y cambiar después los tutores no la vuelva a reclamar. Positivo: el tutor la
 -- asume. Negativo: se le devuelve, porque se corrigió o borró un gasto de los que la formaban. No se edita ni
--- se borra. `expenseId` dice qué gasto obligó a escribirlo, si fue uno; sin clave foránea: puede no existir ya.
+-- se borra. `debtId` agrupa los traspasos de una misma deuda (`opens`: los que la abrieron, que dan la
+-- proporción entre tutores) y `expenseId` o `settlementId`, el gasto o el pago que la causó, el mismo en toda la
+-- deuda, con lo que aportaba al saldo del miembro al asumirla (`contributionCents`): lo asumido depende solo de lo
+-- que esa causa cuesta hoy (`transfersForChange`). Sin claves foráneas: la causa puede no existir ya. `seq` da el
+-- orden en que se escribieron. CHECK: como mucho una causa.
 CREATE TABLE "expenses_guardian_transfer" (
     "id" TEXT NOT NULL,
     "householdId" TEXT NOT NULL,
@@ -74,9 +78,15 @@ CREATE TABLE "expenses_guardian_transfer" (
     "amountCents" INTEGER NOT NULL,
     -- Fecha civil del hogar.
     "date" DATE NOT NULL,
+    "debtId" TEXT NOT NULL,
+    "opens" BOOLEAN NOT NULL,
+    "contributionCents" INTEGER NOT NULL,
     "expenseId" TEXT,
+    "settlementId" TEXT,
+    "seq" INTEGER GENERATED ALWAYS AS IDENTITY,
     "createdAt" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
+    CONSTRAINT "expenses_guardian_transfer_cause_check" CHECK ("expenseId" IS NULL OR "settlementId" IS NULL),
     CONSTRAINT "expenses_guardian_transfer_pkey" PRIMARY KEY ("id"),
     CONSTRAINT "expenses_guardian_transfer_householdId_id_key" UNIQUE ("householdId", "id"),
     CONSTRAINT "expenses_guardian_transfer_amount_check" CHECK ("amountCents" <> 0),

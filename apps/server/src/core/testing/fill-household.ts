@@ -75,11 +75,12 @@ export async function dumpDatabase(traces: readonly string[]): Promise<{ named: 
 
 async function readCatalog(): Promise<{ columns: Column[]; foreignKeys: ForeignKey[] }> {
   const root = getRootDb();
+  // Sin las que numera siempre la base de datos (`GENERATED ALWAYS`): no admiten un valor.
   const columns = await sql<Column>`
     select t.relname as "table", a.attname as "name", format_type(a.atttypid, null) as "type", a.attnotnull as "notNull", a.atthasdef as "hasDefault",
       (select e.enumlabel from pg_enum e where e.enumtypid = a.atttypid order by e.enumsortorder limit 1) as "firstLabel"
     from pg_attribute a join pg_class t on t.oid = a.attrelid
-    where t.relkind = 'r' and t.relnamespace = 'public'::regnamespace and a.attnum > 0 and not a.attisdropped`.execute(root);
+    where t.relkind = 'r' and t.relnamespace = 'public'::regnamespace and a.attnum > 0 and not a.attisdropped and a.attidentity <> 'a'`.execute(root);
   // De una clave compuesta (`householdId`, x) interesa x.
   const foreignKeys = await sql<ForeignKey>`
     select c.conrelid::regclass::text as "table", a.attname as "column", c.confrelid::regclass::text as "target"

@@ -699,16 +699,17 @@ export async function updateExpense(ctx: HouseholdContext, input: ExpenseUpdateI
       }
       if (scanId) await attachScan(ctx, tx, scanId, row.id);
       await publishExpenseLedger(tx, { id: row.id, amountCents, date, paidByMemberId, shares }, ctx.now);
-      // Rastro del saldo (RF-GAS-34 CA6): lo que el gasto aportaba y aporta a cada miembro cuyo saldo cambia,
-      // también cuando cambian las partes sin cambiar la estrategia, y lo que pasa a sus tutores. Ids y céntimos.
-      const balanceChange = await rebalanceGuardians(tx, row.id, { amountCents: row.amountCents, paidByMemberId: row.paidByMemberId, shares: storedShares }, { amountCents, paidByMemberId, shares }, ctx.now);
-      if (balanceChange) changes["balanceByMember"] = balanceChange;
-      await emit(ctx, "expenses.expense.updated", { expenseId: row.id }, { tx, ref: expenseRef(row.id), summaryParams: { description }, changes });
+      // El coste, antes que lo asumido por los tutores: quien borra su entidad ya lo tiene cuando pide lo segundo.
       const origin = originOf(row);
       const shared = amountCents !== row.amountCents || date !== row.date || paidByMemberId !== row.paidByMemberId;
       if (origin && shared) await syncFromProvider(inTx, row.id, origin, { amountCents, date, paidByMemberId });
       // Sin procedencia, el coste que puede haber es el de haberlo imputado (RF-NUC-174).
       if (!origin && (shared || description !== row.description)) await syncFromProvider(inTx, row.id, expenseRef(row.id), { amountCents, date, paidByMemberId, description });
+      // Rastro del saldo (RF-GAS-34 CA6): lo que el gasto aportaba y aporta a cada miembro cuyo saldo cambia,
+      // también cuando cambian las partes sin cambiar la estrategia, y lo que pasa a sus tutores. Ids y céntimos.
+      const balanceChange = await rebalanceGuardians(tx, row.id, { amountCents: row.amountCents, paidByMemberId: row.paidByMemberId, shares: storedShares }, { amountCents, paidByMemberId, shares }, ctx.now);
+      if (balanceChange) changes["balanceByMember"] = balanceChange;
+      await emit(ctx, "expenses.expense.updated", { expenseId: row.id }, { tx, ref: expenseRef(row.id), summaryParams: { description }, changes });
     }
     // La serie cambia aparte del gasto: terminarla no toca sus ocurrencias (ni esta).
     if (recurrenceAction && "end" in recurrenceAction) await endSeriesIn(ctx, tx, recurrenceAction.end);

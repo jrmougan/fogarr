@@ -9,7 +9,7 @@ import type { ExpenseShares } from "./expenses.repo";
 // la transacción del hecho que lo origina: si el asiento no cuadra, se revierte todo.
 
 /** Cuenta de cada miembro en el libro del hogar, creándola si falta (una por miembro). */
-async function accountIds(tx: TenantDb, memberIds: readonly string[], now: Date): Promise<Map<string, string>> {
+export async function accountIds(tx: TenantDb, memberIds: readonly string[], now: Date): Promise<Map<string, string>> {
   await tx
     .insertInto("expenses_ledger_account")
     .values(memberIds.map((memberId) => ({ id: createId(), memberId, createdAt: now, updatedAt: now })))
@@ -141,16 +141,41 @@ export async function publishSettlementLedger(
   );
 }
 
+/** De qué deuda es un traspaso, si la abre y qué gasto o pago la causó (el mismo en toda la deuda; puede no haberlo). */
+export interface TransferOrigin {
+  debtId: string;
+  opens: boolean;
+  /** Lo que esa causa aportaba al saldo del miembro al asumirse la deuda; sin causa, 0. */
+  contributionCents: number;
+  expenseId: string | null;
+  settlementId: string | null;
+}
+
 /**
  * Escribe un traspaso de deuda entre un miembro y uno de sus tutores (RF-GAS-19 CA4): la fila y su asiento,
  * `guardian-transfer:<id>`. ÚNICO sitio que los escribe; ni se editan ni se borran.
  */
-export async function publishGuardianTransfer(tx: TenantDb, transfer: GuardianTransfer & { date: string; expenseId: string | null }, now: Date): Promise<void> {
-  const { dependentMemberId, guardianMemberId, amountCents, date, expenseId } = transfer;
+export async function publishGuardianTransfer(tx: TenantDb, transfer: GuardianTransfer & TransferOrigin & { date: string }, now: Date): Promise<void> {
+  const { dependentMemberId, guardianMemberId, amountCents, date, debtId, opens, contributionCents, expenseId, settlementId } = transfer;
   const entries = guardianTransferEntries(transfer);
   const id = createId();
-  await tx.insertInto("expenses_guardian_transfer").values({ id, dependentMemberId, guardianMemberId, amountCents, date, expenseId, createdAt: now }).execute();
+  await tx.insertInto("expenses_guardian_transfer").values({ id, dependentMemberId, guardianMemberId, amountCents, date, debtId, opens, contributionCents, expenseId, settlementId, createdAt: now }).execute();
   await insertTransaction(tx, { kind: "GUARDIAN_TRANSFER", dedupeKey: guardianTransferDedupeKey(id), amountCents: Math.abs(amountCents), postedDate: date, guardianTransferId: id }, entries, now);
+}
+
+/** Lo que cada gasto aporta al saldo de un miembro, sin traspasos, del más reciente al más antiguo. Los que no le aportan nada no salen. */
+export async function expenseContributions(db: TenantDb, memberId: string): Promise<Array<{ expenseId: string; amountCents: number }>> {
+  return db
+    .selectFrom("expenses_ledger_entry")
+    .innerJoin("expenses_ledger_account", "expenses_ledger_account.id", "expenses_ledger_entry.accountId")
+    .innerJoin("expenses_ledger_transaction", "expenses_ledger_transaction.id", "expenses_ledger_entry.transactionId")
+    .innerJoin("expenses_expense", "expenses_expense.id", "expenses_ledger_transaction.expenseId")
+    .select(["expenses_expense.id as expenseId", "expenses_ledger_entry.amountCents"])
+    .where("expenses_ledger_account.memberId", "=", memberId)
+    .orderBy("expenses_expense.date", "desc")
+    .orderBy("expenses_expense.createdAt", "desc")
+    .orderBy("expenses_expense.id", "desc")
+    .execute();
 }
 
 /** Saldo de cada miembro con cuenta en el libro: la suma de sus entradas, agregada en la base de datos. */

@@ -769,13 +769,18 @@ export interface ExpensesExpenseTag {
 
 export interface ExpensesGuardianTransfer {
   amountCents: number;
+  contributionCents: number;
   createdAt: Generated<Timestamp>;
   date: string;
+  debtId: string;
   dependentMemberId: string;
   expenseId: string | null;
   guardianMemberId: string;
   householdId: string;
   id: string;
+  opens: boolean;
+  seq: Generated<number>;
+  settlementId: string | null;
 }
 
 export interface ExpensesImportTombstone {

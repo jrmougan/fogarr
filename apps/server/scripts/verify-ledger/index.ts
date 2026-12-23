@@ -8,6 +8,7 @@
 // lectura (una instantánea coherente sin cargar toda la instancia en memoria). La salida
 // solo lleva identificadores, claves de asiento y céntimos: nunca nombres ni descripciones.
 // Código de salida: 0 si todo cuadra, 1 si hay alguna diferencia, 3 si la orden está mal.
+import { effectiveGuardians } from "@fogarr/module-expenses/domain/guardians";
 import type { Kysely } from "kysely";
 import { getRootDb, disconnectRootDb } from "@/core/db/root";
 import type { DB } from "@/core/db/schema";
@@ -21,8 +22,10 @@ const USAGE = `Uso: fogarr verify-ledger [--household <id>]…
   --household <id>   Solo ese hogar (se puede repetir). Por defecto, todos.
 
   Diferencias: SPLIT_SUM (las partes no suman el importe), CHARGE_INVALID (lo cargado a los
-  tutores de un miembro no es su parte), UNBALANCED (un asiento no suma cero o no tiene entradas), MISSING (falta un asiento), UNEXPECTED (sobra un asiento) y
-  MISMATCH (tipo, importe, fecha, origen o entradas distintos).
+  tutores de un miembro no es su parte), UNBALANCED (un asiento no suma cero o no tiene entradas), MISSING (falta un asiento), UNEXPECTED (sobra un asiento),
+  MISMATCH (tipo, importe, fecha, origen o entradas distintos), GUARDED_DEBT (un miembro con
+  tutores debe más de lo que ha declarado pagar) y TRANSFER_NEGATIVE (a un tutor se le ha
+  devuelto más de lo que asumió).
   Sale con 0 si todo cuadra y con 1 si hay alguna diferencia.`;
 
 export interface HouseholdLedgerReport {
@@ -51,8 +54,13 @@ export async function verifyHouseholdLedger(db: Kysely<DB>, householdId: string)
       const expenses = await trx.selectFrom("expenses_expense").select(["id", "amountCents", "date", "paidByMemberId"]).where("householdId", "=", householdId).execute();
       const splits = await trx.selectFrom("expenses_split").select(["expenseId", "memberId", "amountCents"]).where("householdId", "=", householdId).execute();
       const charges = await trx.selectFrom("expenses_split_charge").select(["expenseId", "dependentMemberId", "guardianMemberId", "amountCents"]).where("householdId", "=", householdId).execute();
-      const settlements = await trx.selectFrom("expenses_settlement").select(["id", "fromMemberId", "toMemberId", "amountCents", "date", "status"]).where("householdId", "=", householdId).execute();
-      const transfers = await trx.selectFrom("expenses_guardian_transfer").select(["id", "dependentMemberId", "guardianMemberId", "amountCents", "date"]).where("householdId", "=", householdId).execute();
+      const settlements = await trx.selectFrom("expenses_settlement").select(["id", "fromMemberId", "toMemberId", "amountCents", "date", "status", "origin"]).where("householdId", "=", householdId).execute();
+      const transfers = await trx.selectFrom("expenses_guardian_transfer").select(["id", "debtId", "dependentMemberId", "guardianMemberId", "amountCents", "date"]).where("householdId", "=", householdId).execute();
+      const members = await trx.selectFrom("core_member").select(["id", "userId", "status"]).where("householdId", "=", householdId).execute();
+      const guardians = effectiveGuardians(
+        members.map((member) => ({ id: member.id, hasAccount: member.userId !== null, active: member.status === "ACTIVE" })),
+        await trx.selectFrom("expenses_member_guardian").select(["dependentMemberId", "guardianMemberId"]).where("householdId", "=", householdId).execute(),
+      );
       const transactions = await trx
         .selectFrom("expenses_ledger_transaction")
         .select(["id", "kind", "dedupeKey", "amountCents", "postedDate", "expenseId", "settlementId", "guardianTransferId"])
@@ -73,6 +81,7 @@ export async function verifyHouseholdLedger(db: Kysely<DB>, householdId: string)
         expenses: expenses.map((expense) => ({ ...expense, splits: splitsOf.get(expense.id) ?? [], charges: chargesOf.get(expense.id) ?? [] })),
         settlements,
         transfers,
+        guardedMemberIds: [...guardians.keys()],
         transactions: transactions.map((transaction): LedgerTransaction => ({ ...transaction, entries: entriesOf.get(transaction.id) ?? [] })),
       });
     });

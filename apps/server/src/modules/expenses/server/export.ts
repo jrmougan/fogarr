@@ -25,7 +25,7 @@ export const expensesExporter = tableExporter({
       as: "memberProfiles",
       columns: ["id", "memberId", "includeInDefaultSplit", "defaultShares", "createdAt", "updatedAt"],
     }),
-    exportTable({ table: "expenses_guardian_transfer", as: "guardianTransfers", columns: ["id", "dependentMemberId", "guardianMemberId", "amountCents", "date", "expenseId", "createdAt"] }),
+    exportTable({ table: "expenses_guardian_transfer", as: "guardianTransfers", columns: ["id", "dependentMemberId", "guardianMemberId", "amountCents", "date", "debtId", "opens", "contributionCents", "expenseId", "settlementId", "seq", "createdAt"] }),
     exportTable({ table: "expenses_member_guardian", as: "memberGuardians", columns: ["id", "dependentMemberId", "guardianMemberId", "createdAt"] }),
     exportTable({
       table: "expenses_recurring_series",

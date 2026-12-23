@@ -179,7 +179,7 @@ describe.skipIf(!integrationDatabaseAvailable())("gastos: invariantes contables 
       await expect(db().insertInto("expenses_ledger_transaction").values({ id: createId(), ...values, kind, dedupeKey: `x:${createId()}` }).execute(), kind).rejects.toMatchObject({ code: "23514", constraint: "expenses_ledger_transaction_one_origin_check" });
     }
     const transferId = createId();
-    await db().insertInto("expenses_guardian_transfer").values({ id: transferId, householdId: home.householdId, dependentMemberId: other, guardianMemberId: home.memberId, amountCents: 1, date: "2026-03-01" }).execute();
+    await db().insertInto("expenses_guardian_transfer").values({ id: transferId, householdId: home.householdId, dependentMemberId: other, guardianMemberId: home.memberId, amountCents: 1, date: "2026-03-01", debtId: transferId, opens: true, contributionCents: 0 }).execute();
     await expect(db().insertInto("expenses_ledger_transaction").values({ id: createId(), ...values, kind: "SETTLEMENT", dedupeKey: `x:${createId()}`, guardianTransferId: transferId }).execute()).rejects.toMatchObject({
       code: "23514",
       constraint: "expenses_ledger_transaction_settlement_origin_check",

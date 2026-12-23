@@ -16,6 +16,7 @@ import { holdInTransaction, integrationDatabaseAvailable, integrationDb, useFres
 import { seedExpenses } from "@/modules/expenses/seed";
 import { proposeClosingPayments } from "@/modules/expenses/server/closing.service";
 import { onMembershipChanged } from "@/modules/expenses/server/guardians.service";
+import { GUARDIAN_DEBT_LOCK } from "@/modules/expenses/server/locks";
 import { materializeHousehold } from "@/modules/expenses/server/recurring.service";
 import { registry } from "@/modules/registry";
 import { verifyHouseholdLedger } from "../scripts/verify-ledger";
@@ -293,10 +294,10 @@ describe.skipIf(!integrationDatabaseAvailable())("gastos: tutores económicos (P
     // El saldo de Nico no cambia (debe 400 menos y los devuelve): no sale en el rastro.
     const [updated] = await activityOf(home, "expenses.expense.updated");
     expect(updated?.["changes"].balanceByMember).toEqual({ from: { [home.m.carlos]: 1000, [home.m.ana]: 0, [home.m.dani]: 0 }, to: { [home.m.carlos]: 600, [home.m.ana]: 200, [home.m.dani]: 200 } });
-    // Sube otra vez, ya con otra tutora: lo nuevo es suyo. Y se borra todo, con Dani fuera del hogar.
+    // Sube otra vez, ya con otra tutora: hasta donde estaba es de quienes lo asumieron y lo nuevo, suyo. Y se borra todo, con Dani fuera del hogar.
     await guard(home, home.m.nico, [home.m.eva]);
-    await edit(home, old.id, { amountCents: 900 });
-    expect(await shownOf(home)).toMatchObject({ [home.m.nico]: 0, [home.m.ana]: -300, [home.m.dani]: -300, [home.m.eva]: -300 });
+    await edit(home, old.id, { amountCents: 1600 });
+    expect(await shownOf(home)).toMatchObject({ [home.m.nico]: 0, [home.m.ana]: -500, [home.m.dani]: -500, [home.m.eva]: -600 });
     await leave(home, home.m.dani);
     await deliver(home, home.m.dani);
     await guard(home, home.m.nico, []);
@@ -336,6 +337,191 @@ describe.skipIf(!integrationDatabaseAvailable())("gastos: tutores económicos (P
     await Promise.all(Array.from({ length: 6 }, () => pay(home, home.m.carlos, home.m.nico, 300)));
     expect(await shownOf(home)).toMatchObject({ [home.m.nico]: 0, [home.m.ana]: -1300, [home.m.carlos]: 1300 });
     await sound(home);
+  });
+
+  /** Saldos de todos y plan: lo que debe quedar igual al deshacer. */
+  const stateOf = async (home: Home) => ({ balances: await shownOf(home), plan: await planOf(home) });
+
+  it("RF-GAS-19 CA4: corregir el pagador o el importe de un gasto que pagó el menor y deshacerlo no le cuesta nada a nadie", async () => {
+    const home = await newHome("Deshacer");
+    await spend(home, home.m.carlos, { [home.m.nico]: 6000 });
+    const own = await spend(home, home.m.nico, { [home.m.carlos]: 6000 });
+    await guard(home, home.m.nico, [home.m.ana]);
+    const before = await stateOf(home);
+    await edit(home, own.id, { paidByMemberId: home.m.eva });
+    expect(await shownOf(home)).toMatchObject({ [home.m.nico]: 0, [home.m.ana]: -6000 });
+    await edit(home, own.id, { paidByMemberId: home.m.nico });
+    expect(await stateOf(home)).toEqual(before);
+    await edit(home, own.id, { amountCents: 600 });
+    await edit(home, own.id, { amountCents: 6000 });
+    expect(await stateOf(home)).toEqual(before);
+    await sound(home);
+  });
+
+  it("RF-GAS-19 CA4: se devuelve a quien asumió ESE gasto, aunque no sea el último, y una errata corregida no cambia de tutor lo asumido", async () => {
+    const home = await newHome("Cada uno lo suyo");
+    const first = await spend(home, home.m.carlos, { [home.m.nico]: 1000 });
+    await guard(home, home.m.nico, [home.m.ana]);
+    await guard(home, home.m.nico, []);
+    // Más antiguo por fecha que el que ya asumió Ana: la deuda nueva es suya, no del otro.
+    const second = await spend(home, home.m.carlos, { [home.m.nico]: 1000 }, { date: addToPlainDate(today(), { days: -30 }) });
+    await guard(home, home.m.nico, [home.m.dani]);
+    const before = await stateOf(home);
+    expect(before.balances).toMatchObject({ [home.m.ana]: -1000, [home.m.dani]: -1000 });
+    await edit(home, first.id, { amountCents: 10_000 });
+    expect(await shownOf(home)).toMatchObject({ [home.m.ana]: -1000, [home.m.dani]: -10_000 });
+    await edit(home, first.id, { amountCents: 1000 });
+    expect(await stateOf(home)).toEqual(before);
+    await h.as(ana).ok("DELETE", home.E(`/expenses/${first.id}`));
+    expect(await shownOf(home)).toMatchObject({ [home.m.ana]: 0, [home.m.dani]: -1000, [home.m.carlos]: 1000 });
+    await h.as(ana).ok("DELETE", home.E(`/expenses/${second.id}`));
+    expect(await planOf(home)).toEqual([]);
+    await sound(home);
+  });
+
+  it("RF-GAS-19 CA4: una errata en un gasto que cubría el saldo del menor, o de cuando ya no tiene tutores, no le cuesta nada a nadie", async () => {
+    const home = await newHome("Errata");
+    await spend(home, home.m.nico, { [home.m.eva]: 5000 });
+    const covered = await spend(home, home.m.carlos, { [home.m.nico]: 753 });
+    const orphan = await spend(home, home.m.carlos, { [home.m.lola]: 1000 });
+    await guard(home, home.m.nico, [home.m.ana]);
+    await guard(home, home.m.lola, [home.m.ana]);
+    await guard(home, home.m.lola, []);
+    const before = await stateOf(home);
+    expect(before.balances).toMatchObject({ [home.m.nico]: 4247, [home.m.lola]: 0, [home.m.ana]: -1000 });
+    await edit(home, covered.id, { amountCents: 146 });
+    await edit(home, covered.id, { amountCents: 753 });
+    expect(await stateOf(home)).toEqual(before);
+    await edit(home, orphan.id, { amountCents: 3000 });
+    expect(await shownOf(home)).toMatchObject({ [home.m.lola]: -2000, [home.m.ana]: -1000 });
+    await edit(home, orphan.id, { amountCents: 1000 });
+    expect(await stateOf(home)).toEqual(before);
+    await sound(home);
+  });
+
+  it("RF-GAS-19 CA4: un cobro del menor confirmado por error y anulado deja a todos como estaban", async () => {
+    const home = await newHome("Cobro anulado");
+    await spend(home, home.m.carlos, { [home.m.nico]: 600 });
+    await guard(home, home.m.nico, [home.m.ana]);
+    const before = await stateOf(home);
+    const received = await pay(home, home.m.eva, home.m.nico, 500);
+    expect(await shownOf(home)).toMatchObject({ [home.m.nico]: 0, [home.m.ana]: -1100 });
+    await resolve(home, received.id, "void", ana);
+    expect(await stateOf(home)).toEqual(before);
+    await sound(home);
+  });
+
+  it("RF-GAS-19 CA4 y RF-GAS-42: nombrar tutores cancela las propuestas de cierre del menor y asumen toda su deuda", async () => {
+    const home = await newHome("Propuesta");
+    await spend(home, home.m.carlos, { [home.m.nico]: 1000 });
+    expect(await propose(home)).toBe(1);
+    await h.as(ana).ok("POST", H(home.id, "/status"), { status: "ACTIVE" });
+    await guard(home, home.m.nico, [home.m.ana]);
+    const [proposal] = (await h.as(ana).ok("GET", home.E("/settlements"))).json.items as Settlement[];
+    expect(proposal).toMatchObject({ origin: "CLOSING", status: "CANCELLED", fromMemberId: home.m.nico });
+    expect(await activityOf(home, "expenses.settlement.cancelled")).toHaveLength(1);
+    expect(await planOf(home)).toEqual([[home.m.ana, home.m.carlos, 1000]]);
+    await paid(home, home.m.ana, home.m.carlos, 1000, carlos);
+    expect(await planOf(home)).toEqual([]);
+    await sound(home);
+  });
+
+  it("RF-GAS-19 CA4: cancelar un pago del menor mientras se confirma otro que él cobra no se interbloquea", async () => {
+    const home = await newHome("Dos traspasos");
+    await spend(home, home.m.carlos, { [home.m.nico]: 1000 });
+    const declared = await pay(home, home.m.nico, home.m.carlos, 1000);
+    await guard(home, home.m.nico, [home.m.dani]);
+    // La primera vez que Dani entra en el libro sería con cualquiera de los dos.
+    const received = (await h.as(dani).ok("POST", home.E("/settlements"), { fromMemberId: home.m.dani, toMemberId: home.m.nico, amountCents: 100 })).json as Settlement;
+    const held = await holdInTransaction((trx) => tenantDb(trx, home.id).lockKey(GUARDIAN_DEBT_LOCK));
+    const cancel = h.as(ana).ok("POST", home.E(`/settlements/${declared.id}/cancel`), {});
+    await waitForLockWaiters(1);
+    const confirm = h.as(ana).ok("POST", home.E(`/settlements/${received.id}/confirm`), {});
+    await waitForLockWaiters(2);
+    await held.release();
+    await Promise.all([cancel, confirm]);
+    expect(await shownOf(home)).toMatchObject({ [home.m.nico]: 0, [home.m.dani]: -1000, [home.m.carlos]: 1000 });
+    await sound(home);
+  });
+
+  it("RF-GAS-19 CA4 y RF-NUC-174: borrar un vehículo o una mascota con gastos del menor mientras se edita uno imputado no se interbloquea", async () => {
+    for (const kind of ["vehicles", "pets"] as const) {
+      const home = await newHome(`Borrar ${kind}`);
+      await h.as(ana).ok("PUT", H(home.id, `/modules/${kind}`), { enabled: true });
+      const id = createId();
+      const base = { id, householdId: home.id, name: "León", createdByMemberId: home.m.ana };
+      if (kind === "vehicles") await db().insertInto("vehicles_vehicle").values({ ...base, type: "CAR" }).execute();
+      else await db().insertInto("pets_pet").values({ ...base, speciesKey: "dog" }).execute();
+      const path = kind === "vehicles" ? `/vehicles/vehicles/${id}` : `/pets/pets/${id}`;
+      if (kind === "vehicles") await h.as(ana).ok("POST", H(home.id, `${path}/inspections`), { result: "FAVORABLE", inspectionDate: addToPlainDate(today(), { days: -1 }), amountCents: 5000 });
+      else await h.as(ana).ok("POST", H(home.id, "/pets/visits"), { petId: id, status: "COMPLETED", visitDate: today(), cost: { amountCents: 5000 } });
+      const linked = await db().selectFrom("expenses_expense").select("id").where("householdId", "=", home.id).executeTakeFirstOrThrow();
+      await edit(home, linked.id, { split: custom({ [home.m.nico]: 5000 }), paidByMemberId: home.m.carlos });
+      const allocated = await spend(home, home.m.carlos, { [home.m.nico]: 1000 });
+      await h.as(ana).ok("POST", H(home.id, "/costs/allocate"), { expenseId: allocated.id, subject: { moduleId: kind, entityType: kind === "vehicles" ? "vehicle" : "pet", entityId: id } });
+      await guard(home, home.m.nico, [home.m.ana]);
+      expect(await shownOf(home)).toMatchObject({ [home.m.nico]: 0, [home.m.ana]: -6000 });
+
+      const held = await holdInTransaction((trx) => tenantDb(trx, home.id).lockKey(GUARDIAN_DEBT_LOCK));
+      const change = edit(home, allocated.id, { amountCents: 900 });
+      await waitForLockWaiters(1);
+      const removal = h.as(ana).ok("DELETE", H(home.id, path), { confirmName: "León", deleteExpenses: true });
+      await waitForLockWaiters(2);
+      await held.release();
+      await Promise.all([change, removal]);
+      expect(await shownOf(home), kind).toMatchObject({ [home.m.nico]: 0, [home.m.ana]: -900, [home.m.carlos]: 900 });
+      await sound(home);
+    }
+  });
+
+  it("RF-GAS-19 CA4 y RF-MAS-09: borrar una mascota mientras se edita el gasto de un pago compartido de su póliza no se interbloquea", async () => {
+    const home = await newHome("Póliza");
+    await h.as(ana).ok("PUT", H(home.id, "/modules/pets"), { enabled: true });
+    const post = async (path: string, body: object) => (await h.as(ana).ok("POST", H(home.id, path), body)).json.id as string;
+    const petId = await post("/pets/pets", { name: "Nube", speciesKey: "dog" });
+    const other = await post("/pets/pets", { name: "Luna", speciesKey: "dog" });
+    await post("/pets/visits", { petId, status: "COMPLETED", visitDate: today(), cost: { amountCents: 5000 } });
+    const policyId = await post("/pets/insurance-policies", { insurerName: "Mutua", type: "HEALTH", petIds: [petId, other] });
+    const payment = await post("/pets/service-records", { policyId, kind: "INSURANCE_PREMIUM", title: "Prima", startDate: today(), cost: { amountCents: 3000 } });
+    // El pago era de las dos; sin Luna, la póliza es solo de Nube y se va con ella.
+    await h.as(ana).ok("DELETE", H(home.id, `/pets/pets/${other}`), { confirmName: "Luna" });
+    const costs = await db().selectFrom("core_cost").select(["sourceId", "providerRefId"]).where("householdId", "=", home.id).execute();
+    expect(costs).toHaveLength(2);
+    for (const cost of costs) await edit(home, cost.providerRefId ?? "", { split: custom({ [home.m.nico]: cost.sourceId === payment ? 3000 : 5000 }), paidByMemberId: home.m.carlos });
+    await guard(home, home.m.nico, [home.m.ana]);
+    const shared = costs.find((cost) => cost.sourceId === payment)?.providerRefId ?? "";
+
+    const held = await holdInTransaction((trx) => tenantDb(trx, home.id).lockKey(GUARDIAN_DEBT_LOCK));
+    const removal = h.as(ana).ok("DELETE", H(home.id, `/pets/pets/${petId}`), { confirmName: "Nube", deleteExpenses: true });
+    await waitForLockWaiters(1);
+    const change = h.as(ana).send("PATCH", home.E(`/expenses/${shared}`), { amountCents: 2900 });
+    await waitForLockWaiters(2);
+    await held.release();
+    await removal;
+    expect((await change).status).toBeLessThan(500);
+    expect(await shownOf(home)).toMatchObject({ [home.m.nico]: 0 });
+    await sound(home);
+  });
+
+  it("RF-GAS-19 CA4: pagos, tutores, ediciones, borrados y una baja a la vez: ningún error y el menor no queda debiendo", async () => {
+    for (let round = 0; round < 8; round += 1) {
+      const home = await newHome(`Todo a la vez ${round}`);
+      const old = await spend(home, home.m.carlos, { [home.m.nico]: 1000 });
+      const other = await spend(home, home.m.dani, { [home.m.nico]: 700 });
+      const payment = await pay(home, home.m.nico, home.m.carlos, 400);
+      if (round % 2 === 1) await guard(home, home.m.nico, [home.m.dani]);
+      const replies = await Promise.all([
+        setGuardians(home, home.m.nico, [home.m.ana, home.m.eva]),
+        h.as(carlos).send("POST", home.E(`/settlements/${payment.id}/confirm`), {}),
+        h.as(ana).send("POST", home.E(`/settlements/${payment.id}/cancel`), {}),
+        h.as(ana).send("PATCH", home.E(`/expenses/${old.id}`), { amountCents: 1500 }),
+        h.as(ana).send("DELETE", home.E(`/expenses/${other.id}`)),
+        h.as(ana).send("DELETE", H(home.id, `/members/${home.m.eva}`), {}),
+      ]);
+      for (const reply of replies) expect(reply.status, reply.text).toBeLessThan(500);
+      // `verify-ledger` señala a un menor con tutores que deba.
+      await sound(home);
+    }
   });
 
   it("RF-GAS-19 CA5: quien sale o gana cuenta pierde la tutela aunque vuelva; un aviso atrasado no quita la que se fijó después", async () => {
@@ -627,7 +813,7 @@ describe.skipIf(!integrationDatabaseAvailable())("gastos: tutores económicos (P
         );
 
       for (let step = 0; step < 60; step += 1) {
-        const action = pick(["create", "create", "create", "edit", "edit", "amount", "remove", "guardians", "guardians", "settle", "settle", "resolve", "resolve", "void", "leave"]);
+        const action = pick(["create", "create", "create", "edit", "edit", "amount", "undo", "undo", "remove", "guardians", "guardians", "settle", "settle", "resolve", "resolve", "void", "leave"]);
         const expenseId = expenses.size > 0 ? pick([...expenses.keys()]) : undefined;
         const current = expenseId === undefined ? undefined : expenses.get(expenseId);
         if (action === "create") {
@@ -646,6 +832,15 @@ describe.skipIf(!integrationDatabaseAvailable())("gastos: tutores económicos (P
           const amountCents = current.amountCents + 1 + random(500);
           const edited = await edit(home, expenseId, { amountCents, split: { strategy: "EQUAL", participants: Object.keys(current.parts).map((memberId) => ({ memberId })) } });
           expenses.set(expenseId, { ...current, amountCents, parts: Object.fromEntries(edited.splits.map((split) => [split.memberId, split.amountCents])) });
+        } else if (action === "undo" && expenseId && current) {
+          // Una errata cualquiera (importe, pagador, alguien de más) y su corrección.
+          if ([current.paidByMemberId, ...Object.keys(current.parts)].some((memberId) => gone.has(memberId))) continue;
+          const before = await ledgerOf(home);
+          const wrong = Object.fromEntries([...new Set([...Object.keys(current.parts), pick(present(people))])].map((memberId) => [memberId, 1 + random(4000)]));
+          await edit(home, expenseId, { amountCents: sum(wrong), split: custom(wrong), paidByMemberId: pick(present(people)) });
+          await edit(home, expenseId, { amountCents: current.amountCents, split: custom(current.parts), paidByMemberId: current.paidByMemberId });
+          const after = await ledgerOf(home);
+          for (const memberId of people) expect(after.get(memberId) ?? 0, `secuencia ${sequence}, paso ${step}: deshacer, ${memberId}`).toBe(before.get(memberId) ?? 0);
         } else if (action === "remove" && expenseId) {
           await h.as(ana).ok("DELETE", home.E(`/expenses/${expenseId}`));
           expenses.delete(expenseId);
@@ -700,7 +895,8 @@ describe.skipIf(!integrationDatabaseAvailable())("gastos: tutores económicos (P
         for (const kid of kids) {
           const balance = ledger.get(kid) ?? 0;
           if (guardians.has(kid)) expect(balance + total("PENDING", "fromMemberId", kid), `${where}: un menor con tutores solo debe lo que tiene declarado`).toBeGreaterThanOrEqual(0);
-          const put = [...expenses.values()].filter((expense) => expense.paidByMemberId === kid).reduce((cents, expense) => cents + expense.amountCents, 0) + total("CONFIRMED", "fromMemberId", kid);
+          // Lo que aporta cada gasto a su saldo, si le favorece, y los pagos que ha hecho.
+          const put = [...expenses.values()].reduce((cents, expense) => cents + Math.max(0, (expense.paidByMemberId === kid ? expense.amountCents : 0) - (expense.used.has(kid) ? 0 : (expense.parts[kid] ?? 0))), 0) + total("CONFIRMED", "fromMemberId", kid);
           expect(balance, `${where}: a un menor no se le debe más de lo que ha puesto`).toBeLessThanOrEqual(put);
           expect(moved(kid), `${where}: nunca se devuelve más de lo asumido`).toBeGreaterThanOrEqual(0);
         }
@@ -711,6 +907,6 @@ describe.skipIf(!integrationDatabaseAvailable())("gastos: tutores económicos (P
       }
     }
     // La semilla recorre todas las operaciones.
-    expect([...done].sort()).toEqual(["amount", "create", "edit", "guardians", "leave", "remove", "resolve", "settle", "void"]);
+    expect([...done].sort()).toEqual(["amount", "create", "edit", "guardians", "leave", "remove", "resolve", "settle", "undo", "void"]);
   }, 120_000);
 });

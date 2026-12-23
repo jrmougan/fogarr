@@ -24,7 +24,7 @@ import type { HouseholdContext } from "@/core/kernel";
 import { cancelPendingEmail, notify } from "@/core/notifications";
 import { requirePermission } from "@/core/permissions";
 import { ExpenseInputError, isUniqueViolation } from "./errors";
-import { settleGuardianDebts } from "./guardians.service";
+import { rebalancePayment } from "./guardians.service";
 import { publishSettlementLedger } from "./ledger";
 import { loadMembers, type HouseholdMember } from "./members";
 import { readSettings } from "./settings.service";
@@ -67,8 +67,12 @@ function findSettlement(db: TenantDb, id: string) {
   return db.selectFrom("expenses_settlement").select(COLUMNS).where("id", "=", id).executeTakeFirst();
 }
 
-/** Bloquea la fila hasta el final de la transacción: las escrituras de una misma liquidación van de una en una. */
-function lockSettlement(tx: TenantDb, id: string) {
+/**
+ * Bloquea la fila hasta el final de la transacción: las escrituras de una misma liquidación van de una en una. El
+ * hogar, antes: `setGuardians` lo tiene en exclusiva cuando cancela las propuestas de un menor.
+ */
+async function lockSettlement(tx: TenantDb, id: string) {
+  await tx.selectFrom("core_household").select("id").forKeyShare().execute();
   return tx.selectFrom("expenses_settlement").select(COLUMNS).where("id", "=", id).forUpdate().executeTakeFirst();
 }
 
@@ -417,7 +421,7 @@ async function insertSettlement(
   } else {
     await notifyRequested(ctx, tx, row);
   }
-  await settleGuardianDebts(tx, { memberIds: [fromMemberId, toMemberId], now: ctx.now });
+  if (confirmed) await rebalancePayment(tx, row, "CONFIRMED", ctx.now);
   return toSettlement(ctx, row, members);
 }
 
@@ -504,7 +508,7 @@ export async function updateSettlement(ctx: HouseholdContext, input: SettlementU
     if (!fresh) throw new Error("La liquidación recién escrita no aparece");
     await notifyRequested(ctx, tx, fresh, true);
     // Bajar un pago por confirmar deja sin declarar parte de lo que se debe.
-    await settleGuardianDebts(tx, { memberIds: [row.fromMemberId, row.toMemberId], now: ctx.now });
+    if (amountCents < row.amountCents) await rebalancePayment(tx, fresh, "UNDECLARED", ctx.now);
     return toSettlement(ctx, fresh, members);
   });
 }
@@ -573,11 +577,7 @@ async function transition(
     await cancelPendingEmail(tx, { types: SETTLEMENT_NOTICES, ref: settlementRef(row.id) });
     await options.effect?.(tx, row);
     await emit(ctx, options.event, { settlementId: row.id }, { tx, ref: settlementRef(row.id), summaryParams: summaryParams(row), changes });
-    await settleGuardianDebts(tx, {
-      memberIds: [row.fromMemberId, row.toMemberId],
-      now: ctx.now,
-      ...(options.to === "VOIDED" ? { voidedReceiver: row.toMemberId } : {}),
-    });
+    await rebalancePayment(tx, row, options.to === "CONFIRMED" || options.to === "VOIDED" ? options.to : "UNDECLARED", ctx.now);
     return reload(ctx, tx, row.id, members);
   });
 }
