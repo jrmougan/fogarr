@@ -103,7 +103,7 @@ describe("createSmtpTransport", () => {
       smtp.reply = (command) => (command.startsWith(prefix) ? reply : null);
       const error = await failureOf(createSmtpTransport(envOf()).send(mail()));
       expect(error, reply).toMatchObject(expected);
-      expect(`${error.message} ${error.stack} ${JSON.stringify(error)}`).not.toMatch(new RegExp(`ana@casa|${PASSWORD}|535|55[04]`));
+      expect(`${error.message} ${error.stack} ${JSON.stringify(error)}`).not.toMatch(new RegExp(`ana@casa|${PASSWORD}|\\b5\\d\\d `));
       expect(error.cause).toBeUndefined();
     }
   });

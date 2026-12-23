@@ -286,7 +286,8 @@ describe.skipIf(!integrationDatabaseAvailable())("sesiones e historial de seguri
         expect(smtp.mails).toHaveLength(1);
         expect(smtp.mails[0]?.text).toContain("Pixel de Ana");
         expect(smtp.mails[0]?.text).toContain(`${ORIGIN}/account/security`);
-        for (const secret of [device.refreshToken, device.next.refreshToken, "10."]) expect(smtp.mails[0]?.text).not.toContain(secret);
+        for (const secret of [device.refreshToken, device.next.refreshToken]) expect(smtp.mails[0]?.text).not.toContain(secret);
+        expect(smtp.mails[0]?.text).not.toMatch(/\d{1,3}(?:\.\d{1,3}){3}/);
       } finally {
         configureMail({});
         await smtp.close();
