@@ -2,7 +2,7 @@ import { useLocale, useTranslations } from "use-intl";
 import { useCosts, useMembers, type CostSubject } from "@fogarr/core/client";
 import { formatPlainDate } from "@fogarr/core/lib/dates";
 import { formatMoney } from "@fogarr/core/lib/money";
-import { errorText } from "@/core/api";
+import { failureText } from "@/core/api";
 import type { HouseholdView } from "@/core/household";
 import { Button, Card } from "@/ui";
 import { CostBadge } from "./cost-badge";
@@ -51,7 +51,7 @@ export function AllocatedCosts({ household, subject }: AllocatedCostsProps) {
         {costs.isError ? (
           <>
             <p role="alert" className="text-sm text-danger">
-              {errorText(costs.error) ?? t("core.server.unreachable")}
+              {failureText(costs.error, t)}
             </p>
             <Button variant="secondary" className="self-start" onClick={() => void costs.refetch()}>
               {t("common.retry")}

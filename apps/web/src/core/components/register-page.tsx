@@ -1,6 +1,7 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useTranslations } from "use-intl";
 import { useServerMeta } from "@fogarr/core/client";
+import { failureText } from "@/core/api";
 import { Button, Card } from "@/ui";
 import { RegisterForm } from "./register-form";
 
@@ -19,7 +20,7 @@ export function RegisterPage() {
       <Card>
         <h1 className="text-xl font-bold">{t("core.auth.registerTitle")}</h1>
         {meta.isPending ? <p className="text-sm text-muted">{t("common.loading")}</p> : null}
-        {meta.isError ? <p className="text-sm text-danger">{t("core.server.unreachable")}</p> : null}
+        {meta.isError ? <p className="text-sm text-danger">{failureText(meta.error, t)}</p> : null}
         {policy === "open" ? (
           <>
             <p className="text-sm text-muted">{t("core.auth.registerIntro")}</p>

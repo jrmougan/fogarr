@@ -27,7 +27,7 @@ export interface McpHandlerDeps extends McpDeps {
 }
 
 export interface McpHandler {
-  handle(request: Request, context: { clientIp: string | null }): Promise<Response>;
+  handle(request: Request, context: { clientIp: string | null; requestId?: string }): Promise<Response>;
 }
 
 /** El cuerpo como texto, o `null` en cuanto supera `max` bytes (con `Content-Length` o sin él). */
@@ -74,7 +74,7 @@ export function createMcpHandler(deps: McpHandlerDeps, catalog: McpCatalog): Mcp
     }
   }
 
-  function createServer(actor: Actor, request: Request): Server {
+  function createServer(actor: Actor, request: Request, requestId: string): Server {
     const server = new Server({ name: "fogarr", title: "fogarr", version: SERVER_VERSION }, { capabilities: { tools: {} }, instructions: INSTRUCTIONS });
     server.setRequestHandler(ListToolsRequestSchema, async () => {
       try {
@@ -83,13 +83,14 @@ export function createMcpHandler(deps: McpHandlerDeps, catalog: McpCatalog): Mcp
         // La persona ya no es miembro del hogar de su clave limitada.
         if (isDomainError(error)) return { tools: [] };
         // El SDK copiaría el mensaje del error en la respuesta.
-        deps.logger.error({ err: error }, "error no controlado en tools/list");
+        deps.logger.error({ requestId, err: error }, "error no controlado en tools/list");
         throw new McpError(ErrorCode.InternalError, "Internal error");
       }
     });
     server.setRequestHandler(CallToolRequestSchema, async ({ params }, extra) => {
       const result = await catalog.call(params.name, params.arguments, {
         actor,
+        requestId,
         acceptLanguage: request.headers.get("accept-language"),
         signal: AbortSignal.any([extra.signal, request.signal]),
       });
@@ -99,7 +100,7 @@ export function createMcpHandler(deps: McpHandlerDeps, catalog: McpCatalog): Mcp
     return server;
   }
 
-  async function respond(request: Request, clientIp: string | null): Promise<Response> {
+  async function respond(request: Request, clientIp: string | null, requestId: string): Promise<Response> {
     // Un navegador de otra web no habla con este punto (reenlace de DNS): la especificación de
     // MCP exige comprobar `Origin`. Un cliente que no es un navegador no lo envía.
     const origin = request.headers.get("origin");
@@ -120,7 +121,7 @@ export function createMcpHandler(deps: McpHandlerDeps, catalog: McpCatalog): Mcp
     // Un lote contaría como UNA petición para el límite por clave; el protocolo ya los retiró.
     if (Array.isArray(body)) return rpcFailure(400, ErrorCode.InvalidRequest, "JSON-RPC batching is not supported");
 
-    const server = createServer(actor, request);
+    const server = createServer(actor, request, requestId);
     const transport = new WebStandardStreamableHTTPServerTransport({ enableJsonResponse: true });
     try {
       await server.connect(transport);
@@ -131,12 +132,12 @@ export function createMcpHandler(deps: McpHandlerDeps, catalog: McpCatalog): Mcp
   }
 
   return {
-    async handle(request, { clientIp }) {
+    async handle(request, { clientIp, requestId = "" }) {
       let response: Response;
       try {
-        response = await respond(request, clientIp);
+        response = await respond(request, clientIp, requestId);
       } catch (error) {
-        deps.logger.error({ err: error }, "error no controlado en /api/mcp");
+        deps.logger.error({ requestId, err: error }, "error no controlado en /api/mcp");
         response = rpcFailure(500, ErrorCode.InternalError, "Internal error");
       }
       response.headers.set("Cache-Control", "private, no-store");

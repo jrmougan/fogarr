@@ -13,7 +13,7 @@ import { IDEMPOTENT_REPLAYED_HEADER, type ApiHandler, type HealthHandler, type H
 
 /** Manejador sobre `Request`/`Response` estándar (Better Auth, transporte web de MCP). */
 export interface FetchHandler {
-  handle(request: Request, context: { clientIp: string | null }): Response | Promise<Response>;
+  handle(request: Request, context: { clientIp: string | null; requestId?: string }): Response | Promise<Response>;
 }
 
 /**
@@ -65,6 +65,7 @@ export function createApp({ env, auth, apiHandler, mcp, health, http }: AppDeps)
 
   // 1. Transversales: identificador de petición, registro y cabeceras de seguridad
   //    (03-tenancy-y-seguridad.md, apartado 5.1), en TODAS las respuestas.
+  app.onError(http.unexpectedError);
   app.use(requestId());
   app.use(http.logger);
   app.use(secureHeaders(http.securityHeaders));
@@ -84,7 +85,7 @@ export function createApp({ env, auth, apiHandler, mcp, health, http }: AppDeps)
     app.use("/api/auth/*", bodyLimit({ maxSize: AUTH_MAX_BODY_BYTES, onError: http.payloadTooLarge }));
     app.use("/api/auth/*", http.authCsrfGuard);
     app.all("/api/auth/*", async (c) => {
-      const response = await auth.handle(c.req.raw, { clientIp: http.clientIp(c) });
+      const response = await auth.handle(c.req.raw, { clientIp: http.clientIp(c), requestId: c.get("requestId") });
       return c.newResponse(response.body, response);
     });
   }
@@ -109,7 +110,7 @@ export function createApp({ env, auth, apiHandler, mcp, health, http }: AppDeps)
     const responseHeaders = new Headers();
     const { matched, response } = await apiHandler.handle(c.req.raw, {
       prefix: "/api/v1",
-      context: { request: c.req.raw, clientIp: http.clientIp(c), responseHeaders }, // el actor se resuelve dentro, en la cadena de guardas
+      context: { request: c.req.raw, clientIp: http.clientIp(c), requestId: c.get("requestId"), responseHeaders }, // el actor se resuelve dentro, en la cadena de guardas
     });
     if (matched) {
       const result = c.newResponse(response.body, response);
@@ -128,7 +129,7 @@ export function createApp({ env, auth, apiHandler, mcp, health, http }: AppDeps)
   //    acota él (`bodyLimit` lo leería entero, sin saber de quién es, si no trae su tamaño).
   if (mcp) {
     app.all("/api/mcp", async (c) => {
-      const response = await mcp.handle(c.req.raw, { clientIp: http.clientIp(c) });
+      const response = await mcp.handle(c.req.raw, { clientIp: http.clientIp(c), requestId: c.get("requestId") });
       return c.newResponse(response.body, response);
     });
   }

@@ -4,6 +4,7 @@ import { useTranslations } from "use-intl";
 import { useHouseholds } from "@fogarr/core/client";
 import type { HouseholdSummary } from "@fogarr/core/contract";
 import { parseInviteToken } from "@fogarr/core/kernel";
+import { failureText } from "@/core/api";
 import { Button, Card, Icon, TextField } from "@/ui";
 import { AppHeader } from "./app-header";
 import { OfflineBanner } from "./offline-banner";
@@ -82,7 +83,7 @@ function InviteEntry() {
  */
 export function HouseholdsPage({ canCreate }: { canCreate: boolean }) {
   const t = useTranslations();
-  const { data, isPending, isError, refetch } = useHouseholds();
+  const { data, isPending, isError, error, refetch } = useHouseholds();
   const items = data?.items ?? [];
   return (
     <div className="mx-auto flex min-h-dvh max-w-5xl flex-col">
@@ -97,7 +98,7 @@ export function HouseholdsPage({ canCreate }: { canCreate: boolean }) {
         {isError ? (
           <>
             <p role="alert" className="text-sm text-danger">
-              {t("core.server.unreachable")}
+              {failureText(error, t)}
             </p>
             <Button variant="secondary" onClick={() => void refetch()}>
               {t("common.retry")}

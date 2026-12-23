@@ -4,7 +4,7 @@ import { useTranslations } from "use-intl";
 import { useCreateMember, useMembers, useRemoveMember, useUpdateMember } from "@fogarr/core/client";
 import type { Member } from "@fogarr/core/contract";
 import { ASSIGNABLE_ROLES, canRemoveMember, checkRoleChange, type AssignableRole, type MemberRole } from "@fogarr/core/kernel";
-import { errorText } from "@/core/api";
+import { failureText } from "@/core/api";
 import { can, type HouseholdView } from "@/core/household";
 import { Button, Card, CheckboxField, ConfirmDialog, SelectField, TextField } from "@/ui";
 
@@ -48,7 +48,7 @@ function MemberRow({ household, member, onRemove }: { household: HouseholdView; 
         </span>
         {update.isError ? (
           <span role="alert" className="text-sm text-danger">
-            {errorText(update.error) ?? t("core.server.unreachable")}
+            {failureText(update.error, t)}
           </span>
         ) : null}
       </span>
@@ -91,7 +91,7 @@ function MyNameForm({ household }: { household: HouseholdView }) {
         <TextField label={t("core.member.myName")} value={name} onChange={(event) => setName(event.target.value)} required maxLength={60} />
         {update.isError ? (
           <p role="alert" className="text-sm text-danger">
-            {errorText(update.error) ?? t("core.server.unreachable")}
+            {failureText(update.error, t)}
           </p>
         ) : null}
         <Button type="submit" variant="secondary" className="self-start" disabled={update.isPending || name.trim().length === 0}>
@@ -118,7 +118,7 @@ function AddMemberForm({ household }: { household: HouseholdView }) {
         <TextField label={t("core.setup.name")} value={name} onChange={(event) => setName(event.target.value)} required maxLength={60} />
         {create.isError ? (
           <p role="alert" className="text-sm text-danger">
-            {errorText(create.error) ?? t("core.server.unreachable")}
+            {failureText(create.error, t)}
           </p>
         ) : null}
         <Button type="submit" className="self-start" disabled={create.isPending || name.trim().length === 0}>
@@ -189,7 +189,7 @@ export function SettingsMembersPage({ household }: { household: HouseholdView })
         ) : null}
         {remove.isError ? (
           <p role="alert" className="text-danger">
-            {errorText(remove.error) ?? t("core.server.unreachable")}
+            {failureText(remove.error, t)}
           </p>
         ) : null}
       </ConfirmDialog>

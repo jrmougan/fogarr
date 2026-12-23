@@ -2,7 +2,7 @@ import { useState, type FormEvent } from "react";
 import { useTranslations } from "use-intl";
 import { useAccountSecurity, useChangePassword } from "@fogarr/core/client";
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, type SsoError } from "@fogarr/core/contract";
-import { errorCode, errorStatus, errorText, wrongAddressText } from "@/core/api";
+import { errorCode, errorStatus, errorText, failureText } from "@/core/api";
 import { Button, Card, CheckboxField, TextField } from "@/ui";
 import { SsoCard } from "./sso-card";
 import { TwoFactorCard } from "./two-factor-card";
@@ -13,7 +13,7 @@ import { TwoFactorCard } from "./two-factor-card";
  */
 export function AccountSecurityPage({ ssoError }: { ssoError: SsoError | null }) {
   const t = useTranslations();
-  const { data, isPending, isError } = useAccountSecurity();
+  const { data, isPending, isError, error } = useAccountSecurity();
   return (
     <div className="flex flex-col gap-4">
       {/* Una cuenta creada con SSO no tiene contraseña que cambiar. */}
@@ -21,7 +21,7 @@ export function AccountSecurityPage({ ssoError }: { ssoError: SsoError | null })
       {isPending ? <p className="text-sm text-muted">{t("common.loading")}</p> : null}
       {isError && !data ? (
         <p role="alert" className="text-sm text-danger">
-          {t("core.server.unreachable")}
+          {failureText(error, t)}
         </p>
       ) : null}
       {data ? <TwoFactorCard security={data} /> : null}
@@ -80,7 +80,7 @@ function PasswordCard() {
           ? t("errors.VALIDATION_ERROR")
           : errorCode(change.error) === "PASSWORD_INCORRECT"
             ? errorText(change.error)
-            : (wrongAddressText(change.error) ?? t("core.server.unreachable"));
+            : failureText(change.error, t);
 
   return (
     <Card title={t("core.account.passwordTitle")}>

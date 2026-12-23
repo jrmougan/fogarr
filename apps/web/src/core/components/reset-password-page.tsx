@@ -4,7 +4,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { useTranslations } from "use-intl";
 import { useCompletePasswordReset } from "@fogarr/core/client";
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "@fogarr/core/contract";
-import { api, errorCode, errorStatus, errorText, wrongAddressText } from "@/core/api";
+import { api, errorCode, errorStatus, errorText, failureText } from "@/core/api";
 import { resetSession } from "@/core/auth";
 import { Button, Card, TextField } from "@/ui";
 
@@ -67,7 +67,7 @@ export function ResetPasswordPage() {
           ? t("errors.VALIDATION_ERROR")
           : errorCode(reset.error) === "RESET_LINK_INVALID"
             ? errorText(reset.error)
-            : (wrongAddressText(reset.error) ?? t("core.server.unreachable"));
+            : failureText(reset.error, t);
 
   return (
     <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center gap-4 p-6" data-testid="reset-password">

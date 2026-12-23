@@ -640,5 +640,7 @@ describe("RF-LIS-18 (aplicación, lógica pura): convergencia", () => {
       }
     }
     expect(late).toBeGreaterThan(500);
-  });
+    // Plazo propio: son 250 simulaciones de 100 pasos (0,6 s a solas) y, con la máquina del CI cargada,
+    // pasó de los 5 s por defecto. Las semillas son fijas: el resultado no depende de lo que tarde.
+  }, 30_000);
 });

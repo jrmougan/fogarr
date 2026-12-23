@@ -3,7 +3,7 @@ import { useTranslations } from "use-intl";
 import { useCreateDocument, useUpdateDocument } from "@fogarr/core/client";
 import type { Attachment, Document, DocumentSubject } from "@fogarr/core/contract";
 import { DOCUMENT_LIMITS, type ModuleDescriptor } from "@fogarr/core/kernel";
-import { errorText } from "@/core/api";
+import { failureText } from "@/core/api";
 import type { HouseholdView } from "@/core/household";
 import { Button, Card, Icon, SelectField, TextField } from "@/ui";
 import { AttachmentUploader } from "./attachment-uploader";
@@ -148,7 +148,7 @@ export function DocumentForm({ household, document, subject, descriptors = [], o
       </Card>
       {problem || mutation.isError ? (
         <p role="alert" className="text-sm text-danger" data-testid="document-form-error">
-          {problem ? t(`core.documents.form.error.${problem}`) : (errorText(mutation.error) ?? t("core.server.unreachable"))}
+          {problem ? t(`core.documents.form.error.${problem}`) : failureText(mutation.error, t)}
         </p>
       ) : null}
       <div className="flex flex-wrap gap-2">

@@ -245,6 +245,7 @@ Obligatorio:
 3. **Permisos**: por cada ruta de escritura, un caso con rol insuficiente (403) y otro con módulo desactivado (404).
 4. **Contrato de módulo**: `apps/server/src/modules/registry.test.ts` valida todos los manifiestos y su coherencia con descriptores y contrato de API; `apps/web/src/modules/registry.test.ts` valida que la web tiene los mismos módulos, un componente por widget declarado y la guarda de módulo en cada carpeta de rutas; `apps/mobile/src/modules/registry.test.ts` valida el registro de la aplicación.
 5. **Regresión**: todo error corregido llega con un test que lo reproduce.
+   Una prueba de propiedad que pase de ~1 s en el CI lleva su propio plazo (`it(…, 30_000)`) con el motivo al lado; no se sube el plazo global ni se recortan casos.
 6. **Sin conexión**: todo procedimiento `offline: true` tiene un test de integración que lo ejecuta dos veces con la misma `Idempotency-Key` y verifica un único efecto, y otro que lo aplica sobre un objetivo ya borrado (404). Los módulos de nivel `replica` prueban que la réplica reconstruida por `/sync` coincide con la lectura directa.
 7. **Dispositivos**: emparejamiento (código de un solo uso, caducidad, PKCE), rotación y reutilización del *token* de refresco, y revocación inmediata.
 8. **Lógica compartida probada una sola vez**: una regla con test en `domain/` o en `client/` no se vuelve a probar en cada cliente; las pruebas de pantalla comprueban solo que la pantalla usa el *hook* y pinta sus estados.

@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useTranslations } from "use-intl";
 import { isSettlementConflict, useSettlementActions } from "@fogarr/module-expenses/client/use-settlements";
 import type { Settlement } from "@fogarr/module-expenses/domain/types";
-import { errorText } from "@/core/api";
+import { failureText } from "@/core/api";
 import { Button, ConfirmDialog, TextField } from "@/ui";
 
 type Asking = "reject" | "cancel" | "void" | null;
@@ -45,7 +45,7 @@ export function SettlementActions({ householdId, settlement, only, onEdit }: { h
           onError: (error) => {
             if (!isSettlementConflict(error)) return;
             close();
-            setStaleNotice(errorText(error) ?? t("core.server.unreachable"));
+            setStaleNotice(failureText(error, t));
           },
         },
       );
@@ -102,7 +102,7 @@ export function SettlementActions({ householdId, settlement, only, onEdit }: { h
       </div>
       {actions.confirm.isError ? (
         <p role="alert" className="text-sm text-danger" data-testid="settlement-action-error">
-          {errorText(actions.confirm.error) ?? t("core.server.unreachable")}
+          {failureText(actions.confirm.error, t)}
         </p>
       ) : null}
       {staleNotice ? (
@@ -125,7 +125,7 @@ export function SettlementActions({ householdId, settlement, only, onEdit }: { h
           {asking === "reject" ? <TextField label={t("expenses.settlements.reason")} value={reason} maxLength={500} onChange={(event) => setReason(event.target.value)} /> : null}
           {asked?.isError ? (
             <p role="alert" className="text-danger">
-              {errorText(asked.error) ?? t("core.server.unreachable")}
+              {failureText(asked.error, t)}
             </p>
           ) : null}
         </ConfirmDialog>

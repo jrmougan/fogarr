@@ -21,7 +21,8 @@ describe("RF-GAS-23 (CA6): los importes decimales del modelo pasan a céntimos s
       expect(decimalToCents(text), text).toBe(cents);
       expect(decimalToCents(text.replace(".", ",")), text).toBe(cents);
     }
-  });
+    // Plazo propio: son 28 572 importes, cada uno de tres formas (0,4 s a solas y hasta 1,1 s en el CI).
+  }, 30_000);
 
   it("propiedad: redondea la mitad lejos de cero con tres decimales (0,005 → 1 céntimo)", () => {
     for (let milli = 5; milli <= 99_995; milli += 10) {

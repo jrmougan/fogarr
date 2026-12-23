@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useTranslations } from "use-intl";
 import { useCreatePairing, useServerMeta } from "@fogarr/core/client";
 import { buildPairReturnUrl } from "@fogarr/core/kernel";
-import { errorText } from "@/core/api";
+import { failureText } from "@/core/api";
 import type { Session } from "@/core/auth";
 import { readPairRequest } from "@/core/devices";
 import { Button, Card } from "@/ui";
@@ -82,7 +82,7 @@ export function PairPage({ session, search }: { session: Session; search: string
           <p className="text-sm text-muted">{t("core.pair.warning")}</p>
           {create.isError ? (
             <p role="alert" className="text-sm text-danger" data-testid="pair-error">
-              {errorText(create.error) ?? t("core.server.unreachable")}
+              {failureText(create.error, t)}
             </p>
           ) : null}
           <div className="flex flex-wrap gap-3">

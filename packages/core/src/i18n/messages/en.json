@@ -22,6 +22,7 @@
       "apiRevision": "API revision",
       "connected": "Connected to {name}",
       "unreachable": "Could not reach the server",
+      "failed": "The server had a problem and could not respond. Wait a moment and try again",
       "notFogarr": "There is no fogarr server at this address"
     },
     "module": {
@@ -77,6 +78,7 @@
     "no": "No"
   },
   "errors": {
+    "INTERNAL_SERVER_ERROR": "The server failed while doing this. Try again and, if it keeps happening, give this code to whoever runs this installation: {requestId}",
     "UNAUTHORIZED": "You need to sign in",
     "NOT_FOUND": "Not found",
     "unknown": "Something went wrong"

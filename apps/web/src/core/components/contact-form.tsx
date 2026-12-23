@@ -3,7 +3,7 @@ import { useTranslations } from "use-intl";
 import { useCreateContact, useUpdateContact } from "@fogarr/core/client";
 import type { Contact } from "@fogarr/core/contract";
 import { CONTACT_LIMITS, type ContactKind } from "@fogarr/core/kernel";
-import { errorText } from "@/core/api";
+import { failureText } from "@/core/api";
 import type { HouseholdView } from "@/core/household";
 import { Button, Card, CheckboxField, SelectField, TextField } from "@/ui";
 import {
@@ -132,7 +132,7 @@ export function ContactForm({ household, contact, initialKinds = [], initialName
       </Card>
       {problem || mutation.isError ? (
         <p role="alert" className="text-sm text-danger" data-testid="contact-form-error">
-          {problem ? t(`core.contacts.form.error.${problem}`) : (errorText(mutation.error) ?? t("core.server.unreachable"))}
+          {problem ? t(`core.contacts.form.error.${problem}`) : failureText(mutation.error, t)}
         </p>
       ) : null}
       <div className="flex flex-wrap gap-2">

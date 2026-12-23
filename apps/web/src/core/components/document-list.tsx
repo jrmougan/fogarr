@@ -3,7 +3,7 @@ import { useTranslations } from "use-intl";
 import { useDocuments, useUpdateDocument } from "@fogarr/core/client";
 import type { Document, DocumentSubject } from "@fogarr/core/contract";
 import type { ModuleDescriptor } from "@fogarr/core/kernel";
-import { errorText } from "@/core/api";
+import { failureText } from "@/core/api";
 import { can, type HouseholdView } from "@/core/household";
 import { Button, Icon } from "@/ui";
 import { AttachmentGrid } from "./attachment-gallery";
@@ -118,7 +118,7 @@ export function DocumentList({ household, subject, descriptors = [] }: DocumentL
       </ul>
       {update.isError ? (
         <p role="alert" className="text-sm text-danger">
-          {errorText(update.error) ?? t("core.server.unreachable")}
+          {failureText(update.error, t)}
         </p>
       ) : null}
       {list.hasNextPage ? (

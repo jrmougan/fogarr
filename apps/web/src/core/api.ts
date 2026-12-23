@@ -33,14 +33,34 @@ export function errorCode(error: unknown): string | null {
   return typeof code === "string" ? code : null;
 }
 
+/** ¿Ha respondido alguien, pero con un fallo suyo (5xx)? Sin respuesta no hay estado. */
+export function isServerFailure(error: unknown): boolean {
+  return (errorStatus(error) ?? 0) >= 500;
+}
+
+/** Un 5xx que no ha escrito fogarr, sino un proxy delante (502, 504…): el cliente deja su respuesta en `data`. */
+function isForeignFailure(error: unknown): boolean {
+  const data = (error as { data?: unknown } | null)?.data;
+  return isServerFailure(error) && typeof data === "object" && data !== null && "headers" in data && "body" in data;
+}
+
 /**
  * Texto de un error de la API para enseñarlo tal cual: el servidor lo manda ya en el idioma
- * del usuario (`Accept-Language`). `null` si no es un error de la API (sin red, respuesta rota).
+ * del usuario (`Accept-Language`). `null` si no es un error de la API (sin red, respuesta rota,
+ * un proxy que responde por él).
  */
 export function errorText(error: unknown): string | null {
-  if (errorStatus(error) === null) return null;
+  if (errorStatus(error) === null || isForeignFailure(error)) return null;
   const message = (error as { message?: unknown } | null)?.message;
   return typeof message === "string" && message.length > 0 ? message : null;
+}
+
+/**
+ * Qué decir de un fallo cualquiera: el texto del servidor si lo hay; si no, distingue «el servidor ha
+ * fallado» (ha respondido un 5xx) de «no hay conexión» (no ha respondido nadie).
+ */
+export function failureText(error: unknown, t: (key: "core.server.failed" | "core.server.unreachable") => string): string {
+  return errorText(error) ?? t(isServerFailure(error) ? "core.server.failed" : "core.server.unreachable");
 }
 
 /**

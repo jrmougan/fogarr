@@ -9,7 +9,7 @@ import { formatWeight } from "@fogarr/module-pets/client/number-text";
 import { usePetsSettings } from "@fogarr/module-pets/client/use-settings";
 import { PETS_DEFAULT_SETTINGS } from "@fogarr/module-pets/domain/settings";
 import type { ContactRef } from "@fogarr/module-pets/domain/types";
-import { errorStatus, errorText } from "@/core/api";
+import { errorStatus, failureText } from "@/core/api";
 import { formatReminderDay, telHref } from "@/core/components";
 import { can, toHouseholdView, type HouseholdView } from "@/core/household";
 import { Button, Card } from "@/ui";
@@ -81,7 +81,7 @@ export function useEnumLabel(): (zone: string, value: string) => string {
 /** Texto de un error de la API. */
 export function useErrorText(): (error: unknown) => string {
   const t = useTranslations();
-  return (error) => errorText(error) ?? t("core.server.unreachable");
+  return (error) => failureText(error, t);
 }
 
 export function ErrorNote({ error }: { error: unknown }) {

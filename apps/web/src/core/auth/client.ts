@@ -3,30 +3,35 @@
 // Todo lo demás, incluida la sesión actual (`GET /api/v1/me`) y la gestión del segundo
 // factor, va por el cliente del contrato.
 import { createAuthClient } from "better-auth/react";
-import { wrongAddressText } from "@/core/api";
+import { errorCode as codeOf, errorText, isServerFailure, wrongAddressText } from "@/core/api";
 
 const authClient = createAuthClient({ baseURL: window.location.origin, basePath: "/api/auth" });
 
-/** `message`: el aviso del servidor, ya traducido, si fogarr está abierto en una dirección que no es la suya. */
+/** `message`: el aviso del servidor, ya traducido: su fallo, o que fogarr está abierto en una dirección que no es la suya. */
 interface Failed<Reason extends string> {
   ok: false;
   reason: Reason;
   message?: string;
 }
 
-function unavailable(error: unknown): Failed<"unavailable"> {
+function unavailable(error: unknown): Failed<"unavailable" | "serverFailed"> {
+  if (isServerFailure(error)) {
+    // Solo el texto que escribe fogarr: un proxy delante responde otra cosa.
+    const text = codeOf(error) === "INTERNAL_SERVER_ERROR" ? errorText(error) : null;
+    return { ok: false, reason: "serverFailed", ...(text ? { message: text } : {}) };
+  }
   const message = wrongAddressText(error);
   return { ok: false, reason: "unavailable", ...(message ? { message } : {}) };
 }
 
-export type SignInResult = { ok: true } | Failed<"invalid" | "twoFactor" | "rateLimited" | "unavailable">;
+export type SignInResult = { ok: true } | Failed<"invalid" | "twoFactor" | "rateLimited" | "unavailable" | "serverFailed">;
 
 /** `expired`: el reto ha caducado o ha agotado sus intentos; hay que volver a empezar. `retry`: no se ha gastado el código. */
-export type SecondFactorResult = { ok: true } | { ok: false; reason: "invalidCode" | "expired" | "retry" | "rateLimited" | "unavailable" };
+export type SecondFactorResult = { ok: true } | Failed<"invalidCode" | "expired" | "retry" | "rateLimited" | "unavailable" | "serverFailed">;
 export type SecondFactorKind = "totp" | "recovery";
 
 /** Con `ok`, el navegador ya va camino del proveedor. `ssoUnavailable`: el proveedor no responde. */
-export type SsoStartResult = { ok: true } | Failed<"ssoUnavailable" | "rateLimited" | "unavailable">;
+export type SsoStartResult = { ok: true } | Failed<"ssoUnavailable" | "rateLimited" | "unavailable" | "serverFailed">;
 
 /**
  * Inicia sesión: el servidor fija la cookie `HttpOnly`; aquí nunca se ve ni se guarda nada.
@@ -57,7 +62,7 @@ export async function verifySecondFactor(code: string, kind: SecondFactorKind): 
     if (error.status === 422 || errorCode === "INVALID_CODE" || errorCode === "INVALID_BACKUP_CODE") return { ok: false, reason: "invalidCode" };
     // Sin reto, caducado o agotado (o el segundo factor se ha desactivado entretanto): desde la contraseña.
     if (error.status === 401 || error.status === 400) return { ok: false, reason: "expired" };
-    return { ok: false, reason: "unavailable" };
+    return unavailable(error);
   } catch {
     return { ok: false, reason: "unavailable" };
   }

@@ -11,7 +11,7 @@ import {
   REMINDER_TITLE_MAX_LENGTH,
 } from "@fogarr/core/kernel";
 import { todayIn } from "@fogarr/core/lib/dates";
-import { errorStatus, errorText } from "@/core/api";
+import { errorStatus, failureText } from "@/core/api";
 import type { HouseholdView } from "@/core/household";
 import { Button, Card, CheckboxField, TextField } from "@/ui";
 import {
@@ -68,7 +68,7 @@ export function ReminderEditPage({ household, reminderId, onDone }: { household:
     return (
       <>
         <p role="alert" className="text-sm text-danger">
-          {errorText(reminder.error) ?? t("core.server.unreachable")}
+          {failureText(reminder.error, t)}
         </p>
         <Button variant="secondary" className="self-start" onClick={() => void reminder.refetch()}>
           {t("common.retry")}
@@ -177,7 +177,7 @@ function ReminderForm({ household, reminder, onDone }: { household: HouseholdVie
         <p role="alert" className="text-sm text-danger" data-testid="reminder-form-error">
           {problem
             ? t(`core.reminders.form.error.${problem}`, { max: ERROR_LIMITS[problem] ?? 0 })
-            : (errorText(mutation.error) ?? t("core.server.unreachable"))}
+            : failureText(mutation.error, t)}
         </p>
       ) : null}
       <div className="flex flex-wrap gap-2">

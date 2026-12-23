@@ -1,9 +1,10 @@
 import { OpenAPIHandler } from "@orpc/openapi/fetch";
-import { onError, ORPCError, type AnyRouter } from "@orpc/server";
+import { ORPCError, type AnyRouter } from "@orpc/server";
 import openapi from "@fogarr/api/openapi.json";
 import type { ModuleId } from "@fogarr/core/kernel";
 import { isWebSession, type ModuleRouter } from "@/core/kernel";
 import { InvalidCredentialError } from "@/core/auth";
+import { pickLocale } from "@/core/i18n";
 import type { HttpDeps, InitialContext, RequestContext } from "./api";
 import { coreRouter } from "./core-router";
 
@@ -11,7 +12,7 @@ export type ModuleRouters = Partial<Record<ModuleId, ModuleRouter>>;
 
 /** Registro mínimo que necesita el manejador (el `logger` de `@/core/kernel` lo cumple). */
 export interface ErrorLogger {
-  error(payload: { err: unknown }, message: string): void;
+  error(payload: object, message: string): void;
 }
 
 export interface ApiHandleOptions {
@@ -52,10 +53,20 @@ export function createApiHandler(deps: HttpDeps, moduleRouters: ModuleRouters, l
   const router: AnyRouter = { core: coreRouter, ...moduleRouters };
   const handler = new OpenAPIHandler<InitialContext>(router, {
     interceptors: [
-      onError((error) => {
-        // Los errores del contrato (401, 403, 404, 422…) son respuestas normales, no fallos.
-        if (!(error instanceof ORPCError)) logger.error({ err: error }, "error no controlado en la API");
-      }),
+      async ({ context, request, next }) => {
+        try {
+          return await next();
+        } catch (error) {
+          // Los errores del contrato (401, 403, 404, 422…) son respuestas normales, no fallos. El de una
+          // salida que no cumple su esquema también es un `ORPCError`, pero con este código.
+          if (error instanceof ORPCError && error.code !== "INTERNAL_SERVER_ERROR") throw error;
+          const requestId = context.requestId ?? "";
+          logger.error({ requestId, method: request.method, path: request.url.pathname, err: error }, "error no controlado en la API");
+          // La respuesta no lleva nada del error, ni siquiera su mensaje: solo con qué buscarlo.
+          const locale = pickLocale({ acceptLanguage: context.request.headers.get("accept-language"), fallback: deps.config.defaultLocale });
+          throw new ORPCError("INTERNAL_SERVER_ERROR", { status: 500, message: deps.translator(locale)("errors.INTERNAL_SERVER_ERROR", { requestId }) });
+        }
+      },
     ],
   });
 

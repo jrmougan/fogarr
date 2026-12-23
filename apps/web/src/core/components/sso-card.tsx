@@ -11,6 +11,7 @@ const START_FAILURE_KEYS = {
   ssoUnavailable: "core.sso.errors.unavailable",
   rateLimited: "core.sso.errors.rate_limited",
   unavailable: "core.server.unreachable",
+  serverFailed: "core.server.failed",
 } as const satisfies Record<Extract<SsoStartResult, { ok: false }>["reason"], string>;
 
 /**

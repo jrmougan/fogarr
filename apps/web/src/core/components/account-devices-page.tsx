@@ -3,7 +3,7 @@ import { useFormatter, useTranslations } from "use-intl";
 import { useCreatePairing, useDevices, useRemoveDevice, useServerMeta } from "@fogarr/core/client";
 import type { Device, PairingCreated } from "@fogarr/core/contract";
 import { buildPairQrContent, formatPairingCode, isDevicePlatform } from "@fogarr/core/kernel";
-import { errorText } from "@/core/api";
+import { failureText } from "@/core/api";
 import { Button, Card, ConfirmDialog, QrCode } from "@/ui";
 
 /** Mientras hay un código en pantalla, la lista se vuelve a pedir cada 2 segundos para ver llegar el dispositivo. */
@@ -80,7 +80,7 @@ export function AccountDevicesPage() {
   const [expired, setExpired] = useState(false);
   const [paired, setPaired] = useState<string | null>(null);
   const [target, setTarget] = useState<Device | null>(null);
-  const { data, isPending, isError } = useDevices({ refetchInterval: pairing ? POLL_MS : false });
+  const { data, isPending, isError, error } = useDevices({ refetchInterval: pairing ? POLL_MS : false });
   const items = data?.items ?? [];
   // `false` solo si el servidor lo dice: uno que aún no anuncia el campo sí deja emparejar.
   const pairingEnabled = meta.data?.features.devicePairing !== false;
@@ -155,7 +155,7 @@ export function AccountDevicesPage() {
       ) : null}
       {create.isError ? (
         <p role="alert" className="text-sm text-danger" data-testid="device-add-error">
-          {errorText(create.error) ?? t("core.server.unreachable")}
+          {failureText(create.error, t)}
         </p>
       ) : null}
       <section className="flex flex-col gap-2">
@@ -163,7 +163,7 @@ export function AccountDevicesPage() {
         {isPending ? <p className="text-sm text-muted">{t("common.loading")}</p> : null}
         {isError ? (
           <p role="alert" className="text-sm text-danger">
-            {t("core.server.unreachable")}
+            {failureText(error, t)}
           </p>
         ) : null}
         {data && items.length === 0 ? (
@@ -192,7 +192,7 @@ export function AccountDevicesPage() {
         <p>{t("core.devices.revokeBody")}</p>
         {remove.isError ? (
           <p role="alert" className="text-danger">
-            {errorText(remove.error) ?? t("core.server.unreachable")}
+            {failureText(remove.error, t)}
           </p>
         ) : null}
       </ConfirmDialog>

@@ -2,7 +2,7 @@ import { useNavigate, useRouter } from "@tanstack/react-router";
 import { useState } from "react";
 import { useTranslations } from "use-intl";
 import { useRemoveMember, useSetHouseholdStatus } from "@fogarr/core/client";
-import { errorText } from "@/core/api";
+import { failureText } from "@/core/api";
 import { can, type HouseholdView } from "@/core/household";
 import { Button, Card, ConfirmDialog } from "@/ui";
 
@@ -61,7 +61,7 @@ export function SettingsDangerPage({ household }: { household: HouseholdView }) 
     <div className="flex flex-col gap-3" data-testid="settings-danger">
       {failure ? (
         <p role="alert" className="text-sm text-danger">
-          {errorText(failure) ?? t("core.server.unreachable")}
+          {failureText(failure, t)}
         </p>
       ) : null}
       {can(household, "core.household.archive") ? (

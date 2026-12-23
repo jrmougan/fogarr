@@ -3,7 +3,7 @@ import type { MouseEvent } from "react";
 import { useFormatter, useTranslations } from "use-intl";
 import { useMarkNotificationsRead, useNotifications, useUnreadNotificationCount } from "@fogarr/core/client";
 import type { Notification } from "@fogarr/core/contract";
-import { errorText } from "@/core/api";
+import { failureText } from "@/core/api";
 import type { HouseholdView } from "@/core/household";
 import { Button, Icon } from "@/ui";
 
@@ -85,7 +85,7 @@ export function NotificationsPage({ household }: { household: HouseholdView }) {
       {list.isError ? (
         <>
           <p role="alert" className="text-sm text-danger">
-            {t("core.server.unreachable")}
+            {failureText(list.error, t)}
           </p>
           <Button variant="secondary" className="self-start" onClick={() => void list.refetch()}>
             {t("common.retry")}
@@ -94,7 +94,7 @@ export function NotificationsPage({ household }: { household: HouseholdView }) {
       ) : null}
       {mark.isError ? (
         <p role="alert" className="text-sm text-danger">
-          {errorText(mark.error) ?? t("core.server.unreachable")}
+          {failureText(mark.error, t)}
         </p>
       ) : null}
       {list.isSuccess && items.length === 0 ? (

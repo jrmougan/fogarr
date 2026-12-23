@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useTranslations } from "use-intl";
 import { useHouseholdModules, useSetModule } from "@fogarr/core/client";
 import type { HouseholdModule } from "@fogarr/core/contract";
-import { errorText } from "@/core/api";
+import { failureText } from "@/core/api";
 import type { HouseholdView, WebRegistry } from "@/core/household";
 import { ConfirmDialog, Icon, SwitchField } from "@/ui";
 
@@ -42,7 +42,7 @@ export function SettingsModulesPage({ household, registry }: { household: Househ
       {isPending ? <p className="text-sm text-muted">{t("common.loading")}</p> : null}
       {set.isError ? (
         <p role="alert" className="text-sm text-danger">
-          {errorText(set.error) ?? t("core.server.unreachable")}
+          {failureText(set.error, t)}
         </p>
       ) : null}
       {modules.map((module) => {

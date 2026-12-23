@@ -6,7 +6,7 @@ import { useCategories } from "@fogarr/module-expenses/client/use-categories";
 import { useEndRecurringSeries, useRecurringSeries } from "@fogarr/module-expenses/client/use-recurring";
 import { EXPENSE_RECURRING_FAILURES, EXPENSE_RECURRING_STATUSES } from "@fogarr/module-expenses/domain/recurring";
 import type { RecurringSeries } from "@fogarr/module-expenses/domain/types";
-import { errorText } from "@/core/api";
+import { failureText } from "@/core/api";
 import { can, type HouseholdView } from "@/core/household";
 import { Button, Card, ConfirmDialog } from "@/ui";
 import { ExpensesTabs } from "../components/expenses-tabs";
@@ -135,7 +135,7 @@ export function RecurringPage({ household }: { household: HouseholdView }) {
         <p>{t("expenses.recurring.endBody")}</p>
         {end.isError ? (
           <p role="alert" className="text-danger">
-            {errorText(end.error) ?? t("core.server.unreachable")}
+            {failureText(end.error, t)}
           </p>
         ) : null}
       </ConfirmDialog>

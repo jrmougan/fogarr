@@ -3,7 +3,7 @@ import { useState, type ReactNode } from "react";
 import { useTranslations } from "use-intl";
 import { useContact, useContactUsages, useRemoveContact, useUpdateContact } from "@fogarr/core/client";
 import type { Contact } from "@fogarr/core/contract";
-import { errorStatus, errorText } from "@/core/api";
+import { errorStatus, failureText } from "@/core/api";
 import type { HouseholdView, WebRegistry } from "@/core/household";
 import { Button, Card, ConfirmDialog, Icon } from "@/ui";
 import { telHref } from "./contact-draft";
@@ -46,7 +46,7 @@ export function ContactDetailPage({ household, registry, contactId, onDeleted }:
     return (
       <>
         <p role="alert" className="text-sm text-danger">
-          {errorText(contact.error) ?? t("core.server.unreachable")}
+          {failureText(contact.error, t)}
         </p>
         <Button variant="secondary" className="self-start" onClick={() => void contact.refetch()}>
           {t("common.retry")}
@@ -179,7 +179,7 @@ function ContactDetail({ household, registry, contact, onDeleted }: { household:
       ) : null}
       {actionError ? (
         <p role="alert" className="text-sm text-danger">
-          {errorText(actionError) ?? t("core.server.unreachable")}
+          {failureText(actionError, t)}
         </p>
       ) : null}
       <section className="flex flex-col gap-2" data-testid="contact-usages">

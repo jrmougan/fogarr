@@ -2,7 +2,7 @@ import { useState, type FormEvent } from "react";
 import { useTranslations } from "use-intl";
 import { LIST_DESCRIPTION_MAX, LIST_NAME_MAX, LIST_TYPES } from "@fogarr/module-lists/domain/types";
 import { SELECTABLE_VISIBILITIES } from "@fogarr/module-lists/domain/visibility";
-import { errorText } from "@/core/api";
+import { failureText } from "@/core/api";
 import { Button, SelectField, TextField } from "@/ui";
 
 export interface ListFormValue {
@@ -75,7 +75,7 @@ export function ListForm({
       ) : null}
       {error ? (
         <p role="alert" className="text-sm text-danger">
-          {errorText(error) ?? t("core.server.unreachable")}
+          {failureText(error, t)}
         </p>
       ) : null}
       <div className="flex flex-wrap gap-2">

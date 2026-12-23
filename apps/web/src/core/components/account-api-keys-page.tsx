@@ -3,7 +3,7 @@ import { useFormatter, useTranslations } from "use-intl";
 import { useApiKeys, useCreateApiKey, useHouseholds, useRemoveApiKey } from "@fogarr/core/client";
 import type { ApiKey, ApiKeyCreated } from "@fogarr/core/contract";
 import { API_KEY_DEFAULT_EXPIRY_DAYS, API_KEY_EXPIRY_DAYS, API_KEY_NAME_MAX_LENGTH, type ApiKeyExpiryDays } from "@fogarr/core/kernel";
-import { errorText } from "@/core/api";
+import { failureText } from "@/core/api";
 import { Button, Card, ConfirmDialog, SelectField, TextField } from "@/ui";
 
 const ALL_HOUSEHOLDS = "";
@@ -60,7 +60,7 @@ function CreateApiKeyForm({ onCreated }: { onCreated(created: ApiKeyCreated): vo
         />
         {create.isError ? (
           <p role="alert" className="text-sm text-danger" data-testid="api-key-create-error">
-            {errorText(create.error) ?? t("core.server.unreachable")}
+            {failureText(create.error, t)}
           </p>
         ) : null}
         <Button type="submit" className="self-start" disabled={create.isPending}>
@@ -169,7 +169,7 @@ function ApiKeyItem({ apiKey, onRevoke }: { apiKey: ApiKey; onRevoke(apiKey: Api
  */
 export function AccountApiKeysPage() {
   const t = useTranslations();
-  const { data, isPending, isError } = useApiKeys();
+  const { data, isPending, isError, error } = useApiKeys();
   const remove = useRemoveApiKey();
   const [created, setCreated] = useState<ApiKeyCreated | null>(null);
   const [target, setTarget] = useState<ApiKey | null>(null);
@@ -189,7 +189,7 @@ export function AccountApiKeysPage() {
         {isPending ? <p className="text-sm text-muted">{t("common.loading")}</p> : null}
         {isError ? (
           <p role="alert" className="text-sm text-danger">
-            {t("core.server.unreachable")}
+            {failureText(error, t)}
           </p>
         ) : null}
         {data && items.length === 0 ? (
@@ -218,7 +218,7 @@ export function AccountApiKeysPage() {
         <p>{t("core.apiKeys.revokeBody")}</p>
         {remove.isError ? (
           <p role="alert" className="text-danger">
-            {errorText(remove.error) ?? t("core.server.unreachable")}
+            {failureText(remove.error, t)}
           </p>
         ) : null}
       </ConfirmDialog>

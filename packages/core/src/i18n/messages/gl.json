@@ -22,6 +22,7 @@
       "apiRevision": "Revisión da API",
       "connected": "Conectado a {name}",
       "unreachable": "Non se puido conectar co servidor",
+      "failed": "O servidor tivo un problema e non puido responder. Agarda un momento e volve probar",
       "notFogarr": "Neste enderezo non hai un servidor de fogarr"
     },
     "module": {
@@ -157,6 +158,7 @@
     "no": "Non"
   },
   "errors": {
+    "INTERNAL_SERVER_ERROR": "O servidor fallou ao facer isto. Volve probar e, se segue igual, dálle este código a quen administra a instalación: {requestId}",
     "UNAUTHORIZED": "Tes que iniciar sesión",
     "NOT_FOUND": "Non se atopou",
     "unknown": "Ocorreu un erro inesperado"

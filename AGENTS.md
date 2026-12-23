@@ -222,6 +222,11 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   qué cambia), el paso de las notificaciones, los enlaces a las tiendas, la tarjeta en la aplicación
   y medir los requisitos en una Raspberry Pi. Nadie ha probado un certificado real de Let's Encrypt. Sus
   decisiones están confirmadas (2026-12-23) en la propuesta.
+- **Errores inesperados** (RNF-NUC-11): se pasan ENTEROS al registro (`logger.error({ requestId, err })`) y
+  `core/kernel/describe-error.ts` elige qué sale (tipo, código, tabla y restricción, campos de una validación, traza, y el
+  mensaje sin lo interpolado); un `err` que sea texto se registra tal cual, y varios trabajos aún pasan `error.message`. La
+  respuesta es siempre `errors.INTERNAL_SERVER_ERROR` con el `X-Request-Id`: la dan `createApiHandler` y
+  `app.onError`. En la web, todo fallo se explica con `failureText(error, t)` de `@/core/api`.
 - **Segundo factor y SSO** (RF-NUC-15 y 16, API revisión 28;
   `docs/cambios/2026-12-20-segundo-factor-y-sso.md`): TOTP opcional; el plugin `twoFactor` de
   Better Auth solo lleva el segundo paso (`core/auth/two-factor`) y la gestión es propia

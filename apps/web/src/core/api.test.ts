@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { errorCode, errorStatus, onUnauthorized, queryClient, SESSION_PROBE } from "./api";
+import { errorCode, errorStatus, errorText, failureText, onUnauthorized, queryClient, SESSION_PROBE } from "./api";
 
 const fail = (status: number) => async () => {
   throw Object.assign(new Error("fallo"), { status, code: status === 401 ? "UNAUTHORIZED" : "OTRO" });
@@ -36,5 +36,18 @@ describe("cliente de la API: sesión perdida", () => {
     onUnauthorized(handler);
     await expect(queryClient.fetchQuery({ queryKey: ["me"], queryFn: fail(401), meta: { [SESSION_PROBE]: true } })).rejects.toThrow();
     expect(handler).not.toHaveBeenCalled();
+  });
+});
+
+describe("RNF-NUC-11: qué se dice de un fallo", () => {
+  const t = (key: string) => key;
+
+  it("RNF-NUC-11: sin respuesta es «no hay conexión»; un 5xx de fogarr lleva su texto; el de un proxy, uno propio", () => {
+    expect(failureText(new TypeError("Failed to fetch"), t)).toBe("core.server.unreachable");
+    expect(failureText({ status: 500, code: "INTERNAL_SERVER_ERROR", message: "Ha fallado. Código: abc" }, t)).toBe("Ha fallado. Código: abc");
+    const proxy = { status: 502, code: "BAD_GATEWAY", message: "Bad Gateway", data: { status: 502, headers: {}, body: "<html>" } };
+    expect(errorText(proxy)).toBeNull();
+    expect(failureText(proxy, t)).toBe("core.server.failed");
+    expect(failureText({ status: 409, code: "CONFLICT", message: "Ya existe" }, t)).toBe("Ya existe");
   });
 });

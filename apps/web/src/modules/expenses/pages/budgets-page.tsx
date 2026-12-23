@@ -7,7 +7,7 @@ import { addMonths, BUDGET_STATUSES, budgetProgress } from "@fogarr/module-expen
 import { MAX_AMOUNT_CENTS } from "@fogarr/module-expenses/domain/splits";
 import { formatAmountInput, parseAmount } from "@fogarr/module-expenses/domain/split-draft";
 import type { Category } from "@fogarr/module-expenses/domain/types";
-import { errorText } from "@/core/api";
+import { failureText } from "@/core/api";
 import { can, type HouseholdView } from "@/core/household";
 import { Button, Card, cn, ConfirmDialog, ProgressBar, TextField, type ProgressTone } from "@/ui";
 import { ExpensesTabs } from "../components/expenses-tabs";
@@ -40,7 +40,7 @@ function BudgetForm({ label, initialCents, hint, pending, error, onSubmit, onCan
       ) : null}
       {error ? (
         <p role="alert" className="text-sm text-danger">
-          {errorText(error) ?? t("core.server.unreachable")}
+          {failureText(error, t)}
         </p>
       ) : null}
       <div className="flex gap-2">
@@ -256,7 +256,7 @@ export function BudgetsPage({ household, month, onMonth }: { household: Househol
         <p>{t("expenses.budgets.removeBody", { month: data ? monthName(data.currentMonth) : "" })}</p>
         {remove.isError ? (
           <p role="alert" className="text-danger">
-            {errorText(remove.error) ?? t("core.server.unreachable")}
+            {failureText(remove.error, t)}
           </p>
         ) : null}
       </ConfirmDialog>

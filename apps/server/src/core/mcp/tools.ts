@@ -50,6 +50,7 @@ interface CatalogEntry {
 
 export interface McpCall {
   actor: Actor;
+  requestId?: string;
   acceptLanguage: string | null;
   signal: AbortSignal;
 }
@@ -175,7 +176,7 @@ export function createMcpCatalog(deps: McpDeps, moduleTools: ReadonlyArray<{ mod
     } catch (error) {
       const t = deps.translator(locale);
       if (isDomainError(error)) return fail(error.code, domainErrorMessage(t, error.code, entry.moduleId), error.data);
-      deps.logger.error({ err: error, tool: entry.name }, "error no controlado en una herramienta MCP");
+      deps.logger.error({ requestId: call.requestId, tool: entry.name, err: error }, "error no controlado en una herramienta MCP");
       return fail("INTERNAL_ERROR", t("errors.unknown"));
     } finally {
       // Nunca los argumentos ni la respuesta: llevan importes y nombres.

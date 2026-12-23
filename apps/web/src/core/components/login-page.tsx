@@ -19,6 +19,7 @@ const FAILURE_KEYS = {
   invalid: "core.auth.invalidCredentials",
   rateLimited: "core.auth.tooManyAttempts",
   unavailable: "core.server.unreachable",
+  serverFailed: "core.server.failed",
   ssoUnavailable: "errors.SSO_UNAVAILABLE",
   sessionNotKept: "core.auth.sessionNotKept",
   expired: "core.auth.secondFactorExpired",
@@ -29,6 +30,7 @@ const CODE_FAILURE_KEYS = {
   retry: "core.auth.secondFactorRetry",
   rateLimited: "core.auth.tooManyAttempts",
   unavailable: "core.server.unreachable",
+  serverFailed: "core.server.failed",
 } as const satisfies Record<CodeFailure, string>;
 
 export interface LoginPageProps {
@@ -205,6 +207,7 @@ function SecondFactorStep({ onVerified, onRestart }: { onVerified(): Promise<voi
   const [code, setCode] = useState("");
   const [pending, setPending] = useState(false);
   const [failure, setFailure] = useState<CodeFailure | null>(null);
+  const [failureText, setFailureText] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
 
   // Al llegar, al cambiar de clase de código y tras un fallo, el cursor queda en el campo.
@@ -223,6 +226,7 @@ function SecondFactorStep({ onVerified, onRestart }: { onVerified(): Promise<voi
     // Con `retry` y sin conexión el código sigue valiendo: no se borra.
     if (result.reason === "invalidCode") setCode("");
     setFailure(result.reason);
+    setFailureText(result.message ?? null);
     setPending(false);
   }
 
@@ -253,7 +257,7 @@ function SecondFactorStep({ onVerified, onRestart }: { onVerified(): Promise<voi
         />
         {failure ? (
           <p role="alert" className="text-sm text-danger" data-testid="second-factor-error">
-            {t(failure === "invalidCode" && recovery ? "core.auth.invalidRecoveryCode" : CODE_FAILURE_KEYS[failure])}
+            {failureText ?? t(failure === "invalidCode" && recovery ? "core.auth.invalidRecoveryCode" : CODE_FAILURE_KEYS[failure])}
           </p>
         ) : null}
         <Button type="submit" disabled={pending}>

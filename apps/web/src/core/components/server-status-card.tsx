@@ -1,5 +1,6 @@
 import { useTranslations } from "use-intl";
 import { useServerMeta } from "@fogarr/core/client";
+import { failureText } from "@/core/api";
 import { Button, Card } from "@/ui";
 
 function Row({ label, value, testId }: { label: string; value: string; testId?: string }) {
@@ -18,14 +19,14 @@ function Row({ label, value, testId }: { label: string; value: string; testId?: 
  */
 export function ServerStatusCard() {
   const t = useTranslations();
-  const { data, isPending, isError, refetch } = useServerMeta();
+  const { data, isPending, isError, error, refetch } = useServerMeta();
   return (
     <Card title={t("core.server.title")}>
       {isPending ? <p className="text-sm text-muted">{t("common.loading")}</p> : null}
       {isError ? (
         <>
           <p role="alert" className="text-sm text-danger">
-            {t("core.server.unreachable")}
+            {failureText(error, t)}
           </p>
           <Button variant="secondary" onClick={() => void refetch()}>
             {t("common.retry")}

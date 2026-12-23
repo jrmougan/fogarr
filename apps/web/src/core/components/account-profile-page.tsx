@@ -5,7 +5,7 @@ import { useTranslations } from "use-intl";
 import { useUpdateMe } from "@fogarr/core/client";
 import { isLocale, LOCALES, type Locale } from "@fogarr/core/i18n";
 import { isSingleEmoji } from "@fogarr/core/lib/text";
-import { errorStatus, errorText } from "@/core/api";
+import { errorStatus, failureText } from "@/core/api";
 import type { Session } from "@/core/auth";
 import { chooseLocale, getLocale } from "@/core/i18n";
 import { Button, Card, CheckboxField, ConfirmDialog, SelectField, TextField } from "@/ui";
@@ -103,7 +103,7 @@ export function AccountProfilePage({ session }: { session: Session }) {
             </div>
             {avatarImage.isError ? (
               <p role="alert" className="text-sm text-danger" data-testid="account-avatar-image-error">
-                {errorText(avatarImage.error) ?? t("core.server.unreachable")}
+                {failureText(avatarImage.error, t)}
               </p>
             ) : null}
           </div>
@@ -126,7 +126,7 @@ export function AccountProfilePage({ session }: { session: Session }) {
         />
         {update.isError ? (
           <p role="alert" className="text-sm text-danger" data-testid="account-profile-error">
-            {errorStatus(update.error) === 400 ? t("errors.VALIDATION_ERROR") : (errorText(update.error) ?? t("core.server.unreachable"))}
+            {errorStatus(update.error) === 400 ? t("errors.VALIDATION_ERROR") : failureText(update.error, t)}
           </p>
         ) : null}
         {saved ? (

@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { API_REVISION } from "@fogarr/api/revision";
@@ -29,7 +29,23 @@ describe("ServerStatusCard", () => {
     expect(requests).toEqual(["/api/v1/meta"]);
   });
 
-  it("avisa si no hay servidor y permite reintentar; los textos salen en el idioma pedido", async () => {
+  it("RNF-NUC-11: distingue «no hay conexión», «el servidor ha fallado» y el fallo que explica el propio servidor", async () => {
+    const answers: Array<() => Response> = [
+      () => {
+        throw new TypeError("Failed to fetch");
+      },
+      () => new Response("<html>502</html>", { status: 502, headers: { "Content-Type": "text/html" } }),
+      () => Response.json({ defined: false, code: "INTERNAL_SERVER_ERROR", status: 500, message: "El servidor ha fallado. Código: req-1" }, { status: 500 }),
+    ];
+    await renderWithApp(<ServerStatusCard />, { fetch: async () => (answers.shift() ?? (() => Response.json(meta)))() });
+    expect((await screen.findByRole("alert")).textContent).toBe("No se pudo conectar con el servidor");
+    await userEvent.click(screen.getByRole("button"));
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("El servidor ha tenido un problema"));
+    await userEvent.click(screen.getByRole("button"));
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toBe("El servidor ha fallado. Código: req-1"));
+  });
+
+  it("avisa si el servidor no puede responder y permite reintentar; los textos salen en el idioma pedido", async () => {
     let calls = 0;
     await renderWithApp(<ServerStatusCard />, {
       locale: "en",
@@ -38,7 +54,7 @@ describe("ServerStatusCard", () => {
         return calls === 1 ? new Response(null, { status: 503 }) : Response.json(meta);
       },
     });
-    expect((await screen.findByRole("alert")).textContent).toBe("Could not reach the server");
+    expect((await screen.findByRole("alert")).textContent).toContain("The server had a problem");
     await userEvent.click(screen.getByRole("button", { name: "Retry" }));
     expect((await screen.findByTestId("instance-name")).textContent).toBe("Casa de pruebas");
   });

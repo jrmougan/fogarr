@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslations } from "use-intl";
-import { errorStatus, errorText } from "@/core/api";
+import { errorStatus, failureText } from "@/core/api";
 
 interface Mutation<Input, Output> {
   mutateAsync(input: Input): Promise<Output>;
@@ -39,5 +39,5 @@ export function useOneShot() {
 /** Texto de un error de la gestión de la seguridad de la cuenta. */
 export function useSecurityErrorText() {
   const t = useTranslations();
-  return (error: unknown): string => (errorStatus(error) === 429 ? t("core.auth.tooManyAttempts") : (errorText(error) ?? t("core.server.unreachable")));
+  return (error: unknown): string => (errorStatus(error) === 429 ? t("core.auth.tooManyAttempts") : failureText(error, t));
 }
