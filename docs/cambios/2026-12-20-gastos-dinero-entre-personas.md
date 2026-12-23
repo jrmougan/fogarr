@@ -35,7 +35,9 @@ Tutores:
    `OWNER` y `ADMIN`.
 8. Lo cargado queda en cada gasto (`expenses_split_charge`). Editarlo conserva los tutores de entonces.
 9. Lo que el menor ya debía lo asumen sus tutores al nombrarlos, a partes iguales, con su asiento. Ya es de
-   ellos: cambiar o quitar tutores no lo mueve. Lo que se le debe a él sigue siendo suyo.
+   ellos: cambiar o quitar tutores no lo mueve. Cada deuda recuerda el gasto o el pago que la causó: si ese gasto se
+   abarata o se borra, se devuelve a quien la asumió, y deshacer la corrección deja los mismos saldos. Lo que
+   se le debe a él sigue siendo suyo, y nunca se le debe más de lo que ha puesto.
 10. Si un tutor sale, responden los demás; si no queda ninguno o el menor pasa a tener cuenta, los gastos
     nuevos vuelven a ser suyos.
 

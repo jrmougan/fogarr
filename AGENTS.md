@@ -709,7 +709,8 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   `docs/cambios/2026-12-20-gastos-dinero-entre-personas.md`): *tutores*: lo que se carga a cada tutor vive en
   `expenses_split_charge`, por gasto, y quien escriba partes escribe sus cargos con la MISMA función
   (`server/guardians.service.ts`); la deuda que el menor ya tenía la asumen al nombrarlos con un asiento propio
-  (`expenses_guardian_transfer`): calcularla al vuelo volvería a reclamar lo ya pagado. *Pasar a compartido* (`share.service.ts`): `inBothHouseholds` de
+  (`expenses_guardian_transfer`): calcularla al vuelo volvería a reclamar lo ya pagado. Cada
+  traspaso guarda su causa y solo `transfersForChange` decide cuánto queda de él. *Pasar a compartido* (`share.service.ts`): `inBothHouseholds` de
   `@/core/households` es el ÚNICO sitio que abre una transacción sobre dos hogares; el rastro
   (`expenses_shared_expense`) hace que repetirlo diga dónde está el gasto. *Saldar cuentas*
   (`closing.service.ts`): consume `core.household.statusChanged` y propone los pagos del plan con
