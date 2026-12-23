@@ -12,7 +12,7 @@ Cuenta, sesiones y ciclo de vida del hogar (`docs/cambios/2026-12-20-cuenta-y-ci
 
 - Nuevos `core.sessions.list` · `remove` (409 `CURRENT_SESSION`) · `removeOthers` y `core.me.securityEvents`. Solo con sesión web.
 - Nuevos `core.me.removalCheck` y `core.me.remove` (403 `PASSWORD_INCORRECT`, `CONFIRMATION_REQUIRED`; 409 `SOLE_OWNER`, `LAST_ADMIN`). Solo con sesión web.
-- Nuevos `core.households.setType` (409 `INVALID_TYPE_CHANGE`), `transferOwnership` y `remove` (sesión web; 422 `CONFIRM_NAME_MISMATCH`; 403 `PASSWORD_INCORRECT`, `CONFIRMATION_REQUIRED`).
+- Nuevos `core.households.setType` (409 `INVALID_TYPE_CHANGE`), `transferOwnership` (una clave de API, 403, tampoco con `members.update` a `OWNER`) y `remove` (sesión web; 422 `CONFIRM_NAME_MISMATCH`; 403 `PASSWORD_INCORRECT`, `CONFIRMATION_REQUIRED`).
 - `core.apiKeys.create` admite `readOnly` y las claves lo devuelven. Toda escritura con una de ellas responde 403 `API_KEY_READ_ONLY`, nuevo error común.
 - `core.invites.create` admite `claimMemberId` (409 `MEMBER_ALREADY_CLAIMED`); las invitaciones devuelven `claimMember`. `invites.preview` gana `claim`, `claimMember` y el estado `claimed`; `invites.claim`, 409 `MEMBER_ALREADY_CLAIMED` y `CLAIM_HAS_MEMBERSHIP`.
 

@@ -454,7 +454,7 @@
         "expired": "Esta invitación ha caducado. Pide un enlace nuevo a quien te invitó",
         "exhausted": "Esta invitación ya se ha usado. Pide un enlace nuevo a quien te invitó",
         "closed": "Este hogar ya no admite miembros nuevos",
-        "claimed": "La persona a la que iba dirigido este enlace ya tiene cuenta en el hogar. Si eres tú, inicia sesión; si no, pide otra invitación"
+        "claimed": "Este enlace era para la ficha de una persona que ya tiene cuenta o que ya no está en el hogar. Si es tu cuenta, inicia sesión; si no, pide otra invitación"
       },
       "registerJoins": "Al crear la cuenta te unes al hogar que te invita. Tendrás además un hogar personal, solo para ti",
       "claimFor": "Para vincular a {name}",
@@ -2029,7 +2029,7 @@
     "CURRENT_SESSION": "Esta es la sesión que estás usando. Ciérrala desde «Cerrar sesión»",
     "INVALID_TYPE_CHANGE": "Solo un grupo se puede convertir en hogar",
     "CONFIRM_NAME_MISMATCH": "El nombre no coincide con el del hogar",
-    "MEMBER_ALREADY_CLAIMED": "Ese miembro ya tiene una cuenta",
+    "MEMBER_ALREADY_CLAIMED": "Ese miembro ya tiene cuenta o ya no está en el hogar",
     "CLAIM_HAS_MEMBERSHIP": "Ya tuviste tu propia ficha en este hogar, así que no puedes ocupar otra. Pide una invitación normal",
     "unknown": "Ha ocurrido un error inesperado"
   }

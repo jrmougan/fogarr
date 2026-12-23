@@ -3,7 +3,7 @@ import type { FirstSteps } from "@fogarr/core/contract";
 import { householdPolicy } from "@fogarr/core/kernel";
 import { hasDevices } from "@/core/devices";
 import type { HouseholdContext } from "@/core/kernel";
-import { requirePermission } from "@/core/permissions";
+import { requirePermission, requireWritingActor } from "@/core/permissions";
 import { closed } from "./state";
 
 // Tarjeta «Primeros pasos» del miembro actual (docs/spec/01-nucleo.md, RF-NUC-04). Es una
@@ -56,6 +56,7 @@ export async function getFirstSteps(ctx: HouseholdContext, options: FirstStepsOp
  * miembro: vale con el hogar archivado, y repetirlo no cambia nada.
  */
 export async function closeFirstSteps(ctx: HouseholdContext, options: FirstStepsOptions): Promise<FirstSteps> {
+  requireWritingActor(ctx.actor);
   requirePermission(ctx, "core.household.read");
   await ctx.db
     .updateTable("core_member")

@@ -75,20 +75,24 @@ async function membershipsOf(db: Kysely<DB>, userId: string): Promise<Membership
 }
 
 /**
- * Hogares que se quedarían sin propietario: soy el único `OWNER` activo con cuenta. También archivados,
+ * Hogares que se quedarían sin propietario: soy el único `OWNER` activo con una cuenta que puede entrar. También archivados,
  * y aunque no haya nadie más: ni se borran ni se dejan huérfanos sin decirlo.
  */
-async function soleOwnerships(db: Kysely<DB>, userId: string, memberships: readonly Membership[]): Promise<Array<{ id: string; name: string; canTransfer: boolean }>> {
+async function soleOwnerships(db: Kysely<DB>, userId: string, memberships: readonly Membership[], options: { lock?: boolean } = {}): Promise<Array<{ id: string; name: string; canTransfer: boolean }>> {
   const owned = memberships.filter((item) => item.isOwner && !item.isPersonal);
   if (owned.length === 0) return [];
-  const others = await db
-    .selectFrom("core_member")
-    .select(["householdId", "role"])
-    .where("householdId", "in", owned.map((item) => item.householdId))
-    .where("status", "=", "ACTIVE")
-    .where("userId", "is not", null)
-    .where("userId", "!=", userId)
-    .execute();
+  const query = db
+    .selectFrom("core_member as m")
+    .innerJoin("core_user as u", "u.id", "m.userId")
+    .select(["m.householdId", "m.role"])
+    .where("m.householdId", "in", owned.map((item) => item.householdId))
+    .where("m.status", "=", "ACTIVE")
+    .where("m.userId", "!=", userId)
+    // Quien tiene la cuenta desactivada no puede entrar: no cuenta como propietario ni puede recibirlo.
+    .where("u.disabledAt", "is", null)
+    .orderBy("u.id");
+  // Al borrar, bloqueadas: desactivar a la vez al otro propietario dejaría el hogar sin nadie que entre.
+  const others = await (options.lock ? query.forShare("u") : query).execute();
   return owned
     .map((item) => ({ item, rest: others.filter((other) => other.householdId === item.householdId) }))
     .filter(({ rest }) => !rest.some((other) => other.role === "OWNER"))
@@ -184,7 +188,7 @@ async function removeOnce(identity: ConfirmedIdentity, input: AccountRemoveInput
     .execute(async (trx) => {
       const { memberships, isAdmin } = await lockEverything(trx, userId);
       await identity.recheck(trx);
-      const blockers = await soleOwnerships(trx, userId, memberships);
+      const blockers = await soleOwnerships(trx, userId, memberships, { lock: true });
       if (blockers.length > 0) {
         throw new PolicyError("SOLE_OWNER", "Es la única persona propietaria de algún hogar", { households: blockers.map(({ id, name }) => ({ id, name })) });
       }

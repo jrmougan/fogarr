@@ -2,7 +2,7 @@ import type { HouseholdSetTypeInput, HouseholdTransferInput } from "@fogarr/core
 import { canChangeType, ForbiddenError, NotFoundError, PolicyError, type MemberRole } from "@fogarr/core/kernel";
 import { emit } from "@/core/events";
 import type { HouseholdContext } from "@/core/kernel";
-import { requirePermission, requireWritable } from "@/core/permissions";
+import { requirePermission, requirePerson, requireWritable } from "@/core/permissions";
 import { inHouseholdTransaction } from "./household-row";
 
 /**
@@ -34,6 +34,7 @@ const notAllowed = (message: string) => new PolicyError("POLICY_NOT_ALLOWED", me
  */
 export async function transferOwnership(ctx: HouseholdContext, input: HouseholdTransferInput): Promise<void> {
   requirePermission(ctx, "core.household.transferOwnership");
+  requirePerson(ctx.actor);
   if (ctx.household.type === "PERSONAL") throw notAllowed("El hogar personal no cambia de propietario");
   if (input.memberId === ctx.member.id) throw notAllowed("Ya eres quien tiene la propiedad");
   await inHouseholdTransaction(ctx, async (tx) => {

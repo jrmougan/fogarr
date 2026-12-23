@@ -15,7 +15,7 @@ import { createId } from "@fogarr/core/lib/ids";
 import { instantFromDb, type DB, type TenantDb } from "@/core/db";
 import { emit, emitFrom, type EventSource } from "@/core/events";
 import type { HouseholdContext } from "@/core/kernel";
-import { requirePermission, requireWritable, requireWritingActor } from "@/core/permissions";
+import { requirePermission, requireWritable, requirePerson, requireWritingActor } from "@/core/permissions";
 import { leaveRotations, unassignMember } from "@/core/reminders";
 import { inHouseholdTransaction } from "./household-row";
 
@@ -72,16 +72,18 @@ async function activeMember(db: TenantDb, memberId: string): Promise<MemberRow> 
   return row;
 }
 
-async function countActive(db: TenantDb, role?: MemberRole): Promise<number> {
-  let query = db.selectFrom("core_member").select("id").where("status", "=", "ACTIVE");
-  if (role) query = query.where("role", "=", role);
-  return (await query.execute()).length;
+async function countActive(db: TenantDb): Promise<number> {
+  return (await db.selectFrom("core_member").select("id").where("status", "=", "ACTIVE").execute()).length;
 }
 
 /** Siempre queda al menos un `OWNER` activo (RF-NUC-35). Se llama con el hogar bloqueado. */
-async function assertNotLastOwner(db: TenantDb, target: MemberRow): Promise<void> {
+async function assertNotLastOwner(tx: { db: TenantDb; global: Transaction<DB> }, target: MemberRow): Promise<void> {
   if (target.role !== "OWNER") return;
-  if ((await countActive(db, "OWNER")) <= 1) throw new PolicyError("LAST_OWNER", "El hogar no puede quedarse sin propietario");
+  const others = await tx.db.selectFrom("core_member").select("userId").where("status", "=", "ACTIVE").where("role", "=", "OWNER").where("id", "!=", target.id).execute();
+  const userIds = others.flatMap((owner) => owner.userId ?? []);
+  // Uno con la cuenta desactivada no puede entrar: el hogar quedaría en manos de nadie. Bloqueadas, por si la desactivan a la vez.
+  const enabled = userIds.length === 0 ? [] : await tx.global.selectFrom("core_user").select("id").where("id", "in", userIds).where("disabledAt", "is", null).orderBy("id").forShare().execute();
+  if (enabled.length === 0) throw new PolicyError("LAST_OWNER", "El hogar no puede quedarse sin propietario");
 }
 
 export interface MemberLimits {
@@ -144,6 +146,7 @@ export async function updateMember(
     const target = await activeMember(tx.db, input.memberId);
     const role = input.role ?? target.role;
     if (role !== target.role) {
+      if (role === "OWNER") requirePerson(ctx.actor);
       const verdict = checkRoleChange({
         actorRole: ctx.member.role,
         self,
@@ -153,7 +156,7 @@ export async function updateMember(
       });
       if (verdict === "forbidden") throw new ForbiddenError("Sin permiso para ese cambio de rol", { permission: "core.member.manage" });
       if (verdict === "policy") throw new PolicyError("POLICY_NOT_ALLOWED", "Un miembro sin cuenta solo puede ser MEMBER o LIMITED");
-      await assertNotLastOwner(tx.db, target);
+      await assertNotLastOwner(tx, target);
     }
     const displayName = input.displayName ?? target.displayName;
     await tx.db.updateTable("core_member").set({ displayName, role, updatedAt: ctx.now }).where("id", "=", target.id).execute();
@@ -253,7 +256,7 @@ export async function removeMember(
     if (!self && !canRemoveMember(ctx.member.role, target.role)) {
       throw new ForbiddenError("Sin permiso para expulsar a ese miembro", { permission: "core.member.manage" });
     }
-    await assertNotLastOwner(tx.db, target);
+    await assertNotLastOwner(tx, target);
     const status = self ? "LEFT" : "REMOVED";
     // Solo se anonimiza a quien no tiene cuenta; la respuesta dice si se aplicó DE VERDAD.
     const anonymized = !self && input.anonymize === true && target.userId === null;
