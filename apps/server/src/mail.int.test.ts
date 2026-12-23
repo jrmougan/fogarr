@@ -7,7 +7,7 @@ import { scanReminders } from "@/core/reminders";
 import { integrationDatabaseAvailable } from "@/core/testing/integration";
 import { seedExpenses } from "@/modules/expenses/seed";
 import { coreJobs } from "./bootstrap";
-import { MINUTE, startNoticeMailHarness, type Home, type NoticeMailHarness, type Person } from "./notice-mail.harness";
+import { MINUTE, PASSWORD, startNoticeMailHarness, type Home, type NoticeMailHarness, type Person } from "./notice-mail.harness";
 
 // Avisos por correo (RF-NUC-92) de extremo a extremo contra PostgreSQL real y un servidor SMTP FALSO
 // y local. Ningún correo sale de la máquina.
@@ -431,6 +431,28 @@ describe.skipIf(!integrationDatabaseAvailable())("avisos por correo (PostgreSQL 
     expect(h.mailsTo(berta)).toHaveLength(1);
     await deliverPendingEmail({ now: after(45) });
     expect(subjectOf(berta).at(-1)).toBe("2 avisos en Casa");
+  });
+
+  it("RF-NUC-28, RF-NUC-92: un hogar a la espera de borrarse no escribe; el aviso del borrado y el de su recuperación, sí, y después sale lo que siga siendo reciente", async () => {
+    const personal = createId();
+    await h.db().insertInto("core_household").values({ id: personal, name: "Personal", type: "PERSONAL", timezone: "Europe/Madrid", createdByUserId: berta.id }).execute();
+    await h.db().insertInto("core_member").values({ id: createId(), householdId: personal, userId: berta.id, displayName: "Berta", role: "OWNER" }).execute();
+    // Con la hora real: el borrado y la recuperación van por la API.
+    const now = new Date();
+    const due = after(20, now);
+    await h.notice(ana, casa, [berta], {}, now);
+    const removed = await ana.send("DELETE", `/api/v1/households/${casa.id}`, { confirmName: "Casa", password: PASSWORD });
+    expect(removed.status, removed.text).toBe(200);
+
+    expect(await deliverPendingEmail({ now: due })).toMatchObject({ mails: 1, sent: 1, skipped: 0 });
+    expect(subjectOf(berta)).toEqual(["Se va a borrar el hogar «Casa»"]);
+    expect(await statuses(casa, berta)).toEqual(["PENDING"]);
+
+    const restored = await ana.send("POST", `/api/v1/household-removals/${casa.id}/restore`);
+    expect(restored.status, restored.text).toBe(200);
+    await deliverPendingEmail({ now: due });
+    expect(subjectOf(berta).slice(1).sort()).toEqual(["Compra del sábado · Casa", "Se ha recuperado el hogar «Casa»"]);
+    expect(h.mailsTo(ana)).toEqual([]);
   });
 
   it("RF-NUC-92: un nombre de hogar o un título con saltos de línea no crea cabeceras, y el HTML sale escapado", async () => {

@@ -34,8 +34,11 @@ al reabrir un hogar archivado.
   `core_household` gana `removalRequestedAt`, `removalDueAt` y `removalRequestedByUserId`.
 - El cierre se aplica en los puntos únicos: `loadHouseholdContext` (API, claves, dispositivos, MCP y
   búsqueda), `HouseholdTx.lock` (escrituras en vuelo), `forEachHousehold` y `forEachCoreHousehold`
-  (trabajos y recordatorios), `resolveInvite`, la entrega de eventos y de push, y la generación de
-  exportaciones. `households.list` y `me.get` lo omiten.
+  (trabajos y recordatorios), `resolveInvite`, la entrega de eventos, de push y de correo, y la generación de
+  exportaciones. `households.list`, `me.get` y las preferencias de avisos lo omiten.
+- Los dos avisos (se va a borrar, se ha recuperado) son `core.account.…` en el hogar personal: salen por push y por
+  correo aunque el hogar esté silenciado. Lo que el hogar cerrado tenía por enviar espera, y si se recupera sale
+  mientras tenga menos de 24 horas.
 - `householdRemovals.list` y `.restore` van aparte, solo con sesión web: así un cliente antiguo no
   confunde un hogar cerrado con uno normal.
 - Los eventos pendientes esperan en su tabla y se entregan si se recupera.
