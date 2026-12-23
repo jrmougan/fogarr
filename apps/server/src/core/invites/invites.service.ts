@@ -270,7 +270,7 @@ export async function createInvite(ctx: HouseholdContext, input: InviteCreateInp
 }
 
 /** Quien crea la invitación espera la respuesta. */
-const INVITE_MAIL_TIMEOUT_MS = 10_000;
+const INVITE_MAIL_TIMEOUT_MS = 20_000;
 
 /**
  * Envía el enlace, en el idioma del hogar. Nunca lanza. Quien lo recibe puede no conocer esta

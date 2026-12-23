@@ -77,7 +77,7 @@ describe("RF-NUC-05 (pantalla de estado)", () => {
       { id: "mail", level: "warning", reason: "mailInsecure", params: {} },
       { id: "otra", level: "warning", reason: "mailFailing", params: { failedAt: "2026-12-20T10:00:00.000Z", code: "QUANTUM" } },
     ]);
-    expect(item("mail").getByText(/Falló el 20 dic 2026.*: el servidor de correo rechaza el usuario o la contraseña/)).toBeDefined();
+    expect(item("mail").getByText(/Falla desde el 20 dic 2026.*: el servidor de correo rechaza el usuario o la contraseña/)).toBeDefined();
     expect(screen.getByText("El correo viaja sin cifrar")).toBeDefined();
     expect(item("otra").getByText(/error inesperado/)).toBeDefined();
   });

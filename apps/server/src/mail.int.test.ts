@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createId } from "@fogarr/core/lib/ids";
 import { logger } from "@/core/kernel";
-import { configureMail, mailSettings, type MailSettings } from "@/core/mail";
+import { configureMail, MailError, mailSettings, type MailSettings } from "@/core/mail";
 import { deliverPendingEmail, EMAIL_DELIVER_JOB, EMAIL_MAX_ATTEMPTS, EMAIL_WAIT_MS, emailRetryDelayMs } from "@/core/notifications";
 import { scanReminders } from "@/core/reminders";
 import { integrationDatabaseAvailable } from "@/core/testing/integration";
@@ -205,6 +205,40 @@ describe.skipIf(!integrationDatabaseAvailable())("avisos por correo (PostgreSQL 
     expect(h.mailsTo(berta)[0]?.text).not.toContain("20,00");
   });
 
+  it("RF-NUC-92, RF-MAN-36, RF-VEH-18: una tarea, una incidencia o una avería cerradas o borradas antes de que salga su aviso no se envían", async () => {
+    await withMail(berta, casa, "maintenance");
+    await withMail(ana, casa, "vehicles");
+    const ok = async (who: Person, method: string, rest: string, body?: unknown) => {
+      const reply = await who.send(method, `/api/v1/households/${casa.id}${rest}`, body);
+      expect(reply.status, `${method} ${rest}: ${reply.text}`).toBeLessThan(300);
+      return reply.json;
+    };
+    const pending = async (type: string) => (await h.rowsOf(casa)).filter((row) => row.type === type && row.emailStatus === "PENDING").length;
+    const forBerta = h.memberOf(casa, berta);
+    const property = await ok(ana, "POST", "/maintenance/properties", { name: "Piso" });
+
+    for (const [method, rest, body] of [["POST", "/resolve", {}], ["POST", "/status", { status: "DISCARDED" }], ["DELETE", "", undefined]] as const) {
+      const issue = await ok(ana, "POST", "/maintenance/issues", { title: "Gotera", assignedToMemberId: forBerta });
+      expect(await pending("maintenance.issue.assigned")).toBe(1);
+      await ok(ana, method, `/maintenance/issues/${issue.id}${rest}`, body);
+      expect(await pending("maintenance.issue.assigned"), rest || "borrada").toBe(0);
+    }
+    const dueDate = new Date().toISOString().slice(0, 10);
+    for (const [method, rest, body] of [["POST", "/complete", { occurrenceSeq: 1 }], ["DELETE", "", undefined]] as const) {
+      const task = await ok(ana, "POST", "/maintenance/tasks", { title: "Purgar", propertyId: property.id, dueDate, assigneeMemberIds: [forBerta] });
+      expect(await pending("maintenance.task.assigned")).toBe(1);
+      await ok(ana, method, `/maintenance/tasks/${task.id}${rest}`, body && { ...body, occurrenceSeq: task.occurrenceSeq });
+      expect(await pending("maintenance.task.assigned"), rest || "borrada").toBe(0);
+    }
+    const vehicle = await ok(ana, "POST", "/vehicles/vehicles", { name: "Coche", type: "CAR", energyType: "GASOLINE" });
+    for (const close of ["PATCH", "DELETE"] as const) {
+      const issue = await ok(berta, "POST", `/vehicles/vehicles/${vehicle.id}/issues`, { title: "Ruido", occurredDate: dueDate });
+      expect(await pending("vehicles.issue.reported")).toBe(1);
+      await ok(berta, close, `/vehicles/vehicles/${vehicle.id}/issues/${issue.id}`, close === "PATCH" ? { status: "RESOLVED" } : undefined);
+      expect(await pending("vehicles.issue.reported"), close).toBe(0);
+    }
+  });
+
   it("RF-NUC-92, RF-GAS-75: descartar la revisión de un ticket retira su correo", async () => {
     const created = await berta.send("POST", `/api/v1/households/${casa.id}/expenses/expenses`, { description: "Súper", amountCents: 1_000, date: "2026-12-01" });
     expect(created.status, created.text).toBe(201);
@@ -343,6 +377,34 @@ describe.skipIf(!integrationDatabaseAvailable())("avisos por correo (PostgreSQL 
     const { connections } = h.smtp;
     await deliverPendingEmail({ now });
     expect(h.smtp.connections).toBe(connections);
+  });
+
+  it("RF-NUC-92: un aviso nuevo no gasta los intentos de los que esperan un reintento", async () => {
+    await h.notice(ana, casa, [berta], {}, T0);
+    h.smtp.reply = (command) => (command === "CONNECT" ? "421 ahora no" : null);
+    let now = DUE;
+    for (let attempt = 1; attempt <= 3; attempt += 1) {
+      await deliverPendingEmail({ now });
+      now = new Date(now.getTime() + emailRetryDelayMs(attempt));
+    }
+    // El primero espera más de lo que dura una reserva: el segundo vence y sale solo.
+    const waiting = (await h.rowsOf(casa, berta))[0];
+    const start = new Date((waiting?.emailNextAttemptAt?.getTime() ?? 0) - 10 * MINUTE);
+    await h.notice(ana, casa, [berta], { params: { title: "Nuevo", name: "Ana" } }, new Date(start.getTime() - EMAIL_WAIT_MS));
+    await deliverPendingEmail({ now: start });
+    const rows = await h.rowsOf(casa, berta);
+    expect(rows.find((row) => row.id === waiting?.id)).toMatchObject({ emailAttempts: 3, emailNextAttemptAt: waiting?.emailNextAttemptAt });
+    expect(rows.find((row) => row.id !== waiting?.id)).toMatchObject({ emailAttempts: 1 });
+  });
+
+  it("RF-NUC-92: lo que quizá ya ha salido se repite una vez, no seis", async () => {
+    await h.notice(ana, casa, [berta], {}, T0);
+    let sends = 0;
+    configureMail({ ...real, transport: { send: async () => { sends += 1; throw new MailError("TIMEOUT", true, true); } } });
+    await deliverPendingEmail({ now: DUE });
+    expect(await statuses(casa, berta)).toEqual(["PENDING"]);
+    for (const minutes of [20, 60, 600]) await deliverPendingEmail({ now: after(minutes) });
+    expect([sends, await statuses(casa, berta)]).toEqual([2, ["FAILED"]]);
   });
 
   it("RF-NUC-92: una dirección rechazada no frena a los demás ni se reintenta; un «ahora no» sí", async () => {

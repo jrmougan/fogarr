@@ -4,7 +4,7 @@ import { createId } from "@fogarr/core/lib/ids";
 import { hashPassword } from "@/core/auth";
 import { loadEnv } from "@/core/config";
 import { logger } from "@/core/kernel";
-import { configureMail, mailSettings, type MailSettings } from "@/core/mail";
+import { configureMail, MailError, mailSettings, type MailSettings } from "@/core/mail";
 import { integrationDatabaseAvailable, integrationDb, jobStates, useFreshDatabase, type FreshDatabase } from "@/core/testing/integration";
 import { holdAccounts, queuedJobRows } from "@/core/testing/password-reset";
 import { startFakeSmtp, type FakeSmtp, type ReceivedMail } from "@/core/testing/smtp";
@@ -245,7 +245,7 @@ describe.skipIf(!integrationDatabaseAvailable())("correo de la cuenta, las invit
       expect(JSON.stringify(keys)).not.toContain("@");
     });
 
-    it("RF-NUC-13 (olvido, enlace anterior): el de un administrador vale hasta que el nuevo sale; entonces solo vale el nuevo", async () => {
+    it("RF-NUC-13 (olvido, enlace anterior): pedirlo no anula el que dio un administrador; al usar uno dejan de valer los dos", async () => {
       const dora = await insertUser("Dora");
       const previous = await createPasswordReset(dora.email, { now: new Date(Date.now() - 1000) });
       expect((await request(dora.email)).status).toBe(202);
@@ -258,8 +258,9 @@ describe.skipIf(!integrationDatabaseAvailable())("correo de la cuenta, las invit
 
       smtp.reply = () => null;
       await runJob(queued[0]?.payload);
-      expect((await linksOf(dora.id)).map((row) => row.identifier)).toEqual([`password-reset:${sha256(tokenIn(onlyMail(dora.email)))}`]);
-      expect((await complete(previous?.token ?? "")).status).toBe(403);
+      expect(await linksOf(dora.id)).toHaveLength(2);
+      expect((await complete(previous?.token ?? "")).status).toBe(200);
+      expect((await complete(tokenIn(onlyMail(dora.email)))).status).toBe(403);
     });
 
     it("RF-NUC-13 (olvido, reintento): el enlace de un envío fallido no vale y el reintento manda otro; un rechazo definitivo no se reintenta", async () => {
@@ -285,6 +286,24 @@ describe.skipIf(!integrationDatabaseAvailable())("correo de la cuenta, las invit
       await runJob(payload);
       const token = tokenIn(onlyMail(elsa.email));
       expect(token).not.toBe(refused);
+      expect((await complete(token)).status).toBe(200);
+    });
+
+    it("RF-NUC-13 (olvido, servidor lento): si el correo puede haber salido, su enlace sigue valiendo y no se manda otro", async () => {
+      const gala = await insertUser("Gala");
+      await request(gala.email);
+      await settlePasswordResetRequests();
+      let token = "";
+      configureMail({
+        ...mailSettings(),
+        transport: {
+          send: async (mail) => {
+            token = /#token=([\w-]+)/.exec(mail.text)?.[1] ?? "";
+            throw new MailError("TIMEOUT", true, true);
+          },
+        },
+      });
+      await runJob(queued[0]?.payload);
       expect((await complete(token)).status).toBe(200);
     });
 
@@ -427,10 +446,10 @@ describe.skipIf(!integrationDatabaseAvailable())("correo de la cuenta, las invit
       expect(mail.html).not.toContain("<img");
 
       smtp.mails.length = 0;
-      await renamed({ member: "Eva\r\nBcc: otra", household: "<img src=x>" }, () => invite({ email: "prima@fuera.test" }));
+      await renamed({ member: "Eva\r\nBcc otra", household: "Casa & Cía" }, () => invite({ email: "prima@fuera.test" }));
       const named = onlyMail("prima@fuera.test");
       expect(named.headers.has("bcc")).toBe(false);
-      expect(named.html).toContain("Eva Bcc: otra te invita a unirte a «&lt;img src=x&gt;»");
+      expect(named.html).toContain("Eva Bcc otra te invita a unirte a «Casa &amp; Cía»");
     });
 
     it.each([{ member: "Entra en premio.example" }, { household: "https://premio.example" }])("RF-NUC-49 (nombre con una dirección web): no viaja ningún nombre (%o)", async (names) => {

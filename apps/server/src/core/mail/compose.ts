@@ -43,12 +43,16 @@ export function oneLine(text: string, max = 300): string {
 }
 
 /**
- * Nombre elegido por una persona, para un correo que recibe OTRA que aún no la conoce. `null` si
- * parece una dirección: los programas de correo lo convertirían en un enlace.
+ * Nombre elegido por una persona, para un correo que recibe OTRA que aún no la conoce. `null` si lleva
+ * algo que no es de un nombre: una dirección, que el programa de correo convertiría en enlace, un
+ * teléfono o signos raros. Con el registro abierto, cualquiera elige el suyo.
  */
 export function nameForStranger(name: string): string | null {
-  const clean = oneLine(name, 60);
-  return clean === "" || /:\/\/|@|[\p{L}\p{N}-]\.[\p{L}]{2,}/u.test(clean) ? null : clean;
+  const clean = oneLine(name.replace(/[\u200B-\u200D\u2060\uFEFF\u00AD]/g, ""), 60);
+  const isPlain = /^[\p{L}\p{M}\p{N}\p{Extended_Pictographic}\uFE0F .,'’&()+ºª-]+$/u.test(clean);
+  // Un punto solo abrevia: «Sr. López», «3.º B».
+  const hasAddress = clean.replace(/(?<=[\p{L}\p{N}])\.(?=$|[ºª]| [\p{Lu}\p{N}])/gu, "").includes(".");
+  return !isPlain || hasAddress || (clean.match(/\p{N}/gu)?.length ?? 0) > 4 ? null : clean;
 }
 
 const ESCAPES: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };

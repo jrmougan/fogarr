@@ -75,7 +75,7 @@ describe("RF-NUC-49 (web): enviar la invitación por correo", () => {
     await fillEmail();
     await create();
     expect(await link()).toContain(`/i/${TOKEN}`);
-    expect(screen.getByRole("alert").textContent).toBe("No se ha podido enviar: copia el enlace y mándalo tú");
+    expect(screen.getByRole("alert").textContent).toBe("No sabemos si el correo ha salido: copia el enlace y mándalo tú");
   });
 
   it("es opcional: sin escribirlo no se dice nada del envío", async () => {

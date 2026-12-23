@@ -36,11 +36,6 @@ export async function deletePasswordResets(trx: Transaction<DB>, userId: string)
   await trx.deleteFrom("core_verification").where("value", "=", userId).where("identifier", "like", RESET_IDENTIFIER_LIKE).execute();
 }
 
-/** Anula los enlaces de una cuenta creados antes de ese instante. */
-export async function deleteOlderPasswordResets(trx: Transaction<DB>, userId: string, before: Date): Promise<void> {
-  await trx.deleteFrom("core_verification").where("value", "=", userId).where("identifier", "like", RESET_IDENTIFIER_LIKE).where("createdAt", "<", before).execute();
-}
-
 /** Anula UN enlace. */
 export async function deletePasswordReset(db: Kysely<DB>, token: string): Promise<void> {
   await db.deleteFrom("core_verification").where("identifier", "=", resetIdentifierOf(token)).execute();
@@ -51,8 +46,8 @@ export async function deletePasswordReset(db: Kysely<DB>, token: string): Promis
  * llama, que ya la tiene bloqueada (`lockUser`) y ha comprobado que puede tenerlo.
  *
  * Se guarda el sha256 del token, nunca el token. Un enlace nuevo anula los anteriores del
- * mismo usuario: solo vale el último. Con `keepOthers` no: los anula quien llama cuando el nuevo ha
- * salido de verdad (`deleteOlderPasswordResets`).
+ * mismo usuario: solo vale el último. Con `keepOthers`, no
+ * («he olvidado la contraseña»).
  */
 export async function issuePasswordReset(trx: Transaction<DB>, userId: string, options: { now: Date; ttlMs: number; keepOthers?: boolean }): Promise<{ token: string; expiresAt: Date }> {
   const { now } = options;

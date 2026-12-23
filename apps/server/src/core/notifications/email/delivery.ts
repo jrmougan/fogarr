@@ -1,3 +1,4 @@
+import { setTimeout as sleep } from "node:timers/promises";
 import type { Notification } from "@fogarr/core/contract";
 import { REMINDERS_SCOPE } from "@fogarr/core/contract";
 import { tenantDb } from "@/core/db";
@@ -137,9 +138,11 @@ async function claim(group: Group, now: Date): Promise<ClaimedRow[]> {
         .forUpdate()
         .skipLocked()
         .execute();
-      const rows = pending.filter((row) => row.emailAttempts < EMAIL_MAX_ATTEMPTS && (group.accountNoticeId !== null || !isAccountNotice(row.type)));
-      const waitOf = (row: (typeof rows)[number]) => (row.emailNextAttemptAt?.getTime() ?? 0) - now.getTime();
-      const isBusy = rows.some((row) => row.emailAttempts > 0 && waitOf(row) > 0 && waitOf(row) <= RESERVATION_MS);
+      const candidates = pending.filter((row) => row.emailAttempts < EMAIL_MAX_ATTEMPTS && (group.accountNoticeId !== null || !isAccountNotice(row.type)));
+      const waitOf = (row: (typeof candidates)[number]) => (row.emailNextAttemptAt?.getTime() ?? 0) - now.getTime();
+      // Lo que espera un reintento no se adelanta: gastaría en minutos los intentos que duran horas.
+      const rows = candidates.filter((row) => row.emailAttempts === 0 || waitOf(row) <= 0);
+      const isBusy = candidates.some((row) => row.emailAttempts > 0 && waitOf(row) > 0 && waitOf(row) <= RESERVATION_MS);
       if (isBusy || !rows.some((row) => waitOf(row) <= 0)) return [];
       return trx
         .updateTable("core_notification")
@@ -246,8 +249,10 @@ async function contentOf(rows: readonly ClaimedRow[], group: Group, recipient: R
 }
 
 /** Anota un envío fallido: otro intento más tarde o, si no puede salir bien o ya no quedan, fallido. */
-async function recordFailure(rows: readonly ClaimedRow[], retryable: boolean, now: Date, result: DeliverEmailResult): Promise<void> {
-  const [lost, again] = [rows.filter((row) => !retryable || row.emailAttempts >= EMAIL_MAX_ATTEMPTS), rows.filter((row) => retryable && row.emailAttempts < EMAIL_MAX_ATTEMPTS)];
+async function recordFailure(rows: readonly ClaimedRow[], error: unknown, now: Date, result: DeliverEmailResult): Promise<void> {
+  // Lo que quizá ya ha salido se repite una vez, y no seis.
+  const limit = !(error instanceof MailError) ? EMAIL_MAX_ATTEMPTS : !error.retryable ? 0 : error.uncertain ? 2 : EMAIL_MAX_ATTEMPTS;
+  const [lost, again] = [rows.filter((row) => row.emailAttempts >= limit), rows.filter((row) => row.emailAttempts < limit)];
   await finish(lost.map((row) => row.id), "FAILED");
   for (const attempts of new Set(again.map((row) => row.emailAttempts))) {
     await getRootDb()
@@ -292,11 +297,16 @@ export async function deliverPendingEmail({ now, signal }: DeliverEmailOptions):
     } catch (error) {
       // Lo que no es un fallo de correo es nuestro (un texto, un enlace): no corta a los demás.
       if (!(error instanceof MailError)) logger.error({ job: EMAIL_DELIVER_JOB, err: error }, "no se ha podido preparar un correo de avisos");
-      await recordFailure(rows, error instanceof MailError ? error.retryable : true, now, result);
+      await recordFailure(rows, error, now, result);
       if (error instanceof MailError && error.serviceDown) break;
       continue;
     }
-    await finish(rows.map((row) => row.id), "SENT");
+    const sentIds = rows.map((row) => row.id);
+    // Ha salido: si no se anota, se repetiría al caducar la reserva.
+    await finish(sentIds, "SENT").catch(async () => {
+      await sleep(1_000);
+      await finish(sentIds, "SENT");
+    });
     result.mails += 1;
     result.sent += rows.length;
   }

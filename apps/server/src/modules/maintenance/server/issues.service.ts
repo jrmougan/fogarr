@@ -18,7 +18,7 @@ import { canReadCosts, sourceOf, todayOf } from "./common";
 import { invalid, invalidIssueTransition, isUniqueViolation, notFound } from "./errors";
 import { interventionDetail, interventionsOfIssue, performedDay, recordInterventionWithCost } from "./intervention-records";
 import { withWarning } from "./interventions.service";
-import { notifyIssueCommented, notifyIssueResolved, notifyIssueWritten } from "./issue-notices";
+import { forgetIssueNotices, notifyIssueCommented, notifyIssueResolved, notifyIssueWritten } from "./issue-notices";
 import { ISSUE_COLUMNS, issueQuery, issueRef, lockIssue, syncAppointments, toIssueSummaries, type IssueRow } from "./issue-records";
 import { assertRoom, usableAsset, usableProperty } from "./property-refs";
 import { assertActiveMembers } from "./task-records";
@@ -278,6 +278,8 @@ export async function changeIssueStatus(ctx: HouseholdContext, input: In["setSta
       .set({ status, waitingFor: status === "WAITING" ? (input.waitingFor ?? null) : null, resolvedOn: null, assignedToMemberId: assignee?.id ?? null, updatedAt: ctx.now })
       .where("id", "=", row.id)
       .execute();
+    // Descartada, sobra lo que se avisó; reabierta, que estaba resuelta.
+    if (status === "DISCARDED" || !isUnresolvedIssue(row.status)) await forgetIssueNotices(tx, row.id);
     if (isUnresolvedIssue(row.status)) await announceUpdate(ctx, tx, { ...row, status }, { status: { from: row.status, to: status } });
     else await emit(ctx, "maintenance.issue.reopened", { issueId: row.id }, { tx, ref: issueRef(row.id), summaryParams: { title: row.title } });
     if (row.appointmentAt !== null) await syncAppointments(sourceOf(ctx, tx), [row.id]);
@@ -334,6 +336,7 @@ export async function resolveIssue(ctx: HouseholdContext, input: In["resolve"], 
       );
     }
     await emit(ctx, "maintenance.issue.resolved", { issueId: row.id, resolvedOn, ...(recorded ? { interventionId: recorded.id } : {}) }, { tx, ref: issueRef(row.id), summaryParams: { title: row.title } });
+    await forgetIssueNotices(tx, row.id);
     await notifyIssueResolved(ctx, tx, row);
     if (row.appointmentAt !== null) await syncAppointments(sourceOf(ctx, tx), [row.id]);
     return { issue: await detailOf(inTx, row.id), intervention: recorded ? withWarning(await interventionDetail(inTx, recorded.id, t), recorded.cost) : null };
@@ -363,6 +366,7 @@ export async function removeIssue(ctx: HouseholdContext, input: In["remove"], _t
   await ctx.db.transaction(async (tx) => {
     const row = await lockIssue(tx, input.issueId);
     await releaseAttachments(ctx, tx, [issueRef(row.id)]);
+    await forgetIssueNotices(tx, row.id);
     await tx.deleteFrom("maintenance_issue").where("id", "=", row.id).execute();
     await removeDocumentsFor(ctx, issueRef(row.id), { tx });
     await cancelForFrom(sourceOf(ctx, tx), issueRef(row.id));

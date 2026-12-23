@@ -10,7 +10,7 @@ import { logger } from "@/core/kernel";
 import { isMailActive, MailError, mailSettings, mailTranslator, sendMail } from "@/core/mail";
 import { clientKey, consumeRateLimit, PASSWORD_RESET_ACCOUNT_RULE, PASSWORD_RESET_REQUEST_RULE } from "@/core/rate-limit";
 import { lockUser } from "./lock-user";
-import { deletePasswordReset, deleteOlderPasswordResets, issuePasswordReset, PASSWORD_RESET_TTL_MS, passwordResetLink } from "./password-reset.service";
+import { deletePasswordReset, issuePasswordReset, PASSWORD_RESET_TTL_MS, passwordResetLink } from "./password-reset.service";
 
 // «He olvidado la contraseña» (docs/spec/01-nucleo.md, RF-NUC-13). La petición responde sin haber
 // mirado si la cuenta existe. El enlace se crea al ENVIARLO, en el trabajo: su token no se guarda, no
@@ -85,7 +85,8 @@ async function sendPasswordReset(payload: unknown, run: { now: Date; signal: Abo
     if (!user || user.isGuest || user.disabledAt !== null || (await isSsoOnly(trx, userId))) return null;
     const { email, locale } = await trx.selectFrom("core_user").select(["email", "locale"]).where("id", "=", userId).executeTakeFirstOrThrow();
     if (!email) return null;
-    // El que hubiera (quizá de un administrador) vale hasta que este salga.
+    // No anula los que hubiera: esto lo pide cualquiera que sepa el correo, y uno puede ser el que ha
+    // dado un administrador. Al usar uno dejan de valer todos.
     const link = await issuePasswordReset(trx, userId, { now: run.now, ttlMs: PASSWORD_RESET_TTL_MS, keepOthers: true });
     return { email, locale, token: link.token };
   });
@@ -108,15 +109,13 @@ async function sendPasswordReset(payload: unknown, run: { now: Date; signal: Abo
       },
     });
   } catch (error) {
+    // Puede haber llegado: ni se anula ni se manda otro. Caduca solo.
+    if (error instanceof MailError && error.uncertain) return;
     // Un enlace que no ha llegado a nadie no se queda vivo: el reintento crea otro.
     await deletePasswordReset(root, issued.token).catch((err: unknown) => logger.error({ err }, "no se ha podido anular un enlace de contraseña sin enviar"));
     if (error instanceof MailError && !error.retryable) return;
     throw error;
   }
-  await root.transaction().execute(async (trx) => {
-    await lockUser(trx, userId);
-    await deleteOlderPasswordResets(trx, userId, run.now);
-  });
 }
 
 export const passwordResetMailJob = defineJob({

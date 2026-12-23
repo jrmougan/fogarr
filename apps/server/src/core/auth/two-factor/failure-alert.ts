@@ -69,9 +69,8 @@ async function alertOwner(userId: string, now: Date): Promise<void> {
         .where("h.type", "=", "PERSONAL")
         .executeTakeFirst();
       if (personal) {
-        // El correo (RF-NUC-92), cuando exista, es un canal más de `notifyFrom`: aquí no cambia nada.
         await notifyFrom(
-          { householdId: personal.householdId, db: tenantDb(trx, personal.householdId), actorMemberId: null, now },
+          { householdId: personal.householdId, db: tenantDb(trx, personal.householdId), actorMemberId: null, now, rootDb: trx },
           {
             type: "core.account.twoFactorFailures",
             recipients: [personal.memberId],
@@ -105,8 +104,8 @@ let queue: Promise<void> = Promise.resolve();
  * Anota un código fallido y avisa si toca, SIN que la respuesta lo espere: ni su contenido ni lo
  * que tarda dicen si se ha avisado, y un error aquí solo se registra.
  *
- * De uno en uno porque avisar retiene una conexión y `notifyFrom` pide otra: varios a la vez,
- * esperando el bloqueo de la misma cuenta, agotarían el `Pool` y se bloquearían entre sí.
+ * De uno en uno: varios a la vez esperarían el bloqueo de la misma cuenta reteniendo cada uno una
+ * conexión, y agotarían el `Pool`.
  */
 export function reportTwoFactorFailure(userId: string, method: SecondStepMethod): void {
   queue = queue

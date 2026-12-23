@@ -18,15 +18,17 @@ export interface MailTransport {
 const addressSchema = z.email().max(254);
 
 const CONNECT_TIMEOUT_MS = 8_000;
-const SOCKET_TIMEOUT_MS = 10_000;
+/** Un servidor con antivirus puede tardar en aceptar un mensaje: cortar antes lo enviaría dos veces. */
+const SOCKET_TIMEOUT_MS = 60_000;
 /** Plazo TOTAL de un envío: los de `nodemailer` son por paso, y un servidor lento los reinicia. */
-export const SEND_TIMEOUT_MS = 20_000;
+export const SEND_TIMEOUT_MS = 75_000;
 
 /**
  * Adaptador SMTP. Una conexión por correo, sin reserva: son pocos y así no queda nada abierto. El
  * certificado se comprueba siempre; con `starttls`, si el servidor no cifra, no se envía ni la clave.
  */
-export function createSmtpTransport(env: MailEnv, options: { timeoutMs?: number } = {}): MailTransport {
+export function createSmtpTransport(env: MailEnv, options: { timeoutMs?: number; connectTimeoutMs?: number } = {}): MailTransport {
+  const connectTimeout = options.connectTimeoutMs ?? CONNECT_TIMEOUT_MS;
   return {
     async send(mail, { signal } = {}) {
       if (!addressSchema.safeParse(mail.to).success) throw new MailError("RECIPIENT_REJECTED", false);
@@ -38,14 +40,15 @@ export function createSmtpTransport(env: MailEnv, options: { timeoutMs?: number 
         requireTLS: env.tls === "starttls",
         ignoreTLS: env.tls === "off",
         ...(env.auth ? { auth: { user: env.auth.user, pass: env.auth.password.reveal() } } : {}),
-        connectionTimeout: CONNECT_TIMEOUT_MS,
-        greetingTimeout: CONNECT_TIMEOUT_MS,
+        connectionTimeout: connectTimeout,
+        greetingTimeout: connectTimeout,
         socketTimeout: SOCKET_TIMEOUT_MS,
         logger: false,
         debug: false,
         disableFileAccess: true,
         disableUrlAccess: true,
       });
+      const startedAt = performance.now();
       let timer: NodeJS.Timeout | undefined;
       let abort: (() => void) | undefined;
       const deadline = new Promise<never>((_resolve, reject) => {
@@ -70,7 +73,10 @@ export function createSmtpTransport(env: MailEnv, options: { timeoutMs?: number 
       try {
         await Promise.race([sending, deadline]);
       } catch (error) {
-        throw mailErrorOf(error);
+        const failure = mailErrorOf(error);
+        // Pasados los plazos de conexión y saludo, lo que no contesta es un servidor que ya estaba recibiendo.
+        const wasTalking = performance.now() - startedAt > 2 * connectTimeout;
+        throw failure.code === "TIMEOUT" && wasTalking ? new MailError("TIMEOUT", true, true) : failure;
       } finally {
         clearTimeout(timer);
         if (abort) signal?.removeEventListener("abort", abort);

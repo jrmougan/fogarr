@@ -424,7 +424,7 @@
       "email": "Enviar por correo a (opcional)",
       "emailHint": "Verás el enlace igualmente. No queda ligado a ese correo: vale para quien lo tenga",
       "emailSent": "Enviada a {email}",
-      "emailFailed": "No se ha podido enviar: copia el enlace y mándalo tú",
+      "emailFailed": "No sabemos si el correo ha salido: copia el enlace y mándalo tú",
       "emailWait": "Has enviado muchas invitaciones seguidas. Vuelve a probar en {minutes, plural, one {# minuto} other {# minutos}}, o crea el enlace sin correo",
       "listTitle": "Invitaciones creadas",
       "empty": "Todavía no hay invitaciones",
@@ -1796,7 +1796,7 @@
           },
           "mailFailing": {
             "title": "El correo no está saliendo",
-            "body": "Falló el {failedAt}: {error}. Los avisos siguen llegando a la bandeja y a la aplicación",
+            "body": "Falla desde el {failedAt}: {error}. Los avisos siguen llegando a la bandeja y a la aplicación",
             "action": "Revisa FOGARR_SMTP_URL y FOGARR_MAIL_FROM y envía un correo de prueba"
           },
           "mailInsecure": {
@@ -1831,7 +1831,7 @@
           "AUTH": "el servidor de correo rechaza el usuario o la contraseña",
           "SENDER_REJECTED": "el servidor de correo no acepta el remitente (FOGARR_MAIL_FROM)",
           "RECIPIENT_REJECTED": "el servidor de correo no acepta la dirección de destino",
-          "REJECTED": "el servidor de correo rechaza el mensaje",
+          "REJECTED": "el servidor de correo rechaza el mensaje o no deja enviar a esa dirección",
           "UNEXPECTED": "error inesperado"
         }
       },
@@ -2014,7 +2014,7 @@
       "push": "Aplicación",
       "email": "Correo",
       "cell": "{channel}: {name}, en {household}",
-      "emailHint": "Correo: solo sale si no lo has visto en 15 minutos; de los recordatorios, solo los vencidos",
+      "emailHint": "Correo: sale a los 15 minutos si no lo has visto, y puede llevar otros más recientes; de los recordatorios, solo los vencidos",
       "failed": "No se ha guardado el cambio. {reason}"
     },
     "mail": {

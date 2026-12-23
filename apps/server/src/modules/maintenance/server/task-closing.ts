@@ -4,6 +4,7 @@ import { emitFrom } from "@/core/events";
 import type { ReminderRecord } from "@/core/reminders";
 import type { MaintenanceSource } from "./common";
 import { recordInterventionFrom } from "./intervention-records";
+import { forgetAssigned } from "./task-assignment";
 import { recurrenceOf, TASK_COLUMNS, taskRef, type TaskRow } from "./task-records";
 import { householdTimezone, syncRows } from "./task-reminders";
 
@@ -42,6 +43,7 @@ export async function closeOccurrence(source: MaintenanceSource, row: TaskRow, c
     .returning(TASK_COLUMNS)
     .executeTakeFirst();
   if (!closed) throw new Error("closeOccurrence: la ocurrencia ya no es la actual");
+  await forgetAssigned(source.db, row.id);
   return closed;
 }
 

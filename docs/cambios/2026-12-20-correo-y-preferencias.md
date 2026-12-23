@@ -36,8 +36,9 @@ sin `FOGARR_SMTP_URL`, todo funciona como antes y la web no lo menciona donde no
 3. **De los recordatorios solo van los vencidos**: ni el aviso previo, ni el del día, ni las
    rutinas o tomas sin marcar, que ya avisan por push.
 4. **Los módulos, apagados por correo** hasta que cada persona los encienda.
-5. **Lo privado no viaja**: salud de mascotas, contratos, seguros y documentos llegan como «Tienes
-   un aviso nuevo». Lo demás lleva su título.
+5. **Lo privado no viaja**: salud de mascotas, contratos, seguros de mascota y documentos llegan como «Tienes
+   un aviso nuevo», con enlace a la bandeja. Lo demás lleva su título, también el seguro de un vehículo,
+   que ve todo el hogar.
 6. **Silenciar un hogar** calla push y correo, no la bandeja ni la seguridad de la cuenta.
 7. **La invitación se envía al momento**, en la misma petición, porque su token no se guarda; si
    falla, la web lo dice y el enlace sigue ahí para copiarlo.
@@ -54,14 +55,18 @@ sin `FOGARR_SMTP_URL`, todo funciona como antes y la web no lo menciona donde no
 
 ## Tareas
 
-- [ ] Contrato, migración, entorno y `@/core/mail`
-- [ ] Preferencias, aplicadas al push y al correo
-- [ ] Entrega por correo con espera, agrupación y reintentos
-- [ ] Restablecer la contraseña, invitación y aviso de credencial reutilizada
-- [ ] Estado del correo y envío de prueba en `/admin/status`
-- [ ] Web
-- [ ] Revisión de seguridad independiente
-- [ ] `docs/spec`, arquitectura, `docs/instalacion.md`, `.env.example` y `AGENTS.md`
+- [x] Contrato, migración, entorno y `@/core/mail`
+- [x] Preferencias, aplicadas al push y al correo
+- [x] Entrega por correo con espera, agrupación y reintentos
+- [x] Restablecer la contraseña, invitación y aviso de credencial reutilizada
+- [x] Estado del correo y envío de prueba en `/admin/status`
+- [x] Web
+- [x] Revisión de seguridad independiente. Corregido: un servidor lento al aceptar ya no provoca copias ni
+  enlaces muertos (plazo de 60 s, y un resultado incierto se repite una vez, o ninguna si es un enlace);
+  un aviso nuevo no gasta los intentos de los que esperan; pedir un enlace no anula el que dio un
+  administrador; el rechazo por no poder reenviar se ve en `/admin/status`; lo cerrado en Mantenimiento
+  y Vehículos retira su correo; los nombres de una invitación solo admiten lo propio de un nombre
+- [x] `docs/spec`, arquitectura, `docs/instalacion.md`, `.env.example` y `AGENTS.md`
 
 ## Verificación
 

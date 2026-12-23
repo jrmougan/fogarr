@@ -95,6 +95,7 @@ describe("createSmtpTransport", () => {
       ["AUTH", "535 fogarr no", { code: "AUTH", serviceDown: true }],
       ["RCPT", "550 ana@casa.example no existe", { code: "RECIPIENT_REJECTED", retryable: false, serviceDown: false }],
       ["RCPT", "451 ana@casa.example luego", { code: "RECIPIENT_REJECTED", retryable: true, serviceDown: false }],
+      ["RCPT", "554 5.7.1 <ana@casa.example>: Relay access denied", { code: "REJECTED", retryable: true, serviceDown: true }],
       ["MAIL", "550 remitente no", { code: "SENDER_REJECTED", retryable: true, serviceDown: true }],
       ["MESSAGE", "554 no", { code: "REJECTED", retryable: false }],
     ];
@@ -102,9 +103,17 @@ describe("createSmtpTransport", () => {
       smtp.reply = (command) => (command.startsWith(prefix) ? reply : null);
       const error = await failureOf(createSmtpTransport(envOf()).send(mail()));
       expect(error, reply).toMatchObject(expected);
-      expect(`${error.message} ${error.stack} ${JSON.stringify(error)}`).not.toMatch(new RegExp(`ana@casa|${PASSWORD}|535|550`));
+      expect(`${error.message} ${error.stack} ${JSON.stringify(error)}`).not.toMatch(new RegExp(`ana@casa|${PASSWORD}|535|55[04]`));
       expect(error.cause).toBeUndefined();
     }
+  });
+
+  it("RF-NUC-92: si deja de contestar con el mensaje ya entregado, avisa de que puede haber salido", async () => {
+    smtp.reply = (command) => (command === "MESSAGE" ? "hang" : null);
+    const slow = createSmtpTransport(envOf(), { connectTimeoutMs: 100, timeoutMs: 500 });
+    expect(await failureOf(slow.send(mail()))).toMatchObject({ code: "TIMEOUT", uncertain: true });
+    smtp.reply = (command) => (command === "CONNECT" ? "hang" : null);
+    expect(await failureOf(slow.send(mail()))).toMatchObject({ code: "TIMEOUT", uncertain: false });
   });
 
   it("RF-NUC-92: un servidor que no contesta no bloquea más que su plazo, ni uno apagado", async () => {

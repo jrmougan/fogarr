@@ -9,6 +9,8 @@ export class MailError extends Error {
     readonly code: MailErrorCode,
     /** Puede salir bien más tarde. */
     readonly retryable: boolean,
+    /** Puede que SÍ haya salido: el servidor aceptó la conexión y dejó de contestar. Repetirlo puede duplicarlo. */
+    readonly uncertain = false,
   ) {
     super(`correo no enviado: ${code}`);
     this.name = "MailError";
@@ -21,6 +23,12 @@ export class MailError extends Error {
 }
 
 const field = (error: unknown, name: string): unknown => (typeof error === "object" && error !== null ? (error as Record<string, unknown>)[name] : undefined);
+
+/**
+ * ¿Rechaza al destinatario porque no nos deja enviar (falta entrar, o no reenvía a otros dominios), y no
+ * porque esa dirección no exista? Es la configuración, y les pasa a todos.
+ */
+const isRelayRefusal = (status: number, response: unknown): boolean => status === 530 || /\b[45]\.7\.\d|relay|authenticat/i.test(String(response ?? ""));
 
 /** Traduce un error de `nodemailer` a los códigos de fogarr. */
 export function mailErrorOf(error: unknown): MailError {
@@ -40,6 +48,7 @@ export function mailErrorOf(error: unknown): MailError {
     case "ETIMEDOUT":
       return new MailError("TIMEOUT", true);
     case "EENVELOPE":
+      if (command.startsWith("RCPT") && isRelayRefusal(status, field(error, "response"))) return new MailError("REJECTED", true);
       if (command.startsWith("RCPT")) return new MailError("RECIPIENT_REJECTED", !permanent);
       if (command.startsWith("MAIL")) return new MailError("SENDER_REJECTED", true); // es la configuración, no este correo
       return new MailError("REJECTED", !permanent);

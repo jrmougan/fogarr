@@ -56,7 +56,7 @@ const STATE_SETTING = "mailState";
 
 export interface MailState {
   sentAt: string | null;
-  /** Desde el último envío correcto. */
+  /** El primer fallo desde el último envío correcto, con el motivo más reciente. */
   failure: { at: string; code: MailErrorCode } | null;
 }
 
@@ -69,7 +69,8 @@ export async function readMailState(): Promise<MailState> {
 async function recordOutcome(error: MailError | null): Promise<void> {
   try {
     const at = new Date();
-    const state: MailState = error ? { sentAt: (await readMailState()).sentAt, failure: { at: at.toISOString(), code: error.code } } : { sentAt: at.toISOString(), failure: null };
+    const previous = error ? await readMailState() : null;
+    const state: MailState = error ? { sentAt: previous?.sentAt ?? null, failure: { at: previous?.failure?.at ?? at.toISOString(), code: error.code } } : { sentAt: at.toISOString(), failure: null };
     await writeInstanceSetting(getRootDb(), STATE_SETTING, state, at);
   } catch (err) {
     logger.error({ err }, "no se ha podido anotar el resultado de un envío de correo");

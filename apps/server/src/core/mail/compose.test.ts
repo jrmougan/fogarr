@@ -41,12 +41,12 @@ describe("composeMail", () => {
 
 describe("nameForStranger", () => {
   it("RF-NUC-49: un nombre que parece una dirección no viaja a quien aún no conoce el hogar", () => {
-    for (const name of ["Premio en malo.example", "https://x", "yo@x", "  ", "ganador.es/entra"]) expect(nameForStranger(name)).toBeNull();
-    for (const name of ["Casa de Ana", "Piso 3.º B", "Sr. López", "C. Mayor 4.2"]) expect(nameForStranger(name)).toBe(name);
+    for (const name of ["Premio en malo.example", "https://x", "yo@x", "  ", "ganador.es/entra", "1.2.3.4/pago", "evil .com", "evil. com", "evil。com", "evil\u200B.com", "EVIL.COM", "LLAMA YA al 900 123 456", "Premio!"]) expect(nameForStranger(name)).toBeNull();
+    for (const name of ["Casa de Ana", "Piso 3.º B", "Sr. López", "C. Mayor 42", "Los López-Vázquez", "Casa 🏠", "Ana (Coruña)"]) expect(nameForStranger(name)).toBe(name);
   });
 
   it("RF-NUC-49: y se queda en una línea", () => {
-    expect(nameForStranger("Ana\r\nBcc: x")).toBe("Ana Bcc: x");
+    expect(nameForStranger("Ana\r\nBcc x")).toBe("Ana Bcc x");
     expect(oneLine("a\tb  c")).toBe("a b c");
   });
 });
