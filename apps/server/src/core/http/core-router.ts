@@ -99,7 +99,7 @@ function reload(context: HandlerContext): Promise<LoadedHouseholdContext> {
 }
 
 async function detailOf(context: HandlerContext, { ctx, source }: LoadedHouseholdContext) {
-  return { ...getHouseholdDetail(ctx, source, listing(context)), firstSteps: await isFirstStepsOpen(ctx) };
+  return { ...(await getHouseholdDetail(ctx, source, listing(context))), firstSteps: await isFirstStepsOpen(ctx) };
 }
 
 async function freshDetail(context: HandlerContext) {
