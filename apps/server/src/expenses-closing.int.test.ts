@@ -219,8 +219,13 @@ describe.skipIf(!integrationDatabaseAvailable())("gastos: cerrar para liquidar (
     const projected = async () => (await balances(h)).members.map((row) => row.projectedCents);
     const zeros = [0, 0, 0, 0];
 
+    // Un correo que aún no ha salido (RF-NUC-92) diría un importe que ya no es.
+    const mail = () => integrationDb().selectFrom("core_notification").select("emailStatus").where("type", "=", "expenses.settlement.proposed").where("refId", "=", before.id).execute();
+    await integrationDb().updateTable("core_notification").set({ emailStatus: "PENDING" }).where("refId", "=", before.id).execute();
+    expect(await mail()).toEqual([{ emailStatus: "PENDING" }]);
     const first = await ok<Settlement>(h.carlos, "POST", "/expenses/settlements", { toMemberId: to, amountCents: 600 });
     expect(await mine()).toEqual([600, 500, 400]);
+    expect(await mail()).toEqual([{ emailStatus: "SKIPPED" }]);
     expect(await projected()).toEqual(zeros);
     const reduced = (await settlements(h)).find((item) => item.id === before.id) as Settlement;
     expect(reduced).toMatchObject({ amountCents: 400, status: "PENDING", origin: "CLOSING" });

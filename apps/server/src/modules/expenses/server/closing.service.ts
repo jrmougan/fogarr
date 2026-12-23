@@ -8,7 +8,8 @@ import { logger, type EventDelivery, type EventHandler } from "@/core/kernel";
 import { notifyFrom } from "@/core/notifications";
 import { loadBalances } from "./balances.service";
 import { readSettings } from "./settings.service";
-import { defaultMethod, settlementRef } from "./settlements.service";
+import { settlementRef } from "./settlement-notices";
+import { defaultMethod } from "./settlements.service";
 
 // Cerrar para liquidar (docs/spec/02-gastos.md, RF-GAS-42): al pasar el hogar a «Saldando cuentas»,
 // fogarr propone los pagos del plan COMPLETO. Nacen `PENDING` con `origin = CLOSING`: nadie ha dicho que

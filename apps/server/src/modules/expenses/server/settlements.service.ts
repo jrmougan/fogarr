@@ -21,13 +21,14 @@ import type { Settlement, SettlementConfirmInput, SettlementCreateInput, Settlem
 import { instantFromDb, keysetPage, toPage, type TenantDb } from "@/core/db";
 import { emit, type ActivityChanges } from "@/core/events";
 import type { HouseholdContext } from "@/core/kernel";
-import { cancelPendingEmail, notify } from "@/core/notifications";
+import { notify } from "@/core/notifications";
 import { requirePermission } from "@/core/permissions";
 import { ExpenseInputError, isUniqueViolation } from "./errors";
 import { rebalancePayment } from "./guardians.service";
 import { publishSettlementLedger } from "./ledger";
 import { loadMembers, type HouseholdMember } from "./members";
 import { readSettings } from "./settings.service";
+import { cancelSettlementEmail, settlementRef } from "./settlement-notices";
 
 // Liquidaciones (docs/spec/02-gastos.md, apartado 3.5): pagos a cuenta entre dos miembros.
 // Modelo de saldo corrido: un pago reduce la deuda neta, no salda gastos concretos, y solo
@@ -39,8 +40,6 @@ import { readSettings } from "./settings.service";
 // Estado del hogar (RF-GAS-09): las liquidaciones se admiten en `ACTIVE` y en `SETTLING`
 // («cerrado para liquidar»); en `ARCHIVED` las corta `requirePermission` con 409
 // `HOUSEHOLD_NOT_WRITABLE`.
-
-export const settlementRef = (settlementId: string): EntityRef => ({ moduleId: "expenses", entityType: "settlement", entityId: settlementId });
 
 const COLUMNS = [
   "id",
@@ -279,8 +278,6 @@ async function notifyResolved(ctx: HouseholdContext, tx: TenantDb, row: Settleme
   );
 }
 
-const SETTLEMENT_NOTICES = ["expenses.settlement.requested", "expenses.settlement.confirmed", "expenses.settlement.rejected"];
-
 const summaryParams = (row: { fromMemberId: string; toMemberId: string }) => ({ from: { member: row.fromMemberId }, to: { member: row.toMemberId } });
 
 // ---------------------------------------------------------------------------------------
@@ -453,6 +450,7 @@ async function consumeProposals(ctx: HouseholdContext, tx: TenantDb, pair: { fro
     const covered = left >= amountCents;
     const set = covered ? { status: "CANCELLED" as const, resolvedByMemberId: ctx.member.id, resolvedAt: ctx.now } : { amountCents: amountCents - left };
     await tx.updateTable("expenses_settlement").set({ ...set, updatedAt: ctx.now }).where("id", "=", id).execute();
+    await cancelSettlementEmail(tx, id);
     const options = { tx, ref: settlementRef(id), summaryParams: summaryParams(pair) };
     if (covered) await emit(ctx, "expenses.settlement.cancelled", { settlementId: id }, { ...options, changes: { status: { from: "PENDING", to: "CANCELLED" } } });
     else await emit(ctx, "expenses.settlement.updated", { settlementId: id }, { ...options, changes: { amountCents: { from: amountCents, to: amountCents - left } } });
@@ -499,7 +497,7 @@ export async function updateSettlement(ctx: HouseholdContext, input: SettlementU
       .where("status", "=", "PENDING")
       .executeTakeFirst();
     if (updated.numUpdatedRows === 0n) throw notPending();
-    await cancelPendingEmail(tx, { types: SETTLEMENT_NOTICES, ref: settlementRef(row.id) });
+    await cancelSettlementEmail(tx, row.id);
     // Lo que sube un pago declarado también salda lo propuesto. Subir una propuesta no toca las demás: dos
     // personas cambiando una cada una podrían esperarse mutuamente.
     if (row.origin === "DECLARED") await consumeProposals(ctx, tx, row, amountCents - row.amountCents);
@@ -574,7 +572,7 @@ async function transition(
     const changes: ActivityChanges = { status: { from: options.from, to: options.to } };
     if (options.rejectionReason) changes["rejectionReason"] = { from: null, to: options.rejectionReason };
     // Lo que se avisó del estado anterior ya no es verdad.
-    await cancelPendingEmail(tx, { types: SETTLEMENT_NOTICES, ref: settlementRef(row.id) });
+    await cancelSettlementEmail(tx, row.id);
     await options.effect?.(tx, row);
     await emit(ctx, options.event, { settlementId: row.id }, { tx, ref: settlementRef(row.id), summaryParams: summaryParams(row), changes });
     await rebalancePayment(tx, row, options.to === "CONFIRMED" || options.to === "VOIDED", ctx.now);

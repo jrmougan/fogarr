@@ -16,7 +16,7 @@ compartido, proponer los pagos al saldar cuentas y que los tutores respondan de 
 
 ## Alcance
 
-API revisión 50, migración `expenses/0014`, web y lectura por MCP. Decisiones conservadoras (por confirmar):
+API revisión 51, migración `expenses/0014`, web y lectura por MCP. Decisiones conservadoras (por confirmar):
 
 Pasar a compartido:
 

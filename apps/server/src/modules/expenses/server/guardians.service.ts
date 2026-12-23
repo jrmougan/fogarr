@@ -20,6 +20,7 @@ import type { ExpenseShares } from "./expenses.repo";
 import { accountIds, contributionsOf, ledgerBalances, publishGuardianTransfer, type TransferOrigin } from "./ledger";
 import { GUARDIAN_DEBT_LOCK } from "./locks";
 import { loadGuardians, loadMembers } from "./members";
+import { cancelSettlementEmail, settlementRef } from "./settlement-notices";
 import { loadMemberProfiles } from "./settings.service";
 
 /**
@@ -133,13 +134,14 @@ async function cancelProposals(ctx: HouseholdContext, tx: TenantDb, dependentMem
     .execute();
   for (const { id, fromMemberId, toMemberId } of proposals) {
     await tx.updateTable("expenses_settlement").set({ status: "CANCELLED", resolvedByMemberId: ctx.member.id, resolvedAt: ctx.now, updatedAt: ctx.now }).where("id", "=", id).execute();
+    await cancelSettlementEmail(tx, id);
     await emit(
       ctx,
       "expenses.settlement.cancelled",
       { settlementId: id },
       {
         tx,
-        ref: { moduleId: "expenses", entityType: "settlement", entityId: id },
+        ref: settlementRef(id),
         summaryParams: { from: { member: fromMemberId }, to: { member: toMemberId } },
         changes: { status: { from: "PENDING", to: "CANCELLED" } },
       },

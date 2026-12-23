@@ -144,7 +144,7 @@ const SETTLEMENT_NOT_CONFIRMED = { status: 409, message: "Solo se puede anular u
 /** La liquidación cambió desde la versión que el cliente vio (`expectedUpdatedAt`; revisión 21). */
 const SETTLEMENT_CONFLICT = { status: 409, message: "La liquidación ha cambiado desde que se cargó" } as const;
 const EXPENSE_CONFLICT = { status: 409, message: "El gasto ha cambiado desde que se cargó" } as const;
-/** Con `data: { targetHouseholdId, expenseId }`, que dice dónde está (revisión 50). */
+/** Con `data: { targetHouseholdId, expenseId }`, que dice dónde está (revisión 51). */
 const EXPENSE_ALREADY_SHARED = { status: 409, message: "El gasto ya está en un hogar compartido" } as const;
 const RECEIPT_CONFLICT = { status: 409, message: "El gasto ya tiene otra imagen de ticket" } as const;
 
@@ -194,7 +194,7 @@ export const expensesContract = {
     // servicio exige además `expenses.expense.create` en el destino. Irreversible: repetirla, 409 con
     // `data: { targetHouseholdId, expenseId }`, que dice dónde está.
     share: base
-      .meta({ module: "expenses", permission: "expenses.expense.update", since: 50 })
+      .meta({ module: "expenses", permission: "expenses.expense.update", since: 51 })
       .errors({
         ...EXPENSE_INPUT_ERRORS,
         EXPENSE_CONFLICT,
@@ -494,7 +494,7 @@ export const expensesContract = {
       .output(memberProfileSchema),
     // Solo cambia los gastos nuevos; lo que el miembro ya debiera lo asumen sus tutores en ese momento, con su propio asiento (RF-GAS-19).
     setGuardians: base
-      .meta({ module: "expenses", permission: "expenses.settings.manage", since: 50 })
+      .meta({ module: "expenses", permission: "expenses.settings.manage", since: 51 })
       .errors({
         DEPENDENT_HAS_ACCOUNT: unprocessable("Solo puede tener tutores un miembro sin cuenta"),
         GUARDIAN_INVALID: unprocessable("Un tutor debe ser un miembro activo del hogar con cuenta"),

@@ -705,7 +705,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   (`includeDeleted`); «pasar a compartido» escribe `MOVED`. La
   aplicación no importa CSV. En la interfaz no hay selector de rango ni vista
   por miembro de la analítica (la API los admite).
-  **Dinero entre personas** (RF-GAS-08, 19 y 42, API revisión 50, migración `expenses/0014`;
+  **Dinero entre personas** (RF-GAS-08, 19 y 42, API revisión 51, migración `expenses/0014`;
   `docs/cambios/2026-12-20-gastos-dinero-entre-personas.md`): *tutores*: lo que se carga a cada tutor vive en
   `expenses_split_charge`, por gasto, y quien escriba partes escribe sus cargos con la MISMA función
   (`server/guardians.service.ts`); la deuda que el menor ya tenía la asumen al nombrarlos con un asiento propio
