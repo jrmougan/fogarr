@@ -1,6 +1,6 @@
 # Borrar un hogar con 7 días para arrepentirse
 
-- **Estado:** propuesto
+- **Estado:** aplicado (PR #107)
 - **Fecha:** 2026-12-23
 - **Clientes:** web. La aplicación, sin cambios.
 - **API:** revisión 50, solo cambios aditivos. **Migración:** `core/0031`.
