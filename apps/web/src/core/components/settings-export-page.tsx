@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useFormatter, useTranslations } from "use-intl";
 import { householdExportPath, isExportInProgress, useHouseholdExport, useRequestHouseholdExport } from "@fogarr/core/client";
 import type { HouseholdExport } from "@fogarr/core/contract";
-import { apiUrl, errorCode, errorText } from "@/core/api";
+import { apiUrl, errorCode, failureText } from "@/core/api";
 import type { HouseholdView, WebRegistry } from "@/core/household";
 import { Button, Card, ConfirmDialog } from "@/ui";
 
@@ -107,7 +107,7 @@ export function SettingsExportPage({ household, registry }: { household: Househo
   function requestError(): string {
     const wait = errorCode(request.error) === "RATE_LIMITED" ? retryAfterSeconds(request.error) : null;
     if (wait !== null) return t("core.export.rateLimited", { minutes: Math.max(1, Math.ceil(wait / 60)) });
-    return errorText(request.error) ?? t("core.server.unreachable");
+    return failureText(request.error, t);
   }
 
   return (
@@ -142,7 +142,7 @@ export function SettingsExportPage({ household, registry }: { household: Househo
         {query.isError ? (
           <>
             <p role="alert" className="text-sm text-danger">
-              {errorText(query.error) ?? t("core.server.unreachable")}
+              {failureText(query.error, t)}
             </p>
             <Button variant="secondary" className="self-start" onClick={() => void query.refetch()}>
               {t("common.retry")}

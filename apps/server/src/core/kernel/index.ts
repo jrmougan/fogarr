@@ -37,5 +37,6 @@ export type {
 } from "./module";
 export { CORE_EVENTS, defineRegistry, validateManifests, type ModuleRegistry } from "./registry";
 export type { ModuleMessageLoaders } from "./bootstrap";
-export { logger } from "./logger";
+export { describeError, type ErrorReport } from "./describe-error";
+export { logger, loggerOptions } from "./logger";
 export { createShutdown, type ClosableServer, type ShutdownDeps } from "./shutdown";

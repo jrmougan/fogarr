@@ -291,7 +291,8 @@ describe("RF-GAS-16: céntimo sobrante determinista", () => {
         }
       }
     }
-  });
+    // Plazo propio: son 1200 repartos con todas las estrategias (0,2 s a solas y hasta 2,1 s en el CI).
+  }, 30_000);
 });
 
 describe("RF-GAS-17: recalcular al cambiar el importe", () => {

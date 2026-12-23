@@ -8,7 +8,7 @@ import { isSettlementConflict, useSettlementActions } from "@fogarr/module-expen
 import { formatAmountInput, parseAmount } from "@fogarr/module-expenses/domain/split-draft";
 import { MAX_AMOUNT_CENTS } from "@fogarr/module-expenses/domain/splits";
 import type { Settlement } from "@fogarr/module-expenses/domain/types";
-import { errorText } from "@/core/api";
+import { failureText } from "@/core/api";
 import { can, type HouseholdView } from "@/core/household";
 import { Button, ConfirmDialog, SelectField, TextField } from "@/ui";
 import { useMoney } from "./use-money";
@@ -134,7 +134,7 @@ function SettlementDialogBody({ household, people, currency, draft, onClose, onR
         <TextField label={t("expenses.settlements.note")} value={note} maxLength={500} onChange={(event) => setNote(event.target.value)} />
         {mutation.isError ? (
           <p role="alert" className="text-sm text-danger" data-testid="settlement-error">
-            {errorText(mutation.error) ?? t("core.server.unreachable")}
+            {failureText(mutation.error, t)}
           </p>
         ) : null}
         {editing && isSettlementConflict(mutation.error) ? (

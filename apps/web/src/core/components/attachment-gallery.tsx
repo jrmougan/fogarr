@@ -3,7 +3,7 @@ import { useTranslations } from "use-intl";
 import { useAttachments, useRemoveAttachment, type AttachmentEntityRef } from "@fogarr/core/client";
 import type { Attachment } from "@fogarr/core/contract";
 import type { AttachmentRole } from "@fogarr/core/lib/attachments";
-import { errorStatus, errorText } from "@/core/api";
+import { errorStatus, failureText } from "@/core/api";
 import { attachmentUrl } from "@/core/attachments";
 import { can, type HouseholdView } from "@/core/household";
 import { Button, ConfirmDialog, Icon } from "@/ui";
@@ -119,7 +119,7 @@ export function AttachmentGrid({ household, attachments, removable = true }: Att
       </ul>
       {remove.isError ? (
         <p role="alert" className="text-sm text-danger">
-          {errorText(remove.error) ?? t("core.server.unreachable")}
+          {failureText(remove.error, t)}
         </p>
       ) : null}
       <ImageViewer household={household} attachment={viewing} onClose={() => setViewing(null)} />

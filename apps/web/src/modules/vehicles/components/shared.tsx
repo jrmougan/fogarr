@@ -9,7 +9,7 @@ import { useVehiclesSettings } from "@fogarr/module-vehicles/client/use-settings
 import { countryProfile } from "@fogarr/module-vehicles/domain/country-profiles/index";
 import { VEHICLES_DEFAULT_SETTINGS } from "@fogarr/module-vehicles/domain/settings";
 import { odometerConflictDataSchema, type ContactRef } from "@fogarr/module-vehicles/domain/types";
-import { errorCode, errorStatus, errorText } from "@/core/api";
+import { errorCode, errorStatus, failureText } from "@/core/api";
 import { formatReminderDay, telHref } from "@/core/components";
 import { can, toHouseholdView, type HouseholdView } from "@/core/household";
 import { Button, Card } from "@/ui";
@@ -82,7 +82,7 @@ export function useErrorText(): (error: unknown) => string {
       const conflict = odometerConflictDataSchema.safeParse((error as { data?: unknown }).data);
       if (conflict.success) return t(`vehicles.common.odometerConflict.${conflict.data.relation === "LATER" ? "LATER" : "EARLIER"}`, { date: date(conflict.data.readingDate), km: km(conflict.data.odometerKm) });
     }
-    return errorText(error) ?? t("core.server.unreachable");
+    return failureText(error, t);
   };
 }
 

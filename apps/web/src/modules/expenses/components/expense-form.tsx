@@ -22,7 +22,7 @@ import { SplitError, type SplitPart, type SplitProfile } from "@fogarr/module-ex
 import { EXPENSE_RECURRING_UNITS, type ExpenseRecurringUnit } from "@fogarr/module-expenses/domain/recurring";
 import { recreateDraft, recurringRecreateInput } from "@fogarr/module-expenses/domain/recurring-draft";
 import { SUPPORTED_SPLIT_STRATEGIES, type Category, type Expense, type InputSplitStrategy, type ReceiptScan, type RecurringSeries, type Tag } from "@fogarr/module-expenses/domain/types";
-import { errorCode, errorText } from "@/core/api";
+import { errorCode, failureText } from "@/core/api";
 import { can, type HouseholdView } from "@/core/household";
 import { Button, Card, cn, SelectField, TextField } from "@/ui";
 import { ColorDot } from "./color-dot";
@@ -642,7 +642,7 @@ function LoadedForm({ household, expense: openedExpense, replaces, onSaved, onRe
         ) : null}
         {createTag.isError ? (
           <p role="alert" className="text-sm text-danger">
-            {errorText(createTag.error) ?? t("core.server.unreachable")}
+            {failureText(createTag.error, t)}
           </p>
         ) : null}
         <div className="flex flex-col gap-1">
@@ -663,7 +663,7 @@ function LoadedForm({ household, expense: openedExpense, replaces, onSaved, onRe
       {mutation.isError ? (
         <div className="flex flex-col items-end gap-2">
           <p role="alert" className="text-sm text-danger" data-testid="expense-form-error">
-            {errorText(mutation.error) ?? t("core.server.unreachable")}
+            {failureText(mutation.error, t)}
           </p>
           {/* Otra persona cambió el gasto: reintentar repetiría el 409; hay que volver a cargarlo (RF-GAS-04 CA5). */}
           {conflict && onReload ? (

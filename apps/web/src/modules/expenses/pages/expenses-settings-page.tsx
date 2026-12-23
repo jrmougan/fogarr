@@ -5,7 +5,7 @@ import { useExpensesSettings, useMemberProfiles, useSetExpensesSettings, useSetM
 import { MAX_SHARES } from "@fogarr/module-expenses/domain/splits";
 import { EXPENSE_SETTLEMENT_METHODS } from "@fogarr/module-expenses/domain/types";
 import type { MemberProfile } from "@fogarr/module-expenses/domain/types";
-import { errorText } from "@/core/api";
+import { failureText } from "@/core/api";
 import type { HouseholdView } from "@/core/household";
 import { Card, CheckboxField, SelectField, SwitchField, TextField } from "@/ui";
 import { ExpensesTabs } from "../components/expenses-tabs";
@@ -31,7 +31,7 @@ function ProfileRow({ householdId, profile, name, disabled }: { householdId: str
       <TextField label={t("expenses.settings.shares", { name })} inputMode="numeric" value={shares} disabled={disabled || set.isPending} onChange={(event) => setShares(event.target.value)} onBlur={saveShares} />
       {set.isError ? (
         <p role="alert" className="text-sm text-danger">
-          {errorText(set.error) ?? t("core.server.unreachable")}
+          {failureText(set.error, t)}
         </p>
       ) : null}
     </li>
@@ -74,7 +74,7 @@ export function ExpensesSettingsPage({ household }: { household: HouseholdView }
           />
           {set.isError ? (
             <p role="alert" className="text-sm text-danger">
-              {errorText(set.error) ?? t("core.server.unreachable")}
+              {failureText(set.error, t)}
             </p>
           ) : null}
         </Card>

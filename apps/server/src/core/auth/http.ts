@@ -47,7 +47,7 @@ export interface AuthHttpOptions {
 }
 
 export interface AuthHttpHandler {
-  handle(request: Request, context: { clientIp: string | null }): Promise<Response>;
+  handle(request: Request, context: { clientIp: string | null; requestId?: string }): Promise<Response>;
 }
 
 /** Códigos de Better Auth y de OAuth → lista cerrada de la web. Cualquier otro es `failed`. */
@@ -145,7 +145,7 @@ export function createAuthHttpHandler(options: AuthHttpOptions): AuthHttpHandler
     return new Response(response.body, { status: response.status, headers });
   };
 
-  async function handleSso(route: string, request: Request, clientIp: string | null, sso: (request: Request) => Promise<Response>): Promise<Response> {
+  async function handleSso(route: string, request: Request, clientIp: string | null, requestId: string, sso: (request: Request) => Promise<Response>): Promise<Response> {
     const isCallback = route.startsWith("GET ");
     const verdict = await consume(`${isCallback ? "sso-callback" : "sso-start"}:${clientKey(clientIp)}`, SSO_RULE, options.now());
     if (!verdict.allowed) {
@@ -157,7 +157,7 @@ export function createAuthHttpHandler(options: AuthHttpOptions): AuthHttpHandler
         const response = noStore(await sso(request));
         const location = response.headers.get("location");
         if (!location) {
-          logger.error({ status: response.status }, "la vuelta del proveedor de SSO no ha terminado en una redirección");
+          logger.error({ requestId, status: response.status }, "la vuelta del proveedor de SSO no ha terminado en una redirección");
           return backToLogin("failed");
         }
         response.headers.set("location", sanitizeSsoLocation(location, publicUrl));
@@ -168,32 +168,47 @@ export function createAuthHttpHandler(options: AuthHttpOptions): AuthHttpHandler
       const target = internalUrl((await readJson(request))["callbackURL"], publicUrl);
       const failure = new URL(linking ? "/account/security" : "/login", publicUrl);
       if (!linking && target.pathname !== "/") failure.searchParams.set("redirect", `${target.pathname}${target.search}${target.hash}`);
-      return noStore(
-        await sso(
-          withBody(request, {
-            provider: SSO_PROVIDER_ID,
-            callbackURL: linking ? failure.href : target.href,
-            errorCallbackURL: failure.href,
-            disableRedirect: true,
-          }),
-        ),
+      const started = await sso(
+        withBody(request, {
+          provider: SSO_PROVIDER_ID,
+          callbackURL: linking ? failure.href : target.href,
+          errorCallbackURL: failure.href,
+          disableRedirect: true,
+        }),
       );
+      return noStore(await answered(request, started, requestId));
     } catch (cause) {
       if (cause instanceof SsoUnavailableError) {
         logger.warn({ reason: cause.message }, "el proveedor de SSO no está disponible");
         return isCallback ? backToLogin("unavailable") : error(request, "SSO_UNAVAILABLE", 503);
       }
       if (!isCallback) throw cause;
-      logger.error({ err: cause }, "ha fallado la vuelta del proveedor de SSO");
+      logger.error({ requestId, err: cause }, "ha fallado la vuelta del proveedor de SSO");
       return backToLogin("failed");
     }
   }
 
+  /** Un 500 que Better Auth da por respondido: su cuerpo dice qué paso ha fallado y no sale de aquí. */
+  async function answered(request: Request, response: Response, requestId: string): Promise<Response> {
+    if (response.status !== 500) return response;
+    const body: unknown = await response.json().catch(() => null);
+    const code = typeof body === "object" && body !== null && "code" in body ? body.code : null;
+    logger.error(
+      { requestId, path: new URL(request.url).pathname, code: typeof code === "string" && /^[A-Z_]{1,60}$/.test(code) ? code : null },
+      "Better Auth ha respondido con un error interno",
+    );
+    const locale = pickLocale({ acceptLanguage: request.headers.get("accept-language"), fallback: options.defaultLocale });
+    return Response.json(
+      { defined: false, code: "INTERNAL_SERVER_ERROR", status: 500, message: options.translator(locale)("errors.INTERNAL_SERVER_ERROR", { requestId }) },
+      { status: 500 },
+    );
+  }
+
   return {
-    async handle(request, { clientIp }) {
+    async handle(request, { clientIp, requestId = "" }) {
       const path = new URL(request.url).pathname.slice(AUTH_BASE_PATH.length);
       const route = `${request.method.toUpperCase()} ${path}`;
-      if (options.ssoHandler && SSO_AUTH_ROUTES.includes(route)) return handleSso(route, request, clientIp, options.ssoHandler);
+      if (options.ssoHandler && SSO_AUTH_ROUTES.includes(route)) return handleSso(route, request, clientIp, requestId, options.ssoHandler);
       if (!EXPOSED_AUTH_ROUTES.includes(route)) return error(request, "NOT_FOUND", 404);
 
       const limited = async (scope: string, rule: RateLimitRule) => {
@@ -212,17 +227,16 @@ export function createAuthHttpHandler(options: AuthHttpOptions): AuthHttpHandler
         // Solo el código: sin `trustDevice` (no hay navegadores de confianza) ni `disableSession`.
         const { code } = await readJson(request);
         if (typeof code !== "string" || code.length > 64) return error(request, "VALIDATION_ERROR", 422);
-        return noStore(
-          await options.handler(
-            withBody(request, { code }, (headers) => {
-              const cookie = withoutSessionCookie(headers.get("cookie") ?? "");
-              if (cookie) headers.set("cookie", cookie);
-              else headers.delete("cookie");
-            }),
-          ),
+        const response = await options.handler(
+          withBody(request, { code }, (headers) => {
+            const cookie = withoutSessionCookie(headers.get("cookie") ?? "");
+            if (cookie) headers.set("cookie", cookie);
+            else headers.delete("cookie");
+          }),
         );
+        return noStore(await answered(request, response, requestId));
       }
-      return noStore(await options.handler(request));
+      return noStore(await answered(request, await options.handler(request), requestId));
     },
   };
 }

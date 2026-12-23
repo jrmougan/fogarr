@@ -321,6 +321,7 @@ El motivo de que no arranque suele estar en la última (la base de datos) o en l
 | `Found orphan containers`, o Caddy sigue en marcha tras dejar el caso A | `docker compose up -d --wait --remove-orphans` |
 | `Has abierto fogarr en una dirección distinta de la suya` | Abre la que dice el mensaje. Si la buena es la que usabas tú, corrige `FOGARR_URL`, puerto incluido |
 | El asistente pide un código | Apartado 4. Si no sale nada, espera a que fogarr termine de arrancar o repite con `docker compose restart app` |
+| `El servidor ha fallado al hacer esto` y un código | Busca la causa con ese código: `docker compose logs app \| grep "el-código"`. Si pides ayuda, copia esa línea, pero léela antes: fogarr quita de ella los datos que reconoce, y alguno podría quedar |
 | `Demasiados intentos` | Espera cinco minutos |
 | `no conoce` una migración | La versión instalada es anterior a los datos: apartado 8 |
 | La compilación se corta sin explicación o con `Killed` | Falta memoria: cierra otros programas o añade memoria de intercambio |

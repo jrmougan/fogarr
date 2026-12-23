@@ -57,11 +57,15 @@ export function createAuth(env: AuthEnv, sso: Pick<BetterAuthOptions, "plugins" 
     // El límite de intentos es propio y persistente (`core_rate_limit`, en `./http.ts`); el de
     // Better Auth guarda los contadores en memoria y no vale con varias réplicas.
     rateLimit: { enabled: false },
-    // Nunca se registran correos, contraseñas ni tokens: solo el texto fijo del mensaje.
+    // Nunca se registran correos, contraseñas ni tokens: solo el texto fijo del mensaje y, si trae el
+    // error que lo causa, lo que `describeError` deja salir de él. Lo demás que adjunte se descarta.
     logger: {
       level: "error",
       disableColors: true,
-      log: (level, message) => logger[level === "debug" ? "debug" : level]({ source: "better-auth" }, message),
+      log: (level, message, ...details: unknown[]) => {
+        const err = details.find((detail) => detail instanceof Error);
+        logger[level]({ source: "better-auth", ...(err ? { err } : {}) }, message);
+      },
     },
     emailAndPassword: {
       enabled: true,
@@ -94,7 +98,9 @@ export function createAuth(env: AuthEnv, sso: Pick<BetterAuthOptions, "plugins" 
     account: { accountLinking: { enabled: false }, ...sso.account, modelName: "core_account" },
     plugins: [...twoFactorPlugins(createTwoFactorCrypto(env)), ...(sso.plugins ?? [])],
     databaseHooks: { ...sso.databaseHooks, session: { create: { before: beforeSessionCreate } } },
-    ...(sso.onAPIError ? { onAPIError: sso.onAPIError } : {}),
+    // Un error inesperado se LANZA: lo registra saneado `@/core/http` y responde él. Sin `throw`, Better
+    // Auth lo vuelca entero en la consola. Los suyos (`APIError`) siguen siendo respuestas.
+    onAPIError: { ...sso.onAPIError, throw: true },
     verification: { modelName: "core_verification" },
     advanced: {
       cookiePrefix: "fogarr",

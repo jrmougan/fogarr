@@ -177,7 +177,8 @@ describe("RF-GAS-36: plan de pagos simplificado", () => {
         expect(paymentPlan(balances)).toEqual(plan);
       }
     }
-  });
+    // Plazo propio: son 1650 planes de pago (0,2 s a solas y hasta 1,1 s en el CI).
+  }, 30_000);
 });
 
 describe("RF-GAS-36, RF-GAS-35 CA4 (propiedades): el plan sobre saldos proyectados no repite lo pendiente", () => {

@@ -2,7 +2,7 @@ import { useDeferredValue, useState } from "react";
 import { useTranslations } from "use-intl";
 import { useCostTargets } from "@fogarr/core/client";
 import { entityRefKey, type EntityRef } from "@fogarr/core/kernel";
-import { errorText } from "@/core/api";
+import { failureText } from "@/core/api";
 import type { WebRegistry } from "@/core/household";
 import { Button, TextField } from "@/ui";
 
@@ -30,7 +30,7 @@ export function AllocationTargets({ householdId, registry, current, disabled, on
       {targets.isError ? (
         <>
           <p role="alert" className="text-danger">
-            {errorText(targets.error) ?? t("core.server.unreachable")}
+            {failureText(targets.error, t)}
           </p>
           <Button variant="secondary" className="self-start" onClick={() => void targets.refetch()}>
             {t("common.retry")}

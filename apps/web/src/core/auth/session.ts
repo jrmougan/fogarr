@@ -1,6 +1,6 @@
 import type { QueryClient } from "@tanstack/react-query";
 import type { Me, SetupStatus } from "@fogarr/core/contract";
-import { errorStatus, SESSION_PROBE, type ApiQueryUtils } from "@/core/api";
+import { errorStatus, isServerFailure, SESSION_PROBE, type ApiQueryUtils } from "@/core/api";
 
 /** Lo que estas funciones necesitan del contexto del enrutador. */
 export interface SessionContext {
@@ -54,14 +54,14 @@ export function markSetupDone(context: SessionContext): void {
  *    sesión (401). Pasa cuando el navegador descarta la cookie `Secure` por `http://`, p. ej.
  *    Safari o el simulador de iOS con `http://localhost` sin `FOGARR_INSECURE_COOKIES=true`;
  *    sin esta comprobación, la web volvía a `/login` y se quedaba en «Entrando…»;
- *  - `unavailable`: no se ha podido preguntar (sin red, 5xx).
+ *  - `unavailable`: no se ha podido preguntar (sin red); `serverFailed`: el servidor ha fallado (5xx).
  */
-export async function confirmSession(context: SessionContext): Promise<"ok" | "sessionNotKept" | "unavailable"> {
+export async function confirmSession(context: SessionContext): Promise<"ok" | "sessionNotKept" | "unavailable" | "serverFailed"> {
   resetSession(context);
   try {
     return (await loadSession(context)) ? "ok" : "sessionNotKept";
-  } catch {
-    return "unavailable";
+  } catch (error) {
+    return isServerFailure(error) ? "serverFailed" : "unavailable";
   }
 }
 

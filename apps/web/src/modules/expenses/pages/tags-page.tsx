@@ -3,7 +3,7 @@ import { useTranslations } from "use-intl";
 import { useCreateTag, useRemoveTag, useTags, useUpdateTag } from "@fogarr/module-expenses/client/use-tags";
 import { DEFAULT_TAG_COLOR, TAG_NAME_MAX } from "@fogarr/module-expenses/domain/categories";
 import type { Tag } from "@fogarr/module-expenses/domain/types";
-import { errorText } from "@/core/api";
+import { failureText } from "@/core/api";
 import { can, type HouseholdView } from "@/core/household";
 import { Button, Card, ConfirmDialog, TextField } from "@/ui";
 import { ColorDot } from "../components/color-dot";
@@ -32,7 +32,7 @@ function TagForm({ initial, pending, error, submitLabel, onSubmit, onCancel }: {
       </div>
       {error ? (
         <p role="alert" className="text-sm text-danger">
-          {errorText(error) ?? t("core.server.unreachable")}
+          {failureText(error, t)}
         </p>
       ) : null}
       <div className="flex gap-2">
@@ -142,7 +142,7 @@ export function TagsPage({ household }: { household: HouseholdView }) {
         <p>{t("expenses.tags.deleteBody")}</p>
         {remove.isError ? (
           <p role="alert" className="text-danger">
-            {errorText(remove.error) ?? t("core.server.unreachable")}
+            {failureText(remove.error, t)}
           </p>
         ) : null}
       </ConfirmDialog>

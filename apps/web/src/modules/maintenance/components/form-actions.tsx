@@ -1,11 +1,11 @@
 import { useTranslations } from "use-intl";
-import { errorText } from "@/core/api";
+import { failureText } from "@/core/api";
 import { Button } from "@/ui";
 
 /** Pie de un formulario: el primer problema (o el error del servidor), guardar y cancelar. */
 export function FormActions({ problem, error, pending, label, onCancel }: { problem?: string | null; error?: unknown; pending: boolean; label?: string; onCancel(): void }) {
   const t = useTranslations();
-  const message = problem ?? (error ? (errorText(error) ?? t("core.server.unreachable")) : null);
+  const message = problem ?? (error ? failureText(error, t) : null);
   return (
     <>
       {message ? (

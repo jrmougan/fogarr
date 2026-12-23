@@ -4,7 +4,7 @@ import { useLocale, useTranslations } from "use-intl";
 import { useHousehold, useUpdateHousehold } from "@fogarr/core/client";
 import type { HouseholdDetail } from "@fogarr/core/contract";
 import { LOCALES, type Locale } from "@fogarr/core/i18n";
-import { errorText } from "@/core/api";
+import { failureText } from "@/core/api";
 import { can, type HouseholdView } from "@/core/household";
 import { Button, Card, SelectField, TextField } from "@/ui";
 import { formatBytes } from "./format-bytes";
@@ -52,7 +52,7 @@ function GeneralForm({ household, detail }: { household: HouseholdView; detail: 
         <TextField label={t("core.settings.icon")} value={icon} onChange={(event) => setIcon(event.target.value)} maxLength={16} disabled={!editable} />
         {update.isError ? (
           <p role="alert" className="text-sm text-danger">
-            {errorText(update.error) ?? t("core.server.unreachable")}
+            {failureText(update.error, t)}
           </p>
         ) : null}
         {saved ? (

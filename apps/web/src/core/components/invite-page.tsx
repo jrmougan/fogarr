@@ -2,7 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useRouter } from "@tanstack/react-router";
 import { useTranslations } from "use-intl";
 import { useClaimInvite, useInvitePreview, useServerMeta } from "@fogarr/core/client";
-import { api, errorStatus, errorText } from "@/core/api";
+import { api, errorStatus, failureText } from "@/core/api";
 import { Button, Card } from "@/ui";
 import { RegisterForm } from "./register-form";
 
@@ -79,7 +79,7 @@ export function InvitePage({ token, signedIn }: { token: string; signedIn: boole
       ) : (
         <>
           <p role="alert" className="text-sm text-danger">
-            {t(status === 429 ? "core.auth.tooManyAttempts" : "core.server.unreachable")}
+            {status === 429 ? t("core.auth.tooManyAttempts") : failureText(preview.error, t)}
           </p>
           <Button variant="secondary" className="self-start" onClick={() => void preview.refetch()}>
             {t("common.retry")}
@@ -141,7 +141,7 @@ export function InvitePage({ token, signedIn }: { token: string; signedIn: boole
               ? t(`core.invite.invalid.${claimReason}`)
               : errorStatus(claim.error) === 429
                 ? t("core.auth.tooManyAttempts")
-                : (errorText(claim.error) ?? t("core.server.unreachable"))}
+                : failureText(claim.error, t)}
           </p>
         ) : null}
         <div className="flex flex-wrap gap-3">

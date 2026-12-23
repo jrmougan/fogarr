@@ -7,7 +7,7 @@ import { InvalidCredentialError, type AuthService, type ResolveActor } from "@/c
 import type { PublicConfig, Secret } from "@/core/config";
 import type { LoadedHouseholdContext } from "@/core/households";
 import { pickLocale, type TranslatorFactory } from "@/core/i18n";
-import { isWebSession, logger, type Actor, type HouseholdContext, type ModuleLifecycle } from "@/core/kernel";
+import { isWebSession, type Actor, type HouseholdContext, type ModuleLifecycle } from "@/core/kernel";
 import { domainErrorMessage } from "./error-message";
 import { IDEMPOTENT_REPLAYED_HEADER, readIdempotencyKey, requestFingerprint, runIdempotent } from "./idempotency";
 
@@ -38,6 +38,8 @@ export interface RequestContext {
   request: Request;
   /** IP del cliente (de la conexión, o de `X-Forwarded-For` con `FOGARR_TRUST_PROXY`). */
   clientIp: string | null;
+  /** El de `X-Request-Id`: une la respuesta de un error inesperado con su línea del registro. */
+  requestId?: string;
   /**
    * Cabeceras que `src/app.ts` añade a la respuesta: las `Set-Cookie` de la sesión (al
    * renovarla o al abrirla en el asistente). Un manejador de oRPC no ve la respuesta HTTP.
@@ -183,7 +185,7 @@ const guarded = base.use(async ({ context, next, procedure, path }, input) => {
         ? new ORPCError(error.code, { status: error.status, message, data: error.data })
         : new ORPCError(error.code, { status: error.status, message });
     }
-    if (!(error instanceof ORPCError)) logger.error({ err: error }, "error no controlado en la API");
+    // Lo inesperado lo registra y lo convierte en un 500 genérico `createApiHandler`.
     throw error;
   }
 });

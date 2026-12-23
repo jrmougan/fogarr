@@ -4,7 +4,7 @@ import { canAllocateTo, useAllocateExpense, useDeallocateExpense, useFindSimilar
 import type { SimilarCost } from "@fogarr/core/contract";
 import type { EntityRef } from "@fogarr/core/kernel";
 import type { Expense } from "@fogarr/module-expenses/domain/types";
-import { errorText } from "@/core/api";
+import { failureText } from "@/core/api";
 import type { HouseholdView, WebRegistry } from "@/core/household";
 import { Button, ConfirmDialog } from "@/ui";
 import { AllocationTargets } from "./allocation-targets";
@@ -60,7 +60,7 @@ export function ExpenseAllocationRow({ household, registry, expense, canEdit }: 
   const problem = (error: unknown) =>
     error ? (
       <p role="alert" className="text-danger" data-testid="allocation-error">
-        {errorText(error) ?? t("core.server.unreachable")}
+        {failureText(error, t)}
       </p>
     ) : null;
 

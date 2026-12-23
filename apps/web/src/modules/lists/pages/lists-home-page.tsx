@@ -4,6 +4,7 @@ import { useTranslations } from "use-intl";
 import { useCreateList, useLists, useReorderLists } from "@fogarr/module-lists/client/use-lists";
 import { capabilitiesOf, DEFAULT_LIST_TYPE } from "@fogarr/module-lists/domain/list-types";
 import { LIST_TYPES, type ListSummary } from "@fogarr/module-lists/domain/types";
+import { failureText } from "@/core/api";
 import { can, type HouseholdView } from "@/core/household";
 import { Button, Card, Icon } from "@/ui";
 import { cn } from "@/ui/cn";
@@ -139,7 +140,7 @@ export function ListsHomePage({ household }: { household: HouseholdView }) {
       {lists.isPending ? <p className="text-sm text-muted">{t("common.loading")}</p> : null}
       {lists.isError ? (
         <p role="alert" className="text-sm text-danger">
-          {t("core.server.unreachable")}
+          {failureText(lists.error, t)}
         </p>
       ) : null}
       {lists.isSuccess && items.length === 0 ? <p className="text-sm text-muted">{all.length === 0 ? t("lists.index.empty") : t("lists.index.emptyFiltered")}</p> : null}

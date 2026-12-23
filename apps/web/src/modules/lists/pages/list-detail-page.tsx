@@ -24,7 +24,7 @@ import { filterMine, groupItems, moveWithinGroup, sortByOrder, type MineFilter }
 import { parseQuickAddFor } from "@fogarr/module-lists/domain/quick-add";
 import { ITEM_NAME_MAX, type List, type ListItem } from "@fogarr/module-lists/domain/types";
 import { canAssignTo, canDeleteList, visibilityChange } from "@fogarr/module-lists/domain/visibility";
-import { errorCode, errorStatus, errorText } from "@/core/api";
+import { errorCode, errorStatus, errorText, failureText } from "@/core/api";
 import { can, type HouseholdView } from "@/core/household";
 import { Button, Card, ConfirmDialog, Icon } from "@/ui";
 import { cn } from "@/ui/cn";
@@ -50,7 +50,7 @@ export function ListDetailPage({ household, listId }: { household: HouseholdView
     return (
       <div className="flex flex-col gap-3" data-testid="list-not-found">
         <p role="alert" className="text-sm text-danger">
-          {errorStatus(snapshot.error) === 404 ? t("lists.errors.LIST_NOT_FOUND") : t("core.server.unreachable")}
+          {errorStatus(snapshot.error) === 404 ? t("lists.errors.LIST_NOT_FOUND") : failureText(snapshot.error, t)}
         </p>
         <Link to="/h/$householdId/lists" params={{ householdId: household.id }} className="text-sm text-primary hover:underline">
           {t("lists.detail.back")}
@@ -395,7 +395,7 @@ function ListDetail({ household, list, items }: { household: HouseholdView; list
         <p>{t("lists.detail.deleteBody", { count: items.length })}</p>
         {removeList.isError ? (
           <p role="alert" className="text-danger">
-            {errorText(removeList.error) ?? t("core.server.unreachable")}
+            {failureText(removeList.error, t)}
           </p>
         ) : null}
       </ConfirmDialog>

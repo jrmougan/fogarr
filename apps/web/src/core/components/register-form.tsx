@@ -3,7 +3,7 @@ import { useState, type FormEvent } from "react";
 import { useTranslations } from "use-intl";
 import { useRegister } from "@fogarr/core/client";
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "@fogarr/core/contract";
-import { api, errorCode, errorStatus, errorText, wrongAddressText } from "@/core/api";
+import { api, errorCode, errorStatus, errorText, failureText } from "@/core/api";
 import { confirmSession, signIn } from "@/core/auth";
 import { getLocale } from "@/core/i18n";
 import { Button, TextField } from "@/ui";
@@ -12,6 +12,7 @@ const FOLLOW_UP_KEYS = {
   signIn: "core.auth.registerFollowUp",
   rateLimited: "core.auth.tooManyAttempts",
   unavailable: "core.server.unreachable",
+  serverFailed: "core.server.failed",
   sessionNotKept: "core.auth.sessionNotKept",
 } as const;
 
@@ -29,7 +30,7 @@ export function RegisterForm({ inviteToken, onSignedIn }: { inviteToken?: string
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [signingIn, setSigningIn] = useState(false);
-  const [followUp, setFollowUp] = useState<"signIn" | "rateLimited" | "unavailable" | "sessionNotKept" | null>(null);
+  const [followUp, setFollowUp] = useState<"signIn" | "rateLimited" | "unavailable" | "serverFailed" | "sessionNotKept" | null>(null);
   const pending = register.isPending || signingIn;
 
   async function submit(event: FormEvent<HTMLFormElement>): Promise<void> {
@@ -69,7 +70,7 @@ export function RegisterForm({ inviteToken, onSignedIn }: { inviteToken?: string
           ? t("errors.VALIDATION_ERROR")
           : ["REGISTRATION_CLOSED", "INVITE_REQUIRED", "HOUSEHOLD_FULL"].includes(errorCode(register.error) ?? "")
             ? errorText(register.error)
-            : (wrongAddressText(register.error) ?? t("core.server.unreachable"));
+            : failureText(register.error, t);
 
   return (
     <form className="flex flex-col gap-4" onSubmit={(event) => void submit(event)} data-testid="register-form">

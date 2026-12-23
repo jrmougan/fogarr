@@ -23,7 +23,7 @@ import {
   type BankRow,
 } from "@fogarr/module-expenses/domain/bank-csv";
 import type { ImportPreviewResult, ImportResult } from "@fogarr/module-expenses/domain/types";
-import { errorText } from "@/core/api";
+import { failureText } from "@/core/api";
 import type { HouseholdView } from "@/core/household";
 import { Button, Card, SelectField, TextField } from "@/ui";
 import { ExpensesTabs } from "../components/expenses-tabs";
@@ -450,7 +450,7 @@ export function ImportPage({ household }: { household: HouseholdView }) {
           ) : null}
           {importer.isError ? (
             <p role="alert" className="text-sm text-danger" data-testid="import-error">
-              {errorText(importer.error) ?? t("core.server.unreachable")}
+              {failureText(importer.error, t)}
             </p>
           ) : null}
           <Button className="self-start" disabled={importer.isPending || selected.length === 0 || selected.length > IMPORT_MAX_ROWS} onClick={submit} data-testid="import-submit">

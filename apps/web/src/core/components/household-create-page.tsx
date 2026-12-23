@@ -2,7 +2,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { useState, type FormEvent } from "react";
 import { useTranslations } from "use-intl";
 import { useCreateHousehold } from "@fogarr/core/client";
-import { errorText } from "@/core/api";
+import { failureText } from "@/core/api";
 import { Button, Card, SelectField, TextField } from "@/ui";
 import { AppHeader } from "./app-header";
 import { browserTimeZone, timeZoneOptions } from "./intl-options";
@@ -42,7 +42,7 @@ function CreateForm() {
         <SelectField label={t("core.settings.timezone")} value={timezone} onChange={(event) => setTimezone(event.target.value)} options={timeZoneOptions(timezone)} />
         {create.isError ? (
           <p role="alert" className="text-sm text-danger">
-            {errorText(create.error) ?? t("core.server.unreachable")}
+            {failureText(create.error, t)}
           </p>
         ) : null}
         <div className="flex justify-between gap-3">

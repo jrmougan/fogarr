@@ -2,7 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { useTranslations } from "use-intl";
 import { useLists, useRestoreList } from "@fogarr/module-lists/client/use-lists";
 import { capabilitiesOf } from "@fogarr/module-lists/domain/list-types";
-import { errorText } from "@/core/api";
+import { failureText } from "@/core/api";
 import { can, type HouseholdView } from "@/core/household";
 import { Button, Icon } from "@/ui";
 import { canWriteHousehold } from "../components/read-only";
@@ -25,7 +25,7 @@ export function ArchivedListsPage({ household }: { household: HouseholdView }) {
       {lists.isSuccess && items.length === 0 ? <p className="text-sm text-muted">{t("lists.archived.empty")}</p> : null}
       {restore.isError ? (
         <p role="alert" className="text-sm text-danger">
-          {errorText(restore.error) ?? t("core.server.unreachable")}
+          {failureText(restore.error, t)}
         </p>
       ) : null}
       <ul className="flex flex-col gap-2">

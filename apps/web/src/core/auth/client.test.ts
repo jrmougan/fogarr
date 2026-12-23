@@ -41,6 +41,18 @@ describe("cliente de /api/auth", () => {
     expect(await signIn("ana@fogarr.test", "x")).toEqual({ ok: false, reason: "unavailable" });
   });
 
+  it("RNF-NUC-11: un fallo del servidor no es falta de conexión, y su texto llega; el de un proxy, no", async () => {
+    server(500, { code: "INTERNAL_SERVER_ERROR", status: 500, message: "Ha fallado. Código: abc" });
+    const failed = { ok: false, reason: "serverFailed", message: "Ha fallado. Código: abc" };
+    expect(await signIn("ana@fogarr.test", "x")).toEqual(failed);
+    expect(await verifySecondFactor("123456", "totp")).toEqual(failed);
+    expect(await startSso("/", vi.fn())).toEqual(failed);
+    server(502, { message: "Bad Gateway" });
+    expect(await signIn("ana@fogarr.test", "x")).toEqual({ ok: false, reason: "serverFailed" });
+    mocks.fetch.mockRejectedValue(new TypeError("Failed to fetch"));
+    expect(await signIn("ana@fogarr.test", "x")).toEqual({ ok: false, reason: "unavailable" });
+  });
+
   it("RF-NUC-15 (segundo paso): cada clase de código va a su ruta, y solo con el código", async () => {
     const sent = server(200, { token: "t", user: {} });
     expect(await verifySecondFactor("123 456", "totp")).toEqual({ ok: true });
@@ -60,7 +72,7 @@ describe("cliente de /api/auth", () => {
     [429, "ACCOUNT_TEMPORARILY_LOCKED", "rateLimited"],
     [429, "RATE_LIMITED", "rateLimited"],
     [409, undefined, "retry"],
-    [500, undefined, "unavailable"],
+    [500, undefined, "serverFailed"],
   ])("RF-NUC-15 (fallos del segundo paso): %i %s es «%s»", async (status, code, reason) => {
     server(status, { code, message: "x" });
     expect(await verifySecondFactor("123456", "totp")).toEqual({ ok: false, reason });

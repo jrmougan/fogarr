@@ -10,7 +10,7 @@ import {
 } from "@fogarr/module-expenses/client/use-categories";
 import { CATEGORY_COLORS, CATEGORY_ICONS, CATEGORY_NAME_MAX } from "@fogarr/module-expenses/domain/categories";
 import type { Category } from "@fogarr/module-expenses/domain/types";
-import { errorText } from "@/core/api";
+import { failureText } from "@/core/api";
 import { can, type HouseholdView } from "@/core/household";
 import { Button, Card, ConfirmDialog, SelectField, TextField } from "@/ui";
 import { CategoryIcon } from "../components/category-icon";
@@ -76,7 +76,7 @@ function CreateCategoryForm({ householdId }: { householdId: string }) {
         <AppearanceFields value={value} onChange={setValue} />
         {create.isError ? (
           <p role="alert" className="text-sm text-danger">
-            {errorText(create.error) ?? t("core.server.unreachable")}
+            {failureText(create.error, t)}
           </p>
         ) : null}
         <Button type="submit" className="self-start" disabled={create.isPending || value.name.trim().length === 0}>
@@ -101,7 +101,7 @@ function EditCategoryForm({ householdId, category, onDone }: { householdId: stri
       <AppearanceFields value={value} onChange={setValue} />
       {update.isError ? (
         <p role="alert" className="text-sm text-danger">
-          {errorText(update.error) ?? t("core.server.unreachable")}
+          {failureText(update.error, t)}
         </p>
       ) : null}
       <div className="flex gap-2">
@@ -202,7 +202,7 @@ export function CategoriesPage({ household }: { household: HouseholdView }) {
       ) : null}
       {failure ? (
         <p role="alert" className="text-sm text-danger">
-          {errorText(failure) ?? t("core.server.unreachable")}
+          {failureText(failure, t)}
         </p>
       ) : null}
       <Card title={t("expenses.categories.custom")}>
@@ -240,7 +240,7 @@ export function CategoriesPage({ household }: { household: HouseholdView }) {
         />
         {remove.isError ? (
           <p role="alert" className="text-danger">
-            {errorText(remove.error) ?? t("core.server.unreachable")}
+            {failureText(remove.error, t)}
           </p>
         ) : null}
       </ConfirmDialog>

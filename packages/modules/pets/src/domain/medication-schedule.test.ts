@@ -125,7 +125,8 @@ describe("cambio de hora", () => {
     });
     expect(walked.sort((a, b) => a - b)).toEqual(planned);
     expect(planned.every((instant) => isPlannedDose(own, new Date(instant), TZ))).toBe(true);
-  });
+    // Plazo propio: son 1460 tomas calculadas de dos formas (0,4 s a solas y hasta 1,6 s en el CI).
+  }, 30_000);
 });
 
 describe("margen de una toma sin confirmar", () => {

@@ -1,5 +1,5 @@
 import { getConnInfo } from "@hono/node-server/conninfo";
-import type { Context, MiddlewareHandler } from "hono";
+import type { Context, ErrorHandler, MiddlewareHandler } from "hono";
 import { API_REVISION } from "@fogarr/api/revision";
 import type { Locale } from "@fogarr/core/i18n";
 import type { RuntimeEnv } from "@/core/config";
@@ -11,6 +11,7 @@ import { securityHeaders } from "./security-headers";
 export interface HttpLogger {
   info(payload: object, message: string): void;
   warn(payload: object, message: string): void;
+  error(payload: object, message: string): void;
 }
 
 export interface HttpPiecesOptions {
@@ -28,7 +29,7 @@ export interface HttpPiecesOptions {
  */
 export function createHttpPieces({ env, logger, translator, defaultLocale }: HttpPiecesOptions) {
   /** Error con el formato nativo de la API (05-clientes-y-api.md, apartado 2.2, regla 5). */
-  const apiError = (c: Context, code: string, status: 403 | 404 | 413, params?: Record<string, string>) => {
+  const apiError = (c: Context, code: string, status: 403 | 404 | 413 | 500, params?: Record<string, string>) => {
     const locale = pickLocale({ acceptLanguage: c.req.header("accept-language"), fallback: defaultLocale });
     return c.json({ defined: false, code, status, message: translator(locale)(`errors.${code}`, params) }, status);
   };
@@ -107,8 +108,19 @@ export function createHttpPieces({ env, logger, translator, defaultLocale }: Htt
     }
   };
 
+  /**
+   * Lo que falla fuera de la cadena de guardas (la sesión, Better Auth, una guarda): la misma
+   * respuesta genérica que `createApiHandler`. Sin esto, Hono volcaría el error entero en la consola.
+   */
+  const unexpectedError: ErrorHandler = (error, c) => {
+    const requestId = (c.get("requestId") as string | undefined) ?? "";
+    logger.error({ requestId, method: c.req.method, path: c.req.path, err: error }, "error no controlado");
+    return apiError(c, "INTERNAL_SERVER_ERROR", 500, { requestId });
+  };
+
   return {
     logger: requestLogger,
+    unexpectedError,
     securityHeaders: securityHeaders(env),
     apiRevision,
     csrfGuard,

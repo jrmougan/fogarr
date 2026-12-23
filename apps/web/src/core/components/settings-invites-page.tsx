@@ -3,7 +3,7 @@ import { useFormatter, useTranslations } from "use-intl";
 import { useCreateInvite, useInvites, useRevokeInvite } from "@fogarr/core/client";
 import type { Invite } from "@fogarr/core/contract";
 import { canInviteWithRole, INVITE_DEFAULT_DAYS, INVITE_MAX_USES, INVITE_ROLES, type MemberRole } from "@fogarr/core/kernel";
-import { errorText } from "@/core/api";
+import { failureText } from "@/core/api";
 import type { HouseholdView } from "@/core/household";
 import { Button, Card, ConfirmDialog, SelectField, TextField } from "@/ui";
 
@@ -64,7 +64,7 @@ function CreateInviteForm({ household, onCreated }: { household: HouseholdView; 
         />
         {create.isError ? (
           <p role="alert" className="text-sm text-danger">
-            {errorText(create.error) ?? t("core.server.unreachable")}
+            {failureText(create.error, t)}
           </p>
         ) : null}
         <Button type="submit" className="self-start" disabled={create.isPending}>
@@ -108,7 +108,7 @@ function CreatedLink({ link }: { link: string }) {
 export function SettingsInvitesPage({ household }: { household: HouseholdView }) {
   const t = useTranslations();
   const format = useFormatter();
-  const { data, isPending, isError } = useInvites(household.id);
+  const { data, isPending, isError, error } = useInvites(household.id);
   const revoke = useRevokeInvite();
   const [link, setLink] = useState<string | null>(null);
   const [target, setTarget] = useState<Invite | null>(null);
@@ -130,7 +130,7 @@ export function SettingsInvitesPage({ household }: { household: HouseholdView })
         {isPending ? <p className="text-sm text-muted">{t("common.loading")}</p> : null}
         {isError ? (
           <p role="alert" className="text-sm text-danger">
-            {t("core.server.unreachable")}
+            {failureText(error, t)}
           </p>
         ) : null}
         {data && items.length === 0 ? <p className="text-sm text-muted">{t("core.invite.empty")}</p> : null}
@@ -175,7 +175,7 @@ export function SettingsInvitesPage({ household }: { household: HouseholdView })
         <p>{t("core.invite.revokeBody")}</p>
         {revoke.isError ? (
           <p role="alert" className="text-danger">
-            {errorText(revoke.error) ?? t("core.server.unreachable")}
+            {failureText(revoke.error, t)}
           </p>
         ) : null}
       </ConfirmDialog>

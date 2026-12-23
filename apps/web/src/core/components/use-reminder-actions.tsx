@@ -4,7 +4,7 @@ import { useLocale, useTranslations } from "use-intl";
 import { useCompleteReminder, useRemoveReminder, useSkipReminder, useSnoozeReminder } from "@fogarr/core/client";
 import type { Reminder, ReminderClosed } from "@fogarr/core/contract";
 import { addToPlainDate, isPlainDate, todayIn, toPlainDate, toPlainTime, zonedInstant, type PlainDate } from "@fogarr/core/lib/dates";
-import { errorStatus, errorText } from "@/core/api";
+import { errorStatus, failureText } from "@/core/api";
 import type { HouseholdView } from "@/core/household";
 import { ConfirmDialog, SelectField, TextField } from "@/ui";
 import { formatReminderDay, formatReminderDue, formatReminderInstant, isUnconfirmed } from "./reminder-view";
@@ -189,7 +189,7 @@ export function useReminderActions(household: Pick<HouseholdView, "id" | "timezo
 
   const alert = failure ? (
     <p role="alert" className="text-sm text-danger" data-testid="reminder-error">
-      {errorText(failure.error) ?? t("core.server.unreachable")}
+      {failureText(failure.error, t)}
     </p>
   ) : null;
 

@@ -4,7 +4,7 @@ import { useDocument, useRemoveDocument, useResolvedEntities, useUpdateDocument 
 import type { Document } from "@fogarr/core/contract";
 import type { EntityRef, ModuleDescriptor } from "@fogarr/core/kernel";
 import { formatPlainDate, type PlainDate } from "@fogarr/core/lib/dates";
-import { errorStatus, errorText } from "@/core/api";
+import { errorStatus, failureText } from "@/core/api";
 import type { HouseholdView } from "@/core/household";
 import { Button, Card, ConfirmDialog, Icon, cn } from "@/ui";
 import { AttachmentGrid } from "./attachment-gallery";
@@ -91,7 +91,7 @@ export function DocumentDetail({
     return (
       <>
         <p role="alert" className="text-sm text-danger">
-          {errorText(query.error) ?? t("core.server.unreachable")}
+          {failureText(query.error, t)}
         </p>
         <Button variant="secondary" className="self-start" onClick={() => void query.refetch()}>
           {t("common.retry")}
@@ -221,7 +221,7 @@ function DocumentView({
       ) : null}
       {update.error || remove.error ? (
         <p role="alert" className="text-sm text-danger">
-          {errorText(update.error ?? remove.error) ?? t("core.server.unreachable")}
+          {failureText(update.error ?? remove.error, t)}
         </p>
       ) : null}
       <ConfirmDialog

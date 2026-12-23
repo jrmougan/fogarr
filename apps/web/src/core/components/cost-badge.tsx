@@ -4,7 +4,7 @@ import { isLinkableCost, useExpenseOffer, useLinkCosts } from "@fogarr/core/clie
 import { COST_NOT_LINKED_REASONS, type Cost } from "@fogarr/core/contract";
 import { formatMoney } from "@fogarr/core/lib/money";
 import { isKnownValue } from "@fogarr/core/lib/open-enum";
-import { errorText } from "@/core/api";
+import { failureText } from "@/core/api";
 import { Button } from "@/ui";
 import { InternalLink } from "./internal-link";
 
@@ -54,7 +54,7 @@ export function CostBadge({ householdId, cost }: { householdId: string; cost: Co
       {justLinked ? <output>{t("core.costs.linked")}</output> : null}
       {link.isError ? (
         <p role="alert" className="text-danger">
-          {errorText(link.error) ?? t("core.server.unreachable")}
+          {failureText(link.error, t)}
         </p>
       ) : problem && !justLinked && cost.status !== "LINKED" ? (
         <p role="alert" className="text-danger" data-testid="cost-warning">

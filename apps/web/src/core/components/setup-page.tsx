@@ -5,7 +5,7 @@ import { useTranslations } from "use-intl";
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "@fogarr/core/contract";
 import { DEFAULT_LOCALE, LOCALES, type Locale } from "@fogarr/core/i18n";
 import { isModuleAllowed, type ModuleDescriptor, type ModuleId } from "@fogarr/core/kernel";
-import { api, errorCode, errorStatus, wrongAddressText } from "@/core/api";
+import { api, errorCode, errorStatus, failureText } from "@/core/api";
 import { markSetupDone } from "@/core/auth";
 import { getLocale } from "@/core/i18n";
 import { Button, Card, CheckboxField, ProgressBar, SelectField, TextField } from "@/ui";
@@ -147,7 +147,7 @@ export function SetupPage({ descriptors, tokenRequired }: { descriptors: readonl
   const failure = step === 1 ? check.error : run.error;
   const alreadyDone = failure !== null && (errorCode(failure) === "SETUP_ALREADY_DONE" || errorStatus(failure) === 404);
   // El del código se enseña junto a su campo, en el primer paso.
-  const errorKey = failure === null || errorCode(failure) === "SETUP_TOKEN_REQUIRED"
+  const known = failure === null || errorCode(failure) === "SETUP_TOKEN_REQUIRED"
     ? null
     : alreadyDone
       ? "core.setup.alreadyDone"
@@ -155,12 +155,15 @@ export function SetupPage({ descriptors, tokenRequired }: { descriptors: readonl
         ? "core.auth.tooManyAttempts"
         : errorStatus(failure) === 400 || errorStatus(failure) === 422
           ? "errors.VALIDATION_ERROR"
-          : "core.server.unreachable";
+          : null;
 
-  const problem = errorKey ? (
+  // Lo demás (sin conexión, un fallo del servidor, otra dirección) lo explica `failureText`.
+  const errorMessage = failure === null || errorCode(failure) === "SETUP_TOKEN_REQUIRED" ? null : known ? t(known) : failureText(failure, t);
+
+  const problem = errorMessage ? (
     <>
       <p role="alert" className="text-sm text-danger" data-testid="setup-error">
-        {wrongAddressText(failure) ?? t(errorKey)}
+        {errorMessage}
       </p>
       {alreadyDone ? (
         <Button asChild variant="secondary">

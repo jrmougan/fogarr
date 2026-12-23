@@ -6,7 +6,7 @@ import { useMembers } from "@fogarr/core/client";
 import { formatPlainDate } from "@fogarr/core/lib/dates";
 import { formatMoney } from "@fogarr/core/lib/money";
 import type { ContactRef } from "@fogarr/module-maintenance/domain/types";
-import { errorStatus, errorText } from "@/core/api";
+import { errorStatus, failureText } from "@/core/api";
 import { formatReminderDay, telHref } from "@/core/components";
 import { can, type HouseholdView } from "@/core/household";
 import { Button, Card } from "@/ui";
@@ -44,7 +44,7 @@ export function ErrorNote({ error }: { error: unknown }) {
   if (!error) return null;
   return (
     <p role="alert" className="text-sm text-danger" data-testid="maintenance-error">
-      {errorText(error) ?? t("core.server.unreachable")}
+      {failureText(error, t)}
     </p>
   );
 }

@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { useTranslations } from "use-intl";
 import { ATTACHMENT_QUOTA_MAX_MB } from "@fogarr/core/kernel";
-import { errorText } from "@/core/api";
+import { failureText } from "@/core/api";
 import { Button, cn } from "@/ui";
 
 const code = (chunks: ReactNode) => <code className="wrap-anywhere text-text">{chunks}</code>;
@@ -17,7 +17,7 @@ export function ErrorNote({ error, testId }: { error: unknown; testId?: string }
   const t = useTranslations();
   return (
     <p role="alert" className="text-sm text-danger" data-testid={testId}>
-      {errorText(error) ?? t("core.server.unreachable")}
+      {failureText(error, t)}
     </p>
   );
 }
