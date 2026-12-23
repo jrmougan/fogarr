@@ -62,6 +62,18 @@ function householdIdOf(input: unknown): string | null {
   return typeof input.householdId === "string" ? input.householdId : null;
 }
 
+const isForeignKeyViolation = (error: unknown) => (error as { code?: unknown } | null)?.code === "23503";
+
+/** ¿Ha dejado de existir para esta persona? Un fallo al mirarlo no tapa el error original. */
+async function householdIsGone(deps: HttpDeps, actor: Actor, householdId: string): Promise<boolean> {
+  try {
+    await deps.loadHouseholdContext(actor, householdId, deps.now());
+    return false;
+  } catch (error) {
+    return isDomainError(error) && error.status === 404;
+  }
+}
+
 // oRPC copia el contexto al encadenar guardas, así que no puede ser un getter que lance:
 // en las rutas sin hogar `ctx` es un objeto que lanza al leer cualquier propiedad.
 const NO_HOUSEHOLD_CONTEXT = new Proxy({} as HouseholdContext, {
@@ -201,6 +213,9 @@ const guarded = base.use(async ({ context, next, procedure, path }, input) => {
         ? new ORPCError(error.code, { status: error.status, message, data: error.data })
         : new ORPCError(error.code, { status: error.status, message });
     }
+    // El hogar se ha borrado mientras esta escritura esperaba (RF-NUC-28): 404, como cualquier petición posterior.
+    const householdId = householdIdOf(input);
+    if (actor && householdId && isForeignKeyViolation(error) && (await householdIsGone(deps, actor, householdId))) throw fail("NOT_FOUND", 404);
     // Lo inesperado lo registra y lo convierte en un 500 genérico `createApiHandler`.
     throw error;
   }

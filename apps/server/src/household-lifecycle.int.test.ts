@@ -100,6 +100,33 @@ describe.skipIf(!integrationDatabaseAvailable())("tipo y propiedad de un hogar (
     expect((await roles())["Olga"]).toBe("OWNER");
   });
 
+  it("RF-NUC-35 (cuenta desactivada): un propietario que no puede entrar no cuenta: el otro no puede irse ni dejar de serlo", async () => {
+    await integrationDb().updateTable("core_member").set({ role: "OWNER" }).where("id", "=", members["Mario"] ?? "").execute();
+    await integrationDb().updateTable("core_user").set({ disabledAt: new Date() }).where("id", "=", mario.id).execute();
+    try {
+      const own = H(id, `/members/${members["Olga"]}`);
+      const demoted = await olga.send("PATCH", own, { role: "ADMIN" });
+      expect([demoted.status, demoted.code]).toEqual([409, "LAST_OWNER"]);
+      const left = await olga.send("DELETE", own);
+      expect([left.status, left.code]).toEqual([409, "LAST_OWNER"]);
+    } finally {
+      await integrationDb().updateTable("core_user").set({ disabledAt: null }).where("id", "=", mario.id).execute();
+    }
+    expect((await olga.send("DELETE", H(id, `/members/${members["Olga"]}`))).status).toBeLessThan(300);
+  });
+
+  it("RF-NUC-35 (clave de API): una clave de la propietaria no da la propiedad, ni cediéndola ni cambiando un rol", async () => {
+    const key = String((await olga.send("POST", "/api/v1/me/api-keys", { name: "Casa", expiresInDays: 30 })).json["key"]);
+    expect(key).toMatch(/^fgr_/);
+    const authorization = `Bearer ${key}`;
+    const target = members["Mario"] ?? "";
+    expect((await server.call("POST", H(id, "/transfer-ownership"), { memberId: target }, { authorization })).status).toBe(403);
+    expect((await server.call("PATCH", H(id, `/members/${target}`), { role: "OWNER" }, { authorization })).status).toBe(403);
+    // Lo demás que podía hacer con los roles, sigue pudiéndolo.
+    expect((await server.call("PATCH", H(id, `/members/${target}`), { role: "ADMIN" }, { authorization })).status).toBe(200);
+    expect(await roles()).toMatchObject({ Olga: "OWNER", Mario: "ADMIN" });
+  });
+
   it("RF-NUC-35 (carreras): dos transferencias a la vez dejan un solo OWNER, y no se cede a quien se está yendo", async () => {
     const replies = await Promise.all([transfer(olga, members["Adela"] ?? ""), transfer(olga, members["Mario"] ?? "")]);
     expect(replies.map((reply) => reply.status).sort()).toEqual([200, 403]);

@@ -60,7 +60,8 @@ describe.skipIf(!integrationDatabaseAvailable())("vincular una cuenta a un miemb
     const { updatedAt: _now, syncFloorRevision: _newFloor, userId, ...after } = await server.member(peque);
     expect(noAccount).toBeNull();
     expect(userId).toBe(ajeno.id);
-    expect(after).toEqual(fixed);
+    // Lo único nuevo: su tarjeta de «Primeros pasos», como cualquiera que entra en un hogar.
+    expect(after).toEqual({ ...fixed, preferences: { firstSteps: "open" } });
     expect(await integrationDb().selectFrom("core_member").select("id").where("householdId", "=", id).execute()).toHaveLength(4);
     expect(await integrationDb().selectFrom("core_reminder_assignee").select("memberId").where("reminderId", "=", reminder).execute()).toEqual([{ memberId: peque }]);
     expect((await ajeno.send("GET", H(id))).json["member"]).toEqual({ id: peque, displayName: "Peque", role: "LIMITED" });

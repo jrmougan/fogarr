@@ -180,6 +180,17 @@ describe.skipIf(!integrationDatabaseAvailable())("borrar un hogar (HTTP, Postgre
     expect(await exists(id)).toBe(false);
   });
 
+  it("RF-NUC-28 (escritura en vuelo): la que esperaba mientras se borraba el hogar responde 404, no 500, y no deja nada", async () => {
+    const id = await house();
+    const held = await holdInTransaction((trx) => trx.deleteFrom("core_household").where("id", "=", id).execute());
+    const pending = adela.send("POST", H(id, "/lists/lists"), { name: "Compra" });
+    await waitForLockWaiters(1);
+    await held.release();
+    const reply = await pending;
+    expect([reply.status, reply.code], reply.text).toEqual([404, "NOT_FOUND"]);
+    expect(await integrationDb().selectFrom("lists_list").select("id").where("householdId", "=", id).execute()).toEqual([]);
+  });
+
   it("RF-NUC-28 (ficheros): se borran los suyos y solo los suyos; la anotación espera una hora por si había una subida en vuelo", async () => {
     const [id, neighbour] = [await house(), await house("Vecina")];
     const mine = [file("attachments", id, "2026/12/aaaaaaaaaa.webp"), file("exports", id, "bbbbbbbbbb.zip")];

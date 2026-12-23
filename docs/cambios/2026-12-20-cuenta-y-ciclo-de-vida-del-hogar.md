@@ -40,15 +40,35 @@ acciones más destructivas de fogarr: han de ser difíciles de hacer sin querer 
 
 ## Decisiones por confirmar
 
-- (se completan al cerrar)
+- No se borra la cuenta de la única persona propietaria de un hogar (tampoco si está sola en él o
+  archivado, ni si la otra propietaria tiene la cuenta desactivada) ni la de quien administra en solitario.
+- Quien borra su cuenta elige: conservar su nombre (por defecto) o «Antiguo miembro». Si se registra
+  otra vez, no recupera su ficha.
+- Sus listas privadas de hogares compartidos quedan archivadas y ocultas; no se borran.
+- Borrar un hogar es inmediato, sin plazo. Avisa a los demás en su hogar personal.
+- Borrar un hogar o la cuenta pide la contraseña cada vez; con solo SSO, haber entrado hace menos de 10 minutos.
+- Transferir la propiedad pide confirmar, no la contraseña; quien cede queda como administrador.
+- Una clave de API no puede dar la propiedad de un hogar.
+- La invitación de vínculo la crean `OWNER` y `ADMIN`, solo para fichas activas sin cuenta, y vale una vez.
+  Sin sesión no se ve el nombre; un vínculo equivocado solo se arregla expulsando.
+- Las claves nuevas nacen con lectura y escritura. Una de solo lectura no marca avisos como leídos.
+- El historial dice que algo lo hizo «un administrador», sin quién ni desde dónde.
+- Convertir un grupo en hogar no activa módulos ni se deshace.
+
+## Límites conocidos
+
+- Una petición en vuelo puede dejar una fila de idempotencia (30 días), y los trabajos ya encolados
+  conservan identificadores hasta que se purgan.
+- `admin.householdQuotaSet` conserva el identificador del hogar borrado, como auditoría.
+- Un dispositivo de una cuenta borrada recibe 401 `UNAUTHORIZED`, no `DEVICE_REVOKED`.
 
 ## Tareas
 
-- [ ] Contrato, migración y primitivas compartidas.
-- [ ] Cuenta: sesiones, historial, borrado, claves de solo lectura y aviso.
-- [ ] Hogar: borrado con sus ficheros, tipo, propiedad y vincular miembro.
-- [ ] Web y e2e.
-- [ ] Revisión de seguridad independiente.
+- [x] Contrato, migración y primitivas compartidas.
+- [x] Cuenta: sesiones, historial, borrado, claves de solo lectura y aviso.
+- [x] Hogar: borrado con sus ficheros, tipo, propiedad y vincular miembro.
+- [x] Web y e2e.
+- [x] Revisión de seguridad independiente.
 
 ## Verificación
 

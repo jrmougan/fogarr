@@ -313,6 +313,21 @@ describe.skipIf(!integrationDatabaseAvailable())("borrar mi cuenta (PostgreSQL)"
       }
     });
 
+    it("RF-NUC-17 (única propietaria): otra persona propietaria con la cuenta desactivada no cuenta, tampoco si la desactivan a la vez", async () => {
+      const [ana, eva] = [await h.createPerson("Ana"), await h.createPerson("Eva")];
+      const casa = await h.createHousehold(ana, "Casa");
+      await h.join(casa, eva, "OWNER");
+      expect((await check(ana)).blockers).toEqual([]);
+      const disabling = await holdInTransaction((trx) => trx.updateTable("core_user").set({ disabledAt: new Date() }).where("id", "=", eva.id).execute());
+      const waiting = remove(ana);
+      await waitForLockWaiters(1);
+      await disabling.release();
+      const refused = await waiting;
+      expect([refused.status, refused.json.code]).toEqual([409, "SOLE_OWNER"]);
+      expect((await check(ana)).blockers).toEqual([{ id: casa, name: "Casa", canTransfer: false }]);
+      expect(await exists(ana)).toBe(true);
+    });
+
     it("RF-NUC-17 (carrera): si mientras espera le ceden la propiedad, la ascienden a administradora o entra en otro hogar, decide con lo nuevo", async () => {
       const [ana, eva] = [await h.createPerson("Ana"), await h.createPerson("Eva")];
       const casa = await h.createHousehold(eva, "Casa");
