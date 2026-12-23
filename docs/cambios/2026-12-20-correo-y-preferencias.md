@@ -1,6 +1,6 @@
 # Correo opcional y preferencias de avisos
 
-- **Estado:** propuesto
+- **Estado:** aplicado (PR #106)
 
 ## Por qué
 
