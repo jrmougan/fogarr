@@ -1,11 +1,11 @@
 import pino from "pino";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { descriptors } from "@fogarr/api/descriptors";
 import { createApp, type AppDeps } from "@/app";
 import { createAuthHttpHandler, createTwoFactorCrypto } from "@/core/auth";
 import { getPublicConfig } from "@/core/config";
 import { createTranslatorFactory } from "@/core/i18n";
-import { loggerOptions } from "@/core/kernel";
+import { logger, loggerOptions } from "@/core/kernel";
 import { TEST_NOW } from "@/core/testing";
 import { moduleMessages } from "@/modules/messages";
 import type { HttpDeps } from "./api";
@@ -81,6 +81,8 @@ describe("RNF-NUC-11: un error inesperado deja su causa en el registro y una res
   it("RNF-NUC-11: en un procedimiento, UNA línea con petición, ruta, tipo y traza; ningún dato en el registro ni en la respuesta", async () => {
     const result = await setup({
       resolveActor: async () => {
+        // Tras un `await`, como toda consulta: la traza es otra que la de un fallo síncrono.
+        await Promise.resolve();
         throw sensitiveError();
       },
     }).get("/api/v1/me?correo=ana@casa.test");
@@ -125,7 +127,10 @@ describe("RNF-NUC-11: un error inesperado deja su causa en el registro y una res
       defaultLocale: "es",
       now: () => TEST_NOW,
     });
+    const logged = vi.spyOn(logger, "error").mockImplementation(() => {});
     const result = await setup({}, { auth }).get("/api/auth/sign-out", { method: "POST", headers: { Origin: "http://fogarr.test" } });
-    expectGeneric(result);
+    const id = expectGeneric(result);
+    expect(logged.mock.calls).toEqual([[{ requestId: id, path: "/api/auth/sign-out", code: "FAILED_TO_CREATE_SESSION" }, expect.any(String)]]);
+    logged.mockRestore();
   });
 });

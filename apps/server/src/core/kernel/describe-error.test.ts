@@ -56,6 +56,22 @@ describe("describeError: qué se registra de un error inesperado", () => {
     expect(describeError(renamed).stack).toEqual(["at f (/app/dist/main.js:1:2)"]);
   });
 
+  it("RNF-NUC-11: la traza llega hasta donde ha fallado también tras un `await` y dentro de `Promise.all`", async () => {
+    async function failingQuery(): Promise<never> {
+      await Promise.resolve();
+      throw new Error("falló");
+    }
+    const direct = await (async () => await failingQuery())().catch((error: unknown) => describeError(error));
+    expect((direct as { stack?: string[] }).stack?.[0]).toContain("failingQuery");
+    const grouped = await (async () => await Promise.all([failingQuery()]))().catch((error: unknown) => describeError(error));
+    expect((grouped as { stack?: string[] }).stack?.[0]).toContain("failingQuery");
+    // Las formas de V8 que cierran casi toda traza asíncrona, tal como salen del servidor compilado.
+    const compiled = new Error("falló");
+    const frames = ["at list (file:///app/dist/main.js:10:3)", "at async Promise.all (index 0)", "at async file:///app/node_modules/x/index.mjs:156:24"];
+    compiled.stack = `Error: falló\n${frames.map((frame) => `    ${frame}`).join("\n")}`;
+    expect(describeError(compiled).stack).toEqual(frames);
+  });
+
   it("RNF-NUC-11: sigue las causas, sin perderse en un ciclo, y admite que se lance cualquier cosa", () => {
     const loop = new TypeError("fuera", { cause: databaseError() });
     expect(describeError(loop).cause).toMatchObject({ type: "DatabaseError", code: "23505" });
@@ -75,6 +91,8 @@ describe("describeError: qué se registra de un error inesperado", () => {
     expect(sanitizeMessage("the user's row can't be saved")).toBe("the user's row can't be saved");
     expect(sanitizeMessage("no vale «Ana» sin cerrar “Luis")).not.toMatch(/Ana|Luis/);
     expect(sanitizeMessage("falla https://u:clave@host/x?token=abc y ana@casa.test con fgd_a_xyz y 48,20 €")).toBe("falla […] y […] con […] y # €");
+    expect(sanitizeMessage('uuid no válido "Ana\u2028García\u2029"')).toBe("uuid no válido […]");
+    expect(sanitizeMessage("no vale token=abc de Ana")).toBe("no vale token=[…]");
     expect(sanitizeMessage(`secreto ${"a1B2".repeat(10)} fin`)).toBe("secreto […] fin");
     expect(sanitizeMessage("x".repeat(5) + " y".repeat(5_000)).length).toBeLessThanOrEqual(300);
   });

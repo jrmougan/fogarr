@@ -26,19 +26,23 @@ const HIDDEN = "[…]";
 const NAME = /^[A-Za-z_$][\w$]{0,79}$/;
 const CODE = /^[A-Z][A-Z0-9_]{1,49}$/;
 const SQLSTATE = /^[0-9A-Z]{5}$/;
-/** Una posición de V8: `at función (fichero:línea:columna)`. Exigirla descarta las líneas del mensaje. */
-const FRAME = /^\s+at (?:[^"'`]{1,200} \()?(?:file:\/\/|node:|\/|[A-Za-z]:\\|<anonymous>)[^"'`\s]*(?::\d+){0,2}\)?$/;
+/**
+ * Una posición de V8: `at función (fichero:línea:columna)`, `at async fichero:…` o `at async Promise.all (index 0)`.
+ * Exigir la forma descarta las líneas del mensaje.
+ */
+const FRAME = /^\s+at (?:async Promise\.\w{1,20} \(index \d+\)|(?:[^"'`]{1,200} \(|async )?(?:file:\/\/|node:|\/|[A-Za-z]:\\|<anonymous>)[^"'`\s]*(?::\d+){0,2}\)?)$/;
 
 /**
  * El mensaje sin lo que se interpola en él: todo desde la primera comilla (dónde se cierra no es
- * fiable: el dato puede llevar las suyas), lo que sigue a «: », direcciones, correos, secretos y toda cifra.
+ * fiable: el dato puede llevar las suyas), lo que sigue a «: » o a «=», direcciones, correos, secretos y toda cifra.
  */
 export function sanitizeMessage(message: string): string {
-  return (message.split(/[\r\n]/, 1)[0] ?? "")
+  return (message.split(/[\r\n\u2028\u2029]/, 1)[0] ?? "")
     .slice(0, 2_000)
     .replace(/(?:["`«»“”‘]|(?<!\p{L})['’]|['’](?!\p{L})).*$/u, HIDDEN)
     .replace(/:\s.*$/, `: ${HIDDEN}`)
     .replace(/\b[a-z][a-z\d+.-]*:\/\/\S+/gi, HIDDEN)
+    .replace(/=.*$/, `=${HIDDEN}`)
     .replace(/\S+@\S+/g, HIDDEN)
     .replace(/\bfg[a-z]_\S+/g, HIDDEN)
     .replace(/[\w+/=-]{24,}/g, HIDDEN)
