@@ -69,6 +69,7 @@ const manifest: ServerModuleManifest = {
     costs: () => import("./server/cost-provider").then((m) => m.costProvider),
     mcp: () => import("./mcp/tools").then((m) => m.expensesTools),
     export: () => import("./server/export").then((m) => m.expensesExporter),
+    search: () => import("./server/search").then((m) => m.expensesSearch),
   },
   // Al reactivarlo: fotos borradas y lecturas que esperaban mientras estaba desactivado (RF-GAS-32 CA3, RF-GAS-75 CA7).
   lifecycle: {
@@ -76,7 +77,7 @@ const manifest: ServerModuleManifest = {
   },
   // TODO(expenses): el resto de `consumes`, el trabajo `expenses.receiptScans.purge` (hoy la respuesta
   // original de un escaneo se anula al leer otro ticket en el mismo hogar, `purgeRawResponses`
-  // de `server/receipt-scans.service.ts`) y los demás `providers` (calendar, search)
+  // de `server/receipt-scans.service.ts`) y `providers.calendar`
   // de docs/spec/02-gastos.md, apartado 5.1.
   seed: () => import("./seed").then((m) => m.seedExpenses),
 };

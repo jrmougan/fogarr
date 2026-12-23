@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useTranslations } from "use-intl";
 import { useAsset, useAssetHistory, useUpdateAsset } from "@fogarr/module-maintenance/client/use-assets";
 import { MAINTENANCE_ASSET_KINDS, MAINTENANCE_ASSET_STATUSES, type Asset } from "@fogarr/module-maintenance/domain/types";
-import { AllocatedCosts, DocumentList, useToday } from "@/core/components";
+import { ActivityTimeline, AllocatedCosts, DocumentList, useToday } from "@/core/components";
 import { can, type HouseholdView, type WebRegistry } from "@/core/household";
 import { Card, SelectField } from "@/ui";
 import { AssetActions, ReplaceAssetForm } from "../components/asset-actions";
@@ -109,6 +109,7 @@ function Summary({ household, asset }: { household: HouseholdView; asset: Asset 
       {can(household, "maintenance.intervention.readCosts") ? (
         <AllocatedCosts household={household} subject={{ moduleId: "maintenance", entityType: "asset", entityId: asset.id }} />
       ) : null}
+      <ActivityTimeline household={household} entity={{ moduleId: "maintenance", entityType: "asset", entityId: asset.id }} />
     </>
   );
 }

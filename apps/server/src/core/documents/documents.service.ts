@@ -22,6 +22,7 @@ import { canReadDocument, canReadModuleEntity, documentDeletionChanges, document
 import { emit } from "@/core/events";
 import type { HouseholdContext } from "@/core/kernel";
 import { requirePermission } from "@/core/permissions";
+import { matchesSearch, textMatches, toSearchQuery } from "@/core/text-search";
 import { cancelDocumentExpiry, lockSeries, upsertDocumentExpiry, type ReminderSource } from "@/core/reminders";
 import { documentsConfig } from "./config";
 
@@ -246,7 +247,6 @@ function parseCursor(value: string | undefined): Cursor | null {
 const cursorOf = (at: Date, id: string) => `${at.getTime()}_${id}`;
 
 /** Lo mismo que `LIKE`, con los comodines escapados: el texto se busca literal. */
-const likePattern = (text: string) => `%${text.replace(/[\\%_]/g, (char) => `\\${char}`)}%`;
 
 function subjectFilterOf(input: DocumentListInput): EntityRef | null {
   const { subjectModule, subjectType, subjectId } = input;
@@ -267,8 +267,8 @@ async function documentPage(ctx: HouseholdContext, input: DocumentListInput, sub
   else if (input.module !== undefined) query = query.where("subjectModule", "=", input.module);
   if (subject) query = query.where("subjectModule", "=", subject.moduleId).where("subjectType", "=", subject.entityType).where("subjectId", "=", subject.entityId);
   if (input.kind !== undefined) query = query.where("kind", "=", input.kind);
-  const text = input.q === undefined ? "" : normalizeText(input.q);
-  if (text.length > 0) query = query.where("searchText", "like", likePattern(text));
+  const text = toSearchQuery(input.q ?? "");
+  if (text.words.length > 0) query = query.where((eb) => matchesSearch(eb, { stored: ["searchText"] }, text));
   if (input.expiresBefore !== undefined) query = query.where("expiresOn", "<", input.expiresBefore);
   if (input.expiringSoon) {
     const limit = addToPlainDate(todayIn(ctx.household.timezone, ctx.now), { days: DOCUMENT_EXPIRING_SOON_DAYS });
@@ -290,7 +290,7 @@ const FILE_BATCH = 200;
  * miembro ve (RF-NUC-76 c): con el `readPermission` de su entidad, sin `invoice` para un
  * `LIMITED`, nunca `receipt`, y sin los que ya salen dentro de un documento que ve.
  */
-async function filePage(ctx: HouseholdContext, input: DocumentListInput, subject: EntityRef | null, cursor: Cursor | null, size: number, roles: readonly ("document" | "invoice")[]): Promise<FileHit[]> {
+async function filePage(ctx: HouseholdContext, input: DocumentListInput, subject: EntityRef | null, cursor: Cursor | null, size: number, roles: readonly ("document" | "invoice")[], matches?: (text: string) => boolean): Promise<FileHit[]> {
   const pairs = documentsConfig().descriptors.flatMap((descriptor) =>
     descriptor.entities.filter((entity) => canReadModuleEntity(ctx, descriptor.id, entity.type)).map((entity) => [descriptor.id, entity.type] as const),
   );
@@ -300,7 +300,8 @@ async function filePage(ctx: HouseholdContext, input: DocumentListInput, subject
     const query = readableDocumentIds(ctx.db, ctx);
     return input.includeArchived ? query : query.where("core_document.archivedAt", "is", null);
   })();
-  const text = input.q === undefined ? "" : normalizeText(input.q);
+  const text = toSearchQuery(input.q ?? "");
+  const accepts = matches ?? (text.words.length === 0 ? null : (value: string) => textMatches(value, text));
 
   const base = ctx.db
     .selectFrom("core_attachment")
@@ -346,10 +347,10 @@ async function filePage(ctx: HouseholdContext, input: DocumentListInput, subject
     const query = from
       ? base.where((eb) => eb.or([eb("core_attachment.createdAt", "<", from.at), eb.and([eb("core_attachment.createdAt", "=", from.at), eb("core_attachment.id", "<", from.id)])]))
       : base;
-    const batchSize = text.length === 0 ? size : FILE_BATCH;
+    const batchSize = accepts === null ? size : FILE_BATCH;
     const rows = await query.orderBy("core_attachment.createdAt", "desc").orderBy("core_attachment.id", "desc").limit(batchSize).execute();
     for (const row of rows) {
-      if (text.length === 0 || normalizeText(`${row.title ?? ""} ${row.originalName}`).includes(text)) hits.push({ id: row.id, createdAt: row.createdAt });
+      if (accepts === null || accepts(`${row.title ?? ""} ${row.originalName}`)) hits.push({ id: row.id, createdAt: row.createdAt });
       if (hits.length >= size) return hits;
     }
     const last = rows.at(-1);
@@ -387,6 +388,29 @@ async function fileEntries(ctx: HouseholdContext, hits: readonly FileHit[], inpu
   return entries;
 }
 
+/** Las facturas muestran importes: no salen en el archivador de un `LIMITED` (RF-NUC-76 c). */
+const archiveRoles = (ctx: HouseholdContext) => (roleAtLeast(ctx.member.role, "MEMBER") ? (["document", "invoice"] as const) : (["document"] as const));
+
+/**
+ * Búsqueda global (RF-NUC-120): lo mismo que enseña el archivador sin archivados, documentos
+ * primero y después los ficheros de las entidades de los módulos, que llevan a su entidad. Las
+ * consultas van una detrás de otra: quien llama está en una transacción.
+ */
+export async function searchDocuments(ctx: HouseholdContext, matches: (text: string) => boolean, limit: number): Promise<Array<{ ref: EntityRef; title: string }>> {
+  if (!ctx.can("core.document.read")) return [];
+  const rows = await readable(ctx).where("archivedAt", "is", null).orderBy("createdAt", "desc").orderBy("id", "desc").execute();
+  const found = rows.filter((row) => matches(searchTextOf(row))).slice(0, limit).map((row) => ({ ref: documentRef(row.id), title: row.title }));
+  if (found.length >= limit) return found;
+  const roles = archiveRoles(ctx);
+  const hits = await filePage(ctx, {}, null, null, limit - found.length, roles, matches);
+  const entries = await fileEntries(ctx, hits, {}, null, roles);
+  for (const hit of hits) {
+    const entry = entries.get(hit.id);
+    if (entry?.type === "attachment") found.push({ ref: entry.ref as EntityRef, title: entry.attachment.title ?? entry.attachment.originalName });
+  }
+  return found;
+}
+
 /**
  * `contract.core.documents.list` (RF-NUC-76): documentos que el miembro puede leer y ficheros de
  * las entidades de los módulos, de lo más reciente a lo más antiguo, con un cursor común a las
@@ -399,8 +423,7 @@ export async function listDocuments(ctx: HouseholdContext, input: DocumentListIn
   const cursor = parseCursor(input.cursor);
   const subject = subjectFilterOf(input);
   const onlyDocuments = input.kind !== undefined || input.expiresBefore !== undefined || input.expiringSoon === true || input.module === "core";
-  // Las facturas muestran importes: no salen en el archivador de un `LIMITED` (RF-NUC-76 c).
-  const roles = roleAtLeast(ctx.member.role, "MEMBER") ? (["document", "invoice"] as const) : (["document"] as const);
+  const roles = archiveRoles(ctx);
 
   const [rows, hits] = await Promise.all([
     documentPage(ctx, input, subject, cursor, limit + 1),

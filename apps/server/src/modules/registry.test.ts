@@ -80,6 +80,17 @@ describe("registro de módulos del servidor", () => {
     }
   });
 
+  it("RF-NUC-120 (proveedores): todo módulo trae su búsqueda y decide sobre cada una de sus entidades; omitir una exige el motivo", async () => {
+    for (const { descriptor, providers } of registry.manifests) {
+      const provider = await providers?.search?.();
+      expect(typeof provider?.search, descriptor.id).toBe("function");
+      expect(Object.keys(provider?.entities ?? {}).sort(), descriptor.id).toEqual(descriptor.entities.map((entity) => entity.type).sort());
+      for (const [type, decision] of Object.entries(provider?.entities ?? {})) {
+        if (decision !== "searched") expect(decision.omitted.trim(), type).not.toBe("");
+      }
+    }
+  });
+
   it("RF-NUC-126 (proveedor): el único proveedor de costes es el de `COST_PROVIDER`, completo y con su permiso declarado", async () => {
     const providers = registry.manifests.filter((manifest) => manifest.providers?.costs);
     expect(providers.map((manifest) => manifest.descriptor.id)).toEqual([COST_PROVIDER.moduleId]);

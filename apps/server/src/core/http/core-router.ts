@@ -46,11 +46,11 @@ import {
 import { claimInvite, createInvite, listInvites, previewInvite, revokeInvite } from "@/core/invites";
 import { acceptProposal, dismissProposal, listProposals } from "@/core/list-proposals";
 import type { Actor } from "@/core/kernel";
-import { isModuleId } from "@fogarr/core/kernel";
 import { countUnreadNotifications, getNotification, householdsWithUnread, listNotifications, markNotificationsRead, requestTestPush } from "@/core/notifications";
 import { listCalendar } from "@/core/calendar";
 import { completeReminder, createReminder, getReminder, listReminders, removeReminder, skipReminder, snoozeReminder, updateReminder } from "@/core/reminders";
 import { pullChanges } from "@/core/sync";
+import { searchHousehold } from "@/core/search";
 import { checkSetupCode, completeSetup, getSetupStatus } from "@/core/setup";
 import {
   changePassword,
@@ -350,7 +350,8 @@ export const coreRouter = api.core.router({
       const { ctx, source } = required(context.household);
       return listActivity(ctx, input, {
         translate: context.t,
-        hiddenModules: source.moduleAccess.flatMap((row) => (row.access === "NONE" && isModuleId(row.moduleId) ? [row.moduleId] : [])),
+        locale: context.locale,
+        moduleAccess: source.moduleAccess,
       });
     }),
   },
@@ -415,6 +416,9 @@ export const coreRouter = api.core.router({
     complete: api.core.reminders.complete.handler(({ input, context }) => completeReminder(context.ctx, input, { translate: context.t })),
     skip: api.core.reminders.skip.handler(({ input, context }) => skipReminder(context.ctx, input.reminderId, { translate: context.t })),
     snooze: api.core.reminders.snooze.handler(({ input, context }) => snoozeReminder(context.ctx, input, { translate: context.t })),
+  },
+  search: {
+    query: api.core.search.query.handler(({ input, context }) => searchHousehold(context.ctx, input, { translate: context.t })),
   },
   calendar: {
     list: api.core.calendar.list.handler(({ input, context }) => listCalendar(context.ctx, input, { translate: context.t })),

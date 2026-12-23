@@ -132,7 +132,7 @@ Detalle con importe, fecha, pagador, «Añadido por» si difiere, parte de cada 
 - CA3 (v1): un gasto sin procedencia ofrece «Imputar a…» a quien puede editarlo y registrar costes en algún módulo; ya imputado, dice a qué («Imputado a: …») y permite cambiarlo o quitarlo (RF-NUC-174). Antes de borrar uno imputado se avisa de que su importe deja de contar allí.
 
 **RF-GAS-07 · Listado y filtros en servidor · MVP**
-Cronología de gastos y liquidaciones mezclados por fecha descendente (kb05 RN-55), paginada por cursor. Filtros: texto (subcadena sin distinguir mayúsculas ni acentos en descripción), categorías (OR), periodo (semana móvil, mes, año, rango), pagador (NUEVO), etiqueta (NUEVO), módulo de origen (NUEVO; la API ya lo admite y las pantallas lo ofrecen en v1, cuando haya gastos con procedencia: RF-GAS-57; incluye los imputados a una entidad de ese módulo, RF-NUC-174), «con ticket».
+Cronología de gastos y liquidaciones mezclados por fecha descendente (kb05 RN-55), paginada por cursor. Filtros: texto (cada palabra, en cualquier orden y sin distinguir mayúsculas ni acentos, en la descripción o en una línea de su ticket: lo mismo que la búsqueda del hogar, RF-GAS-62), categorías (OR), periodo (semana móvil, mes, año, rango), pagador (NUEVO), etiqueta (NUEVO), módulo de origen (NUEVO; la API ya lo admite y las pantallas lo ofrecen en v1, cuando haya gastos con procedencia: RF-GAS-57; incluye los imputados a una entidad de ese módulo, RF-NUC-174), «con ticket».
 - CA1: con 5000 gastos, la primera página responde sin cargar el resto (killbill cargaba todo en memoria).
 - CA2: al filtrar por categoría, etiqueta o texto las liquidaciones no aparecen.
 - CA3: el resumen (número de resultados e importe total) cuenta solo gastos y se calcula en servidor.
@@ -535,7 +535,7 @@ Los tres avisos de pagos (declarado, confirmado y rechazado), dentro de fogarr, 
 Implementa `providers.export`: un JSON con todas las entidades del módulo (importes en céntimos) y referencias a adjuntos. No salen las respuestas del lector de tickets, las huellas de importación ni los hashes internos. El borrado del hogar (RF-NUC-28) está por construir.
 
 **RF-GAS-62 · Búsqueda global · v1**
-Implementa `providers.search` sobre descripción de gastos y nombres de líneas de ticket.
+Implementa `providers.search` sobre descripción de gastos y nombres de líneas de ticket. El resultado es el gasto, una vez, con su categoría de subtítulo y sin importes; «ver más» abre la lista con el mismo texto y las mismas coincidencias (RF-GAS-07).
 
 **RF-GAS-75 · Captura sin conexión en la aplicación · v1 · NUEVO**
 Figuraba como futuro; la arquitectura de clientes lo convierte en requisito (`05-clientes-y-api.md` §6: Gastos es de nivel `queue`). Solo en la aplicación: se puede apuntar un gasto rápido, con la foto de su ticket, sin cobertura. La foto va siempre unida a un gasto: no se encola un ticket suelto. Detalle en §6.6.

@@ -36,6 +36,8 @@ model Household {
   locale        String          @default("es")
   expiresAt     DateTime?       @db.Timestamptz(3) // solo EPHEMERAL
   archivedAt    DateTime?       @db.Timestamptz(3)
+  lastArchivedAt DateTime?      @db.Timestamptz(3) // la última pausa por archivado: las dos o ninguna
+  lastReopenedAt DateTime?      @db.Timestamptz(3)
   syncRevision  Int             @default(0)        // revisión de sincronización (05-clientes-y-api.md, apartado 6.3)
   syncFloorRevision Int         @default(0)        // hasta dónde el registro de cambios ya no está completo
   createdByUserId String?

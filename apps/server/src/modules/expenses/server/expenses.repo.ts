@@ -2,9 +2,10 @@ import type { ExpressionBuilder } from "kysely";
 import { jsonArrayFrom } from "kysely/helpers/postgres";
 import type { EntityRef } from "@fogarr/core/kernel";
 import { createId } from "@fogarr/core/lib/ids";
-import { searchText } from "@fogarr/module-expenses/domain/categories";
 import type { SplitPart } from "@fogarr/module-expenses/domain/splits";
 import { keysetPage, sumInt, type TenantDatabase, type TenantDb } from "@/core/db";
+import type { SearchQuery } from "@/core/kernel";
+import { matchesSearch, toSearchQuery } from "@/core/search";
 
 // Consultas de gastos (Kysely). Siempre con `ctx.db` (acotado al hogar) o con la transacción
 // que sale de él, nunca con el cliente sin acotar.
@@ -43,9 +44,28 @@ const EXPENSE_COLUMNS = [
   "expenses_expense.updatedAt",
 ] as const;
 
-/** Escapa los comodines de `LIKE` (`%`, `_`) y la propia barra: el texto se busca literal. */
-export function likePattern(text: string): string {
-  return `%${text.replace(/[\\%_]/g, (char) => `\\${char}`)}%`;
+/**
+ * El texto buscado en un gasto (RF-GAS-07, RF-GAS-62): cada palabra, en la descripción o en alguna
+ * línea de su ticket. Es la MISMA condición en la lista y en la búsqueda del hogar, cuyo «Ver más»
+ * lleva a la lista.
+ */
+export function expenseTextMatches(eb: ExpressionBuilder<TenantDatabase, "expenses_expense">, query: SearchQuery) {
+  return eb.and(
+    query.words.map((word) => {
+      const single = { text: word, words: [word] };
+      return eb.or([
+        matchesSearch(eb, { stored: ["expenses_expense.descriptionSearch"] }, single),
+        eb(
+          "expenses_expense.id",
+          "in",
+          eb
+            .selectFrom("expenses_receipt_line_item")
+            .select("expenses_receipt_line_item.expenseId")
+            .where((line) => matchesSearch(line, { raw: ["expenses_receipt_line_item.description"] }, single)),
+        ),
+      ]);
+    }),
+  );
 }
 
 function selectExpenses(db: TenantDb) {
@@ -81,8 +101,8 @@ export type ExpenseRow = Awaited<ReturnType<typeof findExpense>> & {};
 function matches(filters: ExpenseFilters) {
   return (eb: ExpressionBuilder<TenantDatabase, "expenses_expense">) => {
     const conditions = [];
-    const text = filters.q ? searchText(filters.q) : "";
-    if (text.length > 0) conditions.push(eb("expenses_expense.descriptionSearch", "like", likePattern(text)));
+    const text = toSearchQuery(filters.q ?? "");
+    if (text.words.length > 0) conditions.push(expenseTextMatches(eb, text));
     if (filters.categoryIds?.length) conditions.push(eb("expenses_expense.categoryId", "in", filters.categoryIds));
     if (filters.paidByMemberId) conditions.push(eb("expenses_expense.paidByMemberId", "=", filters.paidByMemberId));
     if (filters.from) conditions.push(eb("expenses_expense.date", ">=", filters.from));

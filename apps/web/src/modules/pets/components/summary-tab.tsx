@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { useTranslations } from "use-intl";
 import type { PetDetail } from "@fogarr/module-pets/domain/types";
+import { ActivityTimeline } from "@/core/components";
 import { can, type HouseholdView } from "@/core/household";
 import { Card } from "@/ui";
 import { DueRow } from "./due";
@@ -85,6 +86,7 @@ export function SummaryTab({ household, pet }: { household: HouseholdView; pet: 
           {t("pets.detail.seeHealth")}
         </Link>
       ) : null}
+      <ActivityTimeline household={household} entity={{ moduleId: "pets", entityType: "pet", entityId: pet.id }} />
     </div>
   );
 }

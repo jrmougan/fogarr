@@ -3,9 +3,9 @@ import { useState } from "react";
 import { useFormatter, useTranslations } from "use-intl";
 import { useMembers } from "@fogarr/core/client";
 import { useSettlement } from "@fogarr/module-expenses/client/use-settlements";
+import { ActivityTimeline } from "@/core/components";
 import type { HouseholdView } from "@/core/household";
 import { Card } from "@/ui";
-import { EntityActivity } from "../components/entity-activity";
 import { SettlementActions } from "../components/settlement-actions";
 import { SettlementDialog } from "../components/settlement-dialog";
 import { useSettlementLabels, useSettlementSentence } from "../components/settlement-row";
@@ -97,7 +97,7 @@ export function SettlementDetailPage({ household, settlementId }: { household: H
       </Card>
 
       <SettlementActions householdId={household.id} settlement={data} onEdit={() => setEditing(true)} />
-      <EntityActivity householdId={household.id} entityType="settlement" entityId={data.id} />
+      <ActivityTimeline household={household} entity={{ moduleId: "expenses", entityType: "settlement", entityId: data.id }} />
       {editing ? <SettlementDialog household={household} people={people} currency={data.currency} draft={{ mode: "edit", settlement: data }} onClose={() => setEditing(false)} /> : null}
     </div>
   );

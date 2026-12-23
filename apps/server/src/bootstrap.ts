@@ -4,7 +4,7 @@
 import type { JobDef } from "@/core/kernel";
 import { configureOcr, insecureUrlWarning, oidcAutoRegisterWarning, publicConfigOf, SERVER_VERSION, setupCodeOf, toAuthEnv, toOcrEnv, toRuntimeEnv, type Env } from "@/core/config";
 import { resolveApiKeyAccess } from "@/core/api-keys";
-import { configureActivity } from "@/core/activity";
+import { activityPruneJob, configureActivity } from "@/core/activity";
 import { configureAdmin, manualBackupJob, workerHeartbeatJob } from "@/core/admin";
 import { configureCalendar } from "@/core/calendar";
 import { attachmentsPurgeJob, configureAttachments, LocalStorage } from "@/core/attachments";
@@ -31,6 +31,7 @@ import { configureNotifications, configurePush, createExpoPushProvider, pushJobs
 import { API_KEY_REQUEST_RULE, BEARER_FAILURE_RULE, clientKey, consumeRateLimit } from "@/core/rate-limit";
 import { configureReminders, remindersScanJob } from "@/core/reminders";
 import { configureSync, syncPruneJob } from "@/core/sync";
+import { configureSearch } from "@/core/search";
 import { createSsoProvisioner } from "@/core/users";
 import { moduleMessages } from "@/modules/messages";
 import type { AppDeps } from "./app";
@@ -55,7 +56,7 @@ export interface Bootstrapped extends AppDeps {
  * copia automática se declara sin programación: no se ejecuta sola. Los del canal push
  * (`core.notifications.deliver`, `.receipts` y `.testPush`) solo existen con `FOGARR_PUSH=expo`.
  */
-export function coreJobs(env: Pick<Env, "FOGARR_BACKUP_CRON" | "FOGARR_BACKUP_KEEP" | "FOGARR_DATA_DIR" | "FOGARR_PUSH">): JobDef[] {
+export function coreJobs(env: Pick<Env, "FOGARR_ACTIVITY_RETENTION_DAYS" | "FOGARR_BACKUP_CRON" | "FOGARR_BACKUP_KEEP" | "FOGARR_DATA_DIR" | "FOGARR_PUSH">): JobDef[] {
   return [
     attachmentsPurgeJob,
     maintenanceCleanupJob,
@@ -65,6 +66,8 @@ export function coreJobs(env: Pick<Env, "FOGARR_BACKUP_CRON" | "FOGARR_BACKUP_KE
     remindersScanJob,
     // Registro de cambios de la sincronización: 90 días y compactación (RF-NUC-161).
     syncPruneJob,
+    // Actividad de más de FOGARR_ACTIVITY_RETENTION_DAYS días (RF-NUC-114).
+    activityPruneJob(env),
     // Importes de los registros de los módulos, igualados con sus costes (RF-NUC-128).
     syncCostCopiesJob,
     backupJob({
@@ -193,6 +196,11 @@ export async function bootstrap(registry: ModuleRegistry, env: Env): Promise<Boo
   // Agenda (RF-NUC-100 a RF-NUC-104): los `providers.calendar` de los manifiestos.
   configureCalendar({
     providers: registry.manifests.flatMap(({ descriptor, providers }) => (providers?.calendar ? [{ moduleId: descriptor.id, load: providers.calendar }] : [])),
+  });
+  // Búsqueda (RF-NUC-120 a RF-NUC-122): los `providers.search` de los manifiestos.
+  configureSearch({
+    descriptors: registry.descriptors,
+    providers: registry.manifests.flatMap(({ descriptor, providers }) => (providers?.search ? [{ moduleId: descriptor.id, load: providers.search }] : [])),
   });
 
   const apiHandler = createApiHandler(

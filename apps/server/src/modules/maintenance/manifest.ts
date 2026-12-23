@@ -57,12 +57,12 @@ const manifest: ServerModuleManifest = {
     costTargets: () => import("./server/cost-targets").then((m) => m.maintenanceCostTargets),
     contactUsage: () => import("./server/contact-usage").then((m) => m.maintenanceContactUsage),
     export: () => import("./server/export").then((m) => m.maintenanceExporter),
+    search: () => import("./server/search").then((m) => m.maintenanceSearch),
     mcp: () => import("./mcp/tools").then((m) => m.maintenanceTools),
   },
   // La vivienda por defecto (RF-MAN-01), al activar el módulo o crear el hogar con él activo.
   lifecycle: { onEnable: () => import("./server/default-property").then((m) => m.createDefaultProperty) },
   seed: () => import("./seed").then((m) => m.seedMaintenance),
-  // TODO(maintenance): `providers.search` cuando exista el servicio de búsqueda del núcleo (RF-MAN-51).
 };
 
 export default manifest;

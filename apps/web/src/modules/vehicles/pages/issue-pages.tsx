@@ -5,7 +5,7 @@ import { isResolvedDate } from "@fogarr/module-vehicles/client/use-issue-form";
 import { useIssue, useIssues, useRemoveIssue, useUpdateIssue } from "@fogarr/module-vehicles/client/use-issues";
 import { isOpenIssue } from "@fogarr/module-vehicles/domain/enums";
 import type { Issue, VehicleDetail, VehicleIssueStatus } from "@fogarr/module-vehicles/domain/types";
-import { useToday } from "@/core/components";
+import { ActivityTimeline, useToday } from "@/core/components";
 import type { HouseholdView } from "@/core/household";
 import { Button, Card, ConfirmDialog } from "@/ui";
 import { RemoveRecord } from "../components/cost";
@@ -209,6 +209,7 @@ function IssueView({ household, vehicle, issue, notice, onEdit, onRemoved }: { h
         <LinkedFiles household={household} entity={{ refModule: "vehicles", refType: "issue", refId: issue.id }} fileRole="photo" accept="image" label={t("vehicles.files.addPhoto")} writable={writable} onAdd={(photoAttachmentIds) => update.mutateAsync({ ...target, photoAttachmentIds })} />
         <ErrorNote error={update.error} />
       </section>
+      <ActivityTimeline household={household} entity={{ moduleId: "vehicles", entityType: "issue", entityId: issue.id }} />
       <div className="flex flex-wrap gap-2">
         {writable ? (
           <Button variant="secondary" onClick={onEdit} data-testid="issue-edit">

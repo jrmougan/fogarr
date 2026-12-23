@@ -32,6 +32,8 @@ import {
   attachmentSchema,
   attachmentUploadInputSchema,
   calendarListInputSchema,
+  searchQueryInputSchema,
+  searchQueryOutputSchema,
   calendarListOutputSchema,
   changePasswordInputSchema,
   changePasswordOutputSchema,
@@ -131,7 +133,7 @@ import {
  * docs/spec/01-nucleo.md, apartado 5: `me.remove`, `households.setType/remove/
  * transferOwnership`, `members.leaveCheck/…ModuleAccess/setPreferences`,
  * `modules.…Settings`, `attachments.link/unlink`, `calendar`,
- * `notificationPreferences`, `search`, `sync`, `realtime`.
+ * `notificationPreferences`, `sync`, `realtime`.
  */
 
 /** El tipo de hogar no admite la operación (RF-NUC-20). */
@@ -841,6 +843,14 @@ export const coreContract = {
   },
   // Agenda del hogar (RF-NUC-100 a RF-NUC-104): recordatorios pendientes y lo que aportan los
   // módulos activos y accesibles para el miembro. Sin tabla de eventos propia.
+  /** Búsqueda en el hogar (RF-NUC-120 a RF-NUC-122): solo lo que el miembro puede abrir. */
+  search: {
+    query: base
+      .meta({ module: "core", permission: "core.search.use", since: 46 })
+      .route({ method: "GET", path: householdRoute("/search"), summary: "Busca en el hogar, agrupado por módulo, sin distinguir mayúsculas ni tildes" })
+      .input(householdParams.extend(searchQueryInputSchema.shape))
+      .output(searchQueryOutputSchema),
+  },
   calendar: {
     list: base
       .meta({ module: "core", permission: "core.calendar.read", since: 35 })

@@ -25,6 +25,7 @@ import { parseQuickAddFor } from "@fogarr/module-lists/domain/quick-add";
 import { ITEM_NAME_MAX, type List, type ListItem } from "@fogarr/module-lists/domain/types";
 import { canAssignTo, canDeleteList, visibilityChange } from "@fogarr/module-lists/domain/visibility";
 import { errorCode, errorStatus, errorText, failureText } from "@/core/api";
+import { ActivityTimeline } from "@/core/components";
 import { can, type HouseholdView } from "@/core/household";
 import { Button, Card, ConfirmDialog, Icon } from "@/ui";
 import { cn } from "@/ui/cn";
@@ -362,6 +363,8 @@ function ListDetail({ household, list, items }: { household: HouseholdView; list
           </section>
         ))}
       </div>
+
+      <ActivityTimeline household={household} entity={{ moduleId: "lists", entityType: "list", entityId: list.id }} />
 
       {undo ? (
         <output className="fixed inset-x-2 bottom-[calc(4rem+env(safe-area-inset-bottom))] z-20 mx-auto flex max-w-md items-center justify-between gap-2 rounded-card bg-text px-4 py-2 text-sm text-background shadow-lg lg:bottom-4" data-testid="undo-toast">

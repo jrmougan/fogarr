@@ -5,7 +5,7 @@ import { usePet, usePets } from "@fogarr/module-pets/client/use-pets";
 import type { VetVisitDetail } from "@fogarr/module-pets/client/use-visit-form";
 import { useCancelVisit, useRemoveVisit, useUpdateVisit, useVisit } from "@fogarr/module-pets/client/use-visits";
 import type { PetDetail } from "@fogarr/module-pets/domain/types";
-import { CostBadge, documentsLostWith, InternalLink } from "@/core/components";
+import { ActivityTimeline, CostBadge, documentsLostWith, InternalLink } from "@/core/components";
 import { can, type HouseholdView } from "@/core/household";
 import { Button, Card, ConfirmDialog, SelectField } from "@/ui";
 import { RemoveRecord } from "../components/cost";
@@ -214,6 +214,7 @@ function Detail({ household, pet, visit, onSaved, onClose }: VisitDetailProps & 
       ) : null}
       <VisitRecords household={household} pet={pet} visit={visit} />
       {visit.status === "COMPLETED" ? <VisitFiles household={household} visit={visit} /> : null}
+      <ActivityTimeline household={household} entity={{ moduleId: "pets", entityType: "vetVisit", entityId: visit.id }} />
       {visit.canDelete ? (
         <RemoveRecord
           title={t("pets.visits.removeTitle")}

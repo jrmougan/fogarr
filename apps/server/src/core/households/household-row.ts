@@ -5,7 +5,7 @@ import { getRootDb } from "@/core/db/root";
 import type { HouseholdContext } from "@/core/kernel";
 
 /** Columnas de `core_household` que un servicio del núcleo puede cambiar. */
-export type HouseholdPatch = Pick<Updateable<DB["core_household"]>, "name" | "timezone" | "locale" | "icon" | "status" | "archivedAt">;
+export type HouseholdPatch = Pick<Updateable<DB["core_household"]>, "name" | "timezone" | "locale" | "icon" | "status" | "archivedAt" | "lastArchivedAt" | "lastReopenedAt">;
 
 /** Transacción de un hogar: sus tablas con el cliente acotado y su fila de `core_household`. */
 export interface HouseholdTx {
@@ -16,7 +16,7 @@ export interface HouseholdTx {
    * cuenta miembros o propietarios antes de escribir la llama primero: dos peticiones
    * simultáneas sobre el mismo hogar se ejecutan una detrás de otra (RF-NUC-31, RF-NUC-35).
    */
-  lock(): Promise<{ status: HouseholdStatus; type: HouseholdType }>;
+  lock(): Promise<{ status: HouseholdStatus; type: HouseholdType; archivedAt: Date | null }>;
   /** Actualiza la fila del hogar (y su `updatedAt`). */
   update(patch: HouseholdPatch): Promise<void>;
   /**
@@ -40,7 +40,7 @@ export async function inHouseholdTransaction<T>(ctx: HouseholdContext, run: (tx:
       run({
         db: tenantDb(trx, id),
         global: trx,
-        lock: () => trx.selectFrom("core_household").select(["status", "type"]).where("id", "=", id).forUpdate().executeTakeFirstOrThrow(),
+        lock: () => trx.selectFrom("core_household").select(["status", "type", "archivedAt"]).where("id", "=", id).forUpdate().executeTakeFirstOrThrow(),
         update: async (patch) => {
           await trx.updateTable("core_household").set({ ...patch, updatedAt: ctx.now }).where("id", "=", id).execute();
         },

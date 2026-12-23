@@ -4,7 +4,7 @@ import { useTranslations } from "use-intl";
 import { isPlainDate, type PlainDate } from "@fogarr/core/lib/dates";
 import { usePauseTask, useRemoveTask, useRescheduleTask, useResumeTask, useTask, useCreateTemplate } from "@fogarr/module-maintenance/client/use-tasks";
 import type { Task } from "@fogarr/module-maintenance/domain/types";
-import { useToday } from "@/core/components";
+import { ActivityTimeline, useToday } from "@/core/components";
 import type { HouseholdView } from "@/core/household";
 import { Button, Card, ConfirmDialog, TextField } from "@/ui";
 import { InterventionRow } from "../components/intervention-row";
@@ -163,6 +163,7 @@ function TaskDetail({ household, task, onRemoved }: { household: HouseholdView; 
           </ul>
         )}
       </section>
+      <ActivityTimeline household={household} entity={{ moduleId: "maintenance", entityType: "task", entityId: task.id }} />
       <footer className="flex flex-wrap items-center gap-x-4 gap-y-2">
         {canUpdate ? (
           <Link to="/h/$householdId/maintenance/tasks/$taskId/edit" params={{ householdId: household.id, taskId: task.id }} className={actionLinkClass}>

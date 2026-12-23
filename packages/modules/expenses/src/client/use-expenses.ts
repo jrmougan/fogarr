@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { useInvalidateCosts, useInvalidateCostTargets } from "@fogarr/core/client";
+import { useCoreApi, useInvalidateCosts, useInvalidateCostTargets } from "@fogarr/core/client";
 import { useExpensesApi } from "./api";
 
 // Hooks sin interfaz de los gastos: los usan igual la página web y la pantalla de la
@@ -37,15 +37,16 @@ export function cleanFilters(filters: ExpenseFilters): ExpenseFilters {
 }
 
 /**
- * Caduca todo lo leído de Gastos (listado, detalle, saldos, categorías, etiquetas…) y los costes
+ * Caduca todo lo leído de Gastos (listado, detalle, saldos, categorías, etiquetas…), la actividad y los costes
  * del núcleo: los de un gasto con origen cambian con él (RF-NUC-128).
  */
 export function useInvalidateExpenses(): () => Promise<void> {
   const api = useExpensesApi();
   const queryClient = useQueryClient();
   const invalidateCosts = useInvalidateCosts();
+  const core = useCoreApi();
   return async () => {
-    await Promise.all([queryClient.invalidateQueries({ queryKey: api.key() }), invalidateCosts()]);
+    await Promise.all([queryClient.invalidateQueries({ queryKey: api.key() }), queryClient.invalidateQueries({ queryKey: core.activity.key() }), invalidateCosts()]);
   };
 }
 

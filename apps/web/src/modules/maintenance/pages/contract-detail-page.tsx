@@ -7,7 +7,7 @@ import { useInvalidateMaintenance } from "@fogarr/module-maintenance/client/use-
 import { nextRenewalDate } from "@fogarr/module-maintenance/domain/contracts";
 import { MAINTENANCE_BILLING_PERIODS, MAINTENANCE_CONTRACT_KINDS, type Contract } from "@fogarr/module-maintenance/domain/types";
 import { errorStatus } from "@/core/api";
-import { telHref, useToday, ExpenseDocumentsNotice } from "@/core/components";
+import { ActivityTimeline, ExpenseDocumentsNotice, telHref, useToday } from "@/core/components";
 import { can, type HouseholdView } from "@/core/household";
 import { Button, Card, CheckboxField, ConfirmDialog, TextField } from "@/ui";
 import { BillsSection } from "../components/bills-section";
@@ -187,6 +187,7 @@ function ContractDetail({ household, contract, onRemoved }: { household: Househo
       </section>
       <ContractYears contract={contract} />
       <BillsSection household={household} contract={contract} />
+      <ActivityTimeline household={household} entity={{ moduleId: "maintenance", entityType: "contract", entityId: contract.id }} />
       <footer className="flex flex-wrap items-center gap-x-4 gap-y-2">
         {writable ? (
           <Link to="/h/$householdId/maintenance/contracts/$contractId/edit" params={{ householdId: household.id, contractId: contract.id }} className={actionLinkClass} data-testid="contract-edit">

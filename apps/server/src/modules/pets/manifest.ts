@@ -60,9 +60,9 @@ const manifest: ServerModuleManifest = {
     contactUsage: () => import("./server/contact-usage").then((m) => m.petsContactUsage),
     costTargets: () => import("./server/cost-targets").then((m) => m.petsCostTargets),
     export: () => import("./server/export").then((m) => m.petsExporter),
+    search: () => import("./server/search").then((m) => m.petsSearch),
     mcp: () => import("./mcp/tools").then((m) => m.petsTools),
   },
-  // TODO(pets): `providers.search` cuando exista el servicio de búsqueda del núcleo (RF-MAS-123).
 };
 
 export default manifest;

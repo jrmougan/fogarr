@@ -18,7 +18,7 @@ async function openHousehold(page: Page, origin: string, name: string): Promise<
 }
 
 for (const [kind, name] of Object.entries(NAMES)) {
-  test(`RF-NUC-63 (selector de hogar y campana), RNF-NUC-09: a 360 px un nombre de hogar largo ${kind} se recorta y no saca de la pantalla los botones de la cabecera`, async ({ page, baseURL }) => {
+  test(`RF-NUC-63 (selector de hogar, buscador y campana), RNF-NUC-09: a 360 px un nombre de hogar largo ${kind} se recorta y no saca de la pantalla los botones de la cabecera`, async ({ page, baseURL }) => {
     expect(name).toHaveLength(60);
     await page.setViewportSize({ width: WIDTH, height: 740 });
     await openHousehold(page, String(baseURL), name);
@@ -27,6 +27,7 @@ for (const [kind, name] of Object.entries(NAMES)) {
     const header = page.getByRole("banner");
     const controls = {
       hogar: header.getByRole("link", { name: "Cambiar de hogar" }),
+      buscador: header.getByTestId("nav-search"),
       campana: header.getByTestId("nav-notifications"),
       cuenta: header.getByTestId("nav-account"),
       salir: header.getByRole("button", { name: "Cerrar sesión" }),

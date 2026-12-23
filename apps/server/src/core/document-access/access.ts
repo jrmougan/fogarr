@@ -3,6 +3,8 @@ import {
   buildPermissionIndex,
   evaluatePermission,
   isModuleId,
+  type HouseholdStatus,
+  type MemberRole,
   type ModuleAccess,
   type ModuleDescriptor,
   type ModuleId,
@@ -183,6 +185,46 @@ export const unreadableEntities = (reader: DocumentReader): Array<{ moduleId: Mo
     descriptor.entities.filter((entity) => entity.readPermission !== undefined && !reader.can(entity.readPermission)).map((entity) => ({ moduleId: descriptor.id, entityType: entity.type })),
   );
 
+// ----- Actividad de las entidades de los módulos ---------------------------------------
+
+/**
+ * Quién lee la ACTIVIDAD: los permisos del miembro como si todos los módulos estuvieran activos,
+ * porque la de uno desactivado se sigue viendo (RF-NUC-58 y RF-NUC-111). Lo demás no cambia: su
+ * rol, su acceso a cada módulo (con `NONE`, nada) y el estado del hogar. Solo para la actividad:
+ * recordatorios, avisos, adjuntos y archivador usan `ctx.can`.
+ */
+export function activityReaderOf(
+  ctx: { member: { role: MemberRole }; household: { status: HouseholdStatus } },
+  accessRows: ReadonlyArray<{ moduleId: string; access: ModuleAccess }>,
+): DocumentReader {
+  const known = descriptors();
+  const moduleAccess: Partial<Record<ModuleId, ModuleAccess>> = {};
+  for (const row of accessRows) if (isModuleId(row.moduleId)) moduleAccess[row.moduleId] = row.access;
+  const index = buildPermissionIndex(known);
+  const enabledModules = new Set(known.map((descriptor) => descriptor.id));
+  const subject: PermissionSubject = { role: ctx.member.role, householdStatus: ctx.household.status, enabledModules, moduleAccess };
+  return {
+    can: (permission) => evaluatePermission(index, subject, permission),
+    canAccessModule: (moduleId) => enabledModules.has(moduleId) && moduleAccess[moduleId] !== "NONE",
+  };
+}
+
+/**
+ * Condición SQL sobre `core_activity`: lo que nombra una entidad de un módulo, también si lo anotó
+ * el núcleo (marcar su recordatorio deja su título), solo para quien puede leerla. Falla en cerrado:
+ * una entidad que ningún descriptor declara no se enseña. Lo del núcleo pasa.
+ */
+export function whereEntityActivityVisible(eb: ExpressionBuilder<TenantDatabase, "core_activity">, reader: DocumentReader): Expression<SqlBool> {
+  return eb.or([
+    eb("core_activity.refModule", "is", null),
+    eb("core_activity.refModule", "=", "core"),
+    ...descriptors().flatMap((descriptor) => {
+      const types = descriptor.entities.filter((entity) => canReadModuleEntity(reader, descriptor.id, entity.type)).map((entity) => entity.type);
+      return types.length > 0 ? [eb.and([eb("core_activity.refModule", "=", descriptor.id), eb("core_activity.refType", "in", types)])] : [];
+    }),
+  ]);
+}
+
 /** Subconsulta: documentos cuyos recordatorios siguen vivos (generales o de un módulo activo). */
 export function documentsOfActiveModules(db: TenantDb, activeModules: readonly string[]) {
   return db
@@ -220,7 +262,8 @@ function deletionFactsOf(changes: unknown): DocumentFacts | null {
 /**
  * Documentos YA BORRADOS cuya actividad ve quien lee: los que podría leer hoy un documento de su
  * tipo y su entidad de origen (si el módulo está inactivo, nadie). Se calcula aquí y no en SQL:
- * son pocos por hogar y así no hace falta leer JSON en la consulta.
+ * son pocos por hogar y así no hace falta leer JSON en la consulta. Sin la entrada del borrado no se
+ * enseña ninguna otra del documento: purgarla (RF-NUC-114) nunca destapa nada.
  */
 export async function deletedReadableDocumentIds(db: TenantDb, reader: DocumentReader): Promise<string[]> {
   if (!reader.can("core.document.read")) return [];

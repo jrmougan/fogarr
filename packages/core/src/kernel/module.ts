@@ -131,6 +131,8 @@ export interface EntityDef {
    * actividad dice solo de qué tipo de entidad era (RNF-MAS-08).
    */
   privateReminderTitles?: boolean;
+  /** `false`: sus recordatorios no salen en la búsqueda del hogar. Con `privateReminderTitles` no hace falta decirlo (RF-NUC-120). */
+  searchableReminders?: false;
   /** Recordatorios de esta entidad que solo se completan guardando un registro del módulo (RF-NUC-175). */
   reminderForms?: readonly ReminderFormDef[];
   /** Ruta relativa a /h/[householdId], p. ej. `/vehicles/${id}`. */

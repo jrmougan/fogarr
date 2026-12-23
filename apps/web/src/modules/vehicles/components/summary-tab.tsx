@@ -5,7 +5,7 @@ import { isPlainDate } from "@fogarr/core/lib/dates";
 import { useUpdateVehicle } from "@fogarr/module-vehicles/client/use-vehicles";
 import { QUICK_FACT_KEYS } from "@fogarr/module-vehicles/client/use-vehicle-form";
 import type { VehicleDetail } from "@fogarr/module-vehicles/domain/types";
-import { AllocatedCosts } from "@/core/components";
+import { ActivityTimeline, AllocatedCosts } from "@/core/components";
 import type { HouseholdView } from "@/core/household";
 import { Button, Card } from "@/ui";
 import { DueRow } from "./due";
@@ -171,6 +171,7 @@ export function SummaryTab({ household, vehicle }: { household: HouseholdView; v
         ) : null}
       </Card>
       <AllocatedCosts household={household} subject={{ moduleId: "vehicles", entityType: "vehicle", entityId: vehicle.id }} />
+      <ActivityTimeline household={household} entity={{ moduleId: "vehicles", entityType: "vehicle", entityId: vehicle.id }} />
     </div>
   );
 }

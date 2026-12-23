@@ -218,7 +218,8 @@ export async function updateHousehold(ctx: HouseholdContext, input: HouseholdUpd
  * Emite `core.household.statusChanged` en la misma transacción.
  *
  * Archivado, sus recordatorios quedan en pausa; al reabrirlo no se avisa de lo que tocaba
- * mientras tanto (RF-NUC-86).
+ * mientras tanto (RF-NUC-86). Cuándo estuvo archivado queda en la fila del hogar, porque la
+ * actividad se purga (RF-NUC-114): lo lee `reminderPauses`.
  */
 export async function setHouseholdStatus(ctx: HouseholdContext, input: HouseholdSetStatusInput): Promise<void> {
   requirePermission(ctx, "core.household.archive");
@@ -228,7 +229,11 @@ export async function setHouseholdStatus(ctx: HouseholdContext, input: Household
     if (!canTransitionStatus(current.status, input.status)) {
       throw new PolicyError("INVALID_TRANSITION", "Cambio de estado no válido", { from: current.status, to: input.status });
     }
-    await tx.update({ status: input.status, archivedAt: input.status === "ARCHIVED" ? ctx.now : null });
+    const pause =
+      current.status === "ARCHIVED" && current.archivedAt !== null
+        ? { lastArchivedAt: current.archivedAt, lastReopenedAt: ctx.now < current.archivedAt ? current.archivedAt : ctx.now }
+        : {};
+    await tx.update({ status: input.status, archivedAt: input.status === "ARCHIVED" ? ctx.now : null, ...pause });
     if (current.status === "ARCHIVED") await discardMissedNotices(tx.db, ctx.now);
     await emit(
       ctx,

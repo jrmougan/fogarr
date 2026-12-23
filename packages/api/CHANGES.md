@@ -6,6 +6,14 @@ Dentro de `/api/v1` solo se admiten cambios aditivos (`docs/arquitectura/05-clie
 
 Cola de escrituras de la aplicación (`docs/cambios/2026-12-10-app-adjuntos-y-cola.md`). El contrato no cambia: `createApiClient` acepta un contexto por llamada (`ApiCallContext { idempotencyKey? }`) que envía `Idempotency-Key` solo en esa petición; exporta `IDEMPOTENCY_KEY_HEADER`, `IDEMPOTENT_REPLAYED_HEADER` e `isOfflineProcedure(path)`. Sin contexto, el cliente se comporta igual que antes.
 
+## Revisión 46 (sin publicar)
+
+Actividad visible y búsqueda (`docs/cambios/2026-12-20-actividad-y-busqueda.md`; RF-NUC-111, 112 y 120 a 122).
+
+- `core.search.query` (`GET /api/v1/households/{householdId}/search?q&limit`), con el permiso nuevo `core.search.use` (`LIMITED`; vale con el hogar archivado): resultados por grupo y `errors` con las fuentes que no respondieron.
+- `core.activity.list`: cada entrada trae `details` (opcional), sus cambios ya traducidos y con formato. `changes` no cambia, salvo que el de un documento borrado ya no se entrega.
+- `expenses.expenses.list`, `core.contacts.list` y `core.documents.list`: `q` busca cada palabra, en cualquier orden; en Gastos, también en las líneas del ticket.
+
 ## Revisión 45 (sin publicar)
 
 Instalación (`docs/cambios/2026-12-20-instalar-sin-conocer-al-autor.md`; RF-NUC-03 y RF-NUC-04).

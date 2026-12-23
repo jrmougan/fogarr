@@ -45,6 +45,7 @@ export {
 } from "./use-contacts";
 export { useCreatePairing, useDevices, useRemoveDevice, useTestPush } from "./use-devices";
 export { useCalendar, type CalendarFilters } from "./use-calendar";
+export { useHouseholdSearch } from "./use-search";
 export { useCreateDocument, useDocument, useDocuments, useRemoveDocument, useUpdateDocument, type DocumentFilters } from "./use-documents";
 export { useResolvedEntities } from "./use-entities";
 export {
@@ -73,6 +74,7 @@ export { useServerMeta } from "./use-server-meta";
 export { procedureSince, serverSupports, useServerSupports } from "./use-server-supports";
 export {
   useActivity,
+  useActivityPages,
   useCan,
   useClaimInvite,
   useCreateHousehold,
