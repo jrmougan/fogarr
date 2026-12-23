@@ -26,6 +26,7 @@ export async function getMe(actor: Actor): Promise<Me> {
     .innerJoin("core_household as h", "h.id", "m.householdId")
     .where("m.userId", "=", actor.userId)
     .where("m.status", "=", "ACTIVE")
+    .where("h.removalDueAt", "is", null)
     .$if(scope !== null, (query) => query.where("m.householdId", "=", scope as string))
     .select(["h.id", "h.name", "h.type", "h.status", "m.role"])
     .orderBy("h.createdAt", "asc")

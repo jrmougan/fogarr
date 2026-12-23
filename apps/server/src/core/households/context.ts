@@ -128,6 +128,8 @@ export async function loadHouseholdContext(
     .where("m.householdId", "=", householdId)
     .where("m.userId", "=", actor.userId)
     .where("m.status", "=", "ACTIVE")
+    // A la espera de borrarse está cerrado para todos, también para quien puede recuperarlo (RF-NUC-28).
+    .where("h.removalDueAt", "is", null)
     .select([
       "m.id as memberId",
       "m.displayName",

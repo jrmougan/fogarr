@@ -1,4 +1,4 @@
-import { screen, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import type { HouseholdView } from "@/core/household";
@@ -45,6 +45,70 @@ async function showMembers(change: Partial<HouseholdView> = {}): Promise<Array<R
   await screen.findByText("Abuela");
   return sent;
 }
+
+describe("la propiedad desde «Miembros»", () => {
+  const PASSWORD = "una-contraseña-larga";
+  const people = [members[0], person("m2", "Leo", { hasAccount: true }), person("m5", "Eva", { hasAccount: true, role: "OWNER" })];
+
+  async function show() {
+    const sent: Array<{ method: string; path: string; body: Record<string, unknown> }> = [];
+    await renderWithApp(<SettingsMembersPage household={{ ...base, permissions: ["core.member.manage"] }} />, {
+      fetch: async (request) => {
+        const path = new URL(request.url).pathname;
+        if (path.endsWith("/me/removal-check")) return Response.json({ method: "password", recentlySignedIn: false, blockers: [], lastAdmin: false, sharedHouseholds: [], personalHouseholdId: null });
+        if (request.method === "GET") return Response.json({ items: people, nextCursor: null });
+        const body = (await request.json()) as Record<string, unknown>;
+        sent.push({ method: request.method, path: path.split("/").at(-1) ?? "", body });
+        if (body["password"] !== undefined && body["password"] !== PASSWORD) {
+          return Response.json({ defined: true, code: "PASSWORD_INCORRECT", status: 403, message: "La contraseña actual no es correcta" }, { status: 403 });
+        }
+        return Response.json(request.method === "DELETE" ? { id: "m5", status: "REMOVED", anonymized: false } : people[1]);
+      },
+    });
+    await screen.findByText("Leo");
+    return sent;
+  }
+
+  it("RF-NUC-35 (web): hacer propietaria a otra persona avisa de lo que podrá hacer y pide la contraseña; cancelar no cambia nada", async () => {
+    const sent = await show();
+    await userEvent.selectOptions(screen.getByLabelText("Rol de Leo"), "OWNER");
+    expect(screen.getByRole("dialog").textContent).toContain("quitarte la propiedad o expulsarte");
+    await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Cancelar" }));
+    expect(sent).toEqual([]);
+    expect((screen.getByLabelText("Rol de Leo") as HTMLSelectElement).value).toBe("MEMBER");
+
+    await userEvent.selectOptions(screen.getByLabelText("Rol de Leo"), "OWNER");
+    const dialog = within(screen.getByRole("dialog"));
+    const confirm = dialog.getByRole("button", { name: "Hacer propietario" }) as HTMLButtonElement;
+    await userEvent.type(await dialog.findByLabelText("Tu contraseña"), "otra-cosa");
+    await userEvent.click(confirm);
+    expect((await dialog.findByTestId("ownership-error")).textContent).toBe("La contraseña actual no es correcta");
+    expect((dialog.getByLabelText("Tu contraseña") as HTMLInputElement).value).toBe("");
+    expect(confirm.disabled).toBe(true);
+    await userEvent.type(dialog.getByLabelText("Tu contraseña"), PASSWORD);
+    await userEvent.click(confirm);
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(sent.at(-1)).toEqual({ method: "PATCH", path: "m2", body: { role: "OWNER", password: PASSWORD } });
+  });
+
+  it("RF-NUC-35 (web): quitar la propiedad a otra persona y expulsarla también la piden; los demás roles, no", async () => {
+    const sent = await show();
+    await userEvent.selectOptions(screen.getByLabelText("Rol de Eva"), "ADMIN");
+    await userEvent.type(await within(screen.getByRole("dialog")).findByLabelText("Tu contraseña"), PASSWORD);
+    await userEvent.click(screen.getByRole("button", { name: "Quitar la propiedad" }));
+    await waitFor(() => expect(sent.at(-1)).toEqual({ method: "PATCH", path: "m5", body: { role: "ADMIN", password: PASSWORD } }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+    await userEvent.click(screen.getByRole("button", { name: /^Expulsar a Eva/ }));
+    const dialog = within(screen.getByRole("dialog"));
+    await userEvent.type(await dialog.findByLabelText("Tu contraseña"), `${PASSWORD}{Enter}`);
+    await waitFor(() => expect(sent.at(-1)).toEqual({ method: "DELETE", path: "m5", body: { password: PASSWORD } }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+    await userEvent.selectOptions(screen.getByLabelText("Rol de Leo"), "LIMITED");
+    await waitFor(() => expect(sent.at(-1)).toEqual({ method: "PATCH", path: "m2", body: { role: "LIMITED" } }));
+  });
+});
 
 describe("dar una cuenta a un miembro que no la tiene", () => {
   it("RF-NUC-33 (web): solo a miembros activos sin cuenta; avisa de que quien acepte será esa persona y enseña el enlace una vez", async () => {

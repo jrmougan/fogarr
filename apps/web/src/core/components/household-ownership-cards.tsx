@@ -163,8 +163,9 @@ export function TransferOwnershipCard({ household, onDone }: CardProps) {
 }
 
 /**
- * Borrar el hogar (RF-NUC-28), también archivado: el nombre escrito a mano y quién eres. Al terminar se
- * sale a `/households` con una página nueva: nada de esta pantalla vuelve a pedir un hogar que ya no existe.
+ * Borrar el hogar (RF-NUC-28), también archivado: el nombre escrito a mano y quién eres. Se cierra ya, y desde
+ * `/households` se puede recuperar durante 7 días. Al terminar se
+ * sale a `/households` con una página nueva: nada de esta pantalla vuelve a pedir un hogar cerrado.
  */
 export function DeleteHouseholdCard({ household }: { household: HouseholdView }) {
   const t = useTranslations();

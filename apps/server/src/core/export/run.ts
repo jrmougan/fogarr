@@ -47,6 +47,8 @@ async function claim(now: Date): Promise<Claim | undefined> {
         .selectFrom("core_household_export")
         .select("id")
         .where((or) => or.or([or("status", "=", "PENDING"), or.and([or("status", "=", "RUNNING"), or("heartbeatAt", "<", new Date(now.getTime() - STALE_MS))])]))
+        // Nada sale de un hogar a la espera de borrarse; si se recupera, se retoma (RF-NUC-28).
+        .where("householdId", "in", (households) => households.selectFrom("core_household").select("id").where("removalDueAt", "is", null))
         .orderBy("createdAt")
         .orderBy("id")
         .limit(1)

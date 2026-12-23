@@ -152,6 +152,8 @@ export async function deliverPendingPush(options: DeliverOptions): Promise<Deliv
         "m.status as memberStatus",
       ])
       .where("n.pushStatus", "=", "PENDING")
+      // Un hogar a la espera de borrarse no avisa (RF-NUC-28): si se recupera, lo que siga siendo reciente.
+      .where((eb) => eb.not(eb.exists(eb.selectFrom("core_household as h").select("h.id").whereRef("h.id", "=", "n.householdId").where("h.removalDueAt", "is not", null))))
       .where((eb) => eb.or([eb("n.pushNextAttemptAt", "is", null), eb("n.pushNextAttemptAt", "<=", now)]))
       .orderBy("n.createdAt", "asc")
       .orderBy("n.id", "asc")

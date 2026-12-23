@@ -302,12 +302,16 @@ export type MemberCreateInput = z.infer<typeof memberCreateInputSchema>;
 export const memberUpdateInputSchema = z.object({
   displayName: displayNameSchema.optional(),
   role: z.enum(ASSIGNABLE_ROLES).optional(),
+  /** @since 50 La mía: hace falta para dar el rol `OWNER` o quitárselo a otra persona (RF-NUC-35). */
+  password: z.string().min(1).max(PASSWORD_MAX_LENGTH).optional(),
 });
 export type MemberUpdateInput = z.infer<typeof memberUpdateInputSchema>;
 
 export const memberRemoveInputSchema = z.object({
   /** Sustituye el nombre por «Antiguo miembro». Solo se aplica a miembros sin cuenta. */
   anonymize: z.boolean().optional(),
+  /** @since 50 La mía: hace falta para expulsar a un `OWNER` (RF-NUC-35). */
+  password: z.string().min(1).max(PASSWORD_MAX_LENGTH).optional(),
 });
 
 /** `members.remove`: cómo ha quedado el miembro y si el nombre se anonimizó DE VERDAD. */

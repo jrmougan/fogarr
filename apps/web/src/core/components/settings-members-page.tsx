@@ -8,6 +8,8 @@ import { failureText } from "@/core/api";
 import { can, type HouseholdView } from "@/core/household";
 import { Button, Card, CheckboxField, ConfirmDialog, SelectField, TextField } from "@/ui";
 import { canClaimFor, ClaimMemberDialog } from "./claim-member-dialog";
+import { OwnershipDialog } from "./ownership-dialog";
+import { useOneShot } from "./use-one-shot";
 
 /** Roles que este miembro puede dar a `member` (las mismas reglas que aplica el servidor). */
 function assignableRoles(household: HouseholdView, member: Member): AssignableRole[] {
@@ -29,6 +31,9 @@ function MemberRow({ household, member, onRemove, onClaim }: { household: Househ
   const t = useTranslations();
   const router = useRouter();
   const update = useUpdateMember();
+  const { pending, run } = useOneShot();
+  /** El cambio de rol que espera confirmación: da la propiedad o se la quita a otra persona. */
+  const [confirming, setConfirming] = useState<AssignableRole | null>(null);
   const roles = assignableRoles(household, member);
   const removable =
     !member.isSelf &&
@@ -58,12 +63,12 @@ function MemberRow({ household, member, onRemove, onClaim }: { household: Househ
           label={t("core.member.roleOf", { name: member.displayName })}
           value={member.role}
           disabled={update.isPending}
-          onChange={(event) =>
-            update.mutate(
-              { householdId: household.id, memberId: member.id, role: event.target.value as AssignableRole },
-              { onSuccess: () => router.invalidate() },
-            )
-          }
+          onChange={(event) => {
+            const role = event.target.value as AssignableRole;
+            if (role === member.role) return;
+            if (role === "OWNER" || (member.role === "OWNER" && !member.isSelf)) setConfirming(role);
+            else update.mutate({ householdId: household.id, memberId: member.id, role }, { onSuccess: () => router.invalidate() });
+          }}
           options={[member.role, ...roles].map((role) => ({ value: role, label: t(`core.member.roles.${role}`) }))}
         />
       ) : null}
@@ -76,6 +81,21 @@ function MemberRow({ household, member, onRemove, onClaim }: { household: Househ
         <Button variant="secondary" onClick={() => onRemove(member)} aria-label={t("core.member.removeOf", { name: member.displayName })}>
           {t("core.member.remove")}
         </Button>
+      ) : null}
+      {confirming !== null ? (
+        <OwnershipDialog
+          title={t(confirming === "OWNER" ? "core.member.ownerGiveTitle" : "core.member.ownerTakeTitle", { name: member.displayName })}
+          confirmLabel={t(confirming === "OWNER" ? "core.member.ownerGive" : "core.member.ownerTake")}
+          pending={pending}
+          submit={async (proof) => {
+            const result = await run(update, { householdId: household.id, memberId: member.id, role: confirming, ...proof });
+            if (result.ok) void router.invalidate();
+            return result;
+          }}
+          onClose={() => setConfirming(null)}
+        >
+          <p>{t(confirming === "OWNER" ? "core.member.ownerGiveBody" : "core.member.ownerTakeBody", { name: member.displayName })}</p>
+        </OwnershipDialog>
       ) : null}
     </li>
   );
@@ -145,6 +165,7 @@ export function SettingsMembersPage({ household }: { household: HouseholdView })
   const manage = can(household, "core.member.manage");
   const { data, isPending } = useMembers(household.id, { includeInactive: manage });
   const remove = useRemoveMember();
+  const { pending: removingOwner, run } = useOneShot();
   const [target, setTarget] = useState<Member | null>(null);
   const [claiming, setClaiming] = useState<Member | null>(null);
   const [anonymize, setAnonymize] = useState(false);
@@ -179,8 +200,19 @@ export function SettingsMembersPage({ household }: { household: HouseholdView })
         </section>
       ) : null}
       <ClaimMemberDialog household={household} member={claiming} onClose={() => setClaiming(null)} />
+      {target?.role === "OWNER" ? (
+        <OwnershipDialog
+          title={t("core.member.removeTitle", { name: target.displayName })}
+          confirmLabel={t("core.member.remove")}
+          pending={removingOwner}
+          submit={(proof) => run(remove, { householdId: household.id, memberId: target.id, ...proof })}
+          onClose={close}
+        >
+          <p>{t("core.member.removeBody")}</p>
+        </OwnershipDialog>
+      ) : null}
       <ConfirmDialog
-        open={target !== null}
+        open={target !== null && target.role !== "OWNER"}
         title={t("core.member.removeTitle", { name: target?.displayName ?? "" })}
         confirmLabel={t("core.member.remove")}
         cancelLabel={t("common.cancel")}

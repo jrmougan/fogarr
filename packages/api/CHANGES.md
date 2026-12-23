@@ -6,6 +6,15 @@ Dentro de `/api/v1` solo se admiten cambios aditivos (`docs/arquitectura/05-clie
 
 Cola de escrituras de la aplicación (`docs/cambios/2026-12-10-app-adjuntos-y-cola.md`). El contrato no cambia: `createApiClient` acepta un contexto por llamada (`ApiCallContext { idempotencyKey? }`) que envía `Idempotency-Key` solo en esa petición; exporta `IDEMPOTENCY_KEY_HEADER`, `IDEMPOTENT_REPLAYED_HEADER` e `isOfflineProcedure(path)`. Sin contexto, el cliente se comporta igual que antes.
 
+## Revisión 50 (sin publicar)
+
+Borrar un hogar con 7 días para arrepentirse (`docs/cambios/2026-12-23-borrar-hogar-con-plazo.md`; RF-NUC-28 y 35).
+
+- `core.households.remove` cierra el hogar en el acto y lo borra a los 7 días: la salida gana `dueAt`. Un hogar cerrado responde 404 en todas sus rutas y no sale en `households.list` ni en `me.get`; no hay ningún `status` nuevo.
+- Nuevos `core.householdRemovals.list` (`GET /household-removals`) y `restore` (`POST /household-removals/{targetHouseholdId}/restore`; 404 si no soy `OWNER` o ya se ha borrado). Solo con sesión web.
+- `core.members.update` y `core.members.remove` admiten `password`: dar el rol `OWNER`, quitárselo a otra persona o expulsarla exige sesión web y responde 403 `PASSWORD_INCORRECT` o `CONFIRMATION_REQUIRED`.
+- `core.me.removalCheck` gana `pendingRemovals`; `core.adminHouseholds`, `removalDueAt`.
+
 ## Revisión 49 (sin publicar)
 
 Correo opcional y preferencias de avisos (`docs/cambios/2026-12-20-correo-y-preferencias.md`; RF-NUC-05, 13, 49, 92 y 94).

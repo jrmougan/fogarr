@@ -47,7 +47,8 @@ export function configureHouseholdJobs(config: { disabledModules: readonly Modul
 /**
  * Ejecuta `fn` una vez por cada hogar que tiene el módulo ACTIVO (y no retirado de la
  * instancia, RF-NUC-58) y está en uno de los estados pedidos; por defecto solo `ACTIVE`: un
- * hogar archivado o cerrado para liquidar no recibe escrituras de un trabajo.
+ * hogar archivado o cerrado para liquidar no recibe escrituras de un trabajo. Uno a la espera de
+ * borrarse (RF-NUC-28) no se visita nunca, se pida el estado que se pida.
  *
  * Los hogares van de uno en uno y cada uno falla por separado: el error de un hogar se
  * registra (solo su identificador, nunca datos) y no impide atender a los demás. Si alguno
@@ -64,6 +65,7 @@ export async function forEachHousehold(moduleId: ModuleId, options: ForEachHouse
     .where("hm.moduleId", "=", moduleId)
     .where("hm.enabled", "=", true)
     .where("h.status", "in", [...(options.statuses ?? ["ACTIVE"])])
+    .where("h.removalDueAt", "is", null)
     .select(["h.id", "h.type", "h.status", "h.timezone", "h.currency"])
     .orderBy("h.id")
     .execute();
@@ -79,6 +81,7 @@ export async function forEachCoreHousehold(label: string, options: ForEachHouseh
   const households = await getRootDb()
     .selectFrom("core_household")
     .where("status", "in", [...(options.statuses ?? ["ACTIVE"])])
+    .where("removalDueAt", "is", null)
     .select(["id", "type", "status", "timezone", "currency"])
     .orderBy("id")
     .execute();

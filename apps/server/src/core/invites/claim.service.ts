@@ -73,7 +73,8 @@ export async function resolveInvite(token: string, now: Date, db: Kysely<DB> = g
     .executeTakeFirst();
   if (!row || !sameHash(row.tokenHash, hash) || row.kind !== "MEMBER") return null;
 
-  const household = await db.selectFrom("core_household").select(["id", "name", "type", "status"]).where("id", "=", row.householdId).executeTakeFirst();
+  const household = await db.selectFrom("core_household").select(["id", "name", "type", "status"]).where("id", "=", row.householdId).where("removalDueAt", "is", null).executeTakeFirst();
+  // Tampoco si está a la espera de borrarse (RF-NUC-28): para quien tenga el enlace, ya no existe.
   if (!household) return null;
   const creator = row.createdByMemberId
     ? ((await db

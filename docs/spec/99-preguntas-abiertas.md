@@ -145,7 +145,7 @@ Respuestas del usuario, con su fecha. El detalle y las consecuencias de cada una
 | N-2 | Privacidad dentro del hogar familiar | **(cambia)** Sí, solo en Listas, como ya está |
 | N-3 | Cerrar un hogar `HOME` | Se cierra el hogar entero |
 | N-4 | Quién crea hogares y cuentas | Registro por invitación |
-| N-6 | Borrado de un hogar | Inmediato |
+| N-6 | Borrado de un hogar | Se cierra en el acto y se borra a los 7 días; mientras, se puede recuperar |
 | N-7 | Expulsados y nombres en el historial | Invitación nueva; el nombre se conserva salvo anonimización expresa |
 | N-8 | Copias a un destino remoto | No: se documenta restic o rsync |
 | N-9 | Conexión de agentes MCP | Bastan las claves de API |

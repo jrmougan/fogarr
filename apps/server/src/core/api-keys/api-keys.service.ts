@@ -187,6 +187,7 @@ export async function createApiKey(actor: Actor, input: ApiKeyCreateInput, optio
           .where("m.householdId", "=", householdId)
           .where("m.userId", "=", userId)
           .where("m.status", "=", "ACTIVE")
+          .where("h.removalDueAt", "is", null)
           .executeTakeFirst();
         if (!household) throw new NotFoundError("Hogar no encontrado");
         name = household.name;

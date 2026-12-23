@@ -251,7 +251,9 @@ async function runSubscriber(subscriber: EventSubscriber, data: DeliveryData, no
   const row = await db.selectFrom("core_household_module").select("enabled").where("moduleId", "=", subscriber.consumer).forShare().executeTakeFirst();
   if (!row?.enabled) return;
   const actorKind = ACTOR_KINDS.find((kind) => kind === data.actorKind) ?? "system";
-  if (current.disabledModules.includes(subscriber.consumer)) {
+  // También espera la de un hogar cerrado para borrarse (RF-NUC-28): si se recupera, se entrega.
+  const closed = await db.selectFrom("core_household").select("id").where("removalDueAt", "is not", null).executeTakeFirst();
+  if (closed || current.disabledModules.includes(subscriber.consumer)) {
     await db
       .insertInto("core_event_outbox")
       .values({ id: data.deliveryId, event: data.event, consumer: subscriber.consumer, payload: jsonb(data.payload), actorMemberId: data.actorMemberId, actorKind, occurredAt: new Date(data.occurredAt), createdAt: now })
@@ -292,7 +294,8 @@ const BATCH = 100;
  * Un pase de entrega: toma un lote de filas confirmadas de `core_event_outbox` (las de
  * transacciones abiertas o deshechas no se ven), encola el trabajo de cada una y las borra.
  * Varios procesos pueden pasar a la vez: cada uno se salta las filas que otro tiene
- * bloqueadas. Las de un módulo retirado de la instancia ni se miran: se quedan esperando. Lee
+ * bloqueadas. Las de un módulo retirado de la instancia o de un hogar a la espera de borrarse ni se
+ * miran: se quedan esperando. Lee
  * todos los hogares: usa el Kysely sin acotar.
  */
 export async function dispatchPendingEvents(now: Date = new Date()): Promise<DispatchResult> {
@@ -303,6 +306,7 @@ export async function dispatchPendingEvents(now: Date = new Date()): Promise<Dis
       const rows = await trx
         .selectFrom("core_event_outbox")
         .selectAll()
+        .where("householdId", "not in", (eb) => eb.selectFrom("core_household").select("id").where("removalDueAt", "is not", null))
         .$if(config.disabledModules.length > 0, (query) => query.where("consumer", "not in", [...config.disabledModules]))
         .orderBy("createdAt", "asc")
         .orderBy("id", "asc")

@@ -30,7 +30,7 @@ import { clearPushToken, clientInfoOf, createPairing, exchangeToken, listDevices
 import { createDocument, getDocument, listDocuments, removeDocument, updateDocument } from "@/core/documents";
 import { closeFirstSteps, getFirstSteps, isFirstStepsOpen } from "@/core/first-steps";
 import { getCurrentExport, openExport, requestExport } from "@/core/export";
-import { removeHousehold } from "@/core/household-removal";
+import { listPendingRemovals, removeHousehold, restoreHousehold } from "@/core/household-removal";
 import {
   createHousehold,
   createManagedMember,
@@ -322,6 +322,12 @@ export const coreRouter = api.core.router({
     }),
     remove: api.core.households.remove.handler(async ({ input, context }) => removeHousehold(context.ctx, input, await identityCall(context))),
   },
+  householdRemovals: {
+    list: api.core.householdRemovals.list.handler(({ context }) => listPendingRemovals(requiredActor(context.actor))),
+    restore: api.core.householdRemovals.restore.handler(({ input, context }) =>
+      restoreHousehold(requiredActor(context.actor), input.targetHouseholdId, { clientIp: context.clientIp, now: context.deps.now() }),
+    ),
+  },
   firstSteps: {
     get: api.core.firstSteps.get.handler(({ context }) => getFirstSteps(context.ctx, { pairingEnabled: context.deps.config.devicePairing })),
     close: api.core.firstSteps.close.handler(({ context }) => closeFirstSteps(context.ctx, { pairingEnabled: context.deps.config.devicePairing })),
@@ -331,9 +337,9 @@ export const coreRouter = api.core.router({
     create: api.core.members.create.handler(({ input, context }) =>
       createManagedMember(context.ctx, input, { maxMembers: context.deps.config.maxMembers }),
     ),
-    update: api.core.members.update.handler(({ input, context }) => updateMember(context.ctx, input)),
-    remove: api.core.members.remove.handler(({ input, context }) =>
-      removeMember(context.ctx, input, { anonymousName: context.t("core.member.former") }),
+    update: api.core.members.update.handler(async ({ input, context }) => updateMember(context.ctx, input, await identityCall(context))),
+    remove: api.core.members.remove.handler(async ({ input, context }) =>
+      removeMember(context.ctx, input, { anonymousName: context.t("core.member.former"), call: await identityCall(context) }),
     ),
   },
   invites: {

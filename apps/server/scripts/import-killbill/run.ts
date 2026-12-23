@@ -213,6 +213,8 @@ export async function runImport(options: ImportOptions, deps: RunDeps): Promise<
     if (home !== undefined && home !== row["householdId"]) clashes.add("B-LIST-MOVED", row.id, { fogarr: home, killbill: String(row["householdId"]) });
   }
   anomalies.push(...clashes.list());
+  // Escribir en un hogar cerrado sería trabajo perdido, y abrirlo no le toca al importador (RF-NUC-28).
+  addToAnomaly(anomalies, "B-HOUSEHOLD-REMOVAL", facts.closingHouseholds.filter((id) => plan.households.has(id)));
   const stale = staleRows(facts.previousState?.ids, plan);
   if (stale) anomalies.push(stale);
   // Fase 6, antes de escribir nada: espacio libre para los adjuntos (apartado 6, «Volumen»).

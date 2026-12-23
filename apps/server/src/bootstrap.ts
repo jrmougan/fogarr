@@ -17,7 +17,7 @@ import { configureDocuments } from "@/core/documents";
 import { configureCosts, syncCostCopiesJob } from "@/core/costs";
 import { configureEntities, resolveEntities } from "@/core/entities";
 import { configureEvents, eventJobs, eventsDispatchJob, moduleEvents, stopEventDispatch, subscribersOf } from "@/core/events";
-import { configureHouseholdRemoval, householdFilesPurgeJob } from "@/core/household-removal";
+import { configureHouseholdRemoval, householdFilesPurgeJob, householdRemoveDueJob } from "@/core/household-removal";
 import { loadHouseholdContext } from "@/core/households";
 import { configureExports, exportRunJob, ExportStorage } from "@/core/export";
 import { configureListProposals } from "@/core/list-proposals";
@@ -66,6 +66,7 @@ export function coreJobs(env: Pick<Env, "FOGARR_ACTIVITY_RETENTION_DAYS" | "FOGA
     exportRunJob,
     // Ficheros de los hogares borrados (RF-NUC-28).
     householdFilesPurgeJob,
+    householdRemoveDueJob,
     // Avisos de los recordatorios (RF-NUC-81).
     remindersScanJob,
     // Registro de cambios de la sincronización: 90 días y compactación (RF-NUC-161).

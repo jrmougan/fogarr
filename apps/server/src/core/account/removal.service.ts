@@ -24,6 +24,7 @@ import { deletePendingChallenges } from "@/core/users";
 //    seguridad y preferencias de avisos. Caen con la cuenta: una sesión que se abriera entretanto, también.
 //  - `core_member.userId`: a NULL en TODOS sus hogares, también en los que ya había dejado.
 //  - `core_household.createdByUserId`: a NULL. Quién creó el hogar sigue en la actividad, por su ficha.
+//  - `core_household.removalRequestedByUserId`: a NULL. El hogar se borra igual cuando venza su plazo.
 //  - `core_idempotency_key.actorUserId`: se borran las filas; solo ella podía recibir esas respuestas.
 //  - `core_verification.value`: enlaces de contraseña y segundos pasos a medias; se borran.
 //  - `core_rate_limit.key` («<límite>:<userId>»): se borran.
@@ -52,13 +53,21 @@ interface Membership {
   isPersonal: boolean;
   isActive: boolean;
   isOwner: boolean;
+  /** Cuándo se borrará, si está a la espera (RF-NUC-28). */
+  removalDueAt: Date | null;
 }
+
+/**
+ * Uno propio a la espera de borrarse no impide borrar la cuenta: ya tiene fecha, y se borrará en ella
+ * aunque no quede quien pueda recuperarlo.
+ */
+const open = (memberships: readonly Membership[]) => memberships.filter((item) => item.removalDueAt === null);
 
 async function membershipsOf(db: Kysely<DB>, userId: string): Promise<Membership[]> {
   const rows = await db
     .selectFrom("core_member as m")
     .innerJoin("core_household as h", "h.id", "m.householdId")
-    .select(["m.id as memberId", "m.householdId", "m.role", "m.status", "h.name", "h.type"])
+    .select(["m.id as memberId", "m.householdId", "m.role", "m.status", "h.name", "h.type", "h.removalDueAt"])
     .where("m.userId", "=", userId)
     .orderBy("h.createdAt")
     .orderBy("h.id")
@@ -71,6 +80,7 @@ async function membershipsOf(db: Kysely<DB>, userId: string): Promise<Membership
     isPersonal: row.type === "PERSONAL" && row.role === "OWNER",
     isActive: row.status === "ACTIVE",
     isOwner: row.status === "ACTIVE" && row.role === "OWNER",
+    removalDueAt: row.removalDueAt,
   }));
 }
 
@@ -106,16 +116,19 @@ export async function checkAccountRemoval(call: IdentityCall): Promise<AccountRe
   const root = getRootDb();
   const identity = await identityMethod(call);
   const memberships = await membershipsOf(root, userId);
-  const blockers = await soleOwnerships(root, userId, memberships);
+  const blockers = await soleOwnerships(root, userId, open(memberships));
+  const waiting = memberships.filter((item) => item.isOwner && item.removalDueAt !== null);
+  const onlyMine = await soleOwnerships(root, userId, waiting);
   const isAdmin = await isActiveInstanceAdmin(userId);
   return {
     ...identity,
     blockers,
     lastAdmin: isAdmin && !(await hasAnotherAdmin(root, userId)),
     sharedHouseholds: memberships
-      .filter((item) => item.isActive && !item.isPersonal && !blockers.some((blocker) => blocker.id === item.householdId))
+      .filter((item) => item.isActive && !item.isPersonal && item.removalDueAt === null && !blockers.some((blocker) => blocker.id === item.householdId))
       .map((item) => ({ id: item.householdId, name: item.householdName })),
     personalHouseholdId: memberships.find((item) => item.isPersonal)?.householdId ?? null,
+    pendingRemovals: waiting.map((item) => ({ id: item.householdId, name: item.householdName, recoverable: !onlyMine.some((mine) => mine.id === item.householdId) })),
   };
 }
 
@@ -171,6 +184,7 @@ async function forgetPerson(trx: Transaction<DB>, userId: string, memberships: r
       .where("id", "in", memberIds)
       .execute();
   }
+  await trx.updateTable("core_household").set({ removalRequestedByUserId: null }).where("removalRequestedByUserId", "=", userId).execute();
   await trx.updateTable("core_household").set({ createdByUserId: null }).where("createdByUserId", "=", userId).execute();
   await trx.deleteFrom("core_idempotency_key").where("actorUserId", "=", userId).execute();
   await deletePendingChallenges(trx, userId);
@@ -188,7 +202,7 @@ async function removeOnce(identity: ConfirmedIdentity, input: AccountRemoveInput
     .execute(async (trx) => {
       const { memberships, isAdmin } = await lockEverything(trx, userId);
       await identity.recheck(trx);
-      const blockers = await soleOwnerships(trx, userId, memberships, { lock: true });
+      const blockers = await soleOwnerships(trx, userId, open(memberships), { lock: true });
       if (blockers.length > 0) {
         throw new PolicyError("SOLE_OWNER", "Es la única persona propietaria de algún hogar", { households: blockers.map(({ id, name }) => ({ id, name })) });
       }

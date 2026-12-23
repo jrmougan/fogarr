@@ -311,8 +311,15 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   `account-removal.int.test.ts` y `household-removal-tables.int.test.ts`. Los ficheros de un hogar borrado los quita
   `core.household.purgeFiles` a partir de `core_household_removal`. Una clase nueva de `core_security_event` se añade a
   `SECURITY_EVENT_KINDS` con su texto. Faltan: la aplicación (enlazar a `/account/delete`) y separar una cuenta
-  de un miembro ya vinculado. Sus decisiones están confirmadas (2026-12-23) en la propuesta, salvo que borrar un hogar tendrá 7 días para
-  arrepentirse (otra propuesta, sin construir).
+  de un miembro ya vinculado. Sus decisiones están confirmadas (2026-12-23) en la propuesta.
+- **Hogar a la espera de borrarse** (RF-NUC-28, API revisión 50, migración `core/0031`;
+  `docs/cambios/2026-12-23-borrar-hogar-con-plazo.md`): `households.remove` lo CIERRA ya y
+  `core.household.removeDue` lo borra a los 7 días (`household-removal/schedule.ts`). Con `removalDueAt` puesto está cerrado y
+  conserva su `status`: no hay estado nuevo. El cierre se aplica en `loadHouseholdContext`, `HouseholdTx.lock`,
+  `forEachHousehold`, `forEachCoreHousehold`, `resolveInvite`, el bus, el push y las exportaciones: quien lea `core_household` o
+  sus tablas con el Kysely sin acotar para enseñar, avisar o escribir filtra `removalDueAt IS NULL`. Solo lo ven y lo recuperan
+  sus `OWNER` (`householdRemovals.*`, sesión web; `/households`). Dar el rol `OWNER` desde «Miembros», quitárselo a otra persona o expulsarla
+  pide la contraseña (`confirmOwnership`). Falta la aplicación. Decisiones por confirmar en la propuesta.
 - **Hogares, miembros y módulos por hogar**: existen (API revisión 3 y web: `/households`,
   `/h/{id}/settings`). El estado «Saldando cuentas» (`SETTLING`, API revisión 23;
   `docs/cambios/2026-12-10-hogar-saldando-cuentas.md`) lo fija y lo quita el `OWNER` en la zona
@@ -572,7 +579,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   él al arrancar: `fogarr migrate` no lo conoce, `db:types` lo excluye y no entra en las
   copias. `FOGARR_WORKER=inline` ejecuta en el servidor; con `off`, `fogarr worker`. Si la
   cola no arranca, el servidor sigue atendiendo HTTP y lo reintenta cada 30 s. Trabajos:
-  `core.attachments.purge` (04:30), `core.maintenance.cleanup` (cada hora, minuto 17), `core.household.purgeFiles` (al borrar un hogar y cada hora),
+  `core.attachments.purge` (04:30), `core.maintenance.cleanup` (cada hora, minuto 17), `core.household.purgeFiles` (al borrar un hogar y cada hora), `core.household.removeDue` (cada hora, minuto 7),
   `core.events.dispatch`, `core.export.run` y `core.worker.heartbeat` (cada minuto), `core.backup.manual` (al pedirla en `/admin/backups`), `core.reminders.scan` (cada 5 minutos), `core.costs.sync` (04:15), `core.activity.prune` (05:10) y `core.backup.run` (`FOGARR_BACKUP_CRON`). Los de los módulos se declaran en
   `manifest.jobs` (hoy, `expenses.recurring.materialize`, cada hora en el minuto 5). Los
   datos de un trabajo no llevan secretos ni se registran. Un trabajo de hogar recorre los

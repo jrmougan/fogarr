@@ -66,6 +66,8 @@ export const accountRemovalCheckSchema = z.object({
   sharedHouseholds: z.array(z.object({ id: z.string(), name: z.string() })),
   /** Mi hogar personal, que se borraría entero; `null` si no existe. */
   personalHouseholdId: z.string().nullable(),
+  /** @since 50 Hogares míos a la espera de borrarse. `recoverable`: queda otra persona propietaria que puede recuperarlo. */
+  pendingRemovals: z.array(z.object({ id: z.string(), name: z.string(), recoverable: z.boolean() })).optional(),
 });
 export type AccountRemovalCheck = z.infer<typeof accountRemovalCheckSchema>;
 
@@ -91,4 +93,16 @@ export const householdRemoveInputSchema = z.object({
   password: passwordField.optional(),
 });
 export type HouseholdRemoveInput = z.infer<typeof householdRemoveInputSchema>;
-export const householdRemoveOutputSchema = z.object({ id: z.string(), removed: z.literal(true) });
+/** `dueAt` (revisión 50): el hogar ya está cerrado y se borrará entonces, salvo que se recupere antes. */
+export const householdRemoveOutputSchema = z.object({ id: z.string(), removed: z.literal(true), dueAt: z.string().optional() });
+
+/** Un hogar mío a la espera de borrarse (`householdRemovals.list`): lo único que se puede hacer es recuperarlo. */
+export const householdPendingRemovalSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  icon: z.string().nullable(),
+  /** A partir de cuándo se borra. */
+  dueAt: z.string(),
+});
+export type HouseholdPendingRemoval = z.infer<typeof householdPendingRemovalSchema>;
+export const householdRestoreOutputSchema = z.object({ id: z.string(), restored: z.literal(true) });

@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 
 import path from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createId } from "@fogarr/core/lib/ids";
-import { configureHouseholdRemoval, householdFilesPurgeJob, purgeHouseholdFiles, REMOVAL_GRACE_MS, type HouseholdRemovalConfig } from "@/core/household-removal";
+import { configureHouseholdRemoval, householdFilesPurgeJob, purgeHouseholdFiles, REMOVAL_DELAY_MS, REMOVAL_GRACE_MS, removeDueHouseholds, type HouseholdRemovalConfig } from "@/core/household-removal";
 import { ExportStorage, runExports } from "@/core/export";
 import { LocalStorage } from "@/core/attachments";
 import { logger } from "@/core/kernel";
@@ -26,6 +26,8 @@ describe.skipIf(!integrationDatabaseAvailable())("borrar un hogar (HTTP, Postgre
     configureHouseholdRemoval({ attachments: new LocalStorage(server.dataDir), exports: new ExportStorage(server.dataDir), enqueue });
   const exists = async (id: string) => (await integrationDb().selectFrom("core_household").select("id").where("id", "=", id).executeTakeFirst()) !== undefined;
   const remove = (user: Person, id: string, body: Record<string, unknown> = { confirmName: "Casa", password: PASSWORD }) => user.send("DELETE", H(id), body);
+  /** El trabajo que borra los hogares con el plazo vencido, como si ya hubieran pasado los 7 días. */
+  const whenDue = () => removeDueHouseholds({ now: new Date(Date.now() + REMOVAL_DELAY_MS + 1000) });
   const removals = () => integrationDb().selectFrom("core_household_removal").selectAll().execute();
   const events = (user: Person, kind: string) => integrationDb().selectFrom("core_security_event").select(["kind", "detail", "ip"]).where("userId", "=", user.id).where("kind", "=", kind).execute();
   const file = (kind: "attachments" | "exports", householdId: string, rest: string) => {
@@ -53,39 +55,52 @@ describe.skipIf(!integrationDatabaseAvailable())("borrar un hogar (HTTP, Postgre
     await server.forgetRateLimits();
     await integrationDb().deleteFrom("core_household_removal").execute();
     await integrationDb().deleteFrom("core_notification").execute();
+    // Los que dejaron a la espera las pruebas anteriores.
+    await integrationDb().deleteFrom("core_household").where("removalDueAt", "is not", null).execute();
   });
 
-  it("RF-NUC-28: borra el hogar con sus gastos; después, 404 para todos, aviso a los demás en su hogar personal y constancia en el historial de quien lo borra", async () => {
+  it("RF-NUC-28: se cierra en el acto, 404 para todos, con aviso a los demás en su hogar personal; al vencer el plazo se borra con sus gastos y queda en el historial de quien lo pidió", async () => {
     const info = vi.spyOn(logger, "info");
     const id = await house();
     const expense = await olga.send("POST", H(id, "/expenses/expenses"), { description: "Compra", amountCents: 1001 });
     expect(expense.status, expense.text).toBe(201);
     const key = await adela.send("POST", "/api/v1/me/api-keys", { name: "Guion", householdId: id });
     expect(key.status, key.text).toBe(201);
-    await integrationDb().deleteFrom("core_security_event").where("kind", "=", "household.deleted").execute();
+    await integrationDb().deleteFrom("core_security_event").where("kind", "like", "household.%").execute();
 
     // Los espacios de los extremos no cuentan.
     const reply = await remove(olga, id, { confirmName: "  Casa ", password: PASSWORD });
-    expect([reply.status, reply.json]).toEqual([200, { id, removed: true }]);
+    expect([reply.status, reply.json]).toEqual([200, { id, removed: true, dueAt: expect.any(String) }]);
+    expect(Date.parse(String(reply.json["dueAt"])) - Date.now()).toBeGreaterThan(REMOVAL_DELAY_MS - 60_000);
 
     for (const user of [olga, adela, mario, ajeno]) {
       expect((await user.send("GET", H(id))).status).toBe(404);
       expect((await user.send("GET", H(id, "/expenses/expenses"))).status).toBe(404);
       expect((await remove(user, id)).status).toBe(404);
     }
-    expect((await server.call("GET", H(id), undefined, { authorization: `Bearer ${String(key.json["key"] ?? key.json["token"])}` })).status).toBe(401);
+    expect((await server.call("GET", H(id), undefined, { authorization: `Bearer ${String(key.json["key"] ?? key.json["token"])}` })).status).toBe(404);
 
     const notices = await integrationDb().selectFrom("core_notification").select(["householdId", "type", "params"]).orderBy("householdId").execute();
-    expect(notices).toEqual([adela.personal, mario.personal].sort().map((householdId) => ({ householdId, type: "core.account.householdDeleted", params: { household: "Casa" } })));
+    expect(notices).toEqual([adela.personal, mario.personal].sort().map((householdId) => ({ householdId, type: "core.account.householdRemovalScheduled", params: { household: "Casa", date: expect.any(Number) } })));
     const inbox = await mario.send("GET", H(mario.personal, "/notifications"));
-    expect(inbox.json["items"]).toEqual([expect.objectContaining({ title: "Se ha borrado el hogar «Casa»", path: null })]);
+    expect(inbox.json["items"]).toEqual([expect.objectContaining({ title: "Se va a borrar el hogar «Casa»", path: null })]);
+    expect(JSON.stringify(inbox.json["items"])).toMatch(/se borrará el \d+ de \p{L}+ de \d{4}/u);
+    expect(await events(olga, "household.removalRequested")).toEqual([{ kind: "household.removalRequested", detail: { household: "Casa" }, ip: expect.any(String) }]);
 
-    expect(await events(olga, "household.deleted")).toEqual([{ kind: "household.deleted", detail: { household: "Casa" }, ip: expect.any(String) }]);
+    // Un minuto antes no; al vencer, sí, y una sola vez.
+    expect(await removeDueHouseholds({ now: new Date(Date.parse(String(reply.json["dueAt"])) - 60_000) })).toEqual({ removed: 0, failed: 0 });
+    expect([await exists(id), await removals(), enqueued]).toEqual([true, [], []]);
+    expect(await whenDue()).toEqual({ removed: 1, failed: 0 });
+    expect(await whenDue()).toEqual({ removed: 0, failed: 0 });
+    expect(await exists(id)).toBe(false);
+    expect(await integrationDb().selectFrom("core_notification").select("id").execute(), "sin un segundo aviso").toHaveLength(2);
+
+    expect(await events(olga, "household.deleted")).toEqual([{ kind: "household.deleted", detail: { household: "Casa" }, ip: null }]);
     expect((await events(adela, "apiKey.revoked")).at(-1)?.detail).toEqual({ apiKeyId: key.json["id"], reason: "HOUSEHOLD_DELETED" });
     expect((await removals()).map((row) => row.removedHouseholdId)).toEqual([id]);
     expect(enqueued).toEqual(["core.household.purgeFiles"]);
-    const logged = info.mock.calls.filter(([, message]) => message === "hogar borrado");
-    expect(logged).toEqual([[{ householdId: id, userId: olga.id }, "hogar borrado"]]);
+    const logged = info.mock.calls.filter(([, message]) => message === "hogar borrado al vencer su plazo");
+    expect(logged).toEqual([[{ householdId: id }, "hogar borrado al vencer su plazo"]]);
     info.mockRestore();
   });
 
@@ -162,6 +177,7 @@ describe.skipIf(!integrationDatabaseAvailable())("borrar un hogar (HTTP, Postgre
     const id = await house();
     const list = createId();
     await integrationDb().insertInto("pets_pet").values({ id: list, householdId: id, name: "Nube", speciesKey: "cat" }).execute();
+    expect((await remove(olga, id)).status).toBe(200);
     let touch: () => void = () => undefined;
     const touched = new Promise<void>((resolve) => (touch = resolve));
     // Tiene una fila del hogar y, cuando el borrado ya la espera, pide el hogar: cada uno espera al otro.
@@ -175,7 +191,7 @@ describe.skipIf(!integrationDatabaseAvailable())("borrar un hogar (HTTP, Postgre
       })
       .catch((error: unknown) => error);
     await touched;
-    expect((await remove(olga, id)).status).toBe(200);
+    expect((await whenDue()).failed).toBe(0);
     await crossing;
     expect(await exists(id)).toBe(false);
   });
@@ -197,6 +213,9 @@ describe.skipIf(!integrationDatabaseAvailable())("borrar un hogar (HTTP, Postgre
     const theirs = [file("attachments", neighbour, "2026/12/cccccccccc.webp"), file("exports", neighbour, "dddddddddd.zip"), file("attachments", ".tmp", "resto"), file("attachments", "sin_apuntar_1", "x")];
     expect((await remove(olga, id)).status).toBe(200);
     expect(mine.every((target) => existsSync(target)), "la petición no toca el disco").toBe(true);
+    expect(await purgeHouseholdFiles({ now: new Date(), signal }), "ni nada mientras dura el plazo").toEqual({ finished: 0, waiting: 0, failed: 0, alive: 0 });
+    expect((await whenDue()).removed).toBe(1);
+    await integrationDb().updateTable("core_household_removal").set({ removedAt: new Date() }).execute();
 
     const start = new Date();
     expect(await purgeHouseholdFiles({ now: start, signal })).toEqual({ finished: 0, waiting: 1, failed: 0, alive: 0 });
@@ -258,6 +277,7 @@ describe.skipIf(!integrationDatabaseAvailable())("borrar un hogar (HTTP, Postgre
     });
     const id = await house();
     expect((await remove(olga, id)).status).toBe(200);
+    expect((await whenDue()).removed).toBe(1);
     expect(await removals()).toHaveLength(1);
   });
 
@@ -267,6 +287,7 @@ describe.skipIf(!integrationDatabaseAvailable())("borrar un hogar (HTTP, Postgre
     // La exportación tiene la fila cogida (genera el ZIP) cuando el hogar desaparece.
     const ran = runExports({ now: new Date(), signal });
     const removed = await remove(olga, id);
+    await whenDue();
     await ran;
     expect(removed.status).toBe(200);
     expect(await runExports({ now: new Date(), signal })).toBe(false);
