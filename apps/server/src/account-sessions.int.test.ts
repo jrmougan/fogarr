@@ -253,7 +253,9 @@ describe.skipIf(!integrationDatabaseAvailable())("sesiones e historial de seguri
       expect(alerts[0]).toMatchObject({ householdId: (await h.personalHousehold(ana)).householdId });
       const text = JSON.stringify(alerts[0]);
       expect(text).toContain("Pixel de Ana");
-      for (const secret of [device.refreshToken, device.next.refreshToken, "10."]) expect(text).not.toContain(secret);
+      for (const secret of [device.refreshToken, device.next.refreshToken]) expect(text).not.toContain(secret);
+      // Cualquier IPv4 entera: «10.» a secas sale también en la hora del aviso («…:10.123Z»).
+      expect(text).not.toMatch(/\d{1,3}(?:\.\d{1,3}){3}/);
       const inbox = await h.as(ana).get(`/api/v1/households/${alerts[0]!.householdId}/notifications`);
       expect(inbox.text).toContain("Pixel de Ana");
     });
