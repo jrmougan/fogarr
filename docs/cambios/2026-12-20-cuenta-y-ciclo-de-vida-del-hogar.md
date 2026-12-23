@@ -1,6 +1,6 @@
 # Cuenta, sesiones y ciclo de vida del hogar
 
-- **Estado:** propuesto
+- **Estado:** aplicado (PR #101)
 
 ## Por qué
 
