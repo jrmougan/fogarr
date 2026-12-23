@@ -107,11 +107,21 @@ Arranca un servidor contra esa base de datos (`pnpm build && pnpm start`, con
 `FOGARR_URL=http://localhost:3000`, `FOGARR_SECRET` y el mismo `FOGARR_DATA_DIR`). Revisa en
 la web, desde el ordenador y desde el navegador del móvil:
 
-- que cada persona entra con **su contraseña de killbill**;
+- que cada persona entra con **su contraseña de killbill**, salvo las de `A-PASSWORD-KEPT`;
 - los saldos de cada hogar contra la pantalla de killbill;
 - el historial de gastos, las liquidaciones, las listas y los pasillos;
 - que los gastos con ticket enseñan su foto (y las instancias de una serie, la misma);
 - que los espacios efímeros aparecen como grupos archivados.
+
+Si repites la importación sobre la misma base de datos, quien haya cambiado o restablecido su
+contraseña en fogarr la conserva, y el informe lo dice (`A-PASSWORD-KEPT`, con los identificadores).
+A los demás les llega la de killbill. Quien entrara en fogarr con una versión **anterior** al
+2026-12-23 cuenta como «cambiada» aunque no la tocara, porque ya no se puede saber: conserva la de
+fogarr y sale en el informe. Si esa persona no puede entrar, genera un enlace con
+`fogarr user reset-password <correo>`.
+
+Mientras dura la importación, también en simulación, cambiar la contraseña y algunos inicios de
+sesión esperan a que termine.
 
 No uses `--finalize` en un ensayo.
 

@@ -461,9 +461,14 @@ describe.skipIf(!integrationDatabaseAvailable())("administración de cuentas (Po
     expect(ttl).toBeGreaterThan(0.9 * HOUR);
     expect(ttl).toBeLessThanOrEqual(HOUR);
     expectCode(await complete(tokenOf(first["url"])), 403, "RESET_LINK_INVALID");
-    // Generarlo no cambia nada todavía: Ana sigue dentro.
+    // Generarlo no cambia nada todavía: Ana sigue dentro. Canjearlo mueve `updatedAt`, de lo que
+    // depende el importador de killbill para no pisar la contraseña (07, apartado 7).
+    const credential = () => db().selectFrom("core_account").select(["createdAt", "updatedAt"]).where("userId", "=", ana.id).executeTakeFirstOrThrow();
+    const untouched = await credential();
+    expect(untouched.updatedAt).toEqual(untouched.createdAt);
     expect((await me({ cookie: ana.cookie })).status).toBe(200);
     ok(await complete(tokenOf(second["url"])));
+    expect((await credential()).updatedAt).not.toEqual(untouched.updatedAt);
     expect((await me({ cookie: ana.cookie })).status).toBe(401);
     expect(await kindsOf(ana.id)).toEqual(["admin.resetLinkCreated", "admin.resetLinkCreated"]);
     expect((await adminEvents(ana.id))[0]?.detail).toEqual({ byUserId: admin.id });

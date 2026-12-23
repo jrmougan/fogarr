@@ -31,6 +31,12 @@ ellos en el mismo cambio.
 7. **Versión de MySQL de las pruebas**: `mysql:8.0.46`. No se ha podido comprobar la del
    MySQL de producción de killbill: su `docker-compose.yml` usa un servicio externo.
 
+8. **Contraseñas al repetir la importación** (decisión del mantenedor, 2026-12-23): se respeta la
+   cambiada en fogarr y, si no se puede saber, también. La señal es `core_account.updatedAt`, que
+   el re-hash al entrar ya no mueve. No se usa `core_security_event`: no dice nada de los cambios
+   anteriores a que se anoten. Detalle en `07`, apartado 7, y en
+   [`docs/cambios/2026-12-20-importador-respeta-contrasena.md`](../cambios/2026-12-20-importador-respeta-contrasena.md).
+
 ## 3. Contradicciones encontradas y cómo se resolvieron
 
 | Dónde | Contradicción | Resolución |

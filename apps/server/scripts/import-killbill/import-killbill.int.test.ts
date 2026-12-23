@@ -15,6 +15,7 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, w
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import bcrypt from "bcryptjs";
 import { createApiClient } from "@fogarr/api/client";
 import { contract } from "@fogarr/api/contract";
 import { defaultEnabledModules } from "@fogarr/core/kernel";
@@ -22,6 +23,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { loadEnv } from "@/core/config";
 import { getRootDb } from "@/core/db/root";
 import { integrationDatabaseAvailable, integrationDb, useFreshDatabase, withoutSyncGuard, type FreshDatabase } from "@/core/testing/integration";
+import { createPasswordReset } from "@/core/users";
 import { registry } from "@/modules/registry";
 import { createApp } from "../../src/app";
 import { bootstrap, type Bootstrapped } from "../../src/bootstrap";
@@ -528,6 +530,119 @@ describe.skipIf(!mysqlAvailable())("import-killbill: MySQL de killbill → Postg
       expect(parts(itemized)).toEqual({ mp_carl: 200, mp_dani: 2301 });
       const last = await balances();
       expect(last).toEqual({ ...after, mp_ana: (after["mp_ana"] ?? 0) + 1, mp_dani: (after["mp_dani"] ?? 0) - 1 });
+    });
+  });
+
+  describe("repetir la importación y las contraseñas (apartado 7)", () => {
+    let ip = 0;
+    const request = (method: string, url: string, body: unknown, cookie?: string) =>
+      app.request(url, { method, headers: { "content-type": "application/json", origin: ORIGIN, "x-forwarded-for": `192.0.2.${(ip += 1)}`, ...(cookie ? { cookie } : {}) }, body: JSON.stringify(body) });
+    const signIn = (name: string, password: string) => request("POST", "/api/auth/sign-in/email", { email: `${name}@example.test`, password });
+    const enters = async (name: string, password: string) => (await signIn(name, password)).status === 200;
+    const credentials = (name: string) => integrationDb().selectFrom("core_account").selectAll().where("userId", "=", `u_${name}`).where("providerId", "=", "credential").execute();
+    const credential = async (name: string) => {
+      const rows = await credentials(name);
+      expect(rows, name).toHaveLength(1);
+      return rows[0] as (typeof rows)[number];
+    };
+    /** La persona cambia su contraseña en killbill. */
+    async function changeInKillbill(name: string, password: string): Promise<void> {
+      const admin = await mysql.createConnection({ uri: MYSQL_URL as string, allowPublicKeyRetrieval: true });
+      try {
+        await admin.query(`UPDATE \`${dbName}\`.\`User\` SET password = ? WHERE id = ?`, [await bcrypt.hash(password, 4), `u_${name}`]);
+      } finally {
+        await admin.end();
+      }
+    }
+    async function resetInFogarr(name: string, password: string): Promise<void> {
+      const link = await createPasswordReset(`${name}@example.test`, { now: new Date() });
+      expect((await request("POST", "/api/v1/password-reset", { token: link?.token, password })).status).toBe(200);
+    }
+    async function reimport(): Promise<ImportReport> {
+      const report = await importWith();
+      expect(report.exitCode, JSON.stringify(report.verification?.checks)).toBe(EXIT.OK);
+      expect(report.verification?.checks.find((check) => check.code === "V-7")?.ok).toBe(true);
+      return report;
+    }
+
+    it("RF-GAS-59 CA2 (sin cambiarla en fogarr): llega siempre la de killbill, haya entrado ya en fogarr o no, pasada tras pasada", async () => {
+      // Dani no ha entrado nunca; Carlos sí, y su hash ya es scrypt sin que la haya cambiado.
+      expect(await enters("carl", TEST_PASSWORD)).toBe(true);
+      expect((await credential("carl")).password?.startsWith("$2")).toBe(false);
+      for (const password of ["killbill-segunda-1", "killbill-tercera-1"]) {
+        for (const name of ["carl", "dani"]) await changeInKillbill(name, password);
+        const report = await reimport();
+        expect(report.users?.keptPasswords).toEqual([]);
+        for (const name of ["carl", "dani"]) {
+          const row = await credential(name);
+          expect(row.password?.startsWith("$2"), name).toBe(true);
+          expect(row.updatedAt, name).toEqual(row.createdAt);
+          expect(await enters(name, TEST_PASSWORD), name).toBe(false);
+          // Entrar la re-hashea: la pasada siguiente parte de un scrypt en los dos.
+          expect(await enters(name, password), name).toBe(true);
+        }
+      }
+    });
+
+    it("V-7 sigue detectando una credencial que sobra: revierte la importación (código 2) y no la da por conservada", async () => {
+      const at = new Date("2025-01-01T09:00:00.000Z");
+      await integrationDb().insertInto("core_account").values({ id: "cred_u_hugo", userId: "u_hugo", accountId: "u_hugo", providerId: "credential", password: TEST_PASSWORD_HASH, createdAt: at, updatedAt: at }).execute();
+      const report = await importWith();
+      expect(report.exitCode).toBe(EXIT.VERIFICATION_FAILED);
+      expect(report.committed).toBe(false);
+      expect(report.verification?.checks.filter((check) => !check.ok)).toEqual([{ code: "V-7", ok: false, detail: expect.stringMatching(/: u_hugo$/) }]);
+      expect(report.users?.keptPasswords).toEqual([]);
+      await integrationDb().deleteFrom("core_account").where("id", "=", "cred_u_hugo").execute();
+    });
+
+    it("RF-GAS-59 CA2 (cambiada en fogarr): ni un cambio, ni un restablecimiento, ni una primera contraseña se pisan o se duplican al repetir la importación dos veces", async () => {
+      // Bea la cambia; Fran la restablece con un enlace; Hugo, sin contraseña en killbill, estrena la suya.
+      const cookie = (await signIn("bea", TEST_PASSWORD)).headers.getSetCookie().find((value) => value.startsWith(`${SESSION}=`))?.split(";")[0] ?? "";
+      expect((await request("POST", "/api/v1/me/password", { currentPassword: TEST_PASSWORD, newPassword: "fogarr-de-bea-1" }, cookie)).status).toBe(200);
+      await resetInFogarr("fran", "fogarr-de-fran-1");
+      await resetInFogarr("hugo", "fogarr-de-hugo-1");
+      expect((await credential("hugo")).id).not.toBe("cred_u_hugo");
+      const names = ["bea", "fran", "hugo"];
+      const before = await Promise.all(names.map(credential));
+
+      // Primera repetición: Hugo sigue sin contraseña en killbill.
+      const first = await reimport();
+      expect(first.users?.keptPasswords).toEqual(["u_bea", "u_fran", "u_hugo"]);
+      expect(first.manualActions.join("\n")).not.toContain("reset-password");
+      // Segunda: los tres tienen ahora otra en killbill, también Hugo.
+      for (const name of names) await changeInKillbill(name, "killbill-posterior-1");
+      const second = await reimport();
+      expect(second.users?.keptPasswords).toEqual(["u_bea", "u_fran", "u_hugo"]);
+      expect(second.anomalies.find((item) => item.code === "A-PASSWORD-KEPT")).toMatchObject({ severity: "warning", count: 3, ids: ["u_bea", "u_fran", "u_hugo"] });
+
+      // La simulación lo cuenta igual, sin escribir.
+      expect((await importWith(["--skip-uploads", "--dry-run"])).users?.keptPasswords).toEqual(["u_bea", "u_fran", "u_hugo"]);
+
+      expect(await Promise.all(names.map(credential))).toEqual(before);
+      for (const name of names) {
+        expect(await enters(name, `fogarr-de-${name}-1`), name).toBe(true);
+        expect(await enters(name, "killbill-posterior-1"), name).toBe(false);
+      }
+    });
+
+    it("RF-GAS-59 CA2 (no se puede saber): quien entró con una versión anterior, que movía updatedAt al re-hashear, conserva la de fogarr y el informe lo dice sin hashes ni correos", async () => {
+      expect(await enters("ana", TEST_PASSWORD)).toBe(true);
+      await integrationDb().updateTable("core_account").set({ updatedAt: new Date() }).where("id", "=", "cred_u_ana").execute();
+      const before = await credential("ana");
+      await changeInKillbill("ana", "killbill-segunda-1");
+      const { code, output } = await cli(["--source-file", sourceFile, "--skip-uploads", "--report-dir", reportDir]);
+      expect(code, output).toBe(EXIT.OK);
+      expect(output).toContain("A-PASSWORD-KEPT (4)");
+      expect(await credential("ana")).toEqual(before);
+
+      const dir = path.join(reportDir, readdirSync(reportDir).sort().at(-1) as string);
+      const markdown = readFileSync(path.join(dir, "report.md"), "utf8");
+      expect(markdown).toContain("- Conservan su contraseña de fogarr: 4 (u_ana, u_bea, u_fran, u_hugo)");
+      for (const text of [output, markdown, readFileSync(path.join(dir, "report.json"), "utf8")]) {
+        expect(text).not.toContain("$2b$");
+        expect(text).not.toContain(before.password as string);
+        expect(text).not.toMatch(/@example\.test/i);
+      }
     });
   });
 

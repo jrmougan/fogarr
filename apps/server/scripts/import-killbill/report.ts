@@ -111,7 +111,12 @@ export function renderReportMarkdown(report: ImportReport): string {
 
   // 7. Usuarios.
   lines.push("", "## 7. Usuarios", "");
-  if (report.users) lines.push(`- Con contraseña migrada: ${report.users.withPassword}`, `- Sin contraseña: ${report.users.withoutPassword}`, `- Invitados: ${report.users.guests}`);
+  if (report.users) {
+    const { keptPasswords } = report.users;
+    lines.push(`- Con contraseña en killbill: ${report.users.withPassword}`, `- Sin contraseña en killbill: ${report.users.withoutPassword}`, `- Invitados: ${report.users.guests}`);
+    lines.push(`- Conservan su contraseña de fogarr: ${keptPasswords.length}${keptPasswords.length > 0 ? ` (${keptPasswords.join(", ")})` : ""}`);
+    if (keptPasswords.length > 0) lines.push("", "Entran con la contraseña de fogarr, no con la de killbill: la cambiaron o se la pusieron aquí, o entraron con una versión anterior de fogarr que no permite saberlo (A-PASSWORD-KEPT).");
+  }
 
   // 8. Acciones manuales.
   lines.push("", "## 8. Acciones manuales pendientes", "");

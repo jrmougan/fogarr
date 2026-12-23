@@ -529,12 +529,16 @@ describe.skipIf(!integrationDatabaseAvailable())("autenticación web (PostgreSQL
       const legacy = await bcrypt.hash(PASSWORD, 10);
       const id = await insertUser("heredada@fogarr.test", legacy);
       expect((await signIn("heredada@fogarr.test", "no-es-la-contraseña")).status).toBe(401);
-      const stored = () => integrationDb().selectFrom("core_account").select("password").where("userId", "=", id).executeTakeFirstOrThrow();
-      expect((await stored()).password).toBe(legacy);
+      const stored = () => integrationDb().selectFrom("core_account").select(["password", "updatedAt"]).where("userId", "=", id).executeTakeFirstOrThrow();
+      const { password: imported, updatedAt } = await stored();
+      expect(imported).toBe(legacy);
       expect((await signIn("heredada@fogarr.test", PASSWORD)).status).toBe(200);
       const upgraded = (await stored()).password ?? "";
       expect(upgraded.startsWith("$2")).toBe(false);
       expect(upgraded).not.toBe(legacy);
+      // `updatedAt` dice «alguien cambió la contraseña», y aquí nadie la ha cambiado: el importador de
+      // killbill distingue así las dos cosas (07-migracion-desde-killbill.md, apartado 7).
+      expect((await stored()).updatedAt).toEqual(updatedAt);
       expect((await signIn("heredada@fogarr.test", PASSWORD)).status).toBe(200);
     });
 

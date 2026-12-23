@@ -25,7 +25,10 @@ const verifyPassword = createPasswordVerifier({
   upgradeLegacyHash: async (oldHash, newHash) => {
     await getRootDb()
       .updateTable("core_account")
-      .set({ password: newHash, updatedAt: new Date() })
+      // SIN `updatedAt`: en una cuenta `credential` significa «alguien cambió la contraseña», y esto no
+      // la cambia. `fogarr import-killbill` depende de ello para no pisar una contraseña cambiada aquí
+      // (07-migracion-desde-killbill.md, apartado 7).
+      .set({ password: newHash })
       .where("providerId", "=", "credential")
       .where("password", "=", oldHash)
       .execute();
