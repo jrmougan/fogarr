@@ -1,6 +1,6 @@
 # Repetir la importación de killbill respeta la contraseña cambiada en fogarr
 
-- **Estado:** propuesto
+- **Estado:** aplicado (PR #100)
 
 ## Por qué
 
