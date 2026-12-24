@@ -42,6 +42,12 @@ ellos en el mismo cambio.
    importado, dentro del estado de la importación; no hace falta ninguna tabla. Detalle en `07`, 8.3, y en
    [`docs/cambios/2026-12-23-importador-respeta-fogarr.md`](../cambios/2026-12-23-importador-respeta-fogarr.md).
 
+10. **Listas, hogar y categorías al repetir la importación** (decisión del mantenedor, 2026-12-23): la misma
+   regla que en la 9. Quién ve una lista no lo escribe nunca una importación repetida, sepa o no si
+   alguien lo cambió; y lo borrado en fogarr no vuelve. Los gastos quedan fuera: los manda killbill. Qué manda en
+   cada dato está en una sola tabla, en `07`, 8.3; las decisiones por confirmar, en
+   [`docs/cambios/2026-12-23-importador-respeta-listas.md`](../cambios/2026-12-23-importador-respeta-listas.md).
+
 ## 3. Contradicciones encontradas y cómo se resolvieron
 
 | Dónde | Contradicción | Resolución |

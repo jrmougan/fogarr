@@ -40,6 +40,9 @@ function facts(overrides: Partial<TargetFacts> = {}): TargetFacts {
     systemCategories: new Map(SYSTEM_CATEGORY_KEYS.map((key) => [key, `sys_${key}`])),
     existingEmails: new Map(),
     existingMembers: new Map(),
+    existingLists: new Map(),
+    existingHouseholds: new Set(),
+    existingCategories: new Map(),
     devicesPaired: false,
     previousState: null,
     ...overrides,
@@ -695,7 +698,7 @@ function fakes(snapshot: SourceSnapshot, options: { verificationOk?: boolean; se
       const result = await work({
         async load() {
           log.push("load");
-          return { keptPasswords: options.keptPasswords ?? [], keptFields: options.keptFields ?? [], keptOwners: options.keptOwners ?? [], tables: { expenses_expense: { created: 1, updated: 0, unchanged: 0, replaced: 0 } }, modulesCreated: 0, activityCreated: 0, ledger: { accountsCreated: 0, transactionsCreated: 0, transactionsReplaced: 0, transactionsUnchanged: 0, transactionsRemoved: 0 }, syncReset: 0 };
+          return { keptPasswords: options.keptPasswords ?? [], keptFields: options.keptFields ?? [], keptOwners: options.keptOwners ?? [], deletedInFogarr: [], returnedCategories: [], tables: { expenses_expense: { created: 1, updated: 0, unchanged: 0, replaced: 0 } }, modulesCreated: 0, activityCreated: 0, ledger: { accountsCreated: 0, transactionsCreated: 0, transactionsReplaced: 0, transactionsUnchanged: 0, transactionsRemoved: 0 }, syncReset: 0 };
         },
         async verify() {
           log.push("verify");
@@ -840,6 +843,25 @@ describe("runImport (8.2 y 8.3)", () => {
     const report = await runImport(parseImportOptions(args), { ...deps, target: { ...deps.target, facts: async () => facts({ existingMembers }) } });
     expect(report.exitCode).toBe(EXIT.BLOCKERS);
     expect(anomaly(report, "B-TARGET-MEMBER")).toMatchObject({ ids: ["mp_dani"], details: [{ household: "c_pisokb", fogarr: "propio_de_fogarr" }] });
+    expect(log).toEqual(["read"]);
+  });
+
+  it("hogares ya importados sin el estado de la importación, o una categoría recreada en fogarr con la misma clave, detienen la importación sin escribir", async () => {
+    const run = async (extra: Partial<TargetFacts>) => {
+      const { log, deps } = fakes(snapshotOf());
+      const report = await runImport(parseImportOptions(args), { ...deps, target: { ...deps.target, facts: async () => facts(extra) } });
+      expect(log).toEqual(["read"]);
+      return report;
+    };
+    expect(anomaly(await run({ existingHouseholds: new Set(["c_pisokb"]) }), "B-STATE-MISSING")?.ids).toEqual(["c_pisokb"]);
+    expect(anomaly(await run({ existingCategories: new Map([["c_pisokb|limpieza", "propia"]]) }), "B-TARGET-CATEGORY")).toMatchObject({ ids: ["kc_clean"], details: [{ household: "c_pisokb", fogarr: "propia" }] });
+  });
+
+  it("una lista que en killbill está ahora en otro hogar detiene la importación sin escribir (B-LIST-MOVED)", async () => {
+    const { log, deps } = fakes(snapshotOf());
+    const report = await runImport(parseImportOptions(args), { ...deps, target: { ...deps.target, facts: async () => facts({ existingLists: new Map([["sl_compra", "p_u_ana"]]) }) } });
+    expect(report.exitCode).toBe(EXIT.BLOCKERS);
+    expect(anomaly(report, "B-LIST-MOVED")).toMatchObject({ ids: ["sl_compra"], details: [{ fogarr: "p_u_ana", killbill: "c_pisokb" }] });
     expect(log).toEqual(["read"]);
   });
 

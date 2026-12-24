@@ -138,19 +138,64 @@ export function renderReportMarkdown(report: ImportReport): string {
   return lines.join("\n");
 }
 
-const FIELD_LABEL: Readonly<Record<string, string>> = { name: "nombre de la cuenta", image: "imagen", locale: "idioma", displayName: "nombre en el hogar", avatar: "emoji", color: "color" };
+const FIELD_LABEL: Readonly<Record<string, string>> = {
+  "core_user.name": "nombre de la cuenta",
+  "core_user.locale": "idioma",
+  image: "imagen",
+  displayName: "nombre en el hogar",
+  avatar: "emoji",
+  color: "color",
+  name: "nombre",
+  type: "tipo",
+  status: "estado",
+  timezone: "zona horaria",
+  locale: "idioma",
+  icon: "icono",
+  emoji: "emoji",
+  hex: "color",
+  sortOrder: "orden",
+  archivedAt: "archivado",
+  description: "descripción",
+  visibility: "visibilidad",
+  dueDate: "fecha",
+  quantity: "cantidad",
+  note: "nota",
+  aisleKey: "pasillo",
+  check: "marca",
+  assignedToMemberId: "asignación",
+  url: "enlace",
+  estimatedPriceCents: "precio estimado",
+};
 
-/** Lo que se queda como está en fogarr (8.3): por ids, sin nombres. */
+const SUBJECT = { core_user: "Perfil de", core_member: "Perfil de", core_household: "Hogar", expenses_category: "Categoría", lists_list: "Lista", lists_item: "Lista" } as const;
+
+/** Lo que se queda como está en fogarr (8.3): por ids, sin nombres. Los artículos, contados por lista. */
 function keptFieldLines(report: ImportReport): string[] {
-  const { keptFields = [], keptOwners = [] } = report.load ?? {};
-  if (keptFields.length + keptOwners.length === 0) return [];
+  const { keptFields = [], keptOwners = [], deletedInFogarr = [], returnedCategories = [] } = report.load ?? {};
+  if (keptFields.length + keptOwners.length + deletedInFogarr.length + returnedCategories.length === 0) return [];
   const unsure = (known: boolean) => (known ? "" : " (no se puede saber si se cambió en fogarr)");
   const lines = ["", "### Se conserva lo de fogarr", ""];
-  for (const item of keptFields.filter(({ fogarr }) => fogarr !== undefined)) lines.push(`- Miembro ${item.id} de ${item.householdId}: ${item.field === "role" ? "papel" : "estado"} ${item.fogarr}, en killbill ${item.killbill}${unsure(item.known)}`);
-  const profiles = new Map<string, string[]>();
-  for (const item of keptFields.filter(({ fogarr }) => fogarr === undefined)) profiles.set(item.id, [...(profiles.get(item.id) ?? []), `${FIELD_LABEL[item.field] ?? item.field}${unsure(item.known)}`]);
-  for (const [id, fields] of profiles) lines.push(`- Perfil de ${id}: ${fields.join(", ")}`);
+  const groups = new Map<string, string[]>();
+  const note = (subject: string, text: string) => groups.set(subject, [...(groups.get(subject) ?? []), text]);
+  const items = new Map<string, { listId: string; label: string; count: number }>();
+  for (const item of keptFields) {
+    const label = `${FIELD_LABEL[`${item.table}.${item.field}`] ?? FIELD_LABEL[item.field] ?? item.field}${unsure(item.known)}`;
+    if (item.table === "core_member" && item.fogarr !== undefined) lines.push(`- Miembro ${item.id} de ${item.householdId}: ${item.field === "role" ? "papel" : "estado"} ${item.fogarr}, en killbill ${item.killbill}${unsure(item.known)}`);
+    else if (item.listId !== undefined) {
+      const key = `${item.listId}|${label}`;
+      items.set(key, { listId: item.listId, label, count: (items.get(key)?.count ?? 0) + 1 });
+    } else note(`${SUBJECT[item.table]} ${item.id}`, item.fogarr === undefined ? label : `${label} ${item.fogarr}, en killbill ${item.killbill}`);
+  }
+  for (const { listId, label, count } of items.values()) note(`Lista ${listId}`, `${label} de ${count} artículos`);
+  const deletedItems = new Map<string, number>();
+  for (const { table, id, listId } of deletedInFogarr) {
+    if (listId !== undefined) deletedItems.set(listId, (deletedItems.get(listId) ?? 0) + 1);
+    else note(`${SUBJECT[table]} ${id}`, "borrada en fogarr, no vuelve");
+  }
+  for (const [listId, count] of deletedItems) note(`Lista ${listId}`, `${count} artículos borrados en fogarr, no vuelven`);
+  for (const [subject, texts] of groups) lines.push(`- ${subject}: ${texts.join(", ")}`);
   for (const id of keptOwners) lines.push(`- Miembro ${id}: es propietario porque su hogar se quedaba sin ninguno`);
+  for (const id of returnedCategories) lines.push(`- Categoría ${id}: borrada en fogarr, vuelve porque la usa algo importado`);
   return lines;
 }
 

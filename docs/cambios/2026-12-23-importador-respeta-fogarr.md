@@ -22,7 +22,7 @@ en cada campo. En la pasada siguiente, si el campo ya no coincide con ella, algu
 - No depende de que cada camino de escritura avise, como pasaría con la actividad o con `updatedAt`.
 - No necesita migración, y la huella no deja otra copia del nombre.
 
-## Decisiones conservadoras (por confirmar)
+## Decisiones conservadoras (confirmadas por el mantenedor el 2026-12-23)
 
 1. **Lo cambiado en fogarr es de fogarr para siempre.** Ejemplo: Bea se cambia el nombre en fogarr en
    marzo y en killbill en abril; en fogarr sigue el de marzo.
@@ -43,8 +43,8 @@ en cada campo. En la pasada siguiente, si el campo ya no coincide con ella, algu
 
 ## Fuera de alcance
 
-- Lo demás del hogar que se sigue pisando: nombre, icono y estado del hogar, categorías, y nombre, archivado
-  y **privacidad** de las listas. Se le ha contado al mantenedor.
+- Lo demás del hogar (nombre y estado, categorías y listas): lo resuelve
+  [`2026-12-23-importador-respeta-listas.md`](2026-12-23-importador-respeta-listas.md).
 - Unir a una misma persona que entró en el hogar por fogarr y después también por killbill: la importación
   se detiene sin escribir nada (`B-TARGET-MEMBER`).
 - Un cambio hecho y deshecho en fogarr entre dos importaciones: no se ve. Ejemplo: expulsas a Dani, lo
