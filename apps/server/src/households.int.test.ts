@@ -575,6 +575,7 @@ describe.skipIf(!integrationDatabaseAvailable())("hogares, miembros, permisos y 
       "core.members.create": { displayName: "Intruso" },
       "core.members.update": { displayName: "Intruso", role: "LIMITED" },
       "core.members.remove": { anonymize: true },
+      "core.members.setPreferences": { dashboard: { order: [], hidden: ["core.activity"] }, bar: ["expenses"] },
       "core.modules.set": { enabled: false },
       "core.invites.create": { expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(), role: "ADMIN", maxUses: 50 },
       "core.invites.revoke": {},

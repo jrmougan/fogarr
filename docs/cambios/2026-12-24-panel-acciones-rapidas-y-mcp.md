@@ -38,19 +38,22 @@ otra pantalla cuesta tres toques y un asistente conectado por MCP tiene herramie
 5. **Los ajustes de cada módulo se quedan donde están.** Ejemplo: los de Vehículos siguen en Vehículos; en «Módulos» hay un
    enlace que lleva a ellos.
 6. **Se reordena con botones, sin arrastrar.** Ejemplo: «Subir» y «Bajar» funcionan igual con el dedo, el ratón y el teclado.
+7. **Lo que no se puede añadir a una lista se queda en pantalla.** Ejemplo: apuntas «leche» y luego «tomates»; si «leche»
+   falla, sale un aviso con «Reintentar» y «Quitar» mientras sigues escribiendo.
 
 ## Fuera de alcance
 
 - La aplicación: leer `preferences`, el botón «+» y sus pantallas.
 - OAuth para MCP (`RF-NUC-150`).
+- Anotar `/lists/add` en `03-listas.md` y `?scan=1` en `02-gastos.md`: los editan a la vez otros cambios en curso.
 
 ## Tareas
 
-- [ ] Reglas puras, contrato y descriptores.
-- [ ] Servidor: preferencias, recursos y plantillas de MCP.
-- [ ] Web: personalizar, botón «+», destinos y ajustes.
-- [ ] Mantenimiento: lo urgente vencido, primero y destacado.
-- [ ] Especificación, `AGENTS.md` y registros de cambios.
+- [x] Reglas puras, contrato y descriptores.
+- [x] Servidor: preferencias, recursos y plantillas de MCP.
+- [x] Web: personalizar, botón «+», destinos y ajustes.
+- [x] Mantenimiento: lo urgente vencido, primero y destacado.
+- [x] Especificación, `AGENTS.md` y registros de cambios.
 
 ## Verificación
 

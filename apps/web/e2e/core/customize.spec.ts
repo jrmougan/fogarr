@@ -35,7 +35,7 @@ test("RF-NUC-65 (web): ocultar, reordenar con el teclado y elegir la barra se co
     if (message.type() === "error" && /content security policy/i.test(message.text())) problems.push(message.text());
   });
   page.on("pageerror", (error) => problems.push(error.message));
-  const home = await createHome(page, `Personalizar ${testInfo.project.name} ${testInfo.retry}`);
+  const home = await createHome(page, `Panel propio ${testInfo.project.name} ${testInfo.retry}`);
   const mobile = await hasBottomBar(page);
   await expect.poll(() => widgetIds(page)).toEqual(ORIGINAL);
 
