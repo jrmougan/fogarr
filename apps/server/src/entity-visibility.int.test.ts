@@ -116,6 +116,8 @@ describe.skipIf(!integrationDatabaseAvailable())("recordatorios y avisos de lo q
     it(`RF-NUC-80, RF-NUC-85, RF-LIS-23 CA5, RF-LIS-26 CA1: el recordatorio de una tarea de una lista ${mode} solo lo ven quienes ven la lista, por ninguna vía`, { timeout: 90_000 }, async () => {
       const at = await s.home();
       const { task, list, reminderId } = await scene(at, mode);
+      // El aviso de que la comparten sale ahora: a la hora de `NOW` podría llevar más de un día, y ya no se enviaría.
+      await deliverPendingPush({ now: new Date() });
       expect((await scanReminders({ now: NOW })).notified).toBeGreaterThan(0);
       await deliver();
       const seersNames = people().filter(([, key]) => (seers as readonly string[]).includes(key)).map(([user]) => user.name).sort();
