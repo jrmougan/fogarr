@@ -55,6 +55,10 @@ const item = (id: string, values: Partial<ListItem> = {}): ListItem => ({
   createdByMemberId: "ana",
   createdAt: at(0),
   updatedAt: at(0),
+  sectionId: null,
+  url: null,
+  estimatedPriceCents: null,
+  photoAttachmentId: null,
   ...values,
 });
 const queued = (procedure: string, input: object, status: QueuedListsWrite["status"] = "PENDING"): QueuedListsWrite => ({
@@ -88,6 +92,7 @@ describe("RF-LIS-17 (aplicación, lógica pura): datos replicados", () => {
     expect(listsReplicaFrom([{ entityType: "list", data: list("a") }, { entityType: "list", data: null }, { entityType: "listItem", data: item("b") }])).toEqual({
       lists: [list("a")],
       items: [item("b")],
+      sections: [],
     });
   });
 

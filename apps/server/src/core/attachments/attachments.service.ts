@@ -34,7 +34,7 @@ import { requirePermission } from "@/core/permissions";
 import { ATTACHMENT_GUEST_UPLOAD_RULE, ATTACHMENT_UPLOAD_RULE, consumeRateLimit } from "@/core/rate-limit";
 import { attachmentsConfig } from "./config";
 import { detectAcceptedType } from "./detect";
-import { assertAttachable, canSeeEntity, isDocumentRef } from "./entities";
+import { assertAttachable, isDocumentRef, isHiddenFromMember, seenEntities } from "./entities";
 import { ImageRejectedError, normalizeImage } from "./normalize";
 import { insertWithinQuota } from "./quota";
 import { storageKeyFor, thumbKeyOf, type StorageDriver } from "./storage";
@@ -238,13 +238,15 @@ async function findRow(ctx: HouseholdContext, attachmentId: string): Promise<Att
  *
  *  - Con enlaces: si ve alguna de las entidades a las que está enlazado (las del núcleo,
  *    siempre, salvo un documento del archivador, que exige poder leerlo; las de un módulo, con
- *    el módulo activo y accesible y el `readPermission` de la entidad si lo declara).
+ *    el módulo activo y accesible, el `readPermission` de la entidad si lo declara y, si no la ve
+ *    todo el hogar, viéndola: `seenEntities`).
  *  - Sin enlaces (recién subido, o ya desenlazado): solo quien lo subió y `ADMIN` o superior.
  */
 async function canSee(ctx: HouseholdContext, row: AttachmentRow): Promise<boolean> {
   const links = await ctx.db.selectFrom("core_attachment_link").select(["refModule", "refType", "refId"]).where("attachmentId", "=", row.id).execute();
   if (links.length === 0) return row.uploadedByMemberId === ctx.member.id || roleAtLeast(ctx.member.role, "ADMIN");
-  if (links.some((item) => !isDocumentRef(item.refModule, item.refType) && canSeeEntity(ctx, item.refModule, item.refType))) return true;
+  const entities = links.filter((item) => !isDocumentRef(item.refModule, item.refType));
+  if ((await seenEntities(ctx, entities.map((item) => ({ moduleId: item.refModule as EntityRef["moduleId"], entityType: item.refType, entityId: item.refId })))).length > 0) return true;
   const documentIds = links.filter((item) => isDocumentRef(item.refModule, item.refType)).map((item) => item.refId);
   return (await readableDocumentsAmong(ctx.db, ctx, documentIds)).size > 0;
 }
@@ -253,7 +255,8 @@ async function canSee(ctx: HouseholdContext, row: AttachmentRow): Promise<boolea
 async function visibleRefs(ctx: HouseholdContext, refs: readonly EntityRef[]): Promise<EntityRef[]> {
   const documentIds = refs.filter((ref) => isDocumentRef(ref.moduleId, ref.entityType)).map((ref) => ref.entityId);
   const readable = await readableDocumentsAmong(ctx.db, ctx, documentIds);
-  return refs.filter((ref) => (isDocumentRef(ref.moduleId, ref.entityType) ? readable.has(ref.entityId) : canSeeEntity(ctx, ref.moduleId, ref.entityType)));
+  const seen = new Set(await seenEntities(ctx, refs.filter((ref) => !isDocumentRef(ref.moduleId, ref.entityType))));
+  return refs.filter((ref) => (isDocumentRef(ref.moduleId, ref.entityType) ? readable.has(ref.entityId) : seen.has(ref)));
 }
 
 /** El adjunto, si existe en ESTE hogar y el miembro puede verlo; si no, 404 en los dos casos. */
@@ -313,6 +316,19 @@ export async function unlink(ctx: HouseholdContext, attachmentId: string, ref: E
     .where("refType", "=", ref.entityType)
     .where("refId", "=", ref.entityId)
     .execute();
+}
+
+/**
+ * Como `unlink`, y si al adjunto no le queda ningún enlace, lo da por borrado. Para una entidad que no ve
+ * todo el hogar (`memberScoped`): sin enlaces, un adjunto lo vería quien administra (`canSee`), que no
+ * podía verlo antes. Va en la transacción de quien llama. El fichero lo elimina la purga, a los 30 días.
+ */
+export async function discard(ctx: HouseholdContext, attachmentId: string, ref: EntityRef): Promise<void> {
+  // Bloqueado: un enlace que se esté creando a la vez termina antes de contar los que quedan.
+  await ctx.db.selectFrom("core_attachment").select("id").where("id", "=", attachmentId).forUpdate().execute();
+  await unlink(ctx, attachmentId, ref);
+  const remaining = await ctx.db.selectFrom("core_attachment_link").select("id").where("attachmentId", "=", attachmentId).limit(1).executeTakeFirst();
+  if (!remaining) await ctx.db.updateTable("core_attachment").set({ deletedAt: ctx.now }).where("id", "=", attachmentId).where("deletedAt", "is", null).execute();
 }
 
 /** Adjuntos enlazados a varias entidades, por `entityRefKey(ref)`. Las que el miembro no puede ver salen vacías. */
@@ -452,11 +468,15 @@ export async function remove(ctx: HouseholdContext, attachmentId: string): Promi
   const row = await findRow(ctx, attachmentId);
   if (!row) throw new NotFoundError("Adjunto no encontrado");
   const own = row.uploadedByMemberId === ctx.member.id;
-  if (!own && !roleAtLeast(ctx.member.role, "ADMIN")) {
-    // Quien ni siquiera puede verlo no llega a saber que existe.
-    if (!(await canSee(ctx, row))) throw new NotFoundError("Adjunto no encontrado");
-    throw new ForbiddenError("Solo quien lo subió o un administrador puede borrarlo", { permission: "core.attachment.delete" });
+  const allowed = own || roleAtLeast(ctx.member.role, "ADMIN");
+  if (!(await canSee(ctx, row))) {
+    // Quien ni siquiera puede verlo no llega a saber que existe. Quien lo subió o administra sí puede borrar lo
+    // de un módulo desactivado, pero no lo que está en algo que no ve todo el hogar, ni él (una lista privada).
+    const links = await ctx.db.selectFrom("core_attachment_link").select(["refModule", "refType", "refId"]).where("attachmentId", "=", row.id).execute();
+    const refs = links.map((item) => ({ moduleId: item.refModule as EntityRef["moduleId"], entityType: item.refType, entityId: item.refId }));
+    if (!allowed || (await isHiddenFromMember(ctx, refs, own))) throw new NotFoundError("Adjunto no encontrado");
   }
+  if (!allowed) throw new ForbiddenError("Solo quien lo subió o un administrador puede borrarlo", { permission: "core.attachment.delete" });
   await ctx.db.transaction(async (tx) => {
     const updated = await tx.updateTable("core_attachment").set({ deletedAt: ctx.now }).where("id", "=", row.id).where("deletedAt", "is", null).executeTakeFirst();
     if (updated.numUpdatedRows !== 1n) return;

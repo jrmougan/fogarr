@@ -42,6 +42,7 @@ export { ForgotPasswordPage } from "./forgot-password-page";
 export { HouseholdCreatePage } from "./household-create-page";
 export { HouseholdShell } from "./household-shell";
 export { HouseholdsPage } from "./households-page";
+export { ImageViewer, type ImageViewerProps } from "./image-viewer";
 export { InternalLink } from "./internal-link";
 export { InvitePage } from "./invite-page";
 export { LoginPage } from "./login-page";

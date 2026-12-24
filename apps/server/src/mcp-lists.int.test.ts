@@ -161,6 +161,38 @@ describe.skipIf(!integrationDatabaseAvailable())("servidor MCP: herramientas de 
     expect((await client.items(listId)).map((item) => item.name)).toEqual(["Pan", "Cosa rara"]);
   });
 
+  it("RF-LIS-31, RF-LIS-24, RF-LIS-25: la sección, el enlace y el precio estimado van por las herramientas de siempre, con las mismas reglas que en la web", async () => {
+    const ana = await mcp.household();
+    const client = await as(ana);
+    const trip = await client.newList({ name: "Viaje", type: "PACKING" });
+    const sectionId = createId();
+    await seedReplicated([ana.householdId], (trx) => trx.insertInto("lists_section").values({ id: sectionId, householdId: ana.householdId, listId: trip.id, name: "Aseo", sortOrder: 1 }).execute());
+    expect((await client.ok<ListSnapshot>("lists_get_list", { listId: trip.id })).sections).toEqual([{ id: sectionId, name: "Aseo", sortOrder: 1 }]);
+    const brush = await client.addItem(trip.id, { name: "Cepillo", sectionId });
+    await client.ok("lists_add_items", { listId: trip.id, idempotencyKey: createId(), items: [{ name: "Peine", sectionId }, { name: "Mapa" }] });
+    expect((await client.items(trip.id)).map((item) => [item.name, item.sectionId])).toEqual([["Cepillo", sectionId], ["Peine", sectionId], ["Mapa", null]]);
+    await client.ok("lists_update_item", { listId: trip.id, itemId: brush.id, sectionId: null });
+    expect((await client.items(trip.id))[0]?.sectionId).toBeNull();
+
+    const wishes = await client.newList({ name: "Deseos", type: "WISHLIST" });
+    const bike = await client.addItem(wishes.id, { name: "Bici", url: "https://tienda.example/bici", estimatedPriceCents: 125_050 });
+    await client.ok("lists_add_items", { listId: wishes.id, idempotencyKey: createId(), items: [{ name: "Casco", estimatedPriceCents: 3_000 }] });
+    const view = await client.ok<{ items: Array<ListItem & { estimatedPriceFormatted?: string }> }>("lists_get_list", { listId: wishes.id });
+    expect(view.items.map((item) => [item.name, item.url, item.estimatedPriceCents, item.estimatedPriceFormatted?.replace(/\s/g, " ")])).toEqual([
+      ["Bici", "https://tienda.example/bici", 125_050, "1250,50 €"],
+      ["Casco", null, 3_000, "30,00 €"],
+    ]);
+    await client.ok("lists_update_item", { listId: wishes.id, itemId: bike.id, url: null, estimatedPriceCents: null });
+    expect((await client.items(wishes.id))[0]).toMatchObject({ url: null, estimatedPriceCents: null });
+
+    for (const [label, values, code] of [["javascript:", { url: "javascript:alert(1)" }, "VALIDATION_ERROR"], ["precio negativo", { estimatedPriceCents: -1 }, "VALIDATION_ERROR"], ["en euros", { estimatedPriceCents: 12.5 }, "VALIDATION_ERROR"], ["sección en deseos", { sectionId }, "FIELD_NOT_ALLOWED_FOR_TYPE"]] as const) {
+      expect((await client.call("lists_add_item", { listId: wishes.id, name: "Trampa", idempotencyKey: createId(), ...values })).code, label).toBe(code);
+      expect((await client.call("lists_update_item", { listId: wishes.id, itemId: bike.id, ...values })).code, label).toBe(code);
+    }
+    expect((await client.call("lists_add_item", { listId: trip.id, name: "Trampa", idempotencyKey: createId(), url: "https://tienda.example" })).code).toBe("FIELD_NOT_ALLOWED_FOR_TYPE");
+    expect(await client.items(wishes.id)).toHaveLength(2);
+  });
+
   it("RF-LIS-31: tools/list: lectura, destructivas y clave obligatoria donde repetir duplicaría", async () => {
     const ana = await mcp.household();
     const client = await mcp.connect(ana.key);

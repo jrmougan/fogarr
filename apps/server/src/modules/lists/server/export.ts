@@ -25,9 +25,23 @@ export const listsExporter = tableExporter({
       entity: "listItem",
       columns: [
         "id", "listId", "name", "quantity", "unit", "note", "url", "aisleKey", "estimatedPriceCents", "dueDate", "assignedToMemberId",
-        "isChecked", "checkedAt", "checkedByMemberId", "sortOrder", "createdByMemberId", "createdAt", "updatedAt",
+        "sectionId", "photoAttachmentId", "isChecked", "checkedAt", "checkedByMemberId", "sortOrder", "createdByMemberId", "createdAt", "updatedAt",
       ],
       where: (eb, scope) => eb("listId", "in", visibleListIds(eb, scope.memberId)),
+    }),
+    exportTable({
+      table: "lists_section",
+      as: "sections",
+      columns: ["id", "listId", "name", "sortOrder", "createdAt", "updatedAt"],
+      where: (eb, scope) => eb("listId", "in", visibleListIds(eb as never, scope.memberId)),
+    }),
+    // Del hogar entero: los ve cualquiera de sus miembros.
+    exportTable({ table: "lists_aisle", as: "aisles", columns: ["id", "key", "label", "emoji", "sortOrder", "isHidden", "keywords", "createdAt", "updatedAt"] }),
+    exportTable({
+      table: "lists_item_history",
+      as: "itemHistory",
+      columns: ["id", "type", "normalizedName", "displayName", "aisleKey", "isAisleManual", "unit", "lastQuantity", "useCount", "lastUsedAt", "isHidden", "createdAt", "updatedAt"],
+      omit: { sourceListIds: "uso interno: en qué listas se ha usado" },
     }),
   ],
 });

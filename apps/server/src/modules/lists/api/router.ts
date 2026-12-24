@@ -1,6 +1,9 @@
 import { api } from "@/core/http";
 import { clearChecked, createItem, deleteItem, reorderItems, resetList, setItemChecked, updateItem } from "../server/items.service";
-import { archiveList, createList, deleteList, getListSnapshot, listAisles, listLists, reorderLists, restoreList, updateList } from "../server/lists.service";
+import { deleteAisle, listAisles, reorderAisles, upsertAisle } from "../server/aisles.service";
+import { hideSuggestion, suggestItems } from "../server/history.service";
+import { createSection, deleteSection, reorderSections, updateSection } from "../server/sections.service";
+import { archiveList, createList, deleteList, getListSnapshot, listLists, reorderLists, restoreList, updateList } from "../server/lists.service";
 
 // Implementación del contrato del módulo. Un manejador no contiene lógica: llama a un
 // servicio. Si falta un procedimiento del contrato, este fichero no compila.
@@ -25,7 +28,20 @@ export const listsRouter = api.lists.router({
     uncheck: api.lists.items.uncheck.handler(({ input, context }) => setItemChecked(context.ctx, input, false)),
     reorder: api.lists.items.reorder.handler(({ input, context }) => reorderItems(context.ctx, input)),
   },
+  sections: {
+    create: api.lists.sections.create.handler(({ input, context }) => createSection(context.ctx, input)),
+    reorder: api.lists.sections.reorder.handler(({ input, context }) => reorderSections(context.ctx, input)),
+    update: api.lists.sections.update.handler(({ input, context }) => updateSection(context.ctx, input)),
+    delete: api.lists.sections.delete.handler(({ input, context }) => deleteSection(context.ctx, input)),
+  },
+  suggestions: {
+    list: api.lists.suggestions.list.handler(({ input, context }) => suggestItems(context.ctx, input)),
+    hide: api.lists.suggestions.hide.handler(({ input, context }) => hideSuggestion(context.ctx, input)),
+  },
   aisles: {
+    reorder: api.lists.aisles.reorder.handler(({ input, context }) => reorderAisles(context.ctx, input)),
+    upsert: api.lists.aisles.upsert.handler(({ input, context }) => upsertAisle(context.ctx, input)),
+    delete: api.lists.aisles.delete.handler(({ input, context }) => deleteAisle(context.ctx, input)),
     list: api.lists.aisles.list.handler(({ context }) => listAisles(context.ctx)),
   },
 });

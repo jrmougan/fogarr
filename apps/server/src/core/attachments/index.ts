@@ -3,6 +3,7 @@
 // sus entidades con `link`.
 export {
   copyToHousehold,
+  discard,
   discardUnsavedCopy,
   getAttachment,
   goneAttachments,

@@ -40,9 +40,9 @@ export const listsDescriptor: ModuleDescriptor = {
     { key: "lists.aisle.manage", labelKey: "lists.perm.aisleManage", minRole: "ADMIN" },
   ],
   entities: [
-    { type: "list", labelKey: "lists.entity.list", icon: "ListChecks", attachable: false, remindable: true, costable: false, href: (id) => `/lists/${id}` },
+    { type: "list", labelKey: "lists.entity.list", icon: "ListChecks", attachable: false, memberScoped: true, remindable: true, costable: false, href: (id) => `/lists/${id}` },
     // TODO(lists): la web no tiene aún la ruta `/lists/items/{id}`; el resolutor sí existe.
-    { type: "listItem", labelKey: "lists.entity.listItem", icon: "Check", attachable: false, remindable: false, costable: false, href: (id) => `/lists/items/${id}` },
+    { type: "listItem", labelKey: "lists.entity.listItem", icon: "Check", attachable: true, memberScoped: true, remindable: false, costable: false, href: (id) => `/lists/items/${id}` },
   ],
   // Eventos MVP de docs/spec/03-listas.md, apartado 9.1. Auditados (actividad del hogar) solo
   // los de la lista; el servidor los emite con `audit: false` cuando la lista es privada, así

@@ -20,6 +20,13 @@ describe("capacidades por tipo (apartado 1.5)", () => {
     });
   });
 
+  it("RF-LIS-20, RF-LIS-24, RF-LIS-25: sugerencias, secciones y campos de deseo según la tabla", () => {
+    const having = (capability: "suggestions" | "sections" | "wish") => LIST_TYPES.filter((type) => LIST_TYPE_CAPABILITIES[type][capability]);
+    expect(having("suggestions")).toEqual(["SHOPPING", "PACKING"]);
+    expect(having("sections")).toEqual(["TODO", "PACKING", "GENERIC"]);
+    expect(having("wish")).toEqual(["WISHLIST"]);
+  });
+
   it("RF-LIS-11, RF-LIS-12: limpieza por defecto y disponible", () => {
     expect(LIST_TYPE_CAPABILITIES.SHOPPING.defaultCleanup).toBe("clearChecked");
     expect(LIST_TYPE_CAPABILITIES.PACKING.defaultCleanup).toBe("reset");

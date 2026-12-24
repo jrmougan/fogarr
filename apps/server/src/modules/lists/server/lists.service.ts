@@ -1,12 +1,11 @@
 import { ForbiddenError, ValidationError } from "@fogarr/core/kernel";
 import { createId } from "@fogarr/core/lib/ids";
 import { cleanText } from "@fogarr/core/lib/text";
-import { SYSTEM_AISLES } from "@fogarr/module-lists/domain/aisles";
 import { DEFAULT_LIST_TYPE } from "@fogarr/module-lists/domain/list-types";
 import { mergeOrder } from "@fogarr/module-lists/domain/ordering";
-import type { Aisle, List, ListCreateInput, ListListInput, ListSnapshot, ListSummary, ListUpdateInput, OrderInput } from "@fogarr/module-lists/domain/types";
+import type { List, ListCreateInput, ListListInput, ListSnapshot, ListSummary, ListUpdateInput, OrderInput } from "@fogarr/module-lists/domain/types";
 import { LIST_DESCRIPTION_MAX, LIST_NAME_MAX, MAX_ACTIVE_LISTS } from "@fogarr/module-lists/domain/types";
-import { canDeleteList, visibilityChange } from "@fogarr/module-lists/domain/visibility";
+import { canDeleteList, isVisibleToHousehold, visibilityChange } from "@fogarr/module-lists/domain/visibility";
 import listsEn from "@fogarr/module-lists/i18n/en.json";
 import listsEs from "@fogarr/module-lists/i18n/es.json";
 import listsGl from "@fogarr/module-lists/i18n/gl.json";
@@ -17,9 +16,11 @@ import type { HouseholdContext } from "@/core/kernel";
 import { requirePermission } from "@/core/permissions";
 import { recordChanges } from "@/core/sync";
 import { assertStillMember, emitForList, loadListForRead, loadListForWrite } from "./access";
-import { itemChanges, listChange } from "./changes";
+import { itemChanges, listChange, sectionChanges } from "./changes";
 import { idConflict, invalidInput } from "./errors";
-import { countItems, findItems, findVisibleLists, nextListSortOrder, toListItem, toListSummary, type ListRow } from "./lists.repo";
+import { forgetList } from "./history.service";
+import { releasePhotos } from "./item-photos";
+import { countItems, findItems, findSections, findVisibleLists, nextListSortOrder, toListItem, toListSummary, toSection, type ListRow } from "./lists.repo";
 
 // Servicios de listas (docs/spec/03-listas.md, apartado 3.1): funciones públicas
 // `(ctx, input) → resultado` que devuelven los tipos de salida del contrato, nunca filas. Toda
@@ -83,21 +84,12 @@ export async function listLists(ctx: HouseholdContext, input: ListListInput): Pr
   return { items: rows.map((row) => toListSummary(row, counts.get(row.id))), nextCursor: null };
 }
 
-/** Instantánea de una lista (`lists.get`): la lista, sus elementos en su orden y su revisión. */
+/** Instantánea de una lista (`lists.get`): la lista, sus elementos y secciones en su orden y su revisión. */
 export async function getListSnapshot(ctx: HouseholdContext, input: { listId: string }): Promise<ListSnapshot> {
   requirePermission(ctx, "lists.list.read");
   const row = await loadListForRead(ctx, input.listId);
-  const [list, items] = await Promise.all([toList(ctx.db, ctx, row), findItems(ctx.db, row.id)]);
-  return { list, items: items.map(toListItem), sections: [], revision: row.revision };
-}
-
-/**
- * Vocabulario de pasillos del hogar (`aisles.list`): hoy, el de sistema en su orden. Los
- * pasillos propios y su orden por hogar son v1 (RF-LIS-27).
- */
-export function listAisles(ctx: HouseholdContext): Page<Aisle> {
-  requirePermission(ctx, "lists.list.read");
-  return { items: SYSTEM_AISLES.map((aisle) => ({ key: aisle.key, label: null, emoji: aisle.emoji, sortOrder: aisle.sortOrder, isSystem: true, isHidden: false })), nextCursor: null };
+  const [list, items, sections] = await Promise.all([toList(ctx.db, ctx, row), findItems(ctx.db, row.id), findSections(ctx.db, row.id)]);
+  return { list, items: items.map(toListItem), sections: sections.map(toSection), revision: row.revision };
 }
 
 // ---------------------------------------------------------------------------------------
@@ -197,10 +189,18 @@ export async function updateList(ctx: HouseholdContext, input: ListUpdateInput &
       .where("id", "=", row.id)
       .returningAll()
       .executeTakeFirstOrThrow();
-    // Si cambia quién la ve, sus elementos también: a quien deja de verla se le retiran y quien
-    // empieza a verla los recibe (RF-LIS-17).
-    const items = updated.visibility === row.visibility ? [] : await tx.selectFrom("lists_item").select("id").where("listId", "=", row.id).orderBy("id").execute();
-    await recordChanges(tx, ctx, [listChange(updated, "UPSERT", row), ...itemChanges(items.map((item) => item.id), "UPSERT", updated, row)]);
+    // Si cambia quién la ve, sus elementos y secciones también: a quien deja de verla se le retiran y
+    // quien empieza a verla los recibe (RF-LIS-17).
+    const reshared = updated.visibility !== row.visibility;
+    const items = reshared ? await tx.selectFrom("lists_item").select("id").where("listId", "=", row.id).orderBy("id").execute() : [];
+    const sections = reshared ? await findSections(tx, row.id) : [];
+    const forgotten = isVisibleToHousehold(row) && !isVisibleToHousehold(updated) ? await forgetList(tx, row) : [];
+    await recordChanges(tx, ctx, [
+      listChange(updated, "UPSERT", row),
+      ...itemChanges(items.map((item) => item.id), "UPSERT", updated, row),
+      ...sectionChanges(sections.map((section) => section.id), "UPSERT", updated, row),
+      ...forgotten,
+    ]);
     const published = row.visibility !== "HOUSEHOLD" && changes.visibility ? { visibility: changes.visibility } : changes;
     await emitForList(ctx, tx, updated, "lists.list.updated", { listId: row.id, fields: Object.keys(changes) }, { summaryParams: { name: updated.name }, changes: published });
     return toList(tx, ctx, updated);
@@ -237,18 +237,20 @@ export async function restoreList(ctx: HouseholdContext, input: { listId: string
 
 /**
  * Borra una lista con sus elementos (RF-LIS-03 CA3 y CA4). MEMBER solo las que creó; ADMIN y
- * OWNER, cualquiera que VEAN (una privada ajena sigue siendo 404). Ni recordatorios ni
- * adjuntos que cancelar todavía: los dos son v1 en este módulo.
+ * OWNER, cualquiera que VEAN (una privada ajena sigue siendo 404). Las fotos de sus elementos se
+ * sueltan. No hay recordatorios que cancelar todavía (RF-LIS-23, v1).
  */
 export async function deleteList(ctx: HouseholdContext, input: { listId: string }): Promise<{ deleted: boolean }> {
   requirePermission(ctx, "lists.list.delete");
   return ctx.db.transaction(async (tx) => {
     const row = await loadListForWrite(ctx, tx, input.listId, { allowArchived: true });
     if (!canDeleteList({ memberId: ctx.member.id, role: ctx.member.role }, row)) throw new ForbiddenError("Solo quien creó la lista puede borrarla", { permission: "lists.list.delete" });
-    const items = await tx.selectFrom("lists_item").select("id").where("listId", "=", row.id).orderBy("id").execute();
-    // Los elementos caen en cascada con la lista.
+    const items = await tx.selectFrom("lists_item").select(["id", "photoAttachmentId"]).where("listId", "=", row.id).orderBy("id").execute();
+    const sections = await findSections(tx, row.id);
+    await releasePhotos(ctx, tx, items);
+    // Los elementos y las secciones caen en cascada con la lista.
     await tx.deleteFrom("lists_list").where("id", "=", row.id).execute();
-    await recordChanges(tx, ctx, [listChange(row, "DELETE"), ...itemChanges(items.map((item) => item.id), "DELETE", row)]);
+    await recordChanges(tx, ctx, [listChange(row, "DELETE"), ...itemChanges(items.map((item) => item.id), "DELETE", row), ...sectionChanges(sections.map((section) => section.id), "DELETE", row)]);
     await emitForList(ctx, tx, row, "lists.list.deleted", { listId: row.id, name: row.name, itemCount: items.length }, { summaryParams: { name: row.name } });
     return { deleted: true };
   });

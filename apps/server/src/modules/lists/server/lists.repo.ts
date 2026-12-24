@@ -1,5 +1,5 @@
 import type { Selectable } from "kysely";
-import type { ListItem, ListSummary } from "@fogarr/module-lists/domain/types";
+import type { ListItem, ListSection, ListSummary } from "@fogarr/module-lists/domain/types";
 import { canAccessList } from "@fogarr/module-lists/domain/visibility";
 import { quantityFromDb } from "@fogarr/module-lists/domain/quantity";
 import { instantFromDb, type DB, type TenantDb } from "@/core/db";
@@ -10,6 +10,9 @@ import { whereListVisible } from "./access";
 
 export type ListRow = Selectable<DB["lists_list"]>;
 export type ItemRow = Selectable<DB["lists_item"]>;
+export type SectionRow = Selectable<DB["lists_section"]>;
+export type AisleRow = Selectable<DB["lists_aisle"]>;
+export type HistoryRow = Selectable<DB["lists_item_history"]>;
 
 /** Listas del hogar que ve el miembro, activas o archivadas, en su orden (RF-LIS-05 CA2). */
 export async function findVisibleLists(db: TenantDb, memberId: string, filter: { archived: boolean; type?: string | undefined }): Promise<ListRow[]> {
@@ -104,7 +107,17 @@ export function toListItem(row: ItemRow): ListItem {
     createdByMemberId: row.createdByMemberId,
     createdAt: instantFromDb(row.createdAt),
     updatedAt: instantFromDb(row.updatedAt),
+    sectionId: row.sectionId,
+    url: row.url,
+    estimatedPriceCents: row.estimatedPriceCents,
+    photoAttachmentId: row.photoAttachmentId,
   };
+}
+
+export const toSection = ({ id, name, sortOrder }: SectionRow): ListSection => ({ id, name, sortOrder });
+
+export function findSections(db: TenantDb, listId: string): Promise<SectionRow[]> {
+  return db.selectFrom("lists_section").selectAll().where("listId", "=", listId).orderBy("sortOrder", "asc").orderBy("createdAt", "asc").orderBy("id", "asc").execute();
 }
 
 export function findItems(db: TenantDb, listId: string): Promise<ItemRow[]> {

@@ -78,5 +78,42 @@ export function canSeeEntity(ctx: HouseholdContext, refModule: string, refType: 
   return canReadModuleEntity(ctx, refModule, refType);
 }
 
+/** ¿Decide su módulo, entidad a entidad, qué miembros la ven? (`EntityDef.memberScoped`) */
+function isMemberScoped(refModule: string, refType: string): boolean {
+  return attachmentsConfig().descriptors.some((descriptor) => descriptor.id === refModule && descriptor.entities.some((entity) => entity.type === refType && entity.memberScoped));
+}
+
+/**
+ * De estas entidades (sin documentos), las que ve el miembro. Además de `canSeeEntity`, a las que no ve
+ * todo el hogar se les pregunta una a una a su resolutor: la foto de una lista privada no la ve quien no
+ * ve la lista. Sin resolutor, no se ven.
+ */
+export async function seenEntities(ctx: HouseholdContext, refs: readonly EntityRef[]): Promise<EntityRef[]> {
+  const candidates = refs.filter((ref) => canSeeEntity(ctx, ref.moduleId, ref.entityType));
+  const scoped = new Map<string, string[]>();
+  for (const { moduleId, entityType, entityId } of candidates) {
+    if (!isMemberScoped(moduleId, entityType)) continue;
+    const key = `${moduleId}:${entityType}`;
+    scoped.set(key, [...(scoped.get(key) ?? []), entityId]);
+  }
+  if (scoped.size === 0) return candidates;
+  const seen = new Set<string>();
+  for (const [key, ids] of scoped) {
+    const [moduleId = "", entityType = ""] = key.split(":");
+    const load = isModuleId(moduleId) ? attachmentsConfig().resolver(moduleId, entityType) : undefined;
+    if (load) for (const { id } of await (await load())(ctx, [...new Set(ids)])) seen.add(`${key}:${id}`);
+  }
+  return candidates.filter((ref) => !isMemberScoped(ref.moduleId, ref.entityType) || seen.has(`${ref.moduleId}:${ref.entityType}:${ref.entityId}`));
+}
+
+/**
+ * ¿Está en algo que su módulo enseña solo a algunos, y a este miembro no? Con el módulo desactivado no se
+ * sabe: cuenta como que sí, salvo para quien lo subió (`own`).
+ */
+export async function isHiddenFromMember(ctx: HouseholdContext, refs: readonly EntityRef[], own: boolean): Promise<boolean> {
+  const scoped = refs.filter((ref) => isMemberScoped(ref.moduleId, ref.entityType) && (!own || canSeeEntity(ctx, ref.moduleId, ref.entityType)));
+  return scoped.length > 0 && (await seenEntities(ctx, scoped)).length === 0;
+}
+
 /** ¿Es un documento del archivador? Sus ficheros siguen la regla de lectura del documento. */
 export const isDocumentRef = (refModule: string, refType: string) => refModule === "core" && refType === "document";

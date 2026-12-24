@@ -1,4 +1,4 @@
-import { Link, useLocation } from "@tanstack/react-router";
+import { Link, useLocation, useMatches } from "@tanstack/react-router";
 import { useState, type ReactNode } from "react";
 import { useTranslations } from "use-intl";
 import { can, moduleNavigation, navigationLayout, visibleNavigation, type HouseholdView, type WebRegistry } from "@/core/household";
@@ -18,6 +18,13 @@ const barLinkClass =
 const sheetLinkClass =
   "flex min-h-11 items-center gap-3 rounded-card px-3 text-sm text-text hover:bg-background data-[status=active]:font-medium data-[status=active]:text-primary";
 
+declare module "@tanstack/react-router" {
+  interface StaticDataRouteOption {
+    /** La página ocupa toda la pantalla: la carcasa del hogar no pinta ni la cabecera ni la navegación. */
+    fullScreen?: boolean;
+  }
+}
+
 /**
  * Carcasa de un hogar: cabecera con el hogar abierto (que lleva al selector, RF-NUC-23), el
  * buscador y la campana de notificaciones (RF-NUC-63), el contenido de la ruta y la navegación GENERADA
@@ -32,6 +39,9 @@ const sheetLinkClass =
  *
  * Las dos se calculan con el hogar que la guarda de la ruta vuelve a pedir en cada
  * navegación: activar o desactivar un módulo las cambia en la siguiente.
+ *
+ * Una ruta con `staticData: { fullScreen: true }` (el modo compra de Listas) se queda sola en la
+ * pantalla: la cabecera y la navegación no existen en el documento. Esa página pone su salida.
  */
 export function HouseholdShell({
   household,
@@ -55,6 +65,16 @@ export function HouseholdShell({
   const [moreOpenAt, setMoreOpenAt] = useState<string | null>(null);
   const moreOpen = moreOpenAt === pathname;
   const closeMore = () => setMoreOpenAt(null);
+  const fullScreen = useMatches({ select: (matches) => matches.some((match) => match.staticData.fullScreen === true) });
+
+  if (fullScreen) {
+    return (
+      <div className="mx-auto flex h-dvh max-w-2xl flex-col">
+        <OfflineBanner />
+        <main className="flex min-h-0 flex-1 flex-col">{children}</main>
+      </div>
+    );
+  }
 
   return (
     <div className="mx-auto flex min-h-dvh max-w-5xl flex-col">

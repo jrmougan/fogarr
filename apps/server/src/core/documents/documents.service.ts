@@ -143,14 +143,14 @@ function assertDates(issuedOn: string | null, expiresOn: string | null): void {
 }
 
 /**
- * La entidad de origen (RF-NUC-167 a): de un tipo que admite adjuntos (si no, 422) y que existe
+ * La entidad de origen (RF-NUC-167 a): de un tipo que admite adjuntos y ve todo el hogar (si no, 422) y que existe
  * en el hogar y el miembro ve (si no, 404, también con el módulo inactivo o sin acceso); para
  * crear, con acceso de escritura al módulo (403).
  */
 async function assertSubject(ctx: HouseholdContext, subject: EntityRef): Promise<void> {
   const { descriptors, resolver } = documentsConfig();
   const entity = descriptors.find((descriptor) => descriptor.id === subject.moduleId)?.entities.find((candidate) => candidate.type === subject.entityType);
-  if (!entity?.attachable || subject.moduleId === "core") throw new ValidationError("La entidad no admite documentos", { field: "subject", reason: "NOT_ATTACHABLE" });
+  if (!entity?.attachable || entity.memberScoped || subject.moduleId === "core") throw new ValidationError("La entidad no admite documentos", { field: "subject", reason: "NOT_ATTACHABLE" });
   const missing = () => new NotFoundError("Entidad no encontrada");
   if (!canReadModuleEntity(ctx, subject.moduleId, subject.entityType)) throw missing();
   const load = resolver(subject.moduleId, subject.entityType);

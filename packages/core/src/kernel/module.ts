@@ -105,6 +105,12 @@ export interface EntityDef {
   icon: string;
   /** Admite adjuntos. */
   attachable: boolean;
+  /**
+   * No la ve todo el hogar, sino los miembros que diga su módulo (una lista privada): obligatorio si
+   * está en `providers.visibility`. Quién ve sus adjuntos se decide entidad a entidad, con su resolutor,
+   * y no admite documentos del archivador, que se reparten por el TIPO de su entidad.
+   */
+  memberScoped?: true;
   /** Admite recordatorios. */
   remindable: boolean;
   /** Puede originar costes («gasto asociado»). */

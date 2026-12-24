@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useState } from "react";
 import { useTranslations } from "use-intl";
 import { useAttachments, useRemoveAttachment, type AttachmentEntityRef } from "@fogarr/core/client";
 import type { Attachment } from "@fogarr/core/contract";
@@ -8,48 +8,10 @@ import { attachmentUrl } from "@/core/attachments";
 import { can, type HouseholdView } from "@/core/household";
 import { Button, ConfirmDialog, Icon } from "@/ui";
 import { AttachmentImage } from "./attachment-image";
+import { ImageViewer } from "./image-viewer";
 
 const isImage = (attachment: Attachment) => attachment.mimeType.startsWith("image/");
 const nameOf = (attachment: Attachment) => attachment.title ?? attachment.originalName;
-
-/** Imagen entera en un `<dialog>` nativo (sin estilos en línea ni portales que inyecten CSS). */
-function ImageViewer({ household, attachment, onClose }: { household: HouseholdView; attachment: Attachment | null; onClose(): void }) {
-  const t = useTranslations();
-  const ref = useRef<HTMLDialogElement>(null);
-  const titleId = useId();
-  useEffect(() => {
-    const dialog = ref.current;
-    if (!dialog || typeof dialog.showModal !== "function") return;
-    if (attachment && !dialog.open) dialog.showModal();
-    if (!attachment && dialog.open) dialog.close();
-  }, [attachment]);
-  return (
-    <dialog
-      ref={ref}
-      aria-labelledby={titleId}
-      onCancel={(event) => {
-        event.preventDefault();
-        onClose();
-      }}
-      className="m-auto max-h-[calc(100dvh-2rem)] w-[min(64rem,calc(100vw-2rem))] rounded-card border border-border bg-surface p-3 text-text backdrop:bg-black/70"
-      data-testid="attachment-viewer"
-    >
-      {attachment ? (
-        <div className="flex flex-col gap-3">
-          <div className="flex items-center justify-between gap-2">
-            <h2 id={titleId} className="truncate text-sm font-medium">
-              {nameOf(attachment)}
-            </h2>
-            <Button variant="ghost" onClick={onClose} aria-label={t("core.attachments.gallery.close")}>
-              <Icon name="X" />
-            </Button>
-          </div>
-          <img src={attachmentUrl(household.id, attachment.id)} alt={nameOf(attachment)} className="max-h-[calc(100dvh-8rem)] w-full object-contain" />
-        </div>
-      ) : null}
-    </dialog>
-  );
-}
 
 export interface AttachmentGridProps {
   household: HouseholdView;
@@ -122,7 +84,7 @@ export function AttachmentGrid({ household, attachments, removable = true }: Att
           {failureText(remove.error, t)}
         </p>
       ) : null}
-      <ImageViewer household={household} attachment={viewing} onClose={() => setViewing(null)} />
+      <ImageViewer householdId={household.id} image={viewing ? { id: viewing.id, name: nameOf(viewing) } : null} onClose={() => setViewing(null)} />
       <ConfirmDialog
         open={removing !== null}
         title={t("core.attachments.gallery.removeTitle")}

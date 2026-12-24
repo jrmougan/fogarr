@@ -1363,7 +1363,7 @@ describe.skipIf(!integrationDatabaseAvailable())("gastos: ticket y OCR (PostgreS
 
   describe("ticket cuyo adjunto se borra (`core.attachment.deleted`)", () => {
     const deliveriesOf = (home: Home, event: string) =>
-      integrationDb().selectFrom("core_event_outbox").selectAll().where("householdId", "=", home.id).where("event", "=", event).orderBy("createdAt").execute();
+      integrationDb().selectFrom("core_event_outbox").selectAll().where("householdId", "=", home.id).where("event", "=", event).where("consumer", "=", "expenses").orderBy("createdAt").execute();
     /** Ejecuta aquí mismo (como el trabajador) las entregas pendientes de `event` para Gastos y las retira. */
     async function runEvent(home: Home, event: string): Promise<number> {
       const job = deps.jobs.jobs.find((candidate) => candidate.name === `event.${event}.expenses`);

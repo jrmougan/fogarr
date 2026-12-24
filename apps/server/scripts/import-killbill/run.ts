@@ -18,7 +18,7 @@ export const TOOL_VERSION = 1;
 
 /** Lo que esta versión de la herramienta todavía no hace: se lista en cada informe. */
 export const PENDING_PHASES = [
-  "lists_item_history: la tabla no existe todavía en fogarr (v1); no se siembra el historial de artículos",
+  "lists_item_history: no se siembran los artículos frecuentes; fogarr los aprende con el uso",
   "Lectura por la API de /sync (el servicio está pendiente)",
 ];
 

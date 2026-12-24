@@ -56,6 +56,9 @@ describe("registro de módulos del servidor", () => {
         if (deletedEvent !== undefined) expect(descriptor.events.find((event) => event.name === deletedEvent)?.audit, deletedEvent).toBe(true);
       }
     }
+    // `memberScoped` es lo que miran los adjuntos y el archivador: tiene que decir lo mismo.
+    const scoped = registry.descriptors.flatMap(({ id, entities }) => entities.filter((entity) => entity.memberScoped).map((entity) => `${id}.${entity.type}`));
+    expect(scoped.sort()).toEqual(Object.entries(governed).flatMap(([id, types]) => types.map((type) => `${id}.${type}`)).sort());
     expect(governed).toEqual({ lists: registry.get("lists")?.descriptor.entities.map((entity) => entity.type).sort() });
   });
 

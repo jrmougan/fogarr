@@ -2,14 +2,16 @@
 // Rutas bajo /api/v1/households/{householdId}/lists. Especificación: docs/spec/03-listas.md,
 // apartado 5.2.
 //
-// Pendiente (v1): miembros de lista, plantillas, recurrencia, secciones, sugerencias y
-// gestión de pasillos. Cada procedimiento declara `module`, `permission` y `since`; los
+// Pendiente (v1): miembros de lista, plantillas y recurrencia. Cada procedimiento declara `module`, `permission` y `since`; los
 // encolables sin conexión, `offline: true` (solo los que dice la especificación: los de
 // elementos y reordenar listas).
 import { z } from "zod";
 import { base, householdParams, householdRoute, pageOf, pageQuerySchema } from "@fogarr/core/contract";
 import {
+  aisleDeletedSchema,
   aisleSchema,
+  aislesReorderedSchema,
+  aisleUpsertInputSchema,
   clearCheckedSchema,
   itemCheckResultSchema,
   itemCreateInputSchema,
@@ -27,9 +29,19 @@ import {
   listUpdateInputSchema,
   orderInputSchema,
   resetListSchema,
+  sectionCreateInputSchema,
+  sectionDeletedSchema,
+  sectionResultSchema,
+  sectionsReorderedSchema,
+  sectionUpdateInputSchema,
+  suggestionHiddenSchema,
+  suggestionListInputSchema,
+  suggestionSchema,
 } from "../domain/types";
 
 const listParams = householdParams.extend({ listId: z.string().min(1).max(64) });
+const sectionParams = listParams.extend({ sectionId: z.string().min(1).max(64) });
+const aisleParams = householdParams.extend({ key: z.string().min(1).max(64) });
 const itemParams = listParams.extend({ itemId: z.string().min(1).max(64) });
 
 const unprocessable = (message: string) => ({ status: 422, message }) as const;
@@ -37,6 +49,7 @@ const unprocessable = (message: string) => ({ status: 422, message }) as const;
 /** La lista no existe, es de otro hogar o NO ES VISIBLE para el miembro: mismo 404 (apartado 5.2). */
 const LIST_NOT_FOUND = { status: 404, message: "Lista no encontrada" } as const;
 const ITEM_NOT_FOUND = { status: 404, message: "Elemento no encontrado" } as const;
+const SECTION_NOT_FOUND = { status: 404, message: "Sección no encontrada" } as const;
 const LIST_ARCHIVED = { status: 409, message: "La lista está archivada" } as const;
 const ID_CONFLICT = { status: 409, message: "Ese identificador ya está en uso" } as const;
 const LIST_LIMIT_REACHED = unprocessable("El hogar ha alcanzado el máximo de listas activas");
@@ -52,7 +65,10 @@ const ITEM_INPUT_ERRORS = {
   FIELD_NOT_ALLOWED_FOR_TYPE: unprocessable("Ese campo no existe en este tipo de lista"),
   ASSIGNEE_NOT_ALLOWED: unprocessable("No se puede asignar a ese miembro"),
   INVALID_ID: unprocessable("El identificador no es válido"),
+  INVALID_SECTION: unprocessable("Esa sección no es de esta lista"),
 } as const;
+
+const PHOTO_ERRORS = { INVALID_PHOTO: unprocessable("La foto no es válida") } as const;
 
 export const listsContract = {
   lists: {
@@ -125,7 +141,7 @@ export const listsContract = {
       .output(itemResultSchema),
     update: base
       .meta({ module: "lists", permission: "lists.item.update", since: 17, offline: true })
-      .errors({ LIST_NOT_FOUND, ITEM_NOT_FOUND, LIST_ARCHIVED, NOTHING_TO_UPDATE: LIST_INPUT_ERRORS.NOTHING_TO_UPDATE, ...ITEM_INPUT_ERRORS })
+      .errors({ LIST_NOT_FOUND, ITEM_NOT_FOUND, LIST_ARCHIVED, NOTHING_TO_UPDATE: LIST_INPUT_ERRORS.NOTHING_TO_UPDATE, ...ITEM_INPUT_ERRORS, ...PHOTO_ERRORS })
       .route({ method: "PATCH", path: householdRoute("/lists/lists/{listId}/items/{itemId}"), summary: "Edita un elemento campo a campo" })
       .input(itemParams.extend(itemUpdateInputSchema.shape))
       .output(itemResultSchema),
@@ -154,7 +170,63 @@ export const listsContract = {
       .input(listParams.extend(orderInputSchema.shape))
       .output(itemsReorderedSchema),
   },
+  sections: {
+    create: base
+      .meta({ module: "lists", permission: "lists.list.update", since: 53 })
+      .errors({ LIST_NOT_FOUND, LIST_ARCHIVED, ID_CONFLICT, INVALID_ID: ITEM_INPUT_ERRORS.INVALID_ID, FIELD_NOT_ALLOWED_FOR_TYPE: ITEM_INPUT_ERRORS.FIELD_NOT_ALLOWED_FOR_TYPE, SECTION_LIMIT_REACHED: unprocessable("La lista ha alcanzado el máximo de secciones") })
+      .route({ method: "POST", path: householdRoute("/lists/lists/{listId}/sections"), successStatus: 201, summary: "Añade una sección a una lista (acepta un id de cliente)" })
+      .input(listParams.extend(sectionCreateInputSchema.shape))
+      .output(sectionResultSchema),
+    reorder: base
+      .meta({ module: "lists", permission: "lists.list.update", since: 53 })
+      .errors({ LIST_NOT_FOUND, LIST_ARCHIVED })
+      .route({ method: "PUT", path: householdRoute("/lists/lists/{listId}/sections/order"), summary: "Reordena las secciones; las no incluidas van al final" })
+      .input(listParams.extend(orderInputSchema.shape))
+      .output(sectionsReorderedSchema),
+    update: base
+      .meta({ module: "lists", permission: "lists.list.update", since: 53 })
+      .errors({ LIST_NOT_FOUND, SECTION_NOT_FOUND, LIST_ARCHIVED })
+      .route({ method: "PATCH", path: householdRoute("/lists/lists/{listId}/sections/{sectionId}"), summary: "Renombra una sección" })
+      .input(sectionParams.extend(sectionUpdateInputSchema.shape))
+      .output(sectionResultSchema),
+    delete: base
+      .meta({ module: "lists", permission: "lists.list.update", since: 53 })
+      .errors({ LIST_NOT_FOUND, SECTION_NOT_FOUND, LIST_ARCHIVED })
+      .route({ method: "DELETE", path: householdRoute("/lists/lists/{listId}/sections/{sectionId}"), summary: "Borra una sección; sus elementos quedan sin sección" })
+      .input(sectionParams)
+      .output(sectionDeletedSchema),
+  },
+  suggestions: {
+    list: base
+      .meta({ module: "lists", permission: "lists.list.read", since: 53 })
+      .errors({ LIST_NOT_FOUND })
+      .route({ method: "GET", path: householdRoute("/lists/suggestions"), summary: "Artículos usados en las listas de todo el hogar: los que casan con `q` o, sin ella, los más usados" })
+      .input(householdParams.extend(suggestionListInputSchema.shape))
+      .output(pageOf(suggestionSchema)),
+    hide: base
+      .meta({ module: "lists", permission: "lists.item.update", since: 53 })
+      .route({ method: "DELETE", path: householdRoute("/lists/suggestions/{historyId}"), summary: "Deja de sugerir un artículo a todo el hogar" })
+      .input(householdParams.extend({ historyId: z.string().min(1).max(64) }))
+      .output(suggestionHiddenSchema),
+  },
   aisles: {
+    reorder: base
+      .meta({ module: "lists", permission: "lists.aisle.manage", since: 53 })
+      .route({ method: "PUT", path: householdRoute("/lists/aisles/order"), summary: "Reordena los pasillos del hogar; los no incluidos van al final" })
+      .input(householdParams.extend(orderInputSchema.shape))
+      .output(aislesReorderedSchema),
+    upsert: base
+      .meta({ module: "lists", permission: "lists.aisle.manage", since: 53 })
+      .errors({ INVALID_AISLE: ITEM_INPUT_ERRORS.INVALID_AISLE, AISLE_LIMIT_REACHED: unprocessable("El hogar ha alcanzado el máximo de pasillos propios") })
+      .route({ method: "PUT", path: householdRoute("/lists/aisles/{key}"), summary: "Cambia un pasillo, o crea uno propio con la clave `c_<cuid2>` que pone el cliente" })
+      .input(aisleParams.extend(aisleUpsertInputSchema.shape))
+      .output(aisleSchema),
+    delete: base
+      .meta({ module: "lists", permission: "lists.aisle.manage", since: 53 })
+      .errors({ INVALID_AISLE: ITEM_INPUT_ERRORS.INVALID_AISLE })
+      .route({ method: "DELETE", path: householdRoute("/lists/aisles/{key}"), summary: "Borra un pasillo propio; sus elementos se ven en «Sin pasillo»" })
+      .input(aisleParams)
+      .output(aisleDeletedSchema),
     list: base
       .meta({ module: "lists", permission: "lists.list.read", since: 17 })
       .route({ method: "GET", path: householdRoute("/lists/aisles"), summary: "Vocabulario de pasillos del hogar, en su orden" })

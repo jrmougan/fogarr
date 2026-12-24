@@ -231,8 +231,8 @@ El módulo aprende los nombres usados en listas `HOUSEHOLD` de tipo `SHOPPING` y
 - CA1: al escribir en la captura rápida se sugieren hasta 6 coincidencias por prefijo de palabra, ordenadas por `useCount` y recencia; tocar una sugerencia añade el elemento con su pasillo y unidad habituales.
 - CA2: con el campo vacío se ofrece el bloque «Frecuentes» (los 12 más usados que **no** estén pendientes en la lista).
 - CA3: el pasillo elegido a mano por el usuario para un nombre se recuerda y tiene prioridad sobre la autoasignación por palabras clave la próxima vez.
-- CA4: las listas `PRIVATE` y `RESTRICTED` no alimentan el historial del hogar.
-- CA5: se puede eliminar una sugerencia (pulsación larga → «No sugerir más»).
+- CA4: las listas `PRIVATE` y `RESTRICTED` no alimentan el historial del hogar. Si una lista del hogar deja de verla todo el hogar, en esa misma escritura se olvida lo que solo se había aprendido en ella, también lo que ya se había vaciado; lo usado además en otra lista del hogar se conserva, sin la última cantidad ni la unidad.
+- CA5: se puede eliminar una sugerencia («No sugerir más», con un botón en la web y pulsación larga en la aplicación). Vale para todo el hogar, y la purga del historial no lo olvida.
 - CA6: en la aplicación, las sugerencias funcionan sin conexión con la copia local del historial (tipo `itemHistory` de la réplica). En la web requieren conexión.
 
 **RF-LIS-21 · Plantillas** — v1 — NUEVO
@@ -263,12 +263,12 @@ En listas `TODO` un elemento puede tener `dueDate` (fecha civil).
 
 **RF-LIS-24 · Secciones definidas por el usuario** — v1 — NUEVO
 En `TODO`, `PACKING` y `GENERIC` los elementos pueden agruparse en secciones con nombre («Ropa», «Aseo», «Documentos»).
-- CA1: crear, renombrar, reordenar y borrar secciones; borrar una sección deja sus elementos sin sección.
+- CA1: crear, renombrar, reordenar y borrar secciones (como mucho 50 por lista); borrar una sección deja sus elementos sin sección. Lo que llega después para esa sección entra sin ninguna, no se rechaza.
 - CA2: las plantillas conservan el nombre de la sección de cada elemento.
 
 **RF-LIS-25 · Campos de deseo** — v1 — NUEVO
 En `WISHLIST` un elemento admite `url` (≤ 2000, solo `http`/`https`) y `estimatedPriceCents` (entero ≥ 0, informativo).
-- CA1: la lista muestra la suma de precios estimados de los elementos pendientes, rotulada como «Estimado».
+- CA1: la lista muestra la suma de precios estimados de los elementos pendientes, rotulada como «Estimado». Cada uno cuenta una vez, sin multiplicar por su cantidad.
 - CA2: el precio estimado no se envía a Gastos ni a `@/core/costs` bajo ninguna acción.
 - CA3: la `url` se abre fuera de fogarr: en la web, con `rel="noopener noreferrer"` en pestaña nueva; en la aplicación, en el navegador del sistema (nunca en un WebView propio). El servidor no la visita ni obtiene vistas previas.
 
@@ -278,13 +278,14 @@ En `WISHLIST` un elemento admite `url` (≤ 2000, solo `http`/`https`) y `estima
 - CA2: solo el creador puede cambiar los miembros de la lista; al añadir a alguien se le notifica.
 
 **RF-LIS-27 · Pasillos configurables por hogar** — v1 — NUEVO
-- CA1: un ADMIN puede reordenar los pasillos (para seguir el recorrido de su supermercado), ocultar los que no use, y crear pasillos propios con nombre, emoji y palabras clave.
-- CA2: ocultar un pasillo no borra el valor de los elementos existentes; se muestran en «Sin pasillo».
+- CA1: un ADMIN puede reordenar los pasillos (para seguir el recorrido de su supermercado), ocultar los que no use, y crear pasillos propios (como mucho 30) con nombre, emoji y palabras clave. Los de sistema admiten emoji y palabras clave del hogar, pero no cambian de nombre ni se borran. Una palabra clave del hogar gana a las de sistema.
+- CA2: ocultar un pasillo, o borrar uno propio, no borra el valor de los elementos existentes; se muestran en «Sin pasillo».
 - CA3: sin configuración propia, el hogar ve el vocabulario de sistema.
 
 **RF-LIS-28 · Foto en un elemento** — v1 — NUEVO
 - CA1: se puede adjuntar una foto a un elemento (p. ej. el producto exacto) con el componente del núcleo `<AttachmentUploader ref role="photo" capture />`, que existe en los dos clientes; se muestra una miniatura en la fila. Web: `<input capture>`. Aplicación: cámara del sistema o galería; sin conexión la foto queda en la cola de subida del núcleo y se enlaza al elemento cuando el servidor confirma el adjunto (`05-clientes-y-api.md`, apartados 1.5 y 2.5).
-- CA2: al borrar el elemento (también con «Vaciar marcados») se desenlaza el adjunto.
+- CA2: al borrar el elemento (también con «Vaciar marcados» o al borrar la lista) se desenlaza el adjunto y, si nada más lo usa, queda borrado en ese momento.
+- CA3: la foto la ve quien ve la lista y nadie más, tampoco `OWNER` ni `ADMIN`: para los demás el adjunto responde 404, y deja de verse en cuanto la lista pasa a privada. Un elemento no admite documentos del archivador.
 
 **RF-LIS-29 · Avisos de asignación** — v1 — NUEVO
 - CA1: cuando un miembro asigna un elemento a **otro**, este recibe una notificación `lists.item.assigned` (agrupadas: como máximo una por lista y autor cada 10 minutos, mediante `dedupeKey`).
@@ -382,7 +383,7 @@ enum ListRecurrenceUnit { DAY WEEK MONTH                         @@map("lists_re
 | `id` | `String @id @default(cuid())` | no | Puede venir generado por el cliente (cuid2; RF-LIS-07 CA5 y RF-LIS-18) |
 | `householdId` | `String` | no | FK `Household`, `Cascade` |
 | `listId` | `String` | no | FK `List`, `Cascade` |
-| `sectionId` | `String?` | sí | FK `ListSection`, `SetNull` (v1) |
+| `sectionId` | `String?` | sí | FK `ListSection`, `SetNull` (v1). Que sea de la misma lista lo comprueba el servicio |
 | `name` | `String @db.VarChar(120)` | no | Sin unicidad `(listId, name)` |
 | `quantity` | `Decimal? @db.Decimal(10, 3)` | sí | > 0 y ≤ 100000. `Decimal` justificado: «1,5 kg»; no es dinero |
 | `unit` | `String? @db.VarChar(20)` | sí | Texto libre |
@@ -395,11 +396,12 @@ enum ListRecurrenceUnit { DAY WEEK MONTH                         @@map("lists_re
 | `dueDate` | `DateTime? @db.Date` | sí | Solo `TODO` (v1) |
 | `url` | `String? @db.VarChar(2000)` | sí | Solo `WISHLIST` (v1) |
 | `estimatedPriceCents` | `Int?` | sí | Solo `WISHLIST` (v1). Informativo |
+| `photoAttachmentId` | `String?` | sí | Adjunto del núcleo enlazado con `role = "photo"` (v1, RF-LIS-28). Sin clave ajena: es de otro propietario |
 | `sortOrder` | `Int @default(0)` | no | `max + 1` dentro de la lista |
 | `createdByMemberId` | `String?` | sí | FK `Member`, `SetNull` |
 | `createdAt`, `updatedAt` | `Timestamptz(3)` | no | |
 
-- Índices: `(householdId, listId, sortOrder)`, `(listId, isChecked)`, `(householdId, assignedToMemberId, isChecked)`, `(sectionId)`, `(checkedByMemberId)`, `(createdByMemberId)`.
+- Índices: `(householdId, listId, sortOrder)`, `(listId, isChecked)`, `(householdId, assignedToMemberId, isChecked)`, `(householdId, sectionId)`, `(householdId, photoAttachmentId)`, `(checkedByMemberId)`, `(createdByMemberId)`.
 - SQL manual: `CHECK (quantity IS NULL OR (quantity > 0 AND quantity <= 100000))`, `CHECK ("estimatedPriceCents" IS NULL OR "estimatedPriceCents" >= 0)`, `CHECK ("isChecked" OR ("checkedAt" IS NULL AND "checkedByMemberId" IS NULL))`.
 - **No existe** columna de precio real ni relación con gastos (se porta el test «no price field» de killbill).
 - El `householdId` del elemento es siempre el de su lista: lo fija el servicio a partir de la lista cargada con `ctx.db`, y lo comprueba el test de aislamiento.
@@ -442,7 +444,7 @@ enum ListRecurrenceUnit { DAY WEEK MONTH                         @@map("lists_re
 
 **`ListRecurrence` → `lists_recurrence`**: `id`, `householdId`, `listId` (FK `List`, `Cascade`, **único**), `mode` (`ListRecurrenceMode`), `templateId?` (FK `ListTemplate`, `SetNull`), `unit` (`ListRecurrenceUnit`), `every` (`Int`, 1..52), `anchorDate` (`Date`), `nextRunDate` (`Date`), `lastRunAt?` (`Timestamptz`), `isPaused` (`Boolean @default(false)`), `createdByMemberId?` (`SetNull`), `createdAt`, `updatedAt`. Índices `(householdId, isPaused, nextRunDate)`, `(templateId)`. SQL manual: `CHECK (mode <> 'APPEND_TEMPLATE' OR "templateId" IS NOT NULL OR "isPaused")`.
 
-**`ListItemHistory` → `lists_item_history`**: `id`, `householdId`, `type` (`ListType`), `normalizedName` (`VarChar(120)`; minúsculas, sin tildes, espacios colapsados), `displayName`, `aisleKey?`, `isAisleManual` (`Boolean`; el pasillo lo eligió el usuario), `unit?`, `lastQuantity?` (`Decimal(10,3)`), `useCount` (`Int`), `lastUsedAt` (`Timestamptz`), `isHidden` (`Boolean`; «No sugerir más»), `createdAt`, `updatedAt`. Único `(householdId, type, normalizedName)`; índice `(householdId, type, useCount DESC, lastUsedAt DESC)`. Tope de 1000 filas por hogar y tipo; el trabajo `lists.history.prune` elimina las menos recientes.
+**`ListItemHistory` → `lists_item_history`**: `id`, `householdId`, `type` (`ListType`), `normalizedName` (`VarChar(120)`; minúsculas, sin tildes, espacios colapsados), `displayName`, `aisleKey?`, `isAisleManual` (`Boolean`; el pasillo lo eligió el usuario), `unit?`, `lastQuantity?` (`Decimal(10,3)`), `useCount` (`Int`), `lastUsedAt` (`Timestamptz`), `isHidden` (`Boolean`; «No sugerir más»), `sourceListIds` (`String[]`; listas en las que se ha usado, para RF-LIS-20 CA4: no sale por la API, la réplica ni la exportación), `createdAt`, `updatedAt`. Único `(householdId, type, normalizedName)`; índice `(householdId, type, useCount DESC, lastUsedAt DESC)`. Tope de 1000 filas por hogar y tipo; el trabajo `lists.history.prune` elimina las menos recientes.
 
 ### 4.8 Mapeo de migración desde killbill
 
@@ -490,7 +492,8 @@ Dónde vive cada pieza del módulo (`02-arquitectura-modular.md`, apartados 3 y 
 | `sections.service.ts` | `createSection`, `updateSection`, `deleteSection`, `reorderSections` |
 | `templates.service.ts` | `listTemplates`, `getTemplate`, `createTemplate`, `createTemplateFromList`, `updateTemplate`, `deleteTemplate`, `applyTemplate` |
 | `recurrence.service.ts` | `getRecurrence`, `setRecurrence`, `removeRecurrence`, `runDueRecurrences` |
-| `suggestions.service.ts` | `suggestItems`, `listFrequentItems`, `hideSuggestion`, `recordUsage` |
+| `history.service.ts` | `suggestItems` (también «Frecuentes», sin texto), `hideSuggestion`, `recordUsage`, `forgetList`, `pruneHistory` |
+| `item-photos.ts` | `replacePhoto`, `releasePhotos`, `onAttachmentDeleted`, `releaseMissedPhotos` |
 | `aisles.service.ts` | `listAisles`, `upsertAisle`, `deleteAisle`, `reorderAisles` |
 | `access.ts` | `loadListForRead(ctx, listId)`, `loadListForWrite(ctx, listId)`: punto **único** que aplica visibilidad, archivado y pertenencia; todos los servicios pasan por él |
 | `list-target.ts` (v1) | `listsListTarget` (`providers.listTarget`): `listTargets(ctx)` y `addItem(ctx, input)`, que pasa por `loadListForWrite` y `createItem` (RF-LIS-36) |
@@ -524,16 +527,16 @@ Formato (`05-clientes-y-api.md`, apartado 2.2): **sin envoltorio `{ data }`**. U
 | `items.delete` | `DELETE /lists/{listId}/items/{itemId}` | `lists.item.delete` | — | `{ deleted, revision }` | **sí** | MVP |
 | `items.check` · `items.uncheck` | `POST /lists/{listId}/items/{itemId}/check` · `/uncheck` | `lists.item.check` | — | `{ changed, isChecked, revision }` | **sí** | MVP |
 | `items.reorder` | `PUT /lists/{listId}/items/order` | `lists.item.update` | `{ order: string[] }` | `{ reordered, revision }` | **sí** | MVP |
-| `sections.create` · `sections.update` · `sections.delete` | `POST /lists/{listId}/sections` · `PATCH`/`DELETE /lists/{listId}/sections/{sectionId}` | `lists.list.update` | `{ name }` | Sección | no | v1 |
+| `sections.create` · `sections.update` · `sections.delete` | `POST /lists/{listId}/sections` · `PATCH`/`DELETE /lists/{listId}/sections/{sectionId}` | `lists.list.update` | `{ id?, name }` | `{ section, revision }` · `{ deleted, revision }` | no | v1 |
 | `sections.reorder` | `PUT /lists/{listId}/sections/order` | `lists.list.update` | `{ order: string[] }` | `{ reordered, revision }` | no | v1 |
 | `recurrence.get` | `GET /lists/{listId}/recurrence` | `lists.list.read` | — | Regla o `null` | — | v1 |
 | `recurrence.set` · `recurrence.remove` | `PUT` · `DELETE /lists/{listId}/recurrence` | `lists.recurrence.manage` | `{ mode, templateId?, unit, every, anchorDate, isPaused? }` | Regla · 204 | no | v1 |
 | `suggestions.list` | `GET /suggestions` | `lists.list.read` | `?type&q&excludeListId&limit` | `pageOf` de `{ id, name, aisleKey, unit, lastQuantity }` | — | v1 |
-| `suggestions.hide` | `DELETE /suggestions/{historyId}` | `lists.item.update` | — | 204 | no | v1 |
+| `suggestions.hide` | `DELETE /suggestions/{historyId}` | `lists.item.update` | — | `{ hidden }` | no | v1 |
 | `templates.list` · `templates.get` | `GET /templates` · `GET /templates/{templateId}` | `lists.list.read` | — | `pageOf` de plantillas · plantilla con elementos | — | v1 |
 | `templates.create` · `templates.update` · `templates.delete` | `POST /templates` · `PATCH`/`DELETE /templates/{templateId}` | `lists.template.manage` | Plantilla con elementos; `create` admite `{ fromListId }` | Plantilla · 204 | no | v1 |
 | `aisles.list` | `GET /aisles` | `lists.list.read` | — | `pageOf` del vocabulario efectivo del hogar | — | MVP |
-| `aisles.upsert` · `aisles.delete` · `aisles.reorder` | `PUT /aisles/{key}` · `DELETE /aisles/{key}` · `PUT /aisles/order` | `lists.aisle.manage` | `{ label?, emoji?, isHidden?, keywords? }` | Pasillo | no | v1 |
+| `aisles.upsert` · `aisles.delete` · `aisles.reorder` | `PUT /aisles/{key}` · `DELETE /aisles/{key}` · `PUT /aisles/order` | `lists.aisle.manage` | `{ label?, emoji?, isHidden?, keywords? }` (la clave de uno propio, `c_<cuid2>`, la pone el cliente) | Pasillo · `{ deleted }` · `{ reordered }` | no | v1 |
 
 Todo procedimiento `offline: true` cumple las condiciones de `05-clientes-y-api.md`, apartado 6.4: acepta `Idempotency-Key`, las altas aceptan un `id` de cliente, es de intención (no de alternancia) y **no rechaza por datos obsoletos** (no hay cabecera ni campo de «revisión esperada»: `revision` es solo de salida). La lectura sin conexión de la aplicación no usa estas rutas sino la ruta del núcleo `GET /api/v1/households/{householdId}/sync?scope=lists` (apartado 6.6).
 
@@ -548,7 +551,9 @@ Códigos de error propios, declarados con `.errors()` en cada procedimiento (ade
 | 409 | `LIST_ARCHIVED` | Escritura en lista archivada |
 | 409 | `ID_CONFLICT` | El `id` de cliente ya existe y no corresponde a la misma alta (regla de implementación 3) |
 | 422 | `INVALID_AISLE`, `NOTHING_TO_UPDATE`, `LIST_TYPE_IMMUTABLE`, `FIELD_NOT_ALLOWED_FOR_TYPE`, `ASSIGNEE_NOT_ALLOWED` | Validación |
-| 422 | `LIST_LIMIT_REACHED`, `ITEM_LIMIT_REACHED` | Límites del apartado 10 |
+| 404 | `SECTION_NOT_FOUND` | La sección no existe o no es de esa lista |
+| 422 | `INVALID_SECTION`, `INVALID_PHOTO` | Sección con formato no válido; foto que no existe, no se puede ver o no es una imagen |
+| 422 | `LIST_LIMIT_REACHED`, `ITEM_LIMIT_REACHED`, `SECTION_LIMIT_REACHED`, `AISLE_LIMIT_REACHED` | Límites del apartado 10 |
 | 422 | `INVALID_ID` | El `id` de cliente de `items.create` no es un cuid2 (regla de implementación 3) |
 
 Un cuerpo JSON mal formado devuelve 400 (en killbill devolvía 500).
@@ -560,7 +565,7 @@ Reglas de implementación:
 1. Toda mutación de elementos ejecuta en la misma transacción `UPDATE lists_list SET revision = revision + 1` y devuelve la nueva `revision`.
 2. Si procede, `emit(..., { tx })` en esa misma transacción (`02-arquitectura-modular.md` §6.11). En v1, tras confirmar: `publish(ctx, "lists.list.<listId>", { revision, kind, actorMemberId })`.
 3. `id` de cliente: se valida su formato (cuid2). Si ya existe en **la misma lista** con el mismo contenido (reenvío de una alta), se devuelve el elemento existente; si existe en cualquier otro sitio, incluido **otro hogar**, se responde 409 `ID_CONFLICT` sin más información.
-4. `recordUsage` (historial) se ejecuta fuera de la transacción principal y su fallo no hace fallar el alta.
+4. `recordUsage` (historial) se ejecuta fuera de la transacción principal y su fallo no hace fallar el alta. Un reenvío no cuenta otra vez. Lo añadido al aceptar una propuesta (RF-LIS-36) no alimenta el historial.
 5. En v1, con la réplica, toda escritura sobre una entidad sincronizable llama a `recordChanges(tx, ctx, cambios)` de `@/core/sync` una vez, al final de sus escrituras y dentro de la misma transacción (apartado 6.6); incluye las escrituras hechas por trabajos (recurrencia), manejadores de eventos y herramientas MCP, porque todas pasan por los servicios.
 6. El módulo no limita el número de peticiones: ninguna de sus rutas responde hoy 429. Lo que acota son los topes del apartado 10 (422). `RATE_LIMITED` sigue entre los errores comunes del contrato y, si algún día llega, la cola de escrituras de la aplicación lo trata como error transitorio y reintenta.
 
@@ -770,7 +775,7 @@ Los resolutores (en el manifiesto de servidor) aplican la visibilidad: una entid
 
 ### 8.2 Adjuntos (`@/core/attachments`)
 
-Foto de elemento con `role = "photo"` (RF-LIS-28). El módulo solo guarda enlaces, nunca rutas. La subida va siempre por el punto de entrada único del núcleo (`POST .../attachments`); los procedimientos del módulo nunca reciben ficheros. En la aplicación, la cámara del sistema o la galería y la cola de subida sin conexión las aporta el núcleo.
+Foto de elemento con `role = "photo"` (RF-LIS-28). El módulo solo guarda el enlace y el identificador del adjunto, nunca rutas. El descriptor marca `list` y `listItem` como `memberScoped`: el núcleo pregunta al resolutor, elemento a elemento, antes de enseñar un adjunto. Consume `core.attachment.deleted` para soltar la foto que se borra en el núcleo. La subida va siempre por el punto de entrada único del núcleo (`POST .../attachments`); los procedimientos del módulo nunca reciben ficheros. En la aplicación, la cámara del sistema o la galería y la cola de subida sin conexión las aporta el núcleo.
 
 ### 8.3 Gasto asociado (`@/core/costs`)
 
@@ -836,6 +841,7 @@ Criterios: los eventos por elemento no se auditan para no inundar la actividad d
 | Evento | Manejador | Efecto (idempotente) |
 |---|---|---|
 | `core.member.left` | `on-member-left.ts` | Quita la asignación de sus elementos pendientes; lo retira de `lists_list_member`; archiva sus listas `PRIVATE` (siguen sin ser visibles para nadie; un ADMIN puede purgarlas desde ajustes sin ver su contenido) |
+| `core.attachment.deleted` | `item-photos.ts` | Quita la foto del elemento que la tenía (RF-LIS-28) |
 | `core.reminder.completed` (filtrando `refModule = "lists"`) | `on-reminder-completed.ts` | Marca el elemento enlazado con `setItemChecked` |
 | `core.reminder.skipped` (ídem) | `on-reminder-skipped.ts` | Ninguno sobre el elemento; solo deja de resaltarse como vencido si el núcleo creó el siguiente |
 
@@ -844,7 +850,7 @@ Criterios: los eventos por elemento no se auditan para no inundar la actividad d
 | Trabajo | Programación | Función |
 |---|---|---|
 | `lists.recurrence.run` | Cada 15 minutos | Por cada hogar con el módulo activo, ejecuta las reglas con `nextRunDate <= hoy` cuando la hora local del hogar es ≥ 06:00 |
-| `lists.history.prune` | Diario | Aplica el tope del historial de artículos frecuentes |
+| `lists.history.prune` | Diario, 04:45 | Aplica el tope del historial de artículos frecuentes |
 
 ## 10. Requisitos no funcionales
 
@@ -857,7 +863,7 @@ Criterios: los eventos por elemento no se auditan para no inundar la actividad d
 | Idempotencia | `Idempotency-Key` en todos los procedimientos `offline: true` (el servidor conserva clave y respuesta 30 días) e `id` de cliente en las altas de elementos; manejadores de eventos y trabajos idempotentes |
 | Compatibilidad de versiones | Dentro de `/api/v1` el contrato del módulo solo cambia de forma aditiva (`pnpm api:check`); enumerados de salida abiertos; la aplicación funciona contra servidores de los últimos 12 meses y oculta con `useServerSupports` lo que el servidor no tenga |
 | Dispositivos | El módulo no gestiona credenciales: la aplicación llega con su credencial de dispositivo y el servicio recibe el mismo `HouseholdContext` que desde la web. Un dispositivo revocado pierde el acceso y su réplica en la siguiente petición |
-| Límites | 200 listas activas por hogar, 500 elementos por lista, 50 plantillas, 1000 entradas de historial por tipo. Sin límite de peticiones propio del módulo (apartado 5.2, regla 6) |
+| Límites | 200 listas activas por hogar, 500 elementos y 50 secciones por lista, 30 pasillos propios por hogar, 50 plantillas, 1000 entradas de historial por tipo. Sin límite de peticiones propio del módulo (apartado 5.2, regla 6) |
 | Aislamiento | Solo `ctx.db`; test `expectTenantIsolation()` sobre todas las rutas; test específico de visibilidad (un miembro del mismo hogar no accede a una lista privada ajena por ninguna ruta, ni por MCP, búsqueda, panel, resolución de entidades o exportación parcial) |
 | Privacidad | No se registran en `pino` (ni en el registro de la aplicación) nombres de elementos ni notas. El servidor no visita las `url` de los deseos. Las listas `PRIVATE` y `RESTRICTED` ajenas no llegan nunca a la réplica de otro miembro. Los avisos push no llevan nombres de elementos (apartado 8.5) |
 | Accesibilidad | Objetivos táctiles ≥ 44 px en la web y ≥ 44 pt en la aplicación (56 en modo compra); en la aplicación, etiquetas de accesibilidad en controles sin texto y tamaño de letra del sistema respetado; casillas con rol y estado accesibles; el arrastre tiene alternativa por menú («Mover arriba/abajo»); los gestos de deslizar tienen equivalente en la hoja de edición; modo oscuro |

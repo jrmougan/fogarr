@@ -6,6 +6,15 @@ Dentro de `/api/v1` solo se admiten cambios aditivos (`docs/arquitectura/05-clie
 
 Cola de escrituras de la aplicación (`docs/cambios/2026-12-10-app-adjuntos-y-cola.md`). El contrato no cambia: `createApiClient` acepta un contexto por llamada (`ApiCallContext { idempotencyKey? }`) que envía `Idempotency-Key` solo en esa petición; exporta `IDEMPOTENCY_KEY_HEADER`, `IDEMPOTENT_REPLAYED_HEADER` e `isOfflineProcedure(path)`. Sin contexto, el cliente se comporta igual que antes.
 
+## Revisión 53 (sin publicar)
+
+Listas: comprar mejor (`docs/cambios/2026-12-24-listas-comprar-mejor.md`; RF-LIS-19, 20, 24, 25, 27 y 28).
+
+- Nuevos `lists.sections.create` · `reorder` · `update` · `delete` (404 `SECTION_NOT_FOUND`; 422 `SECTION_LIMIT_REACHED`); `lists.lists.get` devuelve ya las secciones.
+- Nuevos `lists.suggestions.list` · `hide` y `lists.aisles.upsert` · `reorder` · `delete` (422 `AISLE_LIMIT_REACHED`). `lists.aisles.list` devuelve el vocabulario del hogar y gana `keywords`.
+- Los elementos ganan `sectionId`, `url`, `estimatedPriceCents` y `photoAttachmentId` (opcionales). `items.create` y `items.update` admiten los tres primeros (422 `INVALID_SECTION`); `items.update`, además, `photoAttachmentId` (422 `INVALID_PHOTO`).
+- `/sync` del ámbito `lists`: tipos de entidad nuevos `listSection`, `listAisle` e `itemHistory`.
+
 ## Revisión 52 (sin publicar)
 
 Gastos, comodidad (`docs/cambios/2026-12-24-gastos-comodidad.md`; RF-GAS-50 y 52).

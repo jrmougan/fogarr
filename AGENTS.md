@@ -612,12 +612,22 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   anota actividad (`emit(..., { audit: false })`, opción del núcleo), y lo anotado antes de que
   pasara a privada se oculta al leer (`providers.visibility`). Faltan: tiempo real
   (la web sondea cada 10 s y al recuperar el foco; la aplicación, la lista abierta cada 15 s),
-  la réplica en la aplicación (el servidor ya la sirve: «Sincronización»), la asignación en dos toques desde la fila y todo lo
-  v1. La lista «Compra» la pone `lifecycle.onEnable`, que corre en la transacción que activa el
+  la réplica en la aplicación (el servidor ya la sirve: «Sincronización»), la asignación en dos toques desde la fila, y
+  plantillas, recurrencia, fechas, lista restringida y avisos de asignación (v1). La lista «Compra» la pone `lifecycle.onEnable`, que corre en la transacción que activa el
   módulo o crea el hogar (`insertOwnedHousehold` de `@/core/households`, también en `/setup` y el
   registro; el importador de killbill no lo ejecuta). Al reactivar el módulo aplica además las bajas
   de miembros ocurridas mientras estaba desactivado, que el bus no entrega (RF-LIS-06 CA5). Las palabras clave de
   pasillos son las de killbill, copiadas tal cual (`docs/decisiones/0013-importador-killbill.md`).
+- **Listas, comprar mejor** (API revisión 53, migración `lists/0004`;
+  `docs/cambios/2026-12-24-listas-comprar-mejor.md`): modo compra, artículos frecuentes, secciones, campos de
+  deseo, pasillos del hogar y foto, en servidor y web. El historial (`history.service.ts`) lo ve todo el hogar: solo
+  aprende de listas `HOUSEHOLD`, después de confirmar, y TODO cambio que deje de enseñar una lista a todo el hogar
+  llama a `forgetList` en su transacción. Orden de bloqueo: lista → `lists.history`. El pasillo de lo que se escribe
+  sale de `aisleRules` (elegido a mano → palabras del hogar → de sistema), nunca de `autoAssignAisle` a secas. Quien borre
+  elementos llama a `releasePhotos`. Una entidad que no ve todo el hogar lleva `memberScoped` en su `EntityDef`: sus
+  adjuntos se deciden una a una con su resolutor (`seenEntities`) y no admite documentos. Una sección o un pasillo ya borrados no
+  rechazan una escritura: queda sin ellos. Faltan: la aplicación (los *hooks* existen) y sembrar el historial desde
+  killbill. Decisiones por confirmar en la propuesta.
 - Las decisiones conservadoras de `0009` (apartado 3) están confirmadas; la sexta la
   sustituyó `0012`.
 - Órdenes de la CLI pendientes: `user create`, `user set-admin`, `household` (de `user`
@@ -932,7 +942,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   decisiones de sus propuestas están confirmadas, salvo dos que siguen abiertas
   (`docs/spec/99-preguntas-abiertas.md`): cámara del sistema o propia, y qué enseña el widget
   de Listas.
-- Trazabilidad: `pnpm spec:check` da 379 de 453, con el correo y las preferencias de avisos (RF-NUC-49, 92 y 94), la cuenta y el ciclo de vida del hogar (RF-NUC-14, 17, 26, 28, 33, 141 y 172), con «Primeros pasos» y el código de instalación, «Imputar a» (RF-NUC-174), Mantenimiento, Vehículos (46 de 56, sus 23 MVP incluidos), Mascotas (62 de 73, sus 39 MVP incluidos), las propuestas a listas (RF-NUC-170 y 171, RF-LIS-36) y la agenda (RF-NUC-105 descartado) (128 del núcleo, con la actividad y la búsqueda, cuyos 59 requisitos MVP
+- Trazabilidad: `pnpm spec:check` da 385 de 453, con Listas para comprar mejor (RF-LIS-19, 20, 24, 25, 27 y 28), el correo y las preferencias de avisos (RF-NUC-49, 92 y 94), la cuenta y el ciclo de vida del hogar (RF-NUC-14, 17, 26, 28, 33, 141 y 172), con «Primeros pasos» y el código de instalación, «Imputar a» (RF-NUC-174), Mantenimiento, Vehículos (46 de 56, sus 23 MVP incluidos), Mascotas (62 de 73, sus 39 MVP incluidos), las propuestas a listas (RF-NUC-170 y 171, RF-LIS-36) y la agenda (RF-NUC-105 descartado) (128 del núcleo, con la actividad y la búsqueda, cuyos 59 requisitos MVP
   tienen ya alguna prueba; los 53 MVP de Gastos y los 18 MVP de Listas, migración desde
   killbill incluida, 2 v1 de Listas en la aplicación, RF-LIS-17 y 18, en parte, y 2 v1 de
   Gastos: RF-GAS-57 y, en parte, RF-GAS-75 en la aplicación, sin «Editar» en «Pendientes»).

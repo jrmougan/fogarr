@@ -12,6 +12,11 @@ sección **Migración**.
 
 ### Añadido
 
+- Listas, para comprar mejor: modo compra a pantalla completa, con filas grandes y la pantalla encendida;
+  sugerencias de lo que se compra siempre; pasillos en el orden de tu supermercado, con los tuyos propios;
+  secciones en las listas de tareas y de equipaje; foto en un elemento, y enlace y precio estimado en los
+  deseos. Lo de una lista privada no se sugiere a nadie más, y su foto solo la ve quien ve la lista. Requiere
+  la API revisión 53.
 - Gastos recurrentes: se pueden editar, pausar, reanudar y poner fecha de fin sin tocar los gastos ya creados, y los
   próximos salen en la agenda. Los asistentes de IA pueden pausarlos y reanudarlos. Requiere la API revisión 52.
 - Presupuestos: cada uno dice quién ha gastado cuánto, y avisa al llegar al 80 % y al 100 %. La primera vez tras

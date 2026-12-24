@@ -486,6 +486,7 @@ export interface EntityDef {
   labelKey: string;
   icon: string;
   attachable: boolean;                  // admite adjuntos
+  memberScoped?: true;                  // no la ve todo el hogar: sus adjuntos, entidad a entidad; sin documentos
   remindable: boolean;                  // admite recordatorios
   costable: boolean;                    // puede originar costes («gasto asociado»)
   readPermission?: string;              // permiso del módulo para ver la entidad, sus adjuntos (archivador y descarga) y sus recordatorios (6.13);
