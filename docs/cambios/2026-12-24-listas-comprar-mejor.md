@@ -1,6 +1,6 @@
 # Listas: comprar mejor
 
-- **Estado:** propuesto
+- **Estado:** aplicado (PR #113)
 
 ## Por qué
 
@@ -39,12 +39,12 @@ Las listas del MVP sirven para apuntar. Falta lo que las hace cómodas en el sup
 
 ## Tareas
 
-- [ ] Migración, dominio, contrato y servicios
-- [ ] Visibilidad de adjuntos por entidad
-- [ ] Réplica, exportación, MCP y purga
-- [ ] Web
-- [ ] Pruebas de integración y e2e a 360 px
-- [ ] `docs/spec/03-listas.md`, `01-nucleo.md` y `AGENTS.md`
+- [x] Migración, dominio, contrato y servicios
+- [x] Visibilidad de adjuntos por entidad
+- [x] Réplica, exportación, MCP y purga
+- [x] Web
+- [x] Pruebas de integración y e2e a 360 px
+- [x] `docs/spec/03-listas.md`, `01-nucleo.md` y `AGENTS.md`
 
 ## Verificación
 
