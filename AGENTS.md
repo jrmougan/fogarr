@@ -999,7 +999,7 @@ Sigue la skill `add-module` (`.agents/skills/add-module/SKILL.md`) y el `README.
   confirmadas el 2026-12-24): de quien borró su cuenta solo se guarda el id. La visibilidad de una lista que ya existe NO se escribe nunca.
   De una serie recurrente, igual (`docs/cambios/2026-12-24-importador-respeta-series.md`): el importe va con
   sus partes y la regla con sus fechas (`import-killbill/series.ts`). Sus gastos los crea SOLO killbill hasta `--finalize`
-  (`docs/cambios/2026-12-24-importador-solo-killbill-crea.md`, con decisiones por confirmar; API revisión 55, `expenses/0016`): llevan `awaitsImport`, que todo lo que
+  (`docs/cambios/2026-12-24-importador-solo-killbill-crea.md`, decisiones confirmadas el 2026-12-25; API revisión 55, `expenses/0016`): llevan `awaitsImport`, que todo lo que
   cree gastos de series o prometa fechas respeta. `--finalize` importa por última vez, las activa y sella.
   Versiones de killbill admitidas: `KNOWN_KILLBILL_MIGRATIONS`, y el SQL de cada una en `fixtures/killbill-migrations.sql`.
   Faltan: los avatares con imagen,
