@@ -27,6 +27,7 @@ const manifest: ServerModuleManifest = {
     // RF-LIS-02: lo anotado de una lista que pasó a privada deja de verse en la actividad.
     visibility: () => import("./server/access").then((m) => m.listsVisibility),
     mcp: () => import("./mcp/tools").then((m) => m.listsTools),
+    mcpPrompts: () => import("./mcp/prompts").then((m) => m.listsPrompts),
     export: () => import("./server/export").then((m) => m.listsExporter),
     search: () => import("./server/search").then((m) => m.listsSearch),
     // RF-LIS-36: destinos y alta de las propuestas de otros módulos (`@/core/list-proposals`).

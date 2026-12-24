@@ -35,6 +35,24 @@ const enabledModules = (call: CoreToolCall, loaded: LoadedHouseholdContext) =>
     .items.filter((module) => module.enabled && loaded.ctx.canAccessModule(module.id as ModuleId))
     .map((module) => ({ id: module.id, name: module.name }));
 
+/** Salida de `core_list_households` y del recurso `fogarr://households` (RF-NUC-146). */
+export async function listHouseholds(call: CoreToolCall) {
+  const { items } = await listMyHouseholds(call.actor);
+  return {
+    items: await Promise.all(
+      items.map(async (item) => ({
+        id: item.id,
+        name: item.name,
+        type: item.type,
+        status: item.status,
+        role: item.role,
+        memberCount: item.memberCount,
+        modules: enabledModules(call, await call.load(item.id)),
+      })),
+    ),
+  };
+}
+
 export const coreTools: readonly CoreTool[] = [
   {
     name: "core_ping",
@@ -56,22 +74,7 @@ export const coreTools: readonly CoreTool[] = [
     title: "Mis hogares",
     description: "Hogares de la persona con su id, tipo, estado, su rol y sus módulos activos. Empieza por aquí para saber el householdId que piden las demás herramientas.",
     household: false,
-    async run(call) {
-      const { items } = await listMyHouseholds(call.actor);
-      return {
-        items: await Promise.all(
-          items.map(async (item) => ({
-            id: item.id,
-            name: item.name,
-            type: item.type,
-            status: item.status,
-            role: item.role,
-            memberCount: item.memberCount,
-            modules: enabledModules(call, await call.load(item.id)),
-          })),
-        ),
-      };
-    },
+    run: (call) => listHouseholds(call),
   },
   {
     name: "core_get_household",

@@ -84,6 +84,14 @@ const EQUIVALENT: Record<string, string> = {
   vehicles_get_costs_summary: "vehicles.costs.get",
 };
 
+/** Lo mismo con los *prompts* y los recursos: la lectura principal de la que salen. */
+const EQUIVALENT_PROMPTS: Record<string, string> = {
+  expenses_monthly_report: "expenses.budgets.list",
+  expenses_settle_up_guide: "expenses.balances.get",
+  lists_shopping_trip: "lists.lists.get",
+};
+const EQUIVALENT_RESOURCES: Record<string, string> = { expenses_budget_summary: "expenses.budgets.list" };
+
 function permissionOf(path: string): string | undefined {
   let node: unknown = contract;
   for (const key of path.split(".")) node = (node as Record<string, unknown> | undefined)?.[key];
@@ -97,5 +105,15 @@ describe("permisos de las herramientas MCP", () => {
     const tools = [...reminderTools, ...calendarTools, ...costTools, ...searchTools, ...(await Promise.all(registry.manifests.map(async (manifest) => (await manifest.providers?.mcp?.()) ?? []))).flat()];
     expect(tools.map((tool) => tool.name).sort()).toEqual(Object.keys(EQUIVALENT).sort());
     for (const tool of tools) expect(tool.permission, tool.name).toBe(permissionOf(EQUIVALENT[tool.name] as string));
+  });
+
+  it("RF-NUC-146 (permisos): cada prompt y cada recurso de módulo declaran el permiso de su ruta equivalente", async () => {
+    const providers = registry.manifests.map((manifest) => manifest.providers);
+    const prompts = (await Promise.all(providers.map(async (provider) => (await provider?.mcpPrompts?.()) ?? []))).flat();
+    const resources = (await Promise.all(providers.map(async (provider) => (await provider?.mcpResources?.()) ?? []))).flat();
+    expect(prompts.map(({ name }) => name).sort()).toEqual(Object.keys(EQUIVALENT_PROMPTS).sort());
+    expect(resources.map(({ name }) => name).sort()).toEqual(Object.keys(EQUIVALENT_RESOURCES).sort());
+    for (const { name, permission } of prompts) expect(permission, name).toBe(permissionOf(EQUIVALENT_PROMPTS[name] as string));
+    for (const { name, permission } of resources) expect(permission, name).toBe(permissionOf(EQUIVALENT_RESOURCES[name] as string));
   });
 });

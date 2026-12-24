@@ -43,6 +43,9 @@ export interface Bootstrapped extends AppDeps {
   jobs: JobRunner;
   /** Herramientas MCP registradas en esta instancia: las pruebas comprueban que se ejecutan todas. */
   mcpToolNames: readonly string[];
+  /** Lo mismo con los *prompts* y los recursos (RF-NUC-146). */
+  mcpPromptNames: readonly string[];
+  mcpResourceNames: readonly string[];
   db: { close(): Promise<void> };
 }
 
@@ -231,7 +234,7 @@ export async function bootstrap(registry: ModuleRegistry, env: Env): Promise<Boo
     logger,
   );
 
-  // Servidor MCP (`/api/mcp`): herramientas del núcleo y las que declara cada manifiesto.
+  // Servidor MCP (`/api/mcp`): herramientas, recursos y *prompts* del núcleo y los que declara cada manifiesto.
   const mcpDeps = {
     resolveActor,
     loadHouseholdContext: loadContext,
@@ -244,10 +247,15 @@ export async function bootstrap(registry: ModuleRegistry, env: Env): Promise<Boo
     now: () => new Date(),
     logger,
   };
-  const moduleTools = await Promise.all(
-    registry.manifests.map(async (manifest) => ({ moduleId: manifest.descriptor.id, tools: (await manifest.providers?.mcp?.()) ?? [] })),
+  const mcpModules = await Promise.all(
+    registry.manifests.map(async ({ descriptor, providers }) => ({
+      moduleId: descriptor.id,
+      tools: (await providers?.mcp?.()) ?? [],
+      resources: (await providers?.mcpResources?.()) ?? [],
+      prompts: (await providers?.mcpPrompts?.()) ?? [],
+    })),
   );
-  const mcpCatalog = createMcpCatalog(mcpDeps, moduleTools);
+  const mcpCatalog = createMcpCatalog(mcpDeps, mcpModules);
   const mcp = createMcpHandler(mcpDeps, mcpCatalog);
 
   // Trabajos: los del núcleo y los que declaran los manifiestos de servidor. La cola usa el
@@ -342,6 +350,8 @@ export async function bootstrap(registry: ModuleRegistry, env: Env): Promise<Boo
     apiHandler,
     mcp,
     mcpToolNames: mcpCatalog.names,
+    mcpPromptNames: mcpCatalog.prompts.names,
+    mcpResourceNames: mcpCatalog.resources.names,
     auth: createAuthHttpHandler({
       handler: auth.handler,
       ssoHandler: auth.ssoHandler,

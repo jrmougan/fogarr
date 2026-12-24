@@ -107,6 +107,8 @@ const manifest: ServerModuleManifest = {
     // Único proveedor de costes: el «gasto asociado» de los demás módulos (RF-GAS-57).
     costs: () => import("./server/cost-provider").then((m) => m.costProvider),
     mcp: () => import("./mcp/tools").then((m) => m.expensesTools),
+    mcpResources: () => import("./mcp/resources").then((m) => m.expensesResources),
+    mcpPrompts: () => import("./mcp/prompts").then((m) => m.expensesPrompts),
     export: () => import("./server/export").then((m) => m.expensesExporter),
     search: () => import("./server/search").then((m) => m.expensesSearch),
     calendar: () => import("./server/calendar").then((m) => m.expensesCalendar),

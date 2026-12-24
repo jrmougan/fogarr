@@ -324,12 +324,16 @@ export interface ContactUsageProvider {
   list(ctx: HouseholdContext, contactId: string, page: { cursor?: string | undefined; limit: number }): Promise<EntityRef[]>;
 }
 
-/** Lo que el servidor MCP entrega a una herramienta además del contexto de hogar. */
-export interface McpToolRun {
+/** Lo que el servidor MCP entrega a un recurso o a un *prompt* además del contexto de hogar. */
+export interface McpRun {
   /** Traductor al idioma de la petición (o, sin él, al del hogar). */
   t(key: string, params?: Record<string, string | number>): string;
   /** Se aborta si el cliente corta la petición. */
   signal: AbortSignal;
+}
+
+/** Lo que recibe una herramienta. */
+export interface McpToolRun extends McpRun {
   /**
    * cuid2 DETERMINISTA para el `id` de cliente de lo que la herramienta crea: el mismo para la
    * misma persona, hogar, herramienta, `idempotencyKey` y `suffix`. Con él, un reintento no
@@ -367,6 +371,48 @@ export interface McpTool<TInput extends z.ZodObject = z.ZodObject> {
   input: TInput;
   /** Llama a UN servicio (o a varios) con `ctx`; nunca consulta la base de datos por su cuenta. */
   handler(ctx: HouseholdContext, input: z.output<TInput>, run: McpToolRun): Promise<unknown>;
+}
+
+/**
+ * Un recurso MCP de hogar (docs/spec/01-nucleo.md, RF-NUC-146): datos de solo lectura con dirección
+ * propia, `fogarr://households/{householdId}/<moduleId>/<path>`. Lo declara el módulo en
+ * `mcp/resources.ts` con `defineMcpResource` de `@/core/mcp`. El núcleo carga el hogar, comprueba
+ * módulo y permiso, traduce los errores y entrega la respuesta como JSON con los importes legibles.
+ */
+export interface McpResource {
+  /** `<moduleId>_<objeto>` en snake_case. Estable: identifica el recurso, no el hogar. */
+  name: string;
+  title: string;
+  /** Para el modelo: qué contiene. En español. */
+  description: string;
+  /** Último tramo de su URI, en kebab-case: `budget-summary`. */
+  path: string;
+  /** El mismo permiso que la ruta equivalente del contrato. */
+  permission: string;
+  /** Llama a UN servicio de lectura con `ctx`; no escribe nada. */
+  read(ctx: HouseholdContext, run: McpRun): Promise<unknown>;
+}
+
+/**
+ * Un *prompt* MCP de hogar (RF-NUC-146): un texto que guía al agente por varias herramientas. Lo
+ * declara el módulo en `mcp/prompts.ts` con `defineMcpPrompt` de `@/core/mcp`. El núcleo añade
+ * `householdId` y hace lo mismo que con una herramienta: entrada, hogar, módulo, permiso y errores.
+ */
+export interface McpPrompt<TInput extends z.ZodObject = z.ZodObject> {
+  /** `<moduleId>_<nombre>` en snake_case. */
+  name: string;
+  title: string;
+  /** Para quien lo elige: qué hace. En español. */
+  description: string;
+  /** Permiso para pedirlo. Las herramientas que nombre comprueban además los suyos. */
+  permission: string;
+  /**
+   * Sin `householdId`. Cada campo es un texto (MCP no admite otra cosa) y acaba dentro del
+   * *prompt*: se acota con un patrón o una lista de valores, nunca texto libre.
+   */
+  input: TInput;
+  /** El texto. No escribe nada y no copia en él textos escritos por miembros (nombres, notas). */
+  build(ctx: HouseholdContext, input: z.output<TInput>, run: McpRun): Promise<string> | string;
 }
 
 /**
@@ -489,6 +535,10 @@ export interface ServerModuleManifest {
     costCopies?: () => Promise<CostCopies>;
     /** Herramientas MCP del módulo (RF-NUC-144). */
     mcp?: () => Promise<readonly McpTool[]>;
+    /** Recursos MCP del módulo (RF-NUC-146). */
+    mcpResources?: () => Promise<readonly McpResource[]>;
+    /** *Prompts* MCP del módulo (RF-NUC-146). */
+    mcpPrompts?: () => Promise<readonly McpPrompt[]>;
     export?: () => Promise<HouseholdExporter>;
     /** Solo módulos con entidades que no ve todo el hogar. */
     visibility?: () => Promise<VisibilityProvider>;
