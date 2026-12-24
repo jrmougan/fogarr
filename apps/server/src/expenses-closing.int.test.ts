@@ -296,6 +296,32 @@ describe.skipIf(!integrationDatabaseAvailable())("gastos: cerrar para liquidar (
     expect(await payments(h)).toHaveLength(1);
   });
 
+  it("RF-GAS-42, RF-NUC-28 (a la vez): si el hogar se cierra para borrarse no se propone nada; al recuperarlo, la entrega guardada sí propone, una vez", async () => {
+    const h = await home();
+    await owe(h, h.carlos.memberId, h.bea.memberId, 900);
+    await setStatus(h, "SETTLING");
+    const [row] = await deliveries(h);
+    if (!row) throw new Error("sin entrega");
+    const count = async () => (await integrationDb().selectFrom("expenses_settlement").select("id").where("householdId", "=", h.ana.householdId).execute()).length;
+    const removal = (due: Date | null) => ({ removalRequestedAt: due && new Date(), removalDueAt: due, removalRequestedByUserId: due && h.ana.userId });
+    const held = await holdInTransaction((trx) => trx.updateTable("core_household").set(removal(new Date(Date.now() + 7 * 86_400_000))).where("id", "=", h.ana.householdId).execute());
+    // El bus ya ha visto el hogar abierto; el cierre se confirma mientras se propone.
+    const pending = deliver(row).then(() => "hecho", () => "falla");
+    await waitForLockWaiters(1);
+    await held.release();
+    expect(await pending).toBe("falla");
+    // El reintento la devuelve a la bandeja de salida sin escribir nada.
+    await deliver(row);
+    expect(await count()).toBe(0);
+    await integrationDb().updateTable("core_household").set(removal(null)).where("id", "=", h.ana.householdId).execute();
+    const [kept] = await deliveries(h);
+    if (!kept) throw new Error("se ha perdido la entrega");
+    await deliver(kept);
+    await deliver(kept);
+    expect(await count()).toBe(1);
+    await verify(h);
+  });
+
   it("RF-GAS-42 CA5: volver a activo no cancela las propuestas; si ya no se salda al llegar la entrega, no propone; cerrar otra vez propone solo lo nuevo", async () => {
     const h = await home();
     await owe(h, h.carlos.memberId, h.bea.memberId, 2000);

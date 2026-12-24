@@ -283,13 +283,14 @@ describe.skipIf(!integrationDatabaseAvailable())("gastos: pasar a un hogar compa
     expect(await db.selectFrom("expenses_expense").select("id").where("householdId", "=", s.mine.householdId).execute()).toEqual([]);
   });
 
-  it("RF-GAS-08 CA9 (a la vez): si borran el hogar de destino o dan de baja a quien lo pasa, 404 y nada cambia", async () => {
-    for (const change of ["delete", "leave", "remove"] as const) {
+  it("RF-GAS-08 CA9 (a la vez): si borran el hogar de destino, lo cierran para borrarlo o dan de baja a quien lo pasa, 404 y nada cambia", async () => {
+    for (const change of ["delete", "schedule", "leave", "remove"] as const) {
       const s = await scene();
       const own = await newExpense(s.mine, { receipt: { attachmentId: await upload(s.mine) } });
       const held = await holdInTransaction(async (trx) => {
         await trx.selectFrom("core_household").select("id").where("id", "=", s.bea.householdId).forUpdate().execute();
         if (change === "delete") await trx.deleteFrom("core_household").where("id", "=", s.bea.householdId).execute();
+        else if (change === "schedule") await trx.updateTable("core_household").set({ removalRequestedAt: new Date(), removalDueAt: new Date(Date.now() + 7 * 86_400_000), removalRequestedByUserId: s.bea.userId }).where("id", "=", s.bea.householdId).execute();
         else await trx.updateTable("core_member").set({ status: change === "leave" ? "LEFT" : "REMOVED", leftAt: new Date() }).where("id", "=", s.ana.memberId).execute();
       });
       const pending = share(s.mine, own.id, s.ana);
@@ -345,7 +346,10 @@ describe.skipIf(!integrationDatabaseAvailable())("gastos: pasar a un hogar compa
     await invalid();
     await set({ status: "ARCHIVED" });
     await invalid();
-    await set({ status: "ACTIVE" });
+    // A la espera de borrarse no existe, también si se iba a archivar (RF-NUC-28).
+    await set({ status: "ACTIVE", removalRequestedAt: new Date(), removalDueAt: new Date(Date.now() + 86_400_000), removalRequestedByUserId: s.bea.userId });
+    expect((await share(s.mine, own.id, s.ana)).status).toBe(404);
+    await set({ removalRequestedAt: null, removalDueAt: null, removalRequestedByUserId: null });
     await mcp.setModule(s.bea.householdId, "expenses", false);
     await invalid();
     await mcp.setModule(s.bea.householdId, "expenses", true);

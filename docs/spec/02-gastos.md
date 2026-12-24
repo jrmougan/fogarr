@@ -148,7 +148,7 @@ Existe en el servidor y en la web (revisión 51; `docs/cambios/2026-12-20-gastos
 - CA4: es irreversible; repetirlo, también a la vez, devuelve 409 `EXPENSE_ALREADY_SHARED` con el hogar y el gasto de destino (`expenses_shared_expense`), así que una respuesta perdida no lo duplica; reenviar el alta original con su `id`, tampoco. Un gasto de un hogar compartido no puede volver a personal.
 - CA5: si el gasto era la primera ocurrencia de una serie, la serie se mueve con él y su próxima ejecución se recalcula hacia el futuro (kb05 RN-32). La serie de origen termina y nace otra en el destino con la descripción, las notas, el importe y el reparto del gasto tal como llega, no con los que guardara la serie; las ocurrencias ya creadas se quedan en el hogar personal.
 - CA8: el gasto de destino es nuevo y no dice de dónde viene. Los demás miembros no ven nada más del hogar personal: ni su historial, ni la lectura del ticket, ni otras fotos. En el origen se borra con las reglas de RF-GAS-05: el coste de otro módulo queda sin gasto (`DETACHED`) y una imputación desaparece.
-- CA9: con documentos en el archivador responde 409 `EXPENSE_HAS_DOCUMENTS`. Un destino personal, con otra moneda o que está saldando cuentas, 422 `SHARE_TARGET_INVALID`.
+- CA9: con documentos en el archivador responde 409 `EXPENSE_HAS_DOCUMENTS`. Un destino personal, con otra moneda o que está saldando cuentas, 422 `SHARE_TARGET_INVALID`. Uno a la espera de borrarse (RF-NUC-28), 404, también si se cierra a la vez.
 
 **RF-GAS-09 · Estado del hogar aplicado en servidor · MVP**
 Crear, editar y borrar gastos, materializar recurrentes e importar exigen hogar `ACTIVE`. En `SETTLING` solo se permiten lecturas, exportación y liquidaciones. En `ARCHIVED` solo lectura (norma del núcleo).
@@ -390,7 +390,7 @@ Existe en el servidor y en la web (revisión 51; `docs/cambios/2026-12-20-gastos
 - CA2: relanzarlo no crea duplicados.
 - CA3: cada deudor recibe una notificación con lo que debe pagar.
 - CA4: el plan descuenta los pagos ya declarados. La liquidación lleva `origin: CLOSING` y las pantallas no dicen que alguien haya pagado, sino que toca pagar; la confirma quien cobra.
-- CA5: volver a `ACTIVE` no cancela las propuestas.
+- CA5: volver a `ACTIVE` no cancela las propuestas. En un hogar a la espera de borrarse no se propone nada; si se recupera, se propone entonces.
 - CA6: registrar a mano un pago descuenta las propuestas pendientes de esa misma pareja: la que queda cubierta se cancela y la que no, baja su importe. La deuda no se descuenta dos veces.
 
 **RF-GAS-43 · Historial y detalle de liquidaciones · MVP**

@@ -30,8 +30,12 @@ import { loadMemberProfiles } from "./settings.service";
  * transacción: no se cruza con nadie.
  */
 async function lockHousehold(tx: TenantDb): Promise<void> {
-  await tx.selectFrom("core_household").select("id").forUpdate().execute();
+  const household = await tx.selectFrom("core_household").select("removalDueAt").forUpdate().executeTakeFirst();
+  if (!household || household.removalDueAt !== null) throw closedHousehold();
 }
+
+/** Se ha cerrado para borrarse mientras tanto (RF-NUC-28): para quien lo pide ya no existe. */
+const closedHousehold = () => new NotFoundError("Hogar no encontrado");
 
 /**
  * Fija los tutores económicos de un miembro sin cuenta (RF-GAS-19): la lista COMPLETA; vacía, los quita. Los
@@ -93,12 +97,14 @@ export async function setGuardians(ctx: HouseholdContext, input: MemberGuardians
 // Lo que un miembro con tutores deba en el libro pasa a ellos (RF-GAS-19 CA4)
 
 /**
- * Bloquea el hogar (`FOR KEY SHARE`: nadie cambia miembros ni tutores) y dice qué día es en él. Va antes de la
+ * Bloquea el hogar (`FOR KEY SHARE`: nadie cambia miembros ni tutores) y dice qué día es en él; 404 si se ha
+ * cerrado para borrarse. Va antes de la
  * clave de los traspasos, siempre.
  */
 async function householdToday(tx: TenantDb, now: Date): Promise<string> {
-  const { timezone } = await tx.selectFrom("core_household").select("timezone").forKeyShare().executeTakeFirstOrThrow();
-  return todayIn(timezone, now);
+  const household = await tx.selectFrom("core_household").select(["timezone", "removalDueAt"]).forKeyShare().executeTakeFirst();
+  if (!household || household.removalDueAt !== null) throw closedHousehold();
+  return todayIn(household.timezone, now);
 }
 
 /** Neto que cada tutor, de hoy o de antes, ha asumido por cada miembro. */

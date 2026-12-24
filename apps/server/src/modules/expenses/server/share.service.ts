@@ -149,9 +149,9 @@ async function move(from: HouseholdContext, to: HouseholdContext, input: Expense
   return { householdId: to.householdId, expense, discardedTags };
 }
 
-/** El hogar de destino pudo cerrarse, borrarse o echar a quien llama después de leer su contexto. Con sus filas ya bloqueadas. */
+/** El hogar de destino pudo cerrarse, borrarse o echar a quien llama después de leer su contexto. Con sus filas ya bloqueadas. Uno a la espera de borrarse no existe para nadie (RF-NUC-28). */
 async function assertStillOpen(target: HouseholdContext): Promise<void> {
-  const household = await target.db.selectFrom("core_household").select("status").executeTakeFirst();
+  const household = await target.db.selectFrom("core_household").select("status").where("removalDueAt", "is", null).executeTakeFirst();
   const member = await target.db.selectFrom("core_member").select("status").where("id", "=", target.member.id).executeTakeFirst();
   if (!household || member?.status !== "ACTIVE") throw new NotFoundError("Hogar no encontrado");
   if (household.status !== "ACTIVE") throw targetInvalid("NOT_ACTIVE");

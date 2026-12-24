@@ -851,6 +851,34 @@ describe.skipIf(!integrationDatabaseAvailable())("gastos: tutores económicos (P
     expect(entries[0]).toMatchObject({ ref: { moduleId: "core", entityType: "member", entityId: home.m.nico }, details: [{ field: "guardians", label: "Tutores", from: "Ana", to: "Ana, Dani" }] });
   });
 
+  it("RF-GAS-19, RF-NUC-28 (a la vez): si el hogar se cierra para borrarse, ni cambian los tutores ni se traspasa ninguna deuda", async () => {
+    const home = await newHome("Se cierra");
+    await guard(home, home.m.lola, [home.m.ana]);
+    const own = await spend(home, home.m.carlos, { [home.m.nico]: 500, [home.m.lola]: 700 });
+    const snapshot = async () => ({
+      guardians: await db().selectFrom("expenses_member_guardian").select(["dependentMemberId", "guardianMemberId"]).where("householdId", "=", home.id).execute(),
+      transfers: await db().selectFrom("expenses_guardian_transfer").select("id").where("householdId", "=", home.id).execute(),
+      entries: await db().selectFrom("expenses_ledger_entry").select(["id", "amountCents"]).where("householdId", "=", home.id).orderBy("id").execute(),
+    });
+    const before = await snapshot();
+    const attempts = [
+      () => setGuardians(home, home.m.nico, [home.m.dani]),
+      () => h.as(ana).send("PATCH", home.E(`/expenses/${own.id}`), { amountCents: 2000, split: custom({ [home.m.nico]: 900, [home.m.lola]: 1100 }) }),
+    ];
+    for (const attempt of attempts) {
+      const held = await holdInTransaction((trx) =>
+        trx.updateTable("core_household").set({ removalRequestedAt: new Date(), removalDueAt: new Date(Date.now() + 7 * 86_400_000) }).where("id", "=", home.id).execute().then(() => trx.selectFrom("core_household").select("id").where("id", "=", home.id).forUpdate().execute()),
+      );
+      const pending = attempt();
+      await waitForLockWaiters(1);
+      await held.release();
+      expect((await pending).status).toBe(404);
+      expect(await snapshot()).toEqual(before);
+      await db().updateTable("core_household").set({ removalRequestedAt: null, removalDueAt: null }).where("id", "=", home.id).execute();
+    }
+    expect(await verifyHouseholdLedger(db(), home.id)).toEqual([]);
+  });
+
   it("RF-GAS-19: un cambio de tutores espera a un alta en curso, y el alta que llega después ve los nuevos", async () => {
     const home = await newHome("Espera");
     await guard(home, home.m.nico, [home.m.ana]);

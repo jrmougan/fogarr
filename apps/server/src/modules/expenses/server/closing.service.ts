@@ -1,4 +1,5 @@
 import { DEFAULT_LOCALE, isLocale } from "@fogarr/core/i18n";
+import { NotFoundError } from "@fogarr/core/kernel";
 import { todayIn } from "@fogarr/core/lib/dates";
 import { createId } from "@fogarr/core/lib/ids";
 import { formatMoney } from "@fogarr/core/lib/money";
@@ -36,7 +37,9 @@ interface ClosingSource {
  */
 export async function proposeClosingPayments(source: ClosingSource, closedAt?: Date): Promise<number> {
   return source.db.transaction(async (tx) => {
-    const household = await tx.selectFrom("core_household").select(["name", "status", "currency", "locale", "timezone"]).forUpdate().executeTakeFirst();
+    const household = await tx.selectFrom("core_household").select(["name", "status", "currency", "locale", "timezone", "removalDueAt"]).forUpdate().executeTakeFirst();
+    // Cerrado para borrarse mientras se entregaba (RF-NUC-28): falla y se reintenta; el bus lo guarda por si se recupera.
+    if (household && household.removalDueAt !== null) throw new NotFoundError("Hogar no encontrado");
     if (household?.status !== "SETTLING") return 0;
     let earlier = tx.selectFrom("expenses_settlement").select("id").where("origin", "=", "CLOSING");
     if (closedAt) earlier = earlier.where("createdAt", ">=", closedAt);
