@@ -9,8 +9,8 @@ import { SettlingNotice } from "../components/settling-notice";
 
 /**
  * «Terminar y crear otra igual» (`/expenses/recurring/{seriesId}/recreate`, RF-GAS-51 CA12,
- * decisión D9). Una serie no se edita en el MVP (RF-GAS-52, v1): el formulario de alta se abre
- * con su contenido y su regla, y la próxima fecha pendiente como primera fecha. Al guardar, el
+ * decisión D9). Sirve para mover la próxima fecha, que al editar no cambia (RF-GAS-52): el
+ * formulario de alta se abre con su contenido y su regla, y la próxima fecha pendiente como primera fecha. Al guardar, el
  * servidor termina la serie y crea la nueva en una sola transacción; si se cancela, no cambia
  * nada. La serie se fija al abrir: volver a leerla no borra lo tecleado.
  */
@@ -49,7 +49,7 @@ export function RecurringRecreatePage({ household, seriesId, onDone }: { househo
       {series ? (
         <>
           <p className="text-sm text-muted">{t("expenses.recurring.recreateIntro", { name: series.description })}</p>
-          <ExpenseForm household={household} replaces={series} onSaved={onDone} onReplaced={onDone} onCancel={onDone} />
+          <ExpenseForm household={household} replaces={series} onSaved={onDone} onSeriesSaved={onDone} onCancel={onDone} />
         </>
       ) : null}
     </div>

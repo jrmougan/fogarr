@@ -22,6 +22,7 @@ const overrides: RowOverrides = {
   core_reminder: () => ({ dueDate: DAY, title: "Tarea" }),
   core_sync_change: () => ({ audience: ["x"] }),
   expenses_budget: () => ({ validFrom: "2030-01-01" }),
+  expenses_budget_alert: () => ({ month: "2030-01-01" }),
   expenses_category: () => ({ isSystem: false }),
   expenses_import_tombstone: () => ({ importFingerprint: HEX() }),
   expenses_guardian_transfer: (ids) => ({ guardianMemberId: ids["core_member"]?.[1], supportCents: -1, triggerCents: 0 }),

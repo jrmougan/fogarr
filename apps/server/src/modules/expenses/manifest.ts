@@ -8,7 +8,7 @@ import type { ServerModuleManifest } from "@/core/kernel";
 const manifest: ServerModuleManifest = {
   descriptor: expensesDescriptor,
   // Gastos, reparto, libro mayor, liquidaciones, categorías, etiquetas, perfiles de reparto,
-  // desglose del ticket, lecturas de OCR, presupuestos, series recurrentes y huellas de importación.
+  // desglose del ticket, lecturas de OCR, presupuestos y sus avisos, series recurrentes y huellas de importación.
   tables: [
     "expenses_category",
     "expenses_expense",
@@ -25,6 +25,7 @@ const manifest: ServerModuleManifest = {
     "expenses_receipt_scan",
     "expenses_receipt_scan_request",
     "expenses_budget",
+    "expenses_budget_alert",
     "expenses_recurring_series",
     "expenses_recurring_split",
     "expenses_import_tombstone",
@@ -51,6 +52,19 @@ const manifest: ServerModuleManifest = {
       name: "expenses.recurring.materialize",
       cron: "5 * * * *",
       handler: () => import("./server/recurring.job").then((m) => m.materializeRecurring),
+    }),
+    // Respuestas originales de las lecturas de más de 30 días (RF-GAS-30 CA1b).
+    defineJob({
+      name: "expenses.receiptScans.purge",
+      cron: "20 4 * * *",
+      handler: () => import("./server/receipt-scans-purge.job").then((m) => m.purgeReceiptScans),
+    }),
+    // Umbrales alcanzados sin evento que lo diga: un gasto con fecha de mañana al empezar el mes, o lo ocurrido con el
+    // módulo desactivado o el hogar sin actividad (RF-GAS-50 CA2). De día, porque puede avisar a personas.
+    defineJob({
+      name: "expenses.budgets.sweep",
+      cron: "0 9 * * *",
+      handler: () => import("./server/budget-alerts.service").then((m) => m.sweepBudgetAlerts),
     }),
   ],
   // Lectura en segundo plano del ticket que llega por la cola de la aplicación (RF-GAS-75 CA2):
@@ -82,6 +96,12 @@ const manifest: ServerModuleManifest = {
       event: "core.household.statusChanged",
       handler: () => import("./server/closing.service").then((m) => m.onHouseholdStatusChanged),
     },
+    // Lo que puede hacer que un presupuesto llegue al 80 % o al 100 % (RF-GAS-50 CA2). Las series, los costes de
+    // otros módulos y «pasar a compartido» emiten los mismos eventos que un gasto a mano. Un solo manejador, idempotente.
+    ...["expenses.expense.created", "expenses.expense.updated", "expenses.import.completed", "expenses.budget.changed", "expenses.category.deleted"].map((event) => ({
+      event,
+      handler: () => import("./server/budget-alerts.service").then((m) => m.onBudgetAffected),
+    })),
   ],
   providers: {
     // Único proveedor de costes: el «gasto asociado» de los demás módulos (RF-GAS-57).
@@ -89,15 +109,12 @@ const manifest: ServerModuleManifest = {
     mcp: () => import("./mcp/tools").then((m) => m.expensesTools),
     export: () => import("./server/export").then((m) => m.expensesExporter),
     search: () => import("./server/search").then((m) => m.expensesSearch),
+    calendar: () => import("./server/calendar").then((m) => m.expensesCalendar),
   },
   // Al reactivarlo: fotos borradas y lecturas que esperaban mientras estaba desactivado (RF-GAS-32 CA3, RF-GAS-75 CA7).
   lifecycle: {
     onEnable: () => import("./server/lifecycle").then((m) => m.prepareExpenses),
   },
-  // TODO(expenses): el resto de `consumes`, el trabajo `expenses.receiptScans.purge` (hoy la respuesta
-  // original de un escaneo se anula al leer otro ticket en el mismo hogar, `purgeRawResponses`
-  // de `server/receipt-scans.service.ts`) y `providers.calendar`
-  // de docs/spec/02-gastos.md, apartado 5.1.
   seed: () => import("./seed").then((m) => m.seedExpenses),
 };
 

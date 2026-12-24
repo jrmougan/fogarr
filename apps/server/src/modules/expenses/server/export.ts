@@ -33,7 +33,7 @@ export const expensesExporter = tableExporter({
       entity: "recurringSeries",
       columns: [
         "id", "status", "description", "notes", "amountCents", "categoryId", "tagIds", "paidByMemberId", "splitStrategy", "allParticipants",
-        "unit", "every", "anchorDay", "startDate", "endDate", "nextRunDate", "failureCode", "failedAt", "createdByMemberId", "createdAt", "updatedAt",
+        "unit", "every", "anchorDay", "startDate", "firstDate", "endDate", "nextRunDate", "failureCode", "failedAt", "createdByMemberId", "createdAt", "updatedAt",
       ],
       omit: { failureNotifiedAt: "marca interna del aviso ya enviado" },
     }),
@@ -94,6 +94,7 @@ export const expensesExporter = tableExporter({
     }),
   ],
   omittedTables: {
+    expenses_budget_alert: "marca interna de los avisos de presupuesto ya enviados",
     expenses_receipt_scan: "respuesta del proveedor de OCR; lo que se aceptó está en las líneas del ticket",
     expenses_receipt_scan_request: "estado interno de la lectura en segundo plano, que solo ve quien hizo la foto",
     expenses_import_tombstone: "huellas internas de la importación de CSV",

@@ -1,5 +1,6 @@
 import { lockCostSource } from "@/core/costs";
 import type { TenantDb } from "@/core/db";
+import { closedHousehold } from "./errors";
 import { findExpenseOrigin, lockExpense } from "./expenses.repo";
 
 // Bloqueos que serializan escrituras de Gastos que, sin ellos, podrían cruzarse y dejar datos
@@ -37,9 +38,12 @@ export const GUARDIAN_DEBT_LOCK = "expenses.guardianDebt";
  * escrituras del núcleo (`tx.lock()` del hogar y luego `core_member`). Sin él, una baja que
  * ya tiene el hogar y espera a un miembro bloqueado aquí, y este gasto, que espera al hogar
  * por la clave ajena `householdId` al insertar, se interbloquearían.
+ *
+ * Si el hogar se ha cerrado para borrarse mientras se esperaba, 404 y no se escribe nada (RF-NUC-28).
  */
 export async function lockActiveMembers(tx: TenantDb): Promise<void> {
-  await tx.selectFrom("core_household").select("id").forKeyShare().execute();
+  const household = await tx.selectFrom("core_household").select("removalDueAt").forKeyShare().executeTakeFirst();
+  if (!household || household.removalDueAt !== null) throw closedHousehold();
   await tx.selectFrom("core_member").select("id").where("status", "=", "ACTIVE").forShare().execute();
 }
 

@@ -1,4 +1,4 @@
-import { DeniedError, DomainError, PolicyError } from "@fogarr/core/kernel";
+import { DeniedError, DomainError, NotFoundError, PolicyError } from "@fogarr/core/kernel";
 import { CategoryError } from "@fogarr/module-expenses/domain/categories";
 import { RecurrenceError } from "@fogarr/module-expenses/domain/recurring";
 import { SplitError } from "@fogarr/module-expenses/domain/splits";
@@ -66,3 +66,6 @@ export function isUniqueViolation(error: unknown, constraint?: string): boolean 
   const failure = error as { code?: unknown; constraint?: unknown } | null;
   return failure?.code === "23505" && (constraint === undefined || failure.constraint === constraint);
 }
+
+/** El hogar se ha cerrado para borrarse mientras tanto (RF-NUC-28): para quien lo pide ya no existe. */
+export const closedHousehold = () => new NotFoundError("Hogar no encontrado");

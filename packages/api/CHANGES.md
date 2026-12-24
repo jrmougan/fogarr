@@ -6,6 +6,14 @@ Dentro de `/api/v1` solo se admiten cambios aditivos (`docs/arquitectura/05-clie
 
 Cola de escrituras de la aplicación (`docs/cambios/2026-12-10-app-adjuntos-y-cola.md`). El contrato no cambia: `createApiClient` acepta un contexto por llamada (`ApiCallContext { idempotencyKey? }`) que envía `Idempotency-Key` solo en esa petición; exporta `IDEMPOTENCY_KEY_HEADER`, `IDEMPOTENT_REPLAYED_HEADER` e `isOfflineProcedure(path)`. Sin contexto, el cliente se comporta igual que antes.
 
+## Revisión 52 (sin publicar)
+
+Gastos, comodidad (`docs/cambios/2026-12-24-gastos-comodidad.md`; RF-GAS-50 y 52).
+
+- Nuevos `expenses.recurring.update` (`PUT …/expenses/recurring/{seriesId}`; 409 `SERIES_CONFLICT` y `SERIES_ENDED`, 422 `INVALID_END_DATE`), `.pause` y `.resume` (`POST …/pause` y `…/resume`; 409 `SERIES_ENDED` y `SERIES_PAST_END`).
+- Cada presupuesto de `expenses.budgets.list` gana `members`: la parte de cada miembro en lo gastado.
+- Cada serie gana `firstDate`: la fecha de su primer gasto. `startDate` es el ancla y cambia con cada cuánto se repite.
+
 ## Revisión 51 (sin publicar)
 
 Gastos, dinero entre personas (`docs/cambios/2026-12-20-gastos-dinero-entre-personas.md`; RF-GAS-08, 19 y 42).

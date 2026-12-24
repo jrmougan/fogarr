@@ -7,6 +7,8 @@ import type { Locator } from "@playwright/test";
  * @param at Posición horizontal, de 0 (borde izquierdo) a 1 (derecho); la vertical es el centro.
  */
 export async function paintedColor(target: Locator, at: number): Promise<string> {
+  // Al centro: Playwright da por visible lo que tapa la barra inferior fija del móvil.
+  await target.evaluate((element) => element.scrollIntoView({ block: "center", behavior: "instant" }));
   const image = (await target.screenshot({ animations: "disabled" })).toString("base64");
   // Se descodifica en el propio navegador, sin `data:` ni `blob:` en la página (la CSP manda).
   return target.page().evaluate(

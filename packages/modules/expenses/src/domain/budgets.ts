@@ -45,6 +45,14 @@ export type BudgetStatus = (typeof BUDGET_STATUSES)[number];
 /** A partir de este porcentaje, ámbar. */
 export const BUDGET_WARNING_PERCENT = 80;
 
+/** Porcentajes que avisan al cruzarse (RF-GAS-50 CA2), de menor a mayor. */
+export const BUDGET_ALERT_PERCENTS = [BUDGET_WARNING_PERCENT, 100] as const;
+
+/** Los porcentajes que lo gastado ya ha alcanzado, de menor a mayor. Con céntimos enteros, como el semáforo. */
+export function reachedAlerts(spentCents: number, amountCents: number): number[] {
+  return BUDGET_ALERT_PERCENTS.filter((percent) => spentCents * 100 >= amountCents * percent);
+}
+
 export interface BudgetProgress {
   /** Gastado sobre el límite, en tanto por ciento entero truncado; puede pasar de 100. */
   percentage: number;

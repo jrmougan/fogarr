@@ -10,6 +10,7 @@ import { importExpenses, previewImport } from "../server/imports.service";
 import { dismissReview } from "../server/receipt-scan-requests.service";
 import { getOcrStatus, getScan, scanReceipt } from "../server/receipt-scans.service";
 import { recreateSeries } from "../server/recurring-recreate.service";
+import { pauseSeries, resumeSeries, updateSeries } from "../server/recurring-update.service";
 import { endSeries, getSeries, listSeries } from "../server/recurring.service";
 import { getMemberProfile, getSettings, listMemberProfiles, setMemberProfile, setSettings } from "../server/settings.service";
 import { shareExpense } from "../server/share.service";
@@ -73,6 +74,9 @@ export const expensesRouter = api.expenses.router({
     get: api.expenses.recurring.get.handler(({ input, context }) => getSeries(context.ctx, input)),
     end: api.expenses.recurring.end.handler(({ input, context }) => endSeries(context.ctx, input)),
     recreate: api.expenses.recurring.recreate.handler(({ input, context }) => recreateSeries(context.ctx, input)),
+    update: api.expenses.recurring.update.handler(({ input, context }) => updateSeries(context.ctx, input)),
+    pause: api.expenses.recurring.pause.handler(({ input, context }) => pauseSeries(context.ctx, input)),
+    resume: api.expenses.recurring.resume.handler(({ input, context }) => resumeSeries(context.ctx, input)),
   },
   imports: {
     create: api.expenses.imports.create.handler(({ input, context }) => importExpenses(context.ctx, input)),

@@ -127,6 +127,7 @@ import { Route as AppHHouseholdIdVehiclesVehicleIdIndexRouteImport } from './rou
 import { Route as AppHHouseholdIdVehiclesVehicleIdCostsRouteImport } from './routes/_app/h/$householdId/vehicles/$vehicleId/costs'
 import { Route as AppHHouseholdIdVehiclesVehicleIdEditRouteImport } from './routes/_app/h/$householdId/vehicles/$vehicleId/edit'
 import { Route as AppHHouseholdIdVehiclesVehicleIdOdometerRouteImport } from './routes/_app/h/$householdId/vehicles/$vehicleId/odometer'
+import { Route as AppHHouseholdIdExpensesRecurringSeriesIdEditRouteImport } from './routes/_app/h/$householdId/expenses/recurring/$seriesId/edit'
 import { Route as AppHHouseholdIdExpensesRecurringSeriesIdRecreateRouteImport } from './routes/_app/h/$householdId/expenses/recurring/$seriesId/recreate'
 import { Route as AppHHouseholdIdMaintenanceAssetsAssetIdIndexRouteImport } from './routes/_app/h/$householdId/maintenance/assets/$assetId/index'
 import { Route as AppHHouseholdIdMaintenanceAssetsAssetIdEditRouteImport } from './routes/_app/h/$householdId/maintenance/assets/$assetId/edit'
@@ -854,6 +855,12 @@ const AppHHouseholdIdVehiclesVehicleIdOdometerRoute =
     path: '/$vehicleId/odometer',
     getParentRoute: () => AppHHouseholdIdVehiclesRouteRoute,
   } as any)
+const AppHHouseholdIdExpensesRecurringSeriesIdEditRoute =
+  AppHHouseholdIdExpensesRecurringSeriesIdEditRouteImport.update({
+    id: '/recurring/$seriesId/edit',
+    path: '/recurring/$seriesId/edit',
+    getParentRoute: () => AppHHouseholdIdExpensesRouteRoute,
+  } as any)
 const AppHHouseholdIdExpensesRecurringSeriesIdRecreateRoute =
   AppHHouseholdIdExpensesRecurringSeriesIdRecreateRouteImport.update({
     id: '/recurring/$seriesId/recreate',
@@ -1281,6 +1288,7 @@ export interface FileRoutesByFullPath {
   '/h/$householdId/pets/insurance/': typeof AppHHouseholdIdPetsInsuranceIndexRoute
   '/h/$householdId/pets/supplies/': typeof AppHHouseholdIdPetsSuppliesIndexRoute
   '/h/$householdId/vehicles/$vehicleId/': typeof AppHHouseholdIdVehiclesVehicleIdIndexRoute
+  '/h/$householdId/expenses/recurring/$seriesId/edit': typeof AppHHouseholdIdExpensesRecurringSeriesIdEditRoute
   '/h/$householdId/expenses/recurring/$seriesId/recreate': typeof AppHHouseholdIdExpensesRecurringSeriesIdRecreateRoute
   '/h/$householdId/maintenance/assets/$assetId/edit': typeof AppHHouseholdIdMaintenanceAssetsAssetIdEditRoute
   '/h/$householdId/maintenance/contracts/$contractId/edit': typeof AppHHouseholdIdMaintenanceContractsContractIdEditRoute
@@ -1442,6 +1450,7 @@ export interface FileRoutesByTo {
   '/h/$householdId/pets/insurance': typeof AppHHouseholdIdPetsInsuranceIndexRoute
   '/h/$householdId/pets/supplies': typeof AppHHouseholdIdPetsSuppliesIndexRoute
   '/h/$householdId/vehicles/$vehicleId': typeof AppHHouseholdIdVehiclesVehicleIdIndexRoute
+  '/h/$householdId/expenses/recurring/$seriesId/edit': typeof AppHHouseholdIdExpensesRecurringSeriesIdEditRoute
   '/h/$householdId/expenses/recurring/$seriesId/recreate': typeof AppHHouseholdIdExpensesRecurringSeriesIdRecreateRoute
   '/h/$householdId/maintenance/assets/$assetId/edit': typeof AppHHouseholdIdMaintenanceAssetsAssetIdEditRoute
   '/h/$householdId/maintenance/contracts/$contractId/edit': typeof AppHHouseholdIdMaintenanceContractsContractIdEditRoute
@@ -1614,6 +1623,7 @@ export interface FileRoutesById {
   '/_app/h/$householdId/pets/insurance/': typeof AppHHouseholdIdPetsInsuranceIndexRoute
   '/_app/h/$householdId/pets/supplies/': typeof AppHHouseholdIdPetsSuppliesIndexRoute
   '/_app/h/$householdId/vehicles/$vehicleId/': typeof AppHHouseholdIdVehiclesVehicleIdIndexRoute
+  '/_app/h/$householdId/expenses/recurring/$seriesId/edit': typeof AppHHouseholdIdExpensesRecurringSeriesIdEditRoute
   '/_app/h/$householdId/expenses/recurring/$seriesId/recreate': typeof AppHHouseholdIdExpensesRecurringSeriesIdRecreateRoute
   '/_app/h/$householdId/maintenance/assets/$assetId/edit': typeof AppHHouseholdIdMaintenanceAssetsAssetIdEditRoute
   '/_app/h/$householdId/maintenance/contracts/$contractId/edit': typeof AppHHouseholdIdMaintenanceContractsContractIdEditRoute
@@ -1786,6 +1796,7 @@ export interface FileRouteTypes {
     | '/h/$householdId/pets/insurance/'
     | '/h/$householdId/pets/supplies/'
     | '/h/$householdId/vehicles/$vehicleId/'
+    | '/h/$householdId/expenses/recurring/$seriesId/edit'
     | '/h/$householdId/expenses/recurring/$seriesId/recreate'
     | '/h/$householdId/maintenance/assets/$assetId/edit'
     | '/h/$householdId/maintenance/contracts/$contractId/edit'
@@ -1947,6 +1958,7 @@ export interface FileRouteTypes {
     | '/h/$householdId/pets/insurance'
     | '/h/$householdId/pets/supplies'
     | '/h/$householdId/vehicles/$vehicleId'
+    | '/h/$householdId/expenses/recurring/$seriesId/edit'
     | '/h/$householdId/expenses/recurring/$seriesId/recreate'
     | '/h/$householdId/maintenance/assets/$assetId/edit'
     | '/h/$householdId/maintenance/contracts/$contractId/edit'
@@ -2118,6 +2130,7 @@ export interface FileRouteTypes {
     | '/_app/h/$householdId/pets/insurance/'
     | '/_app/h/$householdId/pets/supplies/'
     | '/_app/h/$householdId/vehicles/$vehicleId/'
+    | '/_app/h/$householdId/expenses/recurring/$seriesId/edit'
     | '/_app/h/$householdId/expenses/recurring/$seriesId/recreate'
     | '/_app/h/$householdId/maintenance/assets/$assetId/edit'
     | '/_app/h/$householdId/maintenance/contracts/$contractId/edit'
@@ -3010,6 +3023,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppHHouseholdIdVehiclesVehicleIdOdometerRouteImport
       parentRoute: typeof AppHHouseholdIdVehiclesRouteRoute
     }
+    '/_app/h/$householdId/expenses/recurring/$seriesId/edit': {
+      id: '/_app/h/$householdId/expenses/recurring/$seriesId/edit'
+      path: '/recurring/$seriesId/edit'
+      fullPath: '/h/$householdId/expenses/recurring/$seriesId/edit'
+      preLoaderRoute: typeof AppHHouseholdIdExpensesRecurringSeriesIdEditRouteImport
+      parentRoute: typeof AppHHouseholdIdExpensesRouteRoute
+    }
     '/_app/h/$householdId/expenses/recurring/$seriesId/recreate': {
       id: '/_app/h/$householdId/expenses/recurring/$seriesId/recreate'
       path: '/recurring/$seriesId/recreate'
@@ -3435,6 +3455,7 @@ interface AppHHouseholdIdExpensesRouteRouteChildren {
   AppHHouseholdIdExpensesExpenseIdIndexRoute: typeof AppHHouseholdIdExpensesExpenseIdIndexRoute
   AppHHouseholdIdExpensesRecurringIndexRoute: typeof AppHHouseholdIdExpensesRecurringIndexRoute
   AppHHouseholdIdExpensesSettlementsIndexRoute: typeof AppHHouseholdIdExpensesSettlementsIndexRoute
+  AppHHouseholdIdExpensesRecurringSeriesIdEditRoute: typeof AppHHouseholdIdExpensesRecurringSeriesIdEditRoute
   AppHHouseholdIdExpensesRecurringSeriesIdRecreateRoute: typeof AppHHouseholdIdExpensesRecurringSeriesIdRecreateRoute
 }
 
@@ -3464,6 +3485,8 @@ const AppHHouseholdIdExpensesRouteRouteChildren: AppHHouseholdIdExpensesRouteRou
       AppHHouseholdIdExpensesRecurringIndexRoute,
     AppHHouseholdIdExpensesSettlementsIndexRoute:
       AppHHouseholdIdExpensesSettlementsIndexRoute,
+    AppHHouseholdIdExpensesRecurringSeriesIdEditRoute:
+      AppHHouseholdIdExpensesRecurringSeriesIdEditRoute,
     AppHHouseholdIdExpensesRecurringSeriesIdRecreateRoute:
       AppHHouseholdIdExpensesRecurringSeriesIdRecreateRoute,
   }

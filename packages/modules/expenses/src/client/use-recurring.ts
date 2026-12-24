@@ -30,3 +30,24 @@ export function useRecreateRecurringSeries() {
   const invalidate = useInvalidateExpenses();
   return useMutation(api.recurring.recreate.mutationOptions({ onSuccess: invalidate }));
 }
+
+/** Cambia una serie para lo que aún no ha creado (RF-GAS-52, servidor revisión 52). */
+export function useUpdateRecurringSeries() {
+  const api = useExpensesApi();
+  const invalidate = useInvalidateExpenses();
+  return useMutation(api.recurring.update.mutationOptions({ onSuccess: invalidate }));
+}
+
+/** Pausa una serie: lo que toque mientras tanto no se crea ni se recupera (RF-GAS-52 CA1). */
+export function usePauseRecurringSeries() {
+  const api = useExpensesApi();
+  const invalidate = useInvalidateExpenses();
+  return useMutation(api.recurring.pause.mutationOptions({ onSuccess: invalidate }));
+}
+
+/** Reanuda una serie pausada desde su primera fecha de hoy en adelante. */
+export function useResumeRecurringSeries() {
+  const api = useExpensesApi();
+  const invalidate = useInvalidateExpenses();
+  return useMutation(api.recurring.resume.mutationOptions({ onSuccess: invalidate }));
+}

@@ -12,6 +12,13 @@ sección **Migración**.
 
 ### Añadido
 
+- Gastos recurrentes: se pueden editar, pausar, reanudar y poner fecha de fin sin tocar los gastos ya creados, y los
+  próximos salen en la agenda. Los asistentes de IA pueden pausarlos y reanudarlos. Requiere la API revisión 52.
+- Presupuestos: cada uno dice quién ha gastado cuánto, y avisa al llegar al 80 % y al 100 %. La primera vez tras
+  actualizar avisa también de los que ya estaban por encima.
+- La analítica de Gastos deja elegir el periodo y la persona.
+- Si el servicio que lee los tickets falla cinco veces seguidas, avisa a quien administra el hogar. Las respuestas
+  originales de las lecturas se borran cada noche a los 30 días.
 - Buscador en la cabecera del hogar (`Ctrl/⌘+K`): encuentra gastos (también por una línea del ticket),
   listas, vehículos, mascotas, cosas de Mantenimiento, contactos, documentos y recordatorios, sin fijarse en
   tildes ni mayúsculas, y solo lo que esa persona puede abrir. El texto de la lista de Gastos busca

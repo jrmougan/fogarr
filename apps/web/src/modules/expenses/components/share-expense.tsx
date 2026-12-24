@@ -154,7 +154,7 @@ function TargetLoader(props: TargetProps) {
       strategy={settings.data.defaultSplitStrategy === "SHARES" ? "SHARES" : "EQUAL"}
       categories={categories.data.items}
       categoryExists={categories.data.items.some((category) => category.key === key)}
-      series={!live || !own ? null : own.status === "ACTIVE" && own.startDate === expense.occurrenceDate ? "moves" : "stays"}
+      series={!live || !own ? null : own.status === "ACTIVE" && (own.firstDate ?? own.startDate) === expense.occurrenceDate ? "moves" : "stays"}
     />
   );
 }

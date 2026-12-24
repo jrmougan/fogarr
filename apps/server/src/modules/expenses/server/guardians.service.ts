@@ -15,7 +15,7 @@ import { sumInt, type TenantDb } from "@/core/db";
 import { emit } from "@/core/events";
 import type { EventHandler, HouseholdContext } from "@/core/kernel";
 import { requirePermission } from "@/core/permissions";
-import { ExpenseInputError, requireActiveHousehold } from "./errors";
+import { closedHousehold, ExpenseInputError, requireActiveHousehold } from "./errors";
 import type { ExpenseShares } from "./expenses.repo";
 import { accountIds, contributionsOf, ledgerBalances, publishGuardianTransfer, type TransferOrigin } from "./ledger";
 import { GUARDIAN_DEBT_LOCK } from "./locks";
@@ -33,9 +33,6 @@ async function lockHousehold(tx: TenantDb): Promise<void> {
   const household = await tx.selectFrom("core_household").select("removalDueAt").forUpdate().executeTakeFirst();
   if (!household || household.removalDueAt !== null) throw closedHousehold();
 }
-
-/** Se ha cerrado para borrarse mientras tanto (RF-NUC-28): para quien lo pide ya no existe. */
-const closedHousehold = () => new NotFoundError("Hogar no encontrado");
 
 /**
  * Fija los tutores económicos de un miembro sin cuenta (RF-GAS-19): la lista COMPLETA; vacía, los quita. Los

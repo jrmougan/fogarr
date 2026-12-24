@@ -16,6 +16,8 @@ describe("rango de la analítica (RF-GAS-55)", () => {
   it("RF-GAS-55: un rango al revés, mal escrito o de más de 24 meses no vale", () => {
     expect(analyticsRange("2024-03", "2024-03", "2024-01")).toBeNull();
     expect(analyticsRange("2024-03", "2024-13")).toBeNull();
+    expect(analyticsRange("2024-03", "9999-11")).toBeNull();
+    expect(analyticsRange("2024-03", undefined, "0001-01")).toBeNull();
     expect(analyticsRange("2024-03", "marzo")).toBeNull();
     expect(analyticsRange("2024-03", "2022-03", "2024-03")).toBeNull();
     expect(analyticsRange("2024-03", "2022-04", "2024-03")).toEqual({ from: "2022-04", to: "2024-03" });

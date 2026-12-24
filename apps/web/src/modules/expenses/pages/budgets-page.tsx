@@ -1,12 +1,12 @@
 import { useState, type FormEvent } from "react";
 import { useLocale, useTranslations } from "use-intl";
-import { useHousehold } from "@fogarr/core/client";
+import { useHousehold, useMembers } from "@fogarr/core/client";
 import { useBudgets, useRemoveBudget, useSetBudget } from "@fogarr/module-expenses/client/use-budgets";
 import { useCategories } from "@fogarr/module-expenses/client/use-categories";
 import { addMonths, BUDGET_STATUSES, budgetProgress } from "@fogarr/module-expenses/domain/budgets";
 import { MAX_AMOUNT_CENTS } from "@fogarr/module-expenses/domain/splits";
 import { formatAmountInput, parseAmount } from "@fogarr/module-expenses/domain/split-draft";
-import type { Category } from "@fogarr/module-expenses/domain/types";
+import type { BudgetItem, Category } from "@fogarr/module-expenses/domain/types";
 import { failureText } from "@/core/api";
 import { can, type HouseholdView } from "@/core/household";
 import { Button, Card, cn, ConfirmDialog, ProgressBar, TextField, type ProgressTone } from "@/ui";
@@ -56,6 +56,36 @@ function BudgetForm({ label, initialCents, hint, pending, error, onSubmit, onCan
 }
 
 /**
+ * «Quién ha gastado» (RF-GAS-50 CA1): la parte de cada miembro en lo gastado. No sale si nadie
+ * tiene parte ni con un servidor antiguo, que no manda `members`.
+ */
+function BudgetMembers({ item, category, name, amount }: { item: BudgetItem; category: string; name(memberId: string): string; amount(cents: number): string }) {
+  const t = useTranslations();
+  if (!item.members || item.members.length === 0) return null;
+  const share = (cents: number) => {
+    const percent = item.spentCents > 0 ? Math.round((cents * 100) / item.spentCents) : 0;
+    return percent === 0 && cents > 0 ? t("expenses.budgets.memberShareSmall") : t("expenses.budgets.memberShare", { percent });
+  };
+  return (
+    <details className="text-sm" data-testid="budget-members">
+      <summary aria-label={t("expenses.budgets.membersOf", { name: category })} className="min-h-11 cursor-pointer content-center text-primary focus-visible:outline-2 focus-visible:outline-primary">
+        {t("expenses.budgets.members")}
+      </summary>
+      <p className="text-muted">{t("expenses.budgets.membersHint")}</p>
+      <ul className="flex flex-col">
+        {item.members.map((member) => (
+          <li key={member.memberId} className="flex items-baseline gap-3 border-b border-border py-2 last:border-0" data-member={name(member.memberId)}>
+            <span className="min-w-0 flex-1 break-words">{name(member.memberId)}</span>
+            <span className="text-muted tabular-nums">{share(member.shareCents)}</span>
+            <span className="font-medium whitespace-nowrap tabular-nums">{amount(member.shareCents)}</span>
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+}
+
+/**
  * Presupuestos por categoría (RF-GAS-48, RF-GAS-49): el mes elegido con sus flechas, cada
  * categoría con presupuesto (lo gastado, el límite, el porcentaje y su barra) y el resto en
  * «Sin presupuesto». Se fijan y se cambian desde el mes en curso en adelante; los meses
@@ -68,6 +98,11 @@ export function BudgetsPage({ household, month, onMonth }: { household: Househol
   const detail = useHousehold(household.id);
   const budgets = useBudgets(household.id, month);
   const categories = useCategories(household.id);
+  // También quien salió del hogar: pudo gastar este mes.
+  const members = useMembers(household.id, { includeInactive: true });
+  const memberName = (memberId: string) => members.data?.items.find((member) => member.id === memberId)?.displayName ?? t("expenses.detail.unknownMember");
+  // Se espera a los nombres para pintar todo a la vez: si llegaran después, la lista saltaría.
+  const waitsMembers = household.type !== "PERSONAL" && members.isPending;
   const set = useSetBudget();
   const remove = useRemoveBudget();
   const [editing, setEditing] = useState<string | null>(null);
@@ -129,7 +164,7 @@ export function BudgetsPage({ household, month, onMonth }: { household: Househol
           ) : null}
         </div>
       ) : null}
-      {budgets.isPending ? <p className="text-sm text-muted">{t("common.loading")}</p> : null}
+      {budgets.isPending || waitsMembers ? <p className="text-sm text-muted">{t("common.loading")}</p> : null}
       {budgets.isError ? (
         <Card>
           <p role="alert" className="text-sm text-danger">
@@ -140,7 +175,7 @@ export function BudgetsPage({ household, month, onMonth }: { household: Househol
           </Button>
         </Card>
       ) : null}
-      {data ? (
+      {data && !waitsMembers ? (
         <>
           {manages && data.month < data.currentMonth ? <p className="text-sm text-muted">{t("expenses.budgets.pastMonth")}</p> : null}
           <Card>
@@ -174,6 +209,8 @@ export function BudgetsPage({ household, month, onMonth }: { household: Househol
                         {status ? t(`expenses.budgets.status.${status}`) : t("expenses.budgets.unknownStatus")}
                       </span>
                     </div>
+                    {/* En el hogar personal todo es de su dueño (RF-GAS-03). */}
+                    {household.type !== "PERSONAL" ? <BudgetMembers item={item} category={name} name={memberName} amount={(cents) => money(cents, currency)} /> : null}
                     {editing === item.budget.categoryId ? (
                       <BudgetForm
                         label={t("expenses.budgets.amount", { currency })}
